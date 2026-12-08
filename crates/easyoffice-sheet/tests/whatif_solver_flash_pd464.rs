@@ -320,6 +320,15 @@ fn hostile_sizes_and_cells_are_refused() {
         solve(&wb, &p, &AtomicBool::new(false)),
         Err(WhatIfError::Invalid(_))
     ));
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        for method in [Method::SimplexLp, Method::Grg] {
+            let p = problem("B1", Goal::Value(bad), &["A1"], vec![], method);
+            assert!(matches!(
+                solve(&wb, &p, &AtomicBool::new(false)),
+                Err(WhatIfError::Invalid(_))
+            ));
+        }
+    }
     let p = problem("B1", Goal::Max, &["B1"], vec![], Method::SimplexLp);
     assert!(matches!(
         solve(&wb, &p, &AtomicBool::new(false)),

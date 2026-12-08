@@ -115,7 +115,7 @@ is part of all distributions of LaTeX version 2006/05/20 or later.
 ## iwork crate (MIT, reference implementation of the Pages table merge formula store)
 
 Source: https://crates.io/crates/iwork (version 0.4.0, `src/table.rs` `merges_from_owner`, `FORMAT.md` sections 5 and 8).
-Only the reading of table merge regions from the merge owner's formula store (colon tract and single cell reference nodes) and the notes on footnote, column, hyperlink and tracked-change layouts in `crates/easyoffice-formats/src/pages_schema.rs` were taken from it, re-implemented against this repository's protobuf reader with added budgets (`crates/easyoffice-formats/src/pages_table/merge.rs`, `rich_read_pages/marks.rs`). Every constant that no fixture of ours confirms is marked as unverified in `pages_schema.rs`.
+Only the reading of table merge regions from the merge owner's formula store (colon tract and single cell reference nodes) and the still-unverified column-gap/unequal-column notes in `crates/easyoffice-formats/src/pages_schema.rs` rely on it, re-implemented against this repository's protobuf reader with added budgets (`crates/easyoffice-formats/src/pages_table/merge.rs`). Footnote (`2008`), hyperlink (`2032`), highlight/comment (`2013`/`3056`), and tracked-change (`2060`) layouts were independently verified against 20 real Apple Pages IWA bundles (PD-476); every constant that neither fixtures nor the 30 real samples confirm stays marked as unverified (`검증 필요`) in `pages_schema.rs`.
 
 ```
 MIT License
@@ -173,7 +173,7 @@ SOFTWARE.
 ## numbers-parser (MIT, published `.proto` definitions used to confirm Pages field numbers)
 
 Source: https://github.com/masaccio/numbers-parser (`src/protos/TSWPArchives.proto`).
-Only field numbers and enum values (`TSWP.LineSpacingArchive` modes and fields, `TSWP.ParagraphStylePropertiesArchive.line_spacing`, `TSWP.CharacterStylePropertiesArchive.tracking`, `TSWP.ParagraphStylePropertiesArchive.space_before` and `space_after`; for PD-372 also `TSWP.CharacterStylePropertiesArchive.baseline_shift = 14` and `kerning = 15`, which are read but not written because their units are unconfirmed) were read to confirm the numbers written in `crates/easyoffice-formats/src/pages_schema.rs` and `crates/easyoffice-formats/src/pages_write/styles.rs` (PD-366, PD-367). The `FORMAT.md` character-property table of iwork-rs (row `11.14` and its remark that a horizontal character scale did not survive an import) was read for the same PD-372 decision. No file, message definition text or generated code was copied.
+Only field numbers and enum values (`TSWP.LineSpacingArchive` non-default modes `1..=4`, and for PD-372 `TSWP.CharacterStylePropertiesArchive.baseline_shift = 14` and `kerning = 15`, which are read but not written because their non-zero units remain unconfirmed in real samples) still rely on it in `crates/easyoffice-formats/src/pages_schema.rs` and `crates/easyoffice-formats/src/pages_write/styles.rs` (PD-366, PD-367, PD-476). `ParagraphStylePropertiesArchive` fields `13` (relative line spacing), `20` (`space_after`), `21` (`space_before`) and `CharacterStylePropertiesArchive` field `27` (`tracking`) were independently confirmed against 20 real Apple Pages IWA bundles (PD-476). The `FORMAT.md` character-property table of iwork-rs (row `11.14` and its remark that a horizontal character scale did not survive an import) was read for the same PD-372 decision. No file, message definition text or generated code was copied.
 
 ```
 Copyright 2021 Jon Connell
@@ -10850,6 +10850,70 @@ The calendar functions `daysFromCivil` and `civilFromDays` of `sheet-fill-series
 ### Sparkline XML (`x14:sparklineGroups`)
 
 `crates/easyoffice-formats/src/sheet_sparkline.rs` and `xlsx_sparklines.rs` take no code. The element and attribute names, their defaults and the limits (`lineWeight` 0 to 1584 points, the date axis reference over one row or column) are those of the open specification of the extension, MS-XLSX 2.4.8 `sparklineGroups`, 2.6.6 `CT_SparklineGroups`, 2.6.7 `CT_SparklineGroup` and 2.6.8 `CT_Sparklines`. Unknown worksheet extensions are kept as written and written back.
+
+## Copilot panel chat screen (assistant-ui, MIT; `PD-388`)
+
+Source: https://github.com/assistant-ui/assistant-ui at commit `98c2aa0873e5c03a2ea6936f71a882785f0f9b07` (Copyright (c) 2026 AgentbaseAI Inc.). Nothing is vendored or linked at runtime. The files were read into a scratch directory outside the repository; no script or build of them was run.
+The default thread screen of the `templates/minimal` template is ported as plain DOM, JavaScript and CSS: the Tailwind classes of each part became the same values in CSS custom properties (`--copilot-*` in `crates/easyoffice-app/ui/tokens.css`, used by `crates/easyoffice-app/ui/copilot.css`; Tailwind v4 steps, text sizes, the `--radius: 0.625rem` corner scale). The panel is an exception to the app's 12px / 24px / 2px sizes (PD-388, QA 2026-11-28).
+- `templates/minimal/components/assistant-ui/elements/thread.aui.tsx` lines 76-134 (Thread root, viewport `px-4 pt-4`, message group `gap-y-6`, footer `gap-4 pb-4`), 145-157 (scroll-to-bottom button), 169-201 (suggestion rows with the `>` marker), 203-313 (Composer card, input, send and cancel buttons), 315-323 (message error box), 325-372 (AssistantMessage, `-mb-7.5 pb-7.5` footer overlap), 374-421 (ActionBar, `autohide="not-last"`, ActionBarMore menu box and item), 423-463 (UserMessage grid, bubble, action bar left of the bubble). Ported by `copilot-thread-view.js`, `copilot-ui.js`, `index.html` and `copilot.css`.
+- `tool-fallback.aui.tsx` lines 29-72, 141-249 (the tool line: status icon, label, chevron, 200ms open, args block `bg-muted/50 rounded-md p-2.5 text-xs`), 288-311 (the "Result:" block). Ported to the folded work line and to the preview list of pending changes.
+- `markdown-text.tsx` lines 65-237 (heading, paragraph, list, quote, table, inline code and code block classes); `tooltip-icon-button.tsx` lines 1-49 and `components/ui/button.tsx` lines 6-48 (icon button `size-6 p-1 active:scale-90`, variants default, outline, ghost, sizes sm and icon); `app/globals.css` lines 1-139 (the light/dark OKLCH palette and the radius scale) in `tokens.css`.
+- `packages/tw-shimmer/src/index.css` lines 1-30, the `shimmer` utility and its `tw-shimmer` keyframes. It is ported to the plain rule `.eo-copilot-shimmer`: no Tailwind utility, no `@property` angle or track math, one duration token (`--copilot-shimmer-duration`), and the animation is off under `prefers-reduced-motion`.
+Also from this repository: the welcome heading (`thread.aui.tsx` lines 159-167; the repository has no subtitle), the panel header (`packages/ui/src/components/react/assistant-ui/elements/assistant-modal.aui.tsx` lines 103-153, `AssistantModalHeader`: `h-11`, `ps-3.5 pe-2`, `border-b border-foreground/10`, title `text-[13px] font-medium` with "New Chat" as the fallback, icon buttons `size-7 rounded-md` with `size-3.5` icons) and the model and mode lists (next section). The header keeps this app's two buttons (more, close) instead of the repository's threads and new-thread buttons. Not ported: branch picker, edit composer, attachments, dictation, approval and error parts of the tool line. The dislike reasons and the menus are from another repository (next section).
+
+```
+MIT License
+
+Copyright (c) 2026 AgentbaseAI Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Copilot panel input, mode menu and feedback (`PD-388`)
+
+Nothing here is vendored or linked at runtime. Each part is ported to plain JavaScript/CSS, with the source named in the header of the file (the feedback state helper `crates/easyoffice-app/ui/copilot-feedback.js` and the 24x24 SVG icon paths in `crates/easyoffice-app/ui/icons.js` are EasyOffice's own clean-room implementations since PD-475).
+
+- Model and mode list look (assistant-ui, commit `98c2aa0873e5c03a2ea6936f71a882785f0f9b07`, Copyright (c) 2026 AgentbaseAI Inc.; the license text is in the entry above): `packages/ui/src/components/react/assistant-ui/elements/model-selector.tsx` lines 52-135 (trigger `h-8 px-2.5 py-1.5 gap-2 rounded-md text-xs`, chevron `size-4 opacity-50`), 236-330 (content `w-72 rounded-xl p-0`, list), 370-420 (item `rounded-lg py-2 ps-3 pe-9`, name `font-medium`, description `text-xs`, check `end-3 top-2.5 size-4`), 440-510 (effort row `border-t px-3 py-2`, choices `rounded-md px-2 py-1 text-xs`), `ui/base/popover.tsx` lines 20-52 (`ring-1 ring-foreground/10 text-sm duration-100`, enter and exit by side), `ui/base/command.tsx` lines 100-157 (list `max-h-[300px]`, group `p-1` and heading `px-2 py-1.5 text-xs font-medium`, separator `h-px`, item). Written as the `--copilot-*` tokens of `tokens.css` and the rules `.eo-copilot-pill-btn`, `.eo-copilot-listbox` and `.eo-copilot-model-menu` of `copilot.css`. The same look is used for the mode list because the repository has no separate mode selector. Not ported: the search box, the model icons, keyboard handling of the combobox.
+- More and + menus (LibreChat, MIT, Copyright (c) 2026 LibreChat, commit `4700c44eb77c142b4f9f8b87476924f22890eb39`): `packages/client/src/components/DropdownPopup.tsx` lines 120-215 (menu items `flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-surface-hover`, icon `size-theme-icon me-2`, separator `my-1 h-px`) and `packages/client/src/components/Dropdown.css` lines 1-63 (`.popover-ui`: padding 0.5rem, 1px border, radius 0.7rem, shadow, 150ms scale 0.95 with a 0.5rem rise, 4px offset) and `theme/defaults.css` lines 259-288 (`--theme-menu-radius: 0.7rem`, `--theme-icon-size: 1rem`). The menus of this app (new chat, text prediction, model settings; example questions) take these values and carry EasyOffice's own 24x24 SVG icons (`icons.js`). The `+` button itself is assistant-ui's `ComposerAddAttachment` (`templates/minimal/.../attachment.aui.tsx` lines 233-250).
+- Dislike reasons popover (LibreChat, commit `4700c44eb77c142b4f9f8b87476924f22890eb39`): `packages/chat/src/components/messages/Feedback.tsx` lines 24-66 and 68-224 (two rating buttons, a popover of reasons under the 싫어요 button with `gutter` 8, each reason an icon plus a label, after a rating only the chosen button stays), `packages/client/src/components/Button.tsx` lines 100-122, 160-164, 423 (`popover-option`: `h-auto p-2 gap-3 w-full justify-start rounded-theme-control`, chosen entry semibold), `packages/client/src/theme/defaults.css` lines 259-282 (`--theme-control-radius: 0.75rem`, `--theme-popover-radius: 1rem`), `packages/client/src/theme/parts.css` lines 297-327 (`animate-composer-popover`: opacity 190ms and scale 0.94 to 1 in 260ms on `cubic-bezier(0.32, 0.72, 0, 1)`). Ported to `copilot-thread-view.js` (list), `copilot-popup-menu.js` (`createAnchoredMenu`) and the `.eo-copilot-feedback-popover` and `.eo-copilot-reason-option` rules of `copilot.css`. Not ported: the thumbs-up reasons, the free-text dialog.
+
+```
+MIT License (LibreChat: Copyright (c) 2026 LibreChat)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
 
 ## Word processor window: equation field, text box format, columns, drop cap, cross references (`PD-405`)
 

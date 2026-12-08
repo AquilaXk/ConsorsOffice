@@ -1,29 +1,35 @@
-/* EasyOffice 코파일럿 패널 스타일시트 (PD-253, PD-268, PD-388, PD-476).
-   앱 크롬과 분리된 자체 `--copilot-*` 토큰 체계(`tokens.css`)로 대화 표면·입력 카드·팝업 메뉴·
-   포인터 오버레이·마크다운 응답을 구성한다. */
+/* 참조 구현: assistant-ui/assistant-ui (MIT, Copyright (c) 2026 AgentbaseAI Inc., see THIRD_PARTY_NOTICES.md), 커밋 98c2aa08
+   `templates/minimal/components/assistant-ui/elements/thread.aui.tsx` 1-521(Thread 루트·뷰포트·Welcome·제안·Composer·UserMessage·AssistantMessage·ActionBar),
+   `tool-fallback.aui.tsx` 96-249(도구 줄 접힘), `markdown-text.tsx` 65-237(본문 요소), `tooltip-icon-button.tsx` 1-49, `components/ui/button.tsx` 6-48(단추 변형),
+   `app/globals.css`(색 의미와 모서리), `packages/tw-shimmer/src/index.css`(대기 문구 반짝임)의 Tailwind 클래스를 같은 값의 CSS로 옮겼다.
+   값은 모두 tokens.css의 `--copilot-*` 토큰이다(패널은 앱 크기표의 예외, PD-388). 이 파일에는 길이·색 리터럴을 두지 않는다(패널 폭 한계·포인터 연출 층처럼 이전부터 있던 배치 값은 예외).
+   모델·모드 단추와 목록(`.eo-copilot-pill-btn`, `-listbox`, `-model-menu`)도 같은 저장소의 `packages/ui/src/components/react/assistant-ui/elements/model-selector.tsx` 52-135, 236-330, 370-510과
+   `ui/base/popover.tsx` 20-52, `ui/base/command.tsx` 143-157(항목)·114-130(그룹)·131-142(구분선) 값이다.
+   참조 구현: LibreChat (MIT) 커밋 4700c44e `packages/chat/src/components/messages/Feedback.tsx`, `packages/client/src/components/Button.tsx`(popover-option) = 싫어요 이유 목록(`.eo-copilot-feedback-popover`, `-reason-option`).
+   인사말과 제안 줄은 assistant-ui Welcome·Suggestion(thread.aui.tsx 159-201)이고, 부제는 원본에 없다. 머리글은 같은 저장소의 AssistantModalHeader(`elements/assistant-modal.aui.tsx` 126-166),
+   더보기·+ 메뉴는 LibreChat(MIT) 커밋 4700c44e `packages/client/src/components/DropdownPopup.tsx` 120-215와 `Dropdown.css` 1-63(.popover-ui)의 값이다.
+   사용자 메시지 아래 시간·복사·다시 보내기 줄과 답변 아래 복사·좋아요·싫어요·시간 줄은 QA 목표 화면의 배치다. */
 
-/* ── 1. 작업 영역 배치 및 상단 토글 ── */
 .workspace-stage-row {
   display: flex;
   flex: 1 1 auto;
-  min-inline-size: 0;
-  min-block-size: 0;
+  min-width: 0;
+  min-height: 0;
   overflow: hidden;
 }
 
 .workspace-stage-row > .canvas-stage {
   flex: 1 1 auto;
-  min-inline-size: 0;
-  min-block-size: 0;
+  min-width: 0;
+  min-height: 0;
 }
 
 .copilot-topbar-btn {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  block-size: var(--control-height-sm);
-  padding-block: 0;
-  padding-inline: var(--space-4);
+  height: var(--control-height-sm);
+  padding: 0 var(--space-4);
   font-family: var(--font-family-ui);
   font-size: var(--font-size-base);
   font-weight: 500;
@@ -36,49 +42,63 @@
   white-space: nowrap;
 }
 
-.copilot-topbar-btn[hidden] { display: none; }
-.copilot-topbar-btn:hover { background: var(--ui-hover); color: var(--ui-text); }
+.copilot-topbar-btn[hidden] {
+  display: none;
+}
+
+.copilot-topbar-btn:hover {
+  background: var(--ui-hover);
+  color: var(--ui-text);
+}
+
 .copilot-topbar-btn[aria-pressed="true"] {
   background: var(--ui-accent-bg);
   color: var(--accent-ink);
   border-color: var(--accent-primary);
   font-weight: 600;
 }
-:root[data-theme-effective="dark"] .copilot-topbar-btn[aria-pressed="true"] { color: var(--ui-text); }
 
-/* ── 2. 패널 외곽·리사이저·머리글 ── */
+:root[data-theme-effective="dark"] .copilot-topbar-btn[aria-pressed="true"] {
+  color: var(--ui-text);
+}
+
+/* ── Thread 루트(원본 `aui-thread-root`: bg-background, flex-col, 높이 가득) ── */
 .eo-copilot-shell {
   --copilot-width: 320px;
   position: relative;
   display: flex;
   flex-direction: row;
   flex-shrink: 0;
-  inline-size: min(var(--copilot-width), 42vw);
-  min-inline-size: 272px;
-  max-inline-size: 520px;
-  min-block-size: 0;
+  width: min(var(--copilot-width), 42vw);
+  min-width: 272px;
+  max-width: 520px;
+  min-height: 0;
   background: var(--copilot-background);
   color: var(--copilot-foreground);
-  border-inline-start: 1px solid var(--copilot-border);
+  border-left: 1px solid var(--copilot-border);
   font-family: var(--font-family-ui);
   font-size: var(--copilot-font-base);
   line-height: var(--copilot-leading-base);
 }
 
-.eo-copilot-shell[hidden] { display: none; }
+.eo-copilot-shell[hidden] {
+  display: none;
+}
 
+/* 패널 안 아이콘은 16px 크기와 선 굵기 2를 사용한다. */
 .eo-copilot-shell .eo-icon {
-  inline-size: var(--copilot-icon-md);
-  block-size: var(--copilot-icon-md);
+  width: var(--copilot-u-4);
+  height: var(--copilot-u-4);
   stroke-width: var(--copilot-icon-stroke);
 }
 
 .eo-copilot-resizer {
   position: absolute;
-  inset-block: 0;
-  inset-inline-start: -3px;
+  top: 0;
+  bottom: 0;
+  left: -3px;
   z-index: 3;
-  inline-size: 6px;
+  width: 6px;
   cursor: col-resize;
   touch-action: none;
 }
@@ -86,7 +106,7 @@
 .eo-copilot-resizer:hover,
 .eo-copilot-resizer:focus-visible,
 .eo-copilot-shell[data-resizing="true"] .eo-copilot-resizer {
-  border-inline-end: 2px solid var(--resize-handle);
+  border-right: 2px solid var(--resize-handle);
   box-sizing: border-box;
   outline: none;
 }
@@ -95,29 +115,32 @@
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
-  min-inline-size: 0;
-  min-block-size: 0;
+  min-width: 0;
+  min-height: 0;
   overflow: hidden;
 }
 
-.eo-copilot-panel[hidden] { display: none; }
+.eo-copilot-panel[hidden] {
+  display: none;
+}
 
+/* 머리글: 기준 저장소 AssistantModalHeader(assistant-modal.aui.tsx 126-166)의 값이다. 줄 `flex h-11 shrink-0 items-center gap-2 border-b border-foreground/10 ps-3.5 pe-2`,
+   제목 `min-w-0 flex-1 truncate text-[13px] font-medium`(대화 제목이 없으면 "New Chat" = 새 대화), 단추 묶음 `gap-0.5`, 단추 `size-7 rounded-md p-0 text-muted-foreground hover:text-foreground`, 아이콘 `size-3.5`. */
 .eo-copilot-head {
   display: flex;
   align-items: center;
-  gap: var(--copilot-gap-lg);
+  gap: var(--copilot-u-2);
   box-sizing: border-box;
-  block-size: var(--copilot-header-height);
-  padding-block: 0;
-  padding-inline: var(--copilot-pad-xl) var(--copilot-pad-sm);
+  height: var(--copilot-u-11);
+  padding: 0 var(--copilot-u-2) 0 var(--copilot-u-3_5);
   background: var(--copilot-background);
-  border-block-end: 1px solid var(--copilot-composer-border);
+  border-bottom: 1px solid var(--copilot-composer-border);
   flex-shrink: 0;
 }
 
 .eo-copilot-title {
   flex: 1 1 auto;
-  min-inline-size: 0;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -130,19 +153,23 @@
 .eo-copilot-head-actions {
   display: flex;
   align-items: center;
-  gap: var(--copilot-gap-xs);
+  gap: var(--copilot-u-0_5);
   flex-shrink: 0;
 }
 
 .eo-copilot-head-actions .eo-copilot-icon-btn {
-  inline-size: var(--copilot-action-btn-size);
-  block-size: var(--copilot-action-btn-size);
+  width: var(--copilot-u-7);
+  height: var(--copilot-u-7);
   padding: 0;
   border-radius: var(--copilot-radius-md);
 }
 
-.eo-copilot-head-actions .eo-copilot-icon-btn:hover:not(:disabled) {
+.eo-copilot-head-actions .eo-copilot-icon-btn:hover:not(:disabled),
+.eo-copilot-head-actions .eo-copilot-icon-btn[aria-expanded="true"] {
   background: transparent;
+}
+
+.eo-copilot-head-actions .eo-copilot-icon-btn:hover:not(:disabled) {
   color: var(--copilot-foreground);
 }
 
@@ -152,28 +179,27 @@
 }
 
 .eo-copilot-head-actions .eo-icon {
-  inline-size: var(--copilot-icon-sm);
-  block-size: var(--copilot-icon-sm);
+  width: var(--copilot-u-3_5);
+  height: var(--copilot-u-3_5);
 }
 
-/* ── 3. 공통 아이콘 단추 ── */
+/* ── 아이콘 단추(원본 TooltipIconButton: ghost, size-6 p-1, rounded-lg, active:scale-90) ── */
 .eo-copilot-icon-btn,
 .eo-copilot-meta-btn {
-  display: inline-grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   box-sizing: border-box;
-  inline-size: var(--copilot-icon-btn-size);
-  block-size: var(--copilot-icon-btn-size);
-  padding: var(--copilot-gap-sm);
+  width: var(--copilot-u-6);
+  height: var(--copilot-u-6);
+  padding: var(--copilot-u-1);
   color: var(--copilot-muted-foreground);
   background: transparent;
   border: 1px solid transparent;
   border-radius: var(--copilot-radius-lg);
   cursor: pointer;
   flex-shrink: 0;
-  transition: background-color var(--copilot-motion-base) var(--copilot-ease),
-    color var(--copilot-motion-base) var(--copilot-ease),
-    transform var(--copilot-motion-fast) var(--copilot-ease);
+  transition: background-color var(--copilot-duration) var(--copilot-ease), color var(--copilot-duration) var(--copilot-ease), transform var(--copilot-duration) var(--copilot-ease);
 }
 
 .eo-copilot-icon-btn:hover:not(:disabled),
@@ -200,42 +226,142 @@
   cursor: default;
 }
 
-.eo-copilot-meta-btn[aria-pressed="true"] { color: var(--copilot-foreground); }
+.eo-copilot-meta-btn[aria-pressed="true"] {
+  color: var(--copilot-foreground);
+}
 
-/* ── 4. 대화 본문·빈 상태·예시 질문 ── */
+/* ── 메뉴: 더보기·+ 메뉴는 LibreChat DropdownPopup(`packages/client/src/components/DropdownPopup.tsx` 120-215, `Dropdown.css` 1-63)의 값이다.
+   상자 `.popover-ui`: padding 0.5rem, border 1px, 모서리 0.7rem(--theme-menu-radius), shadow-lg, 150ms `scale(0.95) translateY(-0.5rem)`에서 올라옴.
+   항목 `flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-surface-hover`, 아이콘 `size-theme-icon(1rem) me-2`. 단추 옆에 고정 위치로 뜬다(`copilot-popup-menu.js`). ── */
+.eo-copilot-popup,
+.eo-copilot-model-menu {
+  --copilot-pop-dy: calc(-1 * var(--copilot-enter-rise-2));
+  position: fixed;
+  z-index: 320;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: var(--copilot-u-2);
+  background: var(--copilot-popover);
+  color: var(--copilot-foreground);
+  border: 1px solid var(--copilot-border);
+  border-radius: var(--copilot-radius-menu);
+  box-shadow: var(--copilot-menu-shadow);
+  font-size: var(--copilot-font-sm);
+  line-height: var(--copilot-leading-sm);
+  animation: eo-copilot-pop-in var(--copilot-duration) var(--copilot-ease);
+}
+
+/* 메뉴가 뒤집혀 위에 뜨면(`placeMenu`가 `data-side="top"`을 둔다) 아래에서 올라오며 나타난다(원본 data-[side=top]:slide-in-from-bottom-2) */
+.eo-copilot-popup[data-side="top"],
+.eo-copilot-model-menu[data-side="top"] {
+  --copilot-pop-dy: var(--copilot-enter-rise-2);
+}
+
+.eo-copilot-popup {
+  width: var(--copilot-menu-width);
+  min-width: var(--copilot-u-32);
+  max-height: min(320px, calc(100vh - 24px));
+  overflow-y: auto;
+}
+
+.eo-copilot-popup[hidden] {
+  display: none;
+}
+
+/* CommandGroup 머리글: `px-2 py-1.5 text-xs font-medium text-muted-foreground` */
+.eo-copilot-menu-heading {
+  padding: var(--copilot-u-1_5) var(--copilot-u-2);
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+  font-weight: 500;
+  color: var(--copilot-muted-foreground);
+}
+
+.eo-copilot-popup-item {
+  display: flex;
+  align-items: center;
+  gap: var(--copilot-u-2);
+  width: 100%;
+  padding: var(--copilot-u-2) var(--copilot-u-2_5);
+  font-family: var(--font-family-ui);
+  font-size: var(--copilot-font-sm);
+  font-weight: 400;
+  line-height: var(--copilot-leading-sm);
+  text-align: left;
+  color: var(--copilot-foreground);
+  background: transparent;
+  border: 0;
+  border-radius: var(--copilot-radius-md);
+  cursor: pointer;
+}
+
+/* 항목 아이콘: `size-theme-icon me-2`(16px + 오른쪽 8px) */
+.eo-copilot-popup-icon {
+  display: inline-flex;
+  flex: none;
+  margin-inline-end: var(--copilot-u-2);
+}
+
+.eo-copilot-popup-item:hover:not(:disabled),
+.eo-copilot-popup-item:focus-visible {
+  background: var(--copilot-accent);
+  outline: none;
+}
+
+/* 켜기/끄기·선택 항목: 고른 것은 오른쪽에 체크 */
+.eo-copilot-popup-item[aria-checked="true"]::after {
+  content: "✓";
+  margin-inline-start: auto;
+  font-weight: 600;
+}
+
+@keyframes eo-copilot-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--copilot-pop-dy)) scale(var(--copilot-pop-scale));
+  }
+}
+
+/* ── 뷰포트(원본 `aui_thread-viewport`: flex-col, 스크롤, scroll-smooth; 안쪽 px-4 pt-4) ── */
 .eo-copilot-body {
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
-  min-block-size: 0;
+  min-height: 0;
   overflow-y: auto;
-  padding-block: var(--copilot-pad-panel) 0;
-  padding-inline: var(--copilot-pad-panel);
+  padding: var(--copilot-u-4) var(--copilot-u-4) 0;
   background: var(--copilot-background);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .eo-copilot-body { scroll-behavior: smooth; }
+  .eo-copilot-body {
+    scroll-behavior: smooth;
+  }
 }
 
+/* ── 빈 상태: Welcome(원본 `aui-thread-welcome-root mb-6 px-2`, 제목 `text-2xl font-medium tracking-tight`, 200ms 올라오며 나타남)과 제안 줄(`>` 표시 + text-sm).
+   인사말은 design-system 4-1(화면에 설명 문장을 두지 않는다)의 코파일럿 패널 예외다(QA 2026-11-28, PD-388). ── */
 .eo-copilot-welcome {
   display: flex;
   flex-direction: column;
-  margin-block: auto;
-  padding-block-end: var(--copilot-thread-gap);
+  margin: auto 0;
+  padding-bottom: var(--copilot-u-6);
 }
 
-.eo-copilot-welcome[hidden] { display: none; }
-
 .eo-copilot-welcome-title {
-  margin: 0 0 var(--copilot-thread-gap);
-  padding-inline: var(--copilot-pad-sm);
+  margin: 0 0 var(--copilot-u-6);
+  padding: 0 var(--copilot-u-2);
   font-size: var(--copilot-font-2xl);
   line-height: var(--copilot-leading-2xl);
   font-weight: 500;
   letter-spacing: var(--copilot-tracking-tight);
   color: var(--copilot-foreground);
-  animation: eo-cp-enter-sm var(--copilot-motion-panel) var(--copilot-ease);
+  animation: eo-copilot-rise-1 var(--copilot-duration-200) ease;
+}
+
+.eo-copilot-welcome[hidden] {
+  display: none;
 }
 
 .eo-copilot-examples {
@@ -246,9 +372,9 @@
 .eo-copilot-example-btn {
   display: flex;
   align-items: baseline;
-  gap: var(--copilot-pad-md);
-  inline-size: 100%;
-  padding: var(--copilot-pad-sm);
+  gap: var(--copilot-u-2_5);
+  width: 100%;
+  padding: var(--copilot-u-2);
   font-family: var(--font-family-ui);
   font-size: var(--copilot-font-sm);
   font-weight: 400;
@@ -259,8 +385,8 @@
   border: 0;
   border-radius: var(--copilot-radius-md);
   cursor: pointer;
-  transition: background-color var(--copilot-motion-base) var(--copilot-ease);
-  animation: eo-cp-enter-md var(--copilot-motion-panel) var(--copilot-ease);
+  transition: background-color var(--copilot-duration) var(--copilot-ease);
+  animation: eo-copilot-rise-2 var(--copilot-duration-200) ease;
 }
 
 .eo-copilot-example-btn::before {
@@ -269,64 +395,91 @@
   font-size: var(--copilot-font-xs);
   line-height: var(--copilot-leading-xs);
   color: var(--copilot-placeholder);
-  transition: color var(--copilot-motion-base) var(--copilot-ease);
+  transition: color var(--copilot-duration) var(--copilot-ease);
 }
 
-.eo-copilot-example-btn:hover { background: var(--copilot-suggestion-hover); }
-.eo-copilot-example-btn:hover::before { color: var(--copilot-foreground); }
-.eo-copilot-example-btn:focus-visible { outline: none; box-shadow: var(--copilot-focus-shadow); }
+.eo-copilot-example-btn:hover {
+  background: var(--copilot-suggestion-hover);
+}
+
+.eo-copilot-example-btn:hover::before {
+  color: var(--copilot-foreground);
+}
+
+.eo-copilot-example-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--copilot-focus-shadow);
+}
+
 .eo-copilot-example-btn > span {
-  min-inline-size: 0;
+  min-width: 0;
   flex: 1 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* ── 5. 메시지 스레드·사용자/응답 행·메타 줄 ── */
+@keyframes eo-copilot-rise-1 {
+  from {
+    opacity: 0;
+    transform: translateY(var(--copilot-enter-rise-1));
+  }
+}
+
+@keyframes eo-copilot-rise-2 {
+  from {
+    opacity: 0;
+    transform: translateY(var(--copilot-enter-rise-2));
+  }
+}
+
+/* ── 메시지 묶음(원본 `aui_message-group`: flex-col gap-y-6, 아래 mb-14) ── */
 .eo-copilot-thread {
   display: flex;
   flex-direction: column;
-  gap: var(--copilot-thread-gap);
-  padding-block-end: var(--copilot-thread-bottom);
+  gap: var(--copilot-u-6);
+  padding-bottom: var(--copilot-u-14);
 }
 
-.eo-copilot-thread:empty { display: none; }
-
-.eo-copilot-row {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  min-inline-size: 0;
-}
-
-.eo-copilot-row.is-entering {
-  animation: eo-cp-enter-sm var(--copilot-motion-base) var(--copilot-ease);
+.eo-copilot-thread:empty {
+  display: none;
 }
 
 .eo-copilot-msg {
   display: flex;
   flex-direction: column;
-  gap: var(--copilot-gap-xl);
-  min-inline-size: 0;
+  gap: var(--copilot-u-3);
+  min-width: 0;
 }
 
+.eo-copilot-row {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* 새로 생긴 줄만 150ms 동안 위로 올라오며 나타난다(원본 fade-in slide-in-from-bottom-1, 다시 그릴 때는 반복하지 않는다). */
+.eo-copilot-row.is-entering {
+  animation: eo-copilot-rise-1 var(--copilot-duration) ease;
+}
+
+/* ── UserMessage(원본: grid minmax(72px,1fr) auto, gap-y-2, px-2; 말풍선 bg-muted rounded-(--composer-radius) px-4 py-2; 시간·복사·다시 보내기는 QA 목표 화면대로 말풍선 아래 오른쪽) ── */
 .eo-copilot-row--user {
   display: grid;
-  grid-template-columns: minmax(var(--copilot-user-gutter), 1fr) auto;
+  grid-template-columns: minmax(var(--copilot-u-18), 1fr) auto;
   align-content: start;
-  row-gap: var(--copilot-gap-lg);
-  padding-inline: var(--copilot-pad-sm);
+  row-gap: var(--copilot-u-2);
+  padding: 0 var(--copilot-u-2);
 }
 
 .eo-copilot-row--user > .eo-copilot-msg--user {
   grid-column: 2;
-  min-inline-size: 0;
+  min-width: 0;
 }
 
 .eo-copilot-msg--user {
-  padding-block: var(--copilot-pad-sm);
-  padding-inline: var(--copilot-pad-panel);
+  padding: var(--copilot-u-2) var(--copilot-u-4);
   background: var(--copilot-muted);
   border-radius: var(--copilot-composer-radius);
   color: var(--copilot-foreground);
@@ -338,56 +491,59 @@
   word-break: break-word;
 }
 
-.eo-copilot-meta {
-  display: flex;
-  align-items: center;
-  gap: var(--copilot-gap-sm);
-  color: var(--copilot-muted-foreground);
-}
-
 .eo-copilot-meta--user {
   grid-column: 1 / -1;
   justify-content: flex-end;
 }
 
+/* ── AssistantMessage(원본: 본문 px-2 leading-relaxed, 아래 ActionBar 줄 ms-2 min-h-7.5 pt-1.5를 -mb-7.5 pb-7.5로 겹쳐 높이를 늘리지 않는다) ── */
 .eo-copilot-row--assistant {
-  margin-block-end: calc(-1 * var(--copilot-footer-height));
-  padding-block-end: var(--copilot-footer-height);
+  margin-bottom: calc(-1 * var(--copilot-u-7_5));
+  padding-bottom: var(--copilot-u-7_5);
 }
 
 .eo-copilot-msg--assistant {
-  padding-inline: var(--copilot-pad-sm);
+  padding: 0 var(--copilot-u-2);
   line-height: var(--copilot-leading-relaxed);
   color: var(--copilot-foreground);
   overflow-wrap: anywhere;
 }
 
+.eo-copilot-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--copilot-u-1);
+  color: var(--copilot-muted-foreground);
+}
+
 .eo-copilot-meta--footer {
   box-sizing: border-box;
-  min-block-size: var(--copilot-footer-height);
-  margin-inline-start: var(--copilot-gap-sm);
-  padding-block-start: var(--copilot-pad-xs);
+  min-height: var(--copilot-u-7_5);
+  margin-inline-start: var(--copilot-u-1);
+  padding-top: var(--copilot-u-1_5);
 }
 
 .eo-copilot-meta-time {
-  padding-inline: var(--copilot-pad-sm);
+  padding: 0 var(--copilot-u-2);
   font-size: var(--copilot-font-xs);
   line-height: var(--copilot-leading-xs);
   color: var(--copilot-muted-foreground);
   white-space: nowrap;
 }
 
-/* ── 6. 작업 단계 접힘·상태 줄·대기 shimmer ── */
-.eo-copilot-steps { display: flex; flex-direction: column; }
+/* ── 도구 줄 접힘(원본 ToolFallback: 트리거 text-sm text-muted-foreground gap-2 py-1.5, 안쪽 ps-6 pt-1 pb-2, 펼침 200ms) ── */
+.eo-copilot-steps {
+  display: flex;
+  flex-direction: column;
+}
 
 .eo-copilot-steps-toggle {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   align-self: flex-start;
-  gap: var(--copilot-gap-lg);
-  max-inline-size: 100%;
-  padding-block: var(--copilot-pad-xs);
-  padding-inline: 0;
+  gap: var(--copilot-u-2);
+  max-width: 100%;
+  padding: var(--copilot-u-1_5) 0;
   font-family: var(--font-family-ui);
   font-size: var(--copilot-font-sm);
   line-height: var(--copilot-leading-sm);
@@ -395,22 +551,34 @@
   background: transparent;
   border: 0;
   cursor: pointer;
-  transform-origin: left center;
-  transition: color var(--copilot-motion-base) var(--copilot-ease),
-    transform var(--copilot-motion-fast) var(--copilot-ease);
+  transform-origin: left;
+  transition: color var(--copilot-duration) var(--copilot-ease), transform var(--copilot-duration) var(--copilot-ease);
 }
 
-.eo-copilot-steps-toggle:hover { color: var(--copilot-foreground); }
-.eo-copilot-steps-toggle:active { transform: scale(var(--copilot-press-scale-soft)); }
-.eo-copilot-steps-toggle:focus-visible { outline: none; box-shadow: var(--copilot-focus-shadow); }
+.eo-copilot-steps-toggle:hover {
+  color: var(--copilot-foreground);
+}
 
-.eo-copilot-steps-status { display: inline-flex; flex-shrink: 0; }
+.eo-copilot-steps-toggle:active {
+  transform: scale(var(--copilot-press-scale-soft));
+}
+
+.eo-copilot-steps-toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--copilot-focus-shadow);
+}
+
+.eo-copilot-steps-status {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
 .eo-copilot-steps-toggle[data-running="true"] .eo-copilot-steps-status {
-  animation: eo-cp-spin var(--copilot-spin-duration) linear infinite;
+  animation: eo-copilot-spin var(--copilot-spin-duration) linear infinite;
 }
 
 .eo-copilot-steps-label {
-  min-inline-size: 0;
+  min-width: 0;
   line-height: 1;
   overflow-wrap: anywhere;
   text-align: start;
@@ -419,7 +587,7 @@
 .eo-copilot-steps-caret {
   display: inline-flex;
   flex-shrink: 0;
-  transition: transform var(--copilot-motion-panel) var(--copilot-ease);
+  transition: transform var(--copilot-duration-200) var(--copilot-ease-collapsible);
 }
 
 .eo-copilot-steps-toggle[aria-expanded="true"] .eo-copilot-steps-caret {
@@ -429,19 +597,35 @@
 .eo-copilot-steps-panel {
   display: flex;
   flex-direction: column;
-  gap: var(--copilot-gap-lg);
-  padding-block: var(--copilot-gap-sm) var(--copilot-pad-sm);
-  padding-inline: var(--copilot-thread-gap) 0;
+  gap: var(--copilot-u-2);
+  padding: var(--copilot-u-1) 0 var(--copilot-u-2) var(--copilot-u-6);
   font-size: var(--copilot-font-sm);
   line-height: var(--copilot-leading-sm);
-  animation: eo-cp-step-reveal var(--copilot-motion-panel) var(--copilot-ease);
+  animation: eo-copilot-step-in var(--copilot-duration-200) var(--copilot-ease-collapsible);
 }
 
-.eo-copilot-steps-panel[hidden] { display: none; }
+.eo-copilot-steps-panel[hidden] {
+  display: none;
+}
 
+@keyframes eo-copilot-step-in {
+  from {
+    opacity: 0;
+    filter: blur(var(--copilot-step-blur));
+    transform: translateY(calc(-1 * var(--copilot-enter-rise-1)));
+  }
+}
+
+@keyframes eo-copilot-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 단계 목록: 원본 ToolFallbackArgs의 pre(bg-muted/50 rounded-md p-2.5 text-xs) */
 .eo-copilot-steps-list {
   margin: 0;
-  padding: var(--copilot-pad-md);
+  padding: var(--copilot-u-2_5);
   list-style: none;
   font-family: var(--font-mono);
   font-size: var(--copilot-font-xs);
@@ -462,7 +646,7 @@
 .eo-copilot-inplace-row {
   display: inline-flex;
   align-items: center;
-  gap: var(--copilot-gap-lg);
+  gap: var(--copilot-u-2);
   font-size: var(--copilot-font-sm);
   line-height: var(--copilot-leading-sm);
   color: var(--copilot-muted-foreground);
@@ -473,8 +657,9 @@
   word-break: break-word;
 }
 
+/* 오류 답변(원본 MessageError: border-destructive bg-destructive/10 rounded-md border p-3 text-sm) */
 .eo-copilot-reply--error {
-  padding: var(--copilot-pad-lg);
+  padding: var(--copilot-u-3);
   font-size: var(--copilot-font-sm);
   line-height: var(--copilot-leading-sm);
   color: var(--copilot-destructive);
@@ -486,26 +671,62 @@
 .eo-copilot-loading {
   display: inline-flex;
   align-items: center;
-  gap: var(--copilot-gap-lg);
+  gap: var(--copilot-u-2);
 }
 
+/* 대기 중 문구의 흐린 반짝임(원본 `tw-shimmer`: 흐린 글자 위로 밝은 띠가 한 번씩 지나간다) */
 .eo-copilot-shimmer {
   color: transparent;
-  background: linear-gradient(100deg, var(--copilot-muted-foreground) 38%, var(--copilot-foreground) 50%, var(--copilot-muted-foreground) 62%) 100% 0 / var(--copilot-shimmer-width) 100% no-repeat;
+  background: linear-gradient(90deg, var(--copilot-muted-foreground) 40%, var(--copilot-foreground) 50%, var(--copilot-muted-foreground) 60%) 100% 0 / var(--copilot-shimmer-width) 100% no-repeat;
   -webkit-background-clip: text;
   background-clip: text;
-  animation: eo-cp-shimmer var(--copilot-shimmer-duration) linear infinite;
+  animation: eo-copilot-shimmer var(--copilot-shimmer-duration) linear infinite;
 }
 
-/* ── 7. 칩·실행 취소·검토 단추 ── */
+@keyframes eo-copilot-shimmer {
+  to {
+    background-position: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eo-copilot-shimmer {
+    color: var(--copilot-muted-foreground);
+    background: none;
+    animation: none;
+  }
+
+  .eo-copilot-steps-caret,
+  .eo-copilot-steps-toggle,
+  .eo-copilot-icon-btn,
+  .eo-copilot-meta-btn,
+  .eo-copilot-example-btn {
+    transition: none;
+  }
+
+  .eo-copilot-row.is-entering,
+  .eo-copilot-steps-panel,
+  .eo-copilot-steps-toggle[data-running="true"] .eo-copilot-steps-status,
+  .eo-copilot-welcome-title,
+  .eo-copilot-example-btn,
+  .eo-copilot-popup,
+  .eo-copilot-model-menu,
+  .eo-copilot-feedback-popover {
+    animation: none;
+  }
+}
+
+/* ── 칩 단추(원본 Button outline size sm: h-7 gap-1 rounded-md px-2.5 text-[0.8rem] font-medium bg-muted/70 hover:bg-muted) ── */
 .eo-copilot-chip-row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--copilot-gap-lg);
+  gap: var(--copilot-u-2);
 }
 
-.eo-copilot-chip-row[hidden] { display: none; }
+.eo-copilot-chip-row[hidden] {
+  display: none;
+}
 
 .eo-copilot-loc-chip,
 .eo-copilot-undo-btn,
@@ -513,10 +734,9 @@
   display: inline-flex;
   align-items: center;
   box-sizing: border-box;
-  gap: var(--copilot-gap-sm);
-  block-size: var(--copilot-action-btn-size);
-  padding-block: 0;
-  padding-inline: var(--copilot-pad-md);
+  gap: var(--copilot-u-1);
+  height: var(--copilot-u-7);
+  padding: 0 var(--copilot-u-2_5);
   font-family: var(--font-family-ui);
   font-size: var(--copilot-font-chip);
   font-weight: 500;
@@ -527,313 +747,49 @@
   border-radius: var(--copilot-radius-md);
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color var(--copilot-motion-base) var(--copilot-ease),
-    color var(--copilot-motion-base) var(--copilot-ease),
-    transform var(--copilot-motion-fast) var(--copilot-ease);
+  transition: background-color var(--copilot-duration) var(--copilot-ease), color var(--copilot-duration) var(--copilot-ease), transform var(--copilot-duration) var(--copilot-ease);
 }
 
-.eo-copilot-loc-chip { font-family: var(--font-mono); }
+.eo-copilot-loc-chip {
+  font-family: var(--font-mono);
+}
 
 .eo-copilot-loc-chip:hover,
 .eo-copilot-undo-btn:hover:not(:disabled),
-.eo-copilot-chip-btn:hover:not(:disabled) { background: var(--copilot-muted); }
+.eo-copilot-chip-btn:hover:not(:disabled) {
+  background: var(--copilot-muted);
+}
 
 .eo-copilot-loc-chip:active,
 .eo-copilot-undo-btn:active:not(:disabled),
-.eo-copilot-chip-btn:active:not(:disabled) { transform: translateY(1px); }
+.eo-copilot-chip-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
 
 .eo-copilot-loc-chip:focus-visible,
 .eo-copilot-undo-btn:focus-visible,
-.eo-copilot-chip-btn:focus-visible { outline: none; box-shadow: var(--copilot-focus-shadow); }
+.eo-copilot-chip-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--copilot-focus-shadow);
+}
 
 .eo-copilot-undo-btn:disabled,
-.eo-copilot-chip-btn:disabled { opacity: var(--copilot-disabled-opacity); cursor: default; }
-
-/* ── 8. 입력 카드·도구 줄·전송·맨 아래로 단추 ── */
-.eo-copilot-composer {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: var(--copilot-gap-lg);
-  padding-block: 0 var(--copilot-pad-panel);
-  padding-inline: var(--copilot-pad-panel);
-  background: var(--copilot-background);
-  flex-shrink: 0;
+.eo-copilot-chip-btn:disabled {
+  opacity: var(--copilot-disabled-opacity);
+  cursor: default;
 }
 
-.eo-copilot-sel-row {
-  display: flex;
-  align-items: center;
-  gap: var(--copilot-gap-lg);
-}
-
-.eo-copilot-sel-row[hidden] { display: none; }
-
-.eo-copilot-sel-chip {
-  display: inline-flex;
-  align-items: center;
-  padding-block: var(--copilot-gap-xs);
-  padding-inline: var(--copilot-pad-sm);
-  font-family: var(--font-mono);
-  font-size: var(--copilot-font-xs);
-  font-weight: 500;
-  line-height: var(--copilot-leading-xs);
-  color: var(--copilot-muted-foreground);
-  background: var(--copilot-muted);
-  border-radius: var(--copilot-radius-sm);
-}
-
-.eo-copilot-input-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--copilot-gap-lg);
-  padding: var(--copilot-pad-sm);
-  background: var(--copilot-composer-bg);
-  border: 1px solid var(--copilot-composer-border);
-  border-radius: var(--copilot-composer-radius);
-  cursor: text;
-  transition: border-color var(--copilot-motion-base) var(--copilot-ease);
-}
-
-.eo-copilot-input-card:focus-within { border-color: var(--copilot-composer-border-focus); }
-
-.eo-copilot-textarea {
-  box-sizing: border-box;
-  inline-size: 100%;
-  min-block-size: var(--textarea-min-height);
-  max-block-size: var(--copilot-textarea-max-height);
-  padding-block: var(--copilot-pad-sm);
-  padding-inline: var(--copilot-pad-md);
-  border: 0;
-  outline: none;
-  resize: none;
-  background: transparent;
-  color: var(--copilot-foreground);
-  caret-color: var(--copilot-foreground);
-  font-family: var(--font-family-ui);
-  font-size: var(--copilot-font-base);
-  font-weight: 400;
-  line-height: var(--copilot-leading-base);
-}
-
-.eo-copilot-textarea::placeholder { color: var(--copilot-placeholder); }
-
-.eo-copilot-composer-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--copilot-gap-lg);
-  min-inline-size: 0;
-}
-
-.eo-copilot-composer-tools {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--copilot-gap-md);
-  min-inline-size: 0;
-  flex: 1 1 auto;
-}
-
-.eo-copilot-add-btn {
-  inline-size: var(--copilot-action-btn-size);
-  block-size: var(--copilot-action-btn-size);
-  border-radius: var(--copilot-pill-radius);
-}
-
-.eo-copilot-add-btn:hover:not(:disabled),
-.eo-copilot-add-btn[aria-expanded="true"] { background: var(--copilot-add-hover); }
-
-.eo-copilot-pill-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: space-between;
-  box-sizing: border-box;
-  gap: var(--copilot-gap-lg);
-  block-size: var(--copilot-pill-height);
-  max-inline-size: 176px;
-  margin: 0;
-  padding-block: var(--copilot-pad-xs);
-  padding-inline: var(--copilot-pad-md);
-  font-family: var(--font-family-ui);
-  font-size: var(--copilot-font-xs);
-  font-weight: 500;
-  line-height: var(--copilot-leading-xs);
-  color: var(--copilot-foreground);
-  background: transparent;
-  border: 0;
-  border-radius: var(--copilot-radius-md);
-  cursor: pointer;
-  overflow: hidden;
-  white-space: nowrap;
-  transition: background-color var(--copilot-motion-base) var(--copilot-ease),
-    color var(--copilot-motion-base) var(--copilot-ease);
-}
-
-.eo-copilot-pill-btn:hover:not(:disabled),
-.eo-copilot-pill-btn[aria-expanded="true"] { background: var(--copilot-accent); }
-.eo-copilot-pill-btn:focus-visible { outline: none; box-shadow: var(--copilot-focus-shadow); }
-.eo-copilot-pill-btn:disabled { opacity: var(--copilot-disabled-opacity); cursor: default; }
-
-.eo-copilot-model-btn-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.eo-copilot-caret {
-  display: inline-flex;
-  flex: none;
-  opacity: var(--copilot-chevron-opacity);
-}
-
-.eo-copilot-send-btn {
-  display: inline-grid;
-  place-items: center;
-  box-sizing: border-box;
-  inline-size: var(--copilot-action-btn-size);
-  block-size: var(--copilot-action-btn-size);
-  padding: var(--copilot-gap-sm);
-  border: 1px solid transparent;
-  border-radius: var(--copilot-pill-radius);
-  background: var(--copilot-primary);
-  color: var(--copilot-primary-foreground);
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: background-color var(--copilot-motion-base) var(--copilot-ease),
-    transform var(--copilot-motion-fast) var(--copilot-ease);
-}
-
-.eo-copilot-send-btn:hover:not(:disabled) { background: var(--copilot-primary-hover); }
-.eo-copilot-send-btn:active:not(:disabled) { transform: scale(var(--copilot-press-scale)); }
-.eo-copilot-send-btn:focus-visible { outline: none; box-shadow: var(--copilot-focus-shadow); }
-.eo-copilot-send-btn:disabled { opacity: var(--copilot-disabled-opacity); cursor: default; }
-
-.eo-copilot-send-btn[data-icon="stop"] .eo-icon {
-  inline-size: var(--copilot-icon-sm);
-  block-size: var(--copilot-icon-sm);
-  fill: currentColor;
-}
-
-.eo-copilot-scroll-bottom {
-  position: absolute;
-  inset-block-start: calc(-1 * var(--copilot-scroll-offset));
-  inset-inline-start: 50%;
-  z-index: 10;
-  display: inline-grid;
-  place-items: center;
-  box-sizing: border-box;
-  inline-size: var(--copilot-pill-height);
-  block-size: var(--copilot-pill-height);
-  padding: 0;
-  color: var(--copilot-foreground);
-  background: var(--copilot-outline-bg);
-  border: 1px solid transparent;
-  border-radius: var(--copilot-pill-radius);
-  cursor: pointer;
-  transform: translateX(-50%);
-  transition: background-color var(--copilot-motion-base) var(--copilot-ease);
-}
-
-.eo-copilot-scroll-bottom[hidden] { display: none; }
-.eo-copilot-scroll-bottom:hover { background: var(--copilot-muted); }
-.eo-copilot-scroll-bottom:focus-visible { outline: none; box-shadow: var(--copilot-focus-shadow); }
-:root[data-theme-effective="dark"] .eo-copilot-scroll-bottom {
-  background: var(--copilot-background);
-  border-color: var(--copilot-border);
-}
-:root[data-theme-effective="dark"] .eo-copilot-scroll-bottom:hover { background: var(--copilot-accent); }
-
-/* ── 9. 팝업 메뉴·피드백 이유 목록·모델 선택기 ── */
-.eo-copilot-popup,
-.eo-copilot-model-menu {
-  --copilot-pop-dy: calc(-1 * var(--copilot-enter-shift-md));
-  position: fixed;
-  z-index: 320;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-  padding: var(--copilot-pad-sm);
-  background: var(--copilot-popover);
-  color: var(--copilot-foreground);
-  border: 1px solid var(--copilot-border);
-  border-radius: var(--copilot-radius-menu);
-  box-shadow: var(--copilot-menu-shadow);
-  font-size: var(--copilot-font-sm);
-  line-height: var(--copilot-leading-sm);
-  animation: eo-cp-pop var(--copilot-motion-base) var(--copilot-ease);
-}
-
-.eo-copilot-popup[data-side="top"],
-.eo-copilot-model-menu[data-side="top"] {
-  --copilot-pop-dy: var(--copilot-enter-shift-md);
-}
-
-.eo-copilot-popup {
-  inline-size: var(--copilot-menu-width);
-  min-inline-size: var(--copilot-menu-min-width);
-  max-block-size: min(320px, calc(100vh - 24px));
-  overflow-y: auto;
-}
-
-.eo-copilot-popup[hidden],
-.eo-copilot-model-menu[hidden],
-.eo-copilot-feedback-popover[hidden] { display: none; }
-
-.eo-copilot-menu-heading {
-  padding-block: var(--copilot-pad-xs);
-  padding-inline: var(--copilot-pad-sm);
-  font-size: var(--copilot-font-xs);
-  line-height: var(--copilot-leading-xs);
-  font-weight: 500;
-  color: var(--copilot-muted-foreground);
-}
-
-.eo-copilot-popup-item {
-  display: flex;
-  align-items: center;
-  gap: var(--copilot-gap-lg);
-  inline-size: 100%;
-  padding-block: var(--copilot-pad-sm);
-  padding-inline: var(--copilot-pad-md);
-  font-family: var(--font-family-ui);
-  font-size: var(--copilot-font-sm);
-  font-weight: 400;
-  line-height: var(--copilot-leading-sm);
-  text-align: start;
-  color: var(--copilot-foreground);
-  background: transparent;
-  border: 0;
-  border-radius: var(--copilot-radius-md);
-  cursor: pointer;
-}
-
-.eo-copilot-popup-icon {
-  display: inline-flex;
-  flex: none;
-  margin-inline-end: var(--copilot-gap-lg);
-}
-
-.eo-copilot-popup-item:hover:not(:disabled),
-.eo-copilot-popup-item:focus-visible {
-  background: var(--copilot-accent);
-  outline: none;
-}
-
-.eo-copilot-popup-item[aria-checked="true"]::after {
-  content: "✓";
-  margin-inline-start: auto;
-  font-weight: 600;
-}
-
+/* ── 싫어요 이유 목록(LibreChat Feedback.tsx의 Popover: border bg-surface-secondary rounded-theme-popover gap-1.5 p-1.5 shadow-lg,
+   항목은 Button popover-option: h-auto p-2 gap-3 w-full justify-start rounded-theme-control text-text-secondary, 고른 항목은 hover 색 + semibold) ── */
 .eo-copilot-feedback-popover {
   position: fixed;
   z-index: 320;
   display: flex;
   flex-direction: column;
-  gap: var(--copilot-gap-md);
-  inline-size: auto;
+  gap: var(--copilot-u-1_5);
+  width: auto;
   box-sizing: border-box;
-  padding: var(--copilot-pad-xs);
+  padding: var(--copilot-u-1_5);
   overflow: hidden;
   background: var(--copilot-popover);
   color: var(--copilot-foreground);
@@ -841,16 +797,20 @@
   border-radius: var(--copilot-radius-2xl);
   box-shadow: var(--copilot-menu-shadow);
   transform-origin: top center;
-  animation: eo-cp-pop var(--copilot-motion-panel) var(--copilot-ease);
+  animation: eo-copilot-popover-fade var(--copilot-popover-fade-duration) var(--copilot-ease-collapsible), eo-copilot-popover-scale var(--copilot-popover-scale-duration) var(--copilot-ease-collapsible);
+}
+
+.eo-copilot-feedback-popover[hidden] {
+  display: none;
 }
 
 .eo-copilot-reason-option {
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  gap: var(--copilot-gap-xl);
-  inline-size: 100%;
-  padding: var(--copilot-pad-sm);
+  gap: var(--copilot-u-3);
+  width: 100%;
+  padding: var(--copilot-u-2);
   font-family: var(--font-family-ui);
   font-size: var(--copilot-font-sm);
   font-weight: 500;
@@ -864,8 +824,8 @@
 }
 
 .eo-copilot-reason-option .eo-icon {
-  inline-size: var(--copilot-reason-icon-size);
-  block-size: var(--copilot-reason-icon-size);
+  width: var(--copilot-reason-icon-size);
+  height: var(--copilot-reason-icon-size);
 }
 
 .eo-copilot-reason-option:hover,
@@ -876,12 +836,271 @@
   color: var(--copilot-foreground);
 }
 
-.eo-copilot-reason-option[aria-pressed="true"] { font-weight: 600; }
+.eo-copilot-reason-option[aria-pressed="true"] {
+  font-weight: 600;
+}
 
+@keyframes eo-copilot-popover-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes eo-copilot-popover-scale {
+  from {
+    transform: scale(var(--copilot-popover-scale));
+  }
+}
+
+/* ── Composer(원본: 입력 카드 border-foreground/10 focus-within:border-foreground/25 rounded-(--composer-radius) bg-(--composer-bg) p-2 gap-2, 아래 줄 justify-between) ── */
+.eo-copilot-composer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--copilot-u-2);
+  padding: 0 var(--copilot-u-4) var(--copilot-u-4);
+  background: var(--copilot-background);
+  flex-shrink: 0;
+}
+
+.eo-copilot-sel-row {
+  display: flex;
+  align-items: center;
+  gap: var(--copilot-u-2);
+}
+
+.eo-copilot-sel-row[hidden] {
+  display: none;
+}
+
+.eo-copilot-sel-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--copilot-u-0_5) var(--copilot-u-2);
+  font-family: var(--font-mono);
+  font-size: var(--copilot-font-xs);
+  font-weight: 500;
+  line-height: var(--copilot-leading-xs);
+  color: var(--copilot-muted-foreground);
+  background: var(--copilot-muted);
+  border-radius: var(--copilot-radius-sm);
+}
+
+.eo-copilot-input-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--copilot-u-2);
+  padding: var(--copilot-u-2);
+  background: var(--copilot-composer-bg);
+  border: 1px solid var(--copilot-composer-border);
+  border-radius: var(--copilot-composer-radius);
+  cursor: text;
+  transition: border-color var(--copilot-duration) var(--copilot-ease);
+}
+
+.eo-copilot-input-card:focus-within {
+  border-color: var(--copilot-composer-border-focus);
+}
+
+.eo-copilot-textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--textarea-min-height);
+  max-height: var(--copilot-u-48);
+  padding: var(--copilot-u-2) var(--copilot-u-2_5);
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--copilot-foreground);
+  caret-color: var(--copilot-foreground);
+  font-family: var(--font-family-ui);
+  font-size: var(--copilot-font-base);
+  font-weight: 400;
+  line-height: var(--copilot-leading-base);
+}
+
+.eo-copilot-textarea::placeholder {
+  color: var(--copilot-placeholder);
+}
+
+.eo-copilot-composer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--copilot-u-2);
+  min-width: 0;
+}
+
+.eo-copilot-composer-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--copilot-u-1_5);
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+/* + 단추(원본 ComposerAddAttachment: size-7 rounded-full text-muted-foreground hover:bg-muted-foreground/15) */
+.eo-copilot-add-btn {
+  width: var(--copilot-u-7);
+  height: var(--copilot-u-7);
+  border-radius: var(--copilot-pill-radius);
+}
+
+.eo-copilot-add-btn:hover:not(:disabled),
+.eo-copilot-add-btn[aria-expanded="true"] {
+  background: var(--copilot-add-hover);
+}
+
+/* 모델·모드 단추(기준 저장소 ModelSelectorTrigger ghost sm: `h-8 px-2.5 py-1.5 gap-2 rounded-md text-xs whitespace-nowrap transition-colors hover:bg-accent`,
+   값 글자 `font-medium truncate`, 쉐브론 `size-4 opacity-50`) */
+.eo-copilot-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  gap: var(--copilot-u-2);
+  height: var(--copilot-u-8);
+  max-width: 176px;
+  margin: 0;
+  padding: var(--copilot-u-1_5) var(--copilot-u-2_5);
+  font-family: var(--font-family-ui);
+  font-size: var(--copilot-font-xs);
+  font-weight: 500;
+  line-height: var(--copilot-leading-xs);
+  color: var(--copilot-foreground);
+  background: transparent;
+  border: 0;
+  border-radius: var(--copilot-radius-md);
+  cursor: pointer;
+  overflow: hidden;
+  white-space: nowrap;
+  transition: background-color var(--copilot-duration) var(--copilot-ease), color var(--copilot-duration) var(--copilot-ease);
+}
+
+.eo-copilot-pill-btn:hover:not(:disabled),
+.eo-copilot-pill-btn[aria-expanded="true"] {
+  background: var(--copilot-accent);
+}
+
+.eo-copilot-pill-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--copilot-focus-shadow);
+}
+
+
+.eo-copilot-pill-btn:disabled {
+  opacity: var(--copilot-disabled-opacity);
+  cursor: default;
+}
+
+.eo-copilot-model-btn-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 패널 쉐브론: 16px 선형 아이콘(opacity 0.5). 앱 크롬의 10px `.eo-chevron` 마스크와 분리한다. */
+.eo-copilot-caret {
+  display: inline-flex;
+  flex: none;
+  opacity: var(--copilot-chevron-opacity);
+}
+
+/* 전송·중지 단추(원본 aui-composer-send/cancel: size-7 rounded-full, Button default = bg-primary hover:bg-primary/80) */
+.eo-copilot-send-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--copilot-u-7);
+  height: var(--copilot-u-7);
+  padding: var(--copilot-u-1);
+  border: 1px solid transparent;
+  border-radius: var(--copilot-pill-radius);
+  background: var(--copilot-primary);
+  color: var(--copilot-primary-foreground);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color var(--copilot-duration) var(--copilot-ease), transform var(--copilot-duration) var(--copilot-ease);
+}
+
+.eo-copilot-send-btn:hover:not(:disabled) {
+  background: var(--copilot-primary-hover);
+}
+
+.eo-copilot-send-btn:active:not(:disabled) {
+  transform: scale(var(--copilot-press-scale));
+}
+
+.eo-copilot-send-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--copilot-focus-shadow);
+}
+
+.eo-copilot-send-btn:disabled {
+  opacity: var(--copilot-disabled-opacity);
+  cursor: default;
+}
+
+/* 중지 아이콘은 14px 채운 사각형(원본 SquareIcon size-3.5 fill-current) */
+.eo-copilot-send-btn[data-icon="stop"] .eo-icon {
+  width: var(--copilot-u-3_5);
+  height: var(--copilot-u-3_5);
+  fill: currentColor;
+}
+
+/* ── 맨 아래로 단추(원본 ThreadScrollToBottom: 입력 카드 위 -top-12, 가운데, rounded-full, outline 변형, 맨 아래에서는 invisible) ── */
+.eo-copilot-scroll-bottom {
+  position: absolute;
+  top: calc(-1 * var(--copilot-u-12));
+  left: 50%;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--copilot-u-8);
+  height: var(--copilot-u-8);
+  padding: 0;
+  color: var(--copilot-foreground);
+  background: var(--copilot-outline-bg);
+  border: 1px solid transparent;
+  border-radius: var(--copilot-pill-radius);
+  cursor: pointer;
+  transform: translateX(-50%);
+  transition: background-color var(--copilot-duration) var(--copilot-ease);
+}
+
+.eo-copilot-scroll-bottom[hidden] {
+  display: none;
+}
+
+.eo-copilot-scroll-bottom:hover {
+  background: var(--copilot-muted);
+}
+
+.eo-copilot-scroll-bottom:focus-visible {
+  outline: none;
+  box-shadow: var(--copilot-focus-shadow);
+}
+
+:root[data-theme-effective="dark"] .eo-copilot-scroll-bottom {
+  background: var(--copilot-background);
+  border-color: var(--copilot-border);
+}
+
+:root[data-theme-effective="dark"] .eo-copilot-scroll-bottom:hover {
+  background: var(--copilot-accent);
+}
+
+/* ── 모델·모드 선택 목록(기준 저장소 ModelSelectorContent: `bg-popover w-72 min-w-(--anchor-width) overflow-hidden rounded-xl p-0`, Popover `ring-1 ring-foreground/10 text-sm duration-100`;
+   CommandItem `rounded-lg py-2 ps-3 pe-9 gap-2`, 고른 것·호버 `bg-accent`, 체크 `absolute end-3 top-2.5 size-4`; CommandGroup `p-1`, 머리글 `px-2 py-1.5 text-xs font-medium`) ── */
 .eo-copilot-listbox,
 .eo-copilot-model-menu {
-  inline-size: min(var(--copilot-model-menu-width), calc(100vw - 24px));
-  padding: var(--copilot-gap-sm);
+  --copilot-pop-dy: calc(-1 * var(--copilot-enter-rise-2));
+  width: min(var(--copilot-u-72), calc(100vw - 24px));
+  padding: var(--copilot-u-1);
   background: var(--copilot-popover);
   border: 0;
   border-radius: var(--copilot-radius-xl);
@@ -890,7 +1109,12 @@
   backdrop-filter: none;
   font-size: var(--copilot-font-sm);
   line-height: var(--copilot-leading-sm);
-  animation-duration: var(--copilot-motion-fast);
+  animation-duration: var(--copilot-duration-100);
+}
+
+.eo-copilot-popup[data-side="top"],
+.eo-copilot-model-menu[data-side="top"] {
+  --copilot-pop-dy: var(--copilot-enter-rise-2);
 }
 
 .eo-copilot-listbox .eo-copilot-popup-item,
@@ -898,15 +1122,14 @@
   position: relative;
   align-items: flex-start;
   justify-content: flex-start;
-  gap: var(--copilot-gap-lg);
-  inline-size: 100%;
-  padding-block: var(--copilot-pad-sm);
-  padding-inline: var(--copilot-pad-lg) var(--copilot-item-check-pad);
+  gap: var(--copilot-u-2);
+  width: 100%;
+  padding: var(--copilot-u-2) var(--copilot-u-9) var(--copilot-u-2) var(--copilot-u-3);
   font-family: var(--font-family-ui);
   font-size: var(--copilot-font-sm);
   font-weight: 400;
   line-height: var(--copilot-leading-sm);
-  text-align: start;
+  text-align: left;
   color: var(--copilot-foreground);
   background: transparent;
   border: 0;
@@ -923,54 +1146,64 @@
   outline: none;
 }
 
+/* 체크: 오른쪽 위에 16px (`absolute end-3 top-2.5 size-4`) */
 .eo-copilot-listbox .eo-copilot-popup-item[aria-checked="true"]::after,
 .eo-copilot-model-menu [focusgroup~="menu"] button[role="menuitemradio"]:not([data-effort-choice])[aria-checked="true"]::after {
   content: "✓";
   position: absolute;
-  inset-inline-end: var(--copilot-pad-lg);
-  inset-block-start: var(--copilot-pad-md);
-  display: grid;
-  place-items: center;
-  inline-size: var(--copilot-icon-md);
-  block-size: var(--copilot-icon-md);
+  inset-inline-end: var(--copilot-u-3);
+  top: var(--copilot-u-2_5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--copilot-u-4);
+  height: var(--copilot-u-4);
   margin: 0;
   float: none;
   font-weight: 400;
 }
 
 .eo-copilot-model-menu {
-  max-block-size: min(620px, calc(100vh - 24px));
+  max-height: min(620px, calc(100vh - 24px));
   overflow: hidden;
+}
+
+.eo-copilot-model-menu[hidden] {
+  display: none;
 }
 
 .eo-copilot-model-menu [focusgroup~="menu"] {
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
-  min-block-size: 0;
+  min-height: 0;
 }
 
 .eo-copilot-menu-scroll {
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
-  min-block-size: 0;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
-.eo-copilot-menu-scroll > * { flex-shrink: 0; }
+.eo-copilot-menu-scroll > * {
+  flex-shrink: 0;
+}
 
 .eo-copilot-company-list {
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  max-block-size: var(--copilot-list-max-height);
+  max-height: var(--copilot-list-max-height);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 
-.eo-copilot-company-list > button { flex-shrink: 0; }
+.eo-copilot-company-list > button {
+  flex-shrink: 0;
+}
 
 .eo-copilot-menu-footer {
   display: flex;
@@ -979,21 +1212,22 @@
   gap: var(--menu-footer-gap);
 }
 
+/* CommandSeparator: `bg-border -mx-1 h-px` */
 .eo-copilot-model-menu [focusgroup~="menu"] hr {
-  margin-block: var(--copilot-gap-sm);
-  margin-inline: calc(-1 * var(--copilot-gap-sm));
+  margin: var(--copilot-u-1) calc(-1 * var(--copilot-u-1));
   border: 0;
-  border-block-start: 1px solid var(--copilot-border);
+  border-top: 1px solid var(--copilot-border);
   flex-shrink: 0;
 }
 
 .eo-copilot-menu-item-body {
   display: flex;
   flex-direction: column;
-  min-inline-size: 0;
+  min-width: 0;
   flex: 1 1 auto;
 }
 
+/* 항목 이름 `truncate font-medium`, 설명 `text-muted-foreground truncate text-xs` */
 .eo-copilot-menu-item-title {
   font-weight: 500;
   color: inherit;
@@ -1012,18 +1246,17 @@
   white-space: nowrap;
 }
 
+/* ModelSelectorEffort: 줄 `border-t px-3 py-2`, 라벨 `text-muted-foreground text-xs`, 선택지 `rounded-md px-2 py-1 text-xs hover:bg-muted data-checked:bg-accent font-medium`, 묶음 `gap-0.5` */
 .eo-copilot-model-menu [focusgroup~="menu"] .eo-copilot-effort-group {
   display: flex;
   align-items: center;
-  gap: var(--copilot-gap-xs);
-  padding-block: var(--copilot-gap-sm) var(--copilot-pad-sm);
-  padding-inline: var(--copilot-pad-lg);
+  gap: var(--copilot-u-0_5);
+  padding: var(--copilot-u-1) var(--copilot-u-3) var(--copilot-u-2);
 }
 
 .eo-copilot-model-menu [focusgroup~="menu"] .eo-copilot-effort-group > button {
-  inline-size: auto;
-  padding-block: var(--copilot-gap-sm);
-  padding-inline: var(--copilot-pad-sm);
+  width: auto;
+  padding: var(--copilot-u-1) var(--copilot-u-2);
   font-size: var(--copilot-font-xs);
   line-height: var(--copilot-leading-xs);
   color: var(--copilot-muted-foreground);
@@ -1061,37 +1294,127 @@
   color: var(--copilot-muted-foreground);
 }
 
-/* ── 10. 모델 설정 대화상자 ── */
-#copilot-model-dialog { inline-size: min(460px, calc(100vw - 32px)); overflow: visible; }
-#copilot-model-dialog .dialog-wrap,
-#copilot-model-dialog .dialog-body { overflow: visible; }
-#copilot-model-dialog .dialog-label { inline-size: 76px; min-inline-size: 76px; flex-shrink: 0; }
-#copilot-model-dialog .custom-select-menu { max-block-size: 320px; overflow-y: auto; z-index: 60; }
-#copilot-model-dialog .dialog-text-input { flex: 1; min-inline-size: 0; }
-#copilot-model-dialog .dialog-btn { flex-shrink: 0; }
+#copilot-model-dialog {
+  width: min(460px, calc(100vw - 32px));
+  overflow: visible;
+}
 
-/* ── 11. 포인터·캐럿·선택 강조 오버레이 (PD-268) ── */
-.doc-scroll-container { position: relative; }
-.eo-copilot-cursor-layer { position: fixed; inset: 0; z-index: 3000; pointer-events: none; user-select: none; }
-.eo-copilot-cursor-layer[hidden] { display: none; }
-.eo-copilot-selection-layer { position: absolute; inset: 0; }
-.eo-copilot-selection { position: absolute; background: var(--accent-primary); opacity: 0.3; }
-.eo-copilot-text-caret { position: absolute; inline-size: 0; border-inline-start: 1px solid var(--accent-primary); border-inline-end: 1px solid var(--accent-primary); margin-inline-start: -1px; }
-.eo-copilot-text-caret.is-idle { animation: eo-cp-blink 1s steps(1) infinite; }
-.eo-copilot-pointer { position: absolute; inset-inline-start: 0; inset-block-start: 0; inline-size: 14px; block-size: 18px; will-change: transform; }
-.eo-copilot-pointer.is-off { opacity: 0.35; }
-.eo-copilot-arrow { display: block; overflow: visible; }
-.eo-copilot-arrow-outline { fill: var(--ui-text-on-accent); stroke: var(--ui-text-on-accent); stroke-width: 5; stroke-linejoin: round; }
-.eo-copilot-arrow-body { fill: var(--accent-primary); stroke: var(--accent-primary); stroke-width: 2; stroke-linejoin: round; }
-.eo-copilot-ring { position: absolute; inset-inline-start: -14px; inset-block-start: -14px; overflow: visible; }
-.eo-copilot-ring[hidden] { display: none; }
-.eo-copilot-ring circle { fill: none; }
-.eo-copilot-ring-outline { stroke: color-mix(in srgb, var(--ui-text-on-accent) 53%, transparent); stroke-width: 3; }
-.eo-copilot-ring-body { stroke: var(--accent-primary); stroke-width: 1; }
+#copilot-model-dialog .dialog-wrap,
+#copilot-model-dialog .dialog-body {
+  overflow: visible;
+}
+
+#copilot-model-dialog .dialog-label {
+  width: 76px;
+  min-width: 76px;
+  flex-shrink: 0;
+}
+
+#copilot-model-dialog .custom-select-menu {
+  max-height: 320px;
+  overflow-y: auto;
+  z-index: 60;
+}
+
+#copilot-model-dialog .dialog-text-input {
+  flex: 1;
+  min-width: 0;
+}
+
+#copilot-model-dialog .dialog-btn {
+  flex-shrink: 0;
+}
+
+/* ── 코파일럿 포인터·캐럿·선택 강조 (PD-268) ──────────────────────────────────────────
+   EasyOffice 자체 오버레이 포인터(14x18)와 캐럿·반투명 선택 강조 레이어. 참조 앱에 없는 부품이라 모서리는 직각이고 그림자·그러데이션이 없다. */
+.doc-scroll-container {
+  position: relative;
+}
+.eo-copilot-cursor-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  pointer-events: none;
+  user-select: none;
+}
+.eo-copilot-cursor-layer[hidden] {
+  display: none;
+}
+.eo-copilot-selection-layer {
+  position: absolute;
+  inset: 0;
+}
+.eo-copilot-selection {
+  position: absolute;
+  background: var(--accent-primary);
+  opacity: 0.3;
+}
+.eo-copilot-text-caret {
+  position: absolute;
+  width: 0;
+  border-left: 1px solid var(--accent-primary);
+  border-right: 1px solid var(--accent-primary);
+  margin-left: -1px;
+}
+.eo-copilot-text-caret.is-idle {
+  animation: eo-copilot-blink 1s steps(1) infinite;
+}
+@keyframes eo-copilot-blink {
+  50% {
+    opacity: 0;
+  }
+}
+.eo-copilot-pointer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 14px;
+  height: 18px;
+  will-change: transform;
+}
+.eo-copilot-pointer.is-off {
+  opacity: 0.35;
+}
+.eo-copilot-arrow {
+  display: block;
+  overflow: visible;
+}
+.eo-copilot-arrow-outline {
+  fill: var(--ui-text-on-accent);
+  stroke: var(--ui-text-on-accent);
+  stroke-width: 5;
+  stroke-linejoin: round;
+}
+.eo-copilot-arrow-body {
+  fill: var(--accent-primary);
+  stroke: var(--accent-primary);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.eo-copilot-ring {
+  position: absolute;
+  left: -14px;
+  top: -14px;
+  overflow: visible;
+}
+.eo-copilot-ring[hidden] {
+  display: none;
+}
+.eo-copilot-ring circle {
+  fill: none;
+}
+.eo-copilot-ring-outline {
+  stroke: color-mix(in srgb, var(--ui-text-on-accent) 53%, transparent);
+  stroke-width: 3;
+}
+.eo-copilot-ring-body {
+  stroke: var(--accent-primary);
+  stroke-width: 1;
+}
 .eo-copilot-label {
   position: absolute;
-  inset-inline-start: 6px;
-  inset-block-start: 16px;
+  left: 6px;
+  top: 16px;
   box-sizing: border-box;
   padding: 3px 6px;
   font-family: var(--font-family-ui);
@@ -1104,16 +1427,45 @@
   border: 1px solid var(--ui-text-on-accent);
   border-radius: 0;
 }
-.eo-copilot-label[hidden] { display: none; }
-:root[data-theme-effective="dark"] .eo-copilot-label { color: var(--ui-bg); }
-.eo-copilot-ghost { display: none !important; }
+.eo-copilot-label[hidden] {
+  display: none;
+}
+:root[data-theme-effective="dark"] .eo-copilot-label {
+  color: var(--ui-bg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .eo-copilot-text-caret.is-idle {
+    animation: none;
+  }
+}
 
-/* ── 12. 적용 전 변경 미리보기·텍스트 예측 오버레이 ── */
-.eo-copilot-changes,
-.eo-copilot-change { display: flex; flex-direction: column; gap: var(--copilot-gap-lg); }
-.eo-copilot-change-head { display: flex; align-items: center; justify-content: space-between; gap: var(--copilot-gap-lg); }
+/* 연출이 임시로 가린 요소(옛 범위의 문단, 움직이는 개체의 원래 모양). 연출이 끝나면 클래스를 돌려 놓는다. */
+.eo-copilot-ghost {
+  display: none !important;
+}
+
+/* ── 적용 전 변경 목록(미리보기)과 문서 위 삭제·삽입 표시 (PD-268) ────────────────────
+   목록은 assistant-ui ToolFallback의 안쪽 칸 값이다(tool-fallback.aui.tsx 245-290): 칸 사이 gap-2, 라벨 `text-muted-foreground text-xs font-medium`("Result:"),
+   내용 `pre`는 `bg-muted/50 text-foreground/90 rounded-md p-2.5 text-xs break-words whitespace-pre-wrap`. 카드 테두리는 원본에 없어 두지 않는다.
+   문서 위 표시 색은 문서의 변경 추적 표시(`#doc-editor ins.eo-rev-ins`, `del.eo-rev-del`)와 같은 토큰이다. */
+.eo-copilot-changes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--copilot-u-2);
+}
+.eo-copilot-change {
+  display: flex;
+  flex-direction: column;
+  gap: var(--copilot-u-2);
+}
+.eo-copilot-change-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--copilot-u-2);
+}
 .eo-copilot-change-label {
-  min-inline-size: 0;
+  min-width: 0;
   padding: 0;
   font-family: var(--font-family-ui);
   font-size: var(--copilot-font-sm);
@@ -1122,11 +1474,13 @@
   color: var(--copilot-muted-foreground);
   background: none;
   border: 0;
-  text-align: start;
+  text-align: left;
   cursor: pointer;
-  transition: color var(--copilot-motion-base) var(--copilot-ease);
+  transition: color var(--copilot-duration) var(--copilot-ease);
 }
-.eo-copilot-change-label:hover { color: var(--copilot-foreground); }
+.eo-copilot-change-label:hover {
+  color: var(--copilot-foreground);
+}
 .eo-copilot-change-kind,
 .eo-copilot-change-caption,
 .eo-copilot-change-more {
@@ -1135,12 +1489,16 @@
   font-weight: 500;
   color: var(--copilot-muted-foreground);
 }
-.eo-copilot-change-side + .eo-copilot-change-side { margin-block-start: 0; }
-.eo-copilot-change-caption { margin-block-end: var(--copilot-gap-sm); }
+.eo-copilot-change-side + .eo-copilot-change-side {
+  margin-top: 0;
+}
+.eo-copilot-change-caption {
+  margin-bottom: var(--copilot-u-1);
+}
 .eo-copilot-diff {
-  max-block-size: 160px;
+  max-height: 160px;
   overflow: auto;
-  padding: var(--copilot-pad-md);
+  padding: var(--copilot-u-2_5);
   font-family: var(--font-mono);
   font-size: var(--copilot-font-xs);
   line-height: var(--copilot-leading-xs);
@@ -1150,14 +1508,33 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-ins.eo-copilot-ins { color: var(--accent-strong); text-decoration: underline; background: var(--ui-accent-bg-light); }
-del.eo-copilot-del { color: var(--ui-danger); text-decoration: line-through; background: var(--ui-danger-soft); }
-.eo-copilot-diff-block { position: absolute; z-index: 2; box-sizing: border-box; pointer-events: none; white-space: pre-wrap; overflow-wrap: anywhere; }
-.eo-copilot-ghost-btn[hidden] { display: none; }
+ins.eo-copilot-ins {
+  color: var(--accent-strong);
+  text-decoration: underline;
+  background: var(--ui-accent-bg-light);
+}
+del.eo-copilot-del {
+  color: var(--ui-danger);
+  text-decoration: line-through;
+  background: var(--ui-danger-soft);
+}
+.eo-copilot-diff-block {
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
+  pointer-events: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.eo-copilot-ghost-btn[hidden] {
+  display: none;
+}
+
 .eo-copilot-ghost-overlay {
   position: absolute;
   z-index: 3;
-  max-inline-size: 72%;
+  max-width: 72%;
   padding: 0;
   font-family: var(--font-family-ui);
   font-size: var(--font-size-base);
@@ -1168,37 +1545,61 @@ del.eo-copilot-del { color: var(--ui-danger); text-decoration: line-through; bac
   opacity: 0.72;
 }
 
-/* ── 13. 마크다운 답변 요소 ── */
-.eo-copilot-reply > :first-child { margin-block-start: 0; }
-.eo-copilot-reply > :last-child { margin-block-end: 0; }
-.eo-copilot-md-p { margin-block: var(--copilot-gap-xl); line-height: var(--copilot-leading-relaxed); }
+/* ── 답변 본문 요소(원본 markdown-text.tsx의 aui-md-*: p my-3, 제목 font-semibold, 목록 ms-5, 인용 border-s-2, 코드 rounded-md/xl) ── */
+.eo-copilot-reply > :first-child {
+  margin-top: 0;
+}
+
+.eo-copilot-reply > :last-child {
+  margin-bottom: 0;
+}
+
+.eo-copilot-md-p {
+  margin: var(--copilot-u-3) 0;
+  line-height: var(--copilot-leading-relaxed);
+}
+
 .eo-copilot-md-heading {
-  margin-block: var(--copilot-pad-panel) var(--copilot-pad-xs);
+  margin: var(--copilot-u-4) 0 var(--copilot-u-1_5);
   font-size: var(--copilot-font-base);
   line-height: var(--copilot-leading-base);
   font-weight: 600;
   color: var(--copilot-foreground);
 }
-.eo-copilot-md-list { margin-block: var(--copilot-gap-xl); padding: 0; margin-inline-start: var(--copilot-list-indent); }
-.eo-copilot-md-list > li { margin-block-start: var(--copilot-gap-sm); line-height: var(--copilot-leading-relaxed); }
-.eo-copilot-md-list > li::marker { color: var(--copilot-muted-foreground); }
+
+.eo-copilot-md-list {
+  margin: var(--copilot-u-3) 0;
+  padding: 0;
+  margin-inline-start: var(--copilot-u-5);
+}
+
+.eo-copilot-md-list > li {
+  margin-top: var(--copilot-u-1);
+  line-height: var(--copilot-leading-relaxed);
+}
+
+.eo-copilot-md-list > li::marker {
+  color: var(--copilot-muted-foreground);
+}
+
 .eo-copilot-md-quote {
-  margin-block: var(--copilot-gap-xl);
-  padding-inline-start: var(--copilot-pad-panel);
+  margin: var(--copilot-u-3) 0;
+  padding-inline-start: var(--copilot-u-4);
   border-inline-start: 2px solid var(--copilot-quote-rule);
   color: var(--copilot-muted-foreground);
 }
+
 .eo-copilot-md-inline-code {
-  padding-block: var(--copilot-gap-xs);
-  padding-inline: var(--copilot-pad-xs);
+  padding: var(--copilot-u-0_5) var(--copilot-u-1_5);
   font-family: var(--font-mono);
   font-size: var(--copilot-inline-code-size);
   background: var(--copilot-muted);
   border-radius: var(--copilot-radius-md);
 }
+
 .eo-copilot-md-pre {
-  margin-block: var(--copilot-gap-xl);
-  padding: var(--copilot-pad-xl);
+  margin: var(--copilot-u-3) 0;
+  padding: var(--copilot-u-3_5);
   overflow-x: auto;
   font-family: var(--font-mono);
   font-size: var(--copilot-font-code);
@@ -1207,27 +1608,59 @@ del.eo-copilot-del { color: var(--ui-danger); text-decoration: line-through; bac
   border: 1px solid var(--copilot-code-border);
   border-radius: var(--copilot-radius-xl);
 }
-.eo-copilot-md-link { color: var(--copilot-primary); text-decoration: underline; text-underline-offset: var(--copilot-gap-xs); }
-.eo-copilot-md-link:hover { color: var(--copilot-primary-hover); }
-.eo-copilot-md-table-wrap { overflow-x: auto; max-inline-size: 100%; margin-block: var(--copilot-gap-xl); }
-.eo-copilot-md-table { inline-size: 100%; border-collapse: separate; border-spacing: 0; }
-.eo-copilot-md-table thead { position: sticky; inset-block-start: 0; z-index: 1; }
+
+.eo-copilot-md-link {
+  color: var(--copilot-primary);
+  text-decoration: underline;
+  text-underline-offset: var(--copilot-u-0_5);
+}
+
+.eo-copilot-md-link:hover {
+  color: var(--copilot-primary-hover);
+}
+
+.eo-copilot-md-table-wrap {
+  overflow-x: auto;
+  max-inline-size: 100%;
+  margin: var(--copilot-u-3) 0;
+}
+
+.eo-copilot-md-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.eo-copilot-md-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+}
+
 .eo-copilot-md-table th,
 .eo-copilot-md-table td {
-  padding-block: var(--copilot-pad-xs);
-  padding-inline: var(--copilot-pad-lg);
+  padding: var(--copilot-u-1_5) var(--copilot-u-3);
   border-inline-start: 1px solid var(--copilot-rule);
-  border-block-end: 1px solid var(--copilot-rule);
-  text-align: start;
+  border-bottom: 1px solid var(--copilot-rule);
+  text-align: left;
 }
+
 .eo-copilot-md-table th:last-child,
-.eo-copilot-md-table td:last-child { border-inline-end: 1px solid var(--copilot-rule); }
-.eo-copilot-md-table th { font-weight: 500; background: var(--copilot-muted); border-block-start: 1px solid var(--copilot-rule); }
+.eo-copilot-md-table td:last-child {
+  border-inline-end: 1px solid var(--copilot-rule);
+}
+
+.eo-copilot-md-table th {
+  font-weight: 500;
+  background: var(--copilot-muted);
+  border-top: 1px solid var(--copilot-rule);
+}
+
 .eo-copilot-page-chip {
   display: inline-flex;
   align-items: center;
-  margin-inline: var(--copilot-gap-sm);
-  padding-inline: var(--copilot-pad-sm);
+  margin: 0 var(--copilot-u-1);
+  padding: 0 var(--copilot-u-2);
   font-family: var(--font-mono);
   font-size: var(--copilot-font-xs);
   line-height: var(--copilot-leading-xs);
@@ -1236,43 +1669,4 @@ del.eo-copilot-del { color: var(--ui-danger); text-decoration: line-through; bac
   border: 0;
   border-radius: var(--copilot-radius-sm);
   cursor: pointer;
-}
-
-/* ── 14. 모션 키프레임 및 접근성 감속 ── */
-@keyframes eo-cp-enter-sm {
-  from { opacity: 0; transform: translateY(var(--copilot-enter-shift-sm)); }
-}
-@keyframes eo-cp-enter-md {
-  from { opacity: 0; transform: translateY(var(--copilot-enter-shift-md)); }
-}
-@keyframes eo-cp-pop {
-  from { opacity: 0; transform: translateY(var(--copilot-pop-dy)) scale(var(--copilot-pop-scale)); }
-}
-@keyframes eo-cp-step-reveal {
-  from { opacity: 0; filter: blur(var(--copilot-step-blur)); transform: translateY(calc(-1 * var(--copilot-enter-shift-sm))); }
-}
-@keyframes eo-cp-spin { to { transform: rotate(360deg); } }
-@keyframes eo-cp-shimmer { to { background-position: 0 0; } }
-@keyframes eo-cp-blink { 50% { opacity: 0; } }
-
-@media (prefers-reduced-motion: reduce) {
-  .eo-copilot-shimmer {
-    color: var(--copilot-muted-foreground);
-    background: none;
-    animation: none;
-  }
-  .eo-copilot-steps-caret,
-  .eo-copilot-steps-toggle,
-  .eo-copilot-icon-btn,
-  .eo-copilot-meta-btn,
-  .eo-copilot-example-btn { transition: none; }
-  .eo-copilot-row.is-entering,
-  .eo-copilot-steps-panel,
-  .eo-copilot-steps-toggle[data-running="true"] .eo-copilot-steps-status,
-  .eo-copilot-welcome-title,
-  .eo-copilot-example-btn,
-  .eo-copilot-popup,
-  .eo-copilot-model-menu,
-  .eo-copilot-feedback-popover,
-  .eo-copilot-text-caret.is-idle { animation: none; }
 }

@@ -90,12 +90,24 @@ fn run(model: &mut Model<'_>, problem: &SolverProblem) -> Result<SolveOutcome, W
         }
     }
     if let Goal::Value(target) = problem.goal {
+        if !target.is_finite() {
+            return Err(WhatIfError::Invalid(
+                "해 찾기: 목표 지정값이 올바른 숫자가 아닙니다.".to_string(),
+            ));
+        }
         let terms: Vec<(usize, f64)> = vars
             .iter()
             .enumerate()
-            .map(|(i, &var)| (var, lin.coef[i][0]))
+            .filter_map(|(i, &var)| {
+                (lin.coef[i][0].abs() > ZERO_COEF).then_some((var, lin.coef[i][0]))
+            })
             .collect();
-        lp.add_constraint(terms, CmpOp::Eq, target - lin.constant[0]);
+        let bound = target - lin.constant[0];
+        if !terms.is_empty() {
+            lp.add_constraint(terms, CmpOp::Eq, bound);
+        } else {
+            infeasible |= !holds(Relation::Eq, 0.0, bound);
+        }
     }
     if infeasible {
         return Ok(finish(model, SolveStatus::Infeasible, model.start.clone()));
@@ -365,5 +377,33 @@ mod tests {
         };
         let total_v: f64 = sol.iter().zip(v).map(|(&xi, vi)| xi * vi).sum();
         assert!((total_v - 44.0).abs() < 1e-6, "sol={sol:?} total={total_v}");
+    }
+
+    #[test]
+    fn milp_does_not_prune_tiny_objective_improvement() {
+        // 이진 A1, A2: min 1e-8*A1 + 2e-8*A2 s.t. 2*A1 + A2 >= 1 -> 최적 (1, 0), 목적값 1e-8.
+        let mut p = LpProblem::new(Direction::Minimize);
+        let a1 = p.add_binary_var(1e-8);
+        let a2 = p.add_binary_var(2e-8);
+        p.add_constraint(vec![(a1, 2.0), (a2, 1.0)], CmpOp::Ge, 1.0);
+        let (LpOutcome::Optimal(sol), false) = drive(&p, |_| false).unwrap() else {
+            panic!("expected optimal solution");
+        };
+        assert!(
+            (sol[0] - 1.0).abs() < 1e-6 && sol[1].abs() < 1e-6,
+            "expected (1, 0), got {sol:?}"
+        );
+    }
+
+    #[test]
+    fn large_lower_bound_integer_variable_does_not_loop() {
+        let mut p = LpProblem::new(Direction::Minimize);
+        let x = p.add_integer_var(1.0, (1e8, 1e8 + 10.0));
+        p.add_constraint(vec![(x, 1.0)], CmpOp::Ge, 1e8 + 0.5);
+        let (LpOutcome::Optimal(sol), false) = p.solve_chunked(100, 1_000, |_| false).unwrap()
+        else {
+            panic!("expected optimal solution");
+        };
+        assert!((sol[0] - (1e8 + 1.0)).abs() < 1e-6, "sol={sol:?}");
     }
 }

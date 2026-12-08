@@ -188,7 +188,7 @@ fn minimize_linear_on_ball(
             if on_sphere && d_perp_norm > 1e-10 * rho {
                 let mu_ball = (-dot(g, &d_perp) / (d_perp_norm * d_perp_norm)).max(0.0);
                 for i in 0..n {
-                    rhs[i] += mu_ball * d_perp[i];
+                    rhs[i] += mu_ball * d[i];
                 }
             }
             if let Some(drop_pos) = most_negative_multiplier(a_rows, &active, &rhs) {
@@ -293,7 +293,7 @@ fn smallest_trig_root(c0: f64, cu: f64, cv: f64, upper: f64) -> Option<f64> {
     let mut best: Option<f64> = None;
     for candidate in [phi + delta, phi - delta] {
         let mut th = candidate.rem_euclid(tau);
-        if th <= 1e-11 && c0 + cu <= LP_TOL && cv < -LP_TOL {
+        if (th <= 1e-11 || th >= tau - 1e-11) && c0 + cu <= LP_TOL && cv < -LP_TOL {
             th = 0.0;
         }
         if th > upper {
@@ -547,4 +547,36 @@ fn solve_linear(mat: &[f64], rhs: &[f64], n: usize) -> Option<Vec<f64>> {
         x[i] = sum / a[i * n + i];
     }
     Some(x)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kkt_multiplier_on_sphere_uses_full_d_not_only_d_perp() {
+        // rho=1, g=(-0.7, -1.0), a_0=(1, 0), b_0=-0.6 (즉 d_x >= 0.6), d=(0.6, 0.8).
+        // 구 경계 위에서 a_0가 활성이며 lambda_0 = g_x + mu_ball * d_x = -0.7 + 1.25 * 0.6 = +0.05 > 0.
+        let g = [-0.7, -1.0];
+        let a_rows = vec![vec![1.0, 0.0]];
+        let c = [-0.6];
+        let (d, viol) = solve_trust_region_lp(&g, &a_rows, &c, 1.0);
+        assert!(viol <= 1e-8, "viol={viol}, d={d:?}");
+        assert!(
+            (d[0] - 0.6).abs() < 1e-6 && (d[1] - 0.8).abs() < 1e-6,
+            "expected (0.6, 0.8), got {d:?}"
+        );
+    }
+
+    #[test]
+    fn smallest_trig_root_handles_negative_epsilon_boundary_root() {
+        // c0 = -1e-15, cu = 0, cv = -1 -> phi = -pi/2, delta = pi/2 - 1e-15 -> phi + delta = -1e-15.
+        // rem_euclid(TAU)로 6.283...이 되더라도 0.0 경계근으로 잡혀야 한다.
+        let root = smallest_trig_root(-1e-15, 0.0, -1.0, std::f64::consts::PI);
+        assert_eq!(
+            root,
+            Some(0.0),
+            "boundary root at -1e-15 must not be dropped"
+        );
+    }
 }

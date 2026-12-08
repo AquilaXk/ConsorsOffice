@@ -221,7 +221,9 @@ pub(super) fn minimize<E>(
             let needed = (pred_df / pred_dr).max(0.0);
             if needed > 0.5 * mu {
                 mu = (2.0 * needed).max(mu + 1.0);
-                promote_best(&mut sim, mu);
+                if promote_best(&mut sim, mu) {
+                    continue;
+                }
             }
         }
         let pred_red = -(pred_df + mu * (pred_viol - sim[n].violation));
@@ -369,7 +371,7 @@ fn best_vertex(sim: &[PointEval], mu: f64) -> &PointEval {
         .expect("simplex has at least one vertex")
 }
 
-fn promote_best(sim: &mut [PointEval], mu: f64) {
+fn promote_best(sim: &mut [PointEval], mu: f64) -> bool {
     let last = sim.len() - 1;
     let mut best_i = last;
     let mut best_m = merit(&sim[last], mu);
@@ -382,6 +384,9 @@ fn promote_best(sim: &mut [PointEval], mu: f64) {
     }
     if best_i != last {
         sim.swap(best_i, last);
+        true
+    } else {
+        false
     }
 }
 

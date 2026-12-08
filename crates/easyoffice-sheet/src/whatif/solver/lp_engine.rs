@@ -5,7 +5,7 @@
 //!
 //! 상한: 단체법 반복 [`MAX_SIMPLEX_ITERS`], 분기 한정 마디 수 `max_nodes`(호출 측 전달).
 
-use super::lp_tableau::{SimplexResult, Tableau, VarState};
+use super::lp_tableau::{SimplexResult, Tableau, VarState, MAX_SIMPLEX_ITERS};
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
@@ -127,17 +127,28 @@ impl LpProblem {
         &self,
         node_chunk: u64,
         max_nodes: u64,
+        should_stop: impl FnMut(u32) -> bool,
+    ) -> Result<(LpOutcome, bool), LpError> {
+        self.solve_chunked_with_simplex_limit(node_chunk, max_nodes, MAX_SIMPLEX_ITERS, should_stop)
+    }
+
+    pub(super) fn solve_chunked_with_simplex_limit(
+        &self,
+        node_chunk: u64,
+        max_nodes: u64,
+        max_simplex_iters: usize,
         mut should_stop: impl FnMut(u32) -> bool,
     ) -> Result<(LpOutcome, bool), LpError> {
         let has_int = self.kinds.iter().any(|k| !matches!(k, VarKind::Continuous));
         let root_bounds = self.normalized_bounds()?;
         if !has_int {
-            let sol = self.solve_relaxation(&root_bounds)?;
+            let sol = self.solve_relaxation(&root_bounds, max_simplex_iters)?;
             return Ok((LpOutcome::Optimal(sol.values), false));
         }
 
-        let root_sol = self.solve_relaxation(&root_bounds)?;
-        let Some((branch_var, branch_val)) = self.pick_branch_var(&root_sol.values) else {
+        let root_sol = self.solve_relaxation(&root_bounds, max_simplex_iters)?;
+        let Some((branch_var, branch_val)) = self.pick_branch_var(&root_sol.values, &root_bounds)
+        else {
             return Ok((LpOutcome::Optimal(root_sol.values), false));
         };
 
@@ -163,23 +174,23 @@ impl LpProblem {
                     break;
                 };
                 if let Some((best_obj, _)) = &incumbent {
-                    if node.parent_lb >= *best_obj - FEAS_TOL {
+                    if node.parent_lb >= *best_obj - prune_tol(*best_obj) {
                         continue;
                     }
                 }
                 total_nodes += 1;
-                let sol = match self.solve_relaxation(&node.bounds) {
+                let sol = match self.solve_relaxation(&node.bounds, max_simplex_iters) {
                     Ok(s) => s,
                     Err(LpError::Infeasible) => continue,
                     Err(LpError::Unbounded) => return Err(LpError::Unbounded),
-                    Err(LpError::Numerical(_)) => continue,
+                    Err(LpError::Numerical(msg)) => return Err(LpError::Numerical(msg)),
                 };
                 if let Some((best_obj, _)) = &incumbent {
-                    if sol.min_obj >= *best_obj - FEAS_TOL {
+                    if sol.min_obj >= *best_obj - prune_tol(*best_obj) {
                         continue;
                     }
                 }
-                match self.pick_branch_var(&sol.values) {
+                match self.pick_branch_var(&sol.values, &node.bounds) {
                     None => {
                         incumbent = Some((sol.min_obj, sol.values));
                     }
@@ -238,24 +249,34 @@ impl LpProblem {
     }
 
     /// 가장 분수부가 큰(0.5에 가까운) 정수·이진 변수를 선택한다. 모두 정수면 `None`.
-    fn pick_branch_var(&self, values: &[f64]) -> Option<(usize, f64)> {
+    fn pick_branch_var(&self, values: &[f64], bounds: &[(f64, f64)]) -> Option<(usize, f64)> {
         let mut best: Option<(usize, f64, f64)> = None;
-        for (i, (&val, &kind)) in values.iter().zip(&self.kinds).enumerate() {
+        for (i, ((&val, &kind), &(lo, hi))) in
+            values.iter().zip(&self.kinds).zip(bounds).enumerate()
+        {
             if matches!(kind, VarKind::Continuous) {
                 continue;
             }
-            let frac = (val - val.round()).abs();
+            if lo.is_finite() && hi.is_finite() && (hi - lo) <= ZERO_TOL {
+                continue;
+            }
+            let clamped = val.clamp(lo, hi);
+            let frac = (clamped - clamped.round()).abs();
             if frac > INT_TOL {
                 let score = frac;
                 if best.is_none_or(|(_, _, prev)| score > prev + ZERO_TOL) {
-                    best = Some((i, val, score));
+                    best = Some((i, clamped, score));
                 }
             }
         }
         best.map(|(i, v, _)| (i, v))
     }
 
-    fn solve_relaxation(&self, bounds: &[(f64, f64)]) -> Result<RelaxSolution, LpError> {
+    fn solve_relaxation(
+        &self,
+        bounds: &[(f64, f64)],
+        max_simplex_iters: usize,
+    ) -> Result<RelaxSolution, LpError> {
         let n = self.obj.len();
         let sign = match self.direction {
             Direction::Minimize => 1.0,
@@ -439,7 +460,7 @@ impl LpProblem {
                 p1_obj[a] = 1.0;
             }
             tab.load_objective(&p1_obj);
-            match tab.iterate(total_cols)? {
+            match tab.iterate_with_limit(total_cols, max_simplex_iters)? {
                 SimplexResult::Optimal => {}
                 SimplexResult::Unbounded => {
                     return Err(LpError::Numerical("Phase 1 비유계".to_string()));
@@ -448,21 +469,37 @@ impl LpProblem {
             if tab.z > FEAS_TOL * (1.0 + tab.rhs_scale) {
                 return Err(LpError::Infeasible);
             }
-            // 기저에 남은 0 인공 변수를 구조/여유 변수로 밀어낸다.
+            // 기저에 남은 인공 변수를 구조/여유 변수로 밀어낸다.
+            // 양수 잔차 bar_y[i]가 남아 있으면 진입 변수가 경계 [0, upper] 안에 머무는 열을 우선한다.
             for i in 0..m {
                 if tab.basis[i] >= first_art {
-                    let mut pivot_col = None;
-                    let mut best_mag = PIVOT_TOL;
+                    let mut best_feasible: Option<(usize, f64)> = None;
+                    let mut best_any: Option<(usize, f64)> = None;
                     for j in 0..first_art {
-                        if !matches!(tab.state[j], VarState::Basic(_)) {
-                            let mag = tab.get(i, j).abs();
-                            if mag > best_mag {
-                                best_mag = mag;
-                                pivot_col = Some(j);
-                            }
+                        if matches!(tab.state[j], VarState::Basic(_) | VarState::Locked) {
+                            continue;
+                        }
+                        let piv = tab.get(i, j);
+                        let mag = piv.abs();
+                        if mag <= PIVOT_TOL {
+                            continue;
+                        }
+                        if best_any.is_none_or(|(_, prev)| mag > prev) {
+                            best_any = Some((j, mag));
+                        }
+                        let enter_start = match tab.state[j] {
+                            VarState::AtUpper => tab.upper[j],
+                            _ => 0.0,
+                        };
+                        let next_val = enter_start + tab.bar_y[i] / piv;
+                        if next_val >= -FEAS_TOL
+                            && next_val <= tab.upper[j] + FEAS_TOL
+                            && best_feasible.is_none_or(|(_, prev)| mag > prev)
+                        {
+                            best_feasible = Some((j, mag));
                         }
                     }
-                    if let Some(col) = pivot_col {
+                    if let Some((col, _)) = best_feasible.or(best_any) {
                         tab.degenerate_swap(i, col);
                     } else {
                         // 종속된 0=0 행: 인공 변수를 0에 잠근다.
@@ -481,12 +518,17 @@ impl LpProblem {
 
         // 4. Phase 2: 원래 목적 함수 최소화.
         tab.load_objective(&col_obj);
-        match tab.iterate(first_art)? {
+        match tab.iterate_with_limit(first_art, max_simplex_iters)? {
             SimplexResult::Optimal => {}
             SimplexResult::Unbounded => return Err(LpError::Unbounded),
         }
 
-        let y = tab.primal_values(num_struct);
+        let mut y = tab.primal_values(num_struct);
+        for (slot, &ub) in y.iter_mut().zip(&tab.upper) {
+            if slot.is_finite() {
+                *slot = slot.clamp(0.0, ub);
+            }
+        }
         let values = reconstruct(&maps, &y);
         let final_min_obj: f64 = min_obj.iter().zip(&values).map(|(&c, &v)| c * v).sum();
 
@@ -584,6 +626,11 @@ impl Ord for BranchNode {
     }
 }
 
+#[inline]
+fn prune_tol(best_obj: f64) -> f64 {
+    OPT_TOL * best_obj.abs() + ZERO_TOL
+}
+
 fn push_children(
     heap: &mut BinaryHeap<BranchNode>,
     parent_bounds: &[(f64, f64)],
@@ -592,9 +639,10 @@ fn push_children(
     parent_lb: f64,
     depth: u32,
 ) {
+    let (lo, hi) = parent_bounds[var];
     let floor = val.floor();
     let ceil = val.ceil();
-    if parent_bounds[var].0 <= floor + FEAS_TOL {
+    if lo <= floor + ZERO_TOL && floor < hi - ZERO_TOL {
         let mut down = parent_bounds.to_vec();
         down[var].1 = down[var].1.min(floor);
         heap.push(BranchNode {
@@ -603,7 +651,7 @@ fn push_children(
             depth,
         });
     }
-    if ceil <= parent_bounds[var].1 + FEAS_TOL {
+    if ceil <= hi + ZERO_TOL && ceil > lo + ZERO_TOL {
         let mut up = parent_bounds.to_vec();
         up[var].0 = up[var].0.max(ceil);
         heap.push(BranchNode {
@@ -611,5 +659,61 @@ fn push_children(
             parent_lb,
             depth,
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn child_numerical_error_fails_closed_instead_of_skipping_subtree() {
+        // 루트: 2*x0 + x1 + x2 + x3 <= 1 에서 x0=0.5 가 1피벗 만에 최적(분수)이 된다.
+        // 자식 x0=1 은 실행 불가, 자식 x0=0 은 x1,x2,x3 를 3피벗 걸쳐 채워야 한다.
+        // 따라서 max_simplex_iters=2 에서 루트는 성공하고 자식 x0=0 이 Numerical 에 걸린다.
+        let mut p = LpProblem::new(Direction::Maximize);
+        let x0 = p.add_binary_var(100.0);
+        let x1 = p.add_var(3.0, (0.0, f64::INFINITY));
+        let x2 = p.add_var(2.0, (0.0, f64::INFINITY));
+        let x3 = p.add_var(1.0, (0.0, f64::INFINITY));
+        p.add_constraint(
+            vec![(x0, 2.0), (x1, 1.0), (x2, 1.0), (x3, 1.0)],
+            CmpOp::Le,
+            1.0,
+        );
+        p.add_constraint(vec![(x1, 1.0)], CmpOp::Le, 0.4);
+        p.add_constraint(vec![(x1, 1.0), (x2, 1.0)], CmpOp::Le, 0.7);
+
+        let root_bounds = p.normalized_bounds().unwrap();
+        let root_sol = p.solve_relaxation(&root_bounds, 2).unwrap();
+        assert!((root_sol.values[0] - 0.5).abs() < 1e-9);
+
+        let res = p.solve_chunked_with_simplex_limit(100, 1_000, 2, |_| false);
+        assert!(
+            matches!(res, Err(LpError::Numerical(_))),
+            "child numerical error must fail closed, got {res:?}"
+        );
+    }
+
+    #[test]
+    fn push_children_never_emits_identical_parent_bounds_for_large_lo() {
+        let mut heap = BinaryHeap::new();
+        let parent = vec![(1e8, 1e8 + 10.0)];
+        // 수치 잔차로 val이 lo보다 2e-6 작아졌더라도 부모와 동일한 경계 (1e8, 1e8 + 10) 자식을 만들면 안 된다.
+        push_children(&mut heap, &parent, 0, 1e8 - 2e-6, 0.0, 1);
+        while let Some(child) = heap.pop() {
+            assert_ne!(
+                child.bounds, parent,
+                "child must strictly tighten bounds, never repeat parent"
+            );
+        }
+        // 반대로 hi보다 2e-6 큰 경우에도 동일한 상한 자식을 만들면 안 된다.
+        push_children(&mut heap, &parent, 0, 1e8 + 10.0 + 2e-6, 0.0, 1);
+        while let Some(child) = heap.pop() {
+            assert_ne!(
+                child.bounds, parent,
+                "child must strictly tighten bounds, never repeat parent"
+            );
+        }
     }
 }

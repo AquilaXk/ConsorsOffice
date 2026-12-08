@@ -6,7 +6,7 @@
 use super::lp_engine::{LpError, FEAS_TOL, OPT_TOL, PIVOT_TOL, ZERO_TOL};
 
 /// 단체법 한 회 풀이의 최대 피벗 횟수(퇴화·수치 불안정 시 무한 루프 방지).
-const MAX_SIMPLEX_ITERS: usize = 50_000;
+pub(super) const MAX_SIMPLEX_ITERS: usize = 50_000;
 /// 연속 퇴화 피벗 횟수가 이 값을 넘으면 Bland 규칙으로 전환한다.
 const BLAND_TRIGGER: usize = 16;
 
@@ -102,9 +102,13 @@ impl Tableau {
         }
     }
 
-    pub(super) fn iterate(&mut self, active_cols: usize) -> Result<SimplexResult, LpError> {
+    pub(super) fn iterate_with_limit(
+        &mut self,
+        active_cols: usize,
+        max_iters: usize,
+    ) -> Result<SimplexResult, LpError> {
         let mut degen_streak = 0usize;
-        for _ in 0..MAX_SIMPLEX_ITERS {
+        for _ in 0..max_iters {
             let use_bland = degen_streak >= BLAND_TRIGGER;
             let Some((enter, dir)) = self.select_entering(active_cols, use_bland) else {
                 return Ok(SimplexResult::Optimal);
@@ -278,14 +282,25 @@ impl Tableau {
         };
     }
 
-    /// Phase 1 종료 후 값이 0인 기저 인공 변수를 비인공 열로 교체한다.
+    /// Phase 1 종료 후 기저에 남은 인공 변수를 비인공 열로 교체한다.
+    /// `bar_y[row]`에 양수 잔차가 남아 있어도 `signed_delta = bar_y[row] / piv`로 진입 변수와 다른 행의
+    /// `bar_y[k]`를 함께 갱신해 표 불변식 `A * y = b`를 보존한다.
     pub(super) fn degenerate_swap(&mut self, row: usize, enter: usize) {
-        let enter_val = match self.state[enter] {
+        let enter_start = match self.state[enter] {
             VarState::AtUpper => self.upper[enter],
             _ => 0.0,
         };
+        let piv = self.data[row * self.cols + enter];
+        let signed_delta = self.bar_y[row] / piv;
         let leave = self.basis[row];
-        self.bar_y[row] = enter_val;
+        for i in 0..self.m {
+            if i == row {
+                continue;
+            }
+            let v = self.bar_y[i] - self.data[i * self.cols + enter] * signed_delta;
+            self.bar_y[i] = clamp_basic(v, self.upper[self.basis[i]]);
+        }
+        self.bar_y[row] = clamp_basic(enter_start + signed_delta, self.upper[enter]);
         self.gauss_jordan(row, enter);
         self.basis[row] = enter;
         self.state[enter] = VarState::Basic(row);
@@ -357,5 +372,36 @@ fn clamp_basic(v: f64, ub: f64) -> f64 {
         ub
     } else {
         v
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn degenerate_swap_preserves_positive_residual_invariant() {
+        // 2행 3열(x0, x1, art):
+        // 행 0: art + 2*x0 = 5e-4  (기저=art, 잔차 bar_y[0]=5e-4)
+        // 행 1: x1  + 4*x0 = 10.0  (기저=x1, bar_y[1]=10.0)
+        // art=0으로 잠그고 x0를 기저로 들이면 x0=2.5e-4, x1=10.0 - 4*2.5e-4 = 9.999여야 한다.
+        let mut tab = Tableau::new(
+            2,
+            3,
+            vec![f64::INFINITY, f64::INFINITY, f64::INFINITY],
+            vec![2, 1],
+            vec![5e-4, 10.0],
+        );
+        tab.set(0, 0, 2.0);
+        tab.set(0, 2, 1.0);
+        tab.set(1, 0, 4.0);
+        tab.set(1, 1, 1.0);
+
+        tab.degenerate_swap(0, 0);
+        let y = tab.primal_values(2);
+        let err0 = (2.0 * y[0] - 5e-4).abs();
+        let err1 = (y[1] + 4.0 * y[0] - 10.0).abs();
+        assert!(err0 < 1e-12, "row 0 residual broken: y={y:?} err0={err0}");
+        assert!(err1 < 1e-12, "row 1 residual broken: y={y:?} err1={err1}");
     }
 }

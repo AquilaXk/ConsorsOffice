@@ -55,6 +55,11 @@ impl<'a> Model<'a> {
         cancel: &'a AtomicBool,
     ) -> Result<Self, WhatIfError> {
         let n = problem.variables.len();
+        if let super::Goal::Value(target) = problem.goal {
+            if !target.is_finite() {
+                return Err(invalid("목표 지정값이 올바른 숫자가 아닙니다."));
+            }
+        }
         if n == 0 {
             return Err(invalid("변수 셀이 없습니다."));
         }

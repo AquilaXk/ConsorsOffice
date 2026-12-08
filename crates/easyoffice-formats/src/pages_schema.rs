@@ -19,7 +19,14 @@
 //!    this project: every character/paragraph property, bullet and numbered lists, text, number,
 //!    date, currency, percent, checkbox, formula and rich-text cells (packed cell layout with
 //!    version byte 1 and the flags word at byte 4), an image, shapes, a footnote, a header/footer
-//!    and a comment.
+//!    and a comment;
+//! 3. blackbox inspection of 20 real Pages IWA bundles (Pages 2013–15.3.1, out of 30 public
+//!    `.pages` samples; the remaining 10 are 8 legacy 2009 XML bundles, 1 password-protected
+//!    bundle, and 1 magic stub, PD-476): confirmed `2008` footnotes (`storage.16`), `2032`
+//!    hyperlinks (`storage.11`), `2013`/`3056`/`212` comments (`storage.23`), `2060`/`2062`/`212`
+//!    tracked changes (`storage.21`/`22`), `10010` floating drawables, `10011` section field layout,
+//!    `2240` TOC, `5021` chart extension `10000` (types 1 & 3, numeric grid), `11.2`/`11.5`/`11.12`/
+//!    `11.26`/`11.27`/`11.46`, and `12.7`/`12.11`/`12.13` (relative)/`12.20`/`12.21`.
 
 /// Object type IDs (`MessageInfo.type`).
 pub(crate) mod ty {
@@ -65,20 +72,19 @@ pub(crate) mod ty {
     pub const PACKAGE_METADATA: u32 = 11006;
     /// Document settings (body switch, note settings). 확인 as fields (fixtures)
     pub const SETTINGS: u32 = 10012;
-    /// Drawables floating on pages (page-layout documents). 검증 필요: field layout is from a
-    /// public independent implementation's notes; the fixtures only carry an empty list.
+    /// Drawables floating on pages (page-layout documents). 확인 (7 real IWA samples, PD-476)
     pub const FLOATING_DRAWABLES: u32 = 10010;
     /// Footnote reference attachment of newer files (the same two fields as [`FOOTNOTE`]: the
-    /// text storage reference is field 2). 검증 필요: public notes only; the fixtures use 2012.
+    /// text storage reference is field 2). 확인 (4 real IWA samples via `storage.16`, PD-476)
     pub const FOOTNOTE_ATTACHMENT: u32 = 2008;
-    /// Column style (columns live in its properties, see [`super::column`]). 확인 (fixtures)
+    /// Column style (columns live in its properties, see [`super::column`]). 확인 (fixtures & 20 real IWA samples)
     pub const COLUMN_STYLE: u32 = 2024;
-    /// Hyperlink field: field 2 is the address. 검증 필요: public notes only; no fixture link.
+    /// Hyperlink field: field 2 is the address. 확인 (2 real IWA samples via `storage.11`, PD-476)
     pub const HYPERLINK: u32 = 2032;
-    /// Comment text objects: the fixtures' (3059) and newer files' (3056). Field 1 is the text.
+    /// Comment text objects: newer real files' (3056, 확인 4 real IWA samples, PD-476) and fixtures' (3059). Field 1 is the text.
     pub const COMMENT_TEXT: u32 = 3056;
     pub const COMMENT_TEXT_V2: u32 = 3059;
-    /// Comment anchor field of the fixtures (points at the comment text, type 3059). 확인
+    /// Comment anchor field of the fixtures (points at the comment text, type 3059). 확인 (fixtures)
     pub const COMMENT_FIELD: u32 = 2033;
     /// Date/time field (the text it last rendered stays in the storage). 검증 필요
     pub const DATE_FIELD: u32 = 2034;
@@ -88,35 +94,36 @@ pub(crate) mod ty {
     pub const PLACEHOLDER_FIELD: u32 = 2031;
     pub const MERGE_FIELD: u32 = 2036;
     pub const RUBY_FIELD: u32 = 2042;
-    /// Highlight (comment anchor of newer files). 검증 필요
+    /// Highlight (comment anchor of newer files). 확인 (4 real IWA samples via `storage.23`, PD-476); `COMMENT_INFO` 검증 필요
     pub const HIGHLIGHT: u32 = 2013;
     pub const COMMENT_INFO: u32 = 2014;
-    /// Tracked change (insertion or deletion). 검증 필요
+    /// Tracked change (insertion or deletion). 확인 (2 real IWA samples via `storage.21`/`22`, PD-476)
     pub const CHANGE: u32 = 2060;
     /// Page-number / page-count attachment. 검증 필요
     pub const NUMBER_ATTACHMENT: u32 = 2043;
-    /// Table of contents drawable. 검증 필요
+    /// Table of contents drawable. 확인 (real IWA sample `bramble-19-toc`, PD-476)
     pub const TOC: u32 = 2240;
     /// Bare shape, movie, group and connection line drawables. 검증 필요
     pub const SHAPE: u32 = 3004;
     pub const MOVIE: u32 = 3007;
     pub const GROUP: u32 = 3008;
     pub const CONNECTION_LINE: u32 = 3009;
-    /// Chart drawable and legacy pre-UFF chart/grid. 검증 필요
+    /// Chart drawable (`5021` 확인 2 real IWA samples, PD-476) and legacy pre-UFF chart/grid (`5000`/`5002` 검증 필요).
     pub const CHART_LEGACY: u32 = 5000;
     pub const CHART_GRID_LEGACY: u32 = 5002;
     pub const CHART: u32 = 5021;
-    /// Annotation author, change session, caption info, standalone equation, section. 검증 필요
+    /// Annotation author (`212`, 확인 4 real IWA samples) and change session (`2062`, 확인 2 real IWA samples, PD-476);
+    /// caption info (`633`), standalone equation (`2015`), deprecated author (`2061`) 검증 필요.
     pub const AUTHOR: u32 = 212;
     pub const CAPTION_INFO: u32 = 633;
     pub const EQUATION: u32 = 2015;
     pub const DEPRECATED_AUTHOR: u32 = 2061;
     pub const CHANGE_SESSION: u32 = 2062;
-    /// Section archive (`TP.SectionArchive`). 확인 (fixture section table)
+    /// Section archive (`TP.SectionArchive`). 확인 (fixtures & 20 real IWA samples)
     pub const SECTION: u32 = 10011;
 }
 
-/// Hyperlink field. 검증 필요: public notes only; no fixture link.
+/// Hyperlink field. 확인 (2 real IWA samples, PD-476)
 pub(crate) mod hyperlink {
     /// The address string.
     pub const URL: u32 = 2;
@@ -204,7 +211,7 @@ pub(crate) mod drawable {
     pub const CAPTION_HIDDEN: u32 = 13;
 }
 
-/// Floating-drawables list field numbers. 검증 필요 (see [`ty::FLOATING_DRAWABLES`]).
+/// Floating-drawables list field numbers. 확인 (7 real IWA samples, PD-476).
 pub(crate) mod floating {
     /// Repeated page groups.
     pub const PAGE_GROUPS: u32 = 1;
@@ -252,7 +259,8 @@ pub(crate) mod root {
     pub const FOOTER_MARGIN: u32 = 37;
 }
 
-/// Section archive (`TP.SectionArchive`, type 10011) field numbers. 검증 필요
+/// Section archive (`TP.SectionArchive`, type 10011) field numbers. Field numbers and wire types
+/// 확인 (20 real IWA samples, PD-476); non-default boolean flag semantics (`18`/`19`/`28` = 1) 검증 필요.
 pub(crate) mod section {
     pub const INHERIT_PREVIOUS_HEADER_FOOTER: u32 = 17;
     pub const FIRST_PAGE_DIFFERENT: u32 = 18;
@@ -271,7 +279,7 @@ pub(crate) mod number_attachment {
     pub const KIND_PAGE_COUNT: u64 = 1;
 }
 
-/// Tracked changes (`TSWP.ChangeArchive` 2060, `ChangeSessionArchive` 2062, `Author` 212). 검증 필요
+/// Tracked changes (`TSWP.ChangeArchive` 2060, `ChangeSessionArchive` 2062, `Author` 212). 확인 (2 real IWA samples, PD-476)
 pub(crate) mod change {
     pub const KIND: u32 = 1;
     pub const KIND_INSERTION: u64 = 1;
@@ -290,7 +298,10 @@ pub(crate) mod equation {
     pub const MAX_EQUATION_BYTES: usize = 64 * 1024;
 }
 
-/// Charts (`TSCH.ChartDrawableArchive` 5021 extension 10000 = `TSCH.ChartArchive`, `5000`). 검증 필요
+/// Charts (`TSCH.ChartDrawableArchive` 5021 extension 10000 = `TSCH.ChartArchive`).
+/// `EXTENSION`, `CHART_TYPE` (1, 3), `GRID`, `GRID_ROW_NAMES`, `GRID_COL_NAMES`, `GRID_ROWS`,
+/// `ROW_VALUES`, `VAL_NUMBER` 확인 (2 real IWA samples, PD-476); remaining 26 chart types,
+/// `5000`/`5002` legacy, and `VAL_LEGACY_DATE`/`VAL_DURATION`/`VAL_DATE` 검증 필요.
 pub(crate) mod chart {
     pub const EXTENSION: u32 = 10000;
     pub const CHART_TYPE: u32 = 1;
@@ -324,12 +335,11 @@ pub(crate) mod storage {
     pub const ATTACHMENT_TABLE: u32 = 9;
     /// Footnote attribute table (index of the reference mark to a footnote, type 2012). 확인
     pub const FOOTNOTE_TABLE: u32 = 11;
-    /// Smart field table of newer files (hyperlinks, date fields), and the table the fixtures use
-    /// for comment anchors (type 2033) where newer files keep language strings. 검증 필요
+    /// Smart field table of newer files (hyperlinks `2032`, 확인 2 real IWA samples, PD-476),
+    /// and the table the fixtures use for comment anchors (type 2033) where newer files keep language strings.
     pub const SMARTFIELD_TABLE: u32 = 11;
     pub const LANGUAGE_OR_FIELD_TABLE: u32 = 19;
-    /// Footnote table of newer files (the mark sits on U+000E); the fixtures use
-    /// [`FOOTNOTE_TABLE`]. 검증 필요: public notes only.
+    /// Footnote table of newer files (the mark sits on U+000E, points to `2008`); 확인 (4 real IWA samples, PD-476).
     pub const FOOTNOTE_TABLE_V2: u32 = 16;
     /// Column layout style table (paragraph anchored). 확인
     pub const LAYOUT_STYLE_TABLE: u32 = 12;
@@ -403,23 +413,22 @@ pub(crate) struct CharPropFields {
     pub tracking: Option<u32>,
 }
 
-/// Full layout (`style::CHAR_PROPS`): bold (varint bool) 1, italic 2 (검증 필요: only ever 0 in
-/// the fixtures), size in points (fixed32 float) 3, color message 7, script 10, underline 11
-/// (확인: the hyperlink character style), strikethrough 12 (검증 필요: only ever 0 in the
-/// fixtures), font name 16, highlight 19.
+/// Full layout (`style::CHAR_PROPS`): bold (varint bool) 1, italic 2 (확인 20 real IWA samples),
+/// size in points (fixed32 float) 3, color message 7, script 10, underline 11 (확인),
+/// strikethrough 12 (확인 20 real IWA samples), font name 16 / alt 5 (확인), highlight 19 / alt 26 (확인),
+/// fill 46 (확인), tracking 27 (확인 `0.02` in Heading 3, PD-476).
 pub(crate) const FULL_CHAR_FIELDS: CharPropFields = CharPropFields {
     bold: 1,
     italic: 2,
     underline: 11, // 확인
-    strike: 12,    // 검증 필요
+    strike: 12,    // 확인 (real IWA samples, PD-476)
     size_pt: 3,
     color: 7,
     highlight: Some(19),
     font: Some(16),
     script: Some(10),
-    // 검증 필요: independent notes put the PostScript font name in 5, the text background color
-    // in 26 and the drawn text color in the fill 46.1 of the same property message (our 16 and
-    // 19 come from one web-edition document). Both places are read.
+    // 확인 (20 real IWA samples, PD-476): PostScript font name in 5, text background color in 26,
+    // drawn text color fill in 46.1 (while 16 and 19 come from one web-edition document). Both places are read.
     font_alt: Some(5),
     highlight_alt: Some(26),
     fill: Some(46),
@@ -523,8 +532,9 @@ pub(crate) const FULL_PARA_FIELDS: ParaPropFields = ParaPropFields {
     space_after: None,
 };
 
-/// Paragraph properties of the full layout according to independent notes (검증 필요): first-line
-/// indent 7, left indent 11, line spacing 13 (`{ mode = 1, amount = 2 }`). Read after
+/// Paragraph properties of the full layout observed in real Pages bundles (확인 20 real IWA
+/// samples, PD-476): first-line indent 7, left indent 11, line spacing 13 (`{ amount = 2 }` relative
+/// mode confirmed; non-default modes `1..=4` 검증 필요), space_after 20, space_before 21. Read after
 /// [`FULL_PARA_FIELDS`] so that either layout fills what the other leaves unset.
 pub(crate) const FULL_PARA_FIELDS_ALT: ParaPropFields = ParaPropFields {
     first_line_indent: 7,
@@ -548,9 +558,9 @@ pub(crate) mod baseline {
     pub const SUBSCRIPT: u64 = 2;
 }
 
-/// List level types (`style::LIST_LEVEL_TYPES` values). 0 none, bullet and number 확인
+/// List level types (`style::LIST_LEVEL_TYPES` values). 0 none, 1 image, 2 bullet, 3 number 확인 (20 real IWA samples, PD-476)
 pub(crate) mod list_type {
-    pub const IMAGE: u64 = 1; // 검증 필요: no picture bullets in the fixtures
+    pub const IMAGE: u64 = 1;
     pub const BULLET: u64 = 2;
     pub const NUMBER: u64 = 3;
 }
@@ -683,8 +693,9 @@ pub(crate) mod table {
     /// both fixtures; the public notes' column-high fixed32 layout does not occur).
     pub const RANGE_ORIGIN: u32 = 1;
     pub const RANGE_SIZE: u32 = 2;
-    /// Model: merge owner message whose formula store keeps one formula per merged range
-    /// (newer file versions). 검증 필요: public `iwork` notes only, absent from the fixtures.
+    /// Model: merge owner inline message (`47`, empty store `47.2` confirmed in 4 real IWA samples,
+    /// PD-476) whose formula store keeps one formula per merged range in newer file versions.
+    /// Formula pairs/AST layout (`OWNER_STORE_PAIRS`..`NODE_ROW`) 검증 필요: absent from the 30 samples.
     pub const MODEL_MERGE_OWNER: u32 = 47;
     /// Owner: formula store `{ pairs = 3 { index = 1, formula = 2 } }`; formula: nodes `1 { 1 }`.
     pub const OWNER_FORMULA_STORE: u32 = 2;

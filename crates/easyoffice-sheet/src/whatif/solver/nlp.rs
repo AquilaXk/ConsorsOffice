@@ -280,4 +280,75 @@ mod tests {
         .unwrap();
         assert_eq!(res.status, NlpStatus::Cancelled);
     }
+
+    #[test]
+    fn cobyla_solves_infeasible_start_after_penalty_promotion() {
+        // min 0.1*x + 0.1*y s.t. x + y >= 2, x <= 1, y <= 1, 시작점 (0, 0).
+        // 초기 mu=0에서 (0, 0)이 최선이었다가 mu 증가 직후 (1, 0)으로 승격돼도
+        // 옛 꼭짓점 기준 step_d를 새 꼭짓점에 적용해 x > 1 영역으로 뛰지 않아야 한다.
+        let mut evals = Vec::new();
+        let res = minimize::<()>(
+            &[0.0, 0.0],
+            &[(-1e30, 1e30), (-1e30, 1e30)],
+            &[1.0, 1.0],
+            1e-9,
+            1e-9,
+            |x| {
+                evals.push(x.to_vec());
+                Ok((
+                    0.1 * x[0] + 0.1 * x[1],
+                    vec![x[0] + x[1] - 2.0, 1.0 - x[0], 1.0 - x[1]],
+                ))
+            },
+        )
+        .unwrap();
+        assert_eq!(res.status, NlpStatus::Converged);
+        // 초기 단체 3점 (0,0), (1,0), (0,1) 직후 첫 신뢰 영역 시험점은 승격된 (1,0) 기준이므로 x <= 1 + 1e-6 이어야 한다.
+        assert!(
+            evals.len() > 3 && evals[3][0] <= 1.0 + 1e-6 && evals[3][1] <= 1.0 + 1e-6,
+            "stale step_d applied after promote_best: eval[3]={:?}",
+            evals.get(3)
+        );
+        assert!(
+            (res.x[0] - 1.0).abs() < 1e-2 && (res.x[1] - 1.0).abs() < 1e-2,
+            "expected (1, 1), got {:?}",
+            res.x
+        );
+    }
+
+    #[test]
+    fn limit_reached_does_not_evaluate_one_extra_point() {
+        use super::super::model::Model;
+        use super::super::{
+            Goal, Method, SolveStatus, SolverOptions, SolverProblem, MAX_GRG_POINTS,
+        };
+        use crate::whatif::CellAddr;
+        use crate::WorkbookEngine;
+        use std::sync::atomic::AtomicBool;
+
+        let mut wb = WorkbookEngine::new();
+        wb.add_sheet("S");
+        wb.set_cell("S", "A1", "0").unwrap();
+        wb.set_cell("S", "B1", "=(A1-5)^2").unwrap();
+        let problem = SolverProblem {
+            objective: CellAddr::new("S", 0, 1).unwrap(),
+            goal: Goal::Min,
+            variables: vec![CellAddr::new("S", 0, 0).unwrap()],
+            constraints: vec![],
+            method: Method::Grg,
+            assume_non_negative: false,
+            options: SolverOptions::default(),
+            include_report: false,
+        };
+        let cancel = AtomicBool::new(false);
+        let mut model = Model::build(&wb, &problem, &cancel).unwrap();
+        model.points = MAX_GRG_POINTS - 2;
+        let out = super::solve(&mut model, &problem).unwrap();
+        assert_eq!(out.status, SolveStatus::LimitReached);
+        assert!(
+            out.points <= MAX_GRG_POINTS,
+            "LimitReached must not exceed MAX_GRG_POINTS ({MAX_GRG_POINTS}), got {}",
+            out.points
+        );
+    }
 }

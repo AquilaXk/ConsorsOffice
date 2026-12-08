@@ -1,147 +1,152 @@
-// EasyOffice 코파일럿 팝업 메뉴·모드 선택기(WAI-ARIA menu/menuitemradio `aria-checked`, assistant-ui 목록 스타일) (PD-388).
-// 메뉴 위치 충돌 배치는 floating-ui 경계 반전/클램핑 규칙(`placeMenu`) 및 LibreChat Feedback.tsx `gutter={8}`을 따른다.
+// EasyOffice 코파일럿 팝업·앵커 표면 제어기 (WAI-ARIA menu/menuitemradio, 뷰포트 좌표 솔버) (PD-388, PD-476).
 
 (function (host) {
   "use strict";
 
-  const GAP_PX = 6; // assistant-ui `sideOffset={6}`(ActionBarMore·ModelSelector 메뉴)
-  const EDGE_PX = 8;
-  const FEEDBACK_GUTTER_PX = 8;
+  const POPUP_OFFSET_PX = 6;
+  const ANCHOR_OFFSET_PX = 8;
+  const VIEWPORT_PAD_PX = 8;
 
   /**
-   * 뷰포트 경계 충돌 계산: 선호 방향(`preferred`: "down"|"up")이 뷰포트 여유 안에 들면 유지하고,
-   * 넘치면 반대 방향 중 여유 공간이 더 큰 쪽을 택한다(넘친 양이 같으면 선호 방향). 가로는 뷰포트 여백 안으로 고정한다.
+   * 순수 좌표 솔버: 기준 사각형(`anchor`), 표면 크기(`surface`), 뷰포트(`viewport`)로부터
+   * 수직 방향(`top` | `bottom`)과 고정 좌표(`left`, `top`)를 계산한다.
    */
-  function placeMenu({ view, menu, box, preferred, gap = GAP_PX, align }) {
-    const menuW = menu.offsetWidth || 0;
-    const menuH = menu.offsetHeight || 0;
-    const vw = Number(view.innerWidth) || 0;
-    const vh = Number(view.innerHeight) || 0;
+  function resolveSurfaceRect(anchor, surface, viewport, opts) {
+    const gap = typeof opts.gap === "number" ? opts.gap : POPUP_OFFSET_PX;
+    const preferUp = opts.preferred === "up";
+    const roomBelow = viewport.height - VIEWPORT_PAD_PX - (anchor.bottom + gap);
+    const roomAbove = anchor.top - gap - VIEWPORT_PAD_PX;
 
-    const availDown = vh - EDGE_PX - (box.bottom + gap);
-    const availUp = box.top - gap - EDGE_PX;
-    const need = menuH;
-    const overflowDown = Math.max(0, need - availDown);
-    const overflowUp = Math.max(0, need - availUp);
+    let openUp = preferUp;
+    if (!openUp && surface.height > roomBelow && roomAbove > roomBelow) openUp = true;
+    else if (openUp && surface.height > roomAbove && roomBelow > roomAbove) openUp = false;
 
-    let side = preferred === "up" ? "up" : "down";
-    if (side === "down" && overflowDown > 0 && overflowUp < overflowDown) {
-      side = "up";
-    } else if (side === "up" && overflowUp > 0 && overflowDown < overflowUp) {
-      side = "down";
-    }
+    const top = openUp
+      ? Math.max(VIEWPORT_PAD_PX, anchor.top - gap - surface.height)
+      : anchor.bottom + gap;
 
-    let rawLeft = box.left;
-    if (align === "end") rawLeft = box.right - menuW;
-    else if (align === "center") rawLeft = box.left + (box.width - menuW) * 0.5;
-    const clampedLeft = Math.max(EDGE_PX, Math.min(rawLeft, vw - menuW - EDGE_PX));
-    const topPx = side === "down" ? box.bottom + gap : Math.max(EDGE_PX, box.top - gap - menuH);
+    let x = anchor.left;
+    if (opts.align === "end") x = anchor.right - surface.width;
+    else if (opts.align === "center") x = anchor.left + (anchor.width - surface.width) / 2;
+    const maxLeft = viewport.width - surface.width - VIEWPORT_PAD_PX;
+    const left = Math.max(VIEWPORT_PAD_PX, Math.min(x, maxLeft));
 
-    menu.style.left = `${clampedLeft}px`;
-    menu.style.bottom = "auto";
-    menu.style.top = `${topPx}px`;
-    menu.dataset.side = side === "down" ? "bottom" : "top";
+    return { left, top, side: openUp ? "top" : "bottom" };
   }
 
-  function bindMenuDismiss({ document, view, menu, getTrigger, isOpen, close }) {
+  /** 고정 위치 팝업 표면을 뷰포트 안에 배치한다. */
+  function placeMenu({ view, menu, box, preferred, gap = POPUP_OFFSET_PX, align }) {
+    const rect = resolveSurfaceRect(
+      box,
+      { width: menu.offsetWidth || 0, height: menu.offsetHeight || 0 },
+      { width: Number(view.innerWidth) || 0, height: Number(view.innerHeight) || 0 },
+      { preferred, gap, align },
+    );
+    menu.style.left = rect.left + "px";
+    menu.style.bottom = "auto";
+    menu.style.top = rect.top + "px";
+    menu.dataset.side = rect.side;
+  }
+
+  function listInteractiveItems(container) {
+    return Array.from(container.querySelectorAll("button")).filter((el) => !el.disabled && !el.hidden);
+  }
+
+  /**
+   * 단일 상태 머신 기반 팝업 표면 제어기: 열림/닫힘, `aria-expanded` 동기화,
+   * 외부 포인터 클릭·창 크기 변경 시 닫힘, 키보드 로빙 포커스를 통합 관리한다.
+   */
+  function createSurfaceController({ document, menu, enableArrowNav }) {
+    const view = document.defaultView || host;
+    let activeTrigger = null;
+
+    const isOpen = () => activeTrigger !== null;
+
+    function close(returnFocus = false) {
+      if (!activeTrigger) return;
+      const trigger = activeTrigger;
+      activeTrigger = null;
+      menu.hidden = true;
+      trigger.setAttribute?.("aria-expanded", "false");
+      if (returnFocus) trigger.focus?.();
+    }
+
+    function openFor(trigger, layout) {
+      if (activeTrigger) close(false);
+      activeTrigger = trigger;
+      menu.hidden = false;
+      trigger.setAttribute?.("aria-expanded", "true");
+      placeMenu({
+        view,
+        menu,
+        box: trigger.getBoundingClientRect(),
+        preferred: layout.preferred,
+        gap: layout.gap,
+        align: layout.align,
+      });
+      listInteractiveItems(menu)[0]?.focus?.();
+    }
+
+    function stepFocus(key) {
+      const buttons = listInteractiveItems(menu);
+      if (buttons.length === 0) return;
+      const idx = buttons.indexOf(document.activeElement);
+      const count = buttons.length;
+      const target = key === "Home"
+        ? 0
+        : key === "End"
+          ? count - 1
+          : key === "ArrowDown"
+            ? (idx < 0 ? 0 : (idx + 1) % count)
+            : (idx <= 0 ? count - 1 : idx - 1);
+      buttons[target].focus?.();
+    }
+
     menu.addEventListener("click", (ev) => {
       if (ev.target?.closest?.("button")) close(false);
     });
-    document.addEventListener("mousedown", (ev) => {
-      const triggerEl = getTrigger();
-      if (isOpen() && !menu.contains(ev.target) && !triggerEl?.contains?.(ev.target)) close(false);
-    });
-    view.addEventListener?.("resize", () => {
-      if (isOpen()) close(false);
-    });
-  }
-
-  function createPopupMenu({ document, trigger, menu, placement = "down", align = "end", gap = GAP_PX, onOpen }) {
-    const view = document.defaultView || host;
-    let isOpen = false;
-    const focusableButtons = () =>
-      Array.from(menu.querySelectorAll("button")).filter((btn) => !btn.disabled && !btn.hidden);
-
-    function close(restoreFocus = false) {
-      if (!isOpen) return;
-      isOpen = false;
-      menu.hidden = true;
-      trigger.setAttribute("aria-expanded", "false");
-      if (restoreFocus) trigger.focus?.();
-    }
-
-    function show() {
-      onOpen?.();
-      isOpen = true;
-      menu.hidden = false;
-      trigger.setAttribute("aria-expanded", "true");
-      placeMenu({ view, menu, box: trigger.getBoundingClientRect(), preferred: placement, gap, align });
-      focusableButtons()[0]?.focus?.();
-    }
-
-    function moveMenuFocus(key) {
-      const items = focusableButtons();
-      if (items.length === 0) return;
-      const cur = items.indexOf(document.activeElement);
-      let nextIdx = 0;
-      if (key === "End") nextIdx = items.length - 1;
-      else if (key === "ArrowDown") nextIdx = cur < 0 ? 0 : (cur + 1) % items.length;
-      else if (key === "ArrowUp") nextIdx = cur <= 0 ? items.length - 1 : cur - 1;
-      items[nextIdx].focus?.();
-    }
-
-    trigger.addEventListener("click", () => (isOpen ? close(false) : show()));
     menu.addEventListener("keydown", (ev) => {
       if (ev.key === "Escape") {
         ev.preventDefault();
         close(true);
         return;
       }
-      if (ev.key === "ArrowDown" || ev.key === "ArrowUp" || ev.key === "Home" || ev.key === "End") {
+      if (enableArrowNav && (ev.key === "ArrowDown" || ev.key === "ArrowUp" || ev.key === "Home" || ev.key === "End")) {
         ev.preventDefault();
-        moveMenuFocus(ev.key);
+        stepFocus(ev.key);
       }
     });
-    bindMenuDismiss({ document, view, menu, getTrigger: () => trigger, isOpen: () => isOpen, close });
+    document.addEventListener("mousedown", (ev) => {
+      if (!activeTrigger) return;
+      if (!menu.contains(ev.target) && !activeTrigger.contains?.(ev.target)) close(false);
+    });
+    view.addEventListener?.("resize", () => {
+      if (activeTrigger) close(false);
+    });
 
-    return { close, isOpen: () => isOpen };
+    return { openFor, close, isOpen };
   }
 
-  /**
-   * 눌린 단추 바로 아래(위쪽 자리가 모자라면 위)에 뜨는 앵커 메뉴(싫어요 이유 목록).
-   * 원본 Feedback.tsx의 `Ariakit.Popover placement="bottom" gutter={8}`(단추 아래 가운데, 8px 띄움)을 따른다.
-   */
-  function createAnchoredMenu({ document, menu }) {
-    const view = document.defaultView || host;
-    let anchorEl = null;
-
-    function close(restoreFocus = false) {
-      if (!anchorEl) return;
-      const anchor = anchorEl;
-      anchorEl = null;
-      menu.hidden = true;
-      anchor.setAttribute?.("aria-expanded", "false");
-      if (restoreFocus) anchor.focus?.();
-    }
-
-    function open(anchor, items) {
-      close(false);
-      anchorEl = anchor;
-      menu.replaceChildren(...items);
-      menu.hidden = false;
-      anchor.setAttribute?.("aria-expanded", "true");
-      placeMenu({ view, menu, box: anchor.getBoundingClientRect(), preferred: "down", gap: FEEDBACK_GUTTER_PX, align: "center" });
-      menu.querySelector("button")?.focus?.();
-    }
-
-    menu.addEventListener("keydown", (ev) => {
-      if (ev.key !== "Escape") return;
-      ev.preventDefault();
-      close(true);
+  function createPopupMenu({ document, trigger, menu, placement = "down", align = "end", gap = POPUP_OFFSET_PX, onOpen }) {
+    const surface = createSurfaceController({ document, menu, enableArrowNav: true });
+    trigger.addEventListener("click", () => {
+      if (surface.isOpen()) {
+        surface.close(false);
+        return;
+      }
+      onOpen?.();
+      surface.openFor(trigger, { preferred: placement, gap, align });
     });
-    bindMenuDismiss({ document, view, menu, getTrigger: () => anchorEl, isOpen: () => anchorEl !== null, close });
+    return { close: surface.close, isOpen: surface.isOpen };
+  }
 
-    return { open, close, isOpen: () => anchorEl !== null };
+  function createAnchoredMenu({ document, menu }) {
+    const surface = createSurfaceController({ document, menu, enableArrowNav: false });
+    function open(anchor, items) {
+      menu.replaceChildren(...items);
+      surface.openFor(anchor, { preferred: "down", gap: ANCHOR_OFFSET_PX, align: "center" });
+    }
+    return { open, close: surface.close, isOpen: surface.isOpen };
   }
 
   host.__EASYOFFICE_COPILOT_POPUP__ = { createPopupMenu, createAnchoredMenu, placeMenu };

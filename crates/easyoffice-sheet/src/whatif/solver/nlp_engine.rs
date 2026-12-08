@@ -1,0 +1,453 @@
+//! 순수 Rust 도함수 없는 제약 비선형 최적화(Powell COBYLA) 클린룸 구현.
+//!
+//! M. J. D. Powell(1994), *"A Direct Search Optimization Method That Models the Objective and
+//! Constraint Functions by Linear Interpolation"* 의 수학적 알고리즘을 직접 구현한다:
+//! - `(n + 1)` 꼭짓점 단체(simplex) 위 선형 보간 모델(`V^{-1}` LU 역행렬)
+//! - 유클리드 신뢰 영역 `||d||_2 <= rho` 위 2단계 선형 부분 문제([`super::nlp_tr_lp`])
+//! - 정확한 `l_infty` 벌점 장점 함수 `f(x) + mu * max(0, max_k(-c_k(x)))`
+//! - 단체 기하 품질 유지(꼭짓점 거리·높이 검사 및 기하 복원 보폭)
+//! - 모든 함수 평가마다 취소 표지와 평가 횟수 예산을 즉시 점검한다.
+
+use super::nlp_tr_lp::{dist2, dot, invert_square, mat_vec, norm2, solve_trust_region_lp, EPS};
+
+/// 신뢰 영역 최소 반지름(정규화 좌표 기준).
+const RHO_END: f64 = 1e-6;
+/// 무한 경계 판정 기준.
+const BOUND_INF: f64 = 1e20;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum NlpStatus {
+    Converged,
+    LimitReached,
+    Cancelled,
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct NlpResult {
+    pub status: NlpStatus,
+    pub x: Vec<f64>,
+}
+
+#[derive(Debug)]
+pub(super) enum EvalError<E> {
+    Cancelled,
+    Limit,
+    Other(E),
+}
+
+/// `f(x)`를 최소화한다. 제약은 `c_k(x) >= 0` 형태이며 `bounds`는 변수별 `(하한, 상한)`이다.
+pub(super) fn minimize<E>(
+    x0: &[f64],
+    bounds: &[(f64, f64)],
+    rho_scale: &[f64],
+    ftol_rel: f64,
+    xtol_rel: f64,
+    mut eval: impl FnMut(&[f64]) -> Result<(f64, Vec<f64>), EvalError<E>>,
+) -> Result<NlpResult, E> {
+    let n = x0.len();
+    assert_eq!(bounds.len(), n);
+    assert_eq!(rho_scale.len(), n);
+
+    let scales: Vec<f64> = rho_scale
+        .iter()
+        .map(|&s| if s.is_finite() && s > 1e-9 { s } else { 1.0 })
+        .collect();
+
+    let mut box_cons: Vec<(usize, f64, bool)> = Vec::new();
+    for (j, &(lo, hi)) in bounds.iter().enumerate() {
+        if lo.is_finite() && lo > -BOUND_INF {
+            box_cons.push((j, lo, true));
+        }
+        if hi.is_finite() && hi < BOUND_INF {
+            box_cons.push((j, hi, false));
+        }
+    }
+
+    let to_world = |u: &[f64]| -> Vec<f64> {
+        (0..n)
+            .map(|j| {
+                let raw = x0[j] + scales[j] * u[j];
+                let (lo, hi) = bounds[j];
+                raw.clamp(lo, hi)
+            })
+            .collect()
+    };
+
+    let mut eval_u = |u: &[f64]| -> Result<PointEval, EvalError<E>> {
+        let world = to_world(u);
+        let (f, mut c) = eval(&world)?;
+        let f_clean = if f.is_finite() { f } else { 1e30 };
+        for v in &mut c {
+            if !v.is_finite() {
+                *v = -1e30;
+            }
+        }
+        for &(j, bound, is_lower) in &box_cons {
+            let raw = x0[j] + scales[j] * u[j];
+            let slack = if is_lower {
+                (raw - bound) / scales[j]
+            } else {
+                (bound - raw) / scales[j]
+            };
+            c.push(slack);
+        }
+        let violation = max_violation(&c);
+        Ok(PointEval {
+            u: u.to_vec(),
+            world,
+            f: f_clean,
+            c,
+            violation,
+        })
+    };
+
+    // 1. 초기 단체 구성: n+1 꼭짓점 평가.
+    let mut rho = 1.0f64;
+    let mut sim: Vec<PointEval> = Vec::with_capacity(n + 1);
+    let p0 = match eval_u(&vec![0.0; n]) {
+        Ok(p) => p,
+        Err(EvalError::Cancelled) => {
+            return Ok(NlpResult {
+                status: NlpStatus::Cancelled,
+                x: x0.to_vec(),
+            });
+        }
+        Err(EvalError::Limit) => {
+            return Ok(NlpResult {
+                status: NlpStatus::LimitReached,
+                x: x0.to_vec(),
+            });
+        }
+        Err(EvalError::Other(e)) => return Err(e),
+    };
+    sim.push(p0);
+
+    for j in 0..n {
+        let mut u = vec![0.0; n];
+        let step = if bounds[j].1.is_finite() && x0[j] + scales[j] * rho > bounds[j].1 {
+            -rho
+        } else {
+            rho
+        };
+        u[j] = step;
+        match eval_u(&u) {
+            Ok(p) => sim.push(p),
+            Err(EvalError::Cancelled) => {
+                return Ok(NlpResult {
+                    status: NlpStatus::Cancelled,
+                    x: best_vertex(&sim, 10.0).world.clone(),
+                });
+            }
+            Err(EvalError::Limit) => {
+                return Ok(NlpResult {
+                    status: NlpStatus::LimitReached,
+                    x: best_vertex(&sim, 10.0).world.clone(),
+                });
+            }
+            Err(EvalError::Other(e)) => return Err(e),
+        }
+    }
+
+    let mut mu = 0.0f64;
+    promote_best(&mut sim, mu);
+
+    let mut best_prev_f = sim[n].f;
+    let mut stall_shrinks = 0usize;
+
+    // 2. 메인 신뢰 영역 반복.
+    loop {
+        let mut v_mat = vec![0.0; n * n];
+        for j in 0..n {
+            for i in 0..n {
+                v_mat[i * n + j] = sim[j].u[i] - sim[n].u[i];
+            }
+        }
+        let inv = invert_square(&v_mat, n);
+
+        let Some(b_mat) = inv else {
+            match rebuild_simplex(&mut sim, rho, &mut eval_u, mu) {
+                Ok(true) => {
+                    promote_best(&mut sim, mu);
+                    continue;
+                }
+                Ok(false) => {
+                    return Ok(NlpResult {
+                        status: NlpStatus::Converged,
+                        x: sim[n].world.clone(),
+                    });
+                }
+                Err(EvalError::Cancelled) => {
+                    return Ok(NlpResult {
+                        status: NlpStatus::Cancelled,
+                        x: sim[n].world.clone(),
+                    });
+                }
+                Err(EvalError::Limit) => {
+                    return Ok(NlpResult {
+                        status: NlpStatus::LimitReached,
+                        x: sim[n].world.clone(),
+                    });
+                }
+                Err(EvalError::Other(e)) => return Err(e),
+            }
+        };
+
+        let m_total = sim[n].c.len();
+        let mut g_f = vec![0.0; n];
+        for j in 0..n {
+            let df = sim[j].f - sim[n].f;
+            for i in 0..n {
+                g_f[i] += b_mat[j * n + i] * df;
+            }
+        }
+        let mut a_rows: Vec<Vec<f64>> = Vec::with_capacity(m_total);
+        for k in 0..m_total {
+            let mut ak = vec![0.0; n];
+            for j in 0..n {
+                let dc = sim[j].c[k] - sim[n].c[k];
+                for i in 0..n {
+                    ak[i] += b_mat[j * n + i] * dc;
+                }
+            }
+            a_rows.push(ak);
+        }
+
+        let (step_d, pred_viol) = solve_trust_region_lp(&g_f, &a_rows, &sim[n].c, rho);
+        let d_norm = norm2(&step_d);
+
+        let pred_df = dot(&g_f, &step_d);
+        let pred_dr = sim[n].violation - pred_viol;
+        if pred_dr > EPS && pred_df + mu * (-pred_dr) >= -0.1 * mu * pred_dr {
+            let needed = (pred_df / pred_dr).max(0.0);
+            if needed > 0.5 * mu {
+                mu = (2.0 * needed).max(mu + 1.0);
+                promote_best(&mut sim, mu);
+            }
+        }
+        let pred_red = -(pred_df + mu * (pred_viol - sim[n].violation));
+
+        let mut try_shrink = false;
+        let mut improved = false;
+
+        if d_norm >= 0.25 * rho && pred_red > EPS * (1.0 + sim[n].f.abs()) {
+            let mut u_new = sim[n].u.clone();
+            for i in 0..n {
+                u_new[i] += step_d[i];
+            }
+            let cand = match eval_u(&u_new) {
+                Ok(p) => p,
+                Err(EvalError::Cancelled) => {
+                    return Ok(NlpResult {
+                        status: NlpStatus::Cancelled,
+                        x: sim[n].world.clone(),
+                    });
+                }
+                Err(EvalError::Limit) => {
+                    return Ok(NlpResult {
+                        status: NlpStatus::LimitReached,
+                        x: sim[n].world.clone(),
+                    });
+                }
+                Err(EvalError::Other(e)) => return Err(e),
+            };
+
+            let old_merit = merit(&sim[n], mu);
+            let new_merit = merit(&cand, mu);
+            let actual_red = old_merit - new_merit;
+            let ratio = if pred_red > EPS {
+                actual_red / pred_red
+            } else {
+                0.0
+            };
+
+            let sigma = mat_vec(&b_mat, &step_d, n);
+            let mut replace_idx = None;
+            let mut best_score = 0.0f64;
+            for (j, &sj) in sigma.iter().enumerate() {
+                let dist = dist2(&sim[j].u, &sim[n].u);
+                let score = sj.abs() * (dist / rho).max(1.0);
+                if score > best_score {
+                    best_score = score;
+                    replace_idx = Some(j);
+                }
+            }
+
+            if actual_red > 0.0 {
+                improved = true;
+                let idx = replace_idx.unwrap_or(0);
+                sim[idx] = sim[n].clone();
+                sim[n] = cand;
+                if ratio > 0.25 {
+                    stall_shrinks = 0;
+                }
+            } else if let Some(idx) = replace_idx {
+                let dist_old = dist2(&sim[idx].u, &sim[n].u);
+                if best_score > 1.0 && dist_old > 1.5 * rho {
+                    sim[idx] = cand;
+                } else {
+                    try_shrink = true;
+                }
+            } else {
+                try_shrink = true;
+            }
+        } else {
+            try_shrink = true;
+        }
+
+        if !improved || try_shrink {
+            if let Some((worst_j, geom_dir)) = geometry_step(&sim, &b_mat, rho) {
+                let mut u_pos = sim[n].u.clone();
+                for i in 0..n {
+                    u_pos[i] += rho * geom_dir[i];
+                }
+                let cand = match eval_u(&u_pos) {
+                    Ok(p) => p,
+                    Err(EvalError::Cancelled) => {
+                        return Ok(NlpResult {
+                            status: NlpStatus::Cancelled,
+                            x: sim[n].world.clone(),
+                        });
+                    }
+                    Err(EvalError::Limit) => {
+                        return Ok(NlpResult {
+                            status: NlpStatus::LimitReached,
+                            x: sim[n].world.clone(),
+                        });
+                    }
+                    Err(EvalError::Other(e)) => return Err(e),
+                };
+                if merit(&cand, mu) < merit(&sim[n], mu) {
+                    sim[worst_j] = sim[n].clone();
+                    sim[n] = cand;
+                    stall_shrinks = 0;
+                } else {
+                    sim[worst_j] = cand;
+                }
+                continue;
+            }
+
+            let f_change = (best_prev_f - sim[n].f).abs();
+            let f_tol = ftol_rel * (1.0 + sim[n].f.abs());
+            let x_scale = norm2(&sim[n].u).max(1.0);
+            if rho <= RHO_END
+                || (rho <= xtol_rel * x_scale && f_change <= f_tol)
+                || (f_change <= f_tol && stall_shrinks >= 6 && rho <= 1e-4)
+            {
+                return Ok(NlpResult {
+                    status: NlpStatus::Converged,
+                    x: sim[n].world.clone(),
+                });
+            }
+            best_prev_f = sim[n].f;
+            stall_shrinks += 1;
+            rho = (0.5 * rho).max(RHO_END);
+            promote_best(&mut sim, mu);
+        }
+    }
+}
+
+#[derive(Clone)]
+struct PointEval {
+    u: Vec<f64>,
+    world: Vec<f64>,
+    f: f64,
+    c: Vec<f64>,
+    violation: f64,
+}
+
+fn max_violation(c: &[f64]) -> f64 {
+    c.iter().fold(0.0f64, |acc, &v| acc.max(-v))
+}
+
+fn merit(p: &PointEval, mu: f64) -> f64 {
+    p.f + mu * p.violation
+}
+
+fn best_vertex(sim: &[PointEval], mu: f64) -> &PointEval {
+    sim.iter()
+        .min_by(|a, b| merit(a, mu).total_cmp(&merit(b, mu)))
+        .expect("simplex has at least one vertex")
+}
+
+fn promote_best(sim: &mut [PointEval], mu: f64) {
+    let last = sim.len() - 1;
+    let mut best_i = last;
+    let mut best_m = merit(&sim[last], mu);
+    for (i, p) in sim.iter().enumerate().take(last) {
+        let m = merit(p, mu);
+        if m < best_m {
+            best_m = m;
+            best_i = i;
+        }
+    }
+    if best_i != last {
+        sim.swap(best_i, last);
+    }
+}
+
+fn rebuild_simplex<E>(
+    sim: &mut [PointEval],
+    rho: f64,
+    eval_u: &mut impl FnMut(&[f64]) -> Result<PointEval, EvalError<E>>,
+    mu: f64,
+) -> Result<bool, EvalError<E>> {
+    let n = sim.len() - 1;
+    let base = sim[n].u.clone();
+    if rho <= RHO_END {
+        return Ok(false);
+    }
+    for j in 0..n {
+        let mut u = base.clone();
+        u[j] += rho;
+        sim[j] = eval_u(&u)?;
+    }
+    promote_best(sim, mu);
+    Ok(true)
+}
+
+fn geometry_step(sim: &[PointEval], b_mat: &[f64], rho: f64) -> Option<(usize, Vec<f64>)> {
+    let n = sim.len() - 1;
+    let mut worst_dist_j = None;
+    let mut worst_dist = 2.1 * rho;
+    for j in 0..n {
+        let d = dist2(&sim[j].u, &sim[n].u);
+        if d > worst_dist {
+            worst_dist = d;
+            worst_dist_j = Some(j);
+        }
+    }
+    let chosen = worst_dist_j.or_else(|| {
+        let mut worst_h_j = None;
+        let mut worst_h = 0.25 * rho;
+        for j in 0..n {
+            let row_norm = norm2(&b_mat[j * n..(j + 1) * n]);
+            let height = if row_norm > EPS { 1.0 / row_norm } else { 0.0 };
+            if height < worst_h {
+                worst_h = height;
+                worst_h_j = Some(j);
+            }
+        }
+        worst_h_j
+    })?;
+
+    let mut dir = b_mat[chosen * n..(chosen + 1) * n].to_vec();
+    let dn = norm2(&dir);
+    if dn <= EPS {
+        return None;
+    }
+    for v in &mut dir {
+        *v /= dn;
+    }
+    let diff: Vec<f64> = sim[chosen]
+        .u
+        .iter()
+        .zip(&sim[n].u)
+        .map(|(a, b)| a - b)
+        .collect();
+    if dot(&dir, &diff) < 0.0 {
+        for v in &mut dir {
+            *v = -*v;
+        }
+    }
+    Some((chosen, dir))
+}

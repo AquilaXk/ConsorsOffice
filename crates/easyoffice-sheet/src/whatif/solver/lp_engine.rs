@@ -1,0 +1,615 @@
+//! 순수 Rust 선형·혼합정수 계획(LP/MILP) 클린룸 해법기.
+//!
+//! Dantzig 유계 변수 2단계 단체법(Two-Phase Bounded-Variable Simplex, Bland 순환 방지 규칙 + Harris 2단계 비율 검정)과
+//! 최선 한계 우선 분기 한정(Best-Bound Branch-and-Bound)을 교과서 알고리즘에서 직접 구현한다.
+//!
+//! 상한: 단체법 반복 [`MAX_SIMPLEX_ITERS`], 분기 한정 마디 수 `max_nodes`(호출 측 전달).
+
+use super::lp_tableau::{SimplexResult, Tableau, VarState};
+use std::cmp::Ordering;
+use std::collections::BinaryHeap;
+
+/// 축소 비용(reduced cost) 최적성 허용 오차.
+pub(super) const OPT_TOL: f64 = 1e-9;
+/// 피벗 원소 영(0) 판정 하한.
+pub(super) const PIVOT_TOL: f64 = 1e-9;
+/// 원시 실행 가능성·Phase 1 잔차 허용 오차.
+pub(super) const FEAS_TOL: f64 = 1e-7;
+/// 정수 판정 허용 오차.
+const INT_TOL: f64 = 1e-6;
+/// 고정 변수·등식 영 판정 허용 오차.
+pub(super) const ZERO_TOL: f64 = 1e-12;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Direction {
+    Maximize,
+    Minimize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum CmpOp {
+    Le,
+    Eq,
+    Ge,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum VarKind {
+    Continuous,
+    Integer,
+    Binary,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum LpError {
+    Infeasible,
+    Unbounded,
+    Numerical(String),
+}
+
+impl std::fmt::Display for LpError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Infeasible => write!(f, "실행 가능한 해가 없습니다"),
+            Self::Unbounded => write!(f, "목표값이 유계되지 않습니다"),
+            Self::Numerical(msg) => write!(f, "{msg}"),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub(super) enum LpOutcome {
+    Optimal(Vec<f64>),
+    Interrupted(Option<Vec<f64>>),
+}
+
+impl LpOutcome {
+    #[cfg(test)]
+    pub(super) fn is_optimal(&self) -> bool {
+        matches!(self, Self::Optimal(_))
+    }
+}
+
+#[derive(Debug, Clone)]
+struct ConstraintRow {
+    terms: Vec<(usize, f64)>,
+    op: CmpOp,
+    rhs: f64,
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct LpProblem {
+    direction: Direction,
+    obj: Vec<f64>,
+    bounds: Vec<(f64, f64)>,
+    kinds: Vec<VarKind>,
+    constraints: Vec<ConstraintRow>,
+}
+
+impl LpProblem {
+    pub(super) fn new(direction: Direction) -> Self {
+        Self {
+            direction,
+            obj: Vec::new(),
+            bounds: Vec::new(),
+            kinds: Vec::new(),
+            constraints: Vec::new(),
+        }
+    }
+
+    pub(super) fn add_var(&mut self, obj_coef: f64, bounds: (f64, f64)) -> usize {
+        self.push_var(obj_coef, bounds, VarKind::Continuous)
+    }
+
+    pub(super) fn add_integer_var(&mut self, obj_coef: f64, bounds: (f64, f64)) -> usize {
+        self.push_var(obj_coef, bounds, VarKind::Integer)
+    }
+
+    pub(super) fn add_binary_var(&mut self, obj_coef: f64) -> usize {
+        self.push_var(obj_coef, (0.0, 1.0), VarKind::Binary)
+    }
+
+    fn push_var(&mut self, obj_coef: f64, bounds: (f64, f64), kind: VarKind) -> usize {
+        let idx = self.obj.len();
+        self.obj.push(obj_coef);
+        self.bounds.push(bounds);
+        self.kinds.push(kind);
+        idx
+    }
+
+    pub(super) fn add_constraint(&mut self, terms: Vec<(usize, f64)>, op: CmpOp, rhs: f64) {
+        self.constraints.push(ConstraintRow { terms, op, rhs });
+    }
+
+    /// 문제를 푼다. 정수·이진 변수가 있으면 마디 `node_chunk`개씩 끊어 분기 한정을 돌고,
+    /// 덩어리가 끝날 때마다 `should_stop(덩어리 번호)`를 호출한다. 마디 합계는 `max_nodes`까지다.
+    pub(super) fn solve_chunked(
+        &self,
+        node_chunk: u64,
+        max_nodes: u64,
+        mut should_stop: impl FnMut(u32) -> bool,
+    ) -> Result<(LpOutcome, bool), LpError> {
+        let has_int = self.kinds.iter().any(|k| !matches!(k, VarKind::Continuous));
+        let root_bounds = self.normalized_bounds()?;
+        if !has_int {
+            let sol = self.solve_relaxation(&root_bounds)?;
+            return Ok((LpOutcome::Optimal(sol.values), false));
+        }
+
+        let root_sol = self.solve_relaxation(&root_bounds)?;
+        let Some((branch_var, branch_val)) = self.pick_branch_var(&root_sol.values) else {
+            return Ok((LpOutcome::Optimal(root_sol.values), false));
+        };
+
+        let mut heap: BinaryHeap<BranchNode> = BinaryHeap::new();
+        push_children(
+            &mut heap,
+            &root_bounds,
+            branch_var,
+            branch_val,
+            root_sol.min_obj,
+            0,
+        );
+
+        let mut incumbent: Option<(f64, Vec<f64>)> = None;
+        let mut total_nodes: u64 = 1;
+        let mut chunk: u32 = 0;
+
+        while !heap.is_empty() && total_nodes < max_nodes {
+            chunk += 1;
+            let chunk_end = (total_nodes + node_chunk).min(max_nodes);
+            while total_nodes < chunk_end {
+                let Some(node) = heap.pop() else {
+                    break;
+                };
+                if let Some((best_obj, _)) = &incumbent {
+                    if node.parent_lb >= *best_obj - FEAS_TOL {
+                        continue;
+                    }
+                }
+                total_nodes += 1;
+                let sol = match self.solve_relaxation(&node.bounds) {
+                    Ok(s) => s,
+                    Err(LpError::Infeasible) => continue,
+                    Err(LpError::Unbounded) => return Err(LpError::Unbounded),
+                    Err(LpError::Numerical(_)) => continue,
+                };
+                if let Some((best_obj, _)) = &incumbent {
+                    if sol.min_obj >= *best_obj - FEAS_TOL {
+                        continue;
+                    }
+                }
+                match self.pick_branch_var(&sol.values) {
+                    None => {
+                        incumbent = Some((sol.min_obj, sol.values));
+                    }
+                    Some((var, val)) => {
+                        push_children(
+                            &mut heap,
+                            &node.bounds,
+                            var,
+                            val,
+                            sol.min_obj,
+                            node.depth + 1,
+                        );
+                    }
+                }
+            }
+            if heap.is_empty() {
+                break;
+            }
+            if total_nodes < max_nodes && should_stop(chunk) {
+                return Ok((LpOutcome::Interrupted(incumbent.map(|(_, v)| v)), true));
+            }
+        }
+
+        if heap.is_empty() {
+            match incumbent {
+                Some((_, best_x)) => Ok((LpOutcome::Optimal(best_x), false)),
+                None => Err(LpError::Infeasible),
+            }
+        } else {
+            Ok((LpOutcome::Interrupted(incumbent.map(|(_, v)| v)), false))
+        }
+    }
+
+    fn normalized_bounds(&self) -> Result<Vec<(f64, f64)>, LpError> {
+        let mut out = Vec::with_capacity(self.bounds.len());
+        for (&(lo, hi), &kind) in self.bounds.iter().zip(&self.kinds) {
+            let (mut l, mut u) = (lo, hi);
+            if matches!(kind, VarKind::Binary) {
+                l = l.max(0.0);
+                u = u.min(1.0);
+            }
+            if !matches!(kind, VarKind::Continuous) {
+                if l.is_finite() {
+                    l = (l - INT_TOL).ceil();
+                }
+                if u.is_finite() {
+                    u = (u + INT_TOL).floor();
+                }
+            }
+            if l > u + FEAS_TOL {
+                return Err(LpError::Infeasible);
+            }
+            out.push((l, u));
+        }
+        Ok(out)
+    }
+
+    /// 가장 분수부가 큰(0.5에 가까운) 정수·이진 변수를 선택한다. 모두 정수면 `None`.
+    fn pick_branch_var(&self, values: &[f64]) -> Option<(usize, f64)> {
+        let mut best: Option<(usize, f64, f64)> = None;
+        for (i, (&val, &kind)) in values.iter().zip(&self.kinds).enumerate() {
+            if matches!(kind, VarKind::Continuous) {
+                continue;
+            }
+            let frac = (val - val.round()).abs();
+            if frac > INT_TOL {
+                let score = frac;
+                if best.is_none_or(|(_, _, prev)| score > prev + ZERO_TOL) {
+                    best = Some((i, val, score));
+                }
+            }
+        }
+        best.map(|(i, v, _)| (i, v))
+    }
+
+    fn solve_relaxation(&self, bounds: &[(f64, f64)]) -> Result<RelaxSolution, LpError> {
+        let n = self.obj.len();
+        let sign = match self.direction {
+            Direction::Minimize => 1.0,
+            Direction::Maximize => -1.0,
+        };
+        let min_obj: Vec<f64> = self.obj.iter().map(|&c| sign * c).collect();
+
+        // 1. 변수 치환: 모든 내부 변수를 0 <= y_k <= U_k 형태로 변환한다.
+        let mut maps: Vec<VarMap> = Vec::with_capacity(n);
+        let mut col_obj: Vec<f64> = Vec::new();
+        let mut col_upper: Vec<f64> = Vec::new();
+        let mut obj_const = 0.0;
+
+        for (j, &(lo, hi)) in bounds.iter().enumerate() {
+            if lo > hi + FEAS_TOL {
+                return Err(LpError::Infeasible);
+            }
+            if lo.is_finite() && hi.is_finite() && (hi - lo).abs() <= ZERO_TOL {
+                let fixed = 0.5 * (lo + hi);
+                obj_const += min_obj[j] * fixed;
+                maps.push(VarMap::Fixed(fixed));
+            } else if lo.is_finite() {
+                let col = col_obj.len();
+                let upper = if hi.is_finite() {
+                    (hi - lo).max(0.0)
+                } else {
+                    f64::INFINITY
+                };
+                col_obj.push(min_obj[j]);
+                col_upper.push(upper);
+                obj_const += min_obj[j] * lo;
+                maps.push(VarMap::Shifted { base: lo, col });
+            } else if hi.is_finite() {
+                let col = col_obj.len();
+                col_obj.push(-min_obj[j]);
+                col_upper.push(f64::INFINITY);
+                obj_const += min_obj[j] * hi;
+                maps.push(VarMap::Reflected { upper: hi, col });
+            } else {
+                let pos = col_obj.len();
+                let neg = pos + 1;
+                col_obj.push(min_obj[j]);
+                col_obj.push(-min_obj[j]);
+                col_upper.push(f64::INFINITY);
+                col_upper.push(f64::INFINITY);
+                maps.push(VarMap::Free { pos, neg });
+            }
+        }
+
+        let num_struct = col_obj.len();
+
+        // 2. 제한 조건 정규화 및 여유/인공 변수 배치.
+        let mut rows_a: Vec<Vec<(usize, f64)>> = Vec::new();
+        let mut rows_rhs: Vec<f64> = Vec::new();
+        let mut rows_op: Vec<CmpOp> = Vec::new();
+
+        for c in &self.constraints {
+            let mut rhs = c.rhs;
+            let mut dense = vec![0.0; num_struct];
+            for &(var_idx, coef) in &c.terms {
+                if coef.abs() <= ZERO_TOL {
+                    continue;
+                }
+                match maps[var_idx] {
+                    VarMap::Fixed(v) => rhs -= coef * v,
+                    VarMap::Shifted { base, col } => {
+                        rhs -= coef * base;
+                        dense[col] += coef;
+                    }
+                    VarMap::Reflected { upper, col } => {
+                        rhs -= coef * upper;
+                        dense[col] -= coef;
+                    }
+                    VarMap::Free { pos, neg } => {
+                        dense[pos] += coef;
+                        dense[neg] -= coef;
+                    }
+                }
+            }
+            let sparse: Vec<(usize, f64)> = dense
+                .into_iter()
+                .enumerate()
+                .filter(|&(_, v)| v.abs() > ZERO_TOL)
+                .collect();
+            if sparse.is_empty() {
+                let ok = match c.op {
+                    CmpOp::Le => 0.0 <= rhs + FEAS_TOL * (1.0 + rhs.abs()),
+                    CmpOp::Ge => 0.0 >= rhs - FEAS_TOL * (1.0 + rhs.abs()),
+                    CmpOp::Eq => rhs.abs() <= FEAS_TOL * (1.0 + rhs.abs()),
+                };
+                if !ok {
+                    return Err(LpError::Infeasible);
+                }
+                continue;
+            }
+            rows_a.push(sparse);
+            rows_rhs.push(rhs);
+            rows_op.push(c.op);
+        }
+
+        // 활성 제약이 없으면 각 변수를 목적 계수 부호에 따라 경계로 보낸다.
+        if rows_a.is_empty() {
+            let mut y = vec![0.0; num_struct];
+            let mut z = obj_const;
+            for k in 0..num_struct {
+                if col_obj[k] < -OPT_TOL {
+                    if !col_upper[k].is_finite() {
+                        return Err(LpError::Unbounded);
+                    }
+                    y[k] = col_upper[k];
+                    z += col_obj[k] * y[k];
+                }
+            }
+            let values = reconstruct(&maps, &y);
+            return Ok(RelaxSolution { min_obj: z, values });
+        }
+
+        let m = rows_a.len();
+        let mut total_cols = num_struct;
+        let mut slack_for_row: Vec<Option<(usize, f64)>> = vec![None; m];
+        for i in 0..m {
+            match rows_op[i] {
+                CmpOp::Le => {
+                    slack_for_row[i] = Some((total_cols, 1.0));
+                    col_obj.push(0.0);
+                    col_upper.push(f64::INFINITY);
+                    total_cols += 1;
+                }
+                CmpOp::Ge => {
+                    slack_for_row[i] = Some((total_cols, -1.0));
+                    col_obj.push(0.0);
+                    col_upper.push(f64::INFINITY);
+                    total_cols += 1;
+                }
+                CmpOp::Eq => {}
+            }
+        }
+
+        // RHS >= 0으로 맞추고, 단위 +1 여유 변수가 없는 행에 인공 변수를 붙인다.
+        let mut basis = vec![0usize; m];
+        let mut art_cols: Vec<usize> = Vec::new();
+        let mut row_signs = vec![1.0f64; m];
+        for i in 0..m {
+            if rows_rhs[i] < 0.0 {
+                row_signs[i] = -1.0;
+                rows_rhs[i] = -rows_rhs[i];
+            }
+            if let Some((s_col, s_coef)) = slack_for_row[i] {
+                if s_coef * row_signs[i] > 0.0 {
+                    basis[i] = s_col;
+                    continue;
+                }
+            }
+            let a_col = total_cols;
+            total_cols += 1;
+            col_obj.push(0.0);
+            col_upper.push(f64::INFINITY);
+            art_cols.push(a_col);
+            basis[i] = a_col;
+        }
+
+        let first_art = total_cols - art_cols.len();
+        let mut tab = Tableau::new(m, total_cols, col_upper, basis, rows_rhs);
+        for i in 0..m {
+            let s = row_signs[i];
+            for &(col, coef) in &rows_a[i] {
+                tab.set(i, col, s * coef);
+            }
+            if let Some((s_col, s_coef)) = slack_for_row[i] {
+                tab.set(i, s_col, s * s_coef);
+            }
+            if tab.basis[i] >= first_art {
+                tab.set(i, tab.basis[i], 1.0);
+            }
+        }
+
+        // 3. Phase 1: 인공 변수 합 최소화.
+        if !art_cols.is_empty() {
+            let mut p1_obj = vec![0.0; total_cols];
+            for &a in &art_cols {
+                p1_obj[a] = 1.0;
+            }
+            tab.load_objective(&p1_obj);
+            match tab.iterate(total_cols)? {
+                SimplexResult::Optimal => {}
+                SimplexResult::Unbounded => {
+                    return Err(LpError::Numerical("Phase 1 비유계".to_string()));
+                }
+            }
+            if tab.z > FEAS_TOL * (1.0 + tab.rhs_scale) {
+                return Err(LpError::Infeasible);
+            }
+            // 기저에 남은 0 인공 변수를 구조/여유 변수로 밀어낸다.
+            for i in 0..m {
+                if tab.basis[i] >= first_art {
+                    let mut pivot_col = None;
+                    let mut best_mag = PIVOT_TOL;
+                    for j in 0..first_art {
+                        if !matches!(tab.state[j], VarState::Basic(_)) {
+                            let mag = tab.get(i, j).abs();
+                            if mag > best_mag {
+                                best_mag = mag;
+                                pivot_col = Some(j);
+                            }
+                        }
+                    }
+                    if let Some(col) = pivot_col {
+                        tab.degenerate_swap(i, col);
+                    } else {
+                        // 종속된 0=0 행: 인공 변수를 0에 잠근다.
+                        let a = tab.basis[i];
+                        tab.upper[a] = 0.0;
+                        tab.bar_y[i] = 0.0;
+                    }
+                }
+            }
+            for &a in &art_cols {
+                if !matches!(tab.state[a], VarState::Basic(_)) {
+                    tab.state[a] = VarState::Locked;
+                }
+            }
+        }
+
+        // 4. Phase 2: 원래 목적 함수 최소화.
+        tab.load_objective(&col_obj);
+        match tab.iterate(first_art)? {
+            SimplexResult::Optimal => {}
+            SimplexResult::Unbounded => return Err(LpError::Unbounded),
+        }
+
+        let y = tab.primal_values(num_struct);
+        let values = reconstruct(&maps, &y);
+        let final_min_obj: f64 = min_obj.iter().zip(&values).map(|(&c, &v)| c * v).sum();
+
+        // 원시 실행 가능성 교차 검증(수치 오차로 인한 거짓 최적 방지).
+        if !self.check_feasible(&values, bounds) {
+            return Err(LpError::Infeasible);
+        }
+
+        Ok(RelaxSolution {
+            min_obj: final_min_obj,
+            values,
+        })
+    }
+
+    fn check_feasible(&self, values: &[f64], bounds: &[(f64, f64)]) -> bool {
+        for (&v, &(lo, hi)) in values.iter().zip(bounds) {
+            if !v.is_finite() {
+                return false;
+            }
+            if lo.is_finite() && v < lo - FEAS_TOL * (1.0 + lo.abs()) {
+                return false;
+            }
+            if hi.is_finite() && v > hi + FEAS_TOL * (1.0 + hi.abs()) {
+                return false;
+            }
+        }
+        for c in &self.constraints {
+            let lhs: f64 = c.terms.iter().map(|&(idx, coef)| coef * values[idx]).sum();
+            let tol = FEAS_TOL * (1.0 + c.rhs.abs().max(lhs.abs()));
+            let ok = match c.op {
+                CmpOp::Le => lhs <= c.rhs + tol,
+                CmpOp::Ge => lhs >= c.rhs - tol,
+                CmpOp::Eq => (lhs - c.rhs).abs() <= tol,
+            };
+            if !ok {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+enum VarMap {
+    Fixed(f64),
+    Shifted { base: f64, col: usize },
+    Reflected { upper: f64, col: usize },
+    Free { pos: usize, neg: usize },
+}
+
+fn reconstruct(maps: &[VarMap], y: &[f64]) -> Vec<f64> {
+    maps.iter()
+        .map(|&m| match m {
+            VarMap::Fixed(v) => v,
+            VarMap::Shifted { base, col } => base + y[col],
+            VarMap::Reflected { upper, col } => upper - y[col],
+            VarMap::Free { pos, neg } => y[pos] - y[neg],
+        })
+        .collect()
+}
+
+struct RelaxSolution {
+    min_obj: f64,
+    values: Vec<f64>,
+}
+
+#[derive(Debug, Clone)]
+struct BranchNode {
+    bounds: Vec<(f64, f64)>,
+    parent_lb: f64,
+    depth: u32,
+}
+
+impl PartialEq for BranchNode {
+    fn eq(&self, other: &Self) -> bool {
+        self.parent_lb.to_bits() == other.parent_lb.to_bits() && self.depth == other.depth
+    }
+}
+
+impl Eq for BranchNode {}
+
+impl PartialOrd for BranchNode {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for BranchNode {
+    fn cmp(&self, other: &Self) -> Ordering {
+        // BinaryHeap은 최대 힙이므로 parent_lb가 작을수록 우선, 같으면 깊은 마디 우선.
+        other
+            .parent_lb
+            .total_cmp(&self.parent_lb)
+            .then_with(|| self.depth.cmp(&other.depth))
+    }
+}
+
+fn push_children(
+    heap: &mut BinaryHeap<BranchNode>,
+    parent_bounds: &[(f64, f64)],
+    var: usize,
+    val: f64,
+    parent_lb: f64,
+    depth: u32,
+) {
+    let floor = val.floor();
+    let ceil = val.ceil();
+    if parent_bounds[var].0 <= floor + FEAS_TOL {
+        let mut down = parent_bounds.to_vec();
+        down[var].1 = down[var].1.min(floor);
+        heap.push(BranchNode {
+            bounds: down,
+            parent_lb,
+            depth,
+        });
+    }
+    if ceil <= parent_bounds[var].1 + FEAS_TOL {
+        let mut up = parent_bounds.to_vec();
+        up[var].0 = up[var].0.max(ceil);
+        heap.push(BranchNode {
+            bounds: up,
+            parent_lb,
+            depth,
+        });
+    }
+}

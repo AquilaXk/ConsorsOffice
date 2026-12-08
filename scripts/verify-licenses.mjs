@@ -292,11 +292,8 @@ function normalDepClosure(metadata, rootIds) {
 /**
  * Crates that publish a license text file but no SPDX `license` field (PD-464). Each entry pins the exact
  * crate version and the SHA-256 of the license file, so a new version or a changed text fails closed.
- * `cobyla` 1.0.4 (NLopt COBYLA port) ships `LICENSE.md` with the MIT text.
  */
-export const LICENSE_FILE_PINS = new Map([
-  ["cobyla@1.0.4", { spdx: "MIT", sha256: "cab077c8561623ca149f192ec003476a2a86f7833f1de1cd880c5e63cb9ece27" }],
-]);
+export const LICENSE_FILE_PINS = new Map();
 
 /**
  * The SPDX id of a crate that has none, when a pin names its exact version, it comes from crates.io and its license file has the pinned

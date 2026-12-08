@@ -1,15 +1,19 @@
-//! 데이터 ▸ 분석 ▸ 해 찾기. 목표 셀·변수 셀·제한 조건을 받아 `단순 LP`(선형, `microlp`)나 `GRG 비선형`(`cobyla`)으로 푼다.
+//! 데이터 ▸ 분석 ▸ 해 찾기. 목표 셀·변수 셀·제한 조건을 받아 `단순 LP`(자체 단체법·분기 한정)나 `GRG 비선형`(자체 COBYLA)으로 푼다.
 //!
 //! 시트 수식은 계산 함수로만 보인다. 그래서 변수 셀 값을 바꿔 목표 셀과 제한 조건 양변을 읽는다([`model::Model`]).
 //! - `단순 LP`: 변수마다 한 걸음씩 옮겨 계수를 잡고, 다른 두 점에서 선형이 맞는지 확인한다. 아니면 [`SolveStatus::NotLinear`].
-//! - `GRG 비선형`: 도함수 없이 제한 조건을 다루는 COBYLA를 평가 횟수 예산 안에서 되풀이한다.
+//! - `GRG 비선형`: 도함수 없이 제한 조건을 다루는 자체 COBYLA 신뢰 영역 해법을 평가 횟수 예산 안에서 돌린다.
 //!
 //! 상한: 변수 [`MAX_VARIABLES`]개, 제한 조건 [`MAX_CONSTRAINT_ENTRIES`]줄(펼친 행 [`MAX_ROWS`]개), GRG 평가 [`MAX_GRG_POINTS`]점,
 //! 분기 한정 마디 [`MAX_NODES`]개. 취소 표지는 점마다·되풀이마다 본다.
 
 mod lp;
+mod lp_engine;
+mod lp_tableau;
 mod model;
 mod nlp;
+mod nlp_engine;
+mod nlp_tr_lp;
 mod report;
 
 use super::{CellAddr, WhatIfError};

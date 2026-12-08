@@ -426,29 +426,40 @@
   border-left: 1px solid var(--ui-border-light);
 }
 
-/* The style bar's stepper is the same Spectrum S fills as the dialogs' number field (shell.css `.eo-stepper-button`): the fill color, the
-   line in front of the column (the size group's own right, top and bottom lines are the field's) and the line between the buttons. */
+/* Style bar compact stepper column (PD-377, PD-476): CSS Grid two equal stacked button tracks sharing the
+   dialog stepper's surface fill, leading divider, and mid-row separator. */
 .sb-stepper-col {
+  display: inline-grid;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
   box-sizing: border-box;
-  border-left: var(--control-border-width) solid var(--color-border-input);
+  block-size: 100%;
+  border-inline-start: var(--control-border-width) solid var(--color-border-input);
   background: var(--stepper-fill-bg);
 }
 
 .sb-ls-group .sb-stepper-col {
   box-sizing: border-box;
-  height: var(--control-height-sm);
+  block-size: var(--control-height-sm);
   border: var(--control-border-width) solid var(--color-border-input);
-  border-left: 0;
+  border-inline-start: 0;
   border-radius: 0 var(--control-radius) var(--control-radius) 0;
   overflow: hidden;
 }
 
+.sb-stepper-col > .sb-step-btn {
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 0;
+}
+
 .sb-step-btn + .sb-step-btn {
-  border-top: 1px solid var(--ui-border-light);
+  border-block-start: var(--stepper-fill-border-width) solid var(--ui-border-light);
 }
 
 .sb-step-btn:hover {
-  background: var(--ui-hover);
+  background: var(--stepper-fill-bg-hover);
   color: var(--ui-text);
 }
 

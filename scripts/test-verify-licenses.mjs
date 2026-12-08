@@ -240,7 +240,7 @@ test("a crate with only a license file passes only when its version and file has
       manifest_path: path.join(dir, "Cargo.toml"),
     });
     const check = (extraPkg) => verifyCargoMetadata(makeMetadata({ extraPkg }), notices, { repoRoot: "/ws", label: "Cargo.toml", allowDesktopMpl: true });
-    assert.match(check(pkg("cobyla", "1.0.4")).join("\n"), /rejected license 'NONE'/);
+    assert.match(check(pkg("unpinned-crate", "1.0.4")).join("\n"), /rejected license 'NONE'/);
     assert.match(check(pkg("other-crate", "1.0.0")).join("\n"), /rejected license 'NONE'/);
 
     // A pin that names this version and the hash of the file lets the crate pass, from crates.io only.

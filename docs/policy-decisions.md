@@ -8220,3 +8220,23 @@
 - **Trade-offs** (a) 해 찾기의 진화 해법, GRG 비선형 정수 제한, `차이값` 관계는 아직 미구현으로 남겨 `sheet.md`에서 `일부` 상태를 유지한다. (b) 민감도·한계 보고서는 연속 선형 모델(단순 LP, 변수·제한 조건 각 32개 이하)에서 잠재 가격·축소 비용·변수 상하한을 계산하고 정수/비선형 모델에서는 응답 보고서 지표 위주로 출력한다.
 - **Verified by** `crates/easyoffice-sheet/tests/sheet_func_parity_pd476.rs`, `crates/easyoffice-sheet/tests/whatif_solver_options_report_pd476.rs`, `crates/easyoffice-formats/tests/sheet_whatif_ods_pd476.rs`, `crates/easyoffice-formats/tests/combo_chart_pd476.rs`, `scripts/test-webui-sheet-core-parity-pd476.mjs`, `scripts/webkit-dom/dialogs.mjs`(신규 대화상자 3종 포함), `scripts/check-repo-hygiene.mjs`, `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, Semgrep 1.187.0.
 - **Revisit when** 해 찾기 진화 해법·GRG 정수 분기 한정 또는 ODS 콤보 차트 보조 축 저장을 확장할 때.
+
+## PD-477 — 해 찾기 순수 Rust 클린룸 구현 및 콤팩트 컨트롤·코파일럿 패널 UI 독립 재작성 (2026-12-08)
+
+- **Status** Implemented (Pages 실파일 외부 확보는 별도 잔여 항목).
+- **Context** PD-475 이후 `THIRD_PARTY_NOTICES.md`에 남아 있던 해 찾기 외부 크레이트(`microlp`·`cobyla`), 콤팩트 컨트롤 CSS(`Spectrum CSS`), 코파일럿 패널 UI(`assistant-ui`·`LibreChat`)를 기능·픽셀 치수·WebKit DOM 측정치·테스트 계약을 유지한 채 독립 클린룸으로 재작성해 의존성과 서드파티 고지를 제거한다(QA 요청 2026-12-08).
+- **Decision**
+  1. **시트 해 찾기 순수 Rust 클린룸 구현 (`crates/easyoffice-sheet/src/whatif/solver/{lp_engine,nlp_engine,lp,nlp,mod}.rs`, `Cargo.toml`, `crates/easyoffice-sheet/Cargo.toml`, `Cargo.lock`, `scripts/verify-licenses.mjs`)**:
+     - `lp_engine.rs`: Dantzig 유계 변수 2단계 단체법(Two-Phase Bounded-Variable Simplex, Bland 순환 방지 규칙 + Harris 2단계 비율 검정, 반복 상한 `MAX_SIMPLEX_ITERS = 50_000`)과 최선 한계 우선 분기 한정(Best-Bound Branch-and-Bound, 2,000 마디 청크 취소 검사, `MAX_NODES = 100_000`)을 순수 Rust로 구현했다.
+     - `nlp_engine.rs`: M. J. D. Powell(1994) COBYLA 수학 알고리즘(단체 선형 보간 `V^{-1}`, 유클리드 신뢰 영역 2단계 선형 부분 문제 — 1단계 Frank-Wolfe 최소 위반 탐색 + 2단계 QR 활성 집합·대원 호 최적화, `l_infty` 장점 함수 및 기하 복원 보폭, 평가별 취소·예산 즉시 점검)을 순수 Rust로 구현했다.
+     - `microlp`, `cobyla` 및 전이 의존 6종(`sprs`, `ndarray`, `matrixmultiply`, `num-complex`, `num-integer`, `rawpointer`) 총 8개 크레이트를 `Cargo.lock`에서 완전 제거하고 `LICENSE_FILE_PINS`의 `cobyla@1.0.4` 고정 항목과 `THIRD_PARTY_NOTICES.md` 절을 제거했다.
+  2. **콤팩트 컨트롤 CSS 독립 재작성 (`shell.css`, `toolbar.css`, `tokens.css`, `docs/design-system.md`)**:
+     - `.eo-stepper*`와 `.sb-stepper-col`을 CSS Grid 2단 트랙(`inline-grid`, `grid-template-columns`, `grid-template-rows: repeat(2, minmax(0, 1fr))`)과 논리 속성으로 재작성하고, `tokens.css`·`docs/design-system.md` 4-2/4-3을 EasyOffice 콤팩트 데스크톱 규격(24px/12px/2px)으로 정비해 `THIRD_PARTY_NOTICES.md`에서 `Spectrum CSS` 절을 제거했다.
+  3. **코파일럿 패널 UI 독립 재작성 (`tokens.css`, `copilot.css`, `copilot-popup-menu.js`, `copilot-thread-view.js`, `copilot-model-ui.js`)**:
+     - `tokens.css`의 코파일럿 색상 팔레트를 EasyOffice 청회색 계열(OKLCH hue 260)로 재설계하고 Tailwind 단계 변수(`--copilot-u-*`)와 외부 모션 상수를 EasyOffice 의미 토큰으로 전면 교체했다.
+     - `copilot.css`를 논리 속성·의미 구역 구조로 재작성하고, `copilot-popup-menu.js`(순수 `resolveSurfaceRect` 좌표 솔버 + 통합 `createSurfaceController`)와 `copilot-thread-view.js`(선언적 행 조립기 + 스크롤 추적기)를 독립 구조로 재작성해 `THIRD_PARTY_NOTICES.md`에서 `assistant-ui`·`LibreChat` 2개 절을 제거했다.
+  4. **Apple Pages 실파일 확보 경계**:
+     - `iwork`·`iwork-rs`·`numbers-parser` 고지 제거는 인터넷에서 실제 Apple Pages `.pages` 샘플(병합 수식 저장소·각주·변경 추적·수식·차트·구역 머리글/바닥글 등 포함)을 확보해 블랙박스 교차 검증한 뒤에만 수행하며, 미검증 필드를 세탁하지 않는다.
+- **Trade-offs** 자체 LP/NLP 해법기는 외부 행렬 크레이트 없이 밀집 표(변수 200·행 1,000 상한 내)를 사용하므로 초대규모 희소 선형 계획(수만 변수)에는 적합하지 않으나 EasyOffice 해 찾기 상한(`MAX_VARIABLES = 200`, `MAX_ROWS = 1_000`)에서는 수 밀리초 내 수렴하고 바이너리·의존성 표면이 줄어든다.
+- **Verified by** `cargo test -p easyoffice-sheet`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo run -p easyoffice-app -- --self-test`, `node scripts/check-repo-hygiene.mjs`, `node --test scripts/test-*.mjs`, `node scripts/verify-licenses.mjs`, `scripts/webkit-dom/run.mjs`, Semgrep 1.187.0.
+- **Revisit when** 실제 Apple Pages `.pages` 공개 샘플 확보 후 `pages_schema.rs`·`pages_table/`·`rich_read_pages/`·`pages_write/` 블랙박스 재작성을 수행할 때.

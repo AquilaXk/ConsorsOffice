@@ -41,7 +41,7 @@ export const LEGACY_RELEASE_BRAND = Object.freeze({
   downloadBaseUrl: "https://github.com/AquilaXk/easyoffice/releases/download",
 });
 const MAX_RELEASE_PAGES = 20;
-const SEMVER_VERSION_RE = /^(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?$/;
+const SEMVER_VERSION_RE = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/;
 const HEX_SHA256_RE = /^[0-9a-f]{64}$/;
 const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 export const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

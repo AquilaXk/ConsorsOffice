@@ -14,6 +14,10 @@
   const ALLOWED_WRAPS = new Set(["inline", "square", "top-bottom", "behind", "front"]);
   const MAX_ALT_CHARS = 2000;
   const MAX_TITLE_CHARS = 200;
+  const EMU_PER_MM = 36000;
+  const PX_PER_EMU = 1 / 9525;
+  const MIN_TB_EMU = 36000;
+  const MAX_TB_EMU = 20116800;
 
   function createPagesObjectTabs(ctx) {
     const { doc, deps, byId, triggerCmd, switchTab, syncInspectorValues } = ctx;
@@ -99,22 +103,30 @@
       const shH = byId("pages-obj-shape-h");
       if (shape) {
         const ds = shape.dataset || {};
-        const fillHex = ds.eoShapeFill || ds.eoTbFill || "";
+        const isTb = Boolean(shape.classList?.contains?.("eo-textbox"));
+        const fillHex = isTb ? (ds.eoTbFill || "") : (ds.eoShapeFill || "");
         if (shFill && doc.activeElement !== shFill && SAFE_HEX_RE.test(fillHex)) {
           shFill.value = fillHex.startsWith("#") ? fillHex : `#${fillHex}`;
         }
-        const strokeHex = ds.eoShapeStroke || "";
+        const strokeHex = isTb ? (ds.eoTbLine || "") : (ds.eoShapeStroke || "");
         if (shStroke && doc.activeElement !== shStroke && SAFE_HEX_RE.test(strokeHex)) {
           shStroke.value = strokeHex.startsWith("#") ? strokeHex : `#${strokeHex}`;
         }
         if (shStrokeW && doc.activeElement !== shStrokeW) {
-          shStrokeW.value = String(Number(ds.eoShapeStrokeW) || 1.5);
+          if (isTb) {
+            const tbSw = ds.eoTbBorder === "1" ? ((Number(ds.eoTbLineW) || 6) / 8) : 0;
+            shStrokeW.value = String(Math.round(tbSw * 100) / 100);
+          } else {
+            shStrokeW.value = String(Number(ds.eoShapeStrokeW) || 1.5);
+          }
         }
         if (shW && doc.activeElement !== shW) {
-          shW.value = String(Number(ds.eoShapeW) || Number(ds.eoTbW) || 70);
+          const wVal = isTb ? (Number(ds.eoTbW) > 0 ? Math.round(Number(ds.eoTbW) / EMU_PER_MM) : 70) : (Number(ds.eoShapeW) || 70);
+          shW.value = String(wVal);
         }
         if (shH && doc.activeElement !== shH) {
-          shH.value = String(Number(ds.eoShapeH) || Number(ds.eoTbH) || 40);
+          const hVal = isTb ? (Number(ds.eoTbH) > 0 ? Math.round(Number(ds.eoTbH) / EMU_PER_MM) : 40) : (Number(ds.eoShapeH) || 40);
+          shH.value = String(hVal);
         }
       }
 
@@ -154,11 +166,32 @@
       const hMm = Number.isFinite(rawH) ? Math.max(10, Math.min(300, Math.round(rawH))) : null;
       const mutate = () => {
         if (shape.classList?.contains?.("eo-textbox")) {
-          if (fillM) shape.dataset.eoTbFill = fillM[1].toUpperCase();
-          shape.dataset.eoTbBorder = sw > 0 ? "1" : "0";
-          if (wMm) shape.dataset.eoTbW = String(wMm);
-          if (hMm) shape.dataset.eoTbH = String(hMm);
-          host.__EASYOFFICE_DOC_TEXT_BOX_FORMAT__?.paint?.(shape);
+          const tbFmt = host.__EASYOFFICE_DOC_TEXT_BOX_FORMAT__;
+          const prevLook = tbFmt?.lookOf?.(shape) || {};
+          const nextLook = {};
+          if (sw > 0) {
+            nextLook.color = strokeM ? strokeM[1].toUpperCase() : (prevLook.color || "000000");
+            nextLook.eighths = Math.max(2, Math.min(96, Math.round(sw * 8)));
+            if (prevLook.dash) nextLook.dash = prevLook.dash;
+          }
+          if (prevLook.direction) nextLook.direction = prevLook.direction;
+          const nextFill = fillM ? fillM[1].toUpperCase() : (shape.dataset.eoTbFill || "");
+          if (tbFmt?.paint) {
+            tbFmt.paint(shape, { look: nextLook, fill: nextFill, border: sw > 0 });
+          } else {
+            if (nextFill) shape.dataset.eoTbFill = nextFill;
+            shape.dataset.eoTbBorder = sw > 0 ? "1" : "0";
+          }
+          if (wMm) {
+            const wEmu = Math.min(MAX_TB_EMU, Math.max(MIN_TB_EMU, Math.round(wMm * EMU_PER_MM)));
+            shape.dataset.eoTbW = String(wEmu);
+            shape.style.width = `${Math.round(wEmu * PX_PER_EMU)}px`;
+          }
+          if (hMm) {
+            const hEmu = Math.min(MAX_TB_EMU, Math.max(MIN_TB_EMU, Math.round(hMm * EMU_PER_MM)));
+            shape.dataset.eoTbH = String(hEmu);
+            shape.style.height = `${Math.round(hEmu * PX_PER_EMU)}px`;
+          }
         } else {
           if (fillM) shape.dataset.eoShapeFill = `#${fillM[1].toUpperCase()}`;
           if (strokeM) shape.dataset.eoShapeStroke = `#${strokeM[1].toUpperCase()}`;

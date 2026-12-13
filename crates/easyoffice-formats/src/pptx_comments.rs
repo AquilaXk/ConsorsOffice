@@ -125,7 +125,7 @@ fn emu_to_eighth_pt(raw: &str) -> Option<i32> {
     if v < 0 {
         return None;
     }
-    let eighth = (v * 8 + 6_350) / 12_700;
+    let eighth = v.checked_mul(8)?.checked_add(6_350)? / 12_700;
     if eighth > i64::from(MAX_COMMENT_POS_EIGHTH_PT) {
         return None;
     }

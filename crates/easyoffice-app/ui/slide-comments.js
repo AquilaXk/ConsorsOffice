@@ -186,8 +186,18 @@
 
     function updatePosition() {
       if (!current) return;
-      const xPt = cleanPos($("slide-comment-x")?.value);
-      const yPt = cleanPos($("slide-comment-y")?.value);
+      const rawX = String($("slide-comment-x")?.value ?? "").trim();
+      const rawY = String($("slide-comment-y")?.value ?? "").trim();
+      if (rawX === "" && rawY === "") {
+        pushUndoSnapshot(false);
+        delete current.xPt;
+        delete current.yPt;
+        noteActivity();
+        renderStagePins();
+        return;
+      }
+      const xPt = rawX === "" ? 0 : cleanPos(rawX);
+      const yPt = rawY === "" ? 0 : cleanPos(rawY);
       if (xPt === null || yPt === null) return;
       pushUndoSnapshot(false);
       if (xPt === 0 && yPt === 0) {
@@ -198,6 +208,7 @@
         current.yPt = yPt;
       }
       noteActivity();
+      syncPosInputs();
       renderStagePins();
     }
 
@@ -232,6 +243,7 @@
     function toggleShow() {
       if (isOpen()) kit.closeDialog(DIALOG);
       else {
+        if ($("slide-select-dialog")?.open) kit.closeDialog("slide-select-dialog");
         renderList();
         const dlg = $(DIALOG);
         if (dlg && typeof dlg.show === "function") dlg.show();
@@ -239,6 +251,16 @@
       }
       renderStagePins();
       syncMenu();
+    }
+
+    function handleKeydown(ev) {
+      if (ev.key === "Escape" && isOpen()) {
+        ev.preventDefault?.();
+        kit.closeDialog(DIALOG);
+        syncMenu();
+        return true;
+      }
+      return false;
     }
 
     const ACTS = { "comment-delete": remove, "comment-prev": () => step(-1), "comment-next": () => step(1), "comments-show": toggleShow };
@@ -259,7 +281,7 @@
       $(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog(DIALOG)));
     }
 
-    return { run, bind, add, closeAll: () => kit.closeDialog(DIALOG), onRender: refresh };
+    return { run, bind, add, handleKeydown, closeAll: () => kit.closeDialog(DIALOG), onRender: refresh };
   }
 
   host.__EASYOFFICE_SLIDE_COMMENTS__ = { normalize, MAX_SLIDE_COMMENTS, MAX_DECK_COMMENTS, MAX_TEXT_BYTES };

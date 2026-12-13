@@ -33,7 +33,12 @@ pub(crate) fn scan_shape_fx(
             XmlEvent::Start { name, attrs } => {
                 let ln = loc(name);
                 let parent = stack.last().copied().unwrap_or("");
-                if !stack.contains(&"rPr") {
+                let in_shape_props = stack.contains(&"spPr")
+                    && !stack.contains(&"txBody")
+                    && !stack.contains(&"rPr")
+                    && !stack.contains(&"defRPr")
+                    && !stack.contains(&"endParaRPr");
+                if in_shape_props {
                     match (ln, parent) {
                         ("reflection", "effectLst") if sfx.reflection.is_none() => {
                             sfx.reflection = Some(TextReflection {

@@ -559,3 +559,186 @@ fn slide_pdf_applies_grayscale_bw_hidden_group_and_comments() {
     assert!(!color_pdf.contains("hidden-a"));
     assert!(gray_pdf.len() > color_pdf.len());
 }
+
+#[test]
+fn pptx_effect_list_and_docx_ppr_honor_ecma376_element_order() {
+    let mut fx = ElementFx::new("s1");
+    fx.shadow = Some(SlideShadow {
+        color: "1E293B".into(),
+        alpha_pct: 50,
+        blur_pt: 4.0,
+        dist_pt: 3.0,
+        angle_deg: 45.0,
+    });
+    fx.shape_fx = Some(ShapeEffects {
+        reflection: Some(TextReflection {
+            alpha_pct: 40,
+            dist_pt: 2.0,
+            size_pct: 35,
+        }),
+        glow: Some(TextGlow {
+            color: "F59E0B".into(),
+            alpha_pct: 65,
+            radius_pt: 6.0,
+        }),
+        soft_edge_pt: Some(3.0),
+        bevel_preset: Some("circle".into()),
+        bevel_pt: Some(5.0),
+    });
+    let deck = RichSlideDeck {
+        title: "OOXML 순서".into(),
+        slides: vec![RichSlide {
+            elements: vec![sample_shape("s1", 60.0, 60.0)],
+            ext: SlideExt {
+                fx: vec![fx],
+                ..SlideExt::default()
+            },
+            ..RichSlide::default()
+        }],
+        ..RichSlideDeck::default()
+    };
+    let pptx = OoxmlCodec::pack_pptx_rich(&deck, false).expect("pack pptx");
+    let entries = easyoffice_formats::ZipArchiveCodec::unpack(
+        &pptx,
+        &easyoffice_formats::ZipSecurityPolicy::default(),
+    )
+    .expect("unpack zip");
+    let slide_xml = entries
+        .iter()
+        .find(|e| e.path == "ppt/slides/slide1.xml")
+        .map(|e| String::from_utf8_lossy(&e.data).into_owned())
+        .expect("slide1.xml");
+    let i_glow = slide_xml.find("<a:glow ").expect("glow");
+    let i_shdw = slide_xml.find("<a:outerShdw ").expect("outerShdw");
+    let i_refl = slide_xml.find("<a:reflection ").expect("reflection");
+    let i_soft = slide_xml.find("<a:softEdge ").expect("softEdge");
+    assert!(
+        i_glow < i_shdw && i_shdw < i_refl && i_refl < i_soft,
+        "CT_EffectList sequence violated: glow={i_glow}, outerShdw={i_shdw}, reflection={i_refl}, softEdge={i_soft}"
+    );
+
+    // DOCX CT_PPrBase sequence: keepNext < keepLines < pageBreakBefore < framePr < widowControl.
+    let mut p = RichParagraph {
+        runs: vec![RichRun::plain("첫 글자 확대 + 분리 방지")],
+        keep_next: true,
+        keep_lines: true,
+        page_break_before: true,
+        widow_control: true,
+        ..RichParagraph::default()
+    };
+    p.word.drop_cap = Some(easyoffice_formats::rich_word_blocks::RichDropCap {
+        lines: 3,
+        in_margin: false,
+        distance_twips: 0,
+    });
+    let doc = RichDocument {
+        title: "pPr 순서".into(),
+        blocks: vec![RichBlock::Paragraph(p)],
+        ..RichDocument::default()
+    };
+    let docx = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Docx, None)
+        .expect("encode docx");
+    let docx_entries = easyoffice_formats::ZipArchiveCodec::unpack(
+        &docx,
+        &easyoffice_formats::ZipSecurityPolicy::default(),
+    )
+    .expect("unpack docx zip");
+    let doc_xml = docx_entries
+        .iter()
+        .find(|e| e.path == "word/document.xml")
+        .map(|e| String::from_utf8_lossy(&e.data).into_owned())
+        .expect("word/document.xml");
+    let i_kn = doc_xml.find("<w:keepNext/>").expect("keepNext");
+    let i_kl = doc_xml.find("<w:keepLines/>").expect("keepLines");
+    let i_pb = doc_xml
+        .find("<w:pageBreakBefore/>")
+        .expect("pageBreakBefore");
+    let i_fp = doc_xml.find("<w:framePr ").expect("framePr");
+    let i_wc = doc_xml.find("<w:widowControl/>").expect("widowControl");
+    assert!(
+        i_kn < i_kl && i_kl < i_pb && i_pb < i_fp && i_fp < i_wc,
+        "CT_PPrBase sequence violated: keepNext={i_kn}, keepLines={i_kl}, pageBreakBefore={i_pb}, framePr={i_fp}, widowControl={i_wc}"
+    );
+}
+
+#[test]
+fn pptx_txbody_defrpr_effects_and_i64_max_modern_comment_pos_fail_closed() {
+    let deck = RichSlideDeck {
+        title: "경계 입력".into(),
+        slides: vec![RichSlide {
+            elements: vec![sample_shape("s1", 60.0, 60.0)],
+            ext: SlideExt {
+                comments: vec![SlideComment {
+                    author: "리뷰어".into(),
+                    text: "오버플로 테스트".into(),
+                    date: "2026-12-14T09:00:00".into(),
+                    x_eighth_pt: Some(800),
+                    y_eighth_pt: Some(400),
+                }],
+                ..SlideExt::default()
+            },
+            ..RichSlide::default()
+        }],
+        ..RichSlideDeck::default()
+    };
+    let pptx = OoxmlCodec::pack_pptx_rich(&deck, false).expect("pack pptx");
+    let mut entries: Vec<(String, Vec<u8>)> = easyoffice_formats::ZipArchiveCodec::unpack(
+        &pptx,
+        &easyoffice_formats::ZipSecurityPolicy::default(),
+    )
+    .expect("unpack zip")
+    .into_iter()
+    .map(|e| (e.path, e.data))
+    .collect();
+
+    // 1) Inject a text-level <a:defRPr><a:effectLst><a:glow .../></a:effectLst></a:defRPr> inside <p:txBody>.
+    let mut patched_slide = false;
+    let mut patched_modern = false;
+    for (path, data) in &mut entries {
+        if path == "ppt/slides/slide1.xml" {
+            let xml = String::from_utf8_lossy(data).into_owned();
+            let patched = xml.replacen(
+                "<a:lstStyle/>",
+                "<a:lstStyle><a:lvl1pPr><a:defRPr><a:effectLst><a:glow rad=\"101600\"><a:srgbClr val=\"FF0000\"/></a:glow></a:effectLst></a:defRPr></a:lvl1pPr></a:lstStyle>",
+                1,
+            );
+            assert_ne!(xml, patched, "slide1.xml patched");
+            *data = patched.into_bytes();
+            patched_slide = true;
+        }
+        // 2) Replace modern comment pos with i64::MAX (overflow attack) and remove legacy comment1.xml
+        //    so unpack reads modern comments.
+        if path == "ppt/comments/modernComment1.xml" {
+            let xml = String::from_utf8_lossy(data).into_owned();
+            let patched = xml.replacen(
+                "<p188:pos x=\"1270000\" y=\"635000\"/>",
+                "<p188:pos x=\"9223372036854775807\" y=\"100\"/>",
+                1,
+            );
+            assert_ne!(xml, patched, "modernComment1.xml patched");
+            *data = patched.into_bytes();
+            patched_modern = true;
+        }
+    }
+    assert!(
+        patched_slide && patched_modern,
+        "both XML entries must be patched"
+    );
+    entries.retain(|(p, _)| p != "ppt/comments/comment1.xml");
+    let mutated = easyoffice_formats::ZipArchiveCodec::pack_compressed(&entries).expect("repack");
+    let back = OoxmlCodec::unpack_pptx_rich(&mutated).expect("unpack mutated pptx without panic");
+
+    // Text defRPr glow must NOT leak into shape_fx.
+    assert!(
+        back.slides[0]
+            .ext
+            .fx_of("s1")
+            .and_then(|f| f.shape_fx.as_ref())
+            .is_none(),
+        "txBody defRPr glow leaked into shape_fx"
+    );
+    // Overflowing p188:pos must fail closed to None without panicking.
+    assert_eq!(back.slides[0].ext.comments.len(), 1);
+    assert_eq!(back.slides[0].ext.comments[0].x_eighth_pt, None);
+    assert_eq!(back.slides[0].ext.comments[0].y_eighth_pt, None);
+}

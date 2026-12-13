@@ -452,9 +452,17 @@
       if (handout && handout.layout() !== "slides") {
         const { w, h } = host.__EASYOFFICE_SLIDE_CANVAS_CODEC__.stageSizeOf(aspect, deckOrientation);
         const deckHf = slideDeckState[0]?.handoutFooter;
+        const deckHm = slideDeckState[0]?.handoutMaster;
+        const deckNm = slideDeckState[0]?.notesMaster;
+        const curLayout = handout.layout();
+        const isLandscape = (curLayout.startsWith("handout") && deckHm?.landscape) || (curLayout === "notes" && deckNm?.landscape);
+        const pw = isLandscape ? handout.PAGE_MM.height : handout.PAGE_MM.width;
+        const ph = isLandscape ? handout.PAGE_MM.width : handout.PAGE_MM.height;
         return handout.buildPages({
-          document, pageClass: PAGE_CLASS, paperClass: rules.classFor(handout.PAGE_MM.width, handout.PAGE_MM.height), items, ratio: w / h,
+          document, pageClass: PAGE_CLASS, paperClass: rules.classFor(pw, ph), items, ratio: w / h,
           ...(deckHf !== undefined ? { handoutFooter: deckHf } : {}),
+          ...(deckHm !== undefined ? { handoutMaster: deckHm } : {}),
+          ...(deckNm !== undefined ? { notesMaster: deckNm } : {}),
           stageOf: (slide, i) => slideStage(slide, aspect, slide.orientation === "portrait" ? "portrait" : deckOrientation, i),
         });
       }

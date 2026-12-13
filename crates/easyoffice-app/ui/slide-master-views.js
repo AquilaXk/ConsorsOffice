@@ -205,6 +205,8 @@
       return false;
     }
 
+    const LEAVE_ACTS = new Set(["view-normal", "view-sorter", "view-reading", "view-outline", "slide-master", "show-start", "show-current", "show-presenter"]);
+
     function run(act) {
       if (act === "handout-master") {
         open("handout");
@@ -214,7 +216,7 @@
         open("notes");
         return true;
       }
-      if (act === "view-normal" && activeMode) {
+      if (activeMode && LEAVE_ACTS.has(act)) {
         close();
         return false;
       }
@@ -234,7 +236,7 @@
       $("btn-slide-master-view-close")?.addEventListener("click", close);
     }
 
-    return { bind, run, handleKeydown, closeAll: close, isOpen: () => Boolean(activeMode), mode: () => activeMode };
+    return { bind, run, handleKeydown, closeAll: close, onRender: () => { if (activeMode) syncControls(); }, isOpen: () => Boolean(activeMode), mode: () => activeMode };
   }
 
   host.__EASYOFFICE_CREATE_SLIDE_MASTER_VIEWS__ = createSlideMasterViews;

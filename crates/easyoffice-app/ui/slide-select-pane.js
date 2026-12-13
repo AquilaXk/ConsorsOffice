@@ -155,9 +155,10 @@
     function toggle(id) {
       const el = byId(id);
       if (!el) return;
-      canvas.updateElement(id, { hidden: !el.hidden });
+      const next = !el.hidden;
+      canvas.updateElement(id, { hidden: next });
       render();
-      say(displayName(byId(id)) + (el.hidden ? ": 표시" : ": 숨김"));
+      say(displayName(byId(id) || el) + (next ? ": 숨김" : ": 표시"));
     }
 
     function toggleGroup(gid) {
@@ -302,6 +303,7 @@
     }
 
     function open() {
+      if ($("slide-comments-dialog")?.open) kit.closeDialog("slide-comments-dialog");
       if (canvas.getElements().length === 0) say("이 슬라이드에는 개체가 없습니다");
       else say("");
       render();
@@ -322,6 +324,11 @@
       if (ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && ev.key === "F10") {
         ev.preventDefault?.();
         togglePane();
+        return true;
+      }
+      if (ev.key === "Escape" && !editing && $(DIALOG)?.open) {
+        ev.preventDefault?.();
+        kit.closeDialog(DIALOG);
         return true;
       }
       return false;

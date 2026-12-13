@@ -170,18 +170,39 @@
     return ctx.handoutFooter !== undefined ? normalizeHandoutHf(ctx.handoutFooter) : handoutHf;
   }
 
+  function filterHfByMaster(hf, master) {
+    if (!master || typeof master !== "object") return hf;
+    return {
+      header: master.showHeader === false ? "" : hf.header,
+      date: master.showDate === false ? null : hf.date,
+      footer: master.showFooter === false ? "" : hf.footer,
+      pageNumber: master.showPageNumber === false ? false : hf.pageNumber,
+    };
+  }
+
+  function safeHex6(raw) {
+    const clean = String(raw ?? "").trim().replace(/^#/, "");
+    return /^[0-9A-Fa-f]{6}$/.test(clean) ? clean.toUpperCase() : "";
+  }
+
   // Handout pages: `per` slides in a grid (`cols` x `rows`); with 3 slides the grid has a column of lines for notes beside it.
   function handoutPages(ctx, per) {
     const { document, pageClass, paperClass, items, stageOf, ratio } = ctx;
-    const hf = resolveContextHf(ctx);
+    const hm = ctx.handoutMaster && typeof ctx.handoutMaster === "object" ? ctx.handoutMaster : null;
+    const hf = filterHfByMaster(resolveContextHf(ctx), hm);
     const chromeH = (hasTopBar(hf) ? CHROME_MM : 0) + (hasBottomBar(hf) ? CHROME_MM : 0);
     const [cols, rows] = GRIDS[per];
-    const inner = { w: PAGE_MM.width - 2 * MARGIN_MM, h: PAGE_MM.height - 2 * MARGIN_MM - chromeH };
+    const pageW = hm?.landscape ? PAGE_MM.height : PAGE_MM.width;
+    const pageH = hm?.landscape ? PAGE_MM.width : PAGE_MM.height;
+    const bgHex = safeHex6(hm?.backgroundHex);
+    const inner = { w: pageW - 2 * MARGIN_MM, h: pageH - 2 * MARGIN_MM - chromeH };
     const lines = per === 3;
     const slideCols = lines ? 1 : cols;
     const cell = { w: (inner.w * (lines ? 0.5 : 1) - GAP_MM * (slideCols - 1)) / slideCols, h: (inner.h - GAP_MM * (rows - 1)) / rows };
     return chunk(items, per).map((group, pageIndex) => {
       const page = pageOf(document, pageClass, paperClass, "slides");
+      if (hm?.landscape) page.dataset.orientation = "landscape";
+      if (bgHex) page.style.backgroundColor = "#" + bgHex;
       const grid = document.createElement("div");
       grid.className = "eo-print-handout-grid";
       grid.style.gridTemplateColumns = `repeat(${lines ? 2 : cols}, 1fr)`;
@@ -204,16 +225,28 @@
   // 메모 페이지: the slide on top, its notes under it.
   function notesPages(ctx) {
     const { document, pageClass, paperClass, items, stageOf, ratio } = ctx;
-    const hf = resolveContextHf(ctx);
+    const nm = ctx.notesMaster && typeof ctx.notesMaster === "object" ? ctx.notesMaster : null;
+    const hf = filterHfByMaster(resolveContextHf(ctx), nm);
     const chromeH = (hasTopBar(hf) ? CHROME_MM : 0) + (hasBottomBar(hf) ? CHROME_MM : 0);
-    const inner = { w: PAGE_MM.width - 2 * MARGIN_MM, h: PAGE_MM.height - 2 * MARGIN_MM - chromeH };
+    const pageW = nm?.landscape ? PAGE_MM.height : PAGE_MM.width;
+    const pageH = nm?.landscape ? PAGE_MM.width : PAGE_MM.height;
+    const bgHex = safeHex6(nm?.backgroundHex);
+    const clrHex = safeHex6(nm?.colorHex);
+    const fontFace = typeof nm?.font === "string" ? nm.font.replace(/[\u0000-\u001f\u007f-\u009f<>"&]/g, "").trim().slice(0, 64) : "";
+    const fontSizePt = Number.isFinite(Number(nm?.fontSizePt)) && Number(nm.fontSizePt) >= 6 && Number(nm.fontSizePt) <= 144 ? Number(nm.fontSizePt) : null;
+    const inner = { w: pageW - 2 * MARGIN_MM, h: pageH - 2 * MARGIN_MM - chromeH };
     return items.map(([slide, index], pageIndex) => {
       const page = pageOf(document, pageClass, paperClass, "notes");
+      if (nm?.landscape) page.dataset.orientation = "landscape";
+      if (bgHex) page.style.backgroundColor = "#" + bgHex;
       const grid = document.createElement("div");
       grid.className = "eo-print-handout-grid eo-print-handout-grid--notes";
       grid.appendChild(cellOf(document, stageOf(slide, index), Math.min(NOTES_SLIDE_MAX_MM, fit(inner.w, inner.h * NOTES_SLIDE_SHARE, ratio))));
       const notes = document.createElement("div");
       notes.className = "eo-print-handout-notes";
+      if (fontFace) notes.style.fontFamily = `"${fontFace}"`;
+      if (fontSizePt !== null) notes.style.fontSize = fontSizePt + "pt";
+      if (clrHex) notes.style.color = "#" + clrHex;
       notes.textContent = String(slide.notes ?? "").trim();
       grid.appendChild(notes);
       appendChrome(document, page, grid, hf, pageIndex, ctx.now);

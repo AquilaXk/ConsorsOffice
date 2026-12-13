@@ -73,7 +73,10 @@ pub(crate) fn parse_shape_fx(v: &StrictJsonValue) -> Result<Option<ShapeEffects>
             })
         })
         .transpose()?;
-    let soft_edge_pt = num(o, "softEdgePt")?.filter(|v| *v > 0.0);
+    let soft_edge_pt = match num(o, "softEdgePt")? {
+        None | Some(0.0) => None,
+        Some(v) => Some(v),
+    };
     let bevel_preset = match opt_str(o, "bevelPreset")?.filter(|s| !s.is_empty()) {
         None => None,
         Some(p) if BEVEL_PRESETS.contains(&p) => Some(p.to_string()),
@@ -83,9 +86,15 @@ pub(crate) fn parse_shape_fx(v: &StrictJsonValue) -> Result<Option<ShapeEffects>
             )))
         }
     };
+    let raw_bevel_pt = num(o, "bevelPt")?;
     let bevel_pt = if bevel_preset.is_some() {
-        Some(num(o, "bevelPt")?.unwrap_or(6.0))
+        Some(raw_bevel_pt.unwrap_or(6.0))
     } else {
+        if let Some(bpt) = raw_bevel_pt {
+            if !(0.0..=easyoffice_formats::MAX_BEVEL_PT).contains(&bpt) {
+                return Err(invalid("도형 입체 크기는 0~100pt여야 합니다."));
+            }
+        }
         None
     };
     let sfx = ShapeEffects {
@@ -269,4 +278,21 @@ pub(crate) fn parse_slide_pdf_options(
         color_mode,
         include_comments,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_shape_fx_rejects_negative_soft_edge_and_bevel_size() {
+        let neg_soft = StrictJsonValue::parse(r#"{"softEdgePt":-5}"#).expect("json");
+        assert!(parse_shape_fx(&neg_soft).is_err());
+
+        let zero_soft = StrictJsonValue::parse(r#"{"softEdgePt":0}"#).expect("json");
+        assert_eq!(parse_shape_fx(&zero_soft).expect("zero ok"), None);
+
+        let neg_bevel = StrictJsonValue::parse(r#"{"bevelPt":-3}"#).expect("json");
+        assert!(parse_shape_fx(&neg_bevel).is_err());
+    }
 }

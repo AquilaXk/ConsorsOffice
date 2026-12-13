@@ -219,3 +219,103 @@ test("Slide: Handout Master and Notes Master interactive editing views persist s
   assert.equal($(d, "slide-master-view-panel").hidden, true);
   assert.equal($(d, "slide-workspace").hidden, false);
 });
+
+test("Pages: object Format tab edits .eo-textbox in EMU without crashing and updates .eo-doc-shape", async () => {
+  const h = await openPages("w-pd488-pages-obj");
+  const d = h.document;
+  const editor = $(d, "doc-editor");
+
+  // 1) Textbox (.eo-textbox) uses EMU for eoTbW/eoTbH (70mm = 2,520,000 EMU, 40mm = 1,440,000 EMU).
+  const tb = d.createElement("div");
+  tb.className = "eo-textbox eo-doc-obj-selected";
+  tb.dataset.eoTbFill = "DBEAFE";
+  tb.dataset.eoTbBorder = "1";
+  tb.dataset.eoTbLine = "1E40AF";
+  tb.dataset.eoTbLineW = "12";
+  tb.dataset.eoTbW = "2520000";
+  tb.dataset.eoTbH = "1440000";
+  tb.textContent = "텍스트 상자";
+  editor.replaceChildren(tb);
+
+  editor.dispatchEvent({ type: "click", target: tb });
+  assert.equal($(d, "pages-obj-shape-w").value, "70");
+  assert.equal($(d, "pages-obj-shape-h").value, "40");
+  assert.equal($(d, "pages-obj-shape-strokew").value, "1.5");
+
+  const fillIn = $(d, "pages-obj-shape-fill");
+  const wIn = $(d, "pages-obj-shape-w");
+  fillIn.value = "#fef3c7";
+  wIn.value = "80";
+  fillIn.dispatchEvent({ type: "change", target: fillIn });
+
+  assert.equal(tb.dataset.eoTbFill, "FEF3C7");
+  assert.equal(tb.dataset.eoTbW, String(80 * 36000));
+  assert.equal(tb.dataset.eoTbH, String(40 * 36000));
+  assert.equal(tb.dataset.eoTbBorder, "1");
+});
+
+test("Slide: docked panes close on Escape, do not stack, report accurate visibility, and master views reflect in print", async () => {
+  const h = await openSlide("w-pd488-panes");
+  const d = h.document;
+  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const run = (act) => h.host.__EASYOFFICE_SLIDE_RUN_ACT__(act);
+
+  const shape = canvas.addElement({ kind: "shape", shapeType: "rect", x: 50, y: 50, w: 100, h: 60, text: "대상" });
+  canvas.setSelectedIds([shape.id]);
+
+  // Open selection pane, hide element -> status must say ": 숨김", not ": 표시".
+  assert.equal(run("select-pane"), true);
+  d.querySelector(`[data-eye="${shape.id}"]`).click();
+  assert.match($(d, "slide-select-status").textContent, /: 숨김$/);
+  d.querySelector(`[data-eye="${shape.id}"]`).click();
+  assert.match($(d, "slide-select-status").textContent, /: 표시$/);
+
+  // Opening comments pane closes selection pane; Escape closes comments pane.
+  const slide = canvas.currentSlide();
+  slide.comments = [{ author: "리뷰어", text: "좌표 없는 메모", date: "2026-12-14T10:00:00" }];
+  assert.equal(run("comments-show"), true);
+  assert.equal($(d, "slide-comments-dialog").open, true);
+  assert.equal($(d, "slide-select-dialog").open, false);
+
+  // Entering X when Y is blank defaults Y to 0 instead of silently dropping edit.
+  d.querySelector("#slide-comments-list li").click();
+  const xIn = $(d, "slide-comment-x");
+  xIn.value = "150";
+  xIn.dispatchEvent({ type: "change", target: xIn });
+  assert.equal(slide.comments[0].xPt, 150);
+  assert.equal(slide.comments[0].yPt, 0);
+
+  h.sandbox.dispatchWindowKeydown({ key: "Escape" });
+  assert.equal($(d, "slide-comments-dialog").open, false);
+
+  // Handout/Notes master views close when switching to another view and propagate into print pages.
+  assert.equal(run("notes-master"), true);
+  const nmOrient = $(d, "slide-nm-orient");
+  const nmFont = $(d, "slide-nm-font");
+  const nmSize = $(d, "slide-nm-size");
+  const nmColor = $(d, "slide-nm-color");
+  const nmBg = $(d, "slide-nm-bg");
+  nmOrient.value = "landscape";
+  nmFont.value = "나눔명조";
+  nmSize.value = "15";
+  nmColor.value = "#1e40af";
+  nmBg.value = "#eff6ff";
+  nmOrient.dispatchEvent({ type: "change", target: nmOrient });
+  assert.equal(slide.notesMaster.landscape, true);
+
+  // Switching to sorter closes master view cleanly; returning to normal restores #slide-workspace.
+  run("view-sorter");
+  assert.equal($(d, "slide-master-view-panel").hidden, true);
+  run("view-normal");
+  assert.equal($(d, "slide-workspace").hidden, false);
+
+  // Print preview in notes mode applies notesMaster landscape, background, and font styles.
+  slide.notes = "발표자 메모 본문";
+  h.host.__EASYOFFICE_SLIDE_HANDOUT__.setLayout("notes");
+  const preview = await h.host.__EASYOFFICE_OFFICE_PRINT__.buildPreview();
+  assert.equal(preview.pages[0].dataset.orientation, "landscape");
+  assert.match(preview.pages[0].style.backgroundColor, /eff6ff|239,\s*246,\s*255/i);
+  const notesEl = preview.pages[0].querySelector(".eo-print-handout-notes");
+  assert.match(notesEl.style.fontFamily, /나눔명조/);
+  assert.equal(notesEl.style.fontSize, "15pt");
+});

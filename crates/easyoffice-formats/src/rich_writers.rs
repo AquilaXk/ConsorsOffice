@@ -242,10 +242,10 @@ fn push_docx_paragraph(
         if p.page_break_before {
             out.push_str("<w:pageBreakBefore/>");
         }
+        out.push_str(&frame_pr);
         if p.widow_control {
             out.push_str("<w:widowControl/>");
         }
-        out.push_str(&frame_pr);
         if let Some(run) = num_run {
             out.push_str(&docx_num_pr(run, p));
         }

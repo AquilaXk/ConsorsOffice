@@ -969,11 +969,15 @@ test("post-release-check CLI escapes %, CR, and LF in ::error:: output", () => {
 
 test("legacy EasyOffice-* brand resolution enforces <= v0.2.x boundary and passes full signature + spot-check verification", async () => {
   assert.equal(isLegacyBrandAllowedVersion("0.2.3"), true);
+  assert.equal(isLegacyBrandAllowedVersion("0.2.0"), true);
   assert.equal(isLegacyBrandAllowedVersion("0.2.99"), true);
   assert.equal(isLegacyBrandAllowedVersion("0.1.0"), true);
   assert.equal(isLegacyBrandAllowedVersion("0.3.0"), false);
   assert.equal(isLegacyBrandAllowedVersion("0.3.0-rc.1"), false);
+  assert.equal(isLegacyBrandAllowedVersion("0.10.0"), false);
   assert.equal(isLegacyBrandAllowedVersion("1.0.0"), false);
+  assert.equal(isLegacyBrandAllowedVersion("00.02.3"), false);
+  assert.equal(isLegacyBrandAllowedVersion("0.02.3"), false);
   assert.equal(isLegacyBrandAllowedVersion("invalid"), false);
 
   assert.throws(

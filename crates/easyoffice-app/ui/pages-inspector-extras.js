@@ -345,6 +345,7 @@
       });
       byId("btn-pages-insp-tab-add")?.addEventListener("click", () => {
         const editor = byId("doc-editor");
+        if (host.__EASYOFFICE_DOC_REVIEW_PANE__?.guardEditing?.(doc, editor)) return;
         const runs = deps.getDocRuns?.();
         const blocksMod = host.__EASYOFFICE_DOC_WORD_BLOCKS__;
         const targets = selectedBlocks().filter((b) => /^(P|H[1-6])$/.test(b.tagName));
@@ -369,6 +370,7 @@
       });
       byId("btn-pages-insp-tab-clear")?.addEventListener("click", () => {
         const editor = byId("doc-editor");
+        if (host.__EASYOFFICE_DOC_REVIEW_PANE__?.guardEditing?.(doc, editor)) return;
         const runs = deps.getDocRuns?.();
         const targets = selectedBlocks().filter((b) => /^(P|H[1-6])$/.test(b.tagName));
         if (!editor || !runs || targets.length === 0) return;

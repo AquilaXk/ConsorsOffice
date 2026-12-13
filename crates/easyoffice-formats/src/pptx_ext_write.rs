@@ -15,9 +15,9 @@ use crate::pptx_parity_ext::{media_timing_with_opts, write_anim_sound};
 use crate::rich_image_writers::MediaParts;
 use crate::rich_slide::{pt_to_emu, SlideTextAlign};
 use crate::rich_slide_ext::{
-    hex6, AnimClass, AnimDir, AnimEffect, AnimStart, ElementFx, MediaPlaybackOpts, ShapeEffects,
-    SlideAnim, SlideBackground, SlideBullet, SlideDash, SlideDate, SlideExt, SlideParaFmt,
-    SlideShadow, SHAPE_FILTERS, SPLIT_FILTERS,
+    hex6, AnimClass, AnimDir, AnimEffect, AnimStart, ElementFx, MediaPlaybackOpts, SlideAnim,
+    SlideBackground, SlideBullet, SlideDash, SlideDate, SlideExt, SlideParaFmt, SlideShadow,
+    SHAPE_FILTERS, SPLIT_FILTERS,
 };
 
 mod text_fx;
@@ -100,31 +100,8 @@ pub(crate) fn push_outer_shadow(out: &mut String, s: &SlideShadow) {
     );
 }
 
-fn push_shape_fx_list(out: &mut String, sfx: &ShapeEffects) {
-    if let Some(r) = &sfx.reflection {
-        let _ = write!(
-            out,
-            "<a:reflection blurRad=\"0\" stA=\"{}\" endA=\"0\" endPos=\"{}\" dist=\"{}\" dir=\"5400000\" sy=\"-100000\" algn=\"bl\" rotWithShape=\"0\"/>",
-            u32::from(r.alpha_pct) * 1_000,
-            u32::from(r.size_pct) * 1_000,
-            pt_to_emu(r.dist_pt),
-        );
-    }
-    if let Some(g) = &sfx.glow {
-        let _ = write!(
-            out,
-            "<a:glow rad=\"{}\"><a:srgbClr val=\"{}\"><a:alpha val=\"{}\"/></a:srgbClr></a:glow>",
-            pt_to_emu(g.radius_pt),
-            hex6(&g.color),
-            u32::from(g.alpha_pct) * 1_000,
-        );
-    }
-    if let Some(se) = sfx.soft_edge_pt {
-        let _ = write!(out, "<a:softEdge rad=\"{}\"/>", pt_to_emu(se));
-    }
-}
-
-/// `a:effectLst` (shadow, reflection, glow, soft edge) and optional `a:sp3d/a:bevelT`.
+/// `a:effectLst` (ECMA-376-1 §20.1.8.26 `CT_EffectList` sequence: `glow`, `outerShdw`,
+/// `reflection`, `softEdge`) and optional `a:sp3d/a:bevelT`.
 pub(crate) fn push_effects(out: &mut String, fx: Option<&ElementFx>) {
     let Some(fx) = fx else {
         return;
@@ -136,11 +113,29 @@ pub(crate) fn push_effects(out: &mut String, fx: Option<&ElementFx>) {
         });
     if has_list {
         out.push_str("<a:effectLst>");
+        if let Some(g) = sfx.and_then(|s| s.glow.as_ref()) {
+            let _ = write!(
+                out,
+                "<a:glow rad=\"{}\"><a:srgbClr val=\"{}\"><a:alpha val=\"{}\"/></a:srgbClr></a:glow>",
+                pt_to_emu(g.radius_pt),
+                hex6(&g.color),
+                u32::from(g.alpha_pct) * 1_000,
+            );
+        }
         if let Some(s) = &fx.shadow {
             push_outer_shadow(out, s);
         }
-        if let Some(sfx) = sfx {
-            push_shape_fx_list(out, sfx);
+        if let Some(r) = sfx.and_then(|s| s.reflection.as_ref()) {
+            let _ = write!(
+                out,
+                "<a:reflection blurRad=\"0\" stA=\"{}\" endA=\"0\" endPos=\"{}\" dist=\"{}\" dir=\"5400000\" sy=\"-100000\" algn=\"bl\" rotWithShape=\"0\"/>",
+                u32::from(r.alpha_pct) * 1_000,
+                u32::from(r.size_pct) * 1_000,
+                pt_to_emu(r.dist_pt),
+            );
+        }
+        if let Some(se) = sfx.and_then(|s| s.soft_edge_pt) {
+            let _ = write!(out, "<a:softEdge rad=\"{}\"/>", pt_to_emu(se));
         }
         out.push_str("</a:effectLst>");
     }

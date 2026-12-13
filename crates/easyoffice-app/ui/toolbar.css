@@ -426,7 +426,7 @@
   border-left: 1px solid var(--ui-border-light);
 }
 
-/* Style bar compact stepper column (PD-377, PD-476): CSS Grid two equal stacked button tracks sharing the
+/* Style bar compact stepper column (PD-377, PD-477): CSS Grid two equal stacked button tracks sharing the
    dialog stepper's surface fill, leading divider, and mid-row separator. */
 .sb-stepper-col {
   display: inline-grid;

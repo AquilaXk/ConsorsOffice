@@ -195,7 +195,7 @@ export const docSteps = [
     assert.equal(hit[0].scalePercent, 150);
   }],
 
-  // PD-376, PD-378, PD-476: every field, combo box and color button of the 글꼴 dialog has the compact control box (24px high, 12px text), the three
+  // PD-376, PD-378, PD-477: every field, combo box and color button of the 글꼴 dialog has the compact control box (24px high, 12px text), the three
   // controls under 한글 글꼴, 글꼴 스타일 and 크기 start on one line with no empty area below them.
   ["글꼴 대화상자의 모든 컨트롤이 콤팩트 규격의 높이·글자 크기를 쓰고 한글 글꼴·글꼴 스타일·크기가 한 줄에서 시작한다", async (page) => {
     await typeFirstParagraph(page, "가나다라");
@@ -252,7 +252,7 @@ export const docSteps = [
     assert.ok(edges.labelEnds.every((gap) => gap >= 8), `every label ends at least 8px before the boxes: ${edges.labelEnds}`);
   }],
 
-  // PD-377, PD-476: the number field is the compact CSS Grid stepper (a press steps and clamps in the real engine, the cell is as high as the field and holds two
+  // PD-377, PD-477: the number field is the compact CSS Grid stepper (a press steps and clamps in the real engine, the cell is as high as the field and holds two
   // stacked bordered fills) and the chevrons are drawn and centered, also in the combo box.
   ["숫자 칸의 위·아래 단추가 값을 바꾸고 단추 열과 쉐브론이 칸과 선택 화살표 칸의 가운데에 맞는다", async (page) => {
     await typeFirstParagraph(page, "가나다라");

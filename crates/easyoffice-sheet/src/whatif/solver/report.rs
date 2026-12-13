@@ -8,9 +8,9 @@
 //!   그 점의 목표 셀 값을 구한다(최대 [`MAX_LIMIT_VARS`]변수).
 
 use super::lp::Linear;
+use super::lp_engine::{CmpOp, Direction, LpOutcome, LpProblem};
 use super::model::{Model, Side};
 use super::{Goal, Relation, SolverProblem};
-use microlp::{ComparisonOp, LinearExpr, OptimizationDirection, Problem, SolutionStatus};
 
 const MAX_SENSITIVITY_ROWS: usize = 32;
 const MAX_LIMIT_VARS: usize = 32;
@@ -63,16 +63,16 @@ fn solve_lp_obj(
         return None;
     }
     let n = model.vars.len();
-    let mut lp = Problem::new(match problem.goal {
-        Goal::Max => OptimizationDirection::Maximize,
-        _ => OptimizationDirection::Minimize,
+    let mut lp = LpProblem::new(match problem.goal {
+        Goal::Max => Direction::Maximize,
+        _ => Direction::Minimize,
     });
     let base_lower = if problem.assume_non_negative {
         0.0
     } else {
         f64::NEG_INFINITY
     };
-    let vars: Vec<_> = (0..n)
+    let vars: Vec<usize> = (0..n)
         .map(|i| {
             let lb = match var_lb_delta {
                 Some((vi, eps)) if vi == i => {
@@ -88,8 +88,7 @@ fn solve_lp_obj(
         })
         .collect();
     for (r_idx, row) in model.rows.iter().enumerate() {
-        let mut expr = LinearExpr::empty();
-        let mut any = false;
+        let mut terms = Vec::new();
         for (i, &var) in vars.iter().enumerate() {
             let rhs_c = match row.rhs {
                 Side::Const(_) => 0.0,
@@ -97,8 +96,7 @@ fn solve_lp_obj(
             };
             let c = lin.coef[i][row.lhs] - rhs_c;
             if c.abs() > 1e-12 {
-                expr.add(var, c);
-                any = true;
+                terms.push((var, c));
             }
         }
         let rhs_const = match row.rhs {
@@ -110,26 +108,24 @@ fn solve_lp_obj(
             _ => 0.0,
         };
         let bound = rhs_const + delta - lin.constant[row.lhs];
-        if any {
+        if !terms.is_empty() {
             let op = match row.relation {
-                Relation::Le => ComparisonOp::Le,
-                Relation::Ge => ComparisonOp::Ge,
-                _ => ComparisonOp::Eq,
+                Relation::Le => CmpOp::Le,
+                Relation::Ge => CmpOp::Ge,
+                _ => CmpOp::Eq,
             };
-            lp.add_constraint(expr, op, bound);
+            lp.add_constraint(terms, op, bound);
         } else if !super::lp::holds(row.relation, 0.0, bound) {
             return None;
         }
     }
-    let microlp::SolveOutcome::Solution(sol) = lp.solve().ok()? else {
+    let (LpOutcome::Optimal(vals), false) = lp.solve_chunked(1, 1, |_| model.cancelled()).ok()?
+    else {
         return None;
     };
-    if sol.status() != SolutionStatus::Optimal {
-        return None;
-    }
     let mut obj = lin.constant[0];
-    for (i, &v) in vars.iter().enumerate() {
-        obj += lin.coef[i][0] * sol.var_value(v);
+    for (i, &val) in vals.iter().enumerate() {
+        obj += lin.coef[i][0] * val;
     }
     obj.is_finite().then_some(obj)
 }

@@ -2,7 +2,7 @@
 //! 평가 횟수 예산([`MAX_GRG_POINTS`])과 취소 표지 안에서 실행한다. 정수·이진 제한 조건은 지원하지 않는다(거부).
 
 use super::model::{Model, Side};
-use super::nlp_engine::{minimize, EvalError, NlpStatus};
+use super::nlp_engine::{minimize_with_payload, EvalError, NlpStatus};
 use super::{Goal, Relation, SolveOutcome, SolveStatus, SolverProblem, MAX_GRG_POINTS};
 use crate::whatif::WhatIfError;
 
@@ -90,15 +90,11 @@ pub(super) fn solve(
                 .chain(both.then_some((r.lhs, r.relation, r.rhs, false)))
         })
         .collect();
-    let result = minimize(&start, &bounds, &rho, conv_tol, conv_tol, |scaled_x| {
+    let result = minimize_with_payload(&start, &bounds, &rho, conv_tol, conv_tol, |scaled_x| {
         if model.points >= max_points {
             return Err(EvalError::Limit);
         }
-        let unscaled: Vec<f64> = scaled_x
-            .iter()
-            .zip(&scales)
-            .map(|(&v, &s)| v * s)
-            .collect();
+        let unscaled: Vec<f64> = scaled_x.iter().zip(&scales).map(|(&v, &s)| v * s).collect();
         let out = match model.at(&unscaled) {
             Ok(out) => out,
             Err(WhatIfError::Cancelled) => return Err(EvalError::Cancelled),
@@ -112,15 +108,10 @@ pub(super) fn solve(
                 slack(relation, out[lhs], Model::side(&out, rhs), upper)
             })
             .collect();
-        Ok((obj, cons))
+        Ok((obj, cons, out))
     })?;
 
-    let unscaled_x: Vec<f64> = result
-        .x
-        .iter()
-        .zip(&scales)
-        .map(|(&v, &s)| v * s)
-        .collect();
+    let unscaled_x: Vec<f64> = result.x.iter().zip(&scales).map(|(&v, &s)| v * s).collect();
     let mut status = match result.status {
         NlpStatus::Cancelled => {
             return Ok(outcome(
@@ -131,30 +122,12 @@ pub(super) fn solve(
                 None,
             ));
         }
-        NlpStatus::LimitReached => {
-            return Ok(outcome(
-                model,
-                SolveStatus::LimitReached,
-                unscaled_x,
-                None,
-                None,
-            ));
-        }
+        NlpStatus::LimitReached => SolveStatus::LimitReached,
         NlpStatus::Converged => SolveStatus::Converged,
     };
 
-    let out = match model.at(&unscaled_x) {
-        Ok(out) => out,
-        Err(WhatIfError::Cancelled) => {
-            return Ok(outcome(
-                model,
-                SolveStatus::Cancelled,
-                unscaled_x,
-                None,
-                None,
-            ));
-        }
-        Err(err) => return Err(err),
+    let Some(out) = result.payload else {
+        return Ok(outcome(model, status, unscaled_x, None, None));
     };
     if status == SolveStatus::Converged && !model.feasible(&out, feas_tol) {
         status = SolveStatus::Infeasible;
@@ -337,7 +310,10 @@ mod tests {
             constraints: vec![],
             method: Method::Grg,
             assume_non_negative: false,
-            options: SolverOptions::default(),
+            options: SolverOptions {
+                max_iterations: 1_000,
+                ..SolverOptions::default()
+            },
             include_report: false,
         };
         let cancel = AtomicBool::new(false);
@@ -345,10 +321,14 @@ mod tests {
         model.points = MAX_GRG_POINTS - 2;
         let out = super::solve(&mut model, &problem).unwrap();
         assert_eq!(out.status, SolveStatus::LimitReached);
-        assert!(
-            out.points <= MAX_GRG_POINTS,
-            "LimitReached must not exceed MAX_GRG_POINTS ({MAX_GRG_POINTS}), got {}",
+        assert_eq!(
+            out.points, MAX_GRG_POINTS,
+            "LimitReached must stop at MAX_GRG_POINTS ({MAX_GRG_POINTS}) without evaluating one extra point, got {}",
             out.points
+        );
+        assert!(
+            out.objective.is_some(),
+            "LimitReached should retain cached objective of the best evaluated vertex"
         );
     }
 

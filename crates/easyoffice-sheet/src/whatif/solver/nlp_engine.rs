@@ -23,9 +23,10 @@ pub(super) enum NlpStatus {
 }
 
 #[derive(Debug, Clone)]
-pub(super) struct NlpResult {
+pub(super) struct NlpResult<P = ()> {
     pub status: NlpStatus,
     pub x: Vec<f64>,
+    pub payload: Option<P>,
 }
 
 #[derive(Debug)]
@@ -36,6 +37,7 @@ pub(super) enum EvalError<E> {
 }
 
 /// `f(x)`를 최소화한다. 제약은 `c_k(x) >= 0` 형태이며 `bounds`는 변수별 `(하한, 상한)`이다.
+#[cfg(test)]
 pub(super) fn minimize<E>(
     x0: &[f64],
     bounds: &[(f64, f64)],
@@ -43,7 +45,21 @@ pub(super) fn minimize<E>(
     ftol_rel: f64,
     xtol_rel: f64,
     mut eval: impl FnMut(&[f64]) -> Result<(f64, Vec<f64>), EvalError<E>>,
-) -> Result<NlpResult, E> {
+) -> Result<NlpResult<()>, E> {
+    minimize_with_payload(x0, bounds, rho_scale, ftol_rel, xtol_rel, |x| {
+        eval(x).map(|(f, c)| (f, c, ()))
+    })
+}
+
+/// `f(x)`를 최소화하고 최선 꼭짓점의 평가 페이로드(`P`)를 재평가 없이 함께 돌려준다.
+pub(super) fn minimize_with_payload<E, P: Clone>(
+    x0: &[f64],
+    bounds: &[(f64, f64)],
+    rho_scale: &[f64],
+    ftol_rel: f64,
+    xtol_rel: f64,
+    mut eval: impl FnMut(&[f64]) -> Result<(f64, Vec<f64>, P), EvalError<E>>,
+) -> Result<NlpResult<P>, E> {
     let n = x0.len();
     assert_eq!(bounds.len(), n);
     assert_eq!(rho_scale.len(), n);
@@ -73,9 +89,9 @@ pub(super) fn minimize<E>(
             .collect()
     };
 
-    let mut eval_u = |u: &[f64]| -> Result<PointEval, EvalError<E>> {
+    let mut eval_u = |u: &[f64]| -> Result<PointEval<P>, EvalError<E>> {
         let world = to_world(u);
-        let (f, mut c) = eval(&world)?;
+        let (f, mut c, payload) = eval(&world)?;
         let f_clean = if f.is_finite() { f } else { 1e30 };
         for v in &mut c {
             if !v.is_finite() {
@@ -98,24 +114,27 @@ pub(super) fn minimize<E>(
             f: f_clean,
             c,
             violation,
+            payload,
         })
     };
 
     // 1. 초기 단체 구성: n+1 꼭짓점 평가.
     let mut rho = 1.0f64;
-    let mut sim: Vec<PointEval> = Vec::with_capacity(n + 1);
+    let mut sim: Vec<PointEval<P>> = Vec::with_capacity(n + 1);
     let p0 = match eval_u(&vec![0.0; n]) {
         Ok(p) => p,
         Err(EvalError::Cancelled) => {
             return Ok(NlpResult {
                 status: NlpStatus::Cancelled,
                 x: x0.to_vec(),
+                payload: None,
             });
         }
         Err(EvalError::Limit) => {
             return Ok(NlpResult {
                 status: NlpStatus::LimitReached,
                 x: x0.to_vec(),
+                payload: None,
             });
         }
         Err(EvalError::Other(e)) => return Err(e),
@@ -133,15 +152,19 @@ pub(super) fn minimize<E>(
         match eval_u(&u) {
             Ok(p) => sim.push(p),
             Err(EvalError::Cancelled) => {
+                let best = best_vertex(&sim, 10.0);
                 return Ok(NlpResult {
                     status: NlpStatus::Cancelled,
-                    x: best_vertex(&sim, 10.0).world.clone(),
+                    x: best.world.clone(),
+                    payload: Some(best.payload.clone()),
                 });
             }
             Err(EvalError::Limit) => {
+                let best = best_vertex(&sim, 10.0);
                 return Ok(NlpResult {
                     status: NlpStatus::LimitReached,
-                    x: best_vertex(&sim, 10.0).world.clone(),
+                    x: best.world.clone(),
+                    payload: Some(best.payload.clone()),
                 });
             }
             Err(EvalError::Other(e)) => return Err(e),
@@ -174,18 +197,21 @@ pub(super) fn minimize<E>(
                     return Ok(NlpResult {
                         status: NlpStatus::Converged,
                         x: sim[n].world.clone(),
+                        payload: Some(sim[n].payload.clone()),
                     });
                 }
                 Err(EvalError::Cancelled) => {
                     return Ok(NlpResult {
                         status: NlpStatus::Cancelled,
                         x: sim[n].world.clone(),
+                        payload: Some(sim[n].payload.clone()),
                     });
                 }
                 Err(EvalError::Limit) => {
                     return Ok(NlpResult {
                         status: NlpStatus::LimitReached,
                         x: sim[n].world.clone(),
+                        payload: Some(sim[n].payload.clone()),
                     });
                 }
                 Err(EvalError::Other(e)) => return Err(e),
@@ -242,12 +268,14 @@ pub(super) fn minimize<E>(
                     return Ok(NlpResult {
                         status: NlpStatus::Cancelled,
                         x: sim[n].world.clone(),
+                        payload: Some(sim[n].payload.clone()),
                     });
                 }
                 Err(EvalError::Limit) => {
                     return Ok(NlpResult {
                         status: NlpStatus::LimitReached,
                         x: sim[n].world.clone(),
+                        payload: Some(sim[n].payload.clone()),
                     });
                 }
                 Err(EvalError::Other(e)) => return Err(e),
@@ -308,12 +336,14 @@ pub(super) fn minimize<E>(
                         return Ok(NlpResult {
                             status: NlpStatus::Cancelled,
                             x: sim[n].world.clone(),
+                            payload: Some(sim[n].payload.clone()),
                         });
                     }
                     Err(EvalError::Limit) => {
                         return Ok(NlpResult {
                             status: NlpStatus::LimitReached,
                             x: sim[n].world.clone(),
+                            payload: Some(sim[n].payload.clone()),
                         });
                     }
                     Err(EvalError::Other(e)) => return Err(e),
@@ -338,6 +368,7 @@ pub(super) fn minimize<E>(
                 return Ok(NlpResult {
                     status: NlpStatus::Converged,
                     x: sim[n].world.clone(),
+                    payload: Some(sim[n].payload.clone()),
                 });
             }
             best_prev_f = sim[n].f;
@@ -349,29 +380,30 @@ pub(super) fn minimize<E>(
 }
 
 #[derive(Clone)]
-struct PointEval {
+struct PointEval<P> {
     u: Vec<f64>,
     world: Vec<f64>,
     f: f64,
     c: Vec<f64>,
     violation: f64,
+    payload: P,
 }
 
 fn max_violation(c: &[f64]) -> f64 {
     c.iter().fold(0.0f64, |acc, &v| acc.max(-v))
 }
 
-fn merit(p: &PointEval, mu: f64) -> f64 {
+fn merit<P>(p: &PointEval<P>, mu: f64) -> f64 {
     p.f + mu * p.violation
 }
 
-fn best_vertex(sim: &[PointEval], mu: f64) -> &PointEval {
+fn best_vertex<P>(sim: &[PointEval<P>], mu: f64) -> &PointEval<P> {
     sim.iter()
         .min_by(|a, b| merit(a, mu).total_cmp(&merit(b, mu)))
         .expect("simplex has at least one vertex")
 }
 
-fn promote_best(sim: &mut [PointEval], mu: f64) -> bool {
+fn promote_best<P>(sim: &mut [PointEval<P>], mu: f64) -> bool {
     let last = sim.len() - 1;
     let mut best_i = last;
     let mut best_m = merit(&sim[last], mu);
@@ -390,10 +422,10 @@ fn promote_best(sim: &mut [PointEval], mu: f64) -> bool {
     }
 }
 
-fn rebuild_simplex<E>(
-    sim: &mut [PointEval],
+fn rebuild_simplex<E, P>(
+    sim: &mut [PointEval<P>],
     rho: f64,
-    eval_u: &mut impl FnMut(&[f64]) -> Result<PointEval, EvalError<E>>,
+    eval_u: &mut impl FnMut(&[f64]) -> Result<PointEval<P>, EvalError<E>>,
     mu: f64,
 ) -> Result<bool, EvalError<E>> {
     let n = sim.len() - 1;
@@ -410,7 +442,7 @@ fn rebuild_simplex<E>(
     Ok(true)
 }
 
-fn geometry_step(sim: &[PointEval], b_mat: &[f64], rho: f64) -> Option<(usize, Vec<f64>)> {
+fn geometry_step<P>(sim: &[PointEval<P>], b_mat: &[f64], rho: f64) -> Option<(usize, Vec<f64>)> {
     let n = sim.len() - 1;
     let mut worst_dist_j = None;
     let mut worst_dist = 2.1 * rho;

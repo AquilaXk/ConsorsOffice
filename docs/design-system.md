@@ -42,9 +42,9 @@ EasyOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창은 �
 
 버튼·메뉴·필드 이름 같은 기능 라벨, "최근 문서" 같은 구역 제목, 상태·오류 메시지("열기 실패: …", "일치 3/10")만 화면에 둡니다. 사용법을 알려 주거나 기능을 풀어 쓰는 문장(홈 제목·부제, 끌어다 놓기 안내, 빈 상태 안내, 대화상자 안내 줄, 입력란 안내 문구, 긴 툴팁)은 넣지 않습니다. 툴팁(`title`)은 기능 이름과 단축키만 씁니다. 빈 상태는 빈 작업 영역과 비활성 도구줄로 보입니다. `scripts/test-webui-no-explanations.mjs`가 홈 화면·정적/동적 생성 대화상자(`#base-import-dialog`, `#export-dialog` 등)·빈 화면에 문장형 요소가 다시 들어오는 것을 막습니다.
 
-## 4-2. 대화상자 부품 키트 (PD-375, PD-476)
+## 4-2. 대화상자 부품 키트 (PD-375, PD-477)
 
-대화상자는 아래 클래스만 쓰고, 크기는 `tokens.css`의 토큰으로만 적습니다. 구조와 색은 참조 앱의 `dialogs.css`(표의 줄 번호)를 따르고, 크기(높이·글자·안쪽 여백·간격·모서리·테두리 두께)는 EasyOffice 콤팩트 데스크톱 컨트롤 규격(4-3, PD-378, PD-476)을 따릅니다. 키트에 없는 컨트롤 클래스(콤보·스핀·목록·탭·단추·색 선택 같은 새 부품)는 이 표에 PD 번호와 함께 한 줄을 먼저 올린 뒤에 씁니다. `scripts/test-design-guard.mjs`가 index.html의 `<dialog>`에서, `scripts/webkit-dom/dialogs.mjs`가 열린 대화상자(스크립트가 만든 요소 포함)에서 이를 확인합니다. 키트 전에 만든 클래스와 리터럴 px는 `scripts/design-guard-known.mjs`에 있고 그 목록은 줄이기만 합니다.
+대화상자는 아래 클래스만 쓰고, 크기는 `tokens.css`의 토큰으로만 적습니다. 구조와 색은 참조 앱의 `dialogs.css`(표의 줄 번호)를 따르고, 크기(높이·글자·안쪽 여백·간격·모서리·테두리 두께)는 EasyOffice 콤팩트 데스크톱 컨트롤 규격(4-3, PD-378, PD-477)을 따릅니다. 키트에 없는 컨트롤 클래스(콤보·스핀·목록·탭·단추·색 선택 같은 새 부품)는 이 표에 PD 번호와 함께 한 줄을 먼저 올린 뒤에 씁니다. `scripts/test-design-guard.mjs`가 index.html의 `<dialog>`에서, `scripts/webkit-dom/dialogs.mjs`가 열린 대화상자(스크립트가 만든 요소 포함)에서 이를 확인합니다. 키트 전에 만든 클래스와 리터럴 px는 `scripts/design-guard-known.mjs`에 있고 그 목록은 줄이기만 합니다.
 
 | 클래스 | 부품 | 크기 (토큰) | 참조 앱 | 콤팩트 규격 | PD |
 | --- | --- | --- | --- | --- | --- |
@@ -63,7 +63,7 @@ EasyOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창은 �
 | `.dialog-tabs` `.dialog-tab` `.dialog-tab-panel` | 탭 | 높이 `--dialog-tab-height`, 좌우 안쪽 `--dialog-tab-padding-x`, 글자 `--control-font-size` | dialogs.css 530-570 | 촘촘한 탭: 높이 24px, 시작 12px, 글자 12px | PD-098, PD-378 |
 | `.dialog-list` | 목록 상자 | 글자 `--font-size-sm`, 행 안쪽 `--list-row-padding-y` `--list-row-padding-x` | style-dialog.css 30-50 | 글자 12px | PD-098, PD-378 |
 | `.dialog-grid` `.dialog-grid-wide` `.dialog-field` `.dialog-swatch-text` | 라벨·칸·라벨·칸·단위 열 격자와 칸이 셀을 채우는 폭, 색 단추의 이름 | 간격 `--dialog-row-gap` `--dialog-gap`, 글자 `--font-size-sm`, 미리 보기 `--dialog-preview-height` | char-shape-dialog.css 4-31 | 줄 간격 12px, 열 간격 8px | PD-376, PD-378 |
-| `.eo-stepper` `.eo-stepper-input` `.eo-stepper-buttons` `.eo-stepper-button` `.eo-chevron` `.eo-chevron-up` | 숫자 칸(`ui/number-stepper.js` 자체 구현이 모든 `input[type="number"]`를 `.eo-stepper`로 감싸고, 칸의 클래스는 상자가 이어받는다)과 드롭다운·스텝퍼의 자체 선형 쉐브론 | 칸 높이는 칸 그대로(`--control-height-sm`), 단추 셀 폭 `--stepper-width`, 단추 쉐브론 `--stepper-chevron-size`, 글자 안쪽 `--control-padding-x`, CSS Grid 2단 쌓임 단추 열: 바탕 `--stepper-fill-bg`(호버 `--stepper-fill-bg-hover`, 비활성 `--stepper-fill-bg-disabled`), 테두리 `--stepper-fill-border-width`(칸 테두리 색 상속), 셀 왼쪽 줄 하나, 두 칸 사이 줄 하나, 칸 사이 간격 0 | 자체 CSS Grid 스텝퍼(`shell.css`, `toolbar.css`)·자체 `number-stepper.js`·자체 쉐브론 마스크 | 높이 24px, 단추 셀 20px, 쉐브론 6px, 글자 시작 9px, 테두리 1px | PD-377, PD-378, PD-475, PD-476 |
+| `.eo-stepper` `.eo-stepper-input` `.eo-stepper-buttons` `.eo-stepper-button` `.eo-chevron` `.eo-chevron-up` | 숫자 칸(`ui/number-stepper.js` 자체 구현이 모든 `input[type="number"]`를 `.eo-stepper`로 감싸고, 칸의 클래스는 상자가 이어받는다)과 드롭다운·스텝퍼의 자체 선형 쉐브론 | 칸 높이는 칸 그대로(`--control-height-sm`), 단추 셀 폭 `--stepper-width`, 단추 쉐브론 `--stepper-chevron-size`, 글자 안쪽 `--control-padding-x`, CSS Grid 2단 쌓임 단추 열: 바탕 `--stepper-fill-bg`(호버 `--stepper-fill-bg-hover`, 비활성 `--stepper-fill-bg-disabled`), 테두리 `--stepper-fill-border-width`(칸 테두리 색 상속), 셀 왼쪽 줄 하나, 두 칸 사이 줄 하나, 칸 사이 간격 0 | 자체 CSS Grid 스텝퍼(`shell.css`, `toolbar.css`)·자체 `number-stepper.js`·자체 쉐브론 마스크 | 높이 24px, 단추 셀 20px, 쉐브론 6px, 글자 시작 9px, 테두리 1px | PD-377, PD-378, PD-475, PD-477 |
 | `.slide-wa-grid` `.sheet-table-swatch` | WordArt 스타일 격자(5열)와 표 스타일 5x5 견본 미리 보기 | 간격 `--space-3`, 칸 안쪽 `--space-2` (표 스타일 견본은 그림 크기로 `DRAWN_SIZES` 예외) | 없음(참조 앱에 같은 갤러리 없음) | 해당 없음 | PD-383, PD-389, PD-408, PD-411 |
 | `.slide-select-row` `.slide-select-name` `.slide-select-eye` | 선택 창의 개체 줄(눈 단추와 이름) | 간격 `--space-3`, 눈 단추 안쪽 `--space-1`, 글자는 `.dialog-list`의 `--font-size-sm` | 없음(참조 앱의 선택 창은 옆 창) | 해당 없음 | PD-445 |
 | `.cp-input-wrap` `.cmd-input` `.cp-input` `.cp-list` | 명령 팔레트 오버레이 입력 칸과 명령 목록 | 높이 `--control-height-sm`, 글자 `--font-size-sm`, 입력 래퍼 안쪽 `--space-5` `--space-6` | 명령 팔레트(참조 앱 셸 오버레이) | 높이 24px, 글자 12px | PD-098, PD-378, PD-383 |
@@ -71,7 +71,7 @@ EasyOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창은 �
 
 한 줄(`.dialog-row`, `.dialog-footer`, `.dialog-btn-group`) 안의 컨트롤은 높이와 위쪽 위치가 같고, 높이는 `--control-height-*`(24px 하나), 글자 크기는 `--control-font-size*`(12px 하나)입니다(라벨은 제외). 열린 대화상자의 어떤 상자도 내용이 넘쳐 잘리지 않습니다.
 
-## 4-3. 컨트롤 크기표: EasyOffice 콤팩트 데스크톱 규격 (PD-378, PD-476)
+## 4-3. 컨트롤 크기표: EasyOffice 콤팩트 데스크톱 규격 (PD-378, PD-477)
 
 대화상자·스타일 바·도구줄의 모든 컨트롤은 높이 24px, 글자 12px, 테두리 1px, 모서리 2px를 기준으로 한 EasyOffice 자체 콤팩트 데스크톱 크기표(`tokens.css`)를 따릅니다. 색은 앱 토큰 그대로(가족 룩)를 유지하고, 아래 "측정" 열은 열린 화면을 WebKit에서 2x로 잰 값입니다.
 

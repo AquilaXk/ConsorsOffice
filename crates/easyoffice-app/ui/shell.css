@@ -1019,7 +1019,7 @@
 .slide-layout-thumb[data-thumb="twoColumn"] .slt-b { right: 6px; width: 24px; top: 12px; bottom: 5px; }
 .slide-layout-thumb[data-thumb="blank"] .slt-a,
 .slide-layout-thumb[data-thumb="blank"] .slt-b { display: none; }
-/* EasyOffice compact number stepper (PD-377, PD-476): CSS Grid two-track layout pairing the numeric input with a
+/* EasyOffice compact number stepper (PD-377, PD-477): CSS Grid two-track layout pairing the numeric input with a
    20px stacked increment/decrement column (`number-stepper.js`). Placed after generic field rules so equal-weight
    selectors resolve here. Border colors inherit from the outer frame so hover and focus states recolor the column
    divider together with the field frame; focus outline uses `--focus-ring-width` without box shadow. */
@@ -1109,7 +1109,7 @@
 .eo-stepper-button:hover:not(:disabled) { background: var(--stepper-fill-bg-hover); color: var(--color-text); }
 .eo-stepper-button:active:not(:disabled) { background: var(--stepper-fill-bg-hover); }
 .eo-stepper-button:disabled { color: var(--ui-text-muted); background: var(--stepper-fill-bg-disabled); cursor: not-allowed; }
-/* EasyOffice compact checkboxes and radio buttons (PD-378, PD-476): 12px indicator box, 2px border, 2px checkbox
+/* EasyOffice compact checkboxes and radio buttons (PD-378, PD-477): 12px indicator box, 2px border, 2px checkbox
    radius (circular radio), centered 4px radio dot via accent ring thickness, and EasyOffice SVG check/dash masks. */
 :root {
   --check-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='3.5 5.5 17 13' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.25L9.75 17L19 7'/%3E%3C/svg%3E");

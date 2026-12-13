@@ -41,18 +41,20 @@
 - [ ] QA 설정(PD-459): GitHub Discussions 분류에서 `Polls`를 지운다(PD-442 기준 다섯 분류만 남김). GraphQL·REST에 분류 수정·삭제 API가 없어 GitHub 설정에서 QA가 직접 한다
 
 ## v0.3.0 실기기 점검 (macOS·Windows)
-- [ ] 설치·실행, 앱 정보 버전 0.3.0, 아이콘
-- [ ] macOS: 아키텍처별 dmg(Apple Silicon·Intel) 설치(PD-297)
+- [ ] 점검 순서 주의(24시간 쿨다운): `update-check.json`(`CHECK_INTERVAL_SECS = 86_400`, macOS `~/Library/Application Support/com.aquilaxk.easyoffice/`, Windows `%APPDATA%\com.aquilaxk.easyoffice\`) 때문에 `0.3.0`을 먼저 켜면 `v0.2.1 → v0.2.3` 업데이트 조회가 막힌다. `v0.2.1 → v0.2.3` 자동 업데이트를 먼저 점검하거나 버전 교체 전 `update-check.json`을 삭제한다
+- [ ] 설치·실행, 앱 정보 버전 0.3.0, 아이콘(macOS CI `easyoffice-macos-dmg-ci` / Windows CI `easyoffice-windows-installer-ci`; ad-hoc·미서명 안내 통과 포함)
+- [ ] macOS: 아키텍처별 dmg(Apple Silicon·Intel) 설치(PD-297) 및 CI 미검사 7개 확장자(`.pages`·`.hwt`·`.hwtx`·`.dotx`·`.ppsx`·`.eobase`·`.eoboard`)의 `Info.plist`·Finder 연결 확인
 - [ ] macOS: universal(v0.2.1) 설치본이 아키텍처별 판으로 자동 업데이트되는지(PD-297)
 - [ ] macOS: Intel Mac에서 실행(PD-297, PD-301)
-- [ ] macOS: 심볼을 뺀 Quick Look 미리보기·썸네일이 실제로 뜨는지(PD-293)
-- [ ] 창 크기·위치 복원
+- [ ] macOS: 심볼을 뺀 Quick Look 미리보기·썸네일이 실제로 뜨는지(PD-293; 구버전 앱 교체 후 `nm` 심볼 제거·`pluginkit` 0.3.0 갱신·`qlmanage -r && qlmanage -r cache` 확인)
+- [ ] 창 크기·위치 복원(Windows 디스플레이 배율 125%/150% 포함)
 - [ ] 한글 창: PDF로 내보내기(글자 검색·복사), 인쇄(진행·취소), 암호 문서, 도구 상자 라벨 토글
 - [ ] 업데이트 카드: 최신이면 안 뜸, 새 릴리스가 있을 때만 뜸(이전 1.x·2.x 설치본은 수동 재설치)
-- [ ] 업데이트 설치: 서명된 릴리스에서 카드의 '설치하고 다시 시작'으로 설치·재시작(Windows NSIS, macOS, AppImage, deb·rpm), 저장 안 된 창이 있으면 막히고 안내
+- [ ] 업데이트 설치: 서명된 릴리스에서 카드의 '설치하고 다시 시작'으로 설치·재시작(Windows NSIS, macOS, AppImage, deb·rpm), 저장 안 된 창이 있으면 막히고 안내(`v0.2.1 → v0.2.3` 선행 검증 후 최신 `main` 기반 `v0.3.0` 서명 릴리스 재실행 뒤 최종 확인)
 - [ ] PDF 스튜디오·변환기·슬라이드 화면, Pages 파일 표시
-- [ ] macOS: 네이티브 메뉴, 한글 편집기 안 Cmd+Z/X/C/V/A, Cmd+F, Dock 최근 항목
+- [ ] macOS: 네이티브 메뉴, 한글 편집기 안 Cmd+Z/X/C/V/A, Cmd+F, Dock 최근 항목, 미저장 창 Dock `종료` 저장 확인 큐·취소 유지(PD-189)
 - [ ] Windows·Linux: 모든 창에 페이지 메뉴 줄(한글 창은 편집기 메뉴 줄), Ctrl+Q(한글 창 포함)의 순차 종료
+- [ ] Windows 실기기 노트북 점검 절차: `v0.2.1` 설치본 자동 업데이트(`v0.2.3` passive 설치·재시작) → 최신 CI `EasyOffice_0.3.0_x64-setup.exe` 교체 후 확장자 연결·메뉴 줄·창 복원·한글 PDF 검색/복사(번들 글꼴)·서체 스타일 팝업(PD-368)·BASE 한글 IME(PD-294)·`Ctrl+Q` 순차 종료·로그오프/종료 차단(PD-191) 순으로 확인
 - [ ] Windows 로그오프·종료에서 저장 안 된 창이 있으면 종료 화면에 "저장하지 않은 문서"가 뜨고 저장 확인이 이어지는지, 취소하면 앱이 남는지(PD-191). Linux `kill -TERM`·로그아웃에서 같은 확인(PD-191)
 
 ## 페이지 앱 포맷 사이드바 및 `.pages` 서식 (PD-362 · PD-431)
@@ -77,7 +79,7 @@
 - [ ] 검색 가능한 PDF: Linux·Windows 설치본에서 번들 글꼴 확인(PD-131). 글꼴은 이제 편집기 woff2를 해독한 것이라 스모크 실행의 PDF 단계가 같이 본다(PD-397)
 
 ## Pages 읽기
-- [ ] 실제 Pages 15.x 실파일로 미관측 항목 대조(각주 `2008`·댓글 `2013/3056/212`·하이퍼링크 `2032`·변경 추적 `2060/2062`·쪽 배치 `10010`·목차 `2240`·차트 `5021` 유형 1/3은 20종 IWA 실파일로 확인 완료, PD-477): 병합 수식 저장소(`model 47` 비어있지 않은 수식 AST)·방정식(`2015`/`3005` 확장 `100..=103`)·페이지 번호 첨부(`2043`)·비기본 구역 머리글/바닥글·다단 간격·나머지 차트 유형 26종·`LineSpacingArchive` 모드 `1..=4`·`pages_write` 실앱 열기(PD-157·PD-477, QA 필요)
+- [ ] 실제 Pages 14.5(로컬 Mac 즉시 생성·대조 가능) 및 15.x 실파일로 미관측 항목 대조(각주 `2008`·댓글 `2013/3056/212`·하이퍼링크 `2032`·변경 추적 `2060/2062`·쪽 배치 `10010`·목차 `2240`·차트 `5021` 유형 1/3은 20종 IWA 실파일로 확인 완료, PD-477): 병합 수식 저장소(`model 47` 비어있지 않은 수식 AST)·방정식(`2015`/`3005` 확장 `100..=103`)·페이지 번호 첨부(`2043`)·비기본 구역 머리글/바닥글·다단 간격·나머지 차트 유형 26종·`LineSpacingArchive` 모드 `1..=4`·`pages_write` 실앱 열기(PD-157·PD-477, QA 필요)
 
 ## 코파일럿
 - [ ] 실제 제공자(OpenAI 호환·Anthropic·Gemini) 스트림 호출과 설치본의 채널 전달 확인(PD-268)

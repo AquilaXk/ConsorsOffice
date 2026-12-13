@@ -468,27 +468,43 @@ fn a_line_number_start_at_the_largest_value_is_kept() {
 
 #[test]
 fn a_file_with_tens_of_thousands_of_sections_is_read_in_linear_time_and_keeps_a_bounded_number() {
+    const UNITS: usize = 80_000;
     let unit = "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>표</w:t></w:r></w:p></w:tc></w:tr></w:tbl>\
         <w:p><w:pPr><w:sectPr><w:type w:val=\"continuous\"/></w:sectPr></w:pPr></w:p>";
     let xml = format!(
         "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>{}</w:body></w:document>",
-        unit.repeat(80_000)
+        unit.repeat(UNITS)
     );
     let bytes = docx_with_body(&xml);
-    let started = std::time::Instant::now();
     let back = decode(&bytes, "many.docx");
-    let took = started.elapsed();
+    let max_breaks = easyoffice_formats::rich_word_features::MAX_SECTION_BREAKS;
     let breaks = back
         .blocks
         .iter()
         .filter(|b| matches!(b, RichBlock::Paragraph(p) if p.section_break.is_some()))
         .count();
-    assert_eq!(
-        breaks,
-        easyoffice_formats::rich_word_features::MAX_SECTION_BREAKS
+    let tables = back
+        .blocks
+        .iter()
+        .filter(|b| matches!(b, RichBlock::Table(_)))
+        .count();
+    assert_eq!(breaks, max_breaks);
+    assert_eq!(tables, UNITS);
+    assert_eq!(back.blocks.len(), UNITS + max_breaks);
+    // The first `max_breaks` tables are each followed by one continuous section break; the rest stay bare tables.
+    for i in 0..max_breaks {
+        assert!(matches!(back.blocks[i * 2], RichBlock::Table(_)));
+        assert!(matches!(
+            &back.blocks[i * 2 + 1],
+            RichBlock::Paragraph(p) if p.section_break == Some(RichSectionBreak::Continuous)
+        ));
+    }
+    assert!(
+        back.blocks[max_breaks * 2..]
+            .iter()
+            .all(|b| matches!(b, RichBlock::Table(_))),
+        "no section-break paragraphs may be emitted past MAX_SECTION_BREAKS"
     );
-    // The quadratic version took 20 s for this file; the debug build needs well under the bound.
-    assert!(took.as_secs_f64() < 5.0, "{took:?}");
 }
 
 // ---- line numbers

@@ -171,13 +171,26 @@
       return say("구역 제거 완료");
     }
 
+    const DECK_EXTRA_KEYS = ["aspect", "orientation", "deckSize", "customShows"];
+    const DECK_WIRE_KEYS = [
+      "showLoop", "manualAdvance", "colorScheme", "guides", "showGuides",
+      "viewProps", "properties", "fontScheme", "masterDefaults", "masterElements", "handoutFooter",
+    ];
+
     function preserveDeckMeta(oldFirst, shows) {
       if (!deck[0] || deck[0] === oldFirst) return;
       const ext = host.__EASYOFFICE_SLIDE_EXT__;
-      if (ext?.deckWire && oldFirst) Object.assign(deck[0], ext.deckWire(oldFirst));
-      if (oldFirst?.aspect && !deck[0].aspect) deck[0].aspect = oldFirst.aspect;
-      if (oldFirst?.orientation && !deck[0].orientation) deck[0].orientation = oldFirst.orientation;
-      if (oldFirst?.deckSize && !deck[0].deckSize) deck[0].deckSize = oldFirst.deckSize;
+      const carried = ext?.deckWire && oldFirst ? ext.deckWire(oldFirst) : {};
+      for (const key of DECK_WIRE_KEYS) {
+        if (Object.hasOwn(carried, key)) deck[0][key] = structuredClone(carried[key]);
+        else delete deck[0][key];
+        if (oldFirst) delete oldFirst[key];
+      }
+      for (const key of DECK_EXTRA_KEYS) {
+        if (oldFirst && oldFirst[key] !== undefined) deck[0][key] = structuredClone(oldFirst[key]);
+        else delete deck[0][key];
+        if (oldFirst) delete oldFirst[key];
+      }
       if (shows.length > 0) lists().setShows(deck, shows);
     }
 

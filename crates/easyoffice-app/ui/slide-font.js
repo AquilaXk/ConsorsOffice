@@ -19,8 +19,29 @@
     return els.every((e) => read(e) === first) ? first : MIXED;
   };
 
+  // Reads a run-level property across `els` (or `range` if a sub-range is selected), falling back to `el`.
+  function sharedRun(els, range, readRun, readEl) {
+    const parity = host.__EASYOFFICE_SLIDE_PARITY__;
+    const vals = [];
+    for (const e of els) {
+      if (Array.isArray(e.paragraphs) && e.paragraphs.length > 0 && parity?.runsInRange) {
+        const all = parity.runsInRange(e, range?.[0] ?? null, range?.[1] ?? null);
+        const nonEmpty = all.filter((r) => r.text.length > 0);
+        const list = nonEmpty.length > 0 ? nonEmpty : all;
+        if (list.length > 0) {
+          for (const r of list) vals.push(readRun(r, e));
+          continue;
+        }
+      }
+      vals.push(readEl(e));
+    }
+    if (vals.length === 0) return readEl(els[0]);
+    const first = vals[0];
+    return vals.every((v) => v === first) ? first : MIXED;
+  }
+
   // What `getState()` hands the dialog for the selected objects.
-  function stateOf(els, codec) {
+  function stateOf(els, codec, range = null) {
     const color = (e) => codec.normalizeHex6(e.color, DEFAULT_COLOR[e.kind] || "1F2937");
     return {
       font: shared(els, (e) => e.font || ""),
@@ -28,8 +49,8 @@
       bold: shared(els, (e) => Boolean(e.bold)),
       italic: shared(els, (e) => Boolean(e.italic)),
       underline: shared(els, (e) => Boolean(e.underline)),
-      strike: shared(els, (e) => Boolean(e.strike)),
-      spacing: shared(els, (e) => Math.round((e.spc || 0) / TWIPS_TO_CPT)),
+      strike: sharedRun(els, range, (r, e) => Boolean(r.strike ?? e.strike), (e) => Boolean(e.strike)),
+      spacing: sharedRun(els, range, (r, e) => Math.round((r.spc ?? e.spc ?? 0) / TWIPS_TO_CPT), (e) => Math.round((e.spc || 0) / TWIPS_TO_CPT)),
       size: shared(els, (e) => Math.round((e.fontSizePt || 18) * HALF_PT)),
       color: shared(els, color),
     };
@@ -90,7 +111,7 @@
       }
       const range = els.length === 1 ? captureSelectionRange(els[0]) : null;
       const runs = {
-        getState: () => stateOf(els, codec),
+        getState: () => stateOf(els, codec, range),
         applyPatch: (patch) => {
           pushUndoSnapshot(false);
           const parity = host.__EASYOFFICE_SLIDE_PARITY__;

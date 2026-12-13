@@ -881,8 +881,27 @@
       return range?.cloneRange?.() ?? range;
     }
 
-    // Ensures at least one editable body paragraph stays in `root` after deleting all body content.
-    function ensureEditableBody(root) {
+    function hasKeepableContent(el) {
+      for (const n of el.childNodes) {
+        if (n.nodeType === 3) { if (n.nodeValue) return true; continue; }
+        if (n.nodeType !== 1) continue;
+        const t = tagOf(n);
+        if (t === "BR" || t === "IMG" || t === "SUP" || t === "TABLE" || t === "FIGURE") return true;
+        const ds = n.dataset;
+        if (ds && (ds.eoField || ds.eoOmml !== undefined || ds.eoForm !== undefined || ds.eoBookmarkStart !== undefined || ds.eoBookmarkEnd !== undefined || ds.eoCommentId !== undefined || ds.eoFieldCode)) return true;
+        if (hasKeepableContent(n)) return true;
+      }
+      return false;
+    }
+
+    // Ensures at least one editable body paragraph stays in `root`, and emptied blocks keep a `<br>` for save.
+    function ensureEditableBody(root, touchedBlocks) {
+      for (const blk of touchedBlocks || []) {
+        if (blk && root.contains(blk) && TEXT_BLOCK.test(tagOf(blk)) && !hasKeepableContent(blk)) {
+          blk.appendChild(document.createElement("br"));
+          placeCaretAt(blk, 0);
+        }
+      }
       const hasBody = Array.from(root.childNodes).some((n) => !isFrame(n) && !(n.nodeType === 1 && n.classList?.contains("doc-page-layer")));
       if (hasBody) return;
       const p = document.createElement("p");
@@ -892,14 +911,17 @@
       placeCaretAt(p, 0);
     }
 
-    // Deletes the current selection in one undo step (Pages 편집 ▸ 삭제, PD-479).
+    // Deletes the current selection in one undo step (Pages 편집 ▸ 삭제, PD-480).
     function deleteSelectedContent() {
       const root = editor();
       if (!root || !isDocModule() || pasteBlocked(root)) return false;
       const sel = env.getSelection?.();
       if (!sel || sel.rangeCount === 0) return false;
       const range = sel.getRangeAt(0);
-      if (!range || range.collapsed || !root.contains(range.startContainer)) return false;
+      if (!range || range.collapsed || !root.contains(range.startContainer) || !root.contains(range.endContainer ?? range.startContainer)) return false;
+      const startBlk = leafBlockOf(root, range.startContainer);
+      const endBlk = leafBlockOf(root, range.endContainer ?? range.startContainer);
+      const touched = endBlk && endBlk !== startBlk ? [startBlk, endBlk] : [startBlk];
       let deleted = false;
       withUndo(() => {
         if (typeof range.deleteContents === "function") {
@@ -921,7 +943,7 @@
           range.startContainer.nodeValue = text.slice(0, range.startOffset) + text.slice(range.endOffset);
           deleted = true;
         }
-        if (deleted) ensureEditableBody(root);
+        if (deleted) ensureEditableBody(root, touched);
         return { changed: deleted };
       });
       if (deleted) setFeedback?.("선택 항목 삭제 완료");

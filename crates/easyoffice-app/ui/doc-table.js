@@ -161,9 +161,18 @@
     if (range.startContainer === root) {
       const kids = Array.from(root.childNodes || []);
       const startOff = Math.max(0, Math.min(kids.length, range.startOffset ?? 0));
-      const endOff = range.endContainer === root
-        ? Math.max(startOff, Math.min(kids.length, range.endOffset ?? startOff))
-        : kids.length;
+      let endOff;
+      if (range.endContainer === root) {
+        endOff = Math.max(startOff, Math.min(kids.length, range.endOffset ?? startOff));
+      } else {
+        if (!range.endContainer || !root.contains(range.endContainer)) return null;
+        let top = range.endContainer;
+        while (top && top.parentNode !== root) top = top.parentNode;
+        const idx = top ? kids.indexOf(top) : -1;
+        if (idx < 0) return null;
+        const atStart = (range.endOffset ?? 0) === 0 && isAtBlockStart(top, range.endContainer);
+        endOff = Math.max(startOff, atStart ? idx : idx + 1);
+      }
       const slice = kids.slice(startOff, endOff).filter((n) => n.nodeType === 1);
       if (slice.length === 1) {
         const tag = (slice[0].tagName || "").toUpperCase();

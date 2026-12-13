@@ -624,7 +624,7 @@
       });
     }
 
-    const RESTRICTED_TABLE_ALLOW = new Set(["review-prev", "review-next", "note-next-footnote", "note-prev-footnote", "note-next-endnote", "note-prev-endnote", "note-show"]);
+    const RESTRICTED_TABLE_ALLOW = new Set(["review-prev", "review-next", "comment-prev", "comment-next", "comment-show", "comment-delete", "note-next-footnote", "note-prev-footnote", "note-next-endnote", "note-prev-endnote", "note-show"]);
     const docBlocked = (ed) => getActiveModule() === "DOC" && Boolean(host.__EASYOFFICE_DOC_REVIEW_PANE__?.guardEditing?.(document, ed));
     function execStudioClipboardCmd(cmd) {
       if (!cmd.startsWith("clip-")) return false;

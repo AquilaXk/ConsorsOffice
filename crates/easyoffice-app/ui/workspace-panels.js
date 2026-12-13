@@ -628,7 +628,7 @@
       getActiveSlideIndex,
       switchToSlideIndex,
       getPdfOutlines: () => pdfOutlines,
-      isExcludedDocNode: (node) => isNonParagraphStudioContainer(node),
+      isExcludedDocNode: (node) => isExcludedNavSearchNode(node),
     });
 
     function renderModuleOutline(mod) {
@@ -717,6 +717,15 @@
       "eo-process-flow",
       "eo-criteria-panel",
     ];
+
+    // Non-body chrome excluded from Navigation Pane `결과` search without skipping `<table>` cells.
+    function isExcludedNavSearchNode(el) {
+      if (el?.nodeType !== 1) return false;
+      const tag = (el.tagName || "").toUpperCase();
+      if (tag === "FOOTER" || el.id === "hwp-manuscript-preview") return true;
+      if (el.classList?.contains("doc-table-toolbar") || el.classList?.contains("eo-note-ref") || el.classList?.contains("eo-doc-note-num")) return true;
+      return el.dataset?.eoComments !== undefined || el.dataset?.eoNotes !== undefined || el.dataset?.eoHf !== undefined;
+    }
 
     function isNonParagraphStudioContainer(el) {
       if (el?.nodeType !== 1) return false;

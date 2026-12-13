@@ -363,7 +363,33 @@ pub(crate) fn push_docx_paragraph_runs(out: &mut String, p: &RichParagraph, link
         } else if let Some(fc) = &run.form_control {
             crate::rich_form_controls::push_docx_form_control(out, fc);
         } else if run.break_clear_all {
-            out.push_str("<w:r><w:br w:type=\"textWrapping\" w:clear=\"all\"/></w:r>");
+            let properties = docx_run_properties(run);
+            let text_tag = if is_deleted_run(run) {
+                "w:delText"
+            } else {
+                "w:t"
+            };
+            out.push_str("<w:r>");
+            out.push_str(&if cur_link.is_some() {
+                docx_linked_run_properties(&properties)
+            } else {
+                properties
+            });
+            if run.text == "\n" || run.text.is_empty() {
+                out.push_str("<w:br w:type=\"textWrapping\" w:clear=\"all\"/>");
+            } else if let Some((before, after)) = run.text.split_once('\n') {
+                if !before.is_empty() {
+                    push_docx_text_tagged(out, before, text_tag);
+                }
+                out.push_str("<w:br w:type=\"textWrapping\" w:clear=\"all\"/>");
+                if !after.is_empty() {
+                    push_docx_text_tagged(out, after, text_tag);
+                }
+            } else {
+                push_docx_text_tagged(out, &run.text, text_tag);
+                out.push_str("<w:br w:type=\"textWrapping\" w:clear=\"all\"/>");
+            }
+            out.push_str("</w:r>");
         } else if !run.text.is_empty() {
             let properties = docx_run_properties(run);
             out.push_str("<w:r>");

@@ -65,6 +65,12 @@ pub(super) fn split_watermark(xml: &str) -> (Option<String>, Cow<'_, str>) {
     (None, Cow::Borrowed(xml))
 }
 
+#[cfg(test)]
+thread_local! {
+    /// Deterministic step count (block positions + section marks consumed) of the last `apply_section_breaks` pass.
+    static SECTION_BREAK_STEPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 impl DocxWalker {
     /// `w:bookmarkStart`: the name is kept when the Word program would accept it ([`safe_bookmark_name`]) and the document has
     /// room for it; the next run of text carries the start.
@@ -166,12 +172,22 @@ impl DocxWalker {
             .peekable();
         let mut out = Vec::with_capacity(count + marks.len());
         let mut blocks = blocks.into_iter();
+        #[cfg(test)]
+        let mut steps = 0usize;
         for position in 0..=count {
+            #[cfg(test)]
+            {
+                steps += 1;
+            }
             if position > 0 {
                 out.extend(blocks.next());
             }
             let mut group = Vec::new();
             while let Some((_, kind)) = marks.next_if(|(len, _)| *len == position) {
+                #[cfg(test)]
+                {
+                    steps += 1;
+                }
                 group.push(kind);
             }
             // The last break of the group goes on the paragraph before it when that paragraph has none; the others and the
@@ -188,6 +204,8 @@ impl DocxWalker {
                 })
             }));
         }
+        #[cfg(test)]
+        SECTION_BREAK_STEPS.set(steps);
         self.blocks = out;
     }
 }
@@ -237,5 +255,25 @@ mod tests {
             "a watermark text past its bound is cut"
         );
         assert_eq!(rest, "<w:hdr></w:hdr>");
+    }
+
+    #[test]
+    fn apply_section_breaks_runs_in_a_single_linear_pass() {
+        let mut walker = super::DocxWalker::default();
+        let n_blocks = 2_000usize;
+        let n_marks = crate::rich_word_features::MAX_SECTION_BREAKS;
+        walker.blocks = (0..n_blocks)
+            .map(|_| super::RichBlock::Table(crate::RichTable::default()))
+            .collect();
+        walker.section_types = vec![Some(super::RichSectionBreak::Continuous); n_marks + 2];
+        walker.section_marks = (0..n_marks).map(|i| (i + 1, i)).collect();
+
+        super::SECTION_BREAK_STEPS.set(0);
+        walker.apply_section_breaks();
+        let steps = super::SECTION_BREAK_STEPS.get();
+
+        // Single pass visits each position (n_blocks + 1) and consumes each mark once (n_marks).
+        assert_eq!(steps, n_blocks + 1 + n_marks);
+        assert_eq!(walker.blocks.len(), n_blocks + n_marks);
     }
 }

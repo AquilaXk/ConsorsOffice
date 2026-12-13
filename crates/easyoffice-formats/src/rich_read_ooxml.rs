@@ -462,13 +462,16 @@ impl DocxWalker {
                     if let Some(cid) = comment_id {
                         self.comment_has_runs.insert(cid);
                     }
-                    self.text_budget.charge_run(0, "DOCX 텍스트 줄 바꿈")?;
+                    let link_len = self.link.as_deref().map_or(0, str::len);
+                    self.text_budget
+                        .charge_run(link_len, "DOCX 텍스트 줄 바꿈")?;
                     self.text_budget.charge(1, "DOCX 텍스트 줄 바꿈")?;
                     let bookmark_start = self.pending_bookmark_start.take();
                     if let Some(top) = self.paras.last_mut() {
                         top.runs.push(RichRun {
                             text: "\n".to_string(),
                             break_clear_all: true,
+                            link: self.link.clone(),
                             comment_id,
                             revision: self.revision_stack.last().cloned(),
                             field_code: self.field_code.clone(),

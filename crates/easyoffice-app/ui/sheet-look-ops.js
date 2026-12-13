@@ -183,11 +183,11 @@
 
     // The selected cells with `values` written by `{ textAlign, verticalAlign, wrap, textRotation, fontFamily, fontSize, fill, fontColor }`
     // in one step (the dialog), and `locks` `{ locked, hideFormula }` (PD-216), plus optional `mergeOp` ("merge"|"unmerge").
-    async function setLook(values, border, locks, mergeOp = null) {
+    async function setLook(values, border, locks, mergeOp = null, label = LABELS.align) {
       const lock = Object.keys(locks || {}).length > 0;
       const hasValues = Object.keys(values || {}).length > 0;
       let structureChanged = false;
-      const res = await format.editStyles(LABELS.align, (ctx) => {
+      const res = await format.editStyles(label, (ctx) => {
         if (mergeOp) {
           const mergeErr = applyMergeChange(ctx, mergeOp);
           if (mergeErr) return mergeErr;
@@ -386,7 +386,7 @@
       if (action === "wrap") return setKey(LABELS.wrap, "wrap", true);
       if (action === "toggle-cell-lock") {
         const nextLocked = protectStates().locked !== "1";
-        return setLook({}, null, { locked: nextLocked }, null);
+        return setLook({}, null, { locked: nextLocked }, null, LABELS.protect);
       }
       if (action === "font-size-up" || action === "font-size-down") return stepFontSize(action === "font-size-up" ? 1 : -1);
       if (action in BORDER_KINDS) return applyBorder(BORDER_KINDS[action]);

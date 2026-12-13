@@ -257,3 +257,115 @@ fn text_wrapping_break_exports_cleanly_across_odt_rtf_hwpx_pdf() {
         );
     }
 }
+
+#[test]
+fn docx_text_wrapping_break_preserves_hyperlink_and_non_newline_run_text() {
+    let ct = br#"<?xml version="1.0" encoding="UTF-8"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+</Types>"#;
+    let rels = br#"<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>"#;
+    let doc_rels = br#"<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rIdH1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.com/docs" TargetMode="External"/>
+</Relationships>"#;
+    let doc_xml = concat!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#,
+        r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>"#,
+        r#"<w:p><w:hyperlink r:id="rIdH1"><w:r><w:t>링크앞</w:t><w:br w:type="textWrapping" w:clear="all"/><w:t>링크뒤</w:t></w:r></w:hyperlink></w:p>"#,
+        r#"</w:body></w:document>"#
+    );
+    let bytes = ZipArchiveCodec::pack(&[
+        ("[Content_Types].xml".to_string(), ct.to_vec()),
+        ("_rels/.rels".to_string(), rels.to_vec()),
+        (
+            "word/_rels/document.xml.rels".to_string(),
+            doc_rels.to_vec(),
+        ),
+        ("word/document.xml".to_string(), doc_xml.as_bytes().to_vec()),
+    ])
+    .expect("pack docx with hyperlink clear-all break");
+
+    let decoded = UniversalFormatConverter::decode_rich(&bytes, Some("link-wrap.docx"))
+        .expect("decode link wrap docx");
+    let DecodedContent::Document(out) = decoded.content else {
+        panic!("expected document");
+    };
+    let RichBlock::Paragraph(p0) = &out.blocks[0] else {
+        panic!("expected paragraph 0");
+    };
+    assert_eq!(p0.runs.len(), 3, "runs: {:?}", p0.runs);
+    assert!(p0.runs[1].break_clear_all);
+    for (idx, run) in p0.runs.iter().enumerate() {
+        assert_eq!(
+            run.link.as_deref(),
+            Some("https://example.com/docs"),
+            "run {idx} must preserve hyperlink"
+        );
+    }
+
+    // Re-encoding must keep one continuous hyperlink around the break.
+    let reencoded = UniversalFormatConverter::encode_rich(&out, DocumentFormat::Docx, None)
+        .expect("reencode docx");
+    let entries =
+        ZipArchiveCodec::unpack(&reencoded, &ZipSecurityPolicy::default()).expect("unpack");
+    let xml = String::from_utf8_lossy(
+        &entries
+            .iter()
+            .find(|e| e.path == "word/document.xml")
+            .expect("document.xml")
+            .data,
+    );
+    assert_eq!(
+        xml.matches("<w:hyperlink ").count(),
+        1,
+        "hyperlink must stay continuous across clear-all break, got: {xml}"
+    );
+
+    // A RichRun carrying break_clear_all alongside text other than "\n" must not drop its text.
+    let mixed = RichDocument {
+        blocks: vec![RichBlock::Paragraph(RichParagraph {
+            runs: vec![
+                RichRun {
+                    text: "앞줄\n뒷줄".to_string(),
+                    break_clear_all: true,
+                    ..Default::default()
+                },
+                RichRun {
+                    text: "텍스트만".to_string(),
+                    break_clear_all: true,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        })],
+        ..Default::default()
+    };
+    let mixed_bytes =
+        UniversalFormatConverter::encode_rich(&mixed, DocumentFormat::Docx, None).expect("encode");
+    let mixed_decoded = UniversalFormatConverter::decode_rich(&mixed_bytes, Some("mixed.docx"))
+        .expect("decode mixed");
+    let DecodedContent::Document(mixed_out) = mixed_decoded.content else {
+        panic!("expected document");
+    };
+    let RichBlock::Paragraph(mp) = &mixed_out.blocks[0] else {
+        panic!("expected paragraph");
+    };
+    let joined: String = mp.runs.iter().map(|r| r.text.as_str()).collect();
+    assert!(
+        joined.contains("앞줄") && joined.contains("뒷줄") && joined.contains("텍스트만"),
+        "break_clear_all run text must not be swallowed, got: {joined:?} (runs: {:?})",
+        mp.runs
+    );
+    assert_eq!(
+        mp.runs.iter().filter(|r| r.break_clear_all).count(),
+        2,
+        "both clear-all breaks must survive roundtrip, got: {:?}",
+        mp.runs
+    );
+}

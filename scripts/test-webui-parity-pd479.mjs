@@ -702,3 +702,265 @@ test("Sheet: 고급 필터 계산 조건 E2E(상대·절대 참조, #DIV/0!, 보
   assert.equal($(h.document, "sheet-advfilter-status").textContent, "목록이 너무 큽니다");
   assert.ok(refsApi.refOf(1, 1) === "A1");
 });
+
+// ---- PD-480 reviewer regression tests (items 1-7) ------------------------------------------------
+
+test("PD-480 #1: 제한 문서(comments·readOnly·forms)에서 dispatchStudioIconCmd 경로로 메모 메뉴 4종이 정책대로 동작한다", async () => {
+  const h = await openDoc([p("첫 번째 문장"), p("두 번째 문장")]);
+  const notesApi = h.host.__EASYOFFICE_DOC_NOTES_API__;
+  const t0 = h.blocks[0].firstChild;
+  const t1 = h.blocks[1].firstChild;
+  notesApi.addComment("첫 메모", "작성자", "2026-12-13", { range: rangeOf(t0, 0, t0, 3) });
+  notesApi.addComment("둘째 메모", "작성자", "2026-12-13", { range: rangeOf(t1, 0, t1, 3) });
+  await flushAsyncTurns(4);
+
+  const showItem = studioItem(h.document, "comment-show");
+  const nextItem = studioItem(h.document, "comment-next");
+  const prevItem = studioItem(h.document, "comment-prev");
+  const delItem = studioItem(h.document, "comment-delete");
+  const fb = () => $(h.document, "status-command-feedback").textContent;
+
+  // comments restriction: show, prev, next, AND delete must all succeed through menu dispatch.
+  h.editor.dataset.eoProtection = "comments";
+  h.userClick(showItem);
+  await flushAsyncTurns(4);
+  assert.equal($(h.document, "doc-review-pane").hidden, true, "comment-show must toggle pane in comments mode");
+  h.userClick(showItem);
+  await flushAsyncTurns(4);
+  assert.equal($(h.document, "doc-review-pane").hidden, false);
+
+  h.selection.removeAllRanges();
+  h.userClick(nextItem);
+  await flushAsyncTurns(4);
+  assert.equal(fb(), "다음 메모");
+  h.userClick(nextItem);
+  await flushAsyncTurns(4);
+  assert.equal(fb(), "다음 메모");
+  h.userClick(prevItem);
+  await flushAsyncTurns(4);
+  assert.equal(fb(), "이전 메모");
+
+  h.userClick(delItem);
+  await flushAsyncTurns(4);
+  assert.equal(h.editor.querySelectorAll("span[data-eo-comment-id]").length, 1, "comment-delete must succeed in comments mode");
+
+  // Re-add second comment for readOnly/forms checks.
+  const t1Now = h.editor.querySelectorAll("p")[1].firstChild;
+  notesApi.addComment("재추가 메모", "작성자", "2026-12-13", { range: rangeOf(t1Now, 0, t1Now, 3) });
+  await flushAsyncTurns(4);
+  assert.equal(h.editor.querySelectorAll("span[data-eo-comment-id]").length, 2);
+
+  // readOnly and forms restrictions: navigation & show allowed, delete blocked.
+  for (const mode of ["readOnly", "forms"]) {
+    h.editor.dataset.eoProtection = mode;
+    h.selection.removeAllRanges();
+    h.userClick(nextItem);
+    await flushAsyncTurns(4);
+    assert.equal(fb(), "다음 메모", `comment-next must work in ${mode} mode`);
+    h.userClick(showItem);
+    await flushAsyncTurns(4);
+    assert.equal($(h.document, "doc-review-pane").hidden, true, `comment-show must toggle in ${mode} mode`);
+    h.userClick(showItem);
+    await flushAsyncTurns(4);
+    assert.equal($(h.document, "doc-review-pane").hidden, false);
+
+    h.userClick(delItem);
+    await flushAsyncTurns(4);
+    assert.equal(h.editor.querySelectorAll("span[data-eo-comment-id]").length, 2, `comment-delete must be blocked in ${mode} mode`);
+    assert.equal(fb(), "편집 제한이 적용된 문서입니다");
+  }
+  delete h.editor.dataset.eoProtection;
+});
+
+test("PD-480 #2: 편집 ▸ 삭제가 비워진 문단에 <br>을 보충해 저장 손실을 막고 #doc-editor 바깥 endContainer를 Fail-Closed 거부한다", async () => {
+  const h = await openDoc([p("가나다"), p("마바사")], "pages");
+  const editDelete = h.document.querySelector('.md-item[data-kinds~="PAGES"][data-studio-menu-cmd="edit-delete"]');
+
+  // Delete all text inside first paragraph only -> <br> must be inserted so collectDocBlocks keeps 2 paragraphs.
+  const t0 = h.blocks[0].firstChild;
+  h.selection.removeAllRanges();
+  h.selection.addRange(rangeOf(t0, 0, t0, 3));
+  h.userClick(editDelete);
+  await flushAsyncTurns(4);
+
+  const ps = [...h.editor.querySelectorAll("p")];
+  assert.equal(ps.length, 2);
+  assert.ok(ps[0].querySelector("br"), "emptied paragraph must contain <br>");
+  const saved = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
+  assert.equal(saved.length, 2, `collectDocBlocks must preserve emptied blank paragraph, got ${JSON.stringify(saved)}`);
+  assert.equal(saved[1].runs.map((r) => r.text).join(""), "마바사");
+
+  // Range whose endContainer lies outside #doc-editor must be rejected Fail-Closed.
+  const outside = h.document.createElement("p");
+  outside.textContent = "바깥텍스트";
+  h.document.body.appendChild(outside);
+  const t1 = ps[1].firstChild;
+  h.selection.removeAllRanges();
+  h.selection.addRange(rangeOf(t1, 0, outside.firstChild, 3));
+  h.userClick(editDelete);
+  await flushAsyncTurns(4);
+  assert.equal(ps[1].textContent, "마바사", "in-editor paragraph must stay untouched when endContainer is outside #doc-editor");
+  assert.equal(outside.textContent, "바깥텍스트", "outside node must stay untouched");
+  outside.remove();
+});
+
+test("PD-480 #3: 탐색 창 결과 검색이 표 셀 텍스트를 찾고 머리글/바닥글·주석·메모는 제외한다", async () => {
+  const h = await openDoc([]);
+  const pBody = h.document.createElement("p");
+  pBody.textContent = "본문 키워드";
+  const tbl = h.document.createElement("table");
+  tbl.className = "doc-inline-table";
+  const tbody = h.document.createElement("tbody");
+  const tr = h.document.createElement("tr");
+  const td = h.document.createElement("td");
+  td.textContent = "표셀 키워드";
+  tr.appendChild(td);
+  tbody.appendChild(tr);
+  tbl.appendChild(tbody);
+  const hdr = h.document.createElement("section");
+  hdr.dataset.eoHf = "header";
+  const hdrP = h.document.createElement("p");
+  hdrP.textContent = "머리글 키워드";
+  hdr.appendChild(hdrP);
+  const ftr = h.document.createElement("section");
+  ftr.dataset.eoHf = "footer";
+  const ftrP = h.document.createElement("p");
+  ftrP.textContent = "바닥글 키워드";
+  ftr.appendChild(ftrP);
+  const notes = h.document.createElement("section");
+  notes.dataset.eoNotes = "footnote";
+  const noteP = h.document.createElement("p");
+  noteP.textContent = "각주 키워드";
+  notes.appendChild(noteP);
+  const comments = h.document.createElement("section");
+  comments.dataset.eoComments = "";
+  const cArt = h.document.createElement("article");
+  cArt.textContent = "메모 키워드";
+  comments.appendChild(cArt);
+  h.editor.replaceChildren(pBody, tbl, hdr, ftr, notes, comments);
+
+  h.userClick(studioItem(h.document, "view-outline"));
+  await flushAsyncTurns(4);
+  $(h.document, "doc-nav-tab-results").click();
+  const input = $(h.document, "doc-nav-search-input");
+  input.value = "키워드";
+  input.dispatchEvent({ type: "input", target: input });
+  assert.equal($(h.document, "doc-nav-search-count").textContent, "2개 결과");
+  const labels = [...$(h.document, "doc-nav-search-list").querySelectorAll(".outline-item")].map((el) => el.textContent);
+  assert.deepEqual(labels, ["본문 키워드", "표셀 키워드"]);
+});
+
+test("PD-480 #4: collectSortableParagraphs가 startContainer===root이고 endContainer!==root일 때 끝 경계(endOffset=0 포함)까지만 정렬한다", async () => {
+  const h = await openDoc([p("다"), p("가"), p("라"), p("나")]);
+  // Range starts at root offset 0 and ends inside p1 -> only [p0, p1] must sort; p2, p3 stay fixed.
+  h.selection.removeAllRanges();
+  h.selection.addRange(rangeOf(h.editor, 0, h.blocks[1].firstChild, 1));
+  h.userClick(studioItem(h.document, "data-sort"));
+  await flushAsyncTurns(6);
+  const afterMid = [...h.editor.querySelectorAll("p")].map((el) => el.textContent);
+  assert.deepEqual(afterMid.slice(2), ["라", "나"], `tail paragraphs must stay untouched, got ${JSON.stringify(afterMid)}`);
+
+  // Reset and test endOffset===0 at p2 start -> only [p0, p1] must sort; p2 ("라") and p3 ("나") stay fixed.
+  const q = ["다", "가", "라", "나"].map((t) => {
+    const el = h.document.createElement("p");
+    el.textContent = t;
+    return el;
+  });
+  h.editor.replaceChildren(...q);
+  h.selection.removeAllRanges();
+  h.selection.addRange(rangeOf(h.editor, 0, q[2].firstChild, 0));
+  h.userClick(studioItem(h.document, "data-sort"));
+  await flushAsyncTurns(6);
+  const afterZero = [...h.editor.querySelectorAll("p")].map((el) => el.textContent);
+  assert.deepEqual(afterZero.slice(2), ["라", "나"], `paragraph at endOffset=0 must stay untouched, got ${JSON.stringify(afterZero)}`);
+  assert.deepEqual([...afterZero.slice(0, 2)].sort((a, b) => a.localeCompare(b, "ko")), ["가", "다"]);
+});
+
+test("PD-480 #5: preserveDeckMeta가 덱 메타 이관 후 이전 첫 슬라이드에서 메타 키를 제거해 왕복 이동 시 옛 메타가 되살아나지 않는다", async () => {
+  const h = await openSlide();
+  const runAct = (name) => h.host.__EASYOFFICE_SLIDE_RUN_ACT__(name);
+  const deck = () => h.host.__EASYOFFICE_MODULE_FIND_HOOKS__.getSlideDeck();
+
+  deck()[0].title = "슬라이드1";
+  deck()[0].section = { id: "sec-1", name: "도입" };
+  deck()[0].deckSize = { w: 960, h: 540 };
+  deck()[0].showLoop = true;
+  deck()[0].aspect = "16:9";
+  deck()[0].customShows = [{ name: "구쇼", slides: [0] }];
+  deck().push({ title: "슬라이드2", subtitle: "", section: { id: "sec-2", name: "본론" }, elements: [] });
+  h.host.__EASYOFFICE_MODULE_FIND_HOOKS__.switchSlide(0);
+  await flushAsyncTurns(4);
+
+  // Move section 1 down -> 슬라이드2 becomes deck[0], old slide 0 loses deck meta keys.
+  assert.equal(runAct("section-move-down"), true);
+  await flushAsyncTurns(4);
+  assert.equal(deck()[0].title, "슬라이드2");
+  assert.deepEqual(deck()[0].deckSize, { w: 960, h: 540 });
+  assert.equal(deck()[0].showLoop, true);
+  assert.equal(deck()[1].deckSize, undefined, "old first slide must not retain stale deckSize");
+  assert.equal(deck()[1].showLoop, undefined, "old first slide must not retain stale showLoop");
+  assert.equal(deck()[1].customShows, undefined, "old first slide must not retain stale customShows");
+
+  // Update deck metadata on new deck[0].
+  deck()[0].deckSize = { w: 1280, h: 720 };
+  delete deck()[0].showLoop;
+  deck()[0].aspect = "4:3";
+
+  // Move section 1 back to top -> updated metadata must travel to 슬라이드1 without resurrecting old values.
+  assert.equal(runAct("section-move-up"), true);
+  await flushAsyncTurns(4);
+  assert.equal(deck()[0].title, "슬라이드1");
+  assert.deepEqual(deck()[0].deckSize, { w: 1280, h: 720 });
+  assert.equal(deck()[0].showLoop, undefined, "deleted showLoop must not resurrect");
+  assert.equal(deck()[0].aspect, "4:3");
+  assert.equal(deck()[1].deckSize, undefined, "previous deck[0] must be cleaned after move back");
+});
+
+test("PD-480 #6: Slide 글꼴 대화상자가 런에만 있는 strike·spc를 반영해 취소선 해제와 표준 간격 복원이 동작한다", async () => {
+  const h = await openSlide();
+  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  canvas.addElement({
+    kind: "textbox",
+    x: 60,
+    y: 60,
+    w: 300,
+    h: 60,
+    text: "런 전용 서식",
+    strike: false,
+    spc: 0,
+    paragraphs: [{ runs: [{ text: "런 전용 서식", strike: true, spc: 200 }] }],
+  });
+  const id = canvas.getElements()[0].id;
+  canvas.selectElement(id);
+  assert.equal(h.host.__EASYOFFICE_SLIDE_RUN_ACT__("font-dialog"), true);
+  await flushAsyncTurns(4);
+
+  assert.equal($(h.document, "doc-font-strike").checked, true, "dialog must reflect run-level strike=true");
+  assert.equal($(h.document, "doc-font-spacing-kind").value, "expanded", "dialog must reflect run-level spc=200");
+  assert.equal($(h.document, "doc-font-spacing-value").value, "2");
+
+  // Clear strikethrough and reset spacing to normal.
+  $(h.document, "doc-font-strike").checked = false;
+  $(h.document, "doc-font-strike").dispatchEvent({ type: "change" });
+  $(h.document, "doc-font-spacing-kind").value = "normal";
+  $(h.document, "doc-font-spacing-kind").dispatchEvent({ type: "change" });
+  $(h.document, "btn-doc-font-apply").dispatchEvent({ type: "click" });
+  await flushAsyncTurns(4);
+
+  const el = canvas.getElements().find((e) => e.id === id);
+  assert.equal(Boolean(el.strike), false);
+  assert.equal(el.spc ?? 0, 0);
+  assert.equal(el.paragraphs[0].runs[0].strike, false, "run-level strike must clear");
+  assert.equal(el.paragraphs[0].runs[0].spc, 0, "run-level spc must reset to 0");
+});
+
+test("PD-480 #7: Sheet 독립 서식 ▸ 셀 잠금 토글이 맞춤 대신 셀 보호 라벨로 피드백을 기록한다", async () => {
+  const h = await openSheet();
+  const lockItem = h.document.querySelector('.md-item[data-sheet-act="toggle-cell-lock"]');
+  assert.ok(lockItem);
+  h.userClick(lockItem);
+  await flushAsyncTurns(8);
+  const fb = $(h.document, "status-command-feedback").textContent;
+  assert.ok(fb.includes("셀 보호"), `expected feedback containing '셀 보호', got ${JSON.stringify(fb)}`);
+  assert.ok(!fb.includes("맞춤"), `feedback must not use '맞춤', got ${JSON.stringify(fb)}`);
+});

@@ -154,6 +154,74 @@
     return cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c));
   }
 
+  function buildCodeBlockNode(document, lang, codeText, options) {
+    const wrap = document.createElement("div");
+    wrap.className = "eo-copilot-code-block";
+
+    const head = document.createElement("div");
+    head.className = "eo-copilot-code-head";
+
+    const langEl = document.createElement("span");
+    langEl.className = "eo-copilot-code-lang";
+    langEl.textContent = lang || "코드";
+    head.appendChild(langEl);
+
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.className = "eo-copilot-code-copy";
+    copyBtn.setAttribute("aria-label", "코드 복사");
+    copyBtn.title = "복사";
+
+    const iconHost = document.createElement("span");
+    iconHost.className = "eo-copilot-code-copy-icon";
+    iconHost.setAttribute("aria-hidden", "true");
+    if (host.__EASYOFFICE_ICONS__?.setIcon) {
+      host.__EASYOFFICE_ICONS__.setIcon(document, iconHost, "copy");
+    }
+    const labelEl = document.createElement("span");
+    labelEl.className = "eo-copilot-code-copy-label";
+    labelEl.textContent = "복사";
+    copyBtn.appendChild(iconHost);
+    copyBtn.appendChild(labelEl);
+
+    let resetTimer = null;
+    copyBtn.addEventListener("click", () => {
+      const clipboard = document.defaultView?.navigator?.clipboard;
+      if (!clipboard || typeof clipboard.writeText !== "function") {
+        options?.onNotify?.("복사하지 못했습니다");
+        return;
+      }
+      Promise.resolve(clipboard.writeText(codeText)).then(
+        () => {
+          labelEl.textContent = "복사됨";
+          copyBtn.dataset.copied = "true";
+          options?.onNotify?.("복사했습니다");
+          if (resetTimer) clearTimeout(resetTimer);
+          resetTimer = setTimeout(() => {
+            labelEl.textContent = "복사";
+            delete copyBtn.dataset.copied;
+            resetTimer = null;
+          }, 1500);
+        },
+        () => {
+          options?.onNotify?.("복사하지 못했습니다");
+        },
+      );
+    });
+    head.appendChild(copyBtn);
+    wrap.appendChild(head);
+
+    const pre = document.createElement("pre");
+    pre.className = "eo-copilot-md-pre";
+    const code = document.createElement("code");
+    code.className = "eo-copilot-md-code";
+    if (lang) code.dataset.lang = lang;
+    code.textContent = codeText;
+    pre.appendChild(code);
+    wrap.appendChild(pre);
+    return wrap;
+  }
+
   function buildTableNode(document, headerCells, bodyRows, options) {
     const wrap = document.createElement("div");
     wrap.className = "eo-copilot-md-table-wrap";
@@ -237,14 +305,7 @@
           i += 1;
         }
         if (i < lines.length) i += 1;
-        const pre = document.createElement("pre");
-        pre.className = "eo-copilot-md-pre";
-        const code = document.createElement("code");
-        code.className = "eo-copilot-md-code";
-        if (lang) code.dataset.lang = lang;
-        code.textContent = codeLines.join("\n");
-        pre.appendChild(code);
-        container.appendChild(pre);
+        container.appendChild(buildCodeBlockNode(document, lang, codeLines.join("\n"), options));
         continue;
       }
 

@@ -323,15 +323,215 @@
   }
 }
 
+/* ── 세션 문맥·캐시·비용 미터 (PD-478) ── */
+.eo-copilot-usage-meter {
+  box-sizing: border-box;
+  padding: var(--copilot-u-1) var(--copilot-u-3_5);
+  border-bottom: 1px solid var(--copilot-composer-border);
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--copilot-muted-foreground);
+  background: var(--copilot-background);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 0;
+}
+
+.eo-copilot-usage-meter[hidden] {
+  display: none;
+}
+
+.eo-copilot-body-wrap {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
 /* ── 뷰포트(원본 `aui_thread-viewport`: flex-col, 스크롤, scroll-smooth; 안쪽 px-4 pt-4) ── */
 .eo-copilot-body {
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
+  min-width: 0;
   min-height: 0;
   overflow-y: auto;
   padding: var(--copilot-u-4) var(--copilot-u-4) 0;
   background: var(--copilot-background);
+}
+
+.eo-copilot-body-wrap.has-turn-rail > .eo-copilot-body {
+  padding-inline-start: var(--copilot-u-7);
+}
+
+/* ── 긴 대화 타임라인 레일(PD-478, 참조 구현: timeline.js) ── */
+.eo-copilot-turn-rail {
+  position: absolute;
+  inset-block: var(--copilot-u-2);
+  inset-inline-start: var(--copilot-u-0_5);
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  width: var(--copilot-u-6);
+}
+
+.eo-copilot-turn-rail[hidden] {
+  display: none;
+}
+
+.eo-copilot-turn-marks {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-height: 100%;
+  width: 100%;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.eo-copilot-turn-mark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: var(--copilot-u-6);
+  height: var(--copilot-u-2_5);
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: var(--copilot-radius-sm);
+  cursor: pointer;
+}
+
+.eo-copilot-turn-mark::before {
+  content: "";
+  width: var(--copilot-u-1_5);
+  height: var(--copilot-u-1_5);
+  border-radius: var(--copilot-pill-radius);
+  background: var(--copilot-muted-foreground);
+  opacity: 0.4;
+  transition: background-color var(--copilot-duration) var(--copilot-ease), opacity var(--copilot-duration) var(--copilot-ease), transform var(--copilot-duration) var(--copilot-ease);
+}
+
+.eo-copilot-turn-mark.is-group {
+  height: var(--copilot-u-4);
+}
+
+.eo-copilot-turn-mark.is-group::before {
+  width: var(--copilot-u-1);
+  height: var(--copilot-u-3);
+}
+
+.eo-copilot-turn-mark:hover::before,
+.eo-copilot-turn-mark:focus-visible::before {
+  opacity: 0.85;
+  background: var(--copilot-foreground);
+}
+
+.eo-copilot-turn-mark[aria-current="step"]::before {
+  opacity: 1;
+  background: var(--copilot-foreground);
+  transform: scale(1.2);
+}
+
+.eo-copilot-turn-mark:focus-visible {
+  outline: none;
+  box-shadow: var(--copilot-focus-shadow);
+}
+
+.eo-copilot-turn-preview {
+  --copilot-preview-top: 0px;
+  --copilot-preview-left: 0px;
+  --copilot-preview-width: var(--copilot-u-72);
+  --copilot-preview-max-h: var(--copilot-list-max-height);
+  position: fixed;
+  top: var(--copilot-preview-top);
+  left: var(--copilot-preview-left);
+  width: var(--copilot-preview-width);
+  max-height: var(--copilot-preview-max-h);
+  z-index: 330;
+  display: flex;
+  flex-direction: column;
+  gap: var(--copilot-u-1_5);
+  box-sizing: border-box;
+  padding: var(--copilot-u-2_5) var(--copilot-u-3);
+  background: var(--copilot-popover);
+  color: var(--copilot-foreground);
+  border: 1px solid var(--copilot-border);
+  border-radius: var(--copilot-radius-lg);
+  box-shadow: var(--copilot-menu-shadow);
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+}
+
+.eo-copilot-turn-preview[hidden] {
+  display: none;
+}
+
+.eo-copilot-turn-title {
+  font-weight: 600;
+  color: var(--copilot-foreground);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.eo-copilot-turn-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--copilot-u-1) var(--copilot-u-3);
+  color: var(--copilot-muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.eo-copilot-turn-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--copilot-u-0_5);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.eo-copilot-turn-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--copilot-u-2);
+  width: 100%;
+  padding: var(--copilot-u-1) var(--copilot-u-1_5);
+  font-family: var(--font-family-ui);
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+  text-align: left;
+  color: var(--copilot-foreground);
+  background: transparent;
+  border: 0;
+  border-radius: var(--copilot-radius-sm);
+  cursor: pointer;
+}
+
+.eo-copilot-turn-row:hover,
+.eo-copilot-turn-row:focus-visible {
+  background: var(--copilot-accent);
+  outline: none;
+}
+
+.eo-copilot-turn-time {
+  color: var(--copilot-muted-foreground);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.eo-copilot-turn-excerpt {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -700,7 +900,8 @@
   .eo-copilot-steps-toggle,
   .eo-copilot-icon-btn,
   .eo-copilot-meta-btn,
-  .eo-copilot-example-btn {
+  .eo-copilot-example-btn,
+  .eo-copilot-turn-mark::before {
     transition: none;
   }
 
@@ -1597,6 +1798,68 @@ del.eo-copilot-del {
   border-radius: var(--copilot-radius-md);
 }
 
+.eo-copilot-code-block {
+  margin: var(--copilot-u-3) 0;
+  background: var(--copilot-code-bg);
+  border: 1px solid var(--copilot-code-border);
+  border-radius: var(--copilot-radius-xl);
+  overflow: hidden;
+}
+
+.eo-copilot-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--copilot-u-2);
+  padding: var(--copilot-u-1_5) var(--copilot-u-3);
+  border-bottom: 1px solid var(--copilot-code-border);
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+  color: var(--copilot-muted-foreground);
+}
+
+.eo-copilot-code-lang {
+  font-family: var(--font-mono);
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+  color: var(--copilot-muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.eo-copilot-code-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--copilot-u-1);
+  padding: var(--copilot-u-0_5) var(--copilot-u-1_5);
+  font-family: var(--font-family-ui);
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+  color: var(--copilot-muted-foreground);
+  background: transparent;
+  border: 0;
+  border-radius: var(--copilot-radius-sm);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.eo-copilot-code-copy .eo-icon {
+  width: var(--copilot-u-3);
+  height: var(--copilot-u-3);
+}
+
+.eo-copilot-code-copy:hover,
+.eo-copilot-code-copy:focus-visible {
+  background: var(--copilot-accent);
+  color: var(--copilot-foreground);
+  outline: none;
+}
+
+.eo-copilot-code-copy[data-copied="true"] {
+  color: var(--copilot-foreground);
+}
+
 .eo-copilot-md-pre {
   margin: var(--copilot-u-3) 0;
   padding: var(--copilot-u-3_5);
@@ -1607,6 +1870,150 @@ del.eo-copilot-del {
   background: var(--copilot-code-bg);
   border: 1px solid var(--copilot-code-border);
   border-radius: var(--copilot-radius-xl);
+}
+
+.eo-copilot-code-block > .eo-copilot-md-pre {
+  margin: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+/* ── 후속 메시지 대기열 및 다음 질문 예측 칩 (PD-478) ── */
+.eo-copilot-queue-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--copilot-u-1);
+  padding: var(--copilot-u-2) var(--copilot-u-2_5);
+  background: var(--copilot-composer-bg);
+  border: 1px dashed var(--copilot-composer-border);
+  border-radius: var(--copilot-radius-lg);
+}
+
+.eo-copilot-queue-row[hidden] {
+  display: none;
+}
+
+.eo-copilot-queue-head {
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+  font-weight: 500;
+  color: var(--copilot-muted-foreground);
+}
+
+.eo-copilot-queue-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--copilot-u-1);
+}
+
+.eo-copilot-queue-item {
+  display: flex;
+  align-items: center;
+  gap: var(--copilot-u-1_5);
+  min-width: 0;
+}
+
+.eo-copilot-queue-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--copilot-u-4);
+  height: var(--copilot-u-4);
+  border-radius: var(--copilot-pill-radius);
+  background: var(--copilot-muted);
+  font-size: var(--copilot-font-xs);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--copilot-muted-foreground);
+  flex-shrink: 0;
+}
+
+.eo-copilot-queue-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+  color: var(--copilot-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.eo-copilot-queue-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--copilot-u-5);
+  height: var(--copilot-u-5);
+  padding: 0;
+  color: var(--copilot-muted-foreground);
+  background: transparent;
+  border: 0;
+  border-radius: var(--copilot-radius-sm);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.eo-copilot-queue-remove .eo-icon {
+  width: var(--copilot-u-3);
+  height: var(--copilot-u-3);
+}
+
+.eo-copilot-queue-remove:hover,
+.eo-copilot-queue-remove:focus-visible {
+  background: var(--copilot-accent);
+  color: var(--copilot-foreground);
+  outline: none;
+}
+
+.eo-copilot-next-question {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--copilot-u-2);
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--copilot-u-1_5) var(--copilot-u-2_5);
+  font-family: var(--font-family-ui);
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+  text-align: left;
+  color: var(--copilot-muted-foreground);
+  background: var(--copilot-composer-bg);
+  border: 1px solid var(--copilot-composer-border);
+  border-radius: var(--copilot-radius-md);
+  cursor: pointer;
+}
+
+.eo-copilot-next-question[hidden] {
+  display: none;
+}
+
+.eo-copilot-next-question:hover,
+.eo-copilot-next-question:focus-visible {
+  background: var(--copilot-accent);
+  color: var(--copilot-foreground);
+  outline: none;
+}
+
+.eo-copilot-next-question-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.eo-copilot-next-question-kbd {
+  flex-shrink: 0;
+  padding: 0 var(--copilot-u-1);
+  font-family: var(--font-mono);
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+  border: 1px solid var(--copilot-border);
+  border-radius: var(--copilot-radius-sm);
+  color: var(--copilot-muted-foreground);
 }
 
 .eo-copilot-md-link {

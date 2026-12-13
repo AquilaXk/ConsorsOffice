@@ -70,6 +70,7 @@ pub(crate) fn handle_copilot_ipc_entries(
         "copilot_list_models" => handle_list_models(entries, llm),
         "copilot_run" => handle_run(entries, host),
         "copilot_compact_summary" => compact_summary::handle_compact_summary(entries, host),
+        "copilot_suggest_next" => compact_summary::handle_suggest_next(entries, host),
         "copilot_cancel" => handle_cancel(entries),
         other => Err(EasyOfficeError::InvalidArgument(format!(
             "지원하지 않는 코파일럿 액션입니다: {other}"

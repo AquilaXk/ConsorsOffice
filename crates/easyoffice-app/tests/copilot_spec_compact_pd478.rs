@@ -267,3 +267,56 @@ fn compact_summary_action_redacts_pii_omits_tools_and_enforces_bounds() {
         "{err:?}"
     );
 }
+
+#[test]
+fn suggest_next_action_redacts_pii_strips_quotes_and_enforces_bounds() {
+    let cb = |req: &CopilotLlmRequest| -> Result<String, WireTransportError> {
+        assert!(req.body_json.contains("[PII_EMAIL_1]"), "{}", req.body_json);
+        assert!(!req.body_json.contains("bob@example.com"));
+        assert!(!req.body_json.contains(r#""tools""#));
+        Ok(r#"{"choices":[{"message":{"content":"\"[PII_EMAIL_1] 일정도 정리할까요?\"\n둘째 줄 무시"}}]}"#.to_string())
+    };
+    let req = r#"{
+        "action":"copilot_suggest_next",
+        "history":[
+            {"role":"user","text":"bob@example.com 보고서 검토해 주세요"},
+            {"role":"assistant","text":"검토 완료했습니다."}
+        ],
+        "provider":{"kind":"openai","baseUrl":"https://api.openai.com/v1","model":"gpt-4o","apiKey":"sk-1"}
+    }"#;
+    let raw = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+        "run_smart_assistant",
+        req,
+        "",
+        ShellWriters {
+            llm: Some(&cb),
+            ..ShellWriters::default()
+        },
+    )
+    .unwrap();
+    let obj = parse_obj(&raw);
+    assert_eq!(
+        StrictJsonValue::get_str(&obj, "suggestion"),
+        Some("bob@example.com 일정도 정리할까요?")
+    );
+
+    // Exceeding 6 history items fails closed
+    let too_many: Vec<String> = (0..7)
+        .map(|i| format!(r#"{{"role":"user","text":"q {i}"}}"#))
+        .collect();
+    let over_req = format!(
+        r#"{{"action":"copilot_suggest_next","history":[{}],"provider":{{"kind":"openai","baseUrl":"https://api.openai.com/v1","model":"gpt-4o","apiKey":"sk-1"}}}}"#,
+        too_many.join(",")
+    );
+    let err = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+        "run_smart_assistant",
+        &over_req,
+        "",
+        ShellWriters {
+            llm: Some(&cb),
+            ..ShellWriters::default()
+        },
+    )
+    .unwrap_err();
+    assert!(matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)));
+}

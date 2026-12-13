@@ -1,0 +1,215 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
+import { REDUCED_MOTION } from "./test-support/copilot-accept.mjs";
+
+async function openPanel({ run, suggest } = {}) {
+  const seen = [];
+  const copied = [];
+  const harness = await createWorkspaceHarness({
+    search: "?module=DOC&win=w-copilot-batch3",
+    matchMedia: REDUCED_MOTION,
+    clipboard: { writeText: async (text) => { copied.push(text); } },
+    testIpc: async (command, payload) => {
+      if (command === "run_smart_assistant") {
+        const parsed = JSON.parse(payload);
+        seen.push(parsed);
+        if (parsed.action === "copilot_run") return run(parsed, seen);
+        if (parsed.action === "copilot_suggest_next") return suggest ? suggest(parsed, seen) : { status: "ok", suggestion: "" };
+      }
+      const cat = harness.sandbox.__EASYOFFICE_RIBBON_CATALOG__;
+      const offline = harness.sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+        getActiveModule: () => "DOC",
+        ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
+        ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
+        contextualToolBadges: cat.CONTEXTUAL_TOOL_BADGES,
+        moduleSpecs: cat.MODULE_SPECS,
+        localRibbonState: cat.createDefaultRibbonState(),
+      });
+      return offline[command](payload);
+    },
+  });
+  const { document, userClick } = harness;
+  await flushAsyncTurns(12);
+  userClick(document.getElementById("btn-copilot-toggle"));
+  userClick(document.getElementById("btn-copilot-model"));
+  const ollama = Array.from(document.getElementById("copilot-model-menu").querySelectorAll('button[role="menuitemradio"]')).find((b) => b.dataset.quickKind === "ollama");
+  userClick(ollama);
+  await flushAsyncTurns(6);
+  const input = document.getElementById("copilot-input");
+  const send = async (text, turns = 12) => {
+    input.value = text;
+    input.dispatchEvent({ type: "input", target: input });
+    userClick(document.getElementById("btn-copilot-send"));
+    await flushAsyncTurns(turns);
+  };
+  return { ...harness, input, send, seen, copied };
+}
+
+test("code block renders language label and copy button with pure DOM and copies raw code", async () => {
+  const { document, userClick, send, copied } = await openPanel({
+    run: () => ({
+      status: "ok",
+      mode: "ask",
+      reply: "예제입니다.\n\n```python\ndef add(a, b):\n    return a + b\n```",
+      operations: [],
+      locations: [],
+    }),
+  });
+  await send("파이썬 예제 보여 줘");
+  const block = document.querySelector("#copilot-thread .eo-copilot-code-block");
+  assert.ok(block, "code block wrapper exists");
+  assert.equal(block.querySelector(".eo-copilot-code-lang").textContent, "python");
+  const copyBtn = block.querySelector(".eo-copilot-code-copy");
+  assert.ok(copyBtn, "copy button exists");
+  userClick(copyBtn);
+  await flushAsyncTurns(4);
+  assert.deepEqual(copied, ["def add(a, b):\n    return a + b"]);
+  assert.equal(copyBtn.dataset.copied, "true");
+});
+
+test("follow-up queue caps at 3 items while running, allows removal, and drains automatically after completion", async () => {
+  let releaseFirst;
+  const firstPromise = new Promise((resolve) => { releaseFirst = resolve; });
+  let runCount = 0;
+  const promptsSeen = [];
+  const { document, input, userClick } = await openPanel({
+    run: (req) => {
+      runCount += 1;
+      promptsSeen.push(req.prompt);
+      if (runCount === 1) return firstPromise;
+      return { status: "ok", mode: "ask", reply: `답변 ${runCount}`, operations: [], locations: [] };
+    },
+  });
+
+  // Start first turn (stays running)
+  input.value = "첫 질문";
+  input.dispatchEvent({ type: "input", target: input });
+  userClick(document.getElementById("btn-copilot-send"));
+  await flushAsyncTurns(4);
+
+  const pressEnter = (text) => {
+    input.value = text;
+    input.dispatchEvent({ type: "input", target: input });
+    input.dispatchEvent({ type: "keydown", key: "Enter", shiftKey: false, preventDefault() {} });
+  };
+
+  pressEnter("후속 1");
+  pressEnter("후속 2");
+  pressEnter("후속 3");
+  pressEnter("초과 4");
+
+  const queueRow = document.getElementById("copilot-queue-row");
+  assert.equal(queueRow.hidden, false, "queue strip visible");
+  assert.equal(queueRow.querySelectorAll(".eo-copilot-queue-item").length, 3, "capped at 3 items");
+  assert.equal(input.value, "초과 4", "4th message kept in input when queue is full");
+
+  // Remove 2nd queued item ("후속 2")
+  const removeBtns = queueRow.querySelectorAll(".eo-copilot-queue-remove");
+  userClick(removeBtns[1]);
+  assert.equal(queueRow.querySelectorAll(".eo-copilot-queue-item").length, 2);
+
+  // Release first turn -> drains "후속 1" then "후속 3"
+  releaseFirst({ status: "ok", mode: "ask", reply: "답변 1", operations: [], locations: [] });
+  await flushAsyncTurns(30);
+
+  assert.deepEqual(promptsSeen, ["첫 질문", "후속 1", "후속 3"]);
+  assert.equal(queueRow.hidden, true, "queue strip hides after draining");
+});
+
+test("session usage meter shows context tokens, cache rate, and cost, and clears on 새 대화", async () => {
+  const { document, userClick, send } = await openPanel({
+    run: () => ({
+      status: "ok",
+      mode: "ask",
+      reply: "요약 완료",
+      operations: [],
+      locations: [],
+      usage: {
+        inputTokens: 12000,
+        outputTokens: 400,
+        cachedTokens: 6000,
+        cacheWriteTokens: 0,
+        reasoningTokens: 0,
+        costNanoUsd: 15000000,
+      },
+    }),
+  });
+  const meter = document.getElementById("copilot-usage-meter");
+  assert.equal(meter.hidden, true, "meter starts hidden");
+
+  await send("요약해 줘");
+  assert.equal(meter.hidden, false, "meter shows after usage recorded");
+  assert.match(meter.textContent, /문맥 12\.4K/);
+  assert.match(meter.textContent, /캐시 50%/);
+  assert.match(meter.textContent, /\$0\.015/);
+
+  userClick(document.getElementById("btn-copilot-new"));
+  assert.equal(meter.hidden, true, "meter resets and hides on new chat");
+});
+
+test("long conversation timeline rail hides for 1 turn, renders marks for 2+ turns, and supports WAI-ARIA keyboard nav", async () => {
+  const { document, send } = await openPanel({
+    run: () => ({ status: "ok", mode: "ask", reply: "답변", operations: [], locations: [] }),
+  });
+  const rail = document.getElementById("copilot-turn-rail");
+  assert.ok(rail, "timeline rail exists");
+  assert.equal(rail.hidden, true, "hidden with 0 turns");
+
+  await send("첫 번째 질문");
+  assert.equal(rail.hidden, true, "still hidden with 1 turn");
+
+  await send("두 번째 질문");
+  await send("세 번째 질문");
+  assert.equal(rail.hidden, false, "visible with 3 turns");
+  const marks = rail.querySelectorAll(".eo-copilot-turn-mark");
+  assert.equal(marks.length, 3);
+  assert.equal(marks[2].getAttribute("aria-current"), "step");
+  assert.equal(marks[2].tabIndex, 0);
+  assert.equal(marks[0].tabIndex, -1);
+
+  // Focusing mark opens preview; Escape dismisses preview
+  marks[0].dispatchEvent({ type: "focus", target: marks[0] });
+  const preview = document.getElementById("copilot-turn-preview");
+  assert.equal(preview.hidden, false, "preview opens on focus");
+  assert.equal(marks[0].getAttribute("aria-expanded"), "true");
+
+  document.dispatchEvent({ type: "keydown", key: "Escape", preventDefault() {}, stopImmediatePropagation() {} });
+  assert.equal(preview.hidden, true, "Escape dismisses preview");
+  assert.equal(marks[0].getAttribute("aria-expanded"), "false");
+});
+
+test("next-question prediction is opt-in (default OFF), makes zero IPC calls when OFF, and fills input without sending when enabled", async () => {
+  const { document, input, userClick, send, seen } = await openPanel({
+    run: () => ({ status: "ok", mode: "ask", reply: "정리했습니다.", operations: [], locations: [] }),
+    suggest: () => ({ status: "ok", suggestion: "표로도 정리해 줄래요?" }),
+  });
+
+  const toggle = document.getElementById("copilot-next-question-toggle");
+  assert.equal(toggle.checked, false, "opt-in toggle defaults to OFF");
+
+  await send("핵심을 요약해 줘");
+  await new Promise((r) => setTimeout(r, 320));
+  await flushAsyncTurns(6);
+  assert.equal(seen.filter((s) => s.action === "copilot_suggest_next").length, 0, "zero suggest IPC calls while OFF");
+  assert.equal(document.getElementById("copilot-next-question").hidden, true);
+
+  // Enable opt-in toggle
+  toggle.checked = true;
+  toggle.dispatchEvent({ type: "change", target: toggle });
+
+  await send("추가 세부 사항 알려 줘");
+  await new Promise((r) => setTimeout(r, 320));
+  await flushAsyncTurns(8);
+  assert.equal(seen.filter((s) => s.action === "copilot_suggest_next").length, 1, "fires once when enabled");
+  const chip = document.getElementById("copilot-next-question");
+  assert.equal(chip.hidden, false, "suggestion chip visible");
+  assert.equal(document.getElementById("copilot-next-question-text").textContent, "표로도 정리해 줄래요?");
+
+  const runsBefore = seen.filter((s) => s.action === "copilot_run").length;
+  userClick(chip);
+  await flushAsyncTurns(4);
+  assert.equal(input.value, "표로도 정리해 줄래요?", "clicking chip fills input");
+  assert.equal(seen.filter((s) => s.action === "copilot_run").length, runsBefore, "accepting suggestion never auto-sends");
+  assert.equal(chip.hidden, true);
+});

@@ -10915,6 +10915,68 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Copilot runtime reliability, compaction, markdown table splitting and turn navigation (`PD-479`)
+
+Nothing here is vendored or linked at runtime. Each adapted part was ported into Rust or plain JavaScript/CSS with fail-closed resource budgets and `PiiVault` redaction, with its source named in the leading header comment of each file.
+
+- **microsoft/FreeHand (MIT, Copyright (c) Microsoft Corporation)** — Source: https://github.com/microsoft/FreeHand at commit `67a968330f376e5b3791e2778caf27cd908c5781`:
+  - `src/freehand/runtime/providers.py` lines 69-109, 255-312, 340-395, 520-610, 815-920 (`NON_RETRYABLE_CODES`, `Retry-After` parsing, bounded error body & innermost detail extraction, jittered backoff retry, provider termination/refusal/truncation validation, Claude 4.6+/5.x adaptive thinking & eager input streaming, OpenRouter reasoning/session stickiness/cost parsing): adapted into `crates/easyoffice-app/src/copilot/{wire_error.rs,wire.rs,llm_client.rs,stream.rs,providers.rs,provider_models.rs,schema.rs,usage.rs}` and `crates/easyoffice-desktop/src/copilot_http.rs`.
+  - `src/freehand/runtime/compaction.py` lines 13-35, 210-249 and `src/freehand/runtime/agent.py` lines 122-180, 620-700 (6-section checkpoint compaction, overflow error detection, UTF-8-safe middle truncation, unpolluted empty-reply retry, Tier 5 budget meter): adapted into `crates/easyoffice-app/src/copilot/compact_summary.rs`, `crates/easyoffice-app/ui/copilot-context-compact.js`, and `crates/easyoffice-app/ui/copilot-agent-loop.js`.
+  - `src/freehand/web/md.js` lines 849-862 (backtick and escaped-pipe aware table cell splitter): adapted into `crates/easyoffice-app/ui/copilot-markdown.js`.
+  - `src/freehand/web/timeline.js` lines 1-211 (conversation turn navigation rail with folded group marks, preview popover, and WAI-ARIA keyboard traversal): adapted into `crates/easyoffice-app/ui/copilot-turn-rail.js` and `crates/easyoffice-app/ui/copilot.css`.
+  - `src/freehand/web/suggestions.js` lines 1-91 (opt-in next-question prediction chip, off by default, never auto-sends): adapted into `crates/easyoffice-app/ui/copilot-suggestions.js`.
+
+```
+MIT License
+
+Copyright (c) Microsoft Corporation.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+- **badlogic/pi-mono (MIT, Copyright (c) 2026 Earendil Inc.)** — Source: https://github.com/badlogic/pi-mono (`packages/coding-agent/src/core/compaction/compaction.ts`, `packages/coding-agent/src/core/compaction/utils.ts`, `packages/ai/src/utils/overflow.ts`), dual-sourced via `microsoft/FreeHand`'s `compaction.py`:
+  - 6-section compaction checkpoint prompt structure, summary wrapper delimiters, and context-overflow error matching patterns: adapted into `crates/easyoffice-app/src/copilot/compact_summary.rs` and `crates/easyoffice-app/ui/copilot-context-compact.js`.
+
+```
+MIT License
+
+Copyright (c) 2026 Earendil Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Word processor window: equation field, text box format, columns, drop cap, cross references (`PD-405`)
 
 ### MathLive 0.111.4 (MIT)

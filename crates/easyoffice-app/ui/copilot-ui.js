@@ -133,6 +133,7 @@
       }
       md.renderMarkdownInto(document, replyEl, text, {
         plainTextOnly: Boolean(isError),
+        onNotify: (msg) => setStatusFeedback?.(msg),
         onPageJump: (page) => {
           void copilotActions.locateTarget({ module: "PDF", page, label: page + "쪽" }).then(() => syncSelectionBadge());
         },
@@ -349,6 +350,7 @@
       renderWelcome();
       if (bodyEl) scrollControl.jumpTo(keepScroll ? scrollTop : bodyEl.scrollHeight || 0);
       scrollControl.sync();
+      turnRail?.refresh?.();
     }
 
     function syncPanelChrome() {
@@ -403,9 +405,16 @@
     const anchorApi = host.__EASYOFFICE_COPILOT_SESSION_ANCHOR__;
     const sessionAnchor = anchorApi?.createCopilotSessionAnchor?.() || null;
     const usageTracker = anchorApi?.createUsageTracker?.() || null;
-    const normalizeLocations = (rawList, fallbackMod) => (
-      anchorApi?.normalizeLocations ? anchorApi.normalizeLocations(rawList, fallbackMod) : []
-    );
+    const turnQueue = host.__EASYOFFICE_COPILOT_QUEUE__?.createCopilotQueue?.({ document, onNotify: (t) => setStatusFeedback?.(t) }) || null;
+    const syncUsageMeter = () => turnQueue?.renderUsageMeter?.(usageTracker?.snapshot?.(), modelUi.getContextWindow?.());
+    const resetSessionExtras = () => { usageTracker?.reset(); turnQueue?.clear?.(); suggestions?.reset?.(); syncUsageMeter(); };
+    let turnRail = null;
+    const suggestions = host.__EASYOFFICE_COPILOT_SUGGESTIONS__?.createCopilotSuggestions?.({
+      document, invokeIpc, isRunning: () => running || regenerating, isConfigured: () => modelUi.isConfigured(),
+      getProviderPayload: () => modelUi.currentProviderPayload(), getHistoryTail: (n) => buildHistoryPayload(n),
+      onAccept: (text) => { const el = byId("copilot-input"); if (!el) return; el.value = text; autoGrowTextarea(el); renderWelcome(); syncComposerControls(); el.focus(); },
+    }) || null;
+    const normalizeLocations = (rawList, fallbackMod) => (anchorApi?.normalizeLocations ? anchorApi.normalizeLocations(rawList, fallbackMod) : []);
 
     function buildHistoryPayload(limit = MAX_HISTORY_ITEMS) {
       if (anchorApi?.buildHistoryPayload) {
@@ -428,6 +437,7 @@
         return null;
       }
       dismissPreview();
+      suggestions?.cancel?.();
       const mod = request.mod || getActiveModule();
       const mode = request.mode || effectiveMode(mod);
       if (anchorApi?.evictAlignedMessages) {
@@ -602,6 +612,7 @@
         }
         if (!res || token !== activeRunToken) return;
         usageTracker?.record(res.usage, res.lastContextTokens);
+        syncUsageMeter();
         const ops = Array.isArray(res?.operations) ? res.operations : [];
         const explicitLocs = normalizeLocations(res?.locations, mod);
         assistantEntry.pending = false;
@@ -623,6 +634,9 @@
           settleTurnClock(assistantEntry);
           renderThread();
           syncComposerControls();
+          const queued = turnQueue?.shift?.();
+          if (queued) void runTurn({ prompt: queued.prompt });
+          else if (!assistantEntry.error && assistantEntry.reply) suggestions?.sync?.(assistantEntry.id);
         }
       }
     }
@@ -740,6 +754,14 @@
       const inputEl = byId("copilot-input");
       const prompt = host.__EASYOFFICE_COPILOT_TEXT__.clipUtf8Bytes(String(inputEl?.value || "").trim(), MAX_PROMPT_BYTES);
       if (!prompt) return undefined;
+      if (running) {
+        if (turnQueue?.enqueue?.(prompt)) {
+          if (inputEl) { inputEl.value = ""; autoGrowTextarea(inputEl); }
+          renderWelcome();
+          syncComposerControls();
+        }
+        return undefined;
+      }
       return runTurn({ prompt }, { clearInput: true });
     }
 
@@ -792,6 +814,8 @@
       }
       activeRunToken += 1;
       running = false;
+      turnQueue?.clear?.();
+      suggestions?.cancel?.();
       // The engine closes the model connection; the answer that may still arrive is dropped by the token.
       void Promise.resolve(invokeIpc("run_smart_assistant", JSON.stringify({ action: "copilot_cancel", requestId: activeRequestId }))).catch(() => {});
       const last = messages.at(-1);
@@ -854,7 +878,7 @@
         stopActiveRun();
         dismissPreview();
         sessionAnchor?.resetSession(true);
-        usageTracker?.reset();
+        resetSessionExtras();
         messages.length = 0;
         copilotActions.clearUndo();
         const inputEl = byId("copilot-input");
@@ -895,6 +919,7 @@
         autoGrowTextarea(inputEl);
         renderWelcome();
         syncComposerControls();
+        suggestions?.onDraftChanged?.(messages.at(-1)?.id || "");
       });
       inputEl?.addEventListener("keydown", (ev) => {
         if (ev.key === "Enter" && !ev.shiftKey) {
@@ -918,6 +943,8 @@
         modelUi.repositionMenu();
       });
       bindResizer();
+      turnRail = host.__EASYOFFICE_COPILOT_TURN_RAIL__?.createTurnRail?.({ document, bodyEl: byId("copilot-body"), threadEl: byId("copilot-thread"), wrapEl: byId("copilot-body-wrap") }) || null;
+      suggestions?.bind?.();
       copilotGhost?.bind?.();
       const ghostBtn = byId("btn-copilot-ghost");
       if (ghostBtn && copilotGhost) {
@@ -943,14 +970,14 @@
         dismissPreview();
         copilotGhost?.dismiss?.();
         sessionAnchor?.resetSession(true);
-        usageTracker?.reset();
+        resetSessionExtras();
         syncPanelChrome();
       },
       onModuleChanged: () => {
         dismissPreview();
         copilotGhost?.dismiss?.();
         sessionAnchor?.syncActiveModule(getActiveModule());
-        usageTracker?.reset();
+        resetSessionExtras();
         if (getActiveModule() === "HWP") void copilotActions.refreshHwpSnapshot?.().then(() => syncSelectionBadge()).catch(() => {});
         syncPanelChrome();
       },

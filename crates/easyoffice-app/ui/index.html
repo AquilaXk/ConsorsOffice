@@ -2554,12 +2554,15 @@
                 <button id="btn-copilot-close" type="button" class="eo-copilot-icon-btn" data-icon="close" aria-label="닫기" title="닫기"></button>
               </div>
             </div>
-            <div id="copilot-body" class="eo-copilot-body">
-              <div id="copilot-welcome" class="eo-copilot-welcome">
-                <div class="eo-copilot-welcome-title">무엇을 도와드릴까요?</div>
-                <div id="copilot-examples" class="eo-copilot-examples"></div>
+            <div id="copilot-usage-meter" class="eo-copilot-usage-meter" role="status" aria-live="polite" hidden></div>
+            <div id="copilot-body-wrap" class="eo-copilot-body-wrap">
+              <div id="copilot-body" class="eo-copilot-body">
+                <div id="copilot-welcome" class="eo-copilot-welcome">
+                  <div class="eo-copilot-welcome-title">무엇을 도와드릴까요?</div>
+                  <div id="copilot-examples" class="eo-copilot-examples"></div>
+                </div>
+                <div id="copilot-thread" class="eo-copilot-thread" role="log" aria-live="polite" aria-label="코파일럿 대화 내역"></div>
               </div>
-              <div id="copilot-thread" class="eo-copilot-thread" role="log" aria-live="polite" aria-label="코파일럿 대화 내역"></div>
             </div>
             <div class="eo-copilot-composer">
               <div id="copilot-feedback-menu" class="eo-copilot-feedback-popover" role="menu" aria-label="싫어요 이유" hidden></div>
@@ -2568,6 +2571,8 @@
                 <span id="copilot-selection-label" class="eo-copilot-sel-chip">A1</span>
               </div>
               <div id="copilot-command-row" class="eo-copilot-chip-row" role="group" aria-label="선택 영역 명령" hidden></div>
+              <div id="copilot-queue-row" class="eo-copilot-queue-row" role="region" aria-label="후속 메시지 대기열" hidden></div>
+              <button id="copilot-next-question" type="button" class="eo-copilot-next-question" aria-label="다음 질문 제안" hidden><span id="copilot-next-question-text" class="eo-copilot-next-question-text"></span><kbd class="eo-copilot-next-question-kbd">Tab</kbd></button>
               <div class="eo-copilot-input-card">
                 <textarea
                   id="copilot-input"
@@ -3906,6 +3911,7 @@
             </select>
           </div>
           <div class="dialog-row"><label class="dialog-label" for="copilot-provider-key">API 키</label><input id="copilot-provider-key" class="dialog-text-input" type="password" maxlength="512" autocomplete="off" spellcheck="false" /></div>
+          <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="copilot-next-question-toggle" type="checkbox" /><span>다음 질문 예측</span></label></div>
           <div class="dialog-status-row"><span id="copilot-model-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
@@ -6937,6 +6943,9 @@
     <script src="./copilot-popup-menu.js"></script>
     <script src="./copilot-step-labels.js"></script>
     <script src="./copilot-thread-view.js"></script>
+    <script src="./copilot-queue.js"></script>
+    <script src="./copilot-turn-rail.js"></script>
+    <script src="./copilot-suggestions.js"></script>
     <script src="./copilot-ui.js"></script>
     <script src="./base-model.js"></script>
     <script src="./base-query-cache.js"></script>

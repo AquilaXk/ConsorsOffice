@@ -158,8 +158,8 @@ pub fn select_activation_token(
     desktop_startup_id: Option<&str>,
 ) -> Option<String> {
     xdg_activation
-        .or(desktop_startup_id)
         .filter(|s| is_valid_activation_token(s))
+        .or_else(|| desktop_startup_id.filter(|s| is_valid_activation_token(s)))
         .map(str::to_owned)
 }
 
@@ -183,7 +183,7 @@ pub fn should_bypass_args(args: &[String]) -> bool {
     }
     args.iter()
         .skip(1)
-        .any(|arg| arg == "--smoke" || arg == "--page-screenshot")
+        .any(|arg| arg == "--smoke" || crate::page_screenshot::is_screenshot_flag(arg))
 }
 
 type Callback = Arc<dyn Fn(LaunchMessage) + Send + Sync>;
@@ -321,6 +321,25 @@ pub fn acquire_default() -> AcquireOutcome {
 }
 
 #[cfg(test)]
+pub(crate) fn wait_for_len<T>(
+    state: &(Mutex<Vec<T>>, std::sync::Condvar),
+    expected: usize,
+    timeout: Duration,
+) -> usize {
+    let deadline = std::time::Instant::now() + timeout;
+    let mut guard = state.0.lock().unwrap();
+    while guard.len() < expected {
+        let rem = deadline.saturating_duration_since(std::time::Instant::now());
+        if rem.is_zero() {
+            break;
+        }
+        let (next, _) = state.1.wait_timeout(guard, rem).unwrap();
+        guard = next;
+    }
+    guard.len()
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -388,7 +407,7 @@ mod tests {
     }
 
     #[test]
-    fn activation_token_prefers_xdg_and_rejects_control_or_oversized_values() {
+    fn activation_token_prefers_xdg_and_falls_back_when_empty_or_invalid() {
         assert_eq!(
             select_activation_token(Some("xdg-1"), Some("startup-1")).as_deref(),
             Some("xdg-1")
@@ -397,7 +416,16 @@ mod tests {
             select_activation_token(None, Some("startup-1")).as_deref(),
             Some("startup-1")
         );
-        assert_eq!(select_activation_token(Some(""), Some("startup-1")), None);
+        // Empty or control-char XDG_ACTIVATION_TOKEN falls back to a valid DESKTOP_STARTUP_ID.
+        assert_eq!(
+            select_activation_token(Some(""), Some("startup-1")).as_deref(),
+            Some("startup-1")
+        );
+        assert_eq!(
+            select_activation_token(Some("bad\ntoken"), Some("startup-1")).as_deref(),
+            Some("startup-1")
+        );
+        assert_eq!(select_activation_token(Some(""), Some("")), None);
         assert_eq!(select_activation_token(Some("ok\r\n"), None), None);
         let long = "a".repeat(MAX_TOKEN_BYTES + 1);
         assert_eq!(select_activation_token(Some(&long), None), None);
@@ -410,11 +438,18 @@ mod tests {
             crate::pdf_edit_wire::WORKER_ARG.into()
         ]));
         assert!(should_bypass_args(&["EasyOffice".into(), "--smoke".into()]));
-        assert!(should_bypass_args(&[
-            "EasyOffice".into(),
-            "--page-screenshot".into(),
-            "a.hwp".into()
-        ]));
+        for flag in [
+            "--render-pages",
+            "--screenshot",
+            "--out-dir=/tmp/out",
+            "--pages=1-2",
+            "--dpi=144",
+        ] {
+            assert!(
+                should_bypass_args(&["EasyOffice".into(), flag.into(), "a.hwp".into()]),
+                "expected screenshot flag {flag} to bypass single-instance"
+            );
+        }
         assert!(!should_bypass_args(&[
             "EasyOffice".into(),
             "report.docx".into()

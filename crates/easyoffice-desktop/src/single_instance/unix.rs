@@ -342,24 +342,83 @@ fn chmod_0600(path: &Path) {
     }
 }
 
-/// Reads exactly `buf.len()` bytes before `deadline`, adjusting `SO_RCVTIMEO` per chunk so a
-/// slowloris peer cannot stretch a single connection past the total deadline.
-fn read_exact_deadline(
-    stream: &mut UnixStream,
-    buf: &mut [u8],
+/// Waits until `stream_fd` is readable or `wake_read` signals shutdown, bounded by `deadline`.
+fn poll_readable(
+    stream_fd: RawFd,
+    wake_read: Option<RawFd>,
+    stop: Option<&AtomicBool>,
     deadline: Instant,
 ) -> io::Result<()> {
-    let mut offset = 0;
-    while offset < buf.len() {
+    loop {
+        if stop.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+            return Err(io::Error::new(
+                io::ErrorKind::ConnectionAborted,
+                "single_instance: server shutting down",
+            ));
+        }
         let now = Instant::now();
         if now >= deadline {
             return Err(io::Error::new(io::ErrorKind::TimedOut, "read deadline"));
         }
-        stream.set_read_timeout(Some(deadline.saturating_duration_since(now)))?;
+        let rem_ms = i32::try_from(deadline.saturating_duration_since(now).as_millis())
+            .unwrap_or(i32::MAX)
+            .max(1);
+        let mut fds = [
+            libc::pollfd {
+                fd: stream_fd,
+                events: libc::POLLIN,
+                revents: 0,
+            },
+            libc::pollfd {
+                fd: wake_read.unwrap_or(-1),
+                events: libc::POLLIN,
+                revents: 0,
+            },
+        ];
+        let nfds: libc::nfds_t = if wake_read.is_some() { 2 } else { 1 };
+        // SAFETY: `fds` holds `nfds` valid open file descriptors (`1` or `2`).
+        let ready = unsafe { libc::poll(fds.as_mut_ptr(), nfds, rem_ms) };
+        if ready < 0 {
+            let err = io::Error::last_os_error();
+            if err.kind() == io::ErrorKind::Interrupted {
+                continue;
+            }
+            return Err(err);
+        }
+        if ready == 0 {
+            return Err(io::Error::new(io::ErrorKind::TimedOut, "read deadline"));
+        }
+        if stop.is_some_and(|flag| flag.load(Ordering::Acquire))
+            || (nfds == 2 && (fds[1].revents & (libc::POLLIN | libc::POLLHUP)) != 0)
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::ConnectionAborted,
+                "single_instance: server shutting down",
+            ));
+        }
+        if (fds[0].revents & (libc::POLLIN | libc::POLLHUP | libc::POLLERR)) != 0 {
+            return Ok(());
+        }
+    }
+}
+
+/// Reads exactly `buf.len()` bytes before `deadline`, polling `wake_read` (when supplied by the
+/// server) so shutdown cancels even a stalled slowloris peer immediately.
+fn read_exact_deadline(
+    stream: &mut UnixStream,
+    buf: &mut [u8],
+    deadline: Instant,
+    wake_read: Option<RawFd>,
+    stop: Option<&AtomicBool>,
+) -> io::Result<()> {
+    let mut offset = 0;
+    while offset < buf.len() {
+        poll_readable(stream.as_raw_fd(), wake_read, stop, deadline)?;
         match stream.read(&mut buf[offset..]) {
             Ok(0) => return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "eof")),
             Ok(n) => offset += n,
             Err(err) if err.kind() == io::ErrorKind::Interrupted => {}
+            Err(err) if err.kind() == io::ErrorKind::WouldBlock => {}
             Err(err) => return Err(err),
         }
     }
@@ -370,32 +429,55 @@ fn handle_client(
     mut stream: UnixStream,
     expected_uid: libc::uid_t,
     io_timeout: Duration,
+    wake_read: RawFd,
+    stop: &AtomicBool,
     dispatcher: &Dispatcher,
 ) {
     let _ = set_cloexec(stream.as_raw_fd());
     if !verify_peer_uid(stream.as_raw_fd(), expected_uid) {
         return;
     }
-    if stream.set_nonblocking(false).is_err() {
+    if stream.set_nonblocking(true).is_err() {
         return;
     }
     let deadline = Instant::now() + io_timeout;
     let mut header = [0u8; FRAME_HEADER_BYTES];
-    if read_exact_deadline(&mut stream, &mut header, deadline).is_err() {
+    if read_exact_deadline(
+        &mut stream,
+        &mut header,
+        deadline,
+        Some(wake_read),
+        Some(stop),
+    )
+    .is_err()
+    {
         return;
     }
     let Ok(len) = parse_frame_len(header) else {
         return;
     };
     let mut body = vec![0u8; len];
-    if read_exact_deadline(&mut stream, &mut body, deadline).is_err() {
+    if read_exact_deadline(
+        &mut stream,
+        &mut body,
+        deadline,
+        Some(wake_read),
+        Some(stop),
+    )
+    .is_err()
+    {
         return;
     }
     let Ok(msg) = LaunchMessage::decode_payload(&body) else {
         return;
     };
+    if stop.load(Ordering::Acquire) || stream.set_nonblocking(false).is_err() {
+        return;
+    }
     let _ = stream.set_write_timeout(Some(io_timeout));
-    let _ = stream.write_all(&[ACK_BYTE]);
+    if stream.write_all(&[ACK_BYTE]).is_err() {
+        return;
+    }
     let _ = stream.flush();
     let _ = stream.shutdown(Shutdown::Write);
     drop(stream);
@@ -470,7 +552,14 @@ fn run_accept_loop(
                     break;
                 }
                 match listener.accept() {
-                    Ok((stream, _)) => handle_client(stream, expected_uid, io_timeout, &dispatcher),
+                    Ok((stream, _)) => handle_client(
+                        stream,
+                        expected_uid,
+                        io_timeout,
+                        wake_read.as_raw_fd(),
+                        &stop,
+                        &dispatcher,
+                    ),
                     Err(err) if err.kind() == io::ErrorKind::WouldBlock => break,
                     Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
                     Err(_) => break,
@@ -480,63 +569,59 @@ fn run_accept_loop(
     }
 }
 
-fn send_to_primary(
+enum SendAttempt {
+    Delivered,
+    Tampered,
+    Transient(String),
+}
+
+fn try_send_once(
     socket_path: &Path,
     uid: libc::uid_t,
     frame: &[u8],
-    connect_timeout: Duration,
     io_timeout: Duration,
-) -> Result<(), String> {
-    let deadline = Instant::now() + connect_timeout;
-    let mut backoff = Duration::from_millis(20);
-    loop {
-        match verify_socket_inode(socket_path, uid) {
-            Ok(true) => match UnixStream::connect(socket_path) {
-                Ok(mut stream) => {
-                    let _ = set_cloexec(stream.as_raw_fd());
-                    if !verify_peer_uid(stream.as_raw_fd(), uid) {
-                        return Err("single_instance: peer UID mismatch".to_string());
-                    }
-                    stream
-                        .set_write_timeout(Some(io_timeout))
-                        .map_err(|err| format!("single_instance: set_write_timeout: {err}"))?;
-                    stream
-                        .set_read_timeout(Some(io_timeout))
-                        .map_err(|err| format!("single_instance: set_read_timeout: {err}"))?;
-                    stream
-                        .write_all(frame)
-                        .and_then(|()| stream.flush())
-                        .map_err(|err| format!("single_instance: write: {err}"))?;
-                    let mut ack = [0u8; 1];
-                    read_exact_deadline(&mut stream, &mut ack, Instant::now() + io_timeout)
-                        .map_err(|err| format!("single_instance: ack read: {err}"))?;
-                    if ack[0] != ACK_BYTE {
-                        return Err("single_instance: invalid ack byte".to_string());
-                    }
-                    return Ok(());
-                }
-                Err(err) => {
-                    if Instant::now() >= deadline {
-                        return Err(format!("single_instance: connect timed out: {err}"));
-                    }
-                }
-            },
-            Ok(false) => {
-                if Instant::now() >= deadline {
-                    return Err("single_instance: socket did not appear in time".to_string());
-                }
-            }
-            Err(_) => {
-                return Err("single_instance: socket inode verification failed".to_string());
-            }
+) -> SendAttempt {
+    match verify_socket_inode(socket_path, uid) {
+        Ok(false) => {
+            return SendAttempt::Transient("single_instance: socket did not appear in time".into());
         }
-        let sleep_for = backoff.min(deadline.saturating_duration_since(Instant::now()));
-        if sleep_for.is_zero() {
-            return Err("single_instance: connect deadline expired".to_string());
+        Err(DirError::TamperedOrPreempted) => return SendAttempt::Tampered,
+        Err(DirError::Io) => {
+            return SendAttempt::Transient("single_instance: socket lstat failed".into());
         }
-        thread::sleep(sleep_for);
-        backoff = (backoff * 2).min(Duration::from_millis(100));
+        Ok(true) => {}
     }
+    let mut stream = match UnixStream::connect(socket_path) {
+        Ok(stream) => stream,
+        Err(err) => return SendAttempt::Transient(format!("single_instance: connect: {err}")),
+    };
+    let _ = set_cloexec(stream.as_raw_fd());
+    if !verify_peer_uid(stream.as_raw_fd(), uid) {
+        return SendAttempt::Tampered;
+    }
+    if let Err(err) = stream.set_write_timeout(Some(io_timeout)) {
+        return SendAttempt::Transient(format!("single_instance: set_write_timeout: {err}"));
+    }
+    if let Err(err) = stream.write_all(frame).and_then(|()| stream.flush()) {
+        return SendAttempt::Transient(format!("single_instance: write: {err}"));
+    }
+    if let Err(err) = stream.set_nonblocking(true) {
+        return SendAttempt::Transient(format!("single_instance: set_nonblocking: {err}"));
+    }
+    let mut ack = [0u8; 1];
+    if let Err(err) = read_exact_deadline(
+        &mut stream,
+        &mut ack,
+        Instant::now() + io_timeout,
+        None,
+        None,
+    ) {
+        return SendAttempt::Transient(format!("single_instance: ack read: {err}"));
+    }
+    if ack[0] != ACK_BYTE {
+        return SendAttempt::Transient("single_instance: invalid ack byte".to_string());
+    }
+    SendAttempt::Delivered
 }
 
 fn acquire_at(
@@ -561,24 +646,39 @@ fn acquire_at(
         Err(DirError::TamperedOrPreempted) => return Ok(AcquireOutcome::Isolated),
         Err(DirError::Io) => return Err("single_instance: failed to open lock file".to_string()),
     };
-    match try_flock(lock_fd.as_raw_fd()) {
-        Ok(FlockResult::Acquired) => start_primary(lock_fd, socket_path, uid, io_timeout),
-        Ok(FlockResult::Contended) => {
-            let frame = msg.encode_frame()?;
-            match send_to_primary(&socket_path, uid, &frame, connect_timeout, io_timeout) {
-                Ok(()) => Ok(AcquireOutcome::SecondaryHandled),
-                Err(first_err) => {
-                    // Zombie recovery: if the previous holder exited during our retry window,
-                    // claim the lock now instead of failing.
-                    if matches!(try_flock(lock_fd.as_raw_fd()), Ok(FlockResult::Acquired)) {
-                        start_primary(lock_fd, socket_path, uid, io_timeout)
-                    } else {
-                        Err(first_err)
+
+    let deadline = Instant::now() + connect_timeout;
+    let mut backoff = Duration::from_millis(20);
+    let mut cached_frame: Option<Vec<u8>> = None;
+
+    loop {
+        match try_flock(lock_fd.as_raw_fd()) {
+            Ok(FlockResult::Acquired) => {
+                return start_primary(lock_fd, socket_path, uid, io_timeout);
+            }
+            Err(err) => return Err(format!("single_instance: flock: {err}")),
+            Ok(FlockResult::Contended) => {
+                let frame = match &cached_frame {
+                    Some(existing) => existing.as_slice(),
+                    None => cached_frame.insert(msg.encode_frame()?).as_slice(),
+                };
+                match try_send_once(&socket_path, uid, frame, io_timeout) {
+                    SendAttempt::Delivered => return Ok(AcquireOutcome::SecondaryHandled),
+                    SendAttempt::Tampered => return Ok(AcquireOutcome::Isolated),
+                    SendAttempt::Transient(reason) => {
+                        let rem = deadline.saturating_duration_since(Instant::now());
+                        if rem.is_zero() {
+                            if matches!(try_flock(lock_fd.as_raw_fd()), Ok(FlockResult::Acquired)) {
+                                return start_primary(lock_fd, socket_path, uid, io_timeout);
+                            }
+                            return Err(reason);
+                        }
+                        thread::sleep(backoff.min(rem));
+                        backoff = (backoff * 2).min(Duration::from_millis(100));
                     }
                 }
             }
         }
-        Err(err) => Err(format!("single_instance: flock: {err}")),
     }
 }
 
@@ -596,39 +696,51 @@ fn start_primary(
     let listener =
         UnixListener::bind(&socket_path).map_err(|err| format!("single_instance: bind: {err}"))?;
     chmod_0600(&socket_path);
-    set_cloexec(listener.as_raw_fd()).map_err(|err| format!("single_instance: cloexec: {err}"))?;
-    listener
-        .set_nonblocking(true)
-        .map_err(|err| format!("single_instance: nonblocking: {err}"))?;
-    let (wake_read, wake_write) =
-        make_wakeup_pipe().map_err(|err| format!("single_instance: pipe: {err}"))?;
-    let stop = Arc::new(AtomicBool::new(false));
-    let dispatcher = Arc::new(Dispatcher::new());
-    let thread_stop = Arc::clone(&stop);
-    let thread_dispatcher = Arc::clone(&dispatcher);
-    let thread = thread::Builder::new()
-        .name("single-instance".to_string())
-        .spawn(move || {
-            run_accept_loop(
-                listener,
-                wake_read,
-                thread_stop,
-                uid,
-                io_timeout,
-                thread_dispatcher,
-            );
-        })
-        .map_err(|err| format!("single_instance: spawn: {err}"))?;
-    let server = UnixServer {
-        stop,
-        wake_write,
-        thread: Some(thread),
-        socket_path,
-        _lock_fd: lock_fd,
-    };
-    Ok(AcquireOutcome::Primary(SingleInstanceGuard::new(
-        server, dispatcher,
-    )))
+    let init = (|| -> Result<(UnixServer, Arc<Dispatcher>), String> {
+        set_cloexec(listener.as_raw_fd())
+            .map_err(|err| format!("single_instance: cloexec: {err}"))?;
+        listener
+            .set_nonblocking(true)
+            .map_err(|err| format!("single_instance: nonblocking: {err}"))?;
+        let (wake_read, wake_write) =
+            make_wakeup_pipe().map_err(|err| format!("single_instance: pipe: {err}"))?;
+        let stop = Arc::new(AtomicBool::new(false));
+        let dispatcher = Arc::new(Dispatcher::new());
+        let thread_stop = Arc::clone(&stop);
+        let thread_dispatcher = Arc::clone(&dispatcher);
+        let thread = thread::Builder::new()
+            .name("single-instance".to_string())
+            .spawn(move || {
+                run_accept_loop(
+                    listener,
+                    wake_read,
+                    thread_stop,
+                    uid,
+                    io_timeout,
+                    thread_dispatcher,
+                );
+            })
+            .map_err(|err| format!("single_instance: spawn: {err}"))?;
+        Ok((
+            UnixServer {
+                stop,
+                wake_write,
+                thread: Some(thread),
+                socket_path: socket_path.clone(),
+                _lock_fd: lock_fd,
+            },
+            dispatcher,
+        ))
+    })();
+    match init {
+        Ok((server, dispatcher)) => Ok(AcquireOutcome::Primary(SingleInstanceGuard::new(
+            server, dispatcher,
+        ))),
+        Err(err) => {
+            unlink_path(&socket_path);
+            Err(err)
+        }
+    }
 }
 
 pub(crate) fn acquire_default(msg: LaunchMessage) -> AcquireOutcome {
@@ -647,322 +759,5 @@ pub(crate) fn acquire_default(msg: LaunchMessage) -> AcquireOutcome {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::os::unix::fs::PermissionsExt;
-    use std::sync::{Barrier, Mutex};
-
-    fn test_endpoint(temp: &tempfile::TempDir) -> EndpointDir {
-        EndpointDir {
-            path: temp.path().join("eo-si"),
-            create_parents: false,
-        }
-    }
-
-    fn short_temp_dir() -> tempfile::TempDir {
-        // Keep test paths short so macOS 104-byte `sun_path` is never exceeded.
-        tempfile::Builder::new()
-            .prefix("eo-")
-            .tempdir_in("/tmp")
-            .unwrap()
-    }
-
-    #[test]
-    fn linux_endpoint_resolution_covers_xdg_flatpak_and_tmp_fallback() {
-        assert_eq!(
-            resolve_linux_dir(Some("/run/user/1000"), None, 1000),
-            EndpointDir {
-                path: PathBuf::from("/run/user/1000/eo-si"),
-                create_parents: false,
-            }
-        );
-        assert_eq!(
-            resolve_linux_dir(
-                Some("/run/user/1000"),
-                Some("io.github.AquilaXk.EasyOffice"),
-                1000
-            ),
-            EndpointDir {
-                path: PathBuf::from("/run/user/1000/app/io.github.AquilaXk.EasyOffice/eo-si"),
-                create_parents: true,
-            }
-        );
-        // Path-traversal FLATPAK_ID is ignored rather than escaping XDG_RUNTIME_DIR.
-        assert_eq!(
-            resolve_linux_dir(Some("/run/user/1000"), Some("../escape"), 1000),
-            EndpointDir {
-                path: PathBuf::from("/run/user/1000/eo-si"),
-                create_parents: false,
-            }
-        );
-        assert_eq!(
-            resolve_linux_dir(None, None, 1000),
-            EndpointDir {
-                path: PathBuf::from("/tmp/eo-si-1000"),
-                create_parents: false,
-            }
-        );
-        assert_eq!(
-            resolve_linux_dir(Some("relative/path"), None, 1000),
-            EndpointDir {
-                path: PathBuf::from("/tmp/eo-si-1000"),
-                create_parents: false,
-            }
-        );
-    }
-
-    #[cfg(target_os = "macos")]
-    #[test]
-    fn macos_endpoint_uses_darwin_user_temp_dir_and_never_tmp() {
-        let ep = default_endpoint_dir(current_euid()).expect("darwin temp dir");
-        assert!(!ep.path.starts_with("/tmp"));
-        assert!(ep.path.ends_with("eo-si"));
-    }
-
-    #[test]
-    fn multi_instance_contention_elects_one_primary_and_delivers_all_secondaries() {
-        let temp = short_temp_dir();
-        let endpoint = test_endpoint(&temp);
-        let workers = 8usize;
-        let barrier = Arc::new(Barrier::new(workers));
-        let primaries = Arc::new(Mutex::new(Vec::<SingleInstanceGuard>::new()));
-        let secondaries = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-
-        let mut handles = Vec::new();
-        for idx in 0..workers {
-            let ep = endpoint.clone();
-            let b = Arc::clone(&barrier);
-            let p = Arc::clone(&primaries);
-            let s = Arc::clone(&secondaries);
-            handles.push(thread::spawn(move || {
-                let msg = LaunchMessage {
-                    args: vec!["EasyOffice".into(), format!("doc-{idx}.docx")],
-                    cwd: Some("/work".into()),
-                    activation_token: Some(format!("tok-{idx}")),
-                };
-                b.wait();
-                match acquire_at(&ep, msg, CLIENT_CONNECT_TIMEOUT, IO_TIMEOUT).unwrap() {
-                    AcquireOutcome::Primary(guard) => p.lock().unwrap().push(guard),
-                    AcquireOutcome::SecondaryHandled => {
-                        s.fetch_add(1, Ordering::SeqCst);
-                    }
-                    AcquireOutcome::Isolated => panic!("unexpected isolation"),
-                }
-            }));
-        }
-        for h in handles {
-            h.join().unwrap();
-        }
-        assert_eq!(primaries.lock().unwrap().len(), 1);
-        assert_eq!(secondaries.load(Ordering::SeqCst), workers - 1);
-
-        let received = Arc::new(Mutex::new(Vec::new()));
-        let sink = Arc::clone(&received);
-        primaries.lock().unwrap()[0].attach(move |msg| {
-            sink.lock().unwrap().push(msg);
-        });
-        assert_eq!(received.lock().unwrap().len(), workers - 1);
-
-        // Cross-thread shutdown releases lock cleanly so a fresh primary can immediately acquire.
-        let guard = primaries.lock().unwrap().pop().unwrap();
-        thread::spawn(move || drop(guard)).join().unwrap();
-        let next = acquire_at(
-            &endpoint,
-            LaunchMessage {
-                args: vec!["EasyOffice".into()],
-                cwd: None,
-                activation_token: None,
-            },
-            CLIENT_CONNECT_TIMEOUT,
-            IO_TIMEOUT,
-        )
-        .unwrap();
-        assert!(matches!(next, AcquireOutcome::Primary(_)));
-    }
-
-    #[test]
-    fn burst_secondaries_stale_socket_recovery_and_oversized_payload_rejection() {
-        let temp = short_temp_dir();
-        let endpoint = test_endpoint(&temp);
-
-        // Simulate a stale/zombie socket left behind with no lock holder.
-        std::fs::create_dir_all(&endpoint.path).unwrap();
-        std::fs::set_permissions(&endpoint.path, std::fs::Permissions::from_mode(0o700)).unwrap();
-        let stale_sock = endpoint.path.join(SOCKET_FILE_NAME);
-        let stale_listener = UnixListener::bind(&stale_sock).unwrap();
-        drop(stale_listener);
-        assert!(stale_sock.exists());
-
-        let guard = match acquire_at(
-            &endpoint,
-            LaunchMessage {
-                args: vec!["EasyOffice".into()],
-                cwd: None,
-                activation_token: None,
-            },
-            CLIENT_CONNECT_TIMEOUT,
-            IO_TIMEOUT,
-        )
-        .unwrap()
-        {
-            AcquireOutcome::Primary(g) => g,
-            _ => panic!("expected primary recovery over stale socket"),
-        };
-
-        let received = Arc::new(Mutex::new(Vec::new()));
-        let sink = Arc::clone(&received);
-        guard.attach(move |msg| sink.lock().unwrap().push(msg.args[1].clone()));
-
-        // Oversized (>64 KiB) raw frame is rejected with no ACK and leaves the server healthy.
-        {
-            let mut bad = UnixStream::connect(&stale_sock).unwrap();
-            bad.set_read_timeout(Some(IO_TIMEOUT)).unwrap();
-            let oversized_len = (super::super::MAX_PAYLOAD_BYTES as u32) + 1;
-            bad.write_all(&oversized_len.to_le_bytes()).unwrap();
-            let mut ack = [0u8; 1];
-            assert!(
-                bad.read_exact(&mut ack).is_err(),
-                "oversized payload must not be ACKed"
-            );
-        }
-
-        // Slow/truncated client writing only 2 header bytes times out without blocking later launches.
-        {
-            let short_temp = short_temp_dir();
-            let short_ep = test_endpoint(&short_temp);
-            let short_timeout = Duration::from_millis(80);
-            let short_guard = match acquire_at(
-                &short_ep,
-                LaunchMessage {
-                    args: vec!["EasyOffice".into()],
-                    cwd: None,
-                    activation_token: None,
-                },
-                CLIENT_CONNECT_TIMEOUT,
-                short_timeout,
-            )
-            .unwrap()
-            {
-                AcquireOutcome::Primary(g) => g,
-                _ => panic!("expected primary"),
-            };
-            let mut stalled = UnixStream::connect(short_ep.path.join(SOCKET_FILE_NAME)).unwrap();
-            stalled.write_all(&[0x04, 0x00]).unwrap();
-            let mut ack = [0u8; 1];
-            assert!(
-                stalled.read_exact(&mut ack).is_err(),
-                "stalled partial client must be closed on I/O timeout"
-            );
-            let next = acquire_at(
-                &short_ep,
-                LaunchMessage {
-                    args: vec!["EasyOffice".into(), "after-stall.docx".into()],
-                    cwd: None,
-                    activation_token: None,
-                },
-                CLIENT_CONNECT_TIMEOUT,
-                short_timeout,
-            )
-            .unwrap();
-            assert!(matches!(next, AcquireOutcome::SecondaryHandled));
-            drop(short_guard);
-        }
-
-        // Burst of 20 rapid secondary connections all succeed after the rejected malicious client.
-        for idx in 0..20 {
-            let outcome = acquire_at(
-                &endpoint,
-                LaunchMessage {
-                    args: vec!["EasyOffice".into(), format!("burst-{idx}.hwpx")],
-                    cwd: Some("/docs".into()),
-                    activation_token: None,
-                },
-                CLIENT_CONNECT_TIMEOUT,
-                IO_TIMEOUT,
-            )
-            .unwrap();
-            assert!(matches!(outcome, AcquireOutcome::SecondaryHandled));
-        }
-        assert_eq!(received.lock().unwrap().len(), 20);
-        drop(guard);
-    }
-
-    #[test]
-    fn tampered_permissions_and_symlink_fail_closed_into_isolation() {
-        let temp = short_temp_dir();
-
-        // 1. World-writable directory (0777) -> Isolated, permissions untouched.
-        let bad_perms_dir = temp.path().join("bad-perms");
-        std::fs::create_dir(&bad_perms_dir).unwrap();
-        std::fs::set_permissions(&bad_perms_dir, std::fs::Permissions::from_mode(0o777)).unwrap();
-        let outcome = acquire_at(
-            &EndpointDir {
-                path: bad_perms_dir.clone(),
-                create_parents: false,
-            },
-            LaunchMessage {
-                args: vec!["EasyOffice".into()],
-                cwd: None,
-                activation_token: None,
-            },
-            CLIENT_CONNECT_TIMEOUT,
-            IO_TIMEOUT,
-        )
-        .unwrap();
-        assert!(matches!(outcome, AcquireOutcome::Isolated));
-        assert_eq!(
-            std::fs::symlink_metadata(&bad_perms_dir)
-                .unwrap()
-                .permissions()
-                .mode()
-                & 0o777,
-            0o777,
-            "preempted directory must not be mutated"
-        );
-
-        // 2. Symlink in place of endpoint directory -> Isolated.
-        let real_target = temp.path().join("real");
-        std::fs::create_dir(&real_target).unwrap();
-        std::fs::set_permissions(&real_target, std::fs::Permissions::from_mode(0o700)).unwrap();
-        let sym_dir = temp.path().join("sym-dir");
-        std::os::unix::fs::symlink(&real_target, &sym_dir).unwrap();
-        let outcome = acquire_at(
-            &EndpointDir {
-                path: sym_dir,
-                create_parents: false,
-            },
-            LaunchMessage {
-                args: vec!["EasyOffice".into()],
-                cwd: None,
-                activation_token: None,
-            },
-            CLIENT_CONNECT_TIMEOUT,
-            IO_TIMEOUT,
-        )
-        .unwrap();
-        assert!(matches!(outcome, AcquireOutcome::Isolated));
-
-        // 3. Symlink in place of lock file -> Isolated (`O_NOFOLLOW`).
-        let sym_lock_dir = temp.path().join("sym-lock");
-        std::fs::create_dir(&sym_lock_dir).unwrap();
-        std::fs::set_permissions(&sym_lock_dir, std::fs::Permissions::from_mode(0o700)).unwrap();
-        let decoy = temp.path().join("decoy");
-        std::fs::write(&decoy, b"x").unwrap();
-        std::os::unix::fs::symlink(&decoy, sym_lock_dir.join(LOCK_FILE_NAME)).unwrap();
-        let outcome = acquire_at(
-            &EndpointDir {
-                path: sym_lock_dir,
-                create_parents: false,
-            },
-            LaunchMessage {
-                args: vec!["EasyOffice".into()],
-                cwd: None,
-                activation_token: None,
-            },
-            CLIENT_CONNECT_TIMEOUT,
-            IO_TIMEOUT,
-        )
-        .unwrap();
-        assert!(matches!(outcome, AcquireOutcome::Isolated));
-    }
-}
+#[path = "unix_tests.rs"]
+mod tests;

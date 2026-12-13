@@ -107,7 +107,7 @@ pub async fn confirm_dialog(
     tauri::async_runtime::spawn_blocking(move || {
         let spec = kind.spec();
         app.dialog()
-            .message(spec.message)
+            .message(crate::dialog_safe::message_text(spec.message))
             .title(spec.title)
             .kind(MessageDialogKind::Warning)
             .parent(&window)

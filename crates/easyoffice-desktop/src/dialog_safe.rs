@@ -112,6 +112,7 @@ mod tests {
             .split("#[cfg(test)]")
             .next()
             .unwrap();
+        assert!(confirm.contains("crate::dialog_safe::message_text(spec.message)"));
         assert!(confirm.contains("crate::dialog_safe::message_text(&message)"));
 
         let main = include_str!("main.rs")

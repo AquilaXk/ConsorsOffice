@@ -607,6 +607,9 @@ fn open_path_with_token(
         eprintln!("open: {err}");
         return Err(format!("문서 창을 만들지 못했습니다 ({name})"));
     }
+    if token.is_some() {
+        focus::focus_window_with_token(app, &label, token);
+    }
     state.remember(app, &shown);
     crate::os_recent::note_recent_document(app, &shown);
     close_empty_start_windows(app);

@@ -137,17 +137,17 @@ pub fn maybe_run_cli() -> Option<i32> {
     }
 }
 
+pub(crate) fn is_screenshot_flag(arg: &str) -> bool {
+    let key = arg.split_once('=').map_or(arg, |(k, _)| k);
+    matches!(
+        key,
+        "--render-pages" | "--screenshot" | "--out-dir" | "--pages" | "--dpi"
+    )
+}
+
 fn has_screenshot_flag(args: &[OsString]) -> bool {
-    args.iter().any(|raw| {
-        let Some(s) = raw.to_str() else {
-            return false;
-        };
-        let key = s.split_once('=').map_or(s, |(k, _)| k);
-        matches!(
-            key,
-            "--render-pages" | "--screenshot" | "--out-dir" | "--pages" | "--dpi"
-        )
-    })
+    args.iter()
+        .any(|raw| raw.to_str().is_some_and(is_screenshot_flag))
 }
 
 fn parse_dpi(raw: &str) -> Result<u32, ScreenshotError> {

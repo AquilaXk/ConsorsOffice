@@ -496,7 +496,7 @@ fn main() {
     // Acquire the single-instance lock before constructing the Tauri runtime so secondary launches
     // forward their arguments + cwd (+ Linux activation token) and exit without initializing a
     // WebView/GTK/AppKit event loop. Helper/diagnostic modes (`--pdf-edit-worker`,
-    // `--page-screenshot`, `--smoke`) bypass single-instance locking.
+    // `page_screenshot`, `--smoke`) bypass single-instance locking.
     let single_instance_guard = if single_instance::should_bypass_args(&launch_args) {
         None
     } else {
@@ -572,16 +572,6 @@ fn main() {
             app.manage(preview::PreviewState::with_font_dirs(
                 pdf_job::pdf_font_dirs(&handle),
             ));
-            // Attach the second-instance callback after all managed states exist and register the
-            // guard as a Tauri Resource so `cleanup_before_exit()` / `app.restart()` cleanly stops
-            // and joins the listener thread from any thread before releasing the OS lock (PD-478).
-            if let Some(guard) = single_instance_guard {
-                let si_app = handle.clone();
-                guard.attach(move |msg| {
-                    window_commands::handle_second_instance(&si_app, msg);
-                });
-                let _ = app.resources_table().add(guard);
-            }
             if !smoke_mode {
                 preview::warm_fonts(pdf_job::pdf_font_dirs(&handle));
             }
@@ -594,6 +584,17 @@ fn main() {
             } else if !window_commands::open_startup_files(&handle, std::env::args().skip(1)) {
                 window_commands::create_primary_window(&handle, WindowKind::Start)
                     .map_err(std::io::Error::other)?;
+            }
+            // Attach the second-instance callback after startup windows exist so buffered early
+            // messages focus or replace the Start window deterministically, and register the guard
+            // as a Tauri Resource so `cleanup_before_exit()` / `app.restart()` stops and joins the
+            // listener thread from any thread before releasing the OS lock (PD-478).
+            if let Some(guard) = single_instance_guard {
+                let si_app = handle.clone();
+                guard.attach(move |msg| {
+                    window_commands::handle_second_instance(&si_app, msg);
+                });
+                let _ = app.resources_table().add(guard);
             }
             Ok(())
         })

@@ -171,6 +171,13 @@ fn validate_wire_request(
     Ok(())
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ReadTimeoutReason {
+    Idle,
+    Stall,
+    TotalDeadline,
+}
+
 fn compute_read_timeout(cfg: StreamIoConfig<'_>, remaining: Duration) -> Duration {
     let base = if cfg.retry_on_timeout {
         CANCEL_POLL.min(cfg.idle_limit)
@@ -378,16 +385,26 @@ pub fn exchange_http_over_stream_with_config<S: WireStream>(
             }
             None => cfg.idle_limit,
         };
-        let effective_remaining = if sink.is_some() && decoder.is_some() {
+        let (effective_remaining, bound_reason) = if sink.is_some() && decoder.is_some() {
             let stall_elapsed = last_meaningful_data.elapsed();
             if stall_elapsed >= cfg.stall_limit {
                 return Err(stall_timeout_error());
             }
-            remaining_total.min(cfg.stall_limit.saturating_sub(stall_elapsed))
+            let stall_rem = cfg.stall_limit.saturating_sub(stall_elapsed);
+            if stall_rem < remaining_total {
+                (stall_rem, ReadTimeoutReason::Stall)
+            } else {
+                (remaining_total, ReadTimeoutReason::TotalDeadline)
+            }
         } else {
-            remaining_total
+            (remaining_total, ReadTimeoutReason::TotalDeadline)
         };
         let desired_timeout = compute_read_timeout(cfg, effective_remaining);
+        let timeout_reason = if !cfg.retry_on_timeout && effective_remaining < cfg.idle_limit {
+            bound_reason
+        } else {
+            ReadTimeoutReason::Idle
+        };
         if should_update_read_timeout(last_applied_timeout, desired_timeout) {
             stream.clamp_read_timeout(desired_timeout);
             last_applied_timeout = Some(desired_timeout);
@@ -404,12 +421,15 @@ pub fn exchange_http_over_stream_with_config<S: WireStream>(
                 if req.cancel.is_cancelled() {
                     return Err(WireTransportError::Cancelled);
                 }
-                if deadline.is_some_and(|dl| Instant::now() >= dl) {
+                if deadline.is_some_and(|dl| Instant::now() >= dl)
+                    || (!cfg.retry_on_timeout && timeout_reason == ReadTimeoutReason::TotalDeadline)
+                {
                     return Err(deadline_exceeded_error(req));
                 }
-                if sink.is_some()
+                if (sink.is_some()
                     && decoder.is_some()
-                    && last_meaningful_data.elapsed() >= cfg.stall_limit
+                    && last_meaningful_data.elapsed() >= cfg.stall_limit)
+                    || (!cfg.retry_on_timeout && timeout_reason == ReadTimeoutReason::Stall)
                 {
                     return Err(stall_timeout_error());
                 }
@@ -465,6 +485,7 @@ pub fn exchange_http_over_stream_with_config<S: WireStream>(
                         &hdr_buf[hdr_end + 4..],
                         req,
                         deadline,
+                        cfg.retry_on_timeout,
                     );
                     let detail = extract_error_detail(&err_body);
                     let error_code = extract_error_code(&err_body);

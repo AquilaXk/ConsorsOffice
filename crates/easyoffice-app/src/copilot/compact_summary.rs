@@ -9,7 +9,7 @@ use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
 use std::fmt::Write as _;
 
 use super::cancel::CancelHandle;
-use super::llm_client::{build_http_req, dispatch_transport};
+use super::llm_client::{build_http_req, dispatch_transport, dispatch_transport_no_retry};
 use super::pii::PiiVault;
 use super::providers::{
     build_provider_headers, chat_endpoint_target, extract_provider_completion_full,
@@ -251,14 +251,21 @@ pub fn handle_suggest_next(
         SUGGEST_NEXT_MAX_TOKENS,
     )?;
     let headers = build_provider_headers(&provider)?;
+    let (cancel_handle, _guard) = match StrictJsonValue::get_str(entries, "requestId") {
+        Some(id) => {
+            let (h, g) = super::cancel::register(id)?;
+            (h, Some(g))
+        }
+        None => (CancelHandle::default(), None),
+    };
     let http_req = build_http_req(
         HttpMethod::Post,
         &endpoint,
         headers,
         body_json,
-        CancelHandle::default(),
+        cancel_handle,
     );
-    let raw_response = dispatch_transport(&http_req, host.llm)?;
+    let raw_response = dispatch_transport_no_retry(&http_req, host.llm)?;
     let ext = extract_provider_completion_full(provider.kind, &raw_response)?;
     let restored = vault.restore_text(ext.content.trim());
     let clean: String = restored

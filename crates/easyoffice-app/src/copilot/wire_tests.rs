@@ -509,3 +509,137 @@ fn keepalive_only_stream_triggers_threadless_stall_timeout_on_http_and_https_mod
         assert!(err.to_string().contains("keep-alive"), "{err}");
     }
 }
+
+struct TimedOutOnceStream {
+    steps: std::collections::VecDeque<std::io::Result<Vec<u8>>>,
+    clamped_timeouts: std::cell::RefCell<Vec<Duration>>,
+}
+
+impl TimedOutOnceStream {
+    fn new(steps: Vec<std::io::Result<Vec<u8>>>) -> Self {
+        Self {
+            steps: steps.into(),
+            clamped_timeouts: std::cell::RefCell::new(Vec::new()),
+        }
+    }
+}
+
+impl Read for TimedOutOnceStream {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        match self.steps.pop_front() {
+            None => Ok(0),
+            Some(Err(e)) => Err(e),
+            Some(Ok(chunk)) => {
+                let n = chunk.len().min(buf.len());
+                buf[..n].copy_from_slice(&chunk[..n]);
+                if n < chunk.len() {
+                    self.steps.push_front(Ok(chunk[n..].to_vec()));
+                }
+                Ok(n)
+            }
+        }
+    }
+}
+
+impl Write for TimedOutOnceStream {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl WireStream for TimedOutOnceStream {
+    fn clamp_read_timeout(&self, timeout: Duration) {
+        self.clamped_timeouts.borrow_mut().push(timeout);
+    }
+}
+
+#[test]
+fn non_2xx_error_body_survives_poll_timeout_and_preserves_tls_timeout_and_deadline_reason() {
+    // 1. Plain TCP (retry_on_timeout=true): WouldBlock between headers and error body must continue reading.
+    let err_body =
+        r#"{"error":{"code":"insufficient_quota","message":"quota gone","retry_after_ms":4000}}"#;
+    let hdr = format!(
+        "HTTP/1.1 429 Too Many Requests\r\nContent-Length: {}\r\n\r\n",
+        err_body.len()
+    );
+    let mut s_plain = TimedOutOnceStream::new(vec![
+        Ok(hdr.into_bytes()),
+        Err(std::io::Error::new(
+            std::io::ErrorKind::WouldBlock,
+            "poll tick",
+        )),
+        Ok(err_body.as_bytes().to_vec()),
+    ]);
+    let err = exchange_http_over_stream(&mut s_plain, &sample_req(false), None, None).unwrap_err();
+    match err {
+        WireTransportError::HttpStatus {
+            status,
+            detail,
+            error_code,
+            retry_after,
+        } => {
+            assert_eq!(status, 429);
+            assert!(detail.contains("quota gone"), "{detail}");
+            assert_eq!(error_code.as_deref(), Some("insufficient_quota"));
+            assert_eq!(retry_after, Some(Duration::from_secs(4)));
+        }
+        other => panic!("expected HttpStatus, got {other:?}"),
+    }
+
+    // 2. TLS (retry_on_timeout=false): non-2xx error read must NOT clamp SO_RCVTIMEO to 200ms CANCEL_POLL.
+    let mut s_tls = TimedOutOnceStream::new(vec![
+        Ok(b"HTTP/1.1 500 Internal Server Error\r\nContent-Length: 4\r\n\r\n".to_vec()),
+        Ok(b"oops".to_vec()),
+    ]);
+    let tls_cfg = StreamIoConfig {
+        user_agent: None,
+        idle_limit: Duration::from_secs(60),
+        stall_limit: Duration::from_secs(240),
+        total_limit: Duration::from_secs(600),
+        retry_on_timeout: false,
+    };
+    let _ = exchange_http_over_stream_with_config(&mut s_tls, &sample_req(false), tls_cfg, None);
+    let tls_timeouts = s_tls.clamped_timeouts.borrow();
+    assert!(
+        tls_timeouts.iter().all(|&d| d > CANCEL_POLL),
+        "TLS mode must never clamp SO_RCVTIMEO to CANCEL_POLL (200ms): {tls_timeouts:?}"
+    );
+
+    // 3. TLS (retry_on_timeout=false): when total_limit < idle_limit governs SO_RCVTIMEO, an early
+    //    OS TimedOut wakeup must still classify as is_total_deadline=true (non-retryable).
+    let mut s_dl = TimedOutOnceStream::new(vec![
+        Ok(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".to_vec()),
+        Err(std::io::Error::new(
+            std::io::ErrorKind::TimedOut,
+            "early os wakeup",
+        )),
+    ]);
+    let dl_cfg = StreamIoConfig {
+        user_agent: None,
+        idle_limit: Duration::from_secs(60),
+        stall_limit: Duration::from_secs(240),
+        total_limit: Duration::from_secs(10),
+        retry_on_timeout: false,
+    };
+    let mut sink = |_chunk: &[u8]| ChunkSinkAction::Progress;
+    let dl_err = exchange_http_over_stream_with_config(
+        &mut s_dl,
+        &sample_req(true),
+        dl_cfg,
+        Some(&mut sink),
+    )
+    .unwrap_err();
+    assert!(
+        matches!(
+            dl_err,
+            WireTransportError::Timeout {
+                is_total_deadline: true,
+                ..
+            }
+        ),
+        "expected is_total_deadline=true, got {dl_err:?}"
+    );
+}

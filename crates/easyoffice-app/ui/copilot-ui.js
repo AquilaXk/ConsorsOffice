@@ -364,6 +364,7 @@
         moreMenu?.close();
         plusMenu?.close();
         modeMenu?.close();
+        turnRail?.hide?.();
       }
       if (shell) shell.hidden = !visible;
       if (panel) panel.hidden = !visible;
@@ -417,10 +418,8 @@
     const normalizeLocations = (rawList, fallbackMod) => (anchorApi?.normalizeLocations ? anchorApi.normalizeLocations(rawList, fallbackMod) : []);
 
     function buildHistoryPayload(limit = MAX_HISTORY_ITEMS) {
-      if (anchorApi?.buildHistoryPayload) {
-        return anchorApi.buildHistoryPayload(messages, limit);
-      }
-      return [];
+      if (sessionAnchor?.buildHistoryPayload) return sessionAnchor.buildHistoryPayload(messages, limit);
+      return anchorApi?.buildHistoryPayload ? anchorApi.buildHistoryPayload(messages, limit) : [];
     }
 
     function newRequestId() {
@@ -611,6 +610,9 @@
           });
         }
         if (!res || token !== activeRunToken) return;
+        if (Array.isArray(res.compactedHistory) && res.compactedHistory.length > 0) {
+          sessionAnchor?.setCompactedHistory?.(res.compactedHistory, turn.turnId + "-u");
+        }
         usageTracker?.record(res.usage, res.lastContextTokens);
         syncUsageMeter();
         const ops = Array.isArray(res?.operations) ? res.operations : [];
@@ -623,6 +625,7 @@
         if (mode === "edit" && ops.length > 0) await presentEdit(assistantEntry, mod, ops, turn.frozenSelection);
         const dropped = Number(res?.droppedOperations) || 0;
         if (dropped > 0) setStatusFeedback?.("형식이 맞지 않는 작업 " + dropped + "개를 건너뛰었습니다");
+        else if (res?.truncated) setStatusFeedback?.("출력 토큰 상한으로 응답이 일부 잘렸습니다");
       } catch (err) {
         if (token !== activeRunToken) return;
         assistantEntry.pending = false;
@@ -634,7 +637,8 @@
           settleTurnClock(assistantEntry);
           renderThread();
           syncComposerControls();
-          const queued = turnQueue?.shift?.();
+          const canDrain = !assistantEntry.error && assistantEntry.change?.state !== "pending";
+          const queued = canDrain ? turnQueue?.shift?.() : null;
           if (queued) void runTurn({ prompt: queued.prompt });
           else if (!assistantEntry.error && assistantEntry.reply) suggestions?.sync?.(assistantEntry.id);
         }
@@ -807,6 +811,7 @@
 
     function stopActiveRun() {
       if (!running) return;
+      turnQueue?.clear?.();
       // 연출 중이면 쓰던 부분까지 남기고 멈춘다(요청은 이미 끝났다).
       if (copilotActions.isPerforming()) {
         copilotActions.stopPerformance();
@@ -814,7 +819,6 @@
       }
       activeRunToken += 1;
       running = false;
-      turnQueue?.clear?.();
       suggestions?.cancel?.();
       // The engine closes the model connection; the answer that may still arrive is dropped by the token.
       void Promise.resolve(invokeIpc("run_smart_assistant", JSON.stringify({ action: "copilot_cancel", requestId: activeRequestId }))).catch(() => {});

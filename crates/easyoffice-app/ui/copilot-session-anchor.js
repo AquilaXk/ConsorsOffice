@@ -340,10 +340,38 @@
   function createCopilotSessionAnchor() {
     let promptCacheSession = newSessionKey();
     let anchor = null;
+    let compactedCheckpoint = null;
 
     function resetSession(rotateKey = true) {
       anchor = null;
+      compactedCheckpoint = null;
       if (rotateKey) promptCacheSession = newSessionKey();
+    }
+
+    function setCompactedHistory(history, afterMessageId) {
+      if (!Array.isArray(history) || history.length === 0 || !afterMessageId) {
+        compactedCheckpoint = null;
+        return;
+      }
+      compactedCheckpoint = {
+        history: history.map((h) => ({ role: h?.role === "assistant" ? "assistant" : "user", text: String(h?.text || "") })),
+        afterMessageId: String(afterMessageId),
+      };
+    }
+
+    function buildSessionHistoryPayload(messages, maxHistoryItems) {
+      if (!compactedCheckpoint || !Array.isArray(messages)) {
+        return buildHistoryPayload(messages, maxHistoryItems);
+      }
+      const startIdx = messages.findIndex((m) => m && m.id === compactedCheckpoint.afterMessageId);
+      if (startIdx < 0) {
+        compactedCheckpoint = null;
+        return buildHistoryPayload(messages, maxHistoryItems);
+      }
+      const tailRaw = buildHistoryPayload(messages.slice(startIdx), maxHistoryItems);
+      const combined = [...compactedCheckpoint.history, ...tailRaw];
+      const compactApi = host.__EASYOFFICE_COPILOT_CONTEXT_COMPACT__;
+      return compactApi ? compactApi.compactHistory(combined, maxHistoryItems) : combined.slice(-maxHistoryItems);
     }
 
     function syncActiveModule(mod, liveContext = null) {
@@ -492,6 +520,8 @@
       resetSession,
       syncActiveModule,
       resolveTurnPayload,
+      setCompactedHistory,
+      buildHistoryPayload: buildSessionHistoryPayload,
     };
   }
 

@@ -189,8 +189,7 @@ test("next-question prediction is opt-in (default OFF), makes zero IPC calls whe
   assert.equal(toggle.checked, false, "opt-in toggle defaults to OFF");
 
   await send("핵심을 요약해 줘");
-  await new Promise((r) => setTimeout(r, 320));
-  await flushAsyncTurns(6);
+  await flushAsyncTurns(10);
   assert.equal(seen.filter((s) => s.action === "copilot_suggest_next").length, 0, "zero suggest IPC calls while OFF");
   assert.equal(document.getElementById("copilot-next-question").hidden, true);
 
@@ -198,10 +197,23 @@ test("next-question prediction is opt-in (default OFF), makes zero IPC calls whe
   toggle.checked = true;
   toggle.dispatchEvent({ type: "change", target: toggle });
 
+  const waitUntil = async (predicate, limitMs = 2000) => {
+    const start = Date.now();
+    while (Date.now() - start < limitMs) {
+      if (predicate()) return true;
+      await new Promise((r) => setTimeout(r, 15));
+      await flushAsyncTurns(4);
+    }
+    return predicate();
+  };
+
   await send("추가 세부 사항 알려 줘");
-  await new Promise((r) => setTimeout(r, 320));
-  await flushAsyncTurns(8);
-  assert.equal(seen.filter((s) => s.action === "copilot_suggest_next").length, 1, "fires once when enabled");
+  assert.equal(
+    await waitUntil(() => seen.some((s) => s.action === "copilot_suggest_next")),
+    true,
+    "fires once when enabled",
+  );
+  assert.equal(seen.filter((s) => s.action === "copilot_suggest_next").length, 1);
   const chip = document.getElementById("copilot-next-question");
   assert.equal(chip.hidden, false, "suggestion chip visible");
   assert.equal(document.getElementById("copilot-next-question-text").textContent, "표로도 정리해 줄래요?");
@@ -212,4 +224,65 @@ test("next-question prediction is opt-in (default OFF), makes zero IPC calls whe
   assert.equal(input.value, "표로도 정리해 줄래요?", "clicking chip fills input");
   assert.equal(seen.filter((s) => s.action === "copilot_run").length, runsBefore, "accepting suggestion never auto-sends");
   assert.equal(chip.hidden, true);
+});
+
+test("compactedHistory persists across turns, truncated flag notifies user, and queue halts on error", async () => {
+  let runNo = 0;
+  let releaseErrTurn;
+  const errTurnPromise = new Promise((resolve, reject) => { releaseErrTurn = { resolve, reject }; });
+  const historiesSent = [];
+  const { document, input, userClick, send } = await openPanel({
+    run: (req) => {
+      runNo += 1;
+      historiesSent.push(req.history || []);
+      if (runNo === 1) return { status: "ok", mode: "ask", reply: "첫 답변", operations: [], locations: [] };
+      if (runNo === 2) return { status: "ok", mode: "ask", reply: "둘째 답변", operations: [], locations: [] };
+      if (runNo === 3) {
+        // Trigger overflow compaction on turn 3
+        throw new Error("HTTP 400: maximum context length exceeded");
+      }
+      if (runNo === 4) {
+        // Compacted retry succeeds with truncated=true
+        return { status: "ok", mode: "ask", reply: "압축 복구 답변", truncated: true, operations: [], locations: [] };
+      }
+      if (runNo === 5) {
+        // Next turn after compaction — should receive compacted checkpoint in history!
+        return { status: "ok", mode: "ask", reply: "이어서 완료", operations: [], locations: [] };
+      }
+      if (runNo === 6) {
+        return errTurnPromise;
+      }
+      return { status: "ok", mode: "ask", reply: "실행되면 안 됨", operations: [], locations: [] };
+    },
+  });
+
+  await send("질문 1");
+  await send("질문 2");
+  await send("질문 3");
+  const statusEl = document.getElementById("status-command-feedback");
+  assert.ok(statusEl, "status feedback element exists");
+  assert.match(statusEl.textContent, /출력 토큰 상한/, "truncated response notifies user via status feedback");
+
+  await send("질문 4");
+
+  // Turn 5 (index 4) must contain the compacted checkpoint summary from turn 3-4 recovery
+  const historyAfterCompact = historiesSent[4] || [];
+  assert.ok(
+    historyAfterCompact.some((h) => String(h.text || "").includes("<summary>")),
+    `next turn must reuse compactedHistory checkpoint: ${JSON.stringify(historyAfterCompact)}`,
+  );
+
+  // Queue must NOT auto-drain after an error turn
+  input.value = "실패할 질문";
+  input.dispatchEvent({ type: "input", target: input });
+  userClick(document.getElementById("btn-copilot-send"));
+  await flushAsyncTurns(4);
+  input.value = "대기 중인 질문";
+  input.dispatchEvent({ type: "input", target: input });
+  input.dispatchEvent({ type: "keydown", key: "Enter", shiftKey: false, preventDefault() {} });
+  assert.equal(document.getElementById("copilot-queue-row").querySelectorAll(".eo-copilot-queue-item").length, 1);
+
+  releaseErrTurn.reject(new Error("HTTP 401: invalid_api_key"));
+  await flushAsyncTurns(16);
+  assert.equal(runNo, 6, "queued item must not fire automatically after an error turn");
 });

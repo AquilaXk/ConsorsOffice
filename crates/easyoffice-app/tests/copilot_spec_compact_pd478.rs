@@ -320,3 +320,78 @@ fn suggest_next_action_redacts_pii_strips_quotes_and_enforces_bounds() {
     .unwrap_err();
     assert!(matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)));
 }
+
+#[test]
+fn suggest_next_never_retries_transient_503_and_gemini_non_stream_edge_cases_are_safe() {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    let attempts = AtomicU32::new(0);
+    let fail_cb = |_req: &CopilotLlmRequest| -> Result<String, WireTransportError> {
+        attempts.fetch_add(1, Ordering::SeqCst);
+        Err(WireTransportError::HttpStatus {
+            status: 503,
+            detail: "overloaded".to_string(),
+            error_code: None,
+            retry_after: Some(std::time::Duration::ZERO),
+        })
+    };
+    let req = r#"{
+        "action":"copilot_suggest_next",
+        "history":[{"role":"user","text":"요약"},{"role":"assistant","text":"완료"}],
+        "provider":{"kind":"openai","baseUrl":"https://api.openai.com/v1","model":"gpt-4o","apiKey":"sk-1"}
+    }"#;
+    let err = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+        "run_smart_assistant",
+        req,
+        "",
+        ShellWriters {
+            llm: Some(&fail_cb),
+            ..ShellWriters::default()
+        },
+    )
+    .unwrap_err();
+    assert!(err.to_string().contains("HTTP 503"), "{err}");
+    assert_eq!(
+        attempts.load(Ordering::SeqCst),
+        1,
+        "copilot_suggest_next must never retry transient failures"
+    );
+
+    // Non-streaming Gemini MALFORMED_FUNCTION_CALL must fail closed with explicit error,
+    // and non-ASCII Google model name must never panic during serialization.
+    let parsed_non_ascii = parse_obj(
+        r#"{"action":"copilot_run","mode":"ask","module":"DOC","prompt":"hi","provider":{"kind":"google","baseUrl":"https://generativelanguage.googleapis.com/v1beta","model":"로컬모델","apiKey":"AIza-test"}}"#,
+    );
+    let non_ascii_req = easyoffice_app::copilot::types::parse_run_request(&parsed_non_ascii)
+        .expect("parse_run_request");
+    assert!(
+        easyoffice_app::copilot::providers::build_provider_chat_body(
+            &non_ascii_req,
+            "sys",
+            "hi",
+            false,
+        )
+        .is_ok()
+    );
+
+    let malformed_cb = |_req: &CopilotLlmRequest| -> Result<String, WireTransportError> {
+        Ok(r#"{"candidates":[{"content":{"parts":[{"text":"부분"}]},"finishReason":"MALFORMED_FUNCTION_CALL"}]}"#.to_string())
+    };
+    let gem_req = r#"{
+        "action":"copilot_run","mode":"ask","module":"DOC","prompt":"요약",
+        "provider":{"kind":"google","baseUrl":"https://generativelanguage.googleapis.com/v1beta","model":"gemini-2.5-flash","apiKey":"AIza-test"}
+    }"#;
+    let gem_err = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+        "run_smart_assistant",
+        gem_req,
+        "",
+        ShellWriters {
+            llm: Some(&malformed_cb),
+            ..ShellWriters::default()
+        },
+    )
+    .unwrap_err();
+    assert!(
+        gem_err.to_string().contains("MALFORMED_FUNCTION_CALL"),
+        "{gem_err}"
+    );
+}

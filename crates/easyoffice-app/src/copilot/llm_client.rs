@@ -177,6 +177,14 @@ fn dispatch_transport_once(
     send_local_http(req)
 }
 
+pub(super) fn dispatch_transport_no_retry(
+    req: &CopilotLlmRequest,
+    host_llm: Option<&CopilotLlmClient<'_>>,
+) -> Result<String, EasyOfficeError> {
+    precheck(req)?;
+    dispatch_transport_once(req, host_llm).map_err(WireTransportError::into_easyoffice_error)
+}
+
 pub(super) fn dispatch_transport(
     req: &CopilotLlmRequest,
     host_llm: Option<&CopilotLlmClient<'_>>,

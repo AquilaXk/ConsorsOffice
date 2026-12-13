@@ -245,7 +245,12 @@ pub fn extract_retry_after_from_json(body: &str) -> Option<Duration> {
 }
 
 /// JSON 오류 본문에서 공급자 오류 코드(`error.code`/`error.type`/`error.status`/`code`/`type`)를 추출한다.
+/// 바깥 JSON에 코드가 없으면 중첩 게이트웨이 오류 문자열 안의 JSON도 상한 깊이(`MAX_INNERMOST_DEPTH`) 내에서 탐색한다.
 pub fn extract_error_code(body: &str) -> Option<String> {
+    extract_error_code_inner(body, 0)
+}
+
+fn extract_error_code_inner(body: &str, depth: usize) -> Option<String> {
     let parsed = StrictJsonValue::parse(body.trim()).ok()?;
     let target = match &parsed {
         StrictJsonValue::Array(items) => items.first()?.as_object()?,
@@ -260,6 +265,19 @@ pub fn extract_error_code(body: &str) -> Option<String> {
             let trimmed = val.trim();
             if !trimmed.is_empty() && trimmed.len() <= 128 {
                 return Some(trimmed.to_ascii_lowercase());
+            }
+        }
+    }
+    if depth < MAX_INNERMOST_DEPTH {
+        for key in ["message", "detail", "error_description"] {
+            if let Some(msg) = StrictJsonValue::get_str(inner, key) {
+                if let Some(start) = msg.find('{') {
+                    if let Some(slice) = extract_balanced_json_object(&msg[start..]) {
+                        if let Some(code) = extract_error_code_inner(slice, depth + 1) {
+                            return Some(code);
+                        }
+                    }
+                }
             }
         }
     }
@@ -519,6 +537,9 @@ fn parse_http_date_unix(raw: &str) -> Option<u64> {
             let d = parts.next()?.parse::<u32>().ok()?;
             let m = parse_month(parts.next()?)?;
             let y_short = parts.next()?.parse::<i32>().ok()?;
+            if parts.next().is_some() || y_short < 0 {
+                return None;
+            }
             let y = if y_short < 100 {
                 if y_short >= 70 {
                     1900 + y_short
@@ -555,22 +576,25 @@ fn parse_http_date_unix(raw: &str) -> Option<u64> {
 }
 
 fn parse_month(s: &str) -> Option<u32> {
-    if s.len() < 3 {
-        return None;
-    }
-    match s[..3].to_ascii_lowercase().as_str() {
-        "jan" => Some(1),
-        "feb" => Some(2),
-        "mar" => Some(3),
-        "apr" => Some(4),
-        "may" => Some(5),
-        "jun" => Some(6),
-        "jul" => Some(7),
-        "aug" => Some(8),
-        "sep" => Some(9),
-        "oct" => Some(10),
-        "nov" => Some(11),
-        "dec" => Some(12),
+    let prefix = s.as_bytes().get(..3)?;
+    let lower = [
+        prefix[0].to_ascii_lowercase(),
+        prefix[1].to_ascii_lowercase(),
+        prefix[2].to_ascii_lowercase(),
+    ];
+    match &lower {
+        b"jan" => Some(1),
+        b"feb" => Some(2),
+        b"mar" => Some(3),
+        b"apr" => Some(4),
+        b"may" => Some(5),
+        b"jun" => Some(6),
+        b"jul" => Some(7),
+        b"aug" => Some(8),
+        b"sep" => Some(9),
+        b"oct" => Some(10),
+        b"nov" => Some(11),
+        b"dec" => Some(12),
         _ => None,
     }
 }
@@ -611,6 +635,7 @@ pub(crate) fn read_non_2xx_error_body<S: WireStream>(
     initial: &[u8],
     req: &CopilotLlmRequest,
     deadline: Option<std::time::Instant>,
+    retry_on_timeout: bool,
 ) -> String {
     let cap = content_length.map_or(MAX_ERROR_BODY_BYTES, |cl| cl.min(MAX_ERROR_BODY_BYTES));
     if cap == 0 {
@@ -622,7 +647,7 @@ pub(crate) fn read_non_2xx_error_body<S: WireStream>(
         let mut raw = Vec::with_capacity(initial.len().min(MAX_ERROR_BODY_BYTES));
         raw.extend_from_slice(&initial[..initial.len().min(MAX_ERROR_BODY_BYTES)]);
         let mut tmp = [0u8; 2048];
-        while raw.len() < MAX_ERROR_BODY_BYTES && !raw.windows(5).any(|w| w == b"0\r\n\r\n") {
+        while raw.len() < MAX_ERROR_BODY_BYTES && !chunked_has_complete_terminator(&raw) {
             if req.cancel.is_cancelled() {
                 break;
             }
@@ -632,12 +657,27 @@ pub(crate) fn read_non_2xx_error_body<S: WireStream>(
             else {
                 break;
             };
-            stream.clamp_read_timeout(rem.min(CANCEL_POLL).max(MIN_ERROR_READ_TIMEOUT));
+            let timeout = if retry_on_timeout {
+                rem.min(CANCEL_POLL)
+            } else {
+                rem
+            }
+            .max(MIN_ERROR_READ_TIMEOUT);
+            stream.clamp_read_timeout(timeout);
             let need = (MAX_ERROR_BODY_BYTES - raw.len()).min(tmp.len());
             match stream.read(&mut tmp[..need]) {
                 Ok(0) => break,
                 Ok(n) => raw.extend_from_slice(&tmp[..n]),
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(e)
+                    if retry_on_timeout
+                        && matches!(
+                            e.kind(),
+                            std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                        ) =>
+                {
+                    continue;
+                }
                 Err(_) => break,
             }
         }
@@ -658,16 +698,60 @@ pub(crate) fn read_non_2xx_error_body<S: WireStream>(
         else {
             break;
         };
-        stream.clamp_read_timeout(rem.min(CANCEL_POLL).max(MIN_ERROR_READ_TIMEOUT));
+        let timeout = if retry_on_timeout {
+            rem.min(CANCEL_POLL)
+        } else {
+            rem
+        }
+        .max(MIN_ERROR_READ_TIMEOUT);
+        stream.clamp_read_timeout(timeout);
         let need = (cap - body.len()).min(tmp.len());
         match stream.read(&mut tmp[..need]) {
             Ok(0) => break,
             Ok(n) => body.extend_from_slice(&tmp[..n]),
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e)
+                if retry_on_timeout
+                    && matches!(
+                        e.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                    ) =>
+            {
+                continue;
+            }
             Err(_) => break,
         }
     }
     String::from_utf8_lossy(&body).into_owned()
+}
+
+fn chunked_has_complete_terminator(raw: &[u8]) -> bool {
+    let mut pos = 0usize;
+    while pos < raw.len() {
+        let Some(rel) = raw[pos..].windows(2).position(|w| w == b"\r\n") else {
+            return false;
+        };
+        let Ok(s) = std::str::from_utf8(&raw[pos..pos + rel]) else {
+            return true;
+        };
+        let hex = s.split(';').next().unwrap_or("").trim();
+        let Ok(size) = usize::from_str_radix(hex, 16) else {
+            return true;
+        };
+        pos += rel + 2;
+        if size == 0 {
+            let rest = &raw[pos..];
+            return rest.starts_with(b"\r\n") || rest.windows(4).any(|w| w == b"\r\n\r\n");
+        }
+        let Some(next) = pos.checked_add(size).and_then(|p| p.checked_add(2)) else {
+            return true;
+        };
+        if next > raw.len() {
+            return false;
+        }
+        pos = next;
+    }
+    false
 }
 
 fn decode_chunked_best_effort(raw: &[u8], cap: usize) -> Vec<u8> {
@@ -808,5 +892,24 @@ mod tests {
             is_total_deadline: false,
         };
         assert!(stall.is_retryable(false));
+    }
+
+    #[test]
+    fn non_ascii_retry_after_and_negative_rfc850_year_never_panic_and_nested_code_extracts() {
+        let base = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        // Byte index 3 falls inside multi-byte '가' (bytes 2..5) — must fail closed without panicking.
+        assert_eq!(
+            parse_retry_after_at("Wed, 21 ab가 2025 07:28:00 GMT", base),
+            None
+        );
+        assert_eq!(
+            parse_retry_after_at("Sunday, 06-Nov--5 08:49:37 GMT", base),
+            None
+        );
+        let nested_quota = r#"{"error":{"message":"gateway failed: {\"error\":{\"code\":\"insufficient_quota\",\"message\":\"no credits\"}}"}}"#;
+        assert_eq!(
+            extract_error_code(nested_quota).as_deref(),
+            Some("insufficient_quota")
+        );
     }
 }

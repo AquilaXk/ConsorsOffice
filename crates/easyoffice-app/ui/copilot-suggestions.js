@@ -150,7 +150,7 @@
       if (input) {
         input.addEventListener("compositionstart", cancel);
         input.addEventListener("keydown", (ev) => {
-          if (!enabled) return;
+          if (!enabled || ev.isComposing || ev.keyCode === 229) return;
           const chipNode = chipEl();
           if (!chipNode || chipNode.hidden) return;
           if (ev.key === "Tab" && !ev.shiftKey && isEmpty()) {

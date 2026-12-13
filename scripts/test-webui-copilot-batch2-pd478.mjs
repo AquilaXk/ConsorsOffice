@@ -177,3 +177,76 @@ test("agent loop recovers once from context overflow, retries empty replies unpo
   assert.equal(snap.costNanoUsd, 2000000);
   assert.equal(snap.hasCost, true);
 });
+
+test("overflow compaction with empty priorHistory compacts loopSteps instead of fabricating empty summary and tracks compaction usage", async () => {
+  const env = loadCopilotEnv();
+  const seenRuns = [];
+  let runCall = 0;
+
+  const invokeIpc = async (_cmd, payloadStr) => {
+    const req = JSON.parse(payloadStr);
+    if (req.action === "copilot_compact_summary") {
+      return {
+        status: "ok",
+        summary: "## Goal\n- 요약",
+        usage: { inputTokens: 80, outputTokens: 20, cachedTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0, costNanoUsd: 50000 },
+      };
+    }
+    seenRuns.push(req);
+    runCall += 1;
+    if (runCall === 1) {
+      return {
+        status: "ok",
+        reply: "",
+        operations: [],
+        toolCalls: [{ name: "read_doc_blocks", startIndex: 0, endIndex: 10 }],
+      };
+    }
+    if (runCall === 2) {
+      throw new Error("HTTP 400: context_length_exceeded");
+    }
+    return {
+      status: "ok",
+      reply: "루프 압축 복구 완료",
+      operations: [],
+      toolCalls: [],
+      usage: { inputTokens: 90, outputTokens: 10, cachedTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0, costNanoUsd: 100000 },
+    };
+  };
+
+  const loop = env.__EASYOFFICE_CREATE_COPILOT_AGENT_LOOP__({
+    invokeIpc,
+    canStreamIpc: () => false,
+    streamApi: env.__EASYOFFICE_COPILOT_STREAM__,
+    copilotActions: {
+      executeReadTool: async () => ({
+        blocks: Array.from({ length: 40 }, (_, i) => ({ index: i, text: "가나다라마바사".repeat(40) })),
+        totalParagraphs: 40,
+      }),
+      normalizeOperations: (_m, ops) => ops,
+      dryRunVerifyOperations: async () => ({ ok: true, issues: [] }),
+    },
+  });
+
+  const out = await loop.runAgentTurn({
+    baseReq: {
+      action: "copilot_run",
+      requestId: "req-empty-hist-overflow",
+      mode: "ask",
+      module: "DOC",
+      prompt: "핵심만 알려 줘",
+      history: [],
+      provider: { kind: "openrouter", baseUrl: "https://openrouter.ai/api/v1", model: "anthropic/claude-opus-5", apiKey: "sk-or-1" },
+    },
+    newSubRequestId: (n) => `req-eho-${n}`,
+    isCancelled: () => false,
+  });
+
+  assert.equal(out.reply, "루프 압축 복구 완료");
+  // Must NOT fabricate a bogus 0-message summary in priorHistory when priorHistory was empty
+  assert.equal(seenRuns[2].history.length, 0, "empty priorHistory must stay empty on loop-only overflow");
+  // Must actually shrink loopSteps payload compared to the overflowing attempt
+  const overflowBytes = new TextEncoder().encode(JSON.stringify(seenRuns[1].loopSteps)).byteLength;
+  const recoveredBytes = new TextEncoder().encode(JSON.stringify(seenRuns[2].loopSteps)).byteLength;
+  assert.ok(recoveredBytes < overflowBytes, `loopSteps must shrink: ${recoveredBytes} < ${overflowBytes}`);
+});

@@ -346,4 +346,12 @@ fn length_and_max_tokens_propagate_truncated_and_broken_tool_json_fails_closed()
     let (txt, act) = ping_asm.feed_chunk(b"event: ping\ndata: {\"type\":\"ping\"}\n\n");
     assert!(txt.is_none());
     assert_eq!(act, ChunkSinkAction::KeepAlive);
+
+    // Gemini JSON array starting with UTF-8 BOM must not drop the stream
+    let (bom_gem, bom_shown) = feed_all(
+        ProviderKind::Google,
+        &["\u{FEFF}[{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"BOM 통과\"}]},\"finishReason\":\"STOP\"}]}]"],
+    );
+    assert_eq!(bom_shown, ["BOM 통과"]);
+    assert_eq!(bom_gem.finish_outcome("").unwrap().content, "BOM 통과");
 }

@@ -405,6 +405,9 @@ impl JsonArrayReader {
         let mut idx = self.read_head;
         let len = self.buffer.len();
         if matches!(self.phase, ArrayScanPhase::SeekOpeningBracket) {
+            if self.buffer[idx..].starts_with(b"\xEF\xBB\xBF") {
+                idx += 3;
+            }
             while idx < len && self.buffer[idx].is_ascii_whitespace() {
                 idx += 1;
             }

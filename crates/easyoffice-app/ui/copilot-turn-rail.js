@@ -358,6 +358,9 @@
       if (frame && typeof host.cancelAnimationFrame === "function") host.cancelAnimationFrame(frame);
       document.removeEventListener("keydown", onDocKeydown, true);
       document.removeEventListener("pointerdown", onDocPointerDown);
+      marks.removeEventListener("scroll", placePreview);
+      bodyEl.removeEventListener("scroll", schedule);
+      host.removeEventListener?.("resize", schedule);
       resizeObs?.disconnect();
       mutationObs?.disconnect();
     }

@@ -526,45 +526,61 @@
     }
 
     async function runOverflowCompaction(baseReq, priorHistory, loopSteps, compactApi, newSubRequestId, onToolStep) {
-      const prevSummary = compactApi.extractPreviousSummary(priorHistory);
-      const startIdx = prevSummary ? 1 : 0;
-      const bodyHistory = priorHistory.slice(startIdx);
-      const keepRecent = bodyHistory.length > 2 ? bodyHistory.slice(-2) : [];
-      const toSummarize = bodyHistory.length > 2 ? bodyHistory.slice(0, -2) : bodyHistory;
-      let summaryText = "";
-      if (toSummarize.length > 0 && typeof invokeIpc === "function" && baseReq?.provider) {
-        try {
-          const compactRes = await invokeIpc(
-            "run_smart_assistant",
-            JSON.stringify({
-              action: "copilot_compact_summary",
-              requestId: newSubRequestId ? newSubRequestId(90) : undefined,
-              provider: baseReq.provider,
-              history: toSummarize,
-              previousSummary: prevSummary || undefined,
-            }),
-          );
-          if (typeof compactRes?.summary === "string" && compactRes.summary.trim()) {
-            summaryText = compactRes.summary.trim();
+      let nextHistory = [];
+      let compactUsage = null;
+      if (Array.isArray(priorHistory) && priorHistory.length > 0) {
+        const prevSummary = compactApi.extractPreviousSummary(priorHistory);
+        const startIdx = prevSummary ? 1 : 0;
+        const bodyHistory = priorHistory.slice(startIdx);
+        const keepRecent = bodyHistory.length > 2 ? bodyHistory.slice(-2) : [];
+        const toSummarize = bodyHistory.length > 2 ? bodyHistory.slice(0, -2) : bodyHistory;
+        let summaryText = "";
+        if (toSummarize.length > 0 && typeof invokeIpc === "function" && baseReq?.provider) {
+          try {
+            const compactRes = await invokeIpc(
+              "run_smart_assistant",
+              JSON.stringify({
+                action: "copilot_compact_summary",
+                requestId: newSubRequestId ? newSubRequestId(90) : undefined,
+                provider: baseReq.provider,
+                history: toSummarize,
+                previousSummary: prevSummary || undefined,
+              }),
+            );
+            if (compactRes?.usage && typeof compactRes.usage === "object") {
+              compactUsage = compactRes.usage;
+            }
+            if (typeof compactRes?.summary === "string" && compactRes.summary.trim()) {
+              summaryText = compactRes.summary.trim();
+            }
+          } catch {
+            // 요약 전용 IPC가 실패하면 결정적 로컬 체크포인트로 폴백한다.
           }
-        } catch {
-          // 요약 전용 IPC가 실패하면 결정적 로컬 체크포인트로 폴백한다.
+        }
+        if (!summaryText) {
+          summaryText = compactApi.buildDeterministicFallbackSummary(toSummarize, prevSummary);
+        }
+        nextHistory = [
+          { role: "user", text: compactApi.wrapCompactionSummary(summaryText) },
+          ...keepRecent,
+        ];
+      }
+      if (Array.isArray(loopSteps) && loopSteps.length > 0) {
+        if (loopSteps.length > 2) {
+          const tailPair = loopSteps.slice(-2);
+          loopSteps.length = 0;
+          loopSteps.push(...tailPair);
+        }
+        if (typeof compactApi.truncateMiddleUtf8 === "function") {
+          for (const step of loopSteps) {
+            if (step && typeof step.text === "string" && utf8ByteLength(step.text) > 2048) {
+              step.text = compactApi.truncateMiddleUtf8(step.text, 2048);
+            }
+          }
         }
       }
-      if (!summaryText) {
-        summaryText = compactApi.buildDeterministicFallbackSummary(toSummarize, prevSummary);
-      }
-      const nextHistory = [
-        { role: "user", text: compactApi.wrapCompactionSummary(summaryText) },
-        ...keepRecent,
-      ];
-      if (Array.isArray(loopSteps) && loopSteps.length > 2) {
-        const tailPair = loopSteps.slice(-2);
-        loopSteps.length = 0;
-        loopSteps.push(...tailPair);
-      }
       onToolStep?.("대화 문맥 자동 압축");
-      return nextHistory;
+      return { history: nextHistory, usage: compactUsage };
     }
 
     async function runAgentTurn(params) {
@@ -607,6 +623,21 @@
         costNanoUsd: 0,
       };
 
+      const recordUsage = (u) => {
+        if (!u || typeof u !== "object") return;
+        hasUsage = true;
+        totalUsage.inputTokens += Number(u.inputTokens) || 0;
+        totalUsage.outputTokens += Number(u.outputTokens) || 0;
+        totalUsage.cachedTokens += Number(u.cachedTokens) || 0;
+        totalUsage.cacheWriteTokens += Number(u.cacheWriteTokens) || 0;
+        totalUsage.reasoningTokens += Number(u.reasoningTokens) || 0;
+        const nano = Number(u.costNanoUsd);
+        if (Number.isFinite(nano) && nano >= 0 && u.costNanoUsd !== undefined && u.costNanoUsd !== null) {
+          totalUsage.costNanoUsd += nano;
+          hasCost = true;
+        }
+      };
+
       for (let turnIdx = 0; turnIdx < MAX_TURNS; turnIdx += 1) {
         if (isCancelled()) return null;
         const reqId = turnIdx === 0 && emptyRetries === 0 && !didOverflowCompact
@@ -622,7 +653,8 @@
         if (loopSteps.length > 0) payloadObj.loopSteps = loopSteps;
         if (streaming) payloadObj.stream = true;
         const payloadJson = JSON.stringify(payloadObj);
-        cumulativeBytes += utf8ByteLength(payloadJson);
+        const payloadBytes = utf8ByteLength(payloadJson);
+        cumulativeBytes += payloadBytes;
         if (cumulativeBytes > MAX_CUMULATIVE_BYTES) {
           throw new Error("멀티턴 코파일럿 누적 요청 크기가 허용 상한(384KiB)을 초과했습니다.");
         }
@@ -649,7 +681,8 @@
             && (priorHistory.length > 0 || loopSteps.length > 0)
           ) {
             didOverflowCompact = true;
-            priorHistory = await runOverflowCompaction(
+            cumulativeBytes = Math.max(0, cumulativeBytes - payloadBytes);
+            const compacted = await runOverflowCompaction(
               baseReq,
               priorHistory,
               loopSteps,
@@ -657,6 +690,8 @@
               newSubRequestId,
               onToolStep,
             );
+            priorHistory = compacted.history;
+            recordUsage(compacted.usage);
             if (isCancelled()) return null;
             turnIdx -= 1;
             continue;
@@ -667,19 +702,7 @@
         session?.finish();
 
         totalDropped += Number(res?.droppedOperations) || 0;
-        if (res?.usage && typeof res.usage === "object") {
-          hasUsage = true;
-          totalUsage.inputTokens += Number(res.usage.inputTokens) || 0;
-          totalUsage.outputTokens += Number(res.usage.outputTokens) || 0;
-          totalUsage.cachedTokens += Number(res.usage.cachedTokens) || 0;
-          totalUsage.cacheWriteTokens += Number(res.usage.cacheWriteTokens) || 0;
-          totalUsage.reasoningTokens += Number(res.usage.reasoningTokens) || 0;
-          const nano = Number(res.usage.costNanoUsd);
-          if (Number.isFinite(nano) && nano >= 0 && res.usage.costNanoUsd !== undefined && res.usage.costNanoUsd !== null) {
-            totalUsage.costNanoUsd += nano;
-            hasCost = true;
-          }
-        }
+        recordUsage(res?.usage);
         finalRes = res;
 
         const toolCalls = Array.isArray(res?.toolCalls) ? res.toolCalls : [];
@@ -798,7 +821,7 @@
         ...finalRes,
         droppedOperations: totalDropped,
         ...(hasUsage ? { usage: finalUsage, lastContextTokens } : {}),
-        ...(didOverflowCompact ? { compactedHistory: priorHistory } : {}),
+        ...(didOverflowCompact && priorHistory.length > 0 ? { compactedHistory: priorHistory } : {}),
       };
     }
 

@@ -143,9 +143,11 @@ pub fn build_provider_ping_body(provider: &ProviderConfig) -> String {
 fn is_gemini_gen3_or_newer(model: &str) -> bool {
     let bare = model.strip_prefix("models/").unwrap_or(model);
     let tail = bare.rsplit('/').next().unwrap_or(bare);
-    tail.len() >= 8
-        && tail[..7].eq_ignore_ascii_case("gemini-")
-        && matches!(tail.as_bytes()[7], b'3' | b'4')
+    let bytes = tail.as_bytes();
+    bytes
+        .get(..7)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"gemini-"))
+        && matches!(bytes.get(7), Some(b'3' | b'4'))
 }
 
 pub fn build_provider_chat_body(
@@ -742,6 +744,11 @@ fn check_root_error_and_safety(
                 return Err(EasyOfficeError::InvalidArgument(format!(
                     "안전 정책으로 모델 응답이 차단되었습니다 ({fr})."
                 )));
+            }
+            if fr == "MALFORMED_FUNCTION_CALL" {
+                return Err(EasyOfficeError::InvalidArgument(
+                    "모델이 잘못된 도구 호출을 생성했습니다 (MALFORMED_FUNCTION_CALL).".to_string(),
+                ));
             }
             truncated |= fr == "MAX_TOKENS";
         }

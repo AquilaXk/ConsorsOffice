@@ -161,6 +161,7 @@
       layer.replaceChildren(...els.map((el) => { const c = buildElementDom(document, el, stage, { interactive: true, selected: selectedIds.has(el.id), slide: curSlide }); attachInteractiveHandlers(c, el); return c; }));
       if (hadLayerFocus) (selectedId && Array.from(layer.children).find((n) => n.dataset?.elementId === selectedId) || $("slide-stage-box"))?.focus?.();
       hideSnapGuides();
+      hooks?.onCanvasRender?.();
     }
 
     function syncSelectedClasses() {
@@ -464,7 +465,7 @@
     }
 
     function handleKeydown(e) {
-      if (getActiveModule() !== "SLIDE" || !selectedId || document.querySelector("dialog[open]")) return false;
+      if (getActiveModule() !== "SLIDE" || !selectedId || document.querySelector("dialog[open]:not(#slide-select-dialog):not(#slide-comments-dialog)")) return false;
       const target = e.target || document.activeElement;
       if (isEditableTarget(target) || $("slide-thumb-list")?.contains?.(target) || e.ctrlKey || e.metaKey || e.altKey) return false;
       if (e.key === "Escape") { e.preventDefault(); clearSelection(); return true; }

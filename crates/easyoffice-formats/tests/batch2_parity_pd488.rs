@@ -742,3 +742,103 @@ fn pptx_txbody_defrpr_effects_and_i64_max_modern_comment_pos_fail_closed() {
     assert_eq!(back.slides[0].ext.comments[0].x_eighth_pt, None);
     assert_eq!(back.slides[0].ext.comments[0].y_eighth_pt, None);
 }
+
+fn minimal_rgb_png_2x1() -> Vec<u8> {
+    fn chunk(kind: &[u8; 4], data: &[u8]) -> Vec<u8> {
+        let mut out = Vec::with_capacity(12 + data.len());
+        out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        out.extend_from_slice(kind);
+        out.extend_from_slice(data);
+        let mut h = crc32fast::Hasher::new();
+        h.update(kind);
+        h.update(data);
+        out.extend_from_slice(&h.finalize().to_be_bytes());
+        out
+    }
+    let mut png = vec![137, 80, 78, 71, 13, 10, 26, 10];
+    // 2x1, 8-bit, RGB (color_type=2)
+    let ihdr = [0, 0, 0, 2, 0, 0, 0, 1, 8, 2, 0, 0, 0];
+    png.extend_from_slice(&chunk(b"IHDR", &ihdr));
+    // Scanline: filter=0, pixel0=(255,0,0) red (luma=76), pixel1=(240,240,240) light gray (luma=240)
+    let raw = [0u8, 255, 0, 0, 240, 240, 240];
+    let z = miniz_oxide::deflate::compress_to_vec_zlib(&raw, 6);
+    png.extend_from_slice(&chunk(b"IDAT", &z));
+    png.extend_from_slice(&chunk(b"IEND", &[]));
+    png
+}
+
+#[test]
+fn slide_pdf_converts_png_images_and_picture_backgrounds_in_grayscale_and_bw_modes() {
+    let img = easyoffice_formats::RichImage::new(minimal_rgb_png_2x1(), "sample.png")
+        .expect("valid rgb png");
+    let deck = RichSlideDeck {
+        title: "PNG 회색조·흑백".into(),
+        slides: vec![RichSlide {
+            elements: vec![SlideElement::Image {
+                id: "img1".into(),
+                rect: SlideBox {
+                    x: 40.0,
+                    y: 40.0,
+                    w: 120.0,
+                    h: 60.0,
+                },
+                image: img.clone(),
+                alt: "색상 PNG".into(),
+            }],
+            ext: SlideExt {
+                background: Some(easyoffice_formats::SlideBackground::Picture(img)),
+                ..SlideExt::default()
+            },
+            ..RichSlide::default()
+        }],
+        ..RichSlideDeck::default()
+    };
+
+    let color_pdf = String::from_utf8_lossy(
+        &encode_slide_pdf_with_options(
+            &deck,
+            "색상",
+            SlidePdfOptions {
+                color_mode: SlideColorMode::Color,
+                include_comments: false,
+            },
+        )
+        .expect("color pdf"),
+    )
+    .into_owned();
+    let gray_pdf = String::from_utf8_lossy(
+        &encode_slide_pdf_with_options(
+            &deck,
+            "회색조",
+            SlidePdfOptions {
+                color_mode: SlideColorMode::Grayscale,
+                include_comments: false,
+            },
+        )
+        .expect("gray pdf"),
+    )
+    .into_owned();
+    let bw_pdf = String::from_utf8_lossy(
+        &encode_slide_pdf_with_options(
+            &deck,
+            "흑백",
+            SlidePdfOptions {
+                color_mode: SlideColorMode::BlackAndWhite,
+                include_comments: false,
+            },
+        )
+        .expect("bw pdf"),
+    )
+    .into_owned();
+
+    assert!(color_pdf.contains("/ColorSpace /DeviceRGB"));
+    assert!(!color_pdf.contains("/ColorSpace /DeviceGray"));
+    assert!(gray_pdf.contains("/ColorSpace /DeviceGray"));
+    assert!(!gray_pdf.contains("/ColorSpace /DeviceRGB"));
+    assert!(bw_pdf.contains("/ColorSpace /DeviceGray"));
+    assert!(!bw_pdf.contains("/ColorSpace /DeviceRGB"));
+    assert_ne!(
+        gray_pdf, bw_pdf,
+        "grayscale and black-and-white streams differ"
+    );
+}

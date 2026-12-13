@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
-import { switchModule } from "./test-support/modules.mjs";
+import { studioItem, switchModule } from "./test-support/modules.mjs";
 
 const $ = (doc, id) => doc.getElementById(id);
 
@@ -13,9 +13,10 @@ async function openSlide(win = "w-pd488-slide") {
 }
 
 async function openPages(win = "w-pd488-pages") {
-  const h = await createWorkspaceHarness({ search: `?module=PAGES&win=${win}` });
-  switchModule(h.document, "PAGES");
-  await flushAsyncTurns(4);
+  const h = await createWorkspaceHarness({ search: `?module=DOC&win=${win}` });
+  $(h.document, "doc-editor").dataset.eoDocFlavor = "pages";
+  switchModule(h.document, "DOC");
+  await flushAsyncTurns(8);
   return h;
 }
 
@@ -318,4 +319,214 @@ test("Slide: docked panes close on Escape, do not stack, report accurate visibil
   const notesEl = preview.pages[0].querySelector(".eo-print-handout-notes");
   assert.match(notesEl.style.fontFamily, /나눔명조/);
   assert.equal(notesEl.style.fontSize, "15pt");
+});
+
+test("Pages: Chart tab updates .eo-doc-chart SVG via DocChart store without crashing and Table sort uses data-sort", async () => {
+  const h = await openPages("w-pd488-chart-sort");
+  const d = h.document;
+  const editor = $(d, "doc-editor");
+
+  // 1) Insert a real .eo-doc-chart via the chart dialog.
+  studioItem(d, "insert-chart").click();
+  await flushAsyncTurns(5);
+  $(d, "doc-chart-type").value = "column";
+  $(d, "doc-chart-title-input").value = "분기 실적";
+  $(d, "doc-chart-legend").value = "bottom";
+  $(d, "doc-chart-categories").value = "1분기, 2분기, 3분기";
+  $(d, "doc-chart-series").value = "매출: 10, 20, 30";
+  h.userClick($(d, "btn-doc-chart-ok"));
+  await flushAsyncTurns(4);
+
+  const fig = editor.querySelector("figure.eo-doc-chart");
+  assert.ok(fig, "chart figure inserted");
+  const initialSvg = fig.querySelector("svg");
+  assert.ok(initialSvg, "initial chart SVG exists");
+  fig.classList.add("eo-doc-obj-selected");
+  editor.dispatchEvent({ type: "click", target: fig });
+
+  // Edit chart type, title, and legend via Pages Chart tab.
+  const chType = $(d, "pages-obj-chart-type");
+  const chTitle = $(d, "pages-obj-chart-title");
+  const chLegend = $(d, "pages-obj-chart-legend");
+  chType.value = "pie";
+  chTitle.value = "변경된 차트";
+  chLegend.value = "top";
+  chType.dispatchEvent({ type: "change", target: chType });
+
+  const updatedSvg = fig.querySelector("svg");
+  assert.ok(updatedSvg, "updated chart SVG exists");
+  assert.notEqual(updatedSvg, initialSvg, "old SVG was replaced with freshly rendered SVGElement");
+  assert.equal(fig.dataset.eoChart, "pie");
+  assert.equal(fig.dataset.eoChartTitle, "변경된 차트");
+  assert.equal(fig.dataset.eoChartLegend, "top");
+  assert.equal(fig.querySelector(".eo-doc-chart-title").textContent, "변경된 차트");
+
+  // 2) Pages Table tab 정렬… button dispatches data-sort (not nonexistent table-sort).
+  const sortBtn = d.querySelector('#pages-pane-table button[data-pages-obj-cmd="data-sort"]');
+  assert.ok(sortBtn, "Table tab sort button targets data-sort");
+  let sortClicks = 0;
+  const sortMenuItem = d.querySelector('.md-item[data-studio-menu-cmd="data-sort"]:not([hidden])')
+    || d.querySelector('.md-item[data-studio-menu-cmd="data-sort"]');
+  sortMenuItem.addEventListener("click", () => { sortClicks += 1; });
+  sortBtn.click();
+  await flushAsyncTurns(4);
+  assert.equal(sortClicks, 1, "clicking Table tab 정렬… triggers data-sort menu command");
+});
+
+test("Pages: Shape tab preserves transparent .eo-textbox fill on resize/stroke edits and updates .eo-doc-shape SVG inline size", async () => {
+  const h = await openPages("w-pd488-shape-size");
+  const d = h.document;
+  const editor = $(d, "doc-editor");
+
+  // 1) Transparent .eo-textbox (no eoTbFill) stays transparent when width/height/stroke width changes.
+  const tb = d.createElement("div");
+  tb.className = "eo-textbox eo-doc-obj-selected";
+  tb.dataset.eoTbBorder = "1";
+  tb.dataset.eoTbLine = "1E40AF";
+  tb.dataset.eoTbLineW = "12";
+  tb.dataset.eoTbW = String(70 * 36000);
+  tb.dataset.eoTbH = String(40 * 36000);
+  tb.textContent = "투명 텍스트 상자";
+  editor.replaceChildren(tb);
+
+  editor.dispatchEvent({ type: "click", target: tb });
+  assert.equal($(d, "pages-obj-shape-fill").value, "#2563eb", "color input retains HTML default");
+
+  const wIn = $(d, "pages-obj-shape-w");
+  wIn.value = "95";
+  wIn.dispatchEvent({ type: "change", target: wIn });
+  assert.equal(tb.dataset.eoTbW, String(95 * 36000));
+  assert.equal(tb.dataset.eoTbFill, undefined, "resizing must not force default blue fill onto transparent textbox");
+  assert.equal(tb.style.backgroundColor || "", "", "transparent textbox backgroundColor stays empty");
+
+  const swIn = $(d, "pages-obj-shape-strokew");
+  swIn.value = "2";
+  swIn.dispatchEvent({ type: "change", target: swIn });
+  assert.equal(tb.dataset.eoTbLineW, "16");
+  assert.equal(tb.dataset.eoTbFill, undefined, "changing stroke width must keep transparent textbox fill empty");
+
+  // Explicit fill change does paint the textbox.
+  const fillIn = $(d, "pages-obj-shape-fill");
+  fillIn.value = "#fef08a";
+  fillIn.dispatchEvent({ type: "change", target: fillIn });
+  assert.equal(tb.dataset.eoTbFill, "FEF08A");
+
+  // 2) .eo-doc-shape SVG inline style.width/style.height update alongside dataset/attributes.
+  studioItem(d, "insert-shape").click();
+  await flushAsyncTurns(5);
+  h.userClick($(d, "btn-doc-shape-ok"));
+  await flushAsyncTurns(4);
+
+  const shapeFig = editor.querySelector("figure.eo-doc-shape");
+  assert.ok(shapeFig, "doc shape inserted");
+  const svg = shapeFig.querySelector("svg.eo-doc-shape-svg");
+  assert.ok(svg, "doc shape svg exists");
+  shapeFig.classList.add("eo-doc-obj-selected");
+  editor.dispatchEvent({ type: "click", target: shapeFig });
+
+  wIn.value = "120";
+  wIn.dispatchEvent({ type: "change", target: wIn });
+  const hIn = $(d, "pages-obj-shape-h");
+  hIn.value = "65";
+  hIn.dispatchEvent({ type: "change", target: hIn });
+
+  assert.equal(shapeFig.dataset.eoShapeW, "120");
+  assert.equal(shapeFig.dataset.eoShapeH, "65");
+  assert.equal(svg.style.width, "120mm", "svg inline style.width updated");
+  assert.equal(svg.style.height, "65mm", "svg inline style.height updated");
+});
+
+test("Slide: Escape does not close background master view or docked panes while a foreground modal dialog is open, nor when inactive module", async () => {
+  const h = await openSlide("w-pd488-esc-order");
+  const d = h.document;
+  const run = (act) => h.host.__EASYOFFICE_SLIDE_RUN_ACT__(act);
+
+  // 1) Notes master + foreground #slide-footer-dialog: Escape must NOT close notes master while footer modal is open.
+  assert.equal(run("notes-master"), true);
+  assert.equal($(d, "slide-master-view-panel").hidden, false);
+  $(d, "btn-slide-master-view-hf").click();
+  assert.equal($(d, "slide-footer-dialog").open, true);
+
+  h.sandbox.dispatchWindowKeydown({ key: "Escape" });
+  assert.equal($(d, "slide-master-view-panel").hidden, false, "notes master stays open while foreground modal dialog is open");
+
+  // Once foreground modal closes, next Escape closes notes master.
+  $(d, "slide-footer-dialog").close();
+  h.sandbox.dispatchWindowKeydown({ key: "Escape" });
+  assert.equal($(d, "slide-master-view-panel").hidden, true);
+
+  // 2) Docked selection pane + foreground #cmd-palette-modal: Escape must NOT close selection pane.
+  assert.equal(run("select-pane"), true);
+  assert.equal($(d, "slide-select-dialog").open, true);
+  $(d, "cmd-palette-modal").showModal();
+  h.sandbox.dispatchWindowKeydown({ key: "Escape" });
+  assert.equal($(d, "slide-select-dialog").open, true, "selection pane stays open while command palette modal is open");
+  $(d, "cmd-palette-modal").close();
+  h.sandbox.dispatchWindowKeydown({ key: "Escape" });
+  assert.equal($(d, "slide-select-dialog").open, false);
+
+  // 3) Docked comments pane + foreground #slide-fmt-dialog: Escape must NOT close comments pane.
+  assert.equal(run("comments-show"), true);
+  assert.equal($(d, "slide-comments-dialog").open, true);
+  $(d, "slide-fmt-dialog").showModal();
+  h.sandbox.dispatchWindowKeydown({ key: "Escape" });
+  assert.equal($(d, "slide-comments-dialog").open, true, "comments pane stays open while format modal is open");
+  $(d, "slide-fmt-dialog").close();
+
+  // 4) When active module is switched away from SLIDE, Escape does not trigger slide handlers.
+  switchModule(d, "DOC");
+  await flushAsyncTurns(4);
+  $(d, "slide-select-dialog").show();
+  h.sandbox.dispatchWindowKeydown({ key: "Escape" });
+  assert.equal($(d, "slide-select-dialog").open, true, "inactive SLIDE module ignores Escape");
+  $(d, "slide-select-dialog").close();
+});
+
+test("Slide: opening Handout/Notes master from Sorter or Outline closes active view cleanly, and Selection pane syncs on slide switch/delete/undo", async () => {
+  const h = await openSlide("w-pd488-views-sync");
+  const d = h.document;
+  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const run = (act) => h.host.__EASYOFFICE_SLIDE_RUN_ACT__(act);
+
+  // 1) Sorter -> Handout master must hide #slide-sorter (no overlap).
+  assert.equal(run("view-sorter"), true);
+  assert.equal($(d, "slide-sorter").hidden, false);
+  assert.equal(run("handout-master"), true);
+  assert.equal($(d, "slide-master-view-panel").hidden, false);
+  assert.equal($(d, "slide-sorter").hidden, true, "sorter is closed when handout master opens");
+  assert.equal($(d, "slide-workspace").hidden, true);
+  h.sandbox.dispatchWindowKeydown({ key: "Escape" });
+  assert.equal($(d, "slide-master-view-panel").hidden, true);
+  assert.equal($(d, "slide-workspace").hidden, false);
+
+  // 2) Outline -> Notes master must hide #slide-outline (no overlap).
+  assert.equal(run("view-outline"), true);
+  assert.equal($(d, "slide-outline").hidden, false);
+  assert.equal(run("notes-master"), true);
+  assert.equal($(d, "slide-master-view-panel").hidden, false);
+  assert.equal($(d, "slide-outline").hidden, true, "outline is closed when notes master opens");
+  h.sandbox.dispatchWindowKeydown({ key: "Escape" });
+
+  // 3) Selection pane syncs on element add, slide switch, delete, and undo.
+  const s1El = canvas.addElement({ kind: "shape", shapeType: "rect", x: 40, y: 40, w: 100, h: 60, text: "첫 슬라이드 도형", name: "슬라이드1도형" });
+  h.sandbox.dispatchWindowKeydown({ key: "F10", altKey: true });
+  assert.equal($(d, "slide-select-dialog").open, true);
+  assert.deepEqual([...d.querySelectorAll("#slide-select-list li[data-id]")].map((li) => li.dataset.id), [s1El.id]);
+
+  // Add a second slide and switch to it -> selection pane must immediately reflect empty slide 2.
+  h.userClick($(d, "btn-add-slide"));
+  await flushAsyncTurns(4);
+  assert.deepEqual([...d.querySelectorAll("#slide-select-list li[data-id]")].map((li) => li.dataset.id), [], "selection pane clears on empty slide 2");
+
+  const s2El = canvas.addElement({ kind: "shape", shapeType: "ellipse", x: 60, y: 60, w: 100, h: 60, text: "둘째 도형", name: "슬라이드2도형" });
+  assert.deepEqual([...d.querySelectorAll("#slide-select-list li[data-id]")].map((li) => li.dataset.id), [s2El.id], "selection pane updates on addElement");
+
+  // Delete s2El -> selection pane updates immediately.
+  canvas.deleteElement(s2El.id);
+  assert.deepEqual([...d.querySelectorAll("#slide-select-list li[data-id]")].map((li) => li.dataset.id), [], "selection pane updates on deleteElement");
+
+  // Undo deletion -> s2El reappears in selection pane.
+  h.sandbox.dispatchWindowKeydown({ key: "z", metaKey: true });
+  await flushAsyncTurns(4);
+  assert.deepEqual([...d.querySelectorAll("#slide-select-list li[data-id]")].map((li) => li.dataset.id), [s2El.id], "selection pane updates on undo");
 });

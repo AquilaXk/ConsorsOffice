@@ -14,7 +14,7 @@ import {
   releaseFileNames,
 } from "./release-assets.mjs";
 import { TransientVerificationError, expectedReleaseAssetNames } from "./post-release-check.mjs";
-import { evaluateLatestState, findExpectedLatestRelease, runLatestGuard } from "./latest-guard.mjs";
+import { evaluateLatestState, findExpectedLatestRelease, parseSemverTag, runLatestGuard } from "./latest-guard.mjs";
 
 function makeSig(version) {
   const comment = `trusted comment: timestamp:1700000000\tfile:app\tversion:${version}`;
@@ -521,4 +521,28 @@ test("evaluateLatestState fails closed on mixed EasyOffice/ConsorsOffice assets,
   });
   assert.equal(ok.expectedTag, "v0.3.0");
   assert.equal(ok.verification.brand, "ConsorsOffice");
+});
+
+test("parseSemverTag and evaluateLatestState reject leading-zero version tags", () => {
+  for (const bad of ["v00.02.3", "v0.02.3", "v0.2.03", "v01.0.0"]) {
+    assert.equal(parseSemverTag(bad), null, `expected ${bad} to be rejected`);
+  }
+  assert.deepEqual(parseSemverTag("v0.2.3"), [0, 2, 3]);
+  assert.deepEqual(parseSemverTag("v1.0.0"), [1, 0, 0]);
+
+  const good = makeRelease("v0.2.3");
+  const badZero = makeRelease("v00.02.9");
+  assert.equal(findExpectedLatestRelease([good, badZero]).tag_name, "v0.2.3");
+
+  const manifest = makeManifest("0.2.3");
+  assert.throws(
+    () =>
+      evaluateLatestState({
+        releases: [badZero],
+        latestRelease: badZero,
+        manifestText: manifest,
+        sumsText: makeSums(manifest),
+      }),
+    /not a stable semver tag/,
+  );
 });

@@ -297,6 +297,16 @@ pub(super) const WEBUI_ASSET_MARKERS: &[(&str, &str)] = &[
         "__EASYOFFICE_CREATE_SLIDE_STUDIO__",
     ),
     (
+        include_str!("../ui/slide-master-views.js"),
+        "__EASYOFFICE_CREATE_SLIDE_MASTER_VIEWS__",
+    ),
+    (include_str!("../ui/index.html"), "./slide-master-views.js"),
+    (
+        include_str!("../ui/pages-object-tabs.js"),
+        "__EASYOFFICE_CREATE_PAGES_OBJECT_TABS__",
+    ),
+    (include_str!("../ui/index.html"), "./pages-object-tabs.js"),
+    (
         include_str!("../ui/doc-open-type.js"),
         "__EASYOFFICE_DOC_OPEN_TYPE__",
     ),

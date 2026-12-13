@@ -24,7 +24,7 @@ import {
 } from "./post-release-check.mjs";
 import { escapeWorkflowCommand } from "./workflow-command.mjs";
 
-const STABLE_SEMVER_TAG_RE = /^v(\d+)\.(\d+)\.(\d+)$/;
+const STABLE_SEMVER_TAG_RE = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
 export function parseSemverTag(tagName) {
   if (typeof tagName !== "string") return null;

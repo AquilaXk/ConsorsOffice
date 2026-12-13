@@ -184,6 +184,7 @@
     }
 
     function open(mode) {
+      if (!activeMode) host.__EASYOFFICE_SLIDE_RUN_ACT__?.("view-normal");
       activeMode = mode;
       syncControls();
       say(mode === "handout" ? "유인물 마스터" : "노트 마스터");
@@ -196,8 +197,13 @@
       say("마스터 보기를 닫았습니다");
     }
 
+    function hasOpenDialog() {
+      return Array.from(document.querySelectorAll("dialog") || []).some((d) => d.open);
+    }
+
     function handleKeydown(ev) {
       if (activeMode && ev.key === "Escape") {
+        if (hasOpenDialog()) return false;
         ev.preventDefault?.();
         close();
         return true;

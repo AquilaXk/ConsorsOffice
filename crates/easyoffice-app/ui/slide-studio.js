@@ -24,6 +24,13 @@
     layout: "openLayout",
   };
 
+  const DOCKED_SLIDE_DIALOGS = new Set(["slide-select-dialog", "slide-comments-dialog"]);
+  function hasOpenModalDialog(doc) {
+    return Array.from(doc?.querySelectorAll?.("dialog") || []).some(
+      (d) => d.open && !DOCKED_SLIDE_DIALOGS.has(d.id),
+    );
+  }
+
   function slideLabel(slide) {
     return String(slide?.title || "").trim() || EMPTY_TITLE_LABEL;
   }
@@ -95,9 +102,13 @@
     let elapsedSeconds = 0;
     let clockTimer = null;
     let returnFocusEl = null;
+    let inDeckRender = false;
     const slideCanvas = host.__EASYOFFICE_CREATE_SLIDE_CANVAS__?.(deps, {
       scheduleThumbRefresh: () => scheduleThumbRefresh(),
       startShow: (fromCur, opts) => startShow(fromCur, opts),
+      onCanvasRender: () => {
+        if (!inDeckRender) extraTools.forEach((m) => m?.onRender?.());
+      },
       onLeave: () => {
         slideDialogs?.closeAll?.();
         slideTools.forEach((m) => m?.closeAll?.());
@@ -378,7 +389,12 @@
       });
       if (stage) host.__EASYOFFICE_SLIDE_EXT__?.paintStage(document, stage, deck[activeIdx], activeIdx, slideCanvas?.stageSize?.() || { w: 960, h: 540 });
       slidePage?.refresh?.(activeIdx);
-      slideCanvas?.render?.();
+      inDeckRender = true;
+      try {
+        slideCanvas?.render?.();
+      } finally {
+        inDeckRender = false;
+      }
       extraTools.forEach((m) => m?.onRender?.());
     }
 
@@ -794,14 +810,16 @@
         handleShowKey(e);
         return true;
       }
+      if (getActiveModule() !== "SLIDE") return false;
       if (menuIdx >= 0 && e.key === "Escape") {
         e.preventDefault();
         closeMenu();
         return true;
       }
+      if (e.key === "Escape" && hasOpenModalDialog(document)) return false;
       const list = byId("slide-thumb-list");
       const target = e.target || document.activeElement;
-      if (getActiveModule() === "SLIDE" && list && target && list.contains?.(target)) {
+      if (list && target && list.contains?.(target)) {
         if (handleThumbKeydown(e)) return true;
       }
       if (slideComments?.handleKeydown?.(e) === true) return true;

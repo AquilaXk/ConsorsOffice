@@ -113,6 +113,7 @@
     function render() {
       const list = $("slide-select-list");
       if (!list) return;
+      if (selectedGroupId && !groupById(selectedGroupId)) selectedGroupId = null;
       const all = els();
       const sl = slide();
       const gs = groupsOf();
@@ -320,6 +321,12 @@
       else open();
     }
 
+    function hasForegroundModal() {
+      return Array.from(document.querySelectorAll("dialog") || []).some(
+        (d) => d.open && d.id !== "slide-select-dialog" && d.id !== "slide-comments-dialog",
+      );
+    }
+
     function handleKeydown(ev) {
       if (ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && ev.key === "F10") {
         ev.preventDefault?.();
@@ -327,6 +334,7 @@
         return true;
       }
       if (ev.key === "Escape" && !editing && $(DIALOG)?.open) {
+        if (hasForegroundModal()) return false;
         ev.preventDefault?.();
         kit.closeDialog(DIALOG);
         return true;
@@ -415,7 +423,15 @@
       return true;
     }
 
-    return { run, bind, open, render, handleKeydown, closeAll: () => kit.closeDialog(DIALOG) };
+    return {
+      run,
+      bind,
+      open,
+      render,
+      handleKeydown,
+      onRender: () => { if ($(DIALOG)?.open && !editing) render(); },
+      closeAll: () => kit.closeDialog(DIALOG),
+    };
   }
 
   host.__EASYOFFICE_SLIDE_SELECT_PANE_RULES__ = { displayName, frontFirst, reorder };

@@ -1021,6 +1021,16 @@ class MiniElement extends MiniNode {
     }
   }
 
+  replaceWith(...nodes) {
+    const parent = this.parentElement;
+    if (!parent) return;
+    for (const n of nodes) {
+      const child = typeof n === "string" ? new MiniTextNode(n, this.ownerDocument) : n;
+      parent.insertBefore(child, this);
+    }
+    parent._removeChildRef(this);
+  }
+
   cloneNode(deep = false) {
     const copy = new MiniElement(this.tagName, this.ownerDocument);
     for (const [k, v] of this._attrs.entries()) {

@@ -151,7 +151,7 @@
       }
     }
 
-    function applyShapeStyle() {
+    function applyShapeStyle(changedId = "") {
       if (guardEdit()) return;
       const { shape } = activeSelectionTargets();
       const runs = runsOf();
@@ -164,49 +164,84 @@
       const rawH = Number(byId("pages-obj-shape-h")?.value);
       const wMm = Number.isFinite(rawW) ? Math.max(10, Math.min(300, Math.round(rawW))) : null;
       const hMm = Number.isFinite(rawH) ? Math.max(10, Math.min(300, Math.round(rawH))) : null;
+      const fillChanged = changedId === "pages-obj-shape-fill";
+      const strokeChanged = changedId === "pages-obj-shape-stroke";
+      const strokeWChanged = changedId === "pages-obj-shape-strokew";
+      const wChanged = changedId === "pages-obj-shape-w";
+      const hChanged = changedId === "pages-obj-shape-h";
       const mutate = () => {
         if (shape.classList?.contains?.("eo-textbox")) {
           const tbFmt = host.__EASYOFFICE_DOC_TEXT_BOX_FORMAT__;
-          const prevLook = tbFmt?.lookOf?.(shape) || {};
-          const nextLook = {};
-          if (sw > 0) {
-            nextLook.color = strokeM ? strokeM[1].toUpperCase() : (prevLook.color || "000000");
-            nextLook.eighths = Math.max(2, Math.min(96, Math.round(sw * 8)));
-            if (prevLook.dash) nextLook.dash = prevLook.dash;
+          if (fillChanged || strokeChanged || strokeWChanged) {
+            const prevLook = tbFmt?.lookOf?.(shape) || {};
+            const prevBorder = shape.dataset.eoTbBorder === "1";
+            const nextBorder = strokeWChanged ? sw > 0 : (strokeChanged ? true : prevBorder);
+            const nextLook = {};
+            if (nextBorder) {
+              nextLook.color = (strokeChanged && strokeM)
+                ? strokeM[1].toUpperCase()
+                : (prevLook.color || (strokeM ? strokeM[1].toUpperCase() : "000000"));
+              const effSw = strokeWChanged
+                ? sw
+                : (prevBorder ? ((prevLook.eighths || 6) / 8) : (sw > 0 ? sw : 0.75));
+              nextLook.eighths = Math.max(2, Math.min(96, Math.round(effSw * 8)));
+              if (prevLook.dash) nextLook.dash = prevLook.dash;
+            }
+            if (prevLook.direction) nextLook.direction = prevLook.direction;
+            const nextFill = fillChanged && fillM
+              ? fillM[1].toUpperCase()
+              : (shape.dataset.eoTbFill || "");
+            if (tbFmt?.paint) {
+              tbFmt.paint(shape, { look: nextLook, fill: nextFill, border: nextBorder });
+            } else {
+              if (nextFill) shape.dataset.eoTbFill = nextFill;
+              else delete shape.dataset.eoTbFill;
+              shape.dataset.eoTbBorder = nextBorder ? "1" : "0";
+            }
           }
-          if (prevLook.direction) nextLook.direction = prevLook.direction;
-          const nextFill = fillM ? fillM[1].toUpperCase() : (shape.dataset.eoTbFill || "");
-          if (tbFmt?.paint) {
-            tbFmt.paint(shape, { look: nextLook, fill: nextFill, border: sw > 0 });
-          } else {
-            if (nextFill) shape.dataset.eoTbFill = nextFill;
-            shape.dataset.eoTbBorder = sw > 0 ? "1" : "0";
-          }
-          if (wMm) {
+          const curWMm = Number(shape.dataset.eoTbW) > 0 ? Math.round(Number(shape.dataset.eoTbW) / EMU_PER_MM) : null;
+          const curHMm = Number(shape.dataset.eoTbH) > 0 ? Math.round(Number(shape.dataset.eoTbH) / EMU_PER_MM) : null;
+          if (wMm && (wChanged || wMm !== curWMm)) {
             const wEmu = Math.min(MAX_TB_EMU, Math.max(MIN_TB_EMU, Math.round(wMm * EMU_PER_MM)));
             shape.dataset.eoTbW = String(wEmu);
             shape.style.width = `${Math.round(wEmu * PX_PER_EMU)}px`;
           }
-          if (hMm) {
+          if (hMm && (hChanged || hMm !== curHMm)) {
             const hEmu = Math.min(MAX_TB_EMU, Math.max(MIN_TB_EMU, Math.round(hMm * EMU_PER_MM)));
             shape.dataset.eoTbH = String(hEmu);
             shape.style.height = `${Math.round(hEmu * PX_PER_EMU)}px`;
           }
         } else {
-          if (fillM) shape.dataset.eoShapeFill = `#${fillM[1].toUpperCase()}`;
-          if (strokeM) shape.dataset.eoShapeStroke = `#${strokeM[1].toUpperCase()}`;
-          shape.dataset.eoShapeStrokeW = String(sw);
-          if (wMm) shape.dataset.eoShapeW = String(wMm);
-          if (hMm) shape.dataset.eoShapeH = String(hMm);
           const svg = shape.querySelector?.("svg.eo-doc-shape-svg");
-          if (svg) {
-            if (wMm) svg.setAttribute("width", `${wMm}mm`);
-            if (hMm) svg.setAttribute("height", `${hMm}mm`);
-            const prim = svg.querySelector?.("rect, ellipse, polygon, path");
-            if (prim) {
-              if (fillM) prim.setAttribute("fill", `#${fillM[1].toUpperCase()}`);
-              if (strokeM) prim.setAttribute("stroke", `#${strokeM[1].toUpperCase()}`);
-              prim.setAttribute("stroke-width", String(sw));
+          const prim = svg?.querySelector?.("rect, ellipse, polygon, path");
+          if (fillChanged && fillM) {
+            const hex = `#${fillM[1].toUpperCase()}`;
+            shape.dataset.eoShapeFill = hex;
+            prim?.setAttribute("fill", hex);
+          }
+          if (strokeChanged && strokeM) {
+            const hex = `#${strokeM[1].toUpperCase()}`;
+            shape.dataset.eoShapeStroke = hex;
+            prim?.setAttribute("stroke", hex);
+          }
+          if (strokeWChanged) {
+            shape.dataset.eoShapeStrokeW = String(sw);
+            prim?.setAttribute("stroke-width", String(sw));
+          }
+          const curWMm = Number(shape.dataset.eoShapeW) || null;
+          const curHMm = Number(shape.dataset.eoShapeH) || null;
+          if (wMm && (wChanged || wMm !== curWMm)) {
+            shape.dataset.eoShapeW = String(wMm);
+            if (svg) {
+              svg.setAttribute("width", `${wMm}mm`);
+              svg.style.width = `${wMm}mm`;
+            }
+          }
+          if (hMm && (hChanged || hMm !== curHMm)) {
+            shape.dataset.eoShapeH = String(hMm);
+            if (svg) {
+              svg.setAttribute("height", `${hMm}mm`);
+              svg.style.height = `${hMm}mm`;
             }
           }
         }
@@ -240,19 +275,44 @@
           parsed = null;
         }
         const svgApi = host.__EASYOFFICE_SHEET_CHART_SVG__;
+        const utils = host.__EASYOFFICE_SHEET_UTILS__;
         const oldSvg = chart.querySelector?.("svg");
-        if (svgApi?.renderChartSvg && parsed?.categories && parsed?.series && oldSvg) {
-          const svgText = svgApi.renderChartSvg({
-            type: chartType,
-            title,
-            legend,
-            categories: parsed.categories,
-            series: parsed.series,
+        if (
+          svgApi?.renderChartSvg
+          && utils?.colIndexToLetters
+          && Array.isArray(parsed?.categories)
+          && parsed.categories.length > 0
+          && Array.isArray(parsed?.series)
+          && parsed.series.length > 0
+          && oldSvg
+        ) {
+          const map = { A1: { value: "항목", t: "s" } };
+          parsed.categories.forEach((cat, r) => {
+            map["A" + (r + 2)] = { value: String(cat ?? ""), t: "s" };
           });
-          if (svgText && host.__EASYOFFICE_SHEET_UTILS__?.parseSafeSvg) {
-            const nextSvg = host.__EASYOFFICE_SHEET_UTILS__.parseSafeSvg(doc, svgText);
-            if (nextSvg) oldSvg.replaceWith(nextSvg);
-          }
+          parsed.series.forEach((ser, sIdx) => {
+            const col = utils.colIndexToLetters(sIdx + 1);
+            map[col + "1"] = { value: String(ser?.name ?? ""), t: "s" };
+            const vals = Array.isArray(ser?.values) ? ser.values : [];
+            parsed.categories.forEach((_, r) => {
+              const num = Number.isFinite(vals[r]) ? vals[r] : 0;
+              map[col + (r + 2)] = { value: String(num) };
+            });
+          });
+          const nextSvg = svgApi.renderChartSvg({
+            document: doc,
+            sheetName: "DocChart",
+            sheetDataStore: { DocChart: map },
+            chart: {
+              chartType,
+              title,
+              legend,
+              dataRange: "A1:" + utils.colIndexToLetters(parsed.series.length) + (parsed.categories.length + 1),
+            },
+            width: 460,
+            height: 240,
+          });
+          if (nextSvg) oldSvg.replaceWith(nextSvg);
         }
         return { changed: true };
       };
@@ -289,7 +349,7 @@
         "pages-obj-shape-w",
         "pages-obj-shape-h",
       ]) {
-        byId(id)?.addEventListener("change", applyShapeStyle);
+        byId(id)?.addEventListener("change", () => applyShapeStyle(id));
       }
       for (const id of ["pages-obj-chart-type", "pages-obj-chart-title", "pages-obj-chart-legend"]) {
         byId(id)?.addEventListener("change", applyChartProps);

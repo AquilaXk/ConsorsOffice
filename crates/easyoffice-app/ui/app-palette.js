@@ -214,7 +214,7 @@
           handleOpenPaletteKeydown(e, modal, cmdSearchInput);
           return;
         }
-        if (document.querySelector("dialog.tool-dialog[open]:not(.find-dialog)")) return;
+        if (document.querySelector("dialog.tool-dialog[open]:not(.find-dialog):not(#slide-select-dialog):not(#slide-comments-dialog)")) return;
         handleWorkspaceShortcutKeydown(e, modal, cmdSearchInput);
       });
     }

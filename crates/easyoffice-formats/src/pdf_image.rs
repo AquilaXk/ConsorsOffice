@@ -91,11 +91,29 @@ fn to_i32(value: u32) -> i32 {
     i32::try_from(value).unwrap_or(i32::MAX)
 }
 
+/// Optional monochrome tone applied when embedding an 8-bit PNG XObject into slide PDFs.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum PdfImageTone {
+    #[default]
+    Color,
+    Grayscale,
+    BlackAndWhite,
+}
+
 /// Builds the XObject for `img`, or `None` when the picture must be replaced by its alt text.
 pub(crate) fn pdf_image_object(img: &RichImage) -> Option<PdfImageObject> {
+    pdf_image_object_with_tone(img, PdfImageTone::Color)
+}
+
+/// Builds the XObject for `img`, converting 8-bit PNGs to `DeviceGray` (luma or 160-threshold B&W)
+/// when requested. Pass-through `DCTDecode` JPEGs and oversized/sub-8-bit PNGs stay lossless.
+pub(crate) fn pdf_image_object_with_tone(
+    img: &RichImage,
+    tone: PdfImageTone,
+) -> Option<PdfImageObject> {
     match img.format() {
         RichImageFormat::Jpeg => jpeg_object(img.bytes()),
-        RichImageFormat::Png => png_object(img.bytes()),
+        RichImageFormat::Png => png_object_with_tone(img.bytes(), tone),
     }
 }
 
@@ -117,16 +135,96 @@ fn jpeg_object(bytes: &[u8]) -> Option<PdfImageObject> {
     })
 }
 
-fn png_object(bytes: &[u8]) -> Option<PdfImageObject> {
+fn png_object_with_tone(bytes: &[u8], tone: PdfImageTone) -> Option<PdfImageObject> {
     let header = probe_png(bytes).ok()?;
     if header.interlaced || header.color_type == PNG_COLOR_PALETTE || header.bit_depth > 8 {
         return None;
+    }
+    if tone != PdfImageTone::Color
+        && header.bit_depth == 8
+        && u64::from(header.width) * u64::from(header.height) <= PDF_MAX_ALPHA_PIXELS
+    {
+        return png_monochrome_object(bytes, &header, tone);
     }
     if header.has_alpha_channel() {
         png_alpha_object(bytes, &header)
     } else {
         Some(png_opaque_object(bytes, &header))
     }
+}
+
+fn png_monochrome_object(
+    bytes: &[u8],
+    header: &PngHeader,
+    tone: PdfImageTone,
+) -> Option<PdfImageObject> {
+    let bytes_per_pixel = header.channels();
+    let row_bytes = header.row_bytes()?;
+    let stride = row_bytes.checked_add(1)?;
+    let expected = stride.checked_mul(header.height as usize)?;
+    let mut raw = inflate_zlib(&png_idat_stream(bytes), expected).ok()?;
+    if raw.len() != expected {
+        return None;
+    }
+    unfilter_scanlines(&mut raw, row_bytes, bytes_per_pixel)?;
+    let has_alpha = header.has_alpha_channel();
+    let color_channels = if has_alpha {
+        bytes_per_pixel.checked_sub(1)?
+    } else {
+        bytes_per_pixel
+    };
+    let rows = raw.len() / stride;
+    let pixels_per_row = (stride - 1) / bytes_per_pixel;
+    let mut gray = Vec::with_capacity(rows * pixels_per_row);
+    let mut alpha = if has_alpha {
+        Vec::with_capacity(rows * pixels_per_row)
+    } else {
+        Vec::new()
+    };
+    for row in raw.chunks_exact(stride) {
+        for pixel in row[1..].chunks_exact(bytes_per_pixel) {
+            let luma = if color_channels >= 3 {
+                ((u16::from(pixel[0]) * 77 + u16::from(pixel[1]) * 150 + u16::from(pixel[2]) * 29)
+                    >> 8) as u8
+            } else {
+                pixel[0]
+            };
+            let mapped = match tone {
+                PdfImageTone::Color | PdfImageTone::Grayscale => luma,
+                PdfImageTone::BlackAndWhite => {
+                    if luma >= 160 {
+                        255
+                    } else {
+                        0
+                    }
+                }
+            };
+            gray.push(mapped);
+            if has_alpha {
+                alpha.push(pixel[bytes_per_pixel - 1]);
+            }
+        }
+    }
+    let soft_mask = has_alpha.then(|| {
+        Box::new(PdfImageObject {
+            width: header.width,
+            height: header.height,
+            gray: true,
+            bits: 8,
+            codec: ImageCodec::Flate { predictor: None },
+            data: deflate_zlib(&alpha),
+            soft_mask: None,
+        })
+    });
+    Some(PdfImageObject {
+        width: header.width,
+        height: header.height,
+        gray: true,
+        bits: 8,
+        codec: ImageCodec::Flate { predictor: None },
+        data: deflate_zlib(&gray),
+        soft_mask,
+    })
 }
 
 fn png_opaque_object(bytes: &[u8], header: &PngHeader) -> PdfImageObject {

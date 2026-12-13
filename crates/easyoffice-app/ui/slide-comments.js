@@ -253,8 +253,15 @@
       syncMenu();
     }
 
+    function hasForegroundModal() {
+      return Array.from(document.querySelectorAll("dialog") || []).some(
+        (d) => d.open && d.id !== "slide-select-dialog" && d.id !== "slide-comments-dialog",
+      );
+    }
+
     function handleKeydown(ev) {
       if (ev.key === "Escape" && isOpen()) {
+        if (hasForegroundModal()) return false;
         ev.preventDefault?.();
         kit.closeDialog(DIALOG);
         syncMenu();

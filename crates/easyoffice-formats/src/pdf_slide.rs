@@ -5,7 +5,7 @@ mod ext;
 
 use std::fmt::Write;
 
-use crate::pdf_image::{pdf_image_object, PdfImageObject};
+use crate::pdf_image::{pdf_image_object_with_tone, PdfImageObject, PdfImageTone};
 use crate::pdf_laid::{rgb_ops, width_pt};
 use crate::pdf_text_wrap::wrap_spans;
 use crate::pdf_writer::{text_ops, PdfLaidPage, PdfPageEntry};
@@ -576,7 +576,12 @@ fn render_element(cv: &mut PdfCanvas, el: &SlideElement, fx: Option<&ElementFx>)
                 return;
             }
             let py = cv.py(rect.y, rect.h);
-            if let Some(obj) = pdf_image_object(image) {
+            let tone = match cv.color_mode {
+                SlideColorMode::Color => PdfImageTone::Color,
+                SlideColorMode::Grayscale => PdfImageTone::Grayscale,
+                SlideColorMode::BlackAndWhite => PdfImageTone::BlackAndWhite,
+            };
+            if let Some(obj) = pdf_image_object_with_tone(image, tone) {
                 let xname = format!("Im{}", cv.xobjects.len() + 1);
                 // A cropped picture is drawn at the size of the whole image, clipped to its frame.
                 let crop = fx

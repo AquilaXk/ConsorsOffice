@@ -775,8 +775,9 @@
       });
     }
 
+    const NON_MODAL_DOCKED_DIALOGS = new Set(["slide-select-dialog", "slide-comments-dialog"]);
     function enableDialogKeys(dialog) {
-      if (!dialog || dialog.classList.contains("find-dialog") || KEY_BOUND_DIALOGS.has(dialog)) return;
+      if (!dialog || dialog.classList.contains("find-dialog") || NON_MODAL_DOCKED_DIALOGS.has(dialog.id) || KEY_BOUND_DIALOGS.has(dialog)) return;
       KEY_BOUND_DIALOGS.add(dialog);
       const activeKeyEvents = typeof WeakSet === "function" ? new WeakSet() : null;
       const popupEscapeEvents = typeof WeakSet === "function" ? new WeakSet() : null;

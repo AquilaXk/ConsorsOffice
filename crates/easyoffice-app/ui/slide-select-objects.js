@@ -117,7 +117,7 @@
     const isTextTarget = (t) => Boolean(t?.isContentEditable) || ["INPUT", "TEXTAREA", "SELECT"].includes(t?.tagName);
 
     function handleKeydown(e) {
-      if (getActiveModule() !== "SLIDE" || document.querySelector("dialog[open]")) return false;
+      if (getActiveModule() !== "SLIDE" || document.querySelector("dialog[open]:not(#slide-select-dialog):not(#slide-comments-dialog)")) return false;
       if (e.key === "Escape" && modeOn()) {
         e.preventDefault();
         setMode(false);

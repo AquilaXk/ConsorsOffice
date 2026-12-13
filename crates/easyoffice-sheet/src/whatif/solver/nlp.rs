@@ -351,4 +351,26 @@ mod tests {
             out.points
         );
     }
+
+    #[test]
+    fn cobyla_activates_penalty_when_infeasible_start_has_zero_objective_change() {
+        // min x s.t. y >= 2, x >= 0, y >= 0, 시작점 (0, 0).
+        // 초기 mu=0에서 step_d가 +y 방향이면 pred_df=0, pred_dr>0 이다.
+        // mu가 0에 머물면 pred_red=0으로 단계가 거부돼 실행 불가 점 (0, 0)에서 멈춘다.
+        let res = minimize::<()>(
+            &[0.0, 0.0],
+            &[(0.0, 1e30), (0.0, 1e30)],
+            &[1.0, 1.0],
+            1e-9,
+            1e-9,
+            |x| Ok((x[0], vec![x[1] - 2.0])),
+        )
+        .unwrap();
+        assert_eq!(res.status, NlpStatus::Converged);
+        assert!(
+            res.x[0].abs() < 1e-2 && (res.x[1] - 2.0).abs() < 1e-2,
+            "expected (0, 2), got {:?}",
+            res.x
+        );
+    }
 }

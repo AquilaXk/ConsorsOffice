@@ -170,28 +170,31 @@ fn minimize_linear_on_ball(
         let on_sphere = d_norm >= rho - 1e-8 * rho;
         let d_perp_norm = norm2(&d_perp);
         let mut tangent_mode = false;
-        if on_sphere && dot(&p, &d_perp) > 0.0 {
-            if d_perp_norm > 1e-10 * rho {
-                let coef = dot(&p, &d_perp) / (d_perp_norm * d_perp_norm);
-                for i in 0..n {
-                    p[i] -= coef * d_perp[i];
-                }
-                tangent_mode = true;
-            } else {
-                p.fill(0.0);
+        if on_sphere && d_perp_norm <= 1e-10 * rho {
+            p.fill(0.0);
+        } else if on_sphere && dot(&p, &d_perp) > 0.0 {
+            let coef = dot(&p, &d_perp) / (d_perp_norm * d_perp_norm);
+            for i in 0..n {
+                p[i] -= coef * d_perp[i];
             }
+            tangent_mode = true;
         }
 
         let pn = norm2(&p);
         if pn <= 1e-9 * gn {
-            let mut rhs = g.to_vec();
-            if on_sphere && d_perp_norm > 1e-10 * rho {
-                let mu_ball = (-dot(g, &d_perp) / (d_perp_norm * d_perp_norm)).max(0.0);
-                for i in 0..n {
-                    rhs[i] += mu_ball * d[i];
+            let drop = if on_sphere && d_perp_norm <= 1e-10 * rho {
+                most_negative_multiplier_degenerate_sphere(a_rows, &active, g, &d)
+            } else {
+                let mut rhs = g.to_vec();
+                if on_sphere {
+                    let mu_ball = (-dot(g, &d_perp) / (d_perp_norm * d_perp_norm)).max(0.0);
+                    for i in 0..n {
+                        rhs[i] += mu_ball * d[i];
+                    }
                 }
-            }
-            if let Some(drop_pos) = most_negative_multiplier(a_rows, &active, &rhs) {
+                most_negative_multiplier(a_rows, &active, &rhs)
+            };
+            if let Some(drop_pos) = drop {
                 active.remove(drop_pos);
                 continue;
             }
@@ -279,6 +282,11 @@ fn minimize_linear_on_ball(
 }
 
 fn smallest_trig_root(c0: f64, cu: f64, cv: f64, upper: f64) -> Option<f64> {
+    // theta = 0에서 이미 위반/경계 상태이며 +theta로 즉시 감소하거나(1차) 접선 오목(2차)이면 즉시 막는다.
+    if (c0 + cu <= 0.0 && cv < -LP_TOL) || (c0 + cu <= LP_TOL && cv.abs() <= LP_TOL && cu > LP_TOL)
+    {
+        return Some(0.0);
+    }
     let amp = cu.hypot(cv);
     if amp <= LP_TOL {
         return None;
@@ -397,6 +405,48 @@ fn most_negative_multiplier(a_rows: &[Vec<f64>], active: &[usize], rhs: &[f64]) 
     let lambda = solve_linear(&gram, &b, k)?;
     let mut worst: Option<(usize, f64)> = None;
     for (pos, &lam) in lambda.iter().enumerate() {
+        if lam < -1e-8 && worst.is_none_or(|(_, prev)| lam < prev) {
+            worst = Some((pos, lam));
+        }
+    }
+    worst.map(|(pos, _)| pos)
+}
+
+/// `d`가 구 경계 위이고 활성 제약 공간 `span(A)` 안에 놓여 `d_perp = 0`인 퇴화 경우의 KKT 승수 검사.
+/// `d = A^T alpha`와 `g + mu_ball * d = A^T (lambda_0 + mu_ball * alpha)`에서 모든 `alpha_i > 0`
+/// 성분을 비음으로 만드는 최소 `mu_req >= 0`를 택해 구 안쪽(`alpha_j <= 0`)으로 내려가는 제약만 해제한다.
+fn most_negative_multiplier_degenerate_sphere(
+    a_rows: &[Vec<f64>],
+    active: &[usize],
+    g: &[f64],
+    d: &[f64],
+) -> Option<usize> {
+    let k = active.len();
+    if k == 0 {
+        return None;
+    }
+    let mut gram = vec![0.0; k * k];
+    let mut bg = vec![0.0; k];
+    let mut bd = vec![0.0; k];
+    for i in 0..k {
+        let ai = &a_rows[active[i]];
+        bg[i] = dot(ai, g);
+        bd[i] = dot(ai, d);
+        for j in 0..k {
+            gram[i * k + j] = dot(ai, &a_rows[active[j]]);
+        }
+    }
+    let lambda0 = solve_linear(&gram, &bg, k)?;
+    let alpha = solve_linear(&gram, &bd, k)?;
+    let mut mu_req = 0.0f64;
+    for (&l0, &a) in lambda0.iter().zip(&alpha) {
+        if a > 1e-10 && l0 < 0.0 {
+            mu_req = mu_req.max(-l0 / a);
+        }
+    }
+    let mut worst: Option<(usize, f64)> = None;
+    for (pos, (&l0, &a)) in lambda0.iter().zip(&alpha).enumerate() {
+        let lam = l0 + mu_req * a;
         if lam < -1e-8 && worst.is_none_or(|(_, prev)| lam < prev) {
             worst = Some((pos, lam));
         }
@@ -577,6 +627,52 @@ mod tests {
             root,
             Some(0.0),
             "boundary root at -1e-15 must not be dropped"
+        );
+    }
+
+    #[test]
+    fn smallest_trig_root_blocks_slightly_violated_or_tangent_concave_constraint() {
+        // 1) 이미 LP_TOL(1e-10)만큼 위반돼 있고 cv < 0으로 더 감소하는 제약은 즉시 0.0에서 막아야 한다.
+        assert_eq!(
+            smallest_trig_root(-1e-10, 0.0, -1.0, std::f64::consts::PI),
+            Some(0.0),
+            "violated boundary constraint at -1e-10 must block immediately"
+        );
+        // 2) c0 + cu = 0, cv = 0, cu > 0 (f(0)=0, f'(0)=0, f''(0)=-cu<0):
+        // rho=1, g=(-1,-1), d_x >= 1 에서 유일한 실행 가능점 d=(1,0)을 이탈하면 안 된다.
+        let g = [-1.0, -1.0];
+        let a_rows = vec![vec![1.0, 0.0]];
+        let c = [-1.0];
+        let (d, viol) = solve_trust_region_lp(&g, &a_rows, &c, 1.0);
+        assert!(
+            viol <= 1e-8,
+            "tangent concave constraint must not be violated: viol={viol}, d={d:?}"
+        );
+        assert!(
+            (d[0] - 1.0).abs() < 1e-6 && d[1].abs() < 1e-6,
+            "expected (1, 0), got {d:?}"
+        );
+    }
+
+    #[test]
+    fn degenerate_sphere_kkt_drops_inward_constraint_without_cycling_outward_one() {
+        // 1) a_0=(1,0), d=(1,0), g=(-1,-1): 구 바깥 방향 제약만 활성이므로 해제 금지(None).
+        let a1 = vec![vec![1.0, 0.0]];
+        assert_eq!(
+            most_negative_multiplier_degenerate_sphere(&a1, &[0], &[-1.0, -1.0], &[1.0, 0.0]),
+            None
+        );
+        // 2) a_0=(1,0,0), a_1=(0,1,0), d=(0.6,-0.8,0), g=(-1,-1,0):
+        // a_0는 구 바깥(alpha_0=+0.6), a_1은 구 안쪽(alpha_1=-0.8)이므로 a_1(pos=1)만 해제해야 한다.
+        let a2 = vec![vec![1.0, 0.0, 0.0], vec![0.0, 1.0, 0.0]];
+        assert_eq!(
+            most_negative_multiplier_degenerate_sphere(
+                &a2,
+                &[0, 1],
+                &[-1.0, -1.0, 0.0],
+                &[0.6, -0.8, 0.0],
+            ),
+            Some(1)
         );
     }
 }

@@ -166,9 +166,10 @@ impl LpProblem {
         let mut total_nodes: u64 = 1;
         let mut chunk: u32 = 0;
 
+        let step_chunk = node_chunk.max(1);
         while !heap.is_empty() && total_nodes < max_nodes {
             chunk += 1;
-            let chunk_end = (total_nodes + node_chunk).min(max_nodes);
+            let chunk_end = total_nodes.saturating_add(step_chunk).min(max_nodes);
             while total_nodes < chunk_end {
                 let Some(node) = heap.pop() else {
                     break;
@@ -470,36 +471,10 @@ impl LpProblem {
                 return Err(LpError::Infeasible);
             }
             // 기저에 남은 인공 변수를 구조/여유 변수로 밀어낸다.
-            // 양수 잔차 bar_y[i]가 남아 있으면 진입 변수가 경계 [0, upper] 안에 머무는 열을 우선한다.
+            // 양수 잔차 bar_y[i]가 남아 있으면 진입 변수와 다른 모든 행이 경계 [0, upper] 안에 머무는 열을 우선한다.
             for i in 0..m {
                 if tab.basis[i] >= first_art {
-                    let mut best_feasible: Option<(usize, f64)> = None;
-                    let mut best_any: Option<(usize, f64)> = None;
-                    for j in 0..first_art {
-                        if matches!(tab.state[j], VarState::Basic(_) | VarState::Locked) {
-                            continue;
-                        }
-                        let piv = tab.get(i, j);
-                        let mag = piv.abs();
-                        if mag <= PIVOT_TOL {
-                            continue;
-                        }
-                        if best_any.is_none_or(|(_, prev)| mag > prev) {
-                            best_any = Some((j, mag));
-                        }
-                        let enter_start = match tab.state[j] {
-                            VarState::AtUpper => tab.upper[j],
-                            _ => 0.0,
-                        };
-                        let next_val = enter_start + tab.bar_y[i] / piv;
-                        if next_val >= -FEAS_TOL
-                            && next_val <= tab.upper[j] + FEAS_TOL
-                            && best_feasible.is_none_or(|(_, prev)| mag > prev)
-                        {
-                            best_feasible = Some((j, mag));
-                        }
-                    }
-                    if let Some((col, _)) = best_feasible.or(best_any) {
+                    if let Some(col) = pick_artificial_pivot(&tab, i, first_art) {
                         tab.degenerate_swap(i, col);
                     } else {
                         // 종속된 0=0 행: 인공 변수를 0에 잠근다.
@@ -631,6 +606,52 @@ fn prune_tol(best_obj: f64) -> f64 {
     OPT_TOL * best_obj.abs() + ZERO_TOL
 }
 
+/// Phase 1 후 기저에 남은 인공 변수 행 `row`를 대체할 비인공 피벗 열을 고른다.
+/// 우선순위: (1) 진입 변수와 다른 모든 행의 `bar_y[k]`가 `[0, upper]` 안에 남는 열 중 최대 `|piv|`,
+/// (2) 진입 변수만 `[0, upper]` 안에 남는 열 중 최대 `|piv|`, (3) 그 외 최대 `|piv|`.
+fn pick_artificial_pivot(tab: &Tableau, row: usize, first_art: usize) -> Option<usize> {
+    let m = tab.basis.len();
+    let mut best_all: Option<(usize, f64)> = None;
+    let mut best_enter: Option<(usize, f64)> = None;
+    let mut best_any: Option<(usize, f64)> = None;
+    for j in 0..first_art {
+        if matches!(tab.state[j], VarState::Basic(_) | VarState::Locked) {
+            continue;
+        }
+        let piv = tab.get(row, j);
+        let mag = piv.abs();
+        if mag <= PIVOT_TOL {
+            continue;
+        }
+        if best_any.is_none_or(|(_, prev)| mag > prev) {
+            best_any = Some((j, mag));
+        }
+        let enter_start = match tab.state[j] {
+            VarState::AtUpper => tab.upper[j],
+            _ => 0.0,
+        };
+        let signed_delta = tab.bar_y[row] / piv;
+        let next_val = enter_start + signed_delta;
+        if next_val < -FEAS_TOL || next_val > tab.upper[j] + FEAS_TOL {
+            continue;
+        }
+        if best_enter.is_none_or(|(_, prev)| mag > prev) {
+            best_enter = Some((j, mag));
+        }
+        let all_rows_ok = (0..m).all(|k| {
+            if k == row {
+                return true;
+            }
+            let v = tab.bar_y[k] - tab.get(k, j) * signed_delta;
+            v >= -FEAS_TOL && v <= tab.upper[tab.basis[k]] + FEAS_TOL
+        });
+        if all_rows_ok && best_all.is_none_or(|(_, prev)| mag > prev) {
+            best_all = Some((j, mag));
+        }
+    }
+    best_all.or(best_enter).or(best_any).map(|(col, _)| col)
+}
+
 fn push_children(
     heap: &mut BinaryHeap<BranchNode>,
     parent_bounds: &[(f64, f64)],
@@ -715,5 +736,24 @@ mod tests {
                 "child must strictly tighten bounds, never repeat parent"
             );
         }
+    }
+
+    #[test]
+    fn pick_artificial_pivot_preserves_other_rows_feasibility() {
+        // 2행 4열(x0, x1, x2, art):
+        // 행 0: art + 2*x0 + 1*x1 = 5e-4  (기저=art, 잔차 bar_y[0]=5e-4)
+        // 행 1: x2  + 1000*x0 + 0*x1 = 0.0 (기저=x2, bar_y[1]=0.0)
+        // x0는 |piv|=2.0으로 더 크지만 x0=2.5e-4가 되면 bar_y[1]=-0.25로 깨진다.
+        // x1은 |piv|=1.0이지만 모든 행의 경계를 보존하므로 x1(열 1)을 골라야 한다.
+        let mut tab = Tableau::new(2, 4, vec![f64::INFINITY; 4], vec![3, 2], vec![5e-4, 0.0]);
+        tab.set(0, 0, 2.0);
+        tab.set(0, 1, 1.0);
+        tab.set(0, 3, 1.0);
+        tab.set(1, 0, 1000.0);
+        tab.set(1, 2, 1.0);
+
+        assert_eq!(pick_artificial_pivot(&tab, 0, 3), Some(1));
+        tab.degenerate_swap(0, 1);
+        assert!(tab.bar_y[0] >= -FEAS_TOL && tab.bar_y[1] >= -FEAS_TOL);
     }
 }

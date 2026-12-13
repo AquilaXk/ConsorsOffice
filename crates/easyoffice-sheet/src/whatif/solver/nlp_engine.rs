@@ -217,9 +217,9 @@ pub(super) fn minimize<E>(
 
         let pred_df = dot(&g_f, &step_d);
         let pred_dr = sim[n].violation - pred_viol;
-        if pred_dr > EPS && pred_df + mu * (-pred_dr) >= -0.1 * mu * pred_dr {
+        if pred_dr > EPS && (mu == 0.0 || pred_df - mu * pred_dr >= -0.1 * mu * pred_dr) {
             let needed = (pred_df / pred_dr).max(0.0);
-            if needed > 0.5 * mu {
+            if mu == 0.0 || needed > 0.5 * mu {
                 mu = (2.0 * needed).max(mu + 1.0);
                 if promote_best(&mut sim, mu) {
                     continue;

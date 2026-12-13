@@ -25,8 +25,10 @@
 //!    bundle, and 1 magic stub, PD-476): confirmed `2008` footnotes (`storage.16`), `2032`
 //!    hyperlinks (`storage.11`), `2013`/`3056`/`212` comments (`storage.23`), `2060`/`2062`/`212`
 //!    tracked changes (`storage.21`/`22`), `10010` floating drawables, `10011` section field layout,
-//!    `2240` TOC, `5021` chart extension `10000` (types 1 & 3, numeric grid), `11.2`/`11.5`/`11.12`/
-//!    `11.26`/`11.27`/`11.46`, and `12.7`/`12.11`/`12.13` (relative)/`12.20`/`12.21`.
+//!    `root.7 -> 10012` settings (`BODY = 1` word-processing vs `0` page-layout), `2240` TOC,
+//!    `5021` chart extension `10000` (types 1 & 3, numeric grid), `2023` list type `1` & number
+//!    formats `15`, `11.2`/`11.5`/`11.12`/`11.26`/`11.27`/`11.46`, and `12.7`/`12.11`/`12.13`
+//!    (relative)/`12.20`/`12.21`.
 
 /// Object type IDs (`MessageInfo.type`).
 pub(crate) mod ty {
@@ -134,9 +136,9 @@ pub(crate) mod hyperlink {
     pub const MAX_URL_BYTES: usize = 4096;
 }
 
-/// Document settings (`TP.SettingsArchive`, type 10012). `BODY` and the note settings are 확인 as
-/// fields against the fixtures (`1 = 1`, `30..33 = 0, 0, 0, 10`); every non-default value is
-/// 검증 필요 (public notes only).
+/// Document settings (`TP.SettingsArchive`, type 10012). `BODY` (`1` = word-processing in 19 real
+/// IWA samples, `0` = page-layout in `bramble-BlankLayout`, PD-476) and the default note settings
+/// (`30..33 = 0, 0, 0, 10`) are 확인; non-default note/facing-pages values are 검증 필요 (public notes only).
 pub(crate) mod settings {
     /// Word-processing (true) or page-layout (false) document.
     pub const BODY: u32 = 1;
@@ -246,7 +248,7 @@ pub(crate) mod data_info {
 pub(crate) mod root {
     /// Reference to the body text storage. 확인
     pub const BODY_STORAGE: u32 = 4;
-    /// Reference to `TP.SettingsArchive`. 검증 필요
+    /// Reference to `TP.SettingsArchive` (10012). 확인 (20 real IWA samples, PD-476)
     pub const SETTINGS: u32 = 7;
     /// Paper dimensions and page/header/footer margins in PostScript points. 확인
     pub const PAGE_WIDTH: u32 = 30;
@@ -383,8 +385,8 @@ pub(crate) mod style {
     pub const COMPACT_PARA_PROPS: u32 = 3;
     /// List style: repeated per-level list type. 확인
     pub const LIST_LEVEL_TYPES: u32 = 11;
-    /// List style: repeated per-level number format (0 `1.`, 1 `(1)`, 2 `1)`, 3-5 upper-case
-    /// roman, 6-8 lower-case roman, 9-14 letters, ...). 검증 필요: public notes only.
+    /// List style: repeated per-level number format (`0, 1, 3, 8, 9, 13, 14` observed across 20 real
+    /// IWA samples, PD-476; remaining enum labels 검증 필요).
     pub const LIST_LEVEL_NUMBER_FORMATS: u32 = 15;
 }
 

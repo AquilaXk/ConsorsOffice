@@ -49,35 +49,26 @@ Preserve exact document targets, cell ranges, paragraph indices, error messages,
 If a previous summary is supplied, update it with the new conversation; preserve still-relevant facts.
 Only summarize information present in the input. Omit obsolete or redundant details.";
 
-pub fn handle_compact_summary(
+fn parse_bounded_history(
     entries: &[(String, StrictJsonValue)],
-    host: CopilotHost<'_>,
-) -> Result<String, EasyOfficeError> {
-    let provider = parse_provider_config(entries)?;
-    if provider.model.trim().is_empty() {
-        return Err(EasyOfficeError::InvalidArgument(
-            "모델 ID를 입력하세요.".to_string(),
-        ));
-    }
-
+    action_name: &str,
+    label: &str,
+    max_items: usize,
+    max_total_bytes: usize,
+    max_item_bytes: Option<usize>,
+) -> Result<Vec<HistoryMessage>, EasyOfficeError> {
     let raw_items = StrictJsonValue::get_field(entries, "history")
         .and_then(StrictJsonValue::as_array)
         .ok_or_else(|| {
-            EasyOfficeError::InvalidArgument(
-                "copilot_compact_summary에는 'history' 배열이 필요합니다.".to_string(),
-            )
+            EasyOfficeError::InvalidArgument(format!(
+                "{action_name}에는 'history' 배열이 필요합니다."
+            ))
         })?;
-    if raw_items.is_empty() {
-        return Err(EasyOfficeError::InvalidArgument(
-            "요약할 대화 이력이 비어 있습니다.".to_string(),
-        ));
-    }
-    if raw_items.len() > MAX_COMPACT_HISTORY_ITEMS {
+    if raw_items.len() > max_items {
         return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
-            "압축 요약 이력 항목 수가 허용 상한({MAX_COMPACT_HISTORY_ITEMS}건)을 초과했습니다."
+            "{label} 이력 항목 수가 허용 상한({max_items}건)을 초과했습니다."
         )));
     }
-
     let mut total_bytes = 0usize;
     let mut history = Vec::with_capacity(raw_items.len());
     for item in raw_items {
@@ -95,16 +86,19 @@ pub fn handle_compact_summary(
         if text.is_empty() {
             continue;
         }
-        if text.len() > MAX_HISTORY_ITEM_BYTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
-                "압축 요약 이력 항목 하나의 크기가 허용 상한을 초과했습니다.".to_string(),
-            ));
+        if let Some(item_cap) = max_item_bytes {
+            if text.len() > item_cap {
+                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    "{label} 이력 항목 하나의 크기가 허용 상한을 초과했습니다."
+                )));
+            }
         }
         total_bytes = total_bytes.saturating_add(text.len());
-        if total_bytes > MAX_COMPACT_TOTAL_BYTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
-                "압축 요약 입력 크기가 허용 상한(256 KiB)을 초과했습니다.".to_string(),
-            ));
+        if total_bytes > max_total_bytes {
+            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                "{label} 입력 크기가 허용 상한({} KiB)을 초과했습니다.",
+                max_total_bytes / 1024
+            )));
         }
         history.push(HistoryMessage {
             role: if role == "assistant" {
@@ -115,6 +109,28 @@ pub fn handle_compact_summary(
             text: text.to_string(),
         });
     }
+    Ok(history)
+}
+
+pub fn handle_compact_summary(
+    entries: &[(String, StrictJsonValue)],
+    host: CopilotHost<'_>,
+) -> Result<String, EasyOfficeError> {
+    let provider = parse_provider_config(entries)?;
+    if provider.model.trim().is_empty() {
+        return Err(EasyOfficeError::InvalidArgument(
+            "모델 ID를 입력하세요.".to_string(),
+        ));
+    }
+
+    let history = parse_bounded_history(
+        entries,
+        "copilot_compact_summary",
+        "압축 요약",
+        MAX_COMPACT_HISTORY_ITEMS,
+        MAX_COMPACT_TOTAL_BYTES,
+        Some(MAX_HISTORY_ITEM_BYTES),
+    )?;
     if history.is_empty() {
         return Err(EasyOfficeError::InvalidArgument(
             "요약할 유효한 대화 내용이 없습니다.".to_string(),
@@ -194,53 +210,14 @@ pub fn handle_suggest_next(
             "모델 ID를 입력하세요.".to_string(),
         ));
     }
-    let raw_items = StrictJsonValue::get_field(entries, "history")
-        .and_then(StrictJsonValue::as_array)
-        .ok_or_else(|| {
-            EasyOfficeError::InvalidArgument(
-                "copilot_suggest_next에는 'history' 배열이 필요합니다.".to_string(),
-            )
-        })?;
-    if raw_items.is_empty() {
-        return Ok("{\"status\":\"ok\",\"suggestion\":\"\"}".to_string());
-    }
-    if raw_items.len() > MAX_SUGGEST_HISTORY_ITEMS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
-            "다음 질문 예측 이력 수가 허용 상한({MAX_SUGGEST_HISTORY_ITEMS}건)을 초과했습니다."
-        )));
-    }
-    let mut total_bytes = 0usize;
-    let mut history = Vec::with_capacity(raw_items.len());
-    for item in raw_items {
-        let Some(obj) = item.as_object() else {
-            continue;
-        };
-        let role = StrictJsonValue::get_str(obj, "role")
-            .unwrap_or("user")
-            .trim()
-            .to_ascii_lowercase();
-        let text = StrictJsonValue::get_str(obj, "text")
-            .or_else(|| StrictJsonValue::get_str(obj, "content"))
-            .unwrap_or("")
-            .trim();
-        if text.is_empty() {
-            continue;
-        }
-        total_bytes = total_bytes.saturating_add(text.len());
-        if total_bytes > MAX_SUGGEST_TOTAL_BYTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
-                "다음 질문 예측 입력 크기가 허용 상한(16 KiB)을 초과했습니다.".to_string(),
-            ));
-        }
-        history.push(HistoryMessage {
-            role: if role == "assistant" {
-                "assistant".to_string()
-            } else {
-                "user".to_string()
-            },
-            text: text.to_string(),
-        });
-    }
+    let history = parse_bounded_history(
+        entries,
+        "copilot_suggest_next",
+        "다음 질문 예측",
+        MAX_SUGGEST_HISTORY_ITEMS,
+        MAX_SUGGEST_TOTAL_BYTES,
+        None,
+    )?;
     if history.is_empty() {
         return Ok("{\"status\":\"ok\",\"suggestion\":\"\"}".to_string());
     }

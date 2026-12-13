@@ -881,7 +881,58 @@
       return range?.cloneRange?.() ?? range;
     }
 
-    const api = { bind, onPaste, insertModel, pasteFromClipboard, pasteTextOnly, pasteWith, pasteFormats, readClipboardFormats, rangeForLater, htmlUsable };
+    // Deletes the current selection (or active document object) in one undo step (Pages 편집 ▸ 삭제, PD-479).
+    function deleteSelectedContent() {
+      const root = editor();
+      if (!root || !isDocModule() || pasteBlocked(root)) return false;
+      const sel = env.getSelection?.();
+      if (!sel || sel.rangeCount === 0) return false;
+      const range = sel.getRangeAt(0);
+      if (!range || range.collapsed || !root.contains(range.startContainer)) return false;
+      let deleted = false;
+      withUndo(() => {
+        if (typeof range.deleteContents === "function") {
+          const cut = deleteSelection(root, range);
+          deleted = Boolean(cut?.deleted);
+        } else if (range.startContainer === range.endContainer && range.startContainer.nodeType === 3) {
+          const text = String(range.startContainer.nodeValue ?? "");
+          range.startContainer.nodeValue = text.slice(0, range.startOffset) + text.slice(range.endOffset);
+          deleted = true;
+        }
+        return { changed: deleted };
+      });
+      if (deleted) setFeedback?.("선택 항목 삭제 완료");
+      return deleted;
+    }
+
+    // Selects all body content in the document editor (excluding trailing meta nodes, PD-479).
+    function selectAllContent() {
+      const root = editor();
+      if (!root || !isDocModule()) return false;
+      const sel = env.getSelection?.();
+      const range = document.createRange?.();
+      if (!sel || !range) return false;
+      const children = Array.from(root.childNodes);
+      const firstIdx = children.findIndex((n) => !isFrame(n) && !(n.nodeType === 1 && n.classList?.contains("doc-page-layer")));
+      let lastIdx = -1;
+      for (let i = children.length - 1; i >= 0; i -= 1) {
+        const n = children[i];
+        if (!isFrame(n) && !(n.nodeType === 1 && n.classList?.contains("doc-page-layer"))) {
+          lastIdx = i;
+          break;
+        }
+      }
+      if (firstIdx < 0 || lastIdx < firstIdx) return false;
+      range.setStart(root, firstIdx);
+      range.setEnd(root, lastIdx + 1);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      root.focus?.();
+      setFeedback?.("모두 선택 완료");
+      return true;
+    }
+
+    const api = { bind, onPaste, insertModel, pasteFromClipboard, pasteTextOnly, pasteWith, pasteFormats, readClipboardFormats, rangeForLater, htmlUsable, deleteSelection: deleteSelectedContent, selectAllContent };
 
     function bind() {
       editor()?.addEventListener("paste", onPaste);
@@ -891,6 +942,8 @@
       commands?.register("paste-merge", () => void pasteWith("merge", null, null));
       commands?.register("paste-picture", () => void pasteWith("picture", null, null));
       commands?.register("paste-special", () => void host.__EASYOFFICE_DOC_PASTE_SPECIAL__?.open(api));
+      commands?.register("edit-delete", () => void deleteSelectedContent());
+      commands?.register("edit-select-all", () => void selectAllContent());
     }
 
     return api;

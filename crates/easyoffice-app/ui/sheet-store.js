@@ -838,6 +838,27 @@
         : { scrubSheetStoreMap: async () => ({ scrubbed: 0, changes: [] }), followCalculation: async () => ({}) };
     const { scrubSheetStoreMap, followCalculation } = scrubHelpers;
 
+    // Stateless batch evaluation for scratch formulas (e.g., advanced filter calculated criteria, PD-479).
+    async function evaluateStatelessTargets(sheetsMap, defaultSheet, targets) {
+      if (!Array.isArray(targets) || targets.length === 0) return [];
+      const { cells } = buildCellsAndFormulaTargets(sheetsMap);
+      const rpcPayload = JSON.stringify({
+        sheet: defaultSheet,
+        sheets: orderedSheetNames(sheetsMap),
+        targets: targets.map(({ sheet, cell }) => ({ sheet, cell })),
+        cells,
+        ...namesField(),
+        ...mergesField(sheetsMap),
+        ...date1904Field(),
+      });
+      const rpcRes = await invokeIpc("evaluate_sheet", rpcPayload);
+      const targetValues = Array.isArray(rpcRes?.targetValues) ? rpcRes.targetValues : null;
+      const batchValues = rpcRes && typeof rpcRes.values === "object" && rpcRes.values ? rpcRes.values : null;
+      return targets.map((t, idx) =>
+        extractEvaluatedTargetValue(rpcRes, targetValues, batchValues, { ...t, key: t.sheet + "!" + t.cell }, idx, targets.length)
+      );
+    }
+
     return {
       followCalculation,
       quoteFormulaSheetName,
@@ -847,6 +868,7 @@
       extractEvaluatedTargetValue,
       computeEvaluatedSheetStore,
       evaluateLiveFormulaTargets,
+      evaluateStatelessTargets,
       validateEntry,
       editAxis,
       rewriteSheetRefs,

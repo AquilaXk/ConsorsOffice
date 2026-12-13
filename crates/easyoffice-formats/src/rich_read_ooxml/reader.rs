@@ -76,6 +76,7 @@ pub(super) fn run_keeps_paragraph(r: &RichRun) -> bool {
         || r.field_code.is_some()
         || r.math.is_some()
         || r.form_control.is_some()
+        || r.break_clear_all
         || r.note_ref.is_some()
         || r.comment_id.is_some()
         || r.revision.is_some()

@@ -34,7 +34,9 @@
     fraction: ["list"],
     special: ["list"],
   };
-  const MENU_PRESETS = new Set(["general", "number", "currency", "accounting", "percent", "comma", "date", "time", "text"]);
+  const MENU_PRESETS = new Set([
+    "general", "number", "currency", "accounting", "date", "date-long", "time", "percent", "fraction", "scientific", "comma", "text",
+  ]);
   const SAMPLE_NUMBER = "-1234.5678";
 
   function createSheetNumfmtUi(deps) {
@@ -62,7 +64,7 @@
     }
 
     function run(action) {
-      if (action === "dialog") return openNumfmtDialog();
+      if (action === "dialog" || action === "more") return openNumfmtDialog();
       if (action === "decimal-up") return changeDecimals(1);
       if (action === "decimal-down") return changeDecimals(-1);
       return MENU_PRESETS.has(action) ? applyPreset(action) : null;

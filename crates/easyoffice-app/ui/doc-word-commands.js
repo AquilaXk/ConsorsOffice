@@ -21,13 +21,14 @@
     "pages-layout-view",
     "section-break-next-page", "view-page-thumbnails", "view-pages-toc", "pages-template-save", "doc-template-new",
     "pages-toc-doc", "pages-toc-section", "pages-toc-next",
+    "paste-text-only", "edit-delete", "edit-select-all",
     "para-tabs", "layout-columns-dialog", "insert-dropcap-none", "insert-dropcap-drop", "insert-dropcap-margin", "insert-dropcap-options",
   ]);
   const ALLOW_WHEN_RESTRICTED = new Set([
     "doc-restrict-editing", "doc-review-pane-toggle", "doc-review-pane-horizontal",
     "doc-markup-all", "doc-markup-simple", "doc-markup-none", "doc-markup-original",
     "doc-obj-select-pane", "pages-layout-view", "view-reading", "view-page-thumbnails", "view-pages-toc",
-    "doc-options", "doc-properties", "doc-compare", "doc-encrypt",
+    "doc-options", "doc-properties", "doc-compare", "doc-encrypt", "edit-select-all",
   ]);
   const isPagesWindow = (env) => env.module === "DOC" && env.editor?.dataset?.eoDocFlavor === "pages";
   const isWordWindow = (env) => env.module === "DOC" && env.editor?.dataset?.eoDocFlavor !== "pages";

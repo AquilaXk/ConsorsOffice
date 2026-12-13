@@ -30,6 +30,7 @@ fn the_spreadsheet_bar_has_the_number_format_and_row_column_items_in_the_page_or
             layout::SHEET_TAB,
             layout::SHEET_ARRANGE,
             s,
+            "format:cell-lock",
             "format:cell-format",
             "sheet:format-painter",
             "sheet:format-paste",
@@ -46,13 +47,18 @@ fn the_spreadsheet_bar_has_the_number_format_and_row_column_items_in_the_page_or
             "숫자",
             "통화",
             "회계",
-            "백분율",
-            "날짜",
+            "간단한 날짜",
+            "자세한 날짜",
             "시간",
+            "백분율",
+            "분수",
+            "지수",
             "텍스트",
             s,
             "자릿수 늘림",
             "자릿수 줄임",
+            s,
+            "기타 표시 형식…",
         ]
     );
     let align: Vec<&str> = layout::ALIGN_LINES

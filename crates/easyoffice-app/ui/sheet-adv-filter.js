@@ -1,22 +1,22 @@
-// Worksheet Advanced Filter dialog and criteria planner (PD-400): compiles header-matched AND/OR
-// criteria blocks (`>`, `>=`, `<`, `<=`, `<>`, `=`, wildcard prefix) into bounded AutoFilter column
-// predicates, optionally filtering in place or copying unique matching rows to a target range.
+// Worksheet Advanced Filter dialog and criteria planner (PD-400, expanded PD-479): compiles
+// header-matched AND/OR criteria blocks (`>`, `>=`, `<`, `<=`, `<>`, `=`, wildcard prefix, bounded
+// conditions per column) and spreadsheet calculated criteria (`=...` formulas under
+// blank or non-matching headers) evaluated per data row via the engine, optionally filtering in
+// place or copying unique matching rows to a target range.
 (function (host) {
   "use strict";
-  // Criteria: a plain text matches the cells that begin with it (a number matches by its value), `=text` the cells that equal it,
-  // `<>`, `>`, `>=`, `<`, `<=` compare, `*` and `?` stand for any text and one character. A heading may stand twice in the criteria to
-  // give a column two conditions (and); more conditions on one column, and a heading that is not in the list (a calculated
-  // criterion), are refused, as the engine's custom condition holds two.
   const MAX_CRITERIA_ROWS = 64;
+  const MAX_CRITERIA_COLS = 64;
   const MAX_COPY_CELLS = 2000000;
-  const MAX_CONDITIONS = 2;
+  const MAX_CALC_EVAL_CELLS = 20000;
+  const CHUNK_CONDITIONS = 2;
   const MESSAGES = {
     list: "목록 범위가 올바르지 않습니다",
     criteria: "조건 범위가 올바르지 않습니다",
     target: "복사 위치가 올바르지 않습니다",
     rows: "목록에 데이터가 없습니다",
     heading: "조건 범위의 머리글이 목록에 없습니다",
-    conditions: "한 열에는 조건을 둘까지 쓸 수 있습니다",
+    conditions: "조건 열이 너무 많습니다",
     many: "조건 행이 너무 많습니다",
     large: "목록이 너무 큽니다",
     overlap: "복사 위치가 목록 범위와 겹칩니다",
@@ -44,23 +44,64 @@
 
   const headingKey = (text) => String(text ?? "").trim().toLowerCase();
 
-  // The condition sets of a criteria block: `lists` the list's headings, `criteria` the block (rows of texts, the headings first), `firstCol`
-  // the sheet column of the list's first column. `{ groups }` (one array of `{ col, conditions, and? }` per criteria row, an empty one
-  // for a row with no condition: it keeps every row) or `{ error }`.
+  // Calculated criterion truthiness: TRUE or any finite non-zero number matches; FALSE, 0, blank or errors do not.
+  function isCalcTruthy(raw) {
+    if (raw === true) return true;
+    if (raw === false || raw === null || raw === undefined) return false;
+    if (typeof raw === "number") return Number.isFinite(raw) && raw !== 0;
+    const s = String(raw).trim();
+    if (!s || s.startsWith("#")) return false;
+    const up = s.toUpperCase();
+    if (up === "TRUE") return true;
+    if (up === "FALSE") return false;
+    const n = Number(s);
+    return Number.isFinite(n) && n !== 0;
+  }
+
+  // Compiles criteria rows into `{ groups, calcGroups }`.
+  // Each `criteria` entry may be a plain string (backward-compatible) or `{ value, formula }`.
+  // A column whose header is blank or not in `headings` is a calculated criterion column when every
+  // non-empty cell in that column is a formula (`=...`); plain non-empty text under an unknown header
+  // still fails closed with `"heading"`.
+  // Columns with >2 conditions in the same row are split into multiple AND `passes` (each <= 2 per col).
   function plan(headings, criteria, firstCol) {
     if (criteria.length < 1 || headings.length === 0) return { error: "criteria" };
     if (criteria.length - 1 > MAX_CRITERIA_ROWS) return { error: "many" };
+    if (criteria[0].length > MAX_CRITERIA_COLS) return { error: "conditions" };
+    const cellVal = (c) => (c && typeof c === "object" ? String(c.value ?? "") : String(c ?? ""));
+    const cellFormula = (c) => (c && typeof c === "object" && typeof c.formula === "string" && c.formula.trim().startsWith("=") ? c.formula.trim() : "");
     const at = new Map();
     headings.forEach((text, i) => {
       if (headingKey(text) !== "" && !at.has(headingKey(text))) at.set(headingKey(text), i);
     });
-    const own = criteria[0].map((text) => at.get(headingKey(text)));
-    if (own.some((index) => index === undefined)) return { error: "heading" };
+    const own = criteria[0].map((cell) => at.get(headingKey(cellVal(cell))));
+    const dataRows = criteria.slice(1);
+    for (let j = 0; j < own.length; j += 1) {
+      if (own[j] !== undefined) continue;
+      // Calculated criterion column: must not hold non-formula text values.
+      for (const row of dataRows) {
+        const f = cellFormula(row[j]);
+        const v = cellVal(row[j]).trim();
+        if (!f && v !== "") return { error: "heading" };
+      }
+      // Header-only unknown column with no formulas anywhere is still an invalid heading.
+      if (dataRows.length === 0 || !dataRows.some((row) => cellFormula(row[j]) !== "")) {
+        return { error: "heading" };
+      }
+    }
     const groups = [];
-    for (const row of criteria.slice(1)) {
+    const passesByGroup = [];
+    const calcByGroup = [];
+    for (const row of dataRows) {
       const byCol = new Map();
+      const calcs = [];
       for (let j = 0; j < own.length; j += 1) {
-        const condition = criterionOf(row[j]);
+        if (own[j] === undefined) {
+          const f = cellFormula(row[j]);
+          if (f) calcs.push(f);
+          continue;
+        }
+        const condition = criterionOf(cellVal(row[j]));
         if (!condition) continue;
         let list = byCol.get(own[j]);
         if (!list) {
@@ -69,15 +110,24 @@
         }
         list.push(condition);
       }
-      const columns = [];
-      for (const [index, conditions] of [...byCol].sort((a, b) => a[0] - b[0])) {
-        if (conditions.length > MAX_CONDITIONS) return { error: "conditions" };
-        columns.push(conditions.length === 2 ? { col: firstCol + index, conditions, and: true } : { col: firstCol + index, conditions });
+      const sorted = [...byCol].sort((a, b) => a[0] - b[0]);
+      const maxPasses = sorted.reduce((m, [, conds]) => Math.max(m, Math.ceil(conds.length / CHUNK_CONDITIONS)), 0);
+      const passes = [];
+      for (let p = 0; p < maxPasses; p += 1) {
+        const cols = [];
+        for (const [index, conds] of sorted) {
+          const slice = conds.slice(p * CHUNK_CONDITIONS, (p + 1) * CHUNK_CONDITIONS);
+          if (slice.length === 0) continue;
+          cols.push(slice.length === 2 ? { col: firstCol + index, conditions: slice, and: true } : { col: firstCol + index, conditions: slice });
+        }
+        if (cols.length > 0) passes.push(cols);
       }
-      groups.push(columns);
+      groups.push(passes[0] || []);
+      passesByGroup.push(passes);
+      calcByGroup.push(calcs);
     }
-    // A criteria block with headings only keeps every row.
-    return { groups: groups.length > 0 ? groups : [[]] };
+    if (groups.length === 0) return { groups: [[]], passesByGroup: [[]], calcByGroup: [[]] };
+    return { groups, passesByGroup, calcByGroup };
   }
 
   // The rows (sheet rows `first..last`) that stay: a row stays when any of the criteria rows keeps it. `hiddenPerGroup[g]` are the runs
@@ -92,6 +142,31 @@
     const rows = [];
     for (let i = 0; i < kept.length; i += 1) if (kept[i]) rows.push(first + i);
     return rows;
+  }
+
+  // Merges multiple hidden-run arrays with logical AND (a row is hidden if ANY pass hides it).
+  function unionHiddenRuns(first, last, runsList) {
+    const len = last - first + 1;
+    if (len <= 0) return [];
+    const hidden = new Uint8Array(len);
+    for (const runs of runsList) {
+      for (const [a, b] of runs) {
+        const lo = Math.max(a, first) - first;
+        const hi = Math.min(b, last) - first;
+        if (lo <= hi) hidden.fill(1, lo, hi + 1);
+      }
+    }
+    const out = [];
+    let start = -1;
+    for (let i = 0; i < len; i += 1) {
+      if (hidden[i] && start < 0) start = first + i;
+      else if (!hidden[i] && start >= 0) {
+        out.push([start, first + i - 1]);
+        start = -1;
+      }
+    }
+    if (start >= 0) out.push([start, last]);
+    return out;
   }
 
   // The runs of rows `first..last` that `kept` (ascending rows) leaves out.
@@ -118,7 +193,10 @@
   }
 
   function createSheetAdvFilter(deps) {
-    const { document, kit, say, getActiveSheetName, getRange, getExtent, snapshotDomSheetCells, commitIfEditing, applyCellEdits, grid, getFilter } = deps;
+    const {
+      document, kit, say, sheetDataStore, sheetStoreHelpers, shiftFormula,
+      getActiveSheetName, getRange, getExtent, snapshotDomSheetCells, commitIfEditing, applyCellEdits, grid, getFilter,
+    } = deps;
     const names = host.__EASYOFFICE_SHEET_NAMES__;
     const special = host.__EASYOFFICE_SHEET_SPECIAL_CELLS__;
     const refsApi = host.__EASYOFFICE_SHEET_REFS__;
@@ -140,6 +218,55 @@
 
     const absolute = (r) => "$" + refsApi.colName(r.c1) + "$" + r.r1 + (r.r1 === r.r2 && r.c1 === r.c2 ? "" : ":$" + refsApi.colName(r.c2) + "$" + r.r2);
     const textAt = (map, row, col) => String(map[refsApi.refOf(row, col)]?.value ?? "");
+    const cellObjAt = (map, row, col) => {
+      const entry = map[refsApi.refOf(row, col)];
+      return { value: String(entry?.value ?? ""), formula: String(entry?.formula ?? "") };
+    };
+
+    // Evaluates calculated criteria formulas for each data row `list.r1+1..list.r2` in one stateless IPC call.
+    // Returns hidden runs `[start, end][]` for rows where any formula in `calcs` evaluates falsy, or null on error.
+    async function evaluateCalcCriteria(list, block, calcs, map) {
+      const firstRow = list.r1 + 1;
+      const rowCount = list.r2 - list.r1;
+      if (calcs.length === 0 || rowCount <= 0) return [];
+      if (rowCount * calcs.length > MAX_CALC_EVAL_CELLS) return "large";
+      if (!sheetStoreHelpers?.evaluateStatelessTargets || typeof shiftFormula !== "function") return null;
+      const activeSheet = getActiveSheetName();
+      const ext = getExtent?.() || { cols: list.c2 + 1 };
+      const baseCol = Math.max(ext.cols || 0, list.c2, block.c2) + 2;
+      if (baseCol + calcs.length >= grid.MAX_COLS) return "large";
+      const scratchMap = { ...map };
+      const targets = [];
+      for (let i = 0; i < rowCount; i += 1) {
+        const r = firstRow + i;
+        for (let k = 0; k < calcs.length; k += 1) {
+          const shifted = i === 0 ? calcs[k] : shiftFormula(calcs[k], i, 0);
+          const ref = refsApi.refOf(r, baseCol + k);
+          scratchMap[ref] = { value: "", formula: shifted };
+          targets.push({ sheet: activeSheet, cell: ref });
+        }
+      }
+      const sheetsClone = { ...(sheetDataStore || {}), [activeSheet]: scratchMap };
+      let values;
+      try {
+        values = await sheetStoreHelpers.evaluateStatelessTargets(sheetsClone, activeSheet, targets);
+      } catch {
+        return null;
+      }
+      if (!Array.isArray(values) || values.length !== targets.length) return null;
+      const kept = [];
+      for (let i = 0; i < rowCount; i += 1) {
+        let ok = true;
+        for (let k = 0; k < calcs.length; k += 1) {
+          if (!isCalcTruthy(values[i * calcs.length + k])) {
+            ok = false;
+            break;
+          }
+        }
+        if (ok) kept.push(firstRow + i);
+      }
+      return runsOutside(firstRow, list.r2, kept);
+    }
 
     // The list the command starts from: the selection, or the region around the active cell.
     function guessList() {
@@ -199,17 +326,29 @@
       const rows = [];
       for (let r = block.r1; r <= block.r2; r += 1) {
         const cells = [];
-        for (let c = block.c1; c <= block.c2; c += 1) cells.push(textAt(map, r, c));
+        for (let c = block.c1; c <= block.c2; c += 1) cells.push(cellObjAt(map, r, c));
         rows.push(cells);
       }
       const made = plan(headings, rows, list.c1);
       if (made.error) return fail(made.error);
       const filter = getFilter();
       const hiddenPerGroup = [];
-      for (const columns of made.groups) {
-        const answer = columns.length === 0 ? { hidden: [] } : await filter.judge(list, columns);
-        if (!answer) return fail("engine");
-        hiddenPerGroup.push(answer.hidden);
+      for (let g = 0; g < made.passesByGroup.length; g += 1) {
+        const passes = made.passesByGroup[g];
+        const calcs = made.calcByGroup[g];
+        const passRuns = [];
+        for (const columns of passes) {
+          const answer = await filter.judge(list, columns);
+          if (!answer) return fail("engine");
+          passRuns.push(answer.hidden);
+        }
+        if (calcs.length > 0) {
+          const calcHidden = await evaluateCalcCriteria(list, block, calcs, map);
+          if (calcHidden === "large") return fail("large");
+          if (!calcHidden) return fail("engine");
+          passRuns.push(calcHidden);
+        }
+        hiddenPerGroup.push(passRuns.length === 0 ? [] : passRuns.length === 1 ? passRuns[0] : unionHiddenRuns(list.r1 + 1, list.r2, passRuns));
       }
       let kept = visibleRows(list.r1 + 1, list.r2, hiddenPerGroup);
       if (kit.checked("sheet-advfilter-unique")) {
@@ -217,7 +356,6 @@
       }
       if (!copy) {
         kit.closeDialog("sheet-advfilter-dialog");
-        // The rows the criteria leave out, and the duplicates of 고유 레코드만, go out of view.
         const done = await filter.showOnly(list, runsOutside(list.r1 + 1, list.r2, kept));
         say(done ? "고급 필터: " + kept.length + "행 표시" : MESSAGES.engine);
         return done;
@@ -239,7 +377,6 @@
         for (let j = 0; j < cols; j += 1) {
           const entry = map[refsApi.refOf(row, list.c1 + j)];
           const ref = refsApi.refOf(area.r1 + i, area.c1 + j);
-          // The values and the formats are copied; a formula is written as the value it gives.
           edits.push(entry ? { ref, value: entry.value ?? "", formula: "", style: entry.style ?? null } : { ref, value: "", formula: "", style: null });
         }
       });
@@ -252,6 +389,8 @@
     return { open, actions: { "adv-filter": () => Promise.resolve(open()) } };
   }
 
-  host.__EASYOFFICE_SHEET_ADV_FILTER__ = { MESSAGES, criterionOf, plan, visibleRows, runsOutside, uniqueRows, MAX_CRITERIA_ROWS };
+  host.__EASYOFFICE_SHEET_ADV_FILTER__ = {
+    MESSAGES, criterionOf, isCalcTruthy, plan, visibleRows, unionHiddenRuns, runsOutside, uniqueRows, MAX_CRITERIA_ROWS, MAX_CRITERIA_COLS,
+  };
   host.__EASYOFFICE_CREATE_SHEET_ADV_FILTER__ = createSheetAdvFilter;
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

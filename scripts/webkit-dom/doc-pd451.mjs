@@ -113,13 +113,13 @@ export const docPd451Steps = [
       getSelection().addRange(range);
     });
     await menu(page, "layout-text-wrap-break");
-    assert.equal(await page.$$eval(`${EDITOR} > p:first-child br`, (n) => n.length), 1, await page.textContent("#status-command-feedback"));
+    assert.equal(await page.$$eval(`${EDITOR} > p:first-child br[data-eo-clear="all"]`, (n) => n.length), 1, await page.textContent("#status-command-feedback"));
     await menu(page, "layout-linenumbers-suppress");
     const { opened, blocks } = await throughEngine(page);
     assert.equal(blocks[0].suppressLineNumbers, true);
     assert.equal(blocks[1].suppressLineNumbers, undefined);
     assert.equal(opened.split('"suppressLineNumbers":true').length - 1, 1, opened);
-    assert.match(opened, /"text":"가\\n나다"/);
+    assert.match(opened, /"runs":\[\{"text":"가"\},\{"text":"\\n","breakClearAll":true\},\{"text":"나다"\}\]/);
   }],
 
   ["수락, 거부, 이전 and 다음 follow the real caret over tracked changes", async (page) => {

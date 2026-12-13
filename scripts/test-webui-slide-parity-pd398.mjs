@@ -109,8 +109,10 @@ test("서식 > 글꼴 opens the font dialog on the selected text and writes the 
   h.userClick(act(h.document, "font-dialog"));
   const dialog = $(h.document, "doc-font-dialog");
   assert.equal(dialog.open, true);
-  assert.equal($(h.document, "doc-font-tab-advanced").hidden, true, "the 고급 tab has nothing to set on a slide");
-  assert.equal($(h.document, "doc-font-strike").disabled, true);
+  assert.equal($(h.document, "doc-font-tab-advanced").hidden, false, "the 고급 tab exposes character spacing on a slide (PD-479)");
+  assert.equal($(h.document, "doc-font-strike").disabled, false, "strike is wired to slide strike property (PD-479)");
+  assert.equal($(h.document, "doc-font-dstrike").disabled, true, "unsupported double strike stays disabled on a slide");
+  assert.equal($(h.document, "doc-font-scale").disabled, true, "unsupported scale stays disabled on a slide");
   assert.equal($(h.document, "btn-doc-font-default").hidden, true);
   assert.equal($(h.document, "doc-font-underline-color-host").style.display, "none", "the underline color has no slide property and is not shown");
   const fxNorm = h.host.__EASYOFFICE_SLIDE_FX__.normalize({ font: "Ar\u0085ial\u007f\u0000<b>", eastFont: "맑은\u009f 고딕" }, "textbox");

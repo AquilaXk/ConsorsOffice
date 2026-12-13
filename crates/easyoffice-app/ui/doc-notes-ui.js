@@ -6,6 +6,7 @@
 
   const HANDLED_COMMANDS = new Set([
     "mod-endnote", "review-accept-all", "review-reject-all", "review-accept", "review-reject", "review-prev", "review-next",
+    "comment-delete", "comment-prev", "comment-next", "comment-show",
     "note-next-footnote", "note-prev-footnote", "note-next-endnote", "note-prev-endnote", "note-show",
   ]);
 
@@ -22,6 +23,7 @@
     let fallbackCaret = null;
     let savedCommentRange = null;
     let paneDismissed = false;
+    let activeCommentId = null;
 
     const editor = () => document.getElementById("doc-editor");
     const isDocOnly = () => getActiveModule?.() === "DOC";
@@ -74,6 +76,12 @@
       }
     }
 
+    function syncCommentShowMenu(visible) {
+      for (const el of document.querySelectorAll('.md-item[data-studio-menu-cmd="comment-show"]')) {
+        el.setAttribute("aria-checked", visible ? "true" : "false");
+      }
+    }
+
     function buildCardMeta(author, date) {
       const meta = document.createElement("div");
       meta.className = "doc-review-card-meta";
@@ -112,9 +120,11 @@
       if (!isDocOnly() || (!hasAny && !pinned) || paneDismissed) {
         pane.hidden = true;
         list.replaceChildren();
+        syncCommentShowMenu(false);
         return;
       }
       pane.hidden = false;
+      syncCommentShowMenu(true);
       if (title) {
         if (comments.length > 0 && (revisions.length > 0 || trackOn)) title.textContent = "메모 · 변경 내용";
         else if (revisions.length > 0 || trackOn) title.textContent = "변경 내용";
@@ -125,7 +135,7 @@
       const cards = [];
       for (const c of comments) {
         const card = document.createElement("div");
-        card.className = "doc-review-card";
+        card.className = "doc-review-card" + (activeCommentId === c.id ? " active" : "");
         card.dataset.reviewCommentId = String(c.id);
         card.appendChild(buildCardMeta(c.author, c.date));
         if (c.quote) {
@@ -379,6 +389,67 @@
       return { changed: false };
     }
 
+    // 검토 ▸ 메모 ▸ 이전, 다음: move caret to the previous/next comment anchor in document order.
+    function goToComment(dir) {
+      const root = editor();
+      const target = host.__EASYOFFICE_DOC_REVIEW_NAV__.adjacentComment(root, activeRange(), dir);
+      if (!target) {
+        setFeedback?.(dir > 0 ? "다음 메모가 없습니다" : "이전 메모가 없습니다");
+        return { changed: false };
+      }
+      const cid = Number(target.dataset.eoCommentId);
+      activeCommentId = Number.isInteger(cid) && cid >= 1 ? cid : null;
+      paneDismissed = false;
+      showRevision(target);
+      syncAll();
+      setFeedback?.(dir > 0 ? "다음 메모" : "이전 메모");
+      return { changed: false };
+    }
+
+    // 검토 ▸ 메모 ▸ 삭제: delete comment(s) touched by caret/selection or the active comment.
+    function deleteCommentAtCaret() {
+      if (commentEditBlocked()) return { changed: false };
+      const root = editor();
+      if (!root) return { changed: false };
+      let ids = host.__EASYOFFICE_DOC_REVIEW_NAV__.commentIdsAt(root, activeRange());
+      if (ids.length === 0 && activeCommentId !== null) {
+        if (root.querySelector(`span[data-eo-comment-id="${activeCommentId}"]`)) ids = [String(activeCommentId)];
+      }
+      if (ids.length === 0) {
+        setFeedback?.("삭제할 메모를 선택하세요");
+        return { changed: false };
+      }
+      const res = runMutation((r) => ({ changed: ids.map((id) => N.deleteCommentDom(r, Number(id)).changed).some(Boolean) }));
+      if (res.changed) {
+        activeCommentId = null;
+        setFeedback?.("삭제");
+      }
+      return res;
+    }
+
+    // 검토 ▸ 메모 ▸ 메모 표시: toggle comment/review pane visibility.
+    function toggleShowComments() {
+      const pane = document.getElementById("doc-review-pane");
+      if (!pane) return { changed: false };
+      const currentlyOpen = !pane.hidden && !paneDismissed;
+      if (currentlyOpen) {
+        paneDismissed = true;
+        delete pane.dataset.eoReviewPinned;
+        pane.hidden = true;
+        syncCommentShowMenu(false);
+        for (const item of document.querySelectorAll('.md-item[data-studio-menu-cmd="doc-review-pane-toggle"]')) {
+          item.setAttribute("aria-checked", "false");
+        }
+        setFeedback?.("메모 숨김");
+      } else {
+        paneDismissed = false;
+        pane.dataset.eoReviewPinned = "1";
+        syncAll();
+        setFeedback?.("메모 표시");
+      }
+      return { changed: false };
+    }
+
     // 검토 ▸ 수락, 거부: the changes of the selection, or the one the caret is in; then the caret goes on to the next change.
     function resolveAtCaret(accept) {
       if (revisionEditBlocked()) return { changed: false };
@@ -547,6 +618,9 @@
       if (cmd === "review-reject-all") return rejectAllRevisions();
       if (cmd === "review-accept" || cmd === "review-reject") return resolveAtCaret(cmd === "review-accept");
       if (cmd === "review-prev" || cmd === "review-next") return goToRevision(cmd === "review-next" ? 1 : -1);
+      if (cmd === "comment-delete") return deleteCommentAtCaret();
+      if (cmd === "comment-prev" || cmd === "comment-next") return goToComment(cmd === "comment-next" ? 1 : -1);
+      if (cmd === "comment-show") return toggleShowComments();
       return { changed: false };
     }
 
@@ -569,6 +643,7 @@
         for (const item of document.querySelectorAll('.md-item[data-studio-menu-cmd="doc-review-pane-toggle"]')) {
           item.setAttribute("aria-checked", "false");
         }
+        syncCommentShowMenu(false);
       });
       document.getElementById("doc-review-pane")?.addEventListener("click", onReviewPaneClick);
       syncAll();
@@ -577,6 +652,7 @@
     const api = {
       bind, handles, run, syncAll,
       insertNote, openNewCommentDialog, addComment, deleteComment,
+      deleteCommentAtCaret, goToComment, toggleShowComments,
       toggleTrackChanges, recordInsertion, recordDeletion,
       acceptRevision, rejectRevision, acceptAllRevisions, rejectAllRevisions,
     };

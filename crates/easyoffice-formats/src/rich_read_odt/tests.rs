@@ -1,4 +1,5 @@
 use super::*;
+use crate::{RichAlignment, RichLineSpacing};
 
 #[test]
 fn odt_resolves_parent_style_inheritance_and_cycle_guard() {

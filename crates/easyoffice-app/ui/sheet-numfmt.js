@@ -171,6 +171,7 @@
     { id: "text", label: "텍스트", code: "@" },
     { id: "number", label: "숫자", code: "0" },
     { id: "percent", label: "백분율", code: "0.00%" },
+    { id: "fraction", label: "분수", code: "# ?/?" },
     { id: "scientific", label: "지수", code: "0.00E+00" },
     { id: "accounting", label: "회계", code: `"${DEFAULT_CURRENCY}" #,##0_);[Red]("${DEFAULT_CURRENCY}"#,##0)` },
     // 쉼표 스타일: the reference's built-in format 43 (ECMA-376 Part 1 §18.8.30, the accounting format without a symbol).
@@ -178,7 +179,8 @@
     { id: "financial", label: "재무", code: "#,##0.00;[Red]#,##0.00" },
     { id: "currency", label: "통화", code: currencyFormat(DEFAULT_CURRENCY) },
     { id: "rounding-currency", label: "통화(정수)", code: `"${DEFAULT_CURRENCY}"#,##0;[Red]"${DEFAULT_CURRENCY}"#,##0` },
-    { id: "date", label: "날짜", code: "yyyy-mm-dd;@" },
+    { id: "date", label: "간단한 날짜", code: "yyyy-mm-dd;@" },
+    { id: "date-long", label: "자세한 날짜", code: '[$-412]yyyy"년" m"월" d"일" dddd' },
     { id: "time", label: "시간", code: 'am/pm h":"mm":"ss' },
     { id: "datetime", label: "날짜 시간", code: "yyyy-m-d am/pm h:mm" },
     { id: "duration", label: "경과 시간", code: "[h]:mm:ss" },

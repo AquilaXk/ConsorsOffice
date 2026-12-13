@@ -170,16 +170,16 @@
   let bound = false;
   let current = null;
 
-  // The controls a slide text box has no property for (PD-398): the 고급 tab, the effects, the underline color and the emphasis
-  // mark, and the 기본값으로 설정 button. A slide opens the dialog with `limited`; every other caller gets them all back.
-  const LIMITED_OFF = "#doc-font-pane-advanced input, #doc-font-pane-advanced select, .dialog-effects input, #doc-font-emphasis, #doc-font-underline-color-host button, #btn-doc-font-effects";
+  // The controls a slide text box has no property for (PD-398, updated PD-479: strike and spacing are wired to slide `strike`/`spc`).
+  const LIMITED_OFF = "#doc-font-pane-advanced input:not(#doc-font-spacing-value), #doc-font-pane-advanced select:not(#doc-font-spacing-kind), .dialog-effects input:not(#doc-font-strike), #doc-font-emphasis, #doc-font-underline-color-host button, #btn-doc-font-effects";
   const LIMITED_ULINE = new Set(["none", "0"]);
 
   function limitControls(document, limited) {
     const dialog = document.getElementById("doc-font-dialog");
     for (const el of dialog.querySelectorAll(LIMITED_OFF)) el.disabled = limited || el.hasAttribute("data-pending");
     for (const o of dialog.querySelectorAll("#doc-font-underline-style option")) o.hidden = limited && !LIMITED_ULINE.has(o.value);
-    for (const el of [dialog.querySelector("#doc-font-tab-advanced"), document.getElementById("btn-doc-font-default")]) if (el) el.hidden = limited;
+    const defBtn = document.getElementById("btn-doc-font-default");
+    if (defBtn) defBtn.hidden = limited;
     // The underline color has no slide property: its label and color box leave the dialog (the color picker redraws its button, so
     // disabling it is not enough).
     for (const el of [dialog.querySelector('label[for="doc-font-underline-color"]'), dialog.querySelector("#doc-font-underline-color-host")]) {

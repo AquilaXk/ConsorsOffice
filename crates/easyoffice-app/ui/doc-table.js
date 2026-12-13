@@ -95,8 +95,90 @@
   const MSG_OUTSIDE = "표 안에서 사용";
   const MSG_NO_FORMULA = "수식 없음";
   const FORMULA_RE = /^=/;
+  const MAX_SORT_PARAGRAPHS = 10_000;
+  const SORT_BLOCK_RE = /^(P|H[1-6])$/;
 
   const cellText = (cell) => String(cell.textContent || "").replaceAll(/\s+/g, " ").trim();
+  const parseSortNum = (s) => (/^[-+]?\d[\d,]*(?:\.\d+)?$/.test(s) ? Number(s.replaceAll(",", "")) : NaN);
+  function compareSortText(sa, sb, asc) {
+    const na = parseSortNum(sa);
+    const nb = parseSortNum(sb);
+    if (Number.isFinite(na) && Number.isFinite(nb)) return asc ? na - nb : nb - na;
+    return asc ? sa.localeCompare(sb, "ko") : sb.localeCompare(sa, "ko");
+  }
+
+  function isExcludedSortAncestor(root, node) {
+    let cur = node?.nodeType === 1 ? node : node?.parentNode;
+    while (cur && cur !== root) {
+      if (cur.nodeType === 1) {
+        const tag = (cur.tagName || "").toUpperCase();
+        if (tag === "SECTION" || tag === "NAV" || tag === "ASIDE" || tag === "HEADER" || tag === "FOOTER") return true;
+        if (cur.dataset?.eoNotes !== undefined || cur.dataset?.eoComments !== undefined || cur.dataset?.eoFrameCopy !== undefined) return true;
+      }
+      cur = cur.parentNode;
+    }
+    return false;
+  }
+
+  function isSortableBlock(root, el) {
+    if (!el || el.nodeType !== 1 || el.parentNode !== root) return false;
+    if (!SORT_BLOCK_RE.test((el.tagName || "").toUpperCase())) return false;
+    if (el.dataset?.eoFrameCopy !== undefined || el.dataset?.eoToc !== undefined) return false;
+    return !isExcludedSortAncestor(root, el);
+  }
+
+  function listItemOf(root, node) {
+    let cur = node?.nodeType === 1 ? node : node?.parentNode;
+    while (cur && cur !== root) {
+      if (cur.nodeType === 1 && (cur.tagName || "").toUpperCase() === "LI") {
+        const parent = cur.parentNode;
+        const pTag = (parent?.tagName || "").toUpperCase();
+        if ((pTag === "UL" || pTag === "OL") && !isExcludedSortAncestor(root, parent)) return cur;
+        return null;
+      }
+      cur = cur.parentNode;
+    }
+    return null;
+  }
+
+  function collectSortableParagraphs(root, range) {
+    if (!root || !range || !root.contains(range.startContainer)) return null;
+    if (isExcludedSortAncestor(root, range.startContainer)) return null;
+    const startLi = listItemOf(root, range.startContainer);
+    if (startLi) {
+      const list = startLi.parentNode;
+      const allLis = Array.from(list.children || []).filter((c) => (c.tagName || "").toUpperCase() === "LI");
+      const endLi = range.collapsed ? startLi : listItemOf(root, range.endContainer);
+      if (!range.collapsed && endLi && endLi.parentNode === list && endLi !== startLi) {
+        const i0 = allLis.indexOf(startLi);
+        const i1 = allLis.indexOf(endLi);
+        if (i0 >= 0 && i1 >= 0) {
+          const [lo, hi] = i0 <= i1 ? [i0, i1] : [i1, i0];
+          return { parent: list, items: allLis.slice(lo, hi + 1) };
+        }
+      }
+      return { parent: list, items: allLis };
+    }
+    const startBlock = blockOf(root, range);
+    if (!isSortableBlock(root, startBlock)) return null;
+    const siblings = Array.from(root.children || []);
+    const sIdx = siblings.indexOf(startBlock);
+    if (sIdx < 0) return null;
+    if (!range.collapsed && root.contains(range.endContainer)) {
+      const endBlock = blockOf(root, { startContainer: range.endContainer });
+      const eIdx = isSortableBlock(root, endBlock) ? siblings.indexOf(endBlock) : -1;
+      if (eIdx >= 0 && eIdx !== sIdx) {
+        const [lo, hi] = sIdx <= eIdx ? [sIdx, eIdx] : [eIdx, sIdx];
+        const span = siblings.slice(lo, hi + 1);
+        if (span.every((el) => isSortableBlock(root, el))) return { parent: root, items: span };
+      }
+    }
+    let lo = sIdx;
+    while (lo > 0 && isSortableBlock(root, siblings[lo - 1])) lo -= 1;
+    let hi = sIdx;
+    while (hi + 1 < siblings.length && isSortableBlock(root, siblings[hi + 1])) hi += 1;
+    return { parent: root, items: siblings.slice(lo, hi + 1) };
+  }
 
   // The text of each slot of the table with the cell's text at its first slot (a covered slot is empty).
   function textGrid(layout) {
@@ -169,13 +251,34 @@
       return result;
     }
 
-    function sortTableAt(asc = true, options = {}) {
-      const sel = selectionAt();
-      const table = sel?.table || null;
-      if (!table) {
+    function sortParagraphsAt(asc = true, options = {}) {
+      const found = collectSortableParagraphs(editor(), getRange());
+      if (!found || found.items.length < 2) {
         setFeedback?.(MSG_OUTSIDE);
         return { changed: false, error: MSG_OUTSIDE };
       }
+      if (found.items.length > MAX_SORT_PARAGRAPHS) {
+        const error = "정렬할 단락이 너무 많습니다";
+        setFeedback?.(error);
+        return { changed: false, error };
+      }
+      const { parent, items } = found;
+      const exec = () => {
+        const after = items[items.length - 1].nextSibling ?? null;
+        const sorted = [...items].sort((a, b) => compareSortText(cellText(a), cellText(b), asc));
+        for (const el of sorted) parent.insertBefore(el, after);
+        if (sorted[0]) placeCaret(sorted[0]);
+        return { changed: true };
+      };
+      const res = options.undo === false ? exec() : withUndo(exec);
+      if (res?.changed) setFeedback?.(asc ? "단락 오름차순 정렬 완료" : "단락 내림차순 정렬 완료");
+      return res;
+    }
+
+    function sortTableAt(asc = true, options = {}) {
+      const sel = selectionAt();
+      const table = sel?.table || null;
+      if (!table) return sortParagraphsAt(asc, options);
       const colIdx = grid.layoutOf(table).at.get(sel.from)?.col ?? 0;
       const tbody = table.tBodies?.[0] || table.querySelector("tbody") || table;
       const allRows = Array.from(tbody.children || []).filter((r) => r.tagName === "TR");
@@ -200,17 +303,11 @@
         setFeedback?.(error);
         return { changed: false, error };
       }
-      const parseNum = (s) => (/^[-+]?\d[\d,]*(?:\.\d+)?$/.test(s) ? Number(s.replaceAll(",", "")) : NaN);
       const exec = () => {
         const sorted = [...dataRows].sort((a, b) => {
           const ca = rowCells(a);
           const cb = rowCells(b);
-          const sa = cellText(ca[colIdx] || ca[0] || a);
-          const sb = cellText(cb[colIdx] || cb[0] || b);
-          const na = parseNum(sa);
-          const nb = parseNum(sb);
-          if (Number.isFinite(na) && Number.isFinite(nb)) return asc ? na - nb : nb - na;
-          return asc ? sa.localeCompare(sb, "ko") : sb.localeCompare(sa, "ko");
+          return compareSortText(cellText(ca[colIdx] || ca[0] || a), cellText(cb[colIdx] || cb[0] || b), asc);
         });
         for (const row of sorted) {
           if (sumRow) sumRow.before(row);

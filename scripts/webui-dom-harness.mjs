@@ -32,6 +32,7 @@ const PROD_PRE_SCRIPTS = [
   "../crates/easyoffice-app/ui/theme.js",
   "../crates/easyoffice-app/ui/zoom-range.js",
   "../crates/easyoffice-app/ui/icons.js",
+  "../crates/easyoffice-app/ui/pii-local-scan.js",
   "../crates/easyoffice-app/ui/sheet-utils.js",
 ].map((relPath) => ({
   relPath,
@@ -133,6 +134,7 @@ const PROD_APP_SCRIPTS = [
   "../crates/easyoffice-app/ui/split-compare.js",
   "../crates/easyoffice-app/ui/doc-notes.js",
   "../crates/easyoffice-app/ui/doc-review-nav.js",
+  "../crates/easyoffice-app/ui/doc-nav-pane.js",
   "../crates/easyoffice-app/ui/doc-notes-ui.js",
   "../crates/easyoffice-app/ui/doc-table-style.js",
   "../crates/easyoffice-app/ui/doc-table-runs.js",
@@ -237,6 +239,7 @@ const PROD_APP_SCRIPTS = [
   "../crates/easyoffice-app/ui/sheet-table-style-ui.js",
   "../crates/easyoffice-app/ui/sheet-table-dedupe.js",
   "../crates/easyoffice-app/ui/sheet-slicer.js",
+  "../crates/easyoffice-app/ui/sheet-table-grow.js",
   "../crates/easyoffice-app/ui/sheet-table-ui.js",
   "../crates/easyoffice-app/ui/sheet-view-state.js",
   "../crates/easyoffice-app/ui/sheet-protect.js",

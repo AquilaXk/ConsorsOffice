@@ -34,8 +34,12 @@ test("the criteria rows are alternatives, the cells of a row go together, and a 
     [{ col: 3, conditions: [{ text: "개발*" }] }],
   ]);
   assert.deepEqual(adv.plan(heads, [["부서"]], 1).groups, [[]], "headings only keep every row");
-  assert.equal(adv.plan(heads, [["없는 머리글"], ["x"]], 1).error, "heading", "a calculated criterion has no heading in the list");
-  assert.equal(adv.plan(heads, [["나이", "나이", "나이"], [">1", ">2", ">3"]], 1).error, "conditions");
+  assert.equal(adv.plan(heads, [["없는 머리글"], ["x"]], 1).error, "heading", "a non-formula unknown heading is refused");
+  // PD-479: >2 conditions on the same column are split into extra AND passes instead of refusing; >64 cols still fail closed.
+  const multiCond = adv.plan(heads, [["나이", "나이", "나이"], [">1", ">2", "<10"]], 1);
+  assert.equal(multiCond.error, undefined);
+  assert.equal(multiCond.passesByGroup[0].length, 2);
+  assert.equal(adv.plan(heads, [Array.from({ length: 65 }, () => "나이"), Array.from({ length: 65 }, () => ">1")], 1).error, "conditions");
   assert.equal(adv.plan(heads, [["나이"], ...Array.from({ length: 65 }, () => ["1"])], 1).error, "many");
   assert.equal(adv.plan(heads, [], 1).error, "criteria");
 });

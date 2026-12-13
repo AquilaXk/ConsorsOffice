@@ -194,6 +194,8 @@ pub struct RichRun {
     pub math: Option<String>,
     /// Legacy WordprocessingML form control (`w:ffData`: checkbox, dropdown, text input; PD-426).
     pub form_control: Option<Box<crate::RichFormControl>>,
+    /// Text-wrapping line break that clears floated objects (`w:br w:type="textWrapping" w:clear="all"`).
+    pub break_clear_all: bool,
 }
 
 /// A value the page fills in at each page it is drawn on.

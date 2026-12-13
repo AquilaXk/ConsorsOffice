@@ -450,6 +450,35 @@ impl DocxWalker {
                 self.note_column_break();
                 None
             }
+            "w:br"
+                if matches!(
+                    attr(attrs, "w:type").as_deref(),
+                    None | Some("textWrapping")
+                ) && attr(attrs, "w:clear").as_deref() == Some("all") =>
+            {
+                if let Some(top) = self.paras.last_mut() {
+                    if !self.cur_text.is_empty() {
+                        let link_len = self.link.as_deref().map_or(0, str::len);
+                        self.text_budget.charge_run(link_len, "DOCX 런")?;
+                        push_linked_run(
+                            &mut top.runs,
+                            &self.cur_text,
+                            &self.fmt,
+                            self.link.as_deref(),
+                        );
+                        self.cur_text.clear();
+                    }
+                    self.text_budget.charge(1, "DOCX 텍스트 줄 바꿈")?;
+                    top.runs.push(RichRun {
+                        text: "\n".to_string(),
+                        break_clear_all: true,
+                        comment_id: self.active_comment_ranges.last().copied(),
+                        revision: self.revision_stack.last().cloned(),
+                        ..Default::default()
+                    });
+                }
+                None
+            }
             "w:br" => Some('\n'),
             "w:cr" => Some('\n'),
             "w:noBreakHyphen" => Some('-'),

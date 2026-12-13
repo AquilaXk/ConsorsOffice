@@ -102,6 +102,11 @@ pub struct MenuItemSpec {
 pub const QUIT_ID: &str = "app:quit";
 const QUIT_LABEL: &str = "EasyOffice 끝내기";
 const QUIT_ACCELERATOR: &str = "CmdOrCtrl+Q";
+/// macOS 윈도우 메뉴의 확대·모두 앞으로 가져오기(Rust에서 창 API 직접 호출, `PD-479`).
+pub const WINDOW_ZOOM_ID: &str = "window:zoom";
+pub const WINDOW_BRING_ALL_FRONT_ID: &str = "window:bring-all-front";
+const WINDOW_ZOOM_LABEL: &str = "확대";
+const WINDOW_BRING_ALL_FRONT_LABEL: &str = "모두 앞으로 가져오기";
 
 /// The keys the edit menu gives the table's undo, redo, cut and copy items (the reference app's).
 /// A key bound to a menu item never reaches the page, so the web view runs copy and the like only
@@ -301,6 +306,16 @@ fn quit_item<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::menu::MenuI
         .build(app)
 }
 
+fn window_zoom_item<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<tauri::menu::MenuItem<R>> {
+    MenuItemBuilder::with_id(WINDOW_ZOOM_ID, WINDOW_ZOOM_LABEL).build(app)
+}
+
+fn window_bring_all_front_item<R: Runtime>(
+    app: &AppHandle<R>,
+) -> tauri::Result<tauri::menu::MenuItem<R>> {
+    MenuItemBuilder::with_id(WINDOW_BRING_ALL_FRONT_ID, WINDOW_BRING_ALL_FRONT_LABEL).build(app)
+}
+
 fn spec(id: &str) -> &'static MenuItemSpec {
     ITEMS
         .iter()
@@ -311,7 +326,7 @@ fn spec(id: &str) -> &'static MenuItemSpec {
 /// Table items the bar does not install as custom items: paste is the system item (it reaches the
 /// page's paste handler and text fields), and 닫기 is the 윈도우 menu's system item, the one ⌘W.
 /// They stay in the table because the page's menu row has them.
-const MACOS_SYSTEM_IDS: &[&str] = &["edit:paste", "file:close"];
+const MACOS_SYSTEM_IDS: &[&str] = &["edit:paste", "edit:select-all", "file:close"];
 
 /// The custom ids the menu bar holds.
 pub fn installed_ids() -> impl Iterator<Item = &'static str> {
@@ -467,6 +482,43 @@ pub fn install(app: &mut tauri::App) -> tauri::Result<()> {
 fn run_item(app: &AppHandle, id: &str) {
     if id == QUIT_ID {
         crate::app_quit::request_app_quit(app);
+        return;
+    }
+    if id == WINDOW_ZOOM_ID {
+        if let Some(window) = app
+            .webview_windows()
+            .into_values()
+            .find(|w| w.is_focused().unwrap_or(false))
+        {
+            if window.is_maximized().unwrap_or(false) {
+                let _ = window.unmaximize();
+            } else {
+                let _ = window.maximize();
+            }
+        }
+        return;
+    }
+    if id == WINDOW_BRING_ALL_FRONT_ID {
+        let windows: Vec<_> = app.webview_windows().into_values().collect();
+        let focused_label = windows
+            .iter()
+            .find(|w| w.is_focused().unwrap_or(false))
+            .map(|w| w.label().to_string());
+        for window in &windows {
+            if focused_label.as_deref() == Some(window.label()) {
+                continue;
+            }
+            let _ = window.unminimize();
+            let _ = window.show();
+            let _ = window.set_focus();
+        }
+        if let Some(label) = focused_label {
+            if let Some(window) = windows.into_iter().find(|w| w.label() == label) {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }
         return;
     }
     let Some(script) = dispatch_script(id) else {

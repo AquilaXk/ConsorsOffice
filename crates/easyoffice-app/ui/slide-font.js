@@ -10,6 +10,7 @@
   const TEXT_KINDS = new Set(["textbox", "shape"]);
   const MIXED = "mixed";
   const HALF_PT = 2;
+  const TWIPS_TO_CPT = 5;
   const DEFAULT_COLOR = { textbox: "1F2937", shape: "FFFFFF" };
 
   // The value all of `els` share for `read`, or MIXED.
@@ -27,6 +28,8 @@
       bold: shared(els, (e) => Boolean(e.bold)),
       italic: shared(els, (e) => Boolean(e.italic)),
       underline: shared(els, (e) => Boolean(e.underline)),
+      strike: shared(els, (e) => Boolean(e.strike)),
+      spacing: shared(els, (e) => Math.round((e.spc || 0) / TWIPS_TO_CPT)),
       size: shared(els, (e) => Math.round((e.fontSizePt || 18) * HALF_PT)),
       color: shared(els, color),
     };
@@ -40,6 +43,8 @@
     if ("bold" in patch) out.bold = patch.bold === true;
     if ("italic" in patch) out.italic = patch.italic === true;
     if ("underline" in patch) out.underline = patch.underline === true;
+    if ("strike" in patch) out.strike = patch.strike === true;
+    if (Number.isInteger(patch.spacing)) out.spc = patch.spacing * TWIPS_TO_CPT;
     if (Number.isInteger(patch.size)) out.fontSizePt = patch.size / HALF_PT;
     if ("color" in patch) out.color = patch.color || "";
     return out;

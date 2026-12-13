@@ -438,6 +438,9 @@ pub(crate) fn write_run_math(out: &mut String, run: &RichRun) {
         }
         out.push('}');
     }
+    if run.break_clear_all {
+        out.push_str(",\"breakClearAll\":true");
+    }
 }
 
 /// The paragraph keys of PD-401 of the open JSON, each when the paragraph has it. `write_paragraph` writes a paragraph of a

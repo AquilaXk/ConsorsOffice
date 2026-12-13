@@ -97,6 +97,37 @@ pub const SHEET_ITEMS: &[MenuItemSpec] = &[
     sa!("format:col-width", "열 너비…", "col-width"),
     sa!("format:col-autofit", "열 너비 자동 맞춤", "col-autofit"),
     item(
+        "format:numfmt-date-long",
+        "자세한 날짜",
+        None,
+        "sheet-numfmt:date-long",
+    ),
+    item(
+        "format:numfmt-fraction",
+        "분수",
+        None,
+        "sheet-numfmt:fraction",
+    ),
+    item(
+        "format:numfmt-scientific",
+        "지수",
+        None,
+        "sheet-numfmt:scientific",
+    ),
+    item(
+        "format:numfmt-more",
+        "기타 표시 형식…",
+        None,
+        "sheet-numfmt:more",
+    ),
+    item(
+        "format:cell-lock",
+        "셀 잠금",
+        None,
+        "sheet-act:toggle-cell-lock",
+    ),
+    sa!("sheet:workbook-stats", "통합 문서 통계…", "workbook-stats"),
+    item(
         "format:cell-format",
         "셀 서식…",
         Some("CmdOrCtrl+1"),

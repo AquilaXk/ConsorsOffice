@@ -268,6 +268,7 @@ pub(crate) fn push_docx_paragraph_runs(out: &mut String, p: &RichParagraph, link
             || r.bookmark_end.is_some()
             || r.math.is_some()
             || r.form_control.is_some()
+            || r.break_clear_all
     }) {
         let want_comment = run.comment_id;
         let want_rev = run.revision.as_ref();
@@ -361,6 +362,8 @@ pub(crate) fn push_docx_paragraph_runs(out: &mut String, p: &RichParagraph, link
             out.push_str(math);
         } else if let Some(fc) = &run.form_control {
             crate::rich_form_controls::push_docx_form_control(out, fc);
+        } else if run.break_clear_all {
+            out.push_str("<w:r><w:br w:type=\"textWrapping\" w:clear=\"all\"/></w:r>");
         } else if !run.text.is_empty() {
             let properties = docx_run_properties(run);
             out.push_str("<w:r>");

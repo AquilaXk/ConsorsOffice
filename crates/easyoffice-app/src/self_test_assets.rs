@@ -57,6 +57,10 @@ pub(super) const WEBUI_ASSET_MARKERS: &[(&str, &str)] = &[
     (include_str!("../ui/index.html"), "./menu-keyboard.js"),
     (include_str!("../ui/index.html"), "./menu-kinds.js"),
     (
+        include_str!("../ui/pii-local-scan.js"),
+        "__EASYOFFICE_LOCAL_SCRUB_PII__",
+    ),
+    (
         include_str!("../ui/sheet-utils.js"),
         "__EASYOFFICE_SHEET_UTILS__",
     ),
@@ -111,6 +115,10 @@ pub(super) const WEBUI_ASSET_MARKERS: &[(&str, &str)] = &[
     (
         include_str!("../ui/workspace-tools.js"),
         "__EASYOFFICE_CREATE_WORKSPACE_TOOLS__",
+    ),
+    (
+        include_str!("../ui/doc-nav-pane.js"),
+        "__EASYOFFICE_DOC_NAV_PANE__",
     ),
     (
         include_str!("../ui/workspace-panels.js"),
@@ -183,6 +191,10 @@ pub(super) const WEBUI_ASSET_MARKERS: &[(&str, &str)] = &[
     (
         include_str!("../ui/sheet-slicer.js"),
         "__EASYOFFICE_CREATE_SHEET_SLICER_UI__",
+    ),
+    (
+        include_str!("../ui/sheet-table-grow.js"),
+        "__EASYOFFICE_CREATE_SHEET_TABLE_GROW__",
     ),
     (
         include_str!("../ui/sheet-table-ui.js"),

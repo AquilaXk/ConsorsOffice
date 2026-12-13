@@ -30,6 +30,12 @@ pub const PAGES_ITEMS: &[MenuItemSpec] = &[
         "첫 글자를 대문자로",
         "text-case-title"
     ),
+    sc!(
+        "edit:pages-paste-match",
+        "붙여넣기 및 스타일 일치",
+        "paste-text-only"
+    ),
+    sc!("edit:pages-delete", "삭제", "edit-delete"),
     sc!("arrange:wrap-inline", "줄 안", "image-wrap-inline"),
     sc!("arrange:wrap-square", "정사각형", "image-wrap-square"),
     sc!(
@@ -170,6 +176,7 @@ pub fn copilot_has_no_key(id: &str) -> bool {
 /// The key the Pages window gives an item (the reference app's keys; the others keep the table's).
 pub fn accelerator(id: &str) -> Option<&'static str> {
     Some(match id {
+        "edit:pages-paste-match" => "CmdOrCtrl+Alt+Shift+V",
         "format:font-dialog" => "CmdOrCtrl+T",
         "format:highlight" => "CmdOrCtrl+Shift+H",
         "insert:pages-bookmark" => "CmdOrCtrl+Alt+B",

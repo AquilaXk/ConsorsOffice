@@ -15,7 +15,7 @@ const N = loadUiModule(UI("sheet-numfmt.js"), {}).__EASYOFFICE_SHEET_NUMFMT__;
 test("the presets keep the reference menu order and codes", () => {
   assert.deepEqual(
     N.PRESETS.map((p) => p.id),
-    ["general", "text", "number", "percent", "scientific", "accounting", "comma", "financial", "currency", "rounding-currency", "date", "time", "datetime", "duration"]
+    ["general", "text", "number", "percent", "fraction", "scientific", "accounting", "comma", "financial", "currency", "rounding-currency", "date", "date-long", "time", "datetime", "duration"]
   );
   assert.equal(N.presetById("percent").code, "0.00%");
   assert.equal(N.presetById("currency").code, '"₩"#,##0_);[Red]("₩"#,##0)');

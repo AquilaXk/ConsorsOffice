@@ -9,6 +9,7 @@ use super::{
     CALC_OPTIONS_LINES, CF_LINES, EXPORT_BASE_LINES, EXPORT_BOARD_LINES, EXPORT_DOC,
     EXPORT_DOC_LINES, EXPORT_PDF_LINES, EXPORT_SHEET_LINES, EXPORT_SLIDE_LINES, NEW_DOC_IDS,
     NUMFMT_LINES, QUIT_ID, SEPARATOR, SLIDE_ALIGN_LINES, THEME_IDS, USE_IN_FORMULA_LINES,
+    WINDOW_BRING_ALL_FRONT_ID, WINDOW_ZOOM_ID,
 };
 use super::{
     menu, MenuKind, MenuSpec, ALIGN, APP, BORDER, CALC_OPTIONS, CF, EXPORT_BASE, EXPORT_BOARD,
@@ -346,6 +347,7 @@ const FORMAT_SHEET: MenuSpec = menu(
         SHEET_TAB,
         SHEET_ARRANGE,
         S,
+        "format:cell-lock",
         "format:cell-format",
         "sheet:format-painter",
         "sheet:format-paste",
@@ -453,6 +455,7 @@ const TOOL_SHEET: MenuSpec = menu(
         S,
         "tool:review-track",
         "tool:review-comment",
+        "sheet:workbook-stats",
         S,
         "sheet:protect",
         "sheet:protect-workbook",
@@ -639,7 +642,7 @@ pub fn table_ids(kind: MenuKind) -> Vec<&'static str> {
                 }
                 USE_IN_FORMULA => ids.extend(USE_IN_FORMULA_LINES),
                 CALC_OPTIONS => ids.extend(CALC_OPTIONS_LINES),
-                QUIT_ID => {}
+                QUIT_ID | WINDOW_ZOOM_ID | WINDOW_BRING_ALL_FRONT_ID => {}
                 line if line == SEPARATOR || line.starts_with('@') => {}
                 id => ids.push(id),
             }

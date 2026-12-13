@@ -96,40 +96,6 @@
     }
   }
 
-  // Picking an entry closes the dialog first, so the focus the action sets is not undone by the
-  // dialog handing focus back to its opener.
-  function activateOutlineItem(outlineList, li, item) {
-    for (const el of outlineList.querySelectorAll(".outline-item")) {
-      el.classList.remove("active");
-      el.setAttribute("aria-selected", "false");
-      el.tabIndex = -1;
-    }
-    li.classList.add("active");
-    li.setAttribute("aria-selected", "true");
-    li.tabIndex = 0;
-    const dialog = outlineList.closest?.("dialog");
-    if (dialog?.open) dialog.close();
-    if (typeof item.action === "function") item.action();
-  }
-
-  const OUTLINE_KEY_STEP = { ArrowDown: 1, ArrowUp: -1 };
-
-  // Arrow keys move between entries (roving tabindex), Home/End jump, Enter/Space pick.
-  function onOutlineKeydown(event, outlineList) {
-    const rows = Array.from(outlineList.querySelectorAll(".outline-item"));
-    const at = rows.indexOf(event.target);
-    if (at < 0) return;
-    let next = null;
-    if (OUTLINE_KEY_STEP[event.key]) next = rows[Math.max(0, Math.min(rows.length - 1, at + OUTLINE_KEY_STEP[event.key]))];
-    else if (event.key === "Home") next = rows[0];
-    else if (event.key === "End") next = rows[rows.length - 1];
-    else if (event.key === "Enter" || event.key === " ") return void (event.preventDefault(), event.target.click());
-    else return;
-    event.preventDefault();
-    for (const row of rows) row.tabIndex = row === next ? 0 : -1;
-    next.focus();
-  }
-
   function createWorkspacePanels(deps) {
     const {
       document,
@@ -653,112 +619,20 @@
       if (zoomSlider) zoomSlider.value = String(Number.parseInt(zoomText, 10) || 100);
     }
 
-    function focusOutlineItem(label, targetId, active) {
-      return { label, action: () => document.getElementById(targetId)?.focus(), active };
-    }
-
-    function docOutlineItems() {
-      const headings = document.querySelectorAll("#doc-editor h1, #doc-editor h2, #doc-editor h3, #doc-editor h4, #doc-editor h5, #doc-editor h6");
-      const items = [];
-      for (const h of headings) {
-        const text = (h.textContent || "").trim();
-        if (!text) continue;
-        const level = Number(String(h.tagName || "H1")[1]) || 1;
-        const indent = level > 1 ? "  ".repeat(level - 1) : "";
-        items.push({
-          label: indent + text,
-          action: () => h.scrollIntoView({ behavior: "smooth", block: "nearest" }),
-          active: items.length === 0,
-        });
-      }
-      return items;
-    }
-
-    function switchSheetTabQuietly(sName) {
-      void sheetController.switchSheetTab(sName).catch(() => {});
-    }
-
-    function sheetOutlineItems() {
-      const curSheet = getActiveSheetName();
-      const tabLabels = new Map();
-      for (const btn of document.querySelectorAll("#sheet-tab-bar .sheet-tab-btn[data-sheet-tab]")) {
-        tabLabels.set(btn.dataset.sheetTab, (btn.textContent || "").trim());
-      }
-      const allKeys = Object.keys(sheetDataStore);
-      const visibleKeys = host.__EASYOFFICE_SHEET_TAB_STRIP__?.visibleOf?.(allKeys) || allKeys;
-      const items = visibleKeys.map((sName, idx) => ({
-        label: idx + 1 + ". " + (tabLabels.get(sName) || sName),
-        action: () => switchSheetTabQuietly(sName),
-        active: curSheet === sName,
-      }));
-      const names = host.__EASYOFFICE_SHEET_NAMES__?.getAll?.() || [];
-      names.forEach((def) => {
-        if (!def?.name || !def?.refersTo) return;
-        items.push({
-          label: "이름: " + def.name + " (" + def.refersTo + ")",
-          action: () => sheetController.updateSheetSelectionAndAggregates(String(def.refersTo).replace(/^=?([^!]+!)?/, "") || "A1"),
-          active: false,
-        });
-      });
-      const layoutApi = host.__EASYOFFICE_SHEET_LAYOUT__;
-      visibleKeys.forEach((sName) => {
-        (layoutApi?.tablesOf?.(sName) || []).forEach((tbl) => {
-          items.push({
-            label: "표: " + (tbl.name || tbl.ref || sName),
-            action: () => switchSheetTabQuietly(sName),
-            active: false,
-          });
-        });
-      });
-      return items;
-    }
-
-    function slideOutlineItems() {
-      const curSlideIdx = getActiveSlideIndex();
-      return slideDeckState.map((s, idx) => ({
-        label: idx + 1 + ". " + s.title,
-        action: () => switchToSlideIndex(idx),
-        active: idx === curSlideIdx,
-      }));
-    }
-
-    function buildOutlineItems(mod) {
-      const ext = host.__EASYOFFICE_BASE_BOARD_HOST__?.outlineItems?.(mod);
-      if (ext) return ext;
-      if (mod === "DOC" || mod === "HWP") return docOutlineItems();
-      if (mod === "SHEET") return sheetOutlineItems();
-      if (mod === "SLIDE") return slideOutlineItems();
-      if (mod === "PDF") {
-        return pdfOutlines.map((node, idx) => ({
-          label: "  ".repeat(Math.max(0, Number(node.level || 1) - 1)) + String(node.title || ""),
-          action: () => document.getElementById("pdf-page-card")?.focus?.(),
-          active: idx === 0,
-        }));
-      }
-      return [];
-    }
+    const navPane = host.__EASYOFFICE_DOC_NAV_PANE__.createDocNavPane({
+      document,
+      sheetDataStore,
+      slideDeckState,
+      sheetController,
+      getActiveSheetName,
+      getActiveSlideIndex,
+      switchToSlideIndex,
+      getPdfOutlines: () => pdfOutlines,
+      isExcludedDocNode: (node) => isNonParagraphStudioContainer(node),
+    });
 
     function renderModuleOutline(mod) {
-      const outlineList = document.getElementById("outline-list");
-      if (!outlineList) return;
-      const items = buildOutlineItems(mod);
-      outlineList.replaceChildren();
-      outlineList.setAttribute("role", "listbox");
-      if (!outlineList.dataset.keysBound) {
-        outlineList.dataset.keysBound = "true";
-        outlineList.addEventListener("keydown", (event) => onOutlineKeydown(event, outlineList));
-      }
-      const tabStop = Math.max(0, items.findIndex((item) => item.active));
-      for (const [index, item] of items.entries()) {
-        const li = document.createElement("li");
-        li.className = "outline-item" + (item.active ? " active" : "");
-        li.textContent = item.label;
-        li.setAttribute("role", "option");
-        li.setAttribute("aria-selected", item.active ? "true" : "false");
-        li.tabIndex = index === tabStop ? 0 : -1;
-        li.addEventListener("click", () => activateOutlineItem(outlineList, li, item));
-        outlineList.appendChild(li);
-      }
+      navPane.renderModuleOutline(mod);
     }
 
     const tools = host.__EASYOFFICE_CREATE_WORKSPACE_TOOLS__(deps, {

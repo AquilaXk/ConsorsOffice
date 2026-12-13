@@ -128,6 +128,8 @@ const EDIT_PAGES: MenuSpec = menu(
         "edit:cut",
         "edit:copy",
         PASTE,
+        "edit:pages-paste-match",
+        "edit:pages-delete",
         SELECT_ALL,
         S,
         "edit:find",

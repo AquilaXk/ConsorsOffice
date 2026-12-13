@@ -207,6 +207,7 @@ pub(crate) fn push_marked_run(
         if last.field.is_none()
             && last.math.is_none()
             && last.form_control.is_none()
+            && !last.break_clear_all
             && last.note_ref.is_none()
             && last.comment_id == comment_id
             && last.revision.as_ref() == revision
@@ -245,6 +246,7 @@ pub(crate) fn push_marked_run(
         revision: revision.cloned(),
         math: None,
         form_control: None,
+        break_clear_all: false,
     });
 }
 

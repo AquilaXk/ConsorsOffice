@@ -7,7 +7,7 @@
 //! ([`super::ITEMS`]), a separator or a token of a system item or submenu the builder knows.
 //! The menu bar is data only: `build.rs` turns it into Tauri menus, and the tests read it as it is.
 
-use super::QUIT_ID;
+use super::{QUIT_ID, WINDOW_BRING_ALL_FRONT_ID, WINDOW_ZOOM_ID};
 
 mod bars;
 mod doc;
@@ -192,18 +192,23 @@ pub const EXPORT_PDF_LINES: [&str; 5] = [
     "file:exp-dlg",
 ];
 /// The lines of the 표시 형식 submenu.
-pub const NUMFMT_LINES: [&str; 11] = [
+pub const NUMFMT_LINES: [&str; 16] = [
     "format:numfmt-general",
     "format:numfmt-number",
     "format:numfmt-currency",
     "format:numfmt-accounting",
-    "format:numfmt-percent",
     "format:numfmt-date",
+    "format:numfmt-date-long",
     "format:numfmt-time",
+    "format:numfmt-percent",
+    "format:numfmt-fraction",
+    "format:numfmt-scientific",
     "format:numfmt-text",
     SEPARATOR,
     "format:numfmt-decimal-up",
     "format:numfmt-decimal-down",
+    SEPARATOR,
+    "format:numfmt-more",
 ];
 /// The lines of the 맞춤 submenu.
 pub const ALIGN_LINES: [&str; 7] = [
@@ -553,6 +558,15 @@ const APP: MenuSpec = menu(
         QUIT_ID,
     ],
 );
-const WINDOW: MenuSpec = menu("윈도우", &[MINIMIZE, CLOSE_WINDOW]);
+const WINDOW: MenuSpec = menu(
+    "윈도우",
+    &[
+        MINIMIZE,
+        WINDOW_ZOOM_ID,
+        CLOSE_WINDOW,
+        S,
+        WINDOW_BRING_ALL_FRONT_ID,
+    ],
+);
 /// 도움말: the About item lives in the application menu.
 const HELP: MenuSpec = menu("도움말", &["help:update-check"]);

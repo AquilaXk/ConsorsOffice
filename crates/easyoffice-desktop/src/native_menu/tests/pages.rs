@@ -93,6 +93,8 @@ fn the_new_items_run_the_commands_the_document_window_already_has() {
         ("format:image-original-size", "image-original-size"),
         ("view:page-thumbnails", "view-page-thumbnails"),
         ("view:pages-toc-sidebar", "view-pages-toc"),
+        ("edit:pages-paste-match", "paste-text-only"),
+        ("edit:pages-delete", "edit-delete"),
     ] {
         assert_eq!(
             action(id),
@@ -154,6 +156,8 @@ fn the_bar_uses_the_reference_names_and_keys() {
         ("edit:redo", "실행 복귀"),
         ("edit:cut", "오려두기"),
         ("edit:replace", "찾기 및 대치"),
+        ("edit:pages-paste-match", "붙여넣기 및 스타일 일치"),
+        ("edit:pages-delete", "삭제"),
         ("view:para-marks", "보이지 않는 요소 보기"),
         ("tool:review-stats", "단어 수 보기"),
         ("tool:review-comment", "주석 추가"),
@@ -177,6 +181,7 @@ fn the_bar_uses_the_reference_names_and_keys() {
         ("page:break", "CmdOrCtrl+Enter"),
         ("edit:replace", "Ctrl+H"),
         ("edit:redo", "CmdOrCtrl+Shift+Z"),
+        ("edit:pages-paste-match", "CmdOrCtrl+Alt+Shift+V"),
     ] {
         assert_eq!(
             accelerator_for(MenuKind::Pages, spec(id)),

@@ -7,6 +7,7 @@
   // indexes on the way to each (no range method that a window lacks is needed).
 
   const REVISION_SELECTOR = "ins[data-eo-rev-id], del[data-eo-rev-id]";
+  const COMMENT_SELECTOR = "span[data-eo-comment-id]";
 
   const indexIn = (node) => Array.prototype.indexOf.call(node.parentNode.childNodes, node);
 
@@ -24,37 +25,52 @@
     return a.length - b.length;
   }
 
-  const revisionElements = (root) => Array.from(root.querySelectorAll(REVISION_SELECTOR));
+  const elementsOf = (root, selector) => Array.from(root.querySelectorAll(selector));
 
   const touches = (range, el) =>
     range.collapsed || typeof range.intersectsNode !== "function"
       ? el.contains(range.startContainer) || el.contains(range.endContainer)
       : range.intersectsNode(el);
 
-  // The ids of the changes the selection touches, or the one the caret is in, in document order.
-  function idsAt(root, range) {
+  function idsAtBy(root, range, selector, key) {
     if (!range || !root.contains(range.startContainer)) return [];
     const ids = [];
-    for (const el of revisionElements(root)) {
-      if (touches(range, el) && !ids.includes(el.dataset.eoRevId)) ids.push(el.dataset.eoRevId);
+    for (const el of elementsOf(root, selector)) {
+      const id = el.dataset[key];
+      if (id && touches(range, el) && !ids.includes(id)) ids.push(id);
     }
     return ids;
   }
 
-  // The first element of the next (`dir` 1) or the previous (`dir` -1) change from the point where the range starts, or null.
-  // A caret inside a change goes on from that change, whatever the length of its pieces.
-  function adjacent(root, range, dir) {
-    if (!range || !root.contains(range.startContainer)) return null;
-    const all = revisionElements(root);
+  function adjacentBy(root, range, dir, selector, key, allowFallback) {
+    if (!root) return null;
+    const all = elementsOf(root, selector);
+    if (all.length === 0) return null;
+    if (!range || !root.contains(range.startContainer)) {
+      if (!allowFallback) return null;
+      const edge = dir > 0 ? all[0] : all.at(-1);
+      return edge ? all.find((el) => el.dataset[key] === edge.dataset[key]) : null;
+    }
     const current = all.find((el) => el.contains(range.startContainer));
     const point = pathOf(range.startContainer, range.startOffset);
     const paths = new Map(all.map((el) => [el, pathOf(el)]));
-    // A caret at (parent, i) is just before the child i: when that child is a change, it is the next one (equal paths).
-    const after = (el) => (current ? comparePaths(paths.get(el), paths.get(current)) > 0 && el.dataset.eoRevId !== current.dataset.eoRevId : comparePaths(paths.get(el), point) >= 0);
-    const before = (el) => (current ? comparePaths(paths.get(el), paths.get(current)) < 0 && el.dataset.eoRevId !== current.dataset.eoRevId : comparePaths(paths.get(el), point) < 0);
+    // A caret at (parent, i) is just before the child i: when that child is an anchor, it is the next one (equal paths).
+    const after = (el) => (current ? comparePaths(paths.get(el), paths.get(current)) > 0 && el.dataset[key] !== current.dataset[key] : comparePaths(paths.get(el), point) >= 0);
+    const before = (el) => (current ? comparePaths(paths.get(el), paths.get(current)) < 0 && el.dataset[key] !== current.dataset[key] : comparePaths(paths.get(el), point) < 0);
     const target = dir > 0 ? all.find(after) : all.findLast(before);
-    return target ? all.find((el) => el.dataset.eoRevId === target.dataset.eoRevId) : null;
+    return target ? all.find((el) => el.dataset[key] === target.dataset[key]) : null;
   }
 
-  host.__EASYOFFICE_DOC_REVIEW_NAV__ = { idsAt, adjacent };
+  // The ids of the changes the selection touches, or the one the caret is in, in document order.
+  const idsAt = (root, range) => idsAtBy(root, range, REVISION_SELECTOR, "eoRevId");
+
+  // The first element of the next (`dir` 1) or the previous (`dir` -1) change from the point where the range starts, or null.
+  // A caret inside a change goes on from that change, whatever the length of its pieces.
+  const adjacent = (root, range, dir) => adjacentBy(root, range, dir, REVISION_SELECTOR, "eoRevId", false);
+
+  // 검토 ▸ 메모 ▸ 삭제 · 이전 · 다음: comment anchors touched by the selection or adjacent to the caret.
+  const commentIdsAt = (root, range) => idsAtBy(root, range, COMMENT_SELECTOR, "eoCommentId");
+  const adjacentComment = (root, range, dir) => adjacentBy(root, range, dir, COMMENT_SELECTOR, "eoCommentId", true);
+
+  host.__EASYOFFICE_DOC_REVIEW_NAV__ = { idsAt, adjacent, commentIdsAt, adjacentComment };
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

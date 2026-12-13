@@ -8287,3 +8287,31 @@
 - **Trade-offs** 코파일럿 클립 재녹화는 실제 모델 API 키 또는 로컬 모델 서버가 필요해 오프라인 전체 실행(`--ids` 미지정·키 미설정) 시 `copilot` 클립만 건너뛴다(`--ids copilot` 명시 시 Fail-Closed 실패). 브리지의 시트 응답 스키마(`SHEET_TURN_RESPONSE_FORMAT`)는 엔진 `crates/easyoffice-app/src/copilot/schema.rs` 변경 시 함께 맞춰야 한다.
 - **Verified by** `node scripts/capture-site-media.mjs --only clips --ids copilot`(실제 모델 응답·WebKit 녹화), `node --test scripts/test-site-media.mjs scripts/test-site-media-copilot.mjs scripts/test-oss-names.mjs scripts/test-html-sink-rule.mjs scripts/test-sort-comparator-rule.mjs scripts/test-file-size-limits.mjs`, `npm --prefix docs-site run build`(35페이지·내부 링크 2,299건), 실제 WebKit 데스크톱/모바일/라이브 테마 전환/`prefers-reduced-motion: reduce` 검증, Semgrep(0건).
 - **Revisit when** 데스크톱 셸(`easyoffice-desktop`)에 자동화 녹화 진입점이 추가되어 로컬 브리지 없이 네이티브 전송 계층으로 직접 녹화할 수 있을 때.
+
+## PD-481 — 1,000줄 직전 5개 파일 분할 및 문서·시트·슬라이드·Pages 구현 가능 잔여 `일부` 핵심 보강 (2026-12-13)
+- **Status** Implemented.
+- **Context** 1,000줄 위생 상한에 근접한 5개 파일(`rich_read_rtf.rs` 998줄, `rich_read_odt.rs` 990줄, `sheet-utils.js` 998줄, `sheet-table-ui.js` 996줄, `workspace-panels.js` 997줄)의 확장 여력을 확보하고, `docs/parity/{doc,sheet,slide,pages}.md`에 남아 있던 구현 가능한 핵심 `일부` 항목 13건(+슬라이드 글꼴 대화상자 취소선·문자 간격)을 일괄 보강한다(QA 승인·실기기·외부 표본·법적 제외 항목 제외).
+- **Decision**
+  1. **1,000줄 직전 5개 파일 분할**:
+     - `rich_read_rtf.rs` → `rich_read_rtf/decode.rs`(코드 페이지·이스케이프·그룹 길이 디코더), `rich_read_odt.rs` → `rich_read_odt/styles.rs`(ODT 길이·문단/문자 스타일 파서), `sheet-utils.js` → `pii-local-scan.js`(로컬 개인정보 정규식 탐지·마스킹, Base64 변환은 `sheet-utils.js` 유지), `sheet-table-ui.js` → `sheet-table-grow.js`(표 머리글/요약 행·자동 확장·계산 열 채우기), `workspace-panels.js` → `doc-nav-pane.js`(개요·문서 탐색 창).
+  2. **Pages (+3 `일부` → `같음`) 및 공용 `편집 ▸ 모두 선택`**:
+     - `crates/easyoffice-desktop/src/native_menu/`에 macOS 네이티브 `윈도우` 메뉴 `확대`(`window:zoom`, 활성 창 최대화 토글)와 `모두 앞으로 가져오기`(`window:bring-all-front`, 모든 창 복원·표시 후 활성 창 최상단 유지)를 추가했다.
+     - `doc-paste.js`·`doc-word-commands.js`·`pages-commands.js`·`native_menu/layout/pages.rs`·`index.html`에 Pages `편집 ▸ 붙여넣기 및 스타일 일치`(`⌥⇧⌘V`, 명령 팔레트 포함), `편집 ▸ 삭제`(1단계 실행 취소·읽기 전용 차단), DOC/Pages 공용 웹 `편집 ▸ 모두 선택`을 연결했다.
+  3. **슬라이드 (+2 `일부` → `같음` + 글꼴 취소선·문자 간격)**:
+     - `slide-section.js`에 `구역 및 모든 슬라이드 제거`(마지막 슬라이드 전부 삭제 거부·덱 메타 보존)·`구역 위로 이동`·`구역 아래로 이동`(1단계 실행 취소·동작 점프 재매핑)을 추가했다.
+     - `slide-shows.js`·`index.html`에서 `사용자 지정 슬라이드 쇼`를 동적 하위 메뉴(`#slide-custom-shows-submenu`)로 바꿔 등록된 쇼를 메뉴에서 바로 실행할 수 있게 했다.
+     - `doc-font-dialog.js`의 `limited` 모드에서 취소선(`#doc-font-strike`)과 고급 탭 문자 간격(`#doc-font-spacing-kind`/`#doc-font-spacing-value`)을 열어 `slide-font.js`의 `strike`·`spc` 속성과 왕복 연결했다.
+  4. **시트 (+4 `일부` → `같음`)**:
+     - `sheet-numfmt.js`·`sheet-numfmt-ui.js`·`index.html`·`native_menu/`에 공식 11종(`일반`·`숫자`·`통화`·`회계`·`간단한 날짜`·`자세한 날짜`·`시간`·`백분율`·`분수`·`지수`·`텍스트`)과 `기타 표시 형식…`을 모두 배치했다.
+     - `sheet-look-ops.js`·`sheet-remaining-ui.js`·`index.html`·`native_menu/`에 독립 `서식 ▸ 셀 잠금` 체크 토글(`aria-checked`·1단계 실행 취소·보호 시트 차단)을 추가했다.
+     - `sheet-remaining-ui.js`에 단일 패스 다중 시트 집계(`computeWorkbookStats`, 최대 256시트·시트당 200,000셀 상한)와 `도구 ▸ 통합 문서 통계…` 대화상자(`#doc-stats-dialog` 재사용)를 구현했다.
+     - `sheet-adv-filter.js`·`sheet-store.js`에 동일 열 3개 이상 AND 조건 분할 교집합(최대 64열 상한)과 빈/비일치 머리글의 수식(`=...`) 계산 조건(행별 상대 참조 이동·무상태 일괄 평가·20,000셀 상한 Fail-Closed)을 추가했다.
+  5. **문서 (+4 `일부` → `같음`)**:
+     - `doc-review-nav.js`·`doc-notes-ui.js`·`index.html`·`native_menu/layout/doc.rs`에 `검토 ▸ 메모 ▸ 삭제·이전·다음·메모 표시`를 구현했다.
+     - `rich_document.rs`(`RichRun::break_clear_all`), `rich_read_ooxml.rs`, `docx_notes_writer.rs`, `convert_structured.rs`, `convert_structured_blocks.rs`, `doc-word-layout.js`, `save-payload.js`, `file-open.js`, `content.css`에 `<w:br w:type="textWrapping" w:clear="all"/>` 왕복과 부동 개체 `clear: both` 표시를 구현했다(알 수 없는 `w:clear` 값은 일반 줄 바꿈으로 Fail-Closed 처리).
+     - `doc-table.js`의 `sortTableAt`이 표 밖 본문 연속 단락·목록 항목(`P`·`H1`~`H6`·`LI`, 10,000단락 상한 Fail-Closed)을 숫자 우선·한국어 순으로 1단계 실행 취소 정렬하도록 확장했다(단독 문단·비본문 컨테이너에서는 기존 표 보호 동작 유지).
+     - `doc-nav-pane.js`·`index.html`에 문서 `탐색` 대화상자 `제목`·`결과` 탭과 단일 패스 대소문자 무시 본문 검색(256자·500건 상한 Fail-Closed, 정규식 미사용)·클릭 선택 이동을 추가했다.
+  6. **3단계 구현 판단**: (1) 새 외부 크레이트·npm 패키지를 추가하지 않음, (2) 기존 `easyoffice-formats` OOXML 파서/라이터·`doc-paste.js` 선택 삭제/undo·`doc-review-nav.js` 경로 비교·`doc-font-dialog.js`·`#doc-stats-dialog`·`sheet-store.js` 수식 평가·`dialog-tabs` 키트를 그대로 재사용, (3) 연결·상한·UI 바인딩과 파일 분할만 작성했다(`THIRD_PARTY_NOTICES.md` 변경 없음).
+- **Trade-offs** (a) 문서 `탐색`은 기존 `#outline-dialog`를 재사용하는 모달 대화상자이며 상시 도킹 사이드바는 아니다. (b) 시트 `고급 필터` 계산 조건은 행별 수식을 무상태 일괄 평가하므로 외부 통합 문서 참조나 20,000셀 초과 범위는 Fail-Closed로 거부한다. (c) DOCX `w:br`의 `w:clear="left"`/`"right"`는 별도 레이아웃 속성을 두지 않고 일반 줄 바꿈으로 처리하며 `w:clear="all"`만 왕복 보존한다.
+- **Verified by** `crates/easyoffice-formats/tests/doc_parity_pd479.rs`, `scripts/test-webui-parity-pd479.mjs`, `scripts/check-repo-hygiene.mjs`, `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace --exclude easyoffice-desktop`, `cargo test -p easyoffice-desktop`, `cargo run -p easyoffice-app -- --self-test`, `node --test scripts/test-*.mjs`, `scripts/webkit-dom/run.mjs`, Semgrep 1.187.0.
+- **Revisit when** 문서 편집기 상시 도킹 탐색 사이드바를 도입하거나 `w:clear="left"`/`"right"` 개별 부동 해제가 필요할 때.

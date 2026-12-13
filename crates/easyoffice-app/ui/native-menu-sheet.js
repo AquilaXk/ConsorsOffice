@@ -104,6 +104,13 @@
     "sheet:theme": "sheet-act:sheet-theme",
     "sheet:forecast-sheet": "sheet-act:forecast-sheet",
     "sheet:data-analysis": "sheet-act:data-analysis",
+    // PD-479: 표시 형식 확장, 셀 잠금 단독 토글, 통합 문서 통계.
+    "format:numfmt-date-long": "sheet-numfmt:date-long",
+    "format:numfmt-fraction": "sheet-numfmt:fraction",
+    "format:numfmt-scientific": "sheet-numfmt:scientific",
+    "format:numfmt-more": "sheet-numfmt:more",
+    "format:cell-lock": "sheet-act:toggle-cell-lock",
+    "sheet:workbook-stats": "sheet-act:workbook-stats",
   });
 
   host.__EASYOFFICE_NATIVE_MENU_SHEET__ = Object.freeze({ ACTIONS });

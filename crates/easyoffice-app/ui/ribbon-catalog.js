@@ -375,6 +375,7 @@
     { keys: "Ctrl+X", action: "clip-cut", native: true },
     { keys: "Ctrl+C", action: "clip-copy", native: true },
     { keys: "Ctrl+V", action: "clip-paste", native: true },
+    { keys: "Ctrl+A", action: "edit-select-all", native: true },
     { keys: "/", action: "palette", bareKey: true },
     { keys: "Insert", action: "insert-mode", bareKey: true, external: true },
     // The page break is made by the document editor itself (doc-pages.js); the menu item and the palette run the same command.
@@ -430,6 +431,7 @@
     { keys: "Ctrl+T", action: "pages-font-window", module: "DOC", flavor: "pages", desktopOnly: true, notInField: true },
     { keys: "Ctrl+Shift+H", action: "pages-highlight", module: "DOC", flavor: "pages", notInField: true },
     { keys: "Ctrl+Alt+B", action: "pages-bookmark", module: "DOC", flavor: "pages", notInField: true },
+    { keys: "Ctrl+Alt+Shift+V", action: "pages-paste-match", module: "DOC", flavor: "pages" },
     { keys: "Ctrl+Shift+W", action: "pages-word-count", module: "DOC", flavor: "pages", desktopOnly: true, notInField: true },
     { keys: "Ctrl+Shift+I", action: "pages-marks", module: "DOC", flavor: "pages", desktopOnly: true, notInField: true },
     // 서식 복사 and 서식 붙여넣기 of the slide objects (PD-398), the keys of the word processor window. Ctrl+Shift+C is a browser key.

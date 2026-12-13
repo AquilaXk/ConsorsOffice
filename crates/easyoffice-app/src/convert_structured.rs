@@ -449,6 +449,7 @@ pub(crate) fn parse_runs(
                 revision,
                 math: convert_structured_blocks::parse_run_math(run, budget)?,
                 form_control: convert_structured_blocks::parse_run_form_control(run, budget)?,
+                break_clear_all: opt_bool(run, "breakClearAll")?,
             });
         }
     }

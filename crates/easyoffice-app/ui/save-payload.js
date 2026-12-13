@@ -186,6 +186,7 @@
       a &&
         !a.field &&
         !a.noteRef &&
+        !a.breakClearAll &&
         !a._keepEmpty &&
         runFlags(a) === runFlags(b) &&
         a.sizeHalfPt === b.size && a.letterSpacingTwips === b.spacing && a.scalePercent === b.scale && a.positionHalfPt === b.position && a.kerningHalfPt === b.kerning && a.openType === b.opentype && (a.snapToGrid === false) === Boolean(b.nogrid) && a.textFx === b.textfx && a.underlineColor === b.ucolor && a.textFillColor === b.tfill && a.textOutlineColor === b.toutline && a.textOutlineWidthQpt === b.toutlinew && a.textGlowColor === b.tglow && Boolean(a.textShadow) === Boolean(b.tshadow) && Boolean(a.textReflection) === Boolean(b.treflect) &&
@@ -241,7 +242,10 @@
         // Text nodes are collapsed to single spaces; a line break in the run is content, and one
         // at the very end is the placeholder `<br>` of a blank line.
         runs[0].text = runs[0].text.replace(/^ +/, "");
-        runs[runs.length - 1].text = runs[runs.length - 1].text.replace(/ +$/, "").replace(/\n$/, "").replace(/ +$/, "");
+        const tail = runs[runs.length - 1];
+        if (!tail.breakClearAll) {
+          tail.text = tail.text.replace(/ +$/, "").replace(/\n$/, "").replace(/ +$/, "");
+        }
       }
       const kept = runs.filter((r) => r.text.length > 0 || r.field || r.noteRef || r._keepEmpty);
       kept.forEach((r) => {
@@ -458,8 +462,13 @@
     }
 
     // A `<br>` is a line break inside the paragraph (`\n` in the run text); as the only content
-    // of a block it is a blank paragraph.
-    function walkLineBreak(ctx, fmt) {
+    // of a block it is a blank paragraph. `<br data-eo-clear="all">` roundtrips `w:clear="all"`.
+    function walkLineBreak(node, ctx, fmt) {
+      if (node?.dataset?.eoClear === "all") {
+        if (!cur) cur = { ctx, runs: [] };
+        cur.runs.push(applyFmtFields({ text: "\n", breakClearAll: true, _keepEmpty: true }, fmt, false));
+        return;
+      }
       if (!cur) cur = { ctx, runs: [], blank: true };
       else appendText("\n", cur.ctx, fmt);
     }
@@ -555,7 +564,7 @@
       }
       if (node.nodeType !== 1 || isSkippedElement(node)) return;
       const tag = (node.tagName || "").toUpperCase();
-      if (tag === "BR") return walkLineBreak(ctx, fmt);
+      if (tag === "BR") return walkLineBreak(node, ctx, fmt);
       if (tag === "TABLE") return walkTable(node);
       if (tag === "IMG" && node.dataset?.eoImageId) return pushImage(node);
       if (FIELD_KEYS[node.dataset?.eoField]) return walkField(node, ctx, fmt);

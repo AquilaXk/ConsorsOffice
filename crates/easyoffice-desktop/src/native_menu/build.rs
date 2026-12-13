@@ -15,7 +15,10 @@ use super::layout::{
     SHEET_WHATIF, SHOW_ALL, SLIDE_ALIGN, SLIDE_ALIGN_LINES, THEME, THEME_IDS, USE_IN_FORMULA,
     USE_IN_FORMULA_LINES,
 };
-use super::{check, custom, is_check_item, label_for, quit_item, spec, QUIT_ID};
+use super::{
+    check, custom, is_check_item, label_for, quit_item, spec, window_bring_all_front_item,
+    window_zoom_item, QUIT_ID, WINDOW_BRING_ALL_FRONT_ID, WINDOW_ZOOM_ID,
+};
 
 fn nested<R: Runtime>(
     app: &AppHandle<R>,
@@ -95,6 +98,8 @@ fn submenu<R: Runtime>(
             // 끝내기 is the custom item that runs in Rust, not the system one that would end the
             // process at once.
             QUIT_ID => builder.item(&quit_item(app)?),
+            WINDOW_ZOOM_ID => builder.item(&window_zoom_item(app)?),
+            WINDOW_BRING_ALL_FRONT_ID => builder.item(&window_bring_all_front_item(app)?),
             id if is_check_item(id) => builder.item(&check(app, kind, spec(id))?),
             id => builder.item(&custom(app, kind, spec(id))?),
         };

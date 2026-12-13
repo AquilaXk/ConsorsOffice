@@ -384,6 +384,10 @@
       if (action in H_ACTIONS) return setKey(LABELS.align, "textAlign", H_ACTIONS[action]);
       if (action in V_ACTIONS) return setKey(LABELS.align, "verticalAlign", V_ACTIONS[action]);
       if (action === "wrap") return setKey(LABELS.wrap, "wrap", true);
+      if (action === "toggle-cell-lock") {
+        const nextLocked = protectStates().locked !== "1";
+        return setLook({}, null, { locked: nextLocked }, null);
+      }
       if (action === "font-size-up" || action === "font-size-down") return stepFontSize(action === "font-size-up" ? 1 : -1);
       if (action in BORDER_KINDS) return applyBorder(BORDER_KINDS[action]);
       if (action.startsWith("line-") && look.LINES.includes(action.slice(5))) return setLine(action.slice(5));
@@ -411,6 +415,10 @@
         if (on === null) continue;
         el.setAttribute(el.getAttribute("role") === "menuitemcheckbox" || el.getAttribute("role") === "menuitemradio" ? "aria-checked" : "aria-pressed", String(on));
       }
+      const lockedOn = protectStates().locked === "1";
+      for (const el of document.querySelectorAll('.md-item[data-sheet-act="toggle-cell-lock"]')) {
+        el.setAttribute("aria-checked", String(lockedOn));
+      }
     }
 
     function bind() {
@@ -425,7 +433,9 @@
     }
 
     bind();
-    return { run, paint, setLook, applyBorders, borderState, protectStates, setColor, setLine, sync, pen, states };
+    const api = { run, paint, setLook, applyBorders, borderState, protectStates, setColor, setLine, sync, pen, states };
+    host.__EASYOFFICE_SHEET_LOOK_OPS__ = api;
+    return api;
   }
 
   host.__EASYOFFICE_CREATE_SHEET_LOOK_OPS__ = createSheetLookOps;

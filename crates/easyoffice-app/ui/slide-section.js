@@ -171,6 +171,58 @@
       return say("구역 제거 완료");
     }
 
+    function preserveDeckMeta(oldFirst, shows) {
+      if (!deck[0] || deck[0] === oldFirst) return;
+      const ext = host.__EASYOFFICE_SLIDE_EXT__;
+      if (ext?.deckWire && oldFirst) Object.assign(deck[0], ext.deckWire(oldFirst));
+      if (oldFirst?.aspect && !deck[0].aspect) deck[0].aspect = oldFirst.aspect;
+      if (oldFirst?.orientation && !deck[0].orientation) deck[0].orientation = oldFirst.orientation;
+      if (oldFirst?.deckSize && !deck[0].deckSize) deck[0].deckSize = oldFirst.deckSize;
+      if (shows.length > 0) lists().setShows(deck, shows);
+    }
+
+    function removeWithSlides() {
+      const range = activeRange();
+      if (!range) return say("제거할 구역이 없습니다");
+      const count = range.end - range.start;
+      if (deck.length - count < 1) return say("마지막 남은 슬라이드는 모두 제거할 수 없습니다");
+      const oldFirst = deck[0];
+      const shows = lists().showsOf(deck);
+      ops.applyDeckChange(() => {
+        deck.splice(range.start, count);
+        if (range.start === 0) preserveDeckMeta(oldFirst, shows);
+        lists().normalizeSections(deck);
+        return Math.min(range.start, deck.length - 1);
+      });
+      return say("구역 및 슬라이드 제거 완료");
+    }
+
+    function moveSection(dir) {
+      const ranges = lists().sectionRanges(deck);
+      if (ranges.length < 2) return say("이동할 구역이 없습니다");
+      const at = getActiveSlideIndex();
+      const idx = ranges.findIndex((r) => at >= r.start && at < r.end);
+      if (idx < 0) return say("이동할 구역이 없습니다");
+      const targetIdx = idx + dir;
+      if (targetIdx < 0 || targetIdx >= ranges.length) {
+        return say(dir < 0 ? "이미 첫 번째 구역입니다" : "이미 마지막 구역입니다");
+      }
+      const cur = ranges[idx];
+      const peer = ranges[targetIdx];
+      const offsetInSection = at - cur.start;
+      const oldFirst = deck[0];
+      const shows = lists().showsOf(deck);
+      ops.applyDeckChange(() => {
+        const chunk = deck.splice(cur.start, cur.end - cur.start);
+        const insertAt = dir < 0 ? peer.start : peer.end - chunk.length;
+        deck.splice(insertAt, 0, ...chunk);
+        if (idx === 0 || targetIdx === 0) preserveDeckMeta(oldFirst, shows);
+        lists().normalizeSections(deck);
+        return insertAt + offsetInSection;
+      });
+      return say(dir < 0 ? "구역을 위로 이동했습니다" : "구역을 아래로 이동했습니다");
+    }
+
     function foldAll(collapsed) {
       const ranges = lists().sectionRanges(deck);
       if (ranges.length === 0) return say("구역이 없습니다");
@@ -190,7 +242,16 @@
       ops.renderThumbs();
     }
 
-    const ACTS = { "section-add": add, "section-rename": rename, "section-remove": remove, "section-collapse": () => foldAll(true), "section-expand": () => foldAll(false) };
+    const ACTS = {
+      "section-add": add,
+      "section-rename": rename,
+      "section-remove": remove,
+      "section-remove-with-slides": removeWithSlides,
+      "section-move-up": () => moveSection(-1),
+      "section-move-down": () => moveSection(1),
+      "section-collapse": () => foldAll(true),
+      "section-expand": () => foldAll(false),
+    };
 
     function run(act) {
       if (!Object.hasOwn(ACTS, act)) return false;

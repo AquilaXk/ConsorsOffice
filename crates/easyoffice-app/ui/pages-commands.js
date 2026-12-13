@@ -37,6 +37,8 @@
   });
   const PALETTE_KEYS = Object.freeze({ "review-stats": "⇧⌘W", "review-comment": "⇧⌘K" });
   const PALETTE_EXTRA = Object.freeze([
+    { id: "edit:pages-paste-match", title: "붙여넣기 및 스타일 일치", keys: "⌥⇧⌘V", section: "편집", english: "paste and match style" },
+    { id: "edit:pages-delete", title: "삭제", keys: "", section: "편집", english: "delete" },
     { id: "page:break", title: "페이지 나누기", keys: "⌘Enter", section: "삽입", english: "page break" },
     { id: "insert:datetime", title: "날짜 및 시간…", keys: "", section: "삽입", english: "date time" },
     { id: "insert:pages-bookmark", title: "북마크…", keys: "⌥⌘B", section: "삽입", english: "bookmark" },
@@ -60,6 +62,7 @@
     "pages-font-window": "format:font-dialog",
     "pages-highlight": "format:highlight",
     "pages-bookmark": "insert:pages-bookmark",
+    "pages-paste-match": "edit:pages-paste-match",
     "pages-word-count": "tool:review-stats",
     "pages-marks": "view:para-marks",
     "pages-comment": "tool:review-comment",

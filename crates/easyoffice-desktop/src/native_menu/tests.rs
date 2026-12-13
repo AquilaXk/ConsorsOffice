@@ -146,7 +146,9 @@ fn a_bar_holds_each_id_once_and_every_line_is_known() {
         assert_eq!(unique.len(), ids.len(), "{kind:?} repeats an id");
         for menu in menus_of(kind) {
             for line in menu.lines {
-                let token = *line == layout::SEPARATOR || line.starts_with('@') || *line == QUIT_ID;
+                let token = *line == layout::SEPARATOR
+                    || line.starts_with('@')
+                    || matches!(*line, QUIT_ID | WINDOW_ZOOM_ID | WINDOW_BRING_ALL_FRONT_ID);
                 assert!(token || item_index(line).is_some(), "{kind:?}: {line}");
             }
         }
@@ -709,7 +711,10 @@ fn the_page_kind_names_are_the_rust_kinds() {
 #[test]
 fn paste_and_close_are_system_items_that_stay_in_the_table_for_the_page_menu() {
     let ids: Vec<&str> = installed_ids().collect();
-    assert_eq!(MACOS_SYSTEM_IDS, ["edit:paste", "file:close"]);
+    assert_eq!(
+        MACOS_SYSTEM_IDS,
+        ["edit:paste", "edit:select-all", "file:close"]
+    );
     for id in MACOS_SYSTEM_IDS {
         assert!(ITEMS.iter().any(|spec| spec.id == *id), "{id}");
         assert!(!ids.contains(id), "{id} is a system item");
@@ -895,7 +900,13 @@ fn the_macos_menus_have_the_custom_quit_korean_system_labels_and_one_cmd_w() {
         assert_eq!(bar[0].lines.last(), Some(&QUIT_ID), "{kind:?}");
         assert_eq!(
             lines_of(kind, "윈도우"),
-            [layout::MINIMIZE, layout::CLOSE_WINDOW]
+            [
+                layout::MINIMIZE,
+                WINDOW_ZOOM_ID,
+                layout::CLOSE_WINDOW,
+                layout::SEPARATOR,
+                WINDOW_BRING_ALL_FRONT_ID,
+            ]
         );
         let ids = layout::table_ids(kind);
         assert!(

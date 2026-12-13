@@ -171,6 +171,12 @@ pub const BASE_ITEMS: &[MenuItemSpec] = &[
     item("edit:copy", "복사", None, "studio-cmd:clip-copy"),
     item("edit:paste", "붙여넣기", None, "studio-cmd:clip-paste"),
     item(
+        "edit:select-all",
+        "모두 선택",
+        None,
+        "studio-cmd:edit-select-all",
+    ),
+    item(
         "edit:paste-special",
         "선택하여 붙여넣기…",
         Some("CmdOrCtrl+Alt+V"),
@@ -361,7 +367,12 @@ pub const BASE_ITEMS: &[MenuItemSpec] = &[
         None,
         "sheet-numfmt:percent",
     ),
-    item("format:numfmt-date", "날짜", None, "sheet-numfmt:date"),
+    item(
+        "format:numfmt-date",
+        "간단한 날짜",
+        None,
+        "sheet-numfmt:date",
+    ),
     item("format:numfmt-time", "시간", None, "sheet-numfmt:time"),
     item("format:numfmt-text", "텍스트", None, "sheet-numfmt:text"),
     item(

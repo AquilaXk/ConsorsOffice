@@ -1,4 +1,5 @@
 use super::*;
+use crate::RichScript;
 
 #[test]
 fn rtf_reads_super_sub_para_layout_and_special_characters() {

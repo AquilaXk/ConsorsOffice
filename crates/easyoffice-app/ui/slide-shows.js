@@ -95,11 +95,62 @@
       $("slide-shows-name")?.focus?.();
     }
 
+    function syncMenu() {
+      const panel = $("slide-custom-shows-submenu");
+      if (!panel) return;
+      const curShows = lists().showsOf(deck);
+      const nodes = [];
+      for (let i = 0; i < curShows.length; i += 1) {
+        const s = curShows[i];
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "md-item";
+        btn.dataset.slideAct = "custom-show-play:" + i;
+        btn.setAttribute("role", "menuitem");
+        btn.setAttribute("tabindex", "-1");
+        btn.tabIndex = -1;
+        const lbl = document.createElement("span");
+        lbl.className = "md-label";
+        lbl.textContent = s.name;
+        btn.appendChild(lbl);
+        btn.addEventListener("click", (ev) => {
+          ev.stopPropagation?.();
+          host.__EASYOFFICE_CLOSE_MENUS__?.(document);
+          play(s);
+        });
+        nodes.push(btn);
+      }
+      if (nodes.length > 0) {
+        const sep = document.createElement("div");
+        sep.className = "md-sep";
+        nodes.push(sep);
+      }
+      const manage = document.createElement("button");
+      manage.type = "button";
+      manage.className = "md-item";
+      manage.dataset.slideAct = "custom-shows";
+      manage.setAttribute("role", "menuitem");
+      manage.setAttribute("tabindex", "-1");
+      manage.tabIndex = -1;
+      const mlbl = document.createElement("span");
+      mlbl.className = "md-label";
+      mlbl.textContent = "사용자 지정 슬라이드 쇼…";
+      manage.appendChild(mlbl);
+      manage.addEventListener("click", (ev) => {
+        ev.stopPropagation?.();
+        host.__EASYOFFICE_CLOSE_MENUS__?.(document);
+        open();
+      });
+      nodes.push(manage);
+      panel.replaceChildren(...nodes);
+    }
+
     function commitList(next, text) {
       pushUndoSnapshot(false);
       lists().setShows(deck, next);
       noteActivity?.();
       renderList();
+      syncMenu();
       say(text);
     }
 
@@ -189,15 +240,27 @@
         renderList();
       });
       $(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((b) => b.addEventListener("click", () => kit.closeDialog(DIALOG)));
+      syncMenu();
     }
 
     function run(act) {
-      if (act !== "custom-shows") return false;
-      open();
-      return true;
+      if (act === "custom-shows") {
+        open();
+        return true;
+      }
+      if (act.startsWith("custom-show-play:")) {
+        const idx = Number(act.slice("custom-show-play:".length));
+        const curShows = lists().showsOf(deck);
+        if (Number.isInteger(idx) && idx >= 0 && idx < curShows.length) {
+          play(curShows[idx]);
+          return true;
+        }
+        return false;
+      }
+      return false;
     }
 
-    return { run, bind, open, closeAll: () => kit.closeDialog(DIALOG) };
+    return { run, bind, open, onRender: syncMenu, closeAll: () => kit.closeDialog(DIALOG) };
   }
 
   host.__EASYOFFICE_SLIDE_SHOWS_RULES__ = { copyOf, sequenceOf };

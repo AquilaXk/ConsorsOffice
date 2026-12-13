@@ -231,6 +231,7 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
 #doc-editor .eo-math-editing { outline: var(--focus-ring-width) solid var(--accent-strong); background: var(--ui-accent-bg-light); border-radius: var(--radius-sm); padding: 0 var(--space-1); }
 .doc-pb-preview { min-width: 8em; padding: 6px 10px; text-align: center; background: var(--doc-paper); color: var(--caret-color); }
 #doc-editor[data-show-ctrl-marks="true"] [data-eo-col-break]::before { content: "단 나누기"; display: block; color: var(--accent-light); font-size: 0.75em; }
+#doc-editor br[data-eo-clear="all"] { clear: both; display: block; content: ""; }
 #doc-editor[data-eo-hyphenation="auto"], .eo-print-doc-page[data-eo-hyphenation="auto"] .eo-print-body, #eo-print-root[data-eo-hyphenation="auto"] { hyphens: auto; -webkit-hyphens: auto; }
 #doc-editor[data-eo-watermark-text]::before { content: attr(data-eo-watermark-text); position: absolute; top: 40%; left: 0; right: 0; text-align: center; font-size: 5em; color: var(--ui-border); opacity: 0.5; transform: rotate(-45deg); pointer-events: none; }
 #doc-editor.eo-paged[data-eo-watermark-text]::before { display: none; }

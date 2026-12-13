@@ -130,6 +130,9 @@
               <div class="md-item" data-kinds="DOC PAGES SHEET SLIDE BASE BOARD START CONV" data-studio-menu-cmd="clip-copy" role="menuitem" tabindex="-1"><span class="md-label">복사</span><span class="md-shortcut">Ctrl+C</span></div>
               <div class="md-item" data-kinds="HWP" data-studio-menu-cmd="clip-copy" role="menuitem" tabindex="-1"><span class="md-label">복사하기</span><span class="md-shortcut">Ctrl+C</span></div>
               <div class="md-item" data-kinds="DOC PAGES SHEET SLIDE BASE BOARD START CONV" data-studio-menu-cmd="clip-paste" role="menuitem" tabindex="-1"><span class="md-label">붙여넣기</span><span class="md-shortcut">Ctrl+V</span></div>
+              <div class="md-item" data-kinds="PAGES" data-studio-menu-cmd="paste-text-only" role="menuitem" tabindex="-1"><span class="md-label">붙여넣기 및 스타일 일치</span><span class="md-shortcut">Ctrl+Alt+Shift+V</span></div>
+              <div class="md-item" data-kinds="PAGES" data-studio-menu-cmd="edit-delete" role="menuitem" tabindex="-1"><span class="md-label">삭제</span></div>
+              <div class="md-item" data-kinds="DOC PAGES" data-studio-menu-cmd="edit-select-all" role="menuitem" tabindex="-1"><span class="md-label">모두 선택</span><span class="md-shortcut">Ctrl+A</span></div>
               <div class="md-item" data-kinds="HWP" data-studio-menu-cmd="clip-paste" role="menuitem" tabindex="-1"><span class="md-label">붙이기</span><span class="md-shortcut">Ctrl+V</span></div>
               <div class="md-sub" data-kinds="DOC" role="menuitem" aria-haspopup="menu" tabindex="-1">
                 <span class="md-label">붙여넣기 옵션</span><span class="md-arrow md-caret" data-icon="chevron-right"></span>
@@ -690,13 +693,18 @@
                   <button type="button" class="md-item" role="menuitem" data-sheet-numfmt="number" tabindex="-1"><span class="md-label">숫자</span></button>
                   <button type="button" class="md-item" role="menuitem" data-sheet-numfmt="currency" tabindex="-1"><span class="md-label">통화</span></button>
                   <button type="button" class="md-item" role="menuitem" data-sheet-numfmt="accounting" tabindex="-1"><span class="md-label">회계</span></button>
-                  <button type="button" class="md-item" role="menuitem" data-sheet-numfmt="percent" tabindex="-1"><span class="md-label">백분율</span></button>
-                  <button type="button" class="md-item" role="menuitem" data-sheet-numfmt="date" tabindex="-1"><span class="md-label">날짜</span></button>
+                  <button type="button" class="md-item" role="menuitem" data-sheet-numfmt="date" tabindex="-1"><span class="md-label">간단한 날짜</span></button>
+                  <button type="button" class="md-item" role="menuitem" data-sheet-numfmt="date-long" tabindex="-1"><span class="md-label">자세한 날짜</span></button>
                   <button type="button" class="md-item" role="menuitem" data-sheet-numfmt="time" tabindex="-1"><span class="md-label">시간</span></button>
+                  <button type="button" class="md-item" role="menuitem" data-sheet-numfmt="percent" tabindex="-1"><span class="md-label">백분율</span></button>
+                  <button type="button" class="md-item" role="menuitem" data-sheet-numfmt="fraction" tabindex="-1"><span class="md-label">분수</span></button>
+                  <button type="button" class="md-item" role="menuitem" data-sheet-numfmt="scientific" tabindex="-1"><span class="md-label">지수</span></button>
                   <button type="button" class="md-item" role="menuitem" data-sheet-numfmt="text" tabindex="-1"><span class="md-label">텍스트</span></button>
                   <div class="md-sep"></div>
                   <button type="button" class="md-item" role="menuitem" data-sheet-numfmt="decimal-up" tabindex="-1"><span class="md-label">자릿수 늘림</span></button>
                   <button type="button" class="md-item" role="menuitem" data-sheet-numfmt="decimal-down" tabindex="-1"><span class="md-label">자릿수 줄임</span></button>
+                  <div class="md-sep"></div>
+                  <button type="button" class="md-item" role="menuitem" data-sheet-numfmt="more" tabindex="-1"><span class="md-label">기타 표시 형식…</span></button>
                 </div>
               </div>
               <div class="md-sub" data-kinds="SHEET" role="menuitem" aria-haspopup="menu" tabindex="-1">
@@ -888,6 +896,7 @@
                 </div>
               </div>
               <div class="md-sep" data-kinds="SHEET"></div>
+              <div class="md-item" data-kinds="SHEET" data-sheet-act="toggle-cell-lock" role="menuitemcheckbox" aria-checked="true" tabindex="-1"><span class="md-icon"></span><span class="md-label">셀 잠금</span></div>
               <div class="md-item" data-kinds="SHEET" data-sheet-numfmt="dialog" role="menuitem" tabindex="-1"><span class="md-label">셀 서식…</span><span class="md-shortcut">Ctrl+1</span></div>
               <div class="md-item" data-kinds="SHEET" data-sheet-act="format-painter" role="menuitem" tabindex="-1"><span class="md-label">서식 복사</span><span class="md-shortcut">Ctrl+Shift+C</span></div>
               <div class="md-item" data-kinds="SHEET" data-sheet-act="format-paste" role="menuitem" tabindex="-1"><span class="md-label">서식 붙여넣기</span><span class="md-shortcut">Ctrl+Shift+V</span></div>
@@ -1035,6 +1044,10 @@
                   <button type="button" class="md-item" data-slide-act="section-add" role="menuitem" tabindex="-1"><span class="md-label">구역 추가</span></button>
                   <button type="button" class="md-item" data-slide-act="section-rename" role="menuitem" tabindex="-1"><span class="md-label">구역 이름 바꾸기</span></button>
                   <button type="button" class="md-item" data-slide-act="section-remove" role="menuitem" tabindex="-1"><span class="md-label">구역 제거</span></button>
+                  <button type="button" class="md-item" data-slide-act="section-remove-with-slides" role="menuitem" tabindex="-1"><span class="md-label">구역 및 모든 슬라이드 제거</span></button>
+                  <div class="md-sep"></div>
+                  <button type="button" class="md-item" data-slide-act="section-move-up" role="menuitem" tabindex="-1"><span class="md-label">구역 위로 이동</span></button>
+                  <button type="button" class="md-item" data-slide-act="section-move-down" role="menuitem" tabindex="-1"><span class="md-label">구역 아래로 이동</span></button>
                   <div class="md-sep"></div>
                   <button type="button" class="md-item" data-slide-act="section-collapse" role="menuitem" tabindex="-1"><span class="md-label">모두 축소</span></button>
                   <button type="button" class="md-item" data-slide-act="section-expand" role="menuitem" tabindex="-1"><span class="md-label">모두 확장</span></button>
@@ -1066,7 +1079,12 @@
               <div class="md-item" data-slide-act="transition-dialog" role="menuitem" tabindex="-1"><span class="md-label">화면 전환…</span></div>
               <div class="md-item" data-slide-act="transition-preview" role="menuitem" tabindex="-1"><span class="md-label">전환 미리 보기</span></div>
               <div class="md-item" data-slide-act="hide-slide" role="menuitem" tabindex="-1"><span class="md-label">슬라이드 숨기기</span></div>
-              <div class="md-item" data-slide-act="custom-shows" role="menuitem" tabindex="-1"><span class="md-label">사용자 지정 슬라이드 쇼…</span></div>
+              <div class="md-sub" role="menuitem" aria-haspopup="menu" tabindex="-1">
+                <span class="md-label">사용자 지정 슬라이드 쇼</span><span class="md-arrow md-caret" data-icon="chevron-right"></span>
+                <div id="slide-custom-shows-submenu" class="md-sub-panel menu-dropdown md-submenu" role="menu" aria-label="사용자 지정 슬라이드 쇼">
+                  <button type="button" class="md-item" data-slide-act="custom-shows" role="menuitem" tabindex="-1"><span class="md-label">사용자 지정 슬라이드 쇼…</span></button>
+                </div>
+              </div>
               <div class="md-sep"></div>
               <div class="md-sub" role="menuitem" aria-haspopup="menu" tabindex="-1">
                 <span class="md-label">나타내기</span><span class="md-arrow md-caret" data-icon="chevron-right"></span>
@@ -1276,6 +1294,10 @@
               </div>
               <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="doc-restrict-editing" role="menuitem" tabindex="-1"><span class="md-label">편집 제한…</span></div>
               <div class="md-item" data-kinds="DOC SHEET SLIDE" data-studio-menu-cmd="review-comment" role="menuitem" tabindex="-1"><span class="md-label">새 메모</span></div>
+              <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="comment-delete" role="menuitem" tabindex="-1"><span class="md-label">삭제</span></div>
+              <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="comment-prev" role="menuitem" tabindex="-1"><span class="md-label">이전</span></div>
+              <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="comment-next" role="menuitem" tabindex="-1"><span class="md-label">다음</span></div>
+              <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="comment-show" role="menuitemcheckbox" aria-checked="false" tabindex="-1"><span class="md-icon"></span><span class="md-label">메모 표시</span></div>
               <div class="md-item" data-kinds="SLIDE" data-slide-act="comment-delete" role="menuitem" tabindex="-1"><span class="md-label">삭제</span></div>
               <div class="md-item" data-kinds="SLIDE" data-slide-act="comment-prev" role="menuitem" tabindex="-1"><span class="md-label">이전</span></div>
               <div class="md-item" data-kinds="SLIDE" data-slide-act="comment-next" role="menuitem" tabindex="-1"><span class="md-label">다음</span></div>
@@ -1285,6 +1307,7 @@
               <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="doc-compare" role="menuitem" tabindex="-1"><span class="md-label">문서 비교…</span></div>
               <div class="md-item" data-kinds="SLIDE" data-slide-act="slide-compare" role="menuitem" tabindex="-1"><span class="md-label">비교…</span></div>
               <div class="md-item" data-kinds="SLIDE PDF" data-studio-menu-cmd="review-stats" role="menuitem" tabindex="-1"><span class="md-label">문서 통계·글자 수</span></div>
+              <div class="md-item" data-kinds="SHEET" data-sheet-act="workbook-stats" role="menuitem" tabindex="-1"><span class="md-label">통합 문서 통계…</span></div>
               <div class="md-sep"></div>
               <div class="md-item" data-kinds="PDF" data-studio-menu-cmd="pdf-mod-tooffice" role="menuitem" tabindex="-1"><span class="md-label">편집 문서 변환</span></div>
               <div class="md-sep"></div>
@@ -5368,8 +5391,22 @@
     <dialog id="outline-dialog" class="tool-dialog" aria-labelledby="outline-dialog-title">
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="outline-dialog-title">문서 개요</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div id="doc-nav-tabs" class="dialog-tabs" role="tablist" aria-label="탐색" hidden>
+          <button type="button" class="dialog-tab active" role="tab" id="doc-nav-tab-headings" aria-selected="true" aria-controls="doc-nav-pane-headings" data-nav-tab="headings">제목</button>
+          <button type="button" class="dialog-tab" role="tab" id="doc-nav-tab-results" aria-selected="false" aria-controls="doc-nav-pane-results" tabindex="-1" data-nav-tab="results">결과</button>
+        </div>
         <div class="dialog-body">
-          <ul id="outline-list"></ul>
+          <div id="doc-nav-pane-headings" role="tabpanel" aria-labelledby="doc-nav-tab-headings">
+            <ul id="outline-list"></ul>
+          </div>
+          <div id="doc-nav-pane-results" role="tabpanel" aria-labelledby="doc-nav-tab-results" hidden>
+            <div class="dialog-row">
+              <label class="dialog-label" for="doc-nav-search-input">문서 검색</label>
+              <input id="doc-nav-search-input" class="dialog-text-input" type="text" autocomplete="off" />
+            </div>
+            <div class="dialog-status-row"><span id="doc-nav-search-count" class="dialog-status" role="status" aria-live="polite"></span></div>
+            <ul id="doc-nav-search-list"></ul>
+          </div>
         </div>
         <div class="dialog-footer"><button type="button" class="dialog-btn" data-dialog-close>닫기</button></div>
       </div>
@@ -6527,6 +6564,7 @@
     <script src="./custom-select.js"></script>
     <script src="./number-stepper.js"></script>
     <script src="./color-picker.js"></script>
+    <script src="./pii-local-scan.js"></script>
     <script src="./sheet-utils.js"></script>
     <script src="./sheet-numfmt.js"></script>
     <script src="./sheet-numfmt-display.js"></script>
@@ -6559,6 +6597,7 @@
     <script src="./doc-image.js"></script>
     <script src="./doc-notes.js"></script>
     <script src="./doc-review-nav.js"></script>
+    <script src="./doc-nav-pane.js"></script>
     <script src="./doc-notes-ui.js"></script>
     <script src="./doc-table-style.js"></script>
     <script src="./doc-table-runs.js"></script>
@@ -6714,6 +6753,7 @@
     <script src="./sheet-table-style-ui.js"></script>
     <script src="./sheet-table-dedupe.js"></script>
     <script src="./sheet-slicer.js"></script>
+    <script src="./sheet-table-grow.js"></script>
     <script src="./sheet-table-ui.js"></script>
     <script src="./sheet-view-state.js"></script>
     <script src="./sheet-protect.js"></script>

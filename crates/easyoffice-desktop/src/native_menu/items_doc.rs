@@ -24,6 +24,10 @@ pub const DOC_ITEMS: &[MenuItemSpec] = &[
     sc!("tool:doc-review-reject", "변경 내용 거부", "review-reject"),
     sc!("tool:doc-review-prev", "이전 변경 내용", "review-prev"),
     sc!("tool:doc-review-next", "다음 변경 내용", "review-next"),
+    sc!("tool:doc-comment-delete", "삭제", "comment-delete"),
+    sc!("tool:doc-comment-prev", "이전", "comment-prev"),
+    sc!("tool:doc-comment-next", "다음", "comment-next"),
+    sc!("tool:doc-comment-show", "메모 표시", "comment-show"),
     // 편집
     sc!("edit:doc-paste-keep", "원본 서식 유지", "paste-keep-source"),
     sc!("edit:doc-paste-merge", "서식 병합", "paste-merge"),

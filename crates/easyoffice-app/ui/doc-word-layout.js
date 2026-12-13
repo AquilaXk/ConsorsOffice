@@ -117,13 +117,13 @@
     feedback(env, off ? "현재 단락의 줄 번호를 껐습니다" : "현재 단락의 줄 번호를 다시 켰습니다");
   }
 
-  // 텍스트 줄 바꿈 (`w:br w:type="textWrapping"`): a line break at the caret; the file keeps it as `w:br`, and text that wraps
-  // around a picture goes on below the picture only where the layout's own wrap says so (no clear-all switch is kept).
+  // 텍스트 줄 바꿈 (`w:br w:type="textWrapping" w:clear="all"`): inserts a line break that clears floated objects and roundtrips via DOCX `w:clear="all"`.
   function textWrappingBreak(env) {
     const fields = host.__EASYOFFICE_DOC_WORD_FIELDS__;
     const point = fields.caretPoint(env);
     if (!point) return;
     const br = env.document.createElement("br");
+    br.dataset.eoClear = "all";
     env.runs.withUndo(() => {
       fields.insertAt(env.document, point.container, point.offset, br);
       // A break at the end of a paragraph needs the placeholder line after it, as the browser's own Shift+Enter makes.

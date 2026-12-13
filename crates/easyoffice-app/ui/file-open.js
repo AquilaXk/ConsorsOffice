@@ -197,6 +197,10 @@
         pushPiece(out, sup, cid, rev);
         return;
       }
+      if (run?.breakClearAll === true) {
+        pushPiece(out, { ...elSpec("br"), data: { eoClear: "all" } }, cid, rev);
+        return;
+      }
       const rawText = String(run.text ?? "");
       if (rawText === "" && cid) {
         const pt = {

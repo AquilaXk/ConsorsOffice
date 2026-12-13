@@ -1,5 +1,5 @@
 //! 참조 구현:
-//! - microsoft/FreeHand (MIT License, Copyright (c) Microsoft Corporation), 커밋 `67a968330f376e5b3791e2778caf27cd908c5781`, `src/freehand/runtime/compaction.py:13-35, 210-249`
+//! - microsoft/FreeHand (MIT License, Copyright (c) Microsoft Corporation), 커밋 `67a968330f376e5b3791e2778caf27cd908c5781`, `src/freehand/runtime/compaction.py:16-31, 210-248`
 //! - badlogic/pi-mono (MIT License, Copyright (c) 2026 Earendil Inc.), `packages/coding-agent/src/core/compaction/compaction.ts`
 //!
 //! 문맥 길이 초과(context overflow) 시 기존 대화 이력을 6개 체크포인트 섹션으로 요약하는

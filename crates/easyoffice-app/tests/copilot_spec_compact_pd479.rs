@@ -1,4 +1,4 @@
-//! PD-478 배치 2: Claude 5 추론 판별, Anthropic adaptive thinking + eager_input_streaming,
+//! PD-479 배치 2: Claude 5 추론 판별, Anthropic adaptive thinking + eager_input_streaming,
 //! OpenRouter reasoning/session_id/costNanoUsd, Mistral·Groq 추론 파라미터, Tier 5 4번째 캐시 브레이크포인트,
 //! 네이티브 도구 편집 프롬프트 중복 정리, `copilot_compact_summary` PII 경유 요약 경로 검증.
 

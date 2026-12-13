@@ -1,3 +1,7 @@
+// 참조 구현: microsoft/FreeHand (MIT License, Copyright (c) Microsoft Corporation),
+// 커밋 67a968330f376e5b3791e2778caf27cd908c5781, src/freehand/runtime/agent.py:1602-1608, 1746-1752, 1817-1833
+// (예산 미터, 문맥 초과 1회 자동 압축 복구, 빈 응답 무오염 재시도).
+//
 // WebView 주도 경량 멀티턴 읽기·검증 루프 (PD-074 이벤트 권한 불허 및 ipc_commands = 15 준수, PD-360).
 // 최대 6턴(MAX_TURNS = 6) 및 누적 요청 바이트 상한(MAX_CUMULATIVE_BYTES)을 엄격히 강제하고,
 // 온디맨드 읽기 도구(read_doc_blocks, read_sheet_range, find_sheet_cells, search_pdf_pages, read_base_records, read_slides)와

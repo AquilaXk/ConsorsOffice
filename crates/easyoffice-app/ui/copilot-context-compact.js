@@ -1,6 +1,6 @@
 // 참조 구현:
 // - microsoft/FreeHand (MIT License, Copyright (c) Microsoft Corporation), 커밋 67a968330f376e5b3791e2778caf27cd908c5781,
-//   src/freehand/runtime/compaction.py:13-35, 251-261 및 src/freehand/runtime/agent.py:540-548
+//   src/freehand/runtime/compaction.py:14-15, 175-207, 251-261 및 src/freehand/runtime/agent.py:540-547
 // - badlogic/pi-mono (MIT License, Copyright (c) 2026 Earendil Inc.),
 //   packages/coding-agent/src/core/compaction/compaction.ts, packages/ai/src/utils/overflow.ts
 //

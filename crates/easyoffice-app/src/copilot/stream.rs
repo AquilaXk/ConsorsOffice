@@ -1,6 +1,6 @@
 //! 참조 구현: microsoft/FreeHand (MIT License, Copyright (c) Microsoft Corporation),
 //! 커밋 `67a968330f376e5b3791e2778caf27cd908c5781`,
-//! `src/freehand/runtime/providers.py:1110-1182` (`Chat.read_stream` 종료 신호·refusal·length 검사).
+//! `src/freehand/runtime/providers.py:131-143, 1110-1181, 1585-1600` (`check_json_reply`, `Chat.read_stream` 및 Anthropic 종료 신호·refusal·length 검사).
 //!
 //! OpenAI·Anthropic·Google Gemini 공식 스트리밍 명세 기반 SSE/JSON 배열 증분 파서 및 도구 호출 조립기.
 

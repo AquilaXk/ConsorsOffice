@@ -1,4 +1,4 @@
-// 코파일럿 실행 중 후속 메시지 대기열(상한 3건) 및 세션 문맥·캐시·비용 미터 렌더러 (PD-478).
+// 코파일럿 실행 중 후속 메시지 대기열(상한 3건), 세션 문맥·캐시·비용 미터 및 패널 보조 기능 연동기 (PD-479).
 // `copilot-ui.js`가 999줄 상한을 넘지 않도록 순수 DOM 구성과 상태 관리를 분리한다.
 
 (function (host) {
@@ -171,11 +171,82 @@
     };
   }
 
+  function createCopilotPanelExtras({
+    document,
+    invokeIpc,
+    usageTracker,
+    modelUi,
+    isRunning,
+    getHistoryTail,
+    onAcceptSuggestion,
+    onNotify,
+  }) {
+    const byId = (id) => document.getElementById(id);
+    const turnQueue = createCopilotQueue({ document, onNotify });
+    let turnRail = null;
+    const suggestions = host.__EASYOFFICE_COPILOT_SUGGESTIONS__?.createCopilotSuggestions?.({
+      document,
+      invokeIpc,
+      isRunning,
+      isConfigured: () => modelUi.isConfigured(),
+      getProviderPayload: () => modelUi.currentProviderPayload(),
+      getHistoryTail,
+      onAccept: onAcceptSuggestion,
+    }) || null;
+
+    const syncUsageMeter = () => turnQueue.renderUsageMeter(usageTracker?.snapshot?.(), modelUi.getContextWindow?.());
+
+    return {
+      bind() {
+        turnRail = host.__EASYOFFICE_COPILOT_TURN_RAIL__?.createTurnRail?.({
+          document,
+          bodyEl: byId("copilot-body"),
+          threadEl: byId("copilot-thread"),
+          wrapEl: byId("copilot-body-wrap"),
+        }) || null;
+        suggestions?.bind?.();
+      },
+      syncUsageMeter,
+      resetSession() {
+        usageTracker?.reset();
+        turnQueue.clear();
+        suggestions?.reset?.();
+        syncUsageMeter();
+      },
+      onTurnStart() {
+        suggestions?.cancel?.();
+      },
+      onStop() {
+        turnQueue.clear();
+        suggestions?.cancel?.();
+      },
+      enqueue(prompt) {
+        return turnQueue.enqueue(prompt);
+      },
+      onTurnSettled(entry, runQueued) {
+        const canDrain = !entry.error && entry.change?.state !== "pending";
+        const queued = canDrain ? turnQueue.shift() : null;
+        if (queued) runQueued(queued.prompt);
+        else if (!entry.error && entry.reply) suggestions?.sync?.(entry.id);
+      },
+      onDraftChanged(lastId) {
+        suggestions?.onDraftChanged?.(lastId);
+      },
+      refreshRail() {
+        turnRail?.refresh?.();
+      },
+      hideRail() {
+        turnRail?.hide?.();
+      },
+    };
+  }
+
   host.__EASYOFFICE_COPILOT_QUEUE__ = Object.freeze({
     MAX_QUEUED,
     formatCompactCount,
     formatUsdFromNanos,
     formatUsageSummary,
     createCopilotQueue,
+    createCopilotPanelExtras,
   });
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

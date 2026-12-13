@@ -323,7 +323,7 @@
   }
 }
 
-/* ── 세션 문맥·캐시·비용 미터 (PD-478) ── */
+/* ── 세션 문맥·캐시·비용 미터 (PD-479) ── */
 .eo-copilot-usage-meter {
   box-sizing: border-box;
   padding: var(--copilot-u-1) var(--copilot-u-3_5);
@@ -367,7 +367,7 @@
   padding-inline-start: var(--copilot-u-7);
 }
 
-/* ── 긴 대화 타임라인 레일(PD-478, 참조 구현: timeline.js) ── */
+/* ── 긴 대화 타임라인 레일(PD-479, 참조 구현: timeline.js) ── */
 .eo-copilot-turn-rail {
   position: absolute;
   inset-block: var(--copilot-u-2);
@@ -1879,7 +1879,7 @@ del.eo-copilot-del {
   border-radius: 0;
 }
 
-/* ── 후속 메시지 대기열 및 다음 질문 예측 칩 (PD-478) ── */
+/* ── 후속 메시지 대기열 및 다음 질문 예측 칩 (PD-479) ── */
 .eo-copilot-queue-row {
   display: flex;
   flex-direction: column;

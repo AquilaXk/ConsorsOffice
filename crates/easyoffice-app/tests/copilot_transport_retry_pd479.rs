@@ -1,4 +1,4 @@
-//! PD-478 배치 1: 구조화 전송 오류(`WireTransportError`), 단일 재시도 상태 머신,
+//! PD-479 배치 1: 구조화 전송 오류(`WireTransportError`), 단일 재시도 상태 머신,
 //! 비스트리밍 단일 JSON `"error"` 검사, 스트림 종료/거부/절단 전파 통합 검증.
 
 use easyoffice_app::{

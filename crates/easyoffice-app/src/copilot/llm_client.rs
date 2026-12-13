@@ -1,6 +1,6 @@
 //! 참조 구현: microsoft/FreeHand (MIT License, Copyright (c) Microsoft Corporation),
 //! 커밋 `67a968330f376e5b3791e2778caf27cd908c5781`,
-//! `src/freehand/runtime/agent.py:608-616, 662-664, 1163-1195` (단일 재시도 상태 머신, 루프백 빠른 중단, 지터 지수 백오프).
+//! `src/freehand/runtime/agent.py:608-615, 662-663, 1163-1195` (단일 재시도 상태 머신, 루프백 빠른 중단, 지터 지수 백오프).
 //!
 //! 코파일럿 모델 HTTP/HTTPS 전송 클라이언트, 응답·연결 확인 및 멀티턴 도구 호출 실행 오케스트레이터.
 

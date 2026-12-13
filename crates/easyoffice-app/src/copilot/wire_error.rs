@@ -1,7 +1,7 @@
 //! 참조 구현: microsoft/FreeHand (MIT License, Copyright (c) Microsoft Corporation),
 //! 커밋 `67a968330f376e5b3791e2778caf27cd908c5781`,
-//! `src/freehand/runtime/providers.py:154-168` (`_retry_after`),
-//! `src/freehand/runtime/agent.py:80-88, 618-660` (`NON_RETRYABLE_CODES`, `error_detail`, `_innermost`).
+//! `src/freehand/runtime/providers.py:154-167` (`_retry_after`),
+//! `src/freehand/runtime/agent.py:80-88, 618-659` (`NON_RETRYABLE_CODES`, `error_detail`, `_innermost`).
 //!
 //! HTTP/1.1 소켓 전송의 구조화 오류(`WireTransportError`), 3상태 스트림 싱크(`ChunkSinkAction`),
 //! `Retry-After`(초/HTTP-date, 상한 클램프), 오류 본문 요약(`error_detail`/`_innermost`, 400자 상한,

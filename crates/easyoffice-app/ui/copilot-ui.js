@@ -3,7 +3,6 @@
 (function (host) {
   "use strict";
 
-  const SVG_NS = "http://www.w3.org/2000/svg";
   const SUPPORTED_MODULES = new Set(["DOC", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"]);
   // Only PDF is ask-only (the engine strips write operations there).
   const ASK_ONLY_MODULES = new Set(["PDF"]);
@@ -27,43 +26,6 @@
   ]);
   const COMMAND_MODULES = new Set(["DOC", "HWP", "SLIDE"]);
   const FAST_SELECTION_COMMANDS = new Set(["fix_spelling", "shorten", "translate"]);
-
-  function clampWidth(v) {
-    const raw = Math.round(Number(v) || DEFAULT_WIDTH);
-    const vw = Number(host.innerWidth) || 0;
-    const maxAllowed = vw >= 800 ? Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, vw - 520)) : MAX_WIDTH;
-    return Math.min(maxAllowed, Math.max(MIN_WIDTH, raw));
-  }
-
-  function createSvgIcon(document, paths, size = 14) {
-    const svg = document.createElementNS(SVG_NS, "svg");
-    svg.setAttribute("width", String(size));
-    svg.setAttribute("height", String(size));
-    svg.setAttribute("viewBox", "0 0 16 16");
-    svg.setAttribute("fill", "none");
-    svg.setAttribute("aria-hidden", "true");
-    for (const spec of paths) {
-      const p = document.createElementNS(SVG_NS, spec.tag || "path");
-      for (const [k, v] of Object.entries(spec)) {
-        if (k !== "tag") p.setAttribute(k, String(v));
-      }
-      svg.appendChild(p);
-    }
-    return svg;
-  }
-
-  const buildCheckIcon = (d) => createSvgIcon(d, [
-    { tag: "circle", cx: "8", cy: "8", r: "6.5", stroke: "currentColor", "stroke-width": "1.4" },
-    { d: "M5.2 8.2L7.1 10.1L10.9 6.1", stroke: "currentColor", "stroke-width": "1.5", "stroke-linecap": "round", "stroke-linejoin": "round" },
-  ], 14);
-
-  const LOCATION_ICON_SHAPES = {
-    SHEET: [{ tag: "rect", x: "2", y: "2.5", width: "12", height: "11", rx: "1.5", stroke: "currentColor", "stroke-width": "1.3" }, { d: "M2 6.5H14M6.5 2.5V13.5", stroke: "currentColor", "stroke-width": "1.2" }],
-    SLIDE: [{ tag: "rect", x: "1.8", y: "3", width: "12.4", height: "9.5", rx: "1.5", stroke: "currentColor", "stroke-width": "1.3" }, { d: "M5 6.5H11M5 9.2H8.8", stroke: "currentColor", "stroke-width": "1.2", "stroke-linecap": "round" }],
-    DEFAULT: [{ tag: "rect", x: "3", y: "2", width: "10", height: "12", rx: "1.5", stroke: "currentColor", "stroke-width": "1.3" }, { d: "M5.2 5.5H10.8M5.2 8H10.8M5.2 10.5H8.5", stroke: "currentColor", "stroke-width": "1.2", "stroke-linecap": "round" }],
-  };
-  const buildLocationIcon = (d, mod) => createSvgIcon(d, LOCATION_ICON_SHAPES[mod] || LOCATION_ICON_SHAPES.DEFAULT, 12);
-
   const TITLE_MAX_CHARS = 40;
   const MAX_INPUT_ROWS = 5;
 
@@ -84,7 +46,6 @@
 
     const byId = (id) => document.getElementById(id);
     let isOpen = false;
-    let panelWidth = DEFAULT_WIDTH;
     let preferredMode = "edit";
     let running = false;
     let activeRunToken = 0;
@@ -92,11 +53,13 @@
     let regenerating = false;
     const streamApi = host.__EASYOFFICE_COPILOT_STREAM__;
     let turnCounter = 0;
-    let dragState = null;
     let moreMenu = null;
     let plusMenu = null;
     let modeMenu = null;
     const messages = [];
+    const resizerControl = host.__EASYOFFICE_COPILOT_THREAD_VIEW__.createResizerControl({
+      document, minWidth: MIN_WIDTH, maxWidth: MAX_WIDTH, defaultWidth: DEFAULT_WIDTH,
+    });
 
     const modelUi = host.__EASYOFFICE_CREATE_COPILOT_MODEL_UI__({
       document,
@@ -151,17 +114,6 @@
 
     function effectiveMode(mod = getActiveModule()) {
       return ASK_ONLY_MODULES.has(mod) ? "ask" : preferredMode;
-    }
-
-    function applyWidthStyle(width) {
-      const shell = byId("eo-copilot-shell");
-      const resizer = byId("copilot-resizer");
-      panelWidth = clampWidth(width);
-      shell?.style.setProperty("--copilot-width", panelWidth + "px");
-      if (resizer) {
-        resizer.setAttribute("aria-valuenow", String(panelWidth));
-        resizer.setAttribute("aria-valuetext", panelWidth + "px");
-      }
     }
 
     function syncSelectionBadge() {
@@ -350,7 +302,7 @@
       renderWelcome();
       if (bodyEl) scrollControl.jumpTo(keepScroll ? scrollTop : bodyEl.scrollHeight || 0);
       scrollControl.sync();
-      turnRail?.refresh?.();
+      panelExtras?.refreshRail();
     }
 
     function syncPanelChrome() {
@@ -364,7 +316,7 @@
         moreMenu?.close();
         plusMenu?.close();
         modeMenu?.close();
-        turnRail?.hide?.();
+        panelExtras?.hideRail();
       }
       if (shell) shell.hidden = !visible;
       if (panel) panel.hidden = !visible;
@@ -372,7 +324,7 @@
         topBtn.hidden = !supported;
         topBtn.setAttribute("aria-pressed", visible ? "true" : "false");
       }
-      applyWidthStyle(panelWidth);
+      resizerControl.apply();
       renderWelcome();
       syncComposerControls();
     }
@@ -406,15 +358,14 @@
     const anchorApi = host.__EASYOFFICE_COPILOT_SESSION_ANCHOR__;
     const sessionAnchor = anchorApi?.createCopilotSessionAnchor?.() || null;
     const usageTracker = anchorApi?.createUsageTracker?.() || null;
-    const turnQueue = host.__EASYOFFICE_COPILOT_QUEUE__?.createCopilotQueue?.({ document, onNotify: (t) => setStatusFeedback?.(t) }) || null;
-    const syncUsageMeter = () => turnQueue?.renderUsageMeter?.(usageTracker?.snapshot?.(), modelUi.getContextWindow?.());
-    const resetSessionExtras = () => { usageTracker?.reset(); turnQueue?.clear?.(); suggestions?.reset?.(); syncUsageMeter(); };
-    let turnRail = null;
-    const suggestions = host.__EASYOFFICE_COPILOT_SUGGESTIONS__?.createCopilotSuggestions?.({
-      document, invokeIpc, isRunning: () => running || regenerating, isConfigured: () => modelUi.isConfigured(),
-      getProviderPayload: () => modelUi.currentProviderPayload(), getHistoryTail: (n) => buildHistoryPayload(n),
-      onAccept: (text) => { const el = byId("copilot-input"); if (!el) return; el.value = text; autoGrowTextarea(el); renderWelcome(); syncComposerControls(); el.focus(); },
+    const panelExtras = host.__EASYOFFICE_COPILOT_QUEUE__?.createCopilotPanelExtras?.({
+      document, invokeIpc, usageTracker, modelUi,
+      isRunning: () => running || regenerating,
+      getHistoryTail: (n) => buildHistoryPayload(n),
+      onAcceptSuggestion: (text) => { const el = byId("copilot-input"); if (!el) return; el.value = text; autoGrowTextarea(el); renderWelcome(); syncComposerControls(); el.focus(); },
+      onNotify: (t) => setStatusFeedback?.(t),
     }) || null;
+    const resetSessionExtras = () => (panelExtras ? panelExtras.resetSession() : usageTracker?.reset());
     const normalizeLocations = (rawList, fallbackMod) => (anchorApi?.normalizeLocations ? anchorApi.normalizeLocations(rawList, fallbackMod) : []);
 
     function buildHistoryPayload(limit = MAX_HISTORY_ITEMS) {
@@ -436,7 +387,7 @@
         return null;
       }
       dismissPreview();
-      suggestions?.cancel?.();
+      panelExtras?.onTurnStart();
       const mod = request.mod || getActiveModule();
       const mode = request.mode || effectiveMode(mod);
       if (anchorApi?.evictAlignedMessages) {
@@ -614,7 +565,7 @@
           sessionAnchor?.setCompactedHistory?.(res.compactedHistory, turn.turnId + "-u");
         }
         usageTracker?.record(res.usage, res.lastContextTokens);
-        syncUsageMeter();
+        panelExtras?.syncUsageMeter();
         const ops = Array.isArray(res?.operations) ? res.operations : [];
         const explicitLocs = normalizeLocations(res?.locations, mod);
         assistantEntry.pending = false;
@@ -637,10 +588,7 @@
           settleTurnClock(assistantEntry);
           renderThread();
           syncComposerControls();
-          const canDrain = !assistantEntry.error && assistantEntry.change?.state !== "pending";
-          const queued = canDrain ? turnQueue?.shift?.() : null;
-          if (queued) void runTurn({ prompt: queued.prompt });
-          else if (!assistantEntry.error && assistantEntry.reply) suggestions?.sync?.(assistantEntry.id);
+          panelExtras?.onTurnSettled(assistantEntry, (prompt) => void runTurn({ prompt }));
         }
       }
     }
@@ -738,8 +686,6 @@
         regenerate: () => regenerateLast(),
         undo: undoTurn,
         locate: (loc) => void copilotActions.locateTarget(loc).then(() => syncSelectionBadge()),
-        locationIcon: (mod) => buildLocationIcon(document, mod),
-        checkIcon: () => buildCheckIcon(document),
         renderReply: renderReplyContent,
         isLastTurn: (msg) => messages.at(-1) === msg,
         isBusy: () => running || regenerating,
@@ -759,7 +705,7 @@
       const prompt = host.__EASYOFFICE_COPILOT_TEXT__.clipUtf8Bytes(String(inputEl?.value || "").trim(), MAX_PROMPT_BYTES);
       if (!prompt) return undefined;
       if (running) {
-        if (turnQueue?.enqueue?.(prompt)) {
+        if (panelExtras?.enqueue(prompt)) {
           if (inputEl) { inputEl.value = ""; autoGrowTextarea(inputEl); }
           renderWelcome();
           syncComposerControls();
@@ -811,7 +757,7 @@
 
     function stopActiveRun() {
       if (!running) return;
-      turnQueue?.clear?.();
+      panelExtras?.onStop();
       // 연출 중이면 쓰던 부분까지 남기고 멈춘다(요청은 이미 끝났다).
       if (copilotActions.isPerforming()) {
         copilotActions.stopPerformance();
@@ -819,7 +765,6 @@
       }
       activeRunToken += 1;
       running = false;
-      suggestions?.cancel?.();
       // The engine closes the model connection; the answer that may still arrive is dropped by the token.
       void Promise.resolve(invokeIpc("run_smart_assistant", JSON.stringify({ action: "copilot_cancel", requestId: activeRequestId }))).catch(() => {});
       const last = messages.at(-1);
@@ -830,41 +775,6 @@
       }
       renderThread();
       syncComposerControls();
-    }
-
-    function bindResizer() {
-      const resizer = byId("copilot-resizer"), shell = byId("eo-copilot-shell");
-      if (!resizer || !shell) return;
-      const KEY_STEP_WIDTH = { ArrowLeft: (s) => panelWidth + s, ArrowRight: (s) => panelWidth - s, Home: () => MIN_WIDTH, End: () => MAX_WIDTH, Enter: () => DEFAULT_WIDTH };
-      const endDrag = (revert) => {
-        if (!dragState) return;
-        const prev = dragState;
-        dragState = null;
-        delete shell.dataset.resizing;
-        if (revert) applyWidthStyle(prev.startWidth);
-        if (resizer.hasPointerCapture?.(prev.pointerId)) resizer.releasePointerCapture?.(prev.pointerId);
-      };
-      resizer.addEventListener("pointerdown", (ev) => {
-        if (ev.isPrimary === false || (ev.button ?? 0) !== 0) return;
-        ev.preventDefault();
-        resizer.focus?.();
-        const pid = ev.pointerId ?? 1;
-        resizer.setPointerCapture?.(pid);
-        dragState = { pointerId: pid, startX: ev.clientX ?? 0, startWidth: panelWidth };
-        shell.dataset.resizing = "true";
-      });
-      resizer.addEventListener("pointermove", (ev) => {
-        if (dragState && (ev.pointerId ?? 1) === dragState.pointerId) applyWidthStyle(dragState.startWidth + (dragState.startX - (ev.clientX ?? 0)));
-      });
-      resizer.addEventListener("pointerup", () => endDrag(false));
-      resizer.addEventListener("pointercancel", () => endDrag(true));
-      resizer.addEventListener("lostpointercapture", () => endDrag(false));
-      resizer.addEventListener("dblclick", () => applyWidthStyle(DEFAULT_WIDTH));
-      resizer.addEventListener("keydown", (ev) => {
-        if (ev.key === "Escape" && dragState) { ev.preventDefault(); endDrag(true); return; }
-        const compute = KEY_STEP_WIDTH[ev.key];
-        if (compute) { ev.preventDefault(); applyWidthStyle(compute(ev.shiftKey ? 40 : 20)); }
-      });
     }
 
     function bind() {
@@ -923,7 +833,7 @@
         autoGrowTextarea(inputEl);
         renderWelcome();
         syncComposerControls();
-        suggestions?.onDraftChanged?.(messages.at(-1)?.id || "");
+        panelExtras?.onDraftChanged(messages.at(-1)?.id || "");
       });
       inputEl?.addEventListener("keydown", (ev) => {
         if (ev.key === "Enter" && !ev.shiftKey) {
@@ -943,12 +853,11 @@
         document.addEventListener(type, () => syncSelectionBadge());
       }
       host.addEventListener?.("resize", () => {
-        applyWidthStyle(panelWidth);
+        resizerControl.apply();
         modelUi.repositionMenu();
       });
-      bindResizer();
-      turnRail = host.__EASYOFFICE_COPILOT_TURN_RAIL__?.createTurnRail?.({ document, bodyEl: byId("copilot-body"), threadEl: byId("copilot-thread"), wrapEl: byId("copilot-body-wrap") }) || null;
-      suggestions?.bind?.();
+      resizerControl.bind();
+      panelExtras?.bind();
       copilotGhost?.bind?.();
       const ghostBtn = byId("btn-copilot-ghost");
       if (ghostBtn && copilotGhost) {

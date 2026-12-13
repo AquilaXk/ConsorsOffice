@@ -328,3 +328,50 @@ fn lp_sensitivity_report_handles_zero_coef_constant_constraint() {
     assert!(rep.constraints[3].binding);
     assert_eq!(rep.constraints[3].shadow_price, Some(0.0));
 }
+
+#[test]
+fn lp_sensitivity_report_handles_degenerate_and_unbounded_perturbed_constraint() {
+    // min x s.t. x >= 0, x <= 0 (binding equality at x=0, shadow price -eps makes x<=-eps infeasible while +eps yields x=0).
+    let wb = book(&[("A1", "0"), ("B1", "=A1"), ("C1", "=A1")]);
+    let p = SolverProblem {
+        objective: cell("B1"),
+        goal: Goal::Min,
+        variables: vec![cell("A1")],
+        constraints: vec![le("C1", 0.0)],
+        method: Method::SimplexLp,
+        assume_non_negative: true,
+        options: SolverOptions::default(),
+        include_report: true,
+    };
+    let outcome = solve(&wb, &p, &AtomicBool::new(false)).unwrap();
+    assert_eq!(outcome.status, SolveStatus::Optimal);
+    let rep = outcome.report.expect("lp report");
+    assert_eq!(rep.constraints.len(), 1);
+    assert!(rep.constraints[0].binding);
+    assert!(
+        rep.constraints[0]
+            .shadow_price
+            .is_some_and(|sp| sp.abs() < 1e-5),
+        "expected finite 0 shadow price, got {:?}",
+        rep.constraints[0].shadow_price
+    );
+
+    // Non-finite linearize probe (formula overflowing at probe point) must not produce a corrupted LP.
+    let overflow_wb = book(&[("A1", "0"), ("B1", "=IF(A1=0,0,IF(A1=1,1e308,1e308*10))")]);
+    let p_overflow = SolverProblem {
+        objective: cell("B1"),
+        goal: Goal::Max,
+        variables: vec![cell("A1")],
+        constraints: vec![le("A1", 1.0)],
+        method: Method::SimplexLp,
+        assume_non_negative: true,
+        options: SolverOptions::default(),
+        include_report: false,
+    };
+    let res = solve(&overflow_wb, &p_overflow, &AtomicBool::new(false));
+    assert!(
+        matches!(res, Ok(ref o) if o.status == SolveStatus::NotLinear)
+            || matches!(res, Err(WhatIfError::Invalid(_))),
+        "overflowing probe must be rejected fail-closed, got {res:?}"
+    );
+}

@@ -180,7 +180,7 @@ impl Tableau {
             if d > PIVOT_TOL {
                 any_row = true;
                 let strict = self.bar_y[i].max(0.0) / d;
-                let relaxed = (self.bar_y[i].max(0.0) + FEAS_TOL) / d;
+                let relaxed = (self.bar_y[i] + FEAS_TOL).max(0.0) / d;
                 if strict < min_ratio {
                     min_ratio = strict;
                 }
@@ -191,9 +191,9 @@ impl Tableau {
                 let ub = self.upper[self.basis[i]];
                 if ub.is_finite() {
                     any_row = true;
-                    let room = (ub - self.bar_y[i]).max(0.0);
-                    let strict = room / (-d);
-                    let relaxed = (room + FEAS_TOL) / (-d);
+                    let room = ub - self.bar_y[i];
+                    let strict = room.max(0.0) / (-d);
+                    let relaxed = (room + FEAS_TOL).max(0.0) / (-d);
                     if strict < min_ratio {
                         min_ratio = strict;
                     }
@@ -254,13 +254,11 @@ impl Tableau {
         })
     }
 
-    fn pivot(&mut self, row: usize, enter: usize, signed_delta: f64, leave_to_upper: bool) {
+    fn apply_pivot_step(&mut self, row: usize, enter: usize, signed_delta: f64) {
         let enter_start = match self.state[enter] {
             VarState::AtUpper => self.upper[enter],
             _ => 0.0,
         };
-        let leave = self.basis[row];
-
         for i in 0..self.m {
             if i == row {
                 continue;
@@ -269,8 +267,12 @@ impl Tableau {
             self.bar_y[i] = clamp_basic(v, self.upper[self.basis[i]]);
         }
         self.bar_y[row] = clamp_basic(enter_start + signed_delta, self.upper[enter]);
-        self.z += self.rc[enter] * signed_delta;
+    }
 
+    fn pivot(&mut self, row: usize, enter: usize, signed_delta: f64, leave_to_upper: bool) {
+        let leave = self.basis[row];
+        self.apply_pivot_step(row, enter, signed_delta);
+        self.z += self.rc[enter] * signed_delta;
         self.gauss_jordan(row, enter);
 
         self.basis[row] = enter;
@@ -286,21 +288,10 @@ impl Tableau {
     /// `bar_y[row]`에 양수 잔차가 남아 있어도 `signed_delta = bar_y[row] / piv`로 진입 변수와 다른 행의
     /// `bar_y[k]`를 함께 갱신해 표 불변식 `A * y = b`를 보존한다.
     pub(super) fn degenerate_swap(&mut self, row: usize, enter: usize) {
-        let enter_start = match self.state[enter] {
-            VarState::AtUpper => self.upper[enter],
-            _ => 0.0,
-        };
         let piv = self.data[row * self.cols + enter];
         let signed_delta = self.bar_y[row] / piv;
         let leave = self.basis[row];
-        for i in 0..self.m {
-            if i == row {
-                continue;
-            }
-            let v = self.bar_y[i] - self.data[i * self.cols + enter] * signed_delta;
-            self.bar_y[i] = clamp_basic(v, self.upper[self.basis[i]]);
-        }
-        self.bar_y[row] = clamp_basic(enter_start + signed_delta, self.upper[enter]);
+        self.apply_pivot_step(row, enter, signed_delta);
         self.gauss_jordan(row, enter);
         self.basis[row] = enter;
         self.state[enter] = VarState::Basic(row);
@@ -403,5 +394,39 @@ mod tests {
         let err1 = (y[1] + 4.0 * y[0] - 10.0).abs();
         assert!(err0 < 1e-12, "row 0 residual broken: y={y:?} err0={err0}");
         assert!(err1 < 1e-12, "row 1 residual broken: y={y:?} err1={err1}");
+    }
+
+    #[test]
+    fn harris_ratio_test_caps_cumulative_negative_drift_at_feas_tol() {
+        // 행 0: 이미 bar_y[0] = -0.9 * FEAS_TOL 로 음수 경계 근처, d_0 = 1.0 -> 여유는 0.1 * FEAS_TOL 뿐이다.
+        // 행 1: bar_y[1] = 0.8 * FEAS_TOL, d_1 = 2.0 (더 큰 피벗, strict = 0.4 * FEAS_TOL).
+        // Harris 2단계가 bar_y[0] 음수 잔차를 보존해 harris_cap = 0.1 * FEAS_TOL 로 제한해야 하며,
+        // 그렇지 않으면 행 1을 골라 bar_y[0]가 -1.3 * FEAS_TOL(< -FEAS_TOL)로 밀린다.
+        let mut tab = Tableau::new(
+            2,
+            3,
+            vec![f64::INFINITY; 3],
+            vec![1, 2],
+            vec![-0.9 * FEAS_TOL, 0.8 * FEAS_TOL],
+        );
+        tab.set(0, 0, 1.0);
+        tab.set(0, 1, 1.0);
+        tab.set(1, 0, 2.0);
+        tab.set(1, 2, 1.0);
+        let step = tab.ratio_test(0, 1.0, false).expect("bounded step");
+        match step {
+            PivotStep::Exchange { row, delta, .. } => {
+                assert_eq!(
+                    row, 0,
+                    "must pick row 0 to avoid pushing bar_y[0] below -FEAS_TOL"
+                );
+                assert!(
+                    tab.bar_y[0] - delta >= -FEAS_TOL - ZERO_TOL,
+                    "drift exceeded -FEAS_TOL: {}",
+                    tab.bar_y[0] - delta
+                );
+            }
+            other => panic!("expected exchange on row 0, got {other:?}"),
+        }
     }
 }

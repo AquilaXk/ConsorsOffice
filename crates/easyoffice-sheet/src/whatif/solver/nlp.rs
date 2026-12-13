@@ -353,4 +353,56 @@ mod tests {
             res.x
         );
     }
+
+    #[test]
+    fn limit_reached_with_include_report_caps_points_and_keeps_consistent_report() {
+        use super::super::model::Model;
+        use super::super::{Goal, Method, SolveStatus, SolverOptions, SolverProblem};
+        use crate::whatif::CellAddr;
+        use crate::WorkbookEngine;
+        use std::sync::atomic::AtomicBool;
+
+        let mut wb = WorkbookEngine::new();
+        wb.add_sheet("S");
+        wb.set_cell("S", "A1", "500").unwrap();
+        wb.set_cell("S", "A2", "0.005").unwrap();
+        wb.set_cell("S", "B1", "=(A1-1000)^2+(1000*A2-1)^2")
+            .unwrap();
+        let problem = SolverProblem {
+            objective: CellAddr::new("S", 0, 1).unwrap(),
+            goal: Goal::Min,
+            variables: vec![
+                CellAddr::new("S", 0, 0).unwrap(),
+                CellAddr::new("S", 1, 0).unwrap(),
+            ],
+            constraints: vec![],
+            method: Method::Grg,
+            assume_non_negative: true,
+            options: SolverOptions {
+                max_iterations: 1,
+                auto_scaling: true,
+                ..SolverOptions::default()
+            },
+            include_report: true,
+        };
+        let cancel = AtomicBool::new(false);
+        let mut model = Model::build(&wb, &problem, &cancel).unwrap();
+        let out = super::solve(&mut model, &problem).unwrap();
+        assert_eq!(out.status, SolveStatus::LimitReached);
+        assert!(
+            out.points <= 20,
+            "max_iterations=1 with include_report must not exceed max_points=20, got {}",
+            out.points
+        );
+        let rep = out
+            .report
+            .expect("LimitReached with include_report builds report");
+        let expected_init = (500.0 - 1000.0_f64).powi(2) + (1000.0 * 0.005 - 1.0_f64).powi(2);
+        assert!(
+            (rep.initial_objective - expected_init).abs() < 1e-6,
+            "initial_objective mismatch: {}",
+            rep.initial_objective
+        );
+        assert_eq!(Some(rep.final_objective), out.objective);
+    }
 }

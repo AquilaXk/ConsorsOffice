@@ -156,7 +156,7 @@ export const sheetPd470Steps = [
   }],
 
   ["콤보 차트 동적 커스텀 셀렉트·시나리오 병합 시트 목록 교체: live WebKit UI & layout (PD-476)", async (page) => {
-    // 1. Combo chart dynamic <select> wrapped in .custom-select, Spectrum S layout clean, interactive click switch
+    // 1. Combo chart dynamic <select> wrapped in .custom-select, compact layout clean, interactive click switch
     for (const [ref, val] of [["A1", "월"], ["B1", "매출"], ["C1", "이익"], ["D1", "성장률"], ["A2", "1월"], ["B2", "100"], ["C2", "40"], ["D2", "10"], ["A3", "2월"], ["B3", "150"], ["C3", "60"], ["D3", "15"]]) {
       await typeCell(page, ref, val);
     }

@@ -151,23 +151,7 @@ pub(super) fn minimize_with_payload<E, P: Clone>(
         u[j] = step;
         match eval_u(&u) {
             Ok(p) => sim.push(p),
-            Err(EvalError::Cancelled) => {
-                let best = best_vertex(&sim, 10.0);
-                return Ok(NlpResult {
-                    status: NlpStatus::Cancelled,
-                    x: best.world.clone(),
-                    payload: Some(best.payload.clone()),
-                });
-            }
-            Err(EvalError::Limit) => {
-                let best = best_vertex(&sim, 10.0);
-                return Ok(NlpResult {
-                    status: NlpStatus::LimitReached,
-                    x: best.world.clone(),
-                    payload: Some(best.payload.clone()),
-                });
-            }
-            Err(EvalError::Other(e)) => return Err(e),
+            Err(err) => return finish_eval_err(err, best_vertex(&sim, 10.0)),
         }
     }
 
@@ -200,21 +184,7 @@ pub(super) fn minimize_with_payload<E, P: Clone>(
                         payload: Some(sim[n].payload.clone()),
                     });
                 }
-                Err(EvalError::Cancelled) => {
-                    return Ok(NlpResult {
-                        status: NlpStatus::Cancelled,
-                        x: sim[n].world.clone(),
-                        payload: Some(sim[n].payload.clone()),
-                    });
-                }
-                Err(EvalError::Limit) => {
-                    return Ok(NlpResult {
-                        status: NlpStatus::LimitReached,
-                        x: sim[n].world.clone(),
-                        payload: Some(sim[n].payload.clone()),
-                    });
-                }
-                Err(EvalError::Other(e)) => return Err(e),
+                Err(err) => return finish_eval_err(err, &sim[n]),
             }
         };
 
@@ -255,7 +225,6 @@ pub(super) fn minimize_with_payload<E, P: Clone>(
         let pred_red = -(pred_df + mu * (pred_viol - sim[n].violation));
 
         let mut try_shrink = false;
-        let mut improved = false;
 
         if d_norm >= 0.25 * rho && pred_red > EPS * (1.0 + sim[n].f.abs()) {
             let mut u_new = sim[n].u.clone();
@@ -264,21 +233,7 @@ pub(super) fn minimize_with_payload<E, P: Clone>(
             }
             let cand = match eval_u(&u_new) {
                 Ok(p) => p,
-                Err(EvalError::Cancelled) => {
-                    return Ok(NlpResult {
-                        status: NlpStatus::Cancelled,
-                        x: sim[n].world.clone(),
-                        payload: Some(sim[n].payload.clone()),
-                    });
-                }
-                Err(EvalError::Limit) => {
-                    return Ok(NlpResult {
-                        status: NlpStatus::LimitReached,
-                        x: sim[n].world.clone(),
-                        payload: Some(sim[n].payload.clone()),
-                    });
-                }
-                Err(EvalError::Other(e)) => return Err(e),
+                Err(err) => return finish_eval_err(err, &sim[n]),
             };
 
             let old_merit = merit(&sim[n], mu);
@@ -303,7 +258,6 @@ pub(super) fn minimize_with_payload<E, P: Clone>(
             }
 
             if actual_red > 0.0 {
-                improved = true;
                 let idx = replace_idx.unwrap_or(0);
                 sim[idx] = sim[n].clone();
                 sim[n] = cand;
@@ -324,7 +278,7 @@ pub(super) fn minimize_with_payload<E, P: Clone>(
             try_shrink = true;
         }
 
-        if !improved || try_shrink {
+        if try_shrink {
             if let Some((worst_j, geom_dir)) = geometry_step(&sim, &b_mat, rho) {
                 let mut u_pos = sim[n].u.clone();
                 for i in 0..n {
@@ -332,21 +286,7 @@ pub(super) fn minimize_with_payload<E, P: Clone>(
                 }
                 let cand = match eval_u(&u_pos) {
                     Ok(p) => p,
-                    Err(EvalError::Cancelled) => {
-                        return Ok(NlpResult {
-                            status: NlpStatus::Cancelled,
-                            x: sim[n].world.clone(),
-                            payload: Some(sim[n].payload.clone()),
-                        });
-                    }
-                    Err(EvalError::Limit) => {
-                        return Ok(NlpResult {
-                            status: NlpStatus::LimitReached,
-                            x: sim[n].world.clone(),
-                            payload: Some(sim[n].payload.clone()),
-                        });
-                    }
-                    Err(EvalError::Other(e)) => return Err(e),
+                    Err(err) => return finish_eval_err(err, &sim[n]),
                 };
                 if merit(&cand, mu) < merit(&sim[n], mu) {
                     sim[worst_j] = sim[n].clone();
@@ -387,6 +327,22 @@ struct PointEval<P> {
     c: Vec<f64>,
     violation: f64,
     payload: P,
+}
+
+fn finish_eval_err<E, P: Clone>(err: EvalError<E>, best: &PointEval<P>) -> Result<NlpResult<P>, E> {
+    match err {
+        EvalError::Cancelled => Ok(NlpResult {
+            status: NlpStatus::Cancelled,
+            x: best.world.clone(),
+            payload: Some(best.payload.clone()),
+        }),
+        EvalError::Limit => Ok(NlpResult {
+            status: NlpStatus::LimitReached,
+            x: best.world.clone(),
+            payload: Some(best.payload.clone()),
+        }),
+        EvalError::Other(e) => Err(e),
+    }
 }
 
 fn max_violation(c: &[f64]) -> f64 {

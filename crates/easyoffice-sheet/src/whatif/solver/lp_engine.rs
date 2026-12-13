@@ -250,8 +250,11 @@ impl LpProblem {
     }
 
     /// 가장 분수부가 큰(0.5에 가까운) 정수·이진 변수를 선택한다. 모두 정수면 `None`.
+    /// 모든 정수 변수가 `INT_TOL` 안에 들더라도 반올림한 벡터가 제약·경계를 위반하면
+    /// `ZERO_TOL`보다 큰 분수부를 가진 변수를 분기 대상으로 반환한다.
     fn pick_branch_var(&self, values: &[f64], bounds: &[(f64, f64)]) -> Option<(usize, f64)> {
         let mut best: Option<(usize, f64, f64)> = None;
+        let mut fallback: Option<(usize, f64, f64)> = None;
         for (i, ((&val, &kind), &(lo, hi))) in
             values.iter().zip(&self.kinds).zip(bounds).enumerate()
         {
@@ -264,13 +267,35 @@ impl LpProblem {
             let clamped = val.clamp(lo, hi);
             let frac = (clamped - clamped.round()).abs();
             if frac > INT_TOL {
-                let score = frac;
-                if best.is_none_or(|(_, _, prev)| score > prev + ZERO_TOL) {
-                    best = Some((i, clamped, score));
+                if best.is_none_or(|(_, _, prev)| frac > prev + ZERO_TOL) {
+                    best = Some((i, clamped, frac));
                 }
+            } else if frac > ZERO_TOL && fallback.is_none_or(|(_, _, prev)| frac > prev + ZERO_TOL)
+            {
+                fallback = Some((i, clamped, frac));
             }
         }
-        best.map(|(i, v, _)| (i, v))
+        if let Some((i, v, _)) = best {
+            return Some((i, v));
+        }
+        if let Some((i, v, _)) = fallback {
+            let rounded: Vec<f64> = values
+                .iter()
+                .zip(&self.kinds)
+                .zip(bounds)
+                .map(|((&val, &kind), &(lo, hi))| {
+                    if matches!(kind, VarKind::Continuous) {
+                        val
+                    } else {
+                        val.clamp(lo, hi).round()
+                    }
+                })
+                .collect();
+            if !self.check_feasible(&rounded, bounds) {
+                return Some((i, v));
+            }
+        }
+        None
     }
 
     fn solve_relaxation(
@@ -472,9 +497,14 @@ impl LpProblem {
             }
             // 기저에 남은 인공 변수를 구조/여유 변수로 밀어낸다.
             // 양수 잔차 bar_y[i]가 남아 있으면 진입 변수와 다른 모든 행이 경계 [0, upper] 안에 머무는 열을 우선한다.
+            // 그런 열이 없으면 이미 Phase 1 허용 오차 안인 잔차를 0으로 내린 뒤 최대 피벗 열로 교체해
+            // Phase 2 원시 실행 가능성(0 <= bar_y <= upper)을 보존한다.
             for i in 0..m {
                 if tab.basis[i] >= first_art {
-                    if let Some(col) = pick_artificial_pivot(&tab, i, first_art) {
+                    if let Some((col, preserves_all)) = pick_artificial_pivot(&tab, i, first_art) {
+                        if !preserves_all {
+                            tab.bar_y[i] = 0.0;
+                        }
                         tab.degenerate_swap(i, col);
                     } else {
                         // 종속된 0=0 행: 인공 변수를 0에 잠근다.
@@ -606,13 +636,12 @@ fn prune_tol(best_obj: f64) -> f64 {
     OPT_TOL * best_obj.abs() + ZERO_TOL
 }
 
-/// Phase 1 후 기저에 남은 인공 변수 행 `row`를 대체할 비인공 피벗 열을 고른다.
-/// 우선순위: (1) 진입 변수와 다른 모든 행의 `bar_y[k]`가 `[0, upper]` 안에 남는 열 중 최대 `|piv|`,
-/// (2) 진입 변수만 `[0, upper]` 안에 남는 열 중 최대 `|piv|`, (3) 그 외 최대 `|piv|`.
-fn pick_artificial_pivot(tab: &Tableau, row: usize, first_art: usize) -> Option<usize> {
+/// Phase 1 후 기저에 남은 인공 변수 행 `row`를 대체할 비인공 피벗 열과 전 행 경계 보존 여부를 고른다.
+/// 우선순위: (1) 진입 변수와 다른 모든 행의 `bar_y[k]`가 `[0, upper]` 안에 남는 열 중 최대 `|piv|` (`true`),
+/// (2) 그런 열이 없으면 최대 `|piv|` (`false`, 호출 측이 잔차를 0으로 내린 뒤 교체).
+fn pick_artificial_pivot(tab: &Tableau, row: usize, first_art: usize) -> Option<(usize, bool)> {
     let m = tab.basis.len();
     let mut best_all: Option<(usize, f64)> = None;
-    let mut best_enter: Option<(usize, f64)> = None;
     let mut best_any: Option<(usize, f64)> = None;
     for j in 0..first_art {
         if matches!(tab.state[j], VarState::Basic(_) | VarState::Locked) {
@@ -635,9 +664,6 @@ fn pick_artificial_pivot(tab: &Tableau, row: usize, first_art: usize) -> Option<
         if next_val < -FEAS_TOL || next_val > tab.upper[j] + FEAS_TOL {
             continue;
         }
-        if best_enter.is_none_or(|(_, prev)| mag > prev) {
-            best_enter = Some((j, mag));
-        }
         let all_rows_ok = (0..m).all(|k| {
             if k == row {
                 return true;
@@ -649,7 +675,11 @@ fn pick_artificial_pivot(tab: &Tableau, row: usize, first_art: usize) -> Option<
             best_all = Some((j, mag));
         }
     }
-    best_all.or(best_enter).or(best_any).map(|(col, _)| col)
+    if let Some((col, _)) = best_all {
+        Some((col, true))
+    } else {
+        best_any.map(|(col, _)| (col, false))
+    }
 }
 
 fn push_children(
@@ -752,8 +782,47 @@ mod tests {
         tab.set(1, 0, 1000.0);
         tab.set(1, 2, 1.0);
 
-        assert_eq!(pick_artificial_pivot(&tab, 0, 3), Some(1));
+        assert_eq!(pick_artificial_pivot(&tab, 0, 3), Some((1, true)));
         tab.degenerate_swap(0, 1);
         assert!(tab.bar_y[0] >= -FEAS_TOL && tab.bar_y[1] >= -FEAS_TOL);
+
+        // 모든 비인공 열이 음수 피벗뿐이어서 잔차를 그대로 넘기면 y0 < -FEAS_TOL 이 되는 경우:
+        // preserves_all == false 를 반환해 호출 측이 잔차를 0으로 내린 뒤 안전하게 교체한다.
+        let mut neg_tab = Tableau::new(1, 2, vec![f64::INFINITY; 2], vec![1], vec![5e-4]);
+        neg_tab.set(0, 0, -1.0);
+        neg_tab.set(0, 1, 1.0);
+        let Some((col, preserves_all)) = pick_artificial_pivot(&neg_tab, 0, 1) else {
+            panic!("expected fallback pivot column");
+        };
+        assert_eq!(col, 0);
+        assert!(!preserves_all);
+        neg_tab.bar_y[0] = 0.0;
+        neg_tab.degenerate_swap(0, col);
+        assert!(
+            neg_tab.bar_y[0] >= -FEAS_TOL,
+            "fallback swap must preserve primal feasibility: {}",
+            neg_tab.bar_y[0]
+        );
+    }
+
+    #[test]
+    fn milp_branches_when_rounded_near_integer_violates_scaled_constraint() {
+        // max x + 0.01*y s.t. 10000*x - 10000*y <= 0, y <= 0.9999995, x>=0 정수, y>=0 연속.
+        // 루트 완화는 x = 0.9999995(frac = 5e-7 <= INT_TOL)이지만, x=1로 반올림하면 제약이 0.005 위반된다.
+        // 따라서 x를 분기해 실행 가능한 최적 정수해 (0, 0.9999995)를 반환해야 한다.
+        let mut p = LpProblem::new(Direction::Maximize);
+        let x = p.add_integer_var(1.0, (0.0, f64::INFINITY));
+        let y = p.add_var(0.01, (0.0, f64::INFINITY));
+        p.add_constraint(vec![(x, 10_000.0), (y, -10_000.0)], CmpOp::Le, 0.0);
+        p.add_constraint(vec![(y, 1.0)], CmpOp::Le, 0.999_999_5);
+
+        let (LpOutcome::Optimal(sol), false) = p.solve_chunked(100, 1_000, |_| false).unwrap()
+        else {
+            panic!("expected optimal MILP solution");
+        };
+        assert!(
+            sol[0].abs() < 1e-6 && (sol[1] - 0.999_999_5).abs() < 1e-6,
+            "expected (0, 0.9999995), got {sol:?}"
+        );
     }
 }

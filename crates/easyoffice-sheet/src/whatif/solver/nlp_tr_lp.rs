@@ -169,10 +169,11 @@ fn minimize_linear_on_ball(
         let d_norm = norm2(&d);
         let on_sphere = d_norm >= rho - 1e-8 * rho;
         let d_perp_norm = norm2(&d_perp);
+        let pn_raw = norm2(&p);
         let mut tangent_mode = false;
         if on_sphere && d_perp_norm <= 1e-10 * rho {
             p.fill(0.0);
-        } else if on_sphere && dot(&p, &d_perp) > 0.0 {
+        } else if on_sphere && dot(&p, &d_perp) >= -1e-9 * rho * pn_raw {
             let coef = dot(&p, &d_perp) / (d_perp_norm * d_perp_norm);
             for i in 0..n {
                 p[i] -= coef * d_perp[i];
@@ -183,7 +184,13 @@ fn minimize_linear_on_ball(
         let pn = norm2(&p);
         if pn <= 1e-9 * gn {
             let drop = if on_sphere && d_perp_norm <= 1e-10 * rho {
-                most_negative_multiplier_degenerate_sphere(a_rows, &active, g, &d)
+                most_negative_multiplier_degenerate_sphere(
+                    a_rows,
+                    &active,
+                    g,
+                    &d,
+                    pn_raw > 1e-9 * gn,
+                )
             } else {
                 let mut rhs = g.to_vec();
                 if on_sphere {
@@ -415,11 +422,14 @@ fn most_negative_multiplier(a_rows: &[Vec<f64>], active: &[usize], rhs: &[f64]) 
 /// `d`가 구 경계 위이고 활성 제약 공간 `span(A)` 안에 놓여 `d_perp = 0`인 퇴화 경우의 KKT 승수 검사.
 /// `d = A^T alpha`와 `g + mu_ball * d = A^T (lambda_0 + mu_ball * alpha)`에서 모든 `alpha_i > 0`
 /// 성분을 비음으로 만드는 최소 `mu_req >= 0`를 택해 구 안쪽(`alpha_j <= 0`)으로 내려가는 제약만 해제한다.
+/// 또한 `span(A)` 직교 방향 하강 성분(`has_perp_descent`)이 남아 있으면 `alpha_j < 0`인 구 안쪽 제약을
+/// 해제해 직교 대원 호 이동을 연다.
 fn most_negative_multiplier_degenerate_sphere(
     a_rows: &[Vec<f64>],
     active: &[usize],
     g: &[f64],
     d: &[f64],
+    has_perp_descent: bool,
 ) -> Option<usize> {
     let k = active.len();
     if k == 0 {
@@ -451,7 +461,19 @@ fn most_negative_multiplier_degenerate_sphere(
             worst = Some((pos, lam));
         }
     }
-    worst.map(|(pos, _)| pos)
+    if let Some((pos, _)) = worst {
+        return Some(pos);
+    }
+    if has_perp_descent {
+        let mut inward: Option<(usize, f64)> = None;
+        for (pos, &a) in alpha.iter().enumerate() {
+            if a < -1e-10 && inward.is_none_or(|(_, prev)| a < prev) {
+                inward = Some((pos, a));
+            }
+        }
+        return inward.map(|(pos, _)| pos);
+    }
+    None
 }
 
 fn ball_step_limit(d: &[f64], unit_dir: &[f64], rho: f64) -> f64 {
@@ -659,7 +681,7 @@ mod tests {
         // 1) a_0=(1,0), d=(1,0), g=(-1,-1): 구 바깥 방향 제약만 활성이므로 해제 금지(None).
         let a1 = vec![vec![1.0, 0.0]];
         assert_eq!(
-            most_negative_multiplier_degenerate_sphere(&a1, &[0], &[-1.0, -1.0], &[1.0, 0.0]),
+            most_negative_multiplier_degenerate_sphere(&a1, &[0], &[-1.0, -1.0], &[1.0, 0.0], true,),
             None
         );
         // 2) a_0=(1,0,0), a_1=(0,1,0), d=(0.6,-0.8,0), g=(-1,-1,0):
@@ -671,8 +693,40 @@ mod tests {
                 &[0, 1],
                 &[-1.0, -1.0, 0.0],
                 &[0.6, -0.8, 0.0],
+                false,
             ),
             Some(1)
+        );
+        // 3) a_0=(1,0,0), a_1=(0,-1,0), d=(0.6,0.8,0), g=(0,0,-1):
+        // lambda0=[0,0]이지만 직교 하강 방향 g_perp=(0,0,-1)이 존재하고 a_1이 구 안쪽(alpha_1=-0.8)이므로
+        // a_1(pos=1)을 해제해 구 경계 호 이동을 열어야 한다.
+        let a3 = vec![vec![1.0, 0.0, 0.0], vec![0.0, -1.0, 0.0]];
+        assert_eq!(
+            most_negative_multiplier_degenerate_sphere(
+                &a3,
+                &[0, 1],
+                &[0.0, 0.0, -1.0],
+                &[0.6, 0.8, 0.0],
+                true,
+            ),
+            Some(1)
+        );
+    }
+
+    #[test]
+    fn tangent_step_on_sphere_moves_when_gradient_is_orthogonal_to_d() {
+        // rho=1, d=(1, 0) 구 경계, 제약 d_x <= 1, g=(0, -1): dot(p, d_perp) = 0 이어도
+        // 대원 호를 따라 (0, 1)로 이동해 g^T d = -1 을 달성해야 한다.
+        let d = minimize_linear_on_ball(
+            &[0.0, -1.0],
+            &[vec![-1.0, 0.0]],
+            &[1.0],
+            vec![1.0, 0.0],
+            1.0,
+        );
+        assert!(
+            d[0].abs() < 1e-6 && (d[1] - 1.0).abs() < 1e-6,
+            "expected (0, 1), got {d:?}"
         );
     }
 }

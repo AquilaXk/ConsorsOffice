@@ -264,7 +264,11 @@ fn linearize(model: &mut Model<'_>) -> Result<Option<Linear>, WhatIfError> {
         for (k, actual) in out.iter().enumerate() {
             let predicted = lin.constant[k] + (0..n).map(|i| lin.coef[i][k] * x[i]).sum::<f64>();
             let scale = 1.0 + predicted.abs().max(actual.abs());
-            if !actual.is_finite() || (actual - predicted).abs() > LINEAR_TOL * scale {
+            if !actual.is_finite()
+                || !predicted.is_finite()
+                || !scale.is_finite()
+                || (actual - predicted).abs() > LINEAR_TOL * scale
+            {
                 return Ok(None);
             }
         }

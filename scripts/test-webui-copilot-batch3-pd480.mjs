@@ -317,6 +317,7 @@ test("compactedHistory persists across turns, truncated flag notifies user, and 
   releaseErrTurn.reject(new Error("HTTP 401: invalid_api_key"));
   await flushAsyncTurns(16);
   assert.equal(runNo, 6, "queued item must not fire automatically after an error turn");
+  assert.equal(document.getElementById("copilot-queue-row").querySelectorAll(".eo-copilot-queue-item").length, 0, "queue clears after an error turn to avoid FIFO inversion");
 });
 
 test("queued prompt drains automatically once a pending edit preview is rejected", async () => {
@@ -482,4 +483,33 @@ test("turn rail destroy removes DOM nodes and panel reset hides open preview pop
   assert.equal(wrap.querySelector(".eo-copilot-turn-rail"), null, "destroy removes rail element");
   assert.equal(wrap.querySelector(".eo-copilot-turn-preview"), null, "destroy removes preview element");
   assert.equal(wrap.classList.contains("has-turn-rail"), false, "destroy clears has-turn-rail class");
+});
+
+test("next-question prediction bounds oversized >16 KiB history tail before IPC", async () => {
+  const suggestPayloads = [];
+  const bigReply = "가".repeat(4000); // ~12 KiB per reply
+  const { document, send } = await openPanel({
+    run: () => ({ status: "ok", mode: "ask", reply: bigReply, operations: [], locations: [] }),
+    suggest: (req) => {
+      suggestPayloads.push(req);
+      return { status: "ok", suggestion: "요약본을 표로 만들어 줄래요?" };
+    },
+  });
+
+  const toggle = document.getElementById("copilot-next-question-toggle");
+  toggle.checked = true;
+  toggle.dispatchEvent({ type: "change", target: toggle });
+
+  await send("첫 번째 긴 요청 " + "나".repeat(3000));
+  await send("두 번째 긴 요청 " + "다".repeat(3000));
+
+  const start = Date.now();
+  while (suggestPayloads.length === 0 && Date.now() - start < 2000) {
+    await new Promise((r) => setTimeout(r, 15));
+    await flushAsyncTurns(4);
+  }
+  assert.ok(suggestPayloads.length >= 1, "suggest IPC invoked");
+  const lastHist = suggestPayloads.at(-1).history || [];
+  const totalBytes = lastHist.reduce((acc, h) => acc + new TextEncoder().encode(String(h.text || "")).byteLength, 0);
+  assert.ok(totalBytes > 0 && totalBytes <= 12 * 1024, `expected bounded suggest history <= 12 KiB, got ${totalBytes}`);
 });

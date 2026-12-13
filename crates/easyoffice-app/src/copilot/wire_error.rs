@@ -776,10 +776,16 @@ fn decode_chunked_best_effort(raw: &[u8], cap: usize) -> Vec<u8> {
         let avail = raw.len().saturating_sub(pos);
         let take = size.min(avail).min(cap - out.len());
         out.extend_from_slice(&raw[pos..pos + take]);
-        if avail < size + 2 {
+        let Some(step) = size.checked_add(2) else {
+            break;
+        };
+        if avail < step {
             break;
         }
-        pos += size + 2;
+        let Some(next_pos) = pos.checked_add(step) else {
+            break;
+        };
+        pos = next_pos;
     }
     if out.is_empty() && !raw.is_empty() {
         out.extend_from_slice(&raw[..raw.len().min(cap)]);
@@ -910,6 +916,23 @@ mod tests {
         assert_eq!(
             extract_error_code(nested_quota).as_deref(),
             Some("insufficient_quota")
+        );
+    }
+
+    #[test]
+    fn non_2xx_chunked_usize_max_and_max_minus_one_fail_closed_without_overflow() {
+        let max_minus_one = format!("{:x}\r\nX", usize::MAX - 1);
+        assert!(chunked_has_complete_terminator(max_minus_one.as_bytes()));
+        assert_eq!(
+            decode_chunked_best_effort(max_minus_one.as_bytes(), MAX_ERROR_BODY_BYTES),
+            b"X"
+        );
+
+        let max_val = format!("{:x}\r\nY", usize::MAX);
+        assert!(chunked_has_complete_terminator(max_val.as_bytes()));
+        assert_eq!(
+            decode_chunked_best_effort(max_val.as_bytes(), MAX_ERROR_BODY_BYTES),
+            b"Y"
         );
     }
 }

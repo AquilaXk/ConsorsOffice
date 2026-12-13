@@ -44,8 +44,8 @@ fn fold_for_tag(c: char) -> char {
     ascii.to_ascii_lowercase()
 }
 
-/// 문맥 데이터 안의 `<document_context`·`</document_context`를 `<`만 `&lt;`로 바꿔 구분 태그를 닫지 못하게 한다.
-pub fn escape_context_text(text: &str) -> Cow<'_, str> {
+/// 지정 태그(`<tag`·`</tag`)의 여는 꺾쇠만 `&lt;`로 바꿔 구분 태그를 닫지 못하게 한다.
+pub(crate) fn escape_xml_tag<'a>(text: &'a str, tag_lower: &str) -> Cow<'a, str> {
     if !text
         .chars()
         .any(|c| matches!(c, '<' | '\u{FF1C}' | '\u{FE64}'))
@@ -67,8 +67,8 @@ pub fn escape_context_text(text: &str) -> Cow<'_, str> {
             name += 1;
         }
         let matches_tag = folded
-            .get(name..name + CONTEXT_TAG.len())
-            .is_some_and(|run| run.iter().map(|&(_, c)| c).eq(CONTEXT_TAG.chars()));
+            .get(name..name + tag_lower.len())
+            .is_some_and(|run| run.iter().map(|&(_, c)| c).eq(tag_lower.chars()));
         if matches_tag {
             opens.push(at);
         }
@@ -85,6 +85,11 @@ pub fn escape_context_text(text: &str) -> Cow<'_, str> {
     }
     out.push_str(&text[copied..]);
     Cow::Owned(out)
+}
+
+/// 문맥 데이터 안의 `<document_context`·`</document_context`를 `<`만 `&lt;`로 바꿔 구분 태그를 닫지 못하게 한다.
+pub fn escape_context_text(text: &str) -> Cow<'_, str> {
+    escape_xml_tag(text, CONTEXT_TAG)
 }
 
 fn is_cjk_char(c: char) -> bool {

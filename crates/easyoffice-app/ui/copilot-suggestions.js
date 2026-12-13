@@ -8,6 +8,31 @@
   const STORAGE_KEY = "easyoffice.copilot.next-question";
   const DEBOUNCE_MS = 250;
   const MAX_HISTORY_TAIL = 4;
+  // Keep well under backend MAX_SUGGEST_TOTAL_BYTES (16 KiB) so long turns never fail silently.
+  const MAX_SUGGEST_HISTORY_BYTES = 12 * 1024;
+  const MAX_SUGGEST_ITEM_BYTES = 3 * 1024;
+
+  function boundSuggestHistory(rawHistory) {
+    if (!Array.isArray(rawHistory) || rawHistory.length === 0) return [];
+    const textApi = host.__EASYOFFICE_COPILOT_TEXT__;
+    const byteLen = (s) => (typeof textApi?.utf8ByteLength === "function" ? textApi.utf8ByteLength(s) : s.length * 3);
+    const clip = (s, cap) => (typeof textApi?.clipUtf8Bytes === "function" ? textApi.clipUtf8Bytes(s, cap) : s.slice(0, cap));
+    const bounded = [];
+    let used = 0;
+    for (let i = rawHistory.length - 1; i >= 0 && bounded.length < MAX_HISTORY_TAIL; i -= 1) {
+      const entry = rawHistory[i];
+      const text = String(entry?.text || "").trim();
+      if (!text) continue;
+      const remain = MAX_SUGGEST_HISTORY_BYTES - used;
+      if (remain < 64) break;
+      const clipped = clip(text, Math.min(MAX_SUGGEST_ITEM_BYTES, remain));
+      const b = byteLen(clipped);
+      if (b <= 0 || used + b > MAX_SUGGEST_HISTORY_BYTES) break;
+      used += b;
+      bounded.push({ role: entry?.role === "assistant" ? "assistant" : "user", text: clipped });
+    }
+    return bounded.reverse();
+  }
 
   function readEnabled(storage) {
     try {
@@ -90,7 +115,7 @@
       const runFetch = async () => {
         item.timer = null;
         if (!enabled || item !== job || item.dismissed || isRunning?.() || !isEmpty()) return;
-        const history = getHistoryTail?.(MAX_HISTORY_TAIL) || [];
+        const history = boundSuggestHistory(getHistoryTail?.(MAX_HISTORY_TAIL) || []);
         if (history.length === 0) return;
         const provider = getProviderPayload?.();
         if (!provider?.kind || !provider?.model) return;

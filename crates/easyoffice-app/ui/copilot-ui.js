@@ -605,6 +605,7 @@
       if (!freshOk) {
         change.state = "stale";
         setStatusFeedback?.("문서가 바뀌어 적용할 수 없습니다");
+        panelExtras?.clearQueue?.();
         renderThread();
         return;
       }
@@ -630,6 +631,7 @@
         renderThread();
         syncComposerControls();
         if (shouldDrain && !msg.error) panelExtras?.drainQueued((prompt) => void runTurn({ prompt }));
+        else if (msg.error) panelExtras?.clearQueue?.();
       }
     }
 

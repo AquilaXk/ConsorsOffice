@@ -250,3 +250,47 @@ test("overflow compaction with empty priorHistory compacts loopSteps instead of 
   const recoveredBytes = new TextEncoder().encode(JSON.stringify(seenRuns[2].loopSteps)).byteLength;
   assert.ok(recoveredBytes < overflowBytes, `loopSteps must shrink: ${recoveredBytes} < ${overflowBytes}`);
 });
+
+test("runOverflowCompaction reports compaction requestId to onActiveRequestId for Stop cancellation", async () => {
+  const { host } = loadBatch2Env();
+  const activeIds = [];
+  let compactCalls = 0;
+  let runCalls = 0;
+  const loop = host.__EASYOFFICE_CREATE_COPILOT_AGENT_LOOP__({
+    invokeIpc: async (_cmd, raw) => {
+      const p = JSON.parse(raw);
+      if (p.action === "copilot_compact_summary") {
+        compactCalls += 1;
+        return { status: "ok", summary: "## 목표\n압축 완료" };
+      }
+      runCalls += 1;
+      if (runCalls === 1) throw new Error("HTTP 400: maximum context length exceeded");
+      return { status: "ok", mode: "ask", reply: "복구됨", operations: [], locations: [] };
+    },
+    copilotActions: { executeReadTool: async () => ({}) },
+    utf8ByteLength: (s) => new TextEncoder().encode(String(s || "")).byteLength,
+    clipUtf8Bytes: (s, n) => String(s || "").slice(0, n),
+  });
+
+  const out = await loop.runAgentLoop({
+    mod: "DOC",
+    mode: "ask",
+    baseReq: {
+      action: "copilot_run",
+      requestId: "req-cancel",
+      provider: { kind: "openai", model: "gpt-4.1", apiKey: "sk-test" },
+      history: [
+        { role: "user", text: "질문 1" },
+        { role: "assistant", text: "답변 1" },
+        { role: "user", text: "질문 2" },
+      ],
+    },
+    newSubRequestId: (n) => `req-cancel-s${n}`,
+    onActiveRequestId: (id) => activeIds.push(id),
+    isCancelled: () => false,
+  });
+
+  assert.equal(out.reply, "복구됨");
+  assert.equal(compactCalls, 1);
+  assert.ok(activeIds.includes("req-cancel-s90"), `expected compaction requestId in activeIds: ${JSON.stringify(activeIds)}`);
+});

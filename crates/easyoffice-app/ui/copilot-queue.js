@@ -163,16 +163,23 @@
       enqueue(prompt) {
         return turnQueue.enqueue(prompt);
       },
+      clearQueue() {
+        turnQueue.clear();
+      },
       drainQueued(runQueued) {
         const queued = turnQueue.shift();
         if (queued) runQueued(queued.prompt);
         return Boolean(queued);
       },
       onTurnSettled(entry, runQueued) {
-        const canDrain = !entry.error && entry.change?.state !== "pending";
+        if (entry.error) {
+          turnQueue.clear();
+          return;
+        }
+        const canDrain = entry.change?.state !== "pending";
         const queued = canDrain ? turnQueue.shift() : null;
         if (queued) runQueued(queued.prompt);
-        else if (!entry.error && entry.reply) suggestions?.sync?.(entry.id);
+        else if (entry.reply) suggestions?.sync?.(entry.id);
       },
       onDraftChanged(lastId) {
         suggestions?.onDraftChanged?.(lastId);

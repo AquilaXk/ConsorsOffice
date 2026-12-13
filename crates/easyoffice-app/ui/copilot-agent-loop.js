@@ -529,7 +529,7 @@
       return typeof clipUtf8Bytes === "function" ? clipUtf8Bytes(capped, MAX_TOOL_OUTPUT_BYTES) : capped;
     }
 
-    async function runOverflowCompaction(baseReq, priorHistory, loopSteps, compactApi, newSubRequestId, onToolStep) {
+    async function runOverflowCompaction(baseReq, priorHistory, loopSteps, compactApi, newSubRequestId, onToolStep, onActiveRequestId) {
       let nextHistory = [];
       let compactUsage = null;
       if (Array.isArray(priorHistory) && priorHistory.length > 0) {
@@ -541,11 +541,13 @@
         let summaryText = "";
         if (toSummarize.length > 0 && typeof invokeIpc === "function" && baseReq?.provider) {
           try {
+            const compactReqId = newSubRequestId ? newSubRequestId(90) : undefined;
+            if (compactReqId) onActiveRequestId?.(compactReqId);
             const compactRes = await invokeIpc(
               "run_smart_assistant",
               JSON.stringify({
                 action: "copilot_compact_summary",
-                requestId: newSubRequestId ? newSubRequestId(90) : undefined,
+                requestId: compactReqId,
                 provider: baseReq.provider,
                 history: toSummarize,
                 previousSummary: prevSummary || undefined,
@@ -693,6 +695,7 @@
               compactApi,
               newSubRequestId,
               onToolStep,
+              onActiveRequestId,
             );
             priorHistory = compacted.history;
             recordUsage(compacted.usage);

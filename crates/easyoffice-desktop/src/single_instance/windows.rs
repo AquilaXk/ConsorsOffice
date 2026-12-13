@@ -151,6 +151,35 @@ pub(crate) fn classify_connect_wait_error(code: Option<u32>) -> WaitConnectOutco
     }
 }
 
+pub(crate) const MAX_CONSECUTIVE_RESET_FAILURES: u32 = 16;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ResetRetryAction {
+    /// `DisconnectNamedPipe` succeeded; clear failure counter and immediately retry.
+    RetryNow,
+    /// `DisconnectNamedPipe` failed transiently; back off interruptibly before retrying.
+    BackoffAndRetry,
+    /// Exceeded consecutive failed resets; stop the listener loop rather than looping forever.
+    Abort,
+}
+
+pub(crate) fn classify_reset_result(
+    reset_ok: bool,
+    consecutive_failures: &mut u32,
+) -> ResetRetryAction {
+    if reset_ok {
+        *consecutive_failures = 0;
+        ResetRetryAction::RetryNow
+    } else {
+        *consecutive_failures = consecutive_failures.saturating_add(1);
+        if *consecutive_failures >= MAX_CONSECUTIVE_RESET_FAILURES {
+            ResetRetryAction::Abort
+        } else {
+            ResetRetryAction::BackoffAndRetry
+        }
+    }
+}
+
 #[cfg(windows)]
 pub(crate) use native::{acquire_default, WindowsServer};
 
@@ -193,9 +222,9 @@ mod native {
 
     use super::{
         classify_client_open_error, classify_connect_pipe_error, classify_connect_wait_error,
-        classify_server_create_error, is_pipe_disconnected_error, pipe_name_for, to_wide_nul,
-        user_dacl_sddl, ClientOpenAction, ConnectPipeOutcome, ServerCreateAction,
-        WaitConnectOutcome,
+        classify_reset_result, classify_server_create_error, is_pipe_disconnected_error,
+        pipe_name_for, to_wide_nul, user_dacl_sddl, ClientOpenAction, ConnectPipeOutcome,
+        ResetRetryAction, ServerCreateAction, WaitConnectOutcome, MAX_CONSECUTIVE_RESET_FAILURES,
     };
     use crate::single_instance::{
         parse_frame_len, AcquireOutcome, Dispatcher, LaunchMessage, SingleInstanceGuard, ACK_BYTE,
@@ -569,6 +598,32 @@ mod native {
         }
     }
 
+    /// Resets a server named pipe back to listening state after an early disconnect. Returns
+    /// `true` when the listener loop should retry and `false` when shutdown was signaled or
+    /// consecutive reset failures reached the fail-closed cap.
+    fn reset_pipe_for_retry(
+        pipe: HANDLE,
+        stop_event: HANDLE,
+        consecutive_failures: &mut u32,
+    ) -> bool {
+        // SAFETY: `pipe` is a valid server handle; reset to listening state after disconnect.
+        let reset_ok = unsafe { DisconnectNamedPipe(pipe) } != 0;
+        match classify_reset_result(reset_ok, consecutive_failures) {
+            ResetRetryAction::RetryNow => true,
+            ResetRetryAction::BackoffAndRetry => {
+                // SAFETY: `stop_event` is a valid event handle; brief interruptible wait prevents spinning.
+                let wait = unsafe { WaitForSingleObject(stop_event, 50) };
+                wait != WAIT_OBJECT_0
+            }
+            ResetRetryAction::Abort => {
+                eprintln!(
+                    "single_instance: DisconnectNamedPipe failed {MAX_CONSECUTIVE_RESET_FAILURES} consecutive times; stopping Windows listener"
+                );
+                false
+            }
+        }
+    }
+
     fn run_server_loop(
         pipe: Arc<OwnedHandle>,
         stop_event: Arc<OwnedHandle>,
@@ -579,6 +634,7 @@ mod native {
         let Ok(io_event) = create_manual_event() else {
             return;
         };
+        let mut consecutive_reset_failures = 0u32;
         while !stop.load(Ordering::Acquire) {
             // SAFETY: `io_event` is a valid manual-reset event.
             unsafe { ResetEvent(io_event.raw()) };
@@ -612,9 +668,12 @@ mod native {
                             }
                             match classify_connect_wait_error(err.code) {
                                 WaitConnectOutcome::ResetAndRetry => {
-                                    // SAFETY: `pipe` is a valid server handle; reset to listening state after disconnect.
-                                    unsafe {
-                                        DisconnectNamedPipe(pipe.raw());
+                                    if !reset_pipe_for_retry(
+                                        pipe.raw(),
+                                        stop_event.raw(),
+                                        &mut consecutive_reset_failures,
+                                    ) {
+                                        break;
                                     }
                                     false
                                 }
@@ -627,14 +686,12 @@ mod native {
                     }
                 }
                 ConnectPipeOutcome::ResetAndRetry => {
-                    // SAFETY: `pipe` is a valid server handle; reset after client closed before ConnectNamedPipe (e.g. ERROR_NO_DATA).
-                    let reset_ok = unsafe { DisconnectNamedPipe(pipe.raw()) };
-                    if reset_ok == 0 {
-                        // SAFETY: `stop_event` is a valid event handle; brief interruptible wait prevents spinning.
-                        let wait = unsafe { WaitForSingleObject(stop_event.raw(), 50) };
-                        if wait == WAIT_OBJECT_0 {
-                            break;
-                        }
+                    if !reset_pipe_for_retry(
+                        pipe.raw(),
+                        stop_event.raw(),
+                        &mut consecutive_reset_failures,
+                    ) {
+                        break;
                     }
                     false
                 }
@@ -651,6 +708,7 @@ mod native {
             if !ready {
                 continue;
             }
+            consecutive_reset_failures = 0;
             let accepted = serve_one_client(
                 pipe.raw(),
                 io_event.raw(),

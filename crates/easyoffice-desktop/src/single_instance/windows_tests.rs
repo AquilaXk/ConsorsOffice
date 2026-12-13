@@ -96,6 +96,29 @@ fn win32_error_classification_covers_first_instance_and_high_il_safe_exit() {
         WaitConnectOutcome::Abort
     );
     assert_eq!(classify_connect_wait_error(None), WaitConnectOutcome::Abort);
+
+    let mut failures = 0u32;
+    assert_eq!(
+        classify_reset_result(true, &mut failures),
+        ResetRetryAction::RetryNow
+    );
+    assert_eq!(failures, 0);
+    for expected in 1..MAX_CONSECUTIVE_RESET_FAILURES {
+        assert_eq!(
+            classify_reset_result(false, &mut failures),
+            ResetRetryAction::BackoffAndRetry
+        );
+        assert_eq!(failures, expected);
+    }
+    assert_eq!(
+        classify_reset_result(false, &mut failures),
+        ResetRetryAction::Abort
+    );
+    assert_eq!(
+        classify_reset_result(true, &mut failures),
+        ResetRetryAction::RetryNow
+    );
+    assert_eq!(failures, 0);
 }
 
 /// Structural contract guard (checked on all platforms, including macOS/Linux): verifies the
@@ -120,6 +143,7 @@ fn windows_named_pipe_source_preserves_security_invariants_and_safety_comments()
         "wait_client_close_overlapped",
         "classify_connect_pipe_error",
         "classify_connect_wait_error",
+        "reset_pipe_for_retry",
         "DisconnectNamedPipe",
         "CancelIoEx",
     ] {

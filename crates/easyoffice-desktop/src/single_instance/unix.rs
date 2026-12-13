@@ -26,6 +26,7 @@ const MAX_SUN_PATH_BYTES: usize = 107;
 
 const LOCK_FILE_NAME: &str = "lock";
 const SOCKET_FILE_NAME: &str = "s";
+const WAKE_STOP_MASK: i16 = libc::POLLIN | libc::POLLHUP | libc::POLLERR | libc::POLLNVAL;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct EndpointDir {
@@ -389,11 +390,17 @@ fn poll_readable(
             return Err(io::Error::new(io::ErrorKind::TimedOut, "read deadline"));
         }
         if stop.is_some_and(|flag| flag.load(Ordering::Acquire))
-            || (nfds == 2 && (fds[1].revents & (libc::POLLIN | libc::POLLHUP)) != 0)
+            || (nfds == 2 && (fds[1].revents & WAKE_STOP_MASK) != 0)
         {
             return Err(io::Error::new(
                 io::ErrorKind::ConnectionAborted,
                 "single_instance: server shutting down",
+            ));
+        }
+        if (fds[0].revents & libc::POLLNVAL) != 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "single_instance: invalid stream descriptor",
             ));
         }
         if (fds[0].revents & (libc::POLLIN | libc::POLLHUP | libc::POLLERR)) != 0 {
@@ -512,23 +519,65 @@ impl Drop for UnixServer {
     }
 }
 
-const ACCEPT_ERROR_BACKOFF_MS: libc::c_int = 50;
+const ACCEPT_ERROR_BACKOFF_MS: u64 = 50;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AcceptPollAction {
+    /// Stop the accept loop because shutdown was signaled or a monitored fd hit an error/hangup.
+    Stop,
+    /// Listener socket is readable; drain pending connections.
+    Accept,
+    /// Neither stop nor readable (spurious wakeup); keep polling.
+    Continue,
+}
+
+fn classify_accept_poll_revents(listener_revents: i16, wake_revents: i16) -> AcceptPollAction {
+    const LISTENER_FATAL_MASK: i16 = libc::POLLERR | libc::POLLHUP | libc::POLLNVAL;
+    if (wake_revents & WAKE_STOP_MASK) != 0 || (listener_revents & LISTENER_FATAL_MASK) != 0 {
+        AcceptPollAction::Stop
+    } else if (listener_revents & libc::POLLIN) != 0 {
+        AcceptPollAction::Accept
+    } else {
+        AcceptPollAction::Continue
+    }
+}
 
 /// Waits briefly on `wake_read` after a non-`WouldBlock` `accept()` error (such as `EMFILE`) so a
 /// persistently readable listener socket cannot spin the CPU while still waking immediately on
-/// shutdown. Returns `true` when shutdown was signaled.
-fn wait_accept_error_backoff(wake_read: RawFd, stop: &AtomicBool, backoff_ms: libc::c_int) -> bool {
-    if stop.load(Ordering::Acquire) {
-        return true;
+/// shutdown. Returns `true` when shutdown was signaled or the wakeup pipe became unusable.
+fn wait_accept_error_backoff(wake_read: RawFd, stop: &AtomicBool, backoff_ms: u64) -> bool {
+    let deadline = Instant::now() + Duration::from_millis(backoff_ms);
+    loop {
+        if stop.load(Ordering::Acquire) {
+            return true;
+        }
+        let now = Instant::now();
+        if now >= deadline {
+            return false;
+        }
+        let rem_ms = i32::try_from(deadline.saturating_duration_since(now).as_millis())
+            .unwrap_or(i32::MAX)
+            .max(1);
+        let mut wake_fd = libc::pollfd {
+            fd: wake_read,
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        // SAFETY: `wake_fd` holds a valid open pipe read descriptor with count 1.
+        let ready = unsafe { libc::poll(&raw mut wake_fd, 1, rem_ms) };
+        if ready < 0 {
+            if io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
+                continue;
+            }
+            return true;
+        }
+        if stop.load(Ordering::Acquire) || (wake_fd.revents & WAKE_STOP_MASK) != 0 {
+            return true;
+        }
+        if ready == 0 {
+            return false;
+        }
     }
-    let mut wake_fd = libc::pollfd {
-        fd: wake_read,
-        events: libc::POLLIN,
-        revents: 0,
-    };
-    // SAFETY: `wake_fd` holds a valid open pipe read descriptor with count 1.
-    let _ = unsafe { libc::poll(&raw mut wake_fd, 1, backoff_ms) };
-    stop.load(Ordering::Acquire) || (wake_fd.revents & (libc::POLLIN | libc::POLLHUP)) != 0
 }
 
 fn run_accept_loop(
@@ -562,38 +611,38 @@ fn run_accept_loop(
             }
             break;
         }
-        if stop.load(Ordering::Acquire) || (fds[1].revents & (libc::POLLIN | libc::POLLHUP)) != 0 {
+        if stop.load(Ordering::Acquire) {
             break;
         }
-        if (fds[0].revents & libc::POLLNVAL) != 0 {
-            break;
+        match classify_accept_poll_revents(fds[0].revents, fds[1].revents) {
+            AcceptPollAction::Stop => break,
+            AcceptPollAction::Continue => continue,
+            AcceptPollAction::Accept => {}
         }
-        if (fds[0].revents & libc::POLLIN) != 0 {
-            loop {
-                if stop.load(Ordering::Acquire) {
-                    break;
-                }
-                match listener.accept() {
-                    Ok((stream, _)) => handle_client(
-                        stream,
-                        expected_uid,
-                        io_timeout,
+        loop {
+            if stop.load(Ordering::Acquire) {
+                break;
+            }
+            match listener.accept() {
+                Ok((stream, _)) => handle_client(
+                    stream,
+                    expected_uid,
+                    io_timeout,
+                    wake_read.as_raw_fd(),
+                    &stop,
+                    &dispatcher,
+                ),
+                Err(err) if err.kind() == io::ErrorKind::WouldBlock => break,
+                Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
+                Err(_) => {
+                    if wait_accept_error_backoff(
                         wake_read.as_raw_fd(),
                         &stop,
-                        &dispatcher,
-                    ),
-                    Err(err) if err.kind() == io::ErrorKind::WouldBlock => break,
-                    Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
-                    Err(_) => {
-                        if wait_accept_error_backoff(
-                            wake_read.as_raw_fd(),
-                            &stop,
-                            ACCEPT_ERROR_BACKOFF_MS,
-                        ) {
-                            return;
-                        }
-                        break;
+                        ACCEPT_ERROR_BACKOFF_MS,
+                    ) {
+                        return;
                     }
+                    break;
                 }
             }
         }

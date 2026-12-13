@@ -22,6 +22,9 @@ pub fn second_instance_files_in(argv: Vec<String>, cwd: Option<&Path>) -> Vec<Pa
     argv.into_iter()
         .skip(1)
         .filter_map(|arg| {
+            if arg.is_empty() {
+                return None;
+            }
             let path = PathBuf::from(arg);
             if path.is_absolute() {
                 Some(path)
@@ -131,6 +134,18 @@ mod tests {
             second_instance_files_in(cwd_probe_argv, Some(&primary_cwd)),
             vec![primary_cwd.join("Cargo.toml"), abs_doc],
             "relative arg resolves only when cwd is absolute"
+        );
+
+        // An empty argument must never resolve to `cwd` itself (e.g. a `.pages` bundle dir).
+        let pages_dir = dir.path().join("Sample.pages");
+        std::fs::create_dir(&pages_dir).unwrap();
+        assert_eq!(
+            second_instance_files_in(
+                vec!["EasyOffice".to_string(), String::new()],
+                Some(&pages_dir),
+            ),
+            Vec::<PathBuf>::new(),
+            "empty argument must not resolve to a .pages cwd directory"
         );
     }
 }

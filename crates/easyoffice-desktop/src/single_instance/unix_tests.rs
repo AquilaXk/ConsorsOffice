@@ -422,4 +422,43 @@ fn accept_error_backoff_wakes_immediately_on_stop_or_pipe_signal() {
         &stop,
         5_000
     ));
+
+    // When the wakeup pipe's write end is closed (POLLHUP), backoff returns true immediately.
+    let (hup_read, hup_write) = make_wakeup_pipe().unwrap();
+    drop(hup_write);
+    let running = AtomicBool::new(false);
+    assert!(wait_accept_error_backoff(
+        hup_read.as_raw_fd(),
+        &running,
+        5_000
+    ));
+}
+
+#[test]
+fn accept_poll_revents_stop_on_listener_or_wakeup_error_flags() {
+    assert_eq!(
+        classify_accept_poll_revents(libc::POLLIN, 0),
+        AcceptPollAction::Accept
+    );
+    assert_eq!(
+        classify_accept_poll_revents(0, 0),
+        AcceptPollAction::Continue
+    );
+    for fatal_listener in [
+        libc::POLLERR,
+        libc::POLLHUP,
+        libc::POLLNVAL,
+        libc::POLLIN | libc::POLLERR,
+    ] {
+        assert_eq!(
+            classify_accept_poll_revents(fatal_listener, 0),
+            AcceptPollAction::Stop
+        );
+    }
+    for wake_stop in [libc::POLLIN, libc::POLLHUP, libc::POLLERR, libc::POLLNVAL] {
+        assert_eq!(
+            classify_accept_poll_revents(libc::POLLIN, wake_stop),
+            AcceptPollAction::Stop
+        );
+    }
 }

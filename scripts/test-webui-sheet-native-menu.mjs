@@ -25,12 +25,40 @@ const open = async () => {
   return harness;
 };
 
-test("the table holds the 15 number-format items, the 132 sheet action items and 선택하여 붙여넣기", () => {
+test("the table holds the 21 number-format items, the 133 sheet action items and 7 paste items", () => {
   const items = sheetItems();
-  assert.equal(items.filter((i) => i.name === "sheet-numfmt").length, 15);
-  assert.equal(items.filter((i) => i.name === "sheet-act").length, 132, "the 61 of items.rs and the 71 of items_sheet.rs (PD-400, PD-406, PD-425, PD-444, PD-448, PD-454, PD-464, PD-468, PD-470, PD-479)");
+  const numfmt = items.filter((i) => i.name === "sheet-numfmt");
+  assert.equal(numfmt.length, 21, "the 15 base number formats plus 6 PD-487 accounting currency/more items");
+  assert.deepEqual(
+    numfmt.filter((i) => i.argument.startsWith("accounting-")).map((i) => [i.id, i.label, i.argument]),
+    [
+      ["format:numfmt-acc-krw", "₩ 한국어(대한민국)", "accounting-krw"],
+      ["format:numfmt-acc-usd", "$ 영어(미국)", "accounting-usd"],
+      ["format:numfmt-acc-eur", "€ 유로", "accounting-eur"],
+      ["format:numfmt-acc-jpy", "¥ 일본어", "accounting-jpy"],
+      ["format:numfmt-acc-gbp", "£ 영어(영국)", "accounting-gbp"],
+      ["format:numfmt-acc-more", "기타 회계 서식…", "accounting-more"],
+    ],
+  );
+  const acts = items.filter((i) => i.name === "sheet-act");
+  assert.equal(acts.length, 133, "the 61 of items.rs and the 72 of items_sheet.rs (PD-400..PD-487)");
+  assert.deepEqual(
+    acts.filter((i) => i.id === "sheet:table-format-gallery").map((i) => [i.id, i.label, i.argument]),
+    [["sheet:table-format-gallery", "표 서식…", "table-format-gallery"]],
+  );
   assert.equal(items.filter((i) => i.name === "sheet-cf").length, 68, "the 조건부 서식 menu: 13 rules and their 기타 규칙, 44 gallery items, new, 4 clear rules and manage rules");
-  assert.deepEqual(items.filter((i) => i.name === "sheet-paste").map((i) => [i.id, i.label, i.argument]), [["edit:paste-special", "선택하여 붙여넣기…", "special"]]);
+  assert.deepEqual(
+    items.filter((i) => i.name === "sheet-paste").map((i) => [i.id, i.label, i.argument]),
+    [
+      ["edit:paste-special", "선택하여 붙여넣기…", "special"],
+      ["edit:sheet-paste-all", "붙여넣기", "all"],
+      ["edit:sheet-paste-formulas", "수식", "formulas"],
+      ["edit:sheet-paste-values", "값", "values"],
+      ["edit:sheet-paste-formats", "서식", "formats"],
+      ["edit:sheet-paste-transpose", "행/열 바꿈", "transpose"],
+      ["edit:sheet-paste-widths", "열 너비 유지", "widths"],
+    ],
+  );
 });
 
 test("each native item clicks the page's menu item that carries its label", async () => {

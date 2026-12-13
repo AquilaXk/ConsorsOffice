@@ -66,7 +66,7 @@
     const bakeApi = host.__EASYOFFICE_SHEET_TABLE_BAKE__;
     const refOf = host.__EASYOFFICE_SHEET_REFS__.refOf;
     const { $, setChecked, openDialog, closeDialog, note } = kit;
-    const state = { mode: "create", table: null, bound: false, pendingStyle: "" };
+    const state = { mode: "create", table: null, bound: false, pendingStyle: "", pendingStyleDef: null };
     let gallery = null;
     let totalsMenu = null;
     let styleEditor = null;
@@ -144,7 +144,7 @@
       return sel.axis ? filterCore.rangeOfAxisSelection(sel, extent) : filterCore.regionFrom(getRange(), has, extent);
     }
 
-    function openCreate(initialStyle = "") {
+    function openCreate(initialStyle = "", initialStyleDef = null) {
       commitIfEditing();
       const name = getActiveSheetName();
       if (!allowed(name)) return false;
@@ -155,6 +155,9 @@
       state.mode = "create";
       state.table = null;
       state.pendingStyle = typeof initialStyle === "string" ? initialStyle : "";
+      state.pendingStyleDef = state.pendingStyle && initialStyleDef && typeof initialStyleDef === "object"
+        ? structuredClone(initialStyleDef)
+        : null;
       $("sheet-table-dialog-title").textContent = "표 만들기";
       $("sheet-table-range-label").textContent = "표에 사용할 데이터";
       $("sheet-table-header-row").hidden = false;
@@ -188,7 +191,9 @@
       }
       if (state.mode === "create" && state.pendingStyle && plan.table) {
         plan.table.style = state.pendingStyle;
+        if (state.pendingStyleDef) plan.table.styleDef = structuredClone(state.pendingStyleDef);
         state.pendingStyle = "";
+        state.pendingStyleDef = null;
       }
       return plan;
     }
@@ -746,7 +751,7 @@
         ["medium", "보통"],
         ["dark", "어둡게"],
       ];
-      const custom = layoutApi.tableStyles?.() || {};
+      const custom = customStyles();
       const boxes = [];
       const makeSwatch = (styleName, def) => {
         const btn = document.createElement("button");
@@ -781,9 +786,9 @@
           closeDialog("sheet-table-format-dialog");
           const cur = tableAtActive();
           if (cur) {
-            void setStyle(cur, styleName);
+            void setStyle(cur, styleName, def);
           } else {
-            openCreate(styleName);
+            openCreate(styleName, def);
           }
         });
         return btn;

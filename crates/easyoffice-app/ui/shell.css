@@ -664,6 +664,8 @@
 .sheet-table-bar .tb-btn[aria-expanded="true"] { background: var(--ui-hover-strong); }
 .sheet-table-gallery { position: fixed; inset: auto; margin: 0; padding: 4px 6px 4px; z-index: 300; width: max-content; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow-y: auto; color: var(--color-text); background: var(--color-surface-raised); border: 1px solid var(--ui-border-strong); box-shadow: var(--shadow-light); }
 .sheet-table-gallery:not([hidden]) { display: block; }
+#sheet-table-format-dialog { width: min(480px, calc(100vw - 32px)); }
+#sheet-tformat-grid { position: static; inset: auto; z-index: auto; width: 100%; max-width: 100%; max-height: min(420px, calc(100vh - 160px)); box-sizing: border-box; box-shadow: none; padding: var(--space-2) var(--space-3); }
 .sheet-table-gallery-title { padding: 2px 0; color: var(--color-text-secondary); font-size: var(--font-size-sm); }
 .sheet-table-gallery-row { gap: 4px; margin-bottom: 4px; }
 .sheet-table-swatch { display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(5, 1fr); width: 54px; height: 44px; padding: 1px; background: var(--color-surface); outline: 1px solid var(--ui-border-strong); outline-offset: 0; }

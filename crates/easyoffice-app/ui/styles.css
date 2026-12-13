@@ -643,7 +643,7 @@ select:focus-visible,
 #pane-sheet[data-page-layout="on"] .sheet-grid td.pb-auto-row { border-top: 2px dashed var(--accent-strong); }
 #pane-sheet[data-page-break-preview="on"] .sheet-grid td.pb-auto-col,
 #pane-sheet[data-page-layout="on"] .sheet-grid td.pb-auto-col { border-left: 2px dashed var(--accent-strong); }
-#pane-sheet[data-page-layout="on"] .sheet-surface { background: var(--ui-surface-muted); padding: var(--space-3); }
+#pane-sheet[data-page-layout="on"] .sheet-surface { flex-direction: row; align-items: stretch; background: var(--ui-surface-muted); padding: var(--space-3); }
 .sheet-page-layout-info { flex: 1 1 auto; color: var(--ui-text-secondary); }
 .sheet-bg-layer { position: absolute; inset: 0; z-index: 0; pointer-events: none; background-image: var(--sheet-bg-url, none); background-repeat: repeat; background-position: 0 0; opacity: 0.35; }
 #pane-sheet[data-has-bg="on"] .sheet-grid { position: relative; z-index: 1; background: transparent; }

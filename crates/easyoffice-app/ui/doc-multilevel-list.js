@@ -163,6 +163,16 @@
     const root = env.editor;
     const range = env.runs.currentRange();
     const blocks = range ? host.__EASYOFFICE_DOC_RUNS__.blocksInRange(root, range) : [];
+    const hasTarget = blocks.some((b) => {
+      if (b.tagName === "LI") {
+        const list = b.parentElement;
+        return Boolean(list && (list.tagName === "OL" || list.tagName === "UL"));
+      }
+      return /^(P|H[1-6]|DIV)$/.test(b.tagName);
+    });
+    if (blocks.length === 0 || !hasTarget) {
+      return { ok: false, error: "다단계 목록을 적용할 문단이 없습니다." };
+    }
     const listTag = BULLET_STYLES.has(clean.levels[0].numStyle) ? "ul" : "ol";
     const encoded = JSON.stringify(clean);
 
@@ -289,7 +299,17 @@
     byId("doc-ml-level")?.addEventListener("change", () => {
       if (syncing) return;
       const err = commitLevelFields();
-      kit.note("doc-ml-status", err);
+      if (err) {
+        kit.note("doc-ml-status", err);
+        syncing = true;
+        try {
+          kit.setSelect("doc-ml-level", String(activeLevel + 1));
+        } finally {
+          syncing = false;
+        }
+        return;
+      }
+      kit.note("doc-ml-status", "");
       loadLevelFields((Number(kit.val("doc-ml-level")) || 1) - 1);
     });
     for (const id of ["doc-ml-style", "doc-ml-format", "doc-ml-start", "doc-ml-indent"]) {

@@ -306,7 +306,7 @@ pub const DOC_ITEMS: &[MenuItemSpec] = &[
     // PD-487: 텍스트 효과, 다단계 목록, 줄 번호 빠른 항목
     sc!(
         "format:doc-text-effects",
-        "텍스트 효과…",
+        "텍스트 효과 및 타이포그래피…",
         "format-text-effects"
     ),
     sc!(

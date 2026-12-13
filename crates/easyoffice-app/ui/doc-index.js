@@ -121,7 +121,7 @@
       for (const [node, offsets] of byNode.entries()) {
         for (const off of offsets.sort((a, b) => b - a)) {
           const span = doc.createElement("span");
-          span.className = "eo-field";
+          span.className = "eo-field-code";
           span.dataset.eoFieldCode = made.code;
           span.setAttribute("contenteditable", "false");
           if (typeof node.splitText === "function") {

@@ -120,8 +120,8 @@
       if (def.underline) patch.underline = true;
       if (def.color) patch.color = "#" + def.color;
       if (Object.keys(patch).length === 0) return false;
-      env.runs.applyPatch?.(patch);
-      return true;
+      const res = env.runs.applyPatch?.(patch);
+      return Boolean(res?.changed || res?.mode === "pending");
     }
     if (targets.length === 0) return false;
     env.runs.withUndo(() => {
@@ -320,17 +320,15 @@
       const all = stylesOf(env.editor);
       if (!editing && all.some((s) => s.name === style.name)) return kit.note("doc-st-status", "같은 이름의 스타일이 있습니다");
       const nextAll = editing ? all.map((s) => (s.name === style.name ? style : s)) : [...all, style];
-      // Cycle check on basedOn chain.
+      // Cycle check on basedOn chain across the full style map.
       if (style.basedOn) {
         const byName = new Map(nextAll.map((s) => [s.name, s]));
         const seen = new Set([style.name]);
         let cur = byName.get(style.basedOn);
-        let hops = 0;
-        while (cur && hops < MAX_STYLE_CHAIN) {
+        while (cur) {
           if (seen.has(cur.name)) return kit.note("doc-st-status", "기준 스타일이 순환 참조됩니다");
           seen.add(cur.name);
           cur = cur.basedOn ? byName.get(cur.basedOn) : null;
-          hops += 1;
         }
       }
       env.runs.withUndo(() => {

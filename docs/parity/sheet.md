@@ -147,7 +147,7 @@
 | 보기 ▸ 통합 문서 보기 | 페이지 나누기 미리 보기 | 페이지 나누기 미리 보기 | 같음 | ui/sheet-view-options.js | |
 | 보기 ▸ 통합 문서 보기 | 페이지 레이아웃 | 페이지 레이아웃 | 같음 | ui/sheet-view-options.js, `sheet_view.rs`, `xlsx_view.rs`, `ods_view.rs`, PD-470, PD-487 | 시트별 `기본`·`페이지 나누기 미리 보기`·`페이지 레이아웃` 전환과 XLSX `<sheetView view="pageLayout">`·ODS `ShowPageLayout` 왕복, 페이지 경계선·가로/세로 cm 눈금자·여백 위 6구역 제자리 머리글/바닥글 편집(255자 Fail-Closed·보호 시트 차단·1단계 실행 취소)을 지원한다 |
 | 보기 ▸ 통합 문서 보기 | 사용자 지정 보기 | — | 범위 밖 | | 오픈소스 오피스 공통 기능 아님 |
-| 보기 ▸ 표시 | 눈금자 | — | 범위 밖 | | 시트에 눈금자 없음. 오픈소스 오피스 공통 기능 아님 |
+| 보기 ▸ 표시 | 눈금자 | — | 범위 밖 | ui/sheet-view-options.js, PD-487 | `페이지 레이아웃` 보기에서 가로·세로 cm 눈금자를 자동 표시하며 별도 표시 토글 항목은 두지 않음. 오픈소스 오피스 공통 기능 아님 |
 | 보기 ▸ 표시 | 눈금선 | 눈금선 | 같음 | ui/sheet-view-options.js, PD-444 | 시트마다 켜고 끈다. XLSX `showGridLines`, ODS `ShowGrid`로 읽고 씀 |
 | 보기 ▸ 표시 | 수식 입력줄 | 수식 입력줄 | 같음 | ui/sheet-view-options.js | |
 | 보기 ▸ 표시 | 머리글 | 머리글 | 같음 | ui/sheet-view-options.js | |

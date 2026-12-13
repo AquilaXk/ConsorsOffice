@@ -407,7 +407,7 @@ test("the native labels of the shared style, paper and justify commands are the 
   const pageLabels = (cmd) =>
     // nosemgrep: detect-non-literal-regexp cmd는 아래 for 문이 넘기는 명령 이름 리터럴이다
     [...html.matchAll(new RegExp(`data-studio-menu-cmd="${cmd}"[^>]*><span class="md-label">([^<]+)</span>`, "g"))].map((m) => m[1]);
-  for (const cmd of ["home-style", "layout-paper", "para-shape", "mod-header", "mod-footer"]) {
+  for (const cmd of ["home-style", "layout-paper", "para-shape", "mod-header", "mod-footer", "format-text-effects"]) {
     const native = rustItems().filter((item) => item.action === `studio-cmd:${cmd}`).map((item) => item.label);
     assert.ok(native.length > 0, cmd);
     assert.deepEqual([...new Set(pageLabels(cmd))].sort((a, b) => a.localeCompare(b)), [...new Set(native)].sort((a, b) => a.localeCompare(b)), cmd);

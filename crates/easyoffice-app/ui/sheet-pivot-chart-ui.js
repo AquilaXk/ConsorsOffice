@@ -48,12 +48,12 @@
     let syncing = false;
     let running = false;
 
-    function isProtected(sheet, notify) {
+    function isProtected(sheet, notify, message = "보호된 시트에서는 피벗 차트를 삽입할 수 없습니다.") {
       const guard = host.__EASYOFFICE_SHEET_PROTECT__;
       if (!guard?.isOn(sheet)) return false;
       if (notify) {
         guard.alertBlocked?.();
-        say("보호된 시트에서는 피벗 차트를 삽입할 수 없습니다.");
+        say(message);
       }
       return true;
     }
@@ -275,6 +275,7 @@
     const FILTER_DIALOG = "sheet-pchart-filter-dialog";
     const MAX_FILTER_FIELD_BUTTONS = 8;
     const MAX_UNIQUE_FILTER_VALUES = 1000;
+    const MAX_SCAN_CELLS = 200000;
     let activeFilterCtx = null;
 
     function collectUniqueFieldValues(pivot, fieldCol) {
@@ -285,25 +286,45 @@
       if (!m) return { values: [], hasBlank: false, truncated: false };
       const c1 = refs.colIndex(m[1].toUpperCase());
       const r1 = Number(m[2]);
+      const c2 = refs.colIndex(m[3].toUpperCase());
       const r2 = Number(m[4]);
-      const startRow = pivot.hasHeader !== false ? r1 + 1 : r1;
-      const targetCol = c1 + fieldCol;
+      const loCol = Math.min(c1, c2);
+      const hiCol = Math.max(c1, c2);
+      const loRow = Math.min(r1, r2);
+      const hiRow = Math.max(r1, r2);
+      const startRow = pivot.hasHeader !== false ? loRow + 1 : loRow;
+      const targetCol = loCol + fieldCol;
+      if (startRow > hiRow || targetCol < loCol || targetCol > hiCol) {
+        return { values: [], hasBlank: false, truncated: false };
+      }
       const seen = new Set();
-      let hasBlank = false;
+      const nonEmptyTargetRows = new Set();
+      let usedMaxRow = 0;
       let truncated = false;
-      for (let r = startRow; r <= r2; r += 1) {
-        const entry = map[refs.refOf(r, targetCol)];
+      let scanned = 0;
+      for (const ref of Object.keys(map)) {
+        if ((scanned += 1) > MAX_SCAN_CELLS) {
+          truncated = true;
+          break;
+        }
+        const pos = refs.parseRef(ref);
+        if (!pos || pos.row < startRow || pos.row > hiRow || pos.col < loCol || pos.col > hiCol) continue;
+        const entry = map[ref];
         const txt = String(typeof entry === "string" ? entry : (entry?.value ?? entry?.raw ?? "")).trim();
-        if (!txt) {
-          hasBlank = true;
-        } else if (!seen.has(txt)) {
+        if (!txt) continue;
+        if (pos.row > usedMaxRow) usedMaxRow = pos.row;
+        if (pos.col !== targetCol) continue;
+        nonEmptyTargetRows.add(pos.row);
+        if (!seen.has(txt)) {
           if (seen.size >= MAX_UNIQUE_FILTER_VALUES) {
             truncated = true;
-            break;
+          } else {
+            seen.add(txt);
           }
-          seen.add(txt);
         }
       }
+      const effectiveR2 = usedMaxRow >= startRow ? Math.min(hiRow, usedMaxRow) : 0;
+      const hasBlank = effectiveR2 >= startRow && nonEmptyTargetRows.size < effectiveR2 - startRow + 1;
       const values = Array.from(seen).sort((a, b) => a.localeCompare(b, "ko"));
       return { values, hasBlank, truncated };
     }
@@ -314,20 +335,20 @@
         || allPivots().find((p) => p.pivot.name === pivotName);
       if (!found) return false;
       const { sheet, pivot } = found;
-      if (isProtected(sheet, true)) return false;
+      if (isProtected(sheet, true, "보호된 시트에서는 피벗 차트 필터를 변경할 수 없습니다.")) return false;
       const fieldName = pivot.fieldNames?.[fieldCol] || `필드 ${fieldCol + 1}`;
       const { values, hasBlank, truncated } = collectUniqueFieldValues(pivot, fieldCol);
       const existing = (pivot.filters || []).find((f) => f.col === fieldCol) || null;
       const chosenSet = existing ? new Set(existing.values || []) : null;
       const allowBlank = existing ? Boolean(existing.blank) : true;
 
-      activeFilterCtx = { sheet, pivotName: pivot.name, fieldCol, allValues: values, hasBlank };
+      activeFilterCtx = { sheet, pivotName: pivot.name, fieldCol, allValues: values, hasBlank, truncated };
       const titleEl = $("sheet-pchart-filter-title");
       if (titleEl) titleEl.textContent = `피벗 차트 필드 필터: ${fieldName}`;
       const listEl = $("sheet-pchart-filter-list");
       if (listEl) {
         listEl.replaceChildren();
-        const addItem = (val, label, checked) => {
+        const addItem = (val, label, checked, isBlank = false) => {
           const li = document.createElement("li");
           li.className = "dialog-row";
           const lbl = document.createElement("label");
@@ -336,17 +357,18 @@
           cb.type = "checkbox";
           cb.setAttribute("type", "checkbox");
           cb.checked = checked;
-          cb.dataset.pchartFilterVal = val;
+          if (isBlank) cb.dataset.pchartBlank = "1";
+          else cb.dataset.pchartFilterVal = val;
           lbl.appendChild(cb);
           lbl.appendChild(document.createTextNode(label));
           li.appendChild(lbl);
           listEl.appendChild(li);
         };
         for (const v of values) {
-          addItem(v, v, chosenSet ? chosenSet.has(v) : true);
+          addItem(v, v, chosenSet ? chosenSet.has(v) : true, false);
         }
         if (hasBlank) {
-          addItem("__BLANK__", "(비어 있음)", allowBlank);
+          addItem("", "(비어 있음)", allowBlank, true);
         }
       }
       const allBox = $("sheet-pchart-filter-all");
@@ -357,22 +379,22 @@
 
     async function applyFieldFilterFromDialog(clear = false) {
       if (!activeFilterCtx) return false;
-      const { sheet, pivotName, fieldCol, allValues, hasBlank } = activeFilterCtx;
+      const { sheet, pivotName, fieldCol, allValues, hasBlank, truncated } = activeFilterCtx;
       let criteria = null;
       if (!clear) {
         const listEl = $("sheet-pchart-filter-list");
         const checkedVals = [];
         let blank = false;
-        for (const cb of listEl?.querySelectorAll?.("input[data-pchart-filter-val]") || []) {
+        for (const cb of listEl?.querySelectorAll?.("input[data-pchart-filter-val], input[data-pchart-blank]") || []) {
           if (!cb.checked) continue;
-          if (cb.dataset.pchartFilterVal === "__BLANK__") blank = true;
+          if (cb.dataset.pchartBlank === "1") blank = true;
           else checkedVals.push(cb.dataset.pchartFilterVal);
         }
         if (checkedVals.length === 0 && !blank) {
           kit.note("sheet-pchart-filter-status", "최소 하나의 항목을 선택해야 합니다.");
           return false;
         }
-        const allSelected = checkedVals.length === allValues.length && (!hasBlank || blank);
+        const allSelected = !truncated && checkedVals.length === allValues.length && (!hasBlank || blank);
         criteria = allSelected ? null : { values: checkedVals, blank };
       }
       kit.closeDialog(FILTER_DIALOG);
@@ -428,7 +450,7 @@
       $("btn-sheet-pchart-filter-clear")?.addEventListener("click", () => void applyFieldFilterFromDialog(true));
       $("sheet-pchart-filter-all")?.addEventListener("change", (ev) => {
         const on = Boolean(ev.target?.checked);
-        for (const cb of $("sheet-pchart-filter-list")?.querySelectorAll?.("input[data-pchart-filter-val]") || []) {
+        for (const cb of $("sheet-pchart-filter-list")?.querySelectorAll?.("input[data-pchart-filter-val], input[data-pchart-blank]") || []) {
           cb.checked = on;
         }
       });

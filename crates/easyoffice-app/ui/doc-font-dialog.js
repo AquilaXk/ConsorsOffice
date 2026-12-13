@@ -209,15 +209,25 @@
     const touched = new Set();
     // The 글꼴 색 and 밑줄 색 the dialog holds (6 hex digits; "" is 자동, the text color of the page).
     const colors = { color: "", ucolor: "" };
+    const cleanStateHex = (v) => (typeof v === "string" && v !== MIXED ? v.replace(/^#/, "").toUpperCase() : "");
     // Office 2010 w14 text effects (PD-429): fill, outline (+ quarter-pt width), shadow, glow, reflection.
     const fxExt = {
-      tfill: state.tfill && state.tfill !== MIXED ? String(state.tfill) : "",
-      toutline: state.toutline && state.toutline !== MIXED ? String(state.toutline) : "",
+      tfill: cleanStateHex(state.tfill),
+      toutline: cleanStateHex(state.toutline),
       toutlinew: Number.isInteger(state.toutlinew) ? state.toutlinew : 4,
       tshadow: state.tshadow === true,
-      tglow: state.tglow && state.tglow !== MIXED ? String(state.tglow) : "",
+      tglow: cleanStateHex(state.tglow),
       treflect: state.treflect === true,
     };
+    const fxMixed = {
+      tfill: state.tfill === MIXED,
+      toutline: state.toutline === MIXED,
+      toutlinew: state.toutlinew === MIXED,
+      tshadow: state.tshadow === MIXED,
+      tglow: state.tglow === MIXED,
+      treflect: state.treflect === MIXED,
+    };
+    const fxDirty = new Set();
     const colorNow = () => colors.color;
     const paintColor = (key) => {
       const host_ = els.dialog.querySelector(COLOR_HOST[key]);
@@ -377,7 +387,7 @@
 
     // A modal dialog takes the selection from the editor (WebKit collapses it), so 확인 applies to the range the dialog opened on.
     current = {
-      els, R, initial, runs, document, drawSample, syncValue, showPane, touched, setColor, colors, fxExt, fxNow,
+      els, R, initial, runs, document, drawSample, syncValue, showPane, touched, setColor, colors, fxExt, fxMixed, fxDirty, fxNow,
       range: runs.getLastRange?.() ?? null,
     };
     if (!bound) {
@@ -529,12 +539,17 @@
     if (current.touched.has("ucolor")) patch.ucolor = current.colors.ucolor || null;
     if (current.touched.has("fxExt")) {
       const ext = current.fxExt;
-      patch.tfill = ext.tfill || null;
-      patch.toutline = ext.toutline || null;
-      patch.toutlinew = ext.toutline ? ext.toutlinew : null;
-      patch.tshadow = ext.tshadow ? true : null;
-      patch.tglow = ext.tglow || null;
-      patch.treflect = ext.treflect ? true : null;
+      const dirty = current.fxDirty;
+      if (!dirty || dirty.has("tfill")) patch.tfill = ext.tfill || null;
+      if (!dirty || dirty.has("toutline")) {
+        patch.toutline = ext.toutline || null;
+        patch.toutlinew = ext.toutline ? ext.toutlinew : null;
+      } else if (dirty.has("toutlinew") && ext.toutline) {
+        patch.toutlinew = ext.toutlinew;
+      }
+      if (!dirty || dirty.has("tshadow")) patch.tshadow = ext.tshadow ? true : null;
+      if (!dirty || dirty.has("tglow")) patch.tglow = ext.tglow || null;
+      if (!dirty || dirty.has("treflect")) patch.treflect = ext.treflect ? true : null;
     }
     const fxMask = FX.maskOf(current.touched);
     if (fxMask) patch.textfx = { mask: fxMask, value: composeFx(els, 0, current.touched) };
@@ -551,6 +566,13 @@
   }
 
   let textFxBound = false;
+
+  const ALL_FX_EXT_KEYS = ["tfill", "toutline", "toutlinew", "tshadow", "tglow", "treflect"];
+
+  function markFxTouched(keys) {
+    if (!current?.fxTouched) return;
+    for (const k of keys) current.fxTouched.add(k);
+  }
 
   function paintTextFxGallery(document) {
     const byId = (id) => document.getElementById(id);
@@ -575,15 +597,16 @@
       btn.appendChild(sample);
       btn.addEventListener("click", () => {
         const set = (id, fn) => { const el = byId(id); if (el) fn(el); };
-        set("doc-textfx-fill-on", (e) => (e.checked = true));
-        set("doc-textfx-fill", (e) => (e.value = "#" + style.fill));
-        set("doc-textfx-outline-on", (e) => (e.checked = Boolean(style.outline)));
-        set("doc-textfx-outline", (e) => (e.value = "#" + (style.outline?.color || "1F2937")));
+        set("doc-textfx-fill-on", (e) => { e.checked = true; e.indeterminate = false; });
+        set("doc-textfx-fill", (e) => (e.value = "#" + style.fill.toLowerCase()));
+        set("doc-textfx-outline-on", (e) => { e.checked = Boolean(style.outline); e.indeterminate = false; });
+        set("doc-textfx-outline", (e) => (e.value = "#" + (style.outline?.color || "1F2937").toLowerCase()));
         set("doc-textfx-outline-w", (e) => (e.value = String(style.outline?.widthPt || 1)));
-        set("doc-textfx-shadow", (e) => (e.checked = Boolean(style.shadow)));
-        set("doc-textfx-reflect", (e) => (e.checked = Boolean(style.reflection)));
-        set("doc-textfx-glow-on", (e) => (e.checked = Boolean(style.glow)));
-        set("doc-textfx-glow", (e) => (e.value = "#" + (style.glow?.color || "FFC107")));
+        set("doc-textfx-shadow", (e) => { e.checked = Boolean(style.shadow); e.indeterminate = false; });
+        set("doc-textfx-reflect", (e) => { e.checked = Boolean(style.reflection); e.indeterminate = false; });
+        set("doc-textfx-glow-on", (e) => { e.checked = Boolean(style.glow); e.indeterminate = false; });
+        set("doc-textfx-glow", (e) => (e.value = "#" + (style.glow?.color || "FFC107").toLowerCase()));
+        markFxTouched(ALL_FX_EXT_KEYS);
         for (const tile of grid.querySelectorAll("[data-textfx-preset]")) {
           tile.setAttribute("aria-pressed", tile.dataset.textfxPreset === String(idx) ? "true" : "false");
         }
@@ -595,11 +618,12 @@
   function clearTextFxControls(document) {
     const byId = (id) => document.getElementById(id);
     const set = (id, fn) => { const el = byId(id); if (el) fn(el); };
-    set("doc-textfx-fill-on", (e) => (e.checked = false));
-    set("doc-textfx-outline-on", (e) => (e.checked = false));
-    set("doc-textfx-shadow", (e) => (e.checked = false));
-    set("doc-textfx-reflect", (e) => (e.checked = false));
-    set("doc-textfx-glow-on", (e) => (e.checked = false));
+    set("doc-textfx-fill-on", (e) => { e.checked = false; e.indeterminate = false; });
+    set("doc-textfx-outline-on", (e) => { e.checked = false; e.indeterminate = false; });
+    set("doc-textfx-shadow", (e) => { e.checked = false; e.indeterminate = false; });
+    set("doc-textfx-reflect", (e) => { e.checked = false; e.indeterminate = false; });
+    set("doc-textfx-glow-on", (e) => { e.checked = false; e.indeterminate = false; });
+    markFxTouched(ALL_FX_EXT_KEYS);
     for (const tile of byId("doc-textfx-gallery")?.querySelectorAll?.("[data-textfx-preset]") || []) {
       tile.setAttribute("aria-pressed", "false");
     }
@@ -610,40 +634,87 @@
     const byId = (id) => document.getElementById(id);
     const dlg = byId("doc-textfx-dialog");
     const ext = current.fxExt;
+    const touched = current.fxTouched || new Set();
+    const init = current.fxInitial || {};
     const cleanHex = (id) => String(byId(id)?.value || "").replace(/^#/, "").toUpperCase();
     const fillOn = Boolean(byId("doc-textfx-fill-on")?.checked);
     const outlineOn = Boolean(byId("doc-textfx-outline-on")?.checked);
     const glowOn = Boolean(byId("doc-textfx-glow-on")?.checked);
-    const rawPt = Number(byId("doc-textfx-outline-w")?.value);
-    if (outlineOn && (!Number.isFinite(rawPt) || rawPt < 0.25 || rawPt > 100)) {
+    const shadowOn = Boolean(byId("doc-textfx-shadow")?.checked);
+    const reflectOn = Boolean(byId("doc-textfx-reflect")?.checked);
+    const fillHex = cleanHex("doc-textfx-fill");
+    const outlineHex = cleanHex("doc-textfx-outline");
+    const glowHex = cleanHex("doc-textfx-glow");
+    const outlineWStr = String(byId("doc-textfx-outline-w")?.value ?? "");
+    const rawPt = Number(outlineWStr);
+
+    const fillDirty = touched.has("tfill") || fillOn !== init.fillOn || (fillOn && fillHex !== init.fill);
+    const outlineDirty = touched.has("toutline") || touched.has("toutlinew") || outlineOn !== init.outlineOn || (outlineOn && (outlineHex !== init.outline || outlineWStr !== init.outlineW));
+    const shadowDirty = touched.has("tshadow") || shadowOn !== init.shadow;
+    const glowDirty = touched.has("tglow") || glowOn !== init.glowOn || (glowOn && glowHex !== init.glow);
+    const reflectDirty = touched.has("treflect") || reflectOn !== init.reflect;
+
+    if (outlineDirty && outlineOn && (!Number.isFinite(rawPt) || rawPt < 0.25 || rawPt > 100)) {
       const st = byId("doc-textfx-status");
       if (st) st.textContent = "윤곽선 두께는 0.25~100pt 사이여야 합니다";
       return;
     }
-    ext.tfill = fillOn ? cleanHex("doc-textfx-fill") : "";
-    ext.toutline = outlineOn ? cleanHex("doc-textfx-outline") : "";
-    ext.toutlinew = outlineOn ? Math.max(1, Math.min(400, Math.round(rawPt * 4))) : 4;
-    ext.tshadow = Boolean(byId("doc-textfx-shadow")?.checked);
-    ext.tglow = glowOn ? cleanHex("doc-textfx-glow") : "";
-    ext.treflect = Boolean(byId("doc-textfx-reflect")?.checked);
+    const dirtyKeys = [];
+    if (fillDirty) {
+      ext.tfill = fillOn ? fillHex : "";
+      if (current.fxMixed) current.fxMixed.tfill = false;
+      dirtyKeys.push("tfill");
+    }
+    if (outlineDirty) {
+      ext.toutline = outlineOn ? outlineHex : "";
+      ext.toutlinew = outlineOn ? Math.max(1, Math.min(400, Math.round(rawPt * 4))) : 4;
+      if (current.fxMixed) {
+        current.fxMixed.toutline = false;
+        current.fxMixed.toutlinew = false;
+      }
+      dirtyKeys.push("toutline", "toutlinew");
+    }
+    if (shadowDirty) {
+      ext.tshadow = shadowOn;
+      if (current.fxMixed) current.fxMixed.tshadow = false;
+      dirtyKeys.push("tshadow");
+    }
+    if (glowDirty) {
+      ext.tglow = glowOn ? glowHex : "";
+      if (current.fxMixed) current.fxMixed.tglow = false;
+      dirtyKeys.push("tglow");
+    }
+    if (reflectDirty) {
+      ext.treflect = reflectOn;
+      if (current.fxMixed) current.fxMixed.treflect = false;
+      dirtyKeys.push("treflect");
+    }
     dlg?.close?.();
     if (current.standalone) {
-      const patch = {
-        tfill: ext.tfill || null,
-        toutline: ext.toutline || null,
-        toutlinew: ext.toutline ? ext.toutlinew : null,
-        tshadow: ext.tshadow ? true : null,
-        tglow: ext.tglow || null,
-        treflect: ext.treflect ? true : null,
-      };
-      if (ext.tfill) patch.color = "#" + ext.tfill;
-      current.runs?.applyPatch?.(patch, current.range ? { range: current.range } : {});
-      const fb = byId("status-command-feedback");
-      if (fb) fb.textContent = "텍스트 효과 적용 완료";
+      const patch = {};
+      if (fillDirty) {
+        patch.tfill = ext.tfill || null;
+        if (ext.tfill) patch.color = "#" + ext.tfill;
+      }
+      if (outlineDirty) {
+        patch.toutline = ext.toutline || null;
+        patch.toutlinew = ext.toutline ? ext.toutlinew : null;
+      }
+      if (shadowDirty) patch.tshadow = ext.tshadow ? true : null;
+      if (glowDirty) patch.tglow = ext.tglow || null;
+      if (reflectDirty) patch.treflect = ext.treflect ? true : null;
+      if (Object.keys(patch).length > 0) {
+        current.runs?.applyPatch?.(patch, current.range ? { range: current.range } : {});
+        const fb = byId("status-command-feedback");
+        if (fb) fb.textContent = "텍스트 효과 적용 완료";
+      }
       return;
     }
-    current.touched.add("fxExt");
-    current.drawSample();
+    if (dirtyKeys.length > 0) {
+      if (current.fxDirty) for (const k of dirtyKeys) current.fxDirty.add(k);
+      current.touched.add("fxExt");
+      current.drawSample();
+    }
   }
 
   function ensureTextFxBound(document) {
@@ -652,6 +723,25 @@
     const byId = (id) => document.getElementById(id);
     byId("btn-doc-textfx-ok")?.addEventListener("click", () => commitTextFxDialog(document));
     byId("btn-doc-textfx-clear")?.addEventListener("click", () => clearTextFxControls(document));
+    const bindTouch = (id, keys, clearIndeterminate = false) => {
+      const el = byId(id);
+      if (!el) return;
+      const onEdit = () => {
+        if (clearIndeterminate) el.indeterminate = false;
+        markFxTouched(keys);
+      };
+      el.addEventListener("change", onEdit);
+      el.addEventListener("input", onEdit);
+    };
+    bindTouch("doc-textfx-fill-on", ["tfill"], true);
+    bindTouch("doc-textfx-fill", ["tfill"]);
+    bindTouch("doc-textfx-outline-on", ["toutline", "toutlinew"], true);
+    bindTouch("doc-textfx-outline", ["toutline", "toutlinew"]);
+    bindTouch("doc-textfx-outline-w", ["toutline", "toutlinew"]);
+    bindTouch("doc-textfx-shadow", ["tshadow"], true);
+    bindTouch("doc-textfx-reflect", ["treflect"], true);
+    bindTouch("doc-textfx-glow-on", ["tglow"], true);
+    bindTouch("doc-textfx-glow", ["tglow"]);
   }
 
   function openTextFxDialog(document) {
@@ -661,17 +751,34 @@
     ensureTextFxBound(document);
     paintTextFxGallery(document);
     const ext = current.fxExt;
+    const mixed = current.fxMixed || {};
+    const fillHex = (ext.tfill || "1E88E5").toUpperCase();
+    const outlineHex = (ext.toutline || "1F2937").toUpperCase();
+    const glowHex = (ext.tglow || "FFC107").toUpperCase();
+    const outlineWStr = String((ext.toutlinew || 4) / 4);
     const set = (id, fn) => { const el = byId(id); if (el) fn(el); };
-    set("doc-textfx-fill-on", (e) => (e.checked = Boolean(ext.tfill)));
-    set("doc-textfx-fill", (e) => (e.value = "#" + (ext.tfill || "1E88E5")));
-    set("doc-textfx-outline-on", (e) => (e.checked = Boolean(ext.toutline)));
-    set("doc-textfx-outline", (e) => (e.value = "#" + (ext.toutline || "1F2937")));
-    set("doc-textfx-outline-w", (e) => (e.value = String((ext.toutlinew || 4) / 4)));
-    set("doc-textfx-shadow", (e) => (e.checked = Boolean(ext.tshadow)));
-    set("doc-textfx-glow-on", (e) => (e.checked = Boolean(ext.tglow)));
-    set("doc-textfx-glow", (e) => (e.value = "#" + (ext.tglow || "FFC107")));
-    set("doc-textfx-reflect", (e) => (e.checked = Boolean(ext.treflect)));
+    set("doc-textfx-fill-on", (e) => { e.checked = Boolean(ext.tfill); e.indeterminate = Boolean(mixed.tfill); });
+    set("doc-textfx-fill", (e) => (e.value = "#" + fillHex.toLowerCase()));
+    set("doc-textfx-outline-on", (e) => { e.checked = Boolean(ext.toutline); e.indeterminate = Boolean(mixed.toutline); });
+    set("doc-textfx-outline", (e) => (e.value = "#" + outlineHex.toLowerCase()));
+    set("doc-textfx-outline-w", (e) => (e.value = outlineWStr));
+    set("doc-textfx-shadow", (e) => { e.checked = Boolean(ext.tshadow); e.indeterminate = Boolean(mixed.tshadow); });
+    set("doc-textfx-glow-on", (e) => { e.checked = Boolean(ext.tglow); e.indeterminate = Boolean(mixed.tglow); });
+    set("doc-textfx-glow", (e) => (e.value = "#" + glowHex.toLowerCase()));
+    set("doc-textfx-reflect", (e) => { e.checked = Boolean(ext.treflect); e.indeterminate = Boolean(mixed.treflect); });
     set("doc-textfx-status", (e) => (e.textContent = ""));
+    current.fxTouched = new Set();
+    current.fxInitial = {
+      fillOn: Boolean(ext.tfill),
+      fill: fillHex,
+      outlineOn: Boolean(ext.toutline),
+      outline: outlineHex,
+      outlineW: outlineWStr,
+      shadow: Boolean(ext.tshadow),
+      glowOn: Boolean(ext.tglow),
+      glow: glowHex,
+      reflect: Boolean(ext.treflect),
+    };
     if (typeof dlg.showModal === "function") dlg.showModal();
     else dlg.open = true;
     return true;
@@ -682,15 +789,24 @@
     const runs = env?.runs;
     if (!document || !runs) return false;
     const state = runs.getState?.() || {};
+    const cleanStateHex = (v) => (typeof v === "string" && v !== MIXED ? v.replace(/^#/, "").toUpperCase() : "");
     const fxExt = {
-      tfill: typeof state.tfill === "string" ? state.tfill : "",
-      toutline: typeof state.toutline === "string" ? state.toutline : "",
+      tfill: cleanStateHex(state.tfill),
+      toutline: cleanStateHex(state.toutline),
       toutlinew: Number.isInteger(state.toutlinew) ? state.toutlinew : 4,
       tshadow: state.tshadow === true,
-      tglow: typeof state.tglow === "string" ? state.tglow : "",
+      tglow: cleanStateHex(state.tglow),
       treflect: state.treflect === true,
     };
-    current = { fxExt, runs, document, range: runs.getLastRange?.() ?? runs.currentRange?.() ?? null, standalone: true };
+    const fxMixed = {
+      tfill: state.tfill === MIXED,
+      toutline: state.toutline === MIXED,
+      toutlinew: state.toutlinew === MIXED,
+      tshadow: state.tshadow === MIXED,
+      tglow: state.tglow === MIXED,
+      treflect: state.treflect === MIXED,
+    };
+    current = { fxExt, fxMixed, runs, document, range: runs.getLastRange?.() ?? runs.currentRange?.() ?? null, standalone: true };
     return openTextFxDialog(document);
   }
 

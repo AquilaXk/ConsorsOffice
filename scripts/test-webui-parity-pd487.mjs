@@ -402,3 +402,347 @@ test("PD-487 SHEET: 붙여넣기 옵션 갤러리, 회계 표시 형식, 표 서
   assert.equal(doc.getElementById("sheet-pl-ruler-h").hidden, true);
   assert.equal(doc.getElementById("sheet-pl-header-strip").hidden, true);
 });
+
+test("PD-487 review regressions (DOC): mixed textfx preserves colors, XE uses eo-field-code, char style & >16 cycle, multilevel level-error & empty selection", async () => {
+  const h = await openDoc("?module=DOC&win=w-pd487-doc-reg");
+  const { document: doc, editor, selection } = h;
+  const dispatch = (cmd) => h.userClick(doc.querySelector(`.md-item[data-studio-menu-cmd="${cmd}"]`));
+
+  // 1) Standalone text effects on mixed selection must NOT overwrite untouched tfill/toutline/tglow with #000000.
+  const pMix = doc.createElement("p");
+  pMix.appendChild(doc.createTextNode("가나다라"));
+  editor.replaceChildren(pMix);
+  const runsApi = h.host.__EASYOFFICE_DOC_RUNS__;
+  runsApi.applyFormat(editor, { startContainer: pMix.childNodes[0], startOffset: 0, endContainer: pMix.childNodes[0], endOffset: 2 }, {
+    tfill: "FF0000", toutline: "00FF00", tglow: "0000FF",
+  });
+  const restText = [...pMix.childNodes].find((n) => n.nodeType === 3);
+  runsApi.applyFormat(editor, { startContainer: restText, startOffset: 0, endContainer: restText, endOffset: restText.textContent.length }, {
+    tfill: "112233", toutline: "445566", tglow: "778899",
+  });
+  const spansBefore = [...pMix.querySelectorAll(".eo-run")];
+  assert.equal(spansBefore.length, 2);
+  selection.removeAllRanges();
+  selection.addRange(rangeOf(spansBefore[0].childNodes[0], 0, spansBefore[1].childNodes[0], spansBefore[1].childNodes[0].textContent.length));
+  doc.dispatchEvent({ type: "selectionchange" });
+  await flushAsyncTurns(6);
+
+  dispatch("format-text-effects");
+  assert.equal(doc.getElementById("doc-textfx-dialog").open, true);
+  assert.equal(doc.getElementById("doc-textfx-fill-on").checked, false, "mixed fill starts unchecked");
+  assert.notEqual(doc.getElementById("doc-textfx-fill").value.toLowerCase(), "#mixed");
+  const shadowCb = doc.getElementById("doc-textfx-shadow");
+  shadowCb.checked = true;
+  shadowCb.dispatchEvent({ type: "change", bubbles: true });
+  h.userClick(doc.getElementById("btn-doc-textfx-ok"));
+  assert.equal(doc.getElementById("doc-textfx-dialog").open, false);
+
+  const spansAfter = [...pMix.querySelectorAll(".eo-run")];
+  assert.ok(spansAfter.length >= 2, "both runs remain");
+  const firstRun = spansAfter.find((el) => el.textContent.includes("가나"));
+  const secondRun = spansAfter.find((el) => el.textContent.includes("다라"));
+  assert.equal(firstRun.dataset.eoTshadow, "true", "shadow applied to first run");
+  assert.equal(secondRun.dataset.eoTshadow, "true", "shadow applied to second run");
+  assert.equal(firstRun.dataset.eoTfill, "FF0000", "first run tfill preserved");
+  assert.equal(secondRun.dataset.eoTfill, "112233", "second run tfill preserved");
+  assert.equal(firstRun.dataset.eoToutline, "00FF00", "first run toutline preserved");
+  assert.equal(secondRun.dataset.eoToutline, "445566", "second run toutline preserved");
+  assert.equal(firstRun.dataset.eoTglow, "0000FF", "first run tglow preserved");
+  assert.equal(secondRun.dataset.eoTglow, "778899", "second run tglow preserved");
+
+  // 2) XE markAllOccurrences must use class "eo-field-code" (matching doc-word-model.js FIELD_CLASS).
+  const pXe = doc.createElement("p");
+  pXe.appendChild(doc.createTextNode("색인어 본문 색인어"));
+  editor.replaceChildren(pXe);
+  selectText(selection, doc, pXe);
+  dispatch("index-mark");
+  doc.getElementById("doc-xe-main").value = "색인어";
+  h.userClick(doc.getElementById("btn-doc-xe-mark-all"));
+  const xeSpans = [...editor.querySelectorAll('[data-eo-field-code^="XE"]')];
+  assert.equal(xeSpans.length, 2);
+  for (const sp of xeSpans) {
+    assert.equal(sp.className, "eo-field-code", "XE mark span uses eo-field-code");
+  }
+
+  // 3) doc-styles.js: character style checks applyPatch result, and basedOn cycle check catches chains > 16.
+  const metaApi = h.host.__EASYOFFICE_SAVE_DOC_META__;
+  const chainStyles = [{ name: "문자강조", styleType: "character", bold: true }];
+  for (let i = 0; i < 18; i += 1) {
+    chainStyles.push({ name: `S${i}`, ...(i > 0 ? { basedOn: `S${i - 1}` } : {}) });
+  }
+  const stSettings = metaApi.readWordMeta(editor.dataset.eoWordMeta);
+  stSettings.styles = chainStyles;
+  editor.dataset.eoWordMeta = metaApi.packWordMeta(stSettings);
+
+  // Character style with no selection must return false and NOT report applied.
+  selection.removeAllRanges();
+  doc.dispatchEvent({ type: "selectionchange" });
+  const stylesApi = h.host.__EASYOFFICE_DOC_STYLES__;
+  const charRes = stylesApi.apply(
+    { document: doc, editor, runs: { applyPatch: () => ({ mode: "none", changed: false }) } },
+    "문자강조",
+    [],
+  );
+  assert.equal(charRes, false, "character style returns false when applyPatch made no change and is not pending");
+  const pendingRes = stylesApi.apply(
+    { document: doc, editor, runs: { applyPatch: () => ({ mode: "pending", changed: false }) } },
+    "문자강조",
+    [],
+  );
+  assert.equal(pendingRes, true, "character style returns true when applyPatch enters pending mode");
+
+  // Long cycle (> MAX_STYLE_CHAIN = 16): editing S0 to basedOn S17 forms an 18-node cycle and must be rejected.
+  selectText(selection, doc, pXe);
+  dispatch("format-styles");
+  doc.getElementById("doc-styles-list").value = "S0";
+  h.userClick(doc.getElementById("btn-doc-styles-edit"));
+  doc.getElementById("doc-st-based-on").value = "S17";
+  h.userClick(doc.getElementById("btn-doc-st-ok"));
+  assert.equal(doc.getElementById("doc-style-edit-dialog").open, true, "18-node cycle rejected Fail-Closed");
+  assert.ok(doc.getElementById("doc-st-status").textContent.includes("순환"));
+  doc.getElementById("doc-style-edit-dialog").close();
+  doc.getElementById("doc-styles-dialog").close();
+
+  // 4) doc-multilevel-list.js: level change preserves invalid input on error & empty selection blocks apply.
+  delete editor.dataset.eoWordMeta;
+  selectText(selection, doc, pXe);
+  dispatch("para-multilevel-list");
+  const startIn = doc.getElementById("doc-ml-start");
+  const levelSel = doc.getElementById("doc-ml-level");
+  startIn.value = "0";
+  levelSel.value = "2";
+  levelSel.dispatchEvent({ type: "change", bubbles: true });
+  assert.equal(levelSel.value, "1", "level stays at 1 when commitLevelFields errors");
+  assert.equal(startIn.value, "0", "invalid input is not overwritten on failed level switch");
+  assert.ok(doc.getElementById("doc-ml-status").textContent.includes("시작 번호"));
+  doc.getElementById("doc-multilevel-dialog").close();
+
+  // Empty selection (blocks.length === 0) must not save metadata or report success.
+  const emptyRes = h.host.__EASYOFFICE_DOC_MULTILEVEL__.applyMultilevelToEditor(
+    { document: doc, editor, runs: { currentRange: () => null, withUndo: (fn) => fn() } },
+    { preset: "legal", levels: h.host.__EASYOFFICE_DOC_MULTILEVEL__.buildPresetLevels("legal") },
+  );
+  assert.equal(emptyRes.ok, false, "empty selection rejected Fail-Closed");
+  assert.equal(metaApi.readWordMeta(editor.dataset.eoWordMeta).multilevelList, undefined, "no metadata saved when blocks is empty");
+});
+
+test("PD-487 review regressions (SHEET): custom table style gallery, pivot chart field bar order, sparse full-col/blank/truncated/protected pivot filter", async () => {
+  const h = await openSheet("?module=SHEET&win=w-pd487-sheet-reg");
+  const doc = h.document;
+  const activeSheet = doc.querySelector("#sheet-tabs .sheet-tab.active")?.dataset?.sheet || "Sheet1";
+  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const styleApi = h.host.__EASYOFFICE_SHEET_TABLE_STYLE__;
+
+  // 1) Custom table styles appear in openTableFormatGallery and pass styleDef on create & apply.
+  const goldDef = { header: { fill: "FFD700", color: "000000", bold: true }, stripe1: { fill: "FFF8DC" } };
+  const mintDef = { header: { fill: "2E8B57", color: "FFFFFF", bold: true } };
+  styleApi.putCustomStyle("CustomGold", goldDef);
+  styleApi.putCustomStyle("CustomMint", mintDef);
+  const a1 = doc.querySelector('#pane-sheet td[data-cell="A1"]');
+  a1.focus();
+  await flushAsyncTurns(2);
+  h.userClick(doc.querySelector('.md-item[data-sheet-act="table-format-gallery"]'));
+  await flushAsyncTurns(4);
+  const goldSwatch = doc.querySelector('#sheet-tformat-grid .sheet-table-swatch[data-table-style="CustomGold"]');
+  assert.ok(goldSwatch, "custom style swatch rendered in table format gallery");
+  h.userClick(goldSwatch);
+  await flushAsyncTurns(4);
+  assert.equal(doc.getElementById("sheet-table-dialog").open, true);
+  doc.getElementById("sheet-table-range").value = "$A$1:$B$3";
+  doc.getElementById("sheet-table-header").checked = true;
+  h.userClick(doc.getElementById("btn-sheet-table-ok"));
+  await flushAsyncTurns(20);
+  const createdTable = layout.tablesOf(activeSheet)[0];
+  assert.equal(createdTable?.style, "CustomGold", `status=${doc.getElementById("sheet-table-status").textContent}`);
+  assert.equal(createdTable?.styleDef?.header?.fill, "FFD700", "custom styleDef preserved on table create");
+
+  // Applying another custom style to existing table passes styleDef too.
+  h.userClick(doc.querySelector('.md-item[data-sheet-act="table-format-gallery"]'));
+  await flushAsyncTurns(4);
+  const mintSwatch = doc.querySelector('#sheet-tformat-grid .sheet-table-swatch[data-table-style="CustomMint"]');
+  assert.ok(mintSwatch);
+  h.userClick(mintSwatch);
+  await flushAsyncTurns(8);
+  const updatedTable = layout.tablesOf(activeSheet)[0];
+  assert.equal(updatedTable?.style, "CustomMint");
+  assert.equal(updatedTable?.styleDef?.header?.fill, "2E8B57", "custom styleDef preserved on setStyle");
+
+  // 2) Pivot chart card renders .sheet-pchart-field-bar AFTER .sheet-chart-head.
+  const store = h.host.__EASYOFFICE_SHEET_STORE__ || null;
+  const setCell = (ref, val) => {
+    const td = doc.querySelector(`#pane-sheet td[data-cell="${ref}"]`);
+    if (td) {
+      td.textContent = val;
+      td.dispatchEvent({ type: "input", bubbles: true });
+      td.dispatchEvent({ type: "blur", bubbles: true });
+    }
+  };
+  setCell("A1", "부서");
+  setCell("B1", "매출");
+  setCell("A2", "__BLANK__");
+  setCell("B2", "100");
+  setCell("A3", "");
+  setCell("B3", "200");
+  await flushAsyncTurns(6);
+  layout.setPivots(activeSheet, [
+    {
+      name: "PivotFull",
+      cacheId: 2,
+      sourceSheet: activeSheet,
+      sourceRange: "A1:B1048576",
+      hasHeader: true,
+      location: "D1:E4",
+      fieldNames: ["부서", "매출"],
+      rowFields: [0],
+      colFields: [],
+      filterFields: [],
+      valueFields: [{ col: 1, agg: "sum", label: "합계: 매출" }],
+      filters: [],
+      slicers: [],
+    },
+  ]);
+  layout.setCharts(activeSheet, [
+    {
+      id: "chart-pivot-1",
+      chartType: "column",
+      title: "피벗 차트",
+      dataRange: `${activeSheet}!$D$1:$E$3`,
+      pivotSource: "PivotFull",
+      anchor: { col: 1, row: 5, width: 320, height: 220 },
+    },
+  ]);
+  await flushAsyncTurns(8);
+  const chartCard = doc.querySelector('#sheet-chart-layer .sheet-chart-card[data-chart-id="chart-pivot-1"]');
+  assert.ok(chartCard, "pivot chart card rendered in chart layer");
+  const cardChildren = [...chartCard.children];
+  const headIdx = cardChildren.findIndex((c) => c.className.includes("sheet-chart-head"));
+  const barIdx = cardChildren.findIndex((c) => c.className.includes("sheet-pchart-field-bar"));
+  const bodyIdx = cardChildren.findIndex((c) => c.className.includes("sheet-chart-body"));
+  assert.ok(headIdx >= 0 && barIdx >= 0 && bodyIdx >= 0, `expected head/bar/body in card, got ${headIdx}/${barIdx}/${bodyIdx}`);
+  assert.ok(headIdx < barIdx && barIdx < bodyIdx, `expected head(${headIdx}) < bar(${barIdx}) < body(${bodyIdx})`);
+
+  // 3) Full-column sourceRange (A1:B1048576) + literal "__BLANK__" separated from actual blank cell.
+  const pchartApi = h.host.__EASYOFFICE_SHEET_PIVOT_CHART__;
+  const pivotApi = h.host.__EASYOFFICE_SHEET_PIVOT__;
+  const applied = [];
+  const origApply = pivotApi.applySlicerFilter;
+  pivotApi.applySlicerFilter = async (s, p, col, criteria) => {
+    applied.push({ s, p, col, criteria });
+    return true;
+  };
+  try {
+    assert.equal(pchartApi.openFieldFilterDialog(activeSheet, "PivotFull", 0), true);
+    const literalCb = doc.querySelector('#sheet-pchart-filter-list input[data-pchart-filter-val="__BLANK__"]');
+    const blankCb = doc.querySelector('#sheet-pchart-filter-list input[data-pchart-blank="1"]');
+    assert.ok(literalCb, 'literal "__BLANK__" value has its own checkbox');
+    assert.ok(blankCb, "blank cell uses separate data-pchart-blank checkbox");
+    blankCb.checked = false;
+    h.userClick(doc.getElementById("btn-sheet-pchart-filter-ok"));
+    await flushAsyncTurns(4);
+    assert.deepEqual(applied.at(-1)?.criteria, { values: ["__BLANK__"], blank: false });
+
+    // 4) Full-column deterministic scan count (Proxy) & truncated (>1000 unique values) must NOT clear filter to null.
+    const sparseRaw = {
+      A1: { value: "키" },
+      B1: { value: "값" },
+      A2: { value: "alpha" },
+      B2: { value: "1" },
+      B3: { value: "2" },
+    };
+    let getCount = 0;
+    const trackedSparse = new Proxy(sparseRaw, {
+      get(target, prop, recv) {
+        if (typeof prop === "string") getCount += 1;
+        return Reflect.get(target, prop, recv);
+      },
+    });
+    const bigRaw = { A1: { value: "키" }, B1: { value: "값" } };
+    for (let i = 1; i <= 1005; i += 1) {
+      bigRaw[`A${i + 1}`] = { value: `K${i}` };
+      bigRaw[`B${i + 1}`] = { value: String(i) };
+    }
+    const isoStore = { SparseSrc: trackedSparse, BigSrc: bigRaw };
+    layout.setPivots("SparseSrc", [
+      {
+        name: "PivotSparse",
+        cacheId: 3,
+        sourceSheet: "SparseSrc",
+        sourceRange: "A1:B1048576",
+        hasHeader: true,
+        location: "D1:E4",
+        fieldNames: ["키", "값"],
+        rowFields: [0],
+        colFields: [],
+        filterFields: [],
+        valueFields: [{ col: 1, agg: "sum", label: "합계: 값" }],
+        filters: [],
+        slicers: [],
+      },
+    ]);
+    layout.setPivots("BigSrc", [
+      {
+        name: "PivotBig",
+        cacheId: 4,
+        sourceSheet: "BigSrc",
+        sourceRange: "A1:B1006",
+        hasHeader: true,
+        location: "D1:E4",
+        fieldNames: ["키", "값"],
+        rowFields: [0],
+        colFields: [],
+        filterFields: [],
+        valueFields: [{ col: 1, agg: "sum", label: "합계: 값" }],
+        filters: [],
+        slicers: [],
+      },
+    ]);
+    const kit = h.host.__EASYOFFICE_CREATE_SHEET_DIALOG_KIT__(doc);
+    const isoPchart = h.host.__EASYOFFICE_CREATE_SHEET_PIVOT_CHART_UI__({
+      document: doc,
+      grid: { layoutChanged: () => {} },
+      sheetDataStore: isoStore,
+      getActiveSheetName: () => activeSheet,
+      commitIfEditing: () => {},
+      focusAnchor: () => {},
+      snapshotDomSheetCells: () => {},
+      enqueueWorkspaceHistoryOp: (fn) => fn(),
+      drainInFlightSheetWork: async () => {},
+      sheetHistory: { begin: () => ({}), commit: () => {} },
+      kit,
+      say: (txt) => {
+        const fb = doc.getElementById("status-command-feedback");
+        if (fb) fb.textContent = txt;
+      },
+    });
+    assert.equal(isoPchart.openFieldFilterDialog("SparseSrc", "PivotSparse", 0), true);
+    assert.ok(getCount < 50, `full-column range must not scan 1M rows (got ${getCount} reads)`);
+    assert.ok(doc.querySelector('#sheet-pchart-filter-list input[data-pchart-blank="1"]'), "sparse blank detected");
+    doc.getElementById("sheet-pchart-filter-dialog").close();
+
+    // Truncated (>1000 unique values): all 1000 displayed items checked must produce explicit criteria (not null).
+    applied.length = 0;
+    assert.equal(isoPchart.openFieldFilterDialog("BigSrc", "PivotBig", 0), true);
+    assert.ok(doc.getElementById("sheet-pchart-filter-status").textContent.includes("1000"));
+    assert.equal(doc.querySelectorAll("#sheet-pchart-filter-list input[data-pchart-filter-val]").length, 1000);
+    h.userClick(doc.getElementById("btn-sheet-pchart-filter-ok"));
+    await flushAsyncTurns(4);
+    assert.ok(applied.length >= 1, "applySlicerFilter invoked");
+    assert.notEqual(applied.at(-1).criteria, null, "truncated all-checked must NOT clear filter to null");
+    assert.equal(applied.at(-1).criteria.values.length, 1000);
+
+    // 5) Protected sheet shows filter-specific warning (not insert warning).
+    const protect = h.host.__EASYOFFICE_SHEET_PROTECT__;
+    const origIsOn = protect.isOn;
+    protect.isOn = () => true;
+    try {
+      assert.equal(pchartApi.openFieldFilterDialog(activeSheet, "PivotFull", 0), false);
+      const msg = doc.getElementById("status-command-feedback").textContent;
+      assert.ok(msg.includes("필터"), `expected filter warning on protected sheet, got: ${msg}`);
+      assert.ok(!msg.includes("삽입"), `must not say 삽입 on filter block, got: ${msg}`);
+    } finally {
+      protect.isOn = origIsOn;
+    }
+  } finally {
+    pivotApi.applySlicerFilter = origApply;
+  }
+});

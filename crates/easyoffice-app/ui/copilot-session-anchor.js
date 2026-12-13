@@ -555,13 +555,29 @@
   }
 
   function createUsageTracker() {
-    let totals = { inputTokens: 0, outputTokens: 0, cachedTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0 };
+    let totals = {
+      inputTokens: 0,
+      outputTokens: 0,
+      cachedTokens: 0,
+      cacheWriteTokens: 0,
+      reasoningTokens: 0,
+      costNanoUsd: 0,
+      hasCost: false,
+    };
     let lastContextTokens = 0;
     let preemptedHistoryLimit = null;
 
     return {
       reset() {
-        totals = { inputTokens: 0, outputTokens: 0, cachedTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0 };
+        totals = {
+          inputTokens: 0,
+          outputTokens: 0,
+          cachedTokens: 0,
+          cacheWriteTokens: 0,
+          reasoningTokens: 0,
+          costNanoUsd: 0,
+          hasCost: false,
+        };
         lastContextTokens = 0;
         preemptedHistoryLimit = null;
       },
@@ -574,6 +590,11 @@
         totals.cachedTokens += Number(usage.cachedTokens) || 0;
         totals.cacheWriteTokens += Number(usage.cacheWriteTokens) || 0;
         totals.reasoningTokens += Number(usage.reasoningTokens) || 0;
+        const nano = Number(usage.costNanoUsd);
+        if (Number.isFinite(nano) && nano >= 0 && usage.costNanoUsd !== undefined && usage.costNanoUsd !== null) {
+          totals.costNanoUsd += nano;
+          totals.hasCost = true;
+        }
         const ctxTok = Number(contextTokensOpt);
         lastContextTokens = Number.isFinite(ctxTok) && ctxTok > 0 ? ctxTok : inp + out;
       },

@@ -5,8 +5,9 @@ use std::fmt::Write as _;
 
 use super::cache::{
     assemble_ordered_turns_with_volatile, build_prompt_cache_key, is_official_anthropic_host,
-    is_official_openai_host, is_openrouter_anthropic_cache, supports_openai_stream_usage,
-    write_anthropic_system_and_messages, write_google_contents, write_openai_messages_with_cache,
+    is_official_openai_host, is_official_openrouter_host, is_openrouter_anthropic_cache,
+    supports_openai_stream_usage, write_anthropic_system_and_messages, write_google_contents,
+    write_openai_messages_with_cache,
 };
 use super::schema::{
     has_emitted_tools, synthesize_completion_from_tools, write_provider_tools_field,
@@ -220,6 +221,45 @@ fn preallocate_request_buf(args: &ChatEncodeArgs<'_>) -> String {
     )
 }
 
+/// Claude 4.6+ / 5.x 허용목록: 공식 Anthropic 호스트에서 `adaptive` thinking + `output_config.effort`를 사용한다.
+fn is_claude_adaptive_thinking_model(model: &str) -> bool {
+    const ALLOW_PREFIXES: &[&str] = &[
+        "claude-opus-4-6",
+        "claude-sonnet-4-6",
+        "claude-opus-4-7",
+        "claude-opus-4-8",
+        "claude-opus-5",
+        "claude-sonnet-5",
+        "claude-haiku-5",
+        "claude-fable",
+        "claude-mythos",
+    ];
+    let lower = model.trim().to_ascii_lowercase();
+    let tail = lower
+        .find("claude-")
+        .map_or(lower.as_str(), |i| &lower[i..]);
+    if ALLOW_PREFIXES.iter().any(|p| tail.starts_with(p)) {
+        return true;
+    }
+    for fam in [
+        "claude-opus-",
+        "claude-sonnet-",
+        "claude-haiku-",
+        "claude-fable-",
+    ] {
+        if let Some(rest) = tail.strip_prefix(fam) {
+            let major = rest
+                .bytes()
+                .take_while(u8::is_ascii_digit)
+                .fold(0u32, |acc, b| acc.saturating_mul(10) + u32::from(b - b'0'));
+            if major >= 5 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 fn serialize_anthropic_request(args: &ChatEncodeArgs<'_>) -> String {
     let turns = assemble_ordered_turns_with_volatile(
         args.req,
@@ -241,6 +281,7 @@ fn serialize_anthropic_request(args: &ChatEncodeArgs<'_>) -> String {
     let official = is_official_anthropic_host(&args.req.provider.base_url);
     let allow_cache = !args.req.lightweight && args.req.command.is_none() && official;
     let cache_system = !has_emitted_tools(args.req);
+    let use_adaptive = official && is_claude_adaptive_thinking_model(args.model);
 
     let mut out = preallocate_request_buf(args);
     out.push_str("{\"model\":");
@@ -254,13 +295,19 @@ fn serialize_anthropic_request(args: &ChatEncodeArgs<'_>) -> String {
         allow_cache,
         cache_system,
     );
-    write_provider_tools_field(&mut out, args.req);
+    write_provider_tools_field(&mut out, args.req, args.stream);
     if !args.req.lightweight {
-        if thinking_budget > 0 {
-            let _ = write!(
-                out,
-                ",\"thinking\":{{\"type\":\"enabled\",\"budget_tokens\":{thinking_budget}}}"
-            );
+        if let Some(level) = args.effort.filter(|_| args.is_reasoning) {
+            if use_adaptive {
+                out.push_str(",\"thinking\":{\"type\":\"adaptive\",\"display\":\"summarized\"},\"output_config\":{\"effort\":");
+                push_json_str(&mut out, level.as_str());
+                out.push('}');
+            } else {
+                let _ = write!(
+                    out,
+                    ",\"thinking\":{{\"type\":\"enabled\",\"budget_tokens\":{thinking_budget}}}"
+                );
+            }
         } else if !args.is_reasoning {
             out.push_str(",\"temperature\":0.2");
         }
@@ -297,7 +344,7 @@ fn serialize_gemini_request(args: &ChatEncodeArgs<'_>) -> String {
     push_json_str(&mut out, args.system_prompt);
     out.push_str("}]}");
     write_google_contents(&mut out, &turns);
-    write_provider_tools_field(&mut out, args.req);
+    write_provider_tools_field(&mut out, args.req, args.stream);
     out.push_str(",\"generationConfig\":{");
     if !gen34 && !args.is_reasoning && budget == 0 {
         out.push_str("\"temperature\":0.2,");
@@ -344,22 +391,35 @@ fn serialize_openai_request(args: &ChatEncodeArgs<'_>) -> String {
     );
     let (cap_field, cap) = openai_token_limit_spec(kind, args.base_cap, args.effort);
     let _ = write!(out, ",\"{cap_field}\":{cap}");
-    write_provider_tools_field(&mut out, args.req);
+    write_provider_tools_field(&mut out, args.req, args.stream);
 
     if kind == ProviderKind::OpenAi && is_official_openai_host(&args.req.provider.base_url) {
         let key = build_prompt_cache_key(args.req);
         out.push_str(",\"prompt_cache_key\":");
         push_json_str(&mut out, &key);
+    } else if kind == ProviderKind::OpenRouter
+        && is_official_openrouter_host(&args.req.provider.base_url)
+    {
+        let key = build_prompt_cache_key(args.req);
+        out.push_str(",\"session_id\":");
+        push_json_str(&mut out, &key);
     }
 
     if !args.req.lightweight && args.is_reasoning {
         if let Some(level) = args.effort {
-            if kind == ProviderKind::DeepSeek {
+            if kind == ProviderKind::OpenRouter {
+                out.push_str(",\"reasoning\":{\"effort\":");
+                push_json_str(&mut out, level.as_str());
+                out.push('}');
+            } else if kind == ProviderKind::DeepSeek {
                 out.push_str(",\"thinking\":{\"type\":\"enabled\"},\"reasoning_effort\":");
                 push_json_str(&mut out, level.as_str());
             } else if matches!(
                 kind,
-                ProviderKind::OpenAi | ProviderKind::OpenRouter | ProviderKind::Xai
+                ProviderKind::OpenAi
+                    | ProviderKind::Xai
+                    | ProviderKind::Mistral
+                    | ProviderKind::Groq
             ) {
                 out.push_str(",\"reasoning_effort\":");
                 push_json_str(&mut out, level.as_str());

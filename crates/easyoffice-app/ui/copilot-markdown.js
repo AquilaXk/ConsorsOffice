@@ -1,3 +1,6 @@
+// 참조 구현: microsoft/FreeHand (MIT License, Copyright (c) Microsoft Corporation),
+// 커밋 67a968330f376e5b3791e2778caf27cd908c5781, src/freehand/web/md.js:849-862 (백틱·\| 인식 표 셀 분리기).
+//
 // CommonMark/GFM 스트리밍 버퍼(`copilot-stream.js`)와 짝을 이루는 안전 DOM 마크다운 렌더러.
 // innerHTML/outerHTML/insertAdjacentHTML을 일절 쓰지 않고 허용된 DOM 요소와 검증된 URL만 생성한다.
 
@@ -111,10 +114,37 @@
   }
 
   function splitPipeRow(line) {
-    const trimmed = line.trim();
-    const inner = trimmed.startsWith("|") ? trimmed.slice(1) : trimmed;
-    const body = inner.endsWith("|") ? inner.slice(0, -1) : inner;
-    return body.split("|").slice(0, MAX_TABLE_COLS).map((cell) => cell.trim());
+    let text = String(line ?? "").trim();
+    if (text.startsWith("|")) text = text.slice(1);
+    if (text.endsWith("|") && !text.endsWith("\\|")) text = text.slice(0, -1);
+    const out = [];
+    let cell = "";
+    let inCode = false;
+    for (let at = 0; at < text.length; at += 1) {
+      const ch = text[at];
+      if (ch === "`") {
+        inCode = !inCode;
+        cell += ch;
+        continue;
+      }
+      if (ch !== "|") {
+        cell += ch;
+        continue;
+      }
+      if (cell.endsWith("\\")) {
+        cell = cell.slice(0, -1) + "|";
+        continue;
+      }
+      if (inCode) {
+        cell += ch;
+        continue;
+      }
+      out.push(cell.trim());
+      cell = "";
+      if (out.length >= MAX_TABLE_COLS) return out;
+    }
+    if (out.length < MAX_TABLE_COLS) out.push(cell.trim());
+    return out;
   }
 
   function isTableSeparatorLine(line) {

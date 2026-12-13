@@ -158,7 +158,8 @@ pub fn has_emitted_tools(req: &CopilotRunRequest) -> bool {
 
 /// 공식 제공자(`OpenAI`·`Anthropic`·`Google`·공식 `DeepSeek`/`OpenRouter`/`xAI`) 요청 본문에 네이티브 `tools` 스키마를 덧붙인다.
 /// `lightweight` 요청은 도구를 생략하고, 읽기 전용(`ask`·`PDF`)은 필요한 읽기 도구만 남기며 0개면 `tools` 자체를 생략한다.
-pub fn write_provider_tools_field(out: &mut String, req: &CopilotRunRequest) {
+/// 공식 Anthropic 스트리밍 요청에서는 `eager_input_streaming: true`를 포함한다.
+pub fn write_provider_tools_field(out: &mut String, req: &CopilotRunRequest, stream: bool) {
     if req.lightweight || !uses_native_tools(req) {
         return;
     }
@@ -209,14 +210,18 @@ pub fn write_provider_tools_field(out: &mut String, req: &CopilotRunRequest) {
             out.push(']');
         }
         ProviderKind::Anthropic => {
-            let allow_cache =
-                req.command.is_none() && is_official_anthropic_host(&req.provider.base_url);
+            let official = is_official_anthropic_host(&req.provider.base_url);
+            let allow_cache = req.command.is_none() && official;
+            let eager_stream = stream && official;
             let total_tools = usize::from(emit_schema.is_some()) + read_tools.len();
             let mut emitted = 0usize;
             out.push_str(",\"tools\":[");
             if let Some(schema) = &emit_schema {
                 out.push_str("{\"name\":\"emit_copilot_turn\",\"description\":\"최종 답변과 편집 작업 목록을 구조화해 반환한다.\",\"input_schema\":");
                 out.push_str(schema);
+                if eager_stream {
+                    out.push_str(",\"eager_input_streaming\":true");
+                }
                 emitted += 1;
                 if allow_cache && emitted == total_tools {
                     out.push_str(",\"cache_control\":{\"type\":\"ephemeral\"}");
@@ -231,6 +236,9 @@ pub fn write_provider_tools_field(out: &mut String, req: &CopilotRunRequest) {
                 push_json_str(out, t.description);
                 out.push_str(",\"input_schema\":");
                 out.push_str(t.parameters_json);
+                if eager_stream {
+                    out.push_str(",\"eager_input_streaming\":true");
+                }
                 emitted += 1;
                 if allow_cache && emitted == total_tools {
                     out.push_str(",\"cache_control\":{\"type\":\"ephemeral\"}");

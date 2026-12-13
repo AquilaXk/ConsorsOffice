@@ -5,6 +5,7 @@ use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
 pub mod cache;
 pub mod cancel;
 pub mod compact;
+pub mod compact_summary;
 pub mod context;
 pub mod delta;
 pub mod llm_client;
@@ -68,6 +69,7 @@ pub(crate) fn handle_copilot_ipc_entries(
         "copilot_test_provider" => handle_test_provider(entries, llm),
         "copilot_list_models" => handle_list_models(entries, llm),
         "copilot_run" => handle_run(entries, host),
+        "copilot_compact_summary" => compact_summary::handle_compact_summary(entries, host),
         "copilot_cancel" => handle_cancel(entries),
         other => Err(EasyOfficeError::InvalidArgument(format!(
             "지원하지 않는 코파일럿 액션입니다: {other}"

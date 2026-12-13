@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 
 use super::types::ProviderKind;
 
-/// LLM 호출 단위 정규화 토큰 사용량.
+/// LLM 호출 단위 정규화 토큰 사용량 및 선택적 나노달러 비용.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct TokenUsage {
     pub input_tokens: u64,
@@ -13,6 +13,8 @@ pub struct TokenUsage {
     pub cached_tokens: u64,
     pub cache_write_tokens: u64,
     pub reasoning_tokens: u64,
+    /// OpenRouter 등 제공자가 직접 보고한 USD 비용을 10^-9 USD(nano-USD) 정수로 정규화한 값.
+    pub cost_nano_usd: Option<u64>,
 }
 
 impl TokenUsage {
@@ -22,6 +24,7 @@ impl TokenUsage {
             && self.cached_tokens == 0
             && self.cache_write_tokens == 0
             && self.reasoning_tokens == 0
+            && self.cost_nano_usd.is_none()
     }
 
     /// 스트리밍 중간·종료 청크(`message_start` -> `message_delta` 등)에서 단조 증가 최신값을 병합한다.
@@ -31,6 +34,10 @@ impl TokenUsage {
         self.cached_tokens = self.cached_tokens.max(next.cached_tokens);
         self.cache_write_tokens = self.cache_write_tokens.max(next.cache_write_tokens);
         self.reasoning_tokens = self.reasoning_tokens.max(next.reasoning_tokens);
+        self.cost_nano_usd = match (self.cost_nano_usd, next.cost_nano_usd) {
+            (Some(a), Some(b)) => Some(a.max(b)),
+            (a, b) => a.or(b),
+        };
     }
 }
 
@@ -88,6 +95,7 @@ fn parse_openai_usage_obj(entries: &[(String, StrictJsonValue)]) -> TokenUsage {
     let mut completion_details_reason = None;
     let mut output_details_reason = None;
     let mut flat_reason = None;
+    let mut cost_nano_usd = None;
 
     for (k, v) in entries {
         match k.as_str() {
@@ -100,6 +108,7 @@ fn parse_openai_usage_obj(entries: &[(String, StrictJsonValue)]) -> TokenUsage {
             "cache_creation_input_tokens" => flat_creation_write = v.as_u64(),
             "cache_write_tokens" => flat_write = v.as_u64(),
             "reasoning_tokens" => flat_reason = v.as_u64(),
+            "cost" => cost_nano_usd = v.as_scaled_u64(9),
             "prompt_tokens_details" => {
                 if let Some(sub) = v.as_object() {
                     let (c, w) = scan_openai_input_details(sub);
@@ -145,6 +154,7 @@ fn parse_openai_usage_obj(entries: &[(String, StrictJsonValue)]) -> TokenUsage {
             .or(output_details_reason)
             .or(flat_reason)
             .unwrap_or(0),
+        cost_nano_usd,
     }
 }
 
@@ -176,6 +186,7 @@ fn parse_anthropic_usage_obj(entries: &[(String, StrictJsonValue)]) -> TokenUsag
         cached_tokens: cache_read,
         cache_write_tokens: cache_create,
         reasoning_tokens,
+        cost_nano_usd: None,
     }
 }
 
@@ -202,6 +213,7 @@ fn parse_google_usage_obj(entries: &[(String, StrictJsonValue)]) -> TokenUsage {
         cached_tokens: cached,
         cache_write_tokens: 0,
         reasoning_tokens: thoughts,
+        cost_nano_usd: None,
     }
 }
 
@@ -238,13 +250,17 @@ pub fn extract_usage_from_root(
 pub fn write_usage_json_field(out: &mut String, usage: TokenUsage) {
     let _ = write!(
         out,
-        ",\"usage\":{{\"inputTokens\":{},\"outputTokens\":{},\"cachedTokens\":{},\"cacheWriteTokens\":{},\"reasoningTokens\":{}}}",
+        ",\"usage\":{{\"inputTokens\":{},\"outputTokens\":{},\"cachedTokens\":{},\"cacheWriteTokens\":{},\"reasoningTokens\":{}",
         usage.input_tokens,
         usage.output_tokens,
         usage.cached_tokens,
         usage.cache_write_tokens,
         usage.reasoning_tokens
     );
+    if let Some(nano) = usage.cost_nano_usd {
+        let _ = write!(out, ",\"costNanoUsd\":{nano}");
+    }
+    out.push('}');
 }
 
 #[cfg(test)]
@@ -271,6 +287,7 @@ mod tests {
                 cached_tokens: 960,
                 cache_write_tokens: 0,
                 reasoning_tokens: 32,
+                cost_nano_usd: None,
             })
         );
 
@@ -285,7 +302,26 @@ mod tests {
                 cached_tokens: 320,
                 cache_write_tokens: 0,
                 reasoning_tokens: 10,
+                cost_nano_usd: None,
             })
+        );
+
+        let openrouter = parse_root(
+            r#"{"usage":{"prompt_tokens":300,"completion_tokens":50,"cost":0.0012345678}}"#,
+        );
+        assert_eq!(
+            extract_usage_from_root(ProviderKind::OpenRouter, &openrouter)
+                .unwrap()
+                .cost_nano_usd,
+            Some(1_234_568)
+        );
+        let openrouter_sci =
+            parse_root(r#"{"usage":{"prompt_tokens":10,"completion_tokens":5,"cost":1.5e-5}}"#);
+        assert_eq!(
+            extract_usage_from_root(ProviderKind::OpenRouter, &openrouter_sci)
+                .unwrap()
+                .cost_nano_usd,
+            Some(15_000)
         );
 
         let deepseek = parse_root(
@@ -317,6 +353,7 @@ mod tests {
                 cached_tokens: 1500,
                 cache_write_tokens: 200,
                 reasoning_tokens: 0,
+                cost_nano_usd: None,
             }
         );
 
@@ -331,6 +368,7 @@ mod tests {
                 cached_tokens: 600,
                 cache_write_tokens: 0,
                 reasoning_tokens: 120,
+                cost_nano_usd: None,
             })
         );
     }

@@ -39,7 +39,7 @@
   ]);
   const EFFORT_LABELS = Object.freeze({ low: "낮음", medium: "보통", high: "높음" });
 
-  const REASONING_MODEL_RE = /(?:reason|thinking|r1|qwq|gpt-5|gpt-6|claude-3-7|claude-(?:sonnet|opus|haiku)-4|claude-[45]|gemini-(?:2\.5|3|4)|magistral|grok-3-mini|grok-4|qwen3|(?:^|\/)o[134])/i;
+  const REASONING_MODEL_RE = /(?:reason|thinking|r1|qwq|gpt-[56]|gpt-oss|claude-3-7|claude-(?:sonnet|opus|haiku)-[45]|claude-(?:fable|mythos)|claude-[45]|gemini-(?:2\.5|3|4)|deepseek-v(?:3\.2|4)|kimi-k[23]|glm-(?:4\.[5-9]|5)|minimax-m[2-4]|magistral|mistral-(?:large-4|medium-(?:26|3))|grok-3-mini|grok-4|qwen[34]|(?:^|\/)o[134])/i;
   const LIGHT_MODEL_RE = /(-mini\b|-nano\b|flash-lite|\bflash\b|-haiku\b|haiku|deepseek-chat|-small\b|-instant\b|ministral)/i;
 
   const FAST_SIBLING_PRIORITY = Object.freeze({
@@ -52,10 +52,12 @@
   });
 
   const DEFAULT_CONTEXT_RULES = [
-    [/gemini/, 1000000],
-    [/claude|gpt-5|\bo[34]/, 200000],
-    [/gpt-4o|gpt-4\.1|grok/, 128000],
-    [/deepseek/, 64000],
+    [/gemini|gpt-4\.1/, 1000000],
+    [/claude-(?:opus|sonnet|haiku)-5|claude-(?:fable|mythos)|claude-(?:opus|sonnet)-4-[6-9]/, 1000000],
+    [/gpt-[56]/, 400000],
+    [/grok-4/, 256000],
+    [/claude|\bo[34]/, 200000],
+    [/gpt-4o|grok|deepseek|kimi|glm|qwen|mistral/, 128000],
   ];
 
   const getProvider = (kind) => PROVIDER_MAP.get(String(kind || "")) || null;

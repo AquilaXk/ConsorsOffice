@@ -367,9 +367,17 @@ pub fn assemble_ordered_turns_with_volatile(
     let current_turn = join_non_empty(&[volatile_state, prompt_body]);
     builder.append("user", current_turn, false);
 
-    // Tier 5: 에이전트 루프 중간 단계
+    // Tier 5: 에이전트 루프 중간 단계(2건 이상 누적 시 마지막 단계에 4번째 Anthropic 캐시 브레이크포인트 설정)
+    let mut last_loop_coord: Option<(usize, usize)> = None;
     for step in loop_steps {
-        builder.append(normalized_role(&step.role), step.text.clone(), false);
+        if let Some(pos) = builder.append(normalized_role(&step.role), step.text.clone(), false) {
+            last_loop_coord = Some(pos);
+        }
+    }
+    if loop_steps.len() >= 2 {
+        if let Some(coord) = last_loop_coord {
+            builder.mark_breakpoint(coord);
+        }
     }
 
     builder.finish()

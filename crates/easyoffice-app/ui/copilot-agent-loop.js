@@ -8,6 +8,7 @@
 
   const MAX_TURNS = 6;
   const MAX_LINT_RETRIES = 2;
+  const MAX_EMPTY_RETRIES = 2;
   const MAX_CUMULATIVE_BYTES = 384 * 1024;
   const MAX_TOOL_OUTPUT_CHARS = 12000;
   const MAX_TOOL_OUTPUT_BYTES = 15000;
@@ -516,8 +517,54 @@
         }
       }
       const combined = chunks.join("\n\n");
+      const compactApi = host.__EASYOFFICE_COPILOT_CONTEXT_COMPACT__;
+      if (typeof compactApi?.truncateMiddleUtf8 === "function") {
+        return compactApi.truncateMiddleUtf8(combined, MAX_TOOL_OUTPUT_BYTES);
+      }
       const capped = clipCodePoints(combined, MAX_TOOL_OUTPUT_CHARS);
       return typeof clipUtf8Bytes === "function" ? clipUtf8Bytes(capped, MAX_TOOL_OUTPUT_BYTES) : capped;
+    }
+
+    async function runOverflowCompaction(baseReq, priorHistory, loopSteps, compactApi, newSubRequestId, onToolStep) {
+      const prevSummary = compactApi.extractPreviousSummary(priorHistory);
+      const startIdx = prevSummary ? 1 : 0;
+      const bodyHistory = priorHistory.slice(startIdx);
+      const keepRecent = bodyHistory.length > 2 ? bodyHistory.slice(-2) : [];
+      const toSummarize = bodyHistory.length > 2 ? bodyHistory.slice(0, -2) : bodyHistory;
+      let summaryText = "";
+      if (toSummarize.length > 0 && typeof invokeIpc === "function" && baseReq?.provider) {
+        try {
+          const compactRes = await invokeIpc(
+            "run_smart_assistant",
+            JSON.stringify({
+              action: "copilot_compact_summary",
+              requestId: newSubRequestId ? newSubRequestId(90) : undefined,
+              provider: baseReq.provider,
+              history: toSummarize,
+              previousSummary: prevSummary || undefined,
+            }),
+          );
+          if (typeof compactRes?.summary === "string" && compactRes.summary.trim()) {
+            summaryText = compactRes.summary.trim();
+          }
+        } catch {
+          // 요약 전용 IPC가 실패하면 결정적 로컬 체크포인트로 폴백한다.
+        }
+      }
+      if (!summaryText) {
+        summaryText = compactApi.buildDeterministicFallbackSummary(toSummarize, prevSummary);
+      }
+      const nextHistory = [
+        { role: "user", text: compactApi.wrapCompactionSummary(summaryText) },
+        ...keepRecent,
+      ];
+      if (Array.isArray(loopSteps) && loopSteps.length > 2) {
+        const tailPair = loopSteps.slice(-2);
+        loopSteps.length = 0;
+        loopSteps.push(...tailPair);
+      }
+      onToolStep?.("대화 문맥 자동 압축");
+      return nextHistory;
     }
 
     async function runAgentTurn(params) {
@@ -532,7 +579,7 @@
 
       const streaming = Boolean(canStreamIpc?.());
       const compactApi = host.__EASYOFFICE_COPILOT_CONTEXT_COMPACT__;
-      const priorHistory = compactApi
+      let priorHistory = compactApi
         ? compactApi.compactHistory(baseReq.history, MAX_HISTORY_SEND)
         : (Array.isArray(baseReq.history) ? baseReq.history.slice(-MAX_HISTORY_SEND) : []).map((h) => ({
           role: h?.role === "assistant" ? "assistant" : "user",
@@ -546,19 +593,25 @@
       let totalDropped = 0;
       let dropRetries = 0;
       let lintRetries = 0;
+      let emptyRetries = 0;
+      let didOverflowCompact = false;
       let finalRes = null;
       let hasUsage = false;
+      let hasCost = false;
       const totalUsage = {
         inputTokens: 0,
         outputTokens: 0,
         cachedTokens: 0,
         cacheWriteTokens: 0,
         reasoningTokens: 0,
+        costNanoUsd: 0,
       };
 
       for (let turnIdx = 0; turnIdx < MAX_TURNS; turnIdx += 1) {
         if (isCancelled()) return null;
-        const reqId = turnIdx === 0 ? baseReq.requestId : newSubRequestId(turnIdx);
+        const reqId = turnIdx === 0 && emptyRetries === 0 && !didOverflowCompact
+          ? baseReq.requestId
+          : newSubRequestId(turnIdx + emptyRetries * 10 + (didOverflowCompact ? 50 : 0));
         onActiveRequestId?.(reqId);
 
         const payloadObj = {
@@ -581,11 +634,35 @@
           })
           : null;
 
-        const res = await invokeIpc(
-          "run_smart_assistant",
-          payloadJson,
-          session ? { stream: { onPiece: (piece) => session.accept(piece) } } : undefined,
-        );
+        let res;
+        try {
+          res = await invokeIpc(
+            "run_smart_assistant",
+            payloadJson,
+            session ? { stream: { onPiece: (piece) => session.accept(piece) } } : undefined,
+          );
+        } catch (err) {
+          if (isCancelled()) return null;
+          if (
+            !didOverflowCompact
+            && compactApi?.isContextOverflowError?.(err)
+            && (priorHistory.length > 0 || loopSteps.length > 0)
+          ) {
+            didOverflowCompact = true;
+            priorHistory = await runOverflowCompaction(
+              baseReq,
+              priorHistory,
+              loopSteps,
+              compactApi,
+              newSubRequestId,
+              onToolStep,
+            );
+            if (isCancelled()) return null;
+            turnIdx -= 1;
+            continue;
+          }
+          throw err;
+        }
         if (isCancelled()) return null;
         session?.finish();
 
@@ -597,11 +674,31 @@
           totalUsage.cachedTokens += Number(res.usage.cachedTokens) || 0;
           totalUsage.cacheWriteTokens += Number(res.usage.cacheWriteTokens) || 0;
           totalUsage.reasoningTokens += Number(res.usage.reasoningTokens) || 0;
+          const nano = Number(res.usage.costNanoUsd);
+          if (Number.isFinite(nano) && nano >= 0 && res.usage.costNanoUsd !== undefined && res.usage.costNanoUsd !== null) {
+            totalUsage.costNanoUsd += nano;
+            hasCost = true;
+          }
         }
         finalRes = res;
 
         const toolCalls = Array.isArray(res?.toolCalls) ? res.toolCalls : [];
         const ops = Array.isArray(res?.operations) ? res.operations : [];
+
+        // 0. Empty-reply 1~2x unpolluted retry (without appending to loopSteps/priorHistory)
+        if (
+          !res?.truncated
+          && !String(res?.reply || "").trim()
+          && ops.length === 0
+          && toolCalls.length === 0
+          && emptyRetries < MAX_EMPTY_RETRIES
+          && turnIdx + 1 < MAX_TURNS
+        ) {
+          emptyRetries += 1;
+          continue;
+        }
+
+        const budgetMeter = `[예산: 단계 ${turnIdx + 1}/${MAX_TURNS} · 누적 ${Math.round(cumulativeBytes / 1024)}KB/${Math.round(MAX_CUMULATIVE_BYTES / 1024)}KB]`;
 
         // 1. On-demand read tool execution when the model asked to inspect more context first.
         if (toolCalls.length > 0 && ops.length === 0 && turnIdx + 1 < MAX_TURNS) {
@@ -615,7 +712,7 @@
           const stepAssistant = res?.reply
             ? `${String(res.reply).trim()}\n[조회 호출] ${calledNames}`
             : `[조회 호출] ${calledNames}`;
-          const stepUser = `[도구 실행 결과]\n${toolJson}\n위 조회 결과를 바탕으로 최종 답변·연산을 작성하십시오.`;
+          const stepUser = `[도구 실행 결과]\n${toolJson}\n위 조회 결과를 바탕으로 최종 답변·연산을 작성하십시오.\n${budgetMeter}`;
           if (compactor) {
             compactor.pushStepPair(loopSteps, stepAssistant, stepUser);
           } else {
@@ -687,10 +784,21 @@
       const lastContextTokens = finalRes?.usage && typeof finalRes.usage === "object"
         ? (Number(finalRes.usage.inputTokens) || 0) + (Number(finalRes.usage.outputTokens) || 0)
         : 0;
+      const finalUsage = hasUsage
+        ? {
+          inputTokens: totalUsage.inputTokens,
+          outputTokens: totalUsage.outputTokens,
+          cachedTokens: totalUsage.cachedTokens,
+          cacheWriteTokens: totalUsage.cacheWriteTokens,
+          reasoningTokens: totalUsage.reasoningTokens,
+          ...(hasCost ? { costNanoUsd: totalUsage.costNanoUsd } : {}),
+        }
+        : undefined;
       return {
         ...finalRes,
         droppedOperations: totalDropped,
-        ...(hasUsage ? { usage: totalUsage, lastContextTokens } : {}),
+        ...(hasUsage ? { usage: finalUsage, lastContextTokens } : {}),
+        ...(didOverflowCompact ? { compactedHistory: priorHistory } : {}),
       };
     }
 

@@ -1,4 +1,11 @@
-// FIPS 180-4 SHA-256 콘텐츠 영수증, O(N) 누적 바이트 기반 청크 정렬 이력 퇴출, 도구 루프 중복 제거 및 실패 요약 유틸리티.
+// 참조 구현:
+// - microsoft/FreeHand (MIT License, Copyright (c) Microsoft Corporation), 커밋 67a968330f376e5b3791e2778caf27cd908c5781,
+//   src/freehand/runtime/compaction.py:13-35, 251-261 및 src/freehand/runtime/agent.py:540-548
+// - badlogic/pi-mono (MIT License, Copyright (c) 2026 Earendil Inc.),
+//   packages/coding-agent/src/core/compaction/compaction.ts, packages/ai/src/utils/overflow.ts
+//
+// FIPS 180-4 SHA-256 콘텐츠 영수증, O(N) 누적 바이트 기반 청크 정렬 이력 퇴출, UTF-8 안전 중간 절삭,
+// 문맥 오버플로우 판별·체크포인트 요약 및 도구 루프 중복 제거 유틸리티.
 
 (function (host) {
   "use strict";
@@ -437,10 +444,136 @@
     return clipUtf8(cleanPrompt, room) + suffix;
   }
 
+  const SUMMARY_PREFIX = "이전 대화 이력이 다음 체크포인트로 압축되었습니다:\n\n<summary>\n";
+  const SUMMARY_SUFFIX = "\n</summary>";
+  const RATE_LIMIT_RE = /rate limit|too many requests|throttl/i;
+  const OVERFLOW_RE = /context[_ ](?:length|window).*(?:exceed|limit)|exceeds.*context (?:window|length)|maximum context|prompt (?:is )?too long|input (?:is )?too long|input token count.*exceeds|maximum prompt length|exceeded model token limit|context window exceeds|reduce the length of the messages|exceeds the available context size|exceeded the model's context size|context_length_exceeded|request too large|http 413/i;
+
+  function clipUtf8Tail(text, maxBytes) {
+    const str = String(text ?? "");
+    const limit = Number(maxBytes);
+    if (!(limit > 0) || !str) return "";
+    if (utf8Len(str) <= limit) return str;
+    let used = 0;
+    let cursor = str.length;
+    while (cursor > 0) {
+      let step = 1;
+      let cost = 1;
+      const code = str.charCodeAt(cursor - 1);
+      if (code >= 0xdc00 && code <= 0xdfff && cursor >= 2) {
+        const lead = str.charCodeAt(cursor - 2);
+        if (lead >= 0xd800 && lead <= 0xdbff) {
+          step = 2;
+          cost = 4;
+        } else {
+          cost = 3;
+        }
+      } else if (code < 0x80) {
+        cost = 1;
+      } else if (code < 0x800) {
+        cost = 2;
+      } else {
+        cost = 3;
+      }
+      if (used + cost > limit) break;
+      used += cost;
+      cursor -= step;
+    }
+    return str.slice(cursor);
+  }
+
+  /**
+   * UTF-8 문자 경계와 서로게이트 쌍을 보존하며 앞·뒤 절반을 남기고 중간을 생략 표지로 치환한다.
+   */
+  function truncateMiddleUtf8(text, maxBytes) {
+    const str = String(text ?? "");
+    const limit = Math.floor(Number(maxBytes) || 0);
+    if (limit <= 0) return "";
+    const totalBytes = utf8Len(str);
+    if (totalBytes <= limit) return str;
+    const markerReserve = 48;
+    if (limit <= markerReserve + 8) {
+      return clipUtf8(str, limit);
+    }
+    const contentBudget = limit - markerReserve;
+    const headBudget = Math.floor(contentBudget / 2);
+    const tailBudget = contentBudget - headBudget;
+    const head = clipUtf8(str, headBudget);
+    const tail = clipUtf8Tail(str, tailBudget);
+    const removed = Math.max(0, totalBytes - utf8Len(head) - utf8Len(tail));
+    const marker = `\n…[${removed}B 생략]…\n`;
+    const combined = head + marker + tail;
+    return utf8Len(combined) <= limit ? combined : clipUtf8(combined, limit);
+  }
+
+  function isContextOverflowError(errOrText) {
+    const msg = typeof errOrText === "string"
+      ? errOrText
+      : String(errOrText?.message || errOrText || "");
+    if (!msg || RATE_LIMIT_RE.test(msg)) return false;
+    return OVERFLOW_RE.test(msg);
+  }
+
+  function wrapCompactionSummary(summary) {
+    const body = clipUtf8(String(summary ?? "").trim(), MAX_HISTORY_ITEM_BYTES - 128);
+    return `${SUMMARY_PREFIX}${body}${SUMMARY_SUFFIX}`;
+  }
+
+  function extractPreviousSummary(history) {
+    if (!Array.isArray(history) || history.length === 0) return "";
+    const first = String(history[0]?.text ?? "");
+    if (first.startsWith(SUMMARY_PREFIX) && first.endsWith(SUMMARY_SUFFIX)) {
+      return first.slice(SUMMARY_PREFIX.length, first.length - SUMMARY_SUFFIX.length).trim();
+    }
+    return "";
+  }
+
+  function buildDeterministicFallbackSummary(history, previousSummary) {
+    const items = Array.isArray(history) ? history : [];
+    const userGoals = [];
+    const doneNotes = [];
+    for (const entry of items) {
+      const text = String(entry?.text ?? "").trim();
+      if (!text) continue;
+      if (text.startsWith(SUMMARY_PREFIX)) continue;
+      const line = clipUtf8(text.replace(/\s+/g, " "), 220);
+      if (entry.role === "assistant") {
+        if (doneNotes.length < 6) doneNotes.push(`- ${line}`);
+      } else if (userGoals.length < 4) {
+        userGoals.push(`- ${line}`);
+      }
+    }
+    const sections = [
+      "## Goal",
+      userGoals.length > 0 ? userGoals.join("\n") : "- 이전 사용자 요청 이어서 수행",
+      "## Constraints & Preferences",
+      "- 기존 문서 구조·좌표·서식 제약을 유지한다.",
+      "## Progress",
+      "### Done",
+      doneNotes.length > 0 ? doneNotes.join("\n") : "- 이전 대화 단계 완료",
+      "### In Progress",
+      "- 현재 턴 요청 처리 중",
+      "### Blocked",
+      "- 문맥 길이 초과로 이전 대화가 자동 압축됨",
+      "## Key Decisions",
+      previousSummary ? clipUtf8(previousSummary, 1024) : "- 이전 결정 사항을 유지한다.",
+      "## Next Steps",
+      "- 최신 사용자 요청에 대해 최종 답변 또는 편집 연산을 생성한다.",
+      "## Critical Context",
+      `- 압축된 메시지 수: ${items.length}건`,
+    ];
+    return sections.join("\n");
+  }
+
   host.__EASYOFFICE_COPILOT_CONTEXT_COMPACT__ = {
     withFeedbackNote,
     sha256Hex,
     compactHistory,
+    truncateMiddleUtf8,
+    isContextOverflowError,
+    wrapCompactionSummary,
+    extractPreviousSummary,
+    buildDeterministicFallbackSummary,
     normalizeToolKey,
     summarizeOpTarget,
     createLoopCompactor,

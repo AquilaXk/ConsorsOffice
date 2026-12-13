@@ -97,6 +97,60 @@ fn decimal_to_u64(is_neg: bool, int_bytes: &[u8], frac_bytes: &[u8], exp: i64) -
     Some(val)
 }
 
+/// Converts `int.frac * 10^shifted_exp` to a non-negative `u64` with round-half-up at the unit boundary.
+fn decimal_to_scaled_u64(
+    is_neg: bool,
+    int_bytes: &[u8],
+    frac_bytes: &[u8],
+    shifted_exp: i64,
+) -> Option<u64> {
+    let total_digits = int_bytes.len().checked_add(frac_bytes.len())?;
+    let digit_at = |idx: usize| -> u8 {
+        if idx < int_bytes.len() {
+            int_bytes[idx]
+        } else {
+            frac_bytes[idx - int_bytes.len()]
+        }
+    };
+    let Some(first_nz) = (0..total_digits).find(|&idx| digit_at(idx) != b'0') else {
+        return Some(0);
+    };
+    if is_neg {
+        return None;
+    }
+    let split_pos = i64::try_from(int_bytes.len())
+        .ok()?
+        .checked_add(shifted_exp)?;
+    if split_pos < 0 {
+        return Some(0);
+    }
+    let split_usize = usize::try_from(split_pos).ok()?;
+    if first_nz >= split_usize {
+        if first_nz == split_usize && digit_at(first_nz) >= b'5' {
+            return Some(1);
+        }
+        return Some(0);
+    }
+    let sig_int_digits = split_usize - first_nz;
+    if sig_int_digits > MAX_U64_DIGITS {
+        return None;
+    }
+    let mut val = 0u64;
+    let take_end = split_usize.min(total_digits);
+    for idx in first_nz..take_end {
+        val = val
+            .checked_mul(10)?
+            .checked_add(u64::from(digit_at(idx) - b'0'))?;
+    }
+    for _ in take_end..split_usize {
+        val = val.checked_mul(10)?;
+    }
+    if split_usize < total_digits && digit_at(split_usize) >= b'5' {
+        val = val.checked_add(1)?;
+    }
+    Some(val)
+}
+
 impl StrictJsonValue {
     pub fn parse(input: &str) -> Result<Self, EasyOfficeError> {
         let trimmed = input.strip_prefix('\u{FEFF}').unwrap_or(input);
@@ -169,6 +223,43 @@ impl StrictJsonValue {
             None => 0,
         };
         decimal_to_u64(is_neg, int_part.as_bytes(), frac_part.as_bytes(), exp)
+    }
+
+    /// 비음수 10진 JSON 숫자에 `10^scale_digits`를 곱해 반올림(round-half-up)한 `u64`를 반환한다.
+    /// 음수이거나 `u64::MAX`를 넘으면 `None`을 반환한다(`scale_digits <= 18`).
+    pub fn as_scaled_u64(&self, scale_digits: u8) -> Option<u64> {
+        if scale_digits > 18 {
+            return None;
+        }
+        let Self::Number(n) = self else {
+            return None;
+        };
+        let (is_neg, unsigned_str) = match n.strip_prefix('-') {
+            Some(rest) => (true, rest),
+            None => (false, n.as_str()),
+        };
+        let (mantissa, exp_opt) = match unsigned_str.find(['e', 'E']) {
+            Some(pos) => (&unsigned_str[..pos], Some(&unsigned_str[pos + 1..])),
+            None => (unsigned_str, None),
+        };
+        let (int_part, frac_part) = split_mantissa(mantissa)?;
+        let total_digits = int_part.len().checked_add(frac_part.len())?;
+        let exp_clamp = i64::try_from(
+            total_digits
+                .saturating_add(usize::from(scale_digits))
+                .saturating_add(EXPONENT_CLAMP_MARGIN),
+        )
+        .unwrap_or(i64::MAX / 4);
+        let exp = match exp_opt {
+            Some(exp_raw) => parse_clamped_exponent(exp_raw, exp_clamp)?,
+            None => 0,
+        };
+        decimal_to_scaled_u64(
+            is_neg,
+            int_part.as_bytes(),
+            frac_part.as_bytes(),
+            exp.checked_add(i64::from(scale_digits))?,
+        )
     }
 
     pub fn to_scalar_string(&self) -> Option<String> {

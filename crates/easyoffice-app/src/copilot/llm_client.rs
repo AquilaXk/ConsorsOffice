@@ -177,7 +177,7 @@ fn dispatch_transport_once(
     send_local_http(req)
 }
 
-fn dispatch_transport(
+pub(super) fn dispatch_transport(
     req: &CopilotLlmRequest,
     host_llm: Option<&CopilotLlmClient<'_>>,
 ) -> Result<String, EasyOfficeError> {
@@ -198,7 +198,7 @@ fn dispatch_transport(
     )
 }
 
-fn build_http_req(
+pub(super) fn build_http_req(
     method: HttpMethod,
     endpoint: &ValidatedEndpoint,
     headers: Vec<(String, String)>,

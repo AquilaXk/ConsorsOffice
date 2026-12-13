@@ -10915,7 +10915,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## Copilot runtime reliability, compaction, markdown table splitting and turn navigation (`PD-480`)
+## Copilot runtime reliability, compaction, markdown table splitting and turn navigation (`PD-483`)
 
 Nothing here is vendored or linked at runtime. Each adapted part was ported into Rust or plain JavaScript/CSS with fail-closed resource budgets and `PiiVault` redaction, with its source named in the leading header comment of each file.
 

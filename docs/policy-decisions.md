@@ -8342,9 +8342,9 @@
 - **Verified by** `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo run -p easyoffice-app -- --self-test`, `node scripts/check-repo-hygiene.mjs`, `node scripts/verify-licenses.mjs`, `node --test scripts/test-*.mjs`, `node scripts/check-commit-messages.mjs`, Semgrep 1.187.0.
 - **Revisit when** CI 고정 Rust 툴체인을 1.94 이상으로 올려 `tauri 2.13+` 및 `tauri-plugin-dialog 2.9+`(`rfd 0.18+`)로 업그레이드할 때(`dialog_safe.rs`의 Linux `%`→`%%` 이스케이프 제거).
 
-## PD-480 — 코파일럿 전송·스트림 복원력, 최신 공급자 스펙·4단 캐시·문맥 자동 압축 및 패널 UX 개선 (2026-12-13)
+## PD-483 — 코파일럿 전송·스트림 복원력, 최신 공급자 스펙·4단 캐시·문맥 자동 압축 및 패널 UX 개선 (2026-12-13)
 
-- **Status** Implemented (배치 1~3 완료; 배치 3 화면 변경은 QA 전/후 스크린샷 승인 후 `main` 반영).
+- **Status** Implemented (배치 1~3 완료, QA 화면 승인 2026-12-13).
 - **Context** 오픈소스 AI 에이전트 런타임 참조 구현(MIT)과 EasyOffice 코파일럿 전 계층을 대조해 식별한 (1) HTTP/HTTPS 전송 오류·유휴 stall·재시도·스트림 종료/거부/절단 결함, (2) 최신 추론 모델 인식·Anthropic 적응형 추론/4번째 캐시 브레이크포인트·OpenRouter 비용 정밀 추적·문맥 초과 자동 압축·마크다운 표 파싱 버그, (3) 실행 중 대기열·코드 블록 복사·긴 대화 타임라인 레일·Opt-in 다음 질문 예측을 단계적으로 반영한다(QA 승인 2026-12-13). 상단 토큰·캐시·비용 사용량 미터 UI는 상용 오피스 코파일럿 UX 기준과 맞지 않아 패널·메뉴 어디에도 노출하지 않고 백그라운드 `usageTracker` 추적 전용으로 확정했다(QA 결정 2026-12-13).
 - **Decision**
   1. **배치 1 — 전송·스트림·오류 기반 (`wire_error.rs`, `wire.rs`, `copilot_http.rs`, `llm_client.rs`, `providers.rs`, `stream.rs`, `schema.rs`)**:
@@ -8360,5 +8360,5 @@
      - 토큰·캐시·비용 사용량 UI(상단 배너·패널·메뉴 표시)는 두지 않고, Rust(`usage.rs`)와 JS(`usageTracker`) 추적은 백그라운드 문맥 자동 압축·예산 관리·세션 스냅샷 용도로만 유지한다.
   4. **3단계 구현 판단**: (1) 새 외부 크레이트나 npm 패키지를 추가하지 않음, (2) 기존 `StrictJsonValue`·`PiiVault`·`CancelHandle`·`usageTracker`·`tokens.css`(`--copilot-*`)·`icons.js`를 재사용, (3) 허용 라이선스(MIT) 참조 구현을 Rust/바닐라 JS로 이식하고 Fail-Closed 예산·상한을 덧붙여 파일 머리 주석과 `THIRD_PARTY_NOTICES.md`에 출처·라이선스 전문을 기록했다.
 - **Trade-offs** (a) 공식 Anthropic 호스트에만 적응형 추론과 `eager_input_streaming`을 적용해 사설 프록시 호환성과 기존 테스트 계약을 유지한다. (b) 다음 질문 예측은 추가 모델 호출 비용이 들므로 기본값을 OFF로 고정하고 실패 시 재시도하지 않는다. (c) 토큰·캐시·비용 수치는 일반 오피스 문서 작업 흐름에 불필요한 개발자용 노이즈가 되므로 화면에 표시하지 않고 백그라운드 자동 압축·예산 관리에만 활용한다(진단 시 `getSessionUsage()` 스냅샷으로 확인 가능).
-- **Verified by** `crates/easyoffice-app/tests/copilot_transport_retry_pd480.rs`, `crates/easyoffice-app/tests/copilot_spec_compact_pd480.rs`, `crates/easyoffice-app/src/copilot/{wire_tests.rs,stream_tests.rs}`, `scripts/test-webui-copilot-batch2-pd480.mjs`, `scripts/test-webui-copilot-batch3-pd480.mjs`, `scripts/check-repo-hygiene.mjs`, `scripts/verify-licenses.mjs`, `scripts/test-design-guard.mjs`, `scripts/test-webui-theme.mjs`, `scripts/test-webui-no-explanations.mjs`, `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo run -p easyoffice-app -- --self-test`, `scripts/webkit-dom/run.mjs`.
+- **Verified by** `crates/easyoffice-app/tests/copilot_transport_retry_pd483.rs`, `crates/easyoffice-app/tests/copilot_spec_compact_pd483.rs`, `crates/easyoffice-app/src/copilot/{wire_tests.rs,stream_tests.rs}`, `scripts/test-webui-copilot-batch2-pd483.mjs`, `scripts/test-webui-copilot-batch3-pd483.mjs`, `scripts/check-repo-hygiene.mjs`, `scripts/verify-licenses.mjs`, `scripts/test-design-guard.mjs`, `scripts/test-webui-theme.mjs`, `scripts/test-webui-no-explanations.mjs`, `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo run -p easyoffice-app -- --self-test`, `scripts/webkit-dom/run.mjs`.
 - **Revisit when** Anthropic·OpenRouter·Google API 버전이나 모델 메타데이터가 갱신되거나, 코파일럿 패널 UI를 자체 디자인으로 재설계할 때.

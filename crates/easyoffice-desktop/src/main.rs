@@ -476,7 +476,9 @@ fn register_bundled_pdf_face(context: &tauri::Context<tauri::Wry>) {
 fn main() {
     // The PDF worker process (PD-170): the shell's own binary, started by the shell with its
     // standard input and output connected to it. It must not start anything of the shell.
-    if std::env::args().nth(1).as_deref() == Some(pdf_edit_wire::WORKER_ARG) {
+    if std::env::args_os().nth(1).as_deref()
+        == Some(std::ffi::OsStr::new(pdf_edit_wire::WORKER_ARG))
+    {
         std::process::exit(pdf_edit_worker::run());
     }
     let context = tauri::generate_context!();
@@ -491,7 +493,7 @@ fn main() {
     // Before the menu bar exists: AppKit reads the language when it builds its own menu items.
     macos_language::prefer_korean();
 
-    let launch_args: Vec<String> = std::env::args().collect();
+    let launch_args = single_instance::collect_lossy_args_os(std::env::args_os());
     let smoke_mode = launch_args.iter().skip(1).any(|arg| arg == "--smoke");
     // Acquire the single-instance lock before constructing the Tauri runtime so secondary launches
     // forward their arguments + cwd (+ Linux activation token) and exit without initializing a
@@ -581,14 +583,14 @@ fn main() {
                 // The smoke run drives the HWP editor, so its first window is an HWP document window.
                 window_commands::create_primary_window(&handle, WindowKind::Hwp)
                     .map_err(std::io::Error::other)?;
-            } else if !window_commands::open_startup_files(&handle, std::env::args().skip(1)) {
+            } else if !window_commands::open_startup_files(&handle, std::env::args_os().skip(1)) {
                 window_commands::create_primary_window(&handle, WindowKind::Start)
                     .map_err(std::io::Error::other)?;
             }
             // Attach the second-instance callback after startup windows exist so buffered early
             // messages focus or replace the Start window deterministically, and register the guard
             // as a Tauri Resource so `cleanup_before_exit()` / `app.restart()` stops and joins the
-            // listener thread from any thread before releasing the OS lock (PD-478).
+            // listener thread from any thread before releasing the OS lock (PD-480).
             if let Some(guard) = single_instance_guard {
                 let si_app = handle.clone();
                 guard.attach(move |msg| {

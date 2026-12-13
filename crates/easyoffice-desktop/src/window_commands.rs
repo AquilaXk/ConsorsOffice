@@ -740,7 +740,7 @@ fn open_files_with_token(
 }
 
 /// Files named on the command line each open in their own window. Returns whether any did.
-pub fn open_startup_files(app: &AppHandle, args: impl Iterator<Item = String>) -> bool {
+pub fn open_startup_files(app: &AppHandle, args: impl Iterator<Item = impl Into<PathBuf>>) -> bool {
     open_files(app, &launch_files(args))
 }
 

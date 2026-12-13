@@ -1,4 +1,4 @@
-//! Cross-platform window focus, unminimize, and macOS Dock reopen helpers (PD-478).
+//! Cross-platform window focus, unminimize, and macOS Dock reopen helpers (PD-480).
 //!
 //! Calling `window.unminimize(); window.show(); window.set_focus();` directly from a background
 //! thread drops `set_focus()` on Windows and Linux because `tao` updates its minimized state

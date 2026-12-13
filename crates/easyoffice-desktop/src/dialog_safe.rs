@@ -1,4 +1,4 @@
-//! Native message-dialog text hardening for Linux GTK3 `rfd 0.17.2` (PD-478).
+//! Native message-dialog text hardening for Linux GTK3 `rfd 0.17.2` (PD-480).
 //!
 //! `rfd 0.17.2` passes the secondary message string directly as the `printf` format parameter of
 //! `gtk_message_dialog_format_secondary_text(dialog, description)` instead of `"%s"`. Any user
@@ -72,7 +72,7 @@ mod tests {
         assert_eq!(message_text("50%.docx"), "50%.docx");
     }
 
-    /// Version pin guard (PD-478): fails if `Cargo.lock` upgrades `rfd` past `0.17.*`, alerting
+    /// Version pin guard (PD-480): fails if `Cargo.lock` upgrades `rfd` past `0.17.*`, alerting
     /// maintainers to remove the Linux `%` -> `%%` workaround once `rfd 0.18+` fixes PR #344 so
     /// native dialogs never display doubled `%%`.
     #[test]

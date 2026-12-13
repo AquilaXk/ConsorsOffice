@@ -1,5 +1,5 @@
 //! Unix (macOS & Linux) single-instance transport using `flock(LOCK_EX|LOCK_NB)` and a
-//! `0700`-protected Unix domain socket with kernel peer-UID verification (PD-478).
+//! `0700`-protected Unix domain socket with kernel peer-UID verification (PD-480).
 
 use std::ffi::CString;
 use std::io::{self, Read, Write};
@@ -512,6 +512,25 @@ impl Drop for UnixServer {
     }
 }
 
+const ACCEPT_ERROR_BACKOFF_MS: libc::c_int = 50;
+
+/// Waits briefly on `wake_read` after a non-`WouldBlock` `accept()` error (such as `EMFILE`) so a
+/// persistently readable listener socket cannot spin the CPU while still waking immediately on
+/// shutdown. Returns `true` when shutdown was signaled.
+fn wait_accept_error_backoff(wake_read: RawFd, stop: &AtomicBool, backoff_ms: libc::c_int) -> bool {
+    if stop.load(Ordering::Acquire) {
+        return true;
+    }
+    let mut wake_fd = libc::pollfd {
+        fd: wake_read,
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    // SAFETY: `wake_fd` holds a valid open pipe read descriptor with count 1.
+    let _ = unsafe { libc::poll(&raw mut wake_fd, 1, backoff_ms) };
+    stop.load(Ordering::Acquire) || (wake_fd.revents & (libc::POLLIN | libc::POLLHUP)) != 0
+}
+
 fn run_accept_loop(
     listener: UnixListener,
     wake_read: OwnedFd,
@@ -546,6 +565,9 @@ fn run_accept_loop(
         if stop.load(Ordering::Acquire) || (fds[1].revents & (libc::POLLIN | libc::POLLHUP)) != 0 {
             break;
         }
+        if (fds[0].revents & libc::POLLNVAL) != 0 {
+            break;
+        }
         if (fds[0].revents & libc::POLLIN) != 0 {
             loop {
                 if stop.load(Ordering::Acquire) {
@@ -562,7 +584,16 @@ fn run_accept_loop(
                     ),
                     Err(err) if err.kind() == io::ErrorKind::WouldBlock => break,
                     Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
-                    Err(_) => break,
+                    Err(_) => {
+                        if wait_accept_error_backoff(
+                            wake_read.as_raw_fd(),
+                            &stop,
+                            ACCEPT_ERROR_BACKOFF_MS,
+                        ) {
+                            return;
+                        }
+                        break;
+                    }
                 }
             }
         }

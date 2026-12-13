@@ -390,3 +390,36 @@ fn tampered_permissions_and_symlink_fail_closed_into_isolation() {
     .unwrap();
     assert!(matches!(outcome, AcquireOutcome::Isolated));
 }
+
+#[test]
+fn accept_error_backoff_wakes_immediately_on_stop_or_pipe_signal() {
+    let (wake_read, wake_write) = make_wakeup_pipe().unwrap();
+    let stop = AtomicBool::new(false);
+
+    // Without shutdown signal, a short backoff returns false so the loop retries safely.
+    assert!(!wait_accept_error_backoff(wake_read.as_raw_fd(), &stop, 5));
+
+    // A wakeup byte breaks a long backoff immediately and reports shutdown.
+    let byte: u8 = 1;
+    // SAFETY: `wake_write` is a valid non-blocking pipe write end and `byte` stays live.
+    unsafe {
+        libc::write(
+            wake_write.as_raw_fd(),
+            (&raw const byte).cast::<libc::c_void>(),
+            1,
+        );
+    }
+    assert!(wait_accept_error_backoff(
+        wake_read.as_raw_fd(),
+        &stop,
+        5_000
+    ));
+
+    // When `stop` is already set, backoff returns true immediately without polling.
+    stop.store(true, Ordering::Release);
+    assert!(wait_accept_error_backoff(
+        wake_read.as_raw_fd(),
+        &stop,
+        5_000
+    ));
+}

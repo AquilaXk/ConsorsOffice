@@ -63,6 +63,39 @@ fn win32_error_classification_covers_first_instance_and_high_il_safe_exit() {
     assert!(is_pipe_disconnected_error(WIN_ERROR_NO_DATA));
     assert!(is_pipe_disconnected_error(WIN_ERROR_PIPE_NOT_CONNECTED));
     assert!(!is_pipe_disconnected_error(WIN_ERROR_ACCESS_DENIED));
+
+    assert_eq!(
+        classify_connect_pipe_error(WIN_ERROR_PIPE_CONNECTED),
+        ConnectPipeOutcome::Connected
+    );
+    assert_eq!(
+        classify_connect_pipe_error(WIN_ERROR_IO_PENDING),
+        ConnectPipeOutcome::Pending
+    );
+    for err in [
+        WIN_ERROR_NO_DATA,
+        WIN_ERROR_BROKEN_PIPE,
+        WIN_ERROR_PIPE_NOT_CONNECTED,
+    ] {
+        assert_eq!(
+            classify_connect_pipe_error(err),
+            ConnectPipeOutcome::ResetAndRetry
+        );
+        assert_eq!(
+            classify_connect_wait_error(Some(err)),
+            WaitConnectOutcome::ResetAndRetry
+        );
+    }
+    assert_eq!(
+        classify_connect_pipe_error(WIN_ERROR_ACCESS_DENIED),
+        ConnectPipeOutcome::Abort
+    );
+    assert_eq!(classify_connect_pipe_error(87), ConnectPipeOutcome::Abort);
+    assert_eq!(
+        classify_connect_wait_error(Some(87)),
+        WaitConnectOutcome::Abort
+    );
+    assert_eq!(classify_connect_wait_error(None), WaitConnectOutcome::Abort);
 }
 
 /// Structural contract guard (checked on all platforms, including macOS/Linux): verifies the
@@ -84,7 +117,9 @@ fn windows_named_pipe_source_preserves_security_invariants_and_safety_comments()
         "WaitNamedPipeW",
         "GetNamedPipeServerProcessId",
         "AllowSetForegroundWindow",
-        "FlushFileBuffers",
+        "wait_client_close_overlapped",
+        "classify_connect_pipe_error",
+        "classify_connect_wait_error",
         "DisconnectNamedPipe",
         "CancelIoEx",
     ] {
@@ -93,6 +128,10 @@ fn windows_named_pipe_source_preserves_security_invariants_and_safety_comments()
             "missing Win32 invariant: {required}"
         );
     }
+    assert!(
+        !own.contains("FlushFileBuffers"),
+        "synchronous FlushFileBuffers bypasses IO_TIMEOUT and deadlocks shutdown"
+    );
     let lines: Vec<&str> = own.lines().collect();
     for (at, line) in lines.iter().enumerate() {
         if line.contains("unsafe {") {
@@ -117,5 +156,175 @@ fn windows_named_pipe_source_preserves_security_invariants_and_safety_comments()
                 at + 1
             );
         }
+    }
+}
+
+#[cfg(windows)]
+mod win_tests {
+    use super::super::native::{acquire_named, current_user_sid_string};
+    use super::super::user_dacl_sddl;
+    use crate::single_instance::{
+        wait_for_len, AcquireOutcome, LaunchMessage, SingleInstanceGuard, CLIENT_CONNECT_TIMEOUT,
+        IO_TIMEOUT,
+    };
+    use std::fs::OpenOptions;
+    use std::io::Write;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Barrier, Condvar, Mutex};
+    use std::thread;
+    use std::time::Duration;
+
+    fn unique_pipe(tag: &str) -> (String, String) {
+        let sid = current_user_sid_string().unwrap();
+        let sddl = user_dacl_sddl(&sid).unwrap();
+        let name = format!(r"\\.\pipe\easyoffice-si-test-{tag}-{}", std::process::id());
+        (name, sddl)
+    }
+
+    fn open_pipe_with_retry(pipe_name: &str) -> std::fs::File {
+        for _ in 0..40 {
+            match OpenOptions::new().read(true).write(true).open(pipe_name) {
+                Ok(file) => return file,
+                Err(_) => thread::sleep(Duration::from_millis(25)),
+            }
+        }
+        OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(pipe_name)
+            .expect("open test named pipe")
+    }
+
+    #[test]
+    fn windows_pipe_contention_burst_and_cross_thread_shutdown() {
+        let (pipe_name, sddl) = unique_pipe("contention");
+        let workers = 6usize;
+        let barrier = Arc::new(Barrier::new(workers));
+        let primaries = Arc::new(Mutex::new(Vec::<SingleInstanceGuard>::new()));
+        let secondaries = Arc::new(AtomicUsize::new(0));
+
+        let mut handles = Vec::new();
+        for idx in 0..workers {
+            let p_name = pipe_name.clone();
+            let s = sddl.clone();
+            let b = Arc::clone(&barrier);
+            let prim = Arc::clone(&primaries);
+            let sec = Arc::clone(&secondaries);
+            handles.push(thread::spawn(move || {
+                let msg = LaunchMessage {
+                    args: vec!["EasyOffice.exe".into(), format!("win-{idx}.docx")],
+                    cwd: Some(r"C:\Docs".into()),
+                    activation_token: None,
+                };
+                b.wait();
+                match acquire_named(&p_name, &s, msg, CLIENT_CONNECT_TIMEOUT, IO_TIMEOUT).unwrap() {
+                    AcquireOutcome::Primary(g) => prim.lock().unwrap().push(g),
+                    AcquireOutcome::SecondaryHandled => {
+                        sec.fetch_add(1, Ordering::SeqCst);
+                    }
+                    AcquireOutcome::Isolated => panic!("unexpected isolation"),
+                }
+            }));
+        }
+        for h in handles {
+            h.join().unwrap();
+        }
+        assert_eq!(primaries.lock().unwrap().len(), 1);
+        assert_eq!(secondaries.load(Ordering::SeqCst), workers - 1);
+
+        let received = Arc::new((Mutex::new(Vec::new()), Condvar::new()));
+        let sink = Arc::clone(&received);
+        primaries.lock().unwrap()[0].attach(move |msg| {
+            sink.0.lock().unwrap().push(msg);
+            sink.1.notify_all();
+        });
+        assert_eq!(
+            wait_for_len(&received, workers - 1, IO_TIMEOUT),
+            workers - 1
+        );
+
+        let guard = primaries.lock().unwrap().pop().unwrap();
+        thread::spawn(move || drop(guard)).join().unwrap();
+
+        let next = acquire_named(
+            &pipe_name,
+            &sddl,
+            LaunchMessage {
+                args: vec!["EasyOffice.exe".into()],
+                cwd: None,
+                activation_token: None,
+            },
+            CLIENT_CONNECT_TIMEOUT,
+            IO_TIMEOUT,
+        )
+        .unwrap();
+        assert!(matches!(next, AcquireOutcome::Primary(_)));
+    }
+
+    #[test]
+    fn windows_pipe_recovers_from_early_disconnect_and_stalled_ack_shutdown() {
+        let (pipe_name, sddl) = unique_pipe("disconnect-ack");
+        let guard = match acquire_named(
+            &pipe_name,
+            &sddl,
+            LaunchMessage {
+                args: vec!["EasyOffice.exe".into()],
+                cwd: None,
+                activation_token: None,
+            },
+            CLIENT_CONNECT_TIMEOUT,
+            Duration::from_secs(30),
+        )
+        .unwrap()
+        {
+            AcquireOutcome::Primary(g) => g,
+            _ => panic!("expected primary"),
+        };
+
+        let received = Arc::new((Mutex::new(Vec::new()), Condvar::new()));
+        let sink = Arc::clone(&received);
+        guard.attach(move |msg| {
+            sink.0.lock().unwrap().push(msg);
+            sink.1.notify_all();
+        });
+
+        // 1. Connect and immediately close without writing (exercises ERROR_NO_DATA / disconnect reset).
+        for _ in 0..3 {
+            let early = open_pipe_with_retry(&pipe_name);
+            drop(early);
+        }
+
+        // A valid secondary launch must still succeed after early disconnects.
+        let outcome = acquire_named(
+            &pipe_name,
+            &sddl,
+            LaunchMessage {
+                args: vec!["EasyOffice.exe".into(), "after-early-close.docx".into()],
+                cwd: None,
+                activation_token: None,
+            },
+            CLIENT_CONNECT_TIMEOUT,
+            IO_TIMEOUT,
+        )
+        .unwrap();
+        assert!(matches!(outcome, AcquireOutcome::SecondaryHandled));
+        assert_eq!(wait_for_len(&received, 1, IO_TIMEOUT), 1);
+
+        // 2. Write a valid frame and hold the client handle open without reading ACK; dropping the
+        // guard must cancel the overlapped drain wait promptly without deadlocking `thread.join()`.
+        let mut stalled = open_pipe_with_retry(&pipe_name);
+        let frame = LaunchMessage {
+            args: vec!["EasyOffice.exe".into(), "stalled-ack.docx".into()],
+            cwd: None,
+            activation_token: None,
+        }
+        .encode_frame()
+        .unwrap();
+        stalled.write_all(&frame).unwrap();
+        stalled.flush().unwrap();
+        thread::sleep(Duration::from_millis(50));
+
+        thread::spawn(move || drop(guard)).join().unwrap();
+        drop(stalled);
     }
 }

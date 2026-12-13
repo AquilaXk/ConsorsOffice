@@ -84,7 +84,7 @@ futures-util = { version = "0.3", default-features = false }
 # space limit on Linux, a job object on Windows); both crates are already in the graph through tauri.
 # PD-191: the same crates serve the session end: `libc` the SIGTERM pipe on Linux, `windows-sys` the
 # window subclass and the shutdown block on Windows.
-# PD-478: single-instance locking/IPC uses `libc` (Unix flock + UDS) and `windows-sys` (Named Pipe + DACL);
+# PD-480: single-instance locking/IPC uses `libc` (Unix flock + UDS) and `windows-sys` (Named Pipe + DACL);
 # Linux focus/activation uses `gtk` 0.18 already in the graph through `tauri`.
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

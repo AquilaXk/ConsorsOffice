@@ -1,4 +1,4 @@
-//! Clean-room cross-platform single-instance lock and launch-argument relay (PD-478).
+//! Clean-room cross-platform single-instance lock and launch-argument relay (PD-480).
 //!
 //! Replaces `tauri-plugin-single-instance` with direct OS primitives and zero extra crates:
 //! - Windows: per-session/per-user Named Pipe (`FILE_FLAG_FIRST_PIPE_INSTANCE`,
@@ -17,6 +17,8 @@ mod unix;
 mod windows;
 
 use std::borrow::Cow;
+use std::ffi::OsString;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -51,14 +53,34 @@ pub struct LaunchMessage {
 
 impl LaunchMessage {
     /// Captures the current process's argv, working directory, and (on Linux) compositor
-    /// activation token (`XDG_ACTIVATION_TOKEN` or `DESKTOP_STARTUP_ID`).
+    /// activation token (`XDG_ACTIVATION_TOKEN` or `DESKTOP_STARTUP_ID`) without panicking on
+    /// non-UTF-8 arguments.
     pub fn collect_current() -> Self {
-        let args: Vec<String> = std::env::args().take(MAX_ARGS + 1).collect();
-        let cwd = std::env::current_dir()
-            .ok()
+        Self::from_os_args(
+            std::env::args_os(),
+            std::env::current_dir().ok(),
+            collect_activation_token(),
+        )
+    }
+
+    pub(crate) fn from_os_args(
+        raw_args: impl IntoIterator<Item = OsString>,
+        cwd_path: Option<PathBuf>,
+        activation_token: Option<String>,
+    ) -> Self {
+        let mut iter = raw_args.into_iter().take(MAX_ARGS + 1);
+        let mut args = Vec::new();
+        if let Some(exe) = iter.next() {
+            args.push(exe.to_string_lossy().into_owned());
+        }
+        for arg in iter {
+            if let Ok(text) = arg.into_string() {
+                args.push(text);
+            }
+        }
+        let cwd = cwd_path
             .and_then(|p| p.into_os_string().into_string().ok())
             .filter(|s| !s.is_empty() && !s.contains('\0'));
-        let activation_token = collect_activation_token();
         Self {
             args,
             cwd,
@@ -173,6 +195,14 @@ fn collect_activation_token() -> Option<String> {
 #[cfg(not(target_os = "linux"))]
 fn collect_activation_token() -> Option<String> {
     None
+}
+
+/// Converts OS command-line arguments without panicking on non-UTF-8 values while preserving
+/// positional indices for startup flag detection (`--smoke`, `--pdf-edit-worker`, screenshot flags).
+pub fn collect_lossy_args_os(args: impl IntoIterator<Item = OsString>) -> Vec<String> {
+    args.into_iter()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect()
 }
 
 /// Returns true when CLI arguments indicate a helper/diagnostic mode that must not contend with
@@ -480,5 +510,30 @@ mod tests {
             *received.lock().unwrap(),
             vec!["doc-0.docx", "doc-1.docx", "doc-2.docx", "doc-3.docx"]
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn non_utf8_os_args_do_not_panic_and_preserve_flag_positions() {
+        use std::os::unix::ffi::OsStringExt;
+
+        let bad_exe = OsString::from_vec(vec![b'e', b'o', 0xff, 0xfe]);
+        let bad_arg = OsString::from_vec(vec![b'b', b'a', b'd', 0x80]);
+
+        let lossy =
+            collect_lossy_args_os([bad_exe.clone(), OsString::from("--smoke"), bad_arg.clone()]);
+        assert_eq!(lossy.len(), 3);
+        assert!(should_bypass_args(&lossy));
+        assert!(lossy.iter().skip(1).any(|arg| arg == "--smoke"));
+
+        let msg = LaunchMessage::from_os_args(
+            [bad_exe, bad_arg, OsString::from("보고서.docx")],
+            Some(PathBuf::from("/tmp")),
+            None,
+        );
+        assert_eq!(msg.args.len(), 2);
+        assert_eq!(msg.args[1], "보고서.docx");
+        assert_eq!(msg.cwd.as_deref(), Some("/tmp"));
+        assert!(msg.validate().is_ok());
     }
 }

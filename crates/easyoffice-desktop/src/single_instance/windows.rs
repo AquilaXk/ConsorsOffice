@@ -1,7 +1,7 @@
 //! Windows single-instance transport using a per-session, per-user Named Pipe with a
 //! protected DACL (`D:P(A;;GA;;;<user-sid>)`), `FILE_FLAG_FIRST_PIPE_INSTANCE`,
 //! `PIPE_REJECT_REMOTE_CLIENTS`, and overlapped I/O cancellable across threads via `CancelIoEx`
-//! (PD-478).
+//! (PD-480).
 #![cfg_attr(
     not(windows),
     allow(
@@ -16,6 +16,8 @@ const WIN_ERROR_BROKEN_PIPE: u32 = 109;
 const WIN_ERROR_PIPE_BUSY: u32 = 231;
 const WIN_ERROR_NO_DATA: u32 = 232;
 const WIN_ERROR_PIPE_NOT_CONNECTED: u32 = 233;
+const WIN_ERROR_PIPE_CONNECTED: u32 = 535;
+const WIN_ERROR_IO_PENDING: u32 = 997;
 
 /// Validates a canonical Windows string SID (`S-1-5-21-...`) before embedding it in an SDDL rule.
 pub(crate) fn is_valid_sid_string(sid: &str) -> bool {
@@ -111,6 +113,44 @@ pub(crate) fn is_pipe_disconnected_error(err: u32) -> bool {
     )
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ConnectPipeOutcome {
+    /// Client connected synchronously before `ConnectNamedPipe` was called.
+    Connected,
+    /// Overlapped `ConnectNamedPipe` is in progress; wait on `io_event` / `stop_event`.
+    Pending,
+    /// Client connected and closed before `ConnectNamedPipe` (for example `ERROR_NO_DATA`);
+    /// reset the pipe back to listening state via `DisconnectNamedPipe` before retrying.
+    ResetAndRetry,
+    /// Unrecoverable error on the server pipe; stop the listener loop rather than spinning.
+    Abort,
+}
+
+pub(crate) fn classify_connect_pipe_error(err: u32) -> ConnectPipeOutcome {
+    match err {
+        WIN_ERROR_PIPE_CONNECTED => ConnectPipeOutcome::Connected,
+        WIN_ERROR_IO_PENDING => ConnectPipeOutcome::Pending,
+        _ if is_pipe_disconnected_error(err) => ConnectPipeOutcome::ResetAndRetry,
+        _ => ConnectPipeOutcome::Abort,
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum WaitConnectOutcome {
+    /// Pipe transitioned to disconnected/closing while waiting; reset via `DisconnectNamedPipe`.
+    ResetAndRetry,
+    /// Unrecoverable completion error; stop the listener loop rather than spinning.
+    Abort,
+}
+
+pub(crate) fn classify_connect_wait_error(code: Option<u32>) -> WaitConnectOutcome {
+    if code.is_some_and(is_pipe_disconnected_error) {
+        WaitConnectOutcome::ResetAndRetry
+    } else {
+        WaitConnectOutcome::Abort
+    }
+}
+
 #[cfg(windows)]
 pub(crate) use native::{acquire_default, WindowsServer};
 
@@ -125,8 +165,7 @@ mod native {
 
     use windows_sys::Win32::Foundation::{
         CloseHandle, GetLastError, LocalFree, ERROR_INSUFFICIENT_BUFFER, ERROR_IO_PENDING,
-        ERROR_PIPE_CONNECTED, GENERIC_READ, GENERIC_WRITE, HANDLE, HLOCAL, INVALID_HANDLE_VALUE,
-        WAIT_OBJECT_0,
+        GENERIC_READ, GENERIC_WRITE, HANDLE, HLOCAL, INVALID_HANDLE_VALUE, WAIT_OBJECT_0,
     };
     use windows_sys::Win32::Security::Authorization::{
         ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW,
@@ -137,9 +176,8 @@ mod native {
         TOKEN_USER,
     };
     use windows_sys::Win32::Storage::FileSystem::{
-        CreateFileW, FlushFileBuffers, ReadFile, WriteFile, FILE_FLAG_FIRST_PIPE_INSTANCE,
-        FILE_FLAG_OVERLAPPED, OPEN_EXISTING, PIPE_ACCESS_DUPLEX, SECURITY_IDENTIFICATION,
-        SECURITY_SQOS_PRESENT,
+        CreateFileW, ReadFile, WriteFile, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAG_OVERLAPPED,
+        OPEN_EXISTING, PIPE_ACCESS_DUPLEX, SECURITY_IDENTIFICATION, SECURITY_SQOS_PRESENT,
     };
     use windows_sys::Win32::System::Pipes::{
         ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, GetNamedPipeServerProcessId,
@@ -154,8 +192,10 @@ mod native {
     use windows_sys::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow;
 
     use super::{
-        classify_client_open_error, classify_server_create_error, is_pipe_disconnected_error,
-        pipe_name_for, to_wide_nul, user_dacl_sddl, ClientOpenAction, ServerCreateAction,
+        classify_client_open_error, classify_connect_pipe_error, classify_connect_wait_error,
+        classify_server_create_error, is_pipe_disconnected_error, pipe_name_for, to_wide_nul,
+        user_dacl_sddl, ClientOpenAction, ConnectPipeOutcome, ServerCreateAction,
+        WaitConnectOutcome,
     };
     use crate::single_instance::{
         parse_frame_len, AcquireOutcome, Dispatcher, LaunchMessage, SingleInstanceGuard, ACK_BYTE,
@@ -218,7 +258,7 @@ mod native {
         Ok(session_id)
     }
 
-    fn current_user_sid_string() -> Result<String, String> {
+    pub(super) fn current_user_sid_string() -> Result<String, String> {
         let mut raw_token: HANDLE = ptr::null_mut();
         // SAFETY: `GetCurrentProcess` returns the pseudo-handle for this process; `raw_token` receives the opened handle.
         let opened =
@@ -548,22 +588,61 @@ mod native {
             };
             // SAFETY: `pipe` was created with `FILE_FLAG_OVERLAPPED` and `overlapped` outlives wait/cancel.
             let connected = unsafe { ConnectNamedPipe(pipe.raw(), &raw mut overlapped) };
-            let ready = if connected != 0 {
-                true
+            let outcome = if connected != 0 {
+                ConnectPipeOutcome::Connected
             } else {
                 // SAFETY: `GetLastError` reads thread-local error state.
                 let err = unsafe { GetLastError() };
-                match err {
-                    ERROR_PIPE_CONNECTED => true,
-                    ERROR_IO_PENDING => wait_overlapped(
+                classify_connect_pipe_error(err)
+            };
+            let ready = match outcome {
+                ConnectPipeOutcome::Connected => true,
+                ConnectPipeOutcome::Pending => {
+                    match wait_overlapped(
                         pipe.raw(),
                         io_event.raw(),
                         Some(stop_event.raw()),
                         &overlapped,
                         INFINITE,
-                    )
-                    .is_ok(),
-                    _ => false,
+                    ) {
+                        Ok(_) => true,
+                        Err(err) => {
+                            if stop.load(Ordering::Acquire) {
+                                break;
+                            }
+                            match classify_connect_wait_error(err.code) {
+                                WaitConnectOutcome::ResetAndRetry => {
+                                    // SAFETY: `pipe` is a valid server handle; reset to listening state after disconnect.
+                                    unsafe {
+                                        DisconnectNamedPipe(pipe.raw());
+                                    }
+                                    false
+                                }
+                                WaitConnectOutcome::Abort => {
+                                    eprintln!("{}; stopping Windows listener", err.message);
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+                ConnectPipeOutcome::ResetAndRetry => {
+                    // SAFETY: `pipe` is a valid server handle; reset after client closed before ConnectNamedPipe (e.g. ERROR_NO_DATA).
+                    let reset_ok = unsafe { DisconnectNamedPipe(pipe.raw()) };
+                    if reset_ok == 0 {
+                        // SAFETY: `stop_event` is a valid event handle; brief interruptible wait prevents spinning.
+                        let wait = unsafe { WaitForSingleObject(stop_event.raw(), 50) };
+                        if wait == WAIT_OBJECT_0 {
+                            break;
+                        }
+                    }
+                    false
+                }
+                ConnectPipeOutcome::Abort => {
+                    if !stop.load(Ordering::Acquire) {
+                        eprintln!("single_instance: unrecoverable ConnectNamedPipe failure");
+                    }
+                    break;
                 }
             };
             if stop.load(Ordering::Acquire) {
@@ -589,6 +668,47 @@ mod native {
         }
     }
 
+    /// Waits up to `deadline` (or until `stop_event` signals) for the client to read the ACK byte
+    /// and close its handle (observed as 0-byte EOF or `ERROR_BROKEN_PIPE`) using a cancellable
+    /// 1-byte overlapped `ReadFile` instead of blocking synchronously on pipe flush.
+    fn wait_client_close_overlapped(
+        pipe: HANDLE,
+        io_event: HANDLE,
+        stop_event: HANDLE,
+        deadline: Instant,
+    ) {
+        let Some(timeout_ms) = remaining_ms(deadline) else {
+            return;
+        };
+        // SAFETY: `io_event` is a valid manual-reset event.
+        unsafe { ResetEvent(io_event) };
+        let mut overlapped = OVERLAPPED {
+            hEvent: io_event,
+            ..Default::default()
+        };
+        let mut drain = [0u8; 1];
+        // SAFETY: `drain` is valid 1-byte writable storage, `lpNumberOfBytesRead` is NULL as
+        // required for overlapped I/O, and both `drain` and `overlapped` outlive completion/cancel.
+        let ok = unsafe {
+            ReadFile(
+                pipe,
+                drain.as_mut_ptr(),
+                1,
+                ptr::null_mut(),
+                &raw mut overlapped,
+            )
+        };
+        let _ = finish_overlapped_op(
+            pipe,
+            io_event,
+            Some(stop_event),
+            &overlapped,
+            ok,
+            timeout_ms,
+            "ReadFile(ack-drain)",
+        );
+    }
+
     fn serve_one_client(
         pipe: HANDLE,
         io_event: HANDLE,
@@ -608,9 +728,9 @@ mod native {
         if stop.load(Ordering::Acquire) {
             return None;
         }
-        // SAFETY: `pipe` is a connected server pipe handle; flushing ensures the client receives ACK before disconnect.
-        unsafe {
-            FlushFileBuffers(pipe);
+        wait_client_close_overlapped(pipe, io_event, stop_event, ack_deadline);
+        if stop.load(Ordering::Acquire) {
+            return None;
         }
         Some(msg)
     }
@@ -807,88 +927,6 @@ mod native {
                 eprintln!("{err}; running isolated");
                 AcquireOutcome::Isolated
             }
-        }
-    }
-
-    #[cfg(test)]
-    mod win_tests {
-        use super::*;
-        use crate::single_instance::wait_for_len;
-        use std::sync::{Barrier, Condvar, Mutex};
-
-        fn unique_pipe(tag: &str) -> (String, String) {
-            let sid = current_user_sid_string().unwrap();
-            let sddl = user_dacl_sddl(&sid).unwrap();
-            let name = format!(r"\\.\pipe\easyoffice-si-test-{tag}-{}", std::process::id());
-            (name, sddl)
-        }
-
-        #[test]
-        fn windows_pipe_contention_burst_and_cross_thread_shutdown() {
-            let (pipe_name, sddl) = unique_pipe("contention");
-            let workers = 6usize;
-            let barrier = Arc::new(Barrier::new(workers));
-            let primaries = Arc::new(Mutex::new(Vec::<SingleInstanceGuard>::new()));
-            let secondaries = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-
-            let mut handles = Vec::new();
-            for idx in 0..workers {
-                let p_name = pipe_name.clone();
-                let s = sddl.clone();
-                let b = Arc::clone(&barrier);
-                let prim = Arc::clone(&primaries);
-                let sec = Arc::clone(&secondaries);
-                handles.push(thread::spawn(move || {
-                    let msg = LaunchMessage {
-                        args: vec!["EasyOffice.exe".into(), format!("win-{idx}.docx")],
-                        cwd: Some(r"C:\Docs".into()),
-                        activation_token: None,
-                    };
-                    b.wait();
-                    match acquire_named(&p_name, &s, msg, CLIENT_CONNECT_TIMEOUT, IO_TIMEOUT)
-                        .unwrap()
-                    {
-                        AcquireOutcome::Primary(g) => prim.lock().unwrap().push(g),
-                        AcquireOutcome::SecondaryHandled => {
-                            sec.fetch_add(1, Ordering::SeqCst);
-                        }
-                        AcquireOutcome::Isolated => panic!("unexpected isolation"),
-                    }
-                }));
-            }
-            for h in handles {
-                h.join().unwrap();
-            }
-            assert_eq!(primaries.lock().unwrap().len(), 1);
-            assert_eq!(secondaries.load(Ordering::SeqCst), workers - 1);
-
-            let received = Arc::new((Mutex::new(Vec::new()), Condvar::new()));
-            let sink = Arc::clone(&received);
-            primaries.lock().unwrap()[0].attach(move |msg| {
-                sink.0.lock().unwrap().push(msg);
-                sink.1.notify_all();
-            });
-            assert_eq!(
-                wait_for_len(&received, workers - 1, IO_TIMEOUT),
-                workers - 1
-            );
-
-            let guard = primaries.lock().unwrap().pop().unwrap();
-            thread::spawn(move || drop(guard)).join().unwrap();
-
-            let next = acquire_named(
-                &pipe_name,
-                &sddl,
-                LaunchMessage {
-                    args: vec!["EasyOffice.exe".into()],
-                    cwd: None,
-                    activation_token: None,
-                },
-                CLIENT_CONNECT_TIMEOUT,
-                IO_TIMEOUT,
-            )
-            .unwrap();
-            assert!(matches!(next, AcquireOutcome::Primary(_)));
         }
     }
 }

@@ -10083,7 +10083,7 @@ The SIL Open Font License, Version 1.1 applies to each family under the terms in
 
 ## Desktop shell framework (Tauri)
 
-The desktop shell (`crates/easyoffice-desktop`) is built on `tauri` 2.x, `tauri-build` and the official plugin `tauri-plugin-dialog` (`Apache-2.0 OR MIT`, Copyright (c) The Tauri Programme within The Commons Conservancy, <https://github.com/tauri-apps/tauri>), used unmodified. Single-instance locking and second-launch IPC use EasyOffice's own OS-primitive implementation (`crates/easyoffice-desktop/src/single_instance/`, PD-478) rather than `tauri-plugin-single-instance`. No code of these crates was copied. The license texts travel in their source packages.
+The desktop shell (`crates/easyoffice-desktop`) is built on `tauri` 2.x, `tauri-build` and the official plugin `tauri-plugin-dialog` (`Apache-2.0 OR MIT`, Copyright (c) The Tauri Programme within The Commons Conservancy, <https://github.com/tauri-apps/tauri>), used unmodified. Single-instance locking and second-launch IPC use EasyOffice's own OS-primitive implementation (`crates/easyoffice-desktop/src/single_instance/`, PD-480) rather than `tauri-plugin-single-instance`. No code of these crates was copied. The license texts travel in their source packages.
 
 ## Desktop shell PDF export crates (searchable PDF, PD-101)
 

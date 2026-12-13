@@ -354,7 +354,7 @@
     }
 
     function destroy() {
-      clearTimeout(closeTimer);
+      hide();
       if (frame && typeof host.cancelAnimationFrame === "function") host.cancelAnimationFrame(frame);
       document.removeEventListener("keydown", onDocKeydown, true);
       document.removeEventListener("pointerdown", onDocPointerDown);
@@ -363,6 +363,9 @@
       host.removeEventListener?.("resize", schedule);
       resizeObs?.disconnect();
       mutationObs?.disconnect();
+      rail.remove?.();
+      preview.remove?.();
+      wrapEl.classList.remove("has-turn-rail");
     }
 
     update();

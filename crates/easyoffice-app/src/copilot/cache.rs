@@ -1,3 +1,7 @@
+//! 참조 구현: microsoft/FreeHand (MIT License, Copyright (c) Microsoft Corporation),
+//! 커밋 `67a968330f376e5b3791e2778caf27cd908c5781`,
+//! `src/freehand/runtime/providers.py:1189, 1309-1336` (`CACHE_BREAKPOINTS` 4번째 브레이크포인트).
+//!
 //! 다중 공급자(OpenAI·Anthropic·Google) 공식 프롬프트 캐싱 규격 기반 캐시 키 생성·메시지 계층 조립·직렬화.
 
 use sha2::{Digest, Sha256};

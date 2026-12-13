@@ -65,7 +65,10 @@
       document,
       invokeIpc,
       isRunning: () => running,
-      onChanged: () => syncComposerControls(),
+      onChanged: () => {
+        syncComposerControls();
+        panelExtras?.syncUsageMeter();
+      },
     });
     const agentLoop = host.__EASYOFFICE_CREATE_COPILOT_AGENT_LOOP__({
       invokeIpc,
@@ -262,6 +265,7 @@
       autoGrowTextarea(inputEl);
       renderWelcome();
       syncComposerControls();
+      panelExtras?.onDraftChanged(messages.at(-1)?.id || "");
       inputEl.focus();
     }
 
@@ -612,6 +616,7 @@
       running = true;
       renderThread();
       syncComposerControls();
+      let shouldDrain = false;
       try {
         const appliedRes = below
           ? await copilotActions.applyOperations(change.mod, "edit", copilotActions.insertBelowOperations(change.mod, change.operations), msg.id)
@@ -620,6 +625,7 @@
         msg.updatedInPlace = appliedRes.applied;
         if (msg.locations.length === 0) msg.locations = appliedRes.locations;
         if (appliedRes.interrupted) setStatusFeedback?.("코파일럿 편집을 중지했습니다");
+        shouldDrain = !appliedRes.interrupted;
       } catch (err) {
         msg.error = true;
         msg.reply = String(err?.message || "코파일럿 편집을 적용하지 못했습니다.");
@@ -627,6 +633,7 @@
         running = false;
         renderThread();
         syncComposerControls();
+        if (shouldDrain && !msg.error) panelExtras?.drainQueued((prompt) => void runTurn({ prompt }));
       }
     }
 
@@ -635,6 +642,7 @@
       msg.change.state = "rejected";
       copilotActions.clearPreview();
       renderThread();
+      panelExtras?.drainQueued((prompt) => void runTurn({ prompt }));
     }
 
     // 유지: 초안을 문서에 두고 결정을 닫는다(이어서 실행 취소 칩이 남는다).

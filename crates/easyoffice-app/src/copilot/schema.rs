@@ -1,3 +1,7 @@
+//! 참조 구현: microsoft/FreeHand (MIT License, Copyright (c) Microsoft Corporation),
+//! 커밋 `67a968330f376e5b3791e2778caf27cd908c5781`,
+//! `src/freehand/runtime/providers.py:1440-1443` (Anthropic `eager_input_streaming`).
+//!
 //! 모듈별 코파일럿 연산·읽기 도구의 JSON 스키마 정의 및 OpenAI·Anthropic·Google 네이티브 도구 호출 변환기.
 
 use easyoffice_formats::{EasyOfficeError, StrictJsonValue};

@@ -1,3 +1,8 @@
+//! 참조 구현: microsoft/FreeHand (MIT License, Copyright (c) Microsoft Corporation),
+//! 커밋 `67a968330f376e5b3791e2778caf27cd908c5781`,
+//! `src/freehand/runtime/providers.py:131-143, 765-830, 1057-1058, 1075-1181, 1502-1531, 1585-1600`
+//! (`check_json_reply`, `_chat_effort`, OpenRouter `x-session-id`, `Chat.from_json`, Anthropic adaptive thinking & `stop_reason`).
+//!
 //! OpenAI·Anthropic·Google Gemini 공식 REST API 명세 기반 인증 헤더·채팅 요청 직렬화·응답 해석 및 `/models` 탐색기.
 
 use easyoffice_formats::{EasyOfficeError, StrictJsonValue};

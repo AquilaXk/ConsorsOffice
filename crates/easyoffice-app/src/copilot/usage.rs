@@ -1,3 +1,7 @@
+//! 참조 구현: microsoft/FreeHand (MIT License, Copyright (c) Microsoft Corporation),
+//! 커밋 `67a968330f376e5b3791e2778caf27cd908c5781`,
+//! `src/freehand/runtime/providers.py:1106-1107` (OpenRouter `usage.cost` 추출).
+//!
 //! 공급자별(OpenAI Chat/Responses·DeepSeek·OpenRouter·Anthropic·Google) 공식 응답 사용량 파서.
 
 use easyoffice_formats::StrictJsonValue;

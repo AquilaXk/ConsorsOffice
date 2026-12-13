@@ -286,3 +286,171 @@ test("compactedHistory persists across turns, truncated flag notifies user, and 
   await flushAsyncTurns(16);
   assert.equal(runNo, 6, "queued item must not fire automatically after an error turn");
 });
+
+test("queued prompt drains automatically once a pending edit preview is rejected", async () => {
+  let releaseFirst;
+  const firstPromise = new Promise((resolve) => { releaseFirst = resolve; });
+  const promptsSeen = [];
+  const { document, input, userClick } = await openPanel({
+    run: (req) => {
+      promptsSeen.push(req.prompt);
+      if (promptsSeen.length === 1) return firstPromise;
+      return { status: "ok", mode: "ask", reply: "후속 완료", operations: [], locations: [] };
+    },
+  });
+
+  // Seed a document paragraph so replace_paragraphs creates a pending edit preview
+  const editor = document.getElementById("doc-editor");
+  const p0 = document.createElement("p");
+  p0.textContent = "기존 문단 내용";
+  editor.replaceChildren(p0);
+
+  input.value = "첫 문단 다듬어 줘";
+  input.dispatchEvent({ type: "input", target: input });
+  userClick(document.getElementById("btn-copilot-send"));
+  await flushAsyncTurns(4);
+
+  // Queue a follow-up while turn 1 is still running
+  input.value = "대기 후속 질문";
+  input.dispatchEvent({ type: "input", target: input });
+  input.dispatchEvent({ type: "keydown", key: "Enter", shiftKey: false, preventDefault() {} });
+  const queueRow = document.getElementById("copilot-queue-row");
+  assert.equal(queueRow.querySelectorAll(".eo-copilot-queue-item").length, 1);
+
+  // Turn 1 resolves with a pending edit proposal -> queue must wait
+  releaseFirst({
+    status: "ok",
+    mode: "edit",
+    reply: "수정을 제안합니다.",
+    operations: [{ op: "replace_paragraphs", startIndex: 0, endIndex: 0, paragraphs: ["다듬은 문단 내용"] }],
+    locations: [],
+  });
+  await flushAsyncTurns(16);
+  assert.deepEqual(promptsSeen, ["첫 문단 다듬어 줘"], "queue stays paused while preview is pending");
+  assert.equal(queueRow.querySelectorAll(".eo-copilot-queue-item").length, 1);
+
+  // Rejecting the preview must drain the queued follow-up automatically
+  const rejectBtn = document.querySelector('#copilot-thread [data-copilot-action="reject"]');
+  assert.ok(rejectBtn, "reject preview button exists");
+  userClick(rejectBtn);
+  await flushAsyncTurns(20);
+  assert.deepEqual(promptsSeen, ["첫 문단 다듬어 줘", "대기 후속 질문"]);
+  assert.equal(queueRow.hidden, true, "queue hides after draining");
+});
+
+test("selecting an example from + menu dismisses visible next-question suggestion chip and clears aria-describedby", async () => {
+  const { document, input, userClick, send, seen } = await openPanel({
+    run: () => ({ status: "ok", mode: "ask", reply: "정리했습니다.", operations: [], locations: [] }),
+    suggest: () => ({ status: "ok", suggestion: "표로도 정리해 줄래요?" }),
+  });
+
+  const toggle = document.getElementById("copilot-next-question-toggle");
+  toggle.checked = true;
+  toggle.dispatchEvent({ type: "change", target: toggle });
+
+  const waitUntil = async (predicate, limitMs = 2000) => {
+    const start = Date.now();
+    while (Date.now() - start < limitMs) {
+      if (predicate()) return true;
+      await new Promise((r) => setTimeout(r, 15));
+      await flushAsyncTurns(4);
+    }
+    return predicate();
+  };
+
+  await send("핵심 정리");
+  assert.equal(await waitUntil(() => seen.some((s) => s.action === "copilot_suggest_next")), true);
+  const chip = document.getElementById("copilot-next-question");
+  assert.equal(chip.hidden, false, "suggestion chip visible");
+  assert.equal(input.getAttribute("aria-describedby"), "copilot-next-question-text");
+
+  // Pick an example from the + menu
+  userClick(document.getElementById("btn-copilot-plus"));
+  const firstExample = document.querySelector("#copilot-plus-menu .eo-copilot-popup-item");
+  assert.ok(firstExample, "example menu item exists");
+  userClick(firstExample);
+  await flushAsyncTurns(4);
+
+  assert.ok(input.value.length > 0, "example populated composer");
+  assert.equal(chip.hidden, true, "suggestion chip dismissed when example fills input");
+  assert.equal(input.getAttribute("aria-describedby"), null, "aria-describedby cleared");
+});
+
+test("switching model immediately updates usage meter context window percentage", async () => {
+  const { document, userClick, send } = await openPanel({
+    run: () => ({
+      status: "ok",
+      mode: "ask",
+      reply: "완료",
+      operations: [],
+      locations: [],
+      usage: { inputTokens: 64000, outputTokens: 0, cachedTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0 },
+    }),
+  });
+
+  await send("분석해 줘");
+  const meter = document.getElementById("copilot-usage-meter");
+  assert.equal(meter.hidden, false);
+  const beforeText = meter.textContent;
+
+  // Open model settings, switch to OpenAI gpt-4.1 (1M window), save
+  userClick(document.getElementById("btn-copilot-settings"));
+  const kindSel = document.getElementById("copilot-provider-kind");
+  const keyInput = document.getElementById("copilot-provider-key");
+  const modelInput = document.getElementById("copilot-provider-model");
+  kindSel.value = "openai";
+  kindSel.dispatchEvent({ type: "change", target: kindSel });
+  keyInput.value = "sk-test-meter";
+  keyInput.dispatchEvent({ type: "input", target: keyInput });
+  modelInput.value = "gpt-4.1";
+  modelInput.dispatchEvent({ type: "input", target: modelInput });
+  userClick(document.getElementById("btn-copilot-model-ok"));
+  await flushAsyncTurns(8);
+
+  assert.notEqual(meter.textContent, beforeText, "usage meter recalculates immediately after model change");
+  assert.match(meter.textContent, /64\.0K \/ 1\.0M \(6%\)/);
+});
+
+test("turn rail destroy removes DOM nodes and panel reset hides open preview popover", async () => {
+  const { document, host, userClick, send } = await openPanel({
+    run: () => ({ status: "ok", mode: "ask", reply: "답변", operations: [], locations: [] }),
+  });
+
+  await send("첫째 질문");
+  await send("둘째 질문");
+  const marks = document.querySelectorAll("#copilot-turn-rail .eo-copilot-turn-mark");
+  marks[0].dispatchEvent({ type: "focus", target: marks[0] });
+  const preview = document.getElementById("copilot-turn-preview");
+  assert.equal(preview.hidden, false);
+
+  userClick(document.getElementById("btn-copilot-new"));
+  assert.equal(preview.hidden, true, "new chat reset hides open timeline preview popover");
+
+  // Direct destroy check on an isolated turn rail instance
+  const wrap = document.createElement("div");
+  const body = document.createElement("div");
+  const thread = document.createElement("div");
+  for (let i = 0; i < 2; i += 1) {
+    const row = document.createElement("div");
+    row.className = "eo-copilot-row--user";
+    const t = document.createElement("span");
+    t.className = "eo-copilot-msg-text";
+    t.textContent = `질문 ${i + 1}`;
+    row.appendChild(t);
+    thread.appendChild(row);
+  }
+  wrap.appendChild(body);
+  body.appendChild(thread);
+  const railApi = host.__EASYOFFICE_COPILOT_TURN_RAIL__.createTurnRail({
+    document,
+    bodyEl: body,
+    threadEl: thread,
+    wrapEl: wrap,
+  });
+  assert.ok(wrap.querySelector(".eo-copilot-turn-rail"), "rail mounted");
+  assert.equal(wrap.classList.contains("has-turn-rail"), true);
+  railApi.destroy();
+  assert.equal(wrap.querySelector(".eo-copilot-turn-rail"), null, "destroy removes rail element");
+  assert.equal(wrap.querySelector(".eo-copilot-turn-preview"), null, "destroy removes preview element");
+  assert.equal(wrap.classList.contains("has-turn-rail"), false, "destroy clears has-turn-rail class");
+});

@@ -1,3 +1,7 @@
+//! 참조 구현: microsoft/FreeHand (MIT License, Copyright (c) Microsoft Corporation),
+//! 커밋 `67a968330f376e5b3791e2778caf27cd908c5781`,
+//! `src/freehand/runtime/providers.py:567-632` (`_StallWatch` HTTPS keep-alive 무시 유휴 타임아웃 개념).
+//!
 //! 데스크톱 HTTPS(OS `native-tls` + 직접 HTTP/1.1 소켓)·DNS 핀 고정·0-리다이렉트 모델 전송기 및 로컬 루프백 브리지.
 //!
 //! Desktop HTTP(S) model transport using direct pinned `TcpStream` + OS `native-tls` + clean-room

@@ -1,3 +1,7 @@
+//! 참조 구현: microsoft/FreeHand (MIT License, Copyright (c) Microsoft Corporation),
+//! 커밋 `67a968330f376e5b3791e2778caf27cd908c5781`,
+//! `src/freehand/runtime/providers.py:567-632` (`_StallWatch` keep-alive 무시 유휴 타임아웃 개념).
+//!
 //! 루프백(127.0.0.1 / [::1]) 모델 서버용 HTTP/1.1 직접 소켓 전송 및 청크·취소 처리기.
 //!
 //! 루프백 모델 서버용 HTTP/1.1 전송. 응답 헤더·본문 크기 상한, 리다이렉트 거부, 청크 상한 해석을 한다.

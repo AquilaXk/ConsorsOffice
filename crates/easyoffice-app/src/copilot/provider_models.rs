@@ -1,3 +1,7 @@
+//! 참조 구현: microsoft/FreeHand (MIT License, Copyright (c) Microsoft Corporation),
+//! 커밋 `67a968330f376e5b3791e2778caf27cd908c5781`,
+//! `src/freehand/runtime/providers.py:1189-1222` (Claude 5 / `NO_ADAPTIVE_THINKING` 판별).
+//!
 //! 공급자 모델 목록(`/v1/models`, Gemini `/models`) 파싱, 비대화 모델 필터링 및 추론 지원 판별.
 
 use easyoffice_formats::{EasyOfficeError, StrictJsonValue};

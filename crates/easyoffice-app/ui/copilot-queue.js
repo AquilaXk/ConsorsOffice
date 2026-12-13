@@ -1,4 +1,4 @@
-// 코파일럿 실행 중 후속 메시지 대기열(상한 3건), 세션 문맥·캐시·비용 미터 및 패널 보조 기능 연동기 (PD-479).
+// 코파일럿 실행 중 후속 메시지 대기열(상한 3건), 세션 문맥·캐시·비용 미터 및 패널 보조 기능 연동기 (PD-480).
 // `copilot-ui.js`가 999줄 상한을 넘지 않도록 순수 DOM 구성과 상태 관리를 분리한다.
 
 (function (host) {
@@ -198,6 +198,7 @@
 
     return {
       bind() {
+        turnRail?.destroy?.();
         turnRail = host.__EASYOFFICE_COPILOT_TURN_RAIL__?.createTurnRail?.({
           document,
           bodyEl: byId("copilot-body"),
@@ -211,6 +212,7 @@
         usageTracker?.reset();
         turnQueue.clear();
         suggestions?.reset?.();
+        turnRail?.hide?.();
         syncUsageMeter();
       },
       onTurnStart() {
@@ -222,6 +224,11 @@
       },
       enqueue(prompt) {
         return turnQueue.enqueue(prompt);
+      },
+      drainQueued(runQueued) {
+        const queued = turnQueue.shift();
+        if (queued) runQueued(queued.prompt);
+        return Boolean(queued);
       },
       onTurnSettled(entry, runQueued) {
         const canDrain = !entry.error && entry.change?.state !== "pending";

@@ -883,24 +883,24 @@
 
     function hasKeepableContent(el) {
       for (const n of el.childNodes) {
-        if (n.nodeType === 3) { if (n.nodeValue) return true; continue; }
+        if (n.nodeType === 3) { if (/\S|\t/.test(n.nodeValue || "")) return true; continue; }
         if (n.nodeType !== 1) continue;
-        const t = tagOf(n);
-        if (t === "BR" || t === "IMG" || t === "SUP" || t === "TABLE" || t === "FIGURE") return true;
-        const ds = n.dataset;
-        if (ds && (ds.eoField || ds.eoOmml !== undefined || ds.eoForm !== undefined || ds.eoBookmarkStart !== undefined || ds.eoBookmarkEnd !== undefined || ds.eoCommentId !== undefined || ds.eoFieldCode)) return true;
+        const t = tagOf(n), ds = n.dataset;
+        if (t === "BR" || t === "TABLE" || (t === "IMG" && ds?.eoImageId) || (t === "FIGURE" && (ds?.eoShape !== undefined || ds?.eoChart !== undefined)) || (t === "SUP" && (ds?.eoNoteKind === "footnote" || ds?.eoNoteKind === "endnote"))) return true;
+        if (ds && (ds.eoField || ds.eoOmml !== undefined || ds.eoForm !== undefined || ds.eoBookmarkStart !== undefined || ds.eoBookmarkEnd !== undefined || (ds.eoCommentId !== undefined && n.classList?.contains("eo-comment-point")) || ds.eoFieldCode?.startsWith("XE"))) return true;
         if (hasKeepableContent(n)) return true;
       }
       return false;
     }
 
+    const touchedTarget = (root, node) => leafBlockOf(root, node) || (isElement(node) && LIST_TAGS.has(tagOf(node)) ? node : null);
+
     // Ensures at least one editable body paragraph stays in `root`, and emptied blocks keep a `<br>` for save.
     function ensureEditableBody(root, touchedBlocks) {
       for (const blk of touchedBlocks || []) {
-        if (blk && root.contains(blk) && TEXT_BLOCK.test(tagOf(blk)) && !hasKeepableContent(blk)) {
-          blk.appendChild(document.createElement("br"));
-          placeCaretAt(blk, 0);
-        }
+        if (!blk || !root.contains(blk)) continue;
+        if (LIST_TAGS.has(tagOf(blk))) { if (!blk.querySelector?.("li")) blk.parentNode?.removeChild(blk); }
+        else if (TEXT_BLOCK.test(tagOf(blk)) && !hasKeepableContent(blk)) { blk.appendChild(document.createElement("br")); placeCaretAt(blk, 0); }
       }
       const hasBody = Array.from(root.childNodes).some((n) => !isFrame(n) && !(n.nodeType === 1 && n.classList?.contains("doc-page-layer")));
       if (hasBody) return;
@@ -919,8 +919,8 @@
       if (!sel || sel.rangeCount === 0) return false;
       const range = sel.getRangeAt(0);
       if (!range || range.collapsed || !root.contains(range.startContainer) || !root.contains(range.endContainer ?? range.startContainer)) return false;
-      const startBlk = leafBlockOf(root, range.startContainer);
-      const endBlk = leafBlockOf(root, range.endContainer ?? range.startContainer);
+      const startBlk = touchedTarget(root, range.startContainer);
+      const endBlk = touchedTarget(root, range.endContainer ?? range.startContainer);
       const touched = endBlk && endBlk !== startBlk ? [startBlk, endBlk] : [startBlk];
       let deleted = false;
       withUndo(() => {

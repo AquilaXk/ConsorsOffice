@@ -802,6 +802,61 @@ test("PD-480 #2: 편집 ▸ 삭제가 비워진 문단에 <br>을 보충해 저�
   assert.equal(ps[1].textContent, "마바사", "in-editor paragraph must stay untouched when endContainer is outside #doc-editor");
   assert.equal(outside.textContent, "바깥텍스트", "outside node must stay untouched");
   outside.remove();
+
+  // Whitespace-only residue (<p>  </p>), range-comment span residue, and plain <sup> residue must each get <br> so collectDocBlocks keeps the paragraph.
+  const pSpace = h.document.createElement("p");
+  pSpace.textContent = " 가나다 ";
+  const pTail = h.document.createElement("p");
+  pTail.textContent = "끝";
+  h.editor.replaceChildren(pSpace, pTail);
+  h.selection.removeAllRanges();
+  h.selection.addRange(rangeOf(pSpace.firstChild, 1, pSpace.firstChild, 4));
+  h.userClick(editDelete);
+  await flushAsyncTurns(4);
+  assert.ok(pSpace.querySelector("br"), "whitespace-only residue paragraph must get <br>");
+  assert.equal(h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor).length, 2);
+
+  const pComment = h.document.createElement("p");
+  const cSpan = h.document.createElement("span");
+  cSpan.className = "eo-comment-range";
+  cSpan.dataset.eoCommentId = "1";
+  cSpan.textContent = "메모";
+  pComment.appendChild(cSpan);
+  h.editor.replaceChildren(pComment, pTail);
+  h.selection.removeAllRanges();
+  h.selection.addRange(rangeOf(cSpan.firstChild, 0, cSpan.firstChild, 2));
+  h.userClick(editDelete);
+  await flushAsyncTurns(4);
+  assert.ok(pComment.querySelector("br"), "emptied range-comment paragraph must get <br>");
+  assert.equal(h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor).length, 2);
+
+  const pSup = h.document.createElement("p");
+  const sup = h.document.createElement("sup");
+  sup.textContent = "2";
+  pSup.appendChild(sup);
+  h.editor.replaceChildren(pSup, pTail);
+  h.selection.removeAllRanges();
+  h.selection.addRange(rangeOf(sup.firstChild, 0, sup.firstChild, 1));
+  h.userClick(editDelete);
+  await flushAsyncTurns(4);
+  assert.ok(pSup.querySelector("br"), "emptied plain <sup> paragraph must get <br>");
+  assert.equal(h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor).length, 2);
+
+  // Deleting the only <li> via range(ul, 0, ul, 1) must remove the empty <ul> and restore an editable <p><br></p>.
+  const ul = h.document.createElement("ul");
+  const li = h.document.createElement("li");
+  li.textContent = "하나";
+  ul.appendChild(li);
+  h.editor.replaceChildren(ul);
+  const ulRange = rangeOf(ul, 0, ul, 1);
+  ulRange.deleteContents = () => { ul.removeChild(li); };
+  h.selection.removeAllRanges();
+  h.selection.addRange(ulRange);
+  h.userClick(editDelete);
+  await flushAsyncTurns(4);
+  assert.equal(h.editor.querySelector("ul"), null, "emptied <ul> must be pruned");
+  assert.ok(h.editor.querySelector("p > br"), "editor must retain <p><br></p> after pruning empty <ul>");
+  assert.equal(h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor).length, 1);
 });
 
 test("PD-480 #3: 탐색 창 결과 검색이 표 셀 텍스트를 찾고 머리글/바닥글·주석·메모는 제외한다", async () => {
@@ -914,6 +969,33 @@ test("PD-480 #5: preserveDeckMeta가 덱 메타 이관 후 이전 첫 슬라이�
   assert.equal(deck()[0].showLoop, undefined, "deleted showLoop must not resurrect");
   assert.equal(deck()[0].aspect, "4:3");
   assert.equal(deck()[1].deckSize, undefined, "previous deck[0] must be cleaned after move back");
+
+  // Hydrated PPTX deck where slide 1 carries stale deck metadata: deleting showLoop on deck[0] and moving must not resurrect slide 1's copy.
+  const schemeOld = { name: "구테마", colors: Array(12).fill("111111") };
+  const schemeNew = { name: "신테마", colors: Array(12).fill("222222") };
+  deck()[1].showLoop = true;
+  deck()[1].colorScheme = schemeOld;
+  deck()[0].colorScheme = schemeNew;
+  delete deck()[0].showLoop;
+  assert.equal(runAct("section-move-down"), true);
+  await flushAsyncTurns(4);
+  assert.equal(deck()[0].showLoop, undefined, "stale showLoop on incoming deck[0] must be cleared");
+  assert.equal(deck()[0].colorScheme?.name, "신테마");
+  assert.equal(deck()[0].colorScheme?.colors?.[0], "222222");
+  assert.equal(deck()[1].colorScheme, undefined);
+
+  // Even when __EASYOFFICE_SLIDE_EXT__ is absent, DECK_WIRE_KEYS must transfer rather than be wiped.
+  const savedExt = h.host.__EASYOFFICE_SLIDE_EXT__;
+  deck()[0].showLoop = true;
+  h.host.__EASYOFFICE_SLIDE_EXT__ = undefined;
+  try {
+    assert.equal(runAct("section-move-up"), true);
+    await flushAsyncTurns(4);
+  } finally {
+    h.host.__EASYOFFICE_SLIDE_EXT__ = savedExt;
+  }
+  assert.equal(deck()[0].showLoop, true, "fallback preserveDeckMeta must retain showLoop without __EASYOFFICE_SLIDE_EXT__");
+  assert.equal(deck()[1].showLoop, undefined);
 });
 
 test("PD-480 #6: Slide 글꼴 대화상자가 런에만 있는 strike·spc를 반영해 취소선 해제와 표준 간격 복원이 동작한다", async () => {
@@ -952,6 +1034,40 @@ test("PD-480 #6: Slide 글꼴 대화상자가 런에만 있는 strike·spc를 �
   assert.equal(el.spc ?? 0, 0);
   assert.equal(el.paragraphs[0].runs[0].strike, false, "run-level strike must clear");
   assert.equal(el.paragraphs[0].runs[0].spc, 0, "run-level spc must reset to 0");
+
+  // Multi-paragraph textbox whose el.text is empty/out-of-sync must still clear all runs across all paragraphs.
+  canvas.addElement({
+    kind: "textbox",
+    x: 60,
+    y: 140,
+    w: 300,
+    h: 80,
+    text: "",
+    strike: false,
+    spc: 0,
+    paragraphs: [
+      { runs: [{ text: "첫줄", strike: true, spc: 200 }] },
+      { runs: [{ text: "둘째줄", strike: true, spc: 200 }] },
+    ],
+  });
+  const id2 = canvas.getElements()[1].id;
+  canvas.selectElement(id2);
+  assert.equal(h.host.__EASYOFFICE_SLIDE_RUN_ACT__("font-dialog"), true);
+  await flushAsyncTurns(4);
+  assert.equal($(h.document, "doc-font-strike").checked, true);
+  assert.equal($(h.document, "doc-font-spacing-kind").value, "expanded");
+  $(h.document, "doc-font-strike").checked = false;
+  $(h.document, "doc-font-strike").dispatchEvent({ type: "change" });
+  $(h.document, "doc-font-spacing-kind").value = "normal";
+  $(h.document, "doc-font-spacing-kind").dispatchEvent({ type: "change" });
+  $(h.document, "btn-doc-font-apply").dispatchEvent({ type: "click" });
+  await flushAsyncTurns(4);
+
+  const el2 = canvas.getElements().find((e) => e.id === id2);
+  assert.equal(el2.paragraphs[0].runs[0].strike, false);
+  assert.equal(el2.paragraphs[0].runs[0].spc, 0);
+  assert.equal(el2.paragraphs[1].runs[0].strike, false);
+  assert.equal(el2.paragraphs[1].runs[0].spc, 0);
 });
 
 test("PD-480 #7: Sheet 독립 서식 ▸ 셀 잠금 토글이 맞춤 대신 셀 보호 라벨로 피드백을 기록한다", async () => {

@@ -180,9 +180,9 @@
     function preserveDeckMeta(oldFirst, shows) {
       if (!deck[0] || deck[0] === oldFirst) return;
       const ext = host.__EASYOFFICE_SLIDE_EXT__;
-      const carried = ext?.deckWire && oldFirst ? ext.deckWire(oldFirst) : {};
+      const carried = oldFirst ? (ext?.deckWire ? ext.deckWire(oldFirst) : oldFirst) : {};
       for (const key of DECK_WIRE_KEYS) {
-        if (Object.hasOwn(carried, key)) deck[0][key] = structuredClone(carried[key]);
+        if (Object.hasOwn(carried, key) && carried[key] !== undefined) deck[0][key] = structuredClone(carried[key]);
         else delete deck[0][key];
         if (oldFirst) delete oldFirst[key];
       }

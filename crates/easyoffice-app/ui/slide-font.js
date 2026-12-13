@@ -24,9 +24,11 @@
     const parity = host.__EASYOFFICE_SLIDE_PARITY__;
     const vals = [];
     for (const e of els) {
-      if (Array.isArray(e.paragraphs) && e.paragraphs.length > 0 && parity?.runsInRange) {
-        const all = parity.runsInRange(e, range?.[0] ?? null, range?.[1] ?? null);
-        const nonEmpty = all.filter((r) => r.text.length > 0);
+      if (Array.isArray(e.paragraphs) && e.paragraphs.length > 0) {
+        const all = parity?.runsInRange
+          ? parity.runsInRange(e, range?.[0] ?? null, range?.[1] ?? null)
+          : (!range ? e.paragraphs.flatMap((p) => (Array.isArray(p?.runs) ? p.runs : [])) : []);
+        const nonEmpty = all.filter((r) => String(r.text || "").length > 0);
         const list = nonEmpty.length > 0 ? nonEmpty : all;
         if (list.length > 0) {
           for (const r of list) vals.push(readRun(r, e));
@@ -128,7 +130,7 @@
               }
             }
             const richAll = Array.isArray(el.paragraphs) && el.paragraphs.length > 0
-              ? parity?.applyRunPatchToElement?.(el, own, 0, String(el.text ?? "").length)
+              ? parity?.applyRunPatchToElement?.(el, own, 0, Number.MAX_SAFE_INTEGER)
               : null;
             canvas.updateElement(el.id, { ...own, ...richAll }, { recordUndo: false });
           });
@@ -162,7 +164,7 @@
           continue;
         }
         const patch = elPatch(el);
-        const runs = Array.isArray(el.paragraphs) && el.paragraphs.length > 0 ? parity?.applyRunPatchToElement?.(el, runPatch, 0, String(el.text ?? "").length) : null;
+        const runs = Array.isArray(el.paragraphs) && el.paragraphs.length > 0 ? parity?.applyRunPatchToElement?.(el, runPatch, 0, Number.MAX_SAFE_INTEGER) : null;
         canvas.updateElement(el.id, { ...patch, ...runs }, { recordUndo: false });
       }
       return say(label);

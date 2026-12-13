@@ -29,6 +29,35 @@ const DOC_SEED_PARAGRAPHS = [
   "주요 제품군의 재고 현황을 월말 기준으로 점검했습니다.",
 ];
 
+/** Init script for HWP clips: keeps the shell end of the embed MessagePort so scenes can verify real HWP text via `readParagraphRange`. */
+export function keepHwpEditorPort() {
+  const Native = window.MessageChannel;
+  window.MessageChannel = class extends Native {
+    constructor() {
+      super();
+      const port = this.port1;
+      const post = port.postMessage.bind(port);
+      port.postMessage = (message, transfer) => {
+        if (message && message.sessionId) window.__eoHwpSession = message.sessionId;
+        return post(message, transfer);
+      };
+      window.__eoHwpPort = port;
+    }
+  };
+  window.__eoHwpCall = (method, params) => new Promise((resolve, reject) => {
+    window.__eoHwpNext = (window.__eoHwpNext || 1_000_000) + 1;
+    const id = window.__eoHwpNext;
+    const onMessage = ({ data }) => {
+      if (data?.type !== "rhwp-response" || data.id !== id) return;
+      window.__eoHwpPort.removeEventListener("message", onMessage);
+      if (data.error) reject(new Error(data.error.message));
+      else resolve(data.result);
+    };
+    window.__eoHwpPort.addEventListener("message", onMessage);
+    window.__eoHwpPort.postMessage({ type: "rhwp-request", version: 1, sessionId: window.__eoHwpSession, id, method, params });
+  });
+}
+
 /** Opens the Copilot panel, configures the local loopback endpoint via Model Settings, and installs actuation observers. */
 export async function connectCopilotPanel(page, { copilot } = {}) {
   if (!copilot?.baseUrl || !copilot?.model) {
@@ -39,8 +68,11 @@ export async function connectCopilotPanel(page, { copilot } = {}) {
     await topBtn.click();
   } else {
     const studio = page.frameLocator("#hwp-frame");
+    const hwpTopBtn = studio.locator("#shell-copilot-toggle");
     const toolMenu = studio.locator('.menu-item[data-menu="tool"] .menu-title');
-    if (await toolMenu.isVisible().catch(() => false)) {
+    if (await hwpTopBtn.isVisible().catch(() => false)) {
+      await hwpTopBtn.click();
+    } else if (await toolMenu.isVisible().catch(() => false)) {
       await toolMenu.click();
       await studio.locator('.md-item[data-cmd="tool:copilot"]').click();
     } else {
@@ -99,7 +131,7 @@ export async function connectCopilotPanel(page, { copilot } = {}) {
 /** Sends a prompt through the Copilot composer, approves preview/draft actions if shown, and returns actuation telemetry. */
 async function runCopilotTurn(
   page,
-  { prompt, pace = 35, responseTimeoutMs = 60_000, performTimeoutMs = 45_000, expectCursor = true, expectEditDone = true } = {},
+  { prompt, pace = 35, responseTimeoutMs = 60_000, performTimeoutMs = 45_000, expectCursor = true, expectEditDone = true, holdAfterMs = 900 } = {},
 ) {
   await press(page, "#copilot-input");
   await typeKeys(page, prompt, pace);
@@ -191,7 +223,7 @@ async function runCopilotTurn(
     throw new Error(`Copilot completion status expected "완료", got ${JSON.stringify(telemetry.statusLabel)}`);
   }
   await hidePointer(page);
-  await sleep(900);
+  if (holdAfterMs > 0) await sleep(holdAfterMs);
   return telemetry;
 }
 
@@ -289,17 +321,35 @@ export async function setupCopilotHwp(page, context = {}) {
 }
 
 export async function interactCopilotHwp(page, opts = {}) {
-  await runCopilotTurn(page, { prompt: COPILOT_HWP_PROMPT, ...opts });
-  const hwpText = await page.frameLocator("#hwp-frame").locator("body").innerText().catch(() => "");
-  const locChip = await page.locator("#copilot-thread .eo-copilot-loc-chip").first().innerText().catch(() => "");
-  if (!hwpText.includes("2026. 12.") && !locChip.includes("문단")) {
-    throw new Error(`Copilot HWP edit did not surface updated date or paragraph location (locChip=${JSON.stringify(locChip)})`);
+  await runCopilotTurn(page, { prompt: COPILOT_HWP_PROMPT, holdAfterMs: 0, ...opts });
+  // Keep the cover title visible at top of the HWP viewport for clean final framing (fail fast if container missing).
+  await page.frameLocator("#hwp-frame").locator("#scroll-container").evaluate(
+    (el) => { el.scrollTop = 0; },
+    undefined,
+    { timeout: 5_000 },
+  );
+  await sleep(900);
+
+  const hwpRead = await page.evaluate(() => {
+    if (typeof window.__eoHwpCall !== "function") {
+      throw new Error("HWP editor port hook (__eoHwpCall) is missing; cannot verify updated document text");
+    }
+    return window.__eoHwpCall("readParagraphRange", { startIndex: 0, count: 200 });
+  });
+  const texts = (hwpRead?.paragraphs || []).map((p) => String(p.text || ""));
+  if (!texts.some((t) => t.includes("2026. 12."))) {
+    throw new Error(`Copilot HWP edit did not persist '2026. 12.' in document paragraphs (count=${texts.length})`);
   }
-  // Keep the cover title visible at top of the HWP viewport for clean final framing.
-  await page.frameLocator("#hwp-frame").locator("#canvas-container, .canvas-scroll, #editor-scroll").first().evaluate((el) => {
-    el.scrollTop = 0;
-  }).catch(() => {});
-  await sleep(300);
+  if (hwpRead?.selection?.hasSelection) {
+    throw new Error(`Copilot HWP edit left lingering selection: ${JSON.stringify(hwpRead.selection)}`);
+  }
+  const selBadgeVisible = await page.evaluate(() => {
+    const row = document.getElementById("copilot-selection-row");
+    return Boolean(row && !row.hidden);
+  });
+  if (selBadgeVisible) {
+    throw new Error("Copilot HWP panel left selection badge (#copilot-selection-row) visible after edit");
+  }
 }
 
 // ---- SLIDE (슬라이드 / 파워포인트) ----

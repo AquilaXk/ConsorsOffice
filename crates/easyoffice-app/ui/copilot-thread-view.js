@@ -307,7 +307,7 @@
     return { jumpTo: (top) => scrollTo(top, false), sync, bind };
   }
 
-  function createResizerControl({ document, minWidth = 280, maxWidth = 520, defaultWidth = 320 }) {
+  function createResizerControl({ document, minWidth = 280, maxWidth = 520, defaultWidth = 320, onResize = null }) {
     const byId = (id) => document.getElementById(id);
     let width = defaultWidth;
     let dragState = null;
@@ -328,6 +328,7 @@
         resizer.setAttribute("aria-valuenow", String(width));
         resizer.setAttribute("aria-valuetext", width + "px");
       }
+      onResize?.(width);
     }
 
     function bind() {
@@ -365,7 +366,7 @@
       });
     }
 
-    return { apply, bind };
+    return { apply, bind, getWidth: () => width };
   }
 
   host.__EASYOFFICE_COPILOT_THREAD_VIEW__ = { createThreadView, createScrollControl, createResizerControl, relativeTime };

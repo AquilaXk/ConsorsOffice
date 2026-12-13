@@ -572,3 +572,16 @@ test("capture-site-media.mjs --only clips --ids copilot fails closed without API
   assert.notEqual(badId.status, 0, "must exit non-zero on unknown --ids");
   assert.match(`${badId.stdout}\n${badId.stderr}`, /unknown --ids/);
 });
+
+test("HWP copilot scene scrolls #scroll-container with explicit timeout and verifies real HWP paragraph text", () => {
+  const src = fs.readFileSync(path.join(ROOT, "scripts/site-media/copilot-scene.mjs"), "utf8");
+  const start = src.indexOf("export async function interactCopilotHwp");
+  const end = src.indexOf("// ---- SLIDE", start);
+  const block = src.slice(start, end);
+  assert.ok(block.includes("#scroll-container"), "must target real #scroll-container inside apps/hwp-studio");
+  assert.doesNotMatch(block, /#canvas-container|\.canvas-scroll|#editor-scroll/, "must not query nonexistent scroll selectors");
+  assert.match(block, /timeout:\s*[1-9][_\d]{2,4}\b/, "must pass a short explicit timeout to scroll container reset");
+  assert.doesNotMatch(block, /scroll-container[\s\S]*?\.catch\(/, "must not swallow scroll container reset errors");
+  assert.doesNotMatch(block, /locator\("body"\)\.innerText/, "must not rely on canvas-blind body.innerText check");
+  assert.match(block, /readParagraphRange/, "must verify updated HWP document text via readParagraphRange");
+});

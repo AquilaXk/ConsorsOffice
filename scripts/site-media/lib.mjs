@@ -84,7 +84,7 @@ export async function startSession() {
  * A fresh page of `module` in the given scheme. With `video` (a directory) the page is recorded at CLIP size; `cursor` draws the pointer marker.
  * `waitFor` is the selector that says the module is ready.
  */
-export async function openModule(session, { module, scheme, viewport, scale = 1, video = null, cursor = false, waitFor = null }) {
+export async function openModule(session, { module, scheme, viewport, scale = 1, video = null, cursor = false, waitFor = null, initScript = null }) {
   const context = await session.browser.newContext({
     viewport,
     deviceScaleFactor: scale,
@@ -92,6 +92,7 @@ export async function openModule(session, { module, scheme, viewport, scale = 1,
     ...(video ? { recordVideo: { dir: video, size: viewport } } : {}),
   });
   if (cursor) await context.addInitScript(pointerMarker, MARKER);
+  if (initScript) await context.addInitScript(initScript);
   const pageAt = Date.now();
   const page = await context.newPage();
   page.setDefaultTimeout(30000);

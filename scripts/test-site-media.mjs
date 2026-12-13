@@ -118,3 +118,210 @@ test("a clip comes in mp4, webm and a poster for both themes, each video under 6
   }
   for (const file of walk(MEDIA)) assert.ok(fs.statSync(file).size <= MAX_BYTES, `${path.relative(ROOT, file)} is over 5 MiB`);
 });
+
+/** Reads duration in seconds from an MP4 `mvhd` box without external binaries. */
+function mp4DurationSeconds(buf) {
+  function findBox(start, end, target) {
+    let pos = start;
+    while (pos + 8 <= end) {
+      let size = buf.readUInt32BE(pos);
+      const type = buf.toString("ascii", pos + 4, pos + 8);
+      let header = 8;
+      if (size === 1 && pos + 16 <= end) {
+        size = Number(buf.readBigUInt64BE(pos + 8));
+        header = 16;
+      } else if (size === 0) {
+        size = end - pos;
+      }
+      if (size < header || pos + size > end) break;
+      if (type === target) return { start: pos + header, end: pos + size };
+      if (type === "moov") {
+        const inner = findBox(pos + header, pos + size, target);
+        if (inner) return inner;
+      }
+      pos += size;
+    }
+    return null;
+  }
+  const mvhd = findBox(0, buf.length, "mvhd");
+  if (!mvhd) return NaN;
+  const version = buf[mvhd.start];
+  if (version === 1 && mvhd.start + 32 <= mvhd.end) {
+    const timescale = buf.readUInt32BE(mvhd.start + 20);
+    const duration = Number(buf.readBigUInt64BE(mvhd.start + 24));
+    return timescale > 0 ? duration / timescale : NaN;
+  }
+  if (version === 0 && mvhd.start + 20 <= mvhd.end) {
+    const timescale = buf.readUInt32BE(mvhd.start + 12);
+    const duration = buf.readUInt32BE(mvhd.start + 16);
+    return timescale > 0 ? duration / timescale : NaN;
+  }
+  return NaN;
+}
+
+/** Decodes GIF89a LZW pixel indices for a single frame with bounded output. */
+function decodeGifLzw(data, minCodeSize, pixelCount) {
+  const out = new Uint8Array(pixelCount);
+  const clearCode = 1 << minCodeSize;
+  const eoi = clearCode + 1;
+  let codeSize = minCodeSize + 1;
+  let nextCode = eoi + 1;
+  const prefix = new Int32Array(4096);
+  const suffix = new Uint8Array(4096);
+  const stack = new Uint8Array(4096);
+  for (let k = 0; k < clearCode; k += 1) {
+    prefix[k] = -1;
+    suffix[k] = k;
+  }
+  let bitPos = 0;
+  let outPos = 0;
+  let prevCode = -1;
+  const readCode = () => {
+    let code = 0;
+    for (let b = 0; b < codeSize; b += 1) {
+      const idx = bitPos >> 3;
+      if (idx >= data.length) return eoi;
+      code |= ((data[idx] >> (bitPos & 7)) & 1) << b;
+      bitPos += 1;
+    }
+    return code;
+  };
+  while (outPos < pixelCount) {
+    const code = readCode();
+    if (code === eoi) break;
+    if (code === clearCode) {
+      codeSize = minCodeSize + 1;
+      nextCode = eoi + 1;
+      prevCode = -1;
+      continue;
+    }
+    let cur = code;
+    let top = 0;
+    if (cur >= nextCode) {
+      if (prevCode < 0) break;
+      let t = prevCode;
+      while (prefix[t] >= 0) t = prefix[t];
+      stack[top++] = suffix[t];
+      cur = prevCode;
+    }
+    while (cur >= 0) {
+      stack[top++] = suffix[cur];
+      cur = prefix[cur];
+    }
+    const firstChar = stack[top - 1];
+    for (let s = top - 1; s >= 0 && outPos < pixelCount; s -= 1) out[outPos++] = stack[s];
+    if (prevCode >= 0 && nextCode < 4096) {
+      prefix[nextCode] = prevCode;
+      suffix[nextCode] = firstChar;
+      nextCode += 1;
+      if (nextCode === (1 << codeSize) && codeSize < 12) codeSize += 1;
+    }
+    prevCode = code;
+  }
+  return out;
+}
+
+/** Measures real pixel motion across decoded GIF frames so frozen recordings fail regression checks. */
+function inspectGifMotion(buf) {
+  const width = buf.readUInt16LE(6);
+  const height = buf.readUInt16LE(8);
+  const packed = buf[10];
+  let pos = 13;
+  const gct = (packed & 0x80) ? buf.subarray(pos, pos + 3 * (1 << ((packed & 7) + 1))) : null;
+  if (gct) pos += gct.length;
+  const canvas = new Uint8Array(width * height * 3);
+  const samples = [];
+  let frameCount = 0;
+  let totalCs = 0;
+  let curDelay = 0;
+  let transparent = -1;
+  while (pos < buf.length) {
+    const introducer = buf[pos++];
+    if (introducer === 0x3b) break;
+    if (introducer === 0x21) {
+      const label = buf[pos++];
+      if (label === 0xf9 && buf[pos] === 4) {
+        curDelay = buf.readUInt16LE(pos + 2);
+        transparent = (buf[pos + 1] & 1) ? buf[pos + 4] : -1;
+      }
+      while (pos < buf.length) {
+        const sz = buf[pos++];
+        if (!sz) break;
+        pos += sz;
+      }
+    } else if (introducer === 0x2c) {
+      const x = buf.readUInt16LE(pos);
+      const y = buf.readUInt16LE(pos + 2);
+      const w = buf.readUInt16LE(pos + 4);
+      const h = buf.readUInt16LE(pos + 6);
+      const lp = buf[pos + 8];
+      pos += 9;
+      let ct = gct;
+      if (lp & 0x80) {
+        const len = 3 * (1 << ((lp & 7) + 1));
+        ct = buf.subarray(pos, pos + len);
+        pos += len;
+      }
+      const minCode = buf[pos++];
+      const chunks = [];
+      while (pos < buf.length) {
+        const sz = buf[pos++];
+        if (!sz) break;
+        chunks.push(buf.subarray(pos, pos + sz));
+        pos += sz;
+      }
+      const indices = decodeGifLzw(Buffer.concat(chunks), minCode, w * h);
+      for (let py = 0; py < h; py += 1) {
+        for (let px = 0; px < w; px += 1) {
+          const idx = indices[py * w + px];
+          if (idx === transparent) continue;
+          const dst = ((y + py) * width + (x + px)) * 3;
+          canvas[dst] = ct[idx * 3];
+          canvas[dst + 1] = ct[idx * 3 + 1];
+          canvas[dst + 2] = ct[idx * 3 + 2];
+        }
+      }
+      frameCount += 1;
+      totalCs += curDelay;
+      if (frameCount === 1 || frameCount % 8 === 0) samples.push(Uint8Array.from(canvas));
+      transparent = -1;
+      curDelay = 0;
+    } else {
+      break;
+    }
+  }
+  if (frameCount > 0) samples.push(Uint8Array.from(canvas));
+  const diffPct = (a, b) => {
+    let changed = 0;
+    for (let i = 0; i < a.length; i += 3) {
+      if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 24) changed += 1;
+    }
+    return (changed / (a.length / 3)) * 100;
+  };
+  let maxChangePct = 0;
+  for (let i = 1; i < samples.length; i += 1) {
+    maxChangePct = Math.max(maxChangePct, diffPct(samples[0], samples[i]));
+  }
+  const firstToLastPct = samples.length >= 2 ? diffPct(samples[0], samples[samples.length - 1]) : 0;
+  return { frameCount, durationSec: totalCs / 100, maxChangePct, firstToLastPct };
+}
+
+test("recorded clips stay within normal duration bounds and every README GIF contains real animation", () => {
+  const clipDir = path.join(MEDIA, "clips");
+  const mp4s = fs.readdirSync(clipDir).filter((name) => name.endsWith(".mp4")).sort((a, b) => a.localeCompare(b));
+  assert.ok(mp4s.length >= 6);
+  for (const name of mp4s) {
+    const dur = mp4DurationSeconds(fs.readFileSync(path.join(clipDir, name)));
+    assert.ok(Number.isFinite(dur) && dur >= 3 && dur <= 30, `${name} duration ${dur.toFixed(2)}s out of [3, 30]s (selector timeout or stalled cut?)`);
+  }
+  const gifs = fs.readdirSync(clipDir).filter((name) => name.endsWith(".gif")).sort((a, b) => a.localeCompare(b));
+  assert.ok(gifs.length >= 5);
+  for (const name of gifs) {
+    const motion = inspectGifMotion(fs.readFileSync(path.join(clipDir, name)));
+    assert.ok(motion.frameCount >= 10, `${name} has too few frames (${motion.frameCount})`);
+    assert.ok(
+      motion.maxChangePct >= 1.0 && motion.firstToLastPct >= 1.0,
+      `${name} appears frozen (maxChange=${motion.maxChangePct.toFixed(3)}%, firstToLast=${motion.firstToLastPct.toFixed(3)}%)`,
+    );
+  }
+});

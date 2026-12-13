@@ -59,6 +59,7 @@
     const messages = [];
     const resizerControl = host.__EASYOFFICE_COPILOT_THREAD_VIEW__.createResizerControl({
       document, minWidth: MIN_WIDTH, maxWidth: MAX_WIDTH, defaultWidth: DEFAULT_WIDTH,
+      onResize: () => syncHwpCopilotChrome(),
     });
 
     const modelUi = host.__EASYOFFICE_CREATE_COPILOT_MODEL_UI__({
@@ -306,6 +307,22 @@
       panelExtras?.refreshRail();
     }
 
+    let lastHwpCopilotSync = null;
+    function syncHwpCopilotChrome(force = false) {
+      const hwp = deps.getHwpHost?.();
+      if (!hwp?.setShellContext) return;
+      const visible = isModuleSupported() && isOpen;
+      const shell = byId("eo-copilot-shell");
+      const rawWidth = resizerControl.getWidth ? resizerControl.getWidth() : DEFAULT_WIDTH;
+      const vw = Number(host.innerWidth) || 0;
+      const cssWidth = vw > 0 ? Math.min(rawWidth, Math.floor(vw * 0.42)) : rawWidth;
+      const measured = visible && shell?.getBoundingClientRect ? Math.round(shell.getBoundingClientRect().width) : 0;
+      const inset = visible ? Math.max(0, measured || cssWidth) : 0;
+      if (!force && lastHwpCopilotSync && lastHwpCopilotSync.visible === visible && lastHwpCopilotSync.inset === inset) return;
+      lastHwpCopilotSync = { visible, inset };
+      void hwp.setShellContext({ copilotOpen: visible, copilotInsetRight: inset });
+    }
+
     function syncPanelChrome() {
       const shell = byId("eo-copilot-shell");
       const panel = byId("copilot-panel");
@@ -326,6 +343,7 @@
         topBtn.setAttribute("aria-pressed", visible ? "true" : "false");
       }
       resizerControl.apply();
+      syncHwpCopilotChrome();
       renderWelcome();
       syncComposerControls();
     }
@@ -878,6 +896,16 @@
           syncGhostBtn();
         });
       }
+      const hwpHost = deps.getHwpHost?.();
+      hwpHost?.onChromeInsets?.(({ top, bottom }) => {
+        const appEl = byId("app");
+        if (!appEl) return;
+        appEl.style.setProperty("--hwp-copilot-top", `${top}px`);
+        appEl.style.setProperty("--hwp-copilot-bottom", `${bottom}px`);
+      });
+      hwpHost?.onStatus?.((status) => {
+        if (status === "ready") syncHwpCopilotChrome(true);
+      });
       syncPanelChrome();
     }
 

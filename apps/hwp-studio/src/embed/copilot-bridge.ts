@@ -48,6 +48,7 @@ export interface CopilotWasmSource {
 export interface CopilotInputBridge {
   getCursorPosition(): CopilotCursorPosition;
   getSelection(): { start: CopilotCursorPosition; end: CopilotCursorPosition } | null;
+  moveCursorTo?(pos: CopilotCursorPosition): boolean;
   executeOperation(desc: {
     kind: 'snapshot';
     operationType: string;
@@ -706,6 +707,11 @@ export function applyCopilotEdits(
       }
     },
   });
+
+  // Clear any pre-existing selection (e.g. from focusTarget before apply) and collapse caret onto finalPos.
+  if (typeof input.moveCursorTo === 'function' && !input.moveCursorTo(finalPos)) {
+    input.moveCursorTo({ ...finalPos, charOffset: 0 });
+  }
 
   const afterTable = buildFlatParagraphTable(wasm);
   const globalIndex = globalIndexOfPos(finalPos, afterTable.sectionOffsets, afterTable.coords.length);

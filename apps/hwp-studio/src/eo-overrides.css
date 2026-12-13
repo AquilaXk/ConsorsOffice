@@ -66,6 +66,26 @@ body,
 
 #editor-area {
   min-height: 0;
+  padding-right: var(--eo-copilot-inset-right, 0px);
+  box-sizing: border-box;
+}
+
+/* Keep modal overlays and floating find dialog clear of the docked Copilot panel on the right. */
+.dialog-overlay {
+  right: var(--eo-copilot-inset-right, 0px);
+}
+
+.find-dialog {
+  right: calc(24px + var(--eo-copilot-inset-right, 0px));
+}
+
+/* Reserve space for visible overflow scroll nav buttons so toolbar buttons (e.g. 머리말) are never occluded by `«`/`»`. */
+#icon-toolbar:has(> #icon-toolbar-prev:not([hidden]):not(.tb-scroll-nav-edge-hidden)) {
+  padding-left: calc(var(--tb-scroll-nav-size, 24px) + var(--tb-scroll-nav-edge-gap, 4px) + 2px);
+}
+
+#icon-toolbar:has(> #icon-toolbar-next:not([hidden]):not(.tb-scroll-nav-edge-hidden)) {
+  padding-right: calc(var(--tb-scroll-nav-size, 24px) + var(--tb-scroll-nav-edge-gap, 4px) + 2px);
 }
 
 /* Accessible contrast (WCAG AA >= 4.5:1) across HWP modals in light and dark themes. */
@@ -211,6 +231,48 @@ body,
   width: 22px;
   min-height: 20px;
   height: 20px;
+}
+
+/* Top-right Copilot button in the HWP menu bar matching EasyOffice's `.copilot-topbar-btn` chrome across modules. */
+.eo-menu-copilot-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--control-height-sm, 24px);
+  margin-left: auto;
+  padding: 0 var(--space-4, 8px);
+  font-family: var(--font-family-ui);
+  font-size: var(--font-size-base);
+  font-weight: 500;
+  color: var(--ui-text-secondary);
+  background: transparent;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.eo-menu-copilot-toggle:hover,
+.eo-menu-copilot-toggle:focus-visible {
+  background: var(--ui-hover);
+  color: var(--ui-text);
+  outline: none;
+}
+
+.eo-menu-copilot-toggle[aria-pressed="true"] {
+  background: var(--ui-accent-bg);
+  color: var(--accent-ink);
+  border-color: var(--accent-primary);
+  font-weight: 600;
+}
+
+:root[data-theme-effective="dark"] .eo-menu-copilot-toggle[aria-pressed="true"] {
+  color: var(--ui-text);
+}
+
+#menu-bar .menu-toolbox-toggle {
+  margin-left: 4px;
 }
 
 .eo-menu-theme-toggle {

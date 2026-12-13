@@ -59,8 +59,10 @@ import { formatPageIndicator } from '@/view/page-indicator';
 import { installEmbedRuntime } from '@/embed/runtime';
 import { createShellShortcutRelay, matchShellShortcut, parseShellKeys } from './embed/shell-shortcuts.ts';
 import {
+  applyCopilotChromeContext,
   createShellCommandRelay,
   installShellMenu,
+  observeChromeInsets,
   parseShellTheme,
   parseShellNativeMenu,
   parseShellToolbarLabels,
@@ -399,7 +401,7 @@ if (chromeMode === 'embed') {
 const shellCommandRelay = createShellCommandRelay();
 if (chromeMode === 'embed') {
   const menuBar = document.getElementById('menu-bar');
-  if (menuBar) installShellMenu(menuBar, shellCommandRelay);
+  if (menuBar) installShellMenu(menuBar, shellCommandRelay, () => copilotToggleRelay.toggle());
 }
 
 // EasyOffice (host-fonts-v1): the machine's fonts come from the shell over the embed port (PD-128).
@@ -731,6 +733,7 @@ installEmbedRuntime({
       shellShortcutRelay.add(listener),
       shellCommandRelay.add(listener),
       copilotToggleRelay.add(listener),
+      observeChromeInsets(listener),
       onToolbarLabelsToggle((visible) => listener({ schemaVersion: 1, reason: SHELL_TOOLBAR_LABELS_REASON, visible })),
       shellFontBridge.relay.add((request) => listener({ ...request })),
       eventBus.on('document-agent-changed', listener),
@@ -968,6 +971,7 @@ installEmbedRuntime({
         const pdfItem = document.querySelector<HTMLElement>('[data-shell-cmd="export-pdf"]');
         if (pdfItem && context.pdfExport !== null) pdfItem.hidden = !context.pdfExport;
         if (context.toolbarLabels !== null) setToolbarLabels(context.toolbarLabels);
+        applyCopilotChromeContext(context);
         return { applied: true as const };
       });
     },

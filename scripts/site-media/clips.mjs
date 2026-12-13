@@ -15,6 +15,7 @@ import {
   interactCopilotPdf,
   interactCopilotSheet,
   interactCopilotSlide,
+  keepHwpEditorPort,
   setupCopilotBase,
   setupCopilotBoard,
   setupCopilotDoc,
@@ -90,6 +91,7 @@ export const CLIPS = [
     gifName: "copilot-hwp.gif",
     gifMaxSeconds: 22,
     gifAlign: "end",
+    initScript: keepHwpEditorPort,
     setup: setupCopilotHwp,
     scene: (page) => interactCopilotHwp(page),
   },
@@ -148,7 +150,7 @@ export function computeClipSpan({ pageAt, cutAt, endAt, recordedDuration = null 
 
 /** Records `clip` in `scheme` and returns `{ source, start, length }`: the recording and the span of it that holds the scene. */
 export async function recordClip(session, clip, scheme, dir, context = {}) {
-  const run = await openModule(session, { module: clip.module, scheme, viewport: CLIP, cursor: true, video: dir, waitFor: READY[clip.module] });
+  const run = await openModule(session, { module: clip.module, scheme, viewport: CLIP, cursor: true, video: dir, waitFor: READY[clip.module], initScript: clip.initScript || null });
   if (clip.setup) await clip.setup(run.page, context);
   const cutAt = clip.setup ? Date.now() : run.readyAt;
   // The page fades in as it loads (or settles after setup): the cut starts after that.

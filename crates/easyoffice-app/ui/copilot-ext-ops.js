@@ -396,9 +396,9 @@
     }
 
     // 연출(PD-387)이 쓰는 한글 쪽 도움: 편집기 iframe 요소와, 대상 문단의 셸 화면 사각형(`index`는 문단 번호 또는 `"end"`).
-    // 편집기를 그 문단으로 옮긴 뒤 편집기의 읽기 전용 `getCaretRect`로 캐럿 상자를 받고 iframe 위치를 더한다. 문단이 읽어 둔 범위 밖이거나
-    // 편집기가 조회를 모르면 `null`이고, 연출은 편집기 가운데를 가리킨다. 표시 상자는 캐럿에서 시작해 한 줄 너비로 넓힌다.
-    const HWP_MARK_WIDTH = 320;
+    // 편집기를 그 문단으로 옮긴 뒤(`focusTarget`이 이미 문단 선택 띠를 그린다) 읽기 전용 `getCaretRect`로 캐럿 상자를 받고 iframe 위치를 더한다.
+    // 문단이 읽어 둔 범위 밖이거나 편집기가 조회를 모르면 `null`이고, 연출은 편집기 가운데를 가리킨다.
+    // rhwp의 문단 선택 띠와 겹치는 우측 320px 이중 파란 띠를 피하기 위해 캐럿 폭 자체만 돌려준다.
     const getHwpFrame = () => getEmbedHwpHost()?.getFrame?.() ?? null;
 
     async function hwpParagraphRect(index) {
@@ -414,7 +414,8 @@
       if (!caret?.visible) return null;
       const origin = frame.getBoundingClientRect();
       const left = origin.left + caret.left;
-      return { left, top: origin.top + caret.top, width: Math.max(Math.min(HWP_MARK_WIDTH, origin.right - left - 8), caret.width), height: caret.height };
+      const width = Math.max(2, Math.min(Math.round(Number(caret.width) || 2), Math.max(2, origin.right - left - 2)));
+      return { left, top: origin.top + caret.top, width, height: caret.height };
     }
 
     async function readDocBlocksTool(mod, args, docBlocksOf) {

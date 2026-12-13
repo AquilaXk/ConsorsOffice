@@ -448,12 +448,21 @@ test("HWP copilot-bridge enforces read budgets, batches multi-paragraph edits in
     }),
   };
 
+  let selection = {
+    start: { sectionIndex: 0, paragraphIndex: 1, charOffset: 0 },
+    end: { sectionIndex: 0, paragraphIndex: 2, charOffset: 5 },
+  };
+  let cursorPos = { sectionIndex: 0, paragraphIndex: 0, charOffset: 0 };
+  const movedTo = [];
   const input = {
-    getCursorPosition: () => ({ sectionIndex: 0, paragraphIndex: 0, charOffset: 0 }),
-    getSelection: () => ({
-      start: { sectionIndex: 0, paragraphIndex: 1, charOffset: 0 },
-      end: { sectionIndex: 0, paragraphIndex: 2, charOffset: 5 },
-    }),
+    getCursorPosition: () => cursorPos,
+    getSelection: () => selection,
+    moveCursorTo: (pos) => {
+      movedTo.push(pos);
+      cursorPos = pos;
+      selection = null;
+      return true;
+    },
     executeOperation: (desc) => {
       const before = structuredClone(sections);
       try {
@@ -489,6 +498,10 @@ test("HWP copilot-bridge enforces read budgets, batches multi-paragraph edits in
   assert.equal(res.ok, true);
   assert.equal(undoStack.length, 1, "entire multi-step batch recorded as a single undo snapshot");
   assert.deepEqual(sections[0], ["첫 문단\u0002제어", "통합 문단 A", "통합 문단 B", "맺음말 1", "맺음말 2"]);
+  assert.equal(movedTo.length, 1, "applyCopilotEdits clears stale selection via moveCursorTo");
+  assert.deepEqual(movedTo[0], { sectionIndex: 0, paragraphIndex: 4, charOffset: 5 });
+  const afterApplySnap = readParagraphRange(wasm, input, readParams);
+  assert.equal(afterApplySnap.selection.hasSelection, false, "no lingering selection remains after applyCopilotEdits");
 
   // Stale generation is rejected without touching document or undo stack
   assert.throws(

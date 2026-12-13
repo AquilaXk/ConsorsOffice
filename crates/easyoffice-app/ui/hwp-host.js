@@ -54,6 +54,10 @@
   const SHELL_COMMAND_REASON = "shell_command";
   const SHELL_TOOLBAR_LABELS_REASON = "shell_toolbar_labels";
   const SHELL_COPILOT_TOGGLE_REASON = "shell_copilot_toggle";
+  const SHELL_CHROME_INSETS_REASON = "shell_chrome_insets";
+  const MAX_CHROME_TOP = 400;
+  const MAX_CHROME_BOTTOM = 120;
+  const MAX_COPILOT_INSET = 600;
   const SHELL_COMMANDS = Object.freeze([
     "new", "open", "recent", "recent-dialog", "save", "save-as", "import-pdf", "export-pdf", "print-preview", "print", "close", "about",
     "theme-system", "theme-light", "theme-dark", "theme-toggle",
@@ -151,12 +155,15 @@
     const commandListeners = new Set();
     const toolbarLabelsListeners = new Set();
     const copilotToggleListeners = new Set();
-    // Pushed into the editor (`setShellContext`): the shell theme, recent-documents list, pdf capability and toolbar labels.
+    const chromeInsetsListeners = new Set();
+    // Pushed into the editor (`setShellContext`): theme, recent-documents list, pdf capability, toolbar labels, and Copilot chrome state.
     const shellContext = {
       theme: SHELL_THEMES.includes(deps.initialTheme) ? deps.initialTheme : "system",
       recents: [],
       pdfExport: deps.canExportPdf === true,
       toolbarLabels: typeof deps.initialToolbarLabels === "boolean" ? deps.initialToolbarLabels : true,
+      copilotOpen: false,
+      copilotInsetRight: 0,
     };
     // Combos the editor forwards to the shell (from the shell's single shortcut table). They travel
     // in the frame URL so the editor knows which keys to hand over; the editor sends combo strings only.
@@ -458,6 +465,15 @@
         for (const listener of copilotToggleListeners) listener();
         return;
       }
+      if (payload?.reason === SHELL_CHROME_INSETS_REASON) {
+        const top = Number(payload.top);
+        const bottom = Number(payload.bottom);
+        if (Number.isFinite(top) && top >= 0 && top <= MAX_CHROME_TOP && Number.isFinite(bottom) && bottom >= 0 && bottom <= MAX_CHROME_BOTTOM) {
+          const sanitized = { top: Math.round(top), bottom: Math.round(bottom) };
+          for (const listener of chromeInsetsListeners) listener(sanitized);
+        }
+        return;
+      }
       for (const listener of changeListeners) listener(data);
     }
 
@@ -676,6 +692,8 @@
         recents: shellContext.recents,
         pdfExport: shellContext.pdfExport,
         toolbarLabels: shellContext.toolbarLabels,
+        copilotOpen: shellContext.copilotOpen,
+        copilotInsetRight: shellContext.copilotInsetRight,
       })
         .then(() => true, () => false);
     }
@@ -683,6 +701,10 @@
     function setShellContext(next) {
       if (next && SHELL_THEMES.includes(next.theme)) shellContext.theme = next.theme;
       if (next && typeof next.toolbarLabels === "boolean") shellContext.toolbarLabels = next.toolbarLabels;
+      if (next && typeof next.copilotOpen === "boolean") shellContext.copilotOpen = next.copilotOpen;
+      if (next && typeof next.copilotInsetRight === "number" && Number.isFinite(next.copilotInsetRight) && next.copilotInsetRight >= 0 && next.copilotInsetRight <= MAX_COPILOT_INSET) {
+        shellContext.copilotInsetRight = Math.round(next.copilotInsetRight);
+      }
       if (next && Array.isArray(next.recents)) {
         shellContext.recents = next.recents
           .filter((r) => r && RECENT_ID_PATTERN.test(String(r.id)) && typeof r.name === "string" && r.name)
@@ -711,6 +733,11 @@
     function onCopilotToggle(listener) {
       copilotToggleListeners.add(listener);
       return () => copilotToggleListeners.delete(listener);
+    }
+
+    function onChromeInsets(listener) {
+      chromeInsetsListeners.add(listener);
+      return () => chromeInsetsListeners.delete(listener);
     }
 
     function onShortcut(listener) {
@@ -790,7 +817,7 @@
 
     return {
       onModuleActivated, paneForModule, isEmbedActive, usesLegacy, call, reconnect, useLegacyEditor,
-      exportHwp, exportBytes, exportHwpBase64, saveDocument, isDirty, onChange, onShortcut, onCommand, onToolbarLabels, onCopilotToggle, setShellContext, setDragOver, onStatus, whenSettled, runSmoke, runFrameProbe,
+      exportHwp, exportBytes, exportHwpBase64, saveDocument, isDirty, onChange, onShortcut, onCommand, onToolbarLabels, onCopilotToggle, onChromeInsets, setShellContext, setDragOver, onStatus, whenSettled, runSmoke, runFrameProbe,
       getStatus: () => status,
       getCapabilities: () => capabilities.slice(),
       getFrame: () => frame,

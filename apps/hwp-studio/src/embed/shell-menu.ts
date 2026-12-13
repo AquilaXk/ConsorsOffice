@@ -6,6 +6,8 @@
 
 export const SHELL_COMMAND_REASON = 'shell_command' as const;
 export const SHELL_TOOLBAR_LABELS_REASON = 'shell_toolbar_labels' as const;
+export const SHELL_CHROME_INSETS_REASON = 'shell_chrome_insets' as const;
+const MAX_COPILOT_INSET_RIGHT = 600;
 export const SHELL_COMMANDS = [
   'new',
   'open',
@@ -47,6 +49,10 @@ export interface ShellContext {
   pdfExport: boolean | null;
   /** Whether toolbar button text labels are shown in the outer shell; null = not stated. */
   toolbarLabels: boolean | null;
+  /** Whether the outer shell Copilot panel is open; null = not stated. */
+  copilotOpen: boolean | null;
+  /** Right inset in CSS px reserved inside `#editor-area` for the docked Copilot panel; null = not stated. */
+  copilotInsetRight: number | null;
 }
 
 export interface ShellCommandPayload {
@@ -98,7 +104,13 @@ export function sanitizeShellContext(raw: unknown): ShellContext {
   }
   const pdfExport = typeof params.pdfExport === 'boolean' ? params.pdfExport : null;
   const toolbarLabels = typeof params.toolbarLabels === 'boolean' ? params.toolbarLabels : null;
-  return { theme: isShellTheme(params.theme) ? params.theme : null, recents, pdfExport, toolbarLabels };
+  const copilotOpen = typeof params.copilotOpen === 'boolean' ? params.copilotOpen : null;
+  const rawInset = params.copilotInsetRight;
+  const copilotInsetRight =
+    typeof rawInset === 'number' && Number.isFinite(rawInset) && rawInset >= 0 && rawInset <= MAX_COPILOT_INSET_RIGHT
+      ? Math.round(rawInset)
+      : null;
+  return { theme: isShellTheme(params.theme) ? params.theme : null, recents, pdfExport, toolbarLabels, copilotOpen, copilotInsetRight };
 }
 
 export type ShellCommandSink = (payload: ShellCommandPayload) => void;
@@ -188,13 +200,58 @@ export function renderShellRecents(panel: HTMLElement, recents: readonly ShellRe
 }
 
 /** Wires the 파일 menu items (`data-shell-cmd`) to the relay and closes the menu after a click. */
-export function installShellMenu(menuBar: HTMLElement, relay: ReturnType<typeof createShellCommandRelay>): void {
+export function installShellMenu(
+  menuBar: HTMLElement,
+  relay: ReturnType<typeof createShellCommandRelay>,
+  onCopilotToggle?: () => void,
+): void {
   menuBar.addEventListener('click', (event) => {
-    const target = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-shell-cmd]');
-    if (!target || target.classList.contains('disabled')) return;
-    const payload = payloadForItem(target);
+    const target = event.target as HTMLElement | null;
+    if (onCopilotToggle && target?.closest('#shell-copilot-toggle')) {
+      onCopilotToggle();
+      document.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      return;
+    }
+    const item = target?.closest<HTMLElement>('[data-shell-cmd]');
+    if (!item || item.classList.contains('disabled')) return;
+    const payload = payloadForItem(item);
     if (payload && relay.hasListener()) relay.forward(payload);
     // The editor's menu bar closes on a mousedown outside itself.
     document.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
   });
+}
+
+/** Observes header and status-bar heights so the outer shell docks the Copilot panel strictly over `#editor-area`. */
+export function observeChromeInsets(
+  sink: (payload: { schemaVersion: 1; reason: typeof SHELL_CHROME_INSETS_REASON; top: number; bottom: number }) => void,
+): () => void {
+  const header = document.getElementById('studio-header');
+  const footer = document.getElementById('status-bar');
+  let lastTop = -1;
+  let lastBottom = -1;
+  const emit = (): void => {
+    const top = Math.max(0, Math.round(header?.getBoundingClientRect().height ?? 0));
+    const bottom = Math.max(0, Math.round(footer?.getBoundingClientRect().height ?? 0));
+    if (top === lastTop && bottom === lastBottom) return;
+    lastTop = top;
+    lastBottom = bottom;
+    sink({ schemaVersion: 1, reason: SHELL_CHROME_INSETS_REASON, top, bottom });
+  };
+  emit();
+  if (typeof ResizeObserver !== 'function') return () => {};
+  const observer = new ResizeObserver(emit);
+  if (header) observer.observe(header);
+  if (footer) observer.observe(footer);
+  return () => observer.disconnect();
+}
+
+/** Applies the Copilot button state and docked right inset inside the HWP frame. */
+export function applyCopilotChromeContext(context: Pick<ShellContext, 'copilotOpen' | 'copilotInsetRight'>): void {
+  if (context.copilotOpen !== null) {
+    const btn = document.getElementById('shell-copilot-toggle');
+    if (btn) btn.setAttribute('aria-pressed', context.copilotOpen ? 'true' : 'false');
+  }
+  if (context.copilotInsetRight !== null) {
+    document.documentElement.style.setProperty('--eo-copilot-inset-right', `${context.copilotInsetRight}px`);
+  }
 }

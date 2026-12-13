@@ -469,3 +469,38 @@ test("toolbarLabels syncs bidirectionally between shellContext and HWP iframe em
     else globalThis.document = origDoc;
   }
 });
+
+test("HWP menubar exposes top Copilot toggle button, syncs copilot inset via setShellContext, and validates chrome insets", async () => {
+  const html = read("index.html", OVERLAY);
+  assert.match(html, /id="shell-copilot-toggle"[^>]*class="menu-command eo-menu-copilot-toggle"/, "menubar hosts top Copilot toggle button");
+  assert.equal((html.match(/data-cmd="tool:copilot"/g) || []).length, 1, "tool:copilot data-cmd remains unique to the 도구 menu item");
+
+  const { sanitizeShellContext } = await import("../apps/hwp-studio/src/embed/shell-menu.ts");
+  assert.equal(sanitizeShellContext({ copilotOpen: true }).copilotOpen, true);
+  assert.equal(sanitizeShellContext({ copilotOpen: "yes" }).copilotOpen, null);
+  assert.equal(sanitizeShellContext({ copilotInsetRight: 320 }).copilotInsetRight, 320);
+  assert.equal(sanitizeShellContext({ copilotInsetRight: 0 }).copilotInsetRight, 0);
+  assert.equal(sanitizeShellContext({ copilotInsetRight: -10 }).copilotInsetRight, null, "reject negative inset");
+  assert.equal(sanitizeShellContext({ copilotInsetRight: 9999 }).copilotInsetRight, null, "reject out-of-bounds inset");
+
+  const { api, requests, sendEvent } = loadHost();
+  await api.onModuleActivated("HWP");
+  await settle();
+  const insets = [];
+  const changes = [];
+  api.onChromeInsets((ev) => insets.push(ev));
+  api.onChange((ev) => changes.push(ev));
+
+  await api.setShellContext({ copilotOpen: true, copilotInsetRight: 320 });
+  await settle();
+  const lastCtx = requests.filter((r) => r.method === "setShellContext").at(-1).params;
+  assert.equal(lastCtx.copilotOpen, true);
+  assert.equal(lastCtx.copilotInsetRight, 320);
+
+  sendEvent({ schemaVersion: 1, reason: "shell_chrome_insets", top: 116, bottom: 24 });
+  sendEvent({ schemaVersion: 1, reason: "shell_chrome_insets", top: -5, bottom: 24 });
+  sendEvent({ schemaVersion: 1, reason: "shell_chrome_insets", top: 9999, bottom: 24 });
+  await settle();
+  assert.deepEqual(insets, [{ top: 116, bottom: 24 }]);
+  assert.equal(changes.length, 0, "chrome inset updates never dirty the document");
+});

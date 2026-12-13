@@ -166,6 +166,20 @@ export function createOpenPipeline(deps: OpenPipelineDeps): OpenPipeline {
       await getCanvasView()?.loadDocument();
       // 쪽 크기를 알 수 있는 첫 시점이다 — 저장된 맞춤은 이 문서의 쪽으로 다시 계산한다.
       applySavedZoomFitMode(savedZoomFitMode);
+      // When the docked Copilot panel narrows `#scroll-container` below the page width while the iframe stays wide (>= 1024px),
+      // mirror `canvas-view.ts:300-307` fit-width sizing so the paper never clips horizontally.
+      if (savedZoomFitMode === 'none') {
+        const sc = document.getElementById('scroll-container');
+        const vm = getCanvasView()?.getViewportManager();
+        const inset = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--eo-copilot-inset-right')) || 0;
+        if (sc && vm && inset > 0 && wasm.pageCount > 0) {
+          const available = sc.clientWidth - 20;
+          const pageWidth = wasm.getPageInfo(0).width;
+          if (pageWidth > 0 && available > 0 && available < pageWidth) {
+            vm.setZoom(Math.max(0.1, Math.min(available / pageWidth, 4.0)));
+          }
+        }
+      }
       await updateLoadProgress(90, '도구 모음 준비 중…');
       getToolbar()?.setEnabled(true);
       getToolbar()?.initFontDropdown(docInfo.fontsUsed);

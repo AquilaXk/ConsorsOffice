@@ -122,7 +122,7 @@ async function extOpsWithEditor(caret, focus = { focused: true, page: 1 }) {
 
 test("the paragraph rect moves the editor to the paragraph, reads the caret read only and adds the frame offset", async () => {
   const { ops, calls } = await extOpsWithEditor({ visible: true, left: 30, top: 70, width: 2, height: 18 });
-  assert.deepEqual(await ops.hwpParagraphRect(1), { left: 130, top: 120, width: 320, height: 18 });
+  assert.deepEqual(await ops.hwpParagraphRect(1), { left: 130, top: 120, width: 2, height: 18 });
   assert.deepEqual(calls.map(([method]) => method), ["focusTarget", "getCaretRect"]);
   assert.deepEqual(calls[0][1].target, { kind: "body_paragraph", section: 0, paragraph: 1, charOffset: 0, length: 2 });
   assert.equal((await ops.hwpParagraphRect("end")) !== null, true);

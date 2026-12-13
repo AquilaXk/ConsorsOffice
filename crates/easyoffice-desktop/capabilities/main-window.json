@@ -38,6 +38,10 @@
     "allow-ack-close-prompt",
     "allow-confirm-dialog",
     "allow-confirm-close",
-    "allow-print-webview"
+    "allow-print-webview",
+    "allow-save-user-template",
+    "allow-list-user-templates",
+    "allow-read-user-template",
+    "allow-delete-user-template"
   ]
 }

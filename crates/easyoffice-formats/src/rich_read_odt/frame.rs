@@ -361,6 +361,7 @@ fn layout_to_section_setup(
             margins: resolved_margins,
             binding,
             page_border: Some(border),
+            background_color: page_color,
         },
         columns,
         page_color,
@@ -601,6 +602,7 @@ fn apply_odt_section_master_pages(
         margins: frame.margins,
         binding: (frame.binding != RichBinding::default()).then_some(frame.binding),
         page_border: Some(frame.page_border.clone()),
+        background_color: frame.page_color,
     });
     let mut offset = 0usize;
     for (orig_pos, setup) in valid {
@@ -609,6 +611,7 @@ fn apply_odt_section_master_pages(
             frame.margins = setup.margins;
             frame.binding = setup.binding.unwrap_or_default();
             frame.page_border = setup.page_border.clone().flatten();
+            frame.page_color = setup.background_color;
             setups[0] = setup;
             continue;
         }
@@ -647,6 +650,7 @@ fn apply_odt_section_master_pages(
             || s.margins != s0.margins
             || s.binding != s0.binding
             || s.page_border != s0.page_border
+            || s.background_color != s0.background_color
     });
     if differs {
         if frame.binding != RichBinding::default() {

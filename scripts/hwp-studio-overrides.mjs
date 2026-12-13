@@ -78,6 +78,8 @@ const OVERLAY_NON_OVERRIDE = new Set([
   // (the local rhwp patch insertColumnDefBreak).
   "src/embed/password-change-dialog.ts",
   "src/command/column-break.ts",
+  // EasyOffice-only module (PD-477): 쪽 ▸ 다단 설정 at caret (local rhwp patch getColumnDefAt / setColumnDefAt).
+  "src/command/column-settings.ts",
   // EasyOffice-only module: the shell's edit commands go to a focused dialog text field, never the document.
   "src/embed/text-field-edit.ts",
   // EasyOffice-only module (참조 앱 port): macOS shortcut labels and the chrome context-menu guard.

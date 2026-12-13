@@ -220,6 +220,41 @@ export function refreshCodeFields(engine: CodeFieldEngine, now: Date = new Date(
   }
 }
 
+/**
+ * Rewrites only the `%pat` (`$F`) file-name code fields of the document to `fileName` (used on save / Save As, PD-477).
+ * Date codes (`%dte`) and foreign path commands are untouched. Enforces the same `DATE_REFRESH_MAX` and
+ * `FILE_NAME_TEXT_MAX_CHARS` Fail-Closed bounds as `refreshCodeFields`.
+ */
+export function refreshFileNameFields(engine: CodeFieldEngine, fileName: string): number {
+  if (
+    typeof fileName !== 'string'
+    || fileName === ''
+    || [...fileName].length > FILE_NAME_TEXT_MAX_CHARS
+    || hasControlCharacter(fileName)
+  ) {
+    return 0;
+  }
+  let fields: FieldListEntry[];
+  try {
+    fields = JSON.parse(engine.getFieldList()) as FieldListEntry[];
+  } catch {
+    return 0;
+  }
+  const rewrites: [number, string][] = [];
+  fields.forEach((field, index) => {
+    if (rewrites.length >= DATE_REFRESH_MAX || field.cellField === true) return;
+    if (field.fieldType !== 'path' || field.command !== FILE_NAME_COMMAND) return;
+    if (fileName !== field.value) rewrites.push([index, fileName]);
+  });
+  if (rewrites.length === 0) return 0;
+  try {
+    return (JSON.parse(engine.setCodeFieldTexts(JSON.stringify(rewrites))) as { changed?: number }).changed ?? 0;
+  } catch (err) {
+    console.warn('[file-name] 파일 이름 코드 갱신 실패:', err);
+    return 0;
+  }
+}
+
 /** The choice of the 날짜/시간 형식 dialog: the country and the base format that 날짜/시간 문자열 and 날짜/시간 코드 write. */
 export interface DateFormatChoice {
   readonly country: string;

@@ -14,6 +14,7 @@
   const HEADING_ID_RE = /^eo-h-\d+$/;
   const DISPLAY_LEVELS = [1, 2, 3];
   const DEFAULT_LEVELS = 3;
+  const TOC_SCOPES = ["document", "section", "next"];
   const TITLE_ROLE = 0;
   // Limits of one block (fail-closed: a document over them keeps its block as it was).
   const MAX_HEADINGS = 5000;
@@ -29,18 +30,77 @@
     const n = Number(value);
     return DISPLAY_LEVELS.includes(n) ? n : DEFAULT_LEVELS;
   };
+  const normalizeScope = (value) => (TOC_SCOPES.includes(value) ? value : "document");
+  function normalizeLevelSet(raw, maxLevel) {
+    if (Array.isArray(raw) && raw.length > 0) {
+      const set = new Set(raw.map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 6));
+      if (set.size > 0) return set;
+    }
+    const set = new Set();
+    for (let i = 1; i <= maxLevel; i += 1) set.add(i);
+    return set;
+  }
 
   const levelOf = (heading) => Number(String(heading.tagName).slice(1));
   const insideToc = (el) => Boolean(el.closest?.(TOC_SELECTOR));
   const entryTitle = (el) => String(el.textContent || "").replaceAll(/\s+/g, " ").trim();
 
-  // The headings of levels 1..maxLevel in document order, as `{ el, level, text }`, or `{ error }`.
-  function collectHeadings(root, maxLevel) {
+  function topBlockOf(root, node) {
+    let cur = node;
+    while (cur && cur.parentNode !== root) cur = cur.parentNode;
+    return cur || null;
+  }
+
+  // Returns the slice of top-level children in `root` belonging to `scope` ("document" | "section" | "next") around `anchor`.
+  function scopedBlocks(root, scope, anchor) {
+    const children = Array.from(root.children || []);
+    if (scope === "document" || children.length === 0) return children;
+    const anchorIdx = anchor ? children.indexOf(anchor) : 0;
+    const idx = anchorIdx >= 0 ? anchorIdx : 0;
+    if (scope === "section") {
+      let start = 0;
+      for (let i = idx - 1; i >= 0; i -= 1) {
+        if (children[i]?.dataset?.eoSectionBreak) {
+          start = i + 1;
+          break;
+        }
+      }
+      let end = children.length;
+      for (let i = idx; i < children.length; i += 1) {
+        if (children[i]?.dataset?.eoSectionBreak) {
+          end = i;
+          break;
+        }
+      }
+      return children.slice(start, end);
+    }
+    // "next" (다음 항목으로 이동): headings after the anchor up to the next section break or next same-or-higher TOC anchor.
+    const out = [];
+    for (let i = idx; i < children.length; i += 1) {
+      const child = children[i];
+      if (i > idx && (child?.dataset?.eoSectionBreak || child?.matches?.(TOC_SELECTOR))) break;
+      out.push(child);
+    }
+    return out;
+  }
+
+  // The headings matching `levelSet` in document order within `scope`, as `{ el, level, text }`, or `{ error }`.
+  function collectHeadings(root, maxLevel, scope = "document", anchor = null, levelSet = null) {
+    const allowed = normalizeLevelSet(levelSet ? Array.from(levelSet) : null, maxLevel);
+    const kind = normalizeScope(scope);
+    const candidates = kind === "document"
+      ? Array.from(root.querySelectorAll(HEADING_SELECTOR))
+      : scopedBlocks(root, kind, anchor).flatMap((blk) => {
+          if (!blk || insideToc(blk)) return [];
+          const matched = /^H[1-6]$/.test(String(blk.tagName || "")) ? [blk] : [];
+          const nested = typeof blk.querySelectorAll === "function" ? Array.from(blk.querySelectorAll(HEADING_SELECTOR)) : [];
+          return matched.concat(nested);
+        });
     const found = [];
-    for (const el of root.querySelectorAll(HEADING_SELECTOR)) {
+    for (const el of candidates) {
       const level = levelOf(el);
       const text = entryTitle(el);
-      if (level > maxLevel || text === "" || insideToc(el)) continue;
+      if (!allowed.has(level) || text === "" || insideToc(el)) continue;
       if (found.length >= MAX_HEADINGS) return { error: MSG_TOO_MANY };
       if (text.length > MAX_TITLE_CHARS) return { error: MSG_TITLE_LONG };
       found.push({ el, level, text });
@@ -111,6 +171,10 @@
     nav.dataset.tocLevels = String(levels);
     nav.dataset.tocPages = String(options.pages);
     nav.dataset.tocDots = String(options.dots);
+    if (options.scope && options.scope !== "document") nav.dataset.tocScope = options.scope;
+    if (Array.isArray(options.includeLevels) && options.includeLevels.length > 0) {
+      nav.dataset.tocLevelSet = options.includeLevels.join(",");
+    }
     nav.setAttribute("contenteditable", "false");
     const titleP = tocParagraph(document, TITLE_ROLE);
     titleP.textContent = title;
@@ -147,7 +211,11 @@
     const shown = nav.querySelector("p[data-eo-toc-page]");
     const pages = nav.dataset.tocPages === undefined ? Boolean(shown) : nav.dataset.tocPages === "true";
     const dots = nav.dataset.tocDots === undefined ? shown?.dataset.eoTocDots !== "false" : nav.dataset.tocDots === "true";
-    return { pages, dots };
+    const scope = normalizeScope(nav.dataset.tocScope || "document");
+    const includeLevels = nav.dataset.tocLevelSet
+      ? nav.dataset.tocLevelSet.split(",").map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 6)
+      : null;
+    return { pages, dots, scope, includeLevels: includeLevels?.length ? includeLevels : null };
   }
 
   // The block child of `root` that holds the range, or the first child.
@@ -157,20 +225,29 @@
     return node ?? root.firstChild;
   }
 
-  // Builds the block for headings 1..`levels` and puts it in place of the existing block, else before the
-  // block the caret is in. `{ changed, count, toc }`, or `{ changed: false, error }`.
+  // Builds the block for headings matching `levels`/`scope`/`includeLevels` and puts it in place of `targetToc`
+  // (or existing document TOC when `scope === "document"` and `replaceExisting !== false`), else before the caret block.
   function applyToc(root, levels, range = null, pageOptions = {}) {
-    const options = { pages: pageOptions.pages === true, dots: pageOptions.dots !== false };
+    const options = {
+      pages: pageOptions.pages === true,
+      dots: pageOptions.dots !== false,
+      scope: normalizeScope(pageOptions.scope || "document"),
+      includeLevels: Array.isArray(pageOptions.includeLevels) && pageOptions.includeLevels.length > 0
+        ? pageOptions.includeLevels.map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 6)
+        : null,
+    };
     const shown = normalizeLevels(levels);
-    const collected = collectHeadings(root, shown);
+    const old = pageOptions.targetToc || (options.scope === "document" && pageOptions.replaceExisting !== false ? existingToc(root) : null);
+    const anchor = old || topBlockOf(root, range?.startContainer ?? null) || root.firstChild;
+    const collected = collectHeadings(root, shown, options.scope, anchor, options.includeLevels);
     if (collected.error) return { changed: false, error: collected.error };
-    const old = existingToc(root);
     assignHeadingIds(root, collected.headings);
-    const toc = buildToc(root.ownerDocument, collected.headings, old ? titleOf(old) : DEFAULT_TITLE, shown, {
+    const title = old ? titleOf(old) : (options.scope === "section" ? "섹션 목차" : DEFAULT_TITLE);
+    const toc = buildToc(root.ownerDocument, collected.headings, title, shown, {
       ...options,
       pageMap: options.pages ? pageMap() : null,
     });
-    if (old) {
+    if (old && old.parentNode) {
       old.parentNode.insertBefore(toc, old);
       old.remove();
     } else {
@@ -180,10 +257,10 @@
     return { changed: true, count: collected.headings.length, toc };
   }
 
-  // Rebuilds the block that is in the document with its own levels.
-  function updateToc(root) {
-    const old = existingToc(root);
-    return old ? applyToc(root, levelsOf(old), null, optionsOf(old)) : { changed: false, error: MSG_NO_TOC };
+  // Rebuilds the block that is in the document with its own levels and scope.
+  function updateToc(root, targetToc = null) {
+    const old = targetToc || existingToc(root);
+    return old ? applyToc(root, levelsOf(old), null, { ...optionsOf(old), targetToc: old }) : { changed: false, error: MSG_NO_TOC };
   }
 
   // The heading an entry points at: by the link's id, else (an entry read from a file) the heading of the
@@ -324,6 +401,6 @@
     return { bind, open, update, applyOptions, goTo };
   }
 
-  host.__EASYOFFICE_DOC_TOC__ = { DISPLAY_LEVELS, DEFAULT_LEVELS, MAX_HEADINGS, MAX_TITLE_CHARS, collectHeadings, applyToc, updateToc, headingFor };
+  host.__EASYOFFICE_DOC_TOC__ = { DISPLAY_LEVELS, DEFAULT_LEVELS, TOC_SCOPES, MAX_HEADINGS, MAX_TITLE_CHARS, collectHeadings, applyToc, updateToc, headingFor, optionsOf, levelsOf };
   host.__EASYOFFICE_CREATE_DOC_TOC__ = createDocToc;
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

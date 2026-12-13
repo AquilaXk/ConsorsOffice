@@ -38,4 +38,8 @@ pub const APP_COMMANDS: &[&str] = &[
     "confirm_dialog",
     "confirm_close",
     "print_webview",
+    "save_user_template",
+    "list_user_templates",
+    "read_user_template",
+    "delete_user_template",
 ];

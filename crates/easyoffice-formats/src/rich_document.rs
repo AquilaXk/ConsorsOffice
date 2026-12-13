@@ -294,13 +294,23 @@ impl RichPageFrame {
         (paper, margins, binding, page_border)
     }
 
-    /// Whether any section after section 0 differs effectively from section 0 in paper, margins, binding, or page border.
+    /// Effective section background color (`0x00RRGGBB`) for 0-based `section_index`.
+    pub fn effective_section_background(&self, section_index: usize) -> Option<u32> {
+        self.section_setups
+            .get(section_index)
+            .and_then(|s| s.background_color)
+            .or(self.page_color)
+    }
+
+    /// Whether any section after section 0 differs effectively from section 0 in paper, margins, binding, page border, or background color.
     pub fn has_distinct_section_setups(&self) -> bool {
         if self.section_setups.len() <= 1 {
             return false;
         }
         let s0 = self.effective_section(0);
-        (1..self.section_setups.len()).any(|i| self.effective_section(i) != s0)
+        let bg0 = self.effective_section_background(0);
+        (1..self.section_setups.len())
+            .any(|i| self.effective_section(i) != s0 || self.effective_section_background(i) != bg0)
     }
 }
 

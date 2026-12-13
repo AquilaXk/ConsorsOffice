@@ -102,6 +102,7 @@
     captureWorkspaceSnapshot: ribbonHistory.captureWorkspaceSnapshot,
     commitDeferredUndoSnapshot: ribbonHistory.commitDeferredUndoSnapshot,
   });
+  host.__EASYOFFICE_DOC_RUNS_CONTROLLER__ = docRunsUi;
   docPaste = host.__EASYOFFICE_CREATE_DOC_PASTE__({ document, env: host, withUndo: docRunsUi.withUndo, setFeedback: (text) => setStatusFeedback(text), getActiveModule: () => activeModule });
   docLink = host.__EASYOFFICE_CREATE_DOC_LINK__({
     document, env: host, getRange: () => docRunsUi.currentRange(), withUndo: docRunsUi.withUndo, setFeedback: (text) => setStatusFeedback(text),
@@ -226,6 +227,7 @@
     confirm: (kind) => desktopBridge.confirm(kind),
     activateHwp: () => ribbonHistory.activatePane("HWP"),
     deliverSavedFile: (base64, name, ext, options) => workspacePanels.deliverSavedFile(base64, name, ext, options),
+    canRewriteSavedFile: () => desktopBridge.isAvailable(),
     resolveBaseName: () => workspacePanels.resolveSaveFileBase("HWP"),
     pdfExport: desktopBridge.isAvailable() ? desktopBridge.pdfExport : null,
     getDocumentId: () => windowBridge.launch.windowId,
@@ -244,7 +246,7 @@
     actions: {
       newDocument: () => windowBridge.newDocument("HWP"), openFile: () => fileOpen.openFilePicker(),
       openRecent: (id) => windowBridge.openRecent(id), recentDialog: () => windowBridge.chooseRecent(), save: () => saveWorkspaceDocument(),
-      saveAs: (format) => hwpSession.saveAs(format), exportPdf: () => hwpSession.exportPdf(), print: () => hwpPrint.print(), printPreview: () => host.__EASYOFFICE_PRINT_PREVIEW__?.toggle(),
+      saveAs: (format) => hwpSession.saveAs(format), importPdf: () => hwpSession.importPdfPicker(), exportPdf: () => hwpSession.exportPdf(), print: () => hwpPrint.print(), printPreview: () => host.__EASYOFFICE_PRINT_PREVIEW__?.toggle(),
       close: () => windowBridge.requestClose(),
     },
   });
@@ -655,6 +657,7 @@
       replace: () => findActiveModule("replace"),
       "sheet-goto": () => document.querySelector('#menu-bar .md-item[data-sheet-act="goto"]')?.click(),
       "hwp-export-pdf": () => void hwpSession.exportPdf(),
+      "hwp-import-pdf": () => void hwpSession.importPdfPicker?.(),
       "studio-save": () => void saveWorkspaceDocument().catch(() => {}),
       "file-save-as": () => (activeModule === "HWP" && hwpHost.isEmbedActive() ? void hwpSession.saveAs("hwp") : void saveWorkspaceDocument({ saveAs: true }).catch(() => {})),
       "zoom-in": () => void runNativeMenu("view:zoom-in"),

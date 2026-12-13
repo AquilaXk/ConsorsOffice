@@ -1,0 +1,286 @@
+(function (host) {
+  "use strict";
+
+  // Pages TOC sidebar (`보기 ▸ 목차 보기`), Format sidebar `목차` tab, `삽입 ▸ 목차 ▸ 문서 / 섹션 / 다음 항목으로 이동`,
+  // and Document sidebar `섹션 배경` color control (PD-453 · PD-459 · PD-477).
+  // Reuse (구현 원칙 3단계): (1) no external library; (2) reuses `doc-toc.js` (`collectHeadings`, `applyToc`, `optionsOf`),
+  // `doc-word-layout.js` (`updateMeta`), `save-payload-doc-meta.js` (`sectionIndexOfCaret`), `pages-thumbs.js`;
+  // (3) adds sidebar and section-background UI bindings only.
+
+  const SAFE_HEX_RE = /^#?([0-9a-fA-F]{6})$/;
+  let bound = false;
+  let editOpen = false;
+  let sidebarLevels = new Set([1, 2, 3]);
+
+  const byId = (doc, id) => doc?.getElementById?.(id) || null;
+  const feedback = (doc, text) => {
+    const el = byId(doc, "status-command-feedback");
+    if (el) el.textContent = text;
+  };
+
+  function selectedIncludeLevels() {
+    const sorted = Array.from(sidebarLevels).sort((a, b) => a - b);
+    return sorted.length > 0 ? sorted : [1, 2, 3];
+  }
+
+  function currentTocElement(doc) {
+    const editor = byId(doc, "doc-editor");
+    if (!editor) return null;
+    const sel = doc.defaultView?.getSelection?.() ?? host.getSelection?.();
+    const anchor = sel?.rangeCount > 0 ? sel.getRangeAt(0).startContainer : null;
+    const el = anchor?.nodeType === 3 ? anchor.parentNode : anchor;
+    const hit = el?.closest?.("nav.eo-doc-toc:not([data-eo-toc-source])");
+    return hit && editor.contains(hit) ? hit : editor.querySelector("nav.eo-doc-toc:not([data-eo-toc-source])");
+  }
+
+  function headingPagesMap() {
+    const api = host.__EASYOFFICE_DOC_PAGES__;
+    if (!api?.isActive?.()) return new Map();
+    const list = api.headingPages?.() || [];
+    return new Map(list.map((h) => [h.el, h.page]));
+  }
+
+  function jumpToHeading(doc, headingEl) {
+    if (!headingEl) return;
+    headingEl.scrollIntoView?.({ block: "start" });
+    const sel = doc.defaultView?.getSelection?.() ?? host.getSelection?.();
+    const range = doc.createRange?.();
+    if (sel && range) {
+      range.setStart(headingEl, 0);
+      range.setEnd(headingEl, 0);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+  }
+
+  function refreshSidebar(doc) {
+    const editor = byId(doc, "doc-editor");
+    const list = byId(doc, "pages-toc-list");
+    const tocApi = host.__EASYOFFICE_DOC_TOC__;
+    if (!editor || !list || !tocApi) return;
+    const levels = selectedIncludeLevels();
+    const maxLevel = Math.max(...levels);
+    const collected = tocApi.collectHeadings(editor, maxLevel, "document", null, levels);
+    list.replaceChildren();
+    if (collected.error) {
+      const empty = doc.createElement("div");
+      empty.className = "pages-thumbs-note";
+      empty.textContent = collected.error;
+      list.appendChild(empty);
+      return;
+    }
+    const pages = headingPagesMap();
+    for (const item of collected.headings) {
+      const btn = doc.createElement("button");
+      btn.type = "button";
+      btn.className = "pages-toc-item";
+      btn.dataset.level = String(item.level);
+      const label = doc.createElement("span");
+      label.className = "pages-toc-text";
+      label.textContent = item.text;
+      const pg = doc.createElement("span");
+      pg.className = "pages-toc-page";
+      const pageNo = pages.get(item.el);
+      pg.textContent = pageNo ? String(pageNo) : "";
+      btn.appendChild(label);
+      btn.appendChild(pg);
+      btn.addEventListener("click", () => jumpToHeading(doc, item.el));
+      list.appendChild(btn);
+    }
+  }
+
+  function insertScopedToc(env, scope) {
+    const doc = env.document;
+    const editor = env.editor || byId(doc, "doc-editor");
+    const tocApi = host.__EASYOFFICE_DOC_TOC__;
+    if (!editor || !tocApi) return false;
+    if (editor.dataset?.eoDocFlavor !== "pages") {
+      feedback(doc, "이 목차 명령은 Pages 창에서만 사용할 수 있습니다");
+      return false;
+    }
+    const levels = selectedIncludeLevels();
+    const maxLevel = Math.max(...levels);
+    const range = env.runs?.currentRange?.() || null;
+    const run = () => tocApi.applyToc(editor, maxLevel, range, {
+      pages: true,
+      dots: true,
+      scope,
+      includeLevels: levels,
+      replaceExisting: scope === "document",
+    });
+    let result;
+    if (typeof env.runs?.withUndo === "function") {
+      env.runs.withUndo(() => {
+        result = run();
+        return result;
+      });
+    } else {
+      result = run();
+    }
+    const label = scope === "section" ? "섹션 목차" : scope === "next" ? "다음 항목 목차" : "목차";
+    feedback(doc, result?.error ? result.error : label + " " + (result?.count ?? 0) + "항목");
+    syncFormatTocPane(doc);
+    refreshSidebar(doc);
+    return Boolean(result?.changed);
+  }
+
+  function syncFormatTocPane(doc) {
+    const tocApi = host.__EASYOFFICE_DOC_TOC__;
+    const nav = currentTocElement(doc);
+    const opts = nav && tocApi?.optionsOf ? tocApi.optionsOf(nav) : { pages: true, dots: true, scope: "document", includeLevels: selectedIncludeLevels() };
+    const scopeSel = byId(doc, "pages-toc-scope");
+    if (scopeSel && doc.activeElement !== scopeSel) {
+      scopeSel.value = opts.scope || "document";
+      host.__EASYOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(scopeSel);
+    }
+    const pageChk = byId(doc, "pages-toc-show-pages");
+    if (pageChk && doc.activeElement !== pageChk) pageChk.checked = opts.pages !== false;
+    const included = new Set(opts.includeLevels || selectedIncludeLevels());
+    for (const lvl of [1, 2, 3]) {
+      const cb = byId(doc, "pages-toc-fmt-h" + lvl);
+      if (cb && doc.activeElement !== cb) cb.checked = included.has(lvl);
+      const sb = byId(doc, "pages-toc-sb-h" + lvl);
+      if (sb && doc.activeElement !== sb) sb.checked = sidebarLevels.has(lvl);
+    }
+  }
+
+  function applyFormatTocChange(doc) {
+    const editor = byId(doc, "doc-editor");
+    const tocApi = host.__EASYOFFICE_DOC_TOC__;
+    if (!editor || !tocApi) return;
+    const nav = currentTocElement(doc);
+    const scope = byId(doc, "pages-toc-scope")?.value || "document";
+    const pages = byId(doc, "pages-toc-show-pages")?.checked !== false;
+    const levels = [1, 2, 3].filter((lvl) => byId(doc, "pages-toc-fmt-h" + lvl)?.checked);
+    const useLevels = levels.length > 0 ? levels : [1, 2, 3];
+    sidebarLevels = new Set(useLevels);
+    const runs = host.__EASYOFFICE_DOC_RUNS_CONTROLLER__ || null;
+    const apply = () => tocApi.applyToc(editor, Math.max(...useLevels), runs?.currentRange?.() || null, {
+      pages,
+      dots: true,
+      scope,
+      includeLevels: useLevels,
+      targetToc: nav,
+      replaceExisting: Boolean(nav) || scope === "document",
+    });
+    let result;
+    if (typeof runs?.withUndo === "function") {
+      runs.withUndo(() => {
+        result = apply();
+        return result;
+      });
+    } else {
+      result = apply();
+    }
+    feedback(doc, result?.error ? result.error : "목차 " + (result?.count ?? 0) + "항목");
+    refreshSidebar(doc);
+  }
+
+  function syncSectionBgControl(doc) {
+    const editor = byId(doc, "doc-editor");
+    const input = byId(doc, "pages-doc-section-bg");
+    const metaApi = host.__EASYOFFICE_SAVE_DOC_META__;
+    if (!editor || !input || !metaApi) return;
+    const secIdx = metaApi.sectionIndexOfCaret(editor);
+    const settings = metaApi.readWordMeta(editor.dataset?.eoWordMeta);
+    const hex = settings.sectionSetups?.[secIdx]?.backgroundColor || "";
+    if (doc.activeElement !== input) input.value = hex ? "#" + hex.toLowerCase() : "#ffffff";
+    const badge = byId(doc, "pages-doc-section-label");
+    if (badge) badge.textContent = "구역 " + (secIdx + 1);
+  }
+
+  function setSectionBgColor(doc, rawHex) {
+    const editor = byId(doc, "doc-editor");
+    const metaApi = host.__EASYOFFICE_SAVE_DOC_META__;
+    const layoutMod = host.__EASYOFFICE_DOC_WORD_LAYOUT__;
+    const runs = host.__EASYOFFICE_DOC_RUNS_CONTROLLER__ || null;
+    if (!editor || !metaApi || !layoutMod?.updateMeta) return false;
+    const m = rawHex ? SAFE_HEX_RE.exec(String(rawHex)) : null;
+    if (rawHex && !m) return false;
+    const hex = m ? m[1].toUpperCase() : "";
+    const secIdx = metaApi.sectionIndexOfCaret(editor);
+    const env = { document: doc, editor, runs: runs || { withUndo: (fn) => fn() } };
+    layoutMod.updateMeta(env, (settings) => {
+      const setups = Array.isArray(settings.sectionSetups) ? [...settings.sectionSetups] : [];
+      while (setups.length <= secIdx) setups.push({});
+      const cur = { ...(setups[secIdx] || {}) };
+      if (hex) cur.backgroundColor = hex;
+      else delete cur.backgroundColor;
+      setups[secIdx] = cur;
+      if (setups.some((s) => Object.keys(s).length > 0)) settings.sectionSetups = setups;
+      else delete settings.sectionSetups;
+    });
+    host.__EASYOFFICE_DOC_PAGES__?.layoutNow?.();
+    host.__EASYOFFICE_PAGES_THUMBS__?.refresh?.();
+    syncSectionBgControl(doc);
+    feedback(doc, hex ? "구역 " + (secIdx + 1) + " 배경색 적용 완료" : "구역 " + (secIdx + 1) + " 배경색을 지웠습니다");
+    return true;
+  }
+
+  function bind(doc) {
+    if (bound || !doc) return;
+    bound = true;
+    byId(doc, "btn-pages-toc-edit")?.addEventListener("click", () => {
+      editOpen = !editOpen;
+      const box = byId(doc, "pages-toc-edit-levels");
+      if (box) box.hidden = !editOpen;
+      const btn = byId(doc, "btn-pages-toc-edit");
+      if (btn) btn.setAttribute("aria-pressed", editOpen ? "true" : "false");
+    });
+    for (const lvl of [1, 2, 3]) {
+      byId(doc, "pages-toc-sb-h" + lvl)?.addEventListener("change", (ev) => {
+        if (ev.target.checked) sidebarLevels.add(lvl);
+        else sidebarLevels.delete(lvl);
+        refreshSidebar(doc);
+      });
+      byId(doc, "pages-toc-fmt-h" + lvl)?.addEventListener("change", () => applyFormatTocChange(doc));
+    }
+    byId(doc, "btn-pages-toc-insert")?.addEventListener("click", () => {
+      const editor = byId(doc, "doc-editor");
+      const runs = host.__EASYOFFICE_DOC_RUNS_CONTROLLER__ || null;
+      insertScopedToc({ document: doc, editor, runs }, "document");
+    });
+    byId(doc, "pages-toc-scope")?.addEventListener("change", () => applyFormatTocChange(doc));
+    byId(doc, "pages-toc-show-pages")?.addEventListener("change", () => applyFormatTocChange(doc));
+    byId(doc, "pages-doc-section-bg")?.addEventListener("change", (ev) => setSectionBgColor(doc, ev.target.value));
+    byId(doc, "btn-pages-doc-section-bg-clear")?.addEventListener("click", () => setSectionBgColor(doc, ""));
+    byId(doc, "doc-editor")?.addEventListener("keyup", () => {
+      syncSectionBgControl(doc);
+      syncFormatTocPane(doc);
+    });
+    byId(doc, "doc-editor")?.addEventListener("mouseup", () => {
+      syncSectionBgControl(doc);
+      syncFormatTocPane(doc);
+    });
+  }
+
+  host.__EASYOFFICE_DOC_WORD_COMMANDS__?.register?.("pages-toc-doc", (env) => {
+    bind(env.document);
+    insertScopedToc(env, "document");
+  });
+  host.__EASYOFFICE_DOC_WORD_COMMANDS__?.register?.("pages-toc-section", (env) => {
+    bind(env.document);
+    insertScopedToc(env, "section");
+  });
+  host.__EASYOFFICE_DOC_WORD_COMMANDS__?.register?.("pages-toc-next", (env) => {
+    bind(env.document);
+    insertScopedToc(env, "next");
+  });
+
+  if (host.document) {
+    if (host.document.readyState === "loading") {
+      host.document.addEventListener?.("DOMContentLoaded", () => bind(host.document));
+    } else {
+      bind(host.document);
+    }
+  }
+
+  host.__EASYOFFICE_PAGES_TOC_SIDEBAR__ = {
+    bind,
+    refreshSidebar,
+    syncFormatTocPane,
+    syncSectionBgControl,
+    setSectionBgColor,
+    insertScopedToc,
+  };
+})(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

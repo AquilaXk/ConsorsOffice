@@ -85,7 +85,9 @@ import { convertEditableCommand } from './command/convert-editable.ts';
 import { pageNumberCommand } from './command/page-number.ts';
 import { sectionBreakCommand } from './command/section-break.ts';
 import { columnDefBreakCommand } from './command/column-break.ts';
+import { columnSettingsCommands } from './command/column-settings.ts';
 import { dateCodeCommand, dateFormatCommand, dateStringCommand } from './command/date-time.ts';
+import { refreshFileNameFields, type CodeFieldEngine } from './command/date-time-model.ts';
 import { outlineShapeCommand } from './command/outline.ts';
 import { outlineToggleCommand } from './command/outline-toggle.ts';
 import { fileNameCommand } from './command/file-name.ts';
@@ -136,10 +138,21 @@ initStyleToolbarOverflow(document.getElementById('style-bar'));
  * draft 삭제 "완료"까지 await하므로, resolve 이후 팝업을 닫아도 IndexedDB
  * 삭제가 잘리지 않는다. export 시점에는 호출하지 않는다(실패 시 백업 보존).
  */
+async function refreshFileNameFieldsInEditor(fileName?: string): Promise<{ changed: number }> {
+  if (!fileName) return { changed: 0 };
+  wasm.fileName = fileName;
+  const codeEngine = (wasm as unknown as { doc: CodeFieldEngine | null }).doc;
+  const changed = codeEngine ? refreshFileNameFields(codeEngine, fileName) : 0;
+  if (changed > 0 && canvasView) {
+    await canvasView.loadDocument();
+  }
+  return { changed };
+}
+
 function completeHostSave(fileName?: string): Promise<{ ok: true; wasDirty: boolean }> {
-  return Promise.resolve().then(() => {
+  return Promise.resolve().then(async () => {
     const wasDirty = documentState.isDirty();
-    if (fileName) wasm.fileName = fileName;
+    if (fileName) await refreshFileNameFieldsInEditor(fileName);
     documentState.markClean('host-save');
     return { ok: true as const, wasDirty };
   });
@@ -306,8 +319,9 @@ registry.register(convertEditableCommand);
 registry.registerAll(pageCommands);
 registry.register(pageNumberCommand);
 registry.register(sectionBreakCommand);
-// 쪽 > 다단 설정 나누기 (PD-459).
+// 쪽 > 다단 설정 나누기 (PD-459) 및 캐럿 기준 다단 설정 (PD-477).
 registry.register(columnDefBreakCommand);
+registry.registerAll(columnSettingsCommands);
 // 입력 > 날짜/시간/파일 이름, 서식 > 개요 번호 모양, 도구 > 정렬, 보기 > 문서 창 > 가로·세로 눈금자 (PD-447).
 registry.registerAll([dateStringCommand, dateCodeCommand, dateFormatCommand, outlineShapeCommand, sortCommand]);
 registry.registerAll([horizontalRulerCommand, verticalRulerCommand]);
@@ -871,6 +885,10 @@ installEmbedRuntime({
     async notifySaved(fileName) {
       await initPromise;
       return completeHostSave(fileName);
+    },
+    async refreshFileNameFields(fileName) {
+      await initPromise;
+      return refreshFileNameFieldsInEditor(fileName);
     },
     async getDocumentState() {
       await initPromise;

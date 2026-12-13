@@ -236,7 +236,7 @@ test("페이지 썸네일 draws at most 500 pages and says so, and tells why whe
   assert.equal(byId(h, "pages-thumbs-note").textContent, "인쇄 범위가 너무 커서 한 번에 인쇄할 수 없습니다.");
 });
 
-test("템플릿으로 별도 저장 asks for a name and saves the whole document as a .dotx through the export, and keeps nothing in the browser storage", async () => {
+test("템플릿으로 별도 저장 asks for a name and saves the whole document as a .template through the export, and keeps nothing in localStorage", async () => {
   const h = await openPages();
   const stored = [];
   h.host.localStorage = { getItem: () => null, setItem: (...args) => stored.push(args) };
@@ -244,7 +244,7 @@ test("템플릿으로 별도 저장 asks for a name and saves the whole document
   h.host.__EASYOFFICE_EXPORT_AS__ = async (ext, name) => exported.push([ext, name]);
   await run(h, "pages-template-save");
   assert.equal(byId(h, "pages-template-dialog").open, true);
-  assert.equal(h.document.getElementById("btn-pages-template-add"), null, "no template kept apart from the file");
+  assert.ok(h.document.getElementById("btn-pages-template-add"), "템플릿 선택 화면에 추가 button is available (PD-477)");
   const save = byId(h, "btn-pages-template-file");
   for (const bad of ["", "   ", "가".repeat(65)]) {
     byId(h, "pages-template-name").value = bad;
@@ -257,18 +257,19 @@ test("템플릿으로 별도 저장 asks for a name and saves the whole document
   byId(h, "pages-template-name").value = "  내 보고서  ";
   h.userClick(save);
   await flushAsyncTurns(6);
-  assert.deepEqual(exported, [["dotx", "내 보고서"]]);
+  assert.deepEqual(exported, [["template", "내 보고서"]]);
   assert.equal(byId(h, "pages-template-dialog").open, false);
-  assert.deepEqual(stored, [], "nothing of the document goes to the browser storage");
+  assert.deepEqual(stored, [], "nothing of the document goes to localStorage");
 });
 
-test("the .dotx save is not in the export dialog's list, and a hostile file name is cleaned", async () => {
+test("the .template/.dotx save is not in the export dialog's list, and a hostile file name is cleaned", async () => {
   const h = await openPages();
   const ui = h.host.__EASYOFFICE_EXPORT_UI__;
-  assert.ok(!ui.formatsForModule("DOC").some((item) => item.ext === "dotx"), "the export dialog's list is unchanged");
+  assert.ok(!ui.formatsForModule("DOC").some((item) => item.ext === "dotx" || item.ext === "template"), "the export dialog's list is unchanged");
   const clean = (raw) => ui.sanitizeBaseName(raw, "EasyOffice_문서");
   assert.equal(clean("../../etc/passwd"), "passwd");
-  assert.equal(clean("a\\b\\서식.dotx"), "서식");
+  assert.equal(clean("a\\b\\서식.template"), "서식");
+  assert.equal(clean("서식.template"), "서식", "the extension is not doubled");
   assert.equal(clean("서식.dotx"), "서식", "the extension is not doubled");
   assert.equal(clean("CON"), "_CON");
   assert.equal(clean("보\u0000고\u0007서"), "보고서");

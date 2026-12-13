@@ -183,6 +183,7 @@ export const hwpdocument_getChartDataByIndex: (a: number, b: number) => [number,
 export const hwpdocument_getClickHereProps: (a: number, b: number) => [number, number];
 export const hwpdocument_getClipboardText: (a: number) => [number, number];
 export const hwpdocument_getColumnDef: (a: number, b: number) => [number, number, number, number];
+export const hwpdocument_getColumnDefAt: (a: number, b: number, c: number) => [number, number, number, number];
 export const hwpdocument_getComposeControl: (a: number, b: number, c: number, d: number) => [number, number, number, number];
 export const hwpdocument_getComposeControlByPath: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
 export const hwpdocument_getComposeControlInFootnote: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
@@ -527,6 +528,7 @@ export const hwpdocument_setChartDataByIndex: (a: number, b: number, c: number, 
 export const hwpdocument_setClipEnabled: (a: number, b: number) => void;
 export const hwpdocument_setCodeFieldTexts: (a: number, b: number, c: number) => [number, number, number, number];
 export const hwpdocument_setColumnDef: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
+export const hwpdocument_setColumnDefAt: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
 export const hwpdocument_setComposeControl: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
 export const hwpdocument_setComposeControlByPath: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
 export const hwpdocument_setComposeControlInFootnote: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];

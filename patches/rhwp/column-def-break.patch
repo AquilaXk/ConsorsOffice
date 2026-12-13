@@ -1,5 +1,5 @@
 diff --git a/src/document_core/commands/section_ops.rs b/src/document_core/commands/section_ops.rs
-index 67445b31..f080bfc8 100644
+index 67445b31..8f8e1eba 100644
 --- a/src/document_core/commands/section_ops.rs
 +++ b/src/document_core/commands/section_ops.rs
 @@ -21,6 +21,8 @@ const SECTION_START_BREAK: u8 = 0x03;
@@ -11,7 +11,7 @@ index 67445b31..f080bfc8 100644
  
  impl DocumentCore {
      /// 본문 캐럿 자리에서 구역을 나눈다. 돌려주는 `section`·`para`는 새 구역의 첫 문단이다.
-@@ -173,6 +175,77 @@ impl DocumentCore {
+@@ -173,6 +175,236 @@ impl DocumentCore {
          )))
      }
  
@@ -86,10 +86,169 @@ index 67445b31..f080bfc8 100644
 +        )))
 +    }
 +
++    /// 캐럿 문단(`para_idx`)에 적용 중인 단 정의를 반환한다.
++    ///
++    /// 구역 안에 다단 설정 나누기가 여러 개 있을 때 `para_idx` 이하에서 가장 가까운
++    /// `Control::ColumnDef`를 돌려준다(없으면 기본 한 단, `defPara: null`).
++    pub fn get_column_def_at_native(
++        &self,
++        section_idx: usize,
++        para_idx: usize,
++    ) -> Result<String, HwpError> {
++        let section = self.document.sections.get(section_idx).ok_or_else(|| {
++            HwpError::RenderError(format!(
++                "구역 인덱스 {} 범위 초과 (총 {}개)",
++                section_idx,
++                self.document.sections.len()
++            ))
++        })?;
++        if para_idx >= section.paragraphs.len() {
++            return Err(HwpError::RenderError(format!(
++                "문단 인덱스 {} 범위 초과 (총 {}개)",
++                para_idx,
++                section.paragraphs.len()
++            )));
++        }
++        let mut found: Option<(usize, &ColumnDef)> = None;
++        for (idx, para) in section.paragraphs.iter().enumerate().take(para_idx + 1) {
++            for ctrl in &para.controls {
++                if let Control::ColumnDef(cd) = ctrl {
++                    found = Some((idx, cd));
++                }
++            }
++        }
++        let (def_para_json, col_def) = match found {
++            Some((idx, cd)) => (idx.to_string(), cd.clone()),
++            None => ("null".to_string(), ColumnDef::default()),
++        };
++        let col_type = match col_def.column_type {
++            crate::model::page::ColumnType::Normal => 0,
++            crate::model::page::ColumnType::Distribute => 1,
++            crate::model::page::ColumnType::Parallel => 2,
++        };
++        Ok(format!(
++            "{{\"columnCount\":{},\"columnType\":{},\"sameWidth\":{},\"spacing\":{},\"defPara\":{}}}",
++            col_def.column_count, col_type, col_def.same_width, col_def.spacing, def_para_json
++        ))
++    }
++
++    /// 캐럿 문단(`para_idx`)이 속한 단 정의를 수정한다 (한/글 [쪽-다단 설정]).
++    ///
++    /// `para_idx` 이하에서 가장 가까운 `Control::ColumnDef`만 바꾸어 같은 구역 앞뒤의
++    /// 다른 다단 구역을 덮어쓰지 않는다. 구역에 단 정의가 전혀 없으면 첫 문단에 새로 넣는다.
++    pub fn set_column_def_at_native(
++        &mut self,
++        section_idx: usize,
++        para_idx: usize,
++        column_count: u16,
++        column_type: u8,
++        same_width: bool,
++        spacing_hu: i16,
++    ) -> Result<String, HwpError> {
++        use crate::model::page::{ColumnDirection, ColumnType};
++
++        let section = self.document.sections.get(section_idx).ok_or_else(|| {
++            HwpError::RenderError(format!(
++                "구역 인덱스 {} 범위 초과 (총 {}개)",
++                section_idx,
++                self.document.sections.len()
++            ))
++        })?;
++        if para_idx >= section.paragraphs.len() {
++            return Err(HwpError::RenderError(format!(
++                "문단 인덱스 {} 범위 초과 (총 {}개)",
++                para_idx,
++                section.paragraphs.len()
++            )));
++        }
++        if column_count == 0 || column_count > 8 {
++            return Err(HwpError::RenderError(format!(
++                "단 수는 1~8 범위여야 합니다 (요청: {})",
++                column_count
++            )));
++        }
++        let col_type = match column_type {
++            0 => ColumnType::Normal,
++            1 => ColumnType::Distribute,
++            2 => ColumnType::Parallel,
++            other => {
++                return Err(HwpError::RenderError(format!(
++                    "지원하지 않는 단 종류입니다 (요청: {})",
++                    other
++                )));
++            }
++        };
++        if spacing_hu < 0 {
++            return Err(HwpError::RenderError(format!(
++                "단 간격은 0 이상이어야 합니다 (요청: {})",
++                spacing_hu
++            )));
++        }
++
++        self.flush_cell_format_vpos();
++        let paragraphs = &mut self.document.sections[section_idx].paragraphs;
++        let mut target_para: Option<usize> = None;
++        'outer: for idx in (0..=para_idx).rev() {
++            for ctrl in paragraphs[idx].controls.iter_mut().rev() {
++                if let Control::ColumnDef(ref mut cd) = ctrl {
++                    cd.column_count = column_count;
++                    cd.column_type = col_type;
++                    cd.same_width = same_width;
++                    cd.spacing = spacing_hu;
++                    cd.raw_attr = 0;
++                    if same_width || cd.widths.len() != column_count as usize {
++                        cd.widths.clear();
++                        cd.gaps.clear();
++                    }
++                    target_para = Some(idx);
++                    break 'outer;
++                }
++            }
++        }
++
++        let def_para = match target_para {
++            Some(idx) => idx,
++            None => {
++                let cd = ColumnDef {
++                    column_count,
++                    column_type: col_type,
++                    same_width,
++                    spacing: spacing_hu,
++                    direction: ColumnDirection::LeftToRight,
++                    ..Default::default()
++                };
++                if !paragraphs.is_empty() {
++                    paragraphs[0].controls.push(Control::ColumnDef(cd));
++                }
++                0
++            }
++        };
++
++        for idx in def_para..paragraphs.len() {
++            if idx > def_para
++                && paragraphs[idx]
++                    .controls
++                    .iter()
++                    .any(|ctrl| matches!(ctrl, Control::ColumnDef(_)))
++            {
++                break;
++            }
++            paragraphs[idx].invalidate_layout_inputs();
++        }
++
++        self.reflow_body_paragraphs_in_section(section_idx);
++        let section = &mut self.document.sections[section_idx];
++        section.raw_stream = None;
++        section.raw_provenance = None;
++        self.rebuild_section(section_idx);
++
++        Ok(json_ok_with(&format!("\"defPara\":{}", def_para)))
++    }
++
      /// `section_idx` 구역을 앞 구역에 합친다. 합친 문단은 앞 구역의 모양을 따른다.
      /// 돌려주는 `para`는 앞 구역에서 옮겨 온 첫 문단의 번호다.
      pub fn merge_section_native(&mut self, section_idx: usize) -> Result<String, HwpError> {
-@@ -311,6 +384,15 @@ fn unsupported_tail() -> HwpError {
+@@ -311,6 +543,15 @@ fn unsupported_tail() -> HwpError {
      )
  }
  

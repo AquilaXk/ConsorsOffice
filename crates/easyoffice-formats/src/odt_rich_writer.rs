@@ -303,7 +303,10 @@ pub(crate) fn odt_rich_entries(
     let manifest = OdfCodec::build_manifest_with_media(OdfCodec::MIMETYPE_ODT, &listing);
     let extra_sections: Vec<_> = extra_section_indices
         .iter()
-        .map(|&sec_idx| page.effective_section(sec_idx))
+        .map(|&sec_idx| {
+            let (p, m, b, br) = page.effective_section(sec_idx);
+            (p, m, b, br, page.effective_section_background(sec_idx))
+        })
         .collect();
     let (s0_paper, s0_margins, s0_binding, s0_border) = page.effective_section(0);
     let (layout, master) = odt_master_pages(
@@ -320,7 +323,7 @@ pub(crate) fn odt_rich_entries(
             paper: s0_paper.as_ref(),
             binding: s0_binding,
             columns: None,
-            page_color: page.page_color,
+            page_color: page.effective_section_background(0),
             page_border: s0_border,
         },
         &extra_sections,

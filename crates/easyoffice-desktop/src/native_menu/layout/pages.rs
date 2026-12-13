@@ -16,9 +16,19 @@ pub const PAGES_CASE: &str = "@pages-case";
 pub const PAGES_WRAP: &str = "@pages-wrap";
 pub const PAGES_TRANSFORM: &str = "@pages-transform";
 pub const PAGES_IMAGE: &str = "@pages-image";
+pub const PAGES_TOC: &str = "@pages-toc";
 
 /// The submenus of the bar below.
-pub const PAGES_SUBMENUS: [TokenSubmenu; 5] = [
+pub const PAGES_SUBMENUS: [TokenSubmenu; 6] = [
+    TokenSubmenu {
+        token: PAGES_TOC,
+        title: "목차",
+        lines: &[
+            "insert:pages-toc-doc",
+            "insert:pages-toc-section",
+            "insert:pages-toc-next",
+        ],
+    },
     TokenSubmenu {
         token: PAGES_IMAGE,
         title: "이미지",
@@ -101,6 +111,7 @@ const FILE_PAGES: MenuSpec = menu(
         "file:save",
         "file:save-as",
         EXPORT_DOC,
+        "file:pages-template-chooser",
         "file:pages-template-save",
         S,
         "page:pages-paper",
@@ -144,6 +155,7 @@ const INSERT_PAGES: MenuSpec = menu(
         "insert:endnote",
         S,
         "insert:toc",
+        PAGES_TOC,
         "insert:toc-update",
         "page:header",
         "page:footer",
@@ -216,6 +228,7 @@ const VIEW_PAGES: MenuSpec = menu(
         "view:outline",
         "view:pages-inspector",
         "view:page-thumbnails",
+        "view:pages-toc-sidebar",
         "view:pages-layout",
         S,
         THEME,

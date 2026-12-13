@@ -49,10 +49,10 @@
     ],
   });
 
-  const KNOWN_EXT_RE = /\.(?:docx|dotx|doc|odt|rtf|pages|md|markdown|txt|xlsx|xls|ods|csv|tsv|pptx|ppsx|ppt|odp|pdf|eobase|eoboard|hwpx|hwp)$/i;
+  const KNOWN_EXT_RE = /\.(?:docx|dotx|doc|odt|rtf|pages|template|md|markdown|txt|xlsx|xls|ods|csv|tsv|pptx|ppsx|ppt|odp|pdf|eobase|eoboard|hwpx|hwp)$/i;
   const WINDOWS_RESERVED_RE = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i;
 
-  const TEMPLATE_EXT = "dotx";
+  const TEMPLATE_EXTS = new Set(["dotx", "template"]);
 
   function formatsForModule(mod) {
     return EXPORT_SPECS[mod] || EXPORT_SPECS.DOC;
@@ -132,8 +132,8 @@
         return { ok: false, error: msg };
       }
       const ext = String(targetExt || "").trim().toLowerCase();
-      // 템플릿으로 별도 저장 (`pages-templates.js`) is the one way to `.dotx`; the list of the export dialog does not have it.
-      const isTemplateSave = curMod === "DOC" && ext === TEMPLATE_EXT;
+      // 템플릿으로 별도 저장 (`pages-templates.js`) saves `.template` (and `.dotx`); the list of the export dialog does not have them.
+      const isTemplateSave = curMod === "DOC" && TEMPLATE_EXTS.has(ext);
       if (!isTemplateSave && !formatsForModule(curMod).some((item) => item.ext === ext)) {
         const msg = "현재 창(" + curMod + ")에서는 ." + ext + " 내보내기를 지원하지 않습니다.";
         setStatusFeedback(msg);
@@ -283,9 +283,23 @@
       return true;
     }
 
+    async function encodeDocumentAsTemplate(targetExt, customBaseName) {
+      const ext = String(targetExt || "").trim().toLowerCase();
+      if (!TEMPLATE_EXTS.has(ext)) return { ok: false, error: "지원하지 않는 템플릿 형식입니다." };
+      const safeBase = sanitizeBaseName(customBaseName, resolveSaveFileBase("DOC"));
+      const content = buildConversionContent("DOC");
+      const converted = await convertForSave("docx", ext, safeBase, content);
+      if (converted.cancelled) return { ok: false, cancelled: true, error: "암호 없이 저장하지 않았습니다." };
+      if (converted.failure || !converted.b64) {
+        return { ok: false, error: converted.failure || "템플릿 데이터를 만들지 못했습니다." };
+      }
+      return { ok: true, base64: converted.b64, name: safeBase, format: ext, res: converted.res || {} };
+    }
+
     function bind() {
       // The export by name for the commands that save one fixed format (`pages-templates.js`).
       host.__EASYOFFICE_EXPORT_AS__ = exportAsFormat;
+      host.__EASYOFFICE_ENCODE_TEMPLATE__ = encodeDocumentAsTemplate;
       const dialog = document.getElementById("export-dialog");
       const select = document.getElementById("export-format-select");
       const status = document.getElementById("export-dialog-status");

@@ -1,24 +1,25 @@
 (function (host) {
   "use strict";
 
-  // 보기 > 페이지 썸네일 of the Pages window: a column at the left of the page with the real render of every page of the layout,
-  // shrunk (`transform: scale()` into a box of the thumbnail's size), the page the caret is on marked, and a click that scrolls to the page. The pages are the ones the print
-  // preview draws (`office-print.js` `buildPreview`: the paper, the units on the page at the tops the layout gave them, the header
-  // and footer and the page number), so a thumbnail is what the printed page looks like. A page node is made inert (no caret, no
-  // link, no control). At most `MAX_THUMBS` pages are drawn, and the note under them says when pages are left out.
-  // Reuse (구현 원칙 3단계): (1) no library renders this DOM; (2) the print preview's page build, its stylesheet (`.print-preview-pane`
-  // is the class the page nodes are styled under) and its zoom are used as they are; (3) nothing new but the column.
+  // 보기 > 페이지 썸네일 of the Pages window (PD-453 · PD-477):
+  // - Left column with shrunk real page renders (`transform: scale()`), current page marker, and click-to-scroll.
+  // - Section background color tint & `data-section` marker per card (`doc-page-overlays.js` + `eoWordMeta.sectionSetups`).
+  // - Drag-and-drop (`draggable="true"`) and keyboard (`Alt+ArrowUp`/`Alt+ArrowDown`) page reordering in one undo step,
+  //   refusing when a block on the moved page spans multiple pages.
+  // - Shared left-sidebar tab strip switching between `페이지 썸네일` and `목차` (`pages-toc-sidebar.js`).
+  // Reuse (구현 원칙 3단계): (1) no external library; (2) reuses `office-print.js` `buildPreview`, `doc-page-overlays.js`
+  // `sectionIndicesByPage`, `save-payload-doc-meta.js`, and `doc-pages.js`; (3) adds reorder & section tint wiring only.
 
   const MAX_THUMBS = 500;
   const REFRESH_MS = 400;
   const THUMB_WIDTH_PX = 112;
   const PX_PER_MM = 96 / 25.4;
+  const NON_MOVABLE_TAGS = new Set(["FOOTER"]);
   const feedback = (document, text) => {
     const el = document.getElementById("status-command-feedback");
     if (el) el.textContent = text;
   };
 
-  // The first block that is on each page (index = page - 1); a block that runs over several pages is on each.
   function firstBlocks(pages, count) {
     const out = new Array(count).fill(null);
     for (const { el, page, endPage } of pages.blockPages()) {
@@ -27,18 +28,96 @@
     return out;
   }
 
-  function createCard(document, number, pageNode, sizeMm) {
+  function isMovableBodyBlock(editor, el) {
+    if (!el || el.parentNode !== editor) return false;
+    if (NON_MOVABLE_TAGS.has(String(el.tagName || "").toUpperCase())) return false;
+    if (el.id === "hwp-manuscript-preview") return false;
+    if (el.dataset && (el.dataset.eoHf !== undefined || el.dataset.eoNotes !== undefined || el.dataset.eoComments !== undefined)) {
+      return false;
+    }
+    return true;
+  }
+
+  // Reorders top-level body blocks of 1-based `fromPage` to 1-based `toPage` in one undo step.
+  // Refuses without modifying DOM if a block on `fromPage` spans multiple pages or no movable blocks exist.
+  function reorderPageBlocks(editor, layout, runs, fromPage, toPage) {
+    if (!editor || !layout || !Number.isInteger(fromPage) || !Number.isInteger(toPage)) {
+      return { ok: false, error: "쪽 이동 정보를 확인할 수 없습니다" };
+    }
+    if (fromPage < 1 || toPage < 1 || fromPage === toPage) {
+      return { ok: false, error: "" };
+    }
+    const entries = layout.blockPages?.() || [];
+    const fromEntries = [];
+    const toEntries = [];
+    for (const item of entries) {
+      if (!isMovableBodyBlock(editor, item.el)) continue;
+      if (item.page <= fromPage && item.endPage >= fromPage) fromEntries.push(item);
+      if (item.page <= toPage && item.endPage >= toPage) toEntries.push(item);
+    }
+    if (fromEntries.length === 0 || toEntries.length === 0) {
+      return { ok: false, error: "이동할 쪽 본문이 없습니다" };
+    }
+    if (fromEntries.some((item) => item.page !== item.endPage)) {
+      return { ok: false, error: "여러 쪽에 걸친 블록은 쪽 이동할 수 없습니다" };
+    }
+    const movedEls = fromEntries.map((item) => item.el);
+    const movedSet = new Set(movedEls);
+    const targetEls = toEntries.map((item) => item.el).filter((el) => !movedSet.has(el));
+    if (targetEls.length === 0) {
+      return { ok: false, error: "이동할 위치가 같습니다" };
+    }
+    const anchor = fromPage > toPage ? targetEls[0] : targetEls[targetEls.length - 1].nextSibling;
+    const move = () => {
+      for (const el of movedEls) editor.insertBefore(el, anchor || null);
+      return { changed: true };
+    };
+    if (typeof runs?.withUndo === "function") runs.withUndo(move);
+    else move();
+    layout.layoutNow?.();
+    return { ok: true, fromPage, toPage, movedCount: movedEls.length };
+  }
+
+  function sectionInfoByPage(editor, layout, count) {
+    const meta = host.__EASYOFFICE_SAVE_DOC_META__?.readWordMeta?.(editor?.dataset?.eoWordMeta) || {};
+    const setups = Array.isArray(meta.sectionSetups) ? meta.sectionSetups : [];
+    const pageColor = meta.pageColor || "";
+    const out = Array.from({ length: count }, () => ({ section: 0, bg: pageColor }));
+    const entries = layout?.blockPages?.() || [];
+    const assigned = new Array(count).fill(false);
+    let sec = 0;
+    for (const item of entries) {
+      const p0 = Math.max(0, Math.min(count - 1, (Number(item.page) || 1) - 1));
+      const p1 = Math.max(p0, Math.min(count - 1, (Number(item.endPage ?? item.page) || 1) - 1));
+      for (let k = p0; k <= p1; k += 1) {
+        if (!assigned[k]) {
+          out[k] = { section: sec, bg: setups[sec]?.backgroundColor || pageColor };
+          assigned[k] = true;
+        }
+      }
+      if (item.el?.dataset?.eoSectionBreak) sec += 1;
+    }
+    for (let k = 1; k < count; k += 1) {
+      if (!assigned[k]) out[k] = { ...out[k - 1] };
+    }
+    return out;
+  }
+
+  function createCard(document, number, pageNode, sizeMm, secInfo) {
     const card = document.createElement("div");
     card.className = "pages-thumb";
     card.dataset.page = String(number);
+    card.dataset.section = String(secInfo?.section ?? 0);
+    card.setAttribute("draggable", "true");
     card.setAttribute("role", "listitem");
     card.setAttribute("tabindex", "0");
     card.setAttribute("aria-label", number + "쪽");
     const sheet = document.createElement("div");
     sheet.className = "pages-thumb-sheet";
-    // The box is the size of the thumbnail; the page, at the size of the paper, is scaled into it from its top left corner
-    // (`transform`: a CSS `zoom` is drawn alike by every engine, but `getBoundingClientRect` of a zoomed element differs between
-    // them, which a measurement of the thumbnail cannot allow).
+    if (secInfo?.bg) {
+      sheet.style.backgroundColor = "#" + secInfo.bg;
+      card.dataset.sectionBg = secInfo.bg;
+    }
     const width = Math.round(sizeMm.width * PX_PER_MM);
     const height = Math.round(sizeMm.height * PX_PER_MM);
     const scale = THUMB_WIDTH_PX / width;
@@ -55,7 +134,7 @@
     sheet.appendChild(paper);
     const num = document.createElement("span");
     num.className = "pages-thumb-num";
-    num.textContent = String(number);
+    num.textContent = secInfo && secInfo.section > 0 ? number + " · 구역 " + (secInfo.section + 1) : String(number);
     card.appendChild(sheet);
     card.appendChild(num);
     return card;
@@ -70,6 +149,8 @@
     let shownTotal = 0;
     let timer = null;
     let seq = 0;
+    let activeTab = "thumbs";
+    let dragFromPage = 0;
 
     const markCurrent = (current) => {
       for (const card of Array.from(list.children)) {
@@ -83,11 +164,33 @@
       note.hidden = text === "";
     };
 
+    function setLeftTab(tab) {
+      activeTab = tab === "toc" ? "toc" : "thumbs";
+      pane.dataset.pagesLeftTab = activeTab;
+      const title = document.getElementById("pages-thumbs-title");
+      if (title) title.textContent = activeTab === "toc" ? "목차" : "페이지 썸네일";
+      for (const btn of document.querySelectorAll("[data-pages-left-tab]")) {
+        const on = btn.dataset.pagesLeftTab === activeTab;
+        btn.classList[on ? "add" : "remove"]("active");
+        btn.setAttribute("aria-selected", on ? "true" : "false");
+      }
+      const thumbsPane = document.getElementById("pages-left-pane-thumbs");
+      const tocPane = document.getElementById("pages-left-pane-toc");
+      if (thumbsPane) thumbsPane.hidden = activeTab !== "thumbs";
+      if (tocPane) tocPane.hidden = activeTab !== "toc";
+      if (activeTab === "toc") host.__EASYOFFICE_PAGES_TOC_SIDEBAR__?.refreshSidebar?.(document);
+    }
+
     async function refresh() {
       timer = null;
       const layout = host.__EASYOFFICE_DOC_PAGES__;
       const print = host.__EASYOFFICE_OFFICE_PRINT__;
+      const editor = document.getElementById("doc-editor");
       if (pane.hidden || !layout || !print?.buildPreview) return;
+      if (activeTab === "toc") {
+        host.__EASYOFFICE_PAGES_TOC_SIDEBAR__?.refreshSidebar?.(document);
+        return;
+      }
       const mine = ++seq;
       let built;
       try {
@@ -103,59 +206,145 @@
       shownTotal = total;
       const shown = Math.min(total, MAX_THUMBS);
       firsts = firstBlocks(layout, shown);
-      list.replaceChildren(...built.pages.slice(0, shown).map((page, i) => createCard(document, i + 1, page, built.pageSizesMm[i] ?? built.paperMm)));
+      const secInfos = sectionInfoByPage(editor, layout, shown);
+      list.replaceChildren(...built.pages.slice(0, shown).map((page, i) =>
+        createCard(document, i + 1, page, built.pageSizesMm[i] ?? built.paperMm, secInfos[i]),
+      ));
       showNote(total > shown ? "처음 " + shown + "쪽만 표시합니다 (전체 " + total + "쪽)" : "");
       markCurrent(layout.currentPage());
     }
 
-    // Every call starts the wait again, so the pages are drawn once, `REFRESH_MS` after the last edit.
     const schedule = () => {
       if (pane.hidden) return;
       if (timer !== null) host.clearTimeout(timer);
       timer = host.setTimeout(refresh, REFRESH_MS);
     };
 
+    function runReorder(fromPage, toPage) {
+      const editor = document.getElementById("doc-editor");
+      const layout = host.__EASYOFFICE_DOC_PAGES__;
+      const runs = host.__EASYOFFICE_DOC_RUNS_CONTROLLER__ || null;
+      const res = reorderPageBlocks(editor, layout, runs, fromPage, toPage);
+      if (res.ok) {
+        feedback(document, fromPage + "쪽을 " + toPage + "쪽 자리로 옮겼습니다");
+        void refresh();
+      } else if (res.error) {
+        feedback(document, res.error);
+      }
+    }
+
     const goTo = (card) => firsts[Number(card?.dataset.page) - 1]?.scrollIntoView?.({ block: "start" });
     list.addEventListener("click", (ev) => goTo(ev.target?.closest?.(".pages-thumb")));
     list.addEventListener("keydown", (ev) => {
+      const card = ev.target?.closest?.(".pages-thumb");
+      if (!card) return;
+      const page = Number(card.dataset.page);
+      if (ev.altKey && (ev.key === "ArrowUp" || ev.key === "ArrowDown")) {
+        ev.preventDefault?.();
+        const delta = ev.key === "ArrowUp" ? -1 : 1;
+        const target = page + delta;
+        if (target >= 1 && target <= shownTotal) runReorder(page, target);
+        return;
+      }
       if (ev.key === "Enter" || ev.key === " ") {
         ev.preventDefault?.();
-        goTo(ev.target?.closest?.(".pages-thumb"));
+        goTo(card);
       }
     });
+
+    list.addEventListener("dragstart", (ev) => {
+      const card = ev.target?.closest?.(".pages-thumb");
+      if (!card) return;
+      dragFromPage = Number(card.dataset.page) || 0;
+      card.classList.add("dragging");
+      ev.dataTransfer?.setData?.("text/plain", String(dragFromPage));
+      if (ev.dataTransfer) ev.dataTransfer.effectAllowed = "move";
+    });
+    list.addEventListener("dragover", (ev) => {
+      const card = ev.target?.closest?.(".pages-thumb");
+      if (!card || !dragFromPage) return;
+      ev.preventDefault?.();
+      for (const c of Array.from(list.children)) c.classList.toggle("drag-over", c === card && Number(c.dataset.page) !== dragFromPage);
+    });
+    list.addEventListener("dragleave", (ev) => {
+      const card = ev.target?.closest?.(".pages-thumb");
+      card?.classList?.remove?.("drag-over");
+    });
+    list.addEventListener("drop", (ev) => {
+      const card = ev.target?.closest?.(".pages-thumb");
+      const from = dragFromPage || Number(ev.dataTransfer?.getData?.("text/plain") || 0);
+      dragFromPage = 0;
+      for (const c of Array.from(list.children)) c.classList.remove("dragging", "drag-over");
+      if (!card || !from) return;
+      ev.preventDefault?.();
+      const to = Number(card.dataset.page) || 0;
+      if (to && to !== from) runReorder(from, to);
+    });
+    list.addEventListener("dragend", () => {
+      dragFromPage = 0;
+      for (const c of Array.from(list.children)) c.classList.remove("dragging", "drag-over");
+    });
+
+    for (const btn of document.querySelectorAll("[data-pages-left-tab]")) {
+      btn.addEventListener("click", () => {
+        setLeftTab(btn.dataset.pagesLeftTab);
+        if (activeTab === "thumbs") void refresh();
+      });
+    }
+
     document.getElementById("btn-pages-thumbs-close")?.addEventListener("click", () => {
       pane.hidden = true;
       seq += 1;
       list.replaceChildren();
     });
-    // A new page count or an edit redraws the pages (debounced); a move of the caret to another page only moves the mark.
     host.__EASYOFFICE_DOC_PAGES__?.onChange((state) => {
+      if (activeTab === "toc") {
+        host.__EASYOFFICE_PAGES_TOC_SIDEBAR__?.refreshSidebar?.(document);
+        return;
+      }
       if (list.children.length === 0 || state.pageCount !== shownTotal) schedule();
       else markCurrent(state.currentPage);
     });
     document.getElementById("doc-editor")?.addEventListener("input", schedule);
+
     return {
-      async toggle() {
-        pane.hidden = !pane.hidden;
-        if (pane.hidden) {
+      async toggle(tab = "thumbs") {
+        const want = tab === "toc" ? "toc" : "thumbs";
+        if (!pane.hidden && activeTab === want) {
+          pane.hidden = true;
           seq += 1;
           list.replaceChildren();
-        } else {
-          await refresh();
+          return false;
         }
-        return !pane.hidden;
+        pane.hidden = false;
+        setLeftTab(want);
+        await refresh();
+        return true;
       },
+      refresh,
+      setLeftTab,
     };
   }
 
   let view = null;
+  function ensureView(document) {
+    view ??= bind(document);
+    return view;
+  }
+
   host.__EASYOFFICE_DOC_WORD_COMMANDS__?.register("view-page-thumbnails", async (env) => {
-    // The command search reaches every command of the document window; the column is the Pages window's (no page nodes are built elsewhere).
     if (env.editor?.dataset?.eoDocFlavor !== "pages") return feedback(env.document, "페이지 썸네일은 이 창에서 쓸 수 없습니다");
-    view ??= bind(env.document);
-    if (!view) return feedback(env.document, "페이지 썸네일을 쓸 수 없습니다");
-    feedback(env.document, (await view.toggle()) ? "페이지 썸네일 보기" : "페이지 썸네일을 닫았습니다");
+    const v = ensureView(env.document);
+    if (!v) return feedback(env.document, "페이지 썸네일을 쓸 수 없습니다");
+    feedback(env.document, (await v.toggle("thumbs")) ? "페이지 썸네일 보기" : "페이지 썸네일을 닫았습니다");
   });
 
-  host.__EASYOFFICE_PAGES_THUMBS__ = { MAX_THUMBS };
+  host.__EASYOFFICE_DOC_WORD_COMMANDS__?.register("view-pages-toc", async (env) => {
+    if (env.editor?.dataset?.eoDocFlavor !== "pages") return feedback(env.document, "목차 보기는 이 창에서 쓸 수 없습니다");
+    const v = ensureView(env.document);
+    if (!v) return feedback(env.document, "목차 보기를 쓸 수 없습니다");
+    feedback(env.document, (await v.toggle("toc")) ? "목차 보기" : "목차를 닫았습니다");
+  });
+
+  host.__EASYOFFICE_PAGES_THUMBS__ = { MAX_THUMBS, reorderPageBlocks, sectionInfoByPage, refresh: () => view?.refresh?.() };
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

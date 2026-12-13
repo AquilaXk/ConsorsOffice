@@ -150,19 +150,25 @@ fn the_hangul_file_menu_has_pdf_export_and_print_in_the_official_order() {
         (print.label, print.accelerator, print.action),
         ("인쇄…", Some("CmdOrCtrl+P"), "print")
     );
+    let import = spec("file:hwp-import-pdf");
+    assert_eq!(
+        (import.label, import.accelerator, import.action),
+        ("PDF 가져오기…", None, "hwp-import-pdf")
+    );
     let file = lines_of(MenuKind::Hwp, "파일");
     assert_eq!(
-        file[file.len() - 7..],
+        file[file.len() - 8..],
         [
             "file:save-as",
             "file:save-as-hwpx",
+            "file:hwp-import-pdf",
             "file:export-pdf",
             "-",
             "file:page-setup",
             "file:print-preview",
             "file:print",
         ],
-        "save as, save as hwpx, PDF, a separator, page setup, preview, print"
+        "save as, save as hwpx, PDF import, PDF export, a separator, page setup, preview, print"
     );
     assert_eq!(
         label_for(MenuKind::Hwp, spec("file:print-preview")),

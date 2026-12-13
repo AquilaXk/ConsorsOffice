@@ -5,7 +5,10 @@
 //! `MIN_PAGE_BODY_TWIPS` of text room, a side over `MAX_PAGE_MARGIN_TWIPS` or a header or footer distance
 //! beyond its body distance rejects the save.
 
+use std::fmt::Write as _;
+
 use easyoffice_formats::json_out::push_json;
+use easyoffice_formats::rich_page_look::parse_rgb;
 use easyoffice_formats::rich_word_features::MAX_SECTION_BREAKS;
 use easyoffice_formats::{
     EasyOfficeError, RichBinding, RichBindingKind, RichPageFrame, RichPageMargins, RichPaper,
@@ -142,6 +145,13 @@ pub(crate) fn write_page_setup(out: &mut String, frame: &RichPageFrame) {
                     Some(border) => write_page_border_value(out, border),
                     None => out.push_str("null"),
                 }
+                need_comma = true;
+            }
+            if let Some(bg) = sec.background_color {
+                if need_comma {
+                    out.push(',');
+                }
+                let _ = write!(out, "\"backgroundColor\":\"{bg:06X}\"");
             }
             out.push('}');
         }
@@ -231,6 +241,14 @@ fn parse_section_setups(
             Some(easyoffice_formats::StrictJsonValue::Null) => Some(None),
             Some(v) => Some(Some(parse_page_border_obj(v, "sectionSetups.pageBorder")?)),
         };
+        let background_color = match crate::convert_structured::opt_str(obj, "backgroundColor")?
+            .filter(|c| !c.is_empty())
+        {
+            None => None,
+            Some(raw) => Some(parse_rgb(raw).ok_or_else(|| {
+                invalid("구조화 저장: 'sectionSetups.backgroundColor'는 RRGGBB 색이어야 합니다.")
+            })?),
+        };
         let eff_p = paper.or(base_paper);
         let eff_m = margins.or(base_margins);
         let eff_b = binding.unwrap_or(base_binding);
@@ -247,6 +265,7 @@ fn parse_section_setups(
             margins,
             binding,
             page_border,
+            background_color,
         }
         .checked()
         .ok_or_else(|| {

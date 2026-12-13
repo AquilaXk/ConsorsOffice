@@ -91,7 +91,7 @@ impl WindowKind {
         }
         match &buf[..raw.len()] {
             b"docx" | b"dotx" | b"doc" | b"odt" | b"rtf" | b"md" | b"markdown" | b"txt"
-            | b"pages" => Some(Self::Doc),
+            | b"pages" | b"template" => Some(Self::Doc),
             b"hwp" | b"hwpx" | b"hwt" | b"hwtx" => Some(Self::Hwp),
             b"xlsx" | b"xls" | b"ods" | b"csv" | b"tsv" => Some(Self::Sheet),
             b"pptx" | b"ppt" | b"ppsx" | b"odp" => Some(Self::Slide),

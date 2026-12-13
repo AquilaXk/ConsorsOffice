@@ -192,7 +192,7 @@ test("the native file menu has PDF export and print with the reference keys, run
   const { NATIVE_MENU_ACTIONS, EMBED_ONLY_ACTIONS } = chromeTable();
   assert.equal(NATIVE_MENU_ACTIONS["file:export-pdf"], "hwp-export-pdf");
   assert.equal(NATIVE_MENU_ACTIONS["file:print"], "print");
-  assert.deepEqual([...EMBED_ONLY_ACTIONS], ["hwp-export-pdf", "hwp-save-as"]);
+  assert.deepEqual([...EMBED_ONLY_ACTIONS], ["hwp-export-pdf", "hwp-import-pdf", "hwp-save-as"]);
   const html = read("crates/easyoffice-app/ui/index.html");
   const menu = html.slice(html.indexOf('<div class="studio-menubar"'), html.indexOf('class="topbar-actions"'));
   assert.ok(!/export-pdf|PDF로 내보내기/.test(menu), "no page menu item for PDF export: the editor's own 파일 menu has it");
@@ -250,6 +250,7 @@ const OWN_ACTIONS = {
   "data-recent-dialog-open": "recent-dialog",
   "data-save-as-generic": "file-save-as",
   "data-export-dialog": "export-dialog:open",
+  "data-hwp-import-pdf": "hwp-import-pdf",
 };
 const OWN_STUDIO_COMMANDS = { "studio-save": "studio-save", find: "find", replace: "replace", print: "print" };
 // Visible only in the Hangul editor window, where the whole menu row is hidden.

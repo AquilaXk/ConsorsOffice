@@ -40,6 +40,7 @@
     "file:page-setup": "studio-cmd:layout-paper",
     "page:pages-paper": "studio-cmd:layout-paper",
     "file:export-pdf": "hwp-export-pdf",
+    "file:hwp-import-pdf": "hwp-import-pdf",
     "file:exp-docx": "export:docx",
     "file:exp-odt": "export:odt",
     "file:exp-rtf": "export:rtf",
@@ -304,7 +305,7 @@
   });
 
   // Embed-only Hangul window items (disabled outside the Hangul embed).
-  const EMBED_ONLY_ACTIONS = Object.freeze(["hwp-export-pdf", "hwp-save-as"]);
+  const EMBED_ONLY_ACTIONS = Object.freeze(["hwp-export-pdf", "hwp-import-pdf", "hwp-save-as"]);
   const EMBED_ONLY_SET = new Set(EMBED_ONLY_ACTIONS);
   const START_DISABLED_ACTIONS = Object.freeze(["studio-save", "file-save-as", "export", "export-dialog", "find", "replace"]);
   const START_DISABLED_SET = new Set(START_DISABLED_ACTIONS);
@@ -383,7 +384,7 @@
     "table:insert", "table:sort", "table:validation", "table:fn-browser", "table:doc-formula", "table:border-bg", "table:cell-props", "table:sheet-pivot", "table:sheet-condfmt", "table:sheet-freeze", "table:hwp-border",
     "tool:diagnose", "tool:scrub-pii", "tool:doc-inspect", "tool:a11y-check", "tool:review-comment", "tool:review-stats", "tool:pdf-highlight", "tool:pdf-rotate", "tool:pdf-splitmerge", "tool:pdf-tooffice", "tool:palette",
     "insert:datetime", "insert:pages-bookmark", "format:highlight", "format:case-none", "format:case-all", "format:case-small", "format:case-title", "arrange:watermark",
-    "arrange:wrap-inline", "arrange:wrap-square", "arrange:wrap-top-bottom", "arrange:wrap-behind", "arrange:wrap-front", "arrange:crop", "arrange:rotate-right", "arrange:rotate-left", "file:pages-template-save", "insert:section-break", "format:image-mask-edit", "format:image-mask-remove", "format:image-original-size", "view:page-thumbnails",
+    "arrange:wrap-inline", "arrange:wrap-square", "arrange:wrap-top-bottom", "arrange:wrap-behind", "arrange:wrap-front", "arrange:crop", "arrange:rotate-right", "arrange:rotate-left", "file:pages-template-chooser", "file:pages-template-save", "insert:section-break", "insert:pages-toc-doc", "insert:pages-toc-section", "insert:pages-toc-next", "format:image-mask-edit", "format:image-mask-remove", "format:image-original-size", "view:page-thumbnails", "view:pages-toc-sidebar",
   ]);
   const FIELD_GATED_NATIVE_IDS = new Set([
     "insert:link", "edit:paste-special", "format:bold", "format:italic", "format:underline", "format:strike", "format:superscript", "format:subscript",
@@ -615,6 +616,7 @@
         case "recent-dialog": return report(actions.recentDialog?.());
         case "save": return report(actions.save?.());
         case "save-as": return report(actions.saveAs?.(request.format));
+        case "import-pdf": return report(actions.importPdf?.());
         case "export-pdf": return report(actions.exportPdf?.());
         case "print-preview": return report(actions.printPreview?.());
         case "print": return report(actions.print?.());

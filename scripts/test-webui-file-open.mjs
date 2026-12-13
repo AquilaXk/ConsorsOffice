@@ -140,7 +140,7 @@ test("the hidden input accepts exactly the supported extensions", async () => {
     ["sheet-cellstyle-merge-file", ".xlsx,.ods"],
     ["sheet-scenario-merge-file", ".xlsx,.ods"],
     ["doc-mailmerge-file-input", ".csv,.tsv,.json,.xlsx"],
-    ["doc-template-file-input", ".dotx,.docx"],
+    ["doc-template-file-input", ".dotx,.docx,.template"],
     ["slide-trans-sound-file", ".wav,.mp3,.m4a,audio/wav,audio/mpeg,audio/mp4"], // PD-443: the transition sound picker
   ]);
   for (const [id, want] of specializedAccepts) {

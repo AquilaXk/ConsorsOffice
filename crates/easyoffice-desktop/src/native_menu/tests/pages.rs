@@ -82,12 +82,17 @@ fn the_new_items_run_the_commands_the_document_window_already_has() {
         ("arrange:wrap-front", "image-wrap-front"),
         ("page:break", "doc-mod-page-break"),
         ("format:font-dialog", "font-dialog"),
+        ("file:pages-template-chooser", "doc-template-new"),
         ("file:pages-template-save", "pages-template-save"),
         ("insert:section-break", "section-break-next-page"),
+        ("insert:pages-toc-doc", "pages-toc-doc"),
+        ("insert:pages-toc-section", "pages-toc-section"),
+        ("insert:pages-toc-next", "pages-toc-next"),
         ("format:image-mask-edit", "image-mask-edit"),
         ("format:image-mask-remove", "image-mask-remove"),
         ("format:image-original-size", "image-original-size"),
         ("view:page-thumbnails", "view-page-thumbnails"),
+        ("view:pages-toc-sidebar", "view-pages-toc"),
     ] {
         assert_eq!(
             action(id),

@@ -18,7 +18,7 @@
     },
     {
       "file": "src/document_core/commands/section_ops.rs",
-      "patched": "f080bfc860ef9c9da8991b1c05710d74dfe8ddbf",
+      "patched": "8f8e1eba163b13ff069c6b52497756abf3d92f70",
       "patches": [
         "PD-459"
       ]
@@ -60,7 +60,7 @@
     },
     {
       "file": "src/wasm_api.rs",
-      "patched": "e121a3a90bb81314bd83f4a68b1fccb810146e63",
+      "patched": "4b49a2bfb467c5f79c270840c5852298df329f55",
       "patches": [
         "PD-447"
       ]
@@ -69,20 +69,20 @@
   "buildHost": "macOS 26 arm64 (host toolchain 1.93.1-aarch64-apple-darwin)",
   "artifacts": {
     "rhwp_bg.wasm": {
-      "bytes": 15718883,
-      "sha256": "4af99394d2904ae0aae24739f812433ab5e851d3bd4629d9406a3566bc2f6110"
+      "bytes": 15722876,
+      "sha256": "b67b87f8f3b893041e0b1280c89bc6fe6ddfcaac50af62a50b7acc516a633679"
     },
     "rhwp.js": {
-      "bytes": 589453,
-      "sha256": "988e67f70d13bec30850f003ae0b9b74df8b8d56ea85ee94305b21c2023bf08d"
+      "bytes": 591391,
+      "sha256": "edf70d0df06e5c24e016810c6df8d5caa8b62f15e04f2f8dc43e86ab56c4ef96"
     },
     "rhwp.d.ts": {
-      "bytes": 237983,
-      "sha256": "0e78aac81306fda4f49ed8cc97a1a28c6f42aee7e80a1c0dbee32e3215265106"
+      "bytes": 238759,
+      "sha256": "bf55439e7aa408e36a2ace29ba76a56c9223a9465e1d109804bf74441cff4579"
     },
     "rhwp_bg.wasm.d.ts": {
-      "bytes": 79968,
-      "sha256": "958f7deda016029b6ae9f5063119bf502e67cc4e8c59f6c4d7f93b86ffdc52a7"
+      "bytes": 80236,
+      "sha256": "b85cfc25e36b8df099790e7b3b1f6d425ced6c921b2d61f9219ecae17b1e9f8f"
     },
     "package.json": {
       "bytes": 428,

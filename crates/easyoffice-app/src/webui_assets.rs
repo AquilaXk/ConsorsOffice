@@ -225,6 +225,7 @@ const JS_ASSETS: &[(&str, &str, &str)] = ui_js_table![
     "pages-commands.js",
     "pages-templates.js",
     "pages-thumbs.js",
+    "pages-toc-sidebar.js",
     "pages-ui.js",
     "pdf-edit.js",
     "pii-dom-scrubber.js",

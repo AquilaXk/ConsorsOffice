@@ -1,8 +1,8 @@
 (function (host) {
   "use strict";
 
-  // Clean-room Korean WordprocessingML document template gallery + `.dotx` opener (`PD-426`).
-  // Zero third-party assets: each built-in template is original structured DOM content.
+  // Clean-room Korean WordprocessingML / Pages template gallery + `.dotx` / `.template` opener + "나의 템플릿"
+  // integration (`PD-426` · `PD-453` · `PD-477`).
   const TEMPLATES = Object.freeze([
     {
       id: "blank",
@@ -91,9 +91,18 @@
     },
   ]);
 
+  const USER_PREFIX = "user:";
   let bound = false;
   let selectedId = "report";
   let activeEnv = null;
+  let userItems = [];
+
+  function base64ToBytes(b64) {
+    const raw = typeof host.atob === "function" ? host.atob(String(b64 || "")) : Buffer.from(String(b64 || ""), "base64").toString("binary");
+    const out = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i += 1) out[i] = raw.charCodeAt(i);
+    return out;
+  }
 
   function buildTemplateNodes(doc, tpl) {
     const out = [];
@@ -144,38 +153,111 @@
     return true;
   }
 
+  async function applyUserTemplate(doc, rawId) {
+    const store = host.__EASYOFFICE_USER_TEMPLATE_STORE__;
+    const api = host.__EASYOFFICE_WORKSPACE_API__;
+    const fb = doc.getElementById("status-command-feedback");
+    if (!store || !api?.openDocumentFromBytes) {
+      if (fb) fb.textContent = "나의 템플릿을 열 수 없습니다.";
+      return false;
+    }
+    try {
+      const payload = await store.read(rawId);
+      const bytes = base64ToBytes(payload.base64);
+      await api.openDocumentFromBytes(payload.fileName || (payload.name + "." + payload.format), bytes);
+      if (fb) fb.textContent = "나의 템플릿 적용: " + payload.name;
+      return true;
+    } catch (err) {
+      if (fb) fb.textContent = err?.message || "나의 템플릿을 열지 못했습니다.";
+      return false;
+    }
+  }
+
+  function syncDeleteButton(doc) {
+    const delBtn = doc.getElementById("btn-doc-template-delete");
+    if (!delBtn) return;
+    const isUser = typeof selectedId === "string" && selectedId.startsWith(USER_PREFIX);
+    delBtn.hidden = !isUser;
+    delBtn.disabled = !isUser;
+  }
+
+  function appendCard(doc, list, item) {
+    const btn = doc.createElement("button");
+    btn.type = "button";
+    btn.className = "doc-template-card" + (selectedId === item.key ? " selected" : "");
+    btn.dataset.templateId = item.key;
+    btn.setAttribute("aria-pressed", selectedId === item.key ? "true" : "false");
+    const title = doc.createElement("span");
+    title.className = "doc-template-name";
+    title.textContent = item.name;
+    const cat = doc.createElement("span");
+    cat.className = "doc-template-cat";
+    cat.textContent = item.category;
+    btn.appendChild(title);
+    btn.appendChild(cat);
+    btn.addEventListener("click", () => {
+      selectedId = item.key;
+      renderList(doc);
+    });
+    btn.addEventListener("dblclick", () => {
+      selectedId = item.key;
+      void confirmDialog(doc);
+    });
+    list.appendChild(btn);
+  }
+
   function renderList(doc) {
     const list = doc.getElementById("doc-template-list");
     if (!list) return;
     list.replaceChildren();
-    for (const tpl of TEMPLATES) {
-      const btn = doc.createElement("button");
-      btn.type = "button";
-      btn.className = "doc-template-card" + (selectedId === tpl.id ? " selected" : "");
-      btn.dataset.templateId = tpl.id;
-      btn.setAttribute("aria-pressed", selectedId === tpl.id ? "true" : "false");
-      const title = doc.createElement("span");
-      title.className = "doc-template-name";
-      title.textContent = tpl.name;
-      const cat = doc.createElement("span");
-      cat.className = "doc-template-cat";
-      cat.textContent = tpl.category;
-      btn.appendChild(title);
-      btn.appendChild(cat);
-      btn.addEventListener("click", () => {
-        selectedId = tpl.id;
-        renderList(doc);
-      });
-      btn.addEventListener("dblclick", () => {
-        selectedId = tpl.id;
-        confirmDialog(doc);
-      });
-      list.appendChild(btn);
+    if (userItems.length > 0) {
+      const heading = doc.createElement("div");
+      heading.className = "dialog-section-label";
+      heading.textContent = "나의 템플릿";
+      list.appendChild(heading);
+      for (const item of userItems) {
+        appendCard(doc, list, {
+          key: USER_PREFIX + item.id,
+          name: item.name,
+          category: item.format === "dotx" ? "나의 템플릿 (.dotx)" : "나의 템플릿",
+        });
+      }
+      const builtInHeading = doc.createElement("div");
+      builtInHeading.className = "dialog-section-label";
+      builtInHeading.textContent = "기본 서식";
+      list.appendChild(builtInHeading);
     }
+    for (const tpl of TEMPLATES) {
+      appendCard(doc, list, { key: tpl.id, name: tpl.name, category: tpl.category });
+    }
+    syncDeleteButton(doc);
   }
 
-  function confirmDialog(doc) {
+  async function refreshUserTemplates(doc) {
+    const store = host.__EASYOFFICE_USER_TEMPLATE_STORE__;
+    if (!store?.list) {
+      userItems = [];
+      return;
+    }
+    try {
+      const items = await store.list();
+      userItems = Array.isArray(items) ? items : [];
+    } catch {
+      userItems = [];
+    }
+    if (selectedId.startsWith(USER_PREFIX) && !userItems.some((u) => USER_PREFIX + u.id === selectedId)) {
+      selectedId = "report";
+    }
+    renderList(doc);
+  }
+
+  async function confirmDialog(doc) {
     const kit = host.__EASYOFFICE_CREATE_SHEET_DIALOG_KIT__(doc);
+    if (selectedId.startsWith(USER_PREFIX)) {
+      kit.closeDialog("doc-template-dialog");
+      await applyUserTemplate(doc, selectedId.slice(USER_PREFIX.length));
+      return;
+    }
     applyTemplate(doc, selectedId, activeEnv);
     kit.closeDialog("doc-template-dialog");
   }
@@ -184,7 +266,25 @@
     if (bound) return;
     bound = true;
     const kit = host.__EASYOFFICE_CREATE_SHEET_DIALOG_KIT__(doc);
-    doc.getElementById("btn-doc-template-ok")?.addEventListener("click", () => confirmDialog(doc));
+    doc.getElementById("btn-doc-template-ok")?.addEventListener("click", () => {
+      void confirmDialog(doc);
+    });
+    doc.getElementById("btn-doc-template-delete")?.addEventListener("click", async () => {
+      if (!selectedId.startsWith(USER_PREFIX)) return;
+      const store = host.__EASYOFFICE_USER_TEMPLATE_STORE__;
+      if (!store?.remove) return;
+      const rawId = selectedId.slice(USER_PREFIX.length);
+      try {
+        await store.remove(rawId);
+        selectedId = "report";
+        await refreshUserTemplates(doc);
+        const fb = doc.getElementById("status-command-feedback");
+        if (fb) fb.textContent = "나의 템플릿을 삭제했습니다.";
+      } catch (err) {
+        const fb = doc.getElementById("status-command-feedback");
+        if (fb) fb.textContent = err?.message || "나의 템플릿을 삭제하지 못했습니다.";
+      }
+    });
     doc.getElementById("btn-doc-template-dotx")?.addEventListener("click", () => {
       doc.getElementById("doc-template-file-input")?.click?.();
     });
@@ -220,7 +320,12 @@
     if (!doc) return false;
     activeEnv = env;
     bindDialog(doc);
+    const title = doc.getElementById("doc-template-title");
+    if (title) {
+      title.textContent = env?.editor?.dataset?.eoDocFlavor === "pages" ? "템플릿 선택 화면" : "서식 파일로 새로 만들기";
+    }
     renderList(doc);
+    void refreshUserTemplates(doc);
     const kit = host.__EASYOFFICE_CREATE_SHEET_DIALOG_KIT__(doc);
     kit.openDialog("doc-template-dialog");
     doc.getElementById("btn-doc-template-ok")?.focus?.();
@@ -228,5 +333,5 @@
   }
 
   host.__EASYOFFICE_DOC_WORD_COMMANDS__?.register?.("doc-template-new", openDialog);
-  host.__EASYOFFICE_DOC_TEMPLATES__ = { TEMPLATES, openDialog, applyTemplate };
+  host.__EASYOFFICE_DOC_TEMPLATES__ = { TEMPLATES, openDialog, applyTemplate, refreshUserTemplates };
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

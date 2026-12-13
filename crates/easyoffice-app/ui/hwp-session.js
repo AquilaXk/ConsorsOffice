@@ -33,6 +33,9 @@
   // port (a flag, never the password); the shell refuses an overwrite and asks before a new copy.
   const PROTECTION_CAPABILITY = "save-protection-v1";
   const PASSWORD_CAPABILITY = "save-password-v1";
+  const FILENAME_REFRESH_CAPABILITY = "refresh-filename-fields-v1";
+  const MAX_IMPORT_PDF_BYTES = 10 * 1024 * 1024;
+  const PDF_MAGIC = [0x25, 0x50, 0x44, 0x46, 0x2d]; // %PDF-
   // The first page goes to the shell next to the saved bytes, which draws it small and stores it as the
   // file's preview picture (PD-132). The page is the print profile SVG the PDF export uses; whatever
   // goes wrong here leaves the save as it was.
@@ -535,7 +538,18 @@
       return { deliver: options.inPlace ? deps.deliverSavedFile : options.deliver, protectedDoc: true, withPassword: false };
     }
 
-    async function afterDelivery(delivery, exported, baseTitle, startSeq, protectedDoc) {
+    async function refreshFileNameFields(fileName) {
+      const clean = baseName(fileName);
+      if (!clean || !hwpHost.getCapabilities().includes(FILENAME_REFRESH_CAPABILITY)) return 0;
+      try {
+        const res = await hwpHost.call("refreshFileNameFields", { fileName: clean });
+        return Number.isSafeInteger(res?.changed) ? res.changed : 0;
+      } catch {
+        return 0;
+      }
+    }
+
+    async function afterDelivery(delivery, exported, baseTitle, startSeq, protectedDoc, proposedName, withPassword) {
       const tag = exported.format.toUpperCase();
       let tail = exported.downgraded ? " · HWPX 검증 실패로 HWP로 저장" : "";
       if (exported.format === "hwpx") tail += " · HWPX는 일부 서식이 HWP와 다르게 저장될 수 있어 한글에서 열어 확인하세요";
@@ -547,12 +561,29 @@
           tail += " · 암호 표시를 해제하지 못했습니다 (" + describeError(err) + ")";
         }
       }
-      current = { name: baseTitle + "." + exported.format, saveFormat: exported.format };
+      const savedName = baseName(delivery.name || (baseTitle + "." + exported.format));
+      const savedStem = savedName.replace(/\.[A-Za-z0-9]+$/, "") || baseTitle;
+      current = { name: savedName, saveFormat: exported.format };
+      // If Save As picked a different filename and the document has `%pat $F` file-name codes, refresh them now
+      // and rewrite the tracked desktop file in place once so disk bytes carry the chosen filename (PD-477).
+      if (savedName && savedName !== proposedName && editSeq === startSeq) {
+        const changed = await refreshFileNameFields(savedName);
+        if (changed > 0 && deps.canRewriteSavedFile?.() === true && typeof deps.deliverSavedFile === "function") {
+          const reExport = await exportVerified(exported.format, withPassword).catch(() => null);
+          if (reExport?.bytes) {
+            const b64 = host.__EASYOFFICE_SHEET_UTILS__.bytesToBase64(reExport.bytes, (s) => env.btoa(s));
+            const thumb = withPassword ? null : await readThumbnailSvg();
+            const rewriteOpts = thumb ? { inPlace: true, thumbnailSvg: thumb } : { inPlace: true };
+            await deps.deliverSavedFile(b64, savedStem, exported.format, rewriteOpts).catch(() => null);
+            exported = { ...exported, bytes: reExport.bytes };
+          }
+        }
+      }
       if (editSeq !== startSeq) {
         tail += " · 저장하는 동안 편집이 있어 수정됨 상태를 유지합니다";
       } else {
         try {
-          await hwpHost.call("notifySaved");
+          await hwpHost.call("notifySaved", { fileName: savedName });
           setDirty(false);
           await store.remove(tabId).catch(() => null);
         } catch (err) {
@@ -573,6 +604,8 @@
       try {
         const gate = await passwordGate(options, wanted);
         if (gate.failure) return gate.failure;
+        const proposedName = baseName((options.baseName || "문서") + "." + wanted);
+        await refreshFileNameFields(proposedName);
         const exported = await exportForSave(wanted, gate.withPassword);
         if (!exported.bytes) return failure(exported.format, exported.error);
         const base64 = host.__EASYOFFICE_SHEET_UTILS__.bytesToBase64(exported.bytes, (s) => env.btoa(s));
@@ -582,7 +615,7 @@
         const delivery = await gate.deliver(base64, options.baseName, exported.format, thumbnailSvg ? { thumbnailSvg } : undefined);
         if (delivery?.cancelled) return failure(exported.format, "", true);
         if (!delivery?.ok) return failure(exported.format, delivery?.error || "파일 다운로드를 시작하지 못했습니다");
-        return await afterDelivery(delivery, exported, options.baseName, startSeq, gate.protectedDoc);
+        return await afterDelivery(delivery, exported, options.baseName, startSeq, gate.protectedDoc, proposedName, gate.withPassword);
       } catch (err) {
         return failure(wanted, describeError(err));
       } finally {
@@ -777,6 +810,97 @@
       return "pages=" + run.count + " bytes=" + result.bytes;
     }
 
+    function hasPdfMagic(data) {
+      if (!(data instanceof Uint8Array) || data.length < PDF_MAGIC.length) return false;
+      for (let i = 0; i < PDF_MAGIC.length; i += 1) {
+        if (data[i] !== PDF_MAGIC[i]) return false;
+      }
+      return true;
+    }
+
+    function base64ToUint8(b64) {
+      const bin = typeof env.atob === "function" ? env.atob(String(b64 || "")) : Buffer.from(String(b64 || ""), "base64").toString("binary");
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i);
+      return out;
+    }
+
+    // 파일 ▸ PDF 가져오기… (PD-403 · PD-477): converts PDF -> HWPX through EasyOffice's pure-Rust converter
+    // (no WASM pdf-import bloat or vulnerable dependencies) and loads the result into the Hangul editor.
+    async function importPdfFromBytes(fileName, rawBytes) {
+      const name = baseName(fileName) || "document.pdf";
+      const data = rawBytes instanceof Uint8Array ? rawBytes : new Uint8Array(rawBytes || []);
+      if (data.length === 0) {
+        feedback("PDF 가져오기 실패: 빈 파일입니다");
+        return { ok: false, error: "빈 파일입니다" };
+      }
+      if (data.length > MAX_IMPORT_PDF_BYTES) {
+        feedback("PDF 가져오기 실패: 10 MiB를 초과하는 PDF는 가져올 수 없습니다");
+        return { ok: false, error: "10 MiB 한도 초과" };
+      }
+      if (!hasPdfMagic(data)) {
+        feedback("PDF 가져오기 실패: 유효한 PDF 파일이 아닙니다");
+        return { ok: false, error: "유효한 PDF 파일이 아닙니다" };
+      }
+      if (busy) {
+        feedback("다른 문서를 불러오는 중입니다");
+        return { ok: false, error: "busy" };
+      }
+      busy = true;
+      try {
+        if (dirty && (await ask("discard-hwp-changes")) !== true) {
+          feedback("PDF 가져오기를 취소했습니다");
+          return { ok: false, cancelled: true };
+        }
+        feedback("PDF를 한글 문서로 변환하는 중입니다…");
+        const srcB64 = host.__EASYOFFICE_SHEET_UTILS__.bytesToBase64(data, (s) => env.btoa(s));
+        const res = await deps.invokeIpc("convert_document_format", JSON.stringify({
+          action: "convert",
+          sourceFormat: "pdf",
+          targetFormat: "hwpx",
+          fileName: name,
+          sourceBase64: srcB64,
+        }));
+        const outB64 = res?.convertedBase64;
+        if (typeof outB64 !== "string" || outB64.length === 0) {
+          throw new Error(res?.error || "PDF를 HWPX로 변환하지 못했습니다");
+        }
+        const hwpxBytes = base64ToUint8(outB64);
+        if (hwpxBytes.length === 0 || hwpxBytes.length > MAX_HWP_BYTES) {
+          throw new Error("변환된 한글 문서 크기가 허용 범위를 벗어납니다");
+        }
+        const editorErr = await ensureEditor();
+        if (editorErr) throw new Error(editorErr);
+        const targetName = (name.replace(/\.pdf$/i, "") || "PDF_문서") + ".hwpx";
+        await loadIntoEditor(targetName, hwpxBytes, "hwpx");
+        setDirty(true);
+        feedback("PDF 가져오기 완료: " + targetName);
+        return { ok: true, name: targetName, bytes: hwpxBytes.length };
+      } catch (err) {
+        const msg = describeError(err);
+        feedback("PDF 가져오기 실패: " + msg);
+        return { ok: false, error: msg };
+      } finally {
+        busy = false;
+      }
+    }
+
+    function importPdfPicker() {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = ".pdf,application/pdf";
+      input.addEventListener("change", () => {
+        const file = input.files?.[0];
+        if (!file) return;
+        if (typeof file.size === "number" && file.size > MAX_IMPORT_PDF_BYTES) {
+          feedback("PDF 가져오기 실패: 10 MiB를 초과하는 PDF는 가져올 수 없습니다");
+          return;
+        }
+        void file.arrayBuffer().then((buf) => importPdfFromBytes(file.name, new Uint8Array(buf)));
+      });
+      input.click();
+    }
+
     async function saveAs(format) {
       if (!hwpHost.isEmbedActive()) {
         feedback("이 저장 방식은 한글 편집기에서만 사용할 수 있습니다");
@@ -788,7 +912,7 @@
     }
 
     return {
-      openFromBytes, save, saveAs, exportPdf, smokePdf, restore, bindUi, getConverterSource, runAutosave,
+      openFromBytes, save, saveAs, importPdfFromBytes, importPdfPicker, exportPdf, smokePdf, restore, bindUi, getConverterSource, runAutosave,
       isDirty: () => dirty,
       getCurrent: () => (current ? { ...current } : null),
       getTabId: () => tabId,

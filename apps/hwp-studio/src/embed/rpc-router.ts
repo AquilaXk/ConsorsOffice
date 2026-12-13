@@ -91,6 +91,8 @@ export interface EmbedRpcHandlers {
   getHmlSaveState(): Promise<HmlSaveState>;
   exportHwpVerify(): Promise<unknown>;
   notifySaved(fileName?: string): Promise<EmbedNotifySavedResult>;
+  /** EasyOffice extension (refresh-filename-fields-v1): update `%pat $F` file-name code fields to `fileName`. */
+  refreshFileNameFields(fileName: string): Promise<{ changed: number }>;
   getDocumentState(): Promise<RhwpDocumentStateV1>;
   getSelectionContext(): Promise<RhwpSelectionContextV1>;
   applyTextCommand(command: RhwpApplyTextCommandV1): Promise<RhwpTextCommandReceiptV1>;
@@ -269,6 +271,13 @@ export async function routeEmbedRequest(
         ? params.fileName
         : undefined,
     );
+    case 'refreshFileNameFields': {
+      assertOnlyKeys(params, ['fileName'], 'refreshFileNameFields params');
+      if (typeof params.fileName !== 'string' || params.fileName.length === 0) {
+        throw new Error('fileName must be a non-empty string');
+      }
+      return handlers.refreshFileNameFields(params.fileName);
+    }
     case 'getDocumentState':
       assertEmptyParams(params, 'getDocumentState params');
       return handlers.getDocumentState();

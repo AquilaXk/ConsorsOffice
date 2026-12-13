@@ -22,7 +22,7 @@
     "hwp", "hwpx", "hwt", "hwtx",
     "xlsx", "xls", "ods", "csv", "tsv",
     "pptx", "ppt", "ppsx", "odp",
-    "pdf", "pages",
+    "pdf", "pages", "template",
   ];
   // What the workspace picker offers on top of the converter's: the edit packages of BASE and BOARD (PD-265).
   const PACKAGE_EXTENSIONS = ["eobase", "eoboard"];
@@ -971,7 +971,7 @@
     docx: "docx", dotx: "docx", doc: "docx", odt: "odt", rtf: "rtf", md: "md", markdown: "md", txt: "txt",
     hwpx: "hwpx", hwp: "hwp", hwt: "hwp", hwtx: "hwpx",
     xlsx: "xlsx", xls: "xls", ods: "ods", csv: "csv", tsv: "tsv",
-    pptx: "pptx", ppsx: "ppsx", ppt: "pptx", odp: "odp", pdf: "pdf",
+    pptx: "pptx", ppsx: "ppsx", ppt: "pptx", odp: "odp", pdf: "pdf", pages: "pages", template: "pages",
   });
 
   function inferFormatFromFileName(fileName) {

@@ -21,7 +21,8 @@
   const PROTOCOL_VERSION = 1;
   // `target-navigation-v1`: the editor refuses `focusTarget` (the Copilot's jump to a paragraph and its pointer) unless the client names it.
   const CAPABILITIES = [
-    "transferable-array-buffer", "document-state-v1", "document-change-events-v1", "notify-saved-v1", "target-navigation-v1",
+    "transferable-array-buffer", "document-state-v1", "document-change-events-v1", "notify-saved-v1",
+    "target-navigation-v1", "refresh-filename-fields-v1",
   ];
   const LONG_METHODS = new Set(["ready", "loadFile", "createBlankDocument", "exportHwp", "exportHwpx", "exportHwpProtected", "exportHwpxProtected", "verifyBytes", "verifyProtectedBytes"]);
   const SHORT_TIMEOUT_MS = 15000;
@@ -54,7 +55,7 @@
   const SHELL_TOOLBAR_LABELS_REASON = "shell_toolbar_labels";
   const SHELL_COPILOT_TOGGLE_REASON = "shell_copilot_toggle";
   const SHELL_COMMANDS = Object.freeze([
-    "new", "open", "recent", "recent-dialog", "save", "save-as", "export-pdf", "print-preview", "print", "close", "about",
+    "new", "open", "recent", "recent-dialog", "save", "save-as", "import-pdf", "export-pdf", "print-preview", "print", "close", "about",
     "theme-system", "theme-light", "theme-dark", "theme-toggle",
   ]);
   const SAVE_AS_FORMATS = Object.freeze(["hwp", "hwpx"]);

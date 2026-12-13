@@ -39,6 +39,8 @@ export const EMBED_CAPABILITIES = [
   'copilot-v1',
   // EasyOffice extension: getCaretRect RPC (the shell's Copilot pointer reads where the caret is, read only).
   'caret-rect-v1',
+  // EasyOffice extension: refreshFileNameFields RPC (updates `%pat $F` file-name codes on save / Save As, PD-477).
+  'refresh-filename-fields-v1',
 ] as const;
 
 export interface EmbedConnectAttempt {

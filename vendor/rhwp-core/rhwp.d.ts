@@ -903,6 +903,10 @@ export class HwpDocument {
      */
     getColumnDef(section_idx: number): string;
     /**
+     * 캐럿 문단에 적용 중인 다단 설정을 JSON으로 반환한다.
+     */
+    getColumnDefAt(section_idx: number, para_idx: number): string;
+    /**
      * 덧말·글자 겹침 하나의 값(겹칠 글자는 친 글 그대로).
      */
     getComposeControl(sec: number, para: number, ctrl_idx: number): string;
@@ -2659,6 +2663,11 @@ export class HwpDocument {
      */
     setColumnDef(section_idx: number, column_count: number, column_type: number, same_width: number, spacing_hu: number): string;
     /**
+     * 캐럿 문단이 속한 다단 설정 변경 (쪽 > 다단 설정).
+     * column_count: 1~8, column_type: 0=일반/1=배분/2=평행, same_width: 0/1, spacing_hu: 0~32767
+     */
+    setColumnDefAt(section_idx: number, para_idx: number, column_count: number, column_type: number, same_width: number, spacing_hu: number): string;
+    /**
      * 덧말·글자 겹침 하나를 고친다. 입력은 넣을 때와 같다.
      */
     setComposeControl(sec: number, para: number, ctrl_idx: number, json: string): string;
@@ -3336,6 +3345,7 @@ export interface InitOutput {
     readonly hwpdocument_getClickHereProps: (a: number, b: number) => [number, number];
     readonly hwpdocument_getClipboardText: (a: number) => [number, number];
     readonly hwpdocument_getColumnDef: (a: number, b: number) => [number, number, number, number];
+    readonly hwpdocument_getColumnDefAt: (a: number, b: number, c: number) => [number, number, number, number];
     readonly hwpdocument_getComposeControl: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly hwpdocument_getComposeControlByPath: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly hwpdocument_getComposeControlInFootnote: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
@@ -3680,6 +3690,7 @@ export interface InitOutput {
     readonly hwpdocument_setClipEnabled: (a: number, b: number) => void;
     readonly hwpdocument_setCodeFieldTexts: (a: number, b: number, c: number) => [number, number, number, number];
     readonly hwpdocument_setColumnDef: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
+    readonly hwpdocument_setColumnDefAt: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
     readonly hwpdocument_setComposeControl: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly hwpdocument_setComposeControlByPath: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
     readonly hwpdocument_setComposeControlInFootnote: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];

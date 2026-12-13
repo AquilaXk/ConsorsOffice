@@ -185,34 +185,48 @@
     return pageBorder || null;
   }
 
+  function backgroundForPage(pageColor, sectionSetups, secIdx) {
+    const entry = sectionSetups?.[secIdx];
+    if (entry?.backgroundColor) return entry.backgroundColor;
+    return pageColor || "";
+  }
+
   function renderSheetOverlays(editor, layer, plan) {
     if (!editor || !layer) return;
     const document = editor.ownerDocument || host.document;
     if (!document) return;
-    const { watermark, lineNumbers, gapPx, pageBorder, sectionSetups } = overlaySettings(editor);
+    const { watermark, lineNumbers, gapPx, pageBorder, sectionSetups, pageColor } = overlaySettings(editor);
     const lnByPage = lineNumbers && plan ? computeLineNumbers(plan, lineNumbers) : null;
     const sheets = Array.from(layer.children || []);
     const pageSecs = sectionSetups ? sectionIndicesByPage(plan, sheets.length) : null;
     for (let k = 0; k < sheets.length; k += 1) {
       const sheet = sheets[k];
       clearOverlays(sheet);
-      const border = pageSecs ? borderForPage(pageBorder, sectionSetups, pageSecs[k]) : pageBorder;
+      const secIdx = pageSecs ? pageSecs[k] : 0;
+      const bg = backgroundForPage(pageColor, sectionSetups, secIdx);
+      if (bg) sheet.style.backgroundColor = "#" + bg;
+      else sheet.style.backgroundColor = "";
+      const border = pageSecs ? borderForPage(pageBorder, sectionSetups, secIdx) : pageBorder;
       appendOverlaysToPage(document, sheet, watermark, lnByPage?.[k] || null, gapPx, border, plan?.geo);
     }
   }
 
   function renderPrintOverlays(document, editor, plan, pages) {
     if (!document || !editor || !Array.isArray(pages)) return;
-    const { watermark, lineNumbers, gapPx, pageBorder, sectionSetups } = overlaySettings(editor);
+    const { watermark, lineNumbers, gapPx, pageBorder, sectionSetups, pageColor: docPageColor } = overlaySettings(editor);
     const lnByPage = lineNumbers && plan ? computeLineNumbers(plan, lineNumbers) : null;
     const pageSecs = sectionSetups ? sectionIndicesByPage(plan, pages.length) : null;
     const hyp = editor.dataset?.eoHyphenation || "";
     const hypLimit = editor.style?.getPropertyValue?.("hyphenate-limit-lines") || "";
-    // 옵션 ▸ 표시 ▸ 인쇄 옵션 ▸ 배경색 및 이미지 인쇄: the printed page is a box outside the editor, so it gets the color itself.
-    const pageColor = host.__EASYOFFICE_DOC_OPTIONS__?.printBackground() ? overlaySettings(editor).pageColor : "";
+    const printBg = Boolean(host.__EASYOFFICE_DOC_OPTIONS__?.printBackground?.());
+    const isPages = editor.dataset?.eoDocFlavor === "pages";
     for (let k = 0; k < pages.length; k += 1) {
       const page = pages[k];
-      if (pageColor) page.style.backgroundColor = "#" + pageColor;
+      const secIdx = pageSecs ? pageSecs[k] : 0;
+      const secBg = sectionSetups?.[secIdx]?.backgroundColor || "";
+      // Pages section background shows on thumbnails/print; document-wide page color follows 옵션 ▸ 표시 ▸ 배경색 및 이미지 인쇄.
+      const color = (isPages && secBg) ? secBg : (printBg ? backgroundForPage(docPageColor, sectionSetups, secIdx) : "");
+      if (color) page.style.backgroundColor = "#" + color;
       if (hyp) {
         page.dataset.eoHyphenation = hyp;
         if (hypLimit) {
@@ -221,13 +235,15 @@
         }
       }
       clearOverlays(page);
-      const border = pageSecs ? borderForPage(pageBorder, sectionSetups, pageSecs[k]) : pageBorder;
+      const border = pageSecs ? borderForPage(pageBorder, sectionSetups, secIdx) : pageBorder;
       appendOverlaysToPage(document, page, watermark, lnByPage?.[k] || null, gapPx, border, plan?.geo);
     }
   }
 
   host.__EASYOFFICE_DOC_PAGE_OVERLAYS__ = {
     computeLineNumbers,
+    sectionIndicesByPage,
+    backgroundForPage,
     renderSheetOverlays,
     renderPrintOverlays,
     WM_CLASS,

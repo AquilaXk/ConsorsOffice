@@ -115,6 +115,7 @@ const FILE_HWP: MenuSpec = menu(
         "file:save",
         "file:save-as",
         "file:save-as-hwpx",
+        "file:hwp-import-pdf",
         "file:export-pdf",
         S,
         "file:page-setup",

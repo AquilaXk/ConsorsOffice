@@ -466,7 +466,7 @@ impl DocumentFormat {
             "hwpx" => Some(Self::Hwpx),
             "hwtx" => Some(Self::Hwtx),
             "pdf" => Some(Self::Pdf),
-            "pages" => Some(Self::Pages),
+            "pages" | "template" => Some(Self::Pages),
             "odt" => Some(Self::Odt),
             "ods" => Some(Self::Ods),
             "odp" => Some(Self::Odp),

@@ -830,9 +830,9 @@ pub async fn open_document_window(
 
 /// Extensions shown in the native file-open dialog (must match `WindowKind::for_extension`).
 pub(crate) const OPEN_DIALOG_EXTENSIONS: &[&str] = &[
-    "docx", "dotx", "doc", "odt", "rtf", "md", "markdown", "txt", "pages", "hwp", "hwpx", "hwt",
-    "hwtx", "xlsx", "xls", "ods", "csv", "tsv", "pptx", "ppt", "ppsx", "odp", "eobase", "eoboard",
-    "pdf",
+    "docx", "dotx", "doc", "odt", "rtf", "md", "markdown", "txt", "pages", "template", "hwp",
+    "hwpx", "hwt", "hwtx", "xlsx", "xls", "ods", "csv", "tsv", "pptx", "ppt", "ppsx", "odp",
+    "eobase", "eoboard", "pdf",
 ];
 
 /// Shows the native open dialog, reads the chosen file in Rust and opens it in a new window. The

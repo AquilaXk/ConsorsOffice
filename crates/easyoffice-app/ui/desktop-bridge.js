@@ -26,6 +26,14 @@
   // a read quotes the revision of the list and a file number, and gets the font file as an ArrayBuffer.
   // `styles` answers the variants (가는체, 폭좁은체, ...) of one font's family for the Pages style popup (PD-368): names and numbers.
   const SYSTEM_FONT_COMMANDS = Object.freeze({ list: "list_system_fonts", read: "read_system_font", styles: "list_font_styles" });
+  // Local user template library ("나의 템플릿", PD-453 · PD-477): stored under app data dir in Rust,
+  // addressed only by opaque 16-hex id; no filesystem path crosses the bridge.
+  const USER_TEMPLATE_COMMANDS = Object.freeze({
+    save: "save_user_template",
+    list: "list_user_templates",
+    read: "read_user_template",
+    remove: "delete_user_template",
+  });
   // Update notice (PD-103): the shell checks for a newer release and installs it (signed package);
   // the page only reads the state, switches the check on or off and asks the shell to start the
   // install or to open the release page (it passes no address and no package).
@@ -234,6 +242,13 @@
     read: (revision, file) => callShell(SYSTEM_FONT_COMMANDS.read, { revision: String(revision), file }),
     styles: (name) => callShell(SYSTEM_FONT_COMMANDS.styles, { name: String(name) }),
   });
+  const userTemplates = Object.freeze({
+    save: (name, format, base64) =>
+      callShell(USER_TEMPLATE_COMMANDS.save, { name: String(name), format: String(format), base64: String(base64) }),
+    list: () => callShell(USER_TEMPLATE_COMMANDS.list, {}),
+    read: (id) => callShell(USER_TEMPLATE_COMMANDS.read, { id: String(id) }),
+    remove: (id) => callShell(USER_TEMPLATE_COMMANDS.remove, { id: String(id) }),
+  });
   const getUpdateNotice = () => callShell(UPDATE_COMMANDS.get, {});
   const setUpdateCheck = (enabled) => callShell(UPDATE_COMMANDS.set, { enabled: Boolean(enabled) });
   const openReleasePage = () => callShell(UPDATE_COMMANDS.open, {});
@@ -259,5 +274,5 @@
     return callShell(command, args || {});
   }
 
-  host.__EASYOFFICE_DESKTOP_BRIDGE__ = { isAvailable, canStream, invokeIpc, saveFile, pdfExport, pdfEdit, systemFonts, getUpdateNotice, setUpdateCheck, openReleasePage, installUpdate, openLink, describeShellError, windowCommand, confirm, CONFIRM_BROWSER_TEXT, WINDOW_COMMANDS };
+  host.__EASYOFFICE_DESKTOP_BRIDGE__ = { isAvailable, canStream, invokeIpc, saveFile, pdfExport, pdfEdit, systemFonts, userTemplates, getUpdateNotice, setUpdateCheck, openReleasePage, installUpdate, openLink, describeShellError, windowCommand, confirm, CONFIRM_BROWSER_TEXT, WINDOW_COMMANDS };
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

@@ -1,0 +1,225 @@
+// Hangul editor parity enhancements (PD-403 · PD-452 · PD-461 · PD-477):
+// 1. Caret-scoped `다단 설정` (`getColumnDefAt` / `setColumnDefAt` in vendored rhwp WASM, HWP/HWPX roundtrip + hostile bounds)
+// 2. `파일 이름 넣기` (`%pat $F`) save / Save As refresh hook (`refreshFileNameFields` + `hwp-session.js` delivery & in-place rewrite)
+// 3. `파일 ▸ PDF 가져오기…` (`hwp-session.js` `importPdfFromBytes`: magic/size bounds + pure-Rust `pdf -> hwpx` + editor load)
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { stripTypeScriptTypes } from "node:module";
+import { readText } from "./test-support/read-text.mjs";
+import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+async function loadTs(rel) {
+  const file = path.join(REPO, rel);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "eo-pd477-"));
+  const out = path.join(dir, path.basename(rel).replace(/\.ts$/, ".mjs"));
+  const resolved = readText(file).replace(/from\s+['"](\.\.?\/[^'"]+\.ts)['"]/g, (_, spec) => `from ${JSON.stringify(pathToFileURL(path.resolve(path.dirname(file), spec)).href)}`);
+  fs.writeFileSync(out, stripTypeScriptTypes(resolved));
+  return import(pathToFileURL(out).href);
+}
+
+async function loadEngine() {
+  globalThis.measureTextWidth = (_font, text) => text.length * 10;
+  const mod = await import(pathToFileURL(path.join(REPO, "vendor/rhwp-core/rhwp.js")).href);
+  mod.initSync({ module: fs.readFileSync(path.join(REPO, "vendor/rhwp-core/rhwp_bg.wasm")) });
+  return mod;
+}
+
+function makeDoc(engine, texts) {
+  const doc = engine.HwpDocument.createEmpty();
+  doc.createBlankDocument();
+  texts.forEach((text, i) => {
+    doc.insertText(0, i, 0, text);
+    if (i + 1 < texts.length) doc.splitParagraph(0, i, [...text].length);
+  });
+  return doc;
+}
+
+test("setColumnDefAt updates only the caret's column definition across HWP and HWPX roundtrip and refuses invalid args", async () => {
+  const engine = await loadEngine();
+  const doc = makeDoc(engine, ["첫 구역 한 단 본문", "둘째 단 정의 시작", "둘째 단 정의 이어짐"]);
+  const brk = JSON.parse(doc.insertColumnDefBreak(0, 1, 0));
+  assert.equal(brk.ok, true);
+  assert.equal(brk.para, 1);
+
+  // Set caret at paragraph 2 (governed by paragraph 1's ColumnDef) to 3 columns, 배분(1), 6mm(1701 HU).
+  const setRes = JSON.parse(doc.setColumnDefAt(0, 2, 3, 1, 1, 1701));
+  assert.equal(setRes.ok, true);
+  assert.equal(setRes.defPara, 1);
+
+  const def0 = JSON.parse(doc.getColumnDefAt(0, 0));
+  const def2 = JSON.parse(doc.getColumnDefAt(0, 2));
+  assert.equal(def0.columnCount, 1, "first column definition remains 1 column");
+  assert.equal(def2.columnCount, 3, "second column definition updated to 3 columns");
+  assert.equal(def2.columnType, 1);
+  assert.equal(def2.spacing, 1701);
+
+  // Hostile arguments fail closed without modifying the document.
+  assert.throws(() => doc.setColumnDefAt(0, 2, 0, 0, 1, 2268));
+  assert.throws(() => doc.setColumnDefAt(0, 2, 9, 0, 1, 2268));
+  assert.throws(() => doc.setColumnDefAt(0, 2, 2, 3, 1, 2268));
+  assert.throws(() => doc.setColumnDefAt(0, 2, 2, 0, 1, -10));
+  assert.throws(() => doc.setColumnDefAt(0, 99, 2, 0, 1, 2268));
+  assert.throws(() => doc.getColumnDefAt(9, 0));
+  assert.equal(JSON.parse(doc.getColumnDefAt(0, 2)).columnCount, 3);
+
+  // Roundtrip both HWP 5.0 OLE2 and HWPX.
+  for (const [label, bytes] of [["hwp", doc.exportHwp()], ["hwpx", doc.exportHwpx()]]) {
+    const reopened = new engine.HwpDocument(bytes);
+    const r0 = JSON.parse(reopened.getColumnDefAt(0, 0));
+    const r2 = JSON.parse(reopened.getColumnDefAt(0, 2));
+    assert.equal(r0.columnCount, 1, `${label}: paragraph 0 stays 1 column`);
+    assert.equal(r2.columnCount, 3, `${label}: paragraph 2 keeps 3 columns`);
+    assert.equal(r2.columnType, 1, `${label}: paragraph 2 keeps column type`);
+    reopened.free();
+  }
+  doc.free();
+});
+
+test("refreshFileNameFields updates only %pat $F fields and refuses hostile filenames", async () => {
+  const engine = await loadEngine();
+  const { refreshFileNameFields } = await loadTs("apps/hwp-studio/src/command/date-time-model.ts");
+  const doc = makeDoc(engine, ["앞 "]);
+  const fnRes = JSON.parse(doc.insertFileNameField(0, 0, 2, false, "초안.hwp"));
+  assert.equal(fnRes.ok, true);
+  const dtRes = JSON.parse(doc.insertDateField(0, 0, fnRes.charOffset, "yyyy-MM-dd", "2026-01-01"));
+  assert.equal(dtRes.ok, true);
+
+  assert.equal(refreshFileNameFields(doc, ""), 0);
+  assert.equal(refreshFileNameFields(doc, "bad\u0007.hwp"), 0);
+  assert.equal(refreshFileNameFields(doc, "a".repeat(257)), 0);
+
+  const changed = refreshFileNameFields(doc, "최종본.hwp");
+  assert.equal(changed, 1);
+  const fields = JSON.parse(doc.getFieldList());
+  const pathField = fields.find((f) => f.fieldType === "path" && f.command === "$F");
+  const dateField = fields.find((f) => f.fieldType === "date");
+  assert.equal(pathField.value, "최종본.hwp");
+  assert.equal(dateField.value, "2026-01-01", "date field untouched by filename save refresh");
+
+  // Re-running with the same name is a no-op.
+  assert.equal(refreshFileNameFields(doc, "최종본.hwp"), 0);
+  doc.free();
+});
+
+test("hwp-session save hook refreshes %pat $F on Save As rename and rewrites tracked file once", async () => {
+  const h = await createWorkspaceHarness({ search: "?module=HWP&win=w-hwp-pd477" });
+  await flushAsyncTurns(6);
+  const calls = [];
+  const deliveries = [];
+  const fakeHost = {
+    getStatus: () => "ready",
+    isEmbedActive: () => true,
+    getCapabilities: () => ["save-protection-v1", "verify-bytes-v1", "refresh-filename-fields-v1"],
+    onChange: () => () => {},
+    onStatus: () => () => {},
+    exportBytes: async () => new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 1, 2, 3, 4]),
+    call: async (method, params) => {
+      calls.push([method, params]);
+      if (method === "getSaveProtection") return { passwordProtected: false, passwordSet: false };
+      if (method === "verifyBytes") return { ok: true, pageCount: 1, format: "hwp" };
+      if (method === "refreshFileNameFields") {
+        return { changed: params.fileName === "새이름.hwp" ? 1 : 0 };
+      }
+      if (method === "notifySaved") return { ok: true, wasDirty: true };
+      return {};
+    },
+  };
+  const session = h.host.__EASYOFFICE_CREATE_HWP_SESSION__({
+    document: h.document,
+    hwpHost: fakeHost,
+    env: h.host,
+    invokeIpc: async () => ({}),
+    getActiveModule: () => "HWP",
+    confirm: async () => true,
+    activateHwp: async () => {},
+    deliverSavedFile: async (base64, baseName, ext, opts) => {
+      deliveries.push({ baseName, ext, opts });
+      return { ok: true, name: "새이름.hwp", bytes: base64.length };
+    },
+    canRewriteSavedFile: () => true,
+    resolveBaseName: () => "초안",
+    getDocumentId: () => "w-hwp-pd477",
+    setDocumentName: () => {},
+  });
+
+  const result = await session.saveAs("hwp");
+  assert.equal(result.ok, true);
+  assert.deepEqual(
+    calls.filter(([m]) => m === "refreshFileNameFields"),
+    [
+      ["refreshFileNameFields", { fileName: "초안.hwp" }],
+      ["refreshFileNameFields", { fileName: "새이름.hwp" }],
+    ],
+  );
+  assert.deepEqual(
+    calls.filter(([m]) => m === "notifySaved"),
+    [["notifySaved", { fileName: "새이름.hwp" }]],
+  );
+  assert.equal(deliveries.length, 2, "initial Save As delivery + one in-place rewrite with updated %pat $F bytes");
+  assert.equal(deliveries[1].opts?.inPlace, true);
+});
+
+test("hwp-session importPdfFromBytes validates PDF magic/bounds, converts pdf->hwpx, and loads into Hangul editor", async () => {
+  const h = await createWorkspaceHarness({ search: "?module=HWP&win=w-hwp-pdf" });
+  await flushAsyncTurns(6);
+  const loaded = [];
+  const ipcCalls = [];
+  const fakeHost = {
+    getStatus: () => "ready",
+    isEmbedActive: () => true,
+    whenSettled: async () => "ready",
+    getCapabilities: () => ["save-protection-v1", "verify-bytes-v1"],
+    onChange: () => () => {},
+    onStatus: () => () => {},
+    call: async (method, params) => {
+      if (method === "loadFile") loaded.push({ fileName: params.fileName, bytes: new Uint8Array(params.data).length });
+      return { pageCount: 1 };
+    },
+  };
+  let tabTitle = "";
+  const session = h.host.__EASYOFFICE_CREATE_HWP_SESSION__({
+    document: h.document,
+    hwpHost: fakeHost,
+    env: h.host,
+    invokeIpc: async (cmd, payload) => {
+      ipcCalls.push([cmd, JSON.parse(payload)]);
+      return { convertedBase64: Buffer.from("PK\x03\x04fake-hwpx").toString("base64") };
+    },
+    getActiveModule: () => "HWP",
+    confirm: async () => true,
+    activateHwp: async () => {},
+    deliverSavedFile: async () => ({ ok: true, name: "x.hwpx" }),
+    resolveBaseName: () => "x",
+    getDocumentId: () => "w-hwp-pdf",
+    setDocumentName: (n) => { tabTitle = n; },
+  });
+
+  // Hostile inputs fail closed without invoking IPC or loadFile.
+  const emptyRes = await session.importPdfFromBytes("empty.pdf", new Uint8Array(0));
+  assert.equal(emptyRes.ok, false);
+  const badMagic = await session.importPdfFromBytes("spoof.pdf", new TextEncoder().encode("not a pdf"));
+  assert.equal(badMagic.ok, false);
+  const tooLarge = await session.importPdfFromBytes("huge.pdf", new Uint8Array(10 * 1024 * 1024 + 1));
+  assert.equal(tooLarge.ok, false);
+  assert.equal(ipcCalls.length, 0);
+  assert.equal(loaded.length, 0);
+
+  // Valid PDF converts pdf -> hwpx and loads into the embedded editor.
+  const validPdf = new TextEncoder().encode("%PDF-1.4\n1 0 obj<<>>endobj\n%%EOF\n");
+  const okRes = await session.importPdfFromBytes("안내문.pdf", validPdf);
+  assert.equal(okRes.ok, true);
+  assert.equal(okRes.name, "안내문.hwpx");
+  assert.equal(tabTitle, "안내문.hwpx");
+  assert.equal(session.isDirty(), true);
+  assert.equal(ipcCalls.length, 1);
+  assert.equal(ipcCalls[0][0], "convert_document_format");
+  assert.equal(ipcCalls[0][1].sourceFormat, "pdf");
+  assert.equal(ipcCalls[0][1].targetFormat, "hwpx");
+  assert.deepEqual(loaded, [{ fileName: "안내문.hwpx", bytes: 13 }]);
+});

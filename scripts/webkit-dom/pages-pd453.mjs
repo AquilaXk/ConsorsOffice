@@ -130,7 +130,7 @@ export const pagesPd453Steps = [
     assert.ok(small.ms < 5000 && large.ms < 60000, `the column opens in time (${small.ms} ms, ${large.ms} ms)`);
   }],
 
-  ["Pages 템플릿으로 별도 저장 writes the whole document as a .dotx the engine reads back with its formats", async (page) => {
+  ["Pages 템플릿으로 별도 저장 writes the whole document as a .template the engine reads back with its formats", async (page) => {
     await asPagesWindow(page);
     await page.evaluate(() => {
       const editor = document.getElementById("doc-editor");
@@ -153,9 +153,9 @@ export const pagesPd453Steps = [
     });
     await menu(page, "pages-template-save");
     await page.waitForSelector("#pages-template-dialog[open]");
-    await page.fill("#pages-template-name", "../WebKit 표본.dotx");
+    await page.fill("#pages-template-name", "../WebKit 표본.template");
     const [download] = await Promise.all([page.waitForEvent("download", { timeout: 20000 }), page.click("#btn-pages-template-file")]);
-    assert.equal(download.suggestedFilename().normalize("NFC"), "WebKit 표본.dotx", "the name is cleaned and the extension is not doubled");
+    assert.equal(download.suggestedFilename().normalize("NFC"), "WebKit 표본.template", "the name is cleaned and the extension is not doubled");
     const bytes = await (async () => {
       const stream = await download.createReadStream();
       const chunks = [];
@@ -167,7 +167,7 @@ export const pagesPd453Steps = [
       const response = await fetch("/api/ipc", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-EasyOffice-Ipc": "1" },
-        body: JSON.stringify({ command: "convert_document_format", payload: JSON.stringify({ action: "decode", fileName: "x.dotx", sourceBase64: b64 }) }),
+        body: JSON.stringify({ command: "convert_document_format", payload: JSON.stringify({ action: "decode", fileName: "x.template", sourceBase64: b64 }) }),
       });
       if (!response.ok) throw new Error("ipc " + response.status + " " + (await response.text()));
       return JSON.stringify(await response.json());

@@ -18,6 +18,15 @@
   const SAFE_HEX = /^#?([0-9a-f]{6})$/i;
   const FORMAT_KEYS = new Set(["op", "type", "kind", "sheet", "range", "bold", "italic", "underline", "fill", "color", "numFmt"]);
   const CHART_TYPES = new Set(["column", "bar", "line", "pie", "scatter", "doughnut", "radar", "bubble", "stock", "combo"]);
+  const CF_CELL_OPS = new Set(["between", "notBetween", "equal", "notEqual", "greaterThan", "greaterThanOrEqual", "lessThan", "lessThanOrEqual"]);
+  const CF_PRESETS = new Set([
+    "cellIs", "greaterThan", "lessThan", "between", "equal", "notEqual", "greaterThanOrEqual", "lessThanOrEqual", "notBetween",
+    "textContains", "containsText", "top10", "aboveAverage", "belowAverage", "duplicateValues", "expression",
+    "dataBar", "colorScale", "iconSet",
+  ]);
+  const PIVOT_AGGS = new Set(["sum", "average", "count", "min", "max"]);
+  const MAX_CF_CELLS = 500;
+  const MAX_FILTER_QUERY_CHARS = 255;
   const BOLD = /^(600|700|bold)$/;
   const opKind = (op) => String(op?.op || op?.type || op?.kind || "").trim();
 
@@ -96,10 +105,79 @@
       return range && CHART_TYPES.has(chartType) ? 2 : 0;
     }
 
-    function sortSupport(op) {
-      if (!sameSheet(op) || String(op.action || "").trim() !== "sort") return 0;
+    function sortFilterSupport(op) {
+      if (!sameSheet(op)) return 0;
+      const sheetName = getActiveSheetName();
+      if (host.__EASYOFFICE_SHEET_PROTECT__?.isOn?.(sheetName)) return 0;
+      const action = String(op.action || "").trim();
+      if (action === "clear_filter") {
+        return host.__EASYOFFICE_SHEET_LAYOUT__?.filterOf?.(sheetName) ? 2 : 0;
+      }
       const range = nameApi()?.parseAddress(String(op.range || "").trim().toUpperCase().replace(/^[^!]+!/, ""));
-      return range && range.r2 > range.r1 ? 2 : 0;
+      if (!range || range.r2 <= range.r1) return 0;
+      if (action === "sort") return 2;
+      if (action === "filter") {
+        const q = op.query === undefined || op.query === null ? "" : String(op.query);
+        if (q.length > MAX_FILTER_QUERY_CHARS || /[\u0000-\u001f\u007f]/.test(q)) return 0;
+        return q.trim() ? 4 : 2;
+      }
+      return 0;
+    }
+
+    function condFormatSupport(op) {
+      if (!sameSheet(op)) return 0;
+      const sheetName = getActiveSheetName();
+      if (host.__EASYOFFICE_SHEET_PROTECT__?.isOn?.(sheetName)) return 0;
+      const raw = String(op.range || "").trim().toUpperCase().replace(/^[^!]+!/, "");
+      const range = nameApi()?.parseAddress(raw);
+      if (!range || (range.r2 - range.r1 + 1) * (range.c2 - range.c1 + 1) > MAX_CF_CELLS) return 0;
+      const preset = String(op.preset || op.ruleType || "cellIs").trim();
+      if (!CF_PRESETS.has(preset)) return 0;
+      if (op.fill !== undefined && !normalizeHex(op.fill)) return 0;
+      if (op.color !== undefined && !normalizeHex(op.color)) return 0;
+      return 3;
+    }
+
+    function resolvePivotColumns(op, range) {
+      const { refOf } = refs();
+      const snap = store();
+      const colCount = range.c2 - range.c1 + 1;
+      const headers = [];
+      for (let i = 0; i < colCount; i += 1) {
+        headers.push(String(snap[refOf(range.r1, range.c1 + i)]?.value ?? "").trim());
+      }
+      const findCol = (spec) => {
+        if (spec === undefined || spec === null || spec === "") return null;
+        if (typeof spec === "number" && Number.isInteger(spec) && spec >= 0 && spec < colCount) return spec;
+        const text = String(spec).trim();
+        if (/^\d+$/.test(text)) {
+          const n = Number(text);
+          if (n >= 0 && n < colCount) return n;
+        }
+        const idx = headers.findIndex((h) => h.toLowerCase() === text.toLowerCase());
+        return idx >= 0 ? idx : null;
+      };
+      const rowSpec = Array.isArray(op.rowFields) ? op.rowFields[0] : (op.rowField ?? 0);
+      const colSpec = Array.isArray(op.colFields) ? op.colFields[0] : op.colField;
+      const valSpec = Array.isArray(op.valueFields) ? op.valueFields[0] : (op.valueField ?? (colCount > 1 ? 1 : 0));
+      const rowIdx = findCol(rowSpec);
+      const colIdx = colSpec !== undefined && colSpec !== null && colSpec !== "" ? findCol(colSpec) : null;
+      const valIdx = findCol(valSpec);
+      if (rowIdx === null || valIdx === null) return null;
+      if (colSpec !== undefined && colSpec !== null && colSpec !== "" && colIdx === null) return null;
+      return { rowIdx, colIdx, valIdx };
+    }
+
+    function pivotSupport(op) {
+      if (!sameSheet(op) || op.destSheet || op.destCell) return 0;
+      const sheetName = getActiveSheetName();
+      if (host.__EASYOFFICE_SHEET_PROTECT__?.isOn?.(sheetName)) return 0;
+      const raw = String(op.sourceRange ?? op.range ?? "").trim().toUpperCase().replace(/^[^!]+!/, "");
+      const range = nameApi()?.parseAddress(raw);
+      if (!range || range.r2 <= range.r1) return 0;
+      const agg = String(op.agg || "sum").trim().toLowerCase();
+      if (!PIVOT_AGGS.has(agg)) return 0;
+      return resolvePivotColumns(op, range) ? 3 : 0;
     }
 
     function structureSupport(op) {
@@ -115,7 +193,9 @@
       if (kind === "sheet.write") return writeSupport(op);
       if (kind === "sheet.format") return formatSupport(op);
       if (kind === "sheet.chart") return chartSupport(op);
-      if (kind === "sheet.sort_filter") return sortSupport(op);
+      if (kind === "sheet.cond_format") return condFormatSupport(op);
+      if (kind === "sheet.pivot") return pivotSupport(op);
+      if (kind === "sheet.sort_filter") return sortFilterSupport(op);
       return kind === "sheet.structure" ? structureSupport(op) : 0;
     }
 
@@ -371,12 +451,230 @@
       };
     }
 
+    function planCondFormat(op) {
+      const raw = String(op.range || "").trim().toUpperCase().replace(/^[^!]+!/, "");
+      const range = nameApi().parseAddress(raw);
+      const { first, last, steps } = selectRangeSteps(range);
+      const rangeLabel = first === last ? first : `${first}:${last}`;
+      const sheetName = getActiveSheetName();
+      const beforeCount = host.__EASYOFFICE_SHEET_RULES__?.get?.(sheetName)?.cf?.length || 0;
+      const preset = String(op.preset || op.ruleType || "cellIs").trim();
+      const val1 = op.value1 ?? op.formula1 ?? op.value;
+      const val2 = op.value2 ?? op.formula2;
+      const bg = op.fill ? normalizeHex(op.fill) : "#ffc7ce";
+      const fg = op.color ? normalizeHex(op.color) : "#9c0006";
+      const dataMenu = () => document.querySelector('[data-menu="data"] > .menu-title');
+      const cfItem = () => document.querySelector('[data-menu="data"] [data-studio-menu-cmd="sheet-mod-condfmt"]');
+      steps.push(
+        { act: "click", label: "데이터 메뉴", mark: false, find: dataMenu, expect: () => (cfItem()?.getBoundingClientRect().height || 0) > 0 },
+        { act: "click", label: "조건부 서식", mark: false, find: cfItem, expect: () => document.getElementById("sheet-cf-dialog")?.open === true },
+        { act: "click", label: "새 규칙", mark: false, find: () => document.getElementById("btn-sheet-cf-new") },
+        { act: "setValue", label: "적용 범위", mark: false, find: () => document.getElementById("sheet-cf-range"), value: rangeLabel },
+      );
+
+      let needsStyle = true;
+      if (preset === "dataBar") {
+        needsStyle = false;
+        steps.push({ act: "setValue", label: "규칙 종류 (데이터 막대)", mark: false, find: () => document.getElementById("sheet-cf-type-select"), value: "bar" });
+        if (op.fill) steps.push({ act: "setValue", label: "막대 색", mark: false, find: () => document.getElementById("sheet-cf-bar-pos"), value: bg });
+      } else if (preset === "colorScale") {
+        needsStyle = false;
+        steps.push({ act: "setValue", label: "규칙 종류 (색조)", mark: false, find: () => document.getElementById("sheet-cf-type-select"), value: "scale" });
+      } else if (preset === "iconSet") {
+        needsStyle = false;
+        steps.push({ act: "setValue", label: "규칙 종류 (아이콘 집합)", mark: false, find: () => document.getElementById("sheet-cf-type-select"), value: "icons" });
+      } else if (preset === "textContains" || preset === "containsText") {
+        steps.push(
+          { act: "setValue", label: "규칙 종류 (텍스트)", mark: false, find: () => document.getElementById("sheet-cf-type-select"), value: "text" },
+          { act: "setValue", label: "텍스트 조건", mark: false, find: () => document.getElementById("sheet-cf-textop-select"), value: "contains" },
+          { act: "setValue", label: "찾을 텍스트", mark: false, find: () => document.getElementById("sheet-cf-text"), value: String(val1 ?? "") },
+        );
+      } else if (preset === "top10") {
+        const n = Math.max(1, Math.min(1000, Number.parseInt(String(val1 || "10"), 10) || 10));
+        steps.push(
+          { act: "setValue", label: "규칙 종류 (상위/하위)", mark: false, find: () => document.getElementById("sheet-cf-type-select"), value: "top" },
+          { act: "setValue", label: "순위 방향", mark: false, find: () => document.getElementById("sheet-cf-top-select"), value: "top" },
+          { act: "setValue", label: "순위 개수", mark: false, find: () => document.getElementById("sheet-cf-n"), value: String(n) },
+          { act: "setValue", label: "백분율 해제", mark: false, find: () => document.getElementById("sheet-cf-percent"), checked: false },
+        );
+      } else if (preset === "aboveAverage" || preset === "belowAverage") {
+        const avgMode = preset === "belowAverage" || op.operator === "below" ? "below" : "above";
+        steps.push(
+          { act: "setValue", label: "규칙 종류 (평균)", mark: false, find: () => document.getElementById("sheet-cf-type-select"), value: "average" },
+          { act: "setValue", label: "평균 비교", mark: false, find: () => document.getElementById("sheet-cf-avg-select"), value: avgMode },
+          { act: "setValue", label: "표준편차", mark: false, find: () => document.getElementById("sheet-cf-std"), value: "0" },
+        );
+      } else if (preset === "duplicateValues") {
+        steps.push(
+          { act: "setValue", label: "규칙 종류 (중복 값)", mark: false, find: () => document.getElementById("sheet-cf-type-select"), value: "dup" },
+          { act: "setValue", label: "중복 선택", mark: false, find: () => document.getElementById("sheet-cf-dup-select"), value: "dup" },
+        );
+      } else if (preset === "expression") {
+        steps.push(
+          { act: "setValue", label: "규칙 종류 (수식)", mark: false, find: () => document.getElementById("sheet-cf-type-select"), value: "expr" },
+          { act: "setValue", label: "수식", mark: false, find: () => document.getElementById("sheet-cf-formula"), value: String(val1 || "=TRUE") },
+        );
+      } else {
+        const cmp = CF_CELL_OPS.has(preset) ? preset : (CF_CELL_OPS.has(String(op.operator || "")) ? String(op.operator) : "greaterThan");
+        steps.push(
+          { act: "setValue", label: "규칙 종류 (셀 값)", mark: false, find: () => document.getElementById("sheet-cf-type-select"), value: "cellIs" },
+          { act: "setValue", label: "조건", mark: false, find: () => document.getElementById("sheet-cf-cmp-select"), value: cmp },
+          { act: "setValue", label: "비교 값", mark: false, find: () => document.getElementById("sheet-cf-a"), value: String(val1 ?? "0") },
+        );
+        if (cmp === "between" || cmp === "notBetween") {
+          steps.push({ act: "setValue", label: "끝 값", mark: false, find: () => document.getElementById("sheet-cf-b"), value: String(val2 ?? "") });
+        }
+      }
+
+      if (needsStyle) {
+        steps.push(
+          { act: "setValue", label: "채우기 사용", mark: false, find: () => document.getElementById("sheet-cf-bg-on"), checked: true },
+          { act: "setValue", label: "배경 색", mark: false, find: () => document.getElementById("sheet-cf-bg"), value: bg },
+          { act: "setValue", label: "글꼴 색 사용", mark: false, find: () => document.getElementById("sheet-cf-fg-on"), checked: true },
+          { act: "setValue", label: "글자 색", mark: false, find: () => document.getElementById("sheet-cf-fg"), value: fg },
+        );
+      }
+
+      steps.push(
+        {
+          act: "click",
+          label: "조건부 서식 적용",
+          mark: false,
+          find: () => document.getElementById("btn-sheet-cf-apply"),
+          expect: () => (host.__EASYOFFICE_SHEET_RULES__?.get?.(sheetName)?.cf?.length || 0) > beforeCount,
+        },
+        {
+          act: "click",
+          label: "조건부 서식 닫기",
+          mark: false,
+          find: () => document.querySelector("#sheet-cf-dialog .dialog-footer [data-dialog-close]") || document.querySelector("#sheet-cf-dialog [data-dialog-close]"),
+          expect: () => document.getElementById("sheet-cf-dialog")?.open === false,
+        },
+      );
+      return { steps, locations: [{ module: "SHEET", label: `조건부 서식 ${rangeLabel}`, sheet: sheetName, range: rangeLabel }] };
+    }
+
+    function planPivot(op) {
+      const raw = String(op.sourceRange ?? op.range ?? "").trim().toUpperCase().replace(/^[^!]+!/, "");
+      const range = nameApi().parseAddress(raw);
+      const cols = resolvePivotColumns(op, range);
+      if (!cols) return null;
+      const { first, last, steps } = selectRangeSteps(range);
+      const rangeLabel = first === last ? first : `${first}:${last}`;
+      const agg = String(op.agg || "sum").trim().toLowerCase();
+      const sheetBefore = getActiveSheetName();
+      const dataMenu = () => document.querySelector('[data-menu="data"] > .menu-title');
+      const pivotItem = () => document.querySelector('[data-menu="data"] [data-studio-menu-cmd="sheet-mod-pivot"]');
+      steps.push(
+        { act: "click", label: "데이터 메뉴", mark: false, find: dataMenu, expect: () => (pivotItem()?.getBoundingClientRect().height || 0) > 0 },
+        { act: "click", label: "피벗 테이블", mark: false, find: pivotItem, expect: () => document.getElementById("sheet-pivot-dialog")?.open === true },
+        { act: "setValue", label: "데이터 범위", mark: false, find: () => document.getElementById("sheet-pivot-range"), value: rangeLabel },
+        { act: "setValue", label: "첫 행은 머리글", mark: false, find: () => document.getElementById("sheet-pivot-header"), checked: true },
+        { act: "setValue", label: "행 필드", mark: false, find: () => document.getElementById("sheet-pivot-row-select"), value: String(cols.rowIdx) },
+        { act: "setValue", label: "열 필드", mark: false, find: () => document.getElementById("sheet-pivot-col-select"), value: cols.colIdx !== null ? String(cols.colIdx) : "" },
+        { act: "setValue", label: "값 필드", mark: false, find: () => document.getElementById("sheet-pivot-value-select"), value: String(cols.valIdx) },
+        { act: "setValue", label: "집계 함수", mark: false, find: () => document.getElementById("sheet-pivot-agg-select"), value: agg },
+        {
+          act: "click",
+          label: "피벗 테이블 만들기",
+          mark: false,
+          find: () => document.getElementById("btn-sheet-pivot-apply"),
+          expect: () => {
+            if (document.getElementById("sheet-pivot-dialog")?.open !== false) return false;
+            const nowSheet = getActiveSheetName();
+            return (host.__EASYOFFICE_SHEET_LAYOUT__?.pivotsOf?.(nowSheet)?.length || 0) > 0;
+          },
+        },
+      );
+      return { steps, locations: [{ module: "SHEET", label: `피벗 테이블 (${rangeLabel})`, sheet: sheetBefore, range: rangeLabel }] };
+    }
+
+    function planFilter(op) {
+      const sheetName = getActiveSheetName();
+      const layout = host.__EASYOFFICE_SHEET_LAYOUT__;
+      const dataMenu = () => document.querySelector('[data-menu="data"] > .menu-title');
+      if (String(op.action || "").trim() === "clear_filter") {
+        const clearItem = () => document.querySelector('[data-menu="data"] [data-sheet-act="filter-clear"]');
+        const toggleItem = () => document.querySelector('[data-menu="data"] [data-sheet-act="filter-toggle"]');
+        const hasCols = (layout?.filterOf?.(sheetName)?.columns?.length || 0) > 0;
+        const steps = [];
+        if (hasCols) {
+          steps.push(
+            { act: "click", label: "데이터 메뉴", mark: false, find: dataMenu, expect: () => (clearItem()?.getBoundingClientRect().height || 0) > 0 },
+            { act: "click", label: "필터 지우기", mark: false, find: clearItem, expect: () => (layout?.filterOf?.(sheetName)?.columns?.length || 0) === 0 },
+          );
+        }
+        steps.push(
+          { act: "click", label: "데이터 메뉴", mark: false, find: dataMenu, expect: () => (toggleItem()?.getBoundingClientRect().height || 0) > 0 },
+          { act: "click", label: "필터 해제", mark: false, find: toggleItem, expect: () => !layout?.filterOf?.(sheetName) },
+        );
+        return { steps, locations: [{ module: "SHEET", label: "필터 해제", sheet: sheetName, range: "A1" }] };
+      }
+
+      const raw = String(op.range || "").trim().toUpperCase().replace(/^[^!]+!/, "");
+      const range = nameApi().parseAddress(raw);
+      const { refOf } = refs();
+      const { first, last, steps } = selectRangeSteps(range);
+      const rangeLabel = first === last ? first : `${first}:${last}`;
+      const colOffset = Math.max(0, Math.min(range.c2 - range.c1, Number(op.colOffset) || 0));
+      const targetCol = range.c1 + colOffset;
+      const query = String(op.query ?? "").trim();
+      const toggleItem = () => document.querySelector('[data-menu="data"] [data-sheet-act="filter-toggle"]');
+      const existing = layout?.filterOf?.(sheetName);
+      const exRange = existing?.range || existing;
+      const sameBounds = Boolean(exRange) && exRange.r1 === range.r1 && exRange.c1 === range.c1 && exRange.r2 === range.r2 && exRange.c2 === range.c2;
+
+      if (existing && !sameBounds) {
+        steps.push(
+          { act: "click", label: "데이터 메뉴", mark: false, find: dataMenu, expect: () => (toggleItem()?.getBoundingClientRect().height || 0) > 0 },
+          { act: "click", label: "기존 필터 해제", mark: false, find: toggleItem, expect: () => !layout?.filterOf?.(sheetName) },
+        );
+      }
+      if (!sameBounds) {
+        steps.push(
+          { act: "click", label: "데이터 메뉴", mark: false, find: dataMenu, expect: () => (toggleItem()?.getBoundingClientRect().height || 0) > 0 },
+          { act: "click", label: "필터 설정", mark: false, find: toggleItem, expect: () => Boolean(layout?.filterOf?.(sheetName)) },
+        );
+      }
+      if (query) {
+        const headerCoord = refOf(range.r1, targetCol);
+        const headerEl = cellEl(headerCoord);
+        steps.push(
+          { act: "click", label: `${headerCoord} 필터 열 선택`, find: headerEl, expect: () => document.activeElement === headerEl() },
+          { act: "key", key: "ArrowDown", mods: { altKey: true }, label: "필터 메뉴 열기", mark: false, expect: () => document.getElementById("sheet-filter-panel")?.hidden === false },
+          { act: "click", label: "조건 필터", mark: false, find: () => document.querySelector('#sheet-filter-panel [data-filter-act="custom"]'), expect: () => document.getElementById("sheet-filter-dialog")?.open === true },
+          { act: "setValue", label: "필터 조건 (포함)", mark: false, find: () => document.getElementById("sheet-filter-op1"), value: "contains" },
+          { act: "setValue", label: "필터 값", mark: false, find: () => document.getElementById("sheet-filter-text1"), value: query },
+          {
+            act: "click",
+            label: "필터 적용",
+            mark: false,
+            find: () => document.getElementById("btn-sheet-filter-apply"),
+            expect: () => {
+              if (document.getElementById("sheet-filter-dialog")?.open !== false) return false;
+              const cols = layout?.filterOf?.(sheetName)?.columns;
+              return Array.isArray(cols) && cols.some((c) => c.col === targetCol);
+            },
+          },
+        );
+      }
+      return { steps, locations: [{ module: "SHEET", label: `필터 ${rangeLabel}`, sheet: sheetName, range: rangeLabel }] };
+    }
+
+    function planSortFilter(op) {
+      const action = String(op.action || "").trim();
+      if (action === "filter" || action === "clear_filter") return planFilter(op);
+      return planSort(op);
+    }
+
     function plan(op) {
       const kind = opKind(op);
       if (kind === "sheet.write") return planWrite(op);
       if (kind === "sheet.format") return planFormat(op);
       if (kind === "sheet.chart") return planChart(op);
-      if (kind === "sheet.sort_filter") return planSort(op);
+      if (kind === "sheet.cond_format") return planCondFormat(op);
+      if (kind === "sheet.pivot") return planPivot(op);
+      if (kind === "sheet.sort_filter") return planSortFilter(op);
       return kind === "sheet.structure" ? planInsert(op) : null;
     }
 

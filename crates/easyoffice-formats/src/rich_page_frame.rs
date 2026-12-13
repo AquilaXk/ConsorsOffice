@@ -551,6 +551,7 @@ pub(crate) type OdtSectionPage<'a> = (
     Option<RichPageMargins>,
     RichBinding,
     Option<&'a crate::RichPageBorder>,
+    Option<u32>,
 );
 
 /// The page layout and master page that give an ODT its page setup, columns, header and footer:
@@ -565,12 +566,15 @@ pub(crate) fn odt_master_pages(
     let (l0, m0) = odt_single_master("pm1", "Standard", &inp);
     layouts.push_str(&l0);
     masters.push_str(&m0);
-    for (idx, &(paper, margins, binding, page_border)) in extra_sections.iter().enumerate() {
+    for (idx, &(paper, margins, binding, page_border, page_color)) in
+        extra_sections.iter().enumerate()
+    {
         let num = idx + 2;
         let sub = OdtMasterInput {
             paper: paper.as_ref(),
             margins: margins.as_ref(),
             binding,
+            page_color,
             page_border,
             ..inp
         };

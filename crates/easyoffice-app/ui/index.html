@@ -74,7 +74,9 @@
                   <button type="button" class="md-item" data-kinds="DOC PAGES SHEET SLIDE BASE BOARD PDF" data-export-dialog="true" role="menuitem" tabindex="-1"><span class="md-label">다른 형식으로 내보내기…</span></button>
                 </div>
               </div>
+              <div class="md-item" data-kinds="PAGES" data-studio-menu-cmd="doc-template-new" role="menuitem" tabindex="-1"><span class="md-label">템플릿 선택 화면…</span></div>
               <div class="md-item" data-kinds="PAGES" data-studio-menu-cmd="pages-template-save" role="menuitem" tabindex="-1"><span class="md-label">템플릿으로 별도 저장…</span></div>
+              <div class="md-item" data-kinds="HWP" data-hwp-import-pdf="true" role="menuitem" tabindex="-1"><span class="md-label">PDF 가져오기…</span></div>
               <div class="md-item" data-kinds="BASE" data-base-act="import" role="menuitem" tabindex="-1"><span class="md-label">가져오기…</span></div>
               <div class="md-item" data-kinds="HWP" data-hwp-save-as="hwp" role="menuitem" tabindex="-1"><span class="md-label">다른 이름으로 저장</span><span class="md-hint">HWP</span><span class="md-shortcut">Ctrl+Shift+S</span></div>
               <div class="md-item" data-kinds="HWP" data-hwp-save-as="hwpx" role="menuitem" tabindex="-1"><span class="md-label">다른 이름으로 저장</span><span class="md-hint">HWPX</span></div>
@@ -245,6 +247,7 @@
               <div class="md-item" data-kinds="DOC PAGES SHEET SLIDE PDF" data-studio-menu-cmd="view-outline" role="menuitem" tabindex="-1"><span class="md-label">문서 개요…</span></div>
               <div class="md-item" data-kinds="PAGES" data-pages-inspector-toggle="true" role="menuitemcheckbox" aria-checked="true" tabindex="-1"><span class="md-icon"></span><span class="md-label">포맷 속성</span></div>
               <div class="md-item" data-kinds="PAGES" data-studio-menu-cmd="view-page-thumbnails" role="menuitem" tabindex="-1"><span class="md-label">페이지 썸네일</span></div>
+              <div class="md-item" data-kinds="PAGES" data-studio-menu-cmd="view-pages-toc" role="menuitem" tabindex="-1"><span class="md-label">목차 보기</span></div>
               <div class="md-item" data-kinds="PAGES" data-studio-menu-cmd="pages-layout-view" role="menuitemcheckbox" aria-checked="false" tabindex="-1"><span class="md-icon"></span><span class="md-label">레이아웃 보기</span><span class="md-shortcut" data-shortcut-mac="⇧⌘L">Ctrl+Shift+L</span></div>
               <div class="md-sep"></div>
               <div class="md-sub" role="menuitem" aria-haspopup="menu" tabindex="-1">
@@ -360,6 +363,14 @@
               <div class="md-item" data-kinds="HWP" data-studio-menu-cmd="insert-link" role="menuitem" tabindex="-1"><span class="md-label">하이퍼링크</span></div>
               <div class="md-sep"></div>
               <div class="md-item" data-kinds="DOC PAGES" data-studio-menu-cmd="doc-mod-toc" role="menuitem" tabindex="-1"><span class="md-label">자동 목차 생성</span></div>
+              <div class="md-sub" data-kinds="PAGES" role="menuitem" aria-haspopup="menu" tabindex="-1">
+                <span class="md-label">목차</span><span class="md-arrow md-caret" data-icon="chevron-right"></span>
+                <div class="md-sub-panel menu-dropdown md-submenu" role="menu" aria-label="목차">
+                  <div class="md-item" data-kinds="PAGES" data-studio-menu-cmd="pages-toc-doc" role="menuitem" tabindex="-1"><span class="md-label">문서</span></div>
+                  <div class="md-item" data-kinds="PAGES" data-studio-menu-cmd="pages-toc-section" role="menuitem" tabindex="-1"><span class="md-label">섹션</span></div>
+                  <div class="md-item" data-kinds="PAGES" data-studio-menu-cmd="pages-toc-next" role="menuitem" tabindex="-1"><span class="md-label">다음 항목으로 이동</span></div>
+                </div>
+              </div>
               <div class="md-item" data-kinds="DOC PAGES" data-studio-menu-cmd="doc-mod-toc-update" role="menuitem" tabindex="-1"><span class="md-label">목차 업데이트</span></div>
               <div class="md-sub" data-kinds="DOC" role="menuitem" aria-haspopup="menu" tabindex="-1">
                 <span class="md-label">텍스트 추가</span><span class="md-arrow md-caret" data-icon="chevron-right"></span>
@@ -1308,7 +1319,7 @@
         id="file-open-input"
         type="file"
         hidden
-        accept=".docx,.dotx,.doc,.odt,.rtf,.md,.markdown,.txt,.hwp,.hwpx,.hwt,.hwtx,.xlsx,.xls,.ods,.csv,.tsv,.pptx,.ppt,.ppsx,.odp,.pdf,.pages,.eobase,.eoboard"
+        accept=".docx,.dotx,.doc,.odt,.rtf,.md,.markdown,.txt,.hwp,.hwpx,.hwt,.hwtx,.xlsx,.xls,.ods,.csv,.tsv,.pptx,.ppt,.ppsx,.odp,.pdf,.pages,.template,.eobase,.eoboard"
         aria-label="열 문서 파일 선택"
       />
       <input id="doc-image-input" type="file" hidden accept=".png,.jpg,.jpeg,image/png,image/jpeg" aria-label="그림" />
@@ -1587,13 +1598,31 @@
           <div id="pane-doc" class="editor-pane active">
             <p id="hwp-fallback-notice" class="manuscript-notice" role="status" hidden><span id="hwp-fallback-text">한글 편집기 구성 요소가 포함되지 않은 빌드입니다. 텍스트 전용 편집기로 대체합니다.</span> <button type="button" id="btn-hwp-use-embed" class="tb-btn" hidden>한글 편집기로 돌아가기</button></p>
             <div class="doc-studio-grid">
-              <aside id="pages-thumbs" class="pages-thumbs" aria-labelledby="pages-thumbs-title" hidden>
+              <aside id="pages-thumbs" class="pages-thumbs" data-pages-left-tab="thumbs" aria-labelledby="pages-thumbs-title" hidden>
                 <div class="doc-review-head">
                   <span id="pages-thumbs-title" class="doc-review-title">페이지 썸네일</span>
                   <button id="btn-pages-thumbs-close" type="button" class="dialog-btn doc-review-close">닫기</button>
                 </div>
-                <div id="pages-thumbs-list" class="print-preview-pane pages-thumbs-list" role="list" aria-label="페이지 썸네일"></div>
-                <div id="pages-thumbs-note" class="pages-thumbs-note" role="status" hidden></div>
+                <div class="pages-insp-tabs" role="tablist" aria-label="보기 사이드바">
+                  <button id="btn-pages-left-thumbs" type="button" class="pages-insp-tab active" role="tab" aria-selected="true" data-pages-left-tab="thumbs">썸네일</button>
+                  <button id="btn-pages-left-toc" type="button" class="pages-insp-tab" role="tab" aria-selected="false" data-pages-left-tab="toc">목차</button>
+                </div>
+                <div id="pages-left-pane-thumbs" class="pages-left-pane" role="tabpanel">
+                  <div id="pages-thumbs-list" class="print-preview-pane pages-thumbs-list" role="list" aria-label="페이지 썸네일"></div>
+                  <div id="pages-thumbs-note" class="pages-thumbs-note" role="status" hidden></div>
+                </div>
+                <div id="pages-left-pane-toc" class="pages-left-pane" role="tabpanel" hidden>
+                  <div class="pages-toc-bar">
+                    <button id="btn-pages-toc-edit" type="button" class="dialog-btn" aria-pressed="false">편집</button>
+                    <button id="btn-pages-toc-insert" type="button" class="dialog-btn">목차 삽입</button>
+                  </div>
+                  <div id="pages-toc-edit-levels" class="pages-toc-levels" hidden>
+                    <label class="dialog-checkbox"><input id="pages-toc-sb-h1" type="checkbox" checked /> 제목 1</label>
+                    <label class="dialog-checkbox"><input id="pages-toc-sb-h2" type="checkbox" checked /> 제목 2</label>
+                    <label class="dialog-checkbox"><input id="pages-toc-sb-h3" type="checkbox" checked /> 제목 3</label>
+                  </div>
+                  <div id="pages-toc-list" class="pages-toc-list" role="list" aria-label="목차 목록"></div>
+                </div>
               </aside>
               <div id="ruler-corner" class="ruler-corner" aria-hidden="true">cm</div>
               <div id="h-ruler" class="page-ruler h-ruler" aria-label="문서 가로 눈금자">
@@ -1668,6 +1697,7 @@
                     <button id="btn-pages-tab-style" type="button" class="pages-insp-tab active" role="tab" aria-selected="true" data-pages-tab="style">스타일</button>
                     <button id="btn-pages-tab-layout" type="button" class="pages-insp-tab" role="tab" aria-selected="false" data-pages-tab="layout">레이아웃</button>
                     <button id="btn-pages-tab-more" type="button" class="pages-insp-tab" role="tab" aria-selected="false" data-pages-tab="more">추가</button>
+                    <button id="btn-pages-tab-toc" type="button" class="pages-insp-tab" role="tab" aria-selected="false" data-pages-tab="toc">목차</button>
                   </div>
                   <div id="pages-pane-style" class="pages-insp-body" role="tabpanel" data-pages-pane="style">
                     <div class="pages-insp-section">
@@ -1852,6 +1882,27 @@
                       </div>
                     </div>
                   </div>
+                  <div id="pages-pane-toc" class="pages-insp-body" role="tabpanel" data-pages-pane="toc" hidden>
+                    <div class="pages-insp-section">
+                      <label class="pages-insp-label" for="pages-toc-scope">목차 범위</label>
+                      <div class="pages-insp-row">
+                        <select id="pages-toc-scope" class="sb-combo sb-select" aria-label="목차 범위">
+                          <option value="document">문서</option>
+                          <option value="section">이 섹션</option>
+                          <option value="next">다음 항목으로 이동</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div class="pages-insp-section">
+                      <span class="pages-insp-label">포함할 단락 스타일</span>
+                      <div class="pages-insp-row"><label class="dialog-checkbox"><input id="pages-toc-fmt-h1" type="checkbox" checked /> 제목 1</label></div>
+                      <div class="pages-insp-row"><label class="dialog-checkbox"><input id="pages-toc-fmt-h2" type="checkbox" checked /> 제목 2</label></div>
+                      <div class="pages-insp-row"><label class="dialog-checkbox"><input id="pages-toc-fmt-h3" type="checkbox" checked /> 제목 3</label></div>
+                    </div>
+                    <div class="pages-insp-section">
+                      <div class="pages-insp-row"><label class="dialog-checkbox"><input id="pages-toc-show-pages" type="checkbox" checked /> 페이지 번호</label></div>
+                    </div>
+                  </div>
                 </div>
                 <div id="pages-document-sidebar" data-pages-sidebar-pane="document" hidden>
                 <div id="pages-pane-doc" class="pages-insp-body" data-pages-pane="document">
@@ -1899,6 +1950,17 @@
                       <input id="pages-doc-margin-right" class="pages-insp-num" type="number" min="0" max="20" step="0.1" value="2.0" aria-label="오른쪽 여백" />
                     </div>
                     <p id="pages-insp-margin-summary" class="pages-insp-summary"></p>
+                  </div>
+                  <div class="pages-insp-section">
+                    <span class="pages-insp-label">섹션</span>
+                    <div class="pages-insp-row">
+                      <span id="pages-doc-section-label" class="pages-insp-sublabel">구역 1</span>
+                      <label class="pages-insp-sublabel" for="pages-doc-section-bg">배경</label>
+                      <input id="pages-doc-section-bg" class="pages-insp-color" type="color" value="#ffffff" aria-label="섹션 배경색" title="섹션 배경색" />
+                    </div>
+                    <div class="pages-insp-row">
+                      <button id="btn-pages-doc-section-bg-clear" type="button" class="dialog-btn">배경 지우기</button>
+                    </div>
                   </div>
                 </div>
                 </div>
@@ -2348,7 +2410,7 @@
                   id="conv-source-file"
                   type="file"
                   class="sb-select"
-                  accept=".docx,.dotx,.doc,.odt,.rtf,.md,.markdown,.txt,.hwp,.hwpx,.hwt,.hwtx,.xlsx,.xls,.ods,.csv,.tsv,.pptx,.ppt,.ppsx,.odp,.pdf,.pages"
+                  accept=".docx,.dotx,.doc,.odt,.rtf,.md,.markdown,.txt,.hwp,.hwpx,.hwt,.hwtx,.xlsx,.xls,.ods,.csv,.tsv,.pptx,.ppt,.ppsx,.odp,.pdf,.pages,.template"
                   aria-label="변환할 원본 파일 선택"
                 />
                 <span id="conv-source-name">선택 안 함</span>
@@ -5570,10 +5632,11 @@
         <div class="dialog-title"><span id="doc-template-title">서식 파일로 새로 만들기</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
           <div id="doc-template-list" class="dialog-stack" role="group" aria-label="서식 파일 목록"></div>
-          <input id="doc-template-file-input" type="file" accept=".dotx,.docx" aria-label="서식 파일 선택" hidden />
+          <input id="doc-template-file-input" type="file" accept=".dotx,.docx,.template" aria-label="서식 파일 선택" hidden />
         </div>
         <div class="dialog-footer">
-          <button id="btn-doc-template-dotx" type="button" class="dialog-btn">.dotx 파일 열기…</button>
+          <button id="btn-doc-template-dotx" type="button" class="dialog-btn">파일 열기…</button>
+          <button id="btn-doc-template-delete" type="button" class="dialog-btn" hidden>삭제</button>
           <button id="btn-doc-template-ok" type="button" class="dialog-btn dialog-btn-primary">만들기</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
         </div>
@@ -5588,6 +5651,7 @@
           <div class="dialog-status-row"><span id="pages-template-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
+          <button id="btn-pages-template-add" type="button" class="dialog-btn">템플릿 선택 화면에 추가</button>
           <button id="btn-pages-template-file" type="button" class="dialog-btn dialog-btn-primary">저장</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
         </div>
@@ -6627,6 +6691,7 @@
     <script src="./doc-templates.js"></script>
     <script src="./pages-templates.js"></script>
     <script src="./pages-thumbs.js"></script>
+    <script src="./pages-toc-sidebar.js"></script>
     <script src="./doc-form-controls.js"></script>
     <script src="./doc-mailmerge-data.js"></script>
     <script src="./doc-dialogs-ext.js"></script>

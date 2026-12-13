@@ -173,6 +173,7 @@ mod tests {
             include_str!("font_catalog.rs"),
             include_str!("font_styles.rs"),
             include_str!("open_link.rs"),
+            include_str!("user_templates.rs"),
         ];
         let mut checked = 0;
         for source in sources {

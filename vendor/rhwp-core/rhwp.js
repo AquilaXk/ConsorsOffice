@@ -4132,6 +4132,30 @@ export class HwpDocument {
         }
     }
     /**
+     * 캐럿 문단에 적용 중인 다단 설정을 JSON으로 반환한다.
+     * @param {number} section_idx
+     * @param {number} para_idx
+     * @returns {string}
+     */
+    getColumnDefAt(section_idx, para_idx) {
+        let deferred2_0;
+        let deferred2_1;
+        try {
+            const ret = wasm.hwpdocument_getColumnDefAt(this.__wbg_ptr, section_idx, para_idx);
+            var ptr1 = ret[0];
+            var len1 = ret[1];
+            if (ret[3]) {
+                ptr1 = 0; len1 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred2_0 = ptr1;
+            deferred2_1 = len1;
+            return getStringFromWasm0(ptr1, len1);
+        } finally {
+            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        }
+    }
+    /**
      * 덧말·글자 겹침 하나의 값(겹칠 글자는 친 글 그대로).
      * @param {number} sec
      * @param {number} para
@@ -12448,6 +12472,35 @@ export class HwpDocument {
         let deferred2_1;
         try {
             const ret = wasm.hwpdocument_setColumnDef(this.__wbg_ptr, section_idx, column_count, column_type, same_width, spacing_hu);
+            var ptr1 = ret[0];
+            var len1 = ret[1];
+            if (ret[3]) {
+                ptr1 = 0; len1 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred2_0 = ptr1;
+            deferred2_1 = len1;
+            return getStringFromWasm0(ptr1, len1);
+        } finally {
+            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        }
+    }
+    /**
+     * 캐럿 문단이 속한 다단 설정 변경 (쪽 > 다단 설정).
+     * column_count: 1~8, column_type: 0=일반/1=배분/2=평행, same_width: 0/1, spacing_hu: 0~32767
+     * @param {number} section_idx
+     * @param {number} para_idx
+     * @param {number} column_count
+     * @param {number} column_type
+     * @param {number} same_width
+     * @param {number} spacing_hu
+     * @returns {string}
+     */
+    setColumnDefAt(section_idx, para_idx, column_count, column_type, same_width, spacing_hu) {
+        let deferred2_0;
+        let deferred2_1;
+        try {
+            const ret = wasm.hwpdocument_setColumnDefAt(this.__wbg_ptr, section_idx, para_idx, column_count, column_type, same_width, spacing_hu);
             var ptr1 = ret[0];
             var len1 = ret[1];
             if (ret[3]) {

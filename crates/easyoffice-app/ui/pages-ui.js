@@ -466,6 +466,8 @@
       syncLayoutExtras(block);
       syncMorePane();
       syncMarginSummary();
+      host.__EASYOFFICE_PAGES_TOC_SIDEBAR__?.syncSectionBgControl?.(doc);
+      host.__EASYOFFICE_PAGES_TOC_SIDEBAR__?.syncFormatTocPane?.(doc);
     }
 
     function syncProductLabels(mod, isPages) {
@@ -681,6 +683,7 @@
     function bind() {
       if (bound || !doc) return;
       bound = true;
+      host.__EASYOFFICE_PAGES_TOC_SIDEBAR__?.bind?.(doc);
       enhanceSlideLayoutPicker();
       for (const tabBtn of doc.querySelectorAll("[data-pages-tab]")) {
         tabBtn.addEventListener("click", () => switchTab(tabBtn.dataset.pagesTab));

@@ -67,7 +67,8 @@ test("PD-432: sheet real planner supports extended formatting (italic, underline
 
   // Sort support
   assert.equal(planner.supports({ op: "sheet.sort_filter", action: "sort", range: "A1:C5", colOffset: 1, ascending: false }), 2);
-  assert.equal(planner.supports({ op: "sheet.sort_filter", action: "filter", range: "A1:C5", query: "x" }), 0, "filter stays on internal path");
+  assert.equal(planner.supports({ op: "sheet.sort_filter", action: "filter", range: "A1:C5", query: "x" }), 4, "filter now routes through the real filter dialog (PD-477)");
+  assert.equal(planner.supports({ op: "sheet.sort_filter", action: "unknown", range: "A1:C5" }), 0, "unknown action stays on internal path");
   const sortPlan = planner.plan({ op: "sheet.sort_filter", action: "sort", range: "A1:C5", colOffset: 2, ascending: false, hasHeader: true });
   assert.ok(sortPlan, "planSort produced step sequence");
   assert.ok(sortPlan.steps.some((s) => s.act === "setValue" && s.value === "3"));

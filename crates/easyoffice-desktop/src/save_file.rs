@@ -126,7 +126,7 @@ pub struct SaveRequest {
     bytes: Vec<u8>,
 }
 
-fn is_windows_reserved_stem(stem: &str) -> bool {
+pub(crate) fn is_windows_reserved_stem(stem: &str) -> bool {
     let head = stem.split('.').next().unwrap_or("").trim();
     matches!(
         head.to_ascii_uppercase().as_str(),
@@ -332,6 +332,7 @@ impl SaveRequest {
             "eobase" => "데이터베이스 (BASE)".to_string(),
             "eoboard" => "보드 (BOARD)".to_string(),
             "pages" => "Pages 문서 (.pages)".to_string(),
+            "template" => "Pages 템플릿 (.template)".to_string(),
             _ => format!("{} 문서", self.extension.to_ascii_uppercase()),
         }
     }

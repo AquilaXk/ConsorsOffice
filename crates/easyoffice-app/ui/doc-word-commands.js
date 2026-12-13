@@ -19,13 +19,14 @@
     "doc-obj-align-left", "doc-obj-align-center", "doc-obj-align-right", "doc-obj-align-top", "doc-obj-align-middle", "doc-obj-align-bottom",
     "doc-obj-dist-h", "doc-obj-dist-v", "doc-obj-group", "doc-obj-ungroup", "doc-obj-regroup", "doc-obj-lock",
     "pages-layout-view",
-    "section-break-next-page", "view-page-thumbnails", "pages-template-save",
+    "section-break-next-page", "view-page-thumbnails", "view-pages-toc", "pages-template-save", "doc-template-new",
+    "pages-toc-doc", "pages-toc-section", "pages-toc-next",
     "para-tabs", "layout-columns-dialog", "insert-dropcap-none", "insert-dropcap-drop", "insert-dropcap-margin", "insert-dropcap-options",
   ]);
   const ALLOW_WHEN_RESTRICTED = new Set([
     "doc-restrict-editing", "doc-review-pane-toggle", "doc-review-pane-horizontal",
     "doc-markup-all", "doc-markup-simple", "doc-markup-none", "doc-markup-original",
-    "doc-obj-select-pane", "pages-layout-view", "view-reading", "view-page-thumbnails",
+    "doc-obj-select-pane", "pages-layout-view", "view-reading", "view-page-thumbnails", "view-pages-toc",
     "doc-options", "doc-properties", "doc-compare", "doc-encrypt",
   ]);
   const isPagesWindow = (env) => env.module === "DOC" && env.editor?.dataset?.eoDocFlavor === "pages";

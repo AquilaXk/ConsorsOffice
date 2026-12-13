@@ -73,6 +73,10 @@
             if (b) sec.pageBorder = b;
           }
         }
+        if (item.backgroundColor !== undefined) {
+          const bg = cleanPageColor(String(item.backgroundColor ?? "").replace(/^#/, ""));
+          if (bg) sec.backgroundColor = bg;
+        }
       }
       out.push(sec);
     }
@@ -85,6 +89,7 @@
       if (s.margins) entry.margins = s.margins;
       if (s.binding) entry.binding = s.binding;
       if (Object.hasOwn(s, "pageBorder")) entry.pageBorder = s.pageBorder ? pageBorderPayload(s.pageBorder) : null;
+      if (s.backgroundColor) entry.backgroundColor = s.backgroundColor;
       return entry;
     });
   }

@@ -14,12 +14,12 @@
     },
     "src/document_core/commands/section_ops.rs": {
       "base": "67445b319958a457a773c74b901cca353292db37",
-      "patched": "f080bfc860ef9c9da8991b1c05710d74dfe8ddbf",
+      "patched": "8f8e1eba163b13ff069c6b52497756abf3d92f70",
       "patches": [
         {
           "id": "PD-459",
           "file": "patches/rhwp/column-def-break.patch",
-          "summary": "insert_column_def_break_native puts the official 다단 설정 나누기 at a body caret: the paragraph after the caret (split in the middle of a paragraph and after the end of the last one) gets the multi-column break bit and a leading column definition copied from the one in use (one column when none); a paragraph that has a break or starts with a section or column definition is refused, nothing changes on a refusal"
+          "summary": "insert_column_def_break_native puts the official 다단 설정 나누기 at a body caret (refusing paragraphs with an existing break or definition), and get_column_def_at_native / set_column_def_at_native (PD-477) read and update the nearest active ColumnDef at or before the caret paragraph with Fail-Closed bounds (1..=8 columns, type 0..=2, spacing >= 0)"
         }
       ]
     },
@@ -80,12 +80,12 @@
     },
     "src/wasm_api.rs": {
       "base": "80882ecd1d5a18b244298ada1a545298689d43da",
-      "patched": "e121a3a90bb81314bd83f4a68b1fccb810146e63",
+      "patched": "4b49a2bfb467c5f79c270840c5852298df329f55",
       "patches": [
         {
           "id": "PD-447",
           "file": "patches/rhwp/wasm-api-date-field-block-sort.patch",
-          "summary": "WebAssembly exports insertDateField, insertDateFieldInCell, insertFileNameField, insertFileNameFieldInCell, setCodeFieldTexts, convertParagraphChars, permuteParagraphs and permuteCellParagraphs over the PD-447 and PD-452 engine functions, and insertColumnDefBreak over the PD-459 engine function"
+          "summary": "WebAssembly exports insertDateField, insertDateFieldInCell, insertFileNameField, insertFileNameFieldInCell, setCodeFieldTexts, convertParagraphChars, permuteParagraphs and permuteCellParagraphs over the PD-447 and PD-452 engine functions, insertColumnDefBreak over PD-459, and getColumnDefAt / setColumnDefAt over PD-477"
         }
       ]
     }

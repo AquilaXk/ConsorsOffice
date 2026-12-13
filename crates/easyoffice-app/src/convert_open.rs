@@ -634,7 +634,8 @@ fn decode_response_with_deck(
     out.push_str("],");
     match &decoded.content {
         DecodedContent::Document(doc) => {
-            if file_name.to_ascii_lowercase().ends_with(".dotx") {
+            let lower_name = file_name.to_ascii_lowercase();
+            if lower_name.ends_with(".dotx") || lower_name.ends_with(".template") {
                 out.push_str("\"isTemplate\":true,");
             }
             write_page_setup(&mut out, &doc.page_frame);

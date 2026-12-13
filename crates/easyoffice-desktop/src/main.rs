@@ -87,6 +87,7 @@ mod system_open;
 mod tracked_files;
 mod update_check;
 mod update_install;
+mod user_templates;
 mod window_commands;
 mod window_state;
 mod windows;
@@ -536,6 +537,10 @@ fn main() {
             window_commands::ack_close_prompt,
             window_commands::open_recent_document,
             preview::get_recent_preview,
+            user_templates::save_user_template,
+            user_templates::list_user_templates,
+            user_templates::read_user_template,
+            user_templates::delete_user_template,
         ])
         .setup(move |app| {
             app.manage(shell_caller::ShellTokens::default());
@@ -727,7 +732,7 @@ mod tests {
         );
         assert_eq!(value["windows"], serde_json::json!(["main", "doc-*"]));
         assert_eq!(value["local"], serde_json::json!(true));
-        assert_eq!(app_commands::APP_COMMANDS.len(), 34);
+        assert_eq!(app_commands::APP_COMMANDS.len(), 38);
     }
 
     #[test]

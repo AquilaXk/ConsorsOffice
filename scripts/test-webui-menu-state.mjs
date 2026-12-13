@@ -93,7 +93,7 @@ test("the disabled ids are exactly the table items the page's own rule refuses i
     const embedOnly = Object.entries(page.__EASYOFFICE_NATIVE_MENU_TABLE__.NATIVE_MENU_ACTIONS)
       .filter(([, action]) => EMBED_ONLY_ACTIONS.includes(action.split(":")[0]))
       .map(([id]) => id);
-    assert.deepEqual(embedOnly.sort(byName), ["file:export-pdf", "file:save-as-hwpx"]);
+    assert.deepEqual(embedOnly.sort(byName), ["file:export-pdf", "file:hwp-import-pdf", "file:save-as-hwpx"]);
     const printOff = rule("print", mod) ? [] : ["file:print"];
     const cfClearOff = mod === "SHEET" ? ["format:cf-clear-pivot", "format:cf-clear-table"] : [];
     const expected = [...commands.filter(([, command]) => !rule(command, mod)).map(([id]) => id), ...editorOnly, ...embedOnly, ...printOff, ...cfClearOff];

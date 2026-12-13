@@ -52,10 +52,23 @@ pub const PAGES_ITEMS: &[MenuItemSpec] = &[
     ),
     sc!("arrange:watermark", "워터마크…", "layout-watermark"),
     sc!(
+        "file:pages-template-chooser",
+        "템플릿 선택 화면…",
+        "doc-template-new"
+    ),
+    sc!(
         "file:pages-template-save",
         "템플릿으로 별도 저장…",
         "pages-template-save"
     ),
+    sc!("insert:pages-toc-doc", "문서", "pages-toc-doc"),
+    sc!("insert:pages-toc-section", "섹션", "pages-toc-section"),
+    sc!(
+        "insert:pages-toc-next",
+        "다음 항목으로 이동",
+        "pages-toc-next"
+    ),
+    sc!("view:pages-toc-sidebar", "목차 보기", "view-pages-toc"),
     sc!(
         "insert:section-break",
         "섹션 나누기",

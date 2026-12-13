@@ -251,6 +251,7 @@ pub(crate) fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), Eas
                 margins: m,
                 binding: m.map(|_| b),
                 page_border: Some(border),
+                background_color: None,
             });
         }
         let s0 = &setups[0];

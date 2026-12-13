@@ -164,6 +164,7 @@ const JS_ASSETS: &[(&str, &str, &str)] = ui_js_table![
     "doc-pages-core.js",
     "doc-pages.js",
     "doc-para-border.js",
+    "doc-paste-dom.js",
     "doc-paste-model.js",
     "doc-paste-sanitize.js",
     "doc-paste-special.js",
@@ -201,6 +202,7 @@ const JS_ASSETS: &[(&str, &str, &str)] = ui_js_table![
     "doc-word-tabs.js",
     "doc-wordart.js",
     "export-dialog.js",
+    "file-open-doc.js",
     "file-open.js",
     "find-base.js",
     "find-core.js",
@@ -460,6 +462,7 @@ const JS_ASSETS: &[(&str, &str, &str)] = ui_js_table![
     "workspace-scrub.js",
     "workspace-session-edit.js",
     "workspace-session.js",
+    "workspace-tools-chrome.js",
     "workspace-tools.js",
     "zoom-range.js",
 ];

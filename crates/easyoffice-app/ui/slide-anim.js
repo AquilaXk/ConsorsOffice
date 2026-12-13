@@ -22,7 +22,9 @@
   });
   const KIND_LABELS = Object.freeze({ textbox: "텍스트 상자", shape: "도형", image: "그림", table: "표", chart: "차트" });
   const START_LABELS = Object.freeze({ onClick: "클릭", withPrevious: "함께", afterPrevious: "다음" });
-  const DIRECTED = new Set(["fly", "wipe"]);
+  const DIRECTED = new Set(["fly", "wipe", "shape"]);
+  const SIDE_DIRS = Object.freeze([["bottom", "아래에서"], ["top", "위에서"], ["left", "왼쪽에서"], ["right", "오른쪽에서"]]);
+  const SHAPE_DIRS = Object.freeze([["in", "안쪽"], ["out", "바깥쪽"]]);
   const DEFAULT_MS = 500;
   const DIALOG = "slide-anim-dialog";
 
@@ -58,7 +60,8 @@
       const targets = [...new Set(ids.map((id) => groupApi().topOf(sl, id)))];
       pushUndoSnapshot(false);
       const option = host.__EASYOFFICE_SLIDE_EXT__.defaultOption(cls, effect);
-      const added = targets.map((target) => ({ target, class: cls, effect, start: "onClick", durationMs: DEFAULT_MS, delayMs: 0, direction: "bottom", option }));
+      const direction = effect === "shape" ? (cls === "exit" ? "out" : "in") : "bottom";
+      const added = targets.map((target) => ({ target, class: cls, effect, start: "onClick", durationMs: DEFAULT_MS, delayMs: 0, direction, option }));
       sl.anims = [...(sl.anims || []), ...added];
       noteActivity();
       return say("애니메이션 추가: " + EFFECT_LABELS[cls + ":" + effect]);
@@ -85,6 +88,24 @@
         return option;
       }));
       kit.setSelect("slide-anim-trigger", a.trigger || "");
+    }
+
+    function fillDirection(a) {
+      const select = $("slide-anim-direction");
+      if (!select) return;
+      const isShape = a.effect === "shape";
+      const choices = isShape ? SHAPE_DIRS : SIDE_DIRS;
+      select.replaceChildren(...choices.map(([value, label]) => {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = label;
+        return option;
+      }));
+      const value = isShape
+        ? (a.direction === "in" || a.direction === "out" ? a.direction : (a.class === "exit" ? "out" : "in"))
+        : (["left", "right", "top", "bottom"].includes(a.direction) ? a.direction : "bottom");
+      kit.setSelect("slide-anim-direction", value);
+      select.disabled = !DIRECTED.has(a.effect);
     }
 
     // The 효과 옵션 select holds the choices of the effect `a` has and is off for an effect without any.
@@ -123,14 +144,12 @@
       fillTriggers(a);
       kit.setSelect("slide-anim-effect", effectKey(a));
       kit.setSelect("slide-anim-start", a.start);
-      kit.setSelect("slide-anim-direction", a.direction);
+      fillDirection(a);
       fillOption(a);
       kit.setVal("slide-anim-duration", String(a.durationMs / 1000));
       kit.setVal("slide-anim-delay", String(a.delayMs / 1000));
       kit.setSelect("slide-anim-sound", a.sound || "");
       filling = false;
-      const direction = $("slide-anim-direction");
-      if (direction) direction.disabled = !DIRECTED.has(a.effect);
     }
 
     function openPane() {
@@ -151,11 +170,17 @@
       const [cls, effect] = kit.val("slide-anim-effect").split(":");
       const ms = (id) => Math.round(Math.max(0, Math.min(60, Number(kit.val(id)) || 0)) * 1000);
       const changedEffect = a.class !== cls || a.effect !== effect;
-      Object.assign(a, { class: cls, effect, start: kit.val("slide-anim-start"), direction: kit.val("slide-anim-direction") || "bottom", durationMs: ms("slide-anim-duration"), delayMs: ms("slide-anim-delay") });
+      const nextDir = changedEffect
+        ? (effect === "shape" ? (cls === "exit" ? "out" : "in") : "bottom")
+        : (kit.val("slide-anim-direction") || (effect === "shape" ? (cls === "exit" ? "out" : "in") : "bottom"));
+      Object.assign(a, { class: cls, effect, start: kit.val("slide-anim-start"), direction: nextDir, durationMs: ms("slide-anim-duration"), delayMs: ms("slide-anim-delay") });
       // A new effect starts with its own default option; the same effect takes the one chosen.
       const slideExt = host.__EASYOFFICE_SLIDE_EXT__;
       a.option = changedEffect ? slideExt.defaultOption(cls, effect) : slideExt.optionOf(cls, effect, Number(kit.val("slide-anim-option")));
-      if (changedEffect) fillOption(a);
+      if (changedEffect) {
+        fillDirection(a);
+        fillOption(a);
+      }
       // A path effect keeps its path (a line down when it had none), any other effect has none; the trigger is a click on another object.
       if (effect === "motionPath") a.path ??= host.__EASYOFFICE_SLIDE_ANIM_PATH__.PRESETS.down;
       else delete a.path;

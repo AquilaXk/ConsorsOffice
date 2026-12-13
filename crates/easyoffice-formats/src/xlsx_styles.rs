@@ -383,6 +383,10 @@ impl XlsxStyleTable {
         } else if rot < 0 {
             out.push_str(&format!(" textRotation=\"{}\"", 90 - i32::from(rot)));
         }
+        let indent = key.indent();
+        if indent > 0 {
+            out.push_str(&format!(" indent=\"{indent}\""));
+        }
         if out.is_empty() {
             out
         } else {
@@ -769,7 +773,9 @@ pub(crate) fn parse_cell_xf_styles(styles_xml: &str, colors: &ColorScheme) -> Xf
         let Ok(v) = raw.trim().parse::<u16>() else {
             return 0;
         };
-        if v <= 90 {
+        if v == super::VERTICAL_TEXT_ROTATION as u16 {
+            super::VERTICAL_TEXT_ROTATION
+        } else if v <= 90 {
             v as i16
         } else if v <= 180 {
             -((v - 90) as i16)
@@ -828,6 +834,11 @@ pub(crate) fn parse_cell_xf_styles(styles_xml: &str, colors: &ColorScheme) -> Xf
                 style.v_align = VAlign::from_xlsx(word("vertical"));
                 style.wrap = truthy(look, "wrapText", false);
                 style.text_rotation = parse_xlsx_rotation(word("textRotation"));
+                style.indent = word("indent")
+                    .trim()
+                    .parse::<u8>()
+                    .unwrap_or(0)
+                    .min(super::MAX_CELL_INDENT);
             }
             if let Some((lock, _)) = extract_tags_or_self_closing_with_attrs(body, "protection")
                 .into_iter()

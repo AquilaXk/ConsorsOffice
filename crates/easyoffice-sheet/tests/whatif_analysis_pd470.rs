@@ -28,6 +28,7 @@ fn req(tool: AnalysisTool, r1: SheetRect, r2: Option<SheetRect>) -> AnalysisRequ
         damping: 0.3,
         hypothesized_mean_diff: 0.0,
         chart_output: false,
+        ..AnalysisRequest::default()
     }
 }
 

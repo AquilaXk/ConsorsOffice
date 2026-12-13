@@ -113,6 +113,60 @@
 
   // A field that shows where a bookmark is rather than its text: `PAGEREF`, and `REF` with the `\p` switch.
   const isPlaceField = (code) => verbOf(code) === "PAGEREF" || (verbOf(code) === "REF" && /\s\\p(?=\s|$)/.test(String(code)));
+  // A `REF` field with `\r`, `\n`, or `\w` shows the paragraph number of the bookmarked numbered item (ECMA-376 §17.16.5.50).
+  const isNumberField = (code) => verbOf(code) === "REF" && /\s\\[rnw](?=\s|$)/i.test(String(code));
+
+  const MAX_NUMBERED_ITEMS = 2000;
+
+  function ownItemText(li) {
+    let out = "";
+    for (const child of Array.from(li.childNodes || [])) {
+      if (child.nodeType === 1 && (child.tagName === "OL" || child.tagName === "UL")) continue;
+      out += String(child.textContent || "");
+    }
+    return out.trim();
+  }
+
+  function computeNumberedItems(root) {
+    const items = [];
+    const byEl = new Map();
+    const walkList = (ol, prefix) => {
+      if (items.length >= MAX_NUMBERED_ITEMS) return;
+      const startAttr = Number(ol.getAttribute?.("start"));
+      let idx = Number.isInteger(startAttr) && startAttr >= 1 ? startAttr : 1;
+      for (const child of Array.from(ol.children || [])) {
+        if (items.length >= MAX_NUMBERED_ITEMS) break;
+        if (child.tagName !== "LI") continue;
+        if (!inBody(child)) continue;
+        const parts = [...prefix, idx];
+        idx += 1;
+        const number = parts.join(".") + ".";
+        const text = ownItemText(child);
+        if (text) {
+          const entry = { li: child, number, text };
+          items.push(entry);
+          byEl.set(child, number);
+        }
+        for (const sub of Array.from(child.children || [])) {
+          if (sub.tagName === "OL") walkList(sub, parts);
+        }
+      }
+    };
+    for (const ol of Array.from(root.querySelectorAll("ol"))) {
+      if (items.length >= MAX_NUMBERED_ITEMS) break;
+      if (!inBody(ol)) continue;
+      if (ol.parentElement?.closest?.("ol")) continue;
+      walkList(ol, []);
+    }
+    return { items, byEl };
+  }
+
+  function numberResult(field, starts, numberedByEl) {
+    const start = starts.get(targetOf(field.dataset.eoFieldCode));
+    if (!start) return MSG_MISSING_BOOKMARK;
+    const li = start.closest?.("li");
+    return (li && numberedByEl.get(li)) || "0";
+  }
 
   // The document order of the fields and of the starts of the bookmarks, and the start marker of each bookmark name (the first).
   function placeIndex(root) {
@@ -161,16 +215,22 @@
     const fields = fieldsOf(root);
     const refs = [];
     const places = [];
+    const nums = [];
     for (const field of fields) {
       const code = field.dataset.eoFieldCode;
       const verb = verbOf(code);
       if (isPlaceField(code)) places.push(field);
+      else if (isNumberField(code)) nums.push(field);
       else if (verb === "REF") refs.push(field);
       else if (verb === "DATE" || verb === "TIME" || verb === "SEQ") show(field, fieldResult(code, counters, now));
     }
-    if (places.length > 0) {
+    if (places.length > 0 || nums.length > 0) {
       const index = placeIndex(root);
       for (const field of places) show(field, placeResult(field, index));
+      if (nums.length > 0) {
+        const { byEl } = computeNumberedItems(root);
+        for (const field of nums) show(field, numberResult(field, index.starts, byEl));
+      }
     }
     if (refs.length > 0) {
       const texts = bookmarkTexts(root, new Set(refs.map((field) => targetOf(field.dataset.eoFieldCode))));
@@ -384,20 +444,34 @@
   const captionLabels = (root) => [...new Set(captions(root).map((c) => labelOfSeq(c.field)))];
 
   function xrefTypes(root) {
-    return [{ value: "bookmark", label: "책갈피" }, { value: "heading", label: "제목" }, ...captionLabels(root).map((label) => ({ value: "caption:" + label, label }))];
+    const hasNumbered = computeNumberedItems(root).items.length > 0;
+    return [
+      { value: "bookmark", label: "책갈피" },
+      { value: "heading", label: "제목" },
+      ...(hasNumbered ? [{ value: "numbered", label: "번호가 매겨진 항목" }] : []),
+      ...captionLabels(root).map((label) => ({ value: "caption:" + label, label })),
+    ];
   }
 
   function xrefItems(root, type) {
     if (type === "bookmark") return visibleBookmarks(root).map((b) => ({ value: b.name, label: b.name }));
     if (type === "heading") return headings(root).map((h, i) => ({ value: String(i), label: String(h.textContent).trim().slice(0, 80) }));
+    if (type === "numbered") return computeNumberedItems(root).items.map((it, i) => ({ value: String(i), label: `${it.number} ${it.text}`.slice(0, 80) }));
     const label = type.slice("caption:".length);
     return captions(root).filter((c) => labelOfSeq(c.field) === label).map((c, i) => ({ value: String(i), label: String(c.p.textContent).trim().slice(0, 80) }));
   }
 
+  const KIND_PARA_NUM = "단락 번호";
   const KIND_PAGE = "페이지 번호";
   const KIND_POSITION = "위/아래";
   const xrefKinds = (type) =>
-    type === "bookmark" ? ["책갈피 텍스트", KIND_PAGE, KIND_POSITION] : type === "heading" ? ["제목 텍스트", KIND_PAGE, KIND_POSITION] : ["레이블 및 번호 전체", "전체 캡션", KIND_PAGE, KIND_POSITION];
+    type === "bookmark"
+      ? ["책갈피 텍스트", KIND_PAGE, KIND_POSITION]
+      : type === "heading"
+        ? ["제목 텍스트", KIND_PAGE, KIND_POSITION]
+        : type === "numbered"
+          ? [KIND_PARA_NUM, "단락 텍스트", KIND_PAGE, KIND_POSITION]
+          : ["레이블 및 번호 전체", "전체 캡션", KIND_PAGE, KIND_POSITION];
 
   // A hidden bookmark (`_Ref<number>`) over `first` to `last` of `parent`'s children, which the reference points at; one made before is reused.
   let refCounter = 0;
@@ -418,24 +492,39 @@
   // The bookmark a reference to `target` needs and the part of the target it covers.
   function referenceTarget(env, type, value, kind) {
     if (type === "bookmark") return value;
-    const owner = type === "heading" ? headings(env.editor)[Number(value)] : captions(env.editor).filter((c) => labelOfSeq(c.field) === type.slice(8))[Number(value)]?.p;
+    const owner =
+      type === "heading"
+        ? headings(env.editor)[Number(value)]
+        : type === "numbered"
+          ? computeNumberedItems(env.editor).items[Number(value)]?.li
+          : captions(env.editor).filter((c) => labelOfSeq(c.field) === type.slice(8))[Number(value)]?.p;
     if (!owner || owner.childNodes.length === 0) return null;
     const children = Array.from(owner.childNodes);
     let last = children.length - 1;
-    if (kind === 0 && type !== "heading") last = children.findIndex((n) => n.nodeType === 1 && n.dataset?.eoFieldCode?.startsWith("SEQ"));
+    if (type === "numbered") {
+      while (last >= 0 && children[last].nodeType === 1 && (children[last].tagName === "OL" || children[last].tagName === "UL")) last -= 1;
+    } else if (kind === 0 && type !== "heading") {
+      last = children.findIndex((n) => n.nodeType === 1 && n.dataset?.eoFieldCode?.startsWith("SEQ"));
+    }
     return last < 0 ? null : hiddenBookmark(env, owner, 0, last);
   }
 
   function insertReference(env, kit, type, value, kind) {
     const label = xrefKinds(type)[kind];
     const place = label === KIND_PAGE || label === KIND_POSITION;
+    const paraNum = label === KIND_PARA_NUM;
     // A page or a position needs only the place of the target: a caption is marked whole.
-    const name = referenceTarget(env, type, value, place ? 1 : kind);
+    const name = referenceTarget(env, type, value, place || paraNum ? 1 : kind);
     if (!name) return "참조할 항목을 선택하세요";
     const link = kit.checked("doc-xref-link") ? " \\h" : "";
     if (place) {
       const code = label === KIND_PAGE ? `PAGEREF ${name}${link}` : `REF ${name} \\p${link}`;
       const field = insertField(env, code, (made) => placeResult(made, placeIndex(env.editor)) ?? MSG_NO_PAGES);
+      return field ? "" : "삽입할 위치를 먼저 선택하세요";
+    }
+    if (paraNum) {
+      const code = `REF ${name} \\r${link}`;
+      const field = insertField(env, code, (made) => numberResult(made, placeIndex(env.editor).starts, computeNumberedItems(env.editor).byEl));
       return field ? "" : "삽입할 위치를 먼저 선택하세요";
     }
     const text = bookmarkText(env.editor, name) ?? MSG_MISSING_BOOKMARK;
@@ -588,5 +677,5 @@
     });
   }
 
-  host.__EASYOFFICE_DOC_WORD_FIELDS__ = { DATE_PICTURES, formatPicture, updateFields, bookmarkText, visibleBookmarks, addBookmark, removeBookmark, insertCaption, insertField, insertAt, placeCaretAfter, caretPoint, install };
+  host.__EASYOFFICE_DOC_WORD_FIELDS__ = { DATE_PICTURES, formatPicture, updateFields, bookmarkText, visibleBookmarks, addBookmark, removeBookmark, insertCaption, insertField, insertAt, placeCaretAfter, caretPoint, computeNumberedItems, xrefTypes, xrefItems, xrefKinds, insertReference, install };
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

@@ -113,6 +113,10 @@ pub(super) const WEBUI_ASSET_MARKERS: &[(&str, &str)] = &[
         "__EASYOFFICE_CREATE_WORKSPACE_SCRUB__",
     ),
     (
+        include_str!("../ui/workspace-tools-chrome.js"),
+        "__EASYOFFICE_CREATE_WORKSPACE_TOOLS_CHROME__",
+    ),
+    (
         include_str!("../ui/workspace-tools.js"),
         "__EASYOFFICE_CREATE_WORKSPACE_TOOLS__",
     ),
@@ -277,6 +281,10 @@ pub(super) const WEBUI_ASSET_MARKERS: &[(&str, &str)] = &[
         "__EASYOFFICE_CREATE_WORKSPACE_SESSION__",
     ),
     (
+        include_str!("../ui/file-open-doc.js"),
+        "__EASYOFFICE_FILE_OPEN_DOC__",
+    ),
+    (
         include_str!("../ui/file-open.js"),
         "__EASYOFFICE_CREATE_FILE_OPEN__",
     ),
@@ -322,6 +330,10 @@ pub(super) const WEBUI_ASSET_MARKERS: &[(&str, &str)] = &[
     (
         include_str!("../ui/command-history.js"),
         "CREATE_COMMAND_HISTORY",
+    ),
+    (
+        include_str!("../ui/doc-paste-dom.js"),
+        "__EASYOFFICE_CREATE_DOC_PASTE_DOM__",
     ),
     (include_str!("../ui/doc-paste.js"), "CREATE_DOC_PASTE"),
 ];

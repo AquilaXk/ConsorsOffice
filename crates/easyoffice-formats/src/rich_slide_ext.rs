@@ -17,7 +17,7 @@ pub use crate::rich_slide_table::TableSpan;
 use crate::{EasyOfficeError, RichImage};
 
 mod action;
-mod anim_ext;
+pub(crate) mod anim_ext;
 mod comments;
 mod deck;
 mod element_limits;
@@ -130,8 +130,8 @@ str_enum! {
 }
 
 str_enum! {
-    /// Side the object comes from (fly, wipe) or goes to.
-    AnimDir { Left => "left", Right => "right", Top => "top", Bottom => "bottom" }
+    /// Side the object comes from (fly, wipe) or goes to, or radial direction (`in`/`out`) for `shape`.
+    AnimDir { Left => "left", Right => "right", Top => "top", Bottom => "bottom", In => "in", Out => "out" }
 }
 
 // The enums come from `str_enum!`, which has no place to mark a `#[default]` variant.

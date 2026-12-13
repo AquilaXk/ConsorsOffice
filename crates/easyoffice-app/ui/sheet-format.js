@@ -105,6 +105,8 @@
     if (style.wrap) out.wrap = true;
     const rot = look.normRot?.(style.textRotation) || 0;
     if (rot) out.rot = rot;
+    const ind = look.normIndent?.(style.indent) || 0;
+    if (ind) out.ind = ind;
     const border = look.freezeBorder(style.border);
     if (border) out.bd = { ...border };
     if (style.unlocked) out.unlocked = true;
@@ -142,7 +144,8 @@
     if (look.H_ALIGNS.includes(payload.ha)) style.textAlign = payload.ha;
     if (payload.va === "top" || payload.va === "middle") style.verticalAlign = payload.va;
     if (payload.wrap === true) style.wrap = true;
-    if (Number.isInteger(payload.rot) && payload.rot >= -90 && payload.rot <= 90 && payload.rot !== 0) style.textRotation = payload.rot;
+    if ((Number.isInteger(payload.rot) && payload.rot >= -90 && payload.rot <= 90 && payload.rot !== 0) || payload.rot === 255) style.textRotation = payload.rot;
+    if (Number.isInteger(payload.ind) && payload.ind >= 1 && payload.ind <= 15) style.indent = payload.ind;
     const border = look.freezeBorder(payload.bd);
     if (border) style.border = border;
     if (payload.unlocked === true) style.unlocked = true;
@@ -184,6 +187,7 @@
     mutate(style);
     if (!style.fontFamily) delete style.fontFamily;
     if (!style.textRotation) delete style.textRotation;
+    if (!style.indent) delete style.indent;
     if (STYLE_KEYS.some((k) => style[k])) {
       entry.style = internStyle(style);
       map[ref] = entry;

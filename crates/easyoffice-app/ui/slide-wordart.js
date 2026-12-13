@@ -313,7 +313,21 @@
       say("텍스트 효과 적용 완료");
     }
 
-    const ACTS = { "insert-wordart": () => { paintGallery(); kit.openDialog(GALLERY); $("slide-wa-grid")?.firstElementChild?.focus?.(); }, "text-effects": open };
+    function toggleTextShadow() {
+      const el = target();
+      if (!el) return say("텍스트 상자나 도형을 먼저 선택하세요");
+      const had = Boolean(el.wordArt?.shadow);
+      const raw = { ...(el.wordArt || {}), shadow: had ? undefined : { ...SHADOW } };
+      const wordArt = normalize(raw) ?? undefined;
+      canvas.updateElement(el.id, { wordArt });
+      say(had ? "텍스트 그림자 해제" : "텍스트 그림자 적용");
+    }
+
+    const ACTS = {
+      "insert-wordart": () => { paintGallery(); kit.openDialog(GALLERY); $("slide-wa-grid")?.firstElementChild?.focus?.(); },
+      "text-effects": open,
+      "text-shadow": toggleTextShadow,
+    };
 
     function run(act) {
       if (!Object.hasOwn(ACTS, act)) return false;

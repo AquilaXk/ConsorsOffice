@@ -14,8 +14,17 @@
   const STATE_SCAN_CELLS = 20000;
   const H_ACTIONS = { "align-left": "left", "align-center": "center", "align-right": "right" };
   const V_ACTIONS = { "valign-top": "top", "valign-middle": "middle", "valign-bottom": "" };
+  const ROT_ACTIONS = { "rot-ccw": 45, "rot-cw": -45, "rot-vertical": 255, "rot-up": 90, "rot-down": -90 };
   const BORDER_KINDS = { "border-all": "all", "border-outer": "outer", "border-inner": "inner", "border-top": "top", "border-bottom": "bottom", "border-left": "left", "border-right": "right", "border-none": "none" };
-  const LABELS = { align: "맞춤", wrap: "텍스트 줄 바꿈", border: "테두리", protect: "셀 보호", fill: "채우기 색", fontColor: "글꼴 색" };
+  const COMPOUND_BORDERS = {
+    "border-thick-outer": [{ kind: "outer", line: "thick" }],
+    "border-bottom-double": [{ kind: "bottom", line: "double" }],
+    "border-bottom-thick": [{ kind: "bottom", line: "thick" }],
+    "border-top-bottom": [{ kind: "top", line: "thin" }, { kind: "bottom", line: "thin" }],
+    "border-top-thick-bottom": [{ kind: "top", line: "thin" }, { kind: "bottom", line: "thick" }],
+    "border-top-double-bottom": [{ kind: "top", line: "thin" }, { kind: "bottom", line: "double" }],
+  };
+  const LABELS = { align: "맞춤", wrap: "텍스트 줄 바꿈", border: "테두리", protect: "셀 보호", fill: "채우기 색", fontColor: "글꼴 색", indent: "들여쓰기", rot: "방향" };
   // The style key and label of each color action.
   const COLOR_ACTIONS = { fill: ["fill", LABELS.fill], "font-color": ["fontColor", LABELS.fontColor] };
 
@@ -380,16 +389,52 @@
       if (rgb) pen.color = rgb;
     }
 
+    function stepIndent(delta) {
+      const label = delta > 0 ? "들여쓰기" : "내어쓰기";
+      return format.editStyles(label, (ctx) => walkRanges(ctx, (r, c) => {
+        const ref = gridUtils.refOf(r, c);
+        const cur = look.normIndent?.(ctx.map[ref]?.style?.indent) || 0;
+        const next = Math.max(0, Math.min(15, cur + delta));
+        ctx.patch(ref, (st) => {
+          if (next > 0) st.indent = next;
+          else delete st.indent;
+        });
+      }));
+    }
+
+    function applyCompoundBorder(specList, color = pen.color) {
+      const steps = specList.map(({ kind, line }) => ({ kind, edge: look.edgeText(line, color) }));
+      if (steps.some((s) => !s.edge)) return Promise.resolve(null);
+      return format.editStyles(LABELS.border, (ctx) => {
+        const ranges = ctx.ranges || [ctx.rg];
+        let total = 0;
+        for (let i = 0; i < ranges.length; i += 1) {
+          const stepRes = applyBorders({ map: ctx.map, rg: ranges[i], patch: ctx.patch }, steps);
+          if (typeof stepRes === "string") return stepRes;
+          if (typeof stepRes === "number") total += stepRes;
+        }
+        return total;
+      });
+    }
+
     function run(action) {
       if (action in H_ACTIONS) return setKey(LABELS.align, "textAlign", H_ACTIONS[action]);
       if (action in V_ACTIONS) return setKey(LABELS.align, "verticalAlign", V_ACTIONS[action]);
       if (action === "wrap") return setKey(LABELS.wrap, "wrap", true);
+      if (action === "indent-inc" || action === "indent-dec") return stepIndent(action === "indent-inc" ? 1 : -1);
+      if (action in ROT_ACTIONS) {
+        const deg = ROT_ACTIONS[action];
+        const cur = states().textRotation;
+        const next = cur === String(deg) ? 0 : deg;
+        return setLook({ textRotation: next }, null, null, null, LABELS.rot);
+      }
       if (action === "toggle-cell-lock") {
         const nextLocked = protectStates().locked !== "1";
         return setLook({}, null, { locked: nextLocked }, null, LABELS.protect);
       }
       if (action === "font-size-up" || action === "font-size-down") return stepFontSize(action === "font-size-up" ? 1 : -1);
       if (action in BORDER_KINDS) return applyBorder(BORDER_KINDS[action]);
+      if (action in COMPOUND_BORDERS) return applyCompoundBorder(COMPOUND_BORDERS[action]);
       if (action.startsWith("line-") && look.LINES.includes(action.slice(5))) return setLine(action.slice(5));
       const [colorKind, colorValue = ""] = action.split(":");
       const color = COLOR_ACTIONS[colorKind];
@@ -411,6 +456,7 @@
         else if (action === "valign-bottom") on = state.verticalAlign === "";
         else if (action in V_ACTIONS) on = state.verticalAlign === V_ACTIONS[action];
         else if (action === "wrap") on = state.wrap === "1";
+        else if (action in ROT_ACTIONS) on = state.textRotation === String(ROT_ACTIONS[action]);
         else if (action.startsWith("line-")) on = pen.line === action.slice(5);
         if (on === null) continue;
         el.setAttribute(el.getAttribute("role") === "menuitemcheckbox" || el.getAttribute("role") === "menuitemradio" ? "aria-checked" : "aria-pressed", String(on));

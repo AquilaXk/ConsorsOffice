@@ -8362,3 +8362,34 @@
 - **Trade-offs** (a) 공식 Anthropic 호스트에만 적응형 추론과 `eager_input_streaming`을 적용해 사설 프록시 호환성과 기존 테스트 계약을 유지한다. (b) 다음 질문 예측은 추가 모델 호출 비용이 들므로 기본값을 OFF로 고정하고 실패 시 재시도하지 않는다. (c) 토큰·캐시·비용 수치는 일반 오피스 문서 작업 흐름에 불필요한 개발자용 노이즈가 되므로 화면에 표시하지 않고 백그라운드 자동 압축·예산 관리에만 활용한다(진단 시 `getSessionUsage()` 스냅샷으로 확인 가능).
 - **Verified by** `crates/easyoffice-app/tests/copilot_transport_retry_pd483.rs`, `crates/easyoffice-app/tests/copilot_spec_compact_pd483.rs`, `crates/easyoffice-app/src/copilot/{wire_tests.rs,stream_tests.rs}`, `scripts/test-webui-copilot-batch2-pd483.mjs`, `scripts/test-webui-copilot-batch3-pd483.mjs`, `scripts/check-repo-hygiene.mjs`, `scripts/verify-licenses.mjs`, `scripts/test-design-guard.mjs`, `scripts/test-webui-theme.mjs`, `scripts/test-webui-no-explanations.mjs`, `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo run -p easyoffice-app -- --self-test`, `scripts/webkit-dom/run.mjs`.
 - **Revisit when** Anthropic·OpenRouter·Google API 버전이나 모델 메타데이터가 갱신되거나, 코파일럿 패널 UI를 자체 디자인으로 재설계할 때.
+
+## PD-484 — 1,000줄 직전 5개 파일 선행 분할 및 시트·문서·Pages·슬라이드 잔여 `일부` 16건 보강 (2026-12-13)
+
+- **Status** Implemented.
+- **Context** 1,000줄 위생 상한에 근접한 5개 소유 소스 파일(`doc-paste.js` 998줄, `workspace-tools.js` 995줄, `convert_structured.rs` 996줄, `sheet_chart.rs` 994줄, `file-open.js` 993줄)을 선행 분할해 유지보수 여유를 확보하고, `docs/parity/{sheet,doc,pages,slide}.md`의 구현 가능한 잔여 `일부` 16건을 일괄 보강해 범위 내 완료율을 `449/586 (76.6%)`에서 `465/586 (79.4%)`로 끌어올린다.
+- **Decision**
+  1. **1,000줄 직전 5개 파일 선행 분할**:
+     - `crates/easyoffice-formats/src/sheet_chart.rs` → `sheet_chart_resolve.rs`(참조 파싱·검증·`ResolvedSeriesData`·`SheetCellIndex` 분리), `crates/easyoffice-app/src/convert_structured.rs` → `convert_structured_sheet.rs`(시트 스타일·서식·열·시트 파서 분리), `crates/easyoffice-app/ui/file-open.js` → `file-open-doc.js`(문서 DOM 스펙 빌더 분리), `crates/easyoffice-app/ui/doc-paste.js` → `doc-paste-dom.js`(순수 DOM 빌더·선택 삭제·블록 분할 분리), `crates/easyoffice-app/ui/workspace-tools.js` → `workspace-tools-chrome.js`(크롬 컨트롤·타이포그래피·아이콘 디스패치 분리).
+  2. **시트 (+6 `일부` → `같음`, 구성 차이 -1)**:
+     - **분석 도구 모음 19종 완비(`analysis_tools_anova2.rs`, `analysis_tools_ext.rs`, `analysis.rs`, `sheet_whatif_ipc.rs`, `sheet-analysis-ui.js`)**: 반복 있는/없는 이원 분산 분석, 푸리에 분석(Radix-2 Cooley-Tukey 제자리 FFT/IFFT, `2..=4096` 2의 거듭제곱 상한), 난수 생성(균등·정규·베르누이·이항·푸아송·패턴·불연속 7종 분포 + SplitMix64 결정적 시드), 순위 및 백분율, 표본 추출(주기적·난수), 평균에 대한 두 집단 z-검정을 추가하고 비신뢰 범위·음수 분산·비정상 확률 합계를 Fail-Closed로 거부한다.
+     - **수식 갤러리 6종·잉크 수식(`doc-math-edit.js`, `sheet-equation-ui.js`, `index.html`)**: `doc-math-edit.js`의 `openInkFor` 콜백 싱크를 재사용해 시트 `삽입 ▸ 수식` 하위 메뉴에 6종 갤러리·`새 수식 삽입…`·`잉크 수식…`을 연결했다.
+     - **찾기 및 선택 5종 바로 선택(`sheet-goto.js`, `index.html`)**: `편집 ▸ 찾기 및 선택` 하위 메뉴에 `수식`·`메모`·`조건부 서식`·`상수`·`데이터 유효성 검사` 바로 선택 항목을 추가했다.
+     - **방향 6종·세로 텍스트 `255` 왕복(`sheet_styling.rs`, `xlsx_styles.rs`, `ods_cell_styles.rs`, `sheet_look_json.rs`, `sheet-look*.js`, `shell.css`)**: ECMA-376 세로 텍스트(`255`)를 `StyleKey`의 `i8` 센티넬(`127i8`)로 비트 패킹하고 XLSX `textRotation="255"`·ODS `style:direction="ttb"`로 왕복하며 `서식 ▸ 방향` 6종 하위 메뉴를 제공해 구성 차이를 해소했다.
+     - **복합 테두리 6종(`sheet-look-ops.js`, `index.html`)**: `굵은 바깥쪽`·`아래쪽 이중`·`굵은 아래쪽`·`위쪽 및 아래쪽`·`위쪽 및 굵은 아래쪽`·`위쪽 및 아래쪽 이중`을 1단계 실행 취소로 적용한다.
+     - **내어쓰기·들여쓰기(`sheet_styling.rs`, `xlsx_styles.rs`, `ods_cell_styles.rs`, `sheet_look_json.rs`, `sheet-look*.js`, `sheet-cell-style-list.js`)**: `0..=15`단계 들여쓰기(`MAX_CELL_INDENT = 15`)를 `CellStyle`/`StyleKey`(`borders[0]` 상위 4비트 패킹으로 32바이트 유지)·XLSX `indent`·ODS `fo:margin-left`·구조화 JSON `"ind"`에서 왕복 보존하고 시트 도구줄과 `서식 ▸ 맞춤`에 연결했다.
+  3. **문서 (+4 `일부` → `같음`)**:
+     - **상호 참조 `단락 번호`(`doc-word-fields.js`)**: `<ol><li>` 계층 번호(`1.`, `1.1.`, 최대 2,000항목 상한)를 산출해 `번호가 매겨진 항목` 대상과 `REF <bm> \r` 필드 삽입·업데이트를 지원한다.
+     - **개체 좌우/상하 대칭·자유 각도 회전(`rich_image.rs`, `rich_image_writers.rs`, `rich_read_images.rs`, `convert_structured_table.rs`, `doc-word-model.js`, `doc-word-image.js`, `#doc-rotate-dialog`)**: `RichImage::flip_h`/`flip_v`와 DOCX `a:xfrm flipH="1" flipV="1" rot="..."` 왕복 및 `기타 회전 옵션…` 대화상자를 구현했다.
+     - **문서 비교 `결합`(`doc-compare.js`, `index.html`)**: 비교 결과 문단 diff를 머리글/바닥글·메모·각주를 보존한 채 `<ins data-eo-rev-id>`/`<del data-eo-rev-id>` 추적 변경으로 1단계 실행 취소 결합한다(2,048문단 상한 및 편집 제한 차단).
+     - **문서 검사 숨은 데이터·개인 정보 일괄 제거(`layout-lint-ui.js`, `index.html`)**: 문서 창 `#doc-inspect-dialog`에서 `문서 속성 및 개인 정보`, `메모 및 변경 내용`, `머리글, 바닥글 및 워터마크` 건수를 검사하고 항목별 `모두 제거`(1단계 실행 취소·편집 제한 차단)를 제공한다.
+  4. **Pages (+3 `일부` → `같음`)**:
+     - `doc-word-commands.js`의 `PAGES_COMMANDS`에 `format-styles`·`para-border`·대칭/회전을 열고, `pages-toc-sidebar.js`·`pages-ui.js`·`doc-styles.js`로 포맷 사이드바 `단락 스타일` 목록에 사용자 지정 스타일을 실시간 동기화하며 `포맷 ▸ 단락 스타일 관리…`와 `스타일 관리…` 단추를 연결했다.
+     - `#pages-pane-more`에 `페이지 나누기` 4종(`새로운 페이지에서 단락 시작`·`다음 단락과 함께 유지`·`같은 페이지에 줄 유지`·`첫 줄 및 마지막 줄 분리 방지`)과 `단락 테두리 및 규칙`(`테두리 및 음영…`)을 추가했다.
+  5. **슬라이드 (+3 `일부` → `같음`)**:
+     - `AnimDir::In`/`AnimDir::Out`을 추가해 `도형` 애니메이션의 `안쪽`/`바깥쪽` 방향을 `slide-anim.js`·`slide-show-effects.js`와 PPTX(`presetSubtype` 16/32, `circle(in/out)`)·ODP(`presentation:preset-sub-type="in/out"`, `smil:direction="reverse"`)에서 양방향 왕복 보존한다(`transitionDir`는 기존 4방향 외 Fail-Closed 거부 유지).
+     - `slide-wordart.js`·`index.html`에 `서식 ▸ 텍스트 그림자` 1클릭 토글(`wordArt.shadow` 왕복)을 추가했다.
+     - `slide-colors.js`·`index.html`의 `#slide-colors-dialog`에 `효과` 4종과 `배경 스타일` 8종을 더해 `색·글꼴·효과·배경 스타일` 4축 변형을 1단계 실행 취소로 적용한다.
+  6. **3단계 구현 판단**: (1) 신규 외부 크레이트·npm 패키지 미추가, (2) 기존 `functions_dist::dist_value`, `doc-math-edit.js` 잉크 수식, `doc-styles.js`, `doc-para-border.js`, `doc-notes.js`, `slide-wordart.js`, `sheet_styling.rs` 비트 패킹, `rich_image_writers.rs`, `pptx_ext_write.rs`/`odp_ext_write.rs`를 그대로 확장·재사용, (3) 7종 통계/FFT 계산기·DOM 바인딩·파일 분할만 작성했다(`THIRD_PARTY_NOTICES.md` 변경 없음).
+- **Trade-offs** (a) 시트 `방향`은 리본 갤러리 대신 `서식 ▸ 방향` 6종 하위 메뉴와 `셀 서식 ▸ 맞춤`을 통해 제공하며, 세로 텍스트(`255`)는 `i8` 센티넬(`127`)로, `indent`(`0..=15`)는 `borders[0]` 상위 4비트로 압축해 `StyleKey`를 32바이트로 유지했다. (b) 슬라이드 `도형` 애니메이션 방향은 기존 `option` `0..=3` 검증 불변식을 유지하기 위해 `AnimDir::In`/`Out`으로 표현했다. (c) 문서 `결합`은 기존 512문단 비교 엔진 결과를 추적 변경으로 일괄 반영하며 개체 단위 부분 병합은 다루지 않는다.
+- **Verified by** `crates/easyoffice-sheet/tests/whatif_analysis_pd483.rs`, `crates/easyoffice-formats/tests/parity_roundtrip_pd483.rs`, `scripts/test-webui-parity-pd483.mjs`, `node scripts/check-repo-hygiene.mjs`, `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace --exclude easyoffice-desktop`, `cargo test -p easyoffice-desktop`, `cargo run -p easyoffice-app -- --self-test`, `node --test scripts/test-*.mjs`, `scripts/webkit-dom/run.mjs`, Semgrep 1.187.0.
+- **Revisit when** Pages 단락 페이지 나누기 속성(`keepNext`·`keepLines`·`widowControl`)의 DOCX/ODT 직렬화 확장이 필요하거나 문서 비교의 512문단 LCS 상한을 스트리밍 Myers diff로 확장할 때.

@@ -604,18 +604,66 @@ fn parse_rect(text: &str, default_sheet: &str) -> Result<SheetRect, EasyOfficeEr
     })
 }
 
+fn opt_usize_bounded(
+    entries: &Entries,
+    key: &str,
+    default: usize,
+    min: usize,
+    max: usize,
+) -> Result<usize, EasyOfficeError> {
+    let raw = opt_num_or(entries, key, default as f64)?;
+    if !raw.is_finite() || raw.fract() != 0.0 || raw < min as f64 || raw > max as f64 {
+        return Err(bad(key));
+    }
+    Ok(raw as usize)
+}
+
 fn data_analysis_op(wb: &WorkbookEngine, entries: &Entries) -> Result<String, EasyOfficeError> {
     let sheet = str_field(entries, "sheet")?;
     let tool = AnalysisTool::parse(str_field(entries, "tool")?).ok_or_else(|| bad("tool"))?;
-    let input_range = parse_rect(str_field(entries, "inputRange")?, sheet)?;
+    let rand_dist = EasyOfficeIpcRouter::optional_json_str(entries, "randDist")?
+        .unwrap_or("uniform")
+        .to_string();
+    let input_raw = EasyOfficeIpcRouter::optional_json_str(entries, "inputRange")?
+        .unwrap_or("")
+        .trim();
+    let input_range = if tool == AnalysisTool::RandomNumber && rand_dist != "discrete" {
+        if input_raw.is_empty() {
+            SheetRect {
+                sheet: sheet.to_string(),
+                r1: 0,
+                c1: 0,
+                r2: 0,
+                c2: 0,
+            }
+        } else {
+            parse_rect(input_raw, sheet)?
+        }
+    } else {
+        parse_rect(input_raw, sheet)?
+    };
     let input_range_2 = EasyOfficeIpcRouter::optional_json_str(entries, "inputRange2")?
         .filter(|s| !s.trim().is_empty())
         .map(|s| parse_rect(s, sheet))
         .transpose()?;
-    let interval_raw = opt_num_or(entries, "interval", 3.0)?;
-    if interval_raw < 1.0 || interval_raw.fract() != 0.0 || interval_raw > 50_000.0 {
-        return Err(bad("interval"));
-    }
+    let interval = opt_usize_bounded(entries, "interval", 3, 1, 50_000)?;
+    let rows_per_sample = opt_usize_bounded(entries, "rowsPerSample", 2, 2, 10_000)?;
+    let sample_count = opt_usize_bounded(entries, "sampleCount", 10, 1, 10_000)?;
+    let rand_vars = opt_usize_bounded(entries, "randVars", 1, 1, 64)?;
+    let rand_count = opt_usize_bounded(entries, "randCount", 10, 1, 10_000)?;
+    let sample_method = EasyOfficeIpcRouter::optional_json_str(entries, "sampleMethod")?
+        .unwrap_or("periodic")
+        .to_string();
+    let rand_seed = match StrictJsonValue::get_field(entries, "randSeed") {
+        None | Some(StrictJsonValue::Null) => None,
+        Some(v) => {
+            let s = num(v, "randSeed")?;
+            if !s.is_finite() || s.fract() != 0.0 || !(0.0..=9_007_199_254_740_991.0).contains(&s) {
+                return Err(bad("randSeed"));
+            }
+            Some(s as u64)
+        }
+    };
     let req = AnalysisRequest {
         tool,
         input_range,
@@ -624,10 +672,23 @@ fn data_analysis_op(wb: &WorkbookEngine, entries: &Entries) -> Result<String, Ea
         labels: opt_bool_or(entries, "labels", false)?,
         alpha: opt_num_or(entries, "alpha", 0.05)?,
         confidence_pct: opt_num_or(entries, "confidencePct", 95.0)?,
-        interval: interval_raw as usize,
+        interval,
         damping: opt_num_or(entries, "damping", 0.3)?,
         hypothesized_mean_diff: opt_num_or(entries, "hypothesizedMeanDiff", 0.0)?,
         chart_output: opt_bool_or(entries, "chartOutput", false)?,
+        rows_per_sample,
+        inverse: opt_bool_or(entries, "inverse", false)?,
+        variance1: opt_num_or(entries, "variance1", 1.0)?,
+        variance2: opt_num_or(entries, "variance2", 1.0)?,
+        sample_method,
+        sample_count,
+        rand_vars,
+        rand_count,
+        rand_dist,
+        rand_param1: opt_num_or(entries, "randParam1", 0.0)?,
+        rand_param2: opt_num_or(entries, "randParam2", 1.0)?,
+        rand_param3: opt_num_or(entries, "randParam3", 1.0)?,
+        rand_seed,
     };
     let (_guard, cancel) = JobGuard::start(str_field(entries, "job")?)?;
     let result = match analysis::run_analysis(wb, &req, Some(&cancel)) {

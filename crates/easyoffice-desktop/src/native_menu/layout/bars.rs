@@ -14,8 +14,8 @@ use super::{
 use super::{
     menu, MenuKind, MenuSpec, ALIGN, APP, BORDER, CALC_OPTIONS, CF, EXPORT_BASE, EXPORT_BOARD,
     EXPORT_PDF, EXPORT_SHEET, EXPORT_SLIDE, HELP, NEW_DOCS, NUMFMT, PASTE, S, SELECT_ALL,
-    SHEET_ARRANGE, SHEET_CLEAR, SHEET_COL, SHEET_FILL, SHEET_FREEZE, SHEET_ROW, SHEET_SPARK,
-    SHEET_TAB, SHEET_WHATIF, SLIDE_ALIGN, THEME, USE_IN_FORMULA, WINDOW,
+    SHEET_ARRANGE, SHEET_CLEAR, SHEET_COL, SHEET_FILL, SHEET_FREEZE, SHEET_ORIENT, SHEET_ROW,
+    SHEET_SPARK, SHEET_TAB, SHEET_WHATIF, SLIDE_ALIGN, THEME, USE_IN_FORMULA, WINDOW,
 };
 
 const FILE_WORKSPACE: MenuSpec = menu(
@@ -331,6 +331,7 @@ const FORMAT_SHEET: MenuSpec = menu(
         S,
         NUMFMT,
         ALIGN,
+        SHEET_ORIENT,
         "format:wrap",
         "sheet:merge-center",
         "sheet:merge-across",
@@ -630,7 +631,7 @@ pub fn table_ids(kind: MenuKind) -> Vec<&'static str> {
                 BORDER => ids.extend(BORDER_LINES.iter().filter(|line| **line != SEPARATOR)),
                 CF => ids.extend(cf_ids()),
                 SHEET_ROW | SHEET_COL | SHEET_TAB | SHEET_FREEZE | SHEET_FILL | SHEET_CLEAR
-                | SHEET_WHATIF | SHEET_SPARK | SHEET_ARRANGE => {
+                | SHEET_WHATIF | SHEET_SPARK | SHEET_ARRANGE | SHEET_ORIENT => {
                     let sub = sheet_submenu(line).expect("a sheet submenu token");
                     for entry in sub.lines {
                         if let Some(child) = sheet_submenu(entry) {

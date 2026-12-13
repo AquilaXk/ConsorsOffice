@@ -8,7 +8,14 @@
 //! and the reader of the deck are extended as they are; (3) the preset numbers are the `TimeEffectID` values of the binary
 //! presentation format specification (MS-PPT 2.8.23), which the OOXML `presetID` shares.
 
-use super::{AnimClass, AnimEffect};
+use super::{AnimClass, AnimDir, AnimEffect};
+
+/// Whether a `도형` animation opens outward (`바깥쪽`, OOXML subtype 32 / ODF `out`) rather than inward (`안쪽`, subtype 16 / `in`).
+/// Preserves legacy defaults (`AnimDir::Bottom` -> inward for entrance, outward for exit).
+pub const fn shape_out(class: AnimClass, direction: AnimDir) -> bool {
+    matches!(direction, AnimDir::Out)
+        || (matches!(class, AnimClass::Exit) && !matches!(direction, AnimDir::In))
+}
 
 /// Spokes a wheel can have.
 pub const WHEEL_SPOKES: [u8; 5] = [1, 2, 3, 4, 8];

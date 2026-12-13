@@ -731,10 +731,140 @@
     return true;
   }
 
+  const PROP_KEYS = ["title", "subject", "author", "keywords", "comments"];
+
+  function inspectDocPrivacy(editorOverride) {
+    const editor = editorOverride || $("doc-editor");
+    if (!editor) return [];
+    const meta = host.__EASYOFFICE_SAVE_DOC_META__;
+    const settings = meta?.readWordMeta?.(editor.dataset?.eoWordMeta) || {};
+    const props = settings.props || {};
+    let propCount = 0;
+    for (const k of PROP_KEYS) if (String(props[k] || "").trim()) propCount += 1;
+    const commentItems = editor.querySelectorAll?.("section[data-eo-comments] article")?.length || 0;
+    const revIds = new Set();
+    for (const el of editor.querySelectorAll?.("ins[data-eo-rev-id], del[data-eo-rev-id]") || []) {
+      revIds.add(String(el.dataset.eoRevId));
+    }
+    const reviewCount = commentItems + revIds.size;
+    const hfCount = editor.querySelectorAll?.("section[data-eo-hf]")?.length || 0;
+    const hasWm = Boolean(String(settings.watermark || editor.dataset?.eoWatermarkText || "").trim());
+    return [
+      { key: "props", label: "문서 속성 및 개인 정보", count: propCount },
+      { key: "review", label: "메모 및 변경 내용", count: reviewCount },
+      { key: "hfWatermark", label: "머리글, 바닥글 및 워터마크", count: hfCount + (hasWm ? 1 : 0) },
+    ];
+  }
+
+  function removeDocPrivacy(kind, editorOverride) {
+    const editor = editorOverride || $("doc-editor");
+    if (!editor) return false;
+    if (host.__EASYOFFICE_DOC_REVIEW_PANE__?.guardEditing?.(doc, editor)) return false;
+    const meta = host.__EASYOFFICE_SAVE_DOC_META__;
+    const runs = host.__EASYOFFICE_DOC_RUNS_CONTROLLER__ || host.__EASYOFFICE_DOC_RUNS_UI__;
+    let changed = false;
+    const mutate = () => {
+      if (kind === "props" && meta) {
+        const settings = meta.readWordMeta(editor.dataset.eoWordMeta);
+        if (settings.props && PROP_KEYS.some((k) => String(settings.props[k] || "").trim())) {
+          delete settings.props;
+          const packed = meta.packWordMeta(settings);
+          if (packed) editor.dataset.eoWordMeta = packed;
+          else delete editor.dataset.eoWordMeta;
+          changed = true;
+        }
+      } else if (kind === "review") {
+        const notes = host.__EASYOFFICE_DOC_NOTES__;
+        if (notes?.resolveRevisionsDom?.(editor, null, true)?.changed) changed = true;
+        else {
+          for (const el of Array.from(editor.querySelectorAll?.("ins[data-eo-rev-id], del[data-eo-rev-id]") || [])) {
+            if (String(el.tagName).toUpperCase() === "INS") {
+              while (el.firstChild) el.parentNode?.insertBefore(el.firstChild, el);
+            }
+            el.remove();
+            changed = true;
+          }
+        }
+        for (const sec of Array.from(editor.querySelectorAll?.("section[data-eo-comments]") || [])) {
+          sec.remove();
+          changed = true;
+        }
+        for (const mark of Array.from(editor.querySelectorAll?.("[data-eo-comment-id]") || [])) {
+          while (mark.firstChild) mark.parentNode?.insertBefore(mark.firstChild, mark);
+          mark.remove();
+          changed = true;
+        }
+        notes?.syncCommentsDom?.(editor);
+      } else if (kind === "hfWatermark") {
+        for (const sec of Array.from(editor.querySelectorAll?.("section[data-eo-hf]") || [])) {
+          sec.remove();
+          changed = true;
+        }
+        if (meta) {
+          const settings = meta.readWordMeta(editor.dataset.eoWordMeta);
+          if (settings.watermark) {
+            delete settings.watermark;
+            const packed = meta.packWordMeta(settings);
+            if (packed) editor.dataset.eoWordMeta = packed;
+            else delete editor.dataset.eoWordMeta;
+            changed = true;
+          }
+        }
+        if (editor.dataset.eoWatermarkText) {
+          delete editor.dataset.eoWatermarkText;
+          changed = true;
+        }
+      }
+      return { changed };
+    };
+    if (typeof runs?.withUndo === "function") runs.withUndo(mutate);
+    else mutate();
+    if (changed) host.__EASYOFFICE_DOC_PAGES__?.schedule?.();
+    return changed;
+  }
+
+  function renderDocPrivacy(mod) {
+    const sec = $("doc-inspect-privacy-section");
+    const list = $("doc-inspect-privacy-list");
+    if (!sec || !list) return;
+    if (mod !== "DOC") {
+      sec.hidden = true;
+      list.replaceChildren();
+      return;
+    }
+    const items = inspectDocPrivacy();
+    const blocked = Boolean(host.__EASYOFFICE_DOC_REVIEW_PANE__?.isEditingBlocked?.($("doc-editor")));
+    sec.hidden = false;
+    const rows = items.map((item) => {
+      const li = doc.createElement("li");
+      li.className = "doc-inspect-item";
+      li.dataset.privacyKind = item.key;
+      const desc = doc.createElement("span");
+      desc.className = "doc-inspect-desc";
+      desc.textContent = `${item.label} (${item.count}건)`;
+      const btn = doc.createElement("button");
+      btn.type = "button";
+      btn.className = "dialog-btn";
+      btn.dataset.privacyRemove = item.key;
+      btn.textContent = "모두 제거";
+      btn.disabled = item.count === 0 || blocked;
+      btn.addEventListener("click", () => {
+        if (removeDocPrivacy(item.key)) {
+          void lintWorkspace().then((report) => renderReport(report));
+        }
+      });
+      li.appendChild(desc);
+      li.appendChild(btn);
+      return li;
+    });
+    list.replaceChildren(...rows);
+  }
+
   function renderReport(report) {
     const summaryEl = $("doc-inspect-summary");
     const listEl = $("doc-inspect-list");
     if (!summaryEl || !listEl) return;
+    renderDocPrivacy(report?.module || activeModuleCode());
 
     if (!report || report.issueCount === 0) {
       summaryEl.textContent = "문제가 발견되지 않았습니다.";
@@ -852,6 +982,8 @@
     jumpToIssue,
     containsTemplateToken,
     appendLintFeedbackAfterVerify,
+    inspectDocPrivacy,
+    removeDocPrivacy,
   };
   host.__EASYOFFICE_LAYOUT_LINT__ = api;
 

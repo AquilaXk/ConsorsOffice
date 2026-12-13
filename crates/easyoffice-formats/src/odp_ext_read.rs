@@ -565,6 +565,8 @@ pub(crate) fn parse_timeline(
                             Some("from-left") => AnimDir::Left,
                             Some("from-right") => AnimDir::Right,
                             Some("from-top") => AnimDir::Top,
+                            Some("in") => AnimDir::In,
+                            Some("out") => AnimDir::Out,
                             _ => AnimDir::Bottom,
                         };
                         let option = option_of(class, effect, fixed_opt, sub.as_deref());

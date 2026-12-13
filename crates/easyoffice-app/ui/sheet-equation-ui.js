@@ -138,11 +138,44 @@
       return true;
     }
 
+    function insertPreset(presetId) {
+      const sheet = getActiveSheetName();
+      if (isProtected(sheet, true)) return Promise.resolve({ ok: false, error: "보호된 시트에서는 수식을 삽입할 수 없습니다." });
+      const presets = editor()?.EQUATION_PRESETS;
+      const preset = presets && Object.hasOwn(presets, presetId) ? presets[presetId] : null;
+      if (!preset) return Promise.resolve({ ok: false, error: "알 수 없는 수식입니다." });
+      const made = convert()?.mathmlToOmml?.(preset.mathml);
+      if (!made?.omml) {
+        say(MSG_NO_TOOL);
+        return Promise.resolve({ ok: false, error: MSG_NO_TOOL });
+      }
+      return insertEquationOmml(made.omml, made.text || preset.label);
+    }
+
+    function insertInk() {
+      const sheet = getActiveSheetName();
+      if (isProtected(sheet, true)) return false;
+      const edit = editor();
+      if (!edit?.openInkFor) {
+        say(MSG_NO_TOOL);
+        return false;
+      }
+      edit.openInkFor(document, (made) => {
+        if (!made?.omml) return;
+        void insertEquationOmml(made.omml, made.text);
+      });
+      return true;
+    }
+
     const actions = {
       "insert-equation": () => Promise.resolve(insert()),
+      "insert-equation-ink": () => Promise.resolve(insertInk()),
     };
+    for (const id of ["circle-area", "binomial", "quadratic", "pythagorean", "fourier", "taylor"]) {
+      actions["insert-equation-preset-" + id] = () => insertPreset(id);
+    }
 
-    const api = { actions, insert, editShape, insertEquationOmml, updateEquationOmml };
+    const api = { actions, insert, insertPreset, insertInk, editShape, insertEquationOmml, updateEquationOmml };
     host.__EASYOFFICE_SHEET_EQUATION__ = api;
     return api;
   }

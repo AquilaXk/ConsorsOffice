@@ -170,6 +170,8 @@
     const [left, top, right, bottom] = sides;
     const valid = sides.length === 4 && sides.every(isCropSide) && left + right <= MAX_CROP_SIDE && top + bottom <= MAX_CROP_SIDE;
     const rotation = Number(data.eoImageRotation);
+    const flipH = data.eoImageFlipH === "1";
+    const flipV = data.eoImageFlipV === "1";
     const posXEmu = wrap === "inline" ? undefined : parsePosEmu(data.eoImagePosX);
     const posYEmu = wrap === "inline" ? undefined : parsePosEmu(data.eoImagePosY);
     const maskShape = MASK_SHAPES.includes(data.eoImageMask) ? data.eoImageMask : undefined;
@@ -181,6 +183,8 @@
       wrap,
       crop: valid ? { left, top, right, bottom } : { left: 0, top: 0, right: 0, bottom: 0 },
       rotation: Number.isInteger(rotation) && rotation > 0 && rotation < 360 ? rotation : 0,
+      ...(flipH ? { flipH: true } : {}),
+      ...(flipV ? { flipV: true } : {}),
       ...(posXEmu !== undefined ? { posXEmu } : {}),
       ...(posYEmu !== undefined ? { posYEmu } : {}),
       ...(maskShape ? { maskShape } : {}),
@@ -193,11 +197,13 @@
 
   // The payload keys of a picture (`wrap`, `crop`, `rotation`, `posXEmu`, `posYEmu`, arrange): only what differs from default.
   function imageFlags(node) {
-    const { wrap, crop, rotation, posXEmu, posYEmu, maskShape, zIndex, locked, hidden, groupId } = imageLayoutOf(node);
+    const { wrap, crop, rotation, flipH, flipV, posXEmu, posYEmu, maskShape, zIndex, locked, hidden, groupId } = imageLayoutOf(node);
     const out = {};
     if (wrap !== "inline") out.wrap = wrap;
     if (crop.left || crop.top || crop.right || crop.bottom) out.crop = crop;
     if (rotation) out.rotation = rotation;
+    if (flipH) out.flipH = true;
+    if (flipV) out.flipV = true;
     if (posXEmu !== undefined) out.posXEmu = posXEmu;
     if (posYEmu !== undefined) out.posYEmu = posYEmu;
     if (maskShape) out.maskShape = maskShape;
@@ -212,20 +218,24 @@
 
   // How a layout looks in the editor: wrap class, crop/mask clipPath, rotation transform, zIndex, visibility, lock, and floating offset.
   function imageVisual(layout) {
-    const { wrap, crop, rotation, posXEmu, posYEmu, maskShape, zIndex, locked, hidden } = layout;
+    const { wrap, crop, rotation, flipH, flipV, posXEmu, posYEmu, maskShape, zIndex, locked, hidden } = layout;
     const cut = crop.left || crop.top || crop.right || crop.bottom;
     const clipPath = maskShape
       ? MASK_CLIP_PATHS[maskShape] || ""
       : cut
         ? "inset(" + [crop.top, crop.right, crop.bottom, crop.left].map(permille).join(" ") + ")"
         : "";
+    const parts = [];
+    if (rotation) parts.push("rotate(" + rotation + "deg)");
+    if (flipH) parts.push("scaleX(-1)");
+    if (flipV) parts.push("scaleY(-1)");
     return {
       className:
         "doc-inline-image"
         + (wrap === "inline" ? "" : " eo-wrap-" + wrap)
         + (hidden ? " eo-doc-obj-hidden" : "")
         + (locked ? " eo-doc-obj-locked" : ""),
-      transform: rotation ? "rotate(" + rotation + "deg)" : "",
+      transform: parts.join(" "),
       clipPath,
       marginLeft: wrap !== "inline" && posXEmu !== undefined ? Math.round(posXEmu / EMU_PER_PX) + "px" : "",
       marginTop: wrap !== "inline" && posYEmu !== undefined ? Math.round(posYEmu / EMU_PER_PX) + "px" : "",
@@ -236,10 +246,12 @@
   // The data of a layout on a picture element or a spec (`target.dataset` / `spec.data`); the defaults leave no data.
   function imageData(layout) {
     const data = {};
-    const { wrap, crop, rotation, posXEmu, posYEmu, maskShape, zIndex, locked, hidden, groupId } = layout;
+    const { wrap, crop, rotation, flipH, flipV, posXEmu, posYEmu, maskShape, zIndex, locked, hidden, groupId } = layout;
     if (wrap !== "inline") data.eoImageWrap = wrap;
     if (crop.left || crop.top || crop.right || crop.bottom) data.eoImageCrop = [crop.left, crop.top, crop.right, crop.bottom].join(",");
     if (rotation) data.eoImageRotation = String(rotation);
+    if (flipH) data.eoImageFlipH = "1";
+    if (flipV) data.eoImageFlipV = "1";
     if (wrap !== "inline" && posXEmu !== undefined) data.eoImagePosX = String(posXEmu);
     if (wrap !== "inline" && posYEmu !== undefined) data.eoImagePosY = String(posYEmu);
     if (maskShape) data.eoImageMask = maskShape;
@@ -258,6 +270,8 @@
         eoImageWrap: block.wrap,
         eoImageCrop: [crop.left ?? 0, crop.top ?? 0, crop.right ?? 0, crop.bottom ?? 0].join(","),
         eoImageRotation: String(block.rotation ?? 0),
+        ...(block.flipH ? { eoImageFlipH: "1" } : {}),
+        ...(block.flipV ? { eoImageFlipV: "1" } : {}),
         ...(block.posXEmu !== undefined ? { eoImagePosX: String(block.posXEmu) } : {}),
         ...(block.posYEmu !== undefined ? { eoImagePosY: String(block.posYEmu) } : {}),
         ...(block.maskShape ? { eoImageMask: String(block.maskShape) } : {}),

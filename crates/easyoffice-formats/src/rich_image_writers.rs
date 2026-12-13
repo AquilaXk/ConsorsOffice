@@ -147,6 +147,8 @@ pub(crate) fn docx_image_paragraph(img: &RichImage, number: usize, rel_id: &str)
             drawing_angle_of_degrees(layout.rotation_degrees)
         )
     };
+    let flip_h = if img.flip_h() { " flipH=\"1\"" } else { "" };
+    let flip_v = if img.flip_v() { " flipV=\"1\"" } else { "" };
     let prst = arrange
         .mask_shape
         .map_or("rect", crate::rich_doc_design::RichImageMask::ooxml_prst);
@@ -169,7 +171,7 @@ pub(crate) fn docx_image_paragraph(img: &RichImage, number: usize, rel_id: &str)
             "<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">",
             "<pic:pic><pic:nvPicPr><pic:cNvPr id=\"{n}\" name=\"image{n}.{ext}\" descr=\"{alt}\"/>{pic_locks}</pic:nvPicPr>",
             "<pic:blipFill><a:blip r:embed=\"{rid}\"/>{src_rect}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>",
-            "<pic:spPr><a:xfrm{rot}><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm>",
+            "<pic:spPr><a:xfrm{rot}{flip_h}{flip_v}><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm>",
             "<a:prstGeom prst=\"{prst}\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>",
             "</a:graphicData></a:graphic>"
         ),
@@ -195,6 +197,8 @@ pub(crate) fn docx_image_paragraph(img: &RichImage, number: usize, rel_id: &str)
         rid = rel_id,
         src_rect = src_rect,
         rot = rot,
+        flip_h = flip_h,
+        flip_v = flip_v,
         prst = prst,
     );
     let frame = if layout.wrap == RichImageWrap::Inline {

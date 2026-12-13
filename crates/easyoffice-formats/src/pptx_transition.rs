@@ -17,7 +17,7 @@ use crate::xml_stream::{attr, Attrs};
 
 fn side(dir: Option<AnimDir>) -> &'static str {
     match dir.unwrap_or(AnimDir::Left) {
-        AnimDir::Left => "l",
+        AnimDir::Left | AnimDir::In | AnimDir::Out => "l",
         AnimDir::Right => "r",
         AnimDir::Top => "u",
         AnimDir::Bottom => "d",
@@ -34,7 +34,7 @@ fn side_lr(dir: Option<AnimDir>) -> &'static str {
 /// The axis of the split, bars, doors, and window: left and right run across (`vert`), top and bottom down (`horz`).
 fn axis(dir: Option<AnimDir>) -> &'static str {
     match dir.unwrap_or(AnimDir::Left) {
-        AnimDir::Left | AnimDir::Right => "vert",
+        AnimDir::Left | AnimDir::Right | AnimDir::In | AnimDir::Out => "vert",
         AnimDir::Top | AnimDir::Bottom => "horz",
     }
 }

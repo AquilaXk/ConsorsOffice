@@ -48,6 +48,8 @@ pub struct RichImage {
     alt: String,
     layout: RichImageLayout,
     arrange: RichImageArrange,
+    flip_h: bool,
+    flip_v: bool,
 }
 
 impl fmt::Debug for RichImage {
@@ -126,6 +128,8 @@ impl RichImage {
             alt: truncate_alt(alt.into()),
             layout: RichImageLayout::default(),
             arrange: RichImageArrange::default(),
+            flip_h: false,
+            flip_v: false,
         })
     }
 
@@ -147,6 +151,22 @@ impl RichImage {
     /// Object-layer arrangement and shape mask metadata of the picture.
     pub fn arrange(&self) -> RichImageArrange {
         self.arrange
+    }
+
+    /// Horizontal mirror state (`a:xfrm flipH="1"`).
+    pub const fn flip_h(&self) -> bool {
+        self.flip_h
+    }
+
+    /// Vertical mirror state (`a:xfrm flipV="1"`).
+    pub const fn flip_v(&self) -> bool {
+        self.flip_v
+    }
+
+    /// Sets horizontal and vertical mirror state (`a:xfrm flipH`/`flipV`).
+    pub fn set_flip(&mut self, flip_h: bool, flip_v: bool) {
+        self.flip_h = flip_h;
+        self.flip_v = flip_v;
     }
 
     /// Sets the shape mask, z-index, lock, visibility and logical group metadata; out-of-range values are refused.

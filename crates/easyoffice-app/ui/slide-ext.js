@@ -48,6 +48,7 @@
   }
   const STARTS = new Set(["onClick", "withPrevious", "afterPrevious"]);
   const DIRECTIONS = new Set(["left", "right", "top", "bottom"]);
+  const SHAPE_DIRECTIONS = new Set(["in", "out"]);
   const MAX_ANIM_MS = 60000;
   const MAX_ADVANCE_MS = 86400000; // the file engine's limit: one day
   const MAX_TRANSITION_MS = 60000; // the file engine's limit for the run time of a transition (PD-443)
@@ -118,7 +119,8 @@
       if ((a.effect === "motionPath") !== (path !== null)) return [];
       const out = {
         target: a.target, class: a.class, effect: a.effect, start: STARTS.has(a.start) ? a.start : "onClick",
-        durationMs: asMs(a.durationMs, DEFAULT_ANIM_MS), delayMs: asMs(a.delayMs, 0), direction: DIRECTIONS.has(a.direction) ? a.direction : "bottom",
+        durationMs: asMs(a.durationMs, DEFAULT_ANIM_MS), delayMs: asMs(a.delayMs, 0),
+        direction: a.effect === "shape" && SHAPE_DIRECTIONS.has(a.direction) ? a.direction : DIRECTIONS.has(a.direction) ? a.direction : "bottom",
         option: optionOf(a.class, a.effect, a.option),
       };
       if (path) out.path = path;

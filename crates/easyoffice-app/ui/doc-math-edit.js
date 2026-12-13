@@ -630,6 +630,8 @@
     if (!bodyBlock(env, range)) return feedback(env.document, MSG_BODY_ONLY);
     const kit = (dialogState.kit ??= host.__EASYOFFICE_CREATE_SHEET_DIALOG_KIT__(env.document));
     inkState.env = env;
+    inkState.sink = null;
+    inkState.doc = env.document;
     inkState.point = { container: range.endContainer, offset: range.endOffset };
     inkState.strokes = [];
     inkState.mode = "write";
@@ -644,14 +646,40 @@
     return true;
   }
 
+  function openInkFor(document, onDone) {
+    ensureInstalled({ document });
+    const kit = (dialogState.kit ??= host.__EASYOFFICE_CREATE_SHEET_DIALOG_KIT__(document));
+    inkState.env = null;
+    inkState.sink = typeof onDone === "function" ? onDone : null;
+    inkState.doc = document;
+    inkState.point = null;
+    inkState.strokes = [];
+    inkState.mode = "write";
+    const input = document.getElementById("doc-math-ink-latex");
+    if (input) input.value = "";
+    document.getElementById("btn-doc-ink-write")?.setAttribute("aria-pressed", "true");
+    document.getElementById("btn-doc-ink-erase")?.setAttribute("aria-pressed", "false");
+    kit.note("doc-math-ink-status", "");
+    redrawInk(document);
+    kit.openDialog("doc-math-ink-dialog");
+    input?.focus?.();
+    return true;
+  }
+
   function applyInkDialog(kit) {
-    const { env, point } = inkState;
-    if (!env) return;
-    const raw = String(env.document.getElementById("doc-math-ink-latex")?.value || "").trim() || recognizeInkStrokes(inkState.strokes);
+    const { env, point, sink, doc } = inkState;
+    const targetDoc = env?.document || doc;
+    if (!targetDoc || (!env && !sink)) return;
+    const raw = String(targetDoc.getElementById("doc-math-ink-latex")?.value || "").trim() || recognizeInkStrokes(inkState.strokes);
     if (!raw) return kit.note("doc-math-ink-status", MSG_EMPTY);
     const mathml = simpleLatexToMathMl(raw);
     const made = mathml && host.__EASYOFFICE_DOC_MATH_CONVERT__?.mathmlToOmml(mathml);
     if (!made) return kit.note("doc-math-ink-status", MSG_REFUSED);
+    if (sink) {
+      kit.closeDialog("doc-math-ink-dialog");
+      sink(made);
+      return;
+    }
     const err = commitEquationResult(env, made, null, point, "katex");
     if (err) return kit.note("doc-math-ink-status", err);
     kit.closeDialog("doc-math-ink-dialog");
@@ -848,6 +876,7 @@
     closeInline,
     insertPreset,
     openInkDialog,
+    openInkFor,
     recognizeInkStrokes,
     simpleLatexToMathMl,
     onPortMessage,

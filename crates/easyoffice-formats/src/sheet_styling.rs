@@ -240,9 +240,26 @@ pub const MAX_COLUMN_PX: u32 = 2_000;
 /// Spreadsheet programs limit a font size to 1..=409 pt.
 pub const MIN_SIZE_PT: f64 = 1.0;
 pub const MAX_SIZE_PT: f64 = 409.0;
-/// Bounds of per-cell text rotation angle in degrees (`PD-356`).
+/// Bounds of per-cell text rotation angle in degrees (`PD-356`), plus ECMA-376 vertical stacked text (`255`, `PD-483`).
 pub const MIN_TEXT_ROTATION: i16 = -90;
 pub const MAX_TEXT_ROTATION: i16 = 90;
+pub const VERTICAL_TEXT_ROTATION: i16 = 255;
+/// Maximum per-cell horizontal indent level (`0..=15`, ECMA-376 §18.8.1 `indent`, `PD-483`).
+pub const MAX_CELL_INDENT: u8 = 15;
+const VERTICAL_TEXT_ROTATION_PACKED: i8 = 127;
+
+#[inline]
+pub const fn normalize_text_rotation(deg: i16) -> i16 {
+    if deg == VERTICAL_TEXT_ROTATION {
+        VERTICAL_TEXT_ROTATION
+    } else if deg < MIN_TEXT_ROTATION {
+        MIN_TEXT_ROTATION
+    } else if deg > MAX_TEXT_ROTATION {
+        MAX_TEXT_ROTATION
+    } else {
+        deg
+    }
+}
 
 pub const STYLE_BOLD: u8 = 1 << 0;
 pub const STYLE_ITALIC: u8 = 1 << 1;
@@ -272,13 +289,12 @@ const COLOR_WORD_MASK: u64 = (1 << 25) - 1;
 const FONT_COLOR_SHIFT: u32 = 25;
 const NAMED_SHIFT: u32 = 50;
 const NAMED_MASK: u64 = 0x3FFF;
+/// Low 27 bits hold `BorderEdge` (RGB + 3-bit line kind); bits 28..=31 of `borders[0]` pack `indent` (`0..=15`) so `StyleKey` stays 32 bytes.
+const BORDER_EDGE_MASK: u32 = 0x07FF_FFFF;
+const INDENT_SHIFT: u32 = 28;
+const INDENT_MASK: u32 = 0x0F;
 
-const NO_BORDERS: CellBorders = CellBorders {
-    top: BorderEdge::NONE,
-    right: BorderEdge::NONE,
-    bottom: BorderEdge::NONE,
-    left: BorderEdge::NONE,
-};
+const NO_BORDERS: [u32; 4] = [0; 4];
 
 #[inline]
 const fn color_word(rgb: Option<u32>) -> u64 {
@@ -329,8 +345,10 @@ pub struct CellStyle {
     /// Font family id: `0` keeps the workbook default font, `1..=MAX_FONT_FACES` names the 1-based
     /// entry in [`SheetStyling::fonts`] (PD-244).
     pub font: u16,
-    /// Text rotation angle in degrees (`-90..=90`, `0` horizontal; PD-356).
+    /// Text rotation angle in degrees (`-90..=90`, `0` horizontal, `255` vertical stacked; PD-356, PD-483).
     pub text_rotation: i16,
+    /// Horizontal indent level (`0..=MAX_CELL_INDENT`, ECMA-376 §18.8.1 `indent`; PD-483).
+    pub indent: u8,
     /// The named cell style the cell is made from: `0` none, `1..=MAX_CELL_STYLES` the 1-based entry of
     /// [`SheetStyling::cell_styles`] (PD-404).
     pub cell_style: u16,
@@ -338,13 +356,13 @@ pub struct CellStyle {
 
 /// Style identity for $O(1)$ word comparison and hashing: one packed 64-bit word
 /// (`size_centipt << 40 | locked << 27 | hidden << 26 | unlocked << 25 | wrap << 24 | num_fmt << 8 | v_align << 6 | h_align << 4 | flags`, the
-/// size compared in hundredths of a point), one word holding the fill and the font colour, and the four
-/// border words.
+/// size compared in hundredths of a point), one word holding the fill, font colour and named style id,
+/// and four border words with the 4-bit indent level (`0..=15`) packed into the unused high nibble of `borders[0]`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub(crate) struct StyleKey {
     bits: u64,
     colors: u64,
-    borders: CellBorders,
+    borders: [u32; 4],
 }
 
 impl StyleKey {
@@ -386,7 +404,12 @@ impl StyleKey {
 
     #[inline]
     pub(crate) const fn borders(self) -> CellBorders {
-        self.borders
+        CellBorders {
+            top: BorderEdge::from_bits(self.borders[0] & BORDER_EDGE_MASK),
+            right: BorderEdge::from_bits(self.borders[1]),
+            bottom: BorderEdge::from_bits(self.borders[2]),
+            left: BorderEdge::from_bits(self.borders[3]),
+        }
     }
 
     #[inline]
@@ -500,7 +523,17 @@ impl StyleKey {
 
     #[inline]
     pub(crate) const fn text_rotation(self) -> i16 {
-        (((self.bits >> ROT_SHIFT) & ROT_MASK) as u8 as i8) as i16
+        let raw = ((self.bits >> ROT_SHIFT) & ROT_MASK) as u8 as i8;
+        if raw == VERTICAL_TEXT_ROTATION_PACKED {
+            VERTICAL_TEXT_ROTATION
+        } else {
+            raw as i16
+        }
+    }
+
+    #[inline]
+    pub(crate) const fn indent(self) -> u8 {
+        ((self.borders[0] >> INDENT_SHIFT) & INDENT_MASK) as u8
     }
 
     /// The cell style the cell is made from (`0` none).
@@ -536,6 +569,7 @@ impl CellStyle {
             && self.font_color.is_none()
             && self.font == 0
             && self.text_rotation == 0
+            && self.indent == 0
             && self.cell_style == 0
     }
 
@@ -544,9 +578,13 @@ impl CellStyle {
         let centi = self
             .size_pt
             .map_or(0u64, |s| ((s * 100.0).round() as u32) as u64);
-        let rot = (self
-            .text_rotation
-            .clamp(MIN_TEXT_ROTATION, MAX_TEXT_ROTATION) as i8 as u8) as u64;
+        let rot_i8 = if self.text_rotation == VERTICAL_TEXT_ROTATION {
+            VERTICAL_TEXT_ROTATION_PACKED
+        } else {
+            self.text_rotation
+                .clamp(MIN_TEXT_ROTATION, MAX_TEXT_ROTATION) as i8
+        };
+        let rot = (rot_i8 as u8) as u64;
         StyleKey {
             bits: ((rot & ROT_MASK) << ROT_SHIFT)
                 | ((centi & SIZE_MASK) << SIZE_SHIFT)
@@ -562,7 +600,13 @@ impl CellStyle {
             colors: color_word(self.fill)
                 | (color_word(self.font_color) << FONT_COLOR_SHIFT)
                 | ((u64::from(self.cell_style) & NAMED_MASK) << NAMED_SHIFT),
-            borders: self.borders,
+            borders: [
+                (self.borders.top.bits() & BORDER_EDGE_MASK)
+                    | (u32::from(self.indent.min(MAX_CELL_INDENT)) << INDENT_SHIFT),
+                self.borders.right.bits(),
+                self.borders.bottom.bits(),
+                self.borders.left.bits(),
+            ],
         }
     }
 }

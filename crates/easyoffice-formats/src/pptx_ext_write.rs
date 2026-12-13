@@ -336,7 +336,7 @@ fn fly_offscreen(dir: AnimDir) -> (&'static str, &'static str) {
         AnimDir::Left => ("0-#ppt_w/2", "#ppt_y"),
         AnimDir::Right => ("1+#ppt_w/2", "#ppt_y"),
         AnimDir::Top => ("#ppt_x", "0-#ppt_h/2"),
-        AnimDir::Bottom => ("#ppt_x", "1+#ppt_h/2"),
+        AnimDir::Bottom | AnimDir::In | AnimDir::Out => ("#ppt_x", "1+#ppt_h/2"),
     }
 }
 
@@ -345,7 +345,7 @@ fn wipe_filter(dir: AnimDir) -> &'static str {
         AnimDir::Left => "wipe(left)",
         AnimDir::Right => "wipe(right)",
         AnimDir::Top => "wipe(up)",
-        AnimDir::Bottom => "wipe(down)",
+        AnimDir::Bottom | AnimDir::In | AnimDir::Out => "wipe(down)",
     }
 }
 
@@ -353,7 +353,7 @@ fn dir_subtype(dir: AnimDir) -> u8 {
     match dir {
         AnimDir::Top => 1,
         AnimDir::Right => 2,
-        AnimDir::Bottom => 4,
+        AnimDir::Bottom | AnimDir::In | AnimDir::Out => 4,
         AnimDir::Left => 8,
     }
 }
@@ -368,10 +368,14 @@ pub(crate) fn preset_of(a: &SlideAnim) -> (u8, u8) {
         AnimEffect::Zoom => (53, 16),
         AnimEffect::Spin => (8, 0),
         AnimEffect::GrowShrink => (6, 0),
-        // Box, circle, diamond and plus are the shape presets; the second digit of the subtype is 1 in, 2 out.
+        // Box, circle, diamond and plus are the shape presets; subtype 16 is in (안쪽), 32 is out (바깥쪽).
         AnimEffect::Shape => (
             [6, 4, 8, 13][usize::from(a.option & 3)],
-            if a.class == AnimClass::Exit { 32 } else { 16 },
+            if crate::rich_slide_ext::anim_ext::shape_out(a.class, a.direction) {
+                32
+            } else {
+                16
+            },
         ),
         AnimEffect::Wheel => (21, a.option),
         AnimEffect::Split => (16, [26, 42, 21, 37][usize::from(a.option & 3)]),
@@ -430,7 +434,11 @@ fn behaviors(out: &mut String, ids: &mut Ids, a: &SlideAnim, spid: usize) {
         }
         AnimEffect::Shape => {
             let name = SHAPE_FILTERS[usize::from(a.option & 3)];
-            let way = if entering { "in" } else { "out" };
+            let way = if crate::rich_slide_ext::anim_ext::shape_out(a.class, a.direction) {
+                "out"
+            } else {
+                "in"
+            };
             anim_effect(out, ids, spid, entering, &format!("{name}({way})"), dur);
         }
         AnimEffect::Wheel => anim_effect(

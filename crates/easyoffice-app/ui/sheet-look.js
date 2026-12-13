@@ -26,7 +26,7 @@
   // The protection flags of a cell (PD-216) travel as style keys too: `unlocked`, `locked` (kept locked inside an
   // unlocked row or column) and `hideFormula`, all `true` or absent.
   // `cellStyle` is the name of the named cell style the cell is made from (PD-404, `sheet-cell-style-list.js`): it travels with the look.
-  const LOOK_KEYS = ["textAlign", "verticalAlign", "wrap", "textRotation", "border", "unlocked", "locked", "hideFormula", "fill", "fontColor", "cellStyle"];
+  const LOOK_KEYS = ["textAlign", "verticalAlign", "wrap", "textRotation", "indent", "border", "unlocked", "locked", "hideFormula", "fill", "fontColor", "cellStyle"];
   // Text with no color of its own is white on a dark fill (a luminance of 62 of 255 or less), black on
   // any other fill, and the theme's text color on a cell without a fill.
   const DARK_FILL_LUMINANCE = 62;
@@ -72,8 +72,9 @@
 
   // The same text for every style with this look: the part of `internStyle`'s key that is new.
   const protectKey = (st) => (st.unlocked ? "u" : "") + (st.locked ? "l" : "") + (st.hideFormula ? "h" : "");
-  const normRot = (v) => (Number.isInteger(v) && v >= -90 && v <= 90 ? v : 0);
-  const lookKey = (st) => (st ? (st.textAlign || "") + "|" + (st.verticalAlign || "") + "|" + (st.wrap ? 1 : 0) + "|" + normRot(st.textRotation) + "|" + borderKey(st.border) + "|" + protectKey(st) + "|" + (st.fill || "") + "|" + (st.fontColor || "") : "|||0|0||||");
+  const normRot = (v) => (v === 255 || (Number.isInteger(v) && v >= -90 && v <= 90) ? v : 0);
+  const normIndent = (v) => (Number.isInteger(v) && v >= 0 && v <= 15 ? v : 0);
+  const lookKey = (st) => (st ? (st.textAlign || "") + "|" + (st.verticalAlign || "") + "|" + (st.wrap ? 1 : 0) + "|" + normRot(st.textRotation) + "|" + normIndent(st.indent) + "|" + borderKey(st.border) + "|" + protectKey(st) + "|" + (st.fill || "") + "|" + (st.fontColor || "") : "|||0|0|0||||");
 
   // Whether a wrapped cell was ever made in this page: a sheet is scanned for wrapped rows only then (every
   // wrapped style comes from `internStyle`, a clone of the model, or a file open, and each of them notes it).
@@ -88,7 +89,7 @@
     if (st.wrap || Number.parseFloat(st.fontSize) >= TALL_FONT_PX) wrapSeen = true;
   };
 
-  const hasLook = (st) => Boolean(st) && Boolean(st.textAlign || st.verticalAlign || st.wrap || normRot(st.textRotation) || st.border || st.unlocked || st.locked || st.hideFormula || st.fill || st.fontColor || st.cellStyle);
+  const hasLook = (st) => Boolean(st) && Boolean(st.textAlign || st.verticalAlign || st.wrap || normRot(st.textRotation) || normIndent(st.indent) || st.border || st.unlocked || st.locked || st.hideFormula || st.fill || st.fontColor || st.cellStyle);
 
   // The text color a cell shows as `rrggbb`, "" for the theme's own.
   function autoTextColor(fill) {
@@ -318,7 +319,10 @@
   function paintRotation(td, st) {
     const rot = normRot(st?.textRotation);
     const s = td.style;
-    if (rot) {
+    if (rot === 255) {
+      td.dataset.rot = "255";
+      s.removeProperty("--cell-rot");
+    } else if (rot) {
       td.dataset.rot = String(rot);
       s.setProperty("--cell-rot", -rot + "deg");
     } else if (td.dataset.rot !== undefined) {
@@ -326,6 +330,26 @@
       s.removeProperty("--cell-rot");
     }
     syncRotSpan(td);
+  }
+
+  function paintIndent(td, st) {
+    const ind = normIndent(st?.indent);
+    const s = td.style;
+    if (ind > 0) {
+      td.dataset.indent = String(ind);
+      const px = 6 + ind * 12 + "px";
+      if (st?.textAlign === "right") {
+        s.paddingRight = px;
+        s.paddingLeft = "";
+      } else {
+        s.paddingLeft = px;
+        s.paddingRight = "";
+      }
+    } else if (td.dataset.indent !== undefined) {
+      delete td.dataset.indent;
+      s.paddingLeft = "";
+      s.paddingRight = "";
+    }
   }
 
   // Draws the look of `st` on `td` (alignment, wrapping, rotation and the resolved edges); a cell painted before
@@ -348,6 +372,7 @@
     td.classList.toggle("lk-shadow", shadows.length > 0);
     paintColors(td, st);
     paintRotation(td, st);
+    paintIndent(td, st);
     if (st?.wrap) {
       s.whiteSpace = "pre-wrap";
       s.overflowWrap = "anywhere";
@@ -383,10 +408,18 @@
     const fg = textColorOf(st);
     if (fg) s.color = "#" + fg;
     const rot = normRot(st.textRotation);
-    if (rot) {
+    if (rot === 255) {
+      td.dataset.rot = "255";
+      syncRotSpan(td);
+    } else if (rot) {
       td.dataset.rot = String(rot);
       s.setProperty("--cell-rot", -rot + "deg");
       syncRotSpan(td);
+    }
+    const ind = normIndent(st.indent);
+    if (ind > 0) {
+      if (st.textAlign === "right") s.paddingRight = 6 + ind * 12 + "px";
+      else s.paddingLeft = 6 + ind * 12 + "px";
     }
     printEdges(s, st.border);
   }
@@ -451,5 +484,6 @@
     paintTd,
     syncRotSpan,
     normRot,
+    normIndent,
   };
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

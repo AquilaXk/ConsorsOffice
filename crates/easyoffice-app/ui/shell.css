@@ -967,6 +967,7 @@
 .sheet-rot-preview { display: inline-flex; align-items: center; justify-content: center; padding: 2px 4px; font-size: var(--font-size-xs); line-height: 1.2; white-space: nowrap; transform: rotate(var(--rot-preview, 0deg)); }
 .sheet-grid td[data-rot], .print-preview-pane .eo-print-sheet td[data-rot] { overflow: hidden; }
 .sheet-grid td[data-rot] .cell-rot, .print-preview-pane .eo-print-sheet td[data-rot] .cell-rot { display: inline-block; transform: rotate(var(--cell-rot, 0deg)); transform-origin: center center; white-space: nowrap; }
+.sheet-grid td[data-rot="255"] .cell-rot, .print-preview-pane .eo-print-sheet td[data-rot="255"] .cell-rot { transform: none; writing-mode: vertical-rl; text-orientation: upright; }
 #sheet-size-dialog, #sheet-cell-shift-dialog { width: min(360px, calc(100vw - 32px)); }
 #sheet-text-columns-dialog { width: min(500px, calc(100vw - 32px)); }
 #sheet-cellstyle-dialog { width: min(560px, calc(100vw - 32px)); }

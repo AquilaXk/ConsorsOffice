@@ -9,6 +9,10 @@
 
 #[path = "analysis_tools.rs"]
 mod tools;
+#[path = "analysis_tools_anova2.rs"]
+mod tools_anova2;
+#[path = "analysis_tools_ext.rs"]
+mod tools_ext;
 
 use crate::functions_dist::dist_value;
 use crate::whatif::WhatIfError;
@@ -26,16 +30,23 @@ pub const MAX_ANALYSIS_ROWS_OUT: usize = 10_000;
 pub enum AnalysisTool {
     Descriptive,
     AnovaSingle,
+    AnovaTwoReplication,
+    AnovaTwoWithoutReplication,
     Correlation,
     Covariance,
     Regression,
     Histogram,
     MovingAverage,
     ExponentialSmoothing,
+    Fourier,
+    RandomNumber,
+    RankPercentile,
+    Sampling,
     TTestEqual,
     TTestUnequal,
     TTestPaired,
     FTest,
+    ZTest,
 }
 
 impl AnalysisTool {
@@ -43,16 +54,23 @@ impl AnalysisTool {
         match raw.trim() {
             "descriptive" => Some(Self::Descriptive),
             "anovaSingle" => Some(Self::AnovaSingle),
+            "anovaTwoReplication" => Some(Self::AnovaTwoReplication),
+            "anovaTwoWithoutReplication" => Some(Self::AnovaTwoWithoutReplication),
             "correlation" => Some(Self::Correlation),
             "covariance" => Some(Self::Covariance),
             "regression" => Some(Self::Regression),
             "histogram" => Some(Self::Histogram),
             "movingAverage" => Some(Self::MovingAverage),
             "exponentialSmoothing" => Some(Self::ExponentialSmoothing),
+            "fourier" => Some(Self::Fourier),
+            "randomNumber" => Some(Self::RandomNumber),
+            "rankPercentile" => Some(Self::RankPercentile),
+            "sampling" => Some(Self::Sampling),
             "tTestEqual" => Some(Self::TTestEqual),
             "tTestUnequal" => Some(Self::TTestUnequal),
             "tTestPaired" => Some(Self::TTestPaired),
             "fTest" => Some(Self::FTest),
+            "zTest" => Some(Self::ZTest),
             _ => None,
         }
     }
@@ -91,6 +109,56 @@ pub struct AnalysisRequest {
     pub damping: f64,
     pub hypothesized_mean_diff: f64,
     pub chart_output: bool,
+    pub rows_per_sample: usize,
+    pub inverse: bool,
+    pub variance1: f64,
+    pub variance2: f64,
+    pub sample_method: String,
+    pub sample_count: usize,
+    pub rand_vars: usize,
+    pub rand_count: usize,
+    pub rand_dist: String,
+    pub rand_param1: f64,
+    pub rand_param2: f64,
+    pub rand_param3: f64,
+    pub rand_seed: Option<u64>,
+}
+
+impl Default for AnalysisRequest {
+    fn default() -> Self {
+        Self {
+            tool: AnalysisTool::Descriptive,
+            input_range: SheetRect {
+                sheet: String::new(),
+                r1: 0,
+                c1: 0,
+                r2: 0,
+                c2: 0,
+            },
+            input_range_2: None,
+            by_rows: false,
+            labels: false,
+            alpha: 0.05,
+            confidence_pct: 95.0,
+            interval: 3,
+            damping: 0.3,
+            hypothesized_mean_diff: 0.0,
+            chart_output: false,
+            rows_per_sample: 2,
+            inverse: false,
+            variance1: 1.0,
+            variance2: 1.0,
+            sample_method: String::from("periodic"),
+            sample_count: 10,
+            rand_vars: 1,
+            rand_count: 10,
+            rand_dist: String::from("uniform"),
+            rand_param1: 0.0,
+            rand_param2: 1.0,
+            rand_param3: 1.0,
+            rand_seed: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -440,16 +508,25 @@ pub fn run_analysis(
     let out = match req.tool {
         AnalysisTool::Descriptive => tools::descriptive(wb, req, cancel)?,
         AnalysisTool::AnovaSingle => tools::anova_single(wb, req, cancel)?,
+        AnalysisTool::AnovaTwoReplication => tools_anova2::anova_two_replication(wb, req, cancel)?,
+        AnalysisTool::AnovaTwoWithoutReplication => {
+            tools_anova2::anova_two_without_replication(wb, req, cancel)?
+        }
         AnalysisTool::Correlation => tools::correlation(wb, req, cancel)?,
         AnalysisTool::Covariance => tools::covariance(wb, req, cancel)?,
         AnalysisTool::Regression => tools::regression(wb, req, cancel)?,
         AnalysisTool::Histogram => tools::histogram(wb, req, cancel)?,
         AnalysisTool::MovingAverage => tools::moving_average(wb, req, cancel)?,
         AnalysisTool::ExponentialSmoothing => tools::exponential_smoothing(wb, req, cancel)?,
+        AnalysisTool::Fourier => tools_ext::fourier(wb, req, cancel)?,
+        AnalysisTool::RandomNumber => tools_ext::random_number(wb, req, cancel)?,
+        AnalysisTool::RankPercentile => tools_ext::rank_percentile(wb, req, cancel)?,
+        AnalysisTool::Sampling => tools_ext::sampling(wb, req, cancel)?,
         AnalysisTool::TTestEqual => tools::t_test_two_sample(wb, req, true, cancel)?,
         AnalysisTool::TTestUnequal => tools::t_test_two_sample(wb, req, false, cancel)?,
         AnalysisTool::TTestPaired => tools::t_test_paired(wb, req, cancel)?,
         AnalysisTool::FTest => tools::f_test(wb, req, cancel)?,
+        AnalysisTool::ZTest => tools_ext::z_test(wb, req, cancel)?,
     };
     if out.rows.len() > MAX_ANALYSIS_ROWS_OUT {
         return Err(WhatIfError::Limit(format!(

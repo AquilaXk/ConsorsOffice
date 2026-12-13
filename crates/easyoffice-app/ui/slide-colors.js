@@ -20,6 +20,36 @@
   const DIALOG = "slide-colors-dialog";
   const DEFAULT_SCHEME = SCHEMES[0];
 
+  const EFFECT_PRESETS = Object.freeze([
+    { id: "keep", label: "현재 유지" },
+    { id: "office", label: "Office", outlineWidthPt: 1, shadow: { color: "000000", alphaPct: 28, blurPt: 4, distPt: 2, angleDeg: 45 } },
+    { id: "subtle", label: "미세한 효과", outlineWidthPt: 0.75, shadow: null },
+    { id: "moderate", label: "보통 효과", outlineWidthPt: 1.5, shadow: { color: "000000", alphaPct: 38, blurPt: 6, distPt: 3, angleDeg: 45 } },
+    { id: "intense", label: "강한 효과", outlineWidthPt: 2.25, shadow: { color: "000000", alphaPct: 50, blurPt: 10, distPt: 5, angleDeg: 45 } },
+  ]);
+
+  const BG_STYLE_PRESETS = Object.freeze([
+    { id: "keep", label: "현재 유지", build: null },
+    { id: "style-1", label: "스타일 1 (밝은 배경)", build: (c) => ({ kind: "solid", color: c[1] }) },
+    { id: "style-2", label: "스타일 2 (연한 배경)", build: (c) => ({ kind: "solid", color: c[3] }) },
+    { id: "style-3", label: "스타일 3 (어두운 배경)", build: (c) => ({ kind: "solid", color: c[2] }) },
+    { id: "style-4", label: "스타일 4 (진한 배경)", build: (c) => ({ kind: "solid", color: c[0] }) },
+    { id: "style-5", label: "스타일 5 (밝은 그라데이션)", build: (c) => ({ kind: "gradient", from: c[1], to: c[3], angleDeg: 135 }) },
+    { id: "style-6", label: "스타일 6 (강조 그라데이션)", build: (c) => ({ kind: "gradient", from: c[3], to: c[4], angleDeg: 135 }) },
+    { id: "style-7", label: "스타일 7 (어두운 그라데이션)", build: (c) => ({ kind: "gradient", from: c[2], to: c[0], angleDeg: 135 }) },
+    { id: "style-8", label: "스타일 8 (강조 어두운 그라데이션)", build: (c) => ({ kind: "gradient", from: c[4], to: c[2], angleDeg: 135 }) },
+  ]);
+
+  function applyEffectPresetToSlide(slide, preset) {
+    if (!preset || preset.id === "keep") return;
+    for (const el of slide.elements || []) {
+      if (el.kind !== "shape") continue;
+      if (preset.shadow) el.shadow = { ...preset.shadow };
+      else delete el.shadow;
+      if (el.outline) el.outline = { ...el.outline, widthPt: preset.outlineWidthPt };
+    }
+  }
+
   const sameColors = (a, b) => a.length === b.length && a.every((c, i) => c === b[i]);
 
   // `from` slot colors mapped to the same slot of `to`; a color the old scheme has twice goes to its first slot.
@@ -77,6 +107,14 @@
         const fIdx = curFont ? fontPresets.findIndex((f) => f.majorEa === curFont.majorEa && f.minorEa === curFont.minorEa) : 0;
         kit.setSelect("slide-colors-fonts", String(fIdx >= 0 ? fIdx : 0));
       }
+      if ($("slide-colors-effects")) {
+        kit.fillOptions("slide-colors-effects", EFFECT_PRESETS.map((p) => [p.id, p.label]));
+        kit.setSelect("slide-colors-effects", "keep");
+      }
+      if ($("slide-colors-bg")) {
+        kit.fillOptions("slide-colors-bg", BG_STYLE_PRESETS.map((p) => [p.id, p.label]));
+        kit.setSelect("slide-colors-bg", "keep");
+      }
       kit.note("slide-colors-status", "");
       preview(list[at < 0 ? SCHEMES.length : at]);
       kit.openDialog(DIALOG);
@@ -93,8 +131,14 @@
       const nextFont = host.__EASYOFFICE_SLIDE_PARITY__?.normalizeFontScheme?.(chosenFont) || undefined;
       const oldFont = deck[0]?.fontScheme;
       const fontChanged = JSON.stringify(nextFont || null) !== JSON.stringify(oldFont || null);
+      const effectId = $("slide-colors-effects") ? kit.val("slide-colors-effects") : "keep";
+      const effectPreset = EFFECT_PRESETS.find((p) => p.id === effectId) || EFFECT_PRESETS[0];
+      const bgId = $("slide-colors-bg") ? kit.val("slide-colors-bg") : "keep";
+      const bgPreset = BG_STYLE_PRESETS.find((p) => p.id === bgId) || BG_STYLE_PRESETS[0];
+      const effectChanged = effectPreset.id !== "keep";
+      const bgChanged = typeof bgPreset.build === "function";
       kit.closeDialog(DIALOG);
-      if (sameColors(next.colors, old.colors) && !fontChanged) return;
+      if (sameColors(next.colors, old.colors) && !fontChanged && !effectChanged && !bgChanged) return;
       pushUndoSnapshot(false);
       const map = slotMap(old.colors, next.colors);
       const stored = sameColors(next.colors, DEFAULT_SCHEME.colors) ? undefined : { name: next.name === "사용자 지정" ? old.name || "" : next.name, colors: [...next.colors] };
@@ -103,6 +147,8 @@
         s.colorScheme = stored;
         if (nextFont) s.fontScheme = structuredClone(nextFont);
         else delete s.fontScheme;
+        if (effectChanged) applyEffectPresetToSlide(s, effectPreset);
+        if (bgChanged) s.background = bgPreset.build(next.colors);
       }
       getPanels().renderSlideDeck(getActiveSlideIndex());
       noteActivity();
@@ -123,6 +169,6 @@
     return { bind, run, closeAll: () => kit.closeDialog(DIALOG) };
   }
 
-  host.__EASYOFFICE_SLIDE_COLORS_MATH__ = { SCHEMES, slotMap, recolorSlide };
+  host.__EASYOFFICE_SLIDE_COLORS_MATH__ = { SCHEMES, EFFECT_PRESETS, BG_STYLE_PRESETS, slotMap, recolorSlide, applyEffectPresetToSlide };
   host.__EASYOFFICE_CREATE_SLIDE_COLORS__ = createSlideColors;
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

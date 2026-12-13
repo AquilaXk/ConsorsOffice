@@ -103,7 +103,9 @@ pub(crate) fn cell_look_xml(k: StyleKey, parent: Option<&NamedCellStyle>) -> Str
         cell.push_str(" fo:wrap-option=\"no-wrap\"");
     }
     let rot = k.text_rotation();
-    if rot != 0 {
+    if rot == super::VERTICAL_TEXT_ROTATION {
+        cell.push_str(" style:direction=\"ttb\"");
+    } else if rot != 0 {
         let _ = write!(cell, " style:rotation-angle=\"{rot}\"");
     } else if parent_style.is_some_and(|p| p.text_rotation != 0) {
         cell.push_str(" style:rotation-angle=\"0\"");
@@ -131,10 +133,20 @@ pub(crate) fn cell_look_xml(k: StyleKey, parent: Option<&NamedCellStyle>) -> Str
     if !cell.is_empty() {
         let _ = write!(xml, "<style:table-cell-properties{cell}/>");
     }
+    let mut para = String::new();
     if let Some(h) = k.h_align().ods() {
-        let _ = write!(xml, "<style:paragraph-properties fo:text-align=\"{h}\"/>");
+        let _ = write!(para, " fo:text-align=\"{h}\"");
     } else if parent_style.is_some_and(|p| p.h_align != HAlign::General) {
-        xml.push_str("<style:paragraph-properties eo:clear-h-align=\"true\"/>");
+        para.push_str(" eo:clear-h-align=\"true\"");
+    }
+    let indent = k.indent();
+    if indent > 0 {
+        let _ = write!(para, " fo:margin-left=\"{}pt\"", u16::from(indent) * 10);
+    } else if parent_style.is_some_and(|p| p.indent > 0) {
+        para.push_str(" fo:margin-left=\"0pt\"");
+    }
+    if !para.is_empty() {
+        let _ = write!(xml, "<style:paragraph-properties{para}/>");
     }
     xml
 }
@@ -253,6 +265,25 @@ pub(crate) fn named_cell_styles_xml(list: &[NamedCellStyle]) -> String {
     out
 }
 
+fn parse_ods_indent(raw: &str) -> u8 {
+    let s = raw.trim();
+    let pt = if let Some(v) = s.strip_suffix("pt") {
+        v.trim().parse::<f64>().ok()
+    } else if let Some(v) = s.strip_suffix("cm") {
+        v.trim().parse::<f64>().ok().map(|x| x * 28.346_456_7)
+    } else if let Some(v) = s.strip_suffix("mm") {
+        v.trim().parse::<f64>().ok().map(|x| x * 2.834_645_67)
+    } else if let Some(v) = s.strip_suffix("in") {
+        v.trim().parse::<f64>().ok().map(|x| x * 72.0)
+    } else {
+        None
+    };
+    let Some(pt) = pt.filter(|x| x.is_finite() && *x > 0.0) else {
+        return 0;
+    };
+    ((pt / 10.0).round() as u32).min(u32::from(super::MAX_CELL_INDENT)) as u8
+}
+
 /// Parses alignment, wrapping, rotation, borders and fill from a standalone style body.
 pub(crate) fn parse_cell_look(body: &str, style: &mut CellStyle) {
     if let Some((attrs, _)) =
@@ -262,6 +293,8 @@ pub(crate) fn parse_cell_look(body: &str, style: &mut CellStyle) {
     {
         style.h_align = extract_attr_from_fragment(attrs, "fo:text-align")
             .map_or(HAlign::General, HAlign::from_ods);
+        style.indent =
+            extract_attr_from_fragment(attrs, "fo:margin-left").map_or(0, parse_ods_indent);
     }
     let Some((attrs, _)) =
         extract_tags_or_self_closing_with_attrs(body, "style:table-cell-properties")
@@ -276,7 +309,11 @@ pub(crate) fn parse_cell_look(body: &str, style: &mut CellStyle) {
     }
     style.v_align = get("style:vertical-align").map_or(VAlign::Bottom, VAlign::from_ods);
     style.wrap = get("fo:wrap-option") == Some("wrap");
-    style.text_rotation = get("style:rotation-angle").map_or(0, parse_ods_rotation);
+    style.text_rotation = if get("style:direction") == Some("ttb") {
+        super::VERTICAL_TEXT_ROTATION
+    } else {
+        get("style:rotation-angle").map_or(0, parse_ods_rotation)
+    };
     style.fill = get("fo:background-color").and_then(ods_color);
     style.borders = ods_borders_from(get);
 }
@@ -355,6 +392,9 @@ fn overlay_style_body(style: &mut CellStyle, body: &str) -> Option<Option<String
         } else if let Some(a) = extract_attr_from_fragment(p_attrs, "fo:text-align") {
             style.h_align = HAlign::from_ods(a);
         }
+        if let Some(ml) = extract_attr_from_fragment(p_attrs, "fo:margin-left") {
+            style.indent = parse_ods_indent(ml);
+        }
     }
     if let Some((c_attrs, _)) =
         extract_tags_or_self_closing_with_attrs(body, "style:table-cell-properties")
@@ -375,7 +415,9 @@ fn overlay_style_body(style: &mut CellStyle, body: &str) -> Option<Option<String
         if let Some(w) = get("fo:wrap-option") {
             style.wrap = w == "wrap";
         }
-        if let Some(rot) = get("style:rotation-angle") {
+        if get("style:direction") == Some("ttb") {
+            style.text_rotation = super::VERTICAL_TEXT_ROTATION;
+        } else if let Some(rot) = get("style:rotation-angle") {
             style.text_rotation = parse_ods_rotation(rot);
         }
         if let Some(bg) = get("fo:background-color") {

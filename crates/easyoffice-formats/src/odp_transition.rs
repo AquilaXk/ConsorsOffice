@@ -18,7 +18,7 @@ use crate::ZipArchiveEntry;
 
 fn from_side(dir: Option<AnimDir>) -> &'static str {
     match dir.unwrap_or(AnimDir::Left) {
-        AnimDir::Left => "fromRight",
+        AnimDir::Left | AnimDir::In | AnimDir::Out => "fromRight",
         AnimDir::Right => "fromLeft",
         AnimDir::Top => "fromBottom",
         AnimDir::Bottom => "fromTop",

@@ -119,6 +119,8 @@ pub const SHEET_WHATIF: &str = "@sheet-whatif";
 pub const SHEET_SPARK: &str = "@sheet-spark";
 /// The 정렬 submenu of the spreadsheet's 서식 menu (PD-468).
 pub const SHEET_ARRANGE: &str = "@sheet-arrange";
+/// The 방향 submenu of the spreadsheet's 서식 menu (PD-483).
+pub const SHEET_ORIENT: &str = "@sheet-orient";
 pub const PASTE: &str = "@paste";
 pub const SELECT_ALL: &str = "@select-all";
 pub const SERVICES: &str = "@services";
@@ -211,7 +213,7 @@ pub const NUMFMT_LINES: [&str; 16] = [
     "format:numfmt-more",
 ];
 /// The lines of the 맞춤 submenu.
-pub const ALIGN_LINES: [&str; 7] = [
+pub const ALIGN_LINES: [&str; 10] = [
     "format:align-left",
     "format:align-center",
     "format:align-right",
@@ -219,6 +221,9 @@ pub const ALIGN_LINES: [&str; 7] = [
     "format:valign-top",
     "format:valign-middle",
     "format:valign-bottom",
+    SEPARATOR,
+    "format:indent-inc",
+    "format:indent-dec",
 ];
 /// The lines of the presentation 맞춤 submenu.
 pub const SLIDE_ALIGN_LINES: [&str; 10] = [
@@ -234,7 +239,7 @@ pub const SLIDE_ALIGN_LINES: [&str; 10] = [
     "slide:distribute-v",
 ];
 /// The lines of the 테두리 submenu.
-pub const BORDER_LINES: [&str; 16] = [
+pub const BORDER_LINES: [&str; 23] = [
     "format:border-all",
     "format:border-outer",
     "format:border-inner",
@@ -243,6 +248,13 @@ pub const BORDER_LINES: [&str; 16] = [
     "format:border-left",
     "format:border-right",
     "format:border-none",
+    SEPARATOR,
+    "format:border-thick-outer",
+    "format:border-bottom-double",
+    "format:border-bottom-thick",
+    "format:border-top-bottom",
+    "format:border-top-thick-bottom",
+    "format:border-top-double-bottom",
     SEPARATOR,
     "format:border-line-thin",
     "format:border-line-thick",
@@ -393,7 +405,20 @@ pub fn cf_submenu(token: &str) -> Option<&'static TokenSubmenu> {
 
 /// The submenus of the spreadsheet's 서식 menu (행, 열, 시트) and 보기 menu (틀 고정), as in the spreadsheet
 /// program's menu bar: the row, column and sheet commands that the page's old 시트 menu held.
-pub const SHEET_SUBMENUS: [TokenSubmenu; 12] = [
+pub const SHEET_SUBMENUS: [TokenSubmenu; 13] = [
+    TokenSubmenu {
+        token: SHEET_ORIENT,
+        title: "방향",
+        lines: &[
+            "format:rot-ccw",
+            "format:rot-cw",
+            "format:rot-vertical",
+            "format:rot-up",
+            "format:rot-down",
+            SEPARATOR,
+            "format:rot-dialog",
+        ],
+    },
     TokenSubmenu {
         token: SHEET_WHATIF,
         title: "가상 분석",

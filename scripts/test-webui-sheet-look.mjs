@@ -417,10 +417,20 @@ test("the 서식 menu and the toolbar list the look commands, each with a label 
   const h = await createHarness();
   const items = [...h.document.querySelectorAll(".md-item[data-sheet-look]")];
   const labels = items.map((el) => el.querySelector(".md-label").textContent);
-  assert.deepEqual(labels.slice(0, 7), ["텍스트 왼쪽 맞춤", "가운데 맞춤", "텍스트 오른쪽 맞춤", "위쪽 맞춤", "가운데 맞춤", "아래쪽 맞춤", "텍스트 줄 바꿈"]);
-  assert.deepEqual(labels.slice(7), ["모든 테두리", "바깥쪽", "안쪽", "위쪽", "아래쪽", "왼쪽", "오른쪽", "테두리 없음", "가는 실선", "굵은 실선", "파선", "점선", "이중 실선", "테두리 색…"]);
+  assert.deepEqual(labels.slice(0, 15), [
+    "텍스트 왼쪽 맞춤", "가운데 맞춤", "텍스트 오른쪽 맞춤",
+    "위쪽 맞춤", "가운데 맞춤", "아래쪽 맞춤",
+    "들여쓰기", "내어쓰기",
+    "시계 반대 방향으로 각도", "시계 방향으로 각도", "세로 텍스트", "텍스트 위로 회전", "텍스트 아래로 회전", "셀 맞춤 서식…",
+    "텍스트 줄 바꿈",
+  ]);
+  assert.deepEqual(labels.slice(15), [
+    "모든 테두리", "바깥쪽", "안쪽", "위쪽", "아래쪽", "왼쪽", "오른쪽", "테두리 없음",
+    "굵은 바깥쪽 테두리", "아래쪽 이중 테두리", "굵은 아래쪽 테두리", "위쪽 및 아래쪽 테두리", "위쪽 및 굵은 아래쪽 테두리", "위쪽 및 아래쪽 이중 테두리",
+    "가는 실선", "굵은 실선", "파선", "점선", "이중 실선", "테두리 색…",
+  ]);
   const buttons = [...h.document.querySelectorAll(".tb-btn[data-sheet-look]")];
-  assert.equal(buttons.length, 10);
+  assert.equal(buttons.length, 12);
   for (const b of buttons) assert.ok(b.getAttribute("aria-label"), b.dataset.sheetLook);
 });
 

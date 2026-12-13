@@ -1,24 +1,31 @@
 (function (host) {
   "use strict";
 
-  // 데이터 ▸ 분석 ▸ 데이터 분석 (Analysis ToolPak, PD-470).
-  // Dispatches all 12 statistical analysis tools to the Rust sheet engine (`whatIf` op `dataAnalysis`)
+  // 데이터 ▸ 분석 ▸ 데이터 분석 (Analysis ToolPak, PD-470, PD-483).
+  // Dispatches all 19 statistical analysis tools to the Rust sheet engine (`whatIf` op `dataAnalysis`)
   // and writes the resulting table (plus optional chart) to a new worksheet or target range in one undo step.
   const DIALOG = "sheet-analysis-dialog";
 
   const TOOLS = Object.freeze([
-    { id: "descriptive", label: "기술 통계법", needs2: false, hasGroup: true, hasAlpha: false, hasConf: true, hasInterval: false, hasDamp: false, hasMeanDiff: false, hasChart: false },
     { id: "anovaSingle", label: "분산 분석: 일원 배치법", needs2: false, hasGroup: true, hasAlpha: true, hasConf: false, hasInterval: false, hasDamp: false, hasMeanDiff: false, hasChart: false },
-    { id: "correlation", label: "상관 분석", needs2: false, hasGroup: true, hasAlpha: false, hasConf: false, hasInterval: false, hasDamp: false, hasMeanDiff: false, hasChart: false },
-    { id: "covariance", label: "공분산", needs2: false, hasGroup: true, hasAlpha: false, hasConf: false, hasInterval: false, hasDamp: false, hasMeanDiff: false, hasChart: false },
-    { id: "regression", label: "회귀 분석", needs2: true, label1: "Y 입력 범위:", label2: "X 입력 범위:", hasGroup: false, hasAlpha: true, hasConf: false, hasInterval: false, hasDamp: false, hasMeanDiff: false, hasChart: true },
-    { id: "histogram", label: "히스토그램", needs2: true, label1: "입력 범위:", label2: "계급 구간:", hasGroup: false, hasAlpha: false, hasConf: false, hasInterval: false, hasDamp: false, hasMeanDiff: false, hasChart: true },
-    { id: "movingAverage", label: "이동 평균", needs2: false, hasGroup: false, hasAlpha: false, hasConf: false, hasInterval: true, hasDamp: false, hasMeanDiff: false, hasChart: true },
-    { id: "exponentialSmoothing", label: "지수 평활법", needs2: false, hasGroup: false, hasAlpha: false, hasConf: false, hasInterval: false, hasDamp: true, hasMeanDiff: false, hasChart: true },
-    { id: "tTestEqual", label: "t-검정: 등분산 가정 두 집단", needs2: true, label1: "변수 1 입력 범위:", label2: "변수 2 입력 범위:", hasGroup: false, hasAlpha: true, hasConf: false, hasInterval: false, hasDamp: false, hasMeanDiff: true, hasChart: false },
-    { id: "tTestUnequal", label: "t-검정: 이분산 가정 두 집단", needs2: true, label1: "변수 1 입력 범위:", label2: "변수 2 입력 범위:", hasGroup: false, hasAlpha: true, hasConf: false, hasInterval: false, hasDamp: false, hasMeanDiff: true, hasChart: false },
-    { id: "tTestPaired", label: "t-검정: 쌍체 비교", needs2: true, label1: "변수 1 입력 범위:", label2: "변수 2 입력 범위:", hasGroup: false, hasAlpha: true, hasConf: false, hasInterval: false, hasDamp: false, hasMeanDiff: true, hasChart: false },
-    { id: "fTest", label: "F-검정: 분산에 대한 두 집단", needs2: true, label1: "변수 1 입력 범위:", label2: "변수 2 입력 범위:", hasGroup: false, hasAlpha: true, hasConf: false, hasInterval: false, hasDamp: false, hasMeanDiff: false, hasChart: false },
+    { id: "anovaTwoReplication", label: "분산 분석: 반복 있는 이원 배치법", needs2: false, hasGroup: false, hasAlpha: true, hasRowsPerSample: true },
+    { id: "anovaTwoWithoutReplication", label: "분산 분석: 반복 없는 이원 배치법", needs2: false, hasGroup: false, hasAlpha: true },
+    { id: "correlation", label: "상관 분석", needs2: false, hasGroup: true },
+    { id: "covariance", label: "공분산", needs2: false, hasGroup: true },
+    { id: "descriptive", label: "기술 통계법", needs2: false, hasGroup: true, hasConf: true },
+    { id: "exponentialSmoothing", label: "지수 평활법", needs2: false, hasDamp: true, hasChart: true },
+    { id: "fTest", label: "F-검정: 분산에 대한 두 집단", needs2: true, label1: "변수 1 입력 범위:", label2: "변수 2 입력 범위:", hasAlpha: true },
+    { id: "fourier", label: "푸리에 분석", needs2: false, hasInverse: true },
+    { id: "histogram", label: "히스토그램", needs2: true, label1: "입력 범위:", label2: "계급 구간:", hasChart: true },
+    { id: "movingAverage", label: "이동 평균", needs2: false, hasInterval: true, hasChart: true },
+    { id: "randomNumber", label: "난수 생성", needs2: false, hasRand: true, optionalInput1: true, label1: "값 및 확률 입력 범위:" },
+    { id: "rankPercentile", label: "순위 및 백분율", needs2: false, hasGroup: true },
+    { id: "regression", label: "회귀 분석", needs2: true, label1: "Y 입력 범위:", label2: "X 입력 범위:", hasAlpha: true, hasChart: true },
+    { id: "sampling", label: "표본 추출", needs2: false, hasSampling: true },
+    { id: "tTestPaired", label: "t-검정: 쌍체 비교", needs2: true, label1: "변수 1 입력 범위:", label2: "변수 2 입력 범위:", hasAlpha: true, hasMeanDiff: true },
+    { id: "tTestEqual", label: "t-검정: 등분산 가정 두 집단", needs2: true, label1: "변수 1 입력 범위:", label2: "변수 2 입력 범위:", hasAlpha: true, hasMeanDiff: true },
+    { id: "tTestUnequal", label: "t-검정: 이분산 가정 두 집단", needs2: true, label1: "변수 1 입력 범위:", label2: "변수 2 입력 범위:", hasAlpha: true, hasMeanDiff: true },
+    { id: "zTest", label: "z-검정: 평균에 대한 두 집단", needs2: true, label1: "변수 1 입력 범위:", label2: "변수 2 입력 범위:", hasAlpha: true, hasMeanDiff: true, hasZVar: true },
   ]);
 
   const GROUP_OPTIONS = Object.freeze([
@@ -28,6 +35,19 @@
   const OUTPUT_OPTIONS = Object.freeze([
     ["newSheet", "새 워크시트"],
     ["range", "출력 범위"],
+  ]);
+  const SAMPLE_METHOD_OPTIONS = Object.freeze([
+    ["periodic", "주기적"],
+    ["random", "난수"],
+  ]);
+  const RAND_DIST_OPTIONS = Object.freeze([
+    ["uniform", "균등"],
+    ["normal", "정규"],
+    ["bernoulli", "베르누이"],
+    ["binomial", "이항"],
+    ["poisson", "푸아송"],
+    ["patterned", "패턴"],
+    ["discrete", "불연속"],
   ]);
 
   function createSheetAnalysisUi(deps) {
@@ -81,14 +101,31 @@
         const el = $(id);
         if (el) el.hidden = !show;
       };
-      toggle("sheet-analysis-row-input2", meta.needs2);
-      toggle("sheet-analysis-row-group", meta.hasGroup);
-      toggle("sheet-analysis-row-alpha", meta.hasAlpha);
-      toggle("sheet-analysis-row-conf", meta.hasConf);
-      toggle("sheet-analysis-row-interval", meta.hasInterval);
-      toggle("sheet-analysis-row-damping", meta.hasDamp);
-      toggle("sheet-analysis-row-meandiff", meta.hasMeanDiff);
-      toggle("sheet-analysis-row-chart", meta.hasChart);
+      const dist = kit.val("sheet-analysis-rand-dist") || "uniform";
+      const sampleMethod = kit.val("sheet-analysis-sample-method") || "periodic";
+      toggle("sheet-analysis-row-input1", !meta.hasRand || dist === "discrete");
+      toggle("sheet-analysis-row-input2", Boolean(meta.needs2));
+      toggle("sheet-analysis-row-group", Boolean(meta.hasGroup));
+      toggle("sheet-analysis-row-labels", !meta.hasRand && !meta.hasRowsPerSample);
+      toggle("sheet-analysis-row-alpha", Boolean(meta.hasAlpha));
+      toggle("sheet-analysis-row-conf", Boolean(meta.hasConf));
+      toggle("sheet-analysis-row-interval", Boolean(meta.hasInterval) || (Boolean(meta.hasSampling) && sampleMethod === "periodic"));
+      toggle("sheet-analysis-row-damping", Boolean(meta.hasDamp));
+      toggle("sheet-analysis-row-meandiff", Boolean(meta.hasMeanDiff));
+      toggle("sheet-analysis-row-rps", Boolean(meta.hasRowsPerSample));
+      toggle("sheet-analysis-row-inverse", Boolean(meta.hasInverse));
+      toggle("sheet-analysis-row-zvar1", Boolean(meta.hasZVar));
+      toggle("sheet-analysis-row-zvar2", Boolean(meta.hasZVar));
+      toggle("sheet-analysis-row-sample-method", Boolean(meta.hasSampling));
+      toggle("sheet-analysis-row-sample-count", Boolean(meta.hasSampling) && sampleMethod === "random");
+      toggle("sheet-analysis-row-rand-vars", Boolean(meta.hasRand));
+      toggle("sheet-analysis-row-rand-count", Boolean(meta.hasRand));
+      toggle("sheet-analysis-row-rand-dist", Boolean(meta.hasRand));
+      toggle("sheet-analysis-row-rand-p1", Boolean(meta.hasRand) && dist !== "discrete");
+      toggle("sheet-analysis-row-rand-p2", Boolean(meta.hasRand) && ["uniform", "normal", "binomial", "patterned"].includes(dist));
+      toggle("sheet-analysis-row-rand-p3", Boolean(meta.hasRand) && dist === "patterned");
+      toggle("sheet-analysis-row-rand-seed", Boolean(meta.hasRand) || (Boolean(meta.hasSampling) && sampleMethod === "random"));
+      toggle("sheet-analysis-row-chart", Boolean(meta.hasChart));
       const outMode = kit.val("sheet-analysis-output-mode");
       toggle("sheet-analysis-row-outrange", outMode === "range");
     }
@@ -184,7 +221,9 @@
       const meta = toolMeta(spec.tool);
       const inputRange = String(spec.inputRange || "").trim();
       const inputRange2 = String(spec.inputRange2 || "").trim();
-      if (!inputRange) return { ok: false, error: "입력 범위가 비어 있습니다." };
+      const randDist = String(spec.randDist || "uniform").trim();
+      const needsInput1 = !meta.hasRand || randDist === "discrete";
+      if (needsInput1 && !inputRange) return { ok: false, error: "입력 범위가 비어 있습니다." };
       if (meta.needs2 && meta.id !== "histogram" && !inputRange2) {
         return { ok: false, error: "두 번째 입력 범위가 비어 있습니다." };
       }
@@ -207,7 +246,7 @@
         if (confidence === null) return { ok: false, error: "신뢰 수준에 올바른 숫자를 입력하세요." };
         req.confidencePct = confidence;
       }
-      if (meta.hasInterval) {
+      if (meta.hasInterval || (meta.hasSampling && (spec.sampleMethod || "periodic") === "periodic")) {
         const interval = parseFiniteParam(spec.interval, { integer: true });
         if (interval === null) return { ok: false, error: "간격에 올바른 정수를 입력하세요." };
         req.interval = interval;
@@ -221,6 +260,58 @@
         const meanDiff = parseFiniteParam(spec.hypothesizedMeanDiff);
         if (meanDiff === null) return { ok: false, error: "가설 평균차에 올바른 숫자를 입력하세요." };
         req.hypothesizedMeanDiff = meanDiff;
+      }
+      if (meta.hasRowsPerSample) {
+        const rps = parseFiniteParam(spec.rowsPerSample, { integer: true });
+        if (rps === null || rps < 2) return { ok: false, error: "행당 표본 수는 2 이상의 정수여야 합니다." };
+        req.rowsPerSample = rps;
+      }
+      if (meta.hasInverse) req.inverse = Boolean(spec.inverse);
+      if (meta.hasZVar) {
+        const v1 = parseFiniteParam(spec.variance1);
+        const v2 = parseFiniteParam(spec.variance2);
+        if (v1 === null || v1 <= 0 || v2 === null || v2 <= 0) {
+          return { ok: false, error: "기지 분산은 0보다 큰 숫자여야 합니다." };
+        }
+        req.variance1 = v1;
+        req.variance2 = v2;
+      }
+      if (meta.hasSampling) {
+        req.sampleMethod = spec.sampleMethod === "random" ? "random" : "periodic";
+        if (req.sampleMethod === "random") {
+          const sc = parseFiniteParam(spec.sampleCount, { integer: true });
+          if (sc === null || sc < 1) return { ok: false, error: "표본 수는 1 이상의 정수여야 합니다." };
+          req.sampleCount = sc;
+        }
+      }
+      if (meta.hasRand) {
+        const rv = parseFiniteParam(spec.randVars, { integer: true });
+        const rc = parseFiniteParam(spec.randCount, { integer: true });
+        if (rv === null || rv < 1) return { ok: false, error: "변수 개수는 1 이상의 정수여야 합니다." };
+        if (rc === null || rc < 1) return { ok: false, error: "난수 개수는 1 이상의 정수여야 합니다." };
+        req.randVars = rv;
+        req.randCount = rc;
+        req.randDist = randDist;
+        if (randDist !== "discrete") {
+          const p1 = parseFiniteParam(spec.randParam1);
+          if (p1 === null) return { ok: false, error: "매개 변수 1에 올바른 숫자를 입력하세요." };
+          req.randParam1 = p1;
+          if (["uniform", "normal", "binomial", "patterned"].includes(randDist)) {
+            const p2 = parseFiniteParam(spec.randParam2);
+            if (p2 === null) return { ok: false, error: "매개 변수 2에 올바른 숫자를 입력하세요." };
+            req.randParam2 = p2;
+          }
+          if (randDist === "patterned") {
+            const p3 = parseFiniteParam(spec.randParam3);
+            if (p3 === null) return { ok: false, error: "단계 값에 올바른 숫자를 입력하세요." };
+            req.randParam3 = p3;
+          }
+        }
+      }
+      if ((meta.hasRand || (meta.hasSampling && req.sampleMethod === "random")) && String(spec.randSeed ?? "").trim() !== "") {
+        const seed = parseFiniteParam(spec.randSeed, { integer: true });
+        if (seed === null || seed < 0) return { ok: false, error: "난수 시드는 0 이상의 정수여야 합니다." };
+        req.randSeed = seed;
       }
 
       let targetMode = spec.outputMode === "range" ? "range" : "newSheet";
@@ -364,6 +455,8 @@
       kit.fillOptions("sheet-analysis-tool", TOOLS.map((t) => [t.id, t.label]));
       kit.fillOptions("sheet-analysis-group", GROUP_OPTIONS);
       kit.fillOptions("sheet-analysis-output-mode", OUTPUT_OPTIONS);
+      kit.fillOptions("sheet-analysis-sample-method", SAMPLE_METHOD_OPTIONS);
+      kit.fillOptions("sheet-analysis-rand-dist", RAND_DIST_OPTIONS);
       kit.setSelect("sheet-analysis-tool", "descriptive");
       kit.setVal("sheet-analysis-input1", rangeText);
       kit.setVal("sheet-analysis-input2", "");
@@ -374,6 +467,19 @@
       kit.setVal("sheet-analysis-interval", "3");
       kit.setVal("sheet-analysis-damping", "0.3");
       kit.setVal("sheet-analysis-meandiff", "0");
+      kit.setVal("sheet-analysis-rps", "2");
+      kit.setChecked("sheet-analysis-inverse", false);
+      kit.setVal("sheet-analysis-zvar1", "1");
+      kit.setVal("sheet-analysis-zvar2", "1");
+      kit.setSelect("sheet-analysis-sample-method", "periodic");
+      kit.setVal("sheet-analysis-sample-count", "10");
+      kit.setVal("sheet-analysis-rand-vars", "1");
+      kit.setVal("sheet-analysis-rand-count", "10");
+      kit.setSelect("sheet-analysis-rand-dist", "uniform");
+      kit.setVal("sheet-analysis-rand-p1", "0");
+      kit.setVal("sheet-analysis-rand-p2", "1");
+      kit.setVal("sheet-analysis-rand-p3", "1");
+      kit.setVal("sheet-analysis-rand-seed", "");
       kit.setChecked("sheet-analysis-chart", false);
       kit.setSelect("sheet-analysis-output-mode", "newSheet");
       kit.setVal("sheet-analysis-output-range", refs.refOf(1, Math.min(grid.MAX_COLS, c2 + 2)));
@@ -402,6 +508,19 @@
           interval: kit.val("sheet-analysis-interval"),
           damping: kit.val("sheet-analysis-damping"),
           hypothesizedMeanDiff: kit.val("sheet-analysis-meandiff"),
+          rowsPerSample: kit.val("sheet-analysis-rps"),
+          inverse: kit.checked("sheet-analysis-inverse"),
+          variance1: kit.val("sheet-analysis-zvar1"),
+          variance2: kit.val("sheet-analysis-zvar2"),
+          sampleMethod: kit.val("sheet-analysis-sample-method"),
+          sampleCount: kit.val("sheet-analysis-sample-count"),
+          randVars: kit.val("sheet-analysis-rand-vars"),
+          randCount: kit.val("sheet-analysis-rand-count"),
+          randDist: kit.val("sheet-analysis-rand-dist"),
+          randParam1: kit.val("sheet-analysis-rand-p1"),
+          randParam2: kit.val("sheet-analysis-rand-p2"),
+          randParam3: kit.val("sheet-analysis-rand-p3"),
+          randSeed: kit.val("sheet-analysis-rand-seed"),
           chartOutput: kit.checked("sheet-analysis-chart"),
           outputMode: kit.val("sheet-analysis-output-mode"),
           outputRange: kit.val("sheet-analysis-output-range"),
@@ -426,6 +545,8 @@
       bound = true;
       $("sheet-analysis-tool")?.addEventListener("change", syncFields);
       $("sheet-analysis-output-mode")?.addEventListener("change", syncFields);
+      $("sheet-analysis-sample-method")?.addEventListener("change", syncFields);
+      $("sheet-analysis-rand-dist")?.addEventListener("change", syncFields);
       $("btn-sheet-analysis-ok")?.addEventListener("click", () => void handleOk());
     }
 

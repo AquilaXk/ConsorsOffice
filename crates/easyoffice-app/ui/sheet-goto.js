@@ -279,7 +279,42 @@
       }
     }
 
-    return { actions: { goto: openGotoWithOptions, "goto-special": openSpecial }, resolve };
+    async function selectSpecialDirect(kind) {
+      commitIfEditing();
+      const ranges = getRanges();
+      const single = ranges.length === 1 && ranges[0].r1 === ranges[0].r2 && ranges[0].c1 === ranges[0].c2;
+      const selection = getSelection();
+      const found = special.findSpecial(specialView(), {
+        kind,
+        types: special.VALUE_TYPES,
+        scope: single ? null : ranges,
+        active: { row: selection.ar, col: selection.ac },
+      });
+      const fb = document.getElementById("status-command-feedback");
+      if (found.error) {
+        if (fb) fb.textContent = MESSAGES[found.error] || MESSAGES.scope;
+        return false;
+      }
+      if (found.ranges.length === 0) {
+        if (fb) fb.textContent = MESSAGES.noCells;
+        return false;
+      }
+      return select(getActiveSheetName(), found.ranges);
+    }
+
+    return {
+      actions: {
+        goto: openGotoWithOptions,
+        "goto-special": openSpecial,
+        "special-formulas": () => selectSpecialDirect("formulas"),
+        "special-notes": () => selectSpecialDirect("notes"),
+        "special-condfmt": () => selectSpecialDirect("condFmt"),
+        "special-constants": () => selectSpecialDirect("constants"),
+        "special-validation": () => selectSpecialDirect("validation"),
+      },
+      resolve,
+      selectSpecialDirect,
+    };
   }
 
   host.__EASYOFFICE_CREATE_SHEET_GOTO__ = createSheetGoto;

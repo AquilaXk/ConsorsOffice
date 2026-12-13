@@ -468,6 +468,7 @@
       syncMarginSummary();
       host.__EASYOFFICE_PAGES_TOC_SIDEBAR__?.syncSectionBgControl?.(doc);
       host.__EASYOFFICE_PAGES_TOC_SIDEBAR__?.syncFormatTocPane?.(doc);
+      host.__EASYOFFICE_PAGES_TOC_SIDEBAR__?.syncPagesStyleAndMore?.(doc);
     }
 
     function syncProductLabels(mod, isPages) {
@@ -747,6 +748,11 @@
           const inspEl = byId(inspId);
           const srcEl = byId(srcId);
           if (!inspEl || !srcEl) return;
+          if (inspId === "pages-insp-style" && !Array.from(srcEl.options || []).some((o) => o.value === inspEl.value)) {
+            host.__EASYOFFICE_PAGES_TOC_SIDEBAR__?.applyCustomStyleFromSidebar?.(doc, inspEl.value);
+            syncInspectorValues();
+            return;
+          }
           srcEl.value = inspEl.value;
           dispatchChange(srcEl);
           syncInspectorValues();

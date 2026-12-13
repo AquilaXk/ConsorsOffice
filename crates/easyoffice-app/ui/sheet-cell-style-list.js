@@ -8,7 +8,7 @@
   const ALL_PARTS = 63;
   const PART_KEYS = Object.freeze({
     number: ["numFmt"],
-    alignment: ["textAlign", "verticalAlign", "wrap", "textRotation"],
+    alignment: ["textAlign", "verticalAlign", "wrap", "textRotation", "indent"],
     font: ["fontWeight", "fontStyle", "textDecoration", "fontSize", "fontFamily", "fontColor"],
     border: ["border"],
     fill: ["fill"],

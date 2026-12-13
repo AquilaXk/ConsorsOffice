@@ -14,7 +14,9 @@ use easyoffice_formats::{
 #[path = "convert_structured_table_cells.rs"]
 mod convert_structured_table_cells;
 
-use super::{as_array, as_object, field, invalid, opt_bounded, opt_str, Budget, JsonObject};
+use super::{
+    as_array, as_object, field, invalid, opt_bool, opt_bounded, opt_str, Budget, JsonObject,
+};
 use crate::EasyOfficeIpcRouter;
 
 const MAX_COLUMN_WIDTH_ENTRIES: usize = 16_384;
@@ -46,6 +48,12 @@ pub(crate) fn write_image_fields(out: &mut String, img: &RichImage) {
     }
     if layout.rotation_degrees != 0 {
         let _ = write!(out, ",\"rotation\":{}", layout.rotation_degrees);
+    }
+    if img.flip_h() {
+        out.push_str(",\"flipH\":true");
+    }
+    if img.flip_v() {
+        out.push_str(",\"flipV\":true");
     }
     if let Some(x) = layout.pos_x_emu {
         let _ = write!(out, ",\"posXEmu\":{x}");
@@ -203,6 +211,7 @@ pub(super) fn parse_image_budgeted(
     }
     image.set_layout(parse_image_layout(obj)?)?;
     image.set_arrange(super::convert_structured_design::parse_image_arrange(obj)?)?;
+    image.set_flip(opt_bool(obj, "flipH")?, opt_bool(obj, "flipV")?);
     Ok(image)
 }
 

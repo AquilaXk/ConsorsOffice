@@ -44,6 +44,10 @@ pub const DOC_SUBMENUS: [TokenSubmenu; 13] = [
             "page:doc-obj-ungroup",
             "page:doc-obj-regroup",
             "page:doc-obj-lock",
+            SEPARATOR,
+            "page:doc-obj-flip-h",
+            "page:doc-obj-flip-v",
+            "page:doc-obj-rot-free",
         ],
     },
     TokenSubmenu {

@@ -194,6 +194,8 @@ struct DrawingFields<'e> {
     /// `a:srcRect` (when it is a crop and not an overscan), and `rot` of the picture's `a:xfrm`.
     crop: Option<RichImageCrop>,
     rotation: Option<u16>,
+    flip_h: bool,
+    flip_v: bool,
     /// Floating position offsets (`wp:positionH/wp:posOffset`, `wp:positionV/wp:posOffset` in EMU; PD-429).
     pos_x_emu: Option<i64>,
     pos_y_emu: Option<i64>,
@@ -332,6 +334,13 @@ fn scan_drawing<'e>(events: &[XmlEvent<'e>]) -> DrawingFields<'e> {
                             .and_then(|v| v.trim().parse::<i64>().ok())
                             .map_or(0, degrees_of_drawing_angle),
                     );
+                    let flag = |k| {
+                        attr(attrs, k)
+                            .as_deref()
+                            .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+                    };
+                    fields.flip_h = flag("flipH");
+                    fields.flip_v = flag("flipV");
                 }
                 "a:blip" if fields.embed.is_none() => fields.embed = attr(attrs, "r:embed"),
                 "a:prstGeom" if fields.mask_shape.is_none() => {
@@ -397,6 +406,7 @@ pub(crate) fn drawing_picture(events: &[XmlEvent<'_>], media: &DocxMedia<'_>) ->
             }
             let _ = img.set_layout(fields.layout());
             let _ = img.set_arrange(fields.arrange());
+            img.set_flip(fields.flip_h, fields.flip_v);
             img
         });
     match built {

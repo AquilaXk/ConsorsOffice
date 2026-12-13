@@ -524,7 +524,10 @@ pub(crate) fn parse_slide_ext(
             .map(|a| parse_anims(a, budget))
             .transpose()?
             .unwrap_or_default(),
-        transition_dir: named(obj, "transitionDir", AnimDir::parse)?,
+        transition_dir: named(obj, "transitionDir", |raw| match AnimDir::parse(raw) {
+            Some(d @ (AnimDir::Left | AnimDir::Right | AnimDir::Top | AnimDir::Bottom)) => Some(d),
+            _ => None,
+        })?,
         advance_after_ms: match num(obj, "advanceAfterMs")? {
             None => None,
             Some(v) if v.fract() == 0.0 && (0.0..=f64::from(MAX_ADVANCE_MS)).contains(&v) => {

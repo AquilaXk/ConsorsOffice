@@ -163,11 +163,11 @@
 
     function updateRotationPreview(degText) {
       const n = Number(degText);
-      const valid = degText === "" || (/^-?\d+$/.test(degText) && n >= -90 && n <= 90);
-      const deg = valid && degText !== "" ? n : 0;
+      const valid = degText === "" || (/^-?\d+$/.test(degText) && ((n >= -90 && n <= 90) || n === 255));
+      const deg = valid && degText !== "" && n !== 255 ? n : 0;
       $("sheet-align-rotation-preview")?.style?.setProperty("--rot-preview", -deg + "deg");
       for (const btn of document.querySelectorAll("#sheet-numfmt-dialog [data-rot-preset]")) {
-        const on = valid && degText !== "" && Number(btn.dataset.rotPreset) === deg;
+        const on = valid && degText !== "" && Number(btn.dataset.rotPreset) === n;
         btn.setAttribute("aria-pressed", String(on));
       }
     }
@@ -475,7 +475,7 @@
           if (loaded.rot !== "" && loaded.rot !== "0") values.textRotation = 0;
         } else if (/^-?\d+$/.test(raw)) {
           const deg = Number(raw);
-          if (deg >= -90 && deg <= 90 && String(deg === 0 ? "" : deg) !== loaded.rot) {
+          if (((deg >= -90 && deg <= 90) || deg === 255) && String(deg === 0 ? "" : deg) !== loaded.rot) {
             values.textRotation = deg;
           }
         }
@@ -507,7 +507,8 @@
       if (rotInput) {
         const raw = rotInput.value.trim();
         if (raw !== "") {
-          if (!/^-?\d+$/.test(raw) || Number(raw) < -90 || Number(raw) > 90) {
+          const n = Number(raw);
+          if (!/^-?\d+$/.test(raw) || !((n >= -90 && n <= 90) || n === 255)) {
             note("sheet-numfmt-status", "방향 각도는 -90~90 사이의 정수");
             showPane("align");
             rotInput.focus?.();

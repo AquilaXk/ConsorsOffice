@@ -172,6 +172,7 @@
       const name = selected();
       if (apply(env, name, targets)) {
         kit.closeDialog("doc-styles-dialog");
+        host.__EASYOFFICE_PAGES_TOC_SIDEBAR__?.syncPagesStyleAndMore?.(document);
         feedback(env, "스타일 적용 완료: " + name);
       } else {
         kit.note("doc-styles-status", targets.length === 0 ? "스타일을 적용할 문단 안에 커서를 놓으세요" : "적용할 수 없는 스타일입니다");
@@ -196,6 +197,7 @@
         return { changed: true };
       });
       showList();
+      host.__EASYOFFICE_PAGES_TOC_SIDEBAR__?.syncPagesStyleAndMore?.(document);
       kit.note("doc-styles-status", "");
     });
     byId("btn-doc-st-ok")?.addEventListener("click", () => {
@@ -211,6 +213,7 @@
       });
       kit.closeDialog("doc-style-edit-dialog");
       showList(style.name);
+      host.__EASYOFFICE_PAGES_TOC_SIDEBAR__?.syncPagesStyleAndMore?.(document);
       feedback(env, editing ? "스타일 수정 완료: " + style.name : "새 스타일 만들기 완료: " + style.name);
     });
 
@@ -241,5 +244,5 @@
       feedback(env, res.changed ? (level === 0 ? "목차에서 뺐습니다" : "목차 수준 " + level + " 적용 완료") : "이미 " + (level === 0 ? "목차 수준을 적용하지 않은 문단입니다" : "목차 수준 " + level + "입니다"));
     });
   }
-  host.__EASYOFFICE_DOC_STYLES__ = { BUILT_IN, stylesOf, FIELDS };
+  host.__EASYOFFICE_DOC_STYLES__ = { BUILT_IN, stylesOf, apply, FIELDS };
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

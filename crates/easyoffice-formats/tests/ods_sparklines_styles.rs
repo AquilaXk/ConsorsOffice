@@ -223,6 +223,7 @@ fn ods_named_cell_styles_round_trip_including_overrides_and_multisheet() {
         v_align: VAlign::Bottom,
         wrap: false,
         text_rotation: 0,
+        indent: 0,
         fill: None,
         font_color: None,
         borders: CellBorders::default(),

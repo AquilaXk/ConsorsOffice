@@ -32,6 +32,21 @@
     },
   ];
 
+  // Growing shapes from the center outward (`t` from 0 to 1) for `도형` 바깥쪽 (entrance) and 안쪽 (exit).
+  const SHAPES_OUT = [
+    (t) => ({ maskImage: `radial-gradient(circle farthest-corner at 50% 50%, #000 ${pct(t * 100)}, transparent ${pct(t * 100)})` }),
+    (t) => ({ clipPath: `inset(${pct(50 * (1 - t))})` }),
+    (t) => {
+      const d = t * 100;
+      return { clipPath: `polygon(50% ${pct(50 - d)}, ${pct(50 + d)} 50%, 50% ${pct(50 + d)}, ${pct(50 - d)} 50%)` };
+    },
+    (t) => {
+      const w = t * 100, lo = pct(50 - w), hi = pct(50 + w), far = pct(PLUS_REACH), near = pct(-PLUS_REACH);
+      const pts = [[lo, near], [hi, near], [hi, lo], [far, lo], [far, hi], [hi, hi], [hi, far], [lo, far], [lo, hi], [near, hi], [near, lo], [lo, lo]];
+      return { clipPath: `polygon(${pts.map(([x, y]) => `${x} ${y}`).join(", ")})` };
+    },
+  ];
+
   // A wheel of `spokes` blades: the visible part of each of the equal sectors grows from nothing to the whole sector.
   const wheel = (spokes, t) => {
     const sector = 360 / spokes;
@@ -71,8 +86,10 @@
     const entering = a.class === "entrance";
     switch (a.effect) {
       case "shape": {
-        const make = SHAPES[a.option] ?? SHAPES[0];
-        return steps((t) => make(1 - t), base, entering);
+        const outward = a.direction === "out" || (!entering && a.direction !== "in");
+        const useOut = entering ? outward : !outward;
+        const make = (useOut ? SHAPES_OUT : SHAPES)[a.option] ?? (useOut ? SHAPES_OUT[0] : SHAPES[0]);
+        return steps((t) => make(useOut ? t : 1 - t), base, entering);
       }
       case "wheel":
         return steps((t) => wheel(Number.isInteger(a.option) && a.option > 0 ? a.option : 4, t), base, entering);

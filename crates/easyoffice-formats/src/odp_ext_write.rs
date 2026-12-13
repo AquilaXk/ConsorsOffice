@@ -313,11 +313,13 @@ fn preset_name(a: &SlideAnim) -> &'static str {
 fn preset_sub_type(a: &SlideAnim) -> Option<&'static str> {
     match a.effect {
         AnimEffect::Fly | AnimEffect::Wipe => Some(dir_attr(a.direction)),
-        AnimEffect::Shape => Some(if a.class == AnimClass::Entrance {
-            "in"
-        } else {
-            "out"
-        }),
+        AnimEffect::Shape => Some(
+            if crate::rich_slide_ext::anim_ext::shape_out(a.class, a.direction) {
+                "out"
+            } else {
+                "in"
+            },
+        ),
         AnimEffect::Wheel => Some(match a.option {
             1 => "1",
             2 => "2",
@@ -340,7 +342,7 @@ pub(crate) fn dir_attr(d: AnimDir) -> &'static str {
         AnimDir::Left => "from-left",
         AnimDir::Right => "from-right",
         AnimDir::Top => "from-top",
-        AnimDir::Bottom => "from-bottom",
+        AnimDir::Bottom | AnimDir::In | AnimDir::Out => "from-bottom",
     }
 }
 
@@ -349,7 +351,7 @@ fn wipe_subtype(d: AnimDir) -> &'static str {
         AnimDir::Left => "leftToRight",
         AnimDir::Right => "rightToLeft",
         AnimDir::Top => "topToBottom",
-        AnimDir::Bottom => "bottomToTop",
+        AnimDir::Bottom | AnimDir::In | AnimDir::Out => "bottomToTop",
     }
 }
 
@@ -394,7 +396,19 @@ fn behaviors(out: &mut String, t: &str, a: &SlideAnim) {
                 3 => ("fourBoxWipe", "cornersIn"),
                 _ => ("ellipseWipe", "circle"),
             };
-            filter(out, kind, sub);
+            let outward = crate::rich_slide_ext::anim_ext::shape_out(a.class, a.direction);
+            let rev = outward != (a.class == AnimClass::Exit);
+            let mode = if entering { "" } else { " smil:mode=\"out\"" };
+            let dir = if rev {
+                " smil:direction=\"reverse\""
+            } else {
+                ""
+            };
+            let _ = write!(
+                out,
+                "<anim:transitionFilter smil:dur=\"{}\" smil:targetElement=\"{t}\" smil:type=\"{kind}\" smil:subtype=\"{sub}\"{dir}{mode}/>",
+                clock(dur)
+            );
         }
         AnimEffect::Wheel => {
             let sub = match a.option {
@@ -458,7 +472,7 @@ fn behaviors(out: &mut String, t: &str, a: &SlideAnim) {
                 AnimDir::Left => ("0-width/2", "y"),
                 AnimDir::Right => ("1+width/2", "y"),
                 AnimDir::Top => ("x", "0-height/2"),
-                AnimDir::Bottom => ("x", "1+height/2"),
+                AnimDir::Bottom | AnimDir::In | AnimDir::Out => ("x", "1+height/2"),
             };
             let (xv, yv) = if entering {
                 (format!("{x};x"), format!("{y};y"))

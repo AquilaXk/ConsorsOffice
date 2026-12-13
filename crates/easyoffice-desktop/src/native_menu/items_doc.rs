@@ -268,6 +268,13 @@ pub const DOC_ITEMS: &[MenuItemSpec] = &[
     sc!("page:doc-obj-ungroup", "그룹 해제", "doc-obj-ungroup"),
     sc!("page:doc-obj-regroup", "다시 그룹", "doc-obj-regroup"),
     sc!("page:doc-obj-lock", "잠금", "doc-obj-lock"),
+    sc!("page:doc-obj-flip-h", "좌우 대칭", "image-flip-h"),
+    sc!("page:doc-obj-flip-v", "상하 대칭", "image-flip-v"),
+    sc!(
+        "page:doc-obj-rot-free",
+        "기타 회전 옵션…",
+        "image-rotate-free"
+    ),
     sc!("insert:doc-envelopes", "봉투…", "doc-envelopes"),
     sc!("insert:doc-labels", "레이블…", "doc-labels"),
     sc!(

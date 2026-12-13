@@ -318,6 +318,16 @@ async function pasteTable(page) {
   await page.click("#doc-editor table tr:first-child td:first-child");
 }
 
+/** A 1x1 image in the document, selected without opening the size dialog. */
+async function pasteImageOnly(page) {
+  await page.click("#doc-editor p");
+  await page.keyboard.type("앞");
+  const gif1x1 = "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+  await paste(page, { "text/html": `<p><img src="data:image/gif;base64,${gif1x1}"></p>`, "text/plain": "" });
+  await page.waitForSelector("#doc-editor img.doc-inline-image");
+  await page.click("#doc-editor img.doc-inline-image");
+}
+
 /** A 1x1 image in the document, opened for its size through a double click. */
 async function pasteImage(page) {
   await page.click("#doc-editor p");
@@ -387,6 +397,7 @@ const DOC_DIALOGS = [
   ["잉크 수식", "doc-math-ink-dialog", [selectDocText, DOC_MENU("insert-equation-ink")]],
   ["텍스트 상자 도형 서식", "slide-fmt-dialog", [selectDocText, DOC_MENU("insert-textbox"), DOC_MENU("format-textbox")]],
   ["문서 비교", "doc-compare-dialog", [DOC_MENU("doc-compare")]],
+  ["회전", "doc-rotate-dialog", [pasteImageOnly, DOC_MENU("image-rotate-free")]],
   ["하이픈 넣기", "doc-hyphenation-dialog", [DOC_MENU("layout-hyphen-options")]],
   ["서식 파일로 새로 만들기", "doc-template-dialog", [DOC_MENU("doc-template-new")]],
   ["템플릿으로 별도 저장", "pages-template-dialog", [asPagesWindow, DOC_MENU("pages-template-save")]],

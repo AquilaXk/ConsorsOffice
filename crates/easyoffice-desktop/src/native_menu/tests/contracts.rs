@@ -14,6 +14,7 @@ fn the_spreadsheet_bar_has_the_number_format_and_row_column_items_in_the_page_or
             s,
             layout::NUMFMT,
             layout::ALIGN,
+            layout::SHEET_ORIENT,
             "format:wrap",
             "sheet:merge-center",
             "sheet:merge-across",
@@ -75,6 +76,9 @@ fn the_spreadsheet_bar_has_the_number_format_and_row_column_items_in_the_page_or
             "위쪽 맞춤",
             "가운데 맞춤",
             "아래쪽 맞춤",
+            s,
+            "들여쓰기",
+            "내어쓰기",
         ]
     );
     let border: Vec<&str> = layout::BORDER_LINES
@@ -92,6 +96,13 @@ fn the_spreadsheet_bar_has_the_number_format_and_row_column_items_in_the_page_or
             "왼쪽",
             "오른쪽",
             "테두리 없음",
+            s,
+            "굵은 바깥쪽 테두리",
+            "아래쪽 이중 테두리",
+            "굵은 아래쪽 테두리",
+            "위쪽 및 아래쪽 테두리",
+            "위쪽 및 굵은 아래쪽 테두리",
+            "위쪽 및 아래쪽 이중 테두리",
             s,
             "가는 실선",
             "굵은 실선",

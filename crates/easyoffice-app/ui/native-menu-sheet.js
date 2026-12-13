@@ -111,6 +111,21 @@
     "format:numfmt-more": "sheet-numfmt:more",
     "format:cell-lock": "sheet-act:toggle-cell-lock",
     "sheet:workbook-stats": "sheet-act:workbook-stats",
+    // PD-483: 맞춤 들여쓰기·내어쓰기, 방향 6종, 복합 테두리 6종.
+    "format:indent-inc": "sheet-look:indent-inc",
+    "format:indent-dec": "sheet-look:indent-dec",
+    "format:rot-ccw": "sheet-look:rot-ccw",
+    "format:rot-cw": "sheet-look:rot-cw",
+    "format:rot-vertical": "sheet-look:rot-vertical",
+    "format:rot-up": "sheet-look:rot-up",
+    "format:rot-down": "sheet-look:rot-down",
+    "format:rot-dialog": "sheet-look:dialog-align",
+    "format:border-thick-outer": "sheet-look:border-thick-outer",
+    "format:border-bottom-double": "sheet-look:border-bottom-double",
+    "format:border-bottom-thick": "sheet-look:border-bottom-thick",
+    "format:border-top-bottom": "sheet-look:border-top-bottom",
+    "format:border-top-thick-bottom": "sheet-look:border-top-thick-bottom",
+    "format:border-top-double-bottom": "sheet-look:border-top-double-bottom",
   });
 
   host.__EASYOFFICE_NATIVE_MENU_SHEET__ = Object.freeze({ ACTIONS });

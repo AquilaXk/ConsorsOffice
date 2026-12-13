@@ -250,6 +250,87 @@
     return true;
   }
 
+  const PAGINATION_CONTROLS = [
+    ["pages-insp-page-before", "eoBreak", "page", (b, on) => { b.style.breakBefore = on ? "page" : ""; }],
+    ["pages-insp-keep-next", "eoKeepNext", "1", (b, on) => { b.style.breakAfter = on ? "avoid" : ""; }],
+    ["pages-insp-keep-lines", "eoKeepLines", "1", (b, on) => { b.style.breakInside = on ? "avoid" : ""; }],
+    ["pages-insp-widow", "eoWidow", "1", (b, on) => { b.style.orphans = on ? "2" : ""; b.style.widows = on ? "2" : ""; }],
+  ];
+
+  function currentPagesBlocks(doc) {
+    const editor = byId(doc, "doc-editor");
+    const runs = host.__EASYOFFICE_DOC_RUNS_CONTROLLER__ || host.__EASYOFFICE_DOC_RUNS_UI__;
+    const R = host.__EASYOFFICE_DOC_RUNS__;
+    if (!editor) return [];
+    const range = runs?.currentRange?.();
+    const list = range && R?.blocksInRange ? R.blocksInRange(editor, range) : [];
+    if (list.length > 0) return list;
+    const first = Array.from(editor.children || []).find((el) => /^(P|H[1-6]|LI)$/.test(String(el.tagName || "").toUpperCase()));
+    return first ? [first] : [];
+  }
+
+  function syncPagesStyleAndMore(doc) {
+    const editor = byId(doc, "doc-editor");
+    if (!editor) return;
+    const sel = byId(doc, "pages-insp-style");
+    const custom = host.__EASYOFFICE_DOC_STYLES__?.stylesOf?.(editor) || [];
+    if (sel) {
+      for (const opt of Array.from(sel.options || [])) {
+        if (opt.dataset?.eoCustomStyle === "1") opt.remove();
+      }
+      for (const st of custom) {
+        if (!Array.from(sel.options || []).some((o) => o.value === st.name)) {
+          const opt = doc.createElement("option");
+          opt.value = st.name;
+          opt.textContent = st.name;
+          opt.dataset.eoCustomStyle = "1";
+          sel.appendChild(opt);
+        }
+      }
+      const blk = currentPagesBlocks(doc)[0];
+      if (blk?.dataset?.eoStyle && custom.some((s) => s.name === blk.dataset.eoStyle) && doc.activeElement !== sel) {
+        sel.value = blk.dataset.eoStyle;
+      }
+      host.__EASYOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(sel);
+    }
+    const blk = currentPagesBlocks(doc)[0];
+    for (const [id, dataKey, val] of PAGINATION_CONTROLS) {
+      const chk = byId(doc, id);
+      if (chk && doc.activeElement !== chk) chk.checked = Boolean(blk && blk.dataset?.[dataKey] === val);
+    }
+  }
+
+  function applyCustomStyleFromSidebar(doc, name) {
+    const editor = byId(doc, "doc-editor");
+    const runs = host.__EASYOFFICE_DOC_RUNS_CONTROLLER__ || host.__EASYOFFICE_DOC_RUNS_UI__;
+    const stApi = host.__EASYOFFICE_DOC_STYLES__;
+    if (!editor || !runs || !stApi?.apply || !name) return false;
+    if (host.__EASYOFFICE_DOC_REVIEW_PANE__?.guardEditing?.(doc, editor)) return false;
+    const targets = currentPagesBlocks(doc).filter((b) => /^(P|LI)$/.test(String(b.tagName || "").toUpperCase()));
+    return Boolean(stApi.apply({ document: doc, editor, runs }, name, targets));
+  }
+
+  function setPaginationFlag(doc, dataKey, val, styleFn, on) {
+    const editor = byId(doc, "doc-editor");
+    const runs = host.__EASYOFFICE_DOC_RUNS_CONTROLLER__ || host.__EASYOFFICE_DOC_RUNS_UI__;
+    if (!editor) return false;
+    if (host.__EASYOFFICE_DOC_REVIEW_PANE__?.guardEditing?.(doc, editor)) return false;
+    const targets = currentPagesBlocks(doc).filter((b) => /^(P|H[1-6]|LI)$/.test(String(b.tagName || "").toUpperCase()));
+    if (targets.length === 0) return false;
+    const mutate = () => {
+      for (const b of targets) {
+        if (on) b.dataset[dataKey] = val;
+        else delete b.dataset[dataKey];
+        styleFn(b, on);
+      }
+      return { changed: true };
+    };
+    if (typeof runs?.withUndo === "function") runs.withUndo(mutate);
+    else mutate();
+    host.__EASYOFFICE_DOC_PAGES__?.schedule?.();
+    return true;
+  }
+
   function bind(doc) {
     if (bound || !doc) return;
     bound = true;
@@ -277,6 +358,22 @@
     byId(doc, "pages-toc-show-pages")?.addEventListener("change", () => applyFormatTocChange(doc));
     byId(doc, "pages-doc-section-bg")?.addEventListener("change", (ev) => setSectionBgColor(doc, ev.target.value));
     byId(doc, "btn-pages-doc-section-bg-clear")?.addEventListener("click", () => setSectionBgColor(doc, ""));
+    byId(doc, "btn-pages-insp-styles-manage")?.addEventListener("click", () => {
+      const editor = byId(doc, "doc-editor");
+      const runs = host.__EASYOFFICE_DOC_RUNS_CONTROLLER__ || host.__EASYOFFICE_DOC_RUNS_UI__;
+      if (editor && runs) host.__EASYOFFICE_DOC_WORD_COMMANDS__?.run?.("format-styles", { module: "DOC", document: doc, editor, runs });
+    });
+    byId(doc, "btn-pages-insp-para-border")?.addEventListener("click", () => {
+      const editor = byId(doc, "doc-editor");
+      const runs = host.__EASYOFFICE_DOC_RUNS_CONTROLLER__ || host.__EASYOFFICE_DOC_RUNS_UI__;
+      if (editor && runs) host.__EASYOFFICE_DOC_WORD_COMMANDS__?.run?.("para-border", { module: "DOC", document: doc, editor, runs });
+    });
+    for (const [id, dataKey, val, styleFn] of PAGINATION_CONTROLS) {
+      byId(doc, id)?.addEventListener("change", (ev) => {
+        setPaginationFlag(doc, dataKey, val, styleFn, Boolean(ev.target.checked));
+        syncPagesStyleAndMore(doc);
+      });
+    }
     byId(doc, "doc-editor")?.addEventListener("keyup", () => {
       syncSectionBgControl(doc);
       syncFormatTocPane(doc);
@@ -315,5 +412,8 @@
     syncSectionBgControl,
     setSectionBgColor,
     insertScopedToc,
+    syncPagesStyleAndMore,
+    applyCustomStyleFromSidebar,
+    setPaginationFlag,
   };
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

@@ -93,9 +93,21 @@ pub(crate) fn parse_look(obj: &JsonObject, style: &mut CellStyle) -> Result<(), 
             StrictJsonValue::Number(raw) => raw.parse::<i16>().ok(),
             _ => None,
         }
-        .filter(|&d| (MIN_TEXT_ROTATION..=MAX_TEXT_ROTATION).contains(&d));
-        style.text_rotation =
-            deg.ok_or_else(|| invalid("구조화 저장: 'rot'는 -90~90 사이의 정수여야 합니다."))?;
+        .filter(|&d| {
+            (MIN_TEXT_ROTATION..=MAX_TEXT_ROTATION).contains(&d)
+                || d == easyoffice_formats::VERTICAL_TEXT_ROTATION
+        });
+        style.text_rotation = deg.ok_or_else(|| {
+            invalid("구조화 저장: 'rot'는 -90~90 또는 255(세로) 정수여야 합니다.")
+        })?;
+    }
+    if let Some(v) = field(obj, "ind") {
+        let ind = v
+            .as_u64()
+            .filter(|&n| n <= u64::from(easyoffice_formats::MAX_CELL_INDENT))
+            .map(|n| n as u8);
+        style.indent =
+            ind.ok_or_else(|| invalid("구조화 저장: 'ind'는 0~15 사이의 정수여야 합니다."))?;
     }
     if let Some(v) = field(obj, "bd") {
         style.borders = parse_borders(v)?;
@@ -145,9 +157,15 @@ pub(crate) fn write_look(out: &mut String, style: &CellStyle, wrote: &mut bool) 
         let _ = write!(
             out,
             "{}",
-            style
-                .text_rotation
-                .clamp(MIN_TEXT_ROTATION, MAX_TEXT_ROTATION)
+            easyoffice_formats::normalize_text_rotation(style.text_rotation)
+        );
+    }
+    if style.indent > 0 {
+        key(out, "ind");
+        let _ = write!(
+            out,
+            "{}",
+            style.indent.min(easyoffice_formats::MAX_CELL_INDENT)
         );
     }
     for (rgb, name) in [(style.fill, "fill"), (style.font_color, "fc")] {

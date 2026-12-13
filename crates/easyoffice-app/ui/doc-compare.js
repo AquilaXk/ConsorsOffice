@@ -7,6 +7,7 @@
   // with explicit >512 paragraph cap warnings and error reporting.
 
   const MAX_COMPARE_FILE_BYTES = 10 * 1024 * 1024;
+  const MAX_COMBINE_LINES = 2048;
   const BLOCK_SELECTOR = "p,div,h1,h2,h3,h4,h5,h6,li,blockquote,pre,tr";
   const NESTED_BLOCK_SELECTOR = "p,div,h1,h2,h3,h4,h5,h6,li,blockquote,pre,table,tr";
   const SKIP_TAGS = new Set(["FOOTER", "SCRIPT", "STYLE", "BUTTON", "TEMPLATE", "NOSCRIPT", "SVG"]);
@@ -69,6 +70,78 @@
     if (el) el.textContent = text;
   }
 
+  function syncCombineButton(doc) {
+    const btn = doc.getElementById("btn-doc-compare-combine");
+    if (!btn) return;
+    const hasLines = Boolean(lastResult && Array.isArray(lastResult.lines) && lastResult.lines.length > 0 && lastResult.lines.length <= MAX_COMBINE_LINES);
+    const blocked = Boolean(host.__EASYOFFICE_DOC_REVIEW_PANE__?.isEditingBlocked?.(activeEnv?.editor));
+    btn.disabled = !hasLines || blocked;
+  }
+
+  function nextRevId(editor) {
+    let maxId = 0;
+    for (const el of editor.querySelectorAll?.("[data-eo-rev-id]") || []) {
+      const n = Number(el.dataset?.eoRevId);
+      if (Number.isInteger(n) && n > maxId) maxId = n;
+    }
+    return maxId + 1;
+  }
+
+  function combineIntoDocument(envOverride) {
+    const env = envOverride || activeEnv;
+    const doc = env?.document;
+    const editor = env?.editor;
+    if (!doc || !editor) return false;
+    if (host.__EASYOFFICE_DOC_REVIEW_PANE__?.guardEditing?.(doc, editor)) return false;
+    const lines = lastResult?.lines;
+    if (!Array.isArray(lines) || lines.length === 0) return false;
+    if (lines.length > MAX_COMBINE_LINES) {
+      const statusEl = doc.getElementById("doc-compare-status");
+      if (statusEl) statusEl.textContent = "결합 가능한 문단 한도(2048개)를 초과했습니다.";
+      return false;
+    }
+    const author = host.__EASYOFFICE_DOC_NOTES__?.DEFAULT_AUTHOR || "작성자";
+    const nowIso = new Date().toISOString();
+    const apply = () => {
+      let revId = nextRevId(editor);
+      const keptMeta = [];
+      for (const child of Array.from(editor.childNodes || [])) {
+        if (child.nodeType === 1 && isMeta(child)) keptMeta.push(child);
+        else child.remove?.();
+      }
+      const anchor = keptMeta[0] || null;
+      for (const line of lines) {
+        const kind = line.kind === "added" || line.kind === "removed" ? line.kind : "unchanged";
+        const text = String(line.text ?? "");
+        const p = doc.createElement("p");
+        if (kind === "added" || kind === "removed") {
+          const rev = doc.createElement(kind === "added" ? "ins" : "del");
+          rev.className = kind === "added" ? "eo-rev-ins" : "eo-rev-del";
+          rev.dataset.eoRevId = String(revId++);
+          rev.dataset.eoRevAuthor = author;
+          rev.dataset.eoRevDate = nowIso;
+          if (text) rev.appendChild(doc.createTextNode(text));
+          else rev.appendChild(doc.createElement("br"));
+          p.appendChild(rev);
+        } else if (text) {
+          p.appendChild(doc.createTextNode(text));
+        } else {
+          p.appendChild(doc.createElement("br"));
+        }
+        if (anchor) editor.insertBefore(p, anchor);
+        else editor.appendChild(p);
+      }
+      return { changed: true };
+    };
+    if (typeof env.runs?.withUndo === "function") env.runs.withUndo(apply);
+    else apply();
+    host.__EASYOFFICE_DOC_PAGES__?.schedule?.();
+    const kit = host.__EASYOFFICE_CREATE_SHEET_DIALOG_KIT__(doc);
+    kit.closeDialog("doc-compare-dialog");
+    feedback(doc, "문서 결합 완료");
+    return true;
+  }
+
   function renderLines(doc) {
     const list = doc.getElementById("doc-compare-list");
     if (!list) return;
@@ -109,6 +182,7 @@
     if (summaryEl) summaryEl.textContent = "";
     clearChildren(listEl);
     lastResult = null;
+    syncCombineButton(doc);
 
     const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
     if (u8.byteLength === 0) {
@@ -146,6 +220,7 @@
       }
       if (statusEl) statusEl.textContent = parsed?.warning || "";
       renderLines(doc);
+      syncCombineButton(doc);
       feedback(doc, parsed?.truncated ? "문서 비교 완료(상위 512개 문단)" : "문서 비교 완료");
       return parsed;
     } catch (err) {
@@ -202,6 +277,7 @@
     });
 
     doc.getElementById("doc-compare-only-changes")?.addEventListener("change", () => renderLines(doc));
+    doc.getElementById("btn-doc-compare-combine")?.addEventListener("click", () => combineIntoDocument());
 
     dlg?.querySelectorAll("[data-dialog-close]")?.forEach((btn) =>
       btn.addEventListener("click", () => {
@@ -228,6 +304,7 @@
     if (statusEl) statusEl.textContent = "";
     if (onlyEl) onlyEl.checked = false;
     clearChildren(listEl);
+    syncCombineButton(doc);
     const kit = host.__EASYOFFICE_CREATE_SHEET_DIALOG_KIT__(doc);
     kit.openDialog("doc-compare-dialog");
   }
@@ -236,6 +313,7 @@
   host.__EASYOFFICE_DOC_COMPARE__ = {
     extractParagraphs,
     compareBytes,
+    combineIntoDocument,
     openDialog,
   };
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

@@ -559,7 +559,15 @@ pub(crate) fn parse_timing(
                         let effect = num::<u32>(attrs, "presetID")
                             .and_then(|p| effect_of(p, class, subtype));
                         if let (Some(start), Some((effect, option))) = (start, effect) {
-                            let direction = dir_of(subtype);
+                            let direction = if effect == AnimEffect::Shape {
+                                match subtype {
+                                    16 => AnimDir::In,
+                                    32 => AnimDir::Out,
+                                    _ => AnimDir::Bottom,
+                                }
+                            } else {
+                                dir_of(subtype)
+                            };
                             let raw = RawAnim {
                                 spid: String::new(),
                                 class,

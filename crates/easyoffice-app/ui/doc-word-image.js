@@ -26,7 +26,7 @@
   // The picture takes `layout`: its data, its class, transform, clipPath, zIndex, and floating offsets.
   function applyLayout(img, layout) {
     const wasSelected = Boolean(img.classList?.contains?.("eo-doc-obj-selected"));
-    for (const key of ["eoImageWrap", "eoImageCrop", "eoImageRotation", "eoImagePosX", "eoImagePosY", "eoImageMask", "eoObjZ", "eoObjLocked", "eoObjHidden", "eoObjGroup"]) {
+    for (const key of ["eoImageWrap", "eoImageCrop", "eoImageRotation", "eoImageFlipH", "eoImageFlipV", "eoImagePosX", "eoImagePosY", "eoImageMask", "eoObjZ", "eoObjLocked", "eoObjHidden", "eoObjGroup"]) {
       delete img.dataset[key];
     }
     Object.assign(img.dataset, M().imageData(layout));
@@ -159,8 +159,127 @@
   for (const wrap of ["inline", "square", "topBottom", "behind", "front"]) {
     commands?.register("image-wrap-" + wrap, (env) => change(env, (layout) => (layout.wrap = wrap), "텍스트 줄 바꿈: " + WRAP_LABELS[wrap]));
   }
-  commands?.register("image-rotate-right", (env) => change(env, (layout) => (layout.rotation = normalize(layout.rotation + 90)), "오른쪽으로 90도 회전"));
-  commands?.register("image-rotate-left", (env) => change(env, (layout) => (layout.rotation = normalize(layout.rotation - 90)), "왼쪽으로 90도 회전"));
+  function applyObjectTransform(el, rotation, flipH, flipV) {
+    if (rotation) el.dataset.eoObjRot = String(rotation);
+    else delete el.dataset.eoObjRot;
+    if (flipH) el.dataset.eoObjFlipH = "1";
+    else delete el.dataset.eoObjFlipH;
+    if (flipV) el.dataset.eoObjFlipV = "1";
+    else delete el.dataset.eoObjFlipV;
+    const parts = [];
+    if (rotation) parts.push("rotate(" + rotation + "deg)");
+    if (flipH) parts.push("scaleX(-1)");
+    if (flipV) parts.push("scaleY(-1)");
+    el.style.transform = parts.join(" ");
+  }
+
+  function selectedAnyObject(env) {
+    const img = api()?.selected?.();
+    if (img && env.editor.contains(img)) return { kind: "img", el: img };
+    const sel = env.editor.querySelector?.(".eo-doc-obj-selected");
+    if (sel && env.editor.contains(sel)) return { kind: sel.tagName === "IMG" ? "img" : "obj", el: sel };
+    const tb = env.runs ? host.__EASYOFFICE_DOC_TEXT_BOX__?.boxAtCaret?.(env) : null;
+    if (tb && env.editor.contains(tb)) return { kind: "obj", el: tb };
+    feedback(env.document, "그림을 먼저 선택하세요");
+    return null;
+  }
+
+  function readTransform(target) {
+    if (target.kind === "img") {
+      const l = M().imageLayoutOf(target.el);
+      return { rotation: l.rotation || 0, flipH: Boolean(l.flipH), flipV: Boolean(l.flipV) };
+    }
+    const r = Number(target.el.dataset?.eoObjRot);
+    return {
+      rotation: Number.isInteger(r) && r > 0 && r < 360 ? r : 0,
+      flipH: target.el.dataset?.eoObjFlipH === "1",
+      flipV: target.el.dataset?.eoObjFlipV === "1",
+    };
+  }
+
+  function mutateTransform(env, fn, message) {
+    const target = selectedAnyObject(env);
+    if (!target) return false;
+    if (target.el.dataset?.eoObjLocked === "1") {
+      feedback(env.document, "잠긴 개체는 수정할 수 없습니다");
+      return false;
+    }
+    const next = readTransform(target);
+    fn(next);
+    next.rotation = normalize(next.rotation);
+    if (target.kind === "img") {
+      const layout = M().imageLayoutOf(target.el);
+      layout.rotation = next.rotation;
+      if (next.flipH) layout.flipH = true;
+      else delete layout.flipH;
+      if (next.flipV) layout.flipV = true;
+      else delete layout.flipV;
+      env.runs.withUndo(() => {
+        applyLayout(target.el, layout);
+        return { changed: true };
+      });
+      api().syncResizer?.();
+    } else {
+      env.runs.withUndo(() => {
+        applyObjectTransform(target.el, next.rotation, next.flipH, next.flipV);
+        return { changed: true };
+      });
+    }
+    feedback(env.document, message);
+    return true;
+  }
+
+  let rotateDialogBound = false;
+  let rotateDialogEnv = null;
+
+  function openRotateDialog(env) {
+    const target = selectedAnyObject(env);
+    if (!target) return false;
+    if (target.el.dataset?.eoObjLocked === "1") {
+      feedback(env.document, "잠긴 개체는 수정할 수 없습니다");
+      return false;
+    }
+    rotateDialogEnv = env;
+    const doc = env.document;
+    const kit = host.__EASYOFFICE_CREATE_SHEET_DIALOG_KIT__(doc);
+    if (!rotateDialogBound) {
+      rotateDialogBound = true;
+      doc.getElementById("btn-doc-rot-ok")?.addEventListener("click", () => {
+        const curEnv = rotateDialogEnv;
+        if (!curEnv) return;
+        const raw = kit.val("doc-rot-angle").trim();
+        const angle = raw === "" ? 0 : Number(raw);
+        if (!Number.isFinite(angle) || angle < -3600 || angle > 3600) {
+          kit.note("doc-rot-status", "회전 각도는 -3600~3600 사이의 숫자여야 합니다");
+          return;
+        }
+        const fh = kit.checked("doc-rot-fliph");
+        const fv = kit.checked("doc-rot-flipv");
+        const ok = mutateTransform(curEnv, (t) => {
+          t.rotation = angle;
+          t.flipH = fh;
+          t.flipV = fv;
+        }, `회전: ${normalize(angle)}°`);
+        if (ok) kit.closeDialog("doc-rotate-dialog");
+      });
+      doc.getElementById("doc-rotate-dialog")?.querySelectorAll?.("[data-dialog-close]")?.forEach((btn) =>
+        btn.addEventListener("click", () => kit.closeDialog("doc-rotate-dialog"))
+      );
+    }
+    const cur = readTransform(target);
+    kit.setVal("doc-rot-angle", String(cur.rotation));
+    kit.setChecked("doc-rot-fliph", cur.flipH);
+    kit.setChecked("doc-rot-flipv", cur.flipV);
+    kit.note("doc-rot-status", "");
+    kit.openDialog("doc-rotate-dialog");
+    return true;
+  }
+
+  commands?.register("image-rotate-right", (env) => mutateTransform(env, (t) => (t.rotation += 90), "오른쪽으로 90도 회전"));
+  commands?.register("image-rotate-left", (env) => mutateTransform(env, (t) => (t.rotation -= 90), "왼쪽으로 90도 회전"));
+  commands?.register("image-flip-h", (env) => mutateTransform(env, (t) => (t.flipH = !t.flipH), "좌우 대칭"));
+  commands?.register("image-flip-v", (env) => mutateTransform(env, (t) => (t.flipV = !t.flipV), "상하 대칭"));
+  commands?.register("image-rotate-free", (env) => openRotateDialog(env));
   // The edge handles of the selection frame cut the picture while it is `is-cropping`; 자르기 and 마스크 편집 both switch that on.
   const toggleCropFrame = (env, onText, offText) => {
     if (!selectedPicture(env)) return;

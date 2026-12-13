@@ -129,6 +129,7 @@ fn pptx_roundtrip_master_theme_fills_wordart_rich_text_media_and_sound() {
                     direction: AnimDir::Bottom,
                     option: 0,
                     path: None,
+                    color: None,
                     trigger: None,
                     sound: Some(SlideAnimSound {
                         name: "chime".into(),
@@ -145,6 +146,7 @@ fn pptx_roundtrip_master_theme_fills_wordart_rich_text_media_and_sound() {
                     direction: AnimDir::Bottom,
                     option: 0,
                     path: None,
+                    color: None,
                     trigger: None,
                     sound: Some(SlideAnimSound {
                         name: "custom.wav".into(),

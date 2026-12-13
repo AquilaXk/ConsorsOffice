@@ -915,14 +915,14 @@ fn encode_structured_with_thumbnail(
                 }
             }
         }
-        StructuredContent::SlideDeck(deck) if format == DocumentFormat::Pdf => {
-            easyoffice_formats::encode_slide_pdf(deck, title)
+        StructuredContent::SlideDeck(deck, pdf_opts) if format == DocumentFormat::Pdf => {
+            easyoffice_formats::encode_slide_pdf_with_options(deck, title, *pdf_opts)
         }
-        StructuredContent::SlideDeck(deck) if is_document_format(format) => {
+        StructuredContent::SlideDeck(deck, _) if is_document_format(format) => {
             let doc = slide_deck_to_document(deck, title);
             encode_rich_for_host(&doc, format, None, thumbnail, None)
         }
-        StructuredContent::SlideDeck(deck) => {
+        StructuredContent::SlideDeck(deck, _) => {
             let mut titled = deck.clone();
             if !title.trim().is_empty() {
                 titled.title = title.to_string();

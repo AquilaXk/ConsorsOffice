@@ -12,8 +12,10 @@ use std::sync::OnceLock;
 use crate::ooxml_presentation::PML_NS;
 use crate::ooxml_shared_parts::{drawingml_theme_xml, PML_CLR_MAP, PML_SP_TREE_HEADER};
 use crate::pptx_theme_color::{rgb_to_hex, PptxThemePalette, ThemeSlot};
+use crate::rich_document::normalize_hex_color;
 use crate::rich_slide_ext::{
-    clamp_footer_text, ColorScheme, DeckSettings, SlideDate, ThemeFontScheme, COLOR_SCHEME_SLOTS,
+    clamp_footer_text, clean_face, ColorScheme, DeckSettings, HandoutMasterSettings,
+    NotesMasterSettings, SlideDate, ThemeFontScheme, COLOR_SCHEME_SLOTS, HANDOUT_SLIDES_PER_PAGE,
     MAX_FOOTER_TEXT_BYTES,
 };
 use crate::rtf_xml_helpers::{
@@ -42,6 +44,7 @@ pub(crate) const PRES_PROPS_PATH: &str = "ppt/presProps.xml";
 pub(crate) const PRES_PROPS_CT: &str =
     "application/vnd.openxmlformats-officedocument.presentationml.presProps+xml";
 pub(crate) const HANDOUT_MASTER_PATH: &str = "ppt/handoutMasters/handoutMaster1.xml";
+pub(crate) const NOTES_MASTER_PATH: &str = "ppt/notesMasters/notesMaster1.xml";
 pub(crate) const HANDOUT_MASTER_CT: &str =
     "application/vnd.openxmlformats-officedocument.presentationml.handoutMaster+xml";
 const MAX_HANDOUT_SHAPES: usize = 64;
@@ -96,8 +99,17 @@ impl HandoutFooter {
     }
 }
 
+fn master_bg_xml(bg_hex: Option<&str>) -> String {
+    match bg_hex.and_then(normalize_hex_color) {
+        Some(hex) => format!(
+            "<p:bg><p:bgPr><a:solidFill><a:srgbClr val=\"{hex}\"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>"
+        ),
+        None => String::new(),
+    }
+}
+
 /// Emits `ppt/handoutMasters/handoutMaster1.xml` (ECMA-376-1 §19.3.1.24 `CT_HandoutMaster`).
-pub(crate) fn handout_master_xml(hf: &HandoutFooter) -> String {
+pub(crate) fn handout_master_xml(hf: &HandoutFooter, hm: &HandoutMasterSettings) -> String {
     let mut shapes = String::new();
     let mut sid = 2u32;
     let push_ph = |out: &mut String, id: &mut u32, ph_type: &str, idx: u32, body: &str| {
@@ -155,8 +167,22 @@ pub(crate) fn handout_master_xml(hf: &HandoutFooter) -> String {
         );
     }
     let bit = |on: bool| if on { "1" } else { "0" };
+    let bg = master_bg_xml(hm.background_hex.as_deref());
+    let ext_lst = if hm.is_default() {
+        String::new()
+    } else {
+        format!(
+            "<p:extLst><p:ext uri=\"{{E0B24880-0001-4000-8000-000000000001}}\"><eo:handoutMaster xmlns:eo=\"urn:consors:slide:master\" slidesPerPage=\"{}\" landscape=\"{}\" hdr=\"{}\" dt=\"{}\" ftr=\"{}\" sldNum=\"{}\"/></p:ext></p:extLst>",
+            hm.slides_per_page,
+            bit(hm.landscape),
+            bit(hm.show_header),
+            bit(hm.show_date),
+            bit(hm.show_footer),
+            bit(hm.show_page_number),
+        )
+    };
     format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><p:handoutMaster {PML_NS}><p:cSld><p:spTree>{PML_SP_TREE_HEADER}{shapes}</p:spTree></p:cSld>{PML_CLR_MAP}<p:hf hdr=\"{}\" dt=\"{}\" ftr=\"{}\" sldNum=\"{}\"/></p:handoutMaster>",
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><p:handoutMaster {PML_NS}><p:cSld>{bg}<p:spTree>{PML_SP_TREE_HEADER}{shapes}</p:spTree></p:cSld>{PML_CLR_MAP}<p:hf hdr=\"{}\" dt=\"{}\" ftr=\"{}\" sldNum=\"{}\"/>{ext_lst}</p:handoutMaster>",
         bit(has_hdr),
         bit(has_dt),
         bit(has_ftr),
@@ -164,14 +190,15 @@ pub(crate) fn handout_master_xml(hf: &HandoutFooter) -> String {
     )
 }
 
-/// Appends `handoutMaster1.xml` content-type, rel, and ZIP entries when `hf` is non-default.
+/// Appends `handoutMaster1.xml` content-type, rel, and ZIP entries when `hf` or `hm` is non-default.
 pub(crate) fn append_handout_master_parts(
     hf: &HandoutFooter,
+    hm: &HandoutMasterSettings,
     ct: &mut String,
     pres_rels: &mut Vec<(String, &'static str, String)>,
     entries: &mut Vec<(String, Vec<u8>)>,
 ) -> &'static str {
-    if hf.is_default() {
+    if hf.is_default() && hm.is_default() {
         return "";
     }
     let _ = write!(
@@ -185,7 +212,7 @@ pub(crate) fn append_handout_master_parts(
     ));
     entries.push((
         HANDOUT_MASTER_PATH.into(),
-        handout_master_xml(hf).into_bytes(),
+        handout_master_xml(hf, hm).into_bytes(),
     ));
     entries.push((
         "ppt/handoutMasters/_rels/handoutMaster1.xml.rels".into(),
@@ -196,6 +223,133 @@ pub(crate) fn append_handout_master_parts(
         drawingml_theme_xml("ConsorsOffice Handout").into_bytes(),
     ));
     "<p:handoutMasterIdLst><p:handoutMasterId r:id=\"rIdHandoutMaster1\"/></p:handoutMasterIdLst>"
+}
+
+/// Emits `ppt/notesMasters/notesMaster1.xml` (ECMA-376-1 §19.3.1.27 `CT_NotesMaster`).
+pub(crate) fn notes_master_xml(nm: &NotesMasterSettings) -> String {
+    let bit = |on: bool| if on { "1" } else { "0" };
+    let bg = master_bg_xml(nm.background_hex.as_deref());
+    let mut def_rpr = String::new();
+    if nm.font.is_some() || nm.font_size_pt.is_some() || nm.color_hex.is_some() {
+        let sz_attr = nm
+            .font_size_pt
+            .map(|pt| format!(" sz=\"{}\"", (pt * 100.0).round() as u32))
+            .unwrap_or_default();
+        let fill = nm
+            .color_hex
+            .as_deref()
+            .and_then(normalize_hex_color)
+            .map(|hex| format!("<a:solidFill><a:srgbClr val=\"{hex}\"/></a:solidFill>"))
+            .unwrap_or_default();
+        let font = nm
+            .font
+            .as_deref()
+            .map(|f| {
+                let esc = XmlSanitizer::escape(f);
+                format!("<a:latin typeface=\"{esc}\"/><a:ea typeface=\"{esc}\"/>")
+            })
+            .unwrap_or_default();
+        let _ = write!(
+            def_rpr,
+            "<p:notesStyle><a:lvl1pPr><a:defRPr lang=\"ko-KR\"{sz_attr}>{fill}{font}</a:defRPr></a:lvl1pPr></p:notesStyle>"
+        );
+    }
+    let hf = if nm.is_default() {
+        String::new()
+    } else {
+        format!(
+            "<p:hf hdr=\"{}\" dt=\"{}\" ftr=\"{}\" sldNum=\"{}\"/>",
+            bit(nm.show_header),
+            bit(nm.show_date),
+            bit(nm.show_footer),
+            bit(nm.show_page_number),
+        )
+    };
+    let ext_lst = if nm.landscape {
+        "<p:extLst><p:ext uri=\"{E0B24880-0002-4000-8000-000000000001}\"><eo:notesMaster xmlns:eo=\"urn:consors:slide:master\" landscape=\"1\"/></p:ext></p:extLst>"
+    } else {
+        ""
+    };
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><p:notesMaster {PML_NS}><p:cSld>{bg}<p:spTree>{PML_SP_TREE_HEADER}</p:spTree></p:cSld>{PML_CLR_MAP}{hf}{def_rpr}{ext_lst}</p:notesMaster>"
+    )
+}
+
+fn read_master_bg_hex(xml: &str) -> Option<String> {
+    let bg = extract_tag_bodies(xml, "p:bg").into_iter().next()?;
+    extract_attr(bg, "<a:srgbClr", "val").and_then(normalize_hex_color)
+}
+
+/// Reads handout master layout settings from `ppt/handoutMasters/handoutMaster1.xml` (Fail-Closed).
+pub(crate) fn read_handout_master(xml: &str) -> HandoutMasterSettings {
+    let mut out = HandoutMasterSettings {
+        background_hex: read_master_bg_hex(xml),
+        ..HandoutMasterSettings::default()
+    };
+    let bool_attr =
+        |tag: &str, name: &str| extract_attr(xml, tag, name).map(|v| matches!(v, "1" | "true"));
+    if let Some(n) = extract_attr(xml, "<eo:handoutMaster", "slidesPerPage")
+        .and_then(|v| v.trim().parse::<u8>().ok())
+        .filter(|n| HANDOUT_SLIDES_PER_PAGE.contains(n))
+    {
+        out.slides_per_page = n;
+    }
+    if let Some(v) = bool_attr("<eo:handoutMaster", "landscape") {
+        out.landscape = v;
+    }
+    if let Some(v) = bool_attr("<eo:handoutMaster", "hdr") {
+        out.show_header = v;
+    }
+    if let Some(v) = bool_attr("<eo:handoutMaster", "dt") {
+        out.show_date = v;
+    }
+    if let Some(v) = bool_attr("<eo:handoutMaster", "ftr") {
+        out.show_footer = v;
+    }
+    if let Some(v) = bool_attr("<eo:handoutMaster", "sldNum") {
+        out.show_page_number = v;
+    }
+    out
+}
+
+/// Reads notes master layout settings from `ppt/notesMasters/notesMaster1.xml` (Fail-Closed).
+pub(crate) fn read_notes_master(xml: &str) -> NotesMasterSettings {
+    let mut out = NotesMasterSettings {
+        background_hex: read_master_bg_hex(xml),
+        landscape: extract_attr(xml, "<eo:notesMaster", "landscape")
+            .is_some_and(|v| matches!(v, "1" | "true")),
+        ..NotesMasterSettings::default()
+    };
+    let hf_flag =
+        |name: &str| extract_attr(xml, "<p:hf", name).map(|v| !matches!(v, "0" | "false"));
+    if let Some(v) = hf_flag("hdr") {
+        out.show_header = v;
+    }
+    if let Some(v) = hf_flag("dt") {
+        out.show_date = v;
+    }
+    if let Some(v) = hf_flag("ftr") {
+        out.show_footer = v;
+    }
+    if let Some(v) = hf_flag("sldNum") {
+        out.show_page_number = v;
+    }
+    if let Some(style) = extract_tag_bodies(xml, "p:notesStyle").into_iter().next() {
+        if let Some(sz) =
+            extract_attr(style, "<a:defRPr", "sz").and_then(|v| v.trim().parse::<u32>().ok())
+        {
+            let pt = f64::from(sz) / 100.0;
+            if (6.0..=144.0).contains(&pt) {
+                out.font_size_pt = Some(pt);
+            }
+        }
+        out.color_hex = extract_attr(style, "<a:srgbClr", "val").and_then(normalize_hex_color);
+        out.font = extract_attr(style, "<a:ea", "typeface")
+            .or_else(|| extract_attr(style, "<a:latin", "typeface"))
+            .map(XmlSanitizer::unescape)
+            .and_then(|s| clean_face(&s));
+    }
+    out
 }
 
 /// Reads handout header/footer fields from `ppt/handoutMasters/handoutMaster1.xml` (Fail-Closed).

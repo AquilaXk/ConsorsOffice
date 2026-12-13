@@ -39,20 +39,61 @@
     const kit = host.__EASYOFFICE_CREATE_SHEET_DIALOG_KIT__(document);
     const icons = host.__EASYOFFICE_ICONS__;
     const $ = (id) => document.getElementById(id);
+    const groupApi = () => host.__EASYOFFICE_SLIDE_GROUP__;
     let dragId = null;
     let editing = false;
+    let selectedGroupId = null;
+    const collapsedGroups = new Set();
 
     const say = (msg) => kit.note("slide-select-status", msg);
+    const slide = () => canvas.currentSlide?.();
     const els = () => canvas.getElements();
     const byId = (id) => els().find((e) => e.id === id);
+    const groupsOf = () => (Array.isArray(slide()?.groups) ? slide().groups : []);
+    const groupById = (gid) => groupsOf().find((g) => g.id === gid) || null;
+    const groupLabel = (g) => groupApi()?.groupDisplayName?.(g) || g?.name || g?.id || "그룹";
 
-    function row(el) {
+    function groupRow(g, depth) {
+      const li = document.createElement("li");
+      li.dataset.groupId = g.id;
+      li.setAttribute("role", "option");
+      li.setAttribute("aria-selected", String(selectedGroupId === g.id));
+      li.className = "slide-select-row slide-select-group" + (g.hidden ? " is-hidden" : "");
+      if (depth > 0) li.dataset.depth = String(depth);
+      const toggleBtn = document.createElement("button");
+      toggleBtn.type = "button";
+      toggleBtn.className = "slide-select-fold";
+      toggleBtn.dataset.groupFold = g.id;
+      const collapsed = collapsedGroups.has(g.id);
+      toggleBtn.setAttribute("aria-expanded", String(!collapsed));
+      toggleBtn.setAttribute("aria-label", groupLabel(g) + (collapsed ? " 펼치기" : " 접기"));
+      icons?.setIcon(document, toggleBtn, collapsed ? "chevron-right" : "chevron-down");
+      const eye = document.createElement("button");
+      eye.type = "button";
+      eye.className = "slide-select-eye";
+      eye.dataset.groupEye = g.id;
+      eye.setAttribute("aria-pressed", String(!g.hidden));
+      eye.setAttribute("aria-label", groupLabel(g) + (g.hidden ? " 표시" : " 숨기기"));
+      eye.title = g.hidden ? "표시" : "숨기기";
+      icons?.setIcon(document, eye, g.hidden ? "eye-off" : "eye");
+      const name = document.createElement("span");
+      name.className = "slide-select-name";
+      name.textContent = groupLabel(g);
+      li.appendChild(toggleBtn);
+      li.appendChild(eye);
+      li.appendChild(name);
+      return li;
+    }
+
+    function row(el, depth = 0) {
       const li = document.createElement("li");
       li.dataset.id = el.id;
       li.draggable = true;
       li.setAttribute("role", "option");
       li.setAttribute("aria-selected", String(canvas.getSelectedIds().includes(el.id)));
-      li.className = "slide-select-row" + (el.hidden ? " is-hidden" : "");
+      const effectiveHidden = Boolean(el.hidden) || Boolean(groupApi()?.isElementHidden?.(slide(), el.id));
+      li.className = "slide-select-row" + (effectiveHidden ? " is-hidden" : "") + (depth > 0 ? " is-group-member" : "");
+      if (depth > 0) li.dataset.depth = String(depth);
       const eye = document.createElement("button");
       eye.type = "button";
       eye.className = "slide-select-eye";
@@ -72,8 +113,39 @@
     function render() {
       const list = $("slide-select-list");
       if (!list) return;
-      list.replaceChildren(...frontFirst(els()).map(row));
       const all = els();
+      const sl = slide();
+      const gs = groupsOf();
+      if (gs.length === 0) {
+        list.replaceChildren(...frontFirst(all).map((el) => row(el, 0)));
+      } else {
+        const items = [];
+        const emittedGroups = new Set();
+        const emitGroup = (g, depth) => {
+          if (!g || emittedGroups.has(g.id)) return;
+          emittedGroups.add(g.id);
+          items.push(groupRow(g, depth));
+          if (collapsedGroups.has(g.id)) return;
+          for (const mid of [...g.members].reverse()) {
+            const sub = groupById(mid);
+            if (sub) emitGroup(sub, depth + 1);
+            else {
+              const el = byId(mid);
+              if (el) items.push(row(el, depth + 1));
+            }
+          }
+        };
+        const api = groupApi();
+        for (const el of frontFirst(all)) {
+          const top = api?.topOf?.(sl, el.id) || el.id;
+          if (top !== el.id) {
+            emitGroup(groupById(top), 0);
+          } else {
+            items.push(row(el, 0));
+          }
+        }
+        list.replaceChildren(...items);
+      }
       for (const id of ["btn-slide-select-show-all", "btn-slide-select-hide-all"]) {
         const btn = $(id);
         if (btn) btn.disabled = all.length === 0;
@@ -88,14 +160,35 @@
       say(displayName(byId(id)) + (el.hidden ? ": 표시" : ": 숨김"));
     }
 
+    function toggleGroup(gid) {
+      const g = groupById(gid);
+      if (!g) return;
+      const next = !g.hidden;
+      canvas.mutateWithUndo(() => {
+        const target = groupById(gid);
+        if (!target) return false;
+        if (next) target.hidden = true;
+        else delete target.hidden;
+        return true;
+      });
+      render();
+      say(groupLabel(groupById(gid) || g) + (next ? ": 숨김" : ": 표시"));
+    }
+
     // 모두 표시 and 모두 숨기기 are one undo step.
     function setAll(hidden) {
-      const changed = els().filter((e) => Boolean(e.hidden) !== hidden);
-      if (changed.length === 0) return;
+      const sl = slide();
+      const changedEl = els().some((e) => Boolean(e.hidden) !== hidden);
+      const changedGrp = groupsOf().some((g) => Boolean(g.hidden) !== hidden);
+      if (!changedEl && !changedGrp) return;
       canvas.mutateWithUndo((all) => {
         for (const el of all) {
           if (hidden) el.hidden = true;
           else delete el.hidden;
+        }
+        for (const g of sl?.groups || []) {
+          if (hidden) g.hidden = true;
+          else delete g.hidden;
         }
       });
       render();
@@ -165,24 +258,110 @@
       input.select?.();
     }
 
+    function startRenameGroup(gid) {
+      const li = [...($("slide-select-list")?.children ?? [])].find((r) => r.dataset.groupId === gid);
+      const g = groupById(gid);
+      if (!li || !g || editing) return;
+      const span = li.querySelector(".slide-select-name");
+      const input = document.createElement("input");
+      input.type = "text";
+      input.className = "sheet-tab-edit slide-select-edit";
+      input.value = groupLabel(g);
+      input.maxLength = 64;
+      input.setAttribute("aria-label", "그룹 이름");
+      span.hidden = true;
+      span.before(input);
+      editing = true;
+      let done = false;
+      const finish = (commit) => {
+        if (done) return;
+        done = true;
+        editing = false;
+        const text = host.__EASYOFFICE_SLIDE_FX__.cleanObjectName(input.value);
+        input.remove();
+        if (commit && text !== groupLabel(g)) {
+          canvas.mutateWithUndo(() => {
+            const target = groupById(gid);
+            if (!target) return false;
+            if (text && text !== target.id) target.name = text;
+            else delete target.name;
+            return true;
+          });
+          say(text === "" ? "그룹 이름을 되돌렸습니다" : "그룹 이름을 바꿨습니다");
+        }
+        render();
+      };
+      input.addEventListener("keydown", (ev) => {
+        ev.stopPropagation?.();
+        if (ev.key === "Enter") { ev.preventDefault(); finish(true); }
+        else if (ev.key === "Escape") { ev.preventDefault(); finish(false); }
+      });
+      input.addEventListener("blur", () => finish(true));
+      input.focus();
+      input.select?.();
+    }
+
     function open() {
       if (canvas.getElements().length === 0) say("이 슬라이드에는 개체가 없습니다");
       else say("");
       render();
-      kit.openDialog(DIALOG);
+      const dlg = $(DIALOG);
+      if (dlg && !dlg.open) {
+        if (typeof dlg.show === "function") dlg.show();
+        else kit.openDialog(DIALOG);
+      }
+    }
+
+    function togglePane() {
+      const dlg = $(DIALOG);
+      if (dlg?.open) kit.closeDialog(DIALOG);
+      else open();
+    }
+
+    function handleKeydown(ev) {
+      if (ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && ev.key === "F10") {
+        ev.preventDefault?.();
+        togglePane();
+        return true;
+      }
+      return false;
     }
 
     function bind() {
       const list = $("slide-select-list");
       list?.addEventListener("click", (ev) => {
+        const fold = ev.target?.closest?.("[data-group-fold]");
+        if (fold) {
+          const gid = fold.dataset.groupFold;
+          if (collapsedGroups.has(gid)) collapsedGroups.delete(gid);
+          else collapsedGroups.add(gid);
+          render();
+          return;
+        }
+        const gEye = ev.target?.closest?.("[data-group-eye]");
+        if (gEye) return toggleGroup(gEye.dataset.groupEye);
         const eye = ev.target?.closest?.("[data-eye]");
         if (eye) return toggle(eye.dataset.eye);
+        const gLi = ev.target?.closest?.("li[data-group-id]");
+        if (gLi && !ev.target?.closest?.("input")) {
+          selectedGroupId = gLi.dataset.groupId;
+          const leaves = groupApi()?.leavesOf?.(slide(), selectedGroupId) || [];
+          if (leaves.length > 0) canvas.setSelectedIds(leaves);
+          render();
+          return;
+        }
         const li = ev.target?.closest?.("li[data-id]");
         if (!li || ev.target?.closest?.("input")) return;
+        selectedGroupId = null;
         canvas.setSelectedIds([li.dataset.id]);
         render();
       });
       list?.addEventListener("dblclick", (ev) => {
+        const gLi = ev.target?.closest?.("li[data-group-id]");
+        if (gLi && !ev.target?.closest?.("[data-group-eye], [data-group-fold], input")) {
+          startRenameGroup(gLi.dataset.groupId);
+          return;
+        }
         const li = ev.target?.closest?.("li[data-id]");
         if (li && !ev.target?.closest?.("[data-eye], input")) startRename(li.dataset.id);
       });
@@ -214,7 +393,10 @@
       const selected = () => canvas.getSelectedIds().at(-1) || null;
       $("btn-slide-select-front")?.addEventListener("click", () => { const id = selected(); if (id) shift(id, 1); });
       $("btn-slide-select-back")?.addEventListener("click", () => { const id = selected(); if (id) shift(id, -1); });
-      $("btn-slide-select-rename")?.addEventListener("click", () => { const id = selected(); if (id) startRename(id); else say("이름을 바꿀 개체를 먼저 고르세요"); });
+      $("btn-slide-select-rename")?.addEventListener("click", () => {
+        if (selectedGroupId && groupById(selectedGroupId)) startRenameGroup(selectedGroupId);
+        else { const id = selected(); if (id) startRename(id); else say("이름을 바꿀 개체를 먼저 고르세요"); }
+      });
       $("btn-slide-select-show-all")?.addEventListener("click", () => setAll(false));
       $("btn-slide-select-hide-all")?.addEventListener("click", () => setAll(true));
       $(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((b) => b.addEventListener("click", () => kit.closeDialog(DIALOG)));
@@ -226,7 +408,7 @@
       return true;
     }
 
-    return { run, bind, open, render, closeAll: () => kit.closeDialog(DIALOG) };
+    return { run, bind, open, render, handleKeydown, closeAll: () => kit.closeDialog(DIALOG) };
   }
 
   host.__EASYOFFICE_SLIDE_SELECT_PANE_RULES__ = { displayName, frontFirst, reorder };

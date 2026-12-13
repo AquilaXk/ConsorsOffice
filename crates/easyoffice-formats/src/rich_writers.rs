@@ -223,6 +223,9 @@ fn push_docx_paragraph(
         || !frame_pr.is_empty()
         || !borders.is_empty()
         || p.page_break_before
+        || p.keep_next
+        || p.keep_lines
+        || p.widow_control
         || p.word.suppress_line_numbers
         || sect_pr.is_some()
     {
@@ -230,8 +233,17 @@ fn push_docx_paragraph(
         if let Some(s) = style {
             out.push_str(&format!("<w:pStyle w:val=\"{s}\"/>"));
         }
+        if p.keep_next {
+            out.push_str("<w:keepNext/>");
+        }
+        if p.keep_lines {
+            out.push_str("<w:keepLines/>");
+        }
         if p.page_break_before {
             out.push_str("<w:pageBreakBefore/>");
+        }
+        if p.widow_control {
+            out.push_str("<w:widowControl/>");
         }
         out.push_str(&frame_pr);
         if let Some(run) = num_run {
@@ -619,6 +631,9 @@ pub(crate) struct OdtParaKey {
     pub(crate) space_before_twips: Option<u32>,
     pub(crate) space_after_twips: Option<u32>,
     pub(crate) page_break: bool,
+    pub(crate) keep_next: bool,
+    pub(crate) keep_lines: bool,
+    pub(crate) widow_control: bool,
     /// Optional 1-based section master-page switch (`style:master-page-name="Section{n}"`; PD-474).
     pub(crate) master_page: Option<usize>,
 }
@@ -680,6 +695,9 @@ pub(crate) fn push_odt_paragraph_with_master(
         space_before_twips: p.space_before_twips.map(|v| v.min(MAX_PARA_SPACING_TWIPS)),
         space_after_twips: p.space_after_twips.map(|v| v.min(MAX_PARA_SPACING_TWIPS)),
         page_break: p.page_break_before,
+        keep_next: p.keep_next,
+        keep_lines: p.keep_lines,
+        widow_control: p.widow_control,
         master_page,
     };
     let style_attr = if let Some(role) = p.toc {
@@ -747,6 +765,9 @@ pub(crate) fn odt_para_style_xml(number: usize, key: &OdtParaKey) -> String {
         space_before_twips,
         space_after_twips,
         page_break,
+        keep_next,
+        keep_lines,
+        widow_control,
         master_page,
     } = key;
     let master_attr = master_page.map_or_else(String::new, |n| {
@@ -814,6 +835,15 @@ pub(crate) fn odt_para_style_xml(number: usize, key: &OdtParaKey) -> String {
     }
     if *page_break {
         styles.push_str(" fo:break-before=\"page\"");
+    }
+    if *keep_next {
+        styles.push_str(" fo:keep-with-next=\"always\"");
+    }
+    if *keep_lines {
+        styles.push_str(" fo:keep-together=\"always\"");
+    }
+    if *widow_control {
+        styles.push_str(" fo:orphans=\"2\" fo:widows=\"2\"");
     }
     styles.push_str("/>");
     if *level > 0 {

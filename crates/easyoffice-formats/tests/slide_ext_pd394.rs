@@ -106,6 +106,7 @@ fn anim(target: &str, class: AnimClass, effect: AnimEffect, start: AnimStart) ->
         },
         option: effect.default_option(class),
         path: None,
+        color: None,
         trigger: None,
         sound: None,
     }
@@ -175,10 +176,14 @@ fn full_slide() -> RichSlide {
             groups: vec![
                 SlideGroup {
                     id: "g1".into(),
+                    name: None,
+                    hidden: false,
                     members: vec!["t1".into(), "s1".into()],
                 },
                 SlideGroup {
                     id: "g2".into(),
+                    name: None,
+                    hidden: false,
                     members: vec!["g1".into(), "i1".into()],
                 },
             ],
@@ -610,6 +615,8 @@ fn a_group_that_is_not_contiguous_keeps_the_draw_order() {
         ext: SlideExt {
             groups: vec![SlideGroup {
                 id: "g".into(),
+                name: None,
+                hidden: false,
                 members: vec!["a".into(), "b".into()],
             }],
             ..SlideExt::default()
@@ -724,6 +731,8 @@ fn pptx_group_rotation_turns_its_members_about_the_group_center() {
         ext: SlideExt {
             groups: vec![SlideGroup {
                 id: "g".into(),
+                name: None,
+                hidden: false,
                 members: vec!["t1".into(), "t2".into()],
             }],
             ..SlideExt::default()

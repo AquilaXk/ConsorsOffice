@@ -101,12 +101,49 @@
         const shown = { transform: base, opacity: 1, visibility: "visible" };
         return entering ? [hidden, shown] : leaving([shown, hidden]);
       }
+      case "blinds": {
+        const axis = a.direction === "top" || a.direction === "bottom" ? "to bottom" : "to right";
+        return steps((t) => ({ maskImage: `repeating-linear-gradient(${axis}, #000 0, #000 ${pct(t * 20)}, transparent ${pct(t * 20)}, transparent 20%)` }), base, entering);
+      }
+      case "checkerboard":
+        return steps((t) => ({ maskImage: `repeating-conic-gradient(#000 0% ${pct(t * 25)}, transparent ${pct(t * 25)} 50%)` }), base, entering);
+      case "wedge":
+        return steps((t) => ({ maskImage: `conic-gradient(from 0deg at 50% 50%, #000 0deg ${Math.round(t * 180)}deg, transparent ${Math.round(t * 180)}deg ${Math.round(360 - t * 180)}deg, #000 ${Math.round(360 - t * 180)}deg 360deg)` }), base, entering);
+      case "swivel": {
+        const flat = { transform: `${base} scaleX(0)`, opacity: 0.2, visibility: "visible" };
+        const full = { transform: base, opacity: 1, visibility: "visible" };
+        return entering ? [flat, full] : leaving([full, flat]);
+      }
+      case "bounce": {
+        const drop = Math.round((cr.height || 60) * 0.3);
+        const start = { transform: `translateY(${-drop}px) ${base}`, opacity: 0, visibility: "visible" };
+        const mid1 = { transform: `${base}`, opacity: 1, visibility: "visible" };
+        const mid2 = { transform: `translateY(${Math.round(-drop * 0.35)}px) ${base}`, opacity: 1, visibility: "visible" };
+        const end = { transform: base, opacity: 1, visibility: "visible" };
+        return entering ? [start, mid1, mid2, end] : leaving([end, mid2, start]);
+      }
       case "pulse":
         return [{ transform: base }, { transform: `${base} scale(1.05)` }, { transform: base }];
       case "teeter":
         return [{ transform: base }, { transform: `${base} rotate(3deg)` }, { transform: `${base} rotate(-3deg)` }, { transform: base }];
-      case "lineColor":
-        return [{ outline: "0 solid transparent" }, { outline: `3px solid ${ACCENT}` }, { outline: "0 solid transparent" }];
+      case "lineColor": {
+        const clr = a.color ? "#" + a.color : ACCENT;
+        return [{ outline: "0 solid transparent" }, { outline: `3px solid ${clr}` }, { outline: "0 solid transparent" }];
+      }
+      case "fillColor": {
+        const clr = a.color ? "#" + a.color : ACCENT;
+        return [{ backgroundColor: "transparent" }, { backgroundColor: clr }];
+      }
+      case "fontColor": {
+        const clr = a.color ? "#" + a.color : ACCENT;
+        return [{ color: "inherit" }, { color: clr }];
+      }
+      case "transparency":
+        return [{ opacity: 1 }, { opacity: 0.5 }];
+      case "lighten":
+        return [{ filter: "brightness(1)" }, { filter: "brightness(1.35)" }];
+      case "darken":
+        return [{ filter: "brightness(1)" }, { filter: "brightness(0.65)" }];
       default:
         return null;
     }

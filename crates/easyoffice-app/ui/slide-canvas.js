@@ -23,6 +23,7 @@
   // The slide transitions by their file name, with the names of the Korean presentation program's 화면 전환 list.
   const TRANSITION_LABELS = Object.freeze({
     none: "없음", fade: "페이드", push: "밀기", wipe: "닦아내기", split: "분할", cover: "덮기", pull: "벗기기", zoom: "확대/축소", randomBar: "무작위 선",
+    blinds: "블라인드", checker: "체커보드", comb: "빗", clock: "시계", wedge: "쐐기", shape: "도형", dissolve: "디졸브", newsflash: "속보",
     cube: "상자", rotate: "회전", flip: "뒤집기", gallery: "갤러리", doors: "문", window: "창", vortex: "소용돌이", ripple: "물결", honeycomb: "벌집", flash: "밝기 변화",
   });
   const TRANSITIONS = new Set(Object.keys(TRANSITION_LABELS));
@@ -476,6 +477,10 @@
       }
     }
     fx.applyDom(document, card, el, stage, interactive);
+    if (options.slide && groups?.isElementHidden?.(options.slide, el.id)) {
+      card.hidden = true;
+      card.style.display = "none";
+    }
     host.__EASYOFFICE_SLIDE_MEDIA__?.decorate(document, card, el, options);
     return card;
   }
@@ -488,7 +493,7 @@
     const stage = stageSizeOf(aspect, orientation);
     for (let i = 0; i < els.length; i += 1) {
       const norm = normalizeSlideElement(els[i], aspect, "el-" + (i + 1), orientation);
-      if (norm) layer.appendChild(buildElementDom(document, norm, stage, { interactive: false, forPrint: Boolean(options.forPrint) }));
+      if (norm) layer.appendChild(buildElementDom(document, norm, stage, { interactive: false, forPrint: Boolean(options.forPrint), slide }));
     }
     return layer;
   }

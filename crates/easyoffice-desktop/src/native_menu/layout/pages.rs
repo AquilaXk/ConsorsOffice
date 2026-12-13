@@ -183,6 +183,7 @@ const FORMAT_PAGES: MenuSpec = menu(
         "format:para-checklist",
         "format:indent-in",
         "format:indent-out",
+        "format:doc-para-tabs",
         S,
         PAGES_IMAGE,
         PAGES_TABLE,

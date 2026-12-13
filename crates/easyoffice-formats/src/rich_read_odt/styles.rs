@@ -45,6 +45,9 @@ pub(super) struct StyleProps {
     pub(super) space_before_twips: Option<u32>,
     pub(super) space_after_twips: Option<u32>,
     pub(super) page_break_before: bool,
+    pub(super) keep_next: bool,
+    pub(super) keep_lines: bool,
+    pub(super) widow_control: bool,
     /// Columns of a section style (`style:section-properties`); a count of 1 stands for one column.
     pub(super) columns: Option<RichColumns>,
     /// Master page switch (`style:master-page-name`; PD-474).
@@ -212,6 +215,14 @@ fn apply_paragraph_properties(p: &mut StyleProps, attrs: &Attrs<'_>) {
         .filter(|t| *t > 0)
         .map(|t| t.min(MAX_PARA_SPACING_TWIPS));
     p.page_break_before = attr(attrs, "fo:break-before").as_deref() == Some("page");
+    p.keep_next = attr(attrs, "fo:keep-with-next").as_deref() == Some("always");
+    p.keep_lines = attr(attrs, "fo:keep-together").as_deref() == Some("always");
+    let positive_lines = |k: &str| {
+        attr(attrs, k)
+            .and_then(|v| v.trim().parse::<u32>().ok())
+            .is_some_and(|n| n >= 2)
+    };
+    p.widow_control = positive_lines("fo:orphans") || positive_lines("fo:widows");
 }
 
 /// The columns a `style:columns` element sets: count, equal widths and the gap (720 twips when unreadable).

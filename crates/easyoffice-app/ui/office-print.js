@@ -358,12 +358,31 @@
 
     // ---- slides -----------------------------------------------------------------------------
 
+    function slideColorView() {
+      const raw = document.getElementById("pane-slide")?.dataset?.colorView;
+      return raw === "grayscale" || raw === "bw" ? raw : "color";
+    }
+
     function slidePage(slide, aspect, deckOrientation, paperClass, number) {
       const page = document.createElement("div");
       const orientation = slide.orientation === "portrait" ? "portrait" : deckOrientation;
       page.className = PAGE_CLASS + " " + paperClass;
       page.dataset.orientation = orientation;
+      const cv = slideColorView();
+      if (cv !== "color") page.dataset.colorView = cv;
       page.appendChild(slideStage(slide, aspect, orientation, number));
+      const comments = Array.isArray(slide.comments) ? slide.comments : [];
+      if (comments.length > 0) {
+        const box = document.createElement("div");
+        box.className = "eo-print-slide-comments";
+        comments.forEach((c, idx) => {
+          const item = document.createElement("div");
+          item.className = "eo-print-slide-comment";
+          item.textContent = `[${idx + 1}] ${c.author}: ${c.text}`;
+          box.appendChild(item);
+        });
+        page.appendChild(box);
+      }
       return page;
     }
 
@@ -371,6 +390,8 @@
     function slideStage(slide, aspect, orientation, number) {
       const stage = document.createElement("div");
       stage.className = "slide-stage";
+      const cv = slideColorView();
+      if (cv !== "color") stage.dataset.colorView = cv;
       host.__EASYOFFICE_SLIDE_STAGE_SIZE__.applyStageSize(stage, aspect, orientation);
       stage.dataset.layout = slide.layout || "titleAndContent";
       const titleZone = document.createElement("div");
@@ -393,7 +414,23 @@
         if (layer) stage.appendChild(layer);
       }
       const codec = host.__EASYOFFICE_SLIDE_CANVAS_CODEC__;
-      host.__EASYOFFICE_SLIDE_EXT__?.paintStage(document, stage, slide, number, codec?.stageSizeOf?.(aspect, orientation) || { w: 960, h: 540 });
+      const stageSize = codec?.stageSizeOf?.(aspect, orientation) || { w: 960, h: 540 };
+      host.__EASYOFFICE_SLIDE_EXT__?.paintStage(document, stage, slide, number, stageSize);
+      if (Array.isArray(slide.comments) && slide.comments.length > 0) {
+        const pins = document.createElement("div");
+        pins.className = "slide-comment-pins";
+        slide.comments.forEach((c, idx) => {
+          const pin = document.createElement("span");
+          pin.className = "slide-comment-pin";
+          const x = Number.isFinite(c.xPt) ? c.xPt : 16 + idx * 20;
+          const y = Number.isFinite(c.yPt) ? c.yPt : 16;
+          pin.style.left = Math.min(96, Math.max(1, Math.round((x / stageSize.w) * 10000) / 100)) + "%";
+          pin.style.top = Math.min(94, Math.max(1, Math.round((y / stageSize.h) * 10000) / 100)) + "%";
+          pin.textContent = String(idx + 1);
+          pins.appendChild(pin);
+        });
+        stage.appendChild(pins);
+      }
       return stage;
     }
 

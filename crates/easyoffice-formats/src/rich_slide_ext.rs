@@ -21,7 +21,9 @@ pub(crate) mod anim_ext;
 mod comments;
 mod deck;
 mod element_limits;
+mod layout;
 mod parity;
+mod shape_fx;
 mod shows;
 mod text_body;
 mod text_fx;
@@ -32,16 +34,21 @@ pub use anim_ext::{SHAPE_FILTERS, SPLIT_FILTERS, WHEEL_SPOKES};
 pub(crate) use comments::clean_iso_comment_date;
 pub use comments::{
     clean_comment_author, clean_comment_date, CommentLoss, SlideComment, MAX_COMMENT_AUTHOR_CHARS,
-    MAX_COMMENT_TEXT_BYTES, MAX_DECK_COMMENTS, MAX_SLIDE_COMMENTS,
+    MAX_COMMENT_POS_EIGHTH_PT, MAX_COMMENT_TEXT_BYTES, MAX_DECK_COMMENTS, MAX_SLIDE_COMMENTS,
 };
 pub use deck::{ColorScheme, DeckSettings, COLOR_SCHEME_SLOTS, MAX_SCHEME_NAME_CHARS};
 pub use element_limits::{clean_face, is_valid_src_pad, MAX_FACE_CHARS, MAX_SRC_PAD};
+pub use layout::SlideNode;
 pub use parity::{
     check_spacing_cpt, validate_extrusion, validate_master_elements, validate_rich_paragraphs,
     MasterTextDefaults, MediaPlaybackOpts, SlideAnimSound, SlideElementFill, SlideRichParagraph,
     SlideTextRun, ThemeFontScheme, ANIM_SOUND_PRESETS, DEFAULT_MASTER_BODY_PT,
     DEFAULT_MASTER_TITLE_PT, MAX_MASTER_ELEMENTS, MAX_MEDIA_TRIM_MS, MAX_SLIDE_OUTLINE_LEVEL,
     MAX_SLIDE_RICH_PARAS, MAX_SLIDE_RUNS_PER_PARA, MAX_SPACING_CPT, MAX_TEXT_EXTRUSION_PT,
+};
+pub use shape_fx::{
+    HandoutMasterSettings, NotesMasterSettings, ShapeEffects, BEVEL_PRESETS,
+    HANDOUT_SLIDES_PER_PAGE, MAX_BEVEL_PT, MAX_SOFT_EDGE_PT,
 };
 pub(crate) use shows::validate_lists as validate_show_lists;
 pub use shows::{
@@ -120,7 +127,9 @@ str_enum! {
         GrowShrink => "growShrink",
         MotionPath => "motionPath",
         Shape => "shape", Wheel => "wheel", Split => "split", Float => "float",
+        Blinds => "blinds", Checkerboard => "checkerboard", Wedge => "wedge", Swivel => "swivel", Bounce => "bounce",
         Pulse => "pulse", LineColor => "lineColor", Teeter => "teeter",
+        Transparency => "transparency", FillColor => "fillColor", FontColor => "fontColor", Lighten => "lighten", Darken => "darken",
     }
 }
 
@@ -275,6 +284,8 @@ pub struct ElementFx {
     pub text_cols: Option<TextColumns>,
     /// What a click on the object and the pointer over it do in the show (`a:hlinkClick`, `a:hlinkHover`), PD-455.
     pub action: SlideAction,
+    /// Shape-level effects (reflection, glow, soft edge, 3D top bevel), PD-488.
+    pub shape_fx: Option<ShapeEffects>,
 }
 
 impl ElementFx {
@@ -317,6 +328,7 @@ impl ElementFx {
             && self.text_anchor.is_none()
             && self.text_cols.is_none()
             && self.action.is_none()
+            && self.shape_fx.as_ref().is_none_or(ShapeEffects::is_empty)
     }
 
     fn validate(&self) -> Result<(), EasyOfficeError> {
@@ -398,6 +410,9 @@ impl ElementFx {
         if let Some(m) = &self.media_opts {
             m.validate()?;
         }
+        if let Some(sf) = &self.shape_fx {
+            sf.validate()?;
+        }
         self.para.map_or(Ok(()), |p| p.validate())
     }
 }
@@ -444,6 +459,10 @@ impl SlideFooter {
 pub struct SlideGroup {
     pub id: String,
     pub members: Vec<String>,
+    /// Optional group name shown in the selection pane (`p:grpSp/p:nvGrpSpPr/p:cNvPr@name`, ODP `draw:g draw:name`).
+    pub name: Option<String>,
+    /// Whether the whole group is hidden (`p:grpSp/p:nvGrpSpPr/p:cNvPr@hidden`, ODP `draw:g draw:display="none"`).
+    pub hidden: bool,
 }
 
 /// One animation step on an element or group.
@@ -465,6 +484,8 @@ pub struct SlideAnim {
     pub trigger: Option<String>,
     /// Sound effect played on animation start (`p:stSnd`/`p:snd`), PD-428.
     pub sound: Option<SlideAnimSound>,
+    /// Optional 6-digit RGB hex color for color-changing emphasis effects (`색 윤곽선` · `채우기 색` · `글꼴 색`), PD-488.
+    pub color: Option<String>,
 }
 
 /// Per-slide extensions of [`crate::RichSlide`].
@@ -512,6 +533,28 @@ impl SlideExt {
 
     pub fn group_of(&self, id: &str) -> Option<&SlideGroup> {
         self.groups.iter().find(|g| g.id == id)
+    }
+
+    /// True when `id` is hidden directly (`ElementFx::hidden`) or belongs to any hidden ancestor group.
+    pub fn is_element_hidden(&self, id: &str) -> bool {
+        if self.fx_of(id).is_some_and(|f| f.hidden) {
+            return true;
+        }
+        let mut cur = id;
+        for _ in 0..=MAX_GROUP_NESTING {
+            let Some(parent) = self
+                .groups
+                .iter()
+                .find(|g| g.members.iter().any(|m| m == cur))
+            else {
+                return false;
+            };
+            if parent.hidden {
+                return true;
+            }
+            cur = parent.id.as_str();
+        }
+        false
     }
 
     /// Ids of groups no other group contains, in the order they were created.
@@ -630,6 +673,9 @@ impl SlideExt {
             if let Some(snd) = &a.sound {
                 snd.validate()?;
             }
+            if let Some(col) = &a.color {
+                check_hex(col, "anim.color")?;
+            }
         }
         if self
             .bullet_levels
@@ -653,6 +699,14 @@ impl SlideExt {
         }
         let mut parent: HashMap<&str, &str> = HashMap::new();
         for g in &self.groups {
+            if g.name
+                .as_deref()
+                .is_some_and(|n| clean_name(n, MAX_SHAPE_NAME_CHARS).as_deref() != Some(n))
+            {
+                return Err(EasyOfficeError::InvalidArgument(
+                    "슬라이드 그룹 이름이 비었거나 너무 깁니다.".to_string(),
+                ));
+            }
             if g.members.len() < 2 || g.members.len() > MAX_ELEMENTS_PER_SLIDE {
                 return Err(EasyOfficeError::InvalidArgument(format!(
                     "그룹 '{}'은 개체 2개 이상으로 이뤄져야 합니다.",
@@ -759,145 +813,6 @@ fn check_range(v: f64, max: f64, label: &str) -> Result<(), EasyOfficeError> {
         )));
     }
     Ok(())
-}
-
-/// One entry of a slide's drawing order: an element (by position) or a group with its members in order.
-#[derive(Debug, Clone, PartialEq)]
-pub enum SlideNode<'a> {
-    Leaf(usize),
-    Group {
-        id: &'a str,
-        children: Vec<SlideNode<'a>>,
-    },
-}
-
-impl SlideNode<'_> {
-    fn min_leaf(&self) -> usize {
-        match self {
-            Self::Leaf(i) => *i,
-            Self::Group { children, .. } => children.iter().map(Self::min_leaf).min().unwrap_or(0),
-        }
-    }
-}
-
-impl SlideExt {
-    /// Elements in z-order with each top-level group written where its first member sits.
-    pub fn layout<'a>(&'a self, elements: &[SlideElement]) -> Vec<SlideNode<'a>> {
-        let index: HashMap<&str, usize> = elements
-            .iter()
-            .enumerate()
-            .map(|(i, e)| (e.id(), i))
-            .collect();
-        let mut owner: Vec<Option<&SlideGroup>> = vec![None; elements.len()];
-        // A group whose elements are not next to each other in the draw order cannot be written as one
-        // shape without moving elements past others, so its elements are written in place, ungrouped.
-        for g in self
-            .top_groups()
-            .into_iter()
-            .filter(|g| self.is_contiguous(&g.id, &index))
-        {
-            for i in self.leaves_of(&g.id, &index) {
-                owner[i] = Some(g);
-            }
-        }
-        let mut done: HashSet<&str> = HashSet::new();
-        let mut out = Vec::with_capacity(elements.len());
-        for (i, group) in owner.into_iter().enumerate() {
-            match group {
-                None => out.push(SlideNode::Leaf(i)),
-                Some(g) if done.insert(g.id.as_str()) => out.push(self.group_node(g, &index)),
-                Some(_) => {}
-            }
-        }
-        out
-    }
-
-    fn leaves_of(&self, id: &str, index: &HashMap<&str, usize>) -> Vec<usize> {
-        if let Some(&i) = index.get(id) {
-            return vec![i];
-        }
-        self.group_of(id).map_or_else(Vec::new, |g| {
-            g.members
-                .iter()
-                .flat_map(|m| self.leaves_of(m, index))
-                .collect()
-        })
-    }
-
-    fn is_contiguous(&self, id: &str, index: &HashMap<&str, usize>) -> bool {
-        let mut leaves = self.leaves_of(id, index);
-        leaves.sort_unstable();
-        leaves.windows(2).all(|w| w[1] == w[0] + 1)
-    }
-
-    /// The members of `g` as nodes; an inner group that is not contiguous is opened into its members.
-    fn collect_kids<'a>(
-        &'a self,
-        g: &'a SlideGroup,
-        index: &HashMap<&str, usize>,
-        out: &mut Vec<SlideNode<'a>>,
-    ) {
-        for m in &g.members {
-            match (index.get(m.as_str()), self.group_of(m)) {
-                (Some(&i), _) => out.push(SlideNode::Leaf(i)),
-                (None, Some(sub)) if self.is_contiguous(&sub.id, index) => {
-                    out.push(self.group_node(sub, index));
-                }
-                (None, Some(sub)) => self.collect_kids(sub, index, out),
-                (None, None) => {}
-            }
-        }
-    }
-
-    fn group_node<'a>(&'a self, g: &'a SlideGroup, index: &HashMap<&str, usize>) -> SlideNode<'a> {
-        let mut kids = Vec::new();
-        self.collect_kids(g, index, &mut kids);
-        kids.sort_by_key(SlideNode::min_leaf);
-        SlideNode::Group {
-            id: &g.id,
-            children: kids,
-        }
-    }
-
-    /// Smallest upright box around a node, counting the rotation of every element in it.
-    pub fn node_bounds(&self, node: &SlideNode<'_>, elements: &[SlideElement]) -> SlideBox {
-        match node {
-            SlideNode::Leaf(i) => {
-                let el = &elements[*i];
-                let rad = self
-                    .fx_of(el.id())
-                    .map_or(0.0, |f| f.rotation_deg)
-                    .to_radians();
-                let (sin, cos) = (rad.sin().abs(), rad.cos().abs());
-                let r = el.rect();
-                let (w, h) = (r.w * cos + r.h * sin, r.w * sin + r.h * cos);
-                SlideBox {
-                    x: r.x + (r.w - w) / 2.0,
-                    y: r.y + (r.h - h) / 2.0,
-                    w,
-                    h,
-                }
-            }
-            SlideNode::Group { children, .. } => children
-                .iter()
-                .map(|c| self.node_bounds(c, elements))
-                .reduce(|a, b| {
-                    let (x, y) = (a.x.min(b.x), a.y.min(b.y));
-                    SlideBox {
-                        x,
-                        y,
-                        w: (a.x + a.w).max(b.x + b.w) - x,
-                        h: (a.y + a.h).max(b.y + b.h) - y,
-                    }
-                })
-                .unwrap_or(SlideBox {
-                    x: 0.0,
-                    y: 0.0,
-                    w: 0.0,
-                    h: 0.0,
-                }),
-        }
-    }
 }
 
 impl SlideElement {

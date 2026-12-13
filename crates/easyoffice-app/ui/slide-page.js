@@ -194,12 +194,12 @@
 
     // ---- menu entry ------------------------------------------------------------------------------
 
-    // 보기 > 노트 마스터 (PD-455): the header, date, page number and footer of the notes pages are the 메모 및 유인물 tab of the dialog.
-    const openNotesMaster = () => {
+    // `openHandoutFooter`: opens `#slide-footer-dialog` directly on the `메모 및 유인물` tab (called by Notes/Handout master views).
+    const openHandoutFooter = () => {
       openFooter();
       showFooterTab("handout");
     };
-    const ACTS = { "hide-slide": () => toggleHidden(), "format-background": openBackground, "header-footer": openFooter, "notes-master": openNotesMaster };
+    const ACTS = { "hide-slide": () => toggleHidden(), "format-background": openBackground, "header-footer": openFooter, "handout-footer": openHandoutFooter };
 
     // Runs a menu act of this module; false when the act is not one of its own.
     function run(act) {

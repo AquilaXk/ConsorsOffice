@@ -11,6 +11,8 @@ fn comment(author: &str, text: &str, date: &str) -> SlideComment {
         author: author.into(),
         text: text.into(),
         date: date.into(),
+        x_eighth_pt: None,
+        y_eighth_pt: None,
     }
 }
 

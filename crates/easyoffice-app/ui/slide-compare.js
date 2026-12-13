@@ -569,7 +569,7 @@
 
   const DECK_LEVEL_KEYS = [
     "showLoop", "manualAdvance", "colorScheme", "guides", "showGuides",
-    "viewProps", "properties", "fontScheme", "masterDefaults", "masterElements", "handoutFooter",
+    "viewProps", "properties", "fontScheme", "masterDefaults", "masterElements", "handoutFooter", "handoutMaster", "notesMaster",
   ];
 
   function applyDeckMeta(slides, baseSlide, hasShows, showsSnapshot) {

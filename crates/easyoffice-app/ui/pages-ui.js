@@ -59,6 +59,14 @@
       setBtnState,
       syncInspectorValues: () => syncInspectorValues(),
     });
+    const objectTabs = host.__EASYOFFICE_CREATE_PAGES_OBJECT_TABS__?.({
+      doc,
+      deps,
+      byId,
+      triggerCmd,
+      switchTab: (name) => switchTab(name),
+      syncInspectorValues: () => syncInspectorValues(),
+    });
 
     function mirrorSelect(srcId, dstId) {
       const src = byId(srcId);
@@ -199,6 +207,7 @@
       extras?.syncLayoutExtras(block);
       extras?.syncMorePane();
       extras?.syncMarginSummary();
+      objectTabs?.syncObjectTabs(false);
       host.__EASYOFFICE_PAGES_TOC_SIDEBAR__?.syncSectionBgControl?.(doc);
       host.__EASYOFFICE_PAGES_TOC_SIDEBAR__?.syncFormatTocPane?.(doc);
       host.__EASYOFFICE_PAGES_TOC_SIDEBAR__?.syncPagesStyleAndMore?.(doc);
@@ -500,8 +509,12 @@
         });
       }
       extras?.bindExtras();
+      objectTabs?.bindObjectTabs();
       doc.addEventListener("selectionchange", () => {
-        if (isPagesActive()) syncInspectorValues();
+        if (isPagesActive()) {
+          syncInspectorValues();
+          objectTabs?.syncObjectTabs(true);
+        }
       });
       doc.addEventListener("eo-doc-mutated", () => {
         if (isPagesActive()) syncInspectorValues();

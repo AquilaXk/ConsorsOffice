@@ -409,6 +409,9 @@ impl DocxWalker {
             "w:ilvl" => top.ilvl = val.and_then(|v| v.trim().parse().ok()),
             "w:outlineLvl" => top.outline = val.and_then(|v| v.parse().ok()),
             "w:pageBreakBefore" => top.page_break_before = toggle_on(val),
+            "w:keepNext" => top.keep_next = toggle_on(val),
+            "w:keepLines" => top.keep_lines = toggle_on(val),
+            "w:widowControl" => top.widow_control = toggle_on(val),
             _ => {}
         }
     }

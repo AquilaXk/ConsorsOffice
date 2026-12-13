@@ -38,6 +38,9 @@ pub(super) struct ParaState {
     pub(super) toc_source: crate::rich_toc_source::RichTocSource,
     pub(super) tab_leader: Option<String>,
     pub(super) page_break_before: bool,
+    pub(super) keep_next: bool,
+    pub(super) keep_lines: bool,
+    pub(super) widow_control: bool,
     pub(super) page_break_after: bool,
     pub(super) sect_end: Option<Option<RichColumns>>,
     /// PD-401: the paragraph features read so far, the look of the columns of the section this paragraph ends, a column
@@ -247,6 +250,9 @@ impl Resolver<'_> {
             toc_page,
             toc_dots: toc_page.is_some() && p.tab_leader.as_deref().is_none_or(|l| l == "dot"),
             page_break_before: p.page_break_before,
+            keep_next: p.keep_next,
+            keep_lines: p.keep_lines,
+            widow_control: p.widow_control,
             caption: heading == 0
                 && toc.is_none()
                 && p.style_id

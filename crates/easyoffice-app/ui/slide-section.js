@@ -174,7 +174,7 @@
     const DECK_EXTRA_KEYS = ["aspect", "orientation", "deckSize", "customShows"];
     const DECK_WIRE_KEYS = [
       "showLoop", "manualAdvance", "colorScheme", "guides", "showGuides",
-      "viewProps", "properties", "fontScheme", "masterDefaults", "masterElements", "handoutFooter",
+      "viewProps", "properties", "fontScheme", "masterDefaults", "masterElements", "handoutFooter", "handoutMaster", "notesMaster",
     ];
 
     function preserveDeckMeta(oldFirst, shows) {

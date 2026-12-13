@@ -150,14 +150,15 @@
     function render() {
       const layer = $("slide-canvas-layer");
       if (!layer) return;
-      const els = ensureElements(currentSlide());
+      const curSlide = currentSlide();
+      const els = ensureElements(curSlide);
       const validIds = new Set(els.map((e) => e.id));
       selectedIds.forEach((id) => { if (!validIds.has(id)) selectedIds.delete(id); });
       if (selectedId && !validIds.has(selectedId)) selectedId = Array.from(selectedIds).at(-1) || null;
       if (selectedId && !selectedIds.has(selectedId)) selectedIds.add(selectedId);
       const stage = stageSizeOf(currentAspect(), currentOrientation());
       const hadLayerFocus = layer.contains(document.activeElement);
-      layer.replaceChildren(...els.map((el) => { const c = buildElementDom(document, el, stage, { interactive: true, selected: selectedIds.has(el.id) }); attachInteractiveHandlers(c, el); return c; }));
+      layer.replaceChildren(...els.map((el) => { const c = buildElementDom(document, el, stage, { interactive: true, selected: selectedIds.has(el.id), slide: curSlide }); attachInteractiveHandlers(c, el); return c; }));
       if (hadLayerFocus) (selectedId && Array.from(layer.children).find((n) => n.dataset?.elementId === selectedId) || $("slide-stage-box"))?.focus?.();
       hideSnapGuides();
     }

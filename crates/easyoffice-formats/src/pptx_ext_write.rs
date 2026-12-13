@@ -15,9 +15,9 @@ use crate::pptx_parity_ext::{media_timing_with_opts, write_anim_sound};
 use crate::rich_image_writers::MediaParts;
 use crate::rich_slide::{pt_to_emu, SlideTextAlign};
 use crate::rich_slide_ext::{
-    hex6, AnimClass, AnimDir, AnimEffect, AnimStart, ElementFx, MediaPlaybackOpts, SlideAnim,
-    SlideBackground, SlideBullet, SlideDash, SlideDate, SlideExt, SlideParaFmt, SlideShadow,
-    SHAPE_FILTERS, SPLIT_FILTERS,
+    hex6, AnimClass, AnimDir, AnimEffect, AnimStart, ElementFx, MediaPlaybackOpts, ShapeEffects,
+    SlideAnim, SlideBackground, SlideBullet, SlideDash, SlideDate, SlideExt, SlideParaFmt,
+    SlideShadow, SHAPE_FILTERS, SPLIT_FILTERS,
 };
 
 mod text_fx;
@@ -100,14 +100,58 @@ pub(crate) fn push_outer_shadow(out: &mut String, s: &SlideShadow) {
     );
 }
 
-/// `a:effectLst` holding the outer shadow, when the element has one.
+fn push_shape_fx_list(out: &mut String, sfx: &ShapeEffects) {
+    if let Some(r) = &sfx.reflection {
+        let _ = write!(
+            out,
+            "<a:reflection blurRad=\"0\" stA=\"{}\" endA=\"0\" endPos=\"{}\" dist=\"{}\" dir=\"5400000\" sy=\"-100000\" algn=\"bl\" rotWithShape=\"0\"/>",
+            u32::from(r.alpha_pct) * 1_000,
+            u32::from(r.size_pct) * 1_000,
+            pt_to_emu(r.dist_pt),
+        );
+    }
+    if let Some(g) = &sfx.glow {
+        let _ = write!(
+            out,
+            "<a:glow rad=\"{}\"><a:srgbClr val=\"{}\"><a:alpha val=\"{}\"/></a:srgbClr></a:glow>",
+            pt_to_emu(g.radius_pt),
+            hex6(&g.color),
+            u32::from(g.alpha_pct) * 1_000,
+        );
+    }
+    if let Some(se) = sfx.soft_edge_pt {
+        let _ = write!(out, "<a:softEdge rad=\"{}\"/>", pt_to_emu(se));
+    }
+}
+
+/// `a:effectLst` (shadow, reflection, glow, soft edge) and optional `a:sp3d/a:bevelT`.
 pub(crate) fn push_effects(out: &mut String, fx: Option<&ElementFx>) {
-    let Some(s) = fx.and_then(|f| f.shadow.as_ref()) else {
+    let Some(fx) = fx else {
         return;
     };
-    out.push_str("<a:effectLst>");
-    push_outer_shadow(out, s);
-    out.push_str("</a:effectLst>");
+    let sfx = fx.shape_fx.as_ref().filter(|s| !s.is_empty());
+    let has_list = fx.shadow.is_some()
+        || sfx.is_some_and(|s| {
+            s.reflection.is_some() || s.glow.is_some() || s.soft_edge_pt.is_some()
+        });
+    if has_list {
+        out.push_str("<a:effectLst>");
+        if let Some(s) = &fx.shadow {
+            push_outer_shadow(out, s);
+        }
+        if let Some(sfx) = sfx {
+            push_shape_fx_list(out, sfx);
+        }
+        out.push_str("</a:effectLst>");
+    }
+    if let Some(prst) = sfx.and_then(|s| s.bevel_preset.as_deref()) {
+        let sz = pt_to_emu(sfx.and_then(|s| s.bevel_pt).unwrap_or(6.0));
+        let _ = write!(
+            out,
+            "<a:sp3d><a:bevelT w=\"{sz}\" h=\"{sz}\" prst=\"{}\"/></a:sp3d>",
+            XmlSanitizer::escape(prst)
+        );
+    }
 }
 
 fn push_spacing(out: &mut String, tag: &str, pts: Option<f64>) {
@@ -380,11 +424,42 @@ pub(crate) fn preset_of(a: &SlideAnim) -> (u8, u8) {
         AnimEffect::Wheel => (21, a.option),
         AnimEffect::Split => (16, [26, 42, 21, 37][usize::from(a.option & 3)]),
         AnimEffect::Float => (42, 0),
+        AnimEffect::Blinds => (
+            3,
+            if matches!(a.direction, AnimDir::Top | AnimDir::Bottom) {
+                10
+            } else {
+                5
+            },
+        ),
+        AnimEffect::Checkerboard => (
+            5,
+            if matches!(a.direction, AnimDir::Top | AnimDir::Bottom) {
+                5
+            } else {
+                10
+            },
+        ),
+        AnimEffect::Wedge => (20, 0),
+        AnimEffect::Swivel => (18, 0),
+        AnimEffect::Bounce => (26, 0),
         AnimEffect::Pulse => (26, 0),
         AnimEffect::LineColor => (7, 2),
         AnimEffect::Teeter => (32, 0),
+        AnimEffect::Transparency => (9, 0),
+        AnimEffect::FillColor => (1, 0),
+        AnimEffect::FontColor => (2, 0),
+        AnimEffect::Lighten => (17, 0),
+        AnimEffect::Darken => (16, 0),
         // The preset id 0 is the custom path, whose path travels in `p:animMotion`.
         AnimEffect::MotionPath => (0, 0),
+    }
+}
+
+fn anim_color_xml(color: Option<&str>) -> String {
+    match color {
+        Some(hex) => format!("<a:srgbClr val=\"{}\"/>", hex6(hex)),
+        None => "<a:schemeClr val=\"accent2\"/>".to_string(),
     }
 }
 
@@ -466,6 +541,40 @@ fn behaviors(out: &mut String, ids: &mut Ids, a: &SlideAnim, spid: usize) {
             anim_num(out, ids, spid, "ppt_y", (from, to), dur);
             anim_effect(out, ids, spid, entering, "fade", dur);
         }
+        AnimEffect::Blinds => {
+            let axis = if matches!(a.direction, AnimDir::Top | AnimDir::Bottom) {
+                "blinds(horizontal)"
+            } else {
+                "blinds(vertical)"
+            };
+            anim_effect(out, ids, spid, entering, axis, dur);
+        }
+        AnimEffect::Checkerboard => {
+            let axis = if matches!(a.direction, AnimDir::Top | AnimDir::Bottom) {
+                "checkerboard(down)"
+            } else {
+                "checkerboard(across)"
+            };
+            anim_effect(out, ids, spid, entering, axis, dur);
+        }
+        AnimEffect::Wedge => anim_effect(out, ids, spid, entering, "wedge", dur),
+        AnimEffect::Swivel => {
+            let (from, to) = if entering {
+                ("0", "#ppt_w")
+            } else {
+                ("#ppt_w", "0")
+            };
+            anim_num(out, ids, spid, "ppt_w", (from, to), dur);
+        }
+        AnimEffect::Bounce => {
+            let (from, to) = if entering {
+                ("#ppt_y-.25", "#ppt_y")
+            } else {
+                ("#ppt_y", "#ppt_y+.25")
+            };
+            anim_num(out, ids, spid, "ppt_y", (from, to), dur);
+            anim_effect(out, ids, spid, entering, "fade", dur);
+        }
         // A pulse grows a little and comes back, a teeter turns a few degrees and comes back (`autoRev`).
         AnimEffect::Pulse => {
             let _ = write!(
@@ -482,9 +591,43 @@ fn behaviors(out: &mut String, ids: &mut Ids, a: &SlideAnim, spid: usize) {
             );
         }
         AnimEffect::LineColor => {
+            let clr = anim_color_xml(a.color.as_deref());
             let _ = write!(
                 out,
-                "<p:animClr clrSpc=\"rgb\" dir=\"cw\"><p:cBhvr><p:cTn id=\"{}\" dur=\"{dur}\" autoRev=\"1\" fill=\"hold\"/><p:tgtEl><p:spTgt spid=\"{spid}\"/></p:tgtEl><p:attrNameLst><p:attrName>stroke.color</p:attrName></p:attrNameLst></p:cBhvr><p:to><a:schemeClr val=\"accent2\"/></p:to></p:animClr>",
+                "<p:animClr clrSpc=\"rgb\" dir=\"cw\"><p:cBhvr><p:cTn id=\"{}\" dur=\"{dur}\" autoRev=\"1\" fill=\"hold\"/><p:tgtEl><p:spTgt spid=\"{spid}\"/></p:tgtEl><p:attrNameLst><p:attrName>stroke.color</p:attrName></p:attrNameLst></p:cBhvr><p:to>{clr}</p:to></p:animClr>",
+                ids.next()
+            );
+        }
+        AnimEffect::FillColor => {
+            let clr = anim_color_xml(a.color.as_deref());
+            let _ = write!(
+                out,
+                "<p:animClr clrSpc=\"rgb\" dir=\"cw\"><p:cBhvr><p:cTn id=\"{}\" dur=\"{dur}\" fill=\"hold\"/><p:tgtEl><p:spTgt spid=\"{spid}\"/></p:tgtEl><p:attrNameLst><p:attrName>fillcolor</p:attrName></p:attrNameLst></p:cBhvr><p:to>{clr}</p:to></p:animClr>",
+                ids.next()
+            );
+        }
+        AnimEffect::FontColor => {
+            let clr = anim_color_xml(a.color.as_deref());
+            let _ = write!(
+                out,
+                "<p:animClr clrSpc=\"rgb\" dir=\"cw\"><p:cBhvr><p:cTn id=\"{}\" dur=\"{dur}\" fill=\"hold\"/><p:tgtEl><p:spTgt spid=\"{spid}\"/></p:tgtEl><p:attrNameLst><p:attrName>style.color</p:attrName></p:attrNameLst></p:cBhvr><p:to>{clr}</p:to></p:animClr>",
+                ids.next()
+            );
+        }
+        AnimEffect::Transparency => {
+            anim_num(out, ids, spid, "style.opacity", ("1", "0.5"), dur);
+        }
+        AnimEffect::Lighten => {
+            let _ = write!(
+                out,
+                "<p:animClr clrSpc=\"hsl\" dir=\"cw\"><p:cBhvr><p:cTn id=\"{}\" dur=\"{dur}\" fill=\"hold\"/><p:tgtEl><p:spTgt spid=\"{spid}\"/></p:tgtEl><p:attrNameLst><p:attrName>fillcolor</p:attrName></p:attrNameLst></p:cBhvr><p:by><p:hsl h=\"0\" s=\"0\" l=\"30000\"/></p:by></p:animClr>",
+                ids.next()
+            );
+        }
+        AnimEffect::Darken => {
+            let _ = write!(
+                out,
+                "<p:animClr clrSpc=\"hsl\" dir=\"cw\"><p:cBhvr><p:cTn id=\"{}\" dur=\"{dur}\" fill=\"hold\"/><p:tgtEl><p:spTgt spid=\"{spid}\"/></p:tgtEl><p:attrNameLst><p:attrName>fillcolor</p:attrName></p:attrNameLst></p:cBhvr><p:by><p:hsl h=\"0\" s=\"0\" l=\"-30000\"/></p:by></p:animClr>",
                 ids.next()
             );
         }

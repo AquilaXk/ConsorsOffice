@@ -15,8 +15,9 @@ use crate::rich_document::normalize_hex_color;
 use crate::rich_image_layout::RichImageCrop;
 use crate::rich_slide::{parse_length_pt, SlideBox};
 use crate::rich_slide_ext::{
-    clamp_footer_text, clean_face, ColorScheme, DeckSettings, HandoutFooter, MasterTextDefaults,
-    SlideDate, ThemeFontScheme, COLOR_SCHEME_SLOTS,
+    clamp_footer_text, clean_face, ColorScheme, DeckSettings, HandoutFooter, HandoutMasterSettings,
+    MasterTextDefaults, NotesMasterSettings, SlideDate, ThemeFontScheme, COLOR_SCHEME_SLOTS,
+    HANDOUT_SLIDES_PER_PAGE,
 };
 use crate::rich_slide_guides::{SlideGuide, GUIDE_UNITS_PER_PT, MAX_GUIDE_POS, MAX_SLIDE_GUIDES};
 use crate::rtf_xml_helpers::extract_attr;
@@ -144,7 +145,9 @@ pub(crate) fn build_odp_settings_xml(settings: &DeckSettings) -> Option<String> 
         || settings.color_scheme.is_some()
         || settings.font_scheme.is_some()
         || settings.master_defaults.is_some()
-        || !settings.handout_footer.is_default();
+        || !settings.handout_footer.is_default()
+        || !settings.handout_master.is_default()
+        || !settings.notes_master.is_default();
     if !has_any {
         return None;
     }
@@ -233,6 +236,48 @@ pub(crate) fn build_odp_settings_xml(settings: &DeckSettings) -> Option<String> 
         let _ = write!(
             items,
             "<config:config-item config:name=\"EoHandoutFooter\" config:type=\"string\">{}</config:config-item>",
+            XmlSanitizer::escape(&val)
+        );
+    }
+    if !settings.handout_master.is_default() {
+        let hm = &settings.handout_master;
+        let b = |v: bool| if v { "1" } else { "0" };
+        let val = format!(
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            hm.slides_per_page,
+            b(hm.landscape),
+            hm.background_hex.as_deref().unwrap_or(""),
+            b(hm.show_header),
+            b(hm.show_date),
+            b(hm.show_footer),
+            b(hm.show_page_number),
+        );
+        let _ = write!(
+            items,
+            "<config:config-item config:name=\"EoHandoutMaster\" config:type=\"string\">{}</config:config-item>",
+            XmlSanitizer::escape(&val)
+        );
+    }
+    if !settings.notes_master.is_default() {
+        let nm = &settings.notes_master;
+        let b = |v: bool| if v { "1" } else { "0" };
+        let val = format!(
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            b(nm.landscape),
+            nm.background_hex.as_deref().unwrap_or(""),
+            nm.font.as_deref().unwrap_or(""),
+            nm.font_size_pt
+                .map(|p| format!("{p:.2}"))
+                .unwrap_or_default(),
+            nm.color_hex.as_deref().unwrap_or(""),
+            b(nm.show_header),
+            b(nm.show_date),
+            b(nm.show_footer),
+            b(nm.show_page_number),
+        );
+        let _ = write!(
+            items,
+            "<config:config-item config:name=\"EoNotesMaster\" config:type=\"string\">{}</config:config-item>",
             XmlSanitizer::escape(&val)
         );
     }
@@ -360,6 +405,59 @@ fn apply_setting_item(key: &str, val: &str, settings: &mut DeckSettings) {
                 };
                 if hf.validate().is_ok() {
                     settings.handout_footer = hf;
+                }
+            }
+        }
+        "EoHandoutMaster" => {
+            let parts: Vec<&str> = val.split('\t').collect();
+            if parts.len() == 7 {
+                if let Some(n) = parts[0]
+                    .parse::<u8>()
+                    .ok()
+                    .filter(|n| HANDOUT_SLIDES_PER_PAGE.contains(n))
+                {
+                    let hm = HandoutMasterSettings {
+                        slides_per_page: n,
+                        landscape: parts[1] == "1",
+                        background_hex: (!parts[2].is_empty())
+                            .then(|| normalize_hex_color(parts[2]))
+                            .flatten(),
+                        show_header: parts[3] != "0",
+                        show_date: parts[4] != "0",
+                        show_footer: parts[5] != "0",
+                        show_page_number: parts[6] != "0",
+                    };
+                    if hm.validate().is_ok() {
+                        settings.handout_master = hm;
+                    }
+                }
+            }
+        }
+        "EoNotesMaster" => {
+            let parts: Vec<&str> = val.split('\t').collect();
+            if parts.len() == 9 {
+                let nm = NotesMasterSettings {
+                    landscape: parts[0] == "1",
+                    background_hex: (!parts[1].is_empty())
+                        .then(|| normalize_hex_color(parts[1]))
+                        .flatten(),
+                    font: (!parts[2].is_empty())
+                        .then(|| clean_face(parts[2]))
+                        .flatten(),
+                    font_size_pt: parts[3]
+                        .parse::<f64>()
+                        .ok()
+                        .filter(|p| p.is_finite() && (6.0..=144.0).contains(p)),
+                    color_hex: (!parts[4].is_empty())
+                        .then(|| normalize_hex_color(parts[4]))
+                        .flatten(),
+                    show_header: parts[5] != "0",
+                    show_date: parts[6] != "0",
+                    show_footer: parts[7] != "0",
+                    show_page_number: parts[8] != "0",
+                };
+                if nm.validate().is_ok() {
+                    settings.notes_master = nm;
                 }
             }
         }

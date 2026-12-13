@@ -12,14 +12,19 @@ pub const MAX_SLIDE_COMMENTS: usize = 64;
 pub const MAX_DECK_COMMENTS: usize = 2_048;
 pub const MAX_COMMENT_TEXT_BYTES: usize = 4_096;
 pub const MAX_COMMENT_AUTHOR_CHARS: usize = 64;
+/// Maximum comment pin coordinate in 1/8 pt units (ECMA-376 `p:pos`; 80,000 = 10,000 pt).
+pub const MAX_COMMENT_POS_EIGHTH_PT: i32 = 80_000;
 const MAX_COMMENT_DATE_BYTES: usize = 23;
 
-/// One comment of a slide: who wrote it, what, and when (`YYYY-MM-DDTHH:MM:SS`, optionally with `.fff`; empty when unknown).
+/// One comment of a slide: who wrote it, what, when (`YYYY-MM-DDTHH:MM:SS`, optionally with `.fff`; empty when unknown),
+/// and optional pin position in 1/8 pt (`p:pos@x`/`@y`, ODP `svg:x`/`svg:y`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SlideComment {
     pub author: String,
     pub text: String,
     pub date: String,
+    pub x_eighth_pt: Option<i32>,
+    pub y_eighth_pt: Option<i32>,
 }
 
 /// True for `YYYY-MM-DDTHH:MM:SS` with optional `.f`, `.ff` or `.fff` (the `dt` of `p:cm`), by shape only.
@@ -110,7 +115,13 @@ impl SlideComment {
             && self.text.len() <= MAX_COMMENT_TEXT_BYTES
             && !self.text.chars().any(|c| c.is_control() && c != '\n');
         let date_ok = self.date.is_empty() || is_date_shape(&self.date);
-        if author_ok && text_ok && date_ok {
+        let pos_ok = self
+            .x_eighth_pt
+            .is_none_or(|v| (0..=MAX_COMMENT_POS_EIGHTH_PT).contains(&v))
+            && self
+                .y_eighth_pt
+                .is_none_or(|v| (0..=MAX_COMMENT_POS_EIGHTH_PT).contains(&v));
+        if author_ok && text_ok && date_ok && pos_ok {
             Ok(())
         } else {
             Err(EasyOfficeError::InvalidArgument(format!(

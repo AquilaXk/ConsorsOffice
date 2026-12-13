@@ -40,6 +40,8 @@ mod odp_parity_ext;
 pub mod odp_rich;
 mod odp_rich_extras;
 mod odp_rich_read;
+mod odp_rich_read_styles;
+mod odp_rich_warp;
 mod odp_text_style;
 mod odp_transition;
 mod odt_notes_writer;
@@ -140,6 +142,7 @@ pub mod rich_slide_media;
 pub mod rich_slide_table;
 mod rich_table;
 mod rich_table_cells;
+mod rich_table_formula;
 mod rich_table_style;
 mod rich_table_writers;
 pub mod rich_toc_source;
@@ -196,7 +199,9 @@ pub use output_compatibility::OutputCompatibility;
 pub use pages_write::{pages_write_loss, PagesWriteLoss};
 pub use pdf_highlight::{PdfHighlight, PdfHighlightKind, MAX_HIGHLIGHT_ANNOTATIONS};
 pub use pdf_sheet_rules::{plain_cell_numeric, CellRule, CellShown, SheetShown};
-pub use pdf_slide::encode_slide_pdf;
+pub use pdf_slide::{
+    encode_slide_pdf, encode_slide_pdf_with_options, SlideColorMode, SlidePdfOptions,
+};
 pub use pdf_writer::PdfWriteOptions;
 pub use pptx_view_props::validate_view_props;
 pub use rich_char_adv::{

@@ -1,0 +1,285 @@
+(function (host) {
+  "use strict";
+
+  // Pages Format sidebar object-specific tabs (`이미지` · `도형` · `표` · `차트`, PD-488).
+  // Reuse (구현 원칙 3단계): (1) no external library; (2) reuses `doc-word-commands.js`,
+  // `doc-word-image.js`, `doc-dialogs-ext.js`, `doc-object-layer.js`, `doc-text-box-format.js`,
+  // and `sheet-chart-svg.js`; (3) adds sidebar synchronization and direct object property edits.
+
+  const SAFE_HEX_RE = /^#?([0-9a-fA-F]{6})$/;
+  const ALLOWED_CHART_TYPES = new Set([
+    "column", "bar", "line", "pie", "area", "scatter", "doughnut", "radar",
+  ]);
+  const ALLOWED_LEGENDS = new Set(["none", "top", "bottom", "left", "right"]);
+  const ALLOWED_WRAPS = new Set(["inline", "square", "top-bottom", "behind", "front"]);
+  const MAX_ALT_CHARS = 2000;
+  const MAX_TITLE_CHARS = 200;
+
+  function createPagesObjectTabs(ctx) {
+    const { doc, deps, byId, triggerCmd, switchTab, syncInspectorValues } = ctx;
+    let lastAutoKind = null;
+
+    const editorOf = () => byId("doc-editor");
+    const runsOf = () => deps.getDocRuns?.() || host.__EASYOFFICE_DOC_RUNS_CONTROLLER__ || null;
+
+    function runDocCmd(cmd) {
+      const editor = editorOf();
+      const runs = runsOf();
+      if (editor && runs && host.__EASYOFFICE_DOC_WORD_COMMANDS__?.has?.(cmd)) {
+        host.__EASYOFFICE_DOC_WORD_COMMANDS__.run(cmd, { module: "DOC", document: doc, editor, runs });
+        syncInspectorValues();
+        return;
+      }
+      triggerCmd(cmd);
+      syncInspectorValues();
+    }
+
+    function guardEdit() {
+      const editor = editorOf();
+      return Boolean(host.__EASYOFFICE_DOC_REVIEW_PANE__?.guardEditing?.(doc, editor));
+    }
+
+    function activeSelectionTargets() {
+      const editor = editorOf();
+      if (!editor) return { kind: null, img: null, shape: null, table: null, chart: null };
+      const selected = editor.querySelector?.(".eo-doc-obj-selected") || null;
+      const sel = doc.defaultView?.getSelection?.() ?? host.getSelection?.();
+      const anchor = sel?.rangeCount > 0 ? sel.getRangeAt(0).startContainer : null;
+      const anchorEl = anchor?.nodeType === 3 ? anchor.parentNode : anchor;
+
+      const img = (selected?.tagName === "IMG" ? selected : null)
+        || anchorEl?.closest?.("img.doc-inline-image")
+        || editor.querySelector?.("img.doc-inline-image")
+        || null;
+      const shape = (selected?.classList?.contains?.("eo-doc-shape") || selected?.classList?.contains?.("eo-textbox") ? selected : null)
+        || anchorEl?.closest?.("figure.eo-doc-shape, .eo-textbox")
+        || editor.querySelector?.("figure.eo-doc-shape, .eo-textbox")
+        || null;
+      const chart = (selected?.classList?.contains?.("eo-doc-chart") ? selected : null)
+        || anchorEl?.closest?.("figure.eo-doc-chart")
+        || editor.querySelector?.("figure.eo-doc-chart")
+        || null;
+      const rawTable = anchorEl?.closest?.("table") || null;
+      const table = (rawTable && !rawTable.classList?.contains?.("eo-doc-chart-data") && editor.contains(rawTable))
+        ? rawTable
+        : (editor.querySelector?.("table:not(.eo-doc-chart-data)") || null);
+
+      let kind = null;
+      if (selected?.tagName === "IMG") kind = "image";
+      else if (selected?.classList?.contains?.("eo-doc-shape") || selected?.classList?.contains?.("eo-textbox")) kind = "shape";
+      else if (selected?.classList?.contains?.("eo-doc-chart")) kind = "chart";
+      else if (rawTable && !rawTable.classList?.contains?.("eo-doc-chart-data") && editor.contains(rawTable)) kind = "table";
+      else if (anchorEl?.closest?.(".eo-textbox")) kind = "shape";
+
+      return { kind, img, shape, table, chart };
+    }
+
+    function syncObjectTabs(autoSwitch = false) {
+      const { kind, img, shape, chart } = activeSelectionTargets();
+      if (autoSwitch && kind && kind !== lastAutoKind) {
+        switchTab(kind);
+      }
+      lastAutoKind = kind;
+
+      const wrapSel = byId("pages-obj-img-wrap");
+      if (wrapSel && doc.activeElement !== wrapSel) {
+        const w = String(img?.dataset?.eoImageWrap || "inline");
+        wrapSel.value = ALLOWED_WRAPS.has(w) ? w : "inline";
+        host.__EASYOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(wrapSel);
+      }
+      const imgAlt = byId("pages-obj-img-alt");
+      if (imgAlt && doc.activeElement !== imgAlt) {
+        imgAlt.value = String(img?.dataset?.eoImageAlt || img?.getAttribute?.("alt") || "");
+      }
+
+      const shFill = byId("pages-obj-shape-fill");
+      const shStroke = byId("pages-obj-shape-stroke");
+      const shStrokeW = byId("pages-obj-shape-strokew");
+      const shW = byId("pages-obj-shape-w");
+      const shH = byId("pages-obj-shape-h");
+      if (shape) {
+        const ds = shape.dataset || {};
+        const fillHex = ds.eoShapeFill || ds.eoTbFill || "";
+        if (shFill && doc.activeElement !== shFill && SAFE_HEX_RE.test(fillHex)) {
+          shFill.value = fillHex.startsWith("#") ? fillHex : `#${fillHex}`;
+        }
+        const strokeHex = ds.eoShapeStroke || "";
+        if (shStroke && doc.activeElement !== shStroke && SAFE_HEX_RE.test(strokeHex)) {
+          shStroke.value = strokeHex.startsWith("#") ? strokeHex : `#${strokeHex}`;
+        }
+        if (shStrokeW && doc.activeElement !== shStrokeW) {
+          shStrokeW.value = String(Number(ds.eoShapeStrokeW) || 1.5);
+        }
+        if (shW && doc.activeElement !== shW) {
+          shW.value = String(Number(ds.eoShapeW) || Number(ds.eoTbW) || 70);
+        }
+        if (shH && doc.activeElement !== shH) {
+          shH.value = String(Number(ds.eoShapeH) || Number(ds.eoTbH) || 40);
+        }
+      }
+
+      const chType = byId("pages-obj-chart-type");
+      const chTitle = byId("pages-obj-chart-title");
+      const chLegend = byId("pages-obj-chart-legend");
+      if (chart) {
+        const ds = chart.dataset || {};
+        if (chType && doc.activeElement !== chType) {
+          const t = String(ds.eoChart || "column");
+          chType.value = ALLOWED_CHART_TYPES.has(t) ? t : "column";
+          host.__EASYOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(chType);
+        }
+        if (chTitle && doc.activeElement !== chTitle) {
+          chTitle.value = String(ds.eoChartTitle || chart.querySelector?.(".eo-doc-chart-title")?.textContent || "");
+        }
+        if (chLegend && doc.activeElement !== chLegend) {
+          const leg = String(ds.eoChartLegend || "bottom");
+          chLegend.value = ALLOWED_LEGENDS.has(leg) ? leg : "bottom";
+          host.__EASYOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(chLegend);
+        }
+      }
+    }
+
+    function applyShapeStyle() {
+      if (guardEdit()) return;
+      const { shape } = activeSelectionTargets();
+      const runs = runsOf();
+      if (!shape) return;
+      const fillM = SAFE_HEX_RE.exec(byId("pages-obj-shape-fill")?.value || "");
+      const strokeM = SAFE_HEX_RE.exec(byId("pages-obj-shape-stroke")?.value || "");
+      const rawSw = Number(byId("pages-obj-shape-strokew")?.value);
+      const sw = Number.isFinite(rawSw) ? Math.max(0, Math.min(24, rawSw)) : 1.5;
+      const rawW = Number(byId("pages-obj-shape-w")?.value);
+      const rawH = Number(byId("pages-obj-shape-h")?.value);
+      const wMm = Number.isFinite(rawW) ? Math.max(10, Math.min(300, Math.round(rawW))) : null;
+      const hMm = Number.isFinite(rawH) ? Math.max(10, Math.min(300, Math.round(rawH))) : null;
+      const mutate = () => {
+        if (shape.classList?.contains?.("eo-textbox")) {
+          if (fillM) shape.dataset.eoTbFill = fillM[1].toUpperCase();
+          shape.dataset.eoTbBorder = sw > 0 ? "1" : "0";
+          if (wMm) shape.dataset.eoTbW = String(wMm);
+          if (hMm) shape.dataset.eoTbH = String(hMm);
+          host.__EASYOFFICE_DOC_TEXT_BOX_FORMAT__?.paint?.(shape);
+        } else {
+          if (fillM) shape.dataset.eoShapeFill = `#${fillM[1].toUpperCase()}`;
+          if (strokeM) shape.dataset.eoShapeStroke = `#${strokeM[1].toUpperCase()}`;
+          shape.dataset.eoShapeStrokeW = String(sw);
+          if (wMm) shape.dataset.eoShapeW = String(wMm);
+          if (hMm) shape.dataset.eoShapeH = String(hMm);
+          const svg = shape.querySelector?.("svg.eo-doc-shape-svg");
+          if (svg) {
+            if (wMm) svg.setAttribute("width", `${wMm}mm`);
+            if (hMm) svg.setAttribute("height", `${hMm}mm`);
+            const prim = svg.querySelector?.("rect, ellipse, polygon, path");
+            if (prim) {
+              if (fillM) prim.setAttribute("fill", `#${fillM[1].toUpperCase()}`);
+              if (strokeM) prim.setAttribute("stroke", `#${strokeM[1].toUpperCase()}`);
+              prim.setAttribute("stroke-width", String(sw));
+            }
+          }
+        }
+        return { changed: true };
+      };
+      if (runs?.withUndo) runs.withUndo(mutate);
+      else mutate();
+      syncObjectTabs(false);
+    }
+
+    function applyChartProps() {
+      if (guardEdit()) return;
+      const { chart } = activeSelectionTargets();
+      const runs = runsOf();
+      if (!chart) return;
+      const rawType = String(byId("pages-obj-chart-type")?.value || "column");
+      const chartType = ALLOWED_CHART_TYPES.has(rawType) ? rawType : "column";
+      const rawLeg = String(byId("pages-obj-chart-legend")?.value || "bottom");
+      const legend = ALLOWED_LEGENDS.has(rawLeg) ? rawLeg : "bottom";
+      const title = String(byId("pages-obj-chart-title")?.value || "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, MAX_TITLE_CHARS);
+      const mutate = () => {
+        chart.dataset.eoChart = chartType;
+        chart.dataset.eoChartLegend = legend;
+        chart.dataset.eoChartTitle = title;
+        const heading = chart.querySelector?.(".eo-doc-chart-title");
+        if (heading) heading.textContent = title;
+        let parsed = null;
+        try {
+          parsed = JSON.parse(chart.dataset.eoChartJson || "null");
+        } catch {
+          parsed = null;
+        }
+        const svgApi = host.__EASYOFFICE_SHEET_CHART_SVG__;
+        const oldSvg = chart.querySelector?.("svg");
+        if (svgApi?.renderChartSvg && parsed?.categories && parsed?.series && oldSvg) {
+          const svgText = svgApi.renderChartSvg({
+            type: chartType,
+            title,
+            legend,
+            categories: parsed.categories,
+            series: parsed.series,
+          });
+          if (svgText && host.__EASYOFFICE_SHEET_UTILS__?.parseSafeSvg) {
+            const nextSvg = host.__EASYOFFICE_SHEET_UTILS__.parseSafeSvg(doc, svgText);
+            if (nextSvg) oldSvg.replaceWith(nextSvg);
+          }
+        }
+        return { changed: true };
+      };
+      if (runs?.withUndo) runs.withUndo(mutate);
+      else mutate();
+      syncObjectTabs(false);
+    }
+
+    function bindObjectTabs() {
+      byId("pages-obj-img-wrap")?.addEventListener("change", (ev) => {
+        const w = String(ev.target.value || "inline");
+        if (!ALLOWED_WRAPS.has(w)) return;
+        runDocCmd(`image-wrap-${w}`);
+      });
+      byId("pages-obj-img-alt")?.addEventListener("change", (ev) => {
+        if (guardEdit()) return;
+        const { img } = activeSelectionTargets();
+        const runs = runsOf();
+        if (!img) return;
+        const clean = String(ev.target.value || "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, MAX_ALT_CHARS);
+        ev.target.value = clean;
+        const mutate = () => {
+          img.dataset.eoImageAlt = clean;
+          img.setAttribute("alt", clean);
+          return { changed: true };
+        };
+        if (runs?.withUndo) runs.withUndo(mutate);
+        else mutate();
+      });
+      for (const id of [
+        "pages-obj-shape-fill",
+        "pages-obj-shape-stroke",
+        "pages-obj-shape-strokew",
+        "pages-obj-shape-w",
+        "pages-obj-shape-h",
+      ]) {
+        byId(id)?.addEventListener("change", applyShapeStyle);
+      }
+      for (const id of ["pages-obj-chart-type", "pages-obj-chart-title", "pages-obj-chart-legend"]) {
+        byId(id)?.addEventListener("change", applyChartProps);
+      }
+      byId("btn-pages-obj-chart-edit")?.addEventListener("click", () => {
+        const { chart } = activeSelectionTargets();
+        if (chart) chart.dispatchEvent(new host.Event("dblclick", { bubbles: true }));
+        else triggerCmd("insert-chart");
+      });
+      for (const btn of doc.querySelectorAll("[data-pages-obj-cmd]")) {
+        btn.addEventListener("click", () => runDocCmd(btn.dataset.pagesObjCmd));
+      }
+      editorOf()?.addEventListener("click", () => {
+        if (byId("app")?.dataset?.docFlavor === "pages") syncObjectTabs(true);
+      });
+    }
+
+    return {
+      bindObjectTabs,
+      syncObjectTabs,
+      activeSelectionTargets,
+    };
+  }
+
+  host.__EASYOFFICE_CREATE_PAGES_OBJECT_TABS__ = createPagesObjectTabs;
+})(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

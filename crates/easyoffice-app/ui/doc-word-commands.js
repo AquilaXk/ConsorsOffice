@@ -18,7 +18,7 @@
     "doc-obj-front", "doc-obj-forward", "doc-obj-backward", "doc-obj-back", "doc-obj-select-pane",
     "doc-obj-align-left", "doc-obj-align-center", "doc-obj-align-right", "doc-obj-align-top", "doc-obj-align-middle", "doc-obj-align-bottom",
     "doc-obj-dist-h", "doc-obj-dist-v", "doc-obj-group", "doc-obj-ungroup", "doc-obj-regroup", "doc-obj-lock",
-    "pages-layout-view", "format-styles", "para-border",
+    "pages-layout-view", "format-styles", "para-border", "format-textbox",
     "section-break-next-page", "view-page-thumbnails", "view-pages-toc", "pages-template-save", "doc-template-new",
     "pages-toc-doc", "pages-toc-section", "pages-toc-next",
     "paste-text-only", "edit-delete", "edit-select-all",

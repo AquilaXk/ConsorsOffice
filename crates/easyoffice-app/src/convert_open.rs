@@ -813,7 +813,9 @@ fn into_structured(
                 .collect();
             StructuredContent::Workbook(sheets, stylings)
         }
-        (DecodedContent::Slides(_), Some(deck)) => StructuredContent::SlideDeck(deck),
+        (DecodedContent::Slides(_), Some(deck)) => {
+            StructuredContent::SlideDeck(deck, Default::default())
+        }
         (DecodedContent::Slides(slides), None) => StructuredContent::Slides(slides),
     }
 }

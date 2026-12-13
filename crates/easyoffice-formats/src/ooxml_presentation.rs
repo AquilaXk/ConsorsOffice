@@ -8,7 +8,7 @@
 use crate::chart_kinds::{axes_xml, plot_groups, STOCK_SERIES_LOOK};
 use crate::ooxml_shared_parts::{
     drawingml_theme_xml, properties_core_xml, CORE_PROPERTIES_CONTENT_TYPE,
-    CORE_PROPERTIES_REL_TYPE, PML_CLR_MAP, PML_SP_TREE_HEADER,
+    CORE_PROPERTIES_REL_TYPE,
 };
 use crate::pptx_comments as comments;
 use crate::pptx_deck_settings::{
@@ -229,7 +229,8 @@ pub(crate) fn finish_pptx_package(
     charts: Vec<(usize, String)>,
 ) -> Result<Vec<u8>, EasyOfficeError> {
     let (emu_w, emu_h) = deck.stage_dimensions_emu();
-    let has_notes = deck.slides.iter().any(|s| !s.notes.is_empty());
+    let has_notes =
+        deck.slides.iter().any(|s| !s.notes.is_empty()) || !deck.settings.notes_master.is_default();
     let (master_xml, master_rels) =
         crate::pptx_master_ext::build_master_part(emu_w, emu_h, &deck.settings, &mut media);
     let main_ct = if slideshow {
@@ -270,6 +271,7 @@ pub(crate) fn finish_pptx_package(
     let mut handout_rels: Vec<(String, &'static str, String)> = Vec::new();
     let handout_lst = append_handout_master_parts(
         &deck.settings.handout_footer,
+        &deck.settings.handout_master,
         &mut ct,
         &mut handout_rels,
         &mut handout_entries,
@@ -401,7 +403,7 @@ pub(crate) fn finish_pptx_package(
         ));
     }
     if has_notes {
-        let nm = format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><p:notesMaster {PML_NS}><p:cSld><p:spTree>{PML_SP_TREE_HEADER}</p:spTree></p:cSld>{PML_CLR_MAP}</p:notesMaster>");
+        let nm = crate::pptx_deck_settings::notes_master_xml(&deck.settings.notes_master);
         entries.push(("ppt/notesMasters/notesMaster1.xml".into(), nm.into_bytes()));
         entries.push((
             "ppt/notesMasters/_rels/notesMaster1.xml.rels".into(),

@@ -112,6 +112,7 @@ fn anim(target: &str, class: AnimClass, effect: AnimEffect) -> SlideAnim {
         direction: AnimDir::default(),
         option: 0,
         path: None,
+        color: None,
         trigger: None,
         sound: None,
     }

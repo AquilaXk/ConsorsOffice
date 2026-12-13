@@ -18,9 +18,10 @@ use easyoffice_formats::{
     letter_spacing, normalize_hex_color, safe_link_target, CharAdvanced, EasyOfficeError,
     ImageBudget, OdsUnpacked, OpenType, PdfWriteOptions, RichAlignment, RichBlock, RichColumns,
     RichDocument, RichField, RichListKind, RichListNumber, RichPageFrame, RichParagraph, RichRun,
-    RichScript, RichSlideDeck, RichToc, SheetStyling, StrictJsonValue, TextFx, MAX_KERNING_HALF_PT,
-    MAX_LETTER_SPACING_TWIPS, MAX_PACKED_FX, MAX_PACKED_OPEN_TYPE, MAX_PAGE_FRAME_PARAGRAPHS,
-    MAX_PARA_SPACING_TWIPS, MAX_POSITION_HALF_PT, MAX_SCALE_PERCENT, MAX_TOC_PAGE,
+    RichScript, RichSlideDeck, RichToc, SheetStyling, SlidePdfOptions, StrictJsonValue, TextFx,
+    MAX_KERNING_HALF_PT, MAX_LETTER_SPACING_TWIPS, MAX_PACKED_FX, MAX_PACKED_OPEN_TYPE,
+    MAX_PAGE_FRAME_PARAGRAPHS, MAX_PARA_SPACING_TWIPS, MAX_POSITION_HALF_PT, MAX_SCALE_PERCENT,
+    MAX_TOC_PAGE,
 };
 
 #[path = "convert_structured_bibliography.rs"]
@@ -64,7 +65,7 @@ pub(crate) enum StructuredContent {
     /// Sheets plus their cell formatting and column widths (one SheetStyling per sheet).
     Workbook(Vec<OdsUnpacked>, Vec<SheetStyling>),
     Slides(Vec<SlideTriple>),
-    SlideDeck(RichSlideDeck),
+    SlideDeck(RichSlideDeck, SlidePdfOptions),
 }
 
 pub(crate) fn invalid(msg: impl Into<String>) -> EasyOfficeError {
@@ -310,12 +311,13 @@ pub(crate) fn parse_structured_content(
         )));
     }
     if let Some(v) = field(entries, "slides") {
+        let pdf_opts = crate::slide_ext_json::slide_fx_json::parse_slide_pdf_options(entries)?;
         return crate::slide_deck_json::parse_slide_deck(
             entries,
             as_array(v, "slides")?,
             &mut budget,
         )
-        .map(|d| Some((StructuredContent::SlideDeck(d), vec![])));
+        .map(|d| Some((StructuredContent::SlideDeck(d, pdf_opts), vec![])));
     }
     Ok(None)
 }
@@ -559,6 +561,9 @@ fn parse_paragraph(
         toc_page,
         toc_dots,
         page_break_before: opt_bool(obj, "pageBreakBefore")?,
+        keep_next: opt_bool(obj, "keepNext")?,
+        keep_lines: opt_bool(obj, "keepLines")?,
+        widow_control: opt_bool(obj, "widowControl")?,
         columns,
         frame_copy: opt_frame_copy(obj)?,
         caption,

@@ -59,6 +59,9 @@ pub(super) fn resolve_style_parents(styles: &mut HashMap<String, StyleProps>) {
                 props.space_after_twips = p.space_after_twips;
             }
             props.page_break_before |= p.page_break_before;
+            props.keep_next |= p.keep_next;
+            props.keep_lines |= p.keep_lines;
+            props.widow_control |= p.widow_control;
             props.fmt = merge_span_fmt(p.fmt.clone(), props.fmt.clone());
             cur_parent = p.parent.as_deref();
         }

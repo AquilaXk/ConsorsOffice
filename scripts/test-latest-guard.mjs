@@ -369,3 +369,156 @@ test("latest-guard CLI escapes %, CR, and LF in ::error:: output", () => {
   assert.equal(res.status, 1);
   assert.match(res.stderr, /^::error::invalid repository 'AquilaXk\/bad%25repo%0D%0A::warning::injected'\r?\n$/);
 });
+
+const LEGACY_DOWNLOAD_BASE_URL = "https://github.com/AquilaXk/easyoffice/releases/download";
+
+function toLegacyName(name) {
+  return name.startsWith("ConsorsOffice-") ? `EasyOffice-${name.slice("ConsorsOffice-".length)}` : name;
+}
+
+function makeLegacyManifest(version) {
+  const sig = makeSig(version);
+  const platforms = {};
+  for (const platform of Object.values(PLATFORMS)) {
+    for (const asset of platform.assets) {
+      if (!asset.signed) continue;
+      for (const key of asset.updater) {
+        platforms[key] = {
+          url: `${LEGACY_DOWNLOAD_BASE_URL}/v${version}/${toLegacyName(asset.name)}`,
+          signature: sig,
+        };
+      }
+    }
+  }
+  return JSON.stringify({ version, notes: `EasyOffice v${version}`, pub_date: "2026-11-22T08:55:04.595Z", platforms });
+}
+
+function makeLegacySums(manifestText) {
+  const manifestHash = crypto.createHash("sha256").update(manifestText, "utf8").digest("hex");
+  return `${releaseFileNames()
+    .map(toLegacyName)
+    .map((n) => `${n === MANIFEST_FILE ? manifestHash : "c".repeat(64)}  ${n}`)
+    .join("\n")}\n`;
+}
+
+function makeLegacyRelease(tag) {
+  return {
+    tag_name: tag,
+    draft: false,
+    prerelease: false,
+    assets: expectedReleaseAssetNames()
+      .map(toLegacyName)
+      .map((name, idx) => ({
+        name,
+        state: "uploaded",
+        size: 2048 + idx,
+        url: `https://api.github.com/repos/AquilaXk/ConsorsOffice/releases/assets/${idx + 1}`,
+      })),
+  };
+}
+
+test("evaluateLatestState and runLatestGuard accept immutable legacy EasyOffice-* assets for <= v0.2.x (PD-283, PD-486)", async () => {
+  const legacyLatest = makeLegacyRelease("v0.2.3");
+  const manifestText = makeLegacyManifest("0.2.3");
+  const sumsText = makeLegacySums(manifestText);
+  const evaluated = evaluateLatestState({
+    releases: [makeLegacyRelease("v0.2.2"), legacyLatest],
+    latestRelease: legacyLatest,
+    manifestText,
+    sumsText,
+  });
+  assert.equal(evaluated.expectedTag, "v0.2.3");
+  assert.equal(evaluated.verification.assetCount, 18);
+  assert.equal(evaluated.verification.brand, "EasyOffice");
+
+  const runRes = await runLatestGuard({
+    repo: "AquilaXk/ConsorsOffice",
+    token: "tok",
+    summaryPath: "",
+    fetchImpl: async (url) => {
+      if (url.endsWith("/releases?per_page=100")) return new Response(JSON.stringify([legacyLatest]), { status: 200 });
+      if (url.endsWith("/releases/latest")) return new Response(JSON.stringify(legacyLatest), { status: 200 });
+      if (url.includes("/releases/assets/")) {
+        const idx = Number(url.split("/").pop()) - 1;
+        const name = legacyLatest.assets[idx].name;
+        if (name === MANIFEST_FILE) return new Response(manifestText, { status: 200 });
+        if (name === SUMS_FILE) return new Response(sumsText, { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    },
+  });
+  assert.equal(runRes.expectedTag, "v0.2.3");
+  assert.equal(runRes.verification.brand, "EasyOffice");
+});
+
+test("evaluateLatestState fails closed on mixed EasyOffice/ConsorsOffice assets, mismatched manifest/checksums, and legacy assets on >= v0.3.0", () => {
+  // 1) Mixed prefixes inside v0.2.3 release assets
+  const mixed = makeLegacyRelease("v0.2.3");
+  mixed.assets[0].name = "ConsorsOffice-linux-arm64.deb";
+  const legacyManifest = makeLegacyManifest("0.2.3");
+  assert.throws(
+    () =>
+      evaluateLatestState({
+        releases: [mixed],
+        latestRelease: mixed,
+        manifestText: legacyManifest,
+        sumsText: makeLegacySums(legacyManifest),
+      }),
+    /mixes ConsorsOffice-\* and EasyOffice-\*/,
+  );
+
+  // 2) Legacy EasyOffice-* release paired with ConsorsOffice manifest URLs
+  const legacy = makeLegacyRelease("v0.2.3");
+  const currentManifest = makeManifest("0.2.3");
+  assert.throws(
+    () =>
+      evaluateLatestState({
+        releases: [legacy],
+        latestRelease: legacy,
+        manifestText: currentManifest,
+        sumsText: makeLegacySums(currentManifest),
+      }),
+    /url is/,
+  );
+
+  // 3) Legacy EasyOffice-* release paired with ConsorsOffice SHA256SUMS entries
+  assert.throws(
+    () =>
+      evaluateLatestState({
+        releases: [legacy],
+        latestRelease: legacy,
+        manifestText: legacyManifest,
+        sumsText: makeSums(legacyManifest),
+      }),
+    /SHA256SUMS\.txt does not match expected release files/,
+  );
+
+  // 4) >= v0.3.0 strictly requires ConsorsOffice-* and rejects EasyOffice-*
+  for (const tag of ["v0.3.0", "v1.0.0"]) {
+    const ver = tag.slice(1);
+    const badLegacy = makeLegacyRelease(tag);
+    const badManifest = makeLegacyManifest(ver);
+    assert.throws(
+      () =>
+        evaluateLatestState({
+          releases: [badLegacy],
+          latestRelease: badLegacy,
+          manifestText: badManifest,
+          sumsText: makeLegacySums(badManifest),
+        }),
+      /requires ConsorsOffice-\*/,
+    );
+  }
+
+  // 5) >= v0.3.0 with ConsorsOffice-* passes
+  const v030 = makeRelease("v0.3.0");
+  const v030Manifest = makeManifest("0.3.0");
+  const ok = evaluateLatestState({
+    releases: [legacy, v030],
+    latestRelease: v030,
+    manifestText: v030Manifest,
+    sumsText: makeSums(v030Manifest),
+  });
+  assert.equal(ok.expectedTag, "v0.3.0");
+  assert.equal(ok.verification.brand, "ConsorsOffice");
+});

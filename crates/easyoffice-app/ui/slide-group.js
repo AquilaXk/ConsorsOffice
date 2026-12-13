@@ -28,6 +28,20 @@
     return g ? g.members.flatMap((m) => leavesOf(slide, m, depth + 1)) : [id];
   }
 
+  // True when an element or any ancestor group containing it is hidden in the selection pane.
+  function isElementHidden(slide, id) {
+    const el = (slide?.elements || []).find((e) => e.id === id);
+    if (el?.hidden) return true;
+    let cur = id;
+    for (let depth = 0, p = parentOf(slide, cur); p && depth <= MAX_NESTING; depth += 1, p = parentOf(slide, cur)) {
+      if (p.hidden) return true;
+      cur = p.id;
+    }
+    return false;
+  }
+
+  const groupDisplayName = (g) => (g?.name ? g.name : g?.id || "그룹");
+
   // Everything that moves with `id`: all elements of the outermost group it is in.
   const expand = (slide, id) => leavesOf(slide, topOf(slide, id));
 
@@ -129,7 +143,7 @@
   }
 
   host.__EASYOFFICE_SLIDE_GROUP__ = {
-    cardSelector, groupById, parentOf, topOf, leavesOf, expand, group, ungroup, nextGroupId, dissolvable, regroup,
+    cardSelector, groupById, parentOf, topOf, leavesOf, isElementHidden, groupDisplayName, expand, group, ungroup, nextGroupId, dissolvable, regroup,
     rotatedBounds, unionBounds, centerOf, snapshot, transformAbout, transform, norm360,
   };
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

@@ -7,11 +7,13 @@
   // This module normalizes and prunes them, turns them to and from the wire form and paints the
   // background and footer fields onto a stage or a show frame.
   const CLASS_EFFECTS = Object.freeze({
-    entrance: ["appear", "fade", "fly", "wipe", "zoom", "shape", "wheel", "split", "float"],
-    emphasis: ["spin", "growShrink", "pulse", "lineColor", "teeter"],
-    exit: ["appear", "fade", "fly", "wipe", "zoom", "shape", "wheel", "split", "float"],
+    entrance: ["appear", "fade", "fly", "wipe", "zoom", "shape", "wheel", "split", "float", "blinds", "checkerboard", "wedge", "swivel", "bounce"],
+    emphasis: ["spin", "growShrink", "pulse", "lineColor", "teeter", "transparency", "fillColor", "fontColor", "lighten", "darken"],
+    exit: ["appear", "fade", "fly", "wipe", "zoom", "shape", "wheel", "split", "float", "blinds", "checkerboard", "wedge", "swivel", "bounce"],
     path: ["motionPath"],
   });
+  const COLOR_EFFECTS = new Set(["lineColor", "fillColor", "fontColor"]);
+  const HANDOUT_COUNTS = new Set([1, 2, 3, 4, 6, 9]);
   // The effect option of PD-455 (`option` of the wire form): the shape of a 도형 (원, 상자, 마름모, 더하기), the spokes of a 바퀴 and the way
   // a 분할 opens (가로 안쪽, 가로 바깥쪽, 세로 안쪽, 세로 바깥쪽). The other effects take none (0); a value outside the list is the default.
   const EFFECT_OPTIONS = Object.freeze({ shape: [0, 1, 2, 3], wheel: [1, 2, 3, 4, 8], split: [0, 1, 2, 3] });
@@ -124,6 +126,10 @@
         option: optionOf(a.class, a.effect, a.option),
       };
       if (path) out.path = path;
+      if (COLOR_EFFECTS.has(a.effect) && typeof a.color === "string" && a.color.trim() !== "") {
+        const c = hex6(a.color, "");
+        if (c) out.color = c;
+      }
       if (typeof a.trigger === "string" && a.trigger !== "") out.trigger = a.trigger;
       const snd = host.__EASYOFFICE_SLIDE_PARITY__?.normalizeSound?.(a.sound);
       if (snd) out.sound = snd;
@@ -139,9 +145,15 @@
   }
 
   function normalizeGroups(raw) {
+    const cleanName = host.__EASYOFFICE_SLIDE_FX__?.cleanObjectName;
     return (Array.isArray(raw) ? raw : []).slice(0, 64).flatMap((g) => {
       const members = Array.isArray(g?.members) ? g.members.filter((m) => typeof m === "string") : [];
-      return typeof g?.id === "string" && g.id !== "" && members.length >= 2 ? [{ id: g.id, members }] : [];
+      if (typeof g?.id !== "string" || g.id === "" || members.length < 2) return [];
+      const out = { id: g.id, members };
+      const name = typeof g.name === "string" ? (cleanName ? cleanName(g.name) : g.name.trim().slice(0, 64)) : "";
+      if (name && name !== g.id) out.name = name;
+      if (g.hidden === true) out.hidden = true;
+      return [out];
     });
   }
 
@@ -149,7 +161,7 @@
   function dissolve(live, id) {
     const gone = live.find((g) => g.id === id);
     if (!gone) return live;
-    return live.filter((g) => g !== gone).map((g) => ({ id: g.id, members: g.members.flatMap((m) => (m === id ? gone.members : [m])) }));
+    return live.filter((g) => g !== gone).map((g) => ({ ...g, members: g.members.flatMap((m) => (m === id ? gone.members : [m])) }));
   }
 
   // Groups past the count or nesting limit (or in a cycle) are opened into their members, as the file
@@ -174,7 +186,7 @@
   // Groups and animations that point at elements or groups the slide no longer has: a group that falls
   // below two members dissolves, and what pointed at it points at its remaining member.
   function pruneRefs(groups, anims, elementIds) {
-    let live = flattenExcess(groups.map((g) => ({ id: g.id, members: [...g.members] })));
+    let live = flattenExcess(groups.map((g) => ({ ...g, members: [...g.members] })));
     for (let changed = true; changed;) {
       changed = false;
       const known = new Set([...elementIds, ...live.map((g) => g.id)]);
@@ -385,6 +397,44 @@
     return out;
   }
 
+  function normalizeHandoutMaster(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const spp = Number(raw.slidesPerPage);
+    const out = {
+      slidesPerPage: HANDOUT_COUNTS.has(spp) ? spp : 6,
+      landscape: raw.landscape === true,
+      showHeader: raw.showHeader !== false,
+      showDate: raw.showDate !== false,
+      showFooter: raw.showFooter !== false,
+      showPageNumber: raw.showPageNumber !== false,
+    };
+    const bg = hex6(raw.backgroundHex, "");
+    if (bg) out.backgroundHex = bg;
+    if (out.slidesPerPage === 6 && !out.landscape && !out.backgroundHex && out.showHeader && out.showDate && out.showFooter && out.showPageNumber) return null;
+    return out;
+  }
+
+  function normalizeNotesMaster(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const out = {
+      landscape: raw.landscape === true,
+      showHeader: raw.showHeader !== false,
+      showDate: raw.showDate !== false,
+      showFooter: raw.showFooter !== false,
+      showPageNumber: raw.showPageNumber !== false,
+    };
+    const bg = hex6(raw.backgroundHex, "");
+    if (bg) out.backgroundHex = bg;
+    const font = typeof raw.font === "string" ? raw.font.replace(/[\u0000-\u001f\u007f-\u009f<>"&]/g, "").trim().slice(0, 64) : "";
+    if (font) out.font = font;
+    const pt = Number(raw.fontSizePt);
+    if (Number.isFinite(pt) && pt >= 6 && pt <= 144) out.fontSizePt = Math.round(pt * 100) / 100;
+    const clr = hex6(raw.colorHex, "");
+    if (clr) out.colorHex = clr;
+    if (!out.landscape && !out.backgroundHex && !out.font && !out.fontSizePt && !out.colorHex && out.showHeader && out.showDate && out.showFooter && out.showPageNumber) return null;
+    return out;
+  }
+
   // The deck fields of a slide read from a file (`res` is the whole open result).
   function deckFields(res) {
     const out = {};
@@ -410,6 +460,10 @@
     }
     const hf = normalizeHandoutFooter(res?.handoutFooter);
     if (hf) out.handoutFooter = hf;
+    const hm = normalizeHandoutMaster(res?.handoutMaster);
+    if (hm) out.handoutMaster = hm;
+    const nm = normalizeNotesMaster(res?.notesMaster);
+    if (nm) out.notesMaster = nm;
     return out;
   }
 
@@ -417,7 +471,7 @@
   const deckWire = (first) => deckFields(first);
 
   host.__EASYOFFICE_SLIDE_EXT__ = {
-    deckFields, deckWire, normalizeScheme, normalizeHandoutFooter,
-    CLASS_EFFECTS, EFFECT_OPTIONS, defaultOption, optionOf, canonicalPath, clipBytes, normalize, hydrate, wire, pictureTable, registerPictures, resolvePictureRef, resolveBackgroundRef, prune, pruneRefs, paintStage, footerParts, backgroundCss, todayText,
+    deckFields, deckWire, normalizeScheme, normalizeHandoutFooter, normalizeHandoutMaster, normalizeNotesMaster,
+    CLASS_EFFECTS, COLOR_EFFECTS, EFFECT_OPTIONS, defaultOption, optionOf, canonicalPath, clipBytes, normalize, hydrate, wire, pictureTable, registerPictures, resolvePictureRef, resolveBackgroundRef, prune, pruneRefs, paintStage, footerParts, backgroundCss, todayText,
   };
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

@@ -169,8 +169,8 @@ select:focus-visible,
   min-width: 0;
 }
 /* 보기 > 컬러/회색조: the slide and the sorter are shown in gray or black and white; the deck keeps its colors (PD-449). */
-#pane-slide[data-color-view="grayscale"] :is(.slide-stage, .slide-sorter) { filter: grayscale(1); }
-#pane-slide[data-color-view="bw"] :is(.slide-stage, .slide-sorter) { filter: grayscale(1) contrast(1000%); }
+#pane-slide[data-color-view="grayscale"] :is(.slide-stage, .slide-sorter), .slide-stage[data-color-view="grayscale"] { filter: grayscale(1); }
+#pane-slide[data-color-view="bw"] :is(.slide-stage, .slide-sorter), .slide-stage[data-color-view="bw"] { filter: grayscale(1) contrast(1000%); }
 .slide-thumb { display: flex; gap: 8px; align-items: flex-start; min-width: 0; padding: 8px 10px; color: var(--ui-text-secondary); font-size: 12px; text-align: left; border-left: 2px solid transparent; cursor: grab; }
 .slide-thumb:hover { color: var(--ui-text); background: var(--ui-hover); }
 .slide-thumb-num { flex: 0 0 auto; min-width: 1.4em; font-variant-numeric: tabular-nums; }
@@ -220,6 +220,9 @@ select:focus-visible,
 @keyframes slide-show-ripple { from { clip-path: circle(4% at 50% 50%); transform: scale(1.04); opacity: 0.3; } 60% { transform: scale(0.99); } to { clip-path: circle(100% at 50% 50%); transform: none; opacity: 1; } }
 @keyframes slide-show-honeycomb { from { clip-path: polygon(50% 35%, 63% 43%, 63% 57%, 50% 65%, 37% 57%, 37% 43%); transform: scale(0.75); opacity: 0.15; } to { clip-path: polygon(50% -60%, 160% 0%, 160% 100%, 50% 160%, -60% 100%, -60% 0%); transform: none; opacity: 1; } }
 @keyframes slide-show-flash { from { filter: brightness(2.8); opacity: 0; } 45% { filter: brightness(2.0); opacity: 1; } to { filter: none; opacity: 1; } }
+@keyframes slide-show-blinds { from { clip-path: inset(var(--bars-from)); opacity: 0.2; } to { clip-path: inset(0 0 0 0); opacity: 1; } }
+@keyframes slide-show-clock { from { clip-path: polygon(50% 50%, 50% 0%, 50% 0%, 50% 0%); } 50% { clip-path: polygon(50% 50%, 50% 0%, 100% 0%, 100% 100%, 50% 100%); } to { clip-path: polygon(50% 50%, 50% 0%, 100% 0%, 100% 100%, 0% 100%, 0% 0%, 50% 0%); } }
+@keyframes slide-show-newsflash { from { transform: scale(0.1) rotate(-540deg); opacity: 0; } to { transform: none; opacity: 1; } }
 /* Motion is opt-in: reduced-motion users get no transitions or hint fade. */
 @media (prefers-reduced-motion: no-preference) {
   /* `--slide-trans-dur` is the run time the slide sets (`p14:dur`, PD-443); a slide without one runs 0.4 s. */
@@ -229,6 +232,11 @@ select:focus-visible,
   .slide-show-frame[data-transition="split"] { animation: slide-show-split var(--slide-trans-dur, 0.4s) ease; }
   .slide-show-frame[data-transition="zoom"] { animation: slide-show-zoom var(--slide-trans-dur, 0.4s) ease; }
   .slide-show-frame[data-transition="randomBar"] { animation: slide-show-bars var(--slide-trans-dur, 0.4s) steps(6, end); }
+  .slide-show-frame[data-transition="blinds"], .slide-show-frame[data-transition="comb"] { animation: slide-show-blinds var(--slide-trans-dur, 0.5s) ease; }
+  .slide-show-frame[data-transition="checker"], .slide-show-frame[data-transition="dissolve"] { animation: slide-show-bars var(--slide-trans-dur, 0.5s) steps(8, end); }
+  .slide-show-frame[data-transition="clock"], .slide-show-frame[data-transition="wedge"] { animation: slide-show-clock var(--slide-trans-dur, 0.6s) ease; }
+  .slide-show-frame[data-transition="shape"] { animation: slide-show-ripple var(--slide-trans-dur, 0.5s) ease; }
+  .slide-show-frame[data-transition="newsflash"] { animation: slide-show-newsflash var(--slide-trans-dur, 0.6s) ease; }
   .slide-show-frame[data-transition="cube"] { animation: slide-show-cube var(--slide-trans-dur, 0.6s) ease; }
   .slide-show-frame[data-transition="rotate"] { animation: slide-show-rotate var(--slide-trans-dur, 0.6s) ease; }
   .slide-show-frame[data-transition="flip"] { animation: slide-show-flip var(--slide-trans-dur, 0.6s) ease; }

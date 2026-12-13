@@ -225,6 +225,7 @@
               <div class="md-item" data-kinds="SLIDE" data-slide-act="view-sorter" role="menuitem" tabindex="-1"><span class="md-label">슬라이드 정렬</span></div>
               <div class="md-item" data-kinds="SLIDE" data-slide-act="view-reading" role="menuitem" tabindex="-1"><span class="md-label">읽기용 보기</span></div>
               <div class="md-item" data-kinds="SLIDE" data-slide-act="notes-master" role="menuitem" tabindex="-1"><span class="md-label">노트 마스터</span></div>
+              <div class="md-item" data-kinds="SLIDE" data-slide-act="handout-master" role="menuitem" tabindex="-1"><span class="md-label">유인물 마스터</span></div>
               <div class="md-sep" data-kinds="SLIDE"></div>
               <div class="md-item" data-kinds="SLIDE" data-slide-act="view-ruler" role="menuitemcheckbox" aria-checked="false" tabindex="-1"><span class="md-icon"></span><span class="md-label">눈금자</span></div>
               <div class="md-item" data-kinds="SLIDE" data-slide-act="view-grid" role="menuitemcheckbox" aria-checked="false" tabindex="-1"><span class="md-icon"></span><span class="md-label">눈금선</span></div>
@@ -618,6 +619,7 @@
               <div class="md-item" data-kinds="HWP" data-studio-menu-cmd="indent-in" role="menuitem" tabindex="-1"><span class="md-label">한 수준 증가</span></div>
               <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="indent-out" role="menuitem" tabindex="-1"><span class="md-label">들여쓰기 줄임</span></div>
               <div class="md-item" data-kinds="PAGES" data-studio-menu-cmd="indent-out" role="menuitem" tabindex="-1"><span class="md-label">들여쓰기 단계 감소</span></div>
+              <div class="md-item" data-kinds="PAGES" data-studio-menu-cmd="para-tabs" role="menuitem" tabindex="-1"><span class="md-label">탭…</span></div>
               <div class="md-sep" data-kinds="PAGES"></div>
               <div class="md-sub" data-kinds="PAGES" role="menuitem" aria-haspopup="menu" tabindex="-1">
                 <span class="md-label">이미지</span><span class="md-arrow md-caret" data-icon="chevron-right"></span>
@@ -1820,6 +1822,12 @@
                     <button id="btn-pages-tab-more" type="button" class="pages-insp-tab" role="tab" aria-selected="false" data-pages-tab="more">추가</button>
                     <button id="btn-pages-tab-toc" type="button" class="pages-insp-tab" role="tab" aria-selected="false" data-pages-tab="toc">목차</button>
                   </div>
+                  <div class="pages-insp-tabs" role="tablist" aria-label="개체 포맷">
+                    <button id="btn-pages-tab-image" type="button" class="pages-insp-tab" role="tab" aria-selected="false" data-pages-tab="image">이미지</button>
+                    <button id="btn-pages-tab-shape" type="button" class="pages-insp-tab" role="tab" aria-selected="false" data-pages-tab="shape">도형</button>
+                    <button id="btn-pages-tab-table" type="button" class="pages-insp-tab" role="tab" aria-selected="false" data-pages-tab="table">표</button>
+                    <button id="btn-pages-tab-chart" type="button" class="pages-insp-tab" role="tab" aria-selected="false" data-pages-tab="chart">차트</button>
+                  </div>
                   <div id="pages-pane-style" class="pages-insp-body" role="tabpanel" data-pages-pane="style">
                     <div class="pages-insp-section">
                       <label class="pages-insp-label" for="pages-insp-style">단락 스타일</label>
@@ -1948,7 +1956,22 @@
                         <button id="btn-pages-insp-tab-add" type="button" class="dialog-btn">추가</button>
                       </div>
                       <div class="pages-insp-row">
+                        <select id="pages-insp-tab-align" class="sb-combo sb-select" aria-label="탭 정렬">
+                          <option value="left">왼쪽</option>
+                          <option value="center">가운데</option>
+                          <option value="right">오른쪽</option>
+                          <option value="decimal">소수점</option>
+                        </select>
+                        <select id="pages-insp-tab-leader" class="sb-combo sb-select" aria-label="채움선">
+                          <option value="none">없음</option>
+                          <option value="dot">점선</option>
+                          <option value="hyphen">대시</option>
+                          <option value="underscore">밑줄</option>
+                        </select>
+                      </div>
+                      <div class="pages-insp-row">
                         <button id="btn-pages-insp-tab-dialog" type="button" class="dialog-btn">탭…</button>
+                        <button id="btn-pages-insp-tab-clear" type="button" class="dialog-btn">모두 지우기</button>
                       </div>
                       <p id="pages-insp-tab-summary" class="pages-insp-summary">없음</p>
                     </div>
@@ -2034,6 +2057,179 @@
                     </div>
                     <div class="pages-insp-section">
                       <div class="pages-insp-row"><label class="dialog-checkbox"><input id="pages-toc-show-pages" type="checkbox" checked /> 페이지 번호</label></div>
+                    </div>
+                  </div>
+                  <div id="pages-pane-image" class="pages-insp-body" role="tabpanel" data-pages-pane="image" hidden>
+                    <div class="pages-insp-section">
+                      <label class="pages-insp-label" for="pages-obj-img-wrap">텍스트 줄 바꿈</label>
+                      <div class="pages-insp-row">
+                        <select id="pages-obj-img-wrap" class="sb-combo sb-select" aria-label="텍스트 줄 바꿈">
+                          <option value="inline">줄 안</option>
+                          <option value="square">정사각형</option>
+                          <option value="top-bottom">위/아래</option>
+                          <option value="behind">텍스트 뒤</option>
+                          <option value="front">텍스트 앞</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div class="pages-insp-section">
+                      <span class="pages-insp-label">마스크</span>
+                      <div class="pages-insp-row">
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="image-mask-edit">마스크 편집</button>
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="image-mask-shape">도형으로 마스크…</button>
+                      </div>
+                      <div class="pages-insp-row">
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="image-mask-remove">마스크 해제</button>
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="image-original-size">원본 크기</button>
+                      </div>
+                    </div>
+                    <div class="pages-insp-section">
+                      <span class="pages-insp-label">회전 및 자르기</span>
+                      <div class="pages-insp-row">
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="image-rotate-right">오른쪽 90°</button>
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="image-rotate-left">왼쪽 90°</button>
+                      </div>
+                      <div class="pages-insp-row">
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="image-flip-h">좌우 대칭</button>
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="image-flip-v">상하 대칭</button>
+                      </div>
+                      <div class="pages-insp-row">
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="image-crop">자르기</button>
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="image-rotate-free">회전…</button>
+                      </div>
+                    </div>
+                    <div class="pages-insp-section">
+                      <label class="pages-insp-label" for="pages-obj-img-alt">대체 텍스트</label>
+                      <div class="pages-insp-row">
+                        <input id="pages-obj-img-alt" class="dialog-text-input" type="text" maxlength="2000" aria-label="이미지 대체 텍스트" />
+                      </div>
+                    </div>
+                  </div>
+                  <div id="pages-pane-shape" class="pages-insp-body" role="tabpanel" data-pages-pane="shape" hidden>
+                    <div class="pages-insp-section">
+                      <span class="pages-insp-label">채우기 및 테두리</span>
+                      <div class="pages-insp-row">
+                        <label class="pages-insp-sublabel" for="pages-obj-shape-fill">채우기</label>
+                        <input id="pages-obj-shape-fill" class="pages-insp-color" type="color" value="#2563eb" aria-label="도형 채우기 색상" title="도형 채우기 색상" />
+                        <label class="pages-insp-sublabel" for="pages-obj-shape-stroke">테두리</label>
+                        <input id="pages-obj-shape-stroke" class="pages-insp-color" type="color" value="#1e40af" aria-label="도형 테두리 색상" title="도형 테두리 색상" />
+                      </div>
+                      <div class="pages-insp-row">
+                        <label class="pages-insp-sublabel" for="pages-obj-shape-strokew">두께</label>
+                        <input id="pages-obj-shape-strokew" class="pages-insp-num" type="number" min="0" max="24" step="0.5" value="1.5" aria-label="도형 테두리 두께" />
+                        <span class="pages-insp-unit">pt</span>
+                      </div>
+                    </div>
+                    <div class="pages-insp-section">
+                      <span class="pages-insp-label">크기</span>
+                      <div class="pages-insp-row">
+                        <label class="pages-insp-sublabel" for="pages-obj-shape-w">너비</label>
+                        <input id="pages-obj-shape-w" class="pages-insp-num" type="number" min="10" max="300" step="1" value="70" aria-label="도형 너비" />
+                        <span class="pages-insp-unit">mm</span>
+                      </div>
+                      <div class="pages-insp-row">
+                        <label class="pages-insp-sublabel" for="pages-obj-shape-h">높이</label>
+                        <input id="pages-obj-shape-h" class="pages-insp-num" type="number" min="10" max="300" step="1" value="40" aria-label="도형 높이" />
+                        <span class="pages-insp-unit">mm</span>
+                      </div>
+                    </div>
+                    <div class="pages-insp-section">
+                      <span class="pages-insp-label">정렬</span>
+                      <div class="pages-insp-row">
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="doc-obj-front">맨 앞으로</button>
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="doc-obj-back">맨 뒤로</button>
+                      </div>
+                      <div class="pages-insp-row">
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="doc-obj-group">그룹화</button>
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="doc-obj-lock">잠금</button>
+                      </div>
+                      <div class="pages-insp-row">
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="format-textbox">도형 서식…</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div id="pages-pane-table" class="pages-insp-body" role="tabpanel" data-pages-pane="table" hidden>
+                    <div class="pages-insp-section">
+                      <span class="pages-insp-label">행</span>
+                      <div class="pages-insp-row">
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="table-row-above">위에 행 추가</button>
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="table-add-row">아래에 행 추가</button>
+                      </div>
+                      <div class="pages-insp-row">
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="table-row-delete">행 삭제</button>
+                      </div>
+                    </div>
+                    <div class="pages-insp-section">
+                      <span class="pages-insp-label">열</span>
+                      <div class="pages-insp-row">
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="table-col-left">앞에 열 추가</button>
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="table-col-right">뒤에 열 추가</button>
+                      </div>
+                      <div class="pages-insp-row">
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="table-col-delete">열 삭제</button>
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="table-col-equal">열 너비 같게</button>
+                      </div>
+                    </div>
+                    <div class="pages-insp-section">
+                      <span class="pages-insp-label">셀</span>
+                      <div class="pages-insp-row">
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="table-merge">셀 병합</button>
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="table-split">병합 해제</button>
+                      </div>
+                      <div class="pages-insp-row">
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="table-border-bg">테두리 및 음영…</button>
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="table-cell-props">표 속성…</button>
+                      </div>
+                      <div class="pages-insp-row">
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="table-sort">정렬…</button>
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="table-sum">블록 합계</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div id="pages-pane-chart" class="pages-insp-body" role="tabpanel" data-pages-pane="chart" hidden>
+                    <div class="pages-insp-section">
+                      <label class="pages-insp-label" for="pages-obj-chart-type">차트 종류</label>
+                      <div class="pages-insp-row">
+                        <select id="pages-obj-chart-type" class="sb-combo sb-select" aria-label="차트 종류">
+                          <option value="column">세로 막대형</option>
+                          <option value="bar">가로 막대형</option>
+                          <option value="line">꺾은선형</option>
+                          <option value="pie">원형</option>
+                          <option value="area">영역형</option>
+                          <option value="scatter">분산형</option>
+                          <option value="doughnut">도넛형</option>
+                          <option value="radar">방사형</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div class="pages-insp-section">
+                      <label class="pages-insp-label" for="pages-obj-chart-title">차트 제목</label>
+                      <div class="pages-insp-row">
+                        <input id="pages-obj-chart-title" class="dialog-text-input" type="text" maxlength="200" aria-label="차트 제목" />
+                      </div>
+                    </div>
+                    <div class="pages-insp-section">
+                      <label class="pages-insp-label" for="pages-obj-chart-legend">범례</label>
+                      <div class="pages-insp-row">
+                        <select id="pages-obj-chart-legend" class="sb-combo sb-select" aria-label="차트 범례">
+                          <option value="none">없음</option>
+                          <option value="top">위쪽</option>
+                          <option value="bottom">아래쪽</option>
+                          <option value="left">왼쪽</option>
+                          <option value="right">오른쪽</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div class="pages-insp-section">
+                      <span class="pages-insp-label">데이터 및 정렬</span>
+                      <div class="pages-insp-row">
+                        <button id="btn-pages-obj-chart-edit" type="button" class="dialog-btn">차트 편집…</button>
+                      </div>
+                      <div class="pages-insp-row">
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="doc-obj-front">맨 앞으로</button>
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="doc-obj-back">맨 뒤로</button>
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="doc-obj-lock">잠금</button>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -2439,6 +2635,14 @@
                   <option value="pull">벗기기</option>
                   <option value="zoom">확대/축소</option>
                   <option value="randomBar">무작위 선</option>
+                  <option value="blinds">블라인드</option>
+                  <option value="checker">체커보드</option>
+                  <option value="comb">빗</option>
+                  <option value="clock">시계</option>
+                  <option value="wedge">쐐기</option>
+                  <option value="shape">도형</option>
+                  <option value="dissolve">디졸브</option>
+                  <option value="newsflash">속보</option>
                   <option value="cube">상자</option>
                   <option value="rotate">회전</option>
                   <option value="flip">뒤집기</option>
@@ -2461,6 +2665,46 @@
             </div>
             <div id="slide-sorter" class="slide-sorter" role="group" aria-label="슬라이드 정렬" hidden></div>
             <div id="slide-outline" class="slide-outline" role="group" aria-label="개요" hidden></div>
+            <div id="slide-master-view-panel" class="slide-master-view" role="region" aria-label="마스터 보기" hidden>
+              <div class="slide-master-toolbar">
+                <strong id="slide-master-view-title" class="slide-master-title">노트 마스터</strong>
+                <div id="slide-master-handout-controls" class="slide-master-controls" hidden>
+                  <label class="dialog-label" for="slide-hm-count">페이지당 슬라이드</label>
+                  <select id="slide-hm-count" class="sb-combo"><option value="1">1개</option><option value="2">2개</option><option value="3">3개</option><option value="4">4개</option><option value="6" selected>6개</option><option value="9">9개</option></select>
+                  <label class="dialog-label" for="slide-hm-orient">방향</label>
+                  <select id="slide-hm-orient" class="sb-combo"><option value="portrait" selected>세로</option><option value="landscape">가로</option></select>
+                  <label class="dialog-label" for="slide-hm-bg">배경 색</label>
+                  <input id="slide-hm-bg" type="color" value="#ffffff" aria-label="유인물 배경 색" />
+                  <label class="dialog-checkbox"><input id="slide-hm-hdr" type="checkbox" checked /> 머리글</label>
+                  <label class="dialog-checkbox"><input id="slide-hm-dt" type="checkbox" checked /> 날짜</label>
+                  <label class="dialog-checkbox"><input id="slide-hm-ftr" type="checkbox" checked /> 바닥글</label>
+                  <label class="dialog-checkbox"><input id="slide-hm-num" type="checkbox" checked /> 페이지 번호</label>
+                </div>
+                <div id="slide-master-notes-controls" class="slide-master-controls" hidden>
+                  <label class="dialog-label" for="slide-nm-orient">방향</label>
+                  <select id="slide-nm-orient" class="sb-combo"><option value="portrait" selected>세로</option><option value="landscape">가로</option></select>
+                  <label class="dialog-label" for="slide-nm-bg">배경 색</label>
+                  <input id="slide-nm-bg" type="color" value="#ffffff" aria-label="노트 배경 색" />
+                  <label class="dialog-label" for="slide-nm-font">글꼴</label>
+                  <input id="slide-nm-font" type="text" class="dialog-input" placeholder="맑은 고딕" aria-label="노트 글꼴" />
+                  <label class="dialog-label" for="slide-nm-size">크기</label>
+                  <input id="slide-nm-size" type="number" min="6" max="144" step="1" value="12" class="dialog-input" aria-label="노트 글꼴 크기" />
+                  <label class="dialog-label" for="slide-nm-color">글꼴 색</label>
+                  <input id="slide-nm-color" type="color" value="#111827" aria-label="노트 글꼴 색" />
+                  <label class="dialog-checkbox"><input id="slide-nm-hdr" type="checkbox" checked /> 머리글</label>
+                  <label class="dialog-checkbox"><input id="slide-nm-dt" type="checkbox" checked /> 날짜</label>
+                  <label class="dialog-checkbox"><input id="slide-nm-ftr" type="checkbox" checked /> 바닥글</label>
+                  <label class="dialog-checkbox"><input id="slide-nm-num" type="checkbox" checked /> 페이지 번호</label>
+                </div>
+                <div class="slide-master-actions">
+                  <button id="btn-slide-master-view-hf" type="button" class="dialog-btn">머리글 및 바닥글…</button>
+                  <button id="btn-slide-master-view-close" type="button" class="dialog-btn dialog-btn-primary">마스터 보기 닫기</button>
+                </div>
+              </div>
+              <div class="slide-master-stage-wrap">
+                <div id="slide-master-view-preview" class="slide-master-page"></div>
+              </div>
+            </div>
             <div id="slide-workspace" class="slide-workspace">
               <div id="slide-thumb-list" class="slide-thumb-list" role="group" aria-label="슬라이드 목록"></div>
               <div class="slide-main-col">
@@ -6217,6 +6461,13 @@
             <div class="dialog-row"><label class="dialog-label" for="slide-fmt-shadow-alpha">투명도</label><input id="slide-fmt-shadow-alpha" type="number" min="0" max="100" step="1" value="40" class="dialog-input" /><span class="dialog-unit">%</span><label class="dialog-label" for="slide-fmt-shadow-blur">흐리게</label><input id="slide-fmt-shadow-blur" type="number" min="0" max="100" step="0.5" value="4" class="dialog-input" /><span class="dialog-unit">pt</span></div>
             <div class="dialog-row"><label class="dialog-label" for="slide-fmt-shadow-angle">각도</label><input id="slide-fmt-shadow-angle" type="number" min="0" max="359" step="1" value="45" class="dialog-input" /><span class="dialog-unit">°</span><label class="dialog-label" for="slide-fmt-shadow-dist">거리</label><input id="slide-fmt-shadow-dist" type="number" min="0" max="100" step="0.5" value="3" class="dialog-input" /><span class="dialog-unit">pt</span></div>
           </div>
+          <div class="dialog-section" id="slide-fmt-fx-section">
+            <div class="dialog-section-title">도형 효과</div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-fmt-refl" type="checkbox" /> 반사</label><label class="dialog-label" for="slide-fmt-refl-alpha">투명도</label><input id="slide-fmt-refl-alpha" type="number" min="0" max="100" step="1" value="50" class="dialog-input" /><span class="dialog-unit">%</span><label class="dialog-label" for="slide-fmt-refl-size">크기</label><input id="slide-fmt-refl-size" type="number" min="0" max="100" step="1" value="40" class="dialog-input" /><span class="dialog-unit">%</span><label class="dialog-label" for="slide-fmt-refl-dist">거리</label><input id="slide-fmt-refl-dist" type="number" min="0" max="200" step="0.5" value="0" class="dialog-input" /><span class="dialog-unit">pt</span></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-fmt-glow" type="checkbox" /> 네온</label><span class="dialog-label">색</span><div id="slide-fmt-glow-color-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="네온 색" aria-label="네온 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="slide-fmt-glow-color" type="color" value="#ffc000" aria-label="네온 색" /><div id="slide-fmt-glow-color-palette" class="sb-hl-palette" hidden></div></div><label class="dialog-label" for="slide-fmt-glow-radius">크기</label><input id="slide-fmt-glow-radius" type="number" min="0" max="150" step="0.5" value="8" class="dialog-input" /><span class="dialog-unit">pt</span><label class="dialog-label" for="slide-fmt-glow-alpha">투명도</label><input id="slide-fmt-glow-alpha" type="number" min="0" max="100" step="1" value="60" class="dialog-input" /><span class="dialog-unit">%</span></div>
+            <div class="dialog-row"><label class="dialog-label" for="slide-fmt-soft-edge">부드러운 가장자리</label><input id="slide-fmt-soft-edge" type="number" min="0" max="100" step="0.5" value="0" class="dialog-input" /><span class="dialog-unit">pt</span></div>
+            <div class="dialog-row"><label class="dialog-label" for="slide-fmt-bevel">입체 효과</label><select id="slide-fmt-bevel" class="sb-combo dialog-select"><option value="">없음</option><option value="circle">원</option><option value="relaxedInset">완만한 사각</option><option value="cross">십자형</option><option value="coolSlant">기울기</option><option value="angle">각도</option><option value="softRound">부드럽게 둥글게</option><option value="convex">볼록</option><option value="slope">경사</option><option value="divot">오목</option><option value="riblet">리블릿</option><option value="hardEdge">강한 가장자리</option><option value="artDeco">아르데코</option></select><label class="dialog-label" for="slide-fmt-bevel-pt">너비</label><input id="slide-fmt-bevel-pt" type="number" min="0.5" max="100" step="0.5" value="6" class="dialog-input" /><span class="dialog-unit">pt</span></div>
+          </div>
           <div class="dialog-section" id="slide-fmt-rot-section">
             <div class="dialog-section-title">회전</div>
             <div class="dialog-row"><label class="dialog-label" for="slide-fmt-rot">회전</label><input id="slide-fmt-rot" type="number" min="0" max="359" step="1" value="0" class="dialog-input" /><span class="dialog-unit">°</span><label class="dialog-checkbox"><input id="slide-fmt-flip-h" type="checkbox" /> 좌우 대칭</label><label class="dialog-checkbox"><input id="slide-fmt-flip-v" type="checkbox" /> 상하 대칭</label></div>
@@ -6362,7 +6613,7 @@
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="slide-trans-dialog-title">화면 전환</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
-          <div class="dialog-row"><label class="dialog-label" for="slide-trans-effect">효과</label><select id="slide-trans-effect" class="sb-combo dialog-select"><option value="none">없음</option><option value="fade">페이드</option><option value="push">밀기</option><option value="wipe">닦아내기</option><option value="split">분할</option><option value="cover">덮기</option><option value="pull">벗기기</option><option value="zoom">확대/축소</option><option value="randomBar">무작위 선</option><option value="cube">상자</option><option value="rotate">회전</option><option value="flip">뒤집기</option><option value="gallery">갤러리</option><option value="doors">문</option><option value="window">창</option><option value="vortex">소용돌이</option><option value="ripple">물결</option><option value="honeycomb">벌집</option><option value="flash">밝기 변화</option></select></div>
+          <div class="dialog-row"><label class="dialog-label" for="slide-trans-effect">효과</label><select id="slide-trans-effect" class="sb-combo dialog-select"><option value="none">없음</option><option value="fade">페이드</option><option value="push">밀기</option><option value="wipe">닦아내기</option><option value="split">분할</option><option value="cover">덮기</option><option value="pull">벗기기</option><option value="zoom">확대/축소</option><option value="randomBar">무작위 선</option><option value="blinds">블라인드</option><option value="checker">체커보드</option><option value="comb">빗</option><option value="clock">시계</option><option value="wedge">쐐기</option><option value="shape">도형</option><option value="dissolve">디졸브</option><option value="newsflash">속보</option><option value="cube">상자</option><option value="rotate">회전</option><option value="flip">뒤집기</option><option value="gallery">갤러리</option><option value="doors">문</option><option value="window">창</option><option value="vortex">소용돌이</option><option value="ripple">물결</option><option value="honeycomb">벌집</option><option value="flash">밝기 변화</option></select></div>
           <div class="dialog-row"><label class="dialog-label" for="slide-trans-dir">효과 옵션</label><select id="slide-trans-dir" class="sb-combo dialog-select"><option value="left">오른쪽에서</option><option value="right">왼쪽에서</option><option value="top">아래에서</option><option value="bottom">위에서</option></select><select id="slide-trans-axis" class="sb-combo dialog-select" aria-label="효과 옵션" hidden><option value="left">세로</option><option value="top">가로</option></select></div>
           <fieldset class="dialog-group">
             <legend>타이밍</legend>
@@ -6492,11 +6743,12 @@
         <div class="dialog-body">
           <ul id="slide-anim-list" class="dialog-list" role="listbox" aria-label="애니메이션 목록"></ul>
           <div class="dialog-row"><button id="btn-slide-anim-up" type="button" class="dialog-btn">위로</button><button id="btn-slide-anim-down" type="button" class="dialog-btn">아래로</button><button id="btn-slide-anim-remove" type="button" class="dialog-btn">제거</button></div>
-          <div class="dialog-row"><label class="dialog-label" for="slide-anim-effect">효과</label><select id="slide-anim-effect" class="sb-combo dialog-select"><optgroup label="나타내기"><option value="entrance:appear">나타내기</option><option value="entrance:fade">페이드</option><option value="entrance:fly">날아오기</option><option value="entrance:wipe">닦아내기</option><option value="entrance:zoom">확대</option><option value="entrance:shape">도형</option><option value="entrance:wheel">바퀴</option><option value="entrance:split">분할</option><option value="entrance:float">올라오기</option></optgroup><optgroup label="강조"><option value="emphasis:spin">회전</option><option value="emphasis:growShrink">확대/축소</option><option value="emphasis:pulse">펄스</option><option value="emphasis:lineColor">색 윤곽선</option><option value="emphasis:teeter">흔들기</option></optgroup><optgroup label="끝내기"><option value="exit:appear">사라지기</option><option value="exit:fade">페이드</option><option value="exit:fly">날아가기</option><option value="exit:wipe">닦아내기</option><option value="exit:zoom">축소</option><option value="exit:shape">도형</option><option value="exit:wheel">바퀴</option><option value="exit:split">분할</option><option value="exit:float">올라가기</option></optgroup><optgroup label="이동 경로"><option value="path:motionPath">사용자 지정 경로</option></optgroup></select></div>
+          <div class="dialog-row"><label class="dialog-label" for="slide-anim-effect">효과</label><select id="slide-anim-effect" class="sb-combo dialog-select"><optgroup label="나타내기"><option value="entrance:appear">나타내기</option><option value="entrance:fade">페이드</option><option value="entrance:fly">날아오기</option><option value="entrance:wipe">닦아내기</option><option value="entrance:zoom">확대</option><option value="entrance:shape">도형</option><option value="entrance:wheel">바퀴</option><option value="entrance:split">분할</option><option value="entrance:float">올라오기</option><option value="entrance:blinds">블라인드</option><option value="entrance:checkerboard">체커보드</option><option value="entrance:wedge">쐐기</option><option value="entrance:swivel">회전 축</option><option value="entrance:bounce">바운스</option></optgroup><optgroup label="강조"><option value="emphasis:spin">회전</option><option value="emphasis:growShrink">확대/축소</option><option value="emphasis:pulse">펄스</option><option value="emphasis:lineColor">색 윤곽선</option><option value="emphasis:fillColor">채우기 색</option><option value="emphasis:fontColor">글꼴 색</option><option value="emphasis:teeter">흔들기</option><option value="emphasis:transparency">투명도</option><option value="emphasis:lighten">밝게</option><option value="emphasis:darken">어둡게</option></optgroup><optgroup label="끝내기"><option value="exit:appear">사라지기</option><option value="exit:fade">페이드</option><option value="exit:fly">날아가기</option><option value="exit:wipe">닦아내기</option><option value="exit:zoom">축소</option><option value="exit:shape">도형</option><option value="exit:wheel">바퀴</option><option value="exit:split">분할</option><option value="exit:float">올라가기</option><option value="exit:blinds">블라인드</option><option value="exit:checkerboard">체커보드</option><option value="exit:wedge">쐐기</option><option value="exit:swivel">회전 축</option><option value="exit:bounce">바운스</option></optgroup><optgroup label="이동 경로"><option value="path:motionPath">사용자 지정 경로</option></optgroup></select></div>
           <div class="dialog-row"><label class="dialog-label" for="slide-anim-trigger">트리거</label><select id="slide-anim-trigger" class="sb-combo dialog-select"></select></div>
           <div class="dialog-row"><label class="dialog-label" for="slide-anim-start">시작</label><select id="slide-anim-start" class="sb-combo dialog-select"><option value="onClick">클릭할 때</option><option value="withPrevious">이전 효과와 함께</option><option value="afterPrevious">이전 효과 다음에</option></select></div>
           <div class="dialog-row"><label class="dialog-label" for="slide-anim-direction">방향</label><select id="slide-anim-direction" class="sb-combo dialog-select"><option value="left">왼쪽에서</option><option value="right">오른쪽에서</option><option value="top">위에서</option><option value="bottom">아래에서</option></select></div>
           <div class="dialog-row"><label class="dialog-label" for="slide-anim-option">효과 옵션</label><select id="slide-anim-option" class="sb-combo dialog-select"></select></div>
+          <div class="dialog-row" id="slide-anim-color-row" hidden><span class="dialog-label">효과 색</span><div id="slide-anim-color-host" class="sb-color-host dialog-color-host"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="효과 색" aria-label="효과 색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="slide-anim-color" type="color" value="#ed7d31" aria-label="효과 색" /><div id="slide-anim-color-palette" class="sb-hl-palette" hidden></div></div></div>
           <div class="dialog-row"><label class="dialog-label" for="slide-anim-sound">소리</label><select id="slide-anim-sound" class="sb-combo dialog-select"><option value="">소리 없음</option><option value="chime">차임</option><option value="applause">박수</option><option value="click">클릭</option><option value="laser">레이저</option><option value="whoosh">바람</option><option value="drumroll">드럼롤</option><option value="camera">카메라</option></select></div>
           <div class="dialog-row"><label class="dialog-label" for="slide-anim-duration">재생 시간</label><input id="slide-anim-duration" type="number" min="0" max="60" step="0.25" value="0.5" class="dialog-input" /><span class="dialog-unit">초</span><label class="dialog-label" for="slide-anim-delay">지연</label><input id="slide-anim-delay" type="number" min="0" max="60" step="0.25" value="0" class="dialog-input" /><span class="dialog-unit">초</span></div>
           <p id="slide-anim-status" class="dialog-pdf-note" role="status"></p>
@@ -6528,6 +6780,7 @@
         <div class="dialog-title"><span id="slide-comments-dialog-title">메모</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
           <ul id="slide-comments-list" class="dialog-list" role="listbox" aria-label="슬라이드의 메모 목록"></ul>
+          <div class="dialog-row"><label class="dialog-label" for="slide-comment-x">X</label><input id="slide-comment-x" type="number" min="0" max="10000" step="1" class="dialog-input" disabled /><span class="dialog-unit">pt</span><label class="dialog-label" for="slide-comment-y">Y</label><input id="slide-comment-y" type="number" min="0" max="10000" step="1" class="dialog-input" disabled /><span class="dialog-unit">pt</span></div>
           <div class="dialog-row"><button id="btn-slide-comment-prev" type="button" class="dialog-btn">이전</button><button id="btn-slide-comment-next" type="button" class="dialog-btn">다음</button><button id="btn-slide-comment-delete" type="button" class="dialog-btn">삭제</button></div>
           <p id="slide-comments-status" class="dialog-pdf-note" role="status"></p>
         </div>
@@ -6870,6 +7123,7 @@
     <script src="./slide-dialogs.js"></script>
     <script src="./slide-format.js"></script>
     <script src="./slide-page.js"></script>
+  <script src="./slide-master-views.js"></script>
     <script src="./slide-anim.js"></script>
     <script src="./slide-painter.js"></script>
     <script src="./slide-font-steps.js"></script>
@@ -7189,6 +7443,7 @@
     <script src="./export-dialog.js"></script>
     <script src="./toolbar-scroll.js"></script>
     <script src="./pages-inspector-extras.js"></script>
+    <script src="./pages-object-tabs.js"></script>
     <script src="./pages-ui.js"></script>
     <script src="./app-palette.js"></script>
     <script src="./app.js"></script>

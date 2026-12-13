@@ -155,10 +155,16 @@ export const slidePd455Steps = [
     assert.equal(await page.evaluate(() => document.querySelector('#slide-action-dialog [data-sa-tab="hover"]').getAttribute("aria-selected")), "true");
     await page.click("#slide-action-dialog [data-dialog-close]:not(.dialog-close)");
     await act(page, "notes-master");
+    await page.waitForSelector("#slide-master-view-panel:not([hidden])");
+    const masterBox = await page.evaluate(() => document.getElementById("slide-master-view-panel").getBoundingClientRect());
+    assert.ok(masterBox.width > 300 && masterBox.height > 200, `the notes master view is drawn: ${JSON.stringify(masterBox)}`);
+    await page.click("#btn-slide-master-view-hf");
     await page.waitForSelector("#slide-footer-dialog[open]");
     const panes = await page.evaluate(() => ["slide", "handout"].map((p) => document.getElementById("slide-footer-pane-" + p).getBoundingClientRect().height));
     assert.equal(panes[0], 0, "the slide tab takes no room");
     assert.ok(panes[1] > 60, `the 메모 및 유인물 tab is drawn: ${panes}`);
     await page.click("#slide-footer-dialog [data-dialog-close]:not(.dialog-close)");
+    await page.click("#btn-slide-master-view-close");
+    await page.waitForFunction(() => document.getElementById("slide-master-view-panel").hidden);
   }],
 ];

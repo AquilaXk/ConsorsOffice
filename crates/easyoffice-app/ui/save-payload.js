@@ -261,6 +261,9 @@
         if (cur.ctx.tocSource && cur.ctx.toc !== undefined) block.tocSource = cur.ctx.tocSource;
         if (cur.ctx.tocPage !== undefined) Object.assign(block, { tocPage: cur.ctx.tocPage, tocDots: cur.ctx.tocDots });
         if (cur.ctx.pageBreak) block.pageBreakBefore = true;
+        if (cur.ctx.keepNext) block.keepNext = true;
+        if (cur.ctx.keepLines) block.keepLines = true;
+        if (cur.ctx.widowControl) block.widowControl = true;
         if (cur.ctx.frameCopy) block.frameCopy = cur.ctx.frameCopy;
         if (cur.ctx.list) {
           block.list = cur.ctx.list;
@@ -526,6 +529,9 @@
         tocPage: tocPage(node),
         tocDots: node.dataset?.eoTocDots === "true",
         pageBreak: node.dataset?.eoBreak === "page",
+        keepNext: node.dataset?.eoKeepNext === "1",
+        keepLines: node.dataset?.eoKeepLines === "1",
+        widowControl: node.dataset?.eoWidow === "1",
         frameCopy: node.dataset?.eoFrameCopy === "1" ? true : (node.dataset?.eoFrameCopy?.startsWith("s:") ? node.dataset.eoFrameCopy.slice(2) : false),
         inList,
         ulDepth,

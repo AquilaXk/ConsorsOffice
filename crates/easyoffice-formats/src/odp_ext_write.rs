@@ -10,8 +10,9 @@ use crate::pptx_master::footer_placeholder_specs;
 use crate::rich_image_writers::MediaParts;
 use crate::rich_slide::{SlideBox, SlideTextAlign, EMU_PER_PT};
 use crate::rich_slide_ext::{
-    hex6, AnimClass, AnimDir, AnimEffect, AnimStart, ElementFx, SlideAnim, SlideBackground,
-    SlideBullet, SlideDash, SlideDate, SlideExt, SlideNumberStyle, SlideParaFmt, SlideShadow,
+    hex6, AnimClass, AnimDir, AnimEffect, AnimStart, ElementFx, ShapeEffects, SlideAnim,
+    SlideBackground, SlideBullet, SlideDash, SlideDate, SlideExt, SlideNumberStyle, SlideParaFmt,
+    SlideShadow,
 };
 use crate::XmlSanitizer;
 
@@ -105,6 +106,41 @@ pub(crate) fn dash_attrs(dash: SlideDash) -> String {
         SlideDash::Dash => format!(" draw:stroke=\"dash\" draw:stroke-dash=\"{DASH_NAME}\""),
         SlideDash::Dot => format!(" draw:stroke=\"dash\" draw:stroke-dash=\"{DOT_NAME}\""),
     }
+}
+
+pub(crate) fn shape_fx_attrs(sfx: Option<&ShapeEffects>) -> String {
+    let Some(sfx) = sfx.filter(|s| !s.is_empty()) else {
+        return String::new();
+    };
+    let mut out = String::new();
+    if let Some(g) = &sfx.glow {
+        let transp = 100u8.saturating_sub(g.alpha_pct.min(100));
+        let _ = write!(
+            out,
+            " loext:glow-radius=\"{:.3}pt\" loext:glow-color=\"#{}\" loext:glow-transparency=\"{transp}%\"",
+            g.radius_pt,
+            hex6(&g.color),
+        );
+    }
+    if let Some(se) = sfx.soft_edge_pt {
+        let _ = write!(out, " loext:softedge-radius=\"{se:.3}pt\"");
+    }
+    if let Some(r) = &sfx.reflection {
+        let _ = write!(
+            out,
+            " loext:reflection-opacity=\"{}%\" loext:reflection-distance=\"{:.3}pt\" loext:reflection-size=\"{}%\"",
+            r.alpha_pct, r.dist_pt, r.size_pct,
+        );
+    }
+    if let Some(prst) = &sfx.bevel_preset {
+        let sz = sfx.bevel_pt.unwrap_or(6.0);
+        let _ = write!(
+            out,
+            " loext:bevel-preset=\"{}\" loext:bevel-size=\"{sz:.3}pt\"",
+            XmlSanitizer::escape(prst),
+        );
+    }
+    out
 }
 
 pub(crate) fn shadow_attrs(shadow: Option<&SlideShadow>) -> String {
@@ -288,6 +324,11 @@ fn preset_name(a: &SlideAnim) -> &'static str {
         (AnimClass::Entrance, AnimEffect::Wheel) => "ooo-entrance-wheel",
         (AnimClass::Entrance, AnimEffect::Split) => "ooo-entrance-split",
         (AnimClass::Entrance, AnimEffect::Float) => "ooo-entrance-ascend",
+        (AnimClass::Entrance, AnimEffect::Blinds) => "ooo-entrance-venetian-blinds",
+        (AnimClass::Entrance, AnimEffect::Checkerboard) => "ooo-entrance-checkerboard",
+        (AnimClass::Entrance, AnimEffect::Wedge) => "ooo-entrance-wedge",
+        (AnimClass::Entrance, AnimEffect::Swivel) => "ooo-entrance-swivel",
+        (AnimClass::Entrance, AnimEffect::Bounce) => "ooo-entrance-bounce",
         (AnimClass::Exit, AnimEffect::Appear) => "ooo-exit-disappear",
         (AnimClass::Exit, AnimEffect::Fade) => "ooo-exit-fade-out",
         (AnimClass::Exit, AnimEffect::Fly) => "ooo-exit-fly-out",
@@ -302,10 +343,20 @@ fn preset_name(a: &SlideAnim) -> &'static str {
         (AnimClass::Exit, AnimEffect::Wheel) => "ooo-exit-wheel",
         (AnimClass::Exit, AnimEffect::Split) => "ooo-exit-split",
         (AnimClass::Exit, AnimEffect::Float) => "ooo-exit-descend",
+        (AnimClass::Exit, AnimEffect::Blinds) => "ooo-exit-venetian-blinds",
+        (AnimClass::Exit, AnimEffect::Checkerboard) => "ooo-exit-checkerboard",
+        (AnimClass::Exit, AnimEffect::Wedge) => "ooo-exit-wedge",
+        (AnimClass::Exit, AnimEffect::Swivel) => "ooo-exit-swivel",
+        (AnimClass::Exit, AnimEffect::Bounce) => "ooo-exit-bounce",
         (_, AnimEffect::Spin) => "ooo-emphasis-spin",
         (_, AnimEffect::Pulse) => "ooo-emphasis-flash-bulb",
         (_, AnimEffect::LineColor) => "ooo-emphasis-line-color",
         (_, AnimEffect::Teeter) => "ooo-emphasis-teeter",
+        (_, AnimEffect::Transparency) => "ooo-emphasis-transparency",
+        (_, AnimEffect::FillColor) => "ooo-emphasis-fill-color",
+        (_, AnimEffect::FontColor) => "ooo-emphasis-font-color",
+        (_, AnimEffect::Lighten) => "ooo-emphasis-lighten",
+        (_, AnimEffect::Darken) => "ooo-emphasis-darken",
         _ => "ooo-emphasis-grow-and-shrink",
     }
 }
@@ -444,6 +495,34 @@ fn behaviors(out: &mut String, t: &str, a: &SlideAnim) {
             animate(out, t, dur, "y", yv);
             filter(out, "fade", "crossfade");
         }
+        AnimEffect::Blinds => filter(
+            out,
+            "blindsWipe",
+            if matches!(a.direction, AnimDir::Top | AnimDir::Bottom) {
+                "horizontal"
+            } else {
+                "vertical"
+            },
+        ),
+        AnimEffect::Checkerboard => filter(
+            out,
+            "checkerBoardWipe",
+            if matches!(a.direction, AnimDir::Top | AnimDir::Bottom) {
+                "down"
+            } else {
+                "across"
+            },
+        ),
+        AnimEffect::Wedge => filter(out, "fanWipe", "centerTop"),
+        AnimEffect::Swivel => {
+            let wv = if entering { "0;width" } else { "width;0" };
+            animate(out, t, dur, "width", wv);
+        }
+        AnimEffect::Bounce => {
+            let yv = if entering { "y-0.25;y" } else { "y;y+0.25" };
+            animate(out, t, dur, "y", yv);
+            filter(out, "fade", "crossfade");
+        }
         AnimEffect::Pulse => {
             let _ = write!(
                 out,
@@ -452,12 +531,44 @@ fn behaviors(out: &mut String, t: &str, a: &SlideAnim) {
             );
         }
         AnimEffect::LineColor => {
+            let clr = a
+                .color
+                .as_deref()
+                .map(hex6)
+                .unwrap_or_else(|| "ED7D31".to_string());
             let _ = write!(
                 out,
-                "<anim:animateColor smil:dur=\"{}\" smil:autoReverse=\"true\" smil:fill=\"hold\" smil:targetElement=\"{t}\" smil:attributeName=\"stroke-color\" smil:to=\"#ED7D31\"/>",
+                "<anim:animateColor smil:dur=\"{}\" smil:autoReverse=\"true\" smil:fill=\"hold\" smil:targetElement=\"{t}\" smil:attributeName=\"stroke-color\" smil:to=\"#{clr}\"/>",
                 clock(dur)
             );
         }
+        AnimEffect::FillColor => {
+            let clr = a
+                .color
+                .as_deref()
+                .map(hex6)
+                .unwrap_or_else(|| "ED7D31".to_string());
+            let _ = write!(
+                out,
+                "<anim:animateColor smil:dur=\"{}\" smil:fill=\"hold\" smil:targetElement=\"{t}\" smil:attributeName=\"fill-color\" smil:to=\"#{clr}\"/>",
+                clock(dur)
+            );
+        }
+        AnimEffect::FontColor => {
+            let clr = a
+                .color
+                .as_deref()
+                .map(hex6)
+                .unwrap_or_else(|| "ED7D31".to_string());
+            let _ = write!(
+                out,
+                "<anim:animateColor smil:dur=\"{}\" smil:fill=\"hold\" smil:targetElement=\"{t}\" smil:attributeName=\"color\" smil:to=\"#{clr}\"/>",
+                clock(dur)
+            );
+        }
+        AnimEffect::Transparency => animate(out, t, dur, "opacity", "1;0.5"),
+        AnimEffect::Lighten => animate(out, t, dur, "brightness", "1;1.3"),
+        AnimEffect::Darken => animate(out, t, dur, "brightness", "1;0.7"),
         AnimEffect::Teeter => {
             let _ = write!(
                 out,

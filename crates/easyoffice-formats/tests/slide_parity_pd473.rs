@@ -116,6 +116,7 @@ fn odp_round_trips_all_seven_new_animations_and_options() {
             direction: AnimDir::Bottom,
             option,
             path: None,
+            color: None,
             trigger: None,
             sound: None,
         })
@@ -256,11 +257,15 @@ fn odp_round_trips_comments_and_bounds_hostile_annotations() {
                         author: "김하나".into(),
                         text: "첫 줄\n둘째 줄".into(),
                         date: "2026-12-07T10:30:00".into(),
+                        x_eighth_pt: None,
+                        y_eighth_pt: None,
                     },
                     SlideComment {
                         author: "이둘".into(),
                         text: "검토 완료".into(),
                         date: String::new(),
+                        x_eighth_pt: None,
+                        y_eighth_pt: None,
                     },
                 ],
                 ..SlideExt::default()
@@ -595,11 +600,15 @@ fn pptx_modern_comments_round_trip_without_loss_warnings_and_handle_replies_and_
                             author: "김하나".into(),
                             text: "첫 스레드\n줄바꿈".into(),
                             date: "2026-12-07T09:15:00.250".into(),
+                            x_eighth_pt: None,
+                            y_eighth_pt: None,
                         },
                         SlideComment {
                             author: "이둘".into(),
                             text: "답글 내용".into(),
                             date: "2026-12-07T09:20:00".into(),
+                            x_eighth_pt: None,
+                            y_eighth_pt: None,
                         },
                     ],
                     ..SlideExt::default()
@@ -791,11 +800,15 @@ fn pptx_coexisting_legacy_and_modern_comments_preserve_unique_entries_without_du
             author: "김하나".into(),
             text: "공통 메모".into(),
             date: "2026-12-07T09:15:00.250".into(),
+            x_eighth_pt: None,
+            y_eighth_pt: None,
         },
         SlideComment {
             author: "이둘".into(),
             text: "둘째 메모".into(),
             date: String::new(),
+            x_eighth_pt: None,
+            y_eighth_pt: None,
         },
     ];
     let dual = OoxmlCodec::pack_pptx_rich(&deck, false).expect("pack dual");
@@ -917,11 +930,15 @@ fn pptx_modern_comments_preserve_parent_body_when_reply_lst_precedes_tx_body() {
             author: "김하나".into(),
             text: "부모 본문".into(),
             date: "2026-12-07T09:15:00.250".into(),
+            x_eighth_pt: None,
+            y_eighth_pt: None,
         },
         SlideComment {
             author: "이둘".into(),
             text: "보조 작성자 등록".into(),
             date: String::new(),
+            x_eighth_pt: None,
+            y_eighth_pt: None,
         },
     ];
     let packed = OoxmlCodec::pack_pptx_rich(&deck, false).expect("pack");
@@ -1115,11 +1132,15 @@ fn pptx_modern_comments_unreadable_replies_do_not_starve_valid_replies_and_merge
             author: "김하나".into(),
             text: "부모 본문".into(),
             date: "2026-12-07T09:15:00.250".into(),
+            x_eighth_pt: None,
+            y_eighth_pt: None,
         },
         SlideComment {
             author: "이둘".into(),
             text: "보조 작성자".into(),
             date: String::new(),
+            x_eighth_pt: None,
+            y_eighth_pt: None,
         },
     ];
     let dual = OoxmlCodec::pack_pptx_rich(&deck, false).expect("pack dual");

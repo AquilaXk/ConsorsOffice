@@ -38,6 +38,10 @@ pub struct DeckSettings {
     pub sections: Vec<DeckSection>,
     /// Comments a PPTX read left out (over the limits, unreadable, or modern ones), warned about when it is opened. Not written, PD-449.
     pub comment_loss: super::CommentLoss,
+    /// Handout master editing layout, background and placeholder switches (PD-488).
+    pub handout_master: super::HandoutMasterSettings,
+    /// Notes master editing layout, background, text style and placeholder switches (PD-488).
+    pub notes_master: super::NotesMasterSettings,
 }
 
 /// Number of colors in a DrawingML color scheme: dk1, lt1, dk2, lt2, accent1 to accent6, hlink, folHlink.

@@ -40,6 +40,7 @@ fn anim(class: AnimClass, effect: AnimEffect, option: u8) -> SlideAnim {
         direction: AnimDir::default(),
         option,
         path: None,
+        color: None,
         trigger: None,
         sound: None,
     }
@@ -248,7 +249,8 @@ fn a_subtype_or_preset_the_editor_does_not_know_reads_as_the_default_or_is_left_
             .option,
         2
     );
-    for preset in ["3", "41", "43", "255", "4294967295", "-5"] {
+    // Preset 3 (Blinds) was added in PD-488; use unimplemented preset 11 to test unknown preset omission.
+    for preset in ["11", "41", "43", "255", "4294967295", "-5"] {
         let evil = repacked(&bytes, "ppt/slides/slide1.xml", |x| {
             x.replace("presetID=\"21\"", &format!("presetID=\"{preset}\""))
         });

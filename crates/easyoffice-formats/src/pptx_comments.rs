@@ -14,7 +14,7 @@ use crate::ooxml_presentation::{utf8_entry, PML_NS};
 use crate::rich_slide::RichSlideDeck;
 use crate::rich_slide_ext::{
     clean_comment_author, clean_comment_date, clean_iso_comment_date, CommentLoss, SlideComment,
-    MAX_COMMENT_TEXT_BYTES, MAX_DECK_COMMENTS, MAX_SLIDE_COMMENTS,
+    MAX_COMMENT_POS_EIGHTH_PT, MAX_COMMENT_TEXT_BYTES, MAX_DECK_COMMENTS, MAX_SLIDE_COMMENTS,
 };
 use crate::rtf_xml_helpers::{extract_attr_from_fragment, extract_balanced_elements};
 use crate::xml_stream::{attr, local_name, Attrs, XmlEvent, XmlReader};
@@ -112,6 +112,31 @@ pub(crate) fn modern_authors_xml(deck: &RichSlideDeck) -> Option<String> {
     Some(xml)
 }
 
+fn clamp_pos_eighth_pt(v: i32) -> i32 {
+    v.clamp(0, MAX_COMMENT_POS_EIGHTH_PT)
+}
+
+fn eighth_pt_to_emu(v: i32) -> i64 {
+    (i64::from(clamp_pos_eighth_pt(v)) * 12_700) / 8
+}
+
+fn emu_to_eighth_pt(raw: &str) -> Option<i32> {
+    let v = raw.trim().parse::<i64>().ok()?;
+    if v < 0 {
+        return None;
+    }
+    let eighth = (v * 8 + 6_350) / 12_700;
+    if eighth > i64::from(MAX_COMMENT_POS_EIGHTH_PT) {
+        return None;
+    }
+    Some(eighth as i32)
+}
+
+fn parse_pos_eighth_pt(raw: &str) -> Option<i32> {
+    let v = raw.trim().parse::<i32>().ok()?;
+    (0..=MAX_COMMENT_POS_EIGHTH_PT).contains(&v).then_some(v)
+}
+
 /// The modern comment part (`p188:cmLst`) of every slide that has comments, as `(slide number, xml)`.
 pub(crate) fn slide_modern_comment_parts(deck: &RichSlideDeck) -> Vec<(usize, String)> {
     let ids: HashMap<&str, usize> = author_counts(deck)
@@ -137,9 +162,13 @@ pub(crate) fn slide_modern_comment_parts(deck: &RichSlideDeck) -> Vec<(usize, St
             } else {
                 format!(" created=\"{}\"", XmlSanitizer::escape(&c.date))
             };
+            let (px, py) = (
+                c.x_eighth_pt.map_or(0, eighth_pt_to_emu),
+                c.y_eighth_pt.map_or(0, eighth_pt_to_emu),
+            );
             let _ = write!(
                 xml,
-                "<p188:cm id=\"{cid}\" authorId=\"{aid}\"{created}><p188:pos x=\"10\" y=\"10\"/><p188:txBody><a:bodyPr/><a:lstStyle/>"
+                "<p188:cm id=\"{cid}\" authorId=\"{aid}\"{created}><p188:pos x=\"{px}\" y=\"{py}\"/><p188:txBody><a:bodyPr/><a:lstStyle/>"
             );
             for line in c.text.split('\n') {
                 let _ = write!(
@@ -222,9 +251,13 @@ pub(crate) fn slide_comment_parts(deck: &RichSlideDeck) -> Vec<(usize, String)> 
             } else {
                 format!(" dt=\"{}\"", XmlSanitizer::escape(&c.date))
             };
+            let (px, py) = (
+                c.x_eighth_pt.map_or(0, clamp_pos_eighth_pt),
+                c.y_eighth_pt.map_or(0, clamp_pos_eighth_pt),
+            );
             let _ = write!(
                 xml,
-                "<p:cm authorId=\"{id}\"{dt} idx=\"{}\"><p:pos x=\"10\" y=\"10\"/><p:text>{}</p:text></p:cm>",
+                "<p:cm authorId=\"{id}\"{dt} idx=\"{}\"><p:pos x=\"{px}\" y=\"{py}\"/><p:text>{}</p:text></p:cm>",
                 next_idx[id],
                 XmlSanitizer::escape(&c.text)
             );
@@ -384,6 +417,8 @@ struct OpenComment {
     date: String,
     text: String,
     too_long: bool,
+    x_eighth_pt: Option<i32>,
+    y_eighth_pt: Option<i32>,
 }
 
 impl OpenComment {
@@ -406,6 +441,8 @@ struct OpenModernComment {
     text: String,
     para_count: usize,
     too_long: bool,
+    x_eighth_pt: Option<i32>,
+    y_eighth_pt: Option<i32>,
     replies: Vec<SlideComment>,
 }
 
@@ -441,6 +478,8 @@ impl OpenModernComment {
             author: author.clone(),
             text: self.text,
             date: clean_iso_comment_date(&self.date),
+            x_eighth_pt: self.x_eighth_pt,
+            y_eighth_pt: self.y_eighth_pt,
         })
     }
 
@@ -547,6 +586,19 @@ pub(crate) fn read_modern_comments(
                         nested_reply += 1;
                     }
                 }
+                "pos" if nested_cm == 0 && nested_reply == 0 && open_reply.is_none() => {
+                    if let Some(cur) = open_cm.as_mut() {
+                        if let (Some(x), Some(y)) = (
+                            attr(&attrs, "x").and_then(|v| emu_to_eighth_pt(&v)),
+                            attr(&attrs, "y").and_then(|v| emu_to_eighth_pt(&v)),
+                        ) {
+                            if x > 0 || y > 0 {
+                                cur.x_eighth_pt = Some(x);
+                                cur.y_eighth_pt = Some(y);
+                            }
+                        }
+                    }
+                }
                 "txBody"
                     if nested_cm == 0
                         && nested_reply == 0
@@ -640,6 +692,8 @@ fn finish_comment(
                 author: author.clone(),
                 text: open.text,
                 date: clean_comment_date(&open.date),
+                x_eighth_pt: open.x_eighth_pt,
+                y_eighth_pt: open.y_eighth_pt,
             });
         }
         _ => loss.unreadable += 1,
@@ -677,6 +731,17 @@ pub(crate) fn read_comments(
                         finish_comment(current, authors, &mut out, loss);
                     } else {
                         open = Some(current);
+                    }
+                }
+                ("pos", Some(c)) => {
+                    if let (Some(x), Some(y)) = (
+                        attr(&attrs, "x").and_then(|v| parse_pos_eighth_pt(&v)),
+                        attr(&attrs, "y").and_then(|v| parse_pos_eighth_pt(&v)),
+                    ) {
+                        if x > 0 || y > 0 {
+                            c.x_eighth_pt = Some(x);
+                            c.y_eighth_pt = Some(y);
+                        }
                     }
                 }
                 ("text", Some(_)) => in_text = !reader.last_start_was_empty(),

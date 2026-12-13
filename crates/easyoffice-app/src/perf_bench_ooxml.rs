@@ -211,14 +211,20 @@ fn slide(index: usize, pictures: &[RichImage]) -> RichSlide {
     let groups = vec![
         SlideGroup {
             id: "g0".to_string(),
+            name: None,
+            hidden: false,
             members: vec!["e0".into(), "e1".into(), "e2".into()],
         },
         SlideGroup {
             id: "g1".to_string(),
+            name: None,
+            hidden: false,
             members: vec!["g0".into(), "e3".into()],
         },
         SlideGroup {
             id: "g2".to_string(),
+            name: None,
+            hidden: false,
             members: vec!["e5".into(), "e6".into(), "e7".into()],
         },
     ];
@@ -237,6 +243,7 @@ fn slide(index: usize, pictures: &[RichImage]) -> RichSlide {
             direction: AnimDir::Bottom,
             option: 0,
             path: None,
+            color: None,
             trigger: None,
             sound: None,
         })
@@ -268,13 +275,16 @@ pub(crate) fn slide_deck() -> StructuredContent {
     let pictures: Vec<RichImage> = (0..DECK_PICTURES)
         .map(|n| picture(n as u8 + 1, 60_000))
         .collect();
-    StructuredContent::SlideDeck(RichSlideDeck {
-        title: "확장 덱".to_string(),
-        is_slideshow: false,
-        aspect: SlideAspect::Widescreen16x9,
-        orientation: SlideOrientation::Landscape,
-        slides: (0..DECK_SLIDES).map(|i| slide(i, &pictures)).collect(),
-        elements_rejected: 0,
-        settings: Default::default(),
-    })
+    StructuredContent::SlideDeck(
+        RichSlideDeck {
+            title: "확장 덱".to_string(),
+            is_slideshow: false,
+            aspect: SlideAspect::Widescreen16x9,
+            orientation: SlideOrientation::Landscape,
+            slides: (0..DECK_SLIDES).map(|i| slide(i, &pictures)).collect(),
+            elements_rejected: 0,
+            settings: Default::default(),
+        },
+        Default::default(),
+    )
 }

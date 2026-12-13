@@ -150,6 +150,20 @@ fn transition_element(
         SlideTransition::RandomBar => {
             let _ = write!(out, "<p:randomBar dir=\"{}\"/>", axis(dir));
         }
+        SlideTransition::Blinds => {
+            let _ = write!(out, "<p:blinds dir=\"{}\"/>", axis(dir));
+        }
+        SlideTransition::Checker => {
+            let _ = write!(out, "<p:checker dir=\"{}\"/>", axis(dir));
+        }
+        SlideTransition::Comb => {
+            let _ = write!(out, "<p:comb dir=\"{}\"/>", axis(dir));
+        }
+        SlideTransition::Clock => out.push_str("<p:wheel spokes=\"1\"/>"),
+        SlideTransition::Wedge => out.push_str("<p:wedge/>"),
+        SlideTransition::Shape => out.push_str("<p:circle/>"),
+        SlideTransition::Dissolve => out.push_str("<p:dissolve/>"),
+        SlideTransition::Newsflash => out.push_str("<p:newsflash/>"),
         SlideTransition::Cube => {
             let _ = write!(
                 out,
@@ -305,6 +319,14 @@ impl TransitionRead {
             "pull" => SlideTransition::Pull,
             "split" => SlideTransition::Split,
             "randomBar" => SlideTransition::RandomBar,
+            "blinds" => SlideTransition::Blinds,
+            "checker" => SlideTransition::Checker,
+            "comb" => SlideTransition::Comb,
+            "wheel" => SlideTransition::Clock,
+            "wedge" => SlideTransition::Wedge,
+            "circle" | "diamond" | "plus" => SlideTransition::Shape,
+            "dissolve" => SlideTransition::Dissolve,
+            "newsflash" => SlideTransition::Newsflash,
             "prism" => {
                 if attr(attrs, "isContent").is_some_and(|v| v == "1" || v == "true") {
                     SlideTransition::Rotate
@@ -330,9 +352,12 @@ impl TransitionRead {
         let dir = attr(attrs, "dir");
         self.dir = match self.transition {
             SlideTransition::Split => axis_dir(attr(attrs, "orient").as_deref()),
-            SlideTransition::RandomBar | SlideTransition::Doors | SlideTransition::Window => {
-                axis_dir(dir.as_deref())
-            }
+            SlideTransition::RandomBar
+            | SlideTransition::Blinds
+            | SlideTransition::Checker
+            | SlideTransition::Comb
+            | SlideTransition::Doors
+            | SlideTransition::Window => axis_dir(dir.as_deref()),
             SlideTransition::Flip | SlideTransition::Gallery => match dir.as_deref() {
                 Some("r") => Some(AnimDir::Right),
                 Some("l") => Some(AnimDir::Left),

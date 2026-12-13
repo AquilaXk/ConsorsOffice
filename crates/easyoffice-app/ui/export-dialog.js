@@ -212,6 +212,15 @@
       } else {
         content = buildConversionContent(curMod);
       }
+      if (curMod === "SLIDE" && ext === "pdf" && content && typeof content === "object") {
+        const colorView = document.getElementById("pane-slide")?.dataset?.colorView;
+        const hasComments = Array.isArray(content.slides) && content.slides.some((s) => Array.isArray(s?.comments) && s.comments.length > 0);
+        content = {
+          ...content,
+          ...(colorView === "grayscale" || colorView === "bw" ? { colorMode: colorView } : {}),
+          ...(hasComments ? { includeComments: true } : {}),
+        };
+      }
 
       const converted = await convertForSave(sourceFormatFor(curMod), ext, safeBase, content);
       if (converted.cancelled) {

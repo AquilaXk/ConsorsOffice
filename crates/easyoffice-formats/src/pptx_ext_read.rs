@@ -23,6 +23,7 @@ use crate::rich_slide_ext::{
 use crate::xml_stream::{attr, XmlEvent};
 use crate::EasyOfficeError;
 
+mod shape_fx;
 mod text_fx;
 pub(crate) use text_fx::scan_text_fx;
 
@@ -37,6 +38,7 @@ pub(crate) enum Member {
 
 pub(crate) struct PendingGroup {
     pub name: Option<String>,
+    pub hidden: bool,
     pub members: Vec<Member>,
 }
 
@@ -52,6 +54,8 @@ pub(crate) struct RawAnim {
     pub delay_ms: u32,
     /// `path` of the `p:animMotion` of a motion path effect, in its canonical text.
     pub path: Option<String>,
+    /// Optional 6-digit RGB hex color for color emphasis effects (`p:animClr/p:to/a:srgbClr`).
+    pub color: Option<String>,
     /// Shape id of the trigger (`interactiveSeq`) the effect sits in.
     pub trigger_spid: Option<String>,
     /// Optional animation sound (`p:stSnd`/`p:snd`).
@@ -367,6 +371,7 @@ pub(crate) fn scan_fx(
         }
     }
     out.fx.shadow = shadow;
+    out.fx.shape_fx = shape_fx::scan_shape_fx(events, palette, clr_map);
     out.fx.para = (!para.is_default()).then_some(para);
     out.line = ln_color.map(|color| SlideOutline {
         color,
@@ -476,6 +481,11 @@ fn effect_of(preset: u32, class: AnimClass, subtype: u32) -> Option<(AnimEffect,
         (AnimClass::Emphasis, 26) => plain(AnimEffect::Pulse),
         (AnimClass::Emphasis, 7) => plain(AnimEffect::LineColor),
         (AnimClass::Emphasis, 32) => plain(AnimEffect::Teeter),
+        (AnimClass::Emphasis, 9) => plain(AnimEffect::Transparency),
+        (AnimClass::Emphasis, 1) => plain(AnimEffect::FillColor),
+        (AnimClass::Emphasis, 2) => plain(AnimEffect::FontColor),
+        (AnimClass::Emphasis, 17) => plain(AnimEffect::Lighten),
+        (AnimClass::Emphasis, 16) => plain(AnimEffect::Darken),
         (AnimClass::Emphasis, _) => None,
         // Every preset of the path class (lines, shapes, the custom path) carries its path in `p:animMotion`.
         (AnimClass::Path, _) => plain(AnimEffect::MotionPath),
@@ -485,6 +495,11 @@ fn effect_of(preset: u32, class: AnimClass, subtype: u32) -> Option<(AnimEffect,
         (_, 22) => plain(AnimEffect::Wipe),
         (_, 53) => plain(AnimEffect::Zoom),
         (_, 42) => plain(AnimEffect::Float),
+        (_, 3) => plain(AnimEffect::Blinds),
+        (_, 5) => plain(AnimEffect::Checkerboard),
+        (_, 20) => plain(AnimEffect::Wedge),
+        (_, 18) => plain(AnimEffect::Swivel),
+        (_, 26) => plain(AnimEffect::Bounce),
         (_, 6) => Some((AnimEffect::Shape, 0)),
         (_, 4) => Some((AnimEffect::Shape, 1)),
         (_, 8) => Some((AnimEffect::Shape, 2)),
@@ -565,6 +580,18 @@ pub(crate) fn parse_timing(
                                     32 => AnimDir::Out,
                                     _ => AnimDir::Bottom,
                                 }
+                            } else if effect == AnimEffect::Blinds {
+                                if subtype == 10 {
+                                    AnimDir::Top
+                                } else {
+                                    AnimDir::Left
+                                }
+                            } else if effect == AnimEffect::Checkerboard {
+                                if subtype == 5 {
+                                    AnimDir::Top
+                                } else {
+                                    AnimDir::Left
+                                }
                             } else {
                                 dir_of(subtype)
                             };
@@ -578,6 +605,7 @@ pub(crate) fn parse_timing(
                                 duration_ms: 0,
                                 delay_ms: 0,
                                 path: None,
+                                color: None,
                                 trigger_spid: trigger
                                     .as_ref()
                                     .map(|(_, spid)| spid.clone())
@@ -593,6 +621,16 @@ pub(crate) fn parse_timing(
                         *spid = attr(attrs, "spid")
                             .map(|s| s.into_owned())
                             .unwrap_or_default();
+                    }
+                } else if ln == "srgbClr"
+                    && stack.last() == Some(&"to")
+                    && stack.contains(&"animClr")
+                {
+                    if let Some((_, a, _)) = cur.as_mut() {
+                        if a.color.is_none() {
+                            a.color = attr(attrs, "val")
+                                .and_then(|v| crate::rich_document::normalize_hex_color(&v));
+                        }
                     }
                 } else if ln == "animMotion" && cur.is_some() {
                     if let Some((_, a, _)) = cur.as_mut() {
@@ -812,9 +850,18 @@ pub(crate) fn finish_ext(
         acc.groups
             .iter()
             .zip(&group_ids)
-            .map(|(g, id)| SlideGroup {
-                id: id.clone(),
-                members: g.members.iter().map(|&m| id_of(m)).collect(),
+            .map(|(g, id)| {
+                let own_name = g
+                    .name
+                    .as_deref()
+                    .and_then(|s| clean_name(s, MAX_SHAPE_NAME_CHARS))
+                    .filter(|n| n != id);
+                SlideGroup {
+                    id: id.clone(),
+                    name: own_name,
+                    hidden: g.hidden,
+                    members: g.members.iter().map(|&m| id_of(m)).collect(),
+                }
             })
             .collect(),
     );
@@ -887,6 +934,7 @@ pub(crate) fn finish_ext(
             direction: raw.direction,
             option: raw.option,
             path: raw.path,
+            color: raw.color,
             trigger,
             sound: raw.sound,
         });

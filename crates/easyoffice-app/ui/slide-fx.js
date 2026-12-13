@@ -18,6 +18,11 @@
   const MAX_LINE_PCT = 500;
   const MAX_SPACE_PT = 200;
   const MAX_SHADOW_PT = 100;
+  const MAX_SOFT_EDGE_PT = 100;
+  const MAX_BEVEL_PT = 100;
+  const MAX_GLOW_PT = 150;
+  const MAX_REFLECTION_DIST_PT = 200;
+  const BEVEL_PRESETS = new Set(["circle", "relaxedInset", "cross", "coolSlant", "angle", "softRound", "convex", "slope", "divot", "riblet", "hardEdge", "artDeco"]);
   const MAX_FACE_CHARS = 64;
   const MAX_NAME_CHARS = 64;
   // 텍스트 방향 (`a:bodyPr@vert`) and 텍스트 맞춤 (`@anchor`) of PD-449 by their CSS: the writing mode of the text, and where the
@@ -83,6 +88,35 @@
     };
   }
 
+  function normalizeShapeFx(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const out = {};
+    if (raw.reflection && typeof raw.reflection === "object") {
+      out.reflection = {
+        alphaPct: Math.round(clamp(finite(raw.reflection.alphaPct, 50), 0, 100)),
+        sizePct: Math.round(clamp(finite(raw.reflection.sizePct, 40), 0, 100)),
+        distPt: round2(clamp(finite(raw.reflection.distPt, 0), 0, MAX_REFLECTION_DIST_PT)),
+      };
+    }
+    if (raw.glow && typeof raw.glow === "object") {
+      const radiusPt = round2(clamp(finite(raw.glow.radiusPt, 8), 0, MAX_GLOW_PT));
+      if (radiusPt > 0) {
+        out.glow = {
+          color: hex6(raw.glow.color, "FFC000"),
+          alphaPct: Math.round(clamp(finite(raw.glow.alphaPct, 60), 0, 100)),
+          radiusPt,
+        };
+      }
+    }
+    const se = finite(raw.softEdgePt, null);
+    if (se !== null && se > 0) out.softEdgePt = round2(clamp(se, 0, MAX_SOFT_EDGE_PT));
+    if (typeof raw.bevelPreset === "string" && BEVEL_PRESETS.has(raw.bevelPreset)) {
+      out.bevelPreset = raw.bevelPreset;
+      out.bevelPt = round2(clamp(finite(raw.bevelPt, 6), 0.5, MAX_BEVEL_PT));
+    }
+    return Object.keys(out).length > 0 ? out : null;
+  }
+
   // The effect properties of `raw` that apply to an element of `kind`; tables and charts take none.
   function normalize(raw, kind) {
     const out = {};
@@ -109,6 +143,8 @@
     }
     const shadow = normalizeShadow(raw.shadow);
     if (shadow) out.shadow = shadow;
+    const shapeFx = normalizeShapeFx(raw.shapeFx);
+    if (shapeFx) out.shapeFx = shapeFx;
     const crop = kind === "image" ? normalizeCrop(raw.crop) : null;
     if (crop) out.crop = crop;
     // A picture padded by its file (a negative `a:srcRect` side) keeps that rect as it is unless it is cut in the editor.
@@ -173,7 +209,7 @@
     return [...text].slice(0, MAX_NAME_CHARS).join("");
   }
 
-  const FX_KEYS = ["name", "alt", "hidden", "rot","flipH", "flipV", "dash", "outline", "shadow", "para", "font", "eastFont", "crop", "srcPad", "mediaId", "mediaKind", "mediaOpts", "wordArt", "math", "fillExt", "paragraphs", "strike", "spc", "textDir", "textAnchor", "textCols", "actionClick", "actionHover"];
+  const FX_KEYS = ["name", "alt", "hidden", "rot","flipH", "flipV", "dash", "outline", "shadow", "shapeFx", "para", "font", "eastFont", "crop", "srcPad", "mediaId", "mediaKind", "mediaOpts", "wordArt", "math", "fillExt", "paragraphs", "strike", "spc", "textDir", "textAnchor", "textCols", "actionClick", "actionHover"];
 
   // 그림 자르기 (PD-402): the part of each side of a picture that is cut away, in whole thousandths of a percent (`a:srcRect`, the
   // unit and limits of the document window's picture crop: each side up to 99000, and at least 1% left across and down). A value
@@ -328,7 +364,23 @@
     Object.assign(node.style, { display: "grid", gridAutoRows: "max-content", alignContent: TEXT_ANCHOR_ALIGN[anchor], ...TEXT_DIR_WRITING[el.textDir] });
   }
 
-  // Rotation, flips, shadow and outline of a freshly built element card; an interactive card also gets
+  function shapeFxFilters(el, stage) {
+    const parts = [];
+    if (el.shadow) parts.push(dropShadow(el.shadow, stage));
+    const sfx = el.shapeFx;
+    if (sfx?.glow) {
+      const g = sfx.glow;
+      const r = parseInt(g.color.slice(0, 2), 16), gr = parseInt(g.color.slice(2, 4), 16), b = parseInt(g.color.slice(4, 6), 16);
+      const rad = round2((g.radiusPt / stage.w) * 100) + "cqw";
+      parts.push(`drop-shadow(0 0 ${rad} rgba(${r}, ${gr}, ${b}, ${g.alphaPct / 100}))`);
+    }
+    if (sfx?.softEdgePt) {
+      parts.push(`blur(${round2(((sfx.softEdgePt * 0.35) / stage.w) * 100)}cqw)`);
+    }
+    return parts.join(" ");
+  }
+
+  // Rotation, flips, shadow, shape effects and outline of a freshly built element card; an interactive card also gets
   // the rotation handle.
   function applyDom(document, card, el, stage, interactive) {
     // A hidden object (selection pane, PD-445) is in the model but not on the stage, in the show, in a thumbnail or in print.
@@ -338,7 +390,18 @@
     }
     card.style.transform = el.rot ? `rotate(${el.rot}deg)` : "";
     card.style.fontFamily = [el.font, el.eastFont].filter(Boolean).map((f) => `"${f}"`).join(", ");
-    card.style.filter = el.shadow ? dropShadow(el.shadow, stage) : "";
+    card.style.filter = shapeFxFilters(el, stage);
+    if (el.shapeFx?.reflection) {
+      const rf = el.shapeFx.reflection;
+      const dist = round2((rf.distPt / stage.w) * 100) + "cqw";
+      card.dataset.hasReflection = "true";
+      card.style.webkitBoxReflect = `below ${dist} linear-gradient(transparent ${100 - rf.sizePct}%, rgba(0, 0, 0, ${rf.alphaPct / 100}))`;
+    }
+    if (el.shapeFx?.bevelPreset) {
+      const bw = round2(((el.shapeFx.bevelPt || 6) * 0.4 / stage.w) * 100) + "cqw";
+      card.dataset.bevelPreset = el.shapeFx.bevelPreset;
+      card.style.boxShadow = `inset ${bw} ${bw} ${bw} rgba(255,255,255,0.45), inset calc(-1 * ${bw}) calc(-1 * ${bw}) ${bw} rgba(15,23,42,0.35)`;
+    }
     paintCharFormat(card, el);
     paintTextBody(card, el, stage);
     if (el.fillExt) {
@@ -371,6 +434,6 @@
   }
 
   host.__EASYOFFICE_SLIDE_FX__ = {
-    BULLET_CHARS, NUMBER_STYLES, MAX_CROP_SIDE, MAX_TEXT_COLUMNS, MAX_COLUMN_SPACING_CPT, ACTION_WIRE, cleanObjectName, normalize, normalizeCrop, normalizeSrcPad, cropImage, clear, withFx, paintText, beginTextEdit, applyDom, markerFor, hex6, decorationOf,
+    BULLET_CHARS, NUMBER_STYLES, BEVEL_PRESETS, MAX_CROP_SIDE, MAX_TEXT_COLUMNS, MAX_COLUMN_SPACING_CPT, ACTION_WIRE, cleanObjectName, normalize, normalizeShapeFx, normalizeCrop, normalizeSrcPad, cropImage, clear, withFx, paintText, beginTextEdit, applyDom, markerFor, hex6, decorationOf,
   };
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

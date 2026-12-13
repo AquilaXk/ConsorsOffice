@@ -567,6 +567,9 @@ impl<'a> OdtWalker<'a> {
                 toc_dots: toc_page.is_some() && p.toc_dots,
                 page_break_before: p.style.page_break_before
                     | std::mem::take(&mut self.pending_page_break),
+                keep_next: p.style.keep_next,
+                keep_lines: p.style.keep_lines,
+                widow_control: p.style.widow_control,
                 columns: self.sections.last().copied().flatten(),
                 ..RichParagraph::default()
             }));

@@ -42,11 +42,27 @@ pub enum SlideTransition {
     Honeycomb,
     /// `p14:flash` (밝기 변화).
     Flash,
+    /// `p:blinds` (블라인드).
+    Blinds,
+    /// `p:checker` (체크무늬).
+    Checker,
+    /// `p:comb` (빗).
+    Comb,
+    /// `p:wheel` (시계).
+    Clock,
+    /// `p:wedge` (쐐기).
+    Wedge,
+    /// `p:circle` (모양).
+    Shape,
+    /// `p:dissolve` (디졸브).
+    Dissolve,
+    /// `p:newsflash` (뉴스플래시).
+    Newsflash,
 }
 
 impl SlideTransition {
     /// Every transition the editor offers, in the order of its list.
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 27] = [
         Self::None,
         Self::Fade,
         Self::Push,
@@ -56,6 +72,14 @@ impl SlideTransition {
         Self::Pull,
         Self::Zoom,
         Self::RandomBar,
+        Self::Blinds,
+        Self::Checker,
+        Self::Comb,
+        Self::Clock,
+        Self::Wedge,
+        Self::Shape,
+        Self::Dissolve,
+        Self::Newsflash,
         Self::Cube,
         Self::Rotate,
         Self::Flip,
@@ -79,6 +103,14 @@ impl SlideTransition {
             Self::Cover => "cover",
             Self::Pull => "pull",
             Self::RandomBar => "randomBar",
+            Self::Blinds => "blinds",
+            Self::Checker => "checker",
+            Self::Comb => "comb",
+            Self::Clock => "clock",
+            Self::Wedge => "wedge",
+            Self::Shape => "shape",
+            Self::Dissolve => "dissolve",
+            Self::Newsflash => "newsflash",
             Self::Cube => "cube",
             Self::Rotate => "rotate",
             Self::Flip => "flip",
@@ -119,7 +151,13 @@ impl SlideTransition {
     pub const fn has_axis(self) -> bool {
         matches!(
             self,
-            Self::Split | Self::RandomBar | Self::Doors | Self::Window
+            Self::Split
+                | Self::RandomBar
+                | Self::Blinds
+                | Self::Checker
+                | Self::Comb
+                | Self::Doors
+                | Self::Window
         )
     }
 

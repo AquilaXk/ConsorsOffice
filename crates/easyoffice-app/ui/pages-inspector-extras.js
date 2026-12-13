@@ -225,8 +225,11 @@
       const tabSummary = byId("pages-insp-tab-summary");
       const blocksMod = host.__EASYOFFICE_DOC_WORD_BLOCKS__;
       if (tabSummary && blocksMod?.decodeTabs) {
+        const alignLabels = { left: "왼쪽", center: "가운데", right: "오른쪽", decimal: "소수점" };
         const stops = blocksMod.decodeTabs(block?.dataset?.eoTabs || "");
-        tabSummary.textContent = stops.length > 0 ? stops.map((s) => `${(s.pos / TWIPS_PER_MM).toFixed(1)}mm`).join(", ") : "없음";
+        tabSummary.textContent = stops.length > 0
+          ? stops.map((s) => `${(s.pos / TWIPS_PER_MM).toFixed(1)}mm (${alignLabels[s.align] || "왼쪽"})`).join(", ")
+          : "없음";
       }
     }
 
@@ -348,15 +351,37 @@
         if (!editor || !runs || !blocksMod || targets.length === 0) return;
         const pos = Math.round(Number(byId("pages-insp-tab-pos")?.value) * TWIPS_PER_MM);
         if (!(pos >= 0 && pos <= 31680)) return;
+        const rawAlign = String(byId("pages-insp-tab-align")?.value || "left");
+        const align = ["left", "center", "right", "decimal"].includes(rawAlign) ? rawAlign : "left";
+        const rawLeader = String(byId("pages-insp-tab-leader")?.value || "none");
+        const leader = ["none", "dot", "hyphen", "underscore"].includes(rawLeader) ? rawLeader : "none";
         runs.withUndo?.(() => {
           for (const p of targets) {
             const cur = blocksMod.decodeTabs(p.dataset.eoTabs || "");
             if (cur.length >= 64 && !cur.some((s) => s.pos === pos)) continue;
-            const next = [...cur.filter((s) => s.pos !== pos), { pos, align: "left", leader: "none" }];
+            const next = [...cur.filter((s) => s.pos !== pos), { pos, align, leader }];
             p.dataset.eoTabs = blocksMod.encodeTabs(next);
           }
           host.__EASYOFFICE_DOC_WORD_TABS__?.refresh?.(editor, targets);
           return { changed: true };
+        });
+        syncInspectorValues();
+      });
+      byId("btn-pages-insp-tab-clear")?.addEventListener("click", () => {
+        const editor = byId("doc-editor");
+        const runs = deps.getDocRuns?.();
+        const targets = selectedBlocks().filter((b) => /^(P|H[1-6])$/.test(b.tagName));
+        if (!editor || !runs || targets.length === 0) return;
+        runs.withUndo?.(() => {
+          let changed = false;
+          for (const p of targets) {
+            if (p.dataset.eoTabs) {
+              delete p.dataset.eoTabs;
+              changed = true;
+            }
+          }
+          host.__EASYOFFICE_DOC_WORD_TABS__?.refresh?.(editor, targets);
+          return { changed };
         });
         syncInspectorValues();
       });

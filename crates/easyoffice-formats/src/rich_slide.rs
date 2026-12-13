@@ -698,6 +698,8 @@ impl RichSlideDeck {
             (0usize, 0usize, 0usize);
         let (mut total_image_bytes, mut seen_bg) = (0usize, HashSet::new());
         let (mut total_media_bytes, mut seen_media) = (0usize, HashSet::new());
+        self.settings.handout_master.validate()?;
+        self.settings.notes_master.validate()?;
         for el in &self.settings.master_elements {
             el.validate()?;
             if let SlideElement::Image { image, .. } = el {

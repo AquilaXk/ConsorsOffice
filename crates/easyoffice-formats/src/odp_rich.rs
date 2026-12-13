@@ -6,7 +6,7 @@ use std::fmt::Write;
 use crate::odf_package::{build_odp_chart_xml, finish_odp_package};
 use crate::odp_ext_write::{
     dash_attrs, footer_frames, list_style_xml, para_attrs, place_attrs, push_timeline,
-    shadow_attrs, OdpFills, FOOTER_TEXT, LOEXT_NS,
+    shadow_attrs, shape_fx_attrs, OdpFills, FOOTER_TEXT, LOEXT_NS,
 };
 use crate::odp_media::plugin_xml;
 use crate::odp_parity_ext::{odp_crop_attr, page_names, presentation_settings_xml};
@@ -134,6 +134,8 @@ impl StyleGen {
         }
         self.auto_xml
             .push_str(&shadow_attrs(fx.and_then(|f| f.shadow.as_ref())));
+        self.auto_xml
+            .push_str(&shape_fx_attrs(fx.and_then(|f| f.shape_fx.as_ref())));
         if let Some(f) = fx.filter(|f| mirror && (f.flip_h || f.flip_v)) {
             let value = match (f.flip_h, f.flip_v) {
                 (true, true) => "horizontal vertical",
@@ -518,6 +520,7 @@ impl PageEmit<'_> {
                 let style = if fx.is_some_and(|f| {
                     f.outline.is_some()
                         || f.shadow.is_some()
+                        || f.shape_fx.as_ref().is_some_and(|s| !s.is_empty())
                         || f.flip_h
                         || f.flip_v
                         || f.crop.is_some()
@@ -647,11 +650,20 @@ impl PageEmit<'_> {
         match node {
             SlideNode::Leaf(i) => self.element(&elements[*i]),
             SlideNode::Group { id, children } => {
-                let idx = self.id_attr(id);
+                let grp = self.ext.groups.iter().find(|g| g.id == *id);
+                let disp_name = grp.and_then(|g| g.name.as_deref()).unwrap_or(id);
+                let mut idx = self
+                    .ids
+                    .get(*id)
+                    .map(|x| format!(" xml:id=\"{x}\" draw:id=\"{x}\""))
+                    .unwrap_or_default();
+                if grp.is_some_and(|g| g.hidden) {
+                    idx.push_str(" draw:display=\"none\"");
+                }
                 let _ = write!(
                     self.body,
                     "<draw:g draw:name=\"{}\"{idx}>",
-                    XmlSanitizer::escape(id)
+                    XmlSanitizer::escape(disp_name)
                 );
                 for c in children {
                     self.node(c, elements);

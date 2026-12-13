@@ -6,10 +6,7 @@ use crate::decode_budget::DecodeBudget;
 use crate::odf_package::{
     extract_odp_rich_parts, parse_odp_aspect, parse_odp_chart_xml, parse_odp_layout,
 };
-use crate::odp_ext_read::{
-    apply_footer_frame, parse_timeline, parse_transform, place_from_transform, scan_para,
-    OdpExtStyles,
-};
+use crate::odp_ext_read::{apply_footer_frame, parse_timeline, parse_transform, scan_para};
 use crate::odp_media::read_plugin;
 use crate::odp_parity_ext::{
     parse_odp_crop, read_custom_shows, read_odp_settings_xml, read_presentation_settings,
@@ -19,16 +16,14 @@ use crate::odp_rich_extras::{
     apply_odp_text_extras, parse_text_runs, read_action_listeners, read_annotation,
     resolve_odp_actions, RawOdpAction,
 };
-use crate::odp_text_style::OdfTextStyle;
-use crate::odp_transition::{read_sound, OdpTransition};
+use crate::odp_rich_read_styles::{collect_odp_styles, parse_odp_rect, OdpStyleMaps};
+use crate::odp_transition::read_sound;
 use crate::pptx_ext_read::{finish_ext, ExtAccum, Member, PendingGroup};
-use crate::rich_document::normalize_hex_color;
 use crate::rich_image::safe_package_path;
 use crate::rich_slide::{
-    normalize_table_rows, parse_length_pt, push_checked_slide_element, RichSlide, RichSlideDeck,
-    SlideBox, SlideElement, SlidePlaceholderRole, SlideShapeType, SlideTextAlign,
-    DEFAULT_SLIDE_FONT_PT, DEFAULT_SLIDE_STROKE_PT, MAX_SLIDES_PER_DECK, MAX_SLIDE_STROKE_PT,
-    MAX_SLIDE_TABLE_COLS, MAX_SLIDE_TABLE_ROWS,
+    normalize_table_rows, push_checked_slide_element, RichSlide, RichSlideDeck, SlideElement,
+    SlidePlaceholderRole, SlideShapeType, SlideTextAlign, DEFAULT_SLIDE_FONT_PT,
+    DEFAULT_SLIDE_STROKE_PT, MAX_SLIDES_PER_DECK, MAX_SLIDE_TABLE_COLS, MAX_SLIDE_TABLE_ROWS,
 };
 use crate::rich_slide_ext::{
     charge_background, CommentLoss, ElementFx, SlideComment, SlideOutline, MAX_CUSTOM_SHOWS,
@@ -43,149 +38,6 @@ const MAX_ODP_XML_EVENTS: usize = 512_000;
 const MAX_GROUP_DEPTH: usize = 16;
 
 use crate::xml_stream::local_name as loc;
-
-#[derive(Clone, Default)]
-struct OdfGraphicStyle {
-    fill: Option<String>,
-    fill_gradient: Option<String>,
-    stroke: Option<String>,
-    stroke_width_pt: Option<f64>,
-    clip: Option<String>,
-}
-
-fn parse_odp_rect(
-    attrs: &Attrs<'_>,
-    sx: f64,
-    sy: f64,
-) -> Result<Option<SlideBox>, EasyOfficeError> {
-    let (xs, ys) = (
-        attr(attrs, "svg:x").or_else(|| attr(attrs, "x")),
-        attr(attrs, "svg:y").or_else(|| attr(attrs, "y")),
-    );
-    let transform = parse_transform(attrs);
-    let (Some(ws), Some(hs)) = (
-        attr(attrs, "svg:width").or_else(|| attr(attrs, "width")),
-        attr(attrs, "svg:height").or_else(|| attr(attrs, "height")),
-    ) else {
-        return Ok(None);
-    };
-    if (xs.is_none() || ys.is_none()) && transform.as_ref().is_none_or(|t| t.translate.is_none()) {
-        return Ok(None);
-    }
-    let corner =
-        |s: &Option<std::borrow::Cow<'_, str>>| s.as_deref().map_or(Some(0.0), parse_length_pt);
-    let (Some(x), Some(y), Some(w), Some(h)) = (
-        corner(&xs),
-        corner(&ys),
-        parse_length_pt(&ws),
-        parse_length_pt(&hs),
-    ) else {
-        return Err(EasyOfficeError::InvalidArgument(
-            "ODP 개체 좌표/크기 단위 형식이 올바르지 않습니다.".to_string(),
-        ));
-    };
-    let mut raw = SlideBox { x, y, w, h };
-    if let Some(t) = &transform {
-        raw = place_from_transform(raw, xs.is_some() && ys.is_some(), t);
-    }
-    raw.validate()?;
-    let scaled = raw.scaled(sx, sy);
-    scaled.validate()?;
-    Ok(Some(scaled))
-}
-
-#[derive(Default)]
-struct OdpStyleMaps {
-    transitions: HashMap<String, OdpTransition>,
-    graphics: HashMap<String, OdfGraphicStyle>,
-    paras: HashMap<String, SlideTextAlign>,
-    texts: HashMap<String, OdfTextStyle>,
-    x: OdpExtStyles,
-}
-
-fn collect_odp_styles(sub: &[XmlEvent<'_>], maps: &mut OdpStyleMaps) {
-    let (mut cur_name, mut family) = (String::new(), String::new());
-    let (mut tr, mut gs, mut al, mut ts) = (
-        OdpTransition::default(),
-        OdfGraphicStyle::default(),
-        SlideTextAlign::Left,
-        OdfTextStyle::default(),
-    );
-    for ev in sub {
-        match ev {
-            XmlEvent::Start { name, attrs } => match loc(name) {
-                "style" => {
-                    cur_name = attr(attrs, "style:name")
-                        .or_else(|| attr(attrs, "name"))
-                        .map(|s| s.into_owned())
-                        .unwrap_or_default();
-                    family = attr(attrs, "style:family")
-                        .or_else(|| attr(attrs, "family"))
-                        .map(|s| s.into_owned())
-                        .unwrap_or_default();
-                    tr = OdpTransition::default();
-                    gs = OdfGraphicStyle::default();
-                    al = SlideTextAlign::Left;
-                    ts = OdfTextStyle::default();
-                }
-                "drawing-page-properties" if family == "drawing-page" => {
-                    tr = OdpTransition::read(attrs);
-                }
-                "sound" if family == "drawing-page" => {
-                    tr.sound_href = attr(attrs, "xlink:href").map(|s| s.into_owned());
-                }
-                "graphic-properties" if family == "graphic" => {
-                    let fill_mode = attr(attrs, "draw:fill").unwrap_or_default();
-                    if fill_mode == "gradient" {
-                        gs.fill_gradient =
-                            attr(attrs, "draw:fill-gradient-name").map(|s| s.into_owned());
-                    } else if fill_mode != "none" {
-                        gs.fill =
-                            attr(attrs, "draw:fill-color").and_then(|v| normalize_hex_color(&v));
-                    }
-                    let stroke_mode = attr(attrs, "draw:stroke").unwrap_or_default();
-                    if stroke_mode != "none" {
-                        gs.stroke =
-                            attr(attrs, "svg:stroke-color").and_then(|v| normalize_hex_color(&v));
-                    }
-                    gs.stroke_width_pt = attr(attrs, "svg:stroke-width")
-                        .and_then(|s| parse_length_pt(&s))
-                        .map(|w| w.clamp(0.0, MAX_SLIDE_STROKE_PT));
-                    gs.clip = attr(attrs, "fo:clip").map(|s| s.into_owned());
-                }
-                "paragraph-properties" if family == "paragraph" => {
-                    if let Some(a) =
-                        attr(attrs, "fo:text-align").and_then(|v| SlideTextAlign::parse(&v))
-                    {
-                        al = a;
-                    }
-                }
-                "text-properties" if family == "text" => ts = OdfTextStyle::read(attrs),
-                _ => {}
-            },
-            XmlEvent::End(name) if loc(name) == "style" && !cur_name.is_empty() => {
-                match family.as_str() {
-                    "drawing-page" => {
-                        maps.transitions
-                            .insert(cur_name.clone(), std::mem::take(&mut tr));
-                    }
-                    "graphic" => {
-                        maps.graphics.insert(cur_name.clone(), gs.clone());
-                    }
-                    "paragraph" => {
-                        maps.paras.insert(cur_name.clone(), al);
-                    }
-                    "text" => {
-                        maps.texts.insert(cur_name.clone(), ts.clone());
-                    }
-                    _ => {}
-                }
-                cur_name.clear();
-            }
-            _ => {}
-        }
-    }
-}
 
 struct OdpPageCtx<'a> {
     sx: f64,
@@ -564,6 +416,7 @@ fn element_fx(
         rotation_deg: parse_transform(attrs).map_or(0.0, |t| t.rotation_deg),
         dash: ctx.styles.x.dash_of(&g),
         shadow: g.shadow.clone(),
+        shape_fx: g.shape_fx.clone(),
         ..ElementFx::default()
     };
     let gs = style.as_deref().and_then(|n| ctx.styles.graphics.get(n));
@@ -770,10 +623,15 @@ fn walk_group(
         return Ok(());
     };
     let name = attr(attrs, "draw:name").map(|s| s.into_owned());
+    let hidden = attr(attrs, "draw:display").is_some_and(|v| v == "none");
     let odf_id = attr(attrs, "draw:id")
         .or_else(|| attr(attrs, "xml:id"))
         .map(|s| s.into_owned());
-    acc.x.groups.push(PendingGroup { name, members });
+    acc.x.groups.push(PendingGroup {
+        name,
+        hidden,
+        members,
+    });
     let member = Member::Group(acc.x.groups.len() - 1);
     if let Some(id) = odf_id {
         acc.x.spids.insert(id, member);

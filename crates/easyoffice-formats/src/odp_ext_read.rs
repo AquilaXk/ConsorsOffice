@@ -11,10 +11,11 @@ use crate::pptx_ext_read::{ExtAccum, RawAnim};
 use crate::rich_document::normalize_hex_color;
 use crate::rich_slide::{parse_length_pt, SlideBox};
 use crate::rich_slide_ext::{
-    AnimClass, AnimDir, AnimEffect, AnimStart, SlideBullet, SlideDash, SlideDate, SlideNumberStyle,
-    SlideParaFmt, SlideShadow, SlideTextAnchor, SlideTextDir, TextColumns, DEFAULT_ANIM_MS,
-    MAX_ANIM_MS, MAX_LINE_SPACING_PCT, MAX_PARA_SPACE_PT, MAX_SHADOW_PT, MAX_SLIDE_ANIMS,
-    MIN_LINE_SPACING_PCT,
+    AnimClass, AnimDir, AnimEffect, AnimStart, ShapeEffects, SlideBullet, SlideDash, SlideDate,
+    SlideNumberStyle, SlideParaFmt, SlideShadow, SlideTextAnchor, SlideTextDir, TextColumns,
+    TextGlow, TextReflection, BEVEL_PRESETS, DEFAULT_ANIM_MS, MAX_ANIM_MS, MAX_BEVEL_PT,
+    MAX_GLOW_PT, MAX_LINE_SPACING_PCT, MAX_PARA_SPACE_PT, MAX_REFLECTION_DIST_PT, MAX_SHADOW_PT,
+    MAX_SLIDE_ANIMS, MAX_SOFT_EDGE_PT, MIN_LINE_SPACING_PCT,
 };
 use crate::xml_stream::{attr, Attrs, XmlEvent};
 use crate::EasyOfficeError;
@@ -67,6 +68,7 @@ pub(crate) struct PageStyle {
 pub(crate) struct GraphicFx {
     dash: Option<String>,
     pub shadow: Option<SlideShadow>,
+    pub shape_fx: Option<ShapeEffects>,
     pub flip: (bool, bool),
     pub text_dir: Option<SlideTextDir>,
     pub text_anchor: Option<SlideTextAnchor>,
@@ -315,6 +317,62 @@ impl OdpExtStyles {
     }
 }
 
+fn pct_u8(attrs: &Attrs<'_>, key: &str, default: u8) -> u8 {
+    attr_of(attrs, key)
+        .and_then(|v| {
+            v.trim()
+                .strip_suffix('%')
+                .and_then(|n| n.parse::<f64>().ok())
+        })
+        .filter(|v| v.is_finite())
+        .map_or(default, |v| v.clamp(0.0, 100.0).round() as u8)
+}
+
+fn read_shape_fx(attrs: &Attrs<'_>) -> Option<ShapeEffects> {
+    let mut sfx = ShapeEffects::default();
+    if let Some(rad) = attr_of(attrs, "loext:glow-radius")
+        .and_then(|v| parse_length_pt(&v))
+        .filter(|v| v.is_finite() && *v > 0.0)
+    {
+        let transp = pct_u8(attrs, "loext:glow-transparency", 40);
+        sfx.glow = Some(TextGlow {
+            color: color_attr(attrs, "loext:glow-color").unwrap_or_else(|| "FFC000".to_string()),
+            alpha_pct: 100u8.saturating_sub(transp),
+            radius_pt: round2(rad).clamp(0.1, MAX_GLOW_PT),
+        });
+    }
+    if let Some(se) = attr_of(attrs, "loext:softedge-radius")
+        .and_then(|v| parse_length_pt(&v))
+        .filter(|v| v.is_finite() && *v > 0.0)
+    {
+        sfx.soft_edge_pt = Some(round2(se).clamp(0.1, MAX_SOFT_EDGE_PT));
+    }
+    if attr_of(attrs, "loext:reflection-opacity").is_some()
+        || attr_of(attrs, "loext:reflection-size").is_some()
+    {
+        let dist = attr_of(attrs, "loext:reflection-distance")
+            .and_then(|v| parse_length_pt(&v))
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .map_or(0.0, |v| round2(v).min(MAX_REFLECTION_DIST_PT));
+        sfx.reflection = Some(TextReflection {
+            alpha_pct: pct_u8(attrs, "loext:reflection-opacity", 50),
+            dist_pt: dist,
+            size_pct: pct_u8(attrs, "loext:reflection-size", 40),
+        });
+    }
+    if let Some(prst) =
+        attr_of(attrs, "loext:bevel-preset").filter(|p| BEVEL_PRESETS.contains(&p.as_str()))
+    {
+        let sz = attr_of(attrs, "loext:bevel-size")
+            .and_then(|v| parse_length_pt(&v))
+            .filter(|v| v.is_finite() && *v > 0.0)
+            .map_or(6.0, |v| round2(v).clamp(0.5, MAX_BEVEL_PT));
+        sfx.bevel_preset = Some(prst);
+        sfx.bevel_pt = Some(sz);
+    }
+    (!sfx.is_empty()).then_some(sfx)
+}
+
 fn graphic_fx(attrs: &Attrs<'_>) -> GraphicFx {
     let dash = if attr_of(attrs, "draw:stroke").is_some_and(|v| v == "dash") {
         attr_of(attrs, "draw:stroke-dash")
@@ -346,6 +404,7 @@ fn graphic_fx(attrs: &Attrs<'_>) -> GraphicFx {
     GraphicFx {
         dash,
         shadow,
+        shape_fx: read_shape_fx(attrs),
         flip: (mirror.contains("horizontal"), mirror.contains("vertical")),
         text_dir: read_text_dir(attrs),
         text_anchor: read_text_anchor(attrs),
@@ -488,11 +547,23 @@ fn effect_of(preset: &str) -> Option<(AnimClass, AnimEffect, Option<u8>)> {
         (AnimClass::Entrance, "ascend" | "float") | (AnimClass::Exit, "descend" | "float") => {
             (AnimEffect::Float, None)
         }
+        (AnimClass::Entrance | AnimClass::Exit, "venetian-blinds" | "blinds") => {
+            (AnimEffect::Blinds, None)
+        }
+        (AnimClass::Entrance | AnimClass::Exit, "checkerboard") => (AnimEffect::Checkerboard, None),
+        (AnimClass::Entrance | AnimClass::Exit, "wedge") => (AnimEffect::Wedge, None),
+        (AnimClass::Entrance | AnimClass::Exit, "swivel") => (AnimEffect::Swivel, None),
+        (AnimClass::Entrance | AnimClass::Exit, "bounce") => (AnimEffect::Bounce, None),
         (AnimClass::Emphasis, "spin") => (AnimEffect::Spin, None),
         (AnimClass::Emphasis, "grow-and-shrink") => (AnimEffect::GrowShrink, None),
         (AnimClass::Emphasis, "flash-bulb" | "pulse") => (AnimEffect::Pulse, None),
         (AnimClass::Emphasis, "line-color") => (AnimEffect::LineColor, None),
         (AnimClass::Emphasis, "teeter") => (AnimEffect::Teeter, None),
+        (AnimClass::Emphasis, "transparency") => (AnimEffect::Transparency, None),
+        (AnimClass::Emphasis, "fill-color") => (AnimEffect::FillColor, None),
+        (AnimClass::Emphasis, "font-color") => (AnimEffect::FontColor, None),
+        (AnimClass::Emphasis, "lighten") => (AnimEffect::Lighten, None),
+        (AnimClass::Emphasis, "darken") => (AnimEffect::Darken, None),
         _ => return None,
     };
     Some((class, effect, opt))
@@ -544,6 +615,9 @@ pub(crate) fn parse_timeline(
                     {
                         a.spid = t;
                     }
+                    if loc(name) == "animateColor" && a.color.is_none() {
+                        a.color = color_attr(attrs, "smil:to");
+                    }
                     if let Some(d) = attr_of(attrs, "smil:dur")
                         .and_then(|v| clock_ms(&v))
                         .filter(|d| *d > 1)
@@ -583,6 +657,7 @@ pub(crate) fn parse_timeline(
                             duration_ms: 0,
                             delay_ms: delay,
                             path: None,
+                            color: None,
                             trigger_spid: None,
                             sound: None,
                         };

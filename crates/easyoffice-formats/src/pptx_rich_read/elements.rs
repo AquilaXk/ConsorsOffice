@@ -678,15 +678,20 @@ pub(super) fn walk_grp_sp(
         acc.x.members.extend(members);
         return Ok(());
     }
-    let (mut name, mut spid) = (None, None);
+    let (mut name, mut spid, mut grp_hidden) = (None, None, false);
     if let Some(XmlEvent::Start { attrs, .. }) = events
         .iter()
         .find(|e| matches!(e, XmlEvent::Start { name, .. } if loc(name) == "cNvPr"))
     {
         name = attr(attrs, "name").map(|s| s.into_owned());
         spid = attr(attrs, "id").map(|s| s.into_owned());
+        grp_hidden = attr(attrs, "hidden").is_some_and(|v| v == "1" || v == "true");
     }
-    acc.x.groups.push(PendingGroup { name, members });
+    acc.x.groups.push(PendingGroup {
+        name,
+        hidden: grp_hidden,
+        members,
+    });
     let member = Member::Group(acc.x.groups.len() - 1);
     if let Some(spid) = spid {
         acc.x.spids.insert(spid, member);

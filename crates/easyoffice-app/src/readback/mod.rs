@@ -367,7 +367,7 @@ pub(crate) fn inspect_structured_entries(
             write_envelope_prefix(&mut out, file_name, fmt, "document", title, 0, &warnings);
             doc_slide_pdf::write_document_readback(&mut out, &doc, query.max_items);
         }
-        StructuredContent::SlideDeck(deck) => {
+        StructuredContent::SlideDeck(deck, _) => {
             write_envelope_prefix(&mut out, file_name, fmt, "slides", title, 0, &warnings);
             doc_slide_pdf::write_slide_deck_readback(&mut out, &deck, query.max_items);
         }

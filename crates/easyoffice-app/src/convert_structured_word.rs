@@ -187,6 +187,15 @@ pub(crate) fn write_paragraph_word(out: &mut String, p: &RichParagraph) {
     if p.page_break_before {
         out.push_str(",\"pageBreakBefore\":true");
     }
+    if p.keep_next {
+        out.push_str(",\"keepNext\":true");
+    }
+    if p.keep_lines {
+        out.push_str(",\"keepLines\":true");
+    }
+    if p.widow_control {
+        out.push_str(",\"widowControl\":true");
+    }
     if p.caption {
         out.push_str(",\"caption\":true");
     }

@@ -97,6 +97,40 @@ pub(crate) fn transition_attrs(
                 }
             ),
         ),
+        SlideTransition::Blinds => (
+            "blindsWipe",
+            format!(
+                "smil:type=\"blindsWipe\" smil:subtype=\"{}\"",
+                if vertical(dir) {
+                    "vertical"
+                } else {
+                    "horizontal"
+                }
+            ),
+        ),
+        SlideTransition::Checker => (
+            "checkerBoardWipe",
+            format!(
+                "smil:type=\"checkerBoardWipe\" smil:subtype=\"{}\"",
+                if vertical(dir) { "across" } else { "down" }
+            ),
+        ),
+        SlideTransition::Comb => (
+            "comb",
+            format!(
+                "smil:type=\"comb\" smil:subtype=\"{}\"",
+                if vertical(dir) {
+                    "vertical"
+                } else {
+                    "horizontal"
+                }
+            ),
+        ),
+        SlideTransition::Clock => ("clockWipe", "smil:type=\"clockWipe\"".to_string()),
+        SlideTransition::Wedge => ("fanWipe", "smil:type=\"fanWipe\"".to_string()),
+        SlideTransition::Shape => ("irisWipe", "smil:type=\"irisWipe\"".to_string()),
+        SlideTransition::Dissolve => ("dissolve", "smil:type=\"dissolve\"".to_string()),
+        SlideTransition::Newsflash => ("newsflash", "smil:type=\"newsflash\"".to_string()),
         SlideTransition::Cube => (
             "fade",
             format!("smil:type=\"cube\" smil:subtype=\"{side}\""),
@@ -260,8 +294,8 @@ impl OdpTransition {
         };
         // The old writer's `fromLeft` for a push is the file's own default: no side.
         let axis = match &*sub {
-            "leftToRight" | "vertical" => Some(AnimDir::Left),
-            "topToBottom" | "horizontal" => Some(AnimDir::Top),
+            "leftToRight" | "vertical" | "across" => Some(AnimDir::Left),
+            "topToBottom" | "horizontal" | "down" => Some(AnimDir::Top),
             _ => None,
         };
         let (kind, dir) = match name.as_str() {
@@ -273,6 +307,14 @@ impl OdpTransition {
             "barwipe" => (SlideTransition::Wipe, axis),
             "barndoorwipe" => (SlideTransition::Split, axis),
             "randombarwipe" => (SlideTransition::RandomBar, axis),
+            "blindswipe" | "blinds" => (SlideTransition::Blinds, axis),
+            "checkerboardwipe" | "checker" => (SlideTransition::Checker, axis),
+            "comb" => (SlideTransition::Comb, axis),
+            "clockwipe" | "clock" => (SlideTransition::Clock, None),
+            "fanwipe" | "wedge" => (SlideTransition::Wedge, None),
+            "iriswipe" | "ellipsewipe" => (SlideTransition::Shape, None),
+            "dissolve" => (SlideTransition::Dissolve, None),
+            "newsflash" => (SlideTransition::Newsflash, None),
             "cube" => (SlideTransition::Cube, side),
             "rotate3d" => (SlideTransition::Rotate, side),
             "flip" => (

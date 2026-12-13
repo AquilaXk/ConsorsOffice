@@ -43,7 +43,23 @@
       spec.style.lineHeight = String(spacing / 100);
       spec.data.eoLineSpacing = String(spacing);
     }
-    if (block.pageBreakBefore === true) spec.data.eoBreak = "page";
+    if (block.pageBreakBefore === true) {
+      spec.data.eoBreak = "page";
+      spec.style.breakBefore = "page";
+    }
+    if (block.keepNext === true) {
+      spec.data.eoKeepNext = "1";
+      spec.style.breakAfter = "avoid";
+    }
+    if (block.keepLines === true) {
+      spec.data.eoKeepLines = "1";
+      spec.style.breakInside = "avoid";
+    }
+    if (block.widowControl === true) {
+      spec.data.eoWidow = "1";
+      spec.style.orphans = "2";
+      spec.style.widows = "2";
+    }
     // A copy of the page frame's text shown after the body: it stays marked so a save does not write it as body text.
     if (block.frameCopy === true) spec.data.eoFrameCopy = "1";
     else if (typeof block.frameCopy === "string" && block.frameCopy) spec.data.eoFrameCopy = "s:" + block.frameCopy;
@@ -399,7 +415,7 @@
     const zones = [null, null, null];
     let prev = -1;
     for (const b of blocks) {
-      if (b?.type !== "paragraph" || b.heading || b.list || b.leftIndentTwips || b.rightIndentTwips || b.firstLineIndentTwips || b.lineSpacingPercent || b.lineSpacingKind || b.toc !== undefined || b.pageBreakBefore) {
+      if (b?.type !== "paragraph" || b.heading || b.list || b.leftIndentTwips || b.rightIndentTwips || b.firstLineIndentTwips || b.lineSpacingPercent || b.lineSpacingKind || b.toc !== undefined || b.pageBreakBefore || b.keepNext || b.keepLines || b.widowControl) {
         return null;
       }
       const slot = b.align === "center" ? 1 : b.align === "right" ? 2 : (!b.align || b.align === "left") ? 0 : -1;

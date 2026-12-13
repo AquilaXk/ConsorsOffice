@@ -9,7 +9,10 @@ use crate::ooxml_presentation::{
     SLIDESHOW_MAIN_CT,
 };
 use crate::pptx_comments as pcom;
-use crate::pptx_deck_settings::{read_deck_settings, read_handout_footer, HANDOUT_MASTER_PATH};
+use crate::pptx_deck_settings::{
+    read_deck_settings, read_handout_footer, read_handout_master, read_notes_master,
+    HANDOUT_MASTER_PATH, NOTES_MASTER_PATH,
+};
 use crate::pptx_ext_read::{finish_ext, parse_bg, parse_timing};
 use crate::pptx_parity_ext::{parse_anim_sound, read_timing_media_opts};
 use crate::pptx_theme_cache::PptxThemeCache;
@@ -360,6 +363,11 @@ pub fn unpack_pptx_rich(bytes: &[u8]) -> Result<RichSlideDeck, EasyOfficeError> 
     if let Some(hm_xml) = text_of(HANDOUT_MASTER_PATH) {
         budget.charge(hm_xml.len(), "PPTX 유인물 마스터 XML")?;
         settings.handout_footer = read_handout_footer(hm_xml);
+        settings.handout_master = read_handout_master(hm_xml);
+    }
+    if let Some(nm_xml) = text_of(NOTES_MASTER_PATH) {
+        budget.charge(nm_xml.len(), "PPTX 노트 마스터 XML")?;
+        settings.notes_master = read_notes_master(nm_xml);
     }
     if let Some(view) = text_of("ppt/viewProps.xml") {
         budget.charge(view.len(), "PPTX 보기 속성")?;

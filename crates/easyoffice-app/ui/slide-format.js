@@ -126,6 +126,18 @@
       kit.setVal("slide-fmt-shadow-blur", String(sh?.blurPt ?? 4));
       kit.setVal("slide-fmt-shadow-angle", String(sh?.angleDeg ?? 45));
       kit.setVal("slide-fmt-shadow-dist", String(sh?.distPt ?? 3));
+      const sfx = el.shapeFx || {};
+      kit.setChecked("slide-fmt-refl", Boolean(sfx.reflection));
+      kit.setVal("slide-fmt-refl-alpha", String(sfx.reflection?.alphaPct ?? 50));
+      kit.setVal("slide-fmt-refl-size", String(sfx.reflection?.sizePct ?? 40));
+      kit.setVal("slide-fmt-refl-dist", String(sfx.reflection?.distPt ?? 0));
+      kit.setChecked("slide-fmt-glow", Boolean(sfx.glow));
+      kit.setVal("slide-fmt-glow-color", hex(sfx.glow?.color, "FFC000"));
+      kit.setVal("slide-fmt-glow-radius", String(sfx.glow?.radiusPt ?? 8));
+      kit.setVal("slide-fmt-glow-alpha", String(sfx.glow?.alphaPct ?? 60));
+      kit.setVal("slide-fmt-soft-edge", String(sfx.softEdgePt ?? 0));
+      kit.setSelect("slide-fmt-bevel", sfx.bevelPreset || "");
+      kit.setVal("slide-fmt-bevel-pt", String(sfx.bevelPt ?? 6));
       kit.setVal("slide-fmt-rot", String(Math.round(el.rot || 0)));
       kit.setChecked("slide-fmt-flip-h", Boolean(el.flipH));
       kit.setChecked("slide-fmt-flip-v", Boolean(el.flipV));
@@ -165,6 +177,21 @@
         color: hex("slide-fmt-shadow-color", "000000"), alphaPct: num("slide-fmt-shadow-alpha", 40), blurPt: num("slide-fmt-shadow-blur", 4),
         angleDeg: num("slide-fmt-shadow-angle", 45), distPt: num("slide-fmt-shadow-dist", 3),
       } : undefined;
+      const sfx = {};
+      if (kit.checked("slide-fmt-refl")) {
+        sfx.reflection = { alphaPct: num("slide-fmt-refl-alpha", 50), sizePct: num("slide-fmt-refl-size", 40), distPt: num("slide-fmt-refl-dist", 0) };
+      }
+      if (kit.checked("slide-fmt-glow")) {
+        sfx.glow = { color: hex("slide-fmt-glow-color", "FFC000"), radiusPt: num("slide-fmt-glow-radius", 8), alphaPct: num("slide-fmt-glow-alpha", 60) };
+      }
+      const se = num("slide-fmt-soft-edge", 0);
+      if (se > 0) sfx.softEdgePt = se;
+      const bevel = kit.val("slide-fmt-bevel");
+      if (bevel) {
+        sfx.bevelPreset = bevel;
+        sfx.bevelPt = num("slide-fmt-bevel-pt", 6);
+      }
+      patch.shapeFx = Object.keys(sfx).length > 0 ? sfx : undefined;
       patch.rot = num("slide-fmt-rot", 0);
       patch.flipH = kit.checked("slide-fmt-flip-h");
       patch.flipV = kit.checked("slide-fmt-flip-v");
@@ -269,7 +296,7 @@
     }
 
     function bind() {
-      kit.bindColors(["slide-fmt-fill", "slide-fmt-grad-from", "slide-fmt-grad-to", "slide-fmt-line", "slide-fmt-shadow-color"]);
+      kit.bindColors(["slide-fmt-fill", "slide-fmt-grad-from", "slide-fmt-grad-to", "slide-fmt-line", "slide-fmt-shadow-color", "slide-fmt-glow-color"]);
       document.getElementById("slide-fmt-fill-mode")?.addEventListener("change", syncFillRows);
       document.getElementById("btn-slide-fmt-fill-pic")?.addEventListener("click", () => {
         document.getElementById("slide-fmt-fill-pic")?.click();

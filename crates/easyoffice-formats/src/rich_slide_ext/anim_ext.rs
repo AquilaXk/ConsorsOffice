@@ -46,8 +46,22 @@ impl AnimEffect {
     pub const fn is_emphasis(self) -> bool {
         matches!(
             self,
-            Self::Spin | Self::GrowShrink | Self::Pulse | Self::LineColor | Self::Teeter
+            Self::Spin
+                | Self::GrowShrink
+                | Self::Pulse
+                | Self::LineColor
+                | Self::Teeter
+                | Self::Transparency
+                | Self::FillColor
+                | Self::FontColor
+                | Self::Lighten
+                | Self::Darken
         )
+    }
+
+    /// True when the effect accepts a target RGB color (`색 윤곽선`, `채우기 색`, `글꼴 색`).
+    pub const fn has_color(self) -> bool {
+        matches!(self, Self::LineColor | Self::FillColor | Self::FontColor)
     }
 
     /// True when `option` is one the effect takes.

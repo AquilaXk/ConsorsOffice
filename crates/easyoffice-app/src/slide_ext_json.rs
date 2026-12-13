@@ -15,6 +15,9 @@ use easyoffice_formats::{
     MAX_SLIDE_ANIMS, MAX_SLIDE_GROUPS, MAX_SLIDE_TOTAL_IMAGE_BYTES,
 };
 
+#[path = "slide_fx_json.rs"]
+pub(crate) mod slide_fx_json;
+
 use crate::convert_structured::{as_array, as_object, field, invalid, opt_str, Budget, JsonObject};
 use crate::slide_action_json::{parse_action, write_action};
 use crate::slide_comments_json::{parse_comments, write_comments};
@@ -255,6 +258,10 @@ pub(crate) fn parse_element_fx(
     fx.shadow = field(obj, "shadow")
         .map(|v| parse_shadow(as_object(v, "shadow")?))
         .transpose()?;
+    fx.shape_fx = field(obj, "shapeFx")
+        .map(slide_fx_json::parse_shape_fx)
+        .transpose()?
+        .flatten();
     fx.para = field(obj, "para")
         .map(parse_para)
         .transpose()?
@@ -414,6 +421,10 @@ fn parse_groups(
                     .filter(|s| !s.trim().is_empty())
                     .ok_or_else(|| invalid("그룹에 'id'가 필요합니다."))?
                     .to_string(),
+                name: opt_str(o, "name")?
+                    .filter(|s| !s.trim().is_empty())
+                    .map(str::to_string),
+                hidden: flag(o, "hidden")?,
                 members: members
                     .iter()
                     .map(|m| {
@@ -471,6 +482,13 @@ fn parse_anims(
                         canonical_motion_path(raw)
                             .filter(|c| c == raw)
                             .ok_or_else(|| invalid("애니메이션 이동 경로가 올바르지 않거나 허용 범위를 벗어났습니다."))
+                    })
+                    .transpose()?,
+                color: opt_str(o, "color")?
+                    .filter(|s| !s.trim().is_empty())
+                    .map(|raw| {
+                        normalize_hex_color(raw)
+                            .ok_or_else(|| invalid(format!("애니메이션 'color'는 RRGGBB 색이어야 합니다: {raw}")))
                     })
                     .transpose()?,
                 trigger: opt_str(o, "trigger")?
@@ -622,6 +640,8 @@ pub(crate) fn parse_deck_settings(obj: &JsonObject) -> Result<DeckSettings, Easy
         master_defaults: parity::parse_master_defaults(obj)?,
         master_elements: Vec::new(),
         handout_footer: parity::parse_handout_footer(obj)?,
+        handout_master: slide_fx_json::parse_handout_master(obj)?,
+        notes_master: slide_fx_json::parse_notes_master(obj)?,
         // The show lists need the slide count, so the deck parser reads them (`slide_list_json.rs`).
         custom_shows: Vec::new(),
         sections: Vec::new(),
@@ -685,6 +705,8 @@ pub(crate) fn write_deck_settings(
         parity::write_master_defaults(out, md, push_str);
     }
     parity::write_handout_footer(out, &settings.handout_footer, push_str);
+    slide_fx_json::write_handout_master(out, &settings.handout_master);
+    slide_fx_json::write_notes_master(out, &settings.notes_master, push_str);
     crate::slide_list_json::write_show_lists(out, settings, push_str);
 }
 
@@ -751,6 +773,9 @@ pub(crate) fn write_element_fx(
         out.push_str(",\"angleDeg\":");
         push_f64(out, s.angle_deg);
         out.push('}');
+    }
+    if let Some(sfx) = &fx.shape_fx {
+        slide_fx_json::write_shape_fx(out, sfx);
     }
     if let Some(p) = &fx.para {
         write_para(out, p, push_str);
@@ -893,6 +918,13 @@ pub(crate) fn write_slide_ext(
         for (i, g) in ext.groups.iter().enumerate() {
             out.push_str(if i > 0 { ",{\"id\":" } else { "{\"id\":" });
             push_str(out, &g.id);
+            if let Some(name) = &g.name {
+                out.push_str(",\"name\":");
+                push_str(out, name);
+            }
+            if g.hidden {
+                out.push_str(",\"hidden\":true");
+            }
             out.push_str(",\"members\":[");
             for (j, m) in g.members.iter().enumerate() {
                 if j > 0 {
@@ -927,6 +959,9 @@ pub(crate) fn write_slide_ext(
             // The canonical path holds only digits, signs, dots, spaces and command letters: no escaping.
             if let Some(path) = &a.path {
                 let _ = write!(out, ",\"path\":\"{path}\"");
+            }
+            if let Some(color) = &a.color {
+                let _ = write!(out, ",\"color\":\"{color}\"");
             }
             if let Some(trigger) = &a.trigger {
                 out.push_str(",\"trigger\":");

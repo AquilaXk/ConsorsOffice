@@ -643,12 +643,19 @@ impl SlideShapeEmitter<'_> {
             pt_to_emu(b.w),
             pt_to_emu(b.h),
         );
+        let grp = self.ext.groups.iter().find(|g| g.id == *id);
+        let disp_name = grp.and_then(|g| g.name.as_deref()).unwrap_or(id);
+        let hidden = if grp.is_some_and(|g| g.hidden) {
+            " hidden=\"1\""
+        } else {
+            ""
+        };
         let _ = write!(
             self.xml,
-            "<p:grpSp><p:nvGrpSpPr><p:cNvPr id=\"{sid}\" name=\"{}\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>\
+            "<p:grpSp><p:nvGrpSpPr><p:cNvPr id=\"{sid}\" name=\"{}\"{hidden}/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>\
              <p:grpSpPr><a:xfrm><a:off x=\"{x}\" y=\"{y}\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/>\
              <a:chOff x=\"{x}\" y=\"{y}\"/><a:chExt cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm></p:grpSpPr>",
-            XmlSanitizer::escape(id)
+            XmlSanitizer::escape(disp_name)
         );
         for child in children {
             self.emit_node(child, elements);

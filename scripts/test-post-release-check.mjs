@@ -14,14 +14,18 @@ import {
   releaseFileNames,
 } from "./release-assets.mjs";
 import {
+  LEGACY_RELEASE_BRAND,
   MAX_PAYLOAD_BYTES,
   expectedManifestUrls,
   expectedReleaseAssetNames,
+  expectedReleaseFileNames,
   fetchGitHubAssetDigest,
   fetchGitHubAssetText,
   formatAssetSummaryMarkdown,
+  isLegacyBrandAllowedVersion,
   parseCliArgs,
   readResponseTextBounded,
+  resolveReleaseBrand,
   runPostReleaseCheckCli,
   selectSpotCheckAssets,
   signatureAssetNames,
@@ -961,4 +965,63 @@ test("post-release-check CLI escapes %, CR, and LF in ::error:: output", () => {
   );
   assert.equal(res.status, 1);
   assert.match(res.stderr, /^::error::invalid repository 'AquilaXk\/bad%25repo%0D%0A::warning::injected'\r?\n$/);
+});
+
+test("legacy EasyOffice-* brand resolution enforces <= v0.2.x boundary and passes full signature + spot-check verification", async () => {
+  assert.equal(isLegacyBrandAllowedVersion("0.2.3"), true);
+  assert.equal(isLegacyBrandAllowedVersion("0.2.99"), true);
+  assert.equal(isLegacyBrandAllowedVersion("0.1.0"), true);
+  assert.equal(isLegacyBrandAllowedVersion("0.3.0"), false);
+  assert.equal(isLegacyBrandAllowedVersion("0.3.0-rc.1"), false);
+  assert.equal(isLegacyBrandAllowedVersion("1.0.0"), false);
+  assert.equal(isLegacyBrandAllowedVersion("invalid"), false);
+
+  assert.throws(
+    () => resolveReleaseBrand("0.2.3", ["EasyOffice-macos-arm64.dmg", "ConsorsOffice-macos-x64.dmg"]),
+    /mixes ConsorsOffice-\* and EasyOffice-\*/,
+  );
+  assert.throws(
+    () => resolveReleaseBrand("0.3.0", ["EasyOffice-macos-arm64.dmg"]),
+    /requires ConsorsOffice-\*/,
+  );
+
+  const version = "0.2.3";
+  const brand = LEGACY_RELEASE_BRAND;
+  const names = expectedReleaseAssetNames(brand);
+  const release = {
+    tag_name: `v${version}`,
+    draft: false,
+    prerelease: false,
+    assets: names.map((name, idx) => ({
+      name,
+      state: "uploaded",
+      size: 1024 + idx,
+      url: `https://api.github.com/repos/AquilaXk/ConsorsOffice/releases/assets/${idx + 1}`,
+    })),
+  };
+  const sig = makeSig(version);
+  const urls = expectedManifestUrls(version, brand);
+  const platforms = Object.fromEntries(Object.entries(urls).map(([k, url]) => [k, { url, signature: sig }]));
+  const manifest = JSON.stringify({
+    version,
+    notes: `EasyOffice v${version}`,
+    pub_date: "2026-11-22T08:55:04.595Z",
+    platforms,
+  });
+  const bodies = new Map();
+  for (const asset of release.assets) {
+    if (asset.name === MANIFEST_FILE) bodies.set(asset.name, manifest);
+    else if (asset.name.endsWith(".sig")) bodies.set(asset.name, `${sig}\n`);
+    else if (asset.name !== SUMS_FILE) bodies.set(asset.name, Buffer.alloc(asset.size, 5));
+  }
+  const sums = `${expectedReleaseFileNames(brand)
+    .map((name) => `${crypto.createHash("sha256").update(bodies.get(name)).digest("hex")}  ${name}`)
+    .join("\n")}\n`;
+  bodies.set(SUMS_FILE, sums);
+
+  const { result } = await checkServed({ release, manifest, sums, sig, bodies, bodyOf: (n) => bodies.get(n) });
+  assert.equal(result.brand, "EasyOffice");
+  assert.equal(result.signatureCount, 7);
+  assert.equal(result.spotChecked.length, 2);
+  assert.ok(result.spotChecked.every((n) => n.startsWith("EasyOffice-")));
 });

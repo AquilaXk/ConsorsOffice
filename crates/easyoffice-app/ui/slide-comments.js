@@ -23,6 +23,14 @@
   // As the file engine's `clean_comment_author`: the cut at the limit is trimmed again, so the name is the same after another pass.
   const cleanAuthor = (raw) => [...String(raw ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim()].slice(0, MAX_AUTHOR_CHARS).join("").trimEnd();
 
+  const MAX_POS_PT = 10000;
+  const cleanPos = (v) => {
+    const n = Number(v);
+    return v !== null && v !== undefined && v !== "" && Number.isFinite(n) && n >= 0 && n <= MAX_POS_PT
+      ? Math.round(n * 8) / 8
+      : null;
+  };
+
   // The comments of a slide as a list the save and the engine take: one that is not well formed is left out, the list is cut at the limit.
   function normalize(raw) {
     const out = [];
@@ -31,7 +39,14 @@
       const author = cleanAuthor(c?.author);
       const text = typeof c?.text === "string" ? c.text.replace(CONTROLS, "") : "";
       if (!author || text.trim() === "" || utf8Bytes(text) > MAX_TEXT_BYTES) continue;
-      out.push({ author, text, date: typeof c.date === "string" && DATE_SHAPE.test(c.date) ? c.date : "" });
+      const item = { author, text, date: typeof c.date === "string" && DATE_SHAPE.test(c.date) ? c.date : "" };
+      const xPt = cleanPos(c?.xPt);
+      const yPt = cleanPos(c?.yPt);
+      if (xPt !== null && yPt !== null && (xPt > 0 || yPt > 0)) {
+        item.xPt = xPt;
+        item.yPt = yPt;
+      }
+      out.push(item);
     }
     return out;
   }
@@ -63,6 +78,53 @@
       document.querySelectorAll('[data-slide-act="comments-show"]').forEach((item) => item.setAttribute("aria-checked", String(isOpen())));
     }
 
+    function syncPosInputs() {
+      const xIn = $("slide-comment-x");
+      const yIn = $("slide-comment-y");
+      const has = Boolean(current);
+      if (xIn) {
+        xIn.disabled = !has;
+        xIn.value = has && Number.isFinite(current.xPt) ? String(current.xPt) : "";
+      }
+      if (yIn) {
+        yIn.disabled = !has;
+        yIn.value = has && Number.isFinite(current.yPt) ? String(current.yPt) : "";
+      }
+    }
+
+    function renderStagePins() {
+      const stage = document.querySelector("#pane-slide .slide-stage");
+      if (!stage) return;
+      stage.querySelector(":scope > .slide-comment-pins")?.remove();
+      const slide = deck[getActiveSlideIndex()];
+      const list = Array.isArray(slide?.comments) ? slide.comments : [];
+      if (list.length === 0) return;
+      const size = host.__EASYOFFICE_SLIDE_CANVAS_CODEC__?.stageSizeOf?.(slide.aspect || "16:9", slide.orientation || "landscape") || { w: 960, h: 540 };
+      const layer = document.createElement("div");
+      layer.className = "slide-comment-pins";
+      list.forEach((c, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "slide-comment-pin" + (c === current ? " active" : "");
+        btn.dataset.commentIdx = String(idx);
+        const x = Number.isFinite(c.xPt) ? c.xPt : 16 + idx * 20;
+        const y = Number.isFinite(c.yPt) ? c.yPt : 16;
+        btn.style.left = Math.min(96, Math.max(1, Math.round((x / size.w) * 10000) / 100)) + "%";
+        btn.style.top = Math.min(94, Math.max(1, Math.round((y / size.h) * 10000) / 100)) + "%";
+        btn.textContent = String(idx + 1);
+        btn.title = `${c.author}: ${c.text}`;
+        btn.setAttribute("aria-label", `메모 ${idx + 1}: ${c.author}`);
+        btn.addEventListener("click", (ev) => {
+          ev.stopPropagation?.();
+          current = c;
+          if (!isOpen()) toggleShow();
+          else refresh();
+        });
+        layer.appendChild(btn);
+      });
+      stage.appendChild(layer);
+    }
+
     function renderList() {
       const list = $("slide-comments-list");
       if (!list) return;
@@ -82,6 +144,7 @@
         li.addEventListener("click", () => {
           current = comment;
           renderList();
+          renderStagePins();
         });
         return li;
       });
@@ -92,28 +155,50 @@
         const btn = $(id);
         if (btn) btn.disabled = off;
       }
+      syncPosInputs();
       kit.note("slide-comments-status", all.length === 0 ? "메모가 없습니다" : `메모 ${all.length}개`);
     }
 
     function refresh() {
       if (isOpen()) renderList();
+      renderStagePins();
       syncMenu();
     }
 
-    // 새 메모: the text goes to the active slide as the last comment, which becomes the selected one.
-    function add(text) {
+    // 새 메모: the text goes to the active slide as the last comment, positioned near the selected element (or staggered top-left).
+    function add(text, pos) {
       const slide = deck[getActiveSlideIndex()];
       const clean = String(text ?? "").replace(CONTROLS, "").trim();
       if (!slide || clean === "") return false;
       if (utf8Bytes(clean) > MAX_TEXT_BYTES) return refuse(`메모는 ${MAX_TEXT_BYTES}바이트까지 쓸 수 있습니다`);
       if ((slide.comments || []).length >= MAX_SLIDE_COMMENTS || flat().length >= MAX_DECK_COMMENTS) return refuse("메모가 너무 많습니다");
       pushUndoSnapshot(false);
-      current = { author: DEFAULT_AUTHOR, text: clean, date: stamp(new Date()) };
+      const selEl = host.__EASYOFFICE_SLIDE_CANVAS__?.getSelectedElement?.();
+      const xPt = cleanPos(pos?.xPt) ?? (selEl ? cleanPos(selEl.x + selEl.w) : null) ?? (40 + (slide.comments || []).length * 24);
+      const yPt = cleanPos(pos?.yPt) ?? (selEl ? cleanPos(selEl.y) : null) ?? 40;
+      current = { author: DEFAULT_AUTHOR, text: clean, date: stamp(new Date()), xPt, yPt };
       slide.comments = [...(slide.comments || []), current];
       noteActivity();
       refresh();
       say("새 메모");
       return true;
+    }
+
+    function updatePosition() {
+      if (!current) return;
+      const xPt = cleanPos($("slide-comment-x")?.value);
+      const yPt = cleanPos($("slide-comment-y")?.value);
+      if (xPt === null || yPt === null) return;
+      pushUndoSnapshot(false);
+      if (xPt === 0 && yPt === 0) {
+        delete current.xPt;
+        delete current.yPt;
+      } else {
+        current.xPt = xPt;
+        current.yPt = yPt;
+      }
+      noteActivity();
+      renderStagePins();
     }
 
     function remove() {
@@ -148,8 +233,11 @@
       if (isOpen()) kit.closeDialog(DIALOG);
       else {
         renderList();
-        kit.openDialog(DIALOG);
+        const dlg = $(DIALOG);
+        if (dlg && typeof dlg.show === "function") dlg.show();
+        else kit.openDialog(DIALOG);
       }
+      renderStagePins();
       syncMenu();
     }
 
@@ -165,6 +253,8 @@
       for (const [id, fn] of [["btn-slide-comment-prev", () => step(-1)], ["btn-slide-comment-next", () => step(1)], ["btn-slide-comment-delete", remove]]) {
         $(id)?.addEventListener("click", fn);
       }
+      $("slide-comment-x")?.addEventListener("change", updatePosition);
+      $("slide-comment-y")?.addEventListener("change", updatePosition);
       $(DIALOG)?.addEventListener("close", syncMenu);
       $(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog(DIALOG)));
     }

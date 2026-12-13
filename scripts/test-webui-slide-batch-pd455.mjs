@@ -201,9 +201,12 @@ test("동작: in the show a click or the pointer coming over the object takes th
   h.sandbox.dispatchWindowKeydown({ key: "Escape" });
 });
 
-test("노트 마스터 opens the 메모 및 유인물 tab of the 머리글 및 바닥글 dialog", async () => {
+test("노트 마스터 opens the notes master editing view and its 머리글 및 바닥글 button opens the 메모 및 유인물 tab", async () => {
   const h = await openSlide();
   assert.equal(run(h, "notes-master"), true);
+  assert.equal($(h.document, "slide-master-view-panel").hidden, false);
+  assert.equal($(h.document, "slide-master-view-panel").dataset.masterMode, "notes");
+  h.userClick($(h.document, "btn-slide-master-view-hf"));
   const dlg = $(h.document, "slide-footer-dialog");
   assert.equal(dlg.open, true);
   assert.equal(h.document.querySelector('#slide-footer-dialog [data-sf-tab="handout"]').getAttribute("aria-selected"), "true");

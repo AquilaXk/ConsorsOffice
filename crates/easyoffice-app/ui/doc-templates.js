@@ -164,7 +164,12 @@
     try {
       const payload = await store.read(rawId);
       const bytes = base64ToBytes(payload.base64);
-      await api.openDocumentFromBytes(payload.fileName || (payload.name + "." + payload.format), bytes);
+      const opened = await api.openDocumentFromBytes(payload.fileName || (payload.name + "." + payload.format), bytes);
+      if (opened?.ok !== true) return false;
+      const bridge = host.__EASYOFFICE_DESKTOP_BRIDGE__;
+      if (bridge?.isAvailable?.() && typeof bridge.windowCommand === "function") {
+        await bridge.windowCommand("abandonTrackedOpen", {}).catch(() => null);
+      }
       if (fb) fb.textContent = "나의 템플릿 적용: " + payload.name;
       return true;
     } catch (err) {

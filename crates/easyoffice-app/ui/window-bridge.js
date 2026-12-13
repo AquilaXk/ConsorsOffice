@@ -483,9 +483,9 @@
       try {
         const outcome = await openBytes(pending.name, pending.bytes, { sourceBase64: pending.base64 });
         opened = outcome?.ok === true;
-        // A text-only open (the editor could not show an HWP-family file) rebuilt the document from its text, so
-        // a save of it must not replace the original: the shell lets go of the file and Save asks where to write.
-        tracked = opened && outcome.textOnly !== true;
+        // A text-only open (the editor could not show an HWP-family file) rebuilt the document from its text, and
+        // a template (`.dotx`/`.template`) opens as a new untitled copy: Save asks where to write, never overwrites.
+        tracked = opened && outcome.textOnly !== true && outcome.isTemplate !== true;
       } finally {
         if (!tracked && desktopAvailable()) await shell("abandonTrackedOpen", {}).catch(() => {});
       }

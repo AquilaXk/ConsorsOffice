@@ -58,7 +58,7 @@
     if (fromEntries.length === 0 || toEntries.length === 0) {
       return { ok: false, error: "이동할 쪽 본문이 없습니다" };
     }
-    if (fromEntries.some((item) => item.page !== item.endPage)) {
+    if (fromEntries.some((item) => item.page !== item.endPage) || toEntries.some((item) => item.page !== item.endPage)) {
       return { ok: false, error: "여러 쪽에 걸친 블록은 쪽 이동할 수 없습니다" };
     }
     const movedEls = fromEntries.map((item) => item.el);
@@ -68,8 +68,23 @@
       return { ok: false, error: "이동할 위치가 같습니다" };
     }
     const anchor = fromPage > toPage ? targetEls[0] : targetEls[targetEls.length - 1].nextSibling;
+    const fromFirst = movedEls[0];
+    const targetFirst = targetEls[0];
+    let nextAfterFrom = movedEls[movedEls.length - 1].nextSibling;
+    while (nextAfterFrom && !isMovableBodyBlock(editor, nextAfterFrom)) {
+      nextAfterFrom = nextAfterFrom.nextSibling;
+    }
     const move = () => {
+      const fromHadPageBreak = fromFirst.dataset?.eoBreak === "page";
+      const nextHadPageBreak = nextAfterFrom?.dataset?.eoBreak === "page";
       for (const el of movedEls) editor.insertBefore(el, anchor || null);
+      if (toPage === 1 && fromHadPageBreak) {
+        delete fromFirst.dataset.eoBreak;
+        if (!targetFirst.dataset?.eoBreak) targetFirst.dataset.eoBreak = "page";
+      } else if (fromPage === 1 && nextHadPageBreak) {
+        delete nextAfterFrom.dataset.eoBreak;
+        if (!fromFirst.dataset?.eoBreak) fromFirst.dataset.eoBreak = "page";
+      }
       return { changed: true };
     };
     if (typeof runs?.withUndo === "function") runs.withUndo(move);

@@ -139,6 +139,11 @@
     }
 
     function resolvePivotColumns(op, range) {
+      if (op.hasHeader === false) return null;
+      if (Array.isArray(op.filterFields) && op.filterFields.length > 0) return null;
+      if (Array.isArray(op.rowFields) && op.rowFields.length > 2) return null;
+      if (Array.isArray(op.colFields) && op.colFields.length > 2) return null;
+      if (Array.isArray(op.valueFields) && op.valueFields.length > 1) return null;
       const { refOf } = refs();
       const snap = store();
       const colCount = range.c2 - range.c1 + 1;
@@ -148,6 +153,7 @@
       }
       const findCol = (spec) => {
         if (spec === undefined || spec === null || spec === "") return null;
+        if (typeof spec === "object") return null;
         if (typeof spec === "number" && Number.isInteger(spec) && spec >= 0 && spec < colCount) return spec;
         const text = String(spec).trim();
         if (/^\d+$/.test(text)) {
@@ -157,15 +163,21 @@
         const idx = headers.findIndex((h) => h.toLowerCase() === text.toLowerCase());
         return idx >= 0 ? idx : null;
       };
-      const rowSpec = Array.isArray(op.rowFields) ? op.rowFields[0] : (op.rowField ?? 0);
+      const rowSpec = Array.isArray(op.rowFields) ? (op.rowFields[0] ?? 0) : (op.rowField ?? 0);
+      const row2Spec = Array.isArray(op.rowFields) && op.rowFields.length > 1 ? op.rowFields[1] : null;
       const colSpec = Array.isArray(op.colFields) ? op.colFields[0] : op.colField;
-      const valSpec = Array.isArray(op.valueFields) ? op.valueFields[0] : (op.valueField ?? (colCount > 1 ? 1 : 0));
+      const col2Spec = Array.isArray(op.colFields) && op.colFields.length > 1 ? op.colFields[1] : null;
+      const valSpec = Array.isArray(op.valueFields) ? op.valueFields[0] : (op.valueField ?? (colCount - 1));
       const rowIdx = findCol(rowSpec);
+      const row2Idx = row2Spec !== null && row2Spec !== undefined && row2Spec !== "" ? findCol(row2Spec) : null;
       const colIdx = colSpec !== undefined && colSpec !== null && colSpec !== "" ? findCol(colSpec) : null;
+      const col2Idx = col2Spec !== null && col2Spec !== undefined && col2Spec !== "" ? findCol(col2Spec) : null;
       const valIdx = findCol(valSpec);
       if (rowIdx === null || valIdx === null) return null;
+      if (row2Spec !== null && row2Spec !== undefined && row2Spec !== "" && row2Idx === null) return null;
       if (colSpec !== undefined && colSpec !== null && colSpec !== "" && colIdx === null) return null;
-      return { rowIdx, colIdx, valIdx };
+      if (col2Spec !== null && col2Spec !== undefined && col2Spec !== "" && col2Idx === null) return null;
+      return { rowIdx, row2Idx, colIdx, col2Idx, valIdx };
     }
 
     function pivotSupport(op) {
@@ -571,7 +583,9 @@
         { act: "setValue", label: "데이터 범위", mark: false, find: () => document.getElementById("sheet-pivot-range"), value: rangeLabel },
         { act: "setValue", label: "첫 행은 머리글", mark: false, find: () => document.getElementById("sheet-pivot-header"), checked: true },
         { act: "setValue", label: "행 필드", mark: false, find: () => document.getElementById("sheet-pivot-row-select"), value: String(cols.rowIdx) },
+        { act: "setValue", label: "행 필드 2", mark: false, find: () => document.getElementById("sheet-pivot-row2-select"), value: cols.row2Idx !== null ? String(cols.row2Idx) : "" },
         { act: "setValue", label: "열 필드", mark: false, find: () => document.getElementById("sheet-pivot-col-select"), value: cols.colIdx !== null ? String(cols.colIdx) : "" },
+        { act: "setValue", label: "열 필드 2", mark: false, find: () => document.getElementById("sheet-pivot-col2-select"), value: cols.col2Idx !== null ? String(cols.col2Idx) : "" },
         { act: "setValue", label: "값 필드", mark: false, find: () => document.getElementById("sheet-pivot-value-select"), value: String(cols.valIdx) },
         { act: "setValue", label: "집계 함수", mark: false, find: () => document.getElementById("sheet-pivot-agg-select"), value: agg },
         {
@@ -640,8 +654,8 @@
         const headerCoord = refOf(range.r1, targetCol);
         const headerEl = cellEl(headerCoord);
         steps.push(
-          { act: "click", label: `${headerCoord} 필터 열 선택`, find: headerEl, expect: () => document.activeElement === headerEl() },
-          { act: "key", key: "ArrowDown", mods: { altKey: true }, label: "필터 메뉴 열기", mark: false, expect: () => document.getElementById("sheet-filter-panel")?.hidden === false },
+          { act: "click", label: `${headerCoord} 필터 열 선택`, find: headerEl, hint: [0.2, 0.5], expect: () => document.activeElement === headerEl() },
+          { act: "key", key: "ArrowDown", mods: { alt: true }, label: "필터 메뉴 열기", mark: false, expect: () => document.getElementById("sheet-filter-panel")?.hidden === false },
           { act: "click", label: "조건 필터", mark: false, find: () => document.querySelector('#sheet-filter-panel [data-filter-act="custom"]'), expect: () => document.getElementById("sheet-filter-dialog")?.open === true },
           { act: "setValue", label: "필터 조건 (포함)", mark: false, find: () => document.getElementById("sheet-filter-op1"), value: "contains" },
           { act: "setValue", label: "필터 값", mark: false, find: () => document.getElementById("sheet-filter-text1"), value: query },

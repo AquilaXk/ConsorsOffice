@@ -219,7 +219,7 @@ test("페이지 썸네일 reorders pages in one undo step, refuses multi-page sp
   await flushAsyncTurns(16);
   assert.deepEqual([...h.editor.children].map((n) => n.textContent), ["첫째 쪽", "둘째 쪽", "셋째 쪽"]);
 
-  // Fail-closed refusal when a block on the moved page spans multiple pages.
+  // Fail-closed refusal when a block on the moved page or destination page spans multiple pages.
   const [live1, live2, live3] = [...h.editor.children];
   currentEntries = [
     { el: live1, page: 1, endPage: 2 },
@@ -230,4 +230,65 @@ test("페이지 썸네일 reorders pages in one undo step, refuses multi-page sp
   assert.equal(refused.ok, false);
   assert.match(refused.error, /여러 쪽에 걸친/);
   assert.deepEqual([...h.editor.children].map((n) => n.textContent), ["첫째 쪽", "둘째 쪽", "셋째 쪽"]);
+  const refusedDest = thumbsApi.reorderPageBlocks(h.editor, h.host.__EASYOFFICE_DOC_PAGES__, h.host.__EASYOFFICE_DOC_RUNS_CONTROLLER__, 3, 1);
+  assert.equal(refusedDest.ok, false);
+  assert.match(refusedDest.error, /여러 쪽에 걸친/);
+});
+
+test("PD-477 regression: page reorder preserves explicit page breaks across page 1 boundary, and multiple section TOCs keep distinct anchors", async () => {
+  const h = await openPages();
+  const a = h.document.createElement("p");
+  a.textContent = "1쪽";
+  const b = h.document.createElement("p");
+  b.textContent = "2쪽";
+  b.dataset.eoBreak = "page";
+  const c = h.document.createElement("p");
+  c.textContent = "3쪽";
+  c.dataset.eoBreak = "page";
+  h.editor.replaceChildren(a, b, c);
+  const layout = {
+    blockPages: () => [...h.editor.children].map((el, i) => ({ el, page: i + 1, endPage: i + 1 })),
+    layoutNow: () => {},
+  };
+  const thumbsApi = h.host.__EASYOFFICE_PAGES_THUMBS__;
+  const runs = h.host.__EASYOFFICE_DOC_RUNS_CONTROLLER__;
+
+  // Move page 2 to page 1: page 2 drops leading page break, old page 1 gains page break.
+  assert.equal(thumbsApi.reorderPageBlocks(h.editor, layout, runs, 2, 1).ok, true);
+  assert.deepEqual([...h.editor.children].map((el) => [el.textContent, el.dataset.eoBreak || ""]), [
+    ["2쪽", ""],
+    ["1쪽", "page"],
+    ["3쪽", "page"],
+  ]);
+
+  // Move page 1 ("2쪽") to page 3: old page 2 ("1쪽") becomes page 1 (no break), moved "2쪽" gains page break.
+  assert.equal(thumbsApi.reorderPageBlocks(h.editor, layout, runs, 1, 3).ok, true);
+  assert.deepEqual([...h.editor.children].map((el) => [el.textContent, el.dataset.eoBreak || ""]), [
+    ["1쪽", ""],
+    ["3쪽", "page"],
+    ["2쪽", "page"],
+  ]);
+
+  // Section TOC includes a heading carrying `data-eo-section-break`, and two section TOCs keep non-colliding IDs.
+  const s1h = h.document.createElement("h1");
+  s1h.textContent = "1구역 끝 제목";
+  s1h.dataset.eoSectionBreak = "nextPage";
+  const s2h = h.document.createElement("h1");
+  s2h.textContent = "2구역 제목";
+  const s2p = h.document.createElement("p");
+  s2p.textContent = "2구역 본문";
+  h.editor.replaceChildren(s1h, s2h, s2p);
+
+  const tocApi = h.host.__EASYOFFICE_DOC_TOC__;
+  const r1 = tocApi.applyToc(h.editor, 3, rangeOf(s1h.firstChild, 0, s1h.firstChild, 0), { scope: "section", replaceExisting: false });
+  assert.equal(r1.changed, true);
+  assert.equal(r1.count, 1, "heading carrying data-eo-section-break belongs to its own section");
+  const s1Id = s1h.id;
+  assert.match(s1Id, /^eo-h-\d+$/);
+
+  const r2 = tocApi.applyToc(h.editor, 3, rangeOf(s2p.firstChild, 0, s2p.firstChild, 0), { scope: "section", replaceExisting: false });
+  assert.equal(r2.changed, true);
+  assert.equal(r2.count, 1);
+  assert.equal(s1h.id, s1Id, "inserting section 2 TOC must not wipe section 1 heading anchor");
+  assert.notEqual(s2h.id, s1Id, "section 2 heading gets a distinct anchor ID");
 });

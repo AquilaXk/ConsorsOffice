@@ -217,4 +217,23 @@ export const pagesPd453Steps = [
     assert.equal(during.count, 0, "no redraw while the keys come");
     assert.equal(after.count, 1, "one redraw after the typing stopped");
   }],
+
+  ["Pages 페이지 썸네일 Alt+ArrowUp reorder keeps 3 pages across explicit page breaks (PD-477)", async (page) => {
+    await asPagesWindow(page);
+    await fill(page, ["첫째 쪽", "둘째 쪽", "셋째 쪽"]);
+    await page.evaluate(() => window.__EASYOFFICE_DOC_PAGES__.layoutNow());
+    await menu(page, "view-page-thumbnails");
+    await page.waitForFunction(() => document.querySelectorAll("#pages-thumbs-list .pages-thumb").length === 3);
+    await page.focus("#pages-thumbs-list .pages-thumb:nth-child(2)");
+    await page.keyboard.press("Alt+ArrowUp");
+    await page.waitForFunction(() => [...document.querySelectorAll("#doc-editor > p")].map((p) => p.textContent).join("|") === "둘째 쪽|첫째 쪽|셋째 쪽");
+    await page.waitForFunction(() => document.querySelectorAll("#pages-thumbs-list .pages-thumb").length === 3);
+    const after = await page.evaluate(() => ({
+      pages: window.__EASYOFFICE_DOC_PAGES__.pageCount(),
+      blocks: [...document.querySelectorAll("#doc-editor > p")].map((p) => [p.textContent, p.dataset.eoBreak || ""]),
+    }));
+    assert.equal(after.pages, 3, "explicit page breaks transfer so 3 pages stay 3 pages");
+    assert.deepEqual(after.blocks, [["둘째 쪽", ""], ["첫째 쪽", "page"], ["셋째 쪽", "page"]]);
+    await page.click("#btn-pages-thumbs-close");
+  }],
 ];

@@ -824,7 +824,7 @@
       const pdfEditOpts = res.decryptedPdfBase64 ? { ...(options || {}), decryptedPdfBase64: res.decryptedPdfBase64 } : options;
       const pdfNote = res.module === "PDF" && deps.pdfEdit ? await deps.pdfEdit.open(name, data, pdfEditOpts) : "";
       setFeedback(describe(res, name) + pdfNote);
-      return { ok: true, module: res.module, format: res.format, warnings: res.warnings || [], title: name };
+      return { ok: true, module: res.module, format: res.format, isTemplate: res.isTemplate === true, warnings: res.warnings || [], title: name };
     }
 
     async function readFileBytes(file, hwpRoute) {

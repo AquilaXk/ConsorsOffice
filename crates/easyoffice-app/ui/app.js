@@ -228,6 +228,7 @@
     activateHwp: () => ribbonHistory.activatePane("HWP"),
     deliverSavedFile: (base64, name, ext, options) => workspacePanels.deliverSavedFile(base64, name, ext, options),
     canRewriteSavedFile: () => desktopBridge.isAvailable(),
+    abandonTrackedOpen: () => (desktopBridge.isAvailable() ? desktopBridge.windowCommand("abandonTrackedOpen", {}) : Promise.resolve()),
     resolveBaseName: () => workspacePanels.resolveSaveFileBase("HWP"),
     pdfExport: desktopBridge.isAvailable() ? desktopBridge.pdfExport : null,
     getDocumentId: () => windowBridge.launch.windowId,

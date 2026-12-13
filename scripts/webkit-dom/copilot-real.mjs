@@ -371,6 +371,45 @@ export const copilotRealSheetSteps = [
     await undoLast(page);
     await page.waitForFunction(() => !document.querySelector('#pane-sheet td[data-cell="A1"]')?.textContent, undefined, TICK);
   }],
+
+  ["SHEET: the pointer actuates conditional formatting, filter (Alt+Down), clear filter, and pivot table dialogs without fallback (PD-477)", async (page) => {
+    const seed = { op: "sheet.write", cells: [{ coord: "A1", raw: "지역" }, { coord: "B1", raw: "품목" }, { coord: "C1", raw: "금액" }, { coord: "A2", raw: "서울" }, { coord: "B2", raw: "사과" }, { coord: "C2", raw: "100" }, { coord: "A3", raw: "부산" }, { coord: "B3", raw: "배" }, { coord: "C3", raw: "250" }] };
+    const cf = { op: "sheet.cond_format", range: "C2:C3", preset: "greaterThan", value1: "150", fill: "#ffc7ce", color: "#9c0006" };
+    const flt = { op: "sheet.sort_filter", action: "filter", range: "A1:C3", colOffset: 1, query: "사과" };
+    const clr = { op: "sheet.sort_filter", action: "clear_filter", range: "A1:C3" };
+    const pv = { op: "sheet.pivot", sourceRange: "A1:C3", rowFields: ["지역", "품목"], agg: "sum" };
+    await askCopilot(page, "표를 채워 주세요", [[seed], [cf], [flt], [clr], [pv]]);
+    await acceptChange(page);
+    await finishPlay(page);
+    if (await page.$(KEEP)) await page.click(KEEP);
+
+    await askCopilot(page, "150 초과 조건부 서식");
+    await acceptChange(page);
+    await finishPlay(page);
+    assert.equal((await why(page))?.failure, null, "CF dialog pointer must succeed: " + JSON.stringify(await why(page)));
+    assert.equal(await page.evaluate(() => window.__EASYOFFICE_SHEET_RULES__?.get?.("Sheet1")?.cf?.length || 0), 1);
+    if (await page.$(KEEP)) await page.click(KEEP);
+
+    await askCopilot(page, "사과 필터");
+    await acceptChange(page);
+    await finishPlay(page);
+    assert.equal((await why(page))?.failure, null, "Filter Alt+Down dialog pointer must succeed: " + JSON.stringify(await why(page)));
+    assert.equal(await page.evaluate(() => window.__EASYOFFICE_SHEET_LAYOUT__?.filterOf?.("Sheet1")?.columns?.length || 0), 1);
+    if (await page.$(KEEP)) await page.click(KEEP);
+
+    await askCopilot(page, "필터 해제");
+    await acceptChange(page);
+    await finishPlay(page);
+    assert.equal((await why(page))?.failure, null, "Clear filter pointer must succeed: " + JSON.stringify(await why(page)));
+    assert.equal(await page.evaluate(() => window.__EASYOFFICE_SHEET_LAYOUT__?.filterOf?.("Sheet1")), null);
+    if (await page.$(KEEP)) await page.click(KEEP);
+
+    await askCopilot(page, "피벗 만들기");
+    await acceptChange(page);
+    await finishPlay(page);
+    assert.equal((await why(page))?.failure, null, "Pivot dialog pointer must succeed: " + JSON.stringify(await why(page)));
+    assert.deepEqual(await page.evaluate(() => window.__EASYOFFICE_SHEET_LAYOUT__?.pivotsOf?.("피벗1")?.[0]?.rowFields), [0, 1]);
+  }],
 ];
 // The objects of the slide as the stage shows them (position and size in stage units of a 960 x 540 stage) and the zones' text.
 const slideState = (page) => page.evaluate(() => {

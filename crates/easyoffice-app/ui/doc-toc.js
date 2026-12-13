@@ -68,18 +68,19 @@
       let end = children.length;
       for (let i = idx; i < children.length; i += 1) {
         if (children[i]?.dataset?.eoSectionBreak) {
-          end = i;
+          end = i + 1;
           break;
         }
       }
       return children.slice(start, end);
     }
-    // "next" (다음 항목으로 이동): headings after the anchor up to the next section break or next same-or-higher TOC anchor.
+    // "next" (다음 항목으로 이동): headings from the anchor up to the end of the current section or next TOC.
     const out = [];
     for (let i = idx; i < children.length; i += 1) {
       const child = children[i];
-      if (i > idx && (child?.dataset?.eoSectionBreak || child?.matches?.(TOC_SELECTOR))) break;
+      if (i > idx && child?.matches?.(TOC_SELECTOR)) break;
       out.push(child);
+      if (child?.dataset?.eoSectionBreak) break;
     }
     return out;
   }
@@ -108,13 +109,42 @@
     return found.length === 0 ? { error: MSG_NO_HEADINGS } : { headings: found };
   }
 
-  // Gives the shown headings their link targets; ids of headings that dropped out of the range go.
-  function assignHeadingIds(root, headings) {
+  // Gives the shown headings their link targets; whole-document TOCs renumber cleanly while
+  // partial-scope TOCs (`section` / `next`) preserve existing anchors of other sections so multiple
+  // section TOCs never clobber each other's `#eo-h-*` links.
+  function assignHeadingIds(root, headings, scope = "document") {
+    if (scope === "document") {
+      root.querySelectorAll(HEADING_SELECTOR).forEach((el) => {
+        if (HEADING_ID_RE.test(el.id)) el.removeAttribute("id");
+      });
+      headings.forEach((h, index) => {
+        h.id = HEADING_ID_PREFIX + (index + 1);
+        h.el.setAttribute("id", h.id);
+      });
+      return;
+    }
+    const used = new Set();
+    let maxNum = 0;
     root.querySelectorAll(HEADING_SELECTOR).forEach((el) => {
-      if (HEADING_ID_RE.test(el.id)) el.removeAttribute("id");
+      if (HEADING_ID_RE.test(el.id)) {
+        used.add(el.id);
+        const n = Number(el.id.slice(HEADING_ID_PREFIX.length));
+        if (n > maxNum) maxNum = n;
+      }
     });
-    headings.forEach((h, index) => {
-      h.id = HEADING_ID_PREFIX + (index + 1);
+    const claimed = new Set();
+    headings.forEach((h) => {
+      if (HEADING_ID_RE.test(h.el.id) && !claimed.has(h.el.id)) {
+        h.id = h.el.id;
+        claimed.add(h.id);
+        return;
+      }
+      do {
+        maxNum += 1;
+      } while (used.has(HEADING_ID_PREFIX + maxNum));
+      h.id = HEADING_ID_PREFIX + maxNum;
+      used.add(h.id);
+      claimed.add(h.id);
       h.el.setAttribute("id", h.id);
     });
   }
@@ -241,7 +271,7 @@
     const anchor = old || topBlockOf(root, range?.startContainer ?? null) || root.firstChild;
     const collected = collectHeadings(root, shown, options.scope, anchor, options.includeLevels);
     if (collected.error) return { changed: false, error: collected.error };
-    assignHeadingIds(root, collected.headings);
+    assignHeadingIds(root, collected.headings, options.scope);
     const title = old ? titleOf(old) : (options.scope === "section" ? "섹션 목차" : DEFAULT_TITLE);
     const toc = buildToc(root.ownerDocument, collected.headings, title, shown, {
       ...options,

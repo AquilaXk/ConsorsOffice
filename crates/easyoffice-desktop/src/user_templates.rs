@@ -237,6 +237,23 @@ fn encode_base64(bytes: &[u8]) -> String {
     out
 }
 
+fn live_entries(dir: &Path, entries: Vec<UserTemplateMeta>) -> Vec<UserTemplateMeta> {
+    let mut live = Vec::with_capacity(entries.len());
+    for entry in entries {
+        let file_target = dir.join(format!("{}.{}", entry.id, entry.format));
+        if let Ok(meta) = fs::symlink_metadata(&file_target) {
+            if meta.is_file()
+                && !meta.file_type().is_symlink()
+                && meta.len() > 0
+                && meta.len() <= MAX_USER_TEMPLATE_BYTES as u64
+            {
+                live.push(entry);
+            }
+        }
+    }
+    live
+}
+
 /// Core save operation (testable without a Tauri runtime).
 pub fn save_in_dir(
     base_data_dir: &Path,
@@ -267,7 +284,7 @@ pub fn save_in_dir(
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     let dir = ensure_store_dir(base_data_dir)?;
-    let mut entries = load_index(&dir)?;
+    let mut entries = live_entries(&dir, load_index(&dir)?);
     let id = template_id(format, &name);
 
     let existing_pos = entries.iter().position(|e| e.id == id);
@@ -303,11 +320,17 @@ pub fn save_in_dir(
         bytes: bytes.len(),
         updated_at: now_unix_ms(),
     };
+    let is_new = existing_pos.is_none();
     if let Some(pos) = existing_pos {
         entries.remove(pos);
     }
     entries.insert(0, entry.clone());
-    save_index(&dir, &entries)?;
+    if let Err(err) = save_index(&dir, &entries) {
+        if is_new {
+            let _ = fs::remove_file(&file_target);
+        }
+        return Err(err);
+    }
     Ok(entry)
 }
 
@@ -322,20 +345,7 @@ pub fn list_in_dir(base_data_dir: &Path) -> Result<Vec<UserTemplateMeta>, String
     }
     refuse_symlink(&dir)?;
     let entries = load_index(&dir)?;
-    let mut live = Vec::with_capacity(entries.len());
-    for entry in entries {
-        let file_target = dir.join(format!("{}.{}", entry.id, entry.format));
-        if let Ok(meta) = fs::symlink_metadata(&file_target) {
-            if meta.is_file()
-                && !meta.file_type().is_symlink()
-                && meta.len() > 0
-                && meta.len() <= MAX_USER_TEMPLATE_BYTES as u64
-            {
-                live.push(entry);
-            }
-        }
-    }
-    Ok(live)
+    Ok(live_entries(&dir, entries))
 }
 
 /// Core read operation by opaque ID.
@@ -562,6 +572,17 @@ mod tests {
         // Overwriting an existing template name succeeds even at the count ceiling.
         let updated = save_in_dir(dir.path(), "템플릿_0", "template", &b64).unwrap();
         assert_eq!(updated.name, "템플릿_0");
+        assert_eq!(list_in_dir(dir.path()).unwrap().len(), MAX_USER_TEMPLATES);
+
+        // Externally deleted backing file is pruned so saving a new template succeeds again.
+        fs::remove_file(
+            dir.path()
+                .join(STORE_DIR_NAME)
+                .join(format!("{}.template", updated.id)),
+        )
+        .unwrap();
+        let replacement = save_in_dir(dir.path(), "템플릿_대체", "template", &b64).unwrap();
+        assert_eq!(replacement.name, "템플릿_대체");
         assert_eq!(list_in_dir(dir.path()).unwrap().len(), MAX_USER_TEMPLATES);
     }
 

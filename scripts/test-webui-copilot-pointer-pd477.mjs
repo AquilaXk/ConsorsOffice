@@ -77,10 +77,17 @@ test("PD-477: sheet real planner actuates #sheet-pivot-dialog and falls back for
   const { planner } = await createSheetPlannerHarness(cells);
 
   assert.equal(planner.supports({ op: "sheet.pivot", sourceRange: "A1:C2", rowField: "부서", colField: "분기", valueField: "매출", agg: "sum" }), 3);
+  assert.equal(planner.supports({ op: "sheet.pivot", sourceRange: "A1:C2", rowFields: ["부서", "분기"], valueField: "매출", agg: "sum" }), 3);
+  assert.equal(planner.supports({ op: "sheet.pivot", sourceRange: "A1:C2", rowFields: ["부서", "분기", "매출"], valueField: "매출" }), 0, "over 2 rowFields falls back");
+  assert.equal(planner.supports({ op: "sheet.pivot", sourceRange: "A1:C2", rowField: "부서", hasHeader: false }), 0, "headerless pivot falls back");
   assert.equal(planner.supports({ op: "sheet.pivot", sourceRange: "A1:C2", rowField: "부서", valueField: "매출", destCell: "E1" }), 0, "explicit destCell uses internal path");
   assert.equal(planner.supports({ op: "sheet.pivot", sourceRange: "A1:C2", rowField: "부서", valueField: "매출", destSheet: "Summary" }), 0, "explicit destSheet uses internal path");
   assert.equal(planner.supports({ op: "sheet.pivot", sourceRange: "A1:C2", rowField: "없는열", valueField: "매출" }), 0, "unknown column falls back");
   assert.equal(planner.supports({ op: "sheet.pivot", sourceRange: "A1:C2", rowField: "부서", valueField: "매출", agg: "median" }), 0, "unsupported agg falls back");
+
+  // Default valueField matches executeSheetPivot / sheet-pivot-ui (last column index = 2).
+  const defaultValPlan = planner.plan({ op: "sheet.pivot", sourceRange: "A1:C2", rowField: "부서" });
+  assert.ok(defaultValPlan.steps.some((s) => s.label === "값 필드" && s.value === "2"));
 
   const plan = planner.plan({ op: "sheet.pivot", sourceRange: "A1:C2", rowField: "부서", colField: "분기", valueField: "매출", agg: "average" });
   assert.ok(plan);
@@ -105,10 +112,10 @@ test("PD-477: sheet real planner actuates filter toggle, custom filter dialog, a
   const togglePlan = planner.plan({ op: "sheet.sort_filter", action: "filter", range: "A1:C5" });
   assert.ok(togglePlan.steps.some((s) => s.label === "필터 설정"));
 
-  // Filter with query opens panel via Alt+ArrowDown and fills #sheet-filter-dialog.
+  // Filter with query opens panel via Alt+ArrowDown (`mods.alt === true`, matching copilot-actuator.js) and fills #sheet-filter-dialog.
   assert.equal(planner.supports({ op: "sheet.sort_filter", action: "filter", range: "A1:C5", colOffset: 1, query: "서울" }), 4);
   const queryPlan = planner.plan({ op: "sheet.sort_filter", action: "filter", range: "A1:C5", colOffset: 1, query: "서울" });
-  assert.ok(queryPlan.steps.some((s) => s.act === "key" && s.key === "ArrowDown" && s.mods?.altKey === true));
+  assert.ok(queryPlan.steps.some((s) => s.act === "key" && s.key === "ArrowDown" && s.mods?.alt === true));
   assert.ok(queryPlan.steps.some((s) => s.label === "조건 필터"));
   assert.ok(queryPlan.steps.some((s) => s.label === "필터 조건 (포함)" && s.value === "contains"));
   assert.ok(queryPlan.steps.some((s) => s.label === "필터 값" && s.value === "서울"));

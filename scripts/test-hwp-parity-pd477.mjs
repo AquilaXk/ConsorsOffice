@@ -183,6 +183,13 @@ test("hwp-session importPdfFromBytes validates PDF magic/bounds, converts pdf->h
     },
   };
   let tabTitle = "";
+  const confirmKinds = [];
+  let abandoned = 0;
+  let changeListener = null;
+  fakeHost.onChange = (fn) => {
+    changeListener = fn;
+    return () => {};
+  };
   const session = h.host.__EASYOFFICE_CREATE_HWP_SESSION__({
     document: h.document,
     hwpHost: fakeHost,
@@ -192,13 +199,21 @@ test("hwp-session importPdfFromBytes validates PDF magic/bounds, converts pdf->h
       return { convertedBase64: Buffer.from("PK\x03\x04fake-hwpx").toString("base64") };
     },
     getActiveModule: () => "HWP",
-    confirm: async () => true,
+    confirm: async (kind) => {
+      confirmKinds.push(kind);
+      return kind === "replace-unsaved-hwp";
+    },
+    abandonTrackedOpen: async () => { abandoned += 1; },
     activateHwp: async () => {},
     deliverSavedFile: async () => ({ ok: true, name: "x.hwpx" }),
     resolveBaseName: () => "x",
     getDocumentId: () => "w-hwp-pdf",
     setDocumentName: (n) => { tabTitle = n; },
   });
+
+  // Mark document dirty to verify official `replace-unsaved-hwp` confirm kind is used.
+  changeListener?.({ payload: { reason: "dirty_changed", dirty: true } });
+  assert.equal(session.isDirty(), true);
 
   // Hostile inputs fail closed without invoking IPC or loadFile.
   const emptyRes = await session.importPdfFromBytes("empty.pdf", new Uint8Array(0));
@@ -210,10 +225,12 @@ test("hwp-session importPdfFromBytes validates PDF magic/bounds, converts pdf->h
   assert.equal(ipcCalls.length, 0);
   assert.equal(loaded.length, 0);
 
-  // Valid PDF converts pdf -> hwpx and loads into the embedded editor.
+  // Valid PDF asks `replace-unsaved-hwp`, converts pdf -> hwpx, abandons old tracked path, and loads.
   const validPdf = new TextEncoder().encode("%PDF-1.4\n1 0 obj<<>>endobj\n%%EOF\n");
   const okRes = await session.importPdfFromBytes("안내문.pdf", validPdf);
   assert.equal(okRes.ok, true);
+  assert.deepEqual(confirmKinds, ["replace-unsaved-hwp"]);
+  assert.equal(abandoned, 1, "previously tracked HWPX path must be abandoned after PDF import");
   assert.equal(okRes.name, "안내문.hwpx");
   assert.equal(tabTitle, "안내문.hwpx");
   assert.equal(session.isDirty(), true);
@@ -222,4 +239,54 @@ test("hwp-session importPdfFromBytes validates PDF magic/bounds, converts pdf->h
   assert.equal(ipcCalls[0][1].sourceFormat, "pdf");
   assert.equal(ipcCalls[0][1].targetFormat, "hwpx");
   assert.deepEqual(loaded, [{ fileName: "안내문.hwpx", bytes: 13 }]);
+});
+
+test("hwp-session surfaces Save As %pat $F in-place rewrite failure instead of silently marking clean", async () => {
+  const h = await createWorkspaceHarness({ search: "?module=HWP&win=w-hwp-rw-fail" });
+  await flushAsyncTurns(6);
+  let notifyCount = 0;
+  let deliverCalls = 0;
+  const fakeHost = {
+    getStatus: () => "ready",
+    isEmbedActive: () => true,
+    getCapabilities: () => ["save-protection-v1", "verify-bytes-v1", "refresh-filename-fields-v1"],
+    onChange: () => () => {},
+    onStatus: () => () => {},
+    exportBytes: async () => new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 1, 2, 3, 4]),
+    call: async (method, params) => {
+      if (method === "getSaveProtection") return { passwordProtected: false, passwordSet: false };
+      if (method === "verifyBytes") return { ok: true, pageCount: 1, format: "hwp" };
+      if (method === "refreshFileNameFields") return { changed: params.fileName === "바뀐이름.hwp" ? 1 : 0 };
+      if (method === "notifySaved") {
+        notifyCount += 1;
+        return { ok: true, wasDirty: true };
+      }
+      return {};
+    },
+  };
+  const session = h.host.__EASYOFFICE_CREATE_HWP_SESSION__({
+    document: h.document,
+    hwpHost: fakeHost,
+    env: h.host,
+    invokeIpc: async () => ({}),
+    getActiveModule: () => "HWP",
+    confirm: async () => true,
+    activateHwp: async () => {},
+    deliverSavedFile: async (base64, _baseName, _ext, opts) => {
+      deliverCalls += 1;
+      if (opts?.inPlace) return { ok: false, error: "file locked" };
+      return { ok: true, name: "바뀐이름.hwp", bytes: base64.length };
+    },
+    canRewriteSavedFile: () => true,
+    resolveBaseName: () => "초안",
+    getDocumentId: () => "w-hwp-rw-fail",
+    setDocumentName: () => {},
+  });
+
+  const res = await session.saveAs("hwp");
+  assert.equal(res.ok, true);
+  assert.equal(deliverCalls, 2);
+  assert.match(res.message, /새 파일 이름 반영 재저장에 실패했습니다/);
+  assert.equal(notifyCount, 0, "must not mark clean when disk still has the old filename bytes");
+  assert.equal(session.isDirty(), true);
 });

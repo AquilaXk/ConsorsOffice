@@ -566,6 +566,7 @@
       current = { name: savedName, saveFormat: exported.format };
       // If Save As picked a different filename and the document has `%pat $F` file-name codes, refresh them now
       // and rewrite the tracked desktop file in place once so disk bytes carry the chosen filename (PD-477).
+      let rewriteFailed = false;
       if (savedName && savedName !== proposedName && editSeq === startSeq) {
         const changed = await refreshFileNameFields(savedName);
         if (changed > 0 && deps.canRewriteSavedFile?.() === true && typeof deps.deliverSavedFile === "function") {
@@ -574,13 +575,23 @@
             const b64 = host.__EASYOFFICE_SHEET_UTILS__.bytesToBase64(reExport.bytes, (s) => env.btoa(s));
             const thumb = withPassword ? null : await readThumbnailSvg();
             const rewriteOpts = thumb ? { inPlace: true, thumbnailSvg: thumb } : { inPlace: true };
-            await deps.deliverSavedFile(b64, savedStem, exported.format, rewriteOpts).catch(() => null);
-            exported = { ...exported, bytes: reExport.bytes };
+            const rw = await deps.deliverSavedFile(b64, savedStem, exported.format, rewriteOpts).catch(() => null);
+            if (rw?.ok === true) {
+              exported = { ...exported, bytes: reExport.bytes };
+            } else {
+              rewriteFailed = true;
+              tail += " · 새 파일 이름 반영 재저장에 실패했습니다";
+            }
+          } else {
+            rewriteFailed = true;
+            tail += " · 새 파일 이름 반영 재저장에 실패했습니다";
           }
         }
       }
       if (editSeq !== startSeq) {
         tail += " · 저장하는 동안 편집이 있어 수정됨 상태를 유지합니다";
+      } else if (rewriteFailed) {
+        setDirty(true);
       } else {
         try {
           await hwpHost.call("notifySaved", { fileName: savedName });
@@ -604,17 +615,27 @@
       try {
         const gate = await passwordGate(options, wanted);
         if (gate.failure) return gate.failure;
+        const prevName = current?.name || "";
         const proposedName = baseName((options.baseName || "문서") + "." + wanted);
-        await refreshFileNameFields(proposedName);
+        const refreshedBefore = await refreshFileNameFields(proposedName);
         const exported = await exportForSave(wanted, gate.withPassword);
-        if (!exported.bytes) return failure(exported.format, exported.error);
+        if (!exported.bytes) {
+          if (refreshedBefore > 0 && prevName && prevName !== proposedName) await refreshFileNameFields(prevName);
+          return failure(exported.format, exported.error);
+        }
         const base64 = host.__EASYOFFICE_SHEET_UTILS__.bytesToBase64(exported.bytes, (s) => env.btoa(s));
         // A file written with a password gets no preview picture: it would be the first page in plain text (HWP) or
         // break the package's recorded sizes (HWPX). The shell refuses to add one as well (PD-396).
         const thumbnailSvg = gate.withPassword ? null : await readThumbnailSvg();
         const delivery = await gate.deliver(base64, options.baseName, exported.format, thumbnailSvg ? { thumbnailSvg } : undefined);
-        if (delivery?.cancelled) return failure(exported.format, "", true);
-        if (!delivery?.ok) return failure(exported.format, delivery?.error || "파일 다운로드를 시작하지 못했습니다");
+        if (delivery?.cancelled) {
+          if (refreshedBefore > 0 && prevName && prevName !== proposedName) await refreshFileNameFields(prevName);
+          return failure(exported.format, "", true);
+        }
+        if (!delivery?.ok) {
+          if (refreshedBefore > 0 && prevName && prevName !== proposedName) await refreshFileNameFields(prevName);
+          return failure(exported.format, delivery?.error || "파일 다운로드를 시작하지 못했습니다");
+        }
         return await afterDelivery(delivery, exported, options.baseName, startSeq, gate.protectedDoc, proposedName, gate.withPassword);
       } catch (err) {
         return failure(wanted, describeError(err));
@@ -848,7 +869,7 @@
       }
       busy = true;
       try {
-        if (dirty && (await ask("discard-hwp-changes")) !== true) {
+        if (dirty && ((await ask("replace-unsaved-hwp")) !== true || discarded)) {
           feedback("PDF 가져오기를 취소했습니다");
           return { ok: false, cancelled: true };
         }
@@ -873,6 +894,8 @@
         if (editorErr) throw new Error(editorErr);
         const targetName = (name.replace(/\.pdf$/i, "") || "PDF_문서") + ".hwpx";
         await loadIntoEditor(targetName, hwpxBytes, "hwpx");
+        await store.remove(tabId).catch(() => null);
+        await Promise.resolve(deps.abandonTrackedOpen?.()).catch(() => null);
         setDirty(true);
         feedback("PDF 가져오기 완료: " + targetName);
         return { ok: true, name: targetName, bytes: hwpxBytes.length };

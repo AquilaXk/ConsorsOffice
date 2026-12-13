@@ -951,9 +951,14 @@ test("status bar view switchers (SHEET/DOC/SLIDE) and module-aligned 100% zoom s
   assert.equal(btnSlideNormal.getAttribute("aria-pressed"), "true");
   assert.equal(btnSlideRead.getAttribute("aria-pressed"), "false");
 
-  // 5. BOARD module aligns neutral mark to 25..400 (0.2000)
+  // 5. BOARD module aligns neutral mark to 25..400 (0.2000) and fit-width/fit-page use document-frame icons without altering Pages Document button
   document.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("BOARD");
   await flushAsyncTurns(4);
   assert.equal(slider.parentElement.style.getPropertyValue("--stb-zoom-neutral-ratio"), "0.2000");
+  const iconsApi = document.defaultView.__EASYOFFICE_ICONS__;
+  assert.ok(iconsApi.ICONS["fit-width"].length >= 4, "fit-width draws document frame with inner horizontal arrows");
+  assert.ok(iconsApi.ICONS["fit-page"].length >= 5, "fit-page draws viewport corner brackets around page frame");
+  const pagesDocIcon = document.querySelector('[data-pages-sidebar-toggle="document"] .tb-icon-svg');
+  assert.equal(pagesDocIcon?.dataset.icon, "file-doc", "Pages Document sidebar button keeps document icon separate from fit-page");
 });
 

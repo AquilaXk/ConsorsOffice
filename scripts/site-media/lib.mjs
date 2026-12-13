@@ -17,7 +17,10 @@ const MARKER = "eo-media-pointer";
 
 /** Draws a marker at the pointer; runs before the page's own scripts. */
 function pointerMarker(id) {
+  let hiddenAt = null;
   const place = (x, y, down) => {
+    if (hiddenAt && !down && Math.hypot(x - hiddenAt.x, y - hiddenAt.y) <= 2) return;
+    hiddenAt = null;
     let el = document.getElementById(id);
     if (!el) {
       el = document.createElement("div");
@@ -33,8 +36,14 @@ function pointerMarker(id) {
   };
   const hide = () => {
     const el = document.getElementById(id);
-    if (el) el.style.display = "none";
+    if (el) {
+      const x = Number.parseFloat(el.style.left);
+      const y = Number.parseFloat(el.style.top);
+      hiddenAt = Number.isFinite(x) && Number.isFinite(y) ? { x, y } : { x: -1, y: -1 };
+      el.style.display = "none";
+    }
   };
+  window.__eoHideMediaPointer = hide;
   window.addEventListener("mousemove", (e) => { if (e.isTrusted) place(e.clientX, e.clientY, e.buttons > 0); }, true);
   window.addEventListener("mousedown", (e) => { if (e.isTrusted) place(e.clientX, e.clientY, true); }, true);
   window.addEventListener("mouseup", (e) => { if (e.isTrusted) place(e.clientX, e.clientY, false); }, true);
@@ -46,6 +55,10 @@ function pointerMarker(id) {
 export async function hidePointer(page) {
   for (const frame of page.frames()) {
     await frame.evaluate((id) => {
+      if (typeof window.__eoHideMediaPointer === "function") {
+        window.__eoHideMediaPointer();
+        return;
+      }
       const el = document.getElementById(id);
       if (el) el.style.display = "none";
     }, MARKER).catch(() => {});

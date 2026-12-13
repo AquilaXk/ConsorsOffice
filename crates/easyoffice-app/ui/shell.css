@@ -198,7 +198,7 @@
 #doc-font-dialog #doc-font-kerning { margin: 0; accent-color: var(--color-primary); }
 #doc-font-dialog .doc-font-preview-body { padding-top: 0; }
 #doc-font-dialog .dialog-status-row:has(> :empty) { display: none; }
-/* Group frames of the dialog: the reference's `.cs-fieldset` (`char-shape-dialog.css` 34-46, MIT, see THIRD_PARTY_NOTICES.md), same values. */
+/* Group frames of the dialog: the reference's `.cs-fieldset` (`rhwp-studio/src/styles/char-shape-dialog.css` 44-56, MIT, see THIRD_PARTY_NOTICES.md), same values. */
 .tool-dialog .dialog-group { border: 1px solid var(--color-border); border-radius: var(--radius-sm); margin: var(--dialog-group-gap) 0; padding: var(--space-3) var(--space-4) var(--space-4); min-width: 0; }
 .tool-dialog .dialog-group legend { font-size: var(--font-size-sm); font-weight: bold; color: var(--color-text); padding: 0 var(--space-2); }
 /* Label, field, label, field: the rows of a group line up in four columns (Word's 간격 [표준] 값 [ ] pairs). */
@@ -243,18 +243,18 @@
 .tool-dialog .dialog-font-colors .custom-select-trigger { width: 100%; box-sizing: border-box; }
 /* A color button has the combo box's cells: the chip and the name, then the chevron cell (`.custom-select-arrow`). */
 #doc-font-dialog .dialog-font-colors .dialog-swatch { display: grid; grid-template-columns: auto minmax(0, 1fr) var(--chevron-size); column-gap: var(--picker-text-gap); width: 100%; box-sizing: border-box; padding: 0 var(--picker-padding-end) 0 var(--control-padding-x); }
-/* The check boxes: two columns, `.cs-checkbox-label` margin-right 16px (`char-shape-dialog.css` 117-127), rows `--dialog-row-gap` apart as `.dialog-row`. */
+/* The check boxes: two columns, `.cs-checkbox-label` margin-right 16px (`rhwp-studio/src/styles/char-shape-dialog.css` 127-137), rows `--dialog-row-gap` apart as `.dialog-row`. */
 #doc-font-dialog .dialog-effects { display: grid; grid-template-columns: 1fr 1fr; gap: var(--dialog-row-gap) var(--space-8); }
 /* The font dialog's footer: 기본값으로 설정 and 텍스트 효과 on the left, 확인 and 취소 on the right. */
 #doc-font-dialog .dialog-footer-split { display: flex; align-items: center; gap: var(--dialog-button-gap); }
 #doc-font-dialog .dialog-footer-gap { flex: 1; }
-/* 확인 and 취소 are the reference's 72px buttons (`.cs-right-col .dialog-btn`, `char-shape-dialog.css` 28-31). */
+/* 확인 and 취소 are the reference's 72px buttons (`.cs-right-col .dialog-btn`, `rhwp-studio/src/styles/char-shape-dialog.css` 38-41). */
 #doc-font-dialog .dialog-footer .dialog-btn { min-width: 72px; white-space: nowrap; }
 .tool-dialog .dialog-swatch-text { font-size: var(--font-size-sm); color: var(--color-text); min-width: 28px; text-align: left; }
 .tool-dialog .dialog-inline-row { display: flex; align-items: center; gap: var(--dialog-gap); margin-top: var(--dialog-row-gap); }
 .tool-dialog .dialog-label-left { text-align: left; white-space: nowrap; }
 .tool-dialog .dialog-key { text-decoration: underline; }
-/* The preview: a framed sample (the reference's `.cs-preview`, `char-shape-dialog.css` 86-92) and the line under it. */
+/* The preview: a framed sample (the reference's `.cs-preview`, `rhwp-studio/src/styles/char-shape-dialog.css` 96-106) and the line under it. */
 #doc-font-dialog .doc-font-sample { display: flex; align-items: center; justify-content: center; overflow: hidden; box-sizing: border-box; width: 100%; height: var(--dialog-preview-height); padding: 0 var(--space-6); border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text); }
 #doc-font-dialog #doc-font-sample-note { display: block; margin-top: var(--dialog-row-gap); min-height: var(--dialog-status-height); }
 .dialog-status-row { min-height: var(--dialog-status-height); line-height: var(--dialog-status-height); text-align: right; }

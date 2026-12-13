@@ -5,10 +5,9 @@
   // makes with 새 스타일… and changes with 수정…. A style of the user is a name with a look (font, size, bold, italic, underline,
   // color, alignment, indents, spacing). Applying it puts the look on the paragraphs as direct formatting and names the style
   // in `data-eo-style`; changing it puts the new look on every paragraph that names it. The definitions are the document's
-  // `eoWordMeta.styles` (`save-payload-doc-meta.js`), saved as `w:style` elements with `w:customStyle` (the paragraph style the
-  // DOCX writer library `docx` writes, `src/file/styles/style/paragraph-style.ts`) and read back from them. Reuse (구현 원칙
-  // 3단계): (1) no library does this on the editor's DOM; (2) the dialog kit, the undo wrapper, the run formatter
-  // (`doc-runs.js` `applyFormat`) and the paragraph writers (`doc-table-runs.js`) are used; (3) the list and the form are new.
+  // `eoWordMeta.styles` (`save-payload-doc-meta.js`), saved as OOXML `w:style` elements with `w:customStyle="1"`
+  // and read back from them. Uses the shared dialog kit, undo wrapper, run formatter (`doc-runs.js` `applyFormat`),
+  // and paragraph writers (`doc-table-runs.js`).
 
   const TWIPS_PER_MM = 1440 / 25.4;
   const TWIPS_PER_PX = 15;

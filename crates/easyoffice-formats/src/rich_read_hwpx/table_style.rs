@@ -1,8 +1,8 @@
 //! HWPX `Contents/header.xml` `<hh:borderFill>` parser (OWPML cell borders and fill brush).
 //!
 //! 참조 구현: `rhwp` (MIT, Copyright (c) 2025-2026 Edward Kim; see `THIRD_PARTY_NOTICES.md`),
-//! `src/parser/hwpx/header.rs` (`parse_border_fill` 1588-1740행, `parse_border_line_type`
-//! 2379-2406행) 및 `src/serializer/hwpx/header.rs` (`write_border_fill` 352-406행)의 요소·속성
+//! `src/parser/hwpx/header.rs` (`parse_border_fill` 1644-1938행, `parse_border_line_type`
+//! 2478-2505행) 및 `src/serializer/hwpx/header.rs` (`write_border_fill` 424-485행)의 요소·속성
 //! 규격을 스트리밍 파서와 Fail-Closed 상한([`MAX_HWPX_BORDER_FILLS`])으로 재작성.
 
 use std::borrow::Cow;

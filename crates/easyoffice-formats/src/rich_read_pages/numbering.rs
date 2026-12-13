@@ -1,8 +1,11 @@
+//! 참조 구현: iwork-rs (MIT, Copyright (c) 2026 Zebra Pig; see `THIRD_PARTY_NOTICES.md`), `FORMAT.md`
+//!
 //! Document-level note settings (`TP.SettingsArchive`: footnote or endnote kind, number format
 //! and restart rule) and the label text they produce, plus list number formats of list styles.
 //!
-//! 검증 필요: the field numbers and enum values are from public notes (independent MIT
-//! implementation); the fixtures carry the default settings only (footnotes, numeric, continuous).
+//! `BODY` and the default note settings (`30..33 = 0, 0, 0, 10`) are confirmed against real Pages
+//! IWA samples (`pages_schema.rs`, PD-477); non-default note settings and facing-pages values
+//! remain 검증 필요 (fixtures carry the default settings only: footnotes, numeric, continuous).
 
 use crate::pages_proto::Message;
 use crate::pages_schema::settings;

@@ -2,8 +2,9 @@
 //! shapes and text boxes, pictures and tables are imported page by page, top to bottom and left
 //! to right within a page; everything else is counted in the warnings.
 //!
-//! 검증 필요: the list layout (type 10010, page groups with drawable references) is from public
-//! notes; the fixtures only carry an empty list, so it is checked with synthetic packages.
+//! The list layout (type `10010`, page groups with drawable references) was confirmed against 7
+//! real Pages IWA samples (`pages_schema.rs`, PD-477); the in-repo fixtures carry an empty list,
+//! so unit tests also exercise populated lists with synthetic packages.
 
 use std::collections::HashSet;
 

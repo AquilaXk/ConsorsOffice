@@ -4,9 +4,9 @@
 //! (`hp:ctrl` -> `hp:footNote` / `hp:endNote`) for the HWPX rich reader (`PD-247`).
 //!
 //! 참조 구현: `rhwp` (MIT, Copyright (c) 2025-2026 Edward Kim; see `THIRD_PARTY_NOTICES.md`),
-//! `src/parser/hwpx/section.rs` (`parse_draw_text` 4464-4568행, `parse_shape_object` 4573-4690행,
-//! `parse_container` 4946-5050행, `parse_caption` 2692-2745행, `parse_ctrl_footnote`·`parse_ctrl_endnote`
-//! 5642-5778행, `parse_equation` 6835-6920행, `parse_note_pr_children` 1277-1545행).
+//! `src/parser/hwpx/section.rs` (`parse_draw_text` 4615-4719행, `parse_shape_object` 4724-5079행,
+//! `parse_container` 5102-5219행, `parse_caption` 2823-2880행, `parse_ctrl_footnote`·`parse_ctrl_endnote`
+//! 5815-5950행, `parse_equation` 6909-7054행, `parse_note_pr_children` 1375-1640행).
 
 use std::borrow::Cow;
 use std::collections::HashMap;

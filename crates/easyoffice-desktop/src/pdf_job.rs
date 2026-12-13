@@ -16,8 +16,9 @@
 //! THIRD_PARTY_NOTICES.md) picks the file first and opens it after the export too
 //! (`apps/studio-host/src/core/tauri-bridge.ts` 226-245, `apps/desktop/src-tauri/src/commands.rs`
 //! 440-482), but renders the whole document in one call and stages the HWP bytes through a
-//! temporary file; here the pages travel in batches and there is no staged copy. The OS "open" is
-//! the `open` crate the shell already uses for the release page, as in the reference app.
+//! temporary file; here the pages travel in batches and there is no staged copy. The OS "open"
+//! uses `system_open::open_target`, the direct OS launcher the shell uses for the release page and
+//! validated links (PD-475).
 
 use crate::pdf_export::{self, PdfAssembler};
 use crate::save_file::{split_file_name, write_document_bytes, SaveRequest};

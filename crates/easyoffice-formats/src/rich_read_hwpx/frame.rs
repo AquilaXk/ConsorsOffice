@@ -1,6 +1,11 @@
-//! Header and footer controls of a HWPX section (`hp:header` / `hp:footer` inside `hp:ctrl`): the first
-//! control of each kind that applies to both odd and even pages becomes the page frame, the others are
-//! reported.
+//! Header and footer controls (`hp:header` / `hp:footer`: `BOTH`/`ODD`/`EVEN` slots, extras
+//! reported), section page setup (`hp:secPr` / `hp:pagePr`), footnote/endnote property controls
+//! (`hp:footNotePr` / `hp:endNotePr`), and inline controls (`hp:bookmark`, `hp:fieldBegin` /
+//! `hp:fieldEnd`, `hp:colPr`, `hp:pageHiding`) of a HWPX section (`PD-247`).
+//!
+//! 참조 구현: `rhwp` (MIT, Copyright (c) 2025-2026 Edward Kim; see `THIRD_PARTY_NOTICES.md`),
+//! `src/parser/hwpx/section.rs` (`parse_page_pr` 465-497행, landscape `NARROWLY` 470-479행;
+//! `parse_note_pr_children` 1375-1640행).
 
 use std::borrow::Cow;
 
@@ -39,7 +44,7 @@ fn to_twips(hwpunit: u32) -> u32 {
 impl SectionWalker {
     /// The page setup of a section (`hp:secPr > hp:pagePr` and its `hp:margin`, events span `hp:secPr` to its
     /// end); the first section that gives a setup that fits its paper wins. The paper is stored upright and
-    /// swapped when the page is landscape (`NARROWLY`, `rhwp` `src/parser/hwpx/section.rs:450-458`).
+    /// swapped when the page is landscape (`NARROWLY`, `rhwp` `src/parser/hwpx/section.rs:470-479`).
     pub(super) fn on_section_properties(&mut self, events: &[XmlEvent<'_>]) {
         let first_setup = self.margins.is_none();
         let (mut paper, mut landscape) = (None, false);

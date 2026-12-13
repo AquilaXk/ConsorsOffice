@@ -6,10 +6,8 @@
   // (alignment, indents, spacing and line spacing: the inline style and the exact twips the editor keeps next to it).
   // The format painter takes the format at the start of the selection (or the caret) and applies it to the next selection
   // the pointer makes; Esc or a second use of the command drops it.
-  // Reuse (구현 원칙 3단계): (1) ProseMirror (MIT) copies marks and node attributes, but the editor has no schema, its
-  // formats are the `eo-run` spans of `doc-runs.js`, so none of its code fits; (2) the existing `applyFormat` patch (`null`
-  // clears) and `setStyle` do the character and style work; (3) only the paragraph look copy is new, and it is a plain read
-  // and write of the inline style and twips data the paragraph buttons already keep.
+  // Character and style changes reuse `doc-runs.js` (`applyFormat` with `null` to clear) and `setStyle`;
+  // paragraph formatting reads and writes the inline styles and twips dataset attributes already kept on blocks.
 
   const PARA_STYLE = ["textAlign", "paddingLeft", "paddingRight", "textIndent", "marginTop", "marginBottom", "lineHeight"];
   const PARA_DATA = ["eoAlign", "eoLeftTwips", "eoRightTwips", "eoFirstLineTwips", "eoLineSpacing", "eoLineKind", "eoLineTwips", "eoSpaceBeforeTwips", "eoSpaceAfterTwips"];

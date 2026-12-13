@@ -8264,3 +8264,14 @@
 - **Trade-offs** (a) 한글 `파일 ▸ PDF 가져오기…`는 EasyOffice 순수 Rust PDF→HWPX 변환을 경유해 텍스트·단락·표 중심으로 편집기에 적재되며 복잡한 PDF 벡터/도형 레이아웃은 근사된다. (b) 코파일럿 `sheet.pivot`은 `#sheet-pivot-dialog`가 새 피벗 시트를 생성하므로 호출자가 특정 `destSheet`/`destCell`을 지정한 경우 기존 내부 배치 경로로 폴백한다. (c) 한글 `다단 설정 나누기`의 이미 나누기가 있는 문단 거부와 `파일 이름 넣기`의 `경로 포함` 비활성(편집기 경로 비노출 경계)은 안전 정책상 유지한다.
 - **Verified by** `crates/easyoffice-formats/tests/pages_enhancements_pd477.rs`, `crates/easyoffice-desktop/src/user_templates.rs`(4개 단위 시험), `crates/easyoffice-desktop/src/native_menu/tests/pages.rs`, `scripts/test-webui-pages-parity-pd477.mjs`, `scripts/test-hwp-parity-pd477.mjs`(벤더 WASM HWP/HWPX 왕복 포함), `scripts/test-webui-copilot-pointer-pd477.mjs`, `scripts/verify-rhwp-core.mjs`, `scripts/verify-rhwp-upstream.mjs`, `scripts/checkout-rhwp.mjs`, `scripts/build-hwp-studio.mjs`, `scripts/check-repo-hygiene.mjs`, `scripts/webkit-dom/run.mjs`, `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, Semgrep.
 - **Revisit when** Pages `.pages` 바이너리 쓰기에 구역별 배경색 IWA 필드를 직접 직렬화할 수 있는 허용 라이선스 표본이 확보되거나, `#sheet-pivot-dialog`에 배치 대상 셀 지정 옵션이 추가될 때.
+
+## PD-479 — `TODO.md` 원격 추적 해제(로컬 전용 전환) 및 `README.md` 기능 완성도 링크 연결 (2026-12-13)
+- **Status** Implemented (QA 승인 2026-12-13).
+- **Context** 루트 `TODO.md`에는 개인 실기기 점검 런북, 로컬 환경 경로, 비공개 QA 설정 메모가 함께 적혀 있어 공개 GitHub 저장소에 추적할 경우 내부 운영 메모 노출과 병렬 브랜치 충돌 잡음을 일으킨다. 주요 오픈소스 저장소 다수안(공개 방향·현황은 문서·이슈·Discussions로 제공하고 내부 체크리스트는 로컬 관리)에 맞춰 `TODO.md`를 로컬 전용으로 전환한다.
+- **Decision**
+  1. GitHub 추적에서 루트 `TODO.md`를 제거하고 로컬 `.git/info/exclude`로 제외해 로컬 디스크에서만 작업 목록으로 유지한다.
+  2. `scripts/check-repo-hygiene.mjs`의 `FORBIDDEN_GIT_PATH_B64`에 `TODO.md`(`VE9ETy5tZA==`)를 추가해 향후 원격 저장소에 실수로 재추적되는 것을 CI·로컬 위생 가드에서 차단한다.
+  3. 외부 방문자가 기능 현황을 바로 확인할 수 있도록 `README.md`의 `## 문서` 목록에 `docs/office-parity.md` 링크를 추가하고, `docs/office-parity.md`의 갱신 규칙 문구를 로컬 작업 목록 기준으로 맞춘다.
+- **Trade-offs** 작업 목록은 로컬 체크아웃에서만 유지되며 원격 복제본에는 포함되지 않는다. 외부 제보·기능 요청은 기존 GitHub Issues 양식과 Discussions를 그대로 사용한다.
+- **Verified by** `node scripts/check-repo-hygiene.mjs`, `node --test scripts/test-sort-comparator-rule.mjs scripts/test-rhwp-upstream.mjs`, `node scripts/check-commit-messages.mjs`.
+- **Revisit when** 외부 기여자용 별도 공개 로드맵(`ROADMAP.md`)이 필요해질 때.

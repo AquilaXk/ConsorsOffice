@@ -333,13 +333,14 @@ const REQUIRED_TRACKED_CONTRACTS = [
 ];
 
 // Local-only filenames/directories that must NEVER be tracked by Git (Base64 encoded)
-// ["AGENTS.md", "CLAUDE.md", "GEMINI.md", "CURSOR.md", "COPILOT.md", ".agents/", ".claude/", ".codex/", ".gemini/", "docs/agent/"]
+// ["AGENTS.md", "CLAUDE.md", "GEMINI.md", "CURSOR.md", "COPILOT.md", "TODO.md", ".agents/", ".claude/", ".codex/", ".gemini/", "docs/agent/"]
 const FORBIDDEN_GIT_PATH_B64 = [
   "QUdFTlRTLm1k",
   "Q0xBVURFLm1k",
   "R0VNSU5JLm1k",
   "Q1VSU09SLm1k",
   "Q09QSUxPVC5tZA==",
+  "VE9ETy5tZA==",
   "LmFnZW50cy8=",
   "LmNsYXVkZS8=",
   "LmNvZGV4Lw==",

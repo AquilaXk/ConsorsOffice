@@ -204,6 +204,7 @@ cargo run -p easyoffice-app -- --self-test
 - [개발 문서](docs/DEVELOPMENT.md): 개발 환경, CI/CD, 패키지 빌드, 오픈소스 이식 절차
 - [아키텍처](docs/architecture.md): 크레이트 구성, 엔진·데스크톱 셸 경계
 - [제품 명세](docs/product-spec.md): 앱별 기능과 단축키
+- [기능 완성도](docs/office-parity.md): 앱별 공식 메뉴·기능 대조 현황
 - [포맷 지원](docs/format-support.md): 20종 포맷의 읽기·쓰기·보존 범위와 입력 상한
 - [성능](docs/performance.md): 벤치마크 측정 방법과 최적화 기록
 - [디자인 시스템](docs/design-system.md): WebUI 토큰과 창 크롬 규격

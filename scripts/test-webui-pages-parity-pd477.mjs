@@ -452,4 +452,77 @@ test("PD-478 review fixes: template file input abandons tracked open, multi-sect
   assert.equal(notCancelled, false, "Alt+ArrowUp must call preventDefault()");
   assert.deepEqual([...h.editor.children].map((n) => n.textContent), ["2쪽", "1쪽"]);
   assert.equal(h.document.activeElement?.dataset?.page, "1", "focus must move to the destination card (toPage=1) after refresh");
+
+  // 5. Reordering pages within section 2 (after a nextPage section break) preserves explicit page breaks across section boundary.
+  const sec1p = h.document.createElement("p");
+  sec1p.textContent = "1구역 1쪽";
+  sec1p.dataset.eoSectionBreak = "nextPage";
+  const sec2p1 = h.document.createElement("p");
+  sec2p1.textContent = "2구역 2쪽";
+  const sec2p2 = h.document.createElement("p");
+  sec2p2.textContent = "2구역 3쪽";
+  sec2p2.dataset.eoBreak = "page";
+  h.editor.replaceChildren(sec1p, sec2p1, sec2p2);
+  const thumbsApi = h.host.__EASYOFFICE_PAGES_THUMBS__;
+  const runs = h.host.__EASYOFFICE_DOC_RUNS_CONTROLLER__;
+  const secLayout = {
+    blockPages: () => [...h.editor.children].map((el, i) => ({ el, page: i + 1, endPage: i + 1 })),
+    layoutNow: () => {},
+  };
+  // Moving page 3 -> page 2 inside section 2 must drop eoBreak on the new section-2 start and add eoBreak="page" to the displaced page.
+  assert.equal(thumbsApi.reorderPageBlocks(h.editor, secLayout, runs, 3, 2).ok, true);
+  assert.deepEqual(
+    [...h.editor.children].map((el) => [el.textContent, el.dataset.eoBreak || ""]),
+    [
+      ["1구역 1쪽", ""],
+      ["2구역 3쪽", ""],
+      ["2구역 2쪽", "page"],
+    ],
+    "moving page 3 to page 2 inside section 2 must keep page 3 separated by eoBreak=page",
+  );
+  // Moving page 2 -> page 3 inside section 2 must also preserve page separation.
+  assert.equal(thumbsApi.reorderPageBlocks(h.editor, secLayout, runs, 2, 3).ok, true);
+  assert.deepEqual(
+    [...h.editor.children].map((el) => [el.textContent, el.dataset.eoBreak || ""]),
+    [
+      ["1구역 1쪽", ""],
+      ["2구역 2쪽", ""],
+      ["2구역 3쪽", "page"],
+    ],
+    "moving page 2 to page 3 inside section 2 must keep page 3 separated by eoBreak=page",
+  );
+
+  // 6. syncFormatTocPane updates formatTocOpts from an existing section TOC so #btn-pages-toc-insert honors synced scope/pages.
+  scopeSel.value = "document";
+  scopeSel.dispatchEvent({ type: "change" });
+  showPages.checked = true;
+  showPages.dispatchEvent({ type: "change" });
+  const hSec1 = h.document.createElement("h1");
+  hSec1.textContent = "1구역 제목";
+  const pBreak = h.document.createElement("p");
+  pBreak.textContent = "1구역 끝";
+  pBreak.dataset.eoSectionBreak = "nextPage";
+  const existingToc = h.document.createElement("nav");
+  existingToc.className = "eo-doc-toc";
+  existingToc.dataset.tocScope = "section";
+  existingToc.dataset.tocPages = "false";
+  const hSec2 = h.document.createElement("h1");
+  hSec2.textContent = "2구역 제목";
+  const pSec2 = h.document.createElement("p");
+  pSec2.textContent = "2구역 본문";
+  h.editor.replaceChildren(hSec1, pBreak, existingToc, hSec2, pSec2);
+  h.selection.removeAllRanges();
+  h.selection.addRange(rangeOf(pSec2.firstChild, 0, pSec2.firstChild, 0));
+  h.host.__EASYOFFICE_PAGES_TOC_SIDEBAR__.syncFormatTocPane(h.document);
+  assert.equal(byId(h, "pages-toc-scope").value, "section");
+  assert.equal(byId(h, "pages-toc-show-pages").checked, false);
+  // Remove the existing TOC and click insert: must insert with synced scope="section" and pages=false.
+  existingToc.remove();
+  byId(h, "btn-pages-toc-insert").dispatchEvent({ type: "click" });
+  await flushAsyncTurns(6);
+  const insertedToc = h.editor.querySelector("nav.eo-doc-toc");
+  assert.ok(insertedToc, "insert button must create a TOC");
+  const insertedOpts = h.host.__EASYOFFICE_DOC_TOC__.optionsOf(insertedToc);
+  assert.equal(insertedOpts.scope, "section", "insert button must honor synced section scope");
+  assert.equal(insertedOpts.pages, false, "insert button must honor synced pages=false option");
 });

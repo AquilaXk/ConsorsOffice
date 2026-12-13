@@ -571,12 +571,14 @@
       if (savedName && savedName !== proposedName && editSeq === startSeq) {
         const changed = await refreshFileNameFields(savedName);
         if (changed > 0 && deps.canRewriteSavedFile?.() === true && typeof deps.deliverSavedFile === "function") {
-          const reExport = await exportVerified(exported.format, withPassword).catch(() => null);
+          const reExport = await exportVerified(exported.format, withPassword)
+            .catch((err) => ({ error: describeError(err) }));
           if (reExport?.bytes) {
             const b64 = host.__EASYOFFICE_SHEET_UTILS__.bytesToBase64(reExport.bytes, (s) => env.btoa(s));
             const thumb = withPassword ? null : await readThumbnailSvg();
             const rewriteOpts = thumb ? { inPlace: true, thumbnailSvg: thumb } : { inPlace: true };
-            const rw = await deps.deliverSavedFile(b64, savedStem, exported.format, rewriteOpts).catch(() => null);
+            const rw = await deps.deliverSavedFile(b64, savedStem, exported.format, rewriteOpts)
+              .catch((err) => ({ ok: false, error: describeError(err) }));
             if (rw?.ok === true) {
               exported = { ...exported, bytes: reExport.bytes };
             } else {
@@ -585,7 +587,7 @@
             }
           } else {
             rewriteFailed = true;
-            rewriteError = "새 파일 이름 반영 재저장에 실패했습니다";
+            rewriteError = "새 파일 이름 반영 재저장에 실패했습니다" + (reExport?.error ? " (" + reExport.error + ")" : "");
           }
         }
       }

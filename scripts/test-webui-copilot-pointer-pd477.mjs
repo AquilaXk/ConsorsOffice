@@ -215,4 +215,25 @@ test("PD-478 review fixes: cond_format rejects missing values, rollback closes o
   assert.equal(restored, 1);
   assert.equal(cfDlg.open, false, "rollback must close open modal dialog");
   assert.equal(filterPanel.hidden, true, "rollback must close #sheet-filter-panel");
+
+  // 4. Filter query length accounts for `*...*` wildcards (253 max so `*query*` <= MAX_FILTER_TEXT=255).
+  assert.equal(planner.supports({ op: "sheet.sort_filter", action: "filter", range: "A1:C5", query: "a".repeat(253) }), 4);
+  assert.equal(planner.supports({ op: "sheet.sort_filter", action: "filter", range: "A1:C5", query: "a".repeat(254) }), 0, "254 chars becomes 256 with *...* and exceeds MAX_FILTER_TEXT");
+  assert.equal(planner.supports({ op: "sheet.sort_filter", action: "filter", range: "A1:C5", query: "a".repeat(255) }), 0);
+
+  // 5. Numeric 0 in expression preset must not be coerced to "=TRUE".
+  const exprZeroPlan = planner.plan({ op: "sheet.cond_format", range: "B2:B5", preset: "expression", value1: 0 });
+  const formulaStep = exprZeroPlan.steps.find((s) => s.label === "수식");
+  assert.equal(formulaStep?.value, "0", "numeric 0 expression must be passed as '0', not '=TRUE'");
+
+  // 6. Rollback closes dialogs whose `open` attribute is set even without a `.close()` method.
+  const attrOnlyDlg = document.createElement("dialog");
+  attrOnlyDlg.setAttribute("open", "");
+  attrOnlyDlg.open = false;
+  attrOnlyDlg.close = undefined;
+  document.body.appendChild(attrOnlyDlg);
+  const runOutcome2 = await runner.run("SHEET", [{ op: "sheet.cond_format" }]).done;
+  assert.ok(runOutcome2.failure);
+  assert.equal(attrOnlyDlg.hasAttribute("open"), false, "rollback must remove open attribute on fallback dialogs");
+  attrOnlyDlg.remove();
 });

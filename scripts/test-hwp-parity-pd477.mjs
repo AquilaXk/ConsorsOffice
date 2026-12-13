@@ -303,4 +303,26 @@ test("hwp-session surfaces Save As %pat $F in-place rewrite failure instead of s
   });
   assert.equal(closeSave.ok, false, "closing save with %pat $F rewrite failure must fail closed and keep window open");
   assert.equal(session.isDirty(), true);
+
+  // Thrown error during in-place rewrite must still fail closed AND preserve the thrown reason.
+  const throwingSession = h.host.__EASYOFFICE_CREATE_HWP_SESSION__({
+    document: h.document,
+    hwpHost: fakeHost,
+    env: h.host,
+    invokeIpc: async () => ({}),
+    getActiveModule: () => "HWP",
+    confirm: async () => true,
+    activateHwp: async () => {},
+    deliverSavedFile: async (base64, _baseName, _ext, opts) => {
+      if (opts?.inPlace) throw new Error("디스크 쓰기 거부");
+      return { ok: true, name: "바뀐이름.hwp", bytes: base64.length };
+    },
+    canRewriteSavedFile: () => true,
+    resolveBaseName: () => "초안",
+    getDocumentId: () => "w-hwp-rw-throw",
+    setDocumentName: () => {},
+  });
+  const thrownRes = await throwingSession.saveAs("hwp");
+  assert.equal(thrownRes.ok, false);
+  assert.match(thrownRes.error, /디스크 쓰기 거부/, "thrown rewrite error reason must be preserved");
 });

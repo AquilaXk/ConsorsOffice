@@ -151,7 +151,10 @@ fn allocate_template_id(
     let is_free = |candidate: &str| {
         avoid_id != Some(candidate)
             && !entries.iter().any(|e| e.id == candidate)
-            && fs::symlink_metadata(dir.join(format!("{candidate}.{format}"))).is_err()
+            && matches!(
+                fs::symlink_metadata(dir.join(format!("{candidate}.{format}"))),
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound
+            )
     };
     if avoid_id.is_none() {
         let base = template_id(format, name);
@@ -236,7 +239,7 @@ fn load_index(dir: &Path) -> Result<Vec<UserTemplateMeta>, String> {
     if parsed.len() > MAX_USER_TEMPLATES {
         return Err("템플릿 목록이 허용 개수를 초과했습니다.".to_string());
     }
-    let mut clean = Vec::with_capacity(parsed.len());
+    let mut clean: Vec<UserTemplateMeta> = Vec::with_capacity(parsed.len());
     for mut entry in parsed {
         let Ok(norm_id) = validate_template_id(&entry.id).map(str::to_string) else {
             continue;
@@ -244,11 +247,15 @@ fn load_index(dir: &Path) -> Result<Vec<UserTemplateMeta>, String> {
         let Ok(norm_format) = validate_template_format(&entry.format) else {
             continue;
         };
-        if validate_template_name(&entry.name).is_ok()
-            && entry.bytes > 0
+        let Ok(norm_name) = validate_template_name(&entry.name) else {
+            continue;
+        };
+        if entry.bytes > 0
             && entry.bytes <= MAX_USER_TEMPLATE_BYTES
+            && !clean.iter().any(|e| e.id == norm_id)
         {
             entry.id = norm_id;
+            entry.name = norm_name;
             entry.format = norm_format.to_string();
             clean.push(entry);
         }
@@ -421,10 +428,10 @@ pub fn list_in_dir(base_data_dir: &Path) -> Result<Vec<UserTemplateMeta>, String
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     let dir = base_data_dir.join(STORE_DIR_NAME);
+    refuse_symlink(&dir)?;
     if !dir.exists() {
         return Ok(Vec::new());
     }
-    refuse_symlink(&dir)?;
     let entries = load_index(&dir)?;
     Ok(live_entries(&dir, entries))
 }
@@ -474,10 +481,10 @@ pub fn delete_in_dir(base_data_dir: &Path, raw_id: &str) -> Result<bool, String>
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     let dir = base_data_dir.join(STORE_DIR_NAME);
+    refuse_symlink(&dir)?;
     if !dir.exists() {
         return Ok(false);
     }
-    refuse_symlink(&dir)?;
     let mut entries = load_index(&dir)?;
     let Some(pos) = entries.iter().position(|e| e.id == id) else {
         return Ok(false);
@@ -777,5 +784,38 @@ mod tests {
         // Index must still contain the entry because deletion failed.
         let idx_after = load_index(&store_dir).unwrap();
         assert_eq!(idx_after.len(), 1);
+    }
+
+    #[test]
+    fn load_index_trims_name_and_deduplicates_ids() {
+        let dir = tempfile::tempdir().unwrap();
+        let b64 = sample_pages_template_b64("중복 제거");
+        let saved = save_in_dir(dir.path(), "양식", "template", &b64).unwrap();
+        let store_dir = dir.path().join(STORE_DIR_NAME);
+        let raw_idx = format!(
+            r#"[{{"id":"{}","name":"  양식  ","format":"TEMPLATE","bytes":{},"updatedAt":2}},{{"id":"{}","name":"중복","format":"template","bytes":{},"updatedAt":1}}]"#,
+            saved.id, saved.bytes, saved.id, saved.bytes
+        );
+        fs::write(store_dir.join(INDEX_FILE_NAME), raw_idx).unwrap();
+        let listed = list_in_dir(dir.path()).unwrap();
+        assert_eq!(listed.len(), 1, "duplicate IDs must be deduplicated");
+        assert_eq!(listed[0].name, "양식", "entry.name must be trimmed");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn refuses_dangling_symlink_store_dir_on_list_and_delete() {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().unwrap();
+        let missing_target = dir.path().join("does-not-exist");
+        symlink(&missing_target, dir.path().join(STORE_DIR_NAME)).unwrap();
+        assert!(
+            list_in_dir(dir.path()).is_err(),
+            "list_in_dir must fail closed on a dangling symlink store dir"
+        );
+        assert!(
+            delete_in_dir(dir.path(), "0123456789abcdef").is_err(),
+            "delete_in_dir must fail closed on a dangling symlink store dir"
+        );
     }
 }

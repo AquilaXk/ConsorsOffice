@@ -26,7 +26,8 @@
   ]);
   const PIVOT_AGGS = new Set(["sum", "average", "count", "min", "max"]);
   const MAX_CF_CELLS = 500;
-  const MAX_FILTER_QUERY_CHARS = 255;
+  // `contains` wraps the query as `*query*` in sheet-filter.js (`MAX_FILTER_TEXT = 255`), so 253 is the max query length.
+  const MAX_FILTER_QUERY_CHARS = 253;
   const BOLD = /^(600|700|bold)$/;
   const opKind = (op) => String(op?.op || op?.type || op?.kind || "").trim();
 
@@ -118,8 +119,9 @@
       if (action === "sort") return 2;
       if (action === "filter") {
         const q = op.query === undefined || op.query === null ? "" : String(op.query);
-        if (q.length > MAX_FILTER_QUERY_CHARS || /[\u0000-\u001f\u007f]/.test(q)) return 0;
-        return q.trim() ? 4 : 2;
+        const trimmed = q.trim();
+        if (trimmed.length > MAX_FILTER_QUERY_CHARS || q.length > 255 || /[\u0000-\u001f\u007f]/.test(q)) return 0;
+        return trimmed ? 4 : 2;
       }
       return 0;
     }
@@ -536,7 +538,7 @@
       } else if (preset === "expression") {
         steps.push(
           { act: "setValue", label: "규칙 종류 (수식)", mark: false, find: () => document.getElementById("sheet-cf-type-select"), value: "expr" },
-          { act: "setValue", label: "수식", mark: false, find: () => document.getElementById("sheet-cf-formula"), value: String(val1 || "=TRUE") },
+          { act: "setValue", label: "수식", mark: false, find: () => document.getElementById("sheet-cf-formula"), value: String(val1 ?? "=TRUE") },
         );
       } else {
         const cmp = CF_CELL_OPS.has(preset) ? preset : (CF_CELL_OPS.has(String(op.operator || "")) ? String(op.operator) : "greaterThan");

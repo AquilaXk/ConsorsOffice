@@ -100,7 +100,12 @@ pub(crate) fn odt_rich_entries(
     // The columns of a paragraph make a `text:section`; the blocks after a paragraph stay in its section.
     let mut section: Option<RichColumns> = None;
     let mut section_styles: Vec<RichColumns> = Vec::new();
-    let multi_section_pages = page.has_distinct_section_setups();
+    let section_count = 1 + doc
+        .blocks
+        .iter()
+        .filter(|b| matches!(b, RichBlock::Paragraph(p) if p.section_break.is_some()))
+        .count();
+    let multi_section_pages = page.has_distinct_section_setups_for(section_count);
     let mut cur_page_section = 0usize;
     let mut pending_section: Option<usize> = None;
     let mut extra_section_indices: Vec<usize> = Vec::new();

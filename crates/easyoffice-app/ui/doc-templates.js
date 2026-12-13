@@ -156,7 +156,11 @@
   async function abandonTrackedOpen() {
     const bridge = host.__EASYOFFICE_DESKTOP_BRIDGE__;
     if (bridge?.isAvailable?.() && typeof bridge.windowCommand === "function") {
-      await bridge.windowCommand("abandonTrackedOpen", {}).catch(() => null);
+      try {
+        await bridge.windowCommand("abandonTrackedOpen", {});
+      } catch {
+        // Ignore bridge errors after document open.
+      }
     }
   }
 

@@ -334,9 +334,12 @@
       async function rollback(snap) {
         document.activeElement?.blur?.();
         for (const dlg of Array.from(document.querySelectorAll?.("dialog") || [])) {
-          if (!dlg.open) continue;
+          if (!dlg.open && !dlg.hasAttribute?.("open")) continue;
           if (typeof dlg.close === "function") dlg.close();
-          else dlg.open = false;
+          else {
+            dlg.open = false;
+            dlg.removeAttribute?.("open");
+          }
         }
         const filterPanel = document.getElementById("sheet-filter-panel");
         if (filterPanel && !filterPanel.hidden) {

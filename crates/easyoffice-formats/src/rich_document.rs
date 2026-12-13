@@ -306,15 +306,22 @@ impl RichPageFrame {
         }
     }
 
-    /// Whether any section after section 0 differs effectively from section 0 in paper, margins, binding, page border, or background color.
-    pub fn has_distinct_section_setups(&self) -> bool {
-        if self.section_setups.len() <= 1 {
+    /// Whether any section after section 0 (across `section_count` or `section_setups.len()`)
+    /// differs effectively from section 0 in paper, margins, binding, page border, or background color.
+    pub fn has_distinct_section_setups_for(&self, section_count: usize) -> bool {
+        let total = self.section_setups.len().max(section_count);
+        if total <= 1 {
             return false;
         }
         let s0 = self.effective_section(0);
         let bg0 = self.effective_section_background(0);
-        (1..self.section_setups.len())
+        (1..total)
             .any(|i| self.effective_section(i) != s0 || self.effective_section_background(i) != bg0)
+    }
+
+    /// Whether any section after section 0 differs effectively from section 0 in paper, margins, binding, page border, or background color.
+    pub fn has_distinct_section_setups(&self) -> bool {
+        self.has_distinct_section_setups_for(self.section_setups.len())
     }
 }
 

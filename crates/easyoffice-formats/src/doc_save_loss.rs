@@ -156,9 +156,16 @@ fn word_features(doc: &RichDocument, format: DocumentFormat) -> usize {
         usize::from(doc.page_frame.page_color.is_some())
             + usize::from(doc.page_frame.page_border.is_some())
     };
+    let section_count = 1 + doc
+        .blocks
+        .iter()
+        .filter(|b| matches!(b, RichBlock::Paragraph(p) if p.section_break.is_some()))
+        .count();
     let section_setup_loss = usize::from(
         !matches!(format, DocumentFormat::Docx | DocumentFormat::Odt)
-            && doc.page_frame.has_distinct_section_setups(),
+            && doc
+                .page_frame
+                .has_distinct_section_setups_for(section_count),
     );
     in_text
         + page_look

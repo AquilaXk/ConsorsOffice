@@ -15,6 +15,7 @@
   const THUMB_WIDTH_PX = 112;
   const PX_PER_MM = 96 / 25.4;
   const NON_MOVABLE_TAGS = new Set(["FOOTER"]);
+  const PAGE_SECTION_BREAKS = new Set(["nextPage", "evenPage", "oddPage"]);
   const feedback = (document, text) => {
     const el = document.getElementById("status-command-feedback");
     if (el) el.textContent = text;
@@ -63,24 +64,34 @@
     }
     const lo = Math.min(fromPage, toPage);
     const hi = Math.max(fromPage, toPage);
-    const touchesSectionBreak = entries.some((item) => (
-      isMovableBodyBlock(editor, item.el)
-      && item.page <= hi
-      && item.endPage >= lo
-      && Boolean(item.el?.dataset?.eoSectionBreak)
-    ));
-    if (touchesSectionBreak) {
-      return { ok: false, error: "구역 나누기가 포함된 쪽은 이동할 수 없습니다" };
-    }
     const movedEls = fromEntries.map((item) => item.el);
     const movedSet = new Set(movedEls);
     const targetEls = toEntries.map((item) => item.el).filter((el) => !movedSet.has(el));
     if (targetEls.length === 0) {
       return { ok: false, error: "이동할 위치가 같습니다" };
     }
+    const kids = Array.from(editor.children || []);
+    const spanIdxs = [...movedEls, ...targetEls].map((el) => kids.indexOf(el)).filter((i) => i >= 0);
+    const minDomIdx = spanIdxs.length ? Math.min(...spanIdxs) : -1;
+    const maxDomIdx = spanIdxs.length ? Math.max(...spanIdxs) : -1;
+    const touchesSectionBreak = entries.some((item) => (
+      isMovableBodyBlock(editor, item.el)
+      && item.page <= hi
+      && item.endPage >= lo
+      && Boolean(item.el?.dataset?.eoSectionBreak)
+    )) || (minDomIdx >= 0 && kids.slice(minDomIdx, maxDomIdx + 1).some((el) => Boolean(el?.dataset?.eoSectionBreak)));
+    if (touchesSectionBreak) {
+      return { ok: false, error: "구역 나누기가 포함된 쪽은 이동할 수 없습니다" };
+    }
     const anchor = fromPage > toPage ? targetEls[0] : targetEls[targetEls.length - 1].nextSibling;
     const fromFirst = movedEls[0];
     const targetFirst = targetEls[0];
+    const prevBlockOf = (el) => {
+      const idx = kids.indexOf(el);
+      return idx > 0 ? kids[idx - 1] : null;
+    };
+    const fromStartsSection = fromPage === 1 || PAGE_SECTION_BREAKS.has(prevBlockOf(fromFirst)?.dataset?.eoSectionBreak);
+    const targetStartsSection = toPage === 1 || PAGE_SECTION_BREAKS.has(prevBlockOf(targetFirst)?.dataset?.eoSectionBreak);
     let nextAfterFrom = movedEls[movedEls.length - 1].nextSibling;
     while (nextAfterFrom && !isMovableBodyBlock(editor, nextAfterFrom)) {
       nextAfterFrom = nextAfterFrom.nextSibling;
@@ -89,10 +100,10 @@
       const fromHadPageBreak = fromFirst.dataset?.eoBreak === "page";
       const nextHadPageBreak = nextAfterFrom?.dataset?.eoBreak === "page";
       for (const el of movedEls) editor.insertBefore(el, anchor || null);
-      if (toPage === 1 && fromHadPageBreak) {
+      if (targetStartsSection && fromHadPageBreak) {
         delete fromFirst.dataset.eoBreak;
         if (!targetFirst.dataset?.eoBreak) targetFirst.dataset.eoBreak = "page";
-      } else if (fromPage === 1 && nextHadPageBreak) {
+      } else if (fromStartsSection && nextHadPageBreak) {
         delete nextAfterFrom.dataset.eoBreak;
         if (!fromFirst.dataset?.eoBreak) fromFirst.dataset.eoBreak = "page";
       }

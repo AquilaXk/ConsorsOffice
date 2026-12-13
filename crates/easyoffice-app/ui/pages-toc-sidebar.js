@@ -128,9 +128,12 @@
   function syncFormatTocPane(doc) {
     const tocApi = host.__EASYOFFICE_DOC_TOC__;
     const nav = currentTocElement(doc);
-    const opts = nav && tocApi?.optionsOf
-      ? tocApi.optionsOf(nav)
-      : { pages: formatTocOpts.pages !== false, dots: true, scope: formatTocOpts.scope || "document", includeLevels: selectedIncludeLevels() };
+    const navOpts = nav && tocApi?.optionsOf ? tocApi.optionsOf(nav) : null;
+    if (navOpts) {
+      formatTocOpts = { scope: navOpts.scope || "document", pages: navOpts.pages !== false };
+    }
+    const opts = navOpts
+      || { pages: formatTocOpts.pages !== false, dots: true, scope: formatTocOpts.scope || "document", includeLevels: selectedIncludeLevels() };
     const scopeSel = byId(doc, "pages-toc-scope");
     if (scopeSel && doc.activeElement !== scopeSel) {
       scopeSel.value = opts.scope || "document";

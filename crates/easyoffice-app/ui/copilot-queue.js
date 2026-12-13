@@ -1,4 +1,4 @@
-// 코파일럿 실행 중 후속 메시지 대기열(상한 3건), 세션 문맥·캐시·비용 미터 및 패널 보조 기능 연동기 (PD-480).
+// 코파일럿 실행 중 후속 메시지 대기열(상한 3건) 및 패널 보조 기능 연동기 (PD-480).
 // `copilot-ui.js`가 999줄 상한을 넘지 않도록 순수 DOM 구성과 상태 관리를 분리한다.
 
 (function (host) {
@@ -6,50 +6,6 @@
 
   const MAX_QUEUED = 3;
   const PREVIEW_MAX_CHARS = 72;
-
-  function formatCompactCount(n) {
-    const num = Math.max(0, Number(n) || 0);
-    if (num >= 1_000_000) return (num / 1_000_000).toFixed(num >= 10_000_000 ? 0 : 1) + "M";
-    if (num >= 1_000) return (num / 1_000).toFixed(num >= 100_000 ? 0 : 1) + "K";
-    return String(Math.round(num));
-  }
-
-  function formatUsdFromNanos(nanos) {
-    const n = Number(nanos) || 0;
-    if (n <= 0) return "$0.00";
-    const usd = n / 1_000_000_000;
-    if (usd < 0.001) return "<$0.001";
-    if (usd < 0.01) return "$" + usd.toFixed(4);
-    if (usd < 1) return "$" + usd.toFixed(3);
-    return "$" + usd.toFixed(2);
-  }
-
-  function formatUsageSummary(snapshot, contextWindow) {
-    if (!snapshot || typeof snapshot !== "object") return "";
-    const ctxTokens = Number(snapshot.lastContextTokens) || Number(snapshot.inputTokens) || 0;
-    if (ctxTokens <= 0 && !snapshot.hasCost) return "";
-
-    const parts = [];
-    if (ctxTokens > 0) {
-      const win = Number(contextWindow) || 0;
-      if (win > 0) {
-        const pct = Math.min(999, Math.round((ctxTokens / win) * 100));
-        parts.push(`문맥 ${formatCompactCount(ctxTokens)} / ${formatCompactCount(win)} (${pct}%)`);
-      } else {
-        parts.push(`문맥 ${formatCompactCount(ctxTokens)}`);
-      }
-    }
-    const inputTok = Number(snapshot.inputTokens) || 0;
-    const cachedTok = Number(snapshot.cachedTokens) || 0;
-    if (inputTok > 0 && cachedTok > 0) {
-      const pct = Math.min(100, Math.round((cachedTok / inputTok) * 100));
-      parts.push(`캐시 ${pct}%`);
-    }
-    if (snapshot.hasCost && Number(snapshot.costNanoUsd) > 0) {
-      parts.push(formatUsdFromNanos(snapshot.costNanoUsd));
-    }
-    return parts.join(" · ");
-  }
 
   function createCopilotQueue({ document, onNotify }) {
     const items = [];
@@ -145,19 +101,6 @@
       render();
     }
 
-    function renderUsageMeter(snapshot, contextWindow) {
-      const el = byId("copilot-usage-meter");
-      if (!el) return;
-      const text = formatUsageSummary(snapshot, contextWindow);
-      if (!text) {
-        el.hidden = true;
-        el.textContent = "";
-        return;
-      }
-      el.hidden = false;
-      el.textContent = text;
-    }
-
     return {
       MAX_QUEUED,
       enqueue,
@@ -167,7 +110,6 @@
       size: () => items.length,
       snapshot: () => items.map((x) => x.prompt),
       render,
-      renderUsageMeter,
     };
   }
 
@@ -194,8 +136,6 @@
       onAccept: onAcceptSuggestion,
     }) || null;
 
-    const syncUsageMeter = () => turnQueue.renderUsageMeter(usageTracker?.snapshot?.(), modelUi.getContextWindow?.());
-
     return {
       bind() {
         turnRail?.destroy?.();
@@ -207,13 +147,11 @@
         }) || null;
         suggestions?.bind?.();
       },
-      syncUsageMeter,
       resetSession() {
         usageTracker?.reset();
         turnQueue.clear();
         suggestions?.reset?.();
         turnRail?.hide?.();
-        syncUsageMeter();
       },
       onTurnStart() {
         suggestions?.cancel?.();
@@ -250,9 +188,6 @@
 
   host.__EASYOFFICE_COPILOT_QUEUE__ = Object.freeze({
     MAX_QUEUED,
-    formatCompactCount,
-    formatUsdFromNanos,
-    formatUsageSummary,
     createCopilotQueue,
     createCopilotPanelExtras,
   });

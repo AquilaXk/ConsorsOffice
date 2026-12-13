@@ -65,10 +65,7 @@
       document,
       invokeIpc,
       isRunning: () => running,
-      onChanged: () => {
-        syncComposerControls();
-        panelExtras?.syncUsageMeter();
-      },
+      onChanged: () => syncComposerControls(),
     });
     const agentLoop = host.__EASYOFFICE_CREATE_COPILOT_AGENT_LOOP__({
       invokeIpc,
@@ -569,7 +566,6 @@
           sessionAnchor?.setCompactedHistory?.(res.compactedHistory, turn.turnId + "-u");
         }
         usageTracker?.record(res.usage, res.lastContextTokens);
-        panelExtras?.syncUsageMeter();
         const ops = Array.isArray(res?.operations) ? res.operations : [];
         const explicitLocs = normalizeLocations(res?.locations, mod);
         assistantEntry.pending = false;

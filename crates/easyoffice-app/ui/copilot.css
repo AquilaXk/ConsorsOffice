@@ -323,26 +323,6 @@
   }
 }
 
-/* ── 세션 문맥·캐시·비용 미터 (PD-480) ── */
-.eo-copilot-usage-meter {
-  box-sizing: border-box;
-  padding: var(--copilot-u-1) var(--copilot-u-3_5);
-  border-bottom: 1px solid var(--copilot-composer-border);
-  font-size: var(--copilot-font-xs);
-  line-height: var(--copilot-leading-xs);
-  font-variant-numeric: tabular-nums;
-  color: var(--copilot-muted-foreground);
-  background: var(--copilot-background);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  flex-shrink: 0;
-}
-
-.eo-copilot-usage-meter[hidden] {
-  display: none;
-}
-
 .eo-copilot-body-wrap {
   position: relative;
   display: flex;

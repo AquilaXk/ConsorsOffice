@@ -117,35 +117,67 @@ test("follow-up queue caps at 3 items while running, allows removal, and drains 
   assert.equal(queueRow.hidden, true, "queue strip hides after draining");
 });
 
-test("session usage meter shows context tokens, cache rate, and cost, and clears on 새 대화", async () => {
-  const { document, userClick, send } = await openPanel({
-    run: () => ({
-      status: "ok",
-      mode: "ask",
-      reply: "요약 완료",
-      operations: [],
-      locations: [],
-      usage: {
-        inputTokens: 12000,
-        outputTokens: 400,
-        cachedTokens: 6000,
-        cacheWriteTokens: 0,
-        reasoningTokens: 0,
-        costNanoUsd: 15000000,
-      },
-    }),
+test("copilot panel renders no usage meter UI while keeping background usageTracker preemption active and reset on 새 대화", async () => {
+  const histories = [];
+  let turnNo = 0;
+  const { document, host, userClick, send } = await openPanel({
+    run: (req) => {
+      turnNo += 1;
+      histories.push(req.history || []);
+      return {
+        status: "ok",
+        mode: "ask",
+        reply: `요약 완료 ${turnNo}`,
+        operations: [],
+        locations: [],
+        usage: {
+          inputTokens: turnNo === 8 ? 120000 : 12000,
+          outputTokens: 400,
+          cachedTokens: 6000,
+          cacheWriteTokens: 0,
+          reasoningTokens: 0,
+          costNanoUsd: 15000000,
+        },
+      };
+    },
   });
-  const meter = document.getElementById("copilot-usage-meter");
-  assert.equal(meter.hidden, true, "meter starts hidden");
+  assert.equal(Boolean(document.getElementById("copilot-usage-meter")), false, "usage meter DOM must not exist");
+  assert.equal(Boolean(document.querySelector(".eo-copilot-usage-meter")), false, "no usage meter class element in DOM");
+  assert.equal(host.__EASYOFFICE_COPILOT_QUEUE__.formatUsageSummary, undefined, "formatUsageSummary removed");
+  assert.equal(host.__EASYOFFICE_COPILOT_QUEUE__.formatUsdFromNanos, undefined, "formatUsdFromNanos removed");
+  assert.equal(host.__EASYOFFICE_COPILOT_QUEUE__.formatCompactCount, undefined, "formatCompactCount removed");
 
-  await send("요약해 줘");
-  assert.equal(meter.hidden, false, "meter shows after usage recorded");
-  assert.match(meter.textContent, /문맥 12\.4K/);
-  assert.match(meter.textContent, /캐시 50%/);
-  assert.match(meter.textContent, /\$0\.015/);
+  for (let i = 1; i <= 8; i += 1) {
+    await send(`질문 ${i}`);
+  }
+  assert.equal(Boolean(document.getElementById("copilot-usage-meter")), false, "usage meter stays absent after recording usage");
+  assert.equal(histories[7].length, 14, "before >75% usage, turn 8 receives full 14-item history");
 
+  // Turn 9 runs after turn 8 recorded 120.4K tokens (>75% of Ollama default window):
+  // background usageTracker preempts limit 16 -> 8, dropping 1 aligned chunk from 16 items to 8 items
+  await send("질문 9");
+  assert.equal(histories[8].length, 8, "background usageTracker still preempts history to 8 items without meter UI");
+
+  // Switching model must not resurrect any usage meter UI
+  userClick(document.getElementById("btn-copilot-settings"));
+  const kindSel = document.getElementById("copilot-provider-kind");
+  const keyInput = document.getElementById("copilot-provider-key");
+  const modelInput = document.getElementById("copilot-provider-model");
+  kindSel.value = "openai";
+  kindSel.dispatchEvent({ type: "change", target: kindSel });
+  keyInput.value = "sk-test-no-meter";
+  keyInput.dispatchEvent({ type: "input", target: keyInput });
+  modelInput.value = "gpt-4.1";
+  modelInput.dispatchEvent({ type: "input", target: modelInput });
+  userClick(document.getElementById("btn-copilot-model-ok"));
+  await flushAsyncTurns(8);
+  assert.equal(Boolean(document.getElementById("copilot-usage-meter")), false, "no usage meter after model switch");
+
+  // Reset via 새 대화 clears background usageTracker state and history
   userClick(document.getElementById("btn-copilot-new"));
-  assert.equal(meter.hidden, true, "meter resets and hides on new chat");
+  await send("새 대화 질문 1");
+  assert.equal(histories[9].length, 0, "new chat resets history and background usageTracker");
+  assert.equal(Boolean(document.getElementById("copilot-usage-meter")), false, "usage meter stays absent after new chat");
 });
 
 test("long conversation timeline rail hides for 1 turn, renders marks for 2+ turns, and supports WAI-ARIA keyboard nav", async () => {
@@ -376,39 +408,36 @@ test("selecting an example from + menu dismisses visible next-question suggestio
   assert.equal(input.getAttribute("aria-describedby"), null, "aria-describedby cleared");
 });
 
-test("switching model immediately updates usage meter context window percentage", async () => {
-  const { document, userClick, send } = await openPanel({
-    run: () => ({
-      status: "ok",
-      mode: "ask",
-      reply: "완료",
-      operations: [],
-      locations: [],
-      usage: { inputTokens: 64000, outputTokens: 0, cachedTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0 },
-    }),
+test("usageTracker.preemptForWindow dampens internal estimate without polluting lastContextTokens", async () => {
+  const { host } = await openPanel({
+    run: () => ({ status: "ok", mode: "ask", reply: "완료", operations: [], locations: [] }),
   });
+  const tracker = host.__EASYOFFICE_COPILOT_SESSION_ANCHOR__.createUsageTracker();
+  const msgs = Array.from({ length: 20 }, (_, i) => ({ role: i % 2 === 0 ? "user" : "assistant", text: `m${i}` }));
 
-  await send("분석해 줘");
-  const meter = document.getElementById("copilot-usage-meter");
-  assert.equal(meter.hidden, false);
-  const beforeText = meter.textContent;
+  tracker.record({ inputTokens: 50000, outputTokens: 1000, cachedTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0 }, 51000);
+  assert.equal(tracker.snapshot().lastContextTokens, 51000);
 
-  // Open model settings, switch to OpenAI gpt-4.1 (1M window), save
-  userClick(document.getElementById("btn-copilot-settings"));
-  const kindSel = document.getElementById("copilot-provider-kind");
-  const keyInput = document.getElementById("copilot-provider-key");
-  const modelInput = document.getElementById("copilot-provider-model");
-  kindSel.value = "openai";
-  kindSel.dispatchEvent({ type: "change", target: kindSel });
-  keyInput.value = "sk-test-meter";
-  keyInput.dispatchEvent({ type: "input", target: keyInput });
-  modelInput.value = "gpt-4.1";
-  modelInput.dispatchEvent({ type: "input", target: modelInput });
-  userClick(document.getElementById("btn-copilot-model-ok"));
-  await flushAsyncTurns(8);
+  // Exceeds 75% of 64000 (48000): lowers history limit 16 -> 8, keeps lastContextTokens intact
+  assert.equal(tracker.preemptForWindow(msgs, 64000, 16), 8);
+  assert.equal(tracker.snapshot().lastContextTokens, 51000, "preemptForWindow must not overwrite actual lastContextTokens");
+  assert.equal(tracker.snapshot().preemptedHistoryLimit, 8);
 
-  assert.notEqual(meter.textContent, beforeText, "usage meter recalculates immediately after model change");
-  assert.match(meter.textContent, /64\.0K \/ 1\.0M \(6%\)/);
+  // Repeated call before next record uses damped internal estimate (33150 <= 48000), so it does not over-evict
+  assert.equal(tracker.preemptForWindow(msgs, 64000, 16), 8);
+  assert.equal(tracker.snapshot().lastContextTokens, 51000, "lastContextTokens still unpolluted after second preempt check");
+
+  // New API response refreshes internal estimate -> triggers next step 8 -> 2 while keeping actual 61000
+  tracker.record({ inputTokens: 60000, outputTokens: 1000, cachedTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0 }, 61000);
+  assert.equal(tracker.preemptForWindow(msgs, 64000, 16), 2);
+  assert.equal(tracker.snapshot().lastContextTokens, 61000, "actual lastContextTokens stays 61000 after second preemption");
+  assert.equal(tracker.snapshot().preemptedHistoryLimit, 2);
+
+  // Reset clears both actual lastContextTokens and internal estimate
+  tracker.reset();
+  assert.equal(tracker.snapshot().lastContextTokens, 0);
+  assert.equal(tracker.snapshot().preemptedHistoryLimit, null);
+  assert.equal(tracker.preemptForWindow(msgs, 64000, 16), 16);
 });
 
 test("turn rail destroy removes DOM nodes and panel reset hides open preview popover", async () => {

@@ -595,6 +595,7 @@
       hasCost: false,
     };
     let lastContextTokens = 0;
+    let estimatedContextTokens = 0;
     let preemptedHistoryLimit = null;
 
     return {
@@ -609,6 +610,7 @@
           hasCost: false,
         };
         lastContextTokens = 0;
+        estimatedContextTokens = 0;
         preemptedHistoryLimit = null;
       },
       record(usage, contextTokensOpt) {
@@ -627,6 +629,7 @@
         }
         const ctxTok = Number(contextTokensOpt);
         lastContextTokens = Number.isFinite(ctxTok) && ctxTok > 0 ? ctxTok : inp + out;
+        estimatedContextTokens = lastContextTokens;
       },
       preemptForWindow(historyOrCount, contextWindow, currentHistoryLimit) {
         const baseLimit = preemptedHistoryLimit !== null
@@ -636,13 +639,14 @@
         const count = Array.isArray(historyOrCount)
           ? historyOrCount.length
           : Math.max(0, Number(historyOrCount) || 0);
-        if (win <= 0 || lastContextTokens <= win * 0.75 || count <= 2 || baseLimit <= 2) {
+        if (win <= 0 || estimatedContextTokens <= win * 0.75 || count <= 2 || baseLimit <= 2) {
           return baseLimit;
         }
         // 문맥 창 75% 초과 시 UI 대화 스레드는 보존하고 전송 이력 한도만 8개 청크 단위로 영구 하향한다.
+        // 실제 마지막 API 문맥 수(`lastContextTokens`)는 보존하고 내부 감쇠 추정치만 조정한다.
         const nextLimit = Math.max(2, baseLimit - 8);
         preemptedHistoryLimit = nextLimit;
-        lastContextTokens = Math.round(lastContextTokens * 0.65);
+        estimatedContextTokens = Math.round(estimatedContextTokens * 0.65);
         return nextLimit;
       },
       snapshot() {

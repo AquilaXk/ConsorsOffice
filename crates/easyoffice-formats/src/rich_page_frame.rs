@@ -618,7 +618,13 @@ fn odt_single_master(
     } else {
         String::new()
     };
-    // The page color and border (PD-446): the border takes its room out of the margin, so the text keeps its place.
+    // The page color and border (PD-446 · PD-478): extra section masters explicitly emit
+    // `fo:background-color="transparent"` when colorless so readers never inherit section 0's color.
+    let odt_color = if master_name == "Standard" {
+        inp.page_color.map(Some)
+    } else {
+        Some(inp.page_color)
+    };
     let (looked, look_attrs) = crate::rich_page_look::odt_page_look(
         &RichPageMargins {
             top: margin_top,
@@ -628,7 +634,7 @@ fn odt_single_master(
             left: m.left,
             right: m.right,
         },
-        inp.page_color,
+        odt_color,
         inp.page_border,
     );
     usage.push_str(&look_attrs);

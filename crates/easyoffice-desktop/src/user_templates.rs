@@ -21,6 +21,7 @@ use easyoffice_app::EasyOfficeIpcRouter;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager};
@@ -39,6 +40,7 @@ const INDEX_FILE_NAME: &str = "index.json";
 const MAX_INDEX_BYTES: u64 = 256 * 1024;
 
 static STORE_LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+static ID_SEQ: AtomicU64 = AtomicU64::new(1);
 
 fn store_mutex() -> &'static Mutex<()> {
     STORE_LOCK.get_or_init(|| Mutex::new(()))
@@ -113,9 +115,18 @@ pub fn validate_template_id(raw: &str) -> Result<&str, String> {
     }
 }
 
+fn format_hex_u64(hash: u64) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = [0u8; 16];
+    for (i, &byte) in hash.to_be_bytes().iter().enumerate() {
+        out[i * 2] = HEX[usize::from(byte >> 4)];
+        out[i * 2 + 1] = HEX[usize::from(byte & 0x0f)];
+    }
+    std::str::from_utf8(&out).unwrap_or_default().to_string()
+}
+
 /// Opaque, deterministic 16-hex identifier derived from format + lowercase name.
 pub fn template_id(format: &str, name: &str) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for byte in format.as_bytes().iter().chain(std::iter::once(&0u8)) {
         hash ^= u64::from(*byte);
@@ -125,12 +136,52 @@ pub fn template_id(format: &str, name: &str) -> String {
         hash ^= u64::from(*byte);
         hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
     }
-    let mut out = [0u8; 16];
-    for (i, &byte) in hash.to_be_bytes().iter().enumerate() {
-        out[i * 2] = HEX[usize::from(byte >> 4)];
-        out[i * 2 + 1] = HEX[usize::from(byte & 0x0f)];
+    format_hex_u64(hash)
+}
+
+/// Allocates a fresh opaque 16-hex identifier that collides with neither existing entries,
+/// `avoid_id`, nor any backing file currently on disk in `dir`.
+fn allocate_template_id(
+    dir: &Path,
+    format: &str,
+    name: &str,
+    entries: &[UserTemplateMeta],
+    avoid_id: Option<&str>,
+) -> Result<String, String> {
+    let is_free = |candidate: &str| {
+        avoid_id != Some(candidate)
+            && !entries.iter().any(|e| e.id == candidate)
+            && fs::symlink_metadata(dir.join(format!("{candidate}.{format}"))).is_err()
+    };
+    if avoid_id.is_none() {
+        let base = template_id(format, name);
+        if is_free(&base) {
+            return Ok(base);
+        }
     }
-    std::str::from_utf8(&out).unwrap_or_default().to_string()
+    let lower_name = name.to_lowercase();
+    let now = now_unix_ms();
+    for attempt in 0u64..1024 {
+        let seq = ID_SEQ.fetch_add(1, Ordering::Relaxed);
+        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        for byte in format
+            .as_bytes()
+            .iter()
+            .chain(std::iter::once(&0u8))
+            .chain(lower_name.as_bytes())
+            .chain(&now.to_le_bytes())
+            .chain(&seq.to_le_bytes())
+            .chain(&attempt.to_le_bytes())
+        {
+            hash ^= u64::from(*byte);
+            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        let candidate = format_hex_u64(hash);
+        if is_free(&candidate) {
+            return Ok(candidate);
+        }
+    }
+    Err("새 템플릿 식별자를 생성하지 못했습니다.".to_string())
 }
 
 fn now_unix_ms() -> u64 {
@@ -186,13 +237,19 @@ fn load_index(dir: &Path) -> Result<Vec<UserTemplateMeta>, String> {
         return Err("템플릿 목록이 허용 개수를 초과했습니다.".to_string());
     }
     let mut clean = Vec::with_capacity(parsed.len());
-    for entry in parsed {
-        if validate_template_id(&entry.id).is_ok()
-            && validate_template_name(&entry.name).is_ok()
-            && validate_template_format(&entry.format).is_ok()
+    for mut entry in parsed {
+        let Ok(norm_id) = validate_template_id(&entry.id).map(str::to_string) else {
+            continue;
+        };
+        let Ok(norm_format) = validate_template_format(&entry.format) else {
+            continue;
+        };
+        if validate_template_name(&entry.name).is_ok()
             && entry.bytes > 0
             && entry.bytes <= MAX_USER_TEMPLATE_BYTES
         {
+            entry.id = norm_id;
+            entry.format = norm_format.to_string();
             clean.push(entry);
         }
     }
@@ -261,6 +318,19 @@ pub fn save_in_dir(
     raw_format: &str,
     base64: &str,
 ) -> Result<UserTemplateMeta, String> {
+    save_in_dir_with_index_writer(base_data_dir, raw_name, raw_format, base64, save_index)
+}
+
+fn save_in_dir_with_index_writer<F>(
+    base_data_dir: &Path,
+    raw_name: &str,
+    raw_format: &str,
+    base64: &str,
+    write_index: F,
+) -> Result<UserTemplateMeta, String>
+where
+    F: FnOnce(&Path, &[UserTemplateMeta]) -> Result<(), String>,
+{
     let name = validate_template_name(raw_name)?;
     let format = validate_template_format(raw_format)?;
     let trimmed_b64 = base64.trim();
@@ -285,9 +355,10 @@ pub fn save_in_dir(
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     let dir = ensure_store_dir(base_data_dir)?;
     let mut entries = live_entries(&dir, load_index(&dir)?);
-    let id = template_id(format, &name);
-
-    let existing_pos = entries.iter().position(|e| e.id == id);
+    let name_key = name.to_lowercase();
+    let existing_pos = entries
+        .iter()
+        .position(|e| e.format == format && e.name.to_lowercase() == name_key);
     if existing_pos.is_none() && entries.len() >= MAX_USER_TEMPLATES {
         return Err(format!(
             "나의 템플릿은 최대 {MAX_USER_TEMPLATES}개까지 보관할 수 있습니다."
@@ -295,8 +366,9 @@ pub fn save_in_dir(
     }
     let other_total: usize = entries
         .iter()
-        .filter(|e| e.id != id)
-        .map(|e| e.bytes)
+        .enumerate()
+        .filter(|&(i, _)| Some(i) != existing_pos)
+        .map(|(_, e)| e.bytes)
         .try_fold(0usize, usize::checked_add)
         .unwrap_or(usize::MAX);
     if other_total
@@ -306,6 +378,8 @@ pub fn save_in_dir(
         return Err("나의 템플릿 전체 용량 한도(100 MiB)를 초과했습니다.".to_string());
     }
 
+    let old_id = existing_pos.map(|pos| entries[pos].id.clone());
+    let id = allocate_template_id(&dir, format, &name, &entries, old_id.as_deref())?;
     let file_target = dir.join(format!("{id}.{format}"));
     refuse_symlink(&file_target)?;
     write_document_bytes(&file_target, &bytes).map_err(|err| {
@@ -320,16 +394,23 @@ pub fn save_in_dir(
         bytes: bytes.len(),
         updated_at: now_unix_ms(),
     };
-    let is_new = existing_pos.is_none();
-    if let Some(pos) = existing_pos {
-        entries.remove(pos);
-    }
+    let old_entry = existing_pos.map(|pos| entries.remove(pos));
     entries.insert(0, entry.clone());
-    if let Err(err) = save_index(&dir, &entries) {
-        if is_new {
-            let _ = fs::remove_file(&file_target);
-        }
+    if let Err(err) = write_index(&dir, &entries) {
+        let _ = fs::remove_file(&file_target);
         return Err(err);
+    }
+    if let Some(old) = old_entry {
+        let old_target = dir.join(format!("{}.{}", old.id, old.format));
+        if let Ok(meta) = fs::symlink_metadata(&old_target) {
+            if !meta.file_type().is_symlink() {
+                if let Err(err) = fs::remove_file(&old_target) {
+                    if err.kind() != std::io::ErrorKind::NotFound {
+                        eprintln!("user_templates: cleanup replaced file failed: {err}");
+                    }
+                }
+            }
+        }
     }
     Ok(entry)
 }
@@ -403,11 +484,23 @@ pub fn delete_in_dir(base_data_dir: &Path, raw_id: &str) -> Result<bool, String>
     };
     let removed = entries.remove(pos);
     let file_target = dir.join(format!("{}.{}", removed.id, removed.format));
-    if let Ok(meta) = fs::symlink_metadata(&file_target) {
-        if meta.file_type().is_symlink() {
-            return Err("템플릿 저장소에 심볼릭 링크는 허용되지 않습니다.".to_string());
+    match fs::symlink_metadata(&file_target) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() {
+                return Err("템플릿 저장소에 심볼릭 링크는 허용되지 않습니다.".to_string());
+            }
+            if let Err(err) = fs::remove_file(&file_target) {
+                if err.kind() != std::io::ErrorKind::NotFound {
+                    eprintln!("user_templates: remove file failed: {err}");
+                    return Err("템플릿 파일을 삭제하지 못했습니다.".to_string());
+                }
+            }
         }
-        let _ = fs::remove_file(&file_target);
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+        Err(err) => {
+            eprintln!("user_templates: inspect file before delete failed: {err}");
+            return Err("템플릿 파일을 삭제하지 못했습니다.".to_string());
+        }
     }
     save_index(&dir, &entries)?;
     Ok(true)
@@ -595,5 +688,94 @@ mod tests {
         let b64 = sample_pages_template_b64("링크");
         assert!(save_in_dir(dir.path(), "심볼릭", "template", &b64).is_err());
         assert!(list_in_dir(dir.path()).is_err());
+    }
+
+    #[test]
+    fn overwrite_is_atomic_on_index_failure_and_uses_new_opaque_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let v1_b64 = sample_pages_template_b64("버전 1 본문");
+        let v2_b64 = sample_pages_template_b64("버전 2 본문");
+        let saved_v1 = save_in_dir(dir.path(), "월간 보고서", "template", &v1_b64).unwrap();
+        let store_dir = dir.path().join(STORE_DIR_NAME);
+        let v1_path = store_dir.join(format!("{}.template", saved_v1.id));
+        let v1_bytes = fs::read(&v1_path).unwrap();
+
+        // Failed index commit during overwrite must leave v1 bytes and index intact and clean up the new file.
+        let failed = save_in_dir_with_index_writer(
+            dir.path(),
+            "월간 보고서",
+            "template",
+            &v2_b64,
+            |_, _| Err("injected index failure".to_string()),
+        );
+        assert!(failed.is_err());
+        assert_eq!(
+            fs::read(&v1_path).unwrap(),
+            v1_bytes,
+            "failed overwrite must preserve original v1 backing file untouched"
+        );
+        let tpl_files_after_fail: Vec<_> = fs::read_dir(&store_dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.path().extension().and_then(|s| s.to_str()) == Some("template"))
+            .collect();
+        assert_eq!(
+            tpl_files_after_fail.len(),
+            1,
+            "failed overwrite must remove newly written orphan file"
+        );
+        assert_eq!(list_in_dir(dir.path()).unwrap()[0].id, saved_v1.id);
+
+        // Normal overwrite allocates a new opaque ID, commits index, and removes the old v1 backing file.
+        let saved_v2 = save_in_dir(dir.path(), "월간 보고서", "template", &v2_b64).unwrap();
+        assert_ne!(
+            saved_v1.id, saved_v2.id,
+            "overwrite must write to a fresh opaque ID file before replacing index.json"
+        );
+        assert!(
+            !v1_path.exists(),
+            "old backing file must be removed after index.json commit"
+        );
+        let read_v2 = read_in_dir(dir.path(), &saved_v2.id).unwrap();
+        assert_eq!(read_v2.name, "월간 보고서");
+        let decoded_v2 = EasyOfficeIpcRouter::decode_base64(&read_v2.base64).unwrap();
+        assert_ne!(decoded_v2, v1_bytes);
+        assert_eq!(list_in_dir(dir.path()).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn load_index_normalizes_uppercase_format_and_delete_propagates_remove_errors() {
+        let dir = tempfile::tempdir().unwrap();
+        let b64 = sample_pages_template_b64("정규화 테스트");
+        let saved = save_in_dir(dir.path(), "양식", "template", &b64).unwrap();
+        let store_dir = dir.path().join(STORE_DIR_NAME);
+
+        // Rewrite index.json with uppercase format; load_index must normalize it to lowercase "template".
+        let raw_idx = format!(
+            r#"[{{"id":"{}","name":"양식","format":" TEMPLATE ","bytes":{},"updatedAt":1}}]"#,
+            saved.id, saved.bytes
+        );
+        fs::write(store_dir.join(INDEX_FILE_NAME), raw_idx).unwrap();
+        let listed = list_in_dir(dir.path()).unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(
+            listed[0].format, "template",
+            "load_index must normalize entry.format to lowercase"
+        );
+
+        // Replace backing file with a non-empty directory so fs::remove_file fails with non-NotFound error.
+        let target = store_dir.join(format!("{}.template", saved.id));
+        fs::remove_file(&target).unwrap();
+        fs::create_dir(&target).unwrap();
+        fs::write(target.join("block"), b"x").unwrap();
+
+        let del_res = delete_in_dir(dir.path(), &saved.id);
+        assert!(
+            del_res.is_err(),
+            "delete_in_dir must propagate non-NotFound remove_file errors instead of swallowing them"
+        );
+        // Index must still contain the entry because deletion failed.
+        let idx_after = load_index(&store_dir).unwrap();
+        assert_eq!(idx_after.len(), 1);
     }
 }

@@ -228,12 +228,15 @@ export const pagesPd453Steps = [
     await page.keyboard.press("Alt+ArrowUp");
     await page.waitForFunction(() => [...document.querySelectorAll("#doc-editor > p")].map((p) => p.textContent).join("|") === "둘째 쪽|첫째 쪽|셋째 쪽");
     await page.waitForFunction(() => document.querySelectorAll("#pages-thumbs-list .pages-thumb").length === 3);
+    await page.waitForFunction(() => document.activeElement?.dataset?.page === "1");
     const after = await page.evaluate(() => ({
       pages: window.__EASYOFFICE_DOC_PAGES__.pageCount(),
       blocks: [...document.querySelectorAll("#doc-editor > p")].map((p) => [p.textContent, p.dataset.eoBreak || ""]),
+      focusedPage: document.activeElement?.dataset?.page || "",
     }));
     assert.equal(after.pages, 3, "explicit page breaks transfer so 3 pages stay 3 pages");
     assert.deepEqual(after.blocks, [["둘째 쪽", ""], ["첫째 쪽", "page"], ["셋째 쪽", "page"]]);
+    assert.equal(after.focusedPage, "1", "Alt+ArrowUp must restore focus to the moved target card (toPage=1)");
     await page.click("#btn-pages-thumbs-close");
   }],
 ];

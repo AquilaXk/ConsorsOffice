@@ -61,6 +61,17 @@
     if (fromEntries.some((item) => item.page !== item.endPage) || toEntries.some((item) => item.page !== item.endPage)) {
       return { ok: false, error: "여러 쪽에 걸친 블록은 쪽 이동할 수 없습니다" };
     }
+    const lo = Math.min(fromPage, toPage);
+    const hi = Math.max(fromPage, toPage);
+    const touchesSectionBreak = entries.some((item) => (
+      isMovableBodyBlock(editor, item.el)
+      && item.page <= hi
+      && item.endPage >= lo
+      && Boolean(item.el?.dataset?.eoSectionBreak)
+    ));
+    if (touchesSectionBreak) {
+      return { ok: false, error: "구역 나누기가 포함된 쪽은 이동할 수 없습니다" };
+    }
     const movedEls = fromEntries.map((item) => item.el);
     const movedSet = new Set(movedEls);
     const targetEls = toEntries.map((item) => item.el).filter((el) => !movedSet.has(el));
@@ -97,7 +108,13 @@
     const meta = host.__EASYOFFICE_SAVE_DOC_META__?.readWordMeta?.(editor?.dataset?.eoWordMeta) || {};
     const setups = Array.isArray(meta.sectionSetups) ? meta.sectionSetups : [];
     const pageColor = meta.pageColor || "";
-    const out = Array.from({ length: count }, () => ({ section: 0, bg: pageColor }));
+    const bgFor = host.__EASYOFFICE_DOC_PAGE_OVERLAYS__?.backgroundForPage
+      || ((pc, ss, idx) => {
+        const entry = ss?.[idx];
+        if (entry && Object.hasOwn(entry, "backgroundColor")) return entry.backgroundColor || "";
+        return pc || "";
+      });
+    const out = Array.from({ length: count }, () => ({ section: 0, bg: bgFor(pageColor, setups, 0) }));
     const entries = layout?.blockPages?.() || [];
     const assigned = new Array(count).fill(false);
     let sec = 0;
@@ -106,7 +123,7 @@
       const p1 = Math.max(p0, Math.min(count - 1, (Number(item.endPage ?? item.page) || 1) - 1));
       for (let k = p0; k <= p1; k += 1) {
         if (!assigned[k]) {
-          out[k] = { section: sec, bg: setups[sec]?.backgroundColor || pageColor };
+          out[k] = { section: sec, bg: bgFor(pageColor, setups, sec) };
           assigned[k] = true;
         }
       }
@@ -216,7 +233,7 @@
         showNote(err?.message || "페이지 썸네일을 만들 수 없습니다");
         return;
       }
-      if (mine !== seq || pane.hidden) return;
+      if (mine !== seq || pane.hidden) return false;
       const total = built.pages.length;
       shownTotal = total;
       const shown = Math.min(total, MAX_THUMBS);
@@ -227,6 +244,7 @@
       ));
       showNote(total > shown ? "처음 " + shown + "쪽만 표시합니다 (전체 " + total + "쪽)" : "");
       markCurrent(layout.currentPage());
+      return true;
     }
 
     const schedule = () => {
@@ -235,14 +253,18 @@
       timer = host.setTimeout(refresh, REFRESH_MS);
     };
 
-    function runReorder(fromPage, toPage) {
+    function runReorder(fromPage, toPage, restoreFocus = false) {
       const editor = document.getElementById("doc-editor");
       const layout = host.__EASYOFFICE_DOC_PAGES__;
       const runs = host.__EASYOFFICE_DOC_RUNS_CONTROLLER__ || null;
       const res = reorderPageBlocks(editor, layout, runs, fromPage, toPage);
       if (res.ok) {
         feedback(document, fromPage + "쪽을 " + toPage + "쪽 자리로 옮겼습니다");
-        void refresh();
+        void refresh().then((rendered) => {
+          if (!rendered || !restoreFocus || pane.hidden) return;
+          const card = Array.from(list.children).find((c) => Number(c.dataset?.page) === toPage);
+          card?.focus?.();
+        });
       } else if (res.error) {
         feedback(document, res.error);
       }
@@ -258,7 +280,7 @@
         ev.preventDefault?.();
         const delta = ev.key === "ArrowUp" ? -1 : 1;
         const target = page + delta;
-        if (target >= 1 && target <= shownTotal) runReorder(page, target);
+        if (target >= 1 && target <= shownTotal) runReorder(page, target, true);
         return;
       }
       if (ev.key === "Enter" || ev.key === " ") {

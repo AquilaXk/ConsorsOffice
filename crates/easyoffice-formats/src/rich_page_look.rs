@@ -295,12 +295,18 @@ fn line_twips(line: &RichBorderLine) -> u32 {
 /// setup put it either way.
 pub(crate) fn odt_page_look(
     margins: &RichPageMargins,
-    color: Option<u32>,
+    color: Option<Option<u32>>,
     border: Option<&RichPageBorder>,
 ) -> (RichPageMargins, String) {
     let mut attrs = String::new();
-    if let Some(c) = color {
-        let _ = write!(attrs, " fo:background-color=\"#{}\"", hex(c));
+    match color {
+        Some(Some(c)) => {
+            let _ = write!(attrs, " fo:background-color=\"#{}\"", hex(c));
+        }
+        Some(None) => {
+            attrs.push_str(" fo:background-color=\"transparent\"");
+        }
+        None => {}
     }
     let Some(border) = border.filter(|b| !b.borders.is_empty()) else {
         return (*margins, attrs);

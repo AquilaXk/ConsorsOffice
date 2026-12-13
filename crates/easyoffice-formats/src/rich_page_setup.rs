@@ -135,19 +135,21 @@ impl RichPaper {
     }
 }
 
-/// Per-section page setup override (paper, margins, binding, page border, and section background color; PD-474 · PD-477).
+/// Per-section page setup override (paper, margins, binding, page border, and section background color; PD-474 · PD-477 · PD-478).
 ///
 /// Any field left as `None` inherits the document's section-0 (`RichPageFrame`) value.
-/// For `page_border`, `None` inherits `frame.page_border`, `Some(None)` clears the page border
-/// on this section, and `Some(Some(border))` sets a section-specific border.
+/// For `page_border` and `background_color`, `None` inherits the frame default, `Some(None)` explicitly
+/// clears it on this section, and `Some(Some(value))` sets a section-specific value.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct RichSectionSetup {
     pub paper: Option<RichPaper>,
     pub margins: Option<RichPageMargins>,
     pub binding: Option<RichBinding>,
     pub page_border: Option<Option<crate::RichPageBorder>>,
-    /// Per-section background color (`0x00RRGGBB`, Pages 문서 ▸ 섹션 배경).
-    pub background_color: Option<u32>,
+    /// Per-section background color (`0x00RRGGBB`, Pages 문서 ▸ 섹션 배경):
+    /// `None` inherits `frame.page_color`, `Some(None)` clears background on this section,
+    /// `Some(Some(rgb))` sets an explicit section background color.
+    pub background_color: Option<Option<u32>>,
 }
 
 impl RichSectionSetup {
@@ -166,7 +168,7 @@ impl RichSectionSetup {
             Some(None) => Some(None),
             Some(Some(b)) => Some(Some(b.checked()?)),
         };
-        if let Some(bg) = self.background_color {
+        if let Some(Some(bg)) = self.background_color {
             if bg > 0x00FF_FFFF {
                 return None;
             }

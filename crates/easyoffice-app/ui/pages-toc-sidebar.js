@@ -11,6 +11,7 @@
   let bound = false;
   let editOpen = false;
   let sidebarLevels = new Set([1, 2, 3]);
+  let formatTocOpts = { scope: "document", pages: true };
 
   const byId = (doc, id) => doc?.getElementById?.(id) || null;
   const feedback = (doc, text) => {
@@ -102,7 +103,7 @@
     const maxLevel = Math.max(...levels);
     const range = env.runs?.currentRange?.() || null;
     const run = () => tocApi.applyToc(editor, maxLevel, range, {
-      pages: true,
+      pages: formatTocOpts.pages !== false,
       dots: true,
       scope,
       includeLevels: levels,
@@ -127,7 +128,9 @@
   function syncFormatTocPane(doc) {
     const tocApi = host.__EASYOFFICE_DOC_TOC__;
     const nav = currentTocElement(doc);
-    const opts = nav && tocApi?.optionsOf ? tocApi.optionsOf(nav) : { pages: true, dots: true, scope: "document", includeLevels: selectedIncludeLevels() };
+    const opts = nav && tocApi?.optionsOf
+      ? tocApi.optionsOf(nav)
+      : { pages: formatTocOpts.pages !== false, dots: true, scope: formatTocOpts.scope || "document", includeLevels: selectedIncludeLevels() };
     const scopeSel = byId(doc, "pages-toc-scope");
     if (scopeSel && doc.activeElement !== scopeSel) {
       scopeSel.value = opts.scope || "document";
@@ -153,7 +156,16 @@
     const pages = byId(doc, "pages-toc-show-pages")?.checked !== false;
     const levels = [1, 2, 3].filter((lvl) => byId(doc, "pages-toc-fmt-h" + lvl)?.checked);
     const useLevels = levels.length > 0 ? levels : [1, 2, 3];
+    formatTocOpts = { scope, pages };
     sidebarLevels = new Set(useLevels);
+    for (const lvl of [1, 2, 3]) {
+      const sb = byId(doc, "pages-toc-sb-h" + lvl);
+      if (sb && doc.activeElement !== sb) sb.checked = sidebarLevels.has(lvl);
+    }
+    if (!nav) {
+      refreshSidebar(doc);
+      return;
+    }
     const runs = host.__EASYOFFICE_DOC_RUNS_CONTROLLER__ || null;
     const apply = () => tocApi.applyToc(editor, Math.max(...useLevels), runs?.currentRange?.() || null, {
       pages,
@@ -161,7 +173,7 @@
       scope,
       includeLevels: useLevels,
       targetToc: nav,
-      replaceExisting: Boolean(nav) || scope === "document",
+      replaceExisting: true,
     });
     let result;
     if (typeof runs?.withUndo === "function") {
@@ -183,7 +195,10 @@
     if (!editor || !input || !metaApi) return;
     const secIdx = metaApi.sectionIndexOfCaret(editor);
     const settings = metaApi.readWordMeta(editor.dataset?.eoWordMeta);
-    const hex = settings.sectionSetups?.[secIdx]?.backgroundColor || "";
+    const entry = settings.sectionSetups?.[secIdx];
+    const hex = entry && Object.hasOwn(entry, "backgroundColor")
+      ? (entry.backgroundColor || "")
+      : (settings.pageColor || "");
     if (doc.activeElement !== input) input.value = hex ? "#" + hex.toLowerCase() : "#ffffff";
     const badge = byId(doc, "pages-doc-section-label");
     if (badge) badge.textContent = "구역 " + (secIdx + 1);
@@ -201,14 +216,29 @@
     const secIdx = metaApi.sectionIndexOfCaret(editor);
     const env = { document: doc, editor, runs: runs || { withUndo: (fn) => fn() } };
     layoutMod.updateMeta(env, (settings) => {
-      const setups = Array.isArray(settings.sectionSetups) ? [...settings.sectionSetups] : [];
-      while (setups.length <= secIdx) setups.push({});
-      const cur = { ...(setups[secIdx] || {}) };
-      if (hex) cur.backgroundColor = hex;
-      else delete cur.backgroundColor;
-      setups[secIdx] = cur;
-      if (setups.some((s) => Object.keys(s).length > 0)) settings.sectionSetups = setups;
-      else delete settings.sectionSetups;
+      const count = Math.max(metaApi.sectionCountOf?.(editor) ?? 1, secIdx + 1);
+      const setups = Array.isArray(settings.sectionSetups) ? settings.sectionSetups.map((s) => ({ ...s })) : [];
+      while (setups.length < count) setups.push({});
+      const prevBg = settings.pageColor || null;
+      for (let k = 0; k < setups.length; k += 1) {
+        if (k !== secIdx && !Object.hasOwn(setups[k], "backgroundColor")) {
+          setups[k].backgroundColor = prevBg;
+        }
+      }
+      setups[secIdx] = { ...(setups[secIdx] || {}), backgroundColor: hex || null };
+      const allCleared = setups.every((s) => Object.hasOwn(s, "backgroundColor") && s.backgroundColor === null);
+      if (allCleared) {
+        delete settings.pageColor;
+        const stripped = setups.map((s) => {
+          const next = { ...s };
+          delete next.backgroundColor;
+          return next;
+        });
+        if (stripped.some((s) => Object.keys(s).length > 0)) settings.sectionSetups = stripped;
+        else delete settings.sectionSetups;
+      } else {
+        settings.sectionSetups = setups;
+      }
     });
     host.__EASYOFFICE_DOC_PAGES__?.layoutNow?.();
     host.__EASYOFFICE_PAGES_THUMBS__?.refresh?.();
@@ -238,7 +268,7 @@
     byId(doc, "btn-pages-toc-insert")?.addEventListener("click", () => {
       const editor = byId(doc, "doc-editor");
       const runs = host.__EASYOFFICE_DOC_RUNS_CONTROLLER__ || null;
-      insertScopedToc({ document: doc, editor, runs }, "document");
+      insertScopedToc({ document: doc, editor, runs }, formatTocOpts.scope || "document");
     });
     byId(doc, "pages-toc-scope")?.addEventListener("change", () => applyFormatTocChange(doc));
     byId(doc, "pages-toc-show-pages")?.addEventListener("change", () => applyFormatTocChange(doc));

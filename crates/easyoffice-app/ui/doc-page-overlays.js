@@ -187,7 +187,7 @@
 
   function backgroundForPage(pageColor, sectionSetups, secIdx) {
     const entry = sectionSetups?.[secIdx];
-    if (entry?.backgroundColor) return entry.backgroundColor;
+    if (entry && Object.hasOwn(entry, "backgroundColor")) return entry.backgroundColor || "";
     return pageColor || "";
   }
 
@@ -205,6 +205,7 @@
       const secIdx = pageSecs ? pageSecs[k] : 0;
       const bg = backgroundForPage(pageColor, sectionSetups, secIdx);
       if (bg) sheet.style.backgroundColor = "#" + bg;
+      else if (pageColor) sheet.style.backgroundColor = "var(--doc-paper)";
       else sheet.style.backgroundColor = "";
       const border = pageSecs ? borderForPage(pageBorder, sectionSetups, secIdx) : pageBorder;
       appendOverlaysToPage(document, sheet, watermark, lnByPage?.[k] || null, gapPx, border, plan?.geo);
@@ -223,10 +224,13 @@
     for (let k = 0; k < pages.length; k += 1) {
       const page = pages[k];
       const secIdx = pageSecs ? pageSecs[k] : 0;
-      const secBg = sectionSetups?.[secIdx]?.backgroundColor || "";
+      const entry = sectionSetups?.[secIdx];
+      const hasExplicitSecBg = Boolean(entry && Object.hasOwn(entry, "backgroundColor") && entry.backgroundColor);
+      const effBg = backgroundForPage(docPageColor, sectionSetups, secIdx);
       // Pages section background shows on thumbnails/print; document-wide page color follows 옵션 ▸ 표시 ▸ 배경색 및 이미지 인쇄.
-      const color = (isPages && secBg) ? secBg : (printBg ? backgroundForPage(docPageColor, sectionSetups, secIdx) : "");
+      const color = (isPages && hasExplicitSecBg) ? effBg : (printBg ? effBg : "");
       if (color) page.style.backgroundColor = "#" + color;
+      else page.style.backgroundColor = "";
       if (hyp) {
         page.dataset.eoHyphenation = hyp;
         if (hypLimit) {

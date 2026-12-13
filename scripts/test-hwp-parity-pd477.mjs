@@ -256,7 +256,9 @@ test("hwp-session surfaces Save As %pat $F in-place rewrite failure instead of s
     call: async (method, params) => {
       if (method === "getSaveProtection") return { passwordProtected: false, passwordSet: false };
       if (method === "verifyBytes") return { ok: true, pageCount: 1, format: "hwp" };
-      if (method === "refreshFileNameFields") return { changed: params.fileName === "바뀐이름.hwp" ? 1 : 0 };
+      if (method === "refreshFileNameFields") {
+        return { changed: (params.fileName === "바뀐이름.hwp" || params.fileName === "닫기이름.hwp") ? 1 : 0 };
+      }
       if (method === "notifySaved") {
         notifyCount += 1;
         return { ok: true, wasDirty: true };
@@ -284,9 +286,21 @@ test("hwp-session surfaces Save As %pat $F in-place rewrite failure instead of s
   });
 
   const res = await session.saveAs("hwp");
-  assert.equal(res.ok, true);
+  assert.equal(res.ok, false, "rewrite failure must return ok: false so window close confirmation does not close the window");
   assert.equal(deliverCalls, 2);
+  assert.match(res.error, /새 파일 이름 반영 재저장에 실패했습니다/);
   assert.match(res.message, /새 파일 이름 반영 재저장에 실패했습니다/);
   assert.equal(notifyCount, 0, "must not mark clean when disk still has the old filename bytes");
+  assert.equal(session.isDirty(), true);
+
+  // Window close confirmation save path must also receive ok: false and block closing.
+  const closeSave = await session.save({
+    format: "hwp",
+    inPlace: false,
+    closing: true,
+    baseName: "초안",
+    deliver: async (base64) => ({ ok: true, name: "닫기이름.hwp", bytes: base64.length }),
+  });
+  assert.equal(closeSave.ok, false, "closing save with %pat $F rewrite failure must fail closed and keep window open");
   assert.equal(session.isDirty(), true);
 });

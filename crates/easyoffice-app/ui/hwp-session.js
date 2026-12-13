@@ -567,6 +567,7 @@
       // If Save As picked a different filename and the document has `%pat $F` file-name codes, refresh them now
       // and rewrite the tracked desktop file in place once so disk bytes carry the chosen filename (PD-477).
       let rewriteFailed = false;
+      let rewriteError = "";
       if (savedName && savedName !== proposedName && editSeq === startSeq) {
         const changed = await refreshFileNameFields(savedName);
         if (changed > 0 && deps.canRewriteSavedFile?.() === true && typeof deps.deliverSavedFile === "function") {
@@ -580,18 +581,23 @@
               exported = { ...exported, bytes: reExport.bytes };
             } else {
               rewriteFailed = true;
-              tail += " · 새 파일 이름 반영 재저장에 실패했습니다";
+              rewriteError = "새 파일 이름 반영 재저장에 실패했습니다" + (rw?.error ? " (" + rw.error + ")" : "");
             }
           } else {
             rewriteFailed = true;
-            tail += " · 새 파일 이름 반영 재저장에 실패했습니다";
+            rewriteError = "새 파일 이름 반영 재저장에 실패했습니다";
           }
         }
       }
+      if (rewriteFailed) {
+        setDirty(true);
+        return {
+          ok: false, cancelled: false, name: delivery.name, format: exported.format, error: rewriteError,
+          message: "문서 저장 실패 (" + delivery.name + " · " + tag + "): " + rewriteError + tail,
+        };
+      }
       if (editSeq !== startSeq) {
         tail += " · 저장하는 동안 편집이 있어 수정됨 상태를 유지합니다";
-      } else if (rewriteFailed) {
-        setDirty(true);
       } else {
         try {
           await hwpHost.call("notifySaved", { fileName: savedName });

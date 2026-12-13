@@ -135,6 +135,18 @@
       if (!CF_PRESETS.has(preset)) return 0;
       if (op.fill !== undefined && !normalizeHex(op.fill)) return 0;
       if (op.color !== undefined && !normalizeHex(op.color)) return 0;
+      const val1 = op.value1 ?? op.formula1 ?? op.value;
+      const val2 = op.value2 ?? op.formula2;
+      const stripVal = (v) => String(v ?? "").trim().replace(/^=/, "");
+      if (preset === "textContains" || preset === "containsText") {
+        if (String(val1 ?? "").trim() === "") return 0;
+      } else if (preset === "expression") {
+        if (stripVal(val1) === "") return 0;
+      } else if (preset === "cellIs" || CF_CELL_OPS.has(preset)) {
+        const cmp = CF_CELL_OPS.has(preset) ? preset : (CF_CELL_OPS.has(String(op.operator || "")) ? String(op.operator) : "greaterThan");
+        if (stripVal(val1) === "") return 0;
+        if ((cmp === "between" || cmp === "notBetween") && stripVal(val2) === "") return 0;
+      }
       return 3;
     }
 
@@ -659,6 +671,7 @@
           { act: "click", label: "조건 필터", mark: false, find: () => document.querySelector('#sheet-filter-panel [data-filter-act="custom"]'), expect: () => document.getElementById("sheet-filter-dialog")?.open === true },
           { act: "setValue", label: "필터 조건 (포함)", mark: false, find: () => document.getElementById("sheet-filter-op1"), value: "contains" },
           { act: "setValue", label: "필터 값", mark: false, find: () => document.getElementById("sheet-filter-text1"), value: query },
+          { act: "setValue", label: "두 번째 조건 해제", mark: false, find: () => document.getElementById("sheet-filter-op2"), value: "none" },
           {
             act: "click",
             label: "필터 적용",
@@ -667,7 +680,17 @@
             expect: () => {
               if (document.getElementById("sheet-filter-dialog")?.open !== false) return false;
               const cols = layout?.filterOf?.(sheetName)?.columns;
-              return Array.isArray(cols) && cols.some((c) => c.col === targetCol);
+              if (!Array.isArray(cols)) return false;
+              const expectedText = `*${query}*`;
+              return cols.some((c) => {
+                if (c.col !== targetCol) return false;
+                if (Array.isArray(c.conditions)) {
+                  return c.conditions.length === 1
+                    && !c.conditions[0]?.op
+                    && c.conditions[0]?.text === expectedText;
+                }
+                return c.op === "contains" && c.text === query;
+              });
             },
           },
         );

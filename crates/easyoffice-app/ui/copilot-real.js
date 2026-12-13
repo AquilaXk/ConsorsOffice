@@ -333,6 +333,19 @@
 
       async function rollback(snap) {
         document.activeElement?.blur?.();
+        for (const dlg of Array.from(document.querySelectorAll?.("dialog") || [])) {
+          if (!dlg.open) continue;
+          if (typeof dlg.close === "function") dlg.close();
+          else dlg.open = false;
+        }
+        const filterPanel = document.getElementById("sheet-filter-panel");
+        if (filterPanel && !filterPanel.hidden) {
+          const esc = typeof win.KeyboardEvent === "function"
+            ? new win.KeyboardEvent("keydown", { key: "Escape", bubbles: true })
+            : { type: "keydown", key: "Escape", bubbles: true, preventDefault() {}, stopPropagation() {} };
+          filterPanel.dispatchEvent?.(esc);
+          filterPanel.hidden = true;
+        }
         await restoreSnapshot(snap, undefined, { keepProtections: true });
       }
 

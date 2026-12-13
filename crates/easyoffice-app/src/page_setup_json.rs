@@ -147,11 +147,17 @@ pub(crate) fn write_page_setup(out: &mut String, frame: &RichPageFrame) {
                 }
                 need_comma = true;
             }
-            if let Some(bg) = sec.background_color {
+            if let Some(bg_opt) = sec.background_color {
                 if need_comma {
                     out.push(',');
                 }
-                let _ = write!(out, "\"backgroundColor\":\"{bg:06X}\"");
+                out.push_str("\"backgroundColor\":");
+                match bg_opt {
+                    Some(bg) => {
+                        let _ = write!(out, "\"{bg:06X}\"");
+                    }
+                    None => out.push_str("null"),
+                }
             }
             out.push('}');
         }
@@ -241,13 +247,28 @@ fn parse_section_setups(
             Some(easyoffice_formats::StrictJsonValue::Null) => Some(None),
             Some(v) => Some(Some(parse_page_border_obj(v, "sectionSetups.pageBorder")?)),
         };
-        let background_color = match crate::convert_structured::opt_str(obj, "backgroundColor")?
-            .filter(|c| !c.is_empty())
-        {
+        let background_color = match easyoffice_formats::StrictJsonValue::get_field(
+            obj,
+            "backgroundColor",
+        ) {
             None => None,
-            Some(raw) => Some(parse_rgb(raw).ok_or_else(|| {
-                invalid("구조화 저장: 'sectionSetups.backgroundColor'는 RRGGBB 색이어야 합니다.")
-            })?),
+            Some(easyoffice_formats::StrictJsonValue::Null) => Some(None),
+            Some(v) => {
+                let raw = v.as_str().ok_or_else(|| {
+                        invalid(
+                            "구조화 저장: 'sectionSetups.backgroundColor'는 RRGGBB 색 또는 null이어야 합니다.",
+                        )
+                    })?;
+                if raw.is_empty() {
+                    None
+                } else {
+                    Some(Some(parse_rgb(raw).ok_or_else(|| {
+                            invalid(
+                                "구조화 저장: 'sectionSetups.backgroundColor'는 RRGGBB 색이어야 합니다.",
+                            )
+                        })?))
+                }
+            }
         };
         let eff_p = paper.or(base_paper);
         let eff_m = margins.or(base_margins);
@@ -322,4 +343,48 @@ fn parse_binding(obj: &JsonObject) -> Result<RichBinding, EasyOfficeError> {
     let gutter =
         opt_bounded(obj, "gutter", 0, i64::from(MAX_PAGE_MARGIN_TWIPS))?.unwrap_or(0) as u32;
     Ok(RichBinding { kind, gutter })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use easyoffice_formats::StrictJsonValue;
+
+    #[test]
+    fn section_background_color_distinguishes_inherit_explicit_null_and_rgb_in_json() {
+        let frame = RichPageFrame {
+            page_color: Some(0xFFF3CD),
+            section_setups: vec![
+                RichSectionSetup {
+                    background_color: Some(Some(0xFFF3CD)),
+                    ..RichSectionSetup::default()
+                },
+                RichSectionSetup {
+                    background_color: Some(None),
+                    ..RichSectionSetup::default()
+                },
+                RichSectionSetup::default(),
+            ],
+            ..RichPageFrame::default()
+        };
+        let mut json = String::from("{");
+        write_page_setup(&mut json, &frame);
+        json.push_str("\"ok\":true}");
+        assert!(json.contains(r#""backgroundColor":"FFF3CD""#));
+        assert!(json.contains(r#""backgroundColor":null"#));
+
+        let parsed = StrictJsonValue::parse(&json).expect("valid strict json");
+        let entries = parsed.as_object().expect("json object");
+        let (_, _, _, setups) = parse_page_setup(entries).expect("parse sectionSetups");
+        assert_eq!(setups.len(), 3);
+        assert_eq!(setups[0].background_color, Some(Some(0xFFF3CD)));
+        assert_eq!(setups[1].background_color, Some(None));
+        assert_eq!(setups[2].background_color, None);
+
+        let bad = StrictJsonValue::parse(r#"{"sectionSetups":[{"backgroundColor":123}]}"#).unwrap();
+        assert!(parse_page_setup(bad.as_object().unwrap()).is_err());
+        let bad_hex =
+            StrictJsonValue::parse(r#"{"sectionSetups":[{"backgroundColor":"not-hex"}]}"#).unwrap();
+        assert!(parse_page_setup(bad_hex.as_object().unwrap()).is_err());
+    }
 }

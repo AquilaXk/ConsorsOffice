@@ -143,3 +143,76 @@ test("PD-477: sheet real planner actuates filter toggle, custom filter dialog, a
     }
   }
 });
+
+test("PD-478 review fixes: cond_format rejects missing values, rollback closes open dialogs and filter panel, filter expect checks applied query", async () => {
+  const { planner, host, document } = await createSheetPlannerHarness();
+
+  // 1. condFormatSupport fails closed (0) when required val1/val2 is missing or blank.
+  assert.equal(planner.supports({ op: "sheet.cond_format", range: "B2:B5", preset: "textContains" }), 0);
+  assert.equal(planner.supports({ op: "sheet.cond_format", range: "B2:B5", preset: "textContains", value1: "" }), 0);
+  assert.equal(planner.supports({ op: "sheet.cond_format", range: "B2:B5", preset: "containsText", value1: "   " }), 0);
+  assert.equal(planner.supports({ op: "sheet.cond_format", range: "B2:B5", preset: "cellIs" }), 0);
+  assert.equal(planner.supports({ op: "sheet.cond_format", range: "B2:B5", preset: "greaterThan" }), 0);
+  assert.equal(planner.supports({ op: "sheet.cond_format", range: "B2:B5", preset: "greaterThan", value1: "" }), 0);
+  assert.equal(planner.supports({ op: "sheet.cond_format", range: "B2:B5", preset: "between", value1: "10" }), 0);
+  assert.equal(planner.supports({ op: "sheet.cond_format", range: "B2:B5", preset: "notBetween", value1: "10", value2: "" }), 0);
+  assert.equal(planner.supports({ op: "sheet.cond_format", range: "B2:B5", preset: "cellIs", operator: "between", value1: "10" }), 0);
+  assert.equal(planner.supports({ op: "sheet.cond_format", range: "B2:B5", preset: "expression" }), 0);
+  assert.equal(planner.supports({ op: "sheet.cond_format", range: "B2:B5", preset: "expression", value1: "=" }), 0);
+  // Complete values still pass.
+  assert.equal(planner.supports({ op: "sheet.cond_format", range: "B2:B5", preset: "between", value1: "10", value2: "50" }), 3);
+  assert.equal(planner.supports({ op: "sheet.cond_format", range: "B2:B5", preset: "cellIs", operator: "equal", value1: "0" }), 3);
+
+  // 2. Filter apply `expect` rejects stale criteria on the same column and passes only when the new query is applied.
+  const layout = host.__EASYOFFICE_SHEET_LAYOUT__;
+  layout.setFilter("Sheet1", {
+    range: { r1: 1, c1: 1, r2: 5, c2: 3 },
+    columns: [{ col: 2, conditions: [{ text: "*부산*" }] }],
+    hidden: [],
+  });
+  const overwritePlan = planner.plan({ op: "sheet.sort_filter", action: "filter", range: "A1:C5", colOffset: 1, query: "서울" });
+  const applyStep = overwritePlan.steps.find((s) => s.label === "필터 적용");
+  assert.ok(applyStep && typeof applyStep.expect === "function");
+  const filterDlg = document.getElementById("sheet-filter-dialog");
+  filterDlg.open = false;
+  assert.equal(applyStep.expect(), false, "stale filter on same column must not prematurely satisfy expect()");
+  layout.setFilter("Sheet1", {
+    range: { r1: 1, c1: 1, r2: 5, c2: 3 },
+    columns: [{ col: 2, conditions: [{ text: "*서울*" }] }],
+    hidden: [],
+  });
+  assert.equal(applyStep.expect(), true, "expect() passes once new query condition is applied");
+
+  // 3. copilot-real.js rollback closes open <dialog> and hides #sheet-filter-panel when a step fails.
+  const cfDlg = document.getElementById("sheet-cf-dialog");
+  const filterPanel = document.getElementById("sheet-filter-panel");
+  cfDlg.showModal();
+  filterPanel.hidden = false;
+  let restored = 0;
+  const fakeCursor = {
+    show() {}, hide() {}, destroy() {}, place() {}, moveTo: async () => {},
+    press() {}, setSelection() {}, setCaret() {}, setIdle() {}, interrupt() {},
+  };
+  const runner = host.__EASYOFFICE_COPILOT_REAL__.createRealRunner({
+    document,
+    win: host,
+    createCursor: () => fakeCursor,
+    createTypist: () => ({ type: async () => {}, stop() {} }),
+    captureSnapshot: () => ({ id: 1 }),
+    restoreSnapshot: async () => { restored += 1; },
+    planners: {
+      SHEET: {
+        supports: () => 1,
+        plan: () => ({
+          steps: [{ act: "click", label: "없는 요소", find: () => null }],
+          locations: [],
+        }),
+      },
+    },
+  });
+  const runOutcome = await runner.run("SHEET", [{ op: "sheet.cond_format" }]).done;
+  assert.ok(runOutcome.failure, "step failure triggers rollback");
+  assert.equal(restored, 1);
+  assert.equal(cfDlg.open, false, "rollback must close open modal dialog");
+  assert.equal(filterPanel.hidden, true, "rollback must close #sheet-filter-panel");
+});

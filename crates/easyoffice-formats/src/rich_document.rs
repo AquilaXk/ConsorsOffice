@@ -296,10 +296,14 @@ impl RichPageFrame {
 
     /// Effective section background color (`0x00RRGGBB`) for 0-based `section_index`.
     pub fn effective_section_background(&self, section_index: usize) -> Option<u32> {
-        self.section_setups
+        match self
+            .section_setups
             .get(section_index)
             .and_then(|s| s.background_color)
-            .or(self.page_color)
+        {
+            Some(explicit) => explicit,
+            None => self.page_color,
+        }
     }
 
     /// Whether any section after section 0 differs effectively from section 0 in paper, margins, binding, page border, or background color.

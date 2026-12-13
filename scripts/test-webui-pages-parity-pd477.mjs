@@ -208,15 +208,31 @@ test("페이지 썸네일 reorders pages in one undo step, refuses multi-page sp
   assert.equal(cards[1].dataset.section, "1");
   assert.equal(cards[1].dataset.sectionBg, "D9EDF7");
 
-  // Move page 3 before page 1 via reorderPageBlocks (same path as drag-drop / Alt+ArrowUp).
+  // Move page 3 before page 2 (same section 1, no section break crossed) via reorderPageBlocks.
   const thumbsApi = h.host.__EASYOFFICE_PAGES_THUMBS__;
-  const moved = thumbsApi.reorderPageBlocks(h.editor, h.host.__EASYOFFICE_DOC_PAGES__, h.host.__EASYOFFICE_DOC_RUNS_CONTROLLER__, 3, 1);
+  const moved = thumbsApi.reorderPageBlocks(h.editor, h.host.__EASYOFFICE_DOC_PAGES__, h.host.__EASYOFFICE_DOC_RUNS_CONTROLLER__, 3, 2);
   assert.equal(moved.ok, true);
-  assert.deepEqual([...h.editor.children].map((n) => n.textContent), ["셋째 쪽", "첫째 쪽", "둘째 쪽"]);
+  assert.deepEqual([...h.editor.children].map((n) => n.textContent), ["첫째 쪽", "셋째 쪽", "둘째 쪽"]);
 
   // Single undo restores the original page order.
   h.sandbox.dispatchWindowKeydown({ key: "z", ctrlKey: true });
   await flushAsyncTurns(16);
+  assert.deepEqual([...h.editor.children].map((n) => n.textContent), ["첫째 쪽", "둘째 쪽", "셋째 쪽"]);
+
+  // Fail-closed refusal when a page carrying or crossing `data-eo-section-break` is reordered (DOM unchanged).
+  const [sb1, sb2, sb3] = [...h.editor.children];
+  currentEntries = [
+    { el: sb1, page: 1, endPage: 1 },
+    { el: sb2, page: 2, endPage: 2 },
+    { el: sb3, page: 3, endPage: 3 },
+  ];
+  const refusedSecFrom = thumbsApi.reorderPageBlocks(h.editor, h.host.__EASYOFFICE_DOC_PAGES__, h.host.__EASYOFFICE_DOC_RUNS_CONTROLLER__, 1, 2);
+  assert.equal(refusedSecFrom.ok, false);
+  assert.match(refusedSecFrom.error, /구역/);
+  assert.deepEqual([...h.editor.children].map((n) => n.textContent), ["첫째 쪽", "둘째 쪽", "셋째 쪽"]);
+  const refusedSecCross = thumbsApi.reorderPageBlocks(h.editor, h.host.__EASYOFFICE_DOC_PAGES__, h.host.__EASYOFFICE_DOC_RUNS_CONTROLLER__, 3, 1);
+  assert.equal(refusedSecCross.ok, false);
+  assert.match(refusedSecCross.error, /구역/);
   assert.deepEqual([...h.editor.children].map((n) => n.textContent), ["첫째 쪽", "둘째 쪽", "셋째 쪽"]);
 
   // Fail-closed refusal when a block on the moved page or destination page spans multiple pages.
@@ -291,4 +307,149 @@ test("PD-477 regression: page reorder preserves explicit page breaks across page
   assert.equal(r2.count, 1);
   assert.equal(s1h.id, s1Id, "inserting section 2 TOC must not wipe section 1 heading anchor");
   assert.notEqual(s2h.id, s1Id, "section 2 heading gets a distinct anchor ID");
+});
+
+test("PD-478 review fixes: template file input abandons tracked open, multi-section bg stays isolated, thumbnail Alt+Up restores focus, format TOC does not auto-insert", async () => {
+  // 1. Template dialog `파일 열기…` (#doc-template-file-input) abandons tracked open only when open succeeds.
+  const h = await openPages();
+  const abandoned = [];
+  h.host.__EASYOFFICE_DESKTOP_BRIDGE__ = {
+    isAvailable: () => true,
+    windowCommand: async (cmd) => {
+      abandoned.push(cmd);
+      return { ok: true };
+    },
+  };
+  let nextOpenResult = { ok: true, isTemplate: false };
+  h.host.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes = async () => nextOpenResult;
+  await run(h, "doc-template-new");
+  const fileInput = byId(h, "doc-template-file-input");
+  const fakeFile = (name) => ({ name, size: 16, arrayBuffer: async () => new Uint8Array([80, 75, 3, 4]).buffer });
+
+  // Failed open must keep tracked path intact.
+  nextOpenResult = { ok: false };
+  fileInput.files = [fakeFile("bad.docx")];
+  fileInput.dispatchEvent({ type: "change", target: fileInput });
+  await flushAsyncTurns(8);
+  assert.deepEqual(abandoned, [], "failed template file open must not abandon tracked open");
+
+  // Successful open (even .docx/.dotx/.template) must abandon tracked open so Ctrl+S never overwrites previous file.
+  nextOpenResult = { ok: true };
+  fileInput.files = [fakeFile("b.docx")];
+  fileInput.dispatchEvent({ type: "change", target: fileInput });
+  await flushAsyncTurns(8);
+  assert.deepEqual(abandoned, ["abandonTrackedOpen"], "successful template file open must abandon previous tracked path");
+
+  // 2. Format sidebar `목차` tab options do NOT insert a TOC when the document has none yet.
+  const h1 = h.document.createElement("h1");
+  h1.textContent = "제목 하나";
+  const pBody = h.document.createElement("p");
+  pBody.textContent = "본문";
+  h.editor.replaceChildren(h1, pBody);
+  h.selection.addRange(rangeOf(pBody.firstChild, 0, pBody.firstChild, 0));
+  const scopeSel = byId(h, "pages-toc-scope");
+  scopeSel.value = "section";
+  scopeSel.dispatchEvent({ type: "change" });
+  const showPages = byId(h, "pages-toc-show-pages");
+  showPages.checked = false;
+  showPages.dispatchEvent({ type: "change" });
+  const fmtH2 = byId(h, "pages-toc-fmt-h2");
+  fmtH2.checked = false;
+  fmtH2.dispatchEvent({ type: "change" });
+  await flushAsyncTurns(6);
+  assert.equal(h.editor.querySelector("nav.eo-doc-toc"), null, "changing Format TOC options with no TOC must not insert one");
+
+  // 3. Multi-section background color: setting section 0 pads sectionSetups to sectionCountOf(editor) with explicit null on section 1,
+  //    and overlays/thumbnails do NOT leak section 0 / pageColor into section 1.
+  const s0 = h.document.createElement("p");
+  s0.textContent = "구역 1";
+  s0.dataset.eoSectionBreak = "nextPage";
+  const s1 = h.document.createElement("p");
+  s1.textContent = "구역 2";
+  h.editor.replaceChildren(s0, s1);
+  h.selection.addRange(rangeOf(s0.firstChild, 0, s0.firstChild, 0));
+
+  const secBg = byId(h, "pages-doc-section-bg");
+  secBg.value = "#fff3cd";
+  secBg.dispatchEvent({ type: "change" });
+  await flushAsyncTurns(4);
+  const metaApi = h.host.__EASYOFFICE_SAVE_DOC_META__;
+  const meta0 = metaApi.readWordMeta(h.editor.dataset.eoWordMeta);
+  assert.equal(meta0.sectionSetups?.length, 2, "sectionSetups must pad to sectionCountOf(editor)");
+  assert.equal(meta0.sectionSetups[0].backgroundColor, "FFF3CD");
+  assert.equal(meta0.sectionSetups[1].backgroundColor, null, "section 1 must record explicit null backgroundColor");
+
+  // Reopened ODT carries pageColor="FFF3CD" (from Standard master) + sectionSetups=[{backgroundColor:"FFF3CD"},{backgroundColor:null}].
+  h.editor.dataset.eoWordMeta = metaApi.wordMetaOfOpen({
+    pageColor: "FFF3CD",
+    sectionSetups: [{ backgroundColor: "FFF3CD" }, { backgroundColor: null }],
+  }, "reopened.odt");
+  const reopenedMeta = metaApi.readWordMeta(h.editor.dataset.eoWordMeta);
+  assert.equal(reopenedMeta.sectionSetups[0].backgroundColor, "FFF3CD");
+  assert.equal(reopenedMeta.sectionSetups[1].backgroundColor, null);
+  const overlays = h.host.__EASYOFFICE_DOC_PAGE_OVERLAYS__;
+  assert.equal(overlays.backgroundForPage("FFF3CD", reopenedMeta.sectionSetups, 0), "FFF3CD");
+  assert.equal(overlays.backgroundForPage("FFF3CD", reopenedMeta.sectionSetups, 1), "");
+  const layer = h.document.createElement("div");
+  const sheet0 = h.document.createElement("div");
+  const sheet1 = h.document.createElement("div");
+  layer.appendChild(sheet0);
+  layer.appendChild(sheet1);
+  overlays.renderSheetOverlays(h.editor, layer, {
+    pageCount: 2,
+    units: [
+      { el: s0, page: 0, endPage: 0 },
+      { el: s1, page: 1, endPage: 1 },
+    ],
+  });
+  assert.equal(sheet0.style.backgroundColor, "#FFF3CD");
+  assert.equal(sheet1.style.backgroundColor, "var(--doc-paper)", "section 1 with explicit null must override inherited --doc-page-color");
+
+  const thumbSecInfo = h.host.__EASYOFFICE_PAGES_THUMBS__.sectionInfoByPage(h.editor, {
+    blockPages: () => [
+      { el: s0, page: 1, endPage: 1 },
+      { el: s1, page: 2, endPage: 2 },
+    ],
+  }, 2);
+  assert.equal(thumbSecInfo[0].bg, "FFF3CD");
+  assert.equal(thumbSecInfo[1].bg, "", "thumbnail for section 1 must not inherit section 0 / pageColor");
+
+  // 4. Thumbnail keyboard Alt+ArrowUp restores focus to the moved target card (`toPage`) after refresh().
+  const a = h.document.createElement("p");
+  a.textContent = "1쪽";
+  const b = h.document.createElement("p");
+  b.textContent = "2쪽";
+  b.dataset.eoBreak = "page";
+  h.editor.replaceChildren(a, b);
+  const makePageNode = (txt) => {
+    const d = h.document.createElement("div");
+    d.className = "eo-print-page eo-print-doc-page";
+    d.textContent = txt;
+    return d;
+  };
+  h.host.__EASYOFFICE_OFFICE_PRINT__.buildPreview = async () => ({
+    pages: [...h.editor.children].map((n) => makePageNode(n.textContent)),
+    pageSizesMm: [{ width: 210, height: 297 }, { width: 210, height: 297 }],
+    paperMm: { width: 210, height: 297 },
+  });
+  Object.assign(h.host.__EASYOFFICE_DOC_PAGES__, {
+    pageCount: () => h.editor.children.length,
+    currentPage: () => 1,
+    blockPages: () => [...h.editor.children].map((el, i) => ({ el, page: i + 1, endPage: i + 1 })),
+    layoutNow: () => {},
+  });
+  await run(h, "view-page-thumbnails");
+  const list = byId(h, "pages-thumbs-list");
+  const card2 = [...list.children][1];
+  card2.focus();
+  const notCancelled = card2.dispatchEvent({
+    type: "keydown",
+    key: "ArrowUp",
+    altKey: true,
+    bubbles: true,
+  });
+  await flushAsyncTurns(10);
+  assert.equal(notCancelled, false, "Alt+ArrowUp must call preventDefault()");
+  assert.deepEqual([...h.editor.children].map((n) => n.textContent), ["2쪽", "1쪽"]);
+  assert.equal(h.document.activeElement?.dataset?.page, "1", "focus must move to the destination card (toPage=1) after refresh");
 });

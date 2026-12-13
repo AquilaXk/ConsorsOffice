@@ -140,8 +140,9 @@ struct OdtLayout {
     header_height: i32,
     footer_height: i32,
     columns: Option<RichColumns>,
-    /// PD-446: the page color and the page border; the margins above already hold the border's room again.
-    page_color: Option<u32>,
+    /// PD-446 · PD-478: the page color (`Some(Some(rgb))` for `#RRGGBB`, `Some(None)` for explicit
+    /// `transparent`, `None` when omitted) and the page border; margins above already hold the border's room.
+    page_color: Option<Option<u32>>,
     border_sides: [OdtSide; 4],
     shadow: bool,
 }
@@ -215,9 +216,14 @@ fn read_odt_layouts(xml: &str) -> Result<HashMap<String, OdtLayout>, EasyOfficeE
                     layout.page_height = length("fo:page-height");
                     layout.mirrored |=
                         attr(&attrs, "style:page-usage").as_deref() == Some("mirrored");
-                    layout.page_color = attr(&attrs, "fo:background-color")
+                    layout.page_color = match attr(&attrs, "fo:background-color")
                         .as_deref()
-                        .and_then(parse_rgb);
+                        .map(str::trim)
+                    {
+                        Some(raw) if raw.eq_ignore_ascii_case("transparent") => Some(None),
+                        Some(raw) => parse_rgb(raw).map(Some),
+                        None => None,
+                    };
                     layout.border_sides = read_border_sides(
                         &attrs,
                         [
@@ -340,7 +346,7 @@ fn layout_to_section_setup(
     has_footer: bool,
 ) -> (RichSectionSetup, Option<RichColumns>, Option<u32>) {
     let columns = layout.columns;
-    let page_color = layout.page_color;
+    let page_color = layout.page_color.flatten();
     let (border, margins) = odt_read_page_look(layout.border_sides, layout.shadow);
     if border.is_some() {
         [
@@ -361,7 +367,7 @@ fn layout_to_section_setup(
             margins: resolved_margins,
             binding,
             page_border: Some(border),
-            background_color: page_color,
+            background_color: Some(page_color),
         },
         columns,
         page_color,
@@ -602,7 +608,7 @@ fn apply_odt_section_master_pages(
         margins: frame.margins,
         binding: (frame.binding != RichBinding::default()).then_some(frame.binding),
         page_border: Some(frame.page_border.clone()),
-        background_color: frame.page_color,
+        background_color: Some(frame.page_color),
     });
     let mut offset = 0usize;
     for (orig_pos, setup) in valid {
@@ -611,7 +617,7 @@ fn apply_odt_section_master_pages(
             frame.margins = setup.margins;
             frame.binding = setup.binding.unwrap_or_default();
             frame.page_border = setup.page_border.clone().flatten();
-            frame.page_color = setup.background_color;
+            frame.page_color = setup.background_color.flatten();
             setups[0] = setup;
             continue;
         }
@@ -658,6 +664,15 @@ fn apply_odt_section_master_pages(
                 if sec.binding.is_none() {
                     sec.binding = Some(RichBinding::default());
                 }
+            }
+        }
+        if frame.page_color.is_none()
+            && setups
+                .iter()
+                .all(|sec| sec.background_color.flatten().is_none())
+        {
+            for sec in &mut setups {
+                sec.background_color = None;
             }
         }
         frame.section_setups = setups;

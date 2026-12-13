@@ -11,7 +11,7 @@
 //!
 //! Privacy and safety:
 //! * The request carries no information about the user or the document; the only identifying text is
-//!   the user agent `EasyOffice/<version>`.
+//!   the user agent `ConsorsOffice/<version>`.
 //! * The response is read with a hard size limit and only `tag_name`, `html_url` and the draft and
 //!   pre-release flags are used. The page never supplies a URL: "open the release page" opens the
 //!   URL Rust stored, and that URL must start with the project's releases address.

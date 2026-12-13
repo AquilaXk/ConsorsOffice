@@ -49,7 +49,7 @@ ConsorsOffice/
 ├── third_party/rhwp/                              # 고정 커밋의 얕은 sparse 체크아웃(추적하지 않음, PD-076)
 ├── scripts/
 │   ├── check-repo-hygiene.mjs                     # 외부 서비스명·AI 흔적·수치 정합성·XSS·데스크톱 셸 권한 가드
-│   ├── generate-desktop-icons.mjs                 # 파비콘 디자인 기반 데스크톱 앱 아이콘(PNG/ICO/ICNS) 결정론적 생성기
+│   ├── generate-desktop-icons.mjs                 # ConsorsOffice 마스터 PNG 기반 데스크톱·문서 사이트·WebUI 아이콘(PNG/ICO/ICNS/SVG) 결정론적 생성기
 │   └── desktop-file-associations.mjs              # tauri.conf.json 파일 연결·macOS 번들 설정 정적 계약 (PD-094)
 ├── docs/
 │   ├── policy-decisions.md                        # 정책 결정 기록 (SSOT)

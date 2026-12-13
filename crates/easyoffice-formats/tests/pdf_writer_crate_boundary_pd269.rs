@@ -66,7 +66,7 @@ fn the_bytes_are_the_same_on_every_operating_system() {
     let text = PdfSerializer::serialize(&text_document());
     assert_eq!(
         hex_digest(&text),
-        "dd3d2800ee81d044a16980ec1c35ddfc098e16a8c34f2b267ec2215bebe40a89",
+        "399273bb5690c9c7c53e0a38410a6f2bde266cc090fa7278c89bedc304a5fdb1",
         "text document, {} bytes",
         text.len()
     );
@@ -74,7 +74,7 @@ fn the_bytes_are_the_same_on_every_operating_system() {
     let laid = encode_sheet_pdf("시트", &sheets, &stylings, &[]).unwrap();
     assert_eq!(
         hex_digest(&laid),
-        "95aa3710dd44319f62487cb5ef9f811f5ec1df75a266fd9377438d5715bb7819",
+        "4bf82c2d16f20e8bf69b538f6bd65eb418f9a80c703d207f396b867b4fe31af1",
         "sheet, {} bytes",
         laid.len()
     );

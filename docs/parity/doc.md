@@ -103,7 +103,7 @@
 | 삽입 ▸ 기호 | 수식 | 수식 | 같음 | ui/doc-math-edit.js, ui/math-editor.js, PD-405, PD-474 | 제자리 수식 입력 패널(`Alt+=`, 샌드박스 입력 필드·필드 글꼴 4종·Enter 적용·Esc 취소)과 도구줄·메뉴 수식 갤러리(`새 수식 삽입`, 내장 수식 6종, `잉크 수식…` 오프라인 필기 인식)를 지원한다(출처 86). |
 | 삽입 ▸ 기호 | 기호 ▸ 다른 기호 | 다른 기호… | 같음 | ui/doc-symbol-dialog.js | |
 | 삽입 ▸ 양식 | 콘텐츠 컨트롤·레거시 양식 | ≠? 양식 컨트롤… | 일부 | ui/doc-form-controls.js, PD-427 | 확인란·드롭다운·텍스트 3종. 공식 이름을 도움말에서 확인하지 못함 |
-| 디자인 ▸ 문서 서식 | 테마 | ≠ 테마·문서 서식… | 일부 | ui/doc-design-ui.js, rich_doc_design.rs, PD-471 | 공식 이름 확인(출처 93). 내장 테마 8종(Office·EasyOffice·패싯·이온·유기적·회고·슬라이스·회색조)과 12색 DrawingML 팔레트·제목/본문 글꼴을 `word/theme/theme1.xml`로 DOCX 왕복한다. 리본 갤러리와 외부 `.thmx` 불러오기는 없다(ODT·HWPX·RTF·PDF 저장 시 손실 안내) |
+| 디자인 ▸ 문서 서식 | 테마 | ≠ 테마·문서 서식… | 일부 | ui/doc-design-ui.js, rich_doc_design.rs, PD-471 | 공식 이름 확인(출처 93). 내장 테마 8종(Office·ConsorsOffice·패싯·이온·유기적·회고·슬라이스·회색조)과 12색 DrawingML 팔레트·제목/본문 글꼴을 `word/theme/theme1.xml`로 DOCX 왕복한다. 리본 갤러리와 외부 `.thmx` 불러오기는 없다(ODT·HWPX·RTF·PDF 저장 시 손실 안내) |
 | 디자인 ▸ 문서 서식 | 스타일 집합·색·글꼴·단락 간격·효과·기본값으로 설정 | ≠ 테마·문서 서식… | 일부 | ui/doc-design-ui.js, rich_doc_design.rs, PD-471 | 공식 이름 확인(출처 93). 스타일 집합 5종·색 구성표 8종·글꼴 구성표 6종·단락 간격 6종(공백 없음·좁게·보통(좁음)·열림·넓게·이중)·효과 4종·`기본값으로 설정`(localStorage 보존)을 대화상자 하나로 제공한다. 리본 인라인 썸네일 갤러리는 없다 |
 | 디자인 ▸ 페이지 배경 | 워터마크 | 워터마크… | 같음 | ui/doc-word-layout.js, PD-421 | 글꼴·색·크기 개별 선택은 없음 |
 | 디자인 ▸ 페이지 배경 | 페이지 색 | 페이지 색… | 일부 | ui/doc-page-look.js, PD-446 | 색 팔레트·다른 색·색 없음. 갤러리 대신 대화상자다. 인쇄·PDF에는 기본으로 넣지 않고 `파일 ▸ 옵션 ▸ 표시 ▸ 인쇄 옵션`의 `배경색 및 이미지 인쇄`를 켜면 넣는다(공식과 같은 자리·문구, 출처 81, PD-462). DOCX `w:background`(`w:displayBackgroundShape`가 있을 때만 보임), ODT 페이지 레이아웃. 테마 색·그림 채우기는 가져오지 않고 알린다 |

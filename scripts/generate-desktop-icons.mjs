@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 /**
- * Generates the desktop shell icons (PNG, multi-size ICO for Windows, ICNS for macOS) and docs-site
- * logo/favicons from the ConsorsOffice master icon (`assets/brand/consorsoffice-icon-source.png`,
- * deep navy rounded square with a white folded-corner document and a golden quill pen).
+ * Generates the desktop shell icons (PNG, multi-size ICO for Windows, ICNS for macOS), docs-site
+ * logo/favicons, and WebUI SVG favicon from the ConsorsOffice master icon
+ * (`assets/brand/consorsoffice-icon-source.png`, deep navy rounded square with a white
+ * folded-corner document and a golden quill pen).
  *
  * The source PNG is decoded in pure Node.js (`node:zlib`), masked with an anti-aliased rounded
  * rectangle so the outer corners are transparent, and downsampled with premultiplied-alpha area
  * averaging so no external image toolchain is needed and `--check` is deterministic across hosts.
  *
- *   node scripts/generate-desktop-icons.mjs          # (re)write desktop and docs-site icons
+ *   node scripts/generate-desktop-icons.mjs          # (re)write desktop, docs-site and WebUI icons
  *   node scripts/generate-desktop-icons.mjs --check  # fail if committed icons are out of date
  */
 
@@ -23,6 +24,8 @@ const DESKTOP_ICON_DIR = path.join(ROOT, "crates/easyoffice-desktop/icons");
 const DOCS_LOGO = path.join(ROOT, "docs-site/src/assets/logo.png");
 const DOCS_FAVICON_PNG = path.join(ROOT, "docs-site/public/favicon.png");
 const DOCS_FAVICON_ICO = path.join(ROOT, "docs-site/public/favicon.ico");
+const WEBUI_FAVICON_SVG = path.join(ROOT, "crates/easyoffice-app/ui/favicon.svg");
+const MAX_SOURCE_DIMENSION = 4096;
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 // Outer rounded-square mask in 1024x1024 source coordinates (trims the JPEG corner margin cleanly).
@@ -72,8 +75,18 @@ function decodeSourcePng(png) {
       height = data.readUInt32BE(4);
       bitDepth = data[8];
       colorType = data[9];
-      if (bitDepth !== 8 || (colorType !== 2 && colorType !== 6) || data[12] !== 0) {
-        throw new Error(`Unsupported source PNG format (depth=${bitDepth}, colorType=${colorType}, interlace=${data[12]})`);
+      if (
+        width === 0 ||
+        height === 0 ||
+        width > MAX_SOURCE_DIMENSION ||
+        height > MAX_SOURCE_DIMENSION ||
+        bitDepth !== 8 ||
+        (colorType !== 2 && colorType !== 6) ||
+        data[12] !== 0
+      ) {
+        throw new Error(
+          `Unsupported source PNG format (${width}x${height}, depth=${bitDepth}, colorType=${colorType}, interlace=${data[12]})`,
+        );
       }
     } else if (type === "IDAT") {
       idat.push(data);
@@ -301,6 +314,20 @@ function decodeIcnsPixels(icns) {
   return Buffer.concat(parts);
 }
 
+// SVG wrapper embedding the masked, downsampled PNG so WebUI tabs render the exact master artwork.
+function encodeSvgFavicon(size, pngCache) {
+  const b64 = pngCache(size).toString("base64");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}"><image width="${size}" height="${size}" href="data:image/png;base64,${b64}"/></svg>\n`;
+  return Buffer.from(svg, "utf8");
+}
+
+function decodeSvgPixels(svgBuf) {
+  const text = svgBuf.toString("utf8");
+  const match = text.match(/href="data:image\/png;base64,([A-Za-z0-9+/=]+)"/);
+  if (!match) return Buffer.alloc(0);
+  return decodePngPixels(Buffer.from(match[1], "base64"));
+}
+
 function encodePng(size) {
   const raw = scanlines(size);
   const ihdr = Buffer.alloc(13);
@@ -365,10 +392,11 @@ const OUTPUTS = [
   [DOCS_LOGO, () => cachedPng(512)],
   [DOCS_FAVICON_PNG, () => cachedPng(192)],
   [DOCS_FAVICON_ICO, () => sharedIco()],
+  [WEBUI_FAVICON_SVG, () => encodeSvgFavicon(128, cachedPng)],
 ];
 
 /** Pixel decoder per output extension; PNG is the default. */
-const PIXEL_DECODERS = Object.freeze({ ".ico": decodeIcoPixels, ".icns": decodeIcnsPixels });
+const PIXEL_DECODERS = Object.freeze({ ".ico": decodeIcoPixels, ".icns": decodeIcnsPixels, ".svg": decodeSvgPixels });
 const checkOnly = process.argv.includes("--check");
 const stale = [];
 for (const [target, build] of OUTPUTS) {

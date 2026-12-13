@@ -184,7 +184,7 @@
     // Download file name from the module's document tab title (PD-073).
     function resolveSaveFileBase(mod) {
       const name = getWindowBridge?.()?.getDocumentName(mod);
-      return savePayload.sanitizeFileBaseName(name, "EasyOffice_" + mod + "_문서");
+      return savePayload.sanitizeFileBaseName(name, "ConsorsOffice_" + mod + "_문서");
     }
 
     // A saved document takes the name of the file it was saved as (converter output does not).

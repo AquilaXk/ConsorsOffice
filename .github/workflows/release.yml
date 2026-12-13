@@ -241,7 +241,7 @@ jobs:
       # The release version overrides the bundle version so the Info.plist and the tag agree.
       # createUpdaterArtifacts adds the signed .app.tar.gz the app's updater installs (the signing key
       # comes from the secrets, only here; local and CI builds have no key and do not switch it on).
-      - name: Build EasyOffice desktop shell .dmg and the signed updater archive
+      - name: Build ConsorsOffice desktop shell .dmg and the signed updater archive
         working-directory: crates/easyoffice-desktop
         env:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY || '-' }}
@@ -254,20 +254,20 @@ jobs:
 
       - name: Verify the app holds only this job's architecture
         run: |
-          FOUND="$(lipo -archs "target/$TARGET/release/bundle/macos/EasyOffice.app/Contents/MacOS/EasyOffice")"
+          FOUND="$(lipo -archs "target/$TARGET/release/bundle/macos/ConsorsOffice.app/Contents/MacOS/ConsorsOffice")"
           if [ "$FOUND" != "$ARCHS" ]; then
-            echo "::error::EasyOffice is built for [$FOUND], expected [$ARCHS]"
+            echo "::error::ConsorsOffice is built for [$FOUND], expected [$ARCHS]"
             exit 1
           fi
 
       - name: Verify the Quick Look extensions are inside the app (identity, types, sandbox, architecture)
-        run: node scripts/verify-quicklook-bundle.mjs "target/$TARGET/release/bundle/macos/EasyOffice.app" --archs "$ARCHS"
+        run: node scripts/verify-quicklook-bundle.mjs "target/$TARGET/release/bundle/macos/ConsorsOffice.app" --archs "$ARCHS"
 
       - name: Smoke test desktop shell window (embedded WebUI, IPC round trip and HWP editor round trip)
         if: vars.MACOS_SMOKE != 'off'
         run: |
           set -u
-          "target/$TARGET/release/bundle/macos/EasyOffice.app/Contents/MacOS/EasyOffice" --smoke &
+          "target/$TARGET/release/bundle/macos/ConsorsOffice.app/Contents/MacOS/ConsorsOffice" --smoke &
           PID=$!
           for _ in $(seq 1 90); do
             kill -0 "$PID" 2>/dev/null || break
@@ -286,7 +286,7 @@ jobs:
 
       - name: Verify the third-party notices and the PDF export font's license are inside the app
         run: |
-          RES="target/$TARGET/release/bundle/macos/EasyOffice.app/Contents/Resources"
+          RES="target/$TARGET/release/bundle/macos/ConsorsOffice.app/Contents/Resources"
           test -f "$RES/THIRD_PARTY_NOTICES.md"
           test -f "$RES/pdf-fonts/NotoSansKR-OFL.txt"
           # The face is the editor's woff2 inside the executable (PD-397): no second font file ships.
@@ -295,7 +295,7 @@ jobs:
       # Read-only: the executable's embedded assets key the PDF export face as this path (`pdf_font_face.rs`).
       - name: Verify the executable embeds the PDF export face (NotoSansKR-Regular.woff2)
         run: |
-          grep -aqF "/hwp-studio/fonts/NotoSansKR-Regular.woff2" "target/$TARGET/release/bundle/macos/EasyOffice.app/Contents/MacOS/EasyOffice" || { echo "NotoSansKR-Regular.woff2 is not embedded in the executable (PD-397)"; exit 1; }
+          grep -aqF "/hwp-studio/fonts/NotoSansKR-Regular.woff2" "target/$TARGET/release/bundle/macos/ConsorsOffice.app/Contents/MacOS/ConsorsOffice" || { echo "NotoSansKR-Regular.woff2 is not embedded in the executable (PD-397)"; exit 1; }
 
       - name: Stage the macOS .dmg and the signed updater archive under their fixed names
         run: node scripts/release-assets.mjs stage "$PLATFORM" dist
@@ -333,7 +333,7 @@ jobs:
       # Prebuilt Tauri CLI (major 2) installed from scripts/tauri-cli/package-lock.json; it builds crates/easyoffice-desktop in release mode
       # with the WebUI embedded and packages it with NSIS. The release version overrides the
       # installer version so the installer metadata and the tag agree.
-      - name: Build EasyOffice desktop shell and the signed NSIS installer
+      - name: Build ConsorsOffice desktop shell and the signed NSIS installer
         working-directory: crates/easyoffice-desktop
         shell: bash
         env:
@@ -347,7 +347,7 @@ jobs:
       - name: Smoke test desktop shell window (embedded WebUI, IPC round trip and HWP editor round trip)
         shell: pwsh
         run: |
-          $proc = Start-Process -FilePath "target/release/EasyOffice.exe" -ArgumentList @("--smoke") -PassThru
+          $proc = Start-Process -FilePath "target/release/ConsorsOffice.exe" -ArgumentList @("--smoke") -PassThru
           $null = $proc.Handle # cache the process handle so ExitCode stays readable after exit
           if (-not $proc.WaitForExit(90000)) {
             Stop-Process -Id $proc.Id -Force
@@ -361,7 +361,7 @@ jobs:
       - name: Verify the third-party notices and the PDF export font's license are inside the installer
         shell: bash
         run: |
-          LISTING="$(7z l target/release/bundle/nsis/EasyOffice_*_x64-setup.exe)"
+          LISTING="$(7z l target/release/bundle/nsis/ConsorsOffice_*_x64-setup.exe)"
           for file in THIRD_PARTY_NOTICES.md NotoSansKR-OFL.txt; do
             grep -qF "$file" <<<"$LISTING" || { echo "$file is missing from the NSIS installer"; exit 1; }
           done
@@ -372,7 +372,7 @@ jobs:
       - name: Verify the executable embeds the PDF export face (NotoSansKR-Regular.woff2)
         shell: bash
         run: |
-          grep -aqF "/hwp-studio/fonts/NotoSansKR-Regular.woff2" target/release/EasyOffice.exe || { echo "NotoSansKR-Regular.woff2 is not embedded in the executable (PD-397)"; exit 1; }
+          grep -aqF "/hwp-studio/fonts/NotoSansKR-Regular.woff2" target/release/ConsorsOffice.exe || { echo "NotoSansKR-Regular.woff2 is not embedded in the executable (PD-397)"; exit 1; }
 
       - name: Stage the Windows installer and its signature under their fixed names
         shell: bash
@@ -421,7 +421,7 @@ jobs:
         with:
           cache-key: ${{ matrix.platform }}-release
 
-      - name: Build EasyOffice desktop shell signed Linux packages
+      - name: Build ConsorsOffice desktop shell signed Linux packages
         working-directory: crates/easyoffice-desktop
         env:
           PLATFORM: ${{ matrix.platform }}
@@ -440,7 +440,7 @@ jobs:
       # Read-only: the executable's embedded assets key the PDF export face as this path (`pdf_font_face.rs`).
       - name: Verify the executable embeds the PDF export face (NotoSansKR-Regular.woff2)
         run: |
-          grep -aqF "/hwp-studio/fonts/NotoSansKR-Regular.woff2" target/release/EasyOffice || { echo "NotoSansKR-Regular.woff2 is not embedded in the executable (PD-397)"; exit 1; }
+          grep -aqF "/hwp-studio/fonts/NotoSansKR-Regular.woff2" target/release/ConsorsOffice || { echo "NotoSansKR-Regular.woff2 is not embedded in the executable (PD-397)"; exit 1; }
 
       - name: Stage the Linux packages and their signatures under their fixed names
         env:
@@ -579,7 +579,7 @@ jobs:
               gh release edit "$TAG" --draft=false --repo "$GITHUB_REPOSITORY"
             fi
           else
-            FLAGS=(--target "$TARGET_SHA" --title "EasyOffice v${VERSION}" --repo "$GITHUB_REPOSITORY")
+            FLAGS=(--target "$TARGET_SHA" --title "ConsorsOffice v${VERSION}" --repo "$GITHUB_REPOSITORY")
             if [ -f "$NOTES_FILE" ]; then
               FLAGS+=(--notes-file "$NOTES_FILE")
             else

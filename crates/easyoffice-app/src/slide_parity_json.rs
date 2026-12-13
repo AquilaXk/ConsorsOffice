@@ -86,7 +86,7 @@ pub(crate) fn parse_font_scheme(
         return Ok(None);
     };
     let o = as_object(v, "fontScheme")?;
-    let name = opt_str(o, "name")?.unwrap_or("EasyOffice");
+    let name = opt_str(o, "name")?.unwrap_or("ConsorsOffice");
     let mj_lt = opt_str(o, "majorLatin")?
         .ok_or_else(|| invalid("테마 글꼴에 'majorLatin'이 필요합니다."))?;
     let mj_ea = opt_str(o, "majorEa")?.unwrap_or(mj_lt);

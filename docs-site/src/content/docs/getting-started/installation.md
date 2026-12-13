@@ -1,23 +1,23 @@
 ---
 title: 설치
-description: EasyOffice 설치 파일을 받는 곳과 처음 실행할 때 알아둘 것.
+description: ConsorsOffice 설치 파일을 받는 곳과 처음 실행할 때 알아둘 것.
 ---
 
-EasyOffice는 macOS, Windows, Linux용 데스크톱 앱입니다. 아래 링크는 릴리스의 최신 파일로 바로 연결됩니다. 파일 이름에 버전이 없어서 새 릴리스가 나와도 링크가 그대로입니다.
+ConsorsOffice는 macOS, Windows, Linux용 데스크톱 앱입니다. 아래 링크는 릴리스의 최신 파일로 바로 연결됩니다. 파일 이름에 버전이 없어서 새 릴리스가 나와도 링크가 그대로입니다.
 
 ## 다운로드
 
 | 플랫폼 | 파일 |
 | --- | --- |
-| macOS (Apple Silicon, M1 이후) | [`EasyOffice-macos-arm64.dmg`](https://github.com/AquilaXk/easyoffice/releases/latest/download/EasyOffice-macos-arm64.dmg) |
-| macOS (Intel) | [`EasyOffice-macos-x64.dmg`](https://github.com/AquilaXk/easyoffice/releases/latest/download/EasyOffice-macos-x64.dmg) |
-| Windows (x64) | [`EasyOffice-windows-x64-setup.exe`](https://github.com/AquilaXk/easyoffice/releases/latest/download/EasyOffice-windows-x64-setup.exe) |
-| Linux (x64, Ubuntu / Debian, `.deb`) | [`EasyOffice-linux-x64.deb`](https://github.com/AquilaXk/easyoffice/releases/latest/download/EasyOffice-linux-x64.deb) |
-| Linux (x64, Fedora / openSUSE, `.rpm`) | [`EasyOffice-linux-x64.rpm`](https://github.com/AquilaXk/easyoffice/releases/latest/download/EasyOffice-linux-x64.rpm) |
-| Linux (x64, 무설치) | [`EasyOffice-linux-x64.AppImage`](https://github.com/AquilaXk/easyoffice/releases/latest/download/EasyOffice-linux-x64.AppImage) |
-| Linux (arm64, Ubuntu / Debian, `.deb`) | [`EasyOffice-linux-arm64.deb`](https://github.com/AquilaXk/easyoffice/releases/latest/download/EasyOffice-linux-arm64.deb) |
+| macOS (Apple Silicon, M1 이후) | [`ConsorsOffice-macos-arm64.dmg`](https://github.com/AquilaXk/ConsorsOffice/releases/latest/download/ConsorsOffice-macos-arm64.dmg) |
+| macOS (Intel) | [`ConsorsOffice-macos-x64.dmg`](https://github.com/AquilaXk/ConsorsOffice/releases/latest/download/ConsorsOffice-macos-x64.dmg) |
+| Windows (x64) | [`ConsorsOffice-windows-x64-setup.exe`](https://github.com/AquilaXk/ConsorsOffice/releases/latest/download/ConsorsOffice-windows-x64-setup.exe) |
+| Linux (x64, Ubuntu / Debian, `.deb`) | [`ConsorsOffice-linux-x64.deb`](https://github.com/AquilaXk/ConsorsOffice/releases/latest/download/ConsorsOffice-linux-x64.deb) |
+| Linux (x64, Fedora / openSUSE, `.rpm`) | [`ConsorsOffice-linux-x64.rpm`](https://github.com/AquilaXk/ConsorsOffice/releases/latest/download/ConsorsOffice-linux-x64.rpm) |
+| Linux (x64, 무설치) | [`ConsorsOffice-linux-x64.AppImage`](https://github.com/AquilaXk/ConsorsOffice/releases/latest/download/ConsorsOffice-linux-x64.AppImage) |
+| Linux (arm64, Ubuntu / Debian, `.deb`) | [`ConsorsOffice-linux-arm64.deb`](https://github.com/AquilaXk/ConsorsOffice/releases/latest/download/ConsorsOffice-linux-arm64.deb) |
 
-전체 릴리스 목록은 [GitHub Releases](https://github.com/AquilaXk/easyoffice/releases)에 있습니다.
+전체 릴리스 목록은 [GitHub Releases](https://github.com/AquilaXk/ConsorsOffice/releases)에 있습니다.
 
 :::note
 macOS와 Windows 빌드는 아직 서명하지 않았습니다. 처음 실행할 때 경고가 뜨면 [설치 유의사항](/getting-started/install-notes/)을 따르세요.
@@ -29,15 +29,15 @@ macOS와 Windows 빌드는 아직 서명하지 않았습니다. 처음 실행할
 
 ## 파일 무결성 확인
 
-내려받은 파일은 [SHA256SUMS.txt](https://github.com/AquilaXk/easyoffice/releases/latest/download/SHA256SUMS.txt)와 대조해 확인할 수 있습니다. 체크섬은 이 파일 하나에 모여 있습니다.
+내려받은 파일은 [SHA256SUMS.txt](https://github.com/AquilaXk/ConsorsOffice/releases/latest/download/SHA256SUMS.txt)와 대조해 확인할 수 있습니다. 체크섬은 이 파일 하나에 모여 있습니다.
 
 ## Linux 설치
 
 배포판에 맞는 네이티브 패키지를 먼저 쓰세요.
 
 ```sh
-sudo apt install ./EasyOffice-linux-x64.deb   # Ubuntu, Debian
-sudo dnf install ./EasyOffice-linux-x64.rpm   # Fedora
+sudo apt install ./ConsorsOffice-linux-x64.deb   # Ubuntu, Debian
+sudo dnf install ./ConsorsOffice-linux-x64.rpm   # Fedora
 ```
 
 패키지는 glibc 2.35 이상과 WebKitGTK 4.1이 필요합니다(Ubuntu 22.04 이상, Debian 12 이상). arm64 Linux는 Ubuntu/Debian 계열 `.deb`만 제공합니다. AppImage에 관한 주의는 [설치 유의사항](/getting-started/install-notes/)의 Linux 탭에 있습니다.

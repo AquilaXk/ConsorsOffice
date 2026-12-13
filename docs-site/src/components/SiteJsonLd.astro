@@ -10,7 +10,7 @@
 // fall back to the bare domain, so this component is home-page scoped by design.
 import { GITHUB_URL, RELEASES_URL } from '../data/site';
 
-const SITE_URL = 'https://aquilaxk.github.io/easyoffice';
+const SITE_URL = 'https://aquilaxk.github.io/ConsorsOffice';
 
 interface Props {
 	locale?: 'en';
@@ -36,7 +36,7 @@ const graph: GraphNode[] = [
 		url: homeUrl,
 		// `name` matches the visible site name (header wordmark + <title> prefix),
 		// which is what Google requires before it will adopt it over the domain.
-		name: 'EasyOffice',
+		name: 'ConsorsOffice',
 		description: descriptions[inLanguage],
 		inLanguage,
 	},
@@ -48,7 +48,7 @@ if (!locale) {
 	graph.push({
 		'@type': 'SoftwareApplication',
 		'@id': `${SITE_URL}/#software`,
-		name: 'EasyOffice',
+		name: 'ConsorsOffice',
 		description:
 			'Offline all-in-one office for macOS, Windows and Linux: documents, sheets, slides, PDF, Hangul (HWP and HWPX), BASE, BOARD, a copilot panel and conversion between 20 formats.',
 		featureList: [

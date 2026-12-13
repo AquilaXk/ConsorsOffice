@@ -66,7 +66,7 @@ test("the company name stays prohibited outside the exact sentence", () => {
 test("a reverse-domain identifier of another company is rejected, this app's own is not", () => {
   const foreign = ["com.", "han", "com", ".hwp"].join("");
   assert.ok(prohibitedPatternsIn("crates/x.json", `"${foreign}"`).length > 0);
-  assert.equal(prohibitedPatternsIn("crates/x.json", '"com.aquilaxk.easyoffice.hwp"').length, 0);
+  assert.equal(prohibitedPatternsIn("crates/x.json", '"com.aquilaxk.consorsoffice.hwp"').length, 0);
 });
 
 test("only the two exact UTI tokens pass, only in the files that list them, and never in commit messages", () => {

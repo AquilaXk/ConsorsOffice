@@ -19,9 +19,9 @@
     },
     {
       id: "easyoffice",
-      name: "EasyOffice",
+      name: "ConsorsOffice",
       colors: ["000000", "FFFFFF", "1C1F2E", "EEF0F6", "4F5BD5", "7A5AF8", "2E9E6B", "D98E04", "C2410C", "0E7490", "2563EB", "7C3AED"],
-      fonts: { name: "EasyOffice", majorLatin: "맑은 고딕", majorEa: "맑은 고딕", minorLatin: "맑은 고딕", minorEa: "맑은 고딕" },
+      fonts: { name: "ConsorsOffice", majorLatin: "맑은 고딕", majorEa: "맑은 고딕", minorLatin: "맑은 고딕", minorEa: "맑은 고딕" },
       background: { kind: "solid", color: "FFFFFF" },
       masterDefaults: { titleSizePt: 44, bodySizePt: 28, titleColor: "1C1F2E", bodyColor: "334155" },
     },

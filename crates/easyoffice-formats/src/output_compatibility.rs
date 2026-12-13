@@ -51,7 +51,7 @@ impl DocumentFormat {
     /// Specification label for written output; a limited writer is labelled as such.
     pub fn output_specification(&self) -> &'static str {
         match self {
-            Self::Hwp | Self::Hwt => "EasyOffice 단순 HWP 컨테이너 (HWP 5.0 비표준)",
+            Self::Hwp | Self::Hwt => "ConsorsOffice 단순 HWP 컨테이너 (HWP 5.0 비표준)",
             _ => self.standard_specification(),
         }
     }

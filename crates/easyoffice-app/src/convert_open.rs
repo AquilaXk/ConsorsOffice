@@ -927,7 +927,11 @@ impl EasyOfficeIpcRouter {
         let title = if !decoded_title.is_empty()
             && !matches!(
                 decoded_title,
-                "Untitled" | "EasyOffice Document" | " EasyOffice Document"
+                "Untitled"
+                    | "EasyOffice Document"
+                    | " EasyOffice Document"
+                    | "ConsorsOffice Document"
+                    | " ConsorsOffice Document"
             ) {
             decoded_title.to_string()
         } else {

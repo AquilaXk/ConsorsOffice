@@ -55,7 +55,7 @@ function makeManifestText(version = "0.2.3", sigVersion = version) {
   }
   return JSON.stringify({
     version,
-    notes: `EasyOffice v${version}`,
+    notes: `ConsorsOffice v${version}`,
     pub_date: "2026-11-26T00:00:00.000Z",
     platforms,
   });
@@ -77,7 +77,7 @@ function makeRelease({ tag = "v0.2.3", draft = false, prerelease = false, overri
       name,
       state: "uploaded",
       size: 1024 + idx,
-      url: `https://api.github.com/repos/AquilaXk/easyoffice/releases/assets/${idx + 1}`,
+      url: `https://api.github.com/repos/AquilaXk/ConsorsOffice/releases/assets/${idx + 1}`,
     })),
   };
 }
@@ -168,7 +168,7 @@ test("rejects missing release asset, incomplete upload state, or zero-byte uploa
   const manifestText = makeManifestText("0.2.3");
   const sumsText = makeChecksumsText(manifestText);
 
-  const fewer = expectedReleaseAssetNames().filter((n) => n !== "EasyOffice-macos-arm64.dmg");
+  const fewer = expectedReleaseAssetNames().filter((n) => n !== "ConsorsOffice-macos-arm64.dmg");
   assert.throws(
     () =>
       verifyReleaseRecord({
@@ -179,7 +179,7 @@ test("rejects missing release asset, incomplete upload state, or zero-byte uploa
         expectedDraft: false,
         expectedVersion: "0.2.3",
       }),
-    /missing: EasyOffice-macos-arm64\.dmg/,
+    /missing: ConsorsOffice-macos-arm64\.dmg/,
   );
 
   const starter = makeRelease();
@@ -283,7 +283,7 @@ test("rejects manifest signature targeting wrong version, wrong URL, or mismatch
 
   const parsed = JSON.parse(makeManifestText("0.2.3"));
   parsed.platforms["windows-x86_64"].url =
-    "https://github.com/AquilaXk/easyoffice/releases/download/v0.2.2/EasyOffice-windows-x64-setup.exe";
+    "https://github.com/AquilaXk/ConsorsOffice/releases/download/v0.2.2/ConsorsOffice-windows-x64-setup.exe";
   assert.throws(
     () => validateManifestPayload(JSON.stringify(parsed), "0.2.3"),
     /windows-x86_64.*url is/,
@@ -372,15 +372,15 @@ test("verifyReleaseOnGitHub strips auth header across CDN redirect, retries lag,
     let latestCalls = 0;
 
     const mockFetch = async (url, init = {}) => {
-      if (url === "https://api.github.com/repos/AquilaXk/easyoffice/releases/tags/v0.2.3") {
+      if (url === "https://api.github.com/repos/AquilaXk/ConsorsOffice/releases/tags/v0.2.3") {
         return new Response(JSON.stringify(release), { status: 200 });
       }
-      if (url === "https://api.github.com/repos/AquilaXk/easyoffice/releases/latest") {
+      if (url === "https://api.github.com/repos/AquilaXk/ConsorsOffice/releases/latest") {
         latestCalls += 1;
         const tag = latestCalls === 1 ? "v0.2.2" : "v0.2.3";
         return new Response(JSON.stringify({ tag_name: tag, draft: false }), { status: 200 });
       }
-      if (url.startsWith("https://api.github.com/repos/AquilaXk/easyoffice/releases/assets/")) {
+      if (url.startsWith("https://api.github.com/repos/AquilaXk/ConsorsOffice/releases/assets/")) {
         assert.equal(init.headers.Authorization, "Bearer secret-tok");
         const id = Number(url.split("/").pop());
         const asset = release.assets[id - 1];
@@ -398,7 +398,7 @@ test("verifyReleaseOnGitHub strips auth header across CDN redirect, retries lag,
     };
 
     const { result } = await verifyReleaseOnGitHub({
-      repo: "AquilaXk/easyoffice",
+      repo: "AquilaXk/ConsorsOffice",
       tag: "v0.2.3",
       expectedDraft: false,
       token: "secret-tok",
@@ -414,7 +414,7 @@ test("verifyReleaseOnGitHub strips auth header across CDN redirect, retries lag,
     assert.equal(result.spotChecked.length, 2);
     const written = fs.readFileSync(summaryFile, "utf8");
     assert.match(written, /Release Asset Verification \(v0\.2\.3, public\)/);
-    assert.match(formatAssetSummaryMarkdown(release), /EasyOffice-windows-x64-setup\.exe/);
+    assert.match(formatAssetSummaryMarkdown(release), /ConsorsOffice-windows-x64-setup\.exe/);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -429,7 +429,7 @@ test("verifyReleaseOnGitHub paginates /releases list when verifying a draft rele
     if (url.endsWith("/releases?per_page=100")) {
       return new Response(JSON.stringify([makeRelease({ tag: "v0.2.2", draft: false })]), {
         status: 200,
-        headers: { link: '<https://api.github.com/repos/AquilaXk/easyoffice/releases?per_page=100&page=2>; rel="next"' },
+        headers: { link: '<https://api.github.com/repos/AquilaXk/ConsorsOffice/releases?per_page=100&page=2>; rel="next"' },
       });
     }
     if (url.endsWith("/releases?per_page=100&page=2")) {
@@ -442,7 +442,7 @@ test("verifyReleaseOnGitHub paginates /releases list when verifying a draft rele
   };
 
   const { result } = await verifyReleaseOnGitHub({
-    repo: "AquilaXk/easyoffice",
+    repo: "AquilaXk/ConsorsOffice",
     tag: "v0.2.3",
     expectedDraft: true,
     token: "draft-tok",
@@ -457,7 +457,7 @@ test("verifyReleaseOnGitHub paginates /releases list when verifying a draft rele
 test("fetchGitHubAssetText rejects non-HTTPS, relative, malformed, and credentialed redirect Locations without following them", async () => {
   const asset = {
     name: MANIFEST_FILE,
-    url: "https://api.github.com/repos/AquilaXk/easyoffice/releases/assets/1",
+    url: "https://api.github.com/repos/AquilaXk/ConsorsOffice/releases/assets/1",
   };
   const badLocations = [
     { location: "", expected: /missing Location header/ },
@@ -499,7 +499,7 @@ test("fetchGitHubAssetText rejects non-HTTPS, relative, malformed, and credentia
 test("fetchGitHubAssetText validates secondary redirects and caps excessive redirect chains", async () => {
   const asset = {
     name: SUMS_FILE,
-    url: "https://api.github.com/repos/AquilaXk/easyoffice/releases/assets/2",
+    url: "https://api.github.com/repos/AquilaXk/ConsorsOffice/releases/assets/2",
   };
   const seen = [];
   const downgradeFetch = async (url) => {
@@ -552,7 +552,7 @@ test("verifyReleaseOnGitHub fails closed without retrying when an asset redirect
   await assert.rejects(
     () =>
       verifyReleaseOnGitHub({
-        repo: "AquilaXk/easyoffice",
+        repo: "AquilaXk/ConsorsOffice",
         tag: "v0.2.3",
         expectedDraft: true,
         token: "tok",
@@ -571,7 +571,7 @@ test("fetchGitHubAssetText fails closed on non-HTTPS initial asset.url, strips t
   await assert.rejects(
     () =>
       fetchGitHubAssetText(
-        { name: MANIFEST_FILE, url: "http://api.github.com/repos/AquilaXk/easyoffice/releases/assets/1" },
+        { name: MANIFEST_FILE, url: "http://api.github.com/repos/AquilaXk/ConsorsOffice/releases/assets/1" },
         "secret-tok",
         async () => {
           called = true;
@@ -597,7 +597,7 @@ test("fetchGitHubAssetText fails closed on non-HTTPS initial asset.url, strips t
   await assert.rejects(
     () =>
       fetchGitHubAssetText(
-        { name: MANIFEST_FILE, url: "https://api.github.com/repos/AquilaXk/easyoffice/releases/assets/1" },
+        { name: MANIFEST_FILE, url: "https://api.github.com/repos/AquilaXk/ConsorsOffice/releases/assets/1" },
         "tok",
         async () => new Response(null, { status: 304 }),
       ),
@@ -607,8 +607,8 @@ test("fetchGitHubAssetText fails closed on non-HTTPS initial asset.url, strips t
 
 test("verifyReleaseOnGitHub rejects malformed Link pagination URLs containing control chars or triple slashes", async () => {
   for (const link of [
-    '<https:///api.github.com/repos/AquilaXk/easyoffice/releases?page=2>; rel="next"',
-    '<https://api.github.com/repos/AquilaXk/easyoffice/releases\t?page=2>; rel="next"',
+    '<https:///api.github.com/repos/AquilaXk/ConsorsOffice/releases?page=2>; rel="next"',
+    '<https://api.github.com/repos/AquilaXk/ConsorsOffice/releases\t?page=2>; rel="next"',
   ]) {
     const mockFetch = async (url) => {
       if (url.endsWith("/releases/tags/v0.2.3")) return new Response("Not Found", { status: 404 });
@@ -623,7 +623,7 @@ test("verifyReleaseOnGitHub rejects malformed Link pagination URLs containing co
     await assert.rejects(
       () =>
         verifyReleaseOnGitHub({
-          repo: "AquilaXk/easyoffice",
+          repo: "AquilaXk/ConsorsOffice",
           tag: "v0.2.3",
           expectedDraft: true,
           token: "tok",
@@ -638,39 +638,39 @@ test("verifyReleaseOnGitHub rejects malformed Link pagination URLs containing co
 
 test("parseCliArgs parses --draft, --expect-draft, and --expect-public into expectedDraft", () => {
   assert.deepEqual(
-    parseCliArgs(["--repo", "AquilaXk/easyoffice", "--tag", "v0.2.3", "--draft", "true"], {}),
-    { repo: "AquilaXk/easyoffice", tag: "v0.2.3", expectedDraft: true },
+    parseCliArgs(["--repo", "AquilaXk/ConsorsOffice", "--tag", "v0.2.3", "--draft", "true"], {}),
+    { repo: "AquilaXk/ConsorsOffice", tag: "v0.2.3", expectedDraft: true },
   );
   assert.deepEqual(
-    parseCliArgs(["--repo", "AquilaXk/easyoffice", "--tag", "v0.2.3", "--draft", "false"], {}),
-    { repo: "AquilaXk/easyoffice", tag: "v0.2.3", expectedDraft: false },
+    parseCliArgs(["--repo", "AquilaXk/ConsorsOffice", "--tag", "v0.2.3", "--draft", "false"], {}),
+    { repo: "AquilaXk/ConsorsOffice", tag: "v0.2.3", expectedDraft: false },
   );
   assert.deepEqual(
-    parseCliArgs(["--repo", "AquilaXk/easyoffice", "--tag", "v0.2.3", "--expect-draft"], {}),
-    { repo: "AquilaXk/easyoffice", tag: "v0.2.3", expectedDraft: true },
+    parseCliArgs(["--repo", "AquilaXk/ConsorsOffice", "--tag", "v0.2.3", "--expect-draft"], {}),
+    { repo: "AquilaXk/ConsorsOffice", tag: "v0.2.3", expectedDraft: true },
   );
   assert.deepEqual(
-    parseCliArgs(["--repo", "AquilaXk/easyoffice", "--tag", "v0.2.3", "--expect-public"], {}),
-    { repo: "AquilaXk/easyoffice", tag: "v0.2.3", expectedDraft: false },
+    parseCliArgs(["--repo", "AquilaXk/ConsorsOffice", "--tag", "v0.2.3", "--expect-public"], {}),
+    { repo: "AquilaXk/ConsorsOffice", tag: "v0.2.3", expectedDraft: false },
   );
   assert.deepEqual(
-    parseCliArgs(["--tag", "v0.2.3"], { GITHUB_REPOSITORY: "AquilaXk/easyoffice" }),
-    { repo: "AquilaXk/easyoffice", tag: "v0.2.3", expectedDraft: undefined },
+    parseCliArgs(["--tag", "v0.2.3"], { GITHUB_REPOSITORY: "AquilaXk/ConsorsOffice" }),
+    { repo: "AquilaXk/ConsorsOffice", tag: "v0.2.3", expectedDraft: undefined },
   );
 
   assert.deepEqual(
-    parseCliArgs(["--repo", "AquilaXk/easyoffice", "--tag", "v0.2.3", "--draft", "true", "--expect-draft"], {}),
-    { repo: "AquilaXk/easyoffice", tag: "v0.2.3", expectedDraft: true },
+    parseCliArgs(["--repo", "AquilaXk/ConsorsOffice", "--tag", "v0.2.3", "--draft", "true", "--expect-draft"], {}),
+    { repo: "AquilaXk/ConsorsOffice", tag: "v0.2.3", expectedDraft: true },
   );
 
-  assert.throws(() => parseCliArgs(["--repo", "AquilaXk/easyoffice", "--tag", "v0.2.3", "--draft", "yes"], {}), /invalid --draft/);
-  assert.throws(() => parseCliArgs(["--repo", "AquilaXk/easyoffice", "--tag", "v0.2.3", "--draft"], {}), /incomplete argument/);
-  assert.throws(() => parseCliArgs(["--repo", "AquilaXk/easyoffice", "--tag", "v0.2.3", "--expect-draft", "--expect-public"], {}), /conflicting draft\/public/);
-  assert.throws(() => parseCliArgs(["--repo", "AquilaXk/easyoffice", "--tag", "v0.2.3", "--draft", "true", "--expect-public"], {}), /conflicting draft\/public/);
-  assert.throws(() => parseCliArgs(["--repo", "AquilaXk/easyoffice", "--tag", "v0.2.3", "--draft", "false", "--draft", "true"], {}), /conflicting draft\/public/);
-  assert.throws(() => parseCliArgs(["--repo", "AquilaXk/easyoffice"], {}), /usage:/);
+  assert.throws(() => parseCliArgs(["--repo", "AquilaXk/ConsorsOffice", "--tag", "v0.2.3", "--draft", "yes"], {}), /invalid --draft/);
+  assert.throws(() => parseCliArgs(["--repo", "AquilaXk/ConsorsOffice", "--tag", "v0.2.3", "--draft"], {}), /incomplete argument/);
+  assert.throws(() => parseCliArgs(["--repo", "AquilaXk/ConsorsOffice", "--tag", "v0.2.3", "--expect-draft", "--expect-public"], {}), /conflicting draft\/public/);
+  assert.throws(() => parseCliArgs(["--repo", "AquilaXk/ConsorsOffice", "--tag", "v0.2.3", "--draft", "true", "--expect-public"], {}), /conflicting draft\/public/);
+  assert.throws(() => parseCliArgs(["--repo", "AquilaXk/ConsorsOffice", "--tag", "v0.2.3", "--draft", "false", "--draft", "true"], {}), /conflicting draft\/public/);
+  assert.throws(() => parseCliArgs(["--repo", "AquilaXk/ConsorsOffice"], {}), /usage:/);
   assert.throws(() => parseCliArgs(["--tag", "v0.2.3"], {}), /usage:/);
-  assert.throws(() => parseCliArgs(["--repo", "AquilaXk/easyoffice", "--tag", "v0.2.3", "--bogus"], {}), /unknown/);
+  assert.throws(() => parseCliArgs(["--repo", "AquilaXk/ConsorsOffice", "--tag", "v0.2.3", "--bogus"], {}), /unknown/);
 });
 
 test("CLI draft/public options propagate expectedDraft through runPostReleaseCheckCli and reject mismatches before /releases/latest", async () => {
@@ -691,7 +691,7 @@ test("CLI draft/public options propagate expectedDraft through runPostReleaseChe
     };
     await assert.rejects(
       () =>
-        runPostReleaseCheckCli(["--repo", "AquilaXk/easyoffice", "--tag", "v0.2.3", ...flagArgs], {
+        runPostReleaseCheckCli(["--repo", "AquilaXk/ConsorsOffice", "--tag", "v0.2.3", ...flagArgs], {
           env: { GH_TOKEN: "tok" },
           summaryPath: "",
           fetchImpl: draftOnlyFetch,
@@ -712,7 +712,7 @@ test("CLI draft/public options propagate expectedDraft through runPostReleaseChe
     };
     await assert.rejects(
       () =>
-        runPostReleaseCheckCli(["--repo", "AquilaXk/easyoffice", "--tag", "v0.2.3", ...flagArgs], {
+        runPostReleaseCheckCli(["--repo", "AquilaXk/ConsorsOffice", "--tag", "v0.2.3", ...flagArgs], {
           env: { GH_TOKEN: "tok" },
           summaryPath: "",
           fetchImpl: directDraftFetch,
@@ -740,7 +740,7 @@ test("CLI draft/public options propagate expectedDraft through runPostReleaseChe
     };
     await assert.rejects(
       () =>
-        runPostReleaseCheckCli(["--repo", "AquilaXk/easyoffice", "--tag", "v0.2.3", ...flagArgs], {
+        runPostReleaseCheckCli(["--repo", "AquilaXk/ConsorsOffice", "--tag", "v0.2.3", ...flagArgs], {
           env: { GH_TOKEN: "tok" },
           summaryPath: "",
           fetchImpl: publishedFetch,
@@ -753,7 +753,7 @@ test("CLI draft/public options propagate expectedDraft through runPostReleaseChe
     assert.equal(latestAttempts, 0, `${flagArgs.join(" ")} must reject draft mismatch before querying /releases/latest`);
 
     const logs = [];
-    const matchedDraft = await runPostReleaseCheckCli(["--repo", "AquilaXk/easyoffice", "--tag", "v0.2.3", ...flagArgs], {
+    const matchedDraft = await runPostReleaseCheckCli(["--repo", "AquilaXk/ConsorsOffice", "--tag", "v0.2.3", ...flagArgs], {
       env: { GH_TOKEN: "tok" },
       summaryPath: "",
       log: (msg) => logs.push(msg),
@@ -773,7 +773,7 @@ test("CLI draft/public options propagate expectedDraft through runPostReleaseChe
 
   for (const flagArgs of [["--draft", "false"], ["--expect-public"]]) {
     const logs = [];
-    const matchedPublic = await runPostReleaseCheckCli(["--repo", "AquilaXk/easyoffice", "--tag", "v0.2.3", ...flagArgs], {
+    const matchedPublic = await runPostReleaseCheckCli(["--repo", "AquilaXk/ConsorsOffice", "--tag", "v0.2.3", ...flagArgs], {
       env: { GH_TOKEN: "tok" },
       summaryPath: "",
       log: (msg) => logs.push(msg),
@@ -796,7 +796,7 @@ test("CLI draft/public options propagate expectedDraft through runPostReleaseChe
   await assert.rejects(
     () =>
       verifyReleaseOnGitHub({
-        repo: "AquilaXk/easyoffice",
+        repo: "AquilaXk/ConsorsOffice",
         tag: "v0.2.3",
         expectedDraft: false,
         token: "tok",
@@ -817,7 +817,7 @@ test("CLI draft/public options propagate expectedDraft through runPostReleaseChe
 function checkServed(served, token = "tok") {
   const { release } = served;
   return verifyReleaseOnGitHub({
-    repo: "AquilaXk/easyoffice",
+    repo: "AquilaXk/ConsorsOffice",
     tag: release.tag_name,
     expectedDraft: release.draft,
     token,
@@ -904,20 +904,20 @@ test("a spot-checked package that is longer or shorter than the release declares
 
 test("the spot check takes the two smallest packages, in a stable order, and none over the size cap", () => {
   const assets = new Map(
-    ["EasyOffice-linux-x64.deb", "EasyOffice-linux-x64.rpm", "EasyOffice-linux-x64.AppImage", "EasyOffice-windows-x64-setup.exe"].map((name, i) => [
+    ["ConsorsOffice-linux-x64.deb", "ConsorsOffice-linux-x64.rpm", "ConsorsOffice-linux-x64.AppImage", "ConsorsOffice-windows-x64-setup.exe"].map((name, i) => [
       name,
       { name, size: [500, 500, 100, 900][i] },
     ]),
   );
-  assert.deepEqual(selectSpotCheckAssets(assets), ["EasyOffice-linux-x64.AppImage", "EasyOffice-linux-x64.deb"]);
-  assert.deepEqual(selectSpotCheckAssets(assets, { maxBytes: 400 }), ["EasyOffice-linux-x64.AppImage"]);
+  assert.deepEqual(selectSpotCheckAssets(assets), ["ConsorsOffice-linux-x64.AppImage", "ConsorsOffice-linux-x64.deb"]);
+  assert.deepEqual(selectSpotCheckAssets(assets, { maxBytes: 400 }), ["ConsorsOffice-linux-x64.AppImage"]);
   assert.deepEqual(selectSpotCheckAssets(assets, { count: 3 }).length, 3);
   assert.deepEqual(selectSpotCheckAssets(new Map()), []);
 });
 
 test("fetchGitHubAssetDigest hashes the stream, stops at the size cap and refuses a declared length over it", async () => {
   const body = Buffer.alloc(3000, 5);
-  const asset = { name: "EasyOffice-linux-x64.deb", size: 3000, url: "https://api.github.com/repos/AquilaXk/easyoffice/releases/assets/1" };
+  const asset = { name: "ConsorsOffice-linux-x64.deb", size: 3000, url: "https://api.github.com/repos/AquilaXk/ConsorsOffice/releases/assets/1" };
   const ok = await fetchGitHubAssetDigest(asset, "tok", async () => new Response(body, { status: 200 }));
   assert.deepEqual(ok, { sha256: crypto.createHash("sha256").update(body).digest("hex"), bytes: 3000 });
 

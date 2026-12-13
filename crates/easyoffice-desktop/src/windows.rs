@@ -140,10 +140,10 @@ pub fn window_url(kind: WindowKind, label: &str) -> String {
     format!("index.html?module={}&win={}", kind.param(), label)
 }
 
-/// "파일 이름 — EasyOffice", with a leading mark while the document has unsaved changes.
+/// "파일 이름 — ConsorsOffice", with a leading mark while the document has unsaved changes.
 pub fn window_title(name: &str, dirty: bool) -> String {
     format!(
-        "{}{} — EasyOffice",
+        "{}{} — ConsorsOffice",
         if dirty { "● " } else { "" },
         shown_name(name)
     )
@@ -584,13 +584,13 @@ mod tests {
     fn titles_show_the_file_name_and_the_unsaved_mark() {
         assert_eq!(
             window_title("보고서.docx", false),
-            "보고서.docx — EasyOffice"
+            "보고서.docx — ConsorsOffice"
         );
         assert_eq!(
             window_title("보고서.docx", true),
-            "● 보고서.docx — EasyOffice"
+            "● 보고서.docx — ConsorsOffice"
         );
-        assert_eq!(window_title("  ", false), "제목 없음 — EasyOffice");
+        assert_eq!(window_title("  ", false), "제목 없음 — ConsorsOffice");
     }
 
     #[test]
@@ -694,7 +694,7 @@ mod tests {
         );
         assert_eq!(
             reg.set_state("doc-1-a", "계획.hwpx", true).as_deref(),
-            Some("● 계획.hwpx — EasyOffice")
+            Some("● 계획.hwpx — ConsorsOffice")
         );
         assert!(reg.is_dirty("doc-1-a"));
         assert_eq!(reg.begin_close("doc-1-a", now), CloseAction::AskPage);

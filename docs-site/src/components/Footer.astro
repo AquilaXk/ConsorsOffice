@@ -1,5 +1,5 @@
 ---
-// EasyOffice documentation site footer extending Starlight's default footer with localized project links.
+// ConsorsOffice documentation site footer extending Starlight's default footer with localized project links.
 import Default from '@astrojs/starlight/components/Footer.astro';
 import { DISCUSSIONS_URL, GITHUB_URL, RELEASES_URL, SPONSOR_URL } from '../data/site';
 import { langOf } from '../data/nav';
@@ -23,7 +23,7 @@ const links = [
 <nav class="eo-footer-links" aria-label={t('프로젝트 링크', 'Project links')}>
   {links.map((item) => <a href={item.href}>{item.label}</a>)}
 </nav>
-<p class="eo-footer-copy">&copy; {year} EasyOffice. Apache-2.0</p>
+<p class="eo-footer-copy">&copy; {year} ConsorsOffice. Apache-2.0</p>
 
 <style>
   .eo-footer-rule {

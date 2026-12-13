@@ -33,8 +33,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager, State};
 
-pub const RELEASES_API: &str = "https://api.github.com/repos/AquilaXk/easyoffice/releases/latest";
-pub const RELEASE_URL_PREFIX: &str = "https://github.com/AquilaXk/easyoffice/releases/";
+pub const RELEASES_API: &str =
+    "https://api.github.com/repos/AquilaXk/ConsorsOffice/releases/latest";
+pub const RELEASE_URL_PREFIX: &str = "https://github.com/AquilaXk/ConsorsOffice/releases/";
 /// Largest accepted API response (bytes).
 pub const MAX_BODY_BYTES: u64 = 256 * 1024;
 /// `Accept` header of the update request (the smoke run's fake server checks it).
@@ -426,7 +427,7 @@ const FETCH_FAILED: &str = "업데이트 정보를 가져오지 못했습니다.
 
 /// The user agent of the update request: the app's name and version, nothing about the user.
 pub fn user_agent(app_version: &str) -> String {
-    format!("EasyOffice/{app_version}")
+    format!("ConsorsOffice/{app_version}")
 }
 
 /// True when `url` may be requested. `https_only` (the real check) allows `https` addresses only.

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "EasyOffice",
-  "mainBinaryName": "EasyOffice",
-  "identifier": "com.aquilaxk.easyoffice",
+  "productName": "ConsorsOffice",
+  "mainBinaryName": "ConsorsOffice",
+  "identifier": "com.aquilaxk.consorsoffice",
   "build": {
     "frontendDist": "../easyoffice-app/ui"
   },
@@ -26,7 +26,7 @@
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDA5MDQ3NDBFQTNBOTYwMDAKUldRQVlLbWpEblFFQ2FFRktPRFhpNWZ0UFVtMmJqNGFodTVib1c2M0ZKbzJualVTemV6WFZGZG4K",
-      "endpoints": ["https://github.com/AquilaXk/easyoffice/releases/latest/download/latest.json"],
+      "endpoints": ["https://github.com/AquilaXk/ConsorsOffice/releases/latest/download/latest.json"],
       "requireSignedVersion": true,
       "windows": { "installMode": "passive" }
     }
@@ -34,11 +34,11 @@
   "bundle": {
     "active": true,
     "targets": ["nsis", "app", "dmg", "deb", "rpm", "appimage"],
-    "publisher": "EasyOffice",
+    "publisher": "ConsorsOffice",
     "copyright": "Copyright 2026 AquilaXk. Apache License 2.0.",
     "category": "Productivity",
-    "shortDescription": "EasyOffice offline office workspace",
-    "longDescription": "EasyOffice is an offline desktop office workspace for documents, HWP, spreadsheets, slides, and PDF.",
+    "shortDescription": "ConsorsOffice offline office workspace",
+    "longDescription": "ConsorsOffice is an offline desktop office workspace for documents, HWP, spreadsheets, slides, and PDF.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -53,34 +53,34 @@
       "../../assets/fonts/licenses/NotoSansKR-OFL.txt": "pdf-fonts/NotoSansKR-OFL.txt"
     },
     "fileAssociations": [
-      { "ext": ["hwp"], "name": "EasyOffice.Hwp", "description": "한글 문서 (HWP)", "role": "Editor", "rank": "Alternate", "mimeType": "application/x-hwp",
-        "contentTypes": ["com.aquilaxk.easyoffice.hwp"],
-        "exportedType": { "identifier": "com.aquilaxk.easyoffice.hwp", "conformsTo": ["public.data"] } },
-      { "ext": ["hwpx"], "name": "EasyOffice.Hwpx", "description": "한글 문서 (HWPX)", "role": "Editor", "rank": "Alternate", "mimeType": "application/vnd.hancom.hwpx",
-        "contentTypes": ["com.aquilaxk.easyoffice.hwpx"],
-        "exportedType": { "identifier": "com.aquilaxk.easyoffice.hwpx", "conformsTo": ["public.data", "public.zip-archive"] } },
-      { "ext": [], "name": "EasyOffice.HwpOther", "role": "Editor", "rank": "Alternate", "contentTypes": ["com.hancom.hwp"] },
-      { "ext": [], "name": "EasyOffice.HwpxOther", "role": "Editor", "rank": "Alternate", "contentTypes": ["com.hancom.hwpx"] },
-      { "ext": ["hwt"], "name": "EasyOffice.Hwt", "description": "한글 서식 문서 (HWT)", "role": "Editor", "rank": "Alternate", "mimeType": "application/x-hwt" },
-      { "ext": ["hwtx"], "name": "EasyOffice.Hwtx", "description": "한글 서식 문서 (HWTX)", "role": "Editor", "rank": "Alternate", "mimeType": "application/x-hwtx" },
-      { "ext": ["docx"], "name": "EasyOffice.Docx", "description": "문서 (DOCX)", "role": "Editor", "rank": "Alternate", "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
-      { "ext": ["dotx"], "name": "EasyOffice.Dotx", "description": "문서 서식 (DOTX)", "role": "Editor", "rank": "Alternate", "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.template" },
-      { "ext": ["odt"], "name": "EasyOffice.Odt", "description": "문서 (ODT)", "role": "Editor", "rank": "Alternate", "mimeType": "application/vnd.oasis.opendocument.text" },
-      { "ext": ["pages"], "name": "EasyOffice.Pages", "description": "Pages 문서", "role": "Editor", "rank": "Alternate", "mimeType": "application/x-iwork-pages-sffpages" },
-      { "ext": ["xlsx"], "name": "EasyOffice.Xlsx", "description": "스프레드시트 (XLSX)", "role": "Editor", "rank": "Alternate", "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
-      { "ext": ["ods"], "name": "EasyOffice.Ods", "description": "스프레드시트 (ODS)", "role": "Editor", "rank": "Alternate", "mimeType": "application/vnd.oasis.opendocument.spreadsheet" },
-      { "ext": ["pptx"], "name": "EasyOffice.Pptx", "description": "프레젠테이션 (PPTX)", "role": "Editor", "rank": "Alternate", "mimeType": "application/vnd.openxmlformats-officedocument.presentationml.presentation" },
-      { "ext": ["ppsx"], "name": "EasyOffice.Ppsx", "description": "프레젠테이션 슬라이드 쇼 (PPSX)", "role": "Editor", "rank": "Alternate", "mimeType": "application/vnd.openxmlformats-officedocument.presentationml.slideshow" },
-      { "ext": ["odp"], "name": "EasyOffice.Odp", "description": "프레젠테이션 (ODP)", "role": "Editor", "rank": "Alternate", "mimeType": "application/vnd.oasis.opendocument.presentation" },
-      { "ext": ["eobase"], "name": "EasyOffice.Base", "description": "데이터베이스 (BASE)", "role": "Editor", "rank": "Alternate", "mimeType": "application/vnd.easyoffice.base+zip" },
-      { "ext": ["eoboard"], "name": "EasyOffice.Board", "description": "보드 (BOARD)", "role": "Editor", "rank": "Alternate", "mimeType": "application/vnd.easyoffice.board+zip" },
-      { "ext": ["pdf"], "name": "EasyOffice.Pdf", "description": "PDF 문서", "role": "Viewer", "rank": "Alternate", "mimeType": "application/pdf" }
+      { "ext": ["hwp"], "name": "ConsorsOffice.Hwp", "description": "한글 문서 (HWP)", "role": "Editor", "rank": "Alternate", "mimeType": "application/x-hwp",
+        "contentTypes": ["com.aquilaxk.consorsoffice.hwp"],
+        "exportedType": { "identifier": "com.aquilaxk.consorsoffice.hwp", "conformsTo": ["public.data"] } },
+      { "ext": ["hwpx"], "name": "ConsorsOffice.Hwpx", "description": "한글 문서 (HWPX)", "role": "Editor", "rank": "Alternate", "mimeType": "application/vnd.hancom.hwpx",
+        "contentTypes": ["com.aquilaxk.consorsoffice.hwpx"],
+        "exportedType": { "identifier": "com.aquilaxk.consorsoffice.hwpx", "conformsTo": ["public.data", "public.zip-archive"] } },
+      { "ext": [], "name": "ConsorsOffice.HwpOther", "role": "Editor", "rank": "Alternate", "contentTypes": ["com.hancom.hwp"] },
+      { "ext": [], "name": "ConsorsOffice.HwpxOther", "role": "Editor", "rank": "Alternate", "contentTypes": ["com.hancom.hwpx"] },
+      { "ext": ["hwt"], "name": "ConsorsOffice.Hwt", "description": "한글 서식 문서 (HWT)", "role": "Editor", "rank": "Alternate", "mimeType": "application/x-hwt" },
+      { "ext": ["hwtx"], "name": "ConsorsOffice.Hwtx", "description": "한글 서식 문서 (HWTX)", "role": "Editor", "rank": "Alternate", "mimeType": "application/x-hwtx" },
+      { "ext": ["docx"], "name": "ConsorsOffice.Docx", "description": "문서 (DOCX)", "role": "Editor", "rank": "Alternate", "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
+      { "ext": ["dotx"], "name": "ConsorsOffice.Dotx", "description": "문서 서식 (DOTX)", "role": "Editor", "rank": "Alternate", "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.template" },
+      { "ext": ["odt"], "name": "ConsorsOffice.Odt", "description": "문서 (ODT)", "role": "Editor", "rank": "Alternate", "mimeType": "application/vnd.oasis.opendocument.text" },
+      { "ext": ["pages"], "name": "ConsorsOffice.Pages", "description": "Pages 문서", "role": "Editor", "rank": "Alternate", "mimeType": "application/x-iwork-pages-sffpages" },
+      { "ext": ["xlsx"], "name": "ConsorsOffice.Xlsx", "description": "스프레드시트 (XLSX)", "role": "Editor", "rank": "Alternate", "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+      { "ext": ["ods"], "name": "ConsorsOffice.Ods", "description": "스프레드시트 (ODS)", "role": "Editor", "rank": "Alternate", "mimeType": "application/vnd.oasis.opendocument.spreadsheet" },
+      { "ext": ["pptx"], "name": "ConsorsOffice.Pptx", "description": "프레젠테이션 (PPTX)", "role": "Editor", "rank": "Alternate", "mimeType": "application/vnd.openxmlformats-officedocument.presentationml.presentation" },
+      { "ext": ["ppsx"], "name": "ConsorsOffice.Ppsx", "description": "프레젠테이션 슬라이드 쇼 (PPSX)", "role": "Editor", "rank": "Alternate", "mimeType": "application/vnd.openxmlformats-officedocument.presentationml.slideshow" },
+      { "ext": ["odp"], "name": "ConsorsOffice.Odp", "description": "프레젠테이션 (ODP)", "role": "Editor", "rank": "Alternate", "mimeType": "application/vnd.oasis.opendocument.presentation" },
+      { "ext": ["eobase"], "name": "ConsorsOffice.Base", "description": "데이터베이스 (BASE)", "role": "Editor", "rank": "Alternate", "mimeType": "application/vnd.easyoffice.base+zip" },
+      { "ext": ["eoboard"], "name": "ConsorsOffice.Board", "description": "보드 (BOARD)", "role": "Editor", "rank": "Alternate", "mimeType": "application/vnd.easyoffice.board+zip" },
+      { "ext": ["pdf"], "name": "ConsorsOffice.Pdf", "description": "PDF 문서", "role": "Viewer", "rank": "Alternate", "mimeType": "application/pdf" }
     ],
     "macOS": {
       "minimumSystemVersion": "11.0",
       "files": {
-        "PlugIns/EasyOfficeQuickLookPreview.appex": "../../target/quicklook/PlugIns/EasyOfficeQuickLookPreview.appex",
-        "PlugIns/EasyOfficeQuickLookThumbnail.appex": "../../target/quicklook/PlugIns/EasyOfficeQuickLookThumbnail.appex"
+        "PlugIns/ConsorsOfficeQuickLookPreview.appex": "../../target/quicklook/PlugIns/ConsorsOfficeQuickLookPreview.appex",
+        "PlugIns/ConsorsOfficeQuickLookThumbnail.appex": "../../target/quicklook/PlugIns/ConsorsOfficeQuickLookThumbnail.appex"
       },
       "dmg": {
         "windowSize": { "width": 660, "height": 400 },
@@ -92,11 +92,11 @@
       "deb": {
         "depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0", "libxdo3", "libssl3"],
         "recommends": ["xdg-utils"],
-        "desktopTemplate": "./linux/easyoffice.desktop"
+        "desktopTemplate": "./linux/consorsoffice.desktop"
       },
       "rpm": {
         "depends": ["libwebkit2gtk-4.1.so.0()(64bit)", "libgtk-3.so.0()(64bit)", "libxdo.so.3()(64bit)", "libssl.so.3()(64bit)"],
-        "desktopTemplate": "./linux/easyoffice.desktop"
+        "desktopTemplate": "./linux/consorsoffice.desktop"
       }
     },
     "windows": {

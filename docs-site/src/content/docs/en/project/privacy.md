@@ -3,7 +3,7 @@ title: Privacy and offline
 description: All document processing runs locally. The network is used only for copilot requests and the update check.
 ---
 
-EasyOffice is built to work offline. Everything from opening a document to saving, converting and printing runs on your computer. The network is used in two places only.
+ConsorsOffice is built to work offline. Everything from opening a document to saving, converting and printing runs on your computer. The network is used in two places only.
 
 ## Where the network is used
 
@@ -20,7 +20,7 @@ See [Copilot](/en/features/copilot/) for the details.
 
 After the app starts, it looks up the latest release information on GitHub in the background, at most once a day.
 
-- The request carries no document or user information. The user agent is just `EasyOffice/<version>`.
+- The request carries no document or user information. The user agent is just `ConsorsOffice/<version>`.
 - It connects over HTTPS only, follows no redirects, and gives up if there is no answer within 10 seconds.
 - From the answer it reads only the release tag, the address and whether it is a draft or pre-release.
 - The time of the last check is written to `update-check.json` in the app data folder. If the network fails, it does not try again the same day.

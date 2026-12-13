@@ -676,7 +676,7 @@ test("converter with read-only pages source format supports studio save and secu
 
   userClick(studioItem(document, "studio-save"));
   await flushAsyncTurns(20);
-  assert.equal(downloads.at(-1).download, "EasyOffice_CONV_문서.docx");
+  assert.equal(downloads.at(-1).download, "ConsorsOffice_CONV_문서.docx");
   assert.match(document.getElementById("status-command-feedback").textContent, /문서 저장 완료/);
 
   userClick(document.getElementById("btn-run-security-audit"));

@@ -104,7 +104,7 @@ const features = [
 
 // Apple M4 Pro release build figures, same rows as the top table of the README.
 // Each group has its own scale; values within a group share one unit.
-const ours = t('EasyOffice', 'EasyOffice');
+const ours = t('ConsorsOffice', 'ConsorsOffice');
 const compared = t('비교 구현', 'Comparison');
 const reference = t('기준 구현', 'Reference');
 const perfGroups = [
@@ -157,7 +157,7 @@ const docsMap = NAV.map((group, i) => ({
 	],
 }));
 
-const heroAlt = t('시트 창에서 표를 입력하고 수식으로 합계를 구한 뒤 차트를 넣은 EasyOffice 화면', 'The EasyOffice sheet window with a typed table, a row of SUM formulas and a column chart');
+const heroAlt = t('시트 창에서 표를 입력하고 수식으로 합계를 구한 뒤 차트를 넣은 ConsorsOffice 화면', 'The ConsorsOffice sheet window with a typed table, a row of SUM formulas and a column chart');
 
 // Media of scripts/capture-site-media.mjs. The hero is the sheet shot; the gallery tiles use the 800 px WebP of every module.
 const mediaBase = `${base}media`;
@@ -174,7 +174,7 @@ const demos = [
 	{ id: 'slide', label: t('슬라이드 창에서 제목과 글을 쓰고 차트를 넣는 화면 녹화', 'Screen recording: a slide with a title, text and a chart'), caption: t('슬라이드: 글과 차트', 'Slide: text and chart') },
 ];
 const gallery = [
-	{ id: 'home', slug: 'features/overview', label: t('홈', 'Home'), alt: t('모듈 선택 카드가 놓인 EasyOffice 홈 화면', 'The EasyOffice home screen with its module cards') },
+	{ id: 'home', slug: 'features/overview', label: t('홈', 'Home'), alt: t('모듈 선택 카드가 놓인 ConsorsOffice 홈 화면', 'The ConsorsOffice home screen with its module cards') },
 	{ id: 'doc', slug: 'features/document', label: t('문서', 'Document'), alt: t('제목과 본문, 글머리 목록을 쓴 문서 창', 'The document window with a title, a paragraph and a bulleted list') },
 	{ id: 'sheet', slug: 'features/sheet', label: t('시트', 'Sheet'), alt: t('표, 합계 수식과 막대 차트가 있는 시트 창', 'The sheet window with a table, SUM formulas and a bar chart') },
 	{ id: 'slide', slug: 'features/slide', label: t('슬라이드', 'Slide'), alt: t('제목, 글, 차트가 있는 슬라이드 창', 'The slide window with a title, text and a chart') },
@@ -275,14 +275,14 @@ const gallery = [
 	</section>
 
 	<section class="lp-download" id="download">
-		<h2 class="lp-download-title">{t('EasyOffice 다운로드', 'Download EasyOffice')}</h2>
+		<h2 class="lp-download-title">{t('ConsorsOffice 다운로드', 'Download ConsorsOffice')}</h2>
 		<p class="lp-download-sub">{t('무료 오픈소스입니다. 릴리스의 최신 파일로 바로 연결됩니다.', 'Free and open source. Every button points at the file of the latest release.')}</p>
 		<div class="lp-dl-grid">
 			<article class="lp-dl-card" data-platform="macos">
 				<svg class="lp-dl-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.macos} /></svg>
 				<h3>macOS</h3>
 				<p class="lp-dl-meta">{t('Apple Silicon(M1 이후)과 Intel · .dmg', 'Apple Silicon (M1 and later) and Intel · .dmg')}</p>
-				<p class="lp-dl-note">{t('아직 서명·공증하지 않았습니다. 앱이 손상되었다고 표시되면 격리 속성을 한 번 제거합니다.', 'Not signed or notarized yet. If macOS says the app is damaged, remove the quarantine attribute once:')}<code>xattr -dr com.apple.quarantine /Applications/EasyOffice.app</code></p>
+				<p class="lp-dl-note">{t('아직 서명·공증하지 않았습니다. 앱이 손상되었다고 표시되면 격리 속성을 한 번 제거합니다.', 'Not signed or notarized yet. If macOS says the app is damaged, remove the quarantine attribute once:')}<code>xattr -dr com.apple.quarantine /Applications/ConsorsOffice.app</code></p>
 				<div class="lp-dl-actions">
 					<a class="lp-dl-btn" href={DOWNLOADS.macosArm64}><svg class="lp-dl-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={icons.download} /></svg>Apple Silicon <span class="lp-dl-btn-fmt">.dmg</span></a>
 					<a class="lp-dl-alt" href={DOWNLOADS.macosX64}>{t('Intel Mac용 .dmg', 'Intel Mac .dmg')}</a>
@@ -355,7 +355,7 @@ const gallery = [
 	</section>
 
 	<p class="lp-disclaimer">
-		{t('EasyOffice는 ', 'EasyOffice is based on ')}<a href="https://github.com/edwardkim/rhwp">rhwp</a>{t('(MIT)를 기반으로 합니다. HWP 엔진을 공개해 주신 개발자분께 감사드립니다. 이 프로젝트 자체 코드는 Apache-2.0 라이선스로 배포합니다. ', ' (MIT). Thank you to the developer who opened up the HWP engine. The code of this project itself is released under the Apache-2.0 license. ')}<a href={docsHref('project/license')}>{t('라이선스·출처', 'License and credits')}</a>
+		{t('ConsorsOffice는 ', 'ConsorsOffice is based on ')}<a href="https://github.com/edwardkim/rhwp">rhwp</a>{t('(MIT)를 기반으로 합니다. HWP 엔진을 공개해 주신 개발자분께 감사드립니다. 이 프로젝트 자체 코드는 Apache-2.0 라이선스로 배포합니다. ', ' (MIT). Thank you to the developer who opened up the HWP engine. The code of this project itself is released under the Apache-2.0 license. ')}<a href={docsHref('project/license')}>{t('라이선스·출처', 'License and credits')}</a>
 	</p>
 </div>
 

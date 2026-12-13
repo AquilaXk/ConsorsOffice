@@ -125,7 +125,7 @@ fn export_embeds_real_text_with_a_unicode_map_and_one_media_box_per_page() {
     );
     // 320 x 120 px at 72/96 pt per px.
     assert!(contains(&pdf, b"[0 0 240 90]"));
-    assert!(contains(&pdf, b"EasyOffice"));
+    assert!(contains(&pdf, b"ConsorsOffice"));
 }
 
 /// Measurement against the outline-only conversion (the same pages with the text turned into

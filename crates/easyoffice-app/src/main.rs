@@ -60,7 +60,7 @@ fn main() -> ExitCode {
 fn print_bootstrap() -> ExitCode {
     match EasyOfficeIpcRouter::dispatch("get_workspace_bootstrap", "") {
         Ok(bootstrap) => {
-            println!("EasyOffice Desktop Host Ready: {bootstrap}");
+            println!("ConsorsOffice Desktop Host Ready: {bootstrap}");
             ExitCode::SUCCESS
         }
         Err(err) => {

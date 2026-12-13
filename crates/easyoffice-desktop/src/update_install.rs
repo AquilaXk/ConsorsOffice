@@ -37,7 +37,8 @@ use tauri::{AppHandle, Manager, State};
 use tauri_plugin_updater::UpdaterExt;
 
 /// Every update package must come from the project's release downloads.
-pub const DOWNLOAD_URL_PREFIX: &str = "https://github.com/AquilaXk/easyoffice/releases/download/";
+pub const DOWNLOAD_URL_PREFIX: &str =
+    "https://github.com/AquilaXk/ConsorsOffice/releases/download/";
 /// Largest accepted package (bytes); a longer download is dropped while it runs. The plugin grows one
 /// `Vec` while it downloads, so the memory near the limit is about twice this (the old buffer and the
 /// grown one).
@@ -347,7 +348,7 @@ mod tests {
     }
 
     const PACKAGE_URL: &str =
-        "https://github.com/AquilaXk/easyoffice/releases/download/v1.2.0/EasyOffice-linux-x64.AppImage";
+        "https://github.com/AquilaXk/ConsorsOffice/releases/download/v1.2.0/ConsorsOffice-linux-x64.AppImage";
 
     /// A package whose download and install are scripted; it records what was called.
     struct Fake {
@@ -528,32 +529,32 @@ mod tests {
             ("1.2.0", PACKAGE_URL, "not a version"),
             (
                 "1.2.0",
-                "http://github.com/AquilaXk/easyoffice/releases/download/v1/x",
+                "http://github.com/AquilaXk/ConsorsOffice/releases/download/v1/x",
                 "1.2.0",
             ),
             (
                 "1.2.0",
-                "https://evil.example/AquilaXk/easyoffice/releases/download/v1/x",
+                "https://evil.example/AquilaXk/ConsorsOffice/releases/download/v1/x",
                 "1.2.0",
             ),
             (
                 "1.2.0",
-                "https://github.com@evil.example/AquilaXk/easyoffice/releases/download/x",
+                "https://github.com@evil.example/AquilaXk/ConsorsOffice/releases/download/x",
                 "1.2.0",
             ),
             (
                 "1.2.0",
-                "https://github.com/AquilaXk/easyoffice/releases/download/../../x",
+                "https://github.com/AquilaXk/ConsorsOffice/releases/download/../../x",
                 "1.2.0",
             ),
             (
                 "1.2.0",
-                "https://github.com/AquilaXk/easyoffice-evil/releases/download/v1/x",
+                "https://github.com/AquilaXk/ConsorsOffice-evil/releases/download/v1/x",
                 "1.2.0",
             ),
             (
                 "1.2.0",
-                "https://github.com/AquilaXk/easyoffice/releases/latest/x",
+                "https://github.com/AquilaXk/ConsorsOffice/releases/latest/x",
                 "1.2.0",
             ),
         ] {
@@ -601,7 +602,7 @@ mod tests {
         assert_eq!(
             updater["endpoints"],
             serde_json::json!([
-                "https://github.com/AquilaXk/easyoffice/releases/latest/download/latest.json"
+                "https://github.com/AquilaXk/ConsorsOffice/releases/latest/download/latest.json"
             ])
         );
         assert_eq!(updater["requireSignedVersion"], serde_json::json!(true));

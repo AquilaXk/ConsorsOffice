@@ -182,7 +182,7 @@ fn preview_step_for(path: &Path) -> Result<String, String> {
 
 // ---- update ------------------------------------------------------------------------------------
 
-const FAKE_PATH: &str = "/repos/AquilaXk/easyoffice/releases/latest";
+const FAKE_PATH: &str = "/repos/AquilaXk/ConsorsOffice/releases/latest";
 /// Far above any real version, so the fake release always counts as newer.
 const FAKE_VERSION: &str = "999.0.0";
 const SERVER_DEADLINE: Duration = Duration::from_secs(10);

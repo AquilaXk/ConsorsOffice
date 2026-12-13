@@ -193,7 +193,7 @@ pub(crate) fn append_handout_master_parts(
     ));
     entries.push((
         HANDOUT_THEME_PATH.into(),
-        drawingml_theme_xml("EasyOffice Handout").into_bytes(),
+        drawingml_theme_xml("ConsorsOffice Handout").into_bytes(),
     ));
     "<p:handoutMasterIdLst><p:handoutMasterId r:id=\"rIdHandoutMaster1\"/></p:handoutMasterIdLst>"
 }
@@ -386,7 +386,7 @@ fn scheme_of(theme_xml: &str) -> Result<Option<ColorScheme>, EasyOfficeError> {
 fn scheme_of_default() -> &'static [String; COLOR_SCHEME_SLOTS] {
     static DEFAULT_SCHEME: OnceLock<[String; COLOR_SCHEME_SLOTS]> = OnceLock::new();
     DEFAULT_SCHEME.get_or_init(|| {
-        let palette = PptxThemePalette::from_theme_xml(&drawingml_theme_xml("EasyOffice"))
+        let palette = PptxThemePalette::from_theme_xml(&drawingml_theme_xml("ConsorsOffice"))
             .unwrap_or_default();
         SLOT_TAGS.map(|(_, slot)| rgb_to_hex(palette.slot_rgb(slot)))
     })
@@ -410,7 +410,7 @@ mod tests {
             color_scheme: Some(scheme("AA0011")),
             ..DeckSettings::default()
         };
-        let theme = theme_xml("EasyOffice", &settings);
+        let theme = theme_xml("ConsorsOffice", &settings);
         let props = pres_props_xml(&settings);
         let back = read_deck_settings(Some(&props), Some(&theme)).expect("read");
         assert_eq!(back, settings);
@@ -420,7 +420,7 @@ mod tests {
     #[test]
     fn the_default_scheme_is_no_scheme() {
         let none = DeckSettings::default();
-        let theme = theme_xml("EasyOffice", &none);
+        let theme = theme_xml("ConsorsOffice", &none);
         let back = read_deck_settings(Some(&pres_props_xml(&none)), Some(&theme)).expect("read");
         assert_eq!(back, none);
     }
@@ -522,7 +522,7 @@ mod tests {
             !rels.contains("theme1.xml"),
             "the slide master theme is not shared: {rels}"
         );
-        assert!(text("ppt/theme/theme3.xml").contains("EasyOffice Handout"));
+        assert!(text("ppt/theme/theme3.xml").contains("ConsorsOffice Handout"));
         assert!(text("[Content_Types].xml").contains("/ppt/theme/theme3.xml"));
         assert!(text("ppt/notesMasters/_rels/notesMaster1.xml.rels").contains("theme2.xml"));
 

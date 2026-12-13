@@ -8409,3 +8409,16 @@
 - **Trade-offs** `MARKDOWN_NAME_HASHES`에 추가한 3개 크레이트·라이브러리명은 코드·매니페스트 빌드 호환을 위해 Markdown 문서에서만 차단하고, `THIRD_PARTY_NOTICES.md`의 라이선스 고지는 법적 출처 유지 의무에 따라 원형을 보존한다.
 - **Verified by** `node scripts/check-repo-hygiene.mjs`, `node scripts/verify-rhwp-upstream.mjs`, `node scripts/verify-rhwp-core.mjs`, `node --test scripts/test-*.mjs`, `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace --exclude easyoffice-desktop`, `cargo test -p easyoffice-desktop`, `cargo run -p easyoffice-app -- --self-test`, Semgrep 1.187.0, `node scripts/check-commit-messages.mjs`.
 - **Revisit when** 새 외부 의존성이나 로컬 패치 형식이 추가되어 위생 가드 확장자·해시 목록을 함께 늘려야 할 때.
+
+## PD-486 — 앱 이름·저장소 이름·로고를 ConsorsOffice로 전면 개편 (2026-12-13)
+- **Status** Implemented (QA 요청 2026-12-13).
+- **Context** 앱 제품명, 공개 GitHub 저장소·GitHub Pages 주소, OS 번들 식별자, 배포 파일명, 문서 및 앱 아이콘(기존 PD-108 파란 그러데이션 문서 아이콘)을 새 브랜드 `ConsorsOffice`와 새 로고(진한 남색 둥근 사각형 바탕·흰 접힌 문서·황금 깃펜)로 일괄 개편한다.
+- **Decision**
+  1. **앱 이름·바이너리·번들 식별자**: `crates/easyoffice-desktop/{Cargo.toml,tauri.conf.json}`의 `productName`/`mainBinaryName`/`[[bin]] name`을 `ConsorsOffice`로, Tauri/macOS 식별자를 `com.aquilaxk.consorsoffice`로, HWP/HWPX 수출 UTI를 `com.aquilaxk.consorsoffice.{hwp,hwpx}`로, 파일 연결 이름을 `ConsorsOffice.*`로, Linux 데스크톱 템플릿을 `crates/easyoffice-desktop/linux/consorsoffice.desktop`으로, macOS Quick Look 확장을 `ConsorsOfficeQuickLook{Preview,Thumbnail}.appex`(`com.aquilaxk.consorsoffice.quicklook.*`)로 변경한다.
+  2. **UI·메뉴·메타데이터·문서**: 창 제목(`— ConsorsOffice`), macOS 앱 메뉴(`ConsorsOffice 정보`·`가리기`·`끝내기`), 제품 정보 대화상자, 기본 내보내기 파일 이름, 코파일럿 시스템 프롬프트, PDF `Producer`·OOXML/HWPX `creator`/`application`, HTTP `User-Agent`(`ConsorsOffice/<버전>`)를 `ConsorsOffice`로 변경한다.
+  3. **저장소·배포·웹사이트 주소**: 업데이터 엔드포인트, 릴리스 자산 파일명(`ConsorsOffice-macos-arm64.dmg` 등), CI/릴리스 워크플로, 이슈/토론 양식, `sonar-project.properties`, `README.md`, `docs/`, `docs-site/`(`BASE_PATH = "/ConsorsOffice"`, `GITHUB_URL = "https://github.com/AquilaXk/ConsorsOffice"`)를 모두 `AquilaXk/ConsorsOffice` 기준으로 갱신한다.
+  4. **새 로고·아이콘 파이프라인(PD-108 대체)**: 새 로고 원본(`assets/brand/consorsoffice-icon-source.png`)을 저장하고, `scripts/generate-desktop-icons.mjs`가 외부 이미지 도구 없이 순수 Node.js(`node:zlib`)로 PNG를 디코딩·둥근 사각형 알파 마스킹·프리멀티플라이드 영역 평균 축소해 데스크톱 아이콘 6종(`32x32.png`, `128x128.png`, `128x128@2x.png`, `icon.png`, `icon.ico`, `icon.icns`)과 `docs-site` 로고·파비콘 3종(`logo.png`, `favicon.png`, `favicon.ico`)을 결정적으로 생성·검증(`--check`)한다. WebUI `crates/easyoffice-app/ui/favicon.svg`도 동일 남색·흰 문서·황금 깃펜 벡터로 교체한다.
+  5. **내부 호환성 경계 유지**: 내부 Rust 워크스페이스 크레이트 디렉터리/이름(`crates/easyoffice-*`), 내부 JS 전역 심볼(`__EASYOFFICE_*`), 기존 사용자 파일 포맷 확장자(`.eobase`/`.eoboard`), 기존 PDF 내부 라운드트립 주석(`%EasyOfficePDFModelBase64:`) 및 기존 문서 제목 정규화(`"EasyOffice Document"` 호환)는 유지해 기존 파일 호환성과 병렬 브랜치 안전성을 지킨다.
+- **Trade-offs** GitHub 원격 저장소 이름 변경(`AquilaXk/easyoffice` → `AquilaXk/ConsorsOffice`)과 SonarCloud 프로젝트 키 전환, 로컬 디렉터리 이름 변경은 코드 커밋 밖의 외부 설정이므로 별도 반영이 필요하다.
+- **Verified by** `node scripts/generate-desktop-icons.mjs --check`, `node scripts/check-repo-hygiene.mjs`, `node --test scripts/test-*.mjs`, `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo run -p easyoffice-app -- --self-test`.
+- **Revisit when** 내부 Rust 크레이트 이름까지 일괄 개편할 계획이 확정될 때.

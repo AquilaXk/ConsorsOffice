@@ -1,4 +1,4 @@
-# EasyOffice × rhwp 통합 설계서 (HWP 엔진·편집기 도입)
+# ConsorsOffice × rhwp 통합 설계서 (HWP 엔진·편집기 도입)
 
 - 작성일: 2026-11-06
 - 대상 저장소: `aquilaxk/easyoffice` `origin/main` = `54edd83` (#121 Windows 데스크톱 셸 병합 직후). #111(파일 열기)은 아직 `feat/webui-file-open`(`9c0911c`)에만 있다.
@@ -11,16 +11,16 @@
 
 ## 0. 요약 (결론 먼저)
 
-1. **rhwp는 HWP/HWPX/HWP3/HML 전용**이다. DOCX·ODT·DOC 문서 본문을 읽거나 쓰는 코드가 없다(`src/`에서 `wordprocessingml`·`.docx`·`odt` 0건). `crates/rhwp-ooxml-chart`는 HWPX 안에 든 차트 XML만 처리한다. 따라서 **HWP 모듈만 rhwp로 바꾸고, DOC 모듈은 EasyOffice 엔진을 유지**하되 문자 런(run) 모델을 보강한다(§2.6, 작업 항목 7).
+1. **rhwp는 HWP/HWPX/HWP3/HML 전용**이다. DOCX·ODT·DOC 문서 본문을 읽거나 쓰는 코드가 없다(`src/`에서 `wordprocessingml`·`.docx`·`odt` 0건). `crates/rhwp-ooxml-chart`는 HWPX 안에 든 차트 XML만 처리한다. 따라서 **HWP 모듈만 rhwp로 바꾸고, DOC 모듈은 ConsorsOffice 엔진을 유지**하되 문자 런(run) 모델을 보강한다(§2.6, 작업 항목 7).
 2. **임베딩 방식: 샌드박스 `<iframe>` 격리 + MessagePort RPC**를 권장한다(PD-083 개정: 처음의 같은 출처 iframe은 셸의 Tauri IPC를 물려받는 것이 실측돼 `allow-same-origin` 없는 불투명 출처로 바꿨다. PD-083 5항). rhwp-studio에 이미 있는 임베드 프로토콜(`rhwp-studio/src/embed/{protocol,runtime,rpc-router}.ts`: `loadFile`, `exportHwp`, `exportHwpx`, `notifySaved`, `getDocumentState`, `automation.execute`, `chrome.set`, `document-change-events-v1`)을 그대로 쓴다. iframe 안의 편집기에는 **Tauri IPC 권한을 주지 않는다**. 파일 I/O는 모두 기존 부모 셸(`desktop-bridge.js` → `save_document_file`, #111 `openDocumentFromBytes`)이 맡는다.
 3. **참조 앱에서 가져올 것은 "패턴"이다**: 서브모듈 고정·검증(`config/rhwp-upstream.json`, `scripts/verify-rhwp-upstream.mjs`), Vite alias 오버레이(`apps/studio-host/vite.config.ts`, `참조 앱-overrides.ts`), 미리 빌드한 WASM 벤더링과 출처 증명(`vendor/rhwp-core/PROVENANCE.json`), 단계식 원자적 저장(`state.rs` `atomic_write`, `commit_staged_hwp_save`), 단일 인스턴스와 파일 열기 이벤트(`pending_open.rs`), 글꼴 카탈로그 정책(`assets/fonts/FONTS.md`, `font-catalog.ts`).
-   - 참조 앱의 권한 모델(`fs:allow-write`·`fs:allow-remove`를 WebView에 주고 경로를 JS가 다루는 방식)은 EasyOffice PD-074의 fail-closed 경계와 맞지 않으므로 **가져오지 않는다**.
-4. **빌드: rhwp는 EasyOffice Cargo 워크스페이스에 넣지 않는다**(1단계~5단계).
+   - 참조 앱의 권한 모델(`fs:allow-write`·`fs:allow-remove`를 WebView에 주고 경로를 JS가 다루는 방식)은 ConsorsOffice PD-074의 fail-closed 경계와 맞지 않으므로 **가져오지 않는다**.
+4. **빌드: rhwp는 ConsorsOffice Cargo 워크스페이스에 넣지 않는다**(1단계~5단계).
    - WASM은 참조 앱처럼 `vendor/rhwp-core/`에 커밋하고 SHA-256으로 검증한다. 원본 빌드 기준은 1.93.1 + wasm-pack 0.14.0이다.
    - 편집기 번들은 `apps/hwp-studio/`(Vite)에서 빌드해 `crates/easyoffice-app/ui/hwp-studio/`(gitignore 대상)로 출력한다.
    - 그러면 엔진 크레이트 MSRV 1.85와 데스크톱 1.90은 그대로 유지된다.
 5. **위생 가드의 최소 변경**: 파일 시스템 순회에서 `third_party/rhwp`(서브모듈 작업 트리)와 빌드 산출물 `ui/hwp-studio/`를 루트 기준 경로로 제외한다. 대신 "gitlink 고정 커밋·원격 URL·`.gitmodules` 허용 목록"을 새 검사로 추가한다.
-   - EasyOffice가 추적하는 파일에 대한 금지 규칙(AI 도구 파일 금지 등)은 그대로 둔다.
+   - ConsorsOffice가 추적하는 파일에 대한 금지 규칙(AI 도구 파일 금지 등)은 그대로 둔다.
 
 ---
 
@@ -58,20 +58,20 @@
 | 암호 문서 | HWP5 EncryptVersion 4, HWP3, HWPX ODF AES-256-CBC |
 | 쓰기 | HWP 5.0, HWPX, HML. HWP3은 쓰기 없음 |
 
-배포용·암호 문서 읽기는 현재 EasyOffice `Ole2SecurityGuard`가 `0x02`/`0x04` 비트로 fail-closed 차단하는 대상과 겹친다. 정책 결정이 필요하다(§8 Q5).
+배포용·암호 문서 읽기는 현재 ConsorsOffice `Ole2SecurityGuard`가 `0x02`/`0x04` 비트로 fail-closed 차단하는 대상과 겹친다. 정책 결정이 필요하다(§8 Q5).
 
 ### 1.2 참조 앱에서 재사용 (코드 복사가 아니라 설계 패턴. 복사하면 MIT 고지 필요)
 
 | 참조 앱 경로 | 가져올 것 | 버릴 것 / 바꿀 것 |
 |---|---|---|
 | `.gitmodules`, `config/rhwp-upstream.json`(`version`/`tag`/`commit`/`rustToolchain 1.93.1`/`wasmPackVersion 0.14.0`) | 단일 원천(SSOT) 고정 파일 | `cargoPatches`는 네이티브 어댑터(§3.6)를 도입할 때만 사용 |
-| `scripts/verify-rhwp-upstream.mjs`, `docs/operations/RHWP_UPDATE.md` | 검증 항목 전체: 원격 URL, HEAD = 고정 커밋, 작업 트리 clean, 버전 3종 일치, 벤더 파일 크기·SHA-256, 오버라이드 원본 해시 | `pnpm` 대신 Node 내장 모듈만 사용(EasyOffice 스크립트 관례) |
-| `apps/studio-host/vite.config.ts`, `참조 앱-overrides.ts`, `config/rhwp-studio-overrides.json` | alias 순서(오버라이드 id → `@wasm/rhwp.js` → `@/upstream` → `@upstream` → `@`). 각 오버라이드 항목에 `strategy`(extension/fork/contribution)와 `reason`을 필수로 둠. 원본 파일의 SHA-256 기준선 | 참조 앱의 데스크톱 전용 오버라이드(`tauri-bridge.ts`, `chunked-fs.ts`, `home-screen`, `recent-documents`, `update-notice`)는 쓰지 않음. EasyOffice는 부모 셸이 그 역할을 함 |
+| `scripts/verify-rhwp-upstream.mjs`, `docs/operations/RHWP_UPDATE.md` | 검증 항목 전체: 원격 URL, HEAD = 고정 커밋, 작업 트리 clean, 버전 3종 일치, 벤더 파일 크기·SHA-256, 오버라이드 원본 해시 | `pnpm` 대신 Node 내장 모듈만 사용(ConsorsOffice 스크립트 관례) |
+| `apps/studio-host/vite.config.ts`, `참조 앱-overrides.ts`, `config/rhwp-studio-overrides.json` | alias 순서(오버라이드 id → `@wasm/rhwp.js` → `@/upstream` → `@upstream` → `@`). 각 오버라이드 항목에 `strategy`(extension/fork/contribution)와 `reason`을 필수로 둠. 원본 파일의 SHA-256 기준선 | 참조 앱의 데스크톱 전용 오버라이드(`tauri-bridge.ts`, `chunked-fs.ts`, `home-screen`, `recent-documents`, `update-notice`)는 쓰지 않음. ConsorsOffice는 부모 셸이 그 역할을 함 |
 | `apps/studio-host/vendor/rhwp-core/{rhwp.js,rhwp_bg.wasm,rhwp.d.ts,package.json,LICENSE,PROVENANCE.json}` | `wasm-pack --target web` 산출물 벤더링 + 출처 증명. CI는 WASM을 다시 빌드하지 않고 해시만 검증 | 경로는 `vendor/rhwp-core/`(저장소 루트) |
 | `apps/studio-host/src/core/font-loader.ts`(fork), `font-catalog.ts`, `font-authoring-policy.ts`, `assets/fonts/FONTS.md` | HWP 글꼴명을 번들 OFL woff2에 대응. 제한 글꼴(HY*, 휴먼명조 등)을 작성 단계에서 차단. `FontFace` API 사용 | `<style>` 주입을 없애도록 fork 범위를 정함(§4) |
 | `apps/studio-host/src/core/document-open.ts` | `loadDocument(bytes, fileName)` + 비밀번호 재시도 루프(`showHwpPasswordDialog`) | — |
 | `apps/studio-host/src/ui/print-dialog.ts` | 모든 쪽을 `renderPageSvg(i)`로 숨은 루트에 그린 뒤 `@media print`로 인쇄하고, 5쪽마다 양보 | 셸 창에서 `print_webview` 명령(PD-139; `--serve`는 `window.print()`) |
-| `apps/desktop/src-tauri/src/state.rs` | `DocumentSession{source_fingerprint{len,modified_millis,content_hash}, dirty, revision}`, `NamedTempFile::new_in(parent)` → `write_all` → `sync_all` → `persist` | EasyOffice `save_file.rs`의 원자적 쓰기를 유지하고, 외부 변경 지문만 추가 |
+| `apps/desktop/src-tauri/src/state.rs` | `DocumentSession{source_fingerprint{len,modified_millis,content_hash}, dirty, revision}`, `NamedTempFile::new_in(parent)` → `write_all` → `sync_all` → `persist` | ConsorsOffice `save_file.rs`의 원자적 쓰기를 유지하고, 외부 변경 지문만 추가 |
 | `apps/desktop/src-tauri/src/{pending_open.rs,windows.rs,lib.rs}` | `tauri-plugin-single-instance`의 argv → 열기 큐, 창별 큐 | 다중 창은 PD-088(#132)에서 구현: 창별 대기 큐는 경로 대신 바이트·이름만 담는다 |
 | `apps/desktop/src-tauri/src/pdf_export.rs` + `apps/desktop/rhwp-adapter` | 네이티브 rhwp `render_page_svg_native` → `svgs_to_pdf_with_options`(검색 가능 PDF), 저장 전 재파싱 검증 | 6단계 이후 선택 사항(툴체인 1.93.1 필요) |
 | `tauri.conf.json` `fileAssociations`(`hwp`·`hwpx`, mime `application/x-hwp`·`application/vnd.hancom.hwpx`) | 파일 연결 정의 | NSIS 기준으로 맞추고, #111 셸 열기 명령이 생긴 뒤 등록 |
@@ -84,11 +84,11 @@
 - macOS QuickLook
 - 미사용 네이티브 편집 명령(`render_page_svg`, `query_document`, `mutate_document`). 등록만 되어 있고 프런트엔드에서 호출하지 않는다 `[확인]`.
 
-### 1.3 EasyOffice가 유지하는 것
+### 1.3 ConsorsOffice가 유지하는 것
 
 - **엔진 크레이트 전부**: `easyoffice-formats`(20종 포맷 레지스트리, 컨테이너 보안 가드, 변환기 코덱. `hwp5_codec.rs`, `hwpx_codec.rs`, `rich_*` 포함), `easyoffice-sheet`, `easyoffice-layout`, 그리고 `easyoffice-app`(15종 IPC, `--serve`, 리본, PII).
 - **모듈 UI**: SHEET, SLIDE, PDF, 일괄 변환기(CONV)는 변경 없음. DOC은 기존 contenteditable 편집기를 유지하되 문자 런 모델을 보강(작업 항목 7).
-- **변환기**: HWP↔DOCX/PDF 변환은 계속 `convert_document_format`(EasyOffice 코덱)이 맡는다. rhwp 기반 변환은 §3.6 네이티브 어댑터 도입 뒤 별도 결정(§8 Q4).
+- **변환기**: HWP↔DOCX/PDF 변환은 계속 `convert_document_format`(ConsorsOffice 코덱)이 맡는다. rhwp 기반 변환은 §3.6 네이티브 어댑터 도입 뒤 별도 결정(§8 Q4).
 - **셸**: 15종 IPC 계약, 단일 `ipc_dispatch`, `save_document_file`(경로는 Rust 대화상자에서만 나옴), `on_navigation` 제한, `withGlobalTauri: false`.
 - **macOS**: macOS도 같은 Tauri 셸(WKWebView)로 배포하므로(PD-094) 이 설계는 **Windows·macOS 셸과 `--serve`** 모두를 대상으로 한다. 같은 `hwp-studio` 번들이 실행 파일에 내장되고, macOS CI의 `--smoke`가 한글 편집기 왕복을 확인한다.
 
@@ -100,21 +100,21 @@
 
 | 방식 | 장점 | 단점 | 판정 |
 |---|---|---|---|
-| **A. 같은 출처 iframe + MessagePort RPC** | 1) rhwp-studio 전역 상태(`main.ts`의 `document.body` 조작, 전역 `keydown`, 메뉴바 CSS)와 EasyOffice 전역 단축키·CSS·1,000줄 규칙이 충돌하지 않음<br>2) 업스트림 임베드 프로토콜이 이미 존재하며 출처 검사(`isUsableParentOrigin`: `http:`/`https:`만 허용)가 Windows 셸 출처 `http://tauri.localhost`와 `--serve` `http://127.0.0.1`을 모두 만족<br>3) 편집기에 IPC 권한이 없어 공격 표면 최소 | 1) 포커스가 iframe 안에 있으면 부모 단축키가 동작하지 않음 → 포워딩 필요<br>2) 리본과 편집기 도구모음이 두 겹 | **권장** |
-| B. rhwp-studio 모듈을 EasyOffice DOM에 직접 마운트 | 단일 DOM, 리본 직접 연결 | 1) EasyOffice UI는 비모듈 IIFE 스크립트이고 Vite/TS 모듈과 섞어야 함<br>2) 업스트림 `main.ts` 전역 초기화를 대량 fork해야 함(참조 앱도 `main.ts`를 자체 작성)<br>3) 위생 가드의 `ui/*.js` 1,000줄·`innerHTML` 규칙과 충돌<br>4) 업스트림 갱신 비용 큼 | 기각 |
-| C. EasyOffice UI 전체를 rhwp-studio 위에 재작성(참조 앱 방식) | 참조 앱과 동일 구조 | 다중 모듈 작업 공간(SHEET/SLIDE/PDF/CONV)을 버려야 함 | 기각 |
+| **A. 같은 출처 iframe + MessagePort RPC** | 1) rhwp-studio 전역 상태(`main.ts`의 `document.body` 조작, 전역 `keydown`, 메뉴바 CSS)와 ConsorsOffice 전역 단축키·CSS·1,000줄 규칙이 충돌하지 않음<br>2) 업스트림 임베드 프로토콜이 이미 존재하며 출처 검사(`isUsableParentOrigin`: `http:`/`https:`만 허용)가 Windows 셸 출처 `http://tauri.localhost`와 `--serve` `http://127.0.0.1`을 모두 만족<br>3) 편집기에 IPC 권한이 없어 공격 표면 최소 | 1) 포커스가 iframe 안에 있으면 부모 단축키가 동작하지 않음 → 포워딩 필요<br>2) 리본과 편집기 도구모음이 두 겹 | **권장** |
+| B. rhwp-studio 모듈을 ConsorsOffice DOM에 직접 마운트 | 단일 DOM, 리본 직접 연결 | 1) ConsorsOffice UI는 비모듈 IIFE 스크립트이고 Vite/TS 모듈과 섞어야 함<br>2) 업스트림 `main.ts` 전역 초기화를 대량 fork해야 함(참조 앱도 `main.ts`를 자체 작성)<br>3) 위생 가드의 `ui/*.js` 1,000줄·`innerHTML` 규칙과 충돌<br>4) 업스트림 갱신 비용 큼 | 기각 |
+| C. ConsorsOffice UI 전체를 rhwp-studio 위에 재작성(참조 앱 방식) | 참조 앱과 동일 구조 | 다중 모듈 작업 공간(SHEET/SLIDE/PDF/CONV)을 버려야 함 | 기각 |
 | D. 네이티브 권위 세션(Rust가 문서 보유, WebView는 SVG만 표시) | 큰 문서 메모리·속도 유리 | 1) 참조 앱도 아직 미완(`render_page_svg`·`mutate_document` 미사용)<br>2) 캐럿·IME·선택을 전부 재구현해야 함<br>3) `--serve`와 경로가 갈림 | 장기 과제(§6.2) |
 
 ### 2.2 구조 (방식 A)
 
 ```
-index.html (EasyOffice 셸, CSP 엄격)
- ├─ 탭 줄 · 모듈 전환 · 파일/편집 메뉴 · 상태 표시줄 · 리본   ← EasyOffice 소유
+index.html (ConsorsOffice 셸, CSP 엄격)
+ ├─ 탭 줄 · 모듈 전환 · 파일/편집 메뉴 · 상태 표시줄 · 리본   ← ConsorsOffice 소유
  ├─ #pane-doc  (DOC: 기존 #doc-editor contenteditable)
  └─ #pane-hwp  (HWP: 새 패널)
       └─ <iframe id="hwp-studio-frame" src="./hwp-studio/index.html"
                  title="한글 문서 편집기" referrerpolicy="no-referrer">
-            rhwp-studio (EasyOffice 오버레이 빌드)
+            rhwp-studio (ConsorsOffice 오버레이 빌드)
             ├─ embed runtime: 부모와 MessagePort 1개
             ├─ WasmBridge → rhwp_bg.wasm (iframe 안에서만 인스턴스화)
             └─ 업스트림 메뉴바/도구모음 (chrome.set으로 일부 숨김)
@@ -140,7 +140,7 @@ iframe은 **HWP 모듈을 처음 활성화할 때 지연 생성**한다. 그래�
   | 화면 크롬 | `chrome.get`, `chrome.set` |
   | 변경 이벤트 | `document-change-events-v1` |
 
-- EasyOffice 오버레이에서 **비활성화할 capability**: `plugin-loader-v1`, `document-agent-command-v1`, `hwpctrl-v1`(빌드 시 `RHWP_WITHOUT_HWPCTRL=1`). 부모가 쓰지 않는 기능은 공격 표면이므로 오버레이 `embed/runtime`에서 제거한다(`strategy: fork`, `reason` 명시).
+- ConsorsOffice 오버레이에서 **비활성화할 capability**: `plugin-loader-v1`, `document-agent-command-v1`, `hwpctrl-v1`(빌드 시 `RHWP_WITHOUT_HWPCTRL=1`). 부모가 쓰지 않는 기능은 공격 표면이므로 오버레이 `embed/runtime`에서 제거한다(`strategy: fork`, `reason` 명시).
 - 큰 바이트는 `ArrayBuffer`를 **transfer 목록으로 이동**한다(복사 없음).
 
 ### 2.4 열기 (#111 `openDocumentFromBytes`)
@@ -155,13 +155,13 @@ iframe은 **HWP 모듈을 처음 활성화할 때 지연 생성**한다. 그래�
 변경 사항:
 
 1. 확장자와 매직 바이트가 HWP 계열(`hwp`, `hwpx`, `hwt`, `hwtx`, `hml`)이면 디코드 IPC를 거치지 않는다.
-   - 먼저 `detect_format` IPC(기존 15종 중 하나)로 EasyOffice `FormatDetector` 시그니처·크기 검사를 그대로 통과시킨다. 이로써 fail-closed 입구 검사가 유지된다.
+   - 먼저 `detect_format` IPC(기존 15종 중 하나)로 ConsorsOffice `FormatDetector` 시그니처·크기 검사를 그대로 통과시킨다. 이로써 fail-closed 입구 검사가 유지된다.
    - 그다음 `hwpHost.loadFile(bytes, name)`을 호출한다.
 2. rhwp 로드에 실패하면(파싱 오류·미지원) 오류를 표시하고 끝낸다. **조용히 기존 평문 디코드로 대체하지 않는다**(편집 후 저장 시 서식 유실을 숨기지 않기 위함).
    - 사용자가 원하면 "텍스트만 가져오기"를 명시 선택하게 할 수 있다(§8 Q6).
-3. 10 MiB 한도는 `--serve` HTTP 본문 16 MiB와 Base64 팽창 때문에 생긴 값이다. HWP 경로는 IPC를 거치지 않고 iframe으로 직접 가므로 **HWP는 64 MiB**로 올릴 수 있다(값은 §8 Q8). ZIP·OLE 보안 상한은 rhwp 내부 가드에 의존하므로 EasyOffice `ZipSecurityGuard` 기준과 동등한지 3단계에서 퍼징 표본으로 확인한다.
+3. 10 MiB 한도는 `--serve` HTTP 본문 16 MiB와 Base64 팽창 때문에 생긴 값이다. HWP 경로는 IPC를 거치지 않고 iframe으로 직접 가므로 **HWP는 64 MiB**로 올릴 수 있다(값은 §8 Q8). ZIP·OLE 보안 상한은 rhwp 내부 가드에 의존하므로 ConsorsOffice `ZipSecurityGuard` 기준과 동등한지 3단계에서 퍼징 표본으로 확인한다.
 4. "저장하지 않은 편집이 있으면 확인 후 교체"는 `getDocumentState().dirty` 기준으로 판단한다.
-5. 열기는 EasyOffice 실행 취소 스냅샷의 한 단위였지만, HWP 문서 상태는 rhwp가 보유한다. 따라서 HWP 열기는 **EasyOffice 실행 취소 스택에 넣지 않고**, rhwp 쪽 이력을 초기화하는 새 문서 경계로 취급한다.
+5. 열기는 ConsorsOffice 실행 취소 스냅샷의 한 단위였지만, HWP 문서 상태는 rhwp가 보유한다. 따라서 HWP 열기는 **ConsorsOffice 실행 취소 스택에 넣지 않고**, rhwp 쪽 이력을 초기화하는 새 문서 경계로 취급한다.
 
 ### 2.5 저장 (#104 구조화 페이로드 / `save_document_file`)
 
@@ -169,7 +169,7 @@ iframe은 **HWP 모듈을 처음 활성화할 때 지연 생성**한다. 그래�
   1. `hwpHost.exportHwp()`. HWPX 원본이면 `exportHwpx()`. 형식 선택은 §8 Q3.
   2. `ArrayBuffer`
   3. `desktopBridge.saveFile(base64, fileName)`(셸), 또는 Blob 다운로드(`--serve`)
-  4. 성공하면 `notifySaved`와 EasyOffice 수정 기준선 갱신.
+  4. 성공하면 `notifySaved`와 ConsorsOffice 수정 기준선 갱신.
 - **#104 구조화 페이로드(`blocks`)는 HWP 모듈에서 쓰지 않는다.** 그 경로는 HTML → 평탄 모델 → `HwpxCodec::pack_rich`로 가는 손실 경로다. rhwp는 원본 레코드를 보존하는 직렬화(`exportHwp`)를 제공한다.
   - 단 "다른 형식으로 내보내기(DOCX/PDF/ODT)"는 기존 변환기(`convert_document_format`, `sourceBase64` = rhwp가 내보낸 HWP 바이트)로 처리한다. 15종 IPC 계약은 변경 없다.
 - **업스트림 주의점**: 참조 앱은 HWPX 원본 저장을 막고 HWP로만 저장한다("HWPX 원본 저장은 아직 안전하게 지원하지 않습니다"). 비밀번호 문서는 경고 후 비밀번호 없이 저장한다. 같은 정책을 기본값으로 삼는다.
@@ -181,7 +181,7 @@ iframe은 **HWP 모듈을 처음 활성화할 때 지연 생성**한다. 그래�
 ### 2.6 DOCX(DOC 모듈) 처리 — 명시적 결론
 
 - rhwp와 rhwp-studio는 **DOCX를 전혀 다루지 않는다**. 저장소 전체에서 docx가 나오는 곳은 AI 도구용 스킬 디렉터리(`.claude/skills/rhwp-exam-ingest`, python-docx) 하나뿐이다 `[확인]`.
-- DOC 모듈은 **EasyOffice 엔진 경로를 유지**한다: #111 `decode_rich`(`rich_read_ooxml.rs`) → 편집 → #104 `blocks` → `rich_writers`.
+- DOC 모듈은 **ConsorsOffice 엔진 경로를 유지**한다: #111 `decode_rich`(`rich_read_ooxml.rs`) → 편집 → #104 `blocks` → `rich_writers`.
 - 사용자가 지적한 결함("글자 크기가 편집기 전체에 적용", "굵게·기울임이 문단 단위", "탭 UI")은 DOC에도 그대로 남는다. 별도 작업 항목 7로 고친다:
   1. 선택 범위에만 `<span data-eo-run>`을 만들어 런 속성(`font`, `sizePt`, `color`, `bold`, `italic`, `underline`, `strike`)을 붙이는 **선택 기반 런 분할기**. `document.execCommand`를 쓰지 않고 Range API로 처리하며, 인라인 `style` 속성 대신 `dataset` + CSSOM(`el.style.fontSize`)을 쓴다. CSP `style-src 'self'`에서 허용되는 방식이다.
   2. `applyStudioFontSize`(`workspace-tools.js:780~786`)를 `editor.style.fontSize`에서 선택 범위 런 적용으로 교체.
@@ -194,13 +194,13 @@ iframe은 **HWP 모듈을 처음 활성화할 때 지연 생성**한다. 그래�
 | 영역 | 설계 |
 |---|---|
 | 탭(`#tab-strip`) | **[대체됨: PD-088(#132) — 문서마다 개별 창, 탭 줄·모듈 전환 탭 없음. 아래 "탭만" 기본값은 더 이상 유효하지 않다.]** 1) 1단계(작업 항목 3~4)는 HWP 문서 1개<br>2) 5단계에서 "HWP 탭 1개 = iframe 1개", 동시 4개 상한(메모리, §6.1)<br>3) 탭 제목은 PD-073 파일명 규칙 재사용<br>4) 비활성 탭 iframe은 `hidden`으로 두고 언로드하지 않음 |
-| 파일 메뉴 | 1) 열기·저장·다른 이름으로 저장·인쇄는 EasyOffice 메뉴가 소유<br>2) 오버레이가 업스트림 메뉴바의 `file:*` 항목을 `chrome.set`/CSS로 숨김<br>3) 업스트림 `command/commands/file.ts`(File System Access, `showSaveFilePicker`, `?url=` fetch)는 오버레이에서 **부모 위임 구현으로 교체**(참조 앱의 `command/commands/file` extension과 같은 위치) |
-| 편집기 도구모음 | 1) rhwp 서식 도구모음(글꼴, 크기, 굵게, 문단, 표)을 그대로 사용(문자 모양과 조판 정확성이 핵심 가치)<br>2) HWP 활성 시 EasyOffice `#doc-style-bar`와 문서 전용 리본 명령은 숨기거나 비활성(PD-072 3항 규칙 확장) |
+| 파일 메뉴 | 1) 열기·저장·다른 이름으로 저장·인쇄는 ConsorsOffice 메뉴가 소유<br>2) 오버레이가 업스트림 메뉴바의 `file:*` 항목을 `chrome.set`/CSS로 숨김<br>3) 업스트림 `command/commands/file.ts`(File System Access, `showSaveFilePicker`, `?url=` fetch)는 오버레이에서 **부모 위임 구현으로 교체**(참조 앱의 `command/commands/file` extension과 같은 위치) |
+| 편집기 도구모음 | 1) rhwp 서식 도구모음(글꼴, 크기, 굵게, 문단, 표)을 그대로 사용(문자 모양과 조판 정확성이 핵심 가치)<br>2) HWP 활성 시 ConsorsOffice `#doc-style-bar`와 문서 전용 리본 명령은 숨기거나 비활성(PD-072 3항 규칙 확장) |
 | 리본 연결(5단계) | 1) 리본 140종 중 HWP에 의미가 있는 명령(굵게·기울임·밑줄·정렬·표 삽입·쪽 설정 등)만 `automation.execute(id)`로 매핑<br>2) 매핑이 없으면 비활성<br>3) 매핑표는 `ribbon-catalog.js`에 데이터로 둠(140종 수치 불변) |
 | 단축키 | 1) iframe에 포커스가 있으면 부모 `keydown`이 실행되지 않음<br>2) 오버레이가 `WORKSPACE_SHORTCUT_BINDINGS` 중 셸 소유 키(`Ctrl+S`, `Ctrl+O`, `Ctrl+Alt+O`, `Ctrl+P`; 명령 팔레트 `Ctrl+/`와 `Ctrl+K`는 편집기 자체 키)만 `preventDefault` 후 포트로 부모에 전달<br>3) `Ctrl+Z/Y/B/I/U`는 rhwp가 처리<br>4) 키 목록은 부모가 연결 시 보냄(SSOT 유지) |
-| 실행 취소 | 1) HWP 문서 이력의 원천은 rhwp(`engine/history.ts` `CommandHistory`(최대 1000) + Rust 스냅샷)<br>2) EasyOffice 편집 메뉴의 실행 취소/다시 실행은 HWP 활성 시 `automation.execute('edit:undo'/'edit:redo')`<br>3) `ribbon_session.rs`의 HWP 모듈 스택(PD-069)은 HWP 활성 시 쓰지 않음 |
+| 실행 취소 | 1) HWP 문서 이력의 원천은 rhwp(`engine/history.ts` `CommandHistory`(최대 1000) + Rust 스냅샷)<br>2) ConsorsOffice 편집 메뉴의 실행 취소/다시 실행은 HWP 활성 시 `automation.execute('edit:undo'/'edit:redo')`<br>3) `ribbon_session.rs`의 HWP 모듈 스택(PD-069)은 HWP 활성 시 쓰지 않음 |
 | 수정 상태 | 1) PD-072의 DOM FNV 지문 대신 `document-change-events-v1` + `getDocumentState()`(revision/dirty) 사용<br>2) `beforeunload` 등록 조건에 "HWP dirty" 추가 |
-| 자동 저장 | 1) PD-072 `localStorage` 스냅샷은 5 MB 한도라 HWP 바이너리를 담을 수 없음<br>2) HWP는 **IndexedDB**(`easyoffice.hwp.autosave.v1`)에 `{tabId, fileName, format, savedAt, revision, bytes}`를 디바운스 저장(`exportHwp` 결과)<br>3) `localStorage` 스냅샷에는 탭 참조만 넣음<br>4) 업스트림 `src/recovery/`(IndexedDB 복구)를 그대로 쓸지 부모 소유로 할지는 §8 Q9. 권장은 부모 소유: 복원 UI와 검증을 EasyOffice가 통제하고, 복원 전 `FormatDetector` 통과를 필수로 함<br>5) 큰 문서의 `exportHwp` 비용(§6.1) 때문에 HWP 자동 저장 간격은 5초 이상 + 유휴 시점으로 함 |
+| 자동 저장 | 1) PD-072 `localStorage` 스냅샷은 5 MB 한도라 HWP 바이너리를 담을 수 없음<br>2) HWP는 **IndexedDB**(`easyoffice.hwp.autosave.v1`)에 `{tabId, fileName, format, savedAt, revision, bytes}`를 디바운스 저장(`exportHwp` 결과)<br>3) `localStorage` 스냅샷에는 탭 참조만 넣음<br>4) 업스트림 `src/recovery/`(IndexedDB 복구)를 그대로 쓸지 부모 소유로 할지는 §8 Q9. 권장은 부모 소유: 복원 UI와 검증을 ConsorsOffice가 통제하고, 복원 전 `FormatDetector` 통과를 필수로 함<br>5) 큰 문서의 `exportHwp` 비용(§6.1) 때문에 HWP 자동 저장 간격은 5초 이상 + 유휴 시점으로 함 |
 | 인쇄 | 1) 5단계에서 참조 앱 `print-dialog.ts` 방식 적용(iframe 안에서 `renderPageSvg` → `@media print` → `window.print()`)<br>2) WebView2 인쇄 대화상자의 "PDF로 저장"이 6단계 전까지의 PDF 경로 |
 | 테마 | rhwp-studio 토큰을 그대로 사용(`docs/design-system.md`, PD-098). 업스트림 `theme-init.js`는 부모가 보낸 테마 값으로 초기화 |
 
@@ -237,7 +237,7 @@ rhwp 저장소는 **추적 파일 41,624개, 약 5.3 GB**다 `[확인]`(`git ls-
 | `rhwp-studio/` | 16.5 MB |
 | `src/` | 29.5 MB |
 
-참조 앱 CI는 `submodules: true`로 전체를 받는다. EasyOffice는 다음처럼 대응한다.
+참조 앱 CI는 `submodules: true`로 전체를 받는다. ConsorsOffice는 다음처럼 대응한다.
 
 - **CI·개발자 기본: sparse + shallow 서브모듈.**
   - 순서: `git submodule update --init --depth 1 --filter=blob:none third_party/rhwp` → `git -C third_party/rhwp sparse-checkout set --no-cone /Cargo.toml /Cargo.lock /rust-toolchain.toml /LICENSE /THIRD_PARTY_LICENSES.md /src/ /crates/ /vendor/svg2pdf/ /rhwp-studio/ /assets/fonts/ /ttfs/opensource/ /npm/editor/`.
@@ -271,7 +271,7 @@ rhwp 저장소는 **추적 파일 41,624개, 약 5.3 GB**다 `[확인]`(`git ls-
   - 의존성: devDependencies `vite ^8.3.2`, `typescript ^7.0.2`(업스트림과 동일 메이저). `@tauri-apps/*`는 **넣지 않는다**(iframe은 IPC를 쓰지 않음).
   - `canvaskit-wasm`, `vite-plugin-pwa`, `puppeteer-core`는 제외한다. `renderer-session` 정책을 `canvas2d` 고정으로 두는 참조 앱 방식이다. canvaskit을 빼면 wasm 7 MB와 BSD 고지가 줄어든다 `[추정 크기]`.
   - 빌드 환경 변수: `RHWP_DISABLE_EXTERNAL_WEBFONTS=1`(jsDelivr CDN 글꼴 차단), `RHWP_WITHOUT_HWPCTRL=1`.
-  - 패키지 관리자는 npm(`package-lock.json`, `npm ci --ignore-scripts`). EasyOffice는 이미 Node 22 + `npx`를 쓰므로 pnpm을 새로 도입하지 않는다.
+  - 패키지 관리자는 npm(`package-lock.json`, `npm ci --ignore-scripts`). ConsorsOffice는 이미 Node 22 + `npx`를 쓰므로 pnpm을 새로 도입하지 않는다.
   - 출력: `base: './'`, `outDir: ../../crates/easyoffice-app/ui/hwp-studio`, `emptyOutDir: true`, 글꼴은 `hwp-studio/fonts/`로 복사.
 - **Tauri 셸**: `frontendDist`는 그대로 `../easyoffice-app/ui`다. 빌드 산출물이 그 아래 `hwp-studio/`에 있으므로 tauri-codegen이 함께 내장(brotli 압축)한다.
   - `.wasm` MIME은 `application/wasm`이어야 `instantiateStreaming`이 동작한다. 아니면 wasm-bindgen이 경고 후 `arrayBuffer` 경로로 대체한다. 3단계 스모크에서 확인한다.
@@ -347,8 +347,8 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
 - 번들 정적 검사(`scripts/check-hwp-studio-bundle.mjs`)가 CI에서 다음을 실패로 처리한다:
   - `https?://` 리터럴. 허용 목록은 SVG/XML 네임스페이스 URI(`http://www.w3.org/...`)와 HWP 네임스페이스뿐이다.
   - `eval(`, `new Function`, `__TAURI`, `navigator.serviceWorker`.
-- **입구 검사 유지**: HWP 바이트는 rhwp에 넘기기 전에 `detect_format`(EasyOffice `FormatDetector`, 512 MiB 상한, 시그니처 대조)을 통과해야 한다.
-  - rhwp 파서 자체의 견고성 근거는 업스트림 `fuzz/`(445 파일)가 있다는 것 정도이며, 3단계에서 EasyOffice 보안 픽스처(ZIP 폭탄, 경로 순회, OLE FAT 순환)로 회귀 테스트를 추가한다.
+- **입구 검사 유지**: HWP 바이트는 rhwp에 넘기기 전에 `detect_format`(ConsorsOffice `FormatDetector`, 512 MiB 상한, 시그니처 대조)을 통과해야 한다.
+  - rhwp 파서 자체의 견고성 근거는 업스트림 `fuzz/`(445 파일)가 있다는 것 정도이며, 3단계에서 ConsorsOffice 보안 픽스처(ZIP 폭탄, 경로 순회, OLE FAT 순환)로 회귀 테스트를 추가한다.
   - WASM은 메모리 안전하고 샌드박스 안에서 돈다. 최악의 경우는 탭의 OOM이나 무한 루프이므로 iframe 재생성으로 복구한다.
 
 ---
@@ -370,14 +370,14 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
 
 1. **루트 기준 제외 경로**를 추가한다. `IGNORED_DIRS`(이름 기준)가 아니라 별도 집합이다:
    `IGNORED_ROOT_PATHS = new Set(["third_party/rhwp", "crates/easyoffice-app/ui/hwp-studio", "apps/hwp-studio/node_modules"])`. 순회 중 `relPath`가 이 경로이거나 그 하위이면 건너뛴다.
-   - 서드파티 내용은 EasyOffice가 작성하거나 수정하는 파일이 아니고, 다음 2·3항으로 무결성을 따로 고정하기 때문이다.
+   - 서드파티 내용은 ConsorsOffice가 작성하거나 수정하는 파일이 아니고, 다음 2·3항으로 무결성을 따로 고정하기 때문이다.
 2. **새 검사(fail-closed)**:
    - `.gitmodules`에는 허용 목록 항목만 있을 것: `third_party/rhwp` ↔ `https://github.com/edwardkim/rhwp.git`.
    - `git ls-files -s third_party/rhwp`의 모드가 `160000`이고 커밋이 `config/rhwp-upstream.json.commit`과 같을 것.
    - 서브모듈 작업 트리가 있으면 `git -C third_party/rhwp status --porcelain`이 비어 있을 것(업스트림 무수정. 참조 앱 `upstream:verify`와 동일).
    - `vendor/rhwp-core/*`의 크기·SHA-256이 `PROVENANCE.json`과 같고 다른 파일이 없을 것.
    - `ui/hwp-studio/`가 git에 추적되지 않을 것(빌드 산출물 커밋 방지).
-3. **EasyOffice 소유 파일 규칙은 그대로 적용**한다. `apps/hwp-studio/src/**`(오버레이 TS), `vendor/rhwp-core/rhwp.js`·`rhwp.d.ts`, `config/*.json`, `THIRD_PARTY_NOTICES.md`가 대상이다.
+3. **ConsorsOffice 소유 파일 규칙은 그대로 적용**한다. `apps/hwp-studio/src/**`(오버레이 TS), `vendor/rhwp-core/rhwp.js`·`rhwp.d.ts`, `config/*.json`, `THIRD_PARTY_NOTICES.md`가 대상이다.
    - `TEXT_EXTENSIONS`에 `.ts`를 추가해 오버레이 TS도 금지 토큰 검사를 받게 한다.
    - `rhwp.js`(ESM)의 `node --check`는 `vendor/rhwp-core/package.json`의 `"type": "module"`로 해결된다(Node가 가장 가까운 package.json의 type을 따름).
    - 업스트림 문자열을 그대로 복사한 오버라이드 원본에 금지 브랜드 토큰이 있으면 오버라이드에서 문구를 바꾼다.
@@ -404,12 +404,12 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
 **참조 앱의 "WASM 미러 대 네이티브 권위" 메모**: `docs/DEVELOPMENT.md:70`은 "큰 문서에서는 현재 WASM mirror를 거치는 구간이 있어 native-authoritative 구조로 더 개선해야 합니다"라고 적는다.
 
 - 참조 앱의 실제 구조는 **WASM이 문서의 권위**다. 네이티브 세션은 메타데이터만 가진다(`core: None`). 저장과 PDF 시점에만 WASM이 내보낸 바이트를 Rust가 다시 파싱한다. 네이티브 편집 명령(`mutate_document`, `render_page_svg`, SVG 캐시)은 등록만 되어 있고 쓰이지 않는다.
-- EasyOffice도 **WASM 권위 모델로 시작**한다. 이유는 `--serve`와 셸이 같은 경로를 쓰고, MSRV가 분리되며, 캐럿·IME가 업스트림 그대로이기 때문이다.
+- ConsorsOffice도 **WASM 권위 모델로 시작**한다. 이유는 `--serve`와 셸이 같은 경로를 쓰고, MSRV가 분리되며, 캐럿·IME가 업스트림 그대로이기 때문이다.
 - 네이티브 권위(문서는 Rust 프로세스, WebView는 SVG 또는 쪽 비트맵만)는 다음 조건이 충족될 때 재검토한다:
   1. 64 MiB 넘는 문서를 지원해야 하거나
   2. 표 입력 지연이 오버레이 최적화로 해결되지 않을 때
 
-### 6.2 EasyOffice 엔진의 비트·저수준 최적화 계획
+### 6.2 ConsorsOffice 엔진의 비트·저수준 최적화 계획
 
 #### 6.2.1 `crc32_slicing_by_8` 0.85×의 원인 (`crates/easyoffice-formats/src/zip_codec.rs:6~85`, `crates/easyoffice-app/src/benchmark.rs:495~531`)
 
@@ -494,7 +494,7 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
   - gitlink를 다른 커밋으로 바꾸면 실패한다(테스트).
   - `.gitmodules`에 다른 URL을 넣으면 실패한다.
   - 서브모듈 작업 트리를 수정하면 `verify-rhwp-upstream` 실패.
-  - EasyOffice 루트에 금지된 로컬 전용 파일(예: 에이전트 규칙 파일)을 추적시키면 여전히 실패.
+  - ConsorsOffice 루트에 금지된 로컬 전용 파일(예: 에이전트 규칙 파일)을 추적시키면 여전히 실패.
   - 런타임 변화 없음.
 
 ### 작업 2. `vendor/rhwp-core` WASM 벤더링 + `apps/hwp-studio` 오버레이 빌드
@@ -525,13 +525,13 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
   - Tauri CSP 갱신(§4.1)과 위생 가드 정확값 갱신
   - `http_server.rs` 바이트 본문 + `hwp-studio` cargo 기능 + 경로별 CSP
   - `self_test.rs` 자산 무결성 목록
-  - `EasyOffice.exe --smoke`에 HWP 왕복 추가
+  - `ConsorsOffice.exe --smoke`에 HWP 왕복 추가
   - `scripts/test-webui-hwp-host.mjs`
   - HWP 활성 시 `#doc-style-bar` 숨김
 - **의존**: 2
 - **위험**: WebView2에서 `.wasm` MIME과 `instantiateStreaming` 동작, iframe 포커스와 IME(한글 조합) 동작, 자산 미포함 빌드의 fail-closed 표시.
 - **수용 기준**
-  - 설치본 `EasyOffice.exe`에서 HWP 모듈 → 빈 문서에 한글 입력.
+  - 설치본 `ConsorsOffice.exe`에서 HWP 모듈 → 빈 문서에 한글 입력.
   - 선택한 글자만 크기·굵게 적용(문단·편집기 전체에 적용되지 않음).
   - 탭·표 도구가 rhwp 도구모음에서 정상 동작.
   - `--serve`(기능 on)에서 동일하게 동작.
@@ -552,7 +552,7 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
 - **의존**: 3, #111 병합
 - **위험**: HWPX 원본 저장(업스트림이 안전하지 않다고 판단 → 기본은 HWP 저장, Q3). 배포용·암호 문서 정책(Q5). 큰 문서 자동 저장 비용.
 - **수용 기준**
-  - `samples/`에서 고른 HWP 20개, HWPX 20개(sparse에서 제외되므로 CI용 픽스처는 EasyOffice `fixtures/`에 라이선스 확인 후 소수만 복사)를 열기 → 편집 → 저장 → 재열기.
+  - `samples/`에서 고른 HWP 20개, HWPX 20개(sparse에서 제외되므로 CI용 픽스처는 ConsorsOffice `fixtures/`에 라이선스 확인 후 소수만 복사)를 열기 → 편집 → 저장 → 재열기.
   - 문자 모양·문단 모양·표 위치가 보존된다(rhwp `exportHwpVerify` 일치).
   - 저장 취소·실패 시 기준선이 바뀌지 않는다(PD-073/074 규칙).
   - 새로고침 후 자동 저장본이 복원된다.
@@ -634,12 +634,12 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
 1. **macOS**: 결정됨(PD-094). macOS도 Tauri 셸로 옮겼고 Swift 앱은 삭제했다. 같은 `hwp-studio` 번들을 WKWebView에서 쓰며, 서명 없는 `.dmg`로 배포한다. 원래 선택지 (a) Swift 앱의 `WKWebView`, (b) rhwp 네이티브 바인딩, (d) Windows·`--serve`만 적용은 기각했다.
 2. **DOCX 편집**: DOC 모듈 자체 런 모델 보강(작업 7)만 할지, "한글 편집기로 열기"(DOCX → HWPX 변환 후 rhwp, 손실 명시)를 추가 제공할지.
 3. **HWPX 저장 정책**: 업스트림 판단대로 HWPX 원본도 HWP로만 저장할지, `exportHwpx`를 실험 옵션으로 열지.
-4. **변환기 엔진**: HWP → DOCX/PDF 변환을 계속 EasyOffice `hwp5_codec`으로 할지, 네이티브 어댑터(6b) 도입 후 rhwp 파서로 바꿀지(정확도는 오르지만 툴체인 1.93.1이 필요).
-5. **배포용·암호 문서**: 현재 EasyOffice는 fail-closed 차단이다. rhwp는 읽기와 비밀번호 열기를 지원한다. 열기를 허용할지, 저장 시 보호 해제 경고 정책을 어떻게 할지.
+4. **변환기 엔진**: HWP → DOCX/PDF 변환을 계속 ConsorsOffice `hwp5_codec`으로 할지, 네이티브 어댑터(6b) 도입 후 rhwp 파서로 바꿀지(정확도는 오르지만 툴체인 1.93.1이 필요).
+5. **배포용·암호 문서**: 현재 ConsorsOffice는 fail-closed 차단이다. rhwp는 읽기와 비밀번호 열기를 지원한다. 열기를 허용할지, 저장 시 보호 해제 경고 정책을 어떻게 할지.
 6. **rhwp 로드 실패 시**: 오류로 끝낼지, 사용자가 선택하면 기존 평문 디코드로 "텍스트만 가져오기"를 제공할지.
 7. **다중 창**: ~~참조 앱처럼 문서별 창을 지원할지, 탭만 쓸지(현재 권장: 탭만).~~ **[확정: 문서마다 개별 창 — PD-088(#132). "탭만" 기본값은 대체됨. 탭 구현 시도는 폐기.]**
 8. **HWP 파일 크기 상한**: 64 MiB 제안. 공문서 대용량 첨부 HWP를 고려해 조정할지.
-9. **자동 저장 소유**: 업스트림 `src/recovery/`(IndexedDB) 재사용과 EasyOffice 부모 소유 중 어느 쪽으로 할지(권장: 부모 소유).
+9. **자동 저장 소유**: 업스트림 `src/recovery/`(IndexedDB) 재사용과 ConsorsOffice 부모 소유 중 어느 쪽으로 할지(권장: 부모 소유).
 10. **WASM 출처 정책**: 참조 앱처럼 미리 빌드한 WASM을 저장소에 커밋할지(업데이트마다 약 12 MB 증가), 아니면 CI에서 매번 빌드할지(+10~20분 `[추정]`, 1.93.1 툴체인 상시 필요). 재현 빌드가 안 될 때 어느 산출물을 신뢰할지.
 11. **CSP `style-src`**: 오버레이 fork로 `'unsafe-inline'` 없이 가는 것을 목표로 한다. fork 범위가 커지면 `'unsafe-inline'`을 허용할지.
 12. **글꼴 번들 범위**: OFL만(Noto Sans/Serif KR, 나눔, Pretendard, 고운, D2Coding, Spoqa) 넣을지, GUST(Latin Modern Math, 수식용)도 넣을지. Cafe24·행복고흥(Happiness Sans) 같은 독자 무료 라이선스 글꼴은 제외할지(권장: 제외). 설치본 크기 증가 허용치는 얼마인지.
@@ -665,6 +665,6 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
 
 ## 부록 A. 확인한 주요 파일
 
-- EasyOffice(`origin/main` 54edd83): `Cargo.toml`, `crates/easyoffice-desktop/{Cargo.toml,build.rs,tauri.conf.json,capabilities/main-window.json,src/main.rs}`, `crates/easyoffice-app/ui/{index.html,desktop-bridge.js,workspace-tools.js}`, `crates/easyoffice-app/src/{http_server.rs,benchmark.rs}`, `crates/easyoffice-formats/src/zip_codec.rs`, `crates/easyoffice-sheet/src/{lib.rs,coercion.rs,types.rs}`, `scripts/check-repo-hygiene.mjs`, `.github/workflows/{ci.yml,release.yml}`, `docs/{architecture.md,policy-decisions.md §44~49}`. #111: `9c0911c` `crates/easyoffice-app/ui/file-open.js`.
+- ConsorsOffice(`origin/main` 54edd83): `Cargo.toml`, `crates/easyoffice-desktop/{Cargo.toml,build.rs,tauri.conf.json,capabilities/main-window.json,src/main.rs}`, `crates/easyoffice-app/ui/{index.html,desktop-bridge.js,workspace-tools.js}`, `crates/easyoffice-app/src/{http_server.rs,benchmark.rs}`, `crates/easyoffice-formats/src/zip_codec.rs`, `crates/easyoffice-sheet/src/{lib.rs,coercion.rs,types.rs}`, `scripts/check-repo-hygiene.mjs`, `.github/workflows/{ci.yml,release.yml}`, `docs/{architecture.md,policy-decisions.md §44~49}`. #111: `9c0911c` `crates/easyoffice-app/ui/file-open.js`.
 - rhwp(1a76570e): `Cargo.toml`, `rust-toolchain.toml`, `src/wasm_api.rs`, `src/renderer/layout/text_measurement.rs`, `rhwp-studio/{package.json,vite.config.ts,index.html}`, `rhwp-studio/src/{main.ts,core/wasm-bridge.ts,core/font-loader.ts,command/print-pages.ts,embed/*,hwpctl/*}`, `npm/{editor,hwpctrl-ocx}/package.json`, `.github/workflows/npm-publish.yml`, `LICENSE`, `THIRD_PARTY_LICENSES.md`, `ttfs/`, `assets/fonts/`, `mydocs/tech/{benchmark_vs_alternatives.md,agent_roadmap/track_f_scale_perf.md}`.
 - the reference app(80888af): `.gitmodules`, `config/{rhwp-upstream.json,rhwp-studio-overrides.json}`, `scripts/verify-rhwp-upstream.mjs`, `docs/{DEVELOPMENT.md,architecture/UPSTREAM.md,operations/RHWP_UPDATE.md,operations/issue-85-table-input-rendering-1pager.md}`, `apps/studio-host/{vite.config.ts,the reference app-overrides.ts,package.json,index.html,vendor/rhwp-core/PROVENANCE.json,src/core/*,src/ui/print-dialog.ts}`, `apps/desktop/src-tauri/{Cargo.toml,tauri.conf.json,capabilities/default.json,src/{lib,state,commands,pdf_export,pending_open,windows,menu,font_catalog}.rs}`, `apps/desktop/rhwp-adapter`, `.github/workflows/{ci.yml,the reference app-desktop.yml}`, `assets/fonts/FONTS.md`, `LICENSE`.

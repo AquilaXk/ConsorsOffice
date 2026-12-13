@@ -392,11 +392,11 @@ test("macOS binds the reference keys to the four edit items and ⌘Q to the cust
   );
   assert.match(menu, /pub const QUIT_ID: &str = "app:quit";/);
   assert.match(menu, /const QUIT_ACCELERATOR: &str = "CmdOrCtrl\+Q";/);
-  assert.match(menu, /"EasyOffice 끝내기"/);
+  assert.match(menu, /"ConsorsOffice 끝내기"/);
   const build = read("crates/easyoffice-desktop/src/native_menu/build.rs");
   assert.ok(build.includes("QUIT_ID => builder.item(&quit_item(app)?)") && !build.includes(".quit()"), "no system quit item");
   const layout = read("crates/easyoffice-desktop/src/native_menu/layout.rs");
-  assert.match(layout, /const APP: MenuSpec = menu\(\s*"EasyOffice",[^;]*QUIT_ID,\s*\],\s*\);/, "the application menu ends in the custom quit item");
+  assert.match(layout, /const APP: MenuSpec = menu\(\s*"ConsorsOffice",[^;]*QUIT_ID,\s*\],\s*\);/, "the application menu ends in the custom quit item");
   const chrome = read("crates/easyoffice-app/ui/shell-chrome.js");
   assert.ok(!chrome.includes("app:quit"), "the page cannot quit the app");
 });

@@ -513,7 +513,7 @@ impl PdfSerializer {
         fonts.write(&mut pdf);
         pdf.document_info(fonts.info)
             .title(TextStr(title))
-            .producer(TextStr("EasyOffice"));
+            .producer(TextStr("ConsorsOffice"));
         // The crate ends the file at `%%EOF`; the file ends with a line break like every text
         // file, so line-based tools and the readers of this crate see a complete last line.
         let mut bytes = pdf.finish();

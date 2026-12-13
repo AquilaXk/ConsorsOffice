@@ -60,9 +60,9 @@
 
   function sanitizeBaseName(raw, fallback) {
     const safeFallback =
-      String(fallback || "EasyOffice_문서")
+      String(fallback || "ConsorsOffice_문서")
         .replaceAll(/[\u0000-\u001f\u007f-\u009f]/g, "")
-        .trim() || "EasyOffice_문서";
+        .trim() || "ConsorsOffice_문서";
     let base = String(raw || "")
       .replaceAll(/[\u0000-\u001f\u007f-\u009f]/g, "")
       .split(/[/\\]/)

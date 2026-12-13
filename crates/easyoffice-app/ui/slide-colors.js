@@ -9,7 +9,7 @@
   // `pptx_deck_settings.rs`.
   const SLOT_LABELS = ["어두운 색 1", "밝은 색 1", "어두운 색 2", "밝은 색 2", "강조 1", "강조 2", "강조 3", "강조 4", "강조 5", "강조 6", "하이퍼링크", "열어 본 하이퍼링크"];
   const SCHEMES = Object.freeze([
-    { name: "EasyOffice", colors: ["000000", "FFFFFF", "1C1F2E", "EEF0F6", "4F5BD5", "7A5AF8", "2E9E6B", "D98E04", "C2410C", "0E7490", "2563EB", "7C3AED"] },
+    { name: "ConsorsOffice", colors: ["000000", "FFFFFF", "1C1F2E", "EEF0F6", "4F5BD5", "7A5AF8", "2E9E6B", "D98E04", "C2410C", "0E7490", "2563EB", "7C3AED"] },
     { name: "Office", colors: ["000000", "FFFFFF", "44546A", "E7E6E6", "4472C4", "ED7D31", "A5A5A5", "FFC000", "5B9BD5", "70AD47", "0563C1", "954F72"] },
     { name: "Office 2007–2010", colors: ["000000", "FFFFFF", "1F497D", "EEECE1", "4F81BD", "C0504D", "9BBB59", "8064A2", "4BACC6", "F79646", "0000FF", "800080"] },
     { name: "회색조", colors: ["000000", "FFFFFF", "333333", "E6E6E6", "595959", "7F7F7F", "A6A6A6", "BFBFBF", "D9D9D9", "404040", "404040", "7F7F7F"] },

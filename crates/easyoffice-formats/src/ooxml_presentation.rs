@@ -374,7 +374,7 @@ pub(crate) fn finish_pptx_package(
         ),
         (
             "ppt/theme/theme1.xml".into(),
-            theme_xml("EasyOffice", &deck.settings).into_bytes(),
+            theme_xml("ConsorsOffice", &deck.settings).into_bytes(),
         ),
         (
             PRES_PROPS_PATH.into(),
@@ -409,7 +409,7 @@ pub(crate) fn finish_pptx_package(
         ));
         entries.push((
             "ppt/theme/theme2.xml".into(),
-            drawingml_theme_xml("EasyOffice Notes").into_bytes(),
+            drawingml_theme_xml("ConsorsOffice Notes").into_bytes(),
         ));
     }
     entries.extend(handout_entries);

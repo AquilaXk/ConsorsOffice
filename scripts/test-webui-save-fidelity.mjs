@@ -171,7 +171,7 @@ test("save payload helpers sanitize file names and mirror server table formulas"
   const helpers = await loadHelpers();
   assert.equal(helpers.sanitizeFileBaseName('보고서: 최종/v2?.docx', "x"), "보고서_ 최종_v2_");
   assert.equal(helpers.sanitizeFileBaseName("CON.docx", "x"), "_CON");
-  assert.equal(helpers.sanitizeFileBaseName("  ...  ", "EasyOffice_DOC_문서"), "EasyOffice_DOC_문서");
+  assert.equal(helpers.sanitizeFileBaseName("  ...  ", "ConsorsOffice_DOC_문서"), "ConsorsOffice_DOC_문서");
   assert.equal(helpers.sanitizeFileBaseName("a".repeat(300) + ".pdf", "x").length, 120);
   assert.equal(helpers.sanitizeFileBaseName("탭 제목.hwpx ×", "x"), "탭 제목");
 

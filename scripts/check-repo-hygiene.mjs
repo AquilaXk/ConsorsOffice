@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * EasyOffice Repository Hygiene & Specification Guard
+ * ConsorsOffice Repository Hygiene & Specification Guard
  *
  * Verifies:
  * 1. Presence of required product, architecture, policy, and workflow files.
@@ -220,10 +220,11 @@ const REQUIRED_TRACKED_CONTRACTS = [
   "crates/easyoffice-desktop/src/window_commands.rs",
   "crates/easyoffice-desktop/src/recent.rs",
   "crates/easyoffice-desktop/tauri.conf.json",
-  "crates/easyoffice-desktop/linux/easyoffice.desktop",
+  "crates/easyoffice-desktop/linux/consorsoffice.desktop",
   "crates/easyoffice-desktop/capabilities/main-window.json",
   "crates/easyoffice-desktop/icons/icon.ico",
   "crates/easyoffice-desktop/icons/icon.icns",
+  "assets/brand/consorsoffice-icon-source.png",
   "scripts/generate-desktop-icons.mjs",
   "fixtures/pii-scrub-vectors.json",
   "fixtures/sheet-coercion-parity.json",
@@ -580,6 +581,7 @@ const FORBIDDEN_UI_GATE_PHRASES = [
   "ISO 32000-1 무결성 검증",
   "doc-mod- DropCap",
   "EasyOffice for macOS",
+  "ConsorsOffice for macOS",
   "시그니처 라벤더 디자인 시스템과 올인원 문서 워크스페이스",
   "122종 함수 마법사",
   "매직 바이트 보안 검증",

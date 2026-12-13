@@ -51,7 +51,7 @@ pub(crate) const MSG_CONVERT_PANICKED: &str =
 const PX_TO_PT: f32 = 72.0 / 96.0;
 /// Name of the page's form XObject.
 const PAGE_XOBJECT: Name<'static> = Name(b"S1");
-const PRODUCER: &str = "EasyOffice";
+const PRODUCER: &str = "ConsorsOffice";
 
 /// What the pages of one export have used so far, checked before each batch is parsed. The sums
 /// are the limits of the whole export, whether its pages come in one slice or in batches.

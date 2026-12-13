@@ -29,7 +29,7 @@ function fakeBundles(root, platformId, overrides = {}, { signedFor } = {}) {
   for (const asset of platform.assets) {
     const dir = path.join(root, platform.bundleRoot, asset.dir);
     fs.mkdirSync(dir, { recursive: true });
-    for (const file of overrides[asset.dir] ?? [`EasyOffice_0.1.0_x${asset.extension}`]) {
+    for (const file of overrides[asset.dir] ?? [`ConsorsOffice_0.1.0_x${asset.extension}`]) {
       fs.writeFileSync(path.join(dir, file), `${platformId}:${asset.dir}:${file}`);
       if (signedFor !== undefined && asset.signed) fs.writeFileSync(path.join(dir, `${file}.sig`), fakeSignature(signedFor, file));
     }
@@ -63,35 +63,35 @@ const tempDir = () => fs.mkdtempSync(path.join(os.tmpdir(), "release-assets-"));
 
 test("the seven installers have fixed names with no version in them", () => {
   assert.deepEqual(allAssetNames(), [
-    "EasyOffice-linux-arm64.deb",
-    "EasyOffice-linux-x64.AppImage",
-    "EasyOffice-linux-x64.deb",
-    "EasyOffice-linux-x64.rpm",
-    "EasyOffice-macos-arm64.dmg",
-    "EasyOffice-macos-x64.dmg",
-    "EasyOffice-windows-x64-setup.exe",
+    "ConsorsOffice-linux-arm64.deb",
+    "ConsorsOffice-linux-x64.AppImage",
+    "ConsorsOffice-linux-x64.deb",
+    "ConsorsOffice-linux-x64.rpm",
+    "ConsorsOffice-macos-arm64.dmg",
+    "ConsorsOffice-macos-x64.dmg",
+    "ConsorsOffice-windows-x64-setup.exe",
   ]);
   for (const name of allAssetNames()) assert.doesNotMatch(name, /\d+\.\d+/, name);
 });
 
 test("a signed release is the installers, the macOS updater archives, a signature per package and latest.json", () => {
   assert.deepEqual(releaseFileNames(), [
-    "EasyOffice-linux-arm64.deb",
-    "EasyOffice-linux-arm64.deb.sig",
-    "EasyOffice-linux-x64.AppImage",
-    "EasyOffice-linux-x64.AppImage.sig",
-    "EasyOffice-linux-x64.deb",
-    "EasyOffice-linux-x64.deb.sig",
-    "EasyOffice-linux-x64.rpm",
-    "EasyOffice-linux-x64.rpm.sig",
-    "EasyOffice-macos-arm64.app.tar.gz",
-    "EasyOffice-macos-arm64.app.tar.gz.sig",
-    "EasyOffice-macos-arm64.dmg",
-    "EasyOffice-macos-x64.app.tar.gz",
-    "EasyOffice-macos-x64.app.tar.gz.sig",
-    "EasyOffice-macos-x64.dmg",
-    "EasyOffice-windows-x64-setup.exe",
-    "EasyOffice-windows-x64-setup.exe.sig",
+    "ConsorsOffice-linux-arm64.deb",
+    "ConsorsOffice-linux-arm64.deb.sig",
+    "ConsorsOffice-linux-x64.AppImage",
+    "ConsorsOffice-linux-x64.AppImage.sig",
+    "ConsorsOffice-linux-x64.deb",
+    "ConsorsOffice-linux-x64.deb.sig",
+    "ConsorsOffice-linux-x64.rpm",
+    "ConsorsOffice-linux-x64.rpm.sig",
+    "ConsorsOffice-macos-arm64.app.tar.gz",
+    "ConsorsOffice-macos-arm64.app.tar.gz.sig",
+    "ConsorsOffice-macos-arm64.dmg",
+    "ConsorsOffice-macos-x64.app.tar.gz",
+    "ConsorsOffice-macos-x64.app.tar.gz.sig",
+    "ConsorsOffice-macos-x64.dmg",
+    "ConsorsOffice-windows-x64-setup.exe",
+    "ConsorsOffice-windows-x64-setup.exe.sig",
     "latest.json",
   ]);
 });
@@ -109,28 +109,28 @@ test("each platform builds the bundle types its assets come from", () => {
 test("staging copies each bundle and its signature under the fixed names", () => {
   const root = tempDir();
   const out = path.join(root, "dist");
-  fakeBundles(root, "linux-x64", { deb: ["EasyOffice_0.1.0_amd64.deb"], rpm: ["EasyOffice-0.1.0-1.x86_64.rpm"] }, { signedFor: "0.1.0" });
+  fakeBundles(root, "linux-x64", { deb: ["ConsorsOffice_0.1.0_amd64.deb"], rpm: ["ConsorsOffice-0.1.0-1.x86_64.rpm"] }, { signedFor: "0.1.0" });
   assert.deepEqual(stageAssets("linux-x64", root, out), [
-    "EasyOffice-linux-x64.AppImage",
-    "EasyOffice-linux-x64.AppImage.sig",
-    "EasyOffice-linux-x64.deb",
-    "EasyOffice-linux-x64.deb.sig",
-    "EasyOffice-linux-x64.rpm",
-    "EasyOffice-linux-x64.rpm.sig",
+    "ConsorsOffice-linux-x64.AppImage",
+    "ConsorsOffice-linux-x64.AppImage.sig",
+    "ConsorsOffice-linux-x64.deb",
+    "ConsorsOffice-linux-x64.deb.sig",
+    "ConsorsOffice-linux-x64.rpm",
+    "ConsorsOffice-linux-x64.rpm.sig",
   ]);
-  assert.equal(fs.readFileSync(path.join(out, "EasyOffice-linux-x64.deb"), "utf8"), "linux-x64:deb:EasyOffice_0.1.0_amd64.deb");
-  assert.equal(signedVersion(fs.readFileSync(path.join(out, "EasyOffice-linux-x64.deb.sig"), "utf8")), "0.1.0");
+  assert.equal(fs.readFileSync(path.join(out, "ConsorsOffice-linux-x64.deb"), "utf8"), "linux-x64:deb:ConsorsOffice_0.1.0_amd64.deb");
+  assert.equal(signedVersion(fs.readFileSync(path.join(out, "ConsorsOffice-linux-x64.deb.sig"), "utf8")), "0.1.0");
 });
 
 test("each macOS architecture stages its own dmg and signed updater archive; the dmg itself is not signed", () => {
   for (const arch of ["arm64", "x64"]) {
     const root = tempDir();
     const out = path.join(root, "dist");
-    fakeBundles(root, `macos-${arch}`, { macos: ["EasyOffice.app.tar.gz"] }, { signedFor: "0.1.0" });
+    fakeBundles(root, `macos-${arch}`, { macos: ["ConsorsOffice.app.tar.gz"] }, { signedFor: "0.1.0" });
     assert.deepEqual(stageAssets(`macos-${arch}`, root, out), [
-      `EasyOffice-macos-${arch}.dmg`,
-      `EasyOffice-macos-${arch}.app.tar.gz`,
-      `EasyOffice-macos-${arch}.app.tar.gz.sig`,
+      `ConsorsOffice-macos-${arch}.dmg`,
+      `ConsorsOffice-macos-${arch}.app.tar.gz`,
+      `ConsorsOffice-macos-${arch}.app.tar.gz.sig`,
     ]);
   }
 });
@@ -139,18 +139,18 @@ test("a macOS bundle is read from the directory of its own Rust target", () => {
   assert.equal(PLATFORMS["macos-arm64"].bundleRoot, "target/aarch64-apple-darwin/release/bundle");
   assert.equal(PLATFORMS["macos-x64"].bundleRoot, "target/x86_64-apple-darwin/release/bundle");
   const root = tempDir();
-  fakeBundles(root, "macos-x64", { macos: ["EasyOffice.app.tar.gz"] }, { signedFor: "0.1.0" });
+  fakeBundles(root, "macos-x64", { macos: ["ConsorsOffice.app.tar.gz"] }, { signedFor: "0.1.0" });
   assert.throws(() => stageAssets("macos-arm64", root, path.join(root, "dist")), /expected exactly one \.dmg in .*aarch64-apple-darwin/, "an x64 build is never staged as arm64");
 });
 
 test("staging fails when a signed bundle has no signature or an empty one", () => {
   const unsigned = tempDir();
   fakeBundles(unsigned, "windows-x64");
-  assert.throws(() => stageAssets("windows-x64", unsigned, path.join(unsigned, "dist")), /EasyOffice-windows-x64-setup\.exe has no signature .*createUpdaterArtifacts/);
+  assert.throws(() => stageAssets("windows-x64", unsigned, path.join(unsigned, "dist")), /ConsorsOffice-windows-x64-setup\.exe has no signature .*createUpdaterArtifacts/);
   const empty = tempDir();
   fakeBundles(empty, "windows-x64", {}, { signedFor: "0.1.0" });
   const dir = path.join(empty, PLATFORMS["windows-x64"].bundleRoot, "nsis");
-  fs.writeFileSync(path.join(dir, "EasyOffice_0.1.0_x.exe.sig"), "");
+  fs.writeFileSync(path.join(dir, "ConsorsOffice_0.1.0_x.exe.sig"), "");
   assert.throws(() => stageAssets("windows-x64", empty, path.join(empty, "dist")), /has no signature/);
   assert.equal(fs.existsSync(path.join(empty, "dist")), false, "nothing is staged from a release that is not fully signed");
 });
@@ -161,7 +161,7 @@ test("staging fails when a bundle is missing or ambiguous", () => {
   assert.throws(() => stageAssets("linux-x64", missing, path.join(missing, "dist")), /expected exactly one \.rpm .* found 0/);
 
   const twice = tempDir();
-  fakeBundles(twice, "macos-arm64", { dmg: ["EasyOffice_0.1.0_aarch64.dmg", "other.dmg"] });
+  fakeBundles(twice, "macos-arm64", { dmg: ["ConsorsOffice_0.1.0_aarch64.dmg", "other.dmg"] });
   assert.throws(() => stageAssets("macos-arm64", twice, path.join(twice, "dist")), /found 2/);
 });
 
@@ -181,10 +181,10 @@ test("checksums cover every release file, latest.json included, in one sorted fi
 test("checksums refuse a release with a missing or unexpected file", () => {
   const dir = tempDir();
   for (const name of releaseFileNames().slice(1)) fs.writeFileSync(path.join(dir, name), "x");
-  fs.writeFileSync(path.join(dir, "EasyOffice-macos-universal.dmg"), "x");
+  fs.writeFileSync(path.join(dir, "ConsorsOffice-macos-universal.dmg"), "x");
   assert.throws(
     () => writeChecksums(dir),
-    (err) => /missing: EasyOffice-linux-arm64\.deb/.test(err.message) && /unexpected: EasyOffice-macos-universal\.dmg/.test(err.message)
+    (err) => /missing: ConsorsOffice-linux-arm64\.deb/.test(err.message) && /unexpected: ConsorsOffice-macos-universal\.dmg/.test(err.message)
   );
 });
 
@@ -216,16 +216,16 @@ test("latest.json lists every updater platform key with the release's own URL an
     "windows-x86_64-nsis",
   ]);
   const files = {
-    "darwin-aarch64": "EasyOffice-macos-arm64.app.tar.gz",
-    "darwin-aarch64-app": "EasyOffice-macos-arm64.app.tar.gz",
-    "darwin-x86_64": "EasyOffice-macos-x64.app.tar.gz",
-    "darwin-x86_64-app": "EasyOffice-macos-x64.app.tar.gz",
-    "windows-x86_64": "EasyOffice-windows-x64-setup.exe",
-    "windows-x86_64-nsis": "EasyOffice-windows-x64-setup.exe",
-    "linux-x86_64-appimage": "EasyOffice-linux-x64.AppImage",
-    "linux-x86_64-deb": "EasyOffice-linux-x64.deb",
-    "linux-x86_64-rpm": "EasyOffice-linux-x64.rpm",
-    "linux-aarch64-deb": "EasyOffice-linux-arm64.deb",
+    "darwin-aarch64": "ConsorsOffice-macos-arm64.app.tar.gz",
+    "darwin-aarch64-app": "ConsorsOffice-macos-arm64.app.tar.gz",
+    "darwin-x86_64": "ConsorsOffice-macos-x64.app.tar.gz",
+    "darwin-x86_64-app": "ConsorsOffice-macos-x64.app.tar.gz",
+    "windows-x86_64": "ConsorsOffice-windows-x64-setup.exe",
+    "windows-x86_64-nsis": "ConsorsOffice-windows-x64-setup.exe",
+    "linux-x86_64-appimage": "ConsorsOffice-linux-x64.AppImage",
+    "linux-x86_64-deb": "ConsorsOffice-linux-x64.deb",
+    "linux-x86_64-rpm": "ConsorsOffice-linux-x64.rpm",
+    "linux-aarch64-deb": "ConsorsOffice-linux-arm64.deb",
   };
   for (const [key, file] of Object.entries(files)) {
     const entry = manifest.platforms[key];
@@ -234,7 +234,7 @@ test("latest.json lists every updater platform key with the release's own URL an
     assert.equal(entry.signature, fs.readFileSync(path.join(dir, `${file}.sig`), "utf8"), key);
     assert.equal(signedVersion(entry.signature), "1.2.3");
   }
-  assert.ok(RELEASE_DOWNLOAD_BASE_URL.startsWith("https://github.com/AquilaXk/easyoffice/releases/download"));
+  assert.ok(RELEASE_DOWNLOAD_BASE_URL.startsWith("https://github.com/AquilaXk/ConsorsOffice/releases/download"));
   assert.doesNotThrow(() => Date.parse(manifest.pub_date), "an RFC 3339 time the updater parses");
 });
 
@@ -262,7 +262,7 @@ test("an installed universal app finds the archive of its own architecture, with
   };
   for (const [updaterArch, assetArch] of [["aarch64", "arm64"], ["x86_64", "x64"]]) {
     const entry = lookup(updaterArch);
-    const archive = `EasyOffice-macos-${assetArch}.app.tar.gz`;
+    const archive = `ConsorsOffice-macos-${assetArch}.app.tar.gz`;
     assert.equal(entry.url, `${RELEASE_DOWNLOAD_BASE_URL}/v1.2.3/${archive}`, updaterArch);
     assert.equal(entry.signature, fs.readFileSync(path.join(dist, `${archive}.sig`), "utf8"), updaterArch);
     assert.match(Buffer.from(entry.signature, "base64").toString("utf8"), new RegExp(`file:built-for-${assetArch}\\.app\\.tar\\.gz`), "the signature was made for this architecture's archive");
@@ -293,16 +293,16 @@ test("latest.json is refused for a version the signatures were not made for (no 
 
 test("latest.json is refused when a signature is missing or not a base64 signature", () => {
   const missing = stagedRelease("1.2.3");
-  fs.rmSync(path.join(missing, "EasyOffice-linux-x64.rpm.sig"));
-  assert.throws(() => buildManifest(missing, "1.2.3"), /signature of EasyOffice-linux-x64\.rpm is missing/);
+  fs.rmSync(path.join(missing, "ConsorsOffice-linux-x64.rpm.sig"));
+  assert.throws(() => buildManifest(missing, "1.2.3"), /signature of ConsorsOffice-linux-x64\.rpm is missing/);
   const broken = stagedRelease("1.2.3");
-  fs.writeFileSync(path.join(broken, "EasyOffice-linux-x64.deb.sig"), "not base64!\n");
+  fs.writeFileSync(path.join(broken, "ConsorsOffice-linux-x64.deb.sig"), "not base64!\n");
   assert.throws(() => buildManifest(broken, "1.2.3"), /not a base64 signature/);
 });
 
 test("a signature with a trailing newline is stored without it", () => {
   const dir = stagedRelease("1.2.3");
-  const file = path.join(dir, "EasyOffice-linux-x64.deb.sig");
+  const file = path.join(dir, "ConsorsOffice-linux-x64.deb.sig");
   fs.writeFileSync(file, `${fs.readFileSync(file, "utf8")}\r\n`);
   assert.equal(buildManifest(dir, "1.2.3").platforms["linux-x86_64-deb"].signature.includes("\n"), false);
 });
@@ -355,7 +355,7 @@ test("the macOS job builds one architecture per matrix entry on a runner of that
   assert.match(job, /release-assets\.mjs" bundles "\$PLATFORM"/);
   assert.match(job, /tauri\.js" build --ci --target "\$TARGET" --bundles/);
   assert.match(job, /build-quicklook-macos\.mjs --arch "\$ARCHS"/, "the extensions get only this architecture");
-  assert.match(job, /verify-quicklook-bundle\.mjs "target\/\$TARGET\/release\/bundle\/macos\/EasyOffice\.app" --archs "\$ARCHS"/);
+  assert.match(job, /verify-quicklook-bundle\.mjs "target\/\$TARGET\/release\/bundle\/macos\/ConsorsOffice\.app" --archs "\$ARCHS"/);
   assert.match(job, /release-assets\.mjs stage "\$PLATFORM" dist/);
   assert.match(job, /name: release-\$\{\{ matrix\.platform \}\}/, "the publish job's release-* pattern collects both");
   assert.doesNotMatch(job, /universal-apple-darwin|--universal|macos-universal/, "no universal build is left in the release");

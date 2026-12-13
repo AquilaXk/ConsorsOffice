@@ -196,7 +196,7 @@ fn the_page_menu_commands_are_reached_through_the_page_item_actions() {
 #[test]
 fn each_kind_has_the_menus_of_its_window_in_order() {
     let bar = |first: &[&'static str], last: &[&'static str]| {
-        let mut titles = vec!["EasyOffice"];
+        let mut titles = vec!["ConsorsOffice"];
         titles.extend_from_slice(first);
         titles.extend_from_slice(last);
         titles
@@ -793,7 +793,7 @@ fn quit_runs_in_rust_with_the_reference_id_and_accelerator_and_is_not_a_table_it
     assert!(MACOS_EDIT_KEYS
         .iter()
         .all(|(_, keys)| *keys != QUIT_ACCELERATOR));
-    assert_eq!(QUIT_LABEL, "EasyOffice 끝내기");
+    assert_eq!(QUIT_LABEL, "ConsorsOffice 끝내기");
 }
 
 /// The reference app's file menu is new documents, a separator, open, recent, save, save as, a
@@ -896,7 +896,7 @@ fn the_macos_menus_have_the_custom_quit_korean_system_labels_and_one_cmd_w() {
     }
     for kind in MenuKind::ALL {
         let bar = menus_of(kind);
-        assert_eq!(bar[0].title, "EasyOffice");
+        assert_eq!(bar[0].title, "ConsorsOffice");
         assert_eq!(bar[0].lines.last(), Some(&QUIT_ID), "{kind:?}");
         assert_eq!(
             lines_of(kind, "윈도우"),

@@ -270,7 +270,7 @@ fn complete_https(
     let tcp = connect_pinned_tcp(pinned_addrs, &req.cancel)?;
     let tls_host = strip_ipv6_brackets(&req.host);
     let tls_stream = connect_tls_cancellable(&tls, tls_host, tcp, &req.cancel)?;
-    let ua = format!("EasyOffice/{}", env!("CARGO_PKG_VERSION"));
+    let ua = format!("ConsorsOffice/{}", env!("CARGO_PKG_VERSION"));
     let cfg = StreamIoConfig::for_request(req, Some(&ua), false);
     // Keep OS TLS record reads intact: use the idle timeout clamped to the total deadline rather
     // than 200ms polling, while `cancel.attach(&tcp)` shuts down the socket on cancellation.

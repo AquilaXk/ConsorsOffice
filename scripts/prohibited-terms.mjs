@@ -61,7 +61,7 @@ export const MIME_EXCEPTIONS = [
     tokenB64: "YXBwbGljYXRpb24vdm5kLmhhbmNvbS5od3B4",
     files: [
       "crates/easyoffice-desktop/tauri.conf.json",
-      "crates/easyoffice-desktop/linux/easyoffice.desktop",
+      "crates/easyoffice-desktop/linux/consorsoffice.desktop",
       "scripts/desktop-file-associations.mjs",
       "docs/rhwp-integration-design.md",
     ],

@@ -32,7 +32,7 @@ function makeManifest(version) {
       }
     }
   }
-  return JSON.stringify({ version, notes: `EasyOffice v${version}`, pub_date: "2026-11-26T00:00:00Z", platforms });
+  return JSON.stringify({ version, notes: `ConsorsOffice v${version}`, pub_date: "2026-11-26T00:00:00Z", platforms });
 }
 
 function makeSums(manifestText) {
@@ -49,7 +49,7 @@ function makeRelease(tag, { draft = false, prerelease = false } = {}) {
       name,
       state: "uploaded",
       size: 2048 + idx,
-      url: `https://api.github.com/repos/AquilaXk/easyoffice/releases/assets/${idx + 1}`,
+      url: `https://api.github.com/repos/AquilaXk/ConsorsOffice/releases/assets/${idx + 1}`,
     })),
   };
 }
@@ -110,7 +110,7 @@ test("runLatestGuard paginates releases and verifies assets without modifying st
       if (url.endsWith("/releases?per_page=100")) {
         return new Response(JSON.stringify([older]), {
           status: 200,
-          headers: { link: '<https://api.github.com/repos/AquilaXk/easyoffice/releases?per_page=100&page=2>; rel="next"' },
+          headers: { link: '<https://api.github.com/repos/AquilaXk/ConsorsOffice/releases?per_page=100&page=2>; rel="next"' },
         });
       }
       if (url.endsWith("/releases?per_page=100&page=2")) {
@@ -127,7 +127,7 @@ test("runLatestGuard paginates releases and verifies assets without modifying st
     };
 
     const res = await runLatestGuard({
-      repo: "AquilaXk/easyoffice",
+      repo: "AquilaXk/ConsorsOffice",
       token: "tok",
       summaryPath: summaryFile,
       fetchImpl: mockFetch,
@@ -148,7 +148,7 @@ test("runLatestGuard retries TransientVerificationError when /releases/latest la
   let lagCalls = 0;
   const lagSleeps = [];
   const lagRes = await runLatestGuard({
-    repo: "AquilaXk/easyoffice",
+    repo: "AquilaXk/ConsorsOffice",
     token: "tok",
     summaryPath: "",
     retryDelayMs: 25,
@@ -179,7 +179,7 @@ test("runLatestGuard retries TransientVerificationError when /releases/latest la
   let apiCalls = 0;
   const apiSleeps = [];
   const apiRes = await runLatestGuard({
-    repo: "AquilaXk/easyoffice",
+    repo: "AquilaXk/ConsorsOffice",
     token: "tok",
     summaryPath: "",
     maxAttempts: 4,
@@ -213,7 +213,7 @@ test("runLatestGuard retries TransientVerificationError when /releases/latest la
   let listLagCalls = 0;
   const listLagSleeps = [];
   const listLagRes = await runLatestGuard({
-    repo: "AquilaXk/easyoffice",
+    repo: "AquilaXk/ConsorsOffice",
     token: "tok",
     summaryPath: "",
     maxAttempts: 3,
@@ -252,7 +252,7 @@ test("runLatestGuard fails closed after exhausting retries on persistent lag and
   await assert.rejects(
     () =>
       runLatestGuard({
-        repo: "AquilaXk/easyoffice",
+        repo: "AquilaXk/ConsorsOffice",
         token: "tok",
         summaryPath: "",
         maxAttempts: 3,
@@ -281,7 +281,7 @@ test("runLatestGuard fails closed after exhausting retries on persistent lag and
   await assert.rejects(
     () =>
       runLatestGuard({
-        repo: "AquilaXk/easyoffice",
+        repo: "AquilaXk/ConsorsOffice",
         token: "tok",
         summaryPath: "",
         maxAttempts: 3,
@@ -310,7 +310,7 @@ test("runLatestGuard fails closed after exhausting retries on persistent lag and
   await assert.rejects(
     () =>
       runLatestGuard({
-        repo: "AquilaXk/easyoffice",
+        repo: "AquilaXk/ConsorsOffice",
         token: "tok",
         summaryPath: "",
         maxAttempts: 3,
@@ -340,7 +340,7 @@ test("runLatestGuard fails closed after exhausting retries on persistent lag and
   await assert.rejects(
     () =>
       runLatestGuard({
-        repo: "AquilaXk/easyoffice",
+        repo: "AquilaXk/ConsorsOffice",
         token: "tok",
         summaryPath: "",
         maxAttempts: 3,

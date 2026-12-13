@@ -217,6 +217,6 @@ pub(crate) fn pdf_of(
         out.extend(chunk);
     }
     out.document_info(alloc.bump())
-        .producer(TextStr("easyoffice-quicklook"));
+        .producer(TextStr("consorsoffice-quicklook"));
     Ok((out.finish(), first))
 }

@@ -393,7 +393,7 @@ fn external_change_message(file_name: &str, state: DiskState) -> String {
         ""
     };
     format!(
-        "원본 파일이 EasyOffice 밖에서 변경되었습니다.\n파일: {file_name}\n{reason}\n그대로 저장하면 외부에서 변경된 내용이 사라질 수 있습니다."
+        "원본 파일이 ConsorsOffice 밖에서 변경되었습니다.\n파일: {file_name}\n{reason}\n그대로 저장하면 외부에서 변경된 내용이 사라질 수 있습니다."
     )
 }
 
@@ -601,7 +601,7 @@ fn main() {
             Ok(())
         })
         .build(context)
-        .expect("EasyOffice desktop shell failed to start");
+        .expect("ConsorsOffice desktop shell failed to start");
     // The Dock's 종료, AppleScript `quit` and a shutdown go through the quit queue (PD-189). A failure
     // is loud: the app still runs, but a terminate would skip the save prompts.
     #[cfg(target_os = "macos")]
@@ -673,7 +673,7 @@ mod tests {
         let text = external_change_message("보고서.docx", DiskState::Changed);
         assert_eq!(
             text,
-            "원본 파일이 EasyOffice 밖에서 변경되었습니다.\n파일: 보고서.docx\n\n그대로 저장하면 외부에서 변경된 내용이 사라질 수 있습니다."
+            "원본 파일이 ConsorsOffice 밖에서 변경되었습니다.\n파일: 보고서.docx\n\n그대로 저장하면 외부에서 변경된 내용이 사라질 수 있습니다."
         );
         assert_eq!(EXTERNAL_CHANGE_TITLE, "외부 변경 감지");
     }
@@ -683,7 +683,7 @@ mod tests {
         let text = external_change_message("보고서.docx", DiskState::Missing);
         assert_eq!(
             text,
-            "원본 파일이 EasyOffice 밖에서 변경되었습니다.\n파일: 보고서.docx\n원본 파일이 삭제되었거나 이동되었습니다\n\n그대로 저장하면 외부에서 변경된 내용이 사라질 수 있습니다."
+            "원본 파일이 ConsorsOffice 밖에서 변경되었습니다.\n파일: 보고서.docx\n원본 파일이 삭제되었거나 이동되었습니다\n\n그대로 저장하면 외부에서 변경된 내용이 사라질 수 있습니다."
         );
         assert!(
             !text.contains('/') && !text.contains('\\'),

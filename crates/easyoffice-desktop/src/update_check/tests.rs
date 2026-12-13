@@ -15,7 +15,7 @@ fn release_json(tag: &str, url: &str, flags: &str) -> Vec<u8> {
         .into_bytes()
 }
 
-const RELEASE_URL: &str = "https://github.com/AquilaXk/easyoffice/releases/tag/v1.2.0";
+const RELEASE_URL: &str = "https://github.com/AquilaXk/ConsorsOffice/releases/tag/v1.2.0";
 
 #[test]
 fn versions_have_exactly_three_numeric_parts_with_an_optional_v() {
@@ -149,15 +149,15 @@ fn a_pre_release_build_is_older_than_its_release_and_newer_than_the_one_before()
 fn only_the_projects_release_pages_are_openable() {
     assert!(release_url_ok(RELEASE_URL));
     assert!(release_url_ok(
-        "https://github.com/AquilaXk/easyoffice/releases/"
+        "https://github.com/AquilaXk/ConsorsOffice/releases/"
     ));
     for bad in [
-        "http://github.com/AquilaXk/easyoffice/releases/tag/v1",
-        "https://github.com/AquilaXk/easyoffice/issues/1",
-        "https://github.com.evil.example/AquilaXk/easyoffice/releases/",
-        "https://github.com/AquilaXk/easyoffice-evil/releases/x",
-        "https://github.com/AquilaXk/easyoffice/releases/ x",
-        "https://github.com/AquilaXk/easyoffice/releases/\n",
+        "http://github.com/AquilaXk/ConsorsOffice/releases/tag/v1",
+        "https://github.com/AquilaXk/ConsorsOffice/issues/1",
+        "https://github.com.evil.example/AquilaXk/ConsorsOffice/releases/",
+        "https://github.com/AquilaXk/ConsorsOffice-evil/releases/x",
+        "https://github.com/AquilaXk/ConsorsOffice/releases/ x",
+        "https://github.com/AquilaXk/ConsorsOffice/releases/\n",
         "file:///etc/passwd",
         "",
     ] {
@@ -527,7 +527,7 @@ fn fetch_release_handles_content_length_chunked_404_redirects_and_limits() {
     let got = fetch_release(&url, false, "1.0.0").unwrap().unwrap();
     let req_wire = h.join().unwrap();
     assert_eq!(got, body);
-    assert!(req_wire.contains("User-Agent: EasyOffice/1.0.0"));
+    assert!(req_wire.contains("User-Agent: ConsorsOffice/1.0.0"));
     assert!(req_wire.contains(&format!("Accept: {ACCEPT_HEADER}")));
 
     // 200 Transfer-Encoding: chunked

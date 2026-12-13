@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Checks the Quick Look extensions inside a built EasyOffice.app (PD-140):
-//   node scripts/verify-quicklook-bundle.mjs <EasyOffice.app> [--archs arm64,x86_64]
+// Checks the Quick Look extensions inside a built ConsorsOffice.app (PD-140):
+//   node scripts/verify-quicklook-bundle.mjs <ConsorsOffice.app> [--archs arm64,x86_64]
 // Each extension must be present with the identity, extension point, supported types and version the
 // app expects, be signed with the sandbox entitlements, and contain the requested CPU architectures.
 // The supported types must be UTIs the app itself exports or lists as the types its documents open as
@@ -85,7 +85,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
   const app = process.argv[2];
   if (!app) {
-    console.error("usage: verify-quicklook-bundle.mjs <EasyOffice.app> [--archs arm64,x86_64]");
+    console.error("usage: verify-quicklook-bundle.mjs <ConsorsOffice.app> [--archs arm64,x86_64]");
     process.exit(2);
   }
   const at = process.argv.indexOf("--archs");

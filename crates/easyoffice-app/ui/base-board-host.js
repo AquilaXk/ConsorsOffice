@@ -62,7 +62,7 @@
         rootEl: document.getElementById("pane-base"),
         invokeIpc,
         deliverExport,
-        getFileBase: () => resolveModuleFileBase("BASE", "EasyOffice_BASE_문서"),
+        getFileBase: () => resolveModuleFileBase("BASE", "ConsorsOffice_BASE_문서"),
         setFeedback,
         recordUndo,
         captureUndo: deps.captureUndo,
@@ -85,7 +85,7 @@
         notify: setFeedback,
         recordUndo,
         noteActivity,
-        getTitle: () => resolveModuleFileBase("BOARD", "EasyOffice_BOARD_문서"),
+        getTitle: () => resolveModuleFileBase("BOARD", "ConsorsOffice_BOARD_문서"),
       });
     }
     (env || host).addEventListener?.("keydown", (ev) => {

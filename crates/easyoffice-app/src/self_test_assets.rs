@@ -1,6 +1,6 @@
 /// Embedded WebUI asset checks: `(asset text, required marker)`.
 pub(super) const WEBUI_ASSET_MARKERS: &[(&str, &str)] = &[
-    (include_str!("../ui/index.html"), "EasyOffice"),
+    (include_str!("../ui/index.html"), "ConsorsOffice"),
     (include_str!("../ui/tokens.css"), "--ui-menu-open"),
     (include_str!("../ui/styles.css"), "var(--ui-text)"),
     (include_str!("../ui/shell.css"), "var(--ui-bg-light)"),

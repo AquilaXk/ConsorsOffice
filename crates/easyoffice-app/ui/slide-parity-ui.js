@@ -8,7 +8,7 @@
   "use strict";
 
   const FONT_PRESETS = Object.freeze([
-    { name: "EasyOffice", majorLatin: "맑은 고딕", majorEa: "맑은 고딕", minorLatin: "맑은 고딕", minorEa: "맑은 고딕" },
+    { name: "ConsorsOffice", majorLatin: "맑은 고딕", majorEa: "맑은 고딕", minorLatin: "맑은 고딕", minorEa: "맑은 고딕" },
     { name: "나눔고딕", majorLatin: "Arial", majorEa: "나눔고딕", minorLatin: "Calibri", minorEa: "나눔고딕" },
     { name: "본고딕", majorLatin: "Noto Sans", majorEa: "Noto Sans KR", minorLatin: "Noto Sans", minorEa: "Noto Sans KR" },
     { name: "바탕", majorLatin: "Georgia", majorEa: "바탕", minorLatin: "Georgia", minorEa: "바탕" },
@@ -54,7 +54,7 @@
     const majorEa = cleanFace(raw.majorEa) || majorLatin;
     const minorEa = cleanFace(raw.minorEa) || minorLatin;
     if (majorLatin === "맑은 고딕" && majorEa === "맑은 고딕" && minorLatin === "맑은 고딕" && minorEa === "맑은 고딕") return null;
-    return { name: cleanFace(raw.name) || "EasyOffice", majorLatin, majorEa, minorLatin, minorEa };
+    return { name: cleanFace(raw.name) || "ConsorsOffice", majorLatin, majorEa, minorLatin, minorEa };
   }
 
   function normalizeMasterDefaults(raw) {

@@ -605,7 +605,7 @@ pub(crate) fn section_properties_xml(
 pub(crate) const VERSION_XML: &str = concat!(
     "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>",
     "<hv:HCFVersion xmlns:hv=\"http://www.owpml.org/owpml/2011/version\" tagetApplication=\"WORDPROCESSOR\" ",
-    "major=\"5\" minor=\"1\" micro=\"0\" buildNumber=\"0\" os=\"1\" xmlVersion=\"1.4\" application=\"EasyOffice\" appVersion=\"1.0.0\"/>"
+    "major=\"5\" minor=\"1\" micro=\"0\" buildNumber=\"0\" os=\"1\" xmlVersion=\"1.4\" application=\"ConsorsOffice\" appVersion=\"1.0.0\"/>"
 );
 
 /// `settings.xml` (application settings: caret position).

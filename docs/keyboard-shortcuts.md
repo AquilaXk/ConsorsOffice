@@ -1,6 +1,6 @@
 # 키보드 단축키
 
-EasyOffice의 단축키 목록이다. macOS는 ⌘(Command), Windows와 Linux는 Ctrl을 쓴다. 표의 "Windows / Linux" 열은 같은 동작의 Ctrl 표기다.
+ConsorsOffice의 단축키 목록이다. macOS는 ⌘(Command), Windows와 Linux는 Ctrl을 쓴다. 표의 "Windows / Linux" 열은 같은 동작의 Ctrl 표기다.
 
 출처는 소스 한 곳씩이다. 소스가 바뀌면 이 문서도 함께 고친다.
 

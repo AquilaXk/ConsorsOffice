@@ -3,7 +3,7 @@ title: BASE · BOARD
 description: 관계형 데이터베이스 BASE와 무한 캔버스 BOARD.
 ---
 
-BASE와 BOARD는 EasyOffice 자체 형식을 씁니다. 저장하면 모델 전체를 담은 편집 패키지가 되고, 다시 열면 그대로 이어서 편집할 수 있습니다.
+BASE와 BOARD는 ConsorsOffice 자체 형식을 씁니다. 저장하면 모델 전체를 담은 편집 패키지가 되고, 다시 열면 그대로 이어서 편집할 수 있습니다.
 
 ## BASE
 

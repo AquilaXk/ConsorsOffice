@@ -15,7 +15,7 @@
     },
     {
       id: "easyoffice",
-      name: "EasyOffice",
+      name: "ConsorsOffice",
       colors: ["ffffff", "000000", "eef0f6", "1c1f2e", "4f5bd5", "7a5af8", "2e9e6b", "d98e04", "c2410c", "0e7490", "2563eb", "7c3aed"],
     },
     {
@@ -68,7 +68,7 @@
 
   const THEMES = Object.freeze([
     { id: "office", name: "Office", colorId: "office", fontId: "malgun", effectId: "office" },
-    { id: "easyoffice", name: "EasyOffice", colorId: "easyoffice", fontId: "malgun", effectId: "office" },
+    { id: "easyoffice", name: "ConsorsOffice", colorId: "easyoffice", fontId: "malgun", effectId: "office" },
     { id: "facet", name: "패싯", colorId: "facet", fontId: "noto", effectId: "moderate" },
     { id: "ion", name: "이온", colorId: "ion", fontId: "nanum", effectId: "intense" },
     { id: "organic", name: "유기적", colorId: "organic", fontId: "batang", effectId: "subtle" },

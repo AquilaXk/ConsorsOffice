@@ -38,7 +38,7 @@ test("each extension's Info.plist matches the table the build and the verifier u
     assert.equal(plistValue(plist, "LSMinimumSystemVersion"), MIN_MACOS);
     assert.equal(plistValue(plist, "CFBundleShortVersionString"), "@VERSION@");
     assert.equal(plistValue(plist, "CFBundleVersion"), "@VERSION@");
-    assert.match(plistValue(plist, "CFBundleIdentifier"), /^com\.aquilaxk\.easyoffice\./);
+    assert.match(plistValue(plist, "CFBundleIdentifier"), /^com\.aquilaxk\.consorsoffice\./);
   }
 });
 

@@ -26,7 +26,7 @@ macro_rules! sc {
 
 /// Every custom item of the menu bar, in menu order.
 pub const BASE_ITEMS: &[MenuItemSpec] = &[
-    item("app:about", "EasyOffice 정보", None, "about"),
+    item("app:about", "ConsorsOffice 정보", None, "about"),
     item("file:new", "새로 만들기", Some("CmdOrCtrl+N"), "file-new"),
     item("file:new-doc", "문서 (DOCX)", None, "window-new:doc"),
     item("file:new-hwp", "한글 문서 (HWP)", None, "window-new:hwp"),

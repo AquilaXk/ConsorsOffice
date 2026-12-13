@@ -31,7 +31,7 @@ fn the_bar_follows_the_reference_menu_order_with_the_table_menu_under_format() {
     assert_eq!(
         titles_of(MenuKind::Pages),
         [
-            "EasyOffice",
+            "ConsorsOffice",
             "파일",
             "편집",
             "삽입",

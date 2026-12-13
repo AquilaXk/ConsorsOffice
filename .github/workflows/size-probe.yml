@@ -48,8 +48,8 @@ jobs:
         run: |
           cargo build --release --locked -p easyoffice-desktop
           CARGO_PROFILE_RELEASE_STRIP=none cargo build --release --locked -p easyoffice-desktop --target-dir target-unstripped
-          SHIPPED=$(stat -c%s target/release/EasyOffice)
-          UNSTRIPPED=$(stat -c%s target-unstripped/release/EasyOffice)
+          SHIPPED=$(stat -c%s target/release/ConsorsOffice)
+          UNSTRIPPED=$(stat -c%s target-unstripped/release/ConsorsOffice)
           {
             echo "### Executable size, Linux x64"
             echo ""
@@ -90,8 +90,8 @@ jobs:
         run: |
           cargo build --release --locked -p easyoffice-desktop
           CARGO_PROFILE_RELEASE_STRIP=none cargo build --release --locked -p easyoffice-desktop --target-dir target-unstripped
-          SHIPPED=$(stat -c%s target/release/EasyOffice.exe)
-          UNSTRIPPED=$(stat -c%s target-unstripped/release/EasyOffice.exe)
+          SHIPPED=$(stat -c%s target/release/ConsorsOffice.exe)
+          UNSTRIPPED=$(stat -c%s target-unstripped/release/ConsorsOffice.exe)
           {
             echo "### Executable size, Windows x64"
             echo ""

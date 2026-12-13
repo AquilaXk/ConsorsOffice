@@ -5,9 +5,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        이슈는 버그 신고와 기능 요청으로만 받습니다. PR은 받지 않습니다. 보안 문제는 이슈로 올리지 말고 [SECURITY.md](https://github.com/AquilaXk/easyoffice/blob/main/SECURITY.md)의 비공개 신고를 이용해 주세요.
+        이슈는 버그 신고와 기능 요청으로만 받습니다. PR은 받지 않습니다. 보안 문제는 이슈로 올리지 말고 [SECURITY.md](https://github.com/AquilaXk/ConsorsOffice/blob/main/SECURITY.md)의 비공개 신고를 이용해 주세요.
 
-        Issues are accepted only as bug reports and feature requests. Pull requests are not accepted. Do not file security problems here; use the private report described in [SECURITY.md](https://github.com/AquilaXk/easyoffice/blob/main/SECURITY.md).
+        Issues are accepted only as bug reports and feature requests. Pull requests are not accepted. Do not file security problems here; use the private report described in [SECURITY.md](https://github.com/AquilaXk/ConsorsOffice/blob/main/SECURITY.md).
 
         요청은 프로젝트의 완성도 기준 안에서 판단합니다. 범위 밖이면 이유를 적어 닫습니다. / Requests are judged against the project's completeness criteria. Out-of-scope requests are closed with a reason.
 

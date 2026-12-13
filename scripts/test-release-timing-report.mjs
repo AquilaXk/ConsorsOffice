@@ -122,7 +122,7 @@ test("runReleaseTimingReport skips prepare-only duplicate-tag runs when selectin
     };
 
     const report = await runReleaseTimingReport({
-      repo: "AquilaXk/easyoffice",
+      repo: "AquilaXk/ConsorsOffice",
       runId: 99,
       token: "tok",
       summaryPath: summaryFile,

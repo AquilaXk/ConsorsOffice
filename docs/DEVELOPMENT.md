@@ -44,7 +44,7 @@
 ## 아키텍처 개요 (Architecture Overview)
 
 ```text
-EasyOffice/
+ConsorsOffice/
 ├── Cargo.toml                        # Rust 워크스페이스 매니페스트, [patch.crates-io] 세 곳
 ├── crates/easyoffice-formats/        # 포맷 레지스트리, 코덱, 보안 가드, BASE·BOARD 패키지 (`PD-269` 허용 의존 사용, `PD-411`·`PD-414`·`PD-415` 클린룸)
 ├── crates/easyoffice-sheet/          # 수식 엔진(314종 내장 함수), 피벗, 증분 재계산 DAG (`PD-409`·`PD-412`·`PD-413` 클린룸)
@@ -148,7 +148,7 @@ cargo run -p easyoffice-desktop     # 데스크톱 셸 실행
 
 ## 릴리스 패키지와 플랫폼별 빌드
 
-릴리스 노트는 `docs/releases/v<버전>.md`에 한국어(`## 변경 사항`)·영어(`## Changes`)로 직접 쓴다. 파일이 있으면 릴리스 작업이 본문으로 쓰고, 없으면 자동 생성 노트를 쓴다(PD-274). macOS 설치 파일이 아키텍처별로 둘이므로(PD-297) 노트 끝에 어떤 파일을 받는지 한 줄을 넣는다. 한국어는 `Mac은 Apple Silicon(M1 이후)이면 EasyOffice-macos-arm64.dmg, Intel이면 EasyOffice-macos-x64.dmg를 받습니다.`, 영어는 `On a Mac, download EasyOffice-macos-arm64.dmg for Apple Silicon (M1 and later) or EasyOffice-macos-x64.dmg for Intel.`이다.
+릴리스 노트는 `docs/releases/v<버전>.md`에 한국어(`## 변경 사항`)·영어(`## Changes`)로 직접 쓴다. 파일이 있으면 릴리스 작업이 본문으로 쓰고, 없으면 자동 생성 노트를 쓴다(PD-274). macOS 설치 파일이 아키텍처별로 둘이므로(PD-297) 노트 끝에 어떤 파일을 받는지 한 줄을 넣는다. 한국어는 `Mac은 Apple Silicon(M1 이후)이면 ConsorsOffice-macos-arm64.dmg, Intel이면 ConsorsOffice-macos-x64.dmg를 받습니다.`, 영어는 `On a Mac, download ConsorsOffice-macos-arm64.dmg for Apple Silicon (M1 and later) or ConsorsOffice-macos-x64.dmg for Intel.`이다.
 
 **공개된 릴리스는 다시 빌드하지 않습니다(PD-283).** QA가 드래프트를 공개하면 태그가 생기고 그 태그 push가 릴리스 작업을 다시 시작합니다. 태그의 릴리스가 이미 공개돼 있으면 `prepare` 잡이 빌드와 발행을 모두 건너뛰고, 어떤 경로로도 공개된 자산을 덮어쓰지 않습니다. 공개된 버전을 고쳐 내려면 새 버전(태그)으로 냅니다. 수동 실행(`publish=true`)이 공개된 버전을 가리키면 빌드 전에 실패합니다.
 
@@ -163,7 +163,7 @@ find .scratch/release-dl -type f -exec mv {} .scratch/release-assets/ \;
 node scripts/release-assets.mjs manifest .scratch/release-assets "$VER"     # latest.json
 node scripts/release-assets.mjs checksums .scratch/release-assets          # SHA256SUMS.txt
 gh release create "v$VER" .scratch/release-assets/* --draft --target "$SHA" \
-  --title "EasyOffice v$VER" --notes-file "docs/releases/v$VER.md"
+  --title "ConsorsOffice v$VER" --notes-file "docs/releases/v$VER.md"
 # 드래프트가 이미 있으면 create 대신:
 #   gh release edit "v$VER" --target "$SHA" --notes-file "docs/releases/v$VER.md"
 #   gh release upload "v$VER" .scratch/release-assets/* --clobber
@@ -175,29 +175,29 @@ gh release create "v$VER" .scratch/release-assets/* --draft --target "$SHA" \
 
 #### macOS
 
-macOS 릴리스는 아키텍처별 디스크 이미지 `EasyOffice-macos-arm64.dmg`(Apple Silicon)와 `EasyOffice-macos-x64.dmg`(Intel)로 배포됩니다(macOS 11 이상, PD-297). 이전 유니버설 이미지로 설치한 앱은 업데이터가 자기 아키텍처의 패키지를 받습니다. 이미지를 열어 **EasyOffice**를 `/Applications`로 끌어다 놓습니다. 앱은 Windows와 같은 Tauri v2 데스크톱 셸(WKWebView)로, WebUI가 내장되어 있고 모든 명령이 Rust 엔진에서 프로세스 안에서 실행되며 네트워크 연결이 필요 없습니다. 표준 메뉴 막대와 Command 단축키(⌘C/⌘V/⌘X/⌘A/⌘Z/⌘S/⌘O/⌘W/⌘Q)가 동작하고, Finder의 "다음으로 열기"와 더블 클릭은 파일을 새 창에서 엽니다. ⌘Q·Dock의 종료·AppleScript `quit`·시스템 종료로 끝내면 각 창의 저장 / 저장 안 함 / 취소 확인을 거칩니다(PD-189). Windows의 로그오프·시스템 종료와 Linux의 `SIGTERM`·`SIGHUP`도 저장 안 된 창이 있으면 같은 확인을 거칩니다(PD-191).
+macOS 릴리스는 아키텍처별 디스크 이미지 `ConsorsOffice-macos-arm64.dmg`(Apple Silicon)와 `ConsorsOffice-macos-x64.dmg`(Intel)로 배포됩니다(macOS 11 이상, PD-297). 이전 유니버설 이미지로 설치한 앱은 업데이터가 자기 아키텍처의 패키지를 받습니다. 이미지를 열어 **ConsorsOffice**를 `/Applications`로 끌어다 놓습니다. 앱은 Windows와 같은 Tauri v2 데스크톱 셸(WKWebView)로, WebUI가 내장되어 있고 모든 명령이 Rust 엔진에서 프로세스 안에서 실행되며 네트워크 연결이 필요 없습니다. 표준 메뉴 막대와 Command 단축키(⌘C/⌘V/⌘X/⌘A/⌘Z/⌘S/⌘O/⌘W/⌘Q)가 동작하고, Finder의 "다음으로 열기"와 더블 클릭은 파일을 새 창에서 엽니다. ⌘Q·Dock의 종료·AppleScript `quit`·시스템 종료로 끝내면 각 창의 저장 / 저장 안 함 / 취소 확인을 거칩니다(PD-189). Windows의 로그오프·시스템 종료와 Linux의 `SIGTERM`·`SIGHUP`도 저장 안 된 창이 있으면 같은 확인을 거칩니다(PD-191).
 
 서명은 준비만 되어 있고 꺼져 있습니다. macOS CI·릴리스 작업에 `APPLE_SIGNING_IDENTITY` 저장소 시크릿(과 공증 변수)을 추가하면 됩니다(PD-094). macOS에서 `.dmg`를 소스로 빌드하려면 다음과 같이 합니다.
 
 ```bash
 cd crates/easyoffice-desktop
-npx --yes --ignore-scripts @tauri-apps/cli@2.12.4 build --bundles app,dmg   # target/release/bundle/dmg/EasyOffice_<version>_<arch>.dmg
+npx --yes --ignore-scripts @tauri-apps/cli@2.12.4 build --bundles app,dmg   # target/release/bundle/dmg/ConsorsOffice_<version>_<arch>.dmg
 ```
 
 #### Windows
 
-Windows 릴리스는 설치 프로그램 `EasyOffice-windows-x64-setup.exe`(NSIS, 사용자 단위 설치, 관리자 권한 불필요)로 배포됩니다. 설치한 뒤 시작 메뉴에서 **EasyOffice**를 실행합니다. `EasyOffice.exe`는 Windows 내장 WebView2 런타임 위의 데스크톱 창(Tauri v2 셸, `crates/easyoffice-desktop`)으로, WebUI가 실행 파일에 포함되어 있고 모든 명령을 프로세스 안에서 Rust 엔진으로 바로 처리합니다. 로컬 HTTP 서버, 브라우저, 네트워크 연결을 쓰지 않습니다. 저장하면 Windows 기본 저장 대화상자가 열립니다. 제거는 설정 > 앱 또는 시작 메뉴 폴더의 제거 프로그램으로 합니다. WebView2는 Windows 11과 최신 Windows 10에 기본 포함되어 있으며, 없을 때만 설치 프로그램이 런타임 부트스트래퍼를 내려받습니다. 설치 프로그램은 주요 문서 형식(HWP, HWPX, DOCX, ODT, XLSX, ODS, PPTX, ODP, PDF)을 연결하므로 더블클릭하면 실행 중인 앱의 새 창에서 파일이 열립니다(단일 인스턴스). TXT, MD, CSV 같은 일반 텍스트 형식은 연결하지 않습니다. 저장은 임시 파일을 거쳐 이름을 바꾸는 방식으로 열었던 파일에 되쓰고, 그 사이 디스크에서 파일이 바뀌었으면 덮어쓰기 전에 묻습니다.
+Windows 릴리스는 설치 프로그램 `ConsorsOffice-windows-x64-setup.exe`(NSIS, 사용자 단위 설치, 관리자 권한 불필요)로 배포됩니다. 설치한 뒤 시작 메뉴에서 **ConsorsOffice**를 실행합니다. `ConsorsOffice.exe`는 Windows 내장 WebView2 런타임 위의 데스크톱 창(Tauri v2 셸, `crates/easyoffice-desktop`)으로, WebUI가 실행 파일에 포함되어 있고 모든 명령을 프로세스 안에서 Rust 엔진으로 바로 처리합니다. 로컬 HTTP 서버, 브라우저, 네트워크 연결을 쓰지 않습니다. 저장하면 Windows 기본 저장 대화상자가 열립니다. 제거는 설정 > 앱 또는 시작 메뉴 폴더의 제거 프로그램으로 합니다. WebView2는 Windows 11과 최신 Windows 10에 기본 포함되어 있으며, 없을 때만 설치 프로그램이 런타임 부트스트래퍼를 내려받습니다. 설치 프로그램은 주요 문서 형식(HWP, HWPX, DOCX, ODT, XLSX, ODS, PPTX, ODP, PDF)을 연결하므로 더블클릭하면 실행 중인 앱의 새 창에서 파일이 열립니다(단일 인스턴스). TXT, MD, CSV 같은 일반 텍스트 형식은 연결하지 않습니다. 저장은 임시 파일을 거쳐 이름을 바꾸는 방식으로 열었던 파일에 되쓰고, 그 사이 디스크에서 파일이 바뀌었으면 덮어쓰기 전에 묻습니다.
 
 소스에서 설치 프로그램을 빌드하려면 Windows에서 MSVC Rust 툴체인 1.93+, Visual Studio Build Tools, Node.js가 필요합니다.
 
 ```powershell
 cd crates/easyoffice-desktop
-npx --yes --ignore-scripts @tauri-apps/cli@2.12.4 build --bundles nsis   # target/release/bundle/nsis/EasyOffice_<version>_x64-setup.exe
+npx --yes --ignore-scripts @tauri-apps/cli@2.12.4 build --bundles nsis   # target/release/bundle/nsis/ConsorsOffice_<version>_x64-setup.exe
 ```
 
 #### Linux
 
-Linux 릴리스는 `EasyOffice-linux-x64.AppImage`, `EasyOffice-linux-x64.deb`, `EasyOffice-linux-x64.rpm`, `EasyOffice-linux-arm64.deb`로 배포됩니다. 배포판에 맞는 네이티브 패키지를 먼저 쓰세요. 한글 입력기(IME)와 WebKitGTK 런타임은 배포판이 제공하는 것을 쓸 때 가장 안정적이고, 패키지가 이를 의존성으로 선언합니다. Ubuntu·Debian은 `sudo apt install ./EasyOffice-linux-x64.deb`, Fedora는 `sudo dnf install ./EasyOffice-linux-x64.rpm`으로 설치합니다. arm64는 `.deb`만 만듭니다. AppImage는 설치가 필요 없지만(`chmod +x EasyOffice-linux-x64.AppImage` 뒤 실행, FUSE 2인 `libfuse2` 패키지 필요) 네이티브 패키지를 쓸 수 없을 때만 권장합니다. 일부 Wayland·IME 환경에서는 한영 전환이나 창 표시가 불안정할 수 있습니다. 패키지는 주요 문서 형식(HWP, HWPX, DOCX, ODT, XLSX, ODS, PPTX, ODP, PDF)을 다른 앱의 기본 프로그램을 가로채지 않고 "다음으로 열기" 대상으로 등록하며, Ubuntu 22.04에서 빌드하므로 glibc 2.35 이상과 WebKitGTK 4.1이 필요합니다. 내려받은 파일은 `sha256sum --check --ignore-missing SHA256SUMS.txt`로 확인합니다. Linux에서 소스로 패키지를 빌드하려면 Rust 1.93+, Node.js, `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libxdo-dev`, `librsvg2-dev`, `libssl-dev`, `patchelf`, `rpm`이 필요합니다.
+Linux 릴리스는 `ConsorsOffice-linux-x64.AppImage`, `ConsorsOffice-linux-x64.deb`, `ConsorsOffice-linux-x64.rpm`, `ConsorsOffice-linux-arm64.deb`로 배포됩니다. 배포판에 맞는 네이티브 패키지를 먼저 쓰세요. 한글 입력기(IME)와 WebKitGTK 런타임은 배포판이 제공하는 것을 쓸 때 가장 안정적이고, 패키지가 이를 의존성으로 선언합니다. Ubuntu·Debian은 `sudo apt install ./ConsorsOffice-linux-x64.deb`, Fedora는 `sudo dnf install ./ConsorsOffice-linux-x64.rpm`으로 설치합니다. arm64는 `.deb`만 만듭니다. AppImage는 설치가 필요 없지만(`chmod +x ConsorsOffice-linux-x64.AppImage` 뒤 실행, FUSE 2인 `libfuse2` 패키지 필요) 네이티브 패키지를 쓸 수 없을 때만 권장합니다. 일부 Wayland·IME 환경에서는 한영 전환이나 창 표시가 불안정할 수 있습니다. 패키지는 주요 문서 형식(HWP, HWPX, DOCX, ODT, XLSX, ODS, PPTX, ODP, PDF)을 다른 앱의 기본 프로그램을 가로채지 않고 "다음으로 열기" 대상으로 등록하며, Ubuntu 22.04에서 빌드하므로 glibc 2.35 이상과 WebKitGTK 4.1이 필요합니다. 내려받은 파일은 `sha256sum --check --ignore-missing SHA256SUMS.txt`로 확인합니다. Linux에서 소스로 패키지를 빌드하려면 Rust 1.93+, Node.js, `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`, `libxdo-dev`, `librsvg2-dev`, `libssl-dev`, `patchelf`, `rpm`이 필요합니다.
 
 ```bash
 cd crates/easyoffice-desktop
@@ -210,6 +210,6 @@ npx --yes --ignore-scripts @tauri-apps/cli@2.12.4 build --bundles appimage,deb,r
 
 **개발자 전용 로컬 서버(`--serve`).** `--serve`는 일반 사용자에게 배포하지 않으며 어떤 릴리스 자산에도 포함되지 않습니다. 개발과 자동 검증(헤드리스 브라우저 UI 검증, CI 스모크)에만 쓰며, 설치형 앱은 네트워크 포트를 열지 않습니다. 소스 저장소에서 `cargo run -p easyoffice-app -- --self-test`로 엔진 무결성을 검증하거나 `cargo run -p easyoffice-app -- --serve 8787`로 `http://127.0.0.1:8787/` 루프백 WebUI를 열 수 있습니다. 전체 옵션은 `--help`로 확인합니다. 포트 없이 `--serve`를 실행하면 8787을 사용하고, 사용 중이면 8788~8800으로 대체합니다. 포트를 명시하면(`--serve 18787`) 해당 포트만 사용하며 쓸 수 없으면 실패합니다. 잘못된 포트, 알 수 없는 옵션, 파일 경로는 0이 아닌 종료 코드로 끝납니다. Host·Origin 검사, 연결 수·시간 제한, CSP는 개발 중 안전을 위해 그대로 유지합니다(PD-086).
 
-**문서마다 개별 창.** 설치형 앱은 문서 하나를 창 하나로 엽니다. 인수 없이 실행하면 새 문서 8종(DOCX·한글·XLSX·PPTX·BASE·BOARD·PDF·변환기)·파일 열기·최근 문서가 있는 시작 창이 뜨고, **파일 → 새 문서**·**열기…(`Ctrl+O`)**·끌어 놓기는 새 창에서 문서를 엽니다(이미 열린 파일은 그 창을 앞으로 가져옵니다). 창 제목은 `파일 이름 — EasyOffice`이며 저장하지 않은 변경이 있으면 `●`가 붙고, 닫을 때 저장 / 저장 안 함 / 취소를 묻습니다. 마지막 창을 닫으면 앱이 종료됩니다. 파일 경로는 Rust 쪽에만 있고 WebView에는 파일 이름과 바이트만 전달됩니다(PD-088). 개발 전용 `--serve`는 같은 모델을 브라우저 창(`window.open`)으로 흉내 냅니다.
+**문서마다 개별 창.** 설치형 앱은 문서 하나를 창 하나로 엽니다. 인수 없이 실행하면 새 문서 8종(DOCX·한글·XLSX·PPTX·BASE·BOARD·PDF·변환기)·파일 열기·최근 문서가 있는 시작 창이 뜨고, **파일 → 새 문서**·**열기…(`Ctrl+O`)**·끌어 놓기는 새 창에서 문서를 엽니다(이미 열린 파일은 그 창을 앞으로 가져옵니다). 창 제목은 `파일 이름 — ConsorsOffice`이며 저장하지 않은 변경이 있으면 `●`가 붙고, 닫을 때 저장 / 저장 안 함 / 취소를 묻습니다. 마지막 창을 닫으면 앱이 종료됩니다. 파일 경로는 Rust 쪽에만 있고 WebView에는 파일 이름과 바이트만 전달됩니다(PD-088). 개발 전용 `--serve`는 같은 모델을 브라우저 창(`window.open`)으로 흉내 냅니다.
 
 WebUI에서는 **파일 → 열기…(`Ctrl+O`)** 또는 작업 영역에 파일을 끌어 놓아 DOCX/DOC/ODT/RTF/MD/TXT, HWP/HWPX/HWT/HWTX, XLSX/XLS/ODS/CSV/TSV, PPTX/PPT/PPSX/ODP, PDF, Pages(`.pages`, 읽기·실험적 쓰기 및 사본 내보내기 전용) 파일(최대 10 MiB)을 해당 모듈에서 열 수 있습니다. 탭 제목은 파일 이름이 되고 열기는 하나의 실행 취소 단위이며, 편집기 모델이 담지 못하는 항목(그림·도형·머리말·셀 서식 등)은 열기 후 알려 줍니다. 글자 서식(크기·글꼴·글자 색·형광펜·굵게·기울임·밑줄·취소선·위/아래 첨자)과 문단 앞/뒤 간격(`0..400pt`), 표 셀 내부 런 서식은 선택한 범위와 `DOC` 표 셀에 적용되며 `DOCX`·`ODT` 저장·열기에서 유지됩니다(`PD-357`). 변환기 패널에서는 편집기 텍스트 대신 선택한 원본 파일의 실제 바이트를 변환할 수도 있습니다.

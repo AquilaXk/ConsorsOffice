@@ -289,7 +289,7 @@ jobs:
       - name: Run desktop shell unit tests (macOS)
         run: cargo nextest run -p easyoffice-desktop
 
-      # Host architecture only here (matches the arm64 EasyOffice.app built below); universal Quick Look
+      # Host architecture only here (matches the arm64 ConsorsOffice.app built below); universal Quick Look
       # tests and dual-architecture slice builds run in parallel in `verify-quicklook` (PD-466).
       - name: Build the Quick Look preview and thumbnail extensions (host architecture, ad-hoc signed)
         env:
@@ -315,12 +315,12 @@ jobs:
       - name: Verify .app and .dmg output
         run: |
           set -euo pipefail
-          APP="target/release/bundle/macos/EasyOffice.app"
-          test -x "$APP/Contents/MacOS/EasyOffice" || { echo "missing $APP/Contents/MacOS/EasyOffice"; exit 1; }
+          APP="target/release/bundle/macos/ConsorsOffice.app"
+          test -x "$APP/Contents/MacOS/ConsorsOffice" || { echo "missing $APP/Contents/MacOS/ConsorsOffice"; exit 1; }
           test -f "$APP/Contents/Info.plist" || { echo "missing Info.plist"; exit 1; }
           APP_KB=$(du -sk "$APP" | cut -f1)
-          echo "EasyOffice.app: ${APP_KB} KiB"
-          test "$APP_KB" -ge 5120 || { echo "EasyOffice.app is unexpectedly small"; exit 1; }
+          echo "ConsorsOffice.app: ${APP_KB} KiB"
+          test "$APP_KB" -ge 5120 || { echo "ConsorsOffice.app is unexpectedly small"; exit 1; }
           # Info.plist must carry the document types and the minimum system version from tauri.conf.json.
           PLIST="$APP/Contents/Info.plist"
           plutil -extract CFBundleDocumentTypes xml1 -o - "$PLIST" > document-types.xml
@@ -334,20 +334,20 @@ jobs:
           # smoke run fails when the shell cannot load it, and no second font file may sit beside the license.
           test -f "$APP/Contents/Resources/pdf-fonts/NotoSansKR-OFL.txt" || { echo "missing pdf-fonts/NotoSansKR-OFL.txt in the app"; exit 1; }
           test ! -e "$APP/Contents/Resources/pdf-fonts/NotoSansKR-Regular.ttf" || { echo "pdf-fonts/NotoSansKR-Regular.ttf must not ship (PD-397)"; exit 1; }
-          DMGS=(target/release/bundle/dmg/EasyOffice_*.dmg)
-          test "${#DMGS[@]}" -eq 1 && test -f "${DMGS[0]}" || { echo "expected exactly one EasyOffice .dmg"; exit 1; }
+          DMGS=(target/release/bundle/dmg/ConsorsOffice_*.dmg)
+          test "${#DMGS[@]}" -eq 1 && test -f "${DMGS[0]}" || { echo "expected exactly one ConsorsOffice .dmg"; exit 1; }
           DMG_BYTES=$(stat -f%z "${DMGS[0]}")
           echo "${DMGS[0]}: ${DMG_BYTES} bytes"
           test "$DMG_BYTES" -ge 1048576 || { echo ".dmg is unexpectedly small"; exit 1; }
           {
             echo "### macOS CI Bundle"
             echo ""
-            echo "- \`EasyOffice.app\`: ${APP_KB} KiB"
+            echo "- \`ConsorsOffice.app\`: ${APP_KB} KiB"
             echo "- \`$(basename "${DMGS[0]}")\`: $((DMG_BYTES / 1048576)) MiB (${DMG_BYTES} bytes)"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify the Quick Look extensions are inside the app (identity, types, sandbox, host architecture)
-        run: node scripts/verify-quicklook-bundle.mjs target/release/bundle/macos/EasyOffice.app --archs arm64
+        run: node scripts/verify-quicklook-bundle.mjs target/release/bundle/macos/ConsorsOffice.app --archs arm64
 
       # The hosted macOS runner has a logged-in GUI session, so WKWebView can open a window. If a
       # runner image ever changes that, set the repository variable MACOS_SMOKE=off to skip this
@@ -356,7 +356,7 @@ jobs:
         if: vars.MACOS_SMOKE != 'off'
         run: |
           set -u
-          target/release/bundle/macos/EasyOffice.app/Contents/MacOS/EasyOffice --smoke &
+          target/release/bundle/macos/ConsorsOffice.app/Contents/MacOS/ConsorsOffice --smoke &
           PID=$!
           for _ in $(seq 1 90); do
             kill -0 "$PID" 2>/dev/null || break
@@ -376,8 +376,8 @@ jobs:
       - name: Upload .dmg for review
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: easyoffice-macos-dmg-ci
-          path: target/release/bundle/dmg/EasyOffice_*.dmg
+          name: consorsoffice-macos-dmg-ci
+          path: target/release/bundle/dmg/ConsorsOffice_*.dmg
           retention-days: 7
           if-no-files-found: error
 
@@ -726,7 +726,7 @@ jobs:
       - name: Smoke test desktop shell window (embedded WebUI, IPC round trip and HWP editor round trip)
         run: |
           set +e
-          timeout -k 5 100 xvfb-run -a -s "-screen 0 1280x1024x24" target/release/EasyOffice --smoke
+          timeout -k 5 100 xvfb-run -a -s "-screen 0 1280x1024x24" target/release/ConsorsOffice --smoke
           CODE=$?
           if [ "$CODE" -eq 124 ]; then
             echo "Desktop shell smoke test timed out"
@@ -740,7 +740,7 @@ jobs:
       - name: Upload Linux packages for review
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: easyoffice-linux-x64-ci
+          name: consorsoffice-linux-x64-ci
           path: |
             target/release/bundle/appimage/*.AppImage
             target/release/bundle/deb/*.deb
@@ -890,9 +890,9 @@ jobs:
       - name: Verify NSIS installer output
         shell: pwsh
         run: |
-          $installers = @(Get-ChildItem -Path "target/release/bundle/nsis" -Filter "EasyOffice_*_x64-setup.exe")
+          $installers = @(Get-ChildItem -Path "target/release/bundle/nsis" -Filter "ConsorsOffice_*_x64-setup.exe")
           if ($installers.Count -ne 1) {
-            throw "Expected exactly one EasyOffice NSIS installer, found $($installers.Count)"
+            throw "Expected exactly one ConsorsOffice NSIS installer, found $($installers.Count)"
           }
           if ($installers[0].Length -lt 1MB) {
             throw "NSIS installer is unexpectedly small: $($installers[0].Length) bytes"
@@ -923,7 +923,7 @@ jobs:
         run: |
           # The release binary has no console; redirected output files carry the per-step
           # EASYOFFICE_SMOKE_STEP_OK / EASYOFFICE_SMOKE_STEP_FAIL lines into the job log.
-          $proc = Start-Process -FilePath "target/release/EasyOffice.exe" -ArgumentList @("--smoke") -PassThru -RedirectStandardOutput smoke-stdout.txt -RedirectStandardError smoke-stderr.txt
+          $proc = Start-Process -FilePath "target/release/ConsorsOffice.exe" -ArgumentList @("--smoke") -PassThru -RedirectStandardOutput smoke-stdout.txt -RedirectStandardError smoke-stderr.txt
           $null = $proc.Handle # cache the process handle so ExitCode stays readable after exit
           $finished = $proc.WaitForExit(90000)
           if (-not $finished) {
@@ -945,7 +945,7 @@ jobs:
         if: failure() && steps.windows-smoke.outcome == 'failure'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: easyoffice-windows-smoke-logs
+          name: consorsoffice-windows-smoke-logs
           path: |
             smoke-stdout.txt
             smoke-stderr.txt
@@ -967,8 +967,8 @@ jobs:
       - name: Upload NSIS installer for review
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: easyoffice-windows-installer-ci
-          path: target/release/bundle/nsis/EasyOffice_*_x64-setup.exe
+          name: consorsoffice-windows-installer-ci
+          path: target/release/bundle/nsis/ConsorsOffice_*_x64-setup.exe
           retention-days: 7
           if-no-files-found: error
 

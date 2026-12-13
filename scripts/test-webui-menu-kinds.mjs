@@ -242,8 +242,8 @@ test("the native bars list the same menus as the page for every kind", () => {
   assert.deepEqual(Object.keys(layout).sort(byName), [...KINDS].sort(byName));
   for (const kind of KINDS) {
     const titles = layout[kind].map((menu) => menu.title);
-    assert.deepEqual(titles.filter((t) => t !== "EasyOffice" && t !== "윈도우"), NATIVE_TITLES[kind] ?? TITLES[kind], kind);
-    assert.equal(titles[0], "EasyOffice");
+    assert.deepEqual(titles.filter((t) => t !== "ConsorsOffice" && t !== "윈도우"), NATIVE_TITLES[kind] ?? TITLES[kind], kind);
+    assert.equal(titles[0], "ConsorsOffice");
     assert.equal(titles.at(-2), "윈도우");
   }
 });

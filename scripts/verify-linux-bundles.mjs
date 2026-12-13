@@ -41,7 +41,7 @@ import {
 } from "./desktop-file-associations.mjs";
 import { locateBundles } from "./release-assets.mjs";
 
-const MAIN_BINARY = "usr/bin/EasyOffice";
+const MAIN_BINARY = "usr/bin/ConsorsOffice";
 const SHA256_HEX_LENGTH = 64;
 const FILE_FIELD_CODE = /%[fFuU](\s|$)/;
 const ARCHITECTURES = {

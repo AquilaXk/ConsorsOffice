@@ -3,7 +3,7 @@ title: BASE and BOARD
 description: BASE, a relational database, and BOARD, an infinite canvas.
 ---
 
-BASE and BOARD use EasyOffice's own formats. Saving writes an editing package that holds the whole model, and reopening it lets you carry on editing as it was.
+BASE and BOARD use ConsorsOffice's own formats. Saving writes an editing package that holds the whole model, and reopening it lets you carry on editing as it was.
 
 ## BASE
 

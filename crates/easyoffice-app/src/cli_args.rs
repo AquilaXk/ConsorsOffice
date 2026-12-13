@@ -31,7 +31,7 @@ Options:
   --bootstrap        Print the workspace bootstrap JSON and exit (alias: --headless).
   -h, --help         Print this help and exit.
 
-End users: install the EasyOffice desktop app; --serve is for development and
+End users: install the ConsorsOffice desktop app; --serve is for development and
 automated UI verification only. / 일반 사용자는 설치형 앱을 사용하세요.
 Opening documents from the command line is not supported yet (use --inspect <FILE> for JSON readback).";
 

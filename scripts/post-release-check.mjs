@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Verifies a GitHub Release (draft or published) against EasyOffice's fixed release asset set,
+ * Verifies a GitHub Release (draft or published) against ConsorsOffice's fixed release asset set,
  * `latest.json` updater manifest (signatures, URLs, version claims), `SHA256SUMS.txt` (including
  * cryptographic match with `latest.json`), and public `/releases/latest` pointer. It also downloads every
  * `.sig` asset (a few hundred bytes each) to check the signatures in `latest.json` against them and the
@@ -372,7 +372,7 @@ export function formatAssetSummaryMarkdown(release) {
 function githubHeaders(token, accept = "application/vnd.github+json") {
   const headers = {
     Accept: accept,
-    "User-Agent": "easyoffice-release-verifier",
+    "User-Agent": "consorsoffice-release-verifier",
     "X-GitHub-Api-Version": "2022-11-28",
   };
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -525,7 +525,7 @@ async function openGitHubAsset(asset, token, fetchImpl) {
     const headers =
       redirects === 0
         ? githubHeaders(initial.origin === "https://api.github.com" ? token : "", "application/octet-stream")
-        : { "User-Agent": "easyoffice-release-verifier" };
+        : { "User-Agent": "consorsoffice-release-verifier" };
     res = await fetchImpl(currentUrl, { headers, redirect: "manual" });
     if (!REDIRECT_STATUSES.has(res.status)) break;
     const location = res.headers?.get?.("location");

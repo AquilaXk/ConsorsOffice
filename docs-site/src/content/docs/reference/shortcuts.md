@@ -3,7 +3,7 @@ title: 단축키
 description: 셸 공통, 문서, 시트, 슬라이드, 보드, 한글 편집기의 키보드 단축키.
 ---
 
-macOS는 ⌘(Command), Windows와 Linux는 Ctrl을 씁니다. 표의 "Windows / Linux" 열은 같은 동작의 Ctrl 표기입니다. 저장소의 [키보드 단축키](https://github.com/AquilaXk/easyoffice/blob/main/docs/keyboard-shortcuts.md) 문서가 원본입니다.
+macOS는 ⌘(Command), Windows와 Linux는 Ctrl을 씁니다. 표의 "Windows / Linux" 열은 같은 동작의 Ctrl 표기입니다. 저장소의 [키보드 단축키](https://github.com/AquilaXk/ConsorsOffice/blob/main/docs/keyboard-shortcuts.md) 문서가 원본입니다.
 
 ## 셸 공통
 

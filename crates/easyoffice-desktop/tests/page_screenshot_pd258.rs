@@ -34,14 +34,14 @@ fn hand_written_with_xref(objects: &[(u32, String)], trailer_extra: &str) -> Vec
     pdf
 }
 
-const BIN: &str = env!("CARGO_BIN_EXE_EasyOffice");
+const BIN: &str = env!("CARGO_BIN_EXE_ConsorsOffice");
 const PNG_MAGIC: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
 
 fn run_cli(args: &[&str]) -> Output {
     Command::new(BIN)
         .args(args)
         .output()
-        .expect("spawn EasyOffice binary")
+        .expect("spawn ConsorsOffice binary")
 }
 
 fn make_png_bytes(width: u32, height: u32, r: u8, g: u8, b: u8) -> Vec<u8> {

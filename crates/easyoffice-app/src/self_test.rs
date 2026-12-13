@@ -346,7 +346,7 @@ pub fn run_self_test() -> Result<String, EasyOfficeError> {
     }
 
     Ok(format!(
-        "EasyOffice Rust Cross-Platform Self-Test PASSED (platform={}, formats=20, functions=314, ribbon_commands=140, ipc_commands=15, {})",
+        "ConsorsOffice Rust Cross-Platform Self-Test PASSED (platform={}, formats=20, functions=314, ribbon_commands=140, ipc_commands=15, {})",
         DesktopPlatform::current().os_label(),
         bench_report.summary_line()
     ))

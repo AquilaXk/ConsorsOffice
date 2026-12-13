@@ -30,9 +30,9 @@ import { pathToFileURL } from "node:url";
 export const SUMS_FILE = "SHA256SUMS.txt";
 export const MANIFEST_FILE = "latest.json";
 export const SIGNATURE_SUFFIX = ".sig";
-export const DOWNLOAD_BASE_URL = "https://github.com/AquilaXk/easyoffice/releases/latest/download";
+export const DOWNLOAD_BASE_URL = "https://github.com/AquilaXk/ConsorsOffice/releases/latest/download";
 /** `latest.json` points at the files of its own release, never at "latest". */
-export const RELEASE_DOWNLOAD_BASE_URL = "https://github.com/AquilaXk/easyoffice/releases/download";
+export const RELEASE_DOWNLOAD_BASE_URL = "https://github.com/AquilaXk/ConsorsOffice/releases/download";
 const VERSION_PATTERN = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
 const SIGNATURE_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
 
@@ -49,11 +49,11 @@ function macosPlatform(name, triple, updaterArch) {
     tauriBundles: ["app", "dmg"],
     bundleRoot: `target/${triple}/release/bundle`,
     assets: [
-      { dir: "dmg", extension: ".dmg", name: `EasyOffice-macos-${name}.dmg` },
+      { dir: "dmg", extension: ".dmg", name: `ConsorsOffice-macos-${name}.dmg` },
       {
         dir: "macos",
         extension: ".app.tar.gz",
-        name: `EasyOffice-macos-${name}.app.tar.gz`,
+        name: `ConsorsOffice-macos-${name}.app.tar.gz`,
         signed: true,
         updaterOnly: true,
         updater: [`darwin-${updaterArch}`, `darwin-${updaterArch}-app`],
@@ -79,7 +79,7 @@ export const PLATFORMS = {
       {
         dir: "nsis",
         extension: ".exe",
-        name: "EasyOffice-windows-x64-setup.exe",
+        name: "ConsorsOffice-windows-x64-setup.exe",
         signed: true,
         updater: ["windows-x86_64", "windows-x86_64-nsis"],
       },
@@ -89,15 +89,15 @@ export const PLATFORMS = {
     tauriBundles: ["appimage", "deb", "rpm"],
     bundleRoot: HOST_BUNDLE_ROOT,
     assets: [
-      { dir: "appimage", extension: ".AppImage", name: "EasyOffice-linux-x64.AppImage", signed: true, updater: ["linux-x86_64-appimage"] },
-      { dir: "deb", extension: ".deb", name: "EasyOffice-linux-x64.deb", signed: true, updater: ["linux-x86_64-deb"] },
-      { dir: "rpm", extension: ".rpm", name: "EasyOffice-linux-x64.rpm", signed: true, updater: ["linux-x86_64-rpm"] },
+      { dir: "appimage", extension: ".AppImage", name: "ConsorsOffice-linux-x64.AppImage", signed: true, updater: ["linux-x86_64-appimage"] },
+      { dir: "deb", extension: ".deb", name: "ConsorsOffice-linux-x64.deb", signed: true, updater: ["linux-x86_64-deb"] },
+      { dir: "rpm", extension: ".rpm", name: "ConsorsOffice-linux-x64.rpm", signed: true, updater: ["linux-x86_64-rpm"] },
     ],
   },
   "linux-arm64": {
     tauriBundles: ["deb"],
     bundleRoot: HOST_BUNDLE_ROOT,
-    assets: [{ dir: "deb", extension: ".deb", name: "EasyOffice-linux-arm64.deb", signed: true, updater: ["linux-aarch64-deb"] }],
+    assets: [{ dir: "deb", extension: ".deb", name: "ConsorsOffice-linux-arm64.deb", signed: true, updater: ["linux-aarch64-deb"] }],
   },
 };
 
@@ -218,7 +218,7 @@ export function buildManifest(dir, version, pubDate = new Date()) {
   }
   return {
     version,
-    notes: `EasyOffice v${version}`,
+    notes: `ConsorsOffice v${version}`,
     pub_date: pubDate.toISOString(),
     platforms: Object.fromEntries(Object.entries(platforms).sort(([a], [b]) => compareNames(a, b))),
   };

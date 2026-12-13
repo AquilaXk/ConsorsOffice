@@ -199,7 +199,7 @@ test("the menu state and close prompt commands are window commands of the bridge
 
 test("the native quit item is Rust-only (it closes the macOS application menu and has no page action); elsewhere the page quits through quit_app", () => {
   const menu = read("crates/easyoffice-desktop/src/native_menu.rs");
-  assert.match(menu, /const QUIT_LABEL: &str = "EasyOffice 끝내기";/);
+  assert.match(menu, /const QUIT_LABEL: &str = "ConsorsOffice 끝내기";/);
   assert.ok(!menu.includes("QUIT_ID]"), "not in the 파일 menu");
   const chrome = read("crates/easyoffice-app/ui/shell-chrome.js");
   assert.ok(!chrome.includes("app:quit") && !chrome.includes("file:quit"), "the native table has no page action for it");

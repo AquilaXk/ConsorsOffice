@@ -864,7 +864,7 @@ impl HwpxCodec {
         media: MediaParts,
     ) -> Result<Vec<(String, Vec<u8>)>, EasyOfficeError> {
         let mut metadata = format!(
-            "<opf:title>{}</opf:title><opf:language>ko</opf:language><opf:meta name=\"creator\" content=\"text\">EasyOffice</opf:meta>",
+            "<opf:title>{}</opf:title><opf:language>ko</opf:language><opf:meta name=\"creator\" content=\"text\">ConsorsOffice</opf:meta>",
             XmlSanitizer::escape(&payload.title)
         );
         if payload.is_template {

@@ -12,7 +12,7 @@ use crate::hwp_bundle;
 use crate::webui_assets;
 use crate::EasyOfficeIpcRouter;
 
-const SERVE_DEV_ONLY_NOTICE: &str = "NOTICE: --serve is a developer/testing mode only, not for end users; install the EasyOffice desktop app instead.\n안내: --serve는 개발·테스트 전용 모드이며 일반 사용자용이 아닙니다. 설치형 EasyOffice 앱을 사용하세요.";
+const SERVE_DEV_ONLY_NOTICE: &str = "NOTICE: --serve is a developer/testing mode only, not for end users; install the ConsorsOffice desktop app instead.\n안내: --serve는 개발·테스트 전용 모드이며 일반 사용자용이 아닙니다. 설치형 ConsorsOffice 앱을 사용하세요.";
 
 /// Body ceiling for static routes and the request-header block.
 pub const MAX_HTTP_BODY_BYTES: usize = 1_048_576;
@@ -820,7 +820,7 @@ pub fn serve_webui(port: crate::cli_args::ServePort, open_browser: bool) -> Exit
         .map(|a| a.port())
         .unwrap_or(preferred_port);
     let url = format!("http://127.0.0.1:{bound_port}");
-    println!("EasyOffice WebUI Server listening on {url}");
+    println!("ConsorsOffice WebUI Server listening on {url}");
     println!("{SERVE_DEV_ONLY_NOTICE}");
     if open_browser {
         try_open_desktop_browser(&url);

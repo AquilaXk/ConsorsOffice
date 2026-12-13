@@ -347,8 +347,8 @@ fn screenshot_font_dirs() -> Vec<PathBuf> {
                 for sub in [
                     "Resources/pdf-fonts",
                     "pdf-fonts",
-                    "share/easyoffice/pdf-fonts",
-                    "lib/EasyOffice/pdf-fonts",
+                    "share/consorsoffice/pdf-fonts",
+                    "lib/ConsorsOffice/pdf-fonts",
                 ] {
                     push_if_dir(parent.join(sub));
                 }

@@ -30,7 +30,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-const WORKER: &str = env!("CARGO_BIN_EXE_EasyOffice");
+const WORKER: &str = env!("CARGO_BIN_EXE_ConsorsOffice");
 const MIB: u64 = 1_048_576;
 const CARD_WIDTH: u32 = 480;
 const CARD_HEIGHT: u32 = 360;

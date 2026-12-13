@@ -10,7 +10,7 @@ Security updates are applied to the latest release on the `main` branch and publ
 
 ## Security Architecture & Invariants
 
-EasyOffice enforces strict **Fail-Closed** security invariants across all document parsers, formula evaluators, and format converters:
+ConsorsOffice enforces strict **Fail-Closed** security invariants across all document parsers, formula evaluators, and format converters:
 
 1. **Container & Decompression Bomb Defense**:
    - ZIP-based containers (`DOCX`, `XLSX`, `PPTX`, `HWPX`, `ODT`, `ODS`, `ODP`) and OLE2 Compound File Binary containers (`HWP 5.0`, `DOC`, `XLS`, `PPT`) enforce strict entry count, single-stream byte size, total uncompressed byte size, and compression ratio ceilings before allocation.
@@ -20,7 +20,7 @@ EasyOffice enforces strict **Fail-Closed** security invariants across all docume
 3. **Magic-Byte Signature Verification**:
    - File ingestion verifies binary magic signatures (`PK\x03\x04`, `\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1`, `%PDF-`, UTF-8 text validation) rather than trusting file extensions alone.
 4. **Zero Silent Fallbacks**:
-   - Corrupted headers, unsupported encryption schemes, or malformed streams return explicit typed errors (`EasyOfficeError`) without partial or fabricated output.
+   - Corrupted headers, unsupported encryption schemes, or malformed streams return explicit typed errors (`ConsorsOfficeError`) without partial or fabricated output.
 
 ## Reporting a Vulnerability
 

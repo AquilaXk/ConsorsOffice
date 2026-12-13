@@ -59,8 +59,8 @@ export const REQUIRED_MIME_TYPES = new Map([
  * extension-less association of its own (`name` below) and shows up as its own document type. Both formats are plain data (HWPX is also a zip archive).
  */
 export const REQUIRED_UTIS = new Map([
-  ["hwp", { exported: "com.aquilaxk.easyoffice.hwp", external: "com.hancom.hwp", externalName: "EasyOffice.HwpOther", conformsTo: ["public.data"] }],
-  ["hwpx", { exported: "com.aquilaxk.easyoffice.hwpx", external: "com.hancom.hwpx", externalName: "EasyOffice.HwpxOther", conformsTo: ["public.data", "public.zip-archive"] }],
+  ["hwp", { exported: "com.aquilaxk.consorsoffice.hwp", external: "com.hancom.hwp", externalName: "ConsorsOffice.HwpOther", conformsTo: ["public.data"] }],
+  ["hwpx", { exported: "com.aquilaxk.consorsoffice.hwpx", external: "com.hancom.hwpx", externalName: "ConsorsOffice.HwpxOther", conformsTo: ["public.data", "public.zip-archive"] }],
 ]);
 
 /** Runtime libraries the Linux packages must declare (the WebKitGTK shell, its menus and the update check TLS link them). */
@@ -77,7 +77,7 @@ export const LINUX_RPM_DEPENDS = [
  * The `.desktop` template of the deb and rpm bundles (the AppImage reuses the deb one). Tauri's default has
  * no file field code on `Exec`, so a double click would start the app without the document.
  */
-export const LINUX_DESKTOP_TEMPLATE = "./linux/easyoffice.desktop";
+export const LINUX_DESKTOP_TEMPLATE = "./linux/consorsoffice.desktop";
 
 /** The license and NOTICE files every package must carry (Apache-2.0 section 4(a) and 4(d)). */
 export const LICENSE_FILES = ["LICENSE", "NOTICE"];

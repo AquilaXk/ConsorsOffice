@@ -501,7 +501,7 @@ macOS arm64, release(`lto = "thin"`, `codegen-units = 1`), 기준 커밋 `42d38f
 
 ### 8.1 실행 파일 구성 (심볼 제거 전)
 
-| 항목 | 데스크톱 `EasyOffice` | CLI `easyoffice-app` |
+| 항목 | 데스크톱 `ConsorsOffice` | CLI `easyoffice-app` |
 |---|---|---|
 | 파일 | 64,103,952 B | 13,750,704 B |
 | 코드(`__text`) | 24.8 MB | 7.1 MB |
@@ -535,7 +535,7 @@ macOS arm64, release(`lto = "thin"`, `codegen-units = 1`), 기준 커밋 `42d38f
 |---|---|---|
 | macOS dmg (universal) | 111.2 MB | `.app` 190 MB(압축 전): 데스크톱 132.8 MB(x86_64 68.7 + arm64 64.0), Quick Look 미리보기 30.8 MB(15.7 + 15.0), 썸네일 27.7 MB(14.2 + 13.5), `pdf-fonts` TTF 2.5 MB |
 | Windows 설치 파일 | 39.5 MB | NSIS |
-| Linux deb x64 | 46.3 MB | `usr/bin/EasyOffice` 73.6 MB(ELF) + TTF 2.5 MB |
+| Linux deb x64 | 46.3 MB | `usr/bin/ConsorsOffice` 73.6 MB(ELF) + TTF 2.5 MB |
 | Linux AppImage x64 | 124.9 MB | 미분석(런타임 라이브러리 번들이 대부분일 것으로 보이나 풀어 보지 않았다) |
 
 - universal이라 UI 자산(글꼴 20.2 MB, wasm 3.1 MB)이 두 아키텍처 조각에 한 번씩, 합쳐서 두 번 들어간다. 글꼴은 압축이 안 되므로 dmg에서 약 40 MB가 글꼴이다.
@@ -554,7 +554,7 @@ macOS arm64, release(`lto = "thin"`, `codegen-units = 1`), 기준 커밋 `42d38f
 
 - 속도: CLI `--self-test` 실제 경로를 전·후 바이너리로 5회씩 번갈아 쟀다. `docx_to_pdf_1mb` 중앙값 21.4 → 21.4 ms, `xlsx_100k_cells_pack_unpack` 52.4 → 51.7 ms, `sheet_recalc_10k_rows` 7.8 → 7.7 ms. 코드는 그대로이고 심볼 표만 빠지므로 편차 안이다.
 - Quick Look 전 값은 v0.2.1 릴리스의 조각이다. 같은 소스에서 `strip`만 달리한 조각의 시험 값(15,035,920 → 11,897,120 B)과 새로 빌드한 값이 비슷하다. 새 조각은 `codesign --verify --strict`를 통과했고 진입점(`LC_MAIN`)과 `_NSExtensionMain` 가져오기가 남아 있다. 확장을 Quick Look이 실제로 불러 렌더하는 것은 이 기기에서 못 봤다.
-- Windows·Linux 실측(`Executable size probe`, run `46692853547`, `5aa06dc5`, Rust 1.93.1): Linux x64 ELF(`ubuntu-22.04`)는 심볼 표 제거로 9.19 MB(-10.8%) 줄었다. Windows x64 MSVC PE(`EasyOffice.exe`)는 디버그 심볼이 별도 `.pdb`로 분리되고 릴리스 프로필에 디버그 정보가 없으므로 실행 파일 크기가 0 B 차이로 같다.
+- Windows·Linux 실측(`Executable size probe`, run `46692853547`, `5aa06dc5`, Rust 1.93.1): Linux x64 ELF(`ubuntu-22.04`)는 심볼 표 제거로 9.19 MB(-10.8%) 줄었다. Windows x64 MSVC PE(`ConsorsOffice.exe`)는 디버그 심볼이 별도 `.pdb`로 분리되고 릴리스 프로필에 디버그 정보가 없으므로 실행 파일 크기가 0 B 차이로 같다.
 
 ### 8.5 제안만 한 것 (구현하지 않음)
 
@@ -584,7 +584,7 @@ macOS arm64, release(`lto = "thin"`, `codegen-units = 1`), 기준 커밋 `42d38f
 |---|---|---|---|
 | 글꼴 woff2 원본 합계(`assets/fonts`, 28개 → 20개) | 20,387,796 B | 15,544,008 B | -4,843,788 B (-23.8%) |
 | `ui/` 전체 파일별 brotli 합계(품질 11, 창 22) | 24,750,217 B | 20,006,929 B | -4,743,288 B (-19.2%) |
-| 데스크톱 `EasyOffice` 릴리스 | 59,677,232 B | 54,905,264 B | -4,771,968 B (-8.0%) |
+| 데스크톱 `ConsorsOffice` 릴리스 | 59,677,232 B | 54,905,264 B | -4,771,968 B (-8.0%) |
 | CLI `easyoffice-app` 릴리스(편집기 번들 없음) | 13,022,192 B | 13,022,192 B | 0 |
 
 - `ui/` 합계의 편집기 번들(`hwp-studio`)은 23,887,238 → 19,143,950 B, 나머지 UI 파일은 862,979 B로 같다. 가변 woff2는 이미 압축돼 있어 brotli로 거의 줄지 않는다(2,057,688 → 약 2.0 MB).

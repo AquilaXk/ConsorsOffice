@@ -9,7 +9,7 @@
 
   const MODULES = Object.freeze(["DOC", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF", "CONV"]);
   const START = "START";
-  const APP_TITLE = "EasyOffice";
+  const APP_TITLE = "ConsorsOffice";
   const UNTITLED = "제목 없음";
   const DIRTY_MARK = "● ";
   const CLOSE_CHOICES = Object.freeze(["save", "discard", "cancel"]);

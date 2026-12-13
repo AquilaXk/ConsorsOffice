@@ -65,9 +65,9 @@ test("launch parameters are parsed strictly", () => {
   assert.equal(parseLaunch("?module=EVIL").module, null);
   assert.equal(parseLaunch("?win=../../x").windowId, "");
   assert.equal(parseLaunch("").module, null);
-  assert.equal(formatWindowTitle("보고서.docx", false), "보고서.docx — EasyOffice");
-  assert.equal(formatWindowTitle("보고서.docx", true), "● 보고서.docx — EasyOffice");
-  assert.equal(formatWindowTitle("", false), "제목 없음 — EasyOffice");
+  assert.equal(formatWindowTitle("보고서.docx", false), "보고서.docx — ConsorsOffice");
+  assert.equal(formatWindowTitle("보고서.docx", true), "● 보고서.docx — ConsorsOffice");
+  assert.equal(formatWindowTitle("", false), "제목 없음 — ConsorsOffice");
   assert.equal(kindForFileName("초안.pages"), "DOC");
 });
 
@@ -83,7 +83,7 @@ test("a window shows exactly one module and has no tab strip or module switcher"
   assert.equal(document.querySelector(".module-switcher"), null);
   assert.equal(document.getElementById("format-filters"), null);
   assert.equal(document.querySelector('[data-studio-menu-cmd^="module:"]'), null);
-  assert.equal(document.title, "제목 없음 — EasyOffice");
+  assert.equal(document.title, "제목 없음 — ConsorsOffice");
 });
 
 test("the start window keeps the menu bar and status bar around the start screen and grays document commands", async () => {
@@ -119,7 +119,7 @@ test("the start window shows creation buttons and the recent list", async () => 
   const recent = document.querySelectorAll("#home-screen .home-recent-card[data-recent-id]");
   assert.deepEqual(recent.map((b) => b.querySelector(".home-recent-name").textContent.trim()), ["예산.xlsx", "계획.hwpx"]);
   assert.deepEqual(recent.map((b) => b.querySelector(".home-recent-path").textContent.trim()), ["스프레드시트", "한글 문서"]);
-  assert.equal(document.title, "EasyOffice");
+  assert.equal(document.title, "ConsorsOffice");
   recent[1].click();
   await flushAsyncTurns();
   assert.deepEqual(shell.named("open_recent_document")[0].args, { id: "b2" });
@@ -487,7 +487,7 @@ test("dirty state and the document name are reported to the shell for the native
   advanceTimers(3000);
   await flushAsyncTurns(10);
   assert.deepEqual(states().at(-1), { name: "제목 없음", dirty: true });
-  assert.equal(document.title, "● 제목 없음 — EasyOffice");
+  assert.equal(document.title, "● 제목 없음 — ConsorsOffice");
 });
 
 // The debounce of the autosave decides "changed" only after the typing pauses; the shell must not be told

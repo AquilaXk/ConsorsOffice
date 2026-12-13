@@ -122,9 +122,10 @@ fn the_rewritten_file_keeps_its_cross_reference_offsets() {
         pdf[table..].starts_with(b"xref\n"),
         "the table is where startxref says"
     );
-    let entries = text[table..].lines().filter(|l| l.ends_with(" n")).count();
+    let xref = String::from_utf8_lossy(&pdf[table..]);
+    let entries = xref.lines().filter(|l| l.ends_with(" n")).count();
     assert!(entries > 3);
-    for line in text[table..].lines().filter(|l| l.ends_with(" n")) {
+    for line in xref.lines().filter(|l| l.ends_with(" n")) {
         let offset: usize = line[..10].parse().expect("offset");
         assert!(
             pdf[offset..].iter().take(12).any(|b| *b == b'o'),

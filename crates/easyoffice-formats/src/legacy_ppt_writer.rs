@@ -532,7 +532,7 @@ pub(crate) fn build_ppt_streams(
 }
 
 fn current_user(offset_to_current_edit: u32) -> Result<Vec<u8>, EasyOfficeError> {
-    const USER: &str = "EasyOffice";
+    const USER: &str = "ConsorsOffice";
     let mut body = Vec::with_capacity(24 + USER.len());
     body.extend_from_slice(&0x14u32.to_le_bytes());
     body.extend_from_slice(&0xE391_C05Fu32.to_le_bytes()); // headerToken (not encrypted)

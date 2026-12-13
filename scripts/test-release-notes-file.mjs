@@ -8,7 +8,7 @@ test("the release workflow prefers docs/releases/v<version>.md over generated no
   assert.match(workflow, /NOTES_FILE="docs\/releases\/v\$\{VERSION\}\.md"/);
   assert.match(workflow, /--notes-file "\$NOTES_FILE"/);
   assert.match(workflow, /FLAGS\+=\(--generate-notes\)/);
-  assert.doesNotMatch(workflow, /--title "EasyOffice v\$\{VERSION\}"[^\n]*--generate-notes/);
+  assert.doesNotMatch(workflow, /--title "ConsorsOffice v\$\{VERSION\}"[^\n]*--generate-notes/);
 });
 
 test("a rerun on a draft re-applies the notes file and a published release keeps its body", () => {

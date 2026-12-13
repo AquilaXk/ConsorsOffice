@@ -257,7 +257,7 @@ fn build_window(
         .map(|w| clamp_size(w.size, preferred, min))
         .unwrap_or(preferred);
     let title = if kind == WindowKind::Start {
-        "EasyOffice".to_string()
+        "ConsorsOffice".to_string()
     } else {
         window_title("", false)
     };

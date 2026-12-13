@@ -88,7 +88,10 @@ fn submenu<R: Runtime>(
             )?),
             SELECT_ALL => builder.item(&PredefinedMenuItem::select_all(app, Some("모두 선택"))?),
             SERVICES => builder.item(&PredefinedMenuItem::services(app, Some("서비스"))?),
-            HIDE => builder.item(&PredefinedMenuItem::hide(app, Some("EasyOffice 가리기"))?),
+            HIDE => builder.item(&PredefinedMenuItem::hide(
+                app,
+                Some("ConsorsOffice 가리기"),
+            )?),
             HIDE_OTHERS => {
                 builder.item(&PredefinedMenuItem::hide_others(app, Some("기타 가리기"))?)
             }

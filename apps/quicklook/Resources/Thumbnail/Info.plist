@@ -5,15 +5,15 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>EasyOffice Quick Look Thumbnail</string>
+	<string>ConsorsOffice Quick Look Thumbnail</string>
 	<key>CFBundleExecutable</key>
-	<string>EasyOfficeQuickLookThumbnail</string>
+	<string>ConsorsOfficeQuickLookThumbnail</string>
 	<key>CFBundleIdentifier</key>
-	<string>com.aquilaxk.easyoffice.quicklook.thumbnail</string>
+	<string>com.aquilaxk.consorsoffice.quicklook.thumbnail</string>
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>EasyOfficeQuickLookThumbnail</string>
+	<string>ConsorsOfficeQuickLookThumbnail</string>
 	<key>CFBundlePackageType</key>
 	<string>XPC!</string>
 	<key>CFBundleShortVersionString</key>
@@ -28,8 +28,8 @@
 		<dict>
 			<key>QLSupportedContentTypes</key>
 			<array>
-				<string>com.aquilaxk.easyoffice.hwp</string>
-				<string>com.aquilaxk.easyoffice.hwpx</string>
+				<string>com.aquilaxk.consorsoffice.hwp</string>
+				<string>com.aquilaxk.consorsoffice.hwpx</string>
 				<string>com.hancom.hwp</string>
 				<string>com.hancom.hwpx</string>
 			</array>
@@ -37,7 +37,7 @@
 		<key>NSExtensionPointIdentifier</key>
 		<string>com.apple.quicklook.thumbnail</string>
 		<key>NSExtensionPrincipalClass</key>
-		<string>EasyOfficeQuickLookThumbnail.HwpThumbnailProvider</string>
+		<string>ConsorsOfficeQuickLookThumbnail.HwpThumbnailProvider</string>
 	</dict>
 </dict>
 </plist>

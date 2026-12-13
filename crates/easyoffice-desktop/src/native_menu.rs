@@ -100,7 +100,7 @@ pub struct MenuItemSpec {
 /// (`app_quit.rs`), not in the page, so it is not in [`ITEMS`]; id and accelerator are the
 /// reference app's.
 pub const QUIT_ID: &str = "app:quit";
-const QUIT_LABEL: &str = "EasyOffice 끝내기";
+const QUIT_LABEL: &str = "ConsorsOffice 끝내기";
 const QUIT_ACCELERATOR: &str = "CmdOrCtrl+Q";
 /// macOS 윈도우 메뉴의 확대·모두 앞으로 가져오기(Rust에서 창 API 직접 호출, `PD-479`).
 pub const WINDOW_ZOOM_ID: &str = "window:zoom";

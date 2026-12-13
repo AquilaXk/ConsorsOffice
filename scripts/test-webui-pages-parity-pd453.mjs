@@ -266,14 +266,14 @@ test("the .template/.dotx save is not in the export dialog's list, and a hostile
   const h = await openPages();
   const ui = h.host.__EASYOFFICE_EXPORT_UI__;
   assert.ok(!ui.formatsForModule("DOC").some((item) => item.ext === "dotx" || item.ext === "template"), "the export dialog's list is unchanged");
-  const clean = (raw) => ui.sanitizeBaseName(raw, "EasyOffice_문서");
+  const clean = (raw) => ui.sanitizeBaseName(raw, "ConsorsOffice_문서");
   assert.equal(clean("../../etc/passwd"), "passwd");
   assert.equal(clean("a\\b\\서식.template"), "서식");
   assert.equal(clean("서식.template"), "서식", "the extension is not doubled");
   assert.equal(clean("서식.dotx"), "서식", "the extension is not doubled");
   assert.equal(clean("CON"), "_CON");
   assert.equal(clean("보\u0000고\u0007서"), "보고서");
-  assert.equal(clean(".."), "EasyOffice_문서");
+  assert.equal(clean(".."), "ConsorsOffice_문서");
   assert.ok(Array.from(clean("가".repeat(500))).length <= 120);
   assert.equal(clean("a:b*c?"), "a_b_c_");
 });

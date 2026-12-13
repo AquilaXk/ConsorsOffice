@@ -58,7 +58,7 @@ impl ThemeFontScheme {
             .collect();
         Some(Self {
             name: if clean_name.is_empty() {
-                "EasyOffice".to_string()
+                "ConsorsOffice".to_string()
             } else {
                 clean_name
             },

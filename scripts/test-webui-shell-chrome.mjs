@@ -155,7 +155,7 @@ test("reference values: 28px menu bar with the light border, bottom-left update 
   const html = readText(fileURLToPath(new URL("index.html", UI_DIR)));
   const about = html.slice(html.indexOf('<dialog id="about-dialog"'));
   assert.match(about, /class="tool-dialog"[\s\S]*?<div class="dialog-wrap">\s*<div class="dialog-title"><span id="about-dialog-title">제품 정보<\/span>/);
-  assert.match(about, /<div class="dialog-body about-body">\s*<div class="about-product-name">EasyOffice<\/div>[\s\S]*?id="about-version"/);
+  assert.match(about, /<div class="dialog-body about-body">\s*<div class="about-product-name">ConsorsOffice<\/div>[\s\S]*?id="about-version"/);
   assert.ok(hasDecl(cssRule(".tool-dialog", SHELL_CSS), "width", "min(460px"));
   assert.ok(hasDecl(cssRule("#about-dialog .about-body", SHELL_CSS), "text-align", "center"));
 });

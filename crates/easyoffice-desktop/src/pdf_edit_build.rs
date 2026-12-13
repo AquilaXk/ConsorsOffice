@@ -45,7 +45,7 @@ use pdf_writer::{Content, Finish, Name, Pdf, Rect, Ref, Str, TextStr};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
-const PRODUCER: &str = "EasyOffice";
+const PRODUCER: &str = "ConsorsOffice";
 const ORIGINAL_FORM: Name<'static> = Name(b"P");
 const OVERLAY_FORM: Name<'static> = Name(b"W");
 

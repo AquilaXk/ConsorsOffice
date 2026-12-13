@@ -9,12 +9,12 @@ import rehypeTableWrap from "./src/integrations/rehype-table-wrap.mjs";
 import { codeBlockLocale } from "./src/data/code-block-locale";
 import { NAV } from "./src/data/nav";
 
-// Canonical GitHub Pages project URL. The site is served under /easyoffice, so
-// Starlight, raw head assets, and Markdown links all emit the /easyoffice prefix.
+// Canonical GitHub Pages project URL. The site is served under /ConsorsOffice, so
+// Starlight, raw head assets, and Markdown links all emit the /ConsorsOffice prefix.
 const SITE_ORIGIN = "https://aquilaxk.github.io";
-const BASE_PATH = "/easyoffice";
+const BASE_PATH = "/ConsorsOffice";
 const SITE_URL = `${SITE_ORIGIN}${BASE_PATH}`;
-const GITHUB_URL = "https://github.com/AquilaXk/easyoffice";
+const GITHUB_URL = "https://github.com/AquilaXk/ConsorsOffice";
 
 // NOTE: the WebSite / SoftwareApplication JSON-LD deliberately does NOT live here.
 // Google only reads site-name markup from the home page of a site, and a global
@@ -51,12 +51,12 @@ export default defineConfig({
   vite: { build: { cssMinify: "esbuild" } },
   integrations: [
     starlight({
-      title: "EasyOffice",
+      title: "ConsorsOffice",
       description:
         "문서·시트·슬라이드·PDF·한글을 한 앱에서 여는 오프라인 올인원 오피스. macOS · Windows · Linux에서 실행하는 Rust 엔진 + Tauri v2 데스크톱 앱.",
       logo: {
         src: "./src/assets/logo.png",
-        alt: "EasyOffice",
+        alt: "ConsorsOffice",
         replacesTitle: false,
       },
       favicon: "/favicon.ico",

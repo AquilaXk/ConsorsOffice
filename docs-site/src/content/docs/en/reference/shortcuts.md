@@ -3,7 +3,7 @@ title: Keyboard shortcuts
 description: Keyboard shortcuts for the shell, document, sheet, slide, board and the Hangul editor.
 ---
 
-macOS uses ⌘ (Command) and Windows and Linux use Ctrl. The "Windows / Linux" column gives the Ctrl form of the same action. The source is the repository's [keyboard shortcuts](https://github.com/AquilaXk/easyoffice/blob/main/docs/keyboard-shortcuts.md) document (in Korean).
+macOS uses ⌘ (Command) and Windows and Linux use Ctrl. The "Windows / Linux" column gives the Ctrl form of the same action. The source is the repository's [keyboard shortcuts](https://github.com/AquilaXk/ConsorsOffice/blob/main/docs/keyboard-shortcuts.md) document (in Korean).
 
 ## Shell
 

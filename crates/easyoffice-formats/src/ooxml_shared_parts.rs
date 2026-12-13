@@ -31,7 +31,7 @@ pub(crate) fn core_properties_xml(title: &str) -> String {
             "<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" ",
             "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms=\"http://purl.org/dc/terms/\" ",
             "xmlns:dcmitype=\"http://purl.org/dc/dcmitype/\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">",
-            "<dc:title>{}</dc:title><dc:creator>EasyOffice</dc:creator>",
+            "<dc:title>{}</dc:title><dc:creator>ConsorsOffice</dc:creator>",
             "</cp:coreProperties>"
         ),
         XmlSanitizer::escape(title)
@@ -350,7 +350,7 @@ pub(crate) fn drawingml_theme_xml(name: &str) -> String {
         XmlSanitizer::escape(name)
     ));
     xml.push_str(concat!(
-        "<a:clrScheme name=\"EasyOffice\">",
+        "<a:clrScheme name=\"ConsorsOffice\">",
         "<a:dk1><a:sysClr val=\"windowText\" lastClr=\"000000\"/></a:dk1>",
         "<a:lt1><a:sysClr val=\"window\" lastClr=\"FFFFFF\"/></a:lt1>",
         "<a:dk2><a:srgbClr val=\"1C1F2E\"/></a:dk2>",
@@ -364,13 +364,13 @@ pub(crate) fn drawingml_theme_xml(name: &str) -> String {
         "<a:hlink><a:srgbClr val=\"2563EB\"/></a:hlink>",
         "<a:folHlink><a:srgbClr val=\"7C3AED\"/></a:folHlink>",
         "</a:clrScheme>",
-        "<a:fontScheme name=\"EasyOffice\">",
+        "<a:fontScheme name=\"ConsorsOffice\">",
         "<a:majorFont><a:latin typeface=\"맑은 고딕\"/><a:ea typeface=\"맑은 고딕\"/><a:cs typeface=\"\"/>",
         "<a:font script=\"Hang\" typeface=\"맑은 고딕\"/></a:majorFont>",
         "<a:minorFont><a:latin typeface=\"맑은 고딕\"/><a:ea typeface=\"맑은 고딕\"/><a:cs typeface=\"\"/>",
         "<a:font script=\"Hang\" typeface=\"맑은 고딕\"/></a:minorFont>",
         "</a:fontScheme>",
-        "<a:fmtScheme name=\"EasyOffice\"><a:fillStyleLst>"
+        "<a:fmtScheme name=\"ConsorsOffice\"><a:fillStyleLst>"
     ));
     let fill = solid_fill_style("phClr");
     for _ in 0..3 {

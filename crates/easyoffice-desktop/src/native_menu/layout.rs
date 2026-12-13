@@ -570,7 +570,7 @@ pub const THEME_IDS: [&str; 3] = ["view:theme-system", "view:theme-light", "view
 const S: &str = SEPARATOR;
 
 const APP: MenuSpec = menu(
-    "EasyOffice",
+    "ConsorsOffice",
     &[
         "app:about",
         S,

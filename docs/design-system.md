@@ -1,6 +1,6 @@
-# EasyOffice UI 디자인 기준 (PD-098)
+# ConsorsOffice UI 디자인 기준 (PD-098)
 
-EasyOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창은 참조 앱이 쓰는 rhwp-studio 크롬을 기준으로 하며, 이 문서는 그 기준을 코드에서 지키는 규칙만 적습니다. 결정과 단계별 상태는 `docs/policy-decisions.md`의 PD-098입니다. Signature Lavender 팔레트와 Swift 시절의 설명은 폐기했습니다(Git 이력에 남아 있습니다).
+ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창은 참조 앱이 쓰는 rhwp-studio 크롬을 기준으로 하며, 이 문서는 그 기준을 코드에서 지키는 규칙만 적습니다. 결정과 단계별 상태는 `docs/policy-decisions.md`의 PD-098입니다. Signature Lavender 팔레트와 Swift 시절의 설명은 폐기했습니다(Git 이력에 남아 있습니다).
 
 ## 1. 토큰
 
@@ -44,7 +44,7 @@ EasyOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창은 �
 
 ## 4-2. 대화상자 부품 키트 (PD-375, PD-477)
 
-대화상자는 아래 클래스만 쓰고, 크기는 `tokens.css`의 토큰으로만 적습니다. 구조와 색은 참조 앱의 `dialogs.css`(표의 줄 번호)를 따르고, 크기(높이·글자·안쪽 여백·간격·모서리·테두리 두께)는 EasyOffice 콤팩트 데스크톱 컨트롤 규격(4-3, PD-378, PD-477)을 따릅니다. 키트에 없는 컨트롤 클래스(콤보·스핀·목록·탭·단추·색 선택 같은 새 부품)는 이 표에 PD 번호와 함께 한 줄을 먼저 올린 뒤에 씁니다. `scripts/test-design-guard.mjs`가 index.html의 `<dialog>`에서, `scripts/webkit-dom/dialogs.mjs`가 열린 대화상자(스크립트가 만든 요소 포함)에서 이를 확인합니다. 키트 전에 만든 클래스와 리터럴 px는 `scripts/design-guard-known.mjs`에 있고 그 목록은 줄이기만 합니다.
+대화상자는 아래 클래스만 쓰고, 크기는 `tokens.css`의 토큰으로만 적습니다. 구조와 색은 참조 앱의 `dialogs.css`(표의 줄 번호)를 따르고, 크기(높이·글자·안쪽 여백·간격·모서리·테두리 두께)는 ConsorsOffice 콤팩트 데스크톱 컨트롤 규격(4-3, PD-378, PD-477)을 따릅니다. 키트에 없는 컨트롤 클래스(콤보·스핀·목록·탭·단추·색 선택 같은 새 부품)는 이 표에 PD 번호와 함께 한 줄을 먼저 올린 뒤에 씁니다. `scripts/test-design-guard.mjs`가 index.html의 `<dialog>`에서, `scripts/webkit-dom/dialogs.mjs`가 열린 대화상자(스크립트가 만든 요소 포함)에서 이를 확인합니다. 키트 전에 만든 클래스와 리터럴 px는 `scripts/design-guard-known.mjs`에 있고 그 목록은 줄이기만 합니다.
 
 | 클래스 | 부품 | 크기 (토큰) | 참조 앱 | 콤팩트 규격 | PD |
 | --- | --- | --- | --- | --- | --- |
@@ -71,9 +71,9 @@ EasyOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창은 �
 
 한 줄(`.dialog-row`, `.dialog-footer`, `.dialog-btn-group`) 안의 컨트롤은 높이와 위쪽 위치가 같고, 높이는 `--control-height-*`(24px 하나), 글자 크기는 `--control-font-size*`(12px 하나)입니다(라벨은 제외). 열린 대화상자의 어떤 상자도 내용이 넘쳐 잘리지 않습니다.
 
-## 4-3. 컨트롤 크기표: EasyOffice 콤팩트 데스크톱 규격 (PD-378, PD-477)
+## 4-3. 컨트롤 크기표: ConsorsOffice 콤팩트 데스크톱 규격 (PD-378, PD-477)
 
-대화상자·스타일 바·도구줄의 모든 컨트롤은 높이 24px, 글자 12px, 테두리 1px, 모서리 2px를 기준으로 한 EasyOffice 자체 콤팩트 데스크톱 크기표(`tokens.css`)를 따릅니다. 색은 앱 토큰 그대로(가족 룩)를 유지하고, 아래 "측정" 열은 열린 화면을 WebKit에서 2x로 잰 값입니다.
+대화상자·스타일 바·도구줄의 모든 컨트롤은 높이 24px, 글자 12px, 테두리 1px, 모서리 2px를 기준으로 한 ConsorsOffice 자체 콤팩트 데스크톱 크기표(`tokens.css`)를 따릅니다. 색은 앱 토큰 그대로(가족 룩)를 유지하고, 아래 "측정" 열은 열린 화면을 WebKit에서 2x로 잰 값입니다.
 
 | 요소 | 토큰 | 기준값 | 산출·규칙 | 측정 |
 | --- | --- | --- | --- | --- |

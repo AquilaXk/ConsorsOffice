@@ -103,7 +103,7 @@ fn second_instance_args_are_routed_to_the_open_queue() {
     fs::write(&b, b"x").unwrap();
     fs::write(&exe, b"x").unwrap();
     let argv = vec![
-        "C:\\Program Files\\EasyOffice\\EasyOffice.exe".to_string(),
+        "C:\\Program Files\\ConsorsOffice\\ConsorsOffice.exe".to_string(),
         "--flag".to_string(),
         a.display().to_string(),
         dir.join("missing.docx").display().to_string(),

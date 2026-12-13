@@ -2,8 +2,8 @@
 /**
  * Build-time internal link check for the docs site.
  *
- * The site is served under the GitHub Pages project prefix (`/easyoffice`), so every generated
- * internal href and src must include `/easyoffice` (or be a valid relative path), resolve to a
+ * The site is served under the GitHub Pages project prefix (`/ConsorsOffice`), so every generated
+ * internal href and src must include `/ConsorsOffice` (or be a valid relative path), resolve to a
  * generated file, and match an id on the target page when a fragment is present.
  *
  * It runs wherever the site is built, including the Deploy Docs build before publishing.
@@ -17,10 +17,10 @@ import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const SITE_ORIGIN = "https://aquilaxk.github.io";
-export const SITE_BASE = "/easyoffice";
+export const SITE_BASE = "/ConsorsOffice";
 const CANONICAL_HOST = "aquilaxk.github.io";
 const UNCHECKED_PREFIXES = ["/_astro/", "/pagefind/"];
-// Starlight builds one root 404.html, but its language picker there links /easyoffice/<locale>/404/,
+// Starlight builds one root 404.html, but its language picker there links /ConsorsOffice/<locale>/404/,
 // which it never builds. Only those links, and only on that page, are exempt; its other links are checked.
 const GENERATED_NOT_FOUND_PAGE = "/404.html";
 const LOCALE_NOT_FOUND_PATH = /^\/[a-z]{2}(?:-[a-z]{2})?\/404\/?$/;
@@ -179,7 +179,7 @@ function listFiles(dir) {
 /** @returns {import("astro").AstroIntegration} */
 export default function internalLinks() {
   return {
-    name: "easyoffice-internal-links",
+    name: "consorsoffice-internal-links",
     hooks: {
       "astro:build:done": ({ dir, logger }) => {
         const root = fileURLToPath(dir);

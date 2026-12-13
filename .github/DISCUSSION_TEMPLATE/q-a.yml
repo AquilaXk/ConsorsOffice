@@ -2,9 +2,9 @@ body:
   - type: markdown
     attributes:
       value: |
-        질문과 사용법은 여기에 올려 주세요. 버그는 [이슈 양식](https://github.com/AquilaXk/easyoffice/issues/new/choose)의 버그 신고로, 기능 요청은 같은 양식의 기능 요청으로 올려 주세요. 보안 문제는 공개로 올리지 말고 [SECURITY.md](https://github.com/AquilaXk/easyoffice/blob/main/SECURITY.md)의 비공개 신고를 이용해 주세요.
+        질문과 사용법은 여기에 올려 주세요. 버그는 [이슈 양식](https://github.com/AquilaXk/ConsorsOffice/issues/new/choose)의 버그 신고로, 기능 요청은 같은 양식의 기능 요청으로 올려 주세요. 보안 문제는 공개로 올리지 말고 [SECURITY.md](https://github.com/AquilaXk/ConsorsOffice/blob/main/SECURITY.md)의 비공개 신고를 이용해 주세요.
 
-        Ask questions and usage help here. Report bugs and request features with the [issue forms](https://github.com/AquilaXk/easyoffice/issues/new/choose). Do not post security problems publicly; use the private report described in [SECURITY.md](https://github.com/AquilaXk/easyoffice/blob/main/SECURITY.md).
+        Ask questions and usage help here. Report bugs and request features with the [issue forms](https://github.com/AquilaXk/ConsorsOffice/issues/new/choose). Do not post security problems publicly; use the private report described in [SECURITY.md](https://github.com/AquilaXk/ConsorsOffice/blob/main/SECURITY.md).
 
   - type: dropdown
     id: module

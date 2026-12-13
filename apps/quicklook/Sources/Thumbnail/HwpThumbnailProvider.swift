@@ -13,7 +13,7 @@ import UniformTypeIdentifiers
 
 final class HwpThumbnailProvider: QLThumbnailProvider {
     private static let logger = Logger(
-        subsystem: Bundle.main.bundleIdentifier ?? "com.aquilaxk.easyoffice.quicklook.thumbnail",
+        subsystem: Bundle.main.bundleIdentifier ?? "com.aquilaxk.consorsoffice.quicklook.thumbnail",
         category: "ThumbnailProvider"
     )
 

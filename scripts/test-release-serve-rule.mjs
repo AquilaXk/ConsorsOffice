@@ -4,7 +4,7 @@ import { findServeReleaseViolations } from "./release-serve-rule.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
 test("flags a published cli-serve archive", () => {
-  const yml = 'ARCHIVE="EasyOffice-${VERSION}-windows-x64-cli-serve-preview.zip"';
+  const yml = 'ARCHIVE="ConsorsOffice-${VERSION}-windows-x64-cli-serve-preview.zip"';
   assert.ok(findServeReleaseViolations(yml).length >= 1);
 });
 
@@ -18,7 +18,7 @@ test("ignores comment lines", () => {
 });
 
 test("accepts installer-only assets", () => {
-  const yml = '"release-assets/EasyOffice-${VERSION}-windows-x64-setup.exe"\n"release-assets/SHA256SUMS-windows-x64.txt"';
+  const yml = '"release-assets/ConsorsOffice-${VERSION}-windows-x64-setup.exe"\n"release-assets/SHA256SUMS-windows-x64.txt"';
   assert.deepEqual(findServeReleaseViolations(yml), []);
 });
 

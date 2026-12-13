@@ -66,9 +66,9 @@ test("a missing or mismatched UTI declaration is reported", () => {
   conf.bundle.fileAssociations = conf.bundle.fileAssociations.filter((a) => a.name !== REQUIRED_UTIS.get("hwpx").externalName);
   hwpx.exportedType.conformsTo = ["public.data"];
   const problems = checkDesktopBundleConfig(conf).join("\n");
-  assert.match(problems, /'\.hwp' must list contentTypes 'com\.aquilaxk\.easyoffice\.hwp'/);
+  assert.match(problems, /'\.hwp' must list contentTypes 'com\.aquilaxk\.consorsoffice\.hwp'/);
   assert.match(problems, new RegExp(`'${REQUIRED_UTIS.get("hwpx").externalName}' must list only contentTypes`));
-  assert.match(problems, /'com\.aquilaxk\.easyoffice\.hwpx' must conform to public\.data, public\.zip-archive/);
+  assert.match(problems, /'com\.aquilaxk\.consorsoffice\.hwpx' must conform to public\.data, public\.zip-archive/);
   delete hwp.exportedType;
   assert.match(checkDesktopBundleConfig(conf).join("\n"), /'\.hwp' must export the type/);
 });
@@ -109,7 +109,7 @@ test("Linux packages must declare the WebKitGTK runtime libraries and the bundle
   assert.match(problems, /bundle\.linux\.deb\.depends must list 'libwebkit2gtk-4\.1-0'/);
   assert.match(problems, /bundle\.linux\.rpm\.depends must list 'libxdo\.so\.3\(\)\(64bit\)'/);
   assert.match(problems, /targets must include 'appimage'/);
-  assert.match(problems, /bundle\.linux\.deb\.desktopTemplate must be '\.\/linux\/easyoffice\.desktop'/);
+  assert.match(problems, /bundle\.linux\.deb\.desktopTemplate must be '\.\/linux\/consorsoffice\.desktop'/);
   assert.match(problems, /bundle\.linux\.rpm\.desktopTemplate must be/);
   assert.equal(load().bundle.linux.rpm.desktopTemplate, LINUX_DESKTOP_TEMPLATE);
 });

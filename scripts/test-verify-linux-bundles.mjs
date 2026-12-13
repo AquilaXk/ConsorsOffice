@@ -21,9 +21,9 @@ const mimeLine = [...REQUIRED_MIME_TYPES.values()].join(";") + ";";
 const desktop = (overrides = {}) => {
   const entry = {
     Type: "Application",
-    Name: "EasyOffice",
-    Exec: "EasyOffice %U",
-    Icon: "EasyOffice",
+    Name: "ConsorsOffice",
+    Exec: "ConsorsOffice %U",
+    Icon: "ConsorsOffice",
     Categories: "Office;",
     MimeType: mimeLine,
     ...overrides,
@@ -34,19 +34,19 @@ const desktop = (overrides = {}) => {
 const control = `Package: easyoffice
 Version: 0.1.0
 Architecture: amd64
-Maintainer: EasyOffice
+Maintainer: ConsorsOffice
 Installed-Size: 61000
 Depends: ${LINUX_DEB_DEPENDS.join(", ")}
 Recommends: xdg-utils
-Description: EasyOffice offline office workspace
- EasyOffice is an offline desktop office workspace
+Description: ConsorsOffice offline office workspace
+ ConsorsOffice is an offline desktop office workspace
  for documents, HWP, spreadsheets, slides, and PDF.
 `;
 
 test("a package control file is parsed with its continuation lines", () => {
   const fields = parseControl(control);
   assert.equal(fields.get("Architecture"), "amd64");
-  assert.match(fields.get("Description"), /offline office workspace\nEasyOffice is an offline/);
+  assert.match(fields.get("Description"), /offline office workspace\nConsorsOffice is an offline/);
 });
 
 test("a deb with the right architecture and runtime dependencies passes", () => {
@@ -63,19 +63,19 @@ test("a deb with another architecture, or missing or version-qualified dependenc
 
 test("the desktop entry must carry the category, the file field code and every MIME type", () => {
   assert.deepEqual(checkDesktopEntry(desktop()), []);
-  const problems = checkDesktopEntry(desktop({ Categories: "Utility;", Exec: "EasyOffice", MimeType: "application/pdf;" })).join("\n");
+  const problems = checkDesktopEntry(desktop({ Categories: "Utility;", Exec: "ConsorsOffice", MimeType: "application/pdf;" })).join("\n");
   assert.match(problems, /Categories must include Office/);
   assert.match(problems, /Exec must pass the opened files/);
   assert.match(problems, /MimeType must list application\/x-hwp/);
   assert.doesNotMatch(problems, /MimeType must list application\/pdf/);
-  assert.match(checkDesktopEntry("Name=EasyOffice\n").join("\n"), /\[Desktop Entry\]/);
+  assert.match(checkDesktopEntry("Name=ConsorsOffice\n").join("\n"), /\[Desktop Entry\]/);
 });
 
 test("the payload must hold the binary, a desktop file, the third-party notices and the PDF export font's license", () => {
-  const fonts = PDF_FONT_FILES.map((font) => `./usr/lib/EasyOffice/${font}`);
-  const good = ["./usr/bin/EasyOffice", "./usr/lib/EasyOffice/THIRD_PARTY_NOTICES.md", "./usr/share/applications/EasyOffice.desktop", ...fonts];
+  const fonts = PDF_FONT_FILES.map((font) => `./usr/lib/ConsorsOffice/${font}`);
+  const good = ["./usr/bin/ConsorsOffice", "./usr/lib/ConsorsOffice/THIRD_PARTY_NOTICES.md", "./usr/share/applications/ConsorsOffice.desktop", ...fonts];
   assert.deepEqual(checkPayload(good), []);
-  const problems = checkPayload(["./usr/bin/EasyOffice"]).join("\n");
+  const problems = checkPayload(["./usr/bin/ConsorsOffice"]).join("\n");
   assert.match(problems, /THIRD_PARTY_NOTICES\.md/);
   assert.match(problems, /\.desktop/);
   assert.match(problems, /pdf-fonts\/NotoSansKR-OFL\.txt/);
@@ -101,15 +101,15 @@ const render = (text) =>
     .split("\n")
     .filter((line) => !/^\{\{[#/]/.test(line))
     .join("\n")
-    .replaceAll("{{name}}", "EasyOffice")
-    .replaceAll("{{comment}}", "EasyOffice offline office workspace")
-    .replaceAll("{{exec}}", "EasyOffice")
-    .replaceAll("{{icon}}", "EasyOffice");
+    .replaceAll("{{name}}", "ConsorsOffice")
+    .replaceAll("{{comment}}", "ConsorsOffice offline office workspace")
+    .replaceAll("{{exec}}", "ConsorsOffice")
+    .replaceAll("{{icon}}", "ConsorsOffice");
 
 test("the desktop entry template renders an entry the package check accepts", () => {
   const rendered = render(template);
   assert.deepEqual(checkDesktopEntry(rendered), []);
-  assert.match(rendered, /^Exec=EasyOffice %F$/m);
+  assert.match(rendered, /^Exec=ConsorsOffice %F$/m);
   assert.match(rendered, /^Categories=Office;$/m);
 });
 
@@ -128,13 +128,13 @@ test("the deb, rpm and AppImage bundles all take the template (the AppImage reus
 
 const sha256 = (text) => crypto.createHash("sha256").update(text).digest("hex");
 const dump = (digest) =>
-  `/usr/bin/EasyOffice 100 1700000000 ${"0".repeat(64)} 0100755 root root 0 0 0 X\n` +
-  `/usr/share/applications/EasyOffice.desktop 300 1700000000 ${digest} 0100644 root root 0 0 0 X\n` +
+  `/usr/bin/ConsorsOffice 100 1700000000 ${"0".repeat(64)} 0100755 root root 0 0 0 X\n` +
+  `/usr/share/applications/ConsorsOffice.desktop 300 1700000000 ${digest} 0100644 root root 0 0 0 X\n` +
   "/usr/share 0 1700000000 0000000000000000000000000000000000000000000000000000000000000000 040755 root root 0 0 0 X\n";
 
 test("rpm --dump lines give the path and the file digest", () => {
   const entries = parseRpmDump(dump("ab".repeat(32)));
-  assert.deepEqual(entries.map((e) => e.path), ["/usr/bin/EasyOffice", "/usr/share/applications/EasyOffice.desktop", "/usr/share"]);
+  assert.deepEqual(entries.map((e) => e.path), ["/usr/bin/ConsorsOffice", "/usr/share/applications/ConsorsOffice.desktop", "/usr/share"]);
   assert.equal(entries[1].digest, "ab".repeat(32));
 });
 
@@ -144,14 +144,14 @@ test("the rpm .desktop file must hash like the checked deb one", () => {
   assert.match(checkRpmDesktopMatchesDeb(parseRpmDump(dump(sha256("other"))), text).join("\n"), /differs from the deb's \.desktop/);
   assert.match(checkRpmDesktopMatchesDeb(parseRpmDump(dump("abc123")), text).join("\n"), /not SHA-256/);
   assert.match(checkRpmDesktopMatchesDeb(parseRpmDump(dump(sha256(text))), undefined).join("\n"), /no checked deb/);
-  assert.deepEqual(checkRpmDesktopMatchesDeb(parseRpmDump("/usr/bin/EasyOffice 1 1 aa 0100755 root root 0 0 0 X\n"), text), []);
+  assert.deepEqual(checkRpmDesktopMatchesDeb(parseRpmDump("/usr/bin/ConsorsOffice 1 1 aa 0100755 root root 0 0 0 X\n"), text), []);
 });
 
 test("a release package needs a non-empty signature file next to it", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "signed-bundle-"));
-  const deb = path.join(dir, "EasyOffice_0.1.0_amd64.deb");
+  const deb = path.join(dir, "ConsorsOffice_0.1.0_amd64.deb");
   fs.writeFileSync(deb, "deb");
-  assert.match(signatureProblems(deb).join("\n"), /EasyOffice_0\.1\.0_amd64\.deb\.sig is missing or empty/);
+  assert.match(signatureProblems(deb).join("\n"), /ConsorsOffice_0\.1\.0_amd64\.deb\.sig is missing or empty/);
   fs.writeFileSync(`${deb}.sig`, "");
   assert.equal(signatureProblems(deb).length, 1, "an empty signature does not count");
   fs.writeFileSync(`${deb}.sig`, "c2ln");

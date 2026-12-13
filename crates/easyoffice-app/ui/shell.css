@@ -81,18 +81,24 @@
 .statusbar-reading[hidden] { display: none; }
 .status-reading-menu:not([hidden]) { display: block; position: fixed; top: auto; left: auto; right: 10px; bottom: 26px; z-index: 1001; min-width: 120px; }
 .statusbar-sheet-mode { flex-shrink: 0; font-weight: 600; color: var(--ui-text); }
-.app-shell[data-module="SHEET"] .statusbar-diag-group { flex: 1 1 auto; justify-content: flex-end; }
-.app-shell[data-module="SHEET"] #status-sheet-mode { margin-right: auto; }
-/* Module-specific status bar view switchers: spreadsheet (기본·페이지 레이아웃·페이지 나누기 미리 보기), word processor (읽기 모드·인쇄 모양), presentation (기본·읽기용 보기·슬라이드 쇼 + 현재 창 맞춤). */
+.app-shell[data-module="SHEET"] .statusbar-diag-group { flex: 1 1 auto; justify-content: flex-start; }
+.app-shell[data-module="SHEET"] #status-command-feedback { text-align: left; }
+.app-shell[data-module="SHEET"] #status-sheet-agg { margin-left: auto; }
+/* Module-specific status bar view switchers: spreadsheet (기본·페이지 레이아웃·페이지 나누기 미리 보기), word processor (읽기 모드·인쇄 모양), presentation (기본·읽기용 보기·슬라이드 쇼 + 우측 현재 창에 슬라이드 맞춤). */
 .statusbar-view-group { display: none; align-items: center; gap: var(--space-1); }
 .app-shell[data-module="SHEET"] .statusbar-sheet-views { display: inline-flex; }
 .app-shell[data-module="DOC"]:not([data-doc-flavor="pages"]) .statusbar-doc-views { display: inline-flex; }
 .app-shell[data-module="SLIDE"] .statusbar-slide-views { display: inline-flex; }
+.app-shell:not([data-module="SLIDE"]) .statusbar-slide-fit-btn,
 .app-shell[data-module="SHEET"] #btn-zoom-fit-width,
 .app-shell[data-module="SHEET"] #btn-zoom-fit-page,
 .app-shell[data-module="DOC"] #btn-zoom-fit-width,
 .app-shell[data-module="DOC"] #btn-zoom-fit-page,
 .app-shell[data-module="SLIDE"] #btn-zoom-fit-width,
+.app-shell[data-module="SLIDE"] #btn-zoom-fit-page,
+.app-shell[data-module="BASE"] #btn-zoom-fit-width,
+.app-shell[data-module="BASE"] #btn-zoom-fit-page,
+.app-shell[data-module="BASE"] .statusbar-view-sep,
 .app-shell[data-module="DOC"][data-doc-flavor="pages"] .statusbar-view-sep { display: none; }
 .statusbar-view-sep { margin: 0 var(--space-2); }
 /* The zoom buttons are the reference status bar's icon button (`status-bar.css` .stb-icon-btn: 24x24, no radius, a transparent 1px border; hover: the hover fill and the strong border; 18px icon). */
@@ -101,7 +107,8 @@
 .statusbar-zoom-btn[aria-pressed="true"] { background: var(--ui-selected); color: var(--accent-ink); border-color: var(--ui-border-strong); }
 :root[data-theme-effective="dark"] .statusbar-zoom-btn[aria-pressed="true"] { color: var(--ui-text); }
 .statusbar-zoom-btn .eo-icon { width: 18px; height: 18px; stroke-width: 1.5; }
-.statusbar-view-btn .eo-icon { width: var(--space-8); height: var(--space-8); stroke-width: 1.5; }
+.statusbar-view-btn .eo-icon,
+.statusbar-slide-fit-btn .eo-icon { width: var(--space-8); height: var(--space-8); stroke-width: 1.5; }
 #status-studio-pos, #status-zoom-label { cursor: pointer; border-radius: var(--radius-xs); padding: 1px 6px; }
 #status-studio-pos:hover, #status-zoom-label:hover { background: var(--ui-hover); color: var(--color-text); }
 #status-zoom-label { min-width: 38px; text-align: center; font-variant-numeric: tabular-nums; }

@@ -609,7 +609,9 @@ test("reference app CSS parity (disabled menu shortcuts/arrows, style-bar sep, z
   const sepRule = cssRule("#doc-style-bar .eo-style-sep", TOOLBAR_CSS);
   assert.ok(hasDecl(sepRule, "width", "1px") && hasDecl(sepRule, "height", "20px") && hasDecl(sepRule, "background", "var(--ui-border)"));
   const sliderRule = cssRule(".statusbar-zoom-slider", TOOLBAR_CSS);
-  assert.ok(hasDecl(sliderRule, "width", "88px") && hasDecl(sliderRule, "height", "2px") && hasDecl(sliderRule, "background", "var(--ui-border-strong)"));
+  assert.ok(hasDecl(sliderRule, "width", "88px") && hasDecl(sliderRule, "height", "20px") && hasDecl(sliderRule, "background", "transparent"));
+  const trackRule = cssRule(".statusbar-zoom-slider::-webkit-slider-runnable-track", TOOLBAR_CSS);
+  assert.ok(hasDecl(trackRule, "height", "2px") && hasDecl(trackRule, "background", "var(--ui-border-strong)"));
   const thumbRule = cssRule(".statusbar-zoom-slider::-webkit-slider-thumb", TOOLBAR_CSS);
   assert.ok(hasDecl(thumbRule, "width", "12px") && hasDecl(thumbRule, "height", "12px") && hasDecl(thumbRule, "border-radius", "var(--radius-pill)"));
   const cpShortcutRule = cssRule(".cp-item-shortcut", TOOLBAR_CSS);
@@ -873,13 +875,16 @@ test("status bar view switchers (SHEET/DOC/SLIDE) and module-aligned 100% zoom s
   const { document, userClick } = await createWorkspaceHarness({ search: "?module=SHEET&win=w-statusbar-views" });
   await flushAsyncTurns(6);
 
-  // 1. Zoom slider carries styled class and aligns neutral 100% mark to SHEET range (10..400 => 90/390 = 0.2308)
+  // 1. Zoom slider carries styled class, full 20px hit box + runnable track, and aligns neutral 100% mark to SHEET range (10..400 => 90/390 = 0.2308)
   const slider = document.getElementById("status-zoom-slider");
   assert.equal(slider.classList.contains("statusbar-zoom-slider"), true, "zoom slider receives custom hairline styling");
   assert.equal(slider.parentElement.dataset.zoomNeutral, "1");
   assert.equal(slider.parentElement.style.getPropertyValue("--stb-zoom-neutral-ratio"), "0.2308");
+  const sliderRule = cssRule(".statusbar-zoom-slider", TOOLBAR_CSS);
+  assert.ok(hasDecl(sliderRule, "height", "20px"), "zoom slider keeps full 20px rhwp-studio hit/focus box");
+  assert.match(TOOLBAR_CSS, /\.statusbar-zoom-slider::-webkit-slider-runnable-track\s*\{[^}]*height:\s*2px/);
 
-  // 2. SHEET status bar view buttons toggle normal / pageLayout / pageBreakPreview and sync aria-pressed + menu items
+  // 2. SHEET status bar view buttons are idempotent view switchers and sync aria-pressed + menu items
   const btnNormal = document.getElementById("btn-sheet-view-normal");
   const btnLayout = document.getElementById("btn-sheet-view-page-layout");
   const btnBreak = document.getElementById("btn-sheet-view-page-break");
@@ -893,6 +898,11 @@ test("status bar view switchers (SHEET/DOC/SLIDE) and module-aligned 100% zoom s
   assert.equal(btnNormal.getAttribute("aria-pressed"), "false");
   assert.equal(document.getElementById("pane-sheet").dataset.pageLayout, "on");
 
+  // Clicking the already-active status bar view button keeps it active (official spreadsheet behavior)
+  userClick(btnLayout);
+  assert.equal(btnLayout.getAttribute("aria-pressed"), "true");
+  assert.equal(document.getElementById("pane-sheet").dataset.pageLayout, "on");
+
   userClick(btnBreak);
   assert.equal(btnBreak.getAttribute("aria-pressed"), "true");
   assert.equal(btnLayout.getAttribute("aria-pressed"), "false");
@@ -901,6 +911,10 @@ test("status bar view switchers (SHEET/DOC/SLIDE) and module-aligned 100% zoom s
   userClick(btnNormal);
   assert.equal(btnNormal.getAttribute("aria-pressed"), "true");
   assert.equal(btnBreak.getAttribute("aria-pressed"), "false");
+
+  // SHEET keeps feedback left-aligned and pushes selection summary right before view buttons
+  const diagKids = [...document.querySelector(".statusbar-diag-group").children].map((el) => el.id);
+  assert.ok(diagKids.indexOf("status-command-feedback") < diagKids.indexOf("status-sheet-agg"));
 
   // 3. DOC module aligns neutral mark to 50..200 (0.3333) and toggles reading/print view buttons
   document.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
@@ -917,10 +931,16 @@ test("status bar view switchers (SHEET/DOC/SLIDE) and module-aligned 100% zoom s
   assert.equal(btnDocPrint.getAttribute("aria-pressed"), "true");
   assert.equal(btnDocRead.getAttribute("aria-pressed"), "false");
 
-  // 4. SLIDE module sets official fit-slide label and toggles reading view status button
+  // 4. SLIDE places official fit-slide-to-window button after zoom % (matching visual & Tab order) and toggles reading view
   document.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("SLIDE");
   await flushAsyncTurns(4);
-  assert.equal(document.getElementById("btn-zoom-fit-page").getAttribute("title"), "현재 창에 슬라이드 맞춤");
+  const fitSlideBtn = document.getElementById("btn-slide-fit-window");
+  assert.ok(fitSlideBtn && fitSlideBtn.querySelector("svg"), "SLIDE fit-to-window button exists with icon");
+  assert.equal(fitSlideBtn.getAttribute("title"), "현재 창에 슬라이드 맞춤");
+  const zoomGroupKids = [...document.querySelector(".statusbar-zoom-group").children].map((el) => el.id);
+  assert.ok(zoomGroupKids.indexOf("status-zoom-label") < zoomGroupKids.indexOf("btn-slide-fit-window"));
+  assert.equal(document.getElementById("btn-slide-view-show").hasAttribute("aria-pressed"), false, "slide show launch button omits stale aria-pressed");
+  assert.match(SHELL_CSS, /\.app-shell:not\(\[data-module="SLIDE"\]\)\s+\.statusbar-slide-fit-btn/, "fit-slide button is hidden via higher-specificity rule outside SLIDE");
   const btnSlideNormal = document.getElementById("btn-slide-view-normal");
   const btnSlideRead = document.getElementById("btn-slide-view-reading");
   assert.equal(btnSlideNormal.getAttribute("aria-pressed"), "true");

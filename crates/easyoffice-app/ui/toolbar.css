@@ -768,19 +768,26 @@ input.sb-ls-select {
   cursor: not-allowed;
 }
 
+/* Adapted from rhwp-studio `src/styles/status-bar.css` 152-213 (MIT, see THIRD_PARTY_NOTICES.md):
+   full 20px hit/focus box over a centered 2px runnable track and 12px circular thumb. */
 .statusbar-zoom-slider {
   -webkit-appearance: none;
   appearance: none;
   position: relative;
   z-index: 2;
   width: 88px;
-  height: 2px;
+  height: 20px;
   margin: 0;
   padding: 0;
-  background: var(--ui-border-strong);
-  border-radius: 1px;
+  background: transparent;
   outline: none;
   cursor: pointer;
+}
+
+.statusbar-zoom-slider::-webkit-slider-runnable-track {
+  height: 2px;
+  border-radius: 1px;
+  background: var(--ui-border-strong);
 }
 
 .statusbar-zoom-slider::-webkit-slider-thumb {
@@ -788,10 +795,11 @@ input.sb-ls-select {
   appearance: none;
   width: 12px;
   height: 12px;
+  margin-top: -5px;
   box-sizing: border-box;
   border-radius: var(--radius-pill);
-  background: var(--ui-bg-light);
-  border: 1.5px solid var(--ui-text-secondary);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-text-secondary);
   box-shadow: var(--shadow-xs);
 }
 
@@ -800,13 +808,19 @@ input.sb-ls-select {
   background: var(--ui-surface);
 }
 
+.statusbar-zoom-slider::-moz-range-track {
+  height: 2px;
+  border-radius: 1px;
+  background: var(--ui-border-strong);
+}
+
 .statusbar-zoom-slider::-moz-range-thumb {
   width: 12px;
   height: 12px;
   box-sizing: border-box;
   border-radius: var(--radius-pill);
-  background: var(--ui-bg-light);
-  border: 1.5px solid var(--ui-text-secondary);
+  background: var(--color-surface-raised);
+  border: 1px solid var(--color-text-secondary);
   box-shadow: var(--shadow-xs);
 }
 

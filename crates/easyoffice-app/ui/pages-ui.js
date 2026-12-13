@@ -291,7 +291,7 @@
         el.setAttribute("title", title);
         el.setAttribute("aria-label", title);
       }
-      syncWordTerms(mod === "DOC" && !isPages, hwp, isPages, mod === "SLIDE");
+      syncWordTerms(mod === "DOC" && !isPages, hwp, isPages);
     }
 
     function syncPagesDialogTerms(isPages, hwp = false) {
@@ -315,7 +315,7 @@
 
     // Word terms of the style bar, the zoom buttons and the header/footer tools (DOC only); the other products keep the base words.
     // The Pages window takes the reference app's words for the colors, the highlight, the size and the page number fields.
-    function syncWordTerms(word, hwp, pages = false, slide = false) {
+    function syncWordTerms(word, hwp, pages = false) {
       const colorWord = word ? "글꼴 색" : pages ? "텍스트 색상" : "글자 색";
       const highlightWord = word ? "텍스트 강조 색" : pages ? "하이라이트" : "형광펜";
       const sizeWord = hwp || word ? "글꼴 크기" : pages ? "서체 크기" : "글자 크기";
@@ -330,7 +330,7 @@
         ["#btn-size-up", `${sizeWord} 크게`],
         ["#btn-size-down", `${sizeWord} 작게`],
         ["#btn-zoom-fit-width", word ? "페이지 너비" : pages ? "페이지 너비에 맞추기" : "폭 맞춤"],
-        ["#btn-zoom-fit-page", word ? "한 페이지" : pages ? "페이지 맞추기" : slide ? "현재 창에 슬라이드 맞춤" : "쪽 맞춤"],
+        ["#btn-zoom-fit-page", word ? "한 페이지" : pages ? "페이지 맞추기" : "쪽 맞춤"],
         // The Pages window gives ⇧⌘K to 주석 추가 (PD-400), so the copilot is the toolbar button only.
         ["#btn-copilot-toggle", "코파일럿", pages ? "코파일럿" : "코파일럿 (Ctrl+Shift+K)"],
         ['[data-hf-action="page-number"]', word || pages ? "페이지 번호 삽입" : "쪽 번호 삽입"],

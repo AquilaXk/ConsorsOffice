@@ -69,9 +69,12 @@ test("every media file the README, landing page, or docs clips name exists", () 
   const galleryBlock = landing.match(/const gallery = \[([\s\S]*?)\];/)?.[1] || "";
   const demoIds = new Set([...demosBlock.matchAll(/id:\s*'([a-z0-9-]+)'/g)].map((match) => match[1]));
   const galleryIds = new Set([...galleryBlock.matchAll(/id:\s*'([a-z0-9-]+)'/g)].map((match) => match[1]));
-  for (const id of ["copilot", "copilot-doc", "copilot-hwp", "copilot-slide"]) {
+  const allCopilotClipIds = ["copilot", "copilot-doc", "copilot-hwp", "copilot-slide", "copilot-base", "copilot-board", "copilot-pdf"];
+  for (const id of allCopilotClipIds) {
     assert.ok(demoIds.has(id), `the landing page demos include ${id}`);
   }
+  const nonFeaturedDemoCount = [...demosBlock.matchAll(/id:\s*'([a-z0-9-]+)'/g)].length - [...demosBlock.matchAll(/featured:\s*true/g)].length;
+  assert.equal(nonFeaturedDemoCount % 2, 0, "the 2-column landing demos grid has an even number of non-featured tiles");
   for (const id of demoIds) {
     for (const stem of [id, `${id}-dark`]) {
       for (const ext of ["mp4", "webm", "webp"]) {
@@ -87,7 +90,6 @@ test("every media file the README, landing page, or docs clips name exists", () 
   }
   const mdxPages = walk(path.join(ROOT, "docs-site/src/content/docs")).filter((file) => file.endsWith(".mdx"));
   const clipIds = new Set(mdxPages.flatMap((file) => [...fs.readFileSync(file, "utf8").matchAll(/<Clip\b[^>]*\bid="([a-z0-9-]+)"/g)].map((match) => match[1])));
-  const allCopilotClipIds = ["copilot", "copilot-doc", "copilot-hwp", "copilot-slide", "copilot-base", "copilot-board", "copilot-pdf"];
   for (const id of allCopilotClipIds) {
     assert.ok(clipIds.has(id), `the copilot docs pages embed ${id}`);
   }

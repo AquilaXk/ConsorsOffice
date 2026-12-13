@@ -196,14 +196,18 @@
       host.__EASYOFFICE_PUSH_MENU_STATE__?.();
     }
 
-    function setMode(targetMode, label) {
+    function setMode(targetMode, label, { allowToggleOff = true } = {}) {
       const name = getActiveSheetName();
       const cur = viewState?.viewMode ? viewState.viewMode(name) : "normal";
-      const next = cur === targetMode && targetMode !== "normal" ? "normal" : targetMode;
+      const next = allowToggleOff && cur === targetMode && targetMode !== "normal" ? "normal" : targetMode;
       viewState?.setViewMode?.(name, next);
       refresh();
       say(next === "normal" ? "기본 보기" : label);
       return Promise.resolve(true);
+    }
+
+    function selectMode(targetMode, label) {
+      return setMode(targetMode, label, { allowToggleOff: false });
     }
 
     function setNormalView() {
@@ -254,9 +258,9 @@
     }
 
     const statusViewActions = {
-      "view-normal": setNormalView,
-      "view-page-layout": togglePageLayout,
-      "view-page-break-preview": togglePageBreakPreview,
+      "view-normal": () => selectMode("normal", "기본 보기"),
+      "view-page-layout": () => selectMode("pageLayout", "페이지 레이아웃"),
+      "view-page-break-preview": () => selectMode("pageBreakPreview", "페이지 나누기 미리 보기"),
     };
     for (const btn of document.querySelectorAll("[data-sheet-view-btn]")) {
       if (btn.dataset.sheetViewBound === "1") continue;

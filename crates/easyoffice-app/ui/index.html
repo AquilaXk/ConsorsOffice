@@ -3012,7 +3012,6 @@
         </span>
         <span class="statusbar-diag-group">
           <span id="status-sheet-mode" class="statusbar-sheet-mode" hidden></span>
-          <span id="status-sheet-agg"></span>
           <span id="status-reading-view" class="statusbar-reading" role="group" aria-label="읽기용 보기" hidden>
             <button id="btn-status-reading-prev" class="statusbar-zoom-btn" type="button" data-icon="chevron-left" title="이전" aria-label="이전"></button>
             <span id="status-reading-counter" aria-live="polite">1 / 1</span>
@@ -3021,6 +3020,7 @@
           </span>
           <span id="status-doc-protection" class="statusbar-sheet-mode" hidden></span>
           <span id="status-command-feedback">준비 완료</span>
+          <span id="status-sheet-agg"></span>
         </span>
         <span class="statusbar-zoom-group" aria-label="화면 배율 조절">
           <span id="status-sheet-views" class="statusbar-view-group statusbar-sheet-views" role="group" aria-label="통합 문서 보기">
@@ -3035,7 +3035,7 @@
           <span id="status-slide-views" class="statusbar-view-group statusbar-slide-views" role="group" aria-label="프레젠테이션 보기">
             <button id="btn-slide-view-normal" class="statusbar-zoom-btn statusbar-view-btn" type="button" data-icon="view-slide-normal" title="기본" aria-label="기본" aria-pressed="true"></button>
             <button id="btn-slide-view-reading" class="statusbar-zoom-btn statusbar-view-btn" type="button" data-icon="view-reading" title="읽기용 보기" aria-label="읽기용 보기" aria-pressed="false"></button>
-            <button id="btn-slide-view-show" class="statusbar-zoom-btn statusbar-view-btn" type="button" data-icon="view-slide-show" title="슬라이드 쇼" aria-label="슬라이드 쇼" aria-pressed="false"></button>
+            <button id="btn-slide-view-show" class="statusbar-zoom-btn statusbar-view-btn" type="button" data-icon="view-slide-show" title="슬라이드 쇼" aria-label="슬라이드 쇼"></button>
           </span>
           <button id="btn-zoom-fit-width" class="statusbar-zoom-btn" type="button" data-icon="fit-width" title="폭 맞춤" aria-label="폭 맞춤"></button>
           <button id="btn-zoom-fit-page" class="statusbar-zoom-btn" type="button" data-icon="fit-page" title="쪽 맞춤" aria-label="쪽 맞춤"></button>
@@ -3044,6 +3044,7 @@
           <span class="stb-zoom-range-wrap"><span class="stb-zoom-neutral-mark" aria-hidden="true"></span><input id="status-zoom-slider" class="stb-zoom-slider statusbar-zoom-slider" type="range" min="50" max="200" step="5" value="100" aria-label="화면 배율 슬라이더" /></span>
           <button id="btn-zoom-in" class="statusbar-zoom-btn" type="button" data-icon="plus" title="배율 확대" aria-label="배율 확대"></button>
           <span id="status-zoom-label">100%</span>
+          <button id="btn-slide-fit-window" class="statusbar-zoom-btn statusbar-slide-fit-btn" type="button" data-icon="fit-window" title="현재 창에 슬라이드 맞춤" aria-label="현재 창에 슬라이드 맞춤"></button>
         </span>
       </footer>
     </div>

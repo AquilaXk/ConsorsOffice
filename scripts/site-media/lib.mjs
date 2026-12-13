@@ -26,13 +26,30 @@ function pointerMarker(id) {
       el.style.cssText = "position:fixed;left:0;top:0;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;pointer-events:none;z-index:2147483647;border:2px solid #fff;background:rgba(37,99,235,.55);box-shadow:0 0 0 1px rgba(15,23,42,.55);transition:transform 80ms";
       (document.body || document.documentElement).appendChild(el);
     }
+    el.style.display = "";
     el.style.left = `${x}px`;
     el.style.top = `${y}px`;
     el.style.transform = down ? "scale(.7)" : "scale(1)";
   };
+  const hide = () => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = "none";
+  };
   window.addEventListener("mousemove", (e) => { if (e.isTrusted) place(e.clientX, e.clientY, e.buttons > 0); }, true);
   window.addEventListener("mousedown", (e) => { if (e.isTrusted) place(e.clientX, e.clientY, true); }, true);
   window.addEventListener("mouseup", (e) => { if (e.isTrusted) place(e.clientX, e.clientY, false); }, true);
+  document.addEventListener("mouseleave", hide, true);
+  window.addEventListener("blur", hide, true);
+}
+
+/** Hides the recording pointer marker in all frames so final poster frames stay unobstructed. */
+export async function hidePointer(page) {
+  for (const frame of page.frames()) {
+    await frame.evaluate((id) => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = "none";
+    }, MARKER).catch(() => {});
+  }
 }
 
 /** The engine and the browser of one run. `stop()` ends both. */

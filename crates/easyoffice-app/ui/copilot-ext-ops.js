@@ -641,6 +641,9 @@
           if (groupKey !== undefined) {
             const gf = table.fields.find((f) => f.name === groupKey || f.name.toLowerCase() === String(groupKey).toLowerCase());
             table.groupByFieldId = gf ? gf.id : "";
+            if (table.view === "kanban" && gf && (gf.type === "select" || gf.type === "multiSelect")) {
+              table.kanbanFieldId = gf.id;
+            }
           }
           if (op.sortField) {
             const sf = table.fields.find((f) => f.name === op.sortField || f.name.toLowerCase() === String(op.sortField).toLowerCase());

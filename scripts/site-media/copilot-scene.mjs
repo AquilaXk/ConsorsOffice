@@ -3,8 +3,8 @@
 // or user loopback server) before the cut, sends a real prompt, and verifies live actuation and resulting workspace changes.
 import path from "node:path";
 import { REPO } from "../webkit-dom/support.mjs";
-import { openSample } from "./hwp-scene.mjs";
-import { glide, press, sleep, typeKeys } from "./lib.mjs";
+import { HWP_SAMPLE, waitHwpReady } from "./hwp-scene.mjs";
+import { glide, hidePointer, press, sleep, typeKeys } from "./lib.mjs";
 import { SHORT_TABLE, typeTable } from "./sheet-scene.mjs";
 import { writeSlide } from "./slide-scene.mjs";
 
@@ -12,9 +12,9 @@ const SAMPLES = path.join(REPO, "docs/media-src");
 
 export const COPILOT_PROMPT = "6행에 각 분기 합계 행을 추가하고 1행 머리글을 굵게 서식 지정해 줘";
 export const COPILOT_DOC_PROMPT = "두 번째 문단의 8%를 12%로 수정하고 마지막에 다음 분기 재고 확대 계획 문단을 추가해 줘";
-export const COPILOT_HWP_PROMPT = "첫 번째 문단 제목 뒤에 ' (2026년 개정판)'을 덧붙여 수정해 줘";
+export const COPILOT_HWP_PROMPT = "표지의 날짜 '20XX. 1.'을 '2026. 12.'로 수정해 줘";
 export const COPILOT_SLIDE_PROMPT = "제목이 '다음 분기 계획'이고 본문이 '노트 재고 20% 확대'인 새 슬라이드를 추가해 줘";
-export const COPILOT_BASE_PROMPT = "우선순위(높음, 보통, 낮음) 선택 필드를 추가하고 상태별 보드 보기로 전환해 줘";
+export const COPILOT_BASE_PROMPT = "우선순위(높음, 보통, 낮음) 선택 필드를 추가하고 보드로 바꾸지 말고 데이터시트에서 상태별 그룹화와 금액 내림차순 정렬을 적용해 줘";
 export const COPILOT_BOARD_PROMPT = "기획, 개발, 검증 3단계 흐름도를 가로 방향으로 만들어 줘";
 export const COPILOT_PDF_PROMPT = "2분기 판매 동향을 한 문장으로 요약해 줘";
 
@@ -129,6 +129,7 @@ async function runCopilotTurn(
   if (await page.locator(ACCEPT_BTN).isVisible()) {
     await sleep(700);
     await press(page, ACCEPT_BTN);
+    await hidePointer(page);
     await page.waitForFunction(
       ({ acceptSel, cursorSel, errorSel }) => {
         if (window.__eoCopilotCursorSeen) return true;
@@ -161,6 +162,7 @@ async function runCopilotTurn(
   if (await page.locator(KEEP_BTN).isVisible()) {
     await sleep(500);
     await press(page, KEEP_BTN);
+    await hidePointer(page);
   }
 
   const telemetry = await page.evaluate(() => {
@@ -188,7 +190,8 @@ async function runCopilotTurn(
   if (expectEditDone && telemetry.statusLabel !== "완료") {
     throw new Error(`Copilot completion status expected "완료", got ${JSON.stringify(telemetry.statusLabel)}`);
   }
-  await sleep(600);
+  await hidePointer(page);
+  await sleep(900);
   return telemetry;
 }
 
@@ -277,12 +280,26 @@ export async function interactCopilotDoc(page, opts = {}) {
 // ---- HWP (한글) ----
 
 export async function setupCopilotHwp(page, context = {}) {
-  await openSample(page);
+  await waitHwpReady(page);
+  await page.evaluate(() => { window.open = undefined; });
+  await page.setInputFiles("#file-open-input", HWP_SAMPLE);
+  await page.waitForFunction(() => /열기 완료/.test(document.getElementById("status-command-feedback")?.textContent || ""), undefined, { timeout: 40_000 });
+  await sleep(1800);
   await connectCopilotPanel(page, context);
 }
 
 export async function interactCopilotHwp(page, opts = {}) {
   await runCopilotTurn(page, { prompt: COPILOT_HWP_PROMPT, ...opts });
+  const hwpText = await page.frameLocator("#hwp-frame").locator("body").innerText().catch(() => "");
+  const locChip = await page.locator("#copilot-thread .eo-copilot-loc-chip").first().innerText().catch(() => "");
+  if (!hwpText.includes("2026. 12.") && !locChip.includes("문단")) {
+    throw new Error(`Copilot HWP edit did not surface updated date or paragraph location (locChip=${JSON.stringify(locChip)})`);
+  }
+  // Keep the cover title visible at top of the HWP viewport for clean final framing.
+  await page.frameLocator("#hwp-frame").locator("#canvas-container, .canvas-scroll, #editor-scroll").first().evaluate((el) => {
+    el.scrollTop = 0;
+  }).catch(() => {});
+  await sleep(300);
 }
 
 // ---- SLIDE (슬라이드 / 파워포인트) ----
@@ -301,6 +318,9 @@ export async function interactCopilotSlide(page, opts = {}) {
   }));
   if (outcome.thumbCount < 2) {
     throw new Error(`Copilot SLIDE edit did not add a slide (thumbCount=${outcome.thumbCount})`);
+  }
+  if (!outcome.title.includes("다음 분기 계획") || !outcome.lower.includes("노트 재고")) {
+    throw new Error(`Copilot SLIDE edit did not write requested content (title=${JSON.stringify(outcome.title)}, lower=${JSON.stringify(outcome.lower)})`);
   }
 }
 
@@ -323,12 +343,20 @@ export async function setupCopilotBase(page, context = {}) {
 
 export async function interactCopilotBase(page, opts = {}) {
   await runCopilotTurn(page, { prompt: COPILOT_BASE_PROMPT, expectCursor: false, ...opts });
-  const outcome = await page.evaluate(() => ({
-    kanbanCards: document.querySelectorAll("#pane-base .base-kanban-card, #pane-base .base-board-card").length,
-    headerText: document.getElementById("pane-base")?.textContent || "",
-  }));
-  if (!outcome.headerText.includes("우선순위") && outcome.kanbanCards === 0) {
-    throw new Error(`Copilot BASE edit did not apply field/view change (kanbanCards=${outcome.kanbanCards})`);
+  const outcome = await page.evaluate(() => {
+    const st = window.__EASYOFFICE_BASE_BOARD_HOST__?.getBaseStudio?.()?.getState?.();
+    const tbl = st?.tables?.find((t) => t.id === st.activeTableId) || st?.tables?.[0];
+    return {
+      groupRows: document.querySelectorAll("#pane-base tr.base-group-row").length,
+      headerText: document.getElementById("pane-base")?.textContent || "",
+      view: tbl?.view || "",
+      groupByFieldId: tbl?.groupByFieldId || "",
+      sorts: tbl?.sorts || [],
+      fields: (tbl?.fields || []).map((f) => f.name),
+    };
+  });
+  if (!outcome.headerText.includes("우선순위") || outcome.groupRows < 1) {
+    throw new Error(`Copilot BASE edit expected '우선순위' field and grouped rows (outcome=${JSON.stringify({ ...outcome, headerText: outcome.headerText.slice(0, 120) })})`);
   }
 }
 

@@ -393,7 +393,7 @@ test("Official Korean terminology separation holds across DOC, PAGES, SHEET, SLI
   assert.equal(shownLabel("para-marks"), "단락 표시");
   assert.equal(shownLabel("doc-grid"), "눈금선");
 
-  // PAGES (Apple Pages macOS Korean)
+  // PAGES (Pages macOS Korean)
   await pickFile(doc, makeFixtureFile("terms.pages", "pages-bytes"));
   await flushAsyncTurns(16);
   assert.deepEqual(["btn-align-left", "btn-align-center", "btn-align-right", "btn-align-justify"].map((id) => doc.getElementById(id).getAttribute("title")), ["왼쪽 정렬", "가운데 정렬", "오른쪽 정렬", "좌우 정렬"]);

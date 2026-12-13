@@ -24,6 +24,13 @@ export const PROHIBITED_CONTENT_B64 = [
   "XGJjb20uaGFhbnNvZnQ=", // external company reverse-domain identifier 2
   "aGFuY29t", // external company short name (en); only the registered MIME token may carry it, see MIME_EXCEPTIONS
   "7ZWc7Lu0", // external company short name (ko), also with a particle attached; no exception
+  "7JeR7IWA", // external spreadsheet app (ko)
+  "7YyM7JuM7Y+s7J247Yq4", // external presentation app (ko)
+  "7Ja064+E67mE", // external software vendor (ko)
+  "QXBwbGUgUGFnZXM=", // external page layout app vendor + name
+  "c3VwcG9ydC5hcHBsZS5jb20=", // external vendor support URL
+  "T25lRHJpdmU=", // external cloud sync service
+  "U29uYXJDbG91ZA==", // external static analysis service
   "7ZWc6riA6rO87Lu07ZOo7YSw", // external company name (ko); only the required spec notice may carry it, see NOTICE_EXCEPTIONS (keep last)
 ];
 
@@ -77,6 +84,16 @@ export const UTI_EXCEPTIONS = [
   },
 ];
 
+// PD-485: THIRD_PARTY_NOTICES.md is the sole license-notice file exempt from external brand mentions
+// (such as format-sample attributions already recorded there). AI/local-only traces and other prohibited
+// terms stay blocked in THIRD_PARTY_NOTICES.md, and commit messages get no exception.
+export const THIRD_PARTY_NOTICE_BRAND_EXCEPTIONS = [
+  {
+    tokenB64: "QXBwbGUgUGFnZXM=",
+    files: ["THIRD_PARTY_NOTICES.md"],
+  },
+];
+
 /** The exact MIME tokens that `rel` (root-relative, forward slashes) may carry. */
 export function allowedMimeTokens(rel) {
   return MIME_EXCEPTIONS.filter((entry) => entry.files.includes(rel)).map((entry) => decode(entry.tokenB64));
@@ -92,10 +109,15 @@ export function allowedNotices(rel) {
   return NOTICE_EXCEPTIONS.filter((entry) => entry.files.includes(rel)).map((entry) => decode(entry.textB64));
 }
 
+/** The exact third-party license-notice brand tokens that `rel` may carry. */
+export function allowedThirdPartyNoticeBrands(rel) {
+  return THIRD_PARTY_NOTICE_BRAND_EXCEPTIONS.filter((entry) => entry.files.includes(rel)).map((entry) => decode(entry.tokenB64));
+}
+
 /** Patterns that match `content` of the tracked file `rel` once its allowed notice sentences, MIME tokens and UTI tokens are set aside. */
 export function prohibitedPatternsIn(rel, content) {
   let rest = content;
-  for (const notice of [...allowedNotices(rel), ...allowedMimeTokens(rel)]) rest = rest.split(notice).join("");
+  for (const notice of [...allowedNotices(rel), ...allowedMimeTokens(rel), ...allowedThirdPartyNoticeBrands(rel)]) rest = rest.split(notice).join("");
   // nosemgrep: detect-non-literal-regexp uti는 이 리포가 허용 목록으로 고정한 식별자이고 점(.)을 이스케이프해 쓴다
   for (const uti of allowedUtiTokens(rel)) rest = rest.replace(new RegExp(`${uti.replaceAll(".", "\\.")}(?![\\w.-])`, "g"), "");
   return PROHIBITED_PATTERNS.filter((pattern) => pattern.test(rest));

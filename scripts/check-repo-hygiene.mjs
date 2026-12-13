@@ -399,6 +399,7 @@ const TEXT_EXTENSIONS = new Set([
   ".sh",
   ".txt",
   ".ts",
+  ".patch",
 ]);
 
 /**

@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { EXEMPT_PREFIXES, MARKDOWN_NAME_HASHES, NAME_HASHES, STANDARD_IDENTIFIERS_B64, ossNameHits, withoutAttributionHeader } from "./oss-names.mjs";
 
 // Open-source project name guard (QA 2026-11-12). The words are built from character codes so this test
@@ -57,4 +60,59 @@ test("standard identifiers of a format specification are not hits", () => {
 test("a Rust symbol path in a Markdown profile table is not prose", () => {
   assert.equal(ossNameHits("docs/a.md", `\`${PDF_CRATE}::render::page\``).length, 0);
   assert.equal(ossNameHits("docs/a.md", `${PDF_CRATE} 렌더`).length, 1);
+});
+
+test("PD-485 added open-source project and crate digests are enforced", () => {
+  const globalNames = [
+    word(115, 112, 101, 99, 116, 114, 117, 109),
+    word(108, 117, 99, 105, 100, 101),
+    word(102, 101, 97, 116, 104, 101, 114),
+    word(114, 101, 118, 101, 97, 108, 46, 106, 115),
+    word(101, 120, 99, 97, 108, 105, 100, 114, 97, 119),
+    word(112, 114, 111, 115, 101, 109, 105, 114, 114, 111, 114),
+    word(97, 115, 115, 105, 115, 116, 97, 110, 116, 45, 117, 105),
+    word(108, 105, 98, 114, 101, 99, 104, 97, 116),
+    word(111, 112, 101, 110, 112, 121, 120, 108),
+    word(101, 99, 104, 97, 114, 116, 115),
+    word(116, 97, 105, 108, 119, 105, 110, 100),
+    word(111, 110, 101, 100, 114, 105, 118, 101),
+    word(115, 111, 110, 97, 114, 99, 108, 111, 117, 100),
+  ];
+  for (const name of globalNames) {
+    assert.ok(NAME_HASHES.has(digest(name)), `missing NAME_HASHES digest ${digest(name).slice(0, 8)}`);
+    assert.equal(ossNameHits("crates/easyoffice-app/ui/a.js", `// ${name} style`).length, 1);
+    assert.equal(ossNameHits("patches/rhwp/a.patch", `+// ${name} note`).length, 1);
+  }
+  const mdOnlyNames = [
+    word(107, 97, 116, 101, 120),
+    word(109, 97, 116, 104, 108, 105, 118, 101),
+    word(115, 115, 101, 45, 99, 111, 114, 101),
+  ];
+  for (const name of mdOnlyNames) {
+    assert.ok(MARKDOWN_NAME_HASHES.has(digest(name)), `missing MARKDOWN_NAME_HASHES digest ${digest(name).slice(0, 8)}`);
+    assert.equal(ossNameHits("docs/a.md", `${name} 사용`).length, 1);
+    assert.equal(ossNameHits("crates/easyoffice-app/src/a.rs", `use ${name};`).length, 0);
+  }
+});
+
+test("multiline CSS attribution header is exempt while body comments are still scanned", () => {
+  const uiName = word(108, 105, 98, 114, 101, 99, 104, 97, 116);
+  const css = [
+    `/* 참조 구현: ${uiName} (MIT, see THIRD_PARTY_NOTICES.md)`,
+    ` * 세부 경로: ${uiName} DropdownPopup`,
+    ` */`,
+    ``,
+    `.box { color: inherit; }`,
+    `/* 본문 주석의 ${uiName} 언급은 차단된다 */`,
+  ].join("\n");
+  const hits = ossNameHits("crates/easyoffice-app/ui/copilot.css", css);
+  assert.deepEqual(hits, [{ line: 6, hash: digest(uiName).slice(0, 8) }]);
+});
+
+test("repository hygiene guard scans .patch files", () => {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const guardSource = fs.readFileSync(path.join(here, "check-repo-hygiene.mjs"), "utf8");
+  const block = /const TEXT_EXTENSIONS = new Set\(\[([\s\S]*?)\]\);/.exec(guardSource);
+  assert.ok(block, "TEXT_EXTENSIONS block exists");
+  assert.match(block[1], /"\.patch"/, ".patch must be in TEXT_EXTENSIONS");
 });

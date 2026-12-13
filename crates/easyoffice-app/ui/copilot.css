@@ -1,14 +1,15 @@
 /* 참조 구현: assistant-ui/assistant-ui (MIT, Copyright (c) 2026 AgentbaseAI Inc., see THIRD_PARTY_NOTICES.md), 커밋 98c2aa08
-   `templates/minimal/components/assistant-ui/elements/thread.aui.tsx` 1-521(Thread 루트·뷰포트·Welcome·제안·Composer·UserMessage·AssistantMessage·ActionBar),
-   `tool-fallback.aui.tsx` 96-249(도구 줄 접힘), `markdown-text.tsx` 65-237(본문 요소), `tooltip-icon-button.tsx` 1-49, `components/ui/button.tsx` 6-48(단추 변형),
-   `app/globals.css`(색 의미와 모서리), `packages/tw-shimmer/src/index.css`(대기 문구 반짝임)의 Tailwind 클래스를 같은 값의 CSS로 옮겼다.
-   값은 모두 tokens.css의 `--copilot-*` 토큰이다(패널은 앱 크기표의 예외, PD-388). 이 파일에는 길이·색 리터럴을 두지 않는다(패널 폭 한계·포인터 연출 층처럼 이전부터 있던 배치 값은 예외).
-   모델·모드 단추와 목록(`.eo-copilot-pill-btn`, `-listbox`, `-model-menu`)도 같은 저장소의 `packages/ui/src/components/react/assistant-ui/elements/model-selector.tsx` 52-135, 236-330, 370-510과
-   `ui/base/popover.tsx` 20-52, `ui/base/command.tsx` 143-157(항목)·114-130(그룹)·131-142(구분선) 값이다.
-   참조 구현: LibreChat (MIT) 커밋 4700c44e `packages/chat/src/components/messages/Feedback.tsx`, `packages/client/src/components/Button.tsx`(popover-option) = 싫어요 이유 목록(`.eo-copilot-feedback-popover`, `-reason-option`).
-   인사말과 제안 줄은 assistant-ui Welcome·Suggestion(thread.aui.tsx 159-201)이고, 부제는 원본에 없다. 머리글은 같은 저장소의 AssistantModalHeader(`elements/assistant-modal.aui.tsx` 126-166),
-   더보기·+ 메뉴는 LibreChat(MIT) 커밋 4700c44e `packages/client/src/components/DropdownPopup.tsx` 120-215와 `Dropdown.css` 1-63(.popover-ui)의 값이다.
-   사용자 메시지 아래 시간·복사·다시 보내기 줄과 답변 아래 복사·좋아요·싫어요·시간 줄은 QA 목표 화면의 배치다. */
+ * `templates/minimal/components/assistant-ui/elements/thread.aui.tsx` 1-521(Thread 루트·뷰포트·Welcome·제안·Composer·UserMessage·AssistantMessage·ActionBar),
+ * `tool-fallback.aui.tsx` 96-249(도구 줄 접힘), `markdown-text.tsx` 65-237(본문 요소), `tooltip-icon-button.tsx` 1-49, `components/ui/button.tsx` 6-48(단추 변형),
+ * `app/globals.css`(색 의미와 모서리), `packages/tw-shimmer/src/index.css`(대기 문구 반짝임)의 유틸리티 CSS 클래스를 같은 값의 CSS로 옮겼다.
+ * 값은 모두 tokens.css의 `--copilot-*` 토큰이다(패널은 앱 크기표의 예외, PD-388). 이 파일에는 길이·색 리터럴을 두지 않는다(패널 폭 한계·포인터 연출 층처럼 이전부터 있던 배치 값은 예외).
+ * 모델·모드 단추와 목록(`.eo-copilot-pill-btn`, `-listbox`, `-model-menu`)도 같은 저장소의 `packages/ui/src/components/react/assistant-ui/elements/model-selector.tsx` 52-135, 236-330, 370-510과
+ * `ui/base/popover.tsx` 20-52, `ui/base/command.tsx` 143-157(항목)·114-130(그룹)·131-142(구분선) 값이다.
+ * 참조 구현: LibreChat (MIT) 커밋 4700c44e `packages/chat/src/components/messages/Feedback.tsx`, `packages/client/src/components/Button.tsx`(popover-option) = 싫어요 이유 목록(`.eo-copilot-feedback-popover`, `-reason-option`).
+ * 인사말과 제안 줄은 assistant-ui Welcome·Suggestion(thread.aui.tsx 159-201)이고, 부제는 원본에 없다. 머리글은 같은 저장소의 AssistantModalHeader(`elements/assistant-modal.aui.tsx` 126-166),
+ * 더보기·+ 메뉴는 LibreChat(MIT) 커밋 4700c44e `packages/client/src/components/DropdownPopup.tsx` 120-215와 `Dropdown.css` 1-63(.popover-ui)의 값이다.
+ * 사용자 메시지 아래 시간·복사·다시 보내기 줄과 답변 아래 복사·좋아요·싫어요·시간 줄은 QA 목표 화면의 배치다.
+ */
 
 .workspace-stage-row {
   display: flex;
@@ -230,7 +231,7 @@
   color: var(--copilot-foreground);
 }
 
-/* ── 메뉴: 더보기·+ 메뉴는 LibreChat DropdownPopup(`packages/client/src/components/DropdownPopup.tsx` 120-215, `Dropdown.css` 1-63)의 값이다.
+/* ── 메뉴: 더보기·+ 메뉴는 참조 드롭다운 팝업(머리 주석 및 THIRD_PARTY_NOTICES.md 참조)의 값이다.
    상자 `.popover-ui`: padding 0.5rem, border 1px, 모서리 0.7rem(--theme-menu-radius), shadow-lg, 150ms `scale(0.95) translateY(-0.5rem)`에서 올라옴.
    항목 `flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-sm hover:bg-surface-hover`, 아이콘 `size-theme-icon(1rem) me-2`. 단추 옆에 고정 위치로 뜬다(`copilot-popup-menu.js`). ── */
 .eo-copilot-popup,
@@ -960,7 +961,7 @@
   cursor: default;
 }
 
-/* ── 싫어요 이유 목록(LibreChat Feedback.tsx의 Popover: border bg-surface-secondary rounded-theme-popover gap-1.5 p-1.5 shadow-lg,
+/* ── 싫어요 이유 목록(참조 피드백 팝오버: border bg-surface-secondary rounded-theme-popover gap-1.5 p-1.5 shadow-lg,
    항목은 Button popover-option: h-auto p-2 gap-3 w-full justify-start rounded-theme-control text-text-secondary, 고른 항목은 hover 색 + semibold) ── */
 .eo-copilot-feedback-popover {
   position: fixed;
@@ -1626,7 +1627,7 @@
 }
 
 /* ── 적용 전 변경 목록(미리보기)과 문서 위 삭제·삽입 표시 (PD-268) ────────────────────
-   목록은 assistant-ui ToolFallback의 안쪽 칸 값이다(tool-fallback.aui.tsx 245-290): 칸 사이 gap-2, 라벨 `text-muted-foreground text-xs font-medium`("Result:"),
+   목록은 참조 채팅 UI 도구 폴백의 안쪽 칸 값이다(tool-fallback.aui.tsx 245-290): 칸 사이 gap-2, 라벨 `text-muted-foreground text-xs font-medium`("Result:"),
    내용 `pre`는 `bg-muted/50 text-foreground/90 rounded-md p-2.5 text-xs break-words whitespace-pre-wrap`. 카드 테두리는 원본에 없어 두지 않는다.
    문서 위 표시 색은 문서의 변경 추적 표시(`#doc-editor ins.eo-rev-ins`, `del.eo-rev-del`)와 같은 토큰이다. */
 .eo-copilot-changes {

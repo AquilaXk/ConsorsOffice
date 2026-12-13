@@ -80,7 +80,7 @@ test("Slice 2: HWP vs Office vs .pages official Korean terminology and lossless 
   assert.equal(document.getElementById("btn-stylebar-italic").getAttribute("title"), "기울임 (Ctrl+I)");
   assert.equal(document.getElementById("status-zoom-label").textContent, "100%");
 
-  // 3. Open .pages in DOC -> Apple Pages Korean flavor
+  // 3. Open .pages in DOC -> Pages Korean flavor
   switchModule(document, "DOC");
   await flushAsyncTurns(8);
   await pickFile(document, makeFixtureFile("sample.pages", "pages-bytes"));

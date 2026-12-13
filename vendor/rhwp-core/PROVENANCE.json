@@ -11,7 +11,7 @@
   "localPatches": [
     {
       "file": "src/document_core/commands/compose_controls.rs",
-      "patched": "30612e874e859243010652d4e387c127b86543e6",
+      "patched": "7f9c18ee0bc45cfcbec049eb02004d3782c7ffb9",
       "patches": [
         "PD-459"
       ]
@@ -70,7 +70,7 @@
   "artifacts": {
     "rhwp_bg.wasm": {
       "bytes": 15722876,
-      "sha256": "b67b87f8f3b893041e0b1280c89bc6fe6ddfcaac50af62a50b7acc516a633679"
+      "sha256": "ea6901e1288a897266842943bb42db5ee46e62d09a533a28d7ef374e726a3a5e"
     },
     "rhwp.js": {
       "bytes": 591391,

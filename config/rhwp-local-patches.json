@@ -3,7 +3,7 @@
   "files": {
     "src/document_core/commands/compose_controls.rs": {
       "base": "7262bf15fe0c24e8cd7aeb81c0ed420bd4b5d516",
-      "patched": "30612e874e859243010652d4e387c127b86543e6",
+      "patched": "7f9c18ee0bc45cfcbec049eb02004d3782c7ffb9",
       "patches": [
         {
           "id": "PD-459",

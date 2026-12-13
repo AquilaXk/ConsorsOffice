@@ -1,10 +1,10 @@
-// EasyOffice 코파일럿 팝업 메뉴 제어기(`createPopupMenu` / `createAnchoredMenu` / `placeMenu`; assistant-ui `sideOffset={6}` 및 LibreChat `gutter={8}` 규칙, see THIRD_PARTY_NOTICES.md) (PD-388).
-// 메뉴 위치 충돌 배치는 자체 뷰포트 경계 반전/클램핑(`placeMenu`)을 사용하며, 피드백 팝오버 간격(`FEEDBACK_GUTTER_PX = 8`)은 LibreChat `Feedback.tsx` `gutter={8}`을 따른다.
+// EasyOffice 코파일럿 팝업 메뉴 제어기(`createPopupMenu` / `createAnchoredMenu` / `placeMenu`; 참조 채팅 UI `sideOffset={6}` 및 참조 피드백 팝오버 `gutter={8}` 규칙, see THIRD_PARTY_NOTICES.md) (PD-388).
+// 메뉴 위치 충돌 배치는 자체 뷰포트 경계 반전/클램핑(`placeMenu`)을 사용하며, 피드백 팝오버 간격(`FEEDBACK_GUTTER_PX = 8`)은 참조 피드백 팝오버의 `gutter={8}`을 따른다.
 
 (function (host) {
   "use strict";
 
-  const GAP_PX = 6; // assistant-ui `sideOffset={6}`(ActionBarMore·ModelSelector 메뉴)
+  const GAP_PX = 6; // 참조 채팅 UI `sideOffset={6}`(ActionBarMore·ModelSelector 메뉴)
   const EDGE_PX = 8;
   const FEEDBACK_GUTTER_PX = 8;
 
@@ -109,7 +109,7 @@
 
   /**
    * 눌린 단추 바로 아래(위쪽 자리가 모자라면 위)에 뜨는 앵커 메뉴(싫어요 이유 목록).
-   * 원본 LibreChat `Feedback.tsx`의 `placement="bottom" gutter={8}`(단추 아래 가운데, 8px 띄움)을 따른다.
+   * 참조 피드백 팝오버의 `placement="bottom" gutter={8}`(단추 아래 가운데, 8px 띄움)을 따른다.
    */
   function createAnchoredMenu({ document, menu }) {
     const view = document.defaultView || host;

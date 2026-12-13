@@ -1,4 +1,4 @@
-// EasyOffice 코파일럿 공급자·모델 선택 팝업 메뉴(assistant-ui 목록 스타일; see THIRD_PARTY_NOTICES.md) 및 API/로컬 엔드포인트 설정 대화상자 (PD-253, PD-388).
+// EasyOffice 코파일럿 공급자·모델 선택 팝업 메뉴(참조 채팅 UI 목록 스타일; see THIRD_PARTY_NOTICES.md) 및 API/로컬 엔드포인트 설정 대화상자 (PD-253, PD-388).
 
 (function (host) {
   "use strict";

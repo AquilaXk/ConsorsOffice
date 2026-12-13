@@ -783,6 +783,6 @@ macOS arm64, release(`lto = "thin"`, `codegen-units = 1`), 기준 커밋 `42d38f
 
 **글꼴 부분 집합화는 하지 않았다(위험 조사만)**
 - OFL은 개조본에 예약 글꼴 이름(Reserved Font Name)을 쓰지 못하게 한다. 부분 집합은 개조본이다. 예약 이름이 나눔 글꼴 계열(`Nanum`, `NanumGothic`, `NanumMyeongjo` 등), `D2Coding`, `Pretendard`, `Spoqa Han Sans`에 걸려 있어서, 줄이면 글꼴 이름을 바꿔야 한다. 문서가 `나눔고딕`·`D2Coding`을 이름으로 부르므로 이름을 바꾸면 문서와 맞지 않는다.
-- Noto Sans KR·Noto Serif KR·Gowun은 예약 이름이 `Source`(어도비)뿐이라 이름은 바꿀 필요가 없다. 대신 번들 글꼴이 이미 한국어 부분 집합이다(Noto Sans KR 문자 11,708개). 문서에 나오는 한자·가나·특수 기호를 더 빼면 글자가 사라져 대체 글꼴로 넘어간다.
+- Noto Sans KR·Noto Serif KR·Gowun은 예약 이름이 `Source`뿐이라 이름은 바꿀 필요가 없다. 대신 번들 글꼴이 이미 한국어 부분 집합이다(Noto Sans KR 문자 11,708개). 문서에 나오는 한자·가나·특수 기호를 더 빼면 글자가 사라져 대체 글꼴로 넘어간다.
 - 번들 글꼴 합계 15.5 MB 중 D2Coding 둘이 3.46 MB다. 필요할 때 내려받는 안은 오프라인 우선 원칙과 어긋나서 QA 결정이 필요하고, 내려받기는 하지 않았다.
 

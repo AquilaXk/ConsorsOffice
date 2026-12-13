@@ -252,11 +252,11 @@ test("overflow compaction with empty priorHistory compacts loopSteps instead of 
 });
 
 test("runOverflowCompaction reports compaction requestId to onActiveRequestId for Stop cancellation", async () => {
-  const { host } = loadBatch2Env();
+  const env = loadCopilotEnv();
   const activeIds = [];
   let compactCalls = 0;
   let runCalls = 0;
-  const loop = host.__EASYOFFICE_CREATE_COPILOT_AGENT_LOOP__({
+  const loop = env.__EASYOFFICE_CREATE_COPILOT_AGENT_LOOP__({
     invokeIpc: async (_cmd, raw) => {
       const p = JSON.parse(raw);
       if (p.action === "copilot_compact_summary") {
@@ -267,17 +267,22 @@ test("runOverflowCompaction reports compaction requestId to onActiveRequestId fo
       if (runCalls === 1) throw new Error("HTTP 400: maximum context length exceeded");
       return { status: "ok", mode: "ask", reply: "복구됨", operations: [], locations: [] };
     },
-    copilotActions: { executeReadTool: async () => ({}) },
-    utf8ByteLength: (s) => new TextEncoder().encode(String(s || "")).byteLength,
-    clipUtf8Bytes: (s, n) => String(s || "").slice(0, n),
+    canStreamIpc: () => false,
+    streamApi: env.__EASYOFFICE_COPILOT_STREAM__,
+    copilotActions: {
+      executeReadTool: async () => ({}),
+      normalizeOperations: (_m, ops) => ops,
+      dryRunVerifyOperations: async () => ({ ok: true, issues: [] }),
+    },
   });
 
-  const out = await loop.runAgentLoop({
-    mod: "DOC",
-    mode: "ask",
+  const out = await loop.runAgentTurn({
     baseReq: {
       action: "copilot_run",
       requestId: "req-cancel",
+      mode: "ask",
+      module: "DOC",
+      prompt: "핵심만 알려 줘",
       provider: { kind: "openai", model: "gpt-4.1", apiKey: "sk-test" },
       history: [
         { role: "user", text: "질문 1" },

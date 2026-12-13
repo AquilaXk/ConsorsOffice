@@ -4,7 +4,7 @@ use super::*;
 fn pipe_name_and_dacl_sddl_match_security_contract() {
     let sid = "S-1-5-21-3623811015-3361044348-30300820-1013";
     let name = pipe_name_for(1, sid).unwrap();
-    assert!(name.starts_with(r"\\.\pipe\easyoffice-si-s1-"));
+    assert!(name.starts_with(r"\\.\pipe\consorsoffice-si-s1-"));
     let hash = name.rsplit('-').next().unwrap();
     assert_eq!(hash.len(), 16);
     assert!(hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')));
@@ -201,7 +201,10 @@ mod win_tests {
     fn unique_pipe(tag: &str) -> (String, String) {
         let sid = current_user_sid_string().unwrap();
         let sddl = user_dacl_sddl(&sid).unwrap();
-        let name = format!(r"\\.\pipe\easyoffice-si-test-{tag}-{}", std::process::id());
+        let name = format!(
+            r"\\.\pipe\consorsoffice-si-test-{tag}-{}",
+            std::process::id()
+        );
         (name, sddl)
     }
 
@@ -236,7 +239,7 @@ mod win_tests {
             let sec = Arc::clone(&secondaries);
             handles.push(thread::spawn(move || {
                 let msg = LaunchMessage {
-                    args: vec!["EasyOffice.exe".into(), format!("win-{idx}.docx")],
+                    args: vec!["ConsorsOffice.exe".into(), format!("win-{idx}.docx")],
                     cwd: Some(r"C:\Docs".into()),
                     activation_token: None,
                 };
@@ -274,7 +277,7 @@ mod win_tests {
             &pipe_name,
             &sddl,
             LaunchMessage {
-                args: vec!["EasyOffice.exe".into()],
+                args: vec!["ConsorsOffice.exe".into()],
                 cwd: None,
                 activation_token: None,
             },
@@ -292,7 +295,7 @@ mod win_tests {
             &pipe_name,
             &sddl,
             LaunchMessage {
-                args: vec!["EasyOffice.exe".into()],
+                args: vec!["ConsorsOffice.exe".into()],
                 cwd: None,
                 activation_token: None,
             },
@@ -323,7 +326,7 @@ mod win_tests {
             &pipe_name,
             &sddl,
             LaunchMessage {
-                args: vec!["EasyOffice.exe".into(), "after-early-close.docx".into()],
+                args: vec!["ConsorsOffice.exe".into(), "after-early-close.docx".into()],
                 cwd: None,
                 activation_token: None,
             },
@@ -338,7 +341,7 @@ mod win_tests {
         // guard must cancel the overlapped drain wait promptly without deadlocking `thread.join()`.
         let mut stalled = open_pipe_with_retry(&pipe_name);
         let frame = LaunchMessage {
-            args: vec!["EasyOffice.exe".into(), "stalled-ack.docx".into()],
+            args: vec!["ConsorsOffice.exe".into(), "stalled-ack.docx".into()],
             cwd: None,
             activation_token: None,
         }

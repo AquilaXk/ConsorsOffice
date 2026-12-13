@@ -68,9 +68,11 @@ function decodeSourcePng(png) {
   const idat = [];
   while (pos + 8 <= png.length) {
     const len = png.readUInt32BE(pos);
+    if (pos + 12 + len > png.length) throw new Error("Truncated PNG chunk");
     const type = png.toString("ascii", pos + 4, pos + 8);
     const data = png.subarray(pos + 8, pos + 8 + len);
     if (type === "IHDR") {
+      if (len < 13) throw new Error("Truncated PNG IHDR chunk");
       width = data.readUInt32BE(0);
       height = data.readUInt32BE(4);
       bitDepth = data[8];
@@ -95,9 +97,16 @@ function decodeSourcePng(png) {
     }
     pos += 12 + len;
   }
+  if (width === 0 || height === 0 || idat.length === 0) {
+    throw new Error("Source PNG is missing IHDR or IDAT chunks");
+  }
   const bpp = colorType === 6 ? 4 : 3;
   const stride = width * bpp;
-  const raw = zlib.inflateSync(Buffer.concat(idat));
+  const expectedRawBytes = height * (stride + 1);
+  const raw = zlib.inflateSync(Buffer.concat(idat), { maxOutputLength: expectedRawBytes });
+  if (raw.length !== expectedRawBytes) {
+    throw new Error(`Unexpected inflated PNG size (${raw.length} != ${expectedRawBytes})`);
+  }
   const recon = Buffer.alloc(height * stride);
   for (let y = 0; y < height; y += 1) {
     const rowStart = y * (stride + 1);

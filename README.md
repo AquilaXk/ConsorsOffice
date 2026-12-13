@@ -61,7 +61,7 @@
 실제 앱 창을 녹화하고 캡처한 화면입니다(라이트·다크 테마를 따라갑니다). 사진을 누르면 해당 기능 문서로 이동합니다. 시연 영상은 [웹사이트](https://aquilaxk.github.io/ConsorsOffice/)에서 볼 수 있습니다.
 
 <p align="center">
-  <a href="https://aquilaxk.github.io/easyoffice/features/copilot/"><img src="docs-site/public/media/clips/copilot.gif" alt="시트 창에서 코파일럿에 합계 행 추가와 머리글 굵게 서식을 요청하고 코파일럿 포인터가 직접 수식과 서식을 적용하는 화면 녹화" width="840" /></a>
+  <a href="https://aquilaxk.github.io/ConsorsOffice/features/copilot/"><img src="docs-site/public/media/clips/copilot.gif" alt="시트 창에서 코파일럿에 합계 행 추가와 머리글 굵게 서식을 요청하고 코파일럿 포인터가 직접 수식과 서식을 적용하는 화면 녹화" width="840" /></a>
   <br />
   <sub><b>코파일럿</b> · 요청을 미리 보여 주고 확인 뒤 직접 셀에 수식과 서식을 적용</sub>
 </p>

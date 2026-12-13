@@ -42,8 +42,8 @@ enum DirError {
 
 /// Pure Linux endpoint directory selection, compiled on all Unix platforms for unit tests.
 ///
-/// Prefers `$XDG_RUNTIME_DIR/app/$FLATPAK_ID/eo-si` (Flatpak) or `$XDG_RUNTIME_DIR/eo-si`,
-/// falling back to `/tmp/eo-si-{uid}` when `XDG_RUNTIME_DIR` is unset.
+/// Prefers `$XDG_RUNTIME_DIR/app/$FLATPAK_ID/co-si` (Flatpak) or `$XDG_RUNTIME_DIR/co-si`,
+/// falling back to `/tmp/co-si-{uid}` when `XDG_RUNTIME_DIR` is unset.
 #[cfg_attr(
     not(target_os = "linux"),
     allow(dead_code, reason = "Linux path policy; unit-tested on all Unix hosts")
@@ -57,17 +57,17 @@ fn resolve_linux_dir(
         let base = PathBuf::from(runtime_dir);
         if let Some(app_id) = flatpak_id.filter(|id| is_safe_component(id)) {
             return EndpointDir {
-                path: base.join("app").join(app_id).join("eo-si"),
+                path: base.join("app").join(app_id).join("co-si"),
                 create_parents: true,
             };
         }
         return EndpointDir {
-            path: base.join("eo-si"),
+            path: base.join("co-si"),
             create_parents: false,
         };
     }
     EndpointDir {
-        path: PathBuf::from(format!("/tmp/eo-si-{uid}")),
+        path: PathBuf::from(format!("/tmp/co-si-{uid}")),
         create_parents: false,
     }
 }
@@ -90,7 +90,7 @@ fn default_endpoint_dir(_uid: libc::uid_t) -> Option<EndpointDir> {
     // macOS must use `confstr(_CS_DARWIN_USER_TEMP_DIR)` with no `/tmp` fallback.
     let base = darwin_user_temp_dir()?;
     Some(EndpointDir {
-        path: base.join("eo-si"),
+        path: base.join("co-si"),
         create_parents: false,
     })
 }

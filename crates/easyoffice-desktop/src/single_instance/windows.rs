@@ -50,13 +50,13 @@ pub(crate) fn sid_hash16(sid: &str) -> String {
     format!("{h:016x}")
 }
 
-/// Builds the per-session, per-user pipe path `\\.\pipe\easyoffice-si-s{session_id}-{sid_hash16}`.
+/// Builds the per-session, per-user pipe path `\\.\pipe\consorsoffice-si-s{session_id}-{sid_hash16}`.
 pub(crate) fn pipe_name_for(session_id: u32, user_sid: &str) -> Result<String, String> {
     if !is_valid_sid_string(user_sid) {
         return Err("single_instance: invalid Windows SID string".to_string());
     }
     Ok(format!(
-        r"\\.\pipe\easyoffice-si-s{session_id}-{}",
+        r"\\.\pipe\consorsoffice-si-s{session_id}-{}",
         sid_hash16(user_sid)
     ))
 }
@@ -859,7 +859,7 @@ mod native {
         // SAFETY: `handle` is an open client named-pipe handle and `server_pid` is writable storage.
         let pid_ok = unsafe { GetNamedPipeServerProcessId(handle.raw(), &raw mut server_pid) };
         if pid_ok != 0 && server_pid != 0 {
-            // SAFETY: grants foreground activation permission to the primary EasyOffice PID.
+            // SAFETY: grants foreground activation permission to the primary ConsorsOffice PID.
             unsafe {
                 AllowSetForegroundWindow(server_pid);
             }

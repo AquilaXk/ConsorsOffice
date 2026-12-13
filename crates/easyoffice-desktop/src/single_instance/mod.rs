@@ -5,7 +5,7 @@
 //!   `PIPE_REJECT_REMOTE_CLIENTS`, `FILE_FLAG_OVERLAPPED`, `D:P(A;;GA;;;<user-sid>)` DACL).
 //! - macOS: `confstr(_CS_DARWIN_USER_TEMP_DIR)` + `0700` dir + `flock(LOCK_EX|LOCK_NB)` +
 //!   Unix domain socket verified with `getpeereid`.
-//! - Linux: `$XDG_RUNTIME_DIR[/app/$FLATPAK_ID]/eo-si` (or `/tmp/eo-si-{uid}` with preemption
+//! - Linux: `$XDG_RUNTIME_DIR[/app/$FLATPAK_ID]/co-si` (or `/tmp/co-si-{uid}` with preemption
 //!   isolation) + `0700` dir + `flock(LOCK_EX|LOCK_NB)` + Unix domain socket verified with
 //!   `SO_PEERCRED`, carrying `XDG_ACTIVATION_TOKEN`/`DESKTOP_STARTUP_ID`.
 //!
@@ -331,7 +331,7 @@ pub enum AcquireOutcome {
     /// A running primary instance accepted the launch arguments (or a higher-privilege Windows
     /// primary rejected access); this secondary process should exit cleanly with code 0.
     SecondaryHandled,
-    /// Single-instance IPC was unavailable or isolated (for example, Linux `/tmp/eo-si-{uid}`
+    /// Single-instance IPC was unavailable or isolated (for example, Linux `/tmp/co-si-{uid}`
     /// preemption); continue running safely as a standalone process.
     Isolated,
 }
@@ -376,7 +376,7 @@ mod tests {
     #[test]
     fn wire_frame_roundtrips_and_enforces_fail_closed_limits() {
         let msg = LaunchMessage {
-            args: vec!["EasyOffice".into(), "보고서.docx".into()],
+            args: vec!["ConsorsOffice".into(), "보고서.docx".into()],
             cwd: Some("/Users/test/Documents".into()),
             activation_token: Some("xdg-token-123".into()),
         };
@@ -464,10 +464,13 @@ mod tests {
     #[test]
     fn bypass_modes_skip_single_instance() {
         assert!(should_bypass_args(&[
-            "EasyOffice".into(),
+            "ConsorsOffice".into(),
             crate::pdf_edit_wire::WORKER_ARG.into()
         ]));
-        assert!(should_bypass_args(&["EasyOffice".into(), "--smoke".into()]));
+        assert!(should_bypass_args(&[
+            "ConsorsOffice".into(),
+            "--smoke".into()
+        ]));
         for flag in [
             "--render-pages",
             "--screenshot",
@@ -476,12 +479,12 @@ mod tests {
             "--dpi=144",
         ] {
             assert!(
-                should_bypass_args(&["EasyOffice".into(), flag.into(), "a.hwp".into()]),
+                should_bypass_args(&["ConsorsOffice".into(), flag.into(), "a.hwp".into()]),
                 "expected screenshot flag {flag} to bypass single-instance"
             );
         }
         assert!(!should_bypass_args(&[
-            "EasyOffice".into(),
+            "ConsorsOffice".into(),
             "report.docx".into()
         ]));
     }

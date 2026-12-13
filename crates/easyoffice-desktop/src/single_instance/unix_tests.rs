@@ -5,7 +5,7 @@ use std::sync::{Barrier, Condvar, Mutex};
 
 fn test_endpoint(temp: &tempfile::TempDir) -> EndpointDir {
     EndpointDir {
-        path: temp.path().join("eo-si"),
+        path: temp.path().join("co-si"),
         create_parents: false,
     }
 }
@@ -13,7 +13,7 @@ fn test_endpoint(temp: &tempfile::TempDir) -> EndpointDir {
 fn short_temp_dir() -> tempfile::TempDir {
     // Keep test paths short so macOS 104-byte `sun_path` is never exceeded.
     tempfile::Builder::new()
-        .prefix("eo-")
+        .prefix("co-")
         .tempdir_in("/tmp")
         .unwrap()
 }
@@ -23,18 +23,18 @@ fn linux_endpoint_resolution_covers_xdg_flatpak_and_tmp_fallback() {
     assert_eq!(
         resolve_linux_dir(Some("/run/user/1000"), None, 1000),
         EndpointDir {
-            path: PathBuf::from("/run/user/1000/eo-si"),
+            path: PathBuf::from("/run/user/1000/co-si"),
             create_parents: false,
         }
     );
     assert_eq!(
         resolve_linux_dir(
             Some("/run/user/1000"),
-            Some("io.github.AquilaXk.EasyOffice"),
+            Some("io.github.AquilaXk.ConsorsOffice"),
             1000
         ),
         EndpointDir {
-            path: PathBuf::from("/run/user/1000/app/io.github.AquilaXk.EasyOffice/eo-si"),
+            path: PathBuf::from("/run/user/1000/app/io.github.AquilaXk.ConsorsOffice/co-si"),
             create_parents: true,
         }
     );
@@ -42,21 +42,21 @@ fn linux_endpoint_resolution_covers_xdg_flatpak_and_tmp_fallback() {
     assert_eq!(
         resolve_linux_dir(Some("/run/user/1000"), Some("../escape"), 1000),
         EndpointDir {
-            path: PathBuf::from("/run/user/1000/eo-si"),
+            path: PathBuf::from("/run/user/1000/co-si"),
             create_parents: false,
         }
     );
     assert_eq!(
         resolve_linux_dir(None, None, 1000),
         EndpointDir {
-            path: PathBuf::from("/tmp/eo-si-1000"),
+            path: PathBuf::from("/tmp/co-si-1000"),
             create_parents: false,
         }
     );
     assert_eq!(
         resolve_linux_dir(Some("relative/path"), None, 1000),
         EndpointDir {
-            path: PathBuf::from("/tmp/eo-si-1000"),
+            path: PathBuf::from("/tmp/co-si-1000"),
             create_parents: false,
         }
     );
@@ -67,7 +67,7 @@ fn linux_endpoint_resolution_covers_xdg_flatpak_and_tmp_fallback() {
 fn macos_endpoint_uses_darwin_user_temp_dir_and_never_tmp() {
     let ep = default_endpoint_dir(current_euid()).expect("darwin temp dir");
     assert!(!ep.path.starts_with("/tmp"));
-    assert!(ep.path.ends_with("eo-si"));
+    assert!(ep.path.ends_with("co-si"));
 }
 
 #[test]
@@ -87,7 +87,7 @@ fn multi_instance_contention_elects_one_primary_and_delivers_all_secondaries() {
         let s = Arc::clone(&secondaries);
         handles.push(thread::spawn(move || {
             let msg = LaunchMessage {
-                args: vec!["EasyOffice".into(), format!("doc-{idx}.docx")],
+                args: vec!["ConsorsOffice".into(), format!("doc-{idx}.docx")],
                 cwd: Some("/work".into()),
                 activation_token: Some(format!("tok-{idx}")),
             };
@@ -125,7 +125,7 @@ fn multi_instance_contention_elects_one_primary_and_delivers_all_secondaries() {
     let next = acquire_at(
         &endpoint,
         LaunchMessage {
-            args: vec!["EasyOffice".into()],
+            args: vec!["ConsorsOffice".into()],
             cwd: None,
             activation_token: None,
         },
@@ -152,7 +152,7 @@ fn burst_secondaries_stale_socket_recovery_and_oversized_payload_rejection() {
     let guard = match acquire_at(
         &endpoint,
         LaunchMessage {
-            args: vec!["EasyOffice".into()],
+            args: vec!["ConsorsOffice".into()],
             cwd: None,
             activation_token: None,
         },
@@ -193,7 +193,7 @@ fn burst_secondaries_stale_socket_recovery_and_oversized_payload_rejection() {
         let short_guard = match acquire_at(
             &short_ep,
             LaunchMessage {
-                args: vec!["EasyOffice".into()],
+                args: vec!["ConsorsOffice".into()],
                 cwd: None,
                 activation_token: None,
             },
@@ -215,7 +215,7 @@ fn burst_secondaries_stale_socket_recovery_and_oversized_payload_rejection() {
         let next = acquire_at(
             &short_ep,
             LaunchMessage {
-                args: vec!["EasyOffice".into(), "after-stall.docx".into()],
+                args: vec!["ConsorsOffice".into(), "after-stall.docx".into()],
                 cwd: None,
                 activation_token: None,
             },
@@ -232,7 +232,7 @@ fn burst_secondaries_stale_socket_recovery_and_oversized_payload_rejection() {
         let outcome = acquire_at(
             &endpoint,
             LaunchMessage {
-                args: vec!["EasyOffice".into(), format!("burst-{idx}.hwpx")],
+                args: vec!["ConsorsOffice".into(), format!("burst-{idx}.hwpx")],
                 cwd: Some("/docs".into()),
                 activation_token: None,
             },
@@ -265,7 +265,7 @@ fn contending_secondary_claims_primary_when_previous_lock_holder_exits_mid_hando
         acquire_at(
             &ep_clone,
             LaunchMessage {
-                args: vec!["EasyOffice".into(), "restart.docx".into()],
+                args: vec!["ConsorsOffice".into(), "restart.docx".into()],
                 cwd: None,
                 activation_token: None,
             },
@@ -289,7 +289,7 @@ fn shutdown_wakes_and_cancels_in_flight_stalled_client_immediately() {
     let guard = match acquire_at(
         &endpoint,
         LaunchMessage {
-            args: vec!["EasyOffice".into()],
+            args: vec!["ConsorsOffice".into()],
             cwd: None,
             activation_token: None,
         },
@@ -326,7 +326,7 @@ fn tampered_permissions_and_symlink_fail_closed_into_isolation() {
             create_parents: false,
         },
         LaunchMessage {
-            args: vec!["EasyOffice".into()],
+            args: vec!["ConsorsOffice".into()],
             cwd: None,
             activation_token: None,
         },
@@ -357,7 +357,7 @@ fn tampered_permissions_and_symlink_fail_closed_into_isolation() {
             create_parents: false,
         },
         LaunchMessage {
-            args: vec!["EasyOffice".into()],
+            args: vec!["ConsorsOffice".into()],
             cwd: None,
             activation_token: None,
         },
@@ -380,7 +380,7 @@ fn tampered_permissions_and_symlink_fail_closed_into_isolation() {
             create_parents: false,
         },
         LaunchMessage {
-            args: vec!["EasyOffice".into()],
+            args: vec!["ConsorsOffice".into()],
             cwd: None,
             activation_token: None,
         },

@@ -17,12 +17,12 @@ const KEY_ENV_NAMES = ["GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_AI_API_KEY"];
 const LOOPBACK_URL_RE = /^http:\/\/(?:127\.0\.0\.1|\[::1\]):([1-9]\d{0,4})(?:\/[^\s?#]*)?$/i;
 const VALID_REASONING_EFFORTS = new Set(["none", "minimal", "low", "medium", "high", "xhigh"]);
 
-// Mirrors EasyOffice's native SHEET schema (`crates/easyoffice-app/src/copilot/schema.rs`) so loopback-bridged
+// Mirrors ConsorsOffice's native SHEET schema (`crates/easyoffice-app/src/copilot/schema.rs`) so loopback-bridged
 // Gemini requests receive the same structured output contract as the desktop Google provider (0 dropped ops, 1 turn).
 export const SHEET_TURN_RESPONSE_FORMAT = {
   type: "json_schema",
   json_schema: {
-    name: "easyoffice_sheet_turn",
+    name: "consorsoffice_sheet_turn",
     schema: {
       type: "object",
       properties: {

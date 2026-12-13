@@ -4,7 +4,7 @@
 //! `gtk_message_dialog_format_secondary_text(dialog, description)` instead of `"%s"`. Any user
 //! file name containing `%` (such as `100%.docx` or `%n.hwp`) triggers a C format-string bug on
 //! Linux. `tauri-plugin-dialog 2.9.0` (which ships `rfd 0.18.0` with the upstream `"%s"` fix)
-//! requires Rust 1.94, whereas EasyOffice's CI toolchain is pinned at Rust 1.93.1.
+//! requires Rust 1.94, whereas ConsorsOffice's CI toolchain is pinned at Rust 1.93.1.
 //!
 //! Until the toolchain moves to Rust 1.94+ and `rfd` upgrades to 0.18+, Linux doubles `%` to `%%`
 //! right at the native dialog boundary (never in WebView toasts or IPC error strings), and every

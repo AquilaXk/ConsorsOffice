@@ -95,7 +95,7 @@ mod tests {
         std::fs::write(&abs_doc, b"x").unwrap();
 
         let argv = vec![
-            "EasyOffice".to_string(),
+            "ConsorsOffice".to_string(),
             "--unknown".to_string(),
             "상대문서.docx".to_string(),
             "./missing.docx".to_string(),
@@ -116,7 +116,7 @@ mod tests {
             "test expects Cargo.toml in crate CWD"
         );
         let cwd_probe_argv = vec![
-            "EasyOffice".to_string(),
+            "ConsorsOffice".to_string(),
             "Cargo.toml".to_string(),
             abs_doc.display().to_string(),
         ];
@@ -141,7 +141,7 @@ mod tests {
         std::fs::create_dir(&pages_dir).unwrap();
         assert_eq!(
             second_instance_files_in(
-                vec!["EasyOffice".to_string(), String::new()],
+                vec!["ConsorsOffice".to_string(), String::new()],
                 Some(&pages_dir),
             ),
             Vec::<PathBuf>::new(),

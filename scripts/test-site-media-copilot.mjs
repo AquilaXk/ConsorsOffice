@@ -170,13 +170,13 @@ test("startGeminiLoopbackBridge serves models, forwards chat completions, enforc
     assert.equal(seen[0].body.reasoning_effort, "none");
     assert.equal(seen[0].body.response_format, undefined);
 
-    // 2b. SHEET edit prompt attaches EasyOffice's structured SHEET schema unless caller already specified response_format/tools
+    // 2b. SHEET edit prompt attaches ConsorsOffice's structured SHEET schema unless caller already specified response_format/tools
     const sheetRes = await fetch(`${bridge.baseUrl}/chat/completions`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         messages: [
-          { role: "system", content: "당신은 EasyOffice AI 코파일럿입니다. 편집 모드(SHEET)입니다." },
+          { role: "system", content: "당신은 ConsorsOffice AI 코파일럿입니다. 편집 모드(SHEET)입니다." },
           { role: "user", content: "6행에 합계 추가" },
         ],
       }),

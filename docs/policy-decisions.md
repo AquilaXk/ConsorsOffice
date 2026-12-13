@@ -8422,3 +8422,36 @@
 - **Trade-offs** GitHub 원격 저장소 이름 변경(`AquilaXk/easyoffice` → `AquilaXk/ConsorsOffice`)과 정적 분석 서비스 프로젝트 키 전환, 로컬 디렉터리 이름 변경은 코드 커밋 밖의 외부 설정이므로 별도 반영이 필요하다.
 - **Verified by** `node scripts/generate-desktop-icons.mjs --check`, `node scripts/check-repo-hygiene.mjs`, `npm --prefix docs-site run build`, `node --test scripts/test-*.mjs`, `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo run -p easyoffice-app -- --self-test`, `scripts/webkit-dom/run.mjs`, Semgrep.
 - **Revisit when** 내부 Rust 크레이트 이름까지 일괄 개편할 계획이 확정될 때.
+
+## PD-487 — 1,000줄 직전 3개 파일 선행 분할, PD-484 리뷰 후속 6건 마감 및 문서·시트 잔여 `일부` 14건 보강 (2026-12-14)
+
+- **Status** Implemented.
+- **Context** 1,000줄 위생 상한에 근접한 3개 소스 파일(`layout-lint-ui.js` 992줄, `sheet_styling.rs` 990줄, `pages-ui.js` 970줄)을 선행 분할하고, PD-484 코드 리뷰 참고 6건과 `docs/parity/{doc,sheet}.md`의 구현 가능한 잔여 `일부` 14건을 일괄 보강해 범위 내 완료율을 `465/586 (79.4%)`에서 `479/586 (81.7%)`로 끌어올린다.
+- **Decision**
+  1. **1,000줄 직전 3개 파일 선행 분할**:
+     - `crates/easyoffice-app/ui/layout-lint-ui.js` → `layout-lint-engine.js`(검사 규칙·레이아웃 린트 코어 분리, 252줄/543줄), `crates/easyoffice-app/ui/pages-ui.js` → `pages-inspector-extras.js`(Pages 인스펙터 보조 탭·도형/이미지 바인딩 분리, 405줄/368줄), `crates/easyoffice-formats/src/sheet_styling.rs` → `sheet_cell_style.rs`(`CellStyle`·`StyleKey`·패킹/언패킹 및 단위 테스트 분리, 627줄/372줄).
+  2. **PD-484 리뷰 후속 6건 마감**:
+     - `rich_image_writers.rs`·`rich_read_odt/table.rs`: ODT 프레임 `draw:transform="rotate(...) scale(...)"` 쓰기·파싱을 추가해 `RichImage`의 `flip_h`/`flip_v`/자유 각도 회전 왕복을 보완했다.
+     - `doc-compare.js`: `combineIntoDocument()` 실행 뒤 본문 참조가 없어진 고아 `section.eo-doc-notes` DOM을 `syncNotesDom`/`syncCommentsDom`으로 정리한다.
+     - `analysis_tools_ext.rs`: 표본 추출 상한을 `MAX_SAMPLE_COUNT = MAX_ANALYSIS_ROWS_OUT - 1` (`9_999`)로 정렬해 헤더 행 포함 `10_000`행 불변식을 주기적/난수 표본 모두에 Fail-Closed로 강제했다.
+     - `xlsx_styles.rs`: `indent` 속성을 `u32`로 파싱한 뒤 `MAX_CELL_INDENT` (`15`)로 클램프해 `indent > 255` 입력이 `0`으로 버려지던 불일치를 해소했다.
+     - `ods_cell_styles.rs`: 외부 ODS 자식 스타일의 `style:direction="ltr"`가 부모에서 상속한 세로 방향(`255`)을 `0`으로 해제하되 명시적 `style:rotation-angle`은 보존한다.
+     - `sheet-look-ui.js`: 방향 각도 검증 오류 문구에 `255(세로)` 안내를 포함했다.
+  3. **문서 (+8 `일부` → `같음`)**:
+     - **다단계 목록 정의 (`doc-multilevel-list.js`, `save-payload-doc-meta.js`, `#doc-multilevel-dialog`)**: 9개 수준별 번호 스타일(숫자·영문·로마·한글·글머리 기호)·서식 패턴(`%1.%2.`)·시작 번호(`1..=9999`)·맞춤 들여쓰기(`0..=100mm`)·4종 프리셋·미리 보기·1단계 실행 취소·`eoWordMeta.multilevelList` 저장을 구현했다.
+     - **줄 번호 빠른 항목·표시 (`doc-word-layout.js`, `content.css`)**: `쪽 ▸ 줄 번호` 하위 메뉴에 `없음`·`연속`·`페이지마다 다시 시작`·`구역마다 다시 시작` 빠른 명령을 추가하고 CSS 카운터로 본문 왼쪽 여백에 줄 번호를 표시한다.
+     - **그림 목차 옵션 (`doc-figures.js`)**: `페이지 번호 오른쪽 맞춤`·`레이블과 번호 포함`·`서식` 6종·`탭 채움선` 4종을 추가하고 `표 업데이트` 시 설정을 유지한다.
+     - **색인 옵션 (`doc-index.js`, `doc-gen-list.js`)**: `항목 표시`에 `모두 표시`(500건 상한 1단계 실행 취소)·`상호 참조`(`\t`)·`굵게`(`\b`)/`기울임꼴`(`\i`)을, `색인 삽입`에 `형식`(들여쓰기/연속 `\r`)·`탭 채움선` 4종·`서식` 7종·`언어` 4종(`Intl.Collator`)을 추가했다.
+     - **텍스트 효과 갤러리 (`doc-font-dialog.js`, `doc-word-commands.js`)**: `#doc-textfx-dialog`에 15종 시각 프리셋 갤러리와 `효과 지우기`, `서식 ▸ 텍스트 효과…` 단독 명령을 추가했다.
+     - **스타일 갤러리·기준 스타일 (`doc-styles.js`, `doc-word-blocks.js`)**: `#doc-styles-dialog`에 실제 서식 미리 보기 타일 갤러리를 추가하고, `스타일 종류`(단락/글자/연결)·`기준 스타일`(`basedOn` 상속, 깊이 16 및 순환 참조 Fail-Closed 차단)·`다음 단락의 스타일`(`nextStyle`)을 구현했다(`수식` 갤러리는 PD-474에서 이미 완료 확인).
+  4. **시트 (+6 `일부` → `같음`, 구성 차이 -1, 문구 미검증 -1)**:
+     - **붙여넣기 옵션 갤러리 (`sheet-paste-ui.js`)**: `편집 ▸ 붙여넣기 옵션` 하위 메뉴 6종(`모두`·`수식`·`값`·`서식`·`행/열 바꿈`·`원본 열 너비 유지`)을 1단계 실행 취소로 연결했다.
+     - **회계 표시 형식 (`sheet-numfmt-ui.js`, `sheet-numfmt.js`)**: 도구줄 `회계 표시 형식` 단추와 `서식 ▸ 표시 형식 ▸ 회계 표시 형식` 5종 통화 기호(`₩`·`$`·`€`·`¥`·`£`)·`기타 회계 서식…`을 추가해 문구 미검증을 해소했다.
+     - **표 서식 갤러리 (`sheet-table-ui.js`, `#sheet-table-format-dialog`)**: `서식 ▸ 표 서식…`에서 밝게·보통·어둡게 60종 내장 표 스타일 및 사용자 지정 스타일을 미리 보기 갤러리로 제공하고 활성 표 적용/새 표 만들기로 연결해 구성 차이를 해소했다.
+     - **테두리 그리기 (`sheet-look-ops.js`)**: `테두리 그리기`·`테두리 눈금 그리기`·`테두리 지우기` 끌기 적용 모드(`Escape` 종료·보호 시트 차단·1단계 실행 취소)를 추가했다.
+     - **피벗 차트 필드 필터 (`sheet-pivot-chart-ui.js`, `sheet-chart-ui.js`, `#sheet-pchart-filter-dialog`)**: 차트 카드 내부에 피벗 필드 필터 단추와 체크박스 필터 대화상자(`applySlicerFilter` 연동·고유 항목 1,000건 상한·빈 선택 Fail-Closed 거부)를 구현했다.
+     - **페이지 레이아웃 보기 제자리 머리글/바닥글·눈금자 (`sheet-view-options.js`, `shell.css`)**: 페이지 레이아웃 보기 시 가로/세로 cm 눈금자와 여백 위 6구역 제자리 머리글/바닥글 입력줄(255자 Fail-Closed 거부·보호 시트 차단·1단계 실행 취소)을 표시한다.
+  5. **3단계 구현 판단**: (1) 신규 외부 크레이트·npm 패키지 미추가, (2) 기존 `sheet-dialog-kit.js`, `sheet-table-styles.js`, `sheet-pivot-ui.js`(`applySlicerFilter`), `doc-text-fx.js`, `doc-word-commands.js`, `save-payload-doc-meta.js`, `rich_image_writers.rs`, `ods_cell_styles.rs`, `xlsx_styles.rs`를 확장·재사용, (3) 분할 모듈과 신규 대화상자·컨트롤 바인딩·ODT 변환 파서만 작성했다(`THIRD_PARTY_NOTICES.md` 변경 없음).
+- **Trade-offs** (a) 문서 `스타일 갤러리`는 리본이 없는 메뉴·도구줄 크롬 구조상 `서식 ▸ 스타일…` 대화상자 상단 갤러리로 제공하며 상시 도킹 `스타일 창`은 기존 `일부` 상태를 유지한다. (b) 피벗 차트 필드 필터는 최대 8개 필드 단추와 필드당 1,000개 고유 항목 상한을 두어 초대형 원본 시트에서 UI 프리즈를 방지한다. (c) 페이지 레이아웃 제자리 머리글/바닥글은 시트당 6구역(좌/중/우)을 표준 여백 영역 위에 배치하며 255자를 넘는 입력은 Fail-Closed로 거부한다.
+- **Verified by** `crates/easyoffice-formats/tests/parity_roundtrip_pd483.rs`, `crates/easyoffice-sheet/tests/whatif_analysis_pd483.rs`, `scripts/test-webui-parity-pd487.mjs`, `node scripts/check-repo-hygiene.mjs`, `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace --exclude easyoffice-desktop`, `cargo test -p easyoffice-desktop`, `cargo run -p easyoffice-app -- --self-test`, `node --test scripts/test-*.mjs`, `scripts/webkit-dom/run.mjs`, Semgrep 1.187.0.
+- **Revisit when** 다단계 목록 정의의 DOCX `word/numbering.xml` 네이티브 직렬화 확장이나 스타일 창 도킹 패널을 도입할 때.

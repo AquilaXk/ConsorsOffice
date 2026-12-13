@@ -131,6 +131,19 @@
         if (anchor) editor.insertBefore(p, anchor);
         else editor.appendChild(p);
       }
+      const notesApi = host.__EASYOFFICE_DOC_NOTES__;
+      if (typeof notesApi?.syncNotesDom === "function") {
+        notesApi.syncNotesDom(editor);
+      } else {
+        for (const sec of Array.from(editor.querySelectorAll?.("section.eo-doc-notes, section[data-eo-notes]") || [])) {
+          const kind = sec.dataset?.eoNotes;
+          const hasRef = kind
+            ? Boolean(editor.querySelector?.(`sup.eo-note-ref[data-eo-note-kind="${kind}"]`))
+            : Boolean(editor.querySelector?.("sup.eo-note-ref"));
+          if (!hasRef) sec.remove?.();
+        }
+      }
+      notesApi?.syncCommentsDom?.(editor);
       return { changed: true };
     };
     if (typeof env.runs?.withUndo === "function") env.runs.withUndo(apply);

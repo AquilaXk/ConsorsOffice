@@ -21,9 +21,10 @@ pub const DOC_TOC_ADD: &str = "@doc-toc-add";
 pub const DOC_CITE_STYLE: &str = "@doc-cite-style";
 pub const DOC_ARRANGE: &str = "@doc-arrange";
 pub const DOC_MARKUP: &str = "@doc-markup";
+pub const DOC_LINENUMBERS: &str = "@doc-linenumbers";
 
 /// Submenus belonging to the word-processor (`DOC`) native menu bar.
-pub const DOC_SUBMENUS: [TokenSubmenu; 13] = [
+pub const DOC_SUBMENUS: [TokenSubmenu; 14] = [
     TokenSubmenu {
         token: DOC_ARRANGE,
         title: "정렬",
@@ -186,6 +187,20 @@ pub const DOC_SUBMENUS: [TokenSubmenu; 13] = [
             "page:doc-hyphen-options",
         ],
     },
+    TokenSubmenu {
+        token: DOC_LINENUMBERS,
+        title: "줄 번호",
+        lines: &[
+            "page:doc-linenumbers-none",
+            "page:doc-linenumbers-continuous",
+            "page:doc-linenumbers-page",
+            "page:doc-linenumbers-section",
+            SEPARATOR,
+            "page:doc-linenumbers-off",
+            SEPARATOR,
+            "page:doc-linenumbers",
+        ],
+    },
 ];
 
 /// Returns the DOC submenu matching `token`, if any.
@@ -316,6 +331,7 @@ const FORMAT_DOC: MenuSpec = menu(
         "format:superscript",
         "format:subscript",
         "format:font-dialog",
+        "format:doc-text-effects",
         "format:doc-para-dialog",
         "format:doc-para-tabs",
         "format:doc-borders",
@@ -332,6 +348,7 @@ const FORMAT_DOC: MenuSpec = menu(
         S,
         "format:para-numbering",
         "format:para-bullet",
+        "format:para-multilevel",
         "format:para-checklist",
         "format:indent-in",
         "format:indent-out",
@@ -352,8 +369,7 @@ const PAGE_DOC: MenuSpec = menu(
         "page:break",
         "page:doc-text-wrap",
         DOC_SECTION_BREAK,
-        "page:doc-linenumbers",
-        "page:doc-linenumbers-off",
+        DOC_LINENUMBERS,
         DOC_HYPHENATION,
         "page:doc-watermark",
         "page:doc-page-color",

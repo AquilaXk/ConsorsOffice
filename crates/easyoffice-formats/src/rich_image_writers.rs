@@ -256,6 +256,26 @@ fn emu_to_points_text(emu: u64) -> String {
     )
 }
 
+fn odt_image_transform_attr(img: &RichImage) -> String {
+    let deg = img.layout().rotation_degrees % 360;
+    let flip_h = img.flip_h();
+    let flip_v = img.flip_v();
+    if deg == 0 && !flip_h && !flip_v {
+        return String::new();
+    }
+    let mut parts = Vec::with_capacity(2);
+    if deg != 0 {
+        let rad = -(f64::from(deg)).to_radians();
+        parts.push(format!("rotate({rad:.6})"));
+    }
+    if flip_h || flip_v {
+        let sx = if flip_h { -1 } else { 1 };
+        let sy = if flip_v { -1 } else { 1 };
+        parts.push(format!("scale({sx} {sy})"));
+    }
+    format!(" draw:transform=\"{}\"", parts.join(" "))
+}
+
 /// An ODT paragraph holding one as-character picture frame (carrying positive `draw:z-index` when set).
 pub(crate) fn odt_image_paragraph(img: &RichImage, number: usize, href: &str) -> String {
     odt_image_paragraph_with_style(img, number, href, None)
@@ -273,16 +293,18 @@ pub(crate) fn odt_image_paragraph_with_style(
         .z_index
         .filter(|&z| z > 0)
         .map_or(String::new(), |z| format!(" draw:z-index=\"{z}\""));
+    let tf_attr = odt_image_transform_attr(img);
     let style_attr = style_name.map_or_else(String::new, |s| format!(" text:style-name=\"{s}\""));
     format!(
         concat!(
-            "<text:p{style_attr}><draw:frame draw:name=\"image{n}\" text:anchor-type=\"as-char\"{z_attr} svg:width=\"{w}\" svg:height=\"{h}\">",
+            "<text:p{style_attr}><draw:frame draw:name=\"image{n}\" text:anchor-type=\"as-char\"{z_attr}{tf_attr} svg:width=\"{w}\" svg:height=\"{h}\">",
             "<draw:image xlink:href=\"{href}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/>",
             "<svg:desc>{alt}</svg:desc></draw:frame></text:p>"
         ),
         style_attr = style_attr,
         n = number,
         z_attr = z_attr,
+        tf_attr = tf_attr,
         w = emu_to_points_text(cx),
         h = emu_to_points_text(cy),
         href = XmlSanitizer::escape(href),

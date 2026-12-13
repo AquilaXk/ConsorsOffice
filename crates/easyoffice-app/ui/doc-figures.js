@@ -10,6 +10,8 @@
 
   const G = () => host.__EASYOFFICE_DOC_GEN_LIST__;
   const DEFAULT_LABELS = ["그림", "표", "수식"];
+  const VALID_FORMATS = new Set(["template", "classic", "distinctive", "centered", "formal", "simple"]);
+  const VALID_LEADERS = new Set(["none", "dot", "hyphen", "underscore"]);
   const CAPTION_ID_BASE = 1000000;
   const CAPTION_ID_RE = /^eo-h-(\d{7,10})$/;
   const MAX_ID = 4294967295;
@@ -58,26 +60,57 @@
     }
   }
 
-  function setEntryPage(p, page, dots) {
+  function setEntryPage(p, page, options) {
+    const rightAlign = options.rightAlign !== false;
+    const leader = VALID_LEADERS.has(options.leader) ? options.leader : options.dots ? "dot" : "none";
     if (page === undefined) {
       delete p.dataset.eoTocPage;
       delete p.dataset.eoTocDots;
+      delete p.dataset.eoTocLeader;
+      delete p.dataset.eoTocRight;
       return;
     }
     p.dataset.eoTocPage = String(page);
-    p.dataset.eoTocDots = String(dots);
+    p.dataset.eoTocDots = String(rightAlign && leader !== "none");
+    p.dataset.eoTocLeader = rightAlign ? leader : "none";
+    p.dataset.eoTocRight = String(rightAlign);
+    if (!rightAlign) {
+      const a = p.querySelector("a");
+      const base = a?.dataset?.eoBaseText ?? a?.textContent ?? "";
+      if (a) {
+        a.dataset.eoBaseText = base;
+        a.textContent = `${base} ${page}`;
+      }
+    }
+  }
+
+  function formatCaptionText(text, label, includeLabel) {
+    if (includeLabel !== false) return text;
+    if (!label || !text.startsWith(label)) return text;
+    const stripped = text.slice(label.length).replace(/^\s*\d+[.:\-]?\s*/, "").trim();
+    return stripped || text;
   }
 
   function buildList(document, label, captions, options, old) {
     const nav = G().createBlock(document, G().encodeCaptions(label), old);
+    const rightAlign = options.rightAlign !== false;
+    const includeLabel = options.includeLabel !== false;
+    const format = VALID_FORMATS.has(options.format) ? options.format : "template";
+    const leader = VALID_LEADERS.has(options.leader) ? options.leader : options.dots === false ? "none" : "dot";
     nav.dataset.tocPages = String(options.pages);
-    nav.dataset.tocDots = String(options.dots);
+    nav.dataset.tocDots = String(rightAlign && leader !== "none");
+    nav.dataset.tocRight = String(rightAlign);
+    nav.dataset.tocIncludeLabel = String(includeLabel);
+    nav.dataset.tocFormat = format;
+    nav.dataset.tocLeader = leader;
     for (const c of captions) {
       const p = document.createElement("p");
       p.dataset.eoToc = "1";
       const a = document.createElement("a");
       a.setAttribute("href", "#" + c.id);
-      a.textContent = c.text;
+      const display = formatCaptionText(c.text, label, includeLabel);
+      a.dataset.eoBaseText = display;
+      a.textContent = display;
       p.appendChild(a);
       nav.appendChild(p);
     }
@@ -88,8 +121,16 @@
   function optionsOf(nav) {
     const shown = nav.querySelector("p[data-eo-toc-page]");
     const pages = nav.dataset.tocPages === undefined ? Boolean(shown) : nav.dataset.tocPages === "true";
-    const dots = nav.dataset.tocDots === undefined ? shown?.dataset.eoTocDots !== "false" : nav.dataset.tocDots === "true";
-    return { pages, dots };
+    const rightAlign = nav.dataset.tocRight === undefined ? shown?.dataset.eoTocRight !== "false" : nav.dataset.tocRight === "true";
+    const includeLabel = nav.dataset.tocIncludeLabel === undefined ? true : nav.dataset.tocIncludeLabel === "true";
+    const format = VALID_FORMATS.has(nav.dataset.tocFormat) ? nav.dataset.tocFormat : "template";
+    const leader = VALID_LEADERS.has(nav.dataset.tocLeader)
+      ? nav.dataset.tocLeader
+      : (nav.dataset.tocDots === undefined ? shown?.dataset.eoTocDots !== "false" : nav.dataset.tocDots === "true")
+        ? "dot"
+        : "none";
+    const dots = rightAlign && leader !== "none";
+    return { pages, dots, rightAlign, includeLabel, format, leader };
   }
 
   // Puts the list for `label` in place of `old`, or before the block the caret is in. `{ count, nav }` or `{ error }`.
@@ -104,7 +145,7 @@
       const entries = Array.from(nav.querySelectorAll("p[data-eo-toc]"));
       G().settle(
         () => collected.captions.map((c) => G().pageOf(c.p)),
-        (pages) => entries.forEach((p, i) => setEntryPage(p, pages[i], options.dots))
+        (pages) => entries.forEach((p, i) => setEntryPage(p, pages[i], options))
       );
     }
     return { count: collected.captions.length, nav };
@@ -140,7 +181,12 @@
     function apply() {
       const root = env.editor;
       const label = kit.val("doc-fig-label");
-      const options = { pages: kit.checked("doc-fig-pages"), dots: kit.val("doc-fig-fill") === "dot" };
+      const pages = kit.checked("doc-fig-pages");
+      const rightAlign = env.document.getElementById("doc-fig-right") ? kit.checked("doc-fig-right") : true;
+      const includeLabel = env.document.getElementById("doc-fig-include-label") ? kit.checked("doc-fig-include-label") : true;
+      const format = kit.val("doc-fig-format") || "template";
+      const leader = kit.val("doc-fig-fill") || "dot";
+      const options = { pages, rightAlign, includeLabel, format, leader, dots: rightAlign && leader !== "none" };
       const old = G().blocksOf(root, "captions").find((nav) => G().sourceOf(nav.dataset.eoTocSource)?.label === label) ?? null;
       const range = env.runs.currentRange();
       let result = null;
@@ -153,15 +199,28 @@
       feedback(env, "그림 목차 " + result.count + "항목");
     }
 
+    function syncFigControls() {
+      const pagesOn = kit.checked("doc-fig-pages");
+      const rightEl = env.document.getElementById("doc-fig-right");
+      if (rightEl) rightEl.disabled = !pagesOn;
+      const rightOn = rightEl ? rightEl.checked : true;
+      const fillEl = env.document.getElementById("doc-fig-fill");
+      if (fillEl) fillEl.disabled = !pagesOn || !rightOn;
+    }
+
     function open(e) {
       env = e;
       const els = labelOptions(e.editor).map((label) => Object.assign(e.document.createElement("option"), { value: label, textContent: label }));
       e.document.getElementById("doc-fig-label").replaceChildren(...els);
       const first = G().blocksOf(e.editor, "captions")[0];
-      const shown = first ? optionsOf(first) : { pages: true, dots: true };
+      const shown = first ? optionsOf(first) : { pages: true, dots: true, rightAlign: true, includeLabel: true, format: "template", leader: "dot" };
       kit.setSelect("doc-fig-label", G().sourceOf(first?.dataset.eoTocSource)?.label ?? DEFAULT_LABELS[0]);
       kit.setChecked("doc-fig-pages", shown.pages);
-      kit.setSelect("doc-fig-fill", shown.dots ? "dot" : "none");
+      if (e.document.getElementById("doc-fig-right")) kit.setChecked("doc-fig-right", shown.rightAlign);
+      if (e.document.getElementById("doc-fig-include-label")) kit.setChecked("doc-fig-include-label", shown.includeLabel);
+      if (e.document.getElementById("doc-fig-format")) kit.setSelect("doc-fig-format", shown.format);
+      kit.setSelect("doc-fig-fill", shown.leader);
+      syncFigControls();
       kit.note("doc-fig-status", "");
       kit.openDialog("doc-figures-dialog");
     }
@@ -177,9 +236,8 @@
     }
 
     env0.document.getElementById("btn-doc-fig-ok")?.addEventListener("click", apply);
-    env0.document.getElementById("doc-fig-pages")?.addEventListener("change", () => {
-      env0.document.getElementById("doc-fig-fill").disabled = !kit.checked("doc-fig-pages");
-    });
+    env0.document.getElementById("doc-fig-pages")?.addEventListener("change", syncFigControls);
+    env0.document.getElementById("doc-fig-right")?.addEventListener("change", syncFigControls);
     const commands = host.__EASYOFFICE_DOC_WORD_COMMANDS__;
     commands.register("insert-figures", open);
     commands.register("update-figures", update);

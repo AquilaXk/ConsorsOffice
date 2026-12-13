@@ -501,6 +501,9 @@
 
       const body = document.createElement("div");
       body.className = "sheet-chart-body";
+      if (chart.pivotSource) {
+        host.__EASYOFFICE_SHEET_PIVOT_CHART__?.renderFieldButtons?.(card, chart);
+      }
       const bodyH = Math.max(60, rect.h - 28);
       body.appendChild(
         svgApi.renderChartSvg({

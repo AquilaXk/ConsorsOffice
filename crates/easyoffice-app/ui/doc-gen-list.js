@@ -90,8 +90,9 @@
     }
   }
 
+  const VALID_LEADERS = new Set(["none", "dot", "hyphen", "underscore"]);
   // The tab stop of the entries of an index that puts the page numbers at the right margin (`doc-word-tabs.js`).
-  const rightTabStop = () => RIGHT_TAB_TWIPS + ":right:dot";
+  const rightTabStop = (leader = "dot") => RIGHT_TAB_TWIPS + ":right:" + (VALID_LEADERS.has(leader) ? leader : "dot");
 
   // ---- open: the decoded blocks of a generated block as editor specs (`file-open.js`)
 

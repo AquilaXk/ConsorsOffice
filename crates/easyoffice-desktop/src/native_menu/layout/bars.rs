@@ -14,8 +14,9 @@ use super::{
 use super::{
     menu, MenuKind, MenuSpec, ALIGN, APP, BORDER, CALC_OPTIONS, CF, EXPORT_BASE, EXPORT_BOARD,
     EXPORT_PDF, EXPORT_SHEET, EXPORT_SLIDE, HELP, NEW_DOCS, NUMFMT, PASTE, S, SELECT_ALL,
-    SHEET_ARRANGE, SHEET_CLEAR, SHEET_COL, SHEET_FILL, SHEET_FREEZE, SHEET_ORIENT, SHEET_ROW,
-    SHEET_SPARK, SHEET_TAB, SHEET_WHATIF, SLIDE_ALIGN, THEME, USE_IN_FORMULA, WINDOW,
+    SHEET_ARRANGE, SHEET_CLEAR, SHEET_COL, SHEET_FILL, SHEET_FREEZE, SHEET_ORIENT,
+    SHEET_PASTE_OPTS, SHEET_ROW, SHEET_SPARK, SHEET_TAB, SHEET_WHATIF, SLIDE_ALIGN, THEME,
+    USE_IN_FORMULA, WINDOW,
 };
 
 const FILE_WORKSPACE: MenuSpec = menu(
@@ -153,6 +154,7 @@ const EDIT_SHEET: MenuSpec = menu(
         "edit:copy",
         PASTE,
         "edit:paste-special",
+        SHEET_PASTE_OPTS,
         SELECT_ALL,
         S,
         "edit:find",
@@ -339,6 +341,7 @@ const FORMAT_SHEET: MenuSpec = menu(
         "sheet:unmerge",
         BORDER,
         CF,
+        "sheet:table-format-gallery",
         "sheet:cell-styles",
         "sheet:theme",
         S,
@@ -623,7 +626,15 @@ pub fn table_ids(kind: MenuKind) -> Vec<&'static str> {
                     ids.extend(EXPORT_PDF_LINES.iter().filter(|line| **line != SEPARATOR))
                 }
                 THEME => ids.extend(THEME_IDS),
-                NUMFMT => ids.extend(NUMFMT_LINES.iter().filter(|line| **line != SEPARATOR)),
+                NUMFMT => {
+                    for entry in NUMFMT_LINES {
+                        if let Some(child) = sheet_submenu(entry) {
+                            ids.extend(child.lines.iter().filter(|id| **id != SEPARATOR));
+                        } else if entry != SEPARATOR {
+                            ids.push(entry);
+                        }
+                    }
+                }
                 ALIGN => ids.extend(ALIGN_LINES.iter().filter(|line| **line != SEPARATOR)),
                 SLIDE_ALIGN => {
                     ids.extend(SLIDE_ALIGN_LINES.iter().filter(|line| **line != SEPARATOR))
@@ -631,7 +642,7 @@ pub fn table_ids(kind: MenuKind) -> Vec<&'static str> {
                 BORDER => ids.extend(BORDER_LINES.iter().filter(|line| **line != SEPARATOR)),
                 CF => ids.extend(cf_ids()),
                 SHEET_ROW | SHEET_COL | SHEET_TAB | SHEET_FREEZE | SHEET_FILL | SHEET_CLEAR
-                | SHEET_WHATIF | SHEET_SPARK | SHEET_ARRANGE | SHEET_ORIENT => {
+                | SHEET_WHATIF | SHEET_SPARK | SHEET_ARRANGE | SHEET_ORIENT | SHEET_PASTE_OPTS => {
                     let sub = sheet_submenu(line).expect("a sheet submenu token");
                     for entry in sub.lines {
                         if let Some(child) = sheet_submenu(entry) {

@@ -7,7 +7,7 @@
   const MAX_CODE_BYTES = 255;
   const MAX_CODES = 512;
   const DEFAULT_CURRENCY = "₩";
-  const CURRENCY_SYMBOLS = ["₩", "$", "¥", "€", "₽", "₫", "NT$", "HK$", "R$", "Rp", "zł", "﷼"];
+  const CURRENCY_SYMBOLS = ["₩", "$", "¥", "€", "£", "₽", "₫", "NT$", "HK$", "R$", "Rp", "zł", "﷼"];
 
   const isDefaultFormat = (code) => !code || String(code).trim().toLowerCase() === "general";
   const isTextFormat = (code) => String(code || "").trim() === "@";

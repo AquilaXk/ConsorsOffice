@@ -232,6 +232,8 @@
     if (docProtection) meta.docProtection = docProtection;
     const sectionSetups = cleanSectionSetups(raw.sectionSetups);
     if (sectionSetups) meta.sectionSetups = sectionSetups;
+    const multilevelList = host.__EASYOFFICE_DOC_MULTILEVEL__?.cleanMultilevelDef?.(raw.multilevelList);
+    if (multilevelList) meta.multilevelList = multilevelList;
     return meta;
   }
 

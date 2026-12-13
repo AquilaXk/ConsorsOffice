@@ -332,4 +332,17 @@ fn new_analysis_tools_reject_malicious_and_out_of_bounds_inputs_fail_closed() {
         run_analysis(&wb, &bad_s, Some(&cancel)),
         Err(WhatIfError::Invalid(_) | WhatIfError::Limit(_))
     ));
+    // Sampling max sample count boundary (9,999 + 1 header row == MAX_ANALYSIS_ROWS_OUT = 10,000)
+    let mut max_ok = req(AnalysisTool::Sampling, rect("EVIL", 0, 0, 2, 0), None);
+    max_ok.sample_method = "random".into();
+    max_ok.sample_count = 9_999;
+    max_ok.rand_seed = Some(7);
+    let out = run_analysis(&wb, &max_ok, Some(&cancel)).expect("9999 random samples should fit");
+    assert_eq!(out.rows.len(), 10_000);
+    let mut over_cap = max_ok;
+    over_cap.sample_count = 10_000;
+    assert!(matches!(
+        run_analysis(&wb, &over_cap, Some(&cancel)),
+        Err(WhatIfError::Invalid(_) | WhatIfError::Limit(_))
+    ));
 }

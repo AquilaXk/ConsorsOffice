@@ -108,6 +108,29 @@ async function openPivotChart(page) {
   });
 }
 
+async function openPivotChartFilter(page) {
+  await page.evaluate(() => {
+    window.__EASYOFFICE_SHEET_LAYOUT__?.setPivots?.("Sheet1", [
+      {
+        name: "PivotTable1",
+        cacheId: 1,
+        sourceSheet: "Sheet1",
+        sourceRange: "A1:B3",
+        hasHeader: true,
+        location: "D1:E3",
+        fieldNames: ["항목", "매출"],
+        rowFields: [0],
+        colFields: [],
+        filterFields: [],
+        valueFields: [{ col: 1, agg: "sum", label: "합계: 매출" }],
+        filters: [],
+        slicers: [],
+      },
+    ]);
+    window.__EASYOFFICE_SHEET_PIVOT_CHART__?.openFieldFilterDialog?.("Sheet1", "PivotTable1", 0);
+  });
+}
+
 /** Sets up A1=10, B1==A1*2 and solves Goal Seek (B1 -> 20 by changing A1) to open the result dialog. */
 async function openGoalSeekResult(page) {
   await page.click('#pane-sheet td[data-cell="A1"]');
@@ -263,6 +286,7 @@ const SHEET_DIALOGS = [
   ["시트 이동/복사", "sheet-tab-move-dialog", [click('[data-sheet-act="tab-move-copy"]')]],
   ["조건 필터", "sheet-filter-dialog", CUSTOM_FILTER],
   ["표 만들기", "sheet-table-dialog", [typeColumn, click('[data-studio-menu-cmd="insert-table"]')]],
+  ["표 서식", "sheet-table-format-dialog", [click('[data-sheet-act="table-format-gallery"]')]],
   ["슬라이서", "sheet-slicer-dialog", [...MAKE_TABLE, press('[data-table-act="slicer"]')]],
   ["새 표 스타일", "sheet-table-style-dialog", [...MAKE_TABLE, press("#btn-table-style"), press("[data-table-style-new]")]],
   ["그림", "sheet-image-dialog", [openPicture]],
@@ -279,6 +303,7 @@ const SHEET_DIALOGS = [
   ["시트 배경", "sheet-bg-dialog", [click('[data-sheet-act="page-background"]')]],
   ["시트 테마", "sheet-theme-dialog", [click('[data-sheet-act="sheet-theme"]')]],
   ["피벗 차트", "sheet-pivot-chart-dialog", [openPivotChart]],
+  ["피벗 차트 필드 필터", "sheet-pchart-filter-dialog", [openPivotChartFilter]],
   ["예측 시트", "sheet-forecast-dialog", [typeColumn, click('[data-sheet-act="forecast-sheet"]')]],
   ["데이터 분석", "sheet-analysis-dialog", [typeColumn, click('[data-sheet-act="data-analysis"]')]],
 ];
@@ -368,6 +393,7 @@ const DOC_DIALOGS = [
   ["원본 만들기", "doc-source-dialog", [selectDocText, DOC_MENU("insert-citation"), click("#btn-doc-cite-new")]],
   ["원본 관리자", "doc-sources-dialog", [DOC_MENU("cite-manage")]],
   ["WordArt", "doc-wa-gallery", [selectDocText, DOC_MENU("insert-wordart")]],
+  ["새 다단계 목록 정의", "doc-multilevel-dialog", [selectDocText, DOC_MENU("para-multilevel-list")]],
   ["문서 속성", "doc-properties-dialog", [DOC_MENU("doc-properties")]],
   ["줄 번호", "doc-linenumbers-dialog", [DOC_MENU("layout-linenumbers")]],
   ["인쇄된 워터마크", "doc-watermark-dialog", [DOC_MENU("layout-watermark")]],

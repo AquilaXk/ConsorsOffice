@@ -415,10 +415,16 @@ fn overlay_style_body(style: &mut CellStyle, body: &str) -> Option<Option<String
         if let Some(w) = get("fo:wrap-option") {
             style.wrap = w == "wrap";
         }
-        if get("style:direction") == Some("ttb") {
+        let dir = get("style:direction");
+        if dir == Some("ttb") {
             style.text_rotation = super::VERTICAL_TEXT_ROTATION;
-        } else if let Some(rot) = get("style:rotation-angle") {
-            style.text_rotation = parse_ods_rotation(rot);
+        } else {
+            if dir == Some("ltr") && style.text_rotation == super::VERTICAL_TEXT_ROTATION {
+                style.text_rotation = 0;
+            }
+            if let Some(rot) = get("style:rotation-angle") {
+                style.text_rotation = parse_ods_rotation(rot);
+            }
         }
         if let Some(bg) = get("fo:background-color") {
             style.fill = ods_color(bg);

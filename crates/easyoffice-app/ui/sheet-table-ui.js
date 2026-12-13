@@ -66,7 +66,7 @@
     const bakeApi = host.__EASYOFFICE_SHEET_TABLE_BAKE__;
     const refOf = host.__EASYOFFICE_SHEET_REFS__.refOf;
     const { $, setChecked, openDialog, closeDialog, note } = kit;
-    const state = { mode: "create", table: null, bound: false };
+    const state = { mode: "create", table: null, bound: false, pendingStyle: "" };
     let gallery = null;
     let totalsMenu = null;
     let styleEditor = null;
@@ -144,7 +144,7 @@
       return sel.axis ? filterCore.rangeOfAxisSelection(sel, extent) : filterCore.regionFrom(getRange(), has, extent);
     }
 
-    function openCreate() {
+    function openCreate(initialStyle = "") {
       commitIfEditing();
       const name = getActiveSheetName();
       if (!allowed(name)) return false;
@@ -154,6 +154,7 @@
       const sort = host.__EASYOFFICE_SHEET_SORT_CORE__;
       state.mode = "create";
       state.table = null;
+      state.pendingStyle = typeof initialStyle === "string" ? initialStyle : "";
       $("sheet-table-dialog-title").textContent = "표 만들기";
       $("sheet-table-range-label").textContent = "표에 사용할 데이터";
       $("sheet-table-header-row").hidden = false;
@@ -184,6 +185,10 @@
       if (plan.error) {
         note("sheet-table-status", plan.error);
         return null;
+      }
+      if (state.mode === "create" && state.pendingStyle && plan.table) {
+        plan.table.style = state.pendingStyle;
+        state.pendingStyle = "";
       }
       return plan;
     }
@@ -717,6 +722,96 @@
       return Boolean(dedupeUi?.openRange(box, hasHeader));
     }
 
+    function openTableFormatGallery() {
+      commitIfEditing();
+      const name = getActiveSheetName();
+      if (!allowed(name)) return false;
+      const gridEl = $("sheet-tformat-grid");
+      const dlg = $("sheet-table-format-dialog");
+      if (!gridEl || !dlg) return false;
+      const activeTable = tableAtActive();
+      const currentStyle = activeTable?.style || "";
+      const previewOpts = activeTable
+        ? {
+            header: activeTable.header !== false,
+            totals: activeTable.totals === true,
+            rowStripes: activeTable.rowStripes !== false,
+            columnStripes: activeTable.columnStripes === true,
+            firstColumn: activeTable.firstColumn === true,
+            lastColumn: activeTable.lastColumn === true,
+          }
+        : { header: true, rowStripes: true };
+      const groups = [
+        ["light", "밝게"],
+        ["medium", "보통"],
+        ["dark", "어둡게"],
+      ];
+      const custom = layoutApi.tableStyles?.() || {};
+      const boxes = [];
+      const makeSwatch = (styleName, def) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "sheet-table-swatch";
+        btn.dataset.tableStyle = styleName;
+        btn.title = styleName;
+        btn.setAttribute("aria-label", styleName);
+        btn.setAttribute("aria-pressed", styleName === currentStyle ? "true" : "false");
+        btn.classList.toggle("selected", styleName === currentStyle);
+        const cells = styleApi.previewCells(styleName, previewOpts, def);
+        for (const row of cells || []) {
+          for (const look of row) {
+            const cell = document.createElement("span");
+            cell.className = "sheet-table-sample-cell";
+            if (look.fill) cell.style.backgroundColor = "#" + look.fill;
+            const shadows = styleApi.shadowsOf(look);
+            if (shadows.length > 0) cell.style.boxShadow = shadows.join(", ");
+            const bar = document.createElement("span");
+            bar.className = "sheet-table-sample-bar";
+            const ink = look.color && !(look.color === "000000" && !look.fill)
+              ? "#" + look.color
+              : look.fill
+                ? "#" + styleApi.autoTextColor(look.fill)
+                : "var(--color-text)";
+            bar.style.backgroundColor = ink;
+            cell.appendChild(bar);
+            btn.appendChild(cell);
+          }
+        }
+        btn.addEventListener("click", () => {
+          closeDialog("sheet-table-format-dialog");
+          const cur = tableAtActive();
+          if (cur) {
+            void setStyle(cur, styleName);
+          } else {
+            openCreate(styleName);
+          }
+        });
+        return btn;
+      };
+      const addGroup = (label, names, defs = {}) => {
+        const box = document.createElement("div");
+        box.className = "sheet-table-gallery-group";
+        const title = document.createElement("div");
+        title.className = "sheet-table-gallery-title";
+        title.textContent = label;
+        box.appendChild(title);
+        for (let i = 0; i < names.length; i += 7) {
+          const row = document.createElement("div");
+          row.className = "sb-hl-palette-row sheet-table-gallery-row";
+          for (const sName of names.slice(i, i + 7)) row.appendChild(makeSwatch(sName, defs[sName]));
+          box.appendChild(row);
+        }
+        boxes.push(box);
+      };
+      for (const [kind, label] of groups) addGroup(label, styleApi.BUILT_IN[kind]);
+      const customNames = Object.keys(custom);
+      if (customNames.length > 0) addGroup("사용자 지정", customNames, custom);
+      gridEl.replaceChildren(...boxes);
+      openDialog("sheet-table-format-dialog");
+      gridEl.querySelector(".sheet-table-swatch")?.focus?.();
+      return true;
+    }
+
     return {
       bind,
       sync,
@@ -725,6 +820,7 @@
       afterCellInput,
       actions: {
         "table-create": () => Promise.resolve(openCreate()),
+        "table-format-gallery": () => Promise.resolve(openTableFormatGallery()),
         "table-resize": () => Promise.resolve(openResize()),
         "dedupe-dialog": () => Promise.resolve(openDedupe()),
       },

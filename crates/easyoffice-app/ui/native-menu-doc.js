@@ -171,6 +171,13 @@
     "arrange:group": "studio-cmd:doc-obj-group",
     "arrange:ungroup": "studio-cmd:doc-obj-ungroup",
     "arrange:lock": "studio-cmd:doc-obj-lock",
+    // PD-487: 텍스트 효과, 다단계 목록, 줄 번호 빠른 항목
+    "format:doc-text-effects": "studio-cmd:format-text-effects",
+    "format:para-multilevel": "studio-cmd:para-multilevel-list",
+    "page:doc-linenumbers-none": "studio-cmd:layout-linenumbers-none",
+    "page:doc-linenumbers-continuous": "studio-cmd:layout-linenumbers-continuous",
+    "page:doc-linenumbers-page": "studio-cmd:layout-linenumbers-page",
+    "page:doc-linenumbers-section": "studio-cmd:layout-linenumbers-section",
   });
 
   host.__EASYOFFICE_NATIVE_MENU_DOC__ = Object.freeze({ ACTIONS });

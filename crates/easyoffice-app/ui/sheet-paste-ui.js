@@ -1,9 +1,18 @@
 (function (host) {
   "use strict";
 
-  // The 골라 붙이기 dialog of the sheet window (PD-206): the part of the copied cells to
-  // paste (모두, 값, 서식, 수식, 열 너비) and 행/열 바꿈. The menu items carry
-  // `data-sheet-paste="special"`; Ctrl/Cmd+Alt+V opens the same dialog.
+  // The 선택하여 붙여넣기 dialog and 붙여넣기 옵션 gallery of the sheet window (PD-206, PD-487):
+  // the part of the copied cells to paste (모두, 값, 서식, 수식, 열 너비) and 행/열 바꿈.
+  // Menu items carry `data-sheet-paste="special|all|formulas|values|formats|transpose|widths"`.
+  const QUICK_MODES = Object.freeze({
+    all: { mode: "all", transpose: false },
+    formulas: { mode: "formulas", transpose: false },
+    values: { mode: "values", transpose: false },
+    formats: { mode: "formats", transpose: false },
+    widths: { mode: "widths", transpose: false },
+    transpose: { mode: "all", transpose: true },
+  });
+
   function createSheetPasteUi(deps) {
     const { document, clip, getRange, commitIfEditing, kit } = deps;
     const { $, val, checked, setChecked, setSelect, openDialog, closeDialog } = kit;
@@ -13,6 +22,14 @@
       const options = { mode: val("sheet-paste-kind-select") || "all", transpose: checked("sheet-paste-transpose") };
       closeDialog("sheet-paste-dialog");
       await clip.pasteSpecial(getRange(), options).catch(() => {});
+    }
+
+    async function pasteQuick(kind) {
+      const spec = QUICK_MODES[kind];
+      if (!spec) return false;
+      commitIfEditing();
+      await clip.pasteSpecial(getRange(), spec).catch(() => {});
+      return true;
     }
 
     function open() {
@@ -30,11 +47,16 @@
       el.addEventListener("click", (ev) => {
         ev.stopPropagation?.();
         host.__EASYOFFICE_CLOSE_MENUS__?.(document);
-        if (el.getAttribute("aria-disabled") !== "true") open();
+        if (el.getAttribute("aria-disabled") === "true") return;
+        const kind = el.dataset.sheetPaste;
+        if (kind === "special") open();
+        else void pasteQuick(kind);
       });
     }
 
-    return { open };
+    const api = { open, pasteQuick, QUICK_MODES };
+    host.__EASYOFFICE_SHEET_PASTE_UI__ = api;
+    return api;
   }
 
   host.__EASYOFFICE_CREATE_SHEET_PASTE_UI__ = createSheetPasteUi;

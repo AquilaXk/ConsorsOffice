@@ -121,6 +121,8 @@ pub const SHEET_SPARK: &str = "@sheet-spark";
 pub const SHEET_ARRANGE: &str = "@sheet-arrange";
 /// The 방향 submenu of the spreadsheet's 서식 menu (PD-483).
 pub const SHEET_ORIENT: &str = "@sheet-orient";
+/// The 붙여넣기 옵션 submenu of the spreadsheet's 편집 menu (PD-487).
+pub const SHEET_PASTE_OPTS: &str = "@sheet-paste-opts";
 pub const PASTE: &str = "@paste";
 pub const SELECT_ALL: &str = "@select-all";
 pub const SERVICES: &str = "@services";
@@ -194,11 +196,12 @@ pub const EXPORT_PDF_LINES: [&str; 5] = [
     "file:exp-dlg",
 ];
 /// The lines of the 표시 형식 submenu.
-pub const NUMFMT_LINES: [&str; 16] = [
+pub const NUMFMT_LINES: [&str; 17] = [
     "format:numfmt-general",
     "format:numfmt-number",
     "format:numfmt-currency",
     "format:numfmt-accounting",
+    "@sheet-accounting",
     "format:numfmt-date",
     "format:numfmt-date-long",
     "format:numfmt-time",
@@ -239,7 +242,7 @@ pub const SLIDE_ALIGN_LINES: [&str; 10] = [
     "slide:distribute-v",
 ];
 /// The lines of the 테두리 submenu.
-pub const BORDER_LINES: [&str; 23] = [
+pub const BORDER_LINES: [&str; 27] = [
     "format:border-all",
     "format:border-outer",
     "format:border-inner",
@@ -261,6 +264,10 @@ pub const BORDER_LINES: [&str; 23] = [
     "format:border-line-dashed",
     "format:border-line-dotted",
     "format:border-line-double",
+    SEPARATOR,
+    "format:border-draw-outer",
+    "format:border-draw-grid",
+    "format:border-draw-erase",
     SEPARATOR,
     "format:border-color",
 ];
@@ -405,7 +412,32 @@ pub fn cf_submenu(token: &str) -> Option<&'static TokenSubmenu> {
 
 /// The submenus of the spreadsheet's 서식 menu (행, 열, 시트) and 보기 menu (틀 고정), as in the spreadsheet
 /// program's menu bar: the row, column and sheet commands that the page's old 시트 menu held.
-pub const SHEET_SUBMENUS: [TokenSubmenu; 13] = [
+pub const SHEET_SUBMENUS: [TokenSubmenu; 15] = [
+    TokenSubmenu {
+        token: "@sheet-accounting",
+        title: "회계 표시 형식",
+        lines: &[
+            "format:numfmt-acc-krw",
+            "format:numfmt-acc-usd",
+            "format:numfmt-acc-eur",
+            "format:numfmt-acc-jpy",
+            "format:numfmt-acc-gbp",
+            SEPARATOR,
+            "format:numfmt-acc-more",
+        ],
+    },
+    TokenSubmenu {
+        token: SHEET_PASTE_OPTS,
+        title: "붙여넣기 옵션",
+        lines: &[
+            "edit:sheet-paste-all",
+            "edit:sheet-paste-formulas",
+            "edit:sheet-paste-values",
+            "edit:sheet-paste-formats",
+            "edit:sheet-paste-transpose",
+            "edit:sheet-paste-widths",
+        ],
+    },
     TokenSubmenu {
         token: SHEET_ORIENT,
         title: "방향",

@@ -1395,3 +1395,19 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
 .eo-label-sheet { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .eo-label-sheet td { border: 1px dashed var(--ui-border); padding: 8px; vertical-align: top; }
 #doc-select-list { max-height: 240px; overflow-y: auto; }
+#doc-editor[data-eo-line-numbers] { counter-reset: eo-ln; }
+#doc-editor[data-eo-line-numbers] > p:not([data-eo-suppress-ln="1"]),
+#doc-editor[data-eo-line-numbers] > h1:not([data-eo-suppress-ln="1"]),
+#doc-editor[data-eo-line-numbers] > h2:not([data-eo-suppress-ln="1"]),
+#doc-editor[data-eo-line-numbers] > h3:not([data-eo-suppress-ln="1"]) { counter-increment: eo-ln; position: relative; }
+#doc-editor[data-eo-line-numbers] > p:not([data-eo-suppress-ln="1"])::before,
+#doc-editor[data-eo-line-numbers] > h1:not([data-eo-suppress-ln="1"])::before,
+#doc-editor[data-eo-line-numbers] > h2:not([data-eo-suppress-ln="1"])::before,
+#doc-editor[data-eo-line-numbers] > h3:not([data-eo-suppress-ln="1"])::before { content: counter(eo-ln); position: absolute; left: calc(var(--space-5) * -1); font-size: var(--font-size-xs); color: var(--ui-text-secondary); user-select: none; }
+.sheet-pchart-field-bar { display: flex; flex-wrap: wrap; gap: var(--space-1); padding: var(--space-1) var(--space-2); border-bottom: var(--control-border-width) solid var(--ui-border-light); background: var(--ui-surface-raised); }
+.sheet-pl-ruler-h { display: flex; align-items: center; gap: var(--space-4); padding: 0 var(--space-3); height: var(--control-height-sm); border-bottom: var(--control-border-width) solid var(--ui-border); background: var(--ui-surface-raised); color: var(--ui-text-secondary); font-size: var(--font-size-xs); overflow: hidden; user-select: none; }
+.sheet-pl-ruler-h[hidden], .sheet-pl-ruler-v[hidden], .sheet-pl-hf-strip[hidden] { display: none; }
+.sheet-pl-ruler-v { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); padding: var(--space-2) var(--space-1); border-right: var(--control-border-width) solid var(--ui-border); background: var(--ui-surface-raised); color: var(--ui-text-secondary); font-size: var(--font-size-xs); overflow: hidden; user-select: none; }
+.sheet-pl-hf-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); padding: var(--space-1) var(--space-3); border-bottom: var(--control-border-width) solid var(--ui-border-light); background: var(--ui-surface); }
+.sheet-pl-hf-input { height: var(--control-height-sm); padding: 0 var(--space-2); border: var(--control-border-width) solid var(--ui-border); border-radius: var(--control-radius); background: var(--ui-surface); color: var(--ui-text); font-size: var(--font-size-sm); }
+#sheet-viewport[data-border-draw-mode] { cursor: crosshair; }

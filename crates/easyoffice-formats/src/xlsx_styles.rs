@@ -836,9 +836,9 @@ pub(crate) fn parse_cell_xf_styles(styles_xml: &str, colors: &ColorScheme) -> Xf
                 style.text_rotation = parse_xlsx_rotation(word("textRotation"));
                 style.indent = word("indent")
                     .trim()
-                    .parse::<u8>()
+                    .parse::<u32>()
                     .unwrap_or(0)
-                    .min(super::MAX_CELL_INDENT);
+                    .min(u32::from(super::MAX_CELL_INDENT)) as u8;
             }
             if let Some((lock, _)) = extract_tags_or_self_closing_with_attrs(body, "protection")
                 .into_iter()

@@ -22,6 +22,7 @@ fn the_spreadsheet_bar_has_the_number_format_and_row_column_items_in_the_page_or
             "sheet:unmerge",
             layout::BORDER,
             layout::CF,
+            "sheet:table-format-gallery",
             "sheet:cell-styles",
             "sheet:theme",
             s,
@@ -39,7 +40,15 @@ fn the_spreadsheet_bar_has_the_number_format_and_row_column_items_in_the_page_or
     );
     let labels: Vec<&str> = layout::NUMFMT_LINES
         .iter()
-        .map(|id| if *id == s { s } else { spec(id).label })
+        .map(|id| {
+            if *id == s {
+                s
+            } else if let Some(sub) = layout::sheet_submenu(id) {
+                sub.title
+            } else {
+                spec(id).label
+            }
+        })
         .collect();
     assert_eq!(
         labels,
@@ -48,6 +57,7 @@ fn the_spreadsheet_bar_has_the_number_format_and_row_column_items_in_the_page_or
             "숫자",
             "통화",
             "회계",
+            "회계 표시 형식",
             "간단한 날짜",
             "자세한 날짜",
             "시간",
@@ -109,6 +119,10 @@ fn the_spreadsheet_bar_has_the_number_format_and_row_column_items_in_the_page_or
             "파선",
             "점선",
             "이중 실선",
+            s,
+            "테두리 그리기",
+            "테두리 눈금 그리기",
+            "테두리 지우기",
             s,
             "테두리 색…",
         ]

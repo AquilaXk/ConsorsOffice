@@ -63,8 +63,31 @@
       return format.formatNumbers((cells) => N.planDecimalChange(cells, delta), label);
     }
 
+    function applyAccountingSymbol(symbol) {
+      if (!N.CURRENCY_SYMBOLS.includes(symbol)) return null;
+      const decimals = symbol === "₩" || symbol === "¥" ? 0 : 2;
+      const code = N.buildCode("accounting", { decimals, symbol });
+      return format.formatNumbers((cells) => cells.map(() => code), `회계 표시 형식 (${symbol})`);
+    }
+
+    const ACCOUNTING_CODE_SYMBOLS = Object.freeze({
+      "accounting-krw": "₩",
+      "accounting-usd": "$",
+      "accounting-eur": "€",
+      "accounting-jpy": "¥",
+      "accounting-gbp": "£",
+    });
+
     function run(action) {
       if (action === "dialog" || action === "more") return openNumfmtDialog();
+      if (action === "accounting-more") {
+        openNumfmtDialog("numfmt");
+        setSelect("sheet-numfmt-kind-select", "accounting");
+        onKindChange();
+        return true;
+      }
+      if (Object.hasOwn(ACCOUNTING_CODE_SYMBOLS, action)) return applyAccountingSymbol(ACCOUNTING_CODE_SYMBOLS[action]);
+      if (action?.startsWith("accounting:")) return applyAccountingSymbol(action.slice(11));
       if (action === "decimal-up") return changeDecimals(1);
       if (action === "decimal-down") return changeDecimals(-1);
       return MENU_PRESETS.has(action) ? applyPreset(action) : null;

@@ -255,3 +255,123 @@ fn slide_shape_animation_inward_and_outward_round_trip_pptx_and_odp() {
         .collect();
     assert_eq!(got_odp, got_pptx);
 }
+
+#[test]
+fn doc_image_flip_and_free_rotation_round_trip_odt() {
+    let mut img = RichImage::new(minimal_png(), "ODT 회전 대칭").expect("png");
+    img.set_layout(RichImageLayout {
+        rotation_degrees: 37,
+        ..RichImageLayout::default()
+    })
+    .expect("valid angle");
+    img.set_flip(true, true);
+
+    let doc = RichDocument {
+        title: "ODT 대칭 문서".into(),
+        blocks: vec![RichBlock::Image(img)],
+        ..RichDocument::default()
+    };
+    let odt =
+        UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Odt, None).expect("encode odt");
+    let decoded =
+        UniversalFormatConverter::decode_rich(&odt, Some("flip.odt")).expect("decode odt");
+    let DecodedContent::Document(back) = decoded.content else {
+        panic!("expected document");
+    };
+    let RichBlock::Image(read_img) = &back.blocks[0] else {
+        panic!("expected image block");
+    };
+    assert_eq!(read_img.layout().rotation_degrees, 37);
+    assert!(read_img.flip_h());
+    assert!(read_img.flip_v());
+}
+
+#[test]
+fn xlsx_indent_above_255_clamps_to_max_cell_indent() {
+    use easyoffice_formats::{ZipArchiveCodec, ZipSecurityPolicy};
+    let sheets: Vec<OdsUnpacked> = vec![("Sheet1".into(), vec![(0, 0, "A".into())])];
+    let mut st = SheetStyling::default();
+    st.cells.insert(
+        (0, 0),
+        CellStyle {
+            indent: 3,
+            ..CellStyle::default()
+        },
+    );
+    let xlsx = OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[st]).expect("pack xlsx");
+    let mut entries =
+        ZipArchiveCodec::unpack(&xlsx, &ZipSecurityPolicy::default()).expect("unpack");
+    let mut patched = false;
+    for entry in &mut entries {
+        if entry.path == "xl/styles.xml" {
+            let xml = String::from_utf8(entry.data.clone()).expect("utf8");
+            assert!(xml.contains("indent=\"3\""));
+            entry.data = xml.replace("indent=\"3\"", "indent=\"300\"").into_bytes();
+            patched = true;
+        }
+    }
+    assert!(patched);
+    let mut pairs: Vec<(String, Vec<u8>)> = entries.into_iter().map(|e| (e.path, e.data)).collect();
+    let mutated = ZipArchiveCodec::pack(&pairs).expect("repack");
+    pairs.clear();
+    let sx = read_sheet_styling(&mutated, DocumentFormat::Xlsx)
+        .expect("read xlsx")
+        .remove(0)
+        .1;
+    assert_eq!(sx.cells.get(&(0, 0)).unwrap().indent, MAX_CELL_INDENT);
+}
+
+#[test]
+fn ods_child_style_direction_ltr_clears_inherited_vertical_text() {
+    use easyoffice_formats::{ZipArchiveCodec, ZipSecurityPolicy};
+    let sheets: Vec<OdsUnpacked> = vec![("Sheet1".into(), vec![(0, 0, "A".into())])];
+    let mut st = SheetStyling::default();
+    st.cells.insert(
+        (0, 0),
+        CellStyle {
+            text_rotation: VERTICAL_TEXT_ROTATION,
+            ..CellStyle::default()
+        },
+    );
+    let ods = OdfCodec::pack_ods_multi_styled(&sheets, &[st]).expect("pack ods");
+    let mut entries =
+        ZipArchiveCodec::unpack(&ods, &ZipSecurityPolicy::default()).expect("unpack ods");
+    let mut patched = false;
+    for entry in &mut entries {
+        if entry.path == "styles.xml" {
+            let xml = String::from_utf8(entry.data.clone()).expect("utf8");
+            let injected = concat!(
+                "<style:style style:name=\"VertParent\" style:display-name=\"VertParent\" style:family=\"table-cell\">",
+                "<style:table-cell-properties style:direction=\"ttb\"/>",
+                "</style:style>",
+                "<style:style style:name=\"LtrChild\" style:display-name=\"LtrChild\" style:family=\"table-cell\" style:parent-style-name=\"VertParent\">",
+                "<style:table-cell-properties style:direction=\"ltr\"/>",
+                "</style:style>"
+            );
+            assert!(xml.contains("</office:styles>"));
+            entry.data = xml
+                .replace("</office:styles>", &format!("{injected}</office:styles>"))
+                .into_bytes();
+            patched = true;
+        }
+    }
+    assert!(patched);
+    let pairs: Vec<(String, Vec<u8>)> = entries.into_iter().map(|e| (e.path, e.data)).collect();
+    let mutated = ZipArchiveCodec::pack(&pairs).expect("repack ods");
+    let so = read_sheet_styling(&mutated, DocumentFormat::Ods)
+        .expect("read ods")
+        .remove(0)
+        .1;
+    let parent = so
+        .cell_styles
+        .iter()
+        .find(|s| s.name == "VertParent")
+        .expect("parent style");
+    let child = so
+        .cell_styles
+        .iter()
+        .find(|s| s.name == "LtrChild")
+        .expect("child style");
+    assert_eq!(parent.style.text_rotation, VERTICAL_TEXT_ROTATION);
+    assert_eq!(child.style.text_rotation, 0);
+}

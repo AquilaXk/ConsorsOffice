@@ -126,6 +126,23 @@
     "format:border-top-bottom": "sheet-look:border-top-bottom",
     "format:border-top-thick-bottom": "sheet-look:border-top-thick-bottom",
     "format:border-top-double-bottom": "sheet-look:border-top-double-bottom",
+    // PD-487: 붙여넣기 옵션 6종, 회계 표시 형식 통화 5종+기타, 표 서식 갤러리, 테두리 그리기 3종.
+    "edit:sheet-paste-all": "sheet-paste:all",
+    "edit:sheet-paste-formulas": "sheet-paste:formulas",
+    "edit:sheet-paste-values": "sheet-paste:values",
+    "edit:sheet-paste-formats": "sheet-paste:formats",
+    "edit:sheet-paste-transpose": "sheet-paste:transpose",
+    "edit:sheet-paste-widths": "sheet-paste:widths",
+    "format:numfmt-acc-krw": "sheet-numfmt:accounting-krw",
+    "format:numfmt-acc-usd": "sheet-numfmt:accounting-usd",
+    "format:numfmt-acc-eur": "sheet-numfmt:accounting-eur",
+    "format:numfmt-acc-jpy": "sheet-numfmt:accounting-jpy",
+    "format:numfmt-acc-gbp": "sheet-numfmt:accounting-gbp",
+    "format:numfmt-acc-more": "sheet-numfmt:accounting-more",
+    "format:border-draw-outer": "sheet-look:draw-outer",
+    "format:border-draw-grid": "sheet-look:draw-grid",
+    "format:border-draw-erase": "sheet-look:draw-erase",
+    "sheet:table-format-gallery": "sheet-act:table-format-gallery",
   });
 
   host.__EASYOFFICE_NATIVE_MENU_SHEET__ = Object.freeze({ ACTIONS });

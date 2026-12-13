@@ -228,6 +228,55 @@ pub(super) struct Frame {
     pub(super) alt: String,
     pub(super) size_emu: Option<(u64, u64)>,
     pub(super) z_index: Option<i32>,
+    pub(super) rotation_degrees: u16,
+    pub(super) flip_h: bool,
+    pub(super) flip_v: bool,
+}
+
+fn parse_odt_frame_transform(raw: &str) -> (u16, bool, bool) {
+    let lower = raw.to_ascii_lowercase();
+    let mut rot_deg: u16 = 0;
+    let mut flip_h = false;
+    let mut flip_v = false;
+    let extract_args = |keyword: &str| -> Option<&str> {
+        let mut rest = lower.as_str();
+        while let Some(pos) = rest.find(keyword) {
+            let after = rest[pos + keyword.len()..].trim_start();
+            if let Some(inner) = after.strip_prefix('(') {
+                if let Some(end) = inner.find(')') {
+                    return Some(&inner[..end]);
+                }
+            }
+            rest = &rest[pos + keyword.len()..];
+        }
+        None
+    };
+    if let Some(arg) = extract_args("rotate") {
+        if let Ok(rad) = arg.trim().parse::<f64>() {
+            if rad.is_finite() {
+                let deg = (-rad.to_degrees()).round() as i64;
+                rot_deg = deg.rem_euclid(360) as u16;
+            }
+        }
+    }
+    if let Some(arg) = extract_args("scale") {
+        let nums: Vec<f64> = arg
+            .split(|c: char| c.is_ascii_whitespace() || c == ',')
+            .filter(|s| !s.is_empty())
+            .filter_map(|s| s.parse::<f64>().ok().filter(|v| v.is_finite()))
+            .collect();
+        if let Some(&sx) = nums.first() {
+            if sx < 0.0 {
+                flip_h = true;
+            }
+        }
+        if let Some(&sy) = nums.get(1) {
+            if sy < 0.0 {
+                flip_v = true;
+            }
+        }
+    }
+    (rot_deg, flip_h, flip_v)
 }
 
 impl Frame {
@@ -241,6 +290,14 @@ impl Frame {
                 ..crate::RichImageArrange::default()
             });
         }
+        if self.rotation_degrees != 0 {
+            let mut layout = image.layout();
+            layout.rotation_degrees = self.rotation_degrees % 360;
+            let _ = image.set_layout(layout);
+        }
+        if self.flip_h || self.flip_v {
+            image.set_flip(self.flip_h, self.flip_v);
+        }
     }
 }
 
@@ -248,6 +305,9 @@ pub(super) fn read_frame(events: &[XmlEvent<'_>]) -> Option<Frame> {
     let mut href = None;
     let mut size_emu = None;
     let mut z_index = None;
+    let mut rotation_degrees = 0u16;
+    let mut flip_h = false;
+    let mut flip_v = false;
     let (mut desc, mut title) = (String::new(), String::new());
     let mut capture: Option<&str> = None;
     for (idx, event) in events.iter().enumerate() {
@@ -266,6 +326,9 @@ pub(super) fn read_frame(events: &[XmlEvent<'_>]) -> Option<Frame> {
                     z_index = attr(attrs, "draw:z-index")
                         .and_then(|v| v.trim().parse::<i32>().ok())
                         .filter(|z| (1..=crate::MAX_DOC_IMAGE_Z_INDEX).contains(z));
+                    if let Some(tf) = attr(attrs, "draw:transform") {
+                        (rotation_degrees, flip_h, flip_v) = parse_odt_frame_transform(&tf);
+                    }
                 }
                 "draw:image" if href.is_none() => {
                     href = attr(attrs, "xlink:href").map(Cow::into_owned);
@@ -289,5 +352,8 @@ pub(super) fn read_frame(events: &[XmlEvent<'_>]) -> Option<Frame> {
         alt,
         size_emu,
         z_index,
+        rotation_degrees,
+        flip_h,
+        flip_v,
     })
 }

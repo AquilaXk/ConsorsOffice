@@ -312,7 +312,9 @@
   const PARSED_NATIVE_MENU_ACTIONS = Object.freeze(
     Object.fromEntries(
       Object.entries(NATIVE_MENU_ACTIONS).map(([id, entry]) => {
-        const [name, argument] = entry.split(":");
+        const sep = entry.indexOf(":");
+        const name = sep < 0 ? entry : entry.slice(0, sep);
+        const argument = sep < 0 ? undefined : entry.slice(sep + 1);
         return [id, Object.freeze({ id, name, argument })];
       })
     )

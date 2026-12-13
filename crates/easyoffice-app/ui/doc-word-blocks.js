@@ -266,6 +266,12 @@
 
   const RUN_KEYS = ["font", "color", "align"];
   const LINE_KINDS = ["atLeast", "exact", "between"];
+  const STYLE_TYPES = ["paragraph", "character", "linked"];
+  function cleanStyleRef(raw) {
+    const v = String(raw ?? "").trim();
+    if (!v || Array.from(v).length > MAX_STYLE_NAME || /[\u0000-\u001f\u007f-\u009f]/.test(v)) return "";
+    return v;
+  }
   function cleanStyles(raw) {
     const out = [];
     const seenNames = new Set();
@@ -274,6 +280,11 @@
       if (!name || Array.from(name).length > MAX_STYLE_NAME || /[\u0000-\u001f\u007f-\u009f]/.test(name) || isReservedStyleName(name) || seenNames.has(name)) continue;
       seenNames.add(name);
       const style = { name };
+      if (STYLE_TYPES.includes(s.styleType) && s.styleType !== "paragraph") style.styleType = s.styleType;
+      const basedOn = cleanStyleRef(s.basedOn);
+      if (basedOn && basedOn !== name) style.basedOn = basedOn;
+      const nextStyle = cleanStyleRef(s.nextStyle);
+      if (nextStyle) style.nextStyle = nextStyle;
       for (const key of RUN_KEYS) if (typeof s[key] === "string" && s[key]) style[key] = s[key].slice(0, 64);
       if (style.color && !hex(style.color)) delete style.color;
       if (!["left", "center", "right", "justify"].includes(style.align)) delete style.align;

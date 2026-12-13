@@ -29,6 +29,7 @@
       if (after) root.dataset.eoWordMeta = after;
       else delete root.dataset.eoWordMeta;
       showWatermark(root, settings.watermark);
+      syncLineNumbersView(env.document, root, settings.lineNumbers);
       host.__EASYOFFICE_DOC_PAGE_LOOK__?.syncColor(root);
       return { changed: true };
     });
@@ -39,6 +40,42 @@
   function showWatermark(root, text) {
     if (text) root.dataset.eoWatermarkText = text;
     else delete root.dataset.eoWatermarkText;
+  }
+
+  function syncLineNumbersView(document, root, lineNumbers) {
+    if (root) {
+      if (lineNumbers?.restart) root.dataset.eoLineNumbers = lineNumbers.restart;
+      else delete root.dataset.eoLineNumbers;
+    }
+    const active = lineNumbers?.restart || "none";
+    const map = {
+      none: "layout-linenumbers-none",
+      continuous: "layout-linenumbers-continuous",
+      newPage: "layout-linenumbers-page",
+      newSection: "layout-linenumbers-section",
+    };
+    for (const [mode, cmd] of Object.entries(map)) {
+      for (const el of document?.querySelectorAll?.(`.md-item[data-studio-menu-cmd="${cmd}"]`) || []) {
+        el.setAttribute("aria-checked", active === mode ? "true" : "false");
+      }
+    }
+  }
+
+  function setLineNumbersQuick(env, restart, label) {
+    updateMeta(env, (settings) => {
+      if (!restart) {
+        delete settings.lineNumbers;
+      } else {
+        const cur = settings.lineNumbers || { start: 1, countBy: 1, distance: 0 };
+        settings.lineNumbers = {
+          start: cur.start ?? 1,
+          countBy: cur.countBy ?? 1,
+          distance: cur.distance ?? 0,
+          restart,
+        };
+      }
+    });
+    feedback(env, label);
   }
 
   const fileTitle = (document) => String(document.getElementById("status-doc-filename")?.textContent ?? "").split(" — ")[0].replace(/\.[^.]+$/, "").trim();
@@ -281,6 +318,10 @@
     };
     commands.register("doc-properties", (e) => ((env = e), openProperties(e, kit)));
     commands.register("layout-linenumbers", (e) => ((env = e), openLineNumbers(e, kit)));
+    commands.register("layout-linenumbers-none", (e) => setLineNumbersQuick(e, "", "줄 번호 없음"));
+    commands.register("layout-linenumbers-continuous", (e) => setLineNumbersQuick(e, "continuous", "줄 번호: 연속"));
+    commands.register("layout-linenumbers-page", (e) => setLineNumbersQuick(e, "newPage", "줄 번호: 페이지마다 다시 시작"));
+    commands.register("layout-linenumbers-section", (e) => setLineNumbersQuick(e, "newSection", "줄 번호: 구역마다 다시 시작"));
     commands.register("layout-linenumbers-suppress", suppressLineNumbers);
     commands.register("layout-text-wrap-break", textWrappingBreak);
     commands.register("layout-watermark", (e) => ((env = e), openWatermark(e, kit)));
@@ -290,7 +331,11 @@
   }
 
   const installed = { done: false };
-  const lazy = ["doc-properties", "layout-linenumbers", "layout-linenumbers-suppress", "layout-text-wrap-break", "layout-watermark", "table-header-repeat", "table-from-text", "table-to-text"];
+  const lazy = [
+    "doc-properties", "layout-linenumbers", "layout-linenumbers-none", "layout-linenumbers-continuous",
+    "layout-linenumbers-page", "layout-linenumbers-section", "layout-linenumbers-suppress",
+    "layout-text-wrap-break", "layout-watermark", "table-header-repeat", "table-from-text", "table-to-text",
+  ];
   for (const cmd of lazy) {
     host.__EASYOFFICE_DOC_WORD_COMMANDS__?.register(cmd, (env) => {
       if (!installed.done) {

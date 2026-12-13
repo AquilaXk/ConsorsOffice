@@ -509,7 +509,7 @@
         if (raw !== "") {
           const n = Number(raw);
           if (!/^-?\d+$/.test(raw) || !((n >= -90 && n <= 90) || n === 255)) {
-            note("sheet-numfmt-status", "방향 각도는 -90~90 사이의 정수");
+            note("sheet-numfmt-status", "방향 각도는 -90~90 사이의 정수 또는 255(세로)");
             showPane("align");
             rotInput.focus?.();
             return false;

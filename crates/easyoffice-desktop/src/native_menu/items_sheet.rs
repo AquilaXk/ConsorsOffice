@@ -428,4 +428,90 @@ pub const SHEET_ITEMS: &[MenuItemSpec] = &[
         None,
         "sheet-look:border-top-double-bottom",
     ),
+    // PD-487: 붙여넣기 옵션 6종, 회계 표시 형식 통화 5종+기타, 표 서식 갤러리, 테두리 그리기 3종.
+    item("edit:sheet-paste-all", "붙여넣기", None, "sheet-paste:all"),
+    item(
+        "edit:sheet-paste-formulas",
+        "수식",
+        None,
+        "sheet-paste:formulas",
+    ),
+    item("edit:sheet-paste-values", "값", None, "sheet-paste:values"),
+    item(
+        "edit:sheet-paste-formats",
+        "서식",
+        None,
+        "sheet-paste:formats",
+    ),
+    item(
+        "edit:sheet-paste-transpose",
+        "행/열 바꿈",
+        None,
+        "sheet-paste:transpose",
+    ),
+    item(
+        "edit:sheet-paste-widths",
+        "열 너비 유지",
+        None,
+        "sheet-paste:widths",
+    ),
+    item(
+        "format:numfmt-acc-krw",
+        "₩ 한국어(대한민국)",
+        None,
+        "sheet-numfmt:accounting-krw",
+    ),
+    item(
+        "format:numfmt-acc-usd",
+        "$ 영어(미국)",
+        None,
+        "sheet-numfmt:accounting-usd",
+    ),
+    item(
+        "format:numfmt-acc-eur",
+        "€ 유로",
+        None,
+        "sheet-numfmt:accounting-eur",
+    ),
+    item(
+        "format:numfmt-acc-jpy",
+        "¥ 일본어",
+        None,
+        "sheet-numfmt:accounting-jpy",
+    ),
+    item(
+        "format:numfmt-acc-gbp",
+        "£ 영어(영국)",
+        None,
+        "sheet-numfmt:accounting-gbp",
+    ),
+    item(
+        "format:numfmt-acc-more",
+        "기타 회계 서식…",
+        None,
+        "sheet-numfmt:accounting-more",
+    ),
+    item(
+        "format:border-draw-outer",
+        "테두리 그리기",
+        None,
+        "sheet-look:draw-outer",
+    ),
+    item(
+        "format:border-draw-grid",
+        "테두리 눈금 그리기",
+        None,
+        "sheet-look:draw-grid",
+    ),
+    item(
+        "format:border-draw-erase",
+        "테두리 지우기",
+        None,
+        "sheet-look:draw-erase",
+    ),
+    sa!(
+        "sheet:table-format-gallery",
+        "표 서식…",
+        "table-format-gallery"
+    ),
 ];

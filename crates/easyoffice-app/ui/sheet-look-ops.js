@@ -25,6 +25,11 @@
     "border-top-double-bottom": [{ kind: "top", line: "thin" }, { kind: "bottom", line: "double" }],
   };
   const LABELS = { align: "맞춤", wrap: "텍스트 줄 바꿈", border: "테두리", protect: "셀 보호", fill: "채우기 색", fontColor: "글꼴 색", indent: "들여쓰기", rot: "방향" };
+  const DRAW_MODES = Object.freeze({
+    "draw-outer": { kind: "outer", label: "테두리 그리기" },
+    "draw-grid": { kind: "all", label: "테두리 눈금 그리기" },
+    "draw-erase": { kind: "none", label: "테두리 지우기" },
+  });
   // The style key and label of each color action.
   const COLOR_ACTIONS = { fill: ["fill", LABELS.fill], "font-color": ["fontColor", LABELS.fontColor] };
 
@@ -33,6 +38,33 @@
     const look = host.__EASYOFFICE_SHEET_LOOK__;
     const multiApi = host.__EASYOFFICE_SHEET_MULTI_RANGE__;
     const pen = { line: "thin", color: look.DEFAULT_COLOR };
+    let drawMode = "";
+
+    function sayFeedback(text) {
+      const fb = document.getElementById("status-command-feedback");
+      if (fb) fb.textContent = text;
+    }
+
+    function setDrawMode(mode) {
+      const valid = mode === "outer" || mode === "all" || mode === "none" ? mode : "";
+      drawMode = valid;
+      const vp = document.getElementById("sheet-viewport");
+      if (vp) {
+        if (drawMode) vp.dataset.borderDrawMode = drawMode;
+        else delete vp.dataset.borderDrawMode;
+      }
+      sync();
+      return drawMode;
+    }
+
+    function toggleDrawMode(action) {
+      const spec = DRAW_MODES[action];
+      if (!spec) return null;
+      const next = drawMode === spec.kind ? "" : spec.kind;
+      setDrawMode(next);
+      sayFeedback(next ? spec.label : "테두리 그리기 종료");
+      return Promise.resolve(next);
+    }
 
     // For each key of `readers`: the value `read(entry)` has in every cell of the selection, "" when none has
     // one, "mixed" otherwise. One pass over the cells.
@@ -435,6 +467,7 @@
       if (action === "font-size-up" || action === "font-size-down") return stepFontSize(action === "font-size-up" ? 1 : -1);
       if (action in BORDER_KINDS) return applyBorder(BORDER_KINDS[action]);
       if (action in COMPOUND_BORDERS) return applyCompoundBorder(COMPOUND_BORDERS[action]);
+      if (action in DRAW_MODES) return toggleDrawMode(action);
       if (action.startsWith("line-") && look.LINES.includes(action.slice(5))) return setLine(action.slice(5));
       const [colorKind, colorValue = ""] = action.split(":");
       const color = COLOR_ACTIONS[colorKind];
@@ -457,6 +490,7 @@
         else if (action in V_ACTIONS) on = state.verticalAlign === V_ACTIONS[action];
         else if (action === "wrap") on = state.wrap === "1";
         else if (action in ROT_ACTIONS) on = state.textRotation === String(ROT_ACTIONS[action]);
+        else if (action in DRAW_MODES) on = drawMode === DRAW_MODES[action].kind;
         else if (action.startsWith("line-")) on = pen.line === action.slice(5);
         if (on === null) continue;
         el.setAttribute(el.getAttribute("role") === "menuitemcheckbox" || el.getAttribute("role") === "menuitemradio" ? "aria-checked" : "aria-pressed", String(on));
@@ -476,10 +510,23 @@
           void Promise.resolve(run(el.dataset.sheetLook)).then(sync).catch(() => {});
         });
       }
+      document.getElementById("sheet-grid")?.addEventListener("mouseup", () => {
+        if (!drawMode || getActiveModule() !== "SHEET") return;
+        void Promise.resolve(applyBorder(drawMode)).then(sync).catch(() => {});
+      });
+      document.getElementById("pane-sheet")?.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape" && drawMode) {
+          setDrawMode("");
+          sayFeedback("테두리 그리기 종료");
+        }
+      });
     }
 
     bind();
-    const api = { run, paint, setLook, applyBorders, borderState, protectStates, setColor, setLine, sync, pen, states };
+    const api = {
+      run, paint, setLook, applyBorders, borderState, protectStates, setColor, setLine, sync, pen, states,
+      getDrawMode: () => drawMode, setDrawMode,
+    };
     host.__EASYOFFICE_SHEET_LOOK_OPS__ = api;
     return api;
   }

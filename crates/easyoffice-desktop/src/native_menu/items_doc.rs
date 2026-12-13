@@ -303,4 +303,35 @@ pub const DOC_ITEMS: &[MenuItemSpec] = &[
         "편집 제한…",
         "doc-restrict-editing"
     ),
+    // PD-487: 텍스트 효과, 다단계 목록, 줄 번호 빠른 항목
+    sc!(
+        "format:doc-text-effects",
+        "텍스트 효과…",
+        "format-text-effects"
+    ),
+    sc!(
+        "format:para-multilevel",
+        "다단계 목록…",
+        "para-multilevel-list"
+    ),
+    sc!(
+        "page:doc-linenumbers-none",
+        "없음",
+        "layout-linenumbers-none"
+    ),
+    sc!(
+        "page:doc-linenumbers-continuous",
+        "연속",
+        "layout-linenumbers-continuous"
+    ),
+    sc!(
+        "page:doc-linenumbers-page",
+        "페이지마다 다시 시작",
+        "layout-linenumbers-page"
+    ),
+    sc!(
+        "page:doc-linenumbers-section",
+        "구역마다 다시 시작",
+        "layout-linenumbers-section"
+    ),
 ];

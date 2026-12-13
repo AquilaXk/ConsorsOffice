@@ -5,6 +5,15 @@
   // of the window, like the spreadsheet program's: it comes back the next time a sheet window opens. The headings (the column
   // letters and row numbers) belong to a sheet, as there: each sheet keeps its own choice for as long as the window is open.
   const FORMULA_BAR_KEY = "easyoffice.sheet.formulaBarShown";
+  const MAX_HF_CHARS = 255;
+  const PL_HF_FIELDS = Object.freeze([
+    ["sheet-pl-hdr-left", "header", "left"],
+    ["sheet-pl-hdr-center", "header", "center"],
+    ["sheet-pl-hdr-right", "header", "right"],
+    ["sheet-pl-ftr-left", "footer", "left"],
+    ["sheet-pl-ftr-center", "footer", "center"],
+    ["sheet-pl-ftr-right", "footer", "right"],
+  ]);
 
   function readFormulaBar() {
     try {
@@ -22,7 +31,7 @@
     }
   }
 
-  function createSheetViewOptions({ document, grid, getActiveSheetName }) {
+  function createSheetViewOptions({ document, grid, getActiveSheetName, sheetHistory }) {
     let formulaBarShown = readFormulaBar();
     const headingsHidden = new Set();
     // 수식 > 수식 표시 (Ctrl+`, PD-400) belongs to a sheet like the headings; the cells draw it (`sheet-grid-text.js`).
@@ -31,6 +40,75 @@
     // 보기 > 눈금선 (PD-444) and 보기 > 통합 문서 보기 (PD-428, PD-470) live in the sheet's view state.
     const viewState = host.__EASYOFFICE_SHEET_VIEW_STATE__;
     const layoutApi = host.__EASYOFFICE_SHEET_LAYOUT__;
+    let plBound = false;
+    let rulersBuilt = false;
+
+    function buildPageLayoutRulers() {
+      if (rulersBuilt) return;
+      const rh = document.getElementById("sheet-pl-ruler-h");
+      const rv = document.getElementById("sheet-pl-ruler-v");
+      if (!rh || !rv) return;
+      rulersBuilt = true;
+      for (let cm = 0; cm <= 20; cm += 1) {
+        const tick = document.createElement("span");
+        tick.className = "sheet-pl-ruler-tick";
+        tick.textContent = String(cm);
+        rh.appendChild(tick);
+      }
+      for (let cm = 0; cm <= 28; cm += 1) {
+        const tick = document.createElement("span");
+        tick.className = "sheet-pl-ruler-tick";
+        tick.textContent = String(cm);
+        rv.appendChild(tick);
+      }
+    }
+
+    function commitInlineHf(section, slot, rawVal) {
+      const sheet = getActiveSheetName();
+      const protect = host.__EASYOFFICE_SHEET_PROTECT__;
+      if (protect?.isOn?.(sheet)) {
+        protect.alertBlocked?.();
+        syncPageLayoutBar(sheet, true);
+        return false;
+      }
+      const stripped = String(rawVal ?? "").replace(/[\u0000-\u001f\u007f]/g, "");
+      if (stripped.length > MAX_HF_CHARS) {
+        say(`머리글/바닥글은 ${MAX_HF_CHARS}자 이하여야 합니다.`);
+        syncPageLayoutBar(sheet, true);
+        return false;
+      }
+      const clean = stripped;
+      const curPage = layoutApi?.pageOf?.(sheet) || {};
+      const prevSection = curPage[section] || {};
+      if ((prevSection[slot] || "") === clean) return false;
+      const nextSection = {
+        left: prevSection.left || "",
+        center: prevSection.center || "",
+        right: prevSection.right || "",
+        [slot]: clean,
+      };
+      const hasAny = Boolean(nextSection.left || nextSection.center || nextSection.right);
+      const nextPage = { ...curPage };
+      if (hasAny) nextPage[section] = nextSection;
+      else delete nextPage[section];
+      const step = sheetHistory?.begin?.({ parts: ["sheetLayout"] });
+      layoutApi?.setPage?.(sheet, nextPage);
+      if (step) sheetHistory.commit(step);
+      say(section === "header" ? "머리글 편집 완료" : "바닥글 편집 완료");
+      return true;
+    }
+
+    function bindPageLayoutInline() {
+      if (plBound) return;
+      const any = document.getElementById("sheet-pl-hdr-center");
+      if (!any) return;
+      plBound = true;
+      for (const [id, section, slot] of PL_HF_FIELDS) {
+        document.getElementById(id)?.addEventListener("change", (ev) => {
+          commitInlineHf(section, slot, ev.target?.value);
+        });
+      }
+    }
 
     layoutApi?.onChange?.(() => {
       const sheet = getActiveSheetName();
@@ -50,10 +128,15 @@
 
     function syncPageLayoutBar(sheet, active) {
       const bar = document.getElementById("sheet-page-layout-bar");
-      if (!bar) return;
       const show = active && !document.getElementById("pane-sheet")?.hidden;
-      bar.hidden = !show;
+      if (bar) bar.hidden = !show;
+      for (const id of ["sheet-pl-ruler-h", "sheet-pl-ruler-v", "sheet-pl-header-strip", "sheet-pl-footer-strip"]) {
+        const el = document.getElementById(id);
+        if (el) el.hidden = !show;
+      }
       if (!show) return;
+      buildPageLayoutRulers();
+      bindPageLayoutInline();
       const page = layoutApi?.pageOf?.(sheet) || {};
       const paper = page.paper || "A4";
       const orient = page.orientation === "landscape" ? "가로" : "세로";
@@ -68,6 +151,12 @@
         if (header) parts.push("머리글: " + header.slice(0, 24));
         if (footer) parts.push("바닥글: " + footer.slice(0, 24));
         info.textContent = parts.join(" · ");
+      }
+      for (const [id, section, slot] of PL_HF_FIELDS) {
+        const input = document.getElementById(id);
+        if (input && document.activeElement !== input) {
+          input.value = page[section]?.[slot] || "";
+        }
       }
     }
 

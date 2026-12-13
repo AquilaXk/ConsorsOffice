@@ -12,23 +12,10 @@
     const byId = (id) => doc?.getElementById?.(id) || null;
     // The indent fields (cm, the ruler's unit) of the 레이아웃 pane and the paragraph style each one writes.
     const PX_PER_CM = 96 / 2.54;
-    const TWIPS_PER_CM = 1440 / 2.54;
-    const TWIPS_PER_MM = 1440 / 25.4;
-    const HWPUNIT_PER_TWIP = 5;
-    const MAX_IMG_FILL_BYTES = 5 * 1024 * 1024;
-    const SAFE_HEX_RE = /^#?([0-9a-fA-F]{6})$/;
-    const SAFE_IMG_DATA_RE = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
     const INDENT_FIELDS = [
       ["pages-insp-indent-first", "textIndent"],
       ["pages-insp-indent-left", "paddingLeft"],
       ["pages-insp-indent-right", "paddingRight"],
-    ];
-    const PAGES_DEFAULT_SETUP = { width: 11906, height: 16838, top: 1134, bottom: 1134, left: 1134, right: 1134, header: 709, footer: 850, gutter: 0, binding: 0 };
-    const DOC_MARGIN_FIELDS = [
-      ["pages-doc-margin-top", "top"],
-      ["pages-doc-margin-bottom", "bottom"],
-      ["pages-doc-margin-left", "left"],
-      ["pages-doc-margin-right", "right"],
     ];
     const selectedBlocks = () => {
       const root = byId("doc-editor");
@@ -63,268 +50,15 @@
       el.dispatchEvent(ev);
     }
 
-    function currentPageSetup() {
-      const raw = byId("doc-editor")?.dataset?.eoPage || "";
-      const core = host.__EASYOFFICE_DOC_PAGE_SETUP_CORE__;
-      return core?.parse?.(raw) || { ...PAGES_DEFAULT_SETUP };
-    }
-
-    function syncMarginSummary() {
-      const box = byId("pages-insp-margin-summary");
-      const raw = byId("doc-editor")?.dataset?.eoPage || "";
-      const core = host.__EASYOFFICE_DOC_PAGE_SETUP_CORE__;
-      const setup = core?.parse?.(raw);
-      const cm = (tw) => (Math.round(((Number(tw) || 0) / TWIPS_PER_CM) * 10) / 10).toFixed(1);
-      if (box) {
-        box.textContent = setup
-          ? `상단 ${cm(setup.top)} · 하단 ${cm(setup.bottom)} · 왼쪽 ${cm(setup.left)} · 오른쪽 ${cm(setup.right)} cm`
-          : "상단 3.0 · 하단 2.5 · 왼쪽 2.5 · 오른쪽 2.5 cm";
-      }
-      const active = setup || PAGES_DEFAULT_SETUP;
-      const paperSel = byId("pages-doc-paper");
-      if (paperSel && doc.activeElement !== paperSel) {
-        const matched = core?.matchPreset?.(active.width, active.height);
-        paperSel.value = matched ? matched[0] : "A4";
-        host.__EASYOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(paperSel);
-      }
-      const landscape = active.width > active.height;
-      setBtnState(byId("btn-pages-doc-portrait"), !landscape);
-      setBtnState(byId("btn-pages-doc-landscape"), landscape);
-      for (const [id, key] of DOC_MARGIN_FIELDS) {
-        const input = byId(id);
-        if (input && doc.activeElement !== input) input.value = cm(active[key]);
-      }
-      const editor = byId("doc-editor");
-      const hdrChk = byId("pages-doc-header-chk");
-      if (hdrChk && editor && doc.activeElement !== hdrChk) {
-        hdrChk.checked = Boolean(Array.from(editor.children || []).find((el) => el.tagName === "SECTION" && el.dataset?.eoHf === "header"));
-      }
-      const ftrChk = byId("pages-doc-footer-chk");
-      if (ftrChk && editor && doc.activeElement !== ftrChk) {
-        ftrChk.checked = Boolean(Array.from(editor.children || []).find((el) => el.tagName === "SECTION" && el.dataset?.eoHf === "footer"));
-      }
-    }
-
-    function applyDocSidebarPage(mutator) {
-      const editor = byId("doc-editor");
-      const core = host.__EASYOFFICE_DOC_PAGE_SETUP_CORE__;
-      const runs = deps.getDocRuns?.();
-      if (!editor || !core) return false;
-      const next = { ...currentPageSetup() };
-      mutator(next, core);
-      next.gutter = 0;
-      next.header = Math.min(next.header ?? 0, next.top);
-      next.footer = Math.min(next.footer ?? 0, next.bottom);
-      const err = core.violation(next, "DOC", true);
-      if (err) {
-        const fb = byId("status-command-feedback");
-        if (fb) fb.textContent = err;
-        syncMarginSummary();
-        return false;
-      }
-      const run = () => {
-        if (core.encode(next) === editor.dataset.eoPage) return { changed: false };
-        core.applyToEditor(editor, next);
-        return { changed: true };
-      };
-      if (runs?.withUndo) runs.withUndo(run);
-      else run();
-      syncMarginSummary();
-      return true;
-    }
-
-    function setHeaderFooterEnabled(kind, enabled) {
-      const editor = byId("doc-editor");
-      const runs = deps.getDocRuns?.();
-      if (!editor) return;
-      const existing = Array.from(editor.children || []).find((el) => el.tagName === "SECTION" && el.dataset?.eoHf === kind);
-      if (enabled) {
-        if (!existing) triggerCmd(kind === "header" ? "mod-header" : "mod-footer");
-      } else if (existing) {
-        const remove = () => {
-          existing.remove();
-          return { changed: true };
-        };
-        if (runs?.withUndo) runs.withUndo(remove);
-        else remove();
-      }
-      syncMarginSummary();
-    }
-
-    function selectedRunElements() {
-      const editor = byId("doc-editor");
-      const runs = deps.getDocRuns?.();
-      const docRuns = host.__EASYOFFICE_DOC_RUNS__;
-      const range = runs?.currentRange?.();
-      if (!editor || !docRuns || !range) return [];
-      const textLen = (t) => String(t.data ?? t.nodeValue ?? "").length;
-      const texts = docRuns.collectTextNodes(editor, editor).filter((t) => {
-        if (!range.collapsed) {
-          const cmpStart = docRuns.comparePoints(editor, t, textLen(t), range.startContainer, range.startOffset);
-          const cmpEnd = docRuns.comparePoints(editor, t, 0, range.endContainer, range.endOffset);
-          return cmpStart > 0 && cmpEnd < 0;
-        }
-        return t === range.startContainer;
-      });
-      const spans = new Set();
-      for (const t of texts) {
-        const parent = t.parentElement || t.parentNode;
-        const runEl = parent?.classList?.contains?.("eo-run") ? parent : parent?.closest?.(".eo-run");
-        if (runEl && editor.contains(runEl)) spans.add(runEl);
-      }
-      if (spans.size === 0) {
-        for (const blk of selectedBlocks()) {
-          for (const runEl of blk.querySelectorAll?.(".eo-run") || []) spans.add(runEl);
-        }
-      }
-      return Array.from(spans);
-    }
-
-    function syncFillRows(mode) {
-      const gradRow = byId("pages-insp-grad-row");
-      const imgRow = byId("pages-insp-imgfill-row");
-      if (gradRow) gradRow.hidden = mode !== "gradient";
-      if (imgRow) imgRow.hidden = mode !== "image";
-    }
-
-    function applyTextFillMode(mode, imageDataUrl = null) {
-      const runs = deps.getDocRuns?.();
-      if (!runs) return false;
-      syncFillRows(mode);
-      if (mode === "solid") {
-        const spans = selectedRunElements();
-        runs.withUndo?.(() => {
-          for (const span of spans) {
-            span.classList.remove("eo-text-grad", "eo-text-img");
-            delete span.dataset.eoTgrad;
-            delete span.dataset.eoTimg;
-            span.style.backgroundImage = "";
-          }
-          return { changed: spans.length > 0 };
-        });
-        const color = byId("pages-insp-textcolor")?.value || "#000000";
-        runs.setColor?.("color", color);
-        syncInspectorValues();
-        return true;
-      }
-      if (mode === "gradient") {
-        const m1 = SAFE_HEX_RE.exec(byId("pages-insp-grad-start")?.value || "");
-        const m2 = SAFE_HEX_RE.exec(byId("pages-insp-grad-end")?.value || "");
-        if (!m1 || !m2) return false;
-        const startHex = m1[1].toUpperCase();
-        const endHex = m2[1].toUpperCase();
-        const rawAngle = Number(byId("pages-insp-grad-angle")?.value);
-        const angle = Number.isFinite(rawAngle) ? Math.max(0, Math.min(360, Math.round(rawAngle))) : 90;
-        runs.applyPatch?.({ color: startHex, tfill: startHex });
-        const spans = selectedRunElements();
-        runs.withUndo?.(() => {
-          for (const span of spans) {
-            span.classList.remove("eo-text-img");
-            delete span.dataset.eoTimg;
-            span.classList.add("eo-text-grad");
-            span.dataset.eoTgrad = `${startHex},${endHex},${angle}`;
-            span.style.backgroundImage = `linear-gradient(${angle}deg, #${startHex}, #${endHex})`;
-          }
-          return { changed: spans.length > 0 };
-        });
-        syncInspectorValues();
-        return true;
-      }
-      if (mode === "image") {
-        if (!imageDataUrl) return false;
-        if (imageDataUrl.length > Math.ceil((MAX_IMG_FILL_BYTES * 4) / 3) + 64 || !SAFE_IMG_DATA_RE.test(imageDataUrl)) {
-          const fb = byId("status-command-feedback");
-          if (fb) fb.textContent = "지원하지 않거나 너무 큰 이미지입니다";
-          return false;
-        }
-        runs.applyPatch?.({ tfill: "000000" });
-        const spans = selectedRunElements();
-        runs.withUndo?.(() => {
-          for (const span of spans) {
-            span.classList.remove("eo-text-grad");
-            delete span.dataset.eoTgrad;
-            span.classList.add("eo-text-img");
-            span.dataset.eoTimg = "1";
-            span.style.backgroundImage = `url("${imageDataUrl}")`;
-          }
-          return { changed: spans.length > 0 };
-        });
-        syncInspectorValues();
-        return true;
-      }
-      return false;
-    }
-
-    function syncLayoutExtras(block) {
-      const editor = byId("doc-editor");
-      const colsMod = host.__EASYOFFICE_DOC_WORD_COLUMNS__;
-      const colsInput = byId("pages-insp-cols");
-      const gapInput = byId("pages-insp-col-gap");
-      if (editor && colsInput && doc.activeElement !== colsInput) {
-        colsInput.value = String(Math.max(1, Number.parseInt(editor.style.columnCount || "1", 10) || 1));
-      }
-      if (editor && gapInput && colsMod?.columnsOf && doc.activeElement !== gapInput) {
-        const { gap } = colsMod.columnsOf(editor);
-        gapInput.value = (gap / TWIPS_PER_MM).toFixed(1);
-      }
-      const tabSummary = byId("pages-insp-tab-summary");
-      const blocksMod = host.__EASYOFFICE_DOC_WORD_BLOCKS__;
-      if (tabSummary && blocksMod?.decodeTabs) {
-        const stops = blocksMod.decodeTabs(block?.dataset?.eoTabs || "");
-        tabSummary.textContent = stops.length > 0 ? stops.map((s) => `${(s.pos / TWIPS_PER_MM).toFixed(1)}mm`).join(", ") : "없음";
-      }
-    }
-
-    function syncMorePane() {
-      const runs = deps.getDocRuns?.();
-      const editor = byId("doc-editor");
-      const state = runs?.getState?.() || {};
-      const fxMod = host.__EASYOFFICE_DOC_TEXT_FX__;
-      const capsSel = byId("pages-insp-caps");
-      if (capsSel && fxMod && doc.activeElement !== capsSel) {
-        const p = fxMod.parts(Number.isInteger(state.textfx) ? state.textfx : 0);
-        capsSel.value = p.allCaps ? "all" : p.smallCaps ? "small" : "none";
-        host.__EASYOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(capsSel);
-      }
-      const ligSel = byId("pages-insp-ligatures");
-      if (ligSel && doc.activeElement !== ligSel) {
-        const lig = (Number.isInteger(state.opentype) ? state.opentype : 0) & 15;
-        ligSel.value = [0, 1, 3, 15].includes(lig) ? String(lig) : "0";
-        host.__EASYOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(ligSel);
-      }
-      const baseEl = byId("pages-insp-baseline");
-      if (baseEl && doc.activeElement !== baseEl) {
-        const halfPt = Number.isInteger(state.position) ? state.position : 0;
-        baseEl.value = String(halfPt / 2);
-      }
-      const dcMod = host.__EASYOFFICE_DOC_DROP_CAP__;
-      const pair = editor && runs && dcMod?.pairAt ? dcMod.pairAt({ editor, runs }) : null;
-      const foundCap = dcMod?.capOf?.(pair?.cap);
-      const dcChk = byId("pages-insp-dropcap");
-      if (dcChk && doc.activeElement !== dcChk) dcChk.checked = Boolean(foundCap);
-      const dcLines = byId("pages-insp-dropcap-lines");
-      if (dcLines && doc.activeElement !== dcLines) dcLines.value = foundCap?.[1] || "3";
-      const outChk = byId("pages-insp-outline");
-      if (outChk && doc.activeElement !== outChk) outChk.checked = Boolean(state.toutline);
-      const outCol = byId("pages-insp-outline-color");
-      if (outCol && state.toutline && doc.activeElement !== outCol) outCol.value = `#${state.toutline}`;
-      const shChk = byId("pages-insp-shadow");
-      if (shChk && doc.activeElement !== shChk) shChk.checked = state.tshadow === true;
-      const fillSel = byId("pages-insp-fill-mode");
-      if (fillSel && doc.activeElement !== fillSel) {
-        const spans = selectedRunElements();
-        const mode = spans.some((s) => s.classList.contains("eo-text-img"))
-          ? "image"
-          : spans.some((s) => s.classList.contains("eo-text-grad"))
-            ? "gradient"
-            : "solid";
-        if (mode !== "solid" || fillSel.value !== "image") {
-          fillSel.value = mode;
-          host.__EASYOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(fillSel);
-          syncFillRows(mode);
-        }
-      }
-    }
+    const extras = host.__EASYOFFICE_CREATE_PAGES_INSPECTOR_EXTRAS__?.({
+      doc,
+      deps,
+      byId,
+      selectedBlocks,
+      triggerCmd,
+      setBtnState,
+      syncInspectorValues: () => syncInspectorValues(),
+    });
 
     function mirrorSelect(srcId, dstId) {
       const src = byId(srcId);
@@ -394,7 +128,6 @@
       }
       const [min, max] = CHAR_SPACING_PERCENT;
       const clamped = Math.min(Math.max(Math.round(percent), min), max);
-      // A large size makes even the range's end more twips than the model keeps: cut to that too and show what applies.
       const size = sizeHalfPt(runs.getState?.());
       const twips = Math.max(-MAX_SPACING_TWIPS, Math.min(MAX_SPACING_TWIPS, Math.round((clamped / 100) * size * 10)));
       el.value = String(Math.round((twips * 100) / (size * 10)));
@@ -463,9 +196,9 @@
         const el = byId(id);
         if (el && block && doc.activeElement !== el) el.value = String(Math.round((Number.parseInt(block.style[prop] || "0", 10) / PX_PER_CM) * 10) / 10);
       }
-      syncLayoutExtras(block);
-      syncMorePane();
-      syncMarginSummary();
+      extras?.syncLayoutExtras(block);
+      extras?.syncMorePane();
+      extras?.syncMarginSummary();
       host.__EASYOFFICE_PAGES_TOC_SIDEBAR__?.syncSectionBgControl?.(doc);
       host.__EASYOFFICE_PAGES_TOC_SIDEBAR__?.syncFormatTocPane?.(doc);
       host.__EASYOFFICE_PAGES_TOC_SIDEBAR__?.syncPagesStyleAndMore?.(doc);
@@ -508,7 +241,6 @@
         hwp ? "한 수준\n감소" : isPages ? "들여쓰기\n감소" : "들여쓰기\n줄임",
         hwp ? "한 수준 감소" : isPages ? "들여쓰기 단계 감소" : "들여쓰기 줄임",
       );
-      // The Pages window has one button for the marks (the next one): 보이지 않는 요소 보기.
       btnText('#icon-toolbar #btn-toggle-ctrl-marks', hwp ? "조판\n부호" : "모든\n서식 표시", hwp ? "조판 부호 표시" : "모든 서식 표시");
       btnText(
         '#icon-toolbar #btn-toggle-para-marks',
@@ -519,8 +251,6 @@
       btnText('#icon-toolbar [data-studio-cmd="insert-table"]', "표", hwp ? "표 만들기" : "표 삽입");
       btnText('#icon-toolbar [data-studio-cmd="insert-image"]', isPages ? "이미지" : "그림", isPages ? "이미지" : "그림");
       btnText('#icon-toolbar [data-studio-cmd="insert-link"]', hwp ? "하이퍼\n링크" : "링크", hwp ? "하이퍼링크" : "링크");
-      // The word processor's 삽입 tab names the notes and the contents button 각주 삽입, 미주 삽입 and 목차 (the 참조 tab); the
-      // Pages window keeps its own 각주, 미주 and 자동 목차 생성.
       const word = mod === "DOC" && !isPages;
       btnText('#icon-toolbar [data-studio-cmd="mod-footnote"]', word ? "각주\n삽입" : "각주", word ? "각주 삽입" : "각주");
       btnText('#icon-toolbar [data-studio-cmd="mod-endnote"]', word ? "미주\n삽입" : "미주", word ? "미주 삽입" : "미주");
@@ -554,8 +284,6 @@
       syncWordTerms(mod === "DOC" && !isPages, hwp, isPages);
     }
 
-    // The names the dialogs of the commands this window shares with the word processor take here (PD-399): the reference
-    // app's 북마크, 워터마크, 주석 and 프린트.
     function syncPagesDialogTerms(isPages, hwp = false) {
       const terms = [
         ["#doc-font-dialog-title", "서체 윈도우", hwp ? "글자 모양" : "글꼴"],
@@ -575,8 +303,6 @@
       doc.querySelector("#print-preview-pane")?.setAttribute("aria-label", isPages ? "프린트 미리 보기" : "인쇄 미리 보기");
     }
 
-    // Word terms of the style bar, the zoom buttons and the header/footer tools (DOC only); the other products keep the base words.
-    // The Pages window takes the reference app's words for the colors, the highlight, the size and the page number fields.
     function syncWordTerms(word, hwp, pages = false) {
       const colorWord = word ? "글꼴 색" : pages ? "텍스트 색상" : "글자 색";
       const highlightWord = word ? "텍스트 강조 색" : pages ? "하이라이트" : "형광펜";
@@ -593,7 +319,6 @@
         ["#btn-size-down", `${sizeWord} 작게`],
         ["#btn-zoom-fit-width", word ? "페이지 너비" : "폭 맞춤"],
         ["#btn-zoom-fit-page", word ? "한 페이지" : "쪽 맞춤"],
-        // The Pages window gives ⇧⌘K to 주석 추가 (PD-400), so the copilot is the toolbar button only.
         ["#btn-copilot-toggle", "코파일럿", pages ? "코파일럿" : "코파일럿 (Ctrl+Shift+K)"],
         ['[data-hf-action="page-number"]', word || pages ? "페이지 번호 삽입" : "쪽 번호 삽입"],
         ['[data-hf-action="total-pages"]', word || pages ? "페이지 수 삽입" : "총 쪽수 삽입"],
@@ -651,7 +376,6 @@
       }
     }
 
-    // 포맷 sidebar: the 스타일 and 레이아웃 buttons at its top each show their own sections.
     function switchTab(tabName) {
       for (const btn of doc.querySelectorAll("[data-pages-tab]")) {
         const active = btn.dataset.pagesTab === tabName;
@@ -663,7 +387,6 @@
       }
     }
 
-    // The toolbar's 포맷 and 문서 buttons each open their own sidebar; the button of the open one closes it.
     function showSidebar(kind) {
       inspectorOpen = !(inspectorOpen && sidebarKind === kind);
       sidebarKind = kind;
@@ -704,7 +427,6 @@
         deps.getDocRuns?.()?.setColor?.("color", ev.target.value);
         syncInspectorValues();
       });
-      // 구분점 및 목록: the list kind the popup names (없음 takes the paragraphs out of their list).
       byId("pages-insp-list")?.addEventListener("change", (ev) => {
         const runs = deps.getDocRuns?.();
         const now = listKindOf(selectedBlocks()[0]);
@@ -777,184 +499,7 @@
           syncInspectorValues();
         });
       }
-      byId("btn-pages-insp-setup")?.addEventListener("click", () => triggerCmd("layout-paper"));
-      byId("btn-pages-insp-header")?.addEventListener("click", () => triggerCmd("mod-header"));
-      byId("btn-pages-insp-footer")?.addEventListener("click", () => triggerCmd("mod-footer"));
-      byId("pages-insp-fill-mode")?.addEventListener("change", (ev) => {
-        const mode = ev.target.value;
-        syncFillRows(mode);
-        if (mode === "solid" || mode === "gradient") applyTextFillMode(mode);
-      });
-      for (const id of ["pages-insp-grad-start", "pages-insp-grad-end", "pages-insp-grad-angle"]) {
-        byId(id)?.addEventListener("change", () => {
-          if (byId("pages-insp-fill-mode")?.value === "gradient") applyTextFillMode("gradient");
-        });
-      }
-      byId("btn-pages-insp-imgfill")?.addEventListener("click", () => byId("pages-insp-imgfill-file")?.click?.());
-      byId("btn-pages-insp-imgfill-clear")?.addEventListener("click", () => {
-        const sel = byId("pages-insp-fill-mode");
-        if (sel) {
-          sel.value = "solid";
-          host.__EASYOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(sel);
-        }
-        applyTextFillMode("solid");
-      });
-      byId("pages-insp-imgfill-file")?.addEventListener("change", (ev) => {
-        const file = ev.target.files?.[0];
-        ev.target.value = "";
-        if (!file) return;
-        if (file.size > MAX_IMG_FILL_BYTES || !/^image\/(png|jpeg|webp)$/i.test(file.type || "")) {
-          const fb = byId("status-command-feedback");
-          if (fb) fb.textContent = "지원하지 않거나 너무 큰 이미지입니다";
-          return;
-        }
-        if (typeof host.FileReader === "function") {
-          const reader = new host.FileReader();
-          reader.onload = () => {
-            if (typeof reader.result === "string") applyTextFillMode("image", reader.result);
-          };
-          reader.readAsDataURL(file);
-        }
-      });
-      const applyColumnsFromSidebar = () => {
-        const editor = byId("doc-editor");
-        const runs = deps.getDocRuns?.();
-        const colsMod = host.__EASYOFFICE_DOC_WORD_COLUMNS__;
-        if (!editor || !runs || !colsMod?.setColumns) return;
-        const count = Math.max(1, Math.min(12, Math.round(Number(byId("pages-insp-cols")?.value) || 1)));
-        const gapMm = Math.max(0, Math.min(88, Number(byId("pages-insp-col-gap")?.value) || 0));
-        const gap = Math.round(gapMm * TWIPS_PER_MM);
-        const cur = colsMod.columnsOf(editor);
-        colsMod.setColumns({ document: doc, editor, runs }, { count, gap, sep: count > 1 ? cur.sep : false, narrow: count === 2 ? cur.narrow : "none" });
-        syncInspectorValues();
-      };
-      byId("pages-insp-cols")?.addEventListener("change", applyColumnsFromSidebar);
-      byId("pages-insp-col-gap")?.addEventListener("change", applyColumnsFromSidebar);
-      byId("btn-pages-insp-cols-dialog")?.addEventListener("click", () => {
-        const editor = byId("doc-editor");
-        const runs = deps.getDocRuns?.();
-        if (editor && runs) host.__EASYOFFICE_DOC_WORD_COLUMNS__?.open?.({ document: doc, editor, runs });
-      });
-      byId("btn-pages-insp-tab-add")?.addEventListener("click", () => {
-        const editor = byId("doc-editor");
-        const runs = deps.getDocRuns?.();
-        const blocksMod = host.__EASYOFFICE_DOC_WORD_BLOCKS__;
-        const targets = selectedBlocks().filter((b) => /^(P|H[1-6])$/.test(b.tagName));
-        if (!editor || !runs || !blocksMod || targets.length === 0) return;
-        const pos = Math.round(Number(byId("pages-insp-tab-pos")?.value) * TWIPS_PER_MM);
-        if (!(pos >= 0 && pos <= 31680)) return;
-        runs.withUndo?.(() => {
-          for (const p of targets) {
-            const cur = blocksMod.decodeTabs(p.dataset.eoTabs || "");
-            if (cur.length >= 64 && !cur.some((s) => s.pos === pos)) continue;
-            const next = [...cur.filter((s) => s.pos !== pos), { pos, align: "left", leader: "none" }];
-            p.dataset.eoTabs = blocksMod.encodeTabs(next);
-          }
-          host.__EASYOFFICE_DOC_WORD_TABS__?.refresh?.(editor, targets);
-          return { changed: true };
-        });
-        syncInspectorValues();
-      });
-      byId("btn-pages-insp-tab-dialog")?.addEventListener("click", () => {
-        const editor = byId("doc-editor");
-        const runs = deps.getDocRuns?.();
-        if (editor && runs) host.__EASYOFFICE_DOC_WORD_COMMANDS__?.run?.("para-tabs", { module: "DOC", document: doc, editor, runs });
-      });
-      byId("pages-insp-caps")?.addEventListener("change", (ev) => {
-        const fx = host.__EASYOFFICE_DOC_TEXT_FX__;
-        const runs = deps.getDocRuns?.();
-        if (!fx || !runs) return;
-        const v = ev.target.value;
-        const spec = v === "all" ? { allCaps: true } : v === "small" ? { smallCaps: true } : {};
-        runs.applyPatch?.({ textfx: { mask: fx.maskOf(["smallcaps", "allcaps"]), value: fx.pack(spec) } });
-        syncInspectorValues();
-      });
-      byId("pages-insp-ligatures")?.addEventListener("change", (ev) => {
-        const runs = deps.getDocRuns?.();
-        const val = Number(ev.target.value);
-        if (runs && Number.isInteger(val) && val >= 0 && val <= 15) {
-          runs.applyPatch?.({ opentype: { mask: 15, value: val } });
-          syncInspectorValues();
-        }
-      });
-      byId("pages-insp-baseline")?.addEventListener("change", (ev) => {
-        const runs = deps.getDocRuns?.();
-        const pt = Number(ev.target.value);
-        if (!runs || !Number.isFinite(pt)) {
-          syncMorePane();
-          return;
-        }
-        const clamped = Math.max(-50, Math.min(50, Math.round(pt * 2) / 2));
-        ev.target.value = String(clamped);
-        runs.applyPatch?.({ position: Math.round(clamped * 2) });
-        syncInspectorValues();
-      });
-      const applyDropCapFromSidebar = () => {
-        const editor = byId("doc-editor");
-        const runs = deps.getDocRuns?.();
-        const dcMod = host.__EASYOFFICE_DOC_DROP_CAP__;
-        if (!editor || !runs || !dcMod?.setCap) return;
-        const on = Boolean(byId("pages-insp-dropcap")?.checked);
-        const lines = Math.max(2, Math.min(10, Math.round(Number(byId("pages-insp-dropcap-lines")?.value) || 3)));
-        dcMod.setCap({ document: doc, editor, runs }, on ? "drop" : "none", lines);
-        syncInspectorValues();
-      };
-      byId("pages-insp-dropcap")?.addEventListener("change", applyDropCapFromSidebar);
-      byId("pages-insp-dropcap-lines")?.addEventListener("change", () => {
-        if (byId("pages-insp-dropcap")?.checked) applyDropCapFromSidebar();
-      });
-      const applyOutlineFromSidebar = () => {
-        const runs = deps.getDocRuns?.();
-        if (!runs) return;
-        const on = Boolean(byId("pages-insp-outline")?.checked);
-        const m = SAFE_HEX_RE.exec(byId("pages-insp-outline-color")?.value || "#000000");
-        const hex = m ? m[1].toUpperCase() : "000000";
-        runs.applyPatch?.({ toutline: on ? hex : null, toutlinew: on ? 4 : null });
-        syncInspectorValues();
-      };
-      byId("pages-insp-outline")?.addEventListener("change", applyOutlineFromSidebar);
-      byId("pages-insp-outline-color")?.addEventListener("change", () => {
-        if (byId("pages-insp-outline")?.checked) applyOutlineFromSidebar();
-      });
-      byId("pages-insp-shadow")?.addEventListener("change", (ev) => {
-        deps.getDocRuns?.()?.applyPatch?.({ tshadow: ev.target.checked ? true : null });
-        syncInspectorValues();
-      });
-      byId("pages-doc-paper")?.addEventListener("change", (ev) => {
-        const name = ev.target.value;
-        applyDocSidebarPage((next, core) => {
-          const preset = core.PRESETS.find(([n]) => n === name);
-          if (!preset) return;
-          const w = Math.round(preset[1] / HWPUNIT_PER_TWIP);
-          const h = Math.round(preset[2] / HWPUNIT_PER_TWIP);
-          const landscape = next.width > next.height;
-          next.width = landscape ? h : w;
-          next.height = landscape ? w : h;
-        });
-      });
-      for (const btn of doc.querySelectorAll("[data-pages-orient]")) {
-        btn.addEventListener("click", () => {
-          const wantLandscape = btn.dataset.pagesOrient === "landscape";
-          applyDocSidebarPage((next) => {
-            const isLand = next.width > next.height;
-            if (isLand !== wantLandscape) [next.width, next.height] = [next.height, next.width];
-          });
-        });
-      }
-      for (const [id, key] of DOC_MARGIN_FIELDS) {
-        byId(id)?.addEventListener("change", (ev) => {
-          const valCm = Number(ev.target.value);
-          if (!Number.isFinite(valCm) || valCm < 0) {
-            syncMarginSummary();
-            return;
-          }
-          applyDocSidebarPage((next) => {
-            next[key] = Math.round(valCm * TWIPS_PER_CM);
-          });
-        });
-      }
-      byId("pages-doc-header-chk")?.addEventListener("change", (ev) => setHeaderFooterEnabled("header", ev.target.checked));
-      byId("pages-doc-footer-chk")?.addEventListener("change", (ev) => setHeaderFooterEnabled("footer", ev.target.checked));
+      extras?.bindExtras();
       doc.addEventListener("selectionchange", () => {
         if (isPagesActive()) syncInspectorValues();
       });
@@ -963,7 +508,14 @@
       });
     }
 
-    return { bind, sync, syncInspectorValues, applyTextFillMode, enhanceSlideLayoutPicker, setInspectorOpen: (v) => { inspectorOpen = Boolean(v); } };
+    return {
+      bind,
+      sync,
+      syncInspectorValues,
+      applyTextFillMode: (mode, imageDataUrl) => extras?.applyTextFillMode(mode, imageDataUrl) ?? false,
+      enhanceSlideLayoutPicker,
+      setInspectorOpen: (v) => { inspectorOpen = Boolean(v); },
+    };
   }
 
   host.__EASYOFFICE_CREATE_PAGES_UI__ = createPagesUi;

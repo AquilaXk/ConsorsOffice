@@ -380,52 +380,10 @@
       els, R, initial, runs, document, drawSample, syncValue, showPane, touched, setColor, colors, fxExt, fxNow,
       range: runs.getLastRange?.() ?? null,
     };
-    const openTextFxDialog = () => {
-      const dlg = byId("doc-textfx-dialog");
-      if (!dlg || !current) return;
-      const ext = current.fxExt;
-      const set = (id, fn) => { const el = byId(id); if (el) fn(el); };
-      set("doc-textfx-fill-on", (e) => (e.checked = Boolean(ext.tfill)));
-      set("doc-textfx-fill", (e) => (e.value = "#" + (ext.tfill || "1E88E5")));
-      set("doc-textfx-outline-on", (e) => (e.checked = Boolean(ext.toutline)));
-      set("doc-textfx-outline", (e) => (e.value = "#" + (ext.toutline || "1F2937")));
-      set("doc-textfx-outline-w", (e) => (e.value = String((ext.toutlinew || 4) / 4)));
-      set("doc-textfx-shadow", (e) => (e.checked = Boolean(ext.tshadow)));
-      set("doc-textfx-glow-on", (e) => (e.checked = Boolean(ext.tglow)));
-      set("doc-textfx-glow", (e) => (e.value = "#" + (ext.tglow || "FFC107")));
-      set("doc-textfx-reflect", (e) => (e.checked = Boolean(ext.treflect)));
-      set("doc-textfx-status", (e) => (e.textContent = ""));
-      if (typeof dlg.showModal === "function") dlg.showModal();
-      else dlg.open = true;
-    };
-    const commitTextFxDialog = () => {
-      if (!current) return;
-      const dlg = byId("doc-textfx-dialog");
-      const ext = current.fxExt;
-      const cleanHex = (id) => String(byId(id)?.value || "").replace(/^#/, "").toUpperCase();
-      const fillOn = Boolean(byId("doc-textfx-fill-on")?.checked);
-      const outlineOn = Boolean(byId("doc-textfx-outline-on")?.checked);
-      const glowOn = Boolean(byId("doc-textfx-glow-on")?.checked);
-      const rawPt = Number(byId("doc-textfx-outline-w")?.value);
-      if (outlineOn && (!Number.isFinite(rawPt) || rawPt < 0.25 || rawPt > 100)) {
-        const st = byId("doc-textfx-status");
-        if (st) st.textContent = "윤곽선 두께는 0.25~100pt 사이여야 합니다";
-        return;
-      }
-      ext.tfill = fillOn ? cleanHex("doc-textfx-fill") : "";
-      ext.toutline = outlineOn ? cleanHex("doc-textfx-outline") : "";
-      ext.toutlinew = outlineOn ? Math.max(1, Math.min(400, Math.round(rawPt * 4))) : 4;
-      ext.tshadow = Boolean(byId("doc-textfx-shadow")?.checked);
-      ext.tglow = glowOn ? cleanHex("doc-textfx-glow") : "";
-      ext.treflect = Boolean(byId("doc-textfx-reflect")?.checked);
-      current.touched.add("fxExt");
-      dlg?.close?.();
-      current.drawSample();
-    };
     if (!bound) {
       bound = true;
-      byId("btn-doc-font-effects")?.addEventListener("click", () => openTextFxDialog());
-      byId("btn-doc-textfx-ok")?.addEventListener("click", () => commitTextFxDialog());
+      ensureTextFxBound(document);
+      byId("btn-doc-font-effects")?.addEventListener("click", () => openTextFxDialog(document));
       for (const tab of document.querySelectorAll("#doc-font-dialog [data-font-tab]")) tab.addEventListener("click", () => current.showPane(tab.dataset.fontTab));
       for (const el of [els.kind, els.posKind, els.kern]) {
         el.addEventListener("change", () => {
@@ -592,7 +550,151 @@
     if (Object.keys(patch).length > 0) runs.applyPatch?.(patch, current.range ? { range: current.range } : {});
   }
 
+  let textFxBound = false;
+
+  function paintTextFxGallery(document) {
+    const byId = (id) => document.getElementById(id);
+    const grid = byId("doc-textfx-gallery");
+    const WA = host.__EASYOFFICE_SLIDE_WORDART__;
+    if (!grid || !WA?.STYLES || grid.children.length > 0) return;
+    const stage = { w: 960 * 6 };
+    WA.STYLES.forEach((style, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "slide-wa-style";
+      btn.dataset.textfxPreset = String(idx);
+      btn.title = style.name;
+      btn.setAttribute("aria-label", style.name);
+      const sample = document.createElement("span");
+      sample.className = "slide-wa-sample";
+      sample.textContent = "가";
+      sample.style.color = "#" + style.fill;
+      const css = WA.cssOf(style, stage);
+      if (css.stroke) sample.style.webkitTextStroke = css.stroke;
+      if (css.shadow) sample.style.textShadow = css.shadow;
+      btn.appendChild(sample);
+      btn.addEventListener("click", () => {
+        const set = (id, fn) => { const el = byId(id); if (el) fn(el); };
+        set("doc-textfx-fill-on", (e) => (e.checked = true));
+        set("doc-textfx-fill", (e) => (e.value = "#" + style.fill));
+        set("doc-textfx-outline-on", (e) => (e.checked = Boolean(style.outline)));
+        set("doc-textfx-outline", (e) => (e.value = "#" + (style.outline?.color || "1F2937")));
+        set("doc-textfx-outline-w", (e) => (e.value = String(style.outline?.widthPt || 1)));
+        set("doc-textfx-shadow", (e) => (e.checked = Boolean(style.shadow)));
+        set("doc-textfx-reflect", (e) => (e.checked = Boolean(style.reflection)));
+        set("doc-textfx-glow-on", (e) => (e.checked = Boolean(style.glow)));
+        set("doc-textfx-glow", (e) => (e.value = "#" + (style.glow?.color || "FFC107")));
+        for (const tile of grid.querySelectorAll("[data-textfx-preset]")) {
+          tile.setAttribute("aria-pressed", tile.dataset.textfxPreset === String(idx) ? "true" : "false");
+        }
+      });
+      grid.appendChild(btn);
+    });
+  }
+
+  function clearTextFxControls(document) {
+    const byId = (id) => document.getElementById(id);
+    const set = (id, fn) => { const el = byId(id); if (el) fn(el); };
+    set("doc-textfx-fill-on", (e) => (e.checked = false));
+    set("doc-textfx-outline-on", (e) => (e.checked = false));
+    set("doc-textfx-shadow", (e) => (e.checked = false));
+    set("doc-textfx-reflect", (e) => (e.checked = false));
+    set("doc-textfx-glow-on", (e) => (e.checked = false));
+    for (const tile of byId("doc-textfx-gallery")?.querySelectorAll?.("[data-textfx-preset]") || []) {
+      tile.setAttribute("aria-pressed", "false");
+    }
+  }
+
+  function commitTextFxDialog(document) {
+    if (!current) return;
+    const byId = (id) => document.getElementById(id);
+    const dlg = byId("doc-textfx-dialog");
+    const ext = current.fxExt;
+    const cleanHex = (id) => String(byId(id)?.value || "").replace(/^#/, "").toUpperCase();
+    const fillOn = Boolean(byId("doc-textfx-fill-on")?.checked);
+    const outlineOn = Boolean(byId("doc-textfx-outline-on")?.checked);
+    const glowOn = Boolean(byId("doc-textfx-glow-on")?.checked);
+    const rawPt = Number(byId("doc-textfx-outline-w")?.value);
+    if (outlineOn && (!Number.isFinite(rawPt) || rawPt < 0.25 || rawPt > 100)) {
+      const st = byId("doc-textfx-status");
+      if (st) st.textContent = "윤곽선 두께는 0.25~100pt 사이여야 합니다";
+      return;
+    }
+    ext.tfill = fillOn ? cleanHex("doc-textfx-fill") : "";
+    ext.toutline = outlineOn ? cleanHex("doc-textfx-outline") : "";
+    ext.toutlinew = outlineOn ? Math.max(1, Math.min(400, Math.round(rawPt * 4))) : 4;
+    ext.tshadow = Boolean(byId("doc-textfx-shadow")?.checked);
+    ext.tglow = glowOn ? cleanHex("doc-textfx-glow") : "";
+    ext.treflect = Boolean(byId("doc-textfx-reflect")?.checked);
+    dlg?.close?.();
+    if (current.standalone) {
+      const patch = {
+        tfill: ext.tfill || null,
+        toutline: ext.toutline || null,
+        toutlinew: ext.toutline ? ext.toutlinew : null,
+        tshadow: ext.tshadow ? true : null,
+        tglow: ext.tglow || null,
+        treflect: ext.treflect ? true : null,
+      };
+      if (ext.tfill) patch.color = "#" + ext.tfill;
+      current.runs?.applyPatch?.(patch, current.range ? { range: current.range } : {});
+      const fb = byId("status-command-feedback");
+      if (fb) fb.textContent = "텍스트 효과 적용 완료";
+      return;
+    }
+    current.touched.add("fxExt");
+    current.drawSample();
+  }
+
+  function ensureTextFxBound(document) {
+    if (textFxBound) return;
+    textFxBound = true;
+    const byId = (id) => document.getElementById(id);
+    byId("btn-doc-textfx-ok")?.addEventListener("click", () => commitTextFxDialog(document));
+    byId("btn-doc-textfx-clear")?.addEventListener("click", () => clearTextFxControls(document));
+  }
+
+  function openTextFxDialog(document) {
+    const byId = (id) => document.getElementById(id);
+    const dlg = byId("doc-textfx-dialog");
+    if (!dlg || !current?.fxExt) return false;
+    ensureTextFxBound(document);
+    paintTextFxGallery(document);
+    const ext = current.fxExt;
+    const set = (id, fn) => { const el = byId(id); if (el) fn(el); };
+    set("doc-textfx-fill-on", (e) => (e.checked = Boolean(ext.tfill)));
+    set("doc-textfx-fill", (e) => (e.value = "#" + (ext.tfill || "1E88E5")));
+    set("doc-textfx-outline-on", (e) => (e.checked = Boolean(ext.toutline)));
+    set("doc-textfx-outline", (e) => (e.value = "#" + (ext.toutline || "1F2937")));
+    set("doc-textfx-outline-w", (e) => (e.value = String((ext.toutlinew || 4) / 4)));
+    set("doc-textfx-shadow", (e) => (e.checked = Boolean(ext.tshadow)));
+    set("doc-textfx-glow-on", (e) => (e.checked = Boolean(ext.tglow)));
+    set("doc-textfx-glow", (e) => (e.value = "#" + (ext.tglow || "FFC107")));
+    set("doc-textfx-reflect", (e) => (e.checked = Boolean(ext.treflect)));
+    set("doc-textfx-status", (e) => (e.textContent = ""));
+    if (typeof dlg.showModal === "function") dlg.showModal();
+    else dlg.open = true;
+    return true;
+  }
+
+  function openTextEffectsStandalone(env) {
+    const document = env?.document;
+    const runs = env?.runs;
+    if (!document || !runs) return false;
+    const state = runs.getState?.() || {};
+    const fxExt = {
+      tfill: typeof state.tfill === "string" ? state.tfill : "",
+      toutline: typeof state.toutline === "string" ? state.toutline : "",
+      toutlinew: Number.isInteger(state.toutlinew) ? state.toutlinew : 4,
+      tshadow: state.tshadow === true,
+      tglow: typeof state.tglow === "string" ? state.tglow : "",
+      treflect: state.treflect === true,
+    };
+    current = { fxExt, runs, document, range: runs.getLastRange?.() ?? runs.currentRange?.() ?? null, standalone: true };
+    return openTextFxDialog(document);
+  }
+
   host.__EASYOFFICE_DOC_FONT_DIALOG__ = {
-    open, spacingShown, spacingTwips, positionShown, positionHalfPt, scalePercent, kerningHalfPt,
+    open, openTextEffectsStandalone, spacingShown, spacingTwips, positionShown, positionHalfPt, scalePercent, kerningHalfPt,
   };
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

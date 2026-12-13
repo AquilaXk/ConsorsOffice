@@ -427,7 +427,8 @@ test("the 서식 menu and the toolbar list the look commands, each with a label 
   assert.deepEqual(labels.slice(15), [
     "모든 테두리", "바깥쪽", "안쪽", "위쪽", "아래쪽", "왼쪽", "오른쪽", "테두리 없음",
     "굵은 바깥쪽 테두리", "아래쪽 이중 테두리", "굵은 아래쪽 테두리", "위쪽 및 아래쪽 테두리", "위쪽 및 굵은 아래쪽 테두리", "위쪽 및 아래쪽 이중 테두리",
-    "가는 실선", "굵은 실선", "파선", "점선", "이중 실선", "테두리 색…",
+    "가는 실선", "굵은 실선", "파선", "점선", "이중 실선",
+    "테두리 그리기", "테두리 눈금 그리기", "테두리 지우기", "테두리 색…",
   ]);
   const buttons = [...h.document.querySelectorAll(".tb-btn[data-sheet-look]")];
   assert.equal(buttons.length, 12);

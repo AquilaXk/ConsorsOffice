@@ -12,7 +12,17 @@
   const TWIPS_PER_MM = 1440 / 25.4;
   const TWIPS_PER_PX = 15;
   const BUILT_IN = ["표준", "제목 1", "제목 2", "제목 3", "제목 4", "제목 5", "제목 6"];
+  const BUILT_IN_PREVIEW = Object.freeze({
+    표준: { sizeHalfPt: 22 },
+    "제목 1": { sizeHalfPt: 36, bold: true, color: "2F5496" },
+    "제목 2": { sizeHalfPt: 28, bold: true, color: "2F5496" },
+    "제목 3": { sizeHalfPt: 24, bold: true, color: "1F3763" },
+    "제목 4": { sizeHalfPt: 22, italic: true, color: "2F5496" },
+    "제목 5": { sizeHalfPt: 22, color: "2F5496" },
+    "제목 6": { sizeHalfPt: 22, color: "1F3763" },
+  });
   const MAX_STYLES = 64;
+  const MAX_STYLE_CHAIN = 16;
   const meta = () => host.__EASYOFFICE_SAVE_DOC_META__;
   const feedback = (env, text) => {
     const el = env.document.getElementById("status-command-feedback");
@@ -20,6 +30,32 @@
   };
 
   const stylesOf = (editor) => meta().readWordMeta(editor.dataset.eoWordMeta).styles ?? [];
+
+  function resolveStyleDef(allStyles, def) {
+    if (!def) return null;
+    const byName = new Map(allStyles.map((s) => [s.name, s]));
+    const chain = [];
+    const seen = new Set();
+    let cur = def;
+    while (cur && chain.length < MAX_STYLE_CHAIN && !seen.has(cur.name)) {
+      seen.add(cur.name);
+      chain.push(cur);
+      const parentName = cur.basedOn;
+      if (!parentName) break;
+      if (BUILT_IN_PREVIEW[parentName]) {
+        chain.push({ name: parentName, ...BUILT_IN_PREVIEW[parentName] });
+        break;
+      }
+      cur = byName.get(parentName) || null;
+    }
+    const merged = {};
+    for (let i = chain.length - 1; i >= 0; i -= 1) {
+      Object.assign(merged, chain[i]);
+    }
+    merged.name = def.name;
+    merged.styleType = def.styleType || "paragraph";
+    return merged;
+  }
 
   function storeStyles(env, styles) {
     const root = env.editor;
@@ -70,9 +106,24 @@
   }
 
   function apply(env, name, targets) {
-    const def = stylesOf(env.editor).find((s) => s.name === name);
+    const all = stylesOf(env.editor);
+    const rawDef = all.find((s) => s.name === name);
     if (BUILT_IN.includes(name)) return env.runs.setStyle(name).changed;
-    if (!def || targets.length === 0) return false;
+    if (!rawDef) return false;
+    const def = resolveStyleDef(all, rawDef);
+    if (def.styleType === "character") {
+      const patch = {};
+      if (def.font) patch.font = def.font;
+      if (def.sizeHalfPt) patch.size = def.sizeHalfPt;
+      if (def.bold) patch.bold = true;
+      if (def.italic) patch.italic = true;
+      if (def.underline) patch.underline = true;
+      if (def.color) patch.color = "#" + def.color;
+      if (Object.keys(patch).length === 0) return false;
+      env.runs.applyPatch?.(patch);
+      return true;
+    }
+    if (targets.length === 0) return false;
     env.runs.withUndo(() => {
       for (const b of targets) look(env, b, def);
       return { changed: true };
@@ -91,6 +142,15 @@
     const style = { name: kit.val("doc-st-name").trim() };
     if (!style.name) return { problem: "스타일 이름을 입력하세요" };
     if (host.__EASYOFFICE_DOC_WORD_BLOCKS__.isReservedStyleName(style.name)) return { problem: "기본 스타일과 같은 이름은 쓸 수 없습니다" };
+    const styleType = kit.val("doc-st-type");
+    if (styleType === "character" || styleType === "linked") style.styleType = styleType;
+    const basedOn = kit.val("doc-st-based-on").trim();
+    if (basedOn) {
+      if (basedOn === style.name) return { problem: "자기 자신을 기준 스타일로 지정할 수 없습니다" };
+      style.basedOn = basedOn;
+    }
+    const nextStyle = kit.val("doc-st-next").trim();
+    if (nextStyle) style.nextStyle = nextStyle;
     const font = kit.val("doc-st-font").trim();
     if (font) style.font = font;
     const size = num("doc-st-size");
@@ -117,8 +177,23 @@
     return { style: clean };
   }
 
-  function showForm(kit, def) {
+  function showForm(kit, def, document, allNames = BUILT_IN) {
+    const fillRefSelect = (id, emptyLabel, excluded) => {
+      const sel = document?.getElementById?.(id);
+      if (!sel) return;
+      const opts = [Object.assign(document.createElement("option"), { value: "", textContent: emptyLabel })];
+      for (const n of allNames) {
+        if (n === excluded) continue;
+        opts.push(Object.assign(document.createElement("option"), { value: n, textContent: n }));
+      }
+      sel.replaceChildren(...opts);
+    };
+    fillRefSelect("doc-st-based-on", "(스타일 없음)", def?.name ?? "");
+    fillRefSelect("doc-st-next", "(같은 스타일)", "");
     kit.setVal("doc-st-name", def?.name ?? "");
+    if (document?.getElementById?.("doc-st-type")) kit.setSelect("doc-st-type", def?.styleType ?? "paragraph");
+    if (document?.getElementById?.("doc-st-based-on")) kit.setSelect("doc-st-based-on", def?.basedOn ?? "");
+    if (document?.getElementById?.("doc-st-next")) kit.setSelect("doc-st-next", def?.nextStyle ?? "");
     kit.setVal("doc-st-font", def?.font ?? "");
     kit.setVal("doc-st-size", def?.sizeHalfPt ? String(def.sizeHalfPt / 2) : "");
     kit.setChecked("doc-st-bold", def?.bold === true);
@@ -144,16 +219,55 @@
     let targets = [];
 
     const names = () => [...BUILT_IN, ...stylesOf(env.editor).map((s) => s.name)];
+    const renderGallery = (chosen) => {
+      const grid = byId("doc-styles-gallery");
+      if (!grid) return;
+      const all = stylesOf(env.editor);
+      const tiles = names().map((n) => {
+        const rawDef = all.find((s) => s.name === n);
+        const eff = rawDef ? resolveStyleDef(all, rawDef) : BUILT_IN_PREVIEW[n] || {};
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "slide-wa-style";
+        btn.dataset.styleName = n;
+        btn.setAttribute("aria-pressed", n === chosen ? "true" : "false");
+        btn.title = n;
+        const sample = document.createElement("span");
+        sample.className = "slide-wa-sample";
+        sample.textContent = n;
+        if (eff.bold) sample.style.fontWeight = "700";
+        if (eff.italic) sample.style.fontStyle = "italic";
+        if (eff.underline) sample.style.textDecoration = "underline";
+        if (eff.color) sample.style.color = "#" + eff.color;
+        if (eff.font) sample.style.fontFamily = eff.font;
+        btn.appendChild(sample);
+        btn.addEventListener("click", () => {
+          kit.setSelect("doc-styles-list", n);
+          for (const el of grid.querySelectorAll("[data-style-name]")) {
+            el.setAttribute("aria-pressed", el.dataset.styleName === n ? "true" : "false");
+          }
+        });
+        btn.addEventListener("dblclick", () => {
+          kit.setSelect("doc-styles-list", n);
+          byId("btn-doc-styles-apply")?.click?.();
+        });
+        return btn;
+      });
+      grid.replaceChildren(...tiles);
+    };
     const showList = (chosen) => {
+      const listNames = names();
       byId("doc-styles-list")?.replaceChildren(
-        ...names().map((n) => {
+        ...listNames.map((n) => {
           const option = document.createElement("option");
           option.value = n;
           option.textContent = n;
           return option;
         }),
       );
-      if (chosen) kit.setSelect("doc-styles-list", chosen);
+      const picked = chosen || listNames[0] || "표준";
+      if (picked) kit.setSelect("doc-styles-list", picked);
+      renderGallery(picked);
     };
     const selected = () => kit.val("doc-styles-list");
     const paragraphs = () => {
@@ -164,7 +278,7 @@
       editing = def ?? null;
       byId("doc-st-title").textContent = def ? "스타일 수정" : "서식에서 새 스타일 만들기";
       byId("doc-st-name").readOnly = Boolean(def);
-      showForm(kit, def);
+      showForm(kit, def, document, names());
       kit.openDialog("doc-style-edit-dialog");
     };
 
@@ -205,10 +319,27 @@
       if (problem) return kit.note("doc-st-status", problem);
       const all = stylesOf(env.editor);
       if (!editing && all.some((s) => s.name === style.name)) return kit.note("doc-st-status", "같은 이름의 스타일이 있습니다");
+      const nextAll = editing ? all.map((s) => (s.name === style.name ? style : s)) : [...all, style];
+      // Cycle check on basedOn chain.
+      if (style.basedOn) {
+        const byName = new Map(nextAll.map((s) => [s.name, s]));
+        const seen = new Set([style.name]);
+        let cur = byName.get(style.basedOn);
+        let hops = 0;
+        while (cur && hops < MAX_STYLE_CHAIN) {
+          if (seen.has(cur.name)) return kit.note("doc-st-status", "기준 스타일이 순환 참조됩니다");
+          seen.add(cur.name);
+          cur = cur.basedOn ? byName.get(cur.basedOn) : null;
+          hops += 1;
+        }
+      }
       env.runs.withUndo(() => {
-        storeStyles(env, editing ? all.map((s) => (s.name === style.name ? style : s)) : [...all, style]);
+        storeStyles(env, nextAll);
         // A changed style puts its new look on the paragraphs that name it.
-        if (editing) for (const p of env.editor.querySelectorAll("[data-eo-style]")) if (p.dataset.eoStyle === style.name) look(env, p, style);
+        if (editing) {
+          const eff = resolveStyleDef(nextAll, style);
+          for (const p of env.editor.querySelectorAll("[data-eo-style]")) if (p.dataset.eoStyle === style.name) look(env, p, eff);
+        }
         return { changed: true };
       });
       kit.closeDialog("doc-style-edit-dialog");
@@ -244,5 +375,5 @@
       feedback(env, res.changed ? (level === 0 ? "목차에서 뺐습니다" : "목차 수준 " + level + " 적용 완료") : "이미 " + (level === 0 ? "목차 수준을 적용하지 않은 문단입니다" : "목차 수준 " + level + "입니다"));
     });
   }
-  host.__EASYOFFICE_DOC_STYLES__ = { BUILT_IN, stylesOf, apply, FIELDS };
+  host.__EASYOFFICE_DOC_STYLES__ = { BUILT_IN, stylesOf, resolveStyleDef, apply, FIELDS };
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

@@ -20,7 +20,7 @@ use std::sync::atomic::AtomicBool;
 pub const MAX_FFT_LEN: usize = 4_096;
 pub const MAX_BINOMIAL_TRIALS: usize = 10_000;
 pub const MAX_POISSON_LAMBDA: f64 = 10_000.0;
-pub const MAX_SAMPLE_COUNT: usize = 10_000;
+pub const MAX_SAMPLE_COUNT: usize = MAX_ANALYSIS_ROWS_OUT - 1;
 
 fn h(s: impl Into<String>) -> AnalysisCell {
     AnalysisCell::Header(s.into())
@@ -601,6 +601,12 @@ pub(super) fn sampling(
                 return Err(WhatIfError::Invalid(format!(
                     "주기({period})는 1에서 데이터 개수({}) 사이여야 합니다.",
                     population.len()
+                )));
+            }
+            let expected = population.len() / period;
+            if expected > MAX_SAMPLE_COUNT {
+                return Err(WhatIfError::Limit(format!(
+                    "표본 수({expected})가 허용 상한({MAX_SAMPLE_COUNT})을 초과했습니다."
                 )));
             }
             let mut idx = period - 1;

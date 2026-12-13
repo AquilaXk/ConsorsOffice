@@ -106,7 +106,10 @@
                 return;
               }
             }
-            canvas.updateElement(el.id, own, { recordUndo: false });
+            const richAll = Array.isArray(el.paragraphs) && el.paragraphs.length > 0
+              ? parity?.applyRunPatchToElement?.(el, own, 0, String(el.text ?? "").length)
+              : null;
+            canvas.updateElement(el.id, { ...own, ...richAll }, { recordUndo: false });
           });
           return { changed: true };
         },
@@ -176,7 +179,6 @@
 
     // 문자 간격 > 기타 간격…: the 간격 (표준·넓게·좁게) and 값 (pt) boxes of the font dialog's 고급 tab, in a dialog of their own.
     const DIALOG = "slide-spacing-dialog";
-    const TWIPS_TO_CPT = 5; // a twip is a twentieth of a point, `spc` a hundredth
     const kit = host.__EASYOFFICE_CREATE_SHEET_DIALOG_KIT__?.(document);
     const fontDialog = () => host.__EASYOFFICE_DOC_FONT_DIALOG__;
 

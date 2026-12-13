@@ -34,8 +34,14 @@
   function blockOf(root, range) {
     let node = range?.startContainer ?? null;
     if (!node || !root.contains(node)) return null;
-    while (node.parentNode !== root) node = node.parentNode;
-    return node;
+    if (node === root) {
+      const kids = root.childNodes || [];
+      if (kids.length === 0) return null;
+      const idx = Math.max(0, Math.min(kids.length - 1, range.startOffset ?? 0));
+      return kids[idx] ?? null;
+    }
+    while (node && node.parentNode !== root) node = node.parentNode;
+    return node || null;
   }
 
   // Puts the table after the caret's block (a paragraph follows it when it ends the document, so the text can
@@ -141,19 +147,49 @@
     return null;
   }
 
+  function isAtBlockStart(block, container) {
+    let cur = container;
+    while (cur && cur !== block) {
+      if (cur.previousSibling) return false;
+      cur = cur.parentNode;
+    }
+    return cur === block;
+  }
+
   function collectSortableParagraphs(root, range) {
     if (!root || !range || !root.contains(range.startContainer)) return null;
+    if (range.startContainer === root) {
+      const kids = Array.from(root.childNodes || []);
+      const startOff = Math.max(0, Math.min(kids.length, range.startOffset ?? 0));
+      const endOff = range.endContainer === root
+        ? Math.max(startOff, Math.min(kids.length, range.endOffset ?? startOff))
+        : kids.length;
+      const slice = kids.slice(startOff, endOff).filter((n) => n.nodeType === 1);
+      if (slice.length === 1) {
+        const tag = (slice[0].tagName || "").toUpperCase();
+        if ((tag === "UL" || tag === "OL") && !isExcludedSortAncestor(root, slice[0])) {
+          const lis = Array.from(slice[0].children || []).filter((c) => (c.tagName || "").toUpperCase() === "LI");
+          return lis.length >= 2 ? { parent: slice[0], items: lis } : null;
+        }
+      }
+      if (slice.length < 2 || !slice.every((el) => isSortableBlock(root, el))) return null;
+      return { parent: root, items: slice };
+    }
     if (isExcludedSortAncestor(root, range.startContainer)) return null;
     const startLi = listItemOf(root, range.startContainer);
     if (startLi) {
       const list = startLi.parentNode;
       const allLis = Array.from(list.children || []).filter((c) => (c.tagName || "").toUpperCase() === "LI");
-      const endLi = range.collapsed ? startLi : listItemOf(root, range.endContainer);
-      if (!range.collapsed && endLi && endLi.parentNode === list && endLi !== startLi) {
-        const i0 = allLis.indexOf(startLi);
-        const i1 = allLis.indexOf(endLi);
-        if (i0 >= 0 && i1 >= 0) {
-          const [lo, hi] = i0 <= i1 ? [i0, i1] : [i1, i0];
+      if (!range.collapsed) {
+        if (!root.contains(range.endContainer)) return null;
+        const endLi = listItemOf(root, range.endContainer);
+        if (!endLi || endLi.parentNode !== list) return null;
+        if (endLi !== startLi) {
+          const i0 = allLis.indexOf(startLi);
+          const i1 = allLis.indexOf(endLi);
+          if (i0 < 0 || i1 < 0) return null;
+          let [lo, hi] = i0 <= i1 ? [i0, i1] : [i1, i0];
+          if (i0 < i1 && range.endOffset === 0 && isAtBlockStart(endLi, range.endContainer)) hi -= 1;
           return { parent: list, items: allLis.slice(lo, hi + 1) };
         }
       }
@@ -164,13 +200,18 @@
     const siblings = Array.from(root.children || []);
     const sIdx = siblings.indexOf(startBlock);
     if (sIdx < 0) return null;
-    if (!range.collapsed && root.contains(range.endContainer)) {
-      const endBlock = blockOf(root, { startContainer: range.endContainer });
+    if (!range.collapsed) {
+      if (!root.contains(range.endContainer)) return null;
+      const endBlock = range.endContainer === root
+        ? (root.childNodes || [])[Math.max(0, (range.endOffset ?? 1) - 1)] ?? null
+        : blockOf(root, { startContainer: range.endContainer, startOffset: range.endOffset });
       const eIdx = isSortableBlock(root, endBlock) ? siblings.indexOf(endBlock) : -1;
-      if (eIdx >= 0 && eIdx !== sIdx) {
-        const [lo, hi] = sIdx <= eIdx ? [sIdx, eIdx] : [eIdx, sIdx];
+      if (eIdx < 0) return null;
+      if (eIdx !== sIdx) {
+        let [lo, hi] = sIdx <= eIdx ? [sIdx, eIdx] : [eIdx, sIdx];
+        if (sIdx < eIdx && range.endOffset === 0 && isAtBlockStart(endBlock, range.endContainer)) hi -= 1;
         const span = siblings.slice(lo, hi + 1);
-        if (span.every((el) => isSortableBlock(root, el))) return { parent: root, items: span };
+        return span.every((el) => isSortableBlock(root, el)) ? { parent: root, items: span } : null;
       }
     }
     let lo = sIdx;

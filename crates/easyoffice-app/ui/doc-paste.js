@@ -881,7 +881,18 @@
       return range?.cloneRange?.() ?? range;
     }
 
-    // Deletes the current selection (or active document object) in one undo step (Pages 편집 ▸ 삭제, PD-479).
+    // Ensures at least one editable body paragraph stays in `root` after deleting all body content.
+    function ensureEditableBody(root) {
+      const hasBody = Array.from(root.childNodes).some((n) => !isFrame(n) && !(n.nodeType === 1 && n.classList?.contains("doc-page-layer")));
+      if (hasBody) return;
+      const p = document.createElement("p");
+      p.appendChild(document.createElement("br"));
+      const firstTrailing = Array.from(root.childNodes).find((n) => isFrame(n));
+      root.insertBefore(p, firstTrailing ?? null);
+      placeCaretAt(p, 0);
+    }
+
+    // Deletes the current selection in one undo step (Pages 편집 ▸ 삭제, PD-479).
     function deleteSelectedContent() {
       const root = editor();
       if (!root || !isDocModule() || pasteBlocked(root)) return false;
@@ -894,11 +905,23 @@
         if (typeof range.deleteContents === "function") {
           const cut = deleteSelection(root, range);
           deleted = Boolean(cut?.deleted);
+        } else if (range.startContainer === root && range.endContainer === root) {
+          const kids = Array.from(root.childNodes);
+          const lo = Math.max(0, Math.min(kids.length, range.startOffset ?? 0));
+          const hi = Math.max(lo, Math.min(kids.length, range.endOffset ?? lo));
+          for (let i = lo; i < hi; i += 1) {
+            const n = kids[i];
+            if (!isFrame(n) && !(n.nodeType === 1 && n.classList?.contains("doc-page-layer")) && n.parentNode === root) {
+              root.removeChild(n);
+              deleted = true;
+            }
+          }
         } else if (range.startContainer === range.endContainer && range.startContainer.nodeType === 3) {
           const text = String(range.startContainer.nodeValue ?? "");
           range.startContainer.nodeValue = text.slice(0, range.startOffset) + text.slice(range.endOffset);
           deleted = true;
         }
+        if (deleted) ensureEditableBody(root);
         return { changed: deleted };
       });
       if (deleted) setFeedback?.("선택 항목 삭제 완료");

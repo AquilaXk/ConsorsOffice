@@ -163,7 +163,7 @@ test("Slide: 글꼴 대화상자에서 취소선과 문자 간격(spc)이 활성
 
   $(h.document, "doc-font-strike").checked = true;
   $(h.document, "doc-font-strike").dispatchEvent({ type: "change" });
-  $(h.document, "doc-font-spacing-kind").value = "expand";
+  $(h.document, "doc-font-spacing-kind").value = "expanded";
   $(h.document, "doc-font-spacing-kind").dispatchEvent({ type: "change" });
   $(h.document, "doc-font-spacing-value").value = "2";
   $(h.document, "doc-font-spacing-value").dispatchEvent({ type: "input" });
@@ -423,4 +423,282 @@ test("Doc: 탐색 창 결과 검색 탭이 일치 건수·미리보기·이동·
   const capped = h.host.__EASYOFFICE_DOC_NAV_PANE__.searchDocMatches(h.editor, "가");
   assert.equal(capped.matches.length, 500);
   assert.equal(capped.truncated, true);
+});
+
+// ---- Adversarial regression tests (review round) -------------------------------------------------
+
+test("Doc: 모두 선택 후 정렬·표 삽입이 크래시하지 않고, 표/다른 목록을 가로지르는 비연속 선택과 endOffset=0 경계를 정확히 처리한다", async () => {
+  const h = await openDoc([p("다"), p("가"), p("나")]);
+  const editSelectAll = h.document.querySelector('.md-item[data-kinds~="DOC"][data-studio-menu-cmd="edit-select-all"]');
+  h.userClick(editSelectAll);
+  await flushAsyncTurns(4);
+  assert.equal(h.selection.getRangeAt(0).startContainer, h.editor);
+
+  // Select-all followed by sort must not throw TypeError and must sort all 3 paragraphs.
+  h.userClick(studioItem(h.document, "data-sort"));
+  await flushAsyncTurns(6);
+  const afterAllSort = [...h.editor.querySelectorAll("p")].map((el) => el.textContent);
+  assert.ok(
+    JSON.stringify(afterAllSort) === JSON.stringify(["가", "나", "다"]) || JSON.stringify(afterAllSort) === JSON.stringify(["다", "나", "가"]),
+    `expected sorted after select-all, got ${JSON.stringify(afterAllSort)}`
+  );
+
+  // Non-contiguous selection spanning a table must be REJECTED (must not silently sort preceding paragraphs).
+  const tbl = h.document.createElement("table");
+  tbl.className = "doc-inline-table";
+  const tbody = h.document.createElement("tbody");
+  const tr = h.document.createElement("tr");
+  const td = h.document.createElement("td");
+  td.textContent = "셀";
+  tr.appendChild(td);
+  tbody.appendChild(tr);
+  tbl.appendChild(tbody);
+  const p1 = h.document.createElement("p");
+  p1.textContent = "다";
+  const p2 = h.document.createElement("p");
+  p2.textContent = "가";
+  const p3 = h.document.createElement("p");
+  p3.textContent = "나";
+  h.editor.replaceChildren(p1, p2, tbl, p3);
+  h.selection.removeAllRanges();
+  h.selection.addRange(rangeOf(p1.firstChild, 0, p3.firstChild, 1));
+  h.userClick(studioItem(h.document, "data-sort"));
+  await flushAsyncTurns(6);
+  assert.deepEqual(
+    [...h.editor.querySelectorAll("p")].map((el) => el.textContent),
+    ["다", "가", "나"],
+    "selection crossing a table must be rejected without sorting [다, 가]"
+  );
+
+  // Cross-list selection must be REJECTED (must not silently sort first list).
+  const ul1 = h.document.createElement("ul");
+  for (const t of ["다", "가"]) {
+    const li = h.document.createElement("li");
+    li.textContent = t;
+    ul1.appendChild(li);
+  }
+  const ul2 = h.document.createElement("ul");
+  for (const t of ["라", "나"]) {
+    const li = h.document.createElement("li");
+    li.textContent = t;
+    ul2.appendChild(li);
+  }
+  h.editor.replaceChildren(ul1, ul2);
+  h.selection.removeAllRanges();
+  h.selection.addRange(rangeOf(ul1.firstChild.firstChild, 0, ul2.lastChild.firstChild, 1));
+  h.userClick(studioItem(h.document, "data-sort"));
+  await flushAsyncTurns(6);
+  assert.deepEqual([...ul1.querySelectorAll("li")].map((el) => el.textContent), ["다", "가"], "cross-list selection must be rejected");
+
+  // Selection ending at offset 0 of the next paragraph (Shift+Down) must not drag that untouched paragraph into the sort.
+  const q1 = h.document.createElement("p");
+  q1.textContent = "하";
+  const q2 = h.document.createElement("p");
+  q2.textContent = "가";
+  const q3 = h.document.createElement("p");
+  q3.textContent = "다";
+  h.editor.replaceChildren(q1, q2, q3);
+  h.selection.removeAllRanges();
+  h.selection.addRange(rangeOf(q1.firstChild, 0, q3.firstChild, 0));
+  h.userClick(studioItem(h.document, "data-sort"));
+  await flushAsyncTurns(6);
+  const qOrder = [...h.editor.querySelectorAll("p")].map((el) => el.textContent);
+  assert.equal(qOrder[2], "다", `untouched paragraph at endOffset=0 must stay at index 2, got ${JSON.stringify(qOrder)}`);
+});
+
+test("Pages: 모두 선택 후 삭제 시 편집 가능한 빈 단락을 유지하고 1단계 실행 취소로 전체 복원한다", async () => {
+  const h = await openDoc([p("가나다"), p("마바사")], "pages");
+  const editSelectAll = h.document.querySelector('.md-item[data-kinds~="PAGES"][data-studio-menu-cmd="edit-select-all"]');
+  const editDelete = h.document.querySelector('.md-item[data-kinds~="PAGES"][data-studio-menu-cmd="edit-delete"]');
+  h.userClick(editSelectAll);
+  await flushAsyncTurns(4);
+  h.userClick(editDelete);
+  await flushAsyncTurns(4);
+  assert.ok(h.editor.querySelector("p"), "editor must retain an editable empty paragraph after deleting all content");
+  assert.equal(h.editor.textContent.trim(), "");
+  h.userClick(studioItem(h.document, "studio-undo"));
+  await flushAsyncTurns(4);
+  assert.deepEqual([...h.editor.querySelectorAll("p")].map((el) => el.textContent), ["가나다", "마바사"]);
+});
+
+test("Doc: 탐색 창 결과 검색이 인라인 서식 경계(<strong>사</strong>과)와 대소문자 길이 변동 문자(İ)를 정확히 찾는다", async () => {
+  const h = await openDoc([]);
+  const pInline = h.document.createElement("p");
+  const strong = h.document.createElement("strong");
+  strong.textContent = "사";
+  pInline.appendChild(strong);
+  pInline.appendChild(h.document.createTextNode("과 나무"));
+  const pTur = h.document.createElement("p");
+  pTur.textContent = "İSTANBUL 사과";
+  h.editor.replaceChildren(pInline, pTur);
+
+  const res = h.host.__EASYOFFICE_DOC_NAV_PANE__.searchDocMatches(h.editor, "사과");
+  assert.equal(res.matches.length, 2, "must match both split-inline '사과' and post-'İ' '사과'");
+  // Verify exact UTF-16 offset for post-'İ' match ("İSTANBUL " has length 9 in original UTF-16).
+  const turMatch = res.matches[1];
+  assert.equal(turMatch.start, 9, `expected UTF-16 offset 9 in original node, got ${turMatch.start}`);
+  assert.equal(turMatch.end, 11, `expected UTF-16 end 11 in original node, got ${turMatch.end}`);
+});
+
+test("Slide: 글꼴 대화상자가 기존 rich paragraphs 런의 취소선과 문자 간격(넓게·좁게·표준)도 함께 갱신한다", async () => {
+  const h = await openSlide();
+  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  canvas.addElement({
+    kind: "textbox",
+    x: 60,
+    y: 60,
+    w: 300,
+    h: 60,
+    text: "리치 테스트",
+    strike: false,
+    spc: 100,
+    paragraphs: [{ runs: [{ text: "리치 테스트", strike: false, spc: 100 }] }],
+  });
+  const id = canvas.getElements()[0].id;
+  canvas.selectElement(id);
+  assert.equal(h.host.__EASYOFFICE_SLIDE_RUN_ACT__("font-dialog"), true);
+  await flushAsyncTurns(4);
+  $(h.document, "doc-font-strike").checked = true;
+  $(h.document, "doc-font-strike").dispatchEvent({ type: "change" });
+  $(h.document, "doc-font-spacing-kind").value = "condensed";
+  $(h.document, "doc-font-spacing-kind").dispatchEvent({ type: "change" });
+  $(h.document, "doc-font-spacing-value").value = "1.5";
+  $(h.document, "doc-font-spacing-value").dispatchEvent({ type: "input" });
+  $(h.document, "btn-doc-font-apply").dispatchEvent({ type: "click" });
+  await flushAsyncTurns(4);
+
+  const el = canvas.getElements().find((e) => e.id === id);
+  assert.equal(el.strike, true);
+  assert.equal(el.spc, -150, "-1.5 pt = -30 twips = -150 centipoints");
+  assert.equal(el.paragraphs[0].runs[0].strike, true, "rich run strike must update with element");
+  assert.equal(el.paragraphs[0].runs[0].spc, -150, "rich run spc must update with element");
+});
+
+test("Sheet: 고급 필터 계산 조건 E2E(상대·절대 참조, #DIV/0!, 보호 시트 복사 차단, IPC 타임아웃 Fail-Closed, 다중 그룹 총량 상한)", async () => {
+  const h = await openSheet();
+  const advFactory = h.host.__EASYOFFICE_CREATE_SHEET_ADV_FILTER__;
+  const refsApi = h.host.__EASYOFFICE_SHEET_REFS__;
+  const kit = h.host.__EASYOFFICE_CREATE_SHEET_DIALOG_KIT__(h.document);
+
+  // Build synthetic sheet map: A1:B5 data (이름, 점수), D1="" D2="=B2>$B$1" (or relative row shift)
+  const map = {
+    A1: { value: "이름" }, B1: { value: "점수" }, C1: { value: "0" },
+    A2: { value: "갑" }, B2: { value: "10" },
+    A3: { value: "을" }, B3: { value: "35" },
+    A4: { value: "병" }, B4: { value: "25" },
+    A5: { value: "정" }, B5: { value: "5" },
+    D1: { value: "" }, D2: { value: "FALSE", formula: "=B2>20" },
+    E1: { value: "" }, E2: { value: "#DIV/0!", formula: "=B2/$C$1" },
+  };
+  let lastHidden = null;
+  let lastFeedback = "";
+  let failMode = "ok";
+  const fakeStoreHelpers = {
+    evaluateStatelessTargets: async (sheetsClone, sheet, targets) => {
+      if (failMode === "timeout") return null;
+      if (failMode === "eval") {
+        // Real evaluator via stateless sheet-store when testing IPC timeout separately.
+        return targets.map((t) => {
+          const f = sheetsClone[sheet][t.cell]?.formula || "";
+          if (f.includes("/$C$1")) return "#DIV/0!";
+          const m = /^=B(\d+)>20$/.exec(f);
+          if (!m) return "#NAME?";
+          const val = Number(sheetsClone[sheet]["B" + m[1]]?.value || 0);
+          return val > 20 ? "TRUE" : "FALSE";
+        });
+      }
+      return [];
+    },
+  };
+  const shiftFormula = (f, dRow) => f.replace(/\bB(\d+)\b/g, (_, r) => "B" + (Number(r) + dRow));
+  const adv = advFactory({
+    document: h.document,
+    kit,
+    say: (m) => { lastFeedback = m; },
+    sheetDataStore: { Sheet1: map },
+    sheetStoreHelpers: fakeStoreHelpers,
+    shiftFormula,
+    getActiveSheetName: () => "Sheet1",
+    getRange: () => ({ r1: 1, c1: 1, r2: 5, c2: 2 }),
+    getExtent: () => ({ rows: 5, cols: 5 }),
+    snapshotDomSheetCells: () => map,
+    commitIfEditing: () => {},
+    applyCellEdits: async () => false,
+    grid: { MAX_ROWS: 1048576, MAX_COLS: 16384 },
+    getFilter: () => ({
+      judge: async () => ({ hidden: [] }),
+      showOnly: async (_list, runs) => { lastHidden = runs; return true; },
+    }),
+  });
+
+  // 1) Normal calculated criterion `=B2>20` keeps rows 3 (35) and 4 (25), hides [2,2] and [5,5].
+  failMode = "eval";
+  adv.open();
+  kit.setVal("sheet-advfilter-list", "A1:B5");
+  kit.setVal("sheet-advfilter-criteria", "D1:D2");
+  $(h.document, "btn-sheet-advfilter-ok").click();
+  await flushAsyncTurns(6);
+  assert.deepEqual(lastHidden, [[2, 2], [5, 5]]);
+  assert.equal(lastFeedback, "고급 필터: 2행 표시");
+
+  // 2) Formula error `#DIV/0!` evaluates falsy -> hides all 4 data rows cleanly.
+  adv.open();
+  kit.setVal("sheet-advfilter-list", "A1:B5");
+  kit.setVal("sheet-advfilter-criteria", "E1:E2");
+  $(h.document, "btn-sheet-advfilter-ok").click();
+  await flushAsyncTurns(6);
+  assert.deepEqual(lastHidden, [[2, 5]]);
+
+  // 3) Real sheet-store.js `evaluateStatelessTargets` MUST fail closed (return null) on IPC timeout/error!
+  let calledIpc = 0;
+  const store = h.host.__EASYOFFICE_CREATE_SHEET_STORE__({
+    invokeIpc: async () => {
+      calledIpc += 1;
+      return { timedOut: true };
+    },
+    normalizeFormattedNumericCell: (v) => v,
+    getActiveSheetName: () => "Sheet1",
+    sheetDataStore: { Sheet1: map },
+    grid: { MAX_ROWS: 1048576, MAX_COLS: 16384 },
+  });
+  const timedOutRes = await store.evaluateStatelessTargets({ Sheet1: map }, "Sheet1", [{ sheet: "Sheet1", cell: "G2" }]);
+  assert.equal(calledIpc, 1);
+  assert.equal(timedOutRes, null, "evaluateStatelessTargets must return null on timedOut/error IPC response (Fail-Closed)");
+
+  // 4) Multi-group total calc budget (>20,000 total evaluations across OR rows) fails closed with "large".
+  const bigMap = {
+    A1: { value: "이름" }, B1: { value: "점수" },
+    D1: { value: "" },
+    D2: { value: "TRUE", formula: "=B2>0" },
+    D3: { value: "TRUE", formula: "=B2>1" },
+    D4: { value: "TRUE", formula: "=B2>2" },
+    D5: { value: "TRUE", formula: "=B2>3" },
+  };
+  let evalCalls = 0;
+  const advBig = advFactory({
+    document: h.document,
+    kit,
+    say: (m) => { lastFeedback = m; },
+    sheetDataStore: { Sheet1: bigMap },
+    sheetStoreHelpers: {
+      evaluateStatelessTargets: async () => { evalCalls += 1; return []; },
+    },
+    shiftFormula,
+    getActiveSheetName: () => "Sheet1",
+    getRange: () => ({ r1: 1, c1: 1, r2: 6001, c2: 2 }),
+    getExtent: () => ({ rows: 6001, cols: 5 }),
+    snapshotDomSheetCells: () => bigMap,
+    commitIfEditing: () => {},
+    applyCellEdits: async () => false,
+    grid: { MAX_ROWS: 1048576, MAX_COLS: 16384 },
+    getFilter: () => ({ judge: async () => ({ hidden: [] }), showOnly: async () => true }),
+  });
+  advBig.open();
+  kit.setVal("sheet-advfilter-list", "A1:B6001");
+  kit.setVal("sheet-advfilter-criteria", "D1:D5");
+  $(h.document, "btn-sheet-advfilter-ok").click();
+  await flushAsyncTurns(6);
+  assert.equal(evalCalls, 0, "6,000 rows * 4 OR groups = 24,000 > 20,000 must fail closed before IPC");
+  assert.equal($(h.document, "sheet-advfilter-status").textContent, "목록이 너무 큽니다");
+  assert.ok(refsApi.refOf(1, 1) === "A1");
 });

@@ -839,6 +839,7 @@
     const { scrubSheetStoreMap, followCalculation } = scrubHelpers;
 
     // Stateless batch evaluation for scratch formulas (e.g., advanced filter calculated criteria, PD-479).
+    // Fails closed (`null`) on IPC error, timeout, or missing/incomplete target values.
     async function evaluateStatelessTargets(sheetsMap, defaultSheet, targets) {
       if (!Array.isArray(targets) || targets.length === 0) return [];
       const { cells } = buildCellsAndFormulaTargets(sheetsMap);
@@ -852,11 +853,16 @@
         ...date1904Field(),
       });
       const rpcRes = await invokeIpc("evaluate_sheet", rpcPayload);
-      const targetValues = Array.isArray(rpcRes?.targetValues) ? rpcRes.targetValues : null;
-      const batchValues = rpcRes && typeof rpcRes.values === "object" && rpcRes.values ? rpcRes.values : null;
-      return targets.map((t, idx) =>
+      if (!rpcRes || rpcRes.ok === false || rpcRes.timedOut === true || rpcRes.error) return null;
+      const targetValues = Array.isArray(rpcRes.targetValues) ? rpcRes.targetValues : null;
+      const batchValues = rpcRes.values && typeof rpcRes.values === "object" ? rpcRes.values : null;
+      if (!targetValues && !batchValues) return null;
+      if (targetValues && targetValues.length !== targets.length) return null;
+      const out = targets.map((t, idx) =>
         extractEvaluatedTargetValue(rpcRes, targetValues, batchValues, { ...t, key: t.sheet + "!" + t.cell }, idx, targets.length)
       );
+      if (out.some((v) => v === undefined)) return null;
+      return out;
     }
 
     return {

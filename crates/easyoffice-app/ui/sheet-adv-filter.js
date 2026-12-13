@@ -233,8 +233,13 @@
       if (!sheetStoreHelpers?.evaluateStatelessTargets || typeof shiftFormula !== "function") return null;
       const activeSheet = getActiveSheetName();
       const ext = getExtent?.() || { cols: list.c2 + 1 };
-      const baseCol = Math.max(ext.cols || 0, list.c2, block.c2) + 2;
-      if (baseCol + calcs.length >= grid.MAX_COLS) return "large";
+      let maxMapCol = Math.max(ext.cols || 0, list.c2, block.c2);
+      for (const key of Object.keys(map)) {
+        const parsed = refsApi.parseRef(key);
+        if (parsed && parsed.col > maxMapCol) maxMapCol = parsed.col;
+      }
+      const baseCol = maxMapCol + 2;
+      if (baseCol + calcs.length - 1 > grid.MAX_COLS) return "large";
       const scratchMap = { ...map };
       const targets = [];
       for (let i = 0; i < rowCount; i += 1) {
@@ -331,6 +336,8 @@
       }
       const made = plan(headings, rows, list.c1);
       if (made.error) return fail(made.error);
+      const totalCalcEvals = made.calcByGroup.reduce((sum, calcs) => sum + calcs.length * (list.r2 - list.r1), 0);
+      if (totalCalcEvals > MAX_CALC_EVAL_CELLS) return fail("large");
       const filter = getFilter();
       const hiddenPerGroup = [];
       for (let g = 0; g < made.passesByGroup.length; g += 1) {

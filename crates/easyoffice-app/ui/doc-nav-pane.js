@@ -70,18 +70,102 @@
     return prefix + clean.slice(lo, hi).replaceAll(/\s+/g, " ").trim() + suffix;
   }
 
+  const BLOCK_BREAK_RE = /^(P|H[1-6]|LI|TD|TH|TR|BLOCKQUOTE|PRE|DIV|DT|DD|FIGCAPTION|BR|HR)$/;
+
+  // Builds a UTF-16 offset map from lowercased string indices back to original `raw` indices
+  // only when `toLowerCase()` changes string length (e.g. Turkish `İ` -> `i\u0307`).
+  function buildLowerMap(raw, lower) {
+    if (lower.length === raw.length) return null;
+    const map = new Int32Array(lower.length + 1);
+    let li = 0;
+    for (let ri = 0; ri < raw.length; ri += 1) {
+      const piece = raw[ri].toLowerCase();
+      for (let k = 0; k < piece.length && li < lower.length; k += 1) {
+        map[li] = ri;
+        li += 1;
+      }
+    }
+    while (li <= lower.length) {
+      map[li] = raw.length;
+      li += 1;
+    }
+    return map;
+  }
+
+  function locateInSegments(segments, pos, isEnd) {
+    for (let i = 0; i < segments.length; i += 1) {
+      const seg = segments[i];
+      const hit = isEnd ? (pos > seg.lo && pos <= seg.hi) : (pos >= seg.lo && pos < seg.hi);
+      if (hit) {
+        const rel = pos - seg.lo;
+        const origOffset = seg.map ? seg.map[rel] : rel;
+        return { node: seg.node, offset: origOffset, rawPos: seg.rawLo + origOffset };
+      }
+    }
+    const last = segments[segments.length - 1];
+    return { node: last.node, offset: last.raw.length, rawPos: last.rawLo + last.raw.length };
+  }
+
+  function flushBlockMatches(segments, needle, matches) {
+    if (segments.length === 0) return false;
+    let blockLower = "";
+    let blockRaw = "";
+    for (let i = 0; i < segments.length; i += 1) {
+      const seg = segments[i];
+      seg.lo = blockLower.length;
+      seg.rawLo = blockRaw.length;
+      blockLower += seg.lower;
+      blockRaw += seg.raw;
+      seg.hi = blockLower.length;
+    }
+    let from = 0;
+    while (from <= blockLower.length - needle.length) {
+      const at = blockLower.indexOf(needle, from);
+      if (at < 0) break;
+      if (matches.length >= MAX_NAV_MATCHES) return true;
+      const end = at + needle.length;
+      const sLoc = locateInSegments(segments, at, false);
+      const eLoc = locateInSegments(segments, end, true);
+      matches.push({
+        node: sLoc.node,
+        start: sLoc.offset,
+        endNode: eLoc.node,
+        end: eLoc.offset,
+        snippet: buildSnippet(blockRaw, sLoc.rawPos, eLoc.rawPos),
+      });
+      from = end;
+    }
+    return false;
+  }
+
   function searchDocMatches(root, query, isExcluded) {
     const needle = String(query || "").slice(0, MAX_NAV_QUERY_CHARS).trim().toLowerCase();
     if (!root || !needle) return { matches: [], truncated: false };
     const matches = [];
     let truncated = false;
+    let segments = [];
+    const flush = () => {
+      if (segments.length === 0) return false;
+      const hitCap = flushBlockMatches(segments, needle, matches);
+      segments = [];
+      if (hitCap) truncated = true;
+      return hitCap;
+    };
     const stack = Array.from(root.childNodes || []).reverse();
     while (stack.length > 0) {
       const node = stack.pop();
       if (!node) continue;
+      if (node === null) continue;
+      if (node.__flushBlock === true) {
+        if (flush()) return { matches, truncated };
+        continue;
+      }
       if (node.nodeType === 1) {
         if (isExcluded?.(node)) continue;
+        const isBlock = BLOCK_BREAK_RE.test((node.tagName || "").toUpperCase());
+        if (isBlock && flush()) return { matches, truncated };
         const kids = node.childNodes;
+        if (isBlock) stack.push({ __flushBlock: true });
         if (kids && kids.length > 0) {
           for (let i = kids.length - 1; i >= 0; i -= 1) stack.push(kids[i]);
         }
@@ -91,19 +175,9 @@
       const raw = String(node.nodeValue ?? "");
       if (!raw) continue;
       const lower = raw.toLowerCase();
-      let from = 0;
-      while (from <= lower.length - needle.length) {
-        const at = lower.indexOf(needle, from);
-        if (at < 0) break;
-        if (matches.length >= MAX_NAV_MATCHES) {
-          truncated = true;
-          return { matches, truncated };
-        }
-        const end = at + needle.length;
-        matches.push({ node, start: at, end, snippet: buildSnippet(raw, at, end) });
-        from = end;
-      }
+      segments.push({ node, raw, lower, map: buildLowerMap(raw, lower), lo: 0, hi: 0, rawLo: 0 });
     }
+    flush();
     return { matches, truncated };
   }
 
@@ -115,7 +189,7 @@
     if (sel && range && match?.node) {
       try {
         range.setStart(match.node, match.start);
-        range.setEnd(match.node, match.end);
+        range.setEnd(match.endNode || match.node, match.end);
         sel.removeAllRanges();
         sel.addRange(range);
       } catch {

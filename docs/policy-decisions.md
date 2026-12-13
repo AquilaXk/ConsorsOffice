@@ -8275,3 +8275,15 @@
 - **Trade-offs** 작업 목록은 로컬 체크아웃에서만 유지되며 원격 복제본에는 포함되지 않는다. 외부 제보·기능 요청은 기존 GitHub Issues 양식과 Discussions를 그대로 사용한다.
 - **Verified by** `node scripts/check-repo-hygiene.mjs`, `node --test scripts/test-sort-comparator-rule.mjs scripts/test-rhwp-upstream.mjs`, `node scripts/check-commit-messages.mjs`.
 - **Revisit when** 외부 기여자용 별도 공개 로드맵(`ROADMAP.md`)이 필요해질 때.
+
+## PD-480 — 실제 모델 응답 기반 코파일럿 상호작용 GIF·시연 클립 추가 (`PD-439` 개정, 2026-12-13)
+- **Status** Implemented (QA 요청 2026-12-13).
+- **Context** `PD-439`는 고정 답변 연출을 막기 위해 코파일럿 시연 영상을 두지 않고 정지 패널 스크린샷만 실었으며 README GIF도 1개(`hero.gif`)로 제한했다. 실제 모델 연결 시 코파일럿 포인터(`#eo-copilot-cursor-layer`)가 셀을 클릭하고 수식·서식을 직접 적용하는 상호작용을 README와 문서 사이트에서 보여 주기 위해 정책을 개정한다.
+- **Decision**
+  1. **고정 답변 금지 원칙 유지·실제 모델 전용 루프백 브리지**: `scripts/site-media/copilot-bridge.mjs`는 `127.0.0.1` 전용 OpenAI 호환 브리지를 띄워 환경변수 또는 gitignored `.env`의 실제 API 키나 사용자 지정 루프백 서버(`EO_COPILOT_BASE_URL` + `EO_COPILOT_MODEL`)로만 중계한다. 키·서버가 없거나 설정이 잘못되면 Fail-Closed로 중단하며 고정·더미 답변 폴백을 두지 않는다.
+  2. **실제 WebKit 녹화 및 Fail-Closed 검증**: `scripts/site-media/copilot-scene.mjs`와 `scripts/capture-site-media.mjs`가 실제 시트 창에서 요청·미리보기(`바꾸기`)·코파일럿 커서 직접 편집·결과 셀 값(`B6:E6` 합계, `A1:E1` 굵게)·드롭 경고 0건을 확인한 뒤 `copilot.{mp4,webm,webp}`, `copilot-dark.{mp4,webm,webp}`, `copilot.gif`를 생성한다. TV-range YUV420p 여백을 다크 패널(`#09090b`) 보존 상태로 자르는 RGB24 `cropdetect`와 WebM 실길이 기준 컷 보정(`computeClipSpan`)을 적용했다.
+  3. **매체 배치**: `README.md`의 `## 화면` 섹션에 `copilot.gif`를 추가해 `hero.gif`와 함께 GIF 2종을 게시하고, 문서 사이트 랜딩(`Landing.astro`)의 `실제 화면 시연` 상단 전체 폭 카드와 한/영 코파일럿 문서(`docs-site/src/content/docs/{,en/}features/copilot.mdx`)에 `<Clip id="copilot" />`를 배치한다.
+  4. **3단계 구현 판단**: (1) 새 외부 패키지 추가 없음(기존 `playwright-core`·`ffmpeg`·`cwebp` 재사용), (2) 기존 `scripts/site-media/*` 파이프라인과 `Clip.astro`를 그대로 확장, (3) 루프백 브리지·코파일럿 씬·회귀 테스트만 작성했다(`THIRD_PARTY_NOTICES.md` 변경 없음).
+- **Trade-offs** 코파일럿 클립 재녹화는 실제 모델 API 키 또는 로컬 모델 서버가 필요해 오프라인 전체 실행(`--ids` 미지정·키 미설정) 시 `copilot` 클립만 건너뛴다(`--ids copilot` 명시 시 Fail-Closed 실패). 브리지의 시트 응답 스키마(`SHEET_TURN_RESPONSE_FORMAT`)는 엔진 `crates/easyoffice-app/src/copilot/schema.rs` 변경 시 함께 맞춰야 한다.
+- **Verified by** `node scripts/capture-site-media.mjs --only clips --ids copilot`(실제 모델 응답·WebKit 녹화), `node --test scripts/test-site-media.mjs scripts/test-site-media-copilot.mjs scripts/test-oss-names.mjs scripts/test-html-sink-rule.mjs scripts/test-sort-comparator-rule.mjs scripts/test-file-size-limits.mjs`, `npm --prefix docs-site run build`(35페이지·내부 링크 2,299건), 실제 WebKit 데스크톱/모바일/라이브 테마 전환/`prefers-reduced-motion: reduce` 검증, Semgrep(0건).
+- **Revisit when** 데스크톱 셸(`easyoffice-desktop`)에 자동화 녹화 진입점이 추가되어 로컬 브리지 없이 네이티브 전송 계층으로 직접 녹화할 수 있을 때.

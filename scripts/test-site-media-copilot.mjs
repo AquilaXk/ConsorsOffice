@@ -1,0 +1,449 @@
+// Unit and Fail-Closed boundary tests for Copilot clip capture (`scripts/site-media/copilot-bridge.mjs` and `scripts/capture-site-media.mjs`).
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { CLIPS, computeClipSpan } from "./site-media/clips.mjs";
+import { CROP_DETECT_FILTER, detectRecordingCrop, parseDetectedCrop } from "./site-media/encode.mjs";
+import {
+  DEFAULT_GEMINI_MODEL,
+  MAX_BRIDGE_REQUEST_BYTES,
+  MAX_BRIDGE_RESPONSE_BYTES,
+  SHEET_TURN_RESPONSE_FORMAT,
+  defaultReasoningEffortForModel,
+  hasCopilotCredentials,
+  readDotEnvValue,
+  resolveCopilotConnection,
+  startCopilotModelSession,
+  startGeminiLoopbackBridge,
+  validateLoopbackBaseUrl,
+} from "./site-media/copilot-bridge.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+function withTempDir(fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "eo-copilot-bridge-test-"));
+  return Promise.resolve()
+    .then(() => fn(dir))
+    .finally(() => fs.rmSync(dir, { recursive: true, force: true }));
+}
+
+test("resolveCopilotConnection fails closed when no key or local endpoint exists", async () => {
+  await withTempDir(async (dir) => {
+    assert.equal(resolveCopilotConnection({ env: {}, repoRoot: dir }), null);
+    assert.equal(hasCopilotCredentials({ env: {}, repoRoot: dir }), false);
+    await assert.rejects(
+      () => startCopilotModelSession({ env: {}, repoRoot: dir }),
+      /GEMINI_API_KEY/,
+    );
+  });
+});
+
+test("resolveCopilotConnection respects env key priority and model override", async () => {
+  await withTempDir(async (dir) => {
+    const first = resolveCopilotConnection({
+      env: { GEMINI_API_KEY: "k-gemini", GOOGLE_API_KEY: "k-google", GOOGLE_AI_API_KEY: "k-ai", EO_GEMINI_MODEL: "gemini-2.5-pro" },
+      repoRoot: dir,
+    });
+    assert.equal(first.mode, "gemini");
+    assert.equal(first.apiKey, "k-gemini");
+    assert.equal(first.keySource, "env:GEMINI_API_KEY");
+    assert.equal(first.model, "gemini-2.5-pro");
+
+    const fallback = resolveCopilotConnection({
+      env: { GOOGLE_AI_API_KEY: "k-ai-only" },
+      repoRoot: dir,
+    });
+    assert.equal(fallback.apiKey, "k-ai-only");
+    assert.equal(fallback.keySource, "env:GOOGLE_AI_API_KEY");
+    assert.equal(fallback.model, DEFAULT_GEMINI_MODEL);
+  });
+});
+
+test("readDotEnvValue and resolveCopilotConnection parse quoted keys from repo .env without mutating process.env", async () => {
+  await withTempDir(async (dir) => {
+    const envFile = path.join(dir, ".env");
+    fs.writeFileSync(
+      envFile,
+      [
+        "# comment",
+        "OTHER_KEY=ignored",
+        'export GOOGLE_API_KEY="from-dotenv-key"',
+        "GOOGLE_AI_API_KEY='secondary-key'",
+      ].join("\n"),
+      "utf8",
+    );
+    const parsed = readDotEnvValue(envFile, ["GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_AI_API_KEY"]);
+    assert.deepEqual(parsed, { name: "GOOGLE_API_KEY", value: "from-dotenv-key" });
+
+    const conn = resolveCopilotConnection({ env: {}, repoRoot: dir });
+    assert.equal(conn.mode, "gemini");
+    assert.equal(conn.apiKey, "from-dotenv-key");
+    assert.equal(conn.keySource, ".env:GOOGLE_API_KEY");
+    assert.equal(process.env.GOOGLE_API_KEY, undefined);
+  });
+});
+
+test("validateLoopbackBaseUrl and local mode allow loopback HTTP and reject SSRF targets", async () => {
+  assert.equal(validateLoopbackBaseUrl("http://127.0.0.1:11434/v1/"), "http://127.0.0.1:11434/v1");
+  assert.equal(validateLoopbackBaseUrl("http://[::1]:1234/v1"), "http://[::1]:1234/v1");
+
+  for (const bad of [
+    "",
+    "https://127.0.0.1:11434/v1",
+    "http://localhost:11434/v1",
+    "http://169.254.169.254/latest/meta-data",
+    "https://api.openai.com/v1",
+    "http://127.0.0.1:0/v1",
+    "http://127.0.0.1:70000/v1",
+    "http://127.0.0.1:11434/v1?x=1",
+  ]) {
+    assert.throws(() => validateLoopbackBaseUrl(bad), `rejected ${bad}`);
+  }
+
+  await withTempDir(async (dir) => {
+    assert.throws(
+      () => resolveCopilotConnection({ env: { EO_COPILOT_BASE_URL: "http://127.0.0.1:11434/v1" }, repoRoot: dir }),
+      /EO_COPILOT_MODEL/,
+    );
+    const local = resolveCopilotConnection({
+      env: { EO_COPILOT_BASE_URL: "http://127.0.0.1:11434/v1", EO_COPILOT_MODEL: "qwen2.5:7b" },
+      repoRoot: dir,
+    });
+    assert.deepEqual(local, { mode: "local", baseUrl: "http://127.0.0.1:11434/v1", model: "qwen2.5:7b" });
+  });
+});
+
+test("startGeminiLoopbackBridge serves models, forwards chat completions, enforces bounds, and redacts secrets", async () => {
+  const seen = [];
+  const SECRET = "test-secret-api-key-98765";
+  let upstreamMode = "ok";
+
+  const bridge = await startGeminiLoopbackBridge({
+    apiKey: SECRET,
+    model: "gemini-2.5-flash",
+    upstreamBaseUrl: "https://upstream.example.invalid/v1beta/openai",
+    fetchImpl: async (url, init) => {
+      seen.push({ url, method: init.method, headers: init.headers, body: JSON.parse(init.body) });
+      if (upstreamMode === "leak") {
+        return new Response(JSON.stringify({ error: { message: `bad key ${SECRET}` } }), { status: 401 });
+      }
+      if (upstreamMode === "oversized") {
+        return new Response("x".repeat(MAX_BRIDGE_RESPONSE_BYTES + 16), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          id: "chatcmpl-1",
+          choices: [{ index: 0, message: { role: "assistant", content: '{"reply":"완료","operations":[]}' } }],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    },
+  });
+
+  try {
+    assert.match(bridge.baseUrl, /^http:\/\/127\.0\.0\.1:\d+\/v1$/);
+
+    // 1. GET /v1/models
+    const modelsRes = await fetch(`${bridge.baseUrl}/models`);
+    assert.equal(modelsRes.status, 200);
+    const modelsJson = await modelsRes.json();
+    assert.equal(modelsJson.data[0].id, "gemini-2.5-flash");
+
+    // 2. POST /v1/chat/completions forces configured model and stream=false
+    const chatRes = await fetch(`${bridge.baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: "other-model", stream: true, messages: [{ role: "user", content: "hi" }] }),
+    });
+    assert.equal(chatRes.status, 200);
+    const chatJson = await chatRes.json();
+    assert.equal(chatJson.choices[0].message.content, '{"reply":"완료","operations":[]}');
+    assert.equal(seen.length, 1);
+    assert.equal(seen[0].url, "https://upstream.example.invalid/v1beta/openai/chat/completions");
+    assert.equal(seen[0].headers.Authorization, `Bearer ${SECRET}`);
+    assert.equal(seen[0].body.model, "gemini-2.5-flash");
+    assert.equal(seen[0].body.stream, false);
+    assert.equal(seen[0].body.reasoning_effort, "none");
+    assert.equal(seen[0].body.response_format, undefined);
+
+    // 2b. SHEET edit prompt attaches EasyOffice's structured SHEET schema unless caller already specified response_format/tools
+    const sheetRes = await fetch(`${bridge.baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        messages: [
+          { role: "system", content: "당신은 EasyOffice AI 코파일럿입니다. 편집 모드(SHEET)입니다." },
+          { role: "user", content: "6행에 합계 추가" },
+        ],
+      }),
+    });
+    assert.equal(sheetRes.status, 200);
+    assert.deepEqual(seen[1].body.response_format, SHEET_TURN_RESPONSE_FORMAT);
+
+    const customFmt = { type: "json_object" };
+    const sheetCustomRes = await fetch(`${bridge.baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        response_format: customFmt,
+        messages: [
+          { role: "system", content: "편집 모드(SHEET)입니다." },
+          { role: "user", content: "hi" },
+        ],
+      }),
+    });
+    assert.equal(sheetCustomRes.status, 200);
+    assert.deepEqual(seen[2].body.response_format, customFmt);
+
+    // 3. Invalid JSON -> 400
+    const badJson = await fetch(`${bridge.baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{not-json",
+    });
+    assert.equal(badJson.status, 400);
+
+    // 4. Unsupported route -> 404
+    const notFound = await fetch(`${bridge.baseUrl}/unknown`);
+    assert.equal(notFound.status, 404);
+
+    // 5. Secret redaction on upstream error
+    upstreamMode = "leak";
+    const errRes = await fetch(`${bridge.baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: [] }),
+    });
+    assert.equal(errRes.status, 401);
+    const errText = await errRes.text();
+    assert.ok(!errText.includes(SECRET), "secret must never appear in error output");
+    assert.match(errText, /\[REDACTED\]/);
+
+    // 6. Oversized upstream response -> 502 Fail-Closed
+    upstreamMode = "oversized";
+    const bigReply = await fetch(`${bridge.baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: [] }),
+    });
+    assert.equal(bigReply.status, 502);
+
+    // 7. Oversized request body -> 413 Fail-Closed (or connection reset on destroy)
+    upstreamMode = "ok";
+    const huge = JSON.stringify({ pad: "a".repeat(MAX_BRIDGE_REQUEST_BYTES + 64) });
+    try {
+      const bigReq = await fetch(`${bridge.baseUrl}/chat/completions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: huge,
+      });
+      assert.equal(bigReq.status, 413);
+    } catch (err) {
+      assert.ok(err, "oversized request rejected by socket destroy");
+    }
+  } finally {
+    await bridge.stop();
+  }
+});
+
+test("parseDetectedCrop accepts valid full or right/bottom padded crops and ignores collapsed or shifted crops", () => {
+  assert.equal(parseDetectedCrop("[Parsed_cropdetect_0] crop=1280:800:0:0"), "crop=1280:800:0:0");
+  assert.equal(parseDetectedCrop("[Parsed_cropdetect_0] crop=1254:784:0:0"), "crop=1254:784:0:0");
+  assert.equal(parseDetectedCrop("[Parsed_cropdetect_0] crop=640:400:0:0"), null);
+  assert.equal(parseDetectedCrop("[Parsed_cropdetect_0] crop=1252:782:10:0"), null);
+  assert.equal(parseDetectedCrop(""), null);
+});
+
+test("readDotEnvValue strips unquoted inline comments while preserving # inside quotes", async () => {
+  await withTempDir(async (dir) => {
+    const unquoted = path.join(dir, ".env");
+    fs.writeFileSync(unquoted, "GEMINI_API_KEY=plain-key-123 # personal comment\n", "utf8");
+    assert.deepEqual(readDotEnvValue(unquoted, ["GEMINI_API_KEY"]), { name: "GEMINI_API_KEY", value: "plain-key-123" });
+
+    const quoted = path.join(dir, ".env.quoted");
+    fs.writeFileSync(quoted, 'GEMINI_API_KEY="key#with#hash" # trailing comment\n', "utf8");
+    assert.deepEqual(readDotEnvValue(quoted, ["GEMINI_API_KEY"]), { name: "GEMINI_API_KEY", value: "key#with#hash" });
+  });
+});
+
+test("hasCopilotCredentials fails closed on misconfigured EO_COPILOT_BASE_URL instead of silently skipping", async () => {
+  await withTempDir(async (dir) => {
+    assert.throws(
+      () => hasCopilotCredentials({ env: { EO_COPILOT_BASE_URL: "http://127.0.0.1:11434/v1" }, repoRoot: dir }),
+      /EO_COPILOT_MODEL/,
+    );
+    assert.throws(
+      () => hasCopilotCredentials({ env: { EO_COPILOT_BASE_URL: "https://example.com/v1", EO_COPILOT_MODEL: "m" }, repoRoot: dir }),
+      /loopback HTTP/,
+    );
+  });
+});
+
+test("defaultReasoningEffortForModel chooses minimal/none thinking defaults for supported Flash models", () => {
+  assert.equal(defaultReasoningEffortForModel("gemini-2.5-flash"), "none");
+  assert.equal(defaultReasoningEffortForModel("gemini-2.5-flash-lite"), "none");
+  assert.equal(defaultReasoningEffortForModel("gemini-2.5-pro"), "");
+  assert.equal(defaultReasoningEffortForModel("gemini-3-flash-preview"), "minimal");
+  assert.equal(defaultReasoningEffortForModel("gemini-3.1-flash-lite"), "minimal");
+  assert.equal(defaultReasoningEffortForModel("gemini-4-hydrogen"), "");
+  assert.equal(defaultReasoningEffortForModel("gemini-4-hydrogen", "low"), "low");
+  assert.throws(() => defaultReasoningEffortForModel("gemini-2.5-flash", "invalid-effort"), /EO_GEMINI_REASONING_EFFORT/);
+});
+
+test("startGeminiLoopbackBridge aborts oversized streams incrementally, enforces body timeout, and wraps non-JSON errors", async () => {
+  const SECRET = "stream-secret-55555";
+  let mode = "stream-oversized";
+  let chunksPulled = 0;
+
+  const bridge = await startGeminiLoopbackBridge({
+    apiKey: SECRET,
+    model: "gemini-2.5-flash",
+    timeoutMs: 120,
+    upstreamBaseUrl: "https://upstream.example.invalid/v1beta/openai",
+    fetchImpl: async (_url, init) => {
+      if (mode === "stream-oversized") {
+        const chunk = new Uint8Array(64 * 1024).fill(65);
+        const stream = new ReadableStream({
+          pull(controller) {
+            chunksPulled += 1;
+            controller.enqueue(chunk);
+          },
+        });
+        return new Response(stream, { status: 200 });
+      }
+      if (mode === "stalled-body") {
+        const stream = new ReadableStream({
+          start() {},
+        });
+        init.signal?.addEventListener("abort", () => {});
+        return new Response(stream, { status: 200 });
+      }
+      if (mode === "html-error") {
+        return new Response(`<html>Bad Gateway ${SECRET}</html>`, { status: 503, headers: { "Content-Type": "text/html" } });
+      }
+      return new Response("{}", { status: 200 });
+    },
+  });
+
+  try {
+    // 1. Streaming oversized body stops immediately after crossing MAX_BRIDGE_RESPONSE_BYTES
+    const bigRes = await fetch(`${bridge.baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: [] }),
+    });
+    assert.equal(bigRes.status, 502);
+    assert.ok(chunksPulled <= Math.ceil(MAX_BRIDGE_RESPONSE_BYTES / (64 * 1024)) + 2, `pulled too many chunks: ${chunksPulled}`);
+
+    // 2. Stalled response body times out instead of hanging forever
+    mode = "stalled-body";
+    const stallRes = await fetch(`${bridge.baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: [] }),
+    });
+    assert.equal(stallRes.status, 502);
+
+    // 3. Non-JSON upstream error wrapped as valid JSON with secret scrubbed
+    mode = "html-error";
+    const htmlRes = await fetch(`${bridge.baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: [] }),
+    });
+    assert.equal(htmlRes.status, 503);
+    const htmlJson = await htmlRes.json();
+    assert.ok(!htmlJson.error.message.includes(SECRET));
+    assert.match(htmlJson.error.message, /\[REDACTED\]/);
+  } finally {
+    await bridge.stop();
+  }
+});
+
+test("detectRecordingCrop trims TV-range YUV420p black padding while preserving dark Copilot (#09090b) full frames", async (t) => {
+  assert.equal(CROP_DETECT_FILTER, "format=rgb24,cropdetect=limit=4:round=2:skip=0");
+  const ffmpeg = process.env.EO_FFMPEG || ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"].find((p) => fs.existsSync(p)) || "ffmpeg";
+  if (spawnSync(ffmpeg, ["-version"], { stdio: "ignore" }).status !== 0) {
+    t.skip("ffmpeg binary not installed on this runner");
+    return;
+  }
+  await withTempDir(async (dir) => {
+    const mk = (name, graph) => {
+      const file = path.join(dir, `${name}.webm`);
+      execFileSync(ffmpeg, [
+        "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "lavfi", "-i", graph,
+        "-r", "5", "-c:v", "libvpx", "-deadline", "realtime", "-cpu-used", "8", "-pix_fmt", "yuv420p", file,
+      ]);
+      return file;
+    };
+    const lightPadded = mk("light-padded", "color=c=0xf5f5f5:s=1252x782:d=0.4:r=5,pad=1280:800:0:0:black");
+    assert.equal(detectRecordingCrop(lightPadded, 0.1), "crop=1252:782:0:0");
+
+    const darkFull = mk("dark-full", "color=c=0x09090b:s=1280x800:d=0.4:r=5");
+    assert.equal(detectRecordingCrop(darkFull, 0.1), "crop=1280:800:0:0");
+
+    const darkPadded = mk("dark-padded", "color=c=0x09090b:s=1252x782:d=0.4:r=5,pad=1280:800:0:0:black");
+    const detectedDarkPadded = detectRecordingCrop(darkPadded, 0.1);
+    assert.ok(detectedDarkPadded && detectedDarkPadded !== "crop=1280:800:0:0", `expected black padding trimmed, got ${detectedDarkPadded}`);
+  });
+});
+
+test("computeClipSpan anchors cuts to recorded WebM duration to avoid leaking setup frames on cold WebKit launch", () => {
+  // Normal zero-drift run: 10s setup + 15s scene = 25s recording -> start=10.5, length=14.5
+  const normal = computeClipSpan({ pageAt: 0, cutAt: 10_000, endAt: 25_000, recordedDuration: 25.0 });
+  assert.equal(normal.start, 10.5);
+  assert.equal(normal.length, 14.5);
+
+  // Cold WebKit launch added 4s before setup finished -> 29s recording must start at 14.5s, NOT 10.5s
+  const delayed = computeClipSpan({ pageAt: 0, cutAt: 10_000, endAt: 25_000, recordedDuration: 29.0 });
+  assert.equal(delayed.start, 14.5);
+  assert.equal(delayed.length, 14.5);
+
+  // Late first paint shortened recording to 23s -> still anchors cleanly to end without seeking past EOF
+  const shortStart = computeClipSpan({ pageAt: 0, cutAt: 10_000, endAt: 25_000, recordedDuration: 23.0 });
+  assert.equal(shortStart.start, 8.5);
+  assert.equal(shortStart.length, 14.5);
+
+  // Very short recording clamps safely
+  const tiny = computeClipSpan({ pageAt: 0, cutAt: 10_000, endAt: 25_000, recordedDuration: 5.0 });
+  assert.equal(tiny.start, 0);
+  assert.equal(tiny.length, 5.0);
+});
+
+test("CLIPS registers the copilot interaction clip with gifName, gifAlign, and requiresModel", () => {
+  const copilot = CLIPS.find((c) => c.id === "copilot");
+  assert.ok(copilot, "copilot clip is registered");
+  assert.equal(copilot.module, "SHEET");
+  assert.equal(copilot.requiresModel, true);
+  assert.equal(copilot.gifName, "copilot.gif");
+  assert.equal(copilot.gifAlign, "end");
+  assert.equal(typeof copilot.setup, "function");
+  assert.equal(typeof copilot.scene, "function");
+});
+
+test("capture-site-media.mjs --only clips --ids copilot fails closed without API credentials and rejects unknown IDs", () => {
+  const env = { ...process.env };
+  for (const key of ["GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_AI_API_KEY", "EO_COPILOT_BASE_URL", "EO_COPILOT_MODEL"]) {
+    delete env[key];
+  }
+  const res = spawnSync(process.execPath, [path.join(ROOT, "scripts/capture-site-media.mjs"), "--only", "clips", "--ids", "copilot", "--no-dotenv"], {
+    cwd: ROOT,
+    env,
+    encoding: "utf8",
+  });
+  assert.notEqual(res.status, 0, "must exit non-zero when credentials are missing");
+  assert.match(`${res.stdout}\n${res.stderr}`, /GEMINI_API_KEY/);
+
+  const badId = spawnSync(process.execPath, [path.join(ROOT, "scripts/capture-site-media.mjs"), "--only", "clips", "--ids", "no-such-clip"], {
+    cwd: ROOT,
+    env,
+    encoding: "utf8",
+  });
+  assert.notEqual(badId.status, 0, "must exit non-zero on unknown --ids");
+  assert.match(`${badId.stdout}\n${badId.stderr}`, /unknown --ids/);
+});

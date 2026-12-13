@@ -56,14 +56,43 @@ test("every shot used by a docs page has its light and dark files", () => {
   }
 });
 
-test("every media file the README or the landing page names exists", () => {
+test("every media file the README, landing page, or docs clips name exists", () => {
   const readme = fs.readFileSync(path.join(ROOT, "README.md"), "utf8");
   const landing = fs.readFileSync(path.join(ROOT, "docs-site/src/components/Landing.astro"), "utf8");
   const paths = new Set([...readme.matchAll(/docs-site\/public\/media\/[\w./-]+/g)].map((match) => match[0]));
   assert.ok(paths.has("docs-site/public/media/clips/hero.gif"), "the README opens with the GIF");
+  assert.ok(paths.has("docs-site/public/media/clips/copilot.gif"), "the README shows the copilot interaction GIF");
   for (const rel of paths) assert.ok(fs.existsSync(path.join(ROOT, rel)), rel);
-  for (const match of landing.matchAll(/id: '([a-z]+)', (?:slug|label)/g)) {
-    assert.ok(fs.existsSync(path.join(MEDIA, "shots", `${match[1]}-light-800.webp`)) || fs.existsSync(path.join(MEDIA, "clips", `${match[1]}.mp4`)), match[1]);
+  const demosBlock = landing.match(/const demos = \[([\s\S]*?)\];/)?.[1] || "";
+  const galleryBlock = landing.match(/const gallery = \[([\s\S]*?)\];/)?.[1] || "";
+  const demoIds = new Set([...demosBlock.matchAll(/id:\s*'([a-z0-9-]+)'/g)].map((match) => match[1]));
+  const galleryIds = new Set([...galleryBlock.matchAll(/id:\s*'([a-z0-9-]+)'/g)].map((match) => match[1]));
+  assert.ok(demoIds.has("copilot"), "the landing page demos include the copilot clip");
+  for (const id of demoIds) {
+    for (const stem of [id, `${id}-dark`]) {
+      for (const ext of ["mp4", "webm", "webp"]) {
+        assert.ok(fs.existsSync(path.join(MEDIA, "clips", `${stem}.${ext}`)), `landing demo ${stem}.${ext}`);
+      }
+    }
+  }
+  assert.ok(galleryIds.size >= 8, `the landing gallery lists ${galleryIds.size} modules`);
+  for (const id of galleryIds) {
+    for (const theme of ["light", "dark"]) {
+      assert.ok(fs.existsSync(path.join(MEDIA, "shots", `${id}-${theme}-800.webp`)), `landing gallery ${id}-${theme}-800.webp`);
+    }
+  }
+  const mdxPages = walk(path.join(ROOT, "docs-site/src/content/docs")).filter((file) => file.endsWith(".mdx"));
+  const clipIds = new Set(mdxPages.flatMap((file) => [...fs.readFileSync(file, "utf8").matchAll(/<Clip\b[^>]*\bid="([a-z0-9-]+)"/g)].map((match) => match[1])));
+  assert.ok(clipIds.has("copilot"), "the copilot docs pages embed the copilot clip");
+  for (const relDoc of ["docs-site/src/content/docs/features/copilot.mdx", "docs-site/src/content/docs/en/features/copilot.mdx"]) {
+    assert.match(fs.readFileSync(path.join(ROOT, relDoc), "utf8"), /<Clip\b[^>]*\bid="copilot"/, `${relDoc} embeds the copilot clip`);
+  }
+  for (const id of clipIds) {
+    for (const stem of [id, `${id}-dark`]) {
+      for (const ext of ["mp4", "webm", "webp"]) {
+        assert.ok(fs.existsSync(path.join(MEDIA, "clips", `${stem}.${ext}`)), `${stem}.${ext}`);
+      }
+    }
   }
 });
 

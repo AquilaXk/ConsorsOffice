@@ -30,9 +30,9 @@ function pointerMarker(id) {
     el.style.top = `${y}px`;
     el.style.transform = down ? "scale(.7)" : "scale(1)";
   };
-  window.addEventListener("mousemove", (e) => place(e.clientX, e.clientY, e.buttons > 0), true);
-  window.addEventListener("mousedown", (e) => place(e.clientX, e.clientY, true), true);
-  window.addEventListener("mouseup", (e) => place(e.clientX, e.clientY, false), true);
+  window.addEventListener("mousemove", (e) => { if (e.isTrusted) place(e.clientX, e.clientY, e.buttons > 0); }, true);
+  window.addEventListener("mousedown", (e) => { if (e.isTrusted) place(e.clientX, e.clientY, true); }, true);
+  window.addEventListener("mouseup", (e) => { if (e.isTrusted) place(e.clientX, e.clientY, false); }, true);
 }
 
 /** The engine and the browser of one run. `stop()` ends both. */
@@ -62,8 +62,8 @@ export async function openModule(session, { module, scheme, viewport, scale = 1,
     ...(video ? { recordVideo: { dir: video, size: viewport } } : {}),
   });
   if (cursor) await context.addInitScript(pointerMarker, MARKER);
-  const page = await context.newPage();
   const pageAt = Date.now();
+  const page = await context.newPage();
   page.setDefaultTimeout(30000);
   await page.goto(`${session.baseUrl}/?module=${module}&win=site-media`);
   if (waitFor) await page.waitForSelector(waitFor);

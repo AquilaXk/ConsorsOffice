@@ -3,13 +3,21 @@ title: Copilot
 description: A chat panel that connects to the AI model server you register.
 ---
 
+import Clip from '../../../../components/Clip.astro';
+
 The copilot is a chat panel on the right side of the window. No model is built into the app. It connects to the AI model server you register and helps with your document work. Open and close it with `⇧⌘K` (`Ctrl+Shift+K` on Windows and Linux).
 
-![The copilot panel open beside a document](shot:copilot)
+<Clip
+  id="copilot"
+  label="Screen recording: asking the copilot to add a totals row and bold the header, then watching the copilot pointer type the formulas and apply formatting"
+  caption="Previewing a sheet edit request and watching the copilot pointer type formulas and apply formatting directly in the grid"
+/>
 
 ## Where it works
 
 The same panel is available in the seven windows: document, Hangul, sheet, slide, BASE, BOARD and PDF. You can resize it between 280px and 520px.
+
+![The copilot panel open beside a document](shot:copilot)
 
 ## Two modes
 

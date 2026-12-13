@@ -15,6 +15,8 @@
 
 .lp-stage-in .eo-shot { margin: 0; }
 .eo-clip { margin: 0; }
+.sl-markdown-content .eo-clip { margin: 1.5rem 0; }
+.lp .eo-clip { margin: 0; }
 .eo-clip-video { aspect-ratio: 16 / 10; object-fit: cover; }
 .eo-clip figcaption,
 .lp-gallery figcaption {
@@ -35,7 +37,10 @@
   list-style: none;
 }
 .lp-demos-grid { grid-template-columns: 1fr; }
-@media (min-width: 40rem) { .lp-demos-grid { grid-template-columns: repeat(2, 1fr); } }
+@media (min-width: 40rem) {
+  .lp-demos-grid { grid-template-columns: repeat(2, 1fr); }
+  .lp-demo-featured { grid-column: 1 / -1; }
+}
 .lp-gallery-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 1.25rem; }
 .lp-gallery-grid a { display: block; border: 0; color: inherit; text-decoration: none; }
 .lp-gallery-grid a:hover figcaption { color: var(--cl-fg); }

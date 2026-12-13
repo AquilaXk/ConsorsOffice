@@ -162,6 +162,12 @@ const heroAlt = t('시트 창에서 표를 입력하고 수식으로 합계를 �
 // Media of scripts/capture-site-media.mjs. The hero is the sheet shot; the gallery tiles use the 800 px WebP of every module.
 const mediaBase = `${base}media`;
 const demos = [
+	{
+		id: 'copilot',
+		label: t('시트 창에서 코파일럿에 합계 행 추가와 머리글 굵게 서식을 요청하고 코파일럿 포인터가 직접 수식과 서식을 적용하는 화면 녹화', 'Screen recording: asking the copilot to add a totals row and bold the header, then watching the copilot pointer type the formulas and apply formatting'),
+		caption: t('코파일럿: 요청·미리보기·직접 셀 편집', 'Copilot: request, preview and live sheet editing'),
+		featured: true,
+	},
 	{ id: 'doc', label: t('문서 창에서 제목과 본문을 입력하고 서식을 지정하는 화면 녹화', 'Screen recording: typing and formatting a document'), caption: t('문서: 글 입력과 서식', 'Document: typing and formatting') },
 	{ id: 'sheet', label: t('시트 창에서 표를 입력하고 합계 수식을 채운 뒤 차트를 넣는 화면 녹화', 'Screen recording: a sheet with a typed table, a filled formula and a chart'), caption: t('시트: 수식 입력·채우기·차트', 'Sheet: formulas, fill and chart') },
 	{ id: 'hwp', label: t('한글 창에서 HWP 문서를 열고 제목 줄을 고치는 화면 녹화', 'Screen recording: opening an HWP document and editing its title line'), caption: t('한글: 문서 열기와 편집', 'Hangul: opening and editing a document') },
@@ -236,7 +242,7 @@ const gallery = [
 		<h2 class="lp-section-title">{t('실제 화면 시연', 'See it work')}</h2>
 		<ul class="lp-demos-grid">
 			{demos.map((demo) => (
-				<li><Clip id={demo.id} label={demo.label} caption={demo.caption} /></li>
+				<li class={demo.featured ? 'lp-demo-featured' : undefined}><Clip id={demo.id} label={demo.label} caption={demo.caption} /></li>
 			))}
 		</ul>
 	</section>

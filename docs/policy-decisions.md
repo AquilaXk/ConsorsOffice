@@ -8199,7 +8199,6 @@
 - **Verified by** `crates/easyoffice-app/src/copilot/wire_tests.rs`, `crates/easyoffice-desktop/src/copilot_http.rs`, `crates/easyoffice-desktop/src/update_check/tests.rs`, `crates/easyoffice-desktop/src/system_open.rs`, `scripts/check-repo-hygiene.mjs`, `scripts/verify-licenses.mjs`, `scripts/test-design-guard.mjs`, `scripts/test-webui-copilot-panel-ui-pd388.mjs`, `scripts/webkit-dom/run.mjs`.
 - **Revisit when** HTTP/2 멀티플렉싱이나 프록시 CONNECT 터널 지원이 코파일럿/업데이트 경로에 필요해지거나, 코파일럿 패널과 대화상자 크기표를 별도 디자인으로 새로 설계할 때.
 
-<<<<<<< HEAD
 ## PD-476 — 시트 핵심 보강: 가상 분석 후속(데이터 테이블 `{=TABLE}`·자동 재계산·ODS 왕복·시나리오 병합/피벗 보고서·해 찾기 옵션/보고서), 추적 화살표 확장, 시트 함수 정합, 콤보 차트 전체 계열·보조 축 및 스타일 전용 서식·병합 (2026-12-08)
 - **Status** Implemented.
 - **Context** 시트 창의 핵심 `일부` 보강 묶음으로 (1) PD-464 후속인 데이터 테이블 `{=TABLE(행,열)}` 배열 수식 표시·자동 재계산, ODS 시나리오·데이터 테이블 왕복, 시나리오 병합·시나리오 피벗 테이블 보고서, 해 찾기 옵션 대화상자·보고서 3종(응답·민감도·한계)을 구현하고, (2) PD-448 추적 화살표에 다른 시트 참조(점선+시트 아이콘)·오류 셀 빨간 선·편집 뒤 자동 갱신을 더하며, (3) PD-270~271 시트 함수(`ACCRINT` 기준 1~3, `ODDFPRICE` 말일 앵커, 통계/집계 생략 인수 대 빈 셀 정합, `#BLOCKED!`·`#CONNECT!` 오류 검사 UI)를 수정하고, (4) PD-402/404 콤보 차트 계열 전체 유형·보조 축과 스타일 전용 셀 서식 대화상자·셀 스타일 병합을 완성한다.

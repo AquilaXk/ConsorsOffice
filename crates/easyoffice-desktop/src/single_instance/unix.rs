@@ -1,5 +1,5 @@
 //! Unix (macOS & Linux) single-instance transport using `flock(LOCK_EX|LOCK_NB)` and a
-//! `0700`-protected Unix domain socket with kernel peer-UID verification (PD-480).
+//! `0700`-protected Unix domain socket with kernel peer-UID verification (PD-482).
 
 use std::ffi::CString;
 use std::io::{self, Read, Write};

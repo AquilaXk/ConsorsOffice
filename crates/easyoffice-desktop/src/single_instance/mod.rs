@@ -1,4 +1,4 @@
-//! Clean-room cross-platform single-instance lock and launch-argument relay (PD-480).
+//! Clean-room cross-platform single-instance lock and launch-argument relay (PD-482).
 //!
 //! Replaces `tauri-plugin-single-instance` with direct OS primitives and zero extra crates:
 //! - Windows: per-session/per-user Named Pipe (`FILE_FLAG_FIRST_PIPE_INSTANCE`,

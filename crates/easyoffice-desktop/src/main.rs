@@ -590,7 +590,7 @@ fn main() {
             // Attach the second-instance callback after startup windows exist so buffered early
             // messages focus or replace the Start window deterministically, and register the guard
             // as a Tauri Resource so `cleanup_before_exit()` / `app.restart()` stops and joins the
-            // listener thread from any thread before releasing the OS lock (PD-480).
+            // listener thread from any thread before releasing the OS lock (PD-482).
             if let Some(guard) = single_instance_guard {
                 let si_app = handle.clone();
                 guard.attach(move |msg| {

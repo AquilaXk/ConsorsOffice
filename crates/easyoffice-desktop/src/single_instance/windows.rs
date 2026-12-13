@@ -1,7 +1,7 @@
 //! Windows single-instance transport using a per-session, per-user Named Pipe with a
 //! protected DACL (`D:P(A;;GA;;;<user-sid>)`), `FILE_FLAG_FIRST_PIPE_INSTANCE`,
 //! `PIPE_REJECT_REMOTE_CLIENTS`, and overlapped I/O cancellable across threads via `CancelIoEx`
-//! (PD-480).
+//! (PD-482).
 #![cfg_attr(
     not(windows),
     allow(

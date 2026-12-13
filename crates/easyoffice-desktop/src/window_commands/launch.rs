@@ -1,5 +1,5 @@
 //! Launch-argument and macOS `file:` URL routing helpers shared by initial startup and
-//! second-instance handoff (PD-088, PD-480).
+//! second-instance handoff (PD-088, PD-482).
 
 use std::path::{Path, PathBuf};
 

@@ -7,7 +7,9 @@ mod launch;
 
 #[cfg(target_os = "macos")]
 pub use focus::reopen_on_dock_click;
-pub use launch::{file_url_paths, launch_files, route_launch_files, second_instance_files_in};
+#[cfg(any(target_os = "macos", test))]
+pub use launch::file_url_paths;
+pub use launch::{launch_files, route_launch_files, second_instance_files_in};
 
 use crate::open_feedback::{report_open_failure, UNSUPPORTED};
 use crate::recent::RecentList;

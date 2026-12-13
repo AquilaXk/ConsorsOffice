@@ -450,6 +450,82 @@ test("PD-487 review regressions (DOC): mixed textfx preserves colors, XE uses eo
   assert.equal(firstRun.dataset.eoTglow, "0000FF", "first run tglow preserved");
   assert.equal(secondRun.dataset.eoTglow, "778899", "second run tglow preserved");
 
+  // 1b) Picking a color on mixed fill auto-checks fill-on instead of wiping existing fills to null.
+  selection.removeAllRanges();
+  selection.addRange(rangeOf(firstRun.childNodes[0], 0, secondRun.childNodes[0], secondRun.childNodes[0].textContent.length));
+  doc.dispatchEvent({ type: "selectionchange" });
+  await flushAsyncTurns(4);
+  dispatch("format-text-effects");
+  const fillIn = doc.getElementById("doc-textfx-fill");
+  fillIn.value = "#00aa88";
+  fillIn.dispatchEvent({ type: "input", bubbles: true });
+  assert.equal(doc.getElementById("doc-textfx-fill-on").checked, true, "editing fill color auto-enables fill-on");
+  h.userClick(doc.getElementById("btn-doc-textfx-ok"));
+  const afterFillPick = [...pMix.querySelectorAll(".eo-run")];
+  assert.ok(afterFillPick.every((el) => el.dataset.eoTfill === "00AA88"), "picked fill color applied instead of cleared");
+
+  // 1c) Changing outline color alone preserves mixed toutlinew, and changing outline width alone preserves mixed toutline.
+  const pOut = doc.createElement("p");
+  pOut.appendChild(doc.createTextNode("가나다라"));
+  editor.replaceChildren(pOut);
+  runsApi.applyFormat(editor, { startContainer: pOut.childNodes[0], startOffset: 0, endContainer: pOut.childNodes[0], endOffset: 2 }, {
+    toutline: "00FF00", toutlinew: 4,
+  });
+  const restOut = [...pOut.childNodes].find((n) => n.nodeType === 3);
+  runsApi.applyFormat(editor, { startContainer: restOut, startOffset: 0, endContainer: restOut, endOffset: restOut.textContent.length }, {
+    toutline: "00FF00", toutlinew: 12,
+  });
+  const outSpans = [...pOut.querySelectorAll(".eo-run")];
+  selection.removeAllRanges();
+  selection.addRange(rangeOf(outSpans[0].childNodes[0], 0, outSpans[1].childNodes[0], outSpans[1].childNodes[0].textContent.length));
+  doc.dispatchEvent({ type: "selectionchange" });
+  await flushAsyncTurns(4);
+  dispatch("format-text-effects");
+  const outColorIn = doc.getElementById("doc-textfx-outline");
+  outColorIn.value = "#aa00ff";
+  outColorIn.dispatchEvent({ type: "input", bubbles: true });
+  h.userClick(doc.getElementById("btn-doc-textfx-ok"));
+  const outAfterColor = [...pOut.querySelectorAll(".eo-run")];
+  assert.equal(outAfterColor.length, 2, "runs stay split because mixed outline widths are preserved");
+  assert.equal(outAfterColor[0].dataset.eoToutline, "AA00FF");
+  assert.equal(outAfterColor[1].dataset.eoToutline, "AA00FF");
+  assert.equal(outAfterColor[0].dataset.eoToutlinew, "4", "first run toutlinew preserved");
+  assert.equal(outAfterColor[1].dataset.eoToutlinew, "12", "second run toutlinew preserved");
+
+  // 1d) font-dialog -> textfx-dialog -> shadow only preserves mixed tfill/toutline/tglow.
+  const pFont = doc.createElement("p");
+  pFont.appendChild(doc.createTextNode("가나다라"));
+  editor.replaceChildren(pFont);
+  runsApi.applyFormat(editor, { startContainer: pFont.childNodes[0], startOffset: 0, endContainer: pFont.childNodes[0], endOffset: 2 }, {
+    tfill: "FF0000", toutline: "00FF00", tglow: "0000FF",
+  });
+  const restFont = [...pFont.childNodes].find((n) => n.nodeType === 3);
+  runsApi.applyFormat(editor, { startContainer: restFont, startOffset: 0, endContainer: restFont, endOffset: restFont.textContent.length }, {
+    tfill: "112233", toutline: "445566", tglow: "778899",
+  });
+  const fontSpans = [...pFont.querySelectorAll(".eo-run")];
+  selection.removeAllRanges();
+  selection.addRange(rangeOf(fontSpans[0].childNodes[0], 0, fontSpans[1].childNodes[0], fontSpans[1].childNodes[0].textContent.length));
+  doc.dispatchEvent({ type: "selectionchange" });
+  await flushAsyncTurns(4);
+  dispatch("font-dialog");
+  h.userClick(doc.getElementById("btn-doc-font-effects"));
+  const sh2 = doc.getElementById("doc-textfx-shadow");
+  sh2.checked = true;
+  sh2.dispatchEvent({ type: "change", bubbles: true });
+  h.userClick(doc.getElementById("btn-doc-textfx-ok"));
+  h.userClick(doc.getElementById("btn-doc-font-apply"));
+  const fontAfter = [...pFont.querySelectorAll(".eo-run")];
+  assert.equal(fontAfter.length, 2);
+  assert.equal(fontAfter[0].dataset.eoTshadow, "true");
+  assert.equal(fontAfter[1].dataset.eoTshadow, "true");
+  assert.equal(fontAfter[0].dataset.eoTfill, "FF0000");
+  assert.equal(fontAfter[1].dataset.eoTfill, "112233");
+  assert.equal(fontAfter[0].dataset.eoToutline, "00FF00");
+  assert.equal(fontAfter[1].dataset.eoToutline, "445566");
+  assert.equal(fontAfter[0].dataset.eoTglow, "0000FF");
+  assert.equal(fontAfter[1].dataset.eoTglow, "778899");
+
   // 2) XE markAllOccurrences must use class "eo-field-code" (matching doc-word-model.js FIELD_CLASS).
   const pXe = doc.createElement("p");
   pXe.appendChild(doc.createTextNode("색인어 본문 색인어"));
@@ -661,7 +737,32 @@ test("PD-487 review regressions (SHEET): custom table style gallery, pivot chart
       bigRaw[`A${i + 1}`] = { value: `K${i}` };
       bigRaw[`B${i + 1}`] = { value: String(i) };
     }
-    const isoStore = { SparseSrc: trackedSparse, BigSrc: bigRaw };
+    const gapRaw = {
+      A1: { value: "키" },
+      B1: { value: "값" },
+      A2: { value: "alpha" },
+      B2: { value: "1" },
+      A4: { value: "beta" },
+      B4: { value: "2" },
+    };
+    const isoStore = { SparseSrc: trackedSparse, BigSrc: bigRaw, GapSrc: gapRaw };
+    layout.setPivots("GapSrc", [
+      {
+        name: "PivotGap",
+        cacheId: 5,
+        sourceSheet: "GapSrc",
+        sourceRange: "A1:B1048576",
+        hasHeader: true,
+        location: "D1:E4",
+        fieldNames: ["키", "값"],
+        rowFields: [0],
+        colFields: [],
+        filterFields: [],
+        valueFields: [{ col: 1, agg: "sum", label: "합계: 값" }],
+        filters: [],
+        slicers: [],
+      },
+    ]);
     layout.setPivots("SparseSrc", [
       {
         name: "PivotSparse",
@@ -717,6 +818,12 @@ test("PD-487 review regressions (SHEET): custom table style gallery, pivot chart
     assert.equal(isoPchart.openFieldFilterDialog("SparseSrc", "PivotSparse", 0), true);
     assert.ok(getCount < 50, `full-column range must not scan 1M rows (got ${getCount} reads)`);
     assert.ok(doc.querySelector('#sheet-pchart-filter-list input[data-pchart-blank="1"]'), "sparse blank detected");
+    doc.getElementById("sheet-pchart-filter-dialog").close();
+
+    // Completely empty gap row (row 3) between data rows must NOT create a bogus blank item.
+    assert.equal(isoPchart.openFieldFilterDialog("GapSrc", "PivotGap", 0), true);
+    assert.equal(doc.querySelector('#sheet-pchart-filter-list input[data-pchart-blank="1"]'), null, "empty gap row does not trigger spurious blank item");
+    assert.equal(doc.querySelectorAll("#sheet-pchart-filter-list input[data-pchart-filter-val]").length, 2);
     doc.getElementById("sheet-pchart-filter-dialog").close();
 
     // Truncated (>1000 unique values): all 1000 displayed items checked must produce explicit criteria (not null).

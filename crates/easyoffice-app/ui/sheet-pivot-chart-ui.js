@@ -298,8 +298,8 @@
         return { values: [], hasBlank: false, truncated: false };
       }
       const seen = new Set();
+      const usedDataRows = new Set();
       const nonEmptyTargetRows = new Set();
-      let usedMaxRow = 0;
       let truncated = false;
       let scanned = 0;
       for (const ref of Object.keys(map)) {
@@ -312,7 +312,7 @@
         const entry = map[ref];
         const txt = String(typeof entry === "string" ? entry : (entry?.value ?? entry?.raw ?? "")).trim();
         if (!txt) continue;
-        if (pos.row > usedMaxRow) usedMaxRow = pos.row;
+        usedDataRows.add(pos.row);
         if (pos.col !== targetCol) continue;
         nonEmptyTargetRows.add(pos.row);
         if (!seen.has(txt)) {
@@ -323,8 +323,7 @@
           }
         }
       }
-      const effectiveR2 = usedMaxRow >= startRow ? Math.min(hiRow, usedMaxRow) : 0;
-      const hasBlank = effectiveR2 >= startRow && nonEmptyTargetRows.size < effectiveR2 - startRow + 1;
+      const hasBlank = nonEmptyTargetRows.size < usedDataRows.size;
       const values = Array.from(seen).sort((a, b) => a.localeCompare(b, "ko"));
       return { values, hasBlank, truncated };
     }

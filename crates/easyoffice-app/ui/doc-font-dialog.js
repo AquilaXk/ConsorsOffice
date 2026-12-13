@@ -543,8 +543,9 @@
       if (!dirty || dirty.has("tfill")) patch.tfill = ext.tfill || null;
       if (!dirty || dirty.has("toutline")) {
         patch.toutline = ext.toutline || null;
-        patch.toutlinew = ext.toutline ? ext.toutlinew : null;
-      } else if (dirty.has("toutlinew") && ext.toutline) {
+        if (!ext.toutline) patch.toutlinew = null;
+        else if (!dirty || dirty.has("toutlinew")) patch.toutlinew = ext.toutlinew;
+      } else if (dirty.has("toutlinew")) {
         patch.toutlinew = ext.toutlinew;
       }
       if (!dirty || dirty.has("tshadow")) patch.tshadow = ext.tshadow ? true : null;
@@ -648,13 +649,16 @@
     const outlineWStr = String(byId("doc-textfx-outline-w")?.value ?? "");
     const rawPt = Number(outlineWStr);
 
+    const wasMixedOutline = Boolean(current.fxMixed?.toutline);
     const fillDirty = touched.has("tfill") || fillOn !== init.fillOn || (fillOn && fillHex !== init.fill);
-    const outlineDirty = touched.has("toutline") || touched.has("toutlinew") || outlineOn !== init.outlineOn || (outlineOn && (outlineHex !== init.outline || outlineWStr !== init.outlineW));
+    const outlineColorDirty = touched.has("toutline") || outlineOn !== init.outlineOn || (outlineOn && outlineHex !== init.outline);
+    const outlineWidthDirty = touched.has("toutlinew") || ((outlineOn || wasMixedOutline) && outlineWStr !== init.outlineW);
+    const applyOutlineWidth = outlineWidthDirty && (outlineOn || (!outlineColorDirty && wasMixedOutline));
     const shadowDirty = touched.has("tshadow") || shadowOn !== init.shadow;
     const glowDirty = touched.has("tglow") || glowOn !== init.glowOn || (glowOn && glowHex !== init.glow);
     const reflectDirty = touched.has("treflect") || reflectOn !== init.reflect;
 
-    if (outlineDirty && outlineOn && (!Number.isFinite(rawPt) || rawPt < 0.25 || rawPt > 100)) {
+    if (applyOutlineWidth && (!Number.isFinite(rawPt) || rawPt < 0.25 || rawPt > 100)) {
       const st = byId("doc-textfx-status");
       if (st) st.textContent = "윤곽선 두께는 0.25~100pt 사이여야 합니다";
       return;
@@ -665,14 +669,20 @@
       if (current.fxMixed) current.fxMixed.tfill = false;
       dirtyKeys.push("tfill");
     }
-    if (outlineDirty) {
+    if (outlineColorDirty) {
       ext.toutline = outlineOn ? outlineHex : "";
-      ext.toutlinew = outlineOn ? Math.max(1, Math.min(400, Math.round(rawPt * 4))) : 4;
-      if (current.fxMixed) {
-        current.fxMixed.toutline = false;
-        current.fxMixed.toutlinew = false;
+      if (current.fxMixed) current.fxMixed.toutline = false;
+      dirtyKeys.push("toutline");
+      if (!outlineOn) {
+        ext.toutlinew = 4;
+        if (current.fxMixed) current.fxMixed.toutlinew = false;
+        dirtyKeys.push("toutlinew");
       }
-      dirtyKeys.push("toutline", "toutlinew");
+    }
+    if (applyOutlineWidth) {
+      ext.toutlinew = Math.max(1, Math.min(400, Math.round(rawPt * 4)));
+      if (current.fxMixed) current.fxMixed.toutlinew = false;
+      if (!dirtyKeys.includes("toutlinew")) dirtyKeys.push("toutlinew");
     }
     if (shadowDirty) {
       ext.tshadow = shadowOn;
@@ -696,10 +706,11 @@
         patch.tfill = ext.tfill || null;
         if (ext.tfill) patch.color = "#" + ext.tfill;
       }
-      if (outlineDirty) {
+      if (outlineColorDirty) {
         patch.toutline = ext.toutline || null;
-        patch.toutlinew = ext.toutline ? ext.toutlinew : null;
+        if (!ext.toutline) patch.toutlinew = null;
       }
+      if (applyOutlineWidth) patch.toutlinew = ext.toutlinew;
       if (shadowDirty) patch.tshadow = ext.tshadow ? true : null;
       if (glowDirty) patch.tglow = ext.tglow || null;
       if (reflectDirty) patch.treflect = ext.treflect ? true : null;
@@ -723,25 +734,64 @@
     const byId = (id) => document.getElementById(id);
     byId("btn-doc-textfx-ok")?.addEventListener("click", () => commitTextFxDialog(document));
     byId("btn-doc-textfx-clear")?.addEventListener("click", () => clearTextFxControls(document));
-    const bindTouch = (id, keys, clearIndeterminate = false) => {
+    const enableToggle = (toggleId) => {
+      const toggle = byId(toggleId);
+      if (!toggle) return;
+      toggle.checked = true;
+      toggle.indeterminate = false;
+    };
+    const bindTouch = (id, handler) => {
       const el = byId(id);
       if (!el) return;
-      const onEdit = () => {
-        if (clearIndeterminate) el.indeterminate = false;
-        markFxTouched(keys);
-      };
-      el.addEventListener("change", onEdit);
-      el.addEventListener("input", onEdit);
+      el.addEventListener("change", () => handler(el));
+      el.addEventListener("input", () => handler(el));
     };
-    bindTouch("doc-textfx-fill-on", ["tfill"], true);
-    bindTouch("doc-textfx-fill", ["tfill"]);
-    bindTouch("doc-textfx-outline-on", ["toutline", "toutlinew"], true);
-    bindTouch("doc-textfx-outline", ["toutline", "toutlinew"]);
-    bindTouch("doc-textfx-outline-w", ["toutline", "toutlinew"]);
-    bindTouch("doc-textfx-shadow", ["tshadow"], true);
-    bindTouch("doc-textfx-reflect", ["treflect"], true);
-    bindTouch("doc-textfx-glow-on", ["tglow"], true);
-    bindTouch("doc-textfx-glow", ["tglow"]);
+    bindTouch("doc-textfx-fill-on", (el) => {
+      el.indeterminate = false;
+      markFxTouched(["tfill"]);
+    });
+    bindTouch("doc-textfx-fill", () => {
+      enableToggle("doc-textfx-fill-on");
+      markFxTouched(["tfill"]);
+    });
+    bindTouch("doc-textfx-outline-on", (el) => {
+      el.indeterminate = false;
+      if (!el.checked || !current?.fxMixed?.toutlinew) markFxTouched(["toutline", "toutlinew"]);
+      else markFxTouched(["toutline"]);
+    });
+    bindTouch("doc-textfx-outline", () => {
+      enableToggle("doc-textfx-outline-on");
+      if (!current?.fxInitial?.outlineOn && !current?.fxMixed?.toutline && !current?.fxMixed?.toutlinew) {
+        markFxTouched(["toutline", "toutlinew"]);
+      } else {
+        markFxTouched(["toutline"]);
+      }
+    });
+    bindTouch("doc-textfx-outline-w", () => {
+      const on = byId("doc-textfx-outline-on");
+      if (on && !on.checked && !on.indeterminate) {
+        on.checked = true;
+        markFxTouched(["toutline", "toutlinew"]);
+      } else {
+        markFxTouched(["toutlinew"]);
+      }
+    });
+    bindTouch("doc-textfx-shadow", (el) => {
+      el.indeterminate = false;
+      markFxTouched(["tshadow"]);
+    });
+    bindTouch("doc-textfx-reflect", (el) => {
+      el.indeterminate = false;
+      markFxTouched(["treflect"]);
+    });
+    bindTouch("doc-textfx-glow-on", (el) => {
+      el.indeterminate = false;
+      markFxTouched(["tglow"]);
+    });
+    bindTouch("doc-textfx-glow", () => {
+      enableToggle("doc-textfx-glow-on");
+      markFxTouched(["tglow"]);
+    });
   }
 
   function openTextFxDialog(document) {

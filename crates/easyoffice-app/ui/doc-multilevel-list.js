@@ -193,7 +193,8 @@
         list.dataset.eoMlDef = encoded;
         list.style.listStyleType = cssListType(clean.levels[0].numStyle);
         if (listTag === "ol" && clean.levels[0].start > 1) list.setAttribute("start", String(clean.levels[0].start));
-        const first = blocks[0];
+        const first = blocks.find((blk) => /^(P|H[1-6]|DIV)$/.test(blk.tagName));
+        if (!first) return { changed: false };
         first.parentNode?.insertBefore(list, first);
         for (const blk of blocks) {
           if (!/^(P|H[1-6]|DIV)$/.test(blk.tagName)) continue;

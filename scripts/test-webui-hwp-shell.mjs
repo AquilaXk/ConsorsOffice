@@ -503,4 +503,15 @@ test("HWP menubar exposes top Copilot toggle button, syncs copilot inset via set
   await settle();
   assert.deepEqual(insets, [{ top: 116, bottom: 24 }]);
   assert.equal(changes.length, 0, "chrome inset updates never dirty the document");
+
+  // Late onChromeInsets subscribers immediately receive the cached inset so nativeMenu/startup races never leave stale fallbacks.
+  const lateInsets = [];
+  api.onChromeInsets((ev) => lateInsets.push(ev));
+  assert.deepEqual(lateInsets, [{ top: 116, bottom: 24 }]);
+
+  const overridesCss = read("src/eo-overrides.css", OVERLAY);
+  assert.doesNotMatch(overridesCss, /\.dialog-overlay\b/, "do not target nonexistent .dialog-overlay selector");
+  assert.match(overridesCss, /\.modal-overlay,\s*\.cp-overlay\s*\{[^}]*padding-right:\s*var\(--eo-copilot-inset-right/s, "modal and command-palette overlays reserve docked Copilot inset");
+  assert.match(overridesCss, /#icon-toolbar\s*>\s*#icon-toolbar-viewport\s*\{[^}]*clip-path:\s*inset\(/s, "toolbar overflow clearance clips viewport without shrinking clientWidth");
+  assert.match(overridesCss, /\.eo-menu-copilot-toggle:focus-visible\s*\{[^}]*outline:\s*1px solid var\(--color-focus-border\)/s, "HWP top Copilot toggle preserves visible keyboard focus ring");
 });

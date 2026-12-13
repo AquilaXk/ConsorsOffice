@@ -156,6 +156,7 @@
     const toolbarLabelsListeners = new Set();
     const copilotToggleListeners = new Set();
     const chromeInsetsListeners = new Set();
+    let lastChromeInsets = null;
     // Pushed into the editor (`setShellContext`): theme, recent-documents list, pdf capability, toolbar labels, and Copilot chrome state.
     const shellContext = {
       theme: SHELL_THEMES.includes(deps.initialTheme) ? deps.initialTheme : "system",
@@ -423,6 +424,7 @@
       }
       port = null;
       capabilities = [];
+      lastChromeInsets = null;
       if (frame && typeof frame.remove === "function") frame.remove();
       frame = null;
     }
@@ -470,7 +472,8 @@
         const bottom = Number(payload.bottom);
         if (Number.isFinite(top) && top >= 0 && top <= MAX_CHROME_TOP && Number.isFinite(bottom) && bottom >= 0 && bottom <= MAX_CHROME_BOTTOM) {
           const sanitized = { top: Math.round(top), bottom: Math.round(bottom) };
-          for (const listener of chromeInsetsListeners) listener(sanitized);
+          lastChromeInsets = sanitized;
+          for (const listener of chromeInsetsListeners) listener({ ...sanitized });
         }
         return;
       }
@@ -737,6 +740,7 @@
 
     function onChromeInsets(listener) {
       chromeInsetsListeners.add(listener);
+      if (lastChromeInsets) listener({ ...lastChromeInsets });
       return () => chromeInsetsListeners.delete(listener);
     }
 

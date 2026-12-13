@@ -13,9 +13,57 @@ const MAGICK = tool("magick", "EO_MAGICK");
 
 export const CROP_DETECT_FILTER = "format=rgb24,cropdetect=limit=4:round=2:skip=0";
 
-// Some WebKit builds leave pure-black padding on the right/bottom of a 1280x800 recording while newer builds fill all 1280x800 pixels.
-// Convert to RGB24 before `cropdetect` so limited-range YUV420p black (Y=16) maps to RGB(0,0,0): limit=4 trims black padding without
-// cutting off right-docked UI panels or dark-theme surfaces (dark Copilot panel is #09090b = RGB 9,9,11).
+// Some WebKit builds leave pure-black or neutral-gray RGB(128,128,128) padding on the right/bottom of a 1280x800 recording while
+// other builds fill all 1280x800 pixels. Convert to RGB24 before `cropdetect` so limited-range YUV420p black (Y=16) maps to RGB(0,0,0):
+// limit=4 trims black padding without cutting off right-docked UI panels or dark-theme surfaces (dark Copilot panel is #09090b = RGB 9,9,11).
+// When `cropdetect` sees a full frame, also inspect a decoded RGB24 frame for WebKit's neutral-gray L-shaped right+bottom padding.
+function detectGrayPaddingCrop(source, probeAt, width, height) {
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1100 || height < 700) return null;
+  const raw = spawnSync(
+    FFMPEG,
+    ["-hide_banner", "-loglevel", "error", "-ss", probeAt.toFixed(2), "-i", source, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+    { stdio: ["ignore", "pipe", "pipe"], maxBuffer: width * height * 3 + 65536 },
+  );
+  if (raw.status !== 0 || !raw.stdout || raw.stdout.length !== width * height * 3) return null;
+  const buf = raw.stdout;
+  const isPadGray = (idx) =>
+    Math.abs(buf[idx] - 128) <= 6 &&
+    Math.abs(buf[idx + 1] - 128) <= 6 &&
+    Math.abs(buf[idx + 2] - 128) <= 6;
+
+  let padR = 0;
+  const maxPadR = width - 1100;
+  for (let x = width - 1; x >= width - maxPadR; x -= 1) {
+    let matches = 0;
+    for (let y = 0; y < height; y += 1) {
+      if (isPadGray((y * width + x) * 3)) matches += 1;
+    }
+    if (matches < height * 0.99) break;
+    padR += 1;
+  }
+
+  let padB = 0;
+  const maxPadB = height - 700;
+  for (let y = height - 1; y >= height - maxPadB; y -= 1) {
+    let matches = 0;
+    const rowStart = y * width * 3;
+    for (let x = 0; x < width; x += 1) {
+      if (isPadGray(rowStart + x * 3)) matches += 1;
+    }
+    if (matches < width * 0.99) break;
+    padB += 1;
+  }
+
+  // Require both right and bottom uniform gray strips (WebKit's L-shaped aspect-preserving padding) to avoid false positives.
+  if (padR < 4 || padB < 4) return null;
+  const cropW = (width - padR) & ~1;
+  const cropH = (height - padB) & ~1;
+  if (cropW >= 1100 && cropH >= 700 && (cropW < width || cropH < height)) {
+    return `crop=${cropW}:${cropH}:0:0`;
+  }
+  return null;
+}
+
 export function detectRecordingCrop(source, atSeconds = 1) {
   const probeAt = Math.max(0, Number(atSeconds) || 0);
   const res = spawnSync(
@@ -23,7 +71,17 @@ export function detectRecordingCrop(source, atSeconds = 1) {
     ["-hide_banner", "-loglevel", "info", "-ss", probeAt.toFixed(2), "-i", source, "-frames:v", "3", "-vf", CROP_DETECT_FILTER, "-f", "null", "-"],
     { stdio: ["ignore", "pipe", "pipe"], maxBuffer: 8 * 1024 * 1024, encoding: "utf8" },
   );
-  return parseDetectedCrop(`${res.stdout || ""}\n${res.stderr || ""}`);
+  const out = `${res.stdout || ""}\n${res.stderr || ""}`;
+  const blackCrop = parseDetectedCrop(out);
+  const dimMatch = blackCrop?.match(/^crop=(\d+):(\d+):0:0$/);
+  if (dimMatch) {
+    const w = Number(dimMatch[1]);
+    const h = Number(dimMatch[2]);
+    // Only trims when `blackCrop` matched the full uncropped frame (`raw.stdout.length === w * h * 3`).
+    const grayCrop = detectGrayPaddingCrop(source, probeAt, w, h);
+    if (grayCrop) return grayCrop;
+  }
+  return blackCrop;
 }
 
 export function parseDetectedCrop(ffmpegOutput) {

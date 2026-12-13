@@ -204,7 +204,7 @@ function decodeGifLzw(data, minCodeSize, pixelCount) {
       stack[top++] = suffix[t];
       cur = prevCode;
     }
-    while (cur >= 0) {
+    while (cur >= 0 && top < 4096) {
       stack[top++] = suffix[cur];
       cur = prefix[cur];
     }
@@ -271,14 +271,16 @@ function inspectGifMotion(buf) {
         pos += sz;
       }
       const indices = decodeGifLzw(Buffer.concat(chunks), minCode, w * h);
-      for (let py = 0; py < h; py += 1) {
-        for (let px = 0; px < w; px += 1) {
-          const idx = indices[py * w + px];
-          if (idx === transparent) continue;
-          const dst = ((y + py) * width + (x + px)) * 3;
-          canvas[dst] = ct[idx * 3];
-          canvas[dst + 1] = ct[idx * 3 + 1];
-          canvas[dst + 2] = ct[idx * 3 + 2];
+      if (ct) {
+        for (let py = 0; py < h && y + py < height; py += 1) {
+          for (let px = 0; px < w && x + px < width; px += 1) {
+            const idx = indices[py * w + px];
+            if (idx === transparent || idx * 3 + 2 >= ct.length) continue;
+            const dst = ((y + py) * width + (x + px)) * 3;
+            canvas[dst] = ct[idx * 3];
+            canvas[dst + 1] = ct[idx * 3 + 1];
+            canvas[dst + 2] = ct[idx * 3 + 2];
+          }
         }
       }
       frameCount += 1;

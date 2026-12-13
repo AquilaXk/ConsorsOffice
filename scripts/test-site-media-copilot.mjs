@@ -396,6 +396,25 @@ test("detectRecordingCrop trims TV-range YUV420p black padding while preserving 
     const darkPadded = mk("dark-padded", "color=c=0x09090b:s=1252x782:d=0.4:r=5,pad=1280:800:0:0:black");
     const detectedDarkPadded = detectRecordingCrop(darkPadded, 0.1);
     assert.ok(detectedDarkPadded && detectedDarkPadded !== "crop=1280:800:0:0", `expected black padding trimmed, got ${detectedDarkPadded}`);
+
+    // Playwright WebKit 2287 pads 1254x784 recordings to 1280x800 with neutral RGB(128,128,128) gray on right+bottom.
+    const mkCrisp = (name, graph) => {
+      const file = path.join(dir, `${name}.webm`);
+      execFileSync(ffmpeg, [
+        "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "lavfi", "-i", graph,
+        "-r", "5", "-c:v", "libvpx", "-b:v", "4M", "-crf", "4", "-pix_fmt", "yuv420p", file,
+      ]);
+      return file;
+    };
+    const lightGrayPadded = mkCrisp("light-gray-padded", "color=c=0xf5f5f5:s=1254x784:d=0.4:r=5,pad=1280:800:0:0:0x808080");
+    assert.equal(detectRecordingCrop(lightGrayPadded, 0.1), "crop=1254:784:0:0");
+
+    const darkGrayPadded = mkCrisp("dark-gray-padded", "color=c=0x111113:s=1254x784:d=0.4:r=5,pad=1280:800:0:0:0x808080");
+    assert.equal(detectRecordingCrop(darkGrayPadded, 0.1), "crop=1254:784:0:0");
+
+    const lightFull = mkCrisp("light-full", "color=c=0xf5f5f5:s=1280x800:d=0.4:r=5");
+    assert.equal(detectRecordingCrop(lightFull, 0.1), "crop=1280:800:0:0");
   });
 });
 

@@ -94,9 +94,9 @@
 
 .app-shell[data-hwp-embed="true"] .eo-copilot-shell {
   position: absolute;
-  top: var(--hwp-copilot-top, 116px);
+  top: var(--hwp-copilot-top, 120px);
   right: 0;
-  bottom: var(--hwp-copilot-bottom, 24px);
+  bottom: var(--hwp-copilot-bottom, 22px);
   z-index: 5;
 }
 

@@ -315,7 +315,7 @@
       const shell = byId("eo-copilot-shell");
       const rawWidth = resizerControl.getWidth ? resizerControl.getWidth() : DEFAULT_WIDTH;
       const vw = Number(host.innerWidth) || 0;
-      const cssWidth = vw > 0 ? Math.min(rawWidth, Math.floor(vw * 0.42)) : rawWidth;
+      const cssWidth = vw > 0 ? Math.max(272, Math.min(rawWidth, Math.floor(vw * 0.42))) : rawWidth;
       const measured = visible && shell?.getBoundingClientRect ? Math.round(shell.getBoundingClientRect().width) : 0;
       const inset = visible ? Math.max(0, measured || cssWidth) : 0;
       if (!force && lastHwpCopilotSync && lastHwpCopilotSync.visible === visible && lastHwpCopilotSync.inset === inset) return;

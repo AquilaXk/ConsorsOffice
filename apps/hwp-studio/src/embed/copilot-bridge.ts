@@ -708,11 +708,6 @@ export function applyCopilotEdits(
     },
   });
 
-  // Clear any pre-existing selection (e.g. from focusTarget before apply) and collapse caret onto finalPos.
-  if (typeof input.moveCursorTo === 'function' && !input.moveCursorTo(finalPos)) {
-    input.moveCursorTo({ ...finalPos, charOffset: 0 });
-  }
-
   const afterTable = buildFlatParagraphTable(wasm);
   const globalIndex = globalIndexOfPos(finalPos, afterTable.sectionOffsets, afterTable.coords.length);
   const coord = afterTable.coords[globalIndex] ?? {
@@ -721,6 +716,12 @@ export function applyCopilotEdits(
     paragraph: 0,
     length: wasm.getSectionCount() > 0 && wasm.getParagraphCount(0) > 0 ? wasm.getParagraphLength(0, 0) : 0,
   };
+
+  // Clear any pre-existing selection (e.g. from focusTarget before apply) and collapse caret onto finalPos,
+  // falling back to the clamped valid paragraph start if finalPos became invalid after range deletion.
+  if (typeof input.moveCursorTo === 'function' && !input.moveCursorTo(finalPos)) {
+    input.moveCursorTo({ sectionIndex: coord.section, paragraphIndex: coord.paragraph, charOffset: 0 });
+  }
 
   return {
     ok: true,

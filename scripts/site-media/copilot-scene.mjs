@@ -38,23 +38,36 @@ export function keepHwpEditorPort() {
       const port = this.port1;
       const post = port.postMessage.bind(port);
       port.postMessage = (message, transfer) => {
-        if (message && message.sessionId) window.__eoHwpSession = message.sessionId;
+        if (message && message.type === "rhwp-request" && message.sessionId) {
+          window.__eoHwpSession = message.sessionId;
+          window.__eoHwpPort = port;
+        }
         return post(message, transfer);
       };
-      window.__eoHwpPort = port;
+      if (!window.__eoHwpPort) window.__eoHwpPort = port;
     }
   };
-  window.__eoHwpCall = (method, params) => new Promise((resolve, reject) => {
+  window.__eoHwpCall = (method, params, timeoutMs = 5_000) => new Promise((resolve, reject) => {
+    const port = window.__eoHwpPort;
+    if (!port) {
+      reject(new Error("HWP editor port is not connected"));
+      return;
+    }
     window.__eoHwpNext = (window.__eoHwpNext || 1_000_000) + 1;
     const id = window.__eoHwpNext;
+    const timer = window.setTimeout(() => {
+      port.removeEventListener("message", onMessage);
+      reject(new Error(`HWP editor call timed out (${method})`));
+    }, timeoutMs);
     const onMessage = ({ data }) => {
       if (data?.type !== "rhwp-response" || data.id !== id) return;
-      window.__eoHwpPort.removeEventListener("message", onMessage);
+      window.clearTimeout(timer);
+      port.removeEventListener("message", onMessage);
       if (data.error) reject(new Error(data.error.message));
       else resolve(data.result);
     };
-    window.__eoHwpPort.addEventListener("message", onMessage);
-    window.__eoHwpPort.postMessage({ type: "rhwp-request", version: 1, sessionId: window.__eoHwpSession, id, method, params });
+    port.addEventListener("message", onMessage);
+    port.postMessage({ type: "rhwp-request", version: 1, sessionId: window.__eoHwpSession, id, method, params });
   });
 }
 

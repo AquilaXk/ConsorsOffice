@@ -16,7 +16,7 @@ const SETTLE_MS = 400;
 const MARKER = "eo-media-pointer";
 
 /** Draws a marker at the pointer; runs before the page's own scripts. */
-function pointerMarker(id) {
+export function pointerMarker(id) {
   let hiddenAt = null;
   const place = (x, y, down) => {
     if (hiddenAt && !down && Math.hypot(x - hiddenAt.x, y - hiddenAt.y) <= 2) return;

@@ -8,7 +8,9 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { CLIPS, computeClipSpan } from "./site-media/clips.mjs";
 import { CROP_DETECT_FILTER, detectRecordingCrop, parseDetectedCrop } from "./site-media/encode.mjs";
+import { pointerMarker } from "./site-media/lib.mjs";
 import {
+  BASE_TURN_RESPONSE_FORMAT,
   BOARD_TURN_RESPONSE_FORMAT,
   DEFAULT_GEMINI_MODEL,
   DOC_TURN_RESPONSE_FORMAT,
@@ -448,9 +450,105 @@ test("responseFormatForChatRequest selects the matching structured JSON schema p
   assert.deepEqual(responseFormatForChatRequest(mk("편집 모드(DOC)입니다.")), DOC_TURN_RESPONSE_FORMAT);
   assert.deepEqual(responseFormatForChatRequest(mk("편집 모드(HWP)입니다.")), DOC_TURN_RESPONSE_FORMAT);
   assert.deepEqual(responseFormatForChatRequest(mk("편집 모드(SLIDE)입니다.")), SLIDE_TURN_RESPONSE_FORMAT);
+  assert.deepEqual(responseFormatForChatRequest(mk("편집 모드(BASE)입니다.")), BASE_TURN_RESPONSE_FORMAT);
   assert.deepEqual(responseFormatForChatRequest(mk("편집 모드(BOARD)입니다.")), BOARD_TURN_RESPONSE_FORMAT);
   assert.equal(responseFormatForChatRequest(mk("질문 모드(PDF)입니다.")), null);
   assert.equal(responseFormatForChatRequest({ messages: [] }), null);
+});
+
+test("pointerMarker suppresses stationary post-hide hover mousemove while allowing clicks and real moves", () => {
+  const winListeners = new Map();
+  const docListeners = new Map();
+  let markerEl = null;
+  const fakeDoc = {
+    body: {
+      appendChild(el) {
+        markerEl = el;
+      },
+    },
+    getElementById(id) {
+      return markerEl && markerEl.id === id ? markerEl : null;
+    },
+    createElement() {
+      return { id: "", style: { cssText: "", display: "", left: "", top: "", transform: "" }, setAttribute() {} };
+    },
+    addEventListener(type, fn) {
+      docListeners.set(type, fn);
+    },
+  };
+  const fakeWin = {
+    addEventListener(type, fn) {
+      winListeners.set(type, fn);
+    },
+  };
+  const prevWin = globalThis.window;
+  const prevDoc = globalThis.document;
+  globalThis.window = fakeWin;
+  globalThis.document = fakeDoc;
+  try {
+    pointerMarker("eo-media-pointer");
+    winListeners.get("mousemove")({ isTrusted: true, clientX: 200, clientY: 300, buttons: 0 });
+    assert.equal(markerEl?.style.display, "");
+    assert.equal(markerEl?.style.left, "200px");
+
+    fakeWin.__eoHideMediaPointer();
+    assert.equal(markerEl.style.display, "none");
+
+    // WebKit layout-shift hover-update within 2px must not resurrect the hidden pointer
+    winListeners.get("mousemove")({ isTrusted: true, clientX: 201, clientY: 301, buttons: 0 });
+    assert.equal(markerEl.style.display, "none");
+
+    // Clicking at the same coordinates restores the pointer immediately
+    winListeners.get("mousedown")({ isTrusted: true, clientX: 200, clientY: 300, buttons: 1 });
+    assert.equal(markerEl.style.display, "");
+    assert.equal(markerEl.style.transform, "scale(.7)");
+
+    // Hide again and move >2px away -> pointer reappears
+    fakeWin.__eoHideMediaPointer();
+    assert.equal(markerEl.style.display, "none");
+    winListeners.get("mousemove")({ isTrusted: true, clientX: 220, clientY: 300, buttons: 0 });
+    assert.equal(markerEl.style.display, "");
+    assert.equal(markerEl.style.left, "220px");
+  } finally {
+    if (prevWin === undefined) delete globalThis.window;
+    else globalThis.window = prevWin;
+    if (prevDoc === undefined) delete globalThis.document;
+    else globalThis.document = prevDoc;
+  }
+});
+
+test("startGeminiLoopbackBridge retries upstream HTTP 429 using Retry-After and succeeds", async () => {
+  let calls = 0;
+  const bridge = await startGeminiLoopbackBridge({
+    apiKey: "AIzaSy-test-429-key",
+    model: "gemini-3.1-flash-lite",
+    fetchImpl: async () => {
+      calls += 1;
+      if (calls === 1) {
+        return new Response(JSON.stringify({ error: { message: "rate limited" } }), {
+          status: 429,
+          headers: { "content-type": "application/json", "retry-after": "0.01" },
+        });
+      }
+      return new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content: "ok" } }] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    },
+  });
+  try {
+    const res = await fetch(`${bridge.baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: [{ role: "user", content: "ping" }] }),
+    });
+    assert.equal(res.status, 200);
+    assert.equal(calls, 2);
+    const body = await res.json();
+    assert.equal(body.choices[0].message.content, "ok");
+  } finally {
+    await bridge.stop();
+  }
 });
 
 test("capture-site-media.mjs --only clips --ids copilot fails closed without API credentials and rejects unknown IDs", () => {

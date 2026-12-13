@@ -194,7 +194,7 @@
       }
       if (e.key === "/" || (e.shiftKey && e.key === "F3")) return consume(e);
       const delta = Object.hasOwn(TURN_KEYS, e.key) ? TURN_KEYS[e.key] : undefined;
-      const inBar = e.target?.closest?.("#doc-reading-bar");
+      const inBar = e.target?.closest?.("#doc-reading-bar, .statusbar");
       if (delta === undefined || state.layout !== "columns" || (inBar && e.key === " ")) return;
       consume(e);
       turn(delta);

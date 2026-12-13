@@ -606,7 +606,7 @@
       const mod = getActiveModule();
       const vpSel = {
         DOC: [".doc-canvas-scroll", ".doc-scroll-container"], HWP: [".doc-canvas-scroll", ".doc-scroll-container"],
-        SLIDE: [".slide-canvas-stage", "#pane-slide"], PDF: ["#pane-pdf"], SHEET: ["#sheet-viewport", "#pane-sheet"], BASE: ["#pane-base"],
+        SLIDE: [".slide-canvas-stage", ".slide-main-col", "#pane-slide"], PDF: ["#pane-pdf"], SHEET: ["#sheet-viewport", "#pane-sheet"], BASE: ["#pane-base"],
       }[mod] || [".canvas-stage"];
       const vp = [...vpSel, ".canvas-stage"].map((s) => document.querySelector(s)).find((el) => el && !el.hidden && !el.closest?.("[hidden]") && Number(el.clientWidth) > 0);
       const cw = Number(vp?.clientWidth) || 0, ch = Number(vp?.clientHeight) || 0;

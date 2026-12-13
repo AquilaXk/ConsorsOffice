@@ -872,7 +872,7 @@ test("modal dialogs preserve child keydown listeners, cycle Tab focus, handle ch
 });
 
 test("status bar view switchers (SHEET/DOC/SLIDE) and module-aligned 100% zoom slider tick work cleanly", async () => {
-  const { document, userClick } = await createWorkspaceHarness({ search: "?module=SHEET&win=w-statusbar-views" });
+  const { document, sandbox, userClick } = await createWorkspaceHarness({ search: "?module=SHEET&win=w-statusbar-views" });
   await flushAsyncTurns(6);
 
   // 1. Zoom slider carries styled class, full 20px hit box + runnable track, and aligns neutral 100% mark to SHEET range (10..400 => 90/390 = 0.2308)
@@ -927,6 +927,9 @@ test("status bar view switchers (SHEET/DOC/SLIDE) and module-aligned 100% zoom s
   userClick(btnDocRead);
   assert.equal(btnDocRead.getAttribute("aria-pressed"), "true");
   assert.equal(btnDocPrint.getAttribute("aria-pressed"), "false");
+  // Space on a focused status bar button in DOC reading mode must not be hijacked by page turning
+  const spaceEv = sandbox.dispatchWindowKeydown({ key: " ", target: btnDocPrint });
+  assert.equal(spaceEv.defaultPrevented, false, "DOC reading mode does not consume Space on focused status bar buttons");
   userClick(btnDocPrint);
   assert.equal(btnDocPrint.getAttribute("aria-pressed"), "true");
   assert.equal(btnDocRead.getAttribute("aria-pressed"), "false");
@@ -943,13 +946,35 @@ test("status bar view switchers (SHEET/DOC/SLIDE) and module-aligned 100% zoom s
   assert.match(SHELL_CSS, /\.app-shell:not\(\[data-module="SLIDE"\]\)\s+\.statusbar-slide-fit-btn/, "fit-slide button is hidden via higher-specificity rule outside SLIDE");
   const btnSlideNormal = document.getElementById("btn-slide-view-normal");
   const btnSlideRead = document.getElementById("btn-slide-view-reading");
+  const btnSlideShow = document.getElementById("btn-slide-view-show");
   assert.equal(btnSlideNormal.getAttribute("aria-pressed"), "true");
   userClick(btnSlideRead);
   assert.equal(btnSlideRead.getAttribute("aria-pressed"), "true");
   assert.equal(btnSlideNormal.getAttribute("aria-pressed"), "false");
-  userClick(btnSlideNormal);
-  assert.equal(btnSlideNormal.getAttribute("aria-pressed"), "true");
+  // Clicking Slide Show from Reading View ends Reading View and starts full-screen Slide Show
+  userClick(btnSlideShow);
+  assert.equal(document.getElementById("slide-show-overlay").hidden, false, "Slide Show stays open after switching from Reading View");
+  assert.equal(document.getElementById("slide-show-overlay").dataset.view, undefined, "Reading View attribute clears when switching to Slide Show");
   assert.equal(btnSlideRead.getAttribute("aria-pressed"), "false");
+  document.defaultView.__EASYOFFICE_SLIDE_STUDIO__?.endShow?.() || sandbox.dispatchWindowKeydown({ key: "Escape" });
+  // Clicking Normal view button from Slide Sorter closes Sorter and restores slide workspace
+  document.defaultView.__EASYOFFICE_SLIDE_RUN_ACT__?.("view-sorter");
+  assert.equal(document.getElementById("slide-sorter").hidden, false);
+  userClick(btnSlideNormal);
+  assert.equal(document.getElementById("slide-sorter").hidden, true, "Normal status bar button exits Slide Sorter");
+  assert.equal(document.getElementById("slide-workspace").hidden, false);
+  // Fit-slide-to-window measures .slide-main-col instead of full #pane-slide (which includes thumbnail strip)
+  const slidePane = document.getElementById("pane-slide");
+  const slideMain = document.querySelector(".slide-main-col");
+  const slideStage = document.getElementById("slide-stage-box");
+  Object.defineProperty(slidePane, "clientWidth", { configurable: true, value: 1400 });
+  Object.defineProperty(slidePane, "clientHeight", { configurable: true, value: 900 });
+  Object.defineProperty(slideMain, "clientWidth", { configurable: true, value: 1000 });
+  Object.defineProperty(slideMain, "clientHeight", { configurable: true, value: 600 });
+  Object.defineProperty(slideStage, "offsetWidth", { configurable: true, value: 960 });
+  Object.defineProperty(slideStage, "offsetHeight", { configurable: true, value: 540 });
+  userClick(fitSlideBtn);
+  assert.equal(document.getElementById("status-zoom-label").textContent, "100%", "fit-slide computes zoom from .slide-main-col (960/960=100%), not #pane-slide (1360/960=142%)");
 
   // 5. BOARD module aligns neutral mark to 25..400 (0.2000) and fit-width/fit-page use document-frame icons without altering Pages Document button
   document.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("BOARD");

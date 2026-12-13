@@ -57,9 +57,15 @@
       $("btn-status-reading-prev")?.addEventListener("click", () => ops.stepShow(false));
       $("btn-status-reading-next")?.addEventListener("click", () => ops.stepShow(true));
       $("btn-status-reading-menu")?.addEventListener("click", toggleMenu);
-      $("btn-slide-view-normal")?.addEventListener("click", () => { if (active) ops.endShow(); });
+      $("btn-slide-view-normal")?.addEventListener("click", () => {
+        if (active) ops.endShow();
+        host.__EASYOFFICE_SLIDE_RUN_ACT__?.("view-normal");
+      });
       $("btn-slide-view-reading")?.addEventListener("click", () => start());
-      $("btn-slide-view-show")?.addEventListener("click", () => ops.startShow(true));
+      $("btn-slide-view-show")?.addEventListener("click", () => {
+        if (active) ops.endShow();
+        ops.startShow(true);
+      });
       menu()?.querySelectorAll("[data-reading-act]").forEach((item) =>
         item.addEventListener("click", () => {
           closeMenu();

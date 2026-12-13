@@ -8315,3 +8315,29 @@
 - **Trade-offs** (a) 문서 `탐색`은 기존 `#outline-dialog`를 재사용하는 모달 대화상자이며 상시 도킹 사이드바는 아니다. (b) 시트 `고급 필터` 계산 조건은 행별 수식을 무상태 일괄 평가하므로 외부 통합 문서 참조나 20,000셀 초과 범위는 Fail-Closed로 거부한다. (c) DOCX `w:br`의 `w:clear="left"`/`"right"`는 별도 레이아웃 속성을 두지 않고 일반 줄 바꿈으로 처리하며 `w:clear="all"`만 왕복 보존한다.
 - **Verified by** `crates/easyoffice-formats/tests/doc_parity_pd479.rs`, `scripts/test-webui-parity-pd479.mjs`, `scripts/check-repo-hygiene.mjs`, `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace --exclude easyoffice-desktop`, `cargo test -p easyoffice-desktop`, `cargo run -p easyoffice-app -- --self-test`, `node --test scripts/test-*.mjs`, `scripts/webkit-dom/run.mjs`, Semgrep 1.187.0.
 - **Revisit when** 문서 편집기 상시 도킹 탐색 사이드바를 도입하거나 `w:clear="left"`/`"right"` 개별 부동 해제가 필요할 때.
+
+## PD-482 — 데스크톱 셸 3플랫폼 보강: 단일 인스턴스 순수 OS 클린룸 대체, Linux GTK3 `rfd` 포맷 스트링 방어 및 3플랫폼 UX 4건 (2026-12-13)
+
+- **Status** Implemented.
+- **Context** Tauri 2.x 3플랫폼(Windows · macOS · Linux) 심층 점검 결과 (1) `tauri-plugin-single-instance@2.5.5`가 D-Bus/비동기 런타임 등 34개 크레이트를 끌어오고 2차 실행 `cwd`·Wayland 활성화 토큰 전달이 빠져 있으며, (2) Linux GTK3 백엔드의 `rfd@0.17.2`가 `gtk_message_dialog_format_secondary_text`에 사용자 파일명이 포함된 설명 문자열을 포맷 인자 없이 직접 넘겨 `%` 포맷 스트링 취약점을 유발하고, (3) macOS 오류 대화상자 영문 `OK` 단추·최소화 Dock 복원 누락, Windows/Linux 최소화 창 비동기 `set_focus()` 드롭, Windows 업데이트 직전 창 지오메트리 미저장이 확인됐다.
+- **Decision**
+  1. **단일 인스턴스 순수 OS 프리미티브 클린룸 대체 (`crates/easyoffice-desktop/src/single_instance/{mod,windows,unix}.rs`, `main.rs`, `window_commands/launch.rs`, `Cargo.toml`, `Cargo.lock`, `THIRD_PARTY_NOTICES.md`, `docs/architecture.md`)**:
+     - `tauri-plugin-single-instance@2.5.5` 의존성을 제거해 `Cargo.lock`에서 총 34개 크레이트(`zbus`·`zvariant`·`async-io`·`uds_windows` 등)를 감축하고 신규 크레이트 0개로 대체했다(`windows-sys 0.61`에 Win32 피처 5종 추가, Linux는 이미 `Cargo.lock`에 있는 `gtk = "0.18"` 명시).
+     - **Windows**: `\\.\pipe\easyoffice-si-s{session_id}-{sid_hash16}` Named Pipe(`FILE_FLAG_FIRST_PIPE_INSTANCE`, `PIPE_REJECT_REMOTE_CLIENTS`, `FILE_FLAG_OVERLAPPED`, `D:P(A;;GA;;;<user-sid>)` 보호 DACL + `LocalFree`, `bInheritHandle: 0`), 서버 `ERROR_ACCESS_DENIED`→클라이언트 분기, 클라이언트 `ERROR_ACCESS_DENIED` High IL 안전 종료, `WaitNamedPipeW` 5초 버스트 루프, `GetNamedPipeServerProcessId` + `AllowSetForegroundWindow(pid)`, 1바이트 ACK + `FlushFileBuffers` + `DisconnectNamedPipe` 후 비동기 위임.
+     - **macOS**: `confstr(_CS_DARWIN_USER_TEMP_DIR)` 하위 `eo-si/s`(`/tmp` 폴백 없음), `0700` + `lstat` 검증, `open(O_CREAT|O_RDWR|O_CLOEXEC|O_NOFOLLOW, 0600)` + `flock(LOCK_EX|LOCK_NB)`, `getpeereid` UID 검증.
+     - **Linux**: `$XDG_RUNTIME_DIR/app/$FLATPAK_ID/eo-si` 또는 `$XDG_RUNTIME_DIR/eo-si`(미설정 시 `/tmp/eo-si-{uid}` 선점 감지 시 수정 없이 단독 실행 격리), `0700` + `lstat` + `flock(LOCK_EX|LOCK_NB)` + `SO_PEERCRED` UID 검증, `XDG_ACTIVATION_TOKEN`/`DESKTOP_STARTUP_ID` 전달.
+     - **공통**: 64 KiB 페이로드·256개 인자·4 KiB 토큰·2초 I/O Fail-Closed 상한, 2차 실행 `cwd` 상대경로 해석(`second_instance_files_in`), `--pdf-edit-worker`/`--page-screenshot`/`--smoke` 우회, `tauri::Resource` 등록으로 `cleanup_before_exit()`/`app.restart()` 시 스레드 무관 안전 종료(`CancelIoEx`/self-pipe + `join`).
+  2. **Linux GTK3 `rfd@0.17.2` 포맷 스트링 방어 (`crates/easyoffice-desktop/src/dialog_safe.rs`, `confirm_dialog.rs`, `main.rs`, `save_error.rs`, `open_feedback.rs`)**:
+     - `tauri 2.13.1`(MSRV 1.92) + `tauri-plugin-dialog 2.9.0`(`rfd 0.18.0` PR #344 포함) 업그레이드 호환성을 확인한 결과 `tauri-plugin-dialog 2.9.0`이 `rust-version = "1.94"`를 요구해 CI 고정 툴체인 Rust `1.93.1`과 비호환임을 확인했다.
+     - `tauri 2.12.5` + `tauri-plugin-dialog 2.8.4`(`rfd 0.17.2`)를 유지하고, 사용자 파일명이 경유하는 네이티브 메시지 대화상자 5곳(`confirm_dialog.rs`, `main.rs` 2곳, `save_error.rs`, `open_feedback.rs`) 모두 `.message(...)` 경계에서 `dialog_safe::message_text`를 거쳐 Linux 전용 `%`→`%%` 이스케이프 및 전 플랫폼 NUL 제거를 적용했다(WebView 토스트와 IPC 오류 문자열은 원본 유지). `Cargo.lock`의 `rfd 0.17.*` 버전 핀 테스트를 추가해 향후 `rfd 0.18+` 업그레이드 시 이중 `%%` 출력 회귀를 즉시 차단한다.
+  3. **3플랫폼 UX 보강 4건 (`save_error.rs`, `open_feedback.rs`, `main.rs`, `window_commands/focus.rs`, `update_install.rs`)**:
+     - `save_error.rs`·`open_feedback.rs`의 `MessageDialogButtons::Ok`를 `MessageDialogButtons::OkCustom("확인".into())`로 교체해 macOS 등 영문 `OK` 단추 노출을 해소했다.
+     - macOS `main.rs` `handle_run_event`에 `RunEvent::Reopen { has_visible_windows: false, .. }` 분기(`window_commands::reopen_on_dock_click`)를 추가해 모든 창이 최소화된 상태에서 Dock 아이콘 클릭 시 창을 복원한다.
+     - `window_commands/focus.rs`에서 `focus_window`와 `raise`를 `app.run_on_main_thread(...)`로 통합하고 Linux에서 `gtk_window.deiconify()` + `set_startup_id()` + `present()`를 직접 호출해 Windows/Linux 최소화 창 비동기 `set_focus()` 드롭을 해소했다.
+     - `update_install.rs` `updater_builder()`에 `.on_before_exit(...)`를 연결해 멱등적인 `AppWindows::persist_geometry()`만 호출하도록 했다(단일 인스턴스 락 해제는 넣지 않음).
+  4. **3단계 구현 판단**: (1) `tauri-plugin-dialog 2.9.0` 업그레이드는 Rust 1.94 MSRV 제약으로 보류, `tauri-plugin-single-instance`는 제거해 34개 크레이트 감축, (2) 기존 워크스페이스 의존성(`libc`, `windows-sys 0.61`, `gtk 0.18`, `serde_json`, `tauri::Resource`) 재사용, (3) OS 프리미티브 단일 인스턴스 모듈과 GTK3 대화상자 방어 래퍼를 신규 크레이트 0개로 클린룸 구현.
+- **Trade-offs**
+  1. `rfd 0.17.2`의 `show_async` 잔여 `_ => unreachable!()` 경로는 `tauri-plugin-dialog 2.9.0`이 요구하는 Rust 1.94 도입 전까지 유지된다(EasyOffice 대화상자는 `OkCustom`/`OkCancelCustom`/`YesNoCancelCustom`만 사용해 표준 GTK 응답 ID로 매핑됨).
+  2. Linux에서 `$XDG_RUNTIME_DIR` 미설정 + `/tmp/eo-si-{uid}`가 타인이나 잘못된 권한으로 선점된 경우, 선점 경로를 건드리지 않고 단독 실행 격리(`Isolated`)로 진행해 보안 실패-닫힘을 우선한다.
+- **Verified by** `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo run -p easyoffice-app -- --self-test`, `node scripts/check-repo-hygiene.mjs`, `node scripts/verify-licenses.mjs`, `node --test scripts/test-*.mjs`, `node scripts/check-commit-messages.mjs`, Semgrep 1.187.0.
+- **Revisit when** CI 고정 Rust 툴체인을 1.94 이상으로 올려 `tauri 2.13+` 및 `tauri-plugin-dialog 2.9+`(`rfd 0.18+`)로 업그레이드할 때(`dialog_safe.rs`의 Linux `%`→`%%` 이스케이프 제거).

@@ -2,6 +2,13 @@
 //! drop, the close flow and the window commands the WebView may call. Every command here is narrow:
 //! none takes or returns a file system path. Paths are read, canonicalized and tracked in Rust only.
 
+mod focus;
+mod launch;
+
+#[cfg(target_os = "macos")]
+pub use focus::reopen_on_dock_click;
+pub use launch::{file_url_paths, launch_files, route_launch_files, second_instance_files_in};
+
 use crate::open_feedback::{report_open_failure, UNSUPPORTED};
 use crate::recent::RecentList;
 use crate::shell_caller::{self, ShellCaller};
@@ -447,7 +454,7 @@ fn attach_handlers(app: &AppHandle, window: &WebviewWindow) {
                 return;
             };
             if action == CloseAction::KeepPrompt {
-                raise(&window);
+                focus::raise(&window);
             }
             // Also while the prompt is kept: the page joins the prompt it has open (and confirms it
             // again) or shows it anew if it lost it, e.g. after a reload.
@@ -509,14 +516,6 @@ fn open_dropped_paths(app: &AppHandle, paths: Vec<PathBuf>) {
     });
 }
 
-fn focus_window(app: &AppHandle, label: &str) {
-    if let Some(window) = app.get_webview_window(label) {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
-    }
-}
-
 /// The file an open names. `canonical` is where it really is: the registry key, the tracked path
 /// and the file that is read and saved. `shown` is the path the document goes by: its title, the
 /// file type the page reads it as and the recent list. They differ only when the opened path is a
@@ -548,15 +547,24 @@ impl OpenTarget {
 
 /// Opens the document at `path` in its own window, or focuses the window that already has it.
 pub fn open_path(app: &AppHandle, path: &Path) -> Result<OpenOutcome, String> {
+    open_path_with_token(app, path, None)
+}
+
+fn open_path_with_token(
+    app: &AppHandle,
+    path: &Path,
+    activation_token: Option<&str>,
+) -> Result<OpenOutcome, String> {
     let OpenTarget { canonical, shown } =
         OpenTarget::of(path).map_err(|err| open_failure("파일을 찾을 수 없습니다", path, &err))?;
     let name = display_name(&shown);
     let kind = WindowKind::for_path(&shown).ok_or_else(|| format!("{UNSUPPORTED} ({name})"))?;
     let state = app.state::<AppWindows>();
     let key = path_key(&canonical);
+    let token = activation_token.map(str::to_owned);
     let existing = locked(&state.registry).find_by_path(&key).map(String::from);
     if let Some(label) = existing {
-        focus_window(app, &label);
+        focus::focus_window_with_token(app, &label, token);
         close_empty_start_windows(app);
         return Ok(OpenOutcome::FOCUSED);
     }
@@ -570,7 +578,7 @@ pub fn open_path(app: &AppHandle, path: &Path) -> Result<OpenOutcome, String> {
         let mut registry = locked(&state.registry);
         if let Some(owner) = registry.find_by_path(&key).map(String::from) {
             drop(registry);
-            focus_window(app, &owner);
+            focus::focus_window_with_token(app, &owner, token);
             close_empty_start_windows(app);
             return Ok(OpenOutcome::FOCUSED);
         }
@@ -579,7 +587,7 @@ pub fn open_path(app: &AppHandle, path: &Path) -> Result<OpenOutcome, String> {
         if let Err(owner) = registry.claim_path(&label, key) {
             registry.remove(&label);
             drop(registry);
-            focus_window(app, &owner);
+            focus::focus_window_with_token(app, &owner, token);
             close_empty_start_windows(app);
             return Ok(OpenOutcome::FOCUSED);
         }
@@ -711,48 +719,19 @@ pub fn note_written(app: &AppHandle, label: &str, fingerprint: Option<Fingerprin
     }
 }
 
-/// Command-line arguments that name an existing file, in order; opening reports the ones of an
-/// unsupported kind. Everything else (flags such as `--smoke`, missing paths, directories) is ignored.
-pub fn launch_files(args: impl Iterator<Item = String>) -> Vec<PathBuf> {
-    args.map(PathBuf::from)
-        .filter(|path| crate::pages_bundle_dir::is_openable_target(path))
-        .collect()
-}
-
-/// The files of a second launch: `argv[0]` is the executable, the rest are the launch arguments.
-pub fn second_instance_files(argv: Vec<String>) -> Vec<PathBuf> {
-    launch_files(argv.into_iter().skip(1))
-}
-
-/// Opens every file through `open` (the shared open queue in production) and hands each failure to
-/// `fail`. Returns whether any file was opened in a new window or focused in the window that
-/// already shows it.
-pub fn route_launch_files(
-    files: &[PathBuf],
-    mut open: impl FnMut(&Path) -> Result<OpenOutcome, String>,
-    mut fail: impl FnMut(&str),
-) -> bool {
-    if files.len() > MAX_OPEN_BATCH {
-        fail(&format!(
-            "한 번에 열 수 있는 파일 한도({MAX_OPEN_BATCH}개)를 초과했습니다."
-        ));
-        return false;
-    }
-    let mut handled = false;
-    for path in files {
-        match open(path) {
-            Ok(_) => handled = true,
-            Err(message) => fail(&message),
-        }
-    }
-    handled
-}
-
 /// Opens each file in its own window and tells the user about every one that failed.
 fn open_files(app: &AppHandle, files: &[PathBuf]) -> bool {
+    open_files_with_token(app, files, None)
+}
+
+fn open_files_with_token(
+    app: &AppHandle,
+    files: &[PathBuf],
+    activation_token: Option<&str>,
+) -> bool {
     route_launch_files(
         files,
-        |path| open_path(app, path),
+        |path| open_path_with_token(app, path, activation_token),
         |message| report_open_failure(app, message),
     )
 }
@@ -760,18 +739,6 @@ fn open_files(app: &AppHandle, files: &[PathBuf]) -> bool {
 /// Files named on the command line each open in their own window. Returns whether any did.
 pub fn open_startup_files(app: &AppHandle, args: impl Iterator<Item = String>) -> bool {
     open_files(app, &launch_files(args))
-}
-
-/// The existing local files among `file:` URLs handed over by the macOS "open" Apple Event.
-#[cfg_attr(
-    not(target_os = "macos"),
-    allow(dead_code, reason = "macOS Apple Event only")
-)]
-pub fn file_url_paths(urls: &[tauri::Url]) -> Vec<PathBuf> {
-    urls.iter()
-        .filter_map(|url| url.to_file_path().ok())
-        .filter(|path| crate::pages_bundle_dir::is_openable_target(path))
-        .collect()
 }
 
 /// Opens the files Finder handed to the app (macOS) through the same queue as every other launch.
@@ -786,26 +753,16 @@ pub fn open_urls(app: &AppHandle, urls: Vec<tauri::Url>) {
 /// A second launch (file association, shell "open with", taskbar) is handed to this running process:
 /// its files open through the same queue as the start window, or the window that has a file
 /// already comes to the front. Without files, the existing window is simply focused.
-pub fn handle_second_instance(app: &AppHandle, argv: Vec<String>) {
+pub fn handle_second_instance(app: &AppHandle, msg: crate::single_instance::LaunchMessage) {
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let files = second_instance_files(argv);
-        let handled = open_files(&app, &files);
+        let cwd = msg.cwd.as_deref().map(PathBuf::from);
+        let files = second_instance_files_in(msg.args, cwd.as_deref());
+        let handled = open_files_with_token(&app, &files, msg.activation_token.as_deref());
         if !handled && files.is_empty() {
-            focus_existing_window(&app);
+            focus::focus_existing_window(&app, msg.activation_token);
         }
     });
-}
-
-fn focus_existing_window(app: &AppHandle) {
-    let label = if app.get_webview_window(PRIMARY_LABEL).is_some() {
-        Some(PRIMARY_LABEL.to_string())
-    } else {
-        app.webview_windows().keys().min().cloned()
-    };
-    if let Some(label) = label {
-        focus_window(app, &label);
-    }
 }
 
 fn parse_document_kind(kind: &str) -> Result<WindowKind, WindowError> {
@@ -926,18 +883,12 @@ pub fn ack_close_prompt(_caller: ShellCaller, app: AppHandle, window: WebviewWin
     locked(&app.state::<AppWindows>().registry).ack_close_prompt(window.label());
 }
 
-fn raise(window: &WebviewWindow) {
-    let _ = window.unminimize();
-    let _ = window.show();
-    let _ = window.set_focus();
-}
-
 /// Brings a window to the front and asks it to close, which runs its own close confirmation. A
 /// window already showing its save prompt only stays in front (`CloseRequested` keeps the prompt);
 /// one whose page never showed it closes after the timeout. Returns false when the window could
 /// not be asked.
 pub fn raise_and_close(window: &WebviewWindow) -> bool {
-    raise(window);
+    focus::raise(window);
     window.close().is_ok()
 }
 
@@ -991,5 +942,7 @@ pub async fn open_recent_document(
     result.map_err(WindowError::new)
 }
 
+#[cfg(test)]
+pub use launch::second_instance_files;
 #[cfg(test)]
 mod tests;

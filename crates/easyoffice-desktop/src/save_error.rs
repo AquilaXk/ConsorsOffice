@@ -79,11 +79,11 @@ fn reason_for(kind: ErrorKind, file_name: &str) -> String {
 /// no say in the wording; it only learns the reason through the command's error.
 pub fn show_dialog(app: &AppHandle, window: &WebviewWindow, err: &SaveError) {
     app.dialog()
-        .message(err.dialog_body())
+        .message(crate::dialog_safe::message_text(&err.dialog_body()))
         .title(DIALOG_TITLE)
         .kind(MessageDialogKind::Error)
         .parent(window)
-        .buttons(MessageDialogButtons::Ok)
+        .buttons(MessageDialogButtons::OkCustom("확인".into()))
         .show(|_| {});
 }
 

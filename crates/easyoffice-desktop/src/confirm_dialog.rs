@@ -173,7 +173,7 @@ pub async fn confirm_close(
     tauri::async_runtime::spawn_blocking(move || {
         close_choice(
             app.dialog()
-                .message(message)
+                .message(crate::dialog_safe::message_text(&message))
                 .title(CLOSE_TITLE)
                 .kind(MessageDialogKind::Warning)
                 .parent(&window)

@@ -65,10 +65,10 @@ pub fn report_open_failure(app: &AppHandle, reason: &str) {
     let text = failure_text(reason);
     if !show_notice(app, &text) {
         app.dialog()
-            .message(text)
+            .message(crate::dialog_safe::message_text(&text))
             .title(DIALOG_TITLE)
             .kind(MessageDialogKind::Error)
-            .buttons(MessageDialogButtons::Ok)
+            .buttons(MessageDialogButtons::OkCustom("확인".into()))
             .show(|_| {});
     }
 }

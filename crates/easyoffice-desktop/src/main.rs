@@ -8,6 +8,7 @@ mod app_commands;
 mod app_quit;
 mod confirm_dialog;
 mod copilot_http;
+mod dialog_safe;
 mod doc_hwp;
 mod doc_pdf;
 mod doc_pdf_marks;
@@ -79,6 +80,7 @@ mod save_verify;
 mod sensitive_path;
 mod session_end_windows;
 mod shell_caller;
+mod single_instance;
 mod smoke;
 mod smoke_steps;
 mod studio_frame;
@@ -326,7 +328,7 @@ async fn confirm_other_extension(
     tauri::async_runtime::spawn_blocking(move || {
         dialog_app
             .dialog()
-            .message(message)
+            .message(dialog_safe::message_text(&message))
             .title(OTHER_EXTENSION_TITLE)
             .kind(MessageDialogKind::Warning)
             .parent(&parent)
@@ -412,7 +414,9 @@ async fn save_tracked(
         save_in_place(&path, &tracked.fingerprint, request.bytes(), |state| {
             dialog_app
                 .dialog()
-                .message(external_change_message(&file_name, state))
+                .message(dialog_safe::message_text(&external_change_message(
+                    &file_name, state,
+                )))
                 .title(EXTERNAL_CHANGE_TITLE)
                 .kind(MessageDialogKind::Warning)
                 .parent(&parent)
@@ -487,17 +491,22 @@ fn main() {
     // Before the menu bar exists: AppKit reads the language when it builds its own menu items.
     macos_language::prefer_korean();
 
-    let smoke_mode = std::env::args().skip(1).any(|arg| arg == "--smoke");
-    let mut builder = tauri::Builder::default();
-    if !smoke_mode {
-        // First plugin, as the plugin requires. A second launch never starts another process: its
-        // arguments reach this one through the open queue (the smoke run must not collide with a
-        // running instance, so it skips this).
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            window_commands::handle_second_instance(app, argv);
-        }));
-    }
-    let app = builder
+    let launch_args: Vec<String> = std::env::args().collect();
+    let smoke_mode = launch_args.iter().skip(1).any(|arg| arg == "--smoke");
+    // Acquire the single-instance lock before constructing the Tauri runtime so secondary launches
+    // forward their arguments + cwd (+ Linux activation token) and exit without initializing a
+    // WebView/GTK/AppKit event loop. Helper/diagnostic modes (`--pdf-edit-worker`,
+    // `--page-screenshot`, `--smoke`) bypass single-instance locking.
+    let single_instance_guard = if single_instance::should_bypass_args(&launch_args) {
+        None
+    } else {
+        match single_instance::acquire_default() {
+            single_instance::AcquireOutcome::Primary(guard) => Some(guard),
+            single_instance::AcquireOutcome::SecondaryHandled => std::process::exit(0),
+            single_instance::AcquireOutcome::Isolated => None,
+        }
+    };
+    let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         // Used from Rust only (update_install.rs): none of its JS commands is granted to a window.
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -563,6 +572,16 @@ fn main() {
             app.manage(preview::PreviewState::with_font_dirs(
                 pdf_job::pdf_font_dirs(&handle),
             ));
+            // Attach the second-instance callback after all managed states exist and register the
+            // guard as a Tauri Resource so `cleanup_before_exit()` / `app.restart()` cleanly stops
+            // and joins the listener thread from any thread before releasing the OS lock (PD-478).
+            if let Some(guard) = single_instance_guard {
+                let si_app = handle.clone();
+                guard.attach(move |msg| {
+                    window_commands::handle_second_instance(&si_app, msg);
+                });
+                let _ = app.resources_table().add(guard);
+            }
             if !smoke_mode {
                 preview::warm_fonts(pdf_job::pdf_font_dirs(&handle));
             }
@@ -603,6 +622,11 @@ fn handle_run_event(app: &AppHandle, event: tauri::RunEvent) {
     match event {
         #[cfg(target_os = "macos")]
         tauri::RunEvent::Opened { urls } => window_commands::open_urls(app, urls),
+        #[cfg(target_os = "macos")]
+        tauri::RunEvent::Reopen {
+            has_visible_windows: false,
+            ..
+        } => window_commands::reopen_on_dock_click(app),
         // Cmd+Q is the application menu's own quit item (`native_menu.rs`; Windows and Linux reach the
         // queue from the page, `app_quit::quit_app`). It takes the queue: one window at a time, a
         // cancelled save prompt stops the quit (`app_quit.rs`). An exit with a code (the queue's own

@@ -273,9 +273,15 @@ async fn find_update(app: &AppHandle, expected: &str) -> Result<UpdatePackage, S
         eprintln!("update check: {error}");
         failure_message(&error)
     };
+    let exit_app = app.clone();
     let updater = app
         .updater_builder()
         .timeout(CHECK_TIMEOUT)
+        .on_before_exit(move || {
+            if let Some(windows) = exit_app.try_state::<AppWindows>() {
+                windows.persist_geometry();
+            }
+        })
         .build()
         .map_err(report)?;
     let mut update = updater
@@ -625,6 +631,24 @@ mod tests {
         assert!(
             dependency.contains("default-features = false") && dependency.contains("native-tls"),
             "the operating system's TLS stack, like the release check: {dependency}"
+        );
+    }
+
+    #[test]
+    fn windows_updater_on_before_exit_only_persists_geometry_idempotently() {
+        let own = include_str!("update_install.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap();
+        let hook = own
+            .split(".on_before_exit(")
+            .nth(1)
+            .and_then(|s| s.split(".build()").next())
+            .expect("updater_builder must wire on_before_exit");
+        assert!(hook.contains("windows.persist_geometry()"));
+        assert!(
+            !hook.contains("single_instance"),
+            "on_before_exit must not release the single-instance lock"
         );
     }
 }

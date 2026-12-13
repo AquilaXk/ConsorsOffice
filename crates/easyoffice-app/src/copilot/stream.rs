@@ -1,13 +1,57 @@
+//! 참조 구현: microsoft/FreeHand (MIT License, Copyright (c) Microsoft Corporation),
+//! 커밋 `67a968330f376e5b3791e2778caf27cd908c5781`,
+//! `src/freehand/runtime/providers.py:1110-1182` (`Chat.read_stream` 종료 신호·refusal·length 검사).
+//!
 //! OpenAI·Anthropic·Google Gemini 공식 스트리밍 명세 기반 SSE/JSON 배열 증분 파서 및 도구 호출 조립기.
 
 use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
 
-use super::providers::extract_provider_completion_with_usage;
+use super::providers::{extract_provider_completion_full, CompletionExtract};
 use super::schema::{synthesize_completion_from_tools, NativeToolInvocation};
 use super::sse::{SseMessage, SseParser};
 use super::stream_reply::{extract_emit_reply_prefix, PlainJsonGuard};
 use super::types::{ProviderKind, MAX_LLM_RESPONSE_BYTES, MAX_LLM_TOOL_CALLS};
 use super::usage::TokenUsage;
+use super::wire_error::{mask_secrets, ChunkSinkAction};
+
+/// Anthropic `content_block` 인덱스의 프로토콜 안전 상한(thinking/text/tool_use 블록이 섞여도 도구 슬롯이 밀리지 않도록).
+const MAX_ANTHROPIC_CONTENT_BLOCKS: usize = 256;
+
+#[derive(Debug)]
+pub struct StreamOutcome {
+    pub content: String,
+    pub reasoning: String,
+    pub usage: Option<TokenUsage>,
+    pub truncated: bool,
+}
+
+impl From<CompletionExtract> for StreamOutcome {
+    fn from(ext: CompletionExtract) -> Self {
+        Self {
+            content: ext.content,
+            reasoning: ext.reasoning,
+            usage: ext.usage,
+            truncated: ext.truncated,
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum StreamFinishError {
+    /// 종료 신호 없이 스트림이 끊겼거나 JSON 배열이 닫히지 않았다(`seq == 0`이면 재시도 가능).
+    Interrupted(String),
+    /// 거부(`refusal`/`content_filter`), 인자 JSON 손상, 프로토콜/상한 위반 등 재시도 불가 오류.
+    Fatal(EasyOfficeError),
+}
+
+impl StreamFinishError {
+    pub fn into_easyoffice_error(self) -> EasyOfficeError {
+        match self {
+            Self::Interrupted(msg) => EasyOfficeError::InvalidArgument(msg),
+            Self::Fatal(err) => err,
+        }
+    }
+}
 
 #[derive(Debug, PartialEq, Eq)]
 enum StreamAtom {
@@ -17,18 +61,29 @@ enum StreamAtom {
     ToolStart { slot: usize, name: String },
     ToolArgs { slot: usize, fragment: String },
     FullToolCall { name: String, args_json: String },
+    FinishReason(String),
+    Done,
+    MessageStop,
+    Refusal(String),
     Error(String),
 }
 
 struct StreamFrame {
     atoms: Vec<StreamAtom>,
-    has_error: bool,
+    has_stop: bool,
+    is_keepalive: bool,
 }
 
 impl StreamFrame {
-    fn from_atoms(atoms: Vec<StreamAtom>) -> Self {
-        let has_error = atoms.iter().any(|a| matches!(a, StreamAtom::Error(_)));
-        Self { atoms, has_error }
+    fn from_atoms(atoms: Vec<StreamAtom>, is_keepalive: bool) -> Self {
+        let has_stop = atoms
+            .iter()
+            .any(|a| matches!(a, StreamAtom::Error(_) | StreamAtom::Refusal(_)));
+        Self {
+            atoms,
+            has_stop,
+            is_keepalive,
+        }
     }
 }
 
@@ -38,14 +93,18 @@ fn decode_frame(
     root: &[(String, StrictJsonValue)],
 ) -> StreamFrame {
     let mut atoms = Vec::with_capacity(4);
+    let ev_type = StrictJsonValue::get_str(root, "type").unwrap_or(event_name);
+    if matches!(ev_type, "ping" | "keepalive") {
+        return StreamFrame::from_atoms(atoms, true);
+    }
     if let Some(err) = StrictJsonValue::get_field(root, "error") {
         let msg = err
             .as_object()
             .and_then(|o| StrictJsonValue::get_str(o, "message"))
             .or_else(|| err.as_str())
             .unwrap_or("모델 서버가 스트림 오류를 알렸습니다.");
-        atoms.push(StreamAtom::Error(msg.to_string()));
-        return StreamFrame::from_atoms(atoms);
+        atoms.push(StreamAtom::Error(mask_secrets(msg)));
+        return StreamFrame::from_atoms(atoms, false);
     }
     if let Some(usage) = super::usage::extract_usage_from_root(kind, root) {
         atoms.push(StreamAtom::Usage(usage));
@@ -55,12 +114,12 @@ fn decode_frame(
         ProviderKind::Google => parse_gemini_atoms(root, &mut atoms),
         _ => parse_openai_atoms(root, &mut atoms),
     }
-    StreamFrame::from_atoms(atoms)
+    StreamFrame::from_atoms(atoms, false)
 }
 
 fn parse_sse_frame(kind: ProviderKind, event: &SseMessage) -> Option<StreamFrame> {
     if event.data.trim() == "[DONE]" {
-        return Some(StreamFrame::from_atoms(Vec::new()));
+        return Some(StreamFrame::from_atoms(vec![StreamAtom::Done], false));
     }
     let parsed = StrictJsonValue::parse(&event.data).ok()?;
     let root = parsed.as_object()?;
@@ -75,12 +134,24 @@ fn parse_openai_atoms(root: &[(String, StrictJsonValue)], atoms: &mut Vec<Stream
     else {
         return;
     };
+    if let Some(fr) =
+        StrictJsonValue::get_str(first_choice, "finish_reason").filter(|s| !s.is_empty())
+    {
+        if fr == "content_filter" {
+            atoms.push(StreamAtom::Refusal("content_filter".to_string()));
+        }
+        atoms.push(StreamAtom::FinishReason(fr.to_string()));
+    }
     let Some(payload) = StrictJsonValue::get_field(first_choice, "delta")
         .or_else(|| StrictJsonValue::get_field(first_choice, "message"))
         .and_then(StrictJsonValue::as_object)
     else {
         return;
     };
+    if let Some(refusal) = StrictJsonValue::get_str(payload, "refusal").filter(|s| !s.is_empty()) {
+        atoms.push(StreamAtom::Refusal(refusal.to_string()));
+        return;
+    }
     if let Some(text) = StrictJsonValue::get_str(payload, "content").filter(|s| !s.is_empty()) {
         atoms.push(StreamAtom::Text(text.to_string()));
     }
@@ -135,7 +206,22 @@ fn parse_anthropic_atoms(
         .and_then(|n| usize::try_from(n).ok())
         .unwrap_or(0);
     match ev_type {
-        "content_block_start" if block_idx < MAX_LLM_TOOL_CALLS => {
+        "message_stop" => {
+            atoms.push(StreamAtom::MessageStop);
+        }
+        "message_delta" => {
+            if let Some(stop_reason) = StrictJsonValue::get_field(root, "delta")
+                .and_then(StrictJsonValue::as_object)
+                .and_then(|d| StrictJsonValue::get_str(d, "stop_reason"))
+                .filter(|s| !s.is_empty())
+            {
+                if stop_reason == "refusal" {
+                    atoms.push(StreamAtom::Refusal("refusal".to_string()));
+                }
+                atoms.push(StreamAtom::FinishReason(stop_reason.to_string()));
+            }
+        }
+        "content_block_start" if block_idx < MAX_ANTHROPIC_CONTENT_BLOCKS => {
             let Some(block) = StrictJsonValue::get_field(root, "content_block")
                 .and_then(StrictJsonValue::as_object)
             else {
@@ -171,7 +257,7 @@ fn parse_anthropic_atoms(
                         atoms.push(StreamAtom::Thinking(t.to_string()));
                     }
                 }
-                "input_json_delta" if block_idx < MAX_LLM_TOOL_CALLS => {
+                "input_json_delta" if block_idx < MAX_ANTHROPIC_CONTENT_BLOCKS => {
                     if let Some(piece) =
                         StrictJsonValue::get_str(delta, "partial_json").filter(|s| !s.is_empty())
                     {
@@ -189,11 +275,38 @@ fn parse_anthropic_atoms(
 }
 
 fn parse_gemini_atoms(root: &[(String, StrictJsonValue)], atoms: &mut Vec<StreamAtom>) {
-    let Some(parts) = StrictJsonValue::get_field(root, "candidates")
+    if let Some(block) = StrictJsonValue::get_field(root, "promptFeedback")
+        .and_then(StrictJsonValue::as_object)
+        .and_then(|pf| StrictJsonValue::get_str(pf, "blockReason"))
+        .filter(|s| !s.is_empty())
+    {
+        atoms.push(StreamAtom::Refusal(block.to_string()));
+        return;
+    }
+    let Some(cand) = StrictJsonValue::get_field(root, "candidates")
         .and_then(StrictJsonValue::as_array)
         .and_then(|c| c.first())
         .and_then(StrictJsonValue::as_object)
-        .and_then(|cand| StrictJsonValue::get_field(cand, "content"))
+    else {
+        return;
+    };
+    if let Some(fr) = StrictJsonValue::get_str(cand, "finishReason").filter(|s| !s.is_empty()) {
+        if matches!(
+            fr,
+            "SAFETY" | "RECITATION" | "PROHIBITED_CONTENT" | "BLOCKLIST" | "SPII" | "IMAGE_SAFETY"
+        ) {
+            atoms.push(StreamAtom::Refusal(fr.to_string()));
+            return;
+        }
+        if fr == "MALFORMED_FUNCTION_CALL" {
+            atoms.push(StreamAtom::Error(
+                "모델이 잘못된 도구 호출을 생성했습니다 (MALFORMED_FUNCTION_CALL).".to_string(),
+            ));
+            return;
+        }
+        atoms.push(StreamAtom::FinishReason(fr.to_string()));
+    }
+    let Some(parts) = StrictJsonValue::get_field(cand, "content")
         .and_then(StrictJsonValue::as_object)
         .and_then(|content| StrictJsonValue::get_field(content, "parts"))
         .and_then(StrictJsonValue::as_array)
@@ -241,9 +354,9 @@ fn read_sse_frames(
             let Some(frame) = parse_sse_frame(kind, &msg) else {
                 return true;
             };
-            let failed = frame.has_error;
+            let stop = frame.has_stop;
             frames.push(frame);
-            !failed
+            !stop
         })
         .map_err(|_| "SSE 이벤트 하나가 허용 크기를 넘었습니다.".to_string())?;
     Ok(frames)
@@ -268,11 +381,19 @@ struct JsonArrayReader {
     buffer: Vec<u8>,
     read_head: usize,
     phase: ArrayScanPhase,
+    closed_bracket: bool,
+    had_trailing_garbage: bool,
     #[cfg(test)]
     examined: usize,
 }
 
 impl JsonArrayReader {
+    fn is_complete(&self) -> bool {
+        self.closed_bracket
+            && !self.had_trailing_garbage
+            && matches!(self.phase, ArrayScanPhase::BetweenElements)
+    }
+
     fn maybe_compact(&mut self) {
         if self.read_head >= 4096 {
             self.buffer.drain(..self.read_head);
@@ -297,7 +418,17 @@ impl JsonArrayReader {
         if matches!(self.phase, ArrayScanPhase::BetweenElements) {
             while idx < len {
                 let b = self.buffer[idx];
-                if b.is_ascii_whitespace() || b == b',' || b == b']' {
+                if self.closed_bracket {
+                    if b.is_ascii_whitespace() {
+                        idx += 1;
+                    } else {
+                        self.had_trailing_garbage = true;
+                        break;
+                    }
+                } else if b.is_ascii_whitespace() || b == b',' {
+                    idx += 1;
+                } else if b == b']' {
+                    self.closed_bracket = true;
                     idx += 1;
                 } else {
                     break;
@@ -388,9 +519,9 @@ impl JsonArrayReader {
                 .and_then(|val| val.as_object().map(|obj| decode_frame(kind, "", obj)));
             self.read_head += obj_len;
             if let Some(frame) = frame_opt {
-                let failed = frame.has_error;
+                let stop = frame.has_stop;
                 frames.push(frame);
-                if failed {
+                if stop {
                     break;
                 }
             }
@@ -430,6 +561,11 @@ pub struct StreamAssembler {
     has_usage: bool,
     tool_bytes: usize,
     events: u32,
+    saw_done: bool,
+    saw_message_stop: bool,
+    finish_reason: Option<String>,
+    truncated: bool,
+    refusal: Option<String>,
     failure: Option<String>,
 }
 
@@ -447,6 +583,11 @@ impl StreamAssembler {
             has_usage: false,
             tool_bytes: 0,
             events: 0,
+            saw_done: false,
+            saw_message_stop: false,
+            finish_reason: None,
+            truncated: false,
+            refusal: None,
             failure: None,
         }
     }
@@ -479,6 +620,12 @@ impl StreamAssembler {
     }
 
     pub fn feed(&mut self, chunk: &[u8]) -> Option<String> {
+        self.feed_chunk(chunk).0
+    }
+
+    /// 스트림 바이트 조각을 소비하고 `(화면에 보낼 증분 텍스트, 3상태 싱크 신호)`를 돌려준다.
+    pub fn feed_chunk(&mut self, chunk: &[u8]) -> (Option<String>, ChunkSinkAction) {
+        let mut plain_progressed = false;
         let frames = match &mut self.wire {
             Wire::Auto(pre) => {
                 pre.extend_from_slice(chunk);
@@ -495,6 +642,7 @@ impl StreamAssembler {
                         }
                         b'{' => {
                             self.wire = Wire::PlainJson(initial.len());
+                            plain_progressed = true;
                             Ok(Vec::new())
                         }
                         _ => {
@@ -512,6 +660,7 @@ impl StreamAssembler {
             Wire::JsonArray(reader) => reader.push(self.kind, chunk).map_err(str::to_string),
             Wire::PlainJson(seen) => {
                 *seen = seen.saturating_add(chunk.len());
+                plain_progressed = chunk.iter().any(|b| !b.is_ascii_whitespace());
                 if *seen > MAX_LLM_RESPONSE_BYTES {
                     Err("모델 응답 크기가 허용 상한(512 KiB)을 초과했습니다.".to_string())
                 } else {
@@ -521,9 +670,14 @@ impl StreamAssembler {
         };
         let mut added = String::new();
         let mut touched_emit = false;
+        let mut meaningful = plain_progressed;
         match frames {
             Ok(frames) => {
                 'outer: for frame in frames {
+                    if frame.is_keepalive {
+                        continue;
+                    }
+                    meaningful = true;
                     self.events += 1;
                     for atom in frame.atoms {
                         match atom {
@@ -534,6 +688,21 @@ impl StreamAssembler {
                             StreamAtom::Error(err) => {
                                 self.failure = Some(err);
                                 break 'outer;
+                            }
+                            StreamAtom::Refusal(reason) => {
+                                self.refusal = Some(reason);
+                                break 'outer;
+                            }
+                            StreamAtom::Done => {
+                                self.saw_done = true;
+                            }
+                            StreamAtom::MessageStop => {
+                                self.saw_message_stop = true;
+                            }
+                            StreamAtom::FinishReason(fr) => {
+                                self.truncated |=
+                                    matches!(fr.as_str(), "length" | "max_tokens" | "MAX_TOKENS");
+                                self.finish_reason = Some(fr);
                             }
                             StreamAtom::Thinking(t) => self.reasoning.push_str(&t),
                             StreamAtom::Text(t) => {
@@ -559,7 +728,7 @@ impl StreamAssembler {
             }
             Err(message) => self.failure = Some(message),
         }
-        if touched_emit && self.text.trim().is_empty() {
+        if touched_emit && self.text.trim().is_empty() && self.refusal.is_none() {
             if let Some((_, _, args)) = self
                 .tool_slots
                 .iter()
@@ -583,27 +752,86 @@ impl StreamAssembler {
         {
             self.failure = Some("모델 응답 크기가 허용 상한(512 KiB)을 초과했습니다.".to_string());
         }
-        (self.failure.is_none() && !added.is_empty()).then_some(added)
+        if self.failure.is_some() || self.refusal.is_some() {
+            return (None, ChunkSinkAction::Stop);
+        }
+        let action = if meaningful {
+            ChunkSinkAction::Progress
+        } else {
+            ChunkSinkAction::KeepAlive
+        };
+        ((!added.is_empty()).then_some(added), action)
     }
 
     pub fn failure(&self) -> Option<&str> {
         self.failure.as_deref()
     }
 
+    pub fn refusal(&self) -> Option<&str> {
+        self.refusal.as_deref()
+    }
+
     pub fn finish(self, raw_body: &str) -> Result<(String, String), EasyOfficeError> {
-        let (content, reasoning, _) = self.finish_with_usage(raw_body)?;
-        Ok((content, reasoning))
+        let out = self
+            .finish_outcome(raw_body)
+            .map_err(StreamFinishError::into_easyoffice_error)?;
+        Ok((out.content, out.reasoning))
     }
 
     pub fn finish_with_usage(
         self,
         raw_body: &str,
     ) -> Result<(String, String, Option<TokenUsage>), EasyOfficeError> {
-        if let Some(message) = self.failure {
-            return Err(EasyOfficeError::InvalidArgument(message));
+        let out = self
+            .finish_outcome(raw_body)
+            .map_err(StreamFinishError::into_easyoffice_error)?;
+        Ok((out.content, out.reasoning, out.usage))
+    }
+
+    pub fn finish_outcome(self, raw_body: &str) -> Result<StreamOutcome, StreamFinishError> {
+        if let Some(reason) = self.refusal {
+            return Err(StreamFinishError::Fatal(EasyOfficeError::InvalidArgument(
+                format!("안전 정책으로 모델 응답이 거부되었습니다 ({reason})."),
+            )));
         }
-        if self.events == 0 {
-            return extract_provider_completion_with_usage(self.kind, raw_body);
+        if let Some(message) = self.failure {
+            return Err(StreamFinishError::Fatal(EasyOfficeError::InvalidArgument(
+                message,
+            )));
+        }
+        match &self.wire {
+            Wire::PlainJson(_) => {
+                return extract_provider_completion_full(self.kind, raw_body)
+                    .map(StreamOutcome::from)
+                    .map_err(StreamFinishError::Fatal);
+            }
+            Wire::Auto(_) if self.events == 0 => {
+                return extract_provider_completion_full(self.kind, raw_body)
+                    .map(StreamOutcome::from)
+                    .map_err(StreamFinishError::Fatal);
+            }
+            Wire::JsonArray(reader) => {
+                if !reader.is_complete() {
+                    return Err(StreamFinishError::Interrupted(
+                        "모델 응답 JSON 배열 스트림이 완료되기 전에 중단되었습니다.".to_string(),
+                    ));
+                }
+            }
+            Wire::Sse(_) => {
+                let terminated = match self.kind {
+                    ProviderKind::Anthropic => {
+                        self.saw_message_stop || self.finish_reason.is_some()
+                    }
+                    ProviderKind::Google => self.finish_reason.is_some(),
+                    _ => self.saw_done || self.finish_reason.is_some(),
+                };
+                if !terminated {
+                    return Err(StreamFinishError::Interrupted(
+                        "모델 응답 스트림이 완료 신호 없이 중단되었습니다.".to_string(),
+                    ));
+                }
+            }
+            Wire::Auto(_) => {}
         }
         let invocations: Vec<NativeToolInvocation> = self
             .tool_slots
@@ -619,251 +847,24 @@ impl StreamAssembler {
             })
             .collect();
         if self.text.is_empty() && invocations.is_empty() {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(StreamFinishError::Fatal(EasyOfficeError::InvalidArgument(
                 "모델 응답에서 메시지 본문을 찾을 수 없습니다.".to_string(),
-            ));
+            )));
         }
-        let content = synthesize_completion_from_tools(self.text, &invocations);
-        Ok((
+        let content = synthesize_completion_from_tools(self.text, &invocations)
+            .map_err(StreamFinishError::Fatal)?;
+        Ok(StreamOutcome {
             content,
-            self.reasoning,
-            self.has_usage.then_some(self.usage),
-        ))
+            reasoning: self.reasoning,
+            usage: self.has_usage.then_some(self.usage),
+            truncated: self.truncated,
+        })
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn feed_all(kind: ProviderKind, parts: &[&str]) -> (StreamAssembler, Vec<String>) {
-        let mut asm = StreamAssembler::new(kind);
-        let shown = parts
-            .iter()
-            .filter_map(|p| asm.feed(p.as_bytes()))
-            .collect();
-        (asm, shown)
-    }
-
-    #[test]
-    fn openai_deltas_arrive_in_order_and_the_reasoning_stays_apart() {
-        let (asm, shown) = feed_all(
-            ProviderKind::OpenAi,
-            &[
-                "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"생각\"}}]}\n\n",
-                "data: {\"choices\":[{\"delta\":{\"content\":\"안\"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"녕\"}}]}\n\n",
-                "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n",
-            ],
-        );
-        assert_eq!(shown, ["안녕"]);
-        assert_eq!(
-            asm.finish("raw").unwrap(),
-            ("안녕".to_string(), "생각".to_string())
-        );
-    }
-
-    #[test]
-    fn an_event_split_across_reads_is_read_once_it_is_whole() {
-        let (asm, shown) = feed_all(
-            ProviderKind::OpenAi,
-            &[
-                "data: {\"choices\":[{\"delta\":{\"con",
-                "tent\":\"반쪽\"}}]}\n",
-                "\n",
-            ],
-        );
-        assert_eq!(shown, ["반쪽"]);
-        assert_eq!(asm.finish("").unwrap().0, "반쪽");
-    }
-
-    #[test]
-    fn anthropic_text_and_thinking_deltas() {
-        let (asm, shown) = feed_all(
-            ProviderKind::Anthropic,
-            &[
-                "event: message_start\ndata: {\"type\":\"message_start\"}\n\n",
-                "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"음\"}}\n\n",
-                "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"답\"}}\n\n",
-                "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
-            ],
-        );
-        assert_eq!(shown, ["답"]);
-        assert_eq!(
-            asm.finish("").unwrap(),
-            ("답".to_string(), "음".to_string())
-        );
-    }
-
-    #[test]
-    fn google_parts_split_thoughts_from_text() {
-        let (asm, shown) = feed_all(
-            ProviderKind::Google,
-            &[
-                "[{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"고민\",\"thought\":true},{\"text\":\"답\"}]}}]}\n",
-                ",{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"변\"}]}}]}\n]",
-            ],
-        );
-        assert_eq!(shown, ["답", "변"]);
-        assert_eq!(
-            asm.finish("").unwrap(),
-            ("답변".to_string(), "고민".to_string())
-        );
-    }
-
-    #[test]
-    fn google_compact_comma_array_without_newlines_is_parsed() {
-        let (asm, shown) = feed_all(
-            ProviderKind::Google,
-            &[
-                "[{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"첫째\"}]}}]},{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"둘째\"}]}}]}]",
-            ],
-        );
-        assert_eq!(shown, ["첫째둘째"]);
-        assert_eq!(asm.finish("").unwrap().0, "첫째둘째");
-    }
-
-    #[test]
-    fn a_google_object_split_across_reads_waits_for_its_end() {
-        let whole = "[{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"완성\"}]}}]}\n]";
-        let bytes = whole.as_bytes();
-        let cut = whole.find("완").unwrap() + 1;
-        let mut asm = StreamAssembler::new(ProviderKind::Google);
-        let mut shown = Vec::new();
-        for part in [&bytes[..cut], &bytes[cut..]] {
-            shown.extend(asm.feed(part));
-        }
-        assert_eq!(shown, ["완성"]);
-    }
-
-    fn google_part(text: &str) -> String {
-        format!("{{\"candidates\":[{{\"content\":{{\"parts\":[{{\"text\":\"{text}\"}}]}}}}]}}")
-    }
-
-    #[test]
-    fn a_google_array_split_at_a_separator_emits_each_object_once() {
-        let (a, b, c) = (google_part("가"), google_part("나"), google_part("다"));
-        let chunks = [format!("[{a}"), format!("\n,{b}"), format!("\n,{c}\n]")];
-        let mut asm = StreamAssembler::new(ProviderKind::Google);
-        let shown: Vec<String> = chunks
-            .iter()
-            .filter_map(|c| asm.feed(c.as_bytes()))
-            .collect();
-        assert_eq!(shown.concat(), "가나다", "{shown:?}");
-        assert!(asm.failure().is_none());
-        assert_eq!(asm.finish("").unwrap().0, "가나다");
-    }
-
-    #[test]
-    fn a_google_array_cut_at_every_byte_gives_the_same_text_once() {
-        let whole = format!(
-            "[{}\n,{}\n,{}\n]",
-            google_part("하나"),
-            google_part("둘"),
-            google_part("셋")
-        );
-        let mut asm = StreamAssembler::new(ProviderKind::Google);
-        let mut shown = String::new();
-        for byte in whole.as_bytes() {
-            if let Some(text) = asm.feed(std::slice::from_ref(byte)) {
-                shown.push_str(&text);
-            }
-        }
-        assert_eq!(shown, "하나둘셋");
-    }
-
-    #[test]
-    fn a_google_chunk_that_happens_to_end_in_a_bracket_is_not_cut() {
-        let whole = format!("[{}\n]", google_part("끝"));
-        let cut = whole.find("}]").unwrap() + 2;
-        let (head, tail) = whole.as_bytes().split_at(cut);
-        assert_eq!(head.last(), Some(&b']'));
-        let mut asm = StreamAssembler::new(ProviderKind::Google);
-        let mut shown = String::new();
-        for part in [head, tail] {
-            shown.extend(asm.feed(part));
-        }
-        assert_eq!(shown, "끝");
-    }
-
-    #[test]
-    fn a_google_error_object_fails_the_stream() {
-        let mut asm = StreamAssembler::new(ProviderKind::Google);
-        assert!(asm
-            .feed(b"[{\"error\":{\"message\":\"blocked\"}}\n]")
-            .is_none());
-        assert_eq!(asm.failure(), Some("blocked"));
-    }
-
-    #[test]
-    fn a_server_that_ignores_stream_is_read_as_plain_json() {
-        let (asm, shown) = feed_all(
-            ProviderKind::OpenAi,
-            &["{\"choices\":[{\"message\":{\"content\":\"한꺼번에\"}}]}"],
-        );
-        assert!(shown.is_empty());
-        let raw = "{\"choices\":[{\"message\":{\"content\":\"한꺼번에\"}}]}";
-        assert_eq!(asm.finish(raw).unwrap().0, "한꺼번에");
-    }
-
-    #[test]
-    fn an_error_event_fails_the_stream_and_stops_reading() {
-        let mut asm = StreamAssembler::new(ProviderKind::OpenAi);
-        assert!(asm.feed(b"data: {\"error\":{\"message\":\"quota\"}}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"x\"}}]}\n\n").is_none());
-        assert_eq!(asm.failure(), Some("quota"));
-        assert!(asm.finish("").is_err());
-    }
-
-    #[test]
-    fn a_stream_with_no_text_is_an_error_not_an_empty_answer() {
-        let (asm, _) = feed_all(
-            ProviderKind::OpenAi,
-            &["data: {\"choices\":[{\"delta\":{}}]}\n\ndata: [DONE]\n\n"],
-        );
-        assert!(asm.finish("").is_err());
-    }
-
-    #[test]
-    fn a_stream_over_the_response_limit_is_refused() {
-        let mut asm = StreamAssembler::new(ProviderKind::OpenAi);
-        let line = format!(
-            "data: {{\"choices\":[{{\"delta\":{{\"content\":\"{}\"}}}}]}}\n\n",
-            "가".repeat(60_000)
-        );
-        let mut refused = false;
-        for _ in 0..8 {
-            asm.feed(line.as_bytes());
-            refused |= asm.failure().is_some();
-        }
-        assert!(refused, "540 KiB of text is over the 512 KiB limit");
-    }
-
-    #[test]
-    fn one_event_over_the_event_limit_fails_the_stream() {
-        let mut asm = StreamAssembler::new(ProviderKind::OpenAi);
-        asm.feed(format!("data: {}\n\n", "a".repeat(600 * 1024)).as_bytes());
-        assert!(asm.failure().is_some());
-    }
-
-    #[test]
-    fn blank_data_lines_alone_cannot_grow_an_event_without_bound() {
-        let mut asm = StreamAssembler::new(ProviderKind::OpenAi);
-        asm.feed("data\n".repeat(600 * 1024).as_bytes());
-        assert!(asm.failure().is_some());
-    }
-
-    #[test]
-    fn feeding_one_byte_at_a_time_reads_the_same_text_as_feeding_it_whole() {
-        let body = "\u{FEFF}: comment\nid: 7\nretry: 42\ndata: {\"choices\":[{\"delta\":{\"content\":\"안녕\"}}]}\r\n\r\ndata: [DONE]\n\n";
-        let mut whole = StreamAssembler::new(ProviderKind::OpenAi);
-        whole.feed(body.as_bytes());
-        let mut bytewise = StreamAssembler::new(ProviderKind::OpenAi);
-        for byte in body.as_bytes() {
-            bytewise.feed(std::slice::from_ref(byte));
-        }
-        assert_eq!(whole.finish("").unwrap().0, "안녕");
-        assert_eq!(bytewise.finish("").unwrap().0, "안녕");
-    }
-}
+#[path = "stream_tests.rs"]
+mod tests;
 
 #[cfg(test)]
 #[path = "stream_array_tests.rs"]

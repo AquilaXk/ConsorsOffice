@@ -127,7 +127,7 @@ fn unconfigured_or_builtin_provider_fails_closed_and_legacy_diagnostics_remain_i
 
 #[test]
 fn ask_mode_and_pdf_module_strip_all_write_operations_across_providers() {
-    let llm_callback = |_http_req: &easyoffice_app::CopilotLlmRequest| -> Result<String, String> {
+    let llm_callback = |_http_req: &easyoffice_app::CopilotLlmRequest| -> Result<String, easyoffice_app::WireTransportError> {
         let mutating_payload = r##"{"reply":"분석 응답","operations":[{"kind":"sheet.write","sheet":"Sheet1","range":"D1:D2","cells":[{"coord":"D1","raw":"비율"},{"coord":"D2","raw":"=C2/B2"}]},{"kind":"doc.append","blocks":[{"tag":"p","text":"추가"}]}],"locations":[{"module":"SHEET","label":"D1:D2","sheet":"Sheet1","range":"D1:D2"}]}"##;
         Ok(StrictJsonValue::Object(vec![(
             "choices".to_string(),
@@ -431,7 +431,7 @@ fn llm_chunked_plaintext_fallback_invalid_op_filter_and_shell_writer_hook() {
         Some(false)
     );
 
-    let llm_callback = |http_req: &easyoffice_app::CopilotLlmRequest| -> Result<String, String> {
+    let llm_callback = |http_req: &easyoffice_app::CopilotLlmRequest| -> Result<String, easyoffice_app::WireTransportError> {
         assert!(http_req.is_https);
         assert_eq!(http_req.host, "93.184.216.34");
         let assistant_payload = r##"{"reply":"검증 테스트","operations":[{"kind":"sheet.write","sheet":"Sheet1","range":"../../bad","cells":[{"coord":"A1","raw":"x"}]},{"kind":"sheet.format","sheet":"Sheet1","range":"A1:B2","fill":"red","color":"#112233","bold":true}],"locations":[]}"##;

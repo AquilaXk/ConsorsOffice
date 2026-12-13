@@ -15,6 +15,7 @@ pub mod operations;
 pub mod operations_ext;
 pub mod pii;
 pub mod prompt;
+pub mod provider_models;
 pub mod providers;
 pub mod schema;
 pub mod sse;
@@ -25,12 +26,14 @@ pub mod types;
 pub mod usage;
 pub mod window;
 pub mod wire;
+pub mod wire_error;
 
 pub use op_serialize::serialize_run_response;
 pub use types::{
     ChunkSink, CopilotEventSink, CopilotHost, CopilotLlmClient, CopilotLlmRequest,
     CopilotStreamClient, CopilotStreamEvent, HttpMethod,
 };
+pub use wire_error::{ChunkSinkAction, WireTransportError};
 
 use providers::{chat_endpoint_target, models_endpoint_target};
 use types::{parse_provider_config, parse_run_request};

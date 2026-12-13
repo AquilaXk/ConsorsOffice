@@ -29,7 +29,7 @@ fn live_model_discovery_filters_non_chat_models_and_rejects_hardcoded_or_off_eff
     }
 
     let openai_models_cb =
-        |http_req: &easyoffice_app::CopilotLlmRequest| -> Result<String, String> {
+        |http_req: &easyoffice_app::CopilotLlmRequest| -> Result<String, easyoffice_app::WireTransportError> {
             assert_eq!(http_req.method, HttpMethod::Get);
             assert_eq!(http_req.path, "/v1/models");
             Ok(r#"{
@@ -95,7 +95,7 @@ fn live_model_discovery_filters_non_chat_models_and_rejects_hardcoded_or_off_eff
 #[test]
 fn anthropic_native_messages_protocol_headers_thinking_and_response() {
     let seen = RefCell::new(None);
-    let llm_cb = |http_req: &easyoffice_app::CopilotLlmRequest| -> Result<String, String> {
+    let llm_cb = |http_req: &easyoffice_app::CopilotLlmRequest| -> Result<String, easyoffice_app::WireTransportError> {
         *seen.borrow_mut() = Some(http_req.clone());
         Ok(r#"{
           "id": "msg_01",
@@ -196,7 +196,7 @@ fn anthropic_native_messages_protocol_headers_thinking_and_response() {
 #[test]
 fn google_native_generate_content_protocol_header_only_and_traversal_guard() {
     let seen = RefCell::new(None);
-    let llm_cb = |http_req: &easyoffice_app::CopilotLlmRequest| -> Result<String, String> {
+    let llm_cb = |http_req: &easyoffice_app::CopilotLlmRequest| -> Result<String, easyoffice_app::WireTransportError> {
         *seen.borrow_mut() = Some(http_req.clone());
         Ok(r#"{
           "candidates": [{
@@ -290,7 +290,7 @@ fn google_native_generate_content_protocol_header_only_and_traversal_guard() {
 fn deepseek_reasoning_and_live_model_discovery_across_formats() {
     // 1. DeepSeek reasoning_effort + reasoning_content extraction
     let seen_ds = RefCell::new(None);
-    let ds_cb = |http_req: &easyoffice_app::CopilotLlmRequest| -> Result<String, String> {
+    let ds_cb = |http_req: &easyoffice_app::CopilotLlmRequest| -> Result<String, easyoffice_app::WireTransportError> {
         *seen_ds.borrow_mut() = Some(http_req.clone());
         Ok(r#"{
           "choices": [{
@@ -335,7 +335,7 @@ fn deepseek_reasoning_and_live_model_discovery_across_formats() {
     assert!(ds_raw.contains("수식을 계산했습니다."));
 
     // 2. Live Google /v1beta/models discovery (filters out embedContent-only models & strips models/)
-    let g_models_cb = |http_req: &easyoffice_app::CopilotLlmRequest| -> Result<String, String> {
+    let g_models_cb = |http_req: &easyoffice_app::CopilotLlmRequest| -> Result<String, easyoffice_app::WireTransportError> {
         assert_eq!(http_req.method, HttpMethod::Get);
         assert_eq!(http_req.path, "/v1beta/models");
         Ok(r#"{

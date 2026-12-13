@@ -285,6 +285,8 @@ pub struct CopilotRunResponse {
     pub locations: Vec<CopilotLocation>,
     pub tool_calls: Vec<CopilotToolCall>,
     pub usage: Option<super::usage::TokenUsage>,
+    /// 출력 토큰 상한(`length`/`max_tokens`/`MAX_TOKENS`)으로 응답이 절단되었는지 여부.
+    pub truncated: bool,
 }
 
 pub fn write_str_array(out: &mut String, items: &[String]) {

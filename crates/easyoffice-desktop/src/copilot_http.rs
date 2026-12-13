@@ -9,14 +9,15 @@
 //! rather than a short `SO_RCVTIMEO` so OS TLS record framing is never interrupted mid-record.
 //! `copilot_cancel` shuts down the attached socket to unblock handshake, write, and read promptly.
 
-use easyoffice_app::copilot::cancel::{CancelHandle, CANCELLED_MESSAGE};
+use easyoffice_app::copilot::cancel::CancelHandle;
 use easyoffice_app::copilot::llm_client::{send_local_http_streaming, validate_wire_headers};
 use easyoffice_app::copilot::ssrf::is_public_ip;
 use easyoffice_app::copilot::types::{ChunkSink, MAX_LLM_REQUEST_BYTES};
 use easyoffice_app::copilot::wire::{
     exchange_http_over_stream_with_config, StreamIoConfig, WireStream,
 };
-use easyoffice_app::{CopilotLlmRequest, CopilotStreamEvent};
+use easyoffice_app::{CopilotLlmRequest, CopilotStreamEvent, WireTransportError};
+use easyoffice_formats::EasyOfficeError;
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
 use std::time::Duration;
@@ -69,25 +70,33 @@ fn is_safe_wire_token(text: &str) -> bool {
     !text.is_empty() && text.bytes().all(|b| (0x21..=0x7E).contains(&b))
 }
 
-fn validate_request_guards(req: &CopilotLlmRequest) -> Result<Vec<SocketAddr>, String> {
+fn validate_request_guards(req: &CopilotLlmRequest) -> Result<Vec<SocketAddr>, WireTransportError> {
     if req.body_json.len() > MAX_LLM_REQUEST_BYTES {
-        return Err("모델 요청 본문이 허용 상한(512 KiB)을 초과했습니다.".to_string());
+        return Err(WireTransportError::BudgetExceeded(
+            "모델 요청 본문이 허용 상한(512 KiB)을 초과했습니다.".to_string(),
+        ));
     }
-    validate_wire_headers(&req.headers).map_err(|err| err.to_string())?;
+    validate_wire_headers(&req.headers).map_err(|err| match err {
+        EasyOfficeError::SecurityViolation(msg) => WireTransportError::Security(msg),
+        EasyOfficeError::ResourceBudgetExceeded(msg) => WireTransportError::BudgetExceeded(msg),
+        other => WireTransportError::Protocol(other.to_string()),
+    })?;
     if !is_safe_wire_token(&req.host)
         || !is_safe_wire_token(&req.path)
         || !req.path.starts_with('/')
     {
-        return Err("보안 정책상 허용되지 않는 모델 엔드포인트 URL입니다.".to_string());
+        return Err(WireTransportError::Security(
+            "보안 정책상 허용되지 않는 모델 엔드포인트 URL입니다.".to_string(),
+        ));
     }
 
-    let parsed = tauri::Url::parse(&req.url)
-        .map_err(|_| "모델 엔드포인트 URL을 해석할 수 없습니다.".to_string())?;
+    let parsed = tauri::Url::parse(&req.url).map_err(|_| {
+        WireTransportError::Protocol("모델 엔드포인트 URL을 해석할 수 없습니다.".to_string())
+    })?;
     let expected_scheme = if req.is_https { "https" } else { "http" };
-    let parsed_host = parsed
-        .host_str()
-        .map(strip_ipv6_brackets)
-        .ok_or_else(|| "모델 엔드포인트 URL을 해석할 수 없습니다.".to_string())?;
+    let parsed_host = parsed.host_str().map(strip_ipv6_brackets).ok_or_else(|| {
+        WireTransportError::Protocol("모델 엔드포인트 URL을 해석할 수 없습니다.".to_string())
+    })?;
     let req_host = strip_ipv6_brackets(&req.host);
     if parsed.scheme() != expected_scheme
         || !parsed.username().is_empty()
@@ -98,25 +107,33 @@ fn validate_request_guards(req: &CopilotLlmRequest) -> Result<Vec<SocketAddr>, S
         || parsed.port_or_known_default() != Some(req.port)
         || parsed.path() != req.path
     {
-        return Err("보안 정책상 허용되지 않는 모델 엔드포인트 URL입니다.".to_string());
+        return Err(WireTransportError::Security(
+            "보안 정책상 허용되지 않는 모델 엔드포인트 URL입니다.".to_string(),
+        ));
     }
 
     if req.resolved_addrs.is_empty() {
-        return Err("확인된 모델 엔드포인트 IP 주소가 없습니다.".to_string());
+        return Err(WireTransportError::Protocol(
+            "확인된 모델 엔드포인트 IP 주소가 없습니다.".to_string(),
+        ));
     }
 
     for addr in &req.resolved_addrs {
         if addr.port() != req.port {
-            return Err("보안 정책상 허용되지 않는 모델 엔드포인트 URL입니다.".to_string());
+            return Err(WireTransportError::Security(
+                "보안 정책상 허용되지 않는 모델 엔드포인트 URL입니다.".to_string(),
+            ));
         }
         if req.is_https {
             if !is_public_ip(addr.ip()) {
-                return Err(
+                return Err(WireTransportError::Security(
                     "사설·루프백 또는 내부 네트워크 모델 엔드포인트는 차단되었습니다.".to_string(),
-                );
+                ));
             }
         } else if !is_exact_loopback(addr.ip()) {
-            return Err("로컬 HTTP 엔드포인트는 127.0.0.1 또는 [::1]만 허용됩니다.".to_string());
+            return Err(WireTransportError::Security(
+                "로컬 HTTP 엔드포인트는 127.0.0.1 또는 [::1]만 허용됩니다.".to_string(),
+            ));
         }
     }
 
@@ -129,17 +146,21 @@ fn connect_tls_cancellable(
     dns_name: &str,
     tcp: TcpStream,
     cancel: &CancelHandle,
-) -> Result<native_tls::TlsStream<TcpStream>, String> {
+) -> Result<native_tls::TlsStream<TcpStream>, WireTransportError> {
     let sni_host = strip_ipv6_brackets(dns_name);
     cancel.attach(&tcp);
-    cancel.check()?;
+    if cancel.is_cancelled() {
+        return Err(WireTransportError::Cancelled);
+    }
     let _ = tcp.set_read_timeout(Some(CONNECT_TIMEOUT));
     let _ = tcp.set_write_timeout(Some(CONNECT_TIMEOUT));
     tls.connect(sni_host, tcp).map_err(|_| {
         if cancel.is_cancelled() {
-            CANCELLED_MESSAGE.to_string()
+            WireTransportError::Cancelled
         } else {
-            "모델 엔드포인트 요청에 실패했습니다 (TLS 연결에 실패했습니다).".to_string()
+            WireTransportError::Tls(
+                "모델 엔드포인트 요청에 실패했습니다 (TLS 연결에 실패했습니다).".to_string(),
+            )
         }
     })
 }
@@ -175,44 +196,61 @@ impl WireStream for TlsWire {
 fn connect_pinned_tcp(
     pinned_addrs: &[SocketAddr],
     cancel: &CancelHandle,
-) -> Result<TcpStream, String> {
-    let mut last_err = None;
+) -> Result<TcpStream, WireTransportError> {
+    let mut last_err: Option<std::io::Error> = None;
     for addr in pinned_addrs {
-        cancel.check()?;
+        if cancel.is_cancelled() {
+            return Err(WireTransportError::Cancelled);
+        }
         match TcpStream::connect_timeout(addr, CONNECT_TIMEOUT) {
             Ok(stream) => return Ok(stream),
             Err(err) => last_err = Some(err),
         }
     }
-    let _ = last_err;
     if cancel.is_cancelled() {
-        Err(CANCELLED_MESSAGE.to_string())
-    } else {
-        Err("모델 엔드포인트 요청에 실패했습니다 (서버에 연결할 수 없습니다).".to_string())
+        return Err(WireTransportError::Cancelled);
+    }
+    let message = "모델 엔드포인트 요청에 실패했습니다 (서버에 연결할 수 없습니다).".to_string();
+    match last_err.map(|e| e.kind()) {
+        Some(std::io::ErrorKind::ConnectionRefused) => {
+            Err(WireTransportError::ConnectionRefused { message })
+        }
+        Some(std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock) => {
+            Err(WireTransportError::Timeout {
+                message,
+                is_total_deadline: false,
+            })
+        }
+        _ => Err(WireTransportError::Network { message }),
     }
 }
 
 /// Executes a validated chat-completion request: loopback HTTP over the engine's socket client,
 /// HTTPS over pinned TCP + OS `native-tls` + the same clean-room HTTP/1.1 wire exchange.
-pub fn complete(req: &CopilotLlmRequest) -> Result<String, String> {
+pub fn complete(req: &CopilotLlmRequest) -> Result<String, WireTransportError> {
     run(req, None)
 }
 
 /// Same as [`complete`] for a streamed answer: the body goes to `sink` as it arrives (only for a 2xx
 /// response), the whole body is still returned at the end, and the 512 KiB ceiling, the pinned address,
-/// the zero redirects and the cancel handle apply as before. A sink that returns `false` stops the read.
+/// the zero redirects and the cancel handle apply as before. A sink that returns `ChunkSinkAction::Stop` stops the read.
 pub fn complete_stream(
     req: &CopilotLlmRequest,
     sink: &mut ChunkSink<'_>,
-) -> Result<String, String> {
+) -> Result<String, WireTransportError> {
     run(req, Some(sink))
 }
 
-fn run(req: &CopilotLlmRequest, sink: Option<&mut ChunkSink<'_>>) -> Result<String, String> {
+fn run(
+    req: &CopilotLlmRequest,
+    sink: Option<&mut ChunkSink<'_>>,
+) -> Result<String, WireTransportError> {
     let pinned_addrs = validate_request_guards(req)?;
-    req.cancel.check()?;
+    if req.cancel.is_cancelled() {
+        return Err(WireTransportError::Cancelled);
+    }
     if !req.is_https {
-        return send_local_http_streaming(req, sink).map_err(|err| err.to_string());
+        return send_local_http_streaming(req, sink);
     }
     complete_https(req, &pinned_addrs, sink)
 }
@@ -221,9 +259,10 @@ fn complete_https(
     req: &CopilotLlmRequest,
     pinned_addrs: &[SocketAddr],
     sink: Option<&mut ChunkSink<'_>>,
-) -> Result<String, String> {
-    let tls = native_tls::TlsConnector::new()
-        .map_err(|_| "OS TLS 커넥터를 초기화하지 못했습니다.".to_string())?;
+) -> Result<String, WireTransportError> {
+    let tls = native_tls::TlsConnector::new().map_err(|_| {
+        WireTransportError::Tls("OS TLS 커넥터를 초기화하지 못했습니다.".to_string())
+    })?;
     let tcp = connect_pinned_tcp(pinned_addrs, &req.cancel)?;
     let tls_host = strip_ipv6_brackets(&req.host);
     let tls_stream = connect_tls_cancellable(&tls, tls_host, tcp, &req.cancel)?;
@@ -247,7 +286,6 @@ fn complete_https(
 
     let mut wire_stream = TlsWire(tls_stream);
     exchange_http_over_stream_with_config(&mut wire_stream, req, cfg, sink)
-        .map_err(|err| err.to_string())
 }
 
 #[cfg(test)]
@@ -255,6 +293,7 @@ mod tests {
     use super::*;
     use easyoffice_app::copilot::types::{HttpMethod, MAX_LLM_RESPONSE_BYTES};
     use easyoffice_app::copilot::wire::{exchange_http_over_stream, STREAM_STOPPED_MESSAGE};
+    use easyoffice_app::ChunkSinkAction;
     use std::net::TcpListener;
     use std::thread;
 
@@ -329,7 +368,10 @@ mod tests {
             let verdict = validate_request_guards(&req);
             assert_eq!(verdict.is_ok(), accepted, "{ip}: {verdict:?}");
             if !accepted {
-                assert!(verdict.unwrap_err().contains("127.0.0.1 또는 [::1]만"));
+                assert!(verdict
+                    .unwrap_err()
+                    .to_string()
+                    .contains("127.0.0.1 또는 [::1]만"));
             }
         }
     }
@@ -356,7 +398,7 @@ mod tests {
             "HTTP/1.1 302 Found\r\nLocation: https://example.com\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
                 .to_string(),
         );
-        let r_err = complete(&base_local_req(r_port)).unwrap_err();
+        let r_err = complete(&base_local_req(r_port)).unwrap_err().to_string();
         let _ = r_handle.join();
         assert!(r_err.contains("리다이렉트"), "{r_err}");
 
@@ -365,7 +407,7 @@ mod tests {
             "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"
                 .to_string(),
         );
-        let g_err = complete(&base_local_req(g_port)).unwrap_err();
+        let g_err = complete(&base_local_req(g_port)).unwrap_err().to_string();
         let _ = g_handle.join();
         assert!(g_err.contains("인코딩"), "{g_err}");
 
@@ -377,7 +419,7 @@ mod tests {
             big
         );
         let (b_port, b_handle) = spawn_once(big_resp);
-        let b_err = complete(&base_local_req(b_port)).unwrap_err();
+        let b_err = complete(&base_local_req(b_port)).unwrap_err().to_string();
         let _ = b_handle.join();
         assert!(b_err.contains("512 KiB"), "{b_err}");
 
@@ -396,7 +438,7 @@ mod tests {
             "x-api-key".to_string(),
             "sk-secret-\u{200B}leak".to_string(),
         )];
-        let k_err = complete(&bad_key).unwrap_err();
+        let k_err = complete(&bad_key).unwrap_err().to_string();
         assert!(!k_err.contains("sk-secret"), "{k_err}");
 
         // GET /v1/models roundtrip with Anthropic headers
@@ -457,14 +499,16 @@ mod tests {
         let started = std::time::Instant::now();
         cancel.cancel();
         let err = worker.join().unwrap().unwrap_err();
-        assert!(err.contains("취소"), "{err}");
+        assert_eq!(err, WireTransportError::Cancelled);
+        assert!(err.to_string().contains("취소"), "{err}");
         assert!(started.elapsed() < Duration::from_secs(5));
         server.join().unwrap();
 
         let done = base_local_req(1);
         done.cancel.cancel();
-        assert!(
-            complete(&done).unwrap_err().contains("취소"),
+        assert_eq!(
+            complete(&done).unwrap_err(),
+            WireTransportError::Cancelled,
             "a cancelled request never connects"
         );
     }
@@ -489,7 +533,8 @@ mod tests {
             .recv_timeout(Duration::from_secs(5))
             .unwrap()
             .expect("cancelled handshake must fail");
-        assert!(err.contains("취소"), "{err}");
+        assert_eq!(err, WireTransportError::Cancelled);
+        assert!(err.to_string().contains("취소"), "{err}");
         worker.join().unwrap();
         server.join().unwrap();
     }
@@ -507,7 +552,7 @@ mod tests {
         let mut pieces = Vec::new();
         let mut sink = |chunk: &[u8]| {
             pieces.push(chunk.to_vec());
-            true
+            ChunkSinkAction::Progress
         };
         let out = complete_stream(&req, &mut sink).unwrap();
         let captured = handle.join().unwrap();
@@ -528,9 +573,10 @@ mod tests {
         let (port, handle) = spawn_once(resp);
         let mut req = base_local_req(port);
         req.stream = true;
-        let err = complete_stream(&req, &mut |_| false).unwrap_err();
+        let err = complete_stream(&req, &mut |_| ChunkSinkAction::Stop).unwrap_err();
         let _ = handle.join();
-        assert!(err.contains("멈췄습니다"), "{err}");
+        assert_eq!(err, WireTransportError::StreamStopped);
+        assert!(err.to_string().contains("멈췄습니다"), "{err}");
     }
 
     struct MemoryStream<R>(R);
@@ -592,7 +638,7 @@ mod tests {
         let mut seen = 0usize;
         let mut sink = |chunk: &[u8]| {
             seen += chunk.len();
-            true
+            ChunkSinkAction::Progress
         };
         let err = exchange_http_over_stream(&mut stream, &req, None, Some(&mut sink)).unwrap_err();
         assert!(err.to_string().contains("512 KiB"), "{err}");
@@ -604,17 +650,15 @@ mod tests {
         let mut ok_stream = MemoryStream(std::io::Cursor::new(
             b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nabc".to_vec(),
         ));
-        let stopped =
-            exchange_http_over_stream(&mut ok_stream, &req, None, Some(&mut |_: &[u8]| false))
-                .unwrap_err();
-        assert!(
-            matches!(
-                stopped,
-                easyoffice_formats::EasyOfficeError::InvalidArgument(ref msg)
-                    if msg == STREAM_STOPPED_MESSAGE
-            ),
-            "{stopped}"
-        );
+        let stopped = exchange_http_over_stream(
+            &mut ok_stream,
+            &req,
+            None,
+            Some(&mut |_: &[u8]| ChunkSinkAction::Stop),
+        )
+        .unwrap_err();
+        assert_eq!(stopped, WireTransportError::StreamStopped);
+        assert_eq!(stopped.to_string(), STREAM_STOPPED_MESSAGE);
     }
 
     #[test]
@@ -628,6 +672,7 @@ mod tests {
         let expired = StreamIoConfig {
             user_agent: None,
             idle_limit: Duration::from_secs(60),
+            stall_limit: Duration::from_secs(240),
             total_limit: Duration::ZERO,
             retry_on_timeout: false,
         };
@@ -635,7 +680,7 @@ mod tests {
             &mut stream,
             &req,
             expired,
-            Some(&mut |_: &[u8]| true),
+            Some(&mut |_: &[u8]| ChunkSinkAction::Progress),
         )
         .unwrap_err();
         assert!(err.to_string().contains("허용 시간"), "{err}");
@@ -646,6 +691,7 @@ mod tests {
         let generous = StreamIoConfig {
             user_agent: None,
             idle_limit: Duration::from_secs(60),
+            stall_limit: Duration::from_secs(240),
             total_limit: Duration::from_secs(60),
             retry_on_timeout: false,
         };
@@ -678,7 +724,7 @@ mod tests {
             "Authorization".to_string(),
             format!("Bearer secret-{}", "a".repeat(20_000)),
         )];
-        let err = validate_request_guards(&req).unwrap_err();
+        let err = validate_request_guards(&req).unwrap_err().to_string();
         assert!(err.contains("허용 상한"), "{err}");
         assert!(!err.contains("secret-"), "{err}");
     }

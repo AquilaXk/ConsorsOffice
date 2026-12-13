@@ -4,7 +4,8 @@
 //! 클라우드 전송 전 로컬 개인정보 치환·복원(조각 경계 스트리밍 포함).
 
 use easyoffice_app::{
-    ChunkSink, CopilotLlmRequest, CopilotStreamEvent, EasyOfficeIpcRouter, ShellWriters,
+    ChunkSink, ChunkSinkAction, CopilotLlmRequest, CopilotStreamEvent, EasyOfficeIpcRouter,
+    ShellWriters, WireTransportError,
 };
 use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
 use std::sync::Mutex;
@@ -29,7 +30,7 @@ fn dispatch_raw_llm(
 ) -> (Result<String, EasyOfficeError>, Vec<CopilotLlmRequest>) {
     let seen_reqs = Mutex::new(Vec::new());
     let resp = raw_llm_response.to_string();
-    let callback = |req: &CopilotLlmRequest| -> Result<String, String> {
+    let callback = |req: &CopilotLlmRequest| -> Result<String, WireTransportError> {
         seen_reqs.lock().unwrap().push(req.clone());
         Ok(resp.clone())
     };
@@ -58,17 +59,18 @@ fn dispatch_stream_chunks(
     let seen_pieces = Mutex::new(Vec::new());
     let owned_chunks: Vec<String> = chunks.iter().map(|s| (*s).to_string()).collect();
 
-    let stream_cb = |req: &CopilotLlmRequest, sink: &mut ChunkSink<'_>| -> Result<String, String> {
-        seen_reqs.lock().unwrap().push(req.clone());
-        let mut full = String::new();
-        for c in &owned_chunks {
-            full.push_str(c);
-            if !sink(c.as_bytes()) {
-                return Err("중단됨".to_string());
+    let stream_cb =
+        |req: &CopilotLlmRequest, sink: &mut ChunkSink<'_>| -> Result<String, WireTransportError> {
+            seen_reqs.lock().unwrap().push(req.clone());
+            let mut full = String::new();
+            for c in &owned_chunks {
+                full.push_str(c);
+                if sink(c.as_bytes()) == ChunkSinkAction::Stop {
+                    return Err(WireTransportError::StreamStopped);
+                }
             }
-        }
-        Ok(full)
-    };
+            Ok(full)
+        };
     let event_cb = |ev: &CopilotStreamEvent<'_>| {
         seen_pieces.lock().unwrap().push(ev.text.to_string());
     };
@@ -640,7 +642,7 @@ fn cloud_pii_redaction_masks_outbound_payload_and_restores_chunk_split_stream_wh
 fn google_sse_streaming_and_parameters_json_schema_work_alongside_array_fallback() {
     let sse_chunks = [
         "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"{\\\"reply\\\":\\\"SSE 첫 조각, \"}]}}]}\n\n",
-        "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"SSE 둘째 조각\\\",\\\"operations\\\":[{\\\"op\\\":\\\"doc.append\\\",\\\"text\\\":\\\"추가 문단\\\"}]}\"}]}}]}\n\n",
+        "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"SSE 둘째 조각\\\",\\\"operations\\\":[{\\\"op\\\":\\\"doc.append\\\",\\\"text\\\":\\\"추가 문단\\\"}]}\"}]},\"finishReason\":\"STOP\"}]}\n\n",
     ];
     let stream_req = r#"{"action":"copilot_run","mode":"edit","module":"DOC","prompt":"추가","stream":true,"requestId":"g-sse-1","provider":{"kind":"google","baseUrl":"https://93.184.216.34/v1beta","model":"gemini-3-flash","apiKey":"AIza-test"}}"#;
     let (res, reqs, pieces) = dispatch_stream_chunks(stream_req, &sse_chunks);

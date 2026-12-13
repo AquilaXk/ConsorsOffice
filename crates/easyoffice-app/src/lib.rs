@@ -117,8 +117,8 @@ pub use benchmark::*;
 pub use convert_hwp::{RichHwpWriter, RichThumbnailRenderer, ShellWriters};
 pub use convert_structured::RichPdfRenderer;
 pub use copilot::{
-    ChunkSink, CopilotEventSink, CopilotHost, CopilotLlmClient, CopilotLlmRequest,
-    CopilotStreamClient, CopilotStreamEvent,
+    ChunkSink, ChunkSinkAction, CopilotEventSink, CopilotHost, CopilotLlmClient, CopilotLlmRequest,
+    CopilotStreamClient, CopilotStreamEvent, WireTransportError,
 };
 pub use ffi::*;
 pub use http_server::{

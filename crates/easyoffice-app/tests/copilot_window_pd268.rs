@@ -23,7 +23,7 @@ fn completion_json(content: &str) -> String {
 fn run(payload: &str) -> (Result<String, EasyOfficeError>, Vec<String>) {
     let bodies = Mutex::new(Vec::new());
     let reply = completion_json(r#"{"reply":"x"}"#);
-    let callback = |req: &easyoffice_app::CopilotLlmRequest| -> Result<String, String> {
+    let callback = |req: &easyoffice_app::CopilotLlmRequest| -> Result<String, easyoffice_app::WireTransportError> {
         bodies.lock().unwrap().push(req.body_json.clone());
         Ok(reply.clone())
     };

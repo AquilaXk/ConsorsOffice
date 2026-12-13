@@ -1,6 +1,6 @@
 //! SLIDE 읽기 도구 `read_slides(start, count)`(PD-390): 상시 노출(캐시 접두 유지), 응답의 도구 호출 변환, 악의적 입력 Fail-Closed.
 
-use easyoffice_app::{CopilotLlmRequest, EasyOfficeIpcRouter, ShellWriters};
+use easyoffice_app::{CopilotLlmRequest, EasyOfficeIpcRouter, ShellWriters, WireTransportError};
 use easyoffice_formats::StrictJsonValue;
 use std::sync::Mutex;
 
@@ -12,7 +12,7 @@ const PLAIN_REPLY: &str =
 fn dispatch(payload: &str, llm_response: &str) -> (String, Vec<CopilotLlmRequest>) {
     let seen = Mutex::new(Vec::new());
     let response = llm_response.to_string();
-    let callback = |req: &CopilotLlmRequest| -> Result<String, String> {
+    let callback = |req: &CopilotLlmRequest| -> Result<String, WireTransportError> {
         seen.lock().unwrap().push(req.clone());
         Ok(response.clone())
     };

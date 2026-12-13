@@ -1,0 +1,349 @@
+use super::*;
+
+fn feed_all(kind: ProviderKind, parts: &[&str]) -> (StreamAssembler, Vec<String>) {
+    let mut asm = StreamAssembler::new(kind);
+    let shown = parts
+        .iter()
+        .filter_map(|p| asm.feed(p.as_bytes()))
+        .collect();
+    (asm, shown)
+}
+
+#[test]
+fn openai_deltas_arrive_in_order_and_the_reasoning_stays_apart() {
+    let (asm, shown) = feed_all(
+        ProviderKind::OpenAi,
+        &[
+            "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"생각\"}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{\"content\":\"안\"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"녕\"}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n",
+        ],
+    );
+    assert_eq!(shown, ["안녕"]);
+    assert_eq!(
+        asm.finish("raw").unwrap(),
+        ("안녕".to_string(), "생각".to_string())
+    );
+}
+
+#[test]
+fn an_event_split_across_reads_is_read_once_it_is_whole() {
+    let (asm, shown) = feed_all(
+        ProviderKind::OpenAi,
+        &[
+            "data: {\"choices\":[{\"delta\":{\"con",
+            "tent\":\"반쪽\"}}]}\n",
+            "\ndata: [DONE]\n\n",
+        ],
+    );
+    assert_eq!(shown, ["반쪽"]);
+    assert_eq!(asm.finish("").unwrap().0, "반쪽");
+}
+
+#[test]
+fn anthropic_text_and_thinking_deltas() {
+    let (asm, shown) = feed_all(
+        ProviderKind::Anthropic,
+        &[
+            "event: message_start\ndata: {\"type\":\"message_start\"}\n\n",
+            "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"음\"}}\n\n",
+            "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"답\"}}\n\n",
+            "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+        ],
+    );
+    assert_eq!(shown, ["답"]);
+    assert_eq!(
+        asm.finish("").unwrap(),
+        ("답".to_string(), "음".to_string())
+    );
+}
+
+#[test]
+fn google_parts_split_thoughts_from_text() {
+    let (asm, shown) = feed_all(
+        ProviderKind::Google,
+        &[
+            "[{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"고민\",\"thought\":true},{\"text\":\"답\"}]}}]}\n",
+            ",{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"변\"}]}}]}\n]",
+        ],
+    );
+    assert_eq!(shown, ["답", "변"]);
+    assert_eq!(
+        asm.finish("").unwrap(),
+        ("답변".to_string(), "고민".to_string())
+    );
+}
+
+#[test]
+fn google_compact_comma_array_without_newlines_is_parsed() {
+    let (asm, shown) = feed_all(
+        ProviderKind::Google,
+        &[
+            "[{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"첫째\"}]}}]},{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"둘째\"}]}}]}]",
+        ],
+    );
+    assert_eq!(shown, ["첫째둘째"]);
+    assert_eq!(asm.finish("").unwrap().0, "첫째둘째");
+}
+
+#[test]
+fn a_google_object_split_across_reads_waits_for_its_end() {
+    let whole = "[{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"완성\"}]}}]}\n]";
+    let bytes = whole.as_bytes();
+    let cut = whole.find("완").unwrap() + 1;
+    let mut asm = StreamAssembler::new(ProviderKind::Google);
+    let mut shown = Vec::new();
+    for part in [&bytes[..cut], &bytes[cut..]] {
+        shown.extend(asm.feed(part));
+    }
+    assert_eq!(shown, ["완성"]);
+}
+
+fn google_part(text: &str) -> String {
+    format!("{{\"candidates\":[{{\"content\":{{\"parts\":[{{\"text\":\"{text}\"}}]}}}}]}}")
+}
+
+#[test]
+fn a_google_array_split_at_a_separator_emits_each_object_once() {
+    let (a, b, c) = (google_part("가"), google_part("나"), google_part("다"));
+    let chunks = [format!("[{a}"), format!("\n,{b}"), format!("\n,{c}\n]")];
+    let mut asm = StreamAssembler::new(ProviderKind::Google);
+    let shown: Vec<String> = chunks
+        .iter()
+        .filter_map(|c| asm.feed(c.as_bytes()))
+        .collect();
+    assert_eq!(shown.concat(), "가나다", "{shown:?}");
+    assert!(asm.failure().is_none());
+    assert_eq!(asm.finish("").unwrap().0, "가나다");
+}
+
+#[test]
+fn a_google_array_cut_at_every_byte_gives_the_same_text_once() {
+    let whole = format!(
+        "[{}\n,{}\n,{}\n]",
+        google_part("하나"),
+        google_part("둘"),
+        google_part("셋")
+    );
+    let mut asm = StreamAssembler::new(ProviderKind::Google);
+    let mut shown = String::new();
+    for byte in whole.as_bytes() {
+        if let Some(text) = asm.feed(std::slice::from_ref(byte)) {
+            shown.push_str(&text);
+        }
+    }
+    assert_eq!(shown, "하나둘셋");
+}
+
+#[test]
+fn a_google_chunk_that_happens_to_end_in_a_bracket_is_not_cut() {
+    let whole = format!("[{}\n]", google_part("끝"));
+    let cut = whole.find("}]").unwrap() + 2;
+    let (head, tail) = whole.as_bytes().split_at(cut);
+    assert_eq!(head.last(), Some(&b']'));
+    let mut asm = StreamAssembler::new(ProviderKind::Google);
+    let mut shown = String::new();
+    for part in [head, tail] {
+        shown.extend(asm.feed(part));
+    }
+    assert_eq!(shown, "끝");
+}
+
+#[test]
+fn a_google_error_object_fails_the_stream() {
+    let mut asm = StreamAssembler::new(ProviderKind::Google);
+    assert!(asm
+        .feed(b"[{\"error\":{\"message\":\"blocked\"}}\n]")
+        .is_none());
+    assert_eq!(asm.failure(), Some("blocked"));
+}
+
+#[test]
+fn a_server_that_ignores_stream_is_read_as_plain_json() {
+    let (asm, shown) = feed_all(
+        ProviderKind::OpenAi,
+        &["{\"choices\":[{\"message\":{\"content\":\"한꺼번에\"}}]}"],
+    );
+    assert!(shown.is_empty());
+    let raw = "{\"choices\":[{\"message\":{\"content\":\"한꺼번에\"}}]}";
+    assert_eq!(asm.finish(raw).unwrap().0, "한꺼번에");
+}
+
+#[test]
+fn an_error_event_fails_the_stream_and_stops_reading() {
+    let mut asm = StreamAssembler::new(ProviderKind::OpenAi);
+    assert!(asm.feed(b"data: {\"error\":{\"message\":\"quota\"}}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"x\"}}]}\n\n").is_none());
+    assert_eq!(asm.failure(), Some("quota"));
+    assert!(asm.finish("").is_err());
+}
+
+#[test]
+fn a_stream_with_no_text_is_an_error_not_an_empty_answer() {
+    let (asm, _) = feed_all(
+        ProviderKind::OpenAi,
+        &["data: {\"choices\":[{\"delta\":{}}]}\n\ndata: [DONE]\n\n"],
+    );
+    assert!(asm.finish("").is_err());
+}
+
+#[test]
+fn a_stream_over_the_response_limit_is_refused() {
+    let mut asm = StreamAssembler::new(ProviderKind::OpenAi);
+    let line = format!(
+        "data: {{\"choices\":[{{\"delta\":{{\"content\":\"{}\"}}}}]}}\n\n",
+        "가".repeat(60_000)
+    );
+    let mut refused = false;
+    for _ in 0..8 {
+        asm.feed(line.as_bytes());
+        refused |= asm.failure().is_some();
+    }
+    assert!(refused, "540 KiB of text is over the 512 KiB limit");
+}
+
+#[test]
+fn one_event_over_the_event_limit_fails_the_stream() {
+    let mut asm = StreamAssembler::new(ProviderKind::OpenAi);
+    asm.feed(format!("data: {}\n\n", "a".repeat(600 * 1024)).as_bytes());
+    assert!(asm.failure().is_some());
+}
+
+#[test]
+fn blank_data_lines_alone_cannot_grow_an_event_without_bound() {
+    let mut asm = StreamAssembler::new(ProviderKind::OpenAi);
+    asm.feed("data\n".repeat(600 * 1024).as_bytes());
+    assert!(asm.failure().is_some());
+}
+
+#[test]
+fn feeding_one_byte_at_a_time_reads_the_same_text_as_feeding_it_whole() {
+    let body = "\u{FEFF}: comment\nid: 7\nretry: 42\ndata: {\"choices\":[{\"delta\":{\"content\":\"안녕\"}}]}\r\n\r\ndata: [DONE]\n\n";
+    let mut whole = StreamAssembler::new(ProviderKind::OpenAi);
+    whole.feed(body.as_bytes());
+    let mut bytewise = StreamAssembler::new(ProviderKind::OpenAi);
+    for byte in body.as_bytes() {
+        bytewise.feed(std::slice::from_ref(byte));
+    }
+    assert_eq!(whole.finish("").unwrap().0, "안녕");
+    assert_eq!(bytewise.finish("").unwrap().0, "안녕");
+}
+
+#[test]
+fn provider_termination_signals_reject_truncated_eof_streams() {
+    // OpenAI SSE without [DONE] or finish_reason
+    let (oa, _) = feed_all(
+        ProviderKind::OpenAi,
+        &["data: {\"choices\":[{\"delta\":{\"content\":\"잘림\"}}]}\n\n"],
+    );
+    assert!(matches!(
+        oa.finish_outcome(""),
+        Err(StreamFinishError::Interrupted(_))
+    ));
+
+    // Anthropic SSE without message_stop or message_delta.stop_reason
+    let (ant, _) = feed_all(
+        ProviderKind::Anthropic,
+        &["event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"잘림\"}}\n\n"],
+    );
+    assert!(matches!(
+        ant.finish_outcome(""),
+        Err(StreamFinishError::Interrupted(_))
+    ));
+
+    // Gemini JSON array without closing ']'
+    let (gem, _) = feed_all(
+        ProviderKind::Google,
+        &["[{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"잘림\"}]}}]}"],
+    );
+    assert!(matches!(
+        gem.finish_outcome(""),
+        Err(StreamFinishError::Interrupted(_))
+    ));
+}
+
+#[test]
+fn refusal_and_content_filter_discard_partial_output_fail_closed() {
+    let (oa, _) = feed_all(
+        ProviderKind::OpenAi,
+        &[
+            "data: {\"choices\":[{\"delta\":{\"content\":\"부분\"}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"content_filter\"}]}\n\ndata: [DONE]\n\n",
+        ],
+    );
+    assert!(matches!(
+        oa.finish_outcome(""),
+        Err(StreamFinishError::Fatal(_))
+    ));
+
+    let (ant, _) = feed_all(
+        ProviderKind::Anthropic,
+        &[
+            "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"부분\"}}\n\n",
+            "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"refusal\"}}\n\n",
+            "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+        ],
+    );
+    assert!(matches!(
+        ant.finish_outcome(""),
+        Err(StreamFinishError::Fatal(_))
+    ));
+
+    let (gem, _) = feed_all(
+        ProviderKind::Google,
+        &["[{\"promptFeedback\":{\"blockReason\":\"SAFETY\"}}]"],
+    );
+    assert!(matches!(
+        gem.finish_outcome(""),
+        Err(StreamFinishError::Fatal(_))
+    ));
+}
+
+#[test]
+fn length_and_max_tokens_propagate_truncated_and_broken_tool_json_fails_closed() {
+    let (oa, _) = feed_all(
+        ProviderKind::OpenAi,
+        &[
+            "data: {\"choices\":[{\"delta\":{\"content\":\"중간까지\"}}]}\n\n",
+            "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"length\"}]}\n\ndata: [DONE]\n\n",
+        ],
+    );
+    let outcome = oa.finish_outcome("").unwrap();
+    assert!(outcome.truncated);
+    assert_eq!(outcome.content, "중간까지");
+
+    // Anthropic tool_use at block_idx >= MAX_LLM_TOOL_CALLS (20) must be preserved,
+    // and broken JSON arguments must fail closed instead of silently dropping.
+    let (ant_ok, _) = feed_all(
+        ProviderKind::Anthropic,
+        &[
+            "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":20,\"content_block\":{\"type\":\"tool_use\",\"name\":\"read_doc_blocks\"}}\n\n",
+            "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":20,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"startIndex\\\":0,\\\"endIndex\\\":5}\"}}\n\n",
+            "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"tool_use\"}}\n\n",
+            "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+        ],
+    );
+    let ok_out = ant_ok.finish_outcome("").unwrap();
+    assert!(
+        ok_out.content.contains("read_doc_blocks"),
+        "{}",
+        ok_out.content
+    );
+
+    let (ant_broken, _) = feed_all(
+        ProviderKind::Anthropic,
+        &[
+            "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":20,\"content_block\":{\"type\":\"tool_use\",\"name\":\"emit_copilot_turn\"}}\n\n",
+            "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":20,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"reply\\\":\\\"미완성\"}}\n\n",
+            "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"max_tokens\"}}\n\n",
+            "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+        ],
+    );
+    let err = ant_broken.finish_outcome("").unwrap_err();
+    assert!(matches!(err, StreamFinishError::Fatal(_)), "{err:?}");
+
+    // Ping/keepalive frames must return ChunkSinkAction::KeepAlive
+    let mut ping_asm = StreamAssembler::new(ProviderKind::Anthropic);
+    let (txt, act) = ping_asm.feed_chunk(b"event: ping\ndata: {\"type\":\"ping\"}\n\n");
+    assert!(txt.is_none());
+    assert_eq!(act, ChunkSinkAction::KeepAlive);
+}

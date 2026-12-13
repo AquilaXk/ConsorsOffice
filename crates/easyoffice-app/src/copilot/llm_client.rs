@@ -1,8 +1,13 @@
+//! 참조 구현: microsoft/FreeHand (MIT License, Copyright (c) Microsoft Corporation),
+//! 커밋 `67a968330f376e5b3791e2778caf27cd908c5781`,
+//! `src/freehand/runtime/agent.py:608-616, 662-664, 1163-1195` (단일 재시도 상태 머신, 루프백 빠른 중단, 지터 지수 백오프).
+//!
 //! 코파일럿 모델 HTTP/HTTPS 전송 클라이언트, 응답·연결 확인 및 멀티턴 도구 호출 실행 오케스트레이터.
 
 use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use super::cancel::CancelHandle;
+use super::cancel::{CancelHandle, CANCELLED_MESSAGE};
 use super::operations::{
     validate_locations, validate_operations, validate_tool_calls, ValidatedOperations,
 };
@@ -10,18 +15,23 @@ use super::pii::{PiiVault, StreamingPiiRestorer};
 use super::prompt::build_prompt_bundle_for_llm;
 use super::providers::{
     build_provider_chat_body_with_all_parts, build_provider_headers, build_provider_ping_body,
-    extract_provider_completion_with_usage, parse_discovered_models, serialize_models_response,
+    extract_provider_completion_full, parse_discovered_models, serialize_models_response,
 };
 use super::ssrf::ValidatedEndpoint;
-use super::stream::StreamAssembler;
+use super::stream::{StreamAssembler, StreamFinishError, StreamOutcome};
 use super::types::{
     push_json_str, CopilotEventSink, CopilotLlmClient, CopilotLlmRequest, CopilotRunRequest,
     CopilotRunResponse, CopilotStreamClient, CopilotStreamEvent, HttpMethod, ProviderConfig,
 };
 use super::usage::TokenUsage;
 pub use super::wire::{send_local_http, send_local_http_streaming};
+use super::wire_error::{WireTransportError, MAX_RETRY_AFTER};
 
 const MAX_WIRE_HEADER_BYTES: usize = 16 * 1024;
+const MAX_REQUEST_RETRIES: u32 = 3;
+const RETRY_BASE_MS: u64 = 200;
+const RETRY_MAX_MS: u64 = 8_000;
+const CANCEL_SLEEP_SLICE: Duration = Duration::from_millis(50);
 
 pub fn validate_wire_headers(headers: &[(String, String)]) -> Result<(), EasyOfficeError> {
     if headers.len() > 8 {
@@ -62,12 +72,88 @@ pub fn validate_wire_headers(headers: &[(String, String)]) -> Result<(), EasyOff
     Ok(())
 }
 
-fn host_error(msg: String) -> EasyOfficeError {
-    if msg.contains("리다이렉트") || msg.contains("사설") || msg.contains("보안") {
-        EasyOfficeError::SecurityViolation(msg)
-    } else {
-        EasyOfficeError::InvalidArgument(msg)
+fn is_loopback_host(host: &str) -> bool {
+    let bare = host
+        .strip_prefix('[')
+        .and_then(|s| s.strip_suffix(']'))
+        .unwrap_or(host);
+    bare.eq_ignore_ascii_case("localhost") || bare == "::1" || bare.starts_with("127.")
+}
+
+fn jittered_backoff(attempt: u32, base_ms: u64, retry_after: Option<Duration>) -> Duration {
+    if let Some(ra) = retry_after {
+        return ra.min(MAX_RETRY_AFTER);
     }
+    if base_ms == 0 {
+        return Duration::ZERO;
+    }
+    let exp_ms = base_ms
+        .saturating_mul(1u64 << attempt.min(6))
+        .min(RETRY_MAX_MS);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0u64, |d| d.subsec_nanos() as u64);
+    let mut x = nanos ^ u64::from(attempt).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    x ^= x >> 30;
+    x = x.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    x ^= x >> 27;
+    // [0.90, 1.10] 범위 지터
+    let factor_milli = 900 + (x % 201);
+    Duration::from_millis(exp_ms.saturating_mul(factor_milli) / 1000)
+}
+
+fn sleep_cancellable(cancel: &CancelHandle, wait: Duration) -> Result<(), EasyOfficeError> {
+    if cancel.is_cancelled() {
+        return Err(EasyOfficeError::InvalidArgument(
+            CANCELLED_MESSAGE.to_string(),
+        ));
+    }
+    let mut remaining = wait;
+    while !remaining.is_zero() {
+        let step = remaining.min(CANCEL_SLEEP_SLICE);
+        std::thread::sleep(step);
+        if cancel.is_cancelled() {
+            return Err(EasyOfficeError::InvalidArgument(
+                CANCELLED_MESSAGE.to_string(),
+            ));
+        }
+        remaining = remaining.saturating_sub(step);
+    }
+    Ok(())
+}
+
+enum RetryStep<T> {
+    Ok(T),
+    Retryable {
+        err: EasyOfficeError,
+        retry_after: Option<Duration>,
+    },
+    Fatal(EasyOfficeError),
+}
+
+fn run_with_retry<T>(
+    cancel: &CancelHandle,
+    max_retries: u32,
+    base_ms: u64,
+    mut attempt_fn: impl FnMut() -> RetryStep<T>,
+) -> Result<T, EasyOfficeError> {
+    for attempt in 0..=max_retries {
+        cancel.check().map_err(EasyOfficeError::InvalidArgument)?;
+        match attempt_fn() {
+            RetryStep::Ok(val) => return Ok(val),
+            RetryStep::Fatal(err) => return Err(err),
+            RetryStep::Retryable { err, retry_after } => {
+                if attempt == max_retries {
+                    return Err(err);
+                }
+                let wait = jittered_backoff(attempt, base_ms, retry_after);
+                sleep_cancellable(cancel, wait)?;
+            }
+        }
+    }
+    Err(EasyOfficeError::InvalidArgument(
+        "모델 요청 재시도 상한을 초과했습니다.".to_string(),
+    ))
 }
 
 fn precheck(req: &CopilotLlmRequest) -> Result<(), EasyOfficeError> {
@@ -75,21 +161,41 @@ fn precheck(req: &CopilotLlmRequest) -> Result<(), EasyOfficeError> {
     req.cancel.check().map_err(EasyOfficeError::InvalidArgument)
 }
 
-fn dispatch_transport(
+fn dispatch_transport_once(
     req: &CopilotLlmRequest,
     host_llm: Option<&CopilotLlmClient<'_>>,
-) -> Result<String, EasyOfficeError> {
-    precheck(req)?;
+) -> Result<String, WireTransportError> {
     if let Some(client) = host_llm {
-        return client(req).map_err(host_error);
+        return client(req);
     }
     if req.is_https {
-        return Err(EasyOfficeError::InvalidArgument(
+        return Err(WireTransportError::Protocol(
             "원격 HTTPS 모델 연결은 데스크톱 앱에서 사용할 수 있습니다. 로컬 HTTP(127.0.0.1) 서버를 선택하세요."
                 .to_string(),
         ));
     }
     send_local_http(req)
+}
+
+fn dispatch_transport(
+    req: &CopilotLlmRequest,
+    host_llm: Option<&CopilotLlmClient<'_>>,
+) -> Result<String, EasyOfficeError> {
+    precheck(req)?;
+    let is_loopback = is_loopback_host(&req.host);
+    run_with_retry(
+        &req.cancel,
+        MAX_REQUEST_RETRIES,
+        RETRY_BASE_MS,
+        || match dispatch_transport_once(req, host_llm) {
+            Ok(raw) => RetryStep::Ok(raw),
+            Err(err) if err.is_retryable(is_loopback) => RetryStep::Retryable {
+                retry_after: err.retry_after(),
+                err: err.into_easyoffice_error(),
+            },
+            Err(err) => RetryStep::Fatal(err.into_easyoffice_error()),
+        },
+    )
 }
 
 fn build_http_req(
@@ -301,17 +407,25 @@ pub fn run_remote_or_local(
         &system_prompt,
     )?;
     let mut http_req = build_http_req(HttpMethod::Post, endpoint, headers, body_json, cancel);
-    let (content, reasoning, usage) = match stream {
+    let (content, reasoning, usage, truncated) = match stream {
         Some(plan) => {
             http_req.stream = true;
-            read_streamed(req, &http_req, plan, &vault)?
+            let outcome = read_streamed(req, &http_req, plan, &vault)?;
+            (
+                outcome.content,
+                outcome.reasoning,
+                outcome.usage,
+                outcome.truncated,
+            )
         }
         None => {
             let raw_response = dispatch_transport(&http_req, host_llm)?;
-            extract_provider_completion_with_usage(req.provider.kind, &raw_response)?
+            let ext = extract_provider_completion_full(req.provider.kind, &raw_response)?;
+            (ext.content, ext.reasoning, ext.usage, ext.truncated)
         }
     };
-    let mut resp = parse_and_validate_assistant_output(req, &content, reasoning, usage, &vault);
+    let mut resp =
+        parse_and_validate_assistant_output(req, &content, reasoning, usage, truncated, &vault);
     vault.restore_response(&mut resp);
     Ok(resp)
 }
@@ -321,46 +435,77 @@ fn read_streamed(
     http_req: &CopilotLlmRequest,
     plan: StreamPlan<'_>,
     vault: &PiiVault,
-) -> Result<(String, String, Option<TokenUsage>), EasyOfficeError> {
+) -> Result<StreamOutcome, EasyOfficeError> {
     precheck(http_req)?;
-    let mut assembler = StreamAssembler::new(req.provider.kind);
-    let mut restorer = StreamingPiiRestorer::default();
-    let mut seq = 0u32;
-    let sent = {
-        let mut sink = |chunk: &[u8]| {
-            if let Some(text) = assembler.feed(chunk) {
-                let restored = restorer.push(vault, &text);
-                if !restored.is_empty() {
+    let is_loopback = is_loopback_host(&http_req.host);
+    run_with_retry(&http_req.cancel, MAX_REQUEST_RETRIES, RETRY_BASE_MS, || {
+        let mut assembler = StreamAssembler::new(req.provider.kind);
+        let mut restorer = StreamingPiiRestorer::default();
+        let mut seq = 0u32;
+        let sent = {
+            let mut sink = |chunk: &[u8]| {
+                let (maybe_text, action) = assembler.feed_chunk(chunk);
+                if let Some(text) = maybe_text {
+                    let restored = restorer.push(vault, &text);
+                    if !restored.is_empty() {
+                        (plan.events)(&CopilotStreamEvent {
+                            request_id: plan.request_id,
+                            seq,
+                            text: &restored,
+                        });
+                        seq += 1;
+                    }
+                }
+                action
+            };
+            (plan.client)(http_req, &mut sink)
+        };
+        let raw = match sent {
+            Ok(raw) => raw,
+            Err(wire_err) => {
+                if let Some(reason) = assembler.refusal() {
+                    return RetryStep::Fatal(EasyOfficeError::InvalidArgument(format!(
+                        "안전 정책으로 모델 응답이 거부되었습니다 ({reason})."
+                    )));
+                }
+                if let Some(failure) = assembler.failure() {
+                    return RetryStep::Fatal(EasyOfficeError::InvalidArgument(failure.to_string()));
+                }
+                if seq == 0 && wire_err.is_retryable(is_loopback) {
+                    return RetryStep::Retryable {
+                        retry_after: wire_err.retry_after(),
+                        err: wire_err.into_easyoffice_error(),
+                    };
+                }
+                return RetryStep::Fatal(wire_err.into_easyoffice_error());
+            }
+        };
+        match assembler.finish_outcome(&raw) {
+            Ok(outcome) => {
+                let flushed = restorer.flush(vault);
+                if !flushed.is_empty() {
                     (plan.events)(&CopilotStreamEvent {
                         request_id: plan.request_id,
                         seq,
-                        text: &restored,
+                        text: &flushed,
                     });
-                    seq += 1;
+                }
+                RetryStep::Ok(outcome)
+            }
+            Err(StreamFinishError::Interrupted(msg)) => {
+                let err = EasyOfficeError::InvalidArgument(msg);
+                if seq == 0 {
+                    RetryStep::Retryable {
+                        err,
+                        retry_after: None,
+                    }
+                } else {
+                    RetryStep::Fatal(err)
                 }
             }
-            assembler.failure().is_none()
-        };
-        (plan.client)(http_req, &mut sink)
-    };
-    let raw = match sent {
-        Ok(raw) => raw,
-        Err(msg) => {
-            return Err(match assembler.failure() {
-                Some(failure) => EasyOfficeError::InvalidArgument(failure.to_string()),
-                None => host_error(msg),
-            })
+            Err(StreamFinishError::Fatal(err)) => RetryStep::Fatal(err),
         }
-    };
-    let flushed = restorer.flush(vault);
-    if !flushed.is_empty() {
-        (plan.events)(&CopilotStreamEvent {
-            request_id: plan.request_id,
-            seq,
-            text: &flushed,
-        });
-    }
-    assembler.finish_with_usage(&raw)
+    })
 }
 
 fn strip_code_fence(raw: &str) -> &str {
@@ -382,6 +527,7 @@ fn parse_and_validate_assistant_output(
     content: &str,
     default_reasoning: String,
     usage: Option<TokenUsage>,
+    truncated: bool,
     vault: &PiiVault,
 ) -> CopilotRunResponse {
     let default_reasoning = vault.restore_text(&default_reasoning);
@@ -408,6 +554,7 @@ fn parse_and_validate_assistant_output(
             locations: Vec::new(),
             tool_calls: Vec::new(),
             usage,
+            truncated,
         };
     };
     // 검증기 실행 전에 자리표시자를 원문으로 복원해 셀 좌표·시트 이름·길이 상한 검사를 실제 값 기준으로 수행한다.
@@ -456,5 +603,78 @@ fn parse_and_validate_assistant_output(
         locations,
         tool_calls,
         usage,
+        truncated,
+    }
+}
+
+#[cfg(test)]
+mod retry_tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::Arc;
+
+    #[test]
+    fn retry_state_machine_retries_transient_503_and_stops_on_non_retryable() {
+        let cancel = CancelHandle::default();
+        let calls = AtomicU32::new(0);
+        let res = run_with_retry(&cancel, 3, 0, || {
+            let n = calls.fetch_add(1, Ordering::SeqCst);
+            if n < 2 {
+                let err = WireTransportError::HttpStatus {
+                    status: 503,
+                    detail: "overloaded".to_string(),
+                    error_code: None,
+                    retry_after: None,
+                };
+                assert!(err.is_retryable(false));
+                RetryStep::Retryable {
+                    err: err.into_easyoffice_error(),
+                    retry_after: None,
+                }
+            } else {
+                RetryStep::Ok("recovered")
+            }
+        });
+        assert_eq!(res.unwrap(), "recovered");
+        assert_eq!(calls.load(Ordering::SeqCst), 3);
+
+        // Non-retryable error code fails on attempt 1.
+        let calls2 = AtomicU32::new(0);
+        let res2: Result<(), EasyOfficeError> = run_with_retry(&cancel, 3, 0, || {
+            calls2.fetch_add(1, Ordering::SeqCst);
+            let err = WireTransportError::HttpStatus {
+                status: 429,
+                detail: "quota".to_string(),
+                error_code: Some("insufficient_quota".to_string()),
+                retry_after: None,
+            };
+            if err.is_retryable(false) {
+                RetryStep::Retryable {
+                    err: err.into_easyoffice_error(),
+                    retry_after: None,
+                }
+            } else {
+                RetryStep::Fatal(err.into_easyoffice_error())
+            }
+        });
+        assert!(res2.is_err());
+        assert_eq!(calls2.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn cancel_handle_aborts_backoff_sleep_promptly() {
+        let cancel = CancelHandle::default();
+        let cancel_bg = cancel.clone();
+        let cancelled_after = Arc::new(AtomicU32::new(0));
+        let flag = Arc::clone(&cancelled_after);
+        let t = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(40));
+            flag.store(1, Ordering::SeqCst);
+            cancel_bg.cancel();
+        });
+        let err = sleep_cancellable(&cancel, Duration::from_secs(30)).unwrap_err();
+        t.join().unwrap();
+        assert_eq!(cancelled_after.load(Ordering::SeqCst), 1);
+        assert!(err.to_string().contains("취소"), "{err}");
     }
 }

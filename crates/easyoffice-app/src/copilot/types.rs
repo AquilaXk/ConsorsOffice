@@ -111,15 +111,18 @@ impl CopilotLlmRequest {
     }
 }
 
-/// Host-supplied HTTP(S) completion callback (e.g. desktop OS TLS transport).
-pub type CopilotLlmClient<'a> = dyn Fn(&CopilotLlmRequest) -> Result<String, String> + 'a;
+use super::wire_error::{ChunkSinkAction, WireTransportError};
 
-/// 응답 본문 조각을 받는 콜백. `false`를 돌려주면 전송 계층이 읽기를 멈춘다.
-pub type ChunkSink<'a> = dyn FnMut(&[u8]) -> bool + 'a;
+/// Host-supplied HTTP(S) completion callback (e.g. desktop OS TLS transport).
+pub type CopilotLlmClient<'a> =
+    dyn Fn(&CopilotLlmRequest) -> Result<String, WireTransportError> + 'a;
+
+/// 응답 본문 조각을 받는 콜백. 3상태(`Progress`/`KeepAlive`/`Stop`)로 진행·유휴·중단을 알린다.
+pub type ChunkSink<'a> = dyn FnMut(&[u8]) -> ChunkSinkAction + 'a;
 
 /// `stream`이 켜진 요청을 실행하는 호스트 전송. 본문이 오는 대로 `sink`에 넘기고, 끝나면 전체 본문을 돌려준다.
 pub type CopilotStreamClient<'a> =
-    dyn Fn(&CopilotLlmRequest, &mut ChunkSink<'_>) -> Result<String, String> + 'a;
+    dyn Fn(&CopilotLlmRequest, &mut ChunkSink<'_>) -> Result<String, WireTransportError> + 'a;
 
 /// 스트림으로 받은 모델 글 한 조각. 호스트가 화면으로 보낸다.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

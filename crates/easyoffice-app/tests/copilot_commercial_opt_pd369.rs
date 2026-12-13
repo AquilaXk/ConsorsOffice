@@ -8,7 +8,8 @@
 
 use easyoffice_app::copilot::types::{parse_run_request, ReasoningEffort};
 use easyoffice_app::{
-    ChunkSink, CopilotLlmRequest, CopilotStreamEvent, EasyOfficeIpcRouter, ShellWriters,
+    ChunkSink, ChunkSinkAction, CopilotLlmRequest, CopilotStreamEvent, EasyOfficeIpcRouter,
+    ShellWriters, WireTransportError,
 };
 use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
 use std::sync::Mutex;
@@ -47,7 +48,7 @@ fn dispatch_raw_llm(
 ) -> (Result<String, EasyOfficeError>, Vec<CopilotLlmRequest>) {
     let seen_reqs = Mutex::new(Vec::new());
     let resp = raw_llm_response.to_string();
-    let callback = |req: &CopilotLlmRequest| -> Result<String, String> {
+    let callback = |req: &CopilotLlmRequest| -> Result<String, WireTransportError> {
         seen_reqs.lock().unwrap().push(req.clone());
         Ok(resp.clone())
     };
@@ -76,17 +77,18 @@ fn dispatch_stream_chunks(
     let seen_pieces = Mutex::new(Vec::new());
     let owned_chunks: Vec<String> = chunks.iter().map(|s| (*s).to_string()).collect();
 
-    let stream_cb = |req: &CopilotLlmRequest, sink: &mut ChunkSink<'_>| -> Result<String, String> {
-        seen_reqs.lock().unwrap().push(req.clone());
-        let mut full = String::new();
-        for c in &owned_chunks {
-            full.push_str(c);
-            if !sink(c.as_bytes()) {
-                break;
+    let stream_cb =
+        |req: &CopilotLlmRequest, sink: &mut ChunkSink<'_>| -> Result<String, WireTransportError> {
+            seen_reqs.lock().unwrap().push(req.clone());
+            let mut full = String::new();
+            for c in &owned_chunks {
+                full.push_str(c);
+                if sink(c.as_bytes()) == ChunkSinkAction::Stop {
+                    break;
+                }
             }
-        }
-        Ok(full)
-    };
+            Ok(full)
+        };
     let event_cb = |ev: &CopilotStreamEvent<'_>| {
         seen_pieces.lock().unwrap().push(ev.text.to_string());
     };

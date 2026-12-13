@@ -1,6 +1,6 @@
 //! 모듈별 코파일럿 연산·읽기 도구의 JSON 스키마 정의 및 OpenAI·Anthropic·Google 네이티브 도구 호출 변환기.
 
-use easyoffice_formats::StrictJsonValue;
+use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
 use std::fmt::Write as _;
 
 use super::cache::{is_official_anthropic_host, is_openrouter_anthropic_cache, uses_native_tools};
@@ -266,12 +266,13 @@ pub fn write_provider_tools_field(out: &mut String, req: &CopilotRunRequest) {
 }
 
 /// 모델이 네이티브 도구 호출(`tool_calls`·`tool_use`·`functionCall`)을 반환했을 때 표준 응답 JSON으로 합친다.
+/// 인자 JSON이 손상되었거나 객체가 아니면 침묵 드롭하지 않고 Fail-Closed 오류를 반환한다.
 pub fn synthesize_completion_from_tools(
     text_out: String,
     invocations: &[NativeToolInvocation],
-) -> String {
+) -> Result<String, EasyOfficeError> {
     if invocations.is_empty() {
-        return text_out;
+        return Ok(text_out);
     }
     let mut reply = String::new();
     let mut reasoning = String::new();
@@ -280,9 +281,23 @@ pub fn synthesize_completion_from_tools(
     let mut read_calls_raw: Vec<String> = Vec::new();
 
     for inv in invocations {
-        let parsed = StrictJsonValue::parse(&inv.arguments_json).ok();
-        let Some(obj) = parsed.as_ref().and_then(StrictJsonValue::as_object) else {
-            continue;
+        let parsed = match StrictJsonValue::parse(&inv.arguments_json) {
+            Ok(v) => v,
+            Err(_) => {
+                let repaired = sanitize_unpaired_surrogate_escapes(&inv.arguments_json);
+                StrictJsonValue::parse(&repaired).map_err(|_| {
+                    EasyOfficeError::InvalidArgument(format!(
+                        "도구 호출('{}')의 인자 JSON이 손상되었거나 불완전합니다.",
+                        inv.name
+                    ))
+                })?
+            }
+        };
+        let Some(obj) = parsed.as_object() else {
+            return Err(EasyOfficeError::InvalidArgument(format!(
+                "도구 호출('{}')의 인자는 JSON 객체여야 합니다.",
+                inv.name
+            )));
         };
         if inv.name == "emit_copilot_turn" {
             if let Some(r) = StrictJsonValue::get_str(obj, "reply") {
@@ -360,5 +375,84 @@ pub fn synthesize_completion_from_tools(
     out.push_str("],\"toolCalls\":[");
     out.push_str(&read_calls_raw.join(","));
     out.push_str("]}");
+    Ok(out)
+}
+
+/// JSON 문자열 리터럴 안의 짝 없는 UTF-16 서로게이트 이스케이프(`\uD800`..`\uDFFF`)만 `\uFFFD`로 치환한다.
+/// 구문 손상·미완결 JSON은 그대로 남겨 `StrictJsonValue::parse`가 Fail-Closed 거부하게 한다.
+fn sanitize_unpaired_surrogate_escapes(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = String::with_capacity(raw.len());
+    let mut i = 0usize;
+    let mut in_str = false;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if !in_str {
+            if b == b'"' {
+                in_str = true;
+            }
+            let ch = raw[i..].chars().next().unwrap_or(' ');
+            out.push(ch);
+            i += ch.len_utf8();
+            continue;
+        }
+        if b == b'"' {
+            in_str = false;
+            out.push('"');
+            i += 1;
+            continue;
+        }
+        if b == b'\\' && i + 1 < bytes.len() {
+            if bytes[i + 1] == b'u' && i + 6 <= bytes.len() {
+                if let Some(code) = parse_hex4(&bytes[i + 2..i + 6]) {
+                    if (0xD800..=0xDBFF).contains(&code) {
+                        if i + 12 <= bytes.len()
+                            && bytes[i + 6] == b'\\'
+                            && bytes[i + 7] == b'u'
+                            && parse_hex4(&bytes[i + 8..i + 12])
+                                .is_some_and(|lo| (0xDC00..=0xDFFF).contains(&lo))
+                        {
+                            out.push_str(&raw[i..i + 12]);
+                            i += 12;
+                            continue;
+                        }
+                        out.push_str("\\uFFFD");
+                        i += 6;
+                        continue;
+                    }
+                    if (0xDC00..=0xDFFF).contains(&code) {
+                        out.push_str("\\uFFFD");
+                        i += 6;
+                        continue;
+                    }
+                }
+            }
+            out.push('\\');
+            let next = raw[i + 1..].chars().next().unwrap_or(' ');
+            out.push(next);
+            i += 1 + next.len_utf8();
+            continue;
+        }
+        let ch = raw[i..].chars().next().unwrap_or(' ');
+        out.push(ch);
+        i += ch.len_utf8();
+    }
     out
+}
+
+fn parse_hex4(slice: &[u8]) -> Option<u16> {
+    if slice.len() != 4 {
+        return None;
+    }
+    let mut v = 0u16;
+    for &b in slice {
+        let d = match b {
+            b'0'..=b'9' => u16::from(b - b'0'),
+            b'a'..=b'f' => u16::from(b - b'a' + 10),
+            b'A'..=b'F' => u16::from(b - b'A' + 10),
+            _ => return None,
+        };
+        v = (v << 4) | d;
+    }
+    Some(v)
 }

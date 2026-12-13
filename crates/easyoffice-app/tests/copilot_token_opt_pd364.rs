@@ -7,7 +7,8 @@
 
 use easyoffice_app::copilot::HttpMethod;
 use easyoffice_app::{
-    ChunkSink, CopilotLlmRequest, CopilotStreamEvent, EasyOfficeIpcRouter, ShellWriters,
+    ChunkSink, ChunkSinkAction, CopilotLlmRequest, CopilotStreamEvent, EasyOfficeIpcRouter,
+    ShellWriters, WireTransportError,
 };
 use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
 use std::sync::Mutex;
@@ -39,7 +40,7 @@ fn dispatch_raw_llm(
 ) -> (Result<String, EasyOfficeError>, Vec<CopilotLlmRequest>) {
     let seen_reqs = Mutex::new(Vec::new());
     let resp = raw_llm_response.to_string();
-    let callback = |req: &CopilotLlmRequest| -> Result<String, String> {
+    let callback = |req: &CopilotLlmRequest| -> Result<String, WireTransportError> {
         seen_reqs.lock().unwrap().push(req.clone());
         Ok(resp.clone())
     };
@@ -68,17 +69,18 @@ fn dispatch_stream_chunks(
     let seen_pieces = Mutex::new(Vec::new());
     let owned_chunks: Vec<String> = chunks.iter().map(|s| (*s).to_string()).collect();
 
-    let stream_cb = |req: &CopilotLlmRequest, sink: &mut ChunkSink<'_>| -> Result<String, String> {
-        seen_reqs.lock().unwrap().push(req.clone());
-        let mut full = String::new();
-        for c in &owned_chunks {
-            full.push_str(c);
-            if !sink(c.as_bytes()) {
-                break;
+    let stream_cb =
+        |req: &CopilotLlmRequest, sink: &mut ChunkSink<'_>| -> Result<String, WireTransportError> {
+            seen_reqs.lock().unwrap().push(req.clone());
+            let mut full = String::new();
+            for c in &owned_chunks {
+                full.push_str(c);
+                if sink(c.as_bytes()) == ChunkSinkAction::Stop {
+                    break;
+                }
             }
-        }
-        Ok(full)
-    };
+            Ok(full)
+        };
     let event_cb = |ev: &CopilotStreamEvent<'_>| {
         seen_pieces.lock().unwrap().push(ev.text.to_string());
     };
@@ -270,7 +272,7 @@ fn cache_tiers_pdf_immutable_prefix_anthropic_blocks_and_openai_official_only() 
 fn free_models_endpoint_checked_before_chat_ping_and_fallback_uses_max_tokens_1() {
     // 1. Model present in GET /models -> returns ok without touching POST chat
     let seen_paths = Mutex::new(Vec::<(HttpMethod, String, String)>::new());
-    let models_only_cb = |req: &CopilotLlmRequest| -> Result<String, String> {
+    let models_only_cb = |req: &CopilotLlmRequest| -> Result<String, WireTransportError> {
         seen_paths
             .lock()
             .unwrap()
@@ -278,7 +280,9 @@ fn free_models_endpoint_checked_before_chat_ping_and_fallback_uses_max_tokens_1(
         if req.method == HttpMethod::Get {
             Ok(r#"{"data":[{"id":"gpt-4o"}]}"#.to_string())
         } else {
-            Err("chat endpoint must not be called when /models already verifies model".to_string())
+            Err(WireTransportError::Protocol(
+                "chat endpoint must not be called when /models already verifies model".to_string(),
+            ))
         }
     };
     let res_ok = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
@@ -297,7 +301,7 @@ fn free_models_endpoint_checked_before_chat_ping_and_fallback_uses_max_tokens_1(
 
     // 2. Unlisted custom model falls back to minimal chat ping with max_tokens = 1
     let fb_calls = Mutex::new(Vec::<(HttpMethod, String)>::new());
-    let fallback_cb = |req: &CopilotLlmRequest| -> Result<String, String> {
+    let fallback_cb = |req: &CopilotLlmRequest| -> Result<String, WireTransportError> {
         fb_calls
             .lock()
             .unwrap()

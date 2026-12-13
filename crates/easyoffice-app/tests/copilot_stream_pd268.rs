@@ -2,7 +2,8 @@
 
 use easyoffice_app::copilot::llm_client::send_local_http_streaming;
 use easyoffice_app::{
-    ChunkSink, CopilotLlmRequest, CopilotStreamEvent, EasyOfficeIpcRouter, ShellWriters,
+    ChunkSink, ChunkSinkAction, CopilotLlmRequest, CopilotStreamEvent, EasyOfficeIpcRouter,
+    ShellWriters, WireTransportError,
 };
 use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
 use std::io::{Read, Write};
@@ -45,19 +46,20 @@ fn run_streaming(
     bodies: &Mutex<Vec<String>>,
     with_events: bool,
 ) -> Result<String, EasyOfficeError> {
-    let stream = |req: &CopilotLlmRequest, sink: &mut ChunkSink<'_>| -> Result<String, String> {
-        bodies.lock().unwrap().push(req.body_json.clone());
-        assert!(req.stream, "the request is marked as a stream");
-        let mut whole = String::new();
-        for piece in &pieces {
-            whole.push_str(piece);
-            if !sink(piece.as_bytes()) {
-                return Err("멈춤".to_string());
+    let stream =
+        |req: &CopilotLlmRequest, sink: &mut ChunkSink<'_>| -> Result<String, WireTransportError> {
+            bodies.lock().unwrap().push(req.body_json.clone());
+            assert!(req.stream, "the request is marked as a stream");
+            let mut whole = String::new();
+            for piece in &pieces {
+                whole.push_str(piece);
+                if sink(piece.as_bytes()) == ChunkSinkAction::Stop {
+                    return Err(WireTransportError::StreamStopped);
+                }
             }
-        }
-        Ok(whole)
-    };
-    let plain = |req: &CopilotLlmRequest| -> Result<String, String> {
+            Ok(whole)
+        };
+    let plain = |req: &CopilotLlmRequest| -> Result<String, WireTransportError> {
         bodies.lock().unwrap().push(req.body_json.clone());
         assert!(!req.stream);
         Ok(r#"{"choices":[{"message":{"content":"{\"reply\":\"한꺼번에\"}"}}]}"#.to_string())
@@ -262,10 +264,12 @@ fn anthropic_and_google_streams_use_their_own_body_and_address() {
         r#""provider": { "kind": "google", "baseUrl": "https://93.184.216.34", "model": "gemini-x", "apiKey": "k" }"#,
     );
     let urls = Mutex::new(Vec::new());
-    let stream = |req: &CopilotLlmRequest, sink: &mut ChunkSink<'_>| -> Result<String, String> {
+    let stream = |req: &CopilotLlmRequest,
+                  sink: &mut ChunkSink<'_>|
+     -> Result<String, WireTransportError> {
         urls.lock().unwrap().push(req.url.clone());
         let part = "[{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"{\\\"reply\\\":\\\"제미니\\\"}\"}]}}]}\n]";
-        sink(part.as_bytes());
+        let _ = sink(part.as_bytes());
         Ok(part.to_string())
     };
     let events = |_: &CopilotStreamEvent<'_>| {};
@@ -339,9 +343,10 @@ fn the_loopback_client_hands_over_chunked_pieces_while_the_server_is_still_writi
             to_server.send(()).unwrap();
         }
     };
-    let stream = |req: &CopilotLlmRequest, sink: &mut ChunkSink<'_>| -> Result<String, String> {
-        send_local_http_streaming(req, Some(sink)).map_err(|e| e.to_string())
-    };
+    let stream =
+        |req: &CopilotLlmRequest, sink: &mut ChunkSink<'_>| -> Result<String, WireTransportError> {
+            send_local_http_streaming(req, Some(sink))
+        };
     let writers = ShellWriters {
         llm_stream: Some(&stream),
         copilot_events: Some(&events),
@@ -409,9 +414,10 @@ fn run_against_chunk_size(size_line: &'static str, id: &str) -> Result<String, E
         thread::sleep(Duration::from_millis(100));
     });
     let events = |_: &CopilotStreamEvent<'_>| {};
-    let stream = |req: &CopilotLlmRequest, sink: &mut ChunkSink<'_>| -> Result<String, String> {
-        send_local_http_streaming(req, Some(sink)).map_err(|e| e.to_string())
-    };
+    let stream =
+        |req: &CopilotLlmRequest, sink: &mut ChunkSink<'_>| -> Result<String, WireTransportError> {
+            send_local_http_streaming(req, Some(sink))
+        };
     let writers = ShellWriters {
         llm_stream: Some(&stream),
         copilot_events: Some(&events),
@@ -451,7 +457,7 @@ fn a_chunk_size_at_the_end_of_usize_is_refused_without_overflowing() {
     }
     // 상한(512 KiB)을 넘는 크기는 예산 초과로 거부한다.
     let res = run_against_chunk_size("100000", "cp-s-chunk-big");
-    let Err(EasyOfficeError::InvalidArgument(message)) = res else {
+    let Err(EasyOfficeError::ResourceBudgetExceeded(message)) = res else {
         panic!("{res:?}");
     };
     assert!(message.contains("512 KiB"), "{message}");

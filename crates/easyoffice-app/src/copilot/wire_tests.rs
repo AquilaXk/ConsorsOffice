@@ -82,11 +82,14 @@ fn eof_delimited_and_chunked_bodies_never_deliver_bytes_past_512_kib_to_sink() {
     let mut delivered = 0usize;
     let mut sink = |chunk: &[u8]| {
         delivered += chunk.len();
-        true
+        ChunkSinkAction::Progress
     };
     let err =
         exchange_http_over_stream(&mut s, &sample_req(true), None, Some(&mut sink)).unwrap_err();
-    assert!(matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)));
+    assert!(
+        matches!(err, WireTransportError::BudgetExceeded(_)),
+        "{err:?}"
+    );
     assert!(delivered <= MAX_LLM_RESPONSE_BYTES, "{delivered}");
 
     let chunk_300k = vec![b'b'; 300 * 1024];
@@ -101,11 +104,14 @@ fn eof_delimited_and_chunked_bodies_never_deliver_bytes_past_512_kib_to_sink() {
     let mut delivered2 = 0usize;
     let mut sink2 = |chunk: &[u8]| {
         delivered2 += chunk.len();
-        true
+        ChunkSinkAction::Progress
     };
     let err2 =
         exchange_http_over_stream(&mut s2, &sample_req(true), None, Some(&mut sink2)).unwrap_err();
-    assert!(matches!(err2, EasyOfficeError::ResourceBudgetExceeded(_)));
+    assert!(
+        matches!(err2, WireTransportError::BudgetExceeded(_)),
+        "{err2:?}"
+    );
     assert!(delivered2 <= MAX_LLM_RESPONSE_BYTES, "{delivered2}");
 }
 
@@ -141,7 +147,7 @@ fn chunked_split_across_single_byte_reads_and_trailers_succeeds() {
     let mut seen = Vec::new();
     let mut sink = |chunk: &[u8]| {
         seen.extend_from_slice(chunk);
-        true
+        ChunkSinkAction::Progress
     };
     let out = exchange_http_over_stream(&mut s, &sample_req(true), Some("Test/1"), Some(&mut sink))
         .unwrap();
@@ -200,7 +206,7 @@ fn non_2xx_errors_and_strict_framing_boundaries_fail_closed() {
     let mut s_trailer = ScriptedStream::new(vec![big_trailer]);
     assert!(matches!(
         exchange_http_over_stream(&mut s_trailer, &sample_req(false), None, None),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(WireTransportError::BudgetExceeded(_))
     ));
 }
 
@@ -214,12 +220,12 @@ fn wire_entry_points_validate_crlf_headers_and_request_size_before_io() {
     let mut s1 = ScriptedStream::new(vec![ok_resp.clone()]);
     assert!(matches!(
         exchange_http_over_stream(&mut s1, &bad_path, None, None),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(WireTransportError::Security(_))
     ));
     assert!(s1.written.is_empty());
     assert!(matches!(
         send_local_http(&bad_path),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(WireTransportError::Security(_))
     ));
 
     let mut bad_host = sample_req(false);
@@ -227,12 +233,12 @@ fn wire_entry_points_validate_crlf_headers_and_request_size_before_io() {
     let mut s2 = ScriptedStream::new(vec![ok_resp.clone()]);
     assert!(matches!(
         exchange_http_over_stream(&mut s2, &bad_host, None, None),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(WireTransportError::Security(_))
     ));
     assert!(s2.written.is_empty());
     assert!(matches!(
         send_local_http_streaming(&bad_host, None),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(WireTransportError::Security(_))
     ));
 
     let mut bad_hdr = sample_req(false);
@@ -240,7 +246,7 @@ fn wire_entry_points_validate_crlf_headers_and_request_size_before_io() {
     let mut s3 = ScriptedStream::new(vec![ok_resp.clone()]);
     assert!(matches!(
         exchange_http_over_stream(&mut s3, &bad_hdr, None, None),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(WireTransportError::Security(_))
     ));
     assert!(s3.written.is_empty());
 
@@ -252,7 +258,7 @@ fn wire_entry_points_validate_crlf_headers_and_request_size_before_io() {
             Some("EasyOffice/1\r\nX: y"),
             None
         ),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(WireTransportError::Security(_))
     ));
     assert!(s4.written.is_empty());
 
@@ -262,12 +268,12 @@ fn wire_entry_points_validate_crlf_headers_and_request_size_before_io() {
     let mut s5 = ScriptedStream::new(vec![ok_resp]);
     assert!(matches!(
         exchange_http_over_stream(&mut s5, &huge, None, None),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(WireTransportError::BudgetExceeded(_))
     ));
     assert!(s5.written.is_empty());
     assert!(matches!(
         send_local_http(&huge),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(WireTransportError::BudgetExceeded(_))
     ));
 }
 
@@ -281,6 +287,7 @@ fn read_timeout_is_clamped_to_remaining_total_limit_deadline() {
     let cfg = StreamIoConfig {
         user_agent: None,
         idle_limit: Duration::from_secs(60),
+        stall_limit: Duration::from_secs(240),
         total_limit: Duration::from_secs(5),
         retry_on_timeout: false,
     };
@@ -297,6 +304,7 @@ fn read_timeout_is_clamped_to_remaining_total_limit_deadline() {
     let tls_cfg = StreamIoConfig {
         user_agent: None,
         idle_limit: Duration::from_secs(60),
+        stall_limit: Duration::from_secs(240),
         total_limit: Duration::from_secs(600),
         retry_on_timeout: false,
     };
@@ -334,6 +342,7 @@ fn zero_total_limit_writes_nothing_and_extreme_durations_do_not_panic() {
     let zero_cfg = StreamIoConfig {
         user_agent: None,
         idle_limit: Duration::from_secs(60),
+        stall_limit: Duration::from_secs(240),
         total_limit: Duration::ZERO,
         retry_on_timeout: false,
     };
@@ -350,6 +359,7 @@ fn zero_total_limit_writes_nothing_and_extreme_durations_do_not_panic() {
     let max_cfg = StreamIoConfig {
         user_agent: None,
         idle_limit: Duration::from_secs(60),
+        stall_limit: Duration::from_secs(240),
         total_limit: Duration::MAX,
         retry_on_timeout: false,
     };
@@ -377,7 +387,7 @@ fn wire_rejects_malformed_hosts_oversized_headers_and_non_loopback_local_http() 
         assert!(
             matches!(
                 exchange_http_over_stream(&mut s, &req, None, None),
-                Err(EasyOfficeError::SecurityViolation(_))
+                Err(WireTransportError::Security(_))
             ),
             "{bad_host}"
         );
@@ -409,7 +419,7 @@ fn wire_rejects_malformed_hosts_oversized_headers_and_non_loopback_local_http() 
     let mut s_hdr = ScriptedStream::new(vec![ok_resp]);
     assert!(matches!(
         exchange_http_over_stream(&mut s_hdr, &big_hdr, None, None),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(WireTransportError::BudgetExceeded(_))
     ));
     assert!(s_hdr.written.is_empty());
 
@@ -424,11 +434,78 @@ fn wire_rejects_malformed_hosts_oversized_headers_and_non_loopback_local_http() 
         req.is_https = is_https;
         req.resolved_addrs = vec![SocketAddr::new(ip, port)];
         assert!(
-            matches!(
-                send_local_http(&req),
-                Err(EasyOfficeError::SecurityViolation(_))
-            ),
+            matches!(send_local_http(&req), Err(WireTransportError::Security(_))),
             "{ip}:{port} https={is_https}"
         );
+    }
+}
+
+#[test]
+fn non_2xx_parses_bounded_error_body_retry_after_and_masks_keys() {
+    let body = r#"{"error":{"code":"rate_limit_exceeded","message":"Slow down for Bearer sk-secret-1234567890"}}"#;
+    let resp = format!(
+        "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 7\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    let mut s = ScriptedStream::new(vec![resp.into_bytes()]);
+    let err = exchange_http_over_stream(&mut s, &sample_req(false), None, None).unwrap_err();
+    match err {
+        WireTransportError::HttpStatus {
+            status,
+            detail,
+            error_code,
+            retry_after,
+        } => {
+            assert_eq!(status, 429);
+            assert_eq!(error_code.as_deref(), Some("rate_limit_exceeded"));
+            assert_eq!(retry_after, Some(Duration::from_secs(7)));
+            assert!(detail.contains("Slow down"), "{detail}");
+            assert!(!detail.contains("sk-secret"), "{detail}");
+        }
+        other => panic!("expected HttpStatus, got {other:?}"),
+    }
+
+    // Chunked 503 with nested gateway JSON
+    let chunk_body =
+        r#"{"error":{"message":"gw error {\"error\":{\"message\":\"Upstream overloaded\"}}"}}"#;
+    let chunked = format!(
+        "HTTP/1.1 503 Service Unavailable\r\nTransfer-Encoding: chunked\r\n\r\n{:x}\r\n{chunk_body}\r\n0\r\n\r\n",
+        chunk_body.len()
+    );
+    let mut s2 = ScriptedStream::new(vec![chunked.into_bytes()]);
+    let err2 = exchange_http_over_stream(&mut s2, &sample_req(false), None, None).unwrap_err();
+    assert!(err2.to_string().contains("Upstream overloaded"), "{err2}");
+}
+
+#[test]
+fn keepalive_only_stream_triggers_threadless_stall_timeout_on_http_and_https_modes() {
+    for retry_on_timeout in [true, false] {
+        let mut chunks = vec![b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".to_vec()];
+        for _ in 0..20 {
+            chunks.push(b": keepalive\n\n".to_vec());
+        }
+        let mut s = ScriptedStream::new(chunks);
+        let cfg = StreamIoConfig {
+            user_agent: None,
+            idle_limit: Duration::from_secs(60),
+            stall_limit: Duration::ZERO,
+            total_limit: Duration::from_secs(60),
+            retry_on_timeout,
+        };
+        let mut sink = |_chunk: &[u8]| ChunkSinkAction::KeepAlive;
+        let err =
+            exchange_http_over_stream_with_config(&mut s, &sample_req(true), cfg, Some(&mut sink))
+                .unwrap_err();
+        assert!(
+            matches!(
+                err,
+                WireTransportError::Timeout {
+                    is_total_deadline: false,
+                    ..
+                }
+            ),
+            "retry_on_timeout={retry_on_timeout}: {err:?}"
+        );
+        assert!(err.to_string().contains("keep-alive"), "{err}");
     }
 }

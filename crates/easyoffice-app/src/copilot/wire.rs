@@ -9,10 +9,13 @@ use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
 use std::time::{Duration, Instant};
 
-use super::cancel::CANCELLED_MESSAGE;
 use super::llm_client::validate_wire_headers;
 use super::types::{
     ChunkSink, CopilotLlmRequest, HttpMethod, MAX_LLM_REQUEST_BYTES, MAX_LLM_RESPONSE_BYTES,
+};
+use super::wire_error::{
+    extract_error_code, extract_error_detail, extract_retry_after_from_json, parse_retry_after,
+    read_non_2xx_error_body, ChunkSinkAction, WireTransportError,
 };
 
 const MAX_HTTP_HEADER_BYTES: usize = 16 * 1024;
@@ -30,18 +33,24 @@ pub const LOCAL_IO_TIMEOUT: Duration = Duration::from_secs(90);
 pub const CANCEL_POLL: Duration = Duration::from_millis(200);
 /// 스트림은 읽기 사이에 이만큼 조용하면 끊긴 것으로 본다(모델이 첫 글자를 내기까지의 시간도 여기에 든다).
 pub const STREAM_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
+/// keep-alive 주석·핑만 오고 실제 답변 데이터가 없을 때 허용하는 최대 정체 시간(무스레드 stall timeout).
+pub const STREAM_STALL_TIMEOUT: Duration = Duration::from_secs(240);
 /// 조각이 끊기지 않고 와도 스트림 전체가 이 시간을 넘으면 끝낸다. 출력 상한(8,192 토큰)을 느린 로컬 모델이 채우는 시간을 넉넉히 덮는다.
 pub const STREAM_TOTAL_LIMIT: Duration = Duration::from_secs(600);
 pub const STREAM_DEADLINE_MESSAGE: &str = "모델 응답이 허용 시간(10분)을 넘었습니다.";
+pub const STREAM_STALL_MESSAGE: &str =
+    "모델 응답 데이터 없이 keep-alive 신호만 반복되어 연결을 중단했습니다.";
 
 /// 이미 연결된 스트림 위 HTTP/1.1 교환의 실행 옵션.
 #[derive(Clone, Copy)]
 pub struct StreamIoConfig<'a> {
     pub user_agent: Option<&'a str>,
     pub idle_limit: Duration,
+    /// keep-alive를 무시하고 의미 있는 데이터(`ChunkSinkAction::Progress`)가 없을 때 적용하는 정체 상한.
+    pub stall_limit: Duration,
     pub total_limit: Duration,
     /// `true`면 `WouldBlock`/`TimedOut` 시 `idle_limit` 이내에서 재시도한다(평문 TCP 취소 폴링).
-    /// `false`면 소켓 읽기 타임아웃을 즉시 유휴 시간 초과로 처리한다(TLS 레코드 보호).
+    /// `false`면 소켓 읽기 타임아웃을 즉시 유휴/정체 시간 초과로 처리한다(TLS 레코드 보호).
     pub retry_on_timeout: bool,
 }
 
@@ -55,6 +64,11 @@ impl<'a> StreamIoConfig<'a> {
             user_agent,
             idle_limit: if req.stream {
                 STREAM_IDLE_TIMEOUT
+            } else {
+                LOCAL_IO_TIMEOUT
+            },
+            stall_limit: if req.stream {
+                STREAM_STALL_TIMEOUT
             } else {
                 LOCAL_IO_TIMEOUT
             },
@@ -113,18 +127,26 @@ fn is_valid_wire_host(host: &str) -> bool {
     true
 }
 
+fn map_validation_err(err: EasyOfficeError) -> WireTransportError {
+    match err {
+        EasyOfficeError::SecurityViolation(msg) => WireTransportError::Security(msg),
+        EasyOfficeError::ResourceBudgetExceeded(msg) => WireTransportError::BudgetExceeded(msg),
+        other => WireTransportError::Protocol(other.to_string()),
+    }
+}
+
 fn validate_wire_request(
     req: &CopilotLlmRequest,
     user_agent: Option<&str>,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), WireTransportError> {
     if req.body_json.len() > MAX_LLM_REQUEST_BYTES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(WireTransportError::BudgetExceeded(
             "모델 요청 본문이 허용 상한(512 KiB)을 초과했습니다.".to_string(),
         ));
     }
-    validate_wire_headers(&req.headers)?;
+    validate_wire_headers(&req.headers).map_err(map_validation_err)?;
     if !is_valid_wire_host(&req.host) {
-        return Err(EasyOfficeError::SecurityViolation(
+        return Err(WireTransportError::Security(
             "보안 정책상 허용되지 않는 모델 호스트입니다.".to_string(),
         ));
     }
@@ -132,7 +154,7 @@ fn validate_wire_request(
         || req.path.len() > MAX_WIRE_PATH_BYTES
         || !req.path.bytes().all(|b| (0x21..=0x7E).contains(&b))
     {
-        return Err(EasyOfficeError::SecurityViolation(
+        return Err(WireTransportError::Security(
             "보안 정책상 허용되지 않는 모델 요청 경로입니다.".to_string(),
         ));
     }
@@ -141,7 +163,7 @@ fn validate_wire_request(
             || ua.len() > MAX_USER_AGENT_BYTES
             || !ua.bytes().all(|b| (0x20..=0x7E).contains(&b))
         {
-            return Err(EasyOfficeError::SecurityViolation(
+            return Err(WireTransportError::Security(
                 "허용되지 않는 User-Agent 헤더 값입니다.".to_string(),
             ));
         }
@@ -162,19 +184,33 @@ fn should_update_read_timeout(applied: Option<Duration>, desired: Duration) -> b
     match applied {
         None => true,
         Some(prev) => {
-            desired < prev
-                && (prev.saturating_sub(desired) >= READ_TIMEOUT_UPDATE_STEP
-                    || desired < READ_TIMEOUT_UPDATE_STEP)
+            if desired < prev {
+                prev.saturating_sub(desired) >= READ_TIMEOUT_UPDATE_STEP
+                    || desired < READ_TIMEOUT_UPDATE_STEP
+            } else {
+                desired.saturating_sub(prev) >= READ_TIMEOUT_UPDATE_STEP
+            }
         }
     }
 }
 
-fn deadline_exceeded_error(req: &CopilotLlmRequest) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(if req.stream {
-        STREAM_DEADLINE_MESSAGE.to_string()
-    } else {
-        "모델 엔드포인트 요청에 실패했습니다 (네트워크 입출력 시간이 초과되었습니다).".to_string()
-    })
+fn deadline_exceeded_error(req: &CopilotLlmRequest) -> WireTransportError {
+    WireTransportError::Timeout {
+        message: if req.stream {
+            STREAM_DEADLINE_MESSAGE.to_string()
+        } else {
+            "모델 엔드포인트 요청에 실패했습니다 (네트워크 입출력 시간이 초과되었습니다)."
+                .to_string()
+        },
+        is_total_deadline: true,
+    }
+}
+
+fn stall_timeout_error() -> WireTransportError {
+    WireTransportError::Timeout {
+        message: STREAM_STALL_MESSAGE.to_string(),
+        is_total_deadline: false,
+    }
 }
 
 fn format_host_header(host: &str, port: u16, is_https: bool) -> String {
@@ -191,8 +227,8 @@ fn format_host_header(host: &str, port: u16, is_https: bool) -> String {
     }
 }
 
-/// 루프백 HTTP 요청을 보내고 본문을 돌려준다. 취소되면 소켓이 닫히고 `CANCELLED_MESSAGE`로 끝난다.
-pub fn send_local_http(req: &CopilotLlmRequest) -> Result<String, EasyOfficeError> {
+/// 루프백 HTTP 요청을 보내고 본문을 돌려준다. 취소되면 소켓이 닫히고 `WireTransportError::Cancelled`로 끝난다.
+pub fn send_local_http(req: &CopilotLlmRequest) -> Result<String, WireTransportError> {
     send_local_http_streaming(req, None)
 }
 
@@ -200,30 +236,47 @@ pub fn send_local_http(req: &CopilotLlmRequest) -> Result<String, EasyOfficeErro
 pub const STREAM_STOPPED_MESSAGE: &str = "모델 응답 스트림 읽기를 멈췄습니다.";
 
 /// `send_local_http`와 같고, `sink`가 있으면 성공(2xx) 응답의 본문(청크 해석을 마친 바이트)을 오는 대로 넘긴다.
-/// `sink`가 `false`를 돌려주면 읽기를 멈추고 `STREAM_STOPPED_MESSAGE`로 끝난다. 끝나면 전체 본문도 돌려주고 상한(512 KiB)은 그대로다.
+/// `sink`가 `ChunkSinkAction::Stop`을 돌려주면 읽기를 멈추고 `WireTransportError::StreamStopped`로 끝난다.
+/// 끝나면 전체 본문도 돌려주고 상한(512 KiB)은 그대로다.
 pub fn send_local_http_streaming(
     req: &CopilotLlmRequest,
     sink: Option<&mut ChunkSink<'_>>,
-) -> Result<String, EasyOfficeError> {
-    req.cancel
-        .check()
-        .map_err(EasyOfficeError::InvalidArgument)?;
+) -> Result<String, WireTransportError> {
+    if req.cancel.is_cancelled() {
+        return Err(WireTransportError::Cancelled);
+    }
     if req.is_https {
-        return Err(EasyOfficeError::SecurityViolation(
+        return Err(WireTransportError::Security(
             "로컬 HTTP 전송기는 HTTPS 요청을 처리할 수 없습니다.".to_string(),
         ));
     }
     validate_wire_request(req, None)?;
     let addr: SocketAddr = *req.resolved_addrs.first().ok_or_else(|| {
-        EasyOfficeError::InvalidArgument("로컬 엔드포인트 주소를 확인할 수 없습니다.".to_string())
+        WireTransportError::Protocol("로컬 엔드포인트 주소를 확인할 수 없습니다.".to_string())
     })?;
     if !is_exact_loopback(addr.ip()) || addr.port() != req.port {
-        return Err(EasyOfficeError::SecurityViolation(
+        return Err(WireTransportError::Security(
             "로컬 HTTP 엔드포인트는 127.0.0.1 또는 [::1]만 허용됩니다.".to_string(),
         ));
     }
-    let mut stream = TcpStream::connect_timeout(&addr, LOCAL_CONNECT_TIMEOUT)
-        .map_err(|err| io_failure(req, format!("로컬 모델 서버에 연결할 수 없습니다: {err}")))?;
+    let mut stream = TcpStream::connect_timeout(&addr, LOCAL_CONNECT_TIMEOUT).map_err(|err| {
+        if req.cancel.is_cancelled() {
+            return WireTransportError::Cancelled;
+        }
+        let message = format!("로컬 모델 서버에 연결할 수 없습니다: {err}");
+        match err.kind() {
+            std::io::ErrorKind::ConnectionRefused => {
+                WireTransportError::ConnectionRefused { message }
+            }
+            std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock => {
+                WireTransportError::Timeout {
+                    message,
+                    is_total_deadline: false,
+                }
+            }
+            _ => WireTransportError::Network { message },
+        }
+    })?;
     req.cancel.attach(&stream);
     let cfg = StreamIoConfig::for_request(req, None, true);
     let _ = stream.set_read_timeout(Some(compute_read_timeout(cfg, cfg.total_limit)));
@@ -238,13 +291,13 @@ pub fn send_local_http_streaming(
 /// 이미 연결된 TCP 또는 TLS 스트림 위에서 HTTP/1.1 요청을 전송하고 응답 본문을 읽는다.
 ///
 /// 리다이렉트(3xx) 거부, `Content-Encoding: identity` 검증, 청크·`Content-Length`·EOF 해석,
-/// `CancelHandle` 취소 감지, 유휴/전체 시간 상한, 512 KiB 응답 크기 상한을 일관되게 강제한다.
+/// `CancelHandle` 취소 감지, 유휴/정체(stall)/전체 시간 상한, 512 KiB 응답 크기 상한을 일관되게 강제한다.
 pub fn exchange_http_over_stream<S: WireStream>(
     stream: &mut S,
     req: &CopilotLlmRequest,
     user_agent: Option<&str>,
     sink: Option<&mut ChunkSink<'_>>,
-) -> Result<String, EasyOfficeError> {
+) -> Result<String, WireTransportError> {
     let cfg = StreamIoConfig::for_request(req, user_agent, true);
     exchange_http_over_stream_with_config(stream, req, cfg, sink)
 }
@@ -255,10 +308,10 @@ pub fn exchange_http_over_stream_with_config<S: WireStream>(
     req: &CopilotLlmRequest,
     cfg: StreamIoConfig<'_>,
     mut sink: Option<&mut ChunkSink<'_>>,
-) -> Result<String, EasyOfficeError> {
-    req.cancel
-        .check()
-        .map_err(EasyOfficeError::InvalidArgument)?;
+) -> Result<String, WireTransportError> {
+    if req.cancel.is_cancelled() {
+        return Err(WireTransportError::Cancelled);
+    }
     validate_wire_request(req, cfg.user_agent)?;
     if cfg.total_limit.is_zero() {
         return Err(deadline_exceeded_error(req));
@@ -299,20 +352,21 @@ pub fn exchange_http_over_stream_with_config<S: WireStream>(
     );
     stream
         .write_all(wire.as_bytes())
-        .map_err(|err| io_failure(req, format!("모델 요청 전송에 실패했습니다: {err}")))?;
+        .map_err(|err| io_failure(req, &err, "모델 요청 전송에 실패했습니다"))?;
     let _ = stream.flush();
 
     let mut hdr_buf = Vec::with_capacity(4096);
     let mut decoder: Option<BodyDecoder> = None;
     let mut buf = [0u8; 8192];
     let mut last_data = Instant::now();
+    let mut last_meaningful_data = Instant::now();
     let mut last_applied_timeout: Option<Duration> = None;
 
     loop {
-        req.cancel
-            .check()
-            .map_err(EasyOfficeError::InvalidArgument)?;
-        let remaining = match deadline {
+        if req.cancel.is_cancelled() {
+            return Err(WireTransportError::Cancelled);
+        }
+        let remaining_total = match deadline {
             Some(dl) => {
                 let Some(rem) = dl
                     .checked_duration_since(Instant::now())
@@ -324,7 +378,16 @@ pub fn exchange_http_over_stream_with_config<S: WireStream>(
             }
             None => cfg.idle_limit,
         };
-        let desired_timeout = compute_read_timeout(cfg, remaining);
+        let effective_remaining = if sink.is_some() && decoder.is_some() {
+            let stall_elapsed = last_meaningful_data.elapsed();
+            if stall_elapsed >= cfg.stall_limit {
+                return Err(stall_timeout_error());
+            }
+            remaining_total.min(cfg.stall_limit.saturating_sub(stall_elapsed))
+        } else {
+            remaining_total
+        };
+        let desired_timeout = compute_read_timeout(cfg, effective_remaining);
         if should_update_read_timeout(last_applied_timeout, desired_timeout) {
             stream.clamp_read_timeout(desired_timeout);
             last_applied_timeout = Some(desired_timeout);
@@ -338,31 +401,41 @@ pub fn exchange_http_over_stream_with_config<S: WireStream>(
                     std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
                 ) =>
             {
-                req.cancel
-                    .check()
-                    .map_err(EasyOfficeError::InvalidArgument)?;
+                if req.cancel.is_cancelled() {
+                    return Err(WireTransportError::Cancelled);
+                }
                 if deadline.is_some_and(|dl| Instant::now() >= dl) {
                     return Err(deadline_exceeded_error(req));
+                }
+                if sink.is_some()
+                    && decoder.is_some()
+                    && last_meaningful_data.elapsed() >= cfg.stall_limit
+                {
+                    return Err(stall_timeout_error());
                 }
                 if cfg.retry_on_timeout && last_data.elapsed() < cfg.idle_limit {
                     continue;
                 }
-                return Err(io_failure(
-                    req,
-                    format!("모델 응답 본문을 읽지 못했습니다: {err}"),
-                ));
+                return Err(WireTransportError::Timeout {
+                    message: format!("모델 응답 본문을 읽지 못했습니다: {err}"),
+                    is_total_deadline: false,
+                });
             }
             Ok(n) => {
                 last_data = Instant::now();
                 if let Some(dec) = decoder.as_mut() {
                     match dec.push(&buf[..n], sink.as_deref_mut())? {
-                        PushStatus::NeedMore => {}
-                        PushStatus::Complete => break,
-                        PushStatus::Stopped => {
-                            return Err(EasyOfficeError::InvalidArgument(
-                                STREAM_STOPPED_MESSAGE.to_string(),
-                            ));
+                        PushStatus::NeedMore { progressed } => {
+                            if progressed {
+                                last_meaningful_data = Instant::now();
+                            } else if sink.is_some()
+                                && last_meaningful_data.elapsed() >= cfg.stall_limit
+                            {
+                                return Err(stall_timeout_error());
+                            }
                         }
+                        PushStatus::Complete => break,
+                        PushStatus::Stopped => return Err(WireTransportError::StreamStopped),
                     }
                     continue;
                 }
@@ -376,7 +449,7 @@ pub fn exchange_http_over_stream_with_config<S: WireStream>(
                     .map(|rel| scan_from + rel);
                 let Some(hdr_end) = found else {
                     if hdr_buf.len() > MAX_HTTP_HEADER_BYTES {
-                        return Err(EasyOfficeError::ResourceBudgetExceeded(
+                        return Err(WireTransportError::BudgetExceeded(
                             "모델 서버 HTTP 응답 헤더가 너무 큽니다.".to_string(),
                         ));
                     }
@@ -385,82 +458,105 @@ pub fn exchange_http_over_stream_with_config<S: WireStream>(
 
                 let head = parse_head(&hdr_buf, hdr_end)?;
                 if !(200..300).contains(&head.status) {
-                    return Err(EasyOfficeError::InvalidArgument(format!(
-                        "모델 서버가 HTTP {} 오류를 반환했습니다.",
-                        head.status
-                    )));
+                    let err_body = read_non_2xx_error_body(
+                        stream,
+                        head.chunked,
+                        head.content_length,
+                        &hdr_buf[hdr_end + 4..],
+                        req,
+                        deadline,
+                    );
+                    let detail = extract_error_detail(&err_body);
+                    let error_code = extract_error_code(&err_body);
+                    let retry_after = head
+                        .retry_after
+                        .or_else(|| extract_retry_after_from_json(&err_body));
+                    return Err(WireTransportError::HttpStatus {
+                        status: head.status,
+                        detail,
+                        error_code,
+                        retry_after,
+                    });
                 }
                 if let Some(cl) = head.content_length {
                     if cl > MAX_LLM_RESPONSE_BYTES {
-                        return Err(EasyOfficeError::ResourceBudgetExceeded(
+                        return Err(WireTransportError::BudgetExceeded(
                             "모델 응답 크기가 허용 상한(512 KiB)을 초과했습니다.".to_string(),
                         ));
                     }
                 }
+                last_meaningful_data = Instant::now();
                 let mut dec = BodyDecoder::new(&head);
                 let status = dec.push(&hdr_buf[hdr_end + 4..], sink.as_deref_mut())?;
                 hdr_buf.clear();
                 hdr_buf.shrink_to(0);
                 decoder = Some(dec);
                 match status {
-                    PushStatus::NeedMore => {}
-                    PushStatus::Complete => break,
-                    PushStatus::Stopped => {
-                        return Err(EasyOfficeError::InvalidArgument(
-                            STREAM_STOPPED_MESSAGE.to_string(),
-                        ));
+                    PushStatus::NeedMore { progressed } => {
+                        if progressed {
+                            last_meaningful_data = Instant::now();
+                        }
                     }
+                    PushStatus::Complete => break,
+                    PushStatus::Stopped => return Err(WireTransportError::StreamStopped),
                 }
             }
             Err(err) => {
-                return Err(io_failure(
-                    req,
-                    format!("모델 응답 본문을 읽지 못했습니다: {err}"),
-                ));
+                return Err(io_failure(req, &err, "모델 응답 본문을 읽지 못했습니다"));
             }
         }
     }
 
     // 소켓을 닫으면 읽기가 오류 없이 끝으로 돌아올 수 있다. 취소를 불완전한 응답보다 먼저 판정한다.
-    req.cancel
-        .check()
-        .map_err(EasyOfficeError::InvalidArgument)?;
+    if req.cancel.is_cancelled() {
+        return Err(WireTransportError::Cancelled);
+    }
 
     let Some(dec) = decoder else {
-        return Err(EasyOfficeError::InvalidArgument(
-            "모델 서버의 HTTP 응답 헤더가 올바르지 않습니다.".to_string(),
-        ));
+        return Err(WireTransportError::Network {
+            message: "모델 서버의 HTTP 응답 헤더가 올바르지 않습니다.".to_string(),
+        });
     };
     let body_bytes = dec.finish()?;
     String::from_utf8(body_bytes).map_err(|_| {
-        EasyOfficeError::InvalidArgument("모델 응답 본문이 유효한 UTF-8이 아닙니다.".to_string())
+        WireTransportError::Protocol("모델 응답 본문이 유효한 UTF-8이 아닙니다.".to_string())
     })
 }
 
-/// 취소 때문에 끊긴 입출력은 취소 사유로, 그 밖에는 주어진 설명으로 보고한다.
-fn io_failure(req: &CopilotLlmRequest, message: String) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(if req.cancel.is_cancelled() {
-        CANCELLED_MESSAGE.to_string()
-    } else {
-        message
-    })
+/// 취소 때문에 끊긴 입출력은 취소 사유로, 그 밖에는 오류 종류를 보존해 구조화 오류로 보고한다.
+fn io_failure(req: &CopilotLlmRequest, err: &std::io::Error, prefix: &str) -> WireTransportError {
+    if req.cancel.is_cancelled() {
+        return WireTransportError::Cancelled;
+    }
+    let message = format!("{prefix}: {err}");
+    match err.kind() {
+        std::io::ErrorKind::ConnectionRefused => WireTransportError::ConnectionRefused { message },
+        std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock => {
+            WireTransportError::Timeout {
+                message,
+                is_total_deadline: false,
+            }
+        }
+        _ => WireTransportError::Network { message },
+    }
 }
 
-/// 응답 헤더에서 읽는 것. 헤더 크기·UTF-8·상태 줄·리다이렉트·콘텐츠 인코딩 검사를 이 한 곳에서 한다.
+/// 응답 헤더에서 읽는 것. 헤더 크기·UTF-8·상태 줄·리다이렉트·콘텐츠 인코딩·`Retry-After` 검사를 이 한 곳에서 한다.
 struct HttpHead {
     status: u16,
     chunked: bool,
     content_length: Option<usize>,
+    retry_after: Option<Duration>,
 }
 
-fn parse_head(raw: &[u8], hdr_end: usize) -> Result<HttpHead, EasyOfficeError> {
+fn parse_head(raw: &[u8], hdr_end: usize) -> Result<HttpHead, WireTransportError> {
     if hdr_end > MAX_HTTP_HEADER_BYTES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(WireTransportError::BudgetExceeded(
             "모델 서버 HTTP 응답 헤더가 너무 큽니다.".to_string(),
         ));
     }
     let header_text = std::str::from_utf8(&raw[..hdr_end]).map_err(|_| {
-        EasyOfficeError::InvalidArgument("모델 서버 HTTP 응답 헤더가 UTF-8이 아닙니다.".to_string())
+        WireTransportError::Protocol("모델 서버 HTTP 응답 헤더가 UTF-8이 아닙니다.".to_string())
     })?;
     let mut lines = header_text.split("\r\n");
     let status = lines
@@ -470,12 +566,12 @@ fn parse_head(raw: &[u8], hdr_end: usize) -> Result<HttpHead, EasyOfficeError> {
         .nth(1)
         .and_then(|s| s.parse::<u16>().ok())
         .ok_or_else(|| {
-            EasyOfficeError::InvalidArgument(
+            WireTransportError::Protocol(
                 "모델 서버의 HTTP 상태 줄을 해석할 수 없습니다.".to_string(),
             )
         })?;
     if (300..400).contains(&status) {
-        return Err(EasyOfficeError::SecurityViolation(
+        return Err(WireTransportError::Security(
             "모델 API 리다이렉트는 보안 정책상 허용되지 않습니다.".to_string(),
         ));
     }
@@ -483,15 +579,19 @@ fn parse_head(raw: &[u8], hdr_end: usize) -> Result<HttpHead, EasyOfficeError> {
         status,
         chunked: false,
         content_length: None,
+        retry_after: None,
     };
     for line in lines {
         let Some((name, value)) = line.split_once(':') else {
             continue;
         };
         let (name, value) = (name.trim(), value.trim());
+        if name.eq_ignore_ascii_case("retry-after") && head.retry_after.is_none() {
+            head.retry_after = parse_retry_after(value);
+        }
         if name.eq_ignore_ascii_case("content-encoding") && !value.eq_ignore_ascii_case("identity")
         {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(WireTransportError::Protocol(
                 "지원하지 않는 콘텐츠 인코딩 응답입니다.".to_string(),
             ));
         }
@@ -501,37 +601,37 @@ fn parse_head(raw: &[u8], hdr_end: usize) -> Result<HttpHead, EasyOfficeError> {
                 saw_coding = true;
                 if token.eq_ignore_ascii_case("chunked") {
                     if head.chunked {
-                        return Err(EasyOfficeError::InvalidArgument(
+                        return Err(WireTransportError::Protocol(
                             "지원하지 않는 전송 인코딩 응답입니다.".to_string(),
                         ));
                     }
                     head.chunked = true;
                 } else {
-                    return Err(EasyOfficeError::InvalidArgument(
+                    return Err(WireTransportError::Protocol(
                         "지원하지 않는 전송 인코딩 응답입니다.".to_string(),
                     ));
                 }
             }
             if !saw_coding {
-                return Err(EasyOfficeError::InvalidArgument(
+                return Err(WireTransportError::Protocol(
                     "지원하지 않는 전송 인코딩 응답입니다.".to_string(),
                 ));
             }
         }
         if name.eq_ignore_ascii_case("content-length") {
             if value.is_empty() || !value.bytes().all(|b| b.is_ascii_digit()) {
-                return Err(EasyOfficeError::InvalidArgument(
+                return Err(WireTransportError::Protocol(
                     "모델 서버 HTTP 응답의 Content-Length가 올바르지 않습니다.".to_string(),
                 ));
             }
             let parsed = value.parse::<usize>().map_err(|_| {
-                EasyOfficeError::InvalidArgument(
+                WireTransportError::Protocol(
                     "모델 서버 HTTP 응답의 Content-Length가 올바르지 않습니다.".to_string(),
                 )
             })?;
             if let Some(prev) = head.content_length {
                 if prev != parsed {
-                    return Err(EasyOfficeError::InvalidArgument(
+                    return Err(WireTransportError::Protocol(
                         "모델 서버 HTTP 응답에 충돌하는 Content-Length 헤더가 있습니다."
                             .to_string(),
                     ));
@@ -541,7 +641,7 @@ fn parse_head(raw: &[u8], hdr_end: usize) -> Result<HttpHead, EasyOfficeError> {
         }
     }
     if head.chunked && head.content_length.is_some() {
-        return Err(EasyOfficeError::InvalidArgument(
+        return Err(WireTransportError::Protocol(
             "모델 서버 HTTP 응답에 Transfer-Encoding과 Content-Length가 함께 있습니다.".to_string(),
         ));
     }
@@ -550,7 +650,7 @@ fn parse_head(raw: &[u8], hdr_end: usize) -> Result<HttpHead, EasyOfficeError> {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum PushStatus {
-    NeedMore,
+    NeedMore { progressed: bool },
     Complete,
     Stopped,
 }
@@ -608,7 +708,7 @@ impl BodyDecoder {
         &mut self,
         data: &[u8],
         mut sink: Option<&mut ChunkSink<'_>>,
-    ) -> Result<PushStatus, EasyOfficeError> {
+    ) -> Result<PushStatus, WireTransportError> {
         match &mut self.mode {
             BodyMode::Fixed { expected } => {
                 let expected = *expected;
@@ -616,45 +716,56 @@ impl BodyDecoder {
                 let take = data.len().min(need);
                 let slice = &data[..take];
                 if self.body.len().saturating_add(slice.len()) > MAX_LLM_RESPONSE_BYTES {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(
+                    return Err(WireTransportError::BudgetExceeded(
                         "모델 응답 크기가 허용 상한(512 KiB)을 초과했습니다.".to_string(),
                     ));
                 }
                 self.body.extend_from_slice(slice);
+                let mut progressed = false;
                 if !slice.is_empty() {
                     if let Some(cb) = sink.as_deref_mut() {
-                        if !cb(slice) {
-                            return Ok(PushStatus::Stopped);
+                        match cb(slice) {
+                            ChunkSinkAction::Progress => progressed = true,
+                            ChunkSinkAction::KeepAlive => {}
+                            ChunkSinkAction::Stop => return Ok(PushStatus::Stopped),
                         }
+                    } else {
+                        progressed = true;
                     }
                 }
                 if self.body.len() >= expected {
                     Ok(PushStatus::Complete)
                 } else {
-                    Ok(PushStatus::NeedMore)
+                    Ok(PushStatus::NeedMore { progressed })
                 }
             }
             BodyMode::UntilEof => {
                 if self.body.len().saturating_add(data.len()) > MAX_LLM_RESPONSE_BYTES {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(
+                    return Err(WireTransportError::BudgetExceeded(
                         "모델 응답 크기가 허용 상한(512 KiB)을 초과했습니다.".to_string(),
                     ));
                 }
                 self.body.extend_from_slice(data);
+                let mut progressed = false;
                 if !data.is_empty() {
                     if let Some(cb) = sink.as_deref_mut() {
-                        if !cb(data) {
-                            return Ok(PushStatus::Stopped);
+                        match cb(data) {
+                            ChunkSinkAction::Progress => progressed = true,
+                            ChunkSinkAction::KeepAlive => {}
+                            ChunkSinkAction::Stop => return Ok(PushStatus::Stopped),
                         }
+                    } else {
+                        progressed = true;
                     }
                 }
-                Ok(PushStatus::NeedMore)
+                Ok(PushStatus::NeedMore { progressed })
             }
             BodyMode::Chunked {
                 state,
                 line_buf,
                 trailer_bytes,
             } => {
+                let mut progressed = false;
                 let mut pos = 0usize;
                 while pos < data.len() {
                     match state {
@@ -663,13 +774,13 @@ impl BodyDecoder {
                             pos += 1;
                             if b == b'\n' {
                                 if line_buf.last() != Some(&b'\r') {
-                                    return Err(EasyOfficeError::InvalidArgument(
+                                    return Err(WireTransportError::Protocol(
                                         "청크 크기 헤더가 올바르지 않습니다.".to_string(),
                                     ));
                                 }
                                 line_buf.pop();
                                 let size_line = std::str::from_utf8(line_buf).map_err(|_| {
-                                    EasyOfficeError::InvalidArgument(
+                                    WireTransportError::Protocol(
                                         "청크 크기 헤더가 올바르지 않습니다.".to_string(),
                                     )
                                 })?;
@@ -677,13 +788,13 @@ impl BodyDecoder {
                                 if hex_part.is_empty()
                                     || !hex_part.bytes().all(|c| c.is_ascii_hexdigit())
                                 {
-                                    return Err(EasyOfficeError::InvalidArgument(
+                                    return Err(WireTransportError::Protocol(
                                         "청크 크기를 해석할 수 없습니다.".to_string(),
                                     ));
                                 }
                                 let chunk_size =
                                     usize::from_str_radix(hex_part, 16).map_err(|_| {
-                                        EasyOfficeError::InvalidArgument(
+                                        WireTransportError::Protocol(
                                             "청크 크기를 해석할 수 없습니다.".to_string(),
                                         )
                                     })?;
@@ -697,7 +808,7 @@ impl BodyDecoder {
                                     if self.body.len().saturating_add(chunk_size)
                                         > MAX_LLM_RESPONSE_BYTES
                                     {
-                                        return Err(EasyOfficeError::ResourceBudgetExceeded(
+                                        return Err(WireTransportError::BudgetExceeded(
                                             "모델 응답 크기가 허용 상한(512 KiB)을 초과했습니다."
                                                 .to_string(),
                                         ));
@@ -708,7 +819,7 @@ impl BodyDecoder {
                                 }
                             } else {
                                 if line_buf.len() >= MAX_CHUNK_LINE_BYTES {
-                                    return Err(EasyOfficeError::InvalidArgument(
+                                    return Err(WireTransportError::Protocol(
                                         "청크 크기 헤더가 올바르지 않습니다.".to_string(),
                                     ));
                                 }
@@ -723,9 +834,13 @@ impl BodyDecoder {
                             *remaining -= take;
                             if !slice.is_empty() {
                                 if let Some(cb) = sink.as_deref_mut() {
-                                    if !cb(slice) {
-                                        return Ok(PushStatus::Stopped);
+                                    match cb(slice) {
+                                        ChunkSinkAction::Progress => progressed = true,
+                                        ChunkSinkAction::KeepAlive => {}
+                                        ChunkSinkAction::Stop => return Ok(PushStatus::Stopped),
                                     }
+                                } else {
+                                    progressed = true;
                                 }
                             }
                             if *remaining == 0 {
@@ -734,7 +849,7 @@ impl BodyDecoder {
                         }
                         ChunkState::DataCr => {
                             if data[pos] != b'\r' {
-                                return Err(EasyOfficeError::InvalidArgument(
+                                return Err(WireTransportError::Protocol(
                                     "청크 응답 종결자가 올바르지 않습니다.".to_string(),
                                 ));
                             }
@@ -743,7 +858,7 @@ impl BodyDecoder {
                         }
                         ChunkState::DataLf => {
                             if data[pos] != b'\n' {
-                                return Err(EasyOfficeError::InvalidArgument(
+                                return Err(WireTransportError::Protocol(
                                     "청크 응답 종결자가 올바르지 않습니다.".to_string(),
                                 ));
                             }
@@ -771,7 +886,7 @@ impl BodyDecoder {
                                 *line_len += 1;
                                 *trailer_bytes += 1;
                                 if *trailer_bytes > MAX_HTTP_HEADER_BYTES {
-                                    return Err(EasyOfficeError::ResourceBudgetExceeded(
+                                    return Err(WireTransportError::BudgetExceeded(
                                         "모델 서버 HTTP 응답 헤더가 너무 큽니다.".to_string(),
                                     ));
                                 }
@@ -783,28 +898,28 @@ impl BodyDecoder {
                 if matches!(state, ChunkState::Done) {
                     Ok(PushStatus::Complete)
                 } else {
-                    Ok(PushStatus::NeedMore)
+                    Ok(PushStatus::NeedMore { progressed })
                 }
             }
         }
     }
 
-    fn finish(self) -> Result<Vec<u8>, EasyOfficeError> {
+    fn finish(self) -> Result<Vec<u8>, WireTransportError> {
         match self.mode {
             BodyMode::Fixed { expected } => {
                 if self.body.len() < expected {
-                    return Err(EasyOfficeError::InvalidArgument(
-                        "모델 응답 본문이 불완전합니다.".to_string(),
-                    ));
+                    return Err(WireTransportError::Network {
+                        message: "모델 응답 본문이 불완전합니다.".to_string(),
+                    });
                 }
                 Ok(self.body)
             }
             BodyMode::UntilEof => Ok(self.body),
             BodyMode::Chunked { state, .. } => {
                 if !matches!(state, ChunkState::Done) {
-                    return Err(EasyOfficeError::InvalidArgument(
-                        "청크 응답 본문이 불완전합니다.".to_string(),
-                    ));
+                    return Err(WireTransportError::Network {
+                        message: "청크 응답 본문이 불완전합니다.".to_string(),
+                    });
                 }
                 Ok(self.body)
             }

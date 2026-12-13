@@ -77,11 +77,184 @@ export const SHEET_TURN_RESPONSE_FORMAT = {
   },
 };
 
-function isSheetEditChatRequest(parsed) {
-  if (!Array.isArray(parsed?.messages)) return false;
-  return parsed.messages.some(
-    (msg) => msg?.role === "system" && typeof msg.content === "string" && msg.content.includes("편집 모드(SHEET)"),
-  );
+export const DOC_TURN_RESPONSE_FORMAT = {
+  type: "json_schema",
+  json_schema: {
+    name: "easyoffice_doc_turn",
+    schema: {
+      type: "object",
+      properties: {
+        reply: { type: "string" },
+        operations: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              kind: { type: "string", enum: ["doc.append", "doc.replace_paragraphs", "doc.replace_span"] },
+              blocks: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    text: { type: "string" },
+                    heading: { type: "integer" },
+                  },
+                  required: ["text"],
+                },
+              },
+              replacements: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    index: { type: "integer" },
+                    text: { type: "string" },
+                  },
+                  required: ["index", "text"],
+                },
+              },
+              index: { type: "integer" },
+              search: { type: "string" },
+              replace: { type: "string" },
+            },
+            required: ["kind"],
+          },
+        },
+      },
+      required: ["reply", "operations"],
+    },
+  },
+};
+
+export const SLIDE_TURN_RESPONSE_FORMAT = {
+  type: "json_schema",
+  json_schema: {
+    name: "easyoffice_slide_turn",
+    schema: {
+      type: "object",
+      properties: {
+        reply: { type: "string" },
+        operations: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              kind: { type: "string", enum: ["slide.add", "slide.update"] },
+              index: { type: "integer" },
+              title: { type: "string" },
+              body: { type: "string" },
+              bullets: { type: "array", items: { type: "string" } },
+            },
+            required: ["kind"],
+          },
+        },
+      },
+      required: ["reply", "operations"],
+    },
+  },
+};
+
+export const BOARD_TURN_RESPONSE_FORMAT = {
+  type: "json_schema",
+  json_schema: {
+    name: "easyoffice_board_turn",
+    schema: {
+      type: "object",
+      properties: {
+        reply: { type: "string" },
+        operations: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              kind: { type: "string", enum: ["board.add_graph"] },
+              direction: { type: "string", enum: ["TB", "LR"] },
+              nodes: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    id: { type: "string" },
+                    kind: { type: "string", enum: ["shape", "text"] },
+                    shape: { type: "string", enum: ["rect", "roundRect", "diamond", "ellipse"] },
+                    text: { type: "string" },
+                  },
+                  required: ["id", "text"],
+                },
+              },
+              edges: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    from: { type: "string" },
+                    to: { type: "string" },
+                    label: { type: "string" },
+                    style: { type: "string", enum: ["orthogonal", "curved"] },
+                  },
+                  required: ["from", "to"],
+                },
+              },
+            },
+            required: ["kind", "nodes"],
+          },
+        },
+      },
+      required: ["reply", "operations"],
+    },
+  },
+};
+
+export const BASE_TURN_RESPONSE_FORMAT = {
+  type: "json_schema",
+  json_schema: {
+    name: "easyoffice_base_turn",
+    schema: {
+      type: "object",
+      properties: {
+        reply: { type: "string" },
+        operations: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              kind: { type: "string", enum: ["base.add_field", "base.set_view"] },
+              name: { type: "string" },
+              fieldType: { type: "string", enum: ["text", "number", "checkbox", "select", "date"] },
+              options: { type: "array", items: { type: "string" } },
+              view: { type: "string", enum: ["grid", "kanban", "calendar"] },
+              groupField: { type: "string" },
+              sortField: { type: "string" },
+              sortDir: { type: "string", enum: ["asc", "desc"] },
+            },
+            required: ["kind"],
+          },
+        },
+      },
+      required: ["reply", "operations"],
+    },
+  },
+};
+
+const EDIT_MODE_RESPONSE_FORMATS = Object.freeze({
+  SHEET: SHEET_TURN_RESPONSE_FORMAT,
+  DOC: DOC_TURN_RESPONSE_FORMAT,
+  HWP: DOC_TURN_RESPONSE_FORMAT,
+  SLIDE: SLIDE_TURN_RESPONSE_FORMAT,
+  BASE: BASE_TURN_RESPONSE_FORMAT,
+  BOARD: BOARD_TURN_RESPONSE_FORMAT,
+});
+
+/** Detects the active Copilot edit module from system prompt text and returns its structured JSON response format (or null). */
+export function responseFormatForChatRequest(parsed) {
+  if (!Array.isArray(parsed?.messages)) return null;
+  for (const msg of parsed.messages) {
+    if (msg?.role !== "system" || typeof msg.content !== "string") continue;
+    for (const [mod, format] of Object.entries(EDIT_MODE_RESPONSE_FORMATS)) {
+      if (msg.content.includes(`편집 모드(${mod})`)) return format;
+    }
+  }
+  return null;
 }
 
 /** Returns the default OpenAI-compat `reasoning_effort` for Gemini models to avoid long thinking dead-air in recorded clips. */
@@ -340,32 +513,40 @@ export async function startGeminiLoopbackBridge({
           sendJson(res, 400, { error: { message: "request body must be a JSON object" } });
           return;
         }
+        const autoResponseFormat = !parsed.response_format && !parsed.tools ? responseFormatForChatRequest(parsed) : null;
         const forwarded = {
           ...parsed,
           model: cleanModel,
           stream: false,
           ...(resolvedEffort && !parsed.reasoning_effort ? { reasoning_effort: resolvedEffort } : {}),
-          ...(!parsed.response_format && !parsed.tools && isSheetEditChatRequest(parsed)
-            ? { response_format: SHEET_TURN_RESPONSE_FORMAT }
-            : {}),
+          ...(autoResponseFormat ? { response_format: autoResponseFormat } : {}),
         };
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(new Error("upstream request timed out")), timeoutMs);
+        const MAX_429_RETRIES = 2;
         let upstream;
         let replyBuf;
-        try {
-          upstream = await fetchImpl(upstreamChatUrl, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${cleanKey}`,
-            },
-            body: JSON.stringify(forwarded),
-            signal: controller.signal,
-          });
-          replyBuf = await readBoundedResponseBody(upstream, MAX_BRIDGE_RESPONSE_BYTES, controller.signal);
-        } finally {
-          clearTimeout(timer);
+        for (let attempt = 0; attempt <= MAX_429_RETRIES; attempt += 1) {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(new Error("upstream request timed out")), timeoutMs);
+          try {
+            upstream = await fetchImpl(upstreamChatUrl, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${cleanKey}`,
+              },
+              body: JSON.stringify(forwarded),
+              signal: controller.signal,
+            });
+            replyBuf = await readBoundedResponseBody(upstream, MAX_BRIDGE_RESPONSE_BYTES, controller.signal);
+          } finally {
+            clearTimeout(timer);
+          }
+          if (upstream.status !== 429 || attempt === MAX_429_RETRIES) break;
+          const retryAfterSec = Number.parseFloat(upstream.headers?.get?.("retry-after") || "");
+          const waitMs = Number.isFinite(retryAfterSec) && retryAfterSec > 0
+            ? Math.min(15_000, Math.ceil(retryAfterSec * 1000))
+            : Math.min(15_000, 6_000 * (attempt + 1));
+          await new Promise((r) => setTimeout(r, waitMs));
         }
         const safeText = scrubSecret(replyBuf.toString("utf8"), cleanKey);
         if (!upstream.ok) {

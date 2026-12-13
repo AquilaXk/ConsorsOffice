@@ -869,3 +869,71 @@ test("modal dialogs preserve child keydown listeners, cycle Tab focus, handle ch
   assert.equal(commentDlg.open, false, "doc-comment-input closes dialog on Ctrl+Enter");
 });
 
+test("status bar view switchers (SHEET/DOC/SLIDE) and module-aligned 100% zoom slider tick work cleanly", async () => {
+  const { document, userClick } = await createWorkspaceHarness({ search: "?module=SHEET&win=w-statusbar-views" });
+  await flushAsyncTurns(6);
+
+  // 1. Zoom slider carries styled class and aligns neutral 100% mark to SHEET range (10..400 => 90/390 = 0.2308)
+  const slider = document.getElementById("status-zoom-slider");
+  assert.equal(slider.classList.contains("statusbar-zoom-slider"), true, "zoom slider receives custom hairline styling");
+  assert.equal(slider.parentElement.dataset.zoomNeutral, "1");
+  assert.equal(slider.parentElement.style.getPropertyValue("--stb-zoom-neutral-ratio"), "0.2308");
+
+  // 2. SHEET status bar view buttons toggle normal / pageLayout / pageBreakPreview and sync aria-pressed + menu items
+  const btnNormal = document.getElementById("btn-sheet-view-normal");
+  const btnLayout = document.getElementById("btn-sheet-view-page-layout");
+  const btnBreak = document.getElementById("btn-sheet-view-page-break");
+  assert.equal(btnNormal.getAttribute("aria-pressed"), "true");
+  assert.equal(btnLayout.getAttribute("aria-pressed"), "false");
+  assert.equal(btnBreak.getAttribute("aria-pressed"), "false");
+  assert.ok(btnNormal.querySelector("svg") && btnLayout.querySelector("svg") && btnBreak.querySelector("svg"));
+
+  userClick(btnLayout);
+  assert.equal(btnLayout.getAttribute("aria-pressed"), "true");
+  assert.equal(btnNormal.getAttribute("aria-pressed"), "false");
+  assert.equal(document.getElementById("pane-sheet").dataset.pageLayout, "on");
+
+  userClick(btnBreak);
+  assert.equal(btnBreak.getAttribute("aria-pressed"), "true");
+  assert.equal(btnLayout.getAttribute("aria-pressed"), "false");
+  assert.equal(document.getElementById("pane-sheet").dataset.pageBreakPreview, "on");
+
+  userClick(btnNormal);
+  assert.equal(btnNormal.getAttribute("aria-pressed"), "true");
+  assert.equal(btnBreak.getAttribute("aria-pressed"), "false");
+
+  // 3. DOC module aligns neutral mark to 50..200 (0.3333) and toggles reading/print view buttons
+  document.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+  await flushAsyncTurns(4);
+  assert.equal(slider.parentElement.style.getPropertyValue("--stb-zoom-neutral-ratio"), "0.3333");
+  const btnDocRead = document.getElementById("btn-doc-view-reading");
+  const btnDocPrint = document.getElementById("btn-doc-view-print");
+  assert.equal(btnDocPrint.getAttribute("aria-pressed"), "true");
+  assert.equal(btnDocRead.getAttribute("aria-pressed"), "false");
+  userClick(btnDocRead);
+  assert.equal(btnDocRead.getAttribute("aria-pressed"), "true");
+  assert.equal(btnDocPrint.getAttribute("aria-pressed"), "false");
+  userClick(btnDocPrint);
+  assert.equal(btnDocPrint.getAttribute("aria-pressed"), "true");
+  assert.equal(btnDocRead.getAttribute("aria-pressed"), "false");
+
+  // 4. SLIDE module sets official fit-slide label and toggles reading view status button
+  document.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("SLIDE");
+  await flushAsyncTurns(4);
+  assert.equal(document.getElementById("btn-zoom-fit-page").getAttribute("title"), "현재 창에 슬라이드 맞춤");
+  const btnSlideNormal = document.getElementById("btn-slide-view-normal");
+  const btnSlideRead = document.getElementById("btn-slide-view-reading");
+  assert.equal(btnSlideNormal.getAttribute("aria-pressed"), "true");
+  userClick(btnSlideRead);
+  assert.equal(btnSlideRead.getAttribute("aria-pressed"), "true");
+  assert.equal(btnSlideNormal.getAttribute("aria-pressed"), "false");
+  userClick(btnSlideNormal);
+  assert.equal(btnSlideNormal.getAttribute("aria-pressed"), "true");
+  assert.equal(btnSlideRead.getAttribute("aria-pressed"), "false");
+
+  // 5. BOARD module aligns neutral mark to 25..400 (0.2000)
+  document.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("BOARD");
+  await flushAsyncTurns(4);
+  assert.equal(slider.parentElement.style.getPropertyValue("--stb-zoom-neutral-ratio"), "0.2000");
+});
+

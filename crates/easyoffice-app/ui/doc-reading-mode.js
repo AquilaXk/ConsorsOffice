@@ -99,6 +99,11 @@
       $("btn-doc-reading-menu")?.setAttribute("aria-expanded", String(on));
     }
 
+    function syncStatusButtons() {
+      $("btn-doc-view-reading")?.setAttribute("aria-pressed", String(state.open));
+      $("btn-doc-view-print")?.setAttribute("aria-pressed", String(!state.open));
+    }
+
     function open() {
       const ed = editor();
       if (state.open || !app() || !ed) return;
@@ -117,6 +122,7 @@
       host.getSelection?.()?.removeAllRanges?.();
       ed.scrollLeft = 0;
       apply();
+      syncStatusButtons();
       host.__EASYOFFICE_PUSH_MENU_STATE__?.();
       feedback("읽기 모드");
     }
@@ -132,6 +138,7 @@
       ed.scrollLeft = 0;
       $("doc-reading-bar").hidden = true;
       for (const name of ["docReading", "docReadingWidth", "docReadingColor"]) delete app().dataset[name];
+      syncStatusButtons();
       host.__EASYOFFICE_PUSH_MENU_STATE__?.();
       if (!silent) feedback("읽기 모드를 닫았습니다");
     }
@@ -199,6 +206,9 @@
       $("btn-doc-reading-prev")?.addEventListener("click", () => turn(-1));
       $("btn-doc-reading-next")?.addEventListener("click", () => turn(1));
       $("btn-doc-reading-menu")?.addEventListener("click", () => setMenu(!$("doc-reading-view-menu").classList.contains("open")));
+      $("btn-doc-view-reading")?.addEventListener("click", () => open());
+      $("btn-doc-view-print")?.addEventListener("click", () => close());
+      syncStatusButtons();
       document.querySelectorAll("[data-doc-reading-act]").forEach((item) =>
         item.addEventListener("click", () => {
           setMenu(false);

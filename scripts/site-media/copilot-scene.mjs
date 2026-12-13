@@ -1,23 +1,52 @@
-// The Copilot interaction scene: a real sheet table is prepared, a real model endpoint (`local_http` -> local loopback Gemini bridge or
-// user loopback server) is configured through the Model Settings dialog before the cut, and the recorded scene captures the user sending an
-// edit request and the real Copilot cursor (`#eo-copilot-cursor-layer`, "코파일럿") clicking cells, typing formulas, and applying formatting.
+// Real-model Copilot interaction scenes across EasyOffice modules (SHEET, DOC, HWP, SLIDE, BASE, BOARD, PDF).
+// Every scene prepares real workspace content, connects the Copilot panel to a real model endpoint (`local_http` -> loopback Gemini bridge
+// or user loopback server) before the cut, sends a real prompt, and verifies live actuation and resulting workspace changes.
+import path from "node:path";
+import { REPO } from "../webkit-dom/support.mjs";
+import { openSample } from "./hwp-scene.mjs";
 import { glide, press, sleep, typeKeys } from "./lib.mjs";
 import { SHORT_TABLE, typeTable } from "./sheet-scene.mjs";
+import { writeSlide } from "./slide-scene.mjs";
+
+const SAMPLES = path.join(REPO, "docs/media-src");
 
 export const COPILOT_PROMPT = "6행에 각 분기 합계 행을 추가하고 1행 머리글을 굵게 서식 지정해 줘";
+export const COPILOT_DOC_PROMPT = "두 번째 문단의 8%를 12%로 수정하고 마지막에 다음 분기 재고 확대 계획 문단을 추가해 줘";
+export const COPILOT_HWP_PROMPT = "첫 번째 문단 제목 뒤에 ' (2026년 개정판)'을 덧붙여 수정해 줘";
+export const COPILOT_SLIDE_PROMPT = "제목이 '다음 분기 계획'이고 본문이 '노트 재고 20% 확대'인 새 슬라이드를 추가해 줘";
+export const COPILOT_BASE_PROMPT = "우선순위(높음, 보통, 낮음) 선택 필드를 추가하고 상태별 보드 보기로 전환해 줘";
+export const COPILOT_BOARD_PROMPT = "기획, 개발, 검증 3단계 흐름도를 가로 방향으로 만들어 줘";
+export const COPILOT_PDF_PROMPT = "2분기 판매 동향을 한 문장으로 요약해 줘";
 
 const ACCEPT_BTN = '#copilot-thread button[data-copilot-action="accept"]';
 const KEEP_BTN = '#copilot-thread button[data-copilot-action="keep"]';
 const CURSOR_LAYER = "#eo-copilot-cursor-layer";
 const ERROR_REPLY = "#copilot-thread .eo-copilot-reply--error";
 
-/** Seeds the sheet table and connects the Copilot panel to `copilot` (`{ baseUrl, model }`) before the clip's cut begins. */
-export async function setupCopilotSheet(page, { copilot } = {}) {
+const DOC_SEED_PARAGRAPHS = [
+  "2분기 제품 판매 보고",
+  "2분기에는 노트와 파일의 판매가 늘었고 전체 판매량은 직전 분기보다 8% 증가했습니다.",
+  "주요 제품군의 재고 현황을 월말 기준으로 점검했습니다.",
+];
+
+/** Opens the Copilot panel, configures the local loopback endpoint via Model Settings, and installs actuation observers. */
+export async function connectCopilotPanel(page, { copilot } = {}) {
   if (!copilot?.baseUrl || !copilot?.model) {
-    throw new Error("setupCopilotSheet requires a connected copilot endpoint ({ baseUrl, model })");
+    throw new Error("connectCopilotPanel requires a connected copilot endpoint ({ baseUrl, model })");
   }
-  await typeTable(page, 0, SHORT_TABLE);
-  await page.click("#btn-copilot-toggle");
+  const topBtn = page.locator("#btn-copilot-toggle");
+  if (await topBtn.isVisible()) {
+    await topBtn.click();
+  } else {
+    const studio = page.frameLocator("#hwp-frame");
+    const toolMenu = studio.locator('.menu-item[data-menu="tool"] .menu-title');
+    if (await toolMenu.isVisible().catch(() => false)) {
+      await toolMenu.click();
+      await studio.locator('.md-item[data-cmd="tool:copilot"]').click();
+    } else {
+      await page.keyboard.press(process.platform === "darwin" ? "Meta+Shift+K" : "Control+Shift+K");
+    }
+  }
   await page.waitForSelector("#copilot-input");
   await page.click("#btn-copilot-model");
   await page.waitForSelector("#btn-copilot-menu-manage");
@@ -67,17 +96,16 @@ export async function setupCopilotSheet(page, { copilot } = {}) {
   await sleep(300);
 }
 
-/** Records the user prompt, model response, review confirmation, and live Copilot cursor actuation on the sheet. */
-export async function interactWithCopilot(
+/** Sends a prompt through the Copilot composer, approves preview/draft actions if shown, and returns actuation telemetry. */
+async function runCopilotTurn(
   page,
-  { prompt = COPILOT_PROMPT, pace = 35, responseTimeoutMs = 60_000, performTimeoutMs = 45_000 } = {},
+  { prompt, pace = 35, responseTimeoutMs = 60_000, performTimeoutMs = 45_000, expectCursor = true, expectEditDone = true } = {},
 ) {
   await press(page, "#copilot-input");
   await typeKeys(page, prompt, pace);
   await sleep(350);
   await press(page, "#btn-copilot-send");
 
-  // Wait for either review buttons, draft actuation, cursor appearance, error reply, or silent text-only completion.
   await page.waitForFunction(
     ({ acceptSel, keepSel, cursorSel, errorSel }) => {
       if (document.querySelector(errorSel)) return true;
@@ -101,7 +129,6 @@ export async function interactWithCopilot(
   if (await page.locator(ACCEPT_BTN).isVisible()) {
     await sleep(700);
     await press(page, ACCEPT_BTN);
-    // Race-free wait: cursor may appear, complete quickly (already recorded by observer), or surface an error reply.
     await page.waitForFunction(
       ({ acceptSel, cursorSel, errorSel }) => {
         if (window.__eoCopilotCursorSeen) return true;
@@ -136,8 +163,45 @@ export async function interactWithCopilot(
     await press(page, KEEP_BTN);
   }
 
-  const outcome = await page.evaluate(() => {
+  const telemetry = await page.evaluate(() => {
     window.__eoCopilotCursorObserver?.disconnect?.();
+    const fbNow = document.getElementById("status-command-feedback")?.textContent?.trim() || "";
+    const statusLabel = document.querySelector("#copilot-thread .eo-copilot-inplace-row")?.textContent?.trim() || "";
+    const replyText = document.querySelector("#copilot-thread .eo-copilot-reply")?.textContent?.trim() || "";
+    return {
+      cursorSeen: Boolean(window.__eoCopilotCursorSeen),
+      droppedWarning: window.__eoCopilotDroppedWarning || (fbNow.includes("형식이 맞지 않는 작업") ? fbNow : ""),
+      realLast: window.__EASYOFFICE_COPILOT_REAL_LAST__ || null,
+      statusLabel,
+      replyText,
+    };
+  });
+  if (expectCursor && !telemetry.cursorSeen) {
+    throw new Error("Copilot completed without displaying the real copilot cursor (#eo-copilot-cursor-layer)");
+  }
+  if (telemetry.realLast?.aborted) {
+    throw new Error(`Copilot real cursor actuation was unexpectedly aborted: ${telemetry.realLast.aborted}`);
+  }
+  if (telemetry.droppedWarning) {
+    throw new Error(`Copilot recording surfaced a dropped-operations status warning: ${telemetry.droppedWarning}`);
+  }
+  if (expectEditDone && telemetry.statusLabel !== "완료") {
+    throw new Error(`Copilot completion status expected "완료", got ${JSON.stringify(telemetry.statusLabel)}`);
+  }
+  await sleep(600);
+  return telemetry;
+}
+
+// ---- SHEET (엑셀 / 시트) ----
+
+export async function setupCopilotSheet(page, context = {}) {
+  await typeTable(page, 0, SHORT_TABLE);
+  await connectCopilotPanel(page, context);
+}
+
+export async function interactCopilotSheet(page, opts = {}) {
+  await runCopilotTurn(page, { prompt: COPILOT_PROMPT, ...opts });
+  const outcome = await page.evaluate(() => {
     const cellText = (ref) => document.querySelector(`#pane-sheet td[data-cell="${ref}"]`)?.textContent?.trim() || "";
     const isBold = (ref) => {
       const td = document.querySelector(`#pane-sheet td[data-cell="${ref}"]`);
@@ -145,24 +209,11 @@ export async function interactWithCopilot(
       const w = getComputedStyle(td).fontWeight;
       return w === "bold" || Number(w) >= 600;
     };
-    const fbNow = document.getElementById("status-command-feedback")?.textContent?.trim() || "";
     return {
-      cursorSeen: Boolean(window.__eoCopilotCursorSeen),
-      droppedWarning: window.__eoCopilotDroppedWarning || (fbNow.includes("형식이 맞지 않는 작업") ? fbNow : ""),
-      realLast: window.__EASYOFFICE_COPILOT_REAL_LAST__ || null,
       row6: ["A6", "B6", "C6", "D6", "E6"].map((ref) => [ref, cellText(ref)]),
       headerBold: ["A1", "B1", "C1", "D1", "E1"].map((ref) => [ref, isBold(ref)]),
     };
   });
-  if (!outcome.cursorSeen) {
-    throw new Error("Copilot completed without displaying the real copilot cursor (#eo-copilot-cursor-layer)");
-  }
-  if (outcome.realLast?.aborted) {
-    throw new Error(`Copilot real cursor actuation was unexpectedly aborted: ${outcome.realLast.aborted}`);
-  }
-  if (outcome.droppedWarning) {
-    throw new Error(`Copilot recording surfaced a dropped-operations status warning: ${outcome.droppedWarning}`);
-  }
   const expectedTotals = { B6: "355", C6: "385", D6: "425", E6: "475" };
   const row6Map = Object.fromEntries(outcome.row6);
   if (!row6Map.A6) {
@@ -178,5 +229,144 @@ export async function interactWithCopilot(
   if (unboldHeaders.length > 0) {
     throw new Error(`Copilot did not bold header cells: ${unboldHeaders.join(", ")}`);
   }
-  await sleep(600);
+}
+
+export const interactWithCopilot = interactCopilotSheet;
+
+// ---- DOC (워드 / 문서) ----
+
+export async function setupCopilotDoc(page, context = {}) {
+  await page.evaluate(() => {
+    const ed = document.getElementById("doc-editor");
+    ed?.focus?.();
+    const sc = document.querySelector(".doc-scroll-container");
+    if (sc) sc.scrollTop = 0;
+  });
+  for (const [idx, text] of DOC_SEED_PARAGRAPHS.entries()) {
+    await typeKeys(page, text, 0);
+    if (idx < DOC_SEED_PARAGRAPHS.length - 1) await page.keyboard.press("Enter");
+  }
+  await page.evaluate(() => {
+    const sc = document.querySelector(".doc-scroll-container");
+    if (sc) sc.scrollTop = 0;
+  });
+  await sleep(300);
+  await connectCopilotPanel(page, context);
+}
+
+export async function interactCopilotDoc(page, opts = {}) {
+  await runCopilotTurn(page, { prompt: COPILOT_DOC_PROMPT, ...opts });
+  await page.evaluate(() => {
+    const sc = document.querySelector(".doc-scroll-container");
+    if (sc) sc.scrollTop = 0;
+  });
+  const outcome = await page.evaluate(() => {
+    const blocks = [...document.querySelectorAll("#doc-editor p, #doc-editor h1, #doc-editor h2, #doc-editor h3, #doc-editor li")]
+      .map((el) => el.textContent?.trim() || "")
+      .filter(Boolean);
+    return { blocks, fullText: document.getElementById("doc-editor")?.textContent || "" };
+  });
+  if (!outcome.fullText.includes("12%")) {
+    throw new Error(`Copilot DOC edit did not update 8% -> 12% (blocks=${JSON.stringify(outcome.blocks)})`);
+  }
+  if (outcome.blocks.length < DOC_SEED_PARAGRAPHS.length + 1) {
+    throw new Error(`Copilot DOC edit did not append a new paragraph (count=${outcome.blocks.length})`);
+  }
+}
+
+// ---- HWP (한글) ----
+
+export async function setupCopilotHwp(page, context = {}) {
+  await openSample(page);
+  await connectCopilotPanel(page, context);
+}
+
+export async function interactCopilotHwp(page, opts = {}) {
+  await runCopilotTurn(page, { prompt: COPILOT_HWP_PROMPT, ...opts });
+}
+
+// ---- SLIDE (슬라이드 / 파워포인트) ----
+
+export async function setupCopilotSlide(page, context = {}) {
+  await writeSlide(page, 0);
+  await connectCopilotPanel(page, context);
+}
+
+export async function interactCopilotSlide(page, opts = {}) {
+  await runCopilotTurn(page, { prompt: COPILOT_SLIDE_PROMPT, ...opts });
+  const outcome = await page.evaluate(() => ({
+    thumbCount: document.querySelectorAll("#slide-thumb-list .slide-thumb").length,
+    title: document.getElementById("slide-title-zone")?.textContent?.trim() || "",
+    lower: document.getElementById("slide-lower-zone")?.textContent?.trim() || "",
+  }));
+  if (outcome.thumbCount < 2) {
+    throw new Error(`Copilot SLIDE edit did not add a slide (thumbCount=${outcome.thumbCount})`);
+  }
+}
+
+// ---- BASE (데이터베이스) ----
+
+export async function setupCopilotBase(page, context = {}) {
+  await press(page, page.locator("button:visible", { hasText: /^\s*가져오기\s*$/ }));
+  await page.waitForSelector("#base-import-file");
+  await page.setInputFiles("#base-import-file", path.join(SAMPLES, "base-tasks.csv"));
+  await page.waitForFunction(() => /준비됨/.test(document.querySelector(".base-dlg, dialog[open]")?.textContent || ""));
+  await page.fill("#base-import-table-name", "작업 목록");
+  await press(page, "#btn-base-import-apply");
+  await page.waitForFunction(() => document.querySelectorAll("#pane-base tr.base-grid-row").length >= 20);
+  await sleep(300);
+  await page.evaluate(() => {
+    window.__eoBaseInitialRows = document.querySelectorAll("#pane-base tr.base-grid-row").length;
+  });
+  await connectCopilotPanel(page, context);
+}
+
+export async function interactCopilotBase(page, opts = {}) {
+  await runCopilotTurn(page, { prompt: COPILOT_BASE_PROMPT, expectCursor: false, ...opts });
+  const outcome = await page.evaluate(() => ({
+    kanbanCards: document.querySelectorAll("#pane-base .base-kanban-card, #pane-base .base-board-card").length,
+    headerText: document.getElementById("pane-base")?.textContent || "",
+  }));
+  if (!outcome.headerText.includes("우선순위") && outcome.kanbanCards === 0) {
+    throw new Error(`Copilot BASE edit did not apply field/view change (kanbanCards=${outcome.kanbanCards})`);
+  }
+}
+
+// ---- BOARD (무한 캔버스) ----
+
+export async function setupCopilotBoard(page, context = {}) {
+  await connectCopilotPanel(page, context);
+}
+
+export async function interactCopilotBoard(page, opts = {}) {
+  await runCopilotTurn(page, { prompt: COPILOT_BOARD_PROMPT, expectCursor: false, ...opts });
+  const count = await page.evaluate(() => document.querySelectorAll("#board-viewport .board-node").length);
+  if (count < 3) {
+    throw new Error(`Copilot BOARD edit expected at least 3 nodes, got ${count}`);
+  }
+}
+
+// ---- PDF (질문·인용) ----
+
+export async function setupCopilotPdf(page, context = {}) {
+  if (!context?.pdfPath) {
+    throw new Error("setupCopilotPdf requires context.pdfPath");
+  }
+  await page.evaluate(() => { window.open = undefined; });
+  await page.setInputFiles("#file-open-input", context.pdfPath);
+  await page.waitForFunction(() => /열기 완료/.test(document.getElementById("status-command-feedback")?.textContent || ""));
+  await sleep(1000);
+  await connectCopilotPanel(page, context);
+}
+
+export async function interactCopilotPdf(page, opts = {}) {
+  const telemetry = await runCopilotTurn(page, {
+    prompt: COPILOT_PDF_PROMPT,
+    expectCursor: false,
+    expectEditDone: false,
+    ...opts,
+  });
+  if (!telemetry.replyText) {
+    throw new Error("Copilot PDF ask turn returned an empty reply");
+  }
 }

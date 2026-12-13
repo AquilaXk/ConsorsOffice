@@ -219,6 +219,8 @@
           const stage = document.querySelector(".canvas-stage");
           if (stage) stage.style.zoom = restoreZoom + "%";
         }
+      } else {
+        host.__EASYOFFICE_ZOOM_RANGE__?.syncSlider?.(document.getElementById("status-zoom-slider"), mod);
       }
       if (!skipTabBufferSync && (mod === "DOC" || mod === "HWP") && mod !== curMod) {
         workspacePanels.restoreDocTabState(mod);

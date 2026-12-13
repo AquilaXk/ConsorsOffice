@@ -23,10 +23,15 @@ const SCHEMES = ["light", "dark"];
 const GIF_MAX_SECONDS = 14;
 
 function parseArgs(argv) {
-  const options = { only: null, ids: null, includeCopilot: false, allowDotEnv: true, out: path.join(REPO, "docs-site/public/media") };
+  const options = { only: null, ids: null, schemes: SCHEMES, includeCopilot: false, allowDotEnv: true, out: path.join(REPO, "docs-site/public/media") };
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === "--only" && argv[i + 1]) options.only = argv[++i];
     else if (argv[i] === "--ids" && argv[i + 1]) options.ids = new Set(argv[++i].split(",").filter(Boolean));
+    else if (argv[i] === "--scheme" && argv[i + 1]) {
+      const s = argv[++i];
+      if (!SCHEMES.includes(s)) throw new Error("--scheme takes light or dark");
+      options.schemes = [s];
+    }
     else if (argv[i] === "--include-copilot") options.includeCopilot = true;
     else if (argv[i] === "--no-dotenv") options.allowDotEnv = false;
     else if (argv[i] === "--out" && argv[i + 1]) options.out = path.resolve(argv[++i]);
@@ -61,11 +66,10 @@ function selectClips(options) {
   });
 }
 
-async function captureShots(session, options, work, written) {
+async function captureShots(session, options, work, written, pdfPath) {
   const shotDir = ensureDir(path.join(options.out, "shots"));
-  const pdfPath = await exportSamplePdf(session, work);
   for (const shot of SHOTS.filter((s) => !options.ids || options.ids.has(s.id))) {
-    for (const scheme of SCHEMES) {
+    for (const scheme of options.schemes) {
       const raw = path.join(work, `${shot.id}-${scheme}.raw.png`);
       await takeShot(session, shot, scheme, raw, { pdfPath });
       const cut = { crop: shot.crop, scale: SCALE };
@@ -79,9 +83,14 @@ async function captureShots(session, options, work, written) {
 
 async function captureClips(session, clips, options, work, written, context) {
   const clipDir = ensureDir(path.join(options.out, "clips"));
+  let modelTurns = 0;
   for (const clip of clips) {
-    for (const scheme of SCHEMES) {
+    for (const scheme of options.schemes) {
+      if (clip.requiresModel && modelTurns > 0) {
+        await new Promise((r) => setTimeout(r, 12_000));
+      }
       const { source, start, length } = await recordClip(session, clip, scheme, work, context);
+      if (clip.requiresModel) modelTurns += 1;
       // The dark file carries the suffix; the light one keeps the plain name.
       const name = scheme === "dark" ? `${clip.id}-dark` : clip.id;
       const crop = detectRecordingCrop(source, start + Math.min(length * 0.5, 1));
@@ -107,8 +116,10 @@ let session = null;
 const written = [];
 try {
   session = await startSession();
-  if (options.only !== "clips") await captureShots(session, options, work, written);
-  if (selectedClips.length > 0) await captureClips(session, selectedClips, options, work, written, { copilot });
+  const needPdf = options.only !== "clips" || selectedClips.some((c) => c.needsPdf);
+  const pdfPath = needPdf ? await exportSamplePdf(session, work) : null;
+  if (options.only !== "clips") await captureShots(session, options, work, written, pdfPath);
+  if (selectedClips.length > 0) await captureClips(session, selectedClips, options, work, written, { copilot, pdfPath });
 } finally {
   await session?.stop?.();
   await copilot?.stop?.();

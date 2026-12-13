@@ -215,7 +215,7 @@
       if (msg.updatedInPlace && !msg.undone) {
         const statusRow = mkEl("div", "eo-copilot-inplace-row");
         statusRow.appendChild(hooks.checkIcon ? hooks.checkIcon() : buildCheckIcon(document));
-        statusRow.appendChild(mkEl("span", undefined, "제자리에서 업데이트됨"));
+        statusRow.appendChild(mkEl("span", undefined, "완료"));
         body.appendChild(statusRow);
       }
       if (msg.reply) {

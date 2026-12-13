@@ -295,6 +295,7 @@
     if (desktopBridge.isAvailable()) host.__EASYOFFICE_CREATE_UPDATE_NOTICE__({ document, bridge: desktopBridge, env: host }).bind();
 
     ribbonHistory.applyModuleAccent(activeModule);
+    syncExternalZoom(localRibbonState.zoomPercent || 100);
 
     // Legacy single-page hosts seed the document name from the bootstrap payload; windows name themselves.
     if (!windowBridge.isManaged() && Array.isArray(boot.openTabs)) {

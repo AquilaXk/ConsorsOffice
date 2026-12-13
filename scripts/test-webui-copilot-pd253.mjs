@@ -188,7 +188,7 @@ test("SHEET 편집 모드는 목표 대비 % 수식·백분율 서식·최대 �
 
   const inplaceRow = assistantMsg.querySelector(".eo-copilot-inplace-row");
   assert.ok(inplaceRow, "updatedInPlace status row rendered");
-  assert.equal(inplaceRow.textContent.trim(), "제자리에서 업데이트됨");
+  assert.equal(inplaceRow.textContent.trim(), "완료");
 
   const cellText = (coord) => document.querySelector(`#pane-sheet td[data-cell="${coord}"]`).textContent;
   assert.equal(cellText("D1"), "목표 대비 %");
@@ -295,7 +295,7 @@ test("DOC 및 SLIDE 편집 모드는 인플레이스 문서·슬라이드 반영
   assert.ok(!editor.textContent.includes("010-1234-5678"), "PII phone number masked in place");
   assert.ok(editor.querySelectorAll("p, h2, ul, ol").length >= 2, "summary block appended");
   const docMsg = document.querySelector("#copilot-thread .eo-copilot-msg--assistant");
-  assert.equal(docMsg.querySelector(".eo-copilot-inplace-row")?.textContent.trim(), "제자리에서 업데이트됨");
+  assert.equal(docMsg.querySelector(".eo-copilot-inplace-row")?.textContent.trim(), "완료");
   const docChip = docMsg.querySelector(".eo-copilot-loc-chip");
   assert.ok(docChip);
   userClick(docChip);

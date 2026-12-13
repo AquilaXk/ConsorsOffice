@@ -27,6 +27,8 @@
       active = on;
       if (bar()) bar().hidden = !on;
       $("slide-show-overlay")?.setAttribute("aria-label", on ? READING_LABEL : SHOW_LABEL);
+      $("btn-slide-view-normal")?.setAttribute("aria-pressed", String(!on));
+      $("btn-slide-view-reading")?.setAttribute("aria-pressed", String(on));
       if (!on) closeMenu();
     }
 
@@ -55,6 +57,9 @@
       $("btn-status-reading-prev")?.addEventListener("click", () => ops.stepShow(false));
       $("btn-status-reading-next")?.addEventListener("click", () => ops.stepShow(true));
       $("btn-status-reading-menu")?.addEventListener("click", toggleMenu);
+      $("btn-slide-view-normal")?.addEventListener("click", () => { if (active) ops.endShow(); });
+      $("btn-slide-view-reading")?.addEventListener("click", () => start());
+      $("btn-slide-view-show")?.addEventListener("click", () => ops.startShow(true));
       menu()?.querySelectorAll("[data-reading-act]").forEach((item) =>
         item.addEventListener("click", () => {
           closeMenu();

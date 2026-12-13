@@ -7,7 +7,22 @@ import { insertChart, sumAndFill, typeTable } from "./sheet-scene.mjs";
 import { writeReport } from "./doc-scene.mjs";
 import { insertSlideChart, writeSlide } from "./slide-scene.mjs";
 import { editTitle, openSample } from "./hwp-scene.mjs";
-import { interactWithCopilot, setupCopilotSheet } from "./copilot-scene.mjs";
+import {
+  interactCopilotBase,
+  interactCopilotBoard,
+  interactCopilotDoc,
+  interactCopilotHwp,
+  interactCopilotPdf,
+  interactCopilotSheet,
+  interactCopilotSlide,
+  setupCopilotBase,
+  setupCopilotBoard,
+  setupCopilotDoc,
+  setupCopilotHwp,
+  setupCopilotPdf,
+  setupCopilotSheet,
+  setupCopilotSlide,
+} from "./copilot-scene.mjs";
 import { durationOf } from "./encode.mjs";
 import { CLIP, READY, finish, openModule, sleep } from "./lib.mjs";
 
@@ -54,7 +69,65 @@ export const CLIPS = [
     gifMaxSeconds: 22,
     gifAlign: "end",
     setup: setupCopilotSheet,
-    scene: (page) => interactWithCopilot(page),
+    scene: (page) => interactCopilotSheet(page),
+  },
+  {
+    id: "copilot-doc",
+    module: "DOC",
+    caption: "copilot document",
+    requiresModel: true,
+    gifName: "copilot-doc.gif",
+    gifMaxSeconds: 22,
+    gifAlign: "end",
+    setup: setupCopilotDoc,
+    scene: (page) => interactCopilotDoc(page),
+  },
+  {
+    id: "copilot-hwp",
+    module: "HWP",
+    caption: "copilot hwp",
+    requiresModel: true,
+    gifName: "copilot-hwp.gif",
+    gifMaxSeconds: 22,
+    gifAlign: "end",
+    setup: setupCopilotHwp,
+    scene: (page) => interactCopilotHwp(page),
+  },
+  {
+    id: "copilot-slide",
+    module: "SLIDE",
+    caption: "copilot slide",
+    requiresModel: true,
+    gifName: "copilot-slide.gif",
+    gifMaxSeconds: 22,
+    gifAlign: "end",
+    setup: setupCopilotSlide,
+    scene: (page) => interactCopilotSlide(page),
+  },
+  {
+    id: "copilot-base",
+    module: "BASE",
+    caption: "copilot base",
+    requiresModel: true,
+    setup: setupCopilotBase,
+    scene: (page) => interactCopilotBase(page),
+  },
+  {
+    id: "copilot-board",
+    module: "BOARD",
+    caption: "copilot board",
+    requiresModel: true,
+    setup: setupCopilotBoard,
+    scene: (page) => interactCopilotBoard(page),
+  },
+  {
+    id: "copilot-pdf",
+    module: "PDF",
+    caption: "copilot pdf",
+    requiresModel: true,
+    needsPdf: true,
+    setup: setupCopilotPdf,
+    scene: (page) => interactCopilotPdf(page),
   },
 ];
 

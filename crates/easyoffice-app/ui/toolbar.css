@@ -484,6 +484,8 @@
   position: relative;
   display: inline-flex;
   align-items: center;
+  height: 20px;
+  margin: 0 3px;
 }
 
 .stb-zoom-neutral-mark {
@@ -495,6 +497,12 @@
   height: 12px;
   border-left: 1px solid var(--color-text-secondary);
   pointer-events: none;
+}
+
+/* Aligns the 100% neutral tick to the active module's zoom bounds (`zoom-range.js`, adapted from rhwp-studio `status-bar.css` 140-208, MIT). */
+.stb-zoom-range-wrap[data-zoom-neutral] > .stb-zoom-neutral-mark {
+  left: calc(6px + (100% - 12px) * var(--stb-zoom-neutral-ratio, 0.3333));
+  transform: translateX(-0.5px);
 }
 
 /* Combo boxes (custom-select.js). Adapted from the reference app `styles/custom-select.css` (MIT, see
@@ -763,8 +771,12 @@ input.sb-ls-select {
 .statusbar-zoom-slider {
   -webkit-appearance: none;
   appearance: none;
+  position: relative;
+  z-index: 2;
   width: 88px;
   height: 2px;
+  margin: 0;
+  padding: 0;
   background: var(--ui-border-strong);
   border-radius: 1px;
   outline: none;
@@ -776,19 +788,31 @@ input.sb-ls-select {
   appearance: none;
   width: 12px;
   height: 12px;
+  box-sizing: border-box;
   border-radius: var(--radius-pill);
-  background: var(--ui-text-secondary);
-  border: 2px solid var(--ui-chrome);
+  background: var(--ui-bg-light);
+  border: 1.5px solid var(--ui-text-secondary);
   box-shadow: var(--shadow-xs);
+}
+
+.statusbar-zoom-slider:hover::-webkit-slider-thumb {
+  border-color: var(--accent-strong);
+  background: var(--ui-surface);
 }
 
 .statusbar-zoom-slider::-moz-range-thumb {
   width: 12px;
   height: 12px;
+  box-sizing: border-box;
   border-radius: var(--radius-pill);
-  background: var(--ui-text-secondary);
-  border: 2px solid var(--ui-chrome);
+  background: var(--ui-bg-light);
+  border: 1.5px solid var(--ui-text-secondary);
   box-shadow: var(--shadow-xs);
+}
+
+.statusbar-zoom-slider:hover::-moz-range-thumb {
+  border-color: var(--accent-strong);
+  background: var(--ui-surface);
 }
 
 .statusbar-zoom-btn:hover:not(:disabled) {

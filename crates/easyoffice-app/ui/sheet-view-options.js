@@ -124,6 +124,7 @@
 
     function setChecked(act, on) {
       for (const el of document.querySelectorAll('.md-item[data-sheet-act="' + act + '"]')) el.setAttribute("aria-checked", on ? "true" : "false");
+      for (const btn of document.querySelectorAll('[data-sheet-view-btn="' + act + '"]')) btn.setAttribute("aria-pressed", on ? "true" : "false");
     }
 
     function syncPageLayoutBar(sheet, active) {
@@ -250,6 +251,19 @@
       refresh();
       say(shown ? "눈금선 표시" : "눈금선 숨김");
       return Promise.resolve(true);
+    }
+
+    const statusViewActions = {
+      "view-normal": setNormalView,
+      "view-page-layout": togglePageLayout,
+      "view-page-break-preview": togglePageBreakPreview,
+    };
+    for (const btn of document.querySelectorAll("[data-sheet-view-btn]")) {
+      if (btn.dataset.sheetViewBound === "1") continue;
+      btn.dataset.sheetViewBound = "1";
+      btn.addEventListener("click", () => {
+        statusViewActions[btn.dataset.sheetViewBtn]?.();
+      });
     }
 
     return {

@@ -63,8 +63,16 @@
 <p align="center">
   <a href="https://aquilaxk.github.io/ConsorsOffice/features/copilot/"><img src="docs-site/public/media/clips/copilot.gif" alt="시트 창에서 코파일럿에 합계 행 추가와 머리글 굵게 서식을 요청하고 코파일럿 포인터가 직접 수식과 서식을 적용하는 화면 녹화" width="840" /></a>
   <br />
-  <sub><b>코파일럿</b> · 요청을 미리 보여 주고 확인 뒤 직접 셀에 수식과 서식을 적용</sub>
+  <sub><b>코파일럿 · 시트</b> · 요청을 미리 보여 주고 확인 뒤 직접 셀에 수식과 서식을 적용</sub>
 </p>
+
+<table>
+  <tr>
+    <td width="33%"><a href="https://aquilaxk.github.io/ConsorsOffice/features/copilot/"><img src="docs-site/public/media/clips/copilot-doc.gif" alt="문서 창에서 코파일럿이 문단 수치를 수정하고 새 문단을 직접 입력하는 화면 녹화" /></a><br /><sub><b>코파일럿 · 문서</b> · 문단 수정과 본문 추가</sub></td>
+    <td width="33%"><a href="https://aquilaxk.github.io/ConsorsOffice/features/copilot/"><img src="docs-site/public/media/clips/copilot-hwp.gif" alt="한글 창에서 코파일럿이 HWP 문서 문단을 직접 수정하는 화면 녹화" /></a><br /><sub><b>코파일럿 · 한글</b> · HWP 문단 직접 편집</sub></td>
+    <td width="33%"><a href="https://aquilaxk.github.io/ConsorsOffice/features/copilot/"><img src="docs-site/public/media/clips/copilot-slide.gif" alt="슬라이드 창에서 코파일럿이 새 슬라이드를 추가하고 제목과 본문을 직접 입력하는 화면 녹화" /></a><br /><sub><b>코파일럿 · 슬라이드</b> · 새 슬라이드 생성과 입력</sub></td>
+  </tr>
+</table>
 
 <table>
   <tr>

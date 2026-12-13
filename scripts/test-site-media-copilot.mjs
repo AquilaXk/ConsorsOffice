@@ -9,14 +9,18 @@ import { fileURLToPath } from "node:url";
 import { CLIPS, computeClipSpan } from "./site-media/clips.mjs";
 import { CROP_DETECT_FILTER, detectRecordingCrop, parseDetectedCrop } from "./site-media/encode.mjs";
 import {
+  BOARD_TURN_RESPONSE_FORMAT,
   DEFAULT_GEMINI_MODEL,
+  DOC_TURN_RESPONSE_FORMAT,
   MAX_BRIDGE_REQUEST_BYTES,
   MAX_BRIDGE_RESPONSE_BYTES,
   SHEET_TURN_RESPONSE_FORMAT,
+  SLIDE_TURN_RESPONSE_FORMAT,
   defaultReasoningEffortForModel,
   hasCopilotCredentials,
   readDotEnvValue,
   resolveCopilotConnection,
+  responseFormatForChatRequest,
   startCopilotModelSession,
   startGeminiLoopbackBridge,
   validateLoopbackBaseUrl,
@@ -415,15 +419,38 @@ test("computeClipSpan anchors cuts to recorded WebM duration to avoid leaking se
   assert.equal(tiny.length, 5.0);
 });
 
-test("CLIPS registers the copilot interaction clip with gifName, gifAlign, and requiresModel", () => {
-  const copilot = CLIPS.find((c) => c.id === "copilot");
-  assert.ok(copilot, "copilot clip is registered");
-  assert.equal(copilot.module, "SHEET");
-  assert.equal(copilot.requiresModel, true);
-  assert.equal(copilot.gifName, "copilot.gif");
-  assert.equal(copilot.gifAlign, "end");
-  assert.equal(typeof copilot.setup, "function");
-  assert.equal(typeof copilot.scene, "function");
+test("CLIPS registers copilot interaction clips across all document modules with requiresModel", () => {
+  const expected = [
+    ["copilot", "SHEET", "copilot.gif"],
+    ["copilot-doc", "DOC", "copilot-doc.gif"],
+    ["copilot-hwp", "HWP", "copilot-hwp.gif"],
+    ["copilot-slide", "SLIDE", "copilot-slide.gif"],
+    ["copilot-base", "BASE", undefined],
+    ["copilot-board", "BOARD", undefined],
+    ["copilot-pdf", "PDF", undefined],
+  ];
+  for (const [id, mod, gifName] of expected) {
+    const clip = CLIPS.find((c) => c.id === id);
+    assert.ok(clip, `${id} clip is registered`);
+    assert.equal(clip.module, mod);
+    assert.equal(clip.requiresModel, true);
+    assert.equal(clip.gifName, gifName);
+    if (gifName) assert.equal(clip.gifAlign, "end");
+    assert.equal(typeof clip.setup, "function");
+    assert.equal(typeof clip.scene, "function");
+  }
+  assert.equal(CLIPS.find((c) => c.id === "copilot-pdf").needsPdf, true);
+});
+
+test("responseFormatForChatRequest selects the matching structured JSON schema per edit module", () => {
+  const mk = (sys) => ({ messages: [{ role: "system", content: sys }] });
+  assert.deepEqual(responseFormatForChatRequest(mk("편집 모드(SHEET)입니다.")), SHEET_TURN_RESPONSE_FORMAT);
+  assert.deepEqual(responseFormatForChatRequest(mk("편집 모드(DOC)입니다.")), DOC_TURN_RESPONSE_FORMAT);
+  assert.deepEqual(responseFormatForChatRequest(mk("편집 모드(HWP)입니다.")), DOC_TURN_RESPONSE_FORMAT);
+  assert.deepEqual(responseFormatForChatRequest(mk("편집 모드(SLIDE)입니다.")), SLIDE_TURN_RESPONSE_FORMAT);
+  assert.deepEqual(responseFormatForChatRequest(mk("편집 모드(BOARD)입니다.")), BOARD_TURN_RESPONSE_FORMAT);
+  assert.equal(responseFormatForChatRequest(mk("질문 모드(PDF)입니다.")), null);
+  assert.equal(responseFormatForChatRequest({ messages: [] }), null);
 });
 
 test("capture-site-media.mjs --only clips --ids copilot fails closed without API credentials and rejects unknown IDs", () => {

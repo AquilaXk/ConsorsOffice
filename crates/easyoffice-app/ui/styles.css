@@ -554,7 +554,7 @@ select:focus-visible,
 }
 .statusbar-zoom-group { display: inline-flex; align-items: center; gap: 4px; }
 .statusbar-mode-btn { padding: var(--space-1) var(--space-3); font-size: var(--font-size-xs); font-weight: 700; color: var(--ui-text); background: var(--ui-hover); }
-.stb-zoom-slider { width: 76px; height: 14px; accent-color: var(--accent-strong); }
+.stb-zoom-slider { width: 88px; }
 .canvas-stage.eo-drop-active { outline: 3px dashed var(--accent-strong); outline-offset: -6px; }
 .conv-source-row { gap: 8px; flex-wrap: wrap; }
 /* Sheet editor: virtualized grid with fixed column widths, frozen headers and range selection */

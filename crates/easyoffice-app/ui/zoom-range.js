@@ -31,12 +31,18 @@
     return range.steps[Math.max(0, Math.min(range.steps.length - 1, (at < 0 ? 2 : at) + delta))];
   }
 
-  // The status bar's slider takes the range of the window.
+  // The status bar's slider takes the range of the window and aligns the 100% neutral tick to it.
   function syncSlider(slider, module) {
     const range = rangeOf(module);
     if (!slider) return;
     slider.min = String(range.min);
     slider.max = String(range.max);
+    const wrap = slider.parentElement;
+    if (wrap && wrap.classList?.contains("stb-zoom-range-wrap")) {
+      const ratio = range.max > range.min ? (100 - range.min) / (range.max - range.min) : 0.5;
+      wrap.dataset.zoomNeutral = "1";
+      wrap.style?.setProperty?.("--stb-zoom-neutral-ratio", ratio.toFixed(4));
+    }
   }
 
   // What the zoom of the canvas stage (`.canvas-stage` takes CSS `zoom`) does to the numbers the page reads. The pointer

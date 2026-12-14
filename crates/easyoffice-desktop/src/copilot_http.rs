@@ -295,7 +295,9 @@ fn complete_https(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use easyoffice_app::copilot::types::{HttpMethod, MAX_LLM_RESPONSE_BYTES};
+    use easyoffice_app::copilot::types::{
+        HttpMethod, MAX_LLM_RESPONSE_BYTES, MAX_LLM_STREAM_BYTES,
+    };
     use easyoffice_app::copilot::wire::{exchange_http_over_stream, STREAM_STOPPED_MESSAGE};
     use easyoffice_app::ChunkSinkAction;
     use std::net::TcpListener;
@@ -634,8 +636,23 @@ mod tests {
 
     #[test]
     fn the_wire_exchange_stops_at_the_ceiling_and_hands_pieces_to_the_sink() {
+        let mut ok_stream_600k = b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".to_vec();
+        ok_stream_600k.resize(ok_stream_600k.len() + 600 * 1024, b'y');
+        let mut s_ok_600k = MemoryStream(std::io::Cursor::new(ok_stream_600k));
+        let mut req_ok = base_local_req(11434);
+        req_ok.stream = true;
+        let mut seen_600k = 0usize;
+        let mut sink_600k = |chunk: &[u8]| {
+            seen_600k += chunk.len();
+            ChunkSinkAction::Progress
+        };
+        let body_600k =
+            exchange_http_over_stream(&mut s_ok_600k, &req_ok, None, Some(&mut sink_600k)).unwrap();
+        assert_eq!(body_600k.len(), 600 * 1024);
+        assert_eq!(seen_600k, 600 * 1024);
+
         let mut resp = b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".to_vec();
-        resp.resize(resp.len() + MAX_LLM_RESPONSE_BYTES + 10_000, b'x');
+        resp.resize(resp.len() + MAX_LLM_STREAM_BYTES + 10_000, b'x');
         let mut stream = MemoryStream(std::io::Cursor::new(resp));
         let mut req = base_local_req(11434);
         req.stream = true;
@@ -645,9 +662,9 @@ mod tests {
             ChunkSinkAction::Progress
         };
         let err = exchange_http_over_stream(&mut stream, &req, None, Some(&mut sink)).unwrap_err();
-        assert!(err.to_string().contains("512 KiB"), "{err}");
+        assert!(err.to_string().contains("4 MiB"), "{err}");
         assert!(
-            seen <= MAX_LLM_RESPONSE_BYTES,
+            seen <= MAX_LLM_STREAM_BYTES,
             "no piece over the ceiling reaches the page: {seen}"
         );
 

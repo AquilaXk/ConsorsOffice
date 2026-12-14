@@ -59,6 +59,8 @@ pub const MAX_BASE_URL_BYTES: usize = 2_048;
 pub const MAX_MODEL_NAME_BYTES: usize = 256;
 pub const MAX_LLM_REQUEST_BYTES: usize = 512 * 1024;
 pub const MAX_LLM_RESPONSE_BYTES: usize = 512 * 1024;
+/// 스트리밍(`req.stream == true` 및 chunk sink 활성) 원시 본문 누적 상한(4 MiB).
+pub const MAX_LLM_STREAM_BYTES: usize = 4 * 1024 * 1024;
 pub const MAX_LLM_OPERATIONS: usize = 64;
 pub const MAX_LLM_LOCATIONS: usize = 64;
 pub const MAX_LLM_TOOL_CALLS: usize = 16;
@@ -487,6 +489,7 @@ pub struct CopilotRunRequest {
     pub loop_steps: Vec<HistoryMessage>,
     pub prompt_cache_key: Option<String>,
     pub lightweight: bool,
+    pub allow_pii_once: bool,
     pub selection: SelectionContext,
     pub context: CopilotContext,
     pub context_delta: Option<super::delta::ContextDelta>,
@@ -621,6 +624,7 @@ impl CopilotRunRequest {
             loop_steps: Vec::new(),
             prompt_cache_key: None,
             lightweight: false,
+            allow_pii_once: false,
             selection: SelectionContext::default(),
             context: CopilotContext::default(),
             context_delta: None,
@@ -851,6 +855,9 @@ pub fn parse_run_request(
     let lightweight = StrictJsonValue::get_field(entries, "lightweight")
         .and_then(StrictJsonValue::as_bool)
         .unwrap_or(false);
+    let allow_pii_once = StrictJsonValue::get_field(entries, "allowPiiOnce")
+        .and_then(StrictJsonValue::as_bool)
+        .unwrap_or(false);
     let selection = parse_selection(entries)?;
     let context = parse_context(entries)?;
     let context_delta = super::delta::parse_context_delta(entries)?;
@@ -869,6 +876,7 @@ pub fn parse_run_request(
         loop_steps,
         prompt_cache_key,
         lightweight,
+        allow_pii_once,
         selection,
         context,
         context_delta,

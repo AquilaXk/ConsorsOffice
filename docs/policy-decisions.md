@@ -8623,3 +8623,24 @@
   - `node scripts/check-repo-hygiene.mjs`, Rust 1.93.1(`cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test -p easyoffice-desktop`, `cargo test -p easyoffice-app --lib`, `--self-test`), Node 22(`scripts/test-webui-ga-p0-pd494.mjs`, `test-webui-native-menu.mjs`, `test-webui-menu-kinds.mjs`, `test-webui-windows.mjs`, `test-webui-doc-paragraphs.mjs` 등), 실 WebKit(`EO_ONLY=pd494` `scripts/webkit-dom/run.mjs` 0 violations · `pageerror` 0건 및 라이트/다크 캡처 육안 검증), diff-scoped `jscpd`, Semgrep 0건.
 - **Revisit when**
   - HWP 임베드 창 자체의 비정상 종료 복구 스냅샷을 엔진 스트림과 직접 통합하거나 Pages 창 전용 다중 열·여백 프리셋을 별도 시작 템플릿으로 확장할 때.
+
+## PD-495: Batch 8 — 코파일럿 GA P0 2건·P1 투명성/안정성 4건·P2 핫 경로/비표준 속성 정리 (2026-12-14)
+
+- **Status** Implemented.
+- **Context** 다중 창에서 코파일럿 API 키·모델 설정이 고립되고 브라우저 새로고침·대화 전환 시 이력이 사라지며, 추론 모델 스트림이 512 KiB 원시 바이트 상한에 걸리거나 닫힌 상태에서도 DOM 선택 영역 스캔이 매 입력마다 반복되던 GA 전 P0/P1/P2 과제를 일괄 해소한다.
+- **3단계 OSS 구현 판단**
+  1. 허용 라이선스 외부 패키지: 추가 외부 크레이트·npm 패키지 없이 기존 `tauri`, `std::sync::Mutex`, `save_file.rs` 원자 쓰기, `PiiVault`, `usageTracker`, `copilot-popup-menu.js`, `tokens.css` 위에서 완결한다.
+  2. 기존 의존성·코드 재사용: `write_document_bytes`·`ensure_safe_symlink_target`·`ShellCaller`·`copilot_run`/`StreamAssembler`/`BodyDecoder`·`createCopilotSessionAnchor`/`createUsageTracker`·`createPopupMenu`를 재사용·확장했다.
+  3. 신규 분리 모듈·상한: 1,000줄 상한 초과를 막고 책임을 분리하기 위해 `crates/easyoffice-desktop/src/copilot_shared.rs`, `crates/easyoffice-app/ui/copilot-prefs.js`, `crates/easyoffice-app/ui/copilot-threads.js` 3개 모듈을 신규 분리하고 비신뢰 입력 상한을 적용했다.
+- **Decision & Implementation**
+  1. **창 간 공유 및 비비밀 설정 영속화 (`copilot_shared.rs`, `copilot-prefs.js`, `copilot-model-ui.js`, `desktop-bridge.js`)**: 프로세스 전역 `Mutex<CopilotSharedState>` RAM에만 `keysByProvider`·`keyUrlsByProvider`·`discoveredByProvider`(공급자당 최대 200개)를 유지해 `PD-253` 무디스크 키 원칙을 지키고, `<app_data_dir>/copilot-prefs.json`에는 `apiKey` 필드가 아예 없는 `CopilotPrefsDisk`(`deny_unknown_fields`, 64 KiB/16 공급자/URL 2,048 B/모델 256 B 상한, 심볼릭 링크·경로 순회 Fail-Closed)만 `write_document_bytes`로 원자 저장한다. `get_copilot_shared_state`·`set_copilot_shared_state` Tauri 명령을 4곳에 1:1 등록해 초기화·창 포커스·패널/메뉴 열기·저장/키 삭제 시 동기화한다. 브라우저/`--serve` 폴백은 `localStorage["easyoffice.copilot.prefs.v1"]`에 비비밀 설정만 저장한다.
+  2. **대화 이력 저장/전환 및 인라인 편집·분기 (`copilot-threads.js`, `copilot-thread-view.js`, `copilot-ui.js`, `index.html`, `icons.js`, `copilot.css`)**: `localStorage["easyoffice.copilot.threads.v1"]`에 최대 24개 스레드·스레드당 64개 메시지·512 KiB LRU 예산으로 비비밀 스레드만 저장하고 임시·비밀 필드는 제외한다. 헤더 `#btn-copilot-history`·`#copilot-history-menu`에서 스레드 전환·삭제를 제공하고 `새 대화` 시 기존 대화를 보존한다. 사용자 메시지 `.eo-copilot-edit-btn`으로 인라인 편집(`Esc`/IME 가드/`MAX_PROMPT_BYTES` 클리핑) 후 전송하면 기존 분기를 이력에 사본 보관하고 편집 지점 이후 턴을 잘라 새 분기를 실행한다.
+  3. **P1 투명성·안정성 (`usageTracker`, `pii.rs`, `types.rs`, `wire.rs`, `copilot_http.rs`, `index.html`)**: `#copilot-usage-meter`에 세션 토큰·문맥 창 %·비용을 `tokens.css` 토큰만으로 실시간 표시한다. `PiiVault::redacted_count()`와 1턴 비고착 `allowPiiOnce` 예외를 추가해 원격 응답 배지(`개인정보 보호 · N건`)와 `원문으로 다시 보내기`를 제공한다. `#copilot-provider-key` `maxlength="4096"`으로 맞췄고, `MAX_LLM_STREAM_BYTES = 4 MiB`를 `req.stream == true`(chunk sink 활성) 원시 본문 누적 상한에만 분리 적용해 비스트림·단일 SSE 이벤트·최종 조립 응답은 512 KiB 상한을 유지한다.
+  4. **P2 핫 경로·비표준 속성 정리 (`copilot-ui.js`, `copilot-model-ui.js`, `index.html`, `copilot.css`)**: `syncSelectionBadge()`와 문서 활동 리스너 최상단에 `if (!isOpen) return;` 조기 반환을 두고 닫힘 시 1회 숨김·열림 시 즉시 갱신으로 닫힘 상태 선택 영역 DOM 스캔 0회를 보장했다. `#copilot-model-dialog` `closedby="any"`와 `#copilot-model-menu-group` `focusgroup="menu nomemory"`를 제거하고 표준 `<dialog>` 닫기·`.eo-copilot-model-menu-group` `role="menu"` 및 화살표/`Home`/`End`/`Escape` 탐색으로 통일했다.
+- **Trade-offs**
+  - OS 키체인 opt-in 키 영속화는 별도 QA 보안 승인 범위이므로 이번 배치에 포함하지 않고 프로세스 RAM 공유까지만 적용했다.
+  - 기존 테스트 중 부팅 셸 명령 목록(`test-webui-desktop-bridge.mjs`), 사용자 메타 단추 수(`test-webui-copilot-panel-ui-pd388.mjs`), PD-483 사용량 미터 미표시 가정(`test-webui-copilot-batch3-pd483.mjs`), `EO_ONLY` 허용 목록(`test-webkit-dom-shard.mjs`)과 512 KiB 스트림 상한 테스트(`wire_tests.rs`·`copilot_http.rs`·`copilot_stream_pd268.rs`)를 PD-495 확정 계약에 맞게 갱신했다.
+- **Verified by**
+  - `node scripts/check-repo-hygiene.mjs`, `node scripts/verify-rhwp-core.mjs`, `node scripts/verify-rhwp-upstream.mjs`, Rust 1.93.1(`cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test -p easyoffice-desktop`, `cargo test -p easyoffice-app --lib`, `copilot_*` 통합 테스트, `--self-test`), Node 22(`test-webui-copilot-pd495.mjs` 포함 WebUI 스위트), 실 WebKit `EO_ONLY=pd495`, Semgrep 1.187.0.
+- **Revisit when**
+  - QA 보안 승인 후 OS 키체인 기반 API 키 선택 저장 또는 Rust 측 영구 스레드 저장소로 확장할 때.

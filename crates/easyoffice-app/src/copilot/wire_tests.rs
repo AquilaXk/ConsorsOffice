@@ -75,9 +75,48 @@ fn sample_req(stream: bool) -> CopilotLlmRequest {
 }
 
 #[test]
-fn eof_delimited_and_chunked_bodies_never_deliver_bytes_past_512_kib_to_sink() {
+fn non_stream_stays_capped_at_512_kib_while_stream_allows_4_mib_and_fails_closed_above() {
+    let mut non_stream_resp = b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".to_vec();
+    non_stream_resp.resize(non_stream_resp.len() + MAX_LLM_RESPONSE_BYTES + 128, b'a');
+    let mut s_non = ScriptedStream::new(non_stream_resp.chunks(4096).map(<[u8]>::to_vec).collect());
+    let non_stream_err =
+        exchange_http_over_stream(&mut s_non, &sample_req(false), None, None).unwrap_err();
+    assert!(
+        matches!(non_stream_err, WireTransportError::BudgetExceeded(_)),
+        "{non_stream_err:?}"
+    );
+    assert!(
+        non_stream_err.to_string().contains("512 KiB"),
+        "{non_stream_err}"
+    );
+
+    let mut mid_stream_chunked = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n".to_vec();
+    let chunk_300k = vec![b'b'; 300 * 1024];
+    for _ in 0..2 {
+        mid_stream_chunked.extend_from_slice(format!("{:x}\r\n", chunk_300k.len()).as_bytes());
+        mid_stream_chunked.extend_from_slice(&chunk_300k);
+        mid_stream_chunked.extend_from_slice(b"\r\n");
+    }
+    mid_stream_chunked.extend_from_slice(b"0\r\n\r\n");
+    let mut s_mid = ScriptedStream::new(
+        mid_stream_chunked
+            .chunks(4096)
+            .map(<[u8]>::to_vec)
+            .collect(),
+    );
+    let mut mid_delivered = 0usize;
+    let mut mid_sink = |chunk: &[u8]| {
+        mid_delivered += chunk.len();
+        ChunkSinkAction::Progress
+    };
+    let mid_out =
+        exchange_http_over_stream(&mut s_mid, &sample_req(true), None, Some(&mut mid_sink))
+            .unwrap();
+    assert_eq!(mid_out.len(), 600 * 1024);
+    assert_eq!(mid_delivered, 600 * 1024);
+
     let mut resp = b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n".to_vec();
-    resp.resize(resp.len() + MAX_LLM_RESPONSE_BYTES + 128, b'a');
+    resp.resize(resp.len() + MAX_LLM_STREAM_BYTES + 128, b'a');
     let mut s = ScriptedStream::new(resp.chunks(4096).map(<[u8]>::to_vec).collect());
     let mut delivered = 0usize;
     let mut sink = |chunk: &[u8]| {
@@ -90,13 +129,14 @@ fn eof_delimited_and_chunked_bodies_never_deliver_bytes_past_512_kib_to_sink() {
         matches!(err, WireTransportError::BudgetExceeded(_)),
         "{err:?}"
     );
-    assert!(delivered <= MAX_LLM_RESPONSE_BYTES, "{delivered}");
+    assert!(err.to_string().contains("4 MiB"), "{err}");
+    assert!(delivered <= MAX_LLM_STREAM_BYTES, "{delivered}");
 
-    let chunk_300k = vec![b'b'; 300 * 1024];
+    let chunk_2m = vec![b'c'; 2 * 1024 * 1024 + 64 * 1024];
     let mut chunked = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n".to_vec();
     for _ in 0..2 {
-        chunked.extend_from_slice(format!("{:x}\r\n", chunk_300k.len()).as_bytes());
-        chunked.extend_from_slice(&chunk_300k);
+        chunked.extend_from_slice(format!("{:x}\r\n", chunk_2m.len()).as_bytes());
+        chunked.extend_from_slice(&chunk_2m);
         chunked.extend_from_slice(b"\r\n");
     }
     chunked.extend_from_slice(b"0\r\n\r\n");
@@ -112,7 +152,7 @@ fn eof_delimited_and_chunked_bodies_never_deliver_bytes_past_512_kib_to_sink() {
         matches!(err2, WireTransportError::BudgetExceeded(_)),
         "{err2:?}"
     );
-    assert!(delivered2 <= MAX_LLM_RESPONSE_BYTES, "{delivered2}");
+    assert!(delivered2 <= MAX_LLM_STREAM_BYTES, "{delivered2}");
 }
 
 #[test]

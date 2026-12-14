@@ -46,4 +46,6 @@ pub const APP_COMMANDS: &[&str] = &[
     "list_recovery_snapshots",
     "load_recovery_snapshot",
     "delete_recovery_snapshot",
+    "get_copilot_shared_state",
+    "set_copilot_shared_state",
 ];

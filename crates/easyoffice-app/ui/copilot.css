@@ -1372,7 +1372,7 @@
 }
 
 .eo-copilot-listbox .eo-copilot-popup-item,
-.eo-copilot-model-menu [focusgroup~="menu"] button {
+.eo-copilot-model-menu .eo-copilot-model-menu-group button {
   position: relative;
   align-items: flex-start;
   justify-content: flex-start;
@@ -1393,16 +1393,16 @@
 
 .eo-copilot-listbox .eo-copilot-popup-item:hover:not(:disabled),
 .eo-copilot-listbox .eo-copilot-popup-item:focus-visible,
-.eo-copilot-model-menu [focusgroup~="menu"] button:hover,
-.eo-copilot-model-menu [focusgroup~="menu"] button:focus-visible,
-.eo-copilot-model-menu [focusgroup~="menu"] button[role="menuitemradio"]:not([data-effort-choice])[aria-checked="true"] {
+.eo-copilot-model-menu .eo-copilot-model-menu-group button:hover,
+.eo-copilot-model-menu .eo-copilot-model-menu-group button:focus-visible,
+.eo-copilot-model-menu .eo-copilot-model-menu-group button[role="menuitemradio"]:not([data-effort-choice])[aria-checked="true"] {
   background: var(--copilot-accent);
   outline: none;
 }
 
 /* 체크: 오른쪽 위에 16px (`absolute end-3 top-2.5 size-4`) */
 .eo-copilot-listbox .eo-copilot-popup-item[aria-checked="true"]::after,
-.eo-copilot-model-menu [focusgroup~="menu"] button[role="menuitemradio"]:not([data-effort-choice])[aria-checked="true"]::after {
+.eo-copilot-model-menu .eo-copilot-model-menu-group button[role="menuitemradio"]:not([data-effort-choice])[aria-checked="true"]::after {
   content: "✓";
   position: absolute;
   inset-inline-end: var(--copilot-u-3);
@@ -1426,7 +1426,7 @@
   display: none;
 }
 
-.eo-copilot-model-menu [focusgroup~="menu"] {
+.eo-copilot-model-menu .eo-copilot-model-menu-group {
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
@@ -1467,7 +1467,7 @@
 }
 
 /* CommandSeparator: `bg-border -mx-1 h-px` */
-.eo-copilot-model-menu [focusgroup~="menu"] hr {
+.eo-copilot-model-menu .eo-copilot-model-menu-group hr {
   margin: var(--copilot-u-1) calc(-1 * var(--copilot-u-1));
   border: 0;
   border-top: 1px solid var(--copilot-border);
@@ -1501,14 +1501,14 @@
 }
 
 /* ModelSelectorEffort: 줄 `border-t px-3 py-2`, 라벨 `text-muted-foreground text-xs`, 선택지 `rounded-md px-2 py-1 text-xs hover:bg-muted data-checked:bg-accent font-medium`, 묶음 `gap-0.5` */
-.eo-copilot-model-menu [focusgroup~="menu"] .eo-copilot-effort-group {
+.eo-copilot-model-menu .eo-copilot-model-menu-group .eo-copilot-effort-group {
   display: flex;
   align-items: center;
   gap: var(--copilot-u-0_5);
   padding: var(--copilot-u-1) var(--copilot-u-3) var(--copilot-u-2);
 }
 
-.eo-copilot-model-menu [focusgroup~="menu"] .eo-copilot-effort-group > button {
+.eo-copilot-model-menu .eo-copilot-model-menu-group .eo-copilot-effort-group > button {
   width: auto;
   padding: var(--copilot-u-1) var(--copilot-u-2);
   font-size: var(--copilot-font-xs);
@@ -1517,7 +1517,7 @@
   border-radius: var(--copilot-radius-md);
 }
 
-.eo-copilot-model-menu [focusgroup~="menu"] .eo-copilot-effort-group > button:hover {
+.eo-copilot-model-menu .eo-copilot-model-menu-group .eo-copilot-effort-group > button:hover {
   background: var(--copilot-muted);
   color: var(--copilot-foreground);
 }
@@ -1528,7 +1528,7 @@
   color: inherit;
 }
 
-.eo-copilot-model-menu [focusgroup~="menu"] .eo-copilot-effort-group > button[aria-checked="true"] {
+.eo-copilot-model-menu .eo-copilot-model-menu-group .eo-copilot-effort-group > button[aria-checked="true"] {
   background: var(--copilot-accent);
   color: var(--copilot-foreground);
   font-weight: 500;
@@ -2323,4 +2323,88 @@ del.eo-copilot-del + ins.eo-copilot-ins {
   border: 0;
   border-radius: var(--copilot-radius-sm);
   cursor: pointer;
+}
+
+.eo-copilot-history-menu {
+  width: var(--copilot-u-72);
+}
+
+.eo-copilot-history-item {
+  display: flex;
+  align-items: center;
+  gap: var(--copilot-u-1);
+}
+
+.eo-copilot-history-pick {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.eo-copilot-history-pick[aria-current="true"] {
+  background: var(--copilot-accent);
+  font-weight: 500;
+}
+
+.eo-copilot-history-del {
+  flex-shrink: 0;
+}
+
+.eo-copilot-usage-meter {
+  padding: 0 var(--copilot-u-1);
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+  color: var(--copilot-muted-foreground);
+  text-align: end;
+}
+
+.eo-copilot-usage-meter[hidden] {
+  display: none;
+}
+
+.eo-copilot-edit-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--copilot-u-2);
+  width: 100%;
+}
+
+.eo-copilot-edit-textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--copilot-u-12);
+  max-height: var(--copilot-u-48);
+  padding: var(--copilot-u-1_5) var(--copilot-u-2);
+  font-family: var(--font-family-ui);
+  font-size: var(--copilot-font-sm);
+  line-height: var(--copilot-leading-sm);
+  color: var(--copilot-foreground);
+  background: var(--copilot-background);
+  border: 1px solid var(--copilot-composer-border-focus);
+  border-radius: var(--copilot-radius-md);
+  resize: vertical;
+  outline: none;
+}
+
+.eo-copilot-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--copilot-u-1_5);
+}
+
+.eo-copilot-pii-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--copilot-u-2);
+}
+
+.eo-copilot-pii-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--copilot-u-0_5) var(--copilot-u-2);
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+  color: var(--copilot-muted-foreground);
+  background: var(--copilot-muted);
+  border-radius: var(--copilot-radius-sm);
 }

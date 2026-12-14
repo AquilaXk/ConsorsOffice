@@ -368,6 +368,7 @@ fn edit_mode_schema_and_prompt_prioritize_reply_before_operations_for_early_stre
         prompt: "보고서 수정".to_string(),
         command: None,
         lightweight: false,
+        allow_pii_once: false,
         prompt_cache_key: None,
         history: Vec::new(),
         loop_steps: Vec::new(),
@@ -419,4 +420,28 @@ fn edit_mode_schema_and_prompt_prioritize_reply_before_operations_for_early_stre
         third.is_none(),
         "operations JSON must not leak into streamed reply"
     );
+}
+
+#[test]
+fn raw_sse_reasoning_stream_over_512_kib_passes_while_assembled_stays_capped() {
+    let mut asm = StreamAssembler::new(ProviderKind::OpenAi);
+    let reason_frame =
+        "data: {\"id\":\"chatcmpl-1234567890\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning_content\":\"a\"}}]}\n\n";
+    let mut raw_bytes = 0usize;
+    for _ in 0..4_200 {
+        raw_bytes += reason_frame.len();
+        let (_, action) = asm.feed_chunk(reason_frame.as_bytes());
+        assert_eq!(action, ChunkSinkAction::Progress);
+    }
+    assert!(
+        raw_bytes > 512 * 1024,
+        "raw SSE stream should exceed 512 KiB"
+    );
+    let text_frame =
+        "data: {\"choices\":[{\"delta\":{\"content\":\"완료\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n";
+    let (added, _) = asm.feed_chunk(text_frame.as_bytes());
+    assert_eq!(added.as_deref(), Some("완료"));
+    let out = asm.finish_outcome("").unwrap();
+    assert_eq!(out.content, "완료");
+    assert_eq!(out.reasoning.len(), 4_200);
 }

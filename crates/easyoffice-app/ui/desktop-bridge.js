@@ -40,6 +40,10 @@
     load: "load_recovery_snapshot",
     remove: "delete_recovery_snapshot",
   });
+  const COPILOT_SHARED_COMMANDS = Object.freeze({
+    get: "get_copilot_shared_state",
+    set: "set_copilot_shared_state",
+  });
   // Update notice (PD-103): the shell checks for a newer release and installs it (signed package);
   // the page only reads the state, switches the check on or off and asks the shell to start the
   // install or to open the release page (it passes no address and no package).
@@ -255,6 +259,10 @@
     read: (id) => callShell(USER_TEMPLATE_COMMANDS.read, { id: String(id) }),
     remove: (id) => callShell(USER_TEMPLATE_COMMANDS.remove, { id: String(id) }),
   });
+  const copilotShared = Object.freeze({
+    get: () => callShell(COPILOT_SHARED_COMMANDS.get, {}),
+    set: (state) => callShell(COPILOT_SHARED_COMMANDS.set, { state: state && typeof state === "object" ? state : {} }),
+  });
   const recovery = Object.freeze({
     save: (entry) => {
       const args = {
@@ -296,5 +304,5 @@
     return callShell(command, args || {});
   }
 
-  host.__EASYOFFICE_DESKTOP_BRIDGE__ = { isAvailable, canStream, invokeIpc, saveFile, pdfExport, pdfEdit, systemFonts, userTemplates, recovery, getUpdateNotice, setUpdateCheck, openReleasePage, installUpdate, openLink, describeShellError, windowCommand, confirm, CONFIRM_BROWSER_TEXT, WINDOW_COMMANDS };
+  host.__EASYOFFICE_DESKTOP_BRIDGE__ = { isAvailable, canStream, invokeIpc, saveFile, pdfExport, pdfEdit, systemFonts, userTemplates, recovery, copilotShared, getUpdateNotice, setUpdateCheck, openReleasePage, installUpdate, openLink, describeShellError, windowCommand, confirm, CONFIRM_BROWSER_TEXT, WINDOW_COMMANDS };
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

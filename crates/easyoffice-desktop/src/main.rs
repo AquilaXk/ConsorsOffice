@@ -8,6 +8,7 @@ mod app_commands;
 mod app_quit;
 mod confirm_dialog;
 mod copilot_http;
+mod copilot_shared;
 mod dialog_safe;
 mod doc_hwp;
 mod doc_pdf;
@@ -557,6 +558,8 @@ fn main() {
             recovery::list_recovery_snapshots,
             recovery::load_recovery_snapshot,
             recovery::delete_recovery_snapshot,
+            copilot_shared::get_copilot_shared_state,
+            copilot_shared::set_copilot_shared_state,
         ])
         .setup(move |app| {
             app.manage(shell_caller::ShellTokens::default());
@@ -764,7 +767,7 @@ mod tests {
         );
         assert_eq!(value["windows"], serde_json::json!(["main", "doc-*"]));
         assert_eq!(value["local"], serde_json::json!(true));
-        assert_eq!(app_commands::APP_COMMANDS.len(), 42);
+        assert_eq!(app_commands::APP_COMMANDS.len(), 44);
     }
 
     #[test]

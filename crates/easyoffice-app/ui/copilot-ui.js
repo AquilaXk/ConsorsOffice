@@ -43,6 +43,7 @@
     const icons = host.__EASYOFFICE_ICONS__;
     const compact = host.__EASYOFFICE_COPILOT_CONTEXT_COMPACT__;
     const feedback = host.__EASYOFFICE_COPILOT_FEEDBACK__;
+    const threadsApi = host.__EASYOFFICE_COPILOT_THREADS__;
 
     const byId = (id) => document.getElementById(id);
     let isOpen = false;
@@ -55,6 +56,7 @@
     const isReducedMotion = () => Boolean(document.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
     const streamApi = host.__EASYOFFICE_COPILOT_STREAM__;
     let turnCounter = 0;
+    let historyMenu = null;
     let moreMenu = null;
     let plusMenu = null;
     let modeMenu = null;
@@ -68,7 +70,10 @@
       document,
       invokeIpc,
       isRunning: () => running,
-      onChanged: () => syncComposerControls(),
+      onChanged: () => {
+        syncComposerControls();
+        threadCtrl?.syncUsageMeter();
+      },
     });
     const agentLoop = host.__EASYOFFICE_CREATE_COPILOT_AGENT_LOOP__({
       invokeIpc,
@@ -121,10 +126,11 @@
     }
 
     function syncSelectionBadge() {
+      if (!isOpen) return;
       const selRow = byId("copilot-selection-row");
       const selText = byId("copilot-selection-label");
       if (selRow && selText) {
-        if (!isOpen || !isModuleSupported()) {
+        if (!isModuleSupported()) {
           selRow.hidden = true;
         } else {
           const label = copilotActions.getSelectionLabel(getActiveModule());
@@ -295,7 +301,7 @@
       if (!titleEl) return;
       const first = messages.find((m) => m.role === "user");
       const text = first ? first.text.replace(/\s+/g, " ").trim() : "";
-      titleEl.textContent = Array.from(text).slice(0, TITLE_MAX_CHARS).join("") || "새 대화";
+      titleEl.textContent = threadsApi?.computeThreadTitle?.(messages) || Array.from(text).slice(0, TITLE_MAX_CHARS).join("") || "새 대화";
       titleEl.title = text;
     }
 
@@ -310,6 +316,8 @@
       if (bodyEl) scrollControl.jumpTo(keepScroll ? scrollTop : bodyEl.scrollHeight || 0);
       scrollControl.sync();
       panelExtras?.refreshRail();
+      const editTa = threadEl.querySelector(".eo-copilot-edit-textarea");
+      if (editTa) queueMicrotask(() => editTa.focus?.());
     }
 
     let lastHwpCopilotSync = null;
@@ -336,6 +344,7 @@
       const visible = supported && isOpen;
       if (!visible) {
         modelUi.closeMenu(false);
+        historyMenu?.close();
         moreMenu?.close();
         plusMenu?.close();
         modeMenu?.close();
@@ -362,9 +371,20 @@
     function setOpen(nextOpen) {
       if (!isModuleSupported()) return false;
       isOpen = Boolean(nextOpen);
-      if (isOpen) refreshHwpBadgeAsync();
+      if (!isOpen) {
+        const selRow = byId("copilot-selection-row");
+        const cmdRow = byId("copilot-command-row");
+        if (selRow) selRow.hidden = true;
+        if (cmdRow) cmdRow.hidden = true;
+      } else {
+        void modelUi.syncSharedState?.();
+        refreshHwpBadgeAsync();
+      }
       syncPanelChrome();
-      if (isOpen) byId("copilot-input")?.focus?.();
+      if (isOpen) {
+        syncSelectionBadge();
+        byId("copilot-input")?.focus?.();
+      }
       return isOpen;
     }
 
@@ -465,7 +485,7 @@
       activeRequestId = newRequestId();
       renderThread();
       syncComposerControls();
-      return { assistantEntry, turnId, mod, mode, selection, frozenSelection, context, history, token: activeRunToken, requestId: activeRequestId, request, feedbackNote };
+      return { assistantEntry, turnId, mod, mode, selection, frozenSelection, context, history, token: activeRunToken, requestId: activeRequestId, request, feedbackNote, allowPiiOnce: Boolean(request.allowPiiOnce) };
     }
 
     // 답이 끝난(또는 멈춘) 때를 적는다. 머리 접힘 줄의 "N초 동안 작업"과 아래 행의 상대 시간이 이 값을 쓴다.
@@ -574,6 +594,9 @@
           context: resolved.context,
           provider: fastProvider,
         };
+        const allowPiiOnce = Boolean(turn.allowPiiOnce);
+        turn.allowPiiOnce = false;
+        if (allowPiiOnce) baseReq.allowPiiOnce = true;
         if (resolved.contextDelta) baseReq.contextDelta = resolved.contextDelta;
         if (turn.request.command) baseReq.command = turn.request.command;
         const turnArgs = {
@@ -626,6 +649,8 @@
         assistantEntry.reply = finalReply;
         assistantEntry.reasoning = String(res?.reasoning || "");
         assistantEntry.locations = explicitLocs;
+        assistantEntry.piiProtected = Boolean(res?.piiProtected);
+        assistantEntry.piiRedactedCount = Number(res?.piiRedactedCount) || 0;
         if (mod === "PDF") void copilotActions.pointAtPdfPages(explicitLocs);
         if (mode === "edit" && ops.length > 0) await presentEdit(assistantEntry, mod, ops, turn.frozenSelection);
         const dropped = Number(res?.droppedOperations) || 0;
@@ -646,8 +671,10 @@
           const stickToBottom = scrollControl.isAtBottom ? scrollControl.isAtBottom() : true;
           running = false;
           settleTurnClock(assistantEntry);
+          threadCtrl?.persistCurrent();
           renderThread({ keepScroll: !stickToBottom });
           syncComposerControls();
+          threadCtrl?.syncUsageMeter();
           panelExtras?.onTurnSettled(assistantEntry, (prompt) => void runTurn({ prompt }));
         }
       }
@@ -691,11 +718,30 @@
         renderReply: renderReplyContent,
         isLastTurn: (msg) => messages.at(-1) === msg,
         isBusy: () => running || regenerating,
+        isImeComposing,
         resend: (msg) => void runTurn({ prompt: msg.text }),
+        resendRawPii: (msg) => threadCtrl?.resendRawPii(msg),
+        editBranch: (msg, nextPrompt) => threadCtrl?.editAndBranch(msg, nextPrompt),
         notify: (text) => setStatusFeedback?.(text),
         rerender: () => renderThread({ keepScroll: true }),
       },
     });
+
+    const threadCtrl = threadsApi?.createCopilotThreadController?.({
+      document, byId, messages, getActiveModule, isModuleSupported,
+      isBusy: () => running || regenerating,
+      getUsageSnapshot: () => usageTracker?.snapshot?.(),
+      getContextWindow: () => modelUi.getContextWindow?.(),
+      restoreUsage: (u) => usageTracker?.record?.(u, u.lastContextTokens),
+      stopAllRuns: () => { copilotActions.abortPerformance(); stopActiveRun(); dismissPreview(); },
+      resetThreadDom: () => { threadView.clearEditing?.(); sessionAnchor?.resetSession(true); resetSessionExtras(); copilotActions.clearUndo(); },
+      clearComposerInput: () => { const el = byId("copilot-input"); if (el) { el.value = ""; autoGrowTextarea(el); } },
+      onRestored: () => { renderThread(); syncComposerControls(); },
+      dismissPreview,
+      ensureModelConfigured: () => { if (modelUi.isConfigured()) return true; modelUi.openDialog(undefined, undefined, "전송하기 전에 API 키를 입력하거나 로컬 모델을 선택해 주세요."); return false; },
+      runPrompt: (prompt) => { void runTurn({ prompt }); },
+      runRequest: (req) => { void runTurn(req); },
+    }) || null;
 
     function runTurn(request, options) {
       const turn = startTurn(request, options);
@@ -788,26 +834,11 @@
       byId("btn-copilot-close")?.addEventListener("click", () => setOpen(false));
       scrollControl.bind();
       const { createPopupMenu } = host.__EASYOFFICE_COPILOT_POPUP__;
-      // 더보기·+ 메뉴는 참조 드롭다운 팝업 값(단추와 4px 간격, `.popover-ui`의 margin-top)이다.
+      // 더보기·+·이력 메뉴는 참조 드롭다운 팝업 값(단추와 4px 간격, `.popover-ui`의 margin-top)이다.
+      historyMenu = createPopupMenu({ document, trigger: byId("btn-copilot-history"), menu: byId("copilot-history-menu"), align: "end", gap: 4, onOpen: () => threadCtrl?.renderMenu() });
       moreMenu = createPopupMenu({ document, trigger: byId("btn-copilot-more"), menu: byId("copilot-more-menu"), align: "end", gap: 4 });
       plusMenu = createPopupMenu({ document, trigger: byId("btn-copilot-plus"), menu: byId("copilot-plus-menu"), placement: "up", align: "start", gap: 4, onOpen: buildPlusMenu });
-      byId("btn-copilot-new")?.addEventListener("click", () => {
-        // 연출 중이면 쓰던 부분도 적용하지 않고 버린다.
-        copilotActions.abortPerformance();
-        stopActiveRun();
-        dismissPreview();
-        sessionAnchor?.resetSession(true);
-        resetSessionExtras();
-        messages.length = 0;
-        copilotActions.clearUndo();
-        const inputEl = byId("copilot-input");
-        if (inputEl) {
-          inputEl.value = "";
-          autoGrowTextarea(inputEl);
-        }
-        renderThread();
-        syncComposerControls();
-      });
+      byId("btn-copilot-new")?.addEventListener("click", () => threadCtrl?.startNew());
       // 모드는 드롭다운에서 고른다(질문=ask, 편집=edit). 읽기 전용 모듈(PDF)과 실행 중에는 열리지 않는다.
       byId("copilot-mode-menu").addEventListener("click", (ev) => {
         const choice = ev.target?.closest?.("[data-mode-choice]")?.dataset.modeChoice;
@@ -854,8 +885,12 @@
       for (const evt of ["pointerenter", "focusin"]) {
         shellEl?.addEventListener(evt, () => refreshHwpBadgeAsync());
       }
+      const onDocSelectionActivity = () => {
+        if (!isOpen) return;
+        syncSelectionBadge();
+      };
       for (const type of ["focusin", "keyup", "input", "click"]) {
-        document.addEventListener(type, () => syncSelectionBadge());
+        document.addEventListener(type, onDocSelectionActivity);
       }
       host.addEventListener?.("resize", () => {
         resizerControl.apply();
@@ -899,6 +934,7 @@
         copilotGhost?.dismiss?.();
         sessionAnchor?.resetSession(true);
         resetSessionExtras();
+        threadCtrl?.syncUsageMeter();
         syncPanelChrome();
       },
       onModuleChanged: () => {
@@ -906,6 +942,7 @@
         copilotGhost?.dismiss?.();
         sessionAnchor?.syncActiveModule(getActiveModule());
         resetSessionExtras();
+        threadCtrl?.syncUsageMeter();
         if (getActiveModule() === "HWP") void copilotActions.refreshHwpSnapshot?.().then(() => syncSelectionBadge()).catch(() => {});
         syncPanelChrome();
       },

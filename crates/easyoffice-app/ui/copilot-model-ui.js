@@ -19,6 +19,7 @@
 
   function createCopilotModelUi({ document, invokeIpc, isRunning, onChanged }) {
     const catalog = host.__EASYOFFICE_COPILOT_CATALOG__;
+    const prefsStore = host.__EASYOFFICE_COPILOT_PREFS__?.createCopilotPrefsStore?.({ catalog });
     const byId = (id) => document.getElementById(id);
 
     let isMenuOpen = false;
@@ -71,12 +72,62 @@
       };
     }
 
+    function prefsStateSnapshot() {
+      return {
+        providerKind,
+        providerModel,
+        reasoningEffort,
+        urlsByProvider,
+        modelsByProvider,
+        fastModelsByProvider,
+        keysByProvider,
+        keyUrlsByProvider,
+        discoveredByProvider,
+      };
+    }
+
+    function applySyncedState(snap) {
+      if (!snap) return;
+      const replaceMap = host.__EASYOFFICE_COPILOT_PREFS__?.replaceMapFromObject;
+      if (!replaceMap) return;
+      providerKind = snap.activeProvider || "";
+      providerModel = snap.activeModel || "";
+      reasoningEffort = snap.reasoningEffort || catalog.DEFAULT_REASONING_EFFORT;
+      replaceMap(urlsByProvider, snap.urlsByProvider);
+      replaceMap(modelsByProvider, snap.modelsByProvider);
+      replaceMap(fastModelsByProvider, snap.fastModelsByProvider);
+      if (snap.includeSecrets) {
+        replaceMap(keysByProvider, snap.keysByProvider);
+        replaceMap(keyUrlsByProvider, snap.keyUrlsByProvider);
+        replaceMap(discoveredByProvider, snap.discoveredByProvider);
+      }
+      const prov = catalog.getProvider(providerKind);
+      providerBaseUrl = providerKind ? (urlsByProvider.get(providerKind) || prov?.defaultBaseUrl || "") : "";
+      if (isMenuOpen) {
+        const groupEl = byId("copilot-model-menu-group");
+        const prevIdx = groupEl
+          ? Array.from(groupEl.querySelectorAll("button")).indexOf(document.activeElement)
+          : -1;
+        renderMenu();
+        if (prevIdx >= 0 && groupEl) {
+          const nextBtns = groupEl.querySelectorAll("button");
+          nextBtns[Math.min(prevIdx, Math.max(0, nextBtns.length - 1))]?.focus?.();
+        }
+      }
+      syncModelButton();
+      onChanged?.();
+    }
+
+    const syncSharedState = () => (prefsStore ? prefsStore.sync(applySyncedState) : Promise.resolve(false));
+    const persistSharedState = () => (prefsStore ? prefsStore.save(prefsStateSnapshot()) : Promise.resolve(null));
+
     function setFastModel(modelId, kind = providerKind) {
       const targetKind = String(kind || providerKind || "").trim();
       if (!targetKind) return "";
       const clean = String(modelId || "").trim();
       if (clean) fastModelsByProvider.set(targetKind, clean);
       else fastModelsByProvider.delete(targetKind);
+      void persistSharedState();
       return clean;
     }
 
@@ -123,10 +174,7 @@
     }
 
     function applyMenuRolesFallback(groupEl) {
-      const hasNativeFocusGroup = Boolean(
-        host.HTMLElement?.prototype && "focusGroup" in host.HTMLElement.prototype
-      );
-      if (hasNativeFocusGroup || !groupEl) return;
+      if (!groupEl) return;
       groupEl.setAttribute("role", "menu");
       groupEl.querySelectorAll("button:not([role])").forEach((btn) => {
         btn.setAttribute("role", "menuitem");
@@ -154,8 +202,19 @@
       const list = Array.isArray(res?.models) ? res.models : [];
       if (list.length > 0) {
         discoveredByProvider.set(kind, list);
-        if (isMenuOpen) renderMenu();
+        if (isMenuOpen) {
+        const groupEl = byId("copilot-model-menu-group");
+        const prevIdx = groupEl
+          ? Array.from(groupEl.querySelectorAll("button")).indexOf(document.activeElement)
+          : -1;
+        renderMenu();
+        if (prevIdx >= 0 && groupEl) {
+          const nextBtns = groupEl.querySelectorAll("button");
+          nextBtns[Math.min(prevIdx, Math.max(0, nextBtns.length - 1))]?.focus?.();
+        }
+      }
         syncModelButton();
+        void persistSharedState();
       }
       return list;
     }
@@ -202,6 +261,7 @@
       closeMenu(false);
       syncModelButton();
       onChanged?.();
+      void persistSharedState();
     }
 
     async function handleQuickLocalSelect(kind) {
@@ -305,6 +365,7 @@
           closeMenu(false);
           syncModelButton();
           onChanged?.();
+          void persistSharedState();
         });
         group.appendChild(btn);
       }
@@ -398,9 +459,8 @@
       menu.hidden = false;
       positionMenu();
       byId("btn-copilot-model")?.setAttribute("aria-expanded", "true");
-      if (enterWithKeyboard) {
-        menu.querySelector("button:not([disabled])")?.focus?.();
-      }
+      byId("copilot-model-menu-group")?.querySelector("button:not([disabled])")?.focus?.();
+      void syncSharedState();
     }
 
     function clearKeyField() {
@@ -466,6 +526,8 @@
         urlInput.placeholder = prov.defaultBaseUrl || (prov.isLocal ? "http://127.0.0.1:11434/v1" : "https://api.example.com/v1");
       }
       if (keyInput) keyInput.placeholder = keysByProvider.get(kind) ? "저장됨" : "";
+      const clearBtn = byId("btn-copilot-clear-key");
+      if (clearBtn) clearBtn.hidden = !keysByProvider.get(kind);
     }
 
     function openDialog(overrideKind, overrideModel, initialStatus = "") {
@@ -652,6 +714,7 @@
       closeDialog();
       syncModelButton();
       onChanged?.();
+      await persistSharedState();
     }
 
     function bindMenuKeyboard() {
@@ -682,10 +745,6 @@
           closeMenu(false);
           return;
         }
-        const hasNativeFocusGroup = Boolean(
-          host.HTMLElement?.prototype && "focusGroup" in host.HTMLElement.prototype
-        );
-        if (hasNativeFocusGroup) return;
         if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(ev.key)) return;
         const items = Array.from(groupEl.querySelectorAll("button")).filter((b) => !b.disabled);
         if (items.length === 0) return;
@@ -706,30 +765,17 @@
       });
     }
 
-    function bindDialogLightDismiss(dlg) {
-      if (!dlg) return;
-      const hasNativeClosedBy = Boolean(
-        host.HTMLDialogElement?.prototype && "closedBy" in host.HTMLDialogElement.prototype
-      );
-      if (hasNativeClosedBy) return;
-      dlg.addEventListener("click", (ev) => {
-        if (ev.target !== dlg) return;
-        if (
-          typeof dlg.getBoundingClientRect === "function" &&
-          Number.isFinite(ev.clientX) &&
-          Number.isFinite(ev.clientY)
-        ) {
-          const rect = dlg.getBoundingClientRect();
-          if (rect.width > 0 && rect.height > 0) {
-            const inside = rect.top <= ev.clientY
-              && ev.clientY <= rect.top + rect.height
-              && rect.left <= ev.clientX
-              && ev.clientX <= rect.left + rect.width;
-            if (inside) return;
-          }
-        }
-        closeDialog();
-      });
+    function clearStoredKeyForDialogKind() {
+      const kind = byId("copilot-provider-kind")?.value || "openai";
+      keysByProvider.delete(kind);
+      keyUrlsByProvider.delete(kind);
+      clearKeyField();
+      syncDialogInputs(false);
+      const statusEl = byId("copilot-model-status");
+      if (statusEl) statusEl.textContent = "API 키를 삭제했습니다.";
+      syncModelButton();
+      onChanged?.();
+      void persistSharedState();
     }
 
     function bind() {
@@ -767,17 +813,24 @@
       });
       byId("btn-copilot-fetch-models")?.addEventListener("click", () => void fetchProviderModels());
       byId("btn-copilot-test-provider")?.addEventListener("click", () => void testProviderConnection());
+      byId("btn-copilot-clear-key")?.addEventListener("click", () => clearStoredKeyForDialogKind());
       byId("btn-copilot-model-ok")?.addEventListener("click", () => void commitDialog());
       dlg?.querySelectorAll("[data-dialog-close]").forEach((btn) => {
         btn.addEventListener("click", () => closeDialog());
       });
+      dlg?.addEventListener("cancel", (ev) => {
+        ev.preventDefault?.();
+        closeDialog();
+      });
       dlg?.addEventListener("close", () => clearKeyField());
-      bindDialogLightDismiss(dlg);
       bindMenuKeyboard();
+      host.addEventListener?.("focus", () => { void syncSharedState(); });
+      void syncSharedState();
     }
 
     return {
       bind,
+      syncSharedState,
       isConfigured,
       openDialog,
       syncModelButton,

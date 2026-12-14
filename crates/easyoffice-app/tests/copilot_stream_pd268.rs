@@ -455,10 +455,10 @@ fn a_chunk_size_at_the_end_of_usize_is_refused_without_overflowing() {
             panic!("{line}: {res:?}");
         };
     }
-    // 상한(512 KiB)을 넘는 크기는 예산 초과로 거부한다.
-    let res = run_against_chunk_size("100000", "cp-s-chunk-big");
+    // 스트림 원시 상한(4 MiB)을 넘는 크기는 예산 초과로 거부한다.
+    let res = run_against_chunk_size("400001", "cp-s-chunk-big");
     let Err(EasyOfficeError::ResourceBudgetExceeded(message)) = res else {
         panic!("{res:?}");
     };
-    assert!(message.contains("512 KiB"), "{message}");
+    assert!(message.contains("4 MiB"), "{message}");
 }

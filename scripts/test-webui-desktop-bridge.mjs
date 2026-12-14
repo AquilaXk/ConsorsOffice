@@ -41,6 +41,8 @@ async function createShellHarness({ engineOverrides = {}, saveFile, confirm } = 
           throw shellError(err?.message || String(err));
         }
       }
+      if (command === "get_copilot_shared_state") return {};
+      if (command === "set_copilot_shared_state") return args?.state || {};
       if (command === "confirm_dialog" && confirm) return confirm(args);
       if (command === "open_link") return null;
       if (command === "save_document_file") {
@@ -70,15 +72,15 @@ test("desktop shell routes every engine request through ipc_dispatch with string
   const boot = calls.find((c) => c.command === "ipc_dispatch" && c.args.command === "get_workspace_bootstrap");
   assert.ok(boot, "bootstrap goes through the shell");
   assert.deepEqual(boot.args, { command: "get_workspace_bootstrap", payload: "" });
-  const engineCalls = calls.filter((c) => c.command !== "report_menu_state");
-  assert.ok(engineCalls.every((c) => c.command === "ipc_dispatch"), "only the dispatcher and the menu report are used at startup");
+  const engineCalls = calls.filter((c) => c.command !== "report_menu_state" && c.command !== "get_copilot_shared_state");
+  assert.ok(engineCalls.every((c) => c.command === "ipc_dispatch"), "only the dispatcher and startup shell hooks are used");
   assert.ok(engineCalls.every((c) => typeof c.args.payload === "string"));
   userClick(commandItem(document, "document-home-bold"));
   await flushAsyncTurns(12);
   const exec = calls.find((c) => c.args.command === "execute_ribbon_command");
   assert.ok(exec, "menu commands reach the engine through the dispatcher");
   assert.equal(typeof exec.args.payload, "string");
-  assert.ok(calls.every((c) => c.command === "ipc_dispatch" || c.command === "report_menu_state"));
+  assert.ok(calls.every((c) => c.command === "ipc_dispatch" || c.command === "report_menu_state" || c.command === "get_copilot_shared_state"));
   assert.equal(fetchCalls.length, 0);
   assert.doesNotMatch(document.getElementById("status-bar").textContent, /로컬 서버/, "the desktop app never shows the local-server text");
 });

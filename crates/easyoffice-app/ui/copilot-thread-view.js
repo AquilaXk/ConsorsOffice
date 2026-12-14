@@ -9,6 +9,7 @@
   "use strict";
 
   const SVG_NS = "http://www.w3.org/2000/svg";
+  const MAX_PROMPT_BYTES = 16384;
   const RELATIVE_UNITS = Object.freeze([["day", 86400], ["hour", 3600], ["minute", 60], ["second", 0]]);
   const relativeFormat = new Intl.RelativeTimeFormat("ko", { numeric: "auto" });
 
@@ -60,6 +61,7 @@
   function createThreadView({ document, copilotActions, editMode, mkEl, hooks }) {
     const icons = host.__EASYOFFICE_ICONS__;
     const feedback = host.__EASYOFFICE_COPILOT_FEEDBACK__;
+    let editingId = "";
 
     function iconButton(className, icon, label, onClick) {
       const btn = mkEl("button", className);
@@ -212,6 +214,18 @@
       const body = mkEl("div", "eo-copilot-msg eo-copilot-msg--assistant");
       const fold = stepsFold(msg);
       if (fold) body.appendChild(fold);
+      if (!msg.pending && msg.piiProtected && Number(msg.piiRedactedCount) > 0) {
+        const piiRow = mkEl("div", "eo-copilot-pii-row");
+        piiRow.appendChild(mkEl("span", "eo-copilot-pii-badge", `개인정보 보호 · ${Number(msg.piiRedactedCount)}건`));
+        if (msg.request) {
+          const rawBtn = mkEl("button", "eo-copilot-chip-btn eo-copilot-pii-override-btn", "원문으로 다시 보내기");
+          rawBtn.type = "button";
+          rawBtn.disabled = hooks.isBusy();
+          rawBtn.addEventListener("click", () => hooks.resendRawPii?.(msg));
+          piiRow.appendChild(rawBtn);
+        }
+        body.appendChild(piiRow);
+      }
       if (msg.updatedInPlace && !msg.undone && msg.change?.state !== "pending") {
         const statusRow = mkEl("div", "eo-copilot-inplace-row");
         statusRow.appendChild(hooks.checkIcon ? hooks.checkIcon() : buildCheckIcon(document));
@@ -247,15 +261,82 @@
       return row;
     }
 
-    // 사용자 메시지: 말풍선 아래 오른쪽에 시간 · 복사 · 다시 보내기(QA 목표 화면의 배치). 말풍선과 단추 크기·간격은 원본 값이다.
+    // 사용자 메시지: 말풍선 아래 오른쪽에 시간 · 복사 · 편집 · 다시 보내기(QA 목표 화면의 배치). 말풍선과 단추 크기·간격은 원본 값이다.
     function renderUser(msg) {
       const row = mkEl("div", "eo-copilot-row eo-copilot-row--user");
       const bubble = mkEl("div", "eo-copilot-msg eo-copilot-msg--user");
-      bubble.appendChild(mkEl("div", "eo-copilot-msg-text", msg.text));
+      const isEditing = editingId === msg.id && !hooks.isBusy();
+      if (isEditing) {
+        const wrap = mkEl("div", "eo-copilot-edit-wrap");
+        const ta = mkEl("textarea", "eo-copilot-edit-textarea");
+        ta.rows = 2;
+        ta.setAttribute("aria-label", "질문 편집");
+        ta.value = msg.text;
+        const actions = mkEl("div", "eo-copilot-edit-actions");
+        const cancelBtn = mkEl("button", "eo-copilot-chip-btn eo-copilot-edit-cancel", "취소");
+        cancelBtn.type = "button";
+        const submitBtn = mkEl("button", "eo-copilot-chip-btn eo-copilot-edit-submit", "보내기");
+        submitBtn.type = "button";
+        submitBtn.disabled = !String(ta.value || "").trim();
+
+        let composing = false;
+        let lastCompEndAt = -Infinity;
+        const syncSubmitState = () => {
+          const clipped = host.__EASYOFFICE_COPILOT_TEXT__?.clipUtf8Bytes
+            ? host.__EASYOFFICE_COPILOT_TEXT__.clipUtf8Bytes(ta.value, MAX_PROMPT_BYTES)
+            : ta.value;
+          if (clipped !== ta.value) ta.value = clipped;
+          submitBtn.disabled = !String(ta.value || "").trim();
+        };
+        const submitEdit = () => {
+          const next = String(ta.value || "").trim();
+          if (!next) return;
+          editingId = "";
+          hooks.editBranch?.(msg, next);
+        };
+        ta.addEventListener("compositionstart", () => { composing = true; });
+        ta.addEventListener("compositionend", (ev) => {
+          composing = false;
+          const ts = Number(ev?.timeStamp);
+          if (Number.isFinite(ts)) lastCompEndAt = ts;
+        });
+        ta.addEventListener("input", syncSubmitState);
+        ta.addEventListener("keydown", (ev) => {
+          if (ev.key === "Escape") {
+            ev.preventDefault();
+            editingId = "";
+            hooks.rerender?.();
+            return;
+          }
+          if (ev.key === "Enter" && !ev.shiftKey) {
+            const ts = Number(ev?.timeStamp);
+            const postComp = Number.isFinite(ts) && ts - lastCompEndAt >= 0 && ts - lastCompEndAt < 50;
+            if (ev.isComposing || ev.keyCode === 229 || composing || postComp || hooks.isImeComposing?.()) return;
+            ev.preventDefault();
+            submitEdit();
+          }
+        });
+        cancelBtn.addEventListener("click", () => {
+          editingId = "";
+          hooks.rerender?.();
+        });
+        submitBtn.addEventListener("click", submitEdit);
+        actions.replaceChildren(cancelBtn, submitBtn);
+        wrap.replaceChildren(ta, actions);
+        bubble.appendChild(wrap);
+      } else {
+        bubble.appendChild(mkEl("div", "eo-copilot-msg-text", msg.text));
+      }
       const meta = mkEl("div", "eo-copilot-meta eo-copilot-meta--user");
+      const edit = iconButton("eo-copilot-meta-btn eo-copilot-edit-btn", "pencil", "편집", () => {
+        if (hooks.isBusy()) return;
+        editingId = msg.id;
+        hooks.rerender?.();
+      });
+      edit.disabled = hooks.isBusy();
       const resend = iconButton("eo-copilot-meta-btn eo-copilot-resend-btn", "rotate-ccw", "다시 보내기", () => hooks.resend(msg));
       resend.disabled = hooks.isBusy();
-      meta.replaceChildren(timeLabel(msg), copyButton(() => msg.text), resend);
+      meta.replaceChildren(timeLabel(msg), copyButton(() => msg.text), edit, resend);
       row.replaceChildren(bubble, meta);
       return row;
     }
@@ -273,11 +354,12 @@
     /** 상대 시간 글자와 다시 보내기 단추를 지금 상태로 맞춘다(타이머 없이 패널을 만질 때마다 부른다). */
     function sync(threadEl) {
       const now = Date.now();
+      const busy = hooks.isBusy();
       for (const label of threadEl.querySelectorAll("[data-at]")) label.textContent = relativeTime(Number(label.dataset.at), now);
-      for (const btn of threadEl.querySelectorAll(".eo-copilot-resend-btn")) btn.disabled = hooks.isBusy();
+      for (const btn of threadEl.querySelectorAll(".eo-copilot-resend-btn, .eo-copilot-edit-btn, .eo-copilot-pii-override-btn")) btn.disabled = busy;
     }
 
-    return { renderTurn, sync };
+    return { renderTurn, sync, clearEditing: () => { editingId = ""; } };
   }
 
   // 맨 아래에서 이만큼(소수 스크롤 오차) 안쪽이면 맨 아래로 본다.

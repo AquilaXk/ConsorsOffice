@@ -55,6 +55,11 @@ pub fn serialize_run_response(resp: &CopilotRunResponse) -> String {
     if resp.truncated {
         out.push_str(",\"truncated\":true");
     }
+    let _ = write!(
+        out,
+        ",\"piiProtected\":{},\"piiRedactedCount\":{}",
+        resp.pii_protected, resp.pii_redacted_count
+    );
     out.push('}');
     out
 }

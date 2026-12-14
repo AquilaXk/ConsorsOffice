@@ -117,10 +117,10 @@ test("follow-up queue caps at 3 items while running, allows removal, and drains 
   assert.equal(queueRow.hidden, true, "queue strip hides after draining");
 });
 
-test("copilot panel renders no usage meter UI while keeping background usageTracker preemption active and reset on 새 대화", async () => {
+test("PD-495 replaces PD-483 hidden meter: usage meter hides at 0, shows tokens/%/cost on usage, updates on model change, and resets on 새 대화 while preemption stays active", async () => {
   const histories = [];
   let turnNo = 0;
-  const { document, host, userClick, send } = await openPanel({
+  const { document, userClick, send } = await openPanel({
     run: (req) => {
       turnNo += 1;
       histories.push(req.history || []);
@@ -141,24 +141,23 @@ test("copilot panel renders no usage meter UI while keeping background usageTrac
       };
     },
   });
-  assert.equal(Boolean(document.getElementById("copilot-usage-meter")), false, "usage meter DOM must not exist");
-  assert.equal(Boolean(document.querySelector(".eo-copilot-usage-meter")), false, "no usage meter class element in DOM");
-  assert.equal(host.__EASYOFFICE_COPILOT_QUEUE__.formatUsageSummary, undefined, "formatUsageSummary removed");
-  assert.equal(host.__EASYOFFICE_COPILOT_QUEUE__.formatUsdFromNanos, undefined, "formatUsdFromNanos removed");
-  assert.equal(host.__EASYOFFICE_COPILOT_QUEUE__.formatCompactCount, undefined, "formatCompactCount removed");
+  const meter = document.getElementById("copilot-usage-meter");
+  assert.ok(meter, "PD-495 usage meter DOM exists");
+  assert.equal(meter.hidden, true, "usage meter is hidden before any usage");
 
   for (let i = 1; i <= 8; i += 1) {
     await send(`질문 ${i}`);
   }
-  assert.equal(Boolean(document.getElementById("copilot-usage-meter")), false, "usage meter stays absent after recording usage");
+  assert.equal(meter.hidden, false, "usage meter becomes visible after recording usage");
+  assert.match(meter.textContent, /토큰/);
   assert.equal(histories[7].length, 14, "before >75% usage, turn 8 receives full 14-item history");
 
   // Turn 9 runs after turn 8 recorded 120.4K tokens (>75% of Ollama default window):
   // background usageTracker preempts limit 16 -> 8, dropping 1 aligned chunk from 16 items to 8 items
   await send("질문 9");
-  assert.equal(histories[8].length, 8, "background usageTracker still preempts history to 8 items without meter UI");
+  assert.equal(histories[8].length, 8, "background usageTracker still preempts history to 8 items");
 
-  // Switching model must not resurrect any usage meter UI
+  // Switching model updates context percentage cleanly
   userClick(document.getElementById("btn-copilot-settings"));
   const kindSel = document.getElementById("copilot-provider-kind");
   const keyInput = document.getElementById("copilot-provider-key");
@@ -171,13 +170,14 @@ test("copilot panel renders no usage meter UI while keeping background usageTrac
   modelInput.dispatchEvent({ type: "input", target: modelInput });
   userClick(document.getElementById("btn-copilot-model-ok"));
   await flushAsyncTurns(8);
-  assert.equal(Boolean(document.getElementById("copilot-usage-meter")), false, "no usage meter after model switch");
+  assert.equal(meter.hidden, false);
 
-  // Reset via 새 대화 clears background usageTracker state and history
+  // Reset via 새 대화 clears background usageTracker state, meter, and history
   userClick(document.getElementById("btn-copilot-new"));
+  assert.equal(meter.hidden, true, "usage meter resets to hidden on 새 대화");
   await send("새 대화 질문 1");
   assert.equal(histories[9].length, 0, "new chat resets history and background usageTracker");
-  assert.equal(Boolean(document.getElementById("copilot-usage-meter")), false, "usage meter stays absent after new chat");
+  assert.equal(meter.hidden, false);
 });
 
 test("long conversation timeline rail hides for 1 turn, renders marks for 2+ turns, and supports WAI-ARIA keyboard nav", async () => {

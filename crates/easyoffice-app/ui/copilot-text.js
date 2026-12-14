@@ -56,5 +56,16 @@
     return cursor >= str.length ? str : str.slice(0, cursor);
   }
 
-  host.__EASYOFFICE_COPILOT_TEXT__ = Object.freeze({ clipCodePoints, clipUtf8Bytes });
+  function utf8ByteLength(value) {
+    const str = String(value ?? "");
+    if (typeof host.TextEncoder === "function") return new host.TextEncoder().encode(str).byteLength;
+    let bytes = 0;
+    for (let cursor = 0; cursor < str.length; ) {
+      bytes += utf8ByteCost(str.codePointAt(cursor));
+      cursor += codePointSpanAt(str, cursor);
+    }
+    return bytes;
+  }
+
+  host.__EASYOFFICE_COPILOT_TEXT__ = Object.freeze({ clipCodePoints, clipUtf8Bytes, utf8ByteLength });
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

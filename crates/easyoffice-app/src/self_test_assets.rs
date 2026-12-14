@@ -382,4 +382,14 @@ pub(super) const WEBUI_ASSET_MARKERS: &[(&str, &str)] = &[
         "__EASYOFFICE_CREATE_DOC_CONTEXT_MENU__",
     ),
     (include_str!("../ui/index.html"), "./doc-context-menu.js"),
+    (
+        include_str!("../ui/copilot-prefs.js"),
+        "__EASYOFFICE_COPILOT_PREFS__",
+    ),
+    (include_str!("../ui/index.html"), "./copilot-prefs.js"),
+    (
+        include_str!("../ui/copilot-threads.js"),
+        "__EASYOFFICE_COPILOT_THREADS__",
+    ),
+    (include_str!("../ui/index.html"), "./copilot-threads.js"),
 ];

@@ -371,8 +371,9 @@ pub fn run_remote_or_local(
     let one_shot = req.lightweight || req.command.is_some();
 
     let mut vault = PiiVault::new();
+    let pii_protected = !req.provider.kind.is_local_loopback() && !req.allow_pii_once;
     let (history_to_send, ctx_to_send, volatile_to_send, prompt_to_send, steps_to_send) =
-        if req.provider.kind.is_local_loopback() {
+        if !pii_protected {
             (
                 if one_shot {
                     Vec::new()
@@ -435,6 +436,8 @@ pub fn run_remote_or_local(
     let mut resp =
         parse_and_validate_assistant_output(req, &content, reasoning, usage, truncated, &vault);
     vault.restore_response(&mut resp);
+    resp.pii_protected = pii_protected;
+    resp.pii_redacted_count = vault.redacted_count();
     Ok(resp)
 }
 
@@ -563,6 +566,8 @@ fn parse_and_validate_assistant_output(
             tool_calls: Vec::new(),
             usage,
             truncated,
+            pii_protected: false,
+            pii_redacted_count: 0,
         };
     };
     // 검증기 실행 전에 자리표시자를 원문으로 복원해 셀 좌표·시트 이름·길이 상한 검사를 실제 값 기준으로 수행한다.
@@ -612,6 +617,8 @@ fn parse_and_validate_assistant_output(
         tool_calls,
         usage,
         truncated,
+        pii_protected: false,
+        pii_redacted_count: 0,
     }
 }
 

@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 use super::llm_client::validate_wire_headers;
 use super::types::{
     ChunkSink, CopilotLlmRequest, HttpMethod, MAX_LLM_REQUEST_BYTES, MAX_LLM_RESPONSE_BYTES,
+    MAX_LLM_STREAM_BYTES,
 };
 use super::wire_error::{
     extract_error_code, extract_error_detail, extract_retry_after_from_json, parse_retry_after,
@@ -366,6 +367,11 @@ pub fn exchange_http_over_stream_with_config<S: WireStream>(
         .map_err(|err| io_failure(req, &err, "모델 요청 전송에 실패했습니다"))?;
     let _ = stream.flush();
 
+    let max_body_bytes = if req.stream && sink.is_some() {
+        MAX_LLM_STREAM_BYTES
+    } else {
+        MAX_LLM_RESPONSE_BYTES
+    };
     let mut hdr_buf = Vec::with_capacity(4096);
     let mut decoder: Option<BodyDecoder> = None;
     let mut buf = [0u8; 8192];
@@ -504,14 +510,14 @@ pub fn exchange_http_over_stream_with_config<S: WireStream>(
                     });
                 }
                 if let Some(cl) = head.content_length {
-                    if cl > MAX_LLM_RESPONSE_BYTES {
-                        return Err(WireTransportError::BudgetExceeded(
-                            "모델 응답 크기가 허용 상한(512 KiB)을 초과했습니다.".to_string(),
-                        ));
+                    if cl > max_body_bytes {
+                        return Err(WireTransportError::BudgetExceeded(body_limit_message(
+                            max_body_bytes,
+                        )));
                     }
                 }
                 last_meaningful_data = Instant::now();
-                let mut dec = BodyDecoder::new(&head);
+                let mut dec = BodyDecoder::new(&head, max_body_bytes);
                 let status = dec.push(&hdr_buf[hdr_end + 4..], sink.as_deref_mut())?;
                 hdr_buf.clear();
                 hdr_buf.shrink_to(0);
@@ -701,14 +707,23 @@ enum ChunkState {
     Done,
 }
 
-/// 응답 본문을 한 패스(O(N))로 증분 디코딩하며 누적 512 KiB 상한을 넘기 전에 `sink` 전달을 차단한다.
+fn body_limit_message(max_bytes: usize) -> String {
+    if max_bytes == MAX_LLM_STREAM_BYTES {
+        "모델 스트림 응답 크기가 허용 상한(4 MiB)을 초과했습니다.".to_string()
+    } else {
+        "모델 응답 크기가 허용 상한(512 KiB)을 초과했습니다.".to_string()
+    }
+}
+
+/// 응답 본문을 한 패스(O(N))로 증분 디코딩하며 누적 상한(비스트림 512 KiB / 스트림 4 MiB)을 넘기 전에 `sink` 전달을 차단한다.
 struct BodyDecoder {
     mode: BodyMode,
     body: Vec<u8>,
+    max_bytes: usize,
 }
 
 impl BodyDecoder {
-    fn new(head: &HttpHead) -> Self {
+    fn new(head: &HttpHead, max_bytes: usize) -> Self {
         let mode = if head.chunked {
             BodyMode::Chunked {
                 state: ChunkState::SizeLine,
@@ -722,10 +737,11 @@ impl BodyDecoder {
         };
         let initial_cap = head
             .content_length
-            .map_or(4096, |cl| cl.min(MAX_LLM_RESPONSE_BYTES).min(16 * 1024));
+            .map_or(4096, |cl| cl.min(max_bytes).min(16 * 1024));
         Self {
             mode,
             body: Vec::with_capacity(initial_cap),
+            max_bytes,
         }
     }
 
@@ -740,10 +756,10 @@ impl BodyDecoder {
                 let need = expected.saturating_sub(self.body.len());
                 let take = data.len().min(need);
                 let slice = &data[..take];
-                if self.body.len().saturating_add(slice.len()) > MAX_LLM_RESPONSE_BYTES {
-                    return Err(WireTransportError::BudgetExceeded(
-                        "모델 응답 크기가 허용 상한(512 KiB)을 초과했습니다.".to_string(),
-                    ));
+                if self.body.len().saturating_add(slice.len()) > self.max_bytes {
+                    return Err(WireTransportError::BudgetExceeded(body_limit_message(
+                        self.max_bytes,
+                    )));
                 }
                 self.body.extend_from_slice(slice);
                 let mut progressed = false;
@@ -765,10 +781,10 @@ impl BodyDecoder {
                 }
             }
             BodyMode::UntilEof => {
-                if self.body.len().saturating_add(data.len()) > MAX_LLM_RESPONSE_BYTES {
-                    return Err(WireTransportError::BudgetExceeded(
-                        "모델 응답 크기가 허용 상한(512 KiB)을 초과했습니다.".to_string(),
-                    ));
+                if self.body.len().saturating_add(data.len()) > self.max_bytes {
+                    return Err(WireTransportError::BudgetExceeded(body_limit_message(
+                        self.max_bytes,
+                    )));
                 }
                 self.body.extend_from_slice(data);
                 let mut progressed = false;
@@ -830,12 +846,9 @@ impl BodyDecoder {
                                         prev_cr: false,
                                     };
                                 } else {
-                                    if self.body.len().saturating_add(chunk_size)
-                                        > MAX_LLM_RESPONSE_BYTES
-                                    {
+                                    if self.body.len().saturating_add(chunk_size) > self.max_bytes {
                                         return Err(WireTransportError::BudgetExceeded(
-                                            "모델 응답 크기가 허용 상한(512 KiB)을 초과했습니다."
-                                                .to_string(),
+                                            body_limit_message(self.max_bytes),
                                         ));
                                     }
                                     *state = ChunkState::Data {

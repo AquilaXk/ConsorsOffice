@@ -478,4 +478,111 @@ fn llm_chunked_plaintext_fallback_invalid_op_filter_and_shell_writer_hook() {
         "invalid non-hex fill color must be dropped: {res}"
     );
     assert_eq!(StrictJsonValue::get_str(kept, "color"), Some("#112233"));
+
+    // P1: PII protection count & single-turn allowPiiOnce non-persistent override.
+    let captured_prompt = std::sync::Mutex::new(String::new());
+    let pii_cb = |http_req: &easyoffice_app::CopilotLlmRequest| -> Result<String, easyoffice_app::WireTransportError> {
+        *captured_prompt.lock().unwrap() = http_req.body_json.clone();
+        let reply = if http_req.body_json.contains("hong@example.com") {
+            "원문 수신 확인"
+        } else {
+            "치환 수신 확인 [PII_EMAIL_1] [PII_PHONE_2]"
+        };
+        Ok(StrictJsonValue::Object(vec![(
+            "choices".to_string(),
+            StrictJsonValue::Array(vec![StrictJsonValue::Object(vec![(
+                "message".to_string(),
+                StrictJsonValue::Object(vec![(
+                    "content".to_string(),
+                    StrictJsonValue::Str(reply.to_string()),
+                )]),
+            )])]),
+        )])
+        .to_json_string())
+    };
+    let pii_writers = ShellWriters {
+        llm: Some(&pii_cb),
+        ..ShellWriters::default()
+    };
+    let pii_req_default = r#"{
+      "action": "copilot_run",
+      "mode": "ask",
+      "module": "DOC",
+      "prompt": "hong@example.com 과 010-9876-5432 확인",
+      "context": { "doc": { "paragraphs": [] } },
+      "provider": { "kind": "remote_https", "baseUrl": "https://93.184.216.34/v1", "model": "m1", "apiKey": "k1" }
+    }"#;
+    let res_redacted = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+        "run_smart_assistant",
+        pii_req_default,
+        "",
+        pii_writers,
+    )
+    .unwrap();
+    let redacted_obj = parse_obj(&res_redacted);
+    assert_eq!(
+        StrictJsonValue::get_field(&redacted_obj, "piiProtected")
+            .and_then(StrictJsonValue::as_bool),
+        Some(true)
+    );
+    assert_eq!(
+        StrictJsonValue::get_field(&redacted_obj, "piiRedactedCount")
+            .and_then(StrictJsonValue::as_u64),
+        Some(2)
+    );
+    assert!(!captured_prompt.lock().unwrap().contains("hong@example.com"));
+    assert!(StrictJsonValue::get_str(&redacted_obj, "reply")
+        .unwrap()
+        .contains("hong@example.com"));
+
+    let pii_req_once = r#"{
+      "action": "copilot_run",
+      "mode": "ask",
+      "module": "DOC",
+      "allowPiiOnce": true,
+      "prompt": "hong@example.com 과 010-9876-5432 확인",
+      "context": { "doc": { "paragraphs": [] } },
+      "provider": { "kind": "remote_https", "baseUrl": "https://93.184.216.34/v1", "model": "m1", "apiKey": "k1" }
+    }"#;
+    let res_once = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+        "run_smart_assistant",
+        pii_req_once,
+        "",
+        ShellWriters {
+            llm: Some(&pii_cb),
+            ..ShellWriters::default()
+        },
+    )
+    .unwrap();
+    let once_obj = parse_obj(&res_once);
+    assert_eq!(
+        StrictJsonValue::get_field(&once_obj, "piiProtected").and_then(StrictJsonValue::as_bool),
+        Some(false)
+    );
+    assert_eq!(
+        StrictJsonValue::get_field(&once_obj, "piiRedactedCount").and_then(StrictJsonValue::as_u64),
+        Some(0)
+    );
+    assert!(captured_prompt.lock().unwrap().contains("hong@example.com"));
+
+    // Next turn without allowPiiOnce must re-enable PII redaction automatically.
+    let res_next = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+        "run_smart_assistant",
+        pii_req_default,
+        "",
+        ShellWriters {
+            llm: Some(&pii_cb),
+            ..ShellWriters::default()
+        },
+    )
+    .unwrap();
+    let next_obj = parse_obj(&res_next);
+    assert_eq!(
+        StrictJsonValue::get_field(&next_obj, "piiProtected").and_then(StrictJsonValue::as_bool),
+        Some(true)
+    );
+    assert_eq!(
+        StrictJsonValue::get_field(&next_obj, "piiRedactedCount").and_then(StrictJsonValue::as_u64),
+        Some(2)
+    );
 }

@@ -42,6 +42,7 @@ pub struct PiiVault {
     orig_to_token: HashMap<String, String>,
     token_to_orig: HashMap<String, String>,
     next_id: usize,
+    redacted_spans: usize,
 }
 
 impl PiiVault {
@@ -50,11 +51,17 @@ impl PiiVault {
             orig_to_token: HashMap::new(),
             token_to_orig: HashMap::new(),
             next_id: 1,
+            redacted_spans: 0,
         }
     }
 
     pub fn has_entries(&self) -> bool {
         !self.token_to_orig.is_empty()
+    }
+
+    /// 이 요청 동안 자리표시자로 치환된 총 개인정보 건수를 돌려준다.
+    pub fn redacted_count(&self) -> usize {
+        self.redacted_spans
     }
 
     /// 입력에 이미 들어 있는 `[PII_<TAG>_<NUM>]` 리터럴과 절대 겹치지 않도록 시작 번호를 올린다.
@@ -99,6 +106,7 @@ impl PiiVault {
         if spans.is_empty() {
             return text.to_string();
         }
+        self.redacted_spans = self.redacted_spans.saturating_add(spans.len());
         let mut out = String::with_capacity(text.len() + spans.len() * 4);
         let mut cursor = 0usize;
         for (start, end, kind) in spans {
@@ -554,4 +562,26 @@ fn scan_pii_spans(text: &str) -> Vec<(usize, usize, PiiKind)> {
         }
     }
     spans
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PiiVault;
+
+    #[test]
+    fn redacted_count_tracks_all_redacted_spans_and_restores_originals() {
+        let mut vault = PiiVault::new();
+        assert_eq!(vault.redacted_count(), 0);
+        let redacted = vault.redact_text(
+            "담당자 kim@example.com, 연락처 010-1234-5678, 재확인 kim@example.com 입니다.",
+        );
+        assert!(!redacted.contains("kim@example.com"));
+        assert!(!redacted.contains("010-1234-5678"));
+        assert_eq!(vault.redacted_count(), 3);
+        let restored = vault.restore_text(&redacted);
+        assert_eq!(
+            restored,
+            "담당자 kim@example.com, 연락처 010-1234-5678, 재확인 kim@example.com 입니다."
+        );
+    }
 }

@@ -101,7 +101,7 @@ test("a turn shows the title, a right-side bubble row, a folded work line and th
   assert.equal(rows.length, 2);
   assert.ok(rows[0].classList.contains("eo-copilot-row--user"));
   assert.equal(rows[0].querySelector(".eo-copilot-msg--user").textContent.trim(), "문서를 요약해 주세요", "the time and buttons are outside the bubble");
-  assert.equal(rows[0].querySelectorAll(".eo-copilot-meta-btn").length, 2, "copy and resend under the question");
+  assert.equal(rows[0].querySelectorAll(".eo-copilot-meta-btn").length, 3, "copy, edit and resend under the question");
   assert.ok(rows[0].querySelector("[data-at]"), "the question carries its time");
 
   const toggle = rows[1].querySelector(".eo-copilot-steps-toggle");

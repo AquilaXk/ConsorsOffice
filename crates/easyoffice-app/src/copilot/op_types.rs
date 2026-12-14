@@ -287,6 +287,10 @@ pub struct CopilotRunResponse {
     pub usage: Option<super::usage::TokenUsage>,
     /// 출력 토큰 상한(`length`/`max_tokens`/`MAX_TOKENS`)으로 응답이 절단되었는지 여부.
     pub truncated: bool,
+    /// 원격 비루프백 요청에서 PII 자리표시자 보호가 활성화되었는지 여부.
+    pub pii_protected: bool,
+    /// 이 요청 동안 자리표시자로 치환된 총 개인정보 건수.
+    pub pii_redacted_count: usize,
 }
 
 pub fn write_str_array(out: &mut String, items: &[String]) {

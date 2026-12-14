@@ -46,6 +46,8 @@
     "allow-save-recovery-snapshot",
     "allow-list-recovery-snapshots",
     "allow-load-recovery-snapshot",
-    "allow-delete-recovery-snapshot"
+    "allow-delete-recovery-snapshot",
+    "allow-get-copilot-shared-state",
+    "allow-set-copilot-shared-state"
   ]
 }

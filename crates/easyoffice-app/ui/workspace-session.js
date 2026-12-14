@@ -796,7 +796,8 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       for (const btn of document.querySelectorAll("#icon-toolbar button")) {
         const cmd = btn.dataset.studioCmd || TOOLBAR_ID_COMMANDS[btn.id];
         if (!cmd) continue;
-        const on = studioCommandApplies(cmd, commandModule);
+        // PDF 창은 전용 #pdf-toolbar를 쓰므로 공용 #icon-toolbar 줄을 띄우지 않는다(편집 메뉴·단축키 경로는 유지).
+        const on = commandModule !== "PDF" && studioCommandApplies(cmd, commandModule);
         btn.disabled = !on;
         btn.hidden = !on;
         btn.setAttribute("aria-disabled", on ? "false" : "true");

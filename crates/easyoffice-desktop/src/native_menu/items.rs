@@ -609,7 +609,7 @@ pub const BASE_ITEMS: &[MenuItemSpec] = &[
     item("table:sum", "블록 합계", None, "studio-cmd:table-sum"),
     item(
         "table:doc-formula",
-        "표 셀 수식 계산",
+        "수식",
         None,
         "studio-cmd:doc-mod-tableformula",
     ),

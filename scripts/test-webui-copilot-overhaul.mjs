@@ -216,7 +216,7 @@ test("DOC preserves inline formatting & tables, records Track Changes revisions,
   const ghostBtn = ghostH.document.getElementById("btn-copilot-ghost");
   assert.ok(ghostBtn, "ghost toggle button exists");
   assert.equal(ghostBtn.textContent, "텍스트 예측");
-  assert.equal(ghostBtn.getAttribute("title"), "입력하는 동안 텍스트 예측 표시 (Tab 수락 / Esc 닫기)");
+  assert.equal(ghostBtn.getAttribute("title"), "텍스트 예측 (Tab)");
   ghostH.userClick(ghostBtn);
   assert.equal(ghostBtn.getAttribute("aria-pressed"), "true");
 

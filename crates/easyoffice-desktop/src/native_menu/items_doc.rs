@@ -176,12 +176,12 @@ pub const DOC_ITEMS: &[MenuItemSpec] = &[
     sc!("format:doc-img-crop", "자르기", "image-crop"),
     sc!(
         "format:doc-img-rot-r",
-        "오른쪽으로 90도 회전",
+        "오른쪽으로 90° 회전",
         "image-rotate-right"
     ),
     sc!(
         "format:doc-img-rot-l",
-        "왼쪽으로 90도 회전",
+        "왼쪽으로 90° 회전",
         "image-rotate-left"
     ),
     // 레이아웃
@@ -287,8 +287,16 @@ pub const DOC_ITEMS: &[MenuItemSpec] = &[
         "왼쪽으로 90° 회전",
         "image-rotate-left"
     ),
-    sc!("page:doc-obj-dist-h", "가로 간격 동일", "doc-obj-dist-h"),
-    sc!("page:doc-obj-dist-v", "세로 간격 동일", "doc-obj-dist-v"),
+    sc!(
+        "page:doc-obj-dist-h",
+        "가로 간격을 동일하게",
+        "doc-obj-dist-h"
+    ),
+    sc!(
+        "page:doc-obj-dist-v",
+        "세로 간격을 동일하게",
+        "doc-obj-dist-v"
+    ),
     sc!("page:doc-obj-group", "그룹", "doc-obj-group"),
     sc!("page:doc-obj-ungroup", "그룹 해제", "doc-obj-ungroup"),
     sc!("page:doc-obj-regroup", "다시 그룹", "doc-obj-regroup"),

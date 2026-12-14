@@ -131,6 +131,10 @@ fn accelerator_of(spec: &MenuItemSpec) -> Option<&'static str> {
 /// The key an item gets for a specific window kind (HWP leaves CmdOrCtrl+K for two-key chords and the
 /// replace key to the editor's own Ctrl+F2; SHEET adds standard spreadsheet workbook/formula/table accelerators).
 fn accelerator_for(kind: MenuKind, spec: &MenuItemSpec) -> Option<&'static str> {
+    if matches!(kind, MenuKind::Doc | MenuKind::Pages | MenuKind::Hwp) && spec.id == "view:zoom-in"
+    {
+        return None;
+    }
     if kind == MenuKind::Hwp && matches!(spec.id, "insert:link" | "edit:replace" | "edit:goto") {
         return None;
     }

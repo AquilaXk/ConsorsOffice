@@ -208,7 +208,7 @@
         }
         modeBtn.dataset.mode = curMode;
         modeBtn.disabled = running || ASK_ONLY_MODULES.has(mod);
-        modeBtn.setAttribute("title", curMode === "edit" ? "현재 문서를 직접 편집" : "읽기 전용 질문");
+        modeBtn.setAttribute("title", curMode === "edit" ? "편집" : "질문");
       }
       modelUi.syncModelButton();
       const ghostBtn = byId("btn-copilot-ghost");

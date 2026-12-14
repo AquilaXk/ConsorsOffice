@@ -261,7 +261,7 @@ test("Ctrl+= / Ctrl+- / Ctrl+0 zoom and Ctrl+Shift+S is Save As, as in the refer
   const { document, sandbox } = await createWorkspaceHarness({ search: "?module=DOC&win=w-zoom-keys" });
   await flushAsyncTurns(10);
   const label = (cmd) => document.querySelector(`.md-item[data-studio-menu-cmd="${cmd}"] .md-shortcut`)?.textContent;
-  assert.equal(label("zoom-in"), "Ctrl+=");
+  assert.equal(label("zoom-in"), "Ctrl++");
   assert.equal(label("zoom-out"), "Ctrl+-");
   assert.equal(document.querySelector("[data-save-as-generic] .md-shortcut").textContent, "Ctrl+Shift+S");
   const zoom = () => document.getElementById("status-zoom-label").textContent;

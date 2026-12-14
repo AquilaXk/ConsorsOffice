@@ -623,9 +623,13 @@
 
     // Opens the manager on its rules for the selection. `draft` is a rule the form starts with (the quick dialogs' custom format
     // and `기타 규칙…`); it is a new rule until 적용.
-    function openConditionalFormatDialog(draft) {
+    function openConditionalFormatDialog(draft, mode = "manage") {
       if (rulesBlocked()) return;
       ensureCfControls();
+      const titleEl = $("sheet-cf-dialog-title");
+      if (titleEl) {
+        titleEl.textContent = mode === "new" || draft?.t ? "새 서식 규칙" : "조건부 서식 규칙 관리자";
+      }
       cf.selected = -1;
       const hasTable = Boolean(tableBox());
       const hasPivot = Boolean(pivotBox());

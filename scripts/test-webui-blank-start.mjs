@@ -19,7 +19,7 @@ test("a new spreadsheet is one empty sheet with A1 selected", async () => {
   assert.deepEqual(filled.map((td) => td.dataset.cell), []);
   assert.equal(document.querySelectorAll("#pane-sheet td[data-formula]").length, 0);
   const tabs = [...document.querySelectorAll("#sheet-tab-bar .sheet-tab-btn[data-sheet-tab]")];
-  assert.deepEqual(tabs.map((b) => [b.dataset.sheetTab, b.textContent]), [["Sheet1", "시트 1"]]);
+  assert.deepEqual(tabs.map((b) => [b.dataset.sheetTab, b.textContent]), [["Sheet1", "Sheet1"]]);
   assert.equal(byId(document, "active-cell-ref").textContent, "A1");
   assert.equal(byId(document, "formula-input").value, "");
   assert.equal(byId(document, "sheet-eval-result").textContent, "");

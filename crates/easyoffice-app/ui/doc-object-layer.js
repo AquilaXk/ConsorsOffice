@@ -4,7 +4,7 @@
   // Unified object layer for DOC and Pages windows (`PD-471`):
   //   - Z-order (`앞으로 가져오기`, `맨 앞으로 가져오기`, `뒤로 보내기`, `맨 뒤로 보내기`),
   //   - Selection Pane (`선택 창…`, Alt+F10, `#doc-select-dialog`),
-  //   - Align (6-way) and Distribute (`가로 간격 동일`, `세로 간격 동일`),
+  //   - Align (6-way) and Distribute (`가로 간격을 동일하게`, `세로 간격을 동일하게`),
   //   - Group / Ungroup / Regroup and Lock / Unlock,
   //   - Pages `도형으로 마스크…`, `선택 항목으로 마스크`, and `레이아웃 보기`.
   // Covers pictures (`img.doc-inline-image`), text boxes (`.eo-textbox`), shapes (`figure.eo-doc-shape`),
@@ -43,12 +43,23 @@
   let objIdSeq = 1;
   const boundEditors = new WeakSet();
 
+  function clearSelection(editor) {
+    selectedSet.clear();
+    imgApi()?.clearSelection?.();
+    for (const prev of editor?.querySelectorAll?.(".eo-doc-obj-selected") || []) {
+      prev.classList.remove("eo-doc-obj-selected");
+    }
+  }
+
   function bindEditorSelection(editor) {
     if (!editor || boundEditors.has(editor)) return;
     boundEditors.add(editor);
     editor.addEventListener("click", (ev) => {
       const hit = ev.target?.closest?.(OBJ_SELECTOR);
-      if (!hit || !editor.contains(hit)) return;
+      if (!hit || !editor.contains(hit)) {
+        clearSelection(editor);
+        return;
+      }
       if (ev.shiftKey || ev.ctrlKey || ev.metaKey) {
         if (selectedSet.has(hit)) selectedSet.delete(hit);
         else selectedSet.add(hit);
@@ -136,13 +147,14 @@
   }
 
   function setPrimarySelection(el) {
-    selectedSet.clear();
-    if (!el) return;
+    if (!el) {
+      selectedSet.clear();
+      imgApi()?.clearSelection?.();
+      return;
+    }
+    clearSelection(el.closest?.("#doc-editor"));
     selectedSet.add(el);
     if (el.tagName === "IMG") imgApi()?.selectImage?.(el);
-    for (const prev of el.closest?.("#doc-editor")?.querySelectorAll?.(".eo-doc-obj-selected") || []) {
-      prev.classList.remove("eo-doc-obj-selected");
-    }
     el.classList.add("eo-doc-obj-selected");
   }
 
@@ -257,7 +269,7 @@
       });
       return { changed: true };
     });
-    feedback(env.document, axis === "h" ? "가로 간격 동일" : "세로 간격 동일");
+    feedback(env.document, axis === "h" ? "가로 간격을 동일하게" : "세로 간격을 동일하게");
   }
 
   function nextGroupId(editor) {

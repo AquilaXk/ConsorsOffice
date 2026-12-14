@@ -128,7 +128,8 @@
 
     function baseHalfPt() {
       const root = editor();
-      return R.cssSizeToHalfPt(root?.style?.fontSize) || R.DEFAULT_HALF_PT;
+      const fallback = getActiveModule() === "DOC" && root?.dataset?.eoDocFlavor === "pages" ? 22 : R.DEFAULT_HALF_PT;
+      return R.cssSizeToHalfPt(root?.style?.fontSize) || fallback;
     }
 
     function withPending(state) {
@@ -434,7 +435,7 @@
 
     function handleKeydown(ev) {
       if (!isDocModule()) return;
-      if (getActiveModule() === "DOC" && (ev.ctrlKey || ev.metaKey) && !ev.altKey && (ev.code === "Equal" || ev.key === "=" || ev.key === "+")) {
+      if (getActiveModule() === "DOC" && (ev.ctrlKey || ev.metaKey) && !ev.altKey && ev.code !== "NumpadAdd" && (ev.code === "Equal" || ev.key === "=" || ev.key === "+")) {
         const root = editor();
         const target = ev.target || document.activeElement;
         if (root && target && root.contains(target)) {

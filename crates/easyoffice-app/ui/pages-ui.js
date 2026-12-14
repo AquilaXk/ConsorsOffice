@@ -65,6 +65,7 @@
       byId,
       triggerCmd,
       switchTab: (name) => switchTab(name),
+      syncContextTabs: (allowed) => syncContextTabs(allowed),
       syncInspectorValues: () => syncInspectorValues(),
     });
 
@@ -110,9 +111,9 @@
       if (doc.activeElement !== amountEl) amountEl.value = lineKinds().amountOf(spec.kind, spec.value);
     }
 
-    // 문자 간격: percent of the font size on the screen, twips in the run (the selection's size, else the 10 pt default).
+    // 문자 간격: percent of the font size on the screen, twips in the run (the selection's size, else the 10 pt default; 11 pt in Pages).
     const DEFAULT_HALF_PT = 20;
-    const sizeHalfPt = (state) => (Number.isInteger(state?.size) ? state.size : DEFAULT_HALF_PT);
+    const sizeHalfPt = (state) => (Number.isInteger(state?.size) ? state.size : (isPagesActive() ? 22 : DEFAULT_HALF_PT));
 
     function syncCharSpacing(force = false) {
       const el = byId("pages-insp-spacing");
@@ -169,7 +170,15 @@
       mirrorSelect("doc-font-select", "pages-insp-font");
       const sizeSrc = byId("doc-font-size-input");
       const sizeDst = byId("pages-insp-size");
-      if (sizeSrc && sizeDst && doc.activeElement !== sizeDst) sizeDst.value = sizeSrc.value;
+      const editorEl = byId("doc-editor");
+      if (isPagesActive() && !deps.getDocRuns?.()?.getState?.() && !editorEl?.style?.fontSize) {
+        if (sizeSrc && doc.activeElement !== sizeSrc) sizeSrc.value = "11.0";
+        const sizeBadge = byId("doc-style-size-badge");
+        if (sizeBadge) sizeBadge.textContent = "11.0 pt";
+        if (sizeDst && doc.activeElement !== sizeDst) sizeDst.value = "11.0";
+      } else if (sizeSrc && sizeDst && doc.activeElement !== sizeDst) {
+        sizeDst.value = sizeSrc.value;
+      }
       for (const [key, srcId] of [
         ["bold", "btn-stylebar-bold"],
         ["italic", "btn-stylebar-italic"],
@@ -197,7 +206,7 @@
       const listSel = byId("pages-insp-list");
       if (listSel && doc.activeElement !== listSel) {
         const kind = listKindOf(block);
-        listSel.value = kind === "task" ? "" : kind;
+        listSel.value = kind;
         host.__EASYOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(listSel);
       }
       for (const [id, prop] of INDENT_FIELDS) {
@@ -232,6 +241,16 @@
         btn.setAttribute("title", title);
         btn.setAttribute("aria-label", title);
       };
+      const cutBtn = doc.querySelector('#icon-toolbar [data-studio-cmd="clip-cut"]');
+      if (cutBtn) {
+        const cutWord = hwp ? "오려 두기" : isPages ? "오려두기" : "잘라내기";
+        const curTitle = cutBtn.getAttribute("title") || "";
+        const paren = curTitle.includes("(") ? " " + curTitle.slice(curTitle.indexOf("(")) : "";
+        btnText('#icon-toolbar [data-studio-cmd="clip-cut"]', hwp || isPages ? "오려\n두기" : "잘라\n내기", cutWord + paren);
+        cutBtn.setAttribute("aria-label", cutWord);
+      }
+      btnText('#icon-toolbar [data-studio-cmd="mod-header"]', hwp || isPages ? "머리말" : "머리글", hwp || isPages ? "머리말" : "머리글");
+      btnText('#icon-toolbar [data-studio-cmd="mod-footer"]', hwp || isPages ? "꼬리말" : "바닥글", hwp || isPages ? "꼬리말" : "바닥글");
       btnText('#icon-toolbar [data-studio-cmd="para-numbering"]', hwp ? "문단\n번호" : "번호\n매기기", hwp ? "문단 번호" : "번호 매기기");
       btnText('#icon-toolbar [data-studio-cmd="para-bullet"]', hwp ? "글머리\n표" : "글머리\n기호", hwp ? "글머리표" : "글머리 기호");
       btnText('#icon-toolbar [data-studio-cmd="mod-symbol"]', hwp ? "문자표" : "기호", hwp ? "문자표" : "기호");
@@ -318,7 +337,7 @@
     function syncWordTerms(word, hwp, pages = false) {
       const colorWord = word ? "글꼴 색" : pages ? "텍스트 색상" : "글자 색";
       const highlightWord = word ? "텍스트 강조 색" : pages ? "하이라이트" : "형광펜";
-      const sizeWord = hwp || word ? "글꼴 크기" : pages ? "서체 크기" : "글자 크기";
+      const sizeWord = hwp ? "글자 크기" : word ? "글꼴 크기" : pages ? "서체 크기" : "글자 크기";
       const labels = [
         ["#btn-stylebar-textcolor", `${colorWord} 적용`, colorWord],
         ["#doc-textcolor-host .sb-color-arrow", `${colorWord} 선택`],
@@ -364,7 +383,21 @@
       if (toggleItem) toggleItem.setAttribute("aria-checked", isPages && inspectorOpen ? "true" : "false");
       syncSidebarKind();
       syncProductLabels(mod, isPages);
-      if (isPages) syncInspectorValues();
+      if (mod === "DOC" || mod === "HWP") {
+        const pagesCtrl = host.__EASYOFFICE_DOC_PAGES__;
+        const total = pagesCtrl ? pagesCtrl.pageCount() : 1;
+        const current = Math.min(total, pagesCtrl ? pagesCtrl.currentPage() : 1);
+        host.__EASYOFFICE_DOC_STATUS_TEXT__?.render?.({ document: doc, module: mod, current, total, insertMode: byId("status-insert-mode")?.textContent || "삽입" });
+        const fileEl = byId("status-doc-filename");
+        if (fileEl && fileEl.textContent) {
+          const wantUnit = mod === "HWP" ? "쪽" : "페이지";
+          fileEl.textContent = fileEl.textContent.replace(/(쪽|페이지)$/, wantUnit);
+        }
+      }
+      if (isPages) {
+        deps.getDocRuns?.()?.syncToolbar?.();
+        syncInspectorValues();
+      }
       host.__EASYOFFICE_TOOLBAR_SCROLL__?.refreshAll?.(doc);
     }
 
@@ -389,14 +422,35 @@
       }
     }
 
+    function syncContextTabs(allowedTabs) {
+      const allowed = new Set(Array.isArray(allowedTabs) && allowedTabs.length > 0 ? allowedTabs : ["style", "layout", "more"]);
+      let activeVisible = null;
+      let firstVisible = null;
+      for (const btn of doc.querySelectorAll("#pages-format-sidebar [data-pages-tab]")) {
+        const show = allowed.has(btn.dataset.pagesTab);
+        btn.hidden = !show;
+        if (show) {
+          if (!firstVisible) firstVisible = btn.dataset.pagesTab;
+          if (btn.classList.contains("active")) activeVisible = btn.dataset.pagesTab;
+        }
+      }
+      if (!activeVisible) switchTab(firstVisible || "style");
+    }
+
     function switchTab(tabName) {
-      for (const btn of doc.querySelectorAll("[data-pages-tab]")) {
-        const active = btn.dataset.pagesTab === tabName;
+      const btns = Array.from(doc.querySelectorAll("#pages-format-sidebar [data-pages-tab]"));
+      const targetBtn = btns.find((b) => b.dataset.pagesTab === tabName);
+      const nextName = targetBtn && !targetBtn.hidden
+        ? tabName
+        : (btns.find((b) => !b.hidden)?.dataset?.pagesTab || tabName);
+      for (const btn of btns) {
+        const active = btn.dataset.pagesTab === nextName;
         btn.classList[active ? "add" : "remove"]("active");
         btn.setAttribute("aria-selected", active ? "true" : "false");
+        btn.tabIndex = active ? 0 : -1;
       }
       for (const pane of doc.querySelectorAll("#pages-format-sidebar [data-pages-pane]")) {
-        pane.hidden = pane.dataset.pagesPane !== tabName;
+        pane.hidden = pane.dataset.pagesPane !== nextName;
       }
     }
 
@@ -425,6 +479,21 @@
       for (const tabBtn of doc.querySelectorAll("[data-pages-tab]")) {
         tabBtn.addEventListener("click", () => switchTab(tabBtn.dataset.pagesTab));
       }
+      doc.querySelector("#pages-format-sidebar .pages-insp-tabs")?.addEventListener("keydown", (ev) => {
+        const visible = Array.from(doc.querySelectorAll("#pages-format-sidebar [data-pages-tab]")).filter((b) => !b.hidden);
+        if (visible.length === 0) return;
+        const curIdx = Math.max(0, visible.indexOf(ev.target));
+        let nextIdx = -1;
+        if (ev.key === "ArrowRight") nextIdx = (curIdx + 1) % visible.length;
+        else if (ev.key === "ArrowLeft") nextIdx = (curIdx - 1 + visible.length) % visible.length;
+        else if (ev.key === "Home") nextIdx = 0;
+        else if (ev.key === "End") nextIdx = visible.length - 1;
+        if (nextIdx < 0) return;
+        ev.preventDefault?.();
+        const nextBtn = visible[nextIdx];
+        switchTab(nextBtn.dataset.pagesTab);
+        nextBtn.focus?.();
+      });
       for (const btn of doc.querySelectorAll("[data-pages-sidebar-toggle]")) {
         btn.addEventListener("click", () => showSidebar(btn.dataset.pagesSidebarToggle));
       }

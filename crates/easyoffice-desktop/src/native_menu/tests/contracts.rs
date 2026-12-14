@@ -553,6 +553,28 @@ fn label_for_separates_hwp_and_office_terms_and_all_menus_stay_synced() {
         );
     }
     assert_eq!(accelerator_for(MenuKind::Hwp, spec("insert:link")), None);
+    for kind in [MenuKind::Doc, MenuKind::Pages, MenuKind::Hwp] {
+        assert_eq!(
+            accelerator_for(kind, spec("view:zoom-in")),
+            None,
+            "{kind:?} omits view:zoom-in accelerator so Cmd+= stays subscript"
+        );
+    }
+    for kind in [
+        MenuKind::Sheet,
+        MenuKind::Slide,
+        MenuKind::Pdf,
+        MenuKind::Base,
+        MenuKind::Board,
+        MenuKind::Conv,
+        MenuKind::Start,
+    ] {
+        assert_eq!(
+            accelerator_for(kind, spec("view:zoom-in")),
+            Some("CmdOrCtrl+="),
+            "{kind:?}"
+        );
+    }
     for kind in [MenuKind::Doc, MenuKind::Sheet, MenuKind::Slide] {
         assert_eq!(
             accelerator_for(kind, spec("insert:link")),

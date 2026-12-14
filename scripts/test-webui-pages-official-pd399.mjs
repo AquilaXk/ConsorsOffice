@@ -44,7 +44,7 @@ test("the menus come in the reference app's order and hold its items under its n
   const h = await openPages();
   const titles = h.document.querySelectorAll(".studio-menubar > .menu-item").filter((m) => !m.hidden).map((m) => m.querySelector(".menu-title").textContent);
   assert.deepEqual(titles, ["파일", "편집", "삽입", "포맷", "정렬", "보기", "도구", "도움말"]);
-  assert.deepEqual(menuRows(h, "삽입"), ["도형", "이미지", "차트", "텍스트 상자", "표 삽입", "-", "링크", "북마크…", "날짜 및 시간…", "-", "페이지 나누기", "섹션 나누기", "-", "각주", "미주", "-", "자동 목차 생성", "목차 > 문서 | 섹션 | 다음 항목으로 이동", "목차 업데이트", "머리말", "꼬리말", "-", "페이지 번호", "페이지 수", "주석 추가"]);
+  assert.deepEqual(menuRows(h, "삽입"), ["도형", "이미지", "차트", "텍스트 상자", "표 삽입", "-", "링크", "북마크…", "날짜 및 시간…", "-", "페이지 나누기", "섹션 나누기", "-", "각주", "미주", "-", "목차 > 문서 | 섹션 | 다음 항목으로 이동", "목차 업데이트", "머리말", "꼬리말", "-", "페이지 번호", "페이지 수", "주석 추가"]);
   assert.deepEqual(menuRows(h, "포맷"), [
     "볼드체", "이탤릭체", "밑줄체", "취소선", "위 첨자", "아래 첨자", "-",
     "서체 윈도우", "하이라이트", "대문자 > 없음 | 모두 대문자 | 작은 대문자 | 첫 글자만 대문자", "-",

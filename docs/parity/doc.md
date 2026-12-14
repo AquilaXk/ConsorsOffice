@@ -43,7 +43,7 @@
 | 홈 ▸ 글꼴 | 취소선 | 취소선 | 같음 | ui/doc-runs-ui.js | |
 | 홈 ▸ 글꼴 | 아래 첨자 | 아래 첨자 | 같음 | ui/doc-runs-ui.js | |
 | 홈 ▸ 글꼴 | 위 첨자 | 위 첨자 | 같음 | ui/doc-runs-ui.js | |
-| 홈 ▸ 글꼴 | 텍스트 효과 및 타이포그래피 | ≠? 텍스트 효과… | 같음 | ui/doc-font-dialog.js, ui/doc-text-fx.js, PD-430, PD-487 | 15종 텍스트 효과 갤러리(채우기·윤곽선·그림자·반사·네온)·효과 지우기·서식 메뉴 단독 진입을 제공한다. 도움말은 `텍스트 효과 및 입력 체계`로 적어 번역 흔적이 있고 화면 표기를 확정하지 못함(출처 21) |
+| 홈 ▸ 글꼴 | 텍스트 효과 및 타이포그래피 | 텍스트 효과 및 타이포그래피… | 같음 | ui/doc-font-dialog.js, ui/doc-text-fx.js, PD-430, PD-487, PD-492 | 15종 텍스트 효과 갤러리(채우기·윤곽선·그림자·반사·네온)·효과 지우기·서식 메뉴 단독 진입(`텍스트 효과 및 타이포그래피…`)을 제공한다. PD-492에서 화면·메뉴 문구를 공식 명칭으로 확정해 `≠?`를 해소했다 |
 | 홈 ▸ 글꼴 | 텍스트 강조 색 | 텍스트 강조 색 | 같음 | ui/pages-ui.js | 공식 이름 확인(출처 2). 문서 창은 이미 이 이름이다 |
 | 홈 ▸ 글꼴 | 글꼴 색 | 글꼴 색 | 같음 | ui/pages-ui.js | 공식 이름 확인(출처 1) |
 | 홈 ▸ 글꼴 | 글꼴 대화상자(글꼴·고급 탭) | 글꼴… | 같음 | ui/doc-font-dialog.js, PD-376 | 한글/영어 글꼴·스타일·크기·밑줄·강조점·배율·간격·위치·합자·숫자 서식. 접근 키·목록 낱말 실화면 대조는 TODO(PD-376) |
@@ -122,7 +122,7 @@
 | 레이아웃 ▸ 단락 | 간격(앞·뒤) | ≠? 단락 앞 간격·단락 뒤 간격 | 같음 | ui/doc-line-spacing.js | 공식 이름을 도움말에서 확인하지 못함 |
 | 레이아웃 ▸ 정렬 | 위치·텍스트 줄 바꿈 | ≠ 그림 서식 ▸ 줄 안·정사각형·위/아래·텍스트 뒤·텍스트 앞 | 일부 | ui/doc-word-image.js, PD-395 | 위치 갤러리 없음. 임의 오프셋은 PD-430 |
 | 레이아웃 ▸ 정렬 | 앞으로 가져오기·뒤로 보내기·선택 창 | 앞으로 가져오기·뒤로 보내기·맨 앞으로 가져오기·맨 뒤로 보내기·선택 창… | 같음 | ui/doc-object-layer.js, rich_doc_design.rs, PD-471 | 그림·도형·차트·텍스트 상자 공통 개체 층(`zIndex` `±10,000`·`locked`·`hidden`·`groupId`)과 선택 창(표시/숨기기·모두 표시/숨기기·잠금·순서 이동)을 제공한다. 그림 순서·잠금·숨김·그룹은 DOCX `wp:anchor` `relativeHeight`/`wp:docPr hidden`/`a:picLocks`·ODT `draw:z-index`로 왕복한다 |
-| 레이아웃 ▸ 정렬 | 맞춤·그룹·회전 | ≠ 맞춤(6방향·가로/세로 간격 동일)·그룹화·회전 | 같음 | ui/doc-object-layer.js, ui/doc-word-image.js, `rich_image.rs`, `rich_image_writers.rs`, `rich_read_images.rs`, `rich_read_odt/table.rs`, native_menu/layout/doc.rs, PD-471, PD-484, PD-487, PD-490 | 웹과 macOS 네이티브 메뉴에 6방향 맞춤(상하 3종 포함)·가로/세로 간격 동일·그룹화/해제/다시 그룹·90° 회전·좌우/상하 대칭·기타 회전 옵션(자유 각도)과 DOCX `a:xfrm rot/flipH/flipV`·ODT `draw:transform` 왕복을 제공한다 |
+| 레이아웃 ▸ 정렬 | 맞춤·그룹·회전 | ≠ 맞춤(6방향·가로/세로 간격을 동일하게)·그룹화·회전 | 같음 | ui/doc-object-layer.js, ui/doc-word-image.js, `rich_image.rs`, `rich_image_writers.rs`, `rich_read_images.rs`, `rich_read_odt/table.rs`, native_menu/layout/doc.rs, PD-471, PD-484, PD-487, PD-490, PD-492 | 웹과 macOS 네이티브 메뉴에 6방향 맞춤(상하 3종 포함)·가로/세로 간격을 동일하게·그룹화/해제/다시 그룹·90° 회전·좌우/상하 대칭·기타 회전 옵션(자유 각도)과 DOCX `a:xfrm rot/flipH/flipV`·ODT `draw:transform` 왕복을 제공한다 |
 | 참조 ▸ 목차 | 목차 | 목차 | 같음 | ui/doc-toc.js, ui/pages-ui.js | 공식 이름 확인(출처 4). `자동 목차 생성`에서 바꿈(PD-440). Pages 창은 `자동 목차 생성`을 그대로 쓴다 |
 | 참조 ▸ 목차 | 목차 업데이트 | 목차 업데이트 | 같음 | ui/doc-toc.js | |
 | 참조 ▸ 목차 | 텍스트 추가 | 텍스트 추가 | 같음 | ui/doc-styles.js, PD-446 | 수준 적용 안 함·수준 1~3. 문단을 제목 1~3(표준)으로 바꾼다. 공식 도움말로 동작을 확인하지 못해 목차가 제목 스타일을 읽는 방식에 맞췄다 |

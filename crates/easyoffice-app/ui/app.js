@@ -746,6 +746,7 @@
     icons.applyIcons(document);
     host.__EASYOFFICE_CUSTOM_SELECT__.enhanceCustomSelects(document);
     host.__EASYOFFICE_NUMBER_STEPPER__.enhanceNumberFields(document);
+    host.__EASYOFFICE_COLOR_PICKER__.enhanceDialogColorPickers(document);
     void shellChrome.applyStoredTheme();
     shellChrome.bind();
     copilotUi.bind();

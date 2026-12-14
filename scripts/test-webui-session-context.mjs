@@ -124,9 +124,11 @@ function firstTextNode(el) {
 
 function normalizeShortcutLabel(catalog, raw) {
   const formatted = catalog.formatPlatformShortcut(String(raw).trim(), "Ctrl");
-  if (formatted === "/" || formatted.includes(",")) return formatted;
-  const parts = formatted.split("+");
-  const key = parts.pop();
+  if (formatted === "/" || formatted === "+" || formatted.includes(",")) return formatted;
+  const trailingPlus = formatted.endsWith("++");
+  const parts = (trailingPlus ? formatted.slice(0, -2) : formatted).split("+");
+  const rawKey = trailingPlus ? "+" : parts.pop();
+  const key = rawKey === "↑" ? "ArrowUp" : rawKey === "↓" ? "ArrowDown" : rawKey;
   const order = ["Ctrl", "Alt", "Shift"];
   parts.sort((a, b) => order.indexOf(a) - order.indexOf(b));
   return [...parts, key].join("+");

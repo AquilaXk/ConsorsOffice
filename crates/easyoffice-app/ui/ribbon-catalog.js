@@ -100,7 +100,7 @@
       { id: "doc-mod-toc", title: "목차", shortcut: "⌃⌥T" },
       { id: "doc-mod-footnote", title: "각주 삽입", shortcut: "⌥⌘F" },
       { id: "doc-mod-mailmerge", title: "편지 병합", shortcut: "⌃⌘M" },
-      { id: "doc-mod-tableformula", title: "표 셀 수식 계산", shortcut: "⌃⌘=" },
+      { id: "doc-mod-tableformula", title: "수식", shortcut: "⌃⌘=" },
     ],
     HWP: [
       { id: "hwp-mod-header", title: "행정 공문서 두문·결재란", shortcut: "⌃⌥H" },
@@ -297,12 +297,13 @@
   // "Ctrl+Alt+O" -> "⌥⌘O": macOS writes the modifiers as glyphs in the order ⌃⌥⇧⌘, with no "+".
   const MAC_MODIFIER_GLYPHS = [["Ctrl", "⌘"], ["Cmd", "⌘"], ["Option", "⌥"], ["Alt", "⌥"], ["Shift", "⇧"]];
   const MAC_MODIFIER_ORDER = "⌃⌥⇧⌘";
-  const PLUS_SHORTCUT = /^(?:(?:Ctrl|Cmd|Option|Alt|Shift)\+)+[^+\s]+$/;
+  const PLUS_SHORTCUT = /^((?:(?:Ctrl|Cmd|Option|Alt|Shift)\+)+)([^+\s]+|\+)$/;
 
   function toMacShortcut(text) {
-    if (!PLUS_SHORTCUT.test(text)) return text;
-    const parts = text.split("+");
-    const key = parts.pop();
+    const match = PLUS_SHORTCUT.exec(text);
+    if (!match) return text;
+    const parts = match[1].slice(0, -1).split("+");
+    const key = match[2];
     const glyphs = parts.map((name) => MAC_MODIFIER_GLYPHS.find(([word]) => word === name)[1]);
     return [...new Set(glyphs)].sort((a, b) => MAC_MODIFIER_ORDER.indexOf(a) - MAC_MODIFIER_ORDER.indexOf(b)).join("") + key;
   }
@@ -368,6 +369,7 @@
     // Zoom keys as in the reference app (Ctrl+= / Ctrl+- / Ctrl+0). The embedded editor keeps its own
     // zoom keys, so they are not forwarded; Ctrl+Shift++ is the same key as Ctrl+= on layouts where + needs Shift.
     { keys: "Ctrl+=", action: "zoom-in" },
+    { keys: "Ctrl++", action: "zoom-in" },
     { keys: "Ctrl+Shift++", action: "zoom-in" },
     { keys: "Ctrl+-", action: "zoom-out" },
     { keys: "Ctrl+0", action: "view-zoom", ribbon: true },

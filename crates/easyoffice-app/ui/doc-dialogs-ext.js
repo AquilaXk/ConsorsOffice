@@ -474,6 +474,7 @@
       if (delBtn) delBtn.hidden = !editingShapeFig;
       syncShapeSwatch("doc-shape-fill");
       syncShapeSwatch("doc-shape-stroke");
+      syncShapeSwatch("doc-shape-text-color");
       const st = $("doc-shape-status");
       if (st) st.textContent = "";
       openToolDialog("doc-shape-dialog");

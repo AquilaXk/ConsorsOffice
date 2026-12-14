@@ -346,7 +346,7 @@ test("menu shortcut labels follow the platform: command glyphs on macOS, Ctrl el
   assert.ok(macLabels.every((label) => !/Ctrl|Alt|Shift/.test(label)), "no Windows words left on macOS");
   assert.ok(macLabels.includes("⌘/") && macLabels.includes("⌘K"), "the command search and the hyperlink keys");
   assert.equal(mac.document.getElementById("btn-stylebar-bold").getAttribute("title"), "굵게 (⌘B)");
-  assert.equal(mac.document.getElementById("btn-slide-move-up").getAttribute("title"), "위로 이동 · ⌥↑");
+  assert.equal(mac.document.getElementById("btn-slide-move-up").getAttribute("title"), "위로 이동 (⌥↑)");
 
   const win = await createWorkspaceHarness({ platform: "Win32" });
   await flushAsyncTurns(10);

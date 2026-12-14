@@ -355,8 +355,9 @@
       const head = at < 0 ? action : action.slice(0, at);
       const rest = at < 0 ? "" : action.slice(at + 1);
       if (head === "quick") return openQuick(rest);
-      if (head === "more") return openManager(MORE_KINDS[rest](range, P));
-      if (action === "new" || action === "manage") return openManager();
+      if (head === "more") return openManager(MORE_KINDS[rest](range, P), "new");
+      if (action === "new") return openManager(null, "new");
+      if (action === "manage") return openManager(null, "manage");
       if (action === "clear-selection") return void (await clearSelection());
       if (action === "clear-sheet") return void (await clearSheet());
       if (action === "clear-table") return void (await clearTable());

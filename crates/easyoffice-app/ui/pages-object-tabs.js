@@ -15,16 +15,43 @@
   const MAX_ALT_CHARS = 2000;
   const MAX_TITLE_CHARS = 200;
   const EMU_PER_MM = 36000;
+  const EMU_PER_CM = 360000;
   const PX_PER_EMU = 1 / 9525;
   const MIN_TB_EMU = 36000;
   const MAX_TB_EMU = 20116800;
+  const OBJ_SELECTOR = "img.doc-inline-image, figure.eo-doc-shape, .eo-textbox, figure.eo-doc-chart";
+  const CONTEXT_TABS = Object.freeze({
+    image: ["image", "style"],
+    chart: ["chart", "style"],
+    shape: ["shape", "style", "layout"],
+    table: ["table", "style", "layout"],
+    toc: ["style", "layout", "more", "toc"],
+    text: ["style", "layout", "more"],
+  });
 
   function createPagesObjectTabs(ctx) {
-    const { doc, deps, byId, triggerCmd, switchTab, syncInspectorValues } = ctx;
+    const { doc, deps, byId, triggerCmd, switchTab, syncContextTabs, syncInspectorValues } = ctx;
     let lastAutoKind = null;
 
     const editorOf = () => byId("doc-editor");
     const runsOf = () => deps.getDocRuns?.() || host.__EASYOFFICE_DOC_RUNS_CONTROLLER__ || null;
+
+    function isTocContext(clickTarget = null) {
+      const editor = editorOf();
+      if (!editor) return false;
+      if (host.__EASYOFFICE_PAGES_TOC_SIDEBAR__?.isTocEditing?.()) return true;
+      const clickEl = clickTarget?.nodeType === 3 ? clickTarget.parentNode : clickTarget;
+      if (clickEl && editor.contains(clickEl)) {
+        const clickToc = clickEl.closest?.("nav.eo-doc-toc:not([data-eo-toc-source])");
+        return Boolean(clickToc && editor.contains(clickToc));
+      }
+      const sel = doc.defaultView?.getSelection?.() ?? host.getSelection?.();
+      const liveAnchor = sel?.rangeCount > 0 ? sel.getRangeAt(0).startContainer : null;
+      const anchor = liveAnchor || runsOf()?.currentRange?.()?.startContainer || null;
+      const el = anchor?.nodeType === 3 ? anchor.parentNode : anchor;
+      const toc = el?.closest?.("nav.eo-doc-toc:not([data-eo-toc-source])");
+      return Boolean(toc && editor.contains(toc));
+    }
 
     function runDocCmd(cmd) {
       const editor = editorOf();
@@ -43,27 +70,34 @@
       return Boolean(host.__EASYOFFICE_DOC_REVIEW_PANE__?.guardEditing?.(doc, editor));
     }
 
-    function activeSelectionTargets() {
+    function activeSelectionTargets(clickTarget = null) {
       const editor = editorOf();
       if (!editor) return { kind: null, img: null, shape: null, table: null, chart: null };
-      const selected = editor.querySelector?.(".eo-doc-obj-selected") || null;
+      const clickEl = clickTarget?.nodeType === 3 ? clickTarget.parentNode : clickTarget;
+      const clickInEditor = Boolean(clickEl && editor.contains(clickEl));
+      const clickObj = clickInEditor ? clickEl.closest?.(OBJ_SELECTOR) || null : null;
+      const nonObjClick = clickInEditor && !clickObj;
+
+      // Non-object clicks (plain paragraph, table cell, TOC) take precedence over stale object selection.
+      const selected = nonObjClick ? null : (clickObj || editor.querySelector?.(".eo-doc-obj-selected") || null);
       const sel = doc.defaultView?.getSelection?.() ?? host.getSelection?.();
       const anchor = sel?.rangeCount > 0 ? sel.getRangeAt(0).startContainer : null;
       const anchorEl = anchor?.nodeType === 3 ? anchor.parentNode : anchor;
+      const probeEl = nonObjClick ? clickEl : (clickObj || anchorEl || clickEl);
 
       const img = (selected?.tagName === "IMG" ? selected : null)
-        || anchorEl?.closest?.("img.doc-inline-image")
+        || (nonObjClick ? null : probeEl?.closest?.("img.doc-inline-image"))
         || editor.querySelector?.("img.doc-inline-image")
         || null;
       const shape = (selected?.classList?.contains?.("eo-doc-shape") || selected?.classList?.contains?.("eo-textbox") ? selected : null)
-        || anchorEl?.closest?.("figure.eo-doc-shape, .eo-textbox")
+        || (nonObjClick ? null : probeEl?.closest?.("figure.eo-doc-shape, .eo-textbox"))
         || editor.querySelector?.("figure.eo-doc-shape, .eo-textbox")
         || null;
       const chart = (selected?.classList?.contains?.("eo-doc-chart") ? selected : null)
-        || anchorEl?.closest?.("figure.eo-doc-chart")
+        || (nonObjClick ? null : probeEl?.closest?.("figure.eo-doc-chart"))
         || editor.querySelector?.("figure.eo-doc-chart")
         || null;
-      const rawTable = anchorEl?.closest?.("table") || null;
+      const rawTable = probeEl?.closest?.("table") || null;
       const table = (rawTable && !rawTable.classList?.contains?.("eo-doc-chart-data") && editor.contains(rawTable))
         ? rawTable
         : (editor.querySelector?.("table:not(.eo-doc-chart-data)") || null);
@@ -73,13 +107,15 @@
       else if (selected?.classList?.contains?.("eo-doc-shape") || selected?.classList?.contains?.("eo-textbox")) kind = "shape";
       else if (selected?.classList?.contains?.("eo-doc-chart")) kind = "chart";
       else if (rawTable && !rawTable.classList?.contains?.("eo-doc-chart-data") && editor.contains(rawTable)) kind = "table";
-      else if (anchorEl?.closest?.(".eo-textbox")) kind = "shape";
+      else if (!nonObjClick && probeEl?.closest?.(".eo-textbox")) kind = "shape";
 
       return { kind, img, shape, table, chart };
     }
 
-    function syncObjectTabs(autoSwitch = false) {
-      const { kind, img, shape, chart } = activeSelectionTargets();
+    function syncObjectTabs(autoSwitch = false, clickTarget = null) {
+      const { kind, img, shape, chart } = activeSelectionTargets(clickTarget);
+      const ctxKey = kind || (isTocContext(clickTarget) ? "toc" : "text");
+      syncContextTabs?.(CONTEXT_TABS[ctxKey] || CONTEXT_TABS.text);
       if (autoSwitch && kind && kind !== lastAutoKind) {
         switchTab(kind);
       }
@@ -132,12 +168,12 @@
           }
         }
         if (shW && doc.activeElement !== shW) {
-          const wVal = isTb ? (Number(ds.eoTbW) > 0 ? Math.round(Number(ds.eoTbW) / EMU_PER_MM) : 70) : (Number(ds.eoShapeW) || 70);
-          shW.value = String(wVal);
+          const wMm = isTb ? (Number(ds.eoTbW) > 0 ? Math.round(Number(ds.eoTbW) / EMU_PER_MM) : 70) : (Number(ds.eoShapeW) || 70);
+          shW.value = String(Math.round(wMm) / 10);
         }
         if (shH && doc.activeElement !== shH) {
-          const hVal = isTb ? (Number(ds.eoTbH) > 0 ? Math.round(Number(ds.eoTbH) / EMU_PER_MM) : 40) : (Number(ds.eoShapeH) || 40);
-          shH.value = String(hVal);
+          const hMm = isTb ? (Number(ds.eoTbH) > 0 ? Math.round(Number(ds.eoTbH) / EMU_PER_MM) : 40) : (Number(ds.eoShapeH) || 40);
+          shH.value = String(Math.round(hMm) / 10);
         }
       }
 
@@ -177,8 +213,8 @@
       const hStr = String(byId("pages-obj-shape-h")?.value ?? "").trim();
       const rawW = wStr === "" ? NaN : Number(wStr);
       const rawH = hStr === "" ? NaN : Number(hStr);
-      const wMm = Number.isFinite(rawW) ? Math.max(10, Math.min(300, Math.round(rawW))) : null;
-      const hMm = Number.isFinite(rawH) ? Math.max(10, Math.min(300, Math.round(rawH))) : null;
+      const wMm = Number.isFinite(rawW) ? Math.max(10, Math.min(300, Math.round(rawW * 10))) : null;
+      const hMm = Number.isFinite(rawH) ? Math.max(10, Math.min(300, Math.round(rawH * 10))) : null;
       const fillChanged = changedId === "pages-obj-shape-fill";
       const strokeChanged = changedId === "pages-obj-shape-stroke";
       const strokeWChanged = changedId === "pages-obj-shape-strokew" && hasValidSw;
@@ -381,8 +417,8 @@
       for (const btn of doc.querySelectorAll("[data-pages-obj-cmd]")) {
         btn.addEventListener("click", () => runDocCmd(btn.dataset.pagesObjCmd));
       }
-      editorOf()?.addEventListener("click", () => {
-        if (byId("app")?.dataset?.docFlavor === "pages") syncObjectTabs(true);
+      editorOf()?.addEventListener("click", (ev) => {
+        if (byId("app")?.dataset?.docFlavor === "pages") syncObjectTabs(true, ev?.target || null);
       });
     }
 

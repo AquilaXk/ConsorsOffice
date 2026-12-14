@@ -48,7 +48,7 @@ test("the 그림 서식 menu lists the wraps, 자르기 and the two turns", asyn
   assert.ok(sub, "the submenu");
   assert.deepEqual(
     [...sub.querySelectorAll(".md-item .md-label")].map((l) => l.textContent),
-    ["줄 안", "정사각형", "위/아래", "텍스트 뒤", "텍스트 앞", "자르기", "오른쪽으로 90도 회전", "왼쪽으로 90도 회전"],
+    ["줄 안", "정사각형", "위/아래", "텍스트 뒤", "텍스트 앞", "자르기", "오른쪽으로 90° 회전", "왼쪽으로 90° 회전"],
   );
 });
 

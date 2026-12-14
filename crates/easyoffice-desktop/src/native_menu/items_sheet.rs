@@ -339,7 +339,7 @@ pub const SHEET_ITEMS: &[MenuItemSpec] = &[
         "피벗 차트…",
         "insert-pivot-chart"
     ),
-    sa!("sheet:insert-equation", "수식…", "insert-equation"),
+    sa!("sheet:insert-equation", "새 수식 삽입…", "insert-equation"),
     sa!("sheet:theme", "테마…", "sheet-theme"),
     sa!("sheet:forecast-sheet", "예측 시트…", "forecast-sheet"),
     sa!("sheet:data-analysis", "데이터 분석…", "data-analysis"),
@@ -370,7 +370,7 @@ pub const SHEET_ITEMS: &[MenuItemSpec] = &[
     ),
     item(
         "format:rot-vertical",
-        "세로 텍스트",
+        "세로 쓰기",
         None,
         "sheet-look:rot-vertical",
     ),

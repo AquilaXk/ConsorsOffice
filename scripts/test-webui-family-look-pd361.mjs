@@ -497,12 +497,17 @@ test("The Pages format sidebar has the product's structure and its controls form
 
   // Structure and words
   assert.deepEqual(["format", "document"].map((kind) => attr(`[data-pages-sidebar-toggle="${kind}"]`, "title")), ["포맷", "문서"]);
-  assert.deepEqual([...doc.querySelectorAll('#pages-format-sidebar .pages-insp-tabs[aria-label="포맷"] .pages-insp-tab')].map((el) => el.textContent), ["스타일", "레이아웃", "추가", "목차"]);
-  assert.deepEqual([...doc.querySelectorAll('#pages-format-sidebar .pages-insp-tabs[aria-label="개체 포맷"] .pages-insp-tab')].map((el) => el.textContent), ["이미지", "도형", "표", "차트"]);
-  assert.deepEqual([...doc.querySelectorAll("#pages-format-sidebar .pages-insp-tab")].map((el) => el.textContent), ["스타일", "레이아웃", "추가", "목차", "이미지", "도형", "표", "차트"]);
+  assert.deepEqual(
+    [...doc.querySelectorAll('#pages-format-sidebar [role="tablist"] .pages-insp-tab')].filter((el) => !el.hidden).map((el) => el.textContent),
+    ["스타일", "레이아웃", "추가"],
+  );
+  assert.deepEqual(
+    [...doc.querySelectorAll('#pages-format-sidebar [role="tablist"] .pages-insp-tab')].map((el) => el.textContent),
+    ["이미지", "도형", "표", "차트", "스타일", "레이아웃", "추가", "목차"],
+  );
   const sectionLabels = (pane) => [...doc.querySelectorAll(`#pages-pane-${pane} > .pages-insp-section > .pages-insp-label`)].map((el) => el.textContent);
   assert.deepEqual(sectionLabels("style"), ["단락 스타일", "서체", "정렬", "간격", "구분점 및 목록"]);
-  assert.deepEqual([...byId("pages-insp-list").querySelectorAll("option")].map((o) => o.textContent), ["없음", "텍스트 구분점", "숫자"]);
+  assert.deepEqual([...byId("pages-insp-list").querySelectorAll("option")].map((o) => o.textContent), ["없음", "텍스트 구분점", "숫자", "체크리스트"]);
   assert.deepEqual(sectionLabels("layout"), ["들여쓰기", "열", "탭"]);
   assert.deepEqual([...doc.querySelectorAll("[data-pages-style-btn]")].map((el) => [el.getAttribute("title"), el.getAttribute("aria-label"), el.dataset.icon]), [
     ["볼드체", "볼드체", "bold"], ["이탤릭체", "이탤릭체", "italic"], ["밑줄체", "밑줄체", "underline"], ["취소선", "취소선", "strikethrough"],
@@ -606,29 +611,29 @@ test("The Pages format sidebar has the product's structure and its controls form
   charSpacing.value = "10";
   charSpacing.dispatchEvent({ type: "change", target: charSpacing, bubbles: true });
   await flushAsyncTurns(4);
-  const spaced = editor.querySelector('[data-eo-spacing="20"]');
-  assert.ok(spaced, "문자 간격 10% of the 10 pt default is 20 twips");
-  assert.equal(spaced.style.letterSpacing, "1.333px");
+  const spaced = editor.querySelector('[data-eo-spacing="22"]');
+  assert.ok(spaced, "문자 간격 10% of the 11 pt Pages default is 22 twips");
+  assert.equal(spaced.style.letterSpacing, "1.467px");
   const savedRun = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor).flatMap((b) => b.runs || []).find((r) => r.letterSpacingTwips);
-  assert.equal(savedRun?.letterSpacingTwips, 20, "the run is saved with its spacing");
+  assert.equal(savedRun?.letterSpacingTwips, 22, "the run is saved with its spacing");
   select();
   charSpacing.value = "999999";
   charSpacing.dispatchEvent({ type: "change", target: charSpacing, bubbles: true });
   await flushAsyncTurns(4);
   assert.equal(charSpacing.value, "500", "a value above the range is cut to it and shown cut");
-  assert.ok(editor.querySelector('[data-eo-spacing="1000"]'), "500% of the 10 pt default is 1000 twips");
+  assert.ok(editor.querySelector('[data-eo-spacing="1100"]'), "500% of the 11 pt Pages default is 1100 twips");
   select();
   charSpacing.value = "-80";
   charSpacing.dispatchEvent({ type: "change", target: charSpacing, bubbles: true });
   await flushAsyncTurns(4);
   assert.equal(charSpacing.value, "-50", "a value below the range is cut to it");
-  assert.ok(editor.querySelector('[data-eo-spacing="-100"]'), "-50% is -100 twips");
+  assert.ok(editor.querySelector('[data-eo-spacing="-110"]'), "-50% of 11 pt is -110 twips");
   select();
   charSpacing.value = "abc";
   charSpacing.dispatchEvent({ type: "change", target: charSpacing, bubbles: true });
   await flushAsyncTurns(4);
   assert.equal(charSpacing.value, "-50", "text that is no number changes nothing and the field shows the value again");
-  assert.ok(editor.querySelector('[data-eo-spacing="-100"]'));
+  assert.ok(editor.querySelector('[data-eo-spacing="-110"]'));
   select();
   charSpacing.value = "0";
   charSpacing.dispatchEvent({ type: "change", target: charSpacing, bubbles: true });

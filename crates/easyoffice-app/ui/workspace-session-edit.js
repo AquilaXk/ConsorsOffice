@@ -208,7 +208,7 @@
       }
       for (const el of document.querySelectorAll("[title]")) {
         const title = el.getAttribute("title") || "";
-        const next = title.replace(/(?:(?:Ctrl|Cmd|Option|Alt|Shift)\+)+[^+\s)]+/g, (m) => formatPlatformShortcut(m, modifier));
+        const next = title.replace(/(?:(?:Ctrl|Cmd|Option|Alt|Shift)\+)+(?:[^+\s)]+|\+)/g, (m) => formatPlatformShortcut(m, modifier));
         if (next !== title) el.setAttribute("title", next);
       }
     }

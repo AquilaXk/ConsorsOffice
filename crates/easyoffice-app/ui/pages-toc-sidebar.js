@@ -204,7 +204,7 @@
       : (settings.pageColor || "");
     if (doc.activeElement !== input) input.value = hex ? "#" + hex.toLowerCase() : "#ffffff";
     const badge = byId(doc, "pages-doc-section-label");
-    if (badge) badge.textContent = "구역 " + (secIdx + 1);
+    if (badge) badge.textContent = "섹션 " + (secIdx + 1);
   }
 
   function setSectionBgColor(doc, rawHex) {
@@ -246,7 +246,7 @@
     host.__EASYOFFICE_DOC_PAGES__?.layoutNow?.();
     host.__EASYOFFICE_PAGES_THUMBS__?.refresh?.();
     syncSectionBgControl(doc);
-    feedback(doc, hex ? "구역 " + (secIdx + 1) + " 배경색 적용 완료" : "구역 " + (secIdx + 1) + " 배경색을 지웠습니다");
+    feedback(doc, hex ? "섹션 " + (secIdx + 1) + " 배경색 적용 완료" : "섹션 " + (secIdx + 1) + " 배경색을 지웠습니다");
     return true;
   }
 
@@ -340,6 +340,7 @@
       if (box) box.hidden = !editOpen;
       const btn = byId(doc, "btn-pages-toc-edit");
       if (btn) btn.setAttribute("aria-pressed", editOpen ? "true" : "false");
+      host.__EASYOFFICE_PAGES_UI__?.syncInspectorValues?.();
     });
     for (const lvl of [1, 2, 3]) {
       byId(doc, "pages-toc-sb-h" + lvl)?.addEventListener("change", (ev) => {
@@ -407,6 +408,7 @@
 
   host.__EASYOFFICE_PAGES_TOC_SIDEBAR__ = {
     bind,
+    isTocEditing: () => editOpen,
     refreshSidebar,
     syncFormatTocPane,
     syncSectionBgControl,

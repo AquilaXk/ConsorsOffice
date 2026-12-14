@@ -215,29 +215,84 @@
     panel.appendChild(actions);
   }
 
+  const SETUP_HOSTS = new WeakSet();
+  const OBSERVED_INPUTS = new WeakSet();
+
+  function observeValue(input, onChange) {
+    if (!input || OBSERVED_INPUTS.has(input)) return;
+    OBSERVED_INPUTS.add(input);
+    let proto = Object.getPrototypeOf(input);
+    let descriptor = null;
+    while (proto && !descriptor) {
+      descriptor = Object.getOwnPropertyDescriptor(proto, "value");
+      proto = Object.getPrototypeOf(proto);
+    }
+    if (!descriptor?.get || !descriptor?.set) return;
+    Object.defineProperty(input, "value", {
+      configurable: true,
+      get() {
+        return descriptor.get.call(input);
+      },
+      set(next) {
+        descriptor.set.call(input, next);
+        onChange();
+      },
+    });
+  }
+
+  function syncDialogSwatchChip(hostEl, input) {
+    const chip = hostEl?.querySelector?.(".dialog-swatch-chip");
+    if (chip && input) chip.style.setProperty("--dialog-swatch", input.value || "#000000");
+  }
+
   // `hostEl` holds the toggle button (`[data-color-toggle]`), the native input and the palette
   // panel (`.sb-hl-palette`). `onSelect(color)` gets "#rrggbb", or "" for "색 없음" (`options.clear`).
   // `options.remember` keeps the recent-colour row (stored under `options.recentKey`, the shared text-colour
   // key by default); `options.clearLabel` names the button that sends "" (default "색 없음").
   function setupColorPicker(hostEl, onSelect, options = {}) {
+    if (!hostEl) return null;
     const document = hostEl.ownerDocument;
     const button = hostEl.querySelector("[data-color-toggle]");
     const input = hostEl.querySelector("input");
     const panel = hostEl.querySelector(".sb-hl-palette");
+    if (!button || !input || !panel) return null;
+    if (SETUP_HOSTS.has(hostEl)) {
+      if (!hostEl.querySelector(".dialog-swatch-text")) syncDialogSwatchChip(hostEl, input);
+      return null;
+    }
+    SETUP_HOSTS.add(hostEl);
     input.tabIndex = -1;
+    input.setAttribute("tabindex", "-1");
     input.classList.add("eo-color-input");
     input.setAttribute("aria-hidden", "true");
     panel.classList.add("eo-color-palette");
     panel.setAttribute("role", "group");
-    panel.setAttribute("aria-label", button.title);
+    panel.setAttribute("aria-label", button.title || input.getAttribute("aria-label") || "");
     button.setAttribute("aria-controls", panel.id);
     const popup = createPopup(document, hostEl, button, panel);
+    const hasAutoLabel = Boolean(hostEl.querySelector(".dialog-swatch-text"));
+    const syncChip = () => syncDialogSwatchChip(hostEl, input);
+    if (!hasAutoLabel) syncChip();
+    observeValue(input, syncChip);
+    input.addEventListener("input", syncChip);
     let remember = null;
-    const applyColor = (color) => {
+    let internalEmit = false;
+    const applyColor = (color, fromNativeChange = false) => {
       remember?.(color);
-      input.value = color;
+      if (input.value !== color) input.value = color;
+      else syncChip();
       popup.close();
-      onSelect(color);
+      onSelect?.(color);
+      if (!fromNativeChange && options.emitEvents) {
+        internalEmit = true;
+        try {
+          const evCtor = typeof host.Event === "function" ? host.Event : null;
+          input.dispatchEvent(evCtor ? new evCtor("input", { bubbles: true }) : { type: "input", bubbles: true });
+          input.dispatchEvent(evCtor ? new evCtor("change", { bubbles: true }) : { type: "change", bubbles: true });
+        } finally {
+          internalEmit = false;
+        }
+      }
     };
     for (const colors of [GRAY_ROW, ...PALETTE_ROWS]) panel.appendChild(makeRow(document, colors, applyColor));
     if (options.remember) remember = appendRecentColors(document, panel, applyColor, options.recentKey || RECENT_KEY);
@@ -246,7 +301,7 @@
     if (options.clear) {
       actions.appendChild(makeButton(document, options.clearLabel || "색 없음", () => {
         popup.close();
-        onSelect("");
+        onSelect?.("");
       }));
     }
     actions.appendChild(makeButton(document, "다른 색…", () => input.click()));
@@ -255,16 +310,27 @@
     hostEl.addEventListener("mousedown", (event) => event.preventDefault?.());
     button.addEventListener("click", popup.toggle);
     // The native chooser can commit several times while its window stays open; each commit counts.
-    input.addEventListener("change", () => applyColor(input.value));
+    input.addEventListener("change", () => {
+      if (internalEmit) return;
+      syncChip();
+      applyColor(input.value, true);
+    });
     button.addEventListener("keydown", (event) => {
       if (event.key !== "ArrowDown") return;
       event.preventDefault?.();
       event.stopPropagation?.();
       popup.open();
-      panel.querySelector("button").focus();
+      panel.querySelector("button")?.focus?.();
     });
     return { open: popup.open, close: popup.close };
   }
 
-  host.__EASYOFFICE_COLOR_PICKER__ = { setupColorPicker, fillMenuPalette, closePopupIn, RECENT_KEY, RECENT_LIMIT, placePanel };
+  function enhanceDialogColorPickers(root) {
+    if (!root?.querySelectorAll) return;
+    for (const hostEl of root.querySelectorAll('.dialog-color-host[data-color-auto="1"]')) {
+      setupColorPicker(hostEl, null, { emitEvents: true });
+    }
+  }
+
+  host.__EASYOFFICE_COLOR_PICKER__ = { setupColorPicker, enhanceDialogColorPickers, fillMenuPalette, closePopupIn, RECENT_KEY, RECENT_LIMIT, placePanel };
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

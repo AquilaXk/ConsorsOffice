@@ -110,15 +110,15 @@ test("Pages layout tab wires right indent, columns and tab stops; document sideb
 
   changeVal(byId("pages-insp-indent-right"), "1.5");
   changeVal(byId("pages-insp-cols"), "2");
-  changeVal(byId("pages-insp-col-gap"), "15");
-  changeVal(byId("pages-insp-tab-pos"), "25");
+  changeVal(byId("pages-insp-col-gap"), "1.5");
+  changeVal(byId("pages-insp-tab-pos"), "2.5");
   h.userClick(byId("btn-pages-insp-tab-add"));
   await flushAsyncTurns(6);
 
   const para = h.editor.querySelector("p");
   assert.ok(parseFloat(para.style.paddingRight) > 40, "right indent written to paragraph");
   assert.equal(h.editor.style.columnCount, "2", "column count set from layout tab");
-  assert.match(byId("pages-insp-tab-summary").textContent, /25\.0mm/, "tab stop added and summarized");
+  assert.match(byId("pages-insp-tab-summary").textContent, /2\.5cm/, "tab stop added and summarized");
 
   // Switch to Document sidebar and mutate paper, orientation, margins, and header/footer checkboxes
   h.userClick(doc.querySelector('[data-pages-sidebar-toggle="document"]'));

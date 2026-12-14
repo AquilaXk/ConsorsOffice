@@ -132,7 +132,8 @@
       if (boldBtn) boldBtn.setAttribute("aria-pressed", isBold ? "true" : "false");
       if (italicBtn) italicBtn.setAttribute("aria-pressed", targetEl?.style?.fontStyle === "italic" ? "true" : "false");
       if (underBtn) underBtn.setAttribute("aria-pressed", targetEl?.style?.textDecoration === "underline" ? "true" : "false");
-      const rawSize = targetEl?.style?.fontSize || docEditor?.style?.fontSize || "10.0pt";
+      const fallbackSize = (getActiveModule() === "DOC" && docEditor?.dataset?.eoDocFlavor === "pages") ? "11.0pt" : "10.0pt";
+      const rawSize = targetEl?.style?.fontSize || docEditor?.style?.fontSize || fallbackSize;
       const parsedNum = Number.parseFloat(rawSize);
       const formattedNum = Number.isFinite(parsedNum) ? parsedNum.toFixed(1) : "10.0";
       if (sizeInput) sizeInput.value = formattedNum;

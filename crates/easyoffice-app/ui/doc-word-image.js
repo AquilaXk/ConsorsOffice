@@ -275,8 +275,8 @@
     return true;
   }
 
-  commands?.register("image-rotate-right", (env) => mutateTransform(env, (t) => (t.rotation += 90), "오른쪽으로 90도 회전"));
-  commands?.register("image-rotate-left", (env) => mutateTransform(env, (t) => (t.rotation -= 90), "왼쪽으로 90도 회전"));
+  commands?.register("image-rotate-right", (env) => mutateTransform(env, (t) => (t.rotation += 90), "오른쪽으로 90° 회전"));
+  commands?.register("image-rotate-left", (env) => mutateTransform(env, (t) => (t.rotation -= 90), "왼쪽으로 90° 회전"));
   commands?.register("image-flip-h", (env) => mutateTransform(env, (t) => (t.flipH = !t.flipH), "좌우 대칭"));
   commands?.register("image-flip-v", (env) => mutateTransform(env, (t) => (t.flipV = !t.flipV), "상하 대칭"));
   commands?.register("image-rotate-free", (env) => openRotateDialog(env));

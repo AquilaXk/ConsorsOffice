@@ -28,13 +28,36 @@ test("Pages: 포맷 ▸ 탭… menu item and object-specific Format tabs (이미
   assert.ok(tabItem, "PAGES 포맷 ▸ 탭… menu item exists");
   assert.equal(tabItem.querySelector(".md-label")?.textContent?.trim(), "탭…");
 
+  const ed = $(d, "doc-editor");
+  const img = d.createElement("img");
+  img.className = "doc-inline-image";
+  const tb = d.createElement("div");
+  tb.className = "eo-textbox";
+  const chart = d.createElement("figure");
+  chart.className = "eo-doc-chart";
+  const tbl = d.createElement("table");
+  const td = d.createElement("td");
+  td.textContent = "셀";
+  const tr = d.createElement("tr");
+  tr.appendChild(td);
+  tbl.appendChild(tr);
+  ed.replaceChildren(img, tb, chart, tbl);
+  const activateCtx = (tab) => {
+    if (tab === "image") ed.dispatchEvent({ type: "click", target: img });
+    else if (tab === "shape") ed.dispatchEvent({ type: "click", target: tb });
+    else if (tab === "chart") ed.dispatchEvent({ type: "click", target: chart });
+    else ed.dispatchEvent({ type: "click", target: td });
+  };
   for (const tab of ["image", "shape", "table", "chart"]) {
+    activateCtx(tab);
     const btn = d.querySelector(`.pages-insp-tab[data-pages-tab="${tab}"]`);
-    assert.ok(btn, `Pages Format sidebar has ${tab} tab`);
+    assert.ok(btn && !btn.hidden, `Pages Format sidebar shows contextual ${tab} tab`);
     btn.click();
     assert.equal(btn.getAttribute("aria-selected"), "true");
     assert.equal($(d, `pages-pane-${tab}`).hidden, false);
   }
+  activateCtx("table");
+  assert.equal(chart.classList.contains("eo-doc-obj-selected"), false, "clicking table clears object selection");
 });
 
 test("Pages: paragraph pagination 3 properties serialize into structured save payload", async () => {
@@ -239,14 +262,14 @@ test("Pages: object Format tab edits .eo-textbox in EMU without crashing and upd
   editor.replaceChildren(tb);
 
   editor.dispatchEvent({ type: "click", target: tb });
-  assert.equal($(d, "pages-obj-shape-w").value, "70");
-  assert.equal($(d, "pages-obj-shape-h").value, "40");
+  assert.equal($(d, "pages-obj-shape-w").value, "7");
+  assert.equal($(d, "pages-obj-shape-h").value, "4");
   assert.equal($(d, "pages-obj-shape-strokew").value, "1.5");
 
   const fillIn = $(d, "pages-obj-shape-fill");
   const wIn = $(d, "pages-obj-shape-w");
   fillIn.value = "#fef3c7";
-  wIn.value = "80";
+  wIn.value = "8";
   fillIn.dispatchEvent({ type: "change", target: fillIn });
 
   assert.equal(tb.dataset.eoTbFill, "FEF3C7");
@@ -393,7 +416,7 @@ test("Pages: Shape tab preserves transparent .eo-textbox fill on resize/stroke e
   assert.equal($(d, "pages-obj-shape-fill").value, "#2563eb", "color input retains HTML default");
 
   const wIn = $(d, "pages-obj-shape-w");
-  wIn.value = "95";
+  wIn.value = "9.5";
   wIn.dispatchEvent({ type: "change", target: wIn });
   assert.equal(tb.dataset.eoTbW, String(95 * 36000));
   assert.equal(tb.dataset.eoTbFill, undefined, "resizing must not force default blue fill onto transparent textbox");
@@ -424,10 +447,10 @@ test("Pages: Shape tab preserves transparent .eo-textbox fill on resize/stroke e
   shapeFig.classList.add("eo-doc-obj-selected");
   editor.dispatchEvent({ type: "click", target: shapeFig });
 
-  wIn.value = "120";
+  wIn.value = "12";
   wIn.dispatchEvent({ type: "change", target: wIn });
   const hIn = $(d, "pages-obj-shape-h");
-  hIn.value = "65";
+  hIn.value = "6.5";
   hIn.dispatchEvent({ type: "change", target: hIn });
 
   assert.equal(shapeFig.dataset.eoShapeW, "120");
@@ -538,7 +561,7 @@ test("Pages & Slide regressions: shape state isolation, empty/zero numeric guard
   const editor = $(pd, "doc-editor");
 
   const tbA = pd.createElement("div");
-  tbA.className = "eo-textbox eo-doc-obj-selected";
+  tbA.className = "eo-textbox";
   tbA.dataset.eoTbFill = "FEF08A";
   tbA.dataset.eoTbBorder = "1";
   tbA.dataset.eoTbLine = "DC2626";
@@ -558,8 +581,6 @@ test("Pages & Slide regressions: shape state isolation, empty/zero numeric guard
   assert.equal($(pd, "pages-obj-shape-stroke").value.toLowerCase(), "#dc2626");
 
   // Switch to unstyled auto-sized tbB -> sidebar inputs reset, no color leakage.
-  tbA.classList.remove("eo-doc-obj-selected");
-  tbB.classList.add("eo-doc-obj-selected");
   editor.dispatchEvent({ type: "click", target: tbB });
   assert.equal($(pd, "pages-obj-shape-fill").value.toLowerCase(), "#2563eb");
   assert.equal($(pd, "pages-obj-shape-stroke").value.toLowerCase(), "#1e40af");
@@ -574,8 +595,6 @@ test("Pages & Slide regressions: shape state isolation, empty/zero numeric guard
   assert.equal(tbB.dataset.eoTbH, undefined, "auto-sized textbox height stays untouched on stroke edit");
 
   // Clearing width input to empty string must NOT shrink tbA to 10mm.
-  tbB.classList.remove("eo-doc-obj-selected");
-  tbA.classList.add("eo-doc-obj-selected");
   editor.dispatchEvent({ type: "click", target: tbA });
   const wIn = $(pd, "pages-obj-shape-w");
   wIn.value = "";
@@ -588,8 +607,6 @@ test("Pages & Slide regressions: shape state isolation, empty/zero numeric guard
   hp.userClick($(pd, "btn-doc-shape-ok"));
   await flushAsyncTurns(4);
   const shapeFig = editor.querySelector("figure.eo-doc-shape");
-  tbA.classList.remove("eo-doc-obj-selected");
-  shapeFig.classList.add("eo-doc-obj-selected");
   editor.dispatchEvent({ type: "click", target: shapeFig });
   swIn.value = "0";
   swIn.dispatchEvent({ type: "change", target: swIn });

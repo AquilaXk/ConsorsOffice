@@ -82,7 +82,16 @@
         const chk = (id, v) => { const el = $(id); if (el) el.checked = Boolean(v); };
         set("slide-nm-orient", nm.landscape ? "landscape" : "portrait");
         set("slide-nm-bg", "#" + (fx()?.hex6(nm.backgroundHex, "FFFFFF") || "FFFFFF").toLowerCase());
-        set("slide-nm-font", nm.font || "");
+        const fontSel = $("slide-nm-font");
+        const wantFont = nm.font || "";
+        if (fontSel && wantFont && !Array.from(fontSel.options || []).some((o) => o.value === wantFont)) {
+          const opt = document.createElement("option");
+          opt.value = wantFont;
+          opt.textContent = wantFont;
+          fontSel.appendChild(opt);
+        }
+        set("slide-nm-font", wantFont);
+        host.__EASYOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(fontSel);
         set("slide-nm-size", String(nm.fontSizePt || 12));
         set("slide-nm-color", "#" + (fx()?.hex6(nm.colorHex, "111827") || "111827").toLowerCase());
         chk("slide-nm-hdr", nm.showHeader);

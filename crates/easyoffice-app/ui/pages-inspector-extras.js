@@ -33,7 +33,7 @@
       if (box) {
         box.textContent = setup
           ? `상단 ${cm(setup.top)} · 하단 ${cm(setup.bottom)} · 왼쪽 ${cm(setup.left)} · 오른쪽 ${cm(setup.right)} cm`
-          : "상단 3.0 · 하단 2.5 · 왼쪽 2.5 · 오른쪽 2.5 cm";
+          : "상단 2.0 · 하단 2.0 · 왼쪽 2.0 · 오른쪽 2.0 cm";
       }
       const active = setup || PAGES_DEFAULT_SETUP;
       const paperSel = byId("pages-doc-paper");
@@ -220,7 +220,7 @@
       }
       if (editor && gapInput && colsMod?.columnsOf && doc.activeElement !== gapInput) {
         const { gap } = colsMod.columnsOf(editor);
-        gapInput.value = (gap / TWIPS_PER_MM).toFixed(1);
+        gapInput.value = String(Math.round((gap / TWIPS_PER_CM) * 100) / 100);
       }
       const tabSummary = byId("pages-insp-tab-summary");
       const blocksMod = host.__EASYOFFICE_DOC_WORD_BLOCKS__;
@@ -228,7 +228,7 @@
         const alignLabels = { left: "왼쪽", center: "가운데", right: "오른쪽", decimal: "소수점" };
         const stops = blocksMod.decodeTabs(block?.dataset?.eoTabs || "");
         tabSummary.textContent = stops.length > 0
-          ? stops.map((s) => `${(s.pos / TWIPS_PER_MM).toFixed(1)}mm (${alignLabels[s.align] || "왼쪽"})`).join(", ")
+          ? stops.map((s) => `${(Math.round((s.pos / TWIPS_PER_CM) * 10) / 10).toFixed(1)}cm (${alignLabels[s.align] || "왼쪽"})`).join(", ")
           : "없음";
       }
     }
@@ -330,8 +330,8 @@
         const colsMod = host.__EASYOFFICE_DOC_WORD_COLUMNS__;
         if (!editor || !runs || !colsMod?.setColumns) return;
         const count = Math.max(1, Math.min(12, Math.round(Number(byId("pages-insp-cols")?.value) || 1)));
-        const gapMm = Math.max(0, Math.min(88, Number(byId("pages-insp-col-gap")?.value) || 0));
-        const gap = Math.round(gapMm * TWIPS_PER_MM);
+        const gapCm = Math.max(0, Math.min(8.8, Number(byId("pages-insp-col-gap")?.value) || 0));
+        const gap = Math.round(gapCm * TWIPS_PER_CM);
         const cur = colsMod.columnsOf(editor);
         colsMod.setColumns({ document: doc, editor, runs }, { count, gap, sep: count > 1 ? cur.sep : false, narrow: count === 2 ? cur.narrow : "none" });
         syncInspectorValues();
@@ -350,7 +350,7 @@
         const blocksMod = host.__EASYOFFICE_DOC_WORD_BLOCKS__;
         const targets = selectedBlocks().filter((b) => /^(P|H[1-6])$/.test(b.tagName));
         if (!editor || !runs || !blocksMod || targets.length === 0) return;
-        const pos = Math.round(Number(byId("pages-insp-tab-pos")?.value) * TWIPS_PER_MM);
+        const pos = Math.round(Number(byId("pages-insp-tab-pos")?.value) * TWIPS_PER_CM);
         if (!(pos >= 0 && pos <= 31680)) return;
         const rawAlign = String(byId("pages-insp-tab-align")?.value || "left");
         const align = ["left", "center", "right", "decimal"].includes(rawAlign) ? rawAlign : "left";

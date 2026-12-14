@@ -337,6 +337,7 @@ fn parse_constraint(item: &StrictJsonValue, sheet: &str) -> Result<Constraint, E
         "=" => Relation::Eq,
         "int" => Relation::Int,
         "bin" => Relation::Bin,
+        "dif" => Relation::AllDifferent,
         _ => return Err(bad("rel")),
     };
     let rhs = match StrictJsonValue::get_field(obj, "rhs") {
@@ -405,6 +406,7 @@ fn rel_str(rel: Relation) -> &'static str {
         Relation::Eq => "=",
         Relation::Int => "int",
         Relation::Bin => "bin",
+        Relation::AllDifferent => "dif",
     }
 }
 
@@ -494,6 +496,7 @@ fn solve_op(wb: &WorkbookEngine, entries: &Entries) -> Result<String, EasyOffice
         method: match str_field(entries, "method")? {
             "lp" => Method::SimplexLp,
             "grg" => Method::Grg,
+            "evolutionary" => Method::Evolutionary,
             _ => return Err(bad("method")),
         },
         assume_non_negative: StrictJsonValue::get_field(entries, "nonNegative")

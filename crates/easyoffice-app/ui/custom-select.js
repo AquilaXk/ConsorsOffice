@@ -122,7 +122,7 @@
     const ownDialog = root.closest?.("dialog");
     if (ownDialog && !ownDialog.open) return true;
     const openModals = Array.from(document.querySelectorAll?.("dialog") || []).filter(
-      (dlg) => dlg.open && !dlg.classList?.contains?.("find-dialog")
+      (dlg) => dlg.open && !dlg.classList?.contains?.("find-dialog") && dlg.id !== "sheet-watch-dialog"
     );
     return openModals.length > 0 && !openModals.some((dlg) => dlg.contains?.(root));
   }

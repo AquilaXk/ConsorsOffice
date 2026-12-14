@@ -406,6 +406,7 @@ const JS_ASSETS: &[(&str, &str, &str)] = ui_js_table![
     "slide-clipboard.js",
     "slide-colors.js",
     "slide-comments.js",
+    "slide-compare-merge.js",
     "slide-compare.js",
     "slide-context-menu.js",
     "slide-crop.js",

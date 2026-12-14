@@ -11,7 +11,7 @@ use crate::{normalize_hex_color, EasyOfficeError, XmlSanitizer};
 pub const MAX_DOC_IMAGE_Z_INDEX: i32 = 10_000;
 pub const MAX_DOC_OBJECT_GROUP_ID: u16 = 256;
 pub const DOCX_BASE_RELATIVE_HEIGHT: i64 = 251_658_240;
-pub const MAX_THEME_NAME_CHARS: usize = 64;
+pub const MAX_THEME_NAME_CHARS: usize = 128;
 pub const MAX_THEME_FONT_CHARS: usize = 128;
 const MAX_PROTECTION_HASH_CHARS: usize = 128;
 const MAX_PROTECTION_SALT_CHARS: usize = 64;
@@ -257,6 +257,28 @@ pub(crate) fn register_docx_theme(
 
 /// Reads color and font scheme from `word/theme/theme1.xml` when all 12 slots are present.
 pub fn read_docx_theme(xml: &str) -> Result<Option<RichDocTheme>, EasyOfficeError> {
+    read_theme_xml(xml, false)
+}
+
+fn sanitize_label(raw: &str, max_chars: usize) -> String {
+    raw.chars()
+        .filter(|&c| !c.is_control())
+        .collect::<String>()
+        .trim()
+        .chars()
+        .take(max_chars)
+        .collect()
+}
+
+pub(crate) fn read_theme_xml(
+    xml: &str,
+    strip_controls: bool,
+) -> Result<Option<RichDocTheme>, EasyOfficeError> {
+    use crate::xml_stream::local_name as loc;
+    const LOCAL_SLOTS: [&str; 12] = [
+        "dk1", "lt1", "dk2", "lt2", "accent1", "accent2", "accent3", "accent4", "accent5",
+        "accent6", "hlink", "folHlink",
+    ];
     let mut name = String::new();
     let mut colors: [Option<String>; 12] = Default::default();
     let mut in_theme_elements = false;
@@ -278,62 +300,71 @@ pub fn read_docx_theme(xml: &str) -> Result<Option<RichDocTheme>, EasyOfficeErro
     for event in XmlReader::new(xml) {
         match event? {
             XmlEvent::Start { name: tag, attrs } => {
-                if tag == "a:theme" && name.is_empty() {
+                let ln = loc(tag);
+                if ln == "theme" && name.is_empty() {
                     if let Some(n) = attr(&attrs, "name") {
                         name = n.into_owned();
                     }
-                } else if tag == "a:themeElements" {
+                } else if ln == "themeElements" {
                     in_theme_elements = true;
-                } else if tag == "a:clrScheme" && in_theme_elements && !clr_scheme_done {
+                } else if ln == "clrScheme" && in_theme_elements && !clr_scheme_done {
                     in_primary_clr_scheme = true;
                 } else if in_primary_clr_scheme {
-                    if let Some(slot) = CLR_SLOT_NAMES.iter().position(|&t| t == tag) {
+                    if let Some(slot) = LOCAL_SLOTS.iter().position(|&t| t == ln) {
                         active_slot = Some(slot);
                     } else if let Some(slot) = active_slot {
-                        if tag == "a:srgbClr" || tag == "a:sysClr" {
-                            let raw = if tag == "a:srgbClr" {
+                        if ln == "srgbClr" || ln == "sysClr" {
+                            let raw = if ln == "srgbClr" {
                                 attr(&attrs, "val")
                             } else {
-                                attr(&attrs, "lastClr")
+                                attr(&attrs, "lastClr").or_else(|| {
+                                    match attr(&attrs, "val").as_deref() {
+                                        Some("windowText") => {
+                                            Some(std::borrow::Cow::Borrowed("000000"))
+                                        }
+                                        Some("window") => {
+                                            Some(std::borrow::Cow::Borrowed("FFFFFF"))
+                                        }
+                                        _ => None,
+                                    }
+                                })
                             };
                             if let Some(hex) = raw.as_deref().and_then(normalize_hex_color) {
                                 colors[slot] = Some(hex);
                             }
                         }
                     }
-                } else if tag == "a:majorFont" && in_theme_elements {
+                } else if ln == "majorFont" && in_theme_elements {
                     in_major = true;
-                } else if tag == "a:minorFont" && in_theme_elements {
+                } else if ln == "minorFont" && in_theme_elements {
                     in_minor = true;
-                } else if (in_major || in_minor)
-                    && (tag == "a:ea" || tag == "a:latin" || tag == "a:font")
-                {
+                } else if (in_major || in_minor) && (ln == "ea" || ln == "latin" || ln == "font") {
                     if let Some(tf) = attr(&attrs, "typeface").filter(|v| !v.trim().is_empty()) {
-                        match (in_major, tag) {
-                            (true, "a:ea") if major_ea.is_empty() => major_ea = tf.into_owned(),
-                            (true, "a:font")
+                        match (in_major, ln) {
+                            (true, "ea") if major_ea.is_empty() => major_ea = tf.into_owned(),
+                            (true, "font")
                                 if major_hang.is_empty()
                                     && attr(&attrs, "script").as_deref() == Some("Hang") =>
                             {
                                 major_hang = tf.into_owned()
                             }
-                            (true, "a:latin") if major_latin.is_empty() => {
+                            (true, "latin") if major_latin.is_empty() => {
                                 major_latin = tf.into_owned()
                             }
-                            (false, "a:ea") if minor_ea.is_empty() => minor_ea = tf.into_owned(),
-                            (false, "a:font")
+                            (false, "ea") if minor_ea.is_empty() => minor_ea = tf.into_owned(),
+                            (false, "font")
                                 if minor_hang.is_empty()
                                     && attr(&attrs, "script").as_deref() == Some("Hang") =>
                             {
                                 minor_hang = tf.into_owned()
                             }
-                            (false, "a:latin") if minor_latin.is_empty() => {
+                            (false, "latin") if minor_latin.is_empty() => {
                                 minor_latin = tf.into_owned()
                             }
                             _ => {}
                         }
                     }
-                } else if tag == "eoDocDesign" {
+                } else if ln == "eoDocDesign" {
                     style_set = attr(&attrs, "styleSet")
                         .map(std::borrow::Cow::into_owned)
                         .filter(|s| ALLOWED_STYLE_SETS.contains(&s.as_str()));
@@ -346,17 +377,18 @@ pub fn read_docx_theme(xml: &str) -> Result<Option<RichDocTheme>, EasyOfficeErro
                 }
             }
             XmlEvent::End(tag) => {
-                if tag == "a:themeElements" {
+                let ln = loc(tag);
+                if ln == "themeElements" {
                     in_theme_elements = false;
-                } else if tag == "a:clrScheme" && in_primary_clr_scheme {
+                } else if ln == "clrScheme" && in_primary_clr_scheme {
                     in_primary_clr_scheme = false;
                     clr_scheme_done = true;
                     active_slot = None;
-                } else if CLR_SLOT_NAMES.contains(&tag) {
+                } else if LOCAL_SLOTS.contains(&ln) {
                     active_slot = None;
-                } else if tag == "a:majorFont" {
+                } else if ln == "majorFont" {
                     in_major = false;
-                } else if tag == "a:minorFont" {
+                } else if ln == "minorFont" {
                     in_minor = false;
                 }
             }
@@ -368,29 +400,39 @@ pub fn read_docx_theme(xml: &str) -> Result<Option<RichDocTheme>, EasyOfficeErro
         return Ok(None);
     }
     let resolved: [String; 12] = std::array::from_fn(|i| colors[i].clone().unwrap_or_default());
-    let major_font = if !major_ea.is_empty() {
-        major_ea
-    } else if !major_hang.is_empty() {
+    let mut major_font = if !major_hang.is_empty() {
         major_hang
+    } else if !major_ea.is_empty() {
+        major_ea
     } else if !major_latin.is_empty() {
         major_latin
     } else {
         "맑은 고딕".to_string()
     };
-    let minor_font = if !minor_ea.is_empty() {
-        minor_ea
-    } else if !minor_hang.is_empty() {
+    let mut minor_font = if !minor_hang.is_empty() {
         minor_hang
+    } else if !minor_ea.is_empty() {
+        minor_ea
     } else if !minor_latin.is_empty() {
         minor_latin
     } else {
         major_font.clone()
     };
-    let theme_name = if name.trim().is_empty() {
-        "Office".to_string()
-    } else {
-        name
-    };
+    let mut theme_name = name;
+    if strip_controls {
+        theme_name = sanitize_label(&theme_name, MAX_THEME_NAME_CHARS);
+        major_font = sanitize_label(&major_font, MAX_THEME_FONT_CHARS);
+        minor_font = sanitize_label(&minor_font, MAX_THEME_FONT_CHARS);
+        if major_font.is_empty() {
+            major_font = "맑은 고딕".to_string();
+        }
+        if minor_font.is_empty() {
+            minor_font = major_font.clone();
+        }
+    }
+    if theme_name.trim().is_empty() {
+        theme_name = "Office".to_string();
+    }
     Ok(RichDocTheme {
         name: theme_name,
         colors: resolved,

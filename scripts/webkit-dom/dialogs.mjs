@@ -269,6 +269,7 @@ const SHEET_DIALOGS = [
   ["해 찾기 결과", "sheet-solver-result-dialog", [openSolverResult]],
   ["수식 계산", "sheet-evalformula-dialog", [typeFormulaCell("2"), click('[data-sheet-act="formula-eval"]')]],
   ["오류 검사", "sheet-errcheck-dialog", [typeFormulaCell("0"), click('[data-sheet-act="error-check"]')]],
+  ["오류 검사 규칙", "sheet-errcheck-opts-dialog", [typeFormulaCell("0"), click('[data-sheet-act="error-check"]'), click("#btn-sheet-errcheck-options")]],
   ["조사식 창", "sheet-watch-dialog", [click('[data-sheet-act="watch-window"]')]],
   ["조사식 추가", "sheet-watch-add-dialog", [click('[data-sheet-act="watch-window"]'), click("#btn-sheet-watch-add")]],
   ["범위 편집 허용", "sheet-ranges-dialog", [click('[data-sheet-act="range-allow"]')]],

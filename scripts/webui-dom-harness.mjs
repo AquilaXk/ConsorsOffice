@@ -188,6 +188,7 @@ const PROD_APP_SCRIPTS = [
   "../crates/easyoffice-app/ui/slide-colors.js",
   "../crates/easyoffice-app/ui/slide-quick-styles.js",
   "../crates/easyoffice-app/ui/slide-themes.js",
+  "../crates/easyoffice-app/ui/slide-compare-merge.js",
   "../crates/easyoffice-app/ui/slide-compare.js",
   "../crates/easyoffice-app/ui/slide-size.js",
   "../crates/easyoffice-app/ui/slide-crop.js",

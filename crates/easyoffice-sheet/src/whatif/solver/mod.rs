@@ -7,6 +7,7 @@
 //! 상한: 변수 [`MAX_VARIABLES`]개, 제한 조건 [`MAX_CONSTRAINT_ENTRIES`]줄(펼친 행 [`MAX_ROWS`]개), GRG 평가 [`MAX_GRG_POINTS`]점,
 //! 분기 한정 마디 [`MAX_NODES`]개. 취소 표지는 점마다·되풀이마다 본다.
 
+mod evolutionary;
 mod lp;
 mod lp_engine;
 mod lp_tableau;
@@ -23,6 +24,7 @@ use std::sync::atomic::AtomicBool;
 pub use report::{ConstraintReport, SolverReport, VarReport};
 
 pub const MAX_VARIABLES: usize = 200;
+pub const MAX_ALL_DIFFERENT_VARS: usize = 32;
 pub const MAX_CONSTRAINT_ENTRIES: usize = 100;
 pub const MAX_ROWS: usize = 1_000;
 pub const MAX_GRG_POINTS: u64 = 20_000;
@@ -85,7 +87,7 @@ pub enum Goal {
     Value(f64),
 }
 
-/// 제한 조건 관계. `Int`·`Bin`은 변수 셀을 정수·이진으로 묶는다(오른쪽 값 없음).
+/// 제한 조건 관계. `Int`·`Bin`·`AllDifferent`는 변수 셀에 직접 건다(오른쪽 값 없음).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Relation {
     Le,
@@ -93,6 +95,7 @@ pub enum Relation {
     Ge,
     Int,
     Bin,
+    AllDifferent,
 }
 
 /// 제한 조건의 오른쪽: 숫자 하나, 셀 목록(왼쪽과 같은 개수거나 하나), 없음(`Int`·`Bin`).
@@ -116,6 +119,7 @@ pub struct Constraint {
 pub enum Method {
     SimplexLp,
     Grg,
+    Evolutionary,
 }
 
 /// 해 찾기 문제.
@@ -173,5 +177,6 @@ pub fn solve(
     match problem.method {
         Method::SimplexLp => lp::solve(&mut model, problem),
         Method::Grg => nlp::solve(&mut model, problem),
+        Method::Evolutionary => evolutionary::solve(&mut model, problem),
     }
 }

@@ -74,6 +74,20 @@ impl OdfCodec {
                 ));
             }
         }
+        crate::sheet_styling::xlsx_sheet_meta::validate_workbook_ignored_total(
+            stylings,
+            Self::MAX_ROWS,
+            Self::MAX_COLS,
+        )?;
+        let sheet_names: Vec<&str> = sheets.iter().map(|(n, _)| n.as_str()).collect();
+        if let Some(first) = stylings.first() {
+            crate::sheet_styling::xlsx_sheet_meta::validate_watch_items(
+                &first.watch_list,
+                &sheet_names,
+                Self::MAX_ROWS,
+                Self::MAX_COLS,
+            )?;
+        }
         Ok(())
     }
 }

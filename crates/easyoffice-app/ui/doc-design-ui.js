@@ -135,9 +135,29 @@
 
   const toOptionPairs = (items) => items.map((item) => [item.id, item.name]);
 
+  let latestEnv = null;
+  let latestKit = null;
+
+  function renderDocPreview(document, colors) {
+    const box = document?.getElementById?.("doc-design-preview");
+    if (!box) return;
+    box.replaceChildren(
+      ...[4, 5, 6, 7, 8, 9].map((idx, n) => {
+        const hex = String(colors?.[idx] || "4472C4").replace(/^#/, "");
+        const chip = document.createElement("span");
+        chip.className = "dialog-swatch-chip";
+        chip.style.setProperty("--dialog-swatch", "#" + hex);
+        chip.title = "강조 " + (n + 1) + " #" + hex.toUpperCase();
+        return chip;
+      }),
+    );
+  }
+
   function install(env0) {
     const document = env0.document;
     const kit = host.__EASYOFFICE_CREATE_SHEET_DIALOG_KIT__(document);
+    latestEnv = env0;
+    latestKit = kit;
     let env = env0;
 
     kit.fillOptions("doc-design-theme", toOptionPairs(THEMES));
@@ -162,6 +182,21 @@
       };
     };
 
+    const renderTiles = (selectedId) => {
+      const tiles = THEMES.map((t) => ({ id: t.id, name: t.name, colors: byIdIn(COLOR_SCHEMES, t.colorId).colors }));
+      host.__EASYOFFICE_THMX_UI__?.renderThemeTiles(document, document.getElementById("doc-design-tiles"), tiles, selectedId, (tile) => {
+        kit.setSelect("doc-design-theme", tile.id);
+        const preset = byIdIn(THEMES, tile.id);
+        kit.setSelect("doc-design-colors", preset.colorId);
+        kit.setSelect("doc-design-fonts", preset.fontId);
+        kit.setSelect("doc-design-style-set", preset.styleSet);
+        kit.setSelect("doc-design-spacing", preset.paraSpacing);
+        kit.setSelect("doc-design-effect", preset.effect);
+        renderDocPreview(document, byIdIn(COLOR_SCHEMES, preset.colorId).colors);
+        renderTiles(preset.id);
+      });
+    };
+
     document.getElementById("doc-design-theme")?.addEventListener("change", () => {
       const preset = byIdIn(THEMES, kit.val("doc-design-theme"));
       kit.setSelect("doc-design-colors", preset.colorId);
@@ -169,7 +204,20 @@
       kit.setSelect("doc-design-style-set", preset.styleSet);
       kit.setSelect("doc-design-spacing", preset.paraSpacing);
       kit.setSelect("doc-design-effect", preset.effect);
+      renderDocPreview(document, byIdIn(COLOR_SCHEMES, preset.colorId).colors);
+      renderTiles(preset.id);
     });
+
+    document.getElementById("doc-design-colors")?.addEventListener("change", () => {
+      renderDocPreview(document, byIdIn(COLOR_SCHEMES, kit.val("doc-design-colors")).colors);
+    });
+
+    host.__EASYOFFICE_THMX_UI__?.bindBrowseInput(
+      document.getElementById("btn-doc-design-browse"),
+      document.getElementById("doc-design-file"),
+      importThmxBytes,
+      (msg) => kit.note("doc-design-status", msg),
+    );
 
     document.getElementById("btn-doc-design-default")?.addEventListener("click", () => {
       const built = buildFromForm();
@@ -185,6 +233,7 @@
 
     return (e) => {
       env = e;
+      latestEnv = e;
       const stored = metaApi()?.readWordMeta?.(e.editor?.dataset?.eoWordMeta)?.docTheme || loadDefaultTheme();
       const matchedTheme = stored ? THEMES.find((t) => t.name === stored.name) || THEMES[0] : THEMES[0];
       const matchedColor = stored
@@ -200,8 +249,31 @@
       kit.setSelect("doc-design-spacing", stored?.paraSpacing || matchedTheme.paraSpacing);
       kit.setSelect("doc-design-effect", stored?.effect || matchedTheme.effect);
       kit.note("doc-design-status", "");
+      renderTiles(matchedTheme.id);
+      renderDocPreview(document, stored?.colors || matchedColor.colors);
       kit.openDialog("doc-design-dialog");
     };
+  }
+
+  async function importThmxBytes(bytes) {
+    const thmx = host.__EASYOFFICE_THMX_UI__;
+    if (!thmx) throw new Error("테마 불러오기 모듈이 준비되지 않았습니다.");
+    const parsed = await thmx.parseThmxBytes(bytes, latestEnv?.invokeIpc);
+    const doc = latestEnv?.document || host.document;
+    const editor = latestEnv?.editor || doc?.getElementById?.("doc-editor");
+    const env = latestEnv || { document: doc, editor, runs: host.__EASYOFFICE_DOC_RUNS__ };
+    const docTheme = {
+      name: parsed.name,
+      colors: parsed.colors.map((h) => h.toUpperCase()),
+      majorFont: parsed.majorFont,
+      minorFont: parsed.minorFont,
+      styleSet: latestKit?.val?.("doc-design-style-set") || "default",
+      paraSpacing: latestKit?.val?.("doc-design-spacing") || "open",
+      effect: latestKit?.val?.("doc-design-effect") || "office",
+    };
+    const ok = applyTheme(env, docTheme, "테마 적용: " + docTheme.name);
+    latestKit?.closeDialog?.("doc-design-dialog");
+    return ok;
   }
 
   let open = null;
@@ -219,5 +291,6 @@
     EFFECTS,
     applyThemeVisualToEditor,
     loadDefaultTheme,
+    importThmxBytes,
   };
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

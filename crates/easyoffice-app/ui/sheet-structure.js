@@ -838,7 +838,7 @@
       const inSheet = !((typeof getActiveModule === "function" && getActiveModule() !== "SHEET") || document.getElementById("pane-sheet")?.hidden);
       // 빠른 채우기: Ctrl+E (PD-464). 셀을 고치는 중이거나 대화상자가 열려 있으면 쓰지 않는다.
       if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && !ev.shiftKey && ev.code === "KeyE") {
-        if (!inSheet || document.querySelector?.("dialog[open]") || ev.target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target?.tagName ?? "")) return;
+        if (!inSheet || document.querySelector?.("dialog[open]:not(.find-dialog):not(#sheet-watch-dialog)") || ev.target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(ev.target?.tagName ?? "")) return;
         ev.__eoCalcKeyHandled = true;
         ev.preventDefault?.();
         ev.stopPropagation?.();
@@ -847,7 +847,7 @@
       }
       if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
       if (!inSheet) return;
-      if (document.querySelector?.("dialog[open]")) return;
+      if (document.querySelector?.("dialog[open]:not(.find-dialog):not(#sheet-watch-dialog)")) return;
       if (ev.key === "F3" && !ev.shiftKey) {
         if (ev.target?.closest?.(".sheet-tab-edit, .sheet-table-bar input, #active-cell-ref")) return;
         ev.__eoCalcKeyHandled = true;

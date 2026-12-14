@@ -749,6 +749,7 @@ pub(crate) fn scan_worksheet(
     let mut view = ViewScan::default();
     let mut page = PageScan::default();
     let mut protect = ProtectScan::default();
+    let mut ignored = crate::sheet_styling::xlsx_sheet_meta::IgnoredErrorScan::default();
 
     while let Some(event) = reader.next_event()? {
         if want_styling {
@@ -756,6 +757,7 @@ pub(crate) fn scan_worksheet(
             view.feed(&event);
             page.feed(&event);
             protect.feed(&event);
+            ignored.feed(&event)?;
         }
         match event {
             XmlEvent::Start {
@@ -790,6 +792,7 @@ pub(crate) fn scan_worksheet(
     builder.styling.filter = filter.finish();
     builder.styling.page = page.finish();
     builder.styling.protect = protect.finish()?;
+    builder.styling.ignored_errors = ignored.finish();
     builder.styling.normalize_locks();
     builder.finish_view(&view);
     builder.drop_spilled_cells();

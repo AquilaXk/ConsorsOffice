@@ -20,6 +20,7 @@ mod convert_structured;
 mod convert_structured_doc;
 mod convert_structured_encode;
 mod convert_structured_loss;
+mod convert_thmx;
 pub mod copilot;
 mod doc_compare_ipc;
 #[cfg(test)]
@@ -68,6 +69,7 @@ mod sheet_links_json;
 mod sheet_links_xls;
 mod sheet_look_json;
 mod sheet_media_notes_json;
+mod sheet_meta_json;
 mod sheet_names_ipc;
 #[cfg(test)]
 mod sheet_names_ipc_tests;

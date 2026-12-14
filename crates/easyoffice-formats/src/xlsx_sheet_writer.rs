@@ -370,6 +370,9 @@ pub(crate) fn build_sheet_xml(
         sheet_xml.push_str(&rules_xml(&st.rules, &style_table.dxf));
         sheet_xml.push_str(links_xml);
         sheet_xml.push_str(&crate::sheet_styling::xlsx_page::page_tail_xml(&st.page));
+        sheet_xml.push_str(&crate::sheet_styling::xlsx_sheet_meta::ignored_errors_xml(
+            &st.ignored_errors,
+        ));
         dv_ext = rules_ext_inner_xml(&st.rules);
     }
     sheet_xml.push_str(drawing_xml);

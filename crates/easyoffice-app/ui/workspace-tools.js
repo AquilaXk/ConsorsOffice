@@ -97,6 +97,7 @@
         ...host.__EASYOFFICE_SHEET_DEFAULT_FONT__?.field(),
         ...host.__EASYOFFICE_SHEET_CALC_OPTIONS__?.saveField(),
         ...host.__EASYOFFICE_OFFICE_PROPS__?.sheetSaveField(),
+        ...host.__EASYOFFICE_SHEET_WATCH_INSTANCE__?.saveField(),
       };
     }
 

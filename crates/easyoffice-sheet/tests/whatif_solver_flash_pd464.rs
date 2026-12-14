@@ -263,7 +263,7 @@ fn grg_respects_constraints_and_non_negative_bounds() {
 }
 
 #[test]
-fn grg_refuses_integer_constraints_and_infeasible_problems_are_flagged() {
+fn grg_solves_integer_constraints_and_infeasible_problems_are_flagged() {
     let wb = book(&[("A1", "1"), ("B1", "=A1*A1"), ("C1", "=A1")]);
     let int = Constraint {
         lhs: vec![cell("A1")],
@@ -271,10 +271,12 @@ fn grg_refuses_integer_constraints_and_infeasible_problems_are_flagged() {
         rhs: Rhs::None,
     };
     let p = problem("B1", Goal::Min, &["A1"], vec![int], Method::Grg);
+    let out = solve(&wb, &p, &AtomicBool::new(false)).unwrap();
     assert!(matches!(
-        solve(&wb, &p, &AtomicBool::new(false)),
-        Err(WhatIfError::Invalid(_))
+        out.status,
+        SolveStatus::Converged | SolveStatus::LimitReached
     ));
+    assert!(out.values[0].abs() < 1e-4, "{out:?}");
     let ge = Constraint {
         lhs: vec![cell("C1")],
         relation: Relation::Ge,

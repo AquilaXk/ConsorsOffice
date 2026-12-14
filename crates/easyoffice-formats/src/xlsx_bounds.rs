@@ -97,6 +97,20 @@ impl OoxmlCodec {
                 )));
             }
         }
+        crate::sheet_styling::xlsx_sheet_meta::validate_workbook_ignored_total(
+            stylings,
+            Self::MAX_XLSX_ROWS - 1,
+            Self::MAX_XLSX_COLS - 1,
+        )?;
+        let sheet_names: Vec<&str> = active_sheets.iter().map(|(n, _)| n.as_str()).collect();
+        if let Some(first) = stylings.first() {
+            crate::sheet_styling::xlsx_sheet_meta::validate_watch_items(
+                &first.watch_list,
+                &sheet_names,
+                Self::MAX_XLSX_ROWS - 1,
+                Self::MAX_XLSX_COLS - 1,
+            )?;
+        }
         Ok(())
     }
 }

@@ -101,14 +101,112 @@
     return true;
   }
 
+  const MAX_THMX_BYTES = 2 * 1024 * 1024;
+  const THMX_HEX_RE = /^[0-9A-F]{6}$/;
+
+  function bytesToBase64(u8) {
+    const CHUNK = 8192;
+    let bin = "";
+    for (let i = 0; i < u8.length; i += CHUNK) {
+      bin += String.fromCodePoint(...u8.subarray(i, i + CHUNK));
+    }
+    return host.btoa(bin);
+  }
+
+  function cleanHex6(val) {
+    const up = String(val ?? "").trim().replace(/^#/, "").toUpperCase();
+    return THMX_HEX_RE.test(up) ? up : null;
+  }
+
+  async function parseThmxBytes(bytes, invoke) {
+    const u8 = bytes instanceof Uint8Array ? bytes : bytes instanceof ArrayBuffer ? new Uint8Array(bytes) : null;
+    if (!u8 || u8.byteLength === 0 || u8.byteLength > MAX_THMX_BYTES) {
+      throw new Error("테마 파일 크기가 허용 범위를 벗어났습니다.");
+    }
+    const call = invoke || host.__EASYOFFICE_INVOKE_BACKEND__;
+    if (typeof call !== "function") throw new Error("백엔드 변환기를 사용할 수 없습니다.");
+    const res = await call("convert_document_format", JSON.stringify({ action: "parse_thmx", sourceBase64: bytesToBase64(u8) }));
+    const t = res?.theme;
+    if (res?.status !== "ok" || !t || !Array.isArray(t.colors) || t.colors.length !== 12) {
+      throw new Error("올바른 .thmx 테마 파일이 아닙니다.");
+    }
+    const colors = [];
+    for (const c of t.colors) {
+      const hex = cleanHex6(c);
+      if (!hex) throw new Error("테마 색상 형식이 잘못되었습니다.");
+      colors.push(hex);
+    }
+    const name = String(t.name || "테마").trim().slice(0, 128) || "테마";
+    const majorFont = String(t.majorFont || "Calibri").trim().slice(0, 128) || "Calibri";
+    const minorFont = String(t.minorFont || "Calibri").trim().slice(0, 128) || "Calibri";
+    return { name, colors, majorFont, minorFont };
+  }
+
+  function renderThemeTiles(document, container, tiles, selectedId, onPick) {
+    if (!document || !container) return;
+    container.replaceChildren(
+      ...tiles.map((tile) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "dialog-btn eo-theme-card";
+        btn.dataset.themeId = tile.id;
+        btn.setAttribute("aria-pressed", tile.id === selectedId ? "true" : "false");
+        const bar = document.createElement("span");
+        bar.className = "eo-theme-colors";
+        for (const rawHex of (tile.colors || []).slice(4, 8)) {
+          const hex = cleanHex6(rawHex) || "4472C4";
+          const dot = document.createElement("span");
+          dot.className = "eo-theme-dot";
+          dot.style.setProperty("--dialog-swatch", "#" + hex);
+          bar.appendChild(dot);
+        }
+        const cap = document.createElement("span");
+        cap.className = "eo-theme-caption";
+        cap.textContent = tile.name;
+        btn.appendChild(bar);
+        btn.appendChild(cap);
+        btn.addEventListener("click", () => onPick?.(tile));
+        return btn;
+      }),
+    );
+  }
+
+  function bindBrowseInput(btnEl, inputEl, onBytes, onError) {
+    btnEl?.addEventListener("click", () => inputEl?.click?.());
+    inputEl?.addEventListener("change", async () => {
+      const file = inputEl.files?.[0];
+      inputEl.value = "";
+      if (!file) return;
+      if (file.size <= 0 || file.size > MAX_THMX_BYTES) {
+        onError?.("테마 파일은 2MB 이하만 불러올 수 있습니다.");
+        return;
+      }
+      try {
+        await onBytes(new Uint8Array(await file.arrayBuffer()));
+      } catch (err) {
+        onError?.(err instanceof Error ? err.message : "올바른 .thmx 테마 파일이 아닙니다.");
+      }
+    });
+  }
+
+  host.__EASYOFFICE_THMX_UI__ = { MAX_THMX_BYTES, parseThmxBytes, renderThemeTiles, bindBrowseInput };
+
   function createSlideThemes(deps) {
-    const { document, slideDeckState: deck, getActiveSlideIndex, getPanels, pushUndoSnapshot, noteActivity } = deps;
+    const { document, slideDeckState: deck, getActiveSlideIndex, getPanels, pushUndoSnapshot, noteActivity, invokeIpc } = deps;
     const kit = host.__EASYOFFICE_CREATE_SHEET_DIALOG_KIT__(document);
     const $ = (id) => document.getElementById(id);
     const say = (msg) => { const fb = $("status-command-feedback"); if (fb) fb.textContent = msg; };
 
     function themeById(id) {
       return THEMES.find((t) => t.id === id) || THEMES[0];
+    }
+
+    function renderTiles(selectedId) {
+      renderThemeTiles(document, $("slide-theme-tiles"), THEMES, selectedId, (tile) => {
+        kit.setSelect("slide-theme-preset", tile.id);
+        renderPreview(tile);
+        renderTiles(tile.id);
+      });
     }
 
     function renderPreview(theme) {
@@ -145,21 +243,51 @@
       kit.setSelect("slide-theme-preset", cur.id);
       kit.setChecked("slide-theme-apply-bg", true);
       kit.note("slide-theme-status", "");
+      renderTiles(cur.id);
       renderPreview(cur);
       kit.openDialog(DIALOG);
       $("btn-slide-theme-ok")?.focus?.();
     }
 
-    function apply() {
-      const theme = themeById(kit.val("slide-theme-preset"));
-      const applyBackground = kit.checked("slide-theme-apply-bg");
+    function applyThemeWithUndo(theme, options = {}) {
       kit.closeDialog(DIALOG);
-      if (!Array.isArray(deck) || deck.length === 0) return;
+      if (!Array.isArray(deck) || deck.length === 0) return false;
       pushUndoSnapshot(false);
-      applyThemeToDeck(deck, theme, { applyBackground });
+      applyThemeToDeck(deck, theme, options);
       getPanels()?.renderSlideDeck?.(getActiveSlideIndex());
       noteActivity?.();
       say("테마 적용: " + theme.name);
+      return true;
+    }
+
+    function apply() {
+      const theme = themeById(kit.val("slide-theme-preset"));
+      const applyBackground = kit.checked("slide-theme-apply-bg");
+      applyThemeWithUndo(theme, { applyBackground });
+    }
+
+    async function importThmxBytes(bytes) {
+      const parsed = await parseThmxBytes(bytes, invokeIpc);
+      const customTheme = {
+        id: "custom-thmx",
+        name: parsed.name,
+        colors: parsed.colors,
+        fonts: {
+          name: parsed.name,
+          majorLatin: parsed.majorFont,
+          majorEa: parsed.majorFont,
+          minorLatin: parsed.minorFont,
+          minorEa: parsed.minorFont,
+        },
+        background: { kind: "solid", color: parsed.colors[1] || "FFFFFF" },
+        masterDefaults: {
+          titleSizePt: 44,
+          bodySizePt: 28,
+          titleColor: parsed.colors[0] || "000000",
+          bodyColor: parsed.colors[2] || "334155",
+        },
+      };
+      return applyThemeWithUndo(customTheme, { applyBackground: kit.checked("slide-theme-apply-bg") });
     }
 
     function run(act) {
@@ -169,12 +297,19 @@
     }
 
     function bind() {
-      $("slide-theme-preset")?.addEventListener("change", () => renderPreview(themeById(kit.val("slide-theme-preset"))));
+      $("slide-theme-preset")?.addEventListener("change", () => {
+        const theme = themeById(kit.val("slide-theme-preset"));
+        renderPreview(theme);
+        renderTiles(theme.id);
+      });
       $("btn-slide-theme-ok")?.addEventListener("click", apply);
+      bindBrowseInput($("btn-slide-theme-browse"), $("slide-theme-file"), importThmxBytes, (msg) => kit.note("slide-theme-status", msg));
       $(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog(DIALOG)));
     }
 
-    return { bind, run, closeAll: () => kit.closeDialog(DIALOG) };
+    const uiApi = { bind, run, open, applyThemeWithUndo, importThmxBytes, closeAll: () => kit.closeDialog(DIALOG) };
+    host.__EASYOFFICE_SLIDE_THEMES_UI__ = uiApi;
+    return uiApi;
   }
 
   host.__EASYOFFICE_SLIDE_THEMES__ = { THEMES, applyThemeToDeck };

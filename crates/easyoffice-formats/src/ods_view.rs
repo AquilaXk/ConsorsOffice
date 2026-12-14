@@ -248,7 +248,8 @@ pub(crate) fn settings_xml(sheets: &[&str], stylings: &[SheetStyling]) -> Option
             )
         })
         .unwrap_or_default();
-    if viewed.is_empty() && config_xml.is_empty() {
+    let meta_xml = crate::sheet_styling::xlsx_sheet_meta::ods_meta_config_xml(sheets, stylings);
+    if viewed.is_empty() && config_xml.is_empty() && meta_xml.is_empty() {
         return None;
     }
     let mut xml = format!(
@@ -298,6 +299,7 @@ pub(crate) fn settings_xml(sheets: &[&str], stylings: &[SheetStyling]) -> Option
         xml.push_str("</config:config-item-map-named></config:config-item-map-entry></config:config-item-map-indexed></config:config-item-set>");
     }
     xml.push_str(&config_xml);
+    xml.push_str(&meta_xml);
     xml.push_str("</office:settings></office:document-settings>");
     Some(xml)
 }

@@ -88,7 +88,7 @@
   // shows after opening and is written again by the next save; styled blank cells are kept too.
   // The position-bound parts of a sheet in an open answer: merges, hidden rows and columns, the filter
   // (PD-194, PD-198), the view (PD-208) and the tables (PD-224).
-  const LAYOUT_KEYS = ["merges", "hiddenRows", "hiddenCols", "rowHeights", "defaultRowHeight", "defaultColWidth", "defaultColPx", "filter", "freeze", "tabColor", "hidden", "veryHidden", "outline", "page", "protect", "unlockedRows", "unlockedCols", "tables", "charts", "pivots", "images", "shapes", "notes", "sparklines", "whatIf"];
+  const LAYOUT_KEYS = ["merges", "hiddenRows", "hiddenCols", "rowHeights", "defaultRowHeight", "defaultColWidth", "defaultColPx", "filter", "freeze", "tabColor", "hidden", "veryHidden", "outline", "page", "protect", "unlockedRows", "unlockedCols", "tables", "charts", "pivots", "images", "shapes", "notes", "sparklines", "whatIf", "ignoredErrors"];
 
   function buildSheetStore(sheets) {
     const codec = host.__EASYOFFICE_SHEET_STYLE_CODEC__;
@@ -289,6 +289,7 @@
         next.defaultFont = host.__EASYOFFICE_SHEET_DEFAULT_FONT__?.get() ?? null;
         host.__EASYOFFICE_SHEET_CALC_OPTIONS__?.set(res.calcOptions, document);
         next.calcOptions = host.__EASYOFFICE_SHEET_CALC_OPTIONS__?.get() ?? null; host.__EASYOFFICE_OFFICE_PROPS__?.setSheet(res.properties); next.workbookProps = host.__EASYOFFICE_OFFICE_PROPS__?.getSheet() ?? null;
+        host.__EASYOFFICE_SHEET_WATCH_INSTANCE__?.hydrate?.(res.watchList);
         // The displays the page cached belong to the previous workbook's date system.
         host.__EASYOFFICE_SHEET_NUMFMT_DISPLAY__?.clear?.();
         host.__EASYOFFICE_SHEET_TABLE_STYLE__?.setTheme(res.workbookTheme ?? null);

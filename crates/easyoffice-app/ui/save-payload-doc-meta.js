@@ -120,7 +120,7 @@
   }
   function cleanDocTheme(raw) {
     if (!raw || typeof raw !== "object") return null;
-    const name = noControls(raw.name, false).trim().slice(0, 64);
+    const name = noControls(raw.name, false).trim().slice(0, 128);
     const majorFont = noControls(raw.majorFont, false).trim().slice(0, 128);
     const minorFont = noControls(raw.minorFont, false).trim().slice(0, 128);
     if (!name || !majorFont || !minorFont || !Array.isArray(raw.colors) || raw.colors.length !== 12) return null;

@@ -1,0 +1,312 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
+import { makeFixtureFile, pickFile } from "./test-support/fixture-files.mjs";
+import { switchModule, studioItem } from "./test-support/modules.mjs";
+
+const byId = (h, id) => h.document.getElementById(id);
+const cell = (h, ref) => h.document.querySelector(`#pane-sheet td[data-cell="${ref}"]`);
+const act = (h, name) => h.document.querySelector(`[data-sheet-act="${name}"]`);
+
+function memoryStorage() {
+  const map = new Map();
+  return {
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => map.set(k, String(v)),
+    removeItem: (k) => map.delete(k),
+  };
+}
+
+function makeThmxPayload(name, majorFont, minorFont, colors) {
+  const xml = `<?xml version="1.0" encoding="UTF-8"?><a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="${name}"><a:themeElements><a:clrScheme name="C">${
+    ["dk1", "lt1", "dk2", "lt2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"]
+      .map((s, i) => `<a:${s}><a:srgbClr val="${colors[i]}"/></a:${s}>`)
+      .join("")
+  }</a:clrScheme><a:fontScheme name="F"><a:majorFont><a:latin typeface="Arial"/><a:font script="Hang" typeface="${majorFont}"/></a:majorFont><a:minorFont><a:latin typeface="Arial"/><a:ea typeface="${minorFont}"/></a:minorFont></a:fontScheme></a:themeElements></a:theme>`;
+  const prefix = new TextEncoder().encode("EOTHMX:");
+  const body = new TextEncoder().encode(xml);
+  const out = new Uint8Array(prefix.length + body.length);
+  out.set(prefix, 0);
+  out.set(body, prefix.length);
+  let bin = "";
+  for (const b of out) bin += String.fromCodePoint(b);
+  return { u8: out, base64: globalThis.btoa(bin) };
+}
+
+const SAMPLE_COLORS = [
+  "111827", "F9FAFB", "1F2937", "E5E7EB", "2563EB", "DC2626", "059669", "D97706", "7C3AED", "0D9488", "0284C7", "9333EA",
+];
+
+test("PD-489 parse_thmx offline RPC & fail-closed rejection", async () => {
+  const h = await createWorkspaceHarness();
+  const rpc = h.host.__EASYOFFICE_CREATE_OFFLINE_RPC__({ getActiveModule: () => "DOC" });
+  const { base64 } = makeThmxPayload("바다 테마", "나눔고딕", "본고딕", SAMPLE_COLORS);
+  const ok = await rpc.convert_document_format(JSON.stringify({ action: "parse_thmx", sourceBase64: base64 }));
+  assert.equal(ok.status, "ok");
+  assert.equal(ok.theme.name, "바다 테마");
+  assert.equal(ok.theme.colors.length, 12);
+  assert.equal(ok.theme.colors[4], "#2563EB");
+  assert.equal(ok.theme.majorFont, "나눔고딕");
+  assert.equal(ok.theme.minorFont, "본고딕");
+
+  assert.throws(
+    () => rpc.convert_document_format(JSON.stringify({ action: "parse_thmx", sourceBase64: globalThis.btoa("not-a-thmx") })),
+  );
+});
+
+test("PD-489 Sheet·Slide·Doc external .thmx import UI + swatch tiles + 1-step undo", async () => {
+  const h = await createWorkspaceHarness();
+  const thmx = makeThmxPayload("외부테마", "나눔고딕", "바탕", SAMPLE_COLORS);
+
+  // Sheet theme dialog has swatch gallery & browse button and imports .thmx in 1 undo step
+  switchModule(h.document, "SHEET");
+  await flushAsyncTurns(4);
+  h.userClick(act(h, "sheet-theme"));
+  await flushAsyncTurns(4);
+  assert.ok(byId(h, "sheet-theme-tiles")?.children.length >= 8, "visual swatch tiles rendered");
+  assert.ok(byId(h, "btn-sheet-theme-browse"), "sheet theme browse button exists");
+  await h.host.__EASYOFFICE_SHEET_THEME__.importThmxBytes(thmx.u8);
+  await flushAsyncTurns(4);
+  assert.deepEqual(
+    h.host.__EASYOFFICE_SHEET_TABLE_STYLE__.getTheme(),
+    ["f9fafb", "111827", "e5e7eb", "1f2937", "2563eb", "dc2626", "059669", "d97706", "7c3aed", "0d9488", "0284c7", "9333ea"],
+  );
+  assert.equal(h.host.__EASYOFFICE_SHEET_DEFAULT_FONT__.get()?.name, "바탕");
+  h.document.querySelector('[data-studio-menu-cmd="studio-undo"]').click();
+  await flushAsyncTurns(6);
+  assert.equal(h.host.__EASYOFFICE_SHEET_TABLE_STYLE__.getTheme(), null);
+
+  // Slide theme dialog has swatch gallery & browse button and imports .thmx in 1 undo step
+  switchModule(h.document, "SLIDE");
+  await flushAsyncTurns(4);
+  const slideCanvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const box = slideCanvas.addElement({ kind: "shape", x: 50, y: 50, w: 120, h: 80, fill: "4F5BD5" });
+  h.host.__EASYOFFICE_SLIDE_RUN_ACT__("theme-gallery");
+  await flushAsyncTurns(4);
+  assert.ok(byId(h, "slide-theme-tiles")?.children.length >= 8, "slide visual swatch tiles rendered");
+  assert.ok(byId(h, "btn-slide-theme-browse"), "slide theme browse button exists");
+  await h.host.__EASYOFFICE_SLIDE_THEMES_UI__.importThmxBytes(thmx.u8);
+  await flushAsyncTurns(4);
+  assert.equal(slideCanvas.currentSlide().colorScheme?.name, "외부테마");
+  assert.equal(slideCanvas.currentSlide().fontScheme?.majorEa, "나눔고딕");
+  assert.equal(slideCanvas.getElements().find((e) => e.id === box.id).fill, "2563EB");
+  h.document.querySelector('[data-studio-menu-cmd="studio-undo"]').click();
+  await flushAsyncTurns(6);
+  assert.equal(slideCanvas.currentSlide().colorScheme, undefined);
+
+  // Doc design dialog has swatch gallery & browse button and imports .thmx in 1 undo step
+  switchModule(h.document, "DOC");
+  await flushAsyncTurns(4);
+  const h1 = h.document.createElement("h1");
+  h1.textContent = "제목";
+  byId(h, "doc-editor").appendChild(h1);
+  h.userClick(studioItem(h.document, "doc-design"));
+  await flushAsyncTurns(4);
+  assert.ok(byId(h, "doc-design-tiles")?.children.length >= 8, "doc visual swatch tiles rendered");
+  assert.ok(byId(h, "btn-doc-design-browse"), "doc theme browse button exists");
+  await h.host.__EASYOFFICE_DOC_DESIGN__.importThmxBytes(thmx.u8);
+  await flushAsyncTurns(4);
+  const wordMeta = h.host.__EASYOFFICE_SAVE_DOC_META__.wordMetaPayload(byId(h, "doc-editor").dataset.eoWordMeta);
+  assert.equal(wordMeta.docTheme?.name, "외부테마");
+  assert.equal(wordMeta.docTheme?.majorFont, "나눔고딕");
+  assert.equal(wordMeta.docTheme?.minorFont, "바탕");
+  h.document.querySelector('[data-studio-menu-cmd="studio-undo"]').click();
+  await flushAsyncTurns(6);
+  const afterUndo = h.host.__EASYOFFICE_SAVE_DOC_META__.wordMetaPayload(byId(h, "doc-editor").dataset.eoWordMeta);
+  assert.equal(afterUndo.docTheme, undefined);
+});
+
+test("PD-489 Sheet Error Check 3 non-error rules + options persistence + save roundtrip", async () => {
+  const storage = memoryStorage();
+  const h = await createWorkspaceHarness({ localStorage: storage });
+  switchModule(h.document, "SHEET");
+  await flushAsyncTurns(6);
+  await pickFile(h.document, makeFixtureFile("err.xlsx", {
+    sheets: [{
+      name: "Sheet1",
+      cells: [
+        { ref: "A1", raw: "10" }, { ref: "B1", raw: "20" }, { ref: "C1", raw: "=SUM(A1:B1)" },
+        { ref: "A2", raw: "15" }, { ref: "B2", raw: "25" }, { ref: "C2", raw: "=A2*B2" }, // inconsistent formula
+        { ref: "A3", raw: "30" }, { ref: "B3", raw: "40" }, { ref: "C3", raw: "=SUM(A3:B3)" },
+        { ref: "D1", raw: "123", t: "s" }, // number stored as text
+        { ref: "E1", raw: "5" }, { ref: "E2", raw: "6" }, { ref: "E3", raw: "7" },
+        { ref: "E4", raw: "=SUM(E1:E2)" }, // omits adjacent E3
+      ],
+    }],
+  }));
+  await flushAsyncTurns(10);
+
+  cell(h, "A1").focus();
+  h.userClick(act(h, "error-check"));
+  await flushAsyncTurns(6);
+  const seenKinds = [];
+  for (let i = 0; i < 6; i += 1) {
+    seenKinds.push(byId(h, "sheet-errcheck-kind").textContent);
+    h.userClick(byId(h, "btn-sheet-errcheck-next"));
+  }
+  assert.ok(seenKinds.some((k) => k.includes("일관성 없는 수식")), seenKinds.join(","));
+  assert.ok(seenKinds.some((k) => k.includes("텍스트로 저장된 숫자")), seenKinds.join(","));
+  assert.ok(seenKinds.some((k) => k.includes("인접 셀을 생략하는 수식")), seenKinds.join(","));
+
+  // Options toggle persists in localStorage
+  h.userClick(byId(h, "btn-sheet-errcheck-options"));
+  assert.equal(byId(h, "sheet-errcheck-opts-dialog").open, true);
+  byId(h, "sheet-errcheck-opt-number-text").checked = false;
+  h.userClick(byId(h, "btn-sheet-errcheck-opts-ok"));
+  assert.ok(storage.getItem("easyoffice.sheet.error-check-rules"));
+  h.userClick(byId(h, "btn-sheet-errcheck-options"));
+  byId(h, "sheet-errcheck-opt-number-text").checked = true;
+  h.userClick(byId(h, "btn-sheet-errcheck-opts-ok"));
+
+  // Ignore current and verify layout retains ignoredErrors
+  h.userClick(byId(h, "btn-sheet-errcheck-ignore"));
+  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__.getAll();
+  assert.ok(Array.isArray(layout.Sheet1?.ignoredErrors) && layout.Sheet1.ignoredErrors.length >= 1);
+});
+
+test("PD-489 Formula Eval underlines next part, italicizes previous result, summarizes arrays up to 8", async () => {
+  const h = await createWorkspaceHarness();
+  switchModule(h.document, "SHEET");
+  await flushAsyncTurns(6);
+  await pickFile(h.document, makeFixtureFile("eval.xlsx", {
+    sheets: [{
+      name: "Sheet1",
+      cells: [
+        { ref: "A1", raw: "2" },
+        { ref: "A2", raw: "3" },
+        { ref: "B1", raw: "=A1+A2" },
+        { ref: "C1", raw: "=B1*4" },
+      ],
+    }],
+  }));
+  await flushAsyncTurns(10);
+  cell(h, "C1").focus();
+  h.userClick(act(h, "formula-eval"));
+  await flushAsyncTurns(4);
+  assert.equal(byId(h, "sheet-evalformula-box").querySelector("u").textContent, "B1");
+  assert.equal(byId(h, "sheet-evalformula-box").querySelector("em"), null);
+  h.userClick(byId(h, "btn-sheet-evalformula-step"));
+  await flushAsyncTurns(8);
+  assert.equal(byId(h, "sheet-evalformula-box").querySelector("u").textContent, "5*4");
+  assert.equal(byId(h, "sheet-evalformula-box").querySelector("em").textContent, "5");
+  h.userClick(byId(h, "btn-sheet-evalformula-step"));
+  await flushAsyncTurns(8);
+  assert.equal(byId(h, "sheet-evalformula-box").querySelector("em").textContent, "20");
+
+  // Direct array formatting contract check (2x2 and >8 ellipsis)
+  const stepsApi = h.host.__EASYOFFICE_SHEET_FORMULA_STEPS__;
+  assert.equal(stepsApi.formatArraySummary(2, 2, ["1", "2", "3", "4"]), "{1,2;3,4}");
+  assert.equal(
+    stepsApi.formatArraySummary(1, 10, ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]),
+    "{1,2,3,4,5,6,7,8,…}",
+  );
+});
+
+test("PD-489 Watch Window right docking toggle, non-modal Ctrl+Z/Escape, persistence", async () => {
+  const h = await createWorkspaceHarness();
+  switchModule(h.document, "SHEET");
+  await flushAsyncTurns(6);
+  await pickFile(h.document, makeFixtureFile("watch.xlsx", {
+    sheets: [{ name: "Sheet1", cells: [{ ref: "A1", raw: "10" }] }],
+    watchList: [{ sheet: "Sheet1", ref: "A1" }],
+  }));
+  await flushAsyncTurns(10);
+
+  h.userClick(act(h, "watch-window"));
+  const dlg = byId(h, "sheet-watch-dialog");
+  assert.equal(dlg.open, true);
+  assert.equal(byId(h, "sheet-watch-list").children.length, 1, "hydrated watchList from file");
+  assert.deepEqual(h.host.__EASYOFFICE_SHEET_WATCH_INSTANCE__.saveField(), { watchList: [{ sheet: "Sheet1", ref: "A1" }] });
+
+  // Toggle right docking
+  h.userClick(byId(h, "btn-sheet-watch-dock"));
+  assert.equal(dlg.classList.contains("sheet-watch-docked"), true);
+
+  // Foreground modal present -> Escape does NOT close watch window; without modal -> Escape closes watch window
+  h.userClick(byId(h, "btn-sheet-watch-add"));
+  assert.equal(byId(h, "sheet-watch-add-dialog").open, true);
+  h.sandbox.dispatchWindowKeydown({ key: "Escape" });
+  assert.equal(dlg.open, true, "foreground modal prevents watch window Escape close");
+  byId(h, "sheet-watch-add-dialog").close();
+
+  // Ctrl+Z & native menu unblocked while docked watch window is open
+  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("edit:undo"), true);
+  h.sandbox.dispatchWindowKeydown({ key: "Escape" });
+  assert.equal(dlg.open, false, "Escape closes non-modal docked watch window");
+});
+
+test("PD-489 Solver UI exposes Evolutionary method and AllDifferent relation + Slide Compare object partial merge", async () => {
+  const h = await createWorkspaceHarness();
+  switchModule(h.document, "SHEET");
+  await flushAsyncTurns(4);
+  h.userClick(act(h, "solver"));
+  const methodOpts = [...byId(h, "sheet-solver-method").querySelectorAll("option")];
+  const relOpts = [...byId(h, "sheet-solver-c-rel").querySelectorAll("option")];
+  assert.ok(methodOpts.some((o) => o.value === "evolutionary" && o.textContent.includes("진화")));
+  assert.ok(relOpts.some((o) => o.value === "dif" && o.textContent.includes("차이값")));
+  byId(h, "sheet-solver-dialog").close();
+
+  // Slide Compare object-level partial merge
+  switchModule(h.document, "SLIDE");
+  await flushAsyncTurns(4);
+  await pickFile(h.document, makeFixtureFile("cur.pptx", {
+    slides: [
+      {
+        title: "1장",
+        elements: [
+          { id: "sh1", kind: "shape", x: 10, y: 10, w: 100, h: 50, text: "유지" },
+          { id: "sh2", kind: "textbox", x: 10, y: 100, w: 100, h: 50, text: "이전" },
+        ],
+      },
+    ],
+  }));
+  await flushAsyncTurns(6);
+  const sc = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const tgtSlide = {
+    title: "1장",
+    elements: [
+      { id: "sh1", kind: "shape", x: 10, y: 10, w: 100, h: 50, text: "유지" },
+      { id: "sh2", kind: "textbox", x: 10, y: 100, w: 100, h: 50, text: "새내용" },
+      { id: "sh3", kind: "shape", x: 200, y: 10, w: 80, h: 80, text: "추가개체" },
+    ],
+  };
+  const cmpBytes = new TextEncoder().encode("EOFIXTURE:" + JSON.stringify({ slides: [tgtSlide] }));
+  h.host.__EASYOFFICE_SLIDE_RUN_ACT__("slide-compare");
+  const cmp = h.host.__EASYOFFICE_SLIDE_COMPARE__;
+  const diff = await cmp.compareBytes("other.pptx", cmpBytes);
+  assert.equal(diff.entries[0].kind, "modified");
+  assert.ok(diff.entries[0].objectDiffs.length >= 2);
+  // Deselect sh2 modification, keep only sh3 addition checked, then merge in 1 undo step
+  const cbs = [...h.document.querySelectorAll('#slide-compare-list input[data-slide-obj-key]')];
+  assert.ok(cbs.length >= 2);
+  const modCb = cbs.find((c) => c.dataset.slideObjKey.includes("sh2") || c.parentElement.textContent.includes("이전"));
+  assert.ok(modCb);
+  modCb.checked = false;
+  modCb.dispatchEvent({ type: "change", bubbles: true });
+  byId(h, "btn-slide-compare-merge").click();
+  await flushAsyncTurns(4);
+  const mergedEls = sc.currentSlide().elements;
+  assert.equal(mergedEls.find((e) => e.id === "sh2").text, "이전", "unchecked object change was not merged");
+  assert.ok(mergedEls.find((e) => e.id === "sh3" || e.text === "추가개체"), "checked addition was merged");
+  h.document.querySelector('[data-studio-menu-cmd="studio-undo"]').click();
+  await flushAsyncTurns(4);
+  assert.equal(sc.currentSlide().elements.length, 2, "object partial merge reverts in 1 undo step");
+
+  // Object matching without id: index + kind fallback merges only selected objects
+  const fallbackDiff = cmp.diffDecks(
+    [{ title: "T", elements: [{ kind: "shape", text: "A" }, { kind: "textbox", text: "B" }] }],
+    [{ title: "T", elements: [{ kind: "shape", text: "A2" }, { kind: "textbox", text: "B2" }] }],
+  );
+  assert.equal(fallbackDiff.entries[0].objectDiffs.length, 2);
+  const partialOnlyB = cmp.mergeSelectedEntries(
+    [{ title: "T", elements: [{ kind: "shape", text: "A" }, { kind: "textbox", text: "B" }] }],
+    fallbackDiff.entries,
+    new Set([0]),
+    new Map([[0, new Set([fallbackDiff.entries[0].objectDiffs[1].key])]]),
+  );
+  assert.equal(partialOnlyB[0].elements[0].text, "A", "unselected fallback-matched shape kept");
+  assert.equal(partialOnlyB[0].elements[1].text, "B2", "selected fallback-matched textbox merged");
+
+  // Malicious / invalid .thmx rejected fail-closed in UI helper without mutating theme
+  await assert.rejects(() => h.host.__EASYOFFICE_DOC_DESIGN__.importThmxBytes(new Uint8Array([1, 2, 3])));
+});

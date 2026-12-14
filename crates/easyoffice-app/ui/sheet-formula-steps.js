@@ -198,6 +198,18 @@
   const isSettled = (n) => n.done !== undefined || n.k === "lit" || n.k === "atom" || n.k === "empty";
 
   // The text of the tree with every calculated part as its value; `mark` is wrapped in MARK_OPEN and MARK_CLOSE.
+  function showEval(n) {
+    if (n.evalDone !== undefined) return n.evalDone;
+    if (n.done !== undefined) return n.done;
+    if (n.k === "lit" || n.k === "atom" || n.k === "ref") return n.s;
+    if (n.k === "empty") return "";
+    if (n.k === "un") return n.op + showEval(n.a);
+    if (n.k === "post") return showEval(n.a) + "%";
+    if (n.k === "paren") return "(" + showEval(n.a) + ")";
+    if (n.k === "bin") return showEval(n.a) + n.op + showEval(n.b);
+    return n.name + "(" + n.args.map((a) => showEval(a)).join(",") + ")";
+  }
+
   function show(n, mark) {
     let s;
     if (n.done !== undefined) s = n.done;
@@ -209,6 +221,51 @@
     else if (n.k === "bin") s = show(n.a, mark) + n.op + show(n.b, mark);
     else s = n.name + "(" + n.args.map((a) => show(a, mark)).join(",") + ")";
     return n === mark ? MARK_OPEN + s + MARK_CLOSE : s;
+  }
+
+  function buildViewTree(n, mark, prev) {
+    let children;
+    if (n.done !== undefined) children = [{ t: "text", v: n.done }];
+    else if (n.k === "lit" || n.k === "atom" || n.k === "ref") children = [{ t: "text", v: n.s }];
+    else if (n.k === "empty") children = [{ t: "text", v: "" }];
+    else if (n.k === "un") children = [{ t: "text", v: n.op }, ...buildViewTree(n.a, mark, prev)];
+    else if (n.k === "post") children = [...buildViewTree(n.a, mark, prev), { t: "text", v: "%" }];
+    else if (n.k === "paren") children = [{ t: "text", v: "(" }, ...buildViewTree(n.a, mark, prev), { t: "text", v: ")" }];
+    else if (n.k === "bin") children = [...buildViewTree(n.a, mark, prev), { t: "text", v: n.op }, ...buildViewTree(n.b, mark, prev)];
+    else {
+      children = [{ t: "text", v: n.name + "(" }];
+      n.args.forEach((arg, idx) => {
+        if (idx > 0) children.push({ t: "text", v: "," });
+        children.push(...buildViewTree(arg, mark, prev));
+      });
+      children.push({ t: "text", v: ")" });
+    }
+    let out = children;
+    if (n === prev) out = [{ t: "em", c: out }];
+    if (n === mark) out = [{ t: "u", c: out }];
+    return out;
+  }
+
+  const MAX_ARRAY_PREVIEW = 8;
+  function formatArraySummary(rows, cols, values, keepAll = false) {
+    const rCount = Math.max(1, Math.trunc(Number(rows) || 1));
+    const cCount = Math.max(1, Math.trunc(Number(cols) || 1));
+    const vals = Array.isArray(values) ? values : [];
+    const total = Math.max(rCount * cCount, vals.length);
+    const limit = keepAll ? total : MAX_ARRAY_PREVIEW;
+    const rowParts = [];
+    let count = 0;
+    for (let r = 0; r < rCount && count < limit; r += 1) {
+      const colParts = [];
+      for (let c = 0; c < cCount && count < limit; c += 1) {
+        colParts.push(literalOf(vals[r * cCount + c] ?? ""));
+        count += 1;
+      }
+      if (colParts.length > 0) rowParts.push(colParts.join(","));
+    }
+    let inner = rowParts.join(";");
+    if (!keepAll && total > MAX_ARRAY_PREVIEW) inner += ",…";
+    return "{" + inner + "}";
   }
 
   // The first part, deepest and leftmost, that is not a value yet and whose own parts all are; null when the tree is a value.
@@ -248,7 +305,7 @@
     function open(frameSheet, frameRef, text, into) {
       const parsed = parse(text);
       if (parsed.error) return { error: parsed.error };
-      frames.push({ sheet: frameSheet, ref: frameRef, root: parsed.root, into });
+      frames.push({ sheet: frameSheet, ref: frameRef, root: parsed.root, into, lastDone: null });
       return {};
     }
 
@@ -269,17 +326,25 @@
       steps += 1;
       if (part.k === "paren" && isSettled(part.a)) {
         part.done = part.a.k === "lit" || part.a.done !== undefined ? show(part.a) : show(part);
+        if (part.a.evalDone !== undefined) part.evalDone = part.a.evalDone;
+        top().lastDone = part;
         return { ok: true };
       }
       let raw = null;
       try {
-        raw = await evaluate(show(part), top().sheet);
+        raw = await evaluate(showEval(part), top().sheet);
       } catch {
         raw = null;
       }
       if (raw === null || raw === undefined) return { failed: true };
-      // A blank cell stays a reference: the call that reads it knows what a blank is.
-      part.done = part.k === "ref" && raw === "" ? part.s : literalOf(raw);
+      if (raw && typeof raw === "object" && raw.kind === "array") {
+        part.done = formatArraySummary(raw.rows, raw.cols, raw.values, false);
+        part.evalDone = formatArraySummary(raw.rows, raw.cols, raw.values, true);
+      } else {
+        // A blank cell stays a reference: the call that reads it knows what a blank is.
+        part.done = part.k === "ref" && raw === "" ? part.s : literalOf(raw);
+      }
+      top().lastDone = part;
       return { ok: true };
     }
 
@@ -295,6 +360,7 @@
         before: from < 0 ? plain(marked) : marked.slice(0, from),
         mark: from < 0 ? "" : marked.slice(from + 1, to),
         after: from < 0 ? "" : plain(marked.slice(to + 1)),
+        tree: buildViewTree(f.root, part, f.lastDone),
         finished: part === null,
         nested: frames.length > 1,
         canStepIn: stepTarget() !== null,
@@ -326,6 +392,9 @@
       }
       const frame = frames.pop();
       frame.into.done = show(frame.root);
+      const fullEval = showEval(frame.root);
+      if (fullEval !== frame.into.done) frame.into.evalDone = fullEval;
+      top().lastDone = frame.into;
       return { ok: true };
     }
 
@@ -333,7 +402,7 @@
   }
 
   host.__EASYOFFICE_SHEET_FORMULA_STEPS__ = {
-    MAX_FORMULA_CHARS, MAX_TOKENS, MAX_NODES, MAX_DEPTH, MAX_STEPS, MAX_FRAMES, MARK_OPEN, MARK_CLOSE,
-    parse, show, next, literalOf, createEvaluation,
+    MAX_FORMULA_CHARS, MAX_TOKENS, MAX_NODES, MAX_DEPTH, MAX_STEPS, MAX_FRAMES, MAX_ARRAY_PREVIEW, MARK_OPEN, MARK_CLOSE,
+    parse, show, next, literalOf, formatArraySummary, createEvaluation,
   };
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

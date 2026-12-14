@@ -30,12 +30,34 @@
     const mapOf = (key) => (key === getActiveSheetName() ? snapshotDomSheetCells() : sheetDataStore[key] || {});
     const formulaOf = (map, ref) => String(map[ref]?.formula ?? "").replace(/^=/, "");
 
+    const pickScratchRef = (map) => {
+      for (let row = 1000000; row <= 1000256; row += 1) {
+        const candidate = "XEU" + row;
+        if (!map[candidate]) return candidate;
+      }
+      return "XEU1000000";
+    };
+
     async function evaluate(text, sheet) {
       const key = sheetKey(sheet);
       if (!key) return null;
-      const copy = { ...mapOf(key), [SCRATCH]: { value: "", formula: "=" + text } };
-      const live = await sheetStoreHelpers.evaluateLiveFormulaTargets({ ...sheetDataStore, [key]: copy }, key);
-      const at = live ? live.formulaTargets.findIndex((target) => target.sheet === key && target.cell === SCRATCH) : -1;
+      const baseMap = mapOf(key);
+      const scratchRef = pickScratchRef(baseMap);
+      const copy = { ...baseMap, [scratchRef]: { value: "", formula: "=" + text } };
+      const nextStore = { ...sheetDataStore, [key]: copy };
+      if (sheetStoreHelpers.evaluateStatelessRaw) {
+        const res = await sheetStoreHelpers.evaluateStatelessRaw(nextStore, key, [{ sheet: key, cell: scratchRef }]);
+        if (!res) return null;
+        const spills = Array.isArray(res.rpcRes?.spills) ? res.rpcRes.spills : [];
+        const arr = spills.find((s) => s.sheet === key && s.cell === scratchRef && !s.blocked && (s.rows > 1 || s.cols > 1));
+        if (arr && Array.isArray(arr.values)) {
+          return { kind: "array", rows: arr.rows, cols: arr.cols, values: arr.values };
+        }
+        const val = res.values?.[0];
+        return val === undefined || val === null ? null : String(val);
+      }
+      const live = await sheetStoreHelpers.evaluateLiveFormulaTargets(nextStore, key);
+      const at = live ? live.formulaTargets.findIndex((target) => target.sheet === key && target.cell === scratchRef) : -1;
       if (at < 0) return null;
       const raw = sheetStoreHelpers.extractEvaluatedTargetValue(live.rpcRes, live.targetValues, live.batchValues, live.formulaTargets[at], at, live.formulaTargets.length);
       return raw === undefined || raw === null ? null : String(raw);
@@ -46,14 +68,27 @@
       return key ? formulaOf(mapOf(key), ref) : "";
     };
 
+    function renderTreeNodes(nodes) {
+      return nodes.map((nd) => {
+        if (nd.t === "text") return document.createTextNode(nd.v);
+        const el = document.createElement(nd.t === "u" ? "u" : "em");
+        el.replaceChildren(...renderTreeNodes(nd.c || []));
+        return el;
+      });
+    }
+
     function render() {
       if (!evaluation) return;
       const view = evaluation.view();
       $("sheet-evalformula-ref").textContent = view.reference;
       const box = $("sheet-evalformula-box");
-      const underlined = document.createElement("u");
-      underlined.textContent = view.mark;
-      box.replaceChildren(document.createTextNode(view.before), underlined, document.createTextNode(view.after));
+      if (Array.isArray(view.tree)) {
+        box.replaceChildren(...renderTreeNodes(view.tree));
+      } else {
+        const underlined = document.createElement("u");
+        underlined.textContent = view.mark;
+        box.replaceChildren(document.createTextNode(view.before), underlined, document.createTextNode(view.after));
+      }
       $("btn-sheet-evalformula-step").textContent = view.finished ? "다시 시작" : "계산";
       $("btn-sheet-evalformula-in").disabled = busy || !view.canStepIn;
       $("btn-sheet-evalformula-out").disabled = busy || !view.nested;

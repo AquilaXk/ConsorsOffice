@@ -139,12 +139,62 @@
       kit.openDialog("sheet-watch-add-dialog");
     }
 
+    function setDocked(docked) {
+      const dlg = $("sheet-watch-dialog");
+      const btn = $("btn-sheet-watch-dock");
+      if (dlg) dlg.classList.toggle("sheet-watch-docked", Boolean(docked));
+      if (btn) {
+        btn.setAttribute("aria-pressed", docked ? "true" : "false");
+        btn.textContent = docked ? "도킹 해제" : "도킹";
+      }
+    }
+
+    function hasForegroundModal() {
+      return Array.from(document.querySelectorAll("dialog") || []).some(
+        (d) => d.open && d.id !== "sheet-watch-dialog" && d.id !== "slide-select-dialog" && d.id !== "slide-comments-dialog",
+      );
+    }
+
+    function hydrate(rawList) {
+      items = [];
+      picked = new Set();
+      shown = "";
+      if (Array.isArray(rawList)) {
+        const known = new Set();
+        for (const raw of rawList) {
+          if (items.length >= MAX_WATCHES) break;
+          if (!raw || typeof raw !== "object") continue;
+          const sheet = sheetKey(String(raw.sheet ?? ""));
+          const refText = String(raw.ref ?? "").replaceAll("$", "").trim().toUpperCase();
+          const at = refText ? grid.parseRef(refText) : null;
+          if (!sheet || !at) continue;
+          const canon = grid.refOf(at.row, at.col);
+          const k = keyOf(sheet, canon);
+          if (known.has(k)) continue;
+          known.add(k);
+          items.push({ sheet, ref: canon, row: at.row, col: at.col });
+        }
+      }
+      if ($("sheet-watch-dialog")?.open) render(true);
+    }
+
+    function saveField() {
+      if (items.length === 0) return {};
+      return {
+        watchList: items.slice(0, MAX_WATCHES).map((item) => ({ sheet: item.sheet, ref: item.ref })),
+      };
+    }
+
     function bind() {
       $("btn-sheet-watch-add")?.addEventListener("click", openAdd);
       $("btn-sheet-watch-add-ok")?.addEventListener("click", () => {
         if (add(kit.val("sheet-watch-add-ref"))) kit.closeDialog("sheet-watch-add-dialog");
       });
       $("btn-sheet-watch-delete")?.addEventListener("click", remove);
+      $("btn-sheet-watch-dock")?.addEventListener("click", () => {
+        const dlg = $("sheet-watch-dialog");
+        setDocked(!dlg?.classList?.contains?.("sheet-watch-docked"));
+      });
       $("sheet-watch-list")?.addEventListener("click", pick);
       $("sheet-watch-list")?.addEventListener("dblclick", (ev) => {
         const index = pick(ev);
@@ -154,11 +204,22 @@
         host.clearTimeout(timer);
         timer = null;
       });
+      host.addEventListener?.("keydown", (ev) => {
+        const dlg = $("sheet-watch-dialog");
+        if (ev.key === "Escape" && dlg?.open && !hasForegroundModal()) {
+          ev.preventDefault?.();
+          kit.closeDialog("sheet-watch-dialog");
+        }
+      });
       return true;
     }
 
     // One refresh after another while the window is open (a timer that fires again only after the refresh is done).
     function tick() {
+      if (!$("sheet-watch-dialog")?.open) {
+        timer = null;
+        return;
+      }
       render(false);
       timer = host.setTimeout(tick, REFRESH_MS);
     }
@@ -175,7 +236,9 @@
       return true;
     }
 
-    return { open, actions: { "watch-window": () => Promise.resolve(open()) } };
+    const instanceApi = { open, hydrate, saveField, setDocked, actions: { "watch-window": () => Promise.resolve(open()) } };
+    host.__EASYOFFICE_SHEET_WATCH_INSTANCE__ = instanceApi;
+    return instanceApi;
   }
 
   host.__EASYOFFICE_SHEET_WATCH__ = { MAX_WATCHES, REFRESH_MS, MESSAGES, expand };

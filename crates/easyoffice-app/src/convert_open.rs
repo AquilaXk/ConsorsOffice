@@ -35,7 +35,6 @@ use crate::convert_structured::{
 use crate::convert_structured_doc::parse_pdf_options;
 use crate::line_spacing_json::write_line_spacing_json;
 use crate::page_setup_json::write_page_setup;
-use crate::sheet_cell_styles_json::write_cell_styles;
 use crate::sheet_look_json::write_look;
 use crate::sheet_rules_json::rules_json;
 use crate::EasyOfficeIpcRouter;
@@ -673,36 +672,7 @@ fn decode_response_with_deck(
                 write_sheet(out, name, cells, sheet_styling, max_rows, max_cols);
             });
             out.push(']');
-            let names = styling
-                .first()
-                .map_or(&[][..], |(_, st)| &st.defined_names[..]);
-            if !names.is_empty() {
-                out.push_str(",\"names\":");
-                out.push_str(&crate::sheet_names_json::names_json(names));
-            }
-            if let Some(book) = styling
-                .first()
-                .and_then(|(_, st)| st.workbook_protect.as_ref())
-            {
-                out.push_str(",\"workbookProtect\":");
-                out.push_str(&crate::sheet_protect_json::workbook_protect_json(book));
-            }
-            if let Some(theme) = styling
-                .first()
-                .and_then(|(_, st)| st.workbook_theme.as_ref())
-            {
-                out.push_str(",\"workbookTheme\":");
-                crate::sheet_table_json::write_workbook_theme(&mut out, theme);
-            }
-            if styling.first().is_some_and(|(_, st)| st.date1904) {
-                out.push_str(",\"date1904\":true");
-            }
-            write_cell_styles(&mut out, styling.first().map(|(_, st)| st), push_json_str);
-            if let Some((_, first)) = styling.first() {
-                crate::sheet_default_font_json::write_default_font(&mut out, first);
-                crate::sheet_calc_options_json::write_calc_options(&mut out, first);
-                convert_structured_word::write_properties_json(&mut out, &first.properties, true);
-            }
+            crate::sheet_meta_json::write_workbook_meta_tail(&mut out, styling);
             out.push('}');
             return Ok(out);
         }

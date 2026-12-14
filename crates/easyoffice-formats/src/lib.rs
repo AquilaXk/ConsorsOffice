@@ -161,6 +161,7 @@ pub mod strict_json_borrow;
 mod svg_guard;
 mod text_decode;
 pub mod text_pdf_codecs;
+pub mod thmx_read;
 pub mod utf16_swar;
 mod xls_boundsheet;
 mod xls_builtin_styles;
@@ -280,6 +281,9 @@ pub use strict_json::StrictJsonValue;
 pub use strict_json_borrow::*;
 pub use svg_guard::checked_svg_text;
 pub use text_pdf_codecs::*;
+pub use thmx_read::{
+    read_thmx_theme, ParsedTheme, MAX_THMX_BYTES, MAX_THMX_ENTRIES, MAX_THMX_XML_BYTES,
+};
 pub use utf16_swar::{
     decode_utf16le_swar, decode_utf16le_vec_baseline, encode_utf16le_scalar_baseline,
     encode_utf16le_swar, encode_utf16le_swar_into, expand_ascii4_to_utf16le_u64, SectorBitset,

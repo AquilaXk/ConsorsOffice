@@ -146,6 +146,8 @@ pub(crate) mod xlsx_pivots;
 pub(crate) mod xlsx_protect;
 #[path = "xlsx_sheet.rs"]
 pub(crate) mod xlsx_sheet;
+#[path = "xlsx_sheet_meta.rs"]
+pub(crate) mod xlsx_sheet_meta;
 #[path = "xlsx_sheet_writer.rs"]
 pub(crate) mod xlsx_sheet_writer;
 #[path = "xlsx_single_operator.rs"]
@@ -228,6 +230,10 @@ pub use xlsx_layout::{intersect_runs, normalize_runs, run_total, MAX_HIDDEN_ROWS
 pub use xlsx_phonetic::{
     CellPhonetic, PhoneticAlign, PhoneticKind, PhoneticRun, MAX_PHONETIC_RUNS_PER_CELL,
     MAX_PHONETIC_TEXT_BYTES,
+};
+pub use xlsx_sheet_meta::{
+    SheetIgnoredError, WorkbookWatchItem, MAX_IGNORED_ERRORS_PER_SHEET,
+    MAX_IGNORED_ERRORS_WORKBOOK, MAX_WATCH_ITEMS,
 };
 pub use xlsx_slicers::{
     TableSlicer, MAX_SLICERS_PER_TABLE, MAX_SLICERS_TOTAL, MAX_SLICER_DIM_PX, MAX_SLICER_POS_PX,
@@ -374,6 +380,10 @@ pub struct SheetStyling {
     pub sparklines: SheetSparklines,
     /// Scenarios of the scenario manager and the data tables of the sheet (PD-464).
     pub what_if: SheetWhatIf,
+    /// Per-sheet ignored error cells (`<ignoredErrors>` ECMA-376 §18.3.1.50, PD-489).
+    pub ignored_errors: Vec<SheetIgnoredError>,
+    /// Workbook watch window target list, carried by the first sheet (`PD-489`).
+    pub watch_list: Vec<WorkbookWatchItem>,
 }
 
 /// Sorted, disjoint, zero-based inclusive runs of rows.
@@ -446,6 +456,8 @@ impl SheetStyling {
             && self.phonetics.is_empty()
             && self.sparklines.is_empty()
             && self.what_if.is_empty()
+            && self.ignored_errors.is_empty()
+            && self.watch_list.is_empty()
     }
 
     /// Whether the frozen pane, the tab colour, the groups and the page setup are within the bounds of a sheet that

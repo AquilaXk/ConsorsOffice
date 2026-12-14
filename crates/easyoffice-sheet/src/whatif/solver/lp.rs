@@ -112,11 +112,39 @@ fn run(model: &mut Model<'_>, problem: &SolverProblem) -> Result<SolveOutcome, W
     if infeasible {
         return Ok(finish(model, SolveStatus::Infeasible, model.start.clone()));
     }
+    for group in &model.all_different {
+        let m = group.len();
+        if m == 0 {
+            continue;
+        }
+        if m > 2 && group.iter().any(|&vi| model.binary[vi]) {
+            return Ok(finish(model, SolveStatus::Infeasible, model.start.clone()));
+        }
+        let mut p_vars = Vec::with_capacity(m * m);
+        for _ in 0..(m * m) {
+            p_vars.push(lp.add_binary_var(0.0));
+        }
+        for (a, &vi) in group.iter().enumerate() {
+            let row_terms: Vec<(usize, f64)> = (0..m).map(|k| (p_vars[a * m + k], 1.0)).collect();
+            lp.add_constraint(row_terms, CmpOp::Eq, 1.0);
+            let mut link_terms = Vec::with_capacity(m + 1);
+            link_terms.push((vars[vi], 1.0));
+            for k in 0..m {
+                link_terms.push((p_vars[a * m + k], -((k + 1) as f64)));
+            }
+            lp.add_constraint(link_terms, CmpOp::Eq, 0.0);
+        }
+        for k in 0..m {
+            let col_terms: Vec<(usize, f64)> = (0..m).map(|a| (p_vars[a * m + k], 1.0)).collect();
+            lp.add_constraint(col_terms, CmpOp::Eq, 1.0);
+        }
+    }
     let (status, values) = match drive(&lp, |_| model.cancelled()) {
         Ok((_, true)) => return Ok(finish(model, SolveStatus::Cancelled, model.start.clone())),
         Ok((LpOutcome::Optimal(raw), false)) => {
             let values = raw
                 .iter()
+                .take(n)
                 .enumerate()
                 .map(|(i, &v)| settle(model, i, v))
                 .collect();
@@ -125,6 +153,7 @@ fn run(model: &mut Model<'_>, problem: &SolverProblem) -> Result<SolveOutcome, W
         Ok((LpOutcome::Interrupted(Some(raw)), false)) => {
             let values = raw
                 .iter()
+                .take(n)
                 .enumerate()
                 .map(|(i, &v)| settle(model, i, v))
                 .collect();
@@ -143,7 +172,14 @@ fn run(model: &mut Model<'_>, problem: &SolverProblem) -> Result<SolveOutcome, W
         let out = model.at(&outcome.values)?;
         outcome.objective = Some(out[0]).filter(|v| v.is_finite());
         outcome.points = model.points;
-        if status == SolveStatus::Optimal && !model.feasible(&out, tol) {
+        if status == SolveStatus::Optimal
+            && !model.feasible_all(
+                &outcome.values,
+                &out,
+                problem.options.integer_tolerance,
+                tol,
+            )
+        {
             outcome.status = SolveStatus::Infeasible;
         } else if problem.include_report {
             let init_out: Vec<f64> = (0..lin.constant.len())

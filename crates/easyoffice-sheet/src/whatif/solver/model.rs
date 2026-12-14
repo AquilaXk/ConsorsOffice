@@ -1,7 +1,8 @@
 //! 해 찾기 문제를 계산 함수로 바꾼다: 변수 값 벡터 -> 목표 셀·제한 조건 양변의 숫자.
 
 use super::{
-    Constraint, Relation, Rhs, SolverProblem, MAX_CONSTRAINT_ENTRIES, MAX_ROWS, MAX_VARIABLES,
+    Constraint, Relation, Rhs, SolverProblem, MAX_ALL_DIFFERENT_VARS, MAX_CONSTRAINT_ENTRIES,
+    MAX_ROWS, MAX_VARIABLES,
 };
 use crate::whatif::{CellAddr, Probe, WhatIfError};
 use crate::WorkbookEngine;
@@ -31,6 +32,7 @@ pub(super) struct Model<'a> {
     pub rows: Vec<Row>,
     pub integer: Vec<bool>,
     pub binary: Vec<bool>,
+    pub all_different: Vec<Vec<usize>>,
     /// 지금 시트에 있는 변수 값(숫자가 아니면 0).
     pub start: Vec<f64>,
     pub points: u64,
@@ -100,6 +102,7 @@ impl<'a> Model<'a> {
             rows: Vec::new(),
             integer: vec![false; n],
             binary: vec![false; n],
+            all_different: Vec::new(),
             start,
             points: 0,
         };
@@ -136,7 +139,37 @@ impl<'a> Model<'a> {
         if constraint.lhs.is_empty() {
             return Err(invalid("제한 조건의 셀이 비었습니다."));
         }
-        if matches!(constraint.relation, Relation::Int | Relation::Bin) {
+        if matches!(
+            constraint.relation,
+            Relation::Int | Relation::Bin | Relation::AllDifferent
+        ) {
+            if !matches!(constraint.rhs, Rhs::None) {
+                return Err(invalid(
+                    "정수·이진·차이값 조건에는 오른쪽 값을 둘 수 없습니다.",
+                ));
+            }
+            if constraint.relation == Relation::AllDifferent {
+                if constraint.lhs.len() > MAX_ALL_DIFFERENT_VARS {
+                    return Err(limit(format!(
+                        "차이값 조건은 {MAX_ALL_DIFFERENT_VARS}개 변수까지입니다."
+                    )));
+                }
+                let mut group = Vec::with_capacity(constraint.lhs.len());
+                let mut seen = vec![false; self.vars.len()];
+                for cell in &constraint.lhs {
+                    let &i = var_index
+                        .get(&key(cell))
+                        .ok_or_else(|| invalid("차이값 조건은 변수 셀에만 걸 수 있습니다."))?;
+                    if seen[i] {
+                        return Err(invalid("차이값 조건의 변수 셀이 겹칩니다."));
+                    }
+                    seen[i] = true;
+                    self.integer[i] = true;
+                    group.push(i);
+                }
+                self.all_different.push(group);
+                return Ok(());
+            }
             for cell in &constraint.lhs {
                 let &i = var_index
                     .get(&key(cell))
@@ -222,5 +255,53 @@ impl<'a> Model<'a> {
                 _ => (l - r).abs() <= slack,
             }
         })
+    }
+
+    /// 행 제한 조건과 함께 정수·이진·`AllDifferent`(`1..=m` 서로 다른 정수) 조건까지 검사한다.
+    pub(super) fn feasible_all(&self, x: &[f64], out: &[f64], int_tol: f64, feas_tol: f64) -> bool {
+        if !self.feasible(out, feas_tol) {
+            return false;
+        }
+        let itol = int_tol.max(1e-6);
+        for (i, &val) in x.iter().enumerate() {
+            if !val.is_finite() {
+                return false;
+            }
+            if self.binary[i] {
+                if (val - 0.0).abs() > itol && (val - 1.0).abs() > itol {
+                    return false;
+                }
+            } else if self.integer[i] && (val - val.round()).abs() > itol {
+                return false;
+            }
+        }
+        for group in &self.all_different {
+            let m = group.len();
+            if m == 0 || m > MAX_ALL_DIFFERENT_VARS {
+                return false;
+            }
+            let expected = if m == 32 { u32::MAX } else { (1u32 << m) - 1 };
+            let mut seen: u32 = 0;
+            for &idx in group {
+                let v = x[idx];
+                let r = v.round();
+                if (v - r).abs() > itol {
+                    return false;
+                }
+                let k = r as i64;
+                if !(1..=m as i64).contains(&k) {
+                    return false;
+                }
+                let bit = 1u32 << ((k as u32) - 1);
+                if (seen & bit) != 0 {
+                    return false;
+                }
+                seen |= bit;
+            }
+            if seen != expected {
+                return false;
+            }
+        }
+        true
     }
 }

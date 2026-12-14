@@ -868,7 +868,7 @@ impl OdfCodec {
         named_styles: Vec<crate::sheet_styling::sheet_cell_styles::NamedCellStyle>,
         stylings: &mut [(String, SheetStyling)],
     ) -> Result<(), EasyOfficeError> {
-        Self::apply_views(stylings, settings);
+        Self::apply_views(stylings, settings)?;
         crate::sheet_styling::ods_page::read_pages(content_xml, styles, stylings);
         crate::sheet_styling::ods_names::read_names(content_xml, stylings);
         crate::sheet_styling::ods_sparklines::read_sparklines(content_xml, stylings);

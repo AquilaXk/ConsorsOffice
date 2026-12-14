@@ -346,4 +346,9 @@ pub(super) const WEBUI_ASSET_MARKERS: &[(&str, &str)] = &[
         "__EASYOFFICE_CREATE_DOC_PASTE_DOM__",
     ),
     (include_str!("../ui/doc-paste.js"), "CREATE_DOC_PASTE"),
+    (
+        include_str!("../ui/slide-compare-merge.js"),
+        "__EASYOFFICE_SLIDE_COMPARE_MERGE__",
+    ),
+    (include_str!("../ui/index.html"), "./slide-compare-merge.js"),
 ];

@@ -34,13 +34,13 @@
   let version = 0;
 
   function blank() {
-    return { merges: [], hiddenRows: [], hiddenCols: [], rowHeights: new Map(), defaultRowHeight: null, defaultColWidth: null, defaultColPx: null, filter: null, freeze: null, tabColor: null, hidden: false, veryHidden: false, outline: null, page: null, protect: null, unlockedRows: [], unlockedCols: [], tables: [], charts: [], pivots: [], images: [], shapes: [], objectArrange: null, notes: [], sparklines: null, whatIf: null, background: null, noteMap: null, index: null, rows: null };
+    return { merges: [], hiddenRows: [], hiddenCols: [], rowHeights: new Map(), defaultRowHeight: null, defaultColWidth: null, defaultColPx: null, filter: null, freeze: null, tabColor: null, hidden: false, veryHidden: false, outline: null, page: null, protect: null, unlockedRows: [], unlockedCols: [], tables: [], charts: [], pivots: [], images: [], shapes: [], objectArrange: null, notes: [], sparklines: null, whatIf: null, background: null, ignoredErrors: [], noteMap: null, index: null, rows: null };
   }
 
   const entry = (name) => bySheet[name] || (bySheet[name] = blank());
 
   function isEmpty(l) {
-    return !l || (!l.merges.length && !l.hiddenRows.length && !l.hiddenCols.length && !l.rowHeights.size && l.defaultRowHeight === null && !l.defaultColWidth && !l.filter && !l.freeze && !l.tabColor && !l.hidden && !l.veryHidden && !l.outline && !l.page && !l.protect && !l.unlockedRows.length && !l.unlockedCols.length && !l.tables.length && !l.charts.length && !l.pivots.length && !l.images.length && !l.shapes.length && !l.objectArrange && !l.notes.length && !l.sparklines && !l.whatIf && !l.background);
+    return !l || (!l.merges.length && !l.hiddenRows.length && !l.hiddenCols.length && !l.rowHeights.size && l.defaultRowHeight === null && !l.defaultColWidth && !l.filter && !l.freeze && !l.tabColor && !l.hidden && !l.veryHidden && !l.outline && !l.page && !l.protect && !l.unlockedRows.length && !l.unlockedCols.length && !l.tables.length && !l.charts.length && !l.pivots.length && !l.images.length && !l.shapes.length && !l.objectArrange && !l.notes.length && !l.sparklines && !l.whatIf && !l.background && !l.ignoredErrors?.length);
   }
 
   function touch() {
@@ -332,6 +332,7 @@
     if (layout.sparklines) out.sparklines = structuredClone(layout.sparklines);
     if (layout.whatIf) out.whatIf = structuredClone(layout.whatIf);
     if (layout.background) out.background = { ...layout.background };
+    if (layout.ignoredErrors?.length) out.ignoredErrors = structuredClone(layout.ignoredErrors);
     return out;
   }
 
@@ -375,6 +376,30 @@
   const notesFromJson = (rawList) => (objApi() ? objApi().notesFromJson(rawList) : Array.isArray(rawList) ? structuredClone(rawList) : []);
   const backgroundFromJson = (raw) => (objApi() ? objApi().backgroundFromJson(raw) : raw && typeof raw === "object" ? { ...raw } : null);
 
+  const MAX_IGNORED_ERRORS = 4096;
+  function ignoredErrorsFromJson(rawList) {
+    if (!Array.isArray(rawList)) return [];
+    const out = [];
+    for (const raw of rawList) {
+      if (out.length >= MAX_IGNORED_ERRORS) break;
+      if (!raw || typeof raw !== "object") continue;
+      const sqref = String(raw.sqref || raw.ref || "").trim();
+      if (!sqref || sqref.length > 2048) continue;
+      const evalError = raw.evalError === true;
+      const numberStoredAsText = raw.numberStoredAsText === true;
+      const formula = raw.formula === true;
+      const formulaRange = raw.formulaRange === true;
+      if (!evalError && !numberStoredAsText && !formula && !formulaRange) continue;
+      const item = { sqref };
+      if (evalError) item.evalError = true;
+      if (numberStoredAsText) item.numberStoredAsText = true;
+      if (formula) item.formula = true;
+      if (formulaRange) item.formulaRange = true;
+      out.push(item);
+    }
+    return out;
+  }
+
   function fromJson(json) {
     const layout = blank();
     const parse = host.__EASYOFFICE_SHEET_GRID_UTILS__.parseRef;
@@ -416,6 +441,7 @@
     layout.sparklines = Array.isArray(json?.sparklines?.groups) && json.sparklines.groups.length > 0 ? structuredClone(json.sparklines) : null; // PD-406
     layout.whatIf = json?.whatIf?.scenarios?.length || json?.whatIf?.dataTables?.length ? structuredClone(json.whatIf) : null; // PD-464
     layout.background = backgroundFromJson(json?.background); // PD-470
+    layout.ignoredErrors = ignoredErrorsFromJson(json?.ignoredErrors); // PD-489
     return layout;
   }
 
@@ -451,6 +477,7 @@
     const prevSparklines = json && json.sparklines === undefined ? prev?.sparklines : undefined;
     const prevWhatIf = json && json.whatIf === undefined ? prev?.whatIf : undefined;
     const prevBackground = json && json.background === undefined ? prev?.background : undefined;
+    const prevIgnoredErrors = json && json.ignoredErrors === undefined ? prev?.ignoredErrors : undefined;
     // The engine's answer to a row or column edit does not carry the default row height: the sheet keeps its own.
     const prevDefault = json && json.defaultRowHeight === undefined ? prev?.defaultRowHeight : null;
     let hydrated = json;
@@ -477,6 +504,7 @@
     if (prevSparklines && !layout.sparklines) layout.sparklines = structuredClone(prevSparklines);
     if (prevWhatIf && !layout.whatIf) layout.whatIf = structuredClone(prevWhatIf);
     if (prevBackground && !layout.background) layout.background = { ...prevBackground };
+    if (prevIgnoredErrors?.length && layout.ignoredErrors.length === 0) layout.ignoredErrors = structuredClone(prevIgnoredErrors);
     if (isEmpty(layout)) delete bySheet[name];
     else bySheet[name] = layout;
     touch();
@@ -834,6 +862,8 @@
   // The worksheet page background picture (`{ mime, imageId, widthPx, heightPx }`), null for none (PD-470).
   const backgroundOf = (name) => bySheet[name]?.background || null;
   const setBackground = (name, value) => setView(name, "background", value ? backgroundFromJson(value) : null);
+  const ignoredErrorsOf = (name) => bySheet[name]?.ignoredErrors || [];
+  const setIgnoredErrors = (name, value) => setView(name, "ignoredErrors", ignoredErrorsFromJson(value));
 
   // ---- how a row or column edit moves a position (the engine moves the formulas) -----------------
   // `edit` is `{ axis: "row"|"col", op: "insert"|"delete", at, count }`, `at` 1-based.
@@ -864,8 +894,8 @@
     colHidden, hiddenColRuns, freezeOf, setFreeze, tabColorOf, setTabColor, hiddenOf, veryHiddenOf, setHiddenSheet,
     outlineOf, setOutline, rowHeightsOf, setRowHeights, defaultRowHeightOf, setDefaultRowHeight, defaultColPxOf: (name) => bySheet[name]?.defaultColPx || host.__EASYOFFICE_SHEET_DEFAULT_FONT__?.colPx() || DEFAULT_COL_PX, DEFAULT_COL_PX, pageOf, setPage, protectOf, setProtect, unlockedOf, setUnlocked,
     getAll, replaceAll, setSheet, toJson, chartsOf, setCharts, pivotsOf, setPivots, pivotBox, pivotsIn, pivotAt,
-    imagesOf, setImages, shapesOf, setShapes, objectArrangeOf, setObjectArrange, setFloatingObjects, notesOf, setNotes, noteAtRef, sparklinesOf, setSparklines, whatIfOf, setWhatIf, backgroundOf, setBackground, backgroundFromJson, parseImageHeader, normalizeImageAnchor, trimUtf8,
-    MAX_MERGES, MAX_CHARTS_PER_SHEET, MAX_CHART_SERIES, CHART_TYPES, CHART_LEGENDS,
+    imagesOf, setImages, shapesOf, setShapes, objectArrangeOf, setObjectArrange, setFloatingObjects, notesOf, setNotes, noteAtRef, sparklinesOf, setSparklines, whatIfOf, setWhatIf, backgroundOf, setBackground, ignoredErrorsOf, setIgnoredErrors, backgroundFromJson, parseImageHeader, normalizeImageAnchor, trimUtf8,
+    MAX_MERGES, MAX_IGNORED_ERRORS, MAX_CHARTS_PER_SHEET, MAX_CHART_SERIES, CHART_TYPES, CHART_LEGENDS,
     MAX_IMAGES_PER_SHEET, MAX_IMAGES_WORKBOOK, MAX_SINGLE_IMAGE_BYTES, MAX_TOTAL_IMAGE_BYTES,
     MAX_SHAPES_PER_SHEET, MAX_SHAPES_WORKBOOK, MAX_SHAPE_TEXT_BYTES,
     MAX_NOTES_PER_SHEET, MAX_NOTES_WORKBOOK, MAX_NOTE_AUTHOR_BYTES, MAX_NOTE_TEXT_BYTES, EMU_PER_PX,

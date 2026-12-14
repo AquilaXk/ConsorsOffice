@@ -6,8 +6,8 @@
   // 이 화면은 막히지 않는다), 설정은 시트 범위의 정의된 이름 `solver_*`에 저장해 파일과 함께 간다(공식 방식). 이름 짝: `solver_opt`(목표 셀),
   // `solver_typ`(1 최대·2 최소·3 지정값), `solver_val`, `solver_adj`(변수 셀), `solver_num`, `solver_lhsN`·`solver_relN`·`solver_rhsN`
   // (관계 1 <=, 2 =, 3 >=, 4 int, 5 bin), `solver_eng`(1 GRG 비선형, 2 단순 LP), `solver_neg`(1이면 음이 아닌 수).
-  const RELATIONS = [["<=", 1, "<="], ["=", 2, "="], [">=", 3, ">="], ["int", 4, "정수"], ["bin", 5, "이진"]];
-  const METHODS = [["grg", 1, "GRG 비선형"], ["lp", 2, "단순 LP"]];
+  const RELATIONS = [["<=", 1, "<="], ["=", 2, "="], [">=", 3, ">="], ["int", 4, "정수"], ["bin", 5, "이진"], ["dif", 6, "차이값"]];
+  const METHODS = [["grg", 1, "GRG 비선형"], ["lp", 2, "단순 LP"], ["evolutionary", 3, "진화"]];
   const MAX_CONSTRAINTS = 100;
   const MAX_ITERATIONS = 10000;
   const DEFAULT_OPTIONS = { precision: 1e-6, convergence: 1e-4, maxIterations: 100, integerTolerance: 0.01, autoScaling: false };
@@ -116,7 +116,7 @@
     }
 
     // ---- 화면 ----
-    const constraintText = (c) => c.lhs + " " + (RELATIONS.find((r) => r[0] === c.rel)?.[2] ?? c.rel) + (c.rel === "int" || c.rel === "bin" ? "" : " " + c.rhs);
+    const constraintText = (c) => c.lhs + " " + (RELATIONS.find((r) => r[0] === c.rel)?.[2] ?? c.rel) + (c.rel === "int" || c.rel === "bin" || c.rel === "dif" ? "" : " " + c.rhs);
 
     function paintList() {
       const list = $("sheet-solver-list");
@@ -173,7 +173,7 @@
       const lhs = kit.val("sheet-solver-c-lhs").trim();
       const rel = kit.val("sheet-solver-c-rel") || "<=";
       const rhs = kit.val("sheet-solver-c-rhs").trim();
-      const needsRhs = rel !== "int" && rel !== "bin";
+      const needsRhs = rel !== "int" && rel !== "bin" && rel !== "dif";
       if (!lhs || !names.parseAddress(lhs) || (needsRhs && (rhs === "" || (!names.parseAddress(rhs) && !Number.isFinite(Number(rhs)))))) return null;
       return { lhs, rel, rhs: needsRhs ? rhs : "" };
     }
@@ -247,7 +247,7 @@
           objective: model.objective,
           goal: model.goal === "value" ? { value: Number(model.goalValue.replaceAll(",", "")) } : model.goal,
           variables: model.vars.split(",").map((p) => p.trim()),
-          constraints: model.constraints.map((c) => ({ lhs: c.lhs, rel: c.rel, ...(c.rel === "int" || c.rel === "bin" ? {} : { rhs: Number.isFinite(Number(c.rhs)) && c.rhs !== "" ? Number(c.rhs) : c.rhs }) })),
+          constraints: model.constraints.map((c) => ({ lhs: c.lhs, rel: c.rel, ...(c.rel === "int" || c.rel === "bin" || c.rel === "dif" ? {} : { rhs: Number.isFinite(Number(c.rhs)) && c.rhs !== "" ? Number(c.rhs) : c.rhs }) })),
           method: model.method,
           nonNegative: model.nonNegative,
           options: { ...(model.options ?? DEFAULT_OPTIONS) },
@@ -432,6 +432,11 @@
       $("btn-sheet-solver-stop")?.addEventListener("click", () => job && void engine.cancel(job));
       $("btn-sheet-solver-options")?.addEventListener("click", () => openOptions());
       $("btn-sheet-solver-options-ok")?.addEventListener("click", () => applyOptions());
+      $("sheet-solver-c-rel")?.addEventListener("change", () => {
+        const rel = kit.val("sheet-solver-c-rel");
+        const rhsEl = $("sheet-solver-c-rhs");
+        if (rhsEl) rhsEl.disabled = rel === "int" || rel === "bin" || rel === "dif";
+      });
       $("btn-sheet-solver-c-add")?.addEventListener("click", () => editConstraint("add"));
       $("btn-sheet-solver-c-change")?.addEventListener("click", () => editConstraint("change"));
       $("btn-sheet-solver-c-delete")?.addEventListener("click", () => editConstraint("delete"));

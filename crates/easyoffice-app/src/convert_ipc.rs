@@ -171,10 +171,13 @@ impl EasyOfficeIpcRouter {
         let mut open_pw_owned: Option<String> = None;
         let (src_owned, dst_owned, title_owned, body_owned) = if trimmed.starts_with('{') {
             let entries = Self::parse_rpc_json_object(trimmed)?;
+            let action = Self::optional_json_str(&entries, "action")?;
+            if action == Some("parse_thmx") {
+                return crate::convert_thmx::handle_parse_thmx(&entries);
+            }
             if let Some(b64) = Self::optional_json_str(&entries, "sourceBase64")? {
                 return Self::handle_source_file_request(&entries, b64, writers);
             }
-            let action = Self::optional_json_str(&entries, "action")?;
             if crate::readback::is_inspect_action(action) {
                 return crate::readback::inspect_structured_entries(&entries);
             }

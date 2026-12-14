@@ -434,7 +434,7 @@
     "help:update-check",
   ]);
 
-  const NON_MODAL_DOCKED_DIALOGS = new Set(["slide-select-dialog", "slide-comments-dialog"]);
+  const NON_MODAL_DOCKED_DIALOGS = new Set(["slide-select-dialog", "slide-comments-dialog", "sheet-watch-dialog"]);
 
   function allowsNativeMenuContext(id, document, modal, activeModule) {
     if (MODAL_GATED_NATIVE_IDS.has(id) || id.startsWith("format:cf-")) {

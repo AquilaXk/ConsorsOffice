@@ -1,0 +1,542 @@
+//! Per-sheet `<ignoredErrors>` (ECMA-376 §18.3.1.50) and workbook-level watch list
+//! (`watch_list` via XLSX `<extLst>` and ODS `settings.xml`), validated Fail-Closed (`PD-489`).
+
+use std::fmt::Write;
+
+use crate::xml_stream::{attr, local_name as loc, XmlEvent, XmlReader};
+use crate::{EasyOfficeError, SheetStyling, XmlSanitizer};
+
+pub const MAX_IGNORED_ERRORS_PER_SHEET: usize = 4_096;
+pub const MAX_IGNORED_ERRORS_WORKBOOK: usize = 4_096;
+pub const MAX_WATCH_ITEMS: usize = 256;
+const MAX_SQREF_TOKENS: usize = 512;
+const MAX_SHEET_NAME_CHARS: usize = 128;
+const LAST_ROW: u32 = 1_048_575;
+const LAST_COL: u32 = 16_383;
+const WATCH_EXT_URI: &str = "{E0B34890-0001-4B1E-9B01-000000004890}";
+
+/// ECMA-376 §18.3.1.50 `<ignoredError>` record on a worksheet.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SheetIgnoredError {
+    pub sqref: String,
+    pub eval_error: bool,
+    pub number_stored_as_text: bool,
+    pub formula: bool,
+    pub formula_range: bool,
+}
+
+impl SheetIgnoredError {
+    #[inline]
+    pub fn has_any_flag(&self) -> bool {
+        self.eval_error || self.number_stored_as_text || self.formula || self.formula_range
+    }
+}
+
+/// Workbook watch window target cell (`Sheet1!A1`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WorkbookWatchItem {
+    pub sheet: String,
+    pub cell_ref: String,
+}
+
+#[inline]
+fn invalid(msg: impl Into<String>) -> EasyOfficeError {
+    EasyOfficeError::InvalidArgument(msg.into())
+}
+
+#[inline]
+fn budget(msg: impl Into<String>) -> EasyOfficeError {
+    EasyOfficeError::ResourceBudgetExceeded(msg.into())
+}
+
+fn format_col_letters(col0: u32) -> String {
+    let mut buf = [0u8; 4];
+    let mut len = 0usize;
+    let mut n = col0 + 1;
+    while n > 0 && len < buf.len() {
+        n -= 1;
+        buf[len] = b'A' + (n % 26) as u8;
+        len += 1;
+        n /= 26;
+    }
+    let mut out = String::with_capacity(len);
+    for &b in buf[..len].iter().rev() {
+        out.push(b as char);
+    }
+    out
+}
+
+/// Parses a strict single A1 cell coordinate (without sheet prefix) within `max_row`/`max_col` (0-based).
+pub(crate) fn parse_strict_cell_coord(raw: &str, max_row: u32, max_col: u32) -> Option<(u32, u32)> {
+    let clean: String = raw.trim().chars().filter(|&c| c != '$').collect();
+    if clean.is_empty() || clean.len() > 16 || clean.contains(':') || clean.contains('!') {
+        return None;
+    }
+    let split = clean.find(|c: char| c.is_ascii_digit())?;
+    let (letters, digits) = clean.split_at(split);
+    if letters.is_empty() || letters.len() > 3 || !letters.bytes().all(|b| b.is_ascii_alphabetic())
+    {
+        return None;
+    }
+    if digits.is_empty()
+        || digits.len() > 7
+        || digits.starts_with('0')
+        || !digits.bytes().all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    let col = letters.bytes().fold(0u32, |n, b| {
+        n * 26 + u32::from(b.to_ascii_uppercase() - b'A' + 1)
+    }) - 1;
+    let row_1: u32 = digits.parse().ok()?;
+    let row = row_1.checked_sub(1)?;
+    (row <= max_row && col <= max_col).then_some((row, col))
+}
+
+#[inline]
+pub(crate) fn format_cell_coord(row: u32, col: u32) -> String {
+    let mut out = format_col_letters(col);
+    let _ = write!(out, "{}", row + 1);
+    out
+}
+
+/// Validates and normalizes an ECMA-376 `sqref` attribute (space-separated A1 or A1:B2 tokens).
+pub(crate) fn validate_sqref(
+    raw: &str,
+    max_row: u32,
+    max_col: u32,
+) -> Result<String, EasyOfficeError> {
+    let mut normalized = Vec::new();
+    for tok in raw.split_ascii_whitespace() {
+        if normalized.len() >= MAX_SQREF_TOKENS {
+            return Err(budget(
+                "ignoredError sqref 토큰 수가 허용 한도를 초과했습니다.",
+            ));
+        }
+        let canon = if let Some((head, tail)) = tok.split_once(':') {
+            let (r0, c0) = parse_strict_cell_coord(head, max_row, max_col)
+                .ok_or_else(|| invalid(format!("잘못된 ignoredError 셀 참조: {tok}")))?;
+            let (r1, c1) = parse_strict_cell_coord(tail, max_row, max_col)
+                .ok_or_else(|| invalid(format!("잘못된 ignoredError 셀 참조: {tok}")))?;
+            let (rl, cl, rh, ch) = (r0.min(r1), c0.min(c1), r0.max(r1), c0.max(c1));
+            if rl == rh && cl == ch {
+                format_cell_coord(rl, cl)
+            } else {
+                format!(
+                    "{}:{}",
+                    format_cell_coord(rl, cl),
+                    format_cell_coord(rh, ch)
+                )
+            }
+        } else {
+            let (r, c) = parse_strict_cell_coord(tok, max_row, max_col)
+                .ok_or_else(|| invalid(format!("잘못된 ignoredError 셀 참조: {tok}")))?;
+            format_cell_coord(r, c)
+        };
+        normalized.push(canon);
+    }
+    if normalized.is_empty() {
+        return Err(invalid("ignoredError sqref가 비어 있습니다."));
+    }
+    Ok(normalized.join(" "))
+}
+
+pub(crate) fn validate_ignored_errors(
+    items: &[SheetIgnoredError],
+    max_row: u32,
+    max_col: u32,
+) -> Result<(), EasyOfficeError> {
+    if items.len() > MAX_IGNORED_ERRORS_PER_SHEET {
+        return Err(budget(format!(
+            "오류 무시 항목 수({})가 시트 한도({MAX_IGNORED_ERRORS_PER_SHEET})를 초과했습니다.",
+            items.len()
+        )));
+    }
+    for item in items {
+        let _ = validate_sqref(&item.sqref, max_row, max_col)?;
+        if !item.has_any_flag() {
+            return Err(invalid(
+                "ignoredError 항목에 유효한 규칙 플래그가 없습니다.",
+            ));
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_workbook_ignored_total(
+    stylings: &[SheetStyling],
+    max_row: u32,
+    max_col: u32,
+) -> Result<(), EasyOfficeError> {
+    let mut total = 0usize;
+    for st in stylings {
+        validate_ignored_errors(&st.ignored_errors, max_row, max_col)?;
+        total = total.saturating_add(st.ignored_errors.len());
+        if total > MAX_IGNORED_ERRORS_WORKBOOK {
+            return Err(budget(format!(
+                "통합 문서 전체 오류 무시 항목이 한도({MAX_IGNORED_ERRORS_WORKBOOK})를 초과했습니다."
+            )));
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_watch_items(
+    items: &[WorkbookWatchItem],
+    sheet_names: &[&str],
+    max_row: u32,
+    max_col: u32,
+) -> Result<(), EasyOfficeError> {
+    if items.len() > MAX_WATCH_ITEMS {
+        return Err(budget(format!(
+            "조사식 항목 수({})가 한도({MAX_WATCH_ITEMS})를 초과했습니다.",
+            items.len()
+        )));
+    }
+    for item in items {
+        let sh = item.sheet.trim();
+        if sh.is_empty()
+            || sh.chars().count() > MAX_SHEET_NAME_CHARS
+            || sh.chars().any(char::is_control)
+        {
+            return Err(invalid("조사식 시트 이름이 올바르지 않습니다."));
+        }
+        if !sheet_names.is_empty() && !sheet_names.iter().any(|s| s.eq_ignore_ascii_case(sh)) {
+            return Err(invalid(format!("조사식 시트를 찾을 수 없습니다: {sh}")));
+        }
+        if parse_strict_cell_coord(&item.cell_ref, max_row, max_col).is_none() {
+            return Err(invalid(format!("잘못된 조사식 셀 참조: {}", item.cell_ref)));
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn ignored_errors_xml(items: &[SheetIgnoredError]) -> String {
+    if items.is_empty() {
+        return String::new();
+    }
+    let mut xml = String::from("<ignoredErrors>");
+    for item in items {
+        let Ok(sqref) = validate_sqref(&item.sqref, LAST_ROW, LAST_COL) else {
+            continue;
+        };
+        let _ = write!(
+            xml,
+            "<ignoredError sqref=\"{}\"",
+            XmlSanitizer::escape(&sqref)
+        );
+        if item.eval_error {
+            xml.push_str(" evalError=\"1\"");
+        }
+        if item.number_stored_as_text {
+            xml.push_str(" numberStoredAsText=\"1\"");
+        }
+        if item.formula {
+            xml.push_str(" formula=\"1\"");
+        }
+        if item.formula_range {
+            xml.push_str(" formulaRange=\"1\"");
+        }
+        xml.push_str("/>");
+    }
+    xml.push_str("</ignoredErrors>");
+    xml
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct IgnoredErrorScan {
+    in_ignored: bool,
+    items: Vec<SheetIgnoredError>,
+}
+
+fn flag_on(raw: Option<std::borrow::Cow<'_, str>>) -> bool {
+    raw.as_deref()
+        .is_some_and(|v| matches!(v.trim(), "1" | "true"))
+}
+
+impl IgnoredErrorScan {
+    pub(crate) fn feed(&mut self, event: &XmlEvent<'_>) -> Result<(), EasyOfficeError> {
+        match event {
+            XmlEvent::Start { name, attrs } => {
+                let ln = loc(name);
+                if ln == "ignoredErrors" {
+                    self.in_ignored = true;
+                } else if self.in_ignored && ln == "ignoredError" {
+                    if self.items.len() >= MAX_IGNORED_ERRORS_PER_SHEET {
+                        return Err(budget(format!(
+                            "오류 무시 항목 수가 한도({MAX_IGNORED_ERRORS_PER_SHEET})를 초과했습니다."
+                        )));
+                    }
+                    let raw_sqref = attr(attrs, "sqref").ok_or_else(|| {
+                        invalid("XLSX ignoredError에 sqref 특성이 누락되었습니다.")
+                    })?;
+                    let sqref = validate_sqref(&raw_sqref, LAST_ROW, LAST_COL)?;
+                    let entry = SheetIgnoredError {
+                        sqref,
+                        eval_error: flag_on(attr(attrs, "evalError")),
+                        number_stored_as_text: flag_on(attr(attrs, "numberStoredAsText")),
+                        formula: flag_on(attr(attrs, "formula")),
+                        formula_range: flag_on(attr(attrs, "formulaRange")),
+                    };
+                    if entry.has_any_flag() {
+                        self.items.push(entry);
+                    }
+                }
+            }
+            XmlEvent::End(name) if loc(name) == "ignoredErrors" => {
+                self.in_ignored = false;
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    pub(crate) fn finish(self) -> Vec<SheetIgnoredError> {
+        self.items
+    }
+}
+
+pub(crate) fn workbook_watch_ext_xml(items: &[WorkbookWatchItem]) -> String {
+    if items.is_empty() {
+        return String::new();
+    }
+    let mut xml = format!(
+        "<extLst><ext uri=\"{WATCH_EXT_URI}\" xmlns:eo=\"urn:easyoffice:sheet:meta\"><eo:watchItems>"
+    );
+    for item in items {
+        if let Some((r, c)) = parse_strict_cell_coord(&item.cell_ref, LAST_ROW, LAST_COL) {
+            let _ = write!(
+                xml,
+                "<eo:watchItem sheet=\"{}\" ref=\"{}\"/>",
+                XmlSanitizer::escape(item.sheet.trim()),
+                format_cell_coord(r, c)
+            );
+        }
+    }
+    xml.push_str("</eo:watchItems></ext></extLst>");
+    xml
+}
+
+pub(crate) fn read_workbook_watch_ext(
+    wb_xml: &str,
+    sheet_names: &[String],
+) -> Result<Vec<WorkbookWatchItem>, EasyOfficeError> {
+    let mut reader = XmlReader::unbounded(wb_xml);
+    let mut items = Vec::new();
+    while let Some(ev) = reader.next_event()? {
+        if let XmlEvent::Start { name, attrs } = ev {
+            if loc(name) == "watchItem" {
+                if items.len() >= MAX_WATCH_ITEMS {
+                    return Err(budget(format!(
+                        "조사식 항목 수가 한도({MAX_WATCH_ITEMS})를 초과했습니다."
+                    )));
+                }
+                let raw_sheet = attr(&attrs, "sheet")
+                    .ok_or_else(|| invalid("조사식 항목에 시트 이름이 없습니다."))?;
+                let raw_ref = attr(&attrs, "ref")
+                    .ok_or_else(|| invalid("조사식 항목에 셀 참조가 없습니다."))?;
+                let (r, c) = parse_strict_cell_coord(&raw_ref, LAST_ROW, LAST_COL)
+                    .ok_or_else(|| invalid(format!("잘못된 조사식 셀 참조: {raw_ref}")))?;
+                let item = WorkbookWatchItem {
+                    sheet: raw_sheet.trim().to_string(),
+                    cell_ref: format_cell_coord(r, c),
+                };
+                let name_refs: Vec<&str> = sheet_names.iter().map(String::as_str).collect();
+                validate_watch_items(std::slice::from_ref(&item), &name_refs, LAST_ROW, LAST_COL)?;
+                items.push(item);
+            }
+        }
+    }
+    Ok(items)
+}
+
+pub(crate) fn ods_meta_config_xml(sheets: &[&str], stylings: &[SheetStyling]) -> String {
+    let mut xml = String::new();
+    let has_ignored = stylings.iter().any(|st| !st.ignored_errors.is_empty());
+    if has_ignored {
+        xml.push_str(
+            "<config:config-item-set config:name=\"EoIgnoredErrors\"><config:config-item-map-named config:name=\"IgnoredSheets\">",
+        );
+        for (&name, st) in sheets.iter().zip(stylings) {
+            if st.ignored_errors.is_empty() {
+                continue;
+            }
+            let _ = write!(
+                xml,
+                "<config:config-item-map-entry config:name=\"{}\"><config:config-item-map-indexed config:name=\"Entries\">",
+                XmlSanitizer::escape(name)
+            );
+            for err in &st.ignored_errors {
+                if let Ok(sqref) = validate_sqref(&err.sqref, LAST_ROW, LAST_COL) {
+                    let mask = u8::from(err.eval_error)
+                        | (u8::from(err.number_stored_as_text) << 1)
+                        | (u8::from(err.formula) << 2)
+                        | (u8::from(err.formula_range) << 3);
+                    let _ = write!(
+                        xml,
+                        "<config:config-item-map-entry><config:config-item config:name=\"Sqref\" config:type=\"string\">{}</config:config-item><config:config-item config:name=\"Flags\" config:type=\"int\">{mask}</config:config-item></config:config-item-map-entry>",
+                        XmlSanitizer::escape(&sqref)
+                    );
+                }
+            }
+            xml.push_str("</config:config-item-map-indexed></config:config-item-map-entry>");
+        }
+        xml.push_str("</config:config-item-map-named></config:config-item-set>");
+    }
+    let watches = stylings.first().map_or(&[][..], |st| &st.watch_list[..]);
+    if !watches.is_empty() {
+        xml.push_str(
+            "<config:config-item-set config:name=\"EoWatchList\"><config:config-item-map-indexed config:name=\"WatchItems\">",
+        );
+        for item in watches {
+            if let Some((r, c)) = parse_strict_cell_coord(&item.cell_ref, LAST_ROW, LAST_COL) {
+                let _ = write!(
+                    xml,
+                    "<config:config-item-map-entry><config:config-item config:name=\"Sheet\" config:type=\"string\">{}</config:config-item><config:config-item config:name=\"Ref\" config:type=\"string\">{}</config:config-item></config:config-item-map-entry>",
+                    XmlSanitizer::escape(item.sheet.trim()),
+                    format_cell_coord(r, c)
+                );
+            }
+        }
+        xml.push_str("</config:config-item-map-indexed></config:config-item-set>");
+    }
+    xml
+}
+
+pub(crate) fn read_ods_meta_config(
+    settings_xml: &str,
+    stylings: &mut [(String, SheetStyling)],
+    max_row: u32,
+    max_col: u32,
+) -> Result<(), EasyOfficeError> {
+    let mut reader = XmlReader::unbounded(settings_xml);
+    let mut mode = 0u8; // 1 = EoIgnoredErrors, 2 = EoWatchList
+    let mut cur_sheet: Option<String> = None;
+    let mut in_entry = false;
+    let mut item_name: Option<String> = None;
+    let mut buf = String::new();
+    let mut sqref_buf = String::new();
+    let mut flags_val: Option<u8> = None;
+    let mut watch_sheet = String::new();
+    let mut watch_ref = String::new();
+    let mut total_ignored = 0usize;
+    let mut watches: Vec<WorkbookWatchItem> = Vec::new();
+    let sheet_names: Vec<String> = stylings.iter().map(|(n, _)| n.clone()).collect();
+    let name_refs: Vec<&str> = sheet_names.iter().map(String::as_str).collect();
+
+    while let Some(ev) = reader.next_event()? {
+        match ev {
+            XmlEvent::Start { name, attrs } => match name {
+                "config:config-item-set" => {
+                    mode = match attrs.get("config:name").as_deref() {
+                        Some("EoIgnoredErrors") => 1,
+                        Some("EoWatchList") => 2,
+                        _ => 0,
+                    };
+                }
+                "config:config-item-map-entry" if mode == 1 => {
+                    if cur_sheet.is_none() {
+                        cur_sheet = attrs.get("config:name").map(|s| s.into_owned());
+                    } else {
+                        in_entry = true;
+                        sqref_buf.clear();
+                        flags_val = None;
+                    }
+                }
+                "config:config-item-map-entry" if mode == 2 => {
+                    in_entry = true;
+                    watch_sheet.clear();
+                    watch_ref.clear();
+                }
+                "config:config-item" if in_entry => {
+                    item_name = attrs.get("config:name").map(|s| s.into_owned());
+                    buf.clear();
+                }
+                _ => {}
+            },
+            XmlEvent::Text(text) if in_entry && item_name.is_some() => {
+                buf.push_str(&text);
+            }
+            XmlEvent::End("config:config-item") if in_entry => {
+                if let Some(key) = item_name.take() {
+                    let v = buf.trim().to_string();
+                    if mode == 1 {
+                        if key == "Sqref" {
+                            sqref_buf = v;
+                        } else if key == "Flags" {
+                            flags_val = v.parse::<u8>().ok();
+                        }
+                    } else if mode == 2 {
+                        if key == "Sheet" {
+                            watch_sheet = v;
+                        } else if key == "Ref" {
+                            watch_ref = v;
+                        }
+                    }
+                }
+                buf.clear();
+            }
+            XmlEvent::End("config:config-item-map-entry") if in_entry => {
+                in_entry = false;
+                if mode == 1 {
+                    let mask = flags_val.unwrap_or(0);
+                    let sqref = validate_sqref(&sqref_buf, max_row, max_col)?;
+                    let entry = SheetIgnoredError {
+                        sqref,
+                        eval_error: (mask & 1) != 0,
+                        number_stored_as_text: (mask & 2) != 0,
+                        formula: (mask & 4) != 0,
+                        formula_range: (mask & 8) != 0,
+                    };
+                    if entry.has_any_flag() {
+                        total_ignored += 1;
+                        if total_ignored > MAX_IGNORED_ERRORS_WORKBOOK {
+                            return Err(budget(format!(
+                                "ODS 오류 무시 항목이 한도({MAX_IGNORED_ERRORS_WORKBOOK})를 초과했습니다."
+                            )));
+                        }
+                        if let Some(sh) = cur_sheet.as_deref() {
+                            if let Some((_, st)) = stylings.iter_mut().find(|(n, _)| n == sh) {
+                                st.ignored_errors.push(entry);
+                            }
+                        }
+                    }
+                } else if mode == 2 {
+                    let (r, c) =
+                        parse_strict_cell_coord(&watch_ref, max_row, max_col).ok_or_else(|| {
+                            invalid(format!("잘못된 ODS 조사식 셀 참조: {watch_ref}"))
+                        })?;
+                    let item = WorkbookWatchItem {
+                        sheet: watch_sheet.clone(),
+                        cell_ref: format_cell_coord(r, c),
+                    };
+                    validate_watch_items(
+                        std::slice::from_ref(&item),
+                        &name_refs,
+                        max_row,
+                        max_col,
+                    )?;
+                    watches.push(item);
+                    if watches.len() > MAX_WATCH_ITEMS {
+                        return Err(budget(format!(
+                            "ODS 조사식 항목이 한도({MAX_WATCH_ITEMS})를 초과했습니다."
+                        )));
+                    }
+                }
+            }
+            XmlEvent::End("config:config-item-map-entry") if mode == 1 && !in_entry => {
+                cur_sheet = None;
+            }
+            XmlEvent::End("config:config-item-set") => {
+                mode = 0;
+                cur_sheet = None;
+                in_entry = false;
+            }
+            _ => {}
+        }
+    }
+    if let Some((_, first)) = stylings.first_mut() {
+        first.watch_list = watches;
+    }
+    Ok(())
+}

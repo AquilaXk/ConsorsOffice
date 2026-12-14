@@ -223,7 +223,8 @@ pub(super) fn build_report(
     let final_objective = final_out.first().copied().unwrap_or(0.0);
     let continuous_lp = lin.is_some()
         && !matches!(problem.goal, Goal::Value(_))
-        && !model.integer.iter().any(|&i| i);
+        && !model.integer.iter().any(|&i| i)
+        && model.all_different.is_empty();
 
     let mut variables = Vec::with_capacity(model.vars.len());
     for (i, cell) in model.vars.iter().enumerate() {
@@ -304,6 +305,24 @@ pub(super) fn build_report(
             binding,
             slack,
             shadow_price,
+        });
+    }
+    for group in &model.all_different {
+        let label = match (group.first(), group.last()) {
+            (Some(&a), Some(&b)) if a != b => {
+                format!("{}:{}", model.vars[a].at.to_a1(), model.vars[b].at.to_a1())
+            }
+            (Some(&a), _) => model.vars[a].at.to_a1(),
+            _ => String::new(),
+        };
+        constraints.push(ConstraintReport {
+            cell: label,
+            cell_value: group.len() as f64,
+            relation: Relation::AllDifferent,
+            rhs_value: group.len() as f64,
+            binding: true,
+            slack: 0.0,
+            shadow_price: None,
         });
     }
 

@@ -818,6 +818,10 @@ impl OoxmlCodec {
                 first.workbook_theme = theme.filter(|&t| t != DEFAULT_THEME);
                 first.date1904 = date1904;
                 first.calc_options = calc_options;
+                first.watch_list = crate::sheet_styling::xlsx_sheet_meta::read_workbook_watch_ext(
+                    wb_xml,
+                    &workbook_names,
+                )?;
                 first.properties = crate::ooxml_shared_parts::read_core_properties(
                     entry_by_path
                         .get("docProps/core.xml")

@@ -764,6 +764,114 @@ function offlineSourceConversion(parsed) {
     return out;
   }
 
+  function decodeXmlEntities(text) {
+    return String(text || "")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, "\"")
+      .replace(/&apos;/g, "'")
+      .replace(/&amp;/g, "&");
+  }
+
+  function stripControlAndLimit(raw, fallback) {
+    let clean = "";
+    for (const ch of decodeXmlEntities(raw)) {
+      const code = ch.codePointAt(0);
+      if (code >= 0x20 && code !== 0x7f) clean += ch;
+    }
+    const trimmed = clean.trim();
+    return Array.from(trimmed || fallback).slice(0, 128).join("");
+  }
+
+  function sliceXmlTag(xml, localTag) {
+    let pos = 0;
+    while (pos < xml.length) {
+      const lt = xml.indexOf("<", pos);
+      if (lt < 0) return null;
+      const gt = xml.indexOf(">", lt + 1);
+      if (gt < 0) return null;
+      const raw = xml.slice(lt + 1, gt).trim();
+      if (raw && !raw.startsWith("/") && !raw.startsWith("!") && !raw.startsWith("?")) {
+        const spaceIdx = raw.search(/[\s/]/);
+        const fullName = spaceIdx < 0 ? raw : raw.slice(0, spaceIdx);
+        const colon = fullName.indexOf(":");
+        const local = colon < 0 ? fullName : fullName.slice(colon + 1);
+        if (local === localTag && !raw.endsWith("/")) {
+          const closeStart = xml.indexOf("</", gt + 1);
+          let searchFrom = gt + 1;
+          while (searchFrom < xml.length) {
+            const cLt = xml.indexOf("</", searchFrom);
+            if (cLt < 0) break;
+            const cGt = xml.indexOf(">", cLt + 2);
+            if (cGt < 0) break;
+            const cName = xml.slice(cLt + 2, cGt).trim();
+            const cColon = cName.indexOf(":");
+            const cLocal = cColon < 0 ? cName : cName.slice(cColon + 1);
+            if (cLocal === localTag) return xml.slice(gt + 1, cLt);
+            searchFrom = cGt + 1;
+          }
+          if (closeStart < 0) return null;
+        }
+      }
+      pos = gt + 1;
+    }
+    return null;
+  }
+
+  function extractThemeFont(xml, blockName) {
+    const block = sliceXmlTag(xml, blockName);
+    if (!block) return "Calibri";
+    const hang = /<(?:[A-Za-z0-9_-]+:)?font\b[^>]*\bscript=["']Hang["'][^>]*\btypeface=["']([^"']*)["']|<(?:[A-Za-z0-9_-]+:)?font\b[^>]*\btypeface=["']([^"']*)["'][^>]*\bscript=["']Hang["']/.exec(block);
+    const hangFace = hang ? (hang[1] || hang[2] || "") : "";
+    if (hangFace.trim()) return stripControlAndLimit(hangFace, "Calibri");
+    const ea = /<(?:[A-Za-z0-9_-]+:)?ea\b[^>]*typeface=["']([^"']*)["']/.exec(block);
+    if (ea?.[1]?.trim()) return stripControlAndLimit(ea[1], "Calibri");
+    const latin = /<(?:[A-Za-z0-9_-]+:)?latin\b[^>]*typeface=["']([^"']*)["']/.exec(block);
+    if (latin?.[1]?.trim()) return stripControlAndLimit(latin[1], "Calibri");
+    return "Calibri";
+  }
+
+  function offlineParseThmx(parsed) {
+    if (typeof parsed.sourceBase64 !== "string" || !parsed.sourceBase64) {
+      throw new Error("InvalidArgument: sourceBase64가 필요합니다.");
+    }
+    const bytes = decodeBase64Bytes(parsed.sourceBase64);
+    if (bytes.length === 0 || bytes.length > 2 * 1024 * 1024) {
+      throw new Error("InvalidThmx: .thmx 크기 상한 위반");
+    }
+    const text = new TextDecoder("utf-8").decode(bytes);
+    const THMX_PREFIX = "EOTHMX:";
+    if (!text.startsWith(THMX_PREFIX)) {
+      throw new Error("InvalidThmx: 올바른 .thmx 패키지가 아닙니다.");
+    }
+    const xml = text.slice(THMX_PREFIX.length);
+    if (xml.length === 0 || xml.length > 1024 * 1024 || /<!(?:DOCTYPE|ENTITY)\b/i.test(xml)) {
+      throw new Error("InvalidThmx: 안전하지 않은 XML 또는 크기 초과");
+    }
+    const themeOpen = /<(?:[A-Za-z0-9_-]+:)?theme\b([^>]*)>/.exec(xml);
+    const nameAttr = themeOpen ? /\bname=["']([^"']*)["']/.exec(themeOpen[1])?.[1] ?? "" : "";
+    const name = stripControlAndLimit(nameAttr, "테마");
+    const slots = ["dk1", "lt1", "dk2", "lt2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"];
+    const colors = slots.map((slot) => {
+      const slotBody = sliceXmlTag(xml, slot);
+      if (slotBody === null) throw new Error(`InvalidThmx: 색 슬롯 누락 (${slot})`);
+      const srgb = /<(?:[A-Za-z0-9_-]+:)?srgbClr\b[^>]*\bval=["']([0-9A-Fa-f]{6})["']/.exec(slotBody);
+      if (srgb) return "#" + srgb[1].toUpperCase();
+      const sys = /<(?:[A-Za-z0-9_-]+:)?sysClr\b[^>]*\blastClr=["']([0-9A-Fa-f]{6})["']/.exec(slotBody);
+      if (sys) return "#" + sys[1].toUpperCase();
+      throw new Error(`InvalidThmx: 잘못된 색 값 (${slot})`);
+    });
+    return {
+      status: "ok",
+      theme: {
+        name,
+        colors,
+        majorFont: extractThemeFont(xml, "majorFont"),
+        minorFont: extractThemeFont(xml, "minorFont"),
+      },
+    };
+  }
+
   function offlineDecodeSource(parsed) {
     const fileName = String(parsed.fileName || "");
     const ext = (/\.([A-Za-z0-9]+)$/.exec(fileName)?.[1] || "").toLowerCase();
@@ -1447,6 +1555,7 @@ function offlineSourceConversion(parsed) {
             const json = JSON.stringify({ kind: parsed.kind, model: parsed.model, media: parsed.media });
             return { status: "OK", format: parsed.kind === "base" ? "eobase" : "eoboard", outputBytes: json.length, convertedBase64: encodeUtf8Base64(json), warnings: [] };
           }
+          if (parsed.action === "parse_thmx") return offlineParseThmx(parsed);
           if (parsed.sourceBase64 !== undefined) return offlineSourceConversion(parsed);
           if (parsed.action === "inspect" || parsed.action === "readback") {
             return {

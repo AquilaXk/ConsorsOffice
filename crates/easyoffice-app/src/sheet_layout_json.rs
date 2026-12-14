@@ -346,6 +346,7 @@ pub(crate) fn parse_layout(
     crate::sheet_view_json::parse_view(obj, styling)?;
     crate::sheet_page_json::parse_page(obj, styling)?;
     crate::sheet_protect_json::parse_sheet_protect(obj, styling)?;
+    crate::sheet_meta_json::parse_ignored_errors(obj, styling)?;
     parse_floating_objects(obj, styling)
 }
 
@@ -549,6 +550,7 @@ pub(crate) fn write_layout_split(
     crate::sheet_view_json::write_view(out, styling);
     crate::sheet_page_json::write_page(out, styling);
     crate::sheet_protect_json::write_sheet_protect(out, styling);
+    crate::sheet_meta_json::write_ignored_errors(out, styling);
 }
 
 #[cfg(test)]

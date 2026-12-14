@@ -1184,3 +1184,17 @@ input[type="radio"]:disabled:checked {
   background: var(--ui-border-strong);
 }
 input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
+
+/* Batch 3 (PD-489): Theme preview tiles (.thmx), Formula Eval prev/next highlights, Watch Window right dock, Slide Compare objects */
+.eo-theme-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); margin-block: var(--space-2); }
+.dialog-btn.eo-theme-card { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-1); height: auto; min-height: 0; padding: var(--space-2); border-radius: var(--radius-sm); text-align: left; }
+.dialog-btn.eo-theme-card[aria-pressed="true"] { border-color: var(--accent-strong); background: var(--ui-accent-bg); }
+.eo-theme-colors { display: flex; gap: var(--space-1); align-items: center; }
+.eo-theme-dot { flex: 1 1 0; min-width: 0; height: var(--space-4); border-radius: var(--radius-xs); border: 1px solid var(--ui-border-subtle); }
+.eo-theme-caption { font-size: var(--font-size-xs); color: var(--ui-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#sheet-evalformula-box em { font-style: italic; font-weight: 600; color: var(--color-primary-dark); }
+#sheet-watch-dialog.sheet-watch-docked { position: fixed; inset: calc(var(--space-6) * 6) var(--space-4) auto auto; z-index: 260; margin: 0; width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - var(--space-6) * 8); }
+#sheet-errcheck-opts-dialog { width: min(420px, calc(100vw - 32px)); }
+.slide-cmp-objs { margin: var(--space-1) 0 var(--space-2) var(--space-6); padding-inline-start: var(--space-3); border-inline-start: 1px solid var(--ui-border-light); display: flex; flex-direction: column; gap: var(--space-1); }
+.slide-cmp-obj { display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-xs); color: var(--ui-text-secondary); }
+

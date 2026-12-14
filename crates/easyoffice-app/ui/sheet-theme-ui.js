@@ -177,16 +177,24 @@
       }
     }
 
-    async function applyThemeSelection({ colorId, fontId, effectId }) {
-      const cs = resolveColorScheme(colorId);
-      const fs = resolveFontScheme(fontId);
-      const ef = findScheme(EFFECT_PRESETS, effectId);
-      const nextColors = cs.id === "office" ? null : [...cs.colors];
-      const nextFont = fs.fontName === "맑은 고딕" && fs.sizePt === 11 ? null : { name: fs.fontName, size: fs.sizePt };
+    function renderTiles(selectedId) {
+      const tiles = THEMES.map((t) => ({ id: t.id, name: t.name, colors: findScheme(COLOR_SCHEMES, t.colorId).colors }));
+      host.__EASYOFFICE_THMX_UI__?.renderThemeTiles(document, $("sheet-theme-tiles"), tiles, selectedId, (tile) => {
+        const preset = findScheme(THEMES, tile.id);
+        kit.setSelect("sheet-theme-preset", preset.id);
+        kit.setSelect("sheet-theme-colors", preset.colorId);
+        kit.setSelect("sheet-theme-fonts", preset.fontId);
+        kit.setSelect("sheet-theme-effects", preset.effectId);
+        renderPreview(preset.colorId, preset.fontId, preset.effectId);
+        renderTiles(preset.id);
+      });
+    }
+
+    async function commitThemeValues(name, nextColors, nextFontObj) {
       const curFont = defaultFont()?.get?.();
-      const keepsWorkbookColPx = curFont && curFont.name === fs.fontName && curFont.size === fs.sizePt && Number.isInteger(curFont.colPx);
+      const nextFont = nextFontObj && !(nextFontObj.name === "맑은 고딕" && nextFontObj.size === 11) ? nextFontObj : null;
+      const keepsWorkbookColPx = curFont && nextFontObj && curFont.name === nextFontObj.name && curFont.size === nextFontObj.size && Number.isInteger(curFont.colPx);
       const nextColPx = keepsWorkbookColPx ? curFont.colPx : defaultFont()?.STANDARD_COL_PX;
-      activeEffectId = ef.id;
       await enqueueWorkspaceHistoryOp(async () => {
         await drainInFlightSheetWork();
         commitIfEditing?.();
@@ -198,8 +206,30 @@
       refreshWindowFromModel?.();
       grid.layoutChanged?.();
       host.__EASYOFFICE_SHEET_CHART_UI__?.syncLayer?.();
-      say(`테마 적용: ${cs.name} (${fs.fontName}, ${ef.name})`);
+      say(`테마 적용: ${name}`);
       return true;
+    }
+
+    async function applyThemeSelection({ colorId, fontId, effectId }) {
+      const cs = resolveColorScheme(colorId);
+      const fs = resolveFontScheme(fontId);
+      const ef = findScheme(EFFECT_PRESETS, effectId);
+      const nextColors = cs.id === "office" ? null : [...cs.colors];
+      activeEffectId = ef.id;
+      return commitThemeValues(`${cs.name} (${fs.fontName}, ${ef.name})`, nextColors, { name: fs.fontName, size: fs.sizePt });
+    }
+
+    async function importThmxBytes(bytes) {
+      const thmx = host.__EASYOFFICE_THMX_UI__;
+      if (!thmx) throw new Error("테마 불러오기 모듈이 준비되지 않았습니다.");
+      const parsed = await thmx.parseThmxBytes(bytes, deps.invokeIpc);
+      const c = parsed.colors;
+      // Convert DrawingML [dk1, lt1, dk2, lt2, ...] to SpreadsheetML [lt1, dk1, lt2, dk2, ...]
+      const ssml = [c[1], c[0], c[3], c[2], c[4], c[5], c[6], c[7], c[8], c[9], c[10], c[11]].map((h) => h.toLowerCase());
+      const curFont = defaultFont()?.get?.();
+      const ok = await commitThemeValues(parsed.name, ssml, { name: parsed.minorFont, size: curFont?.size || 11 });
+      kit.closeDialog(DIALOG);
+      return ok;
     }
 
     function open() {
@@ -222,6 +252,7 @@
       kit.setSelect("sheet-theme-fonts", fontId);
       kit.setSelect("sheet-theme-effects", activeEffectId);
       kit.note("sheet-theme-status", "");
+      renderTiles(preset.id);
       renderPreview(colorId, fontId, activeEffectId);
       if (!kit.openDialog(DIALOG)) return false;
       $("btn-sheet-theme-ok")?.focus?.();
@@ -237,12 +268,19 @@
         kit.setSelect("sheet-theme-fonts", preset.fontId);
         kit.setSelect("sheet-theme-effects", preset.effectId);
         renderPreview(preset.colorId, preset.fontId, preset.effectId);
+        renderTiles(preset.id);
       });
       for (const id of ["sheet-theme-colors", "sheet-theme-fonts", "sheet-theme-effects"]) {
         $(id)?.addEventListener("change", () => {
           renderPreview(kit.val("sheet-theme-colors"), kit.val("sheet-theme-fonts"), kit.val("sheet-theme-effects"));
         });
       }
+      host.__EASYOFFICE_THMX_UI__?.bindBrowseInput(
+        $("btn-sheet-theme-browse"),
+        $("sheet-theme-file"),
+        importThmxBytes,
+        (msg) => kit.note("sheet-theme-status", msg),
+      );
       $("btn-sheet-theme-ok")?.addEventListener("click", () => {
         const spec = {
           colorId: kit.val("sheet-theme-colors"),
@@ -258,7 +296,7 @@
       "sheet-theme": () => Promise.resolve(open()),
     };
 
-    const api = { bind: ensureBound, actions, open, applyThemeSelection, getEffect, THEMES, COLOR_SCHEMES, FONT_SCHEMES, EFFECT_PRESETS };
+    const api = { bind: ensureBound, actions, open, applyThemeSelection, importThmxBytes, getEffect, THEMES, COLOR_SCHEMES, FONT_SCHEMES, EFFECT_PRESETS };
     host.__EASYOFFICE_SHEET_THEME__ = api;
     return api;
   }

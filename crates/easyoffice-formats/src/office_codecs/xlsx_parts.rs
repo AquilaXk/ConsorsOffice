@@ -92,6 +92,11 @@ pub(super) fn build_workbook_parts(
             .unwrap_or(&crate::CalcOptions::default()),
     );
     workbook_xml.push_str(&calc_xml);
+    if let Some(first) = stylings.first() {
+        workbook_xml.push_str(
+            &crate::sheet_styling::xlsx_sheet_meta::workbook_watch_ext_xml(&first.watch_list),
+        );
+    }
     workbook_xml.push_str("</workbook>");
     let styles_rid = active_sheets.len() + 1;
     let sst_rid = active_sheets.len() + 2;

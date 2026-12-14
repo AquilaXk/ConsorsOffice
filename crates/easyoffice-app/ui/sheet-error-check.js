@@ -72,14 +72,36 @@
     return sessionRules;
   }
 
-  function coordKey(row, col) {
-    return row * 32768 + col;
+  function parseRefFast(ref, fallback) {
+    const n = ref.length;
+    if (n < 2 || n > 10) return fallback(ref);
+    let i = 0;
+    let col = 0;
+    while (i < n && i < 3) {
+      const c = ref.charCodeAt(i);
+      if (c >= 65 && c <= 90) col = col * 26 + (c - 64);
+      else if (c >= 97 && c <= 122) col = col * 26 + (c - 96);
+      else break;
+      i += 1;
+    }
+    if (i === 0 || i === n || col > 16384) return fallback(ref);
+    const firstDigit = ref.charCodeAt(i);
+    if (firstDigit < 49 || firstDigit > 57) return fallback(ref);
+    let row = firstDigit - 48;
+    i += 1;
+    while (i < n) {
+      const d = ref.charCodeAt(i);
+      if (d < 48 || d > 57) return fallback(ref);
+      row = row * 10 + (d - 48);
+      i += 1;
+    }
+    return row <= 1048576 ? { row, col } : fallback(ref);
   }
 
   function toR1C1Token(rawRef, baseRow, baseCol, parseRef) {
     const m = A1_REF_RE.exec(rawRef);
     if (!m) return null;
-    const p = parseRef(m[2].toUpperCase() + m[4]);
+    const p = parseRefFast(m[2] + m[4], parseRef);
     if (!p) return null;
     const rPart = m[3] ? "R" + p.row : "R[" + (p.row - baseRow) + "]";
     const cPart = m[1] ? "C" + p.col : "C[" + (p.col - baseCol) + "]";
@@ -87,16 +109,27 @@
   }
 
   function r1c1Signature(formula, baseRow, baseCol, parseRef) {
-    const src = String(formula || "").replace(/^=/, "");
+    const raw = String(formula || "");
+    const src = raw.charCodeAt(0) === 61 ? raw.slice(1) : raw;
+    const len = src.length;
+    let simple = true;
+    for (let i = 0; i < len; i += 1) {
+      const c = src.charCodeAt(i);
+      if (c <= 32 || c === 34 || c === 36 || (c >= 65 && c <= 90) || (c >= 97 && c <= 122)) {
+        simple = false;
+        break;
+      }
+    }
+    if (simple) return src;
     let out = "";
     let i = 0;
-    while (i < src.length) {
-      const ch = src[i];
-      if (ch === '"') {
+    while (i < len) {
+      const c = src.charCodeAt(i);
+      if (c === 34) {
         let j = i + 1;
-        while (j < src.length) {
-          if (src[j] === '"' && src[j + 1] === '"') j += 2;
-          else if (src[j] === '"') {
+        while (j < len) {
+          if (src.charCodeAt(j) === 34 && src.charCodeAt(j + 1) === 34) j += 2;
+          else if (src.charCodeAt(j) === 34) {
             j += 1;
             break;
           } else j += 1;
@@ -105,35 +138,43 @@
         i = j;
         continue;
       }
-      if (/\s/.test(ch)) {
+      if (c <= 32) {
         i += 1;
         continue;
       }
-      if (/[0-9]/.test(ch) || (ch === "." && i + 1 < src.length && /[0-9]/.test(src[i + 1]))) {
+      if ((c >= 48 && c <= 57) || (c === 46 && i + 1 < len && src.charCodeAt(i + 1) >= 48 && src.charCodeAt(i + 1) <= 57)) {
         let j = i;
-        while (j < src.length && /[0-9.]/.test(src[j])) j += 1;
-        if (j < src.length && (src[j] === "e" || src[j] === "E")) {
+        while (j < len) {
+          const d = src.charCodeAt(j);
+          if ((d >= 48 && d <= 57) || d === 46) j += 1;
+          else break;
+        }
+        if (j < len && (src.charCodeAt(j) === 69 || src.charCodeAt(j) === 101)) {
           let k = j + 1;
-          if (k < src.length && (src[k] === "+" || src[k] === "-")) k += 1;
-          if (k < src.length && /[0-9]/.test(src[k])) {
+          if (k < len && (src.charCodeAt(k) === 43 || src.charCodeAt(k) === 45)) k += 1;
+          if (k < len && src.charCodeAt(k) >= 48 && src.charCodeAt(k) <= 57) {
             j = k + 1;
-            while (j < src.length && /[0-9]/.test(src[j])) j += 1;
+            while (j < len && src.charCodeAt(j) >= 48 && src.charCodeAt(j) <= 57) j += 1;
           }
         }
         out += src.slice(i, j);
         i = j;
         continue;
       }
-      if (ch === "$" || /[A-Za-z]/.test(ch)) {
+      if (c === 36 || (c >= 65 && c <= 90) || (c >= 97 && c <= 122)) {
         let j = i;
-        while (j < src.length && /[$A-Za-z0-9]/.test(src[j])) j += 1;
+        while (j < len) {
+          const d = src.charCodeAt(j);
+          if (d === 36 || (d >= 48 && d <= 57) || (d >= 65 && d <= 90) || (d >= 97 && d <= 122)) j += 1;
+          else break;
+        }
         const tok = src.slice(i, j);
-        const r1c1 = src[j] === "(" ? null : toR1C1Token(tok, baseRow, baseCol, parseRef);
+        const r1c1 = src.charCodeAt(j) === 40 ? null : toR1C1Token(tok, baseRow, baseCol, parseRef);
         out += r1c1 || tok.toUpperCase();
         i = j;
         continue;
       }
-      out += ch;
+      out += src[i];
       i += 1;
     }
     return out;
@@ -230,97 +271,187 @@
     return false;
   }
 
-  function isInconsistentAt(sig, row, col, byCoord, sigOf) {
-    const lineConsensus = (dr, dc) => {
-      const a = sigOf(byCoord.get(coordKey(row - dr, col - dc)));
-      const b = sigOf(byCoord.get(coordKey(row + dr, col + dc)));
-      if (a && b && a === b && a !== sig) return true;
-      const a2 = sigOf(byCoord.get(coordKey(row - 2 * dr, col - 2 * dc)));
-      if (a && a2 && a === a2 && a !== sig) return true;
-      const b2 = sigOf(byCoord.get(coordKey(row + 2 * dr, col + 2 * dc)));
-      if (b && b2 && b === b2 && b !== sig) return true;
-      return false;
-    };
-    return lineConsensus(1, 0) || lineConsensus(0, 1);
+  function pushBucket(map, key, item) {
+    const cur = map.get(key);
+    if (cur === undefined) map.set(key, item);
+    else if (Array.isArray(cur)) cur.push(item);
+    else map.set(key, [cur, item]);
   }
 
-  // Single-pass coordinate indexing + O(1) neighbor checks for error values and 3 non-error rules.
+  function ensureSortedAxis(arr, axisKey) {
+    for (let i = 1; i < arr.length; i += 1) {
+      if (arr[i][axisKey] < arr[i - 1][axisKey]) {
+        arr.sort((a, b) => a[axisKey] - b[axisKey]);
+        return;
+      }
+    }
+  }
+
+  function ensureSortedNums(arr) {
+    for (let i = 1; i < arr.length; i += 1) {
+      if (arr[i] < arr[i - 1]) {
+        arr.sort((a, b) => a - b);
+        return;
+      }
+    }
+  }
+
+  function scanInconsistentAxis(buckets, axisKey, sigOf, marked, emit) {
+    for (const bucket of buckets.values()) {
+      if (!Array.isArray(bucket) || bucket.length < 3) continue;
+      ensureSortedAxis(bucket, axisKey);
+      const n = bucket.length;
+      for (let i = 0; i < n; i += 1) {
+        const item = bucket[i];
+        if (marked.has(item)) continue;
+        const pos = item[axisKey];
+        const prev1 = i > 0 && bucket[i - 1][axisKey] === pos - 1 ? bucket[i - 1] : null;
+        const next1 = i + 1 < n && bucket[i + 1][axisKey] === pos + 1 ? bucket[i + 1] : null;
+        if (!prev1 && !next1) continue;
+        const prev2 = prev1 && i > 1 && bucket[i - 2][axisKey] === pos - 2 ? bucket[i - 2] : null;
+        const next2 = next1 && i + 2 < n && bucket[i + 2][axisKey] === pos + 2 ? bucket[i + 2] : null;
+        if (!(prev1 && next1) && !(prev1 && prev2) && !(next1 && next2)) continue;
+        const sig = sigOf(item);
+        if (!sig) continue;
+        const a = prev1 ? sigOf(prev1) : null;
+        const b = next1 ? sigOf(next1) : null;
+        let bad = Boolean(a && b && a === b && a !== sig);
+        if (!bad && a && prev2) {
+          const a2 = sigOf(prev2);
+          bad = Boolean(a2 && a === a2 && a !== sig);
+        }
+        if (!bad && b && next2) {
+          const b2 = sigOf(next2);
+          bad = Boolean(b2 && b === b2 && b !== sig);
+        }
+        if (bad) {
+          marked.add(item);
+          emit(item);
+        }
+      }
+    }
+  }
+
+  // Single-pass cell scan: avoids 400k-cell full sort, builds numeric indices lazily only when
+  // aggregate range formulas exist, and scans formula consistency linearly per populated row/col.
   function scan(map, parseRef, ignored, rulesOpt) {
     const refs = Object.keys(map || {});
     if (refs.length > MAX_SCANNED_CELLS) return { refused: "scan" };
     const rules = cleanRules(rulesOpt);
     const isIgnored = buildIgnoreMatcher(ignored, parseRef);
-    const byCoord = new Map();
-    const cells = [];
-    for (const ref of refs) {
-      const entry = map[ref];
-      if (!entry) continue;
-      const at = parseRef(ref);
-      if (!at) continue;
-      const item = { ref, row: at.row, col: at.col, entry, sig: undefined };
-      cells.push(item);
-      byCoord.set(coordKey(at.row, at.col), item);
-    }
-    cells.sort((a, b) => a.row - b.row || a.col - b.col);
-    const numericByRow = new Map();
-    const numericByCol = new Map();
-    for (const item of cells) {
-      if (!isNumericCell(item.entry)) continue;
-      let rowCols = numericByRow.get(item.row);
-      if (!rowCols) {
-        rowCols = [];
-        numericByRow.set(item.row, rowCols);
-      }
-      rowCols.push(item.col);
-      let colRows = numericByCol.get(item.col);
-      if (!colRows) {
-        colRows = [];
-        numericByCol.set(item.col, colRows);
-      }
-      colRows.push(item.row);
-    }
-    const sigOf = (item) => {
-      if (!item || !item.entry?.formula) return null;
-      if (item.sig === undefined) item.sig = r1c1Signature(item.entry.formula, item.row, item.col, parseRef);
-      return item.sig;
-    };
-
+    const formulaByRow = rules.inconsistent ? new Map() : null;
+    const formulaByCol = rules.inconsistent ? new Map() : null;
+    const adjCandidates = rules.omittedAdjacent ? [] : null;
     const errors = [];
     let truncated = false;
-    const pushErr = (item, error, flagKey) => {
-      if (isIgnored(item.ref, item.row, item.col, flagKey)) return true;
-      if (errors.length >= MAX_LISTED) {
+    let cutRow = Infinity;
+    let cutCol = Infinity;
+
+    const pushErr = (ref, row, col, error, flagKey, rank) => {
+      if (row > cutRow || (row === cutRow && col > cutCol)) {
         truncated = true;
-        return false;
+        return;
       }
-      errors.push({ ref: item.ref, row: item.row, col: item.col, error, flagKey });
-      return true;
+      if (isIgnored(ref, row, col, flagKey)) return;
+      errors.push({ ref, row, col, error, flagKey, _r: rank });
+      if (errors.length >= MAX_LISTED * 4) {
+        errors.sort((a, b) => a.row - b.row || a.col - b.col || a._r - b._r);
+        errors.length = MAX_LISTED;
+        truncated = true;
+        cutRow = errors[MAX_LISTED - 1].row;
+        cutCol = errors[MAX_LISTED - 1].col;
+      }
     };
 
-    for (const item of cells) {
-      const entry = item.entry;
-      const value = String(entry.value ?? "").trim();
-      if (rules.evalError && entry.formula && ERROR_RE.test(value)) {
-        if (!pushErr(item, value, "evalError")) break;
-      }
-      if (rules.inconsistent && entry.formula) {
-        const mySig = sigOf(item);
-        if (mySig && isInconsistentAt(mySig, item.row, item.col, byCoord, sigOf)) {
-          if (!pushErr(item, "일관성 없는 수식", "formula")) break;
+    for (let idx = 0; idx < refs.length; idx += 1) {
+      const ref = refs[idx];
+      const entry = map[ref];
+      if (!entry) continue;
+      const formula = entry.formula;
+      if (formula) {
+        const at = parseRefFast(ref, parseRef);
+        if (!at) continue;
+        if (rules.evalError) {
+          const rawVal = entry.value;
+          if (typeof rawVal === "string" && rawVal.length >= 4) {
+            const c0 = rawVal.charCodeAt(0);
+            if (c0 === 35 || c0 <= 32) {
+              const trimmed = c0 === 35 ? rawVal : rawVal.trim();
+              if (trimmed.charCodeAt(0) === 35 && ERROR_RE.test(trimmed)) {
+                pushErr(ref, at.row, at.col, trimmed, "evalError", 0);
+              }
+            }
+          }
         }
-      }
-      if (rules.numberAsText && !entry.formula && entry.t === "s") {
+        if (formulaByRow) {
+          const item = { ref, row: at.row, col: at.col, formula, sig: undefined };
+          pushBucket(formulaByRow, at.row, item);
+          pushBucket(formulaByCol, at.col, item);
+        }
+        if (adjCandidates && formula.indexOf("(") >= 0) {
+          ADJ_CALL_RE.lastIndex = 0;
+          if (ADJ_CALL_RE.test(formula)) {
+            adjCandidates.push({ ref, row: at.row, col: at.col, formula });
+          }
+        }
+      } else if (rules.numberAsText && entry.t === "s") {
+        const value = String(entry.value ?? "").trim();
         if (value !== "" && NUM_LITERAL_RE.test(value) && Number.isFinite(Number(value))) {
-          if (!pushErr(item, "텍스트로 저장된 숫자", "numberStoredAsText")) break;
-        }
-      }
-      if (rules.omittedAdjacent && entry.formula) {
-        if (hasOmittedNeighbor(entry.formula, item.row, item.col, parseRef, numericByRow, numericByCol)) {
-          if (!pushErr(item, "인접 셀을 생략하는 수식", "formulaRange")) break;
+          const at = parseRefFast(ref, parseRef);
+          if (at) pushErr(ref, at.row, at.col, "텍스트로 저장된 숫자", "numberStoredAsText", 2);
         }
       }
     }
-    return { errors, truncated };
+
+    if (formulaByRow) {
+      const sigOf = (item) => {
+        if (item.sig === undefined) item.sig = r1c1Signature(item.formula, item.row, item.col, parseRef);
+        return item.sig;
+      };
+      const marked = new Set();
+      const emitInconsistent = (item) => pushErr(item.ref, item.row, item.col, "일관성 없는 수식", "formula", 1);
+      scanInconsistentAxis(formulaByCol, "row", sigOf, marked, emitInconsistent);
+      scanInconsistentAxis(formulaByRow, "col", sigOf, marked, emitInconsistent);
+    }
+
+    if (adjCandidates && adjCandidates.length > 0) {
+      const numericByRow = new Map();
+      const numericByCol = new Map();
+      for (let idx = 0; idx < refs.length; idx += 1) {
+        const ref = refs[idx];
+        const entry = map[ref];
+        if (!isNumericCell(entry)) continue;
+        const at = parseRefFast(ref, parseRef);
+        if (!at) continue;
+        let rowCols = numericByRow.get(at.row);
+        if (!rowCols) {
+          rowCols = [];
+          numericByRow.set(at.row, rowCols);
+        }
+        rowCols.push(at.col);
+        let colRows = numericByCol.get(at.col);
+        if (!colRows) {
+          colRows = [];
+          numericByCol.set(at.col, colRows);
+        }
+        colRows.push(at.row);
+      }
+      for (const arr of numericByRow.values()) ensureSortedNums(arr);
+      for (const arr of numericByCol.values()) ensureSortedNums(arr);
+      for (const item of adjCandidates) {
+        if (hasOmittedNeighbor(item.formula, item.row, item.col, parseRef, numericByRow, numericByCol)) {
+          pushErr(item.ref, item.row, item.col, "인접 셀을 생략하는 수식", "formulaRange", 3);
+        }
+      }
+    }
+
+    errors.sort((a, b) => a.row - b.row || a.col - b.col || a._r - b._r);
+    if (errors.length > MAX_LISTED) {
+      errors.length = MAX_LISTED;
+      truncated = true;
+    }
+    const out = errors.map(({ ref, row, col, error, flagKey }) => ({ ref, row, col, error, flagKey }));
+    return { errors: out, truncated };
   }
 
   function createSheetErrorCheck(deps) {

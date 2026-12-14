@@ -42,4 +42,8 @@ pub const APP_COMMANDS: &[&str] = &[
     "list_user_templates",
     "read_user_template",
     "delete_user_template",
+    "save_recovery_snapshot",
+    "list_recovery_snapshots",
+    "load_recovery_snapshot",
+    "delete_recovery_snapshot",
 ];

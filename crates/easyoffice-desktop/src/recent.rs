@@ -202,6 +202,20 @@ mod tests {
         );
         assert_eq!(views[0].kind, "SHEET");
         assert_eq!(views[1].kind, "HWP");
+        let pages_file = dir.join("제안.pages");
+        let tpl_file = dir.join("양식.template");
+        let pages_bundle = dir.join("번들.PAGES");
+        fs::write(&pages_file, b"pages").unwrap();
+        fs::write(&tpl_file, b"tpl").unwrap();
+        fs::create_dir_all(pages_bundle.join("Index")).unwrap();
+        fs::write(pages_bundle.join("Index").join("Document.iwa"), b"iwa").unwrap();
+        list.add(pages_file);
+        list.add(tpl_file);
+        list.add(pages_bundle);
+        let with_pages = list.views();
+        assert_eq!(with_pages[0].kind, "PAGES");
+        assert_eq!(with_pages[1].kind, "PAGES");
+        assert_eq!(with_pages[2].kind, "PAGES");
         assert!(
             !json.contains("easyoffice-recent"),
             "directories never leave Rust: {json}"

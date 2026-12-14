@@ -174,6 +174,7 @@ mod tests {
             include_str!("font_styles.rs"),
             include_str!("open_link.rs"),
             include_str!("user_templates.rs"),
+            include_str!("recovery.rs"),
         ];
         let mut checked = 0;
         for source in sources {

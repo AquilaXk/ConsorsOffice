@@ -610,3 +610,98 @@
   color: var(--ui-text-muted);
   border-color: var(--ui-border-strong);
 }
+
+.home-recovery {
+  margin-bottom: var(--space-7);
+}
+
+.home-recovery[hidden] {
+  display: none;
+}
+
+.home-recovery-title {
+  margin: 0;
+  font-size: var(--font-size-xl);
+  font-weight: 700;
+}
+
+.home-recovery-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 760px;
+}
+
+.home-recovery-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-5);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--color-border-light);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.home-recovery-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+.home-recovery-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-md);
+  font-weight: 700;
+}
+
+.home-recovery-meta {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.home-recovery-actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: var(--space-3);
+}
+
+.home-recovery-btn {
+  box-sizing: border-box;
+  height: var(--control-height-sm);
+  padding: 0 var(--button-padding-x);
+  border: var(--button-border-width) solid var(--color-border-light);
+  border-radius: var(--button-radius);
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  font-size: var(--control-font-size);
+  cursor: pointer;
+}
+
+.home-recovery-btn:hover {
+  border-color: var(--color-primary-hover);
+  background: var(--color-accent-bg-light);
+  color: var(--color-primary-dark);
+}
+
+.home-recovery-btn.is-primary {
+  border-color: var(--accent-strong);
+  background: var(--accent-strong);
+  color: var(--ui-text-on-accent);
+}
+
+:root[data-theme-effective="dark"] .home-recovery-btn.is-primary {
+  color: var(--ui-bg);
+}
+
+.home-recent-card[data-kind="PAGES"] .home-recent-path {
+  display: inline-block;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-accent-bg);
+  color: var(--color-primary-dark);
+  font-weight: 600;
+}

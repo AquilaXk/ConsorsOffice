@@ -8,6 +8,8 @@
   // In the developer-only `--serve` mode the same model is emulated with `window.open`.
 
   const MODULES = Object.freeze(["DOC", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF", "CONV"]);
+  const PAGES_KIND = "PAGES";
+  const NEW_KINDS = Object.freeze([...MODULES, PAGES_KIND]);
   const START = "START";
   const APP_TITLE = "ConsorsOffice";
   const UNTITLED = "제목 없음";
@@ -15,7 +17,8 @@
   const CLOSE_CHOICES = Object.freeze(["save", "discard", "cancel"]);
   const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
   const EXTENSION_KINDS = Object.freeze({
-    DOC: ["docx", "doc", "odt", "rtf", "md", "markdown", "txt", "pages"],
+    DOC: ["docx", "dotx", "doc", "odt", "rtf", "md", "markdown", "txt"],
+    PAGES: ["pages", "template"],
     HWP: ["hwp", "hwpx", "hwt", "hwtx"],
     SHEET: ["xlsx", "xls", "ods", "csv", "tsv"],
     SLIDE: ["pptx", "ppt", "ppsx", "odp"],
@@ -38,10 +41,14 @@
     const raw = String(params.get("module") || "").toUpperCase();
     const windowId = String(params.get("win") || "");
     const handoff = String(params.get("handoff") || "");
+    const flavor = String(params.get("flavor") || "").toLowerCase();
+    const recover = String(params.get("recover") || "");
     return {
       module: MODULES.includes(raw) || raw === START ? raw : null,
       windowId: ID_PATTERN.test(windowId) ? windowId : "",
       handoff: ID_PATTERN.test(handoff) ? handoff : "",
+      flavor: flavor === "pages" ? "pages" : "",
+      recover: ID_PATTERN.test(recover) ? recover : "",
     };
   }
 
@@ -69,11 +76,14 @@
 
   function isRecentEntry(item) {
     return Boolean(item) && ID_PATTERN.test(String(item.id)) && typeof item.name === "string" &&
-      item.name !== "" && MODULES.includes(item.kind);
+      item.name !== "" && NEW_KINDS.includes(item.kind);
   }
 
-  function popupUrl(kind, id, handoff) {
-    return "?module=" + kind + "&win=" + id + (handoff ? "&handoff=" + handoff : "");
+  function popupUrl(kind, id, handoff, recover) {
+    const base = kind === PAGES_KIND
+      ? "?module=DOC&flavor=pages&win=" + id
+      : "?module=" + kind + "&win=" + id;
+    return base + (handoff ? "&handoff=" + handoff : "") + (recover ? "&recover=" + recover : "");
   }
 
   function createWindowBridge(deps) {
@@ -83,7 +93,7 @@
     const search = env.location && typeof env.location.search === "string" ? env.location.search : null;
     // A host without a query string (unit-test hosts) behaves as one unmanaged document window.
     const managed = search !== null;
-    const launch = managed ? parseLaunch(search) : { module: null, windowId: "", handoff: "" };
+    const launch = managed ? parseLaunch(search) : { module: null, windowId: "", handoff: "", flavor: "", recover: "" };
     const module = launch.module || (managed ? START : "DOC");
     const isStart = module === START;
     const handoffs = new Map();
@@ -157,9 +167,9 @@
 
     // ---- spawning windows ------------------------------------------------------------------
 
-    function openPopup(kind, handoff) {
+    function openPopup(kind, handoff, recover) {
       const id = randomId(env);
-      env.open(popupUrl(kind, id, handoff), "eo-" + id, POPUP_FEATURES);
+      env.open(popupUrl(kind, id, handoff, recover), "eo-" + id, POPUP_FEATURES);
     }
 
     // The start window has done its job once a document window exists.
@@ -167,16 +177,17 @@
       if (isStart && desktopAvailable()) void closeWindow();
     }
 
-    async function newDocument(kind) {
+    async function newDocument(kind, recoverId) {
       const wanted = String(kind || "").toUpperCase();
-      if (!MODULES.includes(wanted)) throw new Error("알 수 없는 문서 종류입니다: " + kind);
+      if (!NEW_KINDS.includes(wanted)) throw new Error("알 수 없는 문서 종류입니다: " + kind);
+      const recover = ID_PATTERN.test(String(recoverId || "")) ? String(recoverId) : "";
       if (desktopAvailable()) {
-        await shell("openDocumentWindow", { kind: wanted });
+        await shell("openDocumentWindow", recover ? { kind: wanted, recover } : { kind: wanted });
         finishStartWindow();
         return true;
       }
       if (popupAvailable()) {
-        openPopup(wanted, "");
+        openPopup(wanted, "", recover);
         return true;
       }
       return false;
@@ -448,9 +459,82 @@
       return true;
     }
 
+    const isSafeSnapshot = (snap) => {
+      const fn = host.__EASYOFFICE_WORKSPACE_SESSION_UTILS__?.isRestorableSnapshot;
+      return typeof fn === "function" ? fn(snap) : true;
+    };
+
+    async function refreshRecoveries() {
+      let entries = [];
+      if (desktopAvailable() && desktop.recovery?.list) {
+        try {
+          const list = await desktop.recovery.list();
+          entries = Array.isArray(list) ? list : [];
+        } catch {
+          entries = [];
+        }
+      } else if (managed) {
+        const recHelper = host.__EASYOFFICE_WORKSPACE_RECOVERY__;
+        const storage = env.localStorage;
+        if (storage && recHelper) entries = recHelper.listBrowserRecoveries(storage, isSafeSnapshot);
+      }
+      if (home?.setRecoveries) home.setRecoveries(entries);
+      return entries;
+    }
+
+    async function discardRecoveryEntry(id) {
+      const targetId = String(id || "").trim();
+      if (!ID_PATTERN.test(targetId)) return false;
+      if (desktopAvailable() && desktop.recovery?.remove) {
+        await desktop.recovery.remove(targetId).catch(() => {});
+      }
+      const recHelper = host.__EASYOFFICE_WORKSPACE_RECOVERY__;
+      if (env.localStorage && recHelper) recHelper.removeBrowserRecord(env.localStorage, targetId);
+      if (isStart) await refreshRecoveries();
+      return true;
+    }
+
+    async function recoverEntry(entry) {
+      const targetId = String(entry?.id || "").trim();
+      const wanted = String(entry?.module || "").toUpperCase();
+      if (!ID_PATTERN.test(targetId) || !NEW_KINDS.includes(wanted)) {
+        feedback("복구 정보가 올바르지 않습니다");
+        return false;
+      }
+      if (desktopAvailable() && desktop.recovery?.load) {
+        try {
+          const loaded = await desktop.recovery.load(targetId);
+          const parsed = loaded && typeof loaded.payloadJson === "string" ? JSON.parse(loaded.payloadJson) : null;
+          if (!parsed || parsed.version !== 1 || !isSafeSnapshot(parsed.snapshot)) {
+            throw new Error("손상된 복구 파일");
+          }
+        } catch {
+          await discardRecoveryEntry(targetId);
+          feedback("복구 데이터가 손상되어 복원할 수 없습니다");
+          return false;
+        }
+        return newDocument(wanted, targetId);
+      }
+      if (popupAvailable()) {
+        const recHelper = host.__EASYOFFICE_WORKSPACE_RECOVERY__;
+        const parsed = env.localStorage && recHelper ? recHelper.readBrowserRecovery(env.localStorage, targetId) : null;
+        if (!parsed || parsed.version !== 1 || !isSafeSnapshot(parsed.snapshot)) {
+          await discardRecoveryEntry(targetId);
+          feedback("복구 데이터가 손상되어 복원할 수 없습니다");
+          return false;
+        }
+        return newDocument(wanted, targetId);
+      }
+      return false;
+    }
+
     // A window shows the one module chosen at launch (or the start screen); no module switcher exists.
     async function applyLaunch(activatePane) {
       if (!isStart) {
+        if (launch.flavor === "pages" && module === "DOC") {
+          const docEditor = document.getElementById("doc-editor");
+          if (docEditor) docEditor.dataset.eoDocFlavor = "pages";
+        }
         if (module !== activeKind()) await activatePane(module);
         return;
       }
@@ -461,6 +545,8 @@
       home = create({
         document,
         onOpenRecent: (id) => openRecent(id).catch((err) => feedback("최근 문서 열기 실패: " + (err?.message || err))),
+        onRecover: (entry) => recoverEntry(entry).catch((err) => feedback("문서 복구 실패: " + (err?.message || err))),
+        onDiscardRecovery: (id) => discardRecoveryEntry(id).catch(() => {}),
         loadPreview: desktopAvailable() ? (id) => shell("recentPreview", { id }) : null,
         env,
       });
@@ -548,13 +634,14 @@
     async function start() {
       bindUi();
       refresh();
-      return refreshRecents();
+      const [recents] = await Promise.all([refreshRecents(), isStart ? refreshRecoveries() : Promise.resolve([])]);
+      return recents;
     }
 
     return {
       launch, module, isStart, isManaged: () => managed, canSpawnWindows, desktopAvailable,
       start, bindUi, refresh, setDocumentName, setDirty, getDocumentName, getTitles, applyTitles,
-      newDocument, openFile, openRecent, spawnWithFile, takePendingOpen, refreshRecents,
+      newDocument, openFile, openRecent, spawnWithFile, takePendingOpen, refreshRecents, refreshRecoveries, discardRecoveryEntry,
       requestClose, requestQuit, closeWindow, requestOpenFile, chooseRecent, clearRecents, routeFile, applyLaunch, loadPending, bindStatusTooltips, runSmoke,
     };
   }

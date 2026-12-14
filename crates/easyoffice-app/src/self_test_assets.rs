@@ -53,6 +53,11 @@ pub(super) const WEBUI_ASSET_MARKERS: &[(&str, &str)] = &[
     (include_str!("../ui/index.html"), "./update-notice.js"),
     (include_str!("../ui/index.html"), "./icons.js"),
     (include_str!("../ui/index.html"), "./window-bridge.js"),
+    (include_str!("../ui/index.html"), "./workspace-recovery.js"),
+    (
+        include_str!("../ui/index.html"),
+        "./doc-paragraph-dialog.js",
+    ),
     (include_str!("../ui/index.html"), "./ipc-transport.js"),
     (include_str!("../ui/index.html"), "./menu-keyboard.js"),
     (include_str!("../ui/index.html"), "./menu-kinds.js"),
@@ -277,8 +282,16 @@ pub(super) const WEBUI_ASSET_MARKERS: &[(&str, &str)] = &[
         "__EASYOFFICE_CREATE_RIBBON_HISTORY__",
     ),
     (
+        include_str!("../ui/workspace-recovery.js"),
+        "__EASYOFFICE_WORKSPACE_RECOVERY__",
+    ),
+    (
         include_str!("../ui/workspace-session.js"),
         "__EASYOFFICE_CREATE_WORKSPACE_SESSION__",
+    ),
+    (
+        include_str!("../ui/doc-paragraph-dialog.js"),
+        "__EASYOFFICE_DOC_PARAGRAPH_DIALOG__",
     ),
     (
         include_str!("../ui/file-open-doc.js"),

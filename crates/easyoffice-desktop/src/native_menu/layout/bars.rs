@@ -152,7 +152,17 @@ const EDIT_SHEET: MenuSpec = menu(
 );
 const EDIT_PDF: MenuSpec = menu(
     "편집",
-    &["edit:undo", "edit:redo", S, SELECT_ALL, S, "edit:find"],
+    &[
+        "edit:undo",
+        "edit:redo",
+        S,
+        "edit:cut",
+        "edit:copy",
+        PASTE,
+        SELECT_ALL,
+        S,
+        "edit:find",
+    ],
 );
 const EDIT_WORKSPACE: MenuSpec = menu(
     "편집",

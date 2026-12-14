@@ -42,6 +42,10 @@
     "allow-save-user-template",
     "allow-list-user-templates",
     "allow-read-user-template",
-    "allow-delete-user-template"
+    "allow-delete-user-template",
+    "allow-save-recovery-snapshot",
+    "allow-list-recovery-snapshots",
+    "allow-load-recovery-snapshot",
+    "allow-delete-recovery-snapshot"
   ]
 }

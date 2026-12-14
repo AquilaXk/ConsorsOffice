@@ -73,6 +73,7 @@ mod preview;
 mod print_webview;
 mod raster_budget;
 mod recent;
+mod recovery;
 mod save_error;
 mod save_file;
 mod save_thumbnail;
@@ -552,6 +553,10 @@ fn main() {
             user_templates::list_user_templates,
             user_templates::read_user_template,
             user_templates::delete_user_template,
+            recovery::save_recovery_snapshot,
+            recovery::list_recovery_snapshots,
+            recovery::load_recovery_snapshot,
+            recovery::delete_recovery_snapshot,
         ])
         .setup(move |app| {
             app.manage(shell_caller::ShellTokens::default());
@@ -759,7 +764,7 @@ mod tests {
         );
         assert_eq!(value["windows"], serde_json::json!(["main", "doc-*"]));
         assert_eq!(value["local"], serde_json::json!(true));
-        assert_eq!(app_commands::APP_COMMANDS.len(), 38);
+        assert_eq!(app_commands::APP_COMMANDS.len(), 42);
     }
 
     #[test]

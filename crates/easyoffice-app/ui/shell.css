@@ -215,6 +215,11 @@
 #doc-toc-dialog .dialog-checkbox { margin-left: 72px; }
 /* Font dialog of the word processor (doc-font-dialog.js). */
 #doc-font-dialog { width: min(480px, calc(100vw - 32px)); }
+#doc-paragraph-dialog { width: min(472px, calc(100vw - 32px)); }
+#doc-paragraph-dialog .dialog-body[data-para-pane] { padding-bottom: 0; }
+#doc-paragraph-dialog .dialog-body[data-para-pane] > .dialog-group:last-child { margin-bottom: 0; }
+#doc-paragraph-dialog .dialog-status-row { padding: 0 var(--dialog-padding); }
+#doc-paragraph-dialog .dialog-status-row:has(> :empty) { display: none; }
 #doc-font-dialog .dialog-body[data-font-pane] { padding-bottom: 0; }
 /* Every group is 6px from the next (`.cs-fieldset` margin `6px 0`), also the last one of a tab from the preview group. */
 #doc-font-dialog .dialog-body[data-font-pane] > .dialog-group:last-child { margin-bottom: 0; }

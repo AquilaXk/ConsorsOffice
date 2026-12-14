@@ -29,6 +29,12 @@ pub const BASE_ITEMS: &[MenuItemSpec] = &[
     item("app:about", "ConsorsOffice 정보", None, "about"),
     item("file:new", "새로 만들기", Some("CmdOrCtrl+N"), "file-new"),
     item("file:new-doc", "문서 (DOCX)", None, "window-new:doc"),
+    item(
+        "file:new-pages",
+        "Pages 문서 (.pages)",
+        None,
+        "window-new:pages",
+    ),
     item("file:new-hwp", "한글 문서 (HWP)", None, "window-new:hwp"),
     item(
         "file:new-sheet",

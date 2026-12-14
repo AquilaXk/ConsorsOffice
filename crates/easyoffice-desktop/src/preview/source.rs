@@ -29,7 +29,9 @@ impl Source {
             WindowKind::Hwp => Self::Hangul,
             WindowKind::Pdf => Self::Pdf,
             _ if is_text(extension) => Self::Text,
-            WindowKind::Doc | WindowKind::Sheet | WindowKind::Slide => Self::Document,
+            WindowKind::Doc | WindowKind::Pages | WindowKind::Sheet | WindowKind::Slide => {
+                Self::Document
+            }
             WindowKind::Start | WindowKind::Conv | WindowKind::Base | WindowKind::Board => {
                 return None
             }

@@ -1,0 +1,198 @@
+(function (host) {
+  "use strict";
+
+  // Managed-window recovery index and snapshot metadata helpers (PD-494).
+  // Keeps `--serve` / browser fallback storage bounded under one index key so multi-window
+  // records stay isolated yet discoverable from the start screen and never leak forever.
+
+  const AUTOSAVE_STORAGE_KEY = "easyoffice.workspace.autosave.v1";
+  const RECOVERY_INDEX_KEY = "easyoffice.workspace.recovery.index.v1";
+  const MAX_BROWSER_RECOVERIES = 16;
+  const RECOVERY_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+  const MAX_TITLE_CHARS = 128;
+  const DEFAULT_TITLE = "제목 없음";
+  const SAFE_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+  const ALLOWED_MODULES = new Set(["DOC", "PAGES", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF", "CONV"]);
+  const STORAGE_ITEM_PREFIX = AUTOSAVE_STORAGE_KEY + ".";
+
+  function safeKeyForId(id) {
+    return SAFE_ID_RE.test(String(id || "")) ? STORAGE_ITEM_PREFIX + id : "";
+  }
+
+  function cleanTitle(raw) {
+    const cleaned = String(raw || "").replaceAll(/[\u0000-\u001f\u007f-\u009f]/g, " ").trim();
+    if (!cleaned) return DEFAULT_TITLE;
+    return Array.from(cleaned).slice(0, MAX_TITLE_CHARS).join("");
+  }
+
+  function normalizeMeta(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const id = String(raw.id || "").trim();
+    const mod = String(raw.module || "").trim().toUpperCase();
+    const savedAt = Number(raw.savedAt);
+    if (!SAFE_ID_RE.test(id) || !ALLOWED_MODULES.has(mod) || !Number.isFinite(savedAt) || savedAt <= 0) {
+      return null;
+    }
+    return {
+      id,
+      module: mod,
+      title: cleanTitle(raw.title),
+      savedAt: Math.trunc(savedAt),
+    };
+  }
+
+  function readIndexArray(storage) {
+    if (!storage) return [];
+    try {
+      const raw = storage.getItem(RECOVERY_INDEX_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.map(normalizeMeta).filter(Boolean) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function writeIndexArray(storage, entries) {
+    if (!storage) return;
+    try {
+      if (entries.length === 0) storage.removeItem(RECOVERY_INDEX_KEY);
+      else storage.setItem(RECOVERY_INDEX_KEY, JSON.stringify(entries));
+    } catch {
+      // Ignore quota errors on cleanup writes.
+    }
+  }
+
+  function sweepLegacyKeys(storage, indexedIds, entries, nowMs) {
+    if (!storage || typeof storage.length !== "number" || typeof storage.key !== "function") return;
+    const keys = [];
+    for (let i = 0; i < storage.length; i += 1) {
+      const key = storage.key(i);
+      if (key) keys.push(key);
+    }
+    for (const key of keys) {
+      if (!key.startsWith(STORAGE_ITEM_PREFIX)) continue;
+      const id = key.slice(STORAGE_ITEM_PREFIX.length);
+      if (!SAFE_ID_RE.test(id)) {
+        try { storage.removeItem(key); } catch {}
+        continue;
+      }
+      if (indexedIds.has(id)) continue;
+      try {
+        const rec = JSON.parse(storage.getItem(key) || "null");
+        const savedAt = Number(rec?.savedAt);
+        const mod = String(rec?.snapshot?.activeModule || "DOC").toUpperCase();
+        if (!rec || rec.dirty !== true || !Number.isFinite(savedAt) || nowMs - savedAt > RECOVERY_MAX_AGE_MS || !ALLOWED_MODULES.has(mod)) {
+          storage.removeItem(key);
+          continue;
+        }
+        const meta = normalizeMeta({ id, module: mod, title: rec.titles?.[mod] || DEFAULT_TITLE, savedAt });
+        if (meta) {
+          indexedIds.add(id);
+          entries.push(meta);
+        }
+      } catch {
+        try { storage.removeItem(key); } catch {}
+      }
+    }
+  }
+
+  function pruneEntries(storage, candidates, nowMs, validateSnapshot) {
+    const seen = new Set();
+    const kept = [];
+    const sorted = [...candidates].sort((a, b) => (b.savedAt - a.savedAt) || a.id.localeCompare(b.id));
+    for (const meta of sorted) {
+      if (seen.has(meta.id)) continue;
+      const itemKey = safeKeyForId(meta.id);
+      if (!itemKey) continue;
+      const expired = nowMs - meta.savedAt > RECOVERY_MAX_AGE_MS;
+      let valid = !expired;
+      if (valid && storage) {
+        try {
+          const raw = storage.getItem(itemKey);
+          if (!raw) valid = false;
+          else if (typeof validateSnapshot === "function") {
+            const parsed = JSON.parse(raw);
+            valid = parsed?.dirty === true && validateSnapshot(parsed.snapshot);
+          }
+        } catch {
+          valid = false;
+        }
+      }
+      if (!valid || kept.length >= MAX_BROWSER_RECOVERIES) {
+        try { storage?.removeItem?.(itemKey); } catch {}
+        continue;
+      }
+      seen.add(meta.id);
+      kept.push(meta);
+    }
+    return kept;
+  }
+
+  function pruneAndStoreBrowserRecord(storage, rawMeta, serializedPayload, nowMs = Date.now()) {
+    const meta = normalizeMeta(rawMeta);
+    const key = meta ? safeKeyForId(meta.id) : "";
+    if (!storage || !meta || !key) return false;
+    storage.setItem(key, serializedPayload);
+    const existing = readIndexArray(storage).filter((entry) => entry.id !== meta.id);
+    const list = [meta, ...existing];
+    const seen = new Set(list.map((entry) => entry.id));
+    sweepLegacyKeys(storage, seen, list, nowMs);
+    const pruned = pruneEntries(storage, list, nowMs);
+    writeIndexArray(storage, pruned);
+    return true;
+  }
+
+  function removeBrowserRecord(storage, rawId) {
+    const id = String(rawId || "").trim();
+    const key = safeKeyForId(id);
+    if (!storage || !key) return false;
+    try { storage.removeItem(key); } catch {}
+    const next = readIndexArray(storage).filter((entry) => entry.id !== id);
+    writeIndexArray(storage, next);
+    return true;
+  }
+
+  function listBrowserRecoveries(storage, validateSnapshot, nowMs = Date.now()) {
+    if (!storage) return [];
+    const list = readIndexArray(storage);
+    const seen = new Set(list.map((entry) => entry.id));
+    sweepLegacyKeys(storage, seen, list, nowMs);
+    const pruned = pruneEntries(storage, list, nowMs, validateSnapshot);
+    writeIndexArray(storage, pruned);
+    return pruned;
+  }
+
+  function readBrowserRecovery(storage, rawId) {
+    const key = safeKeyForId(String(rawId || "").trim());
+    if (!storage || !key) return null;
+    try {
+      const raw = storage.getItem(key);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function formatSavedAt(ms) {
+    const n = Number(ms);
+    if (!Number.isFinite(n) || n <= 0) return "";
+    const d = new Date(n);
+    const pad = (v) => String(v).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  host.__EASYOFFICE_WORKSPACE_RECOVERY__ = {
+    AUTOSAVE_STORAGE_KEY,
+    RECOVERY_INDEX_KEY,
+    MAX_BROWSER_RECOVERIES,
+    RECOVERY_MAX_AGE_MS,
+    cleanTitle,
+    normalizeMeta,
+    pruneAndStoreBrowserRecord,
+    removeBrowserRecord,
+    listBrowserRecoveries,
+    readBrowserRecovery,
+    formatSavedAt,
+  };
+})(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

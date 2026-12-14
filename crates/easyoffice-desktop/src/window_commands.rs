@@ -18,9 +18,9 @@ use crate::smoke::SmokeProbe;
 use crate::tracked_files::{open_regular, Fingerprint, TrackedFile, TrackedFiles};
 use crate::window_state::{MonitorRect, WindowGeometry};
 use crate::windows::{
-    display_name, is_window_label, new_label, path_key, window_title, window_url, CloseAction,
-    PendingOpen, PendingOpenQueue, PendingOpenView, PromptState, WindowKind, WindowRegistry,
-    PRIMARY_LABEL,
+    display_name, is_window_label, new_label, path_key, window_title, window_url_with_recovery,
+    CloseAction, PendingOpen, PendingOpenQueue, PendingOpenView, PromptState, WindowKind,
+    WindowRegistry, PRIMARY_LABEL,
 };
 use serde::Serialize;
 use std::fs;
@@ -248,6 +248,7 @@ fn build_window(
     kind: WindowKind,
     label: &str,
     smoke_secondary: bool,
+    recover_id: Option<&str>,
 ) -> Result<WebviewWindow, String> {
     let work_area = monitor_logical_work_area(app);
     let min = kind.min_inner_size();
@@ -261,17 +262,20 @@ fn build_window(
     } else {
         window_title("", false)
     };
-    let mut builder =
-        WebviewWindowBuilder::new(app, label, WebviewUrl::App(window_url(kind, label).into()))
-            .title(title)
-            .inner_size(size.0, size.1)
-            .min_inner_size(min.0, min.1)
-            .on_navigation(crate::is_app_origin)
-            .on_page_load(page_load_ends_close_prompt)
-            .initialization_script(shell_token_script(app, label)?)
-            .on_web_resource_request(|request, response| {
-                crate::studio_frame::harden_studio_response(&request, response);
-            });
+    let mut builder = WebviewWindowBuilder::new(
+        app,
+        label,
+        WebviewUrl::App(window_url_with_recovery(kind, label, recover_id).into()),
+    )
+    .title(title)
+    .inner_size(size.0, size.1)
+    .min_inner_size(min.0, min.1)
+    .on_navigation(crate::is_app_origin)
+    .on_page_load(page_load_ends_close_prompt)
+    .initialization_script(shell_token_script(app, label)?)
+    .on_web_resource_request(|request, response| {
+        crate::studio_frame::harden_studio_response(&request, response);
+    });
     builder = match (remembered_origin(app, remembered), work_area) {
         (Some((x, y)), _) => builder.position(x, y),
         (None, Some(m)) => {
@@ -325,8 +329,17 @@ pub fn create_registered_window(
     kind: WindowKind,
     label: &str,
 ) -> Result<(), String> {
+    create_registered_window_with_recovery(app, kind, label, None)
+}
+
+fn create_registered_window_with_recovery(
+    app: &AppHandle,
+    kind: WindowKind,
+    label: &str,
+    recover_id: Option<&str>,
+) -> Result<(), String> {
     let secondary = app.try_state::<SmokeProbe>().is_some() && label != PRIMARY_LABEL;
-    build_window(app, kind, label, secondary).map(|window| {
+    build_window(app, kind, label, secondary, recover_id).map(|window| {
         let _ = window.set_focus();
     })
 }
@@ -349,6 +362,14 @@ pub(crate) fn check_window_limit(registry: &WindowRegistry) -> Result<(), String
 
 /// Registers and creates a window of `kind` with a fresh label.
 pub fn create_new_window(app: &AppHandle, kind: WindowKind) -> Result<String, String> {
+    create_new_window_with_recovery(app, kind, None)
+}
+
+fn create_new_window_with_recovery(
+    app: &AppHandle,
+    kind: WindowKind,
+    recover_id: Option<&str>,
+) -> Result<String, String> {
     let state = app.state::<AppWindows>();
     let label = state.next_label();
     {
@@ -356,7 +377,7 @@ pub fn create_new_window(app: &AppHandle, kind: WindowKind) -> Result<String, St
         check_window_limit(&registry)?;
         registry.register(&label, kind);
     }
-    if let Err(err) = create_registered_window(app, kind, &label) {
+    if let Err(err) = create_registered_window_with_recovery(app, kind, &label, recover_id) {
         locked(&state.registry).remove(&label);
         return Err(err);
     }
@@ -784,9 +805,21 @@ pub async fn open_document_window(
     _caller: ShellCaller,
     app: AppHandle,
     kind: String,
+    recover: Option<String>,
 ) -> Result<OpenOutcome, WindowError> {
     let kind = parse_document_kind(&kind)?;
-    create_new_window(&app, kind).map_err(WindowError::new)?;
+    let validated_recover = recover
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(crate::recovery::validate_recovery_id)
+        .transpose()
+        .map_err(WindowError::new)?;
+    match validated_recover.as_deref() {
+        Some(id) => create_new_window_with_recovery(&app, kind, Some(id)),
+        None => create_new_window(&app, kind),
+    }
+    .map_err(WindowError::new)?;
     Ok(OpenOutcome::OPENED)
 }
 

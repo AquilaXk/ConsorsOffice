@@ -427,3 +427,52 @@ test("the native labels of the shared style, paper and justify commands are the 
   // 글자 모양 and 문단 모양 are the Hangul editor's own dialogs (PD-134: a name must do what it says), so they run in the editor only.
   for (const label of ["글자 모양…", "문단 모양…"]) assert.ok(rustItems().some((item) => item.label === label && item.action === "hwp-editor"), label);
 });
+
+test("PD-494 P0-1: macOS PDF native Edit menu includes cut/copy/paste and keeps edit:cut/copy enabled in PDF windows", async () => {
+  const layout = read("crates/easyoffice-desktop/src/native_menu/layout/bars.rs");
+  const editPdf = layout.match(/const EDIT_PDF: MenuSpec = menu\(\s*"편집",\s*&\[([\s\S]*?)\],?\s*\);/);
+  assert.ok(editPdf, "EDIT_PDF found");
+  for (const token of ['"edit:cut"', '"edit:copy"', "PASTE", "SELECT_ALL"]) {
+    assert.ok(editPdf[1].includes(token), `EDIT_PDF must include ${token}`);
+  }
+
+  const states = [];
+  const h = await createWorkspaceHarness({
+    search: "?module=PDF&win=w-pdf-edit",
+    platform: "MacIntel",
+    shellCommands: { get_workspace_bootstrap: () => null, report_menu_state: (args) => { states.push(args); } },
+  });
+  await flushAsyncTurns(10);
+  const { document, host } = h;
+  const chrome = chromeTable();
+  const state = states.at(-1);
+  assert.ok(state, "report_menu_state called on boot");
+  assert.ok(!state.disabled.includes("edit:cut"), "PDF native menu must not disable edit:cut");
+  assert.ok(!state.disabled.includes("edit:copy"), "PDF native menu must not disable edit:copy");
+  assert.ok(chrome.NATIVE_MENU_ACTIONS["edit:cut"]);
+  assert.ok(chrome.NATIVE_MENU_ACTIONS["edit:copy"]);
+
+  const ran = [];
+  document.execCommand = (name) => { ran.push(name); return true; };
+  const watermark = document.getElementById("pdf-watermark-input");
+  watermark.value = "대외비";
+  watermark.focus();
+  assert.equal(host.__EASYOFFICE_NATIVE_MENU__("edit:cut"), true);
+  assert.equal(host.__EASYOFFICE_NATIVE_MENU__("edit:copy"), true);
+  assert.deepEqual(ran, ["cut", "copy"]);
+
+  watermark.blur();
+  ran.length = 0;
+  let copied = "";
+  Object.defineProperty(host, "getSelection", {
+    configurable: true,
+    value: () => ({ rangeCount: 1, isCollapsed: false, toString: () => "추출된 PDF 본문" }),
+  });
+  Object.defineProperty(host.navigator, "clipboard", {
+    configurable: true,
+    value: { writeText: async (t) => { copied = t; } },
+  });
+  document.execCommand = () => false;
+  assert.equal(host.__EASYOFFICE_NATIVE_MENU__("edit:copy"), true);
+  assert.equal(copied, "추출된 PDF 본문");
+});

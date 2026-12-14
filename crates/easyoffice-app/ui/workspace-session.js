@@ -404,6 +404,9 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       const id = typeof deps.getDocumentId === "function" ? deps.getDocumentId() : "";
       return id ? AUTOSAVE_STORAGE_KEY + "." + id : AUTOSAVE_STORAGE_KEY;
     };
+    const docIdOf = () => (typeof deps.getDocumentId === "function" ? String(deps.getDocumentId() || "") : "");
+    const desktopRecovery = () => (isDesktopShell() ? (deps.desktopBridge?.recovery || host.__EASYOFFICE_DESKTOP_BRIDGE__?.recovery || null) : null);
+    const recoveryMod = () => host.__EASYOFFICE_WORKSPACE_RECOVERY__ || null;
     let discarded = false;
     let lastReportedDirty = null;
     let baselineHash = null;
@@ -456,25 +459,55 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
     const workbookProtectOf = () => host.__EASYOFFICE_SHEET_PROTECT__?.getWorkbook() ?? null;
 
     function persistRecord(snap) {
-      const storage = resolveStorage();
-      if (!storage || discarded) return;
-      try {
-        if (!dirty && storage.getItem(storageKey()) === null) return;
-        storage.setItem(
-          storageKey(),
-          JSON.stringify({
-            version: AUTOSAVE_SCHEMA_VERSION,
-            savedAt: Date.now(),
-            dirty,
-            baseline: baselineHash,
-            snapshot: snap,
-            // The workbook's protection is no part of a snapshot (an undo cannot lift it): the record keeps it beside.
-            workbookProtect: workbookProtectOf(),
-          })
-        );
-      } catch {
-        setFeedback("자동 저장 실패: 브라우저 저장 공간이 부족하거나 차단되었습니다");
+      if (discarded) return;
+      const docId = docIdOf();
+      const desktopRec = desktopRecovery();
+      const recHelper = recoveryMod();
+      if (!dirty) {
+        if (desktopRec && docId) void desktopRec.remove(docId).catch(() => {});
+        const storage = resolveStorage();
+        if (storage) {
+          try {
+            if (docId && recHelper) recHelper.removeBrowserRecord(storage, docId);
+            else storage.removeItem(storageKey());
+          } catch {}
+        }
+        return;
       }
+      const record = {
+        version: AUTOSAVE_SCHEMA_VERSION,
+        savedAt: Date.now(),
+        dirty,
+        baseline: baselineHash,
+        titles: typeof deps.getTitles === "function" ? deps.getTitles() : undefined,
+        snapshot: snap,
+        // The workbook's protection is no part of a snapshot (an undo cannot lift it): the record keeps it beside.
+        workbookProtect: workbookProtectOf(),
+      };
+      const serialized = JSON.stringify(record);
+      const modName = typeof deps.getRecoveryModule === "function" ? deps.getRecoveryModule() : getActiveModule();
+      const title = typeof deps.getDocumentTitle === "function" ? deps.getDocumentTitle() : "제목 없음";
+      const saveBrowserFallback = () => {
+        const storage = resolveStorage();
+        if (!storage) return;
+        try {
+          if (docId && recHelper) {
+            recHelper.pruneAndStoreBrowserRecord(storage, { id: docId, module: modName, title, savedAt: record.savedAt }, serialized, record.savedAt);
+          } else {
+            storage.setItem(storageKey(), serialized);
+          }
+        } catch {
+          setFeedback("자동 저장 실패: 브라우저 저장 공간이 부족하거나 차단되었습니다");
+        }
+      };
+      if (desktopRec && docId) {
+        void desktopRec.save({ id: docId, module: modName, title, savedAt: record.savedAt, payloadJson: serialized })
+          .catch((err) => {
+            if (/등록되지 않은 데스크톱 셸 명령/.test(String(err?.message || err))) saveBrowserFallback();
+          });
+        return;
+      }
+      saveBrowserFallback();
     }
 
     function isSheetEditPending() {
@@ -625,17 +658,39 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       });
     }
 
-    async function restoreFromStorage() {
-      const storage = resolveStorage();
-      if (!storage) return null;
+    async function restoreFromStorage(recoverIdOverride) {
+      const docId = docIdOf();
+      const targetId = String(recoverIdOverride || docId || "");
+      const desktopRec = desktopRecovery();
       let record = null;
-      try {
-        const raw = storage.getItem(storageKey());
-        if (!raw) return null;
-        record = JSON.parse(raw);
-      } catch {
-        setFeedback("자동 저장 데이터를 읽을 수 없어 기본 문서로 시작합니다");
-        return null;
+      if (desktopRec && targetId) {
+        let unsupported = false;
+        const loaded = await desktopRec.load(targetId).catch((err) => {
+          if (/등록되지 않은 데스크톱 셸 명령/.test(String(err?.message || err))) unsupported = true;
+          return null;
+        });
+        if (!unsupported) {
+          if (!loaded || typeof loaded.payloadJson !== "string") return null;
+          try {
+            record = JSON.parse(loaded.payloadJson);
+          } catch {
+            setFeedback("자동 저장 데이터를 읽을 수 없어 기본 문서로 시작합니다");
+            return null;
+          }
+        }
+      }
+      if (!record) {
+        const storage = resolveStorage();
+        if (!storage) return null;
+        const readKey = recoverIdOverride && targetId ? AUTOSAVE_STORAGE_KEY + "." + targetId : storageKey();
+        try {
+          const raw = storage.getItem(readKey);
+          if (!raw) return null;
+          record = JSON.parse(raw);
+        } catch {
+          setFeedback("자동 저장 데이터를 읽을 수 없어 기본 문서로 시작합니다");
+          return null;
+        }
       }
       if (record?.version !== AUTOSAVE_SCHEMA_VERSION || !isRestorableSnapshot(record.snapshot)) {
         setFeedback("자동 저장 데이터 형식이 올바르지 않아 복원하지 않았습니다");
@@ -645,6 +700,7 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       try {
         await runExclusive(() => restoreWorkspaceSnapshot(record.snapshot, null));
         host.__EASYOFFICE_SHEET_PROTECT__.setWorkbook(record.workbookProtect ?? null);
+        if (record.titles && typeof deps.applyTitles === "function") deps.applyTitles(record.titles);
       } finally {
         restoring = false;
       }
@@ -658,7 +714,15 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       if (autosaveTimer !== null) host.clearTimeout?.(autosaveTimer);
       autosaveTimer = null;
       clearAutoRecoverTimer();
-      try { resolveStorage()?.removeItem(storageKey()); } catch {}
+      const docId = docIdOf();
+      const desktopRec = desktopRecovery();
+      if (desktopRec && docId) void desktopRec.remove(docId).catch(() => {});
+      try {
+        const storage = resolveStorage();
+        const recHelper = recoveryMod();
+        if (storage && docId && recHelper) recHelper.removeBrowserRecord(storage, docId);
+        else storage?.removeItem(storageKey());
+      } catch {}
     }
 
     function installActivityTracking() {

@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 pub enum WindowKind {
     Start,
     Doc,
+    Pages,
     Hwp,
     Sheet,
     Slide,
@@ -53,6 +54,7 @@ impl WindowKind {
         match &buf[..trimmed.len()] {
             b"start" => Some(Self::Start),
             b"doc" => Some(Self::Doc),
+            b"pages" => Some(Self::Pages),
             b"hwp" => Some(Self::Hwp),
             b"sheet" => Some(Self::Sheet),
             b"slide" => Some(Self::Slide),
@@ -69,6 +71,7 @@ impl WindowKind {
         match self {
             Self::Start => "START",
             Self::Doc => "DOC",
+            Self::Pages => "PAGES",
             Self::Hwp => "HWP",
             Self::Sheet => "SHEET",
             Self::Slide => "SLIDE",
@@ -90,8 +93,10 @@ impl WindowKind {
             *dst = b.to_ascii_lowercase();
         }
         match &buf[..raw.len()] {
-            b"docx" | b"dotx" | b"doc" | b"odt" | b"rtf" | b"md" | b"markdown" | b"txt"
-            | b"pages" | b"template" => Some(Self::Doc),
+            b"docx" | b"dotx" | b"doc" | b"odt" | b"rtf" | b"md" | b"markdown" | b"txt" => {
+                Some(Self::Doc)
+            }
+            b"pages" | b"template" => Some(Self::Pages),
             b"hwp" | b"hwpx" | b"hwt" | b"hwtx" => Some(Self::Hwp),
             b"xlsx" | b"xls" | b"ods" | b"csv" | b"tsv" => Some(Self::Sheet),
             b"pptx" | b"ppt" | b"ppsx" | b"odp" => Some(Self::Slide),
@@ -137,7 +142,18 @@ pub fn is_window_label(label: &str) -> bool {
 /// Launch URL inside the embedded app origin. `win` doubles as the key of the page's own
 /// recovery records, so it is the window label and nothing derived from a path.
 pub fn window_url(kind: WindowKind, label: &str) -> String {
-    format!("index.html?module={}&win={}", kind.param(), label)
+    match kind {
+        WindowKind::Pages => format!("index.html?module=DOC&flavor=pages&win={label}"),
+        _ => format!("index.html?module={}&win={label}", kind.param()),
+    }
+}
+
+pub fn window_url_with_recovery(kind: WindowKind, label: &str, recover_id: Option<&str>) -> String {
+    let base = window_url(kind, label);
+    match recover_id {
+        Some(id) if !id.is_empty() => format!("{base}&recover={id}"),
+        _ => base,
+    }
 }
 
 /// "파일 이름 — ConsorsOffice", with a leading mark while the document has unsaved changes.
@@ -530,7 +546,13 @@ mod tests {
         assert_eq!(WindowKind::parse("evil"), None);
         assert_eq!(WindowKind::for_extension("DOCX"), Some(WindowKind::Doc));
         assert_eq!(WindowKind::for_extension("dotx"), Some(WindowKind::Doc));
-        assert_eq!(WindowKind::for_extension("pages"), Some(WindowKind::Doc));
+        assert_eq!(WindowKind::for_extension("pages"), Some(WindowKind::Pages));
+        assert_eq!(
+            WindowKind::for_extension("template"),
+            Some(WindowKind::Pages)
+        );
+        assert_eq!(WindowKind::parse("pages"), Some(WindowKind::Pages));
+        assert_eq!(WindowKind::Pages.param(), "PAGES");
         assert_eq!(WindowKind::for_extension("hwpx"), Some(WindowKind::Hwp));
         assert_eq!(WindowKind::for_extension("csv"), Some(WindowKind::Sheet));
         assert_eq!(WindowKind::for_extension("ppsx"), Some(WindowKind::Slide));
@@ -559,6 +581,10 @@ mod tests {
         assert_eq!(
             window_url(WindowKind::Sheet, &label),
             "index.html?module=SHEET&win=doc-3-abc"
+        );
+        assert_eq!(
+            window_url(WindowKind::Pages, &label),
+            "index.html?module=DOC&flavor=pages&win=doc-3-abc"
         );
     }
 

@@ -653,20 +653,10 @@ fn every_kind_keeps_the_save_items_the_standard_edit_group_and_the_command_searc
         ] {
             assert!(ids.contains(&id), "{kind:?} lacks {id}");
         }
-        if kind != MenuKind::Pdf {
-            for id in ["edit:cut", "edit:copy"] {
-                assert!(ids.contains(&id), "{kind:?} lacks {id}");
-            }
-            assert!(lines_of(kind, "편집").contains(&layout::PASTE), "{kind:?}");
-        } else {
-            for id in ["edit:cut", "edit:copy"] {
-                assert!(!ids.contains(&id), "PDF omits {id}");
-            }
-            assert!(
-                !lines_of(kind, "편집").contains(&layout::PASTE),
-                "PDF omits paste"
-            );
+        for id in ["edit:cut", "edit:copy"] {
+            assert!(ids.contains(&id), "{kind:?} lacks {id}");
         }
+        assert!(lines_of(kind, "편집").contains(&layout::PASTE), "{kind:?}");
         assert!(
             lines_of(kind, "편집").contains(&layout::SELECT_ALL),
             "{kind:?}"
@@ -917,15 +907,30 @@ fn the_macos_menus_have_the_custom_quit_korean_system_labels_and_one_cmd_w() {
         for edit_cmd in ["edit:undo", "edit:redo"] {
             assert!(ids.contains(&edit_cmd), "{kind:?}: custom edit item");
         }
-        if kind != MenuKind::Pdf {
-            for edit_cmd in ["edit:cut", "edit:copy"] {
-                assert!(
-                    ids.contains(&edit_cmd),
-                    "{kind:?}: the table's item, not a system one"
-                );
-            }
+        for edit_cmd in ["edit:cut", "edit:copy"] {
+            assert!(
+                ids.contains(&edit_cmd),
+                "{kind:?}: the table's item, not a system one"
+            );
         }
     }
+}
+
+#[test]
+fn pdf_edit_menu_includes_cut_copy_paste_and_new_doc_includes_pages() {
+    let edit_lines = lines_of(MenuKind::Pdf, "편집");
+    for required in ["edit:cut", "edit:copy", layout::PASTE, layout::SELECT_ALL] {
+        assert!(
+            edit_lines.contains(&required),
+            "PDF 편집 missing {required}"
+        );
+    }
+    assert_eq!(accelerator_of(spec("edit:cut")), Some("CmdOrCtrl+X"));
+    assert_eq!(accelerator_of(spec("edit:copy")), Some("CmdOrCtrl+C"));
+    assert!(layout::NEW_DOC_IDS.contains(&"file:new-pages"));
+    let pages_spec = spec("file:new-pages");
+    assert_eq!(pages_spec.label, "Pages 문서 (.pages)");
+    assert_eq!(pages_spec.action, "window-new:pages");
 }
 
 #[test]

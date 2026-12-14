@@ -645,7 +645,7 @@ fn launch_files_and_urls_accept_pages_bundle_directories_and_read_open_target_su
 
     let target = OpenTarget::of(&bundle_dir).expect("safe pages dir");
     let kind = WindowKind::for_path(&target.shown).unwrap();
-    assert_eq!(kind, WindowKind::Doc);
+    assert_eq!(kind, WindowKind::Pages);
     let (bytes, meta) = read_open_target(&target.canonical, kind, "Report.PAGES").expect("opens");
     assert!(!bytes.is_empty());
     let fp = Fingerprint::from_metadata_and_bytes(&meta, &bytes);
@@ -662,7 +662,7 @@ fn launch_files_and_urls_accept_pages_bundle_directories_and_read_open_target_su
     // Empty bundle is rejected on open without leaking full directory path.
     let empty_bundle = dir.join("empty.pages");
     fs::create_dir_all(&empty_bundle).unwrap();
-    let err = read_open_target(&empty_bundle, WindowKind::Doc, "empty.pages").unwrap_err();
+    let err = read_open_target(&empty_bundle, WindowKind::Pages, "empty.pages").unwrap_err();
     assert!(!err.contains(&dir.to_string_lossy().into_owned()), "{err}");
 
     let _ = fs::remove_dir_all(&dir);

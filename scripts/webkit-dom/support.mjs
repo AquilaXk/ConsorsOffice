@@ -35,11 +35,11 @@ export function parseShardSpec(raw) {
   return { index, total };
 }
 
-/** Parses `EO_ONLY` strictly: unset/empty returns null, `"zoom"`, `"pd489"`, `"pd490"`, `"pd492"`, or `"pd493"` allowed, anything else fails closed. */
+/** Parses `EO_ONLY` strictly: unset/empty returns null, `"zoom"`, `"pd489"`, `"pd490"`, `"pd492"`, `"pd493"`, or `"pd494"` allowed, anything else fails closed. */
 export function parseOnlyMode(raw) {
   if (raw === undefined || raw === null || raw === "") return null;
-  if (raw === "zoom" || raw === "pd489" || raw === "pd490" || raw === "pd492" || raw === "pd493") return raw;
-  throw new Error(`unsupported EO_ONLY=${JSON.stringify(raw)}: expected "zoom", "pd489", "pd490", "pd492", or "pd493"`);
+  if (raw === "zoom" || raw === "pd489" || raw === "pd490" || raw === "pd492" || raw === "pd493" || raw === "pd494") return raw;
+  throw new Error(`unsupported EO_ONLY=${JSON.stringify(raw)}: expected "zoom", "pd489", "pd490", "pd492", "pd493", or "pd494"`);
 }
 
 /**
@@ -153,8 +153,8 @@ async function runStep(browser, { baseUrl, captureDir, module, name, body }) {
   const started = Date.now();
   try {
     await page.goto(`${baseUrl}/?module=${module}&win=webkit-dom`);
-    await page.waitForSelector({ SHEET: "#pane-sheet td[data-cell]", HWP: "#hwp-frame", BASE: "#pane-base .base-grid-table", BOARD: "#board-viewport", SLIDE: "#slide-thumb-list .slide-thumb", PDF: "#pane-pdf" }[module] || "#doc-editor");
-    await body(page);
+    await page.waitForSelector({ START: "#home-screen", SHEET: "#pane-sheet td[data-cell]", HWP: "#hwp-frame", BASE: "#pane-base .base-grid-table", BOARD: "#board-viewport", SLIDE: "#slide-thumb-list .slide-thumb", PDF: "#pane-pdf" }[module] || "#doc-editor");
+    await body(page, captureDir);
     console.log(`ok   ${module.toLowerCase()}: ${name} (${Date.now() - started} ms)`);
     return true;
   } catch (err) {

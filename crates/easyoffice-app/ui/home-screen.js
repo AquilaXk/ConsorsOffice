@@ -18,6 +18,7 @@
   const RECENT_PER_PAGE = 5;
   const NEW_DOCUMENTS = Object.freeze([
     { kind: "DOC", icon: "file-doc", title: "문서" },
+    { kind: "PAGES", icon: "file-pages", title: "Pages 문서" },
     { kind: "HWP", icon: "file-hwp", title: "한글 문서" },
     { kind: "SHEET", icon: "file-sheet", title: "스프레드시트" },
     { kind: "SLIDE", icon: "file-slide", title: "프레젠테이션" },
@@ -27,7 +28,7 @@
     { kind: "CONV", icon: "file-convert", title: "포맷 변환기" },
   ]);
   const KIND_LABELS = Object.freeze({
-    DOC: "문서", HWP: "한글 문서", SHEET: "스프레드시트", SLIDE: "프레젠테이션", BASE: "데이터베이스", BOARD: "보드", PDF: "PDF",
+    DOC: "문서", PAGES: "Pages 문서", HWP: "한글 문서", SHEET: "스프레드시트", SLIDE: "프레젠테이션", BASE: "데이터베이스", BOARD: "보드", PDF: "PDF", CONV: "포맷 변환기",
   });
   const PREVIEW_LINES = ["home-preview-line is-wide", "home-preview-line", "home-preview-line is-short", "home-preview-line is-wide"];
   const PREVIEW_CELLS = 6;
@@ -57,6 +58,8 @@
 
   function createHomeScreen(deps) {
     const { document, onOpenRecent } = deps;
+    const onRecover = typeof deps.onRecover === "function" ? deps.onRecover : () => {};
+    const onDiscardRecovery = typeof deps.onDiscardRecovery === "function" ? deps.onDiscardRecovery : () => {};
     const env = deps.env || host;
     const loadPreview = typeof deps.loadPreview === "function" ? deps.loadPreview : null;
     const canDecode = () => typeof env.createImageBitmap === "function" && typeof env.Blob === "function" && typeof env.atob === "function";
@@ -107,6 +110,13 @@
     root.hidden = true;
     root.setAttribute("aria-label", "시작 화면");
 
+    const recoverySection = element("section", "home-recovery");
+    recoverySection.hidden = true;
+    const recoveryHeader = element("div", "home-section-header");
+    const recoveryList = element("div", "home-recovery-list");
+    add(recoveryHeader, element("h2", "home-recovery-title", "문서 복구"));
+    add(recoverySection, recoveryHeader, recoveryList);
+
     const recentSection = element("section", "home-recent");
     const header = element("div", "home-section-header");
     const pagination = element("div", "home-recent-pagination");
@@ -117,9 +127,10 @@
     add(pagination, prevButton, pageLabel, nextButton);
     add(header, element("h2", "home-section-title", "최근 문서"), pagination);
     add(recentSection, header, track);
-    add(root, buildHero(), recentSection);
+    add(root, buildHero(), recoverySection, recentSection);
 
     let recents = [];
+    let recoveries = [];
     let page = 0;
     let previewRun = 0;
     let previewBoxes = [];
@@ -138,6 +149,7 @@
     function recentCard(entry) {
       const card = button("home-recent-card");
       card.dataset.recentId = entry.id;
+      card.dataset.kind = entry.kind || "";
       card.title = entry.name;
       const meta = element("div", "home-recent-meta");
       add(meta, element("div", "home-recent-name", entry.name), element("div", "home-recent-path", KIND_LABELS[entry.kind] || ""));
@@ -235,9 +247,48 @@
     prevButton.addEventListener("click", () => changePage(-1));
     nextButton.addEventListener("click", () => changePage(1));
 
+    function recoveryCard(entry) {
+      const card = element("div", "home-recovery-card");
+      card.dataset.recoveryId = entry.id;
+      card.dataset.kind = entry.module || "";
+      const info = element("div", "home-recovery-info");
+      const title = element("div", "home-recovery-name", entry.title || "제목 없음");
+      const when = host.__EASYOFFICE_WORKSPACE_RECOVERY__?.formatSavedAt?.(entry.savedAt) || "";
+      const kindText = KIND_LABELS[entry.module] || entry.module || "";
+      const meta = element("div", "home-recovery-meta", when ? `${kindText} · ${when}` : kindText);
+      add(info, title, meta);
+      const actions = element("div", "home-recovery-actions");
+      const restoreBtn = button("home-recovery-btn is-primary", "복구");
+      restoreBtn.dataset.recoveryRestore = entry.id;
+      restoreBtn.addEventListener("click", (ev) => {
+        if (ev.stopPropagation) ev.stopPropagation();
+        onRecover(entry);
+      });
+      const deleteBtn = button("home-recovery-btn", "삭제");
+      deleteBtn.dataset.recoveryDelete = entry.id;
+      deleteBtn.addEventListener("click", (ev) => {
+        if (ev.stopPropagation) ev.stopPropagation();
+        onDiscardRecovery(entry.id);
+      });
+      add(actions, restoreBtn, deleteBtn);
+      add(card, info, actions);
+      return card;
+    }
+
+    function renderRecoveries() {
+      clear(recoveryList);
+      recoverySection.hidden = recoveries.length === 0;
+      for (const entry of recoveries) add(recoveryList, recoveryCard(entry));
+    }
+
     function setRecents(entries) {
       recents = Array.isArray(entries) ? entries : [];
       render();
+    }
+
+    function setRecoveries(entries) {
+      recoveries = Array.isArray(entries) ? entries : [];
+      renderRecoveries();
     }
 
     // Puts the screen into the window, between the menu bar and the status bar, and draws its icons.
@@ -245,10 +296,11 @@
       const menuBar = container.querySelector(":scope > #menu-bar");
       container.insertBefore(root, menuBar ? menuBar.nextSibling : container.firstChild);
       host.__EASYOFFICE_ICONS__?.applyIcons(document, root);
+      renderRecoveries();
       render();
     }
 
-    return { root, mount, setRecents, show: () => { root.hidden = false; }, hide: () => { root.hidden = true; } };
+    return { root, mount, setRecents, setRecoveries, show: () => { root.hidden = false; }, hide: () => { root.hidden = true; } };
   }
 
   host.__EASYOFFICE_CREATE_HOME_SCREEN__ = createHomeScreen;

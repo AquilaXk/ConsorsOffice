@@ -152,8 +152,9 @@ pub const CALC_OPTIONS_LINES: [&str; 3] = [
     "sheet:calc-manual",
 ];
 /// The items of the 새 문서 submenu.
-pub const NEW_DOC_IDS: [&str; 8] = [
+pub const NEW_DOC_IDS: [&str; 9] = [
     "file:new-doc",
+    "file:new-pages",
     "file:new-hwp",
     "file:new-sheet",
     "file:new-slide",

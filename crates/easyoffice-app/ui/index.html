@@ -30,6 +30,7 @@
                 <span class="md-label">새 문서</span><span class="md-shortcut">Ctrl+N</span><span class="md-arrow md-caret" data-icon="chevron-right"></span>
                 <div class="md-sub-panel menu-dropdown md-submenu" role="menu" aria-label="새 문서 종류">
                   <button type="button" class="md-item" role="menuitem" data-window-new="DOC" tabindex="-1"><span class="md-label">문서 (DOCX)</span></button>
+                  <button type="button" class="md-item" role="menuitem" data-window-new="PAGES" tabindex="-1"><span class="md-label">Pages 문서 (.pages)</span></button>
                   <button type="button" class="md-item" role="menuitem" data-window-new="HWP" tabindex="-1"><span class="md-label">한글 문서 (HWP)</span></button>
                   <button type="button" class="md-item" role="menuitem" data-window-new="SHEET" tabindex="-1"><span class="md-label">스프레드시트 (XLSX)</span></button>
                   <button type="button" class="md-item" role="menuitem" data-window-new="SLIDE" tabindex="-1"><span class="md-label">프레젠테이션 (PPTX)</span></button>
@@ -3169,20 +3170,68 @@
     <dialog id="doc-paragraph-dialog" class="tool-dialog" aria-labelledby="doc-paragraph-dialog-title">
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="doc-paragraph-dialog-title">단락</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
-        <div class="dialog-body">
-          <div class="dialog-row"><label class="dialog-label" for="doc-paragraph-linekind">줄 간격(N)</label>
-            <select id="doc-paragraph-linekind" class="dialog-text-input">
-              <option value="single">한 줄</option>
-              <option value="oneHalf">1.5줄</option>
-              <option value="double">2줄</option>
-              <option value="atLeast">최소</option>
-              <option value="exact">고정</option>
-              <option value="multiple">배수</option>
-            </select>
-          </div>
-          <div class="dialog-row"><label class="dialog-label" for="doc-paragraph-linevalue">값(A)</label><input id="doc-paragraph-linevalue" class="dialog-text-input" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" /></div>
-          <div class="dialog-status-row"><span id="doc-paragraph-status" class="dialog-status" role="status" aria-live="polite"></span></div>
+        <div class="dialog-tabs" role="tablist" aria-label="단락">
+          <button type="button" class="dialog-tab active" role="tab" id="doc-para-tab-spacing" aria-selected="true" aria-controls="doc-para-pane-spacing" data-para-tab="spacing">들여쓰기 및 간격</button>
+          <button type="button" class="dialog-tab" role="tab" id="doc-para-tab-breaks" aria-selected="false" aria-controls="doc-para-pane-breaks" tabindex="-1" data-para-tab="breaks">줄 및 페이지 나누기</button>
         </div>
+        <div class="dialog-body" id="doc-para-pane-spacing" role="tabpanel" aria-labelledby="doc-para-tab-spacing" data-para-pane="spacing">
+          <fieldset class="dialog-group">
+            <legend>일반</legend>
+            <div class="dialog-grid dialog-grid-wide">
+              <label class="dialog-label" for="doc-paragraph-align">맞춤</label>
+              <select id="doc-paragraph-align" class="sb-combo dialog-select">
+                <option value="left">왼쪽</option>
+                <option value="center">가운데</option>
+                <option value="right">오른쪽</option>
+                <option value="justify">양쪽 맞춤</option>
+                <option value="distribute">균등 분할</option>
+              </select>
+            </div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>들여쓰기</legend>
+            <div class="dialog-grid">
+              <label class="dialog-label" for="doc-paragraph-left">왼쪽</label><input id="doc-paragraph-left" class="dialog-input dialog-field" type="number" min="0" max="144" step="1" /><span class="dialog-unit">pt</span><span></span><span></span>
+              <label class="dialog-label" for="doc-paragraph-right">오른쪽</label><input id="doc-paragraph-right" class="dialog-input dialog-field" type="number" min="0" max="144" step="1" /><span class="dialog-unit">pt</span><span></span><span></span>
+              <label class="dialog-label" for="doc-paragraph-firstkind">첫 줄</label>
+              <select id="doc-paragraph-firstkind" class="sb-combo dialog-select">
+                <option value="none">없음</option>
+                <option value="firstLine">들여쓰기</option>
+                <option value="hanging">내어쓰기</option>
+              </select>
+              <label class="dialog-label" for="doc-paragraph-firstvalue">값</label><input id="doc-paragraph-firstvalue" class="dialog-input dialog-field" type="number" min="0" max="144" step="1" /><span class="dialog-unit">pt</span>
+            </div>
+          </fieldset>
+          <fieldset class="dialog-group">
+            <legend>간격</legend>
+            <div class="dialog-grid">
+              <label class="dialog-label" for="doc-paragraph-before">단락 앞</label><input id="doc-paragraph-before" class="dialog-input dialog-field" type="number" min="0" max="400" step="1" /><span class="dialog-unit">pt</span><span></span><span></span>
+              <label class="dialog-label" for="doc-paragraph-after">단락 뒤</label><input id="doc-paragraph-after" class="dialog-input dialog-field" type="number" min="0" max="400" step="1" /><span class="dialog-unit">pt</span><span></span><span></span>
+              <label class="dialog-label" for="doc-paragraph-linekind">줄 간격(N)</label>
+              <select id="doc-paragraph-linekind" class="sb-combo dialog-select">
+                <option value="single">한 줄</option>
+                <option value="oneHalf">1.5줄</option>
+                <option value="double">2줄</option>
+                <option value="atLeast">최소</option>
+                <option value="exact">고정</option>
+                <option value="multiple">배수</option>
+              </select>
+              <label class="dialog-label" for="doc-paragraph-linevalue">값(A)</label><input id="doc-paragraph-linevalue" class="dialog-text-input dialog-field" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" /><span></span>
+            </div>
+          </fieldset>
+        </div>
+        <div class="dialog-body" id="doc-para-pane-breaks" role="tabpanel" aria-labelledby="doc-para-tab-breaks" data-para-pane="breaks" hidden>
+          <fieldset class="dialog-group">
+            <legend>페이지 매김</legend>
+            <div class="dialog-stack">
+              <label class="dialog-checkbox"><input id="doc-paragraph-widow" type="checkbox" /><span>첫 줄 또는 마지막 줄 분리 방지</span></label>
+              <label class="dialog-checkbox"><input id="doc-paragraph-keep-next" type="checkbox" /><span>다음 단락과 같은 페이지에 배치</span></label>
+              <label class="dialog-checkbox"><input id="doc-paragraph-keep-lines" type="checkbox" /><span>단락의 줄 분리 방지</span></label>
+              <label class="dialog-checkbox"><input id="doc-paragraph-page-break" type="checkbox" /><span>단락 앞에서 페이지 나누기</span></label>
+            </div>
+          </fieldset>
+        </div>
+        <div class="dialog-status-row"><span id="doc-paragraph-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         <div class="dialog-footer">
           <button id="btn-doc-paragraph-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
@@ -7265,6 +7314,7 @@
     <script src="./doc-paste.js"></script>
     <script src="./doc-paste-special.js"></script>
     <script src="./doc-line-spacing.js"></script>
+    <script src="./doc-paragraph-dialog.js"></script>
     <script src="./doc-font-defaults.js"></script>
     <script src="./doc-font-dialog.js"></script>
     <script src="./doc-font-styles.js"></script>
@@ -7572,6 +7622,7 @@
     <script src="./ribbon-doc-effects.js"></script>
     <script src="./ribbon-history.js"></script>
     <script src="./workspace-session-edit.js"></script>
+    <script src="./workspace-recovery.js"></script>
     <script src="./workspace-session.js"></script>
     <script src="./file-open-doc.js"></script>
     <script src="./file-open.js"></script>

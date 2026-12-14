@@ -615,6 +615,8 @@
       lineSpecOf: para.lineSpecOf,
       showLineSpacing: para.showLineSpacing,
       setSpacing: para.setSpacing,
+      applyParagraphProps: para.applyParagraphProps,
+      paragraphTargets: para.paragraphTargets,
       toggleList: para.toggleList,
       toggleTaskChecked: para.toggleTaskChecked,
       shiftListLevel: para.shiftListLevel,

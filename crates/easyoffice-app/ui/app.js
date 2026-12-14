@@ -165,6 +165,11 @@
     getWorkspacePanels: () => workspacePanels, getDocPaste: () => docPaste,
     getSheetController: () => sheetController, getSheetStore: () => sheetDataStore,
     getDocumentId: () => windowBridge.launch.windowId,
+    getRecoveryModule: () => (activeModule === "DOC" && document.getElementById("doc-editor")?.dataset?.eoDocFlavor === "pages" ? "PAGES" : activeModule),
+    getDocumentTitle: () => windowBridge.getDocumentName(),
+    getTitles: () => windowBridge.getTitles(),
+    applyTitles: (next) => windowBridge.applyTitles(next),
+    desktopBridge,
     onDirtyChange: (unsaved) => windowBridge.setDirty(unsaved),
     isCapturePaused: () => copilotUi?.isPerforming() === true, whenCaptureAllowed: () => copilotUi?.whenIdle() ?? Promise.resolve(),
     isDesktopShell: () => desktopBridge.isAvailable(),
@@ -697,6 +702,11 @@
       workspaceSession.execTextFieldEdit(TEXT_FIELD_EDIT_COMMANDS[id]);
       return true;
     }
+    if (activeModule === "PDF" && id === "edit:copy") {
+      const copied = workspaceSession.execTextFieldEdit("copy");
+      setStatusFeedback(copied ? "선택 영역 복사 완료" : "복사할 텍스트를 먼저 선택하세요");
+      return true;
+    }
     if (id === "tool:palette" && modal?.open) { togglePaletteModal(modal, input); return true; }
     if (!menuTable.allowsNativeMenuContext(id, document, modal, activeModule)) return false;
     if (id === "view:toolbar-labels") { shellChrome.toggleToolbarLabels?.(); return true; }
@@ -802,13 +812,23 @@
     );
     workspaceSession.applyModuleContext(activeModule);
     await windowBridge.applyLaunch((mod) => ribbonHistory.activatePane(mod));
+    if (windowBridge.launch.flavor === "pages" && activeModule === "DOC") {
+      workspacePanels.saveActiveDocTabState();
+      workspaceSession.applyModuleContext("DOC");
+      copilotUi.onModuleChanged();
+    }
     // The start window has no document: gray the menu items that need one.
     if (windowBridge.isStart) { workspaceSession.applyModuleContext(activeModule); copilotUi.onModuleChanged(); }
     windowBridge.bindStatusTooltips();
     hwpHost.onShortcut((combo) => handleForwardedShortcut(combo)); hwpHost.onCopilotToggle?.(() => copilotUi.toggle());
     // The start window has no document of its own: nothing to restore there.
-    const restoredRecord = windowBridge.isStart ? null : await workspaceSession.restoreFromStorage().catch(() => null);
+    const recoverId = windowBridge.launch.recover || "";
+    const restoredRecord = windowBridge.isStart ? null : await workspaceSession.restoreFromStorage(recoverId).catch(() => null);
     workspaceSession.establishBaseline(restoredRecord);
+    if (restoredRecord && recoverId && recoverId !== windowBridge.launch.windowId) {
+      workspaceSession.flushAutosaveNow();
+      void windowBridge.discardRecoveryEntry?.(recoverId);
+    }
     if (!windowBridge.isStart) host.__EASYOFFICE_OFFICE_OPTIONS__?.initBootDefaults?.(restoredRecord);
     workspaceSession.installActivityTracking();
     fileOpen.bindUi();

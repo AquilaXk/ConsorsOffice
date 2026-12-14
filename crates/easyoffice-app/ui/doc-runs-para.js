@@ -58,6 +58,32 @@
     return next;
   }
 
+  function writeIndentTwips(blk, prop, rawTwips) {
+    const [loPx, hiPx] = INDENT_LIMITS[prop];
+    const lo = loPx * 15;
+    const hi = hiPx * 15;
+    const twips = Math.max(lo, Math.min(hi, Math.round(Number(rawTwips) || 0)));
+    const nextStyle = twips ? String(Math.round((twips / 15) * 1000) / 1000) + "px" : "";
+    const key = TWIPS_DATA_KEYS[prop];
+    const prevStyle = blk.style[prop] || "";
+    const prevKey = key ? blk.dataset?.[key] : undefined;
+    const nextKey = twips ? String(twips) : undefined;
+    if (prevStyle === nextStyle && prevKey === nextKey) return false;
+    blk.style[prop] = nextStyle;
+    if (key && blk.dataset) {
+      if (nextKey !== undefined) blk.dataset[key] = nextKey;
+      else delete blk.dataset[key];
+    }
+    return true;
+  }
+
+  const PAGINATION_PROP_SPECS = [
+    ["widowControl", "eoWidow", "1", (b, on) => { b.style.orphans = on ? "2" : ""; b.style.widows = on ? "2" : ""; }],
+    ["keepNext", "eoKeepNext", "1", (b, on) => { b.style.breakAfter = on ? "avoid" : ""; }],
+    ["keepLines", "eoKeepLines", "1", (b, on) => { b.style.breakInside = on ? "avoid" : ""; }],
+    ["pageBreakBefore", "eoBreak", "page", (b, on) => { b.style.breakBefore = on ? "page" : ""; }],
+  ];
+
   function niceStepCeil(value) {
     const safeValue = Number.isFinite(value) && value > 0 ? value : 1;
     const power = 10 ** Math.floor(Math.log10(safeValue));
@@ -308,6 +334,56 @@
         });
         return any;
       }, "단락 간격을 적용할 문단을 먼저 선택하세요", paragraphTargets);
+    }
+
+    function applyParagraphProps(patch) {
+      if (!patch || typeof patch !== "object") return { changed: false, blocks: 0 };
+      const spacingHelper = lineSpacingKinds();
+      const trHelper = host.__EASYOFFICE_DOC_TABLE_RUNS__;
+      const cssAlign = patch.align ? ALIGN_CSS[patch.align] : null;
+      const alignMark = patch.align && APPROXIMATED_ALIGN_LABEL[patch.align] ? patch.align : undefined;
+      const res = runOnParagraphs((blocks) => {
+        let changed = false;
+        blocks.forEach((b) => {
+          if (cssAlign && (b.style.textAlign !== cssAlign || b.dataset.eoAlign !== alignMark)) {
+            b.style.textAlign = cssAlign;
+            if (alignMark) b.dataset.eoAlign = alignMark;
+            else delete b.dataset.eoAlign;
+            changed = true;
+          }
+          if (patch.leftTwips !== undefined && writeIndentTwips(b, "paddingLeft", patch.leftTwips)) changed = true;
+          if (patch.rightTwips !== undefined && writeIndentTwips(b, "paddingRight", patch.rightTwips)) changed = true;
+          if (patch.firstLineTwips !== undefined && writeIndentTwips(b, "textIndent", patch.firstLineTwips)) changed = true;
+          if (trHelper && patch.spaceBeforePt !== undefined && trHelper.writeSpacingPt(b, "before", patch.spaceBeforePt)) changed = true;
+          if (trHelper && patch.spaceAfterPt !== undefined && trHelper.writeSpacingPt(b, "after", patch.spaceAfterPt)) changed = true;
+          if (patch.lineKind && spacingHelper) {
+            if (patch.lineKind === "multiple") {
+              const clamped = Math.max(MIN_LINE_PERCENT, Math.min(MAX_LINE_PERCENT, Number.isFinite(patch.lineValue) ? Math.round(patch.lineValue) : defaultLinePercent()));
+              const lh = (clamped / 100).toFixed(2);
+              if (b.style.lineHeight !== lh || spacingHelper.specialOf(b) !== null) {
+                b.style.lineHeight = lh;
+                delete b.dataset.eoLineSpacing;
+                spacingHelper.clearSpecial(b);
+                changed = true;
+              }
+            } else if (spacingHelper.writeSpecial(b, patch.lineKind, patch.lineValue)) {
+              changed = true;
+            }
+          }
+          for (const [propKey, dataKey, dataVal, applyStyle] of PAGINATION_PROP_SPECS) {
+            if (typeof patch[propKey] !== "boolean") continue;
+            const prev = b.dataset?.[dataKey] === dataVal;
+            if (prev === patch[propKey]) continue;
+            if (patch[propKey]) b.dataset[dataKey] = dataVal;
+            else delete b.dataset[dataKey];
+            applyStyle(b, patch[propKey]);
+            changed = true;
+          }
+        });
+        return changed;
+      }, "단락 서식을 적용할 문단을 먼저 선택하세요", paragraphTargets);
+      if (res.changed) syncRuler();
+      return res;
     }
 
     function toggleList(kind) {
@@ -574,6 +650,7 @@
       lineSpecOf,
       showLineSpacing,
       setSpacing,
+      applyParagraphProps,
       toggleList,
       toggleTaskChecked,
       shiftListLevel,

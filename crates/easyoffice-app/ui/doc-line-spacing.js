@@ -156,6 +156,8 @@
 
   // The 단락 dialog on the paragraph the selection starts in (the 줄 간격 옵션… choice and the 서식 > 단락… item).
   function openParagraphDialog(document, runs) {
+    const rich = host.__EASYOFFICE_DOC_PARAGRAPH_DIALOG__;
+    if (rich?.openParagraphDialog) return rich.openParagraphDialog(document, runs);
     const root = document.getElementById("doc-editor");
     const range = runs.currentRange?.();
     const block = root && range ? host.__EASYOFFICE_DOC_RUNS__.blocksInRange(root, range)[0] : null;

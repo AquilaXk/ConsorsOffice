@@ -459,3 +459,83 @@ test("the sheets payload keeps the spaces around a cell's text", async () => {
     { ref: "A3", raw: "=A1 " },
   ]);
 });
+
+test("PD-494 P0-3: #doc-paragraph-dialog has 2 tabs, uses sb-combo dialog-select, syncs indent/spacing/pagination 2-way with 1-step undo", async () => {
+  const h = await createRunHarness([p("첫 단락"), p("둘째 단락")]);
+  const [a] = h.blocks;
+  a.style.textAlign = "justify";
+  a.dataset.eoBreak = "page";
+  a.dataset.eoKeepNext = "1";
+  a.dataset.eoKeepLines = "1";
+  a.dataset.eoWidow = "1";
+
+  await selectAcross(h, a, a);
+  h.userClick(menu(h, "para-dialog"));
+  await flushAsyncTurns(6);
+
+  const dialog = h.document.getElementById("doc-paragraph-dialog");
+  assert.equal(dialog.open, true);
+  for (const selId of ["doc-paragraph-align", "doc-paragraph-firstkind", "doc-paragraph-linekind"]) {
+    const sel = h.document.getElementById(selId);
+    assert.ok(sel && sel.classList.contains("sb-combo") && sel.classList.contains("dialog-select"), `${selId} uses sb-combo dialog-select`);
+  }
+
+  const tab1 = h.document.getElementById("doc-para-tab-spacing");
+  const tab2 = h.document.getElementById("doc-para-tab-breaks");
+  const pane1 = h.document.getElementById("doc-para-pane-spacing");
+  const pane2 = h.document.getElementById("doc-para-pane-breaks");
+  assert.equal(tab1.getAttribute("aria-selected"), "true");
+  assert.equal(tab2.getAttribute("aria-selected"), "false");
+  assert.equal(pane1.hidden, false);
+  assert.equal(pane2.hidden, true);
+  assert.equal(h.document.getElementById("doc-paragraph-align").value, "justify");
+
+  h.userClick(tab2);
+  await flushAsyncTurns(4);
+  assert.equal(tab2.getAttribute("aria-selected"), "true");
+  assert.equal(pane1.hidden, true);
+  assert.equal(pane2.hidden, false);
+  assert.equal(h.document.getElementById("doc-paragraph-widow").checked, true);
+  assert.equal(h.document.getElementById("doc-paragraph-keep-next").checked, true);
+  assert.equal(h.document.getElementById("doc-paragraph-keep-lines").checked, true);
+  assert.equal(h.document.getElementById("doc-paragraph-page-break").checked, true);
+
+  h.userClick(tab1);
+  h.document.getElementById("doc-paragraph-align").value = "center";
+  h.document.getElementById("doc-paragraph-left").value = "18";
+  h.document.getElementById("doc-paragraph-right").value = "12";
+  h.document.getElementById("doc-paragraph-firstkind").value = "hanging";
+  h.document.getElementById("doc-paragraph-firstkind").dispatchEvent({ type: "change" });
+  h.document.getElementById("doc-paragraph-firstvalue").value = "9";
+  h.document.getElementById("doc-paragraph-before").value = "6";
+  h.document.getElementById("doc-paragraph-after").value = "10";
+  h.document.getElementById("doc-paragraph-linekind").value = "oneHalf";
+  h.document.getElementById("doc-paragraph-linekind").dispatchEvent({ type: "change" });
+  h.document.getElementById("doc-paragraph-keep-next").checked = false;
+  h.document.getElementById("doc-paragraph-page-break").checked = false;
+
+  h.userClick(h.document.getElementById("btn-doc-paragraph-apply"));
+  await flushAsyncTurns(4);
+  assert.equal(dialog.open, false);
+
+  const [blk] = saved(h);
+  assert.equal(blk.align, "center");
+  assert.equal(blk.leftIndentTwips, 360);
+  assert.equal(blk.rightIndentTwips, 240);
+  assert.equal(blk.firstLineIndentTwips, -180);
+  assert.equal(blk.spaceBeforeTwips, 120);
+  assert.equal(blk.spaceAfterTwips, 200);
+  assert.equal(blk.lineSpacingPercent, 150);
+  assert.equal(blk.keepNext, undefined);
+  assert.equal(blk.pageBreakBefore, undefined);
+  assert.equal(blk.keepLines, true);
+  assert.equal(blk.widowControl, true);
+
+  h.sandbox.dispatchWindowKeydown({ key: "z", ctrlKey: true });
+  await flushAsyncTurns(10);
+  const [undone] = saved(h);
+  assert.equal(undone.align, "justify");
+  assert.equal(undone.pageBreakBefore, true);
+  assert.equal(undone.keepNext, true);
+  assert.equal(undone.leftIndentTwips, undefined);
+});

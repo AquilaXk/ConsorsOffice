@@ -60,15 +60,18 @@ test("launch parameters are parsed strictly", () => {
   const env = {};
   loadUiModule(WINDOW_BRIDGE_JS, env);
   const { parseLaunch, formatWindowTitle, kindForFileName } = env.__EASYOFFICE_WINDOW_BRIDGE__;
-  assert.deepEqual(parseLaunch("?module=hwp&win=doc-1-ab12"), { module: "HWP", windowId: "doc-1-ab12", handoff: "" });
+  assert.deepEqual(parseLaunch("?module=hwp&win=doc-1-ab12"), { module: "HWP", windowId: "doc-1-ab12", handoff: "", flavor: "", recover: "" });
+  assert.deepEqual(parseLaunch("?module=DOC&flavor=pages&win=doc-2&recover=doc-1"), { module: "DOC", windowId: "doc-2", handoff: "", flavor: "pages", recover: "doc-1" });
   assert.equal(parseLaunch("?module=START").module, "START");
   assert.equal(parseLaunch("?module=EVIL").module, null);
   assert.equal(parseLaunch("?win=../../x").windowId, "");
+  assert.equal(parseLaunch("?module=DOC&recover=../../evil").recover, "");
   assert.equal(parseLaunch("").module, null);
   assert.equal(formatWindowTitle("보고서.docx", false), "보고서.docx — ConsorsOffice");
   assert.equal(formatWindowTitle("보고서.docx", true), "● 보고서.docx — ConsorsOffice");
   assert.equal(formatWindowTitle("", false), "제목 없음 — ConsorsOffice");
-  assert.equal(kindForFileName("초안.pages"), "DOC");
+  assert.equal(kindForFileName("초안.pages"), "PAGES");
+  assert.equal(kindForFileName("서식.template"), "PAGES");
 });
 
 test("a window shows exactly one module and has no tab strip or module switcher", async () => {
@@ -114,7 +117,7 @@ test("the start window shows creation buttons and the recent list", async () => 
   assert.equal(document.getElementById("app").dataset.windowKind, "start");
   assert.equal(document.getElementById("home-screen").hidden, false);
   const kinds = document.querySelectorAll("#home-screen [data-window-new]").map((b) => b.dataset.windowNew);
-  assert.deepEqual(kinds, ["DOC", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF", "CONV"]);
+  assert.deepEqual(kinds, ["DOC", "PAGES", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF", "CONV"]);
   assert.ok(document.querySelector("#home-screen [data-file-open]"));
   const recent = document.querySelectorAll("#home-screen .home-recent-card[data-recent-id]");
   assert.deepEqual(recent.map((b) => b.querySelector(".home-recent-name").textContent.trim()), ["예산.xlsx", "계획.hwpx"]);
@@ -283,7 +286,7 @@ test("File menu: new document kinds, open, recent, save and close call the windo
     assert.ok(labels.includes(wanted), `File menu has ${wanted}: ${labels.join("|")}`);
   }
   const kinds = fileMenu.querySelectorAll("[data-window-new]").map((b) => b.dataset.windowNew);
-  assert.deepEqual(kinds, ["DOC", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF", "CONV"]);
+  assert.deepEqual(kinds, ["DOC", "PAGES", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF", "CONV"]);
 
   userClick(fileMenu.querySelector('[data-window-new="HWP"]'));
   await flushAsyncTurns();

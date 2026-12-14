@@ -27,6 +27,7 @@
     "app:about": "about",
     "file:new": "file-new",
     "file:new-doc": "window-new:doc",
+    "file:new-pages": "window-new:pages",
     "file:new-hwp": "window-new:hwp",
     "file:new-sheet": "window-new:sheet",
     "file:new-slide": "window-new:slide",
@@ -430,7 +431,7 @@
   // copying, zooming, theme, printing, opening another document/window and closing the window.
   const DOC_READING_ALLOWED_NATIVE_IDS = new Set([
     "app:about",
-    "file:new", "file:new-doc", "file:new-hwp", "file:new-sheet", "file:new-slide",
+    "file:new", "file:new-doc", "file:new-pages", "file:new-hwp", "file:new-sheet", "file:new-slide",
     "file:new-base", "file:new-board", "file:new-pdf", "file:new-conv",
     "file:open", "file:open-recent", "file:print", "file:print-preview", "file:close",
     "edit:copy",
@@ -530,6 +531,8 @@
           isDisabled = commandModule !== "HWP_EMBED";
         } else if (commandModule === "SHEET" && (id === "format:cf-clear-table" || id === "format:cf-clear-pivot")) {
           isDisabled = document.querySelector(`.md-item[data-sheet-cf="${argument}"]`)?.getAttribute("aria-disabled") === "true";
+        } else if (commandModule === "PDF" && (id === "edit:cut" || id === "edit:copy")) {
+          isDisabled = false;
         } else {
           isDisabled = name === "hwp-editor" || (name === "studio-cmd" && !applies(argument, commandModule)) || (name === "print" && !applies("print", commandModule));
         }

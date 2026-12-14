@@ -333,7 +333,7 @@
     // ---- closing ---------------------------------------------------------------------------
 
     async function closeWindow() {
-      if (typeof deps.discardStoredState === "function") deps.discardStoredState();
+      if (typeof deps.discardStoredState === "function") await Promise.resolve(deps.discardStoredState()).catch(() => {});
       if (desktopAvailable()) await shell("closeCurrentWindow", {});
       else if (typeof env.close === "function") env.close();
       return true;

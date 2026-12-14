@@ -20,13 +20,20 @@ function recoveryShell(storeMap) {
       list_recent_documents: () => [],
       report_window_state: () => null,
       report_menu_state: () => null,
-      close_current_window: () => null,
+      ack_close_prompt: () => null,
+      end_close_prompt: () => null,
+      confirm_close: () => "discard",
+      close_current_window: () => { calls.push({ name: "close_current_window" }); return null; },
       save_document_file: ({ fileName }) => {
         calls.push({ name: "save_document_file", args: { fileName } });
         return { status: "saved", name: fileName || "문서.docx", bytes: 16 };
       },
       save_recovery_snapshot: (args) => {
         calls.push({ name: "save_recovery_snapshot", args });
+        if (!storeMap.has(args.id) && !(args.replaceId && storeMap.has(args.replaceId)) && storeMap.size >= 32) {
+          throw new Error("복구 파일은 최대 32개까지 보관할 수 있습니다.");
+        }
+        if (args.replaceId && args.replaceId !== args.id) storeMap.delete(args.replaceId);
         storeMap.set(args.id, { ...args });
         return { id: args.id, module: args.module, title: args.title, savedAt: args.savedAt, bytes: args.payloadJson.length };
       },
@@ -76,6 +83,15 @@ test("P0-1: macOS EDIT_PDF exposes cut/copy/paste and PDF inputs/selections exec
   assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("edit:cut"), true);
   assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("edit:copy"), true);
   assert.deepEqual(ran, ["cut", "copy"]);
+
+  copilot.blur();
+  h.document.execCommand = () => false;
+  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("edit:cut"), true);
+  assert.match(h.document.getElementById("status-command-feedback").textContent, /잘라내기를 사용할 수 없습니다/);
+  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("edit:paste"), true);
+  assert.match(h.document.getElementById("status-command-feedback").textContent, /붙여넣기를 사용할 수 없습니다/);
+  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("edit:copy"), true);
+  assert.match(h.document.getElementById("status-command-feedback").textContent, /복사할 텍스트를 먼저 선택/);
 });
 
 test("P0-2a: desktop shell crash recovery isolates windows via file store, rejects unsafe payloads, and cleans up on save/close", async () => {
@@ -217,6 +233,182 @@ test("P0-2b: browser fallback tracks one fixed index key, enforces 16 LRU + 7d T
   assert.match(opened[0].url, /^\/?\?module=DOC&flavor=pages&win=[A-Za-z0-9_-]+&recover=w-17$/);
 });
 
+test("P0-2c: 32-cap handoff uses replaceId, preserves original on failure, and awaits delete before closing", async () => {
+  const fileStore = new Map();
+  const makeRec = (id, text, ts) => ({
+    id,
+    module: "DOC",
+    title: `${id}.docx`,
+    savedAt: ts,
+    payloadJson: JSON.stringify({
+      version: 1,
+      savedAt: ts,
+      dirty: true,
+      baseline: "orig",
+      snapshot: {
+        activeModule: "DOC",
+        docTabs: { DOC: { editorNodes: [{ t: "el", tag: "p", attrs: {}, data: {}, style: {}, children: [{ t: "text", v: text }] }], layoutStyle: {} } },
+        sheets: {},
+        sheetRowCounts: {},
+        slides: [],
+      },
+    }),
+  });
+  const now = Date.now();
+  for (let i = 0; i < 31; i += 1) fileStore.set(`fill-${i}`, makeRec(`fill-${i}`, `t-${i}`, now + i));
+  fileStore.set("doc-1-aaa", makeRec("doc-1-aaa", "원본 보존 확인", now + 50));
+
+  // If adopt save fails, original snapshot doc-1-aaa MUST NOT be deleted.
+  const failingShell = recoveryShell(fileStore);
+  failingShell.commands.save_recovery_snapshot = () => { throw new Error("디스크 꽉 참"); };
+  await createWorkspaceHarness({
+    search: "?module=DOC&win=doc-fail-b&recover=doc-1-aaa",
+    localStorage: createMemoryStorage(),
+    shellCommands: failingShell.commands,
+  });
+  await flushAsyncTurns(12);
+  assert.equal(fileStore.has("doc-1-aaa"), true, "original snapshot preserved on handoff save error");
+  assert.equal(failingShell.calls.filter((c) => c.name === "delete_recovery_snapshot").length, 0);
+
+  // At full 32 slots, handoff replaces doc-1-aaa atomically via replaceId.
+  const okShell = recoveryShell(fileStore);
+  let resolveCloseDelete;
+  const deleteGate = new Promise((r) => { resolveCloseDelete = r; });
+  const baseDelete = okShell.commands.delete_recovery_snapshot;
+  okShell.commands.delete_recovery_snapshot = async (args) => {
+    if (args.id === "doc-2-bbb") await deleteGate;
+    return baseDelete(args);
+  };
+  const winB = await createWorkspaceHarness({
+    search: "?module=DOC&win=doc-2-bbb&recover=doc-1-aaa",
+    localStorage: createMemoryStorage(),
+    shellCommands: okShell.commands,
+  });
+  await flushAsyncTurns(12);
+  assert.equal(fileStore.size, 32);
+  assert.equal(fileStore.has("doc-2-bbb"), true);
+  assert.equal(fileStore.has("doc-1-aaa"), false);
+  const saveArgs = okShell.calls.filter((c) => c.name === "save_recovery_snapshot").map((c) => c.args);
+  assert.equal(saveArgs[0].replaceId, "doc-1-aaa");
+
+  // Close window awaits delete_recovery_snapshot before close_current_window runs.
+  const closePromise = winB.host.__EASYOFFICE_CLOSE_REQUEST__();
+  await flushAsyncTurns(8);
+  assert.equal(okShell.calls.filter((c) => c.name === "close_current_window").length, 0, "close waits for delete_recovery_snapshot");
+  resolveCloseDelete();
+  await closePromise;
+  assert.equal(okShell.calls.filter((c) => c.name === "close_current_window").length, 1);
+  assert.equal(fileStore.has("doc-2-bbb"), false);
+});
+
+test("P0-2d: tight-quota storage prunes BEFORE setItem and sweepLegacyKeys classifies Pages flavor", async () => {
+  const base = createMemoryStorage();
+  const tightStorage = {
+    get length() { return base.length; },
+    key: (i) => base.key(i),
+    getItem: (k) => base.getItem(k),
+    removeItem: (k) => base.removeItem(k),
+    setItem: (k, v) => {
+      if (!base.map.has(k) && base.length >= 17) throw new Error("QuotaExceededError");
+      base.setItem(k, v);
+    },
+  };
+  const harness = await createWorkspaceHarness({
+    search: "?module=START&win=main",
+    localStorage: tightStorage,
+    protocol: "http:",
+    open: () => ({}),
+  });
+  const recApi = harness.host.__EASYOFFICE_WORKSPACE_RECOVERY__;
+  const now = Date.now();
+  const legacyPages = JSON.stringify({
+    version: 1,
+    savedAt: now,
+    dirty: true,
+    titles: { DOC: "보고.pages" },
+    snapshot: {
+      activeModule: "DOC",
+      docTabs: { DOC: { editorNodes: [{ t: "el", tag: "p", attrs: {}, data: {}, style: {}, children: [{ t: "text", v: "쪽" }] }], layoutStyle: { eoDocFlavor: "pages" } } },
+      sheets: {},
+      sheetRowCounts: {},
+      slides: [],
+    },
+  });
+  tightStorage.setItem(`${AUTOSAVE_PREFIX}expired-old`, JSON.stringify({
+    version: 1,
+    savedAt: now - recApi.RECOVERY_MAX_AGE_MS - 1000,
+    dirty: true,
+    snapshot: { activeModule: "DOC", docTabs: { DOC: { editorNodes: [] } }, sheets: {}, slides: [] },
+  }));
+  tightStorage.setItem(`${AUTOSAVE_PREFIX}legacy-pages`, legacyPages);
+  for (let i = 0; i < 14; i += 1) {
+    recApi.pruneAndStoreBrowserRecord(tightStorage, { id: `k-${i}`, module: "DOC", title: `d-${i}`, savedAt: now + i }, legacyPages, now + 50);
+  }
+  const ok = recApi.pruneAndStoreBrowserRecord(tightStorage, { id: "newest", module: "DOC", title: "신규", savedAt: now + 99 }, legacyPages, now + 99);
+  assert.equal(ok, true, "prune freed expired slot before setItem under tight quota");
+  const listed = recApi.listBrowserRecoveries(tightStorage, null, now + 99);
+  const sweptPages = listed.find((e) => e.id === "legacy-pages");
+  assert.equal(sweptPages?.module, "PAGES", "legacy Pages autosave detected as PAGES");
+});
+
+test("P0-2e: save-then-close awaits delete before closing and >20k-cell autosave skip clears stale recovery", async () => {
+  const fileStore = new Map();
+  const shell = recoveryShell(fileStore);
+  shell.commands.confirm_close = () => "save";
+  let releaseDelete;
+  const delGate = new Promise((r) => { releaseDelete = r; });
+  const baseDel = shell.commands.delete_recovery_snapshot;
+  shell.commands.delete_recovery_snapshot = async (args) => {
+    await delGate;
+    return baseDel(args);
+  };
+  const win = await createWorkspaceHarness({
+    search: "?module=DOC&win=save-close-1",
+    localStorage: createMemoryStorage(),
+    shellCommands: shell.commands,
+    tauriInvoke: (cmd) => JSON.stringify(
+      cmd === "convert_document_format"
+        ? { status: "ok", convertedBase64: "AQID", outputBytes: 2, targetFormat: "docx" }
+        : { status: "ok" }
+    ),
+  });
+  await flushAsyncTurns(10);
+  typeIntoDocParagraph(win.document, "저장 후 닫기 본문");
+  win.advanceTimers(3000);
+  await flushAsyncTurns(10);
+  assert.equal(fileStore.has("save-close-1"), true);
+
+  const closing = win.host.__EASYOFFICE_CLOSE_REQUEST__();
+  await flushAsyncTurns(10);
+  assert.equal(shell.calls.filter((c) => c.name === "close_current_window").length, 0, "save-then-close awaits delete before close_current_window");
+  releaseDelete();
+  await closing;
+  assert.equal(shell.calls.filter((c) => c.name === "close_current_window").length, 1);
+  assert.equal(fileStore.has("save-close-1"), false);
+
+  // Large workbook skip (>20k cells) clears stale desktop + browser recovery records.
+  const store2 = new Map();
+  const storage2 = createMemoryStorage();
+  const shell2 = recoveryShell(store2);
+  const bigWin = await createWorkspaceHarness({
+    search: "?module=DOC&win=big-sheet-1",
+    localStorage: storage2,
+    shellCommands: shell2.commands,
+  });
+  await flushAsyncTurns(8);
+  typeIntoDocParagraph(bigWin.document, "임시 본문");
+  bigWin.advanceTimers(3000);
+  await flushAsyncTurns(8);
+  assert.equal(store2.has("big-sheet-1"), true);
+  storage2.setItem(`${AUTOSAVE_PREFIX}big-sheet-1`, "stale-browser-copy");
+  bigWin.host.__EASYOFFICE_BASE_STUDIO__.cellCount = () => 20001;
+  typeIntoDocParagraph(bigWin.document, "대형 시트 전환");
+  bigWin.advanceTimers(3000);
+  await flushAsyncTurns(10);
+  assert.equal(store2.has("big-sheet-1"), false, "oversized skip deletes desktop recovery file");
+  assert.equal(storage2.getItem(`${AUTOSAVE_PREFIX}big-sheet-1`), null, "oversized skip deletes browser recovery record");
+});
+
 test("P0-3: #doc-paragraph-dialog roundtrips DOCX/ODT JSON fields and rejects hostile/out-of-range inputs", async () => {
   const h = await createRunHarness([p("테스트 문단")]);
   const [blk] = h.blocks;
@@ -247,11 +439,29 @@ test("P0-3: #doc-paragraph-dialog roundtrips DOCX/ODT JSON fields and rejects ho
   assert.equal(out.firstLineIndentTwips, 280);
   assert.equal(out.widowControl, true);
   assert.equal(out.pageBreakBefore, true);
+
+  // Verify 8.0x multiple (800%) matches 1000% ceiling across doc-line-spacing and doc-runs-para without 500% clamp.
+  h.userClick(h.document.querySelector('.md-item[data-studio-menu-cmd="para-dialog"]'));
+  await flushAsyncTurns(4);
+  h.document.getElementById("doc-paragraph-linekind").value = "multiple";
+  h.document.getElementById("doc-paragraph-linekind").dispatchEvent({ type: "change" });
+  h.document.getElementById("doc-paragraph-linevalue").value = "8";
+  h.userClick(h.document.getElementById("btn-doc-paragraph-apply"));
+  await flushAsyncTurns(4);
+  const [highLine] = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
+  assert.equal(highLine.lineSpacingPercent, 800);
 });
 
-test("P0-4: launching PAGES flavor initializes Pages menus/sidebar immediately and recents label PAGES distinctly", async () => {
+test("P0-4: launching PAGES flavor initializes Pages menus/sidebar immediately, Cmd+N opens PAGES, and recents label PAGES distinctly", async () => {
+  const openedKinds = [];
   const { document, host } = await createWorkspaceHarness({
     search: "?module=DOC&flavor=pages&win=w-pages-1",
+    shellCommands: {
+      open_document_window: (args) => { openedKinds.push(args); return { status: "opened" }; },
+      list_recent_documents: () => [],
+      report_window_state: () => null,
+      report_menu_state: () => null,
+    },
   });
   await flushAsyncTurns(10);
   assert.equal(document.getElementById("doc-editor").dataset.eoDocFlavor, "pages");
@@ -260,10 +470,16 @@ test("P0-4: launching PAGES flavor initializes Pages menus/sidebar immediately a
     .filter((m) => !m.hidden)
     .map((m) => m.querySelector(".menu-title").textContent);
   assert.deepEqual(titles, ["파일", "편집", "삽입", "포맷", "정렬", "보기", "도구", "도움말"]);
+  assert.equal(host.__EASYOFFICE_NATIVE_MENU__("file:new"), true);
+  await flushAsyncTurns(6);
+  assert.deepEqual(openedKinds, [{ kind: "PAGES" }], "Pages 창 Cmd+N opens a new PAGES window");
 
+  const startOpened = [];
   const start = await createWorkspaceHarness({
     search: "?module=START&win=main",
     shellCommands: {
+      open_document_window: (args) => { startOpened.push(args); return { status: "opened" }; },
+      close_current_window: () => null,
       list_recent_documents: () => [
         { id: "r-doc", name: "일반.docx", kind: "DOC" },
         { id: "r-pages", name: "초안.pages", kind: "PAGES" },
@@ -275,4 +491,7 @@ test("P0-4: launching PAGES flavor initializes Pages menus/sidebar immediately a
   assert.equal(cards[0].dataset.kind, "DOC");
   assert.equal(cards[1].dataset.kind, "PAGES");
   assert.equal(cards[1].querySelector(".home-recent-path").textContent.trim(), "Pages 문서");
+  assert.equal(start.host.__EASYOFFICE_NATIVE_MENU__("file:new"), true);
+  await flushAsyncTurns(6);
+  assert.deepEqual(startOpened, [{ kind: "DOC" }], "START window Cmd+N still opens DOC");
 });

@@ -81,12 +81,13 @@
       try {
         const rec = JSON.parse(storage.getItem(key) || "null");
         const savedAt = Number(rec?.savedAt);
-        const mod = String(rec?.snapshot?.activeModule || "DOC").toUpperCase();
+        const rawMod = String(rec?.snapshot?.activeModule || "DOC").toUpperCase();
+        const mod = rawMod === "DOC" && rec?.snapshot?.docTabs?.DOC?.layoutStyle?.eoDocFlavor === "pages" ? "PAGES" : rawMod;
         if (!rec || rec.dirty !== true || !Number.isFinite(savedAt) || nowMs - savedAt > RECOVERY_MAX_AGE_MS || !ALLOWED_MODULES.has(mod)) {
           storage.removeItem(key);
           continue;
         }
-        const meta = normalizeMeta({ id, module: mod, title: rec.titles?.[mod] || DEFAULT_TITLE, savedAt });
+        const meta = normalizeMeta({ id, module: mod, title: rec.titles?.[mod] || rec.titles?.DOC || DEFAULT_TITLE, savedAt });
         if (meta) {
           indexedIds.add(id);
           entries.push(meta);
@@ -97,7 +98,7 @@
     }
   }
 
-  function pruneEntries(storage, candidates, nowMs, validateSnapshot) {
+  function pruneEntries(storage, candidates, nowMs, validateSnapshot, maxCount = MAX_BROWSER_RECOVERIES) {
     const seen = new Set();
     const kept = [];
     const sorted = [...candidates].sort((a, b) => (b.savedAt - a.savedAt) || a.id.localeCompare(b.id));
@@ -119,7 +120,7 @@
           valid = false;
         }
       }
-      if (!valid || kept.length >= MAX_BROWSER_RECOVERIES) {
+      if (!valid || kept.length >= maxCount) {
         try { storage?.removeItem?.(itemKey); } catch {}
         continue;
       }
@@ -129,17 +130,23 @@
     return kept;
   }
 
-  function pruneAndStoreBrowserRecord(storage, rawMeta, serializedPayload, nowMs = Date.now()) {
+  function pruneAndStoreBrowserRecord(storage, rawMeta, serializedPayload, nowMs = Date.now(), replaceId = "") {
     const meta = normalizeMeta(rawMeta);
     const key = meta ? safeKeyForId(meta.id) : "";
     if (!storage || !meta || !key) return false;
+    const cleanReplaceId = SAFE_ID_RE.test(String(replaceId || "")) && replaceId !== meta.id ? String(replaceId) : "";
+    const existing = readIndexArray(storage).filter((entry) => entry.id !== meta.id && entry.id !== cleanReplaceId);
+    const seen = new Set(existing.map((entry) => entry.id));
+    seen.add(meta.id);
+    if (cleanReplaceId) seen.add(cleanReplaceId);
+    sweepLegacyKeys(storage, seen, existing, nowMs);
+    const kept = pruneEntries(storage, existing, nowMs, undefined, MAX_BROWSER_RECOVERIES - 1);
     storage.setItem(key, serializedPayload);
-    const existing = readIndexArray(storage).filter((entry) => entry.id !== meta.id);
-    const list = [meta, ...existing];
-    const seen = new Set(list.map((entry) => entry.id));
-    sweepLegacyKeys(storage, seen, list, nowMs);
-    const pruned = pruneEntries(storage, list, nowMs);
-    writeIndexArray(storage, pruned);
+    if (cleanReplaceId) {
+      try { storage.removeItem(safeKeyForId(cleanReplaceId)); } catch {}
+    }
+    const next = [meta, ...kept].sort((a, b) => (b.savedAt - a.savedAt) || a.id.localeCompare(b.id));
+    writeIndexArray(storage, next);
     return true;
   }
 

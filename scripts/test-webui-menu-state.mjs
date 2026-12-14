@@ -112,6 +112,11 @@ test("the same rule grays out different items per module: sheet-only items are o
   await flushAsyncTurns(10);
   assert.ok(!reports.at(-1).disabled.includes("table:sheet-pivot"));
   assert.ok(reports.at(-1).disabled.includes("insert:toc"));
+  await switchModule(document, "PDF");
+  await flushAsyncTurns(10);
+  for (const id of ["edit:cut", "edit:copy", "edit:paste"]) {
+    assert.ok(!reports.at(-1).disabled.includes(id), `PDF keeps ${id} consistent with studioCommandApplies`);
+  }
 });
 
 test("the native bar and its state exist on macOS only; the other OSes keep no per-window menu state", () => {

@@ -104,6 +104,15 @@
         setFeedback("지원하지 않는 명령");
         return;
       }
+      if (mod === "PDF") {
+        if (cmd === "clip-copy") {
+          const copied = Boolean(deps.execTextFieldEdit?.("copy", document, writeSystemClipboard));
+          setFeedback(copied ? "선택 영역 복사 완료" : "복사할 텍스트를 먼저 선택하세요");
+          return;
+        }
+        setFeedback(cmd === "clip-cut" ? "PDF 본문에서는 잘라내기를 사용할 수 없습니다" : "PDF 본문에서는 붙여넣기를 사용할 수 없습니다");
+        return;
+      }
       if (mod === "SHEET" && typeof getSheetController === "function") return runSheetClipboard(cmd);
       if (mod === "SLIDE") return host.__EASYOFFICE_SLIDE_CLIPBOARD__?.runMenuClipboard?.(cmd, writeSystemClipboard);
       if (mod === "BOARD") return host.__EASYOFFICE_BOARD_STYLE_BAR__?.runClipboardCommand?.(cmd, writeSystemClipboard);

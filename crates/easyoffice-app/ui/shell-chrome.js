@@ -531,8 +531,6 @@
           isDisabled = commandModule !== "HWP_EMBED";
         } else if (commandModule === "SHEET" && (id === "format:cf-clear-table" || id === "format:cf-clear-pivot")) {
           isDisabled = document.querySelector(`.md-item[data-sheet-cf="${argument}"]`)?.getAttribute("aria-disabled") === "true";
-        } else if (commandModule === "PDF" && (id === "edit:cut" || id === "edit:copy")) {
-          isDisabled = false;
         } else {
           isDisabled = name === "hwp-editor" || (name === "studio-cmd" && !applies(argument, commandModule)) || (name === "print" && !applies("print", commandModule));
         }

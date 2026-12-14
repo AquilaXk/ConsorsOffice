@@ -45,7 +45,7 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
     "view-outline": [...RIBBON_MODULES, "CONV"],
     "copilot-toggle": ["DOC", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"],
     find: ["DOC", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"], replace: ["DOC", "HWP", "SHEET", "SLIDE", "BASE"], print: ["DOC", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"],
-    "clip-copy": [...EDIT_MODULES, "BASE", "BOARD"], "clip-cut": [...DOC_SHEET_MODULES, "SLIDE", "BASE", "BOARD"], "clip-paste": [...DOC_SHEET_MODULES, "SLIDE", "BASE", "BOARD"],
+    "clip-copy": [...EDIT_MODULES, "BASE", "BOARD", "PDF"], "clip-cut": [...DOC_SHEET_MODULES, "SLIDE", "BASE", "BOARD", "PDF"], "clip-paste": [...DOC_SHEET_MODULES, "SLIDE", "BASE", "BOARD", "PDF"],
     "mod-symbol": EDIT_MODULES, "doc-properties": ["DOC", "SHEET", "SLIDE"], "doc-options": ["DOC", "SHEET", "SLIDE"], "doc-encrypt": ["DOC", "SHEET", "SLIDE", "PDF"],
     "home-strike": DOC_MODULES, "home-superscript": DOC_MODULES, "home-subscript": DOC_MODULES, "font-dialog": ["DOC"],
     "insert-image": DOC_MODULES, "mod-endnote": DOC_MODULES, "review-accept-all": ["DOC"], "review-reject-all": ["DOC"], "doc-compare": ["DOC"], "doc-template-new": ["DOC"], "insert-form-control": ["DOC"],
@@ -458,22 +458,27 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
 
     const workbookProtectOf = () => host.__EASYOFFICE_SHEET_PROTECT__?.getWorkbook() ?? null;
 
-    function persistRecord(snap) {
-      if (discarded) return;
+    function clearExistingRecovery() {
       const docId = docIdOf();
       const desktopRec = desktopRecovery();
       const recHelper = recoveryMod();
-      if (!dirty) {
-        if (desktopRec && docId) void desktopRec.remove(docId).catch(() => {});
-        const storage = resolveStorage();
-        if (storage) {
-          try {
-            if (docId && recHelper) recHelper.removeBrowserRecord(storage, docId);
-            else storage.removeItem(storageKey());
-          } catch {}
-        }
-        return;
+      const storage = resolveStorage();
+      if (storage) {
+        try {
+          if (docId && recHelper) recHelper.removeBrowserRecord(storage, docId);
+          else storage.removeItem(storageKey());
+        } catch {}
       }
+      if (desktopRec && docId) return desktopRec.remove(docId).then(() => true, () => false);
+      return Promise.resolve(true);
+    }
+
+    function persistRecord(snap, options = {}) {
+      if (discarded) return Promise.resolve(false);
+      const docId = docIdOf();
+      const desktopRec = desktopRecovery();
+      const recHelper = recoveryMod();
+      if (!dirty) return clearExistingRecovery();
       const record = {
         version: AUTOSAVE_SCHEMA_VERSION,
         savedAt: Date.now(),
@@ -489,25 +494,31 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       const title = typeof deps.getDocumentTitle === "function" ? deps.getDocumentTitle() : "제목 없음";
       const saveBrowserFallback = () => {
         const storage = resolveStorage();
-        if (!storage) return;
+        if (!storage) return false;
         try {
           if (docId && recHelper) {
-            recHelper.pruneAndStoreBrowserRecord(storage, { id: docId, module: modName, title, savedAt: record.savedAt }, serialized, record.savedAt);
-          } else {
-            storage.setItem(storageKey(), serialized);
+            return recHelper.pruneAndStoreBrowserRecord(storage, { id: docId, module: modName, title, savedAt: record.savedAt }, serialized, record.savedAt, options.replaceId || "");
           }
+          storage.setItem(storageKey(), serialized);
+          return true;
         } catch {
           setFeedback("자동 저장 실패: 브라우저 저장 공간이 부족하거나 차단되었습니다");
+          return false;
         }
       };
       if (desktopRec && docId) {
-        void desktopRec.save({ id: docId, module: modName, title, savedAt: record.savedAt, payloadJson: serialized })
-          .catch((err) => {
-            if (/등록되지 않은 데스크톱 셸 명령/.test(String(err?.message || err))) saveBrowserFallback();
-          });
-        return;
+        const req = { id: docId, module: modName, title, savedAt: record.savedAt, payloadJson: serialized };
+        if (options.replaceId && options.replaceId !== docId) req.replaceId = options.replaceId;
+        return desktopRec.save(req).then(
+          () => true,
+          (err) => {
+            if (/등록되지 않은 데스크톱 셸 명령/.test(String(err?.message || err))) return saveBrowserFallback();
+            setFeedback("자동 저장 실패: 복구 스냅샷을 저장하지 못했습니다");
+            return false;
+          }
+        );
       }
-      saveBrowserFallback();
+      return Promise.resolve(saveBrowserFallback());
     }
 
     function isSheetEditPending() {
@@ -522,48 +533,50 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       pendingActivity = false;
       pendingEdit = false;
       dirty = true;
-      try { resolveStorage()?.removeItem(storageKey()); } catch {}
+      void clearExistingRecovery();
       setFeedback("큰 시트(셀 2만 개 초과)는 자동 저장하지 않습니다. 저장(Ctrl+S)으로 보관하세요");
       syncUnloadGuard();
       return true;
     }
 
-    function captureAndPersist() {
+    function captureAndPersist(options = {}) {
       // 코파일럿 포인터가 글을 치는 동안은 임시로 쓴 글을 읽지 않는다: 끝난 뒤 다시 잰다.
       if (deps.isCapturePaused?.()) {
         scheduleAutosave();
-        return;
+        return Promise.resolve(false);
       }
-      if (deps.getSheetStore && skipAutosaveForLargeWorkbook(deps.getSheetStore())) return;
+      if (deps.getSheetStore && skipAutosaveForLargeWorkbook(deps.getSheetStore())) return Promise.resolve(false);
       const baseCells = host.__EASYOFFICE_BASE_STUDIO__?.cellCount?.() || 0;
       if (baseCells > AUTOSAVE_MAX_SHEET_CELLS) {
         pendingActivity = false;
         pendingEdit = false;
         dirty = true;
-        try { resolveStorage()?.removeItem(storageKey()); } catch { /* storage blocked */ }
+        void clearExistingRecovery();
         syncUnloadGuard();
-        return;
+        return Promise.resolve(false);
       }
       const snap = captureWorkspaceSnapshot(false);
-      if (skipAutosaveForLargeWorkbook(snap.sheets)) return;
+      if (skipAutosaveForLargeWorkbook(snap.sheets)) return Promise.resolve(false);
       const hash = contentFingerprint(snap, workbookProtectOf());
       if (baselineHash === null) baselineHash = hash;
       pendingActivity = false;
       pendingEdit = false;
       dirty = hash !== baselineHash;
-      persistRecord(snap);
+      const saved = persistRecord(snap, options);
       syncUnloadGuard();
+      return saved;
     }
 
-    function flushAutosaveNow() {
+    function flushAutosaveNow(options = {}) {
       if (autosaveTimer !== null) host.clearTimeout?.(autosaveTimer);
       autosaveTimer = null;
-      if (!pendingActivity && !dirty) return;
-      if (deps.isCapturePaused?.()) return;
+      if (!pendingActivity && !dirty) return Promise.resolve(false);
+      if (deps.isCapturePaused?.()) return Promise.resolve(false);
       try {
-        captureAndPersist();
+        return Promise.resolve(captureAndPersist(options));
       } catch {
         dirty = true;
+        return Promise.resolve(false);
       }
     }
 
@@ -652,9 +665,10 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
         dirty = false;
         pendingActivity = false;
         pendingEdit = false;
-        persistRecord(snap);
+        const cleaned = persistRecord(snap);
         syncUnloadGuard();
         clearAutoRecoverTimer();
+        return cleaned;
       });
     }
 
@@ -714,15 +728,7 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       if (autosaveTimer !== null) host.clearTimeout?.(autosaveTimer);
       autosaveTimer = null;
       clearAutoRecoverTimer();
-      const docId = docIdOf();
-      const desktopRec = desktopRecovery();
-      if (desktopRec && docId) void desktopRec.remove(docId).catch(() => {});
-      try {
-        const storage = resolveStorage();
-        const recHelper = recoveryMod();
-        if (storage && docId && recHelper) recHelper.removeBrowserRecord(storage, docId);
-        else storage?.removeItem(storageKey());
-      } catch {}
+      return clearExistingRecovery();
     }
 
     function installActivityTracking() {
@@ -863,7 +869,7 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       document, shortcutBindings, getActiveModule, isDesktopShell, getWorkspacePanels,
       getDocPaste, getSheetController, getLastEditableRange: () => lastEditableRange,
       setFeedback, noteActivity, editableRootFor, captureSelectionRange,
-      studioCommandApplies, shortcutComboFromEvent, isMacClient,
+      studioCommandApplies, shortcutComboFromEvent, isMacClient, execTextFieldEdit,
     });
 
     function showBootstrapError(message, onRetry) {

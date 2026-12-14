@@ -14,7 +14,7 @@
   const ALIGN_BUTTON_MODES = Object.keys(ALIGN_CSS);
   const APPROXIMATED_ALIGN_LABEL = { distribute: "배분", divide: "나눔" };
   const MIN_LINE_PERCENT = 5;
-  const MAX_LINE_PERCENT = 500;
+  const MAX_LINE_PERCENT = 1000;
   const DEFAULT_LINE_PERCENT = 108;
   const HWP_LINE_PERCENT = 160;
   const NON_PARAGRAPH_TAGS = new Set(["TD", "TH", "CAPTION"]);

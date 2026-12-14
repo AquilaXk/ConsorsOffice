@@ -68,7 +68,13 @@
     settleDirty: () => workspaceSession.settle(),
     isDirty: () => workspaceSession.isDirty(),
     save: () => saveWorkspaceDocument({ closing: true }),
-    discardStoredState: () => { workspaceSession.discardStoredState(); hwpSession.discardAutosave(); host.__EASYOFFICE_SHEET_TAB_STRIP__?.clearGroup?.(); host.__EASYOFFICE_SLIDE_MEDIA__?.reset?.(); },
+    discardStoredState: () => {
+      const cleanup = workspaceSession.discardStoredState();
+      hwpSession.discardAutosave();
+      host.__EASYOFFICE_SHEET_TAB_STRIP__?.clearGroup?.();
+      host.__EASYOFFICE_SLIDE_MEDIA__?.reset?.();
+      return cleanup;
+    },
   });
 
   const ribbonHistory = host.__EASYOFFICE_CREATE_RIBBON_HISTORY__({
@@ -273,8 +279,11 @@
   }
 
   function saveWorkspaceDocument(options) {
-    return workspacePanels.saveActiveModuleDocument(options).then((saved) => {
-      if (saved !== false) { workspaceSession.markSaved(); fileOpen.markModuleSaved(); }
+    return workspacePanels.saveActiveModuleDocument(options).then(async (saved) => {
+      if (saved !== false) {
+        await workspaceSession.markSaved();
+        fileOpen.markModuleSaved();
+      }
       return saved;
     });
   }
@@ -656,7 +665,11 @@
       "copilot-toggle": () => copilotUi.toggle(),
       "file-open": () => fileOpen.openFilePicker(),
       "recent-dialog": () => void windowBridge.chooseRecent().catch(() => {}),
-      "file-new": () => void windowBridge.newDocument(activeModule).catch((err) => setStatusFeedback(err?.message || String(err))),
+      "file-new": () => {
+        const rawKind = host.__EASYOFFICE_MENU_KINDS__?.menuKindOf?.(activeModule, document);
+        const targetKind = rawKind === "START" ? "DOC" : (rawKind || activeModule);
+        return void windowBridge.newDocument(targetKind).catch((err) => setStatusFeedback(err?.message || String(err)));
+      },
       "window-close": () => void windowBridge.requestClose().catch(() => {}),
       "app-quit": () => void windowBridge.requestQuit().catch(() => {}),
       print: () => void printActiveModule().catch((err) => setStatusFeedback(err?.message || String(err))),
@@ -702,10 +715,20 @@
       workspaceSession.execTextFieldEdit(TEXT_FIELD_EDIT_COMMANDS[id]);
       return true;
     }
-    if (activeModule === "PDF" && id === "edit:copy") {
-      const copied = workspaceSession.execTextFieldEdit("copy");
-      setStatusFeedback(copied ? "선택 영역 복사 완료" : "복사할 텍스트를 먼저 선택하세요");
-      return true;
+    if (activeModule === "PDF") {
+      if (id === "edit:copy") {
+        const copied = workspaceSession.execTextFieldEdit("copy");
+        setStatusFeedback(copied ? "선택 영역 복사 완료" : "복사할 텍스트를 먼저 선택하세요");
+        return true;
+      }
+      if (id === "edit:cut") {
+        setStatusFeedback("PDF 본문에서는 잘라내기를 사용할 수 없습니다");
+        return true;
+      }
+      if (id === "edit:paste") {
+        setStatusFeedback("PDF 본문에서는 붙여넣기를 사용할 수 없습니다");
+        return true;
+      }
     }
     if (id === "tool:palette" && modal?.open) { togglePaletteModal(modal, input); return true; }
     if (!menuTable.allowsNativeMenuContext(id, document, modal, activeModule)) return false;
@@ -826,8 +849,8 @@
     const restoredRecord = windowBridge.isStart ? null : await workspaceSession.restoreFromStorage(recoverId).catch(() => null);
     workspaceSession.establishBaseline(restoredRecord);
     if (restoredRecord && recoverId && recoverId !== windowBridge.launch.windowId) {
-      workspaceSession.flushAutosaveNow();
-      void windowBridge.discardRecoveryEntry?.(recoverId);
+      const adopted = await workspaceSession.flushAutosaveNow({ replaceId: recoverId });
+      if (adopted) await windowBridge.discardRecoveryEntry?.(recoverId);
     }
     if (!windowBridge.isStart) host.__EASYOFFICE_OFFICE_OPTIONS__?.initBootDefaults?.(restoredRecord);
     workspaceSession.installActivityTracking();

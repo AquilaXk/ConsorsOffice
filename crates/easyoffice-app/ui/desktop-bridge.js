@@ -256,13 +256,17 @@
     remove: (id) => callShell(USER_TEMPLATE_COMMANDS.remove, { id: String(id) }),
   });
   const recovery = Object.freeze({
-    save: (entry) => callShell(RECOVERY_COMMANDS.save, {
-      id: String(entry?.id || ""),
-      module: String(entry?.module || ""),
-      title: String(entry?.title || ""),
-      savedAt: Math.trunc(Number(entry?.savedAt) || 0),
-      payloadJson: String(entry?.payloadJson || ""),
-    }),
+    save: (entry) => {
+      const args = {
+        id: String(entry?.id || ""),
+        module: String(entry?.module || ""),
+        title: String(entry?.title || ""),
+        savedAt: Math.trunc(Number(entry?.savedAt) || 0),
+        payloadJson: String(entry?.payloadJson || ""),
+      };
+      if (typeof entry?.replaceId === "string" && entry.replaceId) args.replaceId = entry.replaceId;
+      return callShell(RECOVERY_COMMANDS.save, args);
+    },
     list: () => callShell(RECOVERY_COMMANDS.list, {}),
     load: (id) => callShell(RECOVERY_COMMANDS.load, { id: String(id) }),
     remove: (id) => callShell(RECOVERY_COMMANDS.remove, { id: String(id) }),

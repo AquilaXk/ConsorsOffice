@@ -279,47 +279,36 @@ fn filter_live_entries(
     (live, dirty_index)
 }
 
-pub fn save_in_dir(
-    base_data_dir: &Path,
-    raw_id: &str,
-    raw_module: &str,
-    raw_title: &str,
-    saved_at: u64,
-    payload_json: &str,
-) -> Result<RecoveryMeta, String> {
-    save_in_dir_at(
-        base_data_dir,
-        raw_id,
-        raw_module,
-        raw_title,
-        saved_at,
-        payload_json,
-        now_unix_ms(),
-    )
+pub struct SaveSnapshotRequest<'a> {
+    pub id: &'a str,
+    pub module: &'a str,
+    pub title: &'a str,
+    pub saved_at: u64,
+    pub payload_json: &'a str,
+    pub replace_id: Option<&'a str>,
 }
 
-#[allow(
-    clippy::too_many_arguments,
-    reason = "Flat snapshot metadata fields plus injectable clock now_ms for deterministic expiry tests"
-)]
-pub fn save_in_dir_at(
+pub fn save_in_dir_with_replace_at(
     base_data_dir: &Path,
-    raw_id: &str,
-    raw_module: &str,
-    raw_title: &str,
-    saved_at: u64,
-    payload_json: &str,
+    req: SaveSnapshotRequest<'_>,
     now_ms: u64,
 ) -> Result<RecoveryMeta, String> {
-    let id = validate_recovery_id(raw_id)?;
-    let module = validate_recovery_module(raw_module)?;
-    let title = validate_recovery_title(raw_title)?;
-    let saved_at = validate_saved_at(saved_at)?;
-    if payload_json.is_empty() || payload_json.len() > MAX_RECOVERY_FILE_BYTES {
+    let id = validate_recovery_id(req.id)?;
+    let module = validate_recovery_module(req.module)?;
+    let title = validate_recovery_title(req.title)?;
+    let saved_at = validate_saved_at(req.saved_at)?;
+    let clean_replace = match req.replace_id.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(raw) => {
+            let valid = validate_recovery_id(raw)?;
+            (valid != id).then_some(valid)
+        }
+        None => None,
+    };
+    if req.payload_json.is_empty() || req.payload_json.len() > MAX_RECOVERY_FILE_BYTES {
         return Err("복구 스냅샷 크기가 10 MiB 한도를 초과했거나 비어 있습니다.".to_string());
     }
-    let parsed_payload: serde_json::Value =
-        serde_json::from_str(payload_json).map_err(|_| "복구 스냅샷 형식이 올바르지 않습니다.")?;
+    let parsed_payload: serde_json::Value = serde_json::from_str(req.payload_json)
+        .map_err(|_| "복구 스냅샷 형식이 올바르지 않습니다.")?;
     if !parsed_payload.is_object() {
         return Err("복구 스냅샷은 JSON 객체여야 합니다.".to_string());
     }
@@ -329,7 +318,7 @@ pub fn save_in_dir_at(
         module: module.to_string(),
         title: title.clone(),
         saved_at,
-        payload_json: payload_json.to_string(),
+        payload_json: req.payload_json.to_string(),
     };
     let serialized = serde_json::to_vec(&record).map_err(|err| {
         eprintln!("recovery: serialize payload failed: {err}");
@@ -343,9 +332,15 @@ pub fn save_in_dir_at(
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     let dir = ensure_store_dir(base_data_dir)?;
+    if let Some(old_id) = clean_replace.as_deref() {
+        refuse_symlink(&snapshot_path(&dir, old_id))?;
+    }
     let (mut entries, _) = filter_live_entries(&dir, load_index_tolerant(&dir)?, now_ms, true);
     let existing_pos = entries.iter().position(|e| e.id == id);
-    if existing_pos.is_none() && entries.len() >= MAX_RECOVERY_FILES {
+    let replace_pos = clean_replace
+        .as_deref()
+        .and_then(|rid| entries.iter().position(|e| e.id == rid));
+    if existing_pos.is_none() && replace_pos.is_none() && entries.len() >= MAX_RECOVERY_FILES {
         return Err(format!(
             "복구 파일은 최대 {MAX_RECOVERY_FILES}개까지 보관할 수 있습니다."
         ));
@@ -353,7 +348,7 @@ pub fn save_in_dir_at(
     let other_total: usize = entries
         .iter()
         .enumerate()
-        .filter(|&(idx, _)| Some(idx) != existing_pos)
+        .filter(|&(idx, _)| Some(idx) != existing_pos && Some(idx) != replace_pos)
         .map(|(_, e)| e.bytes)
         .try_fold(0usize, usize::checked_add)
         .unwrap_or(usize::MAX);
@@ -377,15 +372,13 @@ pub fn save_in_dir_at(
     })?;
 
     let entry = RecoveryMeta {
-        id,
+        id: id.clone(),
         module: module.to_string(),
         title,
         saved_at,
         bytes: serialized.len(),
     };
-    if let Some(pos) = existing_pos {
-        entries.remove(pos);
-    }
+    entries.retain(|e| e.id != id && clean_replace.as_deref() != Some(e.id.as_str()));
     entries.insert(0, entry.clone());
     entries.sort_by(|a, b| b.saved_at.cmp(&a.saved_at).then_with(|| a.id.cmp(&b.id)));
     if let Err(err) = save_index(&dir, &entries) {
@@ -395,6 +388,9 @@ pub fn save_in_dir_at(
             remove_non_symlink_file(&target);
         }
         return Err(err);
+    }
+    if let Some(old_id) = clean_replace.as_deref() {
+        remove_non_symlink_file(&snapshot_path(&dir, old_id));
     }
     Ok(entry)
 }
@@ -516,6 +512,10 @@ fn app_data_root(app: &AppHandle) -> Result<PathBuf, IpcError> {
 }
 
 #[tauri::command]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "Tauri command binds flat camelCase parameters directly from desktop bridge invoke calls"
+)]
 pub async fn save_recovery_snapshot(
     _caller: ShellCaller,
     app: AppHandle,
@@ -524,10 +524,22 @@ pub async fn save_recovery_snapshot(
     title: String,
     saved_at: u64,
     payload_json: String,
+    replace_id: Option<String>,
 ) -> Result<RecoveryMeta, IpcError> {
     let root = app_data_root(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
-        save_in_dir(&root, &id, &module, &title, saved_at, &payload_json)
+        save_in_dir_with_replace_at(
+            &root,
+            SaveSnapshotRequest {
+                id: &id,
+                module: &module,
+                title: &title,
+                saved_at,
+                payload_json: &payload_json,
+                replace_id: replace_id.as_deref(),
+            },
+            now_unix_ms(),
+        )
     })
     .await
     .map_err(|_| IpcError::new("복구 스냅샷 저장 작업을 실행하지 못했습니다."))?
@@ -575,6 +587,55 @@ pub async fn delete_recovery_snapshot(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn save_in_dir(
+        base_data_dir: &Path,
+        raw_id: &str,
+        raw_module: &str,
+        raw_title: &str,
+        saved_at: u64,
+        payload_json: &str,
+    ) -> Result<RecoveryMeta, String> {
+        save_in_dir_with_replace_at(
+            base_data_dir,
+            SaveSnapshotRequest {
+                id: raw_id,
+                module: raw_module,
+                title: raw_title,
+                saved_at,
+                payload_json,
+                replace_id: None,
+            },
+            now_unix_ms(),
+        )
+    }
+
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "Flat snapshot metadata fields plus injectable clock now_ms for deterministic expiry tests"
+    )]
+    fn save_in_dir_at(
+        base_data_dir: &Path,
+        raw_id: &str,
+        raw_module: &str,
+        raw_title: &str,
+        saved_at: u64,
+        payload_json: &str,
+        now_ms: u64,
+    ) -> Result<RecoveryMeta, String> {
+        save_in_dir_with_replace_at(
+            base_data_dir,
+            SaveSnapshotRequest {
+                id: raw_id,
+                module: raw_module,
+                title: raw_title,
+                saved_at,
+                payload_json,
+                replace_id: None,
+            },
+            now_ms,
+        )
+    }
 
     fn sample_payload(text: &str) -> String {
         serde_json::json!({
@@ -787,5 +848,132 @@ mod tests {
         .is_err());
         assert!(list_in_dir(dir.path()).is_err());
         assert!(load_in_dir(dir.path(), "s1").is_err());
+    }
+
+    #[test]
+    fn handoff_replace_id_succeeds_at_32_file_and_100_mib_caps_and_preserves_old_on_failure() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = now_unix_ms();
+        let ok = sample_payload("handoff");
+        for i in 0..MAX_RECOVERY_FILES {
+            save_in_dir_at(
+                dir.path(),
+                &format!("slot-{i}"),
+                "DOC",
+                "문서",
+                now + i as u64,
+                &ok,
+                now,
+            )
+            .unwrap();
+        }
+        // Replacing existing slot-0 succeeds at exact 32-file limit, writes new slot, removes old slot-0.
+        save_in_dir_with_replace_at(
+            dir.path(),
+            SaveSnapshotRequest {
+                id: "slot-new",
+                module: "DOC",
+                title: "인계 문서",
+                saved_at: now + 99,
+                payload_json: &ok,
+                replace_id: Some("slot-0"),
+            },
+            now + 99,
+        )
+        .unwrap();
+        let listed = list_in_dir_at(dir.path(), now + 99).unwrap();
+        assert_eq!(listed.len(), MAX_RECOVERY_FILES);
+        assert!(listed.iter().any(|e| e.id == "slot-new"));
+        assert!(!listed.iter().any(|e| e.id == "slot-0"));
+        assert!(!dir.path().join(STORE_DIR_NAME).join("slot-0.json").exists());
+
+        // Fake replace_id not in index cannot bypass 32-file cap.
+        assert!(save_in_dir_with_replace_at(
+            dir.path(),
+            SaveSnapshotRequest {
+                id: "slot-bypass",
+                module: "DOC",
+                title: "우회",
+                saved_at: now + 100,
+                payload_json: &ok,
+                replace_id: Some("nonexistent-id"),
+            },
+            now + 100,
+        )
+        .is_err());
+        assert!(save_in_dir_with_replace_at(
+            dir.path(),
+            SaveSnapshotRequest {
+                id: "slot-bad-replace",
+                module: "DOC",
+                title: "우회",
+                saved_at: now + 100,
+                payload_json: &ok,
+                replace_id: Some("../bad"),
+            },
+            now + 100,
+        )
+        .is_err());
+
+        // Near 100 MiB boundary: 10 x 10,000,000 + 1 x 4,500,000 = ~104.5 MB <= 104,857,600 B (100 MiB).
+        let dir_cap = tempfile::tempdir().unwrap();
+        let chunk_big = sample_payload(&"a".repeat(10_000_000));
+        for i in 0..10 {
+            save_in_dir_at(
+                dir_cap.path(),
+                &format!("big-{i}"),
+                "DOC",
+                "대용량",
+                now + i as u64,
+                &chunk_big,
+                now + 10,
+            )
+            .unwrap();
+        }
+        let chunk_mid = sample_payload(&"b".repeat(4_500_000));
+        save_in_dir_at(
+            dir_cap.path(),
+            "mid-0",
+            "DOC",
+            "인계 대상",
+            now + 20,
+            &chunk_mid,
+            now + 20,
+        )
+        .unwrap();
+
+        // Trying to replace mid-0 with a 6 MB payload exceeds 100 MiB (106 MB > 104.85 MB) -> refused AND mid-0 stays intact!
+        let too_big_for_remaining = sample_payload(&"c".repeat(6_000_000));
+        assert!(save_in_dir_with_replace_at(
+            dir_cap.path(),
+            SaveSnapshotRequest {
+                id: "mid-fail",
+                module: "DOC",
+                title: "실패",
+                saved_at: now + 21,
+                payload_json: &too_big_for_remaining,
+                replace_id: Some("mid-0"),
+            },
+            now + 21,
+        )
+        .is_err());
+        assert!(load_in_dir_at(dir_cap.path(), "mid-0", now + 21).is_ok());
+
+        // Replacing mid-0 with another 4.5 MiB payload fits when mid-0 is freed -> mid-new wins, mid-0 removed!
+        save_in_dir_with_replace_at(
+            dir_cap.path(),
+            SaveSnapshotRequest {
+                id: "mid-new",
+                module: "DOC",
+                title: "인계 완료",
+                saved_at: now + 22,
+                payload_json: &chunk_mid,
+                replace_id: Some("mid-0"),
+            },
+            now + 22,
+        )
+        .unwrap();
+        assert!(load_in_dir_at(dir_cap.path(), "mid-new", now + 22).is_ok());
+        assert!(load_in_dir_at(dir_cap.path(), "mid-0", now + 22).is_err());
     }
 }

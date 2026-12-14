@@ -92,35 +92,52 @@
     return coalesceSheetWrites(ops);
   }
 
-  /** DOC/HWP 범위 교체가 문단 수를 바꿨을 때 뒤쪽 대기 항목의 문단 번호를 보정한다. */
-  function adjustRemainingDocIndices(entries, appliedEntry) {
+  /** DOC/HWP 범위 교체가 문단 수를 바꿨을 때 뒤쪽 대기 항목과 omittedOps의 문단 번호를 보정하고, 겹치는 대기 항목은 중복 적용되지 않게 닫는다. */
+  function adjustRemainingDocIndices(entries, appliedEntry, omittedOps = null) {
     if (!Array.isArray(entries) || !appliedEntry?.op) return;
     const op = appliedEntry.op;
     const kind = opKind(op);
     if (kind !== "doc.replace_paragraphs" || Array.isArray(op.replacements)) return;
-    const start = Number.isInteger(appliedEntry.docIndex) ? appliedEntry.docIndex : Number(op.startIndex);
-    const end = Number.isInteger(appliedEntry.docEnd) ? appliedEntry.docEnd : Number(op.endIndex);
+    const idxKey = Number.isInteger(appliedEntry.hwpIndex) ? "hwpIndex" : "docIndex";
+    const endKey = idxKey === "hwpIndex" ? "hwpEnd" : "docEnd";
+    const start = Number.isInteger(appliedEntry[idxKey]) ? appliedEntry[idxKey] : Number(op.startIndex);
+    const end = Number.isInteger(appliedEntry[endKey]) ? appliedEntry[endKey] : Number(op.endIndex);
     if (!Number.isInteger(start) || !Number.isInteger(end) || end < start) return;
     const items = Array.isArray(op.blocks) ? op.blocks : Array.isArray(op.paragraphs) ? op.paragraphs : op.text !== undefined ? [op.text] : [];
     const delta = items.length - (end - start + 1);
-    if (delta === 0) return;
-    for (const entry of entries) {
-      if (entry === appliedEntry || entryStatus(entry) !== "pending") continue;
-      if (Number.isInteger(entry.docIndex) && entry.docIndex > end) {
-        entry.docIndex += delta;
-        if (Number.isInteger(entry.docEnd)) entry.docEnd += delta;
-        if (entry.location && Number.isInteger(entry.location.paragraphIndex)) entry.location.paragraphIndex += delta;
-        entry.label = "문단 " + (entry.docIndex + 1) + (Number.isInteger(entry.docEnd) && entry.docEnd > entry.docIndex ? "~" + (entry.docEnd + 1) : "");
-        const nextOp = entry.op;
-        if (nextOp && Number.isInteger(nextOp.index)) nextOp.index += delta;
-        if (nextOp && Number.isInteger(nextOp.startIndex)) nextOp.startIndex += delta;
-        if (nextOp && Number.isInteger(nextOp.endIndex)) nextOp.endIndex += delta;
-        if (Array.isArray(nextOp?.replacements)) {
-          for (const rep of nextOp.replacements) {
-            if (Number.isInteger(rep?.index) && rep.index > end) rep.index += delta;
-          }
+    const shiftOp = (targetOp) => {
+      if (!targetOp || typeof targetOp !== "object" || delta === 0) return;
+      if (Number.isInteger(targetOp.index) && targetOp.index > end) targetOp.index += delta;
+      if (Number.isInteger(targetOp.startIndex) && targetOp.startIndex > end) targetOp.startIndex += delta;
+      if (Number.isInteger(targetOp.endIndex) && targetOp.endIndex > end) targetOp.endIndex += delta;
+      if (Array.isArray(targetOp.replacements)) {
+        for (const rep of targetOp.replacements) {
+          if (Number.isInteger(rep?.index) && rep.index > end) rep.index += delta;
         }
       }
+    };
+    for (const entry of entries) {
+      if (entry === appliedEntry || entryStatus(entry) !== "pending") continue;
+      const eStart = Number.isInteger(entry[idxKey]) ? entry[idxKey] : Number.isInteger(entry.location?.paragraphIndex) ? entry.location.paragraphIndex : null;
+      const eEnd = Number.isInteger(entry[endKey]) ? entry[endKey] : eStart;
+      if (eStart === null) continue;
+      // 이미 적용된 범위와 겹치는 후속 대기 항목은 중복 덮어쓰기를 막기 위해 거절 처리한다.
+      if (eStart <= end && eEnd >= start) {
+        entry.status = "rejected";
+        continue;
+      }
+      if (delta !== 0 && eStart > end) {
+        if (Number.isInteger(entry[idxKey])) entry[idxKey] += delta;
+        if (Number.isInteger(entry[endKey])) entry[endKey] += delta;
+        if (entry.location && Number.isInteger(entry.location.paragraphIndex)) entry.location.paragraphIndex += delta;
+        const nextStart = Number.isInteger(entry[idxKey]) ? entry[idxKey] : eStart + delta;
+        const nextEnd = Number.isInteger(entry[endKey]) ? entry[endKey] : nextStart;
+        entry.label = "문단 " + (nextStart + 1) + (nextEnd > nextStart ? "~" + (nextEnd + 1) : "");
+        shiftOp(entry.op);
+      }
+    }
+    if (delta !== 0 && Array.isArray(omittedOps)) {
+      for (const extraOp of omittedOps) shiftOp(extraOp);
     }
   }
 
@@ -295,7 +312,11 @@
       }
     }
 
-    async function accept(msg, { below = false } = {}) {
+    function syncOverlayState() {
+      copilotActions.setPreviewBusy?.(Boolean(isBusy()));
+    }
+
+    async function runVerifiedReview(msg, applyWork) {
       const change = msg?.change;
       if (!change || change.state !== "pending" || isBusy()) return;
       const stickToBottom = scrollControl.isAtBottom ? scrollControl.isAtBottom() : true;
@@ -304,8 +325,8 @@
       syncComposerControls();
       let shouldDrain = false;
       try {
-        const ops = pendingOperations(change);
-        if (ops.length === 0) {
+        const curOps = pendingOperations(change);
+        if (curOps.length === 0) {
           copilotActions.clearPreview();
           change.state = (change.changes?.entries || []).some((e) => e.status === "accepted") ? "accepted" : "rejected";
           msg.updatedInPlace = change.state === "accepted" && Boolean(msg.applied);
@@ -313,8 +334,8 @@
           return;
         }
         const freshOk = copilotActions.verifyFingerprintAsync
-          ? await copilotActions.verifyFingerprintAsync(change.mod, ops, change.fingerprint)
-          : copilotActions.fingerprint(change.mod, ops) === change.fingerprint;
+          ? await copilotActions.verifyFingerprintAsync(change.mod, curOps, change.fingerprint)
+          : copilotActions.fingerprint(change.mod, curOps) === change.fingerprint;
         if (token !== getActiveRunToken() || change.state !== "pending") return;
         if (!freshOk) {
           copilotActions.clearPreview();
@@ -324,20 +345,9 @@
           return;
         }
         copilotActions.clearPreview();
-        const opsToApply = below ? copilotActions.insertBelowOperations(change.mod, ops) : ops;
-        const appliedRes = await copilotActions.applyOperations(change.mod, "edit", opsToApply, msg.id);
-        for (const entry of change.changes?.entries || []) {
-          if (entryStatus(entry) === "pending") entry.status = "accepted";
-        }
-        change.state = "accepted";
-        msg.applied = Boolean(msg.applied || appliedRes.applied);
-        msg.updatedInPlace = msg.applied;
-        if (appliedRes.locations?.length) {
-          msg.locations = msg.locations.length === 0 ? appliedRes.locations : [...msg.locations, ...appliedRes.locations];
-        }
-        if (appliedRes.interrupted) setStatusFeedback?.("코파일럿 편집을 중지했습니다");
-        shouldDrain = !appliedRes.interrupted;
+        shouldDrain = Boolean(await applyWork(change, curOps, token));
       } catch (err) {
+        if (token !== getActiveRunToken()) return;
         copilotActions.clearPreview();
         if (change.state === "pending") change.state = "none";
         msg.error = true;
@@ -353,58 +363,50 @@
       }
     }
 
-    async function acceptItem(msg, entry) {
-      const change = msg?.change;
-      if (!change || change.state !== "pending" || isBusy() || !entry?.op || entryStatus(entry) !== "pending") return;
-      const stickToBottom = scrollControl.isAtBottom ? scrollControl.isAtBottom() : true;
-      const token = getActiveRunToken();
-      setRunning(true);
-      syncComposerControls();
-      let shouldDrain = false;
-      try {
-        const curOps = pendingOperations(change);
-        const freshOk = copilotActions.verifyFingerprintAsync
-          ? await copilotActions.verifyFingerprintAsync(change.mod, curOps, change.fingerprint)
-          : copilotActions.fingerprint(change.mod, curOps) === change.fingerprint;
-        if (token !== getActiveRunToken() || change.state !== "pending") return;
-        if (!freshOk) {
-          copilotActions.clearPreview();
-          change.state = "stale";
-          setStatusFeedback?.("문서가 바뀌어 적용할 수 없습니다");
-          panelExtras?.clearQueue?.();
-          return;
+    async function accept(msg, { below = false } = {}) {
+      await runVerifiedReview(msg, async (change, ops, token) => {
+        const opsToApply = below ? copilotActions.insertBelowOperations(change.mod, ops) : ops;
+        const appliedRes = await copilotActions.applyOperations(change.mod, "edit", opsToApply, msg.id);
+        if (token !== getActiveRunToken()) return false;
+        for (const entry of change.changes?.entries || []) {
+          if (entryStatus(entry) === "pending") entry.status = "accepted";
         }
-        copilotActions.clearPreview();
-        const appliedRes = await copilotActions.applyOperations(change.mod, "edit", [entry.op], msg.id);
-        entry.status = "accepted";
+        change.state = "accepted";
         msg.applied = Boolean(msg.applied || appliedRes.applied);
+        msg.updatedInPlace = msg.applied;
+        if (appliedRes.locations?.length) {
+          msg.locations = msg.locations.length === 0 ? appliedRes.locations : [...msg.locations, ...appliedRes.locations];
+        }
+        if (appliedRes.interrupted) setStatusFeedback?.("코파일럿 편집을 중지했습니다");
+        return !appliedRes.interrupted;
+      });
+    }
+
+    async function acceptItem(msg, entry) {
+      if (!entry?.op || entryStatus(entry) !== "pending") return;
+      await runVerifiedReview(msg, async (change, _curOps, token) => {
+        const appliedRes = await copilotActions.applyOperations(change.mod, "edit", [entry.op], msg.id);
+        if (token !== getActiveRunToken()) return false;
+        if (!appliedRes.applied) {
+          showPendingPreview(msg);
+          return false;
+        }
+        entry.status = "accepted";
+        msg.applied = true;
         if (appliedRes.locations?.length) msg.locations = [...msg.locations, ...appliedRes.locations];
-        adjustRemainingDocIndices(change.changes?.entries, entry);
+        adjustRemainingDocIndices(change.changes?.entries, entry, change.changes?.omittedOps);
         const restOps = pendingOperations(change);
         if (restOps.length === 0) {
           change.state = "accepted";
           msg.updatedInPlace = msg.applied;
-          shouldDrain = !appliedRes.interrupted;
-        } else {
-          change.operations = restOps;
-          change.insertBelow = canInsertBelow(change.mod, restOps);
-          change.fingerprint = copilotActions.fingerprint(change.mod, restOps);
-          showPendingPreview(msg);
+          return !appliedRes.interrupted;
         }
-      } catch (err) {
-        copilotActions.clearPreview();
-        if (change.state === "pending") change.state = "none";
-        msg.error = true;
-        msg.reply = String(err?.message || "코파일럿 편집을 적용하지 못했습니다.");
-      } finally {
-        if (token === getActiveRunToken()) {
-          setRunning(false);
-          renderThread({ keepScroll: !stickToBottom });
-          syncComposerControls();
-          if (shouldDrain && !msg.error) panelExtras?.drainQueued((prompt) => void runTurn({ prompt }));
-          else if (msg.error) panelExtras?.clearQueue?.();
-        }
-      }
+        change.operations = restOps;
+        change.insertBelow = canInsertBelow(change.mod, restOps);
+        change.fingerprint = copilotActions.fingerprint(change.mod, restOps);
+        showPendingPreview(msg);
+        return false;
+      });
     }
 
     function rejectItem(msg, entry) {
@@ -463,6 +465,7 @@
 
     return {
       showPendingPreview,
+      syncOverlayState,
       itemHandlersFor,
       reviewHandlers: {
         accept,

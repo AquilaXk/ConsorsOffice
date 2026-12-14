@@ -191,6 +191,7 @@
         }
       }
       threadView.sync(threadEl);
+      reviewCtrl.syncOverlayState();
     }
 
     function syncComposerControls() {
@@ -222,6 +223,7 @@
       }
       const plusBtn = byId("btn-copilot-plus");
       if (plusBtn) plusBtn.disabled = running || !isModuleSupported(mod);
+      reviewCtrl.syncOverlayState();
       syncSelectionBadge();
     }
 

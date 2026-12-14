@@ -160,7 +160,7 @@
       }
       i += 1;
     }
-    return limit === text.length ? -1 : text.indexOf(")", openParen + 1);
+    return limit === text.length ? -1 : -2;
   }
 
   function healIncompleteLinks(text, blockStart) {
@@ -300,15 +300,15 @@
     const trimmed = clipped.endsWith(" ") && !clipped.endsWith("  ") ? clipped.slice(0, -1) : clipped;
     if (!trimmed) return trimmed;
 
+    const fence = scanTrailingFenceState(trimmed);
+    if (fence.inFence) {
+      const fenceClose = "\n" + fence.fenceChar.repeat(fence.fenceLen);
+      return trimmed + fenceClose;
+    }
+
     const trailingBackslash = trimmed.endsWith("\\") && !isEscapedAt(trimmed, trimmed.length - 1);
     const working = trailingBackslash ? trimmed.slice(0, -1) : trimmed;
     if (!working) return trimmed;
-
-    const fence = scanTrailingFenceState(working);
-    if (fence.inFence) {
-      const fenceClose = "\n" + fence.fenceChar.repeat(fence.fenceLen);
-      return working + fenceClose;
-    }
 
     let out = working;
     out = healIncompleteLinks(out, fence.blockStart);
@@ -376,7 +376,7 @@
       return;
     }
     // Single-pass token regex for inline code, links, bold+italic, bold, strike, and italic.
-    const tokenRe = /`([^`\n]+)`|\[([^\]\n]{1,400})\]\(([^)\s\n]{1,2048})\)|\*\*\*([\s\S]+?)\*\*\*|\*\*([\s\S]+?)\*\*|~~([\s\S]+?)~~|\*(?!\s)([^*\n]+?)(?<!\s)\*/g;
+    const tokenRe = /`([^`\n]+)`|\[([^\]\n]{1,400})\]\(([^)\s\n]{1,2048})\)|\*\*\*([\s\S]+?)\*\*\*|\*\*([\s\S]+?)\*\*(?!\*(?:$|\s|[.,;:!?)]))|~~([\s\S]+?)~~|\*(?!\s)([^*\n]+?)(?<!\s)\*/g;
     let last = 0;
     let m;
     while ((m = tokenRe.exec(text)) !== null) {
@@ -608,13 +608,21 @@
         continue;
       }
 
-      // Fenced code block
-      if (trimmed.startsWith("```")) {
+      // Fenced code block (``` or ~~~, length >= 3, CommonMark closing match)
+      const openFence = /^(`{3,}|~{3,})(.*)$/.exec(trimmed);
+      if (openFence) {
         flushParagraph();
-        const lang = trimmed.slice(3).trim().slice(0, 32);
+        const fenceChar = openFence[1][0];
+        const fenceLen = openFence[1].length;
+        const lang = openFence[2].trim().slice(0, 32);
         i += 1;
         const codeLines = [];
-        while (i < lines.length && !lines[i].trim().startsWith("```")) {
+        while (i < lines.length) {
+          const curTrim = lines[i].trim();
+          const closeFence = /^(`{3,}|~{3,})/.exec(curTrim);
+          if (closeFence && closeFence[1][0] === fenceChar && closeFence[1].length >= fenceLen && curTrim.slice(closeFence[1].length).trim() === "") {
+            break;
+          }
           codeLines.push(lines[i]);
           i += 1;
         }

@@ -187,7 +187,17 @@ async function runCopilotTurn(
   if (await page.locator(ACCEPT_BTN).isVisible()) {
     await sleep(holdPreviewMs);
     if (acceptFirstItemInline && (await page.locator(ITEM_ACCEPT_BTN).count()) >= 2) {
-      await press(page, page.locator(ITEM_ACCEPT_BTN).first());
+      const beforeBlocks = await page.locator(".eo-copilot-diff-block").count();
+      const firstInline = page.locator(ITEM_ACCEPT_BTN).first();
+      if (await firstInline.isDisabled()) {
+        throw new Error("Inline overlay accept button is unexpectedly disabled after turn settled");
+      }
+      await press(page, firstInline);
+      await page.waitForFunction(
+        (prevCount) => document.querySelectorAll(".eo-copilot-diff-block").length < prevCount,
+        beforeBlocks,
+        { timeout: 10_000 },
+      );
       await sleep(750);
     }
     if (await page.locator(ACCEPT_BTN).isVisible()) {

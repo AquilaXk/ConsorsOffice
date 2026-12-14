@@ -48,6 +48,13 @@ test("remendMarkdown terminates incomplete bold, bold-italic, italic, strike, in
   const out = remendMarkdown(hostile);
   assert.equal(typeof out, "string");
   assert.ok(out.length > 0);
+
+  // Tilde fences, nested 4-backtick fences, trailing backslash inside code fences, and overlong link destinations (Fail-Closed).
+  assert.equal(remendMarkdown("~~~js\nconst y = 2;"), "~~~js\nconst y = 2;\n~~~");
+  assert.equal(remendMarkdown("````md\n```js\nconst z = 3;"), "````md\n```js\nconst z = 3;\n````");
+  assert.equal(remendMarkdown("```py\npath = 'C:\\"), "```py\npath = 'C:\\\n```");
+  const overlongLink = "링크 [긴주소](https://example.com/" + "a".repeat(2600);
+  assert.equal(remendMarkdown(overlongLink), overlongLink, "overlong link dest beyond MAX_LINK_DEST_SCAN fails closed");
 });
 
 test("renderMarkdownInto heals incomplete markdown only during streaming and renders structured DOM nodes", async () => {
@@ -59,8 +66,81 @@ test("renderMarkdownInto heals incomplete markdown only during streaming and ren
   assert.equal(container.querySelector("code")?.textContent, "=SUM(B2:B7");
   assert.ok(!container.textContent.includes("**"), "raw bold asterisks must not flash while streaming");
 
+  // Nested bold + italic during streaming must not leave stray asterisks.
+  renderMarkdownInto(h.document, container, "요약: **중요 *세부 항목", { streaming: true });
+  assert.equal(container.querySelector("strong")?.textContent, "중요 세부 항목");
+  assert.equal(container.querySelector("strong em")?.textContent, "세부 항목");
+  assert.ok(!container.textContent.includes("*"), "no stray asterisks in nested bold+italic");
+
+  // Tilde fence and nested 4-backtick fence render as code blocks rather than strikethrough or premature closure.
+  renderMarkdownInto(h.document, container, "~~~js\nconst ok = true;", { streaming: true });
+  assert.equal(container.querySelector("del"), null, "tilde fence must not render as strikethrough");
+  assert.equal(container.querySelector("pre code")?.textContent, "const ok = true;");
+
+  renderMarkdownInto(h.document, container, "````md\n```js\nconst nested = 1;", { streaming: true });
+  assert.equal(container.querySelector("pre code")?.textContent, "```js\nconst nested = 1;");
+
   renderMarkdownInto(h.document, container, "일반 **미닫힘", { streaming: false });
   assert.equal(container.querySelector("strong"), null, "settled mode preserves literal unclosed syntax");
+});
+
+test("DOC inline overlay buttons are immediately enabled on initial propose without prior panel interaction", async () => {
+  const h = await open({
+    run: () => answer([
+      { op: "doc.replace_paragraphs", replacements: [{ index: 0, text: "개정 첫 문단" }, { index: 1, text: "개정 둘째 문단" }] },
+      { op: "doc.append", blocks: [{ text: "추가 문단" }] },
+    ]),
+  });
+  seedDoc(h.editor, "원본 첫 문단", "원본 둘째 문단");
+  await h.send("수정하고 추가해 줘");
+
+  const overlayBtns = Array.from(h.document.querySelectorAll('.eo-copilot-diff-block button[data-copilot-item-action]'));
+  assert.ok(overlayBtns.length >= 4, "inline overlay accept/reject buttons exist immediately after propose");
+  assert.ok(overlayBtns.every((b) => !b.disabled), "all initial inline overlay buttons must be enabled once turn settles");
+
+  // Click inline overlay accept FIRST (no prior panel button click).
+  const firstInlineAccept = h.document.querySelector('.eo-copilot-diff-block[data-entry-id="item-0"] button[data-copilot-item-action="accept"]');
+  h.userClick(firstInlineAccept);
+  await flushAsyncTurns(10);
+  assert.deepEqual(docParagraphs(h.editor), ["개정 첫 문단", "원본 둘째 문단"]);
+  assert.equal(h.document.querySelectorAll(".eo-copilot-diff-block").length, 2, "accepted overlay removed immediately");
+});
+
+test("adjustRemainingDocIndices shifts HWP indices, adjusts omittedOps, and rejects overlapping ranges", () => {
+  const editEnv = {};
+  loadUiModule(UI("copilot-edit-mode.js"), editEnv);
+  const { adjustRemainingDocIndices } = editEnv.__EASYOFFICE_COPILOT_EDIT_MODE__;
+
+  const applied = {
+    id: "item-0",
+    status: "accepted",
+    hwpIndex: 1,
+    hwpEnd: 2,
+    op: { op: "doc.replace_paragraphs", startIndex: 1, endIndex: 2, blocks: ["하나"] },
+  };
+  const overlapping = {
+    id: "item-1",
+    status: "pending",
+    hwpIndex: 2,
+    op: { op: "doc.replace_span", index: 2, search: "a", replace: "b" },
+    location: { module: "HWP", paragraphIndex: 2 },
+  };
+  const trailing = {
+    id: "item-2",
+    status: "pending",
+    hwpIndex: 4,
+    label: "문단 5",
+    op: { op: "doc.replace_span", index: 4, search: "x", replace: "y" },
+    location: { module: "HWP", paragraphIndex: 4 },
+  };
+  const omittedOps = [{ op: "doc.replace_span", index: 6, search: "m", replace: "n" }];
+
+  adjustRemainingDocIndices([applied, overlapping, trailing], applied, omittedOps);
+  assert.equal(overlapping.status, "rejected", "overlapping pending entry must be rejected to prevent corrupting applied range");
+  assert.equal(trailing.hwpIndex, 3, "HWP index shifted by delta -1");
+  assert.equal(trailing.op.index, 3);
+  assert.equal(trailing.label, "문단 4");
+  assert.equal(omittedOps[0].index, 5, "omittedOps index shifted by delta -1");
 });
 
 test("DOC per-item accept and reject resolves individual paragraphs cleanly and updates remaining controls", async () => {
@@ -134,16 +214,47 @@ test("SHEET, SLIDE, HWP, BASE, and BOARD render workspace diff overlays before a
   assert.equal(sh.document.querySelector('#pane-sheet td[data-cell="B1"]').textContent, "");
   assert.equal(sh.document.querySelectorAll(".eo-copilot-transient").length, 0, "all SHEET overlays cleared");
 
-  // 2. SLIDE inline canvas diff overlay
+  // 2. SLIDE inline canvas diff overlay + stage card per-item actions when multi-item
   const sl = await open({
     module: "SLIDE",
-    run: () => answer([{ op: "slide.update", index: 0, title: "3분기 전략", bullets: ["핵심 A", "핵심 B"] }]),
+    run: () => answer([
+      { op: "slide.update", index: 0, title: "3분기 전략", bullets: ["핵심 A", "핵심 B"] },
+      { op: "slide.add", title: "신규 슬라이드", bullets: ["항목 1"] },
+    ]),
   });
   await sl.send("슬라이드 수정");
   assert.ok(sl.document.querySelector(".eo-copilot-slide-diff, .eo-copilot-stage-diff"), "SLIDE diff overlay shown on stage");
+  const stageCardBtns = sl.document.querySelectorAll('.eo-copilot-slide-stage-diff button[data-copilot-item-action]');
+  assert.equal(stageCardBtns.length, 2, "SLIDE stage card exposes per-item accept/reject when total pending >= 2");
+  assert.ok(Array.from(stageCardBtns).every((b) => !b.disabled), "SLIDE stage card overlay buttons enabled immediately");
   sl.userClick(reviewButton(sl.document, "reject"));
   await flushAsyncTurns(6);
   assert.equal(sl.document.querySelectorAll(".eo-copilot-transient").length, 0, "SLIDE overlays cleared on reject");
+
+  // 3. SHEET chart shifts right of populated column F so it does not cover newly written annual total formulas
+  const shChart = await open({
+    module: "SHEET",
+    run: () => answer([
+      { op: "sheet.write", cells: [
+        { coord: "A1", raw: "제품" }, { coord: "B1", raw: "1분기" }, { coord: "F1", raw: "연간 합계" },
+        { coord: "A2", raw: "노트" }, { coord: "B2", raw: "120" }, { coord: "F2", raw: "=SUM(B2:E2)" },
+      ] },
+      { op: "sheet.chart", chartType: "column", dataRange: "A1:E2", title: "분기 매출" },
+    ]),
+  });
+  const a1c = shChart.document.querySelector('#pane-sheet td[data-cell="A1"]');
+  a1c.textContent = "기존";
+  a1c.dispatchEvent({ type: "input", target: a1c });
+  a1c.blur();
+  await flushAsyncTurns(4);
+  await shChart.send("연간 합계와 차트 추가");
+  shChart.userClick(reviewButton(shChart.document, "accept"));
+  await flushAsyncTurns(12);
+  const sheetLayout = shChart.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const activeSheet = Object.keys(sheetLayout.getAll())[0] || "Sheet1";
+  const charts = sheetLayout.chartsOf(activeSheet);
+  assert.equal(charts.length, 1);
+  assert.ok(charts[0].anchor.fromCol >= 6, `chart anchor should start past populated col F (>=6), got ${charts[0].anchor.fromCol}`);
 });
 
 test("HWP multi-paragraph planner builds typingQueue for multi-paragraph replacements and appends, typing sequentially and restoring before atomic commit", async () => {

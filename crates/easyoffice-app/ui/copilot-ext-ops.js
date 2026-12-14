@@ -686,23 +686,25 @@
       calendar: "일정",
     });
 
+    const formatBaseRecordPreview = (rec) => (rec && typeof rec === "object"
+      ? Object.entries(rec).filter(([, v]) => v !== undefined && v !== null && String(v).trim() !== "").map(([k, v]) => `${k}: ${String(v)}`).join(" · ")
+      : String(rec ?? ""));
+
     function baseEntries(op, entries, change) {
-      const kind = String(op.op || op.type || op.kind || "");
-      const loc = { module: "BASE", label: "현재 테이블" };
+      const kind = String(op.op || op.type || op.kind || ""), loc = { module: "BASE", label: "현재 테이블" };
       const fieldLabels = host.__EASYOFFICE_BASE_MODEL__?.FIELD_TYPE_LABELS || {};
       if (kind === "base.add_field") {
         const fType = String(op.fieldType || "text");
         entries.push(change("insert", `필드 추가: ${op.name || ""}`, "", fieldLabels[fType] || fType, loc, { op }));
       } else if (kind === "base.add_records") {
         const count = Array.isArray(op.records) ? op.records.length : 0;
-        const preview = (op.records || []).slice(0, 3).map((r) => JSON.stringify(r)).join("\n");
-        entries.push(change("insert", `레코드 ${count}건 추가`, "", preview, loc, { op }));
+        entries.push(change("insert", `레코드 ${count}건 추가`, "", (op.records || []).slice(0, 3).map(formatBaseRecordPreview).filter(Boolean).join("\n"), loc, { op }));
       } else if (kind === "base.update_records") {
         const count = Array.isArray(op.updates) ? op.updates.length : 0;
-        entries.push(change("replace", `레코드 ${count}건 수정`, "", JSON.stringify((op.updates || []).slice(0, 3)), loc, { op }));
+        const preview = (op.updates || []).slice(0, 3).map((u) => [Number.isInteger(u?.rowIndex) ? `${u.rowIndex + 1}행` : "", formatBaseRecordPreview(u?.values)].filter(Boolean).join(" · ")).filter(Boolean).join("\n");
+        entries.push(change("replace", `레코드 ${count}건 수정`, "", preview, loc, { op }));
       } else if (kind === "base.set_view") {
-        const viewLabel = op.view ? (BASE_VIEW_LABELS[op.view] || op.view) : "";
-        const detail = [viewLabel, op.sortField, op.filterField].filter(Boolean).join(" · ");
+        const detail = [op.view ? (BASE_VIEW_LABELS[op.view] || op.view) : "", op.groupField ?? op.groupBy, op.sortField, op.filterField].filter(Boolean).join(" · ");
         entries.push(change("format", detail ? `보기 설정 (${detail})` : "보기·정렬·필터 변경", "", "", loc, { op }));
       }
     }

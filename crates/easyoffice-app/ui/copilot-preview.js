@@ -12,7 +12,7 @@
   const ELEMENT_LABELS = Object.freeze({ textbox: "텍스트 상자", textBox: "텍스트 상자", shape: "도형", image: "그림", table: "표", chart: "차트" });
 
   function createCopilotPreview(deps) {
-    const { document, win = host, docBlocksOf, slideDeckState, sheetDataStore, getActiveSheetName, getSheetController, extOps } = deps;
+    const { document, win = host, docBlocksOf, slideDeckState, getActiveSlideIndex, sheetDataStore, getActiveSheetName, getSheetController, extOps } = deps;
     const { diffSegments } = host.__EASYOFFICE_COPILOT_DIFF__;
     const { clipCodePoints } = host.__EASYOFFICE_COPILOT_TEXT__;
     const docHtml = host.__EASYOFFICE_COPILOT_DOC_HTML__;
@@ -344,12 +344,12 @@
       return el;
     }
 
-    function renderStageCardOverlay(container, entries, handlers, extraClass = "") {
+    function renderStageCardOverlay(container, entries, handlers, extraClass = "", forceShowPerItem = null) {
       if (!container || entries.length === 0) return;
       const stack = makeNode("div", ("eo-copilot-stage-diff eo-copilot-transient " + extraClass).trim());
       stack.setAttribute("role", "region");
       stack.setAttribute("aria-label", "코파일럿 변경 미리보기");
-      const showPerItem = Boolean(handlers && entries.length >= 2);
+      const showPerItem = forceShowPerItem !== null ? Boolean(handlers && forceShowPerItem) : Boolean(handlers && entries.length >= 2);
       for (const entry of entries.slice(0, 6)) {
         const item = makeNode("div", "eo-copilot-stage-diff-item");
         const head = makeNode("div", "eo-copilot-stage-diff-head");
@@ -384,6 +384,7 @@
       const scrollTop = Number(container.scrollTop) || 0;
       const scrollLeft = Number(container.scrollLeft) || 0;
       const showPerItem = Boolean(handlers && pending.length >= 2);
+      let maxOverlayBottomInHost = -Infinity;
       for (const entry of pending) {
         if (entry.docIndex === undefined && !entry.docAppend) continue;
         const target = entry.docAppend ? blocks.at(-1) : blocks[entry.docIndex];
@@ -397,10 +398,13 @@
         box.className = "eo-copilot-diff-block eo-copilot-transient";
         box.dataset.entryId = String(entry.id || "");
         if (!showPerItem) box.setAttribute("aria-hidden", "true");
-        const top = entry.docAppend ? lastRect.top + lastRect.height + 8 : rect.top;
+        const baseTopInHost = (entry.docAppend ? lastRect.top + lastRect.height + 8 : rect.top) - hostRect.top + scrollTop;
+        const topInHost = entry.docAppend && Number.isFinite(maxOverlayBottomInHost)
+          ? Math.max(baseTopInHost, maxOverlayBottomInHost + 10)
+          : baseTopInHost;
         const height = entry.docAppend ? 0 : lastRect.top + lastRect.height - rect.top;
         box.style.setProperty("left", `${rect.left - hostRect.left + scrollLeft}px`);
-        box.style.setProperty("top", `${top - hostRect.top + scrollTop}px`);
+        box.style.setProperty("top", `${topInHost}px`);
         box.style.setProperty("width", `${rect.width}px`);
         box.style.setProperty("min-height", `${height}px`);
         if (style) {
@@ -417,6 +421,8 @@
         if (actions) box.appendChild(actions);
         for (const node of segmentNodes(entry.segments)) box.appendChild(node);
         attachOverlay(container, box);
+        const boxHeight = Math.max(height, Number(box.offsetHeight) || 0);
+        maxOverlayBottomInHost = Math.max(maxOverlayBottomInHost, topInHost + boxHeight);
         // 새 글이 더 길면 덧씌움이 뒤 문단을 가린다: 마지막 문단의 아래 여백을 규칙으로 늘려 자리를 만든다(문서 DOM은 건드리지 않는다).
         const extra = entry.docAppend ? 0 : box.offsetHeight - height;
         if (Number.isFinite(extra) && extra > 1) {
@@ -463,10 +469,11 @@
           const box = makeNode("div", "eo-copilot-cell-diff eo-copilot-transient");
           box.dataset.entryId = String(entry.id || "");
           box.dataset.cell = entry.sheetCoord;
+          box.title = entry.segments.map((s) => s.text).join("");
           box.style.setProperty("left", `${r.left - hostRect.left + scrollLeft}px`);
           box.style.setProperty("top", `${r.top - hostRect.top + scrollTop}px`);
-          box.style.setProperty("min-width", `${r.width}px`);
-          box.style.setProperty("min-height", `${r.height}px`);
+          box.style.setProperty("width", `${r.width}px`);
+          box.style.setProperty("height", `${r.height}px`);
           for (const node of segmentNodes(entry.segments)) box.appendChild(node);
           attachOverlay(wrap, box);
           continue;
@@ -483,13 +490,14 @@
           const right = Math.max(r1.left + r1.width, r2.left + r2.width);
           const bottom = Math.max(r1.top + r1.height, r2.top + r2.height);
           if (right > left && bottom > top) {
+            const rangeTopInHost = top - hostRect.top + scrollTop;
             const box = makeNode("div", "eo-copilot-range-diff eo-copilot-transient");
             box.dataset.entryId = String(entry.id || "");
             box.style.setProperty("left", `${left - hostRect.left + scrollLeft}px`);
-            box.style.setProperty("top", `${top - hostRect.top + scrollTop}px`);
+            box.style.setProperty("top", `${rangeTopInHost}px`);
             box.style.setProperty("width", `${right - left}px`);
             box.style.setProperty("height", `${bottom - top}px`);
-            const badge = makeNode("div", "eo-copilot-range-diff-badge");
+            const badge = makeNode("div", rangeTopInHost < 24 ? "eo-copilot-range-diff-badge eo-copilot-range-diff-badge--inside" : "eo-copilot-range-diff-badge");
             badge.appendChild(makeNode("span", undefined, entry.label));
             const actions = showPerItem ? makeItemActions(entry, handlers, { compact: true }) : null;
             if (actions) badge.appendChild(actions);
@@ -515,10 +523,12 @@
       const scrollTop = Number(stage.scrollTop) || 0;
       const scrollLeft = Number(stage.scrollLeft) || 0;
       const showPerItem = Boolean(handlers && pending.length >= 2);
+      const activeSlideIdx = typeof getActiveSlideIndex === "function" ? getActiveSlideIndex() : 0;
       const stageEntries = [];
 
       for (const entry of pending) {
-        const zoneId = entry.slideField === "title" ? "slide-title-zone" : entry.slideField === "body" ? "slide-lower-zone" : null;
+        const onActiveSlide = entry.location?.slideIndex === undefined || entry.location.slideIndex === activeSlideIdx;
+        const zoneId = onActiveSlide ? (entry.slideField === "title" ? "slide-title-zone" : entry.slideField === "body" ? "slide-lower-zone" : null) : null;
         const zone = zoneId ? document.getElementById(zoneId) : null;
         const r = zone ? toPlain(zone.getBoundingClientRect()) : null;
         if (zone && r && r.width > 0 && r.height > 0 && entry.segments.length > 0) {
@@ -536,7 +546,7 @@
           stageEntries.push(entry);
         }
       }
-      if (stageEntries.length > 0) renderStageCardOverlay(stage, stageEntries, handlers);
+      if (stageEntries.length > 0) renderStageCardOverlay(stage, stageEntries, handlers, "eo-copilot-slide-stage-diff", showPerItem);
     }
 
     function showHwpOverlays(changes, handlers = null) {
@@ -554,11 +564,11 @@
 
     function showBaseOverlays(changes, handlers = null) {
       clear();
-      const pane = document.getElementById("pane-base");
-      if (!pane) return;
+      const hostEl = document.getElementById("base-viewport") || document.getElementById("pane-base");
+      if (!hostEl) return;
       const pending = pendingOnly(changes);
       if (pending.length === 0) return;
-      renderStageCardOverlay(pane, pending, handlers, "eo-copilot-base-diff");
+      renderStageCardOverlay(hostEl, pending, handlers, "eo-copilot-base-diff");
     }
 
     function showBoardOverlays(changes, handlers = null) {
@@ -580,6 +590,16 @@
       clear();
     }
 
+    function setBusy(busy) {
+      const disabled = Boolean(busy);
+      for (const box of overlays) {
+        if (typeof box.querySelectorAll !== "function") continue;
+        for (const btn of box.querySelectorAll("button[data-copilot-item-action]")) {
+          btn.disabled = disabled;
+        }
+      }
+    }
+
     function clear() {
       for (const box of overlays) box.remove();
       overlays = [];
@@ -590,7 +610,7 @@
       }
     }
 
-    return { buildChanges, fingerprint, renderList, showDocOverlays, showOverlays, clear, blockText, MAX_ENTRIES };
+    return { buildChanges, fingerprint, renderList, showDocOverlays, showOverlays, setBusy, clear, blockText, MAX_ENTRIES };
   }
 
   host.__EASYOFFICE_CREATE_COPILOT_PREVIEW__ = createCopilotPreview;

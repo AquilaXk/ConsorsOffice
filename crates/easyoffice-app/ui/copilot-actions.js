@@ -86,14 +86,7 @@
     // 접근성: 움직임 줄이기를 켠 사용자에게는 포인터·타이핑 연출 없이 바로 적용한다.
     const isReducedMotion = () => host.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches === true;
     const preview = host.__EASYOFFICE_CREATE_COPILOT_PREVIEW__({
-      document,
-      win: host,
-      docBlocksOf,
-      slideDeckState,
-      sheetDataStore,
-      getActiveSheetName,
-      getSheetController,
-      extOps,
+      document, win: host, docBlocksOf, slideDeckState, getActiveSlideIndex, sheetDataStore, getActiveSheetName, getSheetController, extOps,
     });
     const cursorApi = host.__EASYOFFICE_COPILOT_CURSOR__;
     const performer = host.__EASYOFFICE_CREATE_COPILOT_PERFORMER__({
@@ -477,6 +470,21 @@
         existingCharts: existing,
         spec: op,
       });
+      const map = sheetDataStore[sheetName] || {}, anchor = created?.anchor;
+      if (anchor && Number.isInteger(anchor.fromCol) && Number.isInteger(anchor.fromRow)) {
+        const topR = Math.max(1, anchor.fromRow + 1), botR = Math.max(topR, (anchor.toRow || anchor.fromRow) + 1);
+        let maxCol = 0;
+        for (const coord of Object.keys(map)) {
+          const rec = map[coord], p = rec && (rec.formula || String(rec.value ?? "") !== "") ? parseRef(coord) : null;
+          if (p && p.row >= topR && p.row <= botR && p.col > maxCol) maxCol = p.col;
+        }
+        if (maxCol > anchor.fromCol && maxCol <= 12) {
+          const shift = maxCol - anchor.fromCol, colPx = layoutApi.defaultColPxOf?.(sheetName) ?? 72;
+          anchor.fromCol = maxCol;
+          if (Number.isInteger(anchor.toCol)) anchor.toCol = Math.min(16383, anchor.toCol + shift);
+          if (Number.isFinite(anchor.left)) anchor.left += shift * colPx;
+        }
+      }
       layoutApi.setCharts(sheetName, [...existing, created]);
       const label = created.title || created.dataRange;
       locations.push({ module: "SHEET", label, sheet: sheetName, range: created.dataRange });
@@ -976,7 +984,7 @@
       // 제안 때 활성 슬라이드를 연산에 고정한다(수락 전에 다른 슬라이드로 옮겨도 제안한 슬라이드에 적용한다).
       normalizeOperations, editProbe, insertBelowOperations, isPerforming: () => activeRun !== null,
       buildChanges: preview.buildChanges, fingerprint: preview.fingerprint, renderChangeList: preview.renderList,
-      showDocPreview: preview.showDocOverlays, showPreview: preview.showOverlays, clearPreview: preview.clear,
+      showDocPreview: preview.showDocOverlays, showPreview: preview.showOverlays, setPreviewBusy: preview.setBusy, clearPreview: preview.clear,
       canUndoTurn, hasUndoEntry, undoLastTurn, locateTarget,
       clearUndo: () => { lastUndoEntry = null; },
     };

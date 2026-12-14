@@ -1802,15 +1802,9 @@ del.eo-copilot-del + ins.eo-copilot-ins {
   pointer-events: auto;
 }
 .eo-copilot-diff-block > .eo-copilot-overlay-actions {
-  position: absolute;
-  top: -22px;
-  right: 0;
-  z-index: 4;
-  padding: 1px var(--copilot-u-1);
-  background: var(--ui-surface);
-  border: 1px solid var(--ui-border);
-  border-radius: var(--radius-sm);
-  box-shadow: var(--copilot-menu-shadow);
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: var(--copilot-u-1);
 }
 .eo-copilot-item-btn {
   height: var(--copilot-u-5);
@@ -1881,7 +1875,7 @@ del.eo-copilot-del + ins.eo-copilot-ins {
   z-index: 3;
   box-sizing: border-box;
   border: 1px dashed var(--accent-strong);
-  background: var(--ui-accent-bg-light);
+  background: var(--ui-focus-soft);
   border-radius: var(--radius-sm);
   pointer-events: none;
 }
@@ -1903,6 +1897,10 @@ del.eo-copilot-del + ins.eo-copilot-ins {
   border-radius: var(--radius-sm);
   white-space: nowrap;
   pointer-events: auto;
+}
+.eo-copilot-range-diff-badge--inside {
+  top: 2px;
+  left: 2px;
 }
 .eo-copilot-slide-diff {
   background: var(--ui-surface);
@@ -1929,12 +1927,18 @@ del.eo-copilot-del + ins.eo-copilot-ins {
   pointer-events: auto;
 }
 .eo-copilot-hwp-diff {
-  top: 100px;
+  top: calc(var(--hwp-copilot-top, 148px) + var(--copilot-u-3));
   left: var(--copilot-u-3);
   right: auto;
 }
+.eo-copilot-slide-stage-diff {
+  top: auto;
+  bottom: var(--copilot-u-3);
+  right: var(--copilot-u-3);
+}
 #pane-hwp,
 #pane-base,
+#base-viewport,
 #pane-sheet .sheet-grid-wrap,
 #pane-slide .slide-stage,
 #board-viewport {

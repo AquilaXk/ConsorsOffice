@@ -324,7 +324,9 @@ const keyEvent = (target, key, extra = {}) => ({
   preventDefault() { this.calls.push("prevent"); },
   ...extra,
 });
-const toolDialogs = (h) => h.document.querySelectorAll("dialog.tool-dialog").filter((d) => !d.classList.contains("find-dialog"));
+const toolDialogs = (h) => h.document.querySelectorAll("dialog.tool-dialog").filter(
+  (d) => !d.classList.contains("find-dialog") && !h.host.__EASYOFFICE_DOCKED_PANELS__?.has?.(d.id),
+);
 
 test("every tool dialog opens with the focus on its primary button or itself, never on the close button", async () => {
   const h = await createWorkspaceHarness();

@@ -570,6 +570,7 @@ test("failed ribbon async prep (autosum, smart stats, security audit) preserves 
   assert.match(secStatus.textContent, /^\[요청 거부\].*SecurityViolation/);
 
   mock.failSecurityAudit = false;
+  document.getElementById("security-dialog")?.close?.();
 
   sandbox.dispatchWindowKeydown({ key: "y", ctrlKey: true });
   await flushAsyncTurns(10);
@@ -639,6 +640,7 @@ test("workspace snapshot SSOT restores doc layout styles, slide title styles, an
 
   assert.equal(docEditor.style.columnCount, "2");
   assertTurnedNarrowPage(document, docEditor);
+  document.getElementById("doc-page-setup-dialog")?.close?.();
 
   for (let i = 0; i < 4; i += 1) {
     sandbox.dispatchWindowKeydown({ key: "z", ctrlKey: true });

@@ -100,7 +100,7 @@
         const built = buildDocBlockElement(document, item);
         const text = blockText(item);
         if (!built || built.tagName !== "P" || built.children.length > 0) return;
-        const typed = { act: "type", label: `새 문단 입력`, text, expect: () => blocks().at(-1)?.outerHTML === built.outerHTML };
+        const typed = { act: "type", label: `새 문단 입력`, find: () => blocks().at(-1), text, expect: () => blocks().at(-1)?.outerHTML === built.outerHTML };
         if (offset === 0 && lone) {
           steps.push({ act: "select", label: "빈 문단 선택", find: () => blocks().at(-1), from: 0, to: 0 }, typed);
         } else {

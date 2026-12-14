@@ -35,6 +35,7 @@ fn requests_without_host_header_are_forbidden() {
         content_length: 0,
         ipc_marker: false,
         wants_close: false,
+        wants_sse: false,
     };
     let get_msg = forbidden_header_message(&headers, "GET", "/", 8787);
     assert!(
@@ -48,6 +49,7 @@ fn requests_without_host_header_are_forbidden() {
         content_length: 0,
         ipc_marker: true,
         wants_close: false,
+        wants_sse: false,
     };
     let post_msg = forbidden_header_message(&post_headers, "POST", "/api/ipc", 8787);
     assert!(
@@ -200,4 +202,90 @@ fn connection_close_and_pipelined_or_post_requests_never_keep_alive() {
 
     stop.store(true, Ordering::Release);
     handle.join().unwrap();
+}
+
+#[test]
+fn copilot_sse_ipc_streams_piece_and_result_events_and_errors_cleanly() {
+    let upstream = TcpListener::bind("127.0.0.1:0").unwrap();
+    let upstream_port = upstream.local_addr().unwrap().port();
+    let upstream_handle = std::thread::spawn(move || {
+        // 1st request: valid OpenAI SSE stream emitting incremental JSON reply chunks.
+        if let Ok((mut conn, _)) = upstream.accept() {
+            let mut req_buf = [0u8; 4096];
+            let _ = conn.read(&mut req_buf);
+            let sse_body = concat!(
+                "data: {\"choices\":[{\"delta\":{\"content\":\"{\\\"reply\\\":\\\"안녕하세요 \"}}]}\n\n",
+                "data: {\"choices\":[{\"delta\":{\"content\":\"코파일럿입니다\\\",\\\"operations\\\":[]}\"}}]}\n\n",
+                "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n",
+                "data: [DONE]\n\n"
+            );
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{sse_body}",
+                sse_body.len()
+            );
+            let _ = conn.write_all(resp.as_bytes());
+        }
+        // 2nd request: upstream error -> SSE must emit `event: error`.
+        if let Ok((mut conn, _)) = upstream.accept() {
+            let mut req_buf = [0u8; 4096];
+            let _ = conn.read(&mut req_buf);
+            let err_body = r#"{"error":{"message":"upstream failed"}}"#;
+            let resp = format!(
+                "HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{err_body}",
+                err_body.len()
+            );
+            let _ = conn.write_all(resp.as_bytes());
+        }
+    });
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let stop = Arc::new(AtomicBool::new(false));
+    let server_stop = Arc::clone(&stop);
+    let handle = std::thread::spawn(move || serve_http_on_listener(listener, server_stop));
+
+    let send_ipc = |accept: &str, request_id: &str| {
+        let payload = format!(
+            "{{\"action\":\"copilot_run\",\"requestId\":\"{request_id}\",\"stream\":true,\"mode\":\"ask\",\"module\":\"DOC\",\"prompt\":\"요약\",\"history\":[],\"context\":{{\"module\":\"DOC\",\"paragraphs\":[]}},\"provider\":{{\"kind\":\"lm_studio\",\"baseUrl\":\"http://127.0.0.1:{upstream_port}/v1\",\"model\":\"test-model\"}}}}"
+        );
+        let body = format!(
+            "{{\"command\":\"run_smart_assistant\",\"payload\":\"{}\"}}",
+            EasyOfficeIpcRouter::escape_json_str(&payload)
+        );
+        let req = format!(
+            "POST /api/ipc HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{port}\r\nX-EasyOffice-Ipc: 1\r\nAccept: {accept}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        s.write_all(req.as_bytes()).unwrap();
+        let mut resp = String::new();
+        s.read_to_string(&mut resp).unwrap();
+        resp
+    };
+
+    let sse_resp = send_ipc("text/event-stream, application/json", "sse-ok-1");
+    assert!(sse_resp.starts_with("HTTP/1.1 200 OK\r\n"), "{sse_resp}");
+    assert!(
+        sse_resp.contains("Content-Type: text/event-stream; charset=utf-8\r\n"),
+        "{sse_resp}"
+    );
+    assert!(sse_resp.contains("event: piece\n"), "{sse_resp}");
+    assert!(
+        sse_resp.contains("\"requestId\":\"sse-ok-1\""),
+        "{sse_resp}"
+    );
+    assert!(sse_resp.contains("event: result\n"), "{sse_resp}");
+    assert!(sse_resp.contains("안녕하세요 코파일럿입니다"), "{sse_resp}");
+
+    let err_resp = send_ipc("text/event-stream", "sse-err-1");
+    assert!(
+        err_resp.contains("Content-Type: text/event-stream; charset=utf-8\r\n"),
+        "{err_resp}"
+    );
+    assert!(err_resp.contains("event: error\n"), "{err_resp}");
+
+    stop.store(true, Ordering::Release);
+    handle.join().unwrap();
+    upstream_handle.join().unwrap();
 }

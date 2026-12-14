@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyCopilotEdits, parseApplyCopilotEditsParams } from "../apps/hwp-studio/src/embed/copilot-bridge.ts";
+import {
+  applyCopilotEdits,
+  COPILOT_MAX_PARAGRAPH_CHARS,
+  parseApplyCopilotEditsParams,
+  parsePreviewCopilotTextParams,
+  previewCopilotText,
+} from "../apps/hwp-studio/src/embed/copilot-bridge.ts";
 
 // The Copilot's 아래에 삽입 and 문서 끝에 추가 on paragraphs that hold an inline control (a table, a picture). The fake editor counts
 // offsets the way the real one does: `getParagraphLength` is the text length, while `splitParagraph` takes a cursor offset that
@@ -82,4 +88,34 @@ test("a paragraph without controls splits at its text length as before", () => {
   const { wasm, input, view } = controlWasm([{ text: "첫째" }, { text: "둘째" }]);
   applyCopilotEdits(wasm, input, edit([{ kind: "insert_after", index: 0, texts: ["사이 글"] }]));
   assert.deepEqual(view(), ["첫째", "사이 글", "둘째"]);
+});
+
+test("previewCopilotText updates text without undo snapshot, moves cursor, and rejects invalid bounds", () => {
+  const { wasm, input, view } = controlWasm([{ text: "원본 문장입니다" }]);
+  let undoSnapshots = 0;
+  const moved = [];
+  const wrappedInput = {
+    ...input,
+    executeOperation: (desc) => { undoSnapshots += 1; return input.executeOperation(desc); },
+    moveCursorTo: (pos) => { moved.push(pos); return true; },
+  };
+  const params = parsePreviewCopilotTextParams({
+    index: 0,
+    charOffset: 0,
+    deleteCount: 2,
+    text: "개정",
+    expectedDocumentGeneration: 1,
+    render: true,
+  });
+  const res = previewCopilotText(wasm, wrappedInput, params);
+  assert.deepEqual(res, { ok: true, appliedLength: 2, cursorOffset: 2 });
+  assert.equal(undoSnapshots, 0, "preview must not create an undo snapshot");
+  assert.deepEqual(view(), ["개정 문장입니다"]);
+  assert.deepEqual(moved, [{ sectionIndex: 0, paragraphIndex: 0, charOffset: 2 }]);
+
+  // Fail-closed validation checks.
+  assert.throws(() => parsePreviewCopilotTextParams({ index: 0, charOffset: 0, deleteCount: 0, text: "a", extra: 1 }), /unknown field/);
+  assert.throws(() => parsePreviewCopilotTextParams({ index: 0, charOffset: 0, deleteCount: 0, text: "a".repeat(COPILOT_MAX_PARAGRAPH_CHARS + 1) }));
+  assert.throws(() => previewCopilotText(wasm, wrappedInput, parsePreviewCopilotTextParams({ index: 0, charOffset: 99, deleteCount: 0, text: "x" })));
+  assert.throws(() => previewCopilotText(wasm, wrappedInput, parsePreviewCopilotTextParams({ index: 0, charOffset: 0, deleteCount: 0, text: "x", expectedDocumentGeneration: 99 })));
 });

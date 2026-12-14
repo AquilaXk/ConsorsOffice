@@ -400,22 +400,33 @@
     // 문단이 읽어 둔 범위 밖이거나 편집기가 조회를 모르면 `null`이고, 연출은 편집기 가운데를 가리킨다.
     // rhwp의 문단 선택 띠와 겹치는 우측 320px 이중 파란 띠를 피하기 위해 캐럿 폭 자체만 돌려준다.
     const getHwpFrame = () => getEmbedHwpHost()?.getFrame?.() ?? null;
-
-    async function hwpParagraphRect(index) {
-      const hwp = getEmbedHwpHost();
-      const frame = getHwpFrame();
-      if (!hwp || !frame) return null;
-      const snap = cachedHwpSnapshot;
-      const entry = snap?.byIndex?.get(index === "end" ? (snap.totalParagraphs || 0) - 1 : index);
-      if (!entry) return null;
-      // A refused jump leaves the caret where it was: that is not this paragraph's place.
-      if ((await focusHwpParagraph(hwp, entry))?.focused !== true) return null;
-      const caret = await hwp.call("getCaretRect", {});
+    const hwpEntryAt = (index) => cachedHwpSnapshot?.byIndex?.get(index === "end" ? (cachedHwpSnapshot.totalParagraphs || 0) - 1 : index) || null;
+    const frameCaretRect = (frame, caret) => {
       if (!caret?.visible) return null;
       const origin = frame.getBoundingClientRect();
       const left = origin.left + caret.left;
       const width = Math.max(2, Math.min(Math.round(Number(caret.width) || 2), Math.max(2, origin.right - left - 2)));
       return { left, top: origin.top + caret.top, width, height: caret.height };
+    };
+
+    async function hwpParagraphRect(index) {
+      const hwp = getEmbedHwpHost(), frame = getHwpFrame(), entry = hwpEntryAt(index);
+      if (!hwp || !frame || !entry) return null;
+      // A refused jump leaves the caret where it was: that is not this paragraph's place.
+      if ((await focusHwpParagraph(hwp, entry))?.focused !== true) return null;
+      return frameCaretRect(frame, await hwp.call("getCaretRect", {}));
+    }
+
+    const hwpParagraphInfo = (index) => {
+      const entry = hwpEntryAt(index);
+      return entry ? { index: entry.index, text: String(entry.text ?? ""), generation: cachedHwpSnapshot.documentGeneration } : null;
+    };
+
+    async function previewHwpText(params) {
+      const hwp = getEmbedHwpHost(), frame = getHwpFrame();
+      if (!hwp || !frame) return null;
+      const res = await hwp.call("previewCopilotText", params);
+      return res?.ok ? { appliedLength: res.appliedLength, cursorOffset: res.cursorOffset, caret: frameCaretRect(frame, res.caret) } : null;
     }
 
     async function readDocBlocksTool(mod, args, docBlocksOf) {
@@ -973,6 +984,8 @@
       boardFingerprint,
       getHwpFrame,
       hwpParagraphRect,
+      hwpParagraphInfo,
+      previewHwpText,
       boardExistingFrames,
       boardNewFrames,
     };

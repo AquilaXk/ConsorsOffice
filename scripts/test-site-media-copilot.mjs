@@ -604,3 +604,47 @@ test("HWP copilot scene scrolls #scroll-container with explicit timeout and veri
   assert.doesNotMatch(block, /locator\("body"\)\.innerText/, "must not rely on canvas-blind body.innerText check");
   assert.match(block, /readParagraphRange/, "must verify updated HWP document text via readParagraphRange");
 });
+
+test("startGeminiLoopbackBridge streams SSE incrementally when Accept: text/event-stream and scrubs split secrets", async () => {
+  const SECRET = "AIzaSy-SSE-SECRET-KEY-98765";
+  const enc = new TextEncoder();
+  let seenBody = null;
+  let seenAccept = "";
+  const bridge = await startGeminiLoopbackBridge({
+    apiKey: SECRET,
+    model: "gemini-2.5-flash",
+    fetchImpl: async (_url, init) => {
+      seenBody = JSON.parse(init.body);
+      seenAccept = init.headers.Accept || "";
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(enc.encode(`data: {"choices":[{"delta":{"content":"안녕 ${SECRET.slice(0, 12)}`));
+          controller.enqueue(enc.encode(`${SECRET.slice(12)} 세상"}}]}\n\n`));
+          controller.enqueue(enc.encode("data: [DONE]\n\n"));
+          controller.close();
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: { "content-type": "text/event-stream; charset=utf-8" },
+      });
+    },
+  });
+  try {
+    const res = await fetch(`${bridge.baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+      body: JSON.stringify({ stream: true, messages: [{ role: "user", content: "인사" }] }),
+    });
+    assert.equal(res.status, 200);
+    assert.equal(seenBody.stream, true);
+    assert.equal(seenAccept, "text/event-stream");
+    assert.match(res.headers.get("content-type") || "", /text\/event-stream/);
+    const text = await res.text();
+    assert.ok(text.includes("data: [DONE]"));
+    assert.ok(!text.includes(SECRET), "secret split across SSE chunks must be scrubbed");
+    assert.ok(text.includes("[REDACTED]"));
+  } finally {
+    await bridge.stop();
+  }
+});

@@ -458,6 +458,59 @@ async function readBoundedResponseBody(response, maxBytes, signal) {
   }
 }
 
+async function pipeBoundedSseStream({ upstream, res, secret, maxBytes, signal }) {
+  const reader = upstream.body.getReader();
+  const decoder = new TextDecoder("utf-8");
+  const keepTail = Math.max(0, secret.length - 1);
+  let total = 0;
+  let carry = "";
+  const onAbort = () => {
+    void reader.cancel(signal.reason || new Error("upstream response timed out")).catch(() => {});
+  };
+  signal?.addEventListener("abort", onAbort, { once: true });
+  try {
+    res.writeHead(upstream.status, {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-store",
+      Connection: "close",
+    });
+    while (true) {
+      if (signal?.aborted) {
+        res.destroy(new Error("upstream response timed out"));
+        return;
+      }
+      const { done, value } = await reader.read();
+      if (signal?.aborted) {
+        res.destroy(new Error("upstream response timed out"));
+        return;
+      }
+      if (done) break;
+      const chunk = Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+      total += chunk.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel("response byte limit exceeded").catch(() => {});
+        res.destroy(new Error("upstream model response exceeded byte limit"));
+        return;
+      }
+      const combined = carry + decoder.decode(chunk, { stream: true });
+      const scrubbed = scrubSecret(combined, secret);
+      if (keepTail > 0 && scrubbed.length > keepTail) {
+        const emitLen = scrubbed.length - keepTail;
+        res.write(scrubbed.slice(0, emitLen));
+        carry = scrubbed.slice(emitLen);
+      } else {
+        carry = scrubbed;
+      }
+    }
+    const tail = scrubSecret(carry + decoder.decode(), secret);
+    if (tail) res.write(tail);
+    res.end();
+  } finally {
+    signal?.removeEventListener("abort", onAbort);
+    reader.releaseLock();
+  }
+}
+
 function sendJson(res, status, payload) {
   const body = JSON.stringify(payload);
   res.writeHead(status, {
@@ -514,10 +567,12 @@ export async function startGeminiLoopbackBridge({
           return;
         }
         const autoResponseFormat = !parsed.response_format && !parsed.tools ? responseFormatForChatRequest(parsed) : null;
+        const acceptHeader = String(req.headers?.accept || "").toLowerCase();
+        const wantsStream = parsed.stream === true && acceptHeader.includes("text/event-stream");
         const forwarded = {
           ...parsed,
           model: cleanModel,
-          stream: false,
+          stream: wantsStream,
           ...(resolvedEffort && !parsed.reasoning_effort ? { reasoning_effort: resolvedEffort } : {}),
           ...(autoResponseFormat ? { response_format: autoResponseFormat } : {}),
         };
@@ -527,18 +582,42 @@ export async function startGeminiLoopbackBridge({
         for (let attempt = 0; attempt <= MAX_429_RETRIES; attempt += 1) {
           const controller = new AbortController();
           const timer = setTimeout(() => controller.abort(new Error("upstream request timed out")), timeoutMs);
+          const onClientClose = () => {
+            if (!res.writableEnded) controller.abort(new Error("client disconnected"));
+          };
+          res.once("close", onClientClose);
           try {
             upstream = await fetchImpl(upstreamChatUrl, {
               method: "POST",
               headers: {
                 "Content-Type": "application/json",
+                ...(wantsStream ? { Accept: "text/event-stream" } : {}),
                 Authorization: `Bearer ${cleanKey}`,
               },
               body: JSON.stringify(forwarded),
               signal: controller.signal,
             });
-            replyBuf = await readBoundedResponseBody(upstream, MAX_BRIDGE_RESPONSE_BYTES, controller.signal);
+            if (upstream.status === 429 && attempt < MAX_429_RETRIES) {
+              await upstream.body?.cancel?.().catch(() => {});
+            } else if (
+              wantsStream &&
+              upstream.ok &&
+              String(upstream.headers?.get?.("content-type") || "").toLowerCase().includes("text/event-stream") &&
+              upstream.body?.getReader
+            ) {
+              await pipeBoundedSseStream({
+                upstream,
+                res,
+                secret: cleanKey,
+                maxBytes: MAX_BRIDGE_RESPONSE_BYTES,
+                signal: controller.signal,
+              });
+              return;
+            } else {
+              replyBuf = await readBoundedResponseBody(upstream, MAX_BRIDGE_RESPONSE_BYTES, controller.signal);
+            }
           } finally {
+            res.off("close", onClientClose);
             clearTimeout(timer);
           }
           if (upstream.status !== 429 || attempt === MAX_429_RETRIES) break;

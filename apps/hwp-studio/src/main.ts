@@ -74,6 +74,7 @@ import { renderPrintBatch } from './embed/print-batch.ts';
 import {
   applyCopilotEdits,
   createCopilotToggleRelay,
+  previewCopilotText,
   readCaretRect,
   readParagraphRange,
   type CopilotInputBridge,
@@ -635,6 +636,7 @@ function setupEventListeners(): void {
   });
 
   eventBus.on('document-changed', (reason) => {
+    if (reason === 'copilot-preview') return;
     documentState.markDirty(typeof reason === 'string' ? reason : 'document-changed');
   });
 
@@ -743,7 +745,9 @@ installEmbedRuntime({
       // 보안 ▸ 문서 암호 설정: the host drops its plain autosave copy at once (only the fact, never the password).
       eventBus.on('document-password-set', () => listener({ schemaVersion: 1, reason: 'password_set' })),
       eventBus.on('document-mutated', () => listener({ schemaVersion: 1, reason: 'edited' })),
-      eventBus.on('document-changed', () => listener({ schemaVersion: 1, reason: 'edited' })),
+      eventBus.on('document-changed', (reason) => {
+        if (reason !== 'copilot-preview') listener({ schemaVersion: 1, reason: 'edited' });
+      }),
     ];
     return () => offs.forEach((off) => off());
   },
@@ -822,6 +826,15 @@ installEmbedRuntime({
         sbMessage().textContent = t('ui.sbMessage.filePages', { p1: wasm.fileName, p2: wasm.pageCount });
       }
       return result;
+    },
+    async previewCopilotText(params) {
+      await initPromise;
+      const result = previewCopilotText(wasm, inputHandler as unknown as CopilotInputBridge | null, params);
+      if (params.render !== false) {
+        eventBus.emit('document-changed', 'copilot-preview');
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+      }
+      return { ...result, caret: readCaretRect(document) };
     },
     // EasyOffice extension (caret-rect-v1): where the caret is, read only (the Copilot pointer of the shell goes there).
     async getCaretRect() {

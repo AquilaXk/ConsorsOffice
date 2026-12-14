@@ -8,6 +8,8 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::convert_hwp::ShellWriters;
+use crate::copilot::{CopilotEventSink, CopilotStreamClient};
 use crate::hwp_bundle;
 use crate::webui_assets;
 use crate::EasyOfficeIpcRouter;
@@ -25,6 +27,7 @@ const MAX_KEEP_ALIVE_REQUESTS: usize = 128;
 const KEEP_ALIVE_IDLE_TIMEOUT: Duration = Duration::from_millis(1100);
 const HEADER_READ_STACK_BYTES: usize = 4096;
 const SMALL_RESPONSE_COALESCE_BYTES: usize = 64 * 1024;
+const SSE_WRITE_TIMEOUT: Duration = Duration::from_secs(15);
 
 pub type IpcDispatchFn =
     dyn Fn(&str, &str) -> Result<String, EasyOfficeError> + Send + Sync + 'static;
@@ -394,6 +397,8 @@ struct RequestHeaders {
     ipc_marker: bool,
     /// Client requested `Connection: close`.
     wants_close: bool,
+    /// Client accepts `text/event-stream` SSE responses.
+    wants_sse: bool,
 }
 
 /// Why the header block was refused.
@@ -455,6 +460,14 @@ fn parse_request_headers<'a>(
                 .any(|tok| tok.trim().eq_ignore_ascii_case("close"))
         {
             headers.wants_close = true;
+        } else if key.eq_ignore_ascii_case("accept")
+            && value.split(',').any(|part| {
+                part.split(';')
+                    .next()
+                    .is_some_and(|media| media.trim().eq_ignore_ascii_case("text/event-stream"))
+            })
+        {
+            headers.wants_sse = true;
         }
     }
     Ok(headers)
@@ -492,10 +505,95 @@ fn is_ipc_path(path: &str) -> bool {
     path.split('?').next() == Some("/api/ipc")
 }
 
+fn is_streaming_copilot_request(cmd: &str, payload: &str) -> bool {
+    if cmd != "run_smart_assistant" {
+        return false;
+    }
+    let Ok(root) = StrictJsonValue::parse(payload) else {
+        return false;
+    };
+    let Some(entries) = root.as_object() else {
+        return false;
+    };
+    StrictJsonValue::get_str(entries, "action") == Some("copilot_run")
+        && StrictJsonValue::get_field(entries, "stream").and_then(StrictJsonValue::as_bool)
+            == Some(true)
+        && StrictJsonValue::get_str(entries, "requestId").is_some_and(|id| !id.is_empty())
+}
+
+fn write_sse_frame(stream: &mut TcpStream, event: &str, data: &str) -> bool {
+    let mut frame = String::with_capacity(event.len() + data.len() + 24);
+    frame.push_str("event: ");
+    frame.push_str(event);
+    frame.push('\n');
+    for line in data.split('\n') {
+        frame.push_str("data: ");
+        frame.push_str(line.strip_suffix('\r').unwrap_or(line));
+        frame.push('\n');
+    }
+    frame.push('\n');
+    stream.write_all(frame.as_bytes()).is_ok() && stream.flush().is_ok()
+}
+
+fn dispatch_copilot_sse_request(stream: &mut TcpStream, cmd: &str, payload: &str) {
+    let _ = stream.set_write_timeout(Some(SSE_WRITE_TIMEOUT));
+    let head = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\nContent-Security-Policy: {MAIN_CSP}\r\nX-Frame-Options: DENY\r\nX-Content-Type-Options: nosniff\r\nCache-Control: no-store\r\nX-Accel-Buffering: no\r\nConnection: close\r\n\r\n"
+    );
+    if stream.write_all(head.as_bytes()).is_err() || stream.flush().is_err() {
+        let _ = stream.shutdown(std::net::Shutdown::Write);
+        return;
+    }
+    let shared_stream = std::cell::RefCell::new(stream);
+    let write_failed = std::cell::Cell::new(false);
+    let event_sink: &CopilotEventSink<'_> = &|ev| {
+        if write_failed.get() {
+            return;
+        }
+        let req_id = EasyOfficeIpcRouter::escape_json_str(ev.request_id);
+        let text = EasyOfficeIpcRouter::escape_json_str(ev.text);
+        let json = format!(
+            "{{\"requestId\":\"{req_id}\",\"seq\":{},\"text\":\"{text}\"}}",
+            ev.seq
+        );
+        if !write_sse_frame(*shared_stream.borrow_mut(), "piece", &json) {
+            write_failed.set(true);
+        }
+    };
+    let llm_stream: &CopilotStreamClient<'_> =
+        &|req, sink| crate::copilot::llm_client::send_local_http_streaming(req, Some(sink));
+    let writers = ShellWriters {
+        llm_stream: Some(llm_stream),
+        copilot_events: Some(event_sink),
+        ..ShellWriters::default()
+    };
+    let result =
+        EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(cmd, payload, "", writers);
+    if !write_failed.get() {
+        let mut s = shared_stream.borrow_mut();
+        match result {
+            Ok(json) => {
+                let _ = write_sse_frame(*s, "result", &json);
+            }
+            Err(err) => {
+                let escaped = EasyOfficeIpcRouter::escape_json_str(&err.to_string());
+                let body = format!(
+                    "{{\"status\":\"error\",\"error\":\"{escaped}\",\"message\":\"{escaped}\"}}"
+                );
+                let _ = write_sse_frame(*s, "error", &body);
+            }
+        }
+    }
+    let _ = shared_stream
+        .borrow_mut()
+        .shutdown(std::net::Shutdown::Write);
+}
+
 fn handle_http_connection(
     stream: &mut TcpStream,
     port: u16,
     ipc_handler: &IpcDispatchFn,
+    allow_copilot_sse: bool,
     stop: &AtomicBool,
 ) {
     let deadline = Instant::now() + MAX_CONNECTION_DURATION;
@@ -623,14 +721,22 @@ fn handle_http_connection(
                 ("200 OK", ct, Cow::Borrowed(body))
             }
             ("POST", "/api/ipc") => {
-                let dispatched = std::str::from_utf8(body_slice)
+                let parsed = std::str::from_utf8(body_slice)
                     .map_err(|_| {
                         EasyOfficeError::InvalidArgument(
                             "HTTP 본문이 유효한 UTF-8 문자열이 아닙니다.".to_string(),
                         )
                     })
-                    .and_then(parse_ipc_http_body)
-                    .and_then(|(cmd, payload)| ipc_handler(&cmd, &payload));
+                    .and_then(parse_ipc_http_body);
+                if allow_copilot_sse && headers.wants_sse {
+                    if let Ok((ref cmd, ref payload)) = parsed {
+                        if is_streaming_copilot_request(cmd, payload) {
+                            dispatch_copilot_sse_request(stream, cmd, payload);
+                            return;
+                        }
+                    }
+                }
+                let dispatched = parsed.and_then(|(cmd, payload)| ipc_handler(&cmd, &payload));
                 match dispatched {
                     Ok(json) => (
                         "200 OK",
@@ -686,13 +792,27 @@ fn handle_http_connection(
 }
 
 pub fn serve_http_on_listener(listener: TcpListener, stop: Arc<AtomicBool>) {
-    serve_http_on_listener_with_handler(listener, stop, Arc::new(EasyOfficeIpcRouter::dispatch));
+    serve_http_on_listener_inner(
+        listener,
+        stop,
+        Arc::new(EasyOfficeIpcRouter::dispatch),
+        true,
+    );
 }
 
 pub fn serve_http_on_listener_with_handler(
     listener: TcpListener,
     stop: Arc<AtomicBool>,
     ipc_handler: Arc<IpcDispatchFn>,
+) {
+    serve_http_on_listener_inner(listener, stop, ipc_handler, false);
+}
+
+fn serve_http_on_listener_inner(
+    listener: TcpListener,
+    stop: Arc<AtomicBool>,
+    ipc_handler: Arc<IpcDispatchFn>,
+    allow_copilot_sse: bool,
 ) {
     let bound_port = listener.local_addr().map(|a| a.port()).unwrap_or(8787);
     let _ = listener.set_nonblocking(true);
@@ -724,7 +844,13 @@ pub fn serve_http_on_listener_with_handler(
                     workers.push(thread::spawn(move || {
                         let _guard = slot_guard;
                         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                            handle_http_connection(&mut stream, bound_port, &*handler, &worker_stop);
+                            handle_http_connection(
+                                &mut stream,
+                                bound_port,
+                                &*handler,
+                                allow_copilot_sse,
+                                &worker_stop,
+                            );
                         }));
                         if outcome.is_err() {
                             let _ = stream.set_write_timeout(Some(Duration::from_millis(500)));

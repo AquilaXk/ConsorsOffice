@@ -124,14 +124,35 @@
         if (!HWP_REAL_KINDS.has(kind)) return null;
         const index = firstIndexOf(op, kind);
         const label = index === "end" ? "한글 문서 끝" : `문단 ${Number(index) + 1}`;
+        let typing = null;
+        if (typeof hwpApi.previewText === "function" && typeof hwpApi.paragraphInfo === "function" && index !== "end") {
+          const info = hwpApi.paragraphInfo(Number(index));
+          if (info) {
+            if (kind === "doc.replace_span") {
+              const search = String(op.search ?? "");
+              const replace = String(op.replace ?? "");
+              const firstAt = search ? info.text.indexOf(search) : -1;
+              if (firstAt !== -1 && info.text.indexOf(search, firstAt + 1) === -1 && !replace.includes("\n")) {
+                typing = { index: info.index, charOffset: firstAt, originalSlice: search, text: replace, expectedDocumentGeneration: info.generation };
+              }
+            } else if (kind === "doc.replace_paragraphs" && Array.isArray(op.replacements) && op.replacements.length === 1) {
+              const nextText = String(op.replacements[0]?.text ?? "");
+              if (!nextText.includes("\n")) {
+                typing = { index: info.index, charOffset: 0, originalSlice: info.text, text: nextText, expectedDocumentGeneration: info.generation };
+              }
+            }
+          }
+        }
         return {
           steps: [
             {
               act: "hwp",
               label,
               index,
+              typing,
               getFrame: () => hwpApi.frame?.() ?? null,
               getRect: () => hwpApi.paragraphRect?.(index) ?? null,
+              previewText: typing ? (params) => hwpApi.previewText(params) : null,
               run: () => applyHwpOperations([op]),
             },
           ],

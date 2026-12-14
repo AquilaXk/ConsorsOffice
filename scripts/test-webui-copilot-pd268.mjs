@@ -226,12 +226,14 @@ test("the reply streams in as the model writes and the operations never show", a
   const msg = assistants()[0];
   const replyNode = msg.querySelector("[data-turn-reply]");
   assert.match(replyNode.textContent, /^요약을 굵게 마쳤습니다$/, "the reply shows while the request is still running");
+  assert.equal(replyNode.dataset.streaming, "true", "streaming caret indicator is active while response is streaming");
   assert.equal(replyNode.querySelector("strong")?.textContent, "굵게");
   assert.ok(!msg.textContent.includes("비밀 연산"), "operations are not shown before they are checked");
   assert.ok(msg.querySelector(".eo-copilot-loading"), "still waiting for the end");
   releaseRun();
   await flushAsyncTurns(10);
   assert.equal(assistants()[0].querySelector(".eo-copilot-loading"), null);
+  assert.equal(assistants()[0].querySelector("[data-turn-reply]")?.dataset.streaming, undefined, "streaming caret clears on settle");
   assert.match(assistants()[0].textContent, /요약을 굵게 마쳤습니다/);
   assert.equal(assistants()[0].querySelector("strong")?.textContent, "굵게");
   assert.equal(document.getElementById("btn-copilot-send").getAttribute("aria-label"), "보내기");

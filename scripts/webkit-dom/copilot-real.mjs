@@ -151,14 +151,46 @@ export const copilotRealDocSteps = [
   ["DOC: a new paragraph is made with Enter at the end of the last one and typed in as a draft", async (page) => {
     await seedParagraphs(page);
     await probe(page);
-    const op = { op: "doc.append", blocks: ["Enter로 만든 새 문단", "그 아래 문단"] };
+    await page.evaluate(() => {
+      const sc = document.querySelector(".doc-scroll-container");
+      if (sc) sc.scrollTop = 0;
+      window.__docAppendCheck = { maxScrollTop: 0, maxSelHeight: 0, sawCaret: false, sawStreamCaret: false };
+      const timer = setInterval(() => {
+        const scNow = document.querySelector(".doc-scroll-container");
+        if (scNow) window.__docAppendCheck.maxScrollTop = Math.max(window.__docAppendCheck.maxScrollTop, scNow.scrollTop);
+        for (const s of document.querySelectorAll(".eo-copilot-selection")) {
+          window.__docAppendCheck.maxSelHeight = Math.max(window.__docAppendCheck.maxSelHeight, s.getBoundingClientRect().height);
+        }
+        const caret = document.querySelector(".eo-copilot-text-caret");
+        if (caret && !caret.hidden && caret.getBoundingClientRect().height > 0) {
+          window.__docAppendCheck.sawCaret = true;
+        }
+        const streamP = document.querySelector('.eo-copilot-reply[data-streaming="true"] > .eo-copilot-md-p:last-child, .eo-copilot-reply[data-streaming="true"] > p:last-child');
+        if (streamP) {
+          const cs = getComputedStyle(streamP, "::after");
+          if (Number.parseFloat(cs.width) > 0 && Number.parseFloat(cs.height) > 0 && Number.parseFloat(cs.opacity) >= 0.9) {
+            window.__docAppendCheck.sawStreamCaret = true;
+          }
+        }
+      }, 25);
+      window.__stopDocAppendCheck = () => clearInterval(timer);
+    });
+    const op = { op: "doc.append", blocks: ["Enter로 만든 새 문단입니다", "그 아래 문단입니다"] };
     await askCopilot(page, "문단을 덧붙여 주세요", [[op]]);
     await acceptChange(page);
     await finishPlay(page);
-    assert.deepEqual(await paragraphs(page), [...PARAGRAPHS, "Enter로 만든 새 문단", "그 아래 문단"]);
+    const check = await page.evaluate(() => {
+      window.__stopDocAppendCheck?.();
+      return window.__docAppendCheck;
+    });
+    assert.equal(check.maxScrollTop, 0, `Space typing in DOC must never scroll the page away (saw maxScrollTop=${check.maxScrollTop})`);
+    assert.ok(check.maxSelHeight < 200, `DOC typing must never paint a full-page selection overlay (saw maxSelHeight=${check.maxSelHeight})`);
+    assert.equal(check.sawCaret, true, "live copilot text caret must be visible while typing into DOC");
+    assert.equal(check.sawStreamCaret, true, "copilot panel inline streaming caret must be visibly rendered with opacity >= 0.9");
+    assert.deepEqual(await paragraphs(page), [...PARAGRAPHS, "Enter로 만든 새 문단입니다", "그 아래 문단입니다"]);
     const log = await eventLog(page);
     assert.ok(log.some((e) => e.type === "keydown" && e.key === "Enter"), "Enter was pressed");
-    const internal = await internalResult(page, { seed: seedParagraphs, prompt: "문단을 덧붙여 주세요", answers: [[op]], read: editorHtml, settle: docSettled([...PARAGRAPHS, "Enter로 만든 새 문단", "그 아래 문단"]) });
+    const internal = await internalResult(page, { seed: seedParagraphs, prompt: "문단을 덧붙여 주세요", answers: [[op]], read: editorHtml, settle: docSettled([...PARAGRAPHS, "Enter로 만든 새 문단입니다", "그 아래 문단입니다"]) });
     assert.equal(await editorHtml(page), internal);
     await undoLast(page);
     await docSettled(PARAGRAPHS)(page);
@@ -210,6 +242,14 @@ const FILLED = ["A1", "B1", "A2", "B2", "A3", "B3", "B4"];
 export const copilotRealSheetSteps = [
   ["SHEET: the pointer presses each cell, types its text a character at a time, confirms with Enter, and one undo empties the cells", async (page) => {
     await probe(page);
+    await page.evaluate(() => {
+      window.__sheetSawCaret = false;
+      const timer = setInterval(() => {
+        const caret = document.querySelector(".eo-copilot-text-caret");
+        if (caret && !caret.hidden && caret.getBoundingClientRect().height > 0) window.__sheetSawCaret = true;
+      }, 25);
+      window.__stopSheetCaretCheck = () => clearInterval(timer);
+    });
     await askCopilot(page, "표를 채워 주세요", [[DATA]]);
     await acceptChange(page);
     // (3) a frame in the middle holds a part of a cell's text
@@ -218,6 +258,11 @@ export const copilotRealSheetSteps = [
       return t.length > 1 && t.length < "=SUM(B2:B3)".length;
     }, undefined, { timeout: 30000 }).catch(() => {});
     await finishPlay(page);
+    const sawSheetCaret = await page.evaluate(() => {
+      window.__stopSheetCaretCheck?.();
+      return window.__sheetSawCaret;
+    });
+    assert.equal(sawSheetCaret, true, "live copilot text caret must be visible while typing into SHEET cell input");
     const log = await eventLog(page);
     // (1) the presses are inside the cells and reached the sheet's handler: the cell they pressed was the focused one when typing began
     assertPressesInside(log, DATA.cells.length);

@@ -39,6 +39,26 @@
     const send = (target, type, init = {}) => target.dispatchEvent(make(type, init));
     const sendEnter = (target, type, init) => target.dispatchEvent(make(type, { ...init, bubbles: false, cancelable: false }));
 
+    // WebKit은 합성 Space 키 이벤트를 편집기가 소비하지 못해 기본 페이지 스크롤로 넘긴다.
+    // 앱 리스너에는 원래 defaultPrevented를 그대로 보이고, 버블 끝에서만 브라우저 기본 스크롤을 막는다.
+    function sendSuppressingBrowserScroll(target, type, init = {}) {
+      const ev = make(type, init);
+      const W = view();
+      let appPrevented = false;
+      const guard = (e) => {
+        if (e !== ev) return;
+        appPrevented = Boolean(e.defaultPrevented);
+        e.preventDefault();
+      };
+      W?.addEventListener?.(type, guard, false);
+      try {
+        target.dispatchEvent(ev);
+      } finally {
+        W?.removeEventListener?.(type, guard, false);
+      }
+      return !appPrevented;
+    }
+
     function mouseInit(extra = {}) {
       return { clientX: position.x, clientY: position.y, screenX: position.x, screenY: position.y, button: 0, buttons: pressed ? 1 : 0, detail: 0, ...extra };
     }
@@ -212,14 +232,17 @@
     /** 키 하나: keydown → (막히지 않으면) keypress → 글 반영 → keyup. `key`는 `KeyboardEvent.key`. */
     function press(key, { shift = false, ctrl = false, meta = false, alt = false } = {}) {
       const target = activeTarget();
-      const init = { key, code: key.length === 1 ? `Key${key.toUpperCase()}` : key, shiftKey: shift, ctrlKey: ctrl, metaKey: meta, altKey: alt };
+      const code = key === " " ? "Space" : key.length === 1 ? `Key${key.toUpperCase()}` : key;
+      const init = { key, code, shiftKey: shift, ctrlKey: ctrl, metaKey: meta, altKey: alt };
+      const guardSpace = key === " " && !ctrl && !meta && !alt && !isField(target);
+      const emitKey = guardSpace ? sendSuppressingBrowserScroll : send;
       const strike = () => {
-        const open = send(target, "keydown", init);
+        const open = emitKey(target, "keydown", init);
         if (open) {
           const text = key === "Enter" ? "\n" : key;
           const typed = !ctrl && !meta && !alt && (PRINTABLE.test(key) || key === "Enter");
           if ((ctrl || meta) && key === "a") document.execCommand("selectAll");
-          if (typed) send(target, "keypress", { ...init, charCode: text.codePointAt(0) });
+          if (typed) emitKey(target, "keypress", { ...init, charCode: text.codePointAt(0) });
           if (typed && key === "Enter") {
             if (isField(target)) {
               if (target.tagName === "TEXTAREA") insertText(target, "\n");

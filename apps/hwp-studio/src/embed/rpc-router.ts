@@ -3,10 +3,13 @@
 import { parsePrintBatchRange, type PrintBatchResult } from './print-batch.ts';
 import {
   parseApplyCopilotEditsParams,
+  parsePreviewCopilotTextParams,
   parseReadParagraphRangeParams,
   type ApplyCopilotEditsParams,
   type ApplyCopilotEditsResult,
   type CaretRect,
+  type PreviewCopilotTextParams,
+  type PreviewCopilotTextResult,
   type ReadParagraphRangeParams,
   type ReadParagraphRangeResult,
 } from './copilot-bridge.ts';
@@ -78,6 +81,8 @@ export interface EmbedRpcHandlers {
   readParagraphRange(params: ReadParagraphRangeParams): Promise<ReadParagraphRangeResult>;
   /** EasyOffice extension (copilot-v1): single-snapshot batch paragraph replacement/append for Copilot. */
   applyCopilotEdits(params: ApplyCopilotEditsParams): Promise<ApplyCopilotEditsResult>;
+  /** EasyOffice extension (copilot-v1): ephemeral single-paragraph typing preview with caret rect (no undo snapshot). */
+  previewCopilotText(params: PreviewCopilotTextParams): Promise<PreviewCopilotTextResult & { caret: CaretRect }>;
   /** EasyOffice extension (caret-rect-v1): the caret box in the editor's own viewport coordinates, read only (the shell adds the frame offset). */
   getCaretRect(): Promise<CaretRect>;
   pageCount(): Promise<number>;
@@ -241,6 +246,8 @@ export async function routeEmbedRequest(
       return handlers.readParagraphRange(parseReadParagraphRangeParams(params));
     case 'applyCopilotEdits':
       return handlers.applyCopilotEdits(parseApplyCopilotEditsParams(params));
+    case 'previewCopilotText':
+      return handlers.previewCopilotText(parsePreviewCopilotTextParams(params));
     case 'getCaretRect':
       assertEmptyParams(params, 'getCaretRect params');
       return handlers.getCaretRect();

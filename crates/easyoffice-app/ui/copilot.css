@@ -856,6 +856,46 @@
   word-break: break-word;
 }
 
+.eo-copilot-board-label {
+  position: fixed;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--copilot-u-1_5);
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+  color: var(--copilot-foreground);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 9999;
+}
+
+/* 스트리밍 중 답글 끝 인라인 캐럿 (LibreChat `.result-streaming` · Streamdown `caret` 모델 기반 클린룸) */
+.eo-copilot-reply[data-streaming="true"]:not(:has(> *))::after,
+.eo-copilot-reply[data-streaming="true"] > p:last-child::after,
+.eo-copilot-reply[data-streaming="true"] > .eo-copilot-md-p:last-child::after,
+.eo-copilot-reply[data-streaming="true"] > .eo-copilot-md-heading:last-child::after,
+.eo-copilot-reply[data-streaming="true"] > .eo-copilot-md-quote:last-child::after,
+.eo-copilot-reply[data-streaming="true"] > .eo-copilot-md-list:last-child > li:last-child::after,
+.eo-copilot-reply[data-streaming="true"] > .eo-copilot-md-code:last-child code::after {
+  content: "";
+  display: inline-block;
+  width: var(--copilot-caret-width);
+  height: var(--copilot-caret-height);
+  margin-inline-start: var(--copilot-u-0_5);
+  vertical-align: -0.15em;
+  background: var(--copilot-foreground);
+  border-radius: 0;
+  animation: eo-copilot-reply-caret-blink var(--copilot-caret-blink) steps(1, end) infinite;
+}
+
+@keyframes eo-copilot-reply-caret-blink {
+  0%, 54% { opacity: 1; }
+  55%, 100% { opacity: 0; }
+}
+
 /* 오류 답변(원본 MessageError: border-destructive bg-destructive/10 rounded-md border p-3 text-sm) */
 .eo-copilot-reply--error {
   padding: var(--copilot-u-3);
@@ -892,6 +932,16 @@
   .eo-copilot-shimmer {
     color: var(--copilot-muted-foreground);
     background: none;
+    animation: none;
+  }
+
+  .eo-copilot-reply[data-streaming="true"]:not(:has(> *))::after,
+  .eo-copilot-reply[data-streaming="true"] > p:last-child::after,
+  .eo-copilot-reply[data-streaming="true"] > .eo-copilot-md-p:last-child::after,
+  .eo-copilot-reply[data-streaming="true"] > .eo-copilot-md-heading:last-child::after,
+  .eo-copilot-reply[data-streaming="true"] > .eo-copilot-md-quote:last-child::after,
+  .eo-copilot-reply[data-streaming="true"] > .eo-copilot-md-list:last-child > li:last-child::after,
+  .eo-copilot-reply[data-streaming="true"] > .eo-copilot-md-code:last-child code::after {
     animation: none;
   }
 

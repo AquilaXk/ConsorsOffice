@@ -54,7 +54,18 @@
       const last = Math.min(nodes.length, MAX_BOARD_NODES) - 1;
       // `drawn`: 이 그래프에서 이미 그린 노드의 화면 사각형들(뒤 노드를 그리는 동안 선택 강조로 남는다). 한 그래프의 노드가 나눠 쓴다.
       const drawn = [];
-      return nodes.map((_, entry) => ({ owner: "ext", opIndex, kind: "board-node", entry, frame: frames[entry], world, last: entry === last, drawn, text: "" }));
+      return nodes.map((node, entry) => ({
+        owner: "ext",
+        opIndex,
+        kind: "board-node",
+        entry,
+        frame: frames[entry],
+        world,
+        last: entry === last,
+        drawn,
+        label: String(node?.text ?? "").trim(),
+        text: "",
+      }));
     }
 
     /** `state`: 응답 하나에서 연산 사이로 이어지는 값(`{ placed: [] }`). */
@@ -159,6 +170,20 @@
         if (session.stopped()) return { typed: 0 };
         target.drawn.push(box);
         cursor.setSelection(target.drawn);
+        if (target.label && typeof session.typeInto === "function" && typeof document.createElement === "function") {
+          const labelEl = document.createElement("div");
+          labelEl.className = "eo-copilot-board-label";
+          labelEl.style.left = Math.round(box.left) + "px";
+          labelEl.style.top = Math.round(box.top) + "px";
+          labelEl.style.width = Math.max(24, Math.round(box.width)) + "px";
+          labelEl.style.height = Math.max(18, Math.round(box.height)) + "px";
+          (document.getElementById("eo-copilot-cursor-layer") || document.body)?.appendChild?.(labelEl);
+          session.addTemp(labelEl);
+          await session.typeInto(labelEl, target.label, (prefix) => {
+            labelEl.textContent = prefix;
+          }, { speed: 34, totalMs: 700 });
+          if (session.stopped()) return { typed: 0 };
+        }
         if (target.last) {
           await session.hold(HOLD_MS);
           cursor.setSelection([]);

@@ -33,6 +33,24 @@
     return command === "run_smart_assistant" && /"action"\s*:\s*"(?:copilot_|compare_documents")/.test(String(payload ?? ""));
   }
 
+  const MAX_SSE_BUFFER_CHARS = 2 * 1024 * 1024;
+
+  function parseSseBlock(block) {
+    let eventName = "message";
+    const dataLines = [];
+    for (const rawLine of block.split("\n")) {
+      const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
+      if (!line || line.startsWith(":")) continue;
+      if (line.startsWith("event:")) {
+        eventName = line.slice(6).trim() || "message";
+      } else if (line.startsWith("data:")) {
+        const val = line.slice(5);
+        dataLines.push(val.startsWith(" ") ? val.slice(1) : val);
+      }
+    }
+    return dataLines.length > 0 ? { event: eventName, data: dataLines.join("\n") } : null;
+  }
+
   function createIpcTransport({ document, desktopBridge }) {
     function reportFailure(command, msg, payload) {
       const feedback = document.getElementById("status-command-feedback");
@@ -48,14 +66,93 @@
       return (proto === "http:" || proto === "https:") && typeof host.fetch === "function";
     }
 
-    async function invokeHttp(command, payload) {
+    async function consumeHttpSse(resp, command, payload, onPiece) {
+      const reader = resp.body.getReader();
+      const decoder = new host.TextDecoder("utf-8");
+      let buffer = "";
+      let finalResult;
+      let hasResult = false;
+      const handleBlock = (block) => {
+        const msg = parseSseBlock(block);
+        if (!msg) return;
+        if (msg.event === "piece") {
+          if (typeof onPiece !== "function") return;
+          try {
+            onPiece(JSON.parse(msg.data));
+          } catch {
+            // Ignore malformed piece; final result remains authoritative.
+          }
+          return;
+        }
+        if (msg.event === "result") {
+          try {
+            finalResult = JSON.parse(msg.data);
+            hasResult = true;
+          } catch {
+            reportFailure(command, REQUEST_FAILED_MESSAGE, payload);
+            throw reportedError(REQUEST_FAILED_MESSAGE);
+          }
+          return;
+        }
+        if (msg.event === "error") {
+          let errMsg = REQUEST_FAILED_MESSAGE;
+          try {
+            const parsed = JSON.parse(msg.data);
+            errMsg = parsed.error || parsed.message || errMsg;
+          } catch {
+            if (msg.data) errMsg = msg.data;
+          }
+          reportFailure(command, errMsg, payload);
+          throw reportedError(errMsg);
+        }
+      };
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (value && value.byteLength > 0) {
+            buffer += decoder.decode(value, { stream: !done }).replace(/\r\n/g, "\n");
+            if (buffer.length > MAX_SSE_BUFFER_CHARS) {
+              await reader.cancel().catch(() => {});
+              reportFailure(command, REQUEST_FAILED_MESSAGE, payload);
+              throw reportedError(REQUEST_FAILED_MESSAGE);
+            }
+          } else if (done) {
+            buffer += decoder.decode().replace(/\r\n/g, "\n");
+          }
+          let sep = buffer.indexOf("\n\n");
+          while (sep !== -1) {
+            const block = buffer.slice(0, sep);
+            buffer = buffer.slice(sep + 2);
+            handleBlock(block);
+            sep = buffer.indexOf("\n\n");
+          }
+          if (done) break;
+        }
+        if (buffer.trim()) handleBlock(buffer);
+      } finally {
+        reader.releaseLock();
+      }
+      if (!hasResult) {
+        reportFailure(command, REQUEST_FAILED_MESSAGE, payload);
+        throw reportedError(REQUEST_FAILED_MESSAGE);
+      }
+      return finalResult;
+    }
+
+    async function invokeHttp(command, payload, options) {
+      const wantsStream = typeof options?.stream?.onPiece === "function";
+      const headers = {
+        "Content-Type": "application/json",
+        // Marks the request as the page's own: a script on another origin cannot add this header
+        // without a CORS preflight, which the local server never answers.
+        "X-EasyOffice-Ipc": "1",
+      };
+      if (wantsStream) headers.Accept = "text/event-stream, application/json";
       let resp;
       try {
         resp = await host.fetch("/api/ipc", {
           method: "POST",
-          // Marks the request as the page's own: a script on another origin cannot add this header
-          // without a CORS preflight, which the local server never answers.
-          headers: { "Content-Type": "application/json", "X-EasyOffice-Ipc": "1" },
+          headers,
           body: JSON.stringify({ command, payload: String(payload ?? "") }),
         });
       } catch {
@@ -67,6 +164,10 @@
         const msg = errBody.error || errBody.message || REQUEST_FAILED_MESSAGE + " (" + resp.status + ")";
         reportFailure(command, msg, payload);
         throw reportedError(msg);
+      }
+      const contentType = String(resp.headers?.get?.("content-type") || "").toLowerCase();
+      if (contentType.includes("text/event-stream") && resp.body && typeof resp.body.getReader === "function") {
+        return consumeHttpSse(resp, command, payload, options?.stream?.onPiece);
       }
       return await resp.json();
     }
@@ -82,10 +183,11 @@
       }
     }
 
-    // Only the desktop shell can stream an answer (the test hook says so with `streaming`); the `--serve` preview answers whole.
+    // Desktop shell streams over Tauri IPC channels; `--serve` HTTP preview streams over SSE (`POST /api/ipc`).
     function canStream() {
       if (typeof host.__EASYOFFICE_TEST_IPC__ === "function") return host.__EASYOFFICE_TEST_IPC__.streaming === true;
-      return desktopBridge.isAvailable() && desktopBridge.canStream?.() === true;
+      if (desktopBridge.isAvailable()) return desktopBridge.canStream?.() === true;
+      return isHttpAvailable() && typeof host.TextDecoder === "function";
     }
 
     // `options.stream = { onPiece }` asks for the model's text pieces while the request runs; the answer itself still arrives whole.
@@ -100,7 +202,7 @@
         return viaTransport(command, payload, () => desktopBridge.invokeIpc(command, payload, options));
       }
       if (isHttpAvailable()) {
-        return invokeHttp(command, payload);
+        return invokeHttp(command, payload, options);
       }
       reportFailure(command, DISCONNECTED_MESSAGE, payload);
       throw connectionError(DISCONNECTED_MESSAGE);

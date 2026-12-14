@@ -290,6 +290,9 @@
   --copilot-popover-scale: 0.94;
   --copilot-shimmer-duration: 1.8s;
   --copilot-shimmer-width: 220%;                  /* 반짝임 띠가 글자 폭에 대해 갖는 너비 */
+  --copilot-caret-width: 2.5px;                   /* 스트리밍 응답 끝 인라인 캐럿 폭 */
+  --copilot-caret-height: 1.05em;                 /* 스트리밍 응답 끝 인라인 캐럿 높이 */
+  --copilot-caret-blink: 0.9s;                    /* 스트리밍 응답 끝 인라인 캐럿 깜박임 주기 */
   /* 색: 기준 저장소 `templates/minimal/app/globals.css` 69-94의 :root 값을 그대로 쓴다(oklch). 앱 색 토큰에 매핑하면 다크에서 배경과 말풍선의 명도 차가 사라져 원본 값으로 바꿨다(QA 2026-11-28).
      다크 값은 아래 `:root[data-theme-effective="dark"]` 블록(원본 `.dark`, globals.css 96-121). */
   --copilot-background: oklch(1 0 0);

@@ -459,7 +459,185 @@
     };
   }
 
+  // Smooth rAF text streaming modeled on `assistant-ui` (`useSmooth` adaptive backlog pacing) with UTF-16 code-point safety.
+  const SMOOTH_BASE_CPS = 55;
+  const SMOOTH_MAX_LAG_MS = 220;
+  const SMOOTH_FINISH_CAP_MS = 950;
+  const SMOOTH_MAX_STEP_MS = 64;
+
+  function alignCodePointEnd(str, idx) {
+    if (idx <= 0) return 0;
+    if (idx >= str.length) return str.length;
+    const prev = str.charCodeAt(idx - 1);
+    const next = str.charCodeAt(idx);
+    // Do not split a UTF-16 surrogate pair.
+    if (prev >= 0xd800 && prev <= 0xdbff && next >= 0xdc00 && next <= 0xdfff) {
+      return Math.min(str.length, idx + 1);
+    }
+    return idx;
+  }
+
+  function createSmoothStreamer({
+    onText,
+    isReducedMotion,
+    requestAnimationFrame: rafFn,
+    cancelAnimationFrame: cafFn,
+    now,
+  } = {}) {
+    const emit = typeof onText === "function" ? onText : () => {};
+    const reduced = typeof isReducedMotion === "function" ? isReducedMotion : () => false;
+    const reqFrame = typeof rafFn === "function" ? rafFn : (typeof host.requestAnimationFrame === "function" ? (cb) => host.requestAnimationFrame(cb) : null);
+    const cancelFrame = typeof cafFn === "function" ? cafFn : (typeof host.cancelAnimationFrame === "function" ? (id) => host.cancelAnimationFrame(id) : () => {});
+    const clock = typeof now === "function" ? now : () => (typeof host.performance?.now === "function" ? host.performance.now() : Date.now());
+
+    let target = "";
+    let shownLen = 0;
+    let carry = 0;
+    let lastTs = 0;
+    let rafId = 0;
+    let finishing = false;
+    let finishDeadline = 0;
+    let cancelled = false;
+    let finishResolvers = [];
+
+    function resolveFinishers() {
+      if (finishResolvers.length === 0) return;
+      const list = finishResolvers;
+      finishResolvers = [];
+      for (const resolve of list) resolve();
+    }
+
+    function stopLoop() {
+      if (rafId) {
+        cancelFrame(rafId);
+        rafId = 0;
+      }
+      lastTs = 0;
+    }
+
+    function flushAll() {
+      stopLoop();
+      carry = 0;
+      if (shownLen !== target.length) {
+        shownLen = target.length;
+        emit(target);
+      }
+      resolveFinishers();
+    }
+
+    function tick(ts) {
+      rafId = 0;
+      if (cancelled) {
+        resolveFinishers();
+        return;
+      }
+      const nowMs = typeof ts === "number" && Number.isFinite(ts) ? ts : clock();
+      const dt = lastTs > 0 ? Math.min(SMOOTH_MAX_STEP_MS, Math.max(1, nowMs - lastTs)) : 16;
+      lastTs = nowMs;
+      const remaining = target.length - shownLen;
+      if (remaining <= 0) {
+        if (finishing) resolveFinishers();
+        return;
+      }
+      let cps = Math.max(SMOOTH_BASE_CPS, (remaining * 1000) / SMOOTH_MAX_LAG_MS);
+      if (finishing) {
+        const leftMs = finishDeadline - nowMs;
+        if (leftMs <= dt) {
+          flushAll();
+          return;
+        }
+        cps = Math.max(cps, (remaining * 1000) / leftMs);
+      }
+      carry += (cps * dt) / 1000;
+      const step = Math.floor(carry);
+      if (step >= 1) {
+        carry -= step;
+        const nextLen = alignCodePointEnd(target, Math.min(target.length, shownLen + step));
+        if (nextLen !== shownLen) {
+          shownLen = nextLen;
+          emit(target.slice(0, shownLen));
+        }
+      }
+      if (shownLen >= target.length) {
+        carry = 0;
+        if (finishing) resolveFinishers();
+        return;
+      }
+      rafId = reqFrame(tick);
+    }
+
+    function ensureLoop() {
+      if (cancelled || rafId || shownLen >= target.length) return;
+      if (reduced() || !reqFrame || target.length > MAX_LIVE_PARSE_CHARS) {
+        flushAll();
+        return;
+      }
+      lastTs = clock();
+      rafId = reqFrame(tick);
+    }
+
+    return {
+      push(nextText) {
+        if (cancelled) return;
+        const text = String(nextText ?? "");
+        if (!text.startsWith(target.slice(0, shownLen))) {
+          stopLoop();
+          carry = 0;
+          shownLen = 0;
+          target = text;
+          if (!text) {
+            emit("");
+            return;
+          }
+        } else {
+          target = text;
+        }
+        if (reduced() || !reqFrame || target.length > MAX_LIVE_PARSE_CHARS) {
+          flushAll();
+          return;
+        }
+        if (shownLen === 0 && target.length > 0) {
+          shownLen = alignCodePointEnd(target, 1);
+          emit(target.slice(0, shownLen));
+        }
+        ensureLoop();
+      },
+      finish(finalText) {
+        if (cancelled) return Promise.resolve();
+        finishing = true;
+        if (finalText !== undefined) {
+          const text = String(finalText ?? "");
+          if (!text.startsWith(target.slice(0, shownLen))) {
+            shownLen = 0;
+            carry = 0;
+          }
+          target = text;
+        }
+        if (reduced() || !reqFrame || target.length > MAX_LIVE_PARSE_CHARS || shownLen >= target.length) {
+          flushAll();
+          return Promise.resolve();
+        }
+        finishDeadline = clock() + SMOOTH_FINISH_CAP_MS;
+        return new Promise((resolve) => {
+          finishResolvers.push(resolve);
+          if (shownLen === 0 && target.length > 0) {
+            shownLen = alignCodePointEnd(target, 1);
+            emit(target.slice(0, shownLen));
+          }
+          ensureLoop();
+        });
+      },
+      cancel() {
+        cancelled = true;
+        stopLoop();
+        resolveFinishers();
+      },
+      get shown() { return target.slice(0, shownLen); },
+      get active() { return !cancelled && Boolean(rafId); },
+    };
+  }
+
   host.__EASYOFFICE_COPILOT_STREAM__ = Object.freeze({
-    MAX_LIVE_PARSE_CHARS, CHANNEL_PREFIX, createStreamChannel, parseJSON, PartialJSON, MalformedJSON, MarkdownJoiner, extractReply, createStreamSession,
+    MAX_LIVE_PARSE_CHARS, CHANNEL_PREFIX, createStreamChannel, parseJSON, PartialJSON, MalformedJSON, MarkdownJoiner, extractReply, createStreamSession, createSmoothStreamer,
   });
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

@@ -16,8 +16,11 @@
   const DRAG_MS = 380;
   const EXPECT_MS = 1500;
   const POLL_MS = 25;
-  const CELL_TYPE_SPEED = 12;
-  const CELL_TYPE_MS = 500;
+  const CELL_TYPE_SPEED = 32;
+  const CELL_TYPE_MS = 900;
+  const DOC_TYPE_SPEED = 28;
+  const DOC_TYPE_MS = 5200;
+  const DOC_SENTENCE_PAUSE_MS = 140;
 
   class Aborted extends Error {
     constructor(kind) {
@@ -152,16 +155,107 @@
         return sel?.rangeCount ? Array.from(sel.getRangeAt(0).getClientRects()).map(box) : [];
       };
 
-      function showCaret() {
+      let measureCtx = null;
+      function measureTextWidth(text, font) {
+        if (!text) return 0;
+        try {
+          if (!measureCtx && typeof document.createElement === "function") {
+            measureCtx = document.createElement("canvas").getContext?.("2d") || null;
+          }
+          if (measureCtx) {
+            if (font) measureCtx.font = font;
+            return measureCtx.measureText(text).width;
+          }
+        } catch { /* canvas 미지원 하네스 */ }
+        return text.length * 8;
+      }
+
+      function measureInputCaretRect(field) {
+        const rect = field?.getBoundingClientRect?.();
+        if (!rect || rect.width <= 0 || rect.height <= 0) return null;
+        const cs = win.getComputedStyle?.(field);
+        const padL = Number.parseFloat(cs?.paddingLeft) || 4;
+        const padR = Number.parseFloat(cs?.paddingRight) || 4;
+        const borderL = Number.parseFloat(cs?.borderLeftWidth) || 0;
+        const borderR = Number.parseFloat(cs?.borderRightWidth) || 0;
+        const fontSize = Number.parseFloat(cs?.fontSize) || 13;
+        const lineHeight = Number.parseFloat(cs?.lineHeight) || Math.round(fontSize * 1.3);
+        const font = cs?.font || `${cs?.fontWeight || "400"} ${fontSize}px ${cs?.fontFamily || "sans-serif"}`;
+        let pos = String(field.value || "").length;
+        try {
+          if (typeof field.selectionEnd === "number") pos = field.selectionEnd;
+        } catch { /* 숫자/날짜 입력칸 예외 */ }
+        const prefix = String(field.value || "").slice(0, pos);
+        const total = String(field.value || "");
+        const prefixW = measureTextWidth(prefix, font);
+        const innerLeft = rect.left + borderL + padL;
+        const innerRight = Math.max(innerLeft + 2, rect.right - borderR - padR);
+        let left;
+        if (cs?.textAlign === "right") {
+          const totalW = measureTextWidth(total, font);
+          left = innerRight - Math.max(0, totalW - prefixW) - (field.scrollLeft || 0);
+        } else {
+          left = innerLeft + prefixW - (field.scrollLeft || 0);
+        }
+        left = Math.min(innerRight, Math.max(innerLeft, left));
+        const height = Math.min(Math.max(12, Math.round(lineHeight)), Math.max(12, Math.round(rect.height - 2)));
+        const top = rect.top + Math.max(1, Math.round((rect.height - height) / 2));
+        return { left, top, height };
+      }
+
+      function resolveDocBlock(el) {
+        if (!el || el.id !== "doc-editor") return el;
         const sel = win.getSelection?.();
+        let node = sel?.focusNode;
+        if (node && node.nodeType !== 1) node = node.parentElement;
+        while (node && node.parentElement && node.parentElement !== el) node = node.parentElement;
+        return node && node.parentElement === el && !node.classList?.contains("doc-page-layer") ? node : el;
+      }
+
+      function showCaret(fallbackEl) {
         const active = document.activeElement;
-        if (!sel?.rangeCount || /^(INPUT|TEXTAREA)$/.test(active?.tagName || "")) return cursor.setCaret(null);
-        const range = sel.getRangeAt(0).cloneRange();
-        range.collapse(false);
-        const rect = Array.from(range.getClientRects()).at(-1);
+        if (/^(INPUT|TEXTAREA)$/.test(active?.tagName || "")) {
+          const fieldCaret = measureInputCaretRect(active);
+          if (!fieldCaret) return cursor.setCaret(null);
+          cursor.setCaret(fieldCaret);
+          cursor.place(fieldCaret.left + 2, fieldCaret.top + fieldCaret.height / 2);
+          return;
+        }
+        const sel = win.getSelection?.();
+        let rect = null;
+        if (sel?.rangeCount) {
+          const range = sel.getRangeAt(0).cloneRange();
+          range.collapse(false);
+          const collapsed = Array.from(range.getClientRects?.() || []).at(-1);
+          if (collapsed && collapsed.height > 0) {
+            rect = { left: collapsed.right, top: collapsed.top, height: collapsed.height };
+          } else if (range.startContainer?.nodeType === 3 && range.startOffset > 0) {
+            // WebKit은 빈 접힌 Range의 getClientRects()가 비어 있을 수 있으므로 직전 한 글자의 오른쪽 끝을 잰다.
+            try {
+              const charRange = document.createRange();
+              charRange.setStart(range.startContainer, range.startOffset - 1);
+              charRange.setEnd(range.startContainer, range.startOffset);
+              const prev = Array.from(charRange.getClientRects?.() || []).at(-1);
+              if (prev && prev.height > 0) rect = { left: prev.right, top: prev.top, height: prev.height };
+            } catch { /* fallback below */ }
+          }
+          if (!rect) {
+            const bound = range.getBoundingClientRect?.();
+            if (bound && bound.height > 0) rect = { left: bound.right, top: bound.top, height: bound.height };
+          }
+        }
+        if (!rect && fallbackEl?.getBoundingClientRect) {
+          const block = resolveDocBlock(fallbackEl);
+          const br = block.getBoundingClientRect();
+          if (br.width > 0 && br.height > 0 && block.id !== "doc-editor") {
+            const cs = win.getComputedStyle?.(block);
+            const lh = Number.parseFloat(cs?.lineHeight) || Number.parseFloat(cs?.fontSize) || 18;
+            rect = { left: br.left + (Number.parseFloat(cs?.paddingLeft) || 0), top: br.top + (Number.parseFloat(cs?.paddingTop) || 0), height: Math.min(br.height, Math.max(14, Math.round(lh))) };
+          }
+        }
         if (!rect || rect.height <= 0) return cursor.setCaret(null);
-        cursor.setCaret({ left: rect.right, top: rect.top, height: rect.height });
-        cursor.place(rect.right + 2, rect.top + rect.height / 2);
+        cursor.setCaret(rect);
+        cursor.place(rect.left + 2, rect.top + rect.height / 2);
       }
 
       async function selectText(step) {
@@ -198,17 +292,26 @@
       async function typeText(step) {
         const target = step.find ? need(step) : document.activeElement;
         if (target && document.activeElement !== target) target.focus?.({ preventScroll: true });
-        // 글을 치는 동안 치는 자리(칸·문단·상자)를 선택 강조로 보인다. 요소가 개체 틀 안의 글 영역이면 틀 전체를 보인다.
-        const frame = target?.closest?.(".slide-el, .board-node") || target;
-        if (frame?.getBoundingClientRect) cursor.setSelection([box(frame.getBoundingClientRect())]);
+        // 글을 치는 동안 상자·셀 틀(.slide-el, .board-node, td[data-cell])은 틀 강조를 유지하고, 문서 문단은 기존 선택 띠를 지워 캐럿만 선명하게 보인다.
+        const boundedFrame = target?.closest?.(".slide-el, .board-node, td[data-cell]") || null;
+        if (boundedFrame?.getBoundingClientRect) {
+          cursor.setSelection([box(boundedFrame.getBoundingClientRect())]);
+        } else {
+          cursor.setSelection([]);
+        }
+        const caretHost = resolveDocBlock(target);
+        showCaret(caretHost);
         let typed = 0;
         let failure = null;
-        typing = createTypist({ onBlink: (idle) => cursor.setIdle(idle), ...(step.fast ? { typeSpeed: CELL_TYPE_SPEED, maxTotalMs: CELL_TYPE_MS, sentencePauseMs: 40 } : {}) });
+        const speedOpts = step.fast
+          ? { typeSpeed: CELL_TYPE_SPEED, maxTotalMs: CELL_TYPE_MS, sentencePauseMs: 50 }
+          : { typeSpeed: DOC_TYPE_SPEED, maxTotalMs: DOC_TYPE_MS, sentencePauseMs: DOC_SENTENCE_PAUSE_MS };
+        typing = createTypist({ onBlink: (idle) => cursor.setIdle(idle), ...speedOpts });
         await typing.type(step.text, (prefix) => {
           try {
             actuator.typeText(prefix.slice(typed));
             typed = prefix.length;
-            showCaret();
+            showCaret(caretHost);
           } catch (error) {
             failure = error;
             typing.stop();
@@ -298,6 +401,75 @@
           cursor.press(true);
           await hold(PRESS_MS);
           cursor.press(false);
+          const reducedMotion = Boolean(win.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+          const typing = step.typing;
+          if (typing && typeof step.previewText === "function" && !reducedMotion && typing.text.length > 0 && typing.text.length <= 240) {
+            let appliedLen = typing.originalSlice.length;
+            let mutated = false;
+            let completedPreview = false;
+            const chars = Array.from(typing.text);
+            const perCharMs = Math.max(18, Math.min(Math.round(1000 / DOC_TYPE_SPEED), Math.round(DOC_TYPE_MS / Math.max(1, chars.length))));
+            const placeCaret = (caret) => {
+              if (!caret) return;
+              cursor.setCaret(caret);
+              cursor.place(caret.left + 2, caret.top + caret.height * 0.7);
+            };
+            try {
+              cursor.setSelection([]);
+              const cleared = await step.previewText({
+                index: typing.index,
+                charOffset: typing.charOffset,
+                deleteCount: typing.originalSlice.length,
+                text: "",
+                expectedDocumentGeneration: typing.expectedDocumentGeneration,
+                render: true,
+              });
+              if (cleared) {
+                mutated = true;
+                appliedLen = 0;
+                placeCaret(cleared.caret);
+                for (const ch of chars) {
+                  guard();
+                  const stepStart = Date.now();
+                  const next = await step.previewText({
+                    index: typing.index,
+                    charOffset: typing.charOffset + appliedLen,
+                    deleteCount: 0,
+                    text: ch,
+                    expectedDocumentGeneration: typing.expectedDocumentGeneration,
+                    render: true,
+                  });
+                  if (!next) break;
+                  appliedLen += ch.length;
+                  placeCaret(next.caret);
+                  const pauseExtra = /[.!?。]/.test(ch) ? DOC_SENTENCE_PAUSE_MS : 0;
+                  const waitMs = Math.max(0, perCharMs + pauseExtra - (Date.now() - stepStart));
+                  if (waitMs > 0) await hold(waitMs);
+                }
+                completedPreview = true;
+              }
+            } catch (err) {
+              if (err instanceof Aborted) throw err;
+              // Preview RPC unavailable or refused: fall through to atomic commit.
+            } finally {
+              cursor.setCaret(null);
+              if (mutated) {
+                try {
+                  await step.previewText({
+                    index: typing.index,
+                    charOffset: typing.charOffset,
+                    deleteCount: appliedLen,
+                    text: typing.originalSlice,
+                    expectedDocumentGeneration: typing.expectedDocumentGeneration,
+                    render: !completedPreview,
+                  });
+                } catch {
+                  // Ignore restore failure when document generation changed.
+                }
+              }
+            }
+          }
+          guard();
           const applied = await step.run?.();
           guard();
           if (!applied || applied.applied !== true) throw new StepFailed("한글 편집기 명령 적용 실패: " + (step.label || ""));

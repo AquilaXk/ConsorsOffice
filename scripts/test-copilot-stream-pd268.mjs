@@ -8,7 +8,7 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
 const env = {};
 loadUiModule(UI("copilot-stream.js"), env);
-const { createStreamChannel, parseJSON, PartialJSON, MalformedJSON, MarkdownJoiner, extractReply, createStreamSession, MAX_LIVE_PARSE_CHARS } = env.__EASYOFFICE_COPILOT_STREAM__;
+const { createStreamChannel, parseJSON, PartialJSON, MalformedJSON, MarkdownJoiner, extractReply, createStreamSession, createSmoothStreamer, MAX_LIVE_PARSE_CHARS } = env.__EASYOFFICE_COPILOT_STREAM__;
 
 function fakeInternals() {
   const callbacks = new Map();
@@ -163,4 +163,122 @@ test("a hostile stream cannot make the live reader throw or spin: deep nesting, 
   for (let seq = 0; seq < 200; seq += 1) taken += session.accept({ requestId: "h", seq, text: "x".repeat(2000) }) ? 1 : 0;
   assert.ok(taken > 0 && taken < 200, `the live text stops at the limit after ${taken} pieces`);
   assert.ok(session.shown.length <= MAX_LIVE_PARSE_CHARS + 2000);
+});
+
+test("createSmoothStreamer paces chunks over animation frames without splitting surrogate pairs and honors reduced motion", async () => {
+  const frames = [];
+  let fakeNow = 1000;
+  const emissions = [];
+  const smoother = createSmoothStreamer({
+    isReducedMotion: () => false,
+    now: () => fakeNow,
+    requestAnimationFrame: (cb) => {
+      frames.push(cb);
+      return frames.length;
+    },
+    cancelAnimationFrame: () => {},
+    onText: (t) => emissions.push(t),
+  });
+  const sample = "안녕하세요 😀 스트리밍 테스트입니다";
+  smoother.push(sample);
+  assert.ok(emissions.length === 1 && emissions[0].length < sample.length, "initial push reveals progressively, not all at once");
+  const donePromise = smoother.finish(sample);
+  let steps = 0;
+  while (frames.length > 0 && steps < 120) {
+    const cb = frames.shift();
+    fakeNow += 16;
+    cb(fakeNow);
+    steps += 1;
+  }
+  await donePromise;
+  assert.equal(emissions.at(-1), sample);
+  assert.ok(emissions.length >= 4, `expected progressive multi-frame reveal, got ${emissions.length} emissions`);
+  for (const text of emissions) {
+    assert.ok(!/[\uD800-\uDBFF]$/.test(text), `must never split surrogate pair: ${JSON.stringify(text)}`);
+  }
+
+  // Reduced motion flushes synchronously in one emission.
+  const reducedOut = [];
+  const reduced = createSmoothStreamer({
+    isReducedMotion: () => true,
+    onText: (t) => reducedOut.push(t),
+  });
+  reduced.push("즉시 반영");
+  assert.deepEqual(reducedOut, ["즉시 반영"]);
+  await reduced.finish("즉시 반영 완료");
+  assert.equal(reducedOut.at(-1), "즉시 반영 완료");
+
+  // Cancel resolves pending finish immediately without extra emissions.
+  const cancelFrames = [];
+  const cancelOut = [];
+  const cancellable = createSmoothStreamer({
+    isReducedMotion: () => false,
+    now: () => 1000,
+    requestAnimationFrame: (cb) => {
+      cancelFrames.push(cb);
+      return cancelFrames.length;
+    },
+    cancelAnimationFrame: () => { cancelFrames.length = 0; },
+    onText: (t) => cancelOut.push(t),
+  });
+  cancellable.push("중단될 긴 응답 문장입니다");
+  const p = cancellable.finish("중단될 긴 응답 문장입니다");
+  const beforeCancel = cancelOut.length;
+  cancellable.cancel();
+  await p;
+  assert.equal(cancelOut.length, beforeCancel);
+});
+
+test("ipc-transport HTTP mode enables streaming and parses SSE piece, result, error, and JSON fallback", async () => {
+  const enc = new TextEncoder();
+  const makeHost = (fetchImpl) => {
+    const h = { location: { protocol: "http:" }, fetch: fetchImpl, TextDecoder };
+    loadUiModule(UI("ipc-transport.js"), h);
+    return h.__EASYOFFICE_CREATE_IPC_TRANSPORT__({
+      document: { getElementById: () => null },
+      desktopBridge: { isAvailable: () => false, canStream: () => false },
+    });
+  };
+
+  let seenAccept = "";
+  const sseTransport = makeHost(async (_url, init) => {
+    seenAccept = init.headers.Accept || "";
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(enc.encode('event: piece\ndata: {"requestId":"r1","seq":0,"text":"안녕"}\n\n'));
+        controller.enqueue(enc.encode('event: result\ndata: {"status":"ok","reply":"안녕"}\n\n'));
+        controller.close();
+      },
+    });
+    return new Response(stream, { status: 200, headers: { "content-type": "text/event-stream; charset=utf-8" } });
+  });
+  assert.equal(sseTransport.canStream(), true);
+  const pieces = [];
+  const out = await sseTransport.invokeIpc("run_smart_assistant", "{}", { stream: { onPiece: (p) => pieces.push(p) } });
+  assert.match(seenAccept, /text\/event-stream/);
+  assert.deepEqual(pieces, [{ requestId: "r1", seq: 0, text: "안녕" }]);
+  assert.deepEqual(out, { status: "ok", reply: "안녕" });
+
+  // SSE error event throws reportedError.
+  const errTransport = makeHost(async () => new Response(
+    new ReadableStream({
+      start(controller) {
+        controller.enqueue(enc.encode('event: error\ndata: {"status":"error","message":"실패 테스트"}\n\n'));
+        controller.close();
+      },
+    }),
+    { status: 200, headers: { "content-type": "text/event-stream" } },
+  ));
+  await assert.rejects(
+    () => errTransport.invokeIpc("run_smart_assistant", "{}", { stream: { onPiece: () => {} } }),
+    (err) => err.reported === true && err.message === "실패 테스트",
+  );
+
+  // JSON fallback still works seamlessly when server returns application/json.
+  const jsonTransport = makeHost(async () => new Response(JSON.stringify({ status: "ok", reply: "일반 응답" }), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  }));
+  const jsonOut = await jsonTransport.invokeIpc("run_smart_assistant", "{}", { stream: { onPiece: () => {} } });
+  assert.deepEqual(jsonOut, { status: "ok", reply: "일반 응답" });
 });

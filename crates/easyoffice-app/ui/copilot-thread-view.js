@@ -221,6 +221,7 @@
       if (msg.reply) {
         const replyEl = mkEl("div", "eo-copilot-reply" + (msg.error ? " eo-copilot-reply--error" : ""));
         replyEl.dataset.turnReply = msg.id;
+        if (msg.streaming && !msg.error) replyEl.dataset.streaming = "true";
         hooks.renderReply(replyEl, msg.reply, msg.error);
         body.appendChild(replyEl);
       }

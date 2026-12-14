@@ -50,7 +50,9 @@
     let running = false;
     let activeRunToken = 0;
     let activeRequestId = "";
+    let activeSmoother = null;
     let regenerating = false;
+    const isReducedMotion = () => Boolean(document.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
     const streamApi = host.__EASYOFFICE_COPILOT_STREAM__;
     let turnCounter = 0;
     let moreMenu = null;
@@ -475,6 +477,8 @@
       entry.reply = text;
       const node = byId("copilot-thread")?.querySelector(`[data-turn-reply="${entry.id}"]`);
       if (node) {
+        if (entry.streaming && !entry.error) node.dataset.streaming = "true";
+        else delete node.dataset.streaming;
         renderReplyContent(node, text, entry.error);
         const bodyEl = byId("copilot-body");
         if (bodyEl) bodyEl.scrollTop = bodyEl.scrollHeight || 0;
@@ -521,6 +525,10 @@
 
     async function finishTurn(turn) {
       const { assistantEntry, mod, mode, token } = turn;
+      const smoother = streamApi?.createSmoothStreamer
+        ? streamApi.createSmoothStreamer({ isReducedMotion, onText: (text) => showStreamed(assistantEntry, text, token) })
+        : null;
+      activeSmoother = smoother;
       try {
         let selection = turn.selection;
         let context = turn.context;
@@ -560,7 +568,12 @@
           frozenSelection: turn.frozenSelection,
           newSubRequestId: (stepIdx) => turn.requestId + "-s" + stepIdx,
           isCancelled: () => token !== activeRunToken,
-          onStreamText: (text) => showStreamed(assistantEntry, text, token),
+          onStreamText: (text) => {
+            if (token !== activeRunToken) return;
+            assistantEntry.streaming = Boolean(text);
+            if (smoother) smoother.push(text);
+            else showStreamed(assistantEntry, text, token);
+          },
           onActiveRequestId: (id) => { activeRequestId = id; },
           onToolStep: (label) => {
             if (token !== activeRunToken) return;
@@ -573,7 +586,9 @@
           res = await agentLoop.runAgentTurn(turnArgs);
         } catch (err) {
           if (!canFallbackPrimary || token !== activeRunToken) throw err;
-          showStreamed(assistantEntry, "", token);
+          assistantEntry.streaming = false;
+          if (smoother) smoother.push("");
+          else showStreamed(assistantEntry, "", token);
           res = await agentLoop.runAgentTurn({
             ...turnArgs,
             baseReq: { ...baseReq, requestId: turn.requestId + "-fb", provider: primaryProvider },
@@ -586,8 +601,15 @@
         usageTracker?.record(res.usage, res.lastContextTokens);
         const ops = Array.isArray(res?.operations) ? res.operations : [];
         const explicitLocs = normalizeLocations(res?.locations, mod);
+        const finalReply = String(res?.reply || "요청을 처리했습니다.");
+        if (smoother && finalReply) {
+          assistantEntry.streaming = true;
+          await smoother.finish(finalReply);
+          if (token !== activeRunToken) return;
+        }
+        assistantEntry.streaming = false;
         assistantEntry.pending = false;
-        assistantEntry.reply = String(res?.reply || "요청을 처리했습니다.");
+        assistantEntry.reply = finalReply;
         assistantEntry.reasoning = String(res?.reasoning || "");
         assistantEntry.locations = explicitLocs;
         if (mod === "PDF") void copilotActions.pointAtPdfPages(explicitLocs);
@@ -597,10 +619,15 @@
         else if (res?.truncated) setStatusFeedback?.("출력 토큰 상한으로 응답이 일부 잘렸습니다");
       } catch (err) {
         if (token !== activeRunToken) return;
+        smoother?.cancel();
+        assistantEntry.streaming = false;
         assistantEntry.pending = false;
         assistantEntry.error = true;
         assistantEntry.reply = String(err?.message || "코파일럿 요청 처리에 실패했습니다.");
       } finally {
+        if (activeSmoother === smoother) activeSmoother = null;
+        smoother?.cancel();
+        assistantEntry.streaming = false;
         if (token === activeRunToken) {
           running = false;
           settleTurnClock(assistantEntry);
@@ -787,12 +814,15 @@
         copilotActions.stopPerformance();
         return;
       }
+      activeSmoother?.cancel();
+      activeSmoother = null;
       activeRunToken += 1;
       running = false;
       // The engine closes the model connection; the answer that may still arrive is dropped by the token.
       void Promise.resolve(invokeIpc("run_smart_assistant", JSON.stringify({ action: "copilot_cancel", requestId: activeRequestId }))).catch(() => {});
       const last = messages.at(-1);
       if (last?.pending) {
+        last.streaming = false;
         last.pending = false;
         last.reply = "요청을 중지했습니다.";
         settleTurnClock(last);

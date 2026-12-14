@@ -740,6 +740,96 @@ export function applyCopilotEdits(
   };
 }
 
+export interface PreviewCopilotTextParams {
+  index: number;
+  charOffset: number;
+  deleteCount: number;
+  text: string;
+  expectedDocumentGeneration?: number;
+  render?: boolean;
+}
+
+export interface PreviewCopilotTextResult {
+  ok: true;
+  appliedLength: number;
+  cursorOffset: number;
+}
+
+export function parsePreviewCopilotTextParams(raw: Record<string, unknown>): PreviewCopilotTextParams {
+  assertOnlyKeys(
+    raw,
+    ['index', 'charOffset', 'deleteCount', 'text', 'expectedDocumentGeneration', 'render'],
+    'previewCopilotText params',
+  );
+  const index = asNonNegativeSafeInt(raw.index, 'index');
+  const charOffset = asNonNegativeSafeInt(raw.charOffset, 'charOffset');
+  const deleteCount = asNonNegativeSafeInt(raw.deleteCount, 'deleteCount');
+  if (typeof raw.text !== 'string') {
+    throw new Error('text must be a string');
+  }
+  const text = cleanPlainText(raw.text).replace(/\n/g, ' ');
+  if (text.length > COPILOT_MAX_PARAGRAPH_CHARS) {
+    throw new Error(`미리보기 텍스트 길이가 ${COPILOT_MAX_PARAGRAPH_CHARS}자를 초과했습니다.`);
+  }
+  const expectedDocumentGeneration = raw.expectedDocumentGeneration === undefined
+    ? undefined
+    : asNonNegativeSafeInt(raw.expectedDocumentGeneration, 'expectedDocumentGeneration');
+  if (raw.render !== undefined && typeof raw.render !== 'boolean') {
+    throw new Error('render must be a boolean');
+  }
+  return {
+    index,
+    charOffset,
+    deleteCount,
+    text,
+    ...(expectedDocumentGeneration !== undefined ? { expectedDocumentGeneration } : {}),
+    ...(raw.render !== undefined ? { render: raw.render } : {}),
+  };
+}
+
+/**
+ * Ephemeral single-paragraph text update for Copilot character-by-character typing preview.
+ * Writes directly to WASM without creating an undo snapshot; the caller restores before the atomic commit.
+ */
+export function previewCopilotText(
+  wasm: CopilotWasmSource,
+  input: CopilotInputBridge | null,
+  params: PreviewCopilotTextParams,
+): PreviewCopilotTextResult {
+  if (
+    params.expectedDocumentGeneration !== undefined
+    && wasm.documentGeneration !== params.expectedDocumentGeneration
+  ) {
+    throw new Error('문서가 변경되어 미리보기를 적용할 수 없습니다.');
+  }
+  const { coords } = buildFlatParagraphTable(wasm);
+  if (params.index >= coords.length) {
+    throw new Error(`문단 번호(${params.index + 1})가 문서 범위를 벗어났습니다.`);
+  }
+  const c = coords[params.index];
+  assertEditableParagraph(wasm, c.section, c.paragraph, c.length);
+  if (params.charOffset > c.length || params.charOffset + params.deleteCount > c.length) {
+    throw new Error('미리보기 문자 오프셋이 문단 범위를 벗어났습니다.');
+  }
+  const nextLength = c.length - params.deleteCount + params.text.length;
+  if (nextLength > COPILOT_MAX_PARAGRAPH_CHARS) {
+    throw new Error(`미리보기 후 문단 길이가 ${COPILOT_MAX_PARAGRAPH_CHARS}자를 초과했습니다.`);
+  }
+  const res = wasm.replaceText(c.section, c.paragraph, params.charOffset, params.deleteCount, params.text);
+  if (!res.ok) {
+    throw new Error('문단 미리보기 치환에 실패했습니다.');
+  }
+  const cursorOffset = params.charOffset + params.text.length;
+  if (params.render !== false && typeof input?.moveCursorTo === 'function') {
+    input.moveCursorTo({ sectionIndex: c.section, paragraphIndex: c.paragraph, charOffset: cursorOffset });
+  }
+  return {
+    ok: true,
+    appliedLength: params.text.length,
+    cursorOffset,
+  };
+}
+
 /** The caret box in the editor's viewport coordinates. `visible` is false while the editor shows no caret (no paste, no change of the document). */
 export interface CaretRect {
   visible: boolean;

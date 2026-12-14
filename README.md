@@ -61,16 +61,16 @@
 실제 앱 창을 녹화하고 캡처한 화면입니다(라이트·다크 테마를 따라갑니다). 사진을 누르면 해당 기능 문서로 이동합니다. 시연 영상은 [웹사이트](https://aquilaxk.github.io/ConsorsOffice/)에서 볼 수 있습니다.
 
 <p align="center">
-  <a href="https://aquilaxk.github.io/ConsorsOffice/features/copilot/"><img src="docs-site/public/media/clips/copilot.gif" alt="시트 창에서 코파일럿에 합계 행 추가와 머리글 굵게 서식을 요청하고 코파일럿 포인터가 직접 수식과 서식을 적용하는 화면 녹화" width="840" /></a>
+  <a href="https://aquilaxk.github.io/ConsorsOffice/features/copilot/"><img src="docs-site/public/media/clips/copilot.gif" alt="시트 창에서 코파일럿이 분기·연간 합계·평균 수식, 서식, 막대 차트 변경안을 셀 오버레이로 미리 보여 주고 수락 뒤 일괄 적용하는 화면 녹화" width="840" /></a>
   <br />
-  <sub><b>코파일럿 · 시트</b> · 요청을 미리 보여 주고 확인 뒤 직접 셀에 수식과 서식을 적용</sub>
+  <sub><b>코파일럿 · 시트</b> · 분기·연간 합계·평균 수식, 서식, 차트 변경을 셀 diff로 검토 후 적용</sub>
 </p>
 
 <table>
   <tr>
-    <td width="33%"><a href="https://aquilaxk.github.io/ConsorsOffice/features/copilot/"><img src="docs-site/public/media/clips/copilot-doc.gif" alt="문서 창에서 코파일럿이 문단 수치를 수정하고 새 문단을 직접 입력하는 화면 녹화" /></a><br /><sub><b>코파일럿 · 문서</b> · 문단 수정과 본문 추가</sub></td>
-    <td width="33%"><a href="https://aquilaxk.github.io/ConsorsOffice/features/copilot/"><img src="docs-site/public/media/clips/copilot-hwp.gif" alt="한글 창에서 코파일럿이 HWP 문서 문단을 직접 수정하는 화면 녹화" /></a><br /><sub><b>코파일럿 · 한글</b> · HWP 문단 직접 편집</sub></td>
-    <td width="33%"><a href="https://aquilaxk.github.io/ConsorsOffice/features/copilot/"><img src="docs-site/public/media/clips/copilot-slide.gif" alt="슬라이드 창에서 코파일럿이 새 슬라이드를 추가하고 제목과 본문을 직접 입력하는 화면 녹화" /></a><br /><sub><b>코파일럿 · 슬라이드</b> · 새 슬라이드 생성과 입력</sub></td>
+    <td width="33%"><a href="https://aquilaxk.github.io/ConsorsOffice/features/copilot/"><img src="docs-site/public/media/clips/copilot-doc.gif" alt="문서 창에서 코파일럿이 5개 문단 보고서를 수정하고 인라인 diff 개별 수락과 불릿·요약 표를 반영하는 화면 녹화" /></a><br /><sub><b>코파일럿 · 문서</b> · 인라인 개별 수락과 불릿·표 편집</sub></td>
+    <td width="33%"><a href="https://aquilaxk.github.io/ConsorsOffice/features/copilot/"><img src="docs-site/public/media/clips/copilot-hwp.gif" alt="한글 창에서 코파일럿이 HWP 표지를 수정하고 2027년 계획 다중 문단을 점진 타이핑하는 화면 녹화" /></a><br /><sub><b>코파일럿 · 한글</b> · HWP 표지 수정과 다중 문단 타이핑</sub></td>
+    <td width="33%"><a href="https://aquilaxk.github.io/ConsorsOffice/features/copilot/"><img src="docs-site/public/media/clips/copilot-slide.gif" alt="슬라이드 창에서 코파일럿이 1번 슬라이드를 갱신하고 새 전략 슬라이드와 막대 차트를 추가하는 화면 녹화" /></a><br /><sub><b>코파일럿 · 슬라이드</b> · 슬라이드 갱신·추가와 차트 삽입</sub></td>
   </tr>
 </table>
 

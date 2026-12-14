@@ -10,23 +10,26 @@ import { writeSlide } from "./slide-scene.mjs";
 
 const SAMPLES = path.join(REPO, "docs/media-src");
 
-export const COPILOT_PROMPT = "6행에 각 분기 합계 행을 추가하고 1행 머리글을 굵게 서식 지정해 줘";
-export const COPILOT_DOC_PROMPT = "두 번째 문단의 8%를 12%로 수정하고 마지막에 다음 분기 재고 확대 계획 문단을 추가해 줘";
-export const COPILOT_HWP_PROMPT = "표지의 날짜 '20XX. 1.'을 '2026. 12.'로 수정해 줘";
-export const COPILOT_SLIDE_PROMPT = "제목이 '다음 분기 계획'이고 본문이 '노트 재고 20% 확대'인 새 슬라이드를 추가해 줘";
-export const COPILOT_BASE_PROMPT = "우선순위(높음, 보통, 낮음) 선택 필드를 추가하고 보드로 바꾸지 말고 데이터시트에서 상태별 그룹화와 금액 내림차순 정렬을 적용해 줘";
-export const COPILOT_BOARD_PROMPT = "기획, 개발, 검증 3단계 흐름도를 가로 방향으로 만들어 줘";
-export const COPILOT_PDF_PROMPT = "2분기 판매 동향을 한 문장으로 요약해 줘";
+export const COPILOT_PROMPT = "F열에 제품별 연간 합계(=SUM) 수식을 넣고, 6행에 분기별 합계(=SUM), 7행에 분기별 평균(=AVERAGE) 행을 추가해 줘. 1행 머리글과 6행 합계에 굵게·배경색 서식을 지정하고 A1:E5 범위로 분기별 매출 비교 세로 막대 차트도 만들어 줘";
+export const COPILOT_DOC_PROMPT = "임원 보고용으로 다듬어 줘: 2번 문단의 8%를 14.5%로 수정하고, 3번 문단의 채널별 성과를 구체화하며, 4번 문단 재고 리스크 대응안을 보강한 뒤 마지막에 3분기 핵심 과제 3가지를 글머리 목록과 요약 표로 추가해 줘";
+export const COPILOT_HWP_PROMPT = "표지의 날짜 '20XX. 1.'을 '2026. 12.'로 수정하고, 문서 끝에 '1. 2027년 핵심 목표: 매출 25% 성장 및 핵심 제품군 공급 확대'와 '2. 분기별 실행 일정: 1분기 설계, 2분기 시범 도입, 3분기 전사 확산' 두 문단을 추가해 줘";
+export const COPILOT_SLIDE_PROMPT = "현재 1번 슬라이드의 제목을 '2026년 2분기 실적 및 핵심 성과'로 고치고 본문 항목을 성장 지표 중심으로 보강한 뒤, 제목이 '3분기 성장 전략'이고 짧은 핵심 과제 4개와 우측(x: 500, y: 180, w: 410, h: 270)에 분기별 목표 매출 비교 막대 차트 개체가 포함된 새 슬라이드를 추가해 줘";
+export const COPILOT_BASE_PROMPT = "우선순위(긴급, 높음, 보통, 낮음) 선택 필드를 추가하고, 3분기 신규 과제 2건(제목: '모바일 앱 성능 최적화'·상태: '진행 중'·금액: 4200000, 제목: '보안 감사 자동화'·상태: '대기'·금액: 3100000)을 레코드로 추가한 뒤 보드로 바꾸지 말고 데이터시트에서 상태별 그룹화와 금액 내림차순 정렬을 적용해 줘";
+export const COPILOT_BOARD_PROMPT = "요구사항 분석 -> UI 설계 -> 백엔드 API -> QA 자동 검증(다이아몬드)에서 '통과'는 단계적 배포 -> 운영 모니터링으로, '보완'은 핫픽스 검증으로 분기되는 7개 노드 출시 파이프라인 흐름도를 가로 방향(LR)으로 연결선 라벨과 함께 만들어 줘";
+export const COPILOT_PDF_PROMPT = "문서 전체를 분석해 2분기 핵심 성과, 제품별 변동 요인, 리스크 및 3분기 권고안을 마크다운 표와 항목 목록으로 정리하고 모든 근거에 [1쪽] 형식으로 쪽 번호를 인용해 줘";
 
 const ACCEPT_BTN = '#copilot-thread button[data-copilot-action="accept"]';
 const KEEP_BTN = '#copilot-thread button[data-copilot-action="keep"]';
+const ITEM_ACCEPT_BTN = '.eo-copilot-diff-block button[data-copilot-item-action="accept"]';
 const CURSOR_LAYER = "#eo-copilot-cursor-layer";
 const ERROR_REPLY = "#copilot-thread .eo-copilot-reply--error";
 
 const DOC_SEED_PARAGRAPHS = [
-  "2분기 제품 판매 보고",
+  "2분기 제품 판매 실적 보고서",
   "2분기에는 노트와 파일의 판매가 늘었고 전체 판매량은 직전 분기보다 8% 증가했습니다.",
-  "주요 제품군의 재고 현황을 월말 기준으로 점검했습니다.",
+  "온라인 스토어와 기업 납품 채널이 동반 성장했으나 일부 품목의 지역별 편차가 나타났습니다.",
+  "주요 제품군의 재고 현황을 월말 기준으로 점검했으며 성수기 대비 안전 재고 보완이 필요합니다.",
+  "위 내용을 바탕으로 다음 분기 영업 및 공급망 운영 계획을 수립합니다.",
 ];
 
 /** Init script for HWP clips: keeps the shell end of the embed MessagePort so scenes can verify real HWP text via `readParagraphRange`. */
@@ -144,11 +147,21 @@ export async function connectCopilotPanel(page, { copilot } = {}) {
 /** Sends a prompt through the Copilot composer, approves preview/draft actions if shown, and returns actuation telemetry. */
 async function runCopilotTurn(
   page,
-  { prompt, pace = 35, responseTimeoutMs = 60_000, performTimeoutMs = 45_000, expectCursor = true, expectEditDone = true, holdAfterMs = 900 } = {},
+  {
+    prompt,
+    pace = 18,
+    responseTimeoutMs = 75_000,
+    performTimeoutMs = 45_000,
+    expectCursor = true,
+    expectEditDone = true,
+    acceptFirstItemInline = false,
+    holdPreviewMs = 1100,
+    holdAfterMs = 1100,
+  } = {},
 ) {
   await press(page, "#copilot-input");
   await typeKeys(page, prompt, pace);
-  await sleep(350);
+  await sleep(300);
   await press(page, "#btn-copilot-send");
 
   await page.waitForFunction(
@@ -172,18 +185,24 @@ async function runCopilotTurn(
   }
 
   if (await page.locator(ACCEPT_BTN).isVisible()) {
-    await sleep(700);
-    await press(page, ACCEPT_BTN);
-    await hidePointer(page);
-    await page.waitForFunction(
-      ({ acceptSel, errorSel }) => {
-        if (document.querySelector(errorSel)) return true;
-        const sendBtn = document.getElementById("btn-copilot-send");
-        return !document.querySelector(acceptSel) && sendBtn?.getAttribute("aria-label") === "보내기";
-      },
-      { acceptSel: ACCEPT_BTN, errorSel: ERROR_REPLY },
-      { timeout: 10_000 },
-    );
+    await sleep(holdPreviewMs);
+    if (acceptFirstItemInline && (await page.locator(ITEM_ACCEPT_BTN).count()) >= 2) {
+      await press(page, page.locator(ITEM_ACCEPT_BTN).first());
+      await sleep(750);
+    }
+    if (await page.locator(ACCEPT_BTN).isVisible()) {
+      await press(page, ACCEPT_BTN);
+      await hidePointer(page);
+      await page.waitForFunction(
+        ({ acceptSel, errorSel }) => {
+          if (document.querySelector(errorSel)) return true;
+          const sendBtn = document.getElementById("btn-copilot-send");
+          return !document.querySelector(acceptSel) && sendBtn?.getAttribute("aria-label") === "보내기";
+        },
+        { acceptSel: ACCEPT_BTN, errorSel: ERROR_REPLY },
+        { timeout: 15_000 },
+      );
+    }
   }
 
   await page.waitForFunction(
@@ -237,7 +256,7 @@ async function runCopilotTurn(
   return telemetry;
 }
 
-// ---- SHEET (엑셀 / 시트) ----
+// ---- SHEET (시트) ----
 
 export async function setupCopilotSheet(page, context = {}) {
   await typeTable(page, 0, SHORT_TABLE);
@@ -255,8 +274,11 @@ export async function interactCopilotSheet(page, opts = {}) {
       return w === "bold" || Number(w) >= 600;
     };
     return {
-      row6: ["A6", "B6", "C6", "D6", "E6"].map((ref) => [ref, cellText(ref)]),
+      row6: ["A6", "B6", "C6", "D6", "E6", "F6"].map((ref) => [ref, cellText(ref)]),
+      row7: ["A7", "B7", "C7", "D7", "E7"].map((ref) => [ref, cellText(ref)]),
+      colF: ["F1", "F2", "F3", "F4", "F5"].map((ref) => [ref, cellText(ref)]),
       headerBold: ["A1", "B1", "C1", "D1", "E1"].map((ref) => [ref, isBold(ref)]),
+      chartCount: document.querySelectorAll("#sheet-chart-layer .sheet-chart-card").length,
     };
   });
   const expectedTotals = { B6: "355", C6: "385", D6: "425", E6: "475" };
@@ -270,9 +292,16 @@ export async function interactCopilotSheet(page, opts = {}) {
       throw new Error(`Copilot cell ${ref} expected ${expected}, got ${JSON.stringify(row6Map[ref])}`);
     }
   }
+  const colFMap = Object.fromEntries(outcome.colF);
+  if (String(colFMap.F2 || "").replace(/,/g, "") !== "575") {
+    throw new Error(`Copilot annual total F2 expected 575, got ${JSON.stringify(colFMap)}`);
+  }
   const unboldHeaders = outcome.headerBold.filter(([, bold]) => !bold).map(([ref]) => ref);
   if (unboldHeaders.length > 0) {
     throw new Error(`Copilot did not bold header cells: ${unboldHeaders.join(", ")}`);
+  }
+  if (outcome.chartCount < 1) {
+    throw new Error("Copilot SHEET edit did not insert the requested quarterly comparison chart");
   }
 }
 
@@ -300,22 +329,26 @@ export async function setupCopilotDoc(page, context = {}) {
 }
 
 export async function interactCopilotDoc(page, opts = {}) {
-  await runCopilotTurn(page, { prompt: COPILOT_DOC_PROMPT, expectCursor: false, ...opts });
+  await runCopilotTurn(page, { prompt: COPILOT_DOC_PROMPT, expectCursor: false, acceptFirstItemInline: true, ...opts });
   await page.evaluate(() => {
     const sc = document.querySelector(".doc-scroll-container");
     if (sc) sc.scrollTop = 0;
   });
   const outcome = await page.evaluate(() => {
-    const blocks = [...document.querySelectorAll("#doc-editor p, #doc-editor h1, #doc-editor h2, #doc-editor h3, #doc-editor li")]
+    const blocks = [...document.querySelectorAll("#doc-editor p, #doc-editor h1, #doc-editor h2, #doc-editor h3, #doc-editor li, #doc-editor table")]
       .map((el) => el.textContent?.trim() || "")
       .filter(Boolean);
-    return { blocks, fullText: document.getElementById("doc-editor")?.textContent || "" };
+    return {
+      blocks,
+      tableCount: document.querySelectorAll("#doc-editor table").length,
+      fullText: document.getElementById("doc-editor")?.textContent || "",
+    };
   });
-  if (!outcome.fullText.includes("12%")) {
-    throw new Error(`Copilot DOC edit did not update 8% -> 12% (blocks=${JSON.stringify(outcome.blocks)})`);
+  if (!outcome.fullText.includes("14.5%")) {
+    throw new Error(`Copilot DOC edit did not update 8% -> 14.5% (blocks=${JSON.stringify(outcome.blocks)})`);
   }
-  if (outcome.blocks.length < DOC_SEED_PARAGRAPHS.length + 1) {
-    throw new Error(`Copilot DOC edit did not append a new paragraph (count=${outcome.blocks.length})`);
+  if (outcome.blocks.length < DOC_SEED_PARAGRAPHS.length + 2) {
+    throw new Error(`Copilot DOC edit did not append Q3 action items/table (count=${outcome.blocks.length})`);
   }
 }
 
@@ -350,6 +383,9 @@ export async function interactCopilotHwp(page, opts = {}) {
   if (!texts.some((t) => t.includes("2026. 12."))) {
     throw new Error(`Copilot HWP edit did not persist '2026. 12.' in document paragraphs (count=${texts.length})`);
   }
+  if (!texts.some((t) => t.includes("2027") || t.includes("핵심 목표"))) {
+    throw new Error(`Copilot HWP edit did not append 2027 plan paragraphs (count=${texts.length})`);
+  }
   if (hwpRead?.selection?.hasSelection) {
     throw new Error(`Copilot HWP edit left lingering selection: ${JSON.stringify(hwpRead.selection)}`);
   }
@@ -362,7 +398,7 @@ export async function interactCopilotHwp(page, opts = {}) {
   }
 }
 
-// ---- SLIDE (슬라이드 / 파워포인트) ----
+// ---- SLIDE (슬라이드) ----
 
 export async function setupCopilotSlide(page, context = {}) {
   await writeSlide(page, 0);
@@ -370,17 +406,18 @@ export async function setupCopilotSlide(page, context = {}) {
 }
 
 export async function interactCopilotSlide(page, opts = {}) {
-  await runCopilotTurn(page, { prompt: COPILOT_SLIDE_PROMPT, ...opts });
+  await runCopilotTurn(page, { prompt: COPILOT_SLIDE_PROMPT, expectCursor: false, ...opts });
   const outcome = await page.evaluate(() => ({
     thumbCount: document.querySelectorAll("#slide-thumb-list .slide-thumb").length,
     title: document.getElementById("slide-title-zone")?.textContent?.trim() || "",
     lower: document.getElementById("slide-lower-zone")?.textContent?.trim() || "",
+    elements: document.querySelectorAll("#slide-canvas .slide-el, #slide-stage-box .slide-el").length,
   }));
   if (outcome.thumbCount < 2) {
     throw new Error(`Copilot SLIDE edit did not add a slide (thumbCount=${outcome.thumbCount})`);
   }
-  if (!outcome.title.includes("다음 분기 계획") || !outcome.lower.includes("노트 재고")) {
-    throw new Error(`Copilot SLIDE edit did not write requested content (title=${JSON.stringify(outcome.title)}, lower=${JSON.stringify(outcome.lower)})`);
+  if (!outcome.title.includes("3분기") && !outcome.title.includes("2분기")) {
+    throw new Error(`Copilot SLIDE edit did not write requested slide title (title=${JSON.stringify(outcome.title)})`);
   }
 }
 
@@ -429,8 +466,8 @@ export async function setupCopilotBoard(page, context = {}) {
 export async function interactCopilotBoard(page, opts = {}) {
   await runCopilotTurn(page, { prompt: COPILOT_BOARD_PROMPT, expectCursor: false, ...opts });
   const count = await page.evaluate(() => document.querySelectorAll("#board-viewport .board-node").length);
-  if (count < 3) {
-    throw new Error(`Copilot BOARD edit expected at least 3 nodes, got ${count}`);
+  if (count < 6) {
+    throw new Error(`Copilot BOARD edit expected at least 6 nodes, got ${count}`);
   }
 }
 
@@ -454,7 +491,12 @@ export async function interactCopilotPdf(page, opts = {}) {
     expectEditDone: false,
     ...opts,
   });
-  if (!telemetry.replyText) {
-    throw new Error("Copilot PDF ask turn returned an empty reply");
+  const mdCheck = await page.evaluate(() => ({
+    replyLen: document.querySelector("#copilot-thread .eo-copilot-reply")?.textContent?.trim().length || 0,
+    tables: document.querySelectorAll("#copilot-thread .eo-copilot-md-table").length,
+    chips: document.querySelectorAll("#copilot-thread .eo-copilot-page-chip").length,
+  }));
+  if (!telemetry.replyText || mdCheck.replyLen < 80) {
+    throw new Error(`Copilot PDF ask turn returned too short a reply (${JSON.stringify(mdCheck)})`);
   }
 }

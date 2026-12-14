@@ -9,8 +9,8 @@ The copilot is a chat panel on the right side of the window. No model is built i
 
 <Clip
   id="copilot"
-  label="Screen recording: asking the copilot to add a totals row and bold the header, then watching the copilot pointer type the formulas and apply formatting"
-  caption="Sheet: previewing a sheet edit request and watching the copilot pointer type formulas and apply formatting directly in the grid"
+  label="Screen recording: previewing quarterly and annual SUM/AVERAGE formulas, header styling, and a bar chart as cell overlays in Sheet, then accepting all edits at once"
+  caption="Sheet: reviewing quarterly and annual SUM/AVERAGE formulas, styling, and a chart via cell diff overlays before accepting"
 />
 
 ## Demos by module
@@ -19,45 +19,45 @@ The same panel is available in the seven windows: document, Hangul, sheet, slide
 
 <Clip
   id="copilot-doc"
-  label="Screen recording: copilot revising a paragraph figure and appending a new paragraph live in a document"
-  caption="Document: revising a paragraph figure and typing a follow-up paragraph live"
+  label="Screen recording: revising figures across a five-paragraph report, accepting an inline diff hunk individually, and applying bullet items and a summary table"
+  caption="Document: reviewing inline diffs with per-hunk accept and adding a bullet list and summary table"
 />
 
 <Clip
   id="copilot-hwp"
-  label="Screen recording: copilot editing an HWP paragraph directly inside the Hangul editor"
-  caption="Hangul: locating and updating a paragraph directly inside an HWP document"
+  label="Screen recording: updating an HWP cover date and progressively typing two 2027 roadmap paragraphs inside the Hangul editor"
+  caption="Hangul: updating an HWP cover date and appending multi-paragraph 2027 plans with progressive typing"
 />
 
 <Clip
   id="copilot-slide"
-  label="Screen recording: copilot adding a new slide and typing its title and body directly"
-  caption="Slide: adding a new slide and typing its title and body directly"
+  label="Screen recording: updating slide 1, creating a strategy slide, and placing a bar chart in Slide"
+  caption="Slide: updating slide 1, adding a strategy slide, and inserting a bar chart in one request"
 />
 
 <Clip
   id="copilot-base"
-  label="Screen recording: copilot adding a select field, grouping by status, and sorting by amount in BASE"
-  caption="BASE: adding a priority field, grouping records by status, and sorting by amount descending"
+  label="Screen recording: adding a priority select field and two new records, grouping by status, and sorting by amount descending in BASE"
+  caption="BASE: adding a select field and two records, grouping by status, and sorting by amount descending"
 />
 
 <Clip
   id="copilot-board"
-  label="Screen recording: copilot generating a horizontal three-step flowchart on the BOARD canvas"
-  caption="BOARD: generating a connected three-step diagram on the infinite canvas"
+  label="Screen recording: generating a seven-node horizontal release pipeline with pass/rework branches on the BOARD canvas"
+  caption="BOARD: generating a seven-node branching release pipeline with labeled connectors on the infinite canvas"
 />
 
 <Clip
   id="copilot-pdf"
-  label="Screen recording: copilot summarizing a PDF in Ask mode with a page citation chip"
-  caption="PDF: summarizing a document in Ask mode with a clickable page citation chip"
+  label="Screen recording: streaming a structured Markdown executive analysis with page citation chips in PDF Ask mode"
+  caption="PDF: streaming a structured Markdown analysis report with clickable page citation chips"
 />
 
 ![The copilot panel open beside a document](shot:copilot)
 
 ## Two modes
 
-- `Edit` mode changes the document for you. Changes are shown first, not applied at once. Choose `Replace`, `Insert below` or `Discard`, and for a new draft `Keep` or `Discard`. One step of undo is available after applying.
+- `Edit` mode changes the document for you. Changes are previewed first on the workspace and in the change list. You can `Accept` or `Reject` individual paragraphs and items, choose `Accept all`, `Insert below`, or `Reject all`, and for a new draft choose `Keep` or `Revert`. One step of undo is available after applying.
 - `Ask` mode reads the document and only answers. The PDF window has only Ask mode, and chips such as `[page 1]` in an answer jump to that page.
 
 ## What it can do

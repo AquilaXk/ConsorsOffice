@@ -17,6 +17,11 @@ const KEY_ENV_NAMES = ["GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_AI_API_KEY"];
 const LOOPBACK_URL_RE = /^http:\/\/(?:127\.0\.0\.1|\[::1\]):([1-9]\d{0,4})(?:\/[^\s?#]*)?$/i;
 const VALID_REASONING_EFFORTS = new Set(["none", "minimal", "low", "medium", "high", "xhigh"]);
 
+const REPLY_FIELD_SCHEMA = {
+  type: "string",
+  description: "사용자에게 먼저 스트리밍될 간결한 마크다운 요약 답변. 반드시 operations보다 먼저 작성한다.",
+};
+
 // Mirrors ConsorsOffice's native SHEET schema (`crates/easyoffice-app/src/copilot/schema.rs`) so loopback-bridged
 // Gemini requests receive the same structured output contract as the desktop Google provider (0 dropped ops, 1 turn).
 export const SHEET_TURN_RESPONSE_FORMAT = {
@@ -26,7 +31,7 @@ export const SHEET_TURN_RESPONSE_FORMAT = {
     schema: {
       type: "object",
       properties: {
-        reply: { type: "string" },
+        reply: REPLY_FIELD_SCHEMA,
         operations: {
           type: "array",
           items: {
@@ -67,6 +72,19 @@ export const SHEET_TURN_RESPONSE_FORMAT = {
               color: { type: "string" },
               bold: { type: "boolean" },
               numFmt: { type: "string" },
+              chartType: { type: "string", enum: ["column", "bar", "line", "pie", "scatter"] },
+              dataRange: { type: "string" },
+              title: { type: "string" },
+              legend: { type: "string", enum: ["right", "bottom", "top", "left", "none"] },
+              action: { type: "string" },
+              tableName: { type: "string" },
+              style: { type: "string" },
+              totalRow: { type: "boolean" },
+              preset: { type: "string" },
+              value1: { type: "string" },
+              value2: { type: "string" },
+              coord: { type: "string" },
+              text: { type: "string" },
             },
             required: ["kind"],
           },
@@ -80,11 +98,11 @@ export const SHEET_TURN_RESPONSE_FORMAT = {
 export const DOC_TURN_RESPONSE_FORMAT = {
   type: "json_schema",
   json_schema: {
-    name: "easyoffice_doc_turn",
+    name: "consorsoffice_doc_turn",
     schema: {
       type: "object",
       properties: {
-        reply: { type: "string" },
+        reply: REPLY_FIELD_SCHEMA,
         operations: {
           type: "array",
           items: {
@@ -98,8 +116,17 @@ export const DOC_TURN_RESPONSE_FORMAT = {
                   properties: {
                     text: { type: "string" },
                     heading: { type: "integer" },
+                    list: { type: "string", enum: ["bullet", "ordered", "task"] },
+                    items: { type: "array", items: { type: "string" } },
+                    table: {
+                      type: "object",
+                      properties: {
+                        headerRow: { type: "boolean" },
+                        rows: { type: "array", items: { type: "array", items: { type: "string" } } },
+                      },
+                      required: ["rows"],
+                    },
                   },
-                  required: ["text"],
                 },
               },
               replacements: {
@@ -113,6 +140,8 @@ export const DOC_TURN_RESPONSE_FORMAT = {
                   required: ["index", "text"],
                 },
               },
+              startIndex: { type: "integer" },
+              endIndex: { type: "integer" },
               index: { type: "integer" },
               search: { type: "string" },
               replace: { type: "string" },
@@ -126,24 +155,57 @@ export const DOC_TURN_RESPONSE_FORMAT = {
   },
 };
 
+const SLIDE_ELEMENT_ITEM_SCHEMA = {
+  type: "object",
+  properties: {
+    kind: { type: "string", enum: ["textbox", "shape", "table", "chart"] },
+    x: { type: "number" },
+    y: { type: "number" },
+    w: { type: "number" },
+    h: { type: "number" },
+    text: { type: "string" },
+    title: { type: "string" },
+    chartType: { type: "string", enum: ["column", "bar", "line", "pie"] },
+    categories: { type: "array", items: { type: "string" } },
+    series: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          name: { type: "string" },
+          values: { type: "array", items: { type: "number" } },
+        },
+        required: ["values"],
+      },
+    },
+    rows: { type: "array", items: { type: "array", items: { type: "string" } } },
+    headerRow: { type: "boolean" },
+  },
+  required: ["kind"],
+};
+
 export const SLIDE_TURN_RESPONSE_FORMAT = {
   type: "json_schema",
   json_schema: {
-    name: "easyoffice_slide_turn",
+    name: "consorsoffice_slide_turn",
     schema: {
       type: "object",
       properties: {
-        reply: { type: "string" },
+        reply: REPLY_FIELD_SCHEMA,
         operations: {
           type: "array",
           items: {
             type: "object",
             properties: {
-              kind: { type: "string", enum: ["slide.add", "slide.update"] },
+              kind: { type: "string", enum: ["slide.add", "slide.update", "slide.add_element"] },
               index: { type: "integer" },
+              slideIndex: { type: "integer" },
               title: { type: "string" },
               body: { type: "string" },
               bullets: { type: "array", items: { type: "string" } },
+              notes: { type: "string" },
+              elements: { type: "array", items: SLIDE_ELEMENT_ITEM_SCHEMA },
+              element: SLIDE_ELEMENT_ITEM_SCHEMA,
             },
             required: ["kind"],
           },
@@ -157,11 +219,11 @@ export const SLIDE_TURN_RESPONSE_FORMAT = {
 export const BOARD_TURN_RESPONSE_FORMAT = {
   type: "json_schema",
   json_schema: {
-    name: "easyoffice_board_turn",
+    name: "consorsoffice_board_turn",
     schema: {
       type: "object",
       properties: {
-        reply: { type: "string" },
+        reply: REPLY_FIELD_SCHEMA,
         operations: {
           type: "array",
           items: {
@@ -178,6 +240,7 @@ export const BOARD_TURN_RESPONSE_FORMAT = {
                     kind: { type: "string", enum: ["shape", "text"] },
                     shape: { type: "string", enum: ["rect", "roundRect", "diamond", "ellipse"] },
                     text: { type: "string" },
+                    fill: { type: "string" },
                   },
                   required: ["id", "text"],
                 },
@@ -208,24 +271,34 @@ export const BOARD_TURN_RESPONSE_FORMAT = {
 export const BASE_TURN_RESPONSE_FORMAT = {
   type: "json_schema",
   json_schema: {
-    name: "easyoffice_base_turn",
+    name: "consorsoffice_base_turn",
     schema: {
       type: "object",
       properties: {
-        reply: { type: "string" },
+        reply: REPLY_FIELD_SCHEMA,
         operations: {
           type: "array",
           items: {
             type: "object",
             properties: {
-              kind: { type: "string", enum: ["base.add_field", "base.set_view"] },
+              kind: { type: "string", enum: ["base.add_field", "base.add_records", "base.update_records", "base.set_view"] },
               name: { type: "string" },
               fieldType: { type: "string", enum: ["text", "number", "checkbox", "select", "date"] },
               options: { type: "array", items: { type: "string" } },
+              records: {
+                type: "array",
+                items: {
+                  type: "object",
+                  additionalProperties: { type: "string" },
+                },
+              },
               view: { type: "string", enum: ["grid", "kanban", "calendar"] },
               groupField: { type: "string" },
               sortField: { type: "string" },
               sortDir: { type: "string", enum: ["asc", "desc"] },
+              filterField: { type: "string" },
+              filterOp: { type: "string", enum: ["contains", "eq", "neq", "gt", "gte", "lt", "lte", "empty", "notEmpty"] },
+              filterValue: { type: "string" },
             },
             required: ["kind"],
           },

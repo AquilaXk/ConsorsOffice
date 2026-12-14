@@ -314,7 +314,7 @@ test("recorded clips stay within normal duration bounds and every README GIF con
   assert.ok(mp4s.length >= 6);
   for (const name of mp4s) {
     const dur = mp4DurationSeconds(fs.readFileSync(path.join(clipDir, name)));
-    assert.ok(Number.isFinite(dur) && dur >= 3 && dur <= 30, `${name} duration ${dur.toFixed(2)}s out of [3, 30]s (selector timeout or stalled cut?)`);
+    assert.ok(Number.isFinite(dur) && dur >= 3 && dur <= 45, `${name} duration ${dur.toFixed(2)}s out of [3, 45]s (selector timeout or stalled cut?)`);
   }
   const gifs = fs.readdirSync(clipDir).filter((name) => name.endsWith(".gif")).sort((a, b) => a.localeCompare(b));
   assert.ok(gifs.length >= 5);

@@ -27,6 +27,19 @@
     let providerBaseUrl = "";
     let providerModel = "";
     let reasoningEffort = catalog.DEFAULT_REASONING_EFFORT;
+    let dialogDirty = false;
+    let dialogOverrideKind = "";
+    let suppressingDialogDirty = false;
+
+    const withSuppressedDirty = (fn) => {
+      const prev = suppressingDialogDirty;
+      suppressingDialogDirty = true;
+      try {
+        return fn();
+      } finally {
+        suppressingDialogDirty = prev;
+      }
+    };
 
     const keysByProvider = new Map();
     // The address each saved key was entered for: a key is sent to that address only (PD-253).
@@ -72,18 +85,46 @@
       };
     }
 
-    function prefsStateSnapshot() {
-      return {
-        providerKind,
-        providerModel,
-        reasoningEffort,
-        urlsByProvider,
-        modelsByProvider,
-        fastModelsByProvider,
-        keysByProvider,
-        keyUrlsByProvider,
-        discoveredByProvider,
-      };
+    function syncOpenDialogFields() {
+      const dlg = byId("copilot-model-dialog");
+      if (!dlg?.open) return;
+      const keyInput = byId("copilot-provider-key");
+      const hasTypedKey = Boolean(String(keyInput?.value || "").trim());
+      if (!dialogDirty && !dialogOverrideKind && !hasTypedKey) {
+        withSuppressedDirty(() => {
+          const targetKind = providerKind || "openai";
+          const prov = catalog.getProvider(targetKind) || catalog.PROVIDERS[0];
+          const kindSelect = byId("copilot-provider-kind");
+          const urlInput = byId("copilot-provider-url");
+          const modelInput = byId("copilot-provider-model");
+          const effortSelect = byId("copilot-reasoning-effort");
+          if (kindSelect) {
+            kindSelect.value = prov.id;
+            host.__EASYOFFICE_CUSTOM_SELECT__?.syncCustomSelect(kindSelect);
+          }
+          if (urlInput) {
+            urlInput.value = providerKind
+              ? (providerBaseUrl || urlsByProvider.get(prov.id) || prov.defaultBaseUrl)
+              : (urlsByProvider.get(prov.id) || prov.defaultBaseUrl);
+          }
+          const knownModels = catalog.discoveredModelsFor(prov.id, discoveredByProvider);
+          if (modelInput) {
+            modelInput.value = providerKind
+              ? (providerModel || modelsByProvider.get(prov.id) || knownModels[0]?.id || "")
+              : (modelsByProvider.get(prov.id) || knownModels[0]?.id || "");
+          }
+          if (effortSelect) {
+            effortSelect.value = reasoningEffort || catalog.DEFAULT_REASONING_EFFORT;
+            host.__EASYOFFICE_CUSTOM_SELECT__?.syncCustomSelect(effortSelect);
+          }
+          syncDialogInputs(false);
+        });
+        return;
+      }
+      const curKind = byId("copilot-provider-kind")?.value || providerKind || "openai";
+      if (keyInput) keyInput.placeholder = keysByProvider.get(curKind) ? "저장됨" : "";
+      const clearBtn = byId("btn-copilot-clear-key");
+      if (clearBtn) clearBtn.hidden = !keysByProvider.get(curKind);
     }
 
     function applySyncedState(snap) {
@@ -114,12 +155,14 @@
           nextBtns[Math.min(prevIdx, Math.max(0, nextBtns.length - 1))]?.focus?.();
         }
       }
+      syncOpenDialogFields();
       syncModelButton();
       onChanged?.();
     }
 
     const syncSharedState = () => (prefsStore ? prefsStore.sync(applySyncedState) : Promise.resolve(false));
-    const persistSharedState = () => (prefsStore ? prefsStore.save(prefsStateSnapshot()) : Promise.resolve(null));
+    const persistSharedPatch = (patchOrBuilder) =>
+      (prefsStore ? prefsStore.save(patchOrBuilder, { applyMerged: applySyncedState }) : Promise.resolve(null));
 
     function setFastModel(modelId, kind = providerKind) {
       const targetKind = String(kind || providerKind || "").trim();
@@ -127,7 +170,7 @@
       const clean = String(modelId || "").trim();
       if (clean) fastModelsByProvider.set(targetKind, clean);
       else fastModelsByProvider.delete(targetKind);
-      void persistSharedState();
+      void persistSharedPatch({ fastModelsByProvider: { [targetKind]: clean } });
       return clean;
     }
 
@@ -214,7 +257,9 @@
         }
       }
         syncModelButton();
-        void persistSharedState();
+        void persistSharedPatch(() => ({
+          discoveredUpdates: { [kind]: discoveredByProvider.get(kind) || list },
+        }));
       }
       return list;
     }
@@ -261,7 +306,12 @@
       closeMenu(false);
       syncModelButton();
       onChanged?.();
-      void persistSharedState();
+      void persistSharedPatch({
+        activeProvider: providerKind,
+        activeModel: providerModel,
+        ...(providerBaseUrl ? { urlsByProvider: { [kind]: providerBaseUrl } } : {}),
+        modelsByProvider: { [kind]: providerModel },
+      });
     }
 
     async function handleQuickLocalSelect(kind) {
@@ -365,7 +415,7 @@
           closeMenu(false);
           syncModelButton();
           onChanged?.();
-          void persistSharedState();
+          void persistSharedPatch({ reasoningEffort });
         });
         group.appendChild(btn);
       }
@@ -503,36 +553,40 @@
     }
 
     function syncDialogInputs(applyDefaultsForKind = false) {
-      const kind = byId("copilot-provider-kind")?.value || "openai";
-      const prov = catalog.getProvider(kind) || catalog.PROVIDERS[0];
-      const urlInput = byId("copilot-provider-url");
-      const modelInput = byId("copilot-provider-model");
-      const keyInput = byId("copilot-provider-key");
+      withSuppressedDirty(() => {
+        const kind = byId("copilot-provider-kind")?.value || "openai";
+        const prov = catalog.getProvider(kind) || catalog.PROVIDERS[0];
+        const urlInput = byId("copilot-provider-url");
+        const modelInput = byId("copilot-provider-model");
+        const keyInput = byId("copilot-provider-key");
 
-      if (applyDefaultsForKind) {
-        const savedUrl = urlsByProvider.get(kind) ?? prov.defaultBaseUrl;
-        const knownModels = catalog.discoveredModelsFor(kind, discoveredByProvider);
-        const savedModel = modelsByProvider.get(kind) ?? (knownModels[0]?.id || "");
-        if (urlInput) urlInput.value = savedUrl;
-        if (modelInput) modelInput.value = savedModel;
-        clearKeyField();
-      }
+        if (applyDefaultsForKind) {
+          const savedUrl = urlsByProvider.get(kind) ?? prov.defaultBaseUrl;
+          const knownModels = catalog.discoveredModelsFor(kind, discoveredByProvider);
+          const savedModel = modelsByProvider.get(kind) ?? (knownModels[0]?.id || "");
+          if (urlInput) urlInput.value = savedUrl;
+          if (modelInput) modelInput.value = savedModel;
+          clearKeyField();
+        }
 
-      const curModel = String(modelInput?.value || "").trim();
-      populatePresetOptions(kind, curModel);
-      syncDialogEffortState(kind, curModel);
+        const curModel = String(modelInput?.value || "").trim();
+        populatePresetOptions(kind, curModel);
+        syncDialogEffortState(kind, curModel);
 
-      if (urlInput) {
-        urlInput.placeholder = prov.defaultBaseUrl || (prov.isLocal ? "http://127.0.0.1:11434/v1" : "https://api.example.com/v1");
-      }
-      if (keyInput) keyInput.placeholder = keysByProvider.get(kind) ? "저장됨" : "";
-      const clearBtn = byId("btn-copilot-clear-key");
-      if (clearBtn) clearBtn.hidden = !keysByProvider.get(kind);
+        if (urlInput) {
+          urlInput.placeholder = prov.defaultBaseUrl || (prov.isLocal ? "http://127.0.0.1:11434/v1" : "https://api.example.com/v1");
+        }
+        if (keyInput) keyInput.placeholder = keysByProvider.get(kind) ? "저장됨" : "";
+        const clearBtn = byId("btn-copilot-clear-key");
+        if (clearBtn) clearBtn.hidden = !keysByProvider.get(kind);
+      });
     }
 
     function openDialog(overrideKind, overrideModel, initialStatus = "") {
       const dlg = byId("copilot-model-dialog");
       if (!dlg || typeof dlg.showModal !== "function") return;
+      dialogDirty = false;
+      dialogOverrideKind = overrideKind || "";
       const targetKind = overrideKind || providerKind || "openai";
       const prov = catalog.getProvider(targetKind) || catalog.PROVIDERS[0];
       const kindSelect = byId("copilot-provider-kind");
@@ -541,37 +595,42 @@
       const effortSelect = byId("copilot-reasoning-effort");
       const statusEl = byId("copilot-model-status");
 
-      if (kindSelect) {
-        kindSelect.value = prov.id;
-        host.__EASYOFFICE_CUSTOM_SELECT__?.syncCustomSelect(kindSelect);
-      }
-      if (urlInput) {
-        urlInput.value = overrideKind || !providerKind
-          ? (urlsByProvider.get(prov.id) || prov.defaultBaseUrl)
-          : (providerBaseUrl || prov.defaultBaseUrl);
-      }
-      const knownModels = catalog.discoveredModelsFor(prov.id, discoveredByProvider);
-      if (modelInput) {
-        modelInput.value = overrideModel !== undefined
-          ? overrideModel
-          : (overrideKind || !providerKind
-              ? (modelsByProvider.get(prov.id) || knownModels[0]?.id || "")
-              : (providerModel || knownModels[0]?.id || ""));
-      }
-      if (effortSelect) {
-        effortSelect.value = reasoningEffort || catalog.DEFAULT_REASONING_EFFORT;
-        host.__EASYOFFICE_CUSTOM_SELECT__?.syncCustomSelect(effortSelect);
-      }
-      clearKeyField();
-      syncDialogInputs(false);
-      if (statusEl) statusEl.textContent = initialStatus;
+      withSuppressedDirty(() => {
+        if (kindSelect) {
+          kindSelect.value = prov.id;
+          host.__EASYOFFICE_CUSTOM_SELECT__?.syncCustomSelect(kindSelect);
+        }
+        if (urlInput) {
+          urlInput.value = overrideKind || !providerKind
+            ? (urlsByProvider.get(prov.id) || prov.defaultBaseUrl)
+            : (providerBaseUrl || prov.defaultBaseUrl);
+        }
+        const knownModels = catalog.discoveredModelsFor(prov.id, discoveredByProvider);
+        if (modelInput) {
+          modelInput.value = overrideModel !== undefined
+            ? overrideModel
+            : (overrideKind || !providerKind
+                ? (modelsByProvider.get(prov.id) || knownModels[0]?.id || "")
+                : (providerModel || knownModels[0]?.id || ""));
+        }
+        if (effortSelect) {
+          effortSelect.value = reasoningEffort || catalog.DEFAULT_REASONING_EFFORT;
+          host.__EASYOFFICE_CUSTOM_SELECT__?.syncCustomSelect(effortSelect);
+        }
+        clearKeyField();
+        syncDialogInputs(false);
+        if (statusEl) statusEl.textContent = initialStatus;
+      });
       dlg.showModal();
       if (prov.requiresKey && !keysByProvider.get(prov.id)) {
         byId("copilot-provider-key")?.focus?.();
       }
+      void syncSharedState();
     }
 
     function closeDialog() {
+      dialogDirty = false;
+      dialogOverrideKind = "";
       clearKeyField();
       byId("copilot-model-dialog")?.close?.();
     }
@@ -702,19 +761,28 @@
 
       urlsByProvider.set(draft.kind, providerBaseUrl);
       modelsByProvider.set(draft.kind, providerModel);
+      const patch = {
+        activeProvider: providerKind,
+        activeModel: providerModel,
+        reasoningEffort,
+        urlsByProvider: { [draft.kind]: providerBaseUrl },
+        modelsByProvider: { [draft.kind]: providerModel },
+      };
       if (draft.typedKey) {
         keysByProvider.set(draft.kind, draft.typedKey);
         keyUrlsByProvider.set(draft.kind, draft.baseUrl);
+        patch.keyUpdates = { [draft.kind]: { apiKey: draft.typedKey, baseUrl: draft.baseUrl } };
       } else if (!draft.apiKey) {
         // The address changed and no new key came with it: the saved key is dropped, never sent to the new address.
         keysByProvider.delete(draft.kind);
         keyUrlsByProvider.delete(draft.kind);
+        patch.keyUpdates = { [draft.kind]: { apiKey: null } };
       }
 
       closeDialog();
       syncModelButton();
       onChanged?.();
-      await persistSharedState();
+      await persistSharedPatch(patch);
     }
 
     function bindMenuKeyboard() {
@@ -775,7 +843,7 @@
       if (statusEl) statusEl.textContent = "API 키를 삭제했습니다.";
       syncModelButton();
       onChanged?.();
-      void persistSharedState();
+      void persistSharedPatch({ keyUpdates: { [kind]: { apiKey: null } } });
     }
 
     function bind() {
@@ -784,32 +852,45 @@
         toggleMenu(ev?.detail === 0);
       });
 
+      const markDialogDirty = () => {
+        if (!suppressingDialogDirty) dialogDirty = true;
+      };
       const dlg = byId("copilot-model-dialog");
-      byId("copilot-provider-kind")?.addEventListener("change", () => syncDialogInputs(true));
+      byId("copilot-provider-kind")?.addEventListener("change", () => {
+        markDialogDirty();
+        syncDialogInputs(true);
+      });
+      byId("copilot-provider-url")?.addEventListener("input", markDialogDirty);
+      byId("copilot-provider-key")?.addEventListener("input", markDialogDirty);
+      byId("copilot-reasoning-effort")?.addEventListener("change", markDialogDirty);
       byId("copilot-provider-preset")?.addEventListener("change", (ev) => {
+        markDialogDirty();
         const kind = byId("copilot-provider-kind")?.value || "openai";
         const val = ev?.target?.value || byId("copilot-provider-preset")?.value || "";
         const modelInput = byId("copilot-provider-model");
         if (!modelInput) return;
         if (val && val !== CUSTOM_MODEL_SENTINEL) {
           modelInput.value = val;
-          syncDialogEffortState(kind, val);
+          withSuppressedDirty(() => syncDialogEffortState(kind, val));
         } else if (val === CUSTOM_MODEL_SENTINEL) {
           modelInput.focus?.();
         }
       });
       byId("copilot-provider-model")?.addEventListener("input", () => {
-        const kind = byId("copilot-provider-kind")?.value || "openai";
-        const presetSelect = byId("copilot-provider-preset");
-        const modelVal = String(byId("copilot-provider-model")?.value || "").trim();
-        syncDialogEffortState(kind, modelVal);
-        if (!presetSelect) return;
-        const list = catalog.discoveredModelsFor(kind, discoveredByProvider);
-        const nextPreset = list.some((m) => m.id === modelVal) ? modelVal : CUSTOM_MODEL_SENTINEL;
-        if (presetSelect.value !== nextPreset) {
-          presetSelect.value = nextPreset;
-          dispatchChange(presetSelect);
-        }
+        markDialogDirty();
+        withSuppressedDirty(() => {
+          const kind = byId("copilot-provider-kind")?.value || "openai";
+          const presetSelect = byId("copilot-provider-preset");
+          const modelVal = String(byId("copilot-provider-model")?.value || "").trim();
+          syncDialogEffortState(kind, modelVal);
+          if (!presetSelect) return;
+          const list = catalog.discoveredModelsFor(kind, discoveredByProvider);
+          const nextPreset = list.some((m) => m.id === modelVal) ? modelVal : CUSTOM_MODEL_SENTINEL;
+          if (presetSelect.value !== nextPreset) {
+            presetSelect.value = nextPreset;
+            dispatchChange(presetSelect);
+          }
+        });
       });
       byId("btn-copilot-fetch-models")?.addEventListener("click", () => void fetchProviderModels());
       byId("btn-copilot-test-provider")?.addEventListener("click", () => void testProviderConnection());
@@ -822,7 +903,11 @@
         ev.preventDefault?.();
         closeDialog();
       });
-      dlg?.addEventListener("close", () => clearKeyField());
+      dlg?.addEventListener("close", () => {
+        dialogDirty = false;
+        dialogOverrideKind = "";
+        clearKeyField();
+      });
       bindMenuKeyboard();
       host.addEventListener?.("focus", () => { void syncSharedState(); });
       void syncSharedState();

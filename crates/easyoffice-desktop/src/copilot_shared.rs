@@ -57,13 +57,22 @@ pub struct SharedDiscoveredModel {
 
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+pub struct KeyPatchEntry {
+    pub api_key: Option<String>,
+    pub base_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub struct CopilotSharedInput {
-    pub active_provider: String,
-    pub active_model: String,
-    pub reasoning_effort: String,
-    pub urls_by_provider: BTreeMap<String, String>,
-    pub models_by_provider: BTreeMap<String, String>,
-    pub fast_models_by_provider: BTreeMap<String, String>,
+    pub active_provider: Option<String>,
+    pub active_model: Option<String>,
+    pub reasoning_effort: Option<String>,
+    pub urls_by_provider: Option<BTreeMap<String, String>>,
+    pub models_by_provider: Option<BTreeMap<String, String>>,
+    pub fast_models_by_provider: Option<BTreeMap<String, String>>,
+    pub key_updates: Option<BTreeMap<String, KeyPatchEntry>>,
+    pub discovered_updates: Option<BTreeMap<String, Vec<SharedDiscoveredModel>>>,
     pub keys_by_provider: Option<BTreeMap<String, String>>,
     pub key_urls_by_provider: Option<BTreeMap<String, String>>,
     pub discovered_by_provider: Option<BTreeMap<String, Vec<SharedDiscoveredModel>>>,
@@ -206,46 +215,135 @@ where
     Ok(clean)
 }
 
-fn validate_discovered_models(
-    raw: &BTreeMap<String, Vec<SharedDiscoveredModel>>,
-) -> Result<BTreeMap<String, Vec<SharedDiscoveredModel>>, String> {
+fn validate_provider_map_patch<F>(
+    raw: &BTreeMap<String, String>,
+    mut check_val: F,
+) -> Result<Vec<(String, Option<String>)>, String>
+where
+    F: FnMut(&str) -> Result<String, String>,
+{
     if raw.len() > MAX_SHARED_PROVIDERS {
         return Err(format!(
             "공급자 항목 수가 허용 상한({MAX_SHARED_PROVIDERS}개)을 초과했습니다."
         ));
     }
-    let mut clean = BTreeMap::new();
-    for (k, models) in raw {
+    let mut ops = Vec::with_capacity(raw.len());
+    for (k, v) in raw {
         let provider = validate_provider_id(k)?;
-        if models.len() > MAX_DISCOVERED_MODELS_PER_PROVIDER {
-            return Err(format!(
-                "발견 모델 수가 허용 상한({MAX_DISCOVERED_MODELS_PER_PROVIDER}개)을 초과했습니다."
-            ));
-        }
-        let mut items = Vec::with_capacity(models.len());
-        for m in models {
-            let id = validate_text_field(&m.id, MAX_MODEL_ID_BYTES, "모델 ID")?;
-            if id.is_empty() {
-                return Err("발견 모델 ID는 비어 있을 수 없습니다.".to_string());
-            }
-            let raw_name = if m.name.trim().is_empty() {
-                &id
+        let normalized = check_val(v)?;
+        ops.push((
+            provider,
+            if normalized.is_empty() {
+                None
             } else {
-                &m.name
-            };
-            let name = validate_text_field(raw_name, MAX_MODEL_NAME_BYTES, "모델 표시 이름")?;
-            items.push(SharedDiscoveredModel {
-                id,
-                name,
-                context_window: m.context_window.filter(|&w| w > 0),
-                supports_reasoning: m.supports_reasoning,
-            });
-        }
-        if !items.is_empty() {
-            clean.insert(provider, items);
+                Some(normalized)
+            },
+        ));
+    }
+    Ok(ops)
+}
+
+fn apply_string_patch(
+    dst: &mut BTreeMap<String, String>,
+    ops: Vec<(String, Option<String>)>,
+) -> Result<(), String> {
+    for (provider, val) in ops {
+        match val {
+            Some(v) => {
+                dst.insert(provider, v);
+            }
+            None => {
+                dst.remove(&provider);
+            }
         }
     }
-    Ok(clean)
+    if dst.len() > MAX_SHARED_PROVIDERS {
+        return Err(format!(
+            "공급자 항목 수가 허용 상한({MAX_SHARED_PROVIDERS}개)을 초과했습니다."
+        ));
+    }
+    Ok(())
+}
+
+type KeyUpdateOp = (String, Option<(String, Option<String>)>);
+
+fn validate_key_updates(raw: &BTreeMap<String, KeyPatchEntry>) -> Result<Vec<KeyUpdateOp>, String> {
+    if raw.len() > MAX_SHARED_PROVIDERS {
+        return Err(format!(
+            "공급자 항목 수가 허용 상한({MAX_SHARED_PROVIDERS}개)을 초과했습니다."
+        ));
+    }
+    let mut ops = Vec::with_capacity(raw.len());
+    for (k, entry) in raw {
+        let provider = validate_provider_id(k)?;
+        let key = match entry.api_key.as_deref() {
+            Some(raw_key) => {
+                let cleaned = validate_api_key(raw_key)?;
+                if cleaned.is_empty() {
+                    None
+                } else {
+                    Some(cleaned)
+                }
+            }
+            None => None,
+        };
+        let url = match entry.base_url.as_deref() {
+            Some(raw_url) => {
+                let cleaned = validate_endpoint_url(raw_url)?;
+                if cleaned.is_empty() {
+                    None
+                } else {
+                    Some(cleaned)
+                }
+            }
+            None => None,
+        };
+        ops.push((provider, key.map(|secret| (secret, url))));
+    }
+    Ok(ops)
+}
+
+fn validate_discovered_list(
+    models: &[SharedDiscoveredModel],
+) -> Result<Vec<SharedDiscoveredModel>, String> {
+    if models.len() > MAX_DISCOVERED_MODELS_PER_PROVIDER {
+        return Err(format!(
+            "발견 모델 수가 허용 상한({MAX_DISCOVERED_MODELS_PER_PROVIDER}개)을 초과했습니다."
+        ));
+    }
+    let mut items = Vec::with_capacity(models.len());
+    for m in models {
+        let id = validate_text_field(&m.id, MAX_MODEL_ID_BYTES, "모델 ID")?;
+        if id.is_empty() {
+            return Err("발견 모델 ID는 비어 있을 수 없습니다.".to_string());
+        }
+        let raw_name = if m.name.trim().is_empty() {
+            &id
+        } else {
+            &m.name
+        };
+        let name = validate_text_field(raw_name, MAX_MODEL_NAME_BYTES, "모델 표시 이름")?;
+        items.push(SharedDiscoveredModel {
+            id,
+            name,
+            context_window: m.context_window.filter(|&w| w > 0),
+            supports_reasoning: m.supports_reasoning,
+        });
+    }
+    Ok(items)
+}
+
+fn validate_discovered_entries(
+    raw: &BTreeMap<String, Vec<SharedDiscoveredModel>>,
+) -> Result<Vec<(String, Vec<SharedDiscoveredModel>)>, String> {
+    if raw.len() > MAX_SHARED_PROVIDERS {
+        return Err(format!(
+            "공급자 항목 수가 허용 상한({MAX_SHARED_PROVIDERS}개)을 초과했습니다."
+        ));
+    }
+    raw.iter()
+        .map(|(k, models)| Ok((validate_provider_id(k)?, validate_discovered_list(models)?)))
+        .collect()
 }
 
 impl CopilotPrefsDisk {
@@ -360,26 +458,117 @@ fn save_prefs_atomic_at_dir(base_data_dir: &Path, prefs: &CopilotPrefsDisk) -> R
     Ok(())
 }
 
+type ModelMap = BTreeMap<String, Vec<SharedDiscoveredModel>>;
+
+struct PreparedPatch {
+    active_provider: Option<String>,
+    active_model: Option<String>,
+    reasoning_effort: Option<String>,
+    urls_patch: Option<Vec<(String, Option<String>)>>,
+    models_patch: Option<Vec<(String, Option<String>)>>,
+    fast_models_patch: Option<Vec<(String, Option<String>)>>,
+    key_patches: Option<Vec<KeyUpdateOp>>,
+    discovered_patches: Option<Vec<(String, Vec<SharedDiscoveredModel>)>>,
+    full_keys: Option<BTreeMap<String, String>>,
+    full_key_urls: Option<BTreeMap<String, String>>,
+    full_discovered: Option<ModelMap>,
+}
+
+fn prepare_patch(input: &CopilotSharedInput) -> Result<PreparedPatch, String> {
+    let model_text = |v: &str| validate_text_field(v, MAX_MODEL_ID_BYTES, "공급자 모델");
+    let fast_text = |v: &str| validate_text_field(v, MAX_MODEL_ID_BYTES, "고속 모델");
+    Ok(PreparedPatch {
+        active_provider: input
+            .active_provider
+            .as_deref()
+            .map(validate_optional_provider_id)
+            .transpose()?,
+        active_model: input
+            .active_model
+            .as_deref()
+            .map(|v| validate_text_field(v, MAX_MODEL_ID_BYTES, "선택 모델"))
+            .transpose()?,
+        reasoning_effort: input
+            .reasoning_effort
+            .as_deref()
+            .map(validate_reasoning_effort)
+            .transpose()?,
+        urls_patch: input
+            .urls_by_provider
+            .as_ref()
+            .map(|m| validate_provider_map_patch(m, validate_endpoint_url))
+            .transpose()?,
+        models_patch: input
+            .models_by_provider
+            .as_ref()
+            .map(|m| validate_provider_map_patch(m, model_text))
+            .transpose()?,
+        fast_models_patch: input
+            .fast_models_by_provider
+            .as_ref()
+            .map(|m| validate_provider_map_patch(m, fast_text))
+            .transpose()?,
+        key_patches: input
+            .key_updates
+            .as_ref()
+            .map(validate_key_updates)
+            .transpose()?,
+        discovered_patches: input
+            .discovered_updates
+            .as_ref()
+            .map(validate_discovered_entries)
+            .transpose()?,
+        full_keys: input
+            .keys_by_provider
+            .as_ref()
+            .map(|m| validate_provider_map(m, validate_api_key))
+            .transpose()?,
+        full_key_urls: input
+            .key_urls_by_provider
+            .as_ref()
+            .map(|m| validate_provider_map(m, validate_endpoint_url))
+            .transpose()?,
+        full_discovered: input
+            .discovered_by_provider
+            .as_ref()
+            .map(|m| {
+                let entries = validate_discovered_entries(m)?;
+                Ok::<ModelMap, String>(entries.into_iter().filter(|(_, v)| !v.is_empty()).collect())
+            })
+            .transpose()?,
+    })
+}
+
+fn ensure_disk_loaded(state: &mut CopilotSharedState, base_data_dir: &Path) {
+    if state.disk_loaded {
+        return;
+    }
+    match load_prefs_strict_at_dir(base_data_dir) {
+        Ok(prefs) => state.prefs = prefs,
+        Err(_) => {
+            // Fail-Closed: symlink/traversal checks above already fail; corrupted or secret-injected JSON yields clean empty defaults.
+            eprintln!("copilot-prefs: ignoring invalid disk prefs");
+            state.prefs = CopilotPrefsDisk::default();
+        }
+    }
+    state.disk_loaded = true;
+}
+
+fn check_provider_cap(len: usize) -> Result<(), String> {
+    if len > MAX_SHARED_PROVIDERS {
+        return Err(format!(
+            "공급자 항목 수가 허용 상한({MAX_SHARED_PROVIDERS}개)을 초과했습니다."
+        ));
+    }
+    Ok(())
+}
+
 impl CopilotSharedStore {
     pub fn get_at_dir(&self, base_data_dir: &Path) -> Result<CopilotSharedSnapshot, String> {
         validate_safe_base_dir(base_data_dir)?;
-        let prefs_path = base_data_dir.join(PREFS_FILE_NAME);
-        refuse_symlink(&prefs_path)?;
-
+        refuse_symlink(&base_data_dir.join(PREFS_FILE_NAME))?;
         let mut guard = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
-        if !guard.disk_loaded {
-            match load_prefs_strict_at_dir(base_data_dir) {
-                Ok(prefs) => {
-                    guard.prefs = prefs;
-                }
-                Err(_) => {
-                    // Fail-Closed: symlink/traversal checks above already fail; corrupted or secret-injected JSON yields clean empty defaults.
-                    eprintln!("copilot-prefs: ignoring invalid disk prefs");
-                    guard.prefs = CopilotPrefsDisk::default();
-                }
-            }
-            guard.disk_loaded = true;
-        }
+        ensure_disk_loaded(&mut guard, base_data_dir);
         Ok(guard.snapshot())
     }
 
@@ -388,51 +577,90 @@ impl CopilotSharedStore {
         base_data_dir: &Path,
         input: &CopilotSharedInput,
     ) -> Result<CopilotSharedSnapshot, String> {
-        let next_prefs = CopilotPrefsDisk {
-            active_provider: input.active_provider.clone(),
-            active_model: input.active_model.clone(),
-            reasoning_effort: input.reasoning_effort.clone(),
-            urls_by_provider: input.urls_by_provider.clone(),
-            models_by_provider: input.models_by_provider.clone(),
-            fast_models_by_provider: input.fast_models_by_provider.clone(),
-        }
-        .validate_and_normalize()?;
-
-        let next_keys = match input.keys_by_provider.as_ref() {
-            Some(map) => Some(validate_provider_map(map, validate_api_key)?),
-            None => None,
-        };
-        let next_key_urls = match input.key_urls_by_provider.as_ref() {
-            Some(map) => Some(validate_provider_map(map, validate_endpoint_url)?),
-            None => None,
-        };
-        let next_discovered = match input.discovered_by_provider.as_ref() {
-            Some(map) => Some(validate_discovered_models(map)?),
-            None => None,
-        };
+        validate_safe_base_dir(base_data_dir)?;
+        let prefs_path = base_data_dir.join(PREFS_FILE_NAME);
+        refuse_symlink(&prefs_path)?;
+        let patch = prepare_patch(input)?;
 
         let mut guard = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         let state = &mut *guard;
-        save_prefs_atomic_at_dir(base_data_dir, &next_prefs)?;
-        state.prefs = next_prefs;
-        state.disk_loaded = true;
+        ensure_disk_loaded(state, base_data_dir);
 
-        if let Some(keys) = next_keys {
-            state.keys_by_provider = keys;
-            // Keep key URL bindings strictly aligned with active keys in RAM.
-            let keys_ref = &state.keys_by_provider;
-            state
-                .key_urls_by_provider
-                .retain(|prov, _| keys_ref.contains_key(prov));
+        let has_prefs_patch = patch.active_provider.is_some()
+            || patch.active_model.is_some()
+            || patch.reasoning_effort.is_some()
+            || patch.urls_patch.is_some()
+            || patch.models_patch.is_some()
+            || patch.fast_models_patch.is_some();
+
+        let mut next_prefs = state.prefs.clone();
+        if let Some(p) = patch.active_provider {
+            next_prefs.active_provider = p;
         }
-        if let Some(mut key_urls) = next_key_urls {
-            let keys_ref = &state.keys_by_provider;
-            key_urls.retain(|prov, _| keys_ref.contains_key(prov));
-            state.key_urls_by_provider = key_urls;
+        if let Some(m) = patch.active_model {
+            next_prefs.active_model = m;
         }
-        if let Some(discovered) = next_discovered {
-            state.discovered_by_provider = discovered;
+        if let Some(e) = patch.reasoning_effort {
+            next_prefs.reasoning_effort = e;
         }
+        if let Some(ops) = patch.urls_patch {
+            apply_string_patch(&mut next_prefs.urls_by_provider, ops)?;
+        }
+        if let Some(ops) = patch.models_patch {
+            apply_string_patch(&mut next_prefs.models_by_provider, ops)?;
+        }
+        if let Some(ops) = patch.fast_models_patch {
+            apply_string_patch(&mut next_prefs.fast_models_by_provider, ops)?;
+        }
+
+        let mut next_keys = patch
+            .full_keys
+            .unwrap_or_else(|| state.keys_by_provider.clone());
+        let mut next_key_urls = patch
+            .full_key_urls
+            .unwrap_or_else(|| state.key_urls_by_provider.clone());
+        next_key_urls.retain(|prov, _| next_keys.contains_key(prov));
+        if let Some(ops) = patch.key_patches {
+            for (provider, maybe_entry) in ops {
+                match maybe_entry {
+                    Some((secret, Some(url))) => {
+                        next_keys.insert(provider.clone(), secret);
+                        next_key_urls.insert(provider, url);
+                    }
+                    Some((secret, None)) => {
+                        next_keys.insert(provider.clone(), secret);
+                        next_key_urls.remove(&provider);
+                    }
+                    None => {
+                        next_keys.remove(&provider);
+                        next_key_urls.remove(&provider);
+                    }
+                }
+            }
+            check_provider_cap(next_keys.len())?;
+        }
+
+        let mut next_discovered = patch
+            .full_discovered
+            .unwrap_or_else(|| state.discovered_by_provider.clone());
+        if let Some(ops) = patch.discovered_patches {
+            for (provider, items) in ops {
+                if items.is_empty() {
+                    next_discovered.remove(&provider);
+                } else {
+                    next_discovered.insert(provider, items);
+                }
+            }
+            check_provider_cap(next_discovered.len())?;
+        }
+
+        if has_prefs_patch && (next_prefs != state.prefs || !prefs_path.exists()) {
+            save_prefs_atomic_at_dir(base_data_dir, &next_prefs)?;
+        }
+        state.prefs = next_prefs;
+        state.keys_by_provider = next_keys;
+        state.key_urls_by_provider = next_key_urls;
+        state.discovered_by_provider = next_discovered;
         state.version = state.version.saturating_add(1);
         Ok(state.snapshot())
     }
@@ -474,258 +702,5 @@ pub async fn set_copilot_shared_state(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    static TEST_SEQ: AtomicU64 = AtomicU64::new(1);
-
-    struct TempDirGuard(PathBuf);
-
-    impl TempDirGuard {
-        fn new(tag: &str) -> Self {
-            let n = TEST_SEQ.fetch_add(1, Ordering::Relaxed);
-            let dir = std::env::temp_dir().join(format!(
-                "eo-copilot-shared-{tag}-{}-{n}",
-                std::process::id()
-            ));
-            fs::create_dir_all(&dir).unwrap();
-            Self(dir)
-        }
-    }
-
-    impl Drop for TempDirGuard {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
-
-    #[test]
-    fn non_secret_prefs_persist_atomically_while_keys_and_models_stay_in_ram_only() {
-        let dir = TempDirGuard::new("roundtrip");
-        let store_win_a = CopilotSharedStore::default();
-
-        let mut urls = BTreeMap::new();
-        urls.insert(
-            "openai".to_string(),
-            "https://api.openai.com/v1".to_string(),
-        );
-        let mut models = BTreeMap::new();
-        models.insert("openai".to_string(), "gpt-4o".to_string());
-        let mut fast = BTreeMap::new();
-        fast.insert("openai".to_string(), "gpt-4o-mini".to_string());
-        let mut keys = BTreeMap::new();
-        keys.insert("openai".to_string(), "sk-live-secret-999".to_string());
-        let mut key_urls = BTreeMap::new();
-        key_urls.insert(
-            "openai".to_string(),
-            "https://api.openai.com/v1".to_string(),
-        );
-        let mut discovered = BTreeMap::new();
-        discovered.insert(
-            "openai".to_string(),
-            vec![SharedDiscoveredModel {
-                id: "gpt-4o".to_string(),
-                name: "GPT-4o".to_string(),
-                context_window: Some(128_000),
-                supports_reasoning: false,
-            }],
-        );
-
-        let saved = store_win_a
-            .set_at_dir(
-                &dir.0,
-                &CopilotSharedInput {
-                    active_provider: "openai".to_string(),
-                    active_model: "gpt-4o".to_string(),
-                    reasoning_effort: "high".to_string(),
-                    urls_by_provider: urls,
-                    models_by_provider: models,
-                    fast_models_by_provider: fast,
-                    keys_by_provider: Some(keys),
-                    key_urls_by_provider: Some(key_urls),
-                    discovered_by_provider: Some(discovered),
-                },
-            )
-            .unwrap();
-        assert_eq!(saved.version, 1);
-        assert_eq!(
-            saved.keys_by_provider.get("openai").map(String::as_str),
-            Some("sk-live-secret-999")
-        );
-
-        // Same store instance (Window B in same process) receives keys, URL bindings, and discovered models immediately.
-        let win_b = store_win_a.get_at_dir(&dir.0).unwrap();
-        assert_eq!(
-            win_b.keys_by_provider.get("openai").map(String::as_str),
-            Some("sk-live-secret-999")
-        );
-        assert_eq!(
-            win_b.key_urls_by_provider.get("openai").map(String::as_str),
-            Some("https://api.openai.com/v1")
-        );
-        assert_eq!(win_b.discovered_by_provider["openai"][0].id, "gpt-4o");
-
-        // On-disk JSON must NEVER contain apiKey / keysByProvider / secret value / discoveredByProvider.
-        let disk_raw = fs::read_to_string(dir.0.join(PREFS_FILE_NAME)).unwrap();
-        assert!(!disk_raw.contains("sk-live-secret-999"), "{disk_raw}");
-        assert!(!disk_raw.contains("apiKey"), "{disk_raw}");
-        assert!(!disk_raw.contains("keysByProvider"), "{disk_raw}");
-        assert!(!disk_raw.contains("discoveredByProvider"), "{disk_raw}");
-
-        // Simulated process restart: prefs return from disk, RAM keys and discovered cache are gone.
-        let restarted = CopilotSharedStore::default();
-        let after_restart = restarted.get_at_dir(&dir.0).unwrap();
-        assert_eq!(after_restart.active_provider, "openai");
-        assert_eq!(after_restart.active_model, "gpt-4o");
-        assert_eq!(after_restart.reasoning_effort, "high");
-        assert_eq!(
-            after_restart
-                .fast_models_by_provider
-                .get("openai")
-                .map(String::as_str),
-            Some("gpt-4o-mini")
-        );
-        assert!(after_restart.keys_by_provider.is_empty());
-        assert!(after_restart.key_urls_by_provider.is_empty());
-        assert!(after_restart.discovered_by_provider.is_empty());
-
-        // Deleting API key cleans up both keys_by_provider and key_urls_by_provider in RAM.
-        let cleared = store_win_a
-            .set_at_dir(
-                &dir.0,
-                &CopilotSharedInput {
-                    active_provider: "openai".to_string(),
-                    active_model: "gpt-4o".to_string(),
-                    reasoning_effort: "high".to_string(),
-                    keys_by_provider: Some(BTreeMap::new()),
-                    ..CopilotSharedInput::default()
-                },
-            )
-            .unwrap();
-        assert!(cleared.keys_by_provider.is_empty());
-        assert!(cleared.key_urls_by_provider.is_empty());
-    }
-
-    #[test]
-    fn hostile_inputs_unknown_secret_fields_oversize_traversal_and_symlinks_fail_closed() {
-        let dir = TempDirGuard::new("hostile");
-        let store = CopilotSharedStore::default();
-
-        // 1. Secret field injected on disk -> fail-closed parse & ignored on load.
-        let injected = r#"{"activeProvider":"openai","apiKey":"sk-injected"}"#;
-        assert!(parse_prefs_disk_bytes(injected.as_bytes()).is_err());
-        fs::write(dir.0.join(PREFS_FILE_NAME), injected).unwrap();
-        assert!(load_prefs_strict_at_dir(&dir.0).is_err());
-        let loaded = store.get_at_dir(&dir.0).unwrap();
-        assert_eq!(loaded.active_provider, "");
-        assert!(loaded.keys_by_provider.is_empty());
-
-        // 2. Corrupt JSON & oversized (>64 KiB) disk file refused.
-        assert!(parse_prefs_disk_bytes(b"{not-json").is_err());
-        let oversized = vec![b' '; MAX_PREFS_FILE_BYTES + 1];
-        assert!(parse_prefs_disk_bytes(&oversized).is_err());
-        fs::write(dir.0.join(PREFS_FILE_NAME), oversized).unwrap();
-        assert!(load_prefs_strict_at_dir(&dir.0).is_err());
-
-        // 3. Path traversal refused.
-        let traversal = dir.0.join("sub").join("..").join("sub");
-        assert!(store.get_at_dir(&traversal).is_err());
-
-        // 4. Unknown fields in IPC input rejected by serde deny_unknown_fields.
-        assert!(serde_json::from_str::<CopilotSharedInput>(r#"{"unknownSecret":"x"}"#).is_err());
-
-        // 5. Bounds: >16 providers, >2048 B URL, >256 B model, >200 models, >4096 B key (no secret leak in err).
-        let mut too_many_urls = BTreeMap::new();
-        for i in 0..=MAX_SHARED_PROVIDERS {
-            too_many_urls.insert(format!("p{i}"), "https://example.com".to_string());
-        }
-        assert!(store
-            .set_at_dir(
-                &dir.0,
-                &CopilotSharedInput {
-                    urls_by_provider: too_many_urls,
-                    ..CopilotSharedInput::default()
-                },
-            )
-            .is_err());
-
-        let mut long_url = BTreeMap::new();
-        long_url.insert(
-            "openai".to_string(),
-            format!("https://example.com/{}", "a".repeat(MAX_ENDPOINT_URL_BYTES)),
-        );
-        assert!(store
-            .set_at_dir(
-                &dir.0,
-                &CopilotSharedInput {
-                    urls_by_provider: long_url,
-                    ..CopilotSharedInput::default()
-                },
-            )
-            .is_err());
-
-        let mut too_many_models = BTreeMap::new();
-        too_many_models.insert(
-            "openai".to_string(),
-            (0..=MAX_DISCOVERED_MODELS_PER_PROVIDER)
-                .map(|i| SharedDiscoveredModel {
-                    id: format!("m-{i}"),
-                    name: format!("Model {i}"),
-                    context_window: None,
-                    supports_reasoning: false,
-                })
-                .collect(),
-        );
-        assert!(store
-            .set_at_dir(
-                &dir.0,
-                &CopilotSharedInput {
-                    discovered_by_provider: Some(too_many_models),
-                    ..CopilotSharedInput::default()
-                },
-            )
-            .is_err());
-
-        let mut long_key = BTreeMap::new();
-        let secret_marker = format!("sk-secret-value-{}", "x".repeat(MAX_API_KEY_BYTES));
-        long_key.insert("openai".to_string(), secret_marker);
-        let key_err = store
-            .set_at_dir(
-                &dir.0,
-                &CopilotSharedInput {
-                    keys_by_provider: Some(long_key),
-                    ..CopilotSharedInput::default()
-                },
-            )
-            .unwrap_err();
-        assert!(!key_err.contains("sk-secret-value"), "{key_err}");
-
-        let mut long_model = BTreeMap::new();
-        long_model.insert("openai".to_string(), "m".repeat(MAX_MODEL_ID_BYTES + 1));
-        assert!(store
-            .set_at_dir(
-                &dir.0,
-                &CopilotSharedInput {
-                    models_by_provider: long_model,
-                    ..CopilotSharedInput::default()
-                },
-            )
-            .is_err());
-
-        // 6. Symlink prefs file refused fail-closed.
-        #[cfg(unix)]
-        {
-            let target = dir.0.join("real.json");
-            fs::write(&target, "{}").unwrap();
-            let link_dir = TempDirGuard::new("symlink");
-            let link_path = link_dir.0.join(PREFS_FILE_NAME);
-            std::os::unix::fs::symlink(&target, &link_path).unwrap();
-            assert!(load_prefs_strict_at_dir(&link_dir.0).is_err());
-            assert!(store.get_at_dir(&link_dir.0).is_err());
-            assert!(store
-                .set_at_dir(&link_dir.0, &CopilotSharedInput::default())
-                .is_err());
-        }
-    }
-}
+#[path = "copilot_shared_tests.rs"]
+mod tests;

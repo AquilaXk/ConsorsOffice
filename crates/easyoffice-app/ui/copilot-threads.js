@@ -89,6 +89,7 @@
         const locations = Array.isArray(m.locations)
           ? m.locations.map(sanitizeLocation).filter(Boolean).slice(0, MAX_LOCATIONS_PER_MSG)
           : [];
+        const usage = sanitizeUsage(m.usage);
         clean.push({
           id: String(m.id || "a-" + clean.length),
           role: "assistant",
@@ -108,6 +109,7 @@
           error: Boolean(m.error),
           piiProtected: Boolean(m.piiProtected),
           piiRedactedCount: Math.max(0, Number(m.piiRedactedCount) || 0),
+          ...(usage ? { usage } : {}),
           request: sanitizeRequestMeta(m.request),
         });
       }
@@ -132,12 +134,17 @@
       lastContextTokens: Math.max(0, Number(raw.lastContextTokens) || 0),
     };
     const nano = Number(raw.costNanoUsd);
-    if (raw.hasCost && Number.isFinite(nano) && nano >= 0) {
+    if (
+      raw.hasCost !== false &&
+      raw.costNanoUsd !== undefined &&
+      raw.costNanoUsd !== null &&
+      Number.isFinite(nano) &&
+      nano >= 0
+    ) {
       out.costNanoUsd = nano;
       out.hasCost = true;
     } else {
       out.hasCost = false;
-      out.costNanoUsd = 0;
     }
     return out;
   }
@@ -373,15 +380,24 @@
       const del = document.createElement("button");
       del.type = "button";
       del.className = "eo-copilot-icon-btn eo-copilot-history-del";
-      del.disabled = Boolean(isBusy);
+      del.disabled = typeof isBusy === "function" ? Boolean(isBusy()) : Boolean(isBusy);
       del.dataset.deleteThreadId = t.id;
       del.setAttribute("aria-label", "대화 삭제");
       del.setAttribute("title", "삭제");
       icons?.setIcon?.(document, del, "close");
       del.addEventListener("click", (ev) => {
         ev.stopPropagation?.();
+        const curRows = Array.from(menuEl.querySelectorAll(".eo-copilot-history-item"));
+        const rowIdx = curRows.indexOf(row);
         store.remove(t.id);
         renderHistoryMenu({ document, menuEl, store, currentThreadId, isBusy, onSelect, onDelete });
+        const nextPicks = menuEl.querySelectorAll(".eo-copilot-history-pick");
+        if (nextPicks.length > 0) {
+          const targetIdx = Math.min(Math.max(0, rowIdx), nextPicks.length - 1);
+          nextPicks[targetIdx]?.focus?.();
+        } else {
+          document.getElementById("btn-copilot-history")?.focus?.();
+        }
         onDelete?.(t.id);
       });
 
@@ -440,6 +456,67 @@
       syncUsageMeter();
     }
 
+    function isRequestTargetIntact(req) {
+      if (!req?.command) return true;
+      const mod = req.mod || ctx.getActiveModule();
+      return Boolean(req.target) && ctx.snapshotTarget?.(mod, req.target) === req.targetSnapshot;
+    }
+
+    function validateTurnReissue(req, { skipSnapshotCheck = false, verb = "보낼" } = {}) {
+      const reqMod = req?.mod || ctx.getActiveModule();
+      if (!ctx.isModuleSupported(reqMod)) return `현재 문서에서는 이 요청을 다시 ${verb} 수 없습니다`;
+      if (reqMod !== ctx.getActiveModule()) return `${reqMod} 문서에서만 다시 ${verb} 수 있습니다`;
+      if (!ctx.ensureModelConfigured()) return "unconfigured";
+      if (req?.command && !req.target) return `선택한 내용이 바뀌었거나 복원되어 다시 ${verb} 수 없습니다`;
+      if (!skipSnapshotCheck && !isRequestTargetIntact(req)) return `선택한 내용이 바뀌어 다시 ${verb} 수 없습니다`;
+      return "";
+    }
+
+    function recomputeUsageAndAnchor() {
+      ctx.resetAnchorAndUsage?.();
+      for (const m of ctx.messages) {
+        if (m?.role === "assistant" && m.usage) ctx.recordTurnUsage?.(m.usage);
+      }
+      syncUsageMeter();
+    }
+
+    async function runWithTurnLock(fn) {
+      if (ctx.isBusy()) return null;
+      ctx.setRegenerating?.(true);
+      let dispatchReq = null;
+      try {
+        dispatchReq = await fn();
+      } finally {
+        ctx.setRegenerating?.(false);
+        if (!dispatchReq) ctx.onAbortRegenUi?.();
+      }
+      if (dispatchReq) await ctx.runRequest(dispatchReq);
+      return dispatchReq;
+    }
+
+    async function rollbackBranchTail(userIdx, req, verb = "보낼") {
+      let undoTarget = null;
+      for (let i = ctx.messages.length - 1; i >= userIdx; i -= 1) {
+        const m = ctx.messages[i];
+        if (m?.role === "assistant" && m.applied && !m.undone) { undoTarget = m; break; }
+      }
+      if (undoTarget) {
+        if (undoTarget.change?.state === "pending") ctx.clearPreview?.();
+        if (!(await ctx.undoLastTurn?.(undoTarget.id))) {
+          ctx.notifyAndRender?.("");
+          return false;
+        }
+        undoTarget.undone = true;
+        ctx.settleChange?.(undoTarget.change);
+      }
+      ctx.dismissPreview();
+      if (!isRequestTargetIntact(req)) {
+        ctx.notifyAndRender?.(`선택한 내용이 바뀌어 다시 ${verb} 수 없습니다`);
+        return false;
+      }
+      return true;
+    }
+
     function editAndBranch(msg, nextPrompt) {
       if (ctx.isBusy() || !ctx.isModuleSupported()) return;
       const idx = ctx.messages.indexOf(msg);
@@ -449,19 +526,69 @@
       store.saveBranchCopy({ module: ctx.getActiveModule(), messages: ctx.messages, usage: ctx.getUsageSnapshot?.() });
       ctx.dismissPreview();
       ctx.messages.splice(idx);
+      recomputeUsageAndAnchor();
       ctx.runPrompt(clipped);
     }
 
-    function resendRawPii(msg) {
+    function regenerateLast(last, asked, feedbackNote) {
+      if (ctx.isBusy()) return undefined;
+      if (last?.role !== "assistant" || last.pending || !last.request || asked?.role !== "user") return undefined;
+      const req = last.request;
+      const err = validateTurnReissue(req, { skipSnapshotCheck: Boolean(last.applied && !last.undone), verb: "생성할" });
+      if (err) {
+        if (err !== "unconfigured") ctx.notifyAndRender?.(err);
+        return undefined;
+      }
+      const userIdx = ctx.messages.length - 2;
+      return runWithTurnLock(async () => {
+        if (!(await rollbackBranchTail(userIdx, req, "생성할"))) return null;
+        if (ctx.messages.at(-1) !== last || ctx.messages.at(-2) !== asked) {
+          ctx.notifyAndRender?.("");
+          return null;
+        }
+        ctx.messages.splice(-2, 2);
+        recomputeUsageAndAnchor();
+        return { ...req, feedbackNote };
+      });
+    }
+
+    async function resendRawPii(msg) {
       if (ctx.isBusy() || !msg?.request) return;
       const idx = ctx.messages.indexOf(msg);
       if (idx < 0) return;
-      const req = { ...msg.request, target: null, allowPiiOnce: true };
-      if (idx === ctx.messages.length - 1 && idx > 0 && ctx.messages[idx - 1]?.role === "user") {
-        ctx.dismissPreview();
-        ctx.messages.splice(idx - 1, 2);
+      const req = msg.request;
+      const userIdx = idx > 0 && ctx.messages[idx - 1]?.role === "user" ? idx - 1 : idx;
+      const anchorUser = ctx.messages[userIdx];
+      const hasAppliedTail = ctx.messages
+        .slice(userIdx)
+        .some((m) => m?.role === "assistant" && m.applied && !m.undone);
+      const err = validateTurnReissue(req, { skipSnapshotCheck: hasAppliedTail });
+      if (err) {
+        if (err !== "unconfigured") ctx.notifyAndRender?.(err);
+        return;
       }
-      ctx.runRequest(req);
+      await runWithTurnLock(async () => {
+        if (ctx.messages.indexOf(msg) !== idx || ctx.messages[userIdx] !== anchorUser) {
+          ctx.notifyAndRender?.("");
+          return null;
+        }
+        if (!(await rollbackBranchTail(userIdx, req))) return null;
+        if (ctx.messages.indexOf(msg) !== idx || ctx.messages[userIdx] !== anchorUser) {
+          ctx.notifyAndRender?.("");
+          return null;
+        }
+        const isLastTurn = idx === ctx.messages.length - 1;
+        if (!isLastTurn) {
+          store.saveBranchCopy({
+            module: ctx.getActiveModule(),
+            messages: ctx.messages,
+            usage: ctx.getUsageSnapshot?.(),
+          });
+        }
+        ctx.messages.splice(userIdx);
+        recomputeUsageAndAnchor();
+        return { ...req, allowPiiOnce: true };
+      });
     }
 
     function renderMenu() {
@@ -482,6 +609,7 @@
       switchTo,
       startNew,
       editAndBranch,
+      regenerateLast,
       resendRawPii,
       renderMenu,
     };

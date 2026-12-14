@@ -111,8 +111,73 @@
     }
   }
 
+  function sanitizeMapPatch(raw, valCleaner) {
+    const out = Object.create(null);
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+    let count = 0;
+    for (const [k, v] of Object.entries(raw)) {
+      if (count >= MAX_PROVIDERS) break;
+      const pk = cleanProviderId(k);
+      if (!pk) continue;
+      if (typeof v === "string" && v.trim() === "") {
+        out[pk] = "";
+        count += 1;
+        continue;
+      }
+      const pv = valCleaner(v);
+      if (pv) {
+        out[pk] = pv;
+        count += 1;
+      }
+    }
+    return out;
+  }
+
+  function sanitizeKeyUpdates(raw) {
+    const out = Object.create(null);
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+    let count = 0;
+    for (const [k, entry] of Object.entries(raw)) {
+      if (count >= MAX_PROVIDERS) break;
+      const pk = cleanProviderId(k);
+      if (!pk || !entry || typeof entry !== "object") continue;
+      const key = cleanBoundedStr(entry.apiKey, MAX_KEY_BYTES);
+      if (key) {
+        const url = cleanEndpointUrl(entry.baseUrl);
+        out[pk] = url ? { apiKey: key, baseUrl: url } : { apiKey: key };
+      } else {
+        out[pk] = { apiKey: null };
+      }
+      count += 1;
+    }
+    return out;
+  }
+
+  function mergeMapPatch(dst, patch) {
+    const out = Object.assign(Object.create(null), dst || {});
+    if (!patch || typeof patch !== "object") return out;
+    for (const [k, v] of Object.entries(patch)) {
+      if (v) out[k] = v;
+      else delete out[k];
+    }
+    return sanitizeMap(out, (x) => x);
+  }
+
+  function isFullDesktopSnapshot(raw) {
+    return Boolean(
+      raw &&
+      typeof raw === "object" &&
+      Object.hasOwn(raw, "activeProvider") &&
+      Object.hasOwn(raw, "urlsByProvider") &&
+      Object.hasOwn(raw, "keysByProvider") &&
+      Object.hasOwn(raw, "discoveredByProvider")
+    );
+  }
+
   function createCopilotPrefsStore({ catalog, getBridge, getStorage } = {}) {
     let mutationSeq = 0;
+    let pendingWrites = 0;
+    let lastVersion = 0;
     let syncQueue = Promise.resolve();
 
     const desktopBridge = () => (typeof getBridge === "function" ? getBridge() : host.__EASYOFFICE_DESKTOP_BRIDGE__);
@@ -177,9 +242,82 @@
       }
     }
 
+    function normalizeDesktopSnapshot(raw) {
+      const prefs = sanitizePrefsPayload(raw);
+      const keysByProvider = sanitizeMap(raw.keysByProvider, (v) => cleanBoundedStr(v, MAX_KEY_BYTES));
+      const keyUrlsByProvider = sanitizeMap(raw.keyUrlsByProvider, cleanEndpointUrl);
+      for (const k of Object.keys(keyUrlsByProvider)) {
+        if (!Object.hasOwn(keysByProvider, k)) delete keyUrlsByProvider[k];
+      }
+      const discoveredByProvider = sanitizeDiscovered(raw.discoveredByProvider);
+      return {
+        ...prefs,
+        keysByProvider,
+        keyUrlsByProvider,
+        discoveredByProvider,
+        includeSecrets: true,
+      };
+    }
+
+    function sanitizePatchPayload(raw) {
+      const src = raw && typeof raw === "object" ? raw : {};
+      const out = Object.create(null);
+      if (Object.hasOwn(src, "activeProvider") && src.activeProvider !== undefined) {
+        out.activeProvider = cleanProviderId(src.activeProvider);
+      }
+      if (Object.hasOwn(src, "activeModel") && src.activeModel !== undefined) {
+        out.activeModel = typeof src.activeModel === "string" && src.activeModel.trim() === ""
+          ? ""
+          : cleanBoundedStr(src.activeModel, MAX_MODEL_BYTES);
+      }
+      if (Object.hasOwn(src, "reasoningEffort") && src.reasoningEffort !== undefined) {
+        out.reasoningEffort = cleanEffort(src.reasoningEffort, catalog?.DEFAULT_REASONING_EFFORT || "medium");
+      }
+      if (src.urlsByProvider && typeof src.urlsByProvider === "object") {
+        const urls = src.urlsByProvider instanceof Map
+          ? mapToPlainObject(src.urlsByProvider, cleanEndpointUrl)
+          : sanitizeMapPatch(src.urlsByProvider, cleanEndpointUrl);
+        if (Object.keys(urls).length > 0) out.urlsByProvider = urls;
+      }
+      if (src.modelsByProvider && typeof src.modelsByProvider === "object") {
+        const models = src.modelsByProvider instanceof Map
+          ? mapToPlainObject(src.modelsByProvider, (v) => cleanBoundedStr(v, MAX_MODEL_BYTES))
+          : sanitizeMapPatch(src.modelsByProvider, (v) => cleanBoundedStr(v, MAX_MODEL_BYTES));
+        if (Object.keys(models).length > 0) out.modelsByProvider = models;
+      }
+      if (src.fastModelsByProvider && typeof src.fastModelsByProvider === "object") {
+        const fast = src.fastModelsByProvider instanceof Map
+          ? mapToPlainObject(src.fastModelsByProvider, (v) => cleanBoundedStr(v, MAX_MODEL_BYTES))
+          : sanitizeMapPatch(src.fastModelsByProvider, (v) => cleanBoundedStr(v, MAX_MODEL_BYTES));
+        if (Object.keys(fast).length > 0) out.fastModelsByProvider = fast;
+      }
+      if (src.keyUpdates && typeof src.keyUpdates === "object") {
+        const updates = sanitizeKeyUpdates(src.keyUpdates);
+        if (Object.keys(updates).length > 0) out.keyUpdates = updates;
+      }
+      if (src.discoveredUpdates && typeof src.discoveredUpdates === "object") {
+        const discovered = sanitizeDiscovered(src.discoveredUpdates);
+        if (Object.keys(discovered).length > 0) out.discoveredUpdates = discovered;
+      }
+      return out;
+    }
+
+    function applyPatchToFallbackPrefs(current, patch) {
+      const base = current || sanitizePrefsPayload({});
+      return sanitizePrefsPayload({
+        activeProvider: Object.hasOwn(patch, "activeProvider") ? patch.activeProvider : base.activeProvider,
+        activeModel: Object.hasOwn(patch, "activeModel") ? patch.activeModel : base.activeModel,
+        reasoningEffort: Object.hasOwn(patch, "reasoningEffort") ? patch.reasoningEffort : base.reasoningEffort,
+        urlsByProvider: patch.urlsByProvider ? mergeMapPatch(base.urlsByProvider, patch.urlsByProvider) : base.urlsByProvider,
+        modelsByProvider: patch.modelsByProvider ? mergeMapPatch(base.modelsByProvider, patch.modelsByProvider) : base.modelsByProvider,
+        fastModelsByProvider: patch.fastModelsByProvider ? mergeMapPatch(base.fastModelsByProvider, patch.fastModelsByProvider) : base.fastModelsByProvider,
+      });
+    }
+
     function sync(applySnapshot) {
       const task = syncQueue.then(async () => {
         const readAtSeq = mutationSeq;
+        if (pendingWrites > 0) return false;
         if (isDesktopMode()) {
           let raw;
           try {
@@ -187,25 +325,15 @@
           } catch {
             return false;
           }
-          if (readAtSeq !== mutationSeq || !raw || typeof raw !== "object") return false;
-          const prefs = sanitizePrefsPayload(raw);
-          const keysByProvider = sanitizeMap(raw.keysByProvider, (v) => cleanBoundedStr(v, MAX_KEY_BYTES));
-          const keyUrlsByProvider = sanitizeMap(raw.keyUrlsByProvider, cleanEndpointUrl);
-          for (const k of Object.keys(keyUrlsByProvider)) {
-            if (!Object.hasOwn(keysByProvider, k)) delete keyUrlsByProvider[k];
-          }
-          const discoveredByProvider = sanitizeDiscovered(raw.discoveredByProvider);
-          applySnapshot?.({
-            ...prefs,
-            keysByProvider,
-            keyUrlsByProvider,
-            discoveredByProvider,
-            includeSecrets: true,
-          });
+          if (readAtSeq !== mutationSeq || pendingWrites > 0 || !raw || typeof raw !== "object") return false;
+          const ver = Number(raw.version) || 0;
+          if (ver > 0 && ver < lastVersion) return false;
+          if (ver > lastVersion) lastVersion = ver;
+          applySnapshot?.(normalizeDesktopSnapshot(raw));
           return true;
         }
         const localPrefs = readFallbackLocalPrefs();
-        if (!localPrefs || readAtSeq !== mutationSeq) return false;
+        if (!localPrefs || readAtSeq !== mutationSeq || pendingWrites > 0) return false;
         applySnapshot?.({
           ...localPrefs,
           includeSecrets: false,
@@ -216,48 +344,42 @@
       return task;
     }
 
-    function save(state) {
+    function save(patchOrBuilder, { applyMerged } = {}) {
       mutationSeq += 1;
-      const prefsPayload = sanitizePrefsPayload({
-        activeProvider: state?.providerKind || "",
-        activeModel: state?.providerModel || "",
-        reasoningEffort: state?.reasoningEffort || catalog?.DEFAULT_REASONING_EFFORT || "medium",
-        urlsByProvider: mapToPlainObject(state?.urlsByProvider, cleanEndpointUrl),
-        modelsByProvider: mapToPlainObject(state?.modelsByProvider, (v) => cleanBoundedStr(v, MAX_MODEL_BYTES)),
-        fastModelsByProvider: mapToPlainObject(state?.fastModelsByProvider, (v) => cleanBoundedStr(v, MAX_MODEL_BYTES)),
-      });
+      pendingWrites += 1;
+      const writeAtSeq = mutationSeq;
+      const task = syncQueue.catch(() => false).then(async () => {
+        let decremented = false;
+        try {
+          const rawPatch = typeof patchOrBuilder === "function" ? patchOrBuilder() : patchOrBuilder;
+          const payload = sanitizePatchPayload(rawPatch);
+          if (Object.keys(payload).length === 0) return null;
 
-      if (isDesktopMode()) {
-        const keysByProvider = mapToPlainObject(state?.keysByProvider, (v) => cleanBoundedStr(v, MAX_KEY_BYTES));
-        const keyUrlsByProvider = mapToPlainObject(state?.keyUrlsByProvider, cleanEndpointUrl);
-        for (const k of Object.keys(keyUrlsByProvider)) {
-          if (!Object.hasOwn(keysByProvider, k)) delete keyUrlsByProvider[k];
-        }
-        const discoveredObj = Object.create(null);
-        if (state?.discoveredByProvider instanceof Map) {
-          let pCount = 0;
-          for (const [k, v] of state.discoveredByProvider.entries()) {
-            if (pCount >= MAX_PROVIDERS) break;
-            const pk = cleanProviderId(k);
-            if (!pk) continue;
-            discoveredObj[pk] = v;
-            pCount += 1;
+          if (isDesktopMode()) {
+            const res = await desktopBridge().copilotShared.set(payload);
+            pendingWrites = Math.max(0, pendingWrites - 1);
+            decremented = true;
+            const ver = Number(res?.version) || 0;
+            if (ver > lastVersion) lastVersion = ver;
+            if (writeAtSeq === mutationSeq && pendingWrites === 0 && isFullDesktopSnapshot(res)) {
+              applyMerged?.(normalizeDesktopSnapshot(res));
+            }
+            return res;
           }
-        }
-        const payload = {
-          ...prefsPayload,
-          keysByProvider,
-          keyUrlsByProvider,
-          discoveredByProvider: sanitizeDiscovered(discoveredObj),
-        };
-        const p = Promise.resolve(desktopBridge().copilotShared.set(payload)).catch(() => null);
-        syncQueue = syncQueue.then(() => p);
-        return p;
-      }
 
-      // Browser / --serve fallback stores ONLY non-secret preferences, never API keys or tokens.
-      writeFallbackLocalPrefs(prefsPayload);
-      return Promise.resolve(null);
+          // Browser / --serve fallback stores ONLY non-secret preferences, never API keys or tokens.
+          const current = readFallbackLocalPrefs();
+          const merged = applyPatchToFallbackPrefs(current, payload);
+          writeFallbackLocalPrefs(merged);
+          return null;
+        } catch {
+          return null;
+        } finally {
+          if (!decremented) pendingWrites = Math.max(0, pendingWrites - 1);
+        }
+      });
+      syncQueue = task.catch(() => null);
+      return task;
     }
 
     return {

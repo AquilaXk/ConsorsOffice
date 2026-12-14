@@ -635,6 +635,17 @@
         if (Array.isArray(res.compactedHistory) && res.compactedHistory.length > 0) {
           sessionAnchor?.setCompactedHistory?.(res.compactedHistory, turn.turnId + "-u");
         }
+        if (res.usage && typeof res.usage === "object") {
+          const inp = Number(res.usage.inputTokens) || 0;
+          const out = Number(res.usage.outputTokens) || 0;
+          const ctxTok = Number(res.lastContextTokens);
+          assistantEntry.usage = {
+            ...res.usage,
+            lastContextTokens: Number.isFinite(ctxTok) && ctxTok > 0 ? ctxTok : inp + out,
+          };
+        } else {
+          assistantEntry.usage = null;
+        }
         usageTracker?.record(res.usage, res.lastContextTokens);
         const ops = Array.isArray(res?.operations) ? res.operations : [];
         const explicitLocs = normalizeLocations(res?.locations, mod);
@@ -735,12 +746,21 @@
       restoreUsage: (u) => usageTracker?.record?.(u, u.lastContextTokens),
       stopAllRuns: () => { copilotActions.abortPerformance(); stopActiveRun(); dismissPreview(); },
       resetThreadDom: () => { threadView.clearEditing?.(); sessionAnchor?.resetSession(true); resetSessionExtras(); copilotActions.clearUndo(); },
+      setRegenerating: (next) => { regenerating = Boolean(next); syncMessageActions(); },
+      onAbortRegenUi: () => { syncCommandRow(); syncMessageActions(); },
+      snapshotTarget: (mod, target) => copilotActions.snapshotTarget(mod, target),
+      clearPreview: () => copilotActions.clearPreview(),
+      undoLastTurn: (id) => copilotActions.undoLastTurn(id),
+      settleChange: (ch) => editMode.settle(ch),
+      resetAnchorAndUsage: () => { sessionAnchor?.resetSession(true); resetSessionExtras(); },
+      recordTurnUsage: (u) => usageTracker?.record?.(u, u.lastContextTokens),
+      notifyAndRender: (msg) => { if (msg) setStatusFeedback?.(msg); renderThread(); },
       clearComposerInput: () => { const el = byId("copilot-input"); if (el) { el.value = ""; autoGrowTextarea(el); } },
       onRestored: () => { renderThread(); syncComposerControls(); },
       dismissPreview,
       ensureModelConfigured: () => { if (modelUi.isConfigured()) return true; modelUi.openDialog(undefined, undefined, "전송하기 전에 API 키를 입력하거나 로컬 모델을 선택해 주세요."); return false; },
       runPrompt: (prompt) => { void runTurn({ prompt }); },
-      runRequest: (req) => { void runTurn(req); },
+      runRequest: (req) => runTurn(req),
     }) || null;
 
     function runTurn(request, options) {
@@ -763,44 +783,11 @@
       return runTurn({ prompt }, { clearInput: true });
     }
 
-    // 재생성 상태 파이프라인: 사전 검증 -> 미적용 대상 무결성 확인 -> 편집 롤백/정산 -> 재확인·동시성 검증 후 재전송.
-    async function regenerateLast() {
-      if (running || regenerating) return;
+    function regenerateLast() {
       const last = messages.at(-1);
       const asked = messages.at(-2);
-      if (last?.role !== "assistant" || last.pending || !last.request || asked?.role !== "user") return;
-      if (!isModuleSupported(last.request.mod ?? getActiveModule())) return;
-      if (!modelUi.isConfigured()) {
-        modelUi.openDialog(undefined, undefined, "전송하기 전에 API 키를 입력하거나 로컬 모델을 선택해 주세요.");
-        return;
-      }
-      const req = last.request;
-      const feedbackNote = feedback.feedbackNote(last);
-      const isTargetIntact = () => !req.target || copilotActions.snapshotTarget(req.mod, req.target) === req.targetSnapshot;
-      const abortWithFeedback = (msg) => { if (msg) setStatusFeedback?.(msg); renderThread(); };
-      regenerating = true;
-      syncMessageActions();
-      let dispatchReq = null;
-      try {
-        if (last.applied && !last.undone) {
-          if (last.change?.state === "pending") copilotActions.clearPreview();
-          if (!(await copilotActions.undoLastTurn(last.id))) { renderThread(); return; }
-          last.undone = true;
-          editMode.settle(last.change);
-          if (!isTargetIntact()) { abortWithFeedback("선택한 내용이 바뀌어 다시 생성할 수 없습니다"); return; }
-        } else {
-          if (!isTargetIntact()) { abortWithFeedback("선택한 내용이 바뀌어 다시 생성할 수 없습니다"); return; }
-          if (last.change?.state === "pending") copilotActions.clearPreview();
-          editMode.settle(last.change);
-        }
-        if (messages.at(-1) !== last || messages.at(-2) !== asked) { renderThread(); return; }
-        messages.splice(-2, 2);
-        dispatchReq = { ...req, feedbackNote };
-      } finally {
-        regenerating = false;
-        if (!dispatchReq) { syncCommandRow(); syncMessageActions(); }
-      }
-      if (dispatchReq) await runTurn(dispatchReq);
+      if (last?.role !== "assistant" || last.pending || !last.request || asked?.role !== "user") return undefined;
+      return threadCtrl?.regenerateLast?.(last, asked, feedback.feedbackNote(last));
     }
 
     function stopActiveRun() {

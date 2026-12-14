@@ -109,6 +109,11 @@ export const copilotPd495Steps = [
     assert.deepEqual(menuCheck, { menuVisible: true, taVisible: true });
     if (captureDir) await page.screenshot({ path: path.join(captureDir, "pd495-history-edit-light.png") });
 
+    // Real WebKit focus check: deleting the single saved thread restores focus to #btn-copilot-history and Escape closes cleanly.
+    await page.click("#copilot-history-menu .eo-copilot-history-del");
+    const focusAfterDel = await page.evaluate(() => document.activeElement?.id || "");
+    assert.equal(focusAfterDel, "btn-copilot-history", "emptying history restores focus to history button in real WebKit");
+
     assert.deepEqual(errors, [], `unexpected pageerror: ${errors.join("; ")}`);
   }],
 ];

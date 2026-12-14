@@ -128,17 +128,33 @@
         if (typeof hwpApi.previewText === "function" && typeof hwpApi.paragraphInfo === "function" && index !== "end") {
           const info = hwpApi.paragraphInfo(Number(index));
           if (info) {
+            // rhwp WASM replaceText uses Rust char (Unicode scalar value) offsets, not UTF-16 code units.
+            const cpLen = (s) => Array.from(String(s ?? "")).length;
             if (kind === "doc.replace_span") {
               const search = String(op.search ?? "");
               const replace = String(op.replace ?? "");
               const firstAt = search ? info.text.indexOf(search) : -1;
               if (firstAt !== -1 && info.text.indexOf(search, firstAt + 1) === -1 && !replace.includes("\n")) {
-                typing = { index: info.index, charOffset: firstAt, originalSlice: search, text: replace, expectedDocumentGeneration: info.generation };
+                typing = {
+                  index: info.index,
+                  charOffset: cpLen(info.text.slice(0, firstAt)),
+                  deleteCount: cpLen(search),
+                  originalSlice: search,
+                  text: replace,
+                  expectedDocumentGeneration: info.generation,
+                };
               }
             } else if (kind === "doc.replace_paragraphs" && Array.isArray(op.replacements) && op.replacements.length === 1) {
               const nextText = String(op.replacements[0]?.text ?? "");
               if (!nextText.includes("\n")) {
-                typing = { index: info.index, charOffset: 0, originalSlice: info.text, text: nextText, expectedDocumentGeneration: info.generation };
+                typing = {
+                  index: info.index,
+                  charOffset: 0,
+                  deleteCount: cpLen(info.text),
+                  originalSlice: info.text,
+                  text: nextText,
+                  expectedDocumentGeneration: info.generation,
+                };
               }
             }
           }

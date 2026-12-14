@@ -63,7 +63,7 @@
         world,
         last: entry === last,
         drawn,
-        label: String(node?.text ?? "").trim(),
+        label: String(node?.text ?? node?.label ?? "").trim(),
         text: "",
       }));
     }

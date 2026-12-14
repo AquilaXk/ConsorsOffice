@@ -347,20 +347,24 @@
         typing = createTypist({ onBlink: (idle) => cursor.setIdle(idle), ...(speed ? { typeSpeed: speed, maxTotalMs: totalMs, sentencePauseMs: 40 } : {}) });
         // 타이머 안에서 던진 오류는 약속이 받지 못한다: 붙잡아 입력을 끝내고 다 기다린 뒤 다시 던진다.
         let failure = null;
-        const result = await typing.type(text, (prefix) => {
-          try {
-            setText(prefix);
-            const caret = caretFor ? caretFor(prefix) : caretAt(el);
-            cursor.setCaret(caret);
-            cursor.place(caret.left + 2, caret.top + caret.height / 2);
-          } catch (error) {
-            failure = error;
-            typing.stop();
-          }
-        });
-        typing = null;
-        if (failure) throw failure;
-        return result;
+        try {
+          const result = await typing.type(text, (prefix) => {
+            try {
+              setText(prefix);
+              const caret = caretFor ? caretFor(prefix) : caretAt(el);
+              cursor.setCaret(caret);
+              cursor.place(caret.left + 2, caret.top + caret.height / 2);
+            } catch (error) {
+              failure = error;
+              typing.stop();
+            }
+          });
+          if (failure) throw failure;
+          return result;
+        } finally {
+          typing = null;
+          cursor.setCaret(null);
+        }
       }
 
       // 선택한 글을 지우고 `el`에 새 글을 한 자씩 쳐 넣는다.

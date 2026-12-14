@@ -459,10 +459,10 @@
     };
   }
 
-  // Smooth rAF text streaming modeled on `assistant-ui` (`useSmooth` adaptive backlog pacing) with UTF-16 code-point safety.
-  const SMOOTH_BASE_CPS = 55;
-  const SMOOTH_MAX_LAG_MS = 220;
-  const SMOOTH_FINISH_CAP_MS = 950;
+  // 적응형 rAF 백로그 제어 스트리머(UTF-16 서로게이트 쌍 경계 보호·움직임 줄이기 즉시 반영).
+  const SMOOTH_BASE_CPS = 48;
+  const SMOOTH_MAX_LAG_MS = 650;
+  const SMOOTH_FINISH_CAP_MS = 1100;
   const SMOOTH_MAX_STEP_MS = 64;
 
   function alignCodePointEnd(str, idx) {
@@ -539,14 +539,16 @@
         if (finishing) resolveFinishers();
         return;
       }
-      let cps = Math.max(SMOOTH_BASE_CPS, (remaining * 1000) / SMOOTH_MAX_LAG_MS);
+      let cps;
       if (finishing) {
         const leftMs = finishDeadline - nowMs;
         if (leftMs <= dt) {
           flushAll();
           return;
         }
-        cps = Math.max(cps, (remaining * 1000) / leftMs);
+        cps = Math.max(SMOOTH_BASE_CPS, (remaining * 1000) / leftMs);
+      } else {
+        cps = Math.max(SMOOTH_BASE_CPS, (remaining * 1000) / SMOOTH_MAX_LAG_MS);
       }
       carry += (cps * dt) / 1000;
       const step = Math.floor(carry);

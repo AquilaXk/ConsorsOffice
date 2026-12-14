@@ -755,6 +755,19 @@ export interface PreviewCopilotTextResult {
   cursorOffset: number;
 }
 
+function codePointLength(str: string): number {
+  let count = 0;
+  for (let i = 0; i < str.length; i += 1) {
+    const code = str.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff && i + 1 < str.length) {
+      const next = str.charCodeAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) i += 1;
+    }
+    count += 1;
+  }
+  return count;
+}
+
 export function parsePreviewCopilotTextParams(raw: Record<string, unknown>): PreviewCopilotTextParams {
   assertOnlyKeys(
     raw,
@@ -768,7 +781,7 @@ export function parsePreviewCopilotTextParams(raw: Record<string, unknown>): Pre
     throw new Error('text must be a string');
   }
   const text = cleanPlainText(raw.text).replace(/\n/g, ' ');
-  if (text.length > COPILOT_MAX_PARAGRAPH_CHARS) {
+  if (codePointLength(text) > COPILOT_MAX_PARAGRAPH_CHARS) {
     throw new Error(`미리보기 텍스트 길이가 ${COPILOT_MAX_PARAGRAPH_CHARS}자를 초과했습니다.`);
   }
   const expectedDocumentGeneration = raw.expectedDocumentGeneration === undefined
@@ -811,7 +824,8 @@ export function previewCopilotText(
   if (params.charOffset > c.length || params.charOffset + params.deleteCount > c.length) {
     throw new Error('미리보기 문자 오프셋이 문단 범위를 벗어났습니다.');
   }
-  const nextLength = c.length - params.deleteCount + params.text.length;
+  const insertedChars = codePointLength(params.text);
+  const nextLength = c.length - params.deleteCount + insertedChars;
   if (nextLength > COPILOT_MAX_PARAGRAPH_CHARS) {
     throw new Error(`미리보기 후 문단 길이가 ${COPILOT_MAX_PARAGRAPH_CHARS}자를 초과했습니다.`);
   }
@@ -819,13 +833,16 @@ export function previewCopilotText(
   if (!res.ok) {
     throw new Error('문단 미리보기 치환에 실패했습니다.');
   }
-  const cursorOffset = params.charOffset + params.text.length;
+  const appliedLength = typeof res.newLength === 'number' && Number.isSafeInteger(res.newLength) && res.newLength >= 0
+    ? res.newLength
+    : insertedChars;
+  const cursorOffset = params.charOffset + appliedLength;
   if (params.render !== false && typeof input?.moveCursorTo === 'function') {
     input.moveCursorTo({ sectionIndex: c.section, paragraphIndex: c.paragraph, charOffset: cursorOffset });
   }
   return {
     ok: true,
-    appliedLength: params.text.length,
+    appliedLength,
     cursorOffset,
   };
 }

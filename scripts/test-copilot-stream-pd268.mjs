@@ -282,3 +282,77 @@ test("ipc-transport HTTP mode enables streaming and parses SSE piece, result, er
   const jsonOut = await jsonTransport.invokeIpc("run_smart_assistant", "{}", { stream: { onPiece: () => {} } });
   assert.deepEqual(jsonOut, { status: "ok", reply: "일반 응답" });
 });
+
+test("ipc-transport SSE parser handles CRLF split across chunk boundaries incrementally", async () => {
+  const enc = new TextEncoder();
+  const eventsSeenBeforeClose = [];
+  let releaseFinal;
+  const holdFinal = new Promise((resolve) => { releaseFinal = resolve; });
+  const h = {
+    location: { protocol: "http:" },
+    TextDecoder,
+    fetch: async () => new Response(
+      new ReadableStream({
+        async start(controller) {
+          // Split \r\n\r\n right between \r and \n across chunks.
+          controller.enqueue(enc.encode('event: piece\r\ndata: {"requestId":"cr1","seq":0,"text":"가"}\r\n\r'));
+          controller.enqueue(enc.encode('\nevent: piece\r\ndata: {"requestId":"cr1","seq":1,"text":"나"}\r\n\r\n'));
+          await holdFinal;
+          controller.enqueue(enc.encode('event: result\r\ndata: {"status":"ok","reply":"가나"}\r\n\r\n'));
+          controller.close();
+        },
+      }),
+      { status: 200, headers: { "content-type": "text/event-stream; charset=utf-8" } },
+    ),
+  };
+  loadUiModule(UI("ipc-transport.js"), h);
+  const transport = h.__EASYOFFICE_CREATE_IPC_TRANSPORT__({
+    document: { getElementById: () => null },
+    desktopBridge: { isAvailable: () => false, canStream: () => false },
+  });
+  const out = await transport.invokeIpc("run_smart_assistant", "{}", {
+    stream: {
+      onPiece: (p) => {
+        eventsSeenBeforeClose.push(p.text);
+        if (eventsSeenBeforeClose.length === 2) releaseFinal();
+      },
+    },
+  });
+  assert.deepEqual(eventsSeenBeforeClose, ["가", "나"], "pieces separated by chunk-split CRLF must emit before stream EOF");
+  assert.deepEqual(out, { status: "ok", reply: "가나" });
+});
+
+test("createSmoothStreamer paces short replies smoothly instead of dumping in 220ms", async () => {
+  let fakeNow = 2000;
+  const frames = [];
+  const emissions = [];
+  const smoother = createSmoothStreamer({
+    isReducedMotion: () => false,
+    now: () => fakeNow,
+    requestAnimationFrame: (cb) => { frames.push(cb); return frames.length; },
+    cancelAnimationFrame: () => { frames.length = 0; },
+    onText: (t) => emissions.push({ frame: frames.length, at: fakeNow, text: t }),
+  });
+  const reply = "표지의 날짜를 '2026. 12.'로 수정했습니다.";
+  smoother.push(reply);
+  const done = smoother.finish(reply);
+  let steps = 0;
+  while (frames.length > 0 && steps < 120) {
+    const cb = frames.shift();
+    fakeNow += 16;
+    cb(fakeNow);
+    steps += 1;
+  }
+  await done;
+  assert.equal(emissions.at(-1).text, reply);
+  assert.ok(steps >= 25 && steps <= 72, `expected smooth multi-frame reveal (25..72 16ms ticks), got ${steps}`);
+  assert.ok(emissions.length >= 20, `expected >=20 progressive emissions for 30-char reply, got ${emissions.length}`);
+});
+
+test("copilot.css streaming caret selectors cover code blocks and markdown tables matching copilot-markdown.js", async () => {
+  const { readFileSync } = await import("node:fs");
+  const css = readFileSync(UI("copilot.css"), "utf8");
+  assert.match(css, /\.eo-copilot-reply\[data-streaming="true"\]\s*>\s*\.eo-copilot-code-block:last-child\s+\.eo-copilot-md-code::after/);
+  assert.match(css, /\.eo-copilot-reply\[data-streaming="true"\]\s*>\s*\.eo-copilot-md-table-wrap:last-child\s+tbody\s*>\s*tr:last-child\s*>\s*td:last-child::after/);
+  assert.doesNotMatch(css, /\.eo-copilot-md-code:last-child\s+code::after/, "dead selector must not exist");
+});

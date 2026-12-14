@@ -70,8 +70,21 @@
       const reader = resp.body.getReader();
       const decoder = new host.TextDecoder("utf-8");
       let buffer = "";
+      let pendingCr = false;
       let finalResult;
       let hasResult = false;
+      const appendDecoded = (rawChunk, isFinal) => {
+        let chunk = rawChunk;
+        if (pendingCr) {
+          pendingCr = false;
+          chunk = chunk.startsWith("\n") ? "\n" + chunk.slice(1) : "\n" + chunk;
+        }
+        if (!isFinal && chunk.endsWith("\r")) {
+          pendingCr = true;
+          chunk = chunk.slice(0, -1);
+        }
+        buffer += chunk.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+      };
       const handleBlock = (block) => {
         const msg = parseSseBlock(block);
         if (!msg) return;
@@ -110,14 +123,14 @@
         while (true) {
           const { done, value } = await reader.read();
           if (value && value.byteLength > 0) {
-            buffer += decoder.decode(value, { stream: !done }).replace(/\r\n/g, "\n");
+            appendDecoded(decoder.decode(value, { stream: !done }), done);
             if (buffer.length > MAX_SSE_BUFFER_CHARS) {
               await reader.cancel().catch(() => {});
               reportFailure(command, REQUEST_FAILED_MESSAGE, payload);
               throw reportedError(REQUEST_FAILED_MESSAGE);
             }
           } else if (done) {
-            buffer += decoder.decode().replace(/\r\n/g, "\n");
+            appendDecoded(decoder.decode(), true);
           }
           let sep = buffer.indexOf("\n\n");
           while (sep !== -1) {

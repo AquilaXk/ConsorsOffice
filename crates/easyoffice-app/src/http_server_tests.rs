@@ -289,3 +289,80 @@ fn copilot_sse_ipc_streams_piece_and_result_events_and_errors_cleanly() {
     handle.join().unwrap();
     upstream_handle.join().unwrap();
 }
+
+#[test]
+fn copilot_sse_client_disconnect_cancels_upstream_stream_and_releases_worker() {
+    let upstream = TcpListener::bind("127.0.0.1:0").unwrap();
+    let upstream_port = upstream.local_addr().unwrap().port();
+    let upstream_closed = Arc::new(AtomicBool::new(false));
+    let upstream_closed_flag = Arc::clone(&upstream_closed);
+    let upstream_chunks = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let upstream_chunks_count = Arc::clone(&upstream_chunks);
+    let upstream_handle = std::thread::spawn(move || {
+        if let Ok((mut conn, _)) = upstream.accept() {
+            let mut req_buf = [0u8; 4096];
+            let _ = conn.read(&mut req_buf);
+            let _ = conn.set_write_timeout(Some(Duration::from_secs(2)));
+            let head =
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n";
+            let _ = conn.write_all(head.as_bytes());
+            // Keep sending pieces until the server shuts down our connection on client disconnect.
+            for idx in 0..200 {
+                let chunk = format!(
+                    "data: {{\"choices\":[{{\"delta\":{{\"content\":\"{}\"}}}}]}}\n\n",
+                    if idx == 0 {
+                        "{\\\"reply\\\":\\\"조각"
+                    } else {
+                        " 계속"
+                    }
+                );
+                if conn.write_all(chunk.as_bytes()).is_err() || conn.flush().is_err() {
+                    upstream_closed_flag.store(true, Ordering::Release);
+                    return;
+                }
+                upstream_chunks_count.fetch_add(1, Ordering::AcqRel);
+                std::thread::sleep(Duration::from_millis(15));
+            }
+        }
+    });
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let stop = Arc::new(AtomicBool::new(false));
+    let server_stop = Arc::clone(&stop);
+    let handle = std::thread::spawn(move || serve_http_on_listener(listener, server_stop));
+
+    let payload = format!(
+        "{{\"action\":\"copilot_run\",\"requestId\":\"sse-drop-1\",\"stream\":true,\"mode\":\"ask\",\"module\":\"DOC\",\"prompt\":\"요약\",\"history\":[],\"context\":{{\"module\":\"DOC\",\"paragraphs\":[]}},\"provider\":{{\"kind\":\"lm_studio\",\"baseUrl\":\"http://127.0.0.1:{upstream_port}/v1\",\"model\":\"test-model\"}}}}"
+    );
+    let body = format!(
+        "{{\"command\":\"run_smart_assistant\",\"payload\":\"{}\"}}",
+        EasyOfficeIpcRouter::escape_json_str(&payload)
+    );
+    let req = format!(
+        "POST /api/ipc HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{port}\r\nX-EasyOffice-Ipc: 1\r\nAccept: text/event-stream\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    {
+        let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+        s.write_all(req.as_bytes()).unwrap();
+        // Read just the response headers/first chunk, then drop the socket abruptly.
+        let mut first = [0u8; 256];
+        let n = s.read(&mut first).unwrap();
+        assert!(n > 0);
+        let _ = s.shutdown(std::net::Shutdown::Both);
+    }
+
+    stop.store(true, Ordering::Release);
+    handle.join().unwrap();
+    upstream_handle.join().unwrap();
+    assert!(
+        upstream_closed.load(Ordering::Acquire),
+        "upstream stream must observe connection shutdown upon SSE client disconnect"
+    );
+    assert!(
+        upstream_chunks.load(Ordering::Acquire) < 200,
+        "upstream stream must stop before sending all 200 chunks once client disconnects"
+    );
+}

@@ -44,7 +44,7 @@ function stubCursor(log, { hangOnMove = false } = {}) {
     },
     press: (down) => log.push(["press", down]),
     setSelection: (rects) => log.push(["select", rects.length]),
-    setCaret() {},
+    setCaret: (rect) => log.push(["caret", rect ? 1 : 0]),
     setIdle() {},
     interrupt() {
       release?.(false);
@@ -338,6 +338,66 @@ test("the board pointer draws each node as a dragged box inside the canvas and w
   assert.equal(moves.length >= 2, true);
   for (const [, x, y] of moves) assert.ok(x >= 200 && x <= 1000 && y >= 100 && y <= 600, "inside the canvas");
   assert.ok(log.some((e) => e[0] === "select" && e[1] === 2), "the first node stays marked while the second is drawn");
+});
+
+test("board node typing clears the caret before moving to the next node and supports node.label fallback", async () => {
+  const log = [];
+  const boardApi = { frames: (op) => op.nodes.map((_, i) => ({ x: i * 200, y: 0, w: 164, h: 84 })), existing: () => [] };
+  const layerChildren = [];
+  const elements = {
+    "#board-viewport": rectEl(200, 100, 800, 500),
+    "#eo-copilot-cursor-layer": { appendChild: (el) => layerChildren.push(el) },
+  };
+  const env = {};
+  for (const name of MODULES) loadUiModule(UI(name), env);
+  const handlers = new Map();
+  const document = {
+    addEventListener: (type, fn) => handlers.set(type, fn),
+    removeEventListener: (type) => handlers.delete(type),
+    getElementById: (id) => elements["#" + id] ?? null,
+    querySelector: (selector) => elements[selector] ?? null,
+    querySelectorAll: () => [],
+    createElement: () => ({
+      className: "",
+      style: {},
+      textContent: "",
+      childNodes: [],
+      getBoundingClientRect: () => ({ left: 220, top: 120, width: 100, height: 40, right: 320, bottom: 160 }),
+      remove() {},
+    }),
+  };
+  const typedLabels = [];
+  const performer = env.__EASYOFFICE_CREATE_COPILOT_PERFORMER__({
+    document,
+    docBlocksOf: () => [],
+    getWorkspacePanels: () => null,
+    slideDeckState: [],
+    getActiveSlideIndex: () => 0,
+    getActiveSheetName: () => "Sheet1",
+    getSheetController: () => null,
+    blockText: (x) => String(x?.text ?? x),
+    isReducedMotion: () => false,
+    createCursor: () => stubCursor(log),
+    createTypist: () => ({
+      type: async (text, onText) => {
+        typedLabels.push(text);
+        onText(text.slice(0, 1));
+        onText(text);
+        return { typed: text.length, completed: true };
+      },
+      stop() {},
+    }),
+    boardApi,
+  });
+  const ops = [{ op: "board.add_graph", nodes: [{ id: "a", text: "기획" }, { id: "b", label: "개발" }], edges: [{ from: "a", to: "b" }] }];
+  await performer.perform("BOARD", ops).done;
+  assert.deepEqual(typedLabels, ["기획", "개발"], "both node.text and node.label are typed");
+  // Between node 1's last caret(1) and node 2's move, caret(0) must have been called.
+  const firstCaretOn = log.findIndex((e) => e[0] === "caret" && e[1] === 1);
+  const firstCaretOff = log.findIndex((e, idx) => idx > firstCaretOn && e[0] === "caret" && e[1] === 0);
+  const secondMove = log.findIndex((e, idx) => idx > firstCaretOn && e[0] === "move");
+  assert.ok(firstCaretOn >= 0 && firstCaretOff > firstCaretOn, "caret turns on during typing and clears on finish");
+  assert.ok(firstCaretOff < secondMove, "caret must clear before pointer moves to drag the second board node");
 });
 
 // ---- PDF

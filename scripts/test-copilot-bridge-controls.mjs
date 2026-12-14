@@ -119,3 +119,58 @@ test("previewCopilotText updates text without undo snapshot, moves cursor, and r
   assert.throws(() => previewCopilotText(wasm, wrappedInput, parsePreviewCopilotTextParams({ index: 0, charOffset: 99, deleteCount: 0, text: "x" })));
   assert.throws(() => previewCopilotText(wasm, wrappedInput, parsePreviewCopilotTextParams({ index: 0, charOffset: 0, deleteCount: 0, text: "x", expectedDocumentGeneration: 99 })));
 });
+
+test("previewCopilotText counts Unicode scalar values (non-BMP emoji) matching rhwp WASM char offsets", () => {
+  // Simulate rhwp WASM char-indexed storage (Array.from splits by Unicode scalar values, like Rust str::chars).
+  let chars = Array.from("📌 일정: 20XX. 1.");
+  const moved = [];
+  const cpWasm = {
+    pageCount: 1,
+    documentGeneration: 3,
+    getSectionCount: () => 1,
+    getParagraphCount: () => 1,
+    getParagraphLength: () => chars.length,
+    getTextRange: (_s, _p, off, cnt) => chars.slice(off, off + cnt).join(""),
+    getControlTextPositions: () => [],
+    replaceText: (_s, _p, off, del, next) => {
+      const nextChars = Array.from(next);
+      chars.splice(off, del, ...nextChars);
+      return { ok: true, charOffset: off, newLength: nextChars.length };
+    },
+    insertText: () => {},
+    deleteText: () => {},
+    splitParagraph: () => {},
+    mergeParagraph: () => {},
+  };
+  const cpInput = {
+    getCursorPosition: () => ({ sectionIndex: 0, paragraphIndex: 0, charOffset: 0 }),
+    getSelection: () => null,
+    moveCursorTo: (pos) => { moved.push(pos); return true; },
+    executeOperation: () => {},
+  };
+  // Delete "20XX. 1." at code-point offset 6 (after "📌 일정: ").
+  const clearRes = previewCopilotText(cpWasm, cpInput, parsePreviewCopilotTextParams({
+    index: 0, charOffset: 6, deleteCount: 8, text: "", expectedDocumentGeneration: 3, render: true,
+  }));
+  assert.deepEqual(clearRes, { ok: true, appliedLength: 0, cursorOffset: 6 });
+  assert.equal(chars.join(""), "📌 일정: ");
+
+  // Insert a non-BMP emoji (UTF-16 length 2, Rust char length 1) then ASCII text.
+  const r1 = previewCopilotText(cpWasm, cpInput, parsePreviewCopilotTextParams({
+    index: 0, charOffset: 6, deleteCount: 0, text: "🎯", expectedDocumentGeneration: 3, render: true,
+  }));
+  assert.deepEqual(r1, { ok: true, appliedLength: 1, cursorOffset: 7 });
+  const r2 = previewCopilotText(cpWasm, cpInput, parsePreviewCopilotTextParams({
+    index: 0, charOffset: 7, deleteCount: 0, text: "2026", expectedDocumentGeneration: 3, render: true,
+  }));
+  assert.deepEqual(r2, { ok: true, appliedLength: 4, cursorOffset: 11 });
+  assert.equal(chars.join(""), "📌 일정: 🎯2026");
+
+  // Restore exact original slice using appliedLength sum (1 + 4 = 5 code points).
+  const restored = previewCopilotText(cpWasm, cpInput, parsePreviewCopilotTextParams({
+    index: 0, charOffset: 6, deleteCount: r1.appliedLength + r2.appliedLength, text: "20XX. 1.", expectedDocumentGeneration: 3, render: false,
+  }));
+  assert.deepEqual(restored, { ok: true, appliedLength: 8, cursorOffset: 14 });
+  assert.equal(chars.join(""), "📌 일정: 20XX. 1.");
+  assert.deepEqual(moved.map((m) => m.charOffset), [6, 7, 11]);
+});

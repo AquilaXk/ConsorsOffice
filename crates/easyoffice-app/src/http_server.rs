@@ -558,6 +558,7 @@ fn dispatch_copilot_sse_request(stream: &mut TcpStream, cmd: &str, payload: &str
         );
         if !write_sse_frame(*shared_stream.borrow_mut(), "piece", &json) {
             write_failed.set(true);
+            let _ = crate::copilot::cancel::cancel_request(ev.request_id);
         }
     };
     let llm_stream: &CopilotStreamClient<'_> =

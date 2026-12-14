@@ -176,30 +176,48 @@
         const cs = win.getComputedStyle?.(field);
         const padL = Number.parseFloat(cs?.paddingLeft) || 4;
         const padR = Number.parseFloat(cs?.paddingRight) || 4;
+        const padT = Number.parseFloat(cs?.paddingTop) || 2;
         const borderL = Number.parseFloat(cs?.borderLeftWidth) || 0;
         const borderR = Number.parseFloat(cs?.borderRightWidth) || 0;
+        const borderT = Number.parseFloat(cs?.borderTopWidth) || 0;
         const fontSize = Number.parseFloat(cs?.fontSize) || 13;
         const lineHeight = Number.parseFloat(cs?.lineHeight) || Math.round(fontSize * 1.3);
-        const font = cs?.font || `${cs?.fontWeight || "400"} ${fontSize}px ${cs?.fontFamily || "sans-serif"}`;
-        let pos = String(field.value || "").length;
+        const font = (cs?.font && cs.font.trim()) || `${cs?.fontWeight || "400"} ${fontSize}px ${cs?.fontFamily || "sans-serif"}`;
+        const fullValue = String(field.value || "");
+        let pos = fullValue.length;
         try {
           if (typeof field.selectionEnd === "number") pos = field.selectionEnd;
         } catch { /* 숫자/날짜 입력칸 예외 */ }
-        const prefix = String(field.value || "").slice(0, pos);
-        const total = String(field.value || "");
-        const prefixW = measureTextWidth(prefix, font);
+        const prefix = fullValue.slice(0, pos);
+        const isTextarea = field.tagName === "TEXTAREA";
+        const prefixLines = isTextarea ? prefix.split("\n") : [prefix];
+        const rowIndex = prefixLines.length - 1;
+        const linePrefix = prefixLines[rowIndex];
+        const allLines = isTextarea ? fullValue.split("\n") : [fullValue];
+        const currentLine = allLines[rowIndex] ?? linePrefix;
+        const prefixW = measureTextWidth(linePrefix, font);
         const innerLeft = rect.left + borderL + padL;
         const innerRight = Math.max(innerLeft + 2, rect.right - borderR - padR);
+        const innerWidth = Math.max(2, innerRight - innerLeft);
         let left;
         if (cs?.textAlign === "right") {
-          const totalW = measureTextWidth(total, font);
-          left = innerRight - Math.max(0, totalW - prefixW) - (field.scrollLeft || 0);
+          const lineW = measureTextWidth(currentLine, font);
+          left = innerRight - Math.max(0, lineW - prefixW) - (field.scrollLeft || 0);
+        } else if (cs?.textAlign === "center") {
+          const lineW = measureTextWidth(currentLine, font);
+          left = innerLeft + Math.max(0, (innerWidth - lineW) / 2) + prefixW - (field.scrollLeft || 0);
         } else {
           left = innerLeft + prefixW - (field.scrollLeft || 0);
         }
         left = Math.min(innerRight, Math.max(innerLeft, left));
         const height = Math.min(Math.max(12, Math.round(lineHeight)), Math.max(12, Math.round(rect.height - 2)));
-        const top = rect.top + Math.max(1, Math.round((rect.height - height) / 2));
+        let top;
+        if (isTextarea) {
+          const rawTop = rect.top + borderT + padT + rowIndex * lineHeight - (field.scrollTop || 0);
+          top = Math.min(rect.bottom - height - 1, Math.max(rect.top + 1, rawTop));
+        } else {
+          top = rect.top + Math.max(1, Math.round((rect.height - height) / 2));
+        }
         return { left, top, height };
       }
 
@@ -403,12 +421,14 @@
           cursor.press(false);
           const reducedMotion = Boolean(win.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
           const typing = step.typing;
-          if (typing && typeof step.previewText === "function" && !reducedMotion && typing.text.length > 0 && typing.text.length <= 240) {
-            let appliedLen = typing.originalSlice.length;
+          const typingChars = typing ? Array.from(typing.text) : [];
+          if (typing && typeof step.previewText === "function" && !reducedMotion && typingChars.length > 0 && typingChars.length <= 240) {
+            const origDeleteCount = Number.isInteger(typing.deleteCount) ? typing.deleteCount : Array.from(typing.originalSlice).length;
+            let appliedLen = origDeleteCount;
             let mutated = false;
             let completedPreview = false;
-            const chars = Array.from(typing.text);
-            const perCharMs = Math.max(18, Math.min(Math.round(1000 / DOC_TYPE_SPEED), Math.round(DOC_TYPE_MS / Math.max(1, chars.length))));
+            let completedCount = 0;
+            const perCharMs = Math.max(18, Math.min(Math.round(1000 / DOC_TYPE_SPEED), Math.round(DOC_TYPE_MS / Math.max(1, typingChars.length))));
             const placeCaret = (caret) => {
               if (!caret) return;
               cursor.setCaret(caret);
@@ -419,7 +439,7 @@
               const cleared = await step.previewText({
                 index: typing.index,
                 charOffset: typing.charOffset,
-                deleteCount: typing.originalSlice.length,
+                deleteCount: origDeleteCount,
                 text: "",
                 expectedDocumentGeneration: typing.expectedDocumentGeneration,
                 render: true,
@@ -428,7 +448,7 @@
                 mutated = true;
                 appliedLen = 0;
                 placeCaret(cleared.caret);
-                for (const ch of chars) {
+                for (const ch of typingChars) {
                   guard();
                   const stepStart = Date.now();
                   const next = await step.previewText({
@@ -440,13 +460,14 @@
                     render: true,
                   });
                   if (!next) break;
-                  appliedLen += ch.length;
+                  appliedLen += Number.isInteger(next.appliedLength) && next.appliedLength >= 0 ? next.appliedLength : 1;
+                  completedCount += 1;
                   placeCaret(next.caret);
                   const pauseExtra = /[.!?。]/.test(ch) ? DOC_SENTENCE_PAUSE_MS : 0;
                   const waitMs = Math.max(0, perCharMs + pauseExtra - (Date.now() - stepStart));
                   if (waitMs > 0) await hold(waitMs);
                 }
-                completedPreview = true;
+                completedPreview = completedCount === typingChars.length;
               }
             } catch (err) {
               if (err instanceof Aborted) throw err;

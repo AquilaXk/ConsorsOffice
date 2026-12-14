@@ -477,7 +477,7 @@
       const stickToBottom = scrollControl.isAtBottom ? scrollControl.isAtBottom() : true;
       entry.reply = text;
       const node = byId("copilot-thread")?.querySelector(`[data-turn-reply="${entry.id}"]`);
-      if (node) {
+      if (node && (text || !entry.pending)) {
         if (entry.streaming && !entry.error) node.dataset.streaming = "true";
         else delete node.dataset.streaming;
         if (text) node.parentElement?.querySelector?.(".eo-copilot-loading")?.remove();
@@ -499,8 +499,9 @@
 
     // 새 내용만 더하는 응답은 미리보기 없이 문서에 초안으로 바로 넣는다(포인터·타이핑 연출 포함). 유지하거나 버릴 때까지 되돌리기 한 단계로 둔다.
     async function applyDraft(entry, mod, operations) {
+      const stickToBottom = scrollControl.isAtBottom ? scrollControl.isAtBottom() : true;
       entry.change = { state: "draft", mod, operations };
-      renderThread();
+      renderThread({ keepScroll: !stickToBottom });
       try {
         const res = await copilotActions.applyOperationsAnimated(mod, "edit", operations, entry.id);
         entry.applied = res.applied;
@@ -585,8 +586,9 @@
           onActiveRequestId: (id) => { activeRequestId = id; },
           onToolStep: (label) => {
             if (token !== activeRunToken) return;
+            const stickToBottom = scrollControl.isAtBottom ? scrollControl.isAtBottom() : true;
             assistantEntry.steps.push(label);
-            renderThread();
+            renderThread({ keepScroll: !stickToBottom });
           },
         };
         let res;
@@ -637,9 +639,10 @@
         smoother?.cancel();
         assistantEntry.streaming = false;
         if (token === activeRunToken) {
+          const stickToBottom = scrollControl.isAtBottom ? scrollControl.isAtBottom() : true;
           running = false;
           settleTurnClock(assistantEntry);
-          renderThread();
+          renderThread({ keepScroll: !stickToBottom });
           syncComposerControls();
           panelExtras?.onTurnSettled(assistantEntry, (prompt) => void runTurn({ prompt }));
         }
@@ -652,42 +655,47 @@
     async function acceptChange(msg, { below = false } = {}) {
       const change = msg?.change;
       if (!change || change.state !== "pending" || running || regenerating) return;
-      const freshOk = copilotActions.verifyFingerprintAsync
-        ? await copilotActions.verifyFingerprintAsync(change.mod, change.operations, change.fingerprint)
-        : copilotActions.fingerprint(change.mod, change.operations) === change.fingerprint;
-      if (!freshOk) {
-        copilotActions.clearPreview();
-        change.state = "stale";
-        setStatusFeedback?.("문서가 바뀌어 적용할 수 없습니다");
-        panelExtras?.clearQueue?.();
-        renderThread();
-        return;
-      }
-      change.state = "accepted";
+      const stickToBottom = scrollControl.isAtBottom ? scrollControl.isAtBottom() : true;
+      const token = activeRunToken;
       running = true;
-      renderThread();
       syncComposerControls();
       let shouldDrain = false;
       try {
+        const freshOk = copilotActions.verifyFingerprintAsync
+          ? await copilotActions.verifyFingerprintAsync(change.mod, change.operations, change.fingerprint)
+          : copilotActions.fingerprint(change.mod, change.operations) === change.fingerprint;
+        if (token !== activeRunToken || change.state !== "pending") return;
+        if (!freshOk) {
+          copilotActions.clearPreview();
+          change.state = "stale";
+          setStatusFeedback?.("문서가 바뀌어 적용할 수 없습니다");
+          panelExtras?.clearQueue?.();
+          return;
+        }
         copilotActions.clearPreview();
         const opsToApply = below
           ? copilotActions.insertBelowOperations(change.mod, change.operations)
           : change.operations;
         const appliedRes = await copilotActions.applyOperations(change.mod, "edit", opsToApply, msg.id);
+        change.state = "accepted";
         msg.applied = appliedRes.applied;
         msg.updatedInPlace = appliedRes.applied;
         if (msg.locations.length === 0) msg.locations = appliedRes.locations;
         if (appliedRes.interrupted) setStatusFeedback?.("코파일럿 편집을 중지했습니다");
         shouldDrain = !appliedRes.interrupted;
       } catch (err) {
+        copilotActions.clearPreview();
+        if (change.state === "pending") change.state = "none";
         msg.error = true;
         msg.reply = String(err?.message || "코파일럿 편집을 적용하지 못했습니다.");
       } finally {
-        running = false;
-        renderThread();
-        syncComposerControls();
-        if (shouldDrain && !msg.error) panelExtras?.drainQueued((prompt) => void runTurn({ prompt }));
-        else if (msg.error) panelExtras?.clearQueue?.();
+        if (token === activeRunToken) {
+          running = false;
+          renderThread({ keepScroll: !stickToBottom });
+          syncComposerControls();
+          if (shouldDrain && !msg.error) panelExtras?.drainQueued((prompt) => void runTurn({ prompt }));
+          else if (msg.error) panelExtras?.clearQueue?.();
+        }
       }
     }
 

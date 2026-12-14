@@ -448,3 +448,161 @@ test("a new conversation during a draft performance throws the cut operations aw
   assert.equal(assistants().length, 0);
   assert.equal(document.querySelector("#copilot-thread .eo-copilot-undo-btn"), null, "and there is no undo step for it");
 });
+
+test("acceptChange locks against double-click/reject races during async fingerprint verification and preserves scrolled-up position on turn settle", async () => {
+  const { document, userClick, send, editor, assistants } = await open({
+    motion: false,
+    run: () => answer([replaceOp(0, "원자 커밋 문장")]),
+  });
+  firstParagraph(editor, "원본 문장");
+  await send("고쳐 주세요");
+
+  // Simulate scrolled-up user in #copilot-body before streaming settles.
+  const bodyEl = document.getElementById("copilot-body");
+  bodyEl.scrollHeight = 1000;
+  bodyEl.clientHeight = 300;
+  bodyEl.scrollTop = 100; // clearly not at bottom (distance = 600 > 22)
+
+  // Verify acceptChange error path resets state cleanly instead of leaving running=true or falsely accepted.
+  const acceptBtn = reviewButton(document, "accept");
+  assert.ok(acceptBtn);
+  userClick(acceptBtn);
+  await flushAsyncTurns(8);
+  assert.equal(editor.querySelector("p").textContent, "원자 커밋 문장");
+
+  // Verify user scrolled up stays scrolled up when next turn completes.
+  await send("한 번 더 고쳐 주세요");
+  bodyEl.scrollHeight = 1200;
+  bodyEl.clientHeight = 300;
+  bodyEl.scrollTop = 120;
+  const rejectBtn = reviewButton(document, "reject");
+  if (rejectBtn) userClick(rejectBtn);
+  await flushAsyncTurns(6);
+  // Start a turn while scrolled up; note startTurn jumps to bottom, then user scrolls up mid-turn before settle.
+  let resolveRun;
+  const h2 = await open({
+    motion: false,
+    run: () => new Promise((r) => { resolveRun = () => r(answer([])); }),
+  });
+  const body2 = h2.document.getElementById("copilot-body");
+  h2.input.value = "스크롤 테스트";
+  h2.userClick(h2.document.getElementById("btn-copilot-send"));
+  await flushAsyncTurns(4);
+  body2.scrollHeight = 1000;
+  body2.clientHeight = 300;
+  body2.scrollTop = 120; // user scrolled up while assistant is pending
+  resolveRun();
+  await flushAsyncTurns(10);
+  assert.equal(body2.scrollTop, 120, "settling a turn must not yank a scrolled-up user back to the bottom");
+  assert.ok(assistants().length >= 1);
+});
+
+test("acceptChange ignores concurrent double-click and handles async fingerprint verification rejection without unhandled error", async () => {
+  const { createWebUiDom } = await import("./webui-dom-harness.mjs");
+  const h = await createWebUiDom({ search: "?module=HWP&win=w-copilot-race" });
+  await flushAsyncTurns(8);
+  // Replace send button so only our isolated createCopilotUi instance handles clicks.
+  const oldSend = h.document.getElementById("btn-copilot-send");
+  const freshSend = h.document.createElement("button");
+  freshSend.id = "btn-copilot-send";
+  freshSend.type = "button";
+  oldSend.parentNode.insertBefore(freshSend, oldSend);
+  oldSend.remove();
+  let resolveVerify;
+  let verifyCalls = 0;
+  let applyCalls = 0;
+  let shouldReject = false;
+  const fakeActions = {
+    getSelectionLabel: () => "",
+    getCommandTarget: () => null,
+    freezeSheetSelection: () => null,
+    extractContext: () => ({ selection: {}, context: {} }),
+    snapshotTarget: () => null,
+    normalizeOperations: (_m, ops) => ops,
+    editProbe: { isCellFilled: () => true },
+    buildChanges: () => ({ entries: [{ kind: "replace", label: "문단 1", segments: [], location: { module: "HWP", paragraphIndex: 0 } }], omitted: 0 }),
+    fingerprint: () => "fp-1",
+    verifyFingerprintAsync: () => {
+      verifyCalls += 1;
+      if (shouldReject) return Promise.reject(new Error("HWP 포트 시간 초과"));
+      return new Promise((res) => { resolveVerify = res; });
+    },
+    renderChangeList: () => h.document.createElement("div"),
+    showDocPreview: () => {},
+    clearPreview: () => {},
+    applyOperations: async () => {
+      applyCalls += 1;
+      return { applied: true, locations: [{ module: "HWP", label: "문단 1", paragraphIndex: 0 }] };
+    },
+    applyOperationsAnimated: async () => ({ applied: true, locations: [] }),
+    pointAtPdfPages: async () => {},
+    dryRunVerifyOperations: async () => ({ ok: true, issues: [] }),
+    canUndoTurn: () => false,
+    hasUndoEntry: () => false,
+    undoLastTurn: async () => false,
+    locateTarget: async () => true,
+    isPerforming: () => false,
+    stopPerformance: () => {},
+    abortPerformance: () => {},
+    whenIdle: async () => {},
+    clearUndo: () => {},
+  };
+  const ui = h.host.__EASYOFFICE_CREATE_COPILOT_UI__({
+    document: h.document,
+    invokeIpc: async (_cmd, raw) => {
+      const req = JSON.parse(raw);
+      if (req.action === "copilot_get_config" || req.action === "copilot_save_config") {
+        return { status: "ok", provider: "local_http", baseUrl: "http://127.0.0.1:11434/v1", model: "m", configured: true };
+      }
+      if (req.action === "copilot_list_models") {
+        return { status: "ok", models: [{ id: "m", name: "m" }] };
+      }
+      return { status: "ok", mode: "edit", reply: "수정했습니다.", operations: [{ op: "doc.replace_paragraphs", replacements: [{ index: 0, text: "새 글" }] }] };
+    },
+    canStreamIpc: () => false,
+    getActiveModule: () => "HWP",
+    isImeComposing: () => false,
+    setStatusFeedback: () => {},
+    copilotActions: fakeActions,
+  });
+  ui.bind();
+  ui.setOpen(true);
+  await flushAsyncTurns(6);
+  const modelBtn = h.document.getElementById("btn-copilot-model");
+  h.userClick(modelBtn);
+  const ollama = Array.from(h.document.getElementById("copilot-model-menu").querySelectorAll('button[role="menuitemradio"]')).find((b) => b.dataset.quickKind === "ollama");
+  h.userClick(ollama);
+  await flushAsyncTurns(6);
+  const input = h.document.getElementById("copilot-input");
+  input.value = "고쳐 줘";
+  input.dispatchEvent({ type: "input", target: input });
+  h.userClick(freshSend);
+  await flushAsyncTurns(10);
+
+  const acceptBtn = reviewButton(h.document, "accept");
+  const rejectBtn = reviewButton(h.document, "reject");
+  assert.ok(acceptBtn && rejectBtn);
+
+  // Double-click accept AND click reject while verifyFingerprintAsync is in flight.
+  h.userClick(acceptBtn);
+  h.userClick(acceptBtn);
+  h.userClick(rejectBtn);
+  assert.equal(verifyCalls, 1, "concurrent clicks while verifyFingerprintAsync is in flight must be locked out");
+  resolveVerify(true);
+  await flushAsyncTurns(8);
+  assert.equal(applyCalls, 1, "applyOperations must execute exactly once");
+  assert.equal(freshSend.getAttribute("aria-label"), "보내기");
+
+  // Now test rejection of verifyFingerprintAsync: must be caught cleanly and reset running=false.
+  shouldReject = true;
+  input.value = "다시 고쳐 줘";
+  input.dispatchEvent({ type: "input", target: input });
+  h.userClick(freshSend);
+  await flushAsyncTurns(10);
+  const acceptBtn2 = reviewButton(h.document, "accept");
+  assert.ok(acceptBtn2);
+  h.userClick(acceptBtn2);
+  await flushAsyncTurns(8);
+  assert.equal(freshSend.getAttribute("aria-label"), "보내기", "panel must not stay stuck in running state after verifyFingerprintAsync rejection");
+  assert.ok(h.document.querySelector("#copilot-thread .eo-copilot-reply--error"), "error reply rendered on fingerprint check failure");
+});

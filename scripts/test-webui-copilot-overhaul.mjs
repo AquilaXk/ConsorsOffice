@@ -812,3 +812,51 @@ test("SHEET sort_filter filter writes canonical sheet-layout schema (range/colum
   assert.ok(await acceptProposal(h.document, h.userClick));
   assert.equal(layout.filterOf(activeSheetName), null, "clear_filter removes filter");
 });
+
+test("SHEET sort_filter filter escapes wildcard metacharacters (~, *, ?) and fails closed past 253 escaped code points or MAX_FILTER_ROWS", async () => {
+  let step = 0;
+  let activeSheetName = "";
+  const h = await open({
+    module: "SHEET",
+    run: (req) => {
+      activeSheetName = req.context.sheet.name;
+      step += 1;
+      if (step === 1) {
+        return answer([
+          { kind: "sheet.write", sheet: activeSheetName, range: "A1", cells: [
+            { coord: "A1", raw: "코드" },
+            { coord: "A2", raw: "A?B*1~2" },
+            { coord: "A3", raw: "AxB999" },
+          ] },
+          { kind: "sheet.sort_filter", sheet: activeSheetName, action: "filter", range: "A1:A3", colOffset: 0, query: "A?B*1~2" },
+        ]);
+      }
+      if (step === 2) {
+        // 253 chars containing '*' expands to 254 escaped chars -> "*...*" would exceed 255.
+        return answer([
+          { kind: "sheet.sort_filter", sheet: activeSheetName, action: "filter", range: "A1:A3", colOffset: 0, query: "a".repeat(252) + "*" },
+        ]);
+      }
+      return answer([
+        { kind: "sheet.sort_filter", sheet: activeSheetName, action: "filter", range: "A1:A200001", colOffset: 0, query: "A" },
+      ]);
+    },
+  });
+
+  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  await h.send("특수문자 필터", 20);
+  assert.ok(await acceptProposal(h.document, h.userClick));
+  const flt = layout.filterOf(activeSheetName);
+  assert.deepEqual(flt?.columns, [{ col: 1, conditions: [{ text: "*A~?B~*1~~2*" }] }], "wildcard metacharacters must be tilde-escaped for Rust engine parity");
+  assert.deepEqual(flt?.hidden, [[3, 3]], "literal substring hides non-matching row 3");
+
+  await h.send("길이 초과 필터", 20);
+  await acceptProposal(h.document, h.userClick);
+  const err2 = h.document.querySelectorAll("#copilot-thread .eo-copilot-reply--error");
+  assert.equal(err2.length, 1, "escaped query exceeding 253 code points must fail closed");
+
+  await h.send("행 한도 초과 필터", 20);
+  await acceptProposal(h.document, h.userClick);
+  const err3 = h.document.querySelectorAll("#copilot-thread .eo-copilot-reply--error");
+  assert.equal(err3.length, 2, "filter range exceeding MAX_FILTER_ROWS must fail closed");
+});

@@ -48,7 +48,8 @@ for (const [name, operations] of cases) {
   });
 }
 
-test("a hand on the page stops a draft sheet write where it is", async () => {
+test("a hand on the page stops a draft sheet write where it is and writes nothing further", async () => {
+  const emptyState = sheetState((await open({ module: "SHEET", run: () => answer([]) })).document);
   const h = await open({ module: "SHEET", motion: true, run: () => answer([data]) });
   await h.send("표 데이터를 채워 주세요", 6);
   await h.play(200);
@@ -56,7 +57,18 @@ test("a hand on the page stops a draft sheet write where it is", async () => {
   h.document.dispatchEvent({ type: "pointerdown", target: h.document.body });
   await flushAsyncTurns(8);
   await h.play(2000);
-  assert.equal(layerOf(h.document), null);
+  assert.equal(layerOf(h.document), null, "pointer disappears after user hand interrupts");
+  const afterStop = sheetState(h.document);
+  const filled = ["A1", "B1", "A2", "B2", "A3", "B3"].filter((c) => cellOf(h.document, c).textContent !== "").length;
+  assert.ok(filled < 6, `stopping mid-draft must not complete all 6 cells (got ${filled})`);
+  await h.play(2000);
+  assert.equal(sheetState(h.document), afterStop, "nothing more is written after the hand stopped the pointer");
+  const discard = reviewButton(h.document, "discard");
+  if (discard) {
+    h.userClick(discard);
+    await flushAsyncTurns(10);
+    assert.equal(sheetState(h.document), emptyState, "discarding the stopped draft restores the empty sheet");
+  }
 });
 
 test("a PDF answer that cites a page takes the pointer there and leaves the document alone", async () => {

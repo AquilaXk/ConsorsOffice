@@ -434,6 +434,129 @@ test("createSmoothStreamer matches assistant-ui TextStreamAnimator defaults (250
   assert.ok(throttleEmissions.length < tSteps, `minCommitMs=48 should commit fewer times (${throttleEmissions.length}) than frames (${tSteps})`);
 });
 
+test("createSmoothStreamer handles clock/rAF epoch mismatch, empty finish, prefix-reset stopLoop, visibilitychange flush, and fallback reset", async () => {
+  // 1. Clock epoch mismatch: now() uses Date.now()-like epoch while rAF callback passes monotonic ts (must use clock(), never stall).
+  let epochNow = 1_700_000_000_000;
+  const epochFrames = [];
+  const epochOut = [];
+  const epochSmoother = createSmoothStreamer({
+    isReducedMotion: () => false,
+    isDocumentHidden: () => false,
+    now: () => epochNow,
+    requestAnimationFrame: (cb) => { epochFrames.push(cb); return epochFrames.length; },
+    cancelAnimationFrame: () => { epochFrames.length = 0; },
+    onText: (t) => epochOut.push(t),
+  });
+  epochSmoother.push("시계 기준 불일치 테스트");
+  const epochDone = epochSmoother.finish("시계 기준 불일치 테스트");
+  let epochSteps = 0;
+  while (epochFrames.length > 0 && epochSteps < 40) {
+    const cb = epochFrames.shift();
+    epochNow += 16;
+    // Pass small monotonic rAF timestamp (different epoch from clock())
+    cb(epochSteps * 16);
+    epochSteps += 1;
+  }
+  assert.equal(epochFrames.length, 0, "must finish draining instead of stalling with deltaTime=0");
+  await epochDone;
+  assert.equal(epochOut.at(-1), "시계 기준 불일치 테스트");
+
+  // 2. finish("") after non-empty push must emit "" so stale text is cleared from UI.
+  const emptyOut = [];
+  const emptyFrames = [];
+  const emptySmoother = createSmoothStreamer({
+    isReducedMotion: () => false,
+    isDocumentHidden: () => false,
+    now: () => 1000,
+    requestAnimationFrame: (cb) => { emptyFrames.push(cb); return emptyFrames.length; },
+    cancelAnimationFrame: () => { emptyFrames.length = 0; },
+    onText: (t) => emptyOut.push(t),
+  });
+  emptySmoother.push("사라져야 할 부분 텍스트");
+  assert.ok(emptyOut.length === 1 && emptyOut[0].length > 0);
+  await emptySmoother.finish("");
+  assert.equal(emptyOut.at(-1), "", "finish('') must emit empty string to clear UI");
+  assert.equal(emptySmoother.shown, "");
+
+  // 3. Prefix reset inside finish(finalText) cancels stale rAF and resets lastUpdateTime instead of dumping in 1 frame.
+  let resetNow = 1000;
+  const resetFrames = [];
+  const resetOut = [];
+  let cancelCount = 0;
+  const resetSmoother = createSmoothStreamer({
+    isReducedMotion: () => false,
+    isDocumentHidden: () => false,
+    now: () => resetNow,
+    requestAnimationFrame: (cb) => { resetFrames.push(cb); return resetFrames.length; },
+    cancelAnimationFrame: () => { cancelCount += 1; resetFrames.length = 0; },
+    onText: (t) => resetOut.push(t),
+  });
+  resetSmoother.push("초기 실패 문자열입니다");
+  resetNow = 1500;
+  const resetDone = resetSmoother.finish("완전히 바뀐 최종 응답 텍스트입니다");
+  assert.ok(cancelCount >= 1, "prefix reset in finish() must cancel stale animation frame");
+  assert.equal(resetFrames.length, 1);
+  resetNow += 16;
+  resetFrames.shift()(resetNow);
+  assert.ok(
+    resetOut.at(-1).length < "완전히 바뀐 최종 응답 텍스트입니다".length,
+    `first 16ms frame after prefix reset must not dump full text from stale lastUpdateTime: ${JSON.stringify(resetOut.at(-1))}`,
+  );
+  let guard = 0;
+  while (resetFrames.length > 0 && guard < 60) {
+    resetNow += 16;
+    resetFrames.shift()(resetNow);
+    guard += 1;
+  }
+  await resetDone;
+  assert.equal(resetOut.at(-1), "완전히 바뀐 최종 응답 텍스트입니다");
+
+  // 4. Tab becoming hidden mid-finish flushes via visibilitychange and removes listener cleanly (zero leak).
+  let tabHidden = false;
+  const visListeners = new Set();
+  const mockDoc = {
+    get hidden() { return tabHidden; },
+    addEventListener(type, fn) { if (type === "visibilitychange") visListeners.add(fn); },
+    removeEventListener(type, fn) { if (type === "visibilitychange") visListeners.delete(fn); },
+  };
+  const visEnv = { document: mockDoc };
+  loadUiModule(UI("copilot-stream.js"), visEnv);
+  const visOut = [];
+  const visFrames = [];
+  const visSmoother = visEnv.__EASYOFFICE_COPILOT_STREAM__.createSmoothStreamer({
+    isReducedMotion: () => false,
+    now: () => 2000,
+    requestAnimationFrame: (cb) => { visFrames.push(cb); return visFrames.length; },
+    cancelAnimationFrame: () => { visFrames.length = 0; },
+    onText: (t) => visOut.push(t),
+  });
+  visSmoother.push("백그라운드 전환 중 완료될 문장입니다");
+  const visDone = visSmoother.finish("백그라운드 전환 중 완료될 문장입니다");
+  assert.equal(visListeners.size, 1, "visibilitychange listener attached while rAF loop is active");
+  tabHidden = true;
+  for (const fn of [...visListeners]) fn();
+  await visDone;
+  assert.equal(visOut.at(-1), "백그라운드 전환 중 완료될 문장입니다");
+  assert.equal(visListeners.size, 0, "visibilitychange listener cleaned up after flush");
+
+  // 5. push("") resets hasStreamed so a subsequent non-streamed fallback finish commits immediately.
+  const fbOut = [];
+  const fbFrames = [];
+  const fbSmoother = createSmoothStreamer({
+    isReducedMotion: () => false,
+    isDocumentHidden: () => false,
+    now: () => 3000,
+    requestAnimationFrame: (cb) => { fbFrames.push(cb); return fbFrames.length; },
+    cancelAnimationFrame: () => { fbFrames.length = 0; },
+    onText: (t) => fbOut.push(t),
+  });
+  fbSmoother.push("실패한 빠른 모델 스트림");
+  fbSmoother.push("");
+  await fbSmoother.finish("대체 기본 모델의 비스트리밍 응답");
+  assert.equal(fbOut.at(-1), "대체 기본 모델의 비스트리밍 응답");
+  assert.equal(fbFrames.length, 0, "non-streamed fallback after push('') commits immediately");
+});
+
 test("copilot.css streaming caret selectors cover code blocks and markdown tables matching copilot-markdown.js", async () => {
   const { readFileSync } = await import("node:fs");
   const css = readFileSync(UI("copilot.css"), "utf8");

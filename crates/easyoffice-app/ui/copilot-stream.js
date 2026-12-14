@@ -1,6 +1,6 @@
 // IPC 순서 보장 스트림 버퍼, RFC 8259 스트리밍 접두 JSON 파서, CommonMark 구분자 버퍼, 단일 요청 스트림 세션 관리.
 // 스무스 스트리밍 애니메이터(`createSmoothStreamer`) 참조 구현: assistant-ui/assistant-ui (MIT, Copyright (c) 2026 AgentbaseAI Inc., see THIRD_PARTY_NOTICES.md),
-// 커밋 f9cdd1ba65fa3fbe18ac9a3039b60265cf5d23f4, `packages/react/src/utils/smooth/useSmooth.ts` 39-125 (`TextStreamAnimator`: drainMs 250ms, maxCharIntervalMs 5ms).
+// 커밋 f9cdd1ba65fa3fbe18ac9a3039b60265cf5d23f4, `packages/react/src/utils/smooth/useSmooth.ts` 47-124, 240-283 (`TextStreamAnimator`: drainMs 250ms, maxCharIntervalMs 5ms).
 
 (function (host) {
   "use strict";
@@ -461,7 +461,7 @@
     };
   }
 
-  // 참조 구현: assistant-ui/assistant-ui (MIT) `packages/react/src/utils/smooth/useSmooth.ts` 39-125 (`TextStreamAnimator`).
+  // 참조 구현: assistant-ui/assistant-ui (MIT) `packages/react/src/utils/smooth/useSmooth.ts` 47-124, 240-283 (`TextStreamAnimator`).
   // 기본 5ms/글자(200 cps) 하한 + 250ms 백로그 소진 + `timeToConsume` 잔여 시간 이월 + `minCommitMs` 렌더 쓰로틀 +
   // UTF-16 서로게이트 쌍 경계 보호 + 움직임 줄이기·백그라운드 탭 즉시 커밋.
   const DEFAULT_DRAIN_MS = 250;
@@ -516,8 +516,28 @@
     let finishing = false;
     let cancelled = false;
     let finishResolvers = [];
+    let visBound = false;
+    const visDoc = host.document;
 
     const shouldBypass = () => reduced() || hidden() || !reqFrame || targetText.length > MAX_LIVE_PARSE_CHARS;
+
+    const onVisibilityChange = () => {
+      if (!cancelled && hidden()) flushAll();
+    };
+
+    function bindVisibility() {
+      if (!visBound && visDoc?.addEventListener) {
+        visDoc.addEventListener("visibilitychange", onVisibilityChange);
+        visBound = true;
+      }
+    }
+
+    function unbindVisibility() {
+      if (visBound && visDoc?.removeEventListener) {
+        visDoc.removeEventListener("visibilitychange", onVisibilityChange);
+        visBound = false;
+      }
+    }
 
     function resolveFinishers() {
       if (finishResolvers.length === 0) return;
@@ -527,6 +547,7 @@
     }
 
     function stopLoop() {
+      unbindVisibility();
       if (animationFrameId) {
         cancelFrame(animationFrameId);
         animationFrameId = 0;
@@ -544,9 +565,10 @@
       resolveFinishers();
     }
 
-    function animate(ts) {
+    function animate() {
       animationFrameId = 0;
       if (cancelled) {
+        unbindVisibility();
         resolveFinishers();
         return;
       }
@@ -554,23 +576,21 @@
         flushAll();
         return;
       }
-      const currentTime = typeof ts === "number" && Number.isFinite(ts) ? ts : clock();
+      const currentTime = clock();
       const deltaTime = Math.max(0, currentTime - lastUpdateTime);
       let timeToConsume = deltaTime;
 
       const remainingChars = targetText.length - currentText.length;
       if (remainingChars <= 0) {
+        unbindVisibility();
         if (finishing) resolveFinishers();
         return;
       }
 
       const baseTimePerChar = Math.min(cfgMaxCharIntervalMs, cfgDrainMs / remainingChars);
       const frameLimit = Math.min(remainingChars, cfgMaxCharsPerFrame);
-      let charsToAdd = 0;
-      while (timeToConsume >= baseTimePerChar && charsToAdd < frameLimit) {
-        charsToAdd += 1;
-        timeToConsume -= baseTimePerChar;
-      }
+      const charsToAdd = Math.min(frameLimit, Math.floor(timeToConsume / baseTimePerChar));
+      timeToConsume = Math.max(0, timeToConsume - charsToAdd * baseTimePerChar);
       // A cap-limited frame must not bank its surplus time, or the next frame would burst past the cap.
       if (charsToAdd === frameLimit && frameLimit === cfgMaxCharsPerFrame) {
         timeToConsume = 0;
@@ -588,6 +608,8 @@
       const isComplete = currentText.length >= targetText.length;
       if (!isComplete) {
         animationFrameId = reqFrame(animate);
+      } else {
+        unbindVisibility();
       }
       if (isComplete || currentTime - lastCommitTime >= cfgMinCommitMs) {
         lastCommitTime = currentTime;
@@ -604,6 +626,7 @@
         flushAll();
         return;
       }
+      bindVisibility();
       lastUpdateTime = clock();
       animationFrameId = reqFrame(animate);
     }
@@ -619,11 +642,16 @@
           lastCommitTime = -Infinity;
           targetText = text;
           if (!text) {
+            hasStreamed = false;
             emit("");
             return;
           }
         } else {
           targetText = text;
+          if (!text) {
+            hasStreamed = false;
+            return;
+          }
         }
         if (shouldBypass()) {
           flushAll();
@@ -642,10 +670,19 @@
         if (finalText !== undefined) {
           const text = String(finalText ?? "");
           if (!text.startsWith(currentText)) {
+            stopLoop();
+            const hadShown = currentText.length > 0;
             currentText = "";
             lastCommitTime = -Infinity;
+            targetText = text;
+            if (!text) {
+              if (hadShown) emit("");
+              resolveFinishers();
+              return Promise.resolve();
+            }
+          } else {
+            targetText = text;
           }
-          targetText = text;
         }
         // Upstream useSmooth.ts settle rule: if nothing streamed before settle, commit immediately.
         if (!hasStreamed && currentText.length === 0) {

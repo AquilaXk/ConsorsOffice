@@ -5,7 +5,10 @@
   "use strict";
 
   const MAX_RANGE_CELLS = 4096;
+  const MAX_FILTER_ROWS = 200000;
+  const MAX_FILTER_QUERY_CHARS = 253;
   const MAX_READ_TOOL_CELLS = 512;
+  const escapeFilterWildcard = (text) => text.replace(/[~*?]/g, "~$&");
   const MAX_FIND_MATCHES = 64;
   const FORMULA_ERROR_CODES = new Set([
     "#REF!", "#NAME?", "#VALUE!", "#CYCLE!", "#DIV/0!", "#N/A", "#NUM!", "#NULL!", "#SPILL!",
@@ -367,9 +370,13 @@
       if (guard?.isOn(sheetName) && !guard.guardAction?.(sheetName, "autoFilter")) {
         throw new Error("보호된 시트에서는 자동 필터를 사용할 수 없습니다.");
       }
+      if (box.r2 - box.r1 + 1 > MAX_FILTER_ROWS) {
+        throw new Error("필터 범위 행 개수가 허용 한도(200,000행)를 초과했습니다.");
+      }
       const hiddenRuns = [];
       const rawQuery = String(op.query ?? "").trim();
-      if (rawQuery.length > 253) {
+      const escapedQuery = escapeFilterWildcard(rawQuery);
+      if (Array.from(escapedQuery).length > MAX_FILTER_QUERY_CHARS) {
         throw new Error("필터 검색어는 253자 이하만 지원합니다.");
       }
       const query = rawQuery.toLowerCase();
@@ -388,7 +395,7 @@
       }
       layout?.setFilter?.(sheetName, {
         range: { r1: box.r1, c1: box.c1, r2: box.r2, c2: box.c2 },
-        columns: rawQuery ? [{ col: targetCol, conditions: [{ text: "*" + rawQuery + "*" }] }] : [],
+        columns: rawQuery ? [{ col: targetCol, conditions: [{ text: "*" + escapedQuery + "*" }] }] : [],
         hidden: hiddenRuns,
       });
       locations.push({ module: "SHEET", label: "필터 " + rangeStr, sheet: sheetName, range: rangeStr });

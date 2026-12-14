@@ -112,6 +112,8 @@
       ed.setAttribute("aria-readonly", "true");
       app().style.setProperty("--reading-gap", GAP_PX + "px");
       $("doc-reading-bar").hidden = false;
+      const miniBar = $("doc-mini-toolbar");
+      if (miniBar) miniBar.hidden = true;
       host.getSelection?.()?.removeAllRanges?.();
       ed.scrollLeft = 0;
       apply();

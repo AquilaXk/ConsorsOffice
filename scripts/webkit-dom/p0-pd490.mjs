@@ -87,28 +87,82 @@ export const docP0Pd490Steps = [
     });
     await page.waitForSelector("#doc-mini-toolbar:not([hidden])");
     const miniBox = await page.evaluate(() => {
-      const r = document.getElementById("doc-mini-toolbar").getBoundingClientRect();
-      return { w: r.width, h: r.height };
+      const bar = document.getElementById("doc-mini-toolbar");
+      const r = bar.getBoundingClientRect();
+      const s = window.getSelection().getRangeAt(0).getBoundingClientRect();
+      return {
+        w: r.width,
+        h: r.height,
+        top: r.top,
+        left: r.left,
+        right: r.right,
+        selTop: s.top,
+        innerWidth: window.innerWidth,
+        pos: getComputedStyle(bar).position,
+      };
     });
+    assert.equal(miniBox.pos, "absolute");
     assert.ok(miniBox.w > 20 && miniBox.h > 10, JSON.stringify(miniBox));
+    assert.ok(miniBox.top < 1050 && Math.abs(miniBox.top - miniBox.selTop) <= 120, JSON.stringify(miniBox));
+    assert.ok(miniBox.left >= 0 && miniBox.right <= miniBox.innerWidth, JSON.stringify(miniBox));
     await page.click('#doc-mini-toolbar [data-mini-cmd="bold"]');
     assert.equal(await page.evaluate(() => document.querySelector("#doc-editor strong, #doc-editor span[style*='font-weight']") !== null), true);
+
+    // miniToolbar hidden without status overwrite when protected or modal is open
+    const guardCheck = await page.evaluate(() => {
+      const ed = document.getElementById("doc-editor");
+      const fb = document.getElementById("status-command-feedback");
+      const bar = document.getElementById("doc-mini-toolbar");
+      const beforeFb = "유지 안내";
+      if (fb) fb.textContent = beforeFb;
+      ed.dataset.eoProtection = "readOnly";
+      document.dispatchEvent(new Event("selectionchange"));
+      const hiddenWhenProtected = bar.hidden;
+      const fbAfterProtected = fb?.textContent;
+      delete ed.dataset.eoProtection;
+      const dlg = document.getElementById("doc-font-dialog");
+      dlg.showModal();
+      document.dispatchEvent(new Event("selectionchange"));
+      const hiddenWhenModal = bar.hidden;
+      dlg.close();
+      return { hiddenWhenProtected, fbAfterProtected, beforeFb, hiddenWhenModal };
+    });
+    assert.equal(guardCheck.hiddenWhenProtected, true);
+    assert.equal(guardCheck.fbAfterProtected, guardCheck.beforeFb);
+    assert.equal(guardCheck.hiddenWhenModal, true);
 
     // userInitials wired into comment metadata
     await page.evaluate(() => window.__EASYOFFICE_DOC_NOTES_API__.addComment("옵션 이니셜 확인"));
     assert.equal(await page.evaluate(() => document.querySelector("#doc-editor article[data-eo-comment-id]")?.dataset?.eoInitials), "HK");
 
-    // dragDropEdit=false cancels dragstart
-    assert.equal(
+    // dragDropEdit=false cancels dragstart and beforeinput drag edits
+    assert.deepEqual(
       await page.evaluate(() => {
         const ed = document.getElementById("doc-editor");
-        const ev = new Event("dragstart", { bubbles: true, cancelable: true });
-        return ed.dispatchEvent(ev);
+        const ds = ed.dispatchEvent(new Event("dragstart", { bubbles: true, cancelable: true }));
+        const b1 = ed.dispatchEvent(new InputEvent("beforeinput", { bubbles: true, cancelable: true, inputType: "insertFromDrop" }));
+        const b2 = ed.dispatchEvent(new InputEvent("beforeinput", { bubbles: true, cancelable: true, inputType: "deleteByDrag" }));
+        return { ds, b1, b2 };
       }),
-      false,
+      { ds: false, b1: false, b2: false },
     );
 
-    // autoCorrectText applies non-composing typing and leaves IME composing untouched
+    // autoCorrectText applies non-composing typing, leaves IME composing untouched, and never retroactively rewrites earlier tokens
+    await page.evaluate(() => {
+      const p = document.querySelector("#doc-editor p");
+      p.textContent = "기존 --> 1/2 끝 ";
+      const tn = p.firstChild;
+      const r = document.createRange();
+      r.setStart(tn, tn.textContent.length);
+      r.setEnd(tn, tn.textContent.length);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(r);
+      const ed = document.getElementById("doc-editor");
+      ed.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: "x", isComposing: false }));
+    });
+    assert.equal(await page.evaluate(() => document.querySelector("#doc-editor p").textContent), "기존 --> 1/2 끝 ");
+
     await page.evaluate(() => {
       const p = document.querySelector("#doc-editor p");
       p.textContent = "hello -->";

@@ -40,6 +40,9 @@
   let options = { ...DEFAULTS };
 
   function clampInt(v, lo, hi, fallback) {
+    if (typeof v === "boolean" || v === null || v === undefined || (typeof v === "string" && !v.trim())) {
+      return fallback;
+    }
     const n = Number(v);
     return Number.isInteger(n) && n >= lo && n <= hi ? n : fallback;
   }
@@ -117,6 +120,25 @@
     return out;
   }
 
+  function autoCorrectAtCaret(prefix, atNodeStart = true) {
+    let out = String(prefix ?? "");
+    if (options.autoCorrectArrows) {
+      out = out.replace(/(?:-->|<--|1\/2|1\/4|3\/4)$/, (tok) =>
+        tok === "-->" ? "\u2192" : tok === "<--" ? "\u2190" : tok === "1/2" ? "\u00BD" : tok === "1/4" ? "\u00BC" : "\u00BE"
+      );
+    }
+    if (options.autoCorrectQuotes) {
+      const dqRe = atNodeStart ? /(^|[\s(])"([^\s"\n][^"\n]*)"$/ : /([\s(])"([^\s"\n][^"\n]*)"$/;
+      const sqRe = atNodeStart ? /(^|[\s(])'([^\s'\n][^'\n]*)'$/ : /([\s(])'([^\s'\n][^'\n]*)'$/;
+      out = out.replace(dqRe, "$1\u201C$2\u201D").replace(sqRe, "$1\u2018$2\u2019");
+    }
+    if (options.autoCorrectCap) {
+      const capRe = atNodeStart ? /(^|[.!?]\s+)([a-z])$/ : /([.!?]\s+)([a-z])$/;
+      out = out.replace(capRe, (_, pre, ch) => pre + ch.toUpperCase());
+    }
+    return out;
+  }
+
   function install(env0) {
     const document = env0.document;
     const kit = host.__EASYOFFICE_CREATE_SHEET_DIALOG_KIT__(document);
@@ -156,8 +178,8 @@
         defaultPasteMode: PASTE_MODES.includes(kit.val("doc-opt-paste-mode")) ? kit.val("doc-opt-paste-mode") : "keep",
       };
       save();
-      applyDomOptions();
       kit.closeDialog("doc-options-dialog");
+      applyDomOptions();
     });
 
     return (e) => {
@@ -203,5 +225,6 @@
     dragDropEdit: () => options.dragDropEdit,
     defaultPasteMode: () => options.defaultPasteMode,
     autoCorrectText,
+    autoCorrectAtCaret,
   };
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

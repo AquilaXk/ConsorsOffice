@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
@@ -334,4 +337,202 @@ test("P0-3: DOC options opens with 일반 active first, wires all 7 settings liv
   assert.equal(opts2.getAll().dragDropEdit, false);
   assert.equal(opts2.getAll().autoRecoverMinutes, 120);
   assert.equal(byId(h2.document, "ruler-corner")?.textContent, "in");
+});
+
+test("PD-490 review fixes 1-2: miniToolbar blocks readOnly/readingMode/nonEditable/modal/Pages/moduleSwitch, avoids statusbar overwrite, and positions absolute with scroll", async () => {
+  const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const contentCss = fs.readFileSync(path.join(ROOT, "crates/easyoffice-app/ui/content.css"), "utf8");
+  const shellCss = fs.readFileSync(path.join(ROOT, "crates/easyoffice-app/ui/shell.css"), "utf8");
+  assert.match(contentCss, /\.eo-doc-mini-toolbar\s*\{[^}]*position:\s*absolute;/);
+  assert.doesNotMatch(contentCss, /\.eo-doc-mini-toolbar\s*\{[^}]*position:\s*sticky;/);
+  assert.match(shellCss, /#app\[data-doc-reading\]\s*:is\([^)]*#doc-mini-toolbar/);
+
+  const h = await createRunHarness([p("본문 선택 테스트")]);
+  const { document, host } = h;
+  const editor = byId(document, "doc-editor");
+  const miniBar = byId(document, "doc-mini-toolbar");
+  const feedback = byId(document, "status-command-feedback");
+  const boldBtn = miniBar.querySelector('[data-mini-cmd="bold"]');
+  const tn = textNodeOf(h.blocks[0]);
+  const r = rangeOf(tn, 0, tn, 2);
+  h.selection.addRange(r);
+
+  // Absolute coordinate calculation with container scroll offsets
+  const scrollContainer = miniBar.parentElement;
+  scrollContainer.scrollLeft = 30;
+  scrollContainer.scrollTop = 400;
+  scrollContainer.clientWidth = 800;
+  scrollContainer.getBoundingClientRect = () => ({ left: 100, top: 50, width: 800, height: 600 });
+  r.getBoundingClientRect = () => ({ left: 220, top: 260, bottom: 280, width: 40, height: 20 });
+  document.dispatchEvent({ type: "selectionchange" });
+  await flushAsyncTurns(4);
+  assert.equal(miniBar.hidden, false);
+  assert.equal(miniBar.style.left, "150px");
+  assert.equal(miniBar.style.top, "572px");
+
+  // 1a. Protected doc: hidden without overwriting #status-command-feedback, and click does not mutate
+  feedback.textContent = "원래 안내";
+  editor.dataset.eoProtection = "readOnly";
+  document.dispatchEvent({ type: "selectionchange" });
+  await flushAsyncTurns(4);
+  assert.equal(miniBar.hidden, true);
+  assert.equal(feedback.textContent, "원래 안내", "selectionchange must never call guardEditing to overwrite statusbar");
+  miniBar.hidden = false;
+  h.userClick(boldBtn);
+  assert.equal(editor.querySelector("strong, [style*='font-weight']"), null);
+  delete editor.dataset.eoProtection;
+
+  // 1b. Reading mode hides miniToolbar & blocks click
+  byId(document, "app").dataset.docReading = "columns";
+  document.dispatchEvent({ type: "selectionchange" });
+  assert.equal(miniBar.hidden, true);
+  miniBar.hidden = false;
+  h.userClick(boldBtn);
+  assert.equal(editor.querySelector("strong, [style*='font-weight']"), null);
+  delete byId(document, "app").dataset.docReading;
+
+  // 1c. Non-editable root & contenteditable="false" / #hwp-manuscript-preview descendants
+  editor.setAttribute("contenteditable", "false");
+  document.dispatchEvent({ type: "selectionchange" });
+  assert.equal(miniBar.hidden, true);
+  editor.setAttribute("contenteditable", "true");
+
+  const roSpan = document.createElement("span");
+  roSpan.setAttribute("contenteditable", "false");
+  roSpan.textContent = "잠금영역";
+  h.blocks[0].appendChild(roSpan);
+  h.selection.addRange(rangeOf(roSpan.firstChild, 0, roSpan.firstChild, 2));
+  document.dispatchEvent({ type: "selectionchange" });
+  assert.equal(miniBar.hidden, true, "contenteditable=false descendant blocks miniToolbar");
+
+  let ms = byId(document, "hwp-manuscript-preview");
+  if (!ms) {
+    ms = document.createElement("p");
+    ms.id = "hwp-manuscript-preview";
+    ms.textContent = "[원고지 미리보기]";
+    editor.appendChild(ms);
+  }
+  ms.hidden = false;
+  h.selection.addRange(rangeOf(ms.firstChild, 0, ms.firstChild, 2));
+  document.dispatchEvent({ type: "selectionchange" });
+  assert.equal(miniBar.hidden, true, "#hwp-manuscript-preview blocks miniToolbar");
+  ms.hidden = true;
+
+  // 1d. Open modal dialog blocks miniToolbar
+  h.selection.addRange(r);
+  document.dispatchEvent({ type: "selectionchange" });
+  assert.equal(miniBar.hidden, false);
+  const dlg = byId(document, "doc-font-dialog");
+  dlg.showModal();
+  document.dispatchEvent({ type: "selectionchange" });
+  assert.equal(miniBar.hidden, true, "open modal dialog hides miniToolbar");
+  dlg.close();
+
+  // 1e. Pages flavor blocks miniToolbar
+  byId(document, "app").dataset.docFlavor = "pages";
+  editor.dataset.eoDocFlavor = "pages";
+  document.dispatchEvent({ type: "selectionchange" });
+  assert.equal(miniBar.hidden, true);
+  miniBar.hidden = false;
+  h.userClick(boldBtn);
+  assert.equal(editor.querySelector("strong, [style*='font-weight']"), null);
+  delete byId(document, "app").dataset.docFlavor;
+  delete editor.dataset.eoDocFlavor;
+
+  // 1f. Module switch from DOC to SHEET hides miniToolbar
+  document.dispatchEvent({ type: "selectionchange" });
+  assert.equal(miniBar.hidden, false);
+  switchModule(document, "SHEET");
+  await flushAsyncTurns(4);
+  assert.equal(miniBar.hidden, true);
+});
+
+test("PD-490 review fixes 3-6: clampInt(boolean), autoRecover .finally reschedule, non-retroactive autoCorrect, beforeinput drag block, and native modal/field gates", async () => {
+  const localStorage = createMemoryStorage();
+  localStorage.setItem("easyoffice.doc-options", JSON.stringify({
+    autoRecoverMinutes: true,
+    autoCorrectArrows: true,
+    autoCorrectQuotes: true,
+    autoCorrectCap: true,
+    dragDropEdit: false,
+  }));
+
+  const h = await createWorkspaceHarness({
+    search: "?module=DOC&win=w-p0-review-fixes",
+    localStorage,
+  });
+  await flushAsyncTurns(10);
+  const { document, host } = h;
+
+  // 3a. clampInt(true) fails closed to default 10 instead of 1
+  const opts = host.__EASYOFFICE_DOC_OPTIONS__;
+  assert.equal(opts.getAll().autoRecoverMinutes, 10);
+
+  // 3b. autoRecoverTimer reschedules only after async captureAndPersist completes (.finally)
+  const wsCode = fs.readFileSync(
+    path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../crates/easyoffice-app/ui/workspace-session.js"),
+    "utf8",
+  );
+  assert.match(wsCode, /runExclusive\(captureAndPersist\)\.catch\(\(\)\s*=>\s*\{\}\)\.finally\(done\)/);
+
+  // 4. Non-retroactive autoCorrect: earlier --> and 1/2 in same text node stay untouched when typing later
+  const editor = byId(document, "doc-editor");
+  const p0 = editor.querySelector("p");
+  p0.textContent = '이전 --> 1/2 "인용" 문장 x';
+  const tn = p0.firstChild;
+  const rEnd = document.createRange();
+  rEnd.setStart(tn, tn.textContent.length);
+  rEnd.setEnd(tn, tn.textContent.length);
+  host.getSelection = () => ({ rangeCount: 1, getRangeAt: () => rEnd, removeAllRanges() {}, addRange() {} });
+  editor.dispatchEvent({ type: "input", inputType: "insertText", data: "x", isComposing: false });
+  assert.equal(p0.textContent, '이전 --> 1/2 "인용" 문장 x', "must never retroactively transform earlier tokens");
+
+  // Caret-tail autoCorrect still converts tokens ending at caret
+  p0.textContent = "이제 화살표 -->";
+  rEnd.setStart(p0.firstChild, p0.firstChild.textContent.length);
+  rEnd.setEnd(p0.firstChild, p0.firstChild.textContent.length);
+  editor.dispatchEvent({ type: "input", inputType: "insertText", data: ">", isComposing: false });
+  assert.equal(p0.textContent, "이제 화살표 →");
+
+  // 5. beforeinput insertFromDrop & deleteByDrag blocked when dragDropEdit=false; OS file drop allowed
+  assert.equal(
+    editor.dispatchEvent({ type: "beforeinput", inputType: "insertFromDrop", dataTransfer: { files: [] } }),
+    false,
+  );
+  assert.equal(
+    editor.dispatchEvent({ type: "beforeinput", inputType: "deleteByDrag", dataTransfer: { files: [] } }),
+    false,
+  );
+  assert.equal(
+    editor.dispatchEvent({ type: "beforeinput", inputType: "insertFromDrop", dataTransfer: { files: [{ name: "a.docx" }] } }),
+    true,
+    "OS file drop must remain allowed",
+  );
+
+  // 6. Modal and form-field gating for newly added SLIDE/DOC/Pages/SHEET/HWP native menu IDs
+  const menuTable = host.__EASYOFFICE_NATIVE_MENU_TABLE__;
+  const openModal = { open: true };
+  for (const [id, mod] of [
+    ["slide:anim-ent-bounce", "SLIDE"],
+    ["slide:layout-blank", "SLIDE"],
+    ["page:slide-master", "SLIDE"],
+    ["page:doc-obj-align-top", "DOC"],
+    ["page:doc-cols-more", "DOC"],
+    ["arrange:align-middle", "DOC"],
+    ["insert:pages-page-number", "DOC"],
+    ["format:para-numbering", "DOC"],
+    ["table:sum", "DOC"],
+    ["sheet:goto-formulas", "SHEET"],
+    ["sheet:eq-binomial", "SHEET"],
+    ["edit:format-paste", "HWP"],
+    ["tool:hwp-compare", "HWP"],
+  ]) {
+    assert.equal(menuTable.allowsNativeMenuContext(id, document, openModal, mod), false, `${id} gated when modal open`);
+    const inputEl = byId(document, "doc-font-size-input") || document.createElement("input");
+    const prevActive = document.activeElement;
+    inputEl.focus?.();
+    Object.defineProperty(document, "activeElement", { configurable: true, value: inputEl });
+    assert.equal(menuTable.allowsNativeMenuContext(id, document, null, mod), false, `${id} gated in input field`);
+    Object.defineProperty(document, "activeElement", { configurable: true, value: prevActive });
+  }
 });

@@ -66,7 +66,7 @@
 .doc-reading-nav-prev { left: 8px; }
 .doc-reading-nav-next { right: 8px; }
 #app[data-doc-reading="paper"] :is(.doc-reading-nav, .doc-reading-counter) { display: none; }
-#app[data-doc-reading] :is(#menu-bar, #icon-toolbar, #doc-style-bar, .ruler-corner, .page-ruler, .v-ruler, #pages-thumbs) { display: none !important; }
+#app[data-doc-reading] :is(#menu-bar, #icon-toolbar, #doc-style-bar, #doc-mini-toolbar, .ruler-corner, .page-ruler, .v-ruler, #pages-thumbs) { display: none !important; }
 #app[data-doc-reading] .doc-studio-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 #app[data-doc-reading-width="narrow"] { --reading-col: 12em; }
 #app[data-doc-reading-width="wide"] { --reading-col: 40em; }

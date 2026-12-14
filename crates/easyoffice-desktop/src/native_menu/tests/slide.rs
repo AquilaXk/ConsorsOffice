@@ -277,4 +277,17 @@ fn slide_menu_bar_omits_doc_leaks_and_syncs_all_slide_items() {
     ] {
         assert!(tool.contains(&id), "도구 missing {id}");
     }
+
+    for (token, expected_title) in [
+        ("@slide-view-color", "컬러/회색조"),
+        ("@slide-group", "그룹화"),
+        ("@slide-text-cols", "열 추가 또는 제거"),
+        ("@slide-custom-show", "사용자 지정 슬라이드 쇼"),
+    ] {
+        let sub = layout::slide_submenu(token).expect("slide submenu");
+        assert_eq!(
+            sub.title, expected_title,
+            "submenu {token} matches web title"
+        );
+    }
 }

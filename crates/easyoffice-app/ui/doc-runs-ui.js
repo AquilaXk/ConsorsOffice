@@ -19,6 +19,8 @@
   const DEFAULT_COLORS = { color: "FF0000", highlight: "FFFF00" };
   const DOC_DEFAULT_FONT = "맑은 고딕";
   const HWP_DEFAULT_FONT = "함초롬바탕";
+  const MAX_AUTO_CORRECT_TAIL = 16;
+  const NON_MODAL_DOCKED_DIALOGS = new Set(["slide-select-dialog", "slide-comments-dialog", "sheet-watch-dialog"]);
 
   function plainRange(r) {
     return {
@@ -52,6 +54,43 @@
     const isDocModule = () => ["DOC", "HWP"].includes(getActiveModule());
     const defaultFontName = () => (getActiveModule() === "HWP" ? HWP_DEFAULT_FONT : DOC_DEFAULT_FONT);
     const docRestricted = () => getActiveModule() === "DOC" && Boolean(host.__EASYOFFICE_DOC_REVIEW_PANE__?.guardEditing?.(document, editor()));
+
+    function hasOpenModalDialog() {
+      return Array.from(document.querySelectorAll?.("dialog") || []).some(
+        (dlg) => dlg.open && !dlg.classList?.contains?.("find-dialog") && !NON_MODAL_DOCKED_DIALOGS.has(dlg.id)
+      );
+    }
+
+    function isRootEditable(root) {
+      if (!root) return false;
+      if (root.getAttribute?.("contenteditable") === "false") return false;
+      return root.isContentEditable !== false;
+    }
+
+    function isNonEditableNode(node, root) {
+      let cur = node?.nodeType === 1 ? node : node?.parentElement;
+      while (cur && cur !== root) {
+        if (cur.id === "hwp-manuscript-preview") return true;
+        if (cur.getAttribute?.("contenteditable") === "false" || cur.isContentEditable === false) return true;
+        cur = cur.parentElement;
+      }
+      return false;
+    }
+
+    function isMiniToolbarBlocked(root, live) {
+      if (getActiveModule() !== "DOC") return true;
+      if (!root || root.dataset?.eoDocFlavor === "pages") return true;
+      if (document.getElementById("app")?.dataset?.docReading) return true;
+      if (!isRootEditable(root)) return true;
+      if (host.__EASYOFFICE_DOC_REVIEW_PANE__?.isEditingBlocked?.(root)) return true;
+      if (hasOpenModalDialog()) return true;
+      if (!live || live.collapsed || !insideEditor(live)) return true;
+      return isNonEditableNode(live.startContainer, root) || isNonEditableNode(live.endContainer, root);
+    }
+
+    function canShowMiniToolbar(root, live) {
+      return host.__EASYOFFICE_DOC_OPTIONS__?.miniToolbar?.() !== false && !isMiniToolbarBlocked(root, live);
+    }
 
     function setFeedback(text) {
       const fb = byId("status-command-feedback");
@@ -310,6 +349,15 @@
     }
 
     function handleBeforeInput(ev) {
+      if (
+        getActiveModule() === "DOC" &&
+        host.__EASYOFFICE_DOC_OPTIONS__?.dragDropEdit?.() === false &&
+        (ev?.inputType === "insertFromDrop" || ev?.inputType === "deleteByDrag") &&
+        !(ev?.dataTransfer?.files?.length > 0)
+      ) {
+        ev.preventDefault?.();
+        return;
+      }
       if (!pending || ev.isComposing || isComposing?.() || ev.inputType !== "insertText" || !ev.data) return;
       const root = editor();
       if (getActiveModule() === "DOC" && host.__EASYOFFICE_DOC_REVIEW_PANE__?.isEditingBlocked?.(root)) return dropPending();
@@ -333,15 +381,27 @@
     function syncMiniToolbar(root, sel, live) {
       const bar = byId("doc-mini-toolbar");
       if (!bar) return;
-      const enabled = getActiveModule() === "DOC" && host.__EASYOFFICE_DOC_OPTIONS__?.miniToolbar?.() !== false;
-      const hasTextSel = Boolean(enabled && live && !live.collapsed && insideEditor(live) && !docRestricted());
-      bar.hidden = !hasTextSel;
-      if (!hasTextSel) return;
+      const show = canShowMiniToolbar(root, live);
+      bar.hidden = !show;
+      if (!show) return;
+      const container = bar.parentElement || root?.parentElement;
       const rect = sel?.getRangeAt?.(0)?.getBoundingClientRect?.();
-      const hostRect = root?.parentElement?.getBoundingClientRect?.();
+      const hostRect = container?.getBoundingClientRect?.();
       if (rect && hostRect && (rect.width > 0 || rect.height > 0)) {
-        bar.style.left = Math.max(8, Math.round(rect.left - hostRect.left)) + "px";
-        bar.style.top = Math.max(8, Math.round(rect.top - hostRect.top - 36)) + "px";
+        const layoutPx = (px) => host.__EASYOFFICE_ZOOM__?.toLayout?.(px) ?? px;
+        const scrollLeft = Number(container?.scrollLeft) || 0;
+        const scrollTop = Number(container?.scrollTop) || 0;
+        const barW = bar.offsetWidth || 128;
+        const barH = bar.offsetHeight || 32;
+        const containerW = container?.clientWidth || hostRect.width || 0;
+        const rawLeft = layoutPx(rect.left - hostRect.left) + scrollLeft;
+        const maxLeft = Math.max(scrollLeft + 8, scrollLeft + containerW - barW - 8);
+        const left = Math.max(scrollLeft + 8, containerW > 0 ? Math.min(rawLeft, maxLeft) : rawLeft);
+        const relTop = layoutPx(rect.top - hostRect.top);
+        const relBottom = layoutPx(rect.bottom - hostRect.top);
+        const top = relTop >= barH + 10 ? relTop + scrollTop - barH - 6 : Math.max(scrollTop + 6, relBottom + scrollTop + 6);
+        bar.style.left = Math.round(left) + "px";
+        bar.style.top = Math.round(top) + "px";
       }
       const st = getState();
       for (const btn of bar.querySelectorAll("[data-mini-cmd]")) {
@@ -451,23 +511,26 @@
 
     function applyLiveAutoCorrect(root) {
       const opts = host.__EASYOFFICE_DOC_OPTIONS__;
-      if (!opts?.autoCorrectText || !root) return;
+      const correctFn = opts?.autoCorrectAtCaret || opts?.autoCorrectText;
+      if (!correctFn || !root) return;
       const cfg = opts.getAll?.() || {};
       if (!cfg.autoCorrectQuotes && !cfg.autoCorrectArrows && !cfg.autoCorrectCap) return;
       const range = currentRange();
       const node = range?.collapsed ? range.startContainer : null;
-      if (!node || node.nodeType !== 3 || !root.contains(node)) return;
+      if (!node || node.nodeType !== 3 || !root.contains(node) || isNonEditableNode(node, root)) return;
       const curData = String(node.data ?? "");
       const offset = Math.max(0, Math.min(curData.length, Number(range.startOffset) || 0));
-      const before = curData.slice(0, offset);
-      const next = opts.autoCorrectText(before);
-      if (!next || next === before) return;
-      node.data = next + curData.slice(offset);
+      const tailStart = Math.max(0, offset - MAX_AUTO_CORRECT_TAIL);
+      const tail = curData.slice(tailStart, offset);
+      const next = correctFn(tail, tailStart === 0);
+      if (!next || next === tail) return;
+      node.data = curData.slice(0, tailStart) + next + curData.slice(offset);
+      const nextCaret = tailStart + next.length;
       setSelection({
         startContainer: node,
-        startOffset: next.length,
+        startOffset: nextCaret,
         endContainer: node,
-        endOffset: next.length,
+        endOffset: nextCaret,
         collapsed: true,
       });
       lastRange = currentRange();
@@ -511,12 +574,22 @@
           if (!ev?.dataTransfer?.files?.length) ev.preventDefault?.();
         }
       });
+      document.addEventListener?.("focusin", (ev) => {
+        const curRoot = editor();
+        if (curRoot && ev?.target && !curRoot.contains(ev.target) && !byId("doc-mini-toolbar")?.contains?.(ev.target)) {
+          syncMiniToolbar(curRoot, null, null);
+        }
+      });
       const miniBar = byId("doc-mini-toolbar");
       if (miniBar) {
         for (const btn of miniBar.querySelectorAll("[data-mini-cmd]")) {
           btn.addEventListener("mousedown", (ev) => ev.preventDefault?.());
           btn.addEventListener("click", () => {
-            if (docRestricted()) return;
+            const curRoot = editor();
+            if (!canShowMiniToolbar(curRoot, currentRange()) || docRestricted()) {
+              miniBar.hidden = true;
+              return;
+            }
             const cmd = btn.dataset.miniCmd;
             if (cmd === "highlight") toggleColor("highlight");
             else if (cmd) toggle(cmd);

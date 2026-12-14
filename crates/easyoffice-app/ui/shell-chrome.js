@@ -378,21 +378,30 @@
     "format:cell-format", "format:row-height", "format:row-autofit", "format:col-width", "format:col-autofit", "format:border-color",
     "sheet:sort", "sheet:remove-duplicates", "sheet:text-to-columns", "sheet:adv-filter", "sheet:goal-seek", "sheet:scenario-manager", "sheet:data-table", "sheet:solver", "sheet:flash-fill", "sheet:consolidate", "sheet:spark-line", "sheet:spark-column", "sheet:spark-winloss", "sheet:cell-styles", "sheet:cell-insert", "sheet:cell-delete", "sheet:page-setup", "sheet:protect", "sheet:protect-workbook", "sheet:protect-ranges",
     "sheet:name-define", "sheet:name-manage", "sheet:name-create", "sheet:name-paste", "sheet:formula-eval", "sheet:error-check", "sheet:watch-window", "sheet:tab-delete", "sheet:tab-rename", "sheet:tab-move-copy", "sheet:tab-unhide",
-    "slide:bring-forward", "slide:send-backward", "slide:align-left", "slide:align-center", "slide:align-right", "slide:align-top", "slide:align-middle", "slide:align-bottom", "slide:distribute-h", "slide:distribute-v",
-    "page:doc-paper", "page:paper", "page:margins", "page:columns", "slide:transition-dialog", "arrange:rotate-free", "sheet:goto-special", "sheet:eq-ink",
-    "table:insert", "table:sort", "table:validation", "table:fn-browser", "table:doc-formula", "table:border-bg", "table:cell-props", "table:sheet-pivot", "table:sheet-condfmt", "table:sheet-freeze", "table:hwp-border",
-    "tool:diagnose", "tool:scrub-pii", "tool:doc-inspect", "tool:a11y-check", "tool:review-comment", "tool:review-stats", "tool:pdf-highlight", "tool:pdf-rotate", "tool:pdf-splitmerge", "tool:pdf-tooffice", "tool:palette",
-    "insert:datetime", "insert:pages-bookmark", "format:highlight", "format:case-none", "format:case-all", "format:case-small", "format:case-title", "arrange:watermark",
+    "page:doc-paper", "page:paper", "page:margins", "page:columns", "page:doc-cols-more", "page:doc-linenumbers-none", "page:doc-linenumbers-cont", "page:doc-linenumbers-page", "page:doc-linenumbers-sec", "page:doc-linenumbers-off",
+    "page:doc-obj-align-top", "page:doc-obj-align-middle", "page:doc-obj-align-bottom", "page:doc-obj-rotate-right", "page:doc-obj-rotate-left",
+    "page:slide-master", "page:slide-snap", "page:slide-presenter",
+    "arrange:rotate-free", "arrange:align-top", "arrange:align-middle", "arrange:align-bottom", "arrange:flip-h", "arrange:flip-v", "sheet:goto-special", "sheet:eq-ink",
+    "table:insert", "table:sort", "table:validation", "table:fn-browser", "table:doc-formula", "table:border-bg", "table:cell-props", "table:sum", "table:sheet-pivot", "table:sheet-condfmt", "table:sheet-freeze", "table:hwp-border",
+    "tool:diagnose", "tool:scrub-pii", "tool:doc-inspect", "tool:a11y-check", "tool:review-comment", "tool:review-stats", "tool:hwp-compare", "tool:pdf-highlight", "tool:pdf-rotate", "tool:pdf-splitmerge", "tool:pdf-tooffice", "tool:palette",
+    "edit:format-paste", "insert:datetime", "insert:para-band", "insert:pages-bookmark", "insert:pages-page-number", "insert:pages-total-pages", "insert:doc-symbol-more",
+    "format:highlight", "format:case-none", "format:case-all", "format:case-small", "format:case-title", "format:para-numbering", "format:para-bullet", "format:bullet-shape", "arrange:watermark",
     "arrange:wrap-inline", "arrange:wrap-square", "arrange:wrap-top-bottom", "arrange:wrap-behind", "arrange:wrap-front", "arrange:crop", "arrange:rotate-right", "arrange:rotate-left", "file:pages-template-chooser", "file:pages-template-save", "insert:section-break", "insert:pages-toc-doc", "insert:pages-toc-section", "insert:pages-toc-next", "format:image-mask-edit", "format:image-mask-remove", "format:image-original-size", "view:page-thumbnails", "view:pages-toc-sidebar",
   ]);
+  const MODAL_GATED_PREFIXES = ["slide:", "format:cf-", "insert:doc-symbol-", "sheet:goto-", "sheet:eq-", "page:col-"];
   const FIELD_GATED_NATIVE_IDS = new Set([
-    "insert:link", "edit:paste-special", "format:bold", "format:italic", "format:underline", "format:strike", "format:superscript", "format:subscript",
-    "format:highlight", "format:case-none", "format:case-all", "format:case-small", "format:case-title",
+    "insert:link", "edit:paste-special", "edit:format-paste", "format:bold", "format:italic", "format:underline", "format:strike", "format:superscript", "format:subscript",
+    "format:highlight", "format:case-none", "format:case-all", "format:case-small", "format:case-title", "format:para-numbering", "format:para-bullet", "format:bullet-shape",
     "format:cell-format", "format:row-height", "format:row-autofit", "format:col-width", "format:col-autofit",
-    "sheet:remove-duplicates", "sheet:text-to-columns", "slide:bring-forward", "slide:send-backward",
-    "slide:align-left", "slide:align-center", "slide:align-right", "slide:align-top", "slide:align-middle", "slide:align-bottom",
-    "slide:distribute-h", "slide:distribute-v",
+    "sheet:remove-duplicates", "sheet:text-to-columns",
+    "page:doc-cols-more", "page:doc-linenumbers-none", "page:doc-linenumbers-cont", "page:doc-linenumbers-page", "page:doc-linenumbers-sec", "page:doc-linenumbers-off",
+    "page:doc-obj-align-top", "page:doc-obj-align-middle", "page:doc-obj-align-bottom", "page:doc-obj-rotate-right", "page:doc-obj-rotate-left",
+    "page:slide-master", "page:slide-snap", "page:slide-presenter",
+    "insert:para-band", "insert:pages-page-number", "insert:pages-total-pages", "insert:doc-symbol-more",
+    "arrange:align-top", "arrange:align-middle", "arrange:align-bottom", "arrange:flip-h", "arrange:flip-v", "arrange:rotate-right", "arrange:rotate-left", "arrange:rotate-free",
+    "table:sum", "tool:hwp-compare",
   ]);
+  const FIELD_GATED_PREFIXES = ["slide:", "insert:doc-symbol-", "sheet:goto-", "sheet:eq-", "page:col-"];
   const PRINT_PREVIEW_MODULES = new Set(["DOC", "SHEET", "SLIDE", "BASE", "BOARD", "PDF", "HWP_EMBED"]);
   // The windows of the verify actions that are not the print preview's.
   const VERIFY_ACT_MODULES = Object.freeze({
@@ -434,14 +443,14 @@
   const NON_MODAL_DOCKED_DIALOGS = new Set(["slide-select-dialog", "slide-comments-dialog", "sheet-watch-dialog"]);
 
   function allowsNativeMenuContext(id, document, modal, activeModule) {
-    if (MODAL_GATED_NATIVE_IDS.has(id) || id.startsWith("format:cf-")) {
+    if (MODAL_GATED_NATIVE_IDS.has(id) || MODAL_GATED_PREFIXES.some((p) => id.startsWith(p))) {
       const hasModal = Boolean(modal?.open) || Array.from(document.querySelectorAll?.("dialog") || []).some(
         (dlg) => dlg.open && !dlg.classList?.contains?.("find-dialog") && !NON_MODAL_DOCKED_DIALOGS.has(dlg.id),
       );
       if (hasModal) return false;
     }
     const tag = document.activeElement?.tagName;
-    if ((tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") && FIELD_GATED_NATIVE_IDS.has(id)) return false;
+    if ((tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") && (FIELD_GATED_NATIVE_IDS.has(id) || FIELD_GATED_PREFIXES.some((p) => id.startsWith(p)))) return false;
     const appDs = document.getElementById?.("app")?.dataset;
     if (appDs?.docReading && !DOC_READING_ALLOWED_NATIVE_IDS.has(id)) return false;
     const cmdMod = appDs?.windowKind === "start" ? "START" : (activeModule === "HWP" && appDs?.hwpEmbed === "true") ? "HWP_EMBED" : activeModule;

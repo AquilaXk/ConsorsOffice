@@ -56,7 +56,7 @@ pub const SLIDE_SUBMENUS: &[TokenSubmenu] = &[
     },
     TokenSubmenu {
         token: SLIDE_VIEW_COLOR,
-        title: "색/회색조",
+        title: "컬러/회색조",
         lines: &[
             "slide:view-color-normal",
             "slide:view-color-gray",
@@ -131,7 +131,7 @@ pub const SLIDE_SUBMENUS: &[TokenSubmenu] = &[
     },
     TokenSubmenu {
         token: SLIDE_GROUP,
-        title: "그룹",
+        title: "그룹화",
         lines: &["slide:group", "slide:ungroup", "slide:regroup"],
     },
     TokenSubmenu {
@@ -165,7 +165,7 @@ pub const SLIDE_SUBMENUS: &[TokenSubmenu] = &[
     },
     TokenSubmenu {
         token: SLIDE_TEXT_COLS,
-        title: "단 추가 또는 제거",
+        title: "열 추가 또는 제거",
         lines: &[
             "slide:text-cols-one",
             "slide:text-cols-two",
@@ -212,7 +212,7 @@ pub const SLIDE_SUBMENUS: &[TokenSubmenu] = &[
     },
     TokenSubmenu {
         token: SLIDE_CUSTOM_SHOW,
-        title: "슬라이드 쇼 재구성",
+        title: "사용자 지정 슬라이드 쇼",
         lines: &["slide:custom-shows"],
     },
     TokenSubmenu {

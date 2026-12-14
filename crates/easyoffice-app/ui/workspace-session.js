@@ -558,10 +558,14 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       if (discarded || deps.isCapturePaused?.()) return;
       autoRecoverTimer = host.setTimeout?.(() => {
         autoRecoverTimer = null;
+        const done = () => {
+          if (!discarded && dirty) scheduleAutoRecover();
+        };
         if (!discarded && (pendingActivity || dirty) && !isSheetEditPending() && !deps.isCapturePaused?.()) {
-          void runExclusive(captureAndPersist).catch(() => {});
+          void runExclusive(captureAndPersist).catch(() => {}).finally(done);
+          return;
         }
-        if (!discarded && dirty) scheduleAutoRecover();
+        done();
       }, autoRecoverIntervalMs()) ?? null;
     }
 
@@ -751,6 +755,8 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       if (appShell) appShell.dataset.hwpEmbed = embed ? "true" : "false";
       const styleBar = document.getElementById("doc-style-bar");
       if (styleBar) styleBar.hidden = !isDoc;
+      const miniBar = document.getElementById("doc-mini-toolbar");
+      if (miniBar && (!isDoc || mod !== "DOC")) miniBar.hidden = true;
       const commandModule = start ? "START" : embed ? "HWP_EMBED" : mod;
       syncToolbarButtons(mod, commandModule);
       syncToolbarGroupVisibility();

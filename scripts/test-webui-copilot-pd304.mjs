@@ -146,7 +146,7 @@ test("a chart is drawn as a frame and appears whole", async () => {
   assert.equal(layerOf(h.document), null);
 });
 
-test("an object that is in the slide already is grabbed and moved, and the old one is hidden meanwhile", async () => {
+test("accepting a previewed object move commits immediately in-place and one undo puts it back", async () => {
   let call = 0;
   const h = await slides(() => {
     call += 1;
@@ -160,16 +160,7 @@ test("an object that is in the slide already is grabbed and moved, and the old o
   const original = left();
   await h.send("오른쪽 아래로 옮겨 주세요");
   await h.begin();
-  let hidden = false;
-  const lefts = new Set();
-  for (let i = 0; i < 100; i += 1) {
-    await h.play(32);
-    if (cards(h.document).some((c) => c.classList.contains("eo-copilot-ghost"))) hidden = true;
-    lefts.add(visibleCards(h.document)[0]?.style.left);
-  }
-  assert.ok(hidden, "the original card is hidden while its copy moves");
-  assert.ok(lefts.size > 2, "the copy glides through places in between: " + [...lefts].join(" "));
-  await h.play(4000);
+  assert.equal(layerOf(h.document), null, "previewed slide.update commits immediately without cursor re-play");
   assert.equal(cards(h.document).length, 1);
   assert.notEqual(left(), original);
   assert.equal(cards(h.document)[0].classList.contains("eo-copilot-ghost"), false);
@@ -177,7 +168,7 @@ test("an object that is in the slide already is grabbed and moved, and the old o
   assert.equal(left(), original, "one undo puts it back");
 });
 
-test("an object that the new list leaves out is selected and then removed", async () => {
+test("accepting a previewed object removal deletes it immediately in one undo step", async () => {
   let call = 0;
   const h = await slides(() => {
     call += 1;
@@ -189,11 +180,10 @@ test("an object that the new list leaves out is selected and then removed", asyn
   assert.equal(cards(h.document).length, 1);
   await h.send("글상자를 지워 주세요");
   await h.begin();
-  await h.play(400);
-  assert.ok(layerOf(h.document).querySelectorAll(".eo-copilot-selection").length > 0, "the object is selected first");
-  assert.equal(visibleCards(h.document).length, 1, "and still there");
-  await h.play(4000);
+  assert.equal(layerOf(h.document), null);
   assert.equal(cards(h.document).length, 0);
+  await h.undo(1);
+  assert.equal(cards(h.document).length, 1, "one undo restores the removed object");
 });
 
 test("stopping in the middle of a text box's text keeps the box with the typed part", async () => {
@@ -248,20 +238,15 @@ test("the layout is picked with the pointer, shown on the stage, and written at 
   assert.equal(stage.dataset.layout, before);
 });
 
-test("the speaker notes are typed into their field and written at the end", async () => {
+test("accepting previewed speaker notes commits immediately in one undo step", async () => {
   const h = await slides(() => answer([{ op: "slide.update", notes: "발표할 때 강조할 요점입니다" }]));
   const notes = h.document.getElementById("slide-presenter-notes");
   await h.send("노트를 써 주세요");
   await h.begin();
-  const seen = new Set();
-  for (let i = 0; i < 100; i += 1) {
-    await h.play(32);
-    seen.add(notes.value);
-  }
-  assert.ok([...seen].some((t) => t.length > 0 && t.length < "발표할 때 강조할 요점입니다".length), "the notes grow letter by letter: " + [...seen].join("|"));
-  await h.play(4000);
   assert.equal(notes.value, "발표할 때 강조할 요점입니다");
   assert.equal(layerOf(h.document), null);
+  await h.undo(0);
+  assert.equal(notes.value, "");
 });
 
 test("with reduced motion a slide change is applied at once and no pointer is drawn", async () => {
@@ -320,54 +305,25 @@ async function range(op, motion = true) {
   return h;
 }
 
-test("a range of paragraphs is selected with the pointer first, then replaced by the typed blocks", async () => {
+test("accepting a previewed range replacement commits atomically in-place without erasing and re-typing", async () => {
   const h = await range(rangeOp({ startIndex: 1, endIndex: 2 }, "새로 쓴 둘째 문단", "새로 쓴 셋째 문단"));
+  assert.ok(h.document.querySelector(".eo-copilot-diff-block"), "diff overlay is visible before 바꾸기");
   await h.begin();
-  assert.ok(layerOf(h.document), "the pointer shows");
-  let selected = 0;
-  let hidden = false;
-  const seen = new Set();
-  for (let i = 0; i < 200; i += 1) {
-    await h.play(32);
-    selected = Math.max(selected, layerOf(h.document)?.querySelectorAll(".eo-copilot-selection").length ?? 0);
-    if (Array.from(h.editor.querySelectorAll("p")).some((p) => p.classList.contains("eo-copilot-ghost"))) hidden = true;
-    seen.add(paragraphs(h.editor).join("/"));
-  }
-  assert.ok(selected >= 2, "both old paragraphs are selected: " + selected);
-  assert.ok(hidden, "the old range is hidden once it is typed over");
-  assert.ok([...seen].some((s) => /^첫째 문단\/새로 쓴 둘째 문단\/(새로 쓴 셋째 문단\/)?넷째 문단$/.test(s) || /^첫째 문단\/새로/.test(s)), "new blocks appear in the place of the range: " + [...seen].slice(0, 6).join(" | "));
-  await h.play(6000);
-  assert.equal(layerOf(h.document), null);
+  assert.equal(layerOf(h.document), null, "no cursor re-types already-previewed range");
+  assert.equal(h.document.querySelector(".eo-copilot-diff-block"), null, "diff overlay clears with commit");
   assert.deepEqual(paragraphs(h.editor), ["첫째 문단", "새로 쓴 둘째 문단", "새로 쓴 셋째 문단", "넷째 문단"]);
   assert.equal(h.editor.querySelectorAll(".eo-copilot-ghost").length, 0);
   await h.undo(0);
   assert.deepEqual(paragraphs(h.editor), ["첫째 문단", "둘째 문단입니다", "셋째 문단", "넷째 문단"], "one undo puts the range back");
 });
 
-test("stopping in the middle of a range keeps the blocks typed so far in place of the range", async () => {
-  const h = await range(rangeOp({ startIndex: 1, endIndex: 2 }, "첫 블록은 끝까지 씁니다", "둘째 블록은 쓰다가 멈춥니다 길게 이어지는 문장"));
-  await h.begin();
-  await playUntil(h, () => h.editor.querySelectorAll(".eo-copilot-ghost").length === 2 && paragraphs(h.editor).length >= 3 && paragraphs(h.editor)[1].length >= 3);
-  const typing = paragraphs(h.editor);
-  assert.ok(typing.length >= 3, "typing has reached a new block: " + typing.join("/"));
-  h.userClick(h.document.getElementById("btn-copilot-send"));
-  await flushAsyncTurns(14);
-  const kept = paragraphs(h.editor);
-  assert.equal(kept[0], "첫째 문단");
-  assert.equal(kept.at(-1), "넷째 문단");
-  assert.ok(kept.length >= 3 && !kept.includes("둘째 문단입니다") && !kept.includes("셋째 문단"), "the old range is gone: " + kept.join("/"));
-  await h.undo(0);
+test("rejecting a previewed range replacement leaves the document untouched with no undo step", async () => {
+  const h = await range(rangeOp({ startIndex: 0, endIndex: 1 }, "버려질 교체 문단"));
+  const reject = reviewButton(h.document, "reject");
+  h.userClick(reject);
+  await flushAsyncTurns(6);
   assert.deepEqual(paragraphs(h.editor), ["첫째 문단", "둘째 문단입니다", "셋째 문단", "넷째 문단"]);
-});
-
-test("stopping while the pointer is still selecting the range leaves the document untouched", async () => {
-  const h = await range(rangeOp({ startIndex: 0, endIndex: 1 }, "쓰기 전에 멈춥니다"));
-  await h.begin();
-  await h.play(150);
-  h.userClick(h.document.getElementById("btn-copilot-send"));
-  await flushAsyncTurns(14);
-  assert.deepEqual(paragraphs(h.editor), ["첫째 문단", "둘째 문단입니다", "셋째 문단", "넷째 문단"]);
-  assert.equal(h.editor.querySelectorAll(".eo-copilot-ghost").length, 0);
+  assert.equal(h.document.querySelector(".eo-copilot-diff-block"), null);
   assert.equal(h.assistants()[0].querySelector(".eo-copilot-undo-btn"), null);
 });
 

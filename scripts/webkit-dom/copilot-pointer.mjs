@@ -48,40 +48,27 @@ const cellRect = (page, coord) => rectOf(page, `#pane-sheet td[data-cell="${coor
 const DATA = { op: "sheet.write", cells: [{ coord: "A1", raw: "항목" }, { coord: "B1", raw: "값" }, { coord: "A2", raw: "가" }, { coord: "B2", raw: "10" }, { coord: "A3", raw: "나" }, { coord: "B3", raw: "20" }] };
 
 export const copilotSheetPointerSteps = [
-  ["the pointer drags over the cells a format is about and the bold and fill buttons are pressed", async (page) => {
+  ["accepting a previewed sheet format commits atomically without cursor re-play", async (page) => {
     await askCopilot(page, "머리글에 서식을 주세요", [[DATA, { op: "sheet.format", range: "A1:B1", bold: true, fill: "#ffff00" }]]);
     await acceptChange(page);
-    const a1 = await cellRect(page, "A1");
-    const b1 = await cellRect(page, "B1");
-    // The typing of the cells selects one cell at a time; the format step drags over the two cells together.
-    const box = await waitForSelection(page, "across", { left: a1.left, right: b1.right });
-    near(box.left, a1.left, 3, "selection left");
-    near(box.right, b1.right, 3, "selection right");
-    near(box.top, a1.top, 3, "selection top");
+    assert.equal(await page.locator("#eo-copilot-cursor-layer").count(), 0);
     await shot(page, "sheet-format");
-    await finishPlay(page);
     assert.match(await page.$eval('#pane-sheet td[data-cell="A1"]', (el) => el.getAttribute("style") || ""), /font-weight:\s*(600|bold)/);
   }],
 
-  ["the pointer draws a chart's place to the right of its data range", async (page) => {
+  ["accepting a previewed sheet chart commits atomically without cursor re-play", async (page) => {
     await askCopilot(page, "차트를 넣어 주세요", [[DATA, { op: "sheet.chart", range: "A1:B3", chartType: "column", title: "값" }]]);
     await acceptChange(page);
-    const b3 = await cellRect(page, "B3");
-    const frame = await waitForSelection(page, "right", b3.right);
-    assert.ok(frame.left - b3.right < 60, "the frame starts just right of the range");
+    assert.equal(await page.locator("#eo-copilot-cursor-layer").count(), 0);
     await shot(page, "sheet-chart");
-    await finishPlay(page);
     assert.equal(await page.locator("#sheet-chart-layer > *").count(), 1);
   }],
 
-  ["the pointer selects the row header a row insert is about", async (page) => {
+  ["accepting a previewed row insert commits atomically without cursor re-play", async (page) => {
     await askCopilot(page, "둘째 줄 앞에 줄을 넣어 주세요", [[DATA, { op: "sheet.structure", action: "insert_rows", at: 2, count: 1 }]]);
     await acceptChange(page);
-    const header = await rectOf(page, '#pane-sheet th[data-row="2"]');
-    const box = await waitForSelection(page, "header", header);
-    near(box.height, header.height, 3, "header height");
+    assert.equal(await page.locator("#eo-copilot-cursor-layer").count(), 0);
     await shot(page, "sheet-row-insert");
-    await finishPlay(page);
     assert.equal(await page.$eval('#pane-sheet td[data-cell="A3"]', (el) => el.textContent), "가", "the row moved down");
   }],
 ];
@@ -103,17 +90,13 @@ export const copilotBasePointerSteps = [
     assert.equal(await recordCount(page), 3);
   }],
 
-  ["the pointer goes to the cell of the row a record edit is about", async (page) => {
+  ["accepting a previewed BASE record edit commits atomically without cursor re-play", async (page) => {
     await seedBase(page);
     await askCopilot(page, "둘째 수량을 고쳐 주세요", [[{ op: "base.update_records", updates: [{ rowIndex: 1, values: { 수량: 20 } }] }]]);
-    // An edit of what is there is previewed first.
-    await page.click('#copilot-thread button[data-copilot-action="accept"]');
-    await page.waitForSelector("#eo-copilot-cursor-layer:not([hidden]) .eo-copilot-label");
-    const row = await rectOf(page, "tr.base-grid-row >> nth=1");
-    const box = await waitForSelection(page, "row", row);
-    near(box.height, row.height, 3, "row height");
+    // An edit of what is there is previewed first, then committed atomically on 바꾸기.
+    await acceptChange(page);
+    assert.equal(await page.locator("#eo-copilot-cursor-layer").count(), 0);
     await shot(page, "base-row");
-    await finishPlay(page);
     assert.equal(await page.evaluate(() => window.__EASYOFFICE_BASE_STUDIO__.getState().tables[0].records[1].values.f2), 20);
   }],
 ];

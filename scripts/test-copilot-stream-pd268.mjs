@@ -322,22 +322,28 @@ test("ipc-transport SSE parser handles CRLF split across chunk boundaries increm
   assert.deepEqual(out, { status: "ok", reply: "가나" });
 });
 
-test("createSmoothStreamer paces short replies smoothly instead of dumping in 220ms", async () => {
+test("createSmoothStreamer matches assistant-ui TextStreamAnimator defaults (250ms drain, 5ms/char floor, non-streamed settle, hidden bypass, minCommitMs)", async () => {
+  const { DEFAULT_DRAIN_MS, DEFAULT_MAX_CHAR_INTERVAL_MS } = env.__EASYOFFICE_COPILOT_STREAM__;
+  assert.equal(DEFAULT_DRAIN_MS, 250);
+  assert.equal(DEFAULT_MAX_CHAR_INTERVAL_MS, 5);
+
+  // 1. Short 30-char streamed reply drains at 5ms/char (~150ms = ~10 16ms ticks), crisp and multi-frame.
   let fakeNow = 2000;
   const frames = [];
   const emissions = [];
   const smoother = createSmoothStreamer({
     isReducedMotion: () => false,
+    isDocumentHidden: () => false,
     now: () => fakeNow,
     requestAnimationFrame: (cb) => { frames.push(cb); return frames.length; },
     cancelAnimationFrame: () => { frames.length = 0; },
-    onText: (t) => emissions.push({ frame: frames.length, at: fakeNow, text: t }),
+    onText: (t) => emissions.push({ at: fakeNow, text: t }),
   });
   const reply = "표지의 날짜를 '2026. 12.'로 수정했습니다.";
   smoother.push(reply);
   const done = smoother.finish(reply);
   let steps = 0;
-  while (frames.length > 0 && steps < 120) {
+  while (frames.length > 0 && steps < 60) {
     const cb = frames.shift();
     fakeNow += 16;
     cb(fakeNow);
@@ -345,8 +351,87 @@ test("createSmoothStreamer paces short replies smoothly instead of dumping in 22
   }
   await done;
   assert.equal(emissions.at(-1).text, reply);
-  assert.ok(steps >= 25 && steps <= 72, `expected smooth multi-frame reveal (25..72 16ms ticks), got ${steps}`);
-  assert.ok(emissions.length >= 20, `expected >=20 progressive emissions for 30-char reply, got ${emissions.length}`);
+  assert.ok(steps >= 7 && steps <= 14, `expected ~150ms smooth reveal (7..14 16ms ticks), got ${steps}`);
+  assert.ok(emissions.length >= 7, `expected >=7 progressive emissions, got ${emissions.length}`);
+
+  // 2. Large 200-char backlog follows assistant-ui's exact exponential-to-linear curve:
+  //    drainMs * ln(200/50) + 50 * maxCharIntervalMs ≈ 347ms + 250ms ≈ 597ms (~37 16ms ticks).
+  fakeNow = 5000;
+  const longFrames = [];
+  const longEmissions = [];
+  const longSmoother = createSmoothStreamer({
+    isReducedMotion: () => false,
+    isDocumentHidden: () => false,
+    now: () => fakeNow,
+    requestAnimationFrame: (cb) => { longFrames.push(cb); return longFrames.length; },
+    cancelAnimationFrame: () => { longFrames.length = 0; },
+    onText: (t) => longEmissions.push(t),
+  });
+  const longReply = "가나다라마바사아자차".repeat(20);
+  longSmoother.push(longReply);
+  const longDone = longSmoother.finish(longReply);
+  let longSteps = 0;
+  while (longFrames.length > 0 && longSteps < 60) {
+    const cb = longFrames.shift();
+    fakeNow += 16;
+    cb(fakeNow);
+    longSteps += 1;
+  }
+  await longDone;
+  assert.equal(longEmissions.at(-1), longReply);
+  assert.ok(longSteps >= 32 && longSteps <= 42, `expected assistant-ui exponential-to-linear drain (32..42 16ms ticks), got ${longSteps}`);
+
+  // 3. Non-streamed finish (no prior push) commits immediately without fake typing delay (assistant-ui useSmooth settle rule).
+  const instantOut = [];
+  const instantFrames = [];
+  const nonStreamed = createSmoothStreamer({
+    isReducedMotion: () => false,
+    isDocumentHidden: () => false,
+    now: () => 1000,
+    requestAnimationFrame: (cb) => { instantFrames.push(cb); return instantFrames.length; },
+    cancelAnimationFrame: () => {},
+    onText: (t) => instantOut.push(t),
+  });
+  await nonStreamed.finish("비스트리밍 단건 응답입니다.");
+  assert.deepEqual(instantOut, ["비스트리밍 단건 응답입니다."]);
+  assert.equal(instantFrames.length, 0);
+
+  // 4. Hidden document tab bypasses delay and flushes immediately.
+  const hiddenOut = [];
+  const hiddenSmoother = createSmoothStreamer({
+    isReducedMotion: () => false,
+    isDocumentHidden: () => true,
+    requestAnimationFrame: () => 1,
+    onText: (t) => hiddenOut.push(t),
+  });
+  hiddenSmoother.push("숨겨진 탭 즉시 출력");
+  assert.deepEqual(hiddenOut, ["숨겨진 탭 즉시 출력"]);
+
+  // 5. minCommitMs throttles intermediate DOM commits while always committing the final frame.
+  fakeNow = 8000;
+  const throttleFrames = [];
+  const throttleEmissions = [];
+  const throttled = createSmoothStreamer({
+    isReducedMotion: () => false,
+    isDocumentHidden: () => false,
+    minCommitMs: 48,
+    now: () => fakeNow,
+    requestAnimationFrame: (cb) => { throttleFrames.push(cb); return throttleFrames.length; },
+    cancelAnimationFrame: () => { throttleFrames.length = 0; },
+    onText: (t) => throttleEmissions.push(t),
+  });
+  throttled.push(reply);
+  const tDone = throttled.finish(reply);
+  let tSteps = 0;
+  while (throttleFrames.length > 0 && tSteps < 60) {
+    const cb = throttleFrames.shift();
+    fakeNow += 16;
+    cb(fakeNow);
+    tSteps += 1;
+  }
+  await tDone;
+  assert.equal(throttleEmissions.at(-1), reply);
+  assert.ok(throttleEmissions.length < tSteps, `minCommitMs=48 should commit fewer times (${throttleEmissions.length}) than frames (${tSteps})`);
 });
 
 test("copilot.css streaming caret selectors cover code blocks and markdown tables matching copilot-markdown.js", async () => {

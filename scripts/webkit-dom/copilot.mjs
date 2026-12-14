@@ -41,13 +41,21 @@ export async function askCopilot(page, prompt, answers) {
   await page.waitForSelector(REVIEW_BUTTONS);
 }
 
-/** 바꾸기 for a previewed edit; a draft is being typed in already. Resolves once the pointer shows. */
+/** 바꾸기 for a previewed edit (commits immediately in-place, udecode/plate acceptAIChat); a draft is typed in live with the pointer. */
 export async function acceptChange(page) {
-  if (await page.$(ACCEPT)) await page.click(ACCEPT);
+  if (await page.$(ACCEPT)) {
+    await page.click(ACCEPT);
+    await page.waitForSelector(ACCEPT, { state: "detached", timeout: FULL_RUN_MS });
+    return;
+  }
   await page.waitForSelector(`${CURSOR}:not([hidden]) .eo-copilot-label`);
 }
 
-export const finishPlay = (page) => page.waitForSelector(CURSOR, { state: "detached", timeout: FULL_RUN_MS });
+export async function finishPlay(page) {
+  if (await page.$(CURSOR)) {
+    await page.waitForSelector(CURSOR, { state: "detached", timeout: FULL_RUN_MS });
+  }
+}
 
 /** 실행 취소 of the latest answer (a draft is kept first: the chip comes after the decision). */
 export async function undoLast(page) {
@@ -92,7 +100,7 @@ export const copilotSlideSteps = [
     await page.waitForFunction(() => document.querySelectorAll("#slide-canvas-layer .slide-el").length === 0);
   }],
 
-  ["the pointer grabs a text box and carries it to its new place, and the old one is hidden meanwhile", async (page) => {
+  ["accepting a previewed object move commits immediately in-place and one undo restores it", async (page) => {
     const answers = [
       [{ op: "slide.add_element", element: textbox("옮길 글상자", { x: 60, y: 80 }) }],
       [{ op: "slide.update", elements: [{ id: "el-1", ...textbox("옮길 글상자", { x: 520, y: 340 }) }] }],
@@ -104,9 +112,7 @@ export const copilotSlideSteps = [
     await askCopilot(page, "오른쪽 아래로 옮겨 주세요");
     const before = await boxOf(page, "#slide-canvas-layer .slide-el");
     await acceptChange(page);
-    await page.waitForSelector("#slide-canvas-layer .slide-el.eo-copilot-ghost", { state: "attached" });
-    assert.equal(await page.locator("#slide-canvas-layer .slide-el:not(.eo-copilot-ghost)").count(), 1, "one copy is on the stage while the original is hidden");
-    await finishPlay(page);
+    assert.equal(await page.locator(CURSOR).count(), 0, "previewed move commits atomically without cursor re-play");
     const after = await boxOf(page, "#slide-canvas-layer .slide-el");
     assert.ok(after.left > before.left + 100 && after.top > before.top + 100, "the box is at its new place");
     await undoLast(page);
@@ -197,21 +203,17 @@ export const copilotDocSteps = [
     await shot(page, "draft-discarded");
   }],
 
-  ["the pointer selects a range of paragraphs across their real lines before it types the replacement", async (page) => {
+  ["a previewed range replacement renders an opaque inline diff and commits atomically on 바꾸기 without cursor re-typing", async (page) => {
     await page.evaluate((texts) => {
       document.getElementById("doc-editor").innerHTML = texts.map((t) => `<p>${t}</p>`).join("");
     }, PARAGRAPHS);
     const op = { op: "doc.replace_paragraphs", startIndex: 1, endIndex: 2, blocks: [{ text: "새로 쓴 둘째 문단" }, { text: "새로 쓴 셋째 문단" }] };
     await askCopilot(page, "둘째와 셋째 문단을 바꿔 주세요", [[op]]);
     assert.deepEqual(await paragraphTexts(page), PARAGRAPHS, "the document is untouched before 바꾸기");
+    await page.waitForSelector(".eo-copilot-diff-block");
     await acceptChange(page);
-    // While the pointer drags, the selection boxes cover both old paragraphs: two lines at different heights.
-    await page.waitForFunction(() => {
-      const tops = new Set(Array.from(document.querySelectorAll("#eo-copilot-cursor-layer .eo-copilot-selection")).map((el) => Math.round(el.getBoundingClientRect().top)));
-      return tops.size >= 2;
-    });
-    await page.waitForFunction(() => document.querySelectorAll("#doc-editor > p.eo-copilot-ghost").length === 2);
-    await finishPlay(page);
+    assert.equal(await page.locator(CURSOR).count(), 0, "no synthetic cursor re-types already-previewed range");
+    assert.equal(await page.locator(".eo-copilot-diff-block").count(), 0, "preview overlay clears atomically with commit");
     assert.deepEqual(await paragraphTexts(page), [PARAGRAPHS[0], "새로 쓴 둘째 문단", "새로 쓴 셋째 문단", PARAGRAPHS[3]]);
     await undoLast(page);
     await page.waitForFunction((texts) => Array.from(document.querySelectorAll("#doc-editor > p:not(.manuscript-notice)")).map((p) => p.textContent).join("|") === texts.join("|"), PARAGRAPHS);

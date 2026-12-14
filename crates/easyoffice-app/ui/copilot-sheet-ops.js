@@ -368,7 +368,11 @@
         throw new Error("보호된 시트에서는 자동 필터를 사용할 수 없습니다.");
       }
       const hiddenRuns = [];
-      const query = String(op.query ?? "").trim().toLowerCase();
+      const rawQuery = String(op.query ?? "").trim();
+      if (rawQuery.length > 253) {
+        throw new Error("필터 검색어는 253자 이하만 지원합니다.");
+      }
+      const query = rawQuery.toLowerCase();
       if (query && box.r2 > box.r1) {
         let runStart = null;
         for (let r = box.r1 + 1; r <= box.r2; r += 1) {
@@ -383,12 +387,9 @@
         if (runStart !== null) hiddenRuns.push([runStart, box.r2]);
       }
       layout?.setFilter?.(sheetName, {
-        r1: box.r1,
-        c1: box.c1,
-        r2: box.r2,
-        c2: box.c2,
+        range: { r1: box.r1, c1: box.c1, r2: box.r2, c2: box.c2 },
+        columns: rawQuery ? [{ col: targetCol, conditions: [{ text: "*" + rawQuery + "*" }] }] : [],
         hidden: hiddenRuns,
-        cols: query ? { [colOffset]: { op: "contains", text: query } } : {},
       });
       locations.push({ module: "SHEET", label: "필터 " + rangeStr, sheet: sheetName, range: rangeStr });
       return;

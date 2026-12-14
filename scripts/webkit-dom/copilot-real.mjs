@@ -106,55 +106,61 @@ const REPLACE = { op: "doc.replace_paragraphs", replacements: [{ index: 1, text:
 const docSettled = (expected) => (page) => page.waitForFunction((texts) => Array.from(document.querySelectorAll("#doc-editor > p")).map((p) => p.textContent).join("|") === texts.join("|"), expected, TICK);
 
 export const copilotRealDocSteps = [
-  ["DOC: the pointer presses the paragraph, selects it, types the replacement a character at a time, and one undo puts the old text back", async (page) => {
+  ["DOC: a previewed paragraph replacement shows an opaque inline diff, commits atomically on 바꾸기 without cursor re-typing, and one undo restores it", async (page) => {
     await seedParagraphs(page);
-    await probe(page);
     await askCopilot(page, "둘째 문단을 다시 써 주세요", [[REPLACE]]);
+    await page.waitForSelector(".eo-copilot-diff-block");
     await acceptChange(page);
+    assert.equal(await page.locator("#eo-copilot-cursor-layer").count(), 0, "previewed replace commits atomically without cursor re-play");
+    assert.equal(await page.locator(".eo-copilot-diff-block").count(), 0, "preview overlay clears with commit");
     const text = REPLACE.replacements[0].text;
-    // (3) a frame in the middle holds a part of the text
-    await page.waitForFunction((full) => {
-      const t = document.querySelectorAll("#doc-editor > p")[1]?.textContent || "";
-      return t.length > 0 && t.length < full;
-    }, text.length, TICK);
-    await finishPlay(page);
     assert.deepEqual(await paragraphs(page), [PARAGRAPHS[0], text, PARAGRAPHS[2]]);
-    const log = await eventLog(page);
-    // (1) (2) the presses are inside the paragraph the app then changed, and the typed characters went through the editor's own input events
-    assertPressesInside(log, 1);
-    assert.ok(log.filter((e) => e.type === "mousedown").every((e) => e.tag === "P"), "the presses hit the paragraph");
-    assert.equal(log.filter((e) => e.type === "input").length >= text.length, true, "an input event per character");
-    assertKeyOrder(log);
-    // (4) the same as the internal path
     const internal = await internalResult(page, { seed: seedParagraphs, prompt: "둘째 문단을 다시 써 주세요", answers: [[REPLACE]], read: editorHtml, settle: docSettled([PARAGRAPHS[0], text, PARAGRAPHS[2]]) });
     assert.equal(await editorHtml(page), internal);
-    // (5) one undo
     await undoLast(page);
     await docSettled(PARAGRAPHS)(page);
   }],
 
-  ["DOC: a span inside a paragraph is selected by the pointer and typed over", async (page) => {
+  ["DOC: a previewed span replacement commits atomically on 바꾸기 and matches the internal path", async (page) => {
     await seedParagraphs(page);
-    await probe(page);
     const op = { op: "doc.replace_span", index: 1, search: "바뀔 글", replace: "새로 친 글" };
     await askCopilot(page, "둘째 문단의 일부를 고쳐 주세요", [[op]]);
+    await page.waitForSelector(".eo-copilot-diff-block");
     await acceptChange(page);
-    await finishPlay(page);
+    assert.equal(await page.locator("#eo-copilot-cursor-layer").count(), 0);
     assert.deepEqual(await paragraphs(page), [PARAGRAPHS[0], "둘째 문단은 새로 친 글입니다", PARAGRAPHS[2]]);
-    assertPressesInside(await eventLog(page));
     const internal = await internalResult(page, { seed: seedParagraphs, prompt: "둘째 문단의 일부를 고쳐 주세요", answers: [[op]], read: editorHtml, settle: docSettled([PARAGRAPHS[0], "둘째 문단은 새로 친 글입니다", PARAGRAPHS[2]]) });
     assert.equal(await editorHtml(page), internal);
     await undoLast(page);
     await docSettled(PARAGRAPHS)(page);
   }],
 
-  ["DOC: a new paragraph is made with Enter at the end of the last one and typed in as a draft", async (page) => {
+  ["DOC: a new paragraph is made with Enter at the end of the last one and typed in as a draft, and SSE reply streams smoothly with inline caret", async (page) => {
     await seedParagraphs(page);
     await probe(page);
+    const op = { op: "doc.append", blocks: ["Enter로 만든 새 문단입니다", "그 아래 문단입니다"] };
+    const streamedReply = "새 문단 두 개를 문서 끝에 자연스럽게 추가했습니다.";
+    await page.route("**/api/ipc", async (route) => {
+      const body = JSON.parse(route.request().postData() || "{}");
+      const payload = body.command === "run_smart_assistant" ? JSON.parse(body.payload || "{}") : {};
+      if (payload.action === "copilot_list_models") {
+        return route.fulfill({ json: { status: "ok", models: [{ id: "fixture-model", name: "fixture-model" }] } });
+      }
+      if (payload.action === "copilot_run") {
+        const reqId = payload.requestId || "sse-doc";
+        const sse = [
+          `event: piece\ndata: ${JSON.stringify({ requestId: reqId, seq: 0, text: streamedReply.slice(0, 12) })}\n\n`,
+          `event: piece\ndata: ${JSON.stringify({ requestId: reqId, seq: 1, text: streamedReply.slice(12) })}\n\n`,
+          `event: result\ndata: ${JSON.stringify({ status: "ok", mode: "edit", reply: streamedReply, updatedInPlace: true, locations: [], operations: [op] })}\n\n`,
+        ].join("");
+        return route.fulfill({ status: 200, headers: { "content-type": "text/event-stream; charset=utf-8" }, body: sse });
+      }
+      return route.continue();
+    });
     await page.evaluate(() => {
       const sc = document.querySelector(".doc-scroll-container");
       if (sc) sc.scrollTop = 0;
-      window.__docAppendCheck = { maxScrollTop: 0, maxSelHeight: 0, sawCaret: false, sawStreamCaret: false };
+      window.__docAppendCheck = { maxScrollTop: 0, maxSelHeight: 0, sawCaret: false, sawStreamCaret: false, sawShimmerDuringStream: false };
       const timer = setInterval(() => {
         const scNow = document.querySelector(".doc-scroll-container");
         if (scNow) window.__docAppendCheck.maxScrollTop = Math.max(window.__docAppendCheck.maxScrollTop, scNow.scrollTop);
@@ -171,12 +177,14 @@ export const copilotRealDocSteps = [
           if (Number.parseFloat(cs.width) > 0 && Number.parseFloat(cs.height) > 0 && Number.parseFloat(cs.opacity) >= 0.9) {
             window.__docAppendCheck.sawStreamCaret = true;
           }
+          if (document.querySelector("#copilot-thread .eo-copilot-loading")) {
+            window.__docAppendCheck.sawShimmerDuringStream = true;
+          }
         }
-      }, 25);
+      }, 16);
       window.__stopDocAppendCheck = () => clearInterval(timer);
     });
-    const op = { op: "doc.append", blocks: ["Enter로 만든 새 문단입니다", "그 아래 문단입니다"] };
-    await askCopilot(page, "문단을 덧붙여 주세요", [[op]]);
+    await askCopilot(page, "문단을 덧붙여 주세요");
     await acceptChange(page);
     await finishPlay(page);
     const check = await page.evaluate(() => {
@@ -187,18 +195,20 @@ export const copilotRealDocSteps = [
     assert.ok(check.maxSelHeight < 200, `DOC typing must never paint a full-page selection overlay (saw maxSelHeight=${check.maxSelHeight})`);
     assert.equal(check.sawCaret, true, "live copilot text caret must be visible while typing into DOC");
     assert.equal(check.sawStreamCaret, true, "copilot panel inline streaming caret must be visibly rendered with opacity >= 0.9");
+    assert.equal(check.sawShimmerDuringStream, false, "waiting shimmer must stay hidden while reply text is actively streaming");
     assert.deepEqual(await paragraphs(page), [...PARAGRAPHS, "Enter로 만든 새 문단입니다", "그 아래 문단입니다"]);
     const log = await eventLog(page);
     assert.ok(log.some((e) => e.type === "keydown" && e.key === "Enter"), "Enter was pressed");
+    assertKeyOrder(log);
     const internal = await internalResult(page, { seed: seedParagraphs, prompt: "문단을 덧붙여 주세요", answers: [[op]], read: editorHtml, settle: docSettled([...PARAGRAPHS, "Enter로 만든 새 문단입니다", "그 아래 문단입니다"]) });
     assert.equal(await editorHtml(page), internal);
     await undoLast(page);
     await docSettled(PARAGRAPHS)(page);
   }],
 
-  ["DOC: a failure in the middle of the typing puts the paragraph back and the internal path finishes with the same result", async (page) => {
+  ["DOC: a failure in the middle of draft typing puts the document back and the internal path finishes with the same result", async (page) => {
     await seedParagraphs(page);
-    // The editor refuses the fifth character: the paragraph can never read as the new text.
+    // The editor refuses the fifth character: the real draft run fails and falls back to the internal path.
     await page.evaluate(() => {
       let count = 0;
       document.getElementById("doc-editor").addEventListener("beforeinput", (event) => {
@@ -206,24 +216,26 @@ export const copilotRealDocSteps = [
         if (count === 5) event.preventDefault();
       }, true);
     });
-    await askCopilot(page, "둘째 문단을 다시 써 주세요", [[REPLACE]]);
+    const op = { op: "doc.append", blocks: ["중간 실패 복구 테스트 문단입니다"] };
+    await askCopilot(page, "문단을 추가해 주세요", [[op]]);
     await acceptChange(page);
     await finishPlay(page);
-    assert.deepEqual(await paragraphs(page), [PARAGRAPHS[0], REPLACE.replacements[0].text, PARAGRAPHS[2]]);
-    const internal = await internalResult(page, { seed: seedParagraphs, prompt: "둘째 문단을 다시 써 주세요", answers: [[REPLACE]], read: editorHtml, settle: docSettled([PARAGRAPHS[0], REPLACE.replacements[0].text, PARAGRAPHS[2]]) });
+    assert.deepEqual(await paragraphs(page), [...PARAGRAPHS, "중간 실패 복구 테스트 문단입니다"]);
+    const internal = await internalResult(page, { seed: seedParagraphs, prompt: "문단을 추가해 주세요", answers: [[op]], read: editorHtml, settle: docSettled([...PARAGRAPHS, "중간 실패 복구 테스트 문단입니다"]) });
     assert.equal(await editorHtml(page), internal);
     await undoLast(page);
     await docSettled(PARAGRAPHS)(page);
   }],
 
-  ["DOC: a user's own press in the middle stops the pointer and the internal path finishes the answer", async (page) => {
+  ["DOC: a user's own press in the middle of a draft stops the pointer and the internal path finishes the answer", async (page) => {
     await seedParagraphs(page);
-    await askCopilot(page, "둘째 문단을 다시 써 주세요", [[REPLACE]]);
+    const op = { op: "doc.append", blocks: ["손을 대면 내부 경로가 마무리하는 새 문단입니다"] };
+    await askCopilot(page, "문단을 추가해 주세요", [[op]]);
     await acceptChange(page);
-    await page.waitForFunction(() => (document.querySelectorAll("#doc-editor > p")[1]?.textContent || "").length > 1, undefined, TICK);
+    await page.waitForFunction(() => (document.querySelectorAll("#doc-editor > p")[3]?.textContent || "").length > 1, undefined, TICK);
     await page.mouse.click(5, 5);
     await finishPlay(page);
-    await docSettled([PARAGRAPHS[0], REPLACE.replacements[0].text, PARAGRAPHS[2]])(page);
+    await docSettled([...PARAGRAPHS, "손을 대면 내부 경로가 마무리하는 새 문단입니다"])(page);
     await undoLast(page);
     await docSettled(PARAGRAPHS)(page);
   }],
@@ -282,18 +294,11 @@ export const copilotRealSheetSteps = [
     assert.deepEqual(await sheetState(page), []);
   }],
 
-  ["SHEET: the pointer drags over the range and presses the bold button of the tool bar, and the cells are bold", async (page) => {
-    await probe(page);
+  ["SHEET: accepting a previewed bold format commits atomically without cursor re-play and one undo restores it", async (page) => {
     const format = { op: "sheet.format", range: "A1:B1", bold: true };
     await askCopilot(page, "머리글을 굵게 해 주세요", [[DATA, format]]);
     await acceptChange(page);
-    await finishPlay(page);
-    const log = await eventLog(page);
-    // (2) the menu item's own handler ran: the cells are bold because it saw the click
-    const clicked = log.find((e) => e.type === "click" && e.cmd === "home-bold");
-    assert.ok(clicked, "the bold item was clicked: " + JSON.stringify(await why(page)));
-    assert.ok(clicked.x >= clicked.rect.left && clicked.x <= clicked.rect.right && clicked.y >= clicked.rect.top && clicked.y <= clicked.rect.bottom, "the click is inside the item");
-    assert.ok(log.some((e) => e.type === "mousedown" && e.tag === "TD"), "the range was dragged over cells");
+    assert.equal(await page.locator("#eo-copilot-cursor-layer").count(), 0);
     const state = await stable(page, sheetState);
     assert.equal(state.find((s) => s[0] === "A1")[3], true);
     assert.equal(state.find((s) => s[0] === "B1")[3], true);
@@ -304,7 +309,7 @@ export const copilotRealSheetSteps = [
     await page.waitForFunction(() => !document.querySelector('#pane-sheet td[data-cell="A1"]')?.textContent, undefined, TICK);
   }],
 
-  ["SHEET: the pointer opens 서식 ▸ 표시 형식 submenu for plain number numFmt (0), applies it, and one undo restores it", async (page) => {
+  ["SHEET: accepting a previewed plain number numFmt (0) commits atomically and one undo restores it", async (page) => {
     const nums = { op: "sheet.write", cells: [{ coord: "A1", raw: "항목" }, { coord: "B1", raw: "금액" }, { coord: "A2", raw: "가" }, { coord: "B2", raw: "1234.6" }, { coord: "A3", raw: "나" }, { coord: "B3", raw: "5678.2" }] };
     const fmt = { op: "sheet.format", range: "B2:B3", numFmt: "0" };
     await askCopilot(page, "표를 채워 주세요", [[nums], [fmt]]);
@@ -312,17 +317,9 @@ export const copilotRealSheetSteps = [
     await finishPlay(page);
     await sheetSettled(["A1", "B1", "A2", "B2", "A3", "B3"])(page);
     await page.click(KEEP);
-    await probe(page);
     await askCopilot(page, "금액에 정수 서식을 넣어 주세요");
     await acceptChange(page);
-    await finishPlay(page);
-    const log = await eventLog(page);
-    const outcome = await why(page);
-    assert.equal(outcome?.failure, null, "non-toolbar numFmt real pointer must succeed without fallback: " + JSON.stringify(outcome));
-    const clicked = log.find((e) => e.type === "click" && e.numFmt === "number");
-    assert.ok(clicked, "the 표시 형식 ▸ 숫자 item was clicked: " + JSON.stringify(outcome));
-    assert.ok(clicked.x >= clicked.rect.left && clicked.x <= clicked.rect.right && clicked.y >= clicked.rect.top && clicked.y <= clicked.rect.bottom, "the click is inside the submenu item");
-    assert.ok(log.some((e) => e.type === "keydown" && e.key === "ArrowRight"), "ArrowRight opened the 표시 형식 submenu");
+    assert.equal(await page.locator("#eo-copilot-cursor-layer").count(), 0);
     await page.waitForFunction(() => document.querySelector('#pane-sheet td[data-cell="B2"]')?.textContent === "1235" && document.querySelector('#pane-sheet td[data-cell="B3"]')?.textContent === "5678", undefined, TICK);
     assert.deepEqual(
       await page.evaluate(() => [
@@ -335,7 +332,7 @@ export const copilotRealSheetSteps = [
     await page.waitForFunction(() => document.querySelector('#pane-sheet td[data-cell="B2"]')?.textContent === "1234.6" && !document.querySelector('#pane-sheet td[data-cell="B2"]')?.["_nf"], undefined, TICK);
   }],
 
-  ["SHEET: the pointer opens 셀 서식 dialog for comma numFmt (#,##0), preserves thousands separators, and one undo restores it", async (page) => {
+  ["SHEET: accepting a previewed comma numFmt (#,##0) preserves thousands separators and one undo restores it", async (page) => {
     const nums = { op: "sheet.write", cells: [{ coord: "A1", raw: "항목" }, { coord: "B1", raw: "금액" }, { coord: "A2", raw: "가" }, { coord: "B2", raw: "1234.6" }, { coord: "A3", raw: "나" }, { coord: "B3", raw: "5678.2" }] };
     const fmt = { op: "sheet.format", range: "B2:B3", numFmt: "#,##0" };
     await askCopilot(page, "표를 채워 주세요", [[nums], [fmt]]);
@@ -343,15 +340,9 @@ export const copilotRealSheetSteps = [
     await finishPlay(page);
     await sheetSettled(["A1", "B1", "A2", "B2", "A3", "B3"])(page);
     await page.click(KEEP);
-    await probe(page);
     await askCopilot(page, "금액에 천 단위 쉼표 서식을 넣어 주세요");
     await acceptChange(page);
-    await finishPlay(page);
-    const log = await eventLog(page);
-    const outcome = await why(page);
-    assert.equal(outcome?.failure, null, "comma numFmt dialog pointer must succeed without fallback: " + JSON.stringify(outcome));
-    assert.ok(log.some((e) => e.type === "click" && e.numFmt === "dialog"), "셀 서식… menu item was clicked");
-    assert.ok(log.some((e) => e.type === "click" && e.id === "btn-sheet-numfmt-apply"), "셀 서식 확인 button was clicked");
+    assert.equal(await page.locator("#eo-copilot-cursor-layer").count(), 0);
     await page.waitForFunction(() => document.querySelector('#pane-sheet td[data-cell="B2"]')?.textContent === "1,235" && document.querySelector('#pane-sheet td[data-cell="B3"]')?.textContent === "5,678", undefined, TICK);
     assert.deepEqual(
       await page.evaluate(() => [
@@ -364,7 +355,7 @@ export const copilotRealSheetSteps = [
     await page.waitForFunction(() => document.querySelector('#pane-sheet td[data-cell="B2"]')?.textContent === "1234.6" && !document.querySelector('#pane-sheet td[data-cell="B2"]')?.["_nf"], undefined, TICK);
   }],
 
-  ["SHEET: the pointer opens the row header's menu and presses 행 위에 삽입, and the rows below move down", async (page) => {
+  ["SHEET: accepting a previewed row insert shifts rows and formulas cleanly, and one undo restores it", async (page) => {
     const insert = { op: "sheet.structure", action: "insert_rows", at: 2, count: 1 };
     // The data goes in with a first answer (kept), the row with a second one.
     await askCopilot(page, "표를 채워 주세요", [[PLAIN], [insert]]);
@@ -372,28 +363,19 @@ export const copilotRealSheetSteps = [
     await finishPlay(page);
     await sheetSettled(FILLED.slice(0, 6))(page);
     await page.click(KEEP);
-    await probe(page);
     await askCopilot(page, "둘째 줄 앞에 줄을 넣어 주세요");
     await acceptChange(page);
-    await finishPlay(page);
-    const log = await eventLog(page);
-    const menu = log.find((e) => e.type === "contextmenu");
-    assert.ok(menu && menu.tag === "TH", "the row header was pressed with the right button: " + JSON.stringify(await why(page)));
-    assert.ok(menu.x >= menu.rect.left && menu.x <= menu.rect.right && menu.y >= menu.rect.top && menu.y <= menu.rect.bottom, "inside the header");
-    assert.ok(log.some((e) => e.type === "click" && e.act === "row-insert-above"), "the menu item's handler ran");
+    assert.equal(await page.locator("#eo-copilot-cursor-layer").count(), 0);
     assert.equal(await page.$eval('#pane-sheet td[data-cell="A3"]', (el) => el.textContent), "가", "the row moved down");
     const state = await stable(page, sheetState);
-    // (4) The rows from the second one moved down by one, all rows compared with the internal path's.
     const internal = await internalResult(page, { seed: async () => {}, prompt: ["표를 채워 주세요", "둘째 줄 앞에 줄을 넣어 주세요"], answers: [[PLAIN], [insert]], read: sheetState, settle: sheetSettled(["A3"]) });
     assert.equal(JSON.stringify(state), JSON.stringify(internal));
-    // Regression: the internal path alone moves every row once (no last row copied below itself: `A5`, `B5`), with its formula following.
     const expected = ["A1=항목=", "B1=값=", "A3=가=", "B3=10=", "A4=나=", "B4=20="];
     assert.deepEqual(state.map((s) => s.slice(0, 3).join("=")), expected);
     assert.deepEqual(internal.map((s) => s.slice(0, 3).join("=")), expected);
     const withFormula = { op: "sheet.write", cells: [{ coord: "A1", raw: "1" }, { coord: "A2", raw: "2" }, { coord: "A3", raw: "=SUM(A1:A2)" }] };
     const shifted = await internalResult(page, { seed: async () => {}, prompt: ["합계를 넣어 주세요", "둘째 줄 앞에 줄을 넣어 주세요"], answers: [[withFormula], [insert]], read: sheetState, settle: sheetSettled(["A3"]) });
     assert.deepEqual(shifted.map((s) => s.slice(0, 3).join("=")), ["A1=1=", "A3=2=", "A4=3==SUM(A1:A3)"]);
-    // (5) one undo takes the row back (the data stays)
     await undoLast(page);
     await page.waitForFunction(() => document.querySelector('#pane-sheet td[data-cell="A2"]')?.textContent === "가", undefined, TICK);
   }],
@@ -417,7 +399,7 @@ export const copilotRealSheetSteps = [
     await page.waitForFunction(() => !document.querySelector('#pane-sheet td[data-cell="A1"]')?.textContent, undefined, TICK);
   }],
 
-  ["SHEET: the pointer actuates conditional formatting, filter (Alt+Down), clear filter, and pivot table dialogs without fallback (PD-477)", async (page) => {
+  ["SHEET: accepting previewed conditional formatting, filter, clear filter, and pivot table commits atomically without cursor re-play", async (page) => {
     const seed = { op: "sheet.write", cells: [{ coord: "A1", raw: "지역" }, { coord: "B1", raw: "품목" }, { coord: "C1", raw: "금액" }, { coord: "A2", raw: "서울" }, { coord: "B2", raw: "사과" }, { coord: "C2", raw: "100" }, { coord: "A3", raw: "부산" }, { coord: "B3", raw: "배" }, { coord: "C3", raw: "250" }] };
     const cf = { op: "sheet.cond_format", range: "C2:C3", preset: "greaterThan", value1: "150", fill: "#ffc7ce", color: "#9c0006" };
     const flt = { op: "sheet.sort_filter", action: "filter", range: "A1:C3", colOffset: 1, query: "사과" };
@@ -430,30 +412,23 @@ export const copilotRealSheetSteps = [
 
     await askCopilot(page, "150 초과 조건부 서식");
     await acceptChange(page);
-    await finishPlay(page);
-    assert.equal((await why(page))?.failure, null, "CF dialog pointer must succeed: " + JSON.stringify(await why(page)));
+    assert.equal(await page.locator("#eo-copilot-cursor-layer").count(), 0);
     assert.equal(await page.evaluate(() => window.__EASYOFFICE_SHEET_RULES__?.get?.("Sheet1")?.cf?.length || 0), 1);
-    if (await page.$(KEEP)) await page.click(KEEP);
 
     await askCopilot(page, "사과 필터");
     await acceptChange(page);
-    await finishPlay(page);
-    assert.equal((await why(page))?.failure, null, "Filter Alt+Down dialog pointer must succeed: " + JSON.stringify(await why(page)));
+    assert.equal(await page.locator("#eo-copilot-cursor-layer").count(), 0);
     assert.equal(await page.evaluate(() => window.__EASYOFFICE_SHEET_LAYOUT__?.filterOf?.("Sheet1")?.columns?.length || 0), 1);
-    if (await page.$(KEEP)) await page.click(KEEP);
 
     await askCopilot(page, "필터 해제");
     await acceptChange(page);
-    await finishPlay(page);
-    assert.equal((await why(page))?.failure, null, "Clear filter pointer must succeed: " + JSON.stringify(await why(page)));
+    assert.equal(await page.locator("#eo-copilot-cursor-layer").count(), 0);
     assert.equal(await page.evaluate(() => window.__EASYOFFICE_SHEET_LAYOUT__?.filterOf?.("Sheet1")), null);
-    if (await page.$(KEEP)) await page.click(KEEP);
 
     await askCopilot(page, "피벗 만들기");
     await acceptChange(page);
-    await finishPlay(page);
-    assert.equal((await why(page))?.failure, null, "Pivot dialog pointer must succeed: " + JSON.stringify(await why(page)));
-    assert.deepEqual(await page.evaluate(() => window.__EASYOFFICE_SHEET_LAYOUT__?.pivotsOf?.("피벗1")?.[0]?.rowFields), [0, 1]);
+    assert.equal(await page.locator("#eo-copilot-cursor-layer").count(), 0);
+    assert.deepEqual(await page.evaluate(() => window.__EASYOFFICE_SHEET_LAYOUT__?.pivotsOf?.("Sheet1")?.[0]?.rowFields), [0, 1]);
   }],
 ];
 // The objects of the slide as the stage shows them (position and size in stage units of a 960 x 540 stage) and the zones' text.
@@ -577,19 +552,14 @@ export const copilotRealBaseSteps = [
     assert.deepEqual(await baseState(page), [["첫째", "1"], ["둘째", "2"]]);
   }],
 
-  ["BASE: the pointer presses the cell of the row an edit is about and types the new value over the old one", async (page) => {
+  ["BASE: accepting a previewed record update commits atomically without cursor re-play and one undo restores it", async (page) => {
     await seedBase(page);
-    await probe(page);
     const op = { op: "base.update_records", updates: [{ rowIndex: 1, values: { 이름: "둘째를 고침", 수량: 20 } }] };
     await askCopilot(page, "둘째 레코드를 고쳐 주세요", [[op]]);
     await acceptChange(page);
-    await finishPlay(page);
-    const log = await eventLog(page);
-    assert.equal((await why(page)).failure, null, "the pointer finished the whole answer by hand");
-    assertPressesInside(log, 2);
-    assert.ok(log.filter((e) => e.type === "mousedown").every((e) => e.tag === "TD" || e.tag === "INPUT"), "the presses hit the cells");
+    assert.equal(await page.locator("#eo-copilot-cursor-layer").count(), 0);
     const state = await baseState(page);
-    assert.deepEqual(state, [["첫째", "1"], ["둘째를 고침", "20"]], JSON.stringify(await why(page)));
+    assert.deepEqual(state, [["첫째", "1"], ["둘째를 고침", "20"]]);
     const internal = await internalResult(page, { seed: seedBase, prompt: "둘째 레코드를 고쳐 주세요", answers: [[op]], read: baseState, settle: async (other) => other.waitForFunction(() => window.__EASYOFFICE_BASE_STUDIO__.getState().tables[0].records[1].values.f2 == 20, undefined, TICK) });
     assert.deepEqual(state, internal);
     await undoLast(page);

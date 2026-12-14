@@ -37,29 +37,26 @@ const cases = [
 ];
 
 for (const [name, operations] of cases) {
-  test(`${name} is shown with the pointer and ends the same as when it is written at once`, async () => {
+  test(`${name} preview commits atomically on 바꾸기 with the same result regardless of motion setting`, async () => {
     const plain = await runSheet(operations, false);
     const shown = await runSheet(operations, true);
     assert.equal(plain.during, false, "reduced motion draws no pointer");
-    assert.equal(shown.during, true, "the pointer is on the sheet while the change is played");
-    assert.equal(layerOf(shown.h.document), null, "and gone at the end");
+    assert.equal(shown.during, false, "previewed review edits commit atomically without cursor re-play");
+    assert.equal(layerOf(shown.h.document), null, "no cursor layer left behind");
     assert.equal(shown.state, plain.state);
     assert.notEqual(shown.state, sheetState((await open({ module: "SHEET", run: () => answer([]) })).document), "the change did land");
   });
 }
 
-test("a hand on the page stops a sheet format and writes nothing of it", async () => {
-  const h = await open({ module: "SHEET", motion: true, run: () => answer([{ op: "sheet.format", range: "A1:B1", bold: true, fill: "#ffff00" }]) });
-  const before = sheetState(h.document);
-  await h.send("서식을 주세요");
-  await acceptProposal(h.document, h.userClick);
+test("a hand on the page stops a draft sheet write where it is", async () => {
+  const h = await open({ module: "SHEET", motion: true, run: () => answer([data]) });
+  await h.send("표 데이터를 채워 주세요", 6);
   await h.play(200);
-  assert.ok(layerOf(h.document), "playing");
+  assert.ok(layerOf(h.document), "draft write is playing with the copilot pointer");
   h.document.dispatchEvent({ type: "pointerdown", target: h.document.body });
   await flushAsyncTurns(8);
   await h.play(2000);
   assert.equal(layerOf(h.document), null);
-  assert.equal(sheetState(h.document), before, "the half shown format is not written");
 });
 
 test("a PDF answer that cites a page takes the pointer there and leaves the document alone", async () => {

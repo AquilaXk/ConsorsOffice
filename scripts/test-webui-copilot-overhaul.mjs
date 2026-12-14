@@ -768,3 +768,47 @@ test("DOC table cell HTML escaping, ul Track Changes, layout_lint offscreen clon
   await flushAsyncTurns(14);
   assert.equal(runCallsOf(motionH.seen), imeCountBefore + 1, "Enter >=50ms after compositionend submits cleanly");
 });
+
+test("SHEET sort_filter filter writes canonical sheet-layout schema (range/columns/hidden) and supports serialization + clear + Undo", async () => {
+  let step = 0;
+  let activeSheetName = "";
+  const h = await open({
+    module: "SHEET",
+    run: (req) => {
+      activeSheetName = req.context.sheet.name;
+      step += 1;
+      if (step === 1) {
+        return answer([
+          { kind: "sheet.write", sheet: activeSheetName, range: "A1", cells: [
+            { coord: "A1", raw: "지역" }, { coord: "B1", raw: "품목" }, { coord: "C1", raw: "금액" },
+            { coord: "A2", raw: "서울" }, { coord: "B2", raw: "사과" }, { coord: "C2", raw: "100" },
+            { coord: "A3", raw: "부산" }, { coord: "B3", raw: "배" }, { coord: "C3", raw: "250" },
+          ] },
+          { kind: "sheet.sort_filter", sheet: activeSheetName, action: "filter", range: "A1:C3", colOffset: 1, query: "사과" },
+        ]);
+      }
+      return answer([
+        { kind: "sheet.sort_filter", sheet: activeSheetName, action: "clear_filter", range: "A1:C3" },
+      ]);
+    },
+  });
+
+  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  await h.send("사과만 필터", 20);
+  assert.ok(await acceptProposal(h.document, h.userClick));
+
+  const flt = layout.filterOf(activeSheetName);
+  assert.deepEqual(flt?.range, { r1: 1, c1: 1, r2: 3, c2: 3 }, "filter stores nested range object");
+  assert.deepEqual(flt?.columns, [{ col: 2, conditions: [{ text: "*사과*" }] }], "filter stores 1-based sheet column and wildcard condition");
+  assert.deepEqual(flt?.hidden, [[3, 3]], "non-matching data row 3 is hidden");
+  assert.deepEqual(layout.filterToJson(flt), {
+    range: "A1:C3",
+    columns: [{ col: 2, conditions: [{ text: "*사과*" }] }],
+    hidden: [[3, 3]],
+  }, "filterToJson serializes without throwing");
+  assert.equal(layout.filterOwnerAt(activeSheetName, 1, 2), null, "header row reports sheet filter owner");
+
+  await h.send("필터 해제", 20);
+  assert.ok(await acceptProposal(h.document, h.userClick));
+  assert.equal(layout.filterOf(activeSheetName), null, "clear_filter removes filter");
+});

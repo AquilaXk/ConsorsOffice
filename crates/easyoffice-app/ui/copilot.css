@@ -1763,18 +1763,26 @@
   overflow-wrap: anywhere;
 }
 ins.eo-copilot-ins {
+  padding: 0 var(--copilot-u-0_5);
   color: var(--accent-strong);
   text-decoration: underline;
   background: var(--ui-accent-bg-light);
+  border-radius: var(--radius-sm);
 }
 del.eo-copilot-del {
+  padding: 0 var(--copilot-u-0_5);
   color: var(--ui-danger);
   text-decoration: line-through;
   background: var(--ui-danger-soft);
+  border-radius: var(--radius-sm);
+}
+del.eo-copilot-del + ins.eo-copilot-ins {
+  margin-inline-start: var(--copilot-u-0_5);
 }
 .eo-copilot-diff-block {
   position: absolute;
   z-index: 2;
+  margin: 0;
   box-sizing: border-box;
   pointer-events: none;
   white-space: pre-wrap;

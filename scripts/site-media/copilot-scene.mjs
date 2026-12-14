@@ -176,15 +176,12 @@ async function runCopilotTurn(
     await press(page, ACCEPT_BTN);
     await hidePointer(page);
     await page.waitForFunction(
-      ({ acceptSel, cursorSel, errorSel }) => {
-        if (window.__eoCopilotCursorSeen) return true;
+      ({ acceptSel, errorSel }) => {
         if (document.querySelector(errorSel)) return true;
-        const layer = document.querySelector(cursorSel);
-        if (layer && !layer.hidden) return true;
         const sendBtn = document.getElementById("btn-copilot-send");
         return !document.querySelector(acceptSel) && sendBtn?.getAttribute("aria-label") === "보내기";
       },
-      { acceptSel: ACCEPT_BTN, cursorSel: CURSOR_LAYER, errorSel: ERROR_REPLY },
+      { acceptSel: ACCEPT_BTN, errorSel: ERROR_REPLY },
       { timeout: 10_000 },
     );
   }
@@ -248,7 +245,7 @@ export async function setupCopilotSheet(page, context = {}) {
 }
 
 export async function interactCopilotSheet(page, opts = {}) {
-  await runCopilotTurn(page, { prompt: COPILOT_PROMPT, ...opts });
+  await runCopilotTurn(page, { prompt: COPILOT_PROMPT, expectCursor: false, ...opts });
   const outcome = await page.evaluate(() => {
     const cellText = (ref) => document.querySelector(`#pane-sheet td[data-cell="${ref}"]`)?.textContent?.trim() || "";
     const isBold = (ref) => {
@@ -303,7 +300,7 @@ export async function setupCopilotDoc(page, context = {}) {
 }
 
 export async function interactCopilotDoc(page, opts = {}) {
-  await runCopilotTurn(page, { prompt: COPILOT_DOC_PROMPT, ...opts });
+  await runCopilotTurn(page, { prompt: COPILOT_DOC_PROMPT, expectCursor: false, ...opts });
   await page.evaluate(() => {
     const sc = document.querySelector(".doc-scroll-container");
     if (sc) sc.scrollTop = 0;
@@ -334,7 +331,7 @@ export async function setupCopilotHwp(page, context = {}) {
 }
 
 export async function interactCopilotHwp(page, opts = {}) {
-  await runCopilotTurn(page, { prompt: COPILOT_HWP_PROMPT, holdAfterMs: 0, ...opts });
+  await runCopilotTurn(page, { prompt: COPILOT_HWP_PROMPT, expectCursor: false, holdAfterMs: 0, ...opts });
   // Keep the cover title visible at top of the HWP viewport for clean final framing (fail fast if container missing).
   await page.frameLocator("#hwp-frame").locator("#scroll-container").evaluate(
     (el) => { el.scrollTop = 0; },

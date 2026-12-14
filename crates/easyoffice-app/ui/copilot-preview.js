@@ -308,7 +308,7 @@
         box.style.setProperty("width", `${rect.width}px`);
         box.style.setProperty("min-height", `${height}px`);
         if (style) {
-          for (const prop of ["font-family", "font-weight", "text-align", "padding-left", "padding-right"]) {
+          for (const prop of ["font-family", "font-weight", "text-align", "letter-spacing", "padding-top", "padding-bottom", "padding-left", "padding-right"]) {
             const value = style.getPropertyValue?.(prop);
             if (value) box.style.setProperty(prop, value);
           }

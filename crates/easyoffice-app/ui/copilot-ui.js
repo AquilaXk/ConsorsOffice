@@ -474,16 +474,19 @@
     // 스트림으로 온 글이 늘 때마다 대기 중인 답글을 그 자리에서 고쳐 쓴다(조각마다 스레드를 다시 그리지 않는다).
     function showStreamed(entry, text, token) {
       if (token !== activeRunToken) return;
+      const stickToBottom = scrollControl.isAtBottom ? scrollControl.isAtBottom() : true;
       entry.reply = text;
       const node = byId("copilot-thread")?.querySelector(`[data-turn-reply="${entry.id}"]`);
       if (node) {
         if (entry.streaming && !entry.error) node.dataset.streaming = "true";
         else delete node.dataset.streaming;
+        if (text) node.parentElement?.querySelector?.(".eo-copilot-loading")?.remove();
         renderReplyContent(node, text, entry.error);
         const bodyEl = byId("copilot-body");
-        if (bodyEl) bodyEl.scrollTop = bodyEl.scrollHeight || 0;
+        if (bodyEl && stickToBottom) scrollControl.jumpTo(bodyEl.scrollHeight || 0);
+        scrollControl.sync();
       } else {
-        renderThread();
+        renderThread({ keepScroll: !stickToBottom });
       }
     }
 
@@ -526,7 +529,12 @@
     async function finishTurn(turn) {
       const { assistantEntry, mod, mode, token } = turn;
       const smoother = streamApi?.createSmoothStreamer
-        ? streamApi.createSmoothStreamer({ isReducedMotion, onText: (text) => showStreamed(assistantEntry, text, token) })
+        ? streamApi.createSmoothStreamer({
+          isReducedMotion,
+          isDocumentHidden: () => Boolean(document.hidden),
+          minCommitMs: 16,
+          onText: (text) => showStreamed(assistantEntry, text, token),
+        })
         : null;
       activeSmoother = smoother;
       try {
@@ -638,16 +646,17 @@
       }
     }
 
-    // 바꾸기: 문서가 미리보기를 본 때와 같으면 포인터·타이핑 연출과 함께 적용한다(되돌리기는 한 단계).
-    // 아래에 삽입(`below`): 같은 지문 검사 뒤 원문은 두고 새 글을 원 문단 아래 새 문단으로 넣는다(연출 없이).
+    // 바꾸기·아래에 삽입 (참조 구현: udecode/plate MIT `acceptAIChat.ts` / `acceptAISuggestions.ts`):
+    // 이미 미리보기(인라인 diff·변경 카드)로 확인한 제안은 지웠다가 커서로 다시 타이핑하지 않고
+    // 지문 검증 후 미리보기 해제와 동시에 단일 Undo 배치(`applyOperations`)로 그 자리에서 즉시 확정한다.
     async function acceptChange(msg, { below = false } = {}) {
       const change = msg?.change;
       if (!change || change.state !== "pending" || running || regenerating) return;
-      copilotActions.clearPreview();
       const freshOk = copilotActions.verifyFingerprintAsync
         ? await copilotActions.verifyFingerprintAsync(change.mod, change.operations, change.fingerprint)
         : copilotActions.fingerprint(change.mod, change.operations) === change.fingerprint;
       if (!freshOk) {
+        copilotActions.clearPreview();
         change.state = "stale";
         setStatusFeedback?.("문서가 바뀌어 적용할 수 없습니다");
         panelExtras?.clearQueue?.();
@@ -660,9 +669,11 @@
       syncComposerControls();
       let shouldDrain = false;
       try {
-        const appliedRes = below
-          ? await copilotActions.applyOperations(change.mod, "edit", copilotActions.insertBelowOperations(change.mod, change.operations), msg.id)
-          : await copilotActions.applyOperationsAnimated(change.mod, "edit", change.operations, msg.id);
+        copilotActions.clearPreview();
+        const opsToApply = below
+          ? copilotActions.insertBelowOperations(change.mod, change.operations)
+          : change.operations;
+        const appliedRes = await copilotActions.applyOperations(change.mod, "edit", opsToApply, msg.id);
         msg.applied = appliedRes.applied;
         msg.updatedInPlace = appliedRes.applied;
         if (msg.locations.length === 0) msg.locations = appliedRes.locations;

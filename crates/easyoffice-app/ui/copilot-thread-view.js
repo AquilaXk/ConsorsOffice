@@ -225,7 +225,7 @@
         hooks.renderReply(replyEl, msg.reply, msg.error);
         body.appendChild(replyEl);
       }
-      if (msg.pending) body.appendChild(mkEl("div", "eo-copilot-loading eo-copilot-shimmer", "응답을 기다리는 중…"));
+      if (msg.pending && !msg.reply) body.appendChild(mkEl("div", "eo-copilot-loading eo-copilot-shimmer", "응답을 기다리는 중…"));
       if (msg.change?.state === "pending") {
         body.appendChild(copilotActions.renderChangeList(msg.change.changes, (loc) => hooks.locate(loc)));
       } else if (editMode.isDiscarded(msg.change)) {
@@ -296,6 +296,11 @@
       el.scrollTop = top;
       el.style.scrollBehavior = "";
     }
+    function isAtBottom(tolerance = SCROLL_END_TOLERANCE_PX + 20) {
+      const el = body();
+      if (!el) return true;
+      return el.scrollHeight - el.scrollTop - el.clientHeight <= tolerance;
+    }
     function sync() {
       const el = body();
       const btn = button();
@@ -305,7 +310,7 @@
       body()?.addEventListener("scroll", sync);
       button()?.addEventListener("click", () => scrollTo(body()?.scrollHeight || 0, true));
     }
-    return { jumpTo: (top) => scrollTo(top, false), sync, bind };
+    return { jumpTo: (top) => scrollTo(top, false), isAtBottom, sync, bind };
   }
 
   function createResizerControl({ document, minWidth = 280, maxWidth = 520, defaultWidth = 320, onResize = null }) {

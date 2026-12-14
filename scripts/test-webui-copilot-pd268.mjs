@@ -9,6 +9,10 @@ import { open, answer } from "./test-support/copilot-open.mjs";
 
 const replaceOp = (index, text) => ({ op: "doc.replace_paragraphs", replacements: [{ index, text }] });
 
+function docParagraphs(editor) {
+  return Array.from(editor.querySelectorAll("p")).filter((n) => !n.hidden && !n.classList.contains("manuscript-notice"));
+}
+
 function firstParagraph(editor, text) {
   const p = editor.querySelector("p");
   p.textContent = text;
@@ -103,29 +107,16 @@ test("with reduced motion no pointer is drawn and the change is applied at once"
   assert.equal(editor.querySelector("p").textContent, "바뀐 문장");
 });
 
-test("the pointer goes to the paragraph, selects it and types the new text a letter at a time, then disappears", async () => {
-  const { document, userClick, send, play, assistants, editor } = await open({ motion: true, run: () => answer([replaceOp(0, "새로 쓴 문장입니다")]) });
+test("accepting a previewed edit (바꾸기) commits immediately in-place without spawning a cursor to re-type", async () => {
+  const { document, userClick, send, assistants, editor } = await open({ motion: true, run: () => answer([replaceOp(0, "새로 쓴 문장입니다")]) });
   const p = firstParagraph(editor, "옛 문장");
   await send("고쳐 주세요");
+  assert.ok(document.querySelector(".eo-copilot-diff-block"), "the inline diff preview is shown before 바꾸기");
   assert.equal(document.getElementById("eo-copilot-cursor-layer"), null);
-  userClick(reviewButton(document, "accept"));
-  await flushAsyncTurns(6);
-  const layer = document.getElementById("eo-copilot-cursor-layer");
-  assert.ok(layer && layer.hidden === false, "the pointer shows");
-  assert.equal(layer.querySelector(".eo-copilot-label").textContent, "코파일럿");
-  assert.equal(document.getElementById("btn-copilot-send").getAttribute("aria-label"), "중지");
-
-  await play(500);
-  assert.ok(layer.querySelectorAll(".eo-copilot-selection").length > 0, "the old text is selected as if dragged over");
-  const samples = new Set();
-  for (let i = 0; i < 60; i += 1) {
-    await play(32);
-    samples.add(p.textContent);
-  }
-  assert.ok([...samples].some((t) => t.length > 0 && t.length < "새로 쓴 문장입니다".length), "the text grows letter by letter: " + [...samples].join("|"));
-  await play(3000);
-  assert.equal(p.textContent, "새로 쓴 문장입니다");
-  assert.equal(document.getElementById("eo-copilot-cursor-layer"), null, "the pointer is gone when it is done");
+  await acceptProposal(document, userClick);
+  assert.equal(p.textContent, "새로 쓴 문장입니다", "바꾸기 commits in-place immediately");
+  assert.equal(document.querySelector(".eo-copilot-diff-block"), null, "preview overlay clears atomically with commit");
+  assert.equal(document.getElementById("eo-copilot-cursor-layer"), null, "no synthetic cursor re-types already-previewed text");
   assert.equal(document.getElementById("btn-copilot-send").getAttribute("aria-label"), "보내기");
   const undo = assistants()[0].querySelector(".eo-copilot-undo-btn");
   userClick(undo);
@@ -133,40 +124,52 @@ test("the pointer goes to the paragraph, selects it and types the new text a let
   assert.equal(editor.querySelector("p").textContent, "옛 문장", "the whole turn is one undo");
 });
 
-test("stopping keeps what was typed and one undo still takes everything back", async () => {
-  const { document, userClick, send, play, assistants, editor } = await open({ motion: true, run: () => answer([replaceOp(0, "이 문장은 중간에 멈춥니다 끝까지 가지 않습니다")]) });
-  const p = firstParagraph(editor, "옛 문장");
-  await send("고쳐 주세요");
-  userClick(reviewButton(document, "accept"));
-  await flushAsyncTurns(6);
-  await play(1100);
-  const typed = p.textContent;
-  assert.ok(typed.length > 0 && typed.length < 25, "typing is under way: " + typed);
+test("stopping a live draft keeps what was typed and one undo still takes everything back", async () => {
+  const full = "이 문장은 중간에 멈춥니다 끝까지 가지 않습니다";
+  const { document, userClick, send, play, assistants, editor } = await open({ motion: true, run: () => answer([{ op: "doc.append", blocks: [{ text: full }] }]) });
+  firstParagraph(editor, "기존 문단");
+  await send("새 문단을 추가해 주세요", 6);
+  const layer = document.getElementById("eo-copilot-cursor-layer");
+  assert.ok(layer && layer.hidden === false, "live draft shows the copilot pointer");
+  assert.equal(layer.querySelector(".eo-copilot-label").textContent, "코파일럿");
+  assert.equal(document.getElementById("btn-copilot-send").getAttribute("aria-label"), "중지");
+  for (let t = 0; t < 2000 && (docParagraphs(editor).length < 2 || docParagraphs(editor).at(-1).textContent.length < 3); t += 16) {
+    await play(16);
+  }
+  const draftP = () => docParagraphs(editor).at(-1);
+  const typed = draftP().textContent;
+  assert.ok(typed.length >= 3 && typed.length < full.length && full.startsWith(typed), "typing is under way: " + typed);
   userClick(document.getElementById("btn-copilot-send"));
   await flushAsyncTurns(14);
-  const kept = p.textContent;
-  assert.ok(kept.length > 0 && "이 문장은 중간에 멈춥니다 끝까지 가지 않습니다".startsWith(kept) && kept.length < 25, "what was typed stays: " + kept);
+  const kept = draftP().textContent;
+  assert.ok(kept.length > 0 && full.startsWith(kept) && kept.length < full.length, "what was typed stays: " + kept);
   assert.equal(document.getElementById("eo-copilot-cursor-layer"), null);
   assert.equal(document.getElementById("status-command-feedback").textContent, "코파일럿 편집을 중지했습니다");
+  const keepBtn = reviewButton(document, "keep");
+  if (keepBtn) {
+    userClick(keepBtn);
+    await flushAsyncTurns(4);
+  }
   userClick(assistants()[0].querySelector(".eo-copilot-undo-btn"));
   await flushAsyncTurns(12);
-  assert.equal(editor.querySelector("p").textContent, "옛 문장");
+  assert.deepEqual(docParagraphs(editor).map((n) => n.textContent), ["기존 문단"]);
 });
 
-test("a keystroke in the document stops the pointer where it is", async () => {
-  const { document, userClick, send, play, editor } = await open({ motion: true, run: () => answer([replaceOp(0, "손을 대면 멈추는 문장입니다 길게 길게 이어집니다")]) });
-  const p = firstParagraph(editor, "옛 문장");
-  await send("고쳐 주세요");
-  userClick(reviewButton(document, "accept"));
-  await flushAsyncTurns(6);
-  await play(1100);
+test("a keystroke in the document stops the draft pointer where it is", async () => {
+  const full = "손을 대면 멈추는 문장입니다 길게 길게 이어집니다 충분한 길이입니다";
+  const { document, send, play, editor } = await open({ motion: true, run: () => answer([{ op: "doc.append", blocks: [{ text: full }] }]) });
+  firstParagraph(editor, "기존 문단");
+  await send("새 문단을 추가해 주세요", 6);
+  for (let t = 0; t < 2000 && (docParagraphs(editor).length < 2 || docParagraphs(editor).at(-1).textContent.length < 3); t += 16) {
+    await play(16);
+  }
   document.dispatchEvent({ type: "keydown", key: "a", target: editor });
   await flushAsyncTurns(14);
-  const kept = p.textContent;
-  assert.ok(kept.length > 0 && kept.length < 25, "the typed part is kept: " + kept);
+  const kept = docParagraphs(editor).at(-1).textContent;
+  assert.ok(kept.length >= 3 && kept.length < full.length && full.startsWith(kept), "the typed part is kept: " + kept);
   assert.equal(document.getElementById("eo-copilot-cursor-layer"), null);
   await play(2000);
-  assert.equal(p.textContent, kept, "nothing more is typed after the hand was laid on");
+  assert.equal(docParagraphs(editor).at(-1).textContent, kept, "nothing more is typed after the hand was laid on");
 });
 
 test("an appended paragraph is typed into a new block that is replaced by the real one at the end", async () => {
@@ -229,7 +232,7 @@ test("the reply streams in as the model writes and the operations never show", a
   assert.equal(replyNode.dataset.streaming, "true", "streaming caret indicator is active while response is streaming");
   assert.equal(replyNode.querySelector("strong")?.textContent, "굵게");
   assert.ok(!msg.textContent.includes("비밀 연산"), "operations are not shown before they are checked");
-  assert.ok(msg.querySelector(".eo-copilot-loading"), "still waiting for the end");
+  assert.equal(msg.querySelector(".eo-copilot-loading"), null, "waiting shimmer hides once streaming text is visible (assistant-ui / LibreChat parity)");
   releaseRun();
   await flushAsyncTurns(10);
   assert.equal(assistants()[0].querySelector(".eo-copilot-loading"), null);
@@ -345,27 +348,36 @@ test("a slide change without an index goes to the slide that was active when it 
   assert.notEqual((await h.text(0))[0], "고친 제목");
 });
 
-test("an error in the middle of the performance still puts the text back and removes the pointer and the listeners", async () => {
-  const { document, userClick, send, play, editor } = await open({ motion: true, run: () => answer([replaceOp(0, "중간에 예외가 나는 새 문장입니다")]) });
-  const p = firstParagraph(editor, "옛 문장");
-  await send("고쳐 주세요");
+test("an error in the middle of a draft performance still puts the text back and removes the pointer and the listeners", async () => {
+  const { document, send, play, editor } = await open({ motion: true, run: () => answer([{ op: "doc.append", blocks: [{ text: "중간에 예외가 나는 새 문장입니다" }] }]) });
+  firstParagraph(editor, "옛 문장");
   let rects = 0;
-  const original = p.getBoundingClientRect.bind(p);
-  p.getBoundingClientRect = () => {
-    rects += 1;
-    if (rects > 14) throw new Error("boom");
-    return original();
+  const origCreate = document.createElement.bind(document);
+  document.createElement = (tag) => {
+    const el = origCreate(tag);
+    if (String(tag).toLowerCase() === "p") {
+      const original = el.getBoundingClientRect.bind(el);
+      el.getBoundingClientRect = () => {
+        rects += 1;
+        if (rects > 14) throw new Error("boom");
+        return original();
+      };
+    }
+    return el;
   };
-  userClick(reviewButton(document, "accept"));
-  await flushAsyncTurns(6);
-  await play(4000);
-  await flushAsyncTurns(10);
+  try {
+    await send("추가해 주세요", 6);
+    await play(4000);
+    await flushAsyncTurns(10);
+  } finally {
+    document.createElement = origCreate;
+  }
   assert.ok(rects > 14, "the error was reached");
-  assert.equal(p.textContent, "옛 문장", "the temporary text is gone");
+  assert.deepEqual(docParagraphs(editor).map((n) => n.textContent), ["옛 문장"], "the temporary block is gone");
   assert.equal(document.getElementById("eo-copilot-cursor-layer"), null);
   assert.equal(document.getElementById("btn-copilot-send").getAttribute("aria-label"), "보내기", "the panel is not stuck running");
   document.dispatchEvent({ type: "keydown", key: "a", target: editor });
-  assert.equal(p.textContent, "옛 문장");
+  assert.deepEqual(docParagraphs(editor).map((n) => n.textContent), ["옛 문장"]);
 });
 
 test("the preview does not write into the editor's own styles", async () => {
@@ -397,39 +409,41 @@ const LONG_TEXT = "임시로 쓰는 글자가 저장되면 안 되는 긴 문장
 test("the autosave and the window close do not read the pointer's temporary text", async () => {
   const storage = new Map();
   const localStorage = { getItem: (k) => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)), removeItem: (k) => storage.delete(k) };
-  const { document, userClick, send, play, editor, host } = await open({ motion: true, run: () => answer([replaceOp(0, LONG_TEXT)]), extra: { localStorage } });
-  const p = firstParagraph(editor, "옛 문장");
-  await send("고쳐 주세요");
-  userClick(reviewButton(document, "accept"));
-  await flushAsyncTurns(6);
+  const { document, send, play, editor, host } = await open({ motion: true, run: () => answer([{ op: "doc.append", blocks: [{ text: LONG_TEXT }] }]), extra: { localStorage } });
+  firstParagraph(editor, "옛 문장");
+  await send("추가해 주세요", 6);
   await play(1100);
-  const typed = p.textContent;
+  const draftP = () => docParagraphs(editor).at(-1);
+  const typed = draftP().textContent;
   assert.ok(typed.length > 0 && typed !== "옛 문장", "typing is under way: " + typed);
-  editor.dispatchEvent({ type: "input", target: p });
+  editor.dispatchEvent({ type: "input", target: draftP() });
   await play(1400);
   const record = [...storage.values()].join("");
-  assert.ok(p.textContent.length < LONG_TEXT.length, "the typing is still going when the autosave tick came");
+  assert.ok(draftP().textContent.length < LONG_TEXT.length, "the typing is still going when the autosave tick came");
   assert.ok(!record.includes(typed), "an autosave tick during the performance did not capture the temporary text");
   await play(9000);
-  assert.equal(p.textContent, LONG_TEXT);
+  assert.equal(draftP().textContent, LONG_TEXT);
   // 연출이 끝나면 저장은 다시 돌고 끝난 글을 읽는다(미뤄졌을 뿐 막힌 것이 아니다).
-  editor.dispatchEvent({ type: "input", target: p });
+  editor.dispatchEvent({ type: "input", target: draftP() });
   await play(2500);
   assert.ok([...storage.values()].join("").includes(LONG_TEXT), "the autosave ran after the performance");
+  void host;
 });
 
-test("a new conversation during the performance throws the cut operations away", async () => {
-  const { document, userClick, send, play, editor, assistants } = await open({ motion: true, run: () => answer([replaceOp(0, "새 대화로 버려지는 문장입니다 끝까지 가지 않습니다")]) });
-  const p = firstParagraph(editor, "옛 문장");
-  await send("고쳐 주세요");
-  userClick(reviewButton(document, "accept"));
-  await flushAsyncTurns(6);
-  await play(1100);
-  assert.ok(p.textContent !== "옛 문장" && p.textContent.length > 0);
+test("a new conversation during a draft performance throws the cut operations away", async () => {
+  const full = "새 대화로 버려지는 문장입니다 끝까지 가지 않습니다 길게 이어지는 임시 초안입니다";
+  const { document, userClick, send, play, editor, assistants } = await open({ motion: true, run: () => answer([{ op: "doc.append", blocks: [{ text: full }] }]) });
+  firstParagraph(editor, "옛 문장");
+  await send("추가해 주세요", 6);
+  for (let t = 0; t < 2000 && (docParagraphs(editor).length < 2 || docParagraphs(editor).at(-1).textContent.length < 3); t += 16) {
+    await play(16);
+  }
+  const draftP = docParagraphs(editor).at(-1);
+  assert.ok(draftP.textContent.length >= 3 && draftP.textContent.length < full.length, "typing is mid-way: " + draftP.textContent);
   userClick(document.getElementById("btn-copilot-new"));
   await flushAsyncTurns(14);
   await play(500);
-  assert.equal(p.textContent, "옛 문장", "nothing of the cut change is applied");
+  assert.deepEqual(docParagraphs(editor).map((n) => n.textContent), ["옛 문장"], "nothing of the cut change is applied");
   assert.equal(document.getElementById("eo-copilot-cursor-layer"), null);
   assert.equal(assistants().length, 0);
   assert.equal(document.querySelector("#copilot-thread .eo-copilot-undo-btn"), null, "and there is no undo step for it");

@@ -1,4 +1,6 @@
 // IPC 순서 보장 스트림 버퍼, RFC 8259 스트리밍 접두 JSON 파서, CommonMark 구분자 버퍼, 단일 요청 스트림 세션 관리.
+// 스무스 스트리밍 애니메이터(`createSmoothStreamer`) 참조 구현: assistant-ui/assistant-ui (MIT, Copyright (c) 2026 AgentbaseAI Inc., see THIRD_PARTY_NOTICES.md),
+// 커밋 f9cdd1ba65fa3fbe18ac9a3039b60265cf5d23f4, `packages/react/src/utils/smooth/useSmooth.ts` 39-125 (`TextStreamAnimator`: drainMs 250ms, maxCharIntervalMs 5ms).
 
 (function (host) {
   "use strict";
@@ -459,11 +461,16 @@
     };
   }
 
-  // 적응형 rAF 백로그 제어 스트리머(UTF-16 서로게이트 쌍 경계 보호·움직임 줄이기 즉시 반영).
-  const SMOOTH_BASE_CPS = 48;
-  const SMOOTH_MAX_LAG_MS = 650;
-  const SMOOTH_FINISH_CAP_MS = 1100;
-  const SMOOTH_MAX_STEP_MS = 64;
+  // 참조 구현: assistant-ui/assistant-ui (MIT) `packages/react/src/utils/smooth/useSmooth.ts` 39-125 (`TextStreamAnimator`).
+  // 기본 5ms/글자(200 cps) 하한 + 250ms 백로그 소진 + `timeToConsume` 잔여 시간 이월 + `minCommitMs` 렌더 쓰로틀 +
+  // UTF-16 서로게이트 쌍 경계 보호 + 움직임 줄이기·백그라운드 탭 즉시 커밋.
+  const DEFAULT_DRAIN_MS = 250;
+  const DEFAULT_MAX_CHAR_INTERVAL_MS = 5;
+  const DEFAULT_MAX_CHARS_PER_FRAME = Infinity;
+  const DEFAULT_MIN_COMMIT_MS = 0;
+
+  const positiveOr = (value, fallback) => (typeof value === "number" && Number.isFinite(value) && value > 0 ? value : fallback);
+  const nonNegOr = (value, fallback) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : fallback);
 
   function alignCodePointEnd(str, idx) {
     if (idx <= 0) return 0;
@@ -480,25 +487,37 @@
   function createSmoothStreamer({
     onText,
     isReducedMotion,
+    isDocumentHidden,
+    drainMs,
+    maxCharIntervalMs,
+    maxCharsPerFrame,
+    minCommitMs,
     requestAnimationFrame: rafFn,
     cancelAnimationFrame: cafFn,
     now,
   } = {}) {
     const emit = typeof onText === "function" ? onText : () => {};
     const reduced = typeof isReducedMotion === "function" ? isReducedMotion : () => false;
+    const hidden = typeof isDocumentHidden === "function" ? isDocumentHidden : () => Boolean(host.document?.hidden);
+    const cfgDrainMs = positiveOr(drainMs, DEFAULT_DRAIN_MS);
+    const cfgMaxCharIntervalMs = positiveOr(maxCharIntervalMs, DEFAULT_MAX_CHAR_INTERVAL_MS);
+    const cfgMaxCharsPerFrame = positiveOr(maxCharsPerFrame, DEFAULT_MAX_CHARS_PER_FRAME);
+    const cfgMinCommitMs = nonNegOr(minCommitMs, DEFAULT_MIN_COMMIT_MS);
     const reqFrame = typeof rafFn === "function" ? rafFn : (typeof host.requestAnimationFrame === "function" ? (cb) => host.requestAnimationFrame(cb) : null);
     const cancelFrame = typeof cafFn === "function" ? cafFn : (typeof host.cancelAnimationFrame === "function" ? (id) => host.cancelAnimationFrame(id) : () => {});
     const clock = typeof now === "function" ? now : () => (typeof host.performance?.now === "function" ? host.performance.now() : Date.now());
 
-    let target = "";
-    let shownLen = 0;
-    let carry = 0;
-    let lastTs = 0;
-    let rafId = 0;
+    let targetText = "";
+    let currentText = "";
+    let lastUpdateTime = 0;
+    let lastCommitTime = -Infinity;
+    let animationFrameId = 0;
+    let hasStreamed = false;
     let finishing = false;
-    let finishDeadline = 0;
     let cancelled = false;
     let finishResolvers = [];
+
+    const shouldBypass = () => reduced() || hidden() || !reqFrame || targetText.length > MAX_LIVE_PARSE_CHARS;
 
     function resolveFinishers() {
       if (finishResolvers.length === 0) return;
@@ -508,125 +527,143 @@
     }
 
     function stopLoop() {
-      if (rafId) {
-        cancelFrame(rafId);
-        rafId = 0;
+      if (animationFrameId) {
+        cancelFrame(animationFrameId);
+        animationFrameId = 0;
       }
-      lastTs = 0;
+      lastUpdateTime = 0;
     }
 
     function flushAll() {
       stopLoop();
-      carry = 0;
-      if (shownLen !== target.length) {
-        shownLen = target.length;
-        emit(target);
+      if (currentText !== targetText) {
+        currentText = targetText;
+        lastCommitTime = clock();
+        emit(currentText);
       }
       resolveFinishers();
     }
 
-    function tick(ts) {
-      rafId = 0;
+    function animate(ts) {
+      animationFrameId = 0;
       if (cancelled) {
         resolveFinishers();
         return;
       }
-      const nowMs = typeof ts === "number" && Number.isFinite(ts) ? ts : clock();
-      const dt = lastTs > 0 ? Math.min(SMOOTH_MAX_STEP_MS, Math.max(1, nowMs - lastTs)) : 16;
-      lastTs = nowMs;
-      const remaining = target.length - shownLen;
-      if (remaining <= 0) {
-        if (finishing) resolveFinishers();
-        return;
-      }
-      let cps;
-      if (finishing) {
-        const leftMs = finishDeadline - nowMs;
-        if (leftMs <= dt) {
-          flushAll();
-          return;
-        }
-        cps = Math.max(SMOOTH_BASE_CPS, (remaining * 1000) / leftMs);
-      } else {
-        cps = Math.max(SMOOTH_BASE_CPS, (remaining * 1000) / SMOOTH_MAX_LAG_MS);
-      }
-      carry += (cps * dt) / 1000;
-      const step = Math.floor(carry);
-      if (step >= 1) {
-        carry -= step;
-        const nextLen = alignCodePointEnd(target, Math.min(target.length, shownLen + step));
-        if (nextLen !== shownLen) {
-          shownLen = nextLen;
-          emit(target.slice(0, shownLen));
-        }
-      }
-      if (shownLen >= target.length) {
-        carry = 0;
-        if (finishing) resolveFinishers();
-        return;
-      }
-      rafId = reqFrame(tick);
-    }
-
-    function ensureLoop() {
-      if (cancelled || rafId || shownLen >= target.length) return;
-      if (reduced() || !reqFrame || target.length > MAX_LIVE_PARSE_CHARS) {
+      if (shouldBypass()) {
         flushAll();
         return;
       }
-      lastTs = clock();
-      rafId = reqFrame(tick);
+      const currentTime = typeof ts === "number" && Number.isFinite(ts) ? ts : clock();
+      const deltaTime = Math.max(0, currentTime - lastUpdateTime);
+      let timeToConsume = deltaTime;
+
+      const remainingChars = targetText.length - currentText.length;
+      if (remainingChars <= 0) {
+        if (finishing) resolveFinishers();
+        return;
+      }
+
+      const baseTimePerChar = Math.min(cfgMaxCharIntervalMs, cfgDrainMs / remainingChars);
+      const frameLimit = Math.min(remainingChars, cfgMaxCharsPerFrame);
+      let charsToAdd = 0;
+      while (timeToConsume >= baseTimePerChar && charsToAdd < frameLimit) {
+        charsToAdd += 1;
+        timeToConsume -= baseTimePerChar;
+      }
+      // A cap-limited frame must not bank its surplus time, or the next frame would burst past the cap.
+      if (charsToAdd === frameLimit && frameLimit === cfgMaxCharsPerFrame) {
+        timeToConsume = 0;
+      }
+
+      if (charsToAdd === 0) {
+        animationFrameId = reqFrame(animate);
+        return;
+      }
+
+      const nextLen = alignCodePointEnd(targetText, Math.min(targetText.length, currentText.length + charsToAdd));
+      currentText = targetText.slice(0, nextLen);
+      lastUpdateTime = currentTime - timeToConsume;
+
+      const isComplete = currentText.length >= targetText.length;
+      if (!isComplete) {
+        animationFrameId = reqFrame(animate);
+      }
+      if (isComplete || currentTime - lastCommitTime >= cfgMinCommitMs) {
+        lastCommitTime = currentTime;
+        emit(currentText);
+      }
+      if (isComplete && finishing) {
+        resolveFinishers();
+      }
+    }
+
+    function startLoop() {
+      if (cancelled || animationFrameId || currentText.length >= targetText.length) return;
+      if (shouldBypass()) {
+        flushAll();
+        return;
+      }
+      lastUpdateTime = clock();
+      animationFrameId = reqFrame(animate);
     }
 
     return {
       push(nextText) {
         if (cancelled) return;
         const text = String(nextText ?? "");
-        if (!text.startsWith(target.slice(0, shownLen))) {
+        if (text.length > 0) hasStreamed = true;
+        if (!text.startsWith(currentText)) {
           stopLoop();
-          carry = 0;
-          shownLen = 0;
-          target = text;
+          currentText = "";
+          lastCommitTime = -Infinity;
+          targetText = text;
           if (!text) {
             emit("");
             return;
           }
         } else {
-          target = text;
+          targetText = text;
         }
-        if (reduced() || !reqFrame || target.length > MAX_LIVE_PARSE_CHARS) {
+        if (shouldBypass()) {
           flushAll();
           return;
         }
-        if (shownLen === 0 && target.length > 0) {
-          shownLen = alignCodePointEnd(target, 1);
-          emit(target.slice(0, shownLen));
+        if (currentText.length === 0 && targetText.length > 0) {
+          currentText = targetText.slice(0, alignCodePointEnd(targetText, 1));
+          lastCommitTime = clock();
+          emit(currentText);
         }
-        ensureLoop();
+        startLoop();
       },
       finish(finalText) {
         if (cancelled) return Promise.resolve();
         finishing = true;
         if (finalText !== undefined) {
           const text = String(finalText ?? "");
-          if (!text.startsWith(target.slice(0, shownLen))) {
-            shownLen = 0;
-            carry = 0;
+          if (!text.startsWith(currentText)) {
+            currentText = "";
+            lastCommitTime = -Infinity;
           }
-          target = text;
+          targetText = text;
         }
-        if (reduced() || !reqFrame || target.length > MAX_LIVE_PARSE_CHARS || shownLen >= target.length) {
+        // Upstream useSmooth.ts settle rule: if nothing streamed before settle, commit immediately.
+        if (!hasStreamed && currentText.length === 0) {
           flushAll();
           return Promise.resolve();
         }
-        finishDeadline = clock() + SMOOTH_FINISH_CAP_MS;
+        if (shouldBypass() || currentText.length >= targetText.length) {
+          flushAll();
+          return Promise.resolve();
+        }
         return new Promise((resolve) => {
           finishResolvers.push(resolve);
-          if (shownLen === 0 && target.length > 0) {
-            shownLen = alignCodePointEnd(target, 1);
-            emit(target.slice(0, shownLen));
+          if (currentText.length === 0 && targetText.length > 0) {
+            currentText = targetText.slice(0, alignCodePointEnd(targetText, 1));
+            lastCommitTime = clock();
+            emit(currentText);
           }
-          ensureLoop();
+          startLoop();
         });
       },
       cancel() {
@@ -634,12 +671,13 @@
         stopLoop();
         resolveFinishers();
       },
-      get shown() { return target.slice(0, shownLen); },
-      get active() { return !cancelled && Boolean(rafId); },
+      get shown() { return currentText; },
+      get active() { return !cancelled && Boolean(animationFrameId); },
     };
   }
 
   host.__EASYOFFICE_COPILOT_STREAM__ = Object.freeze({
-    MAX_LIVE_PARSE_CHARS, CHANNEL_PREFIX, createStreamChannel, parseJSON, PartialJSON, MalformedJSON, MarkdownJoiner, extractReply, createStreamSession, createSmoothStreamer,
+    MAX_LIVE_PARSE_CHARS, CHANNEL_PREFIX, DEFAULT_DRAIN_MS, DEFAULT_MAX_CHAR_INTERVAL_MS,
+    createStreamChannel, parseJSON, PartialJSON, MalformedJSON, MarkdownJoiner, extractReply, createStreamSession, createSmoothStreamer,
   });
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

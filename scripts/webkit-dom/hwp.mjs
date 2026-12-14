@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import path from "node:path";
-import { acceptChange, askCopilot, finishPlay, undoLast } from "./copilot.mjs";
+import { acceptChange, askCopilot, undoLast } from "./copilot.mjs";
 import { REPO } from "./support.mjs";
 
 // The embedded Hangul editor (the real hwp-studio bundle, a real HWP document) under the Copilot's two editor-side features, in a real
@@ -145,8 +145,6 @@ async function caretAfterFocus(page, entry) {
   }, entry);
 }
 
-const near = (a, b, slack, label) => assert.ok(Math.abs(a - b) <= slack, `${label}: ${a} is not within ${slack} of ${b}`);
-
 export const hwpPointerSteps = [
   ["focusTarget takes the editor to the paragraph at once: the caret box is the target's, the same right away and once settled", async (page) => {
     await openSampleWithPanel(page);
@@ -169,22 +167,18 @@ export const hwpPointerSteps = [
     }
   }],
 
-  ["the pointer's selection box lands on the caret box of the paragraph the Copilot is editing", async (page) => {
+  ["accepting a previewed HWP replacement commits atomically without cursor re-play and one undo restores it", async (page) => {
     const doc = await openSampleWithPanel(page);
     const at = plainParagraph(doc);
-    await askCopilot(page, "다듬어 주세요", [[{ op: "doc.replace_paragraphs", replacements: [{ index: at, text: "포인터가 찾아간 문단" }] }]]);
+    await askCopilot(page, "다듬어 주세요", [[{ op: "doc.replace_paragraphs", replacements: [{ index: at, text: "즉시 반영된 문단" }] }]]);
     await acceptChange(page);
-    const box = await page.waitForFunction(() => {
-      const node = document.querySelector("#eo-copilot-cursor-layer .eo-copilot-selection");
-      return node ? node.getBoundingClientRect().toJSON() : null;
-    }, undefined, { timeout: 20000 }).then((handle) => handle.jsonValue());
-    const frame = await page.$eval("#hwp-frame", (el) => el.getBoundingClientRect().toJSON());
-    const caret = await editorCall(page, "getCaretRect", {});
-    assert.equal(caret.visible, true);
-    near(box.left, frame.left + caret.left, 3, "box left");
-    near(box.top, frame.top + caret.top, 3, "box top");
-    near(box.height, caret.height, 3, "box height");
-    await finishPlay(page);
-    assert.equal((await documentOf(page)).paragraphs[at].text, "포인터가 찾아간 문단");
+    await page.waitForSelector(UNDO_CHIP);
+    assert.equal(await page.locator("#eo-copilot-cursor-layer").count(), 0, "previewed HWP replace commits atomically without cursor re-play");
+    assert.equal((await documentOf(page)).paragraphs[at].text, "즉시 반영된 문단");
+    await undoLast(page);
+    await page.waitForFunction(async ({ idx, expected }) => {
+      const read = await window.__eoCall("readParagraphRange", { startIndex: idx, count: 1 });
+      return read.paragraphs?.[0]?.text === expected;
+    }, { idx: at, expected: doc.paragraphs[at].text });
   }],
 ];

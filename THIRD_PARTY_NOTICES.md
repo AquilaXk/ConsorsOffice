@@ -10859,6 +10859,7 @@ The default thread screen of the `templates/minimal` template is ported as plain
 - `tool-fallback.aui.tsx` lines 29-72, 141-249 (the tool line: status icon, label, chevron, 200ms open, args block `bg-muted/50 rounded-md p-2.5 text-xs`), 288-311 (the "Result:" block). Ported to the folded work line and to the preview list of pending changes.
 - `markdown-text.tsx` lines 65-237 (heading, paragraph, list, quote, table, inline code and code block classes); `tooltip-icon-button.tsx` lines 1-49 and `components/ui/button.tsx` lines 6-48 (icon button `size-6 p-1 active:scale-90`, variants default, outline, ghost, sizes sm and icon); `app/globals.css` lines 1-139 (the light/dark OKLCH palette and the radius scale) in `tokens.css`.
 - `packages/tw-shimmer/src/index.css` lines 1-30, the `shimmer` utility and its `tw-shimmer` keyframes. It is ported to the plain rule `.eo-copilot-shimmer`: no Tailwind utility, no `@property` angle or track math, one duration token (`--copilot-shimmer-duration`), and the animation is off under `prefers-reduced-motion`.
+- `packages/react/src/utils/smooth/useSmooth.ts` lines 39-125 and 242-254 at commit `f9cdd1ba65fa3fbe18ac9a3039b60265cf5d23f4` (`TextStreamAnimator`: `DEFAULT_DRAIN_MS = 250`, `DEFAULT_MAX_CHAR_INTERVAL_MS = 5`, `timeToConsume` sub-frame carryover, `maxCharsPerFrame` surplus reset, `minCommitMs` commit throttle, immediate settle when nothing streamed, `prefers-reduced-motion: reduce` auto-bypass). Ported to plain JavaScript as `createSmoothStreamer` in `crates/easyoffice-app/ui/copilot-stream.js` with UTF-16 surrogate-pair boundary protection and hidden-tab bypass.
 Also from this repository: the welcome heading (`thread.aui.tsx` lines 159-167; the repository has no subtitle), the panel header (`packages/ui/src/components/react/assistant-ui/elements/assistant-modal.aui.tsx` lines 103-153, `AssistantModalHeader`: `h-11`, `ps-3.5 pe-2`, `border-b border-foreground/10`, title `text-[13px] font-medium` with "New Chat" as the fallback, icon buttons `size-7 rounded-md` with `size-3.5` icons) and the model and mode lists (next section). The header keeps this app's two buttons (more, close) instead of the repository's threads and new-thread buttons. Not ported: branch picker, edit composer, attachments, dictation, approval and error parts of the tool line. The dislike reasons and the menus are from another repository (next section).
 
 ```
@@ -10883,6 +10884,35 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
+
+## Copilot review-commit flow (udecode/plate, MIT; `PD-484`)
+
+Source: https://github.com/udecode/plate at commit `875b32eff71d5c3b2ab7d258705d2e2c0e86b834` (Copyright (c) Ziad Beyens, Dylan Schiemann, Joe Anderson, Felix Feng). Nothing is vendored or linked at runtime.
+- `packages/ai/src/react/ai-chat/transforms/acceptAIChat.ts` lines 25-60 and `packages/ai/src/react/ai-chat/utils/acceptAISuggestions.ts` lines 10-37: review-mode inline diff suggestions commit atomically in-place in a single undo batch upon Accept (`바꾸기`), without clearing and re-typing through a simulated cursor, while pure additive drafts (`insert` mode) insert directly into the document with Keep/Discard. Adapted to EasyOffice's `acceptChange` / `applyDraft` flow in `crates/easyoffice-app/ui/copilot-ui.js`.
+
+```
+The MIT License (MIT)
+
+Copyright (c) Ziad Beyens, Dylan Schiemann, Joe Anderson, Felix Feng
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
 ```
 
 ## Copilot panel input, mode menu and feedback (`PD-388`)

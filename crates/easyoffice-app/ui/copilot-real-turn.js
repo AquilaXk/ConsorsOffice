@@ -124,41 +124,91 @@
         if (!HWP_REAL_KINDS.has(kind)) return null;
         const index = firstIndexOf(op, kind);
         const label = index === "end" ? "한글 문서 끝" : `문단 ${Number(index) + 1}`;
-        let typing = null;
-        if (typeof hwpApi.previewText === "function" && typeof hwpApi.paragraphInfo === "function" && index !== "end") {
-          const info = hwpApi.paragraphInfo(Number(index));
-          if (info) {
-            // rhwp WASM replaceText uses Rust char (Unicode scalar value) offsets, not UTF-16 code units.
-            const cpLen = (s) => Array.from(String(s ?? "")).length;
-            if (kind === "doc.replace_span") {
+        const typingQueue = [];
+        if (typeof hwpApi.previewText === "function" && typeof hwpApi.paragraphInfo === "function") {
+          // rhwp WASM replaceText uses Rust char (Unicode scalar value) offsets, not UTF-16 code units.
+          const cpLen = (s) => Array.from(String(s ?? "")).length;
+          const plainLine = (item) => {
+            if (typeof item === "string") return item.replace(/\r?\n/g, " ").trim();
+            if (item && typeof item === "object") {
+              if (Array.isArray(item.items)) return item.items.map((x) => String(x?.text ?? x ?? "")).join(" / ").replace(/\r?\n/g, " ").trim();
+              return String(item.text ?? item.content ?? "").replace(/\r?\n/g, " ").trim();
+            }
+            return "";
+          };
+          if (kind === "doc.replace_span" && index !== "end") {
+            const info = hwpApi.paragraphInfo(Number(index));
+            if (info) {
               const search = String(op.search ?? "");
               const replace = String(op.replace ?? "");
               const firstAt = search ? info.text.indexOf(search) : -1;
               if (firstAt !== -1 && info.text.indexOf(search, firstAt + 1) === -1 && !replace.includes("\n")) {
-                typing = {
+                typingQueue.push({
                   index: info.index,
                   charOffset: cpLen(info.text.slice(0, firstAt)),
                   deleteCount: cpLen(search),
                   originalSlice: search,
                   text: replace,
                   expectedDocumentGeneration: info.generation,
-                };
+                });
               }
-            } else if (kind === "doc.replace_paragraphs" && Array.isArray(op.replacements) && op.replacements.length === 1) {
-              const nextText = String(op.replacements[0]?.text ?? "");
-              if (!nextText.includes("\n")) {
-                typing = {
+            }
+          } else if (kind === "doc.replace_paragraphs" && Array.isArray(op.replacements)) {
+            const seen = new Set();
+            for (const rep of op.replacements.slice(0, MAX_HWP_REAL_STEPS)) {
+              const repIdx = Number(rep?.index);
+              if (!Number.isInteger(repIdx) || repIdx < 0 || seen.has(repIdx)) continue;
+              seen.add(repIdx);
+              const info = hwpApi.paragraphInfo(repIdx);
+              const nextText = plainLine(rep?.text);
+              if (info && nextText) {
+                typingQueue.push({
                   index: info.index,
                   charOffset: 0,
                   deleteCount: cpLen(info.text),
                   originalSlice: info.text,
                   text: nextText,
                   expectedDocumentGeneration: info.generation,
-                };
+                });
               }
+            }
+          } else if (kind === "doc.replace_paragraphs") {
+            const items = Array.isArray(op.blocks) ? op.blocks : Array.isArray(op.paragraphs) ? op.paragraphs : op.text !== undefined ? [op.text] : [];
+            const start = Number.isInteger(op.startIndex) ? Math.max(0, op.startIndex) : 0;
+            const end = Number.isInteger(op.endIndex) ? Math.max(start, op.endIndex) : start + items.length - 1;
+            const spanCount = Math.min(items.length, end - start + 1, MAX_HWP_REAL_STEPS);
+            for (let k = 0; k < spanCount; k += 1) {
+              const info = hwpApi.paragraphInfo(start + k);
+              const nextText = plainLine(items[k]);
+              if (info && nextText) {
+                typingQueue.push({
+                  index: info.index,
+                  charOffset: 0,
+                  deleteCount: cpLen(info.text),
+                  originalSlice: info.text,
+                  text: nextText,
+                  expectedDocumentGeneration: info.generation,
+                });
+              }
+            }
+          } else if (kind === "doc.append") {
+            const items = Array.isArray(op.blocks) ? op.blocks : Array.isArray(op.paragraphs) ? op.paragraphs : op.text !== undefined ? [op.text] : [];
+            const info = hwpApi.paragraphInfo("end");
+            const combined = items.slice(0, MAX_HWP_REAL_STEPS).map(plainLine).filter(Boolean).join(" / ");
+            if (info && combined) {
+              const prefix = info.text.length > 0 ? " " : "";
+              typingQueue.push({
+                index: info.index,
+                charOffset: cpLen(info.text),
+                deleteCount: 0,
+                originalSlice: "",
+                text: prefix + combined,
+                expectedDocumentGeneration: info.generation,
+              });
             }
           }
         }
+        const typing = typingQueue[0] || null;
         return {
           steps: [
             {
@@ -166,9 +216,11 @@
               label,
               index,
               typing,
+              typingQueue,
               getFrame: () => hwpApi.frame?.() ?? null,
               getRect: () => hwpApi.paragraphRect?.(index) ?? null,
-              previewText: typing ? (params) => hwpApi.previewText(params) : null,
+              getRectFor: (targetIndex) => hwpApi.paragraphRect?.(targetIndex) ?? null,
+              previewText: typingQueue.length > 0 ? (params) => hwpApi.previewText(params) : null,
               run: () => applyHwpOperations([op]),
             },
           ],

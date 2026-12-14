@@ -73,9 +73,10 @@ test("아래에 삽입 is offered for text operations of DOC and HWP only", () =
   for (const mod of ["SHEET", "SLIDE", "BASE", "BOARD", "PDF"]) {
     assert.equal(editMode.canInsertBelow(mod, [span]), false, mod);
   }
-  assert.deepEqual(editMode.reviewActions({ state: "pending", insertBelow: true }).map((a) => a[1]), ["바꾸기", "아래에 삽입", "버리기"]);
-  assert.deepEqual(editMode.reviewActions({ state: "pending", insertBelow: false }).map((a) => a[1]), ["바꾸기", "버리기"]);
-  assert.deepEqual(editMode.reviewActions({ state: "draft" }).map((a) => a[1]), ["유지", "버리기"]);
+  assert.deepEqual(editMode.reviewActions({ state: "pending", insertBelow: true }).map((a) => a[1]), ["수락", "아래에 삽입", "거절"]);
+  assert.deepEqual(editMode.reviewActions({ state: "pending", insertBelow: false }).map((a) => a[1]), ["수락", "거절"]);
+  assert.deepEqual(editMode.reviewActions({ state: "pending", insertBelow: true, operations: [span, { op: "doc.append", text: "끝" }] }).map((a) => a[1]), ["모두 수락", "아래에 삽입", "모두 거절"]);
+  assert.deepEqual(editMode.reviewActions({ state: "draft" }).map((a) => a[1]), ["유지", "되돌리기"]);
   assert.deepEqual(editMode.reviewActions({ state: "kept" }), []);
 });
 
@@ -117,11 +118,11 @@ test("a range with no end goes under the last paragraph; an empty document gets 
 
 // ---- DOC: 바꾸기, 아래에 삽입, 버리기
 
-test("a DOC edit shows 바꾸기, 아래에 삽입 and 버리기 over a preview that leaves the document alone", async () => {
+test("a DOC edit shows 수락, 아래에 삽입 and 거절 over a preview that leaves the document alone", async () => {
   const h = await open({ run: () => answer([replaceOne(1, "바뀐 둘째")]) });
   seed(h.editor, "첫째", "둘째", "셋째");
   await h.send("고쳐 주세요");
-  assert.deepEqual(buttons(h.document), ["바꾸기", "아래에 삽입", "버리기"]);
+  assert.deepEqual(buttons(h.document), ["수락", "아래에 삽입", "거절"]);
   assert.ok(h.document.querySelector(".eo-copilot-diff-block"), "the preview is drawn");
   assert.deepEqual(paragraphTexts(h.editor), ["첫째", "둘째", "셋째"]);
 });
@@ -162,14 +163,13 @@ test("아래에 삽입 of a range goes under the last paragraph of the range, an
   assert.deepEqual(paragraphTexts(many.editor), ["가", "가 아래", "나", "다", "다 아래"]);
 });
 
-test("버리기 on a preview leaves the document as it was and says 버림", async () => {
+test("거절 on a preview leaves the document as it was and says 거절됨", async () => {
   const h = await open({ run: () => answer([replaceOne(0, "바뀐 문장")]) });
   seed(h.editor, "원래 문장");
   await h.send("고쳐 주세요");
   await click(h, "reject", 6);
   assert.deepEqual(paragraphTexts(h.editor), ["원래 문장"]);
-  assert.match(h.assistants()[0].textContent, /버림/);
-  assert.doesNotMatch(h.assistants()[0].textContent, /거절/);
+  assert.match(h.assistants()[0].textContent, /거절됨/);
 });
 
 test("바꾸기 and 아래에 삽입 both refuse a document that changed since the preview", async () => {
@@ -190,7 +190,7 @@ test("an answer that mixes an edit with new content is previewed as a whole", as
   seed(h.editor, "원래 문장");
   await h.send("고쳐 주세요");
   assert.deepEqual(paragraphTexts(h.editor), ["원래 문장"], "nothing is written yet");
-  assert.deepEqual(buttons(h.document), ["바꾸기", "아래에 삽입", "버리기"]);
+  assert.deepEqual(buttons(h.document), ["모두 수락", "아래에 삽입", "모두 거절"]);
   await click(h, "insert-below");
   assert.deepEqual(paragraphTexts(h.editor), ["원래 문장", "바뀐 문장", "덧붙인 문단"]);
 });
@@ -199,23 +199,23 @@ test("a DOC operation that is not text hides 아래에 삽입", async () => {
   const h = await open({ run: () => answer([replaceOne(0, "바뀐 문장"), { op: "doc.scrub_pii" }]) });
   seed(h.editor, "원래 문장");
   await h.send("고쳐 주세요");
-  assert.deepEqual(buttons(h.document), ["바꾸기", "버리기"]);
+  assert.deepEqual(buttons(h.document), ["모두 수락", "모두 거절"]);
 });
 
-// ---- 초안: 바로 넣고, 유지 또는 버리기
+// ---- 초안: 바로 넣고, 유지 또는 되돌리기
 
-test("new content goes into the document at once as a draft, with 유지 and 버리기 and no preview", async () => {
+test("new content goes into the document at once as a draft, with 유지 and 되돌리기 and no preview", async () => {
   const h = await open({ run: () => answer([{ op: "doc.append", text: "새로 쓴 문단" }]) });
   seed(h.editor, "원래 문장");
   await h.send("문단을 추가해 주세요");
   assert.deepEqual(paragraphTexts(h.editor), ["원래 문장", "새로 쓴 문단"]);
   assert.equal(h.document.querySelector(".eo-copilot-diff-block"), null, "no preview");
   assert.equal(h.document.querySelector(".eo-copilot-changes"), null, "no change list");
-  assert.deepEqual(buttons(h.document), ["유지", "버리기"]);
+  assert.deepEqual(buttons(h.document), ["유지", "되돌리기"]);
   assert.equal(h.assistants()[0].querySelector(".eo-copilot-undo-btn"), null, "the undo chip comes after the decision");
 });
 
-test("버리기 on a draft puts the document back, 유지 keeps it and leaves the 실행 취소 chip", async () => {
+test("되돌리기 on a draft puts the document back, 유지 keeps it and leaves the 실행 취소 chip", async () => {
   const dropped = await open({ run: () => answer([{ op: "doc.append", text: "새로 쓴 문단" }]) });
   seed(dropped.editor, "원래 문장");
   const before = dropped.editor.innerHTML;
@@ -224,7 +224,7 @@ test("버리기 on a draft puts the document back, 유지 keeps it and leaves th
   await click(dropped, "discard");
   assert.equal(dropped.editor.innerHTML, before, "back as it was");
   assert.deepEqual(buttons(dropped.document), []);
-  assert.match(dropped.assistants()[0].textContent, /버림/);
+  assert.match(dropped.assistants()[0].textContent, /되돌림/);
   assert.equal(dropped.assistants()[0].querySelector(".eo-copilot-undo-btn"), null);
 
   const kept = await open({ run: () => answer([{ op: "doc.append", text: "새로 쓴 문단" }]) });
@@ -256,21 +256,21 @@ test("a draft that the user edited over cannot be discarded, and the next questi
   assert.deepEqual(paragraphTexts(h.editor), ["원래 문장 직접 고침", "초안 문단"]);
 });
 
-test("a new slide and a new object are drafts: no 바꾸기, 버리기 removes them", async () => {
+test("a new slide and a new object are drafts: no 수락, 되돌리기 removes them", async () => {
   const h = await open({ module: "SLIDE", run: () => answer([{ op: "slide.add", title: "새 슬라이드" }]) });
   const thumbs = () => h.document.querySelectorAll("#slide-thumb-list .slide-thumb").length;
   assert.equal(thumbs(), 1);
   await h.send("슬라이드를 추가해 주세요");
   assert.equal(thumbs(), 2, "the slide is in the deck as a draft");
-  assert.deepEqual(buttons(h.document), ["유지", "버리기"]);
+  assert.deepEqual(buttons(h.document), ["유지", "되돌리기"]);
   await click(h, "discard");
   assert.equal(thumbs(), 1);
 });
 
-test("a slide edit is previewed with 바꾸기 and 버리기 only", async () => {
+test("a slide edit is previewed with 수락 and 거절 only", async () => {
   const h = await open({ module: "SLIDE", run: () => answer([{ op: "slide.update", title: "바뀐 제목" }]) });
   await h.send("제목을 고쳐 주세요");
-  assert.deepEqual(buttons(h.document), ["바꾸기", "버리기"]);
+  assert.deepEqual(buttons(h.document), ["수락", "거절"]);
 });
 
 test("SHEET: writes into empty cells are a draft, writes over a filled cell are previewed without 아래에 삽입", async () => {
@@ -287,7 +287,7 @@ test("SHEET: writes into empty cells are a draft, writes over a filled cell are 
   await flushAsyncTurns(4);
   await emptyTarget.send("써 주세요");
   assert.equal(cell(emptyTarget, "D2").textContent, "새 값", "written at once");
-  assert.deepEqual(buttons(emptyTarget.document), ["유지", "버리기"]);
+  assert.deepEqual(buttons(emptyTarget.document), ["유지", "되돌리기"]);
   await click(emptyTarget, "discard");
   assert.equal(cell(emptyTarget, "D2").textContent, "");
 
@@ -295,8 +295,8 @@ test("SHEET: writes into empty cells are a draft, writes over a filled cell are 
   fill(overwrite, "A1", "있던 값");
   await flushAsyncTurns(4);
   await overwrite.send("써 주세요");
-  assert.equal(cell(overwrite, "A1").textContent, "있던 값", "nothing is written before 바꾸기");
-  assert.deepEqual(buttons(overwrite.document), ["바꾸기", "버리기"]);
+  assert.equal(cell(overwrite, "A1").textContent, "있던 값", "nothing is written before 수락");
+  assert.deepEqual(buttons(overwrite.document), ["수락", "거절"]);
 });
 
 // ---- HWP

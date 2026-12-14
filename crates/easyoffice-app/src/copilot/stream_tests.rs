@@ -355,3 +355,68 @@ fn length_and_max_tokens_propagate_truncated_and_broken_tool_json_fails_closed()
     assert_eq!(bom_shown, ["BOM 통과"]);
     assert_eq!(bom_gem.finish_outcome("").unwrap().content, "BOM 통과");
 }
+
+#[test]
+fn edit_mode_schema_and_prompt_prioritize_reply_before_operations_for_early_streaming() {
+    use super::super::prompt::build_prompts_for_llm;
+    use super::super::schema::write_provider_tools_field;
+    use super::super::types::{CopilotMode, CopilotModule, CopilotRunRequest, ProviderConfig};
+
+    let make_req = |kind: ProviderKind, base_url: &str| CopilotRunRequest {
+        mode: CopilotMode::Edit,
+        module: CopilotModule::Doc,
+        prompt: "보고서 수정".to_string(),
+        command: None,
+        lightweight: false,
+        prompt_cache_key: None,
+        history: Vec::new(),
+        loop_steps: Vec::new(),
+        selection: Default::default(),
+        context: Default::default(),
+        context_delta: None,
+        provider: ProviderConfig {
+            kind,
+            base_url: base_url.to_string(),
+            model: "gemini-3-flash-preview".to_string(),
+            api_key: "sk-test".to_string(),
+            reasoning_effort: None,
+        },
+    };
+
+    // Google schema emits explicit propertyOrdering: ["reply", "operations"] and reply precedes operations.
+    let google_req = make_req(
+        ProviderKind::Google,
+        "https://generativelanguage.googleapis.com/v1beta",
+    );
+    let mut google_tools = String::new();
+    write_provider_tools_field(&mut google_tools, &google_req, true);
+    assert!(
+        google_tools.contains(r#""propertyOrdering":["reply","operations"]"#),
+        "{google_tools}"
+    );
+    let reply_pos = google_tools.find(r#""reply""#).unwrap();
+    let ops_pos = google_tools.find(r#""operations""#).unwrap();
+    assert!(reply_pos < ops_pos);
+
+    let (sys_prompt, _) = build_prompts_for_llm(&google_req).unwrap();
+    assert!(sys_prompt.contains("reply 키를 operations보다 먼저 작성하세요"));
+
+    // Plain JSON edit stream (e.g. local_http / OpenAI-compat response_format) streams reply deltas BEFORE operations finish.
+    let mut asm = StreamAssembler::new(ProviderKind::LocalHttp);
+    let first = asm.feed(
+        "data: {\"choices\":[{\"delta\":{\"content\":\"{\\\"reply\\\":\\\"2분기 \"}}]}\n\n"
+            .as_bytes(),
+    );
+    assert_eq!(first.as_deref(), Some("2분기 "));
+    let second = asm.feed(
+        "data: {\"choices\":[{\"delta\":{\"content\":\"수정 완료\\\",\\\"operations\\\":[{\\\"kind\\\":\\\"doc.append\\\"\"}}]}\n\n".as_bytes(),
+    );
+    assert_eq!(second.as_deref(), Some("수정 완료"));
+    let third = asm.feed(
+        "data: {\"choices\":[{\"delta\":{\"content\":\",\\\"blocks\\\":[{\\\"text\\\":\\\"내용\\\"}]}]}\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n".as_bytes(),
+    );
+    assert!(
+        third.is_none(),
+        "operations JSON must not leak into streamed reply"
+    );
+}

@@ -976,7 +976,7 @@
       // 제안 때 활성 슬라이드를 연산에 고정한다(수락 전에 다른 슬라이드로 옮겨도 제안한 슬라이드에 적용한다).
       normalizeOperations, editProbe, insertBelowOperations, isPerforming: () => activeRun !== null,
       buildChanges: preview.buildChanges, fingerprint: preview.fingerprint, renderChangeList: preview.renderList,
-      showDocPreview: preview.showDocOverlays, clearPreview: preview.clear,
+      showDocPreview: preview.showDocOverlays, showPreview: preview.showOverlays, clearPreview: preview.clear,
       canUndoTurn, hasUndoEntry, undoLastTurn, locateTarget,
       clearUndo: () => { lastUndoEntry = null; },
     };

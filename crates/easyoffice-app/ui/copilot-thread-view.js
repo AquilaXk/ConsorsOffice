@@ -212,7 +212,7 @@
       const body = mkEl("div", "eo-copilot-msg eo-copilot-msg--assistant");
       const fold = stepsFold(msg);
       if (fold) body.appendChild(fold);
-      if (msg.updatedInPlace && !msg.undone) {
+      if (msg.updatedInPlace && !msg.undone && msg.change?.state !== "pending") {
         const statusRow = mkEl("div", "eo-copilot-inplace-row");
         statusRow.appendChild(hooks.checkIcon ? hooks.checkIcon() : buildCheckIcon(document));
         statusRow.appendChild(mkEl("span", undefined, "완료"));
@@ -222,14 +222,15 @@
         const replyEl = mkEl("div", "eo-copilot-reply" + (msg.error ? " eo-copilot-reply--error" : ""));
         replyEl.dataset.turnReply = msg.id;
         if (msg.streaming && !msg.error) replyEl.dataset.streaming = "true";
-        hooks.renderReply(replyEl, msg.reply, msg.error);
+        hooks.renderReply(replyEl, msg.reply, msg.error, Boolean(msg.streaming));
         body.appendChild(replyEl);
       }
       if (msg.pending && !msg.reply) body.appendChild(mkEl("div", "eo-copilot-loading eo-copilot-shimmer", "응답을 기다리는 중…"));
       if (msg.change?.state === "pending") {
-        body.appendChild(copilotActions.renderChangeList(msg.change.changes, (loc) => hooks.locate(loc)));
+        body.appendChild(copilotActions.renderChangeList(msg.change.changes, (loc) => hooks.locate(loc), hooks.itemHandlers?.(msg)));
       } else if (editMode.isDiscarded(msg.change)) {
-        body.appendChild(mkEl("div", "eo-copilot-inplace-row", editMode.DISCARDED_LABEL));
+        const label = typeof editMode.discardedLabel === "function" ? editMode.discardedLabel(msg.change) : editMode.DISCARDED_LABEL;
+        body.appendChild(mkEl("div", "eo-copilot-inplace-row", label));
       }
       const chips = chipRow(msg);
       if (chips) body.appendChild(chips);

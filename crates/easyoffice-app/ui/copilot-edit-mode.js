@@ -1,5 +1,6 @@
-// 코파일럿 편집 방식(PD-386). 기존 내용을 고치는 응답은 미리보기 뒤 바꾸기·아래에 삽입·버리기로, 새 내용만 더하는 응답은 문서에 초안으로 바로 넣고 유지·버리기로 다룬다.
-// 이 파일은 그 판정(`classifyEditMode`), 단추 목록, 아래에 삽입으로의 연산 변환과 실행을 둔다. 직접 썼다: 공식 오피스 코파일럿의 화면 동작을 따르는 정책이라 가져올 구현이 없다.
+// 코파일럿 편집 방식(PD-386, PD-490). 기존 내용을 고치는 응답은 미리보기 뒤 수락/모두 수락·아래에 삽입·거절/모두 거절 및 항목별 개별 수락·거절로,
+// 새 내용만 더하는 응답은 문서에 초안으로 바로 넣고 유지·되돌리기로 다룬다.
+// 이 파일은 그 판정(`classifyEditMode`), 단추 목록, 항목별 상태 전이·인덱스 보정, 아래에 삽입으로의 연산 변환과 실행을 둔다.
 
 (function (host) {
   "use strict";
@@ -51,27 +52,105 @@
 
   const REVIEW_ACTIONS = new Set(["accept", "insert-below", "reject", "keep", "discard"]);
 
-  /** 응답 아래에 놓을 단추: `[action, 라벨]`. 대기 중인 미리보기는 바꾸기·(아래에 삽입)·버리기, 초안은 유지·버리기. */
-  function reviewActions(change) {
-    if (change?.state === "pending") {
-      return [["accept", "바꾸기"], ...(change.insertBelow ? [["insert-below", "아래에 삽입"]] : []), ["reject", "버리기"]];
+  const entryStatus = (entry) => (entry?.status ? entry.status : "pending");
+  const pendingEntries = (change) => (Array.isArray(change?.changes?.entries) ? change.changes.entries.filter((e) => entryStatus(e) === "pending") : []);
+  const pendingCount = (change) => {
+    const entries = change?.changes?.entries;
+    if (!Array.isArray(entries) || entries.length === 0) return Array.isArray(change?.operations) ? change.operations.length : 0;
+    return pendingEntries(change).length + (Array.isArray(change?.changes?.omittedOps) ? change.changes.omittedOps.length : (Number(change?.changes?.omitted) || 0));
+  };
+
+  /** 인접한 같은 시트의 `sheet.write` 원자 연산을 하나로 합쳐 연산 개수 상한(64)과 범위 칩을 보존한다. */
+  function coalesceSheetWrites(ops) {
+    const out = [];
+    for (const op of ops) {
+      const prev = out.at(-1);
+      if (
+        prev && op
+        && opKind(prev) === "sheet.write" && opKind(op) === "sheet.write"
+        && String(prev.sheet || "") === String(op.sheet || "")
+        && Array.isArray(prev.cells) && Array.isArray(op.cells)
+      ) {
+        out[out.length - 1] = { ...prev, cells: [...prev.cells, ...op.cells] };
+      } else {
+        out.push(op);
+      }
     }
-    return change?.state === "draft" ? [["keep", "유지"], ["discard", "버리기"]] : [];
+    return out;
   }
 
-  /** 다음 요청이나 문서 전환으로 결정이 없어진 변경: 대기 중인 미리보기는 버리고 초안은 유지한다. */
+  /** 아직 결정되지 않은 항목의 원자 연산 목록. `omittedOps`가 있으면 뒤에 이어 붙인다. */
+  function pendingOperations(change) {
+    const entries = change?.changes?.entries;
+    if (!Array.isArray(entries) || entries.length === 0 || !entries.every((e) => e && e.op)) {
+      return Array.isArray(change?.operations) ? change.operations : [];
+    }
+    const ops = entries.filter((e) => entryStatus(e) === "pending" && e.op).map((e) => e.op);
+    if (Array.isArray(change.changes.omittedOps) && change.changes.omittedOps.length > 0) {
+      ops.push(...change.changes.omittedOps);
+    }
+    return coalesceSheetWrites(ops);
+  }
+
+  /** DOC/HWP 범위 교체가 문단 수를 바꿨을 때 뒤쪽 대기 항목의 문단 번호를 보정한다. */
+  function adjustRemainingDocIndices(entries, appliedEntry) {
+    if (!Array.isArray(entries) || !appliedEntry?.op) return;
+    const op = appliedEntry.op;
+    const kind = opKind(op);
+    if (kind !== "doc.replace_paragraphs" || Array.isArray(op.replacements)) return;
+    const start = Number.isInteger(appliedEntry.docIndex) ? appliedEntry.docIndex : Number(op.startIndex);
+    const end = Number.isInteger(appliedEntry.docEnd) ? appliedEntry.docEnd : Number(op.endIndex);
+    if (!Number.isInteger(start) || !Number.isInteger(end) || end < start) return;
+    const items = Array.isArray(op.blocks) ? op.blocks : Array.isArray(op.paragraphs) ? op.paragraphs : op.text !== undefined ? [op.text] : [];
+    const delta = items.length - (end - start + 1);
+    if (delta === 0) return;
+    for (const entry of entries) {
+      if (entry === appliedEntry || entryStatus(entry) !== "pending") continue;
+      if (Number.isInteger(entry.docIndex) && entry.docIndex > end) {
+        entry.docIndex += delta;
+        if (Number.isInteger(entry.docEnd)) entry.docEnd += delta;
+        if (entry.location && Number.isInteger(entry.location.paragraphIndex)) entry.location.paragraphIndex += delta;
+        entry.label = "문단 " + (entry.docIndex + 1) + (Number.isInteger(entry.docEnd) && entry.docEnd > entry.docIndex ? "~" + (entry.docEnd + 1) : "");
+        const nextOp = entry.op;
+        if (nextOp && Number.isInteger(nextOp.index)) nextOp.index += delta;
+        if (nextOp && Number.isInteger(nextOp.startIndex)) nextOp.startIndex += delta;
+        if (nextOp && Number.isInteger(nextOp.endIndex)) nextOp.endIndex += delta;
+        if (Array.isArray(nextOp?.replacements)) {
+          for (const rep of nextOp.replacements) {
+            if (Number.isInteger(rep?.index) && rep.index > end) rep.index += delta;
+          }
+        }
+      }
+    }
+  }
+
+  /** 응답 아래에 놓을 단추: `[action, 라벨]`. 대기 중인 미리보기는 수락(2건 이상이면 모두 수락)·(아래에 삽입)·거절(모두 거절), 초안은 유지·되돌리기. */
+  function reviewActions(change) {
+    if (change?.state === "pending") {
+      const multi = pendingCount(change) >= 2;
+      return [
+        ["accept", multi ? "모두 수락" : "수락"],
+        ...(change.insertBelow ? [["insert-below", "아래에 삽입"]] : []),
+        ["reject", multi ? "모두 거절" : "거절"],
+      ];
+    }
+    return change?.state === "draft" ? [["keep", "유지"], ["discard", "되돌리기"]] : [];
+  }
+
+  /** 다음 요청이나 문서 전환으로 결정이 없어진 변경: 대기 중인 미리보기는 거절하고 초안은 유지한다. */
   function settle(change) {
     if (change?.state === "pending") change.state = "rejected";
     else if (change?.state === "draft") change.state = "kept";
   }
 
   const isDiscarded = (change) => change?.state === "rejected" || change?.state === "discarded";
-  const DISCARDED_LABEL = "버림";
+  const DISCARDED_LABEL = "거절됨";
+  const discardedLabel = (change) => (change?.state === "discarded" ? "되돌림" : DISCARDED_LABEL);
 
   // 문단 하나의 글을 바꾸는 연산(`replace_span`, 문단별 교체)이 가리키는 문단의 모양. 표는 글로 바꿀 수 없어 거부하고, 목록은 항목 목록으로 짓는다.
   function paragraphShape(reader, index) {
     const shape = reader.shape?.(index) ?? { tag: "p", items: [] };
-    if (shape.tag === "table") throw new Error("표 문단은 글로 바꿀 수 없어 아래에 삽입도 못 합니다. 표 안의 글은 바꾸기로 한 칸 안의 구간을 고치세요.");
+    if (shape.tag === "table") throw new Error("표 문단은 글로 바꿀 수 없어 아래에 삽입도 못 합니다. 표 안의 글은 수락으로 한 칸 안의 구간을 고치세요.");
     return shape;
   }
 
@@ -182,12 +261,231 @@
     }
   }
 
+  /** 미리보기 전체/개별 수락·거절·초안 유지/되돌리기 상태 전이 컨트롤러 (PD-386, PD-490). */
+  function createChangeReviewController(deps) {
+    const {
+      copilotActions,
+      isBusy,
+      setRunning,
+      getActiveRunToken,
+      scrollControl,
+      renderThread,
+      syncComposerControls,
+      setStatusFeedback,
+      panelExtras,
+      runTurn,
+    } = deps;
+
+    function itemHandlersFor(msg) {
+      return {
+        onAcceptItem: (entry) => void acceptItem(msg, entry),
+        onRejectItem: (entry) => rejectItem(msg, entry),
+        isBusy,
+      };
+    }
+
+    function showPendingPreview(msg) {
+      const change = msg?.change;
+      if (!change || change.state !== "pending") return;
+      const handlers = itemHandlersFor(msg);
+      if (typeof copilotActions.showPreview === "function") {
+        copilotActions.showPreview(change.mod, change.changes, handlers);
+      } else if (change.mod === "DOC") {
+        copilotActions.showDocPreview?.(change.changes, handlers);
+      }
+    }
+
+    async function accept(msg, { below = false } = {}) {
+      const change = msg?.change;
+      if (!change || change.state !== "pending" || isBusy()) return;
+      const stickToBottom = scrollControl.isAtBottom ? scrollControl.isAtBottom() : true;
+      const token = getActiveRunToken();
+      setRunning(true);
+      syncComposerControls();
+      let shouldDrain = false;
+      try {
+        const ops = pendingOperations(change);
+        if (ops.length === 0) {
+          copilotActions.clearPreview();
+          change.state = (change.changes?.entries || []).some((e) => e.status === "accepted") ? "accepted" : "rejected";
+          msg.updatedInPlace = change.state === "accepted" && Boolean(msg.applied);
+          shouldDrain = true;
+          return;
+        }
+        const freshOk = copilotActions.verifyFingerprintAsync
+          ? await copilotActions.verifyFingerprintAsync(change.mod, ops, change.fingerprint)
+          : copilotActions.fingerprint(change.mod, ops) === change.fingerprint;
+        if (token !== getActiveRunToken() || change.state !== "pending") return;
+        if (!freshOk) {
+          copilotActions.clearPreview();
+          change.state = "stale";
+          setStatusFeedback?.("문서가 바뀌어 적용할 수 없습니다");
+          panelExtras?.clearQueue?.();
+          return;
+        }
+        copilotActions.clearPreview();
+        const opsToApply = below ? copilotActions.insertBelowOperations(change.mod, ops) : ops;
+        const appliedRes = await copilotActions.applyOperations(change.mod, "edit", opsToApply, msg.id);
+        for (const entry of change.changes?.entries || []) {
+          if (entryStatus(entry) === "pending") entry.status = "accepted";
+        }
+        change.state = "accepted";
+        msg.applied = Boolean(msg.applied || appliedRes.applied);
+        msg.updatedInPlace = msg.applied;
+        if (appliedRes.locations?.length) {
+          msg.locations = msg.locations.length === 0 ? appliedRes.locations : [...msg.locations, ...appliedRes.locations];
+        }
+        if (appliedRes.interrupted) setStatusFeedback?.("코파일럿 편집을 중지했습니다");
+        shouldDrain = !appliedRes.interrupted;
+      } catch (err) {
+        copilotActions.clearPreview();
+        if (change.state === "pending") change.state = "none";
+        msg.error = true;
+        msg.reply = String(err?.message || "코파일럿 편집을 적용하지 못했습니다.");
+      } finally {
+        if (token === getActiveRunToken()) {
+          setRunning(false);
+          renderThread({ keepScroll: !stickToBottom });
+          syncComposerControls();
+          if (shouldDrain && !msg.error) panelExtras?.drainQueued((prompt) => void runTurn({ prompt }));
+          else if (msg.error) panelExtras?.clearQueue?.();
+        }
+      }
+    }
+
+    async function acceptItem(msg, entry) {
+      const change = msg?.change;
+      if (!change || change.state !== "pending" || isBusy() || !entry?.op || entryStatus(entry) !== "pending") return;
+      const stickToBottom = scrollControl.isAtBottom ? scrollControl.isAtBottom() : true;
+      const token = getActiveRunToken();
+      setRunning(true);
+      syncComposerControls();
+      let shouldDrain = false;
+      try {
+        const curOps = pendingOperations(change);
+        const freshOk = copilotActions.verifyFingerprintAsync
+          ? await copilotActions.verifyFingerprintAsync(change.mod, curOps, change.fingerprint)
+          : copilotActions.fingerprint(change.mod, curOps) === change.fingerprint;
+        if (token !== getActiveRunToken() || change.state !== "pending") return;
+        if (!freshOk) {
+          copilotActions.clearPreview();
+          change.state = "stale";
+          setStatusFeedback?.("문서가 바뀌어 적용할 수 없습니다");
+          panelExtras?.clearQueue?.();
+          return;
+        }
+        copilotActions.clearPreview();
+        const appliedRes = await copilotActions.applyOperations(change.mod, "edit", [entry.op], msg.id);
+        entry.status = "accepted";
+        msg.applied = Boolean(msg.applied || appliedRes.applied);
+        if (appliedRes.locations?.length) msg.locations = [...msg.locations, ...appliedRes.locations];
+        adjustRemainingDocIndices(change.changes?.entries, entry);
+        const restOps = pendingOperations(change);
+        if (restOps.length === 0) {
+          change.state = "accepted";
+          msg.updatedInPlace = msg.applied;
+          shouldDrain = !appliedRes.interrupted;
+        } else {
+          change.operations = restOps;
+          change.insertBelow = canInsertBelow(change.mod, restOps);
+          change.fingerprint = copilotActions.fingerprint(change.mod, restOps);
+          showPendingPreview(msg);
+        }
+      } catch (err) {
+        copilotActions.clearPreview();
+        if (change.state === "pending") change.state = "none";
+        msg.error = true;
+        msg.reply = String(err?.message || "코파일럿 편집을 적용하지 못했습니다.");
+      } finally {
+        if (token === getActiveRunToken()) {
+          setRunning(false);
+          renderThread({ keepScroll: !stickToBottom });
+          syncComposerControls();
+          if (shouldDrain && !msg.error) panelExtras?.drainQueued((prompt) => void runTurn({ prompt }));
+          else if (msg.error) panelExtras?.clearQueue?.();
+        }
+      }
+    }
+
+    function rejectItem(msg, entry) {
+      const change = msg?.change;
+      if (!change || change.state !== "pending" || isBusy() || !entry || entryStatus(entry) !== "pending") return;
+      entry.status = "rejected";
+      const restOps = pendingOperations(change);
+      if (restOps.length === 0) {
+        copilotActions.clearPreview();
+        const anyAccepted = (change.changes?.entries || []).some((e) => e.status === "accepted");
+        change.state = anyAccepted ? "accepted" : "rejected";
+        msg.updatedInPlace = anyAccepted && Boolean(msg.applied);
+        renderThread({ keepScroll: true });
+        syncComposerControls();
+        panelExtras?.drainQueued((prompt) => void runTurn({ prompt }));
+        return;
+      }
+      change.operations = restOps;
+      change.insertBelow = canInsertBelow(change.mod, restOps);
+      change.fingerprint = copilotActions.fingerprint(change.mod, restOps);
+      showPendingPreview(msg);
+      renderThread({ keepScroll: true });
+      syncComposerControls();
+    }
+
+    function reject(msg) {
+      if (msg?.change?.state !== "pending" || isBusy()) return;
+      for (const entry of msg.change.changes?.entries || []) {
+        if (entryStatus(entry) === "pending") entry.status = "rejected";
+      }
+      const anyAccepted = (msg.change.changes?.entries || []).some((e) => e.status === "accepted");
+      msg.change.state = anyAccepted ? "accepted" : "rejected";
+      msg.updatedInPlace = anyAccepted && Boolean(msg.applied);
+      copilotActions.clearPreview();
+      renderThread();
+      panelExtras?.drainQueued((prompt) => void runTurn({ prompt }));
+    }
+
+    function keep(msg) {
+      if (msg?.change?.state !== "draft" || isBusy()) return;
+      msg.change.state = "kept";
+      renderThread();
+    }
+
+    async function discard(msg) {
+      if (msg?.change?.state !== "draft" || isBusy()) return;
+      if (!(await copilotActions.undoLastTurn(msg.id))) {
+        setStatusFeedback?.("문서가 바뀌어 초안을 되돌릴 수 없습니다");
+        renderThread();
+        return;
+      }
+      msg.undone = true;
+      msg.change.state = "discarded";
+      renderThread();
+    }
+
+    return {
+      showPendingPreview,
+      itemHandlersFor,
+      reviewHandlers: {
+        accept,
+        "insert-below": (msg) => accept(msg, { below: true }),
+        reject,
+        keep,
+        discard,
+      },
+    };
+  }
+
   host.__EASYOFFICE_COPILOT_EDIT_MODE__ = Object.freeze({
     REVIEW,
     DRAFT,
     INSERT_BELOW_KIND,
     REVIEW_ACTIONS,
     DISCARDED_LABEL,
+    discardedLabel,
+    pendingEntries,
+    pendingCount,
+    pendingOperations,
+    adjustRemainingDocIndices,
+    createChangeReviewController,
     classifyEditMode,
     canInsertBelow,
     reviewActions,

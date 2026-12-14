@@ -173,10 +173,10 @@ export const copilotDocSteps = [
     assert.ok(chevron > 7 && chevron < 10, `chevron path ${chevron}px wide`);
   }],
 
-  ["an edit of what is there waits as 바꾸기 / 아래에 삽입 / 버리기, and 아래에 삽입 keeps the original paragraph", async (page) => {
+  ["an edit of what is there waits as 수락 / 아래에 삽입 / 거절, and 아래에 삽입 keeps the original paragraph", async (page) => {
     await seedParagraphs(page);
     await askCopilot(page, "둘째 문단을 다시 써 주세요", [[{ op: "doc.replace_paragraphs", replacements: [{ index: 1, text: "다시 쓴 둘째 문단" }] }]]);
-    assert.deepEqual(await buttonLabels(page), ["바꾸기", "아래에 삽입", "버리기"]);
+    assert.deepEqual(await buttonLabels(page), ["수락", "아래에 삽입", "거절"]);
     assert.deepEqual(await paragraphTexts(page), PARAGRAPHS, "the document is untouched until a button is pressed");
     await shot(page, "review-buttons");
     await page.click('#copilot-thread button[data-copilot-action="insert-below"]');
@@ -188,18 +188,18 @@ export const copilotDocSteps = [
     assert.deepEqual(await paragraphTexts(page), PARAGRAPHS);
   }],
 
-  ["new content is typed in as a draft with 유지 / 버리기, and 버리기 puts the document back", async (page) => {
+  ["new content is typed in as a draft with 유지 / 되돌리기, and 되돌리기 puts the document back", async (page) => {
     await seedParagraphs(page);
     await askCopilot(page, "문단을 추가해 주세요", [[{ op: "doc.append", text: "새로 덧붙인 문단" }]]);
-    assert.equal(await page.locator(ACCEPT).count(), 0, "no 바꾸기 and no preview for new content");
+    assert.equal(await page.locator(ACCEPT).count(), 0, "no 수락 and no preview for new content");
     await finishPlay(page);
     assert.deepEqual(await paragraphTexts(page), [...PARAGRAPHS, "새로 덧붙인 문단"]);
-    assert.deepEqual(await buttonLabels(page), ["유지", "버리기"]);
+    assert.deepEqual(await buttonLabels(page), ["유지", "되돌리기"]);
     await shot(page, "draft-buttons");
     await page.click('#copilot-thread button[data-copilot-action="discard"]');
     await page.waitForFunction((n) => document.querySelectorAll("#doc-editor > p:not(.manuscript-notice)").length === n, PARAGRAPHS.length);
     assert.deepEqual(await paragraphTexts(page), PARAGRAPHS);
-    assert.match(await page.textContent("#copilot-thread"), /버림/);
+    assert.match(await page.textContent("#copilot-thread"), /되돌림/);
     await shot(page, "draft-discarded");
   }],
 

@@ -91,7 +91,7 @@
       getWorkspacePanels: deps.getWorkspacePanels,
     }) || null;
 
-    function renderReplyContent(replyEl, text, isError) {
+    function renderReplyContent(replyEl, text, isError, isStreaming = false) {
       const md = host.__EASYOFFICE_COPILOT_MARKDOWN__;
       if (!md?.renderMarkdownInto) {
         replyEl.textContent = text;
@@ -99,6 +99,7 @@
       }
       md.renderMarkdownInto(document, replyEl, text, {
         plainTextOnly: Boolean(isError),
+        streaming: Boolean(isStreaming && !isError),
         onNotify: (msg) => setStatusFeedback?.(msg),
         onPageJump: (page) => {
           void copilotActions.locateTarget({ module: "PDF", page, label: page + "쪽" }).then(() => syncSelectionBadge());
@@ -481,7 +482,7 @@
         if (entry.streaming && !entry.error) node.dataset.streaming = "true";
         else delete node.dataset.streaming;
         if (text) node.parentElement?.querySelector?.(".eo-copilot-loading")?.remove();
-        renderReplyContent(node, text, entry.error);
+        renderReplyContent(node, text, entry.error, Boolean(entry.streaming));
         const bodyEl = byId("copilot-body");
         if (bodyEl && stickToBottom) scrollControl.jumpTo(bodyEl.scrollHeight || 0);
         scrollControl.sync();
@@ -490,11 +491,12 @@
       }
     }
 
-    // 기존 내용을 고치는 편집 응답은 적용하지 않고 바뀔 곳을 보여 준다. 바꾸기나 아래에 삽입을 눌러야 적용한다.
+    // 기존 내용을 고치는 편집 응답은 적용하지 않고 바뀔 곳을 보여 준다. 수락이나 아래에 삽입을 눌러야 적용한다.
     function propose(entry, mod, operations) {
       const changes = copilotActions.buildChanges(mod, operations);
-      entry.change = { state: "pending", mod, operations, changes, fingerprint: copilotActions.fingerprint(mod, operations), insertBelow: editMode.canInsertBelow(mod, operations) };
-      if (mod === "DOC") copilotActions.showDocPreview(changes);
+      const pendingOps = editMode.pendingOperations({ operations, changes });
+      entry.change = { state: "pending", mod, operations: pendingOps, changes, fingerprint: copilotActions.fingerprint(mod, pendingOps), insertBelow: editMode.canInsertBelow(mod, pendingOps) };
+      reviewCtrl.showPendingPreview(entry);
     }
 
     // 새 내용만 더하는 응답은 미리보기 없이 문서에 초안으로 바로 넣는다(포인터·타이핑 연출 포함). 유지하거나 버릴 때까지 되돌리기 한 단계로 둔다.
@@ -649,91 +651,19 @@
       }
     }
 
-    // 바꾸기·아래에 삽입 (참조 구현: udecode/plate MIT `acceptAIChat.ts` / `acceptAISuggestions.ts`):
-    // 이미 미리보기(인라인 diff·변경 카드)로 확인한 제안은 지웠다가 커서로 다시 타이핑하지 않고
-    // 지문 검증 후 미리보기 해제와 동시에 단일 Undo 배치(`applyOperations`)로 그 자리에서 즉시 확정한다.
-    async function acceptChange(msg, { below = false } = {}) {
-      const change = msg?.change;
-      if (!change || change.state !== "pending" || running || regenerating) return;
-      const stickToBottom = scrollControl.isAtBottom ? scrollControl.isAtBottom() : true;
-      const token = activeRunToken;
-      running = true;
-      syncComposerControls();
-      let shouldDrain = false;
-      try {
-        const freshOk = copilotActions.verifyFingerprintAsync
-          ? await copilotActions.verifyFingerprintAsync(change.mod, change.operations, change.fingerprint)
-          : copilotActions.fingerprint(change.mod, change.operations) === change.fingerprint;
-        if (token !== activeRunToken || change.state !== "pending") return;
-        if (!freshOk) {
-          copilotActions.clearPreview();
-          change.state = "stale";
-          setStatusFeedback?.("문서가 바뀌어 적용할 수 없습니다");
-          panelExtras?.clearQueue?.();
-          return;
-        }
-        copilotActions.clearPreview();
-        const opsToApply = below
-          ? copilotActions.insertBelowOperations(change.mod, change.operations)
-          : change.operations;
-        const appliedRes = await copilotActions.applyOperations(change.mod, "edit", opsToApply, msg.id);
-        change.state = "accepted";
-        msg.applied = appliedRes.applied;
-        msg.updatedInPlace = appliedRes.applied;
-        if (msg.locations.length === 0) msg.locations = appliedRes.locations;
-        if (appliedRes.interrupted) setStatusFeedback?.("코파일럿 편집을 중지했습니다");
-        shouldDrain = !appliedRes.interrupted;
-      } catch (err) {
-        copilotActions.clearPreview();
-        if (change.state === "pending") change.state = "none";
-        msg.error = true;
-        msg.reply = String(err?.message || "코파일럿 편집을 적용하지 못했습니다.");
-      } finally {
-        if (token === activeRunToken) {
-          running = false;
-          renderThread({ keepScroll: !stickToBottom });
-          syncComposerControls();
-          if (shouldDrain && !msg.error) panelExtras?.drainQueued((prompt) => void runTurn({ prompt }));
-          else if (msg.error) panelExtras?.clearQueue?.();
-        }
-      }
-    }
-
-    function rejectChange(msg) {
-      if (msg?.change?.state !== "pending" || running || regenerating) return;
-      msg.change.state = "rejected";
-      copilotActions.clearPreview();
-      renderThread();
-      panelExtras?.drainQueued((prompt) => void runTurn({ prompt }));
-    }
-
-    // 유지: 초안을 문서에 두고 결정을 닫는다(이어서 실행 취소 칩이 남는다).
-    function keepDraft(msg) {
-      if (msg?.change?.state !== "draft" || running || regenerating) return;
-      msg.change.state = "kept";
-      renderThread();
-    }
-
-    // 버리기(초안): 넣은 것을 되돌린다. 그 사이 문서를 고쳤으면 되돌릴 수 없다.
-    async function discardDraft(msg) {
-      if (msg?.change?.state !== "draft" || running || regenerating) return;
-      if (!(await copilotActions.undoLastTurn(msg.id))) {
-        setStatusFeedback?.("문서가 바뀌어 초안을 버릴 수 없습니다");
-        renderThread();
-        return;
-      }
-      msg.undone = true;
-      msg.change.state = "discarded";
-      renderThread();
-    }
-
-    const reviewHandlers = {
-      accept: acceptChange,
-      "insert-below": (msg) => acceptChange(msg, { below: true }),
-      reject: rejectChange,
-      keep: keepDraft,
-      discard: discardDraft,
-    };
+    const scrollControl = host.__EASYOFFICE_COPILOT_THREAD_VIEW__.createScrollControl({ document });
+    const reviewCtrl = editMode.createChangeReviewController({
+      copilotActions,
+      isBusy: () => running || regenerating,
+      setRunning: (next) => { running = Boolean(next); },
+      getActiveRunToken: () => activeRunToken,
+      scrollControl,
+      renderThread,
+      syncComposerControls,
+      setStatusFeedback,
+      panelExtras,
+      runTurn,
+    });
 
     function undoTurn(msg) {
       void copilotActions.undoLastTurn(msg.id).then((restored) => {
@@ -744,7 +674,6 @@
       });
     }
 
-    const scrollControl = host.__EASYOFFICE_COPILOT_THREAD_VIEW__.createScrollControl({ document });
     const threadView = host.__EASYOFFICE_COPILOT_THREAD_VIEW__.createThreadView({
       document,
       copilotActions,
@@ -752,7 +681,8 @@
       mkEl,
       hooks: {
         actionDisabled,
-        review: reviewHandlers,
+        review: reviewCtrl.reviewHandlers,
+        itemHandlers: (msg) => reviewCtrl.itemHandlersFor(msg),
         regenerate: () => regenerateLast(),
         undo: undoTurn,
         locate: (loc) => void copilotActions.locateTarget(loc).then(() => syncSelectionBadge()),

@@ -461,7 +461,7 @@
     };
   }
 
-  // 참조 구현: assistant-ui/assistant-ui (MIT) `packages/react/src/utils/smooth/useSmooth.ts` 47-124, 240-283 (`TextStreamAnimator`).
+  // 참조 채팅 UI 스트림 애니메이터(파일 머리 주석 및 THIRD_PARTY_NOTICES.md 참조).
   // 기본 5ms/글자(200 cps) 하한 + 250ms 백로그 소진 + `timeToConsume` 잔여 시간 이월 + `minCommitMs` 렌더 쓰로틀 +
   // UTF-16 서로게이트 쌍 경계 보호 + 움직임 줄이기·백그라운드 탭 즉시 커밋.
   const DEFAULT_DRAIN_MS = 250;

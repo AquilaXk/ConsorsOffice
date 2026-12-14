@@ -420,69 +420,107 @@
           await hold(PRESS_MS);
           cursor.press(false);
           const reducedMotion = Boolean(win.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
-          const typing = step.typing;
-          const typingChars = typing ? Array.from(typing.text) : [];
-          if (typing && typeof step.previewText === "function" && !reducedMotion && typingChars.length > 0 && typingChars.length <= 240) {
-            const origDeleteCount = Number.isInteger(typing.deleteCount) ? typing.deleteCount : Array.from(typing.originalSlice).length;
-            let appliedLen = origDeleteCount;
-            let mutated = false;
-            let completedPreview = false;
-            let completedCount = 0;
-            const perCharMs = Math.max(18, Math.min(Math.round(1000 / DOC_TYPE_SPEED), Math.round(DOC_TYPE_MS / Math.max(1, typingChars.length))));
+          const rawQueue = Array.isArray(step.typingQueue) && step.typingQueue.length > 0
+            ? step.typingQueue
+            : (step.typing ? [step.typing] : []);
+          const queueItems = rawQueue.map((item) => ({ item, chars: Array.from(String(item?.text ?? "")) }))
+            .filter(({ chars }) => chars.length > 0);
+          const totalTypingChars = queueItems.reduce((sum, entry) => sum + entry.chars.length, 0);
+          if (queueItems.length > 0 && typeof step.previewText === "function" && !reducedMotion && totalTypingChars <= 480) {
+            const mutations = [];
+            let completedAll = true;
+            const chunkSize = totalTypingChars > 140 ? 3 : totalTypingChars > 70 ? 2 : 1;
+            const totalTicks = Math.max(1, Math.ceil(totalTypingChars / chunkSize));
+            const perTickMs = Math.max(16, Math.min(Math.round((1000 * chunkSize) / DOC_TYPE_SPEED), Math.round(DOC_TYPE_MS / totalTicks)));
             const placeCaret = (caret) => {
               if (!caret) return;
               cursor.setCaret(caret);
               cursor.place(caret.left + 2, caret.top + caret.height * 0.7);
             };
             try {
-              cursor.setSelection([]);
-              const cleared = await step.previewText({
-                index: typing.index,
-                charOffset: typing.charOffset,
-                deleteCount: origDeleteCount,
-                text: "",
-                expectedDocumentGeneration: typing.expectedDocumentGeneration,
-                render: true,
-              });
-              if (cleared) {
-                mutated = true;
-                appliedLen = 0;
-                placeCaret(cleared.caret);
-                for (const ch of typingChars) {
+              for (let qIdx = 0; qIdx < queueItems.length; qIdx += 1) {
+                const { item, chars } = queueItems[qIdx];
+                guard();
+                if (qIdx > 0 && typeof step.getRectFor === "function") {
+                  let nextAsked = null;
+                  try { nextAsked = (await step.getRectFor(item.index)) || null; } catch { nextAsked = null; }
                   guard();
-                  const stepStart = Date.now();
-                  const next = await step.previewText({
-                    index: typing.index,
-                    charOffset: typing.charOffset + appliedLen,
-                    deleteCount: 0,
-                    text: ch,
-                    expectedDocumentGeneration: typing.expectedDocumentGeneration,
+                  if (nextAsked && nextAsked.width > 0 && nextAsked.height > 0) {
+                    const nextRect = { left: nextAsked.left, top: nextAsked.top, width: nextAsked.width, height: nextAsked.height, right: nextAsked.left + nextAsked.width, bottom: nextAsked.top + nextAsked.height };
+                    if (nextRect.right > frameRect.left && nextRect.left < frameRect.right && nextRect.bottom > frameRect.top && nextRect.top < frameRect.bottom) {
+                      cursor.setSelection([nextRect]);
+                      await cursor.moveTo(nextRect.left + 4, nextRect.top + nextRect.height / 2);
+                      guard();
+                      cursor.press(true);
+                      await hold(PRESS_MS);
+                      cursor.press(false);
+                    }
+                  }
+                }
+                cursor.setSelection([]);
+                const origDeleteCount = Number.isInteger(item.deleteCount) ? item.deleteCount : Array.from(String(item.originalSlice ?? "")).length;
+                let record = null;
+                if (origDeleteCount > 0) {
+                  const cleared = await step.previewText({
+                    index: item.index,
+                    charOffset: item.charOffset,
+                    deleteCount: origDeleteCount,
+                    text: "",
+                    expectedDocumentGeneration: item.expectedDocumentGeneration,
                     render: true,
                   });
-                  if (!next) break;
-                  appliedLen += Number.isInteger(next.appliedLength) && next.appliedLength >= 0 ? next.appliedLength : 1;
-                  completedCount += 1;
+                  if (!cleared) { completedAll = false; break; }
+                  record = { item, appliedLen: 0 };
+                  mutations.push(record);
+                  placeCaret(cleared.caret);
+                } else {
+                  record = { item, appliedLen: 0 };
+                  mutations.push(record);
+                }
+                let completedChars = 0;
+                for (let cIdx = 0; cIdx < chars.length; cIdx += chunkSize) {
+                  guard();
+                  const slice = chars.slice(cIdx, cIdx + chunkSize);
+                  const chunkText = slice.join("");
+                  const stepStart = Date.now();
+                  const next = await step.previewText({
+                    index: item.index,
+                    charOffset: item.charOffset + record.appliedLen,
+                    deleteCount: 0,
+                    text: chunkText,
+                    expectedDocumentGeneration: item.expectedDocumentGeneration,
+                    render: true,
+                  });
+                  if (!next) { completedAll = false; break; }
+                  record.appliedLen += Number.isInteger(next.appliedLength) && next.appliedLength >= 0 ? next.appliedLength : slice.length;
+                  completedChars += slice.length;
                   placeCaret(next.caret);
-                  const pauseExtra = /[.!?。]/.test(ch) ? DOC_SENTENCE_PAUSE_MS : 0;
-                  const waitMs = Math.max(0, perCharMs + pauseExtra - (Date.now() - stepStart));
+                  const pauseExtra = /[.!?。]/.test(slice.at(-1) || "") ? DOC_SENTENCE_PAUSE_MS : 0;
+                  const waitMs = Math.max(0, perTickMs + pauseExtra - (Date.now() - stepStart));
                   if (waitMs > 0) await hold(waitMs);
                 }
-                completedPreview = completedCount === typingChars.length;
+                if (completedChars < chars.length) {
+                  completedAll = false;
+                  break;
+                }
               }
             } catch (err) {
+              completedAll = false;
               if (err instanceof Aborted) throw err;
               // Preview RPC unavailable or refused: fall through to atomic commit.
             } finally {
               cursor.setCaret(null);
-              if (mutated) {
+              for (let mIdx = mutations.length - 1; mIdx >= 0; mIdx -= 1) {
+                const { item, appliedLen } = mutations[mIdx];
+                if (appliedLen === 0 && !item.originalSlice) continue;
                 try {
                   await step.previewText({
-                    index: typing.index,
-                    charOffset: typing.charOffset,
+                    index: item.index,
+                    charOffset: item.charOffset,
                     deleteCount: appliedLen,
-                    text: typing.originalSlice,
-                    expectedDocumentGeneration: typing.expectedDocumentGeneration,
-                    render: !completedPreview,
+                    text: item.originalSlice,
+                    expectedDocumentGeneration: item.expectedDocumentGeneration,
+                    render: !completedAll && mIdx === 0,
                   });
                 } catch {
                   // Ignore restore failure when document generation changed.

@@ -99,14 +99,19 @@ fn op_item_schema(req: &CopilotRunRequest) -> (String, Option<&'static str>) {
     }
 }
 
-fn build_emit_schema(req: &CopilotRunRequest) -> String {
+fn build_emit_schema(req: &CopilotRunRequest, include_property_ordering: bool) -> String {
     let (op_schema, slide_def) = op_item_schema(req);
     let defs = match slide_def {
         Some(el_schema) => format!(r#""$defs":{{"SlideEl":{el_schema}}},"#),
         None => String::new(),
     };
+    let ordering = if include_property_ordering {
+        r#","propertyOrdering":["reply","operations"]"#
+    } else {
+        ""
+    };
     format!(
-        r#"{{"type":"object",{defs}"properties":{{"reply":{{"type":"string"}},"operations":{{"type":"array","items":{op_schema}}}}},"required":["reply","operations"]}}"#
+        r#"{{"type":"object",{defs}"properties":{{"reply":{{"type":"string","description":"사용자에게 먼저 스트리밍될 간결한 답변. 반드시 operations보다 먼저 작성한다."}},"operations":{{"type":"array","items":{op_schema}}}}},"required":["reply","operations"]{ordering}}}"#
     )
 }
 
@@ -172,7 +177,8 @@ pub fn write_provider_tools_field(out: &mut String, req: &CopilotRunRequest, str
     if read_only && read_tools.is_empty() {
         return;
     }
-    let emit_schema = (!read_only).then(|| build_emit_schema(req));
+    let emit_schema =
+        (!read_only).then(|| build_emit_schema(req, req.provider.kind == ProviderKind::Google));
     match req.provider.kind {
         ProviderKind::OpenAi
         | ProviderKind::DeepSeek

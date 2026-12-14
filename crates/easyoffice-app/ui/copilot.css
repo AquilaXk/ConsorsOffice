@@ -1788,6 +1788,188 @@ del.eo-copilot-del + ins.eo-copilot-ins {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.eo-copilot-change-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--copilot-u-1_5);
+  flex-shrink: 0;
+}
+.eo-copilot-change-actions,
+.eo-copilot-overlay-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--copilot-u-1);
+  pointer-events: auto;
+}
+.eo-copilot-diff-block > .eo-copilot-overlay-actions {
+  position: absolute;
+  top: -22px;
+  right: 0;
+  z-index: 4;
+  padding: 1px var(--copilot-u-1);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--copilot-menu-shadow);
+}
+.eo-copilot-item-btn {
+  height: var(--copilot-u-5);
+  padding: 0 var(--copilot-u-1_5);
+  font-family: var(--font-family-ui);
+  font-size: var(--copilot-font-xs);
+  line-height: 1;
+  font-weight: 500;
+  color: var(--copilot-foreground);
+  background: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.eo-copilot-item-btn--accept {
+  color: var(--accent-strong);
+  border-color: var(--accent-strong);
+  background: var(--ui-accent-bg-light);
+}
+.eo-copilot-item-btn--accept:hover:not(:disabled) {
+  background: var(--accent-strong);
+  color: var(--ui-bg);
+}
+.eo-copilot-item-btn--reject:hover:not(:disabled) {
+  color: var(--ui-danger);
+  border-color: var(--ui-danger);
+  background: var(--ui-danger-soft);
+}
+.eo-copilot-item-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.eo-copilot-change-status {
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+  font-weight: 500;
+  color: var(--copilot-muted-foreground);
+}
+.eo-copilot-change-status[data-status="accepted"] {
+  color: var(--accent-strong);
+}
+.eo-copilot-change[data-status="accepted"],
+.eo-copilot-change[data-status="rejected"] {
+  opacity: 0.72;
+}
+.eo-copilot-cell-diff {
+  position: absolute;
+  z-index: 4;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--copilot-u-0_5);
+  padding: 0 var(--copilot-u-1);
+  font-family: var(--font-family-ui);
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+  color: var(--ui-text);
+  background: var(--ui-surface);
+  border: 1px solid var(--accent-strong);
+  border-radius: var(--radius-sm);
+  pointer-events: none;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.eo-copilot-range-diff {
+  position: absolute;
+  z-index: 3;
+  box-sizing: border-box;
+  border: 1px dashed var(--accent-strong);
+  background: var(--ui-accent-bg-light);
+  border-radius: var(--radius-sm);
+  pointer-events: none;
+}
+.eo-copilot-range-diff-badge {
+  position: absolute;
+  top: -22px;
+  left: -1px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--copilot-u-1_5);
+  padding: 1px var(--copilot-u-1_5);
+  font-family: var(--font-family-ui);
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+  font-weight: 500;
+  color: var(--accent-strong);
+  background: var(--ui-surface);
+  border: 1px solid var(--accent-strong);
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  pointer-events: auto;
+}
+.eo-copilot-slide-diff {
+  background: var(--ui-surface);
+  border: 1px dashed var(--accent-strong);
+  border-radius: var(--radius-sm);
+  padding: var(--copilot-u-1_5);
+}
+.eo-copilot-stage-diff {
+  position: absolute;
+  top: var(--copilot-u-3);
+  right: var(--copilot-u-3);
+  z-index: 6;
+  width: min(360px, calc(100% - 24px));
+  max-height: 260px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--copilot-u-1_5);
+  padding: var(--copilot-u-2_5);
+  background: var(--ui-surface);
+  border: 1px solid var(--accent-strong);
+  border-radius: var(--copilot-radius-md);
+  box-shadow: var(--copilot-menu-shadow);
+  pointer-events: auto;
+}
+.eo-copilot-hwp-diff {
+  top: 100px;
+  left: var(--copilot-u-3);
+  right: auto;
+}
+#pane-hwp,
+#pane-base,
+#pane-sheet .sheet-grid-wrap,
+#pane-slide .slide-stage,
+#board-viewport {
+  position: relative;
+}
+.eo-copilot-stage-diff-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--copilot-u-1);
+}
+.eo-copilot-stage-diff-item + .eo-copilot-stage-diff-item {
+  padding-top: var(--copilot-u-1_5);
+  border-top: 1px solid var(--ui-border);
+}
+.eo-copilot-stage-diff-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--copilot-u-2);
+}
+.eo-copilot-stage-diff-title {
+  font-family: var(--font-family-ui);
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-xs);
+  font-weight: 600;
+  color: var(--ui-text);
+}
+.eo-copilot-stage-diff-body {
+  font-family: var(--font-family-ui);
+  font-size: var(--copilot-font-xs);
+  line-height: var(--copilot-leading-sm);
+  color: var(--ui-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 
 .eo-copilot-ghost-btn[hidden] {
   display: none;

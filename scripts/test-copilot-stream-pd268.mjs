@@ -322,7 +322,7 @@ test("ipc-transport SSE parser handles CRLF split across chunk boundaries increm
   assert.deepEqual(out, { status: "ok", reply: "가나" });
 });
 
-test("createSmoothStreamer matches assistant-ui TextStreamAnimator defaults (250ms drain, 5ms/char floor, non-streamed settle, hidden bypass, minCommitMs)", async () => {
+test("createSmoothStreamer matches reference TextStreamAnimator defaults (250ms drain, 5ms/char floor, non-streamed settle, hidden bypass, minCommitMs)", async () => {
   const { DEFAULT_DRAIN_MS, DEFAULT_MAX_CHAR_INTERVAL_MS } = env.__EASYOFFICE_COPILOT_STREAM__;
   assert.equal(DEFAULT_DRAIN_MS, 250);
   assert.equal(DEFAULT_MAX_CHAR_INTERVAL_MS, 5);
@@ -354,7 +354,7 @@ test("createSmoothStreamer matches assistant-ui TextStreamAnimator defaults (250
   assert.ok(steps >= 7 && steps <= 14, `expected ~150ms smooth reveal (7..14 16ms ticks), got ${steps}`);
   assert.ok(emissions.length >= 7, `expected >=7 progressive emissions, got ${emissions.length}`);
 
-  // 2. Large 200-char backlog follows assistant-ui's exact exponential-to-linear curve:
+  // 2. Large 200-char backlog follows the reference exponential-to-linear curve:
   //    drainMs * ln(200/50) + 50 * maxCharIntervalMs ≈ 347ms + 250ms ≈ 597ms (~37 16ms ticks).
   fakeNow = 5000;
   const longFrames = [];
@@ -379,9 +379,9 @@ test("createSmoothStreamer matches assistant-ui TextStreamAnimator defaults (250
   }
   await longDone;
   assert.equal(longEmissions.at(-1), longReply);
-  assert.ok(longSteps >= 32 && longSteps <= 42, `expected assistant-ui exponential-to-linear drain (32..42 16ms ticks), got ${longSteps}`);
+  assert.ok(longSteps >= 32 && longSteps <= 42, `expected reference exponential-to-linear drain (32..42 16ms ticks), got ${longSteps}`);
 
-  // 3. Non-streamed finish (no prior push) commits immediately without fake typing delay (assistant-ui useSmooth settle rule).
+  // 3. Non-streamed finish (no prior push) commits immediately without fake typing delay (reference settle rule).
   const instantOut = [];
   const instantFrames = [];
   const nonStreamed = createSmoothStreamer({

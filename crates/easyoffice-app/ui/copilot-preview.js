@@ -53,14 +53,14 @@
 
     function change(kind, label, before, after, location, extra = {}) {
       const segments = kind === "replace" || kind === "insert" ? diffSegments(clip(before), clip(after)) : [];
-      return { kind, label, segments, location, ...extra };
+      return { kind, label, segments, location, status: "pending", ...extra };
     }
 
     function docEntries(op, entries) {
       const blocks = editorBlocks();
       const kind = String(op.op || op.type || op.kind || "");
       if (kind === "doc.scrub_pii") {
-        entries.push(change("mask", "개인정보 가리기", "", "", { module: "DOC", paragraphIndex: 0 }));
+        entries.push(change("mask", "개인정보 가리기", "", "", { module: "DOC", paragraphIndex: 0 }, { op }));
         return;
       }
       if (kind === "doc.replace_span") {
@@ -78,7 +78,7 @@
         const after = at >= 0 && before.indexOf(search, at + 1) < 0
           ? before.slice(0, at) + replacePlain + before.slice(at + search.length)
           : replacePlain;
-        entries.push(change("replace", "문단 " + (index + 1), before, after, { module: "DOC", paragraphIndex: index }, { docIndex: index }));
+        entries.push(change("replace", "문단 " + (index + 1), before, after, { module: "DOC", paragraphIndex: index }, { docIndex: index, op }));
         return;
       }
       if (kind === "doc.replace_paragraphs" && Array.isArray(op.replacements)) {
@@ -86,7 +86,7 @@
           const index = Number(rep?.index);
           if (!Number.isInteger(index) || index < 0) continue;
           const before = index < blocks.length ? blockText(docHtml ? docHtml.serializeBlockForContext(blocks[index]) : (blocks[index].textContent || "")) : "";
-          entries.push(change(index < blocks.length ? "replace" : "insert", "문단 " + (index + 1), before, blockText(rep?.text), { module: "DOC", paragraphIndex: index }, { docIndex: index }));
+          entries.push(change(index < blocks.length ? "replace" : "insert", "문단 " + (index + 1), before, blockText(rep?.text), { module: "DOC", paragraphIndex: index }, { docIndex: index, op: { ...op, replacements: [rep] } }));
         }
         return;
       }
@@ -95,34 +95,40 @@
         const start = Number.isInteger(op.startIndex) ? Math.max(0, op.startIndex) : 0;
         const end = Number.isInteger(op.endIndex) ? Math.min(blocks.length - 1, op.endIndex) : blocks.length - 1;
         const before = blocks.slice(start, end + 1).map((b) => blockText(docHtml ? docHtml.serializeBlockForContext(b) : (b.textContent || ""))).join("\n");
-        entries.push(change("replace", "문단 " + (start + 1) + (end > start ? "~" + (end + 1) : ""), before, items.map(blockText).join("\n"), { module: "DOC", paragraphIndex: start }, { docIndex: start, docEnd: end }));
+        entries.push(change("replace", "문단 " + (start + 1) + (end > start ? "~" + (end + 1) : ""), before, items.map(blockText).join("\n"), { module: "DOC", paragraphIndex: start }, { docIndex: start, docEnd: end, op }));
         return;
       }
-      entries.push(change("insert", "문서 끝에 추가", "", items.map(blockText).join("\n"), { module: "DOC", paragraphIndex: Math.max(0, blocks.length - 1) }, { docAppend: true }));
+      entries.push(change("insert", "문서 끝에 추가", "", items.map(blockText).join("\n"), { module: "DOC", paragraphIndex: Math.max(0, blocks.length - 1) }, { docAppend: true, op }));
     }
 
     function slideEntries(op, entries) {
       const kind = String(op.op || op.type || op.kind || "");
       const bullets = Array.isArray(op.bullets) ? op.bullets.map((b) => String(b ?? "")).join("\n") : undefined;
       if (kind === "slide.add") {
-        entries.push(change("insert", "슬라이드 추가", "", [op.title, bullets ?? op.body ?? op.lower].filter((x) => x).join("\n"), { module: "SLIDE", slideIndex: slideDeckState.length }));
+        entries.push(change("insert", "슬라이드 추가", "", [op.title, bullets ?? op.body ?? op.lower].filter((x) => x).join("\n"), { module: "SLIDE", slideIndex: slideDeckState.length }, { op, slideOpKind: "add" }));
         return;
       }
       if (kind === "slide.add_element") {
         const element = op.element && typeof op.element === "object" ? op.element : op;
-        entries.push(change("format", "개체 추가" + (element.kind ? ` (${ELEMENT_LABELS[element.kind] || element.kind})` : ""), "", "", { module: "SLIDE", slideIndex: Number.isInteger(op.slideIndex) ? op.slideIndex : 0 }));
+        const sIdx = Number.isInteger(op.slideIndex) ? op.slideIndex : Number.isInteger(op.index) ? op.index : 0;
+        entries.push(change("format", "개체 추가" + (element.kind ? ` (${ELEMENT_LABELS[element.kind] || element.kind})` : ""), "", String(element.title || element.text || ""), { module: "SLIDE", slideIndex: sIdx }, { op, slideOpKind: "element" }));
         return;
       }
       const index = Number.isInteger(op.index) ? op.index : Number.isInteger(op.slideIndex) ? op.slideIndex : 0;
       const slide = slideDeckState[index] || {};
       const location = { module: "SLIDE", slideIndex: index };
-      const fields = [["제목", op.title, slide.title], ["본문", bullets ?? op.body ?? op.lower, slide.lower], ["노트", op.notes, slide.notes]];
-      for (const [name, next, prev] of fields) {
-        if (next !== undefined) entries.push(change(prev ? "replace" : "insert", `슬라이드 ${index + 1} ${name}`, prev || "", next, location));
+      const bodyKey = Array.isArray(op.bullets) ? "bullets" : op.body !== undefined ? "body" : "lower";
+      const fields = [
+        ["제목", "title", op.title, slide.title, op.title !== undefined ? { kind: "slide.update", index, title: op.title } : null],
+        ["본문", "body", bullets ?? op.body ?? op.lower, slide.lower, (bullets ?? op.body ?? op.lower) !== undefined ? { kind: "slide.update", index, [bodyKey]: op[bodyKey] } : null],
+        ["노트", "notes", op.notes, slide.notes, op.notes !== undefined ? { kind: "slide.update", index, notes: op.notes } : null],
+      ];
+      for (const [name, slideField, next, prev, atomicOp] of fields) {
+        if (next !== undefined) entries.push(change(prev ? "replace" : "insert", `슬라이드 ${index + 1} ${name}`, prev || "", next, location, { op: atomicOp, slideField }));
       }
       // 글이 아닌 변경(레이아웃, 전환, 개체 목록 교체)도 목록에 올려 수락 전에 무엇이 바뀌는지 보이게 한다.
-      for (const [name, next] of [["레이아웃", op.layout], ["전환", op.transition], ["개체", Array.isArray(op.elements) ? op.elements : undefined]]) {
-        if (next !== undefined) entries.push(change("format", `슬라이드 ${index + 1} ${name}`, "", "", location));
+      for (const [name, key, next] of [["레이아웃", "layout", op.layout], ["전환", "transition", op.transition], ["개체", "elements", Array.isArray(op.elements) ? op.elements : undefined]]) {
+        if (next !== undefined) entries.push(change("format", `슬라이드 ${index + 1} ${name}`, "", "", location, { op: { kind: "slide.update", index, [key]: next }, slideField: key }));
       }
     }
 
@@ -136,20 +142,23 @@
           const prev = store[coord];
           const before = prev ? String(prev.formula || prev.value || "") : "";
           const after = String(cell?.raw ?? cell?.formula ?? cell?.value ?? "");
-          entries.push(change(before ? "replace" : "insert", coord, before, after, { module: "SHEET", sheet, range: coord }));
+          entries.push(change(before ? "replace" : "insert", coord, before, after, { module: "SHEET", sheet, range: coord }, { op: { ...op, cells: [cell] }, sheetCoord: coord, sheetName: sheet }));
         }
         return;
       }
       if (kind === "sheet.chart") {
-        entries.push(change("format", "차트 " + (op.title || op.dataRange || ""), "", "", { module: "SHEET", sheet, range: String(op.dataRange || "") }));
+        entries.push(change("format", "차트 " + (op.title || op.dataRange || ""), "", "", { module: "SHEET", sheet, range: String(op.dataRange || "") }, { op, sheetRange: String(op.dataRange || ""), sheetName: sheet }));
         return;
       }
       const extEntry = sheetOps?.previewEntryForExtendedSheetOp?.(op, change, getActiveSheetName);
       if (extEntry) {
+        extEntry.op = op;
+        extEntry.sheetRange = String(op.range || op.sourceRange || op.coord || "");
+        extEntry.sheetName = sheet;
         entries.push(extEntry);
         return;
       }
-      entries.push(change("format", "서식 " + String(op.range || ""), "", "", { module: "SHEET", sheet, range: String(op.range || "") }));
+      entries.push(change("format", "서식 " + String(op.range || ""), "", "", { module: "SHEET", sheet, range: String(op.range || "") }, { op, sheetRange: String(op.range || ""), sheetName: sheet }));
     }
 
     /** 연산이 바꿀 곳의 목록. 건수와 글자 수는 상한을 둔다. */
@@ -168,7 +177,13 @@
         else if (mod === "BOARD") extOps?.boardEntries?.(op, entries, change);
         if (entries.length > MAX_ENTRIES * 8) break;
       }
-      return { entries: entries.slice(0, MAX_ENTRIES), omitted: Math.max(0, entries.length - MAX_ENTRIES) };
+      entries.forEach((entry, idx) => {
+        entry.id = "item-" + idx;
+        if (!entry.status) entry.status = "pending";
+      });
+      const shown = entries.slice(0, MAX_ENTRIES);
+      const omittedOps = entries.slice(MAX_ENTRIES).map((e) => e.op).filter(Boolean);
+      return { entries: shown, omitted: Math.max(0, entries.length - MAX_ENTRIES), omittedOps };
     }
 
     /** 연산이 건드리는 곳의 지금 내용. 미리보기를 본 뒤 그 곳이 바뀌었으면 적용하지 않는다. */
@@ -241,17 +256,58 @@
       return el;
     }
 
-    function createChangeCard(entry, onLocate) {
+    const STATUS_LABELS = Object.freeze({ accepted: "수락됨", rejected: "거절됨" });
+
+    function makeItemActions(entry, handlers, { compact = false } = {}) {
+      if (!entry?.op || (!handlers?.onAcceptItem && !handlers?.onRejectItem)) return null;
+      if ((entry.status || "pending") !== "pending") return null;
+      const bar = makeNode("div", compact ? "eo-copilot-overlay-actions" : "eo-copilot-change-actions");
+      const disabled = Boolean(handlers.isBusy?.());
+      for (const [act, label] of [["accept", "수락"], ["reject", "거절"]]) {
+        const fn = act === "accept" ? handlers.onAcceptItem : handlers.onRejectItem;
+        if (!fn) continue;
+        const btn = makeNode("button", "eo-copilot-item-btn eo-copilot-item-btn--" + act, label);
+        btn.type = "button";
+        btn.disabled = disabled;
+        btn.dataset.copilotItemAction = act;
+        btn.dataset.entryId = String(entry.id || "");
+        btn.setAttribute("aria-label", `${entry.label} ${label}`);
+        btn.addEventListener("click", (ev) => {
+          ev.stopPropagation?.();
+          fn(entry);
+        });
+        bar.appendChild(btn);
+      }
+      return bar;
+    }
+
+    function createChangeCard(entry, onLocate, itemHandlers = null, showItemActions = false) {
+      const status = entry.status || "pending";
       const card = makeNode("section", "eo-copilot-change");
+      card.dataset.entryId = String(entry.id || "");
+      card.dataset.status = status;
       const header = makeNode("div", "eo-copilot-change-head");
       const locateBtn = makeNode("button", "eo-copilot-change-label", entry.label);
       locateBtn.type = "button";
       locateBtn.addEventListener("click", () => onLocate?.(entry.location));
       header.appendChild(locateBtn);
-      header.appendChild(makeNode("span", "eo-copilot-change-kind", KIND_LABELS[entry.kind] || ""));
+
+      const meta = makeNode("div", "eo-copilot-change-meta");
+      if (status !== "pending" && STATUS_LABELS[status]) {
+        const statusEl = makeNode("span", "eo-copilot-change-status", STATUS_LABELS[status]);
+        statusEl.dataset.status = status;
+        meta.appendChild(statusEl);
+      } else {
+        meta.appendChild(makeNode("span", "eo-copilot-change-kind", KIND_LABELS[entry.kind] || ""));
+        if (showItemActions) {
+          const actions = makeItemActions(entry, itemHandlers);
+          if (actions) meta.appendChild(actions);
+        }
+      }
+      header.appendChild(meta);
       card.appendChild(header);
 
-      if (entry.segments.length > 0) {
+      if (entry.segments.length > 0 && status === "pending") {
         for (const spec of DIFF_PANE_SPECS) {
           if (spec.onlyReplace && entry.kind !== "replace") continue;
           const pane = makeNode("div", "eo-copilot-change-side");
@@ -268,9 +324,11 @@
       return card;
     }
 
-    function renderList(changes, onLocate) {
+    function renderList(changes, onLocate, itemHandlers = null) {
       const list = makeNode("div", "eo-copilot-changes");
-      for (const entry of changes.entries) list.appendChild(createChangeCard(entry, onLocate));
+      const totalItems = (changes.entries?.length || 0) + (changes.omitted || 0);
+      const showItemActions = Boolean(itemHandlers && totalItems >= 2);
+      for (const entry of changes.entries) list.appendChild(createChangeCard(entry, onLocate, itemHandlers, showItemActions));
       if (changes.omitted > 0) {
         list.appendChild(makeNode("div", "eo-copilot-change-more", `외 ${changes.omitted}건`));
       }
@@ -278,18 +336,55 @@
     }
 
     const toPlain = (r) => ({ left: r.left, top: r.top, width: r.width, height: r.height });
+    const pendingOnly = (changes) => (Array.isArray(changes?.entries) ? changes.entries.filter((e) => (e.status || "pending") === "pending") : []);
+
+    function attachOverlay(container, el) {
+      container.appendChild(el);
+      overlays.push(el);
+      return el;
+    }
+
+    function renderStageCardOverlay(container, entries, handlers, extraClass = "") {
+      if (!container || entries.length === 0) return;
+      const stack = makeNode("div", ("eo-copilot-stage-diff eo-copilot-transient " + extraClass).trim());
+      stack.setAttribute("role", "region");
+      stack.setAttribute("aria-label", "코파일럿 변경 미리보기");
+      const showPerItem = Boolean(handlers && entries.length >= 2);
+      for (const entry of entries.slice(0, 6)) {
+        const item = makeNode("div", "eo-copilot-stage-diff-item");
+        const head = makeNode("div", "eo-copilot-stage-diff-head");
+        head.appendChild(makeNode("span", "eo-copilot-stage-diff-title", entry.label));
+        const actions = showPerItem ? makeItemActions(entry, handlers, { compact: true }) : null;
+        if (actions) head.appendChild(actions);
+        else head.appendChild(makeNode("span", "eo-copilot-change-kind", KIND_LABELS[entry.kind] || ""));
+        item.appendChild(head);
+        if (entry.segments.length > 0) {
+          const body = makeNode("div", "eo-copilot-stage-diff-body");
+          for (const node of segmentNodes(entry.segments)) body.appendChild(node);
+          item.appendChild(body);
+        }
+        stack.appendChild(item);
+      }
+      if (entries.length > 6) {
+        stack.appendChild(makeNode("div", "eo-copilot-change-more", `외 ${entries.length - 6}건`));
+      }
+      attachOverlay(container, stack);
+    }
 
     /** 문서 위에 바뀔 문단의 삭제·삽입 표시를 그린다. 편집 DOM은 건드리지 않는다. */
-    function showDocOverlays(changes) {
+    function showDocOverlays(changes, handlers = null) {
       clear();
       const editor = document.getElementById("doc-editor");
       const container = editor?.parentElement;
       if (!editor || !container) return;
+      const pending = pendingOnly(changes);
+      if (pending.length === 0) return;
       const blocks = docBlocksOf(editor);
       const hostRect = toPlain(container.getBoundingClientRect());
       const scrollTop = Number(container.scrollTop) || 0;
       const scrollLeft = Number(container.scrollLeft) || 0;
-      for (const entry of changes.entries) {
+      const showPerItem = Boolean(handlers && pending.length >= 2);
+      for (const entry of pending) {
         if (entry.docIndex === undefined && !entry.docAppend) continue;
         const target = entry.docAppend ? blocks.at(-1) : blocks[entry.docIndex];
         if (!target) continue;
@@ -300,7 +395,8 @@
         const style = win.getComputedStyle?.(target);
         const box = document.createElement("div");
         box.className = "eo-copilot-diff-block eo-copilot-transient";
-        box.setAttribute("aria-hidden", "true");
+        box.dataset.entryId = String(entry.id || "");
+        if (!showPerItem) box.setAttribute("aria-hidden", "true");
         const top = entry.docAppend ? lastRect.top + lastRect.height + 8 : rect.top;
         const height = entry.docAppend ? 0 : lastRect.top + lastRect.height - rect.top;
         box.style.setProperty("left", `${rect.left - hostRect.left + scrollLeft}px`);
@@ -317,9 +413,10 @@
           const line = Number.parseFloat(style.lineHeight);
           box.style.setProperty("line-height", Number.isFinite(line) ? `${line * scale}px` : "1.5");
         }
+        const actions = showPerItem ? makeItemActions(entry, handlers, { compact: true }) : null;
+        if (actions) box.appendChild(actions);
         for (const node of segmentNodes(entry.segments)) box.appendChild(node);
-        container.appendChild(box);
-        overlays.push(box);
+        attachOverlay(container, box);
         // 새 글이 더 길면 덧씌움이 뒤 문단을 가린다: 마지막 문단의 아래 여백을 규칙으로 늘려 자리를 만든다(문서 DOM은 건드리지 않는다).
         const extra = entry.docAppend ? 0 : box.offsetHeight - height;
         if (Number.isFinite(extra) && extra > 1) {
@@ -333,6 +430,156 @@
       }
     }
 
+    function showSheetOverlays(changes, handlers = null) {
+      clear();
+      const pane = document.getElementById("pane-sheet");
+      const wrap = pane?.querySelector?.(".sheet-grid-wrap") || document.getElementById("sheet-grid")?.parentElement || pane;
+      if (!pane || !wrap) return;
+      const pending = pendingOnly(changes);
+      if (pending.length === 0) return;
+      const activeSheet = getActiveSheetName();
+      const hostRect = toPlain(wrap.getBoundingClientRect());
+      const scrollTop = Number(wrap.scrollTop) || 0;
+      const scrollLeft = Number(wrap.scrollLeft) || 0;
+      const showPerItem = Boolean(handlers && pending.length >= 2);
+      const unmatched = [];
+
+      for (const entry of pending) {
+        if (entry.sheetName && entry.sheetName !== activeSheet) {
+          unmatched.push(entry);
+          continue;
+        }
+        if (entry.sheetCoord) {
+          const cell = pane.querySelector?.(`td[data-cell="${entry.sheetCoord}"]`);
+          if (!cell) {
+            unmatched.push(entry);
+            continue;
+          }
+          const r = toPlain(cell.getBoundingClientRect());
+          if (r.width <= 0 || r.height <= 0) {
+            unmatched.push(entry);
+            continue;
+          }
+          const box = makeNode("div", "eo-copilot-cell-diff eo-copilot-transient");
+          box.dataset.entryId = String(entry.id || "");
+          box.dataset.cell = entry.sheetCoord;
+          box.style.setProperty("left", `${r.left - hostRect.left + scrollLeft}px`);
+          box.style.setProperty("top", `${r.top - hostRect.top + scrollTop}px`);
+          box.style.setProperty("min-width", `${r.width}px`);
+          box.style.setProperty("min-height", `${r.height}px`);
+          for (const node of segmentNodes(entry.segments)) box.appendChild(node);
+          attachOverlay(wrap, box);
+          continue;
+        }
+        const rawRange = String(entry.sheetRange || entry.location?.range || "").trim().toUpperCase();
+        const parts = rawRange ? rawRange.split(":") : [];
+        const firstCell = parts[0] ? pane.querySelector?.(`td[data-cell="${parts[0]}"]`) : null;
+        const lastCell = (parts[1] || parts[0]) ? pane.querySelector?.(`td[data-cell="${parts[1] || parts[0]}"]`) : null;
+        if (firstCell && lastCell) {
+          const r1 = toPlain(firstCell.getBoundingClientRect());
+          const r2 = toPlain(lastCell.getBoundingClientRect());
+          const left = Math.min(r1.left, r2.left);
+          const top = Math.min(r1.top, r2.top);
+          const right = Math.max(r1.left + r1.width, r2.left + r2.width);
+          const bottom = Math.max(r1.top + r1.height, r2.top + r2.height);
+          if (right > left && bottom > top) {
+            const box = makeNode("div", "eo-copilot-range-diff eo-copilot-transient");
+            box.dataset.entryId = String(entry.id || "");
+            box.style.setProperty("left", `${left - hostRect.left + scrollLeft}px`);
+            box.style.setProperty("top", `${top - hostRect.top + scrollTop}px`);
+            box.style.setProperty("width", `${right - left}px`);
+            box.style.setProperty("height", `${bottom - top}px`);
+            const badge = makeNode("div", "eo-copilot-range-diff-badge");
+            badge.appendChild(makeNode("span", undefined, entry.label));
+            const actions = showPerItem ? makeItemActions(entry, handlers, { compact: true }) : null;
+            if (actions) badge.appendChild(actions);
+            box.appendChild(badge);
+            attachOverlay(wrap, box);
+            continue;
+          }
+        }
+        unmatched.push(entry);
+      }
+      if (unmatched.length > 0 && overlays.length === 0) {
+        renderStageCardOverlay(pane, unmatched, handlers);
+      }
+    }
+
+    function showSlideOverlays(changes, handlers = null) {
+      clear();
+      const stage = document.querySelector?.("#pane-slide .slide-stage") || document.getElementById("slide-canvas")?.parentElement || document.getElementById("pane-slide");
+      if (!stage) return;
+      const pending = pendingOnly(changes);
+      if (pending.length === 0) return;
+      const hostRect = toPlain(stage.getBoundingClientRect());
+      const scrollTop = Number(stage.scrollTop) || 0;
+      const scrollLeft = Number(stage.scrollLeft) || 0;
+      const showPerItem = Boolean(handlers && pending.length >= 2);
+      const stageEntries = [];
+
+      for (const entry of pending) {
+        const zoneId = entry.slideField === "title" ? "slide-title-zone" : entry.slideField === "body" ? "slide-lower-zone" : null;
+        const zone = zoneId ? document.getElementById(zoneId) : null;
+        const r = zone ? toPlain(zone.getBoundingClientRect()) : null;
+        if (zone && r && r.width > 0 && r.height > 0 && entry.segments.length > 0) {
+          const box = makeNode("div", "eo-copilot-diff-block eo-copilot-slide-diff eo-copilot-transient");
+          box.dataset.entryId = String(entry.id || "");
+          box.style.setProperty("left", `${r.left - hostRect.left + scrollLeft}px`);
+          box.style.setProperty("top", `${r.top - hostRect.top + scrollTop}px`);
+          box.style.setProperty("width", `${r.width}px`);
+          box.style.setProperty("min-height", `${r.height}px`);
+          const actions = showPerItem ? makeItemActions(entry, handlers, { compact: true }) : null;
+          if (actions) box.appendChild(actions);
+          for (const node of segmentNodes(entry.segments)) box.appendChild(node);
+          attachOverlay(stage, box);
+        } else {
+          stageEntries.push(entry);
+        }
+      }
+      if (stageEntries.length > 0) renderStageCardOverlay(stage, stageEntries, handlers);
+    }
+
+    function showHwpOverlays(changes, handlers = null) {
+      if (!extOps?.getEmbedHwpHost?.()) {
+        showDocOverlays(changes, handlers);
+        return;
+      }
+      clear();
+      const pane = document.getElementById("pane-hwp") || extOps.getHwpFrame?.()?.parentElement;
+      if (!pane) return;
+      const pending = pendingOnly(changes);
+      if (pending.length === 0) return;
+      renderStageCardOverlay(pane, pending, handlers, "eo-copilot-hwp-diff");
+    }
+
+    function showBaseOverlays(changes, handlers = null) {
+      clear();
+      const pane = document.getElementById("pane-base");
+      if (!pane) return;
+      const pending = pendingOnly(changes);
+      if (pending.length === 0) return;
+      renderStageCardOverlay(pane, pending, handlers, "eo-copilot-base-diff");
+    }
+
+    function showBoardOverlays(changes, handlers = null) {
+      clear();
+      const viewport = document.getElementById("board-viewport") || document.getElementById("pane-board");
+      if (!viewport) return;
+      const pending = pendingOnly(changes);
+      if (pending.length === 0) return;
+      renderStageCardOverlay(viewport, pending, handlers, "eo-copilot-board-diff");
+    }
+
+    function showOverlays(mod, changes, handlers = null) {
+      if (mod === "DOC") return showDocOverlays(changes, handlers);
+      if (mod === "HWP") return showHwpOverlays(changes, handlers);
+      if (mod === "SHEET") return showSheetOverlays(changes, handlers);
+      if (mod === "SLIDE") return showSlideOverlays(changes, handlers);
+      if (mod === "BASE") return showBaseOverlays(changes, handlers);
+      if (mod === "BOARD") return showBoardOverlays(changes, handlers);
+      clear();
+    }
+
     function clear() {
       for (const box of overlays) box.remove();
       overlays = [];
@@ -343,7 +590,7 @@
       }
     }
 
-    return { buildChanges, fingerprint, renderList, showDocOverlays, clear, blockText, MAX_ENTRIES };
+    return { buildChanges, fingerprint, renderList, showDocOverlays, showOverlays, clear, blockText, MAX_ENTRIES };
   }
 
   host.__EASYOFFICE_CREATE_COPILOT_PREVIEW__ = createCopilotPreview;

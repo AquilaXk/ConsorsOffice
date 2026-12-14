@@ -434,9 +434,13 @@
     "help:update-check",
   ]);
 
+  const NON_MODAL_DOCKED_DIALOGS = new Set(["slide-select-dialog", "slide-comments-dialog"]);
+
   function allowsNativeMenuContext(id, document, modal, activeModule) {
     if (MODAL_GATED_NATIVE_IDS.has(id) || id.startsWith("format:cf-")) {
-      const hasModal = Boolean(modal?.open) || Array.from(document.querySelectorAll?.("dialog") || []).some((dlg) => dlg.open && !dlg.classList?.contains?.("find-dialog"));
+      const hasModal = Boolean(modal?.open) || Array.from(document.querySelectorAll?.("dialog") || []).some(
+        (dlg) => dlg.open && !dlg.classList?.contains?.("find-dialog") && !NON_MODAL_DOCKED_DIALOGS.has(dlg.id),
+      );
       if (hasModal) return false;
     }
     const tag = document.activeElement?.tagName;
@@ -775,7 +779,6 @@
       });
     }
 
-    const NON_MODAL_DOCKED_DIALOGS = new Set(["slide-select-dialog", "slide-comments-dialog"]);
     function enableDialogKeys(dialog) {
       if (!dialog || dialog.classList.contains("find-dialog") || NON_MODAL_DOCKED_DIALOGS.has(dialog.id) || KEY_BOUND_DIALOGS.has(dialog)) return;
       KEY_BOUND_DIALOGS.add(dialog);

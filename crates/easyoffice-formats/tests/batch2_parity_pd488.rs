@@ -841,4 +841,58 @@ fn slide_pdf_converts_png_images_and_picture_backgrounds_in_grayscale_and_bw_mod
         gray_pdf, bw_pdf,
         "grayscale and black-and-white streams differ"
     );
+
+    // 8-bit RGBA PNG also converts to /DeviceGray and preserves /SMask in Grayscale and B&W modes.
+    let mut rgba_png = vec![137, 80, 78, 71, 13, 10, 26, 10];
+    let mk_chunk = |kind: &[u8; 4], data: &[u8]| {
+        let mut out = Vec::with_capacity(12 + data.len());
+        out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        out.extend_from_slice(kind);
+        out.extend_from_slice(data);
+        let mut h = crc32fast::Hasher::new();
+        h.update(kind);
+        h.update(data);
+        out.extend_from_slice(&h.finalize().to_be_bytes());
+        out
+    };
+    rgba_png.extend_from_slice(&mk_chunk(b"IHDR", &[0, 0, 0, 2, 0, 0, 0, 1, 8, 6, 0, 0, 0]));
+    let raw_rgba = [0u8, 255, 0, 0, 128, 240, 240, 240, 255];
+    let z_rgba = miniz_oxide::deflate::compress_to_vec_zlib(&raw_rgba, 6);
+    rgba_png.extend_from_slice(&mk_chunk(b"IDAT", &z_rgba));
+    rgba_png.extend_from_slice(&mk_chunk(b"IEND", &[]));
+    let rgba_img =
+        easyoffice_formats::RichImage::new(rgba_png, "alpha.png").expect("valid rgba png");
+    let rgba_deck = RichSlideDeck {
+        title: "RGBA 회색조".into(),
+        slides: vec![RichSlide {
+            elements: vec![SlideElement::Image {
+                id: "rgba1".into(),
+                rect: SlideBox {
+                    x: 20.0,
+                    y: 20.0,
+                    w: 100.0,
+                    h: 50.0,
+                },
+                image: rgba_img,
+                alt: "투명 PNG".into(),
+            }],
+            ..RichSlide::default()
+        }],
+        ..RichSlideDeck::default()
+    };
+    let rgba_gray = String::from_utf8_lossy(
+        &encode_slide_pdf_with_options(
+            &rgba_deck,
+            "RGBA 회색조",
+            SlidePdfOptions {
+                color_mode: SlideColorMode::Grayscale,
+                include_comments: false,
+            },
+        )
+        .expect("rgba gray pdf"),
+    )
+    .into_owned();
+    assert!(rgba_gray.contains("/ColorSpace /DeviceGray"));
+    assert!(!rgba_gray.contains("/ColorSpace /DeviceRGB"));
+    assert!(rgba_gray.contains("/SMask "), "RGBA soft mask preserved");
 }

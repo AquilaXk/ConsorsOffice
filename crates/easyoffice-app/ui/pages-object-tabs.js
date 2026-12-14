@@ -105,19 +105,30 @@
         const ds = shape.dataset || {};
         const isTb = Boolean(shape.classList?.contains?.("eo-textbox"));
         const fillHex = isTb ? (ds.eoTbFill || "") : (ds.eoShapeFill || "");
-        if (shFill && doc.activeElement !== shFill && SAFE_HEX_RE.test(fillHex)) {
-          shFill.value = fillHex.startsWith("#") ? fillHex : `#${fillHex}`;
+        if (shFill && doc.activeElement !== shFill) {
+          if (SAFE_HEX_RE.test(fillHex)) {
+            shFill.value = fillHex.startsWith("#") ? fillHex : `#${fillHex}`;
+          } else {
+            shFill.value = shFill.defaultValue || "#2563eb";
+          }
         }
         const strokeHex = isTb ? (ds.eoTbLine || "") : (ds.eoShapeStroke || "");
-        if (shStroke && doc.activeElement !== shStroke && SAFE_HEX_RE.test(strokeHex)) {
-          shStroke.value = strokeHex.startsWith("#") ? strokeHex : `#${strokeHex}`;
+        if (shStroke && doc.activeElement !== shStroke) {
+          if (SAFE_HEX_RE.test(strokeHex)) {
+            shStroke.value = strokeHex.startsWith("#") ? strokeHex : `#${strokeHex}`;
+          } else {
+            shStroke.value = shStroke.defaultValue || "#1e40af";
+          }
         }
         if (shStrokeW && doc.activeElement !== shStrokeW) {
           if (isTb) {
             const tbSw = ds.eoTbBorder === "1" ? ((Number(ds.eoTbLineW) || 6) / 8) : 0;
             shStrokeW.value = String(Math.round(tbSw * 100) / 100);
           } else {
-            shStrokeW.value = String(Number(ds.eoShapeStrokeW) || 1.5);
+            const rawShapeSw = ds.eoShapeStrokeW !== undefined && ds.eoShapeStrokeW !== ""
+              ? Number(ds.eoShapeStrokeW)
+              : NaN;
+            shStrokeW.value = String(Number.isFinite(rawShapeSw) ? rawShapeSw : 1.5);
           }
         }
         if (shW && doc.activeElement !== shW) {
@@ -158,15 +169,19 @@
       if (!shape) return;
       const fillM = SAFE_HEX_RE.exec(byId("pages-obj-shape-fill")?.value || "");
       const strokeM = SAFE_HEX_RE.exec(byId("pages-obj-shape-stroke")?.value || "");
-      const rawSw = Number(byId("pages-obj-shape-strokew")?.value);
-      const sw = Number.isFinite(rawSw) ? Math.max(0, Math.min(24, rawSw)) : 1.5;
-      const rawW = Number(byId("pages-obj-shape-w")?.value);
-      const rawH = Number(byId("pages-obj-shape-h")?.value);
+      const swStr = String(byId("pages-obj-shape-strokew")?.value ?? "").trim();
+      const rawSw = swStr === "" ? NaN : Number(swStr);
+      const hasValidSw = Number.isFinite(rawSw);
+      const sw = hasValidSw ? Math.max(0, Math.min(24, rawSw)) : 1.5;
+      const wStr = String(byId("pages-obj-shape-w")?.value ?? "").trim();
+      const hStr = String(byId("pages-obj-shape-h")?.value ?? "").trim();
+      const rawW = wStr === "" ? NaN : Number(wStr);
+      const rawH = hStr === "" ? NaN : Number(hStr);
       const wMm = Number.isFinite(rawW) ? Math.max(10, Math.min(300, Math.round(rawW))) : null;
       const hMm = Number.isFinite(rawH) ? Math.max(10, Math.min(300, Math.round(rawH))) : null;
       const fillChanged = changedId === "pages-obj-shape-fill";
       const strokeChanged = changedId === "pages-obj-shape-stroke";
-      const strokeWChanged = changedId === "pages-obj-shape-strokew";
+      const strokeWChanged = changedId === "pages-obj-shape-strokew" && hasValidSw;
       const wChanged = changedId === "pages-obj-shape-w";
       const hChanged = changedId === "pages-obj-shape-h";
       const mutate = () => {
@@ -180,10 +195,10 @@
             if (nextBorder) {
               nextLook.color = (strokeChanged && strokeM)
                 ? strokeM[1].toUpperCase()
-                : (prevLook.color || (strokeM ? strokeM[1].toUpperCase() : "000000"));
+                : (prevLook.color || "000000");
               const effSw = strokeWChanged
                 ? sw
-                : (prevBorder ? ((prevLook.eighths || 6) / 8) : (sw > 0 ? sw : 0.75));
+                : (prevBorder ? ((prevLook.eighths || 6) / 8) : (hasValidSw && sw > 0 ? sw : 0.75));
               nextLook.eighths = Math.max(2, Math.min(96, Math.round(effSw * 8)));
               if (prevLook.dash) nextLook.dash = prevLook.dash;
             }
@@ -201,12 +216,14 @@
           }
           const curWMm = Number(shape.dataset.eoTbW) > 0 ? Math.round(Number(shape.dataset.eoTbW) / EMU_PER_MM) : null;
           const curHMm = Number(shape.dataset.eoTbH) > 0 ? Math.round(Number(shape.dataset.eoTbH) / EMU_PER_MM) : null;
-          if (wMm && (wChanged || wMm !== curWMm)) {
+          const expectedWMm = curWMm ?? 70;
+          const expectedHMm = curHMm ?? 40;
+          if (wMm && (wChanged || wMm !== expectedWMm)) {
             const wEmu = Math.min(MAX_TB_EMU, Math.max(MIN_TB_EMU, Math.round(wMm * EMU_PER_MM)));
             shape.dataset.eoTbW = String(wEmu);
             shape.style.width = `${Math.round(wEmu * PX_PER_EMU)}px`;
           }
-          if (hMm && (hChanged || hMm !== curHMm)) {
+          if (hMm && (hChanged || hMm !== expectedHMm)) {
             const hEmu = Math.min(MAX_TB_EMU, Math.max(MIN_TB_EMU, Math.round(hMm * EMU_PER_MM)));
             shape.dataset.eoTbH = String(hEmu);
             shape.style.height = `${Math.round(hEmu * PX_PER_EMU)}px`;
@@ -230,14 +247,16 @@
           }
           const curWMm = Number(shape.dataset.eoShapeW) || null;
           const curHMm = Number(shape.dataset.eoShapeH) || null;
-          if (wMm && (wChanged || wMm !== curWMm)) {
+          const expectedWMm = curWMm ?? 70;
+          const expectedHMm = curHMm ?? 40;
+          if (wMm && (wChanged || wMm !== expectedWMm)) {
             shape.dataset.eoShapeW = String(wMm);
             if (svg) {
               svg.setAttribute("width", `${wMm}mm`);
               svg.style.width = `${wMm}mm`;
             }
           }
-          if (hMm && (hChanged || hMm !== curHMm)) {
+          if (hMm && (hChanged || hMm !== expectedHMm)) {
             shape.dataset.eoShapeH = String(hMm);
             if (svg) {
               svg.setAttribute("height", `${hMm}mm`);

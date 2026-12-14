@@ -530,3 +530,104 @@ test("Slide: opening Handout/Notes master from Sorter or Outline closes active v
   await flushAsyncTurns(4);
   assert.deepEqual([...d.querySelectorAll("#slide-select-list li[data-id]")].map((li) => li.dataset.id), [s2El.id], "selection pane updates on undo");
 });
+
+test("Pages & Slide regressions: shape state isolation, empty/zero numeric guards, native menu non-modal gating, and master+Alt+F10 Escape order", async () => {
+  // 1) Pages: switching colored textbox -> transparent auto-sized textbox must not leak color or force size.
+  const hp = await openPages("w-pd488-shape-iso");
+  const pd = hp.document;
+  const editor = $(pd, "doc-editor");
+
+  const tbA = pd.createElement("div");
+  tbA.className = "eo-textbox eo-doc-obj-selected";
+  tbA.dataset.eoTbFill = "FEF08A";
+  tbA.dataset.eoTbBorder = "1";
+  tbA.dataset.eoTbLine = "DC2626";
+  tbA.dataset.eoTbLineW = "16";
+  tbA.dataset.eoTbW = String(80 * 36000);
+  tbA.dataset.eoTbH = String(50 * 36000);
+  tbA.textContent = "A";
+
+  const tbB = pd.createElement("div");
+  tbB.className = "eo-textbox";
+  tbB.dataset.eoTbBorder = "0";
+  tbB.textContent = "B";
+
+  editor.replaceChildren(tbA, tbB);
+  editor.dispatchEvent({ type: "click", target: tbA });
+  assert.equal($(pd, "pages-obj-shape-fill").value.toLowerCase(), "#fef08a");
+  assert.equal($(pd, "pages-obj-shape-stroke").value.toLowerCase(), "#dc2626");
+
+  // Switch to unstyled auto-sized tbB -> sidebar inputs reset, no color leakage.
+  tbA.classList.remove("eo-doc-obj-selected");
+  tbB.classList.add("eo-doc-obj-selected");
+  editor.dispatchEvent({ type: "click", target: tbB });
+  assert.equal($(pd, "pages-obj-shape-fill").value.toLowerCase(), "#2563eb");
+  assert.equal($(pd, "pages-obj-shape-stroke").value.toLowerCase(), "#1e40af");
+
+  // Changing stroke width on tbB uses neutral black (not tbA's leaked DC2626) and keeps auto-size intact.
+  const swIn = $(pd, "pages-obj-shape-strokew");
+  swIn.value = "2";
+  swIn.dispatchEvent({ type: "change", target: swIn });
+  assert.equal(tbB.dataset.eoTbLine, "000000", "borderless textbox must not inherit previous textbox stroke color");
+  assert.equal(tbB.dataset.eoTbFill, undefined, "transparent textbox fill stays unset");
+  assert.equal(tbB.dataset.eoTbW, undefined, "auto-sized textbox width stays untouched on stroke edit");
+  assert.equal(tbB.dataset.eoTbH, undefined, "auto-sized textbox height stays untouched on stroke edit");
+
+  // Clearing width input to empty string must NOT shrink tbA to 10mm.
+  tbB.classList.remove("eo-doc-obj-selected");
+  tbA.classList.add("eo-doc-obj-selected");
+  editor.dispatchEvent({ type: "click", target: tbA });
+  const wIn = $(pd, "pages-obj-shape-w");
+  wIn.value = "";
+  wIn.dispatchEvent({ type: "change", target: wIn });
+  assert.equal(tbA.dataset.eoTbW, String(80 * 36000), "empty width input leaves existing width intact");
+
+  // Setting .eo-doc-shape stroke width to 0 persists as 0 on re-sync (not overwritten to 1.5).
+  studioItem(pd, "insert-shape").click();
+  await flushAsyncTurns(5);
+  hp.userClick($(pd, "btn-doc-shape-ok"));
+  await flushAsyncTurns(4);
+  const shapeFig = editor.querySelector("figure.eo-doc-shape");
+  tbA.classList.remove("eo-doc-obj-selected");
+  shapeFig.classList.add("eo-doc-obj-selected");
+  editor.dispatchEvent({ type: "click", target: shapeFig });
+  swIn.value = "0";
+  swIn.dispatchEvent({ type: "change", target: swIn });
+  editor.dispatchEvent({ type: "click", target: shapeFig });
+  assert.equal(shapeFig.dataset.eoShapeStrokeW, "0");
+  assert.equal(swIn.value, "0", "0pt shape stroke width must not reset to 1.5");
+
+  // 2) Slide: docked side panes do not block native menu commands; foreground modals still do; notes master + Alt+F10 Escape order.
+  const hs = await openSlide("w-pd488-native-docked");
+  const sd = hs.document;
+  const run = (act) => hs.host.__EASYOFFICE_SLIDE_RUN_ACT__(act);
+  const menuTable = hs.host.__EASYOFFICE_NATIVE_MENU_TABLE__;
+  const paletteModal = $(sd, "cmd-palette-modal");
+
+  assert.equal(run("select-pane"), true);
+  assert.equal(menuTable.allowsNativeMenuContext("edit:undo", sd, paletteModal, "SLIDE"), true, "docked selection pane allows native edit:undo");
+  assert.equal(menuTable.allowsNativeMenuContext("insert:shape", sd, paletteModal, "SLIDE"), true, "docked selection pane allows native insert:shape");
+
+  assert.equal(run("comments-show"), true);
+  assert.equal(menuTable.allowsNativeMenuContext("edit:undo", sd, paletteModal, "SLIDE"), true, "docked comments pane allows native edit:undo");
+
+  $(sd, "slide-fmt-dialog").showModal();
+  assert.equal(menuTable.allowsNativeMenuContext("edit:undo", sd, paletteModal, "SLIDE"), false, "foreground modal dialog still gates native edit:undo");
+  // Alt+F10 does not toggle selection pane behind an open foreground modal.
+  hs.sandbox.dispatchWindowKeydown({ key: "F10", altKey: true });
+  assert.equal($(sd, "slide-select-dialog").open, false, "Alt+F10 ignored while foreground modal is open");
+  $(sd, "slide-fmt-dialog").close();
+  $(sd, "slide-comments-dialog").close();
+
+  // Notes master + Alt+F10 Escape order: 1st Escape closes selection pane, 2nd Escape closes notes master.
+  assert.equal(run("notes-master"), true);
+  hs.sandbox.dispatchWindowKeydown({ key: "F10", altKey: true });
+  assert.equal($(sd, "slide-select-dialog").open, true);
+  assert.equal($(sd, "slide-master-view-panel").hidden, false);
+  hs.sandbox.dispatchWindowKeydown({ key: "Escape" });
+  assert.equal($(sd, "slide-select-dialog").open, false, "1st Escape closes docked selection pane");
+  assert.equal($(sd, "slide-master-view-panel").hidden, false, "notes master remains open after 1st Escape");
+  hs.sandbox.dispatchWindowKeydown({ key: "Escape" });
+  assert.equal($(sd, "slide-master-view-panel").hidden, true, "2nd Escape closes notes master");
+  assert.equal($(sd, "slide-workspace").hidden, false);
+});

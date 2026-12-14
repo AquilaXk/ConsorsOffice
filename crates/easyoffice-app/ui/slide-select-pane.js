@@ -328,13 +328,13 @@
     }
 
     function handleKeydown(ev) {
+      if (hasForegroundModal()) return false;
       if (ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && ev.key === "F10") {
         ev.preventDefault?.();
         togglePane();
         return true;
       }
       if (ev.key === "Escape" && !editing && $(DIALOG)?.open) {
-        if (hasForegroundModal()) return false;
         ev.preventDefault?.();
         kit.closeDialog(DIALOG);
         return true;

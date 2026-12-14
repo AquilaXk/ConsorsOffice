@@ -212,7 +212,8 @@
       const badge = document.getElementById("active-cell-ref");
       // The name box (PD-214) shows the name of a definition that refers to exactly the selection, else the address.
       if (badge && document.activeElement !== badge) {
-        badge.textContent = host.__EASYOFFICE_SHEET_NAMES__?.nameOfRange(api.getSheetName(), getRange()) || ref;
+        const fallbackRef = host.__EASYOFFICE_OFFICE_OPTIONS__?.sheetR1C1?.() === true ? `R${sel.ar}C${sel.ac}` : ref;
+        badge.textContent = host.__EASYOFFICE_SHEET_NAMES__?.nameOfRange(api.getSheetName(), getRange()) || fallbackRef;
       }
       const formulaInput = document.getElementById("formula-input");
       if (formulaInput && document.activeElement !== formulaInput && !point.holdsBar()) {

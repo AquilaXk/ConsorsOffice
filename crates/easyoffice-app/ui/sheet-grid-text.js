@@ -153,6 +153,9 @@
     const formatted = nf && !asFormula ? host.__EASYOFFICE_SHEET_NUMFMT_DISPLAY__?.shown(nf, raw, td._ct) : null;
     let shown = ownFormula ? td.dataset.formula : dtFormula ? dtFormula : formatted ? formatted.t : textTyped ? raw : formatGeneral(raw);
     if (formatted && !textTyped && isNumericText(raw)) shown = fitToCell(td, shown);
+    if (!asFormula && !textTyped && host.__EASYOFFICE_OFFICE_OPTIONS__?.sheetShowZeros?.() === false && isNumericText(raw) && Number(normalizeFormattedNumericCell(raw)) === 0) {
+      shown = "";
+    }
     if (td.textContent !== shown) td.textContent = shown;
     if (td.dataset?.rot) host.__EASYOFFICE_SHEET_LOOK__?.syncRotSpan?.(td);
     if (shown === raw) {

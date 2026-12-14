@@ -354,7 +354,8 @@
     function createHeaderCell(c) {
       const th = document.createElement("th");
       th.dataset.col = colName(c);
-      th.textContent = colName(c);
+      const r1c1 = host.__EASYOFFICE_OFFICE_OPTIONS__?.sheetR1C1?.() === true;
+      th.textContent = r1c1 ? String(c) : colName(c);
       th.style.width = colWidth(c) + "px";
       const handle = document.createElement("span");
       handle.className = "col-resizer";

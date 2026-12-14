@@ -430,6 +430,7 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
 .slide-show[data-view="reading"] { inset: 0 0 24px 0; }
 .slide-show[data-view="reading"] .slide-show-counter { display: none; }
 .slide-show[data-screen="white"] { background: #fff; }
+.slide-show[data-screen="black"], .slide-show[data-screen="end-black"] { background: #000; }
 .slide-show[data-screen] .slide-show-viewport { visibility: hidden; }
 .slide-show-viewport {
   color: #111;

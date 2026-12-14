@@ -27,6 +27,13 @@
     // The weight of both stacks as a running sum, so a push does not weigh every step again (the reference scans its
     // stacks on each edit and skips the scan for steps that hold no snapshot).
     let live = 0;
+    let stepLimit = Number.isInteger(maxSteps) && maxSteps >= 1 ? maxSteps : 100;
+
+    function setMaxSteps(nextLimit) {
+      if (!Number.isInteger(nextLimit) || nextLimit < 1) return;
+      stepLimit = nextLimit;
+      while (undoStack.length > stepLimit) live -= weigh(undoStack.shift());
+    }
 
     const weigh = (command) => (command.bytes ??= weightOf(command));
 
@@ -68,7 +75,7 @@
       redoStack.length = 0;
       undoStack.push(command);
       live += weight;
-      if (undoStack.length > maxSteps) live -= weigh(undoStack.shift());
+      if (undoStack.length > stepLimit) live -= weigh(undoStack.shift());
       enforceBudget();
       return true;
     }
@@ -122,6 +129,7 @@
       canUndo: () => undoStack.length > 0,
       canRedo: () => redoStack.length > 0,
       sizes: () => ({ undo: undoStack.length, redo: redoStack.length, bytes: live }),
+      setMaxSteps,
     };
   }
 

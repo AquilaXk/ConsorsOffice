@@ -171,7 +171,10 @@
     if (!dialog || !report) return null;
     selected = -1;
     render();
-    if (!dialog.open) {
+    const docked = host.__EASYOFFICE_DOCKED_PANELS__;
+    if (docked?.openDocked) {
+      docked.openDocked(DIALOG, doc, close);
+    } else if (!dialog.open) {
       if (typeof dialog.show === "function") dialog.show();
       else dialog.open = true;
     }

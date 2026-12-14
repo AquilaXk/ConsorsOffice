@@ -309,6 +309,8 @@ const FILE_SLIDE: MenuSpec = menu(
         "file:print-preview",
         SLIDE_PRINT_LAYOUT,
         "file:print",
+        S,
+        "file:doc-options",
     ],
 );
 

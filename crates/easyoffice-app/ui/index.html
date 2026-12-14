@@ -111,7 +111,7 @@
               <div class="md-item" data-kinds="DOC SHEET SLIDE BASE BOARD PDF" data-studio-menu-cmd="print" role="menuitem" tabindex="-1"><span class="md-label">인쇄…</span><span class="md-shortcut">Ctrl+P</span></div>
               <div class="md-item" data-kinds="PAGES" data-studio-menu-cmd="print" role="menuitem" tabindex="-1"><span class="md-label">프린트…</span><span class="md-shortcut">Ctrl+P</span></div>
               <div class="md-sep"></div>
-              <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="doc-options" role="menuitem" tabindex="-1"><span class="md-label">옵션</span></div>
+              <div class="md-item" data-kinds="DOC SHEET SLIDE" data-studio-menu-cmd="doc-options" role="menuitem" tabindex="-1"><span class="md-label">옵션</span></div>
               <div class="md-item" data-window-close="true" role="menuitem" tabindex="-1"><span class="md-label">닫기</span><span class="md-shortcut">Ctrl+W</span></div>
             </div>
           </div>
@@ -2692,6 +2692,49 @@
               </div>
               <span id="slide-meta-status" class="formula-result">슬라이드 1 / 1 · 전환: 없음</span>
             </div>
+            <div id="slide-style-bar" class="eo-doc-style-bar slide-style-bar" role="toolbar" aria-label="슬라이드 글꼴 및 단락 서식 도구줄">
+              <div class="sb-group">
+                <select id="slide-font-select" class="sb-combo sb-font-select" aria-label="글꼴 선택">
+                  <option value="맑은 고딕" selected>맑은 고딕</option>
+                  <option value="함초롬바탕">함초롬바탕</option>
+                  <option value="함초롬돋움">함초롬돋움</option>
+                  <option value="Pretendard">Pretendard</option>
+                  <option value="나눔고딕">나눔고딕</option>
+                  <option value="바탕">바탕</option>
+                  <option value="돋움">돋움</option>
+                  <option value="궁서">궁서</option>
+                  <option value="Arial">Arial</option>
+                  <option value="Calibri">Calibri</option>
+                </select>
+                <div class="sb-size-group">
+                  <input id="slide-font-size-input" class="sb-size-input" type="text" value="18" aria-label="글꼴 크기" />
+                  <span class="sb-size-unit">pt</span>
+                  <span class="sb-stepper-col">
+                    <button id="btn-slide-size-up" type="button" class="sb-step-btn" title="글꼴 크기 크게" aria-label="글꼴 크기 크게"><span class="eo-chevron eo-chevron-up" aria-hidden="true"></span></button>
+                    <button id="btn-slide-size-down" type="button" class="sb-step-btn" title="글꼴 크기 작게" aria-label="글꼴 크기 작게"><span class="eo-chevron" aria-hidden="true"></span></button>
+                  </span>
+                </div>
+              </div>
+              <span class="eo-style-sep" aria-hidden="true"></span>
+              <div class="sb-group">
+                <button id="btn-slide-style-bold" type="button" class="eo-glyph-btn" aria-pressed="false" data-icon="bold" title="굵게 (Ctrl+B)" aria-label="굵게"></button>
+                <button id="btn-slide-style-italic" type="button" class="eo-glyph-btn" aria-pressed="false" data-icon="italic" title="기울임꼴 (Ctrl+I)" aria-label="기울임꼴"></button>
+                <button id="btn-slide-style-underline" type="button" class="eo-glyph-btn" aria-pressed="false" data-icon="underline" title="밑줄 (Ctrl+U)" aria-label="밑줄"></button>
+                <div id="slide-textcolor-host" class="sb-color-host">
+                  <button id="btn-slide-style-textcolor" class="eo-glyph-btn sb-textcolor-btn" type="button" data-icon="text-color" title="글꼴 색" aria-label="글꼴 색 적용"></button>
+                  <button class="sb-color-arrow" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="글꼴 색 선택" aria-label="글꼴 색 선택"><span class="eo-chevron" aria-hidden="true"></span></button>
+                  <input id="slide-textcolor-input" class="eo-color-input" type="color" value="#1f2937" tabindex="-1" aria-label="글꼴 색 선택" />
+                  <div id="slide-textcolor-palette" class="sb-hl-palette" hidden></div>
+                </div>
+              </div>
+              <span class="eo-style-sep" aria-hidden="true"></span>
+              <div class="sb-group">
+                <button id="btn-slide-align-left" type="button" class="eo-glyph-btn" aria-pressed="false" data-icon="align-left" title="왼쪽 맞춤" aria-label="왼쪽 맞춤"></button>
+                <button id="btn-slide-align-center" type="button" class="eo-glyph-btn" aria-pressed="false" data-icon="align-center" title="가운데 맞춤" aria-label="가운데 맞춤"></button>
+                <button id="btn-slide-align-right" type="button" class="eo-glyph-btn" aria-pressed="false" data-icon="align-right" title="오른쪽 맞춤" aria-label="오른쪽 맞춤"></button>
+                <button id="btn-slide-bullet" type="button" class="eo-glyph-btn" aria-pressed="false" data-icon="list-bullet" title="글머리 기호" aria-label="글머리 기호"></button>
+              </div>
+            </div>
             <div id="slide-sorter" class="slide-sorter" role="group" aria-label="슬라이드 정렬" hidden></div>
             <div id="slide-outline" class="slide-outline" role="group" aria-label="개요" hidden></div>
             <div id="slide-master-view-panel" class="slide-master-view" role="region" aria-label="마스터 보기" hidden>
@@ -3711,6 +3754,83 @@
         </div>
         <div class="dialog-footer">
           <button id="btn-doc-opt-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="sheet-options-dialog" class="tool-dialog" aria-labelledby="sheet-opt-title">
+      <div class="dialog-wrap">
+        <div class="dialog-title"><span id="sheet-opt-title">옵션</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-tabs" role="tablist" aria-label="옵션">
+          <button id="sheet-opt-tab-general" type="button" class="dialog-tab active" role="tab" aria-selected="true" aria-controls="sheet-opt-panel-general" data-sheet-opt-tab="general" tabindex="0">일반</button>
+          <button id="sheet-opt-tab-formulas" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-opt-panel-formulas" data-sheet-opt-tab="formulas" tabindex="-1">수식</button>
+          <button id="sheet-opt-tab-advanced" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-opt-panel-advanced" data-sheet-opt-tab="advanced" tabindex="-1">고급</button>
+          <button id="sheet-opt-tab-save" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="sheet-opt-panel-save" data-sheet-opt-tab="save" tabindex="-1">저장</button>
+        </div>
+        <div id="sheet-opt-panel-general" class="dialog-body" role="tabpanel" aria-labelledby="sheet-opt-tab-general" data-sheet-opt-panel="general">
+          <div class="dialog-stack">
+            <div class="dialog-row"><label class="dialog-label" for="sheet-opt-font-size">기본 글꼴 크기</label><input id="sheet-opt-font-size" class="dialog-input" type="number" min="1" max="409" step="1" /><span class="dialog-unit">pt</span></div>
+            <div class="dialog-row"><label class="dialog-label" for="sheet-opt-sheet-count">새 통합 문서 시트 수</label><input id="sheet-opt-sheet-count" class="dialog-input" type="number" min="1" max="16" step="1" /><span class="dialog-unit">개</span></div>
+            <div class="dialog-row"><label class="dialog-label" for="sheet-opt-user-name">사용자 이름</label><input id="sheet-opt-user-name" class="dialog-text-input" type="text" maxlength="64" autocomplete="off" /></div>
+          </div>
+        </div>
+        <div id="sheet-opt-panel-formulas" class="dialog-body" role="tabpanel" aria-labelledby="sheet-opt-tab-formulas" data-sheet-opt-panel="formulas" hidden>
+          <div class="dialog-stack">
+            <div class="dialog-row"><label class="dialog-label" for="sheet-opt-calc-mode">계산 옵션</label><select id="sheet-opt-calc-mode" class="sb-combo dialog-select"><option value="auto">자동</option><option value="autoNoTable">데이터 표 제외 자동</option><option value="manual">수동</option></select></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-r1c1" type="checkbox" /><span>R1C1 참조 스타일 사용</span></label></div>
+          </div>
+        </div>
+        <div id="sheet-opt-panel-advanced" class="dialog-body" role="tabpanel" aria-labelledby="sheet-opt-tab-advanced" data-sheet-opt-panel="advanced" hidden>
+          <div class="dialog-stack">
+            <div class="dialog-row"><label class="dialog-label" for="sheet-opt-enter-dir">Enter 키를 누른 후 이동</label><select id="sheet-opt-enter-dir" class="sb-combo dialog-select"><option value="down">아래쪽</option><option value="right">오른쪽</option><option value="up">위쪽</option><option value="left">왼쪽</option><option value="none">이동 안 함</option></select></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-gridlines" type="checkbox" /><span>눈금선 표시</span></label></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="sheet-opt-show-zeros" type="checkbox" /><span>0 값이 있는 셀에 0 표시</span></label></div>
+            <div class="dialog-row"><label class="dialog-label" for="sheet-opt-autorecover-min">자동 복구 저장 간격</label><input id="sheet-opt-autorecover-min" class="dialog-input" type="number" min="1" max="120" step="1" /><span class="dialog-unit">분</span></div>
+          </div>
+        </div>
+        <div id="sheet-opt-panel-save" class="dialog-body" role="tabpanel" aria-labelledby="sheet-opt-tab-save" data-sheet-opt-panel="save" hidden>
+          <div class="dialog-stack">
+            <div class="dialog-row"><label class="dialog-label" for="sheet-opt-save-fmt">다음 형식으로 파일 저장</label><select id="sheet-opt-save-fmt" class="sb-combo dialog-select"><option value="xlsx">통합 문서 (*.xlsx)</option><option value="ods">OpenDocument 스프레드시트 (*.ods)</option><option value="csv">CSV (쉼표로 구분) (*.csv)</option></select></div>
+          </div>
+        </div>
+        <div class="dialog-footer">
+          <button id="btn-sheet-opt-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="slide-options-dialog" class="tool-dialog" aria-labelledby="slide-opt-title">
+      <div class="dialog-wrap">
+        <div class="dialog-title"><span id="slide-opt-title">옵션</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-tabs" role="tablist" aria-label="옵션">
+          <button id="slide-opt-tab-general" type="button" class="dialog-tab active" role="tab" aria-selected="true" aria-controls="slide-opt-panel-general" data-slide-opt-tab="general" tabindex="0">일반</button>
+          <button id="slide-opt-tab-save" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="slide-opt-panel-save" data-slide-opt-tab="save" tabindex="-1">저장</button>
+          <button id="slide-opt-tab-advanced" type="button" class="dialog-tab" role="tab" aria-selected="false" aria-controls="slide-opt-panel-advanced" data-slide-opt-tab="advanced" tabindex="-1">고급</button>
+        </div>
+        <div id="slide-opt-panel-general" class="dialog-body" role="tabpanel" aria-labelledby="slide-opt-tab-general" data-slide-opt-panel="general">
+          <div class="dialog-stack">
+            <div class="dialog-row"><label class="dialog-label" for="slide-opt-user-name">사용자 이름</label><input id="slide-opt-user-name" class="dialog-text-input" type="text" maxlength="64" autocomplete="off" /></div>
+            <div class="dialog-row"><label class="dialog-label" for="slide-opt-user-initials">이니셜</label><input id="slide-opt-user-initials" class="dialog-input" type="text" maxlength="16" autocomplete="off" /></div>
+            <div class="dialog-row"><label class="dialog-label" for="slide-opt-aspect">기본 슬라이드 크기</label><select id="slide-opt-aspect" class="sb-combo dialog-select"><option value="16:9">와이드스크린 (16:9)</option><option value="4:3">표준 (4:3)</option></select></div>
+          </div>
+        </div>
+        <div id="slide-opt-panel-save" class="dialog-body" role="tabpanel" aria-labelledby="slide-opt-tab-save" data-slide-opt-panel="save" hidden>
+          <div class="dialog-stack">
+            <div class="dialog-row"><label class="dialog-label" for="slide-opt-save-fmt">다음 형식으로 파일 저장</label><select id="slide-opt-save-fmt" class="sb-combo dialog-select"><option value="pptx">프레젠테이션 (*.pptx)</option><option value="odp">OpenDocument 프레젠테이션 (*.odp)</option></select></div>
+            <div class="dialog-row"><label class="dialog-label" for="slide-opt-autorecover-min">자동 복구 저장 간격</label><input id="slide-opt-autorecover-min" class="dialog-input" type="number" min="1" max="120" step="1" /><span class="dialog-unit">분</span></div>
+          </div>
+        </div>
+        <div id="slide-opt-panel-advanced" class="dialog-body" role="tabpanel" aria-labelledby="slide-opt-tab-advanced" data-slide-opt-panel="advanced" hidden>
+          <div class="dialog-stack">
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-end-black" type="checkbox" /><span>검은 슬라이드로 끝내기</span></label></div>
+            <div class="dialog-row"><label class="dialog-label" for="slide-opt-max-undo">실행 취소 최대 횟수</label><input id="slide-opt-max-undo" class="dialog-input" type="number" min="10" max="150" step="1" /><span class="dialog-unit">회</span></div>
+            <div class="dialog-row"><label class="dialog-checkbox"><input id="slide-opt-snap" type="checkbox" /><span>눈금 및 안내선에 개체 맞춤</span></label></div>
+          </div>
+        </div>
+        <div class="dialog-footer">
+          <button id="btn-slide-opt-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
         </div>
       </div>
@@ -7066,6 +7186,7 @@
       <div class="md-item" data-tab-act="ungroup" role="menuitem" tabindex="-1"><span class="md-label">시트 그룹 해제</span></div>
     </div>
 
+    <div id="doc-context-menu" class="context-menu" role="menu" aria-label="문서 메뉴" hidden></div>
     <div id="slide-context-menu" class="slide-context-menu context-menu" role="menu" aria-label="슬라이드 메뉴" hidden>
       <div id="slide-ctx-thumb-group">
         <button type="button" role="menuitem" data-slide-action="new">새 슬라이드</button>
@@ -7263,6 +7384,7 @@
     <script src="./doc-word-layout.js"></script>
     <script src="./doc-page-look.js"></script>
     <script src="./doc-options.js"></script>
+    <script src="./office-options.js"></script>
     <script src="./doc-object-layer.js"></script>
     <script src="./doc-design-ui.js"></script>
     <script src="./doc-review-pane-ui.js"></script>
@@ -7272,6 +7394,7 @@
     <script src="./office-password.js"></script>
     <script src="./doc-compare.js"></script>
     <script src="./doc-word-image.js"></script>
+    <script src="./doc-context-menu.js"></script>
     <script src="./doc-word-blocks.js"></script>
     <script src="./doc-word-columns.js"></script>
     <script src="./doc-word-tabs.js"></script>
@@ -7453,6 +7576,7 @@
     <script src="./file-open-doc.js"></script>
     <script src="./file-open.js"></script>
     <script src="./pdf-edit.js"></script>
+    <script src="./slide-style-bar.js"></script>
     <script src="./slide-studio.js"></script>
     <script src="./hwp-host.js"></script>
     <script src="./hwp-print.js"></script>

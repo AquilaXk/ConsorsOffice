@@ -742,6 +742,18 @@
 
   host.__EASYOFFICE_ACTIVATE_MODULE__ = (mod) => ribbonHistory.activatePane(mod);
 
+  host.__EASYOFFICE_OFFICE_OPTIONS__?.registerRuntime?.({
+    getActiveModule: () => activeModule,
+    getActiveSheetName: () => activeSheetName,
+    getSheetController: () => sheetController,
+    getSheetDataStore: () => sheetDataStore,
+    getSheetRowCounts: () => sheetRowCounts,
+    getSlideDeckState: () => slideDeckState,
+    getSlideStudio: () => slideStudio,
+    getWorkspaceHistory: () => ({ setMaxSteps: (limit) => ribbonHistory.setMaxSteps?.(limit) }),
+    setStatusFeedback,
+  });
+
   async function initWorkspace() {
     icons.applyIcons(document);
     host.__EASYOFFICE_CUSTOM_SELECT__.enhanceCustomSelects(document);
@@ -759,6 +771,16 @@
     setupPanelAndThemeActions();
     setupDocTableAndSheetTabHandlers();
     docRunsUi.bind(); docLink.bind(); docPaste.bind(); docToc.bind(); docTable.bind(); docPageSetup.bind();
+    const docContextMenu = host.__EASYOFFICE_CREATE_DOC_CONTEXT_MENU__?.({
+      document, env: host, getActiveModule: () => activeModule,
+      getDocRuns: () => docRunsUi, getDocTable: () => docTable, getDocLink: () => docLink,
+      runClipboardCommand: (cmd, withUndo) => workspaceSession.runClipboardCommand(cmd, withUndo),
+      captureWorkspaceSnapshot: ribbonHistory.captureWorkspaceSnapshot,
+      commitDeferredUndoSnapshot: ribbonHistory.commitDeferredUndoSnapshot,
+      saveActiveDocTabState: () => workspacePanels.saveActiveDocTabState(),
+      setFeedback: (text) => setStatusFeedback(text),
+    });
+    docContextMenu?.bind?.();
     docPages.attach(document.getElementById("doc-editor")); docPageFrame.attach(document.getElementById("doc-editor"), docPages);
     setupSheetAndConverterHandlers();
     setupSlideAndPdfHandlers();
@@ -784,6 +806,7 @@
     // The start window has no document of its own: nothing to restore there.
     const restoredRecord = windowBridge.isStart ? null : await workspaceSession.restoreFromStorage().catch(() => null);
     workspaceSession.establishBaseline(restoredRecord);
+    if (!windowBridge.isStart) host.__EASYOFFICE_OFFICE_OPTIONS__?.initBootDefaults?.(restoredRecord);
     workspaceSession.installActivityTracking();
     fileOpen.bindUi();
     hwpSession.bindUi();

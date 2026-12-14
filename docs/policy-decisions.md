@@ -8582,3 +8582,24 @@
 - **Trade-offs** (a) `#pages-format-sidebar`는 기존 8개 탭 패널 ID와 테스트 호환성을 유지하면서 단일 `role="tablist"` 안 버튼 `hidden` 전환으로 1줄 맥락 탭을 구현했다. (b) DOC/HWP/Pages 아래 첨자(`Ctrl+=`)는 에디터 내 서식 동작과 기존 계약 시험을 보존하기 위해 확대 메뉴 표기만 `Ctrl++`(`⌘+`)로 분리하고 macOS 네이티브 메뉴 가속기만 3개 문서 창에서 생략했다. (c) `scripts/test-webui-*.mjs` 및 `crates/easyoffice-desktop/src/native_menu/tests*.rs`의 구 문구/단위 기대값을 Batch 5 확정 계약에 맞게 갱신했다.
 - **Verified by** `scripts/test-webui-p1-pd492.mjs`, `scripts/webkit-dom/p1-pd492.mjs`, `node scripts/check-repo-hygiene.mjs`, `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test -p easyoffice-desktop`, `cargo test -p easyoffice-app --lib`, `cargo run -p easyoffice-app -- --self-test`, `node --test scripts/test-*.mjs`, `scripts/webkit-dom/run.mjs`, Semgrep.
 - **Revisit when** Batch 6에서 `third_party/rhwp` 로컬 패치·WASM 번들 재빌드 및 남아 있는 `≠?` 행의 실화면 대조를 진행할 때.
+
+## PD-493: Batch 6 — P1 후반부 5건 일괄 마감 (DOC/Pages 우클릭 메뉴·비모달 도킹 패널 6종 통일·SLIDE 서식 도구줄·SHEET/SLIDE `파일 ▸ 옵션`·한글 `진하게`/`오려 두기` 문구) (2026-12-14)
+
+- **Context** Batch 5(`PD-492`) 이후 기준 서비스 심층 검토에서 남은 P1 후반부 5건을 일괄 마감해 데스크톱 오피스 수준의 우클릭 작업성, 우측 비모달 도킹 일관성, 슬라이드 1클릭 서식 접근성, 시트·슬라이드 `파일 ▸ 옵션` 실배선, 한글 공식 용어 정합성을 완성한다.
+- **3단계 OSS 구현 판단**
+  1. 허용 라이선스 외부 패키지: 브라우저/데스크톱 네이티브 메뉴 위젯과 도킹 레이아웃은 각각 Tauri `wry`/HTML `<dialog>` + CSS Grid 크롬 위에서 동작해 추가 JS/Rust 외부 패키지 불필요.
+  2. 기존 의존성/코드 재사용: `sheet-context-menu.js`·`slide-context-menu.js`(메뉴 위치 클램프·하위 메뉴 패턴), `sheet-dialog-kit.js`(공통 도킹 헬퍼 `openDocked`·`bindDockedEscape`·`hasForegroundModal`), `shell-chrome.js`(`NON_MODAL_DOCKED_DIALOGS`), `color-picker.js`(`setupColorPicker`), `custom-select.js`, `doc-options.js`(옵션 검증·저장 구조) 및 `config/rhwp-studio-ko-overrides.json` 오버라이드 메커니즘을 확장·연결.
+  3. 신규 분리 모듈: 1,000줄 상한 초과를 막고 책임을 분리하기 위해 `doc-context-menu.js`, `slide-style-bar.js`, `office-options.js` 3개 모듈을 신규 작성해 `index.html`, `webui_assets.rs`, `self_test_assets.rs`, `scripts/webui-dom-harness.mjs` 4곳에 등록.
+- **Decision & Implementation**
+  1. **DOC/Pages 우클릭 컨텍스트 메뉴(`doc-context-menu.js`, `menu-bar.css`)**: `#doc-editor` `contextmenu` 시 브라우저 기본 메뉴를 차단하고 본문/공통·표 셀(`td`/`th`, DOC vs Pages 용어 분기)·그림(`img.doc-inline-image`, Pages `마스크 편집`·`원본 크기` 분기)·링크(`a[href]`) 맥락 메뉴를 뷰포트 클램프와 화살표/`Enter`/`Escape` 키보드 탐색·1단계 실행 취소로 연결한다. 읽기 모드(`dataset.docReading`)에서는 복사만 허용하고 보호 문서(`dataset.eoProtection`)에서는 편집 항목을 비활성화하며 HWP 임베드 모드(`data-hwp-embed="true"`)에는 개입하지 않는다.
+  2. **비모달 도킹 패널 6종 통일(`sheet-dialog-kit.js`, `shell-chrome.js`, `shell.css`, `ribbon-history.js` 및 각 패널)**: `doc-select-dialog`, `sheet-select-dialog`, `doc-styles-dialog`, `outline-dialog`, `slide-anim-dialog`, `a11y-check-dialog`를 기존 3종(`slide-select-dialog`, `slide-comments-dialog`, `sheet-watch-dialog`)과 동일한 우측 도킹 `dialog.show()` 계약으로 통일했다. 같은 쪽 도킹 패널은 상호 배타로 열리고 `Ctrl+Z`·편집·네이티브 메뉴를 막지 않으며 전경 모달 `<dialog>`가 열린 동안 `Escape`를 가로채지 않고 모듈 전환 시 자동으로 닫힌다. `#doc-styles-dialog` 상시 도킹 전환으로 `docs/parity/doc.md:68` `스타일 창`을 `일부 → 같음`으로 올렸다.
+  3. **SLIDE 서식 도구줄(`slide-style-bar.js`, `toolbar.css`, `styles.css`, `icons.js`)**: `#slide-toolbar` 아래 `tokens.css` 디자인 토큰 기반 `#slide-style-bar`를 추가해 글꼴(`custom-select`)·크기 입력/스테퍼·굵게/기울임꼴/밑줄·글꼴 색(`color-picker.js` 팝오버, 보이는 `<input type="color">` 금지)·맞춤 3종·글머리 기호를 선택된 슬라이드 개체와 양방향 동기화하고 1단계 실행 취소로 적용한다.
+  4. **SHEET/SLIDE `파일 ▸ 옵션`(`office-options.js`, `doc-word-commands.js`, `workspace-session.js`, `native_menu/layout/{bars,slide}.rs`)**: `localStorage` 영속화 및 Fail-Closed 범위 검증(`defaultFontSizePt 1..=409`→11, `newSheetCount 1..=16`→1, `autoRecoverMinutes 1..=120`→10, `maxUndoSteps 10..=150`→100)을 적용하고 시트 Enter 이동 방향·0 값 숨김·R1C1 헤더/이름 상자·계산 옵션·눈금선·기본 저장 형식(`.xlsx`/`.ods`/`.csv`)과 슬라이드 비율(`16:9`/`4:3`)·저장 형식(`.pptx`/`.odp`)·끝 슬라이드 검은 화면(`data-screen="end-black"`)·실행 취소 최대 단계·스냅을 실시간 연결했다. macOS 네이티브 `FILE_SHEET`/`FILE_SLIDE` 메뉴에도 `file:doc-options`를 추가하고 `docs/parity/{sheet,slide}.md:18`을 `옵션…`으로 갱신했다.
+  5. **한글 공식 문구 오버라이드(`config/rhwp-studio-ko-overrides.json`, `apps/hwp-studio/index.html`)**: `third_party/rhwp` 서브모듈을 직접 패치하지 않고 오버라이드 JSON 6키(`진하게`·`오려 두기`)와 `apps/hwp-studio/index.html` 2건을 수정해 로컬 번들을 재빌드했다.
+- **Trade-offs**
+  - 기존 모달 전제 테스트(`scripts/test-webui-parity-pd479.mjs` `outline-dialog` 클릭 시 자동 닫힘 기대 등)를 비모달 상시 도킹 계약에 맞춰 갱신했다.
+  - `docs/parity/{doc,sheet,slide}.md`와 `docs/office-parity.md` 동기화 결과 합계 같음 492 → 493(84.1%), 일부 75 → 74, 구성 차이 105 → 103이 됐다.
+- **Verified by**
+  - `node scripts/check-repo-hygiene.mjs`, `node scripts/verify-rhwp-core.mjs`, `node scripts/verify-rhwp-upstream.mjs`, Rust 1.93.1 (`cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test -p easyoffice-desktop`, `cargo test -p easyoffice-app --lib`, `--self-test`), Node 22 전 스위트(`test-webui-p1-pd493.mjs` 등), 실 WebKit(`EO_ONLY=pd493` 및 `dialog-layout`), Semgrep 0건.
+- **Revisit when**
+  - `doc.md:68` 메뉴 이름·자리(`서식 ▸ 스타일…` vs 리본 스타일 갤러리)나 옵션 대화상자의 나머지 세부 탭을 추가로 확장할 때.

@@ -678,9 +678,18 @@
       }
       ev.preventDefault();
       if (editing) commitIfEditing();
-      const dr = ev.key === "Enter" ? (ev.shiftKey ? -1 : 1) : 0;
-      const dc = ev.key === "Enter" ? 0 : ev.shiftKey ? -1 : 1;
-      walk(dr, dc);
+      if (ev.key === "Enter") {
+        const dir = host.__EASYOFFICE_OFFICE_OPTIONS__?.sheetEnterDirection?.() || "down";
+        if (dir === "none") {
+          focusAnchor();
+          return;
+        }
+        const sign = ev.shiftKey ? -1 : 1;
+        const step = dir === "right" ? [0, sign] : dir === "left" ? [0, -sign] : dir === "up" ? [-sign, 0] : [sign, 0];
+        walk(step[0], step[1]);
+        return;
+      }
+      walk(0, ev.shiftKey ? -1 : 1);
     }
 
     // The columns one screen to the side holds (Alt+PageDown).

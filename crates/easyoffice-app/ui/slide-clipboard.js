@@ -158,7 +158,10 @@
     function canHandleKey(ev) {
       if (getActiveModule?.() !== "SLIDE") return false;
       if (ev.isComposing || ev.altKey || !(ev.ctrlKey || ev.metaKey)) return false;
-      if (document.querySelector("dialog[open]:not(#slide-select-dialog):not(#slide-comments-dialog)") || document.querySelector("#slide-show-overlay:not([hidden])")) return false;
+      const hasModal = host.__EASYOFFICE_DOCKED_PANELS__
+        ? host.__EASYOFFICE_DOCKED_PANELS__.hasForegroundModal(document)
+        : Boolean(document.querySelector("dialog[open]:not(#slide-select-dialog):not(#slide-comments-dialog):not(#slide-anim-dialog):not(#outline-dialog):not(#a11y-check-dialog)"));
+      if (hasModal || document.querySelector("#slide-show-overlay:not([hidden])")) return false;
       const target = ev.target || document.activeElement;
       if (isEditableField(target)) return false;
       const stageBox = document.getElementById("slide-stage-box");

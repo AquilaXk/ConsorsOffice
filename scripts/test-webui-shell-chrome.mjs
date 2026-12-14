@@ -333,7 +333,13 @@ test("the web view's right-click menu is blocked on the menu bar, toolbars and s
   }
   assert.equal(contextmenu(document.querySelector("#menu-bar .menu-title")), true, "a child of the menu bar blocks it too");
   assert.equal(contextmenu(document.getElementById("cmd-search-input")), false, "text fields keep their own menu");
-  assert.equal(contextmenu(document.getElementById("doc-editor")), false, "the editing area keeps its own menu");
+  assert.equal(contextmenu(document.getElementById("doc-editor")), true, "DOC editor opens #doc-context-menu instead of browser menu");
+  assert.equal(document.getElementById("doc-context-menu").hidden, false);
+  document.getElementById("doc-context-menu").hidden = true;
+  document.getElementById("app").dataset.hwpEmbed = "true";
+  document.defaultView.__EASYOFFICE_ACTIVATE_MODULE__?.("HWP");
+  assert.equal(contextmenu(document.getElementById("doc-editor")), false, "HWP embed leaves #doc-editor untouched");
+  delete document.getElementById("app").dataset.hwpEmbed;
   assert.equal(contextmenu(document.querySelector(".canvas-stage")), false);
 });
 

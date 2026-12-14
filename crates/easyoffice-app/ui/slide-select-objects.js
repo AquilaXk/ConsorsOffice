@@ -117,7 +117,10 @@
     const isTextTarget = (t) => Boolean(t?.isContentEditable) || ["INPUT", "TEXTAREA", "SELECT"].includes(t?.tagName);
 
     function handleKeydown(e) {
-      if (getActiveModule() !== "SLIDE" || document.querySelector("dialog[open]:not(#slide-select-dialog):not(#slide-comments-dialog)")) return false;
+      const hasModal = host.__EASYOFFICE_DOCKED_PANELS__
+        ? host.__EASYOFFICE_DOCKED_PANELS__.hasForegroundModal(document)
+        : Boolean(document.querySelector("dialog[open]:not(#slide-select-dialog):not(#slide-comments-dialog):not(#slide-anim-dialog):not(#outline-dialog):not(#a11y-check-dialog)"));
+      if (getActiveModule() !== "SLIDE" || hasModal) return false;
       if (e.key === "Escape" && modeOn()) {
         e.preventDefault();
         setMode(false);

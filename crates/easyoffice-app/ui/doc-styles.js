@@ -284,12 +284,14 @@
 
     byId("btn-doc-styles-apply")?.addEventListener("click", () => {
       const name = selected();
-      if (apply(env, name, targets)) {
-        kit.closeDialog("doc-styles-dialog");
+      const liveTargets = paragraphs();
+      const activeTargets = liveTargets.length > 0 ? liveTargets : targets;
+      if (apply(env, name, activeTargets)) {
+        targets = activeTargets;
         host.__EASYOFFICE_PAGES_TOC_SIDEBAR__?.syncPagesStyleAndMore?.(document);
         feedback(env, "스타일 적용 완료: " + name);
       } else {
-        kit.note("doc-styles-status", targets.length === 0 ? "스타일을 적용할 문단 안에 커서를 놓으세요" : "적용할 수 없는 스타일입니다");
+        kit.note("doc-styles-status", activeTargets.length === 0 ? "스타일을 적용할 문단 안에 커서를 놓으세요" : "적용할 수 없는 스타일입니다");
       }
     });
     byId("btn-doc-styles-new")?.addEventListener("click", () => {
@@ -351,7 +353,7 @@
       targets = paragraphs();
       showList(targets[0]?.dataset?.eoStyle ?? e.runs.styleNameOf?.(targets[0]) ?? "표준");
       kit.note("doc-styles-status", "");
-      kit.openDialog("doc-styles-dialog");
+      kit.openDockedDialog("doc-styles-dialog");
     });
   }
 

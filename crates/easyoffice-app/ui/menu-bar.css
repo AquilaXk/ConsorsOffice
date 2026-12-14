@@ -270,3 +270,11 @@
 .context-menu[hidden] {
   display: none;
 }
+
+.context-menu.eo-ctx-has-sub {
+  overflow: visible;
+}
+
+.context-menu .md-sub.open > .md-sub-panel {
+  display: block;
+}

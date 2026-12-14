@@ -924,6 +924,13 @@
         viewLive.restore(name);
         structure.refreshSheetChrome();
       },
+      refreshDisplayOptions: () => {
+        grid.renderWindow(true);
+        grid.refreshCells();
+        grid.layoutChanged?.();
+        structure.refreshSheetChrome();
+        updateSheetSelectionAndAggregates(input.activeCellRef?.() || getActiveSheetCellRef?.() || "A1");
+      },
       captureSymbolTarget: () => input.captureSymbolTarget(),
       setSymbolDialogHold: (on) => input.setUiHold(on),
       restoreSymbolHoldFocus: (target) => input.restoreSymbolFocus(target),

@@ -172,6 +172,10 @@
       const sheetController = getSheetController();
       const workspacePanels = getWorkspacePanels();
       const curMod = getActiveModule();
+      if (curMod !== mod) {
+        host.__EASYOFFICE_DOCKED_PANELS__?.closeAllDocked?.(null, document);
+        host.__EASYOFFICE_CLOSE_MENUS__?.(document);
+      }
       if (curMod === "DOC" && mod !== "DOC") host.__EASYOFFICE_DOC_READING_MODE__?.close?.(true);
       if (curMod === "SHEET" && mod !== "SHEET") host.__EASYOFFICE_SHEET_WATCH_INSTANCE__?.onLeaveModule?.();
       if (!skipTabBufferSync && curMod === "SHEET" && mod !== "SHEET") {
@@ -233,6 +237,8 @@
       getSheetController()?.syncChartLayer?.();
       host.__EASYOFFICE_SHEET_PIVOT__?.syncBar?.();
       host.__EASYOFFICE_DOC_NOTES_API__?.syncAll?.();
+      const stepCap = mod === "SLIDE" ? (host.__EASYOFFICE_OFFICE_OPTIONS__?.slideMaxUndoSteps?.() ?? 100) : 100;
+      workspaceHistory?.setMaxSteps?.(stepCap);
       void getHwpHost?.()?.onModuleActivated(mod);
     }
 
@@ -758,6 +764,7 @@
       activatePane,
       executeTrackedRibbonCommand,
       bindPdfHighlightDialog,
+      setMaxSteps: (limit) => workspaceHistory?.setMaxSteps?.(limit),
     };
   }
 

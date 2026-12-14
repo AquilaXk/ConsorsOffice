@@ -3,6 +3,96 @@
 
   // Small helpers the sheet rule dialogs share (PD-171): field access by id, change events a
   // custom-select follows, opening and closing a `<dialog>`, and the selection as an `sqref`.
+  const DOCKED_DIALOG_IDS = Object.freeze([
+    "doc-select-dialog",
+    "sheet-select-dialog",
+    "doc-styles-dialog",
+    "outline-dialog",
+    "slide-anim-dialog",
+    "a11y-check-dialog",
+    "slide-select-dialog",
+    "slide-comments-dialog",
+    "sheet-watch-dialog",
+  ]);
+  const DOCKED_DIALOG_SET = new Set(DOCKED_DIALOG_IDS);
+  const DOCKED_ESC_BOUND = new WeakSet();
+
+  function hasForegroundModal(doc = host.document) {
+    return Array.from(doc?.querySelectorAll?.("dialog") || []).some(
+      (dlg) => dlg.open && !DOCKED_DIALOG_SET.has(dlg.id) && !dlg.classList?.contains?.("find-dialog"),
+    );
+  }
+
+  function closeDockedNode(dlg) {
+    if (!dlg?.open) return;
+    if (typeof dlg.close === "function") dlg.close();
+    else {
+      dlg.open = false;
+      dlg.removeAttribute?.("open");
+    }
+  }
+
+  function closeAllDocked(exceptId = null, doc = host.document) {
+    for (const id of DOCKED_DIALOG_IDS) {
+      if (id === exceptId) continue;
+      closeDockedNode(doc?.getElementById?.(id));
+    }
+  }
+
+  const DOCKED_MODULE_GUARD = Object.freeze({
+    "doc-select-dialog": "DOC",
+    "doc-styles-dialog": "DOC",
+    "sheet-select-dialog": "SHEET",
+    "sheet-watch-dialog": "SHEET",
+    "slide-select-dialog": "SLIDE",
+    "slide-comments-dialog": "SLIDE",
+    "slide-anim-dialog": "SLIDE",
+  });
+
+  function bindDockedEscape(id, doc = host.document, onClose = null) {
+    const dlg = doc?.getElementById?.(id);
+    if (!dlg || DOCKED_ESC_BOUND.has(dlg)) return;
+    DOCKED_ESC_BOUND.add(dlg);
+    const onEsc = (ev) => {
+      if (ev.key !== "Escape" || ev.defaultPrevented || ev.isComposing) return;
+      if (!dlg.open || hasForegroundModal(doc)) return;
+      const ownerMod = DOCKED_MODULE_GUARD[id];
+      const activeMod = doc.getElementById?.("app")?.dataset?.module;
+      if (ownerMod && activeMod && activeMod !== ownerMod) return;
+      if (dlg.querySelector?.(".custom-select.open, .sb-hl-palette:not([hidden])")) return;
+      if (doc.activeElement && dlg.contains?.(doc.activeElement) && doc.activeElement.tagName === "INPUT") return;
+      ev.preventDefault?.();
+      if (typeof onClose === "function") onClose(dlg);
+      else closeDockedNode(dlg);
+    };
+    doc.addEventListener("keydown", onEsc);
+    if (host && host !== doc && typeof host.addEventListener === "function") {
+      host.addEventListener("keydown", onEsc);
+    }
+  }
+
+  function openDocked(id, doc = host.document, onClose = null) {
+    host.__EASYOFFICE_CLOSE_MENUS__?.(doc);
+    closeAllDocked(id, doc);
+    const dlg = doc?.getElementById?.(id);
+    if (!dlg) return null;
+    if (typeof dlg.show === "function") {
+      if (!dlg.open) dlg.show();
+    } else {
+      dlg.setAttribute("open", "");
+    }
+    bindDockedEscape(id, doc, onClose);
+    return dlg;
+  }
+
+  host.__EASYOFFICE_DOCKED_PANELS__ = Object.freeze({
+    IDS: DOCKED_DIALOG_IDS,
+    has: (id) => DOCKED_DIALOG_SET.has(id),
+    hasForegroundModal,
+    closeAllDocked,
+    openDocked,
+    bindDockedEscape,
+  });
 
   function createDialogKit(document) {
     const $ = (id) => document.getElementById(id);
@@ -123,7 +213,16 @@
       if (el) el.textContent = text;
     }
 
-    return { $, val, checked, setVal, setChecked, bindColors, fireChange, setSelect, openDialog, closeDialog, modal, optionsOf, fillOptions, note };
+    const openDockedDialog = (id, onClose = null) => openDocked(id, document, onClose);
+    const bindDockedDialogEscape = (id, onClose = null) => bindDockedEscape(id, document, onClose);
+    const closeAllDockedDialogs = (exceptId = null) => closeAllDocked(exceptId, document);
+    const isForegroundModalOpen = () => hasForegroundModal(document);
+
+    return {
+      $, val, checked, setVal, setChecked, bindColors, fireChange, setSelect,
+      openDialog, closeDialog, openDockedDialog, closeAllDockedDialogs, bindDockedDialogEscape, isForegroundModalOpen,
+      modal, optionsOf, fillOptions, note,
+    };
   }
 
   host.__EASYOFFICE_CREATE_SHEET_DIALOG_KIT__ = createDialogKit;

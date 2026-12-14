@@ -426,21 +426,17 @@
       document.addEventListener("pointerup", onUp);
     }
 
-    function deleteSelectedImage(ev) {
-      if ((ev.key !== "Delete" && ev.key !== "Backspace") || (getActiveModule && getActiveModule() !== "DOC")) return;
+    function deleteImage(target = selectedImg) {
       const root = editor();
-      if (!selectedImg || !root?.contains(selectedImg) || document.querySelector("dialog[open]")) return;
-      ev.preventDefault?.();
-      ev.stopPropagation?.();
+      if (!target || !root?.contains(target)) return false;
       if (isDocRestricted()) {
         setFeedback?.("편집 제한이 적용된 문서입니다");
-        return;
+        return false;
       }
-      if (selectedImg.dataset?.eoObjLocked === "1") {
+      if (target.dataset?.eoObjLocked === "1") {
         setFeedback?.("잠긴 개체는 삭제할 수 없습니다");
-        return;
+        return false;
       }
-      const target = selectedImg;
       withUndo(() => {
         const parent = target.parentElement;
         target.remove();
@@ -454,6 +450,19 @@
       });
       clearSelection();
       setFeedback?.(msgDeleteDone(document, imageMod(document, getActiveModule)));
+      return true;
+    }
+
+    function deleteSelectedImage(ev) {
+      if ((ev.key !== "Delete" && ev.key !== "Backspace") || (getActiveModule && getActiveModule() !== "DOC")) return;
+      const root = editor();
+      const hasModal = host.__EASYOFFICE_DOCKED_PANELS__
+        ? host.__EASYOFFICE_DOCKED_PANELS__.hasForegroundModal(document)
+        : Boolean(document.querySelector("dialog[open]"));
+      if (!selectedImg || !root?.contains(selectedImg) || hasModal || ev.target?.closest?.("dialog, input, textarea, select")) return;
+      ev.preventDefault?.();
+      ev.stopPropagation?.();
+      deleteImage(selectedImg);
     }
 
     function bind() {
@@ -479,7 +488,7 @@
       });
       root?.addEventListener("eo-doc-mutated", syncResizerBox);
       document.addEventListener("mousedown", (ev) => {
-        if (selectedImg && !ev.target?.closest?.("img.doc-inline-image, #doc-image-resizer, #doc-image-size-dialog, .studio-menubar")) clearSelection();
+        if (selectedImg && !ev.target?.closest?.("img.doc-inline-image, #doc-image-resizer, #doc-image-size-dialog, .studio-menubar, #doc-context-menu")) clearSelection();
       });
       document.addEventListener("keydown", deleteSelectedImage);
       env?.addEventListener?.("resize", syncResizerBox);
@@ -518,7 +527,7 @@
     const handles = (cmd) => cmd === CMD_INSERT_IMAGE;
     const run = (cmd) => (cmd === CMD_INSERT_IMAGE ? ($("doc-image-input")?.click(), { changed: false, openedPicker: true }) : { changed: false });
 
-    const api = { selected: () => selectedImg, withUndo, bind, handles, run, insertImageBytes, createImageElement, validateImageBytes, selectImage, clearSelection, syncResizer: syncResizerBox, parseImageHeader, restoreOriginalSize, openSizeDialog };
+    const api = { selected: () => selectedImg, withUndo, bind, handles, run, insertImageBytes, createImageElement, validateImageBytes, selectImage, clearSelection, syncResizer: syncResizerBox, parseImageHeader, restoreOriginalSize, openSizeDialog, deleteImage };
     host.__EASYOFFICE_DOC_IMAGE_API__ = api;
     return api;
   }

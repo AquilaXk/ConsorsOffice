@@ -307,6 +307,10 @@ const SHEET_DIALOGS = [
   ["피벗 차트 필드 필터", "sheet-pchart-filter-dialog", [openPivotChartFilter]],
   ["예측 시트", "sheet-forecast-dialog", [typeColumn, click('[data-sheet-act="forecast-sheet"]')]],
   ["데이터 분석", "sheet-analysis-dialog", [typeColumn, click('[data-sheet-act="data-analysis"]')]],
+  ["시트 옵션 일반", "sheet-options-dialog", [click('#menu-bar .md-item[data-kinds~="SHEET"][data-studio-menu-cmd="doc-options"]')]],
+  ["시트 옵션 수식", "sheet-options-dialog", [click('#menu-bar .md-item[data-kinds~="SHEET"][data-studio-menu-cmd="doc-options"]'), click('[data-sheet-opt-tab="formulas"]')]],
+  ["시트 옵션 고급", "sheet-options-dialog", [click('#menu-bar .md-item[data-kinds~="SHEET"][data-studio-menu-cmd="doc-options"]'), click('[data-sheet-opt-tab="advanced"]')]],
+  ["시트 옵션 저장", "sheet-options-dialog", [click('#menu-bar .md-item[data-kinds~="SHEET"][data-studio-menu-cmd="doc-options"]'), click('[data-sheet-opt-tab="save"]')]],
 ];
 
 /** Some text with a selection in the document, so the font dialog opens on a run. */
@@ -519,6 +523,9 @@ const SLIDE_DIALOGS = [
     window.__EASYOFFICE_SLIDE_RUN_ACT__("media-opts");
   }, PNG_1X1)]],
   ["문서 속성", "doc-properties-dialog", [click('[data-studio-menu-cmd="doc-properties"]')]],
+  ["슬라이드 옵션 일반", "slide-options-dialog", [click('#menu-bar .md-item[data-kinds~="SLIDE"][data-studio-menu-cmd="doc-options"]')]],
+  ["슬라이드 옵션 저장", "slide-options-dialog", [click('#menu-bar .md-item[data-kinds~="SLIDE"][data-studio-menu-cmd="doc-options"]'), click('[data-slide-opt-tab="save"]')]],
+  ["슬라이드 옵션 고급", "slide-options-dialog", [click('#menu-bar .md-item[data-kinds~="SLIDE"][data-studio-menu-cmd="doc-options"]'), click('[data-slide-opt-tab="advanced"]')]],
 ];
 
 const PDF_DIALOGS = [

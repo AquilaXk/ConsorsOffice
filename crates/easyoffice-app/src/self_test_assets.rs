@@ -293,6 +293,14 @@ pub(super) const WEBUI_ASSET_MARKERS: &[(&str, &str)] = &[
         "__EASYOFFICE_CREATE_PDF_EDIT__",
     ),
     (
+        include_str!("../ui/office-options.js"),
+        "__EASYOFFICE_OFFICE_OPTIONS__",
+    ),
+    (
+        include_str!("../ui/slide-style-bar.js"),
+        "__EASYOFFICE_CREATE_SLIDE_STYLE_BAR__",
+    ),
+    (
         include_str!("../ui/slide-studio.js"),
         "__EASYOFFICE_CREATE_SLIDE_STUDIO__",
     ),
@@ -356,4 +364,9 @@ pub(super) const WEBUI_ASSET_MARKERS: &[(&str, &str)] = &[
         "__EASYOFFICE_NATIVE_MENU_SLIDE__",
     ),
     (include_str!("../ui/index.html"), "./native-menu-slide.js"),
+    (
+        include_str!("../ui/doc-context-menu.js"),
+        "__EASYOFFICE_CREATE_DOC_CONTEXT_MENU__",
+    ),
+    (include_str!("../ui/index.html"), "./doc-context-menu.js"),
 ];

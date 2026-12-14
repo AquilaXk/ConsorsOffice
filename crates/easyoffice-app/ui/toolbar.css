@@ -391,6 +391,7 @@
 .icon-fill-color { background-position: calc(-40px * 7) calc(-40px * 20); }
 
 #doc-style-bar,
+#slide-style-bar,
 #sheet-formula-bar,
 #slide-toolbar,
 #pdf-toolbar,
@@ -712,7 +713,9 @@ input.sb-ls-select {
 }
 
 #doc-style-bar #doc-font-select,
-#doc-style-bar .custom-select[data-select-id="doc-font-select"] {
+#doc-style-bar .custom-select[data-select-id="doc-font-select"],
+#slide-style-bar #slide-font-select,
+#slide-style-bar .custom-select[data-select-id="slide-font-select"] {
   width: 180px;
 }
 
@@ -744,6 +747,19 @@ input.sb-ls-select {
 }
 
 #doc-style-bar .eo-style-sep {
+  display: inline-block;
+  width: 1px;
+  height: 20px;
+  background: var(--ui-border);
+  margin: 0 4px;
+  font-size: 0;
+  line-height: 0;
+  overflow: hidden;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+#slide-style-bar .eo-style-sep {
   display: inline-block;
   width: 1px;
   height: 20px;

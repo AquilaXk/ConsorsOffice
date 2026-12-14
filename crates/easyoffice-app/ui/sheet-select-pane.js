@@ -250,7 +250,9 @@
       const snap = buildSnapshot(sheet);
       paneNote(snap.elements.length === 0 ? "이 시트에는 개체가 없습니다." : "");
       render();
-      kit.openDialog(DIALOG);
+      kit.openDockedDialog(DIALOG, () => {
+        if (!editing) kit.closeDialog(DIALOG);
+      });
     }
 
     return {

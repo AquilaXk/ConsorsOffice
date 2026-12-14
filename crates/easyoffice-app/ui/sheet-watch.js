@@ -150,9 +150,7 @@
     }
 
     function hasForegroundModal() {
-      return Array.from(document.querySelectorAll("dialog") || []).some(
-        (d) => d.open && d.id !== "sheet-watch-dialog" && d.id !== "slide-select-dialog" && d.id !== "slide-comments-dialog",
-      );
+      return kit.isForegroundModalOpen();
     }
 
     function hydrate(rawList, sheetNames) {
@@ -329,6 +327,7 @@
       if (!dialog) return false;
       bound ||= bind();
       host.__EASYOFFICE_CLOSE_MENUS__?.(document);
+      kit.closeAllDockedDialogs("sheet-watch-dialog");
       render(true);
       if (!dialog.open) dialog.show();
       if (timer === null) timer = host.setTimeout(tick, REFRESH_MS);

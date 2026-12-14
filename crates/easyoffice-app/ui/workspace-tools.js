@@ -321,8 +321,16 @@
 
     function defaultSaveSpecForModule(mod, saveAs) {
       const isPages = mod === "DOC" && document.getElementById("doc-editor")?.dataset?.eoDocFlavor === "pages";
-      const prefExt = mod === "DOC" && !isPages ? host.__EASYOFFICE_DOC_OPTIONS__?.defaultSaveFormat?.() : null;
-      const fallbackExt = (prefExt && BIDIRECTIONAL_SAVE_EXTS.DOC?.has(prefExt) ? prefExt : null) || SAVE_EXT_BY_MODULE[mod] || "docx";
+      const officeOpts = host.__EASYOFFICE_OFFICE_OPTIONS__;
+      const prefExt =
+        mod === "DOC" && !isPages
+          ? host.__EASYOFFICE_DOC_OPTIONS__?.defaultSaveFormat?.()
+          : mod === "SHEET"
+            ? officeOpts?.sheetDefaultSaveFormat?.()
+            : mod === "SLIDE"
+              ? officeOpts?.slideDefaultSaveFormat?.()
+              : null;
+      const fallbackExt = (prefExt && BIDIRECTIONAL_SAVE_EXTS[mod]?.has(prefExt) ? prefExt : null) || SAVE_EXT_BY_MODULE[mod] || "docx";
       if (saveAs || mod === "PDF") return { ext: fallbackExt, inPlace: false };
       const openedExt = openedExtensionOf(mod);
       // No file name: the document came from no file (or its open failed). Save asks where to write;

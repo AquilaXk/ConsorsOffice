@@ -159,7 +159,11 @@
     }
 
     function openToolDialog(dialogId) {
-      if (dialogId === "outline-dialog") panelHooks.renderModuleOutline?.(getActiveModule());
+      if (dialogId === "outline-dialog") {
+        panelHooks.renderModuleOutline?.(getActiveModule());
+        host.__EASYOFFICE_DOCKED_PANELS__?.openDocked?.("outline-dialog", document);
+        return;
+      }
       const dialog = document.getElementById(dialogId);
       if (typeof dialog?.showModal === "function" && !dialog.open) dialog.showModal();
     }

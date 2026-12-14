@@ -98,7 +98,8 @@
       const delBtn = $("btn-sheet-note-delete");
       if (delBtn) delBtn.hidden = !existing;
 
-      kit.setVal("sheet-note-author", existing ? existing.author || DEFAULT_AUTHOR : DEFAULT_AUTHOR);
+      const defAuthor = host.__EASYOFFICE_OFFICE_OPTIONS__?.sheetUserName?.() || DEFAULT_AUTHOR;
+      kit.setVal("sheet-note-author", existing ? existing.author || defAuthor : defAuthor);
       kit.setVal("sheet-note-text", existing ? existing.text : "");
       kit.setChecked("sheet-note-visible", existing ? existing.visible === true : showAllWhenEmpty);
       setDialogStatus("");
@@ -115,7 +116,8 @@
         return;
       }
       const ref = editingRef || activeCellRef();
-      const author = layoutApi.trimUtf8(kit.val("sheet-note-author").trim() || DEFAULT_AUTHOR, layoutApi.MAX_NOTE_AUTHOR_BYTES);
+      const defAuthor = host.__EASYOFFICE_OFFICE_OPTIONS__?.sheetUserName?.() || DEFAULT_AUTHOR;
+      const author = layoutApi.trimUtf8(kit.val("sheet-note-author").trim() || defAuthor, layoutApi.MAX_NOTE_AUTHOR_BYTES);
       const text = layoutApi.trimUtf8(kit.val("sheet-note-text"), layoutApi.MAX_NOTE_TEXT_BYTES);
       if (!text.trim()) {
         setDialogStatus("메모 내용을 입력하세요.");

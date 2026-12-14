@@ -405,10 +405,12 @@ test("Doc: 탐색 창 결과 검색 탭이 일치 건수·미리보기·이동·
   const rows = [...$(h.document, "doc-nav-search-list").querySelectorAll(".outline-item")];
   assert.equal(rows.length, 2);
 
-  // Clicking the second match closes dialog and selects "사과".
+  // Clicking the second match selects "사과" while keeping the docked Navigation pane open; Escape closes it.
   rows[1].click();
-  assert.equal($(h.document, "outline-dialog").open, false);
+  assert.equal($(h.document, "outline-dialog").open, true);
   assert.equal(h.selection.rangeCount, 1);
+  h.document.dispatchEvent({ type: "keydown", key: "Escape", preventDefault() {}, stopPropagation() {} });
+  assert.equal($(h.document, "outline-dialog").open, false);
 
   // Empty query clears results.
   input.value = "";

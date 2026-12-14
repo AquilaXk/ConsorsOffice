@@ -1,5 +1,8 @@
 {
+  "ai.format.bold.off": "진하게 해제",
+  "ai.format.bold.on": "진하게",
   "ai.settings.cryptoUnavailable": "IP 주소로 연 http 연결에서는 브라우저가 암호화 기능을 막아 암호 보호를 쓸 수 없습니다. https 나 localhost 로 열거나, 암호 없이 기억하세요.",
+  "command.format.bold.registryLabel": "진하게",
   "command.format.levelDecrease.toolbarLabel": "한 수준\n감소",
   "command.format.levelIncrease.toolbarLabel": "한 수준\n증가",
   "command.format.toggleBullet.registryLabel": "글머리표 켜기/끄기",
@@ -11,10 +14,13 @@
   "command.table.deleteRowCol.label": "줄/칸 지우기",
   "command.table.insertRowCol.label": "줄/칸 추가하기",
   "command.view.zoomDialog.label": "화면 확대/축소",
+  "dialog.charShape.buildFontList.tooltip": "진하게",
   "dialog.commandPalette.input.placeholder": "명령 검색…",
   "dialog.pictureProps.checkboxLabel.label.xeb2b3d": "옅은 테두리 없음",
   "dialog.pictureProps.fieldset.label.x45a5e7": "옅은 테두리 효과",
   "dialog.pictureProps.tab.softEdge": "옅은 테두리",
+  "ui.btnBold.tooltip": "진하게 (Ctrl+B)",
+  "ui.iconToolbarViewport.tooltip.x408313": "오려 두기 (Ctrl+X)",
   "ui.sbMessage.filePages": "{p1} — {p2}쪽",
   "ui.sbMessage.filePagesTimed": "{p1} — {p2}쪽 ({p3}ms)",
   "ui.sbMessage.newDocPages": "새 문서.hwp — {p1}쪽"

@@ -188,6 +188,7 @@
       undo: () => performStep(true),
       redo: () => performStep(false),
       sizes: stacks.sizes,
+      setMaxSteps: (limit) => stacks.setMaxSteps?.(limit),
     };
   }
 

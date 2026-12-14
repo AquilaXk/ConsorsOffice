@@ -261,7 +261,10 @@
       seenGlobalKey?.add(ev);
       const pane = document.getElementById("pane-sheet");
       if (!pane || pane.hidden) return;
-      if (document.querySelector("dialog[open]:not(.find-dialog):not(#sheet-watch-dialog), .context-menu:not([hidden])")) return;
+      const hasModal = host.__EASYOFFICE_DOCKED_PANELS__
+        ? host.__EASYOFFICE_DOCKED_PANELS__.hasForegroundModal(document)
+        : Boolean(document.querySelector("dialog[open]:not(.find-dialog):not(#sheet-watch-dialog)"));
+      if (hasModal || document.querySelector(".context-menu:not([hidden])")) return;
       const ae = document.activeElement;
       if (ae?.closest?.("input, textarea, select, [contenteditable='true'], .hwp-embed-host")) return;
       if (ev.target?.closest?.("#sheet-viewport, input, textarea, select, [contenteditable='true'], .hwp-embed-host")) return;

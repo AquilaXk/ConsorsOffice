@@ -304,15 +304,12 @@
     }
 
     function open() {
-      if ($("slide-comments-dialog")?.open) kit.closeDialog("slide-comments-dialog");
       if (canvas.getElements().length === 0) say("이 슬라이드에는 개체가 없습니다");
       else say("");
       render();
-      const dlg = $(DIALOG);
-      if (dlg && !dlg.open) {
-        if (typeof dlg.show === "function") dlg.show();
-        else kit.openDialog(DIALOG);
-      }
+      kit.openDockedDialog(DIALOG, () => {
+        if (!editing) kit.closeDialog(DIALOG);
+      });
     }
 
     function togglePane() {
@@ -322,13 +319,11 @@
     }
 
     function hasForegroundModal() {
-      return Array.from(document.querySelectorAll("dialog") || []).some(
-        (d) => d.open && d.id !== "slide-select-dialog" && d.id !== "slide-comments-dialog",
-      );
+      return kit.isForegroundModalOpen();
     }
 
     function handleKeydown(ev) {
-      if (hasForegroundModal()) return false;
+      if (hasForegroundModal() || ev.defaultPrevented) return false;
       if (ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && ev.key === "F10") {
         ev.preventDefault?.();
         togglePane();

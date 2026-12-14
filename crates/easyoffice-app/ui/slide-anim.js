@@ -169,8 +169,17 @@
       current = working.length > 0 ? 0 : -1;
       kit.note("slide-anim-status", "");
       renderList();
-      kit.openDialog(DIALOG);
-      $("btn-slide-anim-ok")?.focus?.();
+      kit.openDockedDialog(DIALOG);
+    }
+
+    function handleKeydown(ev) {
+      if (ev.key !== "Escape" || ev.defaultPrevented || kit.isForegroundModalOpen()) return false;
+      const dlg = $(DIALOG);
+      if (!dlg?.open) return false;
+      if (dlg.querySelector?.(".custom-select.open, .sb-hl-palette:not([hidden])")) return false;
+      ev.preventDefault?.();
+      kit.closeDialog(DIALOG);
+      return true;
     }
 
     // The edit controls write into the entry that is selected in the list.
@@ -268,7 +277,7 @@
       $(DIALOG)?.querySelectorAll?.("[data-dialog-close]").forEach((btn) => btn.addEventListener("click", () => kit.closeDialog(DIALOG)));
     }
 
-    return { bind, run, addEffect, openPane, closeAll: () => kit.closeDialog(DIALOG) };
+    return { bind, run, addEffect, openPane, handleKeydown, closeAll: () => kit.closeDialog(DIALOG) };
   }
 
   host.__EASYOFFICE_CREATE_SLIDE_ANIM__ = createSlideAnim;

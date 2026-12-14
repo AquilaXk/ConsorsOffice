@@ -953,8 +953,8 @@
 .doc-inspect-badge[data-kind="overflow"] { background: var(--ui-danger-soft); border-color: var(--ui-danger); color: var(--ui-danger); }
 .doc-inspect-badge[data-kind="overlap"] { background: var(--ui-warning-bg); border-color: var(--ui-warning-border); color: var(--ui-warning-text); }
 .doc-inspect-desc { flex: 1 1 auto; min-width: 0; font-size: var(--font-size-sm); color: var(--ui-text); line-height: 1.4; overflow-wrap: anywhere; }
-/* 접근성 검사 (PD-463): a window beside the document (not modal), the rows and badges of 문서 검사 */
-#a11y-check-dialog, #slide-select-dialog, #slide-comments-dialog { position: fixed; inset: calc(var(--space-6) * 6) var(--space-4) auto auto; z-index: 260; margin: 0; width: min(380px, calc(100vw - 32px)); }
+/* 비모달 우측 도킹 옆 창 (PD-463, PD-488, PD-493): 작업 영역을 가리지 않는 우측 도킹 패널 */
+#doc-select-dialog, #sheet-select-dialog, #doc-styles-dialog, #outline-dialog, #slide-anim-dialog, #a11y-check-dialog, #slide-select-dialog, #slide-comments-dialog { position: fixed; inset: calc(var(--space-6) * 6) var(--space-4) auto auto; z-index: 260; margin: 0; width: min(380px, calc(100vw - 32px)); max-height: calc(100vh - var(--space-6) * 8); overflow-y: auto; }
 .slide-select-group { font-weight: 600; }
 .slide-select-row[data-depth="1"] { padding-inline-start: var(--space-5); }
 .slide-select-row[data-depth="2"] { padding-inline-start: calc(var(--space-5) * 2); }

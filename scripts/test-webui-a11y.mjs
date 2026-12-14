@@ -52,8 +52,8 @@ test("the recent-documents dialog traps Tab, makes the page inert and hands focu
   assert.equal(document.activeElement, opener, "focus returns to the opener");
 });
 
-test("outline entries are keyboard operable: arrows move, Enter picks and closes the dialog", async () => {
-  const { document, userClick } = await createWorkspaceHarness({ search: "?module=SLIDE&win=w-a11y-outline" });
+test("outline entries are keyboard operable: arrows move, Enter picks while docked, and Escape closes the panel", async () => {
+  const { document, sandbox, userClick } = await createWorkspaceHarness({ search: "?module=SLIDE&win=w-a11y-outline" });
   await flushAsyncTurns(10);
   const list = document.getElementById("outline-list");
   const rows = () => list.querySelectorAll(".outline-item");
@@ -63,6 +63,7 @@ test("outline entries are keyboard operable: arrows move, Enter picks and closes
   const dialog = document.getElementById("outline-dialog");
   userClick(document.getElementById("status-studio-pos"));
   assert.equal(Boolean(dialog.open), true);
+  assert.equal(dialog.hasAttribute("data-eo-modal"), false);
   rows()[0].focus();
   if (rows().length > 1) {
     list.dispatchEvent(key("keydown", "ArrowDown", { target: rows()[0] }));
@@ -71,7 +72,10 @@ test("outline entries are keyboard operable: arrows move, Enter picks and closes
   const current = document.activeElement;
   list.dispatchEvent(key("keydown", "Enter", { target: current }));
   await flushAsyncTurns();
-  assert.equal(Boolean(dialog.open), false, "picking an entry closes the dialog");
+  assert.equal(Boolean(dialog.open), true, "picking an entry keeps the non-modal docked outline open");
+  sandbox.dispatchWindowKeydown({ key: "Escape" });
+  await flushAsyncTurns();
+  assert.equal(Boolean(dialog.open), false, "Escape closes the docked outline panel");
 });
 
 test("the start window does not restore a recovery record; a document window does", async () => {

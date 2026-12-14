@@ -9,8 +9,7 @@
   const SNIPPET_RADIUS = 24;
   const OUTLINE_KEY_STEP = { ArrowDown: 1, ArrowUp: -1 };
 
-  // Picking an entry closes the dialog first, so the focus the action sets is not undone by the
-  // dialog handing focus back to its opener.
+  // Non-modal docked navigation pane (PD-493): keeps the outline/results pane docked open on jump.
   function activateOutlineItem(listEl, li, item) {
     for (const el of listEl.querySelectorAll(".outline-item")) {
       el.classList.remove("active");
@@ -20,8 +19,6 @@
     li.classList.add("active");
     li.setAttribute("aria-selected", "true");
     li.tabIndex = 0;
-    const dialog = listEl.closest?.("dialog");
-    if (dialog?.open) dialog.close();
     if (typeof item.action === "function") item.action();
   }
 

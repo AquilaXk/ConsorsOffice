@@ -152,7 +152,10 @@
     }
 
     function handleOpenPaletteKeydown(e, modal, cmdSearchInput) {
-      if (e.key === "Escape") return void modal.close?.();
+      if (e.key === "Escape") {
+        e.preventDefault?.();
+        return void modal.close?.();
+      }
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key === "/") {
         e.preventDefault();
         return void modal.close?.();
@@ -214,7 +217,10 @@
           handleOpenPaletteKeydown(e, modal, cmdSearchInput);
           return;
         }
-        if (document.querySelector("dialog.tool-dialog[open]:not(.find-dialog):not(#slide-select-dialog):not(#slide-comments-dialog):not(#sheet-watch-dialog)")) return;
+        const hasModal = host.__EASYOFFICE_DOCKED_PANELS__
+          ? host.__EASYOFFICE_DOCKED_PANELS__.hasForegroundModal(document)
+          : Boolean(document.querySelector("dialog.tool-dialog[open]:not(.find-dialog):not(#slide-select-dialog):not(#slide-comments-dialog):not(#sheet-watch-dialog)"));
+        if (hasModal) return;
         handleWorkspaceShortcutKeydown(e, modal, cmdSearchInput);
       });
     }

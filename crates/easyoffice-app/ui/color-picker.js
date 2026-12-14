@@ -103,8 +103,9 @@
     if (!hostEl || hostEl.isConnected === false) return true;
     const ownDialog = hostEl.closest?.("dialog");
     if (ownDialog && !ownDialog.open) return true;
+    const docked = host.__EASYOFFICE_DOCKED_PANELS__;
     const openModals = Array.from(document.querySelectorAll?.("dialog") || []).filter(
-      (dlg) => dlg.open && !dlg.classList?.contains?.("find-dialog") && dlg.id !== "sheet-watch-dialog"
+      (dlg) => dlg.open && !dlg.classList?.contains?.("find-dialog") && dlg.id !== "sheet-watch-dialog" && !docked?.has?.(dlg.id)
     );
     return openModals.length > 0 && !openModals.some((dlg) => dlg.contains?.(hostEl));
   }

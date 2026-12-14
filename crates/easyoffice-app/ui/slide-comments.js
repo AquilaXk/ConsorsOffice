@@ -176,7 +176,8 @@
       const selEl = host.__EASYOFFICE_SLIDE_CANVAS__?.getSelectedElement?.();
       const xPt = cleanPos(pos?.xPt) ?? (selEl ? cleanPos(selEl.x + selEl.w) : null) ?? (40 + (slide.comments || []).length * 24);
       const yPt = cleanPos(pos?.yPt) ?? (selEl ? cleanPos(selEl.y) : null) ?? 40;
-      current = { author: DEFAULT_AUTHOR, text: clean, date: stamp(new Date()), xPt, yPt };
+      const author = host.__EASYOFFICE_OFFICE_OPTIONS__?.slideUserName?.() || DEFAULT_AUTHOR;
+      current = { author, text: clean, date: stamp(new Date()), xPt, yPt };
       slide.comments = [...(slide.comments || []), current];
       noteActivity();
       refresh();
@@ -243,24 +244,22 @@
     function toggleShow() {
       if (isOpen()) kit.closeDialog(DIALOG);
       else {
-        if ($("slide-select-dialog")?.open) kit.closeDialog("slide-select-dialog");
         renderList();
-        const dlg = $(DIALOG);
-        if (dlg && typeof dlg.show === "function") dlg.show();
-        else kit.openDialog(DIALOG);
+        kit.openDockedDialog(DIALOG, () => {
+          kit.closeDialog(DIALOG);
+          syncMenu();
+        });
       }
       renderStagePins();
       syncMenu();
     }
 
     function hasForegroundModal() {
-      return Array.from(document.querySelectorAll("dialog") || []).some(
-        (d) => d.open && d.id !== "slide-select-dialog" && d.id !== "slide-comments-dialog",
-      );
+      return kit.isForegroundModalOpen();
     }
 
     function handleKeydown(ev) {
-      if (ev.key === "Escape" && isOpen()) {
+      if (ev.key === "Escape" && !ev.defaultPrevented && isOpen()) {
         if (hasForegroundModal()) return false;
         ev.preventDefault?.();
         kit.closeDialog(DIALOG);

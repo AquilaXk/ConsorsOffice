@@ -358,6 +358,12 @@
   }
 
   function applyTextStyles(node, el) {
+    if (el.font || el.eastFont) {
+      node.style.fontFamily = [el.font, el.eastFont]
+        .filter(Boolean)
+        .map((f) => `"${String(f).replaceAll('"', "")}"`)
+        .join(", ");
+    }
     node.style.fontSize = (el.fontSizePt || 18) + "pt";
     node.style.fontWeight = el.bold ? "700" : "";
     node.style.fontStyle = el.italic ? "italic" : "";

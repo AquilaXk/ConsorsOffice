@@ -87,6 +87,8 @@ const FILE_SHEET: MenuSpec = menu(
         "file:doc-encrypt",
         "file:print-preview",
         "file:print",
+        S,
+        "file:doc-options",
     ],
 );
 const FILE_PDF: MenuSpec = menu(

@@ -24,11 +24,11 @@
     layout: "openLayout",
   };
 
-  const DOCKED_SLIDE_DIALOGS = new Set(["slide-select-dialog", "slide-comments-dialog"]);
+  const DOCKED_SLIDE_DIALOGS = new Set(["slide-select-dialog", "slide-comments-dialog", "slide-anim-dialog", "outline-dialog", "a11y-check-dialog"]);
   function hasOpenModalDialog(doc) {
-    return Array.from(doc?.querySelectorAll?.("dialog") || []).some(
-      (d) => d.open && !DOCKED_SLIDE_DIALOGS.has(d.id),
-    );
+    return host.__EASYOFFICE_DOCKED_PANELS__
+      ? host.__EASYOFFICE_DOCKED_PANELS__.hasForegroundModal(doc)
+      : Array.from(doc?.querySelectorAll?.("dialog") || []).some((d) => d.open && !DOCKED_SLIDE_DIALOGS.has(d.id));
   }
 
   function slideLabel(slide) {
@@ -109,6 +109,9 @@
       onCanvasRender: () => {
         if (!inDeckRender) extraTools.forEach((m) => m?.onRender?.());
       },
+      onSelectionChange: () => {
+        if (!inDeckRender) extraTools.forEach((m) => m?.onSelectionChange?.());
+      },
       onLeave: () => {
         slideDialogs?.closeAll?.();
         slideTools.forEach((m) => m?.closeAll?.());
@@ -127,7 +130,7 @@
       renderThumbs: () => renderThumbs(getActiveSlideIndex()),
       buildFrame: (slide, idx) => buildSlideFrame(slide, idx), paintTransition: (frame, slide, options) => paintTransition(frame, slide, options), deckAspect: () => deckAspect(), deckOrientation: () => deckOrientation(),
     };
-    const extraTools = ["MASTER_VIEWS", "PAINTER", "FONT", "TABLE", "OUTLINE", "OVERVIEW", "SHOW_SETUP", "SIZE", "COLORS", "QUICK_STYLES", "THEMES", "COMPARE", "CROP", "GUIDES", "MEDIA", "WORDART", "MATH", "ANIM_PATH", "REHEARSE", "HANDOUT", "PARITY", "PREVIEW", "TEXT_CASE", "RESET", "SELECT_PANE", "SELECT_OBJECTS", "READING_VIEW", "ANIM_COPY", "SHOWS", "SECTION", "VIEW_COLOR", "TEXT_BODY", "TEXT_COLS", "ACTIONS"].map((name) => (slideCanvas ? host["__EASYOFFICE_CREATE_SLIDE_" + name + "__"]?.(deps, slideCanvas, ops) : null));
+    const extraTools = ["MASTER_VIEWS", "PAINTER", "FONT", "STYLE_BAR", "TABLE", "OUTLINE", "OVERVIEW", "SHOW_SETUP", "SIZE", "COLORS", "QUICK_STYLES", "THEMES", "COMPARE", "CROP", "GUIDES", "MEDIA", "WORDART", "MATH", "ANIM_PATH", "REHEARSE", "HANDOUT", "PARITY", "PREVIEW", "TEXT_CASE", "RESET", "SELECT_PANE", "SELECT_OBJECTS", "READING_VIEW", "ANIM_COPY", "SHOWS", "SECTION", "VIEW_COLOR", "TEXT_BODY", "TEXT_COLS", "ACTIONS"].map((name) => (slideCanvas ? host["__EASYOFFICE_CREATE_SLIDE_" + name + "__"]?.(deps, slideCanvas, ops) : null));
     const slideComments = slideCanvas ? host.__EASYOFFICE_CREATE_SLIDE_COMMENTS__?.(deps) : null;
     const slideTools = [slideFormat, slidePage, slideAnim, slideComments, ...extraTools];
     const showAnim = host.__EASYOFFICE_CREATE_SHOW_ANIM__?.();
@@ -646,15 +649,27 @@
       return next < 0 ? deck.length : next;
     }
 
+    function finishOrBlackSlide() {
+      const overlay = byId("slide-show-overlay");
+      if (!inWindow && host.__EASYOFFICE_OFFICE_OPTIONS__?.slideEndWithBlackSlide?.() === true && overlay?.dataset?.screen !== "end-black") {
+        timing?.cancel();
+        if (overlay) overlay.dataset.screen = "end-black";
+        return;
+      }
+      return endShow();
+    }
+
     // A custom show (PD-445) plays its own list of slides, in its order: `showSeq` holds their places in the deck and `showPos` the
     // one shown. The next step is the next entry, the first again when the show repeats, or the end.
     function goNext() {
+      const overlay = byId("slide-show-overlay");
+      if (overlay?.dataset?.screen === "end-black") return endShow();
       if (!showSeq) {
         const next = nextIndexOfShow();
         return inWindow && next >= deck.length ? undefined : goTo(next);
       }
       const pos = showPos + 1 < showSeq.length ? showPos + 1 : deck[0]?.showLoop ? 0 : -1;
-      return pos < 0 ? endShow() : goTo(showSeq[pos], pos);
+      return pos < 0 ? finishOrBlackSlide() : goTo(showSeq[pos], pos);
     }
 
     function paintShowChrome() {
@@ -741,7 +756,7 @@
     }
 
     function goTo(idx, pos) {
-      if (idx >= deck.length) return endShow();
+      if (idx >= deck.length) return finishOrBlackSlide();
       showIdx = Math.max(0, idx);
       // A jump of an action to a slide outside the custom show leaves the place in the show where it was.
       if (showSeq) showPos = pos ?? (showSeq.includes(showIdx) ? showSeq.indexOf(showIdx) : showPos);
@@ -770,6 +785,12 @@
 
     // The last played click taken back, or the previous slide shown as it ends.
     function retreat() {
+      const overlay = byId("slide-show-overlay");
+      if (overlay?.dataset?.screen === "end-black") {
+        delete overlay.dataset.screen;
+        paintShowSlide();
+        return;
+      }
       if (showAnim?.back()) return;
       const prev = showSeq ? (showPos > 0 ? showSeq[showPos - 1] : -1) : prevShown(showIdx - 1);
       if (prev < 0) return;
@@ -823,6 +844,7 @@
         if (handleThumbKeydown(e)) return true;
       }
       if (slideComments?.handleKeydown?.(e) === true) return true;
+      if (slideAnim?.handleKeydown?.(e) === true) return true;
       if (extraTools.some((m) => m?.handleKeydown?.(e) === true)) return true;
       if (slideClipboard?.handleKeydown?.(e)) return true;
       if (slideCanvas?.handleKeydown?.(e)) return true;
@@ -833,6 +855,15 @@
       // A slide set to move on by timing only (마우스를 클릭할 때 off) does not take a click.
       byId("slide-show-viewport")?.addEventListener("click", () => {
         if (!deck[showIdx]?.noClickAdvance || rehearsing()) advance();
+      });
+      byId("slide-show-overlay")?.addEventListener("click", (ev) => {
+        const ov = byId("slide-show-overlay");
+        if (ov && ev.target === ov && ov.dataset?.screen === "end-black") endShow();
+      });
+      byId("slide-show-overlay")?.addEventListener("keydown", (e) => {
+        if (!showing) return;
+        handleShowKey(e);
+        e.stopPropagation?.();
       });
       host.__EASYOFFICE_SLIDE_SHOW_NEXT__ = () => { if (showing) advance(); };
       byId("slide-show-exit")?.addEventListener("click", () => endShow());

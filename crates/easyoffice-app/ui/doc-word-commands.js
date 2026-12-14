@@ -41,6 +41,9 @@
     if (cmd === "doc-properties" && (env?.module === "SHEET" || env?.module === "SLIDE")) {
       return Boolean(host.__EASYOFFICE_OFFICE_PROPS__?.openForModule(env));
     }
+    if (cmd === "doc-options" && (env?.module === "SHEET" || env?.module === "SLIDE")) {
+      return Boolean(host.__EASYOFFICE_OFFICE_OPTIONS__?.openForModule(env));
+    }
     if (cmd === "doc-encrypt" && (env?.module === "DOC" || env?.module === "SHEET" || env?.module === "SLIDE" || env?.module === "PDF")) {
       return Boolean(host.__EASYOFFICE_OFFICE_PASSWORD__?.openEncryptDialog(env));
     }

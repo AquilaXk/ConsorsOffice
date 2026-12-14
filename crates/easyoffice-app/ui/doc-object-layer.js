@@ -460,7 +460,7 @@
       env = e;
       activeObjects(env);
       renderSelectPane(env, document);
-      kit.openDialog("doc-select-dialog");
+      kit.openDockedDialog("doc-select-dialog");
     };
   }
 

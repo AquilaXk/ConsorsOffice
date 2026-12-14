@@ -31,7 +31,7 @@
     const utils = host.__EASYOFFICE_SHEET_UTILS__;
     const $ = (id) => document.getElementById(id);
 
-    let selectedId = null, selectedIds = new Set(), snapEnabled = true, activeDrag = null, editingSessionKey = "", onElementDblClick = null;
+    let selectedId = null, selectedIds = new Set(), snapEnabled = host.__EASYOFFICE_OFFICE_OPTIONS__?.slideSnapToGuides?.() ?? true, activeDrag = null, editingSessionKey = "", onElementDblClick = null;
 
     const say = (msg) => { const fb = $("status-command-feedback"); if (fb) fb.textContent = msg; };
     const currentAspect = () => (isKnownAspect(deck[0]?.aspect) ? deck[0].aspect : "16:9");
@@ -168,6 +168,7 @@
       $("slide-canvas-layer")?.querySelectorAll(".slide-el").forEach((node) => {
         node.classList.toggle("is-selected", selectedIds.has(node.dataset.elementId));
       });
+      hooks?.onSelectionChange?.();
     }
 
     function selectElement(id, options = {}) {
@@ -465,7 +466,10 @@
     }
 
     function handleKeydown(e) {
-      if (getActiveModule() !== "SLIDE" || !selectedId || document.querySelector("dialog[open]:not(#slide-select-dialog):not(#slide-comments-dialog)")) return false;
+      const hasModal = host.__EASYOFFICE_DOCKED_PANELS__
+        ? host.__EASYOFFICE_DOCKED_PANELS__.hasForegroundModal(document)
+        : Boolean(document.querySelector("dialog[open]:not(#slide-select-dialog):not(#slide-comments-dialog):not(#slide-anim-dialog):not(#outline-dialog):not(#a11y-check-dialog)"));
+      if (getActiveModule() !== "SLIDE" || !selectedId || hasModal) return false;
       const target = e.target || document.activeElement;
       if (isEditableTarget(target) || $("slide-thumb-list")?.contains?.(target) || e.ctrlKey || e.metaKey || e.altKey) return false;
       if (e.key === "Escape") { e.preventDefault(); clearSelection(); return true; }
@@ -511,7 +515,7 @@
       sendToBack: (id = selectedId) => moveOrder(id, () => 0, "맨 뒤로 보내기"),
       bringForward: (id = selectedId) => moveOrder(id, (i) => i + 1, "앞으로 가져오기"),
       sendBackward: (id = selectedId) => moveOrder(id, (i) => i - 1, "뒤로 보내기"),
-      insertPictureFromBytes, applyFormatting, toggleSnap, isSnapEnabled: () => snapEnabled,
+      insertPictureFromBytes, applyFormatting, toggleSnap, setSnapEnabled: (on) => { snapEnabled = Boolean(on); if (!snapEnabled) hideSnapGuides(); return snapEnabled; }, isSnapEnabled: () => snapEnabled,
       setSlideLayout, currentAspect, currentOrientation, stageSize: () => stageSizeOf(currentAspect(), currentOrientation()), handleKeydown,
       setDoubleClickHandler: (fn) => { onElementDblClick = fn; },
       startPresenterShow: () => hooks.startShow?.(true, { presenter: true }),

@@ -46,7 +46,7 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
     "copilot-toggle": ["DOC", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"],
     find: ["DOC", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"], replace: ["DOC", "HWP", "SHEET", "SLIDE", "BASE"], print: ["DOC", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"],
     "clip-copy": [...EDIT_MODULES, "BASE", "BOARD"], "clip-cut": [...DOC_SHEET_MODULES, "SLIDE", "BASE", "BOARD"], "clip-paste": [...DOC_SHEET_MODULES, "SLIDE", "BASE", "BOARD"],
-    "mod-symbol": EDIT_MODULES, "doc-properties": ["DOC", "SHEET", "SLIDE"], "doc-encrypt": ["DOC", "SHEET", "SLIDE", "PDF"],
+    "mod-symbol": EDIT_MODULES, "doc-properties": ["DOC", "SHEET", "SLIDE"], "doc-options": ["DOC", "SHEET", "SLIDE"], "doc-encrypt": ["DOC", "SHEET", "SLIDE", "PDF"],
     "home-strike": DOC_MODULES, "home-superscript": DOC_MODULES, "home-subscript": DOC_MODULES, "font-dialog": ["DOC"],
     "insert-image": DOC_MODULES, "mod-endnote": DOC_MODULES, "review-accept-all": ["DOC"], "review-reject-all": ["DOC"], "doc-compare": ["DOC"], "doc-template-new": ["DOC"], "insert-form-control": ["DOC"],
     "table-border-bg": DOC_MODULES, "table-cell-props": DOC_MODULES, "table-col-equal": DOC_MODULES, "table-split": DOC_MODULES,
@@ -543,7 +543,15 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
     }
 
     function autoRecoverIntervalMs() {
-      const raw = Number(host.__EASYOFFICE_DOC_OPTIONS__?.autoRecoverMinutes?.());
+      const mod = getActiveModule();
+      const officeOpts = host.__EASYOFFICE_OFFICE_OPTIONS__;
+      const raw = Number(
+        mod === "SHEET"
+          ? officeOpts?.sheetAutoRecoverMinutes?.()
+          : mod === "SLIDE"
+            ? officeOpts?.slideAutoRecoverMinutes?.()
+            : host.__EASYOFFICE_DOC_OPTIONS__?.autoRecoverMinutes?.()
+      );
       const mins = Number.isInteger(raw) && raw >= MIN_AUTORECOVER_MIN && raw <= MAX_AUTORECOVER_MIN ? raw : DEFAULT_AUTORECOVER_MIN;
       return mins * 60_000;
     }

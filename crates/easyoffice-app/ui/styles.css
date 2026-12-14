@@ -146,7 +146,8 @@ select:focus-visible,
   outline-offset: -2px;
   background: var(--ui-accent-bg-light);
 }
-#slide-toolbar { margin: 0 0 12px; padding: 0 8px; flex-wrap: nowrap; }
+#slide-toolbar { margin: 0; padding: 0 8px; flex-wrap: nowrap; }
+#slide-style-bar { margin: 0 0 12px; padding: 0 8px; flex-wrap: nowrap; }
 .slide-workspace { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 12px; align-items: start; }
 .slide-workspace[hidden], .slide-sorter[hidden] { display: none; }
 /* 슬라이드 정렬: the cells wrap into responsive CSS Grid rows; cell width comes from `slide-overview.js`. */

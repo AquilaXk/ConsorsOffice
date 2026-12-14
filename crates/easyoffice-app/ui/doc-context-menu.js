@@ -1,0 +1,491 @@
+// Editor right-click context menu for DOC and Pages (#doc-context-menu, PD-493):
+// contextual actions for body text, table cells, inline images, and hyperlinks with
+// reading-mode / protected-document / HWP-embed guards, viewport clamping, and keyboard nav.
+(function (host) {
+  "use strict";
+
+  const MENU_ID = "doc-context-menu";
+  const MENU_MARGIN = 2;
+
+  function createDocContextMenu(deps) {
+    const {
+      document,
+      env = host,
+      getActiveModule,
+      getDocRuns,
+      getDocTable,
+      getDocLink,
+      runClipboardCommand,
+      withDocStyleUndo,
+      captureWorkspaceSnapshot,
+      commitDeferredUndoSnapshot,
+      saveActiveDocTabState,
+      setFeedback,
+      copyTextToClipboard,
+    } = deps;
+
+    const menuEl = () => document.getElementById(MENU_ID);
+    const editorEl = () => document.getElementById("doc-editor");
+    const isReadingMode = () => Boolean(document.getElementById("app")?.dataset?.docReading);
+    const isHwpEmbed = () => document.getElementById("app")?.dataset?.hwpEmbed === "true";
+    const isPagesFlavor = () => editorEl()?.dataset?.eoDocFlavor === "pages";
+    const isDocRestricted = () => Boolean(host.__EASYOFFICE_DOC_REVIEW_PANE__?.isEditingBlocked?.(editorEl()));
+
+    let ctx = null;
+    let bound = false;
+
+    const menuItems = (root = menuEl()) =>
+      Array.from(root?.querySelectorAll(":scope > .md-item, :scope > .md-sub") || []).filter(
+        (el) => !el.hidden && el.getAttribute("aria-disabled") !== "true",
+      );
+    const subItems = (sub) =>
+      Array.from(sub?.querySelectorAll(".md-sub-panel .md-item") || []).filter(
+        (el) => el.getAttribute("aria-disabled") !== "true",
+      );
+
+    function createRangeInNode(node) {
+      if (!node) return null;
+      if (typeof document.createRange === "function") {
+        const range = document.createRange();
+        const firstText = node.firstChild?.nodeType === 3 ? node.firstChild : null;
+        if (firstText) {
+          range.setStart(firstText, 0);
+          range.setEnd(firstText, 0);
+        } else {
+          range.setStart(node, 0);
+          range.setEnd(node, 0);
+        }
+        return range;
+      }
+      return {
+        startContainer: node,
+        startOffset: 0,
+        endContainer: node,
+        endOffset: 0,
+        collapsed: true,
+        cloneRange() { return this; },
+        deleteContents() {},
+      };
+    }
+
+    function setActiveRange(range) {
+      if (!range) return;
+      const sel = env.getSelection?.();
+      if (sel) {
+        sel.removeAllRanges?.();
+        sel.addRange?.(range);
+      }
+      getDocRuns?.()?.setLastRange?.(range);
+    }
+
+    function restoreContextRange() {
+      if (ctx?.range) setActiveRange(ctx.range);
+    }
+
+    function runWithUndo(mutateFn) {
+      if (typeof withDocStyleUndo === "function") {
+        withDocStyleUndo(mutateFn);
+        return;
+      }
+      const pre = typeof captureWorkspaceSnapshot === "function" ? captureWorkspaceSnapshot(false) : null;
+      mutateFn();
+      saveActiveDocTabState?.();
+      if (pre && typeof commitDeferredUndoSnapshot === "function") commitDeferredUndoSnapshot(pre);
+    }
+
+    function close(refocus) {
+      const menu = menuEl();
+      if (!menu || menu.hidden) return;
+      menu.hidden = true;
+      menu.classList.remove("eo-ctx-has-sub");
+      for (const sub of menu.querySelectorAll(".md-sub")) {
+        sub.classList.remove("open");
+        delete sub.dataset.opening;
+      }
+      if (refocus) editorEl()?.focus?.();
+    }
+
+    function place(menu, x, y) {
+      menu.style.maxHeight = "";
+      menu.style.left = "0px";
+      menu.style.top = "0px";
+      const w = menu.offsetWidth || 200;
+      const h = menu.offsetHeight || 220;
+      const vw = host.innerWidth || document.documentElement?.clientWidth || 1024;
+      const vh = host.innerHeight || document.documentElement?.clientHeight || 768;
+      if (h > vh - MENU_MARGIN) menu.style.maxHeight = vh - MENU_MARGIN + "px";
+      const height = Math.min(h, vh - MENU_MARGIN);
+      menu.style.left = Math.max(0, Math.min(x, vw - w - MENU_MARGIN)) + "px";
+      menu.style.top = Math.max(0, Math.min(y, vh - height - MENU_MARGIN)) + "px";
+    }
+
+    function refuseEditIfBlocked() {
+      if (isReadingMode()) return true;
+      const editor = editorEl();
+      if (host.__EASYOFFICE_DOC_REVIEW_PANE__?.guardEditing?.(document, editor)) return true;
+      return false;
+    }
+
+    function makeItem(spec, editBlocked) {
+      const row = document.createElement("div");
+      row.className = "md-item";
+      row.setAttribute("role", "menuitem");
+      row.tabIndex = -1;
+      const disabled = Boolean(spec.disabled) || (editBlocked && spec.edits !== false);
+      if (disabled) row.setAttribute("aria-disabled", "true");
+      const label = document.createElement("span");
+      label.className = "md-label";
+      label.textContent = spec.label;
+      row.appendChild(label);
+      row.addEventListener("mousedown", (ev) => ev.preventDefault?.());
+      row.addEventListener("click", (ev) => {
+        ev.stopPropagation?.();
+        if (row.getAttribute("aria-disabled") === "true") return;
+        const saved = ctx;
+        close(false);
+        if (saved?.range) setActiveRange(saved.range);
+        spec.run(saved);
+      });
+      return row;
+    }
+
+    function makeSubmenu(spec, editBlocked) {
+      const sub = document.createElement("div");
+      sub.className = "md-sub";
+      sub.setAttribute("role", "menuitem");
+      sub.setAttribute("aria-haspopup", "menu");
+      sub.tabIndex = -1;
+      const disabled = Boolean(spec.disabled) || (editBlocked && spec.edits !== false);
+      if (disabled) sub.setAttribute("aria-disabled", "true");
+      const label = document.createElement("span");
+      label.className = "md-label";
+      label.textContent = spec.label;
+      const arrow = document.createElement("span");
+      arrow.className = "md-arrow md-caret";
+      arrow.dataset.icon = "chevron-right";
+      const panel = document.createElement("div");
+      panel.className = "md-sub-panel menu-dropdown md-submenu";
+      panel.setAttribute("role", "menu");
+      panel.setAttribute("aria-label", spec.label);
+      for (const child of spec.items) panel.appendChild(makeItem(child, editBlocked));
+      sub.appendChild(label);
+      sub.appendChild(arrow);
+      sub.appendChild(panel);
+      sub.addEventListener("mousedown", (ev) => ev.preventDefault?.());
+      sub.addEventListener("click", (ev) => {
+        ev.stopPropagation?.();
+        if (sub.getAttribute("aria-disabled") === "true") return;
+        const opening = sub.dataset.opening !== "1";
+        sub.dataset.opening = opening ? "1" : "0";
+        sub.classList.toggle("open", opening);
+      });
+      return sub;
+    }
+
+    function wrapCommand(cmd) {
+      if (refuseEditIfBlocked()) return;
+      const docImg = ctx?.image;
+      const imageApi = host.__EASYOFFICE_DOC_IMAGE_API__;
+      if (docImg && imageApi?.selectImage) imageApi.selectImage(docImg);
+      host.__EASYOFFICE_DOC_WORD_COMMANDS__?.run(cmd, {
+        editor: editorEl(),
+        document,
+        runs: getDocRuns?.(),
+        module: "DOC",
+      });
+    }
+
+    function buildCommonEntries(isPages) {
+      return [
+        { label: isPages ? "오려두기" : "잘라내기", edits: true, run: () => { if (!refuseEditIfBlocked()) runClipboardCommand?.("clip-cut", runWithUndo); } },
+        { label: "복사", edits: false, run: () => runClipboardCommand?.("clip-copy", runWithUndo) },
+        { label: "붙여넣기", edits: true, run: () => { if (!refuseEditIfBlocked()) runClipboardCommand?.("clip-paste", runWithUndo); } },
+        { sep: true },
+        { label: "글꼴…", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_FONT_DIALOG__?.open(getDocRuns?.(), document); } },
+        { label: "단락…", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_LINE_SPACING__?.openParagraphDialog(document, getDocRuns?.()); } },
+        { label: isPages ? "링크 추가…" : "하이퍼링크…", edits: true, run: () => { if (!refuseEditIfBlocked()) getDocLink?.()?.open?.(); } },
+        { label: isPages ? "주석 추가" : "새 메모", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_NOTES_API__?.openNewCommentDialog?.(); } },
+      ];
+    }
+
+    function buildTableEntries(isPages) {
+      const tableApi = getDocTable?.();
+      const sel = tableApi?.selectionAt?.();
+      const canMerge = Boolean(sel && sel.from !== sel.to);
+      const runTbl = (cmd) => {
+        if (refuseEditIfBlocked()) return;
+        restoreContextRange();
+        tableApi?.run?.(cmd);
+      };
+      return [
+        { label: isPages ? "위에 행 추가" : "위에 행 삽입", edits: true, run: () => runTbl("table-row-above") },
+        { label: isPages ? "아래에 행 추가" : "아래에 행 삽입", edits: true, run: () => runTbl("table-add-row") },
+        { label: isPages ? "앞에 열 추가" : "왼쪽에 열 삽입", edits: true, run: () => runTbl("table-col-left") },
+        { label: isPages ? "뒤에 열 추가" : "오른쪽에 열 삽입", edits: true, run: () => runTbl("table-col-right") },
+        { sep: true },
+        { label: "행 삭제", edits: true, run: () => runTbl("table-row-delete") },
+        { label: "열 삭제", edits: true, run: () => runTbl("table-col-delete") },
+        { sep: true },
+        { label: "셀 병합", edits: true, disabled: !canMerge, run: () => runTbl("table-merge") },
+        { label: isPages ? "셀 병합 해제" : "셀 분할", edits: true, run: () => runTbl("table-split") },
+      ];
+    }
+
+    function buildImageEntries(isPages, img) {
+      const imageApi = host.__EASYOFFICE_DOC_IMAGE_API__;
+      const openSize = (focusAlt) => {
+        if (refuseEditIfBlocked()) return;
+        imageApi?.openSizeDialog?.(img);
+        if (focusAlt) document.getElementById("doc-image-alt")?.focus?.();
+      };
+      const items = [
+        { label: "그림 서식/크기…", edits: true, run: () => openSize(false) },
+        { label: "대체 텍스트…", edits: true, run: () => openSize(true) },
+        {
+          label: "텍스트 줄 바꿈",
+          edits: true,
+          sub: [
+            { label: "줄 안", edits: true, run: () => wrapCommand("image-wrap-inline") },
+            { label: "정사각형", edits: true, run: () => wrapCommand("image-wrap-square") },
+            { label: "위/아래", edits: true, run: () => wrapCommand("image-wrap-top-bottom") },
+            { label: "텍스트 뒤", edits: true, run: () => wrapCommand("image-wrap-behind") },
+            { label: "텍스트 앞", edits: true, run: () => wrapCommand("image-wrap-front") },
+          ],
+        },
+      ];
+      if (isPages) {
+        items.push(
+          { label: "마스크 편집", edits: true, run: () => wrapCommand("image-mask-edit") },
+          { label: "원본 크기", edits: true, run: () => wrapCommand("image-original-size") },
+        );
+      } else {
+        items.push({ label: "자르기", edits: true, run: () => wrapCommand("image-crop") });
+      }
+      items.push(
+        { sep: true },
+        { label: "삭제", edits: true, run: () => { if (!refuseEditIfBlocked()) imageApi?.deleteImage?.(img); } },
+      );
+      return items;
+    }
+
+    function buildLinkEntries(link) {
+      const linkApi = host.__EASYOFFICE_DOC_LINK__;
+      const rawHref = link.getAttribute?.("href") || "";
+      const safeUrl = linkApi?.normalizeUrl?.(rawHref) || null;
+      return [
+        {
+          label: "하이퍼링크 편집…",
+          edits: true,
+          run: () => {
+            if (refuseEditIfBlocked()) return;
+            setActiveRange(createRangeInNode(link));
+            getDocLink?.()?.open?.();
+          },
+        },
+        {
+          label: "하이퍼링크 제거",
+          edits: true,
+          run: () => {
+            const root = editorEl();
+            if (!root || refuseEditIfBlocked()) return;
+            getDocRuns?.()?.withUndo?.(() => linkApi.removeLink(root, link));
+            setFeedback?.("하이퍼링크 제거 완료");
+          },
+        },
+        {
+          label: "링크 열기",
+          edits: false,
+          run: () => {
+            if (!safeUrl) return setFeedback?.("허용되지 않는 주소");
+            host.open?.(safeUrl, "_blank", "noopener,noreferrer");
+            setFeedback?.("링크 열기: " + safeUrl);
+          },
+        },
+        {
+          label: "링크 주소 복사",
+          edits: false,
+          run: () => {
+            if (!rawHref) return;
+            if (typeof copyTextToClipboard === "function") void Promise.resolve(copyTextToClipboard(rawHref)).catch(() => {});
+            else if (host.navigator?.clipboard?.writeText) void Promise.resolve(host.navigator.clipboard.writeText(rawHref)).catch(() => {});
+            setFeedback?.("링크 주소 복사 완료");
+          },
+        },
+      ];
+    }
+
+    function buildMenuEntries() {
+      const isPages = isPagesFlavor();
+      const readOnly = isReadingMode();
+      if (readOnly) return buildCommonEntries(isPages, true);
+      if (ctx?.image) return buildImageEntries(isPages, ctx.image);
+      if (ctx?.link) return [...buildLinkEntries(ctx.link), { sep: true }, ...buildCommonEntries(isPages, false)];
+      if (ctx?.cell) return [...buildTableEntries(isPages), { sep: true }, ...buildCommonEntries(isPages, false)];
+      return buildCommonEntries(isPages, false);
+    }
+
+    function renderMenu() {
+      const menu = menuEl();
+      if (!menu) return false;
+      const editBlocked = isReadingMode() || isDocRestricted();
+      const entries = buildMenuEntries();
+      const nodes = [];
+      let hasSub = false;
+      for (const entry of entries) {
+        if (entry.sep) {
+          if (nodes.length > 0 && !nodes.at(-1).classList?.contains?.("md-sep")) {
+            const sep = document.createElement("div");
+            sep.className = "md-sep";
+            nodes.push(sep);
+          }
+          continue;
+        }
+        if (entry.sub) {
+          hasSub = true;
+          nodes.push(makeSubmenu({ label: entry.label, edits: entry.edits, items: entry.sub }, editBlocked));
+        } else {
+          nodes.push(makeItem(entry, editBlocked));
+        }
+      }
+      if (nodes.at(-1)?.classList?.contains?.("md-sep")) nodes.pop();
+      menu.replaceChildren(...nodes);
+      menu.classList.toggle("eo-ctx-has-sub", hasSub);
+      host.__EASYOFFICE_ICONS__?.applyIcons?.(document, menu);
+      return true;
+    }
+
+    function resolveContextRange(editor, target, cell, link) {
+      const runs = getDocRuns?.();
+      const sel = env.getSelection?.();
+      const liveRange = sel && sel.rangeCount > 0 ? sel.getRangeAt(0) : null;
+      const validLive = liveRange && editor.contains(liveRange.startContainer);
+      if (cell) {
+        const tbl = cell.closest("table");
+        if (validLive && tbl && tbl.contains(liveRange.startContainer)) {
+          const endTbl = liveRange.endContainer?.closest?.("table");
+          if (endTbl === tbl) return liveRange.cloneRange ? liveRange.cloneRange() : liveRange;
+        }
+        const r = createRangeInNode(cell);
+        setActiveRange(r);
+        return r;
+      }
+      if (link) {
+        if (validLive && link.contains(liveRange.startContainer)) return liveRange.cloneRange ? liveRange.cloneRange() : liveRange;
+        const r = createRangeInNode(link);
+        setActiveRange(r);
+        return r;
+      }
+      if (validLive) return liveRange.cloneRange ? liveRange.cloneRange() : liveRange;
+      const last = runs?.getLastRange?.();
+      if (last && editor.contains(last.startContainer)) return last;
+      const anchor = target && editor.contains(target) && target !== editor ? target : editor.querySelector("p") || editor;
+      const r = createRangeInNode(anchor);
+      if (r) setActiveRange(r);
+      return r;
+    }
+
+    function onContextMenu(ev) {
+      if (getActiveModule?.() !== "DOC" || isHwpEmbed()) return false;
+      const editor = editorEl();
+      const target = ev?.target;
+      if (!editor || !target || !editor.contains(target)) return false;
+      if (host.__EASYOFFICE_DOCKED_PANELS__?.hasForegroundModal?.(document)) return false;
+
+      const img = target.closest?.("img.doc-inline-image");
+      const imageNode = img && editor.contains(img) ? img : null;
+      const anchor = !imageNode ? target.closest?.("a[href]") : null;
+      const linkNode = anchor && editor.contains(anchor) ? anchor : null;
+      const td = !imageNode ? target.closest?.("td, th") : null;
+      const cellNode = td && editor.contains(td) && td.closest?.("table") ? td : null;
+
+      ev.preventDefault?.();
+      ev.stopPropagation?.();
+      host.__EASYOFFICE_CLOSE_MENUS__?.(document);
+
+      if (imageNode) host.__EASYOFFICE_DOC_IMAGE_API__?.selectImage?.(imageNode);
+      const range = resolveContextRange(editor, target, cellNode, linkNode);
+      ctx = { image: imageNode, link: linkNode, cell: cellNode, range };
+      if (!renderMenu()) return false;
+      const menu = menuEl();
+      menu.hidden = false;
+      place(menu, ev.clientX || 0, ev.clientY || 0);
+      menuItems(menu)[0]?.focus?.();
+      return true;
+    }
+
+    function onMenuKeydown(ev) {
+      const menu = menuEl();
+      if (!menu || menu.hidden) return;
+      const inSub = document.activeElement?.closest?.(".md-sub");
+      if (inSub && document.activeElement !== inSub && menu.contains(inSub)) {
+        const sItems = subItems(inSub);
+        const idx = sItems.indexOf(document.activeElement);
+        if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+          ev.preventDefault();
+          const step = ev.key === "ArrowDown" ? 1 : -1;
+          sItems[(idx + step + sItems.length) % sItems.length]?.focus?.();
+        } else if (ev.key === "ArrowLeft" || ev.key === "Escape") {
+          ev.preventDefault();
+          ev.stopPropagation?.();
+          inSub.classList.remove("open");
+          delete inSub.dataset.opening;
+          inSub.focus?.();
+        } else if (ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault();
+          document.activeElement?.click?.();
+        }
+        return;
+      }
+      const items = menuItems(menu);
+      if (items.length === 0) return;
+      const idx = items.indexOf(document.activeElement);
+      const cur = document.activeElement;
+      if (cur?.classList?.contains("md-sub") && (ev.key === "ArrowRight" || ev.key === "Enter" || ev.key === " ")) {
+        ev.preventDefault();
+        cur.classList.add("open");
+        cur.dataset.opening = "1";
+        subItems(cur)[0]?.focus?.();
+        return;
+      }
+      if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+        ev.preventDefault();
+        const step = ev.key === "ArrowDown" ? 1 : -1;
+        items[(idx + step + items.length) % items.length]?.focus?.();
+      } else if (ev.key === "Home") {
+        ev.preventDefault();
+        items[0]?.focus?.();
+      } else if (ev.key === "End") {
+        ev.preventDefault();
+        items.at(-1)?.focus?.();
+      } else if (ev.key === "Escape" || ev.key === "Tab") {
+        ev.preventDefault();
+        close(true);
+      } else if (ev.key === "Enter" || ev.key === " ") {
+        ev.preventDefault();
+        cur?.click?.();
+      }
+    }
+
+    function bind() {
+      if (bound) return;
+      bound = true;
+      const editor = editorEl();
+      const menu = menuEl();
+      editor?.addEventListener("contextmenu", onContextMenu);
+      menu?.addEventListener("keydown", onMenuKeydown);
+      document.addEventListener("mousedown", (ev) => {
+        if (!menu || menu.hidden) return;
+        if (!menu.contains(ev.target)) close(false);
+      });
+      document.addEventListener("click", (ev) => {
+        if (!menu || menu.hidden) return;
+        if (!menu.contains(ev.target)) close(false);
+      });
+      host.__EASYOFFICE_ON_MENUS_CLOSED__?.(() => close(false));
+    }
+
+    return { bind, close, onContextMenu };
+  }
+
+  host.__EASYOFFICE_CREATE_DOC_CONTEXT_MENU__ = createDocContextMenu;
+})(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

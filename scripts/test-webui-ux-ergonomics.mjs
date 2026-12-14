@@ -267,14 +267,17 @@ test("SHEET supports keyboard arrow/Tab/Delete cell navigation, inline editing k
   userClick(commandItem(document, "sheet-mod-pivot"));
   await flushAsyncTurns();
   assert.equal(document.getElementById("sheet-pivot-dialog").open, true);
+  document.getElementById("sheet-pivot-dialog").close();
 
   userClick(commandItem(document, "sheet-insert-chart"));
   await flushAsyncTurns();
   assert.match(document.getElementById("sheet-eval-result").textContent, /차트 데이터 요약 · 합계/);
+  document.getElementById("sheet-chart-dialog")?.close?.();
 
   userClick(commandItem(document, "sheet-mod-condfmt"));
   await flushAsyncTurns();
   assert.equal(document.getElementById("sheet-cf-dialog").open, true);
+  document.getElementById("sheet-cf-dialog").close();
 
   // The freeze command pins the rows above and the columns left of the selected cell (B2 here).
   document.querySelector('#pane-sheet td[data-cell="B2"]').focus();

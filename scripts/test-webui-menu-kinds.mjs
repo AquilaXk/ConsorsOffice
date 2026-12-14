@@ -77,7 +77,12 @@ test("a window shows only the items that mean something in it", async () => {
   const absent = {
     DOC: ["sheet-mod-pivot", "sheet-mod-chart", "sheet-mod-condfmt", "sheet-mod-freeze", "slide-mod-master", "slide-mod-presenter", "pdf-mod-rotate", "pdf-mod-highlight", "hwp-mod-field", "hwp-mod-header", "hwp-mod-border"],
     SHEET: ["para-shape", "para-numbering", "para-bullet", "indent-in", "indent-out", "layout-columns", "mod-header", "mod-footnote", "doc-mod-toc", "doc-mod-mailmerge", "doc-mod-tableformula", "table-add-row", "table-merge", "table-sum", "ctrl-marks", "para-marks", "doc-grid", "slide-mod-master", "pdf-mod-rotate", "hwp-mod-field"],
-    SLIDE: ["para-shape", "para-numbering", "indent-in", "layout-columns", "mod-header", "doc-mod-toc", "table-add-row", "data-sort", "data-validation", "data-autosum", "data-fn-browser", "sheet-mod-pivot", "pdf-mod-rotate", "ctrl-marks"],
+    SLIDE: [
+      "para-shape", "para-numbering", "indent-in", "layout-paper", "layout-orientation", "layout-columns",
+      "home-style", "mod-header", "doc-mod-toc", "table-add-row", "data-sort", "data-validation",
+      "data-autosum", "data-fn-browser", "sheet-mod-pivot", "pdf-mod-rotate", "ctrl-marks",
+      "view-split", "view-outline", "review-stats", "slide-mod-transition",
+    ],
     PDF: ["home-bold", "home-italic", "home-underline", "home-style", "para-shape", "insert-table", "insert-shape", "insert-chart", "insert-link", "layout-paper", "layout-orientation", "layout-columns", "layout-margins", "data-sort", "data-autosum", "mod-header", "doc-mod-toc", "sheet-mod-pivot", "slide-mod-master", "replace", "clip-cut", "clip-copy", "clip-paste", "review-track", "ctrl-marks", "para-marks", "doc-grid"],
     BASE: ["home-bold", "home-italic", "home-underline", "home-style", "para-shape", "para-numbering", "insert-table", "insert-shape", "insert-chart", "insert-link", "layout-paper", "layout-orientation", "layout-columns", "layout-margins", "mod-header", "mod-footer", "mod-footnote", "doc-mod-toc", "doc-mod-mailmerge", "sheet-mod-pivot", "slide-mod-master", "pdf-mod-rotate", "hwp-mod-field", "ctrl-marks", "para-marks", "doc-grid", "view-outline", "view-split", "zoom-fit-page", "zoom-fit-width", "smart-diagnose", "scrub-pii", "security-audit", "bench-run", "review-verify", "review-stats", "review-track", "review-comment"],
     BOARD: ["home-bold", "home-italic", "home-underline", "home-style", "para-shape", "para-numbering", "insert-table", "insert-shape", "insert-chart", "insert-link", "layout-paper", "layout-orientation", "layout-columns", "layout-margins", "mod-header", "mod-footer", "mod-footnote", "doc-mod-toc", "doc-mod-mailmerge", "sheet-mod-pivot", "slide-mod-master", "pdf-mod-rotate", "hwp-mod-field", "ctrl-marks", "para-marks", "doc-grid", "view-outline", "view-split", "zoom-fit-page", "zoom-fit-width", "smart-diagnose", "scrub-pii", "security-audit", "bench-run", "review-verify", "review-stats", "review-track", "review-comment", "replace"],
@@ -118,8 +123,8 @@ test("the spreadsheet toolbar and 도구 menu leave out the word processor's mar
 test("the presentation has 슬라이드 and 슬라이드 쇼 menus and the PDF has 주석 and 쪽", async () => {
   const slide = await open("SLIDE");
   await flushAsyncTurns(10);
-  assert.deepEqual(commandsOf(slide.document, "슬라이드"), ["slide-mod-master", "slide-mod-snap", "layout-orientation"]);
-  assert.deepEqual(commandsOf(slide.document, "슬라이드 쇼"), ["slide-mod-transition", "slide-mod-presenter"]);
+  assert.deepEqual(commandsOf(slide.document, "슬라이드"), ["slide-mod-master", "slide-mod-snap"]);
+  assert.deepEqual(commandsOf(slide.document, "슬라이드 쇼"), ["slide-mod-presenter"]);
   const pdf = await open("PDF");
   await flushAsyncTurns(10);
   assert.deepEqual(commandsOf(pdf.document, "주석"), ["pdf-mod-highlight", "review-comment"]);
@@ -179,11 +184,20 @@ test("keyboard navigation between menus skips the menus of other kinds", async (
 
 // ---- the native bar has the same menus per kind ---------------------------------------------------
 
-const TOKENS = { S: "-", NEW_DOCS: "@new-docs", EXPORT_DOC: "@export-doc", EXPORT_HWP: "@export-hwp", EXPORT_SHEET: "@export-sheet", EXPORT_SLIDE: "@export-slide", EXPORT_BASE: "@export-base", EXPORT_BOARD: "@export-board", EXPORT_PDF: "@export-pdf", THEME: "@theme", NUMFMT: "@numfmt", ALIGN: "@align", SLIDE_ALIGN: "@slide-align", BORDER: "@border", CF: "@cf", USE_IN_FORMULA: "@name-use", CALC_OPTIONS: "@calc-options", SHEET_ROW: "@sheet-row", SHEET_COL: "@sheet-col", SHEET_TAB: "@sheet-tab", SHEET_FREEZE: "@sheet-freeze", SHEET_CLEAR: "@sheet-clear", SHEET_FILL: "@sheet-fill", SHEET_WHATIF: "@sheet-whatif", SHEET_SPARK: "@sheet-spark", SHEET_ARRANGE: "@sheet-arrange", SHEET_ORIENT: "@sheet-orient", SHEET_PASTE_OPTS: "@sheet-paste-opts", HWP_TOOLBOX: "@hwp-toolbox", HWP_OBJECT: "@hwp-object", HWP_CAPTION: "@hwp-caption", HWP_ROTATE: "@hwp-rotate", HWP_HEADER_FOOTER: "@hwp-header-footer", HWP_CELL_BORDER: "@hwp-cell-border", HWP_MANUSCRIPT: "@hwp-manuscript", HWP_DOC_WINDOW: "@hwp-doc-window", HWP_DATE_TIME: "@hwp-date-time", HWP_CHANGE_CHARS: "@hwp-change-chars",PAGES_TABLE: "@pages-table", PAGES_CASE: "@pages-case", PAGES_WRAP: "@pages-wrap", PAGES_TRANSFORM: "@pages-transform", PAGES_IMAGE: "@pages-image", PAGES_TOC: "@pages-toc", DOC_PASTE_OPTS: "@doc-paste-opts", DOC_EQUATION: "@doc-equation", DOC_DROPCAP: "@doc-dropcap", DOC_TEXT_CASE: "@doc-text-case", DOC_IMAGE_FMT: "@doc-image-fmt", DOC_COLUMNS: "@doc-columns", DOC_SECTION_BREAK: "@doc-section-break", DOC_HYPHENATION: "@doc-hyphenation", DOC_LINENUMBERS: "@doc-linenumbers", DOC_NOTE_NAV: "@doc-note-nav", DOC_TOC_ADD: "@doc-toc-add", DOC_CITE_STYLE: "@doc-cite-style", DOC_ARRANGE: "@doc-arrange", DOC_MARKUP: "@doc-markup", PASTE: "@paste", SELECT_ALL: "@select-all", SERVICES: "@services", HIDE: "@hide", HIDE_OTHERS: "@hide-others", SHOW_ALL: "@show-all", MINIMIZE: "@minimize", CLOSE_WINDOW: "@close-window", WINDOW_ZOOM_ID: "window:zoom", WINDOW_BRING_ALL_FRONT_ID: "window:bring-all-front", QUIT_ID: "app:quit" };
+const TOKENS = {
+  S: "-", NEW_DOCS: "@new-docs", EXPORT_DOC: "@export-doc", EXPORT_HWP: "@export-hwp", EXPORT_SHEET: "@export-sheet", EXPORT_SLIDE: "@export-slide", EXPORT_BASE: "@export-base", EXPORT_BOARD: "@export-board", EXPORT_PDF: "@export-pdf",
+  THEME: "@theme", NUMFMT: "@numfmt", ALIGN: "@align", SLIDE_ALIGN: "@slide-align", BORDER: "@border", CF: "@cf", USE_IN_FORMULA: "@name-use", CALC_OPTIONS: "@calc-options",
+  SHEET_ROW: "@sheet-row", SHEET_COL: "@sheet-col", SHEET_TAB: "@sheet-tab", SHEET_FREEZE: "@sheet-freeze", SHEET_CLEAR: "@sheet-clear", SHEET_FILL: "@sheet-fill", SHEET_WHATIF: "@sheet-whatif", SHEET_SPARK: "@sheet-spark", SHEET_ARRANGE: "@sheet-arrange", SHEET_ORIENT: "@sheet-orient", SHEET_PASTE_OPTS: "@sheet-paste-opts", SHEET_FIND_SELECT: "@sheet-find-select", SHEET_EQUATIONS: "@sheet-equations",
+  SLIDE_PRINT_LAYOUT: "@slide-print-layout", SLIDE_SELECT: "@slide-select", SLIDE_VIEW_COLOR: "@slide-view-color", SLIDE_TABLE: "@slide-table", SLIDE_VIDEO: "@slide-video", SLIDE_AUDIO: "@slide-audio", SLIDE_CHAR_SPACING: "@slide-char-spacing", SLIDE_TEXT_CASE: "@slide-text-case", SLIDE_GROUP: "@slide-group", SLIDE_ROTATE: "@slide-rotate", SLIDE_TEXT_DIR: "@slide-text-dir", SLIDE_TEXT_ANCHOR: "@slide-text-anchor", SLIDE_TEXT_COLS: "@slide-text-cols", SLIDE_LAYOUT: "@slide-layout", SLIDE_SECTION: "@slide-section", SLIDE_SIZE: "@slide-size", SLIDE_CUSTOM_SHOW: "@slide-custom-show", SLIDE_ANIM_ENTRANCE: "@slide-anim-entrance", SLIDE_ANIM_EMPHASIS: "@slide-anim-emphasis", SLIDE_ANIM_EXIT: "@slide-anim-exit", SLIDE_ANIM_PATH: "@slide-anim-path",
+  HWP_TOOLBOX: "@hwp-toolbox", HWP_OBJECT: "@hwp-object", HWP_CAPTION: "@hwp-caption", HWP_ROTATE: "@hwp-rotate", HWP_HEADER_FOOTER: "@hwp-header-footer", HWP_CELL_BORDER: "@hwp-cell-border", HWP_MANUSCRIPT: "@hwp-manuscript", HWP_DOC_WINDOW: "@hwp-doc-window", HWP_DATE_TIME: "@hwp-date-time", HWP_CHANGE_CHARS: "@hwp-change-chars", HWP_ZOOM: "@hwp-zoom", HWP_COLUMNS: "@hwp-columns",
+  PAGES_TABLE: "@pages-table", PAGES_CASE: "@pages-case", PAGES_WRAP: "@pages-wrap", PAGES_TRANSFORM: "@pages-transform", PAGES_IMAGE: "@pages-image", PAGES_TOC: "@pages-toc",
+  DOC_PASTE_OPTS: "@doc-paste-opts", DOC_EQUATION: "@doc-equation", DOC_DROPCAP: "@doc-dropcap", DOC_TEXT_CASE: "@doc-text-case", DOC_IMAGE_FMT: "@doc-image-fmt", DOC_COLUMNS: "@doc-columns", DOC_SECTION_BREAK: "@doc-section-break", DOC_HYPHENATION: "@doc-hyphenation", DOC_LINENUMBERS: "@doc-linenumbers", DOC_NOTE_NAV: "@doc-note-nav", DOC_TOC_ADD: "@doc-toc-add", DOC_CITE_STYLE: "@doc-cite-style", DOC_ARRANGE: "@doc-arrange", DOC_MARKUP: "@doc-markup", DOC_SYMBOL: "@doc-symbol",
+  PASTE: "@paste", SELECT_ALL: "@select-all", SERVICES: "@services", HIDE: "@hide", HIDE_OTHERS: "@hide-others", SHOW_ALL: "@show-all", MINIMIZE: "@minimize", CLOSE_WINDOW: "@close-window", WINDOW_ZOOM_ID: "window:zoom", WINDOW_BRING_ALL_FRONT_ID: "window:bring-all-front", QUIT_ID: "app:quit",
+};
 
 function readRustLayoutSources() {
   let src = read("crates/easyoffice-desktop/src/native_menu/layout.rs");
-  for (const part of ["bars.rs", "doc.rs", "hwp.rs", "pages.rs"]) {
+  for (const part of ["bars.rs", "doc.rs", "hwp.rs", "pages.rs", "slide.rs"]) {
     try {
       src += "\n" + read(`crates/easyoffice-desktop/src/native_menu/layout/${part}`);
     } catch {}

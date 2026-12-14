@@ -3,6 +3,7 @@ use super::*;
 mod contracts;
 mod hwp;
 mod pages;
+mod slide;
 
 const MODIFIERS: &[&str] = &["CmdOrCtrl", "Ctrl", "Alt", "Shift"];
 /// The keys that are the Control key itself on macOS, because the Command key of the same letter is a system key
@@ -335,7 +336,7 @@ fn a_kind_does_not_hold_the_items_of_other_kinds() {
     let slide_only = [
         "page:slide-master",
         "page:slide-snap",
-        "page:slide-transition",
+        "slide:transition-dialog",
         "page:slide-presenter",
     ];
     let pdf_only = [
@@ -358,8 +359,8 @@ fn a_kind_does_not_hold_the_items_of_other_kinds() {
         "table:doc-formula",
         "page:doc-header",
         "page:doc-footer",
+        "page:doc-paper",
     ];
-    let doc_slide_only = ["page:doc-paper"];
     let doc_pages_only = [
         "insert:toc",
         "insert:toc-update",
@@ -401,18 +402,6 @@ fn a_kind_does_not_hold_the_items_of_other_kinds() {
     }
     for kind in [
         MenuKind::Hwp,
-        MenuKind::Pages,
-        MenuKind::Sheet,
-        MenuKind::Pdf,
-        MenuKind::Base,
-        MenuKind::Board,
-        MenuKind::Start,
-        MenuKind::Conv,
-    ] {
-        not_in(kind, &doc_slide_only);
-    }
-    for kind in [
-        MenuKind::Hwp,
         MenuKind::Sheet,
         MenuKind::Slide,
         MenuKind::Pdf,
@@ -445,8 +434,6 @@ fn a_kind_does_not_hold_the_items_of_other_kinds() {
     not_in(
         MenuKind::Pages,
         &[
-            "format:para-numbering",
-            "format:para-bullet",
             "format:doc-justify",
             "format:justify",
             "page:columns",
@@ -641,7 +628,10 @@ fn the_spreadsheet_keeps_sort_filter_style_data_tools_in_data_and_the_frame_in_s
     let pdf_pages = lines_of(MenuKind::Pdf, "쪽");
     assert_eq!(pdf_pages, ["tool:pdf-rotate", "tool:pdf-splitmerge"]);
     let show = lines_of(MenuKind::Slide, "슬라이드 쇼");
-    assert_eq!(show, ["page:slide-transition", "page:slide-presenter"]);
+    assert!(
+        show.contains(&"slide:transition-dialog") && show.contains(&"page:slide-presenter"),
+        "슬라이드 쇼 keeps transition dialog and presenter"
+    );
 }
 
 #[test]
@@ -833,6 +823,17 @@ fn the_file_and_view_menus_keep_the_reference_order_and_separators() {
                     "view:theme-toggle",
                     "-",
                     "view:toolbar-labels",
+                ],
+                "{kind:?}"
+            );
+        } else if kind == MenuKind::Hwp {
+            assert_eq!(
+                view[..4],
+                [
+                    "view:zoom-in",
+                    "view:zoom-out",
+                    "view:zoom-dialog",
+                    layout::HWP_ZOOM,
                 ],
                 "{kind:?}"
             );

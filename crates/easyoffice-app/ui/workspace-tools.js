@@ -15,7 +15,10 @@
   function describeApproximatedAlign(doc, mod) {
     if (mod !== "DOC" && mod !== "HWP") return "";
     const count = doc.querySelectorAll("#doc-editor [data-eo-align]").length;
-    return count > 0 ? " · 배분·나눔 정렬 " + count + "개 문단은 양쪽 정렬로 저장" : "";
+    if (count <= 0) return "";
+    return mod === "HWP"
+      ? " · 배분·나눔 정렬 " + count + "개 문단은 양쪽 정렬로 저장"
+      : " · 균등 분할·나눔 정렬 " + count + "개 문단은 양쪽 맞춤으로 저장";
   }
 
   // The PDF Studio's highlight annotation as the card badge shows it: "형광펜: '문구'".
@@ -317,7 +320,9 @@
     }
 
     function defaultSaveSpecForModule(mod, saveAs) {
-      const fallbackExt = SAVE_EXT_BY_MODULE[mod] || "docx";
+      const isPages = mod === "DOC" && document.getElementById("doc-editor")?.dataset?.eoDocFlavor === "pages";
+      const prefExt = mod === "DOC" && !isPages ? host.__EASYOFFICE_DOC_OPTIONS__?.defaultSaveFormat?.() : null;
+      const fallbackExt = (prefExt && BIDIRECTIONAL_SAVE_EXTS.DOC?.has(prefExt) ? prefExt : null) || SAVE_EXT_BY_MODULE[mod] || "docx";
       if (saveAs || mod === "PDF") return { ext: fallbackExt, inPlace: false };
       const openedExt = openedExtensionOf(mod);
       // No file name: the document came from no file (or its open failed). Save asks where to write;

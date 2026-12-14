@@ -275,7 +275,9 @@
           opt.textContent = item.label;
           select.appendChild(opt);
         }
-        select.value = specs[0]?.ext || "docx";
+        const isPages = mod === "DOC" && document.getElementById("doc-editor")?.dataset?.eoDocFlavor === "pages";
+        const prefExt = mod === "DOC" && !isPages ? host.__EASYOFFICE_DOC_OPTIONS__?.defaultSaveFormat?.() : null;
+        select.value = (prefExt && specs.some((s) => s.ext === prefExt)) ? prefExt : (specs[0]?.ext || "docx");
         host.__EASYOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(select);
       }
       if (nameInput) nameInput.value = resolveSaveFileBase(mod);

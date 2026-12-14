@@ -256,7 +256,12 @@
         });
         return stale.length > 0;
       }, "정렬할 문단을 먼저 선택하세요", alignmentTargets);
-      if (res.changed && APPROXIMATED_ALIGN_LABEL[mode]) setFeedback(APPROXIMATED_ALIGN_LABEL[mode] + " 정렬은 저장할 때 양쪽 정렬로 기록됩니다");
+      if (res.changed && APPROXIMATED_ALIGN_LABEL[mode]) {
+        const alignMsg = mode === "distribute" && docFlavorOf() !== "hwp"
+          ? "균등 분할은 저장할 때 양쪽 맞춤으로 기록됩니다"
+          : APPROXIMATED_ALIGN_LABEL[mode] + " 정렬은 저장할 때 양쪽 정렬로 기록됩니다";
+        setFeedback(alignMsg);
+      }
       return res;
     }
 
@@ -480,16 +485,25 @@
       return Number.isFinite(stageZoom) && stageZoom > 0 ? stageZoom / 100 : 1;
     }
 
+    function resolveUnitStep(unit, zoomRatio, scale) {
+      if (unit === "mm") return scale.labelStepMm;
+      if (unit === "cm") return scale.labelStepMm / 10;
+      const pxPerUnit = unit === "in" ? PX_PER_MM * 25.4 : unit === "pt" ? (PX_PER_MM * 25.4) / 72 : PX_PER_MM * 10;
+      const minStep = unit === "pt" ? 24 : 1;
+      return niceStepCeil(Math.max(minStep, MIN_LABEL_SPACING_PX / (pxPerUnit * zoomRatio)));
+    }
+
     function syncRuler(overrideZoom, firstBlock) {
       const zoomRatio = currentZoomRatio(overrideZoom);
       const scale = resolveRulerScale(zoomRatio);
       const isHwp = docFlavorOf() === "hwp";
-      const rulerKey = scale.labelStepMm + (isHwp ? ":mm" : ":cm");
+      const unit = isHwp ? "mm" : (host.__EASYOFFICE_DOC_OPTIONS__?.rulerUnit?.() || "cm");
+      const step = resolveUnitStep(unit, zoomRatio, scale);
+      const rulerKey = unit + ":" + step;
       if (rulerKey !== lastRulerKey) {
         lastRulerKey = rulerKey;
         const unitEl = byId("ruler-corner");
-        if (unitEl) unitEl.textContent = isHwp ? "mm" : "cm";
-        const step = isHwp ? scale.labelStepMm : scale.labelStepMm / 10;
+        if (unitEl) unitEl.textContent = unit;
         const hTrack = document.querySelector("#h-ruler .ruler-track");
         if (hTrack) {
           const labels = [];

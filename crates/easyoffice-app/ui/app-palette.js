@@ -67,7 +67,7 @@
           for (const c of cats[cat]) {
             const suffix = c.id.replace(/^[a-z]+-/, "");
             if (c.id.endsWith("-view-ribbon") || excluded?.has(suffix)) continue;
-            if (isPages && ["layout-columns", "mod-symbol", "para-numbering", "para-bullet", "doc-mod-mailmerge"].includes(suffix)) continue;
+            if (isPages && ["layout-columns", "mod-symbol", "doc-mod-mailmerge"].includes(suffix)) continue;
             const pages = isPages ? host.__EASYOFFICE_PAGES_COMMANDS__ : null, label = pages?.PALETTE_TITLES[suffix] ?? c.title;
             const dispShortcut = fmt(pages?.PALETTE_KEYS[suffix] ?? ribbonCatalog.resolveRibbonShortcutLabel(c.id, c.shortcut));
             const extraKeys = c.id.endsWith("-insert-link") ? " 책갈피 링크 hyperlink" : "";

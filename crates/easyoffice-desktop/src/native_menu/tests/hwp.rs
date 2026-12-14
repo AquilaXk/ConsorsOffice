@@ -77,6 +77,11 @@ fn the_hangul_bar_follows_the_official_menu_order_and_names() {
         "page:column-break",
         "page:column-def-break",
         "page:section-break",
+        "page:col-1",
+        "page:col-2",
+        "page:col-3",
+        "page:col-left",
+        "page:col-right",
         "page:columns",
         "page:section-settings",
         "page:manuscript",
@@ -107,7 +112,54 @@ fn the_hangul_bar_follows_the_official_menu_order_and_names() {
         "배포용 문서 편집"
     );
     let review = hwp_ids("검토");
-    assert!(review.contains(&"tool:review-track") && review.contains(&"tool:review-history"));
+    assert_eq!(
+        review,
+        ["tool:review-history", "tool:hwp-compare"],
+        "검토 keeps implemented history & 문서 비교, omits unimplemented review-track & duplicate review-comment"
+    );
+    let edit = hwp_ids("편집");
+    assert!(
+        edit.contains(&"edit:format-paste"),
+        "편집 includes 모양 붙여넣기"
+    );
+    let insert = hwp_ids("입력");
+    assert!(
+        insert.contains(&"insert:para-band") && insert.contains(&"tool:review-comment"),
+        "입력 includes 문단 띠 and 새 메모"
+    );
+    let format = hwp_ids("서식");
+    assert!(
+        format.contains(&"format:bullet-shape"),
+        "서식 includes 글머리표 모양"
+    );
+    let zoom = layout::hwp_submenu("@hwp-zoom").expect("the 배율 submenu");
+    for pct in [
+        "view:zoom-fit-page",
+        "view:zoom-fit-width",
+        "view:zoom-50",
+        "view:zoom-75",
+        "view:zoom-100",
+        "view:zoom-125",
+        "view:zoom-150",
+        "view:zoom-200",
+        "view:zoom-300",
+        "view:zoom-500",
+    ] {
+        assert!(zoom.lines.contains(&pct), "배율 missing {pct}");
+    }
+    let cols = layout::hwp_submenu("@hwp-columns").expect("the 단 submenu");
+    assert_eq!(
+        cols.lines,
+        [
+            "page:col-1",
+            "page:col-2",
+            "page:col-3",
+            "page:col-left",
+            "page:col-right",
+            layout::SEPARATOR,
+            "page:columns",
+        ]
+    );
     let tool = hwp_ids("도구");
     assert!(
         !tool.contains(&"tool:bench-run"),

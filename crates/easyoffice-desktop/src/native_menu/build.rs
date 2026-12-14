@@ -11,9 +11,9 @@ use super::layout::{
     EXPORT_BOARD_LINES, EXPORT_DOC, EXPORT_DOC_LINES, EXPORT_PDF, EXPORT_PDF_LINES, EXPORT_SHEET,
     EXPORT_SHEET_LINES, EXPORT_SLIDE, EXPORT_SLIDE_LINES, HIDE, HIDE_OTHERS, MINIMIZE, NEW_DOCS,
     NEW_DOC_IDS, NUMFMT, NUMFMT_LINES, PASTE, SELECT_ALL, SEPARATOR, SERVICES, SHEET_ARRANGE,
-    SHEET_CLEAR, SHEET_COL, SHEET_FILL, SHEET_FREEZE, SHEET_ORIENT, SHEET_PASTE_OPTS, SHEET_ROW,
-    SHEET_SPARK, SHEET_TAB, SHEET_WHATIF, SHOW_ALL, SLIDE_ALIGN, SLIDE_ALIGN_LINES, THEME,
-    THEME_IDS, USE_IN_FORMULA, USE_IN_FORMULA_LINES,
+    SHEET_CLEAR, SHEET_COL, SHEET_EQUATIONS, SHEET_FILL, SHEET_FIND_SELECT, SHEET_FREEZE,
+    SHEET_ORIENT, SHEET_PASTE_OPTS, SHEET_ROW, SHEET_SPARK, SHEET_TAB, SHEET_WHATIF, SHOW_ALL,
+    THEME, THEME_IDS, USE_IN_FORMULA, USE_IN_FORMULA_LINES,
 };
 use super::{
     check, custom, is_check_item, label_for, quit_item, spec, window_bring_all_front_item,
@@ -51,6 +51,7 @@ fn submenu<R: Runtime>(
         if let Some(sub) = layout::hwp_submenu(line)
             .or_else(|| layout::pages_submenu(line))
             .or_else(|| layout::doc_submenu(line))
+            .or_else(|| layout::slide_submenu(line))
         {
             builder = builder.item(&nested(app, kind, sub.title, sub.lines)?);
             continue;
@@ -67,11 +68,11 @@ fn submenu<R: Runtime>(
             THEME => builder.item(&nested(app, kind, "테마", &THEME_IDS)?),
             NUMFMT => builder.item(&nested(app, kind, "표시 형식", &NUMFMT_LINES)?),
             ALIGN => builder.item(&nested(app, kind, "맞춤", &ALIGN_LINES)?),
-            SLIDE_ALIGN => builder.item(&nested(app, kind, "맞춤", &SLIDE_ALIGN_LINES)?),
             BORDER => builder.item(&nested(app, kind, "테두리", &BORDER_LINES)?),
             CF => builder.item(&nested(app, kind, "조건부 서식", &CF_LINES)?),
             SHEET_ROW | SHEET_COL | SHEET_TAB | SHEET_FREEZE | SHEET_FILL | SHEET_CLEAR
-            | SHEET_WHATIF | SHEET_SPARK | SHEET_ARRANGE | SHEET_ORIENT | SHEET_PASTE_OPTS => {
+            | SHEET_WHATIF | SHEET_SPARK | SHEET_ARRANGE | SHEET_ORIENT | SHEET_PASTE_OPTS
+            | SHEET_FIND_SELECT | SHEET_EQUATIONS => {
                 let sub = layout::sheet_submenu(line).expect("a sheet submenu token");
                 builder.item(&nested(app, kind, sub.title, sub.lines)?)
             }

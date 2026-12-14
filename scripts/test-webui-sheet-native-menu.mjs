@@ -25,7 +25,7 @@ const open = async () => {
   return harness;
 };
 
-test("the table holds the 21 number-format items, the 133 sheet action items and 7 paste items", () => {
+test("the table holds the 21 number-format items, the 146 sheet action items and 7 paste items", () => {
   const items = sheetItems();
   const numfmt = items.filter((i) => i.name === "sheet-numfmt");
   assert.equal(numfmt.length, 21, "the 15 base number formats plus 6 PD-487 accounting currency/more items");
@@ -41,7 +41,7 @@ test("the table holds the 21 number-format items, the 133 sheet action items and
     ],
   );
   const acts = items.filter((i) => i.name === "sheet-act");
-  assert.equal(acts.length, 133, "the 61 of items.rs and the 72 of items_sheet.rs (PD-400..PD-487)");
+  assert.equal(acts.length, 146, "the 61 of items.rs and the 85 of items_sheet.rs (PD-400..PD-490)");
   assert.deepEqual(
     acts.filter((i) => i.id === "sheet:table-format-gallery").map((i) => [i.id, i.label, i.argument]),
     [["sheet:table-format-gallery", "표 서식…", "table-format-gallery"]],

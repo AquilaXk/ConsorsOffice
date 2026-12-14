@@ -215,7 +215,7 @@
 
     function syncProductLabels(mod, isPages) {
       const corner = byId("ruler-corner");
-      if (corner) corner.textContent = mod === "HWP" ? "mm" : "cm";
+      if (corner) corner.textContent = mod === "HWP" ? "mm" : (host.__EASYOFFICE_DOC_OPTIONS__?.rulerUnit?.() || "cm");
       const hwp = mod === "HWP";
       const setTitle = (id, text) => {
         const el = byId(id);
@@ -278,6 +278,7 @@
         ["btn-align-center", `가운데 ${alignSuffix}`],
         ["btn-align-right", `오른쪽 ${alignSuffix}`],
         ["btn-align-justify", justifyWord],
+        ["btn-align-distribute", hwp ? "배분 정렬" : "균등 분할"],
       ]) {
         const el = byId(id);
         if (!el) continue;
@@ -326,8 +327,8 @@
         ["#doc-font-size-input", sizeWord],
         ["#btn-size-up", `${sizeWord} 크게`],
         ["#btn-size-down", `${sizeWord} 작게`],
-        ["#btn-zoom-fit-width", word ? "페이지 너비" : "폭 맞춤"],
-        ["#btn-zoom-fit-page", word ? "한 페이지" : "쪽 맞춤"],
+        ["#btn-zoom-fit-width", word ? "페이지 너비" : pages ? "페이지 너비에 맞추기" : "폭 맞춤"],
+        ["#btn-zoom-fit-page", word ? "한 페이지" : pages ? "페이지 맞추기" : "쪽 맞춤"],
         ["#btn-copilot-toggle", "코파일럿", pages ? "코파일럿" : "코파일럿 (Ctrl+Shift+K)"],
         ['[data-hf-action="page-number"]', word || pages ? "페이지 번호 삽입" : "쪽 번호 삽입"],
         ['[data-hf-action="total-pages"]', word || pages ? "페이지 수 삽입" : "총 쪽수 삽입"],

@@ -514,4 +514,45 @@ pub const SHEET_ITEMS: &[MenuItemSpec] = &[
         "표 서식…",
         "table-format-gallery"
     ),
+    sa!("sheet:goto-special", "이동 옵션…", "goto-special"),
+    sa!("sheet:special-formulas", "수식", "special-formulas"),
+    sa!("sheet:special-notes", "메모", "special-notes"),
+    sa!("sheet:special-condfmt", "조건부 서식", "special-condfmt"),
+    sa!("sheet:special-constants", "상수", "special-constants"),
+    sa!(
+        "sheet:special-validation",
+        "데이터 유효성 검사",
+        "special-validation"
+    ),
+    sa!(
+        "sheet:eq-circle-area",
+        "원의 넓이",
+        "insert-equation-preset-circle-area"
+    ),
+    sa!(
+        "sheet:eq-binomial",
+        "이항 정리",
+        "insert-equation-preset-binomial"
+    ),
+    sa!(
+        "sheet:eq-quadratic",
+        "이차 공식",
+        "insert-equation-preset-quadratic"
+    ),
+    sa!(
+        "sheet:eq-pythagorean",
+        "피타고라스 정리",
+        "insert-equation-preset-pythagorean"
+    ),
+    sa!(
+        "sheet:eq-fourier",
+        "푸리에 급수",
+        "insert-equation-preset-fourier"
+    ),
+    sa!(
+        "sheet:eq-taylor",
+        "테일러 급수",
+        "insert-equation-preset-taylor"
+    ),
+    sa!("sheet:eq-ink", "잉크 수식…", "insert-equation-ink"),
 ];

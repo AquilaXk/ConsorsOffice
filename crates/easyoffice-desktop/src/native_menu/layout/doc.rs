@@ -22,9 +22,15 @@ pub const DOC_CITE_STYLE: &str = "@doc-cite-style";
 pub const DOC_ARRANGE: &str = "@doc-arrange";
 pub const DOC_MARKUP: &str = "@doc-markup";
 pub const DOC_LINENUMBERS: &str = "@doc-linenumbers";
+pub const DOC_SYMBOL: &str = "@doc-symbol";
 
 /// Submenus belonging to the word-processor (`DOC`) native menu bar.
-pub const DOC_SUBMENUS: [TokenSubmenu; 14] = [
+pub const DOC_SUBMENUS: [TokenSubmenu; 15] = [
+    TokenSubmenu {
+        token: DOC_SYMBOL,
+        title: "기호",
+        lines: &["insert:symbol"],
+    },
     TokenSubmenu {
         token: DOC_ARRANGE,
         title: "정렬",
@@ -38,6 +44,9 @@ pub const DOC_SUBMENUS: [TokenSubmenu; 14] = [
             "page:doc-obj-align-left",
             "page:doc-obj-align-center",
             "page:doc-obj-align-right",
+            "page:doc-obj-align-top",
+            "page:doc-obj-align-middle",
+            "page:doc-obj-align-bottom",
             "page:doc-obj-dist-h",
             "page:doc-obj-dist-v",
             SEPARATOR,
@@ -46,6 +55,8 @@ pub const DOC_SUBMENUS: [TokenSubmenu; 14] = [
             "page:doc-obj-regroup",
             "page:doc-obj-lock",
             SEPARATOR,
+            "page:doc-obj-rot-r",
+            "page:doc-obj-rot-l",
             "page:doc-obj-flip-h",
             "page:doc-obj-flip-v",
             "page:doc-obj-rot-free",
@@ -286,7 +297,7 @@ const INSERT_DOC: MenuSpec = menu(
         "insert:endnote",
         DOC_NOTE_NAV,
         "insert:doc-note-show",
-        "insert:symbol",
+        DOC_SYMBOL,
         "insert:doc-textbox",
         "insert:doc-wordart",
         "insert:doc-form-control",

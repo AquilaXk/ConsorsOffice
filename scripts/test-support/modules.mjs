@@ -50,6 +50,17 @@ export function commandItem(document, commandId) {
   );
 }
 
+/** Runs any ribbon command of the active module through the command palette search modal. */
+export function runPaletteCommand(document, userClick, commandId) {
+  userClick(document.getElementById("btn-command-palette"));
+  const input = document.getElementById("cmd-search-input");
+  input.value = commandId;
+  input.dispatchEvent({ type: "input" });
+  const item = document.querySelector("#cmd-palette-list .cp-item");
+  if (!item) throw new Error(`Missing palette command: ${commandId}`);
+  userClick(item);
+}
+
 /** Puts the caret in the first cell of the first table of the document editor (the table menu's items need one), making a table when there is none. */
 export function putCaretInFirstTable(document, selection) {
   const editor = document.getElementById("doc-editor");

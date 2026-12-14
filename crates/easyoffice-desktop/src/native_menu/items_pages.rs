@@ -119,6 +119,22 @@ pub const PAGES_ITEMS: &[MenuItemSpec] = &[
         "doc-obj-align-center"
     ),
     sc!("arrange:align-right", "오른쪽 맞춤", "doc-obj-align-right"),
+    sc!("arrange:align-top", "위쪽 맞춤", "doc-obj-align-top"),
+    sc!("arrange:align-middle", "중간 맞춤", "doc-obj-align-middle"),
+    sc!(
+        "arrange:align-bottom",
+        "아래쪽 맞춤",
+        "doc-obj-align-bottom"
+    ),
+    sc!("arrange:flip-h", "좌우 대칭", "image-flip-h"),
+    sc!("arrange:flip-v", "상하 대칭", "image-flip-v"),
+    sc!("arrange:rotate-free", "회전…", "image-rotate-free"),
+    sc!(
+        "insert:pages-page-number",
+        "페이지 번호",
+        "pages-page-number"
+    ),
+    sc!("insert:pages-total-pages", "페이지 수", "pages-total-pages"),
     sc!("arrange:dist-h", "가로로 배분", "doc-obj-dist-h"),
     sc!("arrange:dist-v", "세로로 배분", "doc-obj-dist-v"),
     sc!("arrange:group", "그룹화", "doc-obj-group"),
@@ -135,6 +151,8 @@ pub fn label(id: &str) -> Option<&'static str> {
         "edit:cut" => "오려두기",
         "edit:replace" => "찾기 및 대치",
         "view:para-marks" => "보이지 않는 요소 보기",
+        "view:zoom-fit-page" => "페이지 맞추기",
+        "view:zoom-fit-width" => "페이지 너비에 맞추기",
         "tool:review-stats" => "단어 수 보기",
         "tool:review-comment" => "주석 추가",
         "insert:image" => "이미지",
@@ -164,6 +182,7 @@ pub fn label(id: &str) -> Option<&'static str> {
         "table:col-equal" => "같은 너비로 열 조절",
         "table:border-bg" => "테두리 및 음영",
         "table:cell-props" => "표 속성",
+        "table:sum" => "합계",
         _ => return None,
     })
 }

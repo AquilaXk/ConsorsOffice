@@ -390,6 +390,7 @@ const PROD_APP_SCRIPTS = [
   "../crates/easyoffice-app/ui/native-menu-hwp.js",
   "../crates/easyoffice-app/ui/native-menu-doc.js",
   "../crates/easyoffice-app/ui/native-menu-sheet.js",
+  "../crates/easyoffice-app/ui/native-menu-slide.js",
   "../crates/easyoffice-app/ui/shell-chrome.js",
   "../crates/easyoffice-app/ui/copilot-catalog.js",
   "../crates/easyoffice-app/ui/copilot-text.js",

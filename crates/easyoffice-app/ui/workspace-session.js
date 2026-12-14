@@ -56,7 +56,8 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
     // Theme toggle and 100% actual size also work in BASE/BOARD/CONV outside the 5 ribbon modules.
     "view-theme": ALL_MODULES, "view-zoom": ALL_MODULES,
     // A PDF page has no style, table, shape or link to apply: there these four only answer with a status line.
-    ...Object.fromEntries(["home-style", "insert-table", "insert-shape", "insert-link"].map((cmd) => [cmd, EDIT_MODULES])),
+    ...Object.fromEntries(["insert-table", "insert-shape", "insert-link"].map((cmd) => [cmd, EDIT_MODULES])),
+    "home-style": ["DOC", "HWP", "SHEET"],
     ...MODULE_SPECIFIC_COMMANDS,
   };
   const TOOLBAR_ID_COMMANDS = {
@@ -415,7 +416,11 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
     let pendingEdit = false;
     let guardRegistered = false;
     let restoring = false;
+    const MIN_AUTORECOVER_MIN = 1;
+    const MAX_AUTORECOVER_MIN = 120;
+    const DEFAULT_AUTORECOVER_MIN = 10;
     let autosaveTimer = null;
+    let autoRecoverTimer = null;
     let lastEditableRange = null;
     let bootstrapRetry = null;
 
@@ -537,6 +542,29 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       await runExclusive(() => flushAutosaveNow());
     }
 
+    function autoRecoverIntervalMs() {
+      const raw = Number(host.__EASYOFFICE_DOC_OPTIONS__?.autoRecoverMinutes?.());
+      const mins = Number.isInteger(raw) && raw >= MIN_AUTORECOVER_MIN && raw <= MAX_AUTORECOVER_MIN ? raw : DEFAULT_AUTORECOVER_MIN;
+      return mins * 60_000;
+    }
+
+    function clearAutoRecoverTimer() {
+      if (autoRecoverTimer !== null) host.clearTimeout?.(autoRecoverTimer);
+      autoRecoverTimer = null;
+    }
+
+    function scheduleAutoRecover() {
+      clearAutoRecoverTimer();
+      if (discarded || deps.isCapturePaused?.()) return;
+      autoRecoverTimer = host.setTimeout?.(() => {
+        autoRecoverTimer = null;
+        if (!discarded && (pendingActivity || dirty) && !isSheetEditPending() && !deps.isCapturePaused?.()) {
+          void runExclusive(captureAndPersist).catch(() => {});
+        }
+        if (!discarded && dirty) scheduleAutoRecover();
+      }, autoRecoverIntervalMs()) ?? null;
+    }
+
     function scheduleAutosave() {
       if (autosaveTimer !== null) host.clearTimeout?.(autosaveTimer);
       autosaveTimer = host.setTimeout?.(() => {
@@ -554,6 +582,7 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       if (isEdit) pendingEdit = true;
       syncUnloadGuard();
       scheduleAutosave();
+      scheduleAutoRecover();
     }
 
     function establishBaseline(restoredRecord) {
@@ -580,6 +609,7 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
         pendingEdit = false;
         persistRecord(snap);
         syncUnloadGuard();
+        clearAutoRecoverTimer();
       });
     }
 
@@ -615,6 +645,7 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       discarded = true;
       if (autosaveTimer !== null) host.clearTimeout?.(autosaveTimer);
       autosaveTimer = null;
+      clearAutoRecoverTimer();
       try { resolveStorage()?.removeItem(storageKey()); } catch {}
     }
 
@@ -628,6 +659,9 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
         if (!isNonDocInputTarget(target) && target?.closest?.(CLICK_MUTATING_CONTROL_SELECTOR)) noteActivity(false);
       });
       host.addEventListener?.("pagehide", () => flushAutosaveNow());
+      document.addEventListener?.("eo-doc-options-change", () => {
+        if (dirty || pendingActivity) scheduleAutoRecover();
+      });
       document.addEventListener?.("selectionchange", () => {
         const r = captureSelectionRange();
         if (r && editableRootFor(r.commonAncestorContainer)) lastEditableRange = r;
@@ -770,6 +804,10 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
 
     document.getElementById("btn-bootstrap-retry")?.addEventListener("click", () => {
       if (typeof bootstrapRetry === "function") bootstrapRetry();
+    });
+
+    host.__EASYOFFICE_WORKSPACE_SESSION_STATE__ = Object.freeze({
+      autoRecoverIntervalMs,
     });
 
     return {

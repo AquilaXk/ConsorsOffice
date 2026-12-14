@@ -130,7 +130,7 @@ test("PD-361: START and CONV keep a minimal 5-menu chrome and clear docFlavor ac
   await flushAsyncTurns(12);
   assert.deepEqual(visibleMenus(h.document), ["파일", "편집", "보기", "삽입", "서식", "레이아웃", "표", "도구", "도움말"]);
   assert.equal(h.document.getElementById("ruler-corner").textContent, "cm");
-  assert.equal(h.document.getElementById("btn-align-distribute").hidden, true);
+  assert.equal(h.document.getElementById("btn-align-distribute").hidden, false);
   assert.equal(h.document.getElementById("btn-align-divide").hidden, true);
 
   await pickFile(h.document, makeFixtureFile("spec.pages", "pages-bytes"));
@@ -459,7 +459,8 @@ test("Official Korean terminology separation holds across DOC, PAGES, SHEET, SLI
   assert.equal(doc.querySelector('[data-slide-act="delete-element"] .md-label').textContent, "개체 삭제");
   assert.equal(doc.getElementById("btn-slide-delete").getAttribute("aria-label"), "슬라이드 삭제");
   assert.equal(doc.querySelector('label[for="slide-transition-select"]').textContent, "전환");
-  assert.equal(shownLabel("slide-mod-transition"), "전환 효과");
+  assert.equal(doc.querySelector('[data-slide-act="transition-dialog"] .md-label').textContent, "화면 전환…");
+  assert.equal(doc.querySelector('[data-studio-menu-cmd="slide-mod-transition"]'), null);
   assert.equal(shownLabel("slide-mod-presenter"), "발표자 보기");
   assert.deepEqual([...doc.querySelectorAll('#menu-bar [data-menu="format"] > .menu-dropdown > .md-sub')].filter((el) => !el.hidden).map((el) => el.querySelector(".md-label").textContent), ["문자 간격", "대/소문자 바꾸기", "맞춤", "그룹화", "회전", "텍스트 방향", "텍스트 맞춤", "열 추가 또는 제거"]);
   assert.deepEqual([...doc.querySelectorAll("#slide-layout-select option")].map((o) => o.textContent), ["제목 슬라이드", "제목 및 내용", "구역 머리글", "콘텐츠 2개", "비교", "제목만", "빈 화면", "캡션 있는 콘텐츠", "캡션 있는 그림"]);

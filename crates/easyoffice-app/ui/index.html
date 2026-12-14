@@ -81,7 +81,6 @@
               <div class="md-item" data-kinds="HWP" data-hwp-save-as="hwp" role="menuitem" tabindex="-1"><span class="md-label">다른 이름으로 저장</span><span class="md-hint">HWP</span><span class="md-shortcut">Ctrl+Shift+S</span></div>
               <div class="md-item" data-kinds="HWP" data-hwp-save-as="hwpx" role="menuitem" tabindex="-1"><span class="md-label">다른 이름으로 저장</span><span class="md-hint">HWPX</span></div>
               <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="layout-paper" role="menuitem" tabindex="-1"><span class="md-label">페이지 설정</span></div>
-              <div class="md-item" data-kinds="SLIDE" data-studio-menu-cmd="layout-paper" role="menuitem" tabindex="-1"><span class="md-label">용지 설정</span></div>
               <div class="md-item" data-kinds="HWP" data-studio-menu-cmd="layout-paper" role="menuitem" tabindex="-1"><span class="md-label">편집 용지</span></div>
               <div class="md-item" data-kinds="PAGES" data-studio-menu-cmd="layout-paper" role="menuitem" tabindex="-1"><span class="md-label">페이지 설정</span></div>
               <div class="md-item" data-kinds="SHEET" data-sheet-act="page-setup" role="menuitem" tabindex="-1"><span class="md-label">페이지 설정…</span></div>
@@ -248,8 +247,10 @@
               <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="view-multipage" role="menuitem" tabindex="-1"><span class="md-label">여러 페이지</span></div>
               <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="view-fullscreen" role="menuitem" tabindex="-1"><span class="md-label">전체 화면</span></div>
               <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="zoom-fit-width" role="menuitem" tabindex="-1"><span class="md-label">페이지 너비</span></div>
-              <div class="md-item" data-kinds="PAGES HWP SHEET SLIDE PDF" data-studio-menu-cmd="zoom-fit-page" role="menuitem" tabindex="-1"><span class="md-label">쪽 맞춤</span></div>
-              <div class="md-item" data-kinds="PAGES HWP SHEET SLIDE PDF" data-studio-menu-cmd="zoom-fit-width" role="menuitem" tabindex="-1"><span class="md-label">폭 맞춤</span></div>
+              <div class="md-item" data-kinds="PAGES" data-studio-menu-cmd="zoom-fit-page" role="menuitem" tabindex="-1"><span class="md-label">페이지 맞추기</span></div>
+              <div class="md-item" data-kinds="PAGES" data-studio-menu-cmd="zoom-fit-width" role="menuitem" tabindex="-1"><span class="md-label">페이지 너비에 맞추기</span></div>
+              <div class="md-item" data-kinds="HWP SHEET SLIDE PDF" data-studio-menu-cmd="zoom-fit-page" role="menuitem" tabindex="-1"><span class="md-label">쪽 맞춤</span></div>
+              <div class="md-item" data-kinds="HWP SHEET SLIDE PDF" data-studio-menu-cmd="zoom-fit-width" role="menuitem" tabindex="-1"><span class="md-label">폭 맞춤</span></div>
               <div class="md-item" data-kinds="DOC PAGES SHEET SLIDE PDF BASE BOARD START CONV" data-studio-menu-cmd="view-zoom" role="menuitem" tabindex="-1"><span class="md-label">100%</span><span class="md-shortcut">Ctrl+0</span></div>
               <div class="md-item" data-kinds="SHEET" data-sheet-act="zoom-selection" role="menuitem" tabindex="-1"><span class="md-label">선택 영역 확대/축소</span></div>
               <div class="md-item" data-kinds="HWP" data-studio-menu-cmd="view-zoom" role="menuitem" tabindex="-1"><span class="md-label">실제 크기</span><span class="md-shortcut">Ctrl+0</span></div>
@@ -270,8 +271,8 @@
                 </div>
               </div>
               <div class="md-sep"></div>
-              <div class="md-item" data-kinds="DOC PAGES SHEET SLIDE PDF" data-studio-menu-cmd="view-split" role="menuitem" tabindex="-1"><span class="md-label">창 나누기</span></div>
-              <div class="md-item" data-kinds="DOC PAGES SHEET SLIDE PDF" data-studio-menu-cmd="view-outline" role="menuitem" tabindex="-1"><span class="md-label">문서 개요…</span></div>
+              <div class="md-item" data-kinds="DOC PAGES SHEET PDF" data-studio-menu-cmd="view-split" role="menuitem" tabindex="-1"><span class="md-label">창 나누기</span></div>
+              <div class="md-item" data-kinds="DOC PAGES SHEET PDF" data-studio-menu-cmd="view-outline" role="menuitem" tabindex="-1"><span class="md-label">문서 개요…</span></div>
               <div class="md-item" data-kinds="PAGES" data-pages-inspector-toggle="true" role="menuitemcheckbox" aria-checked="true" tabindex="-1"><span class="md-icon"></span><span class="md-label">포맷 속성</span></div>
               <div class="md-item" data-kinds="PAGES" data-studio-menu-cmd="view-page-thumbnails" role="menuitem" tabindex="-1"><span class="md-label">페이지 썸네일</span></div>
               <div class="md-item" data-kinds="PAGES" data-studio-menu-cmd="view-pages-toc" role="menuitem" tabindex="-1"><span class="md-label">목차 보기</span></div>
@@ -410,6 +411,10 @@
               </div>
               <div class="md-item" data-kinds="PAGES" data-studio-menu-cmd="mod-header" role="menuitem" tabindex="-1"><span class="md-label">머리말</span></div>
               <div class="md-item" data-kinds="PAGES" data-studio-menu-cmd="mod-footer" role="menuitem" tabindex="-1"><span class="md-label">꼬리말</span></div>
+              <div class="md-sep" data-kinds="PAGES"></div>
+              <div class="md-item" data-kinds="PAGES" data-studio-menu-cmd="pages-page-number" role="menuitem" tabindex="-1"><span class="md-label">페이지 번호</span></div>
+              <div class="md-item" data-kinds="PAGES" data-studio-menu-cmd="pages-total-pages" role="menuitem" tabindex="-1"><span class="md-label">페이지 수</span></div>
+              <div class="md-item" data-kinds="PAGES" data-studio-menu-cmd="review-comment" role="menuitem" tabindex="-1"><span class="md-label">주석 추가</span><span class="md-shortcut">Ctrl+Shift+K</span></div>
               <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="doc-mod-mailmerge" role="menuitem" tabindex="-1"><span class="md-label">편지 병합</span></div>
               <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="doc-envelopes" role="menuitem" tabindex="-1"><span class="md-label">봉투…</span></div>
               <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="doc-labels" role="menuitem" tabindex="-1"><span class="md-label">레이블…</span></div>
@@ -603,14 +608,14 @@
                 </div>
               </div>
               <div class="md-sep"></div>
-              <div class="md-item" data-studio-menu-cmd="home-style" role="menuitem" tabindex="-1"><span class="md-label">스타일 적용</span></div>
+              <div class="md-item" data-kinds="DOC PAGES HWP SHEET" data-studio-menu-cmd="home-style" role="menuitem" tabindex="-1"><span class="md-label">스타일 적용</span></div>
               <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="para-shape" role="menuitem" tabindex="-1"><span class="md-label">양쪽 맞춤</span></div>
               <div class="md-item" data-kinds="PAGES" data-studio-menu-cmd="para-shape" role="menuitem" tabindex="-1"><span class="md-label">좌우 정렬</span></div>
               <div class="md-item" data-kinds="HWP" data-studio-menu-cmd="para-shape" role="menuitem" tabindex="-1"><span class="md-label">양쪽 정렬</span></div>
               <div class="md-sep"></div>
-              <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="para-numbering" role="menuitem" tabindex="-1"><span class="md-label">번호 매기기</span></div>
+              <div class="md-item" data-kinds="DOC PAGES" data-studio-menu-cmd="para-numbering" role="menuitem" tabindex="-1"><span class="md-label">번호 매기기</span></div>
               <div class="md-item" data-kinds="HWP" data-studio-menu-cmd="para-numbering" role="menuitem" tabindex="-1"><span class="md-label">문단 번호 모양</span></div>
-              <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="para-bullet" role="menuitem" tabindex="-1"><span class="md-label">글머리 기호</span></div>
+              <div class="md-item" data-kinds="DOC PAGES" data-studio-menu-cmd="para-bullet" role="menuitem" tabindex="-1"><span class="md-label">글머리 기호</span></div>
               <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="para-multilevel-list" role="menuitem" tabindex="-1"><span class="md-label">다단계 목록…</span></div>
               <div class="md-item" data-kinds="HWP" data-studio-menu-cmd="para-bullet" role="menuitem" tabindex="-1"><span class="md-label">글머리표 모양</span></div>
               <div class="md-item" data-kinds="DOC PAGES" data-studio-menu-cmd="para-checklist" role="menuitem" tabindex="-1"><span class="md-label">체크리스트</span></div>
@@ -649,7 +654,7 @@
                   <div class="md-item" data-studio-menu-cmd="table-border-bg" role="menuitem" tabindex="-1"><span class="md-label">테두리 및 음영</span></div>
                   <div class="md-item" data-studio-menu-cmd="table-cell-props" role="menuitem" tabindex="-1"><span class="md-label">표 속성</span></div>
                   <div class="md-sep"></div>
-                  <div class="md-item" data-studio-menu-cmd="table-sum" role="menuitem" tabindex="-1"><span class="md-label">블록 합계</span></div>
+                  <div class="md-item" data-studio-menu-cmd="table-sum" role="menuitem" tabindex="-1"><span class="md-label">합계</span></div>
                   <div class="md-item" data-studio-menu-cmd="data-sort" role="menuitem" tabindex="-1"><span class="md-label">오름차순·내림차순 정렬</span></div>
                 </div>
               </div>
@@ -1000,6 +1005,9 @@
               <div class="md-item" data-studio-menu-cmd="image-crop" role="menuitem" tabindex="-1"><span class="md-label">자르기</span></div>
               <div class="md-item" data-studio-menu-cmd="image-rotate-right" role="menuitem" tabindex="-1"><span class="md-label">오른쪽으로 90° 회전</span></div>
               <div class="md-item" data-studio-menu-cmd="image-rotate-left" role="menuitem" tabindex="-1"><span class="md-label">왼쪽으로 90° 회전</span></div>
+              <div class="md-item" data-studio-menu-cmd="image-flip-h" role="menuitem" tabindex="-1"><span class="md-label">좌우 대칭</span></div>
+              <div class="md-item" data-studio-menu-cmd="image-flip-v" role="menuitem" tabindex="-1"><span class="md-label">상하 대칭</span></div>
+              <div class="md-item" data-studio-menu-cmd="image-rotate-free" role="menuitem" tabindex="-1"><span class="md-label">회전…</span></div>
               <div class="md-sep"></div>
               <div class="md-item" data-studio-menu-cmd="doc-obj-front" role="menuitem" tabindex="-1"><span class="md-label">맨 앞으로 가져오기</span><span class="md-shortcut" data-shortcut-mac="⇧⌘F">Ctrl+Shift+F</span></div>
               <div class="md-item" data-studio-menu-cmd="doc-obj-forward" role="menuitem" tabindex="-1"><span class="md-label">앞으로 가져오기</span></div>
@@ -1010,6 +1018,9 @@
               <div class="md-item" data-studio-menu-cmd="doc-obj-align-left" role="menuitem" tabindex="-1"><span class="md-label">왼쪽 맞춤</span></div>
               <div class="md-item" data-studio-menu-cmd="doc-obj-align-center" role="menuitem" tabindex="-1"><span class="md-label">가운데 맞춤</span></div>
               <div class="md-item" data-studio-menu-cmd="doc-obj-align-right" role="menuitem" tabindex="-1"><span class="md-label">오른쪽 맞춤</span></div>
+              <div class="md-item" data-studio-menu-cmd="doc-obj-align-top" role="menuitem" tabindex="-1"><span class="md-label">위쪽 맞춤</span></div>
+              <div class="md-item" data-studio-menu-cmd="doc-obj-align-middle" role="menuitem" tabindex="-1"><span class="md-label">중간 맞춤</span></div>
+              <div class="md-item" data-studio-menu-cmd="doc-obj-align-bottom" role="menuitem" tabindex="-1"><span class="md-label">아래쪽 맞춤</span></div>
               <div class="md-item" data-studio-menu-cmd="doc-obj-dist-h" role="menuitem" tabindex="-1"><span class="md-label">가로로 배분</span></div>
               <div class="md-item" data-studio-menu-cmd="doc-obj-dist-v" role="menuitem" tabindex="-1"><span class="md-label">세로로 배분</span></div>
               <div class="md-sep"></div>
@@ -1094,6 +1105,9 @@
                   <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="doc-obj-align-left" role="menuitem" tabindex="-1"><span class="md-label">왼쪽 맞춤</span></div>
                   <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="doc-obj-align-center" role="menuitem" tabindex="-1"><span class="md-label">가운데 맞춤</span></div>
                   <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="doc-obj-align-right" role="menuitem" tabindex="-1"><span class="md-label">오른쪽 맞춤</span></div>
+                  <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="doc-obj-align-top" role="menuitem" tabindex="-1"><span class="md-label">위쪽 맞춤</span></div>
+                  <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="doc-obj-align-middle" role="menuitem" tabindex="-1"><span class="md-label">중간 맞춤</span></div>
+                  <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="doc-obj-align-bottom" role="menuitem" tabindex="-1"><span class="md-label">아래쪽 맞춤</span></div>
                   <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="doc-obj-dist-h" role="menuitem" tabindex="-1"><span class="md-label">가로 간격 동일</span></div>
                   <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="doc-obj-dist-v" role="menuitem" tabindex="-1"><span class="md-label">세로 간격 동일</span></div>
                   <div class="md-sep"></div>
@@ -1164,8 +1178,6 @@
                   <button type="button" class="md-item" data-slide-act="slide-size" role="menuitem" tabindex="-1"><span class="md-label">사용자 지정 슬라이드 크기…</span></button>
                 </div>
               </div>
-              <div class="md-sep"></div>
-              <div class="md-item" data-studio-menu-cmd="layout-orientation" role="menuitem" tabindex="-1"><span class="md-label">용지 방향</span></div>
             </div>
           </div>
           <div class="menu-item" data-menu="slideshow" data-kinds="SLIDE">
@@ -1195,6 +1207,11 @@
                   <button type="button" class="md-item" data-slide-act="anim:entrance:wheel" role="menuitem" tabindex="-1"><span class="md-label">바퀴</span></button>
                   <button type="button" class="md-item" data-slide-act="anim:entrance:split" role="menuitem" tabindex="-1"><span class="md-label">분할</span></button>
                   <button type="button" class="md-item" data-slide-act="anim:entrance:float" role="menuitem" tabindex="-1"><span class="md-label">올라오기</span></button>
+                  <button type="button" class="md-item" data-slide-act="anim:entrance:blinds" role="menuitem" tabindex="-1"><span class="md-label">블라인드</span></button>
+                  <button type="button" class="md-item" data-slide-act="anim:entrance:checkerboard" role="menuitem" tabindex="-1"><span class="md-label">체커보드</span></button>
+                  <button type="button" class="md-item" data-slide-act="anim:entrance:wedge" role="menuitem" tabindex="-1"><span class="md-label">쐐기</span></button>
+                  <button type="button" class="md-item" data-slide-act="anim:entrance:swivel" role="menuitem" tabindex="-1"><span class="md-label">회전 축</span></button>
+                  <button type="button" class="md-item" data-slide-act="anim:entrance:bounce" role="menuitem" tabindex="-1"><span class="md-label">바운스</span></button>
                 </div>
               </div>
               <div class="md-sub" role="menuitem" aria-haspopup="menu" tabindex="-1">
@@ -1204,7 +1221,12 @@
                   <button type="button" class="md-item" data-slide-act="anim:emphasis:growShrink" role="menuitem" tabindex="-1"><span class="md-label">확대/축소</span></button>
                   <button type="button" class="md-item" data-slide-act="anim:emphasis:pulse" role="menuitem" tabindex="-1"><span class="md-label">펄스</span></button>
                   <button type="button" class="md-item" data-slide-act="anim:emphasis:lineColor" role="menuitem" tabindex="-1"><span class="md-label">색 윤곽선</span></button>
+                  <button type="button" class="md-item" data-slide-act="anim:emphasis:fillColor" role="menuitem" tabindex="-1"><span class="md-label">채우기 색</span></button>
+                  <button type="button" class="md-item" data-slide-act="anim:emphasis:fontColor" role="menuitem" tabindex="-1"><span class="md-label">글꼴 색</span></button>
                   <button type="button" class="md-item" data-slide-act="anim:emphasis:teeter" role="menuitem" tabindex="-1"><span class="md-label">흔들기</span></button>
+                  <button type="button" class="md-item" data-slide-act="anim:emphasis:transparency" role="menuitem" tabindex="-1"><span class="md-label">투명도</span></button>
+                  <button type="button" class="md-item" data-slide-act="anim:emphasis:lighten" role="menuitem" tabindex="-1"><span class="md-label">밝게</span></button>
+                  <button type="button" class="md-item" data-slide-act="anim:emphasis:darken" role="menuitem" tabindex="-1"><span class="md-label">어둡게</span></button>
                 </div>
               </div>
               <div class="md-sub" role="menuitem" aria-haspopup="menu" tabindex="-1">
@@ -1219,6 +1241,11 @@
                   <button type="button" class="md-item" data-slide-act="anim:exit:wheel" role="menuitem" tabindex="-1"><span class="md-label">바퀴</span></button>
                   <button type="button" class="md-item" data-slide-act="anim:exit:split" role="menuitem" tabindex="-1"><span class="md-label">분할</span></button>
                   <button type="button" class="md-item" data-slide-act="anim:exit:float" role="menuitem" tabindex="-1"><span class="md-label">올라가기</span></button>
+                  <button type="button" class="md-item" data-slide-act="anim:exit:blinds" role="menuitem" tabindex="-1"><span class="md-label">블라인드</span></button>
+                  <button type="button" class="md-item" data-slide-act="anim:exit:checkerboard" role="menuitem" tabindex="-1"><span class="md-label">체커보드</span></button>
+                  <button type="button" class="md-item" data-slide-act="anim:exit:wedge" role="menuitem" tabindex="-1"><span class="md-label">쐐기</span></button>
+                  <button type="button" class="md-item" data-slide-act="anim:exit:swivel" role="menuitem" tabindex="-1"><span class="md-label">회전 축</span></button>
+                  <button type="button" class="md-item" data-slide-act="anim:exit:bounce" role="menuitem" tabindex="-1"><span class="md-label">바운스</span></button>
                 </div>
               </div>
               <div class="md-sub" role="menuitem" aria-haspopup="menu" tabindex="-1">
@@ -1240,7 +1267,6 @@
               <div class="md-item" data-slide-act="anim-preview" role="menuitem" tabindex="-1"><span class="md-label">애니메이션 미리 보기</span></div>
               <div class="md-item" data-slide-act="anim-copy" role="menuitem" tabindex="-1"><span class="md-label">애니메이션 복사</span></div>
               <div class="md-sep"></div>
-              <div class="md-item" data-studio-menu-cmd="slide-mod-transition" role="menuitem" tabindex="-1"><span class="md-label">전환 효과</span></div>
               <div class="md-item" data-studio-menu-cmd="slide-mod-presenter" role="menuitem" tabindex="-1"><span class="md-label">발표자 보기</span></div>
             </div>
           </div>
@@ -1399,11 +1425,10 @@
               <div class="md-item" data-kinds="SLIDE" data-slide-act="comment-prev" role="menuitem" tabindex="-1"><span class="md-label">이전</span></div>
               <div class="md-item" data-kinds="SLIDE" data-slide-act="comment-next" role="menuitem" tabindex="-1"><span class="md-label">다음</span></div>
               <div class="md-item" data-kinds="SLIDE" data-slide-act="comments-show" role="menuitemcheckbox" aria-checked="false" tabindex="-1"><span class="md-icon"></span><span class="md-label">메모 표시</span></div>
-              <div class="md-item" data-kinds="PAGES" data-studio-menu-cmd="review-comment" role="menuitem" tabindex="-1"><span class="md-label">주석 추가</span><span class="md-shortcut">Ctrl+Shift+K</span></div>
               <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="review-stats" role="menuitem" tabindex="-1"><span class="md-label">단어 수</span></div>
               <div class="md-item" data-kinds="DOC" data-studio-menu-cmd="doc-compare" role="menuitem" tabindex="-1"><span class="md-label">문서 비교…</span></div>
               <div class="md-item" data-kinds="SLIDE" data-slide-act="slide-compare" role="menuitem" tabindex="-1"><span class="md-label">비교…</span></div>
-              <div class="md-item" data-kinds="SLIDE PDF" data-studio-menu-cmd="review-stats" role="menuitem" tabindex="-1"><span class="md-label">문서 통계·글자 수</span></div>
+              <div class="md-item" data-kinds="PDF" data-studio-menu-cmd="review-stats" role="menuitem" tabindex="-1"><span class="md-label">문서 통계·글자 수</span></div>
               <div class="md-item" data-kinds="SHEET" data-sheet-act="workbook-stats" role="menuitem" tabindex="-1"><span class="md-label">통합 문서 통계…</span></div>
               <div class="md-sep"></div>
               <div class="md-item" data-kinds="PDF" data-studio-menu-cmd="pdf-mod-tooffice" role="menuitem" tabindex="-1"><span class="md-label">편집 문서 변환</span></div>
@@ -1462,14 +1487,14 @@
         </div>
         <span class="tb-sep" aria-hidden="true"></span>
         <div class="tb-group sb-viewmark-group">
-          <button id="btn-toggle-ctrl-marks" class="tb-btn" type="button" data-kinds="DOC HWP SLIDE PDF BASE BOARD START CONV" title="서식 기호 표시" aria-label="서식 기호 표시"><span class="tb-sprite icon-ctrl-mark"></span><span class="tb-label">서식<br/>기호</span></button>
-          <button id="btn-toggle-para-marks" class="tb-btn active" type="button" aria-pressed="true" data-kinds="DOC PAGES HWP SLIDE PDF BASE BOARD START CONV" title="편집 기호 표시" aria-label="편집 기호 표시"><span class="tb-sprite icon-para-mark"></span><span class="tb-label">편집<br/>기호</span></button>
-          <button id="btn-toggle-doc-grid" class="tb-btn" type="button" title="눈금선 보기" aria-label="눈금선 보기"><span class="tb-sprite icon-grid"></span><span class="tb-label">눈금선</span></button>
+          <button id="btn-toggle-ctrl-marks" class="tb-btn" type="button" data-kinds="DOC HWP" title="서식 기호 표시" aria-label="서식 기호 표시"><span class="tb-sprite icon-ctrl-mark"></span><span class="tb-label">서식<br/>기호</span></button>
+          <button id="btn-toggle-para-marks" class="tb-btn active" type="button" aria-pressed="true" data-kinds="DOC PAGES HWP" title="편집 기호 표시" aria-label="편집 기호 표시"><span class="tb-sprite icon-para-mark"></span><span class="tb-label">편집<br/>기호</span></button>
+          <button id="btn-toggle-doc-grid" class="tb-btn" type="button" data-kinds="DOC HWP" title="눈금선 보기" aria-label="눈금선 보기"><span class="tb-sprite icon-grid"></span><span class="tb-label">눈금선</span></button>
         </div>
         <span class="tb-sep" aria-hidden="true"></span>
         <div class="tb-group">
-          <button type="button" class="tb-btn" data-studio-cmd="home-style" title="스타일 적용" aria-label="스타일 적용"><span class="tb-sprite icon-char-shape"></span><span class="tb-label">스타일</span></button>
-          <button type="button" class="tb-btn" data-kinds="DOC PAGES HWP SLIDE PDF BASE BOARD START CONV" data-studio-cmd="para-shape" title="양쪽 맞춤" aria-label="양쪽 맞춤"><span class="tb-sprite icon-align-justify"></span><span class="tb-label">양쪽<br/>맞춤</span></button>
+          <button type="button" class="tb-btn" data-kinds="DOC PAGES HWP SHEET" data-studio-cmd="home-style" title="스타일 적용" aria-label="스타일 적용"><span class="tb-sprite icon-char-shape"></span><span class="tb-label">스타일</span></button>
+          <button type="button" class="tb-btn" data-kinds="DOC PAGES HWP" data-studio-cmd="para-shape" title="양쪽 맞춤" aria-label="양쪽 맞춤"><span class="tb-sprite icon-align-justify"></span><span class="tb-label">양쪽<br/>맞춤</span></button>
         </div>
         <span class="tb-sep" aria-hidden="true"></span>
         <div class="tb-group">
@@ -1649,7 +1674,7 @@
             <button id="btn-align-center" class="eo-glyph-btn" type="button" data-icon="align-center" title="가운데 맞춤" aria-label="가운데 맞춤"></button>
             <button id="btn-align-right" class="eo-glyph-btn" type="button" data-icon="align-right" title="오른쪽 맞춤" aria-label="오른쪽 맞춤"></button>
             <button id="btn-align-justify" class="eo-glyph-btn" type="button" data-icon="align-justify" title="양쪽 맞춤" aria-label="양쪽 맞춤"></button>
-            <button id="btn-align-distribute" class="eo-glyph-btn" type="button" data-icon="align-distribute" title="배분 정렬" aria-label="배분 정렬" data-kinds="HWP"></button>
+            <button id="btn-align-distribute" class="eo-glyph-btn" type="button" data-icon="align-distribute" title="균등 분할" aria-label="균등 분할" data-kinds="DOC HWP"></button>
             <button id="btn-align-divide" class="eo-glyph-btn" type="button" data-icon="align-divide" title="나눔 정렬" aria-label="나눔 정렬" data-kinds="HWP"></button>
           </div>
           <span class="eo-style-sep" aria-hidden="true"></span>
@@ -1771,6 +1796,12 @@
                     [한글(HWP/HWPX) 200자 원고지 격자 및 기관 표제부 레이아웃 활성]
                   </p>
                 </article>
+                <div id="doc-mini-toolbar" class="eo-doc-mini-toolbar" role="toolbar" aria-label="선택 서식 도구 모음" hidden>
+                  <button type="button" class="eo-glyph-btn" data-mini-cmd="bold" data-icon="bold" title="굵게 (Ctrl+B)" aria-label="굵게"></button>
+                  <button type="button" class="eo-glyph-btn" data-mini-cmd="italic" data-icon="italic" title="기울임꼴 (Ctrl+I)" aria-label="기울임꼴"></button>
+                  <button type="button" class="eo-glyph-btn" data-mini-cmd="underline" data-icon="underline" title="밑줄 (Ctrl+U)" aria-label="밑줄"></button>
+                  <button type="button" class="eo-glyph-btn" data-mini-cmd="highlight" data-icon="highlighter" title="텍스트 강조 색" aria-label="텍스트 강조 색"></button>
+                </div>
                 <div id="doc-math-inline-panel" class="eo-math-inline-panel" role="region" aria-label="수식 편집" hidden>
                   <div class="eo-math-inline-bar">
                     <label class="dialog-label" for="doc-math-font">글꼴</label>
@@ -2182,7 +2213,7 @@
                       </div>
                       <div class="pages-insp-row">
                         <button type="button" class="dialog-btn" data-pages-obj-cmd="data-sort">정렬…</button>
-                        <button type="button" class="dialog-btn" data-pages-obj-cmd="table-sum">블록 합계</button>
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="table-sum">합계</button>
                       </div>
                     </div>
                   </div>
@@ -3609,13 +3640,13 @@
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="doc-opt-title">옵션</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-tabs" role="tablist" aria-label="옵션">
-          <button type="button" class="dialog-tab active" role="tab" aria-selected="true" data-opt-tab="display">표시</button>
-          <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-opt-tab="general">일반</button>
+          <button type="button" class="dialog-tab active" role="tab" aria-selected="true" data-opt-tab="general">일반</button>
+          <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-opt-tab="display">표시</button>
           <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-opt-tab="proofing">언어 교정</button>
           <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-opt-tab="save">저장</button>
           <button type="button" class="dialog-tab" role="tab" aria-selected="false" data-opt-tab="advanced">고급</button>
         </div>
-        <div class="dialog-body" role="tabpanel" aria-label="표시" data-opt-panel="display">
+        <div class="dialog-body" role="tabpanel" aria-label="표시" data-opt-panel="display" hidden>
           <fieldset class="dialog-group">
             <legend>항상 화면에 이러한 서식 표시</legend>
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-tab-marks" type="checkbox" /><span>탭 문자</span></label></div>
@@ -3627,7 +3658,7 @@
             <div class="dialog-row"><label class="dialog-checkbox"><input id="doc-opt-print-background" type="checkbox" /><span>배경색 및 이미지 인쇄</span></label></div>
           </fieldset>
         </div>
-        <div class="dialog-body" role="tabpanel" aria-label="일반" data-opt-panel="general" hidden>
+        <div class="dialog-body" role="tabpanel" aria-label="일반" data-opt-panel="general">
           <div class="dialog-stack">
             <div class="dialog-row"><label class="dialog-label" for="doc-opt-user-name">사용자 이름</label><input id="doc-opt-user-name" class="dialog-text-input" type="text" maxlength="64" autocomplete="off" /></div>
             <div class="dialog-row"><label class="dialog-label" for="doc-opt-user-initials">이니셜</label><input id="doc-opt-user-initials" class="dialog-input" type="text" maxlength="16" autocomplete="off" /></div>
@@ -7406,6 +7437,7 @@
     <script src="./native-menu-hwp.js"></script>
     <script src="./native-menu-doc.js"></script>
     <script src="./native-menu-sheet.js"></script>
+    <script src="./native-menu-slide.js"></script>
     <script src="./shell-chrome.js"></script>
     <script src="./copilot-catalog.js"></script>
     <script src="./copilot-text.js"></script>

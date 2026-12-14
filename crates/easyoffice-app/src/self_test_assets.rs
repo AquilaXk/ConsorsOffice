@@ -351,4 +351,9 @@ pub(super) const WEBUI_ASSET_MARKERS: &[(&str, &str)] = &[
         "__EASYOFFICE_SLIDE_COMPARE_MERGE__",
     ),
     (include_str!("../ui/index.html"), "./slide-compare-merge.js"),
+    (
+        include_str!("../ui/native-menu-slide.js"),
+        "__EASYOFFICE_NATIVE_MENU_SLIDE__",
+    ),
+    (include_str!("../ui/index.html"), "./native-menu-slide.js"),
 ];

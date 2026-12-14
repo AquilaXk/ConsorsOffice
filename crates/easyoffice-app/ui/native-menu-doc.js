@@ -178,6 +178,20 @@
     "page:doc-linenumbers-continuous": "studio-cmd:layout-linenumbers-continuous",
     "page:doc-linenumbers-page": "studio-cmd:layout-linenumbers-page",
     "page:doc-linenumbers-section": "studio-cmd:layout-linenumbers-section",
+    // PD-490: DOC 상하 맞춤 3종·90도 회전, Pages 번호·삽입·정렬 확장
+    "page:doc-obj-align-top": "studio-cmd:doc-obj-align-top",
+    "page:doc-obj-align-middle": "studio-cmd:doc-obj-align-middle",
+    "page:doc-obj-align-bottom": "studio-cmd:doc-obj-align-bottom",
+    "page:doc-obj-rot-r": "studio-cmd:image-rotate-right",
+    "page:doc-obj-rot-l": "studio-cmd:image-rotate-left",
+    "insert:pages-page-number": "studio-cmd:pages-page-number",
+    "insert:pages-total-pages": "studio-cmd:pages-total-pages",
+    "arrange:align-top": "studio-cmd:doc-obj-align-top",
+    "arrange:align-middle": "studio-cmd:doc-obj-align-middle",
+    "arrange:align-bottom": "studio-cmd:doc-obj-align-bottom",
+    "arrange:flip-h": "studio-cmd:image-flip-h",
+    "arrange:flip-v": "studio-cmd:image-flip-v",
+    "arrange:rotate-free": "studio-cmd:image-rotate-free",
   });
 
   host.__EASYOFFICE_NATIVE_MENU_DOC__ = Object.freeze({ ACTIONS });

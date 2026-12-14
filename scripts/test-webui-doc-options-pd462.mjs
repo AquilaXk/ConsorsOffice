@@ -24,17 +24,19 @@ const printedPage = (h) => {
   return page;
 };
 
-test("옵션 opens the 표시 tab with the sections of the official window, everything off but 단락 표시", async () => {
+test("옵션 opens the 일반 tab first and switching to 표시 shows its official sections, everything off but 단락 표시", async () => {
   const h = await createRunHarness([p("본문")]);
   h.editor.dataset.showParaMarks = "true";
   await run(h, "doc-options");
   const dialog = byId(h, "doc-options-dialog");
   assert.equal(dialog.open, true);
+  assert.equal(dialog.querySelector(".dialog-tab").textContent, "일반");
+  assert.equal(dialog.querySelector(".dialog-tab.active")?.dataset?.optTab, "general");
+  h.userClick(dialog.querySelector('[data-opt-tab="display"]'));
   assert.deepEqual(
     Array.from(dialog.querySelectorAll("legend")).map((l) => l.textContent),
     ["항상 화면에 이러한 서식 표시", "인쇄 옵션"],
   );
-  assert.equal(dialog.querySelector(".dialog-tab").textContent, "표시");
   assert.equal(byId(h, "doc-opt-tab-marks").checked, false);
   assert.equal(byId(h, "doc-opt-para-marks").checked, true);
   assert.equal(byId(h, "doc-opt-ctrl-marks").checked, false);

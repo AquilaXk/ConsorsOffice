@@ -143,6 +143,20 @@
     "format:border-draw-grid": "sheet-look:draw-grid",
     "format:border-draw-erase": "sheet-look:draw-erase",
     "sheet:table-format-gallery": "sheet-act:table-format-gallery",
+    // PD-490: 찾기 및 선택 6종, 수식 갤러리 7종
+    "sheet:goto-special": "sheet-act:goto-special",
+    "sheet:special-formulas": "sheet-act:special-formulas",
+    "sheet:special-notes": "sheet-act:special-notes",
+    "sheet:special-condfmt": "sheet-act:special-condfmt",
+    "sheet:special-constants": "sheet-act:special-constants",
+    "sheet:special-validation": "sheet-act:special-validation",
+    "sheet:eq-circle-area": "sheet-act:insert-equation-preset-circle-area",
+    "sheet:eq-binomial": "sheet-act:insert-equation-preset-binomial",
+    "sheet:eq-quadratic": "sheet-act:insert-equation-preset-quadratic",
+    "sheet:eq-pythagorean": "sheet-act:insert-equation-preset-pythagorean",
+    "sheet:eq-fourier": "sheet-act:insert-equation-preset-fourier",
+    "sheet:eq-taylor": "sheet-act:insert-equation-preset-taylor",
+    "sheet:eq-ink": "sheet-act:insert-equation-ink",
   });
 
   host.__EASYOFFICE_NATIVE_MENU_SHEET__ = Object.freeze({ ACTIONS });

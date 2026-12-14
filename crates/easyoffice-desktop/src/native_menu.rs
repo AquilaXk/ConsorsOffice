@@ -196,18 +196,21 @@ const _: () = assert!(ITEMS.len() <= ItemMask::CAPACITY);
 
 /// A set of indexes of [`ITEMS`] (the items a window cannot use).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct ItemMask([u128; 6]);
+pub struct ItemMask([u128; 8]);
 
 impl ItemMask {
-    /// How many indexes the set can hold.
-    pub const CAPACITY: usize = 6 * u128::BITS as usize;
+    /// Holds 1,024 menu slots across 8 128-bit words (`PD-490`, expanded from 768).
+    pub const CAPACITY: usize = 8 * u128::BITS as usize;
 
     pub fn insert(&mut self, index: usize) {
-        self.0[index / u128::BITS as usize] |= 1u128 << (index % u128::BITS as usize);
+        if index < Self::CAPACITY {
+            self.0[index / u128::BITS as usize] |= 1u128 << (index % u128::BITS as usize);
+        }
     }
 
     pub fn contains(&self, index: usize) -> bool {
-        (self.0[index / u128::BITS as usize] & (1u128 << (index % u128::BITS as usize))) != 0
+        index < Self::CAPACITY
+            && (self.0[index / u128::BITS as usize] & (1u128 << (index % u128::BITS as usize))) != 0
     }
 }
 
@@ -249,10 +252,10 @@ pub fn label_for(kind: MenuKind, spec: &MenuItemSpec) -> &'static str {
             "view:ctrl-marks" => return "모든 서식 표시",
             "view:para-marks" => return "단락 표시",
             "tool:review-stats" => return "단어 수",
-            "insert:symbol" => return "기호",
+            "insert:symbol" => return "다른 기호…",
             "format:para-numbering" => return "번호 매기기",
             "format:para-bullet" => return "글머리 기호",
-            "page:columns" => return "단",
+            "page:columns" => return "기타 단…",
             "page:break" => return "페이지 나누기",
             "table:insert" => return "표 삽입",
             "table:row-above" => return "위에 삽입",
@@ -270,6 +273,7 @@ pub fn label_for(kind: MenuKind, spec: &MenuItemSpec) -> &'static str {
         }
     } else if matches!(kind, MenuKind::Sheet | MenuKind::Slide) {
         match spec.id {
+            "edit:replace" if kind == MenuKind::Slide => return "바꾸기",
             "insert:symbol" => return "기호",
             "table:insert" => return "표 삽입",
             _ => {}

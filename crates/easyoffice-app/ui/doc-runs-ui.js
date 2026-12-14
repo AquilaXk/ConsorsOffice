@@ -330,17 +330,46 @@
       syncToolbar();
     }
 
+    function syncMiniToolbar(root, sel, live) {
+      const bar = byId("doc-mini-toolbar");
+      if (!bar) return;
+      const enabled = getActiveModule() === "DOC" && host.__EASYOFFICE_DOC_OPTIONS__?.miniToolbar?.() !== false;
+      const hasTextSel = Boolean(enabled && live && !live.collapsed && insideEditor(live) && !docRestricted());
+      bar.hidden = !hasTextSel;
+      if (!hasTextSel) return;
+      const rect = sel?.getRangeAt?.(0)?.getBoundingClientRect?.();
+      const hostRect = root?.parentElement?.getBoundingClientRect?.();
+      if (rect && hostRect && (rect.width > 0 || rect.height > 0)) {
+        bar.style.left = Math.max(8, Math.round(rect.left - hostRect.left)) + "px";
+        bar.style.top = Math.max(8, Math.round(rect.top - hostRect.top - 36)) + "px";
+      }
+      const st = getState();
+      for (const btn of bar.querySelectorAll("[data-mini-cmd]")) {
+        const cmd = btn.dataset.miniCmd;
+        const active = cmd === "highlight" ? Boolean(st.highlight) : Boolean(st[cmd]);
+        btn.classList.toggle("active", active);
+        btn.setAttribute("aria-pressed", active ? "true" : "false");
+      }
+    }
+
     function handleSelectionChange() {
       const root = editor();
       const sel = typeof host.getSelection === "function" ? host.getSelection() : null;
-      if (!root || !sel || sel.rangeCount === 0) return;
+      if (!root || !sel || sel.rangeCount === 0) {
+        syncMiniToolbar(root, sel, null);
+        return;
+      }
       const live = plainRange(sel.getRangeAt(0));
-      if (!insideEditor(live)) return;
+      if (!insideEditor(live)) {
+        syncMiniToolbar(root, sel, null);
+        return;
+      }
       lastRange = live;
       if (pending && !(live.collapsed && live.startContainer === pending.node && live.startOffset === pending.offset)) {
         dropPending();
       }
       queueSync();
+      syncMiniToolbar(root, sel, live);
     }
 
     function handleKeydown(ev) {
@@ -420,22 +449,81 @@
       if (!docRestricted()) para.toggleTaskChecked([target]);
     }
 
+    function applyLiveAutoCorrect(root) {
+      const opts = host.__EASYOFFICE_DOC_OPTIONS__;
+      if (!opts?.autoCorrectText || !root) return;
+      const cfg = opts.getAll?.() || {};
+      if (!cfg.autoCorrectQuotes && !cfg.autoCorrectArrows && !cfg.autoCorrectCap) return;
+      const range = currentRange();
+      const node = range?.collapsed ? range.startContainer : null;
+      if (!node || node.nodeType !== 3 || !root.contains(node)) return;
+      const curData = String(node.data ?? "");
+      const offset = Math.max(0, Math.min(curData.length, Number(range.startOffset) || 0));
+      const before = curData.slice(0, offset);
+      const next = opts.autoCorrectText(before);
+      if (!next || next === before) return;
+      node.data = next + curData.slice(offset);
+      setSelection({
+        startContainer: node,
+        startOffset: next.length,
+        endContainer: node,
+        endOffset: next.length,
+        collapsed: true,
+      });
+      lastRange = currentRange();
+      onMutated();
+    }
+
     function handleInput(ev) {
-      if (ev?.inputType !== "insertParagraph" || !isDocModule()) return;
-      const blk = para.paragraphTargets()[0];
-      if (blk && paraMod.isItemOf(blk, "task") && blk.dataset.eoChecked === "true" && !(blk.textContent || "").trim()) {
-        blk.dataset.eoChecked = "false";
+      if (!isDocModule()) return;
+      if (ev?.inputType === "insertParagraph") {
+        const blk = para.paragraphTargets()[0];
+        if (blk && paraMod.isItemOf(blk, "task") && blk.dataset.eoChecked === "true" && !(blk.textContent || "").trim()) {
+          blk.dataset.eoChecked = "false";
+        }
+        return;
       }
+      if (getActiveModule() !== "DOC" || docRestricted()) return;
+      if (ev?.isComposing || isComposing?.() || String(ev?.inputType || "").startsWith("insertComposition")) return;
+      if (ev?.inputType && ev.inputType !== "insertText" && ev.inputType !== "insertReplacementText") return;
+      applyLiveAutoCorrect(editor());
     }
 
     function bind() {
       const root = editor();
       if (!root) return;
       document.addEventListener?.("selectionchange", handleSelectionChange);
+      document.addEventListener?.("eo-doc-options-change", () => {
+        para.syncRuler();
+        handleSelectionChange();
+      });
       root.addEventListener("beforeinput", handleBeforeInput);
       root.addEventListener("keydown", handleKeydown);
       root.addEventListener("click", handleEditorClick);
       root.addEventListener("input", handleInput);
+      root.addEventListener("dragstart", (ev) => {
+        if (getActiveModule() === "DOC" && host.__EASYOFFICE_DOC_OPTIONS__?.dragDropEdit?.() === false) {
+          ev.preventDefault?.();
+        }
+      });
+      root.addEventListener("drop", (ev) => {
+        if (getActiveModule() === "DOC" && host.__EASYOFFICE_DOC_OPTIONS__?.dragDropEdit?.() === false) {
+          if (!ev?.dataTransfer?.files?.length) ev.preventDefault?.();
+        }
+      });
+      const miniBar = byId("doc-mini-toolbar");
+      if (miniBar) {
+        for (const btn of miniBar.querySelectorAll("[data-mini-cmd]")) {
+          btn.addEventListener("mousedown", (ev) => ev.preventDefault?.());
+          btn.addEventListener("click", () => {
+            if (docRestricted()) return;
+            const cmd = btn.dataset.miniCmd;
+            if (cmd === "highlight") toggleColor("highlight");
+            else if (cmd) toggle(cmd);
+          });
+        }
+      }
+      para.syncRuler();
       Object.entries(para.RULER_PINS).forEach(([id, prop]) => {
         const pin = document.getElementById(id);
         if (pin) para.bindRulerPin(pin, prop);

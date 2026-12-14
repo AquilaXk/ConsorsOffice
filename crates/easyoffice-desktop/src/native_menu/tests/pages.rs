@@ -4,7 +4,7 @@ use super::*;
 
 /// The words of other products that the Pages bar must not show: the reference app's names are 프린트, 실행 복귀, 오려두기,
 /// 찾기 및 대치, 보이지 않는 요소 보기, 이미지, 좌우 정렬, 주석, 단어 수 보기, 북마크.
-const OTHER_PRODUCTS: [&str; 14] = [
+const OTHER_PRODUCTS: [&str; 17] = [
     "인쇄 미리",
     "인쇄…",
     "다시 실행",
@@ -19,6 +19,9 @@ const OTHER_PRODUCTS: [&str; 14] = [
     "책갈피",
     "하이퍼링크",
     "성능 진단",
+    "블록 합계",
+    "폭 맞춤",
+    "쪽 번호",
 ];
 
 /// Every id of the Pages bar with its submenus opened up.
@@ -52,6 +55,30 @@ fn the_bar_follows_the_reference_menu_order_with_the_table_menu_under_format() {
         "표 삽입 is one item, in 삽입"
     );
     assert!(lines_of(MenuKind::Pages, "삽입").contains(&"table:insert"));
+    for id in [
+        "insert:pages-page-number",
+        "insert:pages-total-pages",
+        "tool:review-comment",
+    ] {
+        assert!(
+            lines_of(MenuKind::Pages, "삽입").contains(&id),
+            "삽입 missing {id}"
+        );
+    }
+    for id in ["format:para-numbering", "format:para-bullet"] {
+        assert!(format.contains(&id), "포맷 missing {id}");
+    }
+    let arrange = lines_of(MenuKind::Pages, "정렬");
+    for id in [
+        "arrange:flip-h",
+        "arrange:flip-v",
+        "arrange:rotate-free",
+        "arrange:align-top",
+        "arrange:align-middle",
+        "arrange:align-bottom",
+    ] {
+        assert!(arrange.contains(&id), "정렬 missing {id}");
+    }
     assert!(!lines_of(MenuKind::Pages, "도구").contains(&"tool:bench-run"));
     assert!(
         lines_of(MenuKind::Pages, "보기").contains(&"tool:review-stats"),
@@ -168,6 +195,19 @@ fn the_bar_uses_the_reference_names_and_keys() {
         ("format:highlight", "하이라이트"),
         ("format:pages-justify", "좌우 정렬"),
         ("page:break", "페이지 나누기"),
+        ("insert:pages-page-number", "페이지 번호"),
+        ("insert:pages-total-pages", "페이지 수"),
+        ("format:para-numbering", "번호 매기기"),
+        ("format:para-bullet", "글머리 기호"),
+        ("arrange:flip-h", "좌우 대칭"),
+        ("arrange:flip-v", "상하 대칭"),
+        ("arrange:rotate-free", "회전…"),
+        ("arrange:align-top", "위쪽 맞춤"),
+        ("arrange:align-middle", "중간 맞춤"),
+        ("arrange:align-bottom", "아래쪽 맞춤"),
+        ("table:sum", "합계"),
+        ("view:zoom-fit-page", "페이지 맞추기"),
+        ("view:zoom-fit-width", "페이지 너비에 맞추기"),
         ("table:insert", "표 삽입"),
     ] {
         assert_eq!(label_for(MenuKind::Pages, spec(id)), label, "{id}");
@@ -210,6 +250,7 @@ fn no_label_of_the_bar_is_a_word_of_another_product_and_no_key_repeats() {
     for id in bar_ids() {
         let spec = ITEMS.iter().find(|spec| spec.id == id).expect(id);
         let label = label_for(MenuKind::Pages, spec);
+        assert_ne!(label, "쪽 맞춤", "{id}: {label}");
         for word in OTHER_PRODUCTS {
             assert!(!label.contains(word), "{id}: {label}");
         }

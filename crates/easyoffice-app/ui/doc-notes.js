@@ -9,6 +9,7 @@
   const MAX_NOTES = 2048, MAX_COMMENTS = 2048, MAX_REVISIONS = 8192, MAX_TEXT_CHARS = 65536;
   const DEFAULT_AUTHOR = "작성자";
   const currentDefaultAuthor = () => host.__EASYOFFICE_DOC_OPTIONS__?.userName?.() || DEFAULT_AUTHOR;
+  const currentDefaultInitials = () => host.__EASYOFFICE_DOC_OPTIONS__?.userInitials?.() || "";
   const nowIso = () => new Date().toISOString();
   const sanitizeMeta = (raw, fallback, maxLen = 256) => String(raw ?? "").trim().slice(0, maxLen) || fallback;
   const tagOf = (el) => (el?.tagName || "").toUpperCase();
@@ -230,6 +231,8 @@
     const article = doc.createElement("article");
     article.dataset.eoCommentId = String(id);
     article.dataset.eoAuthor = sanitizeMeta(author, currentDefaultAuthor(), 128);
+    const init = currentDefaultInitials();
+    if (init) article.dataset.eoInitials = init;
     article.dataset.eoDate = sanitizeMeta(date, nowIso(), 64);
     article.textContent = cleanText;
     ensureCommentsSection(root).appendChild(article);
@@ -277,7 +280,7 @@
     if (!sec.children.length) { sec.remove(); return []; }
     return order.filter((id) => byId.has(id)).map((id) => {
       const art = byId.get(id);
-      return { id, author: art.dataset.eoAuthor || DEFAULT_AUTHOR, date: art.dataset.eoDate || "", text: art.textContent || "", quote: quotes.get(id) || "" };
+      return { id, author: art.dataset.eoAuthor || DEFAULT_AUTHOR, initials: art.dataset.eoInitials || "", date: art.dataset.eoDate || "", text: art.textContent || "", quote: quotes.get(id) || "" };
     });
   }
 
@@ -340,6 +343,8 @@
   function makeRevEl(doc, tag, id, author, date) {
     const el = Object.assign(doc.createElement(tag), { className: tag === "del" ? "eo-rev-del" : "eo-rev-ins" });
     Object.assign(el.dataset, { eoRevId: String(id), eoRevAuthor: author, eoRevDate: date });
+    const init = currentDefaultInitials();
+    if (init) el.dataset.eoRevInitials = init;
     return el;
   }
 

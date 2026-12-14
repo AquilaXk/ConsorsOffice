@@ -37,6 +37,7 @@ export function itemTable(source) {
   return (table + "\n" + hwpTable + "\n" + pagesTable + "\n" + sheetTable + "\n" + slideTable + "\n" + docTable)
     .replace(/sa!\s*[({]\s*("[^"]+"),\s*("[^"]+"),\s*"([^"]+)",?\s*[)}]/g, 'item($1, $2, None, "sheet-act:$3")')
     .replace(/sl!\s*[({]\s*("[^"]+"),\s*("[^"]+"),\s*"([^"]+)",?\s*[)}]/g, 'item($1, $2, None, "slide-act:$3")')
+    .replace(/slm!\s*[({]\s*("[^"]+"),\s*("[^"]+"),?\s*[)}]/g, 'item($1, $2, None, "slide-menu")')
     .replace(/sc!\s*[({]\s*("[^"]+"),\s*("[^"]+"),\s*"([^"]+)",?\s*[)}]/g, 'item($1, $2, None, "studio-cmd:$3")')
     .replace(/cf!\s*[({]\s*("[^"]+"),\s*"([^"]+)",?\s*[)}]/g, 'item("format:cf-$2", $1, None, "sheet-cf:$2")')
     .replace(/\beditor\(\s*("[^"]+"),\s*("[^"]+"),?\s*\)/g, 'item($1, $2, None, "hwp-editor")');

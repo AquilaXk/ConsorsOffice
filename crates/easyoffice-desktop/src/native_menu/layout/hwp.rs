@@ -19,9 +19,41 @@ pub const HWP_MANUSCRIPT: &str = "@hwp-manuscript";
 pub const HWP_DOC_WINDOW: &str = "@hwp-doc-window";
 pub const HWP_DATE_TIME: &str = "@hwp-date-time";
 pub const HWP_CHANGE_CHARS: &str = "@hwp-change-chars";
+pub const HWP_ZOOM: &str = "@hwp-zoom";
+pub const HWP_COLUMNS: &str = "@hwp-columns";
 
 /// The submenus of the bar below.
-pub const HWP_SUBMENUS: [TokenSubmenu; 10] = [
+pub const HWP_SUBMENUS: [TokenSubmenu; 12] = [
+    TokenSubmenu {
+        token: HWP_ZOOM,
+        title: "배율",
+        lines: &[
+            "view:zoom-fit-page",
+            "view:zoom-fit-width",
+            SEPARATOR,
+            "view:zoom-50",
+            "view:zoom-75",
+            "view:zoom-100",
+            "view:zoom-125",
+            "view:zoom-150",
+            "view:zoom-200",
+            "view:zoom-300",
+            "view:zoom-500",
+        ],
+    },
+    TokenSubmenu {
+        token: HWP_COLUMNS,
+        title: "단",
+        lines: &[
+            "page:col-1",
+            "page:col-2",
+            "page:col-3",
+            "page:col-left",
+            "page:col-right",
+            SEPARATOR,
+            "page:columns",
+        ],
+    },
     TokenSubmenu {
         token: HWP_CHANGE_CHARS,
         title: "글자 바꾸기",
@@ -133,6 +165,7 @@ const EDIT_HWP: MenuSpec = menu(
         "edit:copy",
         PASTE,
         "edit:format-copy",
+        "edit:format-paste",
         S,
         "edit:delete",
         SELECT_ALL,
@@ -150,11 +183,8 @@ const VIEW_HWP: MenuSpec = menu(
     &[
         "view:zoom-in",
         "view:zoom-out",
-        "view:zoom-100",
-        S,
-        "view:zoom-fit-page",
-        "view:zoom-fit-width",
         "view:zoom-dialog",
+        HWP_ZOOM,
         S,
         "view:ctrl-marks",
         "view:para-marks",
@@ -178,6 +208,9 @@ const INSERT_HWP: MenuSpec = menu(
         S,
         "insert:symbol",
         S,
+        "insert:para-band",
+        S,
+        "tool:review-comment",
         "insert:footnote",
         "insert:endnote",
         "insert:endnote-shape",
@@ -203,6 +236,7 @@ const FORMAT_HWP: MenuSpec = menu(
         S,
         "format:para-numbering",
         "format:para-bullet",
+        "format:bullet-shape",
         "format:outline-shape",
         "format:outline-toggle",
         "format:indent-in",
@@ -246,7 +280,7 @@ const PAGE_HWP: MenuSpec = menu(
         "page:column-break",
         "page:column-def-break",
         "page:section-break",
-        "page:columns",
+        HWP_COLUMNS,
         S,
         "page:section-settings",
         HWP_MANUSCRIPT,
@@ -264,15 +298,7 @@ const SECURITY_HWP: MenuSpec = menu(
         "tool:review-verify",
     ],
 );
-const REVIEW_HWP: MenuSpec = menu(
-    "검토",
-    &[
-        "tool:review-track",
-        "tool:review-comment",
-        S,
-        "tool:review-history",
-    ],
-);
+const REVIEW_HWP: MenuSpec = menu("검토", &["tool:review-history", "tool:hwp-compare"]);
 const TOOL_HWP: MenuSpec = menu(
     "도구",
     &[

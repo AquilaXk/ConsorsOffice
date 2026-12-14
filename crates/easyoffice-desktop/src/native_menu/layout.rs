@@ -13,12 +13,20 @@ mod bars;
 mod doc;
 mod hwp;
 mod pages;
+mod slide;
 pub use bars::layout;
 #[cfg(test)]
 pub use bars::table_ids;
 pub use doc::doc_submenu;
+#[cfg(test)]
+pub use doc::{DOC_ARRANGE, DOC_SYMBOL};
 pub use hwp::hwp_submenu;
+#[cfg(test)]
+pub use hwp::HWP_ZOOM;
 pub use pages::pages_submenu;
+pub use slide::slide_submenu;
+#[cfg(test)]
+pub use slide::SLIDE_ALIGN;
 
 /// The kind of a window as far as its menu bar goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -93,8 +101,6 @@ pub const THEME: &str = "@theme";
 pub const NUMFMT: &str = "@numfmt";
 /// The 맞춤 submenu of the spreadsheet's 서식 menu ([`ALIGN_LINES`]).
 pub const ALIGN: &str = "@align";
-/// The 맞춤 submenu of the presentation's 삽입 menu ([`SLIDE_ALIGN_LINES`]).
-pub const SLIDE_ALIGN: &str = "@slide-align";
 /// The 테두리 submenu of the spreadsheet's 서식 menu ([`BORDER_LINES`]).
 pub const BORDER: &str = "@border";
 /// The 조건부 서식 submenu of the spreadsheet's 서식 menu ([`CF_LINES`]; its own submenus are [`CF_SUBMENUS`]).
@@ -112,6 +118,7 @@ pub const SHEET_FREEZE: &str = "@sheet-freeze";
 /// The 지우기 submenu of the spreadsheet's 편집 menu (PD-400).
 pub const SHEET_CLEAR: &str = "@sheet-clear";
 /// The 채우기 submenu of the spreadsheet's 편집 menu (PD-444).
+/// The 맞춤 submenu of the spreadsheet's 서식 menu (`layout/sheet`).
 pub const SHEET_FILL: &str = "@sheet-fill";
 /// The 가상 분석 submenu of the spreadsheet's 데이터 menu (PD-400).
 pub const SHEET_WHATIF: &str = "@sheet-whatif";
@@ -123,6 +130,10 @@ pub const SHEET_ARRANGE: &str = "@sheet-arrange";
 pub const SHEET_ORIENT: &str = "@sheet-orient";
 /// The 붙여넣기 옵션 submenu of the spreadsheet's 편집 menu (PD-487).
 pub const SHEET_PASTE_OPTS: &str = "@sheet-paste-opts";
+/// The 찾기 및 선택 submenu of the spreadsheet's 편집 menu (PD-484, PD-490).
+pub const SHEET_FIND_SELECT: &str = "@sheet-find-select";
+/// The 수식 gallery submenu of the spreadsheet's 삽입 menu (PD-484, PD-490).
+pub const SHEET_EQUATIONS: &str = "@sheet-equations";
 pub const PASTE: &str = "@paste";
 pub const SELECT_ALL: &str = "@select-all";
 pub const SERVICES: &str = "@services";
@@ -227,19 +238,6 @@ pub const ALIGN_LINES: [&str; 10] = [
     SEPARATOR,
     "format:indent-inc",
     "format:indent-dec",
-];
-/// The lines of the presentation 맞춤 submenu.
-pub const SLIDE_ALIGN_LINES: [&str; 10] = [
-    "slide:align-left",
-    "slide:align-center",
-    "slide:align-right",
-    SEPARATOR,
-    "slide:align-top",
-    "slide:align-middle",
-    "slide:align-bottom",
-    SEPARATOR,
-    "slide:distribute-h",
-    "slide:distribute-v",
 ];
 /// The lines of the 테두리 submenu.
 pub const BORDER_LINES: [&str; 27] = [
@@ -412,7 +410,36 @@ pub fn cf_submenu(token: &str) -> Option<&'static TokenSubmenu> {
 
 /// The submenus of the spreadsheet's 서식 menu (행, 열, 시트) and 보기 menu (틀 고정), as in the spreadsheet
 /// program's menu bar: the row, column and sheet commands that the page's old 시트 menu held.
-pub const SHEET_SUBMENUS: [TokenSubmenu; 15] = [
+pub const SHEET_SUBMENUS: [TokenSubmenu; 17] = [
+    TokenSubmenu {
+        token: SHEET_FIND_SELECT,
+        title: "찾기 및 선택",
+        lines: &[
+            "sheet:goto-special",
+            SEPARATOR,
+            "sheet:special-formulas",
+            "sheet:special-notes",
+            "sheet:special-condfmt",
+            "sheet:special-constants",
+            "sheet:special-validation",
+        ],
+    },
+    TokenSubmenu {
+        token: SHEET_EQUATIONS,
+        title: "수식",
+        lines: &[
+            "sheet:insert-equation",
+            SEPARATOR,
+            "sheet:eq-circle-area",
+            "sheet:eq-binomial",
+            "sheet:eq-quadratic",
+            "sheet:eq-pythagorean",
+            "sheet:eq-fourier",
+            "sheet:eq-taylor",
+            SEPARATOR,
+            "sheet:eq-ink",
+        ],
+    },
     TokenSubmenu {
         token: "@sheet-accounting",
         title: "회계 표시 형식",

@@ -70,7 +70,11 @@ const PALETTE_ONLY = {
     "review-track", "review-comment", "review-stats", "view-split",
   ],
   SHEET: ["layout-paper", "layout-orientation", "layout-columns", "layout-margins", "review-stats", "mod-chart"],
-  SLIDE: ["layout-columns", "layout-margins", "data-autosum", "data-fn-browser", "data-sort", "data-validation", "review-track"],
+  SLIDE: [
+    "home-style", "layout-paper", "layout-orientation", "layout-columns", "layout-margins",
+    "data-autosum", "data-fn-browser", "data-sort", "data-validation",
+    "review-track", "review-stats", "view-split", "mod-transition",
+  ],
   PDF: [
     "home-bold", "home-italic", "home-underline", "home-style",
     "insert-table", "insert-chart", "insert-shape", "insert-link",

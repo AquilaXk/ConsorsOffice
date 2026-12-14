@@ -17,6 +17,7 @@ const CHROME_JS = new URL("crates/easyoffice-app/ui/shell-chrome.js", REPO);
 const HWP_MENU_JS = new URL("crates/easyoffice-app/ui/native-menu-hwp.js", REPO);
 const DOC_MENU_JS = new URL("crates/easyoffice-app/ui/native-menu-doc.js", REPO);
 const SHEET_MENU_JS = new URL("crates/easyoffice-app/ui/native-menu-sheet.js", REPO);
+const SLIDE_MENU_JS = new URL("crates/easyoffice-app/ui/native-menu-slide.js", REPO);
 
 function rustItems() {
   const source = read("crates/easyoffice-desktop/src/native_menu/items.rs");
@@ -30,8 +31,9 @@ function chromeTable() {
   loadUiModule(HWP_MENU_JS, env);
   loadUiModule(DOC_MENU_JS, env);
   loadUiModule(SHEET_MENU_JS, env);
+  loadUiModule(SLIDE_MENU_JS, env);
   loadUiModule(CHROME_JS, env);
-  return env.__EASYOFFICE_NATIVE_MENU_TABLE__;
+  return { ...env.__EASYOFFICE_NATIVE_MENU_TABLE__, ...(env.__EASYOFFICE_NATIVE_MENU_SLIDE__ || {}) };
 }
 
 test("the Rust menu table and the page's native menu list are the same ids with the same actions", () => {
@@ -227,9 +229,13 @@ test("every menu id is handled by the real page; the page-item ids reach an exis
   await flushAsyncTurns(10);
   const run = document.defaultView.__EASYOFFICE_NATIVE_MENU__;
   assert.equal(typeof run, "function");
+  const { SLIDE_MENU_ACT } = chromeTable();
   for (const { id, action } of rustItems()) {
-    const [name, argument] = action.split(":");
-    const selector = PAGE_ITEM_SELECTORS[name];
+    const sep = action.indexOf(":");
+    const name = sep < 0 ? action : action.slice(0, sep);
+    const argument = name === "slide-menu" ? SLIDE_MENU_ACT?.[id] : (sep < 0 ? undefined : action.slice(sep + 1));
+    if (name === "slide-menu") assert.ok(argument, `${id} has a slide-menu action mapping`);
+    const selector = PAGE_ITEM_SELECTORS[name === "slide-menu" ? "slide-act" : name];
     if (selector) assert.ok(document.querySelector(selector(argument)), `${id} has its page item`);
   }
   for (const id of ["edit:find", "edit:replace", "view:zoom-in", "view:zoom-out", "view:zoom-100", "app:about"]) assert.equal(run(id), true, id);
@@ -259,6 +265,7 @@ const NEVER_VISIBLE = ["data-hwp-save-as"];
 function pageMenuItemActions() {
   const html = read("crates/easyoffice-app/ui/index.html");
   const menu = html.slice(html.indexOf('<div class="studio-menubar"'), html.indexOf('class="topbar-actions"'));
+  const slideMenuActs = new Set(Object.values(chromeTable().SLIDE_MENU_ACT || {}));
   const found = [];
   for (const m of menu.matchAll(/<(?:div|button)\b[^>]*>/g)) {
     const tag = m[0];
@@ -266,7 +273,10 @@ function pageMenuItemActions() {
     const attr = (name) => tag.match(new RegExp(`\\b${name}="([^"]*)"`))?.[1];
     if (attr("data-studio-menu-cmd")) found.push(attr("data-save-as-generic") ? OWN_ACTIONS["data-save-as-generic"] : OWN_STUDIO_COMMANDS[attr("data-studio-menu-cmd")] ?? `studio-cmd:${attr("data-studio-menu-cmd")}`);
     else if (attr("data-verify-act")) found.push(`verify-act:${attr("data-verify-act")}`);
-    else if (attr("data-window-new")) found.push(`window-new:${attr("data-window-new").toLowerCase()}`);
+    else if (attr("data-slide-act")) {
+      const act = attr("data-slide-act");
+      found.push(slideMenuActs.has(act) ? "slide-menu" : `slide-act:${act}`);
+    } else if (attr("data-window-new")) found.push(`window-new:${attr("data-window-new").toLowerCase()}`);
     else if (attr("data-export-format")) found.push(`export:${attr("data-export-format")}`);
     else if (attr("data-theme-mode-choice")) found.push(`theme:${attr("data-theme-mode-choice")}`);
     else if (attr("data-hwp-web-cmd")) found.push("hwp-editor");

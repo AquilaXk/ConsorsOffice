@@ -3,19 +3,20 @@
 use super::doc::DOC;
 use super::hwp::HWP;
 use super::pages::PAGES;
+use super::slide::SLIDE;
 #[cfg(test)]
 use super::{
-    cf_submenu, doc_submenu, hwp_submenu, pages_submenu, sheet_submenu, ALIGN_LINES, BORDER_LINES,
-    CALC_OPTIONS_LINES, CF_LINES, EXPORT_BASE_LINES, EXPORT_BOARD_LINES, EXPORT_DOC,
-    EXPORT_DOC_LINES, EXPORT_PDF_LINES, EXPORT_SHEET_LINES, EXPORT_SLIDE_LINES, NEW_DOC_IDS,
-    NUMFMT_LINES, QUIT_ID, SEPARATOR, SLIDE_ALIGN_LINES, THEME_IDS, USE_IN_FORMULA_LINES,
+    cf_submenu, doc_submenu, hwp_submenu, pages_submenu, sheet_submenu, slide_submenu, ALIGN_LINES,
+    BORDER_LINES, CALC_OPTIONS_LINES, CF_LINES, EXPORT_BASE_LINES, EXPORT_BOARD_LINES, EXPORT_DOC,
+    EXPORT_DOC_LINES, EXPORT_PDF_LINES, EXPORT_SHEET_LINES, EXPORT_SLIDE, EXPORT_SLIDE_LINES,
+    NEW_DOC_IDS, NUMFMT_LINES, QUIT_ID, SEPARATOR, THEME_IDS, USE_IN_FORMULA_LINES,
     WINDOW_BRING_ALL_FRONT_ID, WINDOW_ZOOM_ID,
 };
 use super::{
     menu, MenuKind, MenuSpec, ALIGN, APP, BORDER, CALC_OPTIONS, CF, EXPORT_BASE, EXPORT_BOARD,
-    EXPORT_PDF, EXPORT_SHEET, EXPORT_SLIDE, HELP, NEW_DOCS, NUMFMT, PASTE, S, SELECT_ALL,
-    SHEET_ARRANGE, SHEET_CLEAR, SHEET_COL, SHEET_FILL, SHEET_FREEZE, SHEET_ORIENT,
-    SHEET_PASTE_OPTS, SHEET_ROW, SHEET_SPARK, SHEET_TAB, SHEET_WHATIF, SLIDE_ALIGN, THEME,
+    EXPORT_PDF, EXPORT_SHEET, HELP, NEW_DOCS, NUMFMT, PASTE, S, SELECT_ALL, SHEET_ARRANGE,
+    SHEET_CLEAR, SHEET_COL, SHEET_EQUATIONS, SHEET_FILL, SHEET_FIND_SELECT, SHEET_FREEZE,
+    SHEET_ORIENT, SHEET_PASTE_OPTS, SHEET_ROW, SHEET_SPARK, SHEET_TAB, SHEET_WHATIF, THEME,
     USE_IN_FORMULA, WINDOW,
 };
 
@@ -65,26 +66,6 @@ const FILE_BOARD: MenuSpec = menu(
     ],
 );
 /// 용지 설정 is a 파일 item in the presentation window (it has no 쪽 menu).
-const FILE_PAGE_SETUP: MenuSpec = menu(
-    "파일",
-    &[
-        "file:new",
-        NEW_DOCS,
-        S,
-        "file:open",
-        "file:open-recent",
-        "file:save",
-        "file:save-as",
-        EXPORT_SLIDE,
-        S,
-        "page:doc-paper",
-        "file:doc-properties",
-        "file:doc-encrypt",
-        "file:print-preview",
-        "file:print",
-    ],
-);
-/// The spreadsheet's 파일 menu: the page setup and the print area sit before 인쇄.
 const FILE_SHEET: MenuSpec = menu(
     "파일",
     &[
@@ -160,6 +141,7 @@ const EDIT_SHEET: MenuSpec = menu(
         "edit:find",
         "edit:replace",
         "edit:goto",
+        SHEET_FIND_SELECT,
         "sheet:select-objects",
         "sheet:select-pane",
         SHEET_FILL,
@@ -274,7 +256,7 @@ const INSERT_SHEET: MenuSpec = menu(
         "insert:chart",
         "sheet:insert-pivot-chart",
         SHEET_SPARK,
-        "sheet:insert-equation",
+        SHEET_EQUATIONS,
         "insert:symbol",
         "insert:link",
         "sheet:link-remove",
@@ -290,37 +272,7 @@ const INSERT_SHEET: MenuSpec = menu(
         "table:autosum",
     ],
 );
-const INSERT_SLIDE: MenuSpec = menu(
-    "삽입",
-    &[
-        "slide:insert-textbox",
-        "table:insert",
-        "slide:insert-picture",
-        "insert:shape",
-        "insert:chart",
-        "insert:symbol",
-        "insert:link",
-    ],
-);
 const ANNOTATE_PDF: MenuSpec = menu("주석", &["tool:pdf-highlight", "tool:review-comment"]);
-
-const FORMAT_SLIDE: MenuSpec = menu(
-    "서식",
-    &[
-        "format:bold",
-        "format:italic",
-        "format:underline",
-        S,
-        "format:style",
-        S,
-        "slide:bring-front",
-        "slide:bring-forward",
-        "slide:send-backward",
-        "slide:send-back",
-        SLIDE_ALIGN,
-        "slide:delete-element",
-    ],
-);
 
 const FORMAT_SHEET: MenuSpec = menu(
     "서식",
@@ -359,20 +311,6 @@ const FORMAT_SHEET: MenuSpec = menu(
 );
 
 const PAGE_PDF: MenuSpec = menu("쪽", &["tool:pdf-rotate", "tool:pdf-splitmerge"]);
-const SLIDE_SLIDE: MenuSpec = menu(
-    "슬라이드",
-    &[
-        "page:slide-master",
-        "page:slide-snap",
-        S,
-        "page:orientation",
-    ],
-);
-const SLIDE_SHOW: MenuSpec = menu(
-    "슬라이드 쇼",
-    &["page:slide-transition", "page:slide-presenter"],
-);
-
 /// The spreadsheet's 수식 menu: defined names, calculation options, and manual/sheet recalculation.
 const FORMULA_SHEET: MenuSpec = menu(
     "수식",
@@ -429,23 +367,6 @@ const DATA_SHEET: MenuSpec = menu(
     ],
 );
 
-const TOOL_OFFICE: MenuSpec = menu(
-    "도구",
-    &[
-        "tool:copilot",
-        "tool:diagnose",
-        "tool:scrub-pii",
-        "tool:review-verify",
-        "tool:doc-inspect",
-        "tool:a11y-check",
-        "tool:bench-run",
-        S,
-        "tool:review-comment",
-        "tool:review-stats",
-        S,
-        "tool:palette",
-    ],
-);
 /// The spreadsheet's 도구 menu: the common items and the protection commands (도구 > 보호 of the spreadsheet help).
 const TOOL_SHEET: MenuSpec = menu(
     "도구",
@@ -497,19 +418,6 @@ const SHEET: [&MenuSpec; 11] = [
     &FORMULA_SHEET,
     &DATA_SHEET,
     &TOOL_SHEET,
-    &WINDOW,
-    &HELP,
-];
-const SLIDE: [&MenuSpec; 11] = [
-    &APP,
-    &FILE_PAGE_SETUP,
-    &EDIT_FULL,
-    &VIEW_PLAIN,
-    &INSERT_SLIDE,
-    &FORMAT_SLIDE,
-    &SLIDE_SLIDE,
-    &SLIDE_SHOW,
-    &TOOL_OFFICE,
     &WINDOW,
     &HELP,
 ];
@@ -601,6 +509,7 @@ pub fn table_ids(kind: MenuKind) -> Vec<&'static str> {
             if let Some(sub) = hwp_submenu(line)
                 .or_else(|| pages_submenu(line))
                 .or_else(|| doc_submenu(line))
+                .or_else(|| slide_submenu(line))
             {
                 ids.extend(sub.lines.iter().filter(|id| **id != SEPARATOR));
                 continue;
@@ -636,13 +545,11 @@ pub fn table_ids(kind: MenuKind) -> Vec<&'static str> {
                     }
                 }
                 ALIGN => ids.extend(ALIGN_LINES.iter().filter(|line| **line != SEPARATOR)),
-                SLIDE_ALIGN => {
-                    ids.extend(SLIDE_ALIGN_LINES.iter().filter(|line| **line != SEPARATOR))
-                }
                 BORDER => ids.extend(BORDER_LINES.iter().filter(|line| **line != SEPARATOR)),
                 CF => ids.extend(cf_ids()),
                 SHEET_ROW | SHEET_COL | SHEET_TAB | SHEET_FREEZE | SHEET_FILL | SHEET_CLEAR
-                | SHEET_WHATIF | SHEET_SPARK | SHEET_ARRANGE | SHEET_ORIENT | SHEET_PASTE_OPTS => {
+                | SHEET_WHATIF | SHEET_SPARK | SHEET_ARRANGE | SHEET_ORIENT | SHEET_PASTE_OPTS
+                | SHEET_FIND_SELECT | SHEET_EQUATIONS => {
                     let sub = sheet_submenu(line).expect("a sheet submenu token");
                     for entry in sub.lines {
                         if let Some(child) = sheet_submenu(entry) {

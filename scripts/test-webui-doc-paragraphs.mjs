@@ -55,7 +55,7 @@ test("distribute and divide alignment are kept per paragraph, saved as justify, 
   await click(h, "btn-align-distribute");
   assert.equal(a.dataset.eoAlign, "distribute");
   assert.equal(a.style.textAlign, "justify");
-  assert.match(feedback(h), /배분 정렬은 저장할 때 양쪽 정렬로/);
+  assert.match(feedback(h), /균등 분할은 저장할 때 양쪽 맞춤으로/);
   await selectAcross(h, b, b);
   await click(h, "btn-align-divide");
   assert.equal(b.dataset.eoAlign, "divide");
@@ -65,7 +65,7 @@ test("distribute and divide alignment are kept per paragraph, saved as justify, 
   assert.equal(h.document.getElementById("btn-align-distribute").classList.contains("active"), true, "the button follows the paragraph");
   h.userClick(studioItem(h.document, "studio-save"));
   await flushAsyncTurns(15);
-  assert.match(feedback(h), /배분·나눔 정렬 2개 문단은 양쪽 정렬로 저장/);
+  assert.match(feedback(h), /균등 분할·나눔 정렬 2개 문단은 양쪽 맞춤으로 저장/);
 
   await click(h, "btn-align-left");
   assert.equal(a.dataset.eoAlign, undefined, "a plain alignment clears the approximation mark");

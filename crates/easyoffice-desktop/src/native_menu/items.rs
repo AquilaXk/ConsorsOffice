@@ -73,7 +73,7 @@ pub const BASE_ITEMS: &[MenuItemSpec] = &[
     ),
     item(
         "file:doc-paper",
-        "용지 설정",
+        "페이지 설정",
         None,
         "studio-cmd:layout-paper",
     ),
@@ -500,7 +500,7 @@ pub const BASE_ITEMS: &[MenuItemSpec] = &[
     ),
     item(
         "page:doc-paper",
-        "용지 설정",
+        "페이지 설정",
         None,
         "studio-cmd:layout-paper",
     ),

@@ -20,7 +20,10 @@
   // The commands of the Hangul editor (`hwp-editor`) and their editor command ids are in `native-menu-hwp.js` (PD-396).
   const hwpMenu = host.__EASYOFFICE_NATIVE_MENU_HWP__;
   const NATIVE_MENU_ACTIONS = Object.freeze({
-    ...hwpMenu.ACTIONS, ...(host.__EASYOFFICE_NATIVE_MENU_DOC__?.ACTIONS || {}), ...(host.__EASYOFFICE_NATIVE_MENU_SHEET__?.ACTIONS || {}),
+    ...hwpMenu.ACTIONS,
+    ...(host.__EASYOFFICE_NATIVE_MENU_DOC__?.ACTIONS || {}),
+    ...(host.__EASYOFFICE_NATIVE_MENU_SHEET__?.ACTIONS || {}),
+    ...(host.__EASYOFFICE_NATIVE_MENU_SLIDE__?.ACTIONS || {}),
     "app:about": "about",
     "file:new": "file-new",
     "file:new-doc": "window-new:doc",
@@ -248,17 +251,7 @@
     "page:manuscript": "studio-cmd:hwp-mod-manuscript",
     "page:slide-master": "studio-cmd:slide-mod-master",
     "page:slide-snap": "studio-cmd:slide-mod-snap",
-    "page:slide-transition": "studio-cmd:slide-mod-transition",
     "page:slide-presenter": "studio-cmd:slide-mod-presenter",
-    "slide:insert-textbox": "slide-act:insert-textbox",
-    "slide:insert-picture": "slide-act:insert-picture",
-    "slide:bring-front": "slide-act:bring-front",
-    "slide:bring-forward": "slide-act:bring-forward", "slide:send-backward": "slide-act:send-backward",
-    "slide:send-back": "slide-act:send-back",
-    "slide:align-left": "slide-act:align-left", "slide:align-center": "slide-act:align-center", "slide:align-right": "slide-act:align-right",
-    "slide:align-top": "slide-act:align-top", "slide:align-middle": "slide-act:align-middle", "slide:align-bottom": "slide-act:align-bottom",
-    "slide:distribute-h": "slide-act:distribute-h", "slide:distribute-v": "slide-act:distribute-v",
-    "slide:delete-element": "slide-act:delete-element",
     "sheet:insert-picture": "sheet-act:insert-picture", "sheet:insert-textbox": "sheet-act:insert-textbox",
     "sheet:note-insert": "sheet-act:note-insert",
     "sheet:note-toggle-all": "sheet-act:note-toggle-all",
@@ -341,6 +334,10 @@
       "verify-act": (act) => click(`.md-item[data-verify-act="${act}"]`),
       "base-act": (act) => click(`.md-item[data-base-act="${act}"]`),
       "slide-act": (act) => click(`.md-item[data-slide-act="${act}"]`),
+      "slide-menu": (_arg, id) => {
+        const act = host.__EASYOFFICE_NATIVE_MENU_SLIDE__?.SLIDE_MENU_ACT?.[id];
+        if (act) click(`.md-item[data-slide-act="${act}"]`);
+      },
       "sheet-act": (act) => click(`.md-item[data-sheet-act="${act}"]`),
       "sheet-numfmt": (action) => click(`.md-item[data-sheet-numfmt="${action}"]`),
       "sheet-paste": (action) => click(`.md-item[data-sheet-paste="${action}"]`),
@@ -382,7 +379,7 @@
     "sheet:sort", "sheet:remove-duplicates", "sheet:text-to-columns", "sheet:adv-filter", "sheet:goal-seek", "sheet:scenario-manager", "sheet:data-table", "sheet:solver", "sheet:flash-fill", "sheet:consolidate", "sheet:spark-line", "sheet:spark-column", "sheet:spark-winloss", "sheet:cell-styles", "sheet:cell-insert", "sheet:cell-delete", "sheet:page-setup", "sheet:protect", "sheet:protect-workbook", "sheet:protect-ranges",
     "sheet:name-define", "sheet:name-manage", "sheet:name-create", "sheet:name-paste", "sheet:formula-eval", "sheet:error-check", "sheet:watch-window", "sheet:tab-delete", "sheet:tab-rename", "sheet:tab-move-copy", "sheet:tab-unhide",
     "slide:bring-forward", "slide:send-backward", "slide:align-left", "slide:align-center", "slide:align-right", "slide:align-top", "slide:align-middle", "slide:align-bottom", "slide:distribute-h", "slide:distribute-v",
-    "page:doc-paper", "page:paper", "page:margins", "page:columns", "page:slide-transition",
+    "page:doc-paper", "page:paper", "page:margins", "page:columns", "slide:transition-dialog", "arrange:rotate-free", "sheet:goto-special", "sheet:eq-ink",
     "table:insert", "table:sort", "table:validation", "table:fn-browser", "table:doc-formula", "table:border-bg", "table:cell-props", "table:sheet-pivot", "table:sheet-condfmt", "table:sheet-freeze", "table:hwp-border",
     "tool:diagnose", "tool:scrub-pii", "tool:doc-inspect", "tool:a11y-check", "tool:review-comment", "tool:review-stats", "tool:pdf-highlight", "tool:pdf-rotate", "tool:pdf-splitmerge", "tool:pdf-tooffice", "tool:palette",
     "insert:datetime", "insert:pages-bookmark", "format:highlight", "format:case-none", "format:case-all", "format:case-small", "format:case-title", "arrange:watermark",
@@ -413,7 +410,7 @@
     if (p.name === "hwp-save-as" || p.name === "hwp-editor") return false;
     if (p.name === "verify-act") return (VERIFY_ACT_MODULES[p.argument] ?? PRINT_PREVIEW_MODULES).has(commandModule);
     if (p.name.startsWith("sheet-")) return commandModule === "SHEET";
-    if (p.name === "slide-act") return commandModule === "SLIDE";
+    if (p.name === "slide-act" || p.name === "slide-menu") return commandModule === "SLIDE";
     if (p.name === "base-act") return commandModule === "BASE";
     const applies = host.__EASYOFFICE_WORKSPACE_SESSION_UTILS__?.studioCommandApplies;
     if (p.name === "print") return commandModule === "HWP_EMBED" || typeof applies !== "function" || applies("print", commandModule);

@@ -18,6 +18,7 @@
   const STUDIO_DIRECT_ACTIONS = { "studio-save": "save", "studio-save-as": "saveAs", "studio-undo": "undo", "studio-redo": "redo", "bench-run": "benchmark", find: "find", replace: "replace", print: "print" };
   const EMBED_BLIND_TOOLS = new Set(["scrub-pii", "security-audit"]);
   const PAGE_FRAME_COMMANDS = { "mod-header": "header", "mod-footer": "footer" };
+  const PAGES_FIELD_COMMANDS = { "pages-page-number": "page", "pages-total-pages": "pages" };
   // `target`: the ribbon command a module runs for it (`hwp` tells which module); none means the page inserts it itself.
   const INSERT_MOD_DISPATCH = {
     "mod-symbol": { label: "기호 삽입" },
@@ -130,6 +131,15 @@
       const frameKind = PAGE_FRAME_COMMANDS[cmd];
       if (frameKind) {
         if (isDocMod && !docBlocked(editor)) deps.getDocPageFrame?.().open(frameKind);
+        return true;
+      }
+      const pageField = PAGES_FIELD_COMMANDS[cmd];
+      if (pageField) {
+        const frame = deps.getDocPageFrame?.();
+        if (isDocMod && !docBlocked(editor) && frame) {
+          if (!frame.isEditing?.()) frame.open("footer");
+          frame.insertField(pageField);
+        }
         return true;
       }
       const spec = INSERT_MOD_DISPATCH[cmd];

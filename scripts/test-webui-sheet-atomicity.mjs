@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
-import { switchModule, commandItem } from "./test-support/modules.mjs";
+import { switchModule, commandItem, runPaletteCommand } from "./test-support/modules.mjs";
 import { demoHtml, typeDemoSheet2 } from "./test-support/demo-fixtures.mjs";
 
 // 용지 방향 전환 turns the page and 여백 전환 goes to the narrow set (PD-213); 편집 용지 opens its dialog and changes nothing by itself.
@@ -671,7 +671,7 @@ test("workspace snapshot SSOT restores doc layout styles, slide title styles, an
   await flushAsyncTurns();
   userClick(commandItem(document, "slide-home-underline"));
   await flushAsyncTurns();
-  userClick(commandItem(document, "slide-home-style"));
+  runPaletteCommand(document, userClick, "slide-home-style");
   await flushAsyncTurns();
 
   assert.equal(titleZone.style.fontWeight, "700");
@@ -702,7 +702,7 @@ test("workspace snapshot SSOT restores doc layout styles, slide title styles, an
 
   userClick(document.getElementById("btn-zoom-in"));
   await flushAsyncTurns();
-  userClick(commandItem(document, "slide-view-split"));
+  runPaletteCommand(document, userClick, "slide-view-split");
   await flushAsyncTurns();
 
   assert.equal(stage.style.zoom, "125%");

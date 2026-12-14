@@ -20,6 +20,7 @@ import { sheetPd454Steps } from "./sheet-pd454.mjs";
 import { sheetPd468Steps } from "./sheet-pd468.mjs";
 import { sheetPd470Steps } from "./sheet-pd470.mjs";
 import { docPd489Steps, sheetPd489Steps, slidePd489Steps } from "./parity-pd489.mjs";
+import { docP0Pd490Steps, slideP0Pd490Steps } from "./p0-pd490.mjs";
 import { slideBatchSteps } from "./slide-batch.mjs";
 import { slideParitySteps } from "./slide-parity.mjs";
 import { slidePd449Steps } from "./slide-pd449.mjs";
@@ -43,20 +44,22 @@ const onlyMode = parseOnlyMode(process.env.EO_ONLY);
 const shard = parseShardSpec(process.env.EO_SHARD);
 const everything = [
   { module: "SHEET", steps: [...sheetSteps, ...sheetPd448Steps, ...sheetPd454Steps, ...sheetPd468Steps, ...sheetPd470Steps, ...sheetPd489Steps, ...sheetA11yPd463Steps, ...zoomSteps.sheet, ...sheetDialogSteps, ...copilotSheetPointerSteps, ...copilotRealSheetSteps] },
-  { module: "DOC", steps: [...docSteps, ...docPd451Steps, ...docPd457Steps, ...docPagesPd471Steps, ...docPd489Steps, ...docA11yPd463Steps, ...docReadingPd465Steps, ...pagesPd453Steps, ...zoomSteps.doc, ...copilotDocSteps, ...copilotRealDocSteps, ...docDialogSteps] },
+  { module: "DOC", steps: [...docSteps, ...docPd451Steps, ...docPd457Steps, ...docPagesPd471Steps, ...docPd489Steps, ...docP0Pd490Steps, ...docA11yPd463Steps, ...docReadingPd465Steps, ...pagesPd453Steps, ...zoomSteps.doc, ...copilotDocSteps, ...copilotRealDocSteps, ...docDialogSteps] },
   { module: "HWP", steps: [...hwpMenuSteps, ...hwpInsertBelowSteps, ...hwpPointerSteps] },
-  { module: "SLIDE", steps: [...slideParitySteps, ...slideBatchSteps, ...slidePd449Steps, ...slidePd455Steps, ...slideA11yPd463Steps, ...slidePd465Steps, ...slidePd467Steps, ...slidePd489Steps, ...zoomSteps.slide, ...copilotSlideSteps, ...copilotRealSlideSteps, ...slideDialogSteps] },
+  { module: "SLIDE", steps: [...slideParitySteps, ...slideBatchSteps, ...slidePd449Steps, ...slidePd455Steps, ...slideA11yPd463Steps, ...slidePd465Steps, ...slidePd467Steps, ...slidePd489Steps, ...slideP0Pd490Steps, ...zoomSteps.slide, ...copilotSlideSteps, ...copilotRealSlideSteps, ...slideDialogSteps] },
   { module: "BASE", steps: [...baseSteps, ...copilotBasePointerSteps, ...copilotRealBaseSteps, ...baseDialogSteps] },
   { module: "BOARD", steps: [...copilotBoardPointerSteps, ...copilotRealBoardSteps, ...boardDialogSteps] },
   { module: "PDF", steps: pdfDialogSteps },
 ];
-// EO_ONLY=zoom runs the screen zoom steps alone; EO_ONLY=pd489 runs the PD-489 regression steps alone.
+// EO_ONLY=zoom runs zoom steps alone; EO_ONLY=pd489 runs PD-489 steps; EO_ONLY=pd490 runs PD-490 steps.
 const onlyNames =
   onlyMode === "zoom"
     ? new Set(Object.values(zoomSteps).flat().map(([name]) => name))
     : onlyMode === "pd489"
       ? new Set([...sheetPd489Steps, ...docPd489Steps, ...slidePd489Steps].map(([name]) => name))
-      : null;
+      : onlyMode === "pd490"
+        ? new Set([...docP0Pd490Steps, ...slideP0Pd490Steps].map(([name]) => name))
+        : null;
 const filtered = onlyNames
   ? everything.map((g) => ({ ...g, steps: g.steps.filter(([name]) => onlyNames.has(name)) })).filter((g) => g.steps.length)
   : everything;

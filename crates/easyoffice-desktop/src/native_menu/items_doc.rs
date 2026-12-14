@@ -203,7 +203,11 @@ pub const DOC_ITEMS: &[MenuItemSpec] = &[
         "section-break-even-page"
     ),
     sc!("page:doc-sec-odd", "홀수 페이지", "section-break-odd-page"),
-    sc!("page:doc-linenumbers", "줄 번호…", "layout-linenumbers"),
+    sc!(
+        "page:doc-linenumbers",
+        "줄 번호 옵션…",
+        "layout-linenumbers"
+    ),
     sc!(
         "page:doc-linenumbers-off",
         "현재 단락에서 사용 안 함",
@@ -261,6 +265,27 @@ pub const DOC_ITEMS: &[MenuItemSpec] = &[
         "page:doc-obj-align-right",
         "오른쪽 맞춤",
         "doc-obj-align-right"
+    ),
+    sc!("page:doc-obj-align-top", "위쪽 맞춤", "doc-obj-align-top"),
+    sc!(
+        "page:doc-obj-align-middle",
+        "중간 맞춤",
+        "doc-obj-align-middle"
+    ),
+    sc!(
+        "page:doc-obj-align-bottom",
+        "아래쪽 맞춤",
+        "doc-obj-align-bottom"
+    ),
+    sc!(
+        "page:doc-obj-rot-r",
+        "오른쪽으로 90° 회전",
+        "image-rotate-right"
+    ),
+    sc!(
+        "page:doc-obj-rot-l",
+        "왼쪽으로 90° 회전",
+        "image-rotate-left"
     ),
     sc!("page:doc-obj-dist-h", "가로 간격 동일", "doc-obj-dist-h"),
     sc!("page:doc-obj-dist-v", "세로 간격 동일", "doc-obj-dist-v"),

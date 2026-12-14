@@ -85,12 +85,19 @@
   }
 
   function applyDomOptions() {
-    const root = host.document?.documentElement;
+    const doc = host.document;
+    const root = doc?.documentElement;
     if (root) {
       root.dataset[TAB_MARKS_ATTR] = String(options.tabMarks);
       root.dataset[RULER_UNIT_ATTR] = options.rulerUnit;
       root.dataset.eoMiniToolbar = String(options.miniToolbar);
       root.dataset.eoDragEdit = String(options.dragDropEdit);
+    }
+    if (doc?.dispatchEvent) {
+      const ev = typeof host.CustomEvent === "function"
+        ? new host.CustomEvent("eo-doc-options-change")
+        : { type: "eo-doc-options-change" };
+      doc.dispatchEvent(ev);
     }
   }
 
@@ -100,10 +107,12 @@
       out = out.replace(/-->/g, "\u2192").replace(/<--/g, "\u2190").replace(/1\/2/g, "\u00BD").replace(/1\/4/g, "\u00BC").replace(/3\/4/g, "\u00BE");
     }
     if (options.autoCorrectQuotes) {
-      out = out.replace(/(^|\s)"([^"]+)"/g, "$1\u201C$2\u201D");
+      out = out
+        .replace(/(^|[\s(])"([^\s"\n][^"\n]*)"/g, "$1\u201C$2\u201D")
+        .replace(/(^|[\s(])'([^\s'\n][^'\n]*)'/g, "$1\u2018$2\u2019");
     }
-    if (options.autoCorrectCap && /^[a-z]/.test(out)) {
-      out = out[0].toUpperCase() + out.slice(1);
+    if (options.autoCorrectCap) {
+      out = out.replace(/(^|[.!?]\s+)([a-z])/g, (_, pre, ch) => pre + ch.toUpperCase());
     }
     return out;
   }
@@ -124,7 +133,7 @@
       for (const panel of panels) panel.hidden = panel.dataset.optPanel !== tabName;
     };
     for (const tab of tabs) {
-      tab.addEventListener("click", () => activateTab(tab.dataset.optTab || "display"));
+      tab.addEventListener("click", () => activateTab(tab.dataset.optTab || "general"));
     }
 
     document.getElementById("btn-doc-opt-ok")?.addEventListener("click", () => {
@@ -167,7 +176,7 @@
       kit.setSelect("doc-opt-ruler-unit", options.rulerUnit);
       kit.setChecked("doc-opt-drag-edit", options.dragDropEdit);
       kit.setSelect("doc-opt-paste-mode", options.defaultPasteMode);
-      activateTab("display");
+      activateTab("general");
       kit.openDialog("doc-options-dialog");
     };
   }
@@ -186,8 +195,13 @@
     savePdfField: () => (options.printBackground ? { pdf: { printBackground: true } } : {}),
     getAll: () => ({ ...options }),
     userName: () => options.userName,
+    userInitials: () => options.userInitials,
+    miniToolbar: () => options.miniToolbar,
+    autoRecoverMinutes: () => options.autoRecoverMinutes,
     defaultSaveFormat: () => options.defaultSaveFormat,
     rulerUnit: () => options.rulerUnit,
+    dragDropEdit: () => options.dragDropEdit,
+    defaultPasteMode: () => options.defaultPasteMode,
     autoCorrectText,
   };
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

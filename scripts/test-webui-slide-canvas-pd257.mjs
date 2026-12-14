@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
-import { switchModule, commandItem, studioItem } from "./test-support/modules.mjs";
+import { switchModule, commandItem, studioItem, runPaletteCommand } from "./test-support/modules.mjs";
 import { makeFixtureFile, pickFile } from "./test-support/fixture-files.mjs";
 import { REDUCED_MOTION, acceptProposal } from "./test-support/copilot-accept.mjs";
 
@@ -345,13 +345,13 @@ test("PD-257: 마스터 레이아웃·화면비·전환 효과·발표자 도구
   await flushAsyncTurns(4);
   assert.equal($(document, "slide-stage-box").dataset.aspect, "4:3");
 
-  userClick(commandItem(document, "slide-mod-transition"));
+  runPaletteCommand(document, userClick, "slide-mod-transition");
   await flushAsyncTurns(4);
   const transSel = $(document, "slide-transition-select");
   assert.equal(transSel.value, "fade");
   assert.equal(transSel.parentElement.querySelector(".custom-select-value").textContent, "페이드");
 
-  userClick(commandItem(document, "slide-mod-transition"));
+  runPaletteCommand(document, userClick, "slide-mod-transition");
   await flushAsyncTurns(4);
   assert.equal(transSel.value, "push");
   assert.equal(transSel.parentElement.querySelector(".custom-select-value").textContent, "밀기");

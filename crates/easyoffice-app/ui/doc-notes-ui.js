@@ -82,11 +82,12 @@
       }
     }
 
-    function buildCardMeta(author, date) {
+    function buildCardMeta(author, date, initials) {
       const meta = document.createElement("div");
       meta.className = "doc-review-card-meta";
       const who = document.createElement("strong");
-      who.textContent = author || N.DEFAULT_AUTHOR;
+      const name = author || N.DEFAULT_AUTHOR;
+      who.textContent = initials ? `${name} (${initials})` : name;
       meta.appendChild(who);
       const when = formatDisplayDate(date);
       if (when) {
@@ -137,7 +138,7 @@
         const card = document.createElement("div");
         card.className = "doc-review-card" + (activeCommentId === c.id ? " active" : "");
         card.dataset.reviewCommentId = String(c.id);
-        card.appendChild(buildCardMeta(c.author, c.date));
+        card.appendChild(buildCardMeta(c.author, c.date, c.initials));
         if (c.quote) {
           const quote = document.createElement("div");
           quote.className = "doc-review-quote";
@@ -158,7 +159,7 @@
         const card = document.createElement("div");
         card.className = "doc-review-card doc-review-card--" + r.kind;
         card.dataset.reviewRevId = String(r.id);
-        card.appendChild(buildCardMeta(r.author, r.date));
+        card.appendChild(buildCardMeta(r.author, r.date, r.initials));
         const body = document.createElement("p");
         body.className = "doc-review-text";
         body.textContent = r.text;
@@ -191,7 +192,7 @@
         const key = kind + ":" + id;
         let entry = byKey.get(key);
         if (!entry) {
-          entry = { id, kind, author: el.dataset.eoRevAuthor || N.DEFAULT_AUTHOR, date: el.dataset.eoRevDate || "", text: "" };
+          entry = { id, kind, author: el.dataset.eoRevAuthor || N.DEFAULT_AUTHOR, initials: el.dataset.eoRevInitials || "", date: el.dataset.eoRevDate || "", text: "" };
           byKey.set(key, entry);
           out.push(entry);
         }

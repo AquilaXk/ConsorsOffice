@@ -226,6 +226,7 @@ const JS_ASSETS: &[(&str, &str, &str)] = ui_js_table![
     "native-menu-doc.js",
     "native-menu-hwp.js",
     "native-menu-sheet.js",
+    "native-menu-slide.js",
     "number-stepper.js",
     "office-password.js",
     "office-print.js",

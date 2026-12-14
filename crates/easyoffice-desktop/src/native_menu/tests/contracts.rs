@@ -390,7 +390,7 @@ fn official_korean_labels_separate_doc_and_hwp_and_match_menu_terms() {
     assert_eq!(spec("insert:mailmerge").label, "편지 병합");
     assert_eq!(spec("page:orientation").label, "용지 방향");
     assert_eq!(spec("page:margins").label, "여백");
-    assert_eq!(spec("page:doc-paper").label, "용지 설정");
+    assert_eq!(spec("page:doc-paper").label, "페이지 설정");
     assert_eq!(spec("page:doc-header").label, "머리글");
     assert_eq!(spec("page:doc-footer").label, "바닥글");
     assert_eq!(spec("page:paper").label, "편집 용지");
@@ -660,9 +660,62 @@ fn label_for_separates_hwp_and_office_terms_and_all_menus_stay_synced() {
         label_for(MenuKind::Slide, spec("slide:delete-element")),
         "개체 삭제"
     );
+    assert_eq!(label_for(MenuKind::Slide, spec("edit:replace")), "바꾸기");
+    assert_eq!(label_for(MenuKind::Doc, spec("page:columns")), "기타 단…");
     assert_eq!(
-        label_for(MenuKind::Slide, spec("page:slide-transition")),
-        "전환 효과"
+        label_for(MenuKind::Doc, spec("page:doc-linenumbers")),
+        "줄 번호 옵션…"
+    );
+    assert_eq!(
+        label_for(MenuKind::Doc, spec("insert:symbol")),
+        "다른 기호…"
+    );
+    assert!(lines_of(MenuKind::Doc, "삽입").contains(&layout::DOC_SYMBOL));
+    let doc_arrange = layout::doc_submenu(layout::DOC_ARRANGE).expect("doc arrange submenu");
+    for id in [
+        "page:doc-obj-align-top",
+        "page:doc-obj-align-middle",
+        "page:doc-obj-align-bottom",
+        "page:doc-obj-rot-r",
+        "page:doc-obj-rot-l",
+    ] {
+        assert!(doc_arrange.lines.contains(&id), "DOC_ARRANGE missing {id}");
+    }
+    let sheet_find =
+        layout::sheet_submenu(layout::SHEET_FIND_SELECT).expect("sheet find-select submenu");
+    assert_eq!(sheet_find.title, "찾기 및 선택");
+    assert_eq!(
+        sheet_find.lines,
+        [
+            "sheet:goto-special",
+            layout::SEPARATOR,
+            "sheet:special-formulas",
+            "sheet:special-notes",
+            "sheet:special-condfmt",
+            "sheet:special-constants",
+            "sheet:special-validation",
+        ]
+    );
+    let sheet_eq = layout::sheet_submenu(layout::SHEET_EQUATIONS).expect("sheet equations submenu");
+    assert_eq!(sheet_eq.title, "수식");
+    assert_eq!(
+        sheet_eq.lines,
+        [
+            "sheet:insert-equation",
+            layout::SEPARATOR,
+            "sheet:eq-circle-area",
+            "sheet:eq-binomial",
+            "sheet:eq-quadratic",
+            "sheet:eq-pythagorean",
+            "sheet:eq-fourier",
+            "sheet:eq-taylor",
+            layout::SEPARATOR,
+            "sheet:eq-ink",
+        ]
+    );
+    assert_eq!(
+        label_for(MenuKind::Slide, spec("slide:transition-dialog")),
+        "화면 전환…"
     );
     assert_eq!(
         label_for(MenuKind::Slide, spec("page:slide-presenter")),

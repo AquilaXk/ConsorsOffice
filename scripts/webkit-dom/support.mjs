@@ -35,11 +35,11 @@ export function parseShardSpec(raw) {
   return { index, total };
 }
 
-/** Parses `EO_ONLY` strictly: unset/empty returns null, `"zoom"` returns `"zoom"`, anything else fails closed. */
+/** Parses `EO_ONLY` strictly: unset/empty returns null, `"zoom"` or `"pd489"` allowed, anything else fails closed. */
 export function parseOnlyMode(raw) {
   if (raw === undefined || raw === null || raw === "") return null;
-  if (raw === "zoom") return "zoom";
-  throw new Error(`unsupported EO_ONLY=${JSON.stringify(raw)}: expected "zoom"`);
+  if (raw === "zoom" || raw === "pd489") return raw;
+  throw new Error(`unsupported EO_ONLY=${JSON.stringify(raw)}: expected "zoom" or "pd489"`);
 }
 
 /**

@@ -173,6 +173,7 @@
       const workspacePanels = getWorkspacePanels();
       const curMod = getActiveModule();
       if (curMod === "DOC" && mod !== "DOC") host.__EASYOFFICE_DOC_READING_MODE__?.close?.(true);
+      if (curMod === "SHEET" && mod !== "SHEET") host.__EASYOFFICE_SHEET_WATCH_INSTANCE__?.onLeaveModule?.();
       if (!skipTabBufferSync && curMod === "SHEET" && mod !== "SHEET") {
         await sheetController.flushFocusedSheetCellBeforeSwitch();
         sheetController.saveActiveSheetCellsToWorkbook();
@@ -272,6 +273,7 @@
       if (snap.sheets) {
         const clonedRowCounts = snap.sheetRowCounts ? structuredClone(snap.sheetRowCounts) : null;
         sheetController.replaceLiveSheetDataStore(adopt ? snap.sheets : cloneSheets(snap.sheets), clonedRowCounts);
+        if (snap.scope !== "sheet") host.__EASYOFFICE_SHEET_WATCH_INSTANCE__?.syncSheets?.();
       }
       if (snap.sheetColumnWidths && typeof sheetController.replaceColumnWidths === "function") {
         sheetController.replaceColumnWidths(structuredClone(snap.sheetColumnWidths));

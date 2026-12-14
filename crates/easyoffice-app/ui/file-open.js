@@ -289,7 +289,7 @@
         next.defaultFont = host.__EASYOFFICE_SHEET_DEFAULT_FONT__?.get() ?? null;
         host.__EASYOFFICE_SHEET_CALC_OPTIONS__?.set(res.calcOptions, document);
         next.calcOptions = host.__EASYOFFICE_SHEET_CALC_OPTIONS__?.get() ?? null; host.__EASYOFFICE_OFFICE_PROPS__?.setSheet(res.properties); next.workbookProps = host.__EASYOFFICE_OFFICE_PROPS__?.getSheet() ?? null;
-        host.__EASYOFFICE_SHEET_WATCH_INSTANCE__?.hydrate?.(res.watchList);
+        host.__EASYOFFICE_SHEET_WATCH_INSTANCE__?.hydrate?.(res.watchList, order);
         // The displays the page cached belong to the previous workbook's date system.
         host.__EASYOFFICE_SHEET_NUMFMT_DISPLAY__?.clear?.();
         host.__EASYOFFICE_SHEET_TABLE_STYLE__?.setTheme(res.workbookTheme ?? null);

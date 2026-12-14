@@ -270,3 +270,77 @@ fn all_different_over_variable_limit_fails_closed() {
     };
     assert!(solve(&wb, &p, &AtomicBool::new(false)).is_err());
 }
+
+#[test]
+fn grg_bb_returns_limit_reached_on_budget_exhaustion_not_converged() {
+    let wb = book(&[
+        ("A1", "0.5"),
+        ("A2", "0.5"),
+        ("A3", "0.5"),
+        ("B1", "=A1*A1 + A2*A2 + A3*A3"),
+        ("C1", "=A1 + A2 + A3"),
+    ]);
+    let p = SolverProblem {
+        objective: cell("B1"),
+        goal: Goal::Min,
+        variables: vec![cell("A1"), cell("A2"), cell("A3")],
+        constraints: vec![
+            Constraint {
+                lhs: vec![cell("A1"), cell("A2"), cell("A3")],
+                relation: Relation::Int,
+                rhs: Rhs::None,
+            },
+            Constraint {
+                lhs: vec![cell("C1")],
+                relation: Relation::Ge,
+                rhs: Rhs::Number(2.5),
+            },
+        ],
+        method: Method::Grg,
+        assume_non_negative: true,
+        options: SolverOptions {
+            max_iterations: 1,
+            ..SolverOptions::default()
+        },
+        include_report: false,
+    };
+    let out = solve(&wb, &p, &AtomicBool::new(false)).unwrap();
+    assert_eq!(
+        out.status,
+        SolveStatus::LimitReached,
+        "exhausted point/node budget must report LimitReached, got {out:?}"
+    );
+}
+
+#[test]
+fn huge_finite_initial_value_1e308_stays_finite_in_evolutionary_and_grg_bb() {
+    for method in [Method::Evolutionary, Method::Grg] {
+        let mut wb = book(&[("A1", "1e308"), ("B1", "=1"), ("C1", "=A1*0 + 1")]);
+        let p = SolverProblem {
+            objective: cell("C1"),
+            goal: Goal::Min,
+            variables: vec![cell("A1")],
+            constraints: vec![Constraint {
+                lhs: vec![cell("A1")],
+                relation: Relation::Int,
+                rhs: Rhs::None,
+            }],
+            method,
+            assume_non_negative: true,
+            options: SolverOptions {
+                max_iterations: 4,
+                ..SolverOptions::default()
+            },
+            include_report: false,
+        };
+        let out = solve(&wb, &p, &AtomicBool::new(false))
+            .unwrap_or_else(|e| panic!("{method:?} failed on 1e308 start: {e:?}"));
+        assert!(
+            out.values.iter().all(|v| v.is_finite()),
+            "{method:?} returned non-finite values: {:?}",
+            out.values
+        );
+        // Apply result back into workbook to verify finite put_number succeeds.
+        wb.set_cell("S", "A1", out.values[0].to_string()).unwrap();
+    }
+}

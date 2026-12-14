@@ -313,7 +313,18 @@ fn run_cobyla_node(
         if model.points >= node_point_cap {
             return Err(EvalError::Limit);
         }
-        let unscaled_sub: Vec<f64> = sub_x.iter().zip(&scales).map(|(&v, &s)| v * s).collect();
+        let unscaled_sub: Vec<f64> = free_idx
+            .iter()
+            .zip(sub_x.iter().zip(&scales))
+            .map(|(&j, (&v, &s))| {
+                let raw = v * s;
+                if raw.is_finite() {
+                    raw.clamp(bounds[j].0, bounds[j].1)
+                } else {
+                    bounds[j].1
+                }
+            })
+            .collect();
         let full = expand_fixed(&free_idx, &unscaled_sub, &template);
         let out = match model.at(&full) {
             Ok(out) => out,
@@ -330,7 +341,18 @@ fn run_cobyla_node(
             .collect();
         Ok((obj, cons, out))
     })?;
-    let unscaled_sub: Vec<f64> = res.x.iter().zip(&scales).map(|(&v, &s)| v * s).collect();
+    let unscaled_sub: Vec<f64> = free_idx
+        .iter()
+        .zip(res.x.iter().zip(&scales))
+        .map(|(&j, (&v, &s))| {
+            let raw = v * s;
+            if raw.is_finite() {
+                raw.clamp(bounds[j].0, bounds[j].1)
+            } else {
+                bounds[j].1
+            }
+        })
+        .collect();
     let full_x = expand_fixed(&free_idx, &unscaled_sub, &template);
     Ok(CobylaNodeResult {
         status: res.status,
@@ -386,13 +408,23 @@ fn solve_discrete_bb(
             if model.binary[i] {
                 (0.0, 1.0)
             } else {
+                let finite_s = if model.start[i].is_finite() {
+                    model.start[i]
+                } else {
+                    0.0
+                };
                 let lo: f64 = if problem.assume_non_negative {
                     0.0
                 } else {
-                    -1e6
+                    (-1e6_f64).min(finite_s)
                 };
-                let hi: f64 = (model.start[i].abs() * 2.0).max(1e6);
-                (lo.min(model.start[i]), hi)
+                let doubled = finite_s.abs() * 2.0;
+                let hi: f64 = if doubled.is_finite() {
+                    doubled.max(1e6)
+                } else {
+                    f64::MAX
+                };
+                (lo.min(finite_s), hi)
             }
         })
         .collect();
@@ -446,7 +478,7 @@ fn solve_discrete_bb(
     let mut best: Option<(f64, Vec<f64>, Vec<f64>)> = None;
     let mut hit_limit = false;
 
-    while let Some(node) = heap.pop() {
+    while !heap.is_empty() {
         if model.cancelled() {
             let vals = best.map_or_else(|| model.start.clone(), |(_, x, _)| x);
             return Ok(outcome(model, SolveStatus::Cancelled, vals, None, None));
@@ -455,6 +487,9 @@ fn solve_discrete_bb(
             hit_limit = true;
             break;
         }
+        let Some(node) = heap.pop() else {
+            break;
+        };
         visited += 1;
         let node_cap = (model.points + (max_points - model.points).min(800)).min(max_points);
         let CobylaNodeResult {
@@ -487,10 +522,10 @@ fn solve_discrete_bb(
                 &mut best,
             )?;
         }
+        if nlp_st == NlpStatus::LimitReached {
+            hit_limit = true;
+        }
         let Some(rel_out) = rel_out_opt else {
-            if nlp_st == NlpStatus::LimitReached {
-                hit_limit = true;
-            }
             continue;
         };
         if !model.feasible(&rel_out, feas_tol) {
@@ -594,7 +629,7 @@ fn solve_discrete_bb(
         };
         return Ok(outcome(model, st, model.start.clone(), None, None));
     };
-    let status = if hit_limit && !heap.is_empty() {
+    let status = if hit_limit {
         SolveStatus::LimitReached
     } else {
         SolveStatus::Converged

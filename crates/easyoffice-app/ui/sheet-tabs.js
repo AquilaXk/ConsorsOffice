@@ -283,6 +283,7 @@
             next.sheetRules = withoutKey(next.sheetRules, s);
             next.sheetLayout = withoutKey(next.sheetLayout, s);
             next.sheetOrder = next.sheetOrder.filter((n) => n !== s);
+            host.__EASYOFFICE_SHEET_WATCH_INSTANCE__?.deleteSheet?.(s);
           }
         } catch (err) {
           if (savedNames) namesApi.replaceAll(savedNames, true);
@@ -320,6 +321,7 @@
         next.sheetOrder = next.sheetOrder.map((n) => (n === sheet ? to : n));
         if (next.activeSheetName === sheet) next.activeSheetName = to;
         strip.renameInGroup(sheet, to);
+        host.__EASYOFFICE_SHEET_WATCH_INSTANCE__?.renameSheet?.(sheet, to);
         // The old name keeps its view for the undo that gives the name back.
         viewState.copy(sheet, to);
         return "시트 이름 바꿈: " + to;

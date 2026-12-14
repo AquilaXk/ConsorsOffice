@@ -126,9 +126,9 @@ test("the hidden input accepts exactly the supported extensions", async () => {
   const allInputs = [...INDEX_HTML.matchAll(/<input\b[^>]*\bid="([^"]+)"[^>]*\baccept="([^"]+)"/g)];
   assert.deepEqual(allInputs.map((m) => m[1]), [
     "file-open-input", "doc-image-input", "sheet-image-file-input", "slide-image-file-input",
-    "slide-video-file-input", "slide-audio-file-input", "pages-insp-imgfill-file", "conv-source-file",
+    "slide-video-file-input", "slide-audio-file-input", "pages-insp-imgfill-file", "conv-source-file", "doc-design-file",
     "sheet-cellstyle-merge-file", "sheet-scenario-merge-file",
-    "sheet-bg-file", "doc-mailmerge-file-input", "doc-template-file-input", "slide-fmt-fill-pic", "slide-bg-file-input", "slide-trans-sound-file",
+    "sheet-bg-file", "sheet-theme-file", "doc-mailmerge-file-input", "doc-template-file-input", "slide-fmt-fill-pic", "slide-bg-file-input", "slide-trans-sound-file", "slide-theme-file",
   ]);
   const mediaInputs = allInputs.filter((m) => m[1] === "slide-video-file-input" || m[1] === "slide-audio-file-input");
   assert.deepEqual(mediaInputs.map((m) => m[2]), [".mp4,.m4v,.mov,video/mp4,video/x-m4v,video/quicktime", ".mp3,.m4a,.wav,audio/mpeg,audio/mp4,audio/wav"], "PD-404: the slide media pickers");
@@ -137,11 +137,14 @@ test("the hidden input accepts exactly the supported extensions", async () => {
   for (const [, , accept] of imageInputs) assert.equal(accept, ".png,.jpg,.jpeg,image/png,image/jpeg");
   const specializedAccepts = new Map([
     ["pages-insp-imgfill-file", "image/png,image/jpeg,image/webp"],
+    ["doc-design-file", ".thmx"],
     ["sheet-cellstyle-merge-file", ".xlsx,.ods"],
     ["sheet-scenario-merge-file", ".xlsx,.ods"],
+    ["sheet-theme-file", ".thmx"],
     ["doc-mailmerge-file-input", ".csv,.tsv,.json,.xlsx"],
     ["doc-template-file-input", ".dotx,.docx,.template"],
     ["slide-trans-sound-file", ".wav,.mp3,.m4a,audio/wav,audio/mpeg,audio/mp4"], // PD-443: the transition sound picker
+    ["slide-theme-file", ".thmx"],
   ]);
   for (const [id, want] of specializedAccepts) {
     assert.equal(allInputs.find((m) => m[1] === id)?.[2], want, `${id} accept filter`);

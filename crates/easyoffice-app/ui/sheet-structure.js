@@ -347,6 +347,7 @@
       // The answer moves what sits at a position; the frozen counts and the tab colour stay as they are.
       const kept = layoutApi.get(name);
       layoutApi.setSheet(name, { ...answer, freeze: kept?.freeze, tabColor: kept?.tabColor, hidden: kept?.hidden, defaultColWidth: kept?.defaultColWidth, defaultColPx: kept?.defaultColPx });
+      layoutApi.applyEdit?.(name, edit);
       applyChartRefs(answer.chartRefs);
       applySparklineRefs(answer.sparklineRefs);
       const widths = {};

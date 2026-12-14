@@ -339,28 +339,31 @@ pub(crate) fn read_theme_xml(
                 } else if ln == "minorFont" && in_theme_elements {
                     in_minor = true;
                 } else if (in_major || in_minor) && (ln == "ea" || ln == "latin" || ln == "font") {
-                    if let Some(tf) = attr(&attrs, "typeface").filter(|v| !v.trim().is_empty()) {
+                    if let Some(tf) = attr(&attrs, "typeface").and_then(|v| {
+                        let cleaned = sanitize_label(&v, MAX_THEME_FONT_CHARS);
+                        (!cleaned.is_empty()).then_some(if strip_controls {
+                            cleaned
+                        } else {
+                            v.into_owned()
+                        })
+                    }) {
                         match (in_major, ln) {
-                            (true, "ea") if major_ea.is_empty() => major_ea = tf.into_owned(),
+                            (true, "ea") if major_ea.is_empty() => major_ea = tf,
                             (true, "font")
                                 if major_hang.is_empty()
                                     && attr(&attrs, "script").as_deref() == Some("Hang") =>
                             {
-                                major_hang = tf.into_owned()
+                                major_hang = tf
                             }
-                            (true, "latin") if major_latin.is_empty() => {
-                                major_latin = tf.into_owned()
-                            }
-                            (false, "ea") if minor_ea.is_empty() => minor_ea = tf.into_owned(),
+                            (true, "latin") if major_latin.is_empty() => major_latin = tf,
+                            (false, "ea") if minor_ea.is_empty() => minor_ea = tf,
                             (false, "font")
                                 if minor_hang.is_empty()
                                     && attr(&attrs, "script").as_deref() == Some("Hang") =>
                             {
-                                minor_hang = tf.into_owned()
+                                minor_hang = tf
                             }
-                            (false, "latin") if minor_latin.is_empty() => {
-                                minor_latin = tf.into_owned()
-                            }
+                            (false, "latin") if minor_latin.is_empty() => minor_latin = tf,
                             _ => {}
                         }
                     }

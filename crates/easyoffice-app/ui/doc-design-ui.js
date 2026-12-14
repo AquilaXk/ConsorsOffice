@@ -159,18 +159,37 @@
     latestEnv = env0;
     latestKit = kit;
     let env = env0;
+    let activeCustomTheme = null;
 
-    kit.fillOptions("doc-design-theme", toOptionPairs(THEMES));
     kit.fillOptions("doc-design-style-set", toOptionPairs(STYLE_SETS));
-    kit.fillOptions("doc-design-colors", toOptionPairs(COLOR_SCHEMES));
-    kit.fillOptions("doc-design-fonts", toOptionPairs(FONT_SCHEMES));
     kit.fillOptions("doc-design-spacing", toOptionPairs(PARA_SPACINGS));
     kit.fillOptions("doc-design-effect", toOptionPairs(EFFECTS));
 
+    const activeColorList = () =>
+      activeCustomTheme && Array.isArray(activeCustomTheme.colors)
+        ? [{ id: "custom", name: (activeCustomTheme.name || "현재 문서") + " 색", colors: activeCustomTheme.colors }, ...COLOR_SCHEMES]
+        : COLOR_SCHEMES;
+    const activeFontList = () =>
+      activeCustomTheme && (activeCustomTheme.majorFont || activeCustomTheme.minorFont)
+        ? [{ id: "custom", name: `${activeCustomTheme.minorFont || activeCustomTheme.majorFont} / ${activeCustomTheme.majorFont || activeCustomTheme.minorFont}`, majorFont: activeCustomTheme.majorFont, minorFont: activeCustomTheme.minorFont }, ...FONT_SCHEMES]
+        : FONT_SCHEMES;
+    const activeThemeList = () =>
+      activeCustomTheme ? [activeCustomTheme, ...THEMES] : THEMES;
+
+    const refreshSelectOptions = () => {
+      kit.fillOptions("doc-design-theme", toOptionPairs(activeThemeList()));
+      kit.fillOptions("doc-design-colors", toOptionPairs(activeColorList()));
+      kit.fillOptions("doc-design-fonts", toOptionPairs(activeFontList()));
+    };
+    refreshSelectOptions();
+
     const buildFromForm = () => {
-      const theme = byIdIn(THEMES, kit.val("doc-design-theme"));
-      const color = byIdIn(COLOR_SCHEMES, kit.val("doc-design-colors"));
-      const font = byIdIn(FONT_SCHEMES, kit.val("doc-design-fonts"));
+      const themes = activeThemeList();
+      const colors = activeColorList();
+      const fonts = activeFontList();
+      const theme = byIdIn(themes, kit.val("doc-design-theme"));
+      const color = byIdIn(colors, kit.val("doc-design-colors"));
+      const font = byIdIn(fonts, kit.val("doc-design-fonts"));
       return {
         name: theme.name,
         colors: color.colors.slice(),
@@ -183,33 +202,34 @@
     };
 
     const renderTiles = (selectedId) => {
-      const tiles = THEMES.map((t) => ({ id: t.id, name: t.name, colors: byIdIn(COLOR_SCHEMES, t.colorId).colors }));
+      const colors = activeColorList();
+      const tiles = activeThemeList().map((t) => ({ id: t.id, name: t.name, colors: byIdIn(colors, t.colorId).colors }));
       host.__EASYOFFICE_THMX_UI__?.renderThemeTiles(document, document.getElementById("doc-design-tiles"), tiles, selectedId, (tile) => {
         kit.setSelect("doc-design-theme", tile.id);
-        const preset = byIdIn(THEMES, tile.id);
+        const preset = byIdIn(activeThemeList(), tile.id);
         kit.setSelect("doc-design-colors", preset.colorId);
         kit.setSelect("doc-design-fonts", preset.fontId);
         kit.setSelect("doc-design-style-set", preset.styleSet);
         kit.setSelect("doc-design-spacing", preset.paraSpacing);
         kit.setSelect("doc-design-effect", preset.effect);
-        renderDocPreview(document, byIdIn(COLOR_SCHEMES, preset.colorId).colors);
+        renderDocPreview(document, byIdIn(activeColorList(), preset.colorId).colors);
         renderTiles(preset.id);
       });
     };
 
     document.getElementById("doc-design-theme")?.addEventListener("change", () => {
-      const preset = byIdIn(THEMES, kit.val("doc-design-theme"));
+      const preset = byIdIn(activeThemeList(), kit.val("doc-design-theme"));
       kit.setSelect("doc-design-colors", preset.colorId);
       kit.setSelect("doc-design-fonts", preset.fontId);
       kit.setSelect("doc-design-style-set", preset.styleSet);
       kit.setSelect("doc-design-spacing", preset.paraSpacing);
       kit.setSelect("doc-design-effect", preset.effect);
-      renderDocPreview(document, byIdIn(COLOR_SCHEMES, preset.colorId).colors);
+      renderDocPreview(document, byIdIn(activeColorList(), preset.colorId).colors);
       renderTiles(preset.id);
     });
 
     document.getElementById("doc-design-colors")?.addEventListener("change", () => {
-      renderDocPreview(document, byIdIn(COLOR_SCHEMES, kit.val("doc-design-colors")).colors);
+      renderDocPreview(document, byIdIn(activeColorList(), kit.val("doc-design-colors")).colors);
     });
 
     host.__EASYOFFICE_THMX_UI__?.bindBrowseInput(
@@ -235,13 +255,28 @@
       env = e;
       latestEnv = e;
       const stored = metaApi()?.readWordMeta?.(e.editor?.dataset?.eoWordMeta)?.docTheme || loadDefaultTheme();
-      const matchedTheme = stored ? THEMES.find((t) => t.name === stored.name) || THEMES[0] : THEMES[0];
-      const matchedColor = stored
-        ? COLOR_SCHEMES.find((c) => c.colors[4] === stored.colors?.[4]) || byIdIn(COLOR_SCHEMES, matchedTheme.colorId)
-        : byIdIn(COLOR_SCHEMES, matchedTheme.colorId);
-      const matchedFont = stored
-        ? FONT_SCHEMES.find((f) => f.minorFont === stored.minorFont) || byIdIn(FONT_SCHEMES, matchedTheme.fontId)
-        : byIdIn(FONT_SCHEMES, matchedTheme.fontId);
+      const builtinTheme = stored ? THEMES.find((t) => t.name === stored.name) : null;
+      const builtinColor = stored ? COLOR_SCHEMES.find((c) => c.colors.every((h, idx) => h === stored.colors?.[idx]?.toUpperCase())) : null;
+      const builtinFont = stored ? FONT_SCHEMES.find((f) => f.minorFont === stored.minorFont && f.majorFont === stored.majorFont) : null;
+      const isCustom = Boolean(stored && Array.isArray(stored.colors) && stored.colors.length === 12 && (!builtinTheme || !builtinColor || !builtinFont));
+      activeCustomTheme = isCustom
+        ? {
+            id: "custom",
+            name: stored.name || "사용자 지정 테마",
+            colors: stored.colors.map((h) => String(h).toUpperCase()),
+            majorFont: stored.majorFont || "맑은 고딕",
+            minorFont: stored.minorFont || stored.majorFont || "맑은 고딕",
+            colorId: builtinColor ? builtinColor.id : "custom",
+            fontId: builtinFont ? builtinFont.id : "custom",
+            styleSet: stored.styleSet || "default",
+            paraSpacing: stored.paraSpacing || "open",
+            effect: stored.effect || "office",
+          }
+        : null;
+      refreshSelectOptions();
+      const matchedTheme = activeCustomTheme || builtinTheme || THEMES[0];
+      const matchedColor = builtinColor || (activeCustomTheme ? { id: "custom", colors: activeCustomTheme.colors } : byIdIn(COLOR_SCHEMES, matchedTheme.colorId));
+      const matchedFont = builtinFont || (activeCustomTheme ? { id: "custom" } : byIdIn(FONT_SCHEMES, matchedTheme.fontId));
       kit.setSelect("doc-design-theme", matchedTheme.id);
       kit.setSelect("doc-design-colors", matchedColor.id);
       kit.setSelect("doc-design-fonts", matchedFont.id);

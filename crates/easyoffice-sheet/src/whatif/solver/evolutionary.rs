@@ -124,13 +124,24 @@ fn domain_bounds(model: &Model<'_>, problem: &SolverProblem) -> Vec<(f64, f64)> 
         if model.binary[i] {
             bounds.push((0.0, 1.0));
         } else {
-            let span = (s.abs().max(1.0) * 8.0).max(DEFAULT_HALF_SPAN);
+            let finite_s = if s.is_finite() { s } else { 0.0 };
+            let scaled = finite_s.abs().max(1.0) * 8.0;
+            let span = if scaled.is_finite() {
+                scaled.max(DEFAULT_HALF_SPAN)
+            } else {
+                f64::MAX
+            };
             let lo = if problem.assume_non_negative {
                 0.0
             } else {
                 -span
             };
-            let hi = span.max(s + 1.0);
+            let plus_one = finite_s + 1.0;
+            let hi = span.max(if plus_one.is_finite() {
+                plus_one
+            } else {
+                finite_s
+            });
             bounds.push((lo, hi));
         }
     }
@@ -264,13 +275,34 @@ pub(super) fn solve(
             x.extend_from_slice(&model.start);
         } else if slot < POP_SIZE / 2 {
             for (j, &(lo, hi)) in bounds.iter().enumerate() {
-                let s = model.start[j].clamp(lo, hi);
-                let step = (hi - lo).min(32.0) * 0.25 * (rng.next_f64() * 2.0 - 1.0);
-                x.push((s + step).clamp(lo, hi));
+                let s = if model.start[j].is_finite() {
+                    model.start[j].clamp(lo, hi)
+                } else {
+                    lo
+                };
+                let half_diff = hi * 0.5 - lo * 0.5;
+                let width = if half_diff.is_finite() {
+                    (half_diff * 2.0).min(32.0)
+                } else {
+                    32.0
+                };
+                let step = width * 0.25 * (rng.next_f64() * 2.0 - 1.0);
+                let cand = s + step;
+                x.push(if cand.is_finite() {
+                    cand.clamp(lo, hi)
+                } else {
+                    s
+                });
             }
         } else {
             for &(lo, hi) in &bounds {
-                x.push(lo + (hi - lo) * rng.next_f64());
+                let r = rng.next_f64();
+                let cand = lo * (1.0 - r) + hi * r;
+                x.push(if cand.is_finite() {
+                    cand.clamp(lo, hi)
+                } else {
+                    lo
+                });
             }
         }
         repair_vector(&mut x, model, &bounds, problem.assume_non_negative);
@@ -346,11 +378,31 @@ pub(super) fn solve(
                     } else {
                         snapshot[a].x[j]
                     };
-                    let mut val = base + f_scale * (snapshot[b].x[j] - snapshot[c].x[j]);
+                    let diff = snapshot[b].x[j] - snapshot[c].x[j];
+                    let mut val = if diff.is_finite() {
+                        let moved = base + f_scale * diff;
+                        if moved.is_finite() {
+                            moved
+                        } else {
+                            base
+                        }
+                    } else {
+                        base
+                    };
                     if !model.all_different.is_empty() && rng.next_f64() < 0.25 {
-                        val += (hi - lo) * 0.4 * (rng.next_f64() - 0.5);
+                        let q_diff = hi * 0.25 - lo * 0.25;
+                        if q_diff.is_finite() {
+                            let jolt = val + q_diff * 1.6 * (rng.next_f64() - 0.5);
+                            if jolt.is_finite() {
+                                val = jolt;
+                            }
+                        }
                     }
-                    trial.push(val.clamp(lo, hi));
+                    trial.push(if val.is_finite() {
+                        val.clamp(lo, hi)
+                    } else {
+                        lo
+                    });
                 } else {
                     trial.push(snapshot[i].x[j]);
                 }

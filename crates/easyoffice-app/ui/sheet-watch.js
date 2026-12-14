@@ -155,16 +155,23 @@
       );
     }
 
-    function hydrate(rawList) {
+    function hydrate(rawList, sheetNames) {
       items = [];
       picked = new Set();
       shown = "";
       if (Array.isArray(rawList)) {
         const known = new Set();
+        const pool = Array.isArray(sheetNames) && sheetNames.length > 0 ? sheetNames : null;
+        const resolveName = (rawName) => {
+          const target = String(rawName ?? "").trim();
+          if (!target) return null;
+          if (pool) return pool.find((k) => k.toLowerCase() === target.toLowerCase()) ?? null;
+          return sheetKey(target);
+        };
         for (const raw of rawList) {
           if (items.length >= MAX_WATCHES) break;
           if (!raw || typeof raw !== "object") continue;
-          const sheet = sheetKey(String(raw.sheet ?? ""));
+          const sheet = resolveName(raw.sheet);
           const refText = String(raw.ref ?? "").replaceAll("$", "").trim().toUpperCase();
           const at = refText ? grid.parseRef(refText) : null;
           if (!sheet || !at) continue;
@@ -178,11 +185,102 @@
       if ($("sheet-watch-dialog")?.open) render(true);
     }
 
+    function renameSheet(oldName, newName) {
+      const from = String(oldName ?? "").trim().toLowerCase();
+      const to = String(newName ?? "").trim();
+      if (!from || !to || items.length === 0) return false;
+      let changed = false;
+      const next = [];
+      const seen = new Set();
+      for (const item of items) {
+        const mappedSheet = item.sheet.toLowerCase() === from ? to : item.sheet;
+        if (mappedSheet !== item.sheet) changed = true;
+        const k = keyOf(mappedSheet, item.ref);
+        if (seen.has(k)) {
+          changed = true;
+          continue;
+        }
+        seen.add(k);
+        next.push(mappedSheet === item.sheet ? item : { ...item, sheet: mappedSheet });
+      }
+      if (!changed) return false;
+      items = next;
+      picked = new Set();
+      if ($("sheet-watch-dialog")?.open) render(true);
+      return true;
+    }
+
+    function deleteSheet(name) {
+      const target = String(name ?? "").trim().toLowerCase();
+      if (!target || items.length === 0) return false;
+      const next = items.filter((item) => item.sheet.toLowerCase() !== target);
+      if (next.length === items.length) return false;
+      items = next;
+      picked = new Set();
+      if ($("sheet-watch-dialog")?.open) render(true);
+      return true;
+    }
+
+    function syncSheets(renames) {
+      if (items.length === 0) return false;
+      const renameMap = new Map();
+      if (renames && typeof renames === "object") {
+        for (const [k, v] of Object.entries(renames)) {
+          const from = String(k ?? "").trim().toLowerCase();
+          const to = String(v ?? "").trim();
+          if (from && to) renameMap.set(from, to);
+        }
+      }
+      const hasLiveSheets = Object.keys(sheetDataStore).length > 0;
+      let changed = false;
+      const next = [];
+      const seen = new Set();
+      for (const item of items) {
+        const mapped = renameMap.get(item.sheet.toLowerCase()) ?? item.sheet;
+        const resolved = hasLiveSheets ? sheetKey(mapped) : mapped;
+        if (!resolved) {
+          changed = true;
+          continue;
+        }
+        if (resolved !== item.sheet) changed = true;
+        const k = keyOf(resolved, item.ref);
+        if (seen.has(k)) {
+          changed = true;
+          continue;
+        }
+        seen.add(k);
+        next.push(resolved === item.sheet ? item : { ...item, sheet: resolved });
+      }
+      if (!changed) return false;
+      items = next;
+      picked = new Set();
+      if ($("sheet-watch-dialog")?.open) render(true);
+      return true;
+    }
+
+    function onLeaveModule() {
+      host.clearTimeout(timer);
+      timer = null;
+      const dlg = $("sheet-watch-dialog");
+      if (dlg?.open) kit.closeDialog("sheet-watch-dialog");
+    }
+
     function saveField() {
       if (items.length === 0) return {};
-      return {
-        watchList: items.slice(0, MAX_WATCHES).map((item) => ({ sheet: item.sheet, ref: item.ref })),
-      };
+      const hasLiveSheets = Object.keys(sheetDataStore).length > 0;
+      const valid = [];
+      const seen = new Set();
+      for (const item of items) {
+        const resolved = hasLiveSheets ? sheetKey(item.sheet) : item.sheet;
+        if (!resolved) continue;
+        const k = keyOf(resolved, item.ref);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        valid.push({ sheet: resolved, ref: item.ref });
+        if (valid.length >= MAX_WATCHES) break;
+      }
+      if (valid.length === 0) return {};
+      return { watchList: valid };
     }
 
     function bind() {
@@ -205,6 +303,7 @@
         timer = null;
       });
       host.addEventListener?.("keydown", (ev) => {
+        if (ev.defaultPrevented) return;
         const dlg = $("sheet-watch-dialog");
         if (ev.key === "Escape" && dlg?.open && !hasForegroundModal()) {
           ev.preventDefault?.();
@@ -236,7 +335,7 @@
       return true;
     }
 
-    const instanceApi = { open, hydrate, saveField, setDocked, actions: { "watch-window": () => Promise.resolve(open()) } };
+    const instanceApi = { open, hydrate, saveField, setDocked, renameSheet, deleteSheet, syncSheets, onLeaveModule, actions: { "watch-window": () => Promise.resolve(open()) } };
     host.__EASYOFFICE_SHEET_WATCH_INSTANCE__ = instanceApi;
     return instanceApi;
   }

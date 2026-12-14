@@ -108,6 +108,11 @@
       sheetHistory.restoreRowCounts(record);
       for (const [name, change] of notes.extent) controller.noteCellsRestored(name, change);
       await restoreWorkspaceSnapshot(sheetHistory.snapshotOf(record, notes), backendSyncRes, { keepProtections: true });
+      const watchRenames = {};
+      for (const entry of record.sheets) {
+        if (!entry.absent && entry.alias) watchRenames[entry.alias] = entry.name;
+      }
+      host.__EASYOFFICE_SHEET_WATCH_INSTANCE__?.syncSheets?.(watchRenames);
       // A merge that comes or goes changes where an array may be placed (PD-222): the calculation after the step places it again.
       const cellsChanged = record.sheets.some((entry) => entry.delta.n > 0 || entry.absent);
       const calcRestoredAuto = record.parts.calcOptions !== undefined && !host.__EASYOFFICE_SHEET_CALC_OPTIONS__?.isManual?.();

@@ -97,6 +97,7 @@
 
     let bound = false;
     let activeEffectId = EFFECT_PRESETS[0].id;
+    let customThemeName = null;
 
     const findScheme = (list, id) => list.find((item) => item.id === id) || list[0];
     const getEffect = () => findScheme(EFFECT_PRESETS, activeEffectId);
@@ -178,8 +179,23 @@
     }
 
     function renderTiles(selectedId) {
+      const custom = currentCustomColors();
       const tiles = THEMES.map((t) => ({ id: t.id, name: t.name, colors: findScheme(COLOR_SCHEMES, t.colorId).colors }));
+      if (custom || currentCustomFont()) {
+        tiles.unshift({ id: "custom", name: customThemeName || "사용자 지정 테마", colors: custom || COLOR_SCHEMES[0].colors });
+      }
       host.__EASYOFFICE_THMX_UI__?.renderThemeTiles(document, $("sheet-theme-tiles"), tiles, selectedId, (tile) => {
+        if (tile.id === "custom") {
+          const cid = detectColorId();
+          const fid = detectFontId();
+          kit.setSelect("sheet-theme-preset", "custom");
+          kit.setSelect("sheet-theme-colors", cid);
+          kit.setSelect("sheet-theme-fonts", fid);
+          kit.setSelect("sheet-theme-effects", activeEffectId);
+          renderPreview(cid, fid, activeEffectId);
+          renderTiles("custom");
+          return;
+        }
         const preset = findScheme(THEMES, tile.id);
         kit.setSelect("sheet-theme-preset", preset.id);
         kit.setSelect("sheet-theme-colors", preset.colorId);
@@ -210,13 +226,14 @@
       return true;
     }
 
-    async function applyThemeSelection({ colorId, fontId, effectId }) {
+    async function applyThemeSelection({ presetId, colorId, fontId, effectId }) {
       const cs = resolveColorScheme(colorId);
       const fs = resolveFontScheme(fontId);
       const ef = findScheme(EFFECT_PRESETS, effectId);
       const nextColors = cs.id === "office" ? null : [...cs.colors];
       activeEffectId = ef.id;
-      return commitThemeValues(`${cs.name} (${fs.fontName}, ${ef.name})`, nextColors, { name: fs.fontName, size: fs.sizePt });
+      const label = presetId === "custom" && customThemeName ? customThemeName : `${cs.name} (${fs.fontName}, ${ef.name})`;
+      return commitThemeValues(label, nextColors, { name: fs.fontName, size: fs.sizePt });
     }
 
     async function importThmxBytes(bytes) {
@@ -227,6 +244,7 @@
       // Convert DrawingML [dk1, lt1, dk2, lt2, ...] to SpreadsheetML [lt1, dk1, lt2, dk2, ...]
       const ssml = [c[1], c[0], c[3], c[2], c[4], c[5], c[6], c[7], c[8], c[9], c[10], c[11]].map((h) => h.toLowerCase());
       const curFont = defaultFont()?.get?.();
+      customThemeName = parsed.name;
       const ok = await commitThemeValues(parsed.name, ssml, { name: parsed.minorFont, size: curFont?.size || 11 });
       kit.closeDialog(DIALOG);
       return ok;
@@ -236,23 +254,27 @@
       ensureBound();
       const custom = currentCustomColors();
       const colorOpts = COLOR_SCHEMES.map((c) => [c.id, c.name]);
-      if (custom) colorOpts.unshift(["custom", "현재 통합 문서 색"]);
+      if (custom) colorOpts.unshift(["custom", customThemeName ? customThemeName + " 색" : "현재 통합 문서 색"]);
       const customFont = currentCustomFont();
       const fontOpts = FONT_SCHEMES.map((f) => [f.id, f.name]);
       if (customFont) fontOpts.unshift(["custom", customFont.name]);
-      kit.fillOptions("sheet-theme-preset", THEMES.map((t) => [t.id, t.name]));
+      const colorId = detectColorId();
+      const fontId = detectFontId();
+      const matchedPreset = THEMES.find((t) => t.colorId === colorId && t.fontId === fontId) || THEMES.find((t) => t.colorId === colorId);
+      const isCustomPreset = Boolean(custom || customFont || (!matchedPreset && colorId !== COLOR_SCHEMES[0].id));
+      const presetOpts = THEMES.map((t) => [t.id, t.name]);
+      if (isCustomPreset) presetOpts.unshift(["custom", customThemeName || "사용자 지정 테마"]);
+      kit.fillOptions("sheet-theme-preset", presetOpts);
       kit.fillOptions("sheet-theme-colors", colorOpts);
       kit.fillOptions("sheet-theme-fonts", fontOpts);
       kit.fillOptions("sheet-theme-effects", EFFECT_PRESETS.map((e) => [e.id, e.name]));
-      const colorId = detectColorId();
-      const fontId = detectFontId();
-      const preset = THEMES.find((t) => t.colorId === colorId && t.fontId === fontId) || THEMES.find((t) => t.colorId === colorId) || THEMES[0];
-      kit.setSelect("sheet-theme-preset", preset.id);
+      const presetId = isCustomPreset ? "custom" : (matchedPreset || THEMES[0]).id;
+      kit.setSelect("sheet-theme-preset", presetId);
       kit.setSelect("sheet-theme-colors", colorId);
       kit.setSelect("sheet-theme-fonts", fontId);
       kit.setSelect("sheet-theme-effects", activeEffectId);
       kit.note("sheet-theme-status", "");
-      renderTiles(preset.id);
+      renderTiles(presetId);
       renderPreview(colorId, fontId, activeEffectId);
       if (!kit.openDialog(DIALOG)) return false;
       $("btn-sheet-theme-ok")?.focus?.();
@@ -263,7 +285,18 @@
       if (bound) return;
       bound = true;
       $("sheet-theme-preset")?.addEventListener("change", () => {
-        const preset = findScheme(THEMES, kit.val("sheet-theme-preset"));
+        const chosen = kit.val("sheet-theme-preset");
+        if (chosen === "custom") {
+          const cid = detectColorId();
+          const fid = detectFontId();
+          kit.setSelect("sheet-theme-colors", cid);
+          kit.setSelect("sheet-theme-fonts", fid);
+          kit.setSelect("sheet-theme-effects", activeEffectId);
+          renderPreview(cid, fid, activeEffectId);
+          renderTiles("custom");
+          return;
+        }
+        const preset = findScheme(THEMES, chosen);
         kit.setSelect("sheet-theme-colors", preset.colorId);
         kit.setSelect("sheet-theme-fonts", preset.fontId);
         kit.setSelect("sheet-theme-effects", preset.effectId);
@@ -283,6 +316,7 @@
       );
       $("btn-sheet-theme-ok")?.addEventListener("click", () => {
         const spec = {
+          presetId: kit.val("sheet-theme-preset"),
           colorId: kit.val("sheet-theme-colors"),
           fontId: kit.val("sheet-theme-fonts"),
           effectId: kit.val("sheet-theme-effects"),

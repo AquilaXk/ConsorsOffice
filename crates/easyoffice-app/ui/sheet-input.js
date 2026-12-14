@@ -781,8 +781,11 @@
     function handleEscapeKey(ev, editing, td) {
       if (editing) {
         ev.preventDefault();
+        ev.stopPropagation?.();
         cancelEdit(td);
       } else if (sel.ar !== sel.cr || sel.ac !== sel.cc || extraRanges.length > 0) {
+        ev.preventDefault();
+        ev.stopPropagation?.();
         select(sel.ar, sel.ac, false);
       }
     }

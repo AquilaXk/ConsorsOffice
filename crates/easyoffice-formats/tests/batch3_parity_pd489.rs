@@ -332,3 +332,50 @@ fn sheet_ignored_errors_and_watch_items_fail_closed_on_limits_and_bad_refs() {
     );
     assert!(OoxmlCodec::unpack_xlsx_with_styling(&poisoned_xlsx).is_err());
 }
+
+#[test]
+fn thmx_control_char_only_hang_typeface_falls_back_to_valid_ea_and_ods_prefix_meta() {
+    let xml = build_theme_xml("제어문자폴백", "\u{0001}\u{0002}", "바탕", SAMPLE_HEX).replace(
+        "<a:majorFont><a:latin typeface=\"Calibri Light\"/><a:ea typeface=\"\"/>",
+        "<a:majorFont><a:latin typeface=\"Calibri Light\"/><a:ea typeface=\"나눔고딕\"/>",
+    );
+    let bytes = thmx_with(&[("theme/theme/theme1.xml", xml.into_bytes())]);
+    let parsed = read_thmx_theme(&bytes).expect("control-only Hang falls back to ea");
+    assert_eq!(parsed.major_font, "나눔고딕");
+    assert_eq!(parsed.minor_font, "바탕");
+
+    // ODS settings.xml with alternate namespace prefix `c:` for config elements
+    let sheets = vec![("Sheet1".to_string(), vec![(0, 0, "1".to_string())])];
+    let styled = SheetStyling {
+        watch_list: vec![WorkbookWatchItem {
+            sheet: "Sheet1".to_string(),
+            cell_ref: "B3".to_string(),
+        }],
+        ..Default::default()
+    };
+    let base_ods = OdfCodec::pack_ods_multi_styled(&sheets, &[styled]).unwrap();
+    let base_entries = ZipArchiveCodec::unpack(&base_ods, &Default::default()).unwrap();
+    let settings_xml = std::str::from_utf8(
+        &base_entries
+            .iter()
+            .find(|e: &&ZipArchiveEntry| e.path == "settings.xml")
+            .unwrap()
+            .data,
+    )
+    .unwrap();
+    let prefixed = settings_xml
+        .replace(
+            "xmlns:config=\"urn:oasis:names:tc:opendocument:xmlns:config:1.0\"",
+            "xmlns:c=\"urn:oasis:names:tc:opendocument:xmlns:config:1.0\"",
+        )
+        .replace("config:", "c:");
+    let patched_ods = replace_zip_part(&base_ods, "settings.xml", prefixed.into_bytes());
+    let (_, back) = OdfCodec::unpack_ods_with_styling(&patched_ods).expect("custom prefix ODS");
+    assert_eq!(
+        back[0].1.watch_list,
+        vec![WorkbookWatchItem {
+            sheet: "Sheet1".to_string(),
+            cell_ref: "B3".to_string(),
+        }]
+    );
+}

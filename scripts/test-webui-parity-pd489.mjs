@@ -310,3 +310,241 @@ test("PD-489 Solver UI exposes Evolutionary method and AllDifferent relation + S
   // Malicious / invalid .thmx rejected fail-closed in UI helper without mutating theme
   await assert.rejects(() => h.host.__EASYOFFICE_DOC_DESIGN__.importThmxBytes(new Uint8Array([1, 2, 3])));
 });
+
+test("PD-489 regressions: slide partial-merge Set identity, watch rename/delete/undo/escape/leave, ignoredErrors remap, sparse SUM, scientific notation, custom .thmx reopen", async () => {
+  // 1a & 1b. Slide partial merge Set identity across slide uncheck/recheck cycles
+  const h1 = await createWorkspaceHarness();
+  switchModule(h1.document, "SLIDE");
+  await flushAsyncTurns(4);
+  await pickFile(h1.document, makeFixtureFile("cmp-set.pptx", {
+    slides: [
+      {
+        title: "1장",
+        elements: [
+          { id: "sh2", kind: "textbox", x: 10, y: 100, w: 100, h: 50, text: "이전" },
+        ],
+      },
+    ],
+  }));
+  await flushAsyncTurns(6);
+  const sc = h1.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const cmp = h1.host.__EASYOFFICE_SLIDE_COMPARE__;
+  const tgtBytes = new TextEncoder().encode("EOFIXTURE:" + JSON.stringify({
+    slides: [{
+      title: "1장",
+      elements: [
+        { id: "sh2", kind: "textbox", x: 10, y: 100, w: 100, h: 50, text: "새내용" },
+        { id: "sh3", kind: "shape", x: 200, y: 10, w: 80, h: 80, text: "추가개체" },
+      ],
+    }],
+  }));
+  h1.host.__EASYOFFICE_SLIDE_RUN_ACT__("slide-compare");
+  await cmp.compareBytes("tgt.pptx", tgtBytes);
+  const slideCb1 = h1.document.querySelector('#slide-compare-list input[data-slide-merge-idx="0"]');
+  assert.ok(slideCb1);
+  // Scenario (1): uncheck slide -> recheck ONLY sh3 -> partial merge merges ONLY sh3
+  slideCb1.checked = false;
+  slideCb1.dispatchEvent({ type: "change", bubbles: true });
+  const addCb1 = [...h1.document.querySelectorAll('#slide-compare-list input[data-slide-obj-key]')]
+    .find((c) => c.parentElement.textContent.includes("추가개체"));
+  assert.ok(addCb1);
+  addCb1.checked = true;
+  addCb1.dispatchEvent({ type: "change", bubbles: true });
+  assert.equal(slideCb1.checked, true);
+  assert.equal(slideCb1.indeterminate, true);
+  byId(h1, "btn-slide-compare-merge").click();
+  await flushAsyncTurns(4);
+  assert.equal(sc.currentSlide().elements.find((e) => e.id === "sh2").text, "이전");
+  assert.ok(sc.currentSlide().elements.some((e) => e.text === "추가개체"));
+  h1.document.querySelector('[data-studio-menu-cmd="studio-undo"]').click();
+  await flushAsyncTurns(4);
+  assert.equal(sc.currentSlide().elements.length, 1);
+
+  // Scenario (2): uncheck slide -> recheck slide -> uncheck ALL objects -> nothing merged
+  h1.host.__EASYOFFICE_SLIDE_RUN_ACT__("slide-compare");
+  await cmp.compareBytes("tgt.pptx", tgtBytes);
+  const slideCb2 = h1.document.querySelector('#slide-compare-list input[data-slide-merge-idx="0"]');
+  slideCb2.checked = false;
+  slideCb2.dispatchEvent({ type: "change", bubbles: true });
+  slideCb2.checked = true;
+  slideCb2.dispatchEvent({ type: "change", bubbles: true });
+  for (const ocb of h1.document.querySelectorAll('#slide-compare-list input[data-slide-obj-key]')) {
+    ocb.checked = false;
+    ocb.dispatchEvent({ type: "change", bubbles: true });
+  }
+  assert.equal(slideCb2.checked, false);
+  assert.equal(byId(h1, "btn-slide-compare-merge").disabled, true);
+  assert.equal(sc.currentSlide().elements.length, 1);
+  assert.equal(sc.currentSlide().elements[0].text, "이전");
+  byId(h1, "slide-compare-dialog").close();
+
+  // #3 & #4. Watch Window rename/undo/redo/delete save roundtrip + cell-edit Escape + module-leave timer cleanup
+  const saves = [];
+  const { sandbox: offlineBox } = await createWorkspaceHarness();
+  const cat = offlineBox.__EASYOFFICE_RIBBON_CATALOG__;
+  const offlineRpc = offlineBox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+    getActiveModule: () => "SHEET",
+    ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
+    ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
+    contextualToolBadges: cat.CONTEXTUAL_TOOL_BADGES,
+    moduleSpecs: cat.MODULE_SPECS,
+    localRibbonState: cat.createDefaultRibbonState(),
+  });
+  const h2 = await createWorkspaceHarness({
+    testIpc(cmd, payloadStr) {
+      if (cmd === "convert_document_format") {
+        const body = JSON.parse(payloadStr);
+        if (body.targetFormat === "xlsx" && Array.isArray(body.sheets)) saves.push(body);
+      }
+      return offlineRpc[cmd](payloadStr);
+    },
+  });
+  switchModule(h2.document, "SHEET");
+  await flushAsyncTurns(6);
+  await pickFile(h2.document, makeFixtureFile("watch-sync.xlsx", {
+    sheets: [
+      { name: "Sheet1", cells: [{ ref: "A1", raw: "10" }] },
+      { name: "Sheet2", cells: [{ ref: "B2", raw: "20" }] },
+    ],
+    watchList: [{ sheet: "Sheet1", ref: "A1" }, { sheet: "Sheet2", ref: "B2" }],
+  }));
+  await flushAsyncTurns(10);
+
+  const watchInst = h2.host.__EASYOFFICE_SHEET_WATCH_INSTANCE__;
+  const tab1 = h2.document.querySelector('#sheet-tab-bar .sheet-tab-btn[data-sheet-tab="Sheet1"]');
+  tab1.dispatchEvent({ type: "dblclick", target: tab1 });
+  const tabInput = h2.document.querySelector("#sheet-tab-bar .sheet-tab-edit");
+  tabInput.value = "매출";
+  tabInput.dispatchEvent({ type: "keydown", key: "Enter", target: tabInput });
+  await flushAsyncTurns(20);
+  assert.deepEqual(watchInst.saveField(), { watchList: [{ sheet: "매출", ref: "A1" }, { sheet: "Sheet2", ref: "B2" }] });
+
+  // Undo sheet rename -> watch reverts to Sheet1
+  h2.userClick(studioItem(h2.document, "studio-undo"));
+  await flushAsyncTurns(20);
+  assert.deepEqual(watchInst.saveField(), { watchList: [{ sheet: "Sheet1", ref: "A1" }, { sheet: "Sheet2", ref: "B2" }] });
+
+  // Redo sheet rename -> watch moves back to 매출
+  h2.userClick(studioItem(h2.document, "studio-redo"));
+  await flushAsyncTurns(20);
+  assert.deepEqual(watchInst.saveField(), { watchList: [{ sheet: "매출", ref: "A1" }, { sheet: "Sheet2", ref: "B2" }] });
+
+  // Delete Sheet2 -> watch drops Sheet2 item and workbook save payload only holds live sheets
+  const tab2 = h2.document.querySelector('#sheet-tab-bar .sheet-tab-btn[data-sheet-tab="Sheet2"]');
+  tab2.dispatchEvent({ type: "contextmenu", target: tab2, clientX: 40, clientY: 700 });
+  h2.userClick(h2.document.querySelector('#sheet-tab-menu [data-tab-act="delete"]'));
+  await flushAsyncTurns(10);
+  h2.userClick(byId(h2, "btn-sheet-tab-delete-ok"));
+  await flushAsyncTurns(20);
+  assert.deepEqual(watchInst.saveField(), { watchList: [{ sheet: "매출", ref: "A1" }] });
+  h2.userClick(studioItem(h2.document, "studio-save"));
+  await flushAsyncTurns(20);
+  assert.deepEqual(saves.at(-1).watchList, [{ sheet: "매출", ref: "A1" }]);
+
+  // Cell edit Escape stops propagation / prevents Watch Window close; module leave closes Watch Window & clears timers
+  let guardPrevent = false;
+  h2.host.addEventListener("keydown", (e) => {
+    if (guardPrevent && e.key === "Escape") e.preventDefault();
+  });
+  let clearCount = 0;
+  const origClear = h2.host.clearTimeout;
+  h2.host.clearTimeout = (id) => {
+    if (id !== null && id !== undefined) clearCount += 1;
+    return origClear(id);
+  };
+  let bubbledCellEsc = false;
+  h2.document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") bubbledCellEsc = true;
+  });
+
+  h2.userClick(act(h2, "watch-window"));
+  await flushAsyncTurns(4);
+  const watchDlg = byId(h2, "sheet-watch-dialog");
+  assert.equal(watchDlg.open, true);
+  const a1 = cell(h2, "A1");
+  a1.focus();
+  a1.dispatchEvent({ type: "keydown", key: "F2", target: a1 });
+  const cellEscNotDefaulted = a1.dispatchEvent({ type: "keydown", key: "Escape", target: a1, bubbles: true });
+  assert.equal(cellEscNotDefaulted, false, "cell edit Escape calls preventDefault");
+  assert.equal(bubbledCellEsc, false, "cell edit Escape stops propagation before document/window");
+  guardPrevent = true;
+  h2.sandbox.dispatchWindowKeydown({ key: "Escape" });
+  assert.equal(watchDlg.open, true, "defaultPrevented Escape does not close Watch Window");
+  guardPrevent = false;
+  const beforeClearCount = clearCount;
+  switchModule(h2.document, "DOC");
+  await flushAsyncTurns(4);
+  assert.equal(watchDlg.open, false, "leaving SHEET closes Watch Window");
+  assert.ok(clearCount > beforeClearCount, "leaving SHEET clears pending Watch Window refresh timer");
+  h2.host.clearTimeout = origClear;
+
+  // #5. sheet-layout applyEdit remaps and deletes ignoredErrors sqref cleanly
+  const layoutApi = h2.host.__EASYOFFICE_SHEET_LAYOUT__;
+  layoutApi.setIgnoredErrors("매출", [
+    { sqref: "A2 B2:B4 D10", evalError: true, numberStoredAsText: true },
+    { sqref: "A1", formula: true },
+  ]);
+  layoutApi.applyEdit("매출", { axis: "row", op: "insert", at: 2, count: 2 });
+  assert.deepEqual(layoutApi.ignoredErrorsOf("매출").map((e) => e.sqref), ["A4 B4:B6 D12", "A1"]);
+  layoutApi.applyEdit("매출", { axis: "row", op: "delete", at: 4, count: 1 });
+  assert.deepEqual(layoutApi.ignoredErrorsOf("매출").map((e) => e.sqref), ["B4:B5 D11", "A1"]);
+  layoutApi.applyEdit("매출", { axis: "col", op: "delete", at: 1, count: 1 });
+  assert.deepEqual(layoutApi.ignoredErrorsOf("매출").map((e) => e.sqref), ["A4:A5 C11"]);
+
+  // #6. Sparse omittedNeighbor (=SUM(A1:A1000000)) & scientific notation consistency (1E5, 2.5e-3)
+  const errCheck = h2.host.__EASYOFFICE_SHEET_ERROR_CHECK__;
+  const sparseScan = errCheck.scan(
+    {
+      A1: { value: "10" },
+      A1000001: { value: "20" },
+      B1: { value: "10", formula: "=SUM(A1:A1000000)" },
+      C1: { value: "100010", formula: "=1E5+A1" },
+      C2: { value: "100000", formula: "=1E5+A2" },
+      C3: { value: "100000", formula: "=1E5+A3" },
+      D1: { value: "10.0025", formula: "=2.5e-3+A1" },
+      D2: { value: "0.0025", formula: "=2.5e-3+A2" },
+      D3: { value: "0.0025", formula: "=2.5e-3+A3" },
+    },
+    (ref) => {
+      const m = /^([A-Za-z]+)(\d+)$/.exec(String(ref || "").toUpperCase());
+      if (!m) return null;
+      let col = 0;
+      for (const ch of m[1]) col = col * 26 + (ch.charCodeAt(0) - 64);
+      return { row: Number(m[2]), col };
+    },
+    [],
+  );
+  assert.deepEqual(sparseScan.errors, [{ ref: "B1", row: 1, col: 2, error: "인접 셀을 생략하는 수식", flagKey: "formulaRange" }]);
+
+  // #7. Doc Design & Sheet Theme dialogs retain custom imported .thmx on reopen & OK re-apply
+  const thmx = makeThmxPayload("커스텀테마", "나눔고딕", "바탕", SAMPLE_COLORS);
+  switchModule(h2.document, "DOC");
+  await flushAsyncTurns(4);
+  h2.userClick(studioItem(h2.document, "doc-design"));
+  await flushAsyncTurns(4);
+  await h2.host.__EASYOFFICE_DOC_DESIGN__.importThmxBytes(thmx.u8);
+  await flushAsyncTurns(4);
+  h2.userClick(studioItem(h2.document, "doc-design"));
+  await flushAsyncTurns(4);
+  assert.equal(byId(h2, "doc-design-theme").value, "custom");
+  assert.equal(byId(h2, "doc-design-colors").value, "custom");
+  h2.userClick(byId(h2, "btn-doc-design-ok"));
+  await flushAsyncTurns(4);
+  const wordAfterReopen = h2.host.__EASYOFFICE_SAVE_DOC_META__.wordMetaPayload(byId(h2, "doc-editor").dataset.eoWordMeta);
+  assert.equal(wordAfterReopen.docTheme?.name, "커스텀테마");
+  assert.equal(wordAfterReopen.docTheme?.colors?.[4], "2563EB");
+
+  switchModule(h2.document, "SHEET");
+  await flushAsyncTurns(4);
+  h2.userClick(act(h2, "sheet-theme"));
+  await flushAsyncTurns(4);
+  await h2.host.__EASYOFFICE_SHEET_THEME__.importThmxBytes(thmx.u8);
+  await flushAsyncTurns(4);
+  h2.userClick(act(h2, "sheet-theme"));
+  await flushAsyncTurns(4);
+  assert.equal(byId(h2, "sheet-theme-preset").value, "custom");
+  assert.equal(byId(h2, "sheet-theme-colors").value, "custom");
+  h2.userClick(byId(h2, "btn-sheet-theme-ok"));
+  await flushAsyncTurns(4);
+  assert.equal(h2.host.__EASYOFFICE_SHEET_TABLE_STYLE__.getTheme()?.[4], "2563eb");
+});

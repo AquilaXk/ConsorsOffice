@@ -323,6 +323,7 @@ pub(crate) fn read_workbook_watch_ext(
 ) -> Result<Vec<WorkbookWatchItem>, EasyOfficeError> {
     let mut reader = XmlReader::unbounded(wb_xml);
     let mut items = Vec::new();
+    let name_refs: Vec<&str> = sheet_names.iter().map(String::as_str).collect();
     while let Some(ev) = reader.next_event()? {
         if let XmlEvent::Start { name, attrs } = ev {
             if loc(name) == "watchItem" {
@@ -341,7 +342,6 @@ pub(crate) fn read_workbook_watch_ext(
                     sheet: raw_sheet.trim().to_string(),
                     cell_ref: format_cell_coord(r, c),
                 };
-                let name_refs: Vec<&str> = sheet_names.iter().map(String::as_str).collect();
                 validate_watch_items(std::slice::from_ref(&item), &name_refs, LAST_ROW, LAST_COL)?;
                 items.push(item);
             }
@@ -424,32 +424,43 @@ pub(crate) fn read_ods_meta_config(
     let sheet_names: Vec<String> = stylings.iter().map(|(n, _)| n.clone()).collect();
     let name_refs: Vec<&str> = sheet_names.iter().map(String::as_str).collect();
 
+    #[inline]
+    fn config_attr_name(attrs: &crate::xml_stream::Attrs<'_>) -> Option<String> {
+        if let Some(v) = attrs.get("config:name") {
+            return Some(v.into_owned());
+        }
+        attrs
+            .iter_raw()
+            .find(|&(k, _)| loc(k) == "name")
+            .map(|(_, v)| crate::xml_stream::unescape_cow(v).into_owned())
+    }
+
     while let Some(ev) = reader.next_event()? {
         match ev {
-            XmlEvent::Start { name, attrs } => match name {
-                "config:config-item-set" => {
-                    mode = match attrs.get("config:name").as_deref() {
+            XmlEvent::Start { name, attrs } => match loc(name) {
+                "config-item-set" => {
+                    mode = match config_attr_name(&attrs).as_deref() {
                         Some("EoIgnoredErrors") => 1,
                         Some("EoWatchList") => 2,
                         _ => 0,
                     };
                 }
-                "config:config-item-map-entry" if mode == 1 => {
+                "config-item-map-entry" if mode == 1 => {
                     if cur_sheet.is_none() {
-                        cur_sheet = attrs.get("config:name").map(|s| s.into_owned());
+                        cur_sheet = config_attr_name(&attrs);
                     } else {
                         in_entry = true;
                         sqref_buf.clear();
                         flags_val = None;
                     }
                 }
-                "config:config-item-map-entry" if mode == 2 => {
+                "config-item-map-entry" if mode == 2 => {
                     in_entry = true;
                     watch_sheet.clear();
                     watch_ref.clear();
                 }
-                "config:config-item" if in_entry => {
-                    item_name = attrs.get("config:name").map(|s| s.into_owned());
+                "config-item" if in_entry => {
+                    item_name = config_attr_name(&attrs);
                     buf.clear();
                 }
                 _ => {}
@@ -457,81 +468,84 @@ pub(crate) fn read_ods_meta_config(
             XmlEvent::Text(text) if in_entry && item_name.is_some() => {
                 buf.push_str(&text);
             }
-            XmlEvent::End("config:config-item") if in_entry => {
-                if let Some(key) = item_name.take() {
-                    let v = buf.trim().to_string();
-                    if mode == 1 {
-                        if key == "Sqref" {
-                            sqref_buf = v;
-                        } else if key == "Flags" {
-                            flags_val = v.parse::<u8>().ok();
-                        }
-                    } else if mode == 2 {
-                        if key == "Sheet" {
-                            watch_sheet = v;
-                        } else if key == "Ref" {
-                            watch_ref = v;
-                        }
-                    }
-                }
-                buf.clear();
-            }
-            XmlEvent::End("config:config-item-map-entry") if in_entry => {
-                in_entry = false;
-                if mode == 1 {
-                    let mask = flags_val.unwrap_or(0);
-                    let sqref = validate_sqref(&sqref_buf, max_row, max_col)?;
-                    let entry = SheetIgnoredError {
-                        sqref,
-                        eval_error: (mask & 1) != 0,
-                        number_stored_as_text: (mask & 2) != 0,
-                        formula: (mask & 4) != 0,
-                        formula_range: (mask & 8) != 0,
-                    };
-                    if entry.has_any_flag() {
-                        total_ignored += 1;
-                        if total_ignored > MAX_IGNORED_ERRORS_WORKBOOK {
-                            return Err(budget(format!(
-                                "ODS 오류 무시 항목이 한도({MAX_IGNORED_ERRORS_WORKBOOK})를 초과했습니다."
-                            )));
-                        }
-                        if let Some(sh) = cur_sheet.as_deref() {
-                            if let Some((_, st)) = stylings.iter_mut().find(|(n, _)| n == sh) {
-                                st.ignored_errors.push(entry);
+            XmlEvent::End(name) => match loc(name) {
+                "config-item" if in_entry => {
+                    if let Some(key) = item_name.take() {
+                        let v = buf.trim().to_string();
+                        if mode == 1 {
+                            if key == "Sqref" {
+                                sqref_buf = v;
+                            } else if key == "Flags" {
+                                flags_val = v.parse::<u8>().ok();
+                            }
+                        } else if mode == 2 {
+                            if key == "Sheet" {
+                                watch_sheet = v;
+                            } else if key == "Ref" {
+                                watch_ref = v;
                             }
                         }
                     }
-                } else if mode == 2 {
-                    let (r, c) =
-                        parse_strict_cell_coord(&watch_ref, max_row, max_col).ok_or_else(|| {
-                            invalid(format!("잘못된 ODS 조사식 셀 참조: {watch_ref}"))
-                        })?;
-                    let item = WorkbookWatchItem {
-                        sheet: watch_sheet.clone(),
-                        cell_ref: format_cell_coord(r, c),
-                    };
-                    validate_watch_items(
-                        std::slice::from_ref(&item),
-                        &name_refs,
-                        max_row,
-                        max_col,
-                    )?;
-                    watches.push(item);
-                    if watches.len() > MAX_WATCH_ITEMS {
-                        return Err(budget(format!(
-                            "ODS 조사식 항목이 한도({MAX_WATCH_ITEMS})를 초과했습니다."
-                        )));
+                    buf.clear();
+                }
+                "config-item-map-entry" if in_entry => {
+                    in_entry = false;
+                    if mode == 1 {
+                        let mask = flags_val.unwrap_or(0);
+                        let sqref = validate_sqref(&sqref_buf, max_row, max_col)?;
+                        let entry = SheetIgnoredError {
+                            sqref,
+                            eval_error: (mask & 1) != 0,
+                            number_stored_as_text: (mask & 2) != 0,
+                            formula: (mask & 4) != 0,
+                            formula_range: (mask & 8) != 0,
+                        };
+                        if entry.has_any_flag() {
+                            total_ignored += 1;
+                            if total_ignored > MAX_IGNORED_ERRORS_WORKBOOK {
+                                return Err(budget(format!(
+                                    "ODS 오류 무시 항목이 한도({MAX_IGNORED_ERRORS_WORKBOOK})를 초과했습니다."
+                                )));
+                            }
+                            if let Some(sh) = cur_sheet.as_deref() {
+                                if let Some((_, st)) = stylings.iter_mut().find(|(n, _)| n == sh) {
+                                    st.ignored_errors.push(entry);
+                                }
+                            }
+                        }
+                    } else if mode == 2 {
+                        let (r, c) = parse_strict_cell_coord(&watch_ref, max_row, max_col)
+                            .ok_or_else(|| {
+                                invalid(format!("잘못된 ODS 조사식 셀 참조: {watch_ref}"))
+                            })?;
+                        let item = WorkbookWatchItem {
+                            sheet: watch_sheet.clone(),
+                            cell_ref: format_cell_coord(r, c),
+                        };
+                        validate_watch_items(
+                            std::slice::from_ref(&item),
+                            &name_refs,
+                            max_row,
+                            max_col,
+                        )?;
+                        watches.push(item);
+                        if watches.len() > MAX_WATCH_ITEMS {
+                            return Err(budget(format!(
+                                "ODS 조사식 항목이 한도({MAX_WATCH_ITEMS})를 초과했습니다."
+                            )));
+                        }
                     }
                 }
-            }
-            XmlEvent::End("config:config-item-map-entry") if mode == 1 && !in_entry => {
-                cur_sheet = None;
-            }
-            XmlEvent::End("config:config-item-set") => {
-                mode = 0;
-                cur_sheet = None;
-                in_entry = false;
-            }
+                "config-item-map-entry" if mode == 1 && !in_entry => {
+                    cur_sheet = None;
+                }
+                "config-item-set" => {
+                    mode = 0;
+                    cur_sheet = None;
+                    in_entry = false;
+                }
+                _ => {}
+            },
             _ => {}
         }
     }

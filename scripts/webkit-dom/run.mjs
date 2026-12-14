@@ -50,8 +50,13 @@ const everything = [
   { module: "BOARD", steps: [...copilotBoardPointerSteps, ...copilotRealBoardSteps, ...boardDialogSteps] },
   { module: "PDF", steps: pdfDialogSteps },
 ];
-// EO_ONLY=zoom runs the screen zoom steps alone (the Linux job: the engine under test is the browser, not the whole page).
-const onlyNames = onlyMode === "zoom" ? new Set(Object.values(zoomSteps).flat().map(([name]) => name)) : null;
+// EO_ONLY=zoom runs the screen zoom steps alone; EO_ONLY=pd489 runs the PD-489 regression steps alone.
+const onlyNames =
+  onlyMode === "zoom"
+    ? new Set(Object.values(zoomSteps).flat().map(([name]) => name))
+    : onlyMode === "pd489"
+      ? new Set([...sheetPd489Steps, ...docPd489Steps, ...slidePd489Steps].map(([name]) => name))
+      : null;
 const filtered = onlyNames
   ? everything.map((g) => ({ ...g, steps: g.steps.filter(([name]) => onlyNames.has(name)) })).filter((g) => g.steps.length)
   : everything;

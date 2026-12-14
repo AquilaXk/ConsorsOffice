@@ -207,8 +207,11 @@
       if (entry.kind !== "modified" || diffs.length === 0) return;
       const wrap = document.createElement("div");
       wrap.className = "slide-cmp-objs";
-      const objSet = selectedObjectsBySlide.get(idx) ?? new Set();
-      selectedObjectsBySlide.set(idx, objSet);
+      let objSet = selectedObjectsBySlide.get(idx);
+      if (!objSet) {
+        objSet = new Set();
+        selectedObjectsBySlide.set(idx, objSet);
+      }
       for (const d of diffs) {
         const lbl = document.createElement("label");
         lbl.className = "slide-cmp-obj";
@@ -218,16 +221,21 @@
         ocb.dataset.slideIdx = String(idx);
         ocb.dataset.slideObjKey = d.key;
         ocb.addEventListener("change", () => {
-          if (ocb.checked) objSet.add(d.key);
-          else objSet.delete(d.key);
-          if (objSet.size === 0) {
+          let curSet = selectedObjectsBySlide.get(idx);
+          if (!curSet) {
+            curSet = new Set();
+            selectedObjectsBySlide.set(idx, curSet);
+          }
+          if (ocb.checked) curSet.add(d.key);
+          else curSet.delete(d.key);
+          if (curSet.size === 0) {
             selectedIndices.delete(idx);
             slideCb.checked = false;
             slideCb.indeterminate = false;
           } else {
             selectedIndices.add(idx);
             slideCb.checked = true;
-            slideCb.indeterminate = objSet.size < diffs.length;
+            slideCb.indeterminate = curSet.size < diffs.length;
           }
           syncMergeButton();
         });
@@ -270,8 +278,15 @@
             if (cb.checked) selectedIndices.add(idx);
             else selectedIndices.delete(idx);
             if (entry.kind === "modified" && diffs.length > 0) {
-              const nextSet = new Set(cb.checked ? diffs.map((d) => d.key) : []);
-              selectedObjectsBySlide.set(idx, nextSet);
+              let targetSet = selectedObjectsBySlide.get(idx);
+              if (!targetSet) {
+                targetSet = new Set();
+                selectedObjectsBySlide.set(idx, targetSet);
+              }
+              targetSet.clear();
+              if (cb.checked) {
+                for (const d of diffs) targetSet.add(d.key);
+              }
               cb.indeterminate = false;
               for (const childCb of row.querySelectorAll('input[data-slide-obj-key]')) {
                 childCb.checked = cb.checked;

@@ -885,8 +885,93 @@
     return row === null || col === null ? null : refOf(row, col);
   }
 
+  function mapSpanEnd(edit, i, isHi) {
+    if (i < edit.at) return i;
+    if (edit.op === "insert") return i + edit.count;
+    if (i >= edit.at + edit.count) return i - edit.count;
+    return isHi ? edit.at - 1 : edit.at;
+  }
+
+  function remapBoxToken(edit, tokA, tokB) {
+    const parse = host.__EASYOFFICE_SHEET_GRID_UTILS__.parseRef;
+    const p1 = parse(tokA);
+    const p2 = parse(tokB);
+    if (!p1 || !p2) return null;
+    let r1 = Math.min(p1.row, p2.row);
+    let r2 = Math.max(p1.row, p2.row);
+    let c1 = Math.min(p1.col, p2.col);
+    let c2 = Math.max(p1.col, p2.col);
+    const scope = edit.axis === "row" ? edit.cols : edit.rows;
+    const acrossLo = edit.axis === "row" ? c1 : r1;
+    const acrossHi = edit.axis === "row" ? c2 : r2;
+    if (scope && (acrossLo < scope[0] || acrossHi > scope[1])) {
+      return refOf(r1, c1) + ":" + refOf(r2, c2);
+    }
+    if (edit.axis === "row") {
+      if (edit.op === "insert") {
+        if (edit.at <= r1) { r1 += edit.count; r2 += edit.count; }
+        else if (edit.at <= r2) { r2 += edit.count; }
+      } else {
+        r1 = mapSpanEnd(edit, r1, false);
+        r2 = mapSpanEnd(edit, r2, true);
+        if (r1 > r2 || r1 < 1) return null;
+      }
+    } else if (edit.op === "insert") {
+      if (edit.at <= c1) { c1 += edit.count; c2 += edit.count; }
+      else if (edit.at <= c2) { c2 += edit.count; }
+    } else {
+      c1 = mapSpanEnd(edit, c1, false);
+      c2 = mapSpanEnd(edit, c2, true);
+      if (c1 > c2 || c1 < 1) return null;
+    }
+    if (r1 > 1048576 || c1 > 16384) return null;
+    r2 = Math.min(r2, 1048576);
+    c2 = Math.min(c2, 16384);
+    const a = refOf(r1, c1);
+    const b = refOf(r2, c2);
+    return a === b ? a : a + ":" + b;
+  }
+
+  function remapSqref(edit, sqref) {
+    const tokens = String(sqref || "").trim().split(/\s+/).filter(Boolean);
+    const out = [];
+    for (const tok of tokens) {
+      const clean = tok.replaceAll("$", "").toUpperCase();
+      const colon = clean.indexOf(":");
+      const mapped = colon < 0
+        ? remapRef(edit, clean)
+        : remapBoxToken(edit, clean.slice(0, colon), clean.slice(colon + 1));
+      if (mapped) out.push(mapped);
+    }
+    return out.join(" ");
+  }
+
+  function applyEdit(name, edit) {
+    const layout = bySheet[name];
+    if (!layout || !edit) return false;
+    let changed = false;
+    if (Array.isArray(layout.ignoredErrors) && layout.ignoredErrors.length > 0) {
+      const nextIgnored = [];
+      for (const item of layout.ignoredErrors) {
+        const mapped = remapSqref(edit, item.sqref);
+        if (!mapped) {
+          changed = true;
+          continue;
+        }
+        if (mapped !== item.sqref) changed = true;
+        nextIgnored.push(mapped === item.sqref ? item : { ...item, sqref: mapped });
+      }
+      if (changed) {
+        layout.ignoredErrors = nextIgnored;
+        if (isEmpty(layout)) delete bySheet[name];
+        touch();
+      }
+    }
+    return changed;
+  }
+
   host.__EASYOFFICE_SHEET_LAYOUT__ = {
-    mapIndex, remapRef, get: (name) => bySheet[name] || null, version: () => version, onChange: (fn) => listeners.push(fn),
+    mapIndex, remapRef, remapSqref, applyEdit, get: (name) => bySheet[name] || null, version: () => version, onChange: (fn) => listeners.push(fn),
     isEmpty, runContains, runAt, addRun, removeRun, hiddenBefore, hiddenTotal, visibleToIndex,
     mergeAt, mergesIn, addMerge, addMerges, removeMerges, setHidden, rowHidden, rowsHiddenBefore, rowsHiddenTotal, rowAtVisible,
     tablesOf, tablesIn, tableBox, setTables, settleTableHeaders, tableColumnRenames, resetTableHeaders, tableNamed, tableAt, setTableColumn, copiedTables,

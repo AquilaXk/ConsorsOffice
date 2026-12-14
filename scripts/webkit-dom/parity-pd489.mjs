@@ -190,7 +190,7 @@ export const sheetPd489Steps = [
     await page.waitForFunction(() => document.querySelector("#sheet-evalformula-box")?.textContent === "45");
     await page.click("#sheet-evalformula-dialog [data-dialog-close]");
 
-    // 4. Watch Window right-docking toggle + Escape isolation
+    // 4. Watch Window right-docking toggle + Escape isolation (modal + cell edit) + module switch close
     await page.evaluate(() => document.querySelector('[data-sheet-act="watch-window"]').click());
     await page.waitForSelector("#sheet-watch-dialog[open]");
     await page.click("#btn-sheet-watch-dock");
@@ -200,6 +200,18 @@ export const sheetPd489Steps = [
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => !document.getElementById("sheet-watch-add-dialog").open);
     assert.equal(await page.evaluate(() => document.getElementById("sheet-watch-dialog").open), true);
+    // Start inline cell edit, press Escape: cell edit cancels while docked Watch Window remains open.
+    await page.click('#pane-sheet td[data-cell="G1"]');
+    await page.keyboard.type("99");
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => document.querySelector('#pane-sheet td[data-cell="G1"]')?.textContent === "2");
+    assert.equal(await page.evaluate(() => document.getElementById("sheet-watch-dialog").open), true);
+    // Switching away from SHEET closes docked Watch Window automatically.
+    await page.evaluate(() => window.__EASYOFFICE_ACTIVATE_MODULE__("DOC"));
+    await page.waitForFunction(() => !document.getElementById("sheet-watch-dialog").open);
+    await page.evaluate(() => window.__EASYOFFICE_ACTIVATE_MODULE__("SHEET"));
+    await page.evaluate(() => document.querySelector('[data-sheet-act="watch-window"]').click());
+    await page.waitForSelector("#sheet-watch-dialog[open]");
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => !document.getElementById("sheet-watch-dialog").open);
 
@@ -264,11 +276,16 @@ export const slidePd489Steps = [
     }, tgtPptx);
     await page.waitForSelector('#slide-compare-list input[data-slide-obj-key]');
     await page.evaluate(() => {
+      // Uncheck slide checkbox first, then re-enable only "추가개체" (tests Set identity sync).
+      const slideCb = document.querySelector('#slide-compare-list input[data-slide-merge-idx="0"]');
+      if (!slideCb) throw new Error("missing slide checkbox");
+      slideCb.checked = false;
+      slideCb.dispatchEvent(new Event("change", { bubbles: true }));
       const cbs = [...document.querySelectorAll('#slide-compare-list input[data-slide-obj-key]')];
-      const mod = cbs.find((c) => c.parentElement.textContent.includes("이전"));
-      if (!mod) throw new Error("missing modified object checkbox");
-      mod.checked = false;
-      mod.dispatchEvent(new Event("change", { bubbles: true }));
+      const addCb = cbs.find((c) => c.parentElement.textContent.includes("추가개체"));
+      if (!addCb) throw new Error("missing added object checkbox");
+      addCb.checked = true;
+      addCb.dispatchEvent(new Event("change", { bubbles: true }));
       document.getElementById("btn-slide-compare-merge").click();
     });
     await page.waitForFunction(() => !document.getElementById("slide-compare-dialog").open);

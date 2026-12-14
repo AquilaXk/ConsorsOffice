@@ -55,12 +55,13 @@ test("parseShardSpec fails closed on out-of-range, malformed, or padded values",
   }
 });
 
-test("parseOnlyMode accepts unset/empty and zoom, and fails closed on unknown modes", () => {
+test("parseOnlyMode accepts unset/empty, zoom, and pd489, and fails closed on unknown modes", () => {
   assert.equal(parseOnlyMode(undefined), null);
   assert.equal(parseOnlyMode(null), null);
   assert.equal(parseOnlyMode(""), null);
   assert.equal(parseOnlyMode("zoom"), "zoom");
-  for (const raw of [" ", "ZOOM", " zoom", "zoom ", "sheet", "all", 42]) {
+  assert.equal(parseOnlyMode("pd489"), "pd489");
+  for (const raw of [" ", "ZOOM", " zoom", "zoom ", "PD489", "sheet", "all", 42]) {
     assert.throws(() => parseOnlyMode(raw), /EO_ONLY/, `expected rejection for ${JSON.stringify(raw)}`);
   }
 });

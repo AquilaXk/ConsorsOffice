@@ -584,6 +584,7 @@
         layout.setNotes(sheetName, movedNotes);
       }
     }
+    if (!options.dryRun) layout?.applyEdit?.(sheetName, edit);
     if (isRow) {
       const curRows = sheetRowCounts[sheetName] || 12;
       sheetRowCounts[sheetName] = isInsert ? curRows + count : Math.max(12, curRows - count);

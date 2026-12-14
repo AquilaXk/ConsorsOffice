@@ -109,6 +109,21 @@
         i += 1;
         continue;
       }
+      if (/[0-9]/.test(ch) || (ch === "." && i + 1 < src.length && /[0-9]/.test(src[i + 1]))) {
+        let j = i;
+        while (j < src.length && /[0-9.]/.test(src[j])) j += 1;
+        if (j < src.length && (src[j] === "e" || src[j] === "E")) {
+          let k = j + 1;
+          if (k < src.length && (src[k] === "+" || src[k] === "-")) k += 1;
+          if (k < src.length && /[0-9]/.test(src[k])) {
+            j = k + 1;
+            while (j < src.length && /[0-9]/.test(src[j])) j += 1;
+          }
+        }
+        out += src.slice(i, j);
+        i = j;
+        continue;
+      }
       if (ch === "$" || /[A-Za-z]/.test(ch)) {
         let j = i;
         while (j < src.length && /[$A-Za-z0-9]/.test(src[j])) j += 1;
@@ -171,7 +186,27 @@
     return raw !== "" && !ERROR_RE.test(raw) && NUM_LITERAL_RE.test(raw) && Number.isFinite(Number(raw));
   }
 
-  function hasOmittedNeighbor(formula, row, col, parseRef, byCoord) {
+  function hasIndexInRange(sorted, lo, hi, exclude) {
+    if (!sorted || sorted.length === 0) return false;
+    let l = 0;
+    let h = sorted.length - 1;
+    let hit = sorted.length;
+    while (l <= h) {
+      const mid = (l + h) >> 1;
+      if (sorted[mid] >= lo) {
+        hit = mid;
+        h = mid - 1;
+      } else {
+        l = mid + 1;
+      }
+    }
+    for (let i = hit; i < sorted.length && sorted[i] <= hi; i += 1) {
+      if (sorted[i] !== exclude) return true;
+    }
+    return false;
+  }
+
+  function hasOmittedNeighbor(formula, row, col, parseRef, numericByRow, numericByCol) {
     const src = String(formula || "");
     ADJ_CALL_RE.lastIndex = 0;
     let m;
@@ -183,16 +218,13 @@
       const r2 = Math.max(p1.row, p2.row);
       const c1 = Math.min(p1.col, p2.col);
       const c2 = Math.max(p1.col, p2.col);
-      const hasNum = (nr, nc) => !(nr === row && nc === col) && isNumericCell(byCoord.get(coordKey(nr, nc))?.entry);
       if (c1 === c2 || r2 > r1) {
-        for (let c = c1; c <= c2; c += 1) {
-          if ((r1 > 1 && hasNum(r1 - 1, c)) || hasNum(r2 + 1, c)) return true;
-        }
+        if (r1 > 1 && hasIndexInRange(numericByRow.get(r1 - 1), c1, c2, row === r1 - 1 ? col : -1)) return true;
+        if (hasIndexInRange(numericByRow.get(r2 + 1), c1, c2, row === r2 + 1 ? col : -1)) return true;
       }
       if (r1 === r2 || c2 > c1) {
-        for (let r = r1; r <= r2; r += 1) {
-          if ((c1 > 1 && hasNum(r, c1 - 1)) || hasNum(r, c2 + 1)) return true;
-        }
+        if (c1 > 1 && hasIndexInRange(numericByCol.get(c1 - 1), r1, r2, col === c1 - 1 ? row : -1)) return true;
+        if (hasIndexInRange(numericByCol.get(c2 + 1), r1, r2, col === c2 + 1 ? row : -1)) return true;
       }
     }
     return false;
@@ -230,6 +262,23 @@
       byCoord.set(coordKey(at.row, at.col), item);
     }
     cells.sort((a, b) => a.row - b.row || a.col - b.col);
+    const numericByRow = new Map();
+    const numericByCol = new Map();
+    for (const item of cells) {
+      if (!isNumericCell(item.entry)) continue;
+      let rowCols = numericByRow.get(item.row);
+      if (!rowCols) {
+        rowCols = [];
+        numericByRow.set(item.row, rowCols);
+      }
+      rowCols.push(item.col);
+      let colRows = numericByCol.get(item.col);
+      if (!colRows) {
+        colRows = [];
+        numericByCol.set(item.col, colRows);
+      }
+      colRows.push(item.row);
+    }
     const sigOf = (item) => {
       if (!item || !item.entry?.formula) return null;
       if (item.sig === undefined) item.sig = r1c1Signature(item.entry.formula, item.row, item.col, parseRef);
@@ -266,7 +315,7 @@
         }
       }
       if (rules.omittedAdjacent && entry.formula) {
-        if (hasOmittedNeighbor(entry.formula, item.row, item.col, parseRef, byCoord)) {
+        if (hasOmittedNeighbor(entry.formula, item.row, item.col, parseRef, numericByRow, numericByCol)) {
           if (!pushErr(item, "인접 셀을 생략하는 수식", "formulaRange")) break;
         }
       }

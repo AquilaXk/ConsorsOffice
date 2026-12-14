@@ -38,7 +38,7 @@
   });
 
   function inRangeInt(val, min, max, fallback) {
-    if (val === "" || val === null || val === undefined) return fallback;
+    if (typeof val === "boolean" || val === "" || val === null || val === undefined) return fallback;
     const raw = typeof val === "string" ? val.trim() : val;
     if (raw === "") return fallback;
     const n = Number(raw);
@@ -177,9 +177,7 @@
 
   function applySlideLive(opts) {
     host.__EASYOFFICE_SLIDE_CANVAS__?.setSnapEnabled?.(opts.snapToGuides);
-    if (runtime.getActiveModule?.() === "SLIDE") {
-      runtime.getWorkspaceHistory?.()?.setMaxSteps?.(opts.maxUndoSteps);
-    }
+    runtime.getWorkspaceHistory?.()?.enforceStepCaps?.();
     const deck = runtime.getSlideDeckState?.();
     if (Array.isArray(deck) && deck.length === 1) {
       const s = deck[0];

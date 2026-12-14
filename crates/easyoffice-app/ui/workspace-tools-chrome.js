@@ -415,7 +415,8 @@
       const insertBtn = document.getElementById("status-insert-mode");
       insertBtn?.addEventListener("click", () => toggleStudioInsertMode(insertBtn));
       host.addEventListener("keydown", (ev) => {
-        if (ev.key === "Insert" && !document.querySelector("dialog[open]")) toggleStudioInsertMode(insertBtn);
+        const hasModal = host.__EASYOFFICE_DOCKED_PANELS__?.hasForegroundModal?.(document) ?? Boolean(document.querySelector("dialog[open]"));
+        if (ev.key === "Insert" && !hasModal) toggleStudioInsertMode(insertBtn);
       });
       document.getElementById("status-word-count")?.addEventListener("click", () => symbolDialog?.openStatsDialog?.());
       document.getElementById("status-studio-pos")?.addEventListener("click", () => {

@@ -237,8 +237,6 @@
       getSheetController()?.syncChartLayer?.();
       host.__EASYOFFICE_SHEET_PIVOT__?.syncBar?.();
       host.__EASYOFFICE_DOC_NOTES_API__?.syncAll?.();
-      const stepCap = mod === "SLIDE" ? (host.__EASYOFFICE_OFFICE_OPTIONS__?.slideMaxUndoSteps?.() ?? 100) : 100;
-      workspaceHistory?.setMaxSteps?.(stepCap);
       void getHwpHost?.()?.onModuleActivated(mod);
     }
 
@@ -765,6 +763,7 @@
       executeTrackedRibbonCommand,
       bindPdfHighlightDialog,
       setMaxSteps: (limit) => workspaceHistory?.setMaxSteps?.(limit),
+      enforceStepCaps: () => workspaceHistory?.enforceStepCaps?.(),
     };
   }
 

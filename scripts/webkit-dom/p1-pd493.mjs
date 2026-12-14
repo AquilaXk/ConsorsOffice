@@ -16,7 +16,8 @@ export const docP1Pd493Steps = [
         '<p data-p="body">본문 텍스트</p>' +
         '<table><tbody><tr><td data-td="cell">표 셀</td><td>둘</td></tr></tbody></table>' +
         '<p><img class="doc-inline-image" data-img="one" alt="사진" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==" /></p>' +
-        '<p><a data-lnk="one" href="https://example.org/pd493">문서 링크</a></p>';
+        '<p><a data-eo-link="1" data-lnk="one" href="https://example.org/pd493">문서 링크</a></p>' +
+        '<nav class="eo-doc-toc" contenteditable="false"><a data-toc="one" href="#eo-h-0">목차 항목</a></nav>';
     });
 
     const ctxLabels = () => page.evaluate(() => {
@@ -56,6 +57,18 @@ export const docP1Pd493Steps = [
     const linkCtx = await ctxLabels();
     assert.ok(linkCtx.labels.includes("하이퍼링크 편집…"));
     assert.ok(linkCtx.labels.includes("링크 열기"));
+
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => {
+      window.getSelection()?.removeAllRanges?.();
+      const bar = document.getElementById("doc-mini-toolbar");
+      if (bar) bar.hidden = true;
+    });
+    await page.click('#doc-editor [data-toc="one"]', { button: "right" });
+    await page.waitForSelector("#doc-context-menu:not([hidden])");
+    const tocCtx = await ctxLabels();
+    assert.equal(tocCtx.labels.includes("하이퍼링크 제거"), false);
+    assert.ok(tocCtx.labels.includes("복사"));
 
     await page.keyboard.press("Escape");
     assert.equal(await page.evaluate(() => document.getElementById("doc-context-menu").hidden), true);
@@ -120,6 +133,14 @@ export const docP1Pd493Steps = [
     await page.evaluate(() => document.querySelector('#menu-bar .md-item[data-studio-menu-cmd="view-outline"]').click());
     await page.waitForSelector("#outline-dialog[open]");
     assert.equal(await page.evaluate(() => document.getElementById("outline-dialog").matches(":modal")), false);
+
+    await page.click("#doc-nav-tab-results");
+    await page.focus("#doc-nav-search-input");
+    await page.keyboard.press("Escape");
+    assert.equal(await page.evaluate(() => document.getElementById("outline-dialog").open), false);
+
+    await page.evaluate(() => document.querySelector('#menu-bar .md-item[data-studio-menu-cmd="view-outline"]').click());
+    await page.waitForSelector("#outline-dialog[open]");
 
     await page.evaluate(() => window.__EASYOFFICE_ACTIVATE_MODULE__("SHEET"));
     await page.waitForSelector("#pane-sheet:not([hidden])");

@@ -615,7 +615,8 @@
     function handleAltF5(ev) {
       if (ev.defaultPrevented || ev.__eoPivotHandled) return;
       if (!(ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && ev.key === "F5")) return;
-      if ($("pane-sheet")?.hidden || document.querySelector?.("dialog[open]")) return;
+      const hasModal = host.__EASYOFFICE_DOCKED_PANELS__?.hasForegroundModal?.(document) ?? Boolean(document.querySelector?.("dialog[open]"));
+      if ($("pane-sheet")?.hidden || hasModal) return;
       const cur = pivotAtActive();
       if (!cur) return;
       ev.__eoPivotHandled = true;

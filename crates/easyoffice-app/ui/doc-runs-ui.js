@@ -20,7 +20,6 @@
   const DOC_DEFAULT_FONT = "맑은 고딕";
   const HWP_DEFAULT_FONT = "함초롬바탕";
   const MAX_AUTO_CORRECT_TAIL = 16;
-  const NON_MODAL_DOCKED_DIALOGS = new Set(["slide-select-dialog", "slide-comments-dialog", "sheet-watch-dialog"]);
 
   function plainRange(r) {
     return {
@@ -56,8 +55,10 @@
     const docRestricted = () => getActiveModule() === "DOC" && Boolean(host.__EASYOFFICE_DOC_REVIEW_PANE__?.guardEditing?.(document, editor()));
 
     function hasOpenModalDialog() {
+      const docked = host.__EASYOFFICE_DOCKED_PANELS__;
+      if (docked?.hasForegroundModal) return docked.hasForegroundModal(document);
       return Array.from(document.querySelectorAll?.("dialog") || []).some(
-        (dlg) => dlg.open && !dlg.classList?.contains?.("find-dialog") && !NON_MODAL_DOCKED_DIALOGS.has(dlg.id)
+        (dlg) => dlg.open && !dlg.classList?.contains?.("find-dialog") && !docked?.has?.(dlg.id)
       );
     }
 

@@ -750,7 +750,10 @@
     getSheetRowCounts: () => sheetRowCounts,
     getSlideDeckState: () => slideDeckState,
     getSlideStudio: () => slideStudio,
-    getWorkspaceHistory: () => ({ setMaxSteps: (limit) => ribbonHistory.setMaxSteps?.(limit) }),
+    getWorkspaceHistory: () => ({
+      setMaxSteps: (limit) => ribbonHistory.setMaxSteps?.(limit),
+      enforceStepCaps: () => ribbonHistory.enforceStepCaps?.(),
+    }),
     setStatusFeedback,
   });
 

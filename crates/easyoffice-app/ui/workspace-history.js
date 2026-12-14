@@ -55,10 +55,33 @@
       return SNAPSHOT_BASE_BYTES + D.bytesOfEntries(entries);
     }
 
+    const slideCap = () => host.__EASYOFFICE_OFFICE_OPTIONS__?.slideMaxUndoSteps?.() ?? MAX_HISTORY_STEPS;
+    const isSlideRecord = (rec) => Boolean(rec && rec.kind === undefined && rec.activeModule === "SLIDE");
+    function pruneModuleSteps(undoStack, dropUndoAt) {
+      const capSlide = Math.max(10, Math.min(150, Number(slideCap()) || MAX_HISTORY_STEPS));
+      let slideCount = 0;
+      let otherCount = 0;
+      for (let i = 0; i < undoStack.length; i += 1) {
+        if (isSlideRecord(undoStack[i])) slideCount += 1;
+        else otherCount += 1;
+      }
+      while (slideCount > capSlide) {
+        const idx = undoStack.findIndex(isSlideRecord);
+        if (idx < 0 || !dropUndoAt(idx)) break;
+        slideCount -= 1;
+      }
+      while (otherCount > MAX_HISTORY_STEPS) {
+        const idx = undoStack.findIndex((r) => !isSlideRecord(r));
+        if (idx < 0 || !dropUndoAt(idx)) break;
+        otherCount -= 1;
+      }
+    }
+
     const stacks = host.__EASYOFFICE_CREATE_COMMAND_HISTORY__({
       maxSteps: MAX_HISTORY_STEPS,
       maxWeight: MAX_HISTORY_BYTES,
       weightOf: snapshotBytes,
+      pruneSteps: pruneModuleSteps,
     });
 
     // While a group is open the records of the steps inside it are not kept (the epoch still moves): the one who opened the group pushes a
@@ -189,6 +212,7 @@
       redo: () => performStep(false),
       sizes: stacks.sizes,
       setMaxSteps: (limit) => stacks.setMaxSteps?.(limit),
+      enforceStepCaps: () => stacks.enforceStepLimits?.(),
     };
   }
 

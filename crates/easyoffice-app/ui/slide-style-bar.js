@@ -184,9 +184,25 @@
       });
 
       const sizeInp = $("slide-font-size-input");
+      let sizeCommittedOnEnter = false;
       const commitSize = (rawVal) => {
         const pt = clampPt(rawVal);
         if (pt === null) {
+          sync();
+          return;
+        }
+        const targets = selectedTargets();
+        const unchanged =
+          targets.length > 0 &&
+          targets.every(
+            (el) =>
+              Number(el.fontSizePt || 18) === pt &&
+              (!Array.isArray(el.paragraphs) ||
+                el.paragraphs.every((p) =>
+                  (p.runs || []).every((r) => Number(r.fontSizePt || el.fontSizePt || 18) === pt),
+                )),
+          );
+        if (unchanged) {
           sync();
           return;
         }
@@ -197,10 +213,20 @@
           return patch;
         }, `글꼴 크기: ${pt} pt`);
       };
-      sizeInp?.addEventListener("change", () => commitSize(sizeInp.value));
+      sizeInp?.addEventListener("input", () => {
+        sizeCommittedOnEnter = false;
+      });
+      sizeInp?.addEventListener("change", () => {
+        if (sizeCommittedOnEnter) {
+          sizeCommittedOnEnter = false;
+          return;
+        }
+        commitSize(sizeInp.value);
+      });
       sizeInp?.addEventListener("keydown", (ev) => {
         if (ev.key === "Enter") {
           ev.preventDefault();
+          sizeCommittedOnEnter = true;
           commitSize(sizeInp.value);
           sizeInp.blur?.();
         }
@@ -285,7 +311,10 @@
               const pPara = { ...(p.para || {}) };
               if (nextOn) pPara.bullet = { kind: "char", char: "•" };
               else delete pPara.bullet;
-              return { ...p, para: pPara };
+              if (Object.keys(pPara).length > 0) return { ...p, para: pPara };
+              const nextP = { ...p };
+              delete nextP.para;
+              return nextP;
             });
           }
           return patch;

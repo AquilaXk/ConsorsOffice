@@ -21,7 +21,7 @@
   // The reference counts WASM snapshot ids; here a step weighs its bytes, and the byte bound is a hard bound (PD-221):
   // it also holds the newest step, which the reference never drops.
 
-  function createCommandHistory({ maxSteps, maxWeight, weightOf }) {
+  function createCommandHistory({ maxSteps, maxWeight, weightOf, pruneSteps }) {
     const undoStack = [];
     const redoStack = [];
     // The weight of both stacks as a running sum, so a push does not weigh every step again (the reference scans its
@@ -29,10 +29,25 @@
     let live = 0;
     let stepLimit = Number.isInteger(maxSteps) && maxSteps >= 1 ? maxSteps : 100;
 
+    function dropUndoAt(idx) {
+      if (idx < 0 || idx >= undoStack.length) return false;
+      const [removed] = undoStack.splice(idx, 1);
+      live -= weigh(removed);
+      return true;
+    }
+
+    function applyStepLimits() {
+      if (typeof pruneSteps === "function") {
+        pruneSteps(undoStack, dropUndoAt);
+      } else {
+        while (undoStack.length > stepLimit) dropUndoAt(0);
+      }
+    }
+
     function setMaxSteps(nextLimit) {
       if (!Number.isInteger(nextLimit) || nextLimit < 1) return;
       stepLimit = nextLimit;
-      while (undoStack.length > stepLimit) live -= weigh(undoStack.shift());
+      applyStepLimits();
     }
 
     const weigh = (command) => (command.bytes ??= weightOf(command));
@@ -75,7 +90,7 @@
       redoStack.length = 0;
       undoStack.push(command);
       live += weight;
-      if (undoStack.length > stepLimit) live -= weigh(undoStack.shift());
+      applyStepLimits();
       enforceBudget();
       return true;
     }
@@ -113,6 +128,10 @@
         dest.push(inverse);
         live += weigh(inverse) - weigh(command);
         if (isUndo) enforceBudgetAfterUndo();
+        else {
+          applyStepLimits();
+          enforceBudget();
+        }
         enforceHardBound();
       };
       return (await apply(command, commit)) !== false;
@@ -130,6 +149,10 @@
       canRedo: () => redoStack.length > 0,
       sizes: () => ({ undo: undoStack.length, redo: redoStack.length, bytes: live }),
       setMaxSteps,
+      enforceStepLimits: () => {
+        applyStepLimits();
+        enforceBudget();
+      },
     };
   }
 

@@ -59,8 +59,11 @@
       const ownerMod = DOCKED_MODULE_GUARD[id];
       const activeMod = doc.getElementById?.("app")?.dataset?.module;
       if (ownerMod && activeMod && activeMod !== ownerMod) return;
-      if (dlg.querySelector?.(".custom-select.open, .sb-hl-palette:not([hidden])")) return;
-      if (doc.activeElement && dlg.contains?.(doc.activeElement) && doc.activeElement.tagName === "INPUT") return;
+      if (doc.querySelector?.(".custom-select.open, .sb-hl-palette:not([hidden])")) return;
+      const win = doc.defaultView || globalThis;
+      const isDocked = Boolean(win.__EASYOFFICE_DOCKED_PANELS__?.has?.(dlg.id));
+      const inInput = doc.activeElement && dlg.contains?.(doc.activeElement) && doc.activeElement.tagName === "INPUT";
+      if (inInput && (!isDocked || doc.activeElement.classList?.contains?.("slide-select-edit"))) return;
       ev.preventDefault?.();
       if (typeof onClose === "function") onClose(dlg);
       else closeDockedNode(dlg);

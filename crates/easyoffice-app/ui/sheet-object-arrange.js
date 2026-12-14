@@ -764,13 +764,14 @@
 
     function onGlobalKeydown(ev) {
       if (getActiveModule() !== "SHEET") return;
-      if (ev.key === "Escape" && modeOn() && !document.querySelector("dialog[open]")) {
+      const hasModal = host.__EASYOFFICE_DOCKED_PANELS__?.hasForegroundModal?.(document) ?? Boolean(document.querySelector("dialog[open]"));
+      if (ev.key === "Escape" && modeOn() && !hasModal) {
         ev.preventDefault();
         setSelectObjectsMode(false);
         return;
       }
       if (ev.altKey && !ev.ctrlKey && !ev.metaKey && !ev.shiftKey && ev.key === "F10") {
-        if (document.querySelector("dialog[open]")) return;
+        if (hasModal) return;
         ev.preventDefault();
         openSelectPane();
       }

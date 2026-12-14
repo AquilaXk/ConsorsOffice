@@ -322,7 +322,8 @@
       if (ev.defaultPrevented || ev.__eoNoteHandled) return;
       if (!(!ev.ctrlKey && !ev.metaKey && !ev.altKey && ev.shiftKey && ev.key === "F2")) return;
       if ((getActiveModule && getActiveModule() !== "SHEET") || $("pane-sheet")?.hidden) return;
-      if (document.querySelector?.("dialog[open]")) return;
+      const dockedApi = globalThis.__EASYOFFICE_DOCKED_PANELS__ || document?.defaultView?.__EASYOFFICE_DOCKED_PANELS__;
+      if (dockedApi ? dockedApi.hasForegroundModal(document) : document.querySelector?.("dialog[open]")) return;
       ev.__eoNoteHandled = true;
       ev.preventDefault?.();
       ev.stopImmediatePropagation?.();

@@ -31,6 +31,19 @@
     const isPagesFlavor = () => editorEl()?.dataset?.eoDocFlavor === "pages";
     const isDocRestricted = () => Boolean(host.__EASYOFFICE_DOC_REVIEW_PANE__?.isEditingBlocked?.(editorEl()));
 
+    function isNonEditableTarget(editor, target) {
+      if (!editor) return true;
+      if (editor.getAttribute?.("contenteditable") === "false" || editor.isContentEditable === false) return true;
+      let cur = target?.nodeType === 1 ? target : target?.parentElement;
+      if (cur?.classList?.contains?.("doc-inline-image")) cur = cur.parentElement;
+      while (cur && cur !== editor) {
+        if (cur.id === "hwp-manuscript-preview") return true;
+        if (cur.getAttribute?.("contenteditable") === "false" || cur.isContentEditable === false) return true;
+        cur = cur.parentElement;
+      }
+      return false;
+    }
+
     let ctx = null;
     let bound = false;
 
@@ -120,8 +133,10 @@
     }
 
     function refuseEditIfBlocked() {
-      if (isReadingMode()) return true;
+      if (isReadingMode() || ctx?.nonEditable) return true;
       const editor = editorEl();
+      const selNode = env.getSelection?.()?.anchorNode || null;
+      if (isNonEditableTarget(editor, selNode)) return true;
       if (host.__EASYOFFICE_DOC_REVIEW_PANE__?.guardEditing?.(document, editor)) return true;
       return false;
     }
@@ -268,13 +283,13 @@
       return items;
     }
 
-    function buildLinkEntries(link) {
+    function buildLinkEntries(link, isPages) {
       const linkApi = host.__EASYOFFICE_DOC_LINK__;
       const rawHref = link.getAttribute?.("href") || "";
       const safeUrl = linkApi?.normalizeUrl?.(rawHref) || null;
       return [
         {
-          label: "하이퍼링크 편집…",
+          label: isPages ? "링크 편집…" : "하이퍼링크 편집…",
           edits: true,
           run: () => {
             if (refuseEditIfBlocked()) return;
@@ -283,18 +298,19 @@
           },
         },
         {
-          label: "하이퍼링크 제거",
+          label: isPages ? "링크 제거" : "하이퍼링크 제거",
           edits: true,
           run: () => {
             const root = editorEl();
             if (!root || refuseEditIfBlocked()) return;
             getDocRuns?.()?.withUndo?.(() => linkApi.removeLink(root, link));
-            setFeedback?.("하이퍼링크 제거 완료");
+            setFeedback?.(isPages ? "링크 제거 완료" : "하이퍼링크 제거 완료");
           },
         },
         {
           label: "링크 열기",
           edits: false,
+          disabled: !safeUrl,
           run: () => {
             if (!safeUrl) return setFeedback?.("허용되지 않는 주소");
             host.open?.(safeUrl, "_blank", "noopener,noreferrer");
@@ -304,10 +320,11 @@
         {
           label: "링크 주소 복사",
           edits: false,
+          disabled: !safeUrl,
           run: () => {
-            if (!rawHref) return;
-            if (typeof copyTextToClipboard === "function") void Promise.resolve(copyTextToClipboard(rawHref)).catch(() => {});
-            else if (host.navigator?.clipboard?.writeText) void Promise.resolve(host.navigator.clipboard.writeText(rawHref)).catch(() => {});
+            if (!safeUrl) return setFeedback?.("허용되지 않는 주소");
+            if (typeof copyTextToClipboard === "function") void Promise.resolve(copyTextToClipboard(safeUrl)).catch(() => {});
+            else if (host.navigator?.clipboard?.writeText) void Promise.resolve(host.navigator.clipboard.writeText(safeUrl)).catch(() => {});
             setFeedback?.("링크 주소 복사 완료");
           },
         },
@@ -316,10 +333,10 @@
 
     function buildMenuEntries() {
       const isPages = isPagesFlavor();
-      const readOnly = isReadingMode();
+      const readOnly = isReadingMode() || Boolean(ctx?.nonEditable);
       if (readOnly) return buildCommonEntries(isPages, true);
       if (ctx?.image) return buildImageEntries(isPages, ctx.image);
-      if (ctx?.link) return [...buildLinkEntries(ctx.link), { sep: true }, ...buildCommonEntries(isPages, false)];
+      if (ctx?.link) return [...buildLinkEntries(ctx.link, isPages), { sep: true }, ...buildCommonEntries(isPages, false)];
       if (ctx?.cell) return [...buildTableEntries(isPages), { sep: true }, ...buildCommonEntries(isPages, false)];
       return buildCommonEntries(isPages, false);
     }
@@ -327,7 +344,7 @@
     function renderMenu() {
       const menu = menuEl();
       if (!menu) return false;
-      const editBlocked = isReadingMode() || isDocRestricted();
+      const editBlocked = isReadingMode() || isDocRestricted() || Boolean(ctx?.nonEditable);
       const entries = buildMenuEntries();
       const nodes = [];
       let hasSub = false;
@@ -391,11 +408,12 @@
       if (!editor || !target || !editor.contains(target)) return false;
       if (host.__EASYOFFICE_DOCKED_PANELS__?.hasForegroundModal?.(document)) return false;
 
-      const img = target.closest?.("img.doc-inline-image");
+      const nonEditable = isNonEditableTarget(editor, target);
+      const img = !nonEditable ? target.closest?.("img.doc-inline-image") : null;
       const imageNode = img && editor.contains(img) ? img : null;
-      const anchor = !imageNode ? target.closest?.("a[href]") : null;
+      const anchor = !nonEditable && !imageNode ? target.closest?.("a[data-eo-link][href]") : null;
       const linkNode = anchor && editor.contains(anchor) ? anchor : null;
-      const td = !imageNode ? target.closest?.("td, th") : null;
+      const td = !nonEditable && !imageNode ? target.closest?.("td, th") : null;
       const cellNode = td && editor.contains(td) && td.closest?.("table") ? td : null;
 
       ev.preventDefault?.();
@@ -403,8 +421,17 @@
       host.__EASYOFFICE_CLOSE_MENUS__?.(document);
 
       if (imageNode) host.__EASYOFFICE_DOC_IMAGE_API__?.selectImage?.(imageNode);
-      const range = resolveContextRange(editor, target, cellNode, linkNode);
-      ctx = { image: imageNode, link: linkNode, cell: cellNode, range };
+      let range = null;
+      if (nonEditable) {
+        const sel = env.getSelection?.();
+        const liveRange = sel && sel.rangeCount > 0 ? sel.getRangeAt(0) : null;
+        if (liveRange && editor.contains(liveRange.startContainer)) {
+          range = liveRange.cloneRange ? liveRange.cloneRange() : liveRange;
+        }
+      } else {
+        range = resolveContextRange(editor, target, cellNode, linkNode);
+      }
+      ctx = { image: imageNode, link: linkNode, cell: cellNode, range, nonEditable };
       if (!renderMenu()) return false;
       const menu = menuEl();
       menu.hidden = false;
@@ -430,6 +457,9 @@
           inSub.classList.remove("open");
           delete inSub.dataset.opening;
           inSub.focus?.();
+        } else if (ev.key === "Tab") {
+          ev.preventDefault();
+          close(true);
         } else if (ev.key === "Enter" || ev.key === " ") {
           ev.preventDefault();
           document.activeElement?.click?.();

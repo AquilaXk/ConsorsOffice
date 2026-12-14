@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
+import { loadUiModule } from "./test-support/load-ui-module.mjs";
 import { createRunHarness, createSelection, p, rangeOf, textNodeOf } from "./test-support/doc-run-harness.mjs";
 import { createMemoryStorage, studioItem, switchModule } from "./test-support/modules.mjs";
 import { readText } from "./test-support/read-text.mjs";
@@ -483,4 +484,412 @@ test("PD-493-4b: SLIDE 파일 ▸ 옵션 persists localStorage, validates fail-c
   assert.equal(overlay.dataset.screen, "end-black");
   overlay.dispatchEvent({ type: "keydown", key: "ArrowRight", preventDefault() {}, stopPropagation() {} });
   assert.equal(overlay.hidden, true, "next after end-black exits show");
+});
+
+// ---- 6. Review Regressions (Items 1-10) ----------------------------------------------------------
+
+const keyEv = (key, extra = {}) => ({
+  type: "keydown",
+  key,
+  defaultPrevented: false,
+  preventDefault() { this.defaultPrevented = true; },
+  stopPropagation() {},
+  ...extra,
+});
+
+test("PD-493-rev-1: custom-select Escape closes dropdown without closing docked panels (#doc-styles-dialog & #slide-anim-dialog)", async () => {
+  const h = await openMod("DOC");
+  const d = h.document;
+
+  h.userClick(studioItem(d, "format-styles"));
+  await flushAsyncTurns(4);
+  assert.equal(byId(d, "doc-styles-dialog").open, true);
+
+  const fontWrap = byId(d, "doc-font-select").closest(".custom-select");
+  fontWrap.querySelector(".custom-select-trigger").dispatchEvent({
+    type: "mousedown",
+    button: 0,
+    bubbles: true,
+    cancelable: true,
+    preventDefault() {},
+    stopPropagation() {},
+  });
+  assert.equal(fontWrap.classList.contains("open"), true);
+  d.dispatchEvent(keyEv("Escape"));
+  assert.equal(fontWrap.classList.contains("open"), false, "Escape closes custom-select dropdown");
+  assert.equal(byId(d, "doc-styles-dialog").open, true, "docked #doc-styles-dialog stays open after dropdown Escape");
+
+  switchModule(d, "SLIDE");
+  await flushAsyncTurns(6);
+  h.host.__EASYOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 40, y: 40, w: 200, h: 60, text: "애니" });
+  h.host.__EASYOFFICE_SLIDE_RUN_ACT__("anim-pane");
+  await flushAsyncTurns(4);
+  assert.equal(byId(d, "slide-anim-dialog").open, true);
+
+  const slideFontWrap = byId(d, "slide-font-select").closest(".custom-select");
+  slideFontWrap.querySelector(".custom-select-trigger").dispatchEvent({
+    type: "mousedown",
+    button: 0,
+    bubbles: true,
+    cancelable: true,
+    preventDefault() {},
+    stopPropagation() {},
+  });
+  assert.equal(slideFontWrap.classList.contains("open"), true);
+  d.dispatchEvent(keyEv("Escape"));
+  assert.equal(slideFontWrap.classList.contains("open"), false, "Escape closes #slide-font-select dropdown");
+  assert.equal(byId(d, "slide-anim-dialog").open, true, "docked #slide-anim-dialog stays open after dropdown Escape");
+});
+
+test("PD-493-rev-2: #doc-mini-toolbar stays enabled when docked panels (#doc-styles-dialog etc.) are open", async () => {
+  const h = await openMod("DOC");
+  const d = h.document;
+
+  h.userClick(studioItem(d, "format-styles"));
+  await flushAsyncTurns(4);
+  assert.equal(byId(d, "doc-styles-dialog").open, true);
+
+  const pEl = byId(d, "doc-editor").querySelector("p");
+  pEl.replaceChildren(d.createTextNode("미니 서식 테스트"));
+  const tn = pEl.firstChild;
+  h.selection.removeAllRanges();
+  h.selection.addRange(rangeOf(tn, 0, tn, 2));
+  d.dispatchEvent({ type: "selectionchange", target: d });
+  await flushAsyncTurns(4);
+  assert.equal(byId(d, "doc-mini-toolbar").hidden, false, "#doc-mini-toolbar visible while #doc-styles-dialog is docked open");
+});
+
+test("PD-493-rev-3 & 10: slide font-size Enter->blur avoids double undo snapshot & bullet removal drops empty para: {}", async () => {
+  const h = await openMod("SLIDE");
+  const d = h.document;
+  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const sizes = () => h.host.__EASYOFFICE_WORKSPACE_HISTORY__.sizes();
+
+  const el = canvas.addElement({ kind: "textbox", x: 60, y: 60, w: 280, h: 100, text: "가\n나", fontSizePt: 24 });
+  await flushAsyncTurns(4);
+  const baseUndo = sizes().undo;
+
+  const sizeInp = byId(d, "slide-font-size-input");
+  sizeInp.value = "32";
+  sizeInp.dispatchEvent({ type: "keydown", key: "Enter", target: sizeInp, preventDefault() {} });
+  sizeInp.dispatchEvent({ type: "change", target: sizeInp });
+  sizeInp.dispatchEvent({ type: "blur", target: sizeInp });
+  await flushAsyncTurns(4);
+  assert.equal(canvas.getSelectedElement().fontSizePt, 32);
+  assert.equal(sizes().undo, baseUndo + 1, "Enter followed by blur adds only 1 undo step");
+
+  // Re-submitting same value adds 0 undo steps.
+  sizeInp.dispatchEvent({ type: "keydown", key: "Enter", target: sizeInp, preventDefault() {} });
+  sizeInp.dispatchEvent({ type: "change", target: sizeInp });
+  assert.equal(sizes().undo, baseUndo + 1, "unchanged font size pushes 0 undo steps");
+
+  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("edit:undo"), true);
+  await flushAsyncTurns(4);
+  assert.equal(canvas.getSelectedElement().fontSizePt, 24, "single Ctrl+Z restores original size");
+
+  // Item 10: bullet toggle off removes empty `para: {}` so `el.para` is not shadowed.
+  canvas.updateElement(el.id, {
+    para: { align: "center" },
+    paragraphs: [
+      { runs: [{ text: "가" }], para: { bullet: true } },
+      { runs: [{ text: "나" }], para: { bullet: true, indentPt: 18 } },
+    ],
+  });
+  await flushAsyncTurns(4);
+  assert.equal(byId(d, "btn-slide-bullet").getAttribute("aria-pressed"), "true");
+  h.userClick(byId(d, "btn-slide-bullet"));
+  await flushAsyncTurns(4);
+  const updated = canvas.getSelectedElement();
+  assert.equal("para" in updated.paragraphs[0], false, "empty paragraph `para` deleted when bullet toggled off");
+  assert.deepEqual(updated.paragraphs[1].para, { indentPt: 18 }, "non-empty paragraph properties kept without bullet");
+});
+
+test("PD-493-rev-4: commandHistory redo applies stepLimit & module tab switch preserves DOC 25 and SLIDE 120 undo stacks", async () => {
+  // 4a. Direct command-history redo stepLimit check.
+  const env = {};
+  loadUiModule(fileURLToPath(new URL("./crates/easyoffice-app/ui/command-history.js", REPO)), env);
+  const cmdHist = env.__EASYOFFICE_CREATE_COMMAND_HISTORY__({ maxSteps: 5, maxWeight: 1000, weightOf: (c) => c.w ?? 1 });
+  for (let i = 1; i <= 4; i += 1) cmdHist.record({ id: i, bytes: 1 });
+  const move = (inv) => (_c, commit) => commit(inv);
+  await cmdHist.undo(move({ id: "r4", bytes: 1 }));
+  await cmdHist.undo(move({ id: "r3", bytes: 1 }));
+  cmdHist.setMaxSteps(2);
+  await cmdHist.redo(move({ id: 3, bytes: 1 }));
+  assert.equal(cmdHist.sizes().undo, 2, "redo commit enforces active maxSteps limit");
+
+  // 4b. DOC 25 edits preserved across SLIDE (10-step limit) switch and SLIDE edits.
+  const h1 = await openMod("DOC");
+  const d1 = h1.document;
+  const sizes1 = () => h1.host.__EASYOFFICE_WORKSPACE_HISTORY__.sizes();
+  const pEl = byId(d1, "doc-editor").querySelector("p");
+  pEl.replaceChildren(d1.createTextNode("가나다"));
+  for (let i = 0; i < 25; i += 1) {
+    const tn = pEl.firstChild?.nodeType === 3 ? pEl.firstChild : textNodeOf(pEl);
+    h1.selection.removeAllRanges();
+    h1.selection.addRange(rangeOf(tn, 0, tn, 2));
+    h1.userClick(byId(d1, "btn-stylebar-bold"));
+  }
+  await flushAsyncTurns(4);
+  assert.equal(sizes1().undo, 25);
+
+  switchModule(d1, "SLIDE");
+  await flushAsyncTurns(4);
+  h1.userClick(d1.querySelector('#menu-bar .md-item[data-kinds~="SLIDE"][data-studio-menu-cmd="doc-options"]'));
+  await flushAsyncTurns(2);
+  byId(d1, "slide-opt-max-undo").value = "10";
+  h1.userClick(byId(d1, "btn-slide-opt-ok"));
+  await flushAsyncTurns(4);
+  // Switching to SLIDE alone keeps DOC's 25 steps intact.
+  assert.equal(sizes1().undo, 25, "switching to SLIDE (10 limit) must not truncate DOC 25 steps");
+
+  // Returning to DOC allows undoing all 25 DOC steps.
+  switchModule(d1, "DOC");
+  await flushAsyncTurns(4);
+  for (let i = 0; i < 25; i += 1) {
+    assert.equal(h1.host.__EASYOFFICE_NATIVE_MENU__("edit:undo"), true, `DOC undo #${i + 1}`);
+    await flushAsyncTurns(4);
+  }
+  assert.equal(sizes1().undo, 0, "all 25 DOC steps survived SLIDE visit");
+
+  // Also verify making 15 SLIDE edits trims ONLY SLIDE's excess 5 steps, leaving DOC's 25 steps intact.
+  for (let i = 0; i < 25; i += 1) {
+    const tn = pEl.firstChild?.nodeType === 3 ? pEl.firstChild : textNodeOf(pEl);
+    h1.selection.removeAllRanges();
+    h1.selection.addRange(rangeOf(tn, 0, tn, 2));
+    h1.userClick(byId(d1, "btn-stylebar-bold"));
+  }
+  switchModule(d1, "SLIDE");
+  await flushAsyncTurns(4);
+  h1.host.__EASYOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 20, y: 20, w: 120, h: 40, text: "S" });
+  for (let i = 0; i < 15; i += 1) h1.userClick(byId(d1, "btn-slide-style-bold"));
+  await flushAsyncTurns(4);
+  assert.equal(sizes1().undo, 35, "10 capped SLIDE steps + 25 untouched DOC steps");
+
+  // 4c. SLIDE 120 edits (150-step limit) preserved across DOC switch -> SLIDE return.
+  const h2 = await openMod("SLIDE");
+  const d2 = h2.document;
+  const sizes2 = () => h2.host.__EASYOFFICE_WORKSPACE_HISTORY__.sizes();
+  h2.userClick(d2.querySelector('#menu-bar .md-item[data-kinds~="SLIDE"][data-studio-menu-cmd="doc-options"]'));
+  await flushAsyncTurns(2);
+  byId(d2, "slide-opt-max-undo").value = "150";
+  h2.userClick(byId(d2, "btn-slide-opt-ok"));
+  await flushAsyncTurns(4);
+  h2.host.__EASYOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 30, y: 30, w: 150, h: 50, text: "긴 이력" });
+  for (let i = 0; i < 119; i += 1) h2.userClick(byId(d2, "btn-slide-style-bold"));
+  await flushAsyncTurns(4);
+  assert.equal(sizes2().undo, 120);
+
+  switchModule(d2, "DOC");
+  await flushAsyncTurns(4);
+  assert.equal(sizes2().undo, 120, "DOC tab switch must not trim SLIDE 120 steps down to 100");
+  switchModule(d2, "SLIDE");
+  await flushAsyncTurns(4);
+  for (let i = 0; i < 120; i += 1) {
+    assert.equal(h2.host.__EASYOFFICE_NATIVE_MENU__("edit:undo"), true, `SLIDE undo #${i + 1}`);
+    await flushAsyncTurns(4);
+  }
+  assert.equal(sizes2().undo, 0, "all 120 SLIDE undo steps restored after DOC round-trip");
+});
+
+test("PD-493-rev-5 & 9: context menu protects TOC/non-editable/HWP preview, gates Pages link copy on safeUrl, and closes submenu on Tab", async () => {
+  const copied = [];
+  const selection = createSelection();
+  const h = await createRunHarness([p("본문")]);
+  h.host.navigator = { clipboard: { writeText: (t) => { copied.push(t); return Promise.resolve(); } } };
+  const doc = h.document;
+  const editor = h.editor;
+  const menu = byId(doc, "doc-context-menu");
+
+  // 5a. Auto TOC <nav class="eo-doc-toc" contenteditable="false"><a href="#eo-h-0">제목</a></nav>
+  const toc = doc.createElement("nav");
+  toc.className = "eo-doc-toc";
+  toc.setAttribute("contenteditable", "false");
+  const tocLink = doc.createElement("a");
+  tocLink.setAttribute("href", "#eo-h-0");
+  tocLink.textContent = "제목";
+  toc.appendChild(tocLink);
+  editor.appendChild(toc);
+
+  assert.equal(dispatchContextMenu(tocLink), true);
+  const tocItems = menuLabels(menu);
+  assert.equal(tocItems.some((x) => x.label.includes("하이퍼링크 제거")), false, "TOC internal anchor must not trigger link-remove menu");
+  assert.ok(tocItems.some((x) => x.label === "복사" && !x.disabled));
+  for (const item of tocItems) {
+    if (item.label !== "복사") assert.equal(item.disabled, true, `TOC read-only disables ${item.label}`);
+  }
+  assert.ok(toc.querySelector("a[href='#eo-h-0']"), "TOC link preserved");
+  menu.hidden = true;
+
+  // 5b. #hwp-manuscript-preview inside editor and locked editor[contenteditable=false] disable edits.
+  const hwpBox = doc.createElement("div");
+  hwpBox.id = "hwp-manuscript-preview";
+  hwpBox.textContent = "원고지";
+  editor.appendChild(hwpBox);
+  assert.equal(dispatchContextMenu(hwpBox), true);
+  assert.equal(menuLabels(menu).find((x) => x.label === "글꼴…")?.disabled, true, "#hwp-manuscript-preview disables edits");
+  menu.hidden = true;
+
+  editor.setAttribute("contenteditable", "false");
+  assert.equal(dispatchContextMenu(editor.firstChild), true);
+  assert.equal(menuLabels(menu).find((x) => x.label === "잘라내기")?.disabled, true, "locked editor disables edits");
+  editor.setAttribute("contenteditable", "true");
+  menu.hidden = true;
+
+  // 9a. Pages link labels + safeUrl clipboard gating.
+  editor.dataset.eoDocFlavor = "pages";
+  doc.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+  await flushAsyncTurns(4);
+  const pagesLink = doc.createElement("a");
+  pagesLink.dataset.eoLink = "1";
+  pagesLink.setAttribute("href", "https://example.com/guide");
+  pagesLink.textContent = "안내";
+  editor.querySelector("p").replaceChildren(pagesLink);
+
+  assert.equal(dispatchContextMenu(pagesLink), true);
+  const pLinkItems = menuLabels(menu);
+  assert.ok(pLinkItems.some((x) => x.label === "링크 편집…" && !x.disabled));
+  assert.ok(pLinkItems.some((x) => x.label === "링크 제거" && !x.disabled));
+  assert.ok(pLinkItems.some((x) => x.label === "링크 주소 복사" && !x.disabled));
+  clickMenuItemByLabel(h, menu, "링크 주소 복사");
+  await flushAsyncTurns(4);
+  assert.deepEqual(copied, ["https://example.com/guide"]);
+
+  pagesLink.setAttribute("href", "javascript:alert(1)");
+  assert.equal(dispatchContextMenu(pagesLink), true);
+  assert.equal(menuLabels(menu).find((x) => x.label === "링크 주소 복사")?.disabled, true, "unsafe javascript: link disables copy");
+  assert.equal(menuLabels(menu).find((x) => x.label === "링크 열기")?.disabled, true, "unsafe javascript: link disables open");
+  clickMenuItemByLabel(h, menu, "링크 주소 복사");
+  assert.deepEqual(copied, ["https://example.com/guide"], "unsafe URL is never written to clipboard");
+  delete editor.dataset.eoDocFlavor;
+  doc.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+  menu.hidden = true;
+
+  // 9b. Submenu Tab closes menu cleanly.
+  await h.host.__EASYOFFICE_DOC_IMAGE_API__.insertImageBytes(VALID_PNG_1X1, "tab-sub.png");
+  const img = editor.querySelector("img.doc-inline-image");
+  assert.ok(img);
+  assert.equal(dispatchContextMenu(img), true);
+  const wrapSub = menu.querySelector(".md-sub");
+  assert.ok(wrapSub);
+  const subBtn = wrapSub.querySelector(".md-submenu .md-item");
+  assert.ok(subBtn);
+  subBtn.focus();
+  menu.dispatchEvent({ type: "keydown", key: "Tab", target: subBtn, preventDefault() {}, stopPropagation() {} });
+  assert.equal(menu.hidden, true, "Tab inside open context submenu closes #doc-context-menu");
+});
+
+test("PD-493-rev-6: office-options inRangeInt rejects booleans fail-closed", async () => {
+  const selection = createSelection();
+  const localStorage = createMemoryStorage();
+  localStorage.setItem("easyoffice.sheet-options", JSON.stringify({ defaultFontSizePt: true, newSheetCount: false, autoRecoverMinutes: "" }));
+  localStorage.setItem("easyoffice.slide-options", JSON.stringify({ autoRecoverMinutes: true, maxUndoSteps: false }));
+  const h = await createWorkspaceHarness({
+    selection,
+    localStorage,
+    search: "?module=SHEET&win=w-pd493-bool",
+  });
+  h.selection = selection;
+  h.localStorage = localStorage;
+  await flushAsyncTurns(8);
+  const opts = h.host.__EASYOFFICE_OFFICE_OPTIONS__;
+  assert.equal(opts.getSheetOptions().defaultFontSizePt, 11);
+  assert.equal(opts.getSheetOptions().newSheetCount, 1);
+  assert.equal(opts.getSheetOptions().autoRecoverMinutes, 10);
+  assert.equal(opts.getSlideOptions().autoRecoverMinutes, 10);
+  assert.equal(opts.getSlideOptions().maxUndoSteps, 100);
+});
+
+test("PD-493-rev-7: docked SHEET panel (#sheet-watch-dialog) does not block Shift+F2, Insert, Alt+F10, Alt+F5, or object-select Escape", async () => {
+  const h = await openMod("SHEET");
+  const d = h.document;
+
+  const setCell = async (ref, text) => {
+    const td = d.querySelector(`#pane-sheet td[data-cell="${ref}"]`);
+    td.textContent = text;
+    td.dispatchEvent({ type: "input", target: td });
+    td.dispatchEvent({ type: "keydown", key: "Enter", target: td });
+    await flushAsyncTurns(4);
+  };
+  await setCell("A1", "부서");
+  await setCell("B1", "매출");
+  await setCell("A2", "영업");
+  await setCell("B2", "100");
+  d.querySelector('#pane-sheet td[data-cell="A1"]')?.click?.();
+  h.userClick(studioItem(d, "sheet-mod-pivot"));
+  await flushAsyncTurns(4);
+  byId(d, "sheet-pivot-row-select").value = "0";
+  byId(d, "sheet-pivot-value-select").value = "1";
+  h.userClick(byId(d, "btn-sheet-pivot-apply"));
+  await flushAsyncTurns(10);
+
+  // Open non-modal docked #sheet-watch-dialog.
+  h.userClick(d.querySelector('[data-sheet-act="watch-window"]'));
+  await flushAsyncTurns(4);
+  assert.equal(byId(d, "sheet-watch-dialog").open, true);
+
+  // Shift+F2 opens note dialog cleanly.
+  h.sandbox.dispatchWindowKeydown({ key: "F2", shiftKey: true });
+  await flushAsyncTurns(4);
+  assert.equal(byId(d, "sheet-note-dialog").open, true, "Shift+F2 works while #sheet-watch-dialog is docked open");
+  byId(d, "sheet-note-dialog").close();
+
+  // Insert toggles overwrite/insert indicator cleanly.
+  const insBtn = byId(d, "status-insert-mode");
+  const beforeIns = insBtn.textContent;
+  h.sandbox.dispatchWindowKeydown({ key: "Insert" });
+  assert.notEqual(insBtn.textContent, beforeIns, "Insert key toggles mode while #sheet-watch-dialog is docked open");
+
+  // Alt+F5 refreshes active pivot while #sheet-watch-dialog is docked open.
+  assert.equal(d.querySelector("#sheet-tab-bar .sheet-tab-btn.active")?.dataset.sheetTab, "피벗1");
+  const pivotCell = d.querySelector('#pane-sheet td[data-cell="A2"]');
+  assert.ok(pivotCell);
+  pivotCell.focus();
+  await flushAsyncTurns(2);
+  const altF5 = h.sandbox.dispatchWindowKeydown({ key: "F5", altKey: true });
+  await flushAsyncTurns(6);
+  assert.equal(altF5.defaultPrevented, true, "Alt+F5 refreshes pivot while #sheet-watch-dialog is docked open");
+
+  // Object select mode + Escape cleanly exits select-objects mode even while #sheet-watch-dialog is docked open.
+  const selObjBtn = d.querySelector('[data-sheet-act="select-objects"]');
+  h.userClick(selObjBtn);
+  assert.equal(selObjBtn.getAttribute("aria-checked"), "true");
+  d.dispatchEvent({ type: "keydown", key: "Escape", preventDefault() {}, stopPropagation() {} });
+  assert.equal(selObjBtn.getAttribute("aria-checked"), "false", "object-select Escape works while docked panel open");
+
+  // Alt+F10 opens docked #sheet-select-dialog cleanly while #sheet-watch-dialog is open.
+  if (!byId(d, "sheet-watch-dialog").open) h.userClick(d.querySelector('[data-sheet-act="watch-window"]'));
+  d.dispatchEvent({ type: "keydown", key: "F10", altKey: true, preventDefault() {}, stopPropagation() {} });
+  await flushAsyncTurns(4);
+  assert.equal(byId(d, "sheet-select-dialog").open, true, "Alt+F10 opens #sheet-select-dialog while #sheet-watch-dialog is docked open");
+});
+
+test("PD-493-rev-8: Escape closes docked #outline-dialog from #doc-nav-search-input while preserving inline .slide-select-edit rename Escape", async () => {
+  const h = await openMod("DOC");
+  const d = h.document;
+
+  h.userClick(studioItem(d, "view-outline"));
+  await flushAsyncTurns(4);
+  assert.equal(byId(d, "outline-dialog").open, true);
+
+  h.userClick(byId(d, "doc-nav-tab-results"));
+  const searchInp = byId(d, "doc-nav-search-input");
+  searchInp.focus();
+  d.dispatchEvent({ type: "keydown", key: "Escape", target: searchInp, preventDefault() {}, stopPropagation() {} });
+  assert.equal(byId(d, "outline-dialog").open, false, "Escape closes docked #outline-dialog when focused in #doc-nav-search-input");
+
+  // Contrast: inline .slide-select-edit in #slide-select-dialog cancels rename without closing the docked pane.
+  switchModule(d, "SLIDE");
+  await flushAsyncTurns(6);
+  h.host.__EASYOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 40, y: 40, w: 140, h: 50, text: "개체" });
+  h.host.__EASYOFFICE_SLIDE_RUN_ACT__("select-pane");
+  await flushAsyncTurns(4);
+  h.userClick(byId(d, "btn-slide-select-rename"));
+  await flushAsyncTurns(2);
+  const renameInp = byId(d, "slide-select-dialog").querySelector(".slide-select-edit");
+  assert.ok(renameInp, "inline rename input rendered");
+  renameInp.focus();
+  d.dispatchEvent({ type: "keydown", key: "Escape", target: renameInp, preventDefault() {}, stopPropagation() {} });
+  assert.equal(byId(d, "slide-select-dialog").open, true, "dialog-kit ignores Escape while .slide-select-edit is focused");
+  renameInp.dispatchEvent({ type: "keydown", key: "Escape", target: renameInp, preventDefault() {}, stopPropagation() {} });
+  assert.equal(byId(d, "slide-select-dialog").open, true, "inline rename Escape keeps #slide-select-dialog open");
 });

@@ -11142,7 +11142,7 @@ Source: ECMA-376, 5th edition (December 2016), Part 1, `OfficeOpenXML-DrawingMLG
 
 `crates/easyoffice-formats/src/pptx_rich_read/math.rs` and `pptx_ext_write/text_fx.rs` read and write the `mc:AlternateContent` whose `mc:Choice Requires="a14"` holds a `p:sp` with `a14:m` (Open Specifications MS-ODRAWXML 2.3) and whose `mc:Fallback` holds the picture a reader without equations shows. The OMML itself passes the word processor's reader (`checked_omml`, PD-401, PD-405), and the equation field is the MathLive library of PD-405 above. Nothing is copied.
 
-## vercel/streamdown (`packages/remend`, Apache-2.0, PD-490)
+## vercel/streamdown (`packages/remend`, Apache-2.0, PD-491)
 
 Source: https://github.com/vercel/streamdown (commit `6058d2a20d5d2297a388a01a176c07e7f5bc43e2`, `packages/remend/src/{index,inline-code-handler,emphasis-handlers,link-image-handler}.ts`, version `1.5.2`).
 The streaming incomplete-Markdown termination algorithm (`remendMarkdown`) in `crates/easyoffice-app/ui/copilot-markdown.js` is adapted from `remend` into vanilla JavaScript with explicit Fail-Closed input (`MAX_MD_CHARS`), link destination scan (`MAX_LINK_DEST_SCAN`), and pass (`MAX_HEAL_PASSES`) bounds.

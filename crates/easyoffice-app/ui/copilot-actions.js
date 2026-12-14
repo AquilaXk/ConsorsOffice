@@ -642,10 +642,12 @@
 
     function executeSlideOperation(kind, op, locations) {
       const codec = host.__EASYOFFICE_SLIDE_CANVAS_CODEC__;
+      const slideHelper = host.__EASYOFFICE_COPILOT_SLIDE_READ__;
       const aspect = String(slideDeckState[0]?.aspect || "16:9");
-      const normEls = (list) =>
+      const placeChart = (el, hasBody) => (slideHelper?.placeSlideChartBesideBody ? slideHelper.placeSlideChartBesideBody(el, aspect, hasBody, codec?.stageSizeOf) : el);
+      const normEls = (list, hasBody) =>
         Array.isArray(list) && codec
-          ? list.slice(0, 64).map((e, i) => codec.normalizeSlideElement(e, aspect, "el-" + (i + 1))).filter(Boolean)
+          ? list.slice(0, 64).map((e, i) => codec.normalizeSlideElement(placeChart(e, hasBody), aspect, "el-" + (i + 1))).filter(Boolean)
           : undefined;
       const bulletBody = Array.isArray(op.bullets) ? op.bullets.map((b) => String(b ?? "")).join("\n") : undefined;
       if (kind === "slide.add") {
@@ -657,15 +659,16 @@
         const nextLayout = op.layout
           ? (codec ? codec.normalizeLayout(op.layout) : String(op.layout))
           : (base?.layout && base.layout !== "titleSlide" ? base.layout : "titleAndContent");
+        const lower = bulletBody !== undefined ? bulletBody : String(op.body ?? op.lower ?? "");
         slideDeckState.push({
           title: String(op.title || "새 슬라이드"),
-          lower: bulletBody !== undefined ? bulletBody : String(op.body ?? op.lower ?? ""),
+          lower,
           notes: String(op.notes || ""),
           transition: op.transition ? (codec ? codec.normalizeTransition(op.transition) : String(op.transition)) : "none",
           ...empty,
           aspect,
           layout: nextLayout,
-          elements: normEls(op.elements) || [],
+          elements: normEls(op.elements, lower.trim() !== "") || [],
         });
         const idx = slideDeckState.length - 1;
         locations.push({ module: "SLIDE", label: "슬라이드 " + (idx + 1), slideIndex: idx });
@@ -683,7 +686,7 @@
       if (!Array.isArray(target.elements)) target.elements = [];
       if (kind === "slide.add_element") {
         const elSpec = op.element && typeof op.element === "object" ? op.element : op;
-        const created = codec?.normalizeSlideElement?.(elSpec, aspect, "el-" + (target.elements.length + 1));
+        const created = codec?.normalizeSlideElement?.(placeChart(elSpec, String(target.lower || "").trim() !== ""), aspect, "el-" + (target.elements.length + 1));
         if (!created) throw new Error("유효하지 않은 슬라이드 개체 항목입니다.");
         if (target.elements.length >= 256) throw new Error("슬라이드당 개체 수 한도를 초과했습니다.");
         target.elements.push(created);
@@ -696,7 +699,7 @@
       if (op.notes !== undefined) target.notes = String(op.notes);
       if (op.layout !== undefined && codec) target.layout = codec.normalizeLayout(op.layout);
       if (op.transition !== undefined && codec) target.transition = codec.normalizeTransition(op.transition);
-      const replacedEls = normEls(op.elements);
+      const replacedEls = normEls(op.elements, String(target.lower || "").trim() !== "");
       if (replacedEls !== undefined) target.elements = replacedEls;
       locations.push({ module: "SLIDE", label: "슬라이드 " + (rawIdx + 1), slideIndex: rawIdx });
       return rawIdx;
@@ -718,12 +721,11 @@
         });
       }
       if (mod !== "SLIDE") return operations;
-      const active = getActiveSlideIndex();
-      return operations.map((op) => {
-        const kind = String(op?.op || op?.type || op?.kind || "").trim();
-        const named = Number.isInteger(op?.index) || Number.isInteger(op?.slideIndex);
-        return op && typeof op === "object" && !named && (kind === "slide.update" || kind === "slide.add_element") ? { ...op, index: active } : op;
-      });
+      const slideHelper = host.__EASYOFFICE_COPILOT_SLIDE_READ__?.normalizeSlideOperations;
+      if (typeof slideHelper === "function") {
+        return slideHelper(operations, slideDeckState, getActiveSlideIndex(), host.__EASYOFFICE_SLIDE_CANVAS_CODEC__?.stageSizeOf);
+      }
+      return operations;
     }
 
     const canApply = (mod, mode, operations) =>

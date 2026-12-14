@@ -13,7 +13,7 @@ const SAMPLES = path.join(REPO, "docs/media-src");
 export const COPILOT_PROMPT = "F열에 제품별 연간 합계(=SUM) 수식을 넣고, 6행에 분기별 합계(=SUM), 7행에 분기별 평균(=AVERAGE) 행을 추가해 줘. 1행 머리글과 6행 합계에 굵게·배경색 서식을 지정하고 A1:E5 범위로 분기별 매출 비교 세로 막대 차트도 만들어 줘";
 export const COPILOT_DOC_PROMPT = "임원 보고용으로 다듬어 줘: 2번 문단의 8%를 14.5%로 수정하고, 3번 문단의 채널별 성과를 구체화하며, 4번 문단 재고 리스크 대응안을 보강한 뒤 마지막에 3분기 핵심 과제 3가지를 글머리 목록과 요약 표로 추가해 줘";
 export const COPILOT_HWP_PROMPT = "표지의 날짜 '20XX. 1.'을 '2026. 12.'로 수정하고, 문서 끝에 '1. 2027년 핵심 목표: 매출 25% 성장 및 핵심 제품군 공급 확대'와 '2. 분기별 실행 일정: 1분기 설계, 2분기 시범 도입, 3분기 전사 확산' 두 문단을 추가해 줘";
-export const COPILOT_SLIDE_PROMPT = "현재 1번 슬라이드의 제목을 '2026년 2분기 실적 및 핵심 성과'로 고치고 본문 항목을 성장 지표 중심으로 보강한 뒤, 제목이 '3분기 성장 전략'이고 짧은 핵심 과제 4개와 우측(x: 500, y: 180, w: 410, h: 270)에 분기별 목표 매출 비교 막대 차트 개체가 포함된 새 슬라이드를 추가해 줘";
+export const COPILOT_SLIDE_PROMPT = "제목이 '3분기 성장 전략'이고 짧은 핵심 과제 4개와 우측에 분기별 목표 매출 비교 막대 차트 개체가 포함된 새 슬라이드를 추가해 줘";
 export const COPILOT_BASE_PROMPT = "우선순위(긴급, 높음, 보통, 낮음) 선택 필드를 추가하고, 3분기 신규 과제 2건(제목: '모바일 앱 성능 최적화'·상태: '진행 중'·금액: 4200000, 제목: '보안 감사 자동화'·상태: '대기'·금액: 3100000)을 레코드로 추가한 뒤 보드로 바꾸지 말고 데이터시트에서 상태별 그룹화와 금액 내림차순 정렬을 적용해 줘";
 export const COPILOT_BOARD_PROMPT = "요구사항 분석 -> UI 설계 -> 백엔드 API -> QA 자동 검증(다이아몬드)에서 '통과'는 단계적 배포 -> 운영 모니터링으로, '보완'은 핫픽스 검증으로 분기되는 7개 노드 출시 파이프라인 흐름도를 가로 방향(LR)으로 연결선 라벨과 함께 만들어 줘";
 export const COPILOT_PDF_PROMPT = "문서 전체를 분석해 2분기 핵심 성과, 제품별 변동 요인, 리스크 및 3분기 권고안을 마크다운 표와 항목 목록으로 정리하고 모든 근거에 [1쪽] 형식으로 쪽 번호를 인용해 줘";
@@ -125,15 +125,17 @@ export async function connectCopilotPanel(page, { copilot } = {}) {
     { timeout: 10_000 },
   );
 
-  // Track whether the real copilot overlay cursor appeared and whether any dropped-operation warning surfaced in the status bar.
+  // Track whether the real copilot overlay cursor appeared and whether any dropped-operation or interrupt warning surfaced in the status bar.
   await page.evaluate(() => {
     window.__eoCopilotCursorSeen = false;
     window.__eoCopilotDroppedWarning = "";
+    window.__eoCopilotInterruptedWarning = "";
     const check = () => {
       const layer = document.getElementById("eo-copilot-cursor-layer");
       if (layer && !layer.hidden) window.__eoCopilotCursorSeen = true;
       const fbText = document.getElementById("status-command-feedback")?.textContent?.trim() || "";
       if (fbText.includes("형식이 맞지 않는 작업")) window.__eoCopilotDroppedWarning = fbText;
+      if (fbText.includes("코파일럿 편집을 중지했습니다")) window.__eoCopilotInterruptedWarning = fbText;
     };
     const obs = new MutationObserver(check);
     obs.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["hidden"] });
@@ -153,6 +155,7 @@ async function runCopilotTurn(
     responseTimeoutMs = 75_000,
     performTimeoutMs = 45_000,
     expectCursor = true,
+    expectKeep = false,
     expectEditDone = true,
     acceptFirstItemInline = false,
     holdPreviewMs = 1100,
@@ -163,6 +166,7 @@ async function runCopilotTurn(
   await typeKeys(page, prompt, pace);
   await sleep(300);
   await press(page, "#btn-copilot-send");
+  if (expectCursor) await hidePointer(page);
 
   await page.waitForFunction(
     ({ acceptSel, keepSel, cursorSel, errorSel }) => {
@@ -230,10 +234,17 @@ async function runCopilotTurn(
     throw new Error(`Copilot edit failed after response: ${postError}`);
   }
 
+  let keptDraft = false;
   if (await page.locator(KEEP_BTN).isVisible()) {
-    await sleep(500);
+    await sleep(600);
     await press(page, KEEP_BTN);
     await hidePointer(page);
+    await page.waitForFunction(
+      (sel) => !document.querySelector(sel),
+      KEEP_BTN,
+      { timeout: 10_000 },
+    );
+    keptDraft = true;
   }
 
   const telemetry = await page.evaluate(() => {
@@ -244,6 +255,7 @@ async function runCopilotTurn(
     return {
       cursorSeen: Boolean(window.__eoCopilotCursorSeen),
       droppedWarning: window.__eoCopilotDroppedWarning || (fbNow.includes("형식이 맞지 않는 작업") ? fbNow : ""),
+      interruptedWarning: window.__eoCopilotInterruptedWarning || (fbNow.includes("코파일럿 편집을 중지했습니다") ? fbNow : ""),
       realLast: window.__EASYOFFICE_COPILOT_REAL_LAST__ || null,
       statusLabel,
       replyText,
@@ -251,6 +263,12 @@ async function runCopilotTurn(
   });
   if (expectCursor && !telemetry.cursorSeen) {
     throw new Error("Copilot completed without displaying the real copilot cursor (#eo-copilot-cursor-layer)");
+  }
+  if (expectKeep && !keptDraft) {
+    throw new Error("Copilot DRAFT turn did not expose and complete the '유지' action button");
+  }
+  if (telemetry.interruptedWarning) {
+    throw new Error(`Copilot live cursor actuation was unexpectedly interrupted: ${telemetry.interruptedWarning}`);
   }
   if (telemetry.realLast?.aborted) {
     throw new Error(`Copilot real cursor actuation was unexpectedly aborted: ${telemetry.realLast.aborted}`);
@@ -416,18 +434,37 @@ export async function setupCopilotSlide(page, context = {}) {
 }
 
 export async function interactCopilotSlide(page, opts = {}) {
-  await runCopilotTurn(page, { prompt: COPILOT_SLIDE_PROMPT, expectCursor: false, ...opts });
-  const outcome = await page.evaluate(() => ({
-    thumbCount: document.querySelectorAll("#slide-thumb-list .slide-thumb").length,
-    title: document.getElementById("slide-title-zone")?.textContent?.trim() || "",
-    lower: document.getElementById("slide-lower-zone")?.textContent?.trim() || "",
-    elements: document.querySelectorAll("#slide-canvas .slide-el, #slide-stage-box .slide-el").length,
-  }));
+  await runCopilotTurn(page, { prompt: COPILOT_SLIDE_PROMPT, expectCursor: true, expectKeep: true, ...opts });
+  const outcome = await page.evaluate(() => {
+    const stage = document.getElementById("slide-stage-box")?.getBoundingClientRect();
+    const chartEl = document.querySelector("#slide-canvas-layer .slide-el--chart, #slide-stage-box .slide-el--chart");
+    const chartRect = chartEl?.getBoundingClientRect?.() || null;
+    return {
+      thumbCount: document.querySelectorAll("#slide-thumb-list .slide-thumb").length,
+      title: document.getElementById("slide-title-zone")?.textContent?.trim() || "",
+      lower: document.getElementById("slide-lower-zone")?.textContent?.trim() || "",
+      chartCount: document.querySelectorAll("#slide-canvas-layer .slide-el--chart, #slide-stage-box .slide-el--chart").length,
+      chartLeftRatio: stage && chartRect && stage.width > 0 ? (chartRect.left - stage.left) / stage.width : null,
+      chartRightOverflow: stage && chartRect ? chartRect.right - stage.right : null,
+    };
+  });
   if (outcome.thumbCount < 2) {
     throw new Error(`Copilot SLIDE edit did not add a slide (thumbCount=${outcome.thumbCount})`);
   }
-  if (!outcome.title.includes("3분기") && !outcome.title.includes("2분기")) {
+  if (!outcome.title.includes("3분기")) {
     throw new Error(`Copilot SLIDE edit did not write requested slide title (title=${JSON.stringify(outcome.title)})`);
+  }
+  if (!outcome.lower) {
+    throw new Error("Copilot SLIDE edit did not write requested slide body items");
+  }
+  if (outcome.chartCount < 1) {
+    throw new Error(`Copilot SLIDE edit did not insert a chart element (outcome=${JSON.stringify(outcome)})`);
+  }
+  if (outcome.chartLeftRatio !== null && outcome.chartLeftRatio < 0.45) {
+    throw new Error(`Copilot SLIDE chart overlapped left body zone (chartLeftRatio=${outcome.chartLeftRatio.toFixed(2)})`);
+  }
+  if (outcome.chartRightOverflow !== null && outcome.chartRightOverflow > 4) {
+    throw new Error(`Copilot SLIDE chart overflowed right edge of stage (overflow=${outcome.chartRightOverflow.toFixed(1)}px)`);
   }
 }
 

@@ -69,8 +69,8 @@
 <table>
   <tr>
     <td width="33%"><a href="https://aquilaxk.github.io/ConsorsOffice/features/copilot/"><img src="docs-site/public/media/clips/copilot-doc.gif" alt="문서 창에서 코파일럿이 5개 문단 보고서를 수정하고 인라인 diff 개별 수락과 불릿·요약 표를 반영하는 화면 녹화" /></a><br /><sub><b>코파일럿 · 문서</b> · 인라인 개별 수락과 불릿·표 편집</sub></td>
-    <td width="33%"><a href="https://aquilaxk.github.io/ConsorsOffice/features/copilot/"><img src="docs-site/public/media/clips/copilot-hwp.gif" alt="한글 창에서 코파일럿이 HWP 표지를 수정하고 2027년 계획 다중 문단을 점진 타이핑하는 화면 녹화" /></a><br /><sub><b>코파일럿 · 한글</b> · HWP 표지 수정과 다중 문단 타이핑</sub></td>
-    <td width="33%"><a href="https://aquilaxk.github.io/ConsorsOffice/features/copilot/"><img src="docs-site/public/media/clips/copilot-slide.gif" alt="슬라이드 창에서 코파일럿이 1번 슬라이드를 갱신하고 새 전략 슬라이드와 막대 차트를 추가하는 화면 녹화" /></a><br /><sub><b>코파일럿 · 슬라이드</b> · 슬라이드 갱신·추가와 차트 삽입</sub></td>
+    <td width="33%"><a href="https://aquilaxk.github.io/ConsorsOffice/features/copilot/"><img src="docs-site/public/media/clips/copilot-hwp.gif" alt="한글 창에서 코파일럿이 HWP 표지 날짜 수정과 2027년 계획 문단 추가 변경안을 오버레이로 검토하고 모두 수락으로 반영하는 화면 녹화" /></a><br /><sub><b>코파일럿 · 한글</b> · HWP 인라인 검토·모두 수락</sub></td>
+    <td width="33%"><a href="https://aquilaxk.github.io/ConsorsOffice/features/copilot/"><img src="docs-site/public/media/clips/copilot-slide.gif" alt="슬라이드 창에서 코파일럿 커서가 새 전략 슬라이드를 만들고 제목·핵심 과제와 우측 막대 차트를 실시간으로 작성한 뒤 유지하는 화면 녹화" /></a><br /><sub><b>코파일럿 · 슬라이드</b> · 라이브 커서 작성과 차트 삽입</sub></td>
   </tr>
 </table>
 

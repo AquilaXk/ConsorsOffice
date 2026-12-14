@@ -648,3 +648,18 @@ test("startGeminiLoopbackBridge streams SSE incrementally when Accept: text/even
     await bridge.stop();
   }
 });
+
+test("SLIDE copilot scene uses pure additive DRAFT prompt without raw coordinates and requires live cursor + keep completion", () => {
+  const src = fs.readFileSync(path.join(ROOT, "scripts/site-media/copilot-scene.mjs"), "utf8");
+  const promptMatch = src.match(/export const COPILOT_SLIDE_PROMPT = "([^"]+)";/);
+  assert.ok(promptMatch, "COPILOT_SLIDE_PROMPT is defined");
+  const prompt = promptMatch[1];
+  assert.doesNotMatch(prompt, /\bx:\s*\d+|\by:\s*\d+|\bw:\s*\d+|\bh:\s*\d+/i, "prompt must not hardcode raw pixel coordinates");
+  assert.doesNotMatch(prompt, /1번 슬라이드/, "prompt must stay pure additive DRAFT without modifying slide 1");
+  const start = src.indexOf("export async function interactCopilotSlide");
+  const end = src.indexOf("// ---- BASE", start);
+  const block = src.slice(start, end);
+  assert.match(block, /expectCursor:\s*true/, "SLIDE scene must verify live copilot cursor (#eo-copilot-cursor-layer)");
+  assert.match(block, /expectKeep:\s*true/, "SLIDE scene must verify DRAFT 유지 completion");
+  assert.match(block, /slide-el--chart/, "SLIDE scene must verify chart element creation");
+});

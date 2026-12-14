@@ -6,8 +6,9 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 import { open, answer } from "./test-support/copilot-open.mjs";
 import { reviewButton } from "./test-support/copilot-accept.mjs";
 
-// PD-490: streaming Markdown auto-termination (remend), standard AI diff review wording (수락/모두 수락/거절/모두 거절/유지/되돌리기),
-// per-item accept/reject across modules, non-DOC workspace diff overlays, and HWP multi-paragraph progressive typing.
+// PD-491: streaming Markdown auto-termination (remend), standard AI diff review wording (수락/모두 수락/거절/모두 거절/유지/되돌리기),
+// per-item accept/reject across modules, non-DOC workspace diff overlays, HWP multi-paragraph progressive typing,
+// and SLIDE right-side default chart placement alongside body bullets.
 
 const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
 const mdEnv = {};
@@ -297,4 +298,82 @@ test("HWP multi-paragraph planner builds typingQueue for multi-paragraph replace
   assert.equal(appendPlan.steps[0].typingQueue.length, 1, "doc.append queues progressive typing at end paragraph");
   assert.equal(appendPlan.steps[0].typingQueue[0].deleteCount, 0);
   assert.match(appendPlan.steps[0].typingQueue[0].text, /추가 문단 1.*추가 문단 2/);
+});
+
+test("SLIDE chart placement puts unpositioned or body-overlapping charts on the right beside bullets while keeping explicit right and blank-slide placements", async () => {
+  const slideReadEnv = { __EASYOFFICE_COPILOT_TEXT__: { clipCodePoints: (s) => String(s ?? "") } };
+  loadUiModule(UI("copilot-slide-read.js"), slideReadEnv);
+  const { placeSlideChartBesideBody, normalizeSlideOperations } = slideReadEnv.__EASYOFFICE_COPILOT_SLIDE_READ__;
+  assert.equal(typeof placeSlideChartBesideBody, "function", "placeSlideChartBesideBody exported");
+  assert.equal(typeof normalizeSlideOperations, "function", "normalizeSlideOperations exported");
+
+  const stageSizeOf = (aspect) => (aspect === "4:3" ? { w: 720, h: 540 } : { w: 960, h: 540 });
+
+  // 1. Missing coordinates on a slide with body -> right side (500, 180, 410, 270) on 16:9
+  const placedDefault = placeSlideChartBesideBody({ kind: "chart", chartType: "column", title: "분기 매출" }, "16:9", true, stageSizeOf);
+  assert.deepEqual(
+    { x: placedDefault.x, y: placedDefault.y, w: placedDefault.w, h: placedDefault.h },
+    { x: 500, y: 180, w: 410, h: 270 },
+  );
+
+  // 2. Centered/left coordinates overlapping left body -> shifted to right side inside stage
+  const placedOverlap = placeSlideChartBesideBody({ kind: "chart", x: 290, y: 170, w: 380, h: 200 }, "16:9", true, stageSizeOf);
+  assert.ok(placedOverlap.x >= 500, `overlapping chart shifted right, got x=${placedOverlap.x}`);
+  assert.ok(placedOverlap.x + placedOverlap.w <= 960, "chart stays within 16:9 width");
+  assert.ok(placedOverlap.y + placedOverlap.h <= 540, "chart stays within 16:9 height");
+
+  // 3. Explicit non-overlapping right-side coordinates are preserved
+  const keptRight = placeSlideChartBesideBody({ kind: "chart", x: 520, y: 190, w: 380, h: 250 }, "16:9", true, stageSizeOf);
+  assert.deepEqual({ x: keptRight.x, y: keptRight.y, w: keptRight.w, h: keptRight.h }, { x: 520, y: 190, w: 380, h: 250 });
+
+  // 4. Slide without body leaves chart untouched (centered default applies later)
+  const noBody = placeSlideChartBesideBody({ kind: "chart", chartType: "column" }, "16:9", false, stageSizeOf);
+  assert.equal(noBody.x, undefined);
+
+  // 5. 4:3 stage scales proportionally within 720x540 bounds
+  const placed43 = placeSlideChartBesideBody({ kind: "chart", chartType: "column" }, "4:3", true, stageSizeOf);
+  assert.ok(placed43.x >= 360, `4:3 right placement x>=360, got ${placed43.x}`);
+  assert.ok(placed43.x + placed43.w <= 720, `4:3 chart fits width: ${placed43.x + placed43.w}`);
+  assert.ok(placed43.y + placed43.h <= 540, `4:3 chart fits height: ${placed43.y + placed43.h}`);
+
+  // 6. normalizeSlideOperations targets newly added slide for unnamed slide.add_element and places its chart right
+  const deck = [{ aspect: "16:9", title: "1번", lower: "기존 본문", elements: [] }];
+  const norm = normalizeSlideOperations(
+    [
+      { kind: "slide.add", title: "3분기 성장 전략", bullets: ["과제 1", "과제 2", "과제 3", "과제 4"] },
+      { kind: "slide.add_element", element: { kind: "chart", chartType: "column", title: "분기 목표 매출" } },
+    ],
+    deck,
+    0,
+    stageSizeOf,
+  );
+  assert.equal(norm[1].index, 1, "unnamed slide.add_element after slide.add targets the new slide (index 1)");
+  assert.equal(norm[1].element.x, 500);
+  assert.equal(norm[1].element.w, 410);
+
+  // 7. End-to-end DRAFT flow in WebUI harness: slide.add + slide.add_element without coords puts chart on right of slide 2
+  const sl = await open({
+    module: "SLIDE",
+    run: () => answer([
+      { kind: "slide.add", title: "3분기 성장 전략", bullets: ["신규 고객 확보", "전환율 개선", "리텐션 강화", "파트너십 확대"] },
+      {
+        kind: "slide.add_element",
+        element: {
+          kind: "chart",
+          chartType: "column",
+          title: "분기별 목표 매출",
+          categories: ["1분기", "2분기", "3분기"],
+          series: [{ name: "목표", values: [120, 165, 220] }],
+        },
+      },
+    ]),
+  });
+  await sl.send("새 전략 슬라이드와 차트를 추가해 줘");
+  assert.ok(reviewButton(sl.document, "keep"), "pure additive slide turn enters DRAFT mode with 유지 button");
+  const thumbs = sl.document.querySelectorAll("#slide-thumb-list .slide-thumb");
+  assert.equal(thumbs.length, 2, "new slide 2 added");
+  const chartCard = sl.document.querySelector("#slide-canvas-layer .slide-el--chart");
+  assert.ok(chartCard, "chart element rendered on slide 2");
+  const leftPct = Number.parseFloat(chartCard.style.left);
+  assert.ok(leftPct >= 50, `chart left% should be on right half (>=50%), got ${chartCard.style.left}`);
 });

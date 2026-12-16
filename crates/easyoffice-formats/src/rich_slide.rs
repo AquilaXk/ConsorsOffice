@@ -235,6 +235,9 @@ pub enum SlideShapeType {
     RightArrow,
     Callout,
     Diamond,
+    Triangle,
+    Line,
+    Star5,
 }
 
 impl SlideShapeType {
@@ -246,6 +249,9 @@ impl SlideShapeType {
             Self::RightArrow => "rightArrow",
             Self::Callout => "callout",
             Self::Diamond => "diamond",
+            Self::Triangle => "triangle",
+            Self::Line => "line",
+            Self::Star5 => "star5",
         }
     }
 
@@ -266,6 +272,12 @@ impl SlideShapeType {
             Some(Self::Callout)
         } else if t.eq_ignore_ascii_case("diamond") {
             Some(Self::Diamond)
+        } else if t.eq_ignore_ascii_case("triangle") {
+            Some(Self::Triangle)
+        } else if t.eq_ignore_ascii_case("line") {
+            Some(Self::Line)
+        } else if t.eq_ignore_ascii_case("star5") || t.eq_ignore_ascii_case("star") {
+            Some(Self::Star5)
         } else {
             None
         }
@@ -279,6 +291,9 @@ impl SlideShapeType {
             Self::RightArrow => "rightArrow",
             Self::Callout => "wedgeRectCallout",
             Self::Diamond => "diamond",
+            Self::Triangle => "triangle",
+            Self::Line => "line",
+            Self::Star5 => "star5",
         }
     }
 
@@ -290,6 +305,9 @@ impl SlideShapeType {
             Self::RightArrow => "right-arrow",
             Self::Callout => "rectangular-callout",
             Self::Diamond => "diamond",
+            Self::Triangle => "triangle",
+            Self::Line => "line",
+            Self::Star5 => "star5",
         }
     }
 }

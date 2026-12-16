@@ -15,6 +15,7 @@
   const SHAPE_LABELS = Object.freeze({
     rect: "직사각형", roundRect: "모서리가 둥근 직사각형", ellipse: "타원",
     rightArrow: "오른쪽 화살표", callout: "설명선", diamond: "마름모",
+    triangle: "삼각형", line: "선", star5: "별",
   });
   const CHART_LABELS = Object.freeze({
     column: "묶은 세로 막대형", bar: "묶은 가로 막대형", line: "꺾은선형", pie: "원형", scatter: "분산형",
@@ -162,6 +163,7 @@
         color: normalizeHex6(raw.color, "1F2937"),
         fill: raw.fill === null || raw.fill === "" ? "" : normalizeHex6(raw.fill, ""),
         role: raw.role ? String(raw.role).slice(0, 32) : null,
+        baseline: raw.baseline === "super" || raw.baseline === "sub" ? raw.baseline : "",
       };
     }
     if (kind === "shape") {
@@ -176,6 +178,7 @@
         bold: raw.bold !== undefined ? Boolean(raw.bold) : true,
         italic: Boolean(raw.italic), underline: Boolean(raw.underline),
         align: ALIGNMENTS.has(raw.align) ? raw.align : "center",
+        baseline: raw.baseline === "super" || raw.baseline === "sub" ? raw.baseline : "",
       };
     }
     if (kind === "image") {
@@ -236,6 +239,7 @@
         bold: Boolean(el.bold), italic: Boolean(el.italic), underline: Boolean(el.underline),
         align: el.align || "left", color: normalizeHex6(el.color, "1F2937"),
         fill: el.fill ? normalizeHex6(el.fill, "") : "", role: el.role ?? null,
+        ...(el.baseline ? { baseline: el.baseline } : {}),
       };
     }
     if (el.kind === "shape") {
@@ -245,6 +249,7 @@
         stroke: el.stroke ? normalizeHex6(el.stroke, "") : "", strokeWidthPt: Number(el.strokeWidthPt ?? 2),
         color: normalizeHex6(el.color, "FFFFFF"), fontSizePt: el.fontSizePt || 16,
         bold: Boolean(el.bold), italic: Boolean(el.italic), underline: Boolean(el.underline), align: el.align || "center",
+        ...(el.baseline ? { baseline: el.baseline } : {}),
       };
     }
     if (el.kind === "image") {
@@ -369,6 +374,8 @@
     node.style.fontStyle = el.italic ? "italic" : "";
     node.style.textDecoration = el.underline ? "underline" : "";
     node.style.textAlign = el.align || "left";
+    if (el.baseline === "super") node.style.verticalAlign = "super";
+    else if (el.baseline === "sub") node.style.verticalAlign = "sub";
     if (el.color) node.style.color = "#" + normalizeHex6(el.color, "1F2937");
   }
 

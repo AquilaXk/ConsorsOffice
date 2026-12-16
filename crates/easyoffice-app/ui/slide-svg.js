@@ -31,6 +31,24 @@
         geom.setAttribute("cy", String(round2(vh / 2)));
         geom.setAttribute("rx", String(round2(Math.max(2, vw / 2 - pad))));
         geom.setAttribute("ry", String(round2(Math.max(2, vh / 2 - pad))));
+      } else if (st === "line") {
+        geom = document.createElementNS(SVG_NS, "path");
+        geom.setAttribute("d", "M" + round2(pad) + " " + round2(vh - pad) + "L" + round2(vw - pad) + " " + round2(pad));
+        geom.setAttribute("fill", "none");
+      } else if (st === "triangle") {
+        geom = document.createElementNS(SVG_NS, "polygon");
+        geom.setAttribute("points", [round2(vw / 2) + "," + round2(pad), round2(vw - pad) + "," + round2(vh - pad), round2(pad) + "," + round2(vh - pad)].join(" "));
+      } else if (st === "star5") {
+        geom = document.createElementNS(SVG_NS, "polygon");
+        const pts = [];
+        const cx = vw / 2, cy = vh / 2;
+        const outerX = Math.max(2, vw / 2 - pad), outerY = Math.max(2, vh / 2 - pad);
+        for (let i = 0; i < 10; i += 1) {
+          const angle = -Math.PI / 2 + (i * Math.PI) / 5;
+          const k = i % 2 === 0 ? 1 : 0.42;
+          pts.push(round2(cx + Math.cos(angle) * outerX * k) + "," + round2(cy + Math.sin(angle) * outerY * k));
+        }
+        geom.setAttribute("points", pts.join(" "));
       } else if (st === "diamond" || st === "rightArrow" || st === "callout") {
         geom = document.createElementNS(SVG_NS, "polygon");
         let pts;
@@ -56,7 +74,7 @@
           geom.setAttribute("ry", r);
         }
       }
-      geom.setAttribute("fill", el.fill ? "#" + normalizeHex6(el.fill, "2563EB") : "none");
+      if (st !== "line") geom.setAttribute("fill", el.fill ? "#" + normalizeHex6(el.fill, "2563EB") : "none");
       geom.setAttribute("stroke", sw > 0 && el.stroke ? "#" + normalizeHex6(el.stroke, "1D4ED8") : "none");
       geom.setAttribute("stroke-width", String(sw));
       const dash = strokeDash(el.dash, sw);

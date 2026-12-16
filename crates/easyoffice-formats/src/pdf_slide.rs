@@ -318,6 +318,31 @@ fn shape_path(kind: SlideShapeType, x: f64, y: f64, w: f64, h: f64) -> String {
                 x + w
             )
         }
+        SlideShapeType::Triangle => {
+            let (bx, by) = (x + w * 0.5, y + h);
+            format!("{x:.2} {y:.2} m {bx:.2} {by:.2} l {:.2} {y:.2} l h", x + w)
+        }
+        SlideShapeType::Line => {
+            format!("{x:.2} {y:.2} m {:.2} {:.2} l", x + w, y + h)
+        }
+        SlideShapeType::Star5 => {
+            let (cx, cy) = (x + w * 0.5, y + h * 0.5);
+            let (rx, ry) = (w * 0.5, h * 0.5);
+            let mut path = String::new();
+            for i in 0..10 {
+                let angle = -std::f64::consts::FRAC_PI_2 + (i as f64 * std::f64::consts::PI) / 5.0;
+                let k = if i % 2 == 0 { 1.0 } else { 0.42 };
+                let px = cx + angle.cos() * rx * k;
+                let py = cy + angle.sin() * ry * k;
+                if i == 0 {
+                    path.push_str(&format!("{px:.2} {py:.2} m "));
+                } else {
+                    path.push_str(&format!("{px:.2} {py:.2} l "));
+                }
+            }
+            path.push('h');
+            path
+        }
     }
 }
 

@@ -755,6 +755,35 @@ test("the line-spacing combo hides its tiny arrow cell and keeps the value area 
   assert.match(block("\n.custom-select-arrow {"), /display:\s*inline-flex/, "other combo boxes keep their arrow cell");
 });
 
+test("the line-spacing value box and the stacked up/down arrow box have the same height", () => {
+  const combo = readText(path.join(REPO, "apps/hwp-studio/src/styles/custom-select.css"));
+  const styleBar = readText(path.join(REPO, "third_party/rhwp/rhwp-studio/src/styles/style-bar.css"));
+  const html = readText(path.join(REPO, "apps/hwp-studio/index.html"));
+  const block = (css, selector) => {
+    const start = css.indexOf(`${selector} {`);
+    assert.ok(start >= 0, `${selector} exists`);
+    const open = css.indexOf("{", start);
+    return css.slice(open + 1, css.indexOf("}", open));
+  };
+  const px = (body, property) => {
+    const match = new RegExp(`(?:^|[;{\\n])\\s*${property}:\\s*([0-9.]+)px`).exec(body);
+    assert.ok(match, `${property} is declared in px`);
+    return Number(match[1]);
+  };
+  const linespacingSelector = '#style-bar .custom-select[data-select-id="linespacing-select"]';
+  const roots = [...combo.matchAll(/#style-bar \.custom-select\[data-select-id="linespacing-select"\]\s*\{([^}]*)\}/g)];
+  const valueBoxHeight = roots.map((m) => /(?:^|[;{\n])\s*height:\s*([0-9.]+)px/.exec(m[1])).find(Boolean);
+  assert.ok(valueBoxHeight, "the line-spacing combo root gives an explicit height");
+  assert.match(block(combo, "\n.custom-select-trigger"), /height:\s*100%/, "the trigger fills the combo root height");
+  assert.doesNotMatch(block(combo, linespacingSelector + " .custom-select-trigger"), /(?:^|[;{\n])\s*height:/, "the line-spacing trigger keeps the shared 100% height");
+  const arrows = block(styleBar, ".sb-ls-arrows .sb-arrow");
+  assert.doesNotMatch(arrows, /(?:^|[;{])\s*height:/, "each arrow button keeps the shared .sb-arrow height");
+  const arrowHeight = px(block(styleBar, "\n.sb-field-grid .sb-arrow"), "height");
+  assert.equal(px(block(styleBar, "\n.sb-arrow"), "height"), arrowHeight, "the shared and field-grid arrow heights agree");
+  assert.equal((html.match(/<button id="btn-ls-(?:up|down)" class="sb-arrow"/g) || []).length, 2, "two arrow buttons stack in the box");
+  assert.equal(Number(valueBoxHeight[1]), 2 * arrowHeight, "값 박스 높이 = 위·아래 단추 두 칸 높이의 합");
+});
+
 test("official keys: 문자표 is Ctrl+F10, 줄/칸 추가하기 is Alt+Insert, and the chords read Ctrl+K,H and Ctrl+K,E (PD-396)", async () => {
   const { applyOfficialShortcuts, OFFICIAL_SHORTCUT_LABELS } = await import("../apps/hwp-studio/src/command/official-shortcuts.ts");
   const shortcuts = [

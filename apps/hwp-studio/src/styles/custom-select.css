@@ -191,6 +191,8 @@
 
 #style-bar .custom-select[data-select-id="linespacing-select"] {
   flex: 1 1 auto;
+  /* 옆 ▲/▼ 단추 묶음(.sb-ls-arrows, 13.5px × 2 = 27px)과 값 박스 높이를 맞춘다. */
+  height: 27px;
 }
 
 /* 줄 간격 콤보는 바로 옆 ▲/▼ 단추와 한 묶음이다. 값 영역(트리거 전체)을 누르면 목록이 열리므로

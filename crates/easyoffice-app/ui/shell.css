@@ -1247,3 +1247,269 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
 .slide-cmp-objs { margin: var(--space-1) 0 var(--space-2) var(--space-6); padding-inline-start: var(--space-3); border-inline-start: 1px solid var(--ui-border-light); display: flex; flex-direction: column; gap: var(--space-1); }
 .slide-cmp-obj { display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-xs); color: var(--ui-text-secondary); }
 
+/* ---- 상단 리본 크롬 골격(2단계 1단계) ---------------------------------------------------------
+   38pt 타이틀바 + 32pt 리본 탭 줄 + 80pt 리본. DOC/SHEET/SLIDE만 #app[data-eo-ribbon-chrome]를 켜고,
+   HWP·Pages·PDF·BASE·BOARD·홈은 기존 28px 메뉴 줄과 도구줄을 그대로 쓴다. 색은 tokens.css의 3모드 토큰만 쓴다. */
+#menu-bar > .eo-titlebar,
+#menu-bar > .eo-ribbon-tabs,
+#eo-ribbon-tab-body { display: none; }
+#app[data-eo-ribbon-chrome="true"] > #menu-bar {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-rows: var(--ribbon-titlebar-height) var(--ribbon-tabs-height);
+  height: calc(var(--ribbon-titlebar-height) + var(--ribbon-tabs-height));
+  min-width: 0;
+  padding: 0;
+  gap: 0;
+  border-bottom: 0;
+}
+#app[data-eo-ribbon-chrome="true"] > #menu-bar > .eo-titlebar {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-row: 1;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  height: var(--ribbon-titlebar-height);
+  padding: 0 var(--ribbon-quick-padding-x);
+}
+.eo-titlebar-quick { display: flex; align-items: center; justify-self: start; gap: var(--ribbon-quick-gap); }
+.eo-quick-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--ribbon-quick-size);
+  height: var(--ribbon-quick-size);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ui-text-secondary);
+  cursor: pointer;
+}
+.eo-quick-btn:hover { background: var(--ui-hover); color: var(--ui-text); }
+.eo-quick-icon { display: inline-flex; align-items: center; justify-content: center; }
+.eo-quick-icon .eo-icon { width: var(--icon-size-toolbar); height: var(--icon-size-toolbar); }
+.eo-titlebar-title {
+  display: flex;
+  align-items: center;
+  justify-self: center;
+  gap: var(--space-2);
+  max-width: 48ch;
+  height: var(--ribbon-title-line-height);
+  overflow: hidden;
+  font-size: var(--ribbon-title-font-size);
+  line-height: var(--ribbon-title-line-height);
+  color: var(--ui-text);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.eo-titlebar-file-icon { display: inline-flex; align-items: center; justify-content: center; color: var(--ui-text-secondary); flex-shrink: 0; }
+.eo-titlebar-filename { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#app[data-eo-ribbon-chrome="true"] > #menu-bar > .topbar-actions {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  justify-self: end;
+  align-self: center;
+  z-index: 2;
+  margin-left: 0;
+}
+#app[data-eo-ribbon-chrome="true"] > #menu-bar > .eo-ribbon-tabs {
+  display: flex;
+  align-items: stretch;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  height: var(--ribbon-tabs-height);
+  padding: 0 var(--ribbon-tab-list-padding-x);
+  gap: var(--ribbon-tab-gap);
+  box-shadow: inset 0 -1px 0 var(--ui-border-light);
+}
+#app[data-eo-ribbon-chrome="true"] > #menu-bar > .eo-ribbon-tabs[hidden] { display: none; }
+.eo-ribbon-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--ribbon-tabs-height);
+  padding: 0 var(--ribbon-tab-padding-x);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ui-text-secondary);
+  font-size: var(--ribbon-tab-font-size);
+  line-height: var(--ribbon-tab-line-height);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.eo-ribbon-tab:hover { background: var(--ui-hover); color: var(--ui-text); }
+.eo-ribbon-tab[aria-selected="true"] { color: var(--ui-text); font-weight: 600; }
+.eo-ribbon-tab-mark {
+  display: none;
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: var(--ribbon-tab-mark-width);
+  height: var(--ribbon-tab-mark-height);
+  transform: translateX(-50%);
+  background: var(--accent-primary);
+  pointer-events: none;
+}
+.eo-ribbon-tab[aria-selected="true"] .eo-ribbon-tab-mark { display: block; }
+/* 파일 탭은 5단계 백스테이지 전까지 기존 파일 메뉴 드롭다운을 그대로 띄운다. */
+#app[data-eo-ribbon-chrome="true"] .studio-menubar { position: absolute; top: 0; left: 0; width: 0; height: 0; overflow: visible; }
+#app[data-eo-ribbon-chrome="true"] .studio-menubar > .menu-item { display: none; }
+#app[data-eo-ribbon-chrome="true"] .studio-menubar > .menu-item.open { display: flex; position: static; height: 0; overflow: visible; }
+#app[data-eo-ribbon-chrome="true"] .studio-menubar > .menu-item.open > .menu-title { display: none; }
+#app[data-eo-ribbon-chrome="true"] .studio-menubar > .menu-item.open > .menu-dropdown {
+  display: block;
+  position: fixed;
+  top: calc(var(--ribbon-titlebar-height) + var(--ribbon-tabs-height));
+  left: 0;
+  max-height: none;
+  overflow: visible;
+}
+#app[data-eo-ribbon-chrome="true"] .studio-menubar .md-sub-panel { max-height: none; overflow: visible; }
+/* 리본 80pt: 홈 탭은 기존 도구줄을 48pt + 32pt로 쌓고, 나머지 탭은 #eo-ribbon-tab-body를 쓴다. */
+#app[data-eo-ribbon-chrome="true"] > #icon-toolbar {
+  height: var(--ribbon-doc-toolbar-height);
+  min-height: var(--ribbon-doc-toolbar-height);
+  padding: 0 var(--ribbon-tab-body-padding-x);
+  border-bottom: 1px solid var(--ui-border-light);
+  background: var(--ui-bg-light);
+}
+#app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] > #icon-toolbar {
+  height: var(--ribbon-body-height);
+  min-height: var(--ribbon-body-height);
+}
+#app[data-eo-ribbon-chrome="true"][data-module="DOC"][data-eo-ribbon-tab="home"] > #doc-style-bar {
+  height: var(--ribbon-doc-style-height);
+  padding: 0 var(--ribbon-tab-body-padding-x);
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-bg);
+}
+#app[data-eo-ribbon-chrome="true"][data-module="DOC"]:not([data-eo-ribbon-tab="home"]) > #icon-toolbar,
+#app[data-eo-ribbon-chrome="true"][data-module="DOC"]:not([data-eo-ribbon-tab="home"]) > #doc-style-bar,
+#app[data-eo-ribbon-chrome="true"][data-module="SHEET"]:not([data-eo-ribbon-tab="home"]) > #icon-toolbar,
+#app[data-eo-ribbon-chrome="true"][data-module="SLIDE"] > #icon-toolbar { display: none; }
+#app[data-eo-ribbon-chrome="true"][data-module="SLIDE"][data-eo-ribbon-tab="home"] #slide-toolbar {
+  height: var(--ribbon-doc-toolbar-height);
+  min-height: var(--ribbon-doc-toolbar-height);
+  margin: 0;
+  padding: 0 var(--ribbon-tab-body-padding-x);
+  border-bottom: 1px solid var(--ui-border-light);
+  background: var(--ui-bg-light);
+}
+#app[data-eo-ribbon-chrome="true"][data-module="SLIDE"][data-eo-ribbon-tab="home"] #slide-style-bar {
+  height: var(--ribbon-doc-style-height);
+  margin: 0;
+  padding: 0 var(--ribbon-tab-body-padding-x);
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-bg);
+}
+#app[data-eo-ribbon-chrome="true"][data-module="SLIDE"]:not([data-eo-ribbon-tab="home"]) #slide-toolbar,
+#app[data-eo-ribbon-chrome="true"][data-module="SLIDE"]:not([data-eo-ribbon-tab="home"]) #slide-style-bar { display: none; }
+#app[data-eo-ribbon-chrome="true"] > #eo-ribbon-tab-body:not([hidden]) {
+  display: flex;
+  align-items: stretch;
+  gap: var(--ribbon-group-gap);
+  height: var(--ribbon-body-height);
+  padding: 0 var(--ribbon-tab-body-padding-x);
+  border-bottom: 1px solid var(--ui-border);
+  background: var(--ui-bg-light);
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+#app[data-doc-reading] > #eo-ribbon-tab-body { display: none !important; }
+.eo-ribbon-tab-group {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 0 var(--ribbon-group-padding-x);
+  border-right: 1px solid var(--ui-border-subtle);
+}
+.eo-ribbon-tab-group:first-child { padding-left: 0; }
+.eo-ribbon-tab-group:last-child { border-right: 0; }
+.eo-ribbon-tab-group-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ribbon-btn-gap);
+  height: calc(var(--ribbon-body-height) - var(--ribbon-group-label-height));
+}
+.eo-ribbon-tab-group-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--ribbon-group-label-height);
+  font-size: var(--ribbon-group-label-size);
+  line-height: var(--ribbon-group-label-height);
+  color: var(--ui-text-muted);
+  white-space: nowrap;
+}
+.eo-ribbon-btn {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ribbon-btn-gap);
+  min-width: var(--ribbon-btn-min-width);
+  padding: var(--ribbon-btn-padding-y) var(--ribbon-btn-padding-x);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--ui-text-secondary);
+  cursor: pointer;
+}
+.eo-ribbon-btn:hover:not(:disabled) { background: var(--ui-hover-strong); border-color: var(--ui-border-light); }
+.eo-ribbon-btn:active:not(:disabled) { background: var(--ui-active); }
+.eo-ribbon-btn[aria-pressed="true"] { background: var(--ui-active); border-color: var(--ui-border-strong); color: var(--ui-text); }
+.eo-ribbon-btn:disabled,
+.eo-ribbon-btn[aria-disabled="true"] { opacity: 0.4; color: var(--ui-text-disabled); cursor: default; }
+.eo-ribbon-btn-icon { display: inline-flex; align-items: center; justify-content: center; }
+.eo-ribbon-btn-icon .eo-icon { width: var(--icon-size-ribbon); height: var(--icon-size-ribbon); }
+.eo-ribbon-btn-label {
+  font-size: var(--ribbon-label-size);
+  line-height: var(--ribbon-label-line-height);
+  text-align: center;
+  white-space: pre-line;
+  color: inherit;
+}
+.eo-ribbon-btn-caret,
+.eo-ribbon-caret { display: inline-flex; align-items: center; justify-content: center; color: var(--ui-text-muted); pointer-events: none; }
+.eo-ribbon-btn-caret,
+.eo-ribbon-caret { position: absolute; right: var(--space-1); bottom: 0; }
+.eo-ribbon-btn-caret .eo-chevron,
+.eo-ribbon-caret .eo-chevron { width: var(--ribbon-caret-size); height: var(--ribbon-caret-size); }
+#app[data-eo-ribbon-chrome="true"] .tb-btn { position: relative; }
+#app[data-eo-ribbon-chrome="true"] #icon-toolbar .tb-btn,
+#app[data-eo-ribbon-chrome="true"] #slide-toolbar .tb-btn {
+  gap: var(--ribbon-btn-gap);
+  min-width: var(--ribbon-toolbar-btn-min-width);
+  padding: var(--ribbon-btn-padding-y) var(--ribbon-toolbar-btn-padding-x);
+}
+#app[data-eo-ribbon-chrome="true"] #icon-toolbar .tb-paste { min-width: var(--ribbon-toolbar-btn-min-width); }
+#app[data-eo-ribbon-chrome="true"] #icon-toolbar .tb-label,
+#app[data-eo-ribbon-chrome="true"] #slide-toolbar .tb-label {
+  font-size: var(--ribbon-label-size);
+  line-height: var(--ribbon-label-line-height);
+}
+#app[data-eo-ribbon-chrome="true"] #icon-toolbar .tb-icon-svg,
+#app[data-eo-ribbon-chrome="true"] #slide-toolbar .tb-icon-svg { width: var(--icon-size-ribbon); height: var(--icon-size-ribbon); }
+#app[data-eo-ribbon-chrome="true"] #icon-toolbar .tb-icon-svg .eo-icon,
+#app[data-eo-ribbon-chrome="true"] #slide-toolbar .tb-icon-svg .eo-icon { width: var(--icon-size-ribbon); height: var(--icon-size-ribbon); }
+#app[data-eo-ribbon-chrome="true"] #icon-toolbar .tb-icon-text { width: var(--icon-size-ribbon); height: var(--icon-size-ribbon); line-height: var(--icon-size-ribbon); }
+#app[data-eo-ribbon-chrome="true"] #icon-toolbar .tb-sprite,
+#app[data-eo-ribbon-chrome="true"] #slide-toolbar .tb-sprite { transform: scale(var(--ribbon-icon-scale)); transform-origin: center; }
+#app[data-eo-ribbon-chrome="true"] #doc-style-bar,
+#app[data-eo-ribbon-chrome="true"] #slide-style-bar { gap: var(--ribbon-group-gap); }
+#app[data-eo-ribbon-chrome="true"] #icon-toolbar .tb-scroll-nav,
+#app[data-eo-ribbon-chrome="true"] #slide-toolbar .tb-scroll-nav { height: auto; }
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"] > #icon-toolbar,
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] > #icon-toolbar,
+:root[data-toolbar-labels="hidden"] #app[data-eo-ribbon-chrome="true"][data-module="SLIDE"][data-eo-ribbon-tab="home"] #slide-toolbar {
+  height: var(--ribbon-compact-height);
+  min-height: var(--ribbon-compact-height);
+}
+

@@ -458,6 +458,7 @@ const PROD_APP_SCRIPTS = [
   "../crates/easyoffice-app/ui/base-board-host.js",
   "../crates/easyoffice-app/ui/export-dialog.js",
   "../crates/easyoffice-app/ui/toolbar-scroll.js",
+  "../crates/easyoffice-app/ui/ribbon-chrome.js",
   "../crates/easyoffice-app/ui/pages-inspector-extras.js",
   "../crates/easyoffice-app/ui/pages-object-tabs.js",
   "../crates/easyoffice-app/ui/pages-ui.js",

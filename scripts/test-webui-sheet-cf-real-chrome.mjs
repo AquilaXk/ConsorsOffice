@@ -118,11 +118,13 @@ const menuEl = (labels, leaf) => `(() => {
 const centerOf = (expression) => js(`(() => { const el = ${expression}; if (!el) return null; const r = el.getBoundingClientRect(); return r.width === 0 ? null : { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
 
 // Opens the 서식 menu and walks `submenus` with the pointer, then clicks the leaf (a label of the last panel or a selector in it).
+async function openMenuFromTab(menu) {
+  await js(`(() => { const item = document.querySelector('.menu-item[data-menu="${menu}"]'); if (item.classList.contains("open")) return; document.activeElement?.blur?.(); item.querySelector(":scope > .menu-title")?.click(); })()`);
+  await until(() => centerOf(`document.querySelector('.menu-item[data-menu="${menu}"] > .menu-dropdown')`), `${menu} menu open`);
+}
+
 async function chooseFromMenu(submenus, leaf) {
-  const title = await rectOf('.menu-item[data-menu="format"] > .menu-title');
-  await mouse("mouseMoved", title.left + title.width / 2, title.top + title.height / 2);
-  await mouse("mousePressed", title.left + title.width / 2, title.top + title.height / 2);
-  await mouse("mouseReleased", title.left + title.width / 2, title.top + title.height / 2);
+  await openMenuFromTab("format");
   for (let i = 1; i <= submenus.length; i += 1) {
     const at = await until(() => centerOf(menuEl(submenus.slice(0, i))), `menu row ${submenus[i - 1]}`);
     await mouse("mouseMoved", at.x, at.y);
@@ -178,10 +180,7 @@ test("the cells are typed and the 서식 menu has the conditional formatting sub
   await js(`document.getElementById("sheet-cfq-dialog").close()`);
   await sleep(100);
   // The panels are shown by hover only; every level stays inside the window.
-  const title = await rectOf('.menu-item[data-menu="format"] > .menu-title');
-  await mouse("mouseMoved", title.left + 4, title.top + 4);
-  await mouse("mousePressed", title.left + 4, title.top + 4);
-  await mouse("mouseReleased", title.left + 4, title.top + 4);
+  await openMenuFromTab("format");
   const sub = await until(() => centerOf(menuEl(["조건부 서식"])), "the submenu row");
   await mouse("mouseMoved", sub.x, sub.y);
   for (const [row, name] of [["셀 강조 규칙", "menu-highlight"], ["데이터 막대", "menu-gallery-bars"], ["색조", "menu-gallery-scales"]]) {
@@ -463,10 +462,7 @@ test("gallery tiles preview live on pointer hover and keyboard focus, revert on 
   for (let i = 0; i < 4; i += 1) await key("ArrowDown", SHIFT);
 
   // Pointer hover across Data Bar tiles -> switch tile -> move onto 기타 규칙… -> leave panel.
-  const title = await rectOf('.menu-item[data-menu="format"] > .menu-title');
-  await mouse("mouseMoved", title.left + 4, title.top + 4);
-  await mouse("mousePressed", title.left + 4, title.top + 4);
-  await mouse("mouseReleased", title.left + 4, title.top + 4);
+  await openMenuFromTab("format");
   for (const path of [["조건부 서식"], ["조건부 서식", "데이터 막대"]]) {
     const at = await until(() => centerOf(menuEl(path)), `row ${path.at(-1)}`);
     await mouse("mouseMoved", at.x, at.y);
@@ -503,7 +499,8 @@ test("gallery tiles preview live on pointer hover and keyboard focus, revert on 
   await until(async () => (await rulesOf()).length === 0, "outside click reverts preview");
 
   // Keyboard focus into 색조 gallery -> live preview -> Escape reverts -> Enter applies -> Ctrl+Z undoes in 1 step.
-  await js(`document.querySelector('.menu-item[data-menu="format"] > .menu-title').focus()`);
+  await openMenuFromTab("format");
+  await js(`document.querySelector('.menu-item[data-menu="format"] > .menu-dropdown .md-item, .menu-item[data-menu="format"] > .menu-dropdown .md-sub')?.focus()`);
   await key("ArrowDown");
   const walkToLabel = async (label) => {
     for (let i = 0; i < 30; i += 1) {
@@ -536,9 +533,7 @@ test("gallery tiles preview live on pointer hover and keyboard focus, revert on 
   assert.deepEqual(await rulesOf(), []);
 
   // Pointer hover then click on Icon Set tile -> applies in 1 undo step without duplicating.
-  await mouse("mouseMoved", title.left + 4, title.top + 4);
-  await mouse("mousePressed", title.left + 4, title.top + 4);
-  await mouse("mouseReleased", title.left + 4, title.top + 4);
+  await openMenuFromTab("format");
   const cfRow = await until(() => centerOf(menuEl(["조건부 서식"])), "cf submenu");
   await mouse("mouseMoved", cfRow.x, cfRow.y);
   const iconsRow = await until(() => centerOf(menuEl(["조건부 서식", "아이콘 집합"])), "icons submenu");
@@ -556,7 +551,8 @@ test("gallery tiles preview live on pointer hover and keyboard focus, revert on 
   assert.deepEqual(await rulesOf(), []);
 
   // Keyboard navigation across 아이콘 집합 gallery (ArrowDown/ArrowUp/End/Home) + Space activation + Ctrl+Z undo.
-  await js(`document.querySelector('.menu-item[data-menu="format"] > .menu-title').focus()`);
+  await openMenuFromTab("format");
+  await js(`document.querySelector('.menu-item[data-menu="format"] > .menu-dropdown .md-item, .menu-item[data-menu="format"] > .menu-dropdown .md-sub')?.focus()`);
   await key("ArrowDown");
   await walkToLabel("조건부 서식");
   await key("ArrowRight");

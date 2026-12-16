@@ -22,6 +22,21 @@
   <body>
     <div id="app" class="app-shell" data-module="DOC" data-window-kind="document">
       <header id="menu-bar" class="topbar" role="banner">
+        <div id="eo-titlebar" class="eo-titlebar" role="toolbar" aria-label="빠른 실행">
+          <div class="eo-titlebar-quick" role="group" aria-label="빠른 실행">
+            <button type="button" id="eo-quick-new" class="eo-quick-btn" data-eo-quick="new" title="새 문서" aria-label="새 문서"><span class="eo-quick-icon" data-icon="file-plus" aria-hidden="true"></span></button>
+            <button type="button" id="eo-quick-open" class="eo-quick-btn" data-eo-quick="open" title="열기" aria-label="열기"><span class="eo-quick-icon" data-icon="folder-open" aria-hidden="true"></span></button>
+            <button type="button" id="eo-quick-save" class="eo-quick-btn" data-eo-quick="save" title="저장" aria-label="저장"><span class="eo-quick-icon" data-icon="save" aria-hidden="true"></span></button>
+            <button type="button" id="eo-quick-undo" class="eo-quick-btn" data-eo-quick="undo" title="실행 취소" aria-label="실행 취소"><span class="eo-quick-icon" data-icon="undo" aria-hidden="true"></span></button>
+            <button type="button" id="eo-quick-redo" class="eo-quick-btn" data-eo-quick="redo" title="다시 실행" aria-label="다시 실행"><span class="eo-quick-icon" data-icon="redo" aria-hidden="true"></span></button>
+            <button type="button" id="eo-quick-print" class="eo-quick-btn" data-eo-quick="print" title="인쇄" aria-label="인쇄"><span class="eo-quick-icon" data-icon="printer" aria-hidden="true"></span></button>
+          </div>
+          <div class="eo-titlebar-title">
+            <span id="eo-titlebar-file-icon" class="eo-titlebar-file-icon" data-icon="file-doc" aria-hidden="true"></span>
+            <span id="eo-titlebar-filename" class="eo-titlebar-filename">제목 없음</span>
+          </div>
+        </div>
+        <div id="eo-ribbon-tabs" class="eo-ribbon-tabs" role="tablist" aria-label="리본 탭" hidden></div>
         <div class="studio-menubar" role="menubar" aria-label="주 메뉴">
           <div class="menu-item" data-menu="file">
             <button type="button" class="studio-menu-item menu-title" role="menuitem" aria-haspopup="menu" aria-expanded="false" data-menu-cat="file">파일</button>
@@ -1459,6 +1474,7 @@
           <button id="btn-theme-toggle" class="icon-btn" type="button" data-icon="moon" title="다크 모드로 전환" aria-label="다크 모드로 전환"></button>
         </div>
       </header>
+      <div id="eo-ribbon-tab-body" class="eo-ribbon-tab-body" role="tabpanel" hidden></div>
 
       <input
         id="file-open-input"
@@ -1498,9 +1514,9 @@
         </div>
         <span class="tb-sep" aria-hidden="true"></span>
         <div class="tb-group">
-          <button type="button" class="tb-btn" data-kinds="DOC HWP" data-studio-cmd="para-numbering" aria-pressed="false" title="번호 매기기" aria-label="번호 매기기"><span class="tb-icon-text" aria-hidden="true">1.</span><span class="tb-label">번호<br/>매기기</span></button>
-          <button type="button" class="tb-btn" data-kinds="DOC HWP" data-studio-cmd="para-bullet" aria-pressed="false" title="글머리 기호" aria-label="글머리 기호"><span class="tb-icon-text" aria-hidden="true">●</span><span class="tb-label">글머리<br/>기호</span></button>
-          <button type="button" class="tb-btn" data-kinds="DOC PAGES HWP" data-studio-cmd="para-checklist" aria-pressed="false" title="체크리스트" aria-label="체크리스트"><span class="tb-icon-text" aria-hidden="true">☑</span><span class="tb-label">체크<br/>리스트</span></button>
+          <button type="button" class="tb-btn" data-kinds="DOC HWP" data-studio-cmd="para-numbering" aria-pressed="false" title="번호 매기기" aria-label="번호 매기기"><span class="tb-icon-svg" data-icon="list-ordered" aria-hidden="true"></span><span class="tb-label">번호<br/>매기기</span></button>
+          <button type="button" class="tb-btn" data-kinds="DOC HWP" data-studio-cmd="para-bullet" aria-pressed="false" title="글머리 기호" aria-label="글머리 기호"><span class="tb-icon-svg" data-icon="list-bullet" aria-hidden="true"></span><span class="tb-label">글머리<br/>기호</span></button>
+          <button type="button" class="tb-btn" data-kinds="DOC PAGES HWP" data-studio-cmd="para-checklist" aria-pressed="false" title="체크리스트" aria-label="체크리스트"><span class="tb-icon-svg" data-icon="list-checks" aria-hidden="true"></span><span class="tb-label">체크<br/>리스트</span></button>
           <button type="button" class="tb-btn" data-studio-cmd="indent-in" title="들여쓰기 늘림" aria-label="들여쓰기 늘림"><span class="tb-icon-svg" data-icon="indent-increase" aria-hidden="true"></span><span class="tb-label">들여쓰기<br/>늘림</span></button>
           <button type="button" class="tb-btn" data-studio-cmd="indent-out" title="들여쓰기 줄임" aria-label="들여쓰기 줄임"><span class="tb-icon-svg" data-icon="indent-decrease" aria-hidden="true"></span><span class="tb-label">들여쓰기<br/>줄임</span></button>
         </div>
@@ -1553,12 +1569,12 @@
           <button type="button" class="tb-btn" data-hf-action="close" title="닫기" aria-label="닫기"><span class="tb-icon-svg" data-icon="close" aria-hidden="true"></span><span class="tb-label">닫기</span></button>
           <button type="button" class="tb-btn tb-hf-delete" data-hf-action="delete" title="지우기" aria-label="지우기"><span class="tb-icon-svg" data-icon="trash" aria-hidden="true"></span><span class="tb-label">지우기</span></button>
           <span class="tb-sep" aria-hidden="true"></span>
-          <button type="button" class="tb-btn" data-hf-action="page-number" title="쪽 번호 삽입" aria-label="쪽 번호 삽입"><span class="tb-icon-text" aria-hidden="true">#</span><span class="tb-label">쪽번호</span></button>
-          <button type="button" class="tb-btn" data-hf-action="total-pages" title="총 쪽수 삽입" aria-label="총 쪽수 삽입"><span class="tb-icon-text" aria-hidden="true">##</span><span class="tb-label">총쪽수</span></button>
-          <button type="button" class="tb-btn" data-hf-action="file-name" title="파일 이름 삽입" aria-label="파일 이름 삽입"><span class="tb-icon-text" aria-hidden="true">F</span><span class="tb-label">파일명</span></button>
+          <button type="button" class="tb-btn" data-hf-action="page-number" title="쪽 번호 삽입" aria-label="쪽 번호 삽입"><span class="tb-icon-svg" data-icon="hash" aria-hidden="true"></span><span class="tb-label">쪽번호</span></button>
+          <button type="button" class="tb-btn" data-hf-action="total-pages" title="총 쪽수 삽입" aria-label="총 쪽수 삽입"><span class="tb-icon-svg" data-icon="total-pages" aria-hidden="true"></span><span class="tb-label">총쪽수</span></button>
+          <button type="button" class="tb-btn" data-hf-action="file-name" title="파일 이름 삽입" aria-label="파일 이름 삽입"><span class="tb-icon-svg" data-icon="file-name" aria-hidden="true"></span><span class="tb-label">파일명</span></button>
           <span class="tb-sep" aria-hidden="true"></span>
-          <button type="button" class="tb-btn" data-hf-action="toggle-first" aria-pressed="false" title="첫 페이지를 다르게 지정" aria-label="첫 페이지를 다르게 지정"><span class="tb-icon-text" aria-hidden="true">1</span><span class="tb-label">첫 페이지를<br/>다르게 지정</span></button>
-          <button type="button" class="tb-btn" data-hf-action="toggle-even-odd" aria-pressed="false" title="짝수와 홀수 페이지를 다르게 지정" aria-label="짝수와 홀수 페이지를 다르게 지정"><span class="tb-icon-text" aria-hidden="true">½</span><span class="tb-label">짝수와 홀수 페이지를<br/>다르게 지정</span></button>
+          <button type="button" class="tb-btn" data-hf-action="toggle-first" aria-pressed="false" title="첫 페이지를 다르게 지정" aria-label="첫 페이지를 다르게 지정"><span class="tb-icon-svg" data-icon="first-page" aria-hidden="true"></span><span class="tb-label">첫 페이지를<br/>다르게 지정</span></button>
+          <button type="button" class="tb-btn" data-hf-action="toggle-even-odd" aria-pressed="false" title="짝수와 홀수 페이지를 다르게 지정" aria-label="짝수와 홀수 페이지를 다르게 지정"><span class="tb-icon-svg" data-icon="even-odd" aria-hidden="true"></span><span class="tb-label">짝수와 홀수 페이지를<br/>다르게 지정</span></button>
           <button type="button" class="tb-btn" data-hf-action="toggle-zones" aria-pressed="false" title="3열 분할" aria-label="3열 분할"><span class="tb-icon-svg" data-icon="columns-3" aria-hidden="true"></span><span class="tb-label">3열 분할</span></button>
         </div>
         <span class="tb-sep" data-kinds="SHEET" aria-hidden="true"></span>
@@ -1568,9 +1584,9 @@
         <span class="tb-sep" data-kinds="SHEET" aria-hidden="true"></span>
         <div class="tb-group" data-kinds="SHEET">
           <button type="button" class="tb-btn" data-sheet-numfmt="currency" title="통화 스타일" aria-label="통화 스타일"><span class="tb-sprite icon-currency"></span><span class="tb-label">통화<br/>스타일</span></button>
-          <button type="button" class="tb-btn" data-sheet-numfmt="accounting" title="회계 표시 형식" aria-label="회계 표시 형식"><span class="tb-icon-text" aria-hidden="true">₩</span><span class="tb-label">회계<br/>표시 형식</span></button>
+          <button type="button" class="tb-btn" data-sheet-numfmt="accounting" title="회계 표시 형식" aria-label="회계 표시 형식"><span class="tb-icon-svg" data-icon="currency-won" aria-hidden="true"></span><span class="tb-label">회계<br/>표시 형식</span></button>
           <button type="button" class="tb-btn" data-sheet-numfmt="percent" title="백분율 스타일" aria-label="백분율 스타일"><span class="tb-sprite icon-percent"></span><span class="tb-label">백분율<br/>스타일</span></button>
-          <button type="button" class="tb-btn" data-sheet-numfmt="comma" title="쉼표 스타일" aria-label="쉼표 스타일"><span class="tb-icon-text" aria-hidden="true">,</span><span class="tb-label">쉼표<br/>스타일</span></button>
+          <button type="button" class="tb-btn" data-sheet-numfmt="comma" title="쉼표 스타일" aria-label="쉼표 스타일"><span class="tb-icon-svg" data-icon="decimal-comma" aria-hidden="true"></span><span class="tb-label">쉼표<br/>스타일</span></button>
           <button type="button" class="tb-btn" data-sheet-numfmt="decimal-down" title="자릿수 줄임" aria-label="자릿수 줄임"><span class="tb-sprite icon-decimal-decrease"></span><span class="tb-label">자릿수<br/>줄임</span></button>
           <button type="button" class="tb-btn" data-sheet-numfmt="decimal-up" title="자릿수 늘림" aria-label="자릿수 늘림"><span class="tb-sprite icon-decimal-increase"></span><span class="tb-label">자릿수<br/>늘림</span></button>
         </div>
@@ -1589,8 +1605,8 @@
         </div>
         <span class="tb-sep" data-kinds="SHEET" aria-hidden="true"></span>
         <div class="tb-group" data-kinds="SHEET">
-          <button type="button" class="tb-btn" data-sheet-look="font-size-up" title="글꼴 크기 늘리기" aria-label="글꼴 크기 늘리기"><span class="tb-icon-text" aria-hidden="true">A+</span><span class="tb-label">글꼴 크기<br/>늘리기</span></button>
-          <button type="button" class="tb-btn" data-sheet-look="font-size-down" title="글꼴 크기 줄이기" aria-label="글꼴 크기 줄이기"><span class="tb-icon-text" aria-hidden="true">A-</span><span class="tb-label">글꼴 크기<br/>줄이기</span></button>
+          <button type="button" class="tb-btn" data-sheet-look="font-size-up" title="글꼴 크기 늘리기" aria-label="글꼴 크기 늘리기"><span class="tb-icon-svg" data-icon="font-increase" aria-hidden="true"></span><span class="tb-label">글꼴 크기<br/>늘리기</span></button>
+          <button type="button" class="tb-btn" data-sheet-look="font-size-down" title="글꼴 크기 줄이기" aria-label="글꼴 크기 줄이기"><span class="tb-icon-svg" data-icon="font-decrease" aria-hidden="true"></span><span class="tb-label">글꼴 크기<br/>줄이기</span></button>
           <div id="sheet-fill-host" class="sb-color-host tb-color-host">
             <button id="btn-sheet-fill" type="button" class="tb-btn tb-color-btn" title="채우기 색" aria-label="채우기 색 적용"><span class="tb-sprite icon-fill-color"></span><span class="tb-label">채우기<br/>색</span></button>
             <button class="sb-color-arrow" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="채우기 색 선택" aria-label="채우기 색 선택"><span class="eo-chevron" aria-hidden="true"></span></button>
@@ -7702,6 +7718,7 @@
     <script src="./base-board-host.js"></script>
     <script src="./export-dialog.js"></script>
     <script src="./toolbar-scroll.js"></script>
+    <script src="./ribbon-chrome.js"></script>
     <script src="./pages-inspector-extras.js"></script>
     <script src="./pages-object-tabs.js"></script>
     <script src="./pages-ui.js"></script>

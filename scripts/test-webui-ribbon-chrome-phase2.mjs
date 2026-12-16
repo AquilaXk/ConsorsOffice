@@ -1,0 +1,169 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
+import { switchModule } from "./test-support/modules.mjs";
+import { cssDeclarations } from "./test-support/css-declarations.mjs";
+import { readText } from "./test-support/read-text.mjs";
+
+// 상단 리본 크롬 골격(2단계 1단계): DOC/SHEET/SLIDE 공통 3단 구조, 모듈별 탭 목록, 빠른 실행, 파일 탭 연결,
+// 기존 명령을 호출하는 탭 본문, HWP/Pages 비침범.
+
+const UI_DIR = new URL("../crates/easyoffice-app/ui/", import.meta.url);
+const readUi = (name) => readText(fileURLToPath(new URL(name, UI_DIR)));
+
+async function openModule(module) {
+  const harness = await createWorkspaceHarness({ search: `?module=${module}&win=w-ribbon-${module.toLowerCase()}` });
+  await flushAsyncTurns(10);
+  return harness;
+}
+
+test("상단 크롬 치수 토큰과 3단 골격 CSS가 참조 실측(38+32+80, 탭 막대 25×3)으로 정의된다", () => {
+  const tokens = new Map(cssDeclarations(readUi("tokens.css")));
+  assert.equal(tokens.get("--ribbon-titlebar-height"), "38px");
+  assert.equal(tokens.get("--ribbon-tabs-height"), "32px");
+  assert.equal(tokens.get("--ribbon-body-height"), "80px");
+  assert.equal(tokens.get("--ribbon-tab-mark-width"), "25px");
+  assert.equal(tokens.get("--ribbon-tab-mark-height"), "3px");
+  const shell = readUi("shell.css");
+  assert.match(shell, /#app\[data-eo-ribbon-chrome="true"\] > #menu-bar \{[^}]*grid-template-rows: var\(--ribbon-titlebar-height\) var\(--ribbon-tabs-height\);/);
+  assert.match(shell, /\.eo-ribbon-tab-mark \{[^}]*width: var\(--ribbon-tab-mark-width\);[^}]*height: var\(--ribbon-tab-mark-height\);/);
+  assert.match(shell, /\.eo-ribbon-tab\[aria-selected="true"\] \.eo-ribbon-tab-mark \{ display: block; \}/);
+  assert.ok(!shell.includes("--accent-doc") && !shell.includes("--accent-slide") && !shell.includes("--accent-sheet"), "모듈별 강조색 토큰을 넣지 않는다");
+});
+
+test("DOC·SHEET·SLIDE 탭 목록과 개수가 정확하고 HWP·PDF에는 리본 크롬이 켜지지 않는다", async () => {
+  const expected = {
+    DOC: ["파일", "홈", "삽입", "레이아웃", "참조", "검토", "보기", "펜", "AI 도구"],
+    SHEET: ["파일", "홈", "삽입", "레이아웃", "수식", "데이터", "검토", "보기", "펜", "AI 도구"],
+    SLIDE: ["파일", "홈", "삽입", "아트 스페이스", "디자인", "화면 전환", "애니메이션", "슬라이드 쇼", "검토", "보기", "펜", "AI 도구"],
+  };
+  const { document } = await openModule("DOC");
+  for (const mod of ["DOC", "SHEET", "SLIDE"]) {
+    switchModule(document, mod);
+    await flushAsyncTurns(8);
+    const app = document.getElementById("app");
+    assert.equal(app.dataset.eoRibbonChrome, "true", mod);
+    const tabs = [...document.querySelectorAll("#eo-ribbon-tabs .eo-ribbon-tab")];
+    assert.deepEqual(tabs.map((el) => el.textContent.trim()), expected[mod], `${mod} 탭 목록`);
+    assert.equal(tabs.filter((el) => el.getAttribute("aria-selected") === "true").length, 1, `${mod} 활성 탭 하나`);
+    assert.equal(tabs.find((el) => el.getAttribute("aria-selected") === "true")?.dataset.ribbonTab, "home");
+    assert.ok(tabs.every((el) => el.getAttribute("role") === "tab"));
+    assert.equal(document.getElementById("eo-ribbon-tabs").hidden, false);
+  }
+  for (const mod of ["PDF", "HWP"]) {
+    switchModule(document, mod);
+    await flushAsyncTurns(8);
+    const app = document.getElementById("app");
+    assert.equal(app.dataset.eoRibbonChrome, undefined, `${mod}: 리본 크롬 없음`);
+    assert.equal(document.getElementById("eo-ribbon-tabs").hidden, true, `${mod}: 탭 줄 숨김`);
+  }
+});
+
+test("Pages 창은 기존 메뉴 줄을 유지하고 리본 크롬을 켜지 않는다", async () => {
+  const { document } = await openModule("DOC");
+  assert.equal(document.getElementById("app").dataset.eoRibbonChrome, "true");
+  document.getElementById("doc-editor").dataset.eoDocFlavor = "pages";
+  switchModule(document, "DOC");
+  await flushAsyncTurns(8);
+  assert.equal(document.getElementById("app").dataset.eoRibbonChrome, undefined);
+  assert.equal(document.getElementById("eo-ribbon-tabs").hidden, true);
+});
+
+test("탭 전환은 활성 표시·본문을 바꾸고 탭 본문 버튼은 기존 명령을 호출한다", async () => {
+  const { document, userClick } = await openModule("DOC");
+  const insertTab = document.querySelector('.eo-ribbon-tab[data-ribbon-tab="insert"]');
+  userClick(insertTab);
+  assert.equal(insertTab.getAttribute("aria-selected"), "true");
+  assert.equal(document.getElementById("app").dataset.eoRibbonTab, "insert");
+  const body = document.getElementById("eo-ribbon-tab-body");
+  assert.equal(body.hidden, false);
+  const buttons = [...body.querySelectorAll(".eo-ribbon-btn")];
+  assert.ok(buttons.length >= 8, "삽입 탭에 기존 명령 버튼 그룹");
+  const target = document.querySelector('#icon-toolbar [data-studio-cmd="insert-table"]');
+  let calls = 0;
+  const orig = target.click;
+  target.click = () => { calls += 1; };
+  try {
+    const tableBtn = buttons.find((btn) => btn.getAttribute("aria-label") === "표");
+    assert.ok(tableBtn, "표 버튼");
+    userClick(tableBtn);
+    assert.equal(calls, 1);
+  } finally {
+    target.click = orig;
+  }
+  userClick(document.querySelector('.eo-ribbon-tab[data-ribbon-tab="home"]'));
+  assert.equal(document.getElementById("eo-ribbon-tab-body").hidden, true);
+  assert.equal(document.getElementById("app").dataset.eoRibbonTab, "home");
+});
+
+test("파일 탭은 기존 파일 메뉴 드롭다운을 열고 다시 누르면 닫는다", async () => {
+  const { document, userClick } = await openModule("DOC");
+  const fileTab = document.querySelector('.eo-ribbon-tab[data-ribbon-tab="file"]');
+  const fileItem = document.querySelector('.studio-menubar .menu-item[data-menu="file"]');
+  userClick(fileTab);
+  assert.equal(fileItem.classList.contains("open"), true);
+  assert.equal(fileItem.querySelector(".menu-title").getAttribute("aria-expanded"), "true");
+  userClick(fileTab);
+  assert.equal(fileItem.classList.contains("open"), false);
+});
+
+test("빠른 실행 버튼은 현재 모듈의 새 문서·열기·저장·실행 취소·다시 실행·인쇄 명령을 호출한다", async () => {
+  const { document, userClick } = await openModule("SHEET");
+  const selectors = {
+    new: '.md-item[data-window-new="SHEET"]',
+    open: '.md-item[data-file-open="true"]',
+    save: '.md-item[data-studio-menu-cmd="studio-save"]',
+    undo: '.md-item[data-studio-menu-cmd="studio-undo"]',
+    redo: '.md-item[data-studio-menu-cmd="studio-redo"]',
+    print: '.md-item[data-studio-menu-cmd="print"]',
+  };
+  for (const [kind, selector] of Object.entries(selectors)) {
+    const target = document.querySelector(selector);
+    assert.ok(target, selector);
+    let calls = 0;
+    const orig = target.click;
+    target.click = () => { calls += 1; };
+    try {
+      userClick(document.querySelector(`#eo-titlebar [data-eo-quick="${kind}"]`));
+      assert.equal(calls, 1, kind);
+    } finally {
+      target.click = orig;
+    }
+  }
+});
+
+test("텍스트 글리프 아이콘은 선 SVG 아이콘으로 바뀌고 접근성 이름을 유지한다", async () => {
+  const html = readUi("index.html");
+  assert.ok(!html.includes("tb-icon-text"), "텍스트 글리프 아이콘 없음");
+  const { document } = await openModule("DOC");
+  for (const id of ["btn-toggle-ctrl-marks", "btn-toggle-para-marks", "btn-toggle-doc-grid"]) {
+    const el = document.getElementById(id);
+    assert.ok(el.getAttribute("aria-label"), `${id} 이름`);
+  }
+  for (const selector of [
+    '#icon-toolbar [data-studio-cmd="para-numbering"]',
+    '#icon-toolbar [data-studio-cmd="para-bullet"]',
+    '#icon-toolbar [data-studio-cmd="para-checklist"]',
+    '#icon-toolbar [data-sheet-numfmt="accounting"]',
+    '#icon-toolbar [data-sheet-numfmt="comma"]',
+    '#icon-toolbar [data-sheet-look="font-size-up"]',
+    '#icon-toolbar [data-sheet-look="font-size-down"]',
+  ]) {
+    const btn = document.querySelector(selector);
+    assert.ok(btn.querySelector(".tb-icon-svg svg.eo-icon"), `${selector} 선 아이콘`);
+    assert.ok(btn.getAttribute("aria-label"), `${selector} 이름`);
+  }
+});
+
+test("리본 탭 줄은 화살표 키로 탭 사이를 이동한다", async () => {
+  const { document } = await openModule("DOC");
+  const list = document.getElementById("eo-ribbon-tabs");
+  const homeTab = document.querySelector('.eo-ribbon-tab[data-ribbon-tab="home"]');
+  homeTab.focus?.();
+  const ev = { type: "keydown", key: "ArrowRight", target: homeTab, preventDefault() {} };
+  for (const fn of list._listeners.get("keydown") || []) fn(ev);
+  assert.equal(document.getElementById("app").dataset.eoRibbonTab, "insert");
+  const selected = document.querySelector('.eo-ribbon-tab[aria-selected="true"]');
+  assert.equal(selected.dataset.ribbonTab, "insert");
+});

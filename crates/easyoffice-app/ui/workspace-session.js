@@ -846,6 +846,7 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       for (const item of document.querySelectorAll("[data-hwp-save-as]")) item.hidden = !embed;
       for (const item of document.querySelectorAll("[data-save-as-generic]")) item.hidden = embed;
       syncToolbarRowVisibility();
+      host.__EASYOFFICE_RIBBON_CHROME__?.apply?.(commandModule);
       for (const item of document.querySelectorAll(".md-item[data-studio-menu-cmd]")) {
         const on = studioCommandApplies(item.dataset.studioMenuCmd, commandModule);
         item.setAttribute("aria-disabled", on ? "false" : "true");

@@ -371,11 +371,7 @@ test("F3 (이름 붙여넣기) handles empty focus, arrow keys, double-click, me
 
   // Opening 수식 -> 수식에서 사용 -> 이름 붙여넣기 resets aria-expanded cleanly and outside click closes Name Box dropdown.
   const openUseMenu = async () => {
-    const formulaMenu = await rectOf('.menu-item[data-menu="formula"] .menu-title');
-    assert.ok(formulaMenu);
-    await mouse("mouseMoved", formulaMenu.left + formulaMenu.width / 2, formulaMenu.top + formulaMenu.height / 2, 1);
-    await mouse("mousePressed", formulaMenu.left + formulaMenu.width / 2, formulaMenu.top + formulaMenu.height / 2, 1);
-    await mouse("mouseReleased", formulaMenu.left + formulaMenu.width / 2, formulaMenu.top + formulaMenu.height / 2, 1);
+    await js(`(() => { const item = document.querySelector('.menu-item[data-menu="formula"]'); if (!item.classList.contains("open")) item.querySelector(".menu-title")?.click(); })()`);
     await sleep(80);
     assert.equal(await js(`document.querySelector('.menu-item[data-menu="formula"] .menu-title')?.getAttribute("aria-expanded")`), "true");
     const subRect = await js(`(() => { const el = document.getElementById("sheet-name-use-menu")?.closest(".md-sub"); if (!el) return null; const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; })()`);

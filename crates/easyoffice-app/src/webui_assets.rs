@@ -250,6 +250,7 @@ const JS_ASSETS: &[(&str, &str, &str)] = ui_js_table![
     "print-preview.js",
     "recent-documents-dialog.js",
     "ribbon-catalog.js",
+    "ribbon-chrome.js",
     "ribbon-doc-effects.js",
     "ribbon-history.js",
     "save-payload-doc-meta.js",

@@ -8699,3 +8699,17 @@
 - **Trade-offs** 커버리지 제외 뒤 예상 값은 85% 근처라 새 코드가 몰리면 다시 내려갈 수 있다. `apps/hwp-studio/src/**/*.ts` 커버리지 39.65%와 UI JS 미커버 11,202줄은 별도 작업으로 남긴다. `rust:S3329`·`S1523` 억제 대상 파일이 역할을 바꾸면 항목을 다시 검토해야 한다.
 - **Verified by** `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs 637f505e7a9084ed8d7c96f8e8b439bc0811917f HEAD`, `node --test scripts/test-*.mjs`(3676건 중 3643 통과·33 생략·0 실패), 실 WebKit 2215 `dialogs` 영향 단계(페이지 설정·피벗·붙여넣기)와 `zoom` 스위트 24단계.
 - **Revisit when** 다음 분석에서 새 버그 0·새 취약점 0·새 커버리지 80% 이상이 확인될 때, `apps/hwp-studio/src/**/*.ts`와 UI JS 미커버 파일에 단위·행위 시험을 더할 때.
+
+## PD-500: DOC·SHEET·SLIDE 공통 상단 리본 크롬 골격(2단계 0~1단계)
+
+- **Status** Implemented (QA 요청 2026-12-17). UI: `crates/easyoffice-app/ui/{index.html,tokens.css,shell.css,icons.js,workspace-session.js,ribbon-chrome.js}`, `scripts/{webui-dom-harness.mjs,test-webui-ribbon-chrome-phase2.mjs,test-webui-sheet-cf-real-chrome.mjs,test-webui-sheet-real-chrome.mjs}`, `crates/easyoffice-app/src/{webui_assets.rs,self_test_assets.rs}`, `docs/design-system.md`.
+- **Context** 참조 앱 기준 DOC/SHEET/SLIDE의 상단 크롬은 타이틀바·리본 탭·리본 3단이고, 기존 EasyOffice는 메뉴 줄·아이콘 도구줄·서식 도구줄 3단이었다. QA가 디자인(모듈별 강조색·어두운 크롬 팔레트·타이포그래피)은 제외하고 UI/UX 배치·구조만 1:1로 맞추기로 정했다(2026-12-16 23:57).
+- **Decision (`PD-500`)**
+  1. **3단 치수**: DOC/SHEET/SLIDE 편집 창은 `#eo-titlebar` 38px + `#eo-ribbon-tabs` 32px + 리본 80px = 150px를 쓴다. 활성 탭 아래 막대는 25×3px이고 색은 기존 단일 `--accent-primary` 토큰을 유지한다. 모듈별 강조색 토큰은 추가하지 않는다.
+  2. **모듈별 탭 목록**: DOC 9개, SHEET 10개, SLIDE 12개 탭을 `ribbon-chrome.js`가 그린다. `파일` 탭은 5단계 백스테이지 전까지 기존 파일 메뉴 드롭다운을 연다.
+  3. **기존 명령 유지**: 홈 탭은 기존 도구줄(`#icon-toolbar`, `#doc-style-bar`, `#slide-toolbar`, `#slide-style-bar`)을 80pt 리본으로 재배치하고, 나머지 탭은 기존 명령을 호출하는 리본 그룹 버튼을 보여 준다. 명령·문구·단축키 기준은 유지한다.
+  4. **타이틀바·빠른 실행**: 왼쪽 새 문서·열기·저장·실행 취소·다시 실행·인쇄, 가운데 파일명, 오른쪽 코파일럿·명령 검색·테마. 클라우드·계정 항목은 넣지 않는다.
+  5. **버튼·아이콘**: 리본 버튼은 아이콘 24~28px 위·라벨 1~2줄 약 11px 아래 가운데 정렬, 그룹 구분선·그룹 라벨 또는 툴팁, 드롭다운 삼각형을 쓴다. 텍스트 글리프 아이콘(`1.`, `●`, `☑`, `₩`, `,`, `A+`, `A-` 등)은 `icons.js` 선 아이콘으로 바꾸고 `aria-label`·`title`을 유지한다. `tokens.css`에 크기 단계 토큰만 더하고 모듈 강조색 매핑은 하지 않는다.
+- **Trade-offs** 1단계에서는 탭 본문이 기존 명령 호출 위주의 골격이고, 홈 탭의 콤보·스타일 갤러리·표시 형식 등 정식 배치와 나머지 탭의 전체 명령·갤러리는 2~4단계로 남긴다. HWP·Pages·PDF·BASE·BOARD·홈 창은 기존 메뉴 줄과 도구줄을 그대로 쓴다.
+- **Verified by** `node scripts/check-repo-hygiene.mjs`, `node --test scripts/test-*.mjs`, 실 WebKit `EO_ONLY=pd490`·`EO_ONLY=pd492`·`EO_ONLY=pd493`·`EO_ONLY=zoom` 및 DOC/SHEET/SLIDE 라이트·다크 전/후 캡처(38+32+80, 탭 막대 25×3 측정).
+- **Revisit when** 2단계 홈 탭 서식 콤보·갤러리 배치, 5단계 파일 백스테이지·상태바, 또는 HWP·Pages 공통 컴포넌트 회귀 확인 시.

@@ -6,7 +6,7 @@ ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창�
 
 - `crates/easyoffice-app/ui/tokens.css`가 색·글꼴·간격·반경·그림자 토큰의 유일한 정의입니다. 값은 rhwp-studio `src/styles/base.css`와 같습니다(`--ui-*`, `--accent-*`, `--doc-*`, `--focus-ring`, `--font-family-ui` 등). 라이트가 기본이고 다크는 `:root[data-theme-effective="dark"]`가 덮어씁니다.
 - `styles.css`와 `shell.css`는 색을 `var(--…)`로만 씁니다. 리터럴 색, `--eo-*` 변수, `data-theme="…"` 선택자는 둘 수 없습니다(`test-webui-theme.mjs`가 검사).
-- 문서 종이·공문서 서식·슬라이드 쇼처럼 테마와 무관한 고정 색은 `content.css`에만 둡니다. 종이(`#doc-editor`, `.slide-stage`, `.pdf-page-card`)는 라이트 `--ui-*`·`--accent-*`와 `--color-*` 별칭을 `content.css`의 한 규칙에서 다시 선언해 어두운 테마에서도 밝게 유지됩니다. 별칭은 `:root`에서 이미 풀리므로 `--ui-*`만 다시 선언하면 다크 값이 새어 들어옵니다. 종이 안 컨트롤은 토큰만 읽으면 됩니다.
+- 문서 종이·공문서 서식·슬라이드 쇼처럼 테마와 무관한 고정 색은 `content.css`에만 둡니다. 종이(`#doc-editor`, `.slide-stage`, `.slide-thumb-preview`, `.pdf-page-card`)는 라이트 `--ui-*`·`--accent-*`와 `--color-*` 별칭을 `content.css`의 한 규칙에서 다시 선언해 어두운 테마에서도 밝게 유지됩니다. 별칭은 `:root`에서 이미 풀리므로 `--ui-*`만 다시 선언하면 다크 값이 새어 들어옵니다. 종이 안 컨트롤은 토큰만 읽으면 됩니다.
 
 | 용도 | 토큰 |
 | --- | --- |
@@ -17,6 +17,8 @@ ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창�
 | 강조 (글자·선·호버) / 포커스 링 | `--accent-strong` / `--ui-primary-hover` / `--focus-ring` |
 | 문서 작업 영역 / 종이 / 안내선 | `--doc-workspace` / `--doc-paper` / `--doc-guide-stroke` |
 | 위험 / 경고 / 링크 | `--ui-danger` / `--ui-warning-*` / `--ui-link` |
+| SHEET 선택·활성 머리글·활성 탭 | `--accent-sheet` / `--accent-sheet-strong` / `--accent-sheet-soft` / `--accent-sheet-line` / `--sheet-selection-fill` / `--sheet-selection-stroke` |
+| SLIDE 썸네일 선택 테두리·번호 | `--accent-slide` / `--accent-slide-strong` / `--accent-slide-soft` |
 
 대비 기준은 크롬 글자 4.5:1, 아이콘 3:1이며 테스트가 토큰 값으로 계산합니다. `--ui-text-hint`처럼 대비가 낮은 토큰은 작은 글자의 바탕 위에 쓰지 않습니다. 흰 글자와 `--ui-menu-open`이 4.2:1인 다크 테마에서는 열린 메뉴를 `--ui-selected` 바탕에 `--ui-text`로, 기본 버튼을 `--accent-strong` 바탕에 `--ui-bg` 글자로 그립니다. 라이트·다크 테마 모두에서 `--doc-guide-stroke`는 종이(`--doc-paper`) 위 4.5:1 이상을 유지합니다.
 
@@ -110,6 +112,13 @@ ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창�
 | 포커스 고리 | `--focus-ring-width` | 2px | 키보드 포커스 윤곽선 두께 | 2px |
 
 본문 안쪽 여백 `--dialog-padding`(12px)과 제목 줄 높이(24px)도 촘촘한 도구 대화상자 밀도에 맞춰 동일 격자로 정렬합니다.
+
+## 4-4. 작업 영역 치수: SHEET·SLIDE (PD-502)
+
+3단계 작업 영역은 참조 앱 실측 배치·치수를 `tokens.css`의 `--sheet-*`·`--slide-*` 토큰으로 옮기고, 색은 3모드 토큰의 SHEET 초록(`--accent-sheet*`, `--sheet-selection-*`)과 SLIDE 주황(`--accent-slide*`)을 씁니다. 2단계 홈 리본(`ribbon-home.js`)은 그대로 위에 둡니다.
+
+- **SHEET**: 행 높이 16px(`--sheet-row-height`), 행 머리글 28px(`--sheet-row-head-width`), 열 머리글 19px(`--sheet-head-height`), 기본 열 폭 68px(`--sheet-col-width`), 머리글 모서리 칸은 비웁니다. 활성 행·열 머리글과 선택 칸은 SHEET 초록 토큰, `#pane-sheet`의 `--table-selection-*` 오버라이드는 `--sheet-selection-*`입니다. 수식 입력줄은 35px(`--sheet-formula-bar-height`)이며 이름 상자·세로 점 3개 목록(`#btn-name-box-menu`)·취소(`#btn-formula-cancel`)·확인(`#btn-eval-formula`, 22px 아이콘 단추)·`fx`·입력 칸 순서입니다. 탭 바는 30px(`--sheet-tab-bar-height`)으로 왼쪽 `|◀ ◀ ▶ ▶|` 이동 단추 4개(`--sheet-tab-nav-btn-size`)와 `+` 단추를 두고, 활성 탭은 진한 배경과 `--accent-sheet-strong` 글자입니다. 새 탭 바 규칙은 `.sheet-tab-bar:not(.base-sheet-tab-bar)`로 한정해 BASE·HWP·Pages 탭 바를 건드리지 않습니다.
+- **SLIDE**: 왼쪽 썸네일 레일 258px(`--slide-rail-width`), 미리보기 204×115px 16:9(`--slide-thumb-width`/`--slide-thumb-height`), 선택 테두리 3px와 번호는 `--accent-slide`, 미리보기 바탕은 `content.css` 종이 팔레트입니다. `slide-thumb-view.js`가 실제 슬라이드 쇼 프레임(`buildSlideFrame`)을 미리보기에 마운트하고 보이는 창과 활성 슬라이드만 최대 16개 유지합니다. 작업 영역은 가운데 정렬 16:9 스테이지(`--slide-workspace-padding-left` 35px·`--slide-workspace-padding-right` 24px)와 기본 표시 노트 상자로 구성합니다.
 
 ## 5. 새 화면을 만들 때
 

@@ -58,6 +58,9 @@ select:focus-visible,
 .sb-font-select { width: 180px; }
 .sb-ls-select { width: 78px; }
 .sb-size-input { width: 42px; height: 100%; padding: 0 var(--space-2); text-align: center; font-variant-numeric: tabular-nums; border-width: 0; background: transparent; outline: none; }
+@supports (field-sizing: content) {
+  .sb-size-input { field-sizing: content; width: auto; min-width: 2ch; padding: 0 0 0 var(--space-2); }
+}
 .sb-size-unit, .eo-style-chip { font-size: var(--control-font-size); color: var(--ui-text-secondary); white-space: nowrap; }
 .eo-style-sep { color: var(--ui-border-strong); user-select: none; margin: 0 2px; }
 .sb-stepper-col { display: inline-flex; flex-direction: column; height: 100%; width: var(--stepper-width); }

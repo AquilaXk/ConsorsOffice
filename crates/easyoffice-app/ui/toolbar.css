@@ -419,12 +419,16 @@
   border-color: var(--color-focus-border);
 }
 
+/* The unit is an inline suffix of the value, not a divided cell of its own. */
 .sb-size-group .sb-size-unit:not([hidden]) {
   display: inline-flex;
+  flex: none;
   align-items: center;
+  align-self: center;
   height: 100%;
-  padding: 0 var(--space-2);
-  border-left: 1px solid var(--ui-border-light);
+  margin-inline-start: var(--space-2);
+  padding: 0 var(--space-2) 0 0;
+  pointer-events: none;
 }
 
 /* Style bar compact stepper column (PD-377, PD-477): CSS Grid two equal stacked button tracks sharing the

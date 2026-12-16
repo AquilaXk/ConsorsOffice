@@ -755,7 +755,7 @@ test("the line-spacing combo hides its tiny arrow cell and keeps the value area 
   assert.match(block("\n.custom-select-arrow {"), /display:\s*inline-flex/, "other combo boxes keep their arrow cell");
 });
 
-test("the line-spacing value box and the stacked up/down arrow box have the same height", () => {
+test("the line-spacing value box and the stacked up/down arrow box have the same height", { skip: !fs.existsSync(path.join(REPO, "third_party/rhwp/rhwp-studio/src/styles/style-bar.css")) }, () => {
   const combo = readText(path.join(REPO, "apps/hwp-studio/src/styles/custom-select.css"));
   const styleBar = readText(path.join(REPO, "third_party/rhwp/rhwp-studio/src/styles/style-bar.css"));
   const html = readText(path.join(REPO, "apps/hwp-studio/index.html"));

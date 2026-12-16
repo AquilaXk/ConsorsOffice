@@ -1,14 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { readText } from "./test-support/read-text.mjs";
 import { styleRules } from "./design-guard.mjs";
 
 // Regression guard for the HWP formatting toolbar combos: style/language/font combos take the reference
 // `.sb-combo` 27px height, the line-spacing combo keeps its 27px exception and dialog combos stay 22px.
+// The reference file lives in the rhwp submodule, which CI does not check out, so the test is skipped
+// when the file is absent (same pattern as the height test in scripts/test-hwp-studio.mjs).
 
 const css = readText(fileURLToPath(new URL("../apps/hwp-studio/src/styles/custom-select.css", import.meta.url)));
-const reference = readText(fileURLToPath(new URL("../third_party/rhwp/rhwp-studio/src/styles/style-bar.css", import.meta.url)));
+const referencePath = fileURLToPath(new URL("../third_party/rhwp/rhwp-studio/src/styles/style-bar.css", import.meta.url));
 const declaration = (selector, property) => {
   const rules = styleRules(css).filter((rule) => rule.selector === selector);
   for (const rule of rules) {
@@ -18,7 +21,8 @@ const declaration = (selector, property) => {
   return undefined;
 };
 
-test("hwp-studio style-bar combos match the reference .sb-combo height and dialogs keep 22px", () => {
+test("hwp-studio style-bar combos match the reference .sb-combo height and dialogs keep 22px", { skip: !fs.existsSync(referencePath) }, () => {
+  const reference = readText(referencePath);
   const referenceHeight = styleRules(reference)
     .filter((rule) => rule.selector.split(",").map((part) => part.trim()).includes(".sb-combo"))
     .map((rule) => rule.declarations.find(([name]) => name === "height")?.[1])

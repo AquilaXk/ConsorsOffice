@@ -1,6 +1,6 @@
 /* EasyOffice BASE 데이터시트·보드·일정 뷰 스타일 — `tokens.css` 디자인·글자 토큰 전용 */
 .base-pane:not([hidden]) { display: flex; flex-direction: column; flex: 1 1 auto; height: 100%; min-height: 0; background: var(--doc-workspace); color: var(--ui-text); font-family: var(--font-family-ui); font-size: var(--font-size-base); }
-.base-group-select { min-width: 124px; }
+.base-group-select { min-width: 124px; align-self: center; }
 #pane-base .custom-select { height: var(--control-height-sm); }
 #pane-base .custom-select-value { padding-right: var(--space-3); }
 #pane-base .custom-select-value, #pane-base .custom-select-sizer { grid-area: 1 / 1; }

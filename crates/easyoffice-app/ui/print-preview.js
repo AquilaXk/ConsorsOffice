@@ -122,14 +122,40 @@
       else delete card.dataset.currentPage;
     }
 
-    const pageStatus = $("pp-page-status");
-    if (pageStatus) {
-      pageStatus.textContent = (totalPages > 0 ? currentPage : 0) + " / " + totalPages + " 쪽";
-    }
+    syncModuleTerms();
+  }
+
+  function syncModuleTerms() {
+    const mod = activeModuleCode();
+    const isHwp = mod === "HWP_EMBED" || mod === "HWP";
+    const isPages = mod === "DOC" && doc.getElementById("doc-editor")?.dataset?.eoDocFlavor === "pages";
+    const unit = isHwp ? "쪽" : "페이지";
+    const singleBtn = $("btn-pp-single");
+    const spreadBtn = $("btn-pp-spread");
+    const fitWidthBtn = $("btn-pp-fit-width");
+    const fitPageBtn = $("btn-pp-fit-page");
     const prevBtn = $("btn-pp-prev");
     const nextBtn = $("btn-pp-next");
-    if (prevBtn) prevBtn.disabled = totalPages <= 1 || currentPage <= 1;
-    if (nextBtn) nextBtn.disabled = totalPages <= 1 || currentPage >= totalPages;
+    const pageStatus = $("pp-page-status");
+    if (singleBtn) singleBtn.textContent = isHwp ? "한 쪽" : "한 페이지";
+    if (spreadBtn) spreadBtn.textContent = isHwp ? "두 쪽" : "두 페이지";
+    if (fitWidthBtn) fitWidthBtn.textContent = isHwp ? "폭 맞춤" : isPages ? "페이지 너비에 맞추기" : "페이지 너비";
+    if (fitPageBtn) fitPageBtn.textContent = isHwp ? "쪽 맞춤" : isPages ? "페이지 맞추기" : "페이지 맞춤";
+    if (prevBtn) {
+      prevBtn.setAttribute("aria-label", `이전 ${unit}`);
+      prevBtn.setAttribute("title", `이전 ${unit}`);
+      prevBtn.disabled = totalPages <= 1 || currentPage <= 1;
+    }
+    if (nextBtn) {
+      nextBtn.setAttribute("aria-label", `다음 ${unit}`);
+      nextBtn.setAttribute("title", `다음 ${unit}`);
+      nextBtn.disabled = totalPages <= 1 || currentPage >= totalPages;
+    }
+    singleBtn?.closest?.(".print-preview-group")?.setAttribute("aria-label", `${unit} 모양`);
+    prevBtn?.closest?.(".print-preview-group")?.setAttribute("aria-label", `${unit} 이동`);
+    if (pageStatus) {
+      pageStatus.textContent = (totalPages > 0 ? currentPage : 0) + " / " + totalPages + " " + unit;
+    }
   }
 
   async function refreshNow() {
@@ -217,6 +243,7 @@
     host.__EASYOFFICE_DOC_READING_MODE__?.close?.(true);
     openState = true;
     pane.hidden = false;
+    host.__EASYOFFICE_DOCKED_PANELS__?.syncRightDockOffset?.(doc);
     await refreshNow();
     return true;
   }
@@ -228,6 +255,7 @@
     const pane = $("print-preview-pane");
     if (pane) pane.hidden = true;
     $("print-preview-stage")?.replaceChildren();
+    host.__EASYOFFICE_DOCKED_PANELS__?.syncRightDockOffset?.(doc);
   }
 
   async function toggle() {
@@ -281,6 +309,7 @@
   }
 
   function syncModuleVisibility() {
+    syncModuleTerms();
     if (!openState) return;
     if (!isCurrentModuleSupported()) {
       close();
@@ -360,6 +389,7 @@
       const obs = new host.MutationObserver(() => syncModuleVisibility());
       obs.observe(appEl, { attributes: true, attributeFilter: ["data-module", "data-hwp-embed"] });
     }
+    syncModuleTerms();
   }
 
   const api = {
@@ -371,6 +401,7 @@
     setArrangement,
     setZoomMode,
     goToPage,
+    syncModuleTerms,
   };
   host.__EASYOFFICE_PRINT_PREVIEW__ = api;
 

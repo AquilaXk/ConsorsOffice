@@ -22,7 +22,7 @@ const TITLES = {
   HWP: ["파일", "편집", "보기", "입력", "서식", "쪽", "표", "도구", "도움말"],
   SHEET: ["파일", "편집", "보기", "삽입", "서식", "수식", "데이터", "도구", "도움말"],
   SLIDE: ["파일", "편집", "보기", "삽입", "서식", "슬라이드", "슬라이드 쇼", "도구", "도움말"],
-  PDF: ["파일", "편집", "보기", "주석", "쪽", "도구", "도움말"],
+  PDF: ["파일", "편집", "보기", "주석", "페이지", "도구", "도움말"],
   BASE: ["파일", "편집", "보기", "도구", "도움말"],
   BOARD: ["파일", "편집", "보기", "도구", "도움말"],
   START: ["파일", "편집", "보기", "도구", "도움말"],
@@ -120,7 +120,7 @@ test("the spreadsheet toolbar and 도구 menu leave out the word processor's mar
   assert.equal(shownCommands(doc.document).has("review-stats"), true);
 });
 
-test("the presentation has 슬라이드 and 슬라이드 쇼 menus and the PDF has 주석 and 쪽", async () => {
+test("the presentation has 슬라이드 and 슬라이드 쇼 menus and the PDF has 주석 and 페이지", async () => {
   const slide = await open("SLIDE");
   await flushAsyncTurns(10);
   assert.deepEqual(commandsOf(slide.document, "슬라이드"), ["slide-mod-master", "slide-mod-snap"]);
@@ -128,7 +128,7 @@ test("the presentation has 슬라이드 and 슬라이드 쇼 menus and the PDF h
   const pdf = await open("PDF");
   await flushAsyncTurns(10);
   assert.deepEqual(commandsOf(pdf.document, "주석"), ["pdf-mod-highlight", "review-comment"]);
-  assert.deepEqual(commandsOf(pdf.document, "쪽"), ["pdf-mod-rotate", "pdf-mod-splitmerge"]);
+  assert.deepEqual(commandsOf(pdf.document, "페이지"), ["pdf-mod-rotate", "pdf-mod-splitmerge"]);
 });
 
 test("the document window keeps its menus and the Hangul window's fallback editor adds its own items", async () => {
@@ -175,9 +175,9 @@ test("keyboard navigation between menus skips the menus of other kinds", async (
   press(view, "ArrowRight");
   assert.ok(document.activeElement === titleOf("annotate"), "보기 -> 주석 (no 입력)");
   press(document.activeElement, "ArrowRight");
-  assert.ok(document.activeElement === titleOf("page"), "주석 -> 쪽 (no 서식)");
+  assert.ok(document.activeElement === titleOf("page"), "주석 -> 페이지 (no 서식)");
   press(document.activeElement, "ArrowRight");
-  assert.ok(document.activeElement === titleOf("tool"), "쪽 -> 도구 (no 표)");
+  assert.ok(document.activeElement === titleOf("tool"), "페이지 -> 도구 (no 표)");
   press(document.activeElement, "End");
   assert.ok(document.activeElement === titleOf("help"));
 });

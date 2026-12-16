@@ -284,7 +284,6 @@
     "tool:review-verify": "studio-cmd:review-verify",
     "tool:doc-inspect": "verify-act:doc-inspect",
     "tool:a11y-check": "verify-act:a11y-check",
-    "tool:bench-run": "studio-cmd:bench-run",
     "tool:review-track": "studio-cmd:review-track",
     "tool:review-accept-all": "studio-cmd:review-accept-all",
     "tool:review-reject-all": "studio-cmd:review-reject-all",

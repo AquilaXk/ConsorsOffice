@@ -54,7 +54,7 @@ pub fn label(id: &str) -> Option<&'static str> {
 
 pub const HWP_ITEMS: &[MenuItemSpec] = &[
     editor("edit:format-copy", "모양 복사"),
-    editor("edit:format-paste", "모양 붙여넣기"),
+    editor("edit:format-paste", "모양 붙이기"),
     editor("view:zoom-50", "50%"),
     editor("view:zoom-75", "75%"),
     editor("view:zoom-125", "125%"),
@@ -130,7 +130,7 @@ pub const HWP_ITEMS: &[MenuItemSpec] = &[
     editor("table:border-one", "하나의 셀처럼 적용"),
     editor("table:row-equal", "셀 높이를 같게"),
     editor("table:transpose-copy", "행/열 바꿈 복사"),
-    editor("table:transpose-paste", "행/열 바꿈 붙여넣기"),
+    editor("table:transpose-paste", "행/열 바꿈 붙이기"),
     editor("table:block-formula", "블록 계산식"),
     editor("table:block-avg", "블록 평균"),
     editor("table:block-product", "블록 곱"),

@@ -211,10 +211,10 @@
       if (appVal || formShown) blocks.push({ id: "pdf:input:pdf-form-applicant", text: appVal ? "신청인 성명 " + appVal : "신청인 성명" });
       const deptVal = String(document.getElementById("pdf-form-dept")?.value || "");
       if (deptVal || formShown) blocks.push({ id: "pdf:input:pdf-form-dept", text: deptVal ? "소속 부서명 " + deptVal : "소속 부서명" });
-      document.querySelectorAll("#pdf-form-extracted .pdf-form-extracted-chip").forEach((chip, idx) => {
-        const raw = String(chip.textContent || "");
-        const t = raw.endsWith(": (입력 없음)") ? raw.slice(0, -": (입력 없음)".length) : raw;
-        if (t) blocks.push({ id: `pdf:chip:${idx}`, text: t });
+      document.querySelectorAll("#pdf-form-extracted input[data-pdf-form-field]").forEach((input, idx) => {
+        const value = String(input.value || "").trim();
+        const name = String(input.dataset.pdfFormField || "");
+        if (name) blocks.push({ id: `pdf:chip:${idx}`, text: value ? `${name}: ${value}` : name });
       });
       index.setBlocks(blocks);
     }
@@ -265,9 +265,10 @@
       } else if (kind === "chip") {
         const grid = document.getElementById("pdf-acroform-grid");
         if (grid) grid.hidden = false;
-        const chip = document.querySelectorAll("#pdf-form-extracted .pdf-form-extracted-chip")[Number(parts[2])];
-        chip?.classList?.add("eo-search-hit");
-        chip?.scrollIntoView?.({ block: "nearest" });
+        const input = document.querySelectorAll("#pdf-form-extracted input[data-pdf-form-field]")[Number(parts[2])];
+        input?.closest?.(".pdf-form-extracted-field")?.classList?.add("eo-search-hit");
+        input?.classList?.add("eo-search-hit");
+        input?.scrollIntoView?.({ block: "nearest" });
       } else if (kind === "para") {
         const p = document.querySelectorAll("#pdf-page-card p:not(#pdf-form-status)")[Number(parts[2])];
         p?.classList?.add("eo-search-hit");

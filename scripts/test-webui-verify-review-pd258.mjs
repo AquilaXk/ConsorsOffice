@@ -330,14 +330,14 @@ test("PD-258 창 내 실시간 인쇄 미리보기: 참조 앱 한국어 명칭,
   assert.equal(toolbar.getAttribute("role"), "toolbar");
   assert.equal(toolbar.getAttribute("aria-label"), "인쇄 미리 보기 도구");
   assert.equal(pane.querySelector(".print-preview-title")?.textContent, "인쇄 미리 보기");
-  assert.equal($(document, "btn-pp-single")?.textContent, "한 쪽");
-  assert.equal($(document, "btn-pp-spread")?.textContent, "두 쪽");
+  assert.equal($(document, "btn-pp-single")?.textContent, "한 페이지");
+  assert.equal($(document, "btn-pp-spread")?.textContent, "두 페이지");
   assert.equal($(document, "btn-pp-zoom-out")?.getAttribute("aria-label"), "축소");
   assert.equal($(document, "btn-pp-zoom-in")?.getAttribute("aria-label"), "확대");
-  assert.equal($(document, "btn-pp-fit-width")?.textContent, "폭 맞춤");
-  assert.equal($(document, "btn-pp-fit-page")?.textContent, "쪽 맞춤");
-  assert.equal($(document, "btn-pp-prev")?.getAttribute("aria-label"), "이전 쪽");
-  assert.equal($(document, "btn-pp-next")?.getAttribute("aria-label"), "다음 쪽");
+  assert.equal($(document, "btn-pp-fit-width")?.textContent, "페이지 너비");
+  assert.equal($(document, "btn-pp-fit-page")?.textContent, "페이지 맞춤");
+  assert.equal($(document, "btn-pp-prev")?.getAttribute("aria-label"), "이전 페이지");
+  assert.equal($(document, "btn-pp-next")?.getAttribute("aria-label"), "다음 페이지");
   assert.equal($(document, "btn-pp-print")?.textContent, "인쇄");
   assert.equal($(document, "btn-pp-close")?.textContent, "닫기");
 
@@ -359,7 +359,7 @@ test("PD-258 창 내 실시간 인쇄 미리보기: 참조 앱 한국어 명칭,
   const stage = $(document, "print-preview-stage");
   assert.equal(stage.querySelectorAll(".print-preview-sheet").length, 1);
   assert.match(stage.textContent, /초기 문서 내용/);
-  assert.equal($(document, "pp-page-status").textContent, "1 / 1 쪽");
+  assert.equal($(document, "pp-page-status").textContent, "1 / 1 페이지");
 
   // Mutate #doc-editor and verify 80ms debounced live update in preview stage.
   p1.textContent = "실시간 문서 미리보기 반영 완료";
@@ -416,7 +416,7 @@ test("PD-258 창 내 실시간 인쇄 미리보기: 참조 앱 한국어 명칭,
   assert.equal(sheets[0].dataset.pageNumber, "1");
   assert.equal(sheets[1].dataset.pageNumber, "2");
   assert.match(stage.textContent, /실시간 슬라이드 도형/);
-  assert.equal($(document, "pp-page-status").textContent, "1 / 2 쪽");
+  assert.equal($(document, "pp-page-status").textContent, "1 / 2 페이지");
 
   // Spread / single toggle
   userClick($(document, "btn-pp-spread"));
@@ -440,9 +440,9 @@ test("PD-258 창 내 실시간 인쇄 미리보기: 참조 앱 한국어 명칭,
 
   // Page navigation
   userClick($(document, "btn-pp-next"));
-  assert.equal($(document, "pp-page-status").textContent, "2 / 2 쪽");
+  assert.equal($(document, "pp-page-status").textContent, "2 / 2 페이지");
   userClick($(document, "btn-pp-prev"));
-  assert.equal($(document, "pp-page-status").textContent, "1 / 2 쪽");
+  assert.equal($(document, "pp-page-status").textContent, "1 / 2 페이지");
 
   // Print button delegates to officePrint.print()
   host.CSSStyleSheet = class FakePrintSheet {

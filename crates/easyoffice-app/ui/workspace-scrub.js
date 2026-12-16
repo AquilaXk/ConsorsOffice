@@ -107,6 +107,7 @@
         inputScrubField(document.getElementById("pdf-form-applicant")),
         inputScrubField(document.getElementById("pdf-form-dept")),
         inputScrubField(document.getElementById("pdf-highlight-input")),
+        ...Array.from(document.querySelectorAll("#pdf-form-extracted input[data-pdf-form-field]")).map(inputScrubField),
       ];
       const fieldPromises = fields.map(requestFieldScrub);
       const [groupResults, ...fieldResults] = await Promise.all([

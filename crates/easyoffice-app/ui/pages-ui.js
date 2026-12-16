@@ -338,6 +338,8 @@
       const colorWord = word ? "글꼴 색" : pages ? "텍스트 색상" : "글자 색";
       const highlightWord = word ? "텍스트 강조 색" : pages ? "하이라이트" : "형광펜";
       const sizeWord = hwp ? "글자 크기" : word ? "글꼴 크기" : pages ? "서체 크기" : "글자 크기";
+      const isMac = /mac|iphone|ipad/i.test(String(doc.defaultView?.navigator?.userAgentData?.platform || doc.defaultView?.navigator?.platform || host.navigator?.platform || ""));
+      const copilotShortcut = isMac ? "⇧⌘K" : "Ctrl+Shift+K";
       const labels = [
         ["#btn-stylebar-textcolor", `${colorWord} 적용`, colorWord],
         ["#doc-textcolor-host .sb-color-arrow", `${colorWord} 선택`],
@@ -351,7 +353,7 @@
         ["#btn-zoom-fit-width", word ? "페이지 너비" : pages ? "페이지 너비에 맞추기" : "폭 맞춤"],
         ["#btn-zoom-fit-page", word ? "한 페이지" : pages ? "페이지 맞추기" : "쪽 맞춤"],
         // The Pages window gives ⇧⌘K to 주석 추가 (PD-400), so the copilot is the toolbar button only.
-        ["#btn-copilot-toggle", "코파일럿", pages ? "코파일럿" : "코파일럿 (Ctrl+Shift+K)"],
+        ["#btn-copilot-toggle", "코파일럿", pages ? "코파일럿" : `코파일럿 (${copilotShortcut})`],
         ['[data-hf-action="page-number"]', word || pages ? "페이지 번호 삽입" : "쪽 번호 삽입"],
         ['[data-hf-action="total-pages"]', word || pages ? "페이지 수 삽입" : "총 쪽수 삽입"],
       ];
@@ -379,6 +381,7 @@
       }
       const insp = byId("pages-inspector");
       if (insp) insp.hidden = !(isPages && inspectorOpen);
+      host.__EASYOFFICE_DOCKED_PANELS__?.syncRightDockOffset?.(doc);
       const toggleItem = doc.querySelector("[data-pages-inspector-toggle]");
       if (toggleItem) toggleItem.setAttribute("aria-checked", isPages && inspectorOpen ? "true" : "false");
       syncSidebarKind();

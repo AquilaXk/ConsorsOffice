@@ -86,6 +86,7 @@ pub struct PagePlan {
 }
 
 /// Which rendered PDF XObject the worker asks the shell to draw (`NEED_OVERLAY` byte 9).
+#[repr(u8)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum OverlayKind {
     /// Page watermark only.
@@ -100,18 +101,20 @@ pub enum OverlayKind {
     ApplicantLabeled = 4,
     /// Framed `"부서: …"` appearance for a studio-added department `/Tx` widget.
     DepartmentLabeled = 5,
+    /// Value-only appearance for an existing generic `/Tx` widget, by index into `Overlay.fields`.
+    GenericField(usize) = 6,
 }
 
 impl OverlayKind {
-    pub fn from_byte(b: u8) -> Option<Self> {
-        match b {
-            0 => Some(Self::Watermark),
-            1 => Some(Self::FirstPage),
-            2 => Some(Self::ApplicantField),
-            3 => Some(Self::DepartmentField),
-            4 => Some(Self::ApplicantLabeled),
-            5 => Some(Self::DepartmentLabeled),
-            _ => None,
+    fn tag(self) -> u8 {
+        match self {
+            Self::Watermark => 0,
+            Self::FirstPage => 1,
+            Self::ApplicantField => 2,
+            Self::DepartmentField => 3,
+            Self::ApplicantLabeled => 4,
+            Self::DepartmentLabeled => 5,
+            Self::GenericField(_) => 6,
         }
     }
 }
@@ -130,6 +133,13 @@ pub struct WireMarkup {
 pub struct WireForm {
     pub applicant: Option<String>,
     pub department: Option<String>,
+}
+
+/// One generic `/AcroForm` `/Tx` field edit by its displayed or PDF name.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WireFormField {
+    pub name: String,
+    pub value: String,
 }
 
 /// Makes the PDF of an overlay or widget appearance of `width` x `height` points.
@@ -171,7 +181,7 @@ pub fn from_worker_render_cap(tag: u8) -> usize {
 /// bytes), warn with a sentence, fail with a sentence, or answer; only the answer may be large.
 pub fn from_worker_cap(tag: u8) -> usize {
     match tag {
-        NEED_OVERLAY => 9,
+        NEED_OVERLAY => 13,
         WARNING => MAX_WARNING_BYTES,
         RES_ERR => 4096,
         RES_OK => MAX_FRAME_BYTES,
@@ -218,6 +228,8 @@ pub fn read_frame<R: Read + ?Sized>(
 
 /// Largest text field encoded in a [`BuildHead`] (bytes).
 const MAX_HEAD_TEXT_BYTES: usize = 2048;
+/// Most generic form field edits encoded in a [`BuildHead`].
+const MAX_HEAD_FORM_FIELDS: usize = 2048;
 
 /// The plan of a build, sent before the sources.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -228,6 +240,7 @@ pub struct BuildHead {
     pub stamp: Option<String>,
     pub markup: Option<WireMarkup>,
     pub form: WireForm,
+    pub fields: Vec<WireFormField>,
 }
 
 fn put_text(out: &mut Vec<u8>, text: &Option<String>) {
@@ -272,6 +285,15 @@ impl BuildHead {
         put_markup(&mut out, &self.markup);
         put_text(&mut out, &self.form.applicant);
         put_text(&mut out, &self.form.department);
+        out.extend_from_slice(
+            &u32::try_from(self.fields.len())
+                .unwrap_or(u32::MAX)
+                .to_le_bytes(),
+        );
+        for field in &self.fields {
+            put_text(&mut out, &Some(field.name.clone()));
+            put_text(&mut out, &Some(field.value.clone()));
+        }
         for page in &self.pages {
             out.extend_from_slice(&u32::try_from(page.source).unwrap_or(u32::MAX).to_le_bytes());
             out.extend_from_slice(&u32::try_from(page.index).unwrap_or(u32::MAX).to_le_bytes());
@@ -296,6 +318,16 @@ impl BuildHead {
             applicant: at.text()?,
             department: at.text()?,
         };
+        let field_count = at.u32()? as usize;
+        if field_count > MAX_HEAD_FORM_FIELDS {
+            return None;
+        }
+        let mut fields = Vec::with_capacity(field_count);
+        for _ in 0..field_count {
+            let name = at.text()??;
+            let value = at.text()??;
+            fields.push(WireFormField { name, value });
+        }
         let mut pages = Vec::with_capacity(count);
         for _ in 0..count {
             let (source, index) = (at.u32()? as usize, at.u32()? as usize);
@@ -316,6 +348,7 @@ impl BuildHead {
             stamp,
             markup,
             form,
+            fields,
         })
     }
 }
@@ -379,20 +412,41 @@ impl<'a> Cursor<'a> {
 
 /// A request for the overlay or widget appearance of `width` x `height` points.
 pub fn encode_overlay_need(width: f32, height: f32, kind: OverlayKind) -> Vec<u8> {
-    let mut out = Vec::with_capacity(9);
+    let mut out = Vec::with_capacity(13);
     out.extend_from_slice(&width.to_le_bytes());
     out.extend_from_slice(&height.to_le_bytes());
-    out.push(kind as u8);
+    out.push(kind.tag());
+    if let OverlayKind::GenericField(index) = kind {
+        out.extend_from_slice(&u32::try_from(index).unwrap_or(u32::MAX).to_le_bytes());
+    }
     out
 }
 
 pub fn decode_overlay_need(bytes: &[u8]) -> Option<(f32, f32, OverlayKind)> {
-    let [a, b, c, d, e, f, g, h, s] = <[u8; 9]>::try_from(bytes).ok()?;
+    if bytes.len() != 9 && bytes.len() != 13 {
+        return None;
+    }
+    let [a, b, c, d, e, f, g, h, s] = <[u8; 9]>::try_from(&bytes[..9]).ok()?;
     let (w, h) = (
         f32::from_le_bytes([a, b, c, d]),
         f32::from_le_bytes([e, f, g, h]),
     );
-    let kind = OverlayKind::from_byte(s)?;
+    let kind = match s {
+        0 if bytes.len() == 9 => OverlayKind::Watermark,
+        1 if bytes.len() == 9 => OverlayKind::FirstPage,
+        2 if bytes.len() == 9 => OverlayKind::ApplicantField,
+        3 if bytes.len() == 9 => OverlayKind::DepartmentField,
+        4 if bytes.len() == 9 => OverlayKind::ApplicantLabeled,
+        5 if bytes.len() == 9 => OverlayKind::DepartmentLabeled,
+        6 if bytes.len() == 13 => {
+            let index = u32::from_le_bytes(bytes[9..13].try_into().ok()?) as usize;
+            if index >= MAX_HEAD_FORM_FIELDS {
+                return None;
+            }
+            OverlayKind::GenericField(index)
+        }
+        _ => return None,
+    };
     (w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0).then_some((w, h, kind))
 }
 
@@ -437,7 +491,8 @@ mod tests {
         };
         // The right size passes, one byte more does not; unknown tags never do.
         assert!(read_frame(&mut &frame(NEED_OVERLAY, 9)[..], from_worker_cap).is_ok());
-        assert!(read_frame(&mut &frame(NEED_OVERLAY, 10)[..], from_worker_cap).is_err());
+        assert!(read_frame(&mut &frame(NEED_OVERLAY, 13)[..], from_worker_cap).is_ok());
+        assert!(read_frame(&mut &frame(NEED_OVERLAY, 14)[..], from_worker_cap).is_err());
         assert!(read_frame(&mut &frame(WARNING, MAX_WARNING_BYTES)[..], from_worker_cap).is_ok());
         assert!(read_frame(
             &mut &frame(WARNING, MAX_WARNING_BYTES + 1)[..],
@@ -495,6 +550,10 @@ mod tests {
                 applicant: Some("홍길동".into()),
                 department: Some(String::new()),
             },
+            fields: vec![WireFormField {
+                name: "계약 번호".into(),
+                value: "2026-043".into(),
+            }],
         };
         let bytes = head.encode();
         assert_eq!(BuildHead::decode(&bytes, 64, 5000), Some(head.clone()));
@@ -532,10 +591,32 @@ mod tests {
             OverlayKind::DepartmentField,
             OverlayKind::ApplicantLabeled,
             OverlayKind::DepartmentLabeled,
+            OverlayKind::GenericField(7),
         ] {
             let encoded = encode_overlay_need(120.0, 20.0, kind);
             assert_eq!(decode_overlay_need(&encoded), Some((120.0, 20.0, kind)));
         }
+        assert_eq!(
+            decode_overlay_need(&encode_overlay_need(
+                120.0,
+                20.0,
+                OverlayKind::GenericField(1)
+            ))
+            .map(|v| v.2),
+            Some(OverlayKind::GenericField(1))
+        );
+        let mut generic = encode_overlay_need(120.0, 20.0, OverlayKind::GenericField(1));
+        assert_eq!(generic.len(), 13);
+        generic[8] = 5;
+        assert_eq!(
+            decode_overlay_need(&generic),
+            None,
+            "index requires GenericField tag"
+        );
+        generic[8] = 6;
+        generic[12] = 0xff;
+        generic[11] = 0xff;
+        assert_eq!(decode_overlay_need(&generic), None, "oversized index");
         assert_eq!(
             decode_overlay_need(&encode_overlay_need(f32::NAN, 1.0, OverlayKind::Watermark)),
             None

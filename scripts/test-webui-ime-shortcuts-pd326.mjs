@@ -359,7 +359,7 @@ function buildTempHwpModules() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "eo-hwp-ime-"));
   const writeTs = (relOut, srcRel, transform = (s) => s) => {
     const raw = readText(path.join(REPO, srcRel));
-    const js = stripTypeScriptTypes(transform(raw), { mode: "transform" });
+    const js = stripTypeScriptTypes(transform(raw));
     const out = path.join(dir, relOut);
     fs.mkdirSync(path.dirname(out), { recursive: true });
     fs.writeFileSync(out, js);

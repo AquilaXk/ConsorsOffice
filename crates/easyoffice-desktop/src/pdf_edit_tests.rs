@@ -236,7 +236,7 @@ fn merged_pages_past_the_page_limit_are_refused_and_nothing_is_added() {
     let err = session
         .merge(vec![sample_pdf(13, 2, &[])], &engine())
         .unwrap_err();
-    assert!(err.contains("쪽 수"), "{err}");
+    assert!(err.contains("페이지 수"), "{err}");
     assert_eq!((session.page_count(), session.source_count()), (before, 1));
 }
 

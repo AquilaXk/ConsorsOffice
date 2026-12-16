@@ -349,7 +349,7 @@
       const next = Math.max(1, Math.min(total, Math.trunc(Number(pageNum) || 1)));
       pdfCurrentPage = next;
       const badge = document.getElementById("pdf-page-indicator");
-      if (badge) { badge.textContent = "쪽 " + next + " / " + total; badge.hidden = pdfPages.length === 0; }
+      if (badge) { badge.textContent = "페이지 " + next + " / " + total; badge.hidden = pdfPages.length === 0; }
       const card = document.getElementById("pdf-page-card"); if (card) card.dataset.activePage = String(next);
       return next;
     }
@@ -370,10 +370,21 @@
         return;
       }
       for (const field of fields) {
-        const chip = document.createElement("span");
-        chip.className = "pdf-form-extracted-chip";
-        chip.textContent = field.name + ": " + (field.value || "(입력 없음)");
-        box.appendChild(chip);
+        const label = document.createElement("label");
+        label.className = "pdf-form-extracted-field";
+        const name = document.createElement("span");
+        name.className = "pdf-form-extracted-name";
+        name.textContent = field.name;
+        const input = document.createElement("input");
+        input.type = "text";
+        input.className = "sb-select pdf-form-extracted-input";
+        input.maxLength = 200;
+        input.value = field.value || "";
+        input.dataset.pdfFormField = field.name;
+        input.setAttribute("aria-label", field.name);
+        label.appendChild(name);
+        label.appendChild(input);
+        box.appendChild(label);
       }
       box.hidden = false;
     }
@@ -391,7 +402,10 @@
         watermarkLayer: document.getElementById("pdf-watermark-layer")?.textContent ?? "",
         applicant: document.getElementById("pdf-form-applicant")?.value ?? "",
         dept: document.getElementById("pdf-form-dept")?.value ?? "",
-        formFields: pdfExtractedFields.map((f) => ({ name: f.name, value: f.value })),
+        formFields: Array.from(document.querySelectorAll("#pdf-form-extracted input[data-pdf-form-field]")).map((input) => ({
+          name: input.dataset.pdfFormField,
+          value: input.value,
+        })),
         formVisible: !document.getElementById("pdf-acroform-grid")?.hidden,
         highlightInput: document.getElementById("pdf-highlight-input")?.value ?? "",
         highlightKind: document.getElementById("pdf-highlight-kind")?.value,

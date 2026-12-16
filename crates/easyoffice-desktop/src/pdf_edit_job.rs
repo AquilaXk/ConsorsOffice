@@ -16,7 +16,7 @@ use crate::pdf_edit_budget::{
 use crate::pdf_edit_carry::Warnings;
 use crate::pdf_edit_engine::{ChildEngine, PdfEngine};
 use crate::pdf_edit_session::EditSession;
-use crate::pdf_edit_wire::Built;
+use crate::pdf_edit_wire::{Built, WireFormField};
 use crate::save_error::SaveError;
 use crate::save_file::{
     claim_new_file, split_file_name, write_claimed_file, write_document_bytes, SaveRequest,
@@ -160,6 +160,14 @@ impl PdfEditState {
     }
 }
 
+/// One generic `/AcroForm` field edit sent by the page.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct FormFieldInput {
+    name: String,
+    value: String,
+}
+
 /// What `pdf_edit_apply` can be asked to do. An unknown kind or field fails to deserialize and the
 /// command is refused.
 #[derive(Debug, Deserialize, PartialEq, Eq)]
@@ -190,6 +198,8 @@ pub enum PdfEditOp {
     Form {
         applicant: Option<String>,
         department: Option<String>,
+        #[serde(default)]
+        fields: Vec<FormFieldInput>,
     },
 }
 
@@ -206,7 +216,18 @@ fn apply(session: &mut EditSession, op: PdfEditOp) -> Result<(), String> {
         PdfEditOp::Form {
             applicant,
             department,
-        } => session.set_form(applicant.as_deref(), department.as_deref()),
+            fields,
+        } => {
+            session.set_form(applicant.as_deref(), department.as_deref())?;
+            let fields: Vec<WireFormField> = fields
+                .into_iter()
+                .map(|field| WireFormField {
+                    name: field.name,
+                    value: field.value,
+                })
+                .collect();
+            session.set_form_fields(&fields)
+        }
     }
 }
 
@@ -541,7 +562,7 @@ fn write_split(
     let mut seen = std::collections::HashSet::with_capacity(names.len());
     if let Some(twice) = names.iter().find(|name| !seen.insert(name.as_str())) {
         return Err(format!(
-            "같은 쪽 범위가 두 번 들어 있어 분할하지 않았습니다: {twice}"
+            "같은 페이지 범위가 두 번 들어 있어 분할하지 않았습니다: {twice}"
         ));
     }
     if let Some(taken) = names.iter().find(|name| folder.join(name).exists()) {

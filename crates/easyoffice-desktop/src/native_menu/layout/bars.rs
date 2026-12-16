@@ -322,7 +322,7 @@ const FORMAT_SHEET: MenuSpec = menu(
     ],
 );
 
-const PAGE_PDF: MenuSpec = menu("쪽", &["tool:pdf-rotate", "tool:pdf-splitmerge"]);
+const PAGE_PDF: MenuSpec = menu("페이지", &["tool:pdf-rotate", "tool:pdf-splitmerge"]);
 /// The spreadsheet's 수식 menu: defined names, calculation options, and manual/sheet recalculation.
 const FORMULA_SHEET: MenuSpec = menu(
     "수식",
@@ -388,7 +388,6 @@ const TOOL_SHEET: MenuSpec = menu(
         "tool:scrub-pii",
         "tool:review-verify",
         "tool:a11y-check",
-        "tool:bench-run",
         S,
         "tool:review-track",
         "tool:review-comment",
@@ -408,7 +407,6 @@ const TOOL_PDF: MenuSpec = menu(
         "tool:diagnose",
         "tool:scrub-pii",
         "tool:review-verify",
-        "tool:bench-run",
         S,
         "tool:review-stats",
         S,

@@ -8,9 +8,9 @@
 
 use crate::pdf_edit_budget::{Deadline, MAX_FORM_FIELDS, MAX_TOTAL_ANNOTS, MAX_WIDGET_OVERLAYS};
 use crate::pdf_edit_forms::{
-    allocate_field_name, build_widget_ap, match_field_role, new_widget_rect, read_inherited_field,
-    widget_cache_key, write_merged_widget, FormRole, InheritedField, PageGeom, SavedValue,
-    WidgetCacheKey, DEFAULT_DA, EO_LABELED_TAG,
+    allocate_field_name, build_widget_ap, match_field_role, match_generic_field, new_widget_rect,
+    read_inherited_field, widget_cache_key, write_merged_widget, FormRole, InheritedField,
+    PageGeom, SavedValue, WidgetCacheKey, DEFAULT_DA, EO_LABELED_TAG,
 };
 use crate::pdf_edit_incremental_locks::{
     collect_field_name_parts, collect_lock_rule_from_lock, extract_sig_restrictions,
@@ -20,7 +20,7 @@ use crate::pdf_edit_incremental_val::{encode_pdf_text_bytes, scan_pdf_writer_chu
 use crate::pdf_edit_incremental_writer::IncWriter;
 use crate::pdf_edit_preserve::{decode_pdf_text, read_shifted_rect};
 use crate::pdf_edit_value::Budget;
-use crate::pdf_edit_wire::{OverlayKind, OverlayMaker, WireForm};
+use crate::pdf_edit_wire::{OverlayKind, OverlayMaker, WireForm, WireFormField};
 use hayro_syntax::object::{Array, Dict, FromBytes, MaybeRef, Name, Object, ObjectIdentifier};
 use hayro_syntax::Pdf as ReadPdf;
 use pdf_writer::types::{AnnotationFlags, FieldType};
@@ -145,6 +145,7 @@ pub(crate) fn apply_incremental_forms(
     page_ids: &[ObjectIdentifier],
     page_geoms: &[(PageGeom, hayro_syntax::object::Rect)],
     form: &WireForm,
+    fields: &[WireFormField],
     sigs: &SigState,
     make_overlay: &mut OverlayMaker<'_>,
     total_annots: &mut usize,
@@ -168,7 +169,7 @@ pub(crate) fn apply_incremental_forms(
     let mut added_fields = Vec::new();
     let mut field_count = sigs.sig_field_count;
 
-    if form.applicant.is_none() && form.department.is_none() {
+    if form.applicant.is_none() && form.department.is_none() && fields.is_empty() {
         return Ok(FormUpdateResult {
             wrote_any: false,
             added_fields,
@@ -227,7 +228,7 @@ pub(crate) fn apply_incremental_forms(
             if annot_obj_id.is_some_and(|id| sigs.sig_field_ids.contains(&id)) {
                 continue;
             }
-            let update_spec = match match_field_role(&field) {
+            let mut update_spec: Option<(&str, OverlayKind)> = match match_field_role(&field) {
                 Some(FormRole::Applicant) => {
                     matched_applicant = true;
                     form.applicant.as_deref().map(|val| {
@@ -252,6 +253,11 @@ pub(crate) fn apply_incremental_forms(
                 }
                 None => None,
             };
+            if update_spec.is_none() {
+                update_spec = match_generic_field(fields, &field).map(|(index, request)| {
+                    (request.value.as_str(), OverlayKind::GenericField(index))
+                });
+            }
 
             let Some((val, kind)) = update_spec else {
                 viewer_draws_untouched |= depends_on_viewer;

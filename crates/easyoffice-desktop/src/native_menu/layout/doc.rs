@@ -425,7 +425,6 @@ const TOOL_DOC: MenuSpec = menu(
         "tool:review-verify",
         "tool:doc-inspect",
         "tool:a11y-check",
-        "tool:bench-run",
         S,
         "tool:review-track",
         "tool:doc-review-accept",

@@ -16,6 +16,42 @@
   ]);
   const DOCKED_DIALOG_SET = new Set(DOCKED_DIALOG_IDS);
   const DOCKED_ESC_BOUND = new WeakSet();
+  const RIGHT_DOCK_RESIZE_BOUND = new WeakSet();
+  const RIGHT_FLEX_PANES = Object.freeze([
+    ["eo-copilot-shell", 320],
+    ["print-preview-pane", 420],
+    ["pages-inspector", 240],
+  ]);
+
+  function measureRightPaneWidth(el, fallbackWidth) {
+    if (!el || el.hidden || el.closest?.("[hidden]")) return 0;
+    const rectW = typeof el.getBoundingClientRect === "function" ? Number(el.getBoundingClientRect()?.width) || 0 : 0;
+    if (rectW > 0) return rectW;
+    const offsetW = Number(el.offsetWidth) || 0;
+    if (offsetW > 0) return offsetW;
+    const inlineVar = parseFloat(el.style?.getPropertyValue?.("--copilot-width") || "");
+    if (Number.isFinite(inlineVar) && inlineVar > 0) return inlineVar;
+    return fallbackWidth;
+  }
+
+  function syncRightDockOffset(doc = host.document) {
+    const root = doc?.documentElement;
+    if (!root?.style?.setProperty) return 0;
+    let total = 0;
+    for (const [id, fallback] of RIGHT_FLEX_PANES) {
+      total += measureRightPaneWidth(doc.getElementById?.(id), fallback);
+    }
+    const px = Math.max(0, Math.round(total));
+    root.style.setProperty("--right-dock-offset", `${px}px`);
+    return px;
+  }
+
+  function ensureResizeOffsetSync(doc = host.document) {
+    const win = doc?.defaultView || host;
+    if (!win || typeof win.addEventListener !== "function" || RIGHT_DOCK_RESIZE_BOUND.has(win)) return;
+    RIGHT_DOCK_RESIZE_BOUND.add(win);
+    win.addEventListener("resize", () => syncRightDockOffset(doc));
+  }
 
   function hasForegroundModal(doc = host.document) {
     return Array.from(doc?.querySelectorAll?.("dialog") || []).some(
@@ -85,6 +121,8 @@
       dlg.setAttribute("open", "");
     }
     bindDockedEscape(id, doc, onClose);
+    ensureResizeOffsetSync(doc);
+    syncRightDockOffset(doc);
     return dlg;
   }
 
@@ -95,6 +133,7 @@
     closeAllDocked,
     openDocked,
     bindDockedEscape,
+    syncRightDockOffset,
   });
 
   function createDialogKit(document) {

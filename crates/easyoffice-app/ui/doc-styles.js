@@ -190,11 +190,46 @@
     };
     fillRefSelect("doc-st-based-on", "(스타일 없음)", def?.name ?? "");
     fillRefSelect("doc-st-next", "(같은 스타일)", "");
+    const fontSel = document?.getElementById?.("doc-st-font");
+    if (fontSel && fontSel.tagName === "SELECT") {
+      const isPages = document?.getElementById?.("doc-editor")?.dataset?.eoDocFlavor === "pages";
+      const src = document?.getElementById?.("doc-font-select") || document?.getElementById?.("doc-font-family");
+      const seen = new Set([""]);
+      const opts = [Object.assign(document.createElement("option"), { value: "", textContent: isPages ? "(기본 서체)" : "(기본 글꼴)" })];
+      if (src) {
+        for (const opt of Array.from(src.options || [])) {
+          const val = String(opt.value || "").trim();
+          if (!val || seen.has(val)) continue;
+          seen.add(val);
+          opts.push(Object.assign(document.createElement("option"), { value: val, textContent: opt.textContent || val }));
+        }
+      }
+      const wantedFont = String(def?.font ?? "").trim();
+      if (wantedFont && !seen.has(wantedFont)) {
+        opts.push(Object.assign(document.createElement("option"), { value: wantedFont, textContent: wantedFont }));
+      }
+      fontSel.replaceChildren(...opts);
+    }
+    const isPages = document?.getElementById?.("doc-editor")?.dataset?.eoDocFlavor === "pages";
+    const setLabelForInput = (inputId, text) => {
+      const input = document?.getElementById?.(inputId);
+      const label = input?.closest?.("label") || input?.parentElement;
+      if (!label || label.tagName !== "LABEL") return;
+      for (const n of Array.from(label.childNodes || [])) if (n !== input) n.remove?.();
+      label.appendChild(document.createTextNode(text));
+    };
+    const fontLabel = document?.querySelector?.('#doc-style-edit-dialog label[for="doc-st-font"]');
+    if (fontLabel) fontLabel.textContent = isPages ? "서체(F)" : "글꼴(F)";
+    setLabelForInput("doc-st-bold", isPages ? "볼드체(G)" : "굵게(G)");
+    setLabelForInput("doc-st-italic", isPages ? "이탤릭체(I)" : "기울임꼴(I)");
+    setLabelForInput("doc-st-underline", isPages ? "밑줄체(U)" : "밑줄(U)");
+    setLabelForInput("doc-st-color-on", isPages ? "텍스트 색상(C)" : "글꼴 색(C)");
     kit.setVal("doc-st-name", def?.name ?? "");
     if (document?.getElementById?.("doc-st-type")) kit.setSelect("doc-st-type", def?.styleType ?? "paragraph");
     if (document?.getElementById?.("doc-st-based-on")) kit.setSelect("doc-st-based-on", def?.basedOn ?? "");
     if (document?.getElementById?.("doc-st-next")) kit.setSelect("doc-st-next", def?.nextStyle ?? "");
-    kit.setVal("doc-st-font", def?.font ?? "");
+    if (fontSel && fontSel.tagName === "SELECT") kit.setSelect("doc-st-font", def?.font ?? "");
+    else kit.setVal("doc-st-font", def?.font ?? "");
     kit.setVal("doc-st-size", def?.sizeHalfPt ? String(def.sizeHalfPt / 2) : "");
     kit.setChecked("doc-st-bold", def?.bold === true);
     kit.setChecked("doc-st-italic", def?.italic === true);
@@ -276,7 +311,10 @@
     };
     const openForm = (def) => {
       editing = def ?? null;
-      byId("doc-st-title").textContent = def ? "스타일 수정" : "서식에서 새 스타일 만들기";
+      const isPages = env.editor?.dataset?.eoDocFlavor === "pages";
+      byId("doc-st-title").textContent = isPages
+        ? (def ? "단락 스타일 편집" : "새 단락 스타일")
+        : (def ? "스타일 수정" : "서식에서 새 스타일 만들기");
       byId("doc-st-name").readOnly = Boolean(def);
       showForm(kit, def, document, names());
       kit.openDialog("doc-style-edit-dialog");

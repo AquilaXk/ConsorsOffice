@@ -55,7 +55,6 @@
     { id: "arrange:front", title: "맨 앞으로 가져오기", keys: "⇧⌘F", section: "정렬", english: "bring to front" },
     { id: "arrange:back", title: "맨 뒤로 보내기", keys: "⇧⌘B", section: "정렬", english: "send to back" },
     { id: "view:pages-layout", title: "레이아웃 보기", keys: "⇧⌘L", section: "보기", english: "show layout" },
-    { id: "tool:bench-run", title: "문서 엔진 성능 진단", keys: "", section: "도구", english: "benchmark" },
   ]);
   // The key bindings with `flavor: "pages"` (`ribbon-catalog.js`) by action name, each running the native menu item of the same command.
   const SHORTCUT_ITEMS = Object.freeze({

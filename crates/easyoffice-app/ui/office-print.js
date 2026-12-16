@@ -512,8 +512,8 @@
       const appVal = String(document.getElementById("pdf-form-applicant")?.value || "").trim();
       const deptVal = String(document.getElementById("pdf-form-dept")?.value || "").trim();
       const gridVisible = !document.getElementById("pdf-acroform-grid")?.hidden;
-      const extracted = Array.from(document.querySelectorAll("#pdf-form-extracted .pdf-form-extracted-chip"))
-        .map((el) => (el.textContent || "").trim())
+      const extracted = Array.from(document.querySelectorAll("#pdf-form-extracted input[data-pdf-form-field]"))
+        .map((input) => `${input.dataset.pdfFormField}: ${(input.value || "").trim() || "(입력 없음)"}`)
         .filter(Boolean);
       const formParts = [];
       if (gridVisible || appVal || deptVal) {

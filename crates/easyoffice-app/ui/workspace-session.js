@@ -534,7 +534,8 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       pendingEdit = false;
       dirty = true;
       void clearExistingRecovery();
-      setFeedback("큰 시트(셀 2만 개 초과)는 자동 저장하지 않습니다. 저장(Ctrl+S)으로 보관하세요");
+      const saveKey = isMacClient() ? "⌘S" : "Ctrl+S";
+      setFeedback(`큰 시트(셀 2만 개 초과)는 자동 저장하지 않습니다. 저장(${saveKey})으로 보관하세요`);
       syncUnloadGuard();
       return true;
     }
@@ -841,6 +842,7 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       syncToolbarGroupVisibility();
       host.__EASYOFFICE_MENU_KINDS__.applyMenuKind(document, commandModule);
       host.__EASYOFFICE_PAGES_UI__?.sync?.(mod);
+      host.__EASYOFFICE_PRINT_PREVIEW__?.syncModuleTerms?.();
       for (const item of document.querySelectorAll("[data-hwp-save-as]")) item.hidden = !embed;
       for (const item of document.querySelectorAll("[data-save-as-generic]")) item.hidden = embed;
       syncToolbarRowVisibility();

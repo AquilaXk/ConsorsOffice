@@ -6,6 +6,7 @@ use crate::pdf_edit_engine::InProcessEngine;
 use crate::pdf_edit_fixtures::{hand_written_with_xref, picture_bytes, pictures_by_page, read};
 use crate::pdf_edit_preserve::decode_pdf_text;
 use crate::pdf_edit_session::EditSession;
+use crate::pdf_edit_wire::WireFormField;
 use crate::pdf_first_page::first_page_png;
 use easyoffice_formats::{PdfDocumentModel, PdfPageModel, PdfSerializer};
 use hayro_syntax::object::{Array, Dict, MaybeRef, Name, Number, ObjRef, ObjectIdentifier};
@@ -499,6 +500,12 @@ fn preserves_links_outlines_markup_forms_and_pictures_across_rotate_merge_and_sp
         .set_markup("Page 2", Some("underline"), Some("#FF0000"))
         .unwrap();
     session.set_form(Some("홍길동"), Some("기획실")).unwrap();
+    session
+        .set_form_fields(&[WireFormField {
+            name: "doc_no".to_string(),
+            value: "2026-999".to_string(),
+        }])
+        .unwrap();
 
     let merged_bytes = session.render(None, &eng).expect("render merged").bytes;
     assert_eq!(
@@ -608,7 +615,7 @@ fn preserves_links_outlines_markup_forms_and_pictures_across_rotate_merge_and_sp
         Some("홍길동")
     );
     assert_eq!(fields.get("부서").map(String::as_str), Some("기획실"));
-    assert_eq!(fields.get("doc_no").map(String::as_str), Some("2026-042"));
+    assert_eq!(fields.get("doc_no").map(String::as_str), Some("2026-999"));
     assert_eq!(fields.get("approved").map(String::as_str), Some("/Yes"));
     assert_eq!(fields.get("grade").map(String::as_str), Some("대외비"));
 

@@ -11,7 +11,7 @@
   const KIND_SET = new Set(KINDS);
   const KIND_MENU_TITLES = {
     insert: { HWP: "입력", DOC: "삽입", PAGES: "삽입" },
-    page: { DOC: "레이아웃", HWP: "쪽", PDF: "쪽" },
+    page: { DOC: "레이아웃", HWP: "쪽", PDF: "페이지" },
     format: { DOC: "서식", PAGES: "포맷", HWP: "서식", SHEET: "서식", SLIDE: "서식" },
   };
 

@@ -7,13 +7,13 @@
 
 use crate::pdf_edit_budget::{MAX_PAGES, MAX_SESSION_BYTES, MAX_SOURCES, MAX_SPLIT_FILES};
 use crate::pdf_edit_engine::PdfEngine;
-use crate::pdf_edit_overlay::{parse_form, parse_markup, Overlay};
-use crate::pdf_edit_wire::{Built, PagePlan};
+use crate::pdf_edit_overlay::{parse_form, parse_form_fields, parse_markup, Overlay};
+use crate::pdf_edit_wire::{Built, PagePlan, WireFormField};
 use std::ops::Range;
 use std::sync::Arc;
 
 const MSG_ROTATION: &str = "회전 각도는 90도 단위여야 합니다.";
-const MSG_RANGE_SYNTAX: &str = "쪽 범위를 읽을 수 없습니다. 예: 1-3, 5, 7- (쉼표로 나눕니다)";
+const MSG_RANGE_SYNTAX: &str = "페이지 범위를 읽을 수 없습니다. 예: 1-3, 5, 7- (쉼표로 나눕니다)";
 
 #[derive(Clone)]
 pub struct EditSession {
@@ -139,6 +139,24 @@ impl EditSession {
         Ok(())
     }
 
+    /// Updates generic `/AcroForm` `/Tx` fields by name; a repeated name replaces its value.
+    pub fn set_form_fields(&mut self, fields: &[WireFormField]) -> Result<(), String> {
+        let cleaned = parse_form_fields(fields)?;
+        for field in cleaned {
+            if let Some(existing) = self
+                .overlay
+                .fields
+                .iter_mut()
+                .find(|item| item.name == field.name)
+            {
+                existing.value = field.value;
+            } else {
+                self.overlay.fields.push(field);
+            }
+        }
+        Ok(())
+    }
+
     /// Appends all pages of `files` after the current ones. Each file passes `inspect`, and the
     /// totals (files, bytes, pages) stay within the budgets, or nothing is appended.
     pub fn merge(&mut self, files: Vec<Vec<u8>>, engine: &dyn PdfEngine) -> Result<usize, String> {
@@ -163,7 +181,7 @@ impl EditSession {
             let count = engine.inspect(&file)?;
             pages += count;
             if pages > MAX_PAGES {
-                return Err(format!("합친 쪽 수가 한도({MAX_PAGES})를 초과합니다."));
+                return Err(format!("합친 페이지 수가 한도({MAX_PAGES})를 초과합니다."));
             }
             added.push((file, count));
         }
@@ -184,7 +202,7 @@ impl EditSession {
         };
         if ranges.len() > MAX_SPLIT_FILES {
             return Err(format!(
-                "한 번에 나눌 수 있는 파일은 {MAX_SPLIT_FILES}개까지입니다. 쪽 범위를 지정해 주세요."
+                "한 번에 나눌 수 있는 파일은 {MAX_SPLIT_FILES}개까지입니다. 페이지 범위를 지정해 주세요."
             ));
         }
         Ok(ranges)
@@ -198,7 +216,7 @@ impl EditSession {
         engine: &dyn PdfEngine,
     ) -> Result<Built, String> {
         let pages = match range {
-            Some(range) => self.pages.get(range).ok_or("없는 쪽 범위입니다.")?,
+            Some(range) => self.pages.get(range).ok_or("없는 페이지 범위입니다.")?,
             None => &self.pages[..],
         };
         engine.build(&self.sources, pages, &self.overlay)
@@ -256,7 +274,7 @@ pub fn parse_ranges(spec: &str, total: usize) -> Result<Vec<Range<usize>>, Strin
             ),
         };
         if from > to {
-            return Err(format!("쪽 범위가 거꾸로입니다: {item}"));
+            return Err(format!("페이지 범위가 거꾸로입니다: {item}"));
         }
         ranges.push(from - 1..to);
         if ranges.len() > MAX_PAGES {
@@ -273,7 +291,7 @@ fn page_number(text: &str, total: usize) -> Result<usize, String> {
     }
     let page: usize = text.parse().map_err(|_| MSG_RANGE_SYNTAX.to_string())?;
     if page == 0 || page > total {
-        return Err(format!("없는 쪽입니다: {page} (전체 {total}쪽)"));
+        return Err(format!("없는 페이지입니다: {page} (전체 {total}페이지)"));
     }
     Ok(page)
 }

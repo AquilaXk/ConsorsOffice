@@ -252,7 +252,7 @@ test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/sea
   await ctx.cdp.send("Input.insertText", { text: "SecondPageTargetToken" });
   await sleep(150);
   assert.equal(await js(`document.getElementById("find-count").textContent`), "1 / 1");
-  assert.match(await js(`document.getElementById("pdf-page-indicator").textContent`), /^쪽\s+2\s+\/\s+\d+/);
+  assert.match(await js(`document.getElementById("pdf-page-indicator").textContent`), /^페이지\s+2\s+\/\s+\d+/);
   assert.equal(await js(`document.activeElement?.id`), "find-query");
 
   // 4. BASE: open #base-import-dialog button, run real CSV decode IPC import + formula neutralization + Ctrl+Z undo + oversized reject

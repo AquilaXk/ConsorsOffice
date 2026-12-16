@@ -202,6 +202,7 @@
   --dialog-label-min-width: 40px;
   --dialog-label-width: 70px;
   --dialog-status-height: 18px;
+  --right-dock-offset: 0px;
   --list-row-padding-y: var(--space-2);
   --list-row-padding-x: var(--space-4);
   /* 글꼴 대화상자(PD-376): 미리 보기는 글꼴 크기가 바뀌어도 높이가 같도록 고정 */

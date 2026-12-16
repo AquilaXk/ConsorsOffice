@@ -286,8 +286,11 @@ test("PDF form toggle does not dirty clean document, extracted AcroForm fields r
   assert.notEqual(windowStates.at(-1)?.dirty, true);
   const extractedBox = document.getElementById("pdf-form-extracted");
   assert.equal(extractedBox.hidden, false);
-  assert.match(extractedBox.textContent, /계약 번호:\s*2026-042/);
-  assert.match(extractedBox.textContent, /동의:\s*Yes/);
+  const extractedInputs = [...extractedBox.querySelectorAll("input[data-pdf-form-field]")];
+  assert.deepEqual(extractedInputs.map((input) => [input.dataset.pdfFormField, input.value]), [
+    ["계약 번호", "2026-042"],
+    ["동의", "Yes"],
+  ]);
 
   // Typing a form field value marks dirty and opening another file asks confirm.
   const applicantInput = document.getElementById("pdf-form-applicant");

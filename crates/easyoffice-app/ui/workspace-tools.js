@@ -156,6 +156,10 @@
       const stampVal = (document.getElementById("pdf-stamp-badge")?.textContent || "").trim();
       if (valOf("pdf-form-applicant")) lines.push("신청인: " + valOf("pdf-form-applicant"));
       if (valOf("pdf-form-dept")) lines.push("부서: " + valOf("pdf-form-dept"));
+      document.querySelectorAll("#pdf-form-extracted input[data-pdf-form-field]").forEach((input) => {
+        const value = (input.value || "").trim();
+        if (value) lines.push((input.dataset.pdfFormField || "") + ": " + value);
+      });
       // Page settings travel as fields (a PDF target writes them as page rotation, watermark and stamp).
       const pdf = { rotationDegrees: getPdfRotationDeg?.() ?? 0 };
       const watermark = valOf("pdf-watermark-input") || wmLayerVal;
@@ -262,7 +266,7 @@
           setStatusFeedback("문서 저장 취소 (PDF): 저장 위치를 선택하지 않았습니다");
           return false;
         }
-        setStatusFeedback("문서 저장 완료 (" + res.name + " · " + res.bytes + "B · " + res.pages + "쪽 · 원본 PDF의 그림·글꼴·배치 보존)" + res.notes);
+        setStatusFeedback("문서 저장 완료 (" + res.name + " · " + res.bytes + "B · " + res.pages + "페이지 · 원본 PDF의 그림·글꼴·배치 보존)" + res.notes);
         noteSavedName(res.name);
         return true;
       } catch (err) {

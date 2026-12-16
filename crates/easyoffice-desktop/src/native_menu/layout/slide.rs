@@ -468,7 +468,6 @@ const TOOL_SLIDE: MenuSpec = menu(
         "tool:review-verify",
         "tool:doc-inspect",
         "tool:a11y-check",
-        "tool:bench-run",
         S,
         "tool:review-comment",
         "slide:comment-delete",

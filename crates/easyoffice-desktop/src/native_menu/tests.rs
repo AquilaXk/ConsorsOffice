@@ -260,7 +260,7 @@ fn each_kind_has_the_menus_of_its_window_in_order() {
     );
     assert_eq!(
         titles_of(MenuKind::Pdf),
-        bar(&["파일", "편집", "보기", "주석", "쪽", "도구"], &tail)
+        bar(&["파일", "편집", "보기", "주석", "페이지", "도구"], &tail)
     );
     assert_eq!(
         titles_of(MenuKind::Hwp),
@@ -489,7 +489,6 @@ fn a_kind_does_not_hold_the_items_of_other_kinds() {
                 "tool:diagnose",
                 "tool:scrub-pii",
                 "tool:security-audit",
-                "tool:bench-run",
                 "tool:review-verify",
                 "tool:review-stats",
                 "tool:doc-inspect",
@@ -625,7 +624,7 @@ fn the_spreadsheet_keeps_sort_filter_style_data_tools_in_data_and_the_frame_in_s
     assert!(insert.contains(&"table:fn-browser") && insert.contains(&"table:autosum"));
     let pdf_annotations = lines_of(MenuKind::Pdf, "주석");
     assert!(pdf_annotations.contains(&"tool:pdf-highlight"));
-    let pdf_pages = lines_of(MenuKind::Pdf, "쪽");
+    let pdf_pages = lines_of(MenuKind::Pdf, "페이지");
     assert_eq!(pdf_pages, ["tool:pdf-rotate", "tool:pdf-splitmerge"]);
     let show = lines_of(MenuKind::Slide, "슬라이드 쇼");
     assert!(

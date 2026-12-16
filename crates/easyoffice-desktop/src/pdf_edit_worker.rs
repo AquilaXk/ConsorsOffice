@@ -20,7 +20,7 @@ use crate::pdf_edit_budget::{
 use crate::pdf_edit_build::build;
 use crate::pdf_edit_inspect::inspect;
 use crate::pdf_edit_os::{limit_own_address_space, own_resident_bytes};
-use crate::pdf_edit_overlay::{parse_form, Overlay, MSG_MARKUP_TEXT};
+use crate::pdf_edit_overlay::{parse_form, parse_form_fields, Overlay, MSG_MARKUP_TEXT};
 use crate::pdf_edit_wire::{
     from_shell_cap, read_frame, split_render_request, write_frame, BuildHead, Built, OverlayKind,
     EXIT_DEADLINE, EXIT_MEMORY, NEED_OVERLAY, OVERLAY_REPLY, REQ_BUILD, REQ_INSPECT, REQ_RENDER,
@@ -147,6 +147,7 @@ fn build_request(
         head.form.applicant.as_deref(),
         head.form.department.as_deref(),
     )?;
+    overlay.fields = parse_form_fields(&head.fields)?;
     let mut ask = |width: f32, height: f32, kind: OverlayKind| -> Result<Vec<u8>, String> {
         let need = crate::pdf_edit_wire::encode_overlay_need(width, height, kind);
         write_frame(output, NEED_OVERLAY, &[&need]).map_err(|_| bad_request())?;

@@ -10,8 +10,10 @@
 //! The overlay is drawn upright. A page that is displayed rotated (`/Rotate`) is not: the
 //! placement matrix ([`upright_matrix`]) turns the overlay back into the page's own space.
 
-use crate::pdf_edit_budget::{MAX_FORM_CHARS, MAX_MARKUP_CHARS, MAX_OVERLAY_CHARS};
-use crate::pdf_edit_wire::{OverlayKind, WireForm, WireMarkup};
+use crate::pdf_edit_budget::{
+    MAX_FORM_CHARS, MAX_FORM_FIELDS, MAX_MARKUP_CHARS, MAX_OVERLAY_CHARS,
+};
+use crate::pdf_edit_wire::{OverlayKind, WireForm, WireFormField, WireMarkup};
 
 /// Space between the stamp and the edges of the page (points).
 const STAMP_MARGIN: f32 = 36.0;
@@ -33,6 +35,10 @@ pub const MSG_OVERLAY_TEXT: &str = "스탬프와 워터마크 문구는 줄바�
 pub const MSG_MARKUP_TEXT: &str = "형광펜·밑줄 주석 문구는 줄바꿈 없이 200자 이내여야 합니다.";
 pub const MSG_MARKUP_STYLE: &str = "지원하지 않는 주석 종류 또는 색상입니다.";
 pub const MSG_FORM_TEXT: &str = "양식 필드 값은 줄바꿈 없이 200자 이내여야 합니다.";
+pub const MSG_FORM_NAME: &str = "양식 필드 이름은 256자 이내여야 합니다.";
+
+/// Longest generic form field name accepted from the page (characters).
+const MAX_FORM_NAME_CHARS: usize = 256;
 
 /// What is laid over or written into the pages: watermark, first-page stamp, phrase markup and form edits.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -41,6 +47,7 @@ pub struct Overlay {
     pub stamp: Option<String>,
     pub markup: Option<WireMarkup>,
     pub form: WireForm,
+    pub fields: Vec<WireFormField>,
 }
 
 impl Overlay {
@@ -51,6 +58,7 @@ impl Overlay {
             stamp: clean_text(stamp)?,
             markup: None,
             form: WireForm::default(),
+            fields: Vec::new(),
         })
     }
 
@@ -91,6 +99,9 @@ impl Overlay {
                 width,
                 height,
             ),
+            OverlayKind::GenericField(index) => {
+                widget_svg(None, self.fields.get(index)?.value.as_str(), width, height)
+            }
         }
     }
 
@@ -163,6 +174,31 @@ pub fn parse_form(applicant: Option<&str>, department: Option<&str>) -> Result<W
         applicant: clean_form_value(applicant)?,
         department: clean_form_value(department)?,
     })
+}
+
+/// Validates and trims generic `/AcroForm` field edits (an empty value clears a matched field).
+pub fn parse_form_fields(fields: &[WireFormField]) -> Result<Vec<WireFormField>, String> {
+    if fields.len() > MAX_FORM_FIELDS {
+        return Err(format!(
+            "PDF 양식 필드 수가 한도({MAX_FORM_FIELDS})를 초과합니다."
+        ));
+    }
+    let mut out = Vec::with_capacity(fields.len());
+    for field in fields {
+        let name = field.name.trim();
+        if name.is_empty()
+            || name.chars().count() > MAX_FORM_NAME_CHARS
+            || name.chars().any(char::is_control)
+        {
+            return Err(MSG_FORM_NAME.to_string());
+        }
+        let value = clean_form_value(Some(field.value.as_str()))?.unwrap_or_default();
+        out.push(WireFormField {
+            name: name.to_string(),
+            value,
+        });
+    }
+    Ok(out)
 }
 
 fn clean_form_value(value: Option<&str>) -> Result<Option<String>, String> {

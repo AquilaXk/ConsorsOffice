@@ -168,10 +168,18 @@
       return String(env.getSelection?.()?.toString() ?? "");
     }
 
+    function syncDialogFlavor(isPages, hasLink) {
+      const titleEl = byId("doc-link-dialog-title");
+      const labelEl = document.querySelector('#doc-link-dialog label[for="doc-link-label"]');
+      if (titleEl) titleEl.textContent = isPages ? (hasLink ? "링크 편집" : "링크 추가") : "하이퍼링크 삽입";
+      if (labelEl) labelEl.textContent = isPages ? "표시" : "표시할 텍스트";
+    }
+
     function open() {
       const els = ui();
       if (!els.dialog) return false;
       if (getActiveModule?.() === "SLIDE") {
+        syncDialogFlavor(false, false);
         const selEl = host.__EASYOFFICE_SLIDE_CANVAS__?.getSelectedElement?.();
         const isTextEl = Boolean(selEl && (selEl.kind === "textbox" || selEl.kind === "shape"));
         target = { mode: "slide", elementId: isTextEl ? selEl.id : null };
@@ -190,6 +198,8 @@
         return false;
       }
       const link = linkAt(root, range.startContainer) || (range.collapsed ? null : linkAt(root, range.endContainer));
+      const isPages = root.dataset?.eoDocFlavor === "pages";
+      syncDialogFlavor(isPages, Boolean(link));
       target = { mode: "doc", root, range, link };
       els.address.value = link ? link.getAttribute("href") : "";
       els.label.value = link ? link.textContent : selectedText(range);

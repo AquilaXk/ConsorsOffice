@@ -8644,3 +8644,27 @@
   - `node scripts/check-repo-hygiene.mjs`, `node scripts/verify-rhwp-core.mjs`, `node scripts/verify-rhwp-upstream.mjs`, Rust 1.93.1(`cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test -p easyoffice-desktop`, `cargo test -p easyoffice-app --lib`, `copilot_*` 통합 테스트, `--self-test`), Node 22(`test-webui-copilot-pd495.mjs` 포함 WebUI 스위트), 실 WebKit `EO_ONLY=pd495`, Semgrep 1.187.0.
 - **Revisit when**
   - QA 보안 승인 후 OS 키체인 기반 API 키 선택 저장 또는 Rust 측 영구 스레드 저장소로 확장할 때.
+
+## PD-496: Batch 9 — P1 문구·도킹·단축키 정리와 범용 AcroForm 동적 편집 (2026-12-16)
+
+- **Status** Implemented.
+- **Context** 정식 출시 전 P1 목록 가운데 남은 문구·메뉴·도킹 충돌 항목을 마감하고, PDF 스튜디오가 추출한 임의 `/AcroForm` `/Tx` 필드를 읽기 전용 칩이 아니라 편집 가능한 입력으로 다룰 수 있게 맞춘다.
+- **3단계 OSS 구현 판단**
+  1. 허용 라이선스 외부 패키지: 추가 외부 크레이트·npm 패키지 없이 기존 PDF 읽기·쓰기 라이브러리 기반 보존 파이프라인과 WebUI `<dialog>`/CSS 위에서 완결한다.
+  2. 기존 의존성·코드 재사용: `sheet-dialog-kit.js`의 도킹 헬퍼, `print-preview.js`의 모듈별 문구 갱신, `doc-link.js`·`doc-styles.js`의 Pages 분기, `config/rhwp-studio-ko-overrides.json` 오버라이드, `pdf_edit_*`의 증분·전체 빌드 양식 경로를 확장·재사용했다.
+  3. 신규 분리 모듈: 없음. 기존 파일 안에서 책임을 나눴고 밀집 경로는 `syncRightDockOffset`으로 측정값을 한 번만 합산한다.
+- **Decision & Implementation**
+  1. **우측 도킹 패널 동시 열기(`sheet-dialog-kit.js`, `shell.css`, `tokens.css`, `pages-ui.js`, `print-preview.js`, `copilot-ui.js`)**: 우측 패널 폭을 `--right-dock-offset`으로 합산해 우측 도킹 대화상자·조사식 창 위치를 밀고, 코파일럿과 인쇄 미리 보기가 함께 열릴 때 두 패널 폭을 줄여 뷰포트 압박을 풀었다. 패널 열기·닫기·너비 조절·창 크기 변경 시 갱신한다.
+  2. **macOS 단축키 표기(`pages-ui.js`, `workspace-session.js`)**: 코파일럿 툴팁을 플랫폼 표기(`⇧⌘K`/`Ctrl+Shift+K`)로 분기하고 큰 시트 자동 저장 생략 안내의 저장 키도 `⌘S`/`Ctrl+S`로 맞췄다.
+  3. **인쇄 미리 보기·보기 메뉴 용어(`print-preview.js`, `index.html`, `native_menu.rs`)**: HWP는 `쪽` 계열을 유지하고 DOC·SHEET·SLIDE·PDF는 `한 페이지`/`페이지 너비`/`페이지 맞춤`·`페이지` 단위로, Pages는 `페이지 맞추기`/`페이지 너비에 맞추기`로 분기했다. 모듈 전환 시 미리 보기 도구 모음 문구도 즉시 갱신한다.
+  4. **Pages·MS Office 공식 문구와 접근 키(`index.html`, `doc-link.js`, `doc-styles.js`, `menu-kinds.js`, `docs/parity/pages.md`)**: Pages 링크·스타일 대화상자와 포맷 사이드바 문구를 Pages 명칭으로 바꾸고 `#doc-style-edit-dialog`의 접근 키 충돌(`B`/`S`/`P`)을 해소하고 글꼴 입력을 기존 글꼴 목록을 쓰는 콤보로 바꿨다. DOC·SHEET 대화상자 5곳의 `글자 색`을 `글꼴 색`으로 맞췄다.
+  5. **한글 오버라이드(`config/rhwp-studio-ko-overrides.json`, `apps/hwp-studio/index.html`, `native_menu/items_hwp.rs`)**: `페이지`→`쪽`, `글꼴 크기`→`글자 크기`, `붙여넣기`→`붙이기` 키를 오버라이드에 추가하고 로컬 번들을 재빌드했다. `third_party/rhwp`는 건드리지 않았다.
+  6. **GA 문구·개발자 메뉴·PDF 정리(`index.html`, `app-palette.js`, `app.js`, `pdf-edit.js`, `workspace-panels.js`, `module-search.js`, `office-print.js`, `pdf_edit_session.rs`)**: `Pages (.pages, 실험적)` 표시와 `즉시 변환 검증` 문구를 정리하고 `문서 엔진 성능 진단`은 프로덕션 도구 메뉴·네이티브 메뉴에서 빼 명령 팔레트에서만 연다. PDF 창의 `쪽` 표기를 `페이지`로 통일하고, 추출된 임의 `/Tx` 필드를 편집 입력으로 렌더링해 변경분만 `form.fields`로 셸에 보내며 저장 후 기준값을 갱신한다.
+  7. **범용 AcroForm 동적 편집(`pdf_edit_wire.rs`, `pdf_edit_overlay.rs`, `pdf_edit_forms.rs`, `pdf_edit_incremental_forms.rs`, `pdf_edit_session.rs`, `pdf_edit_job.rs`)**: `WireFormField`와 `BuildHead.fields`, `Overlay.fields`, `OverlayKind::GenericField(index)`를 추가해 9바이트 `NEED_OVERLAY`의 일반 경로를 유지하고 임의 필드 외형만 13바이트 인덱스 요청으로 확장했다. 증분 저장과 전체 재작성 양쪽에서 표시 이름·PDF 이름을 비교해 `/FT /Tx` 필드만 `/V`·`/AP /N`을 갱신하며 서명 필드·잠금·예산 검사는 기존 경로를 그대로 탄다.
+- **Trade-offs**
+  - 범용 필드 편집은 기존 `/Tx` 필드 갱신만 다룬다. 새 위젯 추가와 체크박스·선택 필드 값 편집은 기존 `applicant`/`department` 동작을 유지한다.
+  - `node scripts/test-webui-ime-shortcuts-pd326.mjs`의 고정 `mode: "transform"` 호출은 Node 22와 26 모두에서 동작하는 기본 모드 호출로 맞췄다.
+- **Verified by**
+  - `node scripts/check-repo-hygiene.mjs`, `node --test scripts/test-*.mjs`(Node 22.24.0: 3672 tests, 3671 pass, 1 skipped), Rust 1.93.1(`cargo fmt --all -- --check`, workspace clippy `-D warnings`, workspace test, desktop clippy/test, `cargo run -p easyoffice-app -- --self-test`), 실 WebKit `EO_ONLY=pd492`·`EO_ONLY=pd493`·`EO_ONLY=zoom` 0 실패.
+- **Revisit when**
+  - 실제 `/AcroForm` 표본으로 체크박스·선택 필드와 새 위젯 추가까지 확장하거나 Node 26 환경에서 전체 스위트를 다시 잠글 때.

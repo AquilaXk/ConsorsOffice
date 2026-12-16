@@ -22,6 +22,7 @@
     let active = false;
     let sentMarkup = false;
     let sentForm = false;
+    let formBaselines = new Map();
 
     const shell = () => (desktopBridge?.isAvailable?.() ? desktopBridge.pdfEdit : null);
     const reason = (err) => err?.message || String(err);
@@ -36,6 +37,12 @@
       active = false;
       sentMarkup = false;
       sentForm = false;
+      formBaselines = new Map(
+        Array.from(document.querySelectorAll("#pdf-form-extracted input[data-pdf-form-field]")).map((input) => [
+          input.dataset.pdfFormField,
+          input.value,
+        ]),
+      );
       const bridge = shell();
       if (!bridge) return "";
       try {
@@ -48,7 +55,7 @@
             : host.__EASYOFFICE_SHEET_UTILS__.bytesToBase64(bytes, (bin) => host.btoa(bin));
         const state = await bridge.open(fileName, b64);
         active = true;
-        return " · 원본 PDF 편집 사용 (" + state.pages + "쪽 · 그림·글꼴·배치 보존)";
+        return " · 원본 PDF 편집 사용 (" + state.pages + "페이지 · 그림·글꼴·배치 보존)";
       } catch (err) {
         return " · 원본 PDF 편집 불가: " + reason(err) + " (읽어 온 텍스트만 편집합니다)";
       }
@@ -62,8 +69,20 @@
       return String(document.getElementById(id)?.value || "").trim();
     }
 
+    function collectChangedFormFields() {
+      return Array.from(document.querySelectorAll("#pdf-form-extracted input[data-pdf-form-field]"))
+        .filter((input) => input.value !== (formBaselines.get(input.dataset.pdfFormField) ?? ""))
+        .map((input) => ({ name: input.dataset.pdfFormField, value: input.value }));
+    }
+
+    function markFormFieldsSaved() {
+      for (const input of document.querySelectorAll("#pdf-form-extracted input[data-pdf-form-field]")) {
+        formBaselines.set(input.dataset.pdfFormField, input.value);
+      }
+    }
+
     // What the page shows now, as the shell needs it: rotation, stamp/watermark, and (when set or
-    // cleared after being set) the highlight/underline phrase and applicant/department form fields.
+    // cleared after being set) the highlight/underline phrase and applicant/department/generic form fields.
     async function syncFromUi() {
       const bridge = shell();
       if (!active || !bridge) return null;
@@ -79,9 +98,13 @@
       }
       const applicant = valOf(FORM_APPLICANT_ID);
       const department = valOf(FORM_DEPT_ID);
-      if (applicant !== "" || department !== "" || sentForm) {
-        last = await bridge.apply({ kind: "form", applicant, department });
+      const fields = collectChangedFormFields();
+      if (applicant !== "" || department !== "" || fields.length > 0 || sentForm) {
+        const op = { kind: "form", applicant, department };
+        if (fields.length > 0) op.fields = fields;
+        last = await bridge.apply(op);
         sentForm = applicant !== "" || department !== "";
+        markFormFieldsSaved();
       }
       return last;
     }
@@ -108,7 +131,7 @@
 
     // ---- 페이지 분할·병합 dialog ---------------------------------------------------------------
 
-    const RANGE_MISSING = "쪽 범위를 입력해 주세요";
+    const RANGE_MISSING = "페이지 범위를 입력해 주세요";
     let pendingChoice = null;
     let dialogBound = false;
 
@@ -180,9 +203,9 @@
       try {
         if (choice.mode !== "merge") await syncFromUi();
         const res = await shell().splitMerge(choice);
-        if (res.action === "merged") return "PDF " + res.count + "개를 이어 붙였습니다 (총 " + res.pages + "쪽 · 실행 취소로 되돌릴 수 없습니다)";
+        if (res.action === "merged") return "PDF " + res.count + "개를 이어 붙였습니다 (총 " + res.pages + "페이지 · 실행 취소로 되돌릴 수 없습니다)";
         if (res.action === "split") {
-          return (choice.mode === "range" ? "쪽 범위 " + res.count + "개를 파일로 나누어 저장했습니다" : "쪽마다 " + res.count + "개 파일로 나누어 저장했습니다") + warningNotes(res.warnings);
+          return (choice.mode === "range" ? "페이지 범위 " + res.count + "개를 파일로 나누어 저장했습니다" : "페이지마다 " + res.count + "개 파일로 나누어 저장했습니다") + warningNotes(res.warnings);
         }
         return "페이지 분할·병합을 취소했습니다";
       } catch (err) {

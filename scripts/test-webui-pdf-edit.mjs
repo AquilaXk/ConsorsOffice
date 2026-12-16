@@ -61,7 +61,7 @@ test("an opened PDF is handed to the shell once, as base64 of its own bytes", as
   assert.equal(calls[0].args.fileName, "계약서.pdf");
   const bytes = Buffer.from(calls[0].args.base64, "base64").toString("utf8");
   assert.ok(bytes.startsWith("EOFIXTURE:"), "the bytes the page read");
-  assert.match(feedback(document), /원본 PDF 편집 사용 \(3쪽 · 그림·글꼴·배치 보존\)/);
+  assert.match(feedback(document), /원본 PDF 편집 사용 \(3페이지 · 그림·글꼴·배치 보존\)/);
 });
 
 test("saving sends the page's rotation and overlay first and writes through the shell, not the text model", async () => {
@@ -82,7 +82,7 @@ test("saving sends the page's rotation and overlay first and writes through the 
   assert.equal(named("save_document_file").length, 0, "the text model is not saved over the original");
   const order = calls.map((c) => c.name).filter((n) => n.startsWith("pdf_edit_"));
   assert.deepEqual(order, ["pdf_edit_open", "pdf_edit_apply", "pdf_edit_apply", "pdf_edit_save"]);
-  assert.match(feedback(document), /문서 저장 완료 \(계약서-편집\.pdf · 4096B · 3쪽 · 원본 PDF의 그림·글꼴·배치 보존\)/);
+  assert.match(feedback(document), /문서 저장 완료 \(계약서-편집\.pdf · 4096B · 3페이지 · 원본 PDF의 그림·글꼴·배치 보존\)/);
 });
 
 test("what the saved file does not keep of the original is shown beside the save result", async () => {
@@ -91,7 +91,7 @@ test("what the saved file does not keep of the original is shown beside the save
   await open(document);
   userClick(studioItem(document, "studio-save"));
   await flushAsyncTurns(12);
-  assert.match(feedback(document), /문서 저장 완료 \(계약서-편집\.pdf · 4096B · 3쪽 · 원본 PDF의 그림·글꼴·배치 보존\) · 참고: 지원하지 않는 주석 2개는 저장하지 못했습니다 \(Square 2\)\. 태그 구조 트리\(접근성 정보\)는 저장하지 않았습니다\./);
+  assert.match(feedback(document), /문서 저장 완료 \(계약서-편집\.pdf · 4096B · 3페이지 · 원본 PDF의 그림·글꼴·배치 보존\) · 참고: 지원하지 않는 주석 2개는 저장하지 못했습니다 \(Square 2\)\. 태그 구조 트리\(접근성 정보\)는 저장하지 않았습니다\./);
 
   const clean = await createPdfShell();
   await open(clean.document);
@@ -108,7 +108,7 @@ test("a split tells what its files do not keep", async () => {
   choose(document, "each", "");
   userClick(document.getElementById("btn-pdf-splitmerge-run"));
   await flushAsyncTurns(12);
-  assert.match(badgeOf(document), /쪽마다 2개 파일로 나누어 저장했습니다 · 참고: 문서 스크립트는 보안을 위해 저장하지 않았습니다\./);
+  assert.match(badgeOf(document), /페이지마다 2개 파일로 나누어 저장했습니다 · 참고: 문서 스크립트는 보안을 위해 저장하지 않았습니다\./);
 });
 
 test("the stamp and watermark the apply button put on the card are what the shell lays over the pages", async () => {
@@ -186,7 +186,7 @@ test("페이지 분할·병합 opens the tool dialog on the opened file and merg
   await flushAsyncTurns(12);
   assert.equal(dialog.open, false);
   assert.deepEqual(named("pdf_edit_split_merge").map((c) => c.args), [{ mode: "merge", ranges: null }]);
-  assert.match(badgeOf(document), /PDF 2개를 이어 붙였습니다 \(총 7쪽 · 실행 취소로 되돌릴 수 없습니다\)/);
+  assert.match(badgeOf(document), /PDF 2개를 이어 붙였습니다 \(총 7페이지 · 실행 취소로 되돌릴 수 없습니다\)/);
 });
 
 test("a range split needs a range, sends the text as typed and reports the files written", async () => {
@@ -200,13 +200,13 @@ test("a range split needs a range, sends the text as typed and reports the files
   await flushAsyncTurns(6);
   assert.equal(dialogOf(document).open, true, "an empty range keeps the dialog open");
   assert.equal(document.getElementById("pdf-splitmerge-error").hidden, false);
-  assert.match(document.getElementById("pdf-splitmerge-error").textContent, /쪽 범위를 입력해 주세요/);
+  assert.match(document.getElementById("pdf-splitmerge-error").textContent, /페이지 범위를 입력해 주세요/);
   assert.equal(named("pdf_edit_split_merge").length, 0);
   choose(document, "range", " 1-3, 5, 7- ");
   userClick(document.getElementById("btn-pdf-splitmerge-run"));
   await flushAsyncTurns(12);
   assert.deepEqual(named("pdf_edit_split_merge").map((c) => c.args), [{ mode: "range", ranges: "1-3, 5, 7-" }]);
-  assert.match(badgeOf(document), /쪽 범위 3개를 파일로 나누어 저장했습니다/);
+  assert.match(badgeOf(document), /페이지 범위 3개를 파일로 나누어 저장했습니다/);
 });
 
 test("a split by page sends no range even if one was typed before the mode changed", async () => {
@@ -220,7 +220,7 @@ test("a split by page sends no range even if one was typed before the mode chang
   userClick(document.getElementById("btn-pdf-splitmerge-run"));
   await flushAsyncTurns(12);
   assert.deepEqual(named("pdf_edit_split_merge").map((c) => c.args), [{ mode: "each", ranges: null }]);
-  assert.match(badgeOf(document), /쪽마다 3개 파일로 나누어 저장했습니다/);
+  assert.match(badgeOf(document), /페이지마다 3개 파일로 나누어 저장했습니다/);
 });
 
 test("cancelling the dialog, its close button and Esc do nothing to the file", async () => {
@@ -253,14 +253,14 @@ test("a merge the shell cancels or refuses is reported, not mistaken for a merge
   await flushAsyncTurns(12);
   assert.match(badgeOf(cancelled.document), /분할·병합을 취소했습니다/);
 
-  const refused = await createPdfShell({ splitMerge: () => { throw { status: "error", message: "쪽 범위를 읽을 수 없습니다." }; } });
+  const refused = await createPdfShell({ splitMerge: () => { throw { status: "error", message: "페이지 범위를 읽을 수 없습니다." }; } });
   await open(refused.document);
   refused.userClick(commandItem(refused.document, "pdf-mod-splitmerge"));
   await flushAsyncTurns(12);
   choose(refused.document, "range", "x");
   refused.userClick(refused.document.getElementById("btn-pdf-splitmerge-run"));
   await flushAsyncTurns(12);
-  assert.match(badgeOf(refused.document), /페이지 분할·병합 실패: 쪽 범위를 읽을 수 없습니다\./);
+  assert.match(badgeOf(refused.document), /페이지 분할·병합 실패: 페이지 범위를 읽을 수 없습니다\./);
 });
 
 test("a PDF the shell refuses keeps the text model path: the reason is shown and saving is the old save", async () => {
@@ -357,5 +357,61 @@ test("highlight/underline markup and applicant/department form fields sync to th
     { kind: "overlay", stamp: "", watermark: "" },
     { kind: "markup", text: "", style: "underline", color: "#90CAF9" },
     { kind: "form", applicant: "", department: "" },
+  ]);
+});
+
+test("generic AcroForm fields render editable and their changes sync to the shell, then go quiet after save", async () => {
+  const { document, named, userClick } = await createPdfShell();
+  await pickFile(
+    document,
+    makeFixtureFile("계약서.pdf", {
+      format: "pdf",
+      title: "계약서",
+      blocks: [{ type: "paragraph", runs: [{ text: "제1조 목적" }] }],
+      pdfOutlines: [],
+      pdfForm: {
+        hasAcroForm: true,
+        fieldCount: 2,
+        applicant: null,
+        department: null,
+        fields: [
+          { name: "계약 번호", value: "2026-042" },
+          { name: "동의", value: "Yes" },
+        ],
+      },
+    })
+  );
+  await flushAsyncTurns(12);
+  const fieldInputs = [...document.querySelectorAll("#pdf-form-extracted input[data-pdf-form-field]")];
+  assert.deepEqual(fieldInputs.map((input) => [input.dataset.pdfFormField, input.value]), [
+    ["계약 번호", "2026-042"],
+    ["동의", "Yes"],
+  ]);
+
+  fieldInputs[0].value = "2026-043";
+  fieldInputs[0].dispatchEvent({ type: "input", bubbles: true });
+  fieldInputs[1].value = "";
+  fieldInputs[1].dispatchEvent({ type: "input", bubbles: true });
+  userClick(studioItem(document, "studio-save"));
+  await flushAsyncTurns(12);
+  assert.deepEqual(named("pdf_edit_apply").map((c) => c.args.op), [
+    { kind: "turn", degrees: 0 },
+    { kind: "overlay", stamp: "", watermark: "" },
+    {
+      kind: "form",
+      applicant: "",
+      department: "",
+      fields: [
+        { name: "계약 번호", value: "2026-043" },
+        { name: "동의", value: "" },
+      ],
+    },
+  ]);
+
+  userClick(studioItem(document, "studio-save"));
+  await flushAsyncTurns(12);
+  assert.deepEqual(named("pdf_edit_apply").slice(3).map((c) => c.args.op), [
+    { kind: "turn", degrees: 0 },
+    { kind: "overlay", stamp: "", watermark: "" },
   ]);
 });

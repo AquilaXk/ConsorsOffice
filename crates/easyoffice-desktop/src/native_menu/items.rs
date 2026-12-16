@@ -704,12 +704,6 @@ pub const BASE_ITEMS: &[MenuItemSpec] = &[
         "verify-act:a11y-check",
     ),
     item(
-        "tool:bench-run",
-        "문서 엔진 성능 진단",
-        None,
-        "studio-cmd:bench-run",
-    ),
-    item(
         "tool:review-track",
         "변경 내용 추적",
         None,

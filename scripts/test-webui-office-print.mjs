@@ -268,10 +268,17 @@ test("PDF multi-page print & preview paginate long documents without clipping an
   doc.getElementById("pdf-rotation-badge").textContent = "회전: 180°";
   const extracted = doc.getElementById("pdf-form-extracted");
   extracted.hidden = false;
-  const chip = doc.createElement("span");
-  chip.className = "pdf-form-extracted-chip";
-  chip.textContent = "계약 번호: 2026-042";
-  extracted.appendChild(chip);
+  const field = doc.createElement("label");
+  field.className = "pdf-form-extracted-field";
+  const fieldName = doc.createElement("span");
+  fieldName.className = "pdf-form-extracted-name";
+  fieldName.textContent = "계약 번호";
+  const fieldInput = doc.createElement("input");
+  fieldInput.dataset.pdfFormField = "계약 번호";
+  fieldInput.value = "2026-042";
+  field.appendChild(fieldName);
+  field.appendChild(fieldInput);
+  extracted.appendChild(field);
 
   const preview = await doc.defaultView.__EASYOFFICE_OFFICE_PRINT__.buildPreview();
   assert.ok(preview.pages.length >= 2, `expected multi-page PDF preview, got ${preview.pages.length}`);

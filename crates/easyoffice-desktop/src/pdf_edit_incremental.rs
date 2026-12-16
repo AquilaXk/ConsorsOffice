@@ -296,6 +296,7 @@ pub(crate) fn try_incremental_build(
         &page_ids,
         &page_geoms,
         &overlay.form,
+        &overlay.fields,
         &doc_info.sigs,
         make_overlay,
         &mut total_annots,

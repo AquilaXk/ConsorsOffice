@@ -23,7 +23,7 @@
     const {
       document, ribbonCatalog, getActiveModule, getActiveShortcutModifier,
       saveWorkspaceDocument, ribbonHistory, fileOpen, windowBridge,
-      setStatusFeedback, runNativeMenu, isDocImeComposing, handleWorkspaceShortcutKeydown,
+      setStatusFeedback, runNativeMenu, runStudioCommand, isDocImeComposing, handleWorkspaceShortcutKeydown,
     } = deps;
     const { RIBBON_CATEGORY_TOOLS, MODULE_SHORT_BADGES, formatPlatformShortcut } = ribbonCatalog;
 
@@ -91,6 +91,9 @@
         for (const [btnId, title] of WORKSPACE_BUTTON_PALETTE[activeModule]) items.push({ id: "btn:" + btnId, module: activeModule, title, shortcut: "", searchKey: activeModule.toLowerCase() + " " + title, run: () => document.getElementById(btnId)?.click?.() });
       }
       if (host.__EASYOFFICE_EXTRA_PALETTE_ITEMS__) items.push(...host.__EASYOFFICE_EXTRA_PALETTE_ITEMS__(activeModule, fmt, runNativeMenu));
+      if (activeModule === "DOC" || isHwp || activeModule === "SHEET" || activeModule === "SLIDE") {
+        items.push({ id: "studio-cmd:bench-run", module: activeModule, title: "문서 엔진 성능 진단", shortcut: "", searchKey: "도구 문서 엔진 성능 진단 benchmark", run: () => runStudioCommand?.("bench-run") });
+      }
       items.push({ id: "view:toolbar-labels", module: activeModule, title: "도구 상자 라벨 표시", shortcut: "", searchKey: "보기 도구 상자 라벨 표시 toolbar labels", run: () => runNativeMenu("view:toolbar-labels") });
       return items;
     }

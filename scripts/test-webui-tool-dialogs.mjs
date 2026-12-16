@@ -24,9 +24,20 @@ const TOOL_DIALOG_MENU = [
   ["smart-diagnose", "smart-dialog", "btn-smart-diagnose"],
   ["scrub-pii", "pii-dialog", "btn-scrub-pii"],
   ["review-verify", "security-dialog", "btn-run-security-audit"],
-  ["bench-run", "bench-dialog", "btn-run-benchmark"],
   ["view-outline", "outline-dialog", null],
 ];
+
+function clickPaletteTitle(document, userClick, title) {
+  userClick(document.getElementById("btn-command-palette"));
+  const input = document.getElementById("cmd-search-input");
+  input.value = title;
+  input.dispatchEvent({ type: "input" });
+  const item = Array.from(document.querySelectorAll("#cmd-palette-list .cp-item")).find(
+    (li) => li.querySelector(".cp-item-label")?.textContent === title
+  );
+  assert.ok(item, `${title} is in the command palette`);
+  userClick(item);
+}
 
 test("the ribbon, quick-access toolbar and side panels no longer exist in the document", async () => {
   const { document } = await createWorkspaceHarness();
@@ -63,12 +74,24 @@ test("menu items run the same actions the side panels ran", async () => {
   userClick(studioItem(document, "review-verify"));
   await flushAsyncTurns(12);
   assert.notEqual(document.getElementById("security-status-text").textContent, "압축 컨테이너 및 문서 구조 보호 활성");
-  userClick(studioItem(document, "bench-run"));
+  clickPaletteTitle(document, userClick, "문서 엔진 성능 진단");
   await flushAsyncTurns(30);
   assert.notEqual(document.getElementById("bench-result-box").textContent, "[성능 진단] 버튼을 눌러 측정하세요.");
   userClick(studioItem(document, "smart-diagnose"));
   await flushAsyncTurns(12);
   assert.notEqual(document.getElementById("smart-summary-output").textContent, "요약 대기 중");
+});
+
+test("the document engine diagnostic is isolated to the command palette and keeps its dialog", async () => {
+  const { document, userClick } = await createWorkspaceHarness();
+  assert.equal(studioItem(document, "bench-run"), null, "no production menu item");
+  assert.equal(document.querySelector('.md-item[data-studio-menu-cmd="bench-run"]'), null);
+  clickPaletteTitle(document, userClick, "문서 엔진 성능 진단");
+  const dialog = document.getElementById("bench-dialog");
+  assert.equal(dialog.open, true);
+  assert.ok(dialog.querySelector(".dialog-wrap .dialog-title"));
+  userClick(dialog.querySelector(".dialog-footer [data-dialog-close]"));
+  assert.equal(dialog.open, false);
 });
 
 test("the dialog buttons keep working after the dialog is opened", async () => {

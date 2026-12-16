@@ -10,6 +10,15 @@ import { KNOWN_DIALOG_VIOLATIONS } from "./dialog-known.mjs";
 // The slide, PDF, base and board windows have their own lists, covering every `<dialog>` element in index.html.
 
 const click = (selector) => (page) => page.evaluate((target) => document.querySelector(target).click(), selector);
+const paletteCommand = (query, title) => async (page) => {
+  await page.click("#btn-command-palette");
+  await page.fill("#cmd-search-input", query);
+  await page.evaluate((label) => {
+    const item = [...document.querySelectorAll("#cmd-palette-list .cp-item")].find((li) => li.querySelector(".cp-item-label")?.textContent === label);
+    if (!item) throw new Error(`missing palette command: ${label}`);
+    item.click();
+  }, title);
+};
 const choose = (selector, value) => (page) => page.evaluate(([target, picked]) => {
   const select = document.querySelector(target);
   select.value = picked;
@@ -445,7 +454,7 @@ const DOC_DIALOGS = [
   ["함수 마법사", "doc-fn-dialog", [pasteTable, DOC_MENU("data-fn-browser")]],
   ["명령 팔레트", "cmd-palette-modal", [press("#btn-command-palette")]],
   ["문장 진단 및 요약", "smart-dialog", [DOC_MENU("smart-diagnose")]],
-  ["문서 엔진 성능 진단", "bench-dialog", [DOC_MENU("bench-run")]],
+  ["문서 엔진 성능 진단", "bench-dialog", [paletteCommand("성능 진단", "문서 엔진 성능 진단")]],
   ["코파일럿 모델 설정", "copilot-model-dialog", [press("#btn-copilot-toggle"), press("#btn-copilot-more"), press("#btn-copilot-settings")]],
 ];
 

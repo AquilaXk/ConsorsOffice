@@ -296,6 +296,7 @@
     saveWorkspaceDocument, ribbonHistory, fileOpen, windowBridge,
     setStatusFeedback,
     runNativeMenu: (id) => runNativeMenu(id),
+    runStudioCommand: (cmd) => workspacePanels.runStudioCommand(cmd),
     isDocImeComposing: () => docIme.isComposing(),
     handleWorkspaceShortcutKeydown: (e, modal, cmdSearchInput) => handleWorkspaceShortcutKeydown(e, modal, cmdSearchInput),
   });

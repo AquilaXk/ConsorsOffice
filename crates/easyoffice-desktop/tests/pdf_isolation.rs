@@ -65,6 +65,7 @@ fn head(pages: Vec<PagePlan>, sources: usize) -> BuildHead {
         stamp: None,
         markup: None,
         form: WireForm::default(),
+        fields: Vec::new(),
     }
 }
 

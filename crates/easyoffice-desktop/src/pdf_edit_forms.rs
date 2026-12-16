@@ -11,7 +11,7 @@ use crate::pdf_edit_budget::{Deadline, MAX_FORM_FIELDS, MAX_TOTAL_ANNOTS, MAX_WI
 use crate::pdf_edit_inspect::open_pdf;
 use crate::pdf_edit_overlay::upright_matrix;
 use crate::pdf_edit_preserve::{decode_pdf_text, read_shifted_rect};
-use crate::pdf_edit_wire::{OverlayKind, OverlayMaker, PagePlan, WireForm};
+use crate::pdf_edit_wire::{OverlayKind, OverlayMaker, PagePlan, WireForm, WireFormField};
 use crate::pdf_extract::{extract, ExtractionQuery};
 use hayro_syntax::object::{Array, Dict, Name, ObjectIdentifier};
 use hayro_syntax::Pdf as ReadPdf;
@@ -108,6 +108,7 @@ pub fn process_forms(
     geoms: &[PageGeom],
     page_annots: &mut [Vec<Ref>],
     form: &WireForm,
+    fields: &[WireFormField],
     make_overlay: &mut OverlayMaker<'_>,
     total_annots: &mut usize,
     deadline: &Deadline,
@@ -158,48 +159,46 @@ pub fn process_forms(
             let mut ap_stream: Option<Ref> = None;
 
             if field.field_type == FieldType::Text {
+                let mut update: Option<(&str, OverlayKind)> = None;
                 if role == Some(FormRole::Applicant) {
                     matched_applicant = true;
-                    if let Some(val) = &form.applicant {
-                        field.value = SavedValue::Text(val.clone());
+                    update = form.applicant.as_deref().map(|val| {
                         let kind = if field.mapping_name == EO_LABELED_TAG {
                             OverlayKind::ApplicantLabeled
                         } else {
                             OverlayKind::ApplicantField
                         };
-                        ap_stream = Some(build_widget_ap(
-                            out,
-                            next,
-                            rect,
-                            geom.rotate,
-                            val,
-                            kind,
-                            &mut widget_cache,
-                            make_overlay,
-                        )?);
-                        wrote_custom_ap = true;
-                    }
+                        (val, kind)
+                    });
                 } else if role == Some(FormRole::Department) {
                     matched_dept = true;
-                    if let Some(val) = &form.department {
-                        field.value = SavedValue::Text(val.clone());
+                    update = form.department.as_deref().map(|val| {
                         let kind = if field.mapping_name == EO_LABELED_TAG {
                             OverlayKind::DepartmentLabeled
                         } else {
                             OverlayKind::DepartmentField
                         };
-                        ap_stream = Some(build_widget_ap(
-                            out,
-                            next,
-                            rect,
-                            geom.rotate,
-                            val,
-                            kind,
-                            &mut widget_cache,
-                            make_overlay,
-                        )?);
-                        wrote_custom_ap = true;
-                    }
+                        (val, kind)
+                    });
+                }
+                if update.is_none() {
+                    update = match_generic_field(fields, &field).map(|(index, request)| {
+                        (request.value.as_str(), OverlayKind::GenericField(index))
+                    });
+                }
+                if let Some((val, kind)) = update {
+                    field.value = SavedValue::Text(val.to_string());
+                    ap_stream = Some(build_widget_ap(
+                        out,
+                        next,
+                        rect,
+                        geom.rotate,
+                        val,
+                        kind,
+                        &mut widget_cache,
+                        make_overlay,
+                    )?);
+                    wrote_custom_ap = true;
                 }
             }
 
@@ -465,6 +464,46 @@ fn read_saved_value(dict: &Dict<'_>, key: &[u8]) -> Option<SavedValue> {
     }
     dict.get::<Name<'_>>(key)
         .map(|n| SavedValue::Name(n.as_ref().to_vec()))
+}
+
+/// Finds the generic form edit request whose name matches the field's PDF or displayed name.
+pub(crate) fn match_generic_field<'a>(
+    fields: &'a [WireFormField],
+    field: &InheritedField,
+) -> Option<(usize, &'a WireFormField)> {
+    fields.iter().enumerate().find(|(_, request)| {
+        let wanted = request.name.trim();
+        if wanted.is_empty() {
+            return false;
+        }
+        if [&field.full_name, &field.leaf_name, &field.alt_name]
+            .iter()
+            .any(|name| form_name_eq(wanted, name))
+        {
+            return true;
+        }
+        false
+    })
+}
+
+fn form_name_eq(a: &str, b: &str) -> bool {
+    let a = a.trim();
+    let b = b.trim();
+    if a.is_empty() || b.is_empty() {
+        return false;
+    }
+    if a == b || a.to_lowercase() == b.to_lowercase() {
+        return true;
+    }
+    let normalize = |text: &str| {
+        text.chars()
+            .map(|ch| match ch {
+                '.' | ' ' => '_',
+                other => other.to_ascii_lowercase(),
+            })
+            .collect::<String>()
+    };
+    normalize(a) == normalize(b)
 }
 
 pub(crate) fn match_field_role(field: &InheritedField) -> Option<FormRole> {

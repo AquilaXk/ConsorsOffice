@@ -350,6 +350,10 @@
           const val = (document.getElementById(id)?.value || "").trim();
           if (val) pdfParts.push(val);
         });
+        document.querySelectorAll("#pdf-form-extracted input[data-pdf-form-field]").forEach((input) => {
+          const val = (input.value || "").trim();
+          if (val) pdfParts.push(val);
+        });
         return pdfParts.join("\n");
       }
 

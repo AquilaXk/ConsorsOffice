@@ -63,7 +63,7 @@
     const messages = [];
     const resizerControl = host.__EASYOFFICE_COPILOT_THREAD_VIEW__.createResizerControl({
       document, minWidth: MIN_WIDTH, maxWidth: MAX_WIDTH, defaultWidth: DEFAULT_WIDTH,
-      onResize: () => syncHwpCopilotChrome(),
+      onResize: () => { syncHwpCopilotChrome(); host.__EASYOFFICE_DOCKED_PANELS__?.syncRightDockOffset?.(document); },
     });
 
     const modelUi = host.__EASYOFFICE_CREATE_COPILOT_MODEL_UI__({
@@ -358,6 +358,7 @@
       }
       resizerControl.apply();
       syncHwpCopilotChrome();
+      host.__EASYOFFICE_DOCKED_PANELS__?.syncRightDockOffset?.(document);
       renderWelcome();
       syncComposerControls();
     }

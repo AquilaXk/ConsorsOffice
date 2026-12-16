@@ -273,6 +273,7 @@ pub fn build(
         &geoms,
         &mut page_annots,
         &overlay.form,
+        &overlay.fields,
         make_overlay,
         &mut total_annots,
         deadline,

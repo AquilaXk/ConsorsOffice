@@ -83,6 +83,7 @@ impl PdfEngine for ChildEngine {
             stamp: overlay.stamp.clone(),
             markup: overlay.markup.clone(),
             form: overlay.form.clone(),
+            fields: overlay.fields.clone(),
         };
         self.supervisor
             .build(sources, &head, &mut |width, height, kind| {

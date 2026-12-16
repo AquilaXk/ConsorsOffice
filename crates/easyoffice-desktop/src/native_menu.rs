@@ -275,11 +275,13 @@ pub fn label_for(kind: MenuKind, spec: &MenuItemSpec) -> &'static str {
             "table:cell-props" => return "표 속성",
             _ => {}
         }
-    } else if matches!(kind, MenuKind::Sheet | MenuKind::Slide) {
+    } else if matches!(kind, MenuKind::Sheet | MenuKind::Slide | MenuKind::Pdf) {
         match spec.id {
             "edit:replace" if kind == MenuKind::Slide => return "바꾸기",
-            "insert:symbol" => return "기호",
-            "table:insert" => return "표 삽입",
+            "insert:symbol" if kind != MenuKind::Pdf => return "기호",
+            "table:insert" if kind != MenuKind::Pdf => return "표 삽입",
+            "view:zoom-fit-page" => return "한 페이지",
+            "view:zoom-fit-width" => return "페이지 너비",
             _ => {}
         }
     }

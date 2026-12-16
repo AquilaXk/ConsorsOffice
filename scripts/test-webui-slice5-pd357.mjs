@@ -380,14 +380,14 @@ test("Cross-module Ctrl+F search works in SLIDE, PDF (multi-page + AcroForm), an
   setFindQuery(h, "특별 조항");
   await flushAsyncTurns(4);
   assert.equal($(h.document, "find-count").textContent, "1 / 1");
-  assert.equal($(h.document, "pdf-page-indicator").textContent, "쪽 2 / 2", "PDF search jumps to matching page 2");
+  assert.equal($(h.document, "pdf-page-indicator").textContent, "페이지 2 / 2", "PDF search jumps to matching page 2");
   assert.equal(h.document.activeElement, $(h.document, "find-query"));
 
   setFindQuery(h, "김철수");
   await flushAsyncTurns(4);
   assert.equal($(h.document, "find-count").textContent, "1 / 1");
   assert.equal($(h.document, "pdf-acroform-grid").hidden, false);
-  assert.equal(h.document.querySelectorAll("#pdf-form-extracted .pdf-form-extracted-chip")[0].classList.contains("eo-search-hit"), true);
+  assert.equal(h.document.querySelectorAll("#pdf-form-extracted .pdf-form-extracted-field")[0].classList.contains("eo-search-hit"), true);
   dispatchKey(h, { key: "Escape", code: "Escape" }, $(h.document, "find-query"));
 
   // 3. BOARD search selects node/connector and pans viewport to center
@@ -746,7 +746,7 @@ test("Regression: PDF repeated query jumps to Page 2 paragraph, Command Palette 
   await flushAsyncTurns(4);
   $(hPdf.document, "btn-find-next").click();
   await flushAsyncTurns(4);
-  assert.equal($(hPdf.document, "pdf-page-indicator").textContent, "쪽 2 / 2");
+  assert.equal($(hPdf.document, "pdf-page-indicator").textContent, "페이지 2 / 2");
   const pdfPs = Array.from(hPdf.document.querySelectorAll("#pdf-page-card p:not(#pdf-form-status)"));
   assert.equal(pdfPs[0].classList.contains("eo-search-hit"), false, "Page 1 paragraph must not stay highlighted on Page 2 match");
   assert.equal(pdfPs[1].classList.contains("eo-search-hit"), true, "Page 2 paragraph must be highlighted on Page 2 match");

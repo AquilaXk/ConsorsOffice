@@ -895,6 +895,8 @@
 
 /* Docked live print preview pane and document layout inspector dialog (PD-258). */
 .print-preview-pane { display: flex; flex-direction: column; width: min(460px, 44vw); min-width: 320px; flex-shrink: 0; border-left: 1px solid var(--ui-border-light); background: var(--doc-workspace); color: var(--ui-text); overflow: hidden; }
+.workspace-stage-row:has(#eo-copilot-shell:not([hidden])) .print-preview-pane { width: min(380px, 32vw); min-width: 260px; }
+.workspace-stage-row:has(#print-preview-pane:not([hidden])) .eo-copilot-shell { width: min(var(--copilot-width, 320px), 30vw); min-width: 240px; }
 .print-preview-pane[hidden] { display: none; }
 .print-preview-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 5px 8px; background: var(--ui-bg-light); border-bottom: 1px solid var(--ui-border-light); flex-shrink: 0; }
 .print-preview-title { font-size: var(--font-size-base); font-weight: 700; color: var(--color-primary-dark); margin-right: 4px; white-space: nowrap; }
@@ -958,8 +960,8 @@
 .doc-inspect-badge[data-kind="overflow"] { background: var(--ui-danger-soft); border-color: var(--ui-danger); color: var(--ui-danger); }
 .doc-inspect-badge[data-kind="overlap"] { background: var(--ui-warning-bg); border-color: var(--ui-warning-border); color: var(--ui-warning-text); }
 .doc-inspect-desc { flex: 1 1 auto; min-width: 0; font-size: var(--font-size-sm); color: var(--ui-text); line-height: 1.4; overflow-wrap: anywhere; }
-/* 비모달 우측 도킹 옆 창 (PD-463, PD-488, PD-493): 작업 영역을 가리지 않는 우측 도킹 패널 */
-#doc-select-dialog, #sheet-select-dialog, #doc-styles-dialog, #outline-dialog, #slide-anim-dialog, #a11y-check-dialog, #slide-select-dialog, #slide-comments-dialog { position: fixed; inset: calc(var(--space-6) * 6) var(--space-4) auto auto; z-index: 260; margin: 0; width: min(380px, calc(100vw - 32px)); max-height: calc(100vh - var(--space-6) * 8); overflow-y: auto; }
+/* 비모달 우측 도킹 옆 창 (PD-463, PD-488, PD-493, PD-496): 작업 영역과 우측 패널을 가리지 않는 우측 도킹 패널 */
+#doc-select-dialog, #sheet-select-dialog, #doc-styles-dialog, #outline-dialog, #slide-anim-dialog, #a11y-check-dialog, #slide-select-dialog, #slide-comments-dialog { position: fixed; inset: calc(var(--space-6) * 6) calc(var(--space-4) + var(--right-dock-offset)) auto auto; z-index: 260; margin: 0; width: min(380px, calc(100vw - var(--right-dock-offset) - 32px)); max-height: calc(100vh - var(--space-6) * 8); overflow-y: auto; }
 .slide-select-group { font-weight: 600; }
 .slide-select-row[data-depth="1"] { padding-inline-start: var(--space-5); }
 .slide-select-row[data-depth="2"] { padding-inline-start: calc(var(--space-5) * 2); }
@@ -1226,7 +1228,7 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
 .eo-theme-dot { flex: 1 1 0; min-width: 0; height: var(--space-4); border-radius: var(--radius-xs); border: 1px solid var(--ui-border-subtle); }
 .eo-theme-caption { font-size: var(--font-size-xs); color: var(--ui-text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #sheet-evalformula-box em { font-style: italic; font-weight: 600; color: var(--color-primary-dark); }
-#sheet-watch-dialog.sheet-watch-docked { position: fixed; inset: calc(var(--space-6) * 6) var(--space-4) auto auto; z-index: 260; margin: 0; width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - var(--space-6) * 8); }
+#sheet-watch-dialog.sheet-watch-docked { position: fixed; inset: calc(var(--space-6) * 6) calc(var(--space-4) + var(--right-dock-offset)) auto auto; z-index: 260; margin: 0; width: min(440px, calc(100vw - var(--right-dock-offset) - 32px)); max-height: calc(100vh - var(--space-6) * 8); }
 #sheet-errcheck-opts-dialog { width: min(420px, calc(100vw - 32px)); }
 .slide-cmp-objs { margin: var(--space-1) 0 var(--space-2) var(--space-6); padding-inline-start: var(--space-3); border-inline-start: 1px solid var(--ui-border-light); display: flex; flex-direction: column; gap: var(--space-1); }
 .slide-cmp-obj { display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-xs); color: var(--ui-text-secondary); }

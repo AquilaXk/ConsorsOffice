@@ -1774,13 +1774,13 @@
               </aside>
               <div id="ruler-corner" class="ruler-corner" aria-hidden="true">cm</div>
               <div id="h-ruler" class="page-ruler h-ruler" aria-label="문서 가로 눈금자">
+                <canvas id="h-ruler-canvas" class="ruler-canvas" aria-hidden="true"></canvas>
                 <span id="ruler-pin-first-indent" class="ruler-pin" data-icon="pin-down" title="첫 줄 들여쓰기"></span>
                 <span id="ruler-pin-left-margin" class="ruler-pin" data-icon="pin-up" title="왼쪽 들여쓰기"></span>
-                <span class="ruler-track">1 · · · 2 · · · 3 · · · 4 · · · 5 · · · 6 · · · 7 · · · 8 · · · 9 · · · 10 · · · 11 · · · 12 · · · 13 · · · 14 · · · 15 · · · 16 · · · 17 · · · 18 · · · 19 · · · 20 · · · 21 · · · 22 · · · 23 · · · 24 · · · 25 · · · 26 · · · 27 · · · 28 · · · 29 · · · 30 · · · 31 · · · 32 · · · 33 · · · 34 · · · 35 · · · 36 · · · 37 · · · 38 · · · 39 · · · 40</span>
                 <span id="ruler-pin-right-margin" class="ruler-pin" data-icon="pin-up" title="오른쪽 들여쓰기"></span>
               </div>
               <div id="v-ruler" class="v-ruler" aria-label="문서 세로 눈금자">
-                <span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span><span>13</span>
+                <canvas id="v-ruler-canvas" class="ruler-canvas" aria-hidden="true"></canvas>
               </div>
               <div class="doc-scroll-container">
                 <article
@@ -3094,9 +3094,9 @@
           <button id="btn-zoom-fit-width" class="statusbar-zoom-btn" type="button" data-icon="fit-width" title="페이지 너비" aria-label="페이지 너비"></button>
           <button id="btn-zoom-fit-page" class="statusbar-zoom-btn" type="button" data-icon="fit-page" title="한 페이지" aria-label="한 페이지"></button>
           <span class="stb-divider statusbar-view-sep" aria-hidden="true"></span>
-          <button id="btn-zoom-out" class="statusbar-zoom-btn" type="button" data-icon="minus" title="배율 축소" aria-label="배율 축소"></button>
+          <button id="btn-zoom-out" class="statusbar-zoom-btn" type="button" data-icon="zoom-step-out" title="배율 축소" aria-label="배율 축소"></button>
           <span class="stb-zoom-range-wrap"><span class="stb-zoom-neutral-mark" aria-hidden="true"></span><input id="status-zoom-slider" class="stb-zoom-slider statusbar-zoom-slider" type="range" min="50" max="200" step="5" value="100" aria-label="화면 배율 슬라이더" /></span>
-          <button id="btn-zoom-in" class="statusbar-zoom-btn" type="button" data-icon="plus" title="배율 확대" aria-label="배율 확대"></button>
+          <button id="btn-zoom-in" class="statusbar-zoom-btn" type="button" data-icon="zoom-step-in" title="배율 확대" aria-label="배율 확대"></button>
           <span id="status-zoom-label">100%</span>
           <button id="btn-slide-fit-window" class="statusbar-zoom-btn statusbar-slide-fit-btn" type="button" data-icon="fit-window" title="현재 창에 슬라이드 맞춤" aria-label="현재 창에 슬라이드 맞춤"></button>
         </span>

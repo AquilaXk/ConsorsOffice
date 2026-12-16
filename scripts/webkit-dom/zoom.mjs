@@ -76,7 +76,8 @@ async function dragStatusZoomLeft(page, steps, prepare) {
     const g = group.getBoundingClientRect();
     return { x: s.x, y: s.y, width: s.width, height: s.height, min: Number(slider.min), max: Number(slider.max), labelWidth: l.width, groupX: g.x };
   });
-  const startX = geom.x + 6 + ((100 - geom.min) / (geom.max - geom.min)) * (geom.width - 12);
+  const thumbWidth = 5;
+  const startX = geom.x + thumbWidth / 2 + ((100 - geom.min) / (geom.max - geom.min)) * (geom.width - thumbWidth);
   const y = geom.y + geom.height / 2;
   if (prepare) await page.evaluate(prepare);
   await page.mouse.move(startX, y);

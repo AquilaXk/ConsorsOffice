@@ -906,11 +906,11 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
   display: none;
 }
 .doc-studio-grid:has(> #pages-thumbs:not([hidden])) {
-  grid-template-columns: 148px 20px minmax(0, 1fr);
+  grid-template-columns: 148px var(--ruler-size) minmax(0, 1fr);
 }
 .doc-studio-grid:has(> #pages-thumbs:not([hidden])):has(> #doc-review-pane:not([hidden])),
 .doc-studio-grid:has(> #pages-thumbs:not([hidden])):has(> #pages-inspector:not([hidden])) {
-  grid-template-columns: 148px 20px minmax(0, 1fr) 260px;
+  grid-template-columns: 148px var(--ruler-size) minmax(0, 1fr) 260px;
 }
 .doc-studio-grid:has(> #pages-thumbs:not([hidden])) > #ruler-corner,
 .doc-studio-grid:has(> #pages-thumbs:not([hidden])) > #v-ruler {

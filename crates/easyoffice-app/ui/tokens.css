@@ -77,6 +77,19 @@
   --ruler-tick: #555555;
   --ruler-text: #333333;
   --ruler-marker: #4080c0;
+  --ruler-size: 20px;
+  --ruler-label-size: 9px;
+  --ruler-unit-size: 10px;
+  --ruler-tick-long: 10px;
+  --ruler-tick-mid: 6px;
+  --ruler-tick-short: 3px;
+
+  /* 상태바 배율 슬라이더: 표준 데스크톱 오피스 상태바의 100px 트랙·1px 선·5×11px 손잡이와
+     8×8px -/+ 글리프 기준 */
+  --zoom-slider-track: #616161;
+  --zoom-slider-thumb: #616161;
+  --zoom-slider-glyph: #242424;
+  --zoom-slider-button-size: 20px;
 
   /* 브랜드/강조 */
   --accent-primary: #6182d6;
@@ -399,6 +412,9 @@
   --ruler-tick: #c2cad6;
   --ruler-text: #e3e7ed;
   --ruler-marker: #8bb8ff;
+  --zoom-slider-track: #b6c0cc;
+  --zoom-slider-thumb: #b6c0cc;
+  --zoom-slider-glyph: #eef1f5;
 
   --accent-primary: #7fa8ff;
   --accent-strong: #a9c3ff;

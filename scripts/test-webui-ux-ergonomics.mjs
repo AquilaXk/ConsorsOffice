@@ -570,7 +570,8 @@ test("SLIDE object insertion, non-duplicating lower-zone typing, inserted-node P
   assert.ok(document.getElementById("h-ruler").querySelector("#ruler-pin-first-indent"));
   assert.ok(document.getElementById("h-ruler").querySelector("#ruler-pin-left-margin"));
   assert.ok(document.getElementById("h-ruler").querySelector("#ruler-pin-right-margin"));
-  assert.equal(document.getElementById("v-ruler").querySelectorAll("span").length, 13);
+  assert.ok(document.getElementById("h-ruler").querySelector("canvas#h-ruler-canvas"));
+  assert.ok(document.getElementById("v-ruler").querySelector("canvas#v-ruler-canvas"));
 
   const insertBtn = document.getElementById("status-insert-mode");
   assert.equal(insertBtn.textContent, "삽입");

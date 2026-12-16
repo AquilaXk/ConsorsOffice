@@ -100,6 +100,30 @@
     };
   }
 
+  const RULER_UNIT_MM = { cm: 10, mm: 1, in: 25.4, pt: 25.4 / 72 };
+
+  function resolveRulerTicks(unit, zoom) {
+    const ratio = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
+    const safeUnit = Object.prototype.hasOwnProperty.call(RULER_UNIT_MM, unit) ? unit : "cm";
+    const unitMm = RULER_UNIT_MM[safeUnit];
+    const scale = resolveRulerScale(ratio);
+    if (safeUnit === "cm" || safeUnit === "mm") {
+      return { unit: safeUnit, unitMm, tickStepMm: scale.tickStepMm, labelStepMm: scale.labelStepMm };
+    }
+    const pxPerUnitScreen = PX_PER_MM * unitMm * ratio;
+    const minLabel = safeUnit === "pt" ? 24 : 1;
+    const labelStep = niceStepCeil(Math.max(minLabel, MIN_LABEL_SPACING_PX / pxPerUnitScreen));
+    const tickStep = niceStepCeil(Math.max(safeUnit === "pt" ? 6 : 0.05, MIN_TICK_SPACING_PX / pxPerUnitScreen));
+    return { unit: safeUnit, unitMm, tickStepMm: tickStep * unitMm, labelStepMm: labelStep * unitMm };
+  }
+
+  function formatRulerValue(mm, unitMm) {
+    const raw = Math.round((mm / unitMm) * 1000) / 1000;
+    if (!Number.isFinite(raw)) return "";
+    if (Number.isInteger(raw)) return String(raw);
+    return String(raw).replace(/0+$/, "").replace(/\.$/, "");
+  }
+
   function retag(el, tag) {
     const next = el.ownerDocument.createElement(tag);
     CARRIED_STYLE_PROPS.forEach((prop) => {
@@ -553,59 +577,188 @@
       if (badge) badge.textContent = name;
     }
 
-    let lastRulerKey = "";
-
     function currentZoomRatio(overrideZoom) {
       if (Number.isFinite(overrideZoom) && overrideZoom > 0) return overrideZoom;
       const stageZoom = Number.parseFloat(document.querySelector(".canvas-stage")?.style?.zoom || "100");
       return Number.isFinite(stageZoom) && stageZoom > 0 ? stageZoom / 100 : 1;
     }
 
-    function resolveUnitStep(unit, zoomRatio, scale) {
-      if (unit === "mm") return scale.labelStepMm;
-      if (unit === "cm") return scale.labelStepMm / 10;
-      const pxPerUnit = unit === "in" ? PX_PER_MM * 25.4 : unit === "pt" ? (PX_PER_MM * 25.4) / 72 : PX_PER_MM * 10;
-      const minStep = unit === "pt" ? 24 : 1;
-      return niceStepCeil(Math.max(minStep, MIN_LABEL_SPACING_PX / (pxPerUnit * zoomRatio)));
+    function computedStyleOf(el) {
+      const api = host.getComputedStyle || (typeof getComputedStyle === "function" ? getComputedStyle : null);
+      try { return api && el ? api.call(host, el) : null; } catch { return null; }
+    }
+
+    function readRulerVar(name, fallback) {
+      const root = document.documentElement;
+      const value = computedStyleOf(root)?.getPropertyValue?.(name)?.trim();
+      return value || fallback;
+    }
+
+    function readRulerPxVar(name, fallback) {
+      const raw = Number.parseFloat(readRulerVar(name, ""));
+      return Number.isFinite(raw) && raw > 0 ? raw : fallback;
+    }
+
+    function rulerLayoutRect(el) {
+      if (!el) return null;
+      const zoom = host.__EASYOFFICE_ZOOM__;
+      const scale = Number.isFinite(zoom?.scale?.()) && zoom.scale() > 0 ? zoom.scale() : 1;
+      const raw = zoom?.screenRect?.(el) || el.getBoundingClientRect?.();
+      if (!raw) return null;
+      const left = raw.left / scale;
+      const top = raw.top / scale;
+      const width = raw.width / scale;
+      const height = raw.height / scale;
+      return { left, top, width, height, right: left + width, bottom: top + height };
+    }
+
+    function drawRulerCanvas(canvas, cfg) {
+      if (!canvas || typeof canvas.getContext !== "function") return;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      const width = Math.max(1, cfg.width);
+      const height = Math.max(1, cfg.height);
+      const ratio = (Number(host.devicePixelRatio) || 1) * (cfg.zoomRatio > 0 ? cfg.zoomRatio : 1);
+      const backingW = Math.max(1, Math.round(width * ratio));
+      const backingH = Math.max(1, Math.round(height * ratio));
+      if (canvas.width !== backingW) canvas.width = backingW;
+      if (canvas.height !== backingH) canvas.height = backingH;
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      const pal = cfg.palette;
+      ctx.fillStyle = pal.bgMargin;
+      ctx.fillRect(0, 0, width, height);
+      const pageEnd = cfg.pageStart + cfg.pageLength;
+      const bodyStart = Math.max(0, Math.min(cfg.bodyStart, cfg.bodyEnd));
+      const bodyEnd = Math.min(cfg.axis === "h" ? width : height, Math.max(cfg.bodyStart, cfg.bodyEnd));
+      ctx.fillStyle = pal.bgBody;
+      if (cfg.axis === "h") {
+        if (bodyEnd > bodyStart) ctx.fillRect(bodyStart, 0, bodyEnd - bodyStart, height);
+      } else if (bodyEnd > bodyStart) {
+        ctx.fillRect(0, bodyStart, width, bodyEnd - bodyStart);
+      }
+      ctx.fillStyle = pal.tick;
+      if (cfg.axis === "h") {
+        if (cfg.pageStart >= -1 && cfg.pageStart <= width + 1) ctx.fillRect(cfg.pageStart, 0, 1, height);
+        if (pageEnd >= -1 && pageEnd <= width + 1) ctx.fillRect(pageEnd, 0, 1, height);
+      } else {
+        if (cfg.pageStart >= -1 && cfg.pageStart <= height + 1) ctx.fillRect(0, cfg.pageStart, width, 1);
+        if (pageEnd >= -1 && pageEnd <= height + 1) ctx.fillRect(0, pageEnd, width, 1);
+      }
+      const longLen = readRulerPxVar("--ruler-tick-long", 10);
+      const midLen = readRulerPxVar("--ruler-tick-mid", 6);
+      const shortLen = readRulerPxVar("--ruler-tick-short", 3);
+      const fontSize = readRulerPxVar("--ruler-label-size", 9);
+      const tickStepMm = cfg.ticks.tickStepMm;
+      const labelStepMm = cfg.ticks.labelStepMm;
+      const labelEvery = Math.max(1, Math.round(labelStepMm / tickStepMm));
+      const midEvery = Math.max(1, Math.round(labelEvery / 2));
+      const lengthLimit = cfg.axis === "h" ? width : height;
+      const tickCount = Math.floor((cfg.pageLength / PX_PER_MM) / tickStepMm);
+      ctx.font = `${fontSize}px sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = cfg.axis === "h" ? "top" : "middle";
+      for (let index = 0; index <= tickCount; index += 1) {
+        const mm = index * tickStepMm;
+        const pos = cfg.pageStart + mm * PX_PER_MM;
+        if (pos < -10 || pos > lengthLimit + 10) continue;
+        const isLabel = index % labelEvery === 0;
+        const isMid = !isLabel && index % midEvery === 0;
+        const len = isLabel ? longLen : isMid ? midLen : shortLen;
+        if (isLabel && mm > 0) {
+          const label = formatRulerValue(mm, cfg.ticks.unitMm);
+          if (label) {
+            const textWidth = ctx.measureText(label).width;
+            if (pos - textWidth / 2 >= cfg.pageStart + 1 && pos + textWidth / 2 <= pageEnd - 1) {
+              ctx.fillStyle = pal.text;
+              if (cfg.axis === "h") {
+                ctx.fillText(label, pos, 1);
+              } else {
+                ctx.save();
+                ctx.translate(width / 2 - 2, pos);
+                ctx.rotate(-Math.PI / 2);
+                ctx.fillText(label, 0, 0);
+                ctx.restore();
+              }
+            }
+          }
+        }
+        ctx.fillStyle = pal.tick;
+        if (cfg.axis === "h") ctx.fillRect(pos, height - len, 1, len);
+        else ctx.fillRect(width - len, pos, len, 1);
+      }
     }
 
     function syncRuler(overrideZoom, firstBlock) {
       const zoomRatio = currentZoomRatio(overrideZoom);
-      const scale = resolveRulerScale(zoomRatio);
       const isHwp = docFlavorOf() === "hwp";
-      const unit = isHwp ? "mm" : (host.__EASYOFFICE_DOC_OPTIONS__?.rulerUnit?.() || "cm");
-      const step = resolveUnitStep(unit, zoomRatio, scale);
-      const rulerKey = unit + ":" + step;
-      if (rulerKey !== lastRulerKey) {
-        lastRulerKey = rulerKey;
-        const unitEl = byId("ruler-corner");
-        if (unitEl) unitEl.textContent = unit;
-        const hTrack = document.querySelector("#h-ruler .ruler-track");
-        if (hTrack) {
-          const labels = [];
-          for (let i = 1; i <= 40; i += 1) labels.push(String(i * step));
-          hTrack.textContent = labels.join(" · · · ");
-        }
-        const vRuler = byId("v-ruler");
-        if (vRuler) {
-          const spans = vRuler.querySelectorAll("span");
-          for (let i = 0; i < spans.length; i += 1) {
-            spans[i].textContent = String((i + 1) * step);
-          }
-        }
+      const requestedUnit = isHwp ? "mm" : (host.__EASYOFFICE_DOC_OPTIONS__?.rulerUnit?.() || "cm");
+      const ticks = resolveRulerTicks(requestedUnit, zoomRatio);
+      const unitEl = byId("ruler-corner");
+      if (unitEl) unitEl.textContent = ticks.unit;
+      const hRuler = byId("h-ruler");
+      const vRuler = byId("v-ruler");
+      for (const [el, axis] of [[hRuler, "h"], [vRuler, "v"]]) {
+        if (!el) continue;
+        el.dataset.rulerUnit = ticks.unit;
+        el.dataset.rulerAxis = axis;
+        el.dataset.tickStepMm = String(ticks.tickStepMm);
+        el.dataset.labelStepMm = String(ticks.labelStepMm);
+        el.dataset.zoom = String(zoomRatio);
       }
-      const blk = firstBlock || targetBlocks()[0];
-      Object.entries(RULER_PINS).forEach(([id, prop]) => {
-        const pin = byId(id);
-        if (!pin) return;
-        const left = blk ? readPx(blk, "paddingLeft") : 0;
-        const px = blk ? readPx(blk, prop) : 0;
-        let shift = px;
-        if (prop === "textIndent") shift = left + px;
-        if (prop === "paddingRight") shift = -px;
-        pin.style.transform = shift ? "translateX(" + shift + "px)" : "";
-        pin.dataset.indentPx = String(px);
-      });
+      const docEl = byId("doc-editor");
+      const style = computedStyleOf(docEl);
+      const readPad = (prop) => {
+        const value = Number.parseFloat(style?.[prop] ?? "");
+        return Number.isFinite(value) ? value : 0;
+      };
+      const padLeft = readPad("paddingLeft");
+      const padRight = readPad("paddingRight");
+      const padTop = readPad("paddingTop");
+      const padBottom = readPad("paddingBottom");
+      const hRect = rulerLayoutRect(hRuler);
+      const vRect = rulerLayoutRect(vRuler);
+      const eRect = rulerLayoutRect(docEl);
+      const palette = {
+        bgMargin: readRulerVar("--ruler-bg", "#d0d0d0"),
+        bgBody: readRulerVar("--ruler-body", "#ffffff"),
+        tick: readRulerVar("--ruler-tick", "#555555"),
+        text: readRulerVar("--ruler-text", "#333333"),
+      };
+      if (hRect && eRect) {
+        const pageStart = eRect.left - hRect.left;
+        const pageLength = eRect.width;
+        const canvas = hRuler?.querySelector?.(".ruler-canvas");
+        drawRulerCanvas(canvas, {
+          axis: "h", width: hRect.width, height: hRect.height, pageStart, pageLength,
+          bodyStart: pageStart + padLeft, bodyEnd: pageStart + pageLength - padRight,
+          palette, ticks, zoomRatio,
+        });
+        const bodyLeft = pageStart + padLeft;
+        const bodyRight = pageStart + pageLength - padRight;
+        const blk = firstBlock || targetBlocks()[0];
+        Object.entries(RULER_PINS).forEach(([id, prop]) => {
+          const pin = byId(id);
+          if (!pin) return;
+          const left = blk ? readPx(blk, "paddingLeft") : 0;
+          const px = blk ? readPx(blk, prop) : 0;
+          let x = bodyLeft + px;
+          if (prop === "textIndent") x = bodyLeft + left + px;
+          if (prop === "paddingRight") x = bodyRight - px;
+          pin.style.transform = "";
+          pin.style.left = Number.isFinite(x) ? `${Math.round(x * 100) / 100}px` : "";
+          pin.dataset.indentPx = String(px);
+        });
+      }
+      if (vRect && eRect) {
+        const pageStart = eRect.top - vRect.top;
+        const pageLength = eRect.height;
+        const canvas = vRuler?.querySelector?.(".ruler-canvas");
+        drawRulerCanvas(canvas, {
+          axis: "v", width: vRect.width, height: vRect.height, pageStart, pageLength,
+          bodyStart: pageStart + padTop, bodyEnd: pageStart + pageLength - padBottom,
+          palette, ticks, zoomRatio,
+        });
+      }
     }
 
     function bindRulerPin(pin, prop) {
@@ -669,6 +822,8 @@
     isItemOf,
     niceStepCeil,
     resolveRulerScale,
+    resolveRulerTicks,
+    formatRulerValue,
     createDocRunsPara,
   };
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

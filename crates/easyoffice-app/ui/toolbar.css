@@ -490,10 +490,13 @@
   display: inline-flex;
   align-items: center;
   height: 20px;
-  margin: 0 3px;
+  margin: 0;
 }
 
+/* 표준 데스크톱 오피스 배율 슬라이더는 100% 표시 눈금을 따로 그리지 않는다.
+   DOM 훅은 줄 맞춤 계산용으로 남겨 두고 화면에는 그리지 않는다. */
 .stb-zoom-neutral-mark {
+  display: none;
   position: absolute;
   z-index: 1;
   left: 33.33%;
@@ -504,9 +507,9 @@
   pointer-events: none;
 }
 
-/* Aligns the 100% neutral tick to the active module's zoom bounds (`zoom-range.js`, adapted from rhwp-studio `status-bar.css` 140-208, MIT). */
+/* Keeps the 100% position hook aligned to the active module's zoom bounds (`zoom-range.js`). */
 .stb-zoom-range-wrap[data-zoom-neutral] > .stb-zoom-neutral-mark {
-  left: calc(6px + (100% - 12px) * var(--stb-zoom-neutral-ratio, 0.3333));
+  left: calc(2.5px + (100% - 5px) * var(--stb-zoom-neutral-ratio, 0.3333));
   transform: translateX(-0.5px);
 }
 
@@ -790,14 +793,14 @@ input.sb-ls-select {
   cursor: not-allowed;
 }
 
-/* Adapted from rhwp-studio `src/styles/status-bar.css` 152-213 (MIT, see THIRD_PARTY_NOTICES.md):
-   full 20px hit/focus box over a centered 2px runnable track and 12px circular thumb. */
+/* 상태바 배율 슬라이더: 20px 클릭·포커스 상자 위에 100px짜리 1px 트랙과 5×11px 사각 손잡이.
+   드래그 중에는 손잡이가 강조색으로 바뀐다. */
 .statusbar-zoom-slider {
   -webkit-appearance: none;
   appearance: none;
   position: relative;
   z-index: 2;
-  width: 88px;
+  width: 100px;
   height: 20px;
   margin: 0;
   padding: 0;
@@ -807,60 +810,56 @@ input.sb-ls-select {
 }
 
 .statusbar-zoom-slider::-webkit-slider-runnable-track {
-  height: 2px;
-  border-radius: 1px;
-  background: var(--ui-border-strong);
+  height: 1px;
+  border-radius: 0;
+  background: var(--zoom-slider-track);
 }
 
 .statusbar-zoom-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 12px;
-  height: 12px;
+  width: 5px;
+  height: 11px;
   margin-top: -5px;
   box-sizing: border-box;
-  border-radius: var(--radius-pill);
-  background: var(--color-surface-raised);
-  border: 1px solid var(--color-text-secondary);
-  box-shadow: var(--shadow-xs);
+  border-radius: 0;
+  background: var(--zoom-slider-thumb);
+  border: 0;
+  box-shadow: none;
 }
 
 .statusbar-zoom-slider:hover::-webkit-slider-thumb {
-  border-color: var(--accent-strong);
-  background: var(--ui-surface);
+  background: var(--ui-text);
 }
 
 .stb-zoom-range-wrap[data-zooming] > .statusbar-zoom-slider::-webkit-slider-thumb {
-  border-color: var(--accent-strong);
   background: var(--accent-strong);
-  box-shadow: var(--shadow-xs);
+  box-shadow: none;
 }
 
 .statusbar-zoom-slider::-moz-range-track {
-  height: 2px;
-  border-radius: 1px;
-  background: var(--ui-border-strong);
+  height: 1px;
+  border-radius: 0;
+  background: var(--zoom-slider-track);
 }
 
 .statusbar-zoom-slider::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
+  width: 5px;
+  height: 11px;
   box-sizing: border-box;
-  border-radius: var(--radius-pill);
-  background: var(--color-surface-raised);
-  border: 1px solid var(--color-text-secondary);
-  box-shadow: var(--shadow-xs);
+  border-radius: 0;
+  background: var(--zoom-slider-thumb);
+  border: 0;
+  box-shadow: none;
 }
 
 .statusbar-zoom-slider:hover::-moz-range-thumb {
-  border-color: var(--accent-strong);
-  background: var(--ui-surface);
+  background: var(--ui-text);
 }
 
 .stb-zoom-range-wrap[data-zooming] > .statusbar-zoom-slider::-moz-range-thumb {
-  border-color: var(--accent-strong);
   background: var(--accent-strong);
-  box-shadow: var(--shadow-xs);
+  box-shadow: none;
 }
 
 .statusbar-zoom-btn:hover:not(:disabled) {

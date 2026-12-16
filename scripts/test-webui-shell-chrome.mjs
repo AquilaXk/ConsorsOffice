@@ -398,10 +398,10 @@ test("reference chrome tokens, grid resize ratchet fix, and status bar bevel/zoo
   assert.ok(hasDecl(vhRule, "position", "absolute") && hasDecl(vhRule, "clip", "rect(0, 0, 0, 0)"));
 
   const gridRule = cssRule(".doc-studio-grid", CSS);
-  assert.ok(hasDecl(gridRule, "grid-template-columns", "20px minmax(0, 1fr)"));
-  assert.ok(hasDecl(gridRule, "grid-template-rows", "20px minmax(0, 1fr)"));
+  assert.ok(hasDecl(gridRule, "grid-template-columns", "var(--ruler-size) minmax(0, 1fr)"));
+  assert.ok(hasDecl(gridRule, "grid-template-rows", "var(--ruler-size) minmax(0, 1fr)"));
   const cornerRule = cssRule(".ruler-corner", CSS);
-  assert.ok(hasDecl(cornerRule, "background", "var(--ruler-bg)"));
+  assert.ok(hasDecl(cornerRule, "background", "var(--ruler-bg)") && hasDecl(cornerRule, "font-size", "var(--ruler-unit-size)") && hasDecl(cornerRule, "line-height", "1"));
 
   const dividerRule = cssRule(".stb-divider", TOOLBAR_CSS);
   assert.ok(hasDecl(dividerRule, "border-left", "1px solid var(--ui-border-strong)"));
@@ -577,22 +577,29 @@ test("menu-bar .md-icon & menuitemcheckbox centering, .sb-ls-icon in #doc-linesp
   assert.deepEqual(docRunsUi.resolveRulerScale(2.0), { labelStepMm: 10, tickStepMm: 0.5 });
   assert.deepEqual(docRunsUi.resolveRulerScale(0), docRunsUi.resolveRulerScale(1));
 
-  const hTrack = document.querySelector("#h-ruler .ruler-track");
-  const vSpans = () => [...document.querySelectorAll("#v-ruler span")];
-  assert.equal(vSpans().length, 13);
-  assert.ok(hTrack.textContent.startsWith("1 · · · 2 · · · 3"), hTrack.textContent);
-  assert.deepEqual(vSpans().slice(0, 3).map((s) => s.textContent), ["1", "2", "3"]);
+  const hRuler = document.getElementById("h-ruler");
+  const vRuler = document.getElementById("v-ruler");
+  assert.ok(document.getElementById("h-ruler-canvas") && hRuler.querySelector("canvas.ruler-canvas"), "the horizontal ruler draws on its canvas");
+  assert.ok(document.getElementById("v-ruler-canvas") && vRuler.querySelector("canvas.ruler-canvas"), "the vertical ruler draws on its canvas");
+  assert.equal(document.querySelector("#h-ruler .ruler-track"), null, "the text ruler track is gone");
+  assert.equal(hRuler.dataset.rulerUnit, "cm");
+  assert.equal(hRuler.dataset.tickStepMm, "1");
+  assert.equal(hRuler.dataset.labelStepMm, "10");
+  assert.equal(vRuler.dataset.tickStepMm, "1");
+  assert.equal(vRuler.dataset.labelStepMm, "10");
 
   const zoomSlider = document.getElementById("status-zoom-slider");
   zoomSlider.value = "50";
   zoomSlider.dispatchEvent({ type: "input" });
-  assert.equal(vSpans().length, 13, "#v-ruler keeps 13 spans at 50% zoom");
-  assert.ok(hTrack.textContent.startsWith("2 · · · 4 · · · 6"), `50% zoom h-ruler: ${hTrack.textContent}`);
-  assert.deepEqual(vSpans().slice(0, 3).map((s) => s.textContent), ["2", "4", "6"]);
+  assert.equal(hRuler.dataset.tickStepMm, "2", "50% zoom coarsens the ticks");
+  assert.equal(hRuler.dataset.labelStepMm, "20", "50% zoom coarsens the labels");
+  assert.equal(vRuler.dataset.tickStepMm, "2");
+  assert.equal(vRuler.dataset.labelStepMm, "20");
 
   zoomSlider.value = "200";
   zoomSlider.dispatchEvent({ type: "input" });
-  assert.ok(hTrack.textContent.startsWith("1 · · · 2 · · · 3"));
+  assert.equal(hRuler.dataset.tickStepMm, "0.5", "200% zoom refines the ticks");
+  assert.equal(hRuler.dataset.labelStepMm, "10");
   const docEditor = document.getElementById("doc-editor");
   const p = docEditor.querySelector("p");
   docSelection.addRange({ startContainer: p, startOffset: 0, endContainer: p, endOffset: 0, collapsed: true });
@@ -615,11 +622,12 @@ test("reference app CSS parity (disabled menu shortcuts/arrows, style-bar sep, z
   const sepRule = cssRule("#doc-style-bar .eo-style-sep", TOOLBAR_CSS);
   assert.ok(hasDecl(sepRule, "width", "1px") && hasDecl(sepRule, "height", "20px") && hasDecl(sepRule, "background", "var(--ui-border)"));
   const sliderRule = cssRule(".statusbar-zoom-slider", TOOLBAR_CSS);
-  assert.ok(hasDecl(sliderRule, "width", "88px") && hasDecl(sliderRule, "height", "20px") && hasDecl(sliderRule, "background", "transparent"));
+  assert.ok(hasDecl(sliderRule, "width", "100px") && hasDecl(sliderRule, "height", "20px") && hasDecl(sliderRule, "background", "transparent"));
   const trackRule = cssRule(".statusbar-zoom-slider::-webkit-slider-runnable-track", TOOLBAR_CSS);
-  assert.ok(hasDecl(trackRule, "height", "2px") && hasDecl(trackRule, "background", "var(--ui-border-strong)"));
+  assert.ok(hasDecl(trackRule, "height", "1px") && hasDecl(trackRule, "background", "var(--zoom-slider-track)"));
   const thumbRule = cssRule(".statusbar-zoom-slider::-webkit-slider-thumb", TOOLBAR_CSS);
-  assert.ok(hasDecl(thumbRule, "width", "12px") && hasDecl(thumbRule, "height", "12px") && hasDecl(thumbRule, "border-radius", "var(--radius-pill)"));
+  assert.ok(hasDecl(thumbRule, "width", "5px") && hasDecl(thumbRule, "height", "11px") && hasDecl(thumbRule, "border-radius", "0") && hasDecl(thumbRule, "background", "var(--zoom-slider-thumb)") && hasDecl(thumbRule, "border", "0"));
+  assert.match(SHELL_CSS, /#btn-zoom-out,\s*#btn-zoom-in\s*\{[^}]*width:\s*var\(--zoom-slider-button-size\);[^}]*height:\s*var\(--zoom-slider-button-size\);/);
   const cpShortcutRule = cssRule(".cp-item-shortcut", TOOLBAR_CSS);
   assert.ok(hasDecl(cpShortcutRule, "border-radius", "var(--radius-md)"));
 
@@ -631,8 +639,8 @@ test("reference app CSS parity (disabled menu shortcuts/arrows, style-bar sep, z
   assert.ok(hasDecl(zoomBtnHover, "background", "var(--ui-hover)") && hasDecl(zoomBtnHover, "border-color", "var(--ui-border-strong)"));
   const pageRulerRule = cssRule(".page-ruler", CSS);
   assert.ok(hasDecl(pageRulerRule, "background", "var(--ruler-bg)") && hasDecl(pageRulerRule, "color", "var(--ruler-text)"));
-  const rulerTrackRule = cssRule(".ruler-track", CSS);
-  assert.ok(hasDecl(rulerTrackRule, "background", "var(--ruler-body)") && hasDecl(rulerTrackRule, "color", "var(--ruler-text)"));
+  const rulerCanvasRule = cssRule(".ruler-canvas", CSS);
+  assert.ok(hasDecl(rulerCanvasRule, "width", "100%") && hasDecl(rulerCanvasRule, "height", "100%"));
   const rulerPinRule = cssRule(".ruler-pin", CSS);
   assert.ok(hasDecl(rulerPinRule, "color", "var(--ruler-marker)"));
   const vRulerRule = cssRule(".v-ruler", CSS);
@@ -887,8 +895,8 @@ test("status bar view switchers (SHEET/DOC/SLIDE) and module-aligned 100% zoom s
   assert.equal(slider.parentElement.dataset.zoomNeutral, "1");
   assert.equal(slider.parentElement.style.getPropertyValue("--stb-zoom-neutral-ratio"), "0.2308");
   const sliderRule = cssRule(".statusbar-zoom-slider", TOOLBAR_CSS);
-  assert.ok(hasDecl(sliderRule, "height", "20px"), "zoom slider keeps full 20px rhwp-studio hit/focus box");
-  assert.match(TOOLBAR_CSS, /\.statusbar-zoom-slider::-webkit-slider-runnable-track\s*\{[^}]*height:\s*2px/);
+  assert.ok(hasDecl(sliderRule, "height", "20px") && hasDecl(sliderRule, "width", "100px"), "zoom slider keeps full 20px hit/focus box over the 100px track");
+  assert.match(TOOLBAR_CSS, /\.statusbar-zoom-slider::-webkit-slider-runnable-track\s*\{[^}]*height:\s*1px/);
 
   // 2. SHEET status bar view buttons are idempotent view switchers and sync aria-pressed + menu items
   const btnNormal = document.getElementById("btn-sheet-view-normal");

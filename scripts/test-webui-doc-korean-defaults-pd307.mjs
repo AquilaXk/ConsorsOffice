@@ -11,7 +11,7 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CONTENT_CSS = readText(path.join(REPO, "crates/easyoffice-app/ui/content.css"));
 const STYLES_CSS = readText(path.join(REPO, "crates/easyoffice-app/ui/styles.css"));
 
-test("document editor CSS matches Korean word processor defaults and 602px ruler track", () => {
+test("document editor CSS matches Korean word processor defaults and full-width canvas ruler", () => {
   const editorRule = /#doc-editor\s*\{([^}]*padding:\s*113\.4px 96px 96px[^}]*)\}/.exec(CONTENT_CSS)?.[1] || "";
   assert.ok(editorRule, "expected #doc-editor layout block in content.css");
   assert.match(editorRule, /font-family:\s*'맑은 고딕'/);
@@ -23,7 +23,8 @@ test("document editor CSS matches Korean word processor defaults and 602px ruler
   assert.match(paraRule, /margin:\s*0 0 8pt;/);
 
   assert.match(CONTENT_CSS, /white-space:\s*pre-wrap;\s*\n\s*tab-size:\s*53\.33px;/);
-  assert.match(STYLES_CSS, /\.ruler-track\s*\{[^}]*width:\s*602px;\s*flex:\s*0 0 602px;/);
+  assert.match(STYLES_CSS, /\.doc-studio-grid\s*\{[^}]*grid-template-columns:\s*var\(--ruler-size\)\s+minmax\(0, 1fr\);/);
+  assert.match(STYLES_CSS, /\.ruler-corner\s*\{[^}]*font-size:\s*var\(--ruler-unit-size\);/);
 });
 
 test("initial DOC toolbar and 편집 용지 dialog open with Korean word processor defaults", async () => {

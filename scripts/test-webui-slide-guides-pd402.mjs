@@ -54,6 +54,8 @@ test("a moved object snaps to a guide and 눈금자 and 눈금선 only draw", as
   h.host.__EASYOFFICE_SLIDE_RUN_ACT__("view-grid");
   const layer = h.document.getElementById("slide-guide-layer");
   assert.equal(layer.querySelectorAll(".slide-ruler").length, 2);
+  assert.equal(layer.querySelectorAll(".slide-ruler .ruler-canvas").length, 2, "each slide ruler draws on a canvas");
+  assert.equal(layer.querySelector(".slide-ruler-corner")?.textContent, "cm", "the slide ruler corner shows its unit");
   assert.equal(layer.querySelectorAll(".slide-grid").length, 1);
   assert.equal(canvas.getElements().length, 0, "nothing in the slide changes");
 });

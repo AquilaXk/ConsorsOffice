@@ -107,13 +107,22 @@
 .statusbar-zoom-btn[aria-pressed="true"] { background: var(--ui-selected); color: var(--accent-ink); border-color: var(--ui-border-strong); }
 :root[data-theme-effective="dark"] .statusbar-zoom-btn[aria-pressed="true"] { color: var(--ui-text); }
 .statusbar-zoom-btn .eo-icon { width: 18px; height: 18px; stroke-width: 1.5; }
+/* 상태바 배율의 -/+ 단추: 20px 상자에 8×8px 선형 글리프, 24px 포인터 영역은 투명 확장으로 유지한다. */
+#btn-zoom-out,
+#btn-zoom-in { position: relative; width: var(--zoom-slider-button-size); height: var(--zoom-slider-button-size); color: var(--zoom-slider-glyph); }
+#btn-zoom-out::after,
+#btn-zoom-in::after { content: ""; position: absolute; inset: -2px; }
+#btn-zoom-out .eo-icon,
+#btn-zoom-in .eo-icon { width: var(--control-height-sm); height: var(--control-height-sm); stroke-width: 1; stroke-linecap: butt; stroke-linejoin: miter; }
+#btn-zoom-out .eo-icon { transform: translateX(3px); }
+#btn-zoom-in .eo-icon { transform: translateX(-3px); }
 .statusbar-view-btn .eo-icon,
 .statusbar-slide-fit-btn .eo-icon { width: var(--space-8); height: var(--space-8); stroke-width: 1.5; }
 #status-studio-pos, #status-zoom-label { cursor: pointer; border-radius: var(--radius-xs); padding: 1px 6px; }
 #status-studio-pos:hover, #status-zoom-label:hover { background: var(--ui-hover); color: var(--color-text); }
 /* Fixed width keeps the 3-digit "100%"-"400%" text from moving the status bar zoom group and slider under the pointer as the value crosses 100%. */
 #status-zoom-label { width: 46px; min-width: 46px; text-align: center; font-variant-numeric: tabular-nums; }
-.statusbar .stb-zoom-slider { width: 88px; flex-shrink: 1; }
+.statusbar .stb-zoom-slider { width: 100px; flex-shrink: 1; }
 /* ---- About dialog and toasts -------------------------------------------------------------------- */
 /* Product information in the reference dialog frame (`dialogs.css` 435-512): 460px, centred, product name and version first. */
 #about-dialog .dialog-wrap { max-height: calc(100vh - 48px); overflow-y: auto; }
@@ -440,7 +449,7 @@
 /* The edges of a table style (sheet-table-style.js) are inset shadows too, under the cell's own edges. */
 .sheet-grid td.ts-shadow { box-shadow: var(--ts-shadow, none); }
 .sheet-grid td.ts-shadow.lk-shadow { box-shadow: var(--lk-shadow, 0 0 0 0 transparent), var(--ts-shadow, none); }
-/* The arrow of a list cell is the combo box's arrow cell (`toolbar.css` `.custom-select-arrow`): no box, a 1px left divider, the `▾` letter at 8px in the muted color, 15px wide and as tall as the cell, at the cell's right end. Hover and the open menu take the combo's hover fill. */
+/* The arrow of a list cell is the combo box's arrow button (`.eo-chevron`): no box, no divider, the 10px chevron in the muted color, at the cell's right end. Hover and the open menu take the combo's hover fill. */
 .cf-dropdown-btn { position: fixed; z-index: 30; display: inline-flex; align-items: center; justify-content: center; width: calc(var(--chevron-size) + 2 * var(--picker-padding-end)); padding: 0; border: 0; border-radius: 0; background: var(--color-surface); color: var(--color-text-muted); font: inherit; line-height: 1; cursor: default; }
 .cf-dropdown-btn:hover, .cf-dropdown-btn[aria-expanded="true"] { background: var(--color-hover-bg); color: var(--color-text-secondary); }
 .cf-dropdown-menu { position: fixed; z-index: 31; min-width: 96px; max-height: 220px; overflow-y: auto; margin: 0; padding: var(--space-1) 0; list-style: none; border: 1px solid var(--color-border-dark); background: var(--color-surface-raised); color: var(--color-text); box-shadow: var(--shadow-dropdown); }
@@ -872,9 +881,11 @@
 .slide-stage[data-select-mode="objects"], .sheet-viewport[data-select-mode="objects"] { cursor: crosshair; }
 .slide-guide-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 5; }
 .slide-grid { position: absolute; inset: 0; background-image: linear-gradient(to right, var(--ui-border) 1px, transparent 1px), linear-gradient(to bottom, var(--ui-border) 1px, transparent 1px); }
-.slide-ruler { position: absolute; background-color: var(--ui-bg); background-image: linear-gradient(to right, var(--ui-text-muted) 1px, transparent 1px); }
-.slide-ruler-h { top: 0; left: 0; right: 0; height: 8px; }
-.slide-ruler-v { top: 0; left: 0; bottom: 0; width: 8px; background-image: linear-gradient(to bottom, var(--ui-text-muted) 1px, transparent 1px); }
+.slide-ruler { position: absolute; overflow: hidden; background-color: var(--ruler-bg); }
+.slide-ruler-h { top: 0; left: 0; right: 0; height: 18px; border-bottom: 1px solid var(--ui-border); }
+.slide-ruler-v { top: 0; left: 0; bottom: 0; width: 18px; border-right: 1px solid var(--ui-border); }
+.slide-ruler .ruler-canvas { display: block; width: 100%; height: 100%; }
+.slide-ruler-corner { position: absolute; top: 0; left: 0; z-index: 1; display: flex; align-items: center; justify-content: center; width: 18px; height: 18px; box-sizing: border-box; background: var(--ruler-bg); border-right: 1px solid var(--ui-border); border-bottom: 1px solid var(--ui-border); color: var(--ruler-text); font-size: 8px; font-weight: 500; line-height: 1; }
 .slide-guide { position: absolute; pointer-events: auto; border: 0 dashed var(--accent-primary); }
 .slide-guide-v { top: 0; bottom: 0; width: 7px; margin-left: -3px; border-left-width: 1px; border-left-style: dashed; background-clip: padding-box; cursor: col-resize; }
 .slide-guide-h { left: 0; right: 0; height: 7px; margin-top: -3px; border-top-width: 1px; border-top-style: dashed; cursor: row-resize; }

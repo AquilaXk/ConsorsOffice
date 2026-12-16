@@ -14,6 +14,93 @@
   const PT_PER_CM = 72 / 2.54;
   const round2 = (v) => Math.round(v * 100) / 100;
 
+  function niceStep(value) {
+    const safe = Number.isFinite(value) && value > 0 ? value : 1;
+    const power = 10 ** Math.floor(Math.log10(safe));
+    const normalized = safe / power;
+    if (normalized <= 1) return power;
+    return normalized <= 2 ? 2 * power : normalized <= 5 ? 5 * power : 10 * power;
+  }
+
+  function cssVar(doc, name, fallback) {
+    try {
+      const value = host.getComputedStyle?.(doc.documentElement)?.getPropertyValue?.(name)?.trim();
+      return value || fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  function drawSlideRuler(bar, axis, stage, zoomRatio) {
+    const canvas = bar.querySelector(".ruler-canvas");
+    if (!canvas || typeof canvas.getContext !== "function") return;
+    const width = bar.clientWidth || 0;
+    const height = bar.clientHeight || 0;
+    if (width <= 0 || height <= 0) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const ratio = (Number(host.devicePixelRatio) || 1) * (zoomRatio > 0 ? zoomRatio : 1);
+    const backingW = Math.max(1, Math.round(width * ratio));
+    const backingH = Math.max(1, Math.round(height * ratio));
+    if (canvas.width !== backingW) canvas.width = backingW;
+    if (canvas.height !== backingH) canvas.height = backingH;
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    const doc = bar.ownerDocument;
+    const tickColor = cssVar(doc, "--ruler-tick", "#555555");
+    const textColor = cssVar(doc, "--ruler-text", "#333333");
+    const widthCm = axis === "h" ? stage.w / PT_PER_CM : stage.h / PT_PER_CM;
+    const pixelsPerCm = (axis === "h" ? width : height) / widthCm;
+    let tickStepCm = 0.1;
+    while (pixelsPerCm * tickStepCm < 3.5 && tickStepCm < 1) {
+      tickStepCm = tickStepCm === 0.1 ? 0.5 : 1;
+    }
+    let labelStepCm = 1;
+    if (pixelsPerCm * labelStepCm < 18) labelStepCm = niceStep(18 / pixelsPerCm);
+    const labelEvery = Math.max(1, Math.round(labelStepCm / tickStepCm));
+    const midEvery = Math.max(1, Math.round(labelEvery / 2));
+    const longLen = 9;
+    const midLen = 5;
+    const shortLen = 3;
+    const thickness = axis === "h" ? height : width;
+    const lengthLimit = axis === "h" ? width : height;
+    const tickCount = Math.floor(widthCm / tickStepCm);
+    ctx.font = "8px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = axis === "h" ? "top" : "middle";
+    for (let index = 0; index <= tickCount; index += 1) {
+      const cm = index * tickStepCm;
+      const pos = cm * pixelsPerCm;
+      const isLabel = index % labelEvery === 0;
+      const isMid = !isLabel && index % midEvery === 0;
+      const len = isLabel ? longLen : isMid ? midLen : shortLen;
+      if (isLabel && cm > 0) {
+        const text = String(Math.round(cm * 10) / 10);
+        const textW = ctx.measureText(text).width;
+        if (pos - textW / 2 >= 1 && pos + textW / 2 <= lengthLimit - 1) {
+          ctx.fillStyle = textColor;
+          if (axis === "h") {
+            ctx.fillText(text, pos, 1);
+          } else {
+            ctx.save();
+            ctx.translate(thickness / 2 - 2, pos);
+            ctx.rotate(-Math.PI / 2);
+            ctx.fillText(text, 0, 0);
+            ctx.restore();
+          }
+        }
+      }
+      ctx.fillStyle = tickColor;
+      if (axis === "h") ctx.fillRect(pos, height - len, 1, len);
+      else ctx.fillRect(width - len, pos, len, 1);
+    }
+  }
+
+  function currentZoomRatio() {
+    const zoom = Number.parseFloat(host.document?.querySelector(".canvas-stage")?.style?.zoom || "100");
+    return Number.isFinite(zoom) && zoom > 0 ? zoom / 100 : 1;
+  }
+
   // The guides of a deck as the wire and the file keep them: `{ orient: "vert" | "horz", posPt }`, at most 64, within the page cap.
   function normalizeGuides(raw) {
     if (!Array.isArray(raw)) return [];
@@ -79,11 +166,26 @@
         el.appendChild(grid);
       }
       if (state.ruler) {
+        const cor = document.createElement("div");
+        cor.className = "slide-ruler-corner";
+        cor.setAttribute("aria-hidden", "true");
+        cor.textContent = "cm";
+        el.appendChild(cor);
+        const zoomRatio = currentZoomRatio();
+        const stageBox = $("slide-stage-box");
         for (const axis of ["h", "v"]) {
           const bar = document.createElement("div");
           bar.className = "slide-ruler slide-ruler-" + axis;
-          bar.style.backgroundSize = axis === "h" ? step.x + "% 100%" : "100% " + step.y + "%";
+          const canvas = document.createElement("canvas");
+          canvas.className = "ruler-canvas";
+          canvas.setAttribute("aria-hidden", "true");
+          bar.appendChild(canvas);
           el.appendChild(bar);
+          drawSlideRuler(bar, axis, stage, zoomRatio);
+        }
+        if (stageBox) {
+          el.dataset.rulerStageWidth = String(stageBox.clientWidth || 0);
+          el.dataset.rulerStageHeight = String(stageBox.clientHeight || 0);
         }
       }
       if (shown()) {

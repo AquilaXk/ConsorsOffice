@@ -599,6 +599,9 @@
         }
       }
       para.syncRuler();
+      const rulerScroll = document.querySelector?.(".doc-scroll-container");
+      rulerScroll?.addEventListener?.("scroll", () => para.syncRuler(), { passive: true });
+      host.addEventListener?.("resize", () => para.syncRuler());
       Object.entries(para.RULER_PINS).forEach(([id, prop]) => {
         const pin = document.getElementById(id);
         if (pin) para.bindRulerPin(pin, prop);

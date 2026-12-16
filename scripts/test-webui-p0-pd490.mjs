@@ -233,7 +233,8 @@ test("P0-3: DOC options opens with 일반 active first, wires all 7 settings liv
   assert.equal(opts.getAll().autoRecoverMinutes, 10, "autorecover Fail-Closed rejects out-of-range 9999 to safe default 10");
   assert.equal(opts.userInitials(), "HK");
   assert.equal(byId(document, "ruler-corner")?.textContent, "in");
-  assert.match(document.querySelector("#h-ruler .ruler-track")?.textContent || "", /^1/);
+  assert.equal(byId(document, "h-ruler")?.dataset.rulerUnit, "in");
+  assert.ok(document.querySelector("#h-ruler canvas#h-ruler-canvas"));
 
   // autoRecoverMinutes valid update reflects in workspace-session interval
   h.userClick(studioItem(document, "doc-options"));

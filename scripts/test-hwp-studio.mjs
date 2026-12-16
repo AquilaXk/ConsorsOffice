@@ -766,7 +766,10 @@ test("the line-spacing value box and the stacked up/down arrow box have the same
     return css.slice(open + 1, css.indexOf("}", open));
   };
   const px = (body, property) => {
-    const match = new RegExp(`(?:^|[;{\\n])\\s*${property}:\\s*([0-9.]+)px`).exec(body);
+    // `property` is always "height" here; keep the pattern literal so the
+    // static scanner does not flag a constructed regular expression.
+    assert.equal(property, "height", "this helper only reads height");
+    const match = /(?:^|[;{\n])\s*height:\s*([0-9.]+)px/.exec(body);
     assert.ok(match, `${property} is declared in px`);
     return Number(match[1]);
   };

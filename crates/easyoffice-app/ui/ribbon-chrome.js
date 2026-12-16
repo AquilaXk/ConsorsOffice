@@ -1,3 +1,9 @@
+// 참조 구현: jupyterlab/lumino (BSD 3-Clause License, Copyright (c) 2019-2023 Project Jupyter Contributors;
+// Copyright (c) 2014-2017, PhosphorJS Contributors, see THIRD_PARTY_NOTICES.md),
+// 커밋 6586ee6a167e39a2fb8e1e0a0056919fd0e65044, packages/widgets/src/tabbar.ts:38-45 (ARROW_KEYS)와
+// 843-926 (_evtKeyDown의 탭 목록 키보드 이동: Tab 통과, 탭 1개 조기 반환, 초점 요소가 없을 때 현재 탭 기준,
+// 좌우 순환·Home/End, tabindex 0/-1 이동과 focus). 가로 탭 줄과 실제 <button> 탭에 맞춰 Enter/Space 수동
+// 활성화 가지는 뺐고(네이티브 버튼 클릭 사용), 화살표로 초점을 옮길 때 기존 탭 전환 동작을 유지한다.
 (function (host) {
   "use strict";
 
@@ -535,27 +541,40 @@
     }
   }
 
+  const TAB_NAV_KEYS = Object.freeze(["ArrowLeft", "ArrowRight", "Home", "End"]);
+
+  function handleTabKeydown(ev, list, module) {
+    if (ev.key === "Tab" || !TAB_NAV_KEYS.includes(ev.key)) return;
+    const all = [...list.querySelectorAll(".eo-ribbon-tab")];
+    if (all.length <= 1) return;
+    ev.preventDefault?.();
+    ev.stopPropagation?.();
+    const current = ev.target?.closest?.(".eo-ribbon-tab") || document.activeElement;
+    let focusedIndex = all.indexOf(current);
+    if (focusedIndex === -1) {
+      focusedIndex = all.findIndex((tab) => tab.getAttribute("aria-selected") === "true");
+    }
+    if (focusedIndex === -1) focusedIndex = 0;
+    let nextFocused = null;
+    if (ev.key === "ArrowRight") nextFocused = all[focusedIndex + 1] ?? all[0];
+    else if (ev.key === "ArrowLeft") nextFocused = all[focusedIndex - 1] ?? all[all.length - 1];
+    else if (ev.key === "Home") nextFocused = all[0];
+    else if (ev.key === "End") nextFocused = all[all.length - 1];
+    if (!nextFocused) return;
+    all[focusedIndex]?.setAttribute("tabindex", "-1");
+    nextFocused.setAttribute("tabindex", "0");
+    nextFocused.focus?.();
+    const nextTab = nextFocused.dataset?.ribbonTab;
+    if (module && nextTab && nextTab !== "file") {
+      selectTab(module, nextTab, { focusTab: true });
+    }
+  }
+
   function bindTabs() {
     const list = document.getElementById("eo-ribbon-tabs");
     if (!list || list.dataset.eoBound === "true") return;
     list.dataset.eoBound = "true";
-    list.addEventListener("keydown", (ev) => {
-      const current = ev.target?.closest?.(".eo-ribbon-tab");
-      if (!current) return;
-      const all = [...list.querySelectorAll(".eo-ribbon-tab")];
-      const index = all.indexOf(current);
-      let next = null;
-      if (ev.key === "ArrowRight") next = all[(index + 1) % all.length];
-      else if (ev.key === "ArrowLeft") next = all[(index - 1 + all.length) % all.length];
-      else if (ev.key === "Home") next = all[0];
-      else if (ev.key === "End") next = all[all.length - 1];
-      if (!next) return;
-      ev.preventDefault();
-      next.focus?.();
-      if (next.dataset.ribbonTab && next.dataset.ribbonTab !== "file" && currentModule) {
-        selectTab(currentModule, next.dataset.ribbonTab, { focusTab: true });
-      }
-    });
+    list.addEventListener("keydown", (ev) => handleTabKeydown(ev, list, currentModule));
   }
 
   function observeChrome() {

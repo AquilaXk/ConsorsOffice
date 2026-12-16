@@ -1,10 +1,10 @@
 use crate::http_server::MAX_IPC_HTTP_BODY_BYTES;
-use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
-use easyoffice_layout::{
+use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
+use consorsoffice_layout::{
     DesktopPlatform, DocumentPageLayout, OfficeModuleKind, PageOrientation, PdfStudioLayout,
     RibbonLayoutStyle, SlideDeckTheme, SlideStageLayout,
 };
-use easyoffice_sheet::{PackedCellCoordinate, WorkbookEngine};
+use consorsoffice_sheet::{PackedCellCoordinate, WorkbookEngine};
 
 pub mod benchmark;
 mod benchmark_baselines;
@@ -135,10 +135,10 @@ pub use smart_tools::*;
 /// IPC router dispatching the 15 workspace commands to the pure Rust engines. Shared by the Windows
 /// desktop shell (`crates/easyoffice-desktop`, in-process `ipc_dispatch`) and the `--serve`
 /// developer preview (`POST /api/ipc`).
-pub struct EasyOfficeIpcRouter;
+pub struct ConsorsOfficeIpcRouter;
 
-impl EasyOfficeIpcRouter {
-    pub fn dispatch(command: &str, payload: &str) -> Result<String, EasyOfficeError> {
+impl ConsorsOfficeIpcRouter {
+    pub fn dispatch(command: &str, payload: &str) -> Result<String, ConsorsOfficeError> {
         Self::dispatch_inner(command, payload, "", ShellWriters::default())
     }
 
@@ -148,7 +148,7 @@ impl EasyOfficeIpcRouter {
         command: &str,
         payload: &str,
         owner: &str,
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         Self::dispatch_inner(command, payload, owner, ShellWriters::default())
     }
 
@@ -159,7 +159,7 @@ impl EasyOfficeIpcRouter {
         command: &str,
         payload: &str,
         renderer: &RichPdfRenderer<'_>,
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         let writers = ShellWriters {
             pdf: Some(renderer),
             ..ShellWriters::default()
@@ -175,7 +175,7 @@ impl EasyOfficeIpcRouter {
         payload: &str,
         owner: &str,
         writers: ShellWriters<'_>,
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         Self::dispatch_inner(command, payload, owner, writers)
     }
 
@@ -184,12 +184,12 @@ impl EasyOfficeIpcRouter {
         payload: &str,
         owner: &str,
         writers: ShellWriters<'_>,
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         // The same ceiling the HTTP server puts on a request body. The desktop shell calls this
         // directly, so the check lives here: no command decodes or parses what the server would
         // have refused.
         if payload.len() > MAX_IPC_HTTP_BODY_BYTES {
-            return Err(EasyOfficeError::PayloadTooLarge {
+            return Err(ConsorsOfficeError::PayloadTooLarge {
                 actual: payload.len(),
                 max: MAX_IPC_HTTP_BODY_BYTES,
             });
@@ -214,13 +214,13 @@ impl EasyOfficeIpcRouter {
             "convert_document_format" => Self::handle_convert_document_format(payload, writers),
             "get_ribbon_category_commands" => Self::handle_get_ribbon_category_commands(payload),
             "run_engine_benchmark" => Self::handle_run_engine_benchmark(payload),
-            other => Err(EasyOfficeError::InvalidArgument(format!(
+            other => Err(ConsorsOfficeError::InvalidArgument(format!(
                 "알 수 없는 IPC 명령입니다: {other}"
             ))),
         }
     }
 
-    fn handle_workspace_bootstrap() -> Result<String, EasyOfficeError> {
+    fn handle_workspace_bootstrap() -> Result<String, ConsorsOfficeError> {
         let platform = DesktopPlatform::current();
         let json = format!(
             concat!(
@@ -255,12 +255,12 @@ impl EasyOfficeIpcRouter {
 
     pub(crate) fn parse_rpc_json_object(
         payload: &str,
-    ) -> Result<Vec<(String, StrictJsonValue)>, EasyOfficeError> {
+    ) -> Result<Vec<(String, StrictJsonValue)>, ConsorsOfficeError> {
         let clean = payload.strip_prefix('\u{FEFF}').unwrap_or(payload).trim();
         let root = StrictJsonValue::parse(clean)?;
         match root {
             StrictJsonValue::Object(entries) => Ok(entries),
-            _ => Err(EasyOfficeError::InvalidArgument(
+            _ => Err(ConsorsOfficeError::InvalidArgument(
                 "RPC JSON 페이로드 루트는 객체여야 합니다.".to_string(),
             )),
         }
@@ -269,11 +269,11 @@ impl EasyOfficeIpcRouter {
     pub(crate) fn optional_json_str<'a>(
         entries: &'a [(String, StrictJsonValue)],
         key: &str,
-    ) -> Result<Option<&'a str>, EasyOfficeError> {
+    ) -> Result<Option<&'a str>, ConsorsOfficeError> {
         match StrictJsonValue::get_field(entries, key) {
             None | Some(StrictJsonValue::Null) => Ok(None),
             Some(StrictJsonValue::Str(s)) => Ok(Some(s.as_str())),
-            Some(_) => Err(EasyOfficeError::InvalidArgument(format!(
+            Some(_) => Err(ConsorsOfficeError::InvalidArgument(format!(
                 "JSON 필드 '{key}'는 문자열이어야 합니다."
             ))),
         }
@@ -281,7 +281,7 @@ impl EasyOfficeIpcRouter {
 
     pub(crate) fn resolve_default_sheet_from_entries(
         entries: &[(String, StrictJsonValue)],
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         if let Some(s) = Self::optional_json_str(entries, "sheet")? {
             if !s.trim().is_empty() {
                 return Ok(s.to_string());
@@ -289,19 +289,19 @@ impl EasyOfficeIpcRouter {
         }
         if let Some(sheets_val) = StrictJsonValue::get_field(entries, "sheets") {
             let sheet_items = sheets_val.as_array().ok_or_else(|| {
-                EasyOfficeError::InvalidArgument(
+                ConsorsOfficeError::InvalidArgument(
                     "JSON 'sheets' 필드는 문자열 배열이어야 합니다.".to_string(),
                 )
             })?;
             let mut first_sheet: Option<String> = None;
             for s_item in sheet_items {
                 let s_name = s_item.as_str().ok_or_else(|| {
-                    EasyOfficeError::InvalidArgument(
+                    ConsorsOfficeError::InvalidArgument(
                         "JSON 'sheets' 항목은 문자열이어야 합니다.".to_string(),
                     )
                 })?;
                 if s_name.trim().is_empty() {
-                    return Err(EasyOfficeError::InvalidArgument(
+                    return Err(ConsorsOfficeError::InvalidArgument(
                         "JSON 'sheets' 항목은 비어 있거나 공백만일 수 없습니다.".to_string(),
                     ));
                 }
@@ -317,30 +317,30 @@ impl EasyOfficeIpcRouter {
     pub(crate) fn build_workbook_from_json_entries(
         entries: &[(String, StrictJsonValue)],
         default_sheet: &str,
-    ) -> Result<WorkbookEngine, EasyOfficeError> {
+    ) -> Result<WorkbookEngine, ConsorsOfficeError> {
         Self::build_workbook_and_omitted_pivots(entries, default_sheet).map(|(wb, _)| wb)
     }
 
     fn build_workbook_and_omitted_pivots(
         entries: &[(String, StrictJsonValue)],
         default_sheet: &str,
-    ) -> Result<(WorkbookEngine, sheet_pivot_defs::OmittedPivotsBySheet), EasyOfficeError> {
+    ) -> Result<(WorkbookEngine, sheet_pivot_defs::OmittedPivotsBySheet), ConsorsOfficeError> {
         let mut wb = WorkbookEngine::new();
         let explicit_sheets_val = StrictJsonValue::get_field(entries, "sheets");
         if let Some(sheets_val) = explicit_sheets_val {
             let sheet_items = sheets_val.as_array().ok_or_else(|| {
-                EasyOfficeError::InvalidArgument(
+                ConsorsOfficeError::InvalidArgument(
                     "JSON 'sheets' 필드는 문자열 배열이어야 합니다.".to_string(),
                 )
             })?;
             for s_item in sheet_items {
                 let s_name = s_item.as_str().ok_or_else(|| {
-                    EasyOfficeError::InvalidArgument(
+                    ConsorsOfficeError::InvalidArgument(
                         "JSON 'sheets' 항목은 문자열이어야 합니다.".to_string(),
                     )
                 })?;
                 if s_name.trim().is_empty() {
-                    return Err(EasyOfficeError::InvalidArgument(
+                    return Err(ConsorsOfficeError::InvalidArgument(
                         "JSON 'sheets' 항목은 비어 있거나 공백만일 수 없습니다.".to_string(),
                     ));
                 }
@@ -353,19 +353,19 @@ impl EasyOfficeIpcRouter {
             sheet: String,
             addr: String,
             val: String,
-            kind: Option<easyoffice_formats::CellValueKind>,
+            kind: Option<consorsoffice_formats::CellValueKind>,
             ph: Option<String>,
         }
         let mut input_cells: Vec<EvalInputCell> = Vec::new();
         if let Some(cells_val) = StrictJsonValue::get_field(entries, "cells") {
             let cells = cells_val.as_array().ok_or_else(|| {
-                EasyOfficeError::InvalidArgument(
+                ConsorsOfficeError::InvalidArgument(
                     "JSON 'cells' 필드는 배열이어야 합니다.".to_string(),
                 )
             })?;
             for item in cells {
                 let c_entries = item.as_object().ok_or_else(|| {
-                    EasyOfficeError::InvalidArgument(
+                    ConsorsOfficeError::InvalidArgument(
                         "JSON 'cells' 항목은 객체여야 합니다.".to_string(),
                     )
                 })?;
@@ -375,7 +375,7 @@ impl EasyOfficeIpcRouter {
                     .unwrap_or("")
                     .trim();
                 if addr.is_empty() {
-                    return Err(EasyOfficeError::InvalidArgument(
+                    return Err(ConsorsOfficeError::InvalidArgument(
                         "JSON 'cells' 항목에 비어 있지 않은 'cell' 주소가 필요합니다.".to_string(),
                     ));
                 }
@@ -387,7 +387,7 @@ impl EasyOfficeIpcRouter {
                 let val = match StrictJsonValue::get_field(c_entries, "value") {
                     None => String::new(),
                     Some(v) => v.to_scalar_string().ok_or_else(|| {
-                        EasyOfficeError::InvalidArgument(
+                        ConsorsOfficeError::InvalidArgument(
                             "JSON 셀 'value'는 문자열·숫자·불리언·null 스칼라여야 합니다."
                                 .to_string(),
                         )
@@ -470,13 +470,13 @@ impl EasyOfficeIpcRouter {
         Ok((wb, omitted_pivots))
     }
 
-    fn handle_evaluate_sheet(payload: &str, owner: &str) -> Result<String, EasyOfficeError> {
+    fn handle_evaluate_sheet(payload: &str, owner: &str) -> Result<String, ConsorsOfficeError> {
         if let Some(fast) = sheet_session::try_fast_sheet_session_borrowed(payload, owner)? {
             return Ok(fast);
         }
         let entries = Self::parse_rpc_json_object(payload)?;
         // The request calculates, formats and filters in the workbook's date system (PD-264).
-        let _date_system = easyoffice_sheet::enter_date_system(matches!(
+        let _date_system = consorsoffice_sheet::enter_date_system(matches!(
             StrictJsonValue::get_field(&entries, "date1904"),
             Some(StrictJsonValue::Bool(true))
         ));
@@ -493,7 +493,7 @@ impl EasyOfficeIpcRouter {
         let (wb, omitted_pivots) = Self::build_workbook_and_omitted_pivots(&entries, default_sh)?;
         if let Some(targets_val) = StrictJsonValue::get_field(&entries, "targets") {
             let targets = targets_val.as_array().ok_or_else(|| {
-                EasyOfficeError::InvalidArgument(
+                ConsorsOfficeError::InvalidArgument(
                     "JSON 'targets' 필드는 배열이어야 합니다.".to_string(),
                 )
             })?;
@@ -501,7 +501,7 @@ impl EasyOfficeIpcRouter {
                 let mut requests: Vec<(&str, &str)> = Vec::with_capacity(targets.len());
                 for item in targets {
                     let t_entries = item.as_object().ok_or_else(|| {
-                        EasyOfficeError::InvalidArgument(
+                        ConsorsOfficeError::InvalidArgument(
                             "JSON 'targets' 항목은 객체여야 합니다.".to_string(),
                         )
                     })?;
@@ -513,7 +513,7 @@ impl EasyOfficeIpcRouter {
                         .unwrap_or("")
                         .trim();
                     if expr.is_empty() {
-                        return Err(EasyOfficeError::InvalidArgument(
+                        return Err(ConsorsOfficeError::InvalidArgument(
                             "JSON 'targets' 항목에 비어 있지 않은 'cell' 필드가 필요합니다."
                                 .to_string(),
                         ));
@@ -546,7 +546,7 @@ impl EasyOfficeIpcRouter {
         ))
     }
 
-    fn handle_compute_layout(payload: &str) -> Result<String, EasyOfficeError> {
+    fn handle_compute_layout(payload: &str) -> Result<String, ConsorsOfficeError> {
         let mode = payload.trim();
         let orientation = if mode.eq_ignore_ascii_case("landscape") {
             PageOrientation::Landscape
@@ -707,7 +707,7 @@ impl EasyOfficeIpcRouter {
         )
     }
 
-    fn handle_switch_ribbon_style(payload: &str) -> Result<String, EasyOfficeError> {
+    fn handle_switch_ribbon_style(payload: &str) -> Result<String, ConsorsOfficeError> {
         let trimmed = payload.strip_prefix('\u{FEFF}').unwrap_or(payload).trim();
         let (raw_style, session_id) = if trimmed.starts_with('{') {
             let entries = Self::parse_rpc_json_object(trimmed)?;
@@ -726,7 +726,7 @@ impl EasyOfficeIpcRouter {
             "hangul" | "hwp" | "hangul_hwp" | "한글" => RibbonLayoutStyle::HangulHwp,
             "standard" | "standard_office" | "표준" => RibbonLayoutStyle::StandardOffice,
             other => {
-                return Err(EasyOfficeError::InvalidArgument(format!(
+                return Err(ConsorsOfficeError::InvalidArgument(format!(
                     "지원하지 않는 리본 레이아웃 모드입니다: {other}"
                 )))
             }
@@ -748,7 +748,7 @@ impl EasyOfficeIpcRouter {
     fn handle_run_smart_assistant(
         payload: &str,
         host: CopilotHost<'_>,
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         let trimmed = payload
             .strip_prefix('\u{FEFF}')
             .unwrap_or(payload)
@@ -828,7 +828,7 @@ impl EasyOfficeIpcRouter {
 
     fn resolve_optional_anchor_coord(
         entries: &[(String, StrictJsonValue)],
-    ) -> Result<Option<PackedCellCoordinate>, EasyOfficeError> {
+    ) -> Result<Option<PackedCellCoordinate>, ConsorsOfficeError> {
         let Some(raw) = Self::optional_json_str(entries, "cell")? else {
             return Ok(None);
         };
@@ -839,13 +839,13 @@ impl EasyOfficeIpcRouter {
         PackedCellCoordinate::parse_a1(trimmed)
             .map(Some)
             .map_err(|_| {
-                EasyOfficeError::InvalidArgument(format!(
+                ConsorsOfficeError::InvalidArgument(format!(
                     "유효하지 않은 셀 좌표('cell'): {trimmed}"
                 ))
             })
     }
 
-    fn handle_evaluate_workbook_formula(payload: &str) -> Result<String, EasyOfficeError> {
+    fn handle_evaluate_workbook_formula(payload: &str) -> Result<String, ConsorsOfficeError> {
         let entries = Self::parse_rpc_json_object(payload)?;
         let active_sheet_owned = Self::resolve_default_sheet_from_entries(&entries)?;
         let active_sheet = active_sheet_owned.as_str();
@@ -879,7 +879,7 @@ impl EasyOfficeIpcRouter {
         ))
     }
 
-    fn handle_run_engine_benchmark(payload: &str) -> Result<String, EasyOfficeError> {
+    fn handle_run_engine_benchmark(payload: &str) -> Result<String, ConsorsOfficeError> {
         let iters = payload.trim().parse::<usize>().unwrap_or(5).clamp(3, 25);
         let mut report = run_deterministic_benchmarks(iters);
         report.real_paths = benchmark_real::run_real_path_benchmarks();
@@ -895,10 +895,10 @@ impl EasyOfficeIpcRouter {
 
     /// Appends `s` with the JSON string escapes applied (`serde_json`, see `json_out`).
     pub fn escape_json_into(out: &mut String, s: &str) {
-        easyoffice_formats::json_out::escape_json_into(out, s);
+        consorsoffice_formats::json_out::escape_json_into(out, s);
     }
 
-    pub(crate) fn decode_hex(hex: &str) -> Result<Vec<u8>, EasyOfficeError> {
+    pub(crate) fn decode_hex(hex: &str) -> Result<Vec<u8>, ConsorsOfficeError> {
         const HEX_LUT: [u8; 256] = {
             let mut lut = [0xFFu8; 256];
             let mut i = b'0';
@@ -922,7 +922,7 @@ impl EasyOfficeIpcRouter {
         let bytes = hex.as_bytes();
         if !bytes.iter().any(|b| b.is_ascii_whitespace()) {
             if !bytes.len().is_multiple_of(2) {
-                return Err(EasyOfficeError::InvalidArgument(
+                return Err(ConsorsOfficeError::InvalidArgument(
                     "16진수 문자열 길이가 짝수가 아닙니다.".to_string(),
                 ));
             }
@@ -931,7 +931,7 @@ impl EasyOfficeIpcRouter {
                 let hi = HEX_LUT[b0 as usize];
                 let lo = HEX_LUT[b1 as usize];
                 if (hi | lo) == 0xFF {
-                    return Err(EasyOfficeError::InvalidArgument(
+                    return Err(ConsorsOfficeError::InvalidArgument(
                         "유효하지 않은 16진수 문자입니다.".to_string(),
                     ));
                 }
@@ -946,7 +946,7 @@ impl EasyOfficeIpcRouter {
             .filter(|b| !b.is_ascii_whitespace())
             .collect();
         if !cleaned.len().is_multiple_of(2) {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "16진수 문자열 길이가 짝수가 아닙니다.".to_string(),
             ));
         }
@@ -955,7 +955,7 @@ impl EasyOfficeIpcRouter {
             let hi = HEX_LUT[b0 as usize];
             let lo = HEX_LUT[b1 as usize];
             if (hi | lo) == 0xFF {
-                return Err(EasyOfficeError::InvalidArgument(
+                return Err(ConsorsOfficeError::InvalidArgument(
                     "유효하지 않은 16진수 문자입니다.".to_string(),
                 ));
             }
@@ -965,10 +965,10 @@ impl EasyOfficeIpcRouter {
     }
 
     pub fn encode_base64(bytes: &[u8]) -> String {
-        easyoffice_formats::base64_codec::encode(bytes)
+        consorsoffice_formats::base64_codec::encode(bytes)
     }
 
     pub fn decode_base64(input: &str) -> Option<Vec<u8>> {
-        easyoffice_formats::PdfSerializer::decode_base64_bytes(input)
+        consorsoffice_formats::PdfSerializer::decode_base64_bytes(input)
     }
 }

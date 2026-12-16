@@ -1,4 +1,4 @@
-// 참조 구현 (reference implementation): EasyOffice `slide-select-pane.js` (PD-445),
+// 참조 구현 (reference implementation): ConsorsOffice `slide-select-pane.js` (PD-445),
 // `slide-select-objects.js` (PD-465), `slide-group.js` (PD-394), and `slide-context-menu.js`
 // (same-repo permissive modules) adapted for worksheet floating objects (charts, pictures, shapes; PD-468).
 

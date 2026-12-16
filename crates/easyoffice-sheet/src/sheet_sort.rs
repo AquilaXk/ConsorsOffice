@@ -4,7 +4,7 @@
 use crate::sort_keys::{sort_order, SortColumn, MAX_SORT_KEYS};
 use crate::sort_refs::{adjust_formula_row_refs, SortedRows};
 use crate::{EvalContext, EvaluatedCellValue, PackedCellCoordinate, SheetEngine};
-use easyoffice_formats::EasyOfficeError;
+use consorsoffice_formats::ConsorsOfficeError;
 
 /// One sort key: a column (0-based) and its direction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,8 +47,8 @@ impl SortKey {
     }
 }
 
-fn invalid(message: &str) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(message.to_string())
+fn invalid(message: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(message.to_string())
 }
 
 fn push_value(column: &mut SortColumn, value: &EvaluatedCellValue) {
@@ -70,7 +70,7 @@ impl SheetEngine {
         end_row: u32,
         keys: &[SortKey],
         case_sensitive: bool,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         if start_row > end_row {
             return Err(invalid("정렬 시작 행이 끝 행보다 클 수 없습니다."));
         }

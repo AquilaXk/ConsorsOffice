@@ -168,13 +168,13 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: Run Rust Clippy lint gate across engine crates
-        run: cargo clippy --workspace --exclude easyoffice-desktop --all-targets -- -D warnings
+        run: cargo clippy --workspace --exclude consorsoffice-desktop --all-targets -- -D warnings
 
       - name: Run Rust cross-platform engine test suite
-        run: cargo test --workspace --exclude easyoffice-desktop
+        run: cargo test --workspace --exclude consorsoffice-desktop
 
       - name: Run Rust engine self-test
-        run: cargo run -p easyoffice-app -- --self-test
+        run: cargo run -p consorsoffice-app -- --self-test
 
   # Platform-specific Rust gates keep engine compilation, lint and tests covered on each supported OS.
   # The desktop shell crate is excluded here as in `checks-rust`; its OS-specific build, lint and tests
@@ -212,10 +212,10 @@ jobs:
         run: cargo --version && rustc --version
 
       - name: Run Rust Clippy lint gate across workspace
-        run: cargo clippy --workspace --exclude easyoffice-desktop --all-targets -- -D warnings
+        run: cargo clippy --workspace --exclude consorsoffice-desktop --all-targets -- -D warnings
 
       - name: Run Rust workspace test suite
-        run: cargo test --workspace --exclude easyoffice-desktop
+        run: cargo test --workspace --exclude consorsoffice-desktop
 
   rust-windows:
     name: rust-windows
@@ -425,11 +425,11 @@ jobs:
 
       - name: Run Rust Clippy lint gate for the desktop shell (macOS)
         if: steps.paths.outputs.run == 'true'
-        run: cargo clippy -p easyoffice-desktop --all-targets -- -D warnings
+        run: cargo clippy -p consorsoffice-desktop --all-targets -- -D warnings
 
       - name: Run desktop shell unit tests (macOS)
         if: steps.paths.outputs.run == 'true'
-        run: cargo nextest run -p easyoffice-desktop
+        run: cargo nextest run -p consorsoffice-desktop
 
       # Host architecture only here (matches the arm64 ConsorsOffice.app built below); universal Quick Look
       # tests and dual-architecture slice builds run in parallel in `verify-quicklook` (PD-466).
@@ -658,9 +658,9 @@ jobs:
           done
 
   # The WebUI in a real WebKit (PD-281). The Node suites run the page in a test double whose NodeList is an array;
-  # this job drives the page served by `easyoffice-app --serve` with real focus, key, mouse and clipboard events.
+  # this job drives the page served by `consorsoffice-app --serve` with real focus, key, mouse and clipboard events.
   # The `verify` job builds the desktop shell, not the engine binary, so there is no build to reuse: a debug build of
-  # `easyoffice-app` alone. The browser driver is not a repository dependency; the pinned version is installed into a
+  # `consorsoffice-app` alone. The browser driver is not a repository dependency; the pinned version is installed into a
   # temporary directory here, and a missing browser or binary fails the job. The browser build is the same on every OS,
   # so the shards run on Linux runners where runner acquisition is reliable. Both Linux jobs stay on Ubuntu 22.04:
   # the pinned browser's dependency list covers it, and newer images make `install-deps` exit 0 without installing.
@@ -707,7 +707,7 @@ jobs:
           save-if: ${{ github.event_name != 'pull_request' }}
 
       - name: Build the engine binary (debug)
-        run: cargo build --locked -p easyoffice-app
+        run: cargo build --locked -p consorsoffice-app
 
       - name: Restore cached Playwright driver and WebKit browser
         id: webkit-cache
@@ -761,7 +761,7 @@ jobs:
 
       - name: Run the WebKit DOM suite (shard ${{ matrix.shard }}/4)
         env:
-          EO_APP: ${{ github.workspace }}/target/debug/easyoffice-app
+          EO_APP: ${{ github.workspace }}/target/debug/consorsoffice-app
           EO_PW_DIR: ${{ runner.temp }}/pw
           EO_SHARD: ${{ matrix.shard }}/4
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/pw-browsers
@@ -815,7 +815,7 @@ jobs:
           save-if: ${{ github.event_name != 'pull_request' }}
 
       - name: Build the engine binary (debug)
-        run: cargo build --locked -p easyoffice-app
+        run: cargo build --locked -p consorsoffice-app
 
       - name: Restore cached Playwright driver and WebKit browser
         id: webkit-cache
@@ -869,7 +869,7 @@ jobs:
 
       - name: Run the screen zoom steps in the Linux WebKit
         env:
-          EO_APP: ${{ github.workspace }}/target/debug/easyoffice-app
+          EO_APP: ${{ github.workspace }}/target/debug/consorsoffice-app
           EO_ONLY: zoom
           EO_PW_DIR: ${{ runner.temp }}/pw
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/pw-browsers
@@ -932,10 +932,10 @@ jobs:
         run: cargo --version && rustc --version
 
       - name: Run Rust Clippy lint gate for the desktop shell (Linux)
-        run: cargo clippy -p easyoffice-desktop --all-targets -- -D warnings
+        run: cargo clippy -p consorsoffice-desktop --all-targets -- -D warnings
 
       - name: Run desktop shell unit tests (Linux)
-        run: cargo nextest run -p easyoffice-desktop
+        run: cargo nextest run -p consorsoffice-desktop
 
       - name: Cache the Tauri bundler tools (linuxdeploy, AppRun)
         uses: ./.github/actions/cache-tauri-tools
@@ -1125,19 +1125,19 @@ jobs:
         run: cargo --version && rustc --version
 
       - name: Run Rust cross-platform engine test suite (Windows)
-        run: cargo test --workspace --exclude easyoffice-desktop
+        run: cargo test --workspace --exclude consorsoffice-desktop
 
       - name: Run Rust engine self-test (Windows)
-        run: cargo run -p easyoffice-app -- --self-test
+        run: cargo run -p consorsoffice-app -- --self-test
 
       - name: Engine self-test and bundle serving with the editor embedded in the CLI binary
         run: |
-          cargo test -p easyoffice-app --features embed-hwp-studio
-          cargo run -p easyoffice-app --features embed-hwp-studio -- --self-test
+          cargo test -p consorsoffice-app --features embed-hwp-studio
+          cargo run -p consorsoffice-app --features embed-hwp-studio -- --self-test
       - name: Smoke test Windows x64 --serve loopback WebUI and CSP header
         shell: pwsh
         run: |
-          $proc = Start-Process -FilePath "target/debug/easyoffice-app.exe" -ArgumentList @("--serve", "18787") -PassThru -NoNewWindow
+          $proc = Start-Process -FilePath "target/debug/consorsoffice-app.exe" -ArgumentList @("--serve", "18787") -PassThru -NoNewWindow
           try {
             $resp = $null
             for ($i = 0; $i -lt 20; $i++) {
@@ -1169,10 +1169,10 @@ jobs:
           }
 
       - name: Run Rust Clippy lint gate for the desktop shell
-        run: cargo clippy -p easyoffice-desktop --all-targets -- -D warnings
+        run: cargo clippy -p consorsoffice-desktop --all-targets -- -D warnings
 
       - name: Run desktop shell unit tests
-        run: cargo test -p easyoffice-desktop
+        run: cargo test -p consorsoffice-desktop
 
       # The prebuilt Tauri CLI from npm (major 2) avoids compiling tauri-cli from source on every
       # run (several minutes); it downloads the NSIS toolset itself.

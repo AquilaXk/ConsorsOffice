@@ -1,7 +1,7 @@
 //! Number formatter verification against ECMA-376 Part 1 §18.8.30–31 test vectors.
 
-use easyoffice_formats::builtin_code;
-use easyoffice_sheet::{
+use consorsoffice_formats::builtin_code;
+use consorsoffice_sheet::{
     code_shows_date, format_cell_value, format_number_styled, format_number_with_code,
     format_text_value_with_code, EvaluatedCellValue, FormatColor, FormulaError, SheetEngine,
 };

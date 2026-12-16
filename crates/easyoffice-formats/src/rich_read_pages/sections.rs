@@ -9,7 +9,7 @@ use crate::pages_schema::{
     attachment, column, header_footer, number_attachment, root, section, storage, style, ty,
 };
 use crate::{
-    frame_paragraph, EasyOfficeError, RichAlignment, RichBinding, RichBindingKind, RichBlock,
+    frame_paragraph, ConsorsOfficeError, RichAlignment, RichBinding, RichBindingKind, RichBlock,
     RichColumns, RichField, RichPageFrame, RichPageMargins, RichPaper, RichParagraph, RichRun,
     MAX_PAGE_FRAME_PARAGRAPHS, MAX_PAGE_MARGIN_TWIPS,
 };
@@ -232,7 +232,7 @@ impl Reader<'_> {
         storage_id: u64,
         zone: Option<RichAlignment>,
         out: &mut Vec<RichParagraph>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let Some(st) = self.storage_message(storage_id) else {
             return Ok(());
         };
@@ -263,7 +263,7 @@ impl Reader<'_> {
                          seg_start: u64,
                          pfmt: Option<&Fmt>,
                          this: &mut Self|
-             -> Result<(), EasyOfficeError> {
+             -> Result<(), ConsorsOfficeError> {
                 if cur.is_empty() {
                     return Ok(());
                 }
@@ -329,7 +329,7 @@ impl Reader<'_> {
         &mut self,
         tpl_id: u64,
         field: u32,
-    ) -> Result<Vec<RichParagraph>, EasyOfficeError> {
+    ) -> Result<Vec<RichParagraph>, ConsorsOfficeError> {
         let Some(obj) = self.object(tpl_id, ty::HEADER_FOOTER_LIST) else {
             return Ok(Vec::new());
         };
@@ -356,7 +356,7 @@ impl Reader<'_> {
         &mut self,
         setup: PageSetupResult,
         body: &Message<'_>,
-    ) -> Result<RichPageFrame, EasyOfficeError> {
+    ) -> Result<RichPageFrame, ConsorsOfficeError> {
         let mut frame = RichPageFrame {
             paper: setup.paper,
             margins: setup.margins,
@@ -430,7 +430,7 @@ impl Reader<'_> {
         &mut self,
         body: &Message<'_>,
         field: u32,
-    ) -> Result<Vec<RichBlock>, EasyOfficeError> {
+    ) -> Result<Vec<RichBlock>, ConsorsOfficeError> {
         let sections = self.read_sections(body);
         let mut referenced = std::collections::HashSet::new();
         for sec in &sections {
@@ -484,7 +484,7 @@ impl Reader<'_> {
         let collect_pass = |this: &mut Self,
                             list_tpls: &[(u64, Option<&'static str>)],
                             out: &mut Vec<RichBlock>|
-         -> Result<(), EasyOfficeError> {
+         -> Result<(), ConsorsOfficeError> {
             for &(tpl_id, prefix) in list_tpls {
                 let Some(obj) = this.object(tpl_id, ty::HEADER_FOOTER_LIST) else {
                     continue;

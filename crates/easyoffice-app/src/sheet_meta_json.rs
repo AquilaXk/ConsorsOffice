@@ -1,34 +1,34 @@
 //! Structured JSON encoding and strict Fail-Closed parsing for sheet `ignoredErrors`
 //! and workbook `watchList`, plus workbook root tail serialization (`PD-489`).
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     SheetIgnoredError, SheetStyling, StrictJsonValue, WorkbookWatchItem,
     MAX_IGNORED_ERRORS_PER_SHEET, MAX_WATCH_ITEMS,
 };
-use easyoffice_sheet::PackedCellCoordinate;
+use consorsoffice_sheet::PackedCellCoordinate;
 use std::fmt::Write;
 
 use crate::convert_structured::convert_structured_word;
 use crate::sheet_cell_styles_json::write_cell_styles;
-use crate::EasyOfficeIpcRouter;
+use crate::ConsorsOfficeIpcRouter;
 
 const LAST_ROW: u32 = 1_048_575;
 const LAST_COL: u32 = 16_383;
 const MAX_SQREF_TOKENS: usize = 512;
 
-fn bad(what: &str) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(format!("시트 메타 JSON이 올바르지 않습니다: {what}"))
+fn bad(what: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(format!("시트 메타 JSON이 올바르지 않습니다: {what}"))
 }
 
-fn over(what: &str) -> EasyOfficeError {
-    EasyOfficeError::ResourceBudgetExceeded(format!("시트 메타 한도를 초과했습니다: {what}"))
+fn over(what: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::ResourceBudgetExceeded(format!("시트 메타 한도를 초과했습니다: {what}"))
 }
 
-use easyoffice_formats::EasyOfficeError;
+use consorsoffice_formats::ConsorsOfficeError;
 
 fn push_json_str(out: &mut String, s: &str) {
     out.push('"');
-    EasyOfficeIpcRouter::escape_json_into(out, s);
+    ConsorsOfficeIpcRouter::escape_json_into(out, s);
     out.push('"');
 }
 
@@ -44,7 +44,7 @@ fn normalize_single_a1(raw: &str) -> Option<String> {
     Some(coord.to_a1())
 }
 
-fn normalize_sqref(raw: &str) -> Result<String, EasyOfficeError> {
+fn normalize_sqref(raw: &str) -> Result<String, ConsorsOfficeError> {
     let mut parts = Vec::new();
     for tok in raw.split_ascii_whitespace() {
         if parts.len() >= MAX_SQREF_TOKENS {
@@ -90,7 +90,7 @@ fn normalize_sqref(raw: &str) -> Result<String, EasyOfficeError> {
 pub(crate) fn parse_ignored_errors(
     obj: &[(String, StrictJsonValue)],
     styling: &mut SheetStyling,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let Some(v) = StrictJsonValue::get_field(obj, "ignoredErrors")
         .filter(|v| !matches!(v, StrictJsonValue::Null))
     else {
@@ -107,7 +107,7 @@ pub(crate) fn parse_ignored_errors(
             .or_else(|| StrictJsonValue::get_field(entry, "ref"))
             .and_then(StrictJsonValue::as_str)
             .ok_or_else(|| bad("ignoredErrors.sqref"))?;
-        let flag = |k: &str| -> Result<bool, EasyOfficeError> {
+        let flag = |k: &str| -> Result<bool, ConsorsOfficeError> {
             match StrictJsonValue::get_field(entry, k) {
                 None | Some(StrictJsonValue::Null) => Ok(false),
                 Some(StrictJsonValue::Bool(b)) => Ok(*b),
@@ -163,7 +163,7 @@ pub(crate) fn write_ignored_errors(out: &mut String, styling: &SheetStyling) {
 pub(crate) fn parse_watch_list(
     entries: &[(String, StrictJsonValue)],
     sheet_names: &[&str],
-) -> Result<Vec<WorkbookWatchItem>, EasyOfficeError> {
+) -> Result<Vec<WorkbookWatchItem>, ConsorsOfficeError> {
     let Some(v) = StrictJsonValue::get_field(entries, "watchList")
         .filter(|v| !matches!(v, StrictJsonValue::Null))
     else {

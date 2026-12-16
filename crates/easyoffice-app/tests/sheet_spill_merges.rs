@@ -3,10 +3,10 @@
 //! in `merges`, a save places arrays around the merges of the sheet, and the readers of a cell an array fills
 //! see it in the same answer.
 
-use easyoffice_app::EasyOfficeIpcRouter;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
 
 fn call(payload: &str) -> String {
-    EasyOfficeIpcRouter::dispatch("evaluate_sheet", payload).unwrap()
+    ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", payload).unwrap()
 }
 
 fn json_str_field<'a>(json: &'a str, key: &str) -> &'a str {
@@ -62,7 +62,7 @@ fn a_session_told_the_merges_blocks_the_array_that_crosses_one() {
         "{unmerged}"
     );
     // a merge list that is not ranges is refused
-    let bad = EasyOfficeIpcRouter::dispatch(
+    let bad = ConsorsOfficeIpcRouter::dispatch(
         "evaluate_sheet",
         &format!(r#"{{"sessionAction":"merges","session":"{id}","sheet":"S","merges":["A1"]}}"#),
     );
@@ -91,9 +91,9 @@ fn a_save_places_arrays_around_the_merges_of_the_sheet() {
     let payload = format!(
         r#"{{"sourceFormat":"xlsx","targetFormat":"csv","title":"병합","sheets":[{sheet}]}}"#
     );
-    let json = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap();
+    let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap();
     let csv = String::from_utf8(
-        EasyOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap(),
+        ConsorsOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap(),
     )
     .unwrap();
     let lines: Vec<&str> = csv.trim_start_matches('\u{feff}').lines().collect();
@@ -120,14 +120,14 @@ fn merges_arrays_and_readers_survive_xlsx_and_a_conversion_to_values_and_ods_hol
         let payload = format!(
             r#"{{"sourceFormat":"xlsx","targetFormat":"{format}","title":"병합","sheets":[{sheet}]}}"#
         );
-        let json = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap();
-        let bytes =
-            EasyOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap();
-        let opened = EasyOfficeIpcRouter::dispatch(
+        let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap();
+        let bytes = ConsorsOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64"))
+            .unwrap();
+        let opened = ConsorsOfficeIpcRouter::dispatch(
             "convert_document_format",
             &format!(
                 r#"{{"action":"decode","fileName":"{name}","sourceBase64":"{}"}}"#,
-                EasyOfficeIpcRouter::encode_base64(&bytes)
+                ConsorsOfficeIpcRouter::encode_base64(&bytes)
             ),
         )
         .unwrap();
@@ -143,12 +143,12 @@ fn merges_arrays_and_readers_survive_xlsx_and_a_conversion_to_values_and_ods_hol
         // another format: the values the engine calculates with the merge and the area read back
         let csv_payload = format!(
             r#"{{"sourceFormat":"{format}","targetFormat":"csv","title":"병합","sourceBase64":"{}"}}"#,
-            EasyOfficeIpcRouter::encode_base64(&bytes)
+            ConsorsOfficeIpcRouter::encode_base64(&bytes)
         );
         let csv_json =
-            EasyOfficeIpcRouter::dispatch("convert_document_format", &csv_payload).unwrap();
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &csv_payload).unwrap();
         let csv = String::from_utf8(
-            EasyOfficeIpcRouter::decode_base64(json_str_field(&csv_json, "convertedBase64"))
+            ConsorsOfficeIpcRouter::decode_base64(json_str_field(&csv_json, "convertedBase64"))
                 .unwrap(),
         )
         .unwrap();
@@ -166,14 +166,14 @@ fn an_xls_holds_the_values_of_the_arrays_placed_around_the_merges() {
     let payload = format!(
         r#"{{"sourceFormat":"xlsx","targetFormat":"xls","title":"병합","sheets":[{sheet}]}}"#
     );
-    let json = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap();
+    let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap();
     let bytes =
-        EasyOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap();
-    let opened = EasyOfficeIpcRouter::dispatch(
+        ConsorsOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap();
+    let opened = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(
             r#"{{"action":"decode","fileName":"병합.xls","sourceBase64":"{}"}}"#,
-            EasyOfficeIpcRouter::encode_base64(&bytes)
+            ConsorsOfficeIpcRouter::encode_base64(&bytes)
         ),
     )
     .unwrap();
@@ -197,14 +197,14 @@ fn a_merge_list_over_the_limit_or_with_a_wrong_entry_is_refused() {
         r#"[1]"#.to_string(),
         r#"{"A1":"B2"}"#.to_string(),
     ] {
-        let answer = EasyOfficeIpcRouter::dispatch(
+        let answer = ConsorsOfficeIpcRouter::dispatch(
             "evaluate_sheet",
             &format!(r#"{{"sessionAction":"merges","session":"{id}","sheet":"S","merges":{bad}}}"#),
         );
         assert!(answer.is_err(), "{}", &bad[..bad.len().min(40)]);
     }
     // a request without a session refuses a merge list that is not an object of lists
-    let stateless = EasyOfficeIpcRouter::dispatch(
+    let stateless = ConsorsOfficeIpcRouter::dispatch(
         "evaluate_sheet",
         r#"{"sheet":"S","cells":[{"cell":"A1","value":"=1"}],"merges":["A1:B2"],"targets":[{"sheet":"S","cell":"A1"}]}"#,
     );

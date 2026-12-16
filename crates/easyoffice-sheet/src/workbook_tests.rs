@@ -127,7 +127,7 @@ fn test_all_canonical_functions_evaluated() {
         s.evaluate_formula_str("=TEXTJOIN(\"-\", TRUE, \"Easy\", \"\", \"Office\")"),
         EvaluatedCellValue::Text("Easy-Office".to_string())
     );
-    assert_eq!(s.evaluate_formula_str("=CONCATENATE(LEFT(\"EasyOffice\", 4), MID(\"EasyOffice\", 5, 3), RIGHT(\"EasyOffice\", 3))"), EvaluatedCellValue::Text("EasyOffice".to_string()));
+    assert_eq!(s.evaluate_formula_str("=CONCATENATE(LEFT(\"ConsorsOffice\", 7), MID(\"ConsorsOffice\", 8, 3), RIGHT(\"ConsorsOffice\", 3))"), EvaluatedCellValue::Text("ConsorsOffice".to_string()));
     assert_eq!(
         s.evaluate_formula_str("=PROPER(\"easy office suite\")"),
         EvaluatedCellValue::Text("Easy Office Suite".to_string())
@@ -138,9 +138,9 @@ fn test_all_canonical_functions_evaluated() {
     );
     assert_eq!(
         s.evaluate_formula_str(
-            "=FIND(\"Office\", \"EasyOffice\")+SEARCH(\"office\", \"EasyOffice\")"
+            "=FIND(\"Office\", \"ConsorsOffice\")+SEARCH(\"office\", \"ConsorsOffice\")"
         ),
-        EvaluatedCellValue::Number(10.0)
+        EvaluatedCellValue::Number(16.0)
     );
     assert_eq!(
         s.evaluate_formula_str("=EXACT(\"AB\", \"AB\")"),
@@ -246,9 +246,9 @@ fn test_all_canonical_functions_evaluated() {
     );
     assert_eq!(
         s.evaluate_formula_str(
-            "=CONCAT(TRIM(\"  Easy  \"), UPPER(\"o\"), LOWER(\"FFICE\"), LEN(\"ABC\"))"
+            "=CONCAT(TRIM(\"  Consors  \"), UPPER(\"O\"), LOWER(\"FFICE\"), LEN(\"ABC\"))"
         ),
-        EvaluatedCellValue::Text("EasyOffice3".to_string())
+        EvaluatedCellValue::Text("ConsorsOffice3".to_string())
     );
 
     assert_eq!(s.evaluate_formula_str("=AND(ISBLANK(Z99), ISNUMBER(1), ISTEXT(\"a\"), ISLOGICAL(TRUE()), ISERR(1/0), ISERROR(#N/A), ISNA(MATCH(99, A1:A4, 0)), ISEVEN(4), ISODD(5))"), EvaluatedCellValue::Boolean(true));
@@ -957,9 +957,7 @@ fn adversarial_sheet_limit_blocks_excess_without_infinite_loop() {
     assert_eq!(wb.sheet_count(), 1_024);
     assert!(matches!(
         wb.try_add_sheet("S1024"),
-        Err(easyoffice_formats::EasyOfficeError::ResourceBudgetExceeded(
-            _
-        ))
+        Err(consorsoffice_formats::ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
     assert!(wb.try_add_sheet("S0").is_ok());
 

@@ -7,9 +7,9 @@ use crate::sheet_session::{
     recalc_answer, registry, session_id, Applied, Registry, EXPIRED, REFUSED,
 };
 use crate::sheet_table_json::TablesField;
-use crate::EasyOfficeIpcRouter;
-use easyoffice_formats::{CellBox, EasyOfficeError, StrictJsonValue};
-use easyoffice_sheet::{PivotTableDef, RecalcError};
+use crate::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{CellBox, ConsorsOfficeError, StrictJsonValue};
+use consorsoffice_sheet::{PivotTableDef, RecalcError};
 use std::time::Instant;
 
 /// What `set_blockers` is told: the merged ranges of a sheet, its tables, or the rows it hides (PD-232).
@@ -30,7 +30,7 @@ fn omitted_json(locations: &[String]) -> String {
             out.push(',');
         }
         out.push('"');
-        EasyOfficeIpcRouter::escape_json_into(&mut out, location);
+        ConsorsOfficeIpcRouter::escape_json_into(&mut out, location);
         out.push('"');
     }
     out.push(']');
@@ -49,7 +49,7 @@ impl Registry {
         sheet: &str,
         blockers: Blockers,
         now: Instant,
-    ) -> Result<Applied, EasyOfficeError> {
+    ) -> Result<Applied, ConsorsOfficeError> {
         let Some(handle) = self.checkout(id, owner, now) else {
             return Ok(Applied::Expired);
         };
@@ -83,13 +83,13 @@ impl Registry {
     }
 }
 
-impl EasyOfficeIpcRouter {
+impl ConsorsOfficeIpcRouter {
     /// `hiddenRows` `{session, sheet, hiddenRows}`: `hiddenRows` is `{"hidden": [[first, last], ...], "filtered": [...]}`, the rows a
     /// user and a filter hid; `SUBTOTAL` and `AGGREGATE` leave them out and only those formulas are calculated again (PD-232).
     pub(crate) fn sheet_session_hidden_rows(
         entries: &[(String, StrictJsonValue)],
         owner: &str,
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         let id = session_id(entries)?;
         let sheet = Self::optional_json_str(entries, "sheet")?.unwrap_or("");
         let runs = match StrictJsonValue::get_field(entries, "hiddenRows") {
@@ -114,7 +114,7 @@ impl EasyOfficeIpcRouter {
     pub(crate) fn sheet_session_pivots(
         entries: &[(String, StrictJsonValue)],
         owner: &str,
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         let id = session_id(entries)?;
         let sheet = Self::optional_json_str(entries, "sheet")?.unwrap_or("");
         let pivots = match StrictJsonValue::get_field(entries, "pivots") {
@@ -150,7 +150,7 @@ impl EasyOfficeIpcRouter {
         entries: &[(String, StrictJsonValue)],
         owner: &str,
         tables: bool,
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         let id = session_id(entries)?;
         let sheet = Self::optional_json_str(entries, "sheet")?.unwrap_or("");
         let blockers =

@@ -373,7 +373,7 @@ test("the desktop bridge's PDF export sends a file name, job numbers and page SV
     ["pdf_export_finish", { jobId: 5, commit: true }],
     ["pdf_export_finish", { jobId: 5, commit: false }],
   ]);
-  assert.ok(calls.every((c) => c.options.headers["x-easyoffice-shell"] === "token"), "every call carries the window token");
+  assert.ok(calls.every((c) => c.options.headers["x-consorsoffice-shell"] === "token"), "every call carries the window token");
   assert.ok(calls.every((c) => !/path|dir/i.test(Object.keys(c.args).join())), "no argument names a path");
   answers.push({ status: "weird" }, { status: "started", jobId: "5" }, { pages: "2" }, { status: "weird" });
   await assert.rejects(pdfExport.start("a.pdf"), /저장 위치 확인 결과를 받지 못했습니다/);
@@ -407,7 +407,7 @@ test("the desktop bridge's PDF edit sends the opened bytes once, small ops after
     ["pdf_edit_save", {}],
     ["pdf_edit_save", {}],
   ]);
-  assert.ok(calls.every((c) => c.options.headers["x-easyoffice-shell"] === "token"), "every call carries the window token");
+  assert.ok(calls.every((c) => c.options.headers["x-consorsoffice-shell"] === "token"), "every call carries the window token");
   assert.ok(calls.every((c) => !/path|dir/i.test(Object.keys(c.args).join())), "no argument names a path");
   answers.push({ pages: "3" }, null, { action: "weird", count: 1 }, { status: "weird" });
   await assert.rejects(pdfEdit.open("a.pdf", ""), /PDF 열기 결과를 확인하지 못했습니다/);

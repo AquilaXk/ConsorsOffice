@@ -1,5 +1,5 @@
-use easyoffice_formats::rich_readers::DecodedContent;
-use easyoffice_formats::{
+use consorsoffice_formats::rich_readers::DecodedContent;
+use consorsoffice_formats::{
     DocumentFormat, RichBlock, RichDocument, RichPageFrame, RichParagraph, RichRun,
     RichSectionBreak, RichSectionSetup, RichTable, UniversalFormatConverter, ZipArchiveCodec,
     ZipSecurityPolicy,

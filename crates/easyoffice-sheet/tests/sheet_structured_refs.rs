@@ -2,8 +2,8 @@
 #![allow(clippy::unwrap_used, reason = "integration tests assert via unwrap")]
 
 mod dynamic_support;
+use consorsoffice_formats::{CellBox, SheetTable};
 use dynamic_support::new_empty_model;
-use easyoffice_formats::{CellBox, SheetTable};
 
 fn table(name: &str, range: &str, columns: &[&str], totals: bool) -> SheetTable {
     let mut t = SheetTable::new(name, CellBox::parse(range).unwrap());
@@ -93,7 +93,7 @@ fn missing_tables_columns_and_items() {
     assert_eq!(text(&mut m, "=SUM(Table1[Q1])"), "#REF!");
 }
 
-use easyoffice_sheet::{Axis, AxisBudget, AxisEdit, EditKind};
+use consorsoffice_sheet::{Axis, AxisBudget, AxisEdit, EditKind};
 
 fn edit(m: &mut dynamic_support::Model, axis: Axis, kind: EditKind, at1: u32, count: u32) {
     let e = AxisEdit::new(axis, kind, at1 - 1, count).unwrap();
@@ -325,7 +325,7 @@ fn a_table_without_a_header_or_totals_row() {
 #[test]
 fn a_sort_moves_a_relative_cell_but_not_a_structured_reference() {
     let moved =
-        easyoffice_sheet::sorted_formula("=[@A5]*A5+Sales[[#This Row],[A5]]", "S", 0, 9, 2, 6);
+        consorsoffice_sheet::sorted_formula("=[@A5]*A5+Sales[[#This Row],[A5]]", "S", 0, 9, 2, 6);
     assert_eq!(moved, "=[@A5]*A9+Sales[[#This Row],[A5]]");
 }
 

@@ -3,8 +3,10 @@
 #![allow(clippy::unwrap_used, reason = "integration tests assert via unwrap")]
 
 mod dynamic_support;
+use consorsoffice_sheet::{
+    Axis, AxisBudget, AxisEdit, EditKind, WorkbookEngine, WorkbookEvalTarget,
+};
 use dynamic_support::{new_empty_model, DefinedNameEntry, Model};
-use easyoffice_sheet::{Axis, AxisBudget, AxisEdit, EditKind, WorkbookEngine, WorkbookEvalTarget};
 
 /// Six regional totals in A1:A6 (1,625 together, 1,125 without the second and third) with every function on them.
 fn book() -> Model {
@@ -237,7 +239,7 @@ fn a_subtotal_inside_a_lambda_call_follows_the_hidden_rows_too() {
 
 /// Makes `SV` the only defined name, with `body`.
 fn define(m: &mut Model, body: &str) {
-    let name = easyoffice_formats::DefinedName {
+    let name = consorsoffice_formats::DefinedName {
         name: "SV".to_string(),
         scope: None,
         refers_to: body.to_string(),

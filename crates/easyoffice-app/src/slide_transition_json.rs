@@ -5,7 +5,9 @@
 
 use std::fmt::Write;
 
-use easyoffice_formats::{EasyOfficeError, MediaKind, SlideAnimSound, SlideExt, MAX_TRANSITION_MS};
+use consorsoffice_formats::{
+    ConsorsOfficeError, MediaKind, SlideAnimSound, SlideExt, MAX_TRANSITION_MS,
+};
 
 use crate::convert_structured::{as_object, field, invalid, opt_str, JsonObject};
 use crate::slide_media_json::{MediaRefs, MediaTable};
@@ -16,7 +18,7 @@ pub(crate) fn parse_transition_timing(
     obj: &JsonObject,
     ext: &mut SlideExt,
     media: &MediaRefs,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     ext.transition_ms = match num(obj, "transitionMs")? {
         None => None,
         Some(v) if v.fract() == 0.0 && (0.0..=f64::from(MAX_TRANSITION_MS)).contains(&v) => {

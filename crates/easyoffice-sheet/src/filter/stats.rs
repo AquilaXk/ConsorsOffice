@@ -5,7 +5,7 @@
 //! tied boundary values remain visible without full O(n log n) sorting.
 
 use super::{CellAux, RowBits};
-use easyoffice_formats::FilterCriteria;
+use consorsoffice_formats::FilterCriteria;
 
 enum StatRule {
     RejectAll,

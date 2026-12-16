@@ -2,7 +2,7 @@
 //! turn the forms word processors write (`w:pageBreakBefore`, `w:br w:type="page"` before or after text, ODT
 //! `fo:break-before="page"`) into that flag on the paragraph after the break.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DecodedContent, DocumentFormat, RichBlock, RichDocument, RichParagraph, RichRun,
     UniversalFormatConverter, ZipArchiveCodec, ZipSecurityPolicy,
 };

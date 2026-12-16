@@ -16,11 +16,11 @@ const FRAME: &str = concat!(
 fn a_header_and_footer_survive_the_three_document_saves_and_reopen() {
     for (format, name) in [("docx", "틀.docx"), ("odt", "틀.odt"), ("hwpx", "틀.hwpx")] {
         let saved =
-            EasyOfficeIpcRouter::dispatch("convert_document_format", &payload(format, FRAME))
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload(format, FRAME))
                 .unwrap();
         let bytes =
-            EasyOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64")).unwrap();
-        let json = EasyOfficeIpcRouter::dispatch(
+            ConsorsOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64")).unwrap();
+        let json = ConsorsOfficeIpcRouter::dispatch(
             "convert_document_format",
             &request(Some("decode"), name, &bytes, ""),
         )
@@ -53,10 +53,11 @@ fn a_header_and_footer_survive_the_three_document_saves_and_reopen() {
 #[test]
 fn a_document_without_a_frame_answers_without_header_and_footer_keys() {
     let saved =
-        EasyOfficeIpcRouter::dispatch("convert_document_format", &payload("docx", "\"x\":1"))
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload("docx", "\"x\":1"))
             .unwrap();
-    let bytes = EasyOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64")).unwrap();
-    let json = EasyOfficeIpcRouter::dispatch(
+    let bytes =
+        ConsorsOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64")).unwrap();
+    let json = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &request(Some("decode"), "없음.docx", &bytes, ""),
     )
@@ -85,7 +86,7 @@ fn a_malformed_or_oversized_frame_rejects_the_save() {
             .to_string(),
     ] {
         assert!(
-            EasyOfficeIpcRouter::dispatch("convert_document_format", &payload("docx", &frame))
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload("docx", &frame))
                 .is_err(),
             "{frame}"
         );
@@ -94,7 +95,7 @@ fn a_malformed_or_oversized_frame_rejects_the_save() {
         .map(|_| "{\"type\":\"paragraph\",\"runs\":[{\"text\":\"줄\"}]}")
         .collect::<Vec<_>>()
         .join(",");
-    assert!(EasyOfficeIpcRouter::dispatch(
+    assert!(ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &payload("docx", &format!("\"header\":[{sixty_four}]"))
     )
@@ -120,11 +121,11 @@ fn page_margins_and_the_page_count_and_file_name_fields_survive_docx_and_odt_sav
     ] {
         let frame = format!("{MARGINS}{WIDE_FRAME}");
         let saved =
-            EasyOfficeIpcRouter::dispatch("convert_document_format", &payload(format, &frame))
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload(format, &frame))
                 .unwrap();
         let bytes =
-            EasyOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64")).unwrap();
-        let json = EasyOfficeIpcRouter::dispatch(
+            ConsorsOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64")).unwrap();
+        let json = ConsorsOfficeIpcRouter::dispatch(
             "convert_document_format",
             &request(Some("decode"), name, &bytes, ""),
         )
@@ -173,7 +174,7 @@ fn bad_page_setups_reject_the_save() {
     ] {
         let frame = format!("{setup}{WIDE_FRAME}");
         assert!(
-            EasyOfficeIpcRouter::dispatch("convert_document_format", &payload("docx", &frame))
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload("docx", &frame))
                 .is_err(),
             "{setup}"
         );
@@ -183,14 +184,14 @@ fn bad_page_setups_reject_the_save() {
 #[test]
 fn a_page_setup_without_a_header_or_footer_survives_the_saves() {
     for (format, name) in [("docx", "쪽.docx"), ("hwpx", "쪽.hwpx"), ("odt", "쪽.odt")] {
-        let saved = EasyOfficeIpcRouter::dispatch(
+        let saved = ConsorsOfficeIpcRouter::dispatch(
             "convert_document_format",
             &payload(format, &format!("{MARGINS}\"x\":1")),
         )
         .unwrap();
         let bytes =
-            EasyOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64")).unwrap();
-        let json = EasyOfficeIpcRouter::dispatch(
+            ConsorsOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64")).unwrap();
+        let json = ConsorsOfficeIpcRouter::dispatch(
             "convert_document_format",
             &request(Some("decode"), name, &bytes, ""),
         )
@@ -215,14 +216,14 @@ fn the_binding_survives_the_saves_and_a_bad_one_rejects_the_save() {
         )
     };
     for (format, name) in [("docx", "제본.docx"), ("hwpx", "제본.hwpx")] {
-        let saved = EasyOfficeIpcRouter::dispatch(
+        let saved = ConsorsOfficeIpcRouter::dispatch(
             "convert_document_format",
             &payload(format, &setup("{\"kind\":\"duplex\",\"gutter\":567}")),
         )
         .unwrap();
         let bytes =
-            EasyOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64")).unwrap();
-        let json = EasyOfficeIpcRouter::dispatch(
+            ConsorsOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64")).unwrap();
+        let json = ConsorsOfficeIpcRouter::dispatch(
             "convert_document_format",
             &request(Some("decode"), name, &bytes, ""),
         )
@@ -240,8 +241,11 @@ fn the_binding_survives_the_saves_and_a_bad_one_rejects_the_save() {
         "[1]",
     ] {
         assert!(
-            EasyOfficeIpcRouter::dispatch("convert_document_format", &payload("docx", &setup(bad)))
-                .is_err(),
+            ConsorsOfficeIpcRouter::dispatch(
+                "convert_document_format",
+                &payload("docx", &setup(bad))
+            )
+            .is_err(),
             "{bad}"
         );
     }

@@ -2,10 +2,10 @@
 //! variadic/positional/array-shape/info functions, incremental recalc, and sheet/axis rewrites.
 #![allow(clippy::unwrap_used, reason = "integration tests assert via unwrap")]
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     parse_sqref, CellBorders, CfKind, CfRule, CfStyle, DefinedName, SheetRules,
 };
-use easyoffice_sheet::{
+use consorsoffice_sheet::{
     axis::{rewrite_formula_refs, rewrite_sheet_names, Axis, AxisEdit, EditKind, SheetChange},
     EvaluatedCellValue, FormulaError, PackedCellCoordinate, RecalcSession, WorkbookEngine,
 };

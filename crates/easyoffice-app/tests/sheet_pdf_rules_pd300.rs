@@ -1,18 +1,18 @@
 //! The engine's PDF of a sheet draws what the conditional formats give its cells (PD-300). The engine evaluates the rules
 //! (the code the grid and the print read) and the PDF only draws the answer.
 
-use easyoffice_app::EasyOfficeIpcRouter;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
 
 fn convert_bytes(sheet: &str) -> (Vec<u8>, String) {
     let payload = format!(
         r#"{{"sourceFormat":"xlsx","targetFormat":"pdf","title":"t","sheets":[{{"name":"s",{sheet}}}]}}"#
     );
-    let json = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap();
+    let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap();
     let marker = "\"convertedBase64\":\"";
     let start = json.find(marker).unwrap() + marker.len();
     let end = json[start..].find('"').unwrap() + start;
     (
-        EasyOfficeIpcRouter::decode_base64(&json[start..end]).unwrap(),
+        ConsorsOfficeIpcRouter::decode_base64(&json[start..end]).unwrap(),
         json,
     )
 }

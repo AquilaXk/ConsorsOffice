@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     AxisBound, BorderEdge, BorderLine, CellBorders, CellStyle, EmptyCells, HAlign, NamedCellStyle,
     OdfCodec, OdsUnpacked, OoxmlCodec, SheetSparklines, SheetStyling, Sparkline, SparklineColors,
     SparklineGroup, SparklineKind, VAlign, ZipArchiveCodec, ZipSecurityPolicy, ALL_PARTS,
@@ -269,11 +269,11 @@ fn ods_named_cell_styles_round_trip_including_overrides_and_multisheet() {
         assert_eq!(r_full.text_rotation, 45);
         assert!(r_full.unlocked);
         assert_eq!(
-            easyoffice_formats::resolve_code(r_full.num_fmt, &result[0].1.num_fmts),
+            consorsoffice_formats::resolve_code(r_full.num_fmt, &result[0].1.num_fmts),
             Some("#,##0.0")
         );
         assert_eq!(
-            easyoffice_formats::resolve_font_name(r_full.font, &result[0].1.fonts),
+            consorsoffice_formats::resolve_font_name(r_full.font, &result[0].1.fonts),
             Some("Malgun Gothic")
         );
 
@@ -285,7 +285,7 @@ fn ods_named_cell_styles_round_trip_including_overrides_and_multisheet() {
         assert_eq!(r_s1.fill, Some(0xC6_EF_CE));
         assert_eq!(r_s1.font_color, Some(0x00_61_00));
         assert_eq!(
-            easyoffice_formats::resolve_font_name(r_s1.font, &result[1].1.fonts),
+            consorsoffice_formats::resolve_font_name(r_s1.font, &result[1].1.fonts),
             Some("Georgia")
         );
     }
@@ -586,7 +586,7 @@ fn ods_read_caps_hostile_sparklines_and_named_styles_without_failing_sheet() {
         ));
     }
     let hostile_styles = format!(
-        r#"<?xml version="1.0" encoding="UTF-8"?><office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:eo="urn:easyoffice:xmlns:sheet:1.0" office:version="1.2"><office:styles>{style_entries}</office:styles></office:document-styles>"#
+        r#"<?xml version="1.0" encoding="UTF-8"?><office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:eo="urn:consorsoffice:xmlns:sheet:1.0" office:version="1.2"><office:styles>{style_entries}</office:styles></office:document-styles>"#
     );
 
     let patched = replace_part(
@@ -659,11 +659,11 @@ fn unused_named_styles_do_not_exhaust_font_or_numfmt_tables() {
     assert_eq!(st.num_fmts_rejected, 0);
     let a1 = st.cells.get(&(0, 0)).expect("A1");
     assert_eq!(
-        easyoffice_formats::resolve_font_name(a1.font, &st.fonts),
+        consorsoffice_formats::resolve_font_name(a1.font, &st.fonts),
         Some("Malgun Gothic")
     );
     assert_eq!(
-        easyoffice_formats::resolve_code(a1.num_fmt, &st.num_fmts),
+        consorsoffice_formats::resolve_code(a1.num_fmt, &st.num_fmts),
         Some("#,##0.00")
     );
 }
@@ -733,11 +733,11 @@ fn ods_handles_multilevel_inheritance_self_closing_auto_styles_office_data_style
     assert_eq!(a1.fill, Some(0xE8_F0_FE));
     assert_eq!(a1.size_pt, Some(16.0));
     assert_eq!(
-        easyoffice_formats::resolve_font_name(a1.font, &st.fonts),
+        consorsoffice_formats::resolve_font_name(a1.font, &st.fonts),
         Some("맑은 고딕")
     );
     assert_eq!(
-        easyoffice_formats::resolve_code(a1.num_fmt, &st.num_fmts),
+        consorsoffice_formats::resolve_code(a1.num_fmt, &st.num_fmts),
         Some("#,##0.0")
     );
 
@@ -745,7 +745,7 @@ fn ods_handles_multilevel_inheritance_self_closing_auto_styles_office_data_style
     assert!(b1.bold && b1.italic);
     assert_eq!(b1.fill, Some(0xE8_F0_FE));
     assert_eq!(
-        easyoffice_formats::resolve_code(b1.num_fmt, &st.num_fmts),
+        consorsoffice_formats::resolve_code(b1.num_fmt, &st.num_fmts),
         Some("#,##0.0")
     );
 

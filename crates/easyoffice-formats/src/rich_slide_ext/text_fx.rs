@@ -10,7 +10,7 @@
 
 use super::{check_range, validate_extrusion, SlideElementFill, SlideOutline, SlideShadow};
 use crate::rich_document::normalize_hex_color;
-use crate::{EasyOfficeError, RichImage};
+use crate::{ConsorsOfficeError, RichImage};
 
 /// `ST_TextShapeType` values the editor offers, in the order of the gallery (`textNoShape` is "no warp").
 pub const TEXT_WARP_PRESETS: [&str; 40] = [
@@ -127,9 +127,9 @@ impl TextEffects {
     }
 
     /// Every bound the writers and the readers rely on: a known warp, colors, and numbers in range.
-    pub fn validate(&self) -> Result<(), EasyOfficeError> {
+    pub fn validate(&self) -> Result<(), ConsorsOfficeError> {
         let bad = |what: &str| {
-            EasyOfficeError::InvalidArgument(format!(
+            ConsorsOfficeError::InvalidArgument(format!(
                 "슬라이드 글자 효과 {what}이(가) 올바르지 않습니다."
             ))
         };
@@ -199,10 +199,10 @@ impl SlideMath {
         })
     }
 
-    pub(super) fn validate(&self) -> Result<(), EasyOfficeError> {
+    pub(super) fn validate(&self) -> Result<(), ConsorsOfficeError> {
         match crate::rich_word_blocks::checked_omml(&self.omml) {
             Some((omml, text)) if omml == self.omml && text == self.text => Ok(()),
-            _ => Err(EasyOfficeError::InvalidArgument(
+            _ => Err(ConsorsOfficeError::InvalidArgument(
                 "슬라이드 수식(OMML)이 올바르지 않거나 허용 범위를 벗어났습니다.".to_string(),
             )),
         }

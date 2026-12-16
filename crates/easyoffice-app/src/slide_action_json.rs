@@ -4,11 +4,11 @@
 
 use std::fmt::Write;
 
-use easyoffice_formats::{EasyOfficeError, SlideAction, SlideJump};
+use consorsoffice_formats::{ConsorsOfficeError, SlideAction, SlideJump};
 
 use crate::convert_structured::{invalid, opt_str, JsonObject};
 
-fn jump(obj: &JsonObject, key: &str) -> Result<Option<SlideJump>, EasyOfficeError> {
+fn jump(obj: &JsonObject, key: &str) -> Result<Option<SlideJump>, ConsorsOfficeError> {
     opt_str(obj, key)?
         .map(|s| {
             SlideJump::from_wire(s)
@@ -18,7 +18,7 @@ fn jump(obj: &JsonObject, key: &str) -> Result<Option<SlideJump>, EasyOfficeErro
 }
 
 /// The action an element object asks for; none when it has neither key.
-pub(crate) fn parse_action(obj: &JsonObject) -> Result<SlideAction, EasyOfficeError> {
+pub(crate) fn parse_action(obj: &JsonObject) -> Result<SlideAction, ConsorsOfficeError> {
     Ok(SlideAction {
         click: jump(obj, "actionClick")?,
         hover: jump(obj, "actionHover")?,

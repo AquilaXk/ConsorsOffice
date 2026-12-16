@@ -4,9 +4,9 @@
 //! where a format can (XLSX, ODS and the formula records of XLS recalculate on open) and refuses the
 //! save where the format would have to hold the values (CSV, PDF, XLS values, documents).
 
-use crate::EasyOfficeIpcRouter;
-use easyoffice_formats::EasyOfficeError;
-use easyoffice_sheet::{
+use crate::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::ConsorsOfficeError;
+use consorsoffice_sheet::{
     EvaluatedCellValue, SpillArea, WorkbookBatchEvaluation, WorkbookEngine, WorkbookEvalTarget,
     MAX_EVAL_TIME,
 };
@@ -63,7 +63,7 @@ impl Drop for LimitGuard {
 pub(crate) fn evaluate(
     wb: &WorkbookEngine,
     requests: &[(&str, &str)],
-    anchor: Option<easyoffice_sheet::PackedCellCoordinate>,
+    anchor: Option<consorsoffice_sheet::PackedCellCoordinate>,
 ) -> WorkbookBatchEvaluation {
     let targets: Vec<WorkbookEvalTarget<'_>> = requests
         .iter()
@@ -79,7 +79,7 @@ pub(crate) fn evaluate(
 /// The stateless `evaluate_sheet` answer: a target the pass did not reach is `null` (the page keeps
 /// the value it shows) and left out of `values`; `timedOut` is added when any was not reached.
 pub(crate) fn answer(requests: &[(&str, &str)], batch: &WorkbookBatchEvaluation) -> String {
-    let esc = EasyOfficeIpcRouter::escape_json_str;
+    let esc = ConsorsOfficeIpcRouter::escape_json_str;
     let shown =
         |i: usize| (!batch.is_unreached(i)).then(|| esc(&batch.values[i].to_display_string()));
     let mut values = Vec::with_capacity(requests.len());
@@ -111,7 +111,7 @@ pub(crate) fn answer(requests: &[(&str, &str)], batch: &WorkbookBatchEvaluation)
 /// `[{"sheet","cell","rows","cols","blocked","values"}, ...]`: the arrays that spill with the values of their
 /// area, row by row (PD-217).
 pub(crate) fn spill_areas_json(areas: &[SpillArea]) -> String {
-    let esc = EasyOfficeIpcRouter::escape_json_str;
+    let esc = ConsorsOfficeIpcRouter::escape_json_str;
     let items: Vec<String> = areas
         .iter()
         .map(|a| {
@@ -157,7 +157,7 @@ fn formula_links_field(batch: &WorkbookBatchEvaluation) -> String {
     if !batch.has_hyperlink_formulas && batch.formula_links.is_empty() {
         return String::new();
     }
-    let esc = EasyOfficeIpcRouter::escape_json_str;
+    let esc = ConsorsOfficeIpcRouter::escape_json_str;
     let items: Vec<String> = batch
         .formula_links
         .iter()
@@ -173,7 +173,7 @@ pub(crate) fn evaluate_for_file(
     wb: &WorkbookEngine,
     targets: &[WorkbookEvalTarget<'_>],
     complete: bool,
-) -> Result<(Vec<Option<EvaluatedCellValue>>, Vec<SpillArea>), EasyOfficeError> {
+) -> Result<(Vec<Option<EvaluatedCellValue>>, Vec<SpillArea>), ConsorsOfficeError> {
     let batch = wb.evaluate_targets_within(targets, save_eval_time());
     if complete && batch.timed_out {
         return Err(refused());
@@ -192,8 +192,8 @@ pub(crate) fn evaluate_for_file(
     Ok((values, spills))
 }
 
-pub(crate) fn refused() -> EasyOfficeError {
-    EasyOfficeError::ResourceBudgetExceeded(
+pub(crate) fn refused() -> ConsorsOfficeError {
+    ConsorsOfficeError::ResourceBudgetExceeded(
         "수식 계산이 제한 시간을 넘어 저장할 수 없습니다.".into(),
     )
 }

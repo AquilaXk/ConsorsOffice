@@ -9,7 +9,7 @@ use crate::rich_read_images::{load_docx_frame_targets, DocxMedia};
 use crate::rich_word_features::{RichHyphenation, MAX_HYPHEN_LIMIT, MAX_HYPHEN_ZONE_TWIPS};
 use crate::rich_xml::toggle_on;
 use crate::xml_stream::{attr, Attrs, XmlEvent, XmlReader};
-use crate::{EasyOfficeError, RichBlock, RichPageFrame, RichParagraph};
+use crate::{ConsorsOfficeError, RichBlock, RichPageFrame, RichParagraph};
 
 #[derive(Debug, Default, Clone)]
 pub(crate) struct DocxSettings {
@@ -53,7 +53,9 @@ pub(super) fn parse_docx_cols(attrs: &Attrs<'_>) -> Option<RichColumns> {
 }
 
 /// Extracted flags from `word/settings.xml` in a single pass.
-pub(super) fn read_word_settings(settings: Option<&str>) -> Result<DocxSettings, EasyOfficeError> {
+pub(super) fn read_word_settings(
+    settings: Option<&str>,
+) -> Result<DocxSettings, ConsorsOfficeError> {
     let mut s = DocxSettings::default();
     let Some(xml) = settings else {
         return Ok(s);
@@ -99,7 +101,7 @@ fn read_frame_part(
     resolver: &Resolver<'_>,
     media: &DocxMedia<'_>,
     warnings: &mut Vec<String>,
-) -> Result<Vec<RichParagraph>, EasyOfficeError> {
+) -> Result<Vec<RichParagraph>, ConsorsOfficeError> {
     let mut walker = DocxWalker {
         frame_mode: true,
         ..DocxWalker::default()
@@ -138,7 +140,7 @@ pub(super) fn read_page_frame_with_targets(
     refs: &[FrameRef],
     first_section_title_pg: bool,
     settings: &DocxSettings,
-) -> Result<(RichPageFrame, Vec<String>), EasyOfficeError> {
+) -> Result<(RichPageFrame, Vec<String>), ConsorsOfficeError> {
     let mut frame = RichPageFrame {
         first_page_different: first_section_title_pg,
         even_odd_different: settings.even_and_odd_headers,
@@ -224,7 +226,7 @@ pub(super) fn read_page_frame(
     media: &DocxMedia<'_>,
     refs: &[FrameRef],
     first_section_title_pg: bool,
-) -> Result<(RichPageFrame, Vec<String>), EasyOfficeError> {
+) -> Result<(RichPageFrame, Vec<String>), ConsorsOfficeError> {
     let targets = load_docx_frame_targets(entries)?;
     let settings = read_word_settings(checked_part(parts, "word/settings.xml"))?;
     read_page_frame_with_targets(

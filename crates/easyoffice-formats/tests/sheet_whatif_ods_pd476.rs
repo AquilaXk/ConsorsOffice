@@ -1,7 +1,7 @@
 //! ODS scenarios (`<table:scenario>`) and data tables (`MULTIPLE.OPERATIONS`) roundtrip
 //! and fail-closed hostile-input tests (`PD-476`).
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     read_sheet_styling, Credential, DocumentFormat, OdfCodec, OoxmlCodec, PasswordCheck,
     ScenarioCell, SheetDataTable, SheetProtection, SheetScenario, SheetStyling, SheetWhatIf,
     DELETE_ROWS, INSERT_ROWS, MAX_SCENARIOS, SELECT_LOCKED_CELLS, SELECT_UNLOCKED_CELLS,
@@ -184,7 +184,7 @@ fn ods_hostile_scenarios_past_limit_are_rejected_fail_closed() {
 
     // Hostile ODS with 257 scenario tables + a 33-cell scenario + invalid MULTIPLE.OPERATIONS at row 0:
     let mut extra_xml = String::from(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:eo=\"urn:easyoffice:xmlns:1.0\" office:version=\"1.2\"><office:body><office:spreadsheet><table:table table:name=\"Sheet1\"><table:table-row><table:table-cell table:formula=\"of:=MULTIPLE.OPERATIONS([.A1];[.B1];[.A1])\" office:value-type=\"float\" office:value=\"1\"><text:p>1</text:p></table:table-cell></table:table-row></table:table>",
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:eo=\"urn:consorsoffice:xmlns:1.0\" office:version=\"1.2\"><office:body><office:spreadsheet><table:table table:name=\"Sheet1\"><table:table-row><table:table-cell table:formula=\"of:=MULTIPLE.OPERATIONS([.A1];[.B1];[.A1])\" office:value-type=\"float\" office:value=\"1\"><text:p>1</text:p></table:table-cell></table:table-row></table:table>",
     );
     // 33-cell scenario (past MAX_SCENARIO_CELLS=32 -> rejected)
     extra_xml.push_str("<table:table table:name=\"TooWide\" eo:scenario-host=\"Sheet1\"><table:scenario table:scenario-ranges=\"Sheet1.A1:Sheet1.A33\" table:is-active=\"false\"/>");
@@ -199,7 +199,7 @@ fn ods_hostile_scenarios_past_limit_are_rejected_fail_closed() {
         ));
     }
     extra_xml.push_str("</office:spreadsheet></office:body></office:document-content>");
-    let hostile_bytes = easyoffice_formats::ZipArchiveCodec::pack_deflate(&[
+    let hostile_bytes = consorsoffice_formats::ZipArchiveCodec::pack_deflate(&[
         (
             "mimetype".to_string(),
             b"application/vnd.oasis.opendocument.spreadsheet".to_vec(),
@@ -228,7 +228,7 @@ xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" office:version=\"1
 <table:table table:name=\"상향안\"><table:scenario table:scenario-ranges=\"'매출 요약'.A1:'매출 요약'.A1\" table:is-active=\"false\"/>\
 <table:table-row><table:table-cell office:value-type=\"float\" office:value=\"99\"><text:p>99</text:p></table:table-cell></table:table-row></table:table>\
 </office:spreadsheet></office:body></office:document-content>";
-    let ods_bytes = easyoffice_formats::ZipArchiveCodec::pack_deflate(&[
+    let ods_bytes = consorsoffice_formats::ZipArchiveCodec::pack_deflate(&[
         (
             "mimetype".to_string(),
             b"application/vnd.oasis.opendocument.spreadsheet".to_vec(),
@@ -255,7 +255,7 @@ xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" office:version=\
 <table:table-row table:number-rows-repeated=\"500\">\
 <table:table-cell table:number-columns-repeated=\"500\" table:formula=\"of:=MULTIPLE.OPERATIONS([.$A$1];[.$B$1];[.$A2])\"/>\
 </table:table-row></table:table></office:spreadsheet></office:body></office:document-content>";
-    let flood_bytes = easyoffice_formats::ZipArchiveCodec::pack_deflate(&[
+    let flood_bytes = consorsoffice_formats::ZipArchiveCodec::pack_deflate(&[
         (
             "mimetype".to_string(),
             b"application/vnd.oasis.opendocument.spreadsheet".to_vec(),
@@ -284,7 +284,7 @@ xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" office:version=\
     }
     overflow_xml
         .push_str("</table:table></office:spreadsheet></office:body></office:document-content>");
-    let overflow_bytes = easyoffice_formats::ZipArchiveCodec::pack_deflate(&[
+    let overflow_bytes = consorsoffice_formats::ZipArchiveCodec::pack_deflate(&[
         (
             "mimetype".to_string(),
             b"application/vnd.oasis.opendocument.spreadsheet".to_vec(),
@@ -313,7 +313,7 @@ xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" office:version=\"1
 <table:table table:name=\"절대참조안\"><table:scenario table:scenario-ranges=\"$'매출 요약'.A1:$'매출 요약'.A1\" table:is-active=\"false\"/>\
 <table:table-row><table:table-cell office:value-type=\"float\" office:value=\"77\"><text:p>77</text:p></table:table-cell></table:table-row></table:table>\
 </office:spreadsheet></office:body></office:document-content>";
-    let ods_bytes = easyoffice_formats::ZipArchiveCodec::pack_deflate(&[
+    let ods_bytes = consorsoffice_formats::ZipArchiveCodec::pack_deflate(&[
         (
             "mimetype".to_string(),
             b"application/vnd.oasis.opendocument.spreadsheet".to_vec(),

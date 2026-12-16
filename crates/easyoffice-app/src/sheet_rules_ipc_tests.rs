@@ -2,11 +2,11 @@
 //! save/open round trip of the page's rule JSON (PD-171).
 
 use super::*;
-use easyoffice_formats::StrictJsonValue;
-use easyoffice_sheet::{decode_visuals, CellVisual, PackedVisuals};
+use consorsoffice_formats::StrictJsonValue;
+use consorsoffice_sheet::{decode_visuals, CellVisual, PackedVisuals};
 
 fn dispatch(command: &str, payload: &str) -> String {
-    EasyOfficeIpcRouter::dispatch(command, payload).unwrap()
+    ConsorsOfficeIpcRouter::dispatch(command, payload).unwrap()
 }
 
 fn session_call(body: &str) -> String {
@@ -61,7 +61,7 @@ fn unpack(json: &str) -> Vec<CellVisual> {
         .unwrap_or_default();
     let w_start = json.find("\"w\":\"").unwrap() + 5;
     let w = &json[w_start..w_start + json[w_start..].find('"').unwrap()];
-    let bytes = EasyOfficeIpcRouter::decode_base64(w).unwrap();
+    let bytes = ConsorsOfficeIpcRouter::decode_base64(w).unwrap();
     let words = bytes
         .as_chunks::<4>()
         .0
@@ -178,7 +178,7 @@ fn rules_for_an_unknown_session_or_with_bad_json_are_answered_safely() {
     );
     assert_eq!(expired, "{\"expired\":true}");
     let id = open();
-    let bad = EasyOfficeIpcRouter::dispatch(
+    let bad = ConsorsOfficeIpcRouter::dispatch(
         "evaluate_sheet",
         &format!(
             "{{\"sessionAction\":\"rules\",\"session\":\"{id}\",\"sheet\":\"S\",\"rules\":{{\"cf\":[{{\"r\":\"A1\",\"t\":\"nope\"}}]}}}}"
@@ -193,17 +193,18 @@ fn json_field<'a>(json: &'a str, key: &str) -> &'a str {
 }
 
 /// The rules JSON saved into a file of `target` and opened again, as the page reads them.
-fn saved_and_reopened(target: &str, sheets: &str) -> easyoffice_formats::SheetRules {
+fn saved_and_reopened(target: &str, sheets: &str) -> consorsoffice_formats::SheetRules {
     let saved = dispatch(
         "convert_document_format",
         &format!("{{\"targetFormat\":\"{target}\",\"title\":\"r\",{sheets}}}"),
     );
-    let bytes = EasyOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64")).unwrap();
+    let bytes =
+        ConsorsOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64")).unwrap();
     let opened = dispatch(
         "convert_document_format",
         &format!(
             "{{\"action\":\"decode\",\"fileName\":\"r.{target}\",\"sourceBase64\":\"{}\"}}",
-            EasyOfficeIpcRouter::encode_base64(&bytes)
+            ConsorsOfficeIpcRouter::encode_base64(&bytes)
         ),
     );
     let start = opened
@@ -228,8 +229,9 @@ fn a_rule_border_survives_save_and_reopen_in_xlsx_and_ods() {
     assert!(!want.cf[0].style.border.is_none());
     for target in ["xlsx", "ods"] {
         let got = saved_and_reopened(target, &sheets);
-        let styles =
-            |r: &easyoffice_formats::SheetRules| r.cf.iter().map(|c| c.style).collect::<Vec<_>>();
+        let styles = |r: &consorsoffice_formats::SheetRules| {
+            r.cf.iter().map(|c| c.style).collect::<Vec<_>>()
+        };
         assert_eq!(styles(&got), styles(&want), "{target}");
     }
 }
@@ -294,10 +296,11 @@ fn unsupported_rules_in_a_file_become_open_warnings() {
         "convert_document_format",
         &format!("{{\"targetFormat\":\"xlsx\",\"title\":\"r\",{sheets}}}"),
     );
-    let bytes = EasyOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64")).unwrap();
-    let mut entries = easyoffice_formats::ZipArchiveCodec::unpack(
+    let bytes =
+        ConsorsOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64")).unwrap();
+    let mut entries = consorsoffice_formats::ZipArchiveCodec::unpack(
         &bytes,
-        &easyoffice_formats::ZipSecurityPolicy::default(),
+        &consorsoffice_formats::ZipSecurityPolicy::default(),
     )
     .unwrap();
     for e in &mut entries {
@@ -311,7 +314,7 @@ fn unsupported_rules_in_a_file_become_open_warnings() {
                 .into_bytes();
         }
     }
-    let repacked = easyoffice_formats::ZipArchiveCodec::pack_compressed(
+    let repacked = consorsoffice_formats::ZipArchiveCodec::pack_compressed(
         &entries
             .into_iter()
             .map(|e| (e.path, e.data))
@@ -322,7 +325,7 @@ fn unsupported_rules_in_a_file_become_open_warnings() {
         "convert_document_format",
         &format!(
             "{{\"action\":\"decode\",\"fileName\":\"w.xlsx\",\"sourceBase64\":\"{}\"}}",
-            EasyOfficeIpcRouter::encode_base64(&repacked)
+            ConsorsOfficeIpcRouter::encode_base64(&repacked)
         ),
     );
     assert!(
@@ -334,7 +337,7 @@ fn unsupported_rules_in_a_file_become_open_warnings() {
 }
 
 // ---- measurement (not run by default) ----------------------------------------------------------
-// `cargo test -p easyoffice-app --release --lib -- --ignored --nocapture rules_bench`
+// `cargo test -p consorsoffice-app --release --lib -- --ignored --nocapture rules_bench`
 
 fn bench_session(rows: u32) -> String {
     let id = open();
@@ -463,7 +466,7 @@ fn a_session_counts_period_rules_from_the_day_the_page_sends() {
     ));
     assert!(painted.contains("\"w\":\"\""), "{painted}");
     let bad = KIND_RULES.replace("46338", "0");
-    assert!(EasyOfficeIpcRouter::dispatch(
+    assert!(ConsorsOfficeIpcRouter::dispatch(
         "evaluate_sheet",
         &format!(
             "{{\"sessionAction\":\"rules\",\"session\":\"{id}\",\"sheet\":\"S\",\"rules\":{bad}}}"
@@ -498,12 +501,13 @@ fn check_boxes_and_multiple_lists_survive_xlsx_save_and_reopen() {
         "convert_document_format",
         &format!("{{\"targetFormat\":\"xlsx\",\"title\":\"r\",{sheets}}}"),
     );
-    let bytes = EasyOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64")).unwrap();
+    let bytes =
+        ConsorsOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64")).unwrap();
     let opened = dispatch(
         "convert_document_format",
         &format!(
             "{{\"action\":\"decode\",\"fileName\":\"r.xlsx\",\"sourceBase64\":\"{}\"}}",
-            EasyOfficeIpcRouter::encode_base64(&bytes)
+            ConsorsOfficeIpcRouter::encode_base64(&bytes)
         ),
     );
     let start = opened.find("\"rules\":").unwrap() + 8;
@@ -511,14 +515,14 @@ fn check_boxes_and_multiple_lists_survive_xlsx_save_and_reopen() {
     let parsed = StrictJsonValue::parse(&rules_json[..balanced_end(rules_json)]).unwrap();
     let got = crate::sheet_rules_json::parse_rules(&parsed).unwrap();
     assert_eq!(got.dv.len(), 2);
-    assert_eq!(got.dv[0].kind, easyoffice_formats::DvKind::Checkbox);
+    assert_eq!(got.dv[0].kind, consorsoffice_formats::DvKind::Checkbox);
     assert_eq!(
         (got.dv[0].a.as_str(), got.dv[0].b.as_str()),
         ("완료", "미완료")
     );
-    assert_eq!(got.dv[1].kind, easyoffice_formats::DvKind::ListMultiple);
+    assert_eq!(got.dv[1].kind, consorsoffice_formats::DvKind::ListMultiple);
     assert_eq!(
         got.cf[0].kind,
-        easyoffice_formats::CfKind::TimePeriod(easyoffice_formats::TimePeriod::Today)
+        consorsoffice_formats::CfKind::TimePeriod(consorsoffice_formats::TimePeriod::Today)
     );
 }

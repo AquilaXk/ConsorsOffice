@@ -1,5 +1,5 @@
 use super::{assert_err, assert_num, assert_rel, eval};
-use easyoffice_sheet::{EvaluatedCellValue, FormulaError, SheetEngine};
+use consorsoffice_sheet::{EvaluatedCellValue, FormulaError, SheetEngine};
 
 #[test]
 fn database_and_descriptive_aggregators() {

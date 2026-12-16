@@ -1,8 +1,8 @@
 //! Cell hyperlinks survive XLSX and ODS writing and reading, and a hostile file's links are turned away
 //! (PD-218).
 
-use easyoffice_formats::{
-    CellLink, EasyOfficeError, OdfCodec, OdsUnpacked, OoxmlCodec, SheetLinks, SheetStyling,
+use consorsoffice_formats::{
+    CellLink, ConsorsOfficeError, OdfCodec, OdsUnpacked, OoxmlCodec, SheetLinks, SheetStyling,
     ZipArchiveCodec, ZipSecurityPolicy, MAX_LINKS_PER_SHEET,
 };
 
@@ -122,7 +122,7 @@ fn an_xlsx_link_outside_the_grid_is_refused_on_writing() {
     let result = OoxmlCodec::pack_xlsx_multi_styled(&sheets(), &[], &[styling]);
     assert!(matches!(
         result,
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 

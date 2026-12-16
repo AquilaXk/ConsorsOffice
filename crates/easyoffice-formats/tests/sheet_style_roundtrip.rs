@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     read_sheet_styling, CellStyle, DefaultFont, DocumentFormat, OdfCodec, OdsUnpacked, OoxmlCodec,
     SheetStyling, XlsxCachedValue, XlsxFormulaCache, ZipArchiveCodec, ZipSecurityPolicy,
 };

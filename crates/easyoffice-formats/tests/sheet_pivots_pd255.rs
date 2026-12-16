@@ -4,8 +4,8 @@
 
 use std::time::Instant;
 
-use easyoffice_formats::{
-    CellBox, EasyOfficeError, OdsUnpacked, OoxmlCodec, PivotAggKind, PivotFilterCriteria,
+use consorsoffice_formats::{
+    CellBox, ConsorsOfficeError, OdsUnpacked, OoxmlCodec, PivotAggKind, PivotFilterCriteria,
     PivotSlicer, PivotValueField, SheetPivotTable, SheetStyling, SheetTable, TableSlicer,
     ZipArchiveCodec, ZipSecurityPolicy, MAX_PIVOTS_PER_SHEET, MAX_PIVOT_AXIS_FIELDS,
     MAX_PIVOT_FILTER_VALUES, MAX_PIVOT_SLICERS, MAX_PIVOT_TEXT_BYTES, MAX_PIVOT_VALUE_FIELDS,
@@ -399,7 +399,7 @@ fn pivot_budgets_fail_closed_on_write_and_read() {
             &[],
             &[over_sheet, SheetStyling::default(), SheetStyling::default()]
         ),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 2. Over MAX_WORKBOOK_PIVOTS (129 across 5 sheets)
@@ -429,7 +429,7 @@ fn pivot_budgets_fail_closed_on_write_and_read() {
     );
     assert!(matches!(
         OoxmlCodec::pack_xlsx_multi_styled(&multi_sheets, &[], &multi_st),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 3. Over MAX_PIVOT_AXIS_FIELDS
@@ -439,7 +439,7 @@ fn pivot_budgets_fail_closed_on_write_and_read() {
     over_axis.pivots.push(p);
     assert!(matches!(
         OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[over_axis]),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 4. Over MAX_PIVOT_VALUE_FIELDS
@@ -455,7 +455,7 @@ fn pivot_budgets_fail_closed_on_write_and_read() {
     over_vals.pivots.push(p);
     assert!(matches!(
         OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[over_vals]),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 5. Over MAX_PIVOT_SLICERS
@@ -475,7 +475,7 @@ fn pivot_budgets_fail_closed_on_write_and_read() {
     over_slicers.pivots.push(p);
     assert!(matches!(
         OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[over_slicers]),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 6. Over MAX_PIVOT_FILTER_VALUES
@@ -491,7 +491,7 @@ fn pivot_budgets_fail_closed_on_write_and_read() {
     over_fvals.pivots.push(p);
     assert!(matches!(
         OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[over_fvals]),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 7. Over MAX_PIVOT_TEXT_BYTES
@@ -503,7 +503,7 @@ fn pivot_budgets_fail_closed_on_write_and_read() {
     ));
     assert!(matches!(
         OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[over_text]),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 8. Malicious XLSX read exceeding MAX_PIVOTS_PER_SHEET fails closed
@@ -524,7 +524,7 @@ fn pivot_budgets_fail_closed_on_write_and_read() {
     ]).unwrap();
     assert!(matches!(
         OoxmlCodec::unpack_xlsx_with_styling(&bad_zip),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 9. Malicious XML pivot part with > MAX_PIVOT_FILTER_VALUES fails closed
@@ -538,11 +538,11 @@ fn pivot_budgets_fail_closed_on_write_and_read() {
         ("xl/worksheets/sheet1.xml".to_string(), br#"<?xml version="1.0"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/></worksheet>"#.to_vec()),
         ("xl/worksheets/_rels/sheet1.xml.rels".to_string(), br#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdPT1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotTable" Target="../pivotTables/pivotTable1.xml"/></Relationships>"#.to_vec()),
         ("xl/pivotCache/pivotCacheDefinition1.xml".to_string(), br#"<?xml version="1.0"?><pivotCacheDefinition xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cacheSource type="worksheet"><worksheetSource ref="A1:B2" sheet="S1"/></cacheSource><cacheFields count="2"><cacheField name="A"/><cacheField name="B"/></cacheFields></pivotCacheDefinition>"#.to_vec()),
-        ("xl/pivotTables/pivotTable1.xml".to_string(), format!(r#"<?xml version="1.0"?><pivotTableDefinition xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" name="P" cacheId="1"><location ref="D1:E3"/><rowFields count="1"><field x="0"/></rowFields><dataFields count="1"><dataField name="V" fld="1"/></dataFields><extLst><ext uri="{{E0511CE5-2420-4E05-9A11-511CE5000255}}" xmlns:eo="urn:easyoffice:spreadsheet:pivots:1.0"><eo:pivot hasHeader="1"><eo:filter col="0" blank="0">{vals_xml}</eo:filter></eo:pivot></ext></extLst></pivotTableDefinition>"#).into_bytes()),
+        ("xl/pivotTables/pivotTable1.xml".to_string(), format!(r#"<?xml version="1.0"?><pivotTableDefinition xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" name="P" cacheId="1"><location ref="D1:E3"/><rowFields count="1"><field x="0"/></rowFields><dataFields count="1"><dataField name="V" fld="1"/></dataFields><extLst><ext uri="{{E0511CE5-2420-4E05-9A11-511CE5000255}}" xmlns:eo="urn:consorsoffice:spreadsheet:pivots:1.0"><eo:pivot hasHeader="1"><eo:filter col="0" blank="0">{vals_xml}</eo:filter></eo:pivot></ext></extLst></pivotTableDefinition>"#).into_bytes()),
     ]).unwrap();
     assert!(matches!(
         OoxmlCodec::unpack_xlsx_with_styling(&bad_filter_zip),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 

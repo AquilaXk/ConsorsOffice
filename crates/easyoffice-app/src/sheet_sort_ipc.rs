@@ -6,7 +6,7 @@
 //! blank cell, a number, or a text) and the same number of rows in every key, plus
 //! `caseSensitive`. The answer is `{order: [i, ...]}`: the row that goes to position `n` is the
 //! one that was at `order[n]` (0-based, stable, blank keys last in both directions; the rules are
-//! in `easyoffice_sheet::sort_keys`). Which rows may move (hidden and filtered rows stay) and how
+//! in `consorsoffice_sheet::sort_keys`). Which rows may move (hidden and filtered rows stay) and how
 //! the cells follow is the page's business.
 //!
 //! With `formulas: [[row, "=A2"], ...]` (`row` is the index of the row the formula sits in) the
@@ -14,19 +14,19 @@
 //! row of every row index) and gets `formulas` back: every formula as it reads after its row moved
 //! (the rule of PD-181: relative row references into the sorted rows follow, the rest stays).
 
-use crate::EasyOfficeIpcRouter;
-use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
-use easyoffice_sheet::{sort_order, sorted_formula, SortColumn, MAX_SORT_KEYS};
+use crate::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
+use consorsoffice_sheet::{sort_order, sorted_formula, SortColumn, MAX_SORT_KEYS};
 use std::fmt::Write;
 
 /// Cells (rows times keys) one request may carry.
 const MAX_REQUEST_CELLS: usize = 2_000_000;
 
-fn invalid(what: &str) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(format!("정렬 요청이 올바르지 않습니다: {what}"))
+fn invalid(what: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(format!("정렬 요청이 올바르지 않습니다: {what}"))
 }
 
-fn push_value(column: &mut SortColumn, value: &StrictJsonValue) -> Result<(), EasyOfficeError> {
+fn push_value(column: &mut SortColumn, value: &StrictJsonValue) -> Result<(), ConsorsOfficeError> {
     match value {
         StrictJsonValue::Null => column.push_empty(),
         StrictJsonValue::Number(text) => {
@@ -43,10 +43,10 @@ fn push_value(column: &mut SortColumn, value: &StrictJsonValue) -> Result<(), Ea
     Ok(())
 }
 
-impl EasyOfficeIpcRouter {
+impl ConsorsOfficeIpcRouter {
     pub(crate) fn sheet_sort(
         entries: &[(String, StrictJsonValue)],
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         let case_sensitive = match StrictJsonValue::get_field(entries, "caseSensitive") {
             None => false,
             Some(v) => v.as_bool().ok_or_else(|| invalid("caseSensitive"))?,
@@ -69,7 +69,7 @@ impl EasyOfficeIpcRouter {
                 return Err(invalid("values"));
             }
             if values.len().saturating_mul(keys.len()) > MAX_REQUEST_CELLS {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "정렬 요청의 셀이 {MAX_REQUEST_CELLS}개를 넘습니다."
                 )));
             }
@@ -102,7 +102,7 @@ impl EasyOfficeIpcRouter {
 /// Rows a request may name (1-based sheet rows).
 const MAX_SHEET_ROW: u64 = 1_048_576;
 
-fn row_field(obj: &[(String, StrictJsonValue)], name: &str) -> Result<u32, EasyOfficeError> {
+fn row_field(obj: &[(String, StrictJsonValue)], name: &str) -> Result<u32, ConsorsOfficeError> {
     StrictJsonValue::get_field(obj, name)
         .and_then(StrictJsonValue::as_u64)
         .filter(|r| (1..=MAX_SHEET_ROW).contains(r))
@@ -116,9 +116,9 @@ fn push_formulas(
     entries: &[(String, StrictJsonValue)],
     formulas: &StrictJsonValue,
     order: &[u32],
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let items = formulas.as_array().ok_or_else(|| invalid("formulas"))?;
-    let sheet = EasyOfficeIpcRouter::optional_json_str(entries, "sheet")?.unwrap_or("");
+    let sheet = ConsorsOfficeIpcRouter::optional_json_str(entries, "sheet")?.unwrap_or("");
     let range = StrictJsonValue::get_field(entries, "range")
         .and_then(StrictJsonValue::as_object)
         .ok_or_else(|| invalid("range"))?;
@@ -172,7 +172,7 @@ fn push_formulas(
 
 fn push_text(out: &mut String, text: &str) {
     out.push('"');
-    EasyOfficeIpcRouter::escape_json_into(out, text);
+    ConsorsOfficeIpcRouter::escape_json_into(out, text);
     out.push('"');
 }
 
@@ -180,8 +180,8 @@ fn push_text(out: &mut String, text: &str) {
 mod tests {
     use super::*;
 
-    fn call(body: &str) -> Result<String, EasyOfficeError> {
-        EasyOfficeIpcRouter::dispatch("evaluate_sheet", body)
+    fn call(body: &str) -> Result<String, ConsorsOfficeError> {
+        ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", body)
     }
 
     #[test]

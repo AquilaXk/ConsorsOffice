@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     resolve_font_name, CellBox, CellStyle, DefaultFont, LegacyOle2Codec, LegacyXlsPayload,
     OdfCodec, OoxmlCodec, SheetLinks, SheetStyling, SheetTable, TableSlicer, ZipArchiveCodec,
     ZipSecurityPolicy, MAX_FONT_FACES, MAX_FONT_NAME_CHARS,
@@ -94,7 +94,7 @@ fn xlsx_packs_standard_slicer_parts_and_recovers_without_eo_table_extension() {
     assert!(sheet1_rels.contains("Id=\"rIdSl1\""));
     assert!(sheet1_rels.contains("Target=\"../slicers/slicer1.xml\""));
 
-    // Strip EasyOffice's `<extLst>` from `xl/tables/table1.xml` to prove native `[MS-XLSX]` parts alone round-trip!
+    // Strip ConsorsOffice's `<extLst>` from `xl/tables/table1.xml` to prove native `[MS-XLSX]` parts alone round-trip!
     let stripped_entries: Vec<(String, Vec<u8>)> = entries
         .into_iter()
         .map(|e| {

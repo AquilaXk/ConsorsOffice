@@ -10,7 +10,7 @@
 
 use crate::decode_budget::DecodeBudget;
 use crate::pages_proto::{ArchiveObject, Field, Message};
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 
 /// Parsed objects kept; the oldest goes first.
 const CACHED_OBJECTS: usize = 4;
@@ -33,7 +33,7 @@ impl<'a> ParsedObjects<'a> {
         object: &'a ArchiveObject,
         budget: &mut DecodeBudget,
         what: &str,
-    ) -> Result<Option<&Message<'a>>, EasyOfficeError> {
+    ) -> Result<Option<&Message<'a>>, ConsorsOfficeError> {
         if let Some(at) = self.entries.iter().position(|(cached, _)| *cached == id) {
             return Ok(self.entries[at].1.as_ref());
         }
@@ -46,7 +46,7 @@ impl<'a> ParsedObjects<'a> {
                 )?;
                 Some(message)
             }
-            Err(err @ EasyOfficeError::ResourceBudgetExceeded(_)) => return Err(err),
+            Err(err @ ConsorsOfficeError::ResourceBudgetExceeded(_)) => return Err(err),
             Err(_) => None,
         };
         #[cfg(test)]
@@ -115,7 +115,7 @@ mod tests {
             match parsed.get(id, obj, &mut budget, "t") {
                 Ok(_) => assert!(parsed.entries.len() <= CACHED_OBJECTS),
                 Err(err) => {
-                    assert!(matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)));
+                    assert!(matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)));
                     failed_at = Some(id);
                     break;
                 }
@@ -139,7 +139,7 @@ mod tests {
         }
         assert!(matches!(
             result,
-            Err(EasyOfficeError::ResourceBudgetExceeded(_))
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
         ));
     }
 }

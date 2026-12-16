@@ -1,7 +1,7 @@
 //! The default row height of a sheet (`sheetFormatPr defaultRowHeight customHeight` in XLSX, the row style of the band that
 //! ends an ODS table) survives a round trip, and a file that names an unusable one is read without it (PD-286).
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     OdfCodec, OoxmlCodec, RowHeight, SheetStyling, ZipArchiveCodec, ZipSecurityPolicy,
 };
 

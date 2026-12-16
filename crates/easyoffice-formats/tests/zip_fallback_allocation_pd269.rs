@@ -3,7 +3,7 @@
 //! reads a byte of the directory. The reader must never let that fallback happen: the largest single
 //! allocation while it refuses the archive stays small.
 
-use easyoffice_formats::{ZipArchiveCodec, ZipSecurityPolicy};
+use consorsoffice_formats::{ZipArchiveCodec, ZipSecurityPolicy};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 

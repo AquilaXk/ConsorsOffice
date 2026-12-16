@@ -7,7 +7,7 @@
 //! The content hash follows a reference implementation (MIT, Copyright (c) 2025-2026 Edward Kim;
 //! see THIRD_PARTY_NOTICES.md): `apps/desktop/src-tauri/src/state.rs` lines 643-690
 //! (`file_fingerprint`, `hash_reader`), a streamed hash in a fixed buffer next to the length and
-//! the modification time. EasyOffice differences: a
+//! the modification time. ConsorsOffice differences: a
 //! 64-bit SipHash-1-3 from the standard library instead of 32-bit FNV-1a (about 6 times faster on
 //! 64 MiB and without FNV's weak spots), a read cap, and a fingerprint built from bytes the caller
 //! already holds so the open and save paths do not read the file a second time.
@@ -277,8 +277,10 @@ mod tests {
     use super::*;
 
     fn scratch(tag: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("easyoffice-tracked-{tag}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!(
+            "consorsoffice-tracked-{tag}-{}",
+            std::process::id()
+        ));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir

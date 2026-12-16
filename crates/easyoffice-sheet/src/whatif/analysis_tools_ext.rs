@@ -3,7 +3,7 @@
 //!
 //! 3단계 재사용 판단:
 //! (1) 외부 통계/FFT 크레이트 불필요,
-//! (2) 기존 `easyoffice-sheet::functions_dist::dist_value`(`NORM.DIST`, `NORM.S.INV`) 재사용,
+//! (2) 기존 `consorsoffice-sheet::functions_dist::dist_value`(`NORM.DIST`, `NORM.S.INV`) 재사용,
 //! (3) 5종 분석 도구 표 조립, Cooley-Tukey Radix-2 FFT, SplitMix64 시드 PRNG 및 Fail-Closed 경계 검증만 작성한다.
 
 use super::{

@@ -4,7 +4,7 @@
 
 mod pages_fixture;
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     CellMerge, DecodedContent, DocumentFormat, RichBlock, RichDocument, RichTable,
     UniversalFormatConverter, ZipArchiveCodec, ZipSecurityPolicy,
 };
@@ -307,7 +307,7 @@ fn flat_rtf_decoder_reads_cell_text_of_rich_output() {
     let bytes =
         UniversalFormatConverter::encode_rich(&doc_of(sample_table()), DocumentFormat::Rtf, None)
             .unwrap();
-    let payload = easyoffice_formats::RtfCodec::decode(&bytes).expect("flat decode");
+    let payload = consorsoffice_formats::RtfCodec::decode(&bytes).expect("flat decode");
     assert_eq!(payload.tables.len(), 1);
     assert_eq!(
         payload.tables[0],

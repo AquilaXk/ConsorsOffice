@@ -9,9 +9,9 @@
 //! with its own policy again, and the shell once more when it opens it.
 
 use crate::sheet_session::{registry, session_id, Applied, EXPIRED, REFUSED};
-use crate::EasyOfficeIpcRouter;
-use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
-use easyoffice_sheet::{EvaluatedCellValue, FormulaError, PackedCellCoordinate};
+use crate::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
+use consorsoffice_sheet::{EvaluatedCellValue, FormulaError, PackedCellCoordinate};
 use std::time::Instant;
 
 type Entries = [(String, StrictJsonValue)];
@@ -28,7 +28,7 @@ fn answer(found: Option<Result<String, FormulaError>>) -> String {
         ),
         Some(Ok(target)) => {
             let mut out = String::from("{\"target\":\"");
-            EasyOfficeIpcRouter::escape_json_into(&mut out, &target);
+            ConsorsOfficeIpcRouter::escape_json_into(&mut out, &target);
             out.push_str("\"}");
             out
         }
@@ -43,15 +43,15 @@ pub(crate) struct LinkTargetQuery<'a> {
     pub(crate) formula: &'a str,
 }
 
-impl EasyOfficeIpcRouter {
+impl ConsorsOfficeIpcRouter {
     pub(crate) fn sheet_link_target(
         entries: &Entries,
         owner: &str,
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         let sheet = Self::optional_json_str(entries, "sheet")?.unwrap_or("");
         let formula = Self::optional_json_str(entries, "formula")?.unwrap_or("");
         if formula.chars().count() > MAX_FORMULA_CHARS {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "하이퍼링크 수식이 너무 깁니다.".to_string(),
             ));
         }
@@ -98,7 +98,7 @@ impl crate::sheet_session::Registry {
         owner: &str,
         q: &LinkTargetQuery<'_>,
         now: Instant,
-    ) -> Result<Applied, EasyOfficeError> {
+    ) -> Result<Applied, ConsorsOfficeError> {
         let Some(handle) = self.checkout(id, owner, now) else {
             return Ok(Applied::Expired);
         };
@@ -116,8 +116,8 @@ impl crate::sheet_session::Registry {
 mod tests {
     use super::*;
 
-    fn call(body: &str) -> Result<String, EasyOfficeError> {
-        EasyOfficeIpcRouter::dispatch("evaluate_sheet", body)
+    fn call(body: &str) -> Result<String, ConsorsOfficeError> {
+        ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", body)
     }
 
     fn open(cells: &[(&str, &str)]) -> String {
@@ -129,7 +129,7 @@ mod tests {
             .map(|(cell, value)| {
                 format!(
                     "{{\"sheet\":\"S\",\"cell\":\"{cell}\",\"value\":\"{}\"}}",
-                    EasyOfficeIpcRouter::escape_json_str(value)
+                    ConsorsOfficeIpcRouter::escape_json_str(value)
                 )
             })
             .collect();
@@ -144,7 +144,7 @@ mod tests {
     fn in_session(id: &str, formula: &str) -> String {
         call(&format!(
             "{{\"sessionAction\":\"linkTarget\",\"session\":\"{id}\",\"sheet\":\"S\",\"cell\":\"C1\",\"formula\":\"{}\"}}",
-            EasyOfficeIpcRouter::escape_json_str(formula)
+            ConsorsOfficeIpcRouter::escape_json_str(formula)
         ))
         .unwrap()
     }
@@ -152,7 +152,7 @@ mod tests {
     fn stateless(formula: &str) -> String {
         call(&format!(
             "{{\"sessionAction\":\"linkTarget\",\"sheet\":\"S\",\"sheets\":[\"S\"],\"cell\":\"C1\",\"cells\":[{{\"sheet\":\"S\",\"cell\":\"A1\",\"value\":\"https://example.com/a\"}},{{\"sheet\":\"S\",\"cell\":\"A2\",\"value\":\"=\\\"https://x.y/\\\"&\\\"b\\\"\"}}],\"formula\":\"{}\"}}",
-            EasyOfficeIpcRouter::escape_json_str(formula)
+            ConsorsOfficeIpcRouter::escape_json_str(formula)
         ))
         .unwrap()
     }
@@ -189,7 +189,7 @@ mod tests {
     #[test]
     fn a_session_another_window_opened_or_closed_does_not_answer() {
         let id = open(&[]);
-        let other = EasyOfficeIpcRouter::dispatch_for_owner(
+        let other = ConsorsOfficeIpcRouter::dispatch_for_owner(
             "evaluate_sheet",
             &format!(
                 "{{\"sessionAction\":\"linkTarget\",\"session\":\"{id}\",\"sheet\":\"S\",\"cell\":\"C1\",\"formula\":\"=HYPERLINK(\\\"https://a.b/\\\")\"}}"

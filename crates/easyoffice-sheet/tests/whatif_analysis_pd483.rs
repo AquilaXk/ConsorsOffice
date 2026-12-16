@@ -3,11 +3,11 @@
 //! Generation (7 distributions), Rank and Percentile, Sampling (periodic & random), and
 //! z-Test: Two Sample for Means, plus Fail-Closed bounds checks.
 
-use easyoffice_sheet::whatif::analysis::{
+use consorsoffice_sheet::whatif::analysis::{
     run_analysis, AnalysisCell, AnalysisRequest, AnalysisTool, SheetRect,
 };
-use easyoffice_sheet::whatif::WhatIfError;
-use easyoffice_sheet::WorkbookEngine;
+use consorsoffice_sheet::whatif::WhatIfError;
+use consorsoffice_sheet::WorkbookEngine;
 use std::sync::atomic::AtomicBool;
 
 fn rect(sheet: &str, r1: u32, c1: u32, r2: u32, c2: u32) -> SheetRect {

@@ -72,8 +72,8 @@
       { "ext": ["pptx"], "name": "ConsorsOffice.Pptx", "description": "프레젠테이션 (PPTX)", "role": "Editor", "rank": "Alternate", "mimeType": "application/vnd.openxmlformats-officedocument.presentationml.presentation" },
       { "ext": ["ppsx"], "name": "ConsorsOffice.Ppsx", "description": "프레젠테이션 슬라이드 쇼 (PPSX)", "role": "Editor", "rank": "Alternate", "mimeType": "application/vnd.openxmlformats-officedocument.presentationml.slideshow" },
       { "ext": ["odp"], "name": "ConsorsOffice.Odp", "description": "프레젠테이션 (ODP)", "role": "Editor", "rank": "Alternate", "mimeType": "application/vnd.oasis.opendocument.presentation" },
-      { "ext": ["eobase"], "name": "ConsorsOffice.Base", "description": "데이터베이스 (BASE)", "role": "Editor", "rank": "Alternate", "mimeType": "application/vnd.easyoffice.base+zip" },
-      { "ext": ["eoboard"], "name": "ConsorsOffice.Board", "description": "보드 (BOARD)", "role": "Editor", "rank": "Alternate", "mimeType": "application/vnd.easyoffice.board+zip" },
+      { "ext": ["eobase"], "name": "ConsorsOffice.Base", "description": "데이터베이스 (BASE)", "role": "Editor", "rank": "Alternate", "mimeType": "application/vnd.consorsoffice.base+zip" },
+      { "ext": ["eoboard"], "name": "ConsorsOffice.Board", "description": "보드 (BOARD)", "role": "Editor", "rank": "Alternate", "mimeType": "application/vnd.consorsoffice.board+zip" },
       { "ext": ["pdf"], "name": "ConsorsOffice.Pdf", "description": "PDF 문서", "role": "Viewer", "rank": "Alternate", "mimeType": "application/pdf" }
     ],
     "macOS": {

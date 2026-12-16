@@ -1,6 +1,6 @@
-use easyoffice_app::{EasyOfficeIpcRouter, RibbonCommandRouter, RibbonWorkspaceState};
-use easyoffice_formats::{
-    base64_codec, EasyOfficeError, StrictJsonValue, MAX_AUTHOR_BYTES, MAX_COMMENTS_PER_DOCUMENT,
+use consorsoffice_app::{ConsorsOfficeIpcRouter, RibbonCommandRouter, RibbonWorkspaceState};
+use consorsoffice_formats::{
+    base64_codec, ConsorsOfficeError, StrictJsonValue, MAX_AUTHOR_BYTES, MAX_COMMENTS_PER_DOCUMENT,
     MAX_DATE_BYTES, MAX_NOTES_PER_DOCUMENT, MAX_NOTE_TEXT_BYTES, MAX_REVISIONS_PER_DOCUMENT,
 };
 
@@ -13,7 +13,7 @@ fn field<'a>(v: &'a StrictJsonValue, key: &str) -> Option<&'a StrictJsonValue> {
 }
 
 fn dispatch_json(payload: &str) -> StrictJsonValue {
-    let resp = EasyOfficeIpcRouter::dispatch("convert_document_format", payload)
+    let resp = ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload)
         .unwrap_or_else(|e| panic!("dispatch failed: {e}"));
     StrictJsonValue::parse(&resp).expect("valid JSON")
 }
@@ -180,14 +180,14 @@ fn hostile_ipc_notes_comments_revisions_bounds_fail_closed() {
         }
         notes_json.push_str(&format!(r#"{{"id":{id},"kind":"footnote","text":"n"}}"#));
     }
-    let err = EasyOfficeIpcRouter::dispatch(
+    let err = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(
             r#"{{"targetFormat":"docx","notes":[{notes_json}],"blocks":[{{"type":"paragraph","runs":[{{"text":"x"}}]}}]}}"#
         ),
     )
     .unwrap_err();
-    assert!(matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)));
+    assert!(matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)));
 
     // 2. > MAX_COMMENTS_PER_DOCUMENT
     let mut cmts_json = String::new();
@@ -199,14 +199,14 @@ fn hostile_ipc_notes_comments_revisions_bounds_fail_closed() {
             r#"{{"id":{id},"author":"a","date":"2026","text":"c"}}"#
         ));
     }
-    let err = EasyOfficeIpcRouter::dispatch(
+    let err = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(
             r#"{{"targetFormat":"docx","comments":[{cmts_json}],"blocks":[{{"type":"paragraph","runs":[{{"text":"x"}}]}}]}}"#
         ),
     )
     .unwrap_err();
-    assert!(matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)));
+    assert!(matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)));
 
     // 3. > MAX_REVISIONS_PER_DOCUMENT
     let mut rev_runs = String::new();
@@ -218,45 +218,45 @@ fn hostile_ipc_notes_comments_revisions_bounds_fail_closed() {
             r#"{{"text":"x","revision":{{"id":{id},"kind":"insert","author":"a","date":"2026"}}}}"#
         ));
     }
-    let err = EasyOfficeIpcRouter::dispatch(
+    let err = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(
             r#"{{"targetFormat":"docx","blocks":[{{"type":"paragraph","runs":[{rev_runs}]}}]}}"#
         ),
     )
     .unwrap_err();
-    assert!(matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)));
+    assert!(matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)));
 
     // 4. > MAX_NOTE_TEXT_BYTES / MAX_AUTHOR_BYTES / MAX_DATE_BYTES
     let huge_text = "a".repeat(MAX_NOTE_TEXT_BYTES + 1);
-    let err = EasyOfficeIpcRouter::dispatch(
+    let err = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(
             r#"{{"targetFormat":"docx","notes":[{{"id":1,"kind":"footnote","text":"{huge_text}"}}],"blocks":[{{"type":"paragraph","runs":[{{"text":"x"}}]}}]}}"#
         ),
     )
     .unwrap_err();
-    assert!(matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)));
+    assert!(matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)));
 
     let huge_author = "a".repeat(MAX_AUTHOR_BYTES + 1);
-    let err = EasyOfficeIpcRouter::dispatch(
+    let err = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(
             r#"{{"targetFormat":"docx","comments":[{{"id":1,"author":"{huge_author}","date":"2026","text":"ok"}}],"blocks":[{{"type":"paragraph","runs":[{{"text":"x"}}]}}]}}"#
         ),
     )
     .unwrap_err();
-    assert!(matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)));
+    assert!(matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)));
 
     let huge_date = "2".repeat(MAX_DATE_BYTES + 1);
-    let err = EasyOfficeIpcRouter::dispatch(
+    let err = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(
             r#"{{"targetFormat":"docx","blocks":[{{"type":"paragraph","runs":[{{"text":"x","revision":{{"id":1,"kind":"insert","author":"a","date":"{huge_date}"}}}}]}}]}}"#
         ),
     )
     .unwrap_err();
-    assert!(matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)));
+    assert!(matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)));
 }
 
 #[test]

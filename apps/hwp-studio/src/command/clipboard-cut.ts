@@ -1,4 +1,4 @@
-// EasyOffice-only module (참조 앱 port: studio-host `command/commands/edit.ts`, lines 20-150, MIT,
+// ConsorsOffice-only module (참조 앱 port: studio-host `command/commands/edit.ts`, lines 20-150, MIT,
 // Copyright (c) 2025-2026 Edward Kim; see THIRD_PARTY_NOTICES.md): a cut removes the selected text only
 // after the system clipboard has accepted it. The editor's own cut runs the browser's cut command,
 // which deletes the selection even when the clipboard refuses a write that the user did not trigger

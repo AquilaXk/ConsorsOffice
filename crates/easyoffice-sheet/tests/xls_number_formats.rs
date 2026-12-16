@@ -1,8 +1,8 @@
 //! An XLS workbook's number formats (`XF` format index and `FORMAT` records) reach the formatter
 //! (PD-235) and match ECMA-376 / MS-XLS display rules.
 
-use easyoffice_formats::{resolve_code, LegacyOle2Codec, Ole2ContainerCodec, SheetStyling};
-use easyoffice_sheet::format_cell_value;
+use consorsoffice_formats::{resolve_code, LegacyOle2Codec, Ole2ContainerCodec, SheetStyling};
+use consorsoffice_sheet::format_cell_value;
 
 type Cells = Vec<(u32, u32, String)>;
 

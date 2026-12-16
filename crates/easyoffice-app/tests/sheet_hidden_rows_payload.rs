@@ -1,10 +1,10 @@
 //! The rows a sheet hides, through the engine's commands (PD-232): a session told them calculates only the `SUBTOTAL` and
 //! `AGGREGATE` formulas again, a request without a session and a save take them, and hostile payloads are refused.
 
-use easyoffice_app::EasyOfficeIpcRouter;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
 
-fn call(payload: &str) -> Result<String, easyoffice_formats::EasyOfficeError> {
-    EasyOfficeIpcRouter::dispatch("evaluate_sheet", payload)
+fn call(payload: &str) -> Result<String, consorsoffice_formats::ConsorsOfficeError> {
+    ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", payload)
 }
 
 fn json_str_field<'a>(json: &'a str, key: &str) -> &'a str {
@@ -95,12 +95,12 @@ fn a_save_calculates_the_subtotals_without_the_hidden_rows() {
     let payload = r#"{"sourceFormat":"xlsx","targetFormat":"xlsx","title":"표","sheets":[{"name":"S",
       "cells":[{"ref":"A1","raw":"440"},{"ref":"A2","raw":"285"},{"ref":"A3","raw":"215"},{"ref":"B1","raw":"=SUBTOTAL(109,A1:A3)"},{"ref":"B2","raw":"=LAMBDA(r,SUBTOTAL(109,r))(A1:A3)"}],
       "hiddenRows":[[2,2]]}]}"#;
-    let saved = EasyOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap();
+    let saved = ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap();
     let bytes =
-        EasyOfficeIpcRouter::decode_base64(json_str_field(&saved, "convertedBase64")).unwrap();
-    let entries = easyoffice_formats::ZipArchiveCodec::unpack(
+        ConsorsOfficeIpcRouter::decode_base64(json_str_field(&saved, "convertedBase64")).unwrap();
+    let entries = consorsoffice_formats::ZipArchiveCodec::unpack(
         &bytes,
-        &easyoffice_formats::ZipSecurityPolicy::default(),
+        &consorsoffice_formats::ZipSecurityPolicy::default(),
     )
     .unwrap();
     let sheet = entries

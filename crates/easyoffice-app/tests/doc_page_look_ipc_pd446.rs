@@ -3,14 +3,14 @@
 
 use std::sync::Mutex;
 
-use easyoffice_app::{EasyOfficeIpcRouter, ShellWriters};
-use easyoffice_formats::{
+use consorsoffice_app::{ConsorsOfficeIpcRouter, ShellWriters};
+use consorsoffice_formats::{
     PdfWriteOptions, RichDocument, StrictJsonValue, UniversalFormatConverter,
 };
 
 fn dispatch(payload: &str) -> StrictJsonValue {
-    let raw =
-        EasyOfficeIpcRouter::dispatch("convert_document_format", payload).expect("ipc dispatch ok");
+    let raw = ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload)
+        .expect("ipc dispatch ok");
     StrictJsonValue::parse(&raw).expect("valid response json")
 }
 
@@ -99,13 +99,13 @@ fn the_pdf_option_to_print_the_background_takes_a_bool_only() {
     };
     for ok in ["\"printBackground\":true", "\"printBackground\":false", ""] {
         assert!(
-            EasyOfficeIpcRouter::dispatch("convert_document_format", &pdf(ok)).is_ok(),
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &pdf(ok)).is_ok(),
             "{ok}"
         );
     }
     for bad in ["\"printBackground\":\"yes\"", "\"printBackground\":1"] {
         assert!(
-            EasyOfficeIpcRouter::dispatch("convert_document_format", &pdf(bad)).is_err(),
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &pdf(bad)).is_err(),
             "{bad}"
         );
     }
@@ -126,7 +126,7 @@ fn host_page_colors(print_background: &str) -> Vec<Option<u32>> {
         "{{\"sourceFormat\":\"docx\",\"targetFormat\":\"pdf\",\"title\":\"x\",{LOOK}{print_background}\
          \"blocks\":[{{\"type\":\"paragraph\",\"runs\":[{{\"text\":\"a\"}}]}}]}}"
     );
-    EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "convert_document_format",
         &payload,
         "",
@@ -167,7 +167,7 @@ fn hostile_page_looks_fail_closed() {
             "{{\"sourceFormat\":\"docx\",\"targetFormat\":\"docx\",\"title\":\"x\",{look}\"blocks\":[{{\"type\":\"paragraph\",\"runs\":[{{\"text\":\"a\"}}]}}]}}"
         );
         assert!(
-            EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).is_err(),
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).is_err(),
             "must fail closed: {look}"
         );
     }

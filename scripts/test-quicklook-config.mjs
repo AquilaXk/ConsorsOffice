@@ -77,7 +77,7 @@ test("the C header, the Swift status codes and the Rust crate agree", () => {
   const rustCodes = Object.fromEntries(
     [...read(join(rustRoot, "src/status.rs")).matchAll(/pub const STATUS_(\w+): i32 = (\d+);/g)].map((m) => [m[1], Number(m[2])]),
   );
-  const swift = read(join(quicklookRoot, "Sources/Shared/EasyOfficeQuickLookFFI.swift"));
+  const swift = read(join(quicklookRoot, "Sources/Shared/ConsorsOfficeQuickLookFFI.swift"));
   const swiftCodes = Object.fromEntries([...swift.matchAll(/case (\w+) = (\d+)/g)].map((m) => [m[1].replace(/[A-Z]/g, (c) => `_${c}`).toUpperCase(), Number(m[2])]));
   assert.deepEqual(swiftCodes, rustCodes);
 });

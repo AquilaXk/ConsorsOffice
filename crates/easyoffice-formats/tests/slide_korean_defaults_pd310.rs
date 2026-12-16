@@ -4,10 +4,10 @@
 //!   Korean master layout names, layout-specific placeholders (`ctrTitle`/`subTitle`, `secHead`,
 //!   `twoObj` 2-column master layout), empty-placeholder omission on `Blank`, and ODP spec fixes.
 
-use easyoffice_formats::{
-    EasyOfficeError, OdfCodec, OoxmlCodec, OoxmlPptxPayload, RichSlide, RichSlideDeck, SlideAspect,
-    SlideBox, SlideElement, SlideMasterLayout, SlideOrientation, SlideTextAlign, SlideTransition,
-    ZipArchiveCodec, ZipSecurityPolicy,
+use consorsoffice_formats::{
+    ConsorsOfficeError, OdfCodec, OoxmlCodec, OoxmlPptxPayload, RichSlide, RichSlideDeck,
+    SlideAspect, SlideBox, SlideElement, SlideMasterLayout, SlideOrientation, SlideTextAlign,
+    SlideTransition, ZipArchiveCodec, ZipSecurityPolicy,
 };
 
 fn unpack(bytes: &[u8]) -> Vec<(String, String)> {
@@ -342,7 +342,7 @@ fn hostile_pptx_slide_size_and_oom_odp_coords_fail_closed() {
     .unwrap();
     assert!(matches!(
         OoxmlCodec::unpack_pptx_rich(&bad_pptx),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 
     let bad_odp = ZipArchiveCodec::pack(&[
@@ -356,6 +356,6 @@ fn hostile_pptx_slide_size_and_oom_odp_coords_fail_closed() {
     .unwrap();
     assert!(matches!(
         OdfCodec::unpack_odp_rich(&bad_odp),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }

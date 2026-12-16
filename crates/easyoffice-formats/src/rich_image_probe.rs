@@ -2,7 +2,7 @@
 //! strict and fail closed: a signature, chunk/marker structure, checksum or dimension problem is
 //! an error, and only the subset the writers can embed unchanged is accepted.
 
-use crate::{EasyOfficeError, IeeeCrc32};
+use crate::{ConsorsOfficeError, IeeeCrc32};
 
 pub(crate) const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
 const JPEG_SOI: [u8; 2] = [0xFF, 0xD8];
@@ -105,8 +105,8 @@ pub(crate) struct JpegHeader {
     pub components: u8,
 }
 
-fn corrupt(detail: &str) -> EasyOfficeError {
-    EasyOfficeError::CorruptedContainer(format!("그림 데이터가 손상되었습니다: {detail}"))
+fn corrupt(detail: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::CorruptedContainer(format!("그림 데이터가 손상되었습니다: {detail}"))
 }
 
 fn be_u32(bytes: &[u8], at: usize) -> Option<u32> {
@@ -128,7 +128,7 @@ fn valid_png_depth(color_type: u8, depth: u8) -> bool {
     }
 }
 
-fn parse_ihdr(data: &[u8]) -> Result<PngHeader, EasyOfficeError> {
+fn parse_ihdr(data: &[u8]) -> Result<PngHeader, ConsorsOfficeError> {
     if data.len() != PNG_IHDR_LEN {
         return Err(corrupt("PNG IHDR 길이"));
     }
@@ -154,7 +154,7 @@ fn chunk_crc(kind: &[u8], data: &[u8]) -> u32 {
 
 /// Walks every chunk (length, CRC), requires IHDR first, PLTE for palette images, at least one
 /// IDAT and a final IEND with nothing after it.
-pub(crate) fn probe_png(bytes: &[u8]) -> Result<PngHeader, EasyOfficeError> {
+pub(crate) fn probe_png(bytes: &[u8]) -> Result<PngHeader, ConsorsOfficeError> {
     if !bytes.starts_with(&PNG_SIGNATURE) {
         return Err(corrupt("PNG 시그니처"));
     }
@@ -215,7 +215,7 @@ fn is_standalone_marker(marker: u8) -> bool {
     marker == JPEG_TEM || (JPEG_RST_FIRST..=JPEG_RST_LAST).contains(&marker)
 }
 
-fn parse_sof(body: &[u8]) -> Result<JpegHeader, EasyOfficeError> {
+fn parse_sof(body: &[u8]) -> Result<JpegHeader, ConsorsOfficeError> {
     if body.len() < JPEG_SOF_BODY_LEN || body[0] != 8 {
         return Err(corrupt("JPEG 프레임 헤더"));
     }
@@ -234,7 +234,7 @@ fn parse_sof(body: &[u8]) -> Result<JpegHeader, EasyOfficeError> {
 }
 
 /// Reads the next marker code (skipping `FF` fill bytes) and advances past it.
-fn next_jpeg_marker(bytes: &[u8], pos: &mut usize) -> Result<u8, EasyOfficeError> {
+fn next_jpeg_marker(bytes: &[u8], pos: &mut usize) -> Result<u8, ConsorsOfficeError> {
     while bytes.get(*pos) == Some(&JPEG_FILL) && bytes.get(*pos + 1) == Some(&JPEG_FILL) {
         *pos += 1;
     }
@@ -248,7 +248,7 @@ fn next_jpeg_marker(bytes: &[u8], pos: &mut usize) -> Result<u8, EasyOfficeError
 
 /// Scans markers up to the first scan; accepts baseline, extended and progressive Huffman
 /// frames, requires an end-of-image marker so truncated files are rejected.
-pub(crate) fn probe_jpeg(bytes: &[u8]) -> Result<JpegHeader, EasyOfficeError> {
+pub(crate) fn probe_jpeg(bytes: &[u8]) -> Result<JpegHeader, ConsorsOfficeError> {
     if !bytes.starts_with(&JPEG_SOI) {
         return Err(corrupt("JPEG 시그니처"));
     }
@@ -271,7 +271,7 @@ pub(crate) fn probe_jpeg(bytes: &[u8]) -> Result<JpegHeader, EasyOfficeError> {
         match marker {
             JPEG_SOF0 | JPEG_SOF1 | JPEG_SOF2 if frame.is_none() => frame = Some(parse_sof(body)?),
             JPEG_SOF3 | 0xC5..=0xCF if marker != JPEG_JPG_EXTENSION && marker != JPEG_DAC => {
-                return Err(EasyOfficeError::InvalidArgument(
+                return Err(ConsorsOfficeError::InvalidArgument(
                     "지원하지 않는 JPEG 방식(무손실·산술 부호화)입니다.".to_string(),
                 ));
             }

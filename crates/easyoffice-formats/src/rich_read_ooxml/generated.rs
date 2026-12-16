@@ -7,7 +7,7 @@ use super::styles::ParaState;
 use super::DocxWalker;
 use crate::rich_toc_source::{parse_block_instruction, RichTocSource};
 use crate::rich_word_features::{field_code_verb, safe_field_code, MAX_INDEX_MARKS};
-use crate::{EasyOfficeError, RichRun};
+use crate::{ConsorsOfficeError, RichRun};
 
 /// The complex fields of the body: how many are open, the open one that wraps a generated block with the depth it began at,
 /// and how many index entry marks were kept (a file past [`MAX_INDEX_MARKS`] keeps the first ones, as bookmarks do).
@@ -75,7 +75,7 @@ impl DocxWalker {
 
     /// A complex field ends: the block it wrapped is over, and an index entry mark (`XE`, which shows nothing) becomes a run
     /// of no text that holds the instruction.
-    pub(super) fn generated_field_ends(&mut self) -> Result<(), EasyOfficeError> {
+    pub(super) fn generated_field_ends(&mut self) -> Result<(), ConsorsOfficeError> {
         if self
             .generated
             .block
@@ -95,7 +95,7 @@ impl DocxWalker {
         }
     }
 
-    fn push_index_mark(&mut self, code: String) -> Result<(), EasyOfficeError> {
+    fn push_index_mark(&mut self, code: String) -> Result<(), ConsorsOfficeError> {
         if self.generated.marks >= MAX_INDEX_MARKS {
             self.generated.dropped_marks += 1;
             return Ok(());

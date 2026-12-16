@@ -2,12 +2,12 @@
 //! separator and narrow side, column breaks, text boxes, equations and the styles of the user. Each is written to DOCX and
 //! read back, and the reader refuses what a hostile file claims beyond the bounds.
 
-use easyoffice_formats::rich_word_blocks::{
+use consorsoffice_formats::rich_word_blocks::{
     checked_omml, RichBorderLine, RichBorderStyle, RichColumnLook, RichDropCap, RichNarrowColumn,
     RichParaBorders, RichStyleDef, RichTabAlign, RichTabLeader, RichTabStop, RichTextBox,
     MAX_MATH_DEPTH, MAX_TAB_STOPS,
 };
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DecodedContent, DocumentFormat, RichAlignment, RichBlock, RichColumns, RichDocument,
     RichImageWrap, RichParagraph, RichRun, UniversalFormatConverter, ZipArchiveCodec,
     ZipSecurityPolicy,
@@ -400,7 +400,7 @@ fn a_text_box_past_the_bounds_is_dropped() {
 fn text_boxes_are_a_loss_for_the_formats_that_have_none() {
     let mut p = paragraph("본문");
     p.word.text_boxes = vec![text_box(&["상자"])];
-    let loss = easyoffice_formats::doc_save_loss(&doc_of(vec![p]), DocumentFormat::Odt);
+    let loss = consorsoffice_formats::doc_save_loss(&doc_of(vec![p]), DocumentFormat::Odt);
     assert!(
         loss.warnings("ODT")
             .iter()
@@ -479,7 +479,7 @@ fn a_hostile_equation_in_a_file_is_read_as_its_text() {
 fn equations_are_a_loss_for_the_formats_that_have_none_but_their_text_stays() {
     let xml = format!("<w:p>{FRACTION}</w:p>");
     let back = decode(&body(&xml), "e.docx");
-    let loss = easyoffice_formats::doc_save_loss(&back, DocumentFormat::Odt);
+    let loss = consorsoffice_formats::doc_save_loss(&back, DocumentFormat::Odt);
     assert!(
         loss.warnings("ODT").iter().any(|w| w.contains("수식")),
         "{:?}",
@@ -571,7 +571,7 @@ fn style_names_are_checked() {
         let mut d = def("x");
         d.name = bad.to_string();
         let ok = d.checked().is_some()
-            && !easyoffice_formats::rich_word_blocks::is_reserved_style_name(bad);
+            && !consorsoffice_formats::rich_word_blocks::is_reserved_style_name(bad);
         assert!(!ok, "{bad:?}");
     }
     assert!(def("본문 강조").checked().is_some());
@@ -597,11 +597,11 @@ fn the_paragraph_features_are_a_loss_for_the_formats_that_have_none() {
         DocumentFormat::Rtf,
         DocumentFormat::Hwpx,
     ] {
-        let loss = easyoffice_formats::doc_save_loss(&doc, format);
+        let loss = consorsoffice_formats::doc_save_loss(&doc, format);
         assert!(loss.word_blocks > 0, "{format:?}");
     }
     assert_eq!(
-        easyoffice_formats::doc_save_loss(&doc, DocumentFormat::Docx).word_blocks,
+        consorsoffice_formats::doc_save_loss(&doc, DocumentFormat::Docx).word_blocks,
         0
     );
 }

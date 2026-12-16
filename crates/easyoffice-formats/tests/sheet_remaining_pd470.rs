@@ -1,7 +1,7 @@
-use easyoffice_formats::{
-    deflate_zlib, ChartAnchor, ChartKind, ChartLegendPos, DefaultFont, EasyOfficeError, IeeeCrc32,
-    OdfCodec, OoxmlCodec, RichImage, SheetChart, SheetFloatingShape, SheetShapeKind, SheetStyling,
-    SheetViewMode, ViewState, MAX_CHART_TEXT_BYTES, MAX_SHAPE_OMML_BYTES,
+use consorsoffice_formats::{
+    deflate_zlib, ChartAnchor, ChartKind, ChartLegendPos, ConsorsOfficeError, DefaultFont,
+    IeeeCrc32, OdfCodec, OoxmlCodec, RichImage, SheetChart, SheetFloatingShape, SheetShapeKind,
+    SheetStyling, SheetViewMode, ViewState, MAX_CHART_TEXT_BYTES, MAX_SHAPE_OMML_BYTES,
 };
 
 fn png_chunk(kind: &[u8; 4], data: &[u8]) -> Vec<u8> {
@@ -153,7 +153,7 @@ fn hostile_pivot_source_and_omml_are_rejected_fail_closed() {
     });
     assert!(matches!(
         OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[bad_chart_st]),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     let mut bad_omml_st = SheetStyling::default();
@@ -164,7 +164,7 @@ fn hostile_pivot_source_and_omml_are_rejected_fail_closed() {
     });
     assert!(matches!(
         OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[bad_omml_st]),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     let mut huge_omml_st = SheetStyling::default();
@@ -178,13 +178,13 @@ fn hostile_pivot_source_and_omml_are_rejected_fail_closed() {
     });
     assert!(matches!(
         OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[huge_omml_st]),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 
 #[test]
 fn hostile_background_path_outside_xl_is_rejected_and_non_m_omml_prefix_reads() {
-    use easyoffice_formats::{ZipArchiveCodec, ZipSecurityPolicy};
+    use consorsoffice_formats::{ZipArchiveCodec, ZipSecurityPolicy};
 
     // Build a valid XLSX with a background + equation shape, then rewrite:
     // (a) background rel target to `../../docProps/evil.png` (outside `xl/`)
@@ -248,7 +248,7 @@ fn hostile_background_path_outside_xl_is_rejected_and_non_m_omml_prefix_reads() 
 
 #[test]
 fn sheet_background_reads_past_prefixed_large_sheet_data_and_spaced_empty_sheet_data() {
-    use easyoffice_formats::{ZipArchiveCodec, ZipSecurityPolicy};
+    use consorsoffice_formats::{ZipArchiveCodec, ZipSecurityPolicy};
 
     let bg = RichImage::new(tiny_png(), "").unwrap();
     let st = SheetStyling {

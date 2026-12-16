@@ -185,7 +185,7 @@ node scripts/bench-profile.mjs --suite desktop --case pdf_doc --input <hwp> --re
 
 - 구조화 인코딩 한 번(`encode_structured`): DOCX 11 ms, HWPX 15 ms, XLSX 62 ms, PPTX 13 ms. XLSX 저장 229 ms 중 열기가 47 ms이므로 저장 단계 약 180 ms가 인코딩 한 번(62 ms)의 약 3배다(병목 9).
 - 시트 재계산(`recalculate_all`, 수식 5열 구조): 1,000행 0.6 ms, 10,000행 7.5 ms, 50,000행 61 ms(시트 만들기 포함 총 3 / 34 / 223 ms, 50,000행 RSS 193 MB).
-- `easyoffice-layout`의 `compute_layout`: 호출 100,000번에 72 ms(호출당 약 0.7 µs). 좌표 계산뿐이라 병목이 아니다.
+- `consorsoffice-layout`의 `compute_layout`: 호출 100,000번에 72 ms(호출당 약 0.7 µs). 좌표 계산뿐이라 병목이 아니다.
 - 엔진 경로는 사용자가 느낄 만한 값(모두 0.35 초 이하)이 아니다. 실제 사용자 파일과 더 큰 입력은 못 쟀다.
 - Pages 파일 열기는 이 하네스에 입력이 없어 못 잼.
 
@@ -274,7 +274,7 @@ DOCX·ODT·HWPX 읽기는 이벤트마다 `String`을 만들고 이벤트 전체
 | ODS 10.4만 셀 1.1 MB | 78.4 ms | 58.7 ms | 1,266,227 → 936,213 | 133.5 → 90.5 MB | 66 → 65 MB |
 
 - 열린 결과(`decode` 응답 JSON)는 전·후가 바이트 단위로 같다(위 5개와 ODP·PPTX·XLS·참조 HWPX 샘플, 보고서 DOCX·ODT 등 11개 입력을 `cmp`로 비교).
-- 파서만 따로 잰 값(`cargo test --release -p easyoffice-formats --lib measure_one_pass -- --ignored --nocapture`, 15번 중 최소): XLSX 시트 3.6 MB 15.7→약 11 ms, ODS 표 14 MB 약 31→약 25 ms. 열기 전체에서 XLSX 시간이 덜 줄어든 것은 시트 JSON 만들기(`sheet_cells_json`)와 압축 해제가 그대로이기 때문이다.
+- 파서만 따로 잰 값(`cargo test --release -p consorsoffice-formats --lib measure_one_pass -- --ignored --nocapture`, 15번 중 최소): XLSX 시트 3.6 MB 15.7→약 11 ms, ODS 표 14 MB 약 31→약 25 ms. 열기 전체에서 XLSX 시간이 덜 줄어든 것은 시트 JSON 만들기(`sheet_cells_json`)와 압축 해제가 그대로이기 때문이다.
 - XLSX·ODS의 남은 할당은 대부분 셀마다 만드는 결과 `String`과 `decode_response`의 JSON 조립이다.
 - 못 줄인 것: XLSX 최대 RSS(시트 JSON이 지배), ODS 압축 해제와 JSON 구간.
 
@@ -298,7 +298,7 @@ DOCX·ODT·HWPX 읽기는 이벤트마다 `String`을 만들고 이벤트 전체
 
 시트 하나의 조건부 서식 규칙을 엔진 세션이 평가한다(`crates/easyoffice-sheet/src/rules/`). 셀 모양은 팔레트와 u32 단어 열(base64)로 보내고, 편집 뒤에는 바뀐 셀만 다시 판정해 달라진 셀만 돌려준다.
 
-측정: 숫자 10만 셀(A1:J10000, 0~999 난수)에 규칙 5개를 모두 같은 범위에 걸고 `rules`로 한 번 설정(전체 평가)한 시간과 응답 바이트, 이어서 무작위 셀 1개를 바꾼 `apply` 30번의 중앙값. 기기 부하가 10~15였고(12코어) 세 번 잰 값의 폭을 적었다. `cargo test -p easyoffice-app --release --lib -- --ignored --nocapture rules_bench`.
+측정: 숫자 10만 셀(A1:J10000, 0~999 난수)에 규칙 5개를 모두 같은 범위에 걸고 `rules`로 한 번 설정(전체 평가)한 시간과 응답 바이트, 이어서 무작위 셀 1개를 바꾼 `apply` 30번의 중앙값. 기기 부하가 10~15였고(12코어) 세 번 잰 값의 폭을 적었다. `cargo test -p consorsoffice-app --release --lib -- --ignored --nocapture rules_bench`.
 
 | 규칙 5개 | 전체 평가(`rules`) | 응답 | 셀 1개 편집 | 편집 응답 |
 |---|---:|---:|---:|---:|
@@ -363,8 +363,8 @@ DOCX·ODT·HWPX 읽기는 이벤트마다 `String`을 만들고 이벤트 전체
 엔진이 아닌 `crates/easyoffice-app/ui`의 화면 비용이다. 하네스는 `scripts/bench-webui.mjs`다(헤드리스 브라우저와 실제 엔진 `--serve`, 입력은 CDP 이벤트). 한 줄이 사용자 동작 하나이고, 값은 브라우저가 알려 주는 주 스레드 점유 시간(`busy`), 화면까지 걸린 벽시계(`wall`), 레이아웃·스타일 재계산 횟수와 DOM 노드·JS 힙이다. `--profile`을 주면 동작마다 자기 시간이 큰 함수를 찍는다.
 
 ```bash
-node scripts/bench-webui.mjs --app <easyoffice-app> --chrome <브라우저> --only sheet --rows 25000 --cols 20
-node scripts/bench-webui.mjs --app <easyoffice-app> --chrome <브라우저> --ui <전 ui 디렉터리>   # 같은 시나리오를 다른 체크아웃에
+node scripts/bench-webui.mjs --app <consorsoffice-app> --chrome <브라우저> --only sheet --rows 25000 --cols 20
+node scripts/bench-webui.mjs --app <consorsoffice-app> --chrome <브라우저> --ui <전 ui 디렉터리>   # 같은 시나리오를 다른 체크아웃에
 ```
 
 환경: Apple M4 Pro, 같은 엔진 바이너리(perf/engine 릴리스 빌드)를 전·후에 썼다. 전은 `origin/main`의 `ui/`, 후는 이 브랜치다. 측정 중 다른 작업이 기기를 같이 썼고 값은 한 번 잰 것이다(수십 ms 이하 차이는 잡음이다).
@@ -442,7 +442,7 @@ node scripts/bench-webui.mjs --app <easyoffice-app> --chrome <브라우저> --ui
 
 ## 7. `--self-test` 벤치마크 (2026-11-20)
 
-엔진의 결정론적 벤치마크(`crates/easyoffice-app/src/benchmark*.rs`)를 `cargo run -p easyoffice-app -- --self-test`로 돌린 값이다. 각 스위트는 기준 구현과 최적화 구현을 같은 입력으로 5라운드 교대 실행하고(`bench_rounds=5`) 두 결과가 같은지(`eq=true`)를 먼저 검사한다. 속도 하한은 release에서만 판정한다(PD-082, `benchmark_large.rs`의 `performance_gate`).
+엔진의 결정론적 벤치마크(`crates/easyoffice-app/src/benchmark*.rs`)를 `cargo run -p consorsoffice-app -- --self-test`로 돌린 값이다. 각 스위트는 기준 구현과 최적화 구현을 같은 입력으로 5라운드 교대 실행하고(`bench_rounds=5`) 두 결과가 같은지(`eq=true`)를 먼저 검사한다. 속도 하한은 release에서만 판정한다(PD-082, `benchmark_large.rs`의 `performance_gate`).
 
 ### 7.1 환경
 
@@ -453,7 +453,7 @@ node scripts/bench-webui.mjs --app <easyoffice-app> --chrome <브라우저> --ui
 | OS | macOS 27.0.1 (aarch64) |
 | Rust | 1.93.1 (`.github/rust-toolchain-version`, CI와 같은 버전) |
 | 기준 커밋 | `acf29cd5` |
-| 빌드 | release: `cargo run --release -p easyoffice-app -- --self-test`를 3번 실행해 항목별 중앙값. debug: `cargo run -p easyoffice-app -- --self-test` 1번 |
+| 빌드 | release: `cargo run --release -p consorsoffice-app -- --self-test`를 3번 실행해 항목별 중앙값. debug: `cargo run -p consorsoffice-app -- --self-test` 1번 |
 | 결과 | release 3번, debug 1번 모두 `PASSED`, `eq=true` |
 | 부하 | 측정 중 다른 세션이 같은 기기를 썼다. load average가 12코어에서 약 20~25였다. 절대 시간은 부하에 따라 흔들리므로 배율을 먼저 본다 |
 
@@ -501,7 +501,7 @@ macOS arm64, release(`lto = "thin"`, `codegen-units = 1`), 기준 커밋 `42d38f
 
 ### 8.1 실행 파일 구성 (심볼 제거 전)
 
-| 항목 | 데스크톱 `ConsorsOffice` | CLI `easyoffice-app` |
+| 항목 | 데스크톱 `ConsorsOffice` | CLI `consorsoffice-app` |
 |---|---|---|
 | 파일 | 64,103,952 B | 13,750,704 B |
 | 코드(`__text`) | 24.8 MB | 7.1 MB |
@@ -511,7 +511,7 @@ macOS arm64, release(`lto = "thin"`, `codegen-units = 1`), 기준 커밋 `42d38f
 
 - 데스크톱의 `__const` 28.9 MB 중 24.7 MB는 임베드한 UI 자산이다. 나머지 약 4 MB는 코드의 정적 표다. `include_bytes!`로 들어가는 자산은 없다. 배포 코드의 `include_str!`도 없다(시험의 소스 계약 검사만 쓴다). UI는 `tauri.conf.json`의 `frontendDist`(`crates/easyoffice-app/ui`)를 `tauri-codegen`이 파일마다 brotli로 눌러 실행 파일에 넣는다. CLI는 `embed-hwp-studio` 기능이 꺼져 있어 편집기 번들이 없다.
 - 코드는 평평하다. 가장 큰 함수가 190 KiB(`main::inner` 클로저)이고 그다음부터 76 KiB 이하다. 한 함수를 고쳐서 크게 줄일 곳이 없다.
-- 데스크톱 `.text` 23.7 MiB의 크레이트별 상위: `std` 4.0, `rhwp` 3.8, `easyoffice_formats` 2.7, `easyoffice_sheet` 1.3, `tauri` 1.1, `tokio` 0.98, `easyoffice_app` 0.88, 셸 본체 0.82, `hayro_syntax` 0.50, `zune_jpeg` 0.37 MiB. 나머지 151개 크레이트가 2.1 MiB.
+- 데스크톱 `.text` 23.7 MiB의 크레이트별 상위: `std` 4.0, `rhwp` 3.8, `consorsoffice_formats` 2.7, `consorsoffice_sheet` 1.3, `tauri` 1.1, `tokio` 0.98, `consorsoffice_app` 0.88, 셸 본체 0.82, `hayro_syntax` 0.50, `zune_jpeg` 0.37 MiB. 나머지 151개 크레이트가 2.1 MiB.
 - `cargo tree -d`의 중복 버전(`base64` 3개, `brotli` 2개, `hashbrown` 2개 등)은 거의 전부 tauri·rhwp 안쪽 의존이고, 이 저장소의 `Cargo.toml`로는 하나로 합칠 수 없다. `image`의 기능은 이미 `default-features = false`이며 `tiff`·`bmp`는 고정한 rhwp가 켠다.
 
 ### 8.2 임베드한 UI 자산 (`crates/easyoffice-app/ui`, 235개 파일)
@@ -585,7 +585,7 @@ macOS arm64, release(`lto = "thin"`, `codegen-units = 1`), 기준 커밋 `42d38f
 | 글꼴 woff2 원본 합계(`assets/fonts`, 28개 → 20개) | 20,387,796 B | 15,544,008 B | -4,843,788 B (-23.8%) |
 | `ui/` 전체 파일별 brotli 합계(품질 11, 창 22) | 24,750,217 B | 20,006,929 B | -4,743,288 B (-19.2%) |
 | 데스크톱 `ConsorsOffice` 릴리스 | 59,677,232 B | 54,905,264 B | -4,771,968 B (-8.0%) |
-| CLI `easyoffice-app` 릴리스(편집기 번들 없음) | 13,022,192 B | 13,022,192 B | 0 |
+| CLI `consorsoffice-app` 릴리스(편집기 번들 없음) | 13,022,192 B | 13,022,192 B | 0 |
 
 - `ui/` 합계의 편집기 번들(`hwp-studio`)은 23,887,238 → 19,143,950 B, 나머지 UI 파일은 862,979 B로 같다. 가변 woff2는 이미 압축돼 있어 brotli로 거의 줄지 않는다(2,057,688 → 약 2.0 MB).
 - universal dmg는 아키텍처 조각마다 UI를 한 번씩 넣으므로 사용자가 받는 크기는 위 차이의 약 두 배(약 -9.5 MB)로 줄 것으로 본다 `[추정, dmg를 만들지 않았다]`.

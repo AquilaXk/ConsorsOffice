@@ -3,7 +3,7 @@
 //! 모델이 돌려준 `operations`·`locations`·`toolCalls`를 검사한다. 요청 모듈(`req.module`)과 일치하지 않는
 //! 교차 모듈 작업과 형식·범위·개수 위반 작업은 즉시 버리고 `droppedOperations`에 센다.
 
-use easyoffice_formats::StrictJsonValue;
+use consorsoffice_formats::StrictJsonValue;
 
 use super::context::SlideField;
 use super::op_reasons::{

@@ -45,7 +45,7 @@ use crate::{
     WorkbookEngine,
 };
 use crate::{SpillInfo, MAX_EVAL_TIME};
-use easyoffice_formats::EasyOfficeError;
+use consorsoffice_formats::ConsorsOfficeError;
 use graph::{cell_key, collect_refs, CellKey, DepGraph, Ref};
 use id_set::IdSet;
 use std::time::Duration;
@@ -121,7 +121,7 @@ const AST_BYTES_PER_FORMULA_BYTE: usize = 24;
 #[derive(Debug)]
 pub enum RecalcError {
     /// The request itself is wrong (unknown sheet, ...).
-    Invalid(EasyOfficeError),
+    Invalid(ConsorsOfficeError),
     /// The dependency graph outgrew its [`Budget`]. The session is no longer usable: drop it and
     /// evaluate without one.
     OverBudget,
@@ -138,8 +138,8 @@ impl std::fmt::Display for RecalcError {
 
 impl std::error::Error for RecalcError {}
 
-impl From<EasyOfficeError> for RecalcError {
-    fn from(err: EasyOfficeError) -> Self {
+impl From<ConsorsOfficeError> for RecalcError {
+    fn from(err: ConsorsOfficeError) -> Self {
         Self::Invalid(err)
     }
 }
@@ -294,7 +294,7 @@ impl RecalcSession {
     /// refused.
     pub fn with_budget(workbook: WorkbookEngine, budget: Budget) -> Result<Self, RecalcError> {
         if workbook.sheet_count() > usize::from(u16::MAX) {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "시트가 너무 많아 증분 재계산 세션을 만들 수 없습니다.".to_string(),
             )
             .into());
@@ -425,12 +425,12 @@ impl RecalcSession {
         (self.graph.vertex_count(), self.graph.range_count())
     }
 
-    pub(in crate::recalc) fn sheet_index(&self, name: &str) -> Result<u16, EasyOfficeError> {
+    pub(in crate::recalc) fn sheet_index(&self, name: &str) -> Result<u16, ConsorsOfficeError> {
         self.wb
             .find_sheet_index(name)
             .map(|idx| idx as u16)
             .ok_or_else(|| {
-                EasyOfficeError::InvalidArgument(format!("시트를 찾을 수 없습니다: {name}"))
+                ConsorsOfficeError::InvalidArgument(format!("시트를 찾을 수 없습니다: {name}"))
             })
     }
 

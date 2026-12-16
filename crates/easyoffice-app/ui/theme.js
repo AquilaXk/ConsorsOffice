@@ -9,7 +9,7 @@
   // change tracking. The preference is stored in this app's own localStorage key. The script is
   // loaded synchronously in <head> so the first paint already has the right theme.
 
-  const STORAGE_KEY = "easyoffice.theme-mode";
+  const STORAGE_KEY = "consorsoffice.theme-mode";
   const MODES = ["system", "light", "dark"];
   const DARK_QUERY = "(prefers-color-scheme: dark)";
   const THEME_COLOR = { dark: "#2b3037", light: "#f5f5f5" };

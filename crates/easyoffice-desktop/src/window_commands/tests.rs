@@ -85,7 +85,7 @@ fn window_command_signatures_never_carry_a_path() {
 
 fn scratch_dir(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
-        "easyoffice-desktop-launch-{tag}-{}",
+        "consorsoffice-desktop-launch-{tag}-{}",
         std::process::id()
     ));
     let _ = fs::remove_dir_all(&dir);
@@ -615,8 +615,10 @@ fn windows_symlinks_and_ntfs_junctions_open_save_and_refuse_sensitive_targets() 
 
 #[test]
 fn launch_files_and_urls_accept_pages_bundle_directories_and_read_open_target_succeeds() {
-    let dir =
-        std::env::temp_dir().join(format!("easyoffice-open-pages-dir-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "consorsoffice-open-pages-dir-{}",
+        std::process::id()
+    ));
     let _ = fs::remove_dir_all(&dir);
     let plain_dir = dir.join("plain_folder");
     let bundle_dir = dir.join("Report.PAGES");
@@ -768,7 +770,7 @@ fn save_route_pipeline_keeps_original_in_place_after_export_and_blocks_lossy_in_
         resolve_save_mode, route_save_request, save_in_place, split_file_name,
         write_document_bytes, InPlaceResult, SaveMode, SaveOptions, SaveRequest, SaveRoute,
     };
-    use easyoffice_formats::{
+    use consorsoffice_formats::{
         base64_codec, DocumentFormat, RichBlock, RichDocument, RichParagraph, RichRun,
         UniversalDocumentModel, UniversalFormatConverter,
     };

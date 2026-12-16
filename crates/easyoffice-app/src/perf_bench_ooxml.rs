@@ -5,7 +5,7 @@
 //! beside the other inputs, so `open` and `save` measure the reading and writing of each.
 
 use crate::convert_structured::StructuredContent;
-use easyoffice_formats::{
+use consorsoffice_formats::{
     deflate_zlib, AnimClass, AnimDir, AnimEffect, AnimStart, CellBox, ElementFx, IeeeCrc32,
     PdfWriteOptions, RichBlock, RichDocument, RichField, RichImage, RichParagraph, RichRun,
     RichSectionBreak, RichSlide, RichSlideDeck, SheetPage, SheetStyling, SlideAnim, SlideAspect,

@@ -2,8 +2,8 @@
 //! formats (PD-235). A cell with a number format shows what the engine's formatter gives, the
 //! same code path as the grid and `TEXT`; a cell without one shows its General text.
 
-use easyoffice_formats::{resolve_code, CellShown, CellValueKind, SheetShown, SheetStyling};
-use easyoffice_sheet::{compile_for_page, general_display, CompiledNumFmt};
+use consorsoffice_formats::{resolve_code, CellShown, CellValueKind, SheetShown, SheetStyling};
+use consorsoffice_sheet::{compile_for_page, general_display, CompiledNumFmt};
 
 use std::borrow::Cow;
 
@@ -96,8 +96,8 @@ pub(crate) fn show_cells(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use easyoffice_formats::{CellStyle, CUSTOM_BASE};
-    use easyoffice_sheet::format_cell_value;
+    use consorsoffice_formats::{CellStyle, CUSTOM_BASE};
+    use consorsoffice_sheet::format_cell_value;
     use std::sync::Arc;
     use std::time::Instant;
 
@@ -176,7 +176,7 @@ mod tests {
                     })
                     .flatten();
                 if let Some(c) = code {
-                    let compiled = easyoffice_sheet::compile_for_page(c);
+                    let compiled = consorsoffice_sheet::compile_for_page(c);
                     let _numeric = text.trim().parse::<f64>().is_ok_and(f64::is_finite);
                     if let Some(cell) = compiled.format(text) {
                         *text = cell.flat();

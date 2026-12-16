@@ -28,8 +28,8 @@ use crate::rtf_xml_helpers::{
 use crate::sheet_chart::{ChartKind, ChartLegendPos};
 use crate::xml_stream::{attr, XmlEvent, XmlReader};
 use crate::{
-    EasyOfficeError, OoxmlCodec, OoxmlPptxPayload, RichImageFormat, XmlSanitizer, ZipArchiveCodec,
-    ZipArchiveEntry,
+    ConsorsOfficeError, OoxmlCodec, OoxmlPptxPayload, RichImageFormat, XmlSanitizer,
+    ZipArchiveCodec, ZipArchiveEntry,
 };
 use std::collections::HashSet;
 use std::fmt::Write;
@@ -86,16 +86,16 @@ pub(crate) fn notes_slide_xml(notes: &str) -> String {
     xml
 }
 
-pub(crate) fn resolve_ppt(base: &str, target: &str) -> Result<String, EasyOfficeError> {
+pub(crate) fn resolve_ppt(base: &str, target: &str) -> Result<String, ConsorsOfficeError> {
     if target.contains('\\') {
-        return Err(EasyOfficeError::SecurityViolation(format!(
+        return Err(ConsorsOfficeError::SecurityViolation(format!(
             "허용되지 않는 PPTX 경로 구분자입니다: {target}"
         )));
     }
     crate::sheet_styling::xlsx_parts::resolve_zip_target(base, target)
         .filter(|p| p.starts_with("ppt/"))
         .ok_or_else(|| {
-            EasyOfficeError::SecurityViolation(format!(
+            ConsorsOfficeError::SecurityViolation(format!(
                 "PPTX 관계 대상 경로가 패키지 밖을 가리킵니다: {target}"
             ))
         })
@@ -104,7 +104,7 @@ pub(crate) fn resolve_ppt(base: &str, target: &str) -> Result<String, EasyOffice
 pub(crate) fn read_ppt_rels(
     xml: &str,
     base: &str,
-) -> Result<std::collections::HashMap<String, String>, EasyOfficeError> {
+) -> Result<std::collections::HashMap<String, String>, ConsorsOfficeError> {
     let mut map = std::collections::HashMap::new();
     for (attrs, _) in extract_balanced_elements(xml, "Relationship") {
         let (Some(id), Some(target)) = (
@@ -124,7 +124,7 @@ pub(crate) fn read_ppt_rels(
 
 pub(crate) fn parse_slide_size_aspect(
     pres_xml: &str,
-) -> Result<(SlideAspect, SlideOrientation, f64, f64), EasyOfficeError> {
+) -> Result<(SlideAspect, SlideOrientation, f64, f64), ConsorsOfficeError> {
     for (attrs, _) in extract_balanced_elements(pres_xml, "p:sldSz") {
         let (Some(cxs), Some(cys)) = (
             extract_attr_from_fragment(attrs, "cx"),
@@ -133,7 +133,7 @@ pub(crate) fn parse_slide_size_aspect(
             continue;
         };
         let (Ok(cx), Ok(cy)) = (cxs.trim().parse::<u64>(), cys.trim().parse::<u64>()) else {
-            return Err(EasyOfficeError::CorruptedContainer(
+            return Err(ConsorsOfficeError::CorruptedContainer(
                 "PPTX 슬라이드 크기(p:sldSz) 값이 올바르지 않습니다.".to_string(),
             ));
         };
@@ -142,7 +142,7 @@ pub(crate) fn parse_slide_size_aspect(
             if !(MIN_SLIDE_SIZE_EMU..=MAX_SLIDE_SIZE_EMU).contains(&cx.min(cy))
                 || !(MIN_SLIDE_SIZE_EMU..=MAX_SLIDE_SIZE_EMU).contains(&cx.max(cy))
             {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "PPTX 슬라이드 크기(p:sldSz {cx}×{cy})가 허용 범위(최소 {MIN_SLIDE_SIZE_EMU}, 최대 {MAX_SLIDE_SIZE_EMU} EMU)를 벗어났습니다."
                 )));
             }
@@ -160,9 +160,9 @@ pub(crate) fn parse_slide_size_aspect(
 pub(crate) fn utf8_entry<'a>(
     entry: &'a ZipArchiveEntry,
     label: &str,
-) -> Result<&'a str, EasyOfficeError> {
+) -> Result<&'a str, ConsorsOfficeError> {
     let xml = std::str::from_utf8(&entry.data)
-        .map_err(|_| EasyOfficeError::InvalidUtf8(format!("{label} UTF-8 오류")))?;
+        .map_err(|_| ConsorsOfficeError::InvalidUtf8(format!("{label} UTF-8 오류")))?;
     XmlSanitizer::validate_safe_xml(xml)?;
     Ok(xml)
 }
@@ -227,7 +227,7 @@ pub(crate) fn finish_pptx_package(
     mut media: MediaParts,
     clips: ClipParts,
     charts: Vec<(usize, String)>,
-) -> Result<Vec<u8>, EasyOfficeError> {
+) -> Result<Vec<u8>, ConsorsOfficeError> {
     let (emu_w, emu_h) = deck.stage_dimensions_emu();
     let has_notes =
         deck.slides.iter().any(|s| !s.notes.is_empty()) || !deck.settings.notes_master.is_default();
@@ -425,7 +425,7 @@ pub(crate) fn finish_pptx_package(
     for (path, data) in &entries {
         if path.ends_with(".xml") || path.ends_with(".rels") {
             let xml = std::str::from_utf8(data)
-                .map_err(|_| EasyOfficeError::InvalidUtf8(format!("{path} UTF-8 오류")))?;
+                .map_err(|_| ConsorsOfficeError::InvalidUtf8(format!("{path} UTF-8 오류")))?;
             XmlSanitizer::validate_safe_xml(xml)?;
         }
     }
@@ -574,10 +574,10 @@ pub(crate) type DecodedSlideChart = (
     ChartLegendPos,
 );
 
-pub(crate) fn parse_slide_chart_xml(xml: &str) -> Result<DecodedSlideChart, EasyOfficeError> {
+pub(crate) fn parse_slide_chart_xml(xml: &str) -> Result<DecodedSlideChart, ConsorsOfficeError> {
     use crate::xml_stream::local_name as loc;
-    fn over() -> EasyOfficeError {
-        EasyOfficeError::ResourceBudgetExceeded(format!(
+    fn over() -> ConsorsOfficeError {
+        ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "슬라이드 차트 포인트 수({MAX_SLIDE_CHART_POINTS}) 초과"
         ))
     }
@@ -644,7 +644,7 @@ pub(crate) fn parse_slide_chart_xml(xml: &str) -> Result<DecodedSlideChart, Easy
                     "scatterChart" if pd > 0 && kind.is_none() => kind = Some(ChartKind::Scatter),
                     "ser" if pd > 0 && sd == 0 => {
                         if series.len() >= MAX_SLIDE_CHART_SERIES {
-                            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                                 "슬라이드 차트 계열 수({MAX_SLIDE_CHART_SERIES}) 초과"
                             )));
                         }
@@ -709,7 +709,11 @@ pub(crate) fn parse_slide_chart_xml(xml: &str) -> Result<DecodedSlideChart, Easy
                         "cat" if pt_i < MAX_SLIDE_CHART_POINTS => s_cats.push((pt_i, v)),
                         "val" | "size" if pt_i < MAX_SLIDE_CHART_POINTS => {
                             let n = v.parse::<f64>().ok().filter(|x| x.is_finite()).ok_or_else(
-                                || EasyOfficeError::InvalidArgument(format!("차트 수치 오류: {v}")),
+                                || {
+                                    ConsorsOfficeError::InvalidArgument(format!(
+                                        "차트 수치 오류: {v}"
+                                    ))
+                                },
                             )?;
                             if slot == "size" {
                                 s_sizes.push((pt_i, n));
@@ -761,7 +765,7 @@ pub(crate) fn parse_slide_chart_xml(xml: &str) -> Result<DecodedSlideChart, Easy
                     series.push(SlideChartSeries { name, values });
                     if let Some(sizes) = sizes {
                         if series.len() >= MAX_SLIDE_CHART_SERIES {
-                            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                                 "슬라이드 차트 계열 수({MAX_SLIDE_CHART_SERIES}) 초과"
                             )));
                         }
@@ -780,13 +784,13 @@ pub(crate) fn parse_slide_chart_xml(xml: &str) -> Result<DecodedSlideChart, Easy
         }
     }
     let kind = kind.ok_or_else(|| {
-        EasyOfficeError::CorruptedContainer("PPTX 차트 유형을 판별할 수 없습니다.".to_string())
+        ConsorsOfficeError::CorruptedContainer("PPTX 차트 유형을 판별할 수 없습니다.".to_string())
     })?;
     Ok((kind, title, cats, series, legend))
 }
 
 impl OoxmlCodec {
-    pub fn pack_pptx(payload: &OoxmlPptxPayload) -> Result<Vec<u8>, EasyOfficeError> {
+    pub fn pack_pptx(payload: &OoxmlPptxPayload) -> Result<Vec<u8>, ConsorsOfficeError> {
         let deck = RichSlideDeck::from_legacy_slides(
             &payload.title,
             payload.is_slideshow,
@@ -800,12 +804,12 @@ impl OoxmlCodec {
         entries: &'a [ZipArchiveEntry],
         entry_map: &std::collections::HashMap<&str, &'a ZipArchiveEntry>,
         rel_targets: &std::collections::HashMap<String, String>,
-    ) -> Result<Vec<&'a ZipArchiveEntry>, EasyOfficeError> {
+    ) -> Result<Vec<&'a ZipArchiveEntry>, ConsorsOfficeError> {
         let (mut ordered, mut seen, mut cnt) = (Vec::new(), HashSet::new(), 0usize);
         for (attrs, _) in extract_balanced_elements(pres_xml, "p:sldId") {
             cnt += 1;
             if cnt > MAX_PPTX_SLIDES * 4 {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "PPTX 슬라이드 참조 수 한도를 초과했습니다.".to_string(),
                 ));
             }
@@ -817,7 +821,7 @@ impl OoxmlCodec {
             {
                 if seen.insert(entry.path.as_str()) {
                     if ordered.len() >= MAX_PPTX_SLIDES {
-                        return Err(EasyOfficeError::ResourceBudgetExceeded(
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                             "PPTX 슬라이드 수 한도를 초과했습니다.".to_string(),
                         ));
                     }
@@ -828,7 +832,7 @@ impl OoxmlCodec {
         if ordered.is_empty() {
             ordered = Self::pptx_slides_by_number(entries);
             if ordered.len() > MAX_PPTX_SLIDES {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "PPTX 슬라이드 수 한도를 초과했습니다.".to_string(),
                 ));
             }
@@ -875,7 +879,7 @@ impl OoxmlCodec {
         slide_entries
     }
 
-    pub fn unpack_pptx(bytes: &[u8]) -> Result<OoxmlPptxPayload, EasyOfficeError> {
+    pub fn unpack_pptx(bytes: &[u8]) -> Result<OoxmlPptxPayload, ConsorsOfficeError> {
         let deck = crate::pptx_rich::unpack_pptx_rich(bytes)?;
         let slides = deck.to_legacy_slides();
         Ok(OoxmlPptxPayload {
@@ -888,13 +892,13 @@ impl OoxmlCodec {
     pub fn pack_pptx_rich(
         deck: &crate::rich_slide::RichSlideDeck,
         is_slideshow: bool,
-    ) -> Result<Vec<u8>, EasyOfficeError> {
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
         crate::pptx_rich::pack_pptx_rich(deck, is_slideshow)
     }
 
     pub fn unpack_pptx_rich(
         bytes: &[u8],
-    ) -> Result<crate::rich_slide::RichSlideDeck, EasyOfficeError> {
+    ) -> Result<crate::rich_slide::RichSlideDeck, ConsorsOfficeError> {
         crate::pptx_rich::unpack_pptx_rich(bytes)
     }
 }
@@ -980,14 +984,14 @@ mod tests {
         let over_bytes = build_pkg(MAX_PPTX_SLIDES + 1, false);
         assert!(matches!(
             OoxmlCodec::unpack_pptx(&over_bytes),
-            Err(EasyOfficeError::ResourceBudgetExceeded(_))
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
         ));
 
         // 3. Shared giant notesSlide referenced by many unique small slides trips DecodeBudget.
         let amp_bytes = build_pkg(950, true);
         assert!(matches!(
             OoxmlCodec::unpack_pptx(&amp_bytes),
-            Err(EasyOfficeError::ResourceBudgetExceeded(_))
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
         ));
     }
 }

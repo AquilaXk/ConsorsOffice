@@ -1,4 +1,4 @@
-// EasyOffice: the document-wide keydown handler, split out of main.ts. It acts whatever owns the
+// ConsorsOffice: the document-wide keydown handler, split out of main.ts. It acts whatever owns the
 // focus (navigation keys, zoom keys, undo/redo fallback, Alt+N and Ctrl/Cmd+O without a document).
 import { defaultShortcuts, matchShortcut } from '@/command/shortcut-map';
 import { handleDocumentSelectAllShortcut, isTextEditingTarget } from '@/command/document-shortcut-guard';

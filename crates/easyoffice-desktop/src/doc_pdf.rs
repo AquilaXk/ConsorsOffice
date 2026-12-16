@@ -16,7 +16,7 @@
 
 use crate::doc_pdf_marks::mark_page;
 use crate::pdf_export::{PdfAssembler, BATCH_PAGES, MAX_PAGES};
-use easyoffice_formats::PdfWriteOptions;
+use consorsoffice_formats::PdfWriteOptions;
 use rhwp::DocumentCore;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};

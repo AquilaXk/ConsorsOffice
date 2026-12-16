@@ -1,7 +1,7 @@
 //! The page setup of a worksheet (paper, orientation, margins, scale, centring, grid lines and headings, print
 //! area, repeated rows and columns) survives XLSX and ODS round trips and hostile files cannot widen it (PD-213).
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     CellBox, OdfCodec, OoxmlCodec, PageMargins, PageScale, SheetPage, SheetStyling,
     ZipArchiveCodec, ZipSecurityPolicy, MAX_PRINT_RANGES, MAX_TITLE_ROWS, PAPER_A3,
 };
@@ -131,7 +131,7 @@ fn only_the_breaks_a_user_set_are_read_and_a_hostile_list_is_bounded() {
         .collect();
     let hostile = format!("<?xml version=\"1.0\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData/><rowBreaks>{many}</rowBreaks></worksheet>");
     let page = read(&replace_part(&bytes, "xl/worksheets/sheet1.xml", &hostile)).remove(0);
-    assert!(page.row_breaks.len() <= easyoffice_formats::MAX_PAGE_BREAKS);
+    assert!(page.row_breaks.len() <= consorsoffice_formats::MAX_PAGE_BREAKS);
     assert!(page.within_bounds(1_048_576, 16_384));
     // ids outside the sheet come first and must not crowd out the valid ones that follow
     let outside: String = (0..3000)

@@ -1,9 +1,9 @@
 //! Measurement only: the engine's time for the auto filter requests over 100,000 data rows
-//! (`cargo test --release -p easyoffice-app --test filter_bench -- --ignored --nocapture`). The
+//! (`cargo test --release -p consorsoffice-app --test filter_bench -- --ignored --nocapture`). The
 //! request is JSON through the router, as the page sends it; the time covers parsing it, judging
 //! the rows and writing the answer.
 
-use easyoffice_app::EasyOfficeIpcRouter;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
 use std::fmt::Write;
 use std::time::Instant;
 
@@ -31,7 +31,7 @@ fn time(label: &str, body: &str) {
     let mut size = 0;
     for _ in 0..7 {
         let start = Instant::now();
-        let answer = EasyOfficeIpcRouter::dispatch("evaluate_sheet", body).unwrap();
+        let answer = ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", body).unwrap();
         samples.push(start.elapsed().as_secs_f64() * 1000.0);
         size = answer.len();
     }

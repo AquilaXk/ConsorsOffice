@@ -13,7 +13,7 @@ use crate::sheet_styling::sheet_chart::{
     SheetChart, MAX_CHART_TEXT_BYTES, MAX_POINTS_PER_SERIES, MAX_SERIES_PER_CHART,
 };
 use crate::xml_stream::{XmlEvent, XmlReader};
-use crate::{CellBox, EasyOfficeError, OdsUnpacked, XlsxFormulaCache, XmlSanitizer};
+use crate::{CellBox, ConsorsOfficeError, OdsUnpacked, XlsxFormulaCache, XmlSanitizer};
 
 pub(crate) const CHART_REL_TYPE: &str =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart";
@@ -369,7 +369,7 @@ pub(crate) fn parse_chart_xml(
     default_sheet: &str,
     chart_id: String,
     anchor: ChartAnchor,
-) -> Result<Option<SheetChart>, EasyOfficeError> {
+) -> Result<Option<SheetChart>, ConsorsOfficeError> {
     let mut reader = XmlReader::with_budget(xml, MAX_CHART_XML_EVENTS);
     let (mut chart_d, mut plot_d, mut title_d, mut leg_d, mut bar_d, mut ser_d, mut slot_d) =
         (0, 0, 0, 0, 0, 0, 0);

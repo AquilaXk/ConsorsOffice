@@ -10,7 +10,7 @@ use std::collections::HashMap;
 
 use crate::rich_table_style::{CellFill, TableBorderEdge, TableBorderKind, TableCellBorders};
 use crate::xml_stream::{attr, Attrs};
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 
 /// Fail-closed upper bound on `<hh:borderFill>` entries in one HWPX header.
 pub(super) const MAX_HWPX_BORDER_FILLS: usize = 4_096;
@@ -30,12 +30,12 @@ impl BorderFillReader {
         &mut self,
         name: &str,
         attrs: &Attrs<'_>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         match name {
             "hh:borderFill" => {
                 self.count += 1;
                 if self.count > MAX_HWPX_BORDER_FILLS {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "HWPX 테두리·배경 정의 수가 한도({MAX_HWPX_BORDER_FILLS})를 넘었습니다."
                     )));
                 }

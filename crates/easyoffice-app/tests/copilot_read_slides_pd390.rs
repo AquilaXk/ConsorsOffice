@@ -1,7 +1,9 @@
 //! SLIDE 읽기 도구 `read_slides(start, count)`(PD-390): 상시 노출(캐시 접두 유지), 응답의 도구 호출 변환, 악의적 입력 Fail-Closed.
 
-use easyoffice_app::{CopilotLlmRequest, EasyOfficeIpcRouter, ShellWriters, WireTransportError};
-use easyoffice_formats::StrictJsonValue;
+use consorsoffice_app::{
+    ConsorsOfficeIpcRouter, CopilotLlmRequest, ShellWriters, WireTransportError,
+};
+use consorsoffice_formats::StrictJsonValue;
 use std::sync::Mutex;
 
 const OPENAI: &str =
@@ -20,7 +22,7 @@ fn dispatch(payload: &str, llm_response: &str) -> (String, Vec<CopilotLlmRequest
         llm: Some(&callback),
         ..ShellWriters::default()
     };
-    let out = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let out = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         payload,
         "",

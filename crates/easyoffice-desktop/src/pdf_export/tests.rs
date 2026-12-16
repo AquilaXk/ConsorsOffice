@@ -179,7 +179,7 @@ pub(crate) fn report_page_svg(page: usize) -> String {
     svg
 }
 
-/// Measurement for the PR record: `cargo test --release -p easyoffice-desktop
+/// Measurement for the PR record: `cargo test --release -p consorsoffice-desktop
 /// hundreds_of_pages -- --ignored --nocapture` under `/usr/bin/time -l` (peak RSS).
 #[test]
 #[ignore = "measurement, run by hand"]
@@ -199,7 +199,7 @@ fn hundreds_of_pages_are_measured() {
 
 /// The same 300 pages as above, but the page SVGs are made ten at a time and dropped after
 /// each batch, the way the shell now receives them: `cargo test --release -p
-/// easyoffice-desktop hundreds_of_streamed_pages -- --ignored --nocapture` under
+/// consorsoffice-desktop hundreds_of_streamed_pages -- --ignored --nocapture` under
 /// `/usr/bin/time -l` (peak RSS).
 #[test]
 #[ignore = "measurement, run by hand"]
@@ -434,7 +434,7 @@ fn path_and_file_hrefs_are_ignored_in_pages_and_nested_svgs() {
         0x41, 0x54, 0x78, 0x9C, 0x63, 0, 1, 0, 0, 5, 0, 1, 0x0D, 0x0A, 0x2D, 0xB4, 0, 0, 0, 0,
         0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
     ];
-    let dir = std::env::temp_dir().join(format!("easyoffice-href-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("consorsoffice-href-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("dir");
     let file = dir.join("x.png");
     std::fs::write(&file, PNG).expect("png");

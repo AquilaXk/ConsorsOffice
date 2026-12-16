@@ -8,7 +8,7 @@
 //! string that goes into the part is escaped.
 
 use crate::xml_stream::{attr, local_name, XmlEvent, XmlReader};
-use crate::{EasyOfficeError, XmlSanitizer};
+use crate::{ConsorsOfficeError, XmlSanitizer};
 
 /// Most sources a document keeps.
 pub const MAX_SOURCES: usize = 500;
@@ -193,7 +193,7 @@ impl RichBibliography {
     }
 
     /// The list of a `b:Sources` part. `None` when the root is not `Sources`.
-    pub(crate) fn parse(xml: &str) -> Result<Option<ParsedBibliography>, EasyOfficeError> {
+    pub(crate) fn parse(xml: &str) -> Result<Option<ParsedBibliography>, ConsorsOfficeError> {
         let mut state = Parse::default();
         for (index, event) in XmlReader::new(xml).enumerate() {
             if index >= MAX_PART_EVENTS {

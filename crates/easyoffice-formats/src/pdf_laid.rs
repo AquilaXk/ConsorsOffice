@@ -23,7 +23,7 @@ use crate::pdf_sheet_rules::{self, plain_cell_numeric, RuleLayer, RuleOps, Sheet
 use crate::pdf_writer::{char_units, mixed_units, text_ops, PdfLaidPage, PdfPageEntry};
 use crate::sheet_page::{PageScale, SheetPage};
 use crate::sheet_styling::DEFAULT_COL_PX;
-use crate::{EasyOfficeError, HAlign, SheetStyling, VAlign};
+use crate::{ConsorsOfficeError, HAlign, SheetStyling, VAlign};
 
 const TWIPS_PER_PT: f64 = 20.0;
 const PT_PER_MM: f64 = 72.0 / 25.4;

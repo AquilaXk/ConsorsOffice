@@ -3,8 +3,8 @@
 //! kind and the number format. Before, every list paragraph read back at level 0 with the kind of
 //! the first level.
 
-use easyoffice_formats::{
-    DecodedContent, DocumentFormat, EasyOfficeError, RichBlock, RichDocument, RichListKind,
+use consorsoffice_formats::{
+    ConsorsOfficeError, DecodedContent, DocumentFormat, RichBlock, RichDocument, RichListKind,
     RichListNumber, RichNumberEnclosure, RichNumberFormat, RichParagraph, RichRun,
     UniversalFormatConverter, ZipArchiveCodec,
 };
@@ -25,7 +25,7 @@ fn number(format: RichNumberFormat, enclosure: RichNumberEnclosure) -> Option<Ri
     Some(RichListNumber { format, enclosure })
 }
 
-fn decode_docx(bytes: &[u8]) -> Result<RichDocument, EasyOfficeError> {
+fn decode_docx(bytes: &[u8]) -> Result<RichDocument, ConsorsOfficeError> {
     let decoded = UniversalFormatConverter::decode_rich(bytes, Some("w.docx"))?;
     let DecodedContent::Document(doc) = decoded.content else {
         panic!("document expected");
@@ -227,6 +227,6 @@ fn a_numbering_part_with_too_many_definitions_is_rejected() {
     let bytes = docx(&list_paragraph("0", "1", "x"), Some(&numbering));
     assert!(matches!(
         decode_docx(&bytes),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }

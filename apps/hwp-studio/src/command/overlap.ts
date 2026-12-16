@@ -1,4 +1,4 @@
-// EasyOffice: 입력 > 글자 겹치기 (PD-452). The official dialog (help page 글자 겹치기): 겹쳐 쓸 글자, 겹치기 종류 (글자끼리 겹치기, 모양과 겹치기
+// ConsorsOffice: 입력 > 글자 겹치기 (PD-452). The official dialog (help page 글자 겹치기): 겹쳐 쓸 글자, 겹치기 종류 (글자끼리 겹치기, 모양과 겹치기
 // with its shapes), 모양 안에 글자 겹치기, 글자 크기 조절 and 넣기. Built from the editor's own dialog kit (`ModalDialog`,
 // `.dialog-section`, `.dialog-row`, `.dialog-radio-group`, `.dialog-select`, `.dialog-input`). The model and the engine call are
 // overlap-model.ts. One undo step (a snapshot of the document). Not in a header, footer or footnote (a caret space of its own).

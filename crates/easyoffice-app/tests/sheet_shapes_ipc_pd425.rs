@@ -1,5 +1,5 @@
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::StrictJsonValue;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::StrictJsonValue;
 
 #[test]
 fn sheet_shapes_roundtrip_via_ipc_save_decode_structure_and_ods_warning() {
@@ -42,7 +42,7 @@ fn sheet_shapes_roundtrip_via_ipc_save_decode_structure_and_ods_warning() {
         }]
     }"##;
     let saved =
-        EasyOfficeIpcRouter::dispatch("convert_document_format", payload).expect("save xlsx");
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload).expect("save xlsx");
     let saved_json = StrictJsonValue::parse(&saved).expect("parse saved");
     let b64 = saved_json
         .as_object()
@@ -50,7 +50,7 @@ fn sheet_shapes_roundtrip_via_ipc_save_decode_structure_and_ods_warning() {
         .and_then(StrictJsonValue::as_str)
         .expect("b64");
 
-    let decoded = EasyOfficeIpcRouter::dispatch(
+    let decoded = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(r#"{{"action":"decode","fileName":"shapes.xlsx","sourceBase64":"{b64}"}}"#),
     )
@@ -63,8 +63,8 @@ fn sheet_shapes_roundtrip_via_ipc_save_decode_structure_and_ods_warning() {
 
     // ODS save now roundtrips `<table:shapes>` without emitting a shape-loss warning (PD-468)
     let ods_payload = payload.replace(r#""targetFormat": "xlsx""#, r#""targetFormat": "ods""#);
-    let ods_res =
-        EasyOfficeIpcRouter::dispatch("convert_document_format", &ods_payload).expect("save ods");
+    let ods_res = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &ods_payload)
+        .expect("save ods");
     assert!(
         !ods_res.contains("도형 2개는 ODS에 저장하지 않았습니다"),
         "{ods_res}"
@@ -75,7 +75,7 @@ fn sheet_shapes_roundtrip_via_ipc_save_decode_structure_and_ods_warning() {
         .and_then(|o| StrictJsonValue::get_field(o, "convertedBase64"))
         .and_then(StrictJsonValue::as_str)
         .expect("ods b64");
-    let ods_decoded = EasyOfficeIpcRouter::dispatch(
+    let ods_decoded = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(r#"{{"action":"decode","fileName":"shapes.ods","sourceBase64":"{ods_b64}"}}"#),
     )
@@ -86,8 +86,8 @@ fn sheet_shapes_roundtrip_via_ipc_save_decode_structure_and_ods_warning() {
 
     // XLS save still emits structured loss warning for shapes
     let xls_payload = payload.replace(r#""targetFormat": "xlsx""#, r#""targetFormat": "xls""#);
-    let xls_res =
-        EasyOfficeIpcRouter::dispatch("convert_document_format", &xls_payload).expect("save xls");
+    let xls_res = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &xls_payload)
+        .expect("save xls");
     assert!(
         xls_res.contains("도형 2개는 XLS에 저장하지 않았습니다"),
         "{xls_res}"
@@ -95,12 +95,12 @@ fn sheet_shapes_roundtrip_via_ipc_save_decode_structure_and_ods_warning() {
 
     // Hostile unknown shape kind fails closed
     let bad = payload.replace(r#""kind": "diamond""#, r#""kind": "malicious""#);
-    assert!(EasyOfficeIpcRouter::dispatch("convert_document_format", &bad).is_err());
+    assert!(ConsorsOfficeIpcRouter::dispatch("convert_document_format", &bad).is_err());
 
     // Hostile whitespace-only shape id fails closed
     let bad_ws_id = payload.replace(r#""id": "shape-1""#, r#""id": "   ""#);
     assert!(
-        EasyOfficeIpcRouter::dispatch("convert_document_format", &bad_ws_id).is_err(),
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", &bad_ws_id).is_err(),
         "whitespace-only shape id must fail closed"
     );
 
@@ -110,12 +110,12 @@ fn sheet_shapes_roundtrip_via_ipc_save_decode_structure_and_ods_warning() {
         r#""objectArrange": {"transforms": {"": {"rot": 0, "flipH": false, "flipV": false}}}, "shapes": ["#,
     );
     assert!(
-        EasyOfficeIpcRouter::dispatch("convert_document_format", &bad_empty_tf).is_err(),
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", &bad_empty_tf).is_err(),
         "empty transform key must fail closed even for identity transform"
     );
 
     // Structure row insert shifts shape anchor down by 2 rows
-    let open = EasyOfficeIpcRouter::dispatch(
+    let open = ConsorsOfficeIpcRouter::dispatch(
         "evaluate_sheet",
         r#"{"sessionAction":"open","sheets":["Sheet1"]}"#,
     )
@@ -126,7 +126,7 @@ fn sheet_shapes_roundtrip_via_ipc_save_decode_structure_and_ods_warning() {
         .and_then(|o| StrictJsonValue::get_field(o, "session"))
         .and_then(StrictJsonValue::as_str)
         .unwrap();
-    let moved = EasyOfficeIpcRouter::dispatch(
+    let moved = ConsorsOfficeIpcRouter::dispatch(
         "evaluate_sheet",
         &format!(
             r#"{{"sessionAction":"structure","session":"{sid}","sheet":"Sheet1","axis":"row","op":"insert","at":2,"count":2,"shapes":[{{"id":"shape-1","kind":"rect","text":"A","anchor":{{"fromCol":1,"fromRow":3,"toCol":3,"toRow":6,"leftPx":72,"topPx":66,"widthPx":144,"heightPx":66}}}}]}}"#

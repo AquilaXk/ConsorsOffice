@@ -22,7 +22,7 @@
 
 use super::{Bar, CellVisual, Icon};
 use crate::{CellMap, PackedCellCoordinate};
-use easyoffice_formats::{
+use consorsoffice_formats::{
     BorderEdge, CellBorders, CfBarAxis, CfBarDirection, DEFAULT_BAR_AXIS_COLOR,
 };
 use std::collections::HashMap;
@@ -295,7 +295,7 @@ pub fn decode_visuals(packed: &PackedVisuals) -> Vec<CellVisual> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use easyoffice_formats::BorderLine;
+    use consorsoffice_formats::BorderLine;
 
     fn coord(row: u32, col: u32) -> PackedCellCoordinate {
         PackedCellCoordinate::new(row, col).unwrap()

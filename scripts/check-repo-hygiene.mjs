@@ -384,7 +384,7 @@ const IGNORED_DIRS = new Set([
 const IGNORED_ROOT_FILES = new Set(FORBIDDEN_GIT_PATHS);
 
 // Root-relative paths excluded from the content and JS syntax scans (PD-076, PD-081). None of them is
-// hand-written EasyOffice source, and each is pinned another way instead:
+// hand-written ConsorsOffice source, and each is pinned another way instead:
 //  - third_party/rhwp: read-only upstream submodule (scripts/verify-rhwp-upstream.mjs),
 //  - vendor/rhwp-core: prebuilt WASM package, size and SHA-256 per file (scripts/verify-rhwp-core.mjs),
 //  - crates/easyoffice-app/ui/hwp-studio: generated editor bundle, never tracked (checked below) and
@@ -590,7 +590,7 @@ const FORBIDDEN_UI_GATE_PHRASES = [
   "내장 함수 카탈로그: 122종",
   "ISO 32000-1 무결성 검증",
   "doc-mod- DropCap",
-  "EasyOffice for macOS",
+  "ConsorsOffice for macOS",
   "ConsorsOffice for macOS",
   "시그니처 라벤더 디자인 시스템과 올인원 문서 워크스페이스",
   "122종 함수 마법사",
@@ -782,7 +782,7 @@ if (fs.existsSync(desktopConfigFull)) {
     for (const perm of cap.permissions || []) {
       const id = typeof perm === "string" ? perm : perm?.identifier;
       if (!DESKTOP_SHELL_PERMISSIONS.has(id)) {
-        errors.push(`${capRel} grants permission '${id}' beyond the EasyOffice app commands (${APP_COMMANDS_FILE})`);
+        errors.push(`${capRel} grants permission '${id}' beyond the ConsorsOffice app commands (${APP_COMMANDS_FILE})`);
       }
     }
     const granted = new Set((cap.permissions || []).map((perm) => (typeof perm === "string" ? perm : perm?.identifier)));

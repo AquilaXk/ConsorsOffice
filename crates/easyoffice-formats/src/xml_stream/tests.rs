@@ -1,7 +1,7 @@
 use super::*;
 
 /// All events of `xml`; for callers that look ahead or reread a range.
-fn tokenize(xml: &str) -> Result<Vec<XmlEvent<'_>>, EasyOfficeError> {
+fn tokenize(xml: &str) -> Result<Vec<XmlEvent<'_>>, ConsorsOfficeError> {
     let mut events = Vec::with_capacity((xml.len() / 24).min(65_536));
     let mut reader = XmlReader::new(xml);
     while let Some(event) = reader.next_event()? {
@@ -21,7 +21,7 @@ enum Legacy {
     Text(String),
 }
 
-fn legacy_parse_attrs(raw: &str) -> Result<Vec<(String, String)>, EasyOfficeError> {
+fn legacy_parse_attrs(raw: &str) -> Result<Vec<(String, String)>, ConsorsOfficeError> {
     let bytes = raw.as_bytes();
     let mut attrs = Vec::new();
     let mut i = 0usize;
@@ -72,13 +72,13 @@ fn legacy_parse_attrs(raw: &str) -> Result<Vec<(String, String)>, EasyOfficeErro
 }
 
 /// Tokenizes `xml` into start/end/text events; empty elements yield a start and an end.
-fn legacy_tokenize(xml: &str) -> Result<Vec<Legacy>, EasyOfficeError> {
+fn legacy_tokenize(xml: &str) -> Result<Vec<Legacy>, ConsorsOfficeError> {
     let bytes = xml.as_bytes();
     let mut events = Vec::with_capacity((bytes.len() / 24).min(65_536));
     let mut i = 0usize;
     while i < bytes.len() {
         if events.len() > MAX_XML_EVENTS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "XML 이벤트 수가 허용 예산을 초과했습니다.".to_string(),
             ));
         }
@@ -282,7 +282,7 @@ fn a_doctype_declaration_is_refused() {
         "<a><!DOCTYPE a></a>",
     ] {
         assert!(
-            matches!(tokenize(xml), Err(EasyOfficeError::XxeOrExternalEntityDetected)),
+            matches!(tokenize(xml), Err(ConsorsOfficeError::XxeOrExternalEntityDetected)),
             "{xml}"
         );
     }
@@ -358,7 +358,7 @@ fn event_budget_fails_closed() {
     let result: Result<Vec<_>, _> = (&mut reader).collect();
     assert!(matches!(
         result,
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
     assert!(reader.next().is_none(), "no events after an error");
     assert!(legacy_tokenize(&xml).is_ok());
@@ -581,7 +581,7 @@ fn declarations_and_entity_attacks_are_refused_before_any_expansion() {
         let mut reader = XmlReader::new(xml);
         let result: Result<Vec<_>, _> = (&mut reader).collect();
         assert!(
-            matches!(result, Err(EasyOfficeError::XxeOrExternalEntityDetected)),
+            matches!(result, Err(ConsorsOfficeError::XxeOrExternalEntityDetected)),
             "{xml}"
         );
         assert!(reader.next().is_none(), "no event after the refusal");
@@ -643,7 +643,7 @@ fn nesting_depth_fails_closed_past_the_limit() {
     let result: Result<Vec<_>, _> = (&mut reader).collect();
     assert!(matches!(
         result,
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
     assert!(reader.next().is_none());
     // Closed elements free their depth, empty elements take none.

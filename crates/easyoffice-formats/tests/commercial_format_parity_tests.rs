@@ -1,6 +1,6 @@
-use easyoffice_formats::{
+use consorsoffice_formats::{
     convert_eqedit_to_latex, decode_hwp5_eqedit_script, decode_hwp5_para_text_bytes,
-    hwp5_symbol_to_plane15, plane15_to_hwp5_symbol, EasyOfficeError, Hwp5Codec, HwpxCodec,
+    hwp5_symbol_to_plane15, plane15_to_hwp5_symbol, ConsorsOfficeError, Hwp5Codec, HwpxCodec,
     ZipArchiveCodec, HWP5_PUA_BMP_SYMBOLS, HWPTAG_EQEDIT, MAX_EQEDIT_DEPTH,
 };
 
@@ -152,13 +152,13 @@ fn eqedit_fails_closed_on_unbalanced_braces_and_excessive_depth() {
     let unclosed = convert_eqedit_to_latex("sqrt { x + 1");
     assert!(matches!(
         unclosed,
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 
     let unmatched_close = convert_eqedit_to_latex("x + 1 }");
     assert!(matches!(
         unmatched_close,
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 
     assert_eq!(MAX_EQEDIT_DEPTH, 64);
@@ -169,7 +169,7 @@ fn eqedit_fails_closed_on_unbalanced_braces_and_excessive_depth() {
     let depth_err = convert_eqedit_to_latex(&deep_66);
     assert!(matches!(
         depth_err,
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 
@@ -189,13 +189,13 @@ fn hwp5_eqedit_binary_record_decodes_to_latex_and_rejects_truncation() {
 
     assert!(matches!(
         decode_hwp5_eqedit_script(&[0, 1, 2]),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
     let mut truncated = payload.clone();
     truncated.truncate(8);
     assert!(matches!(
         decode_hwp5_eqedit_script(&truncated),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 }
 
@@ -303,7 +303,7 @@ fn hwpx_unpack_converts_hp_equation_scripts_and_fails_closed_on_malformed_equati
     );
     assert!(matches!(
         convert_eqedit_to_latex("{ a + right }"),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 
     let tbl_eq_bytes = build_hwpx_with_section(
@@ -320,7 +320,7 @@ fn hwpx_unpack_converts_hp_equation_scripts_and_fails_closed_on_malformed_equati
     );
     assert!(matches!(
         HwpxCodec::unpack(&broken_tbl_eq_bytes),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 
     let broken_bytes = build_hwpx_with_section(
@@ -328,7 +328,7 @@ fn hwpx_unpack_converts_hp_equation_scripts_and_fails_closed_on_malformed_equati
     );
     assert!(matches!(
         HwpxCodec::unpack(&broken_bytes),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 
     let deep_script = "{ ".repeat(66) + "x" + &" }".repeat(66);
@@ -337,6 +337,6 @@ fn hwpx_unpack_converts_hp_equation_scripts_and_fails_closed_on_malformed_equati
     ));
     assert!(matches!(
         HwpxCodec::unpack(&deep_bytes),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }

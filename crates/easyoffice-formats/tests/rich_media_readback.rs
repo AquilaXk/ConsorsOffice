@@ -1,7 +1,7 @@
 //! ODT and HWPX read-back: pictures (bytes, size, alt text), paragraph indents and line spacing,
 //! super/subscripts, and rejection of external, escaping, damaged or too many pictures.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DecodedContent, DocumentFormat, RichBlock, RichDocument, RichImage, RichLineSpacing,
     RichParagraph, RichRun, RichScript, UniversalFormatConverter, ZipArchiveCodec,
     ZipSecurityPolicy, MAX_IMAGES_PER_DOCUMENT,

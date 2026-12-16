@@ -24,7 +24,7 @@ use crate::rich_word_features::{
 use crate::rich_xml::{check_paragraph_depth, push_linked_run, toggle_on, CharFmt};
 use crate::xml_stream::{attr, Attrs, XmlEvent, XmlReader};
 use crate::{
-    EasyOfficeError, RichBlock, RichField, RichPageMargins, RichPaper, RichParagraph, RichRun,
+    ConsorsOfficeError, RichBlock, RichField, RichPageMargins, RichPaper, RichParagraph, RichRun,
     XmlSanitizer, MAX_IMAGES_PER_DOCUMENT, MAX_TOTAL_IMAGE_BYTES,
 };
 
@@ -171,14 +171,14 @@ const MAX_SDT_DEPTH: usize = 16;
 
 impl DocxWalker {
     /// Handles an element start; returns true when the whole subtree must be skipped.
-    fn on_start(&mut self, name: &str, attrs: &Attrs<'_>) -> Result<bool, EasyOfficeError> {
+    fn on_start(&mut self, name: &str, attrs: &Attrs<'_>) -> Result<bool, ConsorsOfficeError> {
         if name == "w:instrText" {
             self.in_instruction = true;
             return Ok(false);
         }
         if name == "mc:AlternateContent" {
             if self.alt_choice_matched.len() >= MAX_MC_DEPTH {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "DOCX mc:AlternateContent 중첩 깊이가 상한(16)을 초과했습니다.".to_string(),
                 ));
             }
@@ -221,7 +221,7 @@ impl DocxWalker {
         }
         if name == "w:sdt" {
             if self.sdt_stack.len() >= MAX_SDT_DEPTH {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "DOCX 콘텐츠 컨트롤(w:sdt) 중첩 깊이가 상한(16)을 초과했습니다.".to_string(),
                 ));
             }
@@ -321,7 +321,7 @@ impl DocxWalker {
     }
 
     /// Section header/footer references (body parts) and page fields (header/footer parts).
-    fn track_frame(&mut self, name: &str, attrs: &Attrs<'_>) -> Result<(), EasyOfficeError> {
+    fn track_frame(&mut self, name: &str, attrs: &Attrs<'_>) -> Result<(), ConsorsOfficeError> {
         self.page_look
             .on_start(name, attrs, self.in_sect_pr, word_blocks::border_line);
         match name {
@@ -378,7 +378,7 @@ impl DocxWalker {
         Ok(())
     }
 
-    pub(super) fn push_field_run(&mut self, field: RichField) -> Result<(), EasyOfficeError> {
+    pub(super) fn push_field_run(&mut self, field: RichField) -> Result<(), ConsorsOfficeError> {
         if let Some(top) = self.paras.last_mut() {
             self.text_budget.charge_run(0, "DOCX 페이지 필드")?;
             top.runs.push(RichRun {
@@ -416,7 +416,11 @@ impl DocxWalker {
         }
     }
 
-    fn apply_inline_break(&mut self, name: &str, attrs: &Attrs<'_>) -> Result<(), EasyOfficeError> {
+    fn apply_inline_break(
+        &mut self,
+        name: &str,
+        attrs: &Attrs<'_>,
+    ) -> Result<(), ConsorsOfficeError> {
         if self.frame_mode && name == "w:ptab" {
             if let Some(next_jc) = match attr(attrs, "w:alignment").as_deref() {
                 Some("center") => Some("center"),
@@ -510,7 +514,7 @@ impl DocxWalker {
         }
     }
 
-    fn on_text(&mut self, text: &str) -> Result<(), EasyOfficeError> {
+    fn on_text(&mut self, text: &str) -> Result<(), ConsorsOfficeError> {
         if self.checkbox_sdt_content_depth > 0 {
             self.text_budget.charge(text.len(), "DOCX 확인란 기호")?;
             return Ok(());
@@ -536,7 +540,7 @@ impl DocxWalker {
         Ok(())
     }
 
-    fn on_end(&mut self, name: &str, resolver: &Resolver<'_>) -> Result<(), EasyOfficeError> {
+    fn on_end(&mut self, name: &str, resolver: &Resolver<'_>) -> Result<(), ConsorsOfficeError> {
         if self.tbl_depth == 0 {
             self.page_look.on_end(name);
         }
@@ -706,7 +710,7 @@ impl DocxWalker {
         Ok(())
     }
 
-    fn push_cell(&mut self, text: String) -> Result<(), EasyOfficeError> {
+    fn push_cell(&mut self, text: String) -> Result<(), ConsorsOfficeError> {
         let span = self.cell_span;
         match self.cell_v_merge {
             VMerge::None => self.table.spanning(text, span, &mut self.text_budget)?,
@@ -726,14 +730,14 @@ impl DocxWalker {
         height_emu: u32,
         alt: Option<String>,
         media: &DocxMedia<'_>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         if self.tbl_depth > 0 || self.paras.is_empty() {
             self.warn_once("표 안의 차트는 가져오지 않았습니다.".to_string());
             return Ok(());
         }
         self.chart_count += 1;
         if self.chart_count > crate::MAX_DOC_CHARTS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "DOCX 차트가 문서당 한도({}개)를 넘었습니다.",
                 crate::MAX_DOC_CHARTS
             )));
@@ -758,7 +762,7 @@ impl DocxWalker {
         &mut self,
         events: &[XmlEvent<'_>],
         media: &DocxMedia<'_>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let img = match drawing_picture(events, media) {
             DrawingOutcome::Picture(img) => img,
             DrawingOutcome::Skipped(note) => {
@@ -776,7 +780,7 @@ impl DocxWalker {
         self.image_count += 1;
         self.image_bytes = self.image_bytes.saturating_add(img.bytes().len());
         if self.image_count > MAX_IMAGES_PER_DOCUMENT || self.image_bytes > MAX_TOTAL_IMAGE_BYTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "DOCX 그림이 문서당 한도(개수·합계 크기)를 넘었습니다.".to_string(),
             ));
         }
@@ -810,7 +814,7 @@ impl DocxWalker {
         self.sect_block_start = self.blocks.len();
     }
 
-    fn finish_paragraph(&mut self, resolver: &Resolver<'_>) -> Result<(), EasyOfficeError> {
+    fn finish_paragraph(&mut self, resolver: &Resolver<'_>) -> Result<(), ConsorsOfficeError> {
         let Some(mut p) = self.paras.pop() else {
             return Ok(());
         };

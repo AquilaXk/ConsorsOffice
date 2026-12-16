@@ -8,7 +8,7 @@ use crate::odp_transition::OdpTransition;
 use crate::rich_document::normalize_hex_color;
 use crate::rich_slide::{parse_length_pt, SlideBox, SlideTextAlign, MAX_SLIDE_STROKE_PT};
 use crate::xml_stream::{attr, local_name as loc, Attrs, XmlEvent};
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 
 #[derive(Clone, Default)]
 pub(crate) struct OdfGraphicStyle {
@@ -32,7 +32,7 @@ pub(crate) fn parse_odp_rect(
     attrs: &Attrs<'_>,
     sx: f64,
     sy: f64,
-) -> Result<Option<SlideBox>, EasyOfficeError> {
+) -> Result<Option<SlideBox>, ConsorsOfficeError> {
     let (xs, ys) = (
         attr(attrs, "svg:x").or_else(|| attr(attrs, "x")),
         attr(attrs, "svg:y").or_else(|| attr(attrs, "y")),
@@ -55,7 +55,7 @@ pub(crate) fn parse_odp_rect(
         parse_length_pt(&ws),
         parse_length_pt(&hs),
     ) else {
-        return Err(EasyOfficeError::InvalidArgument(
+        return Err(ConsorsOfficeError::InvalidArgument(
             "ODP 개체 좌표/크기 단위 형식이 올바르지 않습니다.".to_string(),
         ));
     };

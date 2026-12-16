@@ -1,7 +1,7 @@
 //! Pictures inside a page in the thumbnail and the start-window card (PD-132, PD-145).
 
 use super::*;
-use easyoffice_formats::base64_codec;
+use consorsoffice_formats::base64_codec;
 
 const SAMPLE_JPEG: &[u8] =
     include_bytes!("../../../third_party/rhwp/rhwp-studio/public/samples/images/younghi.jpg");

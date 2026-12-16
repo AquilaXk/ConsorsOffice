@@ -344,12 +344,12 @@ impl RichBoxFormat {
 
 pub(crate) fn check_document_text_boxes(
     doc: &crate::RichDocument,
-) -> Result<(), crate::EasyOfficeError> {
+) -> Result<(), crate::ConsorsOfficeError> {
     for block in &doc.blocks {
         if let crate::RichBlock::Paragraph(p) = block {
             for tb in &p.word.text_boxes {
                 if !tb.format.is_valid() {
-                    return Err(crate::EasyOfficeError::InvalidArgument(
+                    return Err(crate::ConsorsOfficeError::InvalidArgument(
                         "텍스트 상자 서식 또는 대체 텍스트가 허용 범위를 초과했습니다.".to_string(),
                     ));
                 }

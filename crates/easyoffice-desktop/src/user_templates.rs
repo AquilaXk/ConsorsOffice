@@ -17,7 +17,7 @@ use crate::save_file::write_document_bytes;
 use crate::save_verify::verify_document_bytes;
 use crate::shell_caller::ShellCaller;
 use crate::IpcError;
-use easyoffice_app::EasyOfficeIpcRouter;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -344,7 +344,7 @@ where
     if trimmed_b64.len() / 4 * 3 > MAX_USER_TEMPLATE_BYTES + 3 {
         return Err("템플릿 크기가 10 MiB 한도를 초과했습니다.".to_string());
     }
-    let bytes = EasyOfficeIpcRouter::decode_base64(trimmed_b64)
+    let bytes = ConsorsOfficeIpcRouter::decode_base64(trimmed_b64)
         .ok_or_else(|| "템플릿 데이터가 올바른 Base64가 아닙니다.".to_string())?;
     if bytes.is_empty() {
         return Err("빈 템플릿은 저장할 수 없습니다.".to_string());
@@ -575,7 +575,7 @@ pub async fn delete_user_template(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use easyoffice_formats::{
+    use consorsoffice_formats::{
         pack_dotx_rich, DocumentFormat, RichBlock, RichDocument, RichParagraph, RichRun,
         UniversalFormatConverter,
     };
@@ -621,7 +621,7 @@ mod tests {
 
         let payload = read_in_dir(dir.path(), &saved_p.id).unwrap();
         assert_eq!(payload.file_name, "월간 보고서.template");
-        let decoded = EasyOfficeIpcRouter::decode_base64(&payload.base64).unwrap();
+        let decoded = ConsorsOfficeIpcRouter::decode_base64(&payload.base64).unwrap();
         let read_back = UniversalFormatConverter::decode_rich(&decoded, Some("template")).unwrap();
         assert_eq!(read_back.format, DocumentFormat::Pages);
 
@@ -745,7 +745,7 @@ mod tests {
         );
         let read_v2 = read_in_dir(dir.path(), &saved_v2.id).unwrap();
         assert_eq!(read_v2.name, "월간 보고서");
-        let decoded_v2 = EasyOfficeIpcRouter::decode_base64(&read_v2.base64).unwrap();
+        let decoded_v2 = ConsorsOfficeIpcRouter::decode_base64(&read_v2.base64).unwrap();
         assert_ne!(decoded_v2, v1_bytes);
         assert_eq!(list_in_dir(dir.path()).unwrap().len(), 1);
     }

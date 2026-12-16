@@ -2,10 +2,10 @@
 //! page's layout and rules; a bad request or an unknown session changes nothing.
 
 use super::*;
-use easyoffice_formats::StrictJsonValue;
+use consorsoffice_formats::StrictJsonValue;
 
 fn call(body: &str) -> StrictJsonValue {
-    let res = EasyOfficeIpcRouter::dispatch("evaluate_sheet", body).unwrap();
+    let res = ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", body).unwrap();
     StrictJsonValue::parse(&res).unwrap()
 }
 
@@ -108,7 +108,7 @@ fn row_heights_follow_a_row_edit_and_a_bad_height_changes_nothing() {
     assert_eq!(field(&cols, "rowHeights").to_json_string(), heights);
     for bad in ["[[2,0]]", "[[2,410]]", "[[0,20]]", "[[2,\"20\"]]", "{}"] {
         assert!(
-            EasyOfficeIpcRouter::dispatch("evaluate_sheet", &edit("insert", 1, 1, bad)).is_err(),
+            ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", &edit("insert", 1, 1, bad)).is_err(),
             "{bad}"
         );
     }
@@ -209,7 +209,7 @@ fn bad_requests_and_missing_sessions_are_refused() {
         format!("{{\"sessionAction\":\"structure\",\"session\":\"{id}\",\"sheet\":\"Nope\",\"axis\":\"row\",\"op\":\"insert\",\"at\":1,\"count\":1}}"),
         format!("{{\"sessionAction\":\"structure\",\"session\":\"{id}\",\"sheet\":\"S\",\"axis\":\"row\",\"op\":\"insert\",\"at\":1,\"count\":1,\"merges\":[\"A1\"]}}"),
     ] {
-        assert!(EasyOfficeIpcRouter::dispatch("evaluate_sheet", &body).is_err(), "{body}");
+        assert!(ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", &body).is_err(), "{body}");
     }
     let res = call("{\"sessionAction\":\"structure\",\"session\":\"ssnone\",\"sheet\":\"S\",\"axis\":\"row\",\"op\":\"insert\",\"at\":1,\"count\":1}");
     assert_eq!(res.to_json_string(), "{\"expired\":true}");
@@ -281,7 +281,7 @@ fn the_groups_follow_the_edit_and_a_bad_outline_changes_nothing() {
             r#"{{"sessionAction":"structure","session":"{id}","sheet":"S","axis":"row","op":"insert","at":1,"count":1,"outline":{bad}}}"#
         );
         assert!(
-            EasyOfficeIpcRouter::dispatch("evaluate_sheet", &body).is_err(),
+            ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", &body).is_err(),
             "{bad}"
         );
     }
@@ -350,13 +350,13 @@ fn a_column_edit_scoped_to_rows_shifts_cells_right_and_left_with_their_reference
 
     // A merge that the block tears and a bad scope change nothing.
     let torn = edit("insert", r#","merges":["C2:C3"]"#);
-    assert!(EasyOfficeIpcRouter::dispatch("evaluate_sheet", &torn).is_err());
+    assert!(ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", &torn).is_err());
     for rows in ["[3,2]", "[0,1]", "[1]", "[2,1048577]", r#"["a","b"]"#] {
         let body = format!(
             r#"{{"sessionAction":"structure","session":"{id}","sheet":"S","axis":"col","op":"insert","at":3,"count":1,"rows":{rows}}}"#
         );
         assert!(
-            EasyOfficeIpcRouter::dispatch("evaluate_sheet", &body).is_err(),
+            ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", &body).is_err(),
             "{rows}"
         );
     }
@@ -374,7 +374,7 @@ fn hostile_link_targets_are_refused_before_the_session_changes() {
             r#"{{"sessionAction":"structure","session":"{id}","sheet":"S","axis":"row","op":"insert","at":1,"count":1,{bad}}}"#
         );
         assert!(
-            EasyOfficeIpcRouter::dispatch("evaluate_sheet", &body).is_err(),
+            ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", &body).is_err(),
             "{bad}"
         );
     }

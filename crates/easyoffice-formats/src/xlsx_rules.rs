@@ -571,7 +571,7 @@ fn validation_xml(dv: &DataValidation) -> String {
 /// Namespace and extension id of the part that tells the check box and the multiple list from a
 /// plain list: the file formats have no such validation, so it is written as the list of its
 /// values and this extension (ignored by other programs) names the rules that are more.
-const KIND_NS: &str = "urn:easyoffice:sheet-rules";
+const KIND_NS: &str = "urn:consorsoffice:sheet-rules";
 const KIND_EXT_URI: &str = "{4D0B5E1C-7A52-4C77-9F0A-2E6B1D93A8C4}";
 
 /// Inner `<ext uri="...">...</ext>` fragment (no outer `<extLst>`) for checkbox / multi-select DV

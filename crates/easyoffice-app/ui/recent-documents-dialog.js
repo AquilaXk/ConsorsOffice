@@ -6,7 +6,7 @@
   //
   // Adapted from the reference app `apps/studio-host/src/ui/recent-documents-dialog.ts` (MIT, Copyright (c)
   // 2025-2026 Edward Kim; see THIRD_PARTY_NOTICES.md), rewritten as plain JavaScript with the same
-  // class names. EasyOffice differences: entries are `{ id, name, kind }` (the page never sees
+  // class names. ConsorsOffice differences: entries are `{ id, name, kind }` (the page never sees
   // paths), and the second line shows the document kind. "목록 비우기" asks the
   // caller to clear the list (no confirmation, as in the reference app) and closes on success.
 

@@ -22,7 +22,7 @@ use crate::rich_slide_ext::{
 use crate::rich_slide_guides::{SlideGuide, GUIDE_UNITS_PER_PT, MAX_GUIDE_POS, MAX_SLIDE_GUIDES};
 use crate::rtf_xml_helpers::extract_attr;
 use crate::xml_stream::{attr, XmlEvent, XmlReader};
-use crate::{EasyOfficeError, XmlSanitizer, ZipArchiveEntry};
+use crate::{ConsorsOfficeError, XmlSanitizer, ZipArchiveEntry};
 
 const MAX_SETTINGS_EVENTS: usize = 16_384;
 
@@ -99,7 +99,7 @@ pub(crate) fn presentation_settings_xml(settings: &DeckSettings, pages: &[String
 pub(crate) fn read_custom_shows(
     raw: Vec<(String, String)>,
     pages: &[String],
-) -> Result<Vec<crate::rich_slide_ext::CustomShow>, EasyOfficeError> {
+) -> Result<Vec<crate::rich_slide_ext::CustomShow>, ConsorsOfficeError> {
     let mut first = std::collections::HashMap::new();
     for (i, name) in pages.iter().enumerate() {
         first.entry(name.as_str()).or_insert(i);
@@ -290,12 +290,12 @@ pub(crate) fn build_odp_settings_xml(settings: &DeckSettings) -> Option<String> 
 pub(crate) fn read_odp_settings_xml(
     entries: &[ZipArchiveEntry],
     settings: &mut DeckSettings,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let Some(entry) = entries.iter().find(|e| e.path == "settings.xml") else {
         return Ok(());
     };
     let xml = std::str::from_utf8(&entry.data)
-        .map_err(|_| EasyOfficeError::InvalidUtf8("ODP settings.xml UTF-8 오류".to_string()))?;
+        .map_err(|_| ConsorsOfficeError::InvalidUtf8("ODP settings.xml UTF-8 오류".to_string()))?;
     XmlSanitizer::validate_safe_xml(xml)?;
     let mut reader = XmlReader::with_budget(xml, MAX_SETTINGS_EVENTS);
     let mut active: Option<String> = None;

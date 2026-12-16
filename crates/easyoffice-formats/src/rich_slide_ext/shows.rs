@@ -10,7 +10,7 @@
 
 use std::collections::HashSet;
 
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 
 /// Longest object, show or section name (in characters).
 pub const MAX_SHAPE_NAME_CHARS: usize = 64;
@@ -53,9 +53,9 @@ fn fallback(prefix: &str, n: usize) -> String {
 pub fn finish_custom_shows(
     shows: Vec<CustomShow>,
     slide_count: usize,
-) -> Result<Vec<CustomShow>, EasyOfficeError> {
+) -> Result<Vec<CustomShow>, ConsorsOfficeError> {
     if shows.len() > MAX_CUSTOM_SHOWS || shows.iter().any(|s| s.slides.len() > MAX_SHOW_SLIDES) {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "사용자 지정 쇼 수나 쇼당 슬라이드 수가 상한({MAX_CUSTOM_SHOWS}/{MAX_SHOW_SLIDES})을 초과했습니다."
         )));
     }
@@ -93,9 +93,9 @@ pub fn finish_custom_shows(
 pub fn finish_sections(
     sections: Vec<DeckSection>,
     slide_count: usize,
-) -> Result<Vec<DeckSection>, EasyOfficeError> {
+) -> Result<Vec<DeckSection>, ConsorsOfficeError> {
     if sections.len() > MAX_SECTIONS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "구역 수가 상한({MAX_SECTIONS})을 초과했습니다."
         )));
     }
@@ -127,10 +127,10 @@ pub(crate) fn validate_lists(
     shows: &[CustomShow],
     sections: &[DeckSection],
     slide_count: usize,
-) -> Result<(), EasyOfficeError> {
-    let bad = |msg: &str| Err(EasyOfficeError::InvalidArgument(msg.to_string()));
+) -> Result<(), ConsorsOfficeError> {
+    let bad = |msg: &str| Err(ConsorsOfficeError::InvalidArgument(msg.to_string()));
     if shows.len() > MAX_CUSTOM_SHOWS || sections.len() > MAX_SECTIONS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "사용자 지정 쇼나 구역 수가 상한을 초과했습니다.".to_string(),
         ));
     }

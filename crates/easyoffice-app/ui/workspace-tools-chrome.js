@@ -1,6 +1,6 @@
 // 드래그 커밋 스로틀: 오픈소스 슬라이더 패턴을 각색 (출처는 THIRD_PARTY_NOTICES.md 참조).
 // The status bar zoom slider previews the dragged value at once, commits the zoom at most every
-// 50 ms while dragging, and flushes the last value when the drag ends; the rest is EasyOffice's.
+// 50 ms while dragging, and flushes the last value when the drag ends; the rest is ConsorsOffice's.
 (function (host) {
   "use strict";
 

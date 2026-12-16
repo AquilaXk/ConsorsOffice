@@ -1,7 +1,7 @@
 //! Opening the web or mail address of a sheet link in the system's own program (PD-218).
 //!
 //! This is the one command that takes an address from the page, so it does not trust it: the address
-//! has to pass the policy of the cell links (`easyoffice_formats::link_target`: a plain `http`, `https`
+//! has to pass the policy of the cell links (`consorsoffice_formats::link_target`: a plain `http`, `https`
 //! or `mailto` address, no control character or space, at most 2,048 characters), parse as a URL with a
 //! host for the web schemes and carry no user name or password. `file:`, `javascript:`, `data:`, an
 //! address inside the workbook (`#...`) and everything else are refused here as well as in the page.
@@ -12,7 +12,7 @@ use crate::shell_caller::ShellCaller;
 
 /// The address to hand to the system, or `None` when it is not a plain web or mail address.
 pub(crate) fn open_target(raw: &str) -> Option<String> {
-    let kept = easyoffice_formats::link_target(raw)?;
+    let kept = consorsoffice_formats::link_target(raw)?;
     let url = tauri::Url::parse(&kept).ok()?;
     let allowed = match url.scheme() {
         "http" | "https" => url.host_str().is_some_and(|host| !host.is_empty()),

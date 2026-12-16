@@ -1,4 +1,4 @@
-// EasyOffice: 보안 ▸ 배포용 문서 편집 (PD-431). Invokes the engine's `convertToEditable()` on the
+// ConsorsOffice: 보안 ▸ 배포용 문서 편집 (PD-431). Invokes the engine's `convertToEditable()` on the
 // loaded HWP/HWPX document and returns the editor to normal edit mode so view-only/distribution
 // documents can be edited intentionally.
 import type { CommandDef } from '@/command/types';

@@ -1,10 +1,10 @@
 /**
- * EasyOffice fork of rhwp-studio/src/core/font-loader.ts (config/rhwp-studio-overrides.json).
+ * ConsorsOffice fork of rhwp-studio/src/core/font-loader.ts (config/rhwp-studio-overrides.json).
  *
  * Differences from upstream:
  *   - fonts are registered only through the FontFace API (document.fonts.add); no <style>
  *     element is injected, so the page needs no style-src 'unsafe-inline'.
- *   - only fonts bundled with EasyOffice (assets/fonts, listed at build time in
+ *   - only fonts bundled with ConsorsOffice (assets/fonts, listed at build time in
  *     __EO_BUNDLED_FONT_FILES__) are ever requested. External (CDN) entries and catalog
  *     entries without a shipped file are skipped, so nothing is fetched from the network.
  *   - the nine static Pretendard catalog files are served by the one variable file with the
@@ -63,12 +63,12 @@ export interface WebFontSupplyDecision extends WebFontSupplySnapshot {
 }
 
 // Canonical registry의 Canvas2D webfont projection. CanvasKit 공급 계획과 공유하지 않는다.
-// The catalog supplies the two default HWP families only from a CDN (a non-OFL font). EasyOffice
+// The catalog supplies the two default HWP families only from a CDN (a non-OFL font). ConsorsOffice
 // serves those names from bundled OFL fonts instead, so a document in the default fonts still renders
 // with a bundled Hangul face when the PC has no matching system font.
 const BUNDLED_ALIAS_ENTRIES: readonly FontEntry[] = [
-  { name: '함초롬바탕', file: 'fonts/NotoSerifKR-Regular.woff2', format: 'woff2', ruleId: 'easyoffice.bundled-alias' },
-  { name: '함초롬돋움', file: 'fonts/NotoSansKR-Regular.woff2', format: 'woff2', ruleId: 'easyoffice.bundled-alias' },
+  { name: '함초롬바탕', file: 'fonts/NotoSerifKR-Regular.woff2', format: 'woff2', ruleId: 'consorsoffice.bundled-alias' },
+  { name: '함초롬돋움', file: 'fonts/NotoSansKR-Regular.woff2', format: 'woff2', ruleId: 'consorsoffice.bundled-alias' },
 ];
 
 const FONT_LIST: readonly FontEntry[] = [...FONT_RULE_WEBFONT_ENTRIES, ...BUNDLED_ALIAS_ENTRIES];
@@ -102,7 +102,7 @@ const BUNDLED_FONT_FILES: ReadonlySet<string> = new Set(
   typeof __EO_BUNDLED_FONT_FILES__ === 'undefined' ? [] : __EO_BUNDLED_FONT_FILES__,
 );
 
-/** True for catalog entries whose font file ships with EasyOffice, directly or as the Pretendard variable file (PD-298). */
+/** True for catalog entries whose font file ships with ConsorsOffice, directly or as the Pretendard variable file (PD-298). */
 function isBundledFontFile(file: string): boolean {
   return BUNDLED_FONT_FILES.has(variableFaceFor(file)?.file ?? file);
 }

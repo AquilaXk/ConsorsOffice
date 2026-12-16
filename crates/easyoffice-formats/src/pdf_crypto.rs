@@ -5,7 +5,7 @@
 //! - Caps payload size at [`FormatDetector::MAX_PAYLOAD_BYTES`], password length at 1,024 UTF-8 bytes,
 //!   object count at [`MAX_PDF_INDIRECT_OBJECTS`], and nesting depth at [`MAX_PDF_NESTING_DEPTH`].
 //! - Rejects legacy weak algorithms (RC4 `V=1..3`, `V=4`, `/CFM /V2`, `/CFM /AESV2`) and unknown
-//!   security handlers fail-closed with [`EasyOfficeError::EncryptedDocumentUnsupported`].
+//!   security handlers fail-closed with [`ConsorsOfficeError::EncryptedDocumentUnsupported`].
 //! - Compares password hashes and `/Perms` integrity checks in constant time (`subtle::ConstantTimeEq`)
 //!   and zeroes file encryption keys on drop.
 
@@ -32,7 +32,7 @@ use super::pdf_object_graph::{
 };
 use super::PdfTopLevelScan;
 use crate::decode_budget::DecodeBudget;
-use crate::{ContainerFamily, DocumentFormat, EasyOfficeError, FormatDetector};
+use crate::{ConsorsOfficeError, ContainerFamily, DocumentFormat, FormatDetector};
 
 const PDF_HEADER_ENCRYPTED: &[u8] = b"%PDF-2.0\n%\xE2\xE3\xCF\xD3\n";
 const PDF_HEADER_DECRYPTED: &[u8] = b"%PDF-1.7\n%\xE2\xE3\xCF\xD3\n";
@@ -96,15 +96,15 @@ fn collect_latest_trailer<'a>(
     out
 }
 
-fn validate_pdf_signature_and_size(bytes: &[u8]) -> Result<(), EasyOfficeError> {
+fn validate_pdf_signature_and_size(bytes: &[u8]) -> Result<(), ConsorsOfficeError> {
     if bytes.len() > FormatDetector::MAX_PAYLOAD_BYTES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "PDF 파일 크기가 허용 상한을 초과했습니다.".to_string(),
         ));
     }
     let detected = FormatDetector::detect(bytes, Some("pdf"))?;
     if detected != DocumentFormat::Pdf {
-        return Err(EasyOfficeError::SignatureMismatch {
+        return Err(ConsorsOfficeError::SignatureMismatch {
             expected: ContainerFamily::PdfIso32000,
             detail: "유효한 PDF 시그니처가 아닙니다.".to_string(),
         });
@@ -122,7 +122,7 @@ pub fn is_pdf_encrypted(bytes: &[u8]) -> bool {
     let mut scan = PdfTopLevelScan::new(bytes);
     match scan.run() {
         Ok(()) => scan.has_encrypt,
-        Err(EasyOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pdf)) => true,
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pdf)) => true,
         Err(_) => false,
     }
 }
@@ -141,39 +141,39 @@ struct ParsedEncryptDict {
 fn parse_encrypt_dict(
     enc_val: &PdfObjValue,
     objects: &HashMap<(u32, u16), PdfIndirectObject>,
-) -> Result<ParsedEncryptDict, EasyOfficeError> {
+) -> Result<ParsedEncryptDict, ConsorsOfficeError> {
     let Some(PdfObjValue::Dict(d)) = resolve_value(enc_val, objects) else {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "PDF /Encrypt 딕셔너리를 해석할 수 없습니다.".to_string(),
         ));
     };
     if !dict_name_eq(d, "/Filter", "/Standard") {
-        return Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        return Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pdf,
         ));
     }
     let version = dict_get(d, "/V")
         .and_then(|v| resolve_int(v, objects))
         .ok_or_else(|| {
-            EasyOfficeError::CorruptedContainer(
+            ConsorsOfficeError::CorruptedContainer(
                 "PDF /Encrypt /V 항목이 누락되었습니다.".to_string(),
             )
         })?;
     let revision_i64 = dict_get(d, "/R")
         .and_then(|v| resolve_int(v, objects))
         .ok_or_else(|| {
-            EasyOfficeError::CorruptedContainer(
+            ConsorsOfficeError::CorruptedContainer(
                 "PDF /Encrypt /R 항목이 누락되었습니다.".to_string(),
             )
         })?;
     if version != 5 || !matches!(revision_i64, 5 | 6) {
-        return Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        return Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pdf,
         ));
     }
     if let Some(len_bits) = dict_get(d, "/Length").and_then(|v| resolve_int(v, objects)) {
         if len_bits != 256 {
-            return Err(EasyOfficeError::EncryptedDocumentUnsupported(
+            return Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
                 DocumentFormat::Pdf,
             ));
         }
@@ -183,7 +183,7 @@ fn parse_encrypt_dict(
     let p_i64 = dict_get(d, "/P")
         .and_then(|v| resolve_int(v, objects))
         .ok_or_else(|| {
-            EasyOfficeError::CorruptedContainer(
+            ConsorsOfficeError::CorruptedContainer(
                 "PDF /Encrypt /P 권한 항목이 누락되었습니다.".to_string(),
             )
         })?;
@@ -193,7 +193,7 @@ fn parse_encrypt_dict(
         // Real-world PDF writers often serialize the 32-bit /P bitfield as unsigned (e.g. 4294967292 for -4).
         unsigned as i32
     } else {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "PDF /Encrypt /P 값이 32비트 정수 범위를 벗어났습니다.".to_string(),
         ));
     };
@@ -202,20 +202,20 @@ fn parse_encrypt_dict(
             Some(PdfObjValue::Bool(b)) => *b,
             None => true,
             _ => {
-                return Err(EasyOfficeError::CorruptedContainer(
+                return Err(ConsorsOfficeError::CorruptedContainer(
                     "PDF /EncryptMetadata 값이 불리언이 아닙니다.".to_string(),
                 ));
             }
         };
 
-    let req_bytes = |key: &str| -> Result<Vec<u8>, EasyOfficeError> {
+    let req_bytes = |key: &str| -> Result<Vec<u8>, ConsorsOfficeError> {
         let Some(v) = dict_get(d, key).and_then(|v| resolve_value(v, objects)) else {
-            return Err(EasyOfficeError::CorruptedContainer(format!(
+            return Err(ConsorsOfficeError::CorruptedContainer(format!(
                 "PDF /Encrypt {key} 항목이 누락되었습니다."
             )));
         };
         extract_pdf_string_bytes(v)?.ok_or_else(|| {
-            EasyOfficeError::CorruptedContainer(format!(
+            ConsorsOfficeError::CorruptedContainer(format!(
                 "PDF /Encrypt {key} 항목이 문자열이 아닙니다."
             ))
         })
@@ -227,18 +227,20 @@ fn parse_encrypt_dict(
     let oe_entry = req_bytes("/OE")?;
     let perms = match dict_get(d, "/Perms").and_then(|v| resolve_value(v, objects)) {
         Some(v) => Some(extract_pdf_string_bytes(v)?.ok_or_else(|| {
-            EasyOfficeError::CorruptedContainer("PDF /Perms 항목이 문자열이 아닙니다.".to_string())
+            ConsorsOfficeError::CorruptedContainer(
+                "PDF /Perms 항목이 문자열이 아닙니다.".to_string(),
+            )
         })?),
         None => None,
     };
 
     if u_entry.len() < 48 || o_entry.len() < 48 || ue_entry.len() != 32 || oe_entry.len() != 32 {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "PDF /Encrypt 키 항목 길이가 ISO 32000-2 V=5 규격과 일치하지 않습니다.".to_string(),
         ));
     }
     if revision_i64 == 6 && perms.as_ref().is_none_or(|p| p.len() != 16) {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "PDF R=6 /Perms 항목이 누락되었거나 16바이트가 아닙니다.".to_string(),
         ));
     }
@@ -258,7 +260,7 @@ fn parse_encrypt_dict(
 fn validate_v5_crypt_filters(
     enc_dict: &[(String, PdfObjValue)],
     objects: &HashMap<(u32, u16), PdfIndirectObject>,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let stm_f = dict_get(enc_dict, "/StmF")
         .and_then(|v| resolve_value(v, objects))
         .and_then(|v| match v {
@@ -274,26 +276,26 @@ fn validate_v5_crypt_filters(
         })
         .unwrap_or("/StdCF");
     if stm_f != str_f || stm_f == "/Identity" {
-        return Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        return Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pdf,
         ));
     }
     let Some(PdfObjValue::Dict(cf)) =
         dict_get(enc_dict, "/CF").and_then(|v| resolve_value(v, objects))
     else {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "PDF V=5 /CF 암호 필터 딕셔너리가 누락되었습니다.".to_string(),
         ));
     };
     let Some(PdfObjValue::Dict(std_cf)) =
         dict_get(cf, stm_f).and_then(|v| resolve_value(v, objects))
     else {
-        return Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        return Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pdf,
         ));
     };
     if !dict_name_eq(std_cf, "/CFM", "/AESV3") {
-        return Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        return Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pdf,
         ));
     }
@@ -347,21 +349,21 @@ fn build_encrypt_dict_value(mat: &R6EncryptMaterial) -> PdfObjValue {
 }
 
 /// Structurally verifies an encrypted PDF container without requiring the password (used by save verification).
-pub fn verify_encrypted_pdf_structure(bytes: &[u8]) -> Result<(), EasyOfficeError> {
+pub fn verify_encrypted_pdf_structure(bytes: &[u8]) -> Result<(), ConsorsOfficeError> {
     validate_pdf_signature_and_size(bytes)?;
     let mut scan = PdfTopLevelScan::new(bytes);
     scan.run()?;
     if !scan.has_encrypt {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "암호화된 PDF에 /Encrypt 항목이 없습니다.".to_string(),
         ));
     }
     let merged = collect_latest_trailer(&scan.objects, &scan.trailers);
     let enc_val = merged.encrypt.ok_or_else(|| {
-        EasyOfficeError::CorruptedContainer("PDF 트레일러 /Encrypt 항목이 없습니다.".to_string())
+        ConsorsOfficeError::CorruptedContainer("PDF 트레일러 /Encrypt 항목이 없습니다.".to_string())
     })?;
     if merged.root.is_none() {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "암호화된 PDF 트레일러 /Root 항목이 없습니다.".to_string(),
         ));
     }
@@ -374,7 +376,7 @@ fn unpack_obj_streams_for_rewrite(
     scan: &mut PdfTopLevelScan<'_>,
     decrypt_key: Option<&[u8]>,
     encrypt_ref: Option<(u32, u16)>,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let mut obj_stms: Vec<((u32, u16), usize)> = scan
         .objects
         .iter()
@@ -431,7 +433,7 @@ fn unpack_obj_streams_for_rewrite(
             Some(buf) => buf,
             None => {
                 if filter_input.len() > remaining_budget {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                         "PDF ObjStm 스트림 바이트 예산을 초과했습니다.".to_string(),
                     ));
                 }
@@ -453,26 +455,26 @@ fn unpack_obj_streams_for_rewrite(
 }
 
 /// Encrypts a plain PDF document using ISO 32000-2 Standard Security Handler (`V=5, R=6`, AES-256-CBC).
-pub fn encrypt_pdf_aes256(bytes: &[u8], password: &str) -> Result<Vec<u8>, EasyOfficeError> {
+pub fn encrypt_pdf_aes256(bytes: &[u8], password: &str) -> Result<Vec<u8>, ConsorsOfficeError> {
     validate_pdf_signature_and_size(bytes)?;
     let mat = build_r6_encrypt_material(password)?;
 
     let mut scan = PdfTopLevelScan::new(bytes);
     scan.run()?;
     if scan.has_encrypt {
-        return Err(EasyOfficeError::InvalidArgument(
+        return Err(ConsorsOfficeError::InvalidArgument(
             "이미 암호화된 PDF 문서는 다시 암호화할 수 없습니다.".to_string(),
         ));
     }
     unpack_obj_streams_for_rewrite(bytes, &mut scan, None, None)?;
     if scan.objects.len() >= MAX_PDF_INDIRECT_OBJECTS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "PDF 객체 수가 허용 상한을 초과했습니다.".to_string(),
         ));
     }
     let merged = collect_latest_trailer(&scan.objects, &scan.trailers);
     let root = merged.root.cloned().ok_or_else(|| {
-        EasyOfficeError::CorruptedContainer("PDF 트레일러 /Root 항목이 없습니다.".to_string())
+        ConsorsOfficeError::CorruptedContainer("PDF 트레일러 /Root 항목이 없습니다.".to_string())
     })?;
     let info = merged.info.cloned();
 
@@ -509,7 +511,7 @@ pub fn encrypt_pdf_aes256(bytes: &[u8], password: &str) -> Result<Vec<u8>, EasyO
         Some(info_dict @ PdfObjValue::Dict(_)) => {
             // ISO 32000-2 Table 15 requires /Info to be an indirect object; promote & encrypt inline dicts.
             max_obj_num = max_obj_num.checked_add(1).ok_or_else(|| {
-                EasyOfficeError::ResourceBudgetExceeded(
+                ConsorsOfficeError::ResourceBudgetExceeded(
                     "PDF 객체 번호가 오버플로우되었습니다.".to_string(),
                 )
             })?;
@@ -528,7 +530,9 @@ pub fn encrypt_pdf_aes256(bytes: &[u8], password: &str) -> Result<Vec<u8>, EasyO
     };
 
     let encrypt_obj_num = max_obj_num.checked_add(1).ok_or_else(|| {
-        EasyOfficeError::ResourceBudgetExceeded("PDF 객체 번호가 오버플로우되었습니다.".to_string())
+        ConsorsOfficeError::ResourceBudgetExceeded(
+            "PDF 객체 번호가 오버플로우되었습니다.".to_string(),
+        )
     })?;
     next_order_seq += 1;
     out_objects.push(RewrittenObject {
@@ -559,24 +563,26 @@ pub fn encrypt_pdf_aes256(bytes: &[u8], password: &str) -> Result<Vec<u8>, EasyO
 }
 
 /// Decrypts an ISO 32000-2 `V=5, R=5/6` (AES-256-CBC) encrypted PDF into a plain PDF byte stream.
-pub fn decrypt_pdf(bytes: &[u8], password: &str) -> Result<Vec<u8>, EasyOfficeError> {
+pub fn decrypt_pdf(bytes: &[u8], password: &str) -> Result<Vec<u8>, ConsorsOfficeError> {
     validate_pdf_signature_and_size(bytes)?;
     let mut scan = PdfTopLevelScan::new(bytes);
     scan.run()?;
     if !scan.has_encrypt {
-        return Err(EasyOfficeError::InvalidArgument(
+        return Err(ConsorsOfficeError::InvalidArgument(
             "암호화되지 않은 PDF 문서입니다.".to_string(),
         ));
     }
     let (root, info, id_val, encrypt_ref, parsed) = {
         let merged = collect_latest_trailer(&scan.objects, &scan.trailers);
         let enc_val = merged.encrypt.ok_or_else(|| {
-            EasyOfficeError::CorruptedContainer(
+            ConsorsOfficeError::CorruptedContainer(
                 "PDF 트레일러 /Encrypt 항목이 없습니다.".to_string(),
             )
         })?;
         let root = merged.root.cloned().ok_or_else(|| {
-            EasyOfficeError::CorruptedContainer("PDF 트레일러 /Root 항목이 없습니다.".to_string())
+            ConsorsOfficeError::CorruptedContainer(
+                "PDF 트레일러 /Root 항목이 없습니다.".to_string(),
+            )
         })?;
         let info = merged.info.cloned();
         let id_val = merged.id.cloned();

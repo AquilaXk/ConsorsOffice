@@ -1,4 +1,4 @@
-// Smoke-only probe for `EasyOffice.exe --smoke` step `frame_ipc` (PD-083). hwp-host.js loads
+// Smoke-only probe for `ConsorsOffice.exe --smoke` step `frame_ipc` (PD-083). hwp-host.js loads
 // this page in a frame with the editor's sandbox ("allow-scripts allow-modals", opaque origin) and the
 // editor's response policy (`studio_frame.rs`), so it sees what a compromised editor would see.
 // It tries to run a harmless app command (a read) with whatever IPC objects the webview put into

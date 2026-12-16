@@ -3,10 +3,10 @@
 //! nothing.
 
 use super::*;
-use easyoffice_formats::StrictJsonValue;
+use consorsoffice_formats::StrictJsonValue;
 
 fn call(body: &str) -> StrictJsonValue {
-    let res = EasyOfficeIpcRouter::dispatch("evaluate_sheet", body).unwrap();
+    let res = ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", body).unwrap();
     StrictJsonValue::parse(&res).unwrap()
 }
 
@@ -107,7 +107,7 @@ fn a_hostile_list_is_refused_without_changing_the_session() {
     set_names(&id, "[{\"name\":\"Keep\",\"refersTo\":\"Sheet1!$A$1\"}]");
     let many = format!(
         "[{}]",
-        (0..easyoffice_formats::MAX_NAMES + 1)
+        (0..consorsoffice_formats::MAX_NAMES + 1)
             .map(|i| format!("{{\"name\":\"n_{i}\",\"refersTo\":\"1\"}}"))
             .collect::<Vec<_>>()
             .join(",")
@@ -122,7 +122,7 @@ fn a_hostile_list_is_refused_without_changing_the_session() {
         ),
     ] {
         assert!(
-            EasyOfficeIpcRouter::dispatch("evaluate_sheet", &body).is_err(),
+            ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", &body).is_err(),
             "{}",
             &body[..80]
         );

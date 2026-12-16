@@ -2,17 +2,17 @@
 //! `sheet_pivot_json::parse_pivot` (its bounds apply), as the definitions the engine registers.
 
 use crate::sheet_pivot_json::parse_pivot;
-use easyoffice_formats::{
-    parse_sheet_and_box, CellBox, EasyOfficeError, PivotAggKind, SheetPivotTable, StrictJsonValue,
-    MAX_PIVOTS_PER_SHEET,
+use consorsoffice_formats::{
+    parse_sheet_and_box, CellBox, ConsorsOfficeError, PivotAggKind, SheetPivotTable,
+    StrictJsonValue, MAX_PIVOTS_PER_SHEET,
 };
-use easyoffice_sheet::{
+use consorsoffice_sheet::{
     CellRange, PackedCellCoordinate, PivotAggregation, PivotFieldFilter, PivotTableDef,
     PivotValueDef, MAX_REGISTERED_PIVOTS, MAX_REGISTERED_PIVOT_BYTES,
 };
 
-fn bad() -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument("피벗 JSON이 올바르지 않습니다: pivots".to_string())
+fn bad() -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument("피벗 JSON이 올바르지 않습니다: pivots".to_string())
 }
 
 fn range_of(b: CellBox) -> Option<CellRange> {
@@ -95,13 +95,13 @@ pub(crate) struct SheetPivots {
 pub(crate) fn pivot_defs(
     sheet: &str,
     value: &StrictJsonValue,
-) -> Result<SheetPivots, EasyOfficeError> {
+) -> Result<SheetPivots, ConsorsOfficeError> {
     if matches!(value, StrictJsonValue::Null) {
         return Ok(SheetPivots::default());
     }
     let items = value.as_array().ok_or_else(bad)?;
     if items.len() > MAX_PIVOTS_PER_SHEET {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "시트 피벗 테이블 수({})가 허용 상한({MAX_PIVOTS_PER_SHEET})을 초과했습니다.",
             items.len()
         )));
@@ -117,7 +117,7 @@ pub(crate) fn pivot_defs(
                 Some(_) => out.omitted.extend(location_of(item)),
                 None => {}
             },
-            Err(EasyOfficeError::ResourceBudgetExceeded(_)) => {
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_)) => {
                 out.omitted.extend(location_of(item));
             }
             Err(err) => return Err(err),
@@ -130,7 +130,7 @@ pub(crate) fn pivot_defs(
 /// pivot tables of all the sheets together stay within what a workbook may register, checked before any is read.
 pub(crate) fn pivots_by_sheet(
     entries: &[(String, StrictJsonValue)],
-) -> Result<Vec<(String, SheetPivots)>, EasyOfficeError> {
+) -> Result<Vec<(String, SheetPivots)>, ConsorsOfficeError> {
     let Some(field) = StrictJsonValue::get_field(entries, "pivots")
         .filter(|v| !matches!(v, StrictJsonValue::Null))
     else {
@@ -146,7 +146,7 @@ pub(crate) fn pivots_by_sheet(
         };
         total = total.saturating_add(count);
         if total > MAX_REGISTERED_PIVOTS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "통합 문서 피벗 테이블 수가 허용 상한({MAX_REGISTERED_PIVOTS})을 초과했습니다."
             )));
         }
@@ -178,14 +178,14 @@ pub(crate) fn with_omitted_pivots(mut json: String, omitted: &[(String, Vec<Stri
         }
         first_sheet = false;
         json.push('"');
-        crate::EasyOfficeIpcRouter::escape_json_into(&mut json, sheet);
+        crate::ConsorsOfficeIpcRouter::escape_json_into(&mut json, sheet);
         json.push_str("\":[");
         for (i, loc) in locs.iter().enumerate() {
             if i > 0 {
                 json.push(',');
             }
             json.push('"');
-            crate::EasyOfficeIpcRouter::escape_json_into(&mut json, loc);
+            crate::ConsorsOfficeIpcRouter::escape_json_into(&mut json, loc);
             json.push('"');
         }
         json.push(']');

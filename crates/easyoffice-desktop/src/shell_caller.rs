@@ -20,7 +20,7 @@ use tauri::ipc::{CommandArg, CommandItem, InvokeError};
 use tauri::Runtime;
 
 /// Request header that carries the token (lower case: `HeaderMap` keys are).
-pub const TOKEN_HEADER: &str = "x-easyoffice-shell";
+pub const TOKEN_HEADER: &str = "x-consorsoffice-shell";
 /// Global the shell document reads; defined only in the top-level document.
 pub const TOKEN_GLOBAL: &str = "__EASYOFFICE_SHELL_TOKEN__";
 const TOKEN_BYTES: usize = 16;

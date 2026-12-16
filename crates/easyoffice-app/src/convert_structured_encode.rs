@@ -2,14 +2,14 @@
 //! bytes of the target format. Sheets get their formulas evaluated for the cached values, document
 //! formats get the displayed grids, and PDF goes through the shell's writer when it offers one.
 
-use easyoffice_formats::{
-    doc_save_loss, pages_write_loss, ppt_legacy_slides_loss, CellValueKind, CsvCodec,
-    DocumentFormat, EasyOfficeError, HAlign, LegacyOle2Codec, LegacyXlsPayload, OdfCodec,
-    OdsUnpacked, OoxmlCodec, PdfWriteOptions, RichBlock, RichDocument, RichParagraph, RichRun,
-    SheetShown, SheetStyling, SpillRef, UniversalDocumentModel, UniversalFormatConverter, VAlign,
+use consorsoffice_formats::{
+    doc_save_loss, pages_write_loss, ppt_legacy_slides_loss, CellValueKind, ConsorsOfficeError,
+    CsvCodec, DocumentFormat, HAlign, LegacyOle2Codec, LegacyXlsPayload, OdfCodec, OdsUnpacked,
+    OoxmlCodec, PdfWriteOptions, RichBlock, RichDocument, RichParagraph, RichRun, SheetShown,
+    SheetStyling, SpillRef, UniversalDocumentModel, UniversalFormatConverter, VAlign,
     XlsxCachedValue, XlsxFormulaCache,
 };
-use easyoffice_sheet::{
+use consorsoffice_sheet::{
     EvaluatedCellValue, PackedCellCoordinate, SpillArea, WorkbookEngine, WorkbookEvalTarget,
 };
 
@@ -97,7 +97,7 @@ impl<'a> SpillRefCoverFilter<'a> {
 fn workbook_engine(
     sheets: &[OdsUnpacked],
     stylings: &[SheetStyling],
-) -> Result<WorkbookEngine, EasyOfficeError> {
+) -> Result<WorkbookEngine, ConsorsOfficeError> {
     let mut wb = WorkbookEngine::new();
     for (index, (name, cells)) in sheets.iter().enumerate() {
         let spills = stylings.get(index).map_or(&[][..], |st| &st.spills[..]);
@@ -118,9 +118,11 @@ fn workbook_engine(
         let sheet_styling = stylings.get(index);
         if let Some(styling) = sheet_styling {
             sheet.set_spill_merges(styling.merges.clone());
-            sheet.set_cell_meta(Some(easyoffice_sheet::SheetCellMeta::from_styling(styling)));
+            sheet.set_cell_meta(Some(consorsoffice_sheet::SheetCellMeta::from_styling(
+                styling,
+            )));
         }
-        let set_one = |sheet: &mut easyoffice_sheet::SheetEngine,
+        let set_one = |sheet: &mut consorsoffice_sheet::SheetEngine,
                        row: u32,
                        col: u32,
                        raw: &String| {
@@ -154,7 +156,7 @@ fn workbook_engine(
 fn computed_sheets(
     sheets: &[OdsUnpacked],
     stylings: &[SheetStyling],
-) -> Result<(Vec<OdsUnpacked>, Vec<SheetStyling>, usize), EasyOfficeError> {
+) -> Result<(Vec<OdsUnpacked>, Vec<SheetStyling>, usize), ConsorsOfficeError> {
     let wb = workbook_engine(sheets, stylings)?;
     let mut a1_pairs: Vec<(&str, String)> = Vec::new();
     for (index, (name, cells)) in sheets.iter().enumerate() {
@@ -293,7 +295,7 @@ fn encode_xls(
     stylings: &[SheetStyling],
     title: &str,
     warnings: &mut Vec<String>,
-) -> Result<Vec<u8>, EasyOfficeError> {
+) -> Result<Vec<u8>, ConsorsOfficeError> {
     let (computed, computed_stylings, formulas) = computed_sheets(sheets, stylings)?;
     warn_unsaved_sheet_objects(stylings, "XLS", warnings);
     if formulas > 0 {
@@ -419,7 +421,7 @@ fn encode_delimited(
     format: DocumentFormat,
     title: &str,
     warnings: &mut Vec<String>,
-) -> Result<Vec<u8>, EasyOfficeError> {
+) -> Result<Vec<u8>, ConsorsOfficeError> {
     let label = format.extension().to_uppercase();
     let (computed, computed_stylings, _) = computed_sheets(sheets, stylings)?;
     warn_unsaved_sheet_objects(stylings, &label, warnings);
@@ -471,7 +473,7 @@ fn evaluate_workbook(
     sheets: &[OdsUnpacked],
     stylings: &[SheetStyling],
     with_grids: bool,
-) -> Result<Evaluated, EasyOfficeError> {
+) -> Result<Evaluated, ConsorsOfficeError> {
     // The caches of XLSX and ODS may lack the formulas a slow workbook did not get to; displayed
     // values may not.
     let (mut values, spills) = evaluate_formulas(sheets, stylings, with_grids)?;
@@ -508,7 +510,7 @@ fn evaluate_displays(
     sheets: &[OdsUnpacked],
     stylings: &[SheetStyling],
     warnings: &mut Vec<String>,
-) -> Result<EvaluatedDisplays, EasyOfficeError> {
+) -> Result<EvaluatedDisplays, ConsorsOfficeError> {
     let wb = workbook_engine(sheets, stylings)?;
     let (mut values, spills) = evaluate_formulas_in(&wb, sheets, stylings, true)?;
     let mut all_displays = Vec::with_capacity(sheets.len());
@@ -534,7 +536,7 @@ fn evaluate_formulas(
     sheets: &[OdsUnpacked],
     stylings: &[SheetStyling],
     complete: bool,
-) -> Result<FormulaValues, EasyOfficeError> {
+) -> Result<FormulaValues, ConsorsOfficeError> {
     let wb = workbook_engine(sheets, stylings)?;
     evaluate_formulas_in(&wb, sheets, stylings, complete)
 }
@@ -545,7 +547,7 @@ fn evaluate_formulas_in(
     sheets: &[OdsUnpacked],
     stylings: &[SheetStyling],
     complete: bool,
-) -> Result<FormulaValues, EasyOfficeError> {
+) -> Result<FormulaValues, ConsorsOfficeError> {
     let a1_addrs: Vec<(&str, String)> = sheets
         .iter()
         .enumerate()
@@ -616,7 +618,7 @@ fn sheet_values(
 fn rectangular_grid(
     displays: &[(u32, u32, String)],
     grid_cells: &mut usize,
-) -> Result<ValueGrid, EasyOfficeError> {
+) -> Result<ValueGrid, ConsorsOfficeError> {
     let Some(first) = displays.first() else {
         return Ok(Vec::new());
     };
@@ -630,7 +632,7 @@ fn rectangular_grid(
     let (rows, cols) = ((r1 - r0) as usize + 1, (c1 - c0) as usize + 1);
     *grid_cells = grid_cells.saturating_add(rows.saturating_mul(cols));
     if *grid_cells > MAX_GRID_CELLS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "시트 값 표가 너무 커서 문서 형식으로 저장할 수 없습니다.".to_string(),
         ));
     }
@@ -672,7 +674,7 @@ pub(crate) fn encode_target(
     title: &str,
     writers: ShellWriters<'_>,
     warnings: &mut Vec<String>,
-) -> Result<Vec<u8>, EasyOfficeError> {
+) -> Result<Vec<u8>, ConsorsOfficeError> {
     if format == DocumentFormat::Hwp || (format == DocumentFormat::Hwt && writers.hwp.is_some()) {
         let hwpx = encode_structured(content, DocumentFormat::Hwpx, title, warnings)?;
         return write_hwp(&hwpx, writers.hwp, writers.thumbnail);
@@ -703,7 +705,7 @@ pub(crate) fn encode_source_target(
     title: &str,
     writers: ShellWriters<'_>,
     warnings: &mut Vec<String>,
-) -> Result<Vec<u8>, EasyOfficeError> {
+) -> Result<Vec<u8>, ConsorsOfficeError> {
     let native = matches!(
         source,
         DocumentFormat::Hwp | DocumentFormat::Hwpx | DocumentFormat::Hwtx
@@ -740,8 +742,9 @@ fn encode_rich_for_host(
     cache: Option<&XlsxFormulaCache>,
     thumbnail: Option<&RichThumbnailRenderer<'_>>,
     native_layout_bytes: Option<&[u8]>,
-) -> Result<Vec<u8>, EasyOfficeError> {
-    let Some(render) = thumbnail.filter(|_| easyoffice_formats::supports_thumbnail(format)) else {
+) -> Result<Vec<u8>, ConsorsOfficeError> {
+    let Some(render) = thumbnail.filter(|_| consorsoffice_formats::supports_thumbnail(format))
+    else {
         return UniversalFormatConverter::encode_rich(doc, format, cache);
     };
     if matches!(format, DocumentFormat::Hwpx | DocumentFormat::Hwtx)
@@ -749,7 +752,7 @@ fn encode_rich_for_host(
     {
         let hwpx = UniversalFormatConverter::encode_rich(doc, format, cache)?;
         if let Ok(png) = render(&hwpx) {
-            if let Ok(with_thumb) = easyoffice_formats::embed_thumbnail(format, &hwpx, &png) {
+            if let Ok(with_thumb) = consorsoffice_formats::embed_thumbnail(format, &hwpx, &png) {
                 return Ok(with_thumb);
             }
         }
@@ -802,7 +805,7 @@ pub(crate) fn encode_structured(
     format: DocumentFormat,
     title: &str,
     warnings: &mut Vec<String>,
-) -> Result<Vec<u8>, EasyOfficeError> {
+) -> Result<Vec<u8>, ConsorsOfficeError> {
     encode_structured_with_thumbnail(content, format, title, None, None, warnings)
 }
 
@@ -813,9 +816,9 @@ fn encode_structured_with_thumbnail(
     thumbnail: Option<&RichThumbnailRenderer<'_>>,
     native_layout_bytes: Option<&[u8]>,
     warnings: &mut Vec<String>,
-) -> Result<Vec<u8>, EasyOfficeError> {
+) -> Result<Vec<u8>, ConsorsOfficeError> {
     if format == DocumentFormat::Pages && !matches!(content, StructuredContent::Document(..)) {
-        return Err(EasyOfficeError::InvalidArgument(
+        return Err(ConsorsOfficeError::InvalidArgument(
             "Pages(.pages)로는 문서 내용만 저장할 수 있습니다. 시트·슬라이드는 다른 형식으로 저장하세요."
                 .to_string(),
         ));
@@ -842,12 +845,13 @@ fn encode_structured_with_thumbnail(
         }
         StructuredContent::Workbook(page_sheets, stylings) => {
             // The values, displays and date filters of the workbook count from its own date system (PD-263).
-            let _date_system =
-                easyoffice_sheet::enter_date_system(stylings.first().is_some_and(|st| st.date1904));
+            let _date_system = consorsoffice_sheet::enter_date_system(
+                stylings.first().is_some_and(|st| st.date1904),
+            );
             let _calc_options = crate::sheet_calc_options_json::enter_from_stylings(stylings);
             let _save_meta = crate::sheet_cell_meta_ipc::enter_save_file_name(title, format);
             let skip_save_recalc = stylings.first().is_some_and(|st| {
-                st.calc_options.mode == easyoffice_formats::CalcMode::Manual
+                st.calc_options.mode == consorsoffice_formats::CalcMode::Manual
                     && !st.calc_options.calc_on_save
             });
             // The cells an array filled are its formula's results: the engine gives them (and they come
@@ -885,7 +889,12 @@ fn encode_structured_with_thumbnail(
                         .map(|(name, _)| name.clone())
                         .zip(displays)
                         .collect();
-                    easyoffice_formats::encode_sheet_pdf(title, &named, &display_stylings, &shown)
+                    consorsoffice_formats::encode_sheet_pdf(
+                        title,
+                        &named,
+                        &display_stylings,
+                        &shown,
+                    )
                 }
                 DocumentFormat::Xls => encode_xls(sheets, stylings, title, warnings),
                 DocumentFormat::Csv | DocumentFormat::Tsv => {
@@ -916,7 +925,7 @@ fn encode_structured_with_thumbnail(
             }
         }
         StructuredContent::SlideDeck(deck, pdf_opts) if format == DocumentFormat::Pdf => {
-            easyoffice_formats::encode_slide_pdf_with_options(deck, title, *pdf_opts)
+            consorsoffice_formats::encode_slide_pdf_with_options(deck, title, *pdf_opts)
         }
         StructuredContent::SlideDeck(deck, _) if is_document_format(format) => {
             let doc = slide_deck_to_document(deck, title);

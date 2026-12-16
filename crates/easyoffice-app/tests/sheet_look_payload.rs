@@ -1,8 +1,8 @@
 //! The alignment, wrapping and border keys of a sheet payload reach the XLSX and ODS files, come
 //! back to the page as the same keys, and a bad value refuses the whole save (PD-207).
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{
     read_sheet_styling, BorderEdge, BorderLine, DocumentFormat, HAlign, VAlign,
 };
 
@@ -17,9 +17,9 @@ fn save(dst: &str, style: &str) -> Result<Vec<u8>, String> {
     let payload = format!(
         r#"{{"sourceFormat":"xlsx","targetFormat":"{dst}","title":"t","sheets":[{{"name":"시트","cells":[{{"ref":"A1","raw":"가","style":{style}}}]}}]}}"#
     );
-    let json = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload)
+    let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload)
         .map_err(|e| e.to_string())?;
-    Ok(EasyOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap())
+    Ok(ConsorsOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap())
 }
 
 const LOOK: &str = r#"{"ha":"center","va":"middle","wrap":true,"bd":{"t":"thin:112233","b":"double:000000","l":"dashed:ff0000"}}"#;
@@ -49,9 +49,9 @@ fn look_keys_reach_both_files_and_come_back_as_the_same_keys() {
 
         let payload = format!(
             r#"{{"action":"decode","fileName":"s.{dst}","sourceBase64":"{}"}}"#,
-            EasyOfficeIpcRouter::encode_base64(&bytes)
+            ConsorsOfficeIpcRouter::encode_base64(&bytes)
         );
-        let opened = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap();
+        let opened = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap();
         assert!(
             opened.contains(
                 r#""style":{"ha":"center","va":"middle","wrap":true,"bd":{"t":"thin:112233","b":"double:000000","l":"dashed:ff0000"}}"#

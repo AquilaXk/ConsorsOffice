@@ -1,7 +1,9 @@
 //! RTF `\uN` escapes skip exactly `\ucN` fallback units (a byte, a `\'hh`, a control word or a group),
 //! with `\ucN` scoped to its group, in both RTF readers.
 
-use easyoffice_formats::{DecodedContent, RichBlock, RichRun, RtfCodec, UniversalFormatConverter};
+use consorsoffice_formats::{
+    DecodedContent, RichBlock, RichRun, RtfCodec, UniversalFormatConverter,
+};
 
 fn paragraph_texts(rtf: &str) -> Vec<String> {
     let decoded = UniversalFormatConverter::decode_rich(rtf.as_bytes(), Some("a.rtf")).unwrap();

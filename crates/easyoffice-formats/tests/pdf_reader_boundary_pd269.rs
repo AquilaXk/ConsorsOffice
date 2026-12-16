@@ -6,7 +6,7 @@
 //! that name themselves, Flate bombs, nesting, and lengths that lie must each end in a refusal or
 //! in the text the file really holds, quickly and without a large allocation.
 
-use easyoffice_formats::{deflate_zlib, EasyOfficeError, PdfSerializer};
+use consorsoffice_formats::{deflate_zlib, ConsorsOfficeError, PdfSerializer};
 use std::time::{Duration, Instant};
 
 /// Generous for a shared CI runner on a debug build; a quadratic or unbounded path takes far longer.
@@ -37,7 +37,7 @@ fn timed<T>(work: impl FnOnce() -> T) -> T {
     result
 }
 
-fn text_of(bytes: &[u8]) -> Result<String, EasyOfficeError> {
+fn text_of(bytes: &[u8]) -> Result<String, ConsorsOfficeError> {
     PdfSerializer::parse(bytes).map(|doc| {
         doc.pages
             .iter()
@@ -135,7 +135,8 @@ fn an_object_stream_that_declares_an_absurd_member_count_is_refused() {
     assert!(
         matches!(
             outcome,
-            Err(EasyOfficeError::CorruptedContainer(_) | EasyOfficeError::ResourceBudgetExceeded(_))
+            Err(ConsorsOfficeError::CorruptedContainer(_)
+                | ConsorsOfficeError::ResourceBudgetExceeded(_))
         ),
         "{outcome:?}"
     );
@@ -160,7 +161,8 @@ fn a_flate_bomb_as_page_content_is_refused_by_the_byte_budget() {
     assert!(
         matches!(
             outcome,
-            Err(EasyOfficeError::SecurityViolation(_) | EasyOfficeError::ResourceBudgetExceeded(_))
+            Err(ConsorsOfficeError::SecurityViolation(_)
+                | ConsorsOfficeError::ResourceBudgetExceeded(_))
         ),
         "{outcome:?}"
     );
@@ -179,7 +181,8 @@ fn a_flate_bomb_named_through_a_filter_array_or_a_second_stage_is_refused() {
     assert!(
         matches!(
             outcome,
-            Err(EasyOfficeError::SecurityViolation(_) | EasyOfficeError::ResourceBudgetExceeded(_))
+            Err(ConsorsOfficeError::SecurityViolation(_)
+                | ConsorsOfficeError::ResourceBudgetExceeded(_))
         ),
         "{outcome:?}"
     );
@@ -196,7 +199,8 @@ fn a_flate_bomb_named_through_a_filter_array_or_a_second_stage_is_refused() {
     assert!(
         matches!(
             outcome,
-            Err(EasyOfficeError::SecurityViolation(_) | EasyOfficeError::ResourceBudgetExceeded(_))
+            Err(ConsorsOfficeError::SecurityViolation(_)
+                | ConsorsOfficeError::ResourceBudgetExceeded(_))
         ),
         "{outcome:?}"
     );
@@ -219,9 +223,9 @@ fn a_flate_bomb_in_an_unused_object_counts_against_the_file() {
     assert!(
         matches!(
             outcome,
-            Err(EasyOfficeError::SecurityViolation(_)
-                | EasyOfficeError::ResourceBudgetExceeded(_)
-                | EasyOfficeError::CorruptedContainer(_))
+            Err(ConsorsOfficeError::SecurityViolation(_)
+                | ConsorsOfficeError::ResourceBudgetExceeded(_)
+                | ConsorsOfficeError::CorruptedContainer(_))
         ),
         "{outcome:?}"
     );
@@ -242,7 +246,8 @@ fn arrays_nested_without_end_do_not_overflow_the_stack() {
     assert!(
         matches!(
             outcome,
-            Err(EasyOfficeError::CorruptedContainer(_) | EasyOfficeError::ResourceBudgetExceeded(_))
+            Err(ConsorsOfficeError::CorruptedContainer(_)
+                | ConsorsOfficeError::ResourceBudgetExceeded(_))
         ),
         "{outcome:?}"
     );
@@ -276,7 +281,8 @@ fn dictionaries_nested_without_end_do_not_overflow_the_stack() {
     assert!(
         matches!(
             outcome,
-            Err(EasyOfficeError::CorruptedContainer(_) | EasyOfficeError::ResourceBudgetExceeded(_))
+            Err(ConsorsOfficeError::CorruptedContainer(_)
+                | ConsorsOfficeError::ResourceBudgetExceeded(_))
         ),
         "{outcome:?}"
     );

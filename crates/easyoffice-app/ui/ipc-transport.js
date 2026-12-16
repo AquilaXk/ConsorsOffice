@@ -158,7 +158,7 @@
         "Content-Type": "application/json",
         // Marks the request as the page's own: a script on another origin cannot add this header
         // without a CORS preflight, which the local server never answers.
-        "X-EasyOffice-Ipc": "1",
+        "X-ConsorsOffice-Ipc": "1",
       };
       if (wantsStream) headers.Accept = "text/event-stream, application/json";
       let resp;

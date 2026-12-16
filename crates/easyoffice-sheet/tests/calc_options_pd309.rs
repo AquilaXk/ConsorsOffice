@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use easyoffice_sheet::{
+use consorsoffice_sheet::{
     enter_calc_options, CellChange, EvaluatedCellValue, PackedCellCoordinate, RecalcSession,
     WorkbookEngine, WorkbookEvalTarget,
 };

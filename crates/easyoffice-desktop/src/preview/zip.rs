@@ -6,7 +6,7 @@
 //! budgeted inflater instead of the crate's own (output limit free) decoder.
 
 use super::MAX_THUMBNAIL_BYTES;
-use easyoffice_formats::{open_guarded, GuardedReader, OpenLimits};
+use consorsoffice_formats::{open_guarded, GuardedReader, OpenLimits};
 use std::io::{Read, Seek};
 use zip::{CompressionMethod, ZipArchive};
 
@@ -100,7 +100,7 @@ pub fn read_thumbnail<R: Read + Seek>(src: &mut R) -> Option<Vec<u8>> {
         return if method == CompressionMethod::STORE {
             Some(data)
         } else if method == CompressionMethod::DEFLATE {
-            easyoffice_formats::inflate_raw(&data, MAX_THUMBNAIL_BYTES).ok()
+            consorsoffice_formats::inflate_raw(&data, MAX_THUMBNAIL_BYTES).ok()
         } else {
             None
         };

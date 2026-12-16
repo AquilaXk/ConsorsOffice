@@ -4,16 +4,16 @@
 use crate::rich_document::{RichToc, MAX_TOC_LEVEL, MAX_TOC_PAGE};
 use crate::rich_notes::RichRevision;
 use crate::xml_stream::{attr, Attrs};
-use crate::{EasyOfficeError, RichRun, RichScript};
+use crate::{ConsorsOfficeError, RichRun, RichScript};
 
 /// Deepest open-paragraph stack a reader keeps (a paragraph inside a text box inside a paragraph, and
 /// so on). Real documents stay in single digits; a stream of unclosed paragraph tags does not (PD-262).
 pub(crate) const MAX_OPEN_PARAGRAPHS: usize = 64;
 
 /// Refuses to open another paragraph when `open` paragraphs are already open.
-pub(crate) fn check_paragraph_depth(open: usize) -> Result<(), EasyOfficeError> {
+pub(crate) fn check_paragraph_depth(open: usize) -> Result<(), ConsorsOfficeError> {
     if open >= MAX_OPEN_PARAGRAPHS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "열린 문단이 허용 깊이({MAX_OPEN_PARAGRAPHS})를 초과했습니다."
         )));
     }

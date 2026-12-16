@@ -15,9 +15,9 @@ use crate::sheet_filter_json::{
 };
 use crate::sheet_layout_json::{parse_runs_limited, runs_json};
 use crate::table_style_json::{parse_style_def, write_style_def};
-use crate::EasyOfficeIpcRouter;
-use easyoffice_formats::{
-    parse_hex_rgb, tables_within_bounds, CellBox, EasyOfficeError, SheetTable, StrictJsonValue,
+use crate::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{
+    parse_hex_rgb, tables_within_bounds, CellBox, ConsorsOfficeError, SheetTable, StrictJsonValue,
     TableSlicer, DEFAULT_THEME, MAX_FILTER_ROWS, MAX_SLICERS_PER_TABLE, MAX_SLICER_DIM_PX,
     MAX_SLICER_POS_PX, MAX_TABLES, MAX_TABLE_TEXT_CHARS, MIN_SLICER_DIM_PX,
 };
@@ -26,17 +26,17 @@ use std::fmt::Write;
 const LAST_ROW: u32 = 1_048_575;
 const LAST_COL: u32 = 16_383;
 
-fn bad(what: &str) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(format!("표 JSON이 올바르지 않습니다: {what}"))
+fn bad(what: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(format!("표 JSON이 올바르지 않습니다: {what}"))
 }
 
-fn over() -> EasyOfficeError {
-    EasyOfficeError::ResourceBudgetExceeded(format!(
+fn over() -> ConsorsOfficeError {
+    ConsorsOfficeError::ResourceBudgetExceeded(format!(
         "표 개수·열 개수·범위가 한도({MAX_TABLES}개)를 넘었습니다."
     ))
 }
 
-fn parse_range(v: &StrictJsonValue, what: &str) -> Result<CellBox, EasyOfficeError> {
+fn parse_range(v: &StrictJsonValue, what: &str) -> Result<CellBox, ConsorsOfficeError> {
     v.as_str()
         .filter(|t| t.contains(':') && t.bytes().any(|b| b.is_ascii_digit()))
         .and_then(CellBox::parse)
@@ -44,14 +44,14 @@ fn parse_range(v: &StrictJsonValue, what: &str) -> Result<CellBox, EasyOfficeErr
         .ok_or_else(|| bad(what))
 }
 
-fn text_of(v: &StrictJsonValue, what: &str) -> Result<String, EasyOfficeError> {
+fn text_of(v: &StrictJsonValue, what: &str) -> Result<String, ConsorsOfficeError> {
     v.as_str()
         .filter(|t| t.chars().count() <= MAX_TABLE_TEXT_CHARS)
         .map(str::to_string)
         .ok_or_else(|| bad(what))
 }
 
-fn parse_table(v: &StrictJsonValue) -> Result<SheetTable, EasyOfficeError> {
+fn parse_table(v: &StrictJsonValue) -> Result<SheetTable, ConsorsOfficeError> {
     let obj = v.as_object().ok_or_else(|| bad("tables"))?;
     let field = |key: &str| StrictJsonValue::get_field(obj, key);
     let flag = |key: &str, default: bool| match field(key) {
@@ -145,10 +145,10 @@ fn parse_table(v: &StrictJsonValue) -> Result<SheetTable, EasyOfficeError> {
     Ok(table)
 }
 
-fn parse_slicer(v: &StrictJsonValue, width: u32) -> Result<TableSlicer, EasyOfficeError> {
+fn parse_slicer(v: &StrictJsonValue, width: u32) -> Result<TableSlicer, ConsorsOfficeError> {
     let obj = v.as_object().ok_or_else(|| bad("slicers"))?;
     let field = |key: &str| StrictJsonValue::get_field(obj, key);
-    let u32_of = |key: &str, lo: u32, hi: u32| -> Result<u32, EasyOfficeError> {
+    let u32_of = |key: &str, lo: u32, hi: u32| -> Result<u32, ConsorsOfficeError> {
         field(key)
             .and_then(StrictJsonValue::as_u64)
             .and_then(|n| u32::try_from(n).ok())
@@ -184,21 +184,25 @@ fn parse_slicer(v: &StrictJsonValue, width: u32) -> Result<TableSlicer, EasyOffi
 /// Parses `"workbookTheme"`: `null` (default Office theme) or an array of 12 6-hex RGB strings.
 pub(crate) fn parse_workbook_theme(
     v: &StrictJsonValue,
-) -> Result<Option<[u32; 12]>, EasyOfficeError> {
+) -> Result<Option<[u32; 12]>, ConsorsOfficeError> {
     if matches!(v, StrictJsonValue::Null) {
         return Ok(None);
     }
     let items = v.as_array().filter(|a| a.len() == 12).ok_or_else(|| {
-        EasyOfficeError::InvalidArgument("workbookTheme은 12색 배열이어야 합니다.".into())
+        ConsorsOfficeError::InvalidArgument("workbookTheme은 12색 배열이어야 합니다.".into())
     })?;
     let mut out = [0u32; 12];
     for (slot, item) in out.iter_mut().zip(items) {
         let raw = item.as_str().ok_or_else(|| {
-            EasyOfficeError::InvalidArgument("workbookTheme 색상은 6자리 16진수여야 합니다.".into())
+            ConsorsOfficeError::InvalidArgument(
+                "workbookTheme 색상은 6자리 16진수여야 합니다.".into(),
+            )
         })?;
         let trimmed = raw.strip_prefix('#').unwrap_or(raw);
         *slot = parse_hex_rgb(trimmed).ok_or_else(|| {
-            EasyOfficeError::InvalidArgument("workbookTheme 색상은 6자리 16진수여야 합니다.".into())
+            ConsorsOfficeError::InvalidArgument(
+                "workbookTheme 색상은 6자리 16진수여야 합니다.".into(),
+            )
         })?;
     }
     Ok((out != DEFAULT_THEME).then_some(out))
@@ -224,7 +228,7 @@ pub(crate) struct TablesField {
 
 /// A sheet's `tables` field: `["A1:C5", ...]` (ranges only) or the table objects of [`parse_tables`]. An empty
 /// list is "no tables" in either form and so takes the table form, which clears what the engine holds.
-pub(crate) fn parse_tables_field(v: &StrictJsonValue) -> Result<TablesField, EasyOfficeError> {
+pub(crate) fn parse_tables_field(v: &StrictJsonValue) -> Result<TablesField, ConsorsOfficeError> {
     let items = v.as_array().ok_or_else(|| bad("tables"))?;
     if items.is_empty() || items.iter().any(|item| item.as_object().is_some()) {
         let tables = parse_tables(v)?;
@@ -241,7 +245,7 @@ pub(crate) fn parse_tables_field(v: &StrictJsonValue) -> Result<TablesField, Eas
 }
 
 /// The tables of one sheet from their JSON; they must be within the bounds and share no cell.
-pub(crate) fn parse_tables(v: &StrictJsonValue) -> Result<Vec<SheetTable>, EasyOfficeError> {
+pub(crate) fn parse_tables(v: &StrictJsonValue) -> Result<Vec<SheetTable>, ConsorsOfficeError> {
     let items = v.as_array().ok_or_else(|| bad("tables"))?;
     if items.len() > MAX_TABLES {
         return Err(over());
@@ -254,7 +258,7 @@ pub(crate) fn parse_tables(v: &StrictJsonValue) -> Result<Vec<SheetTable>, EasyO
 }
 
 /// The ranges a session is told for a sheet: `["A1:C5", ...]`.
-pub(crate) fn parse_table_ranges(v: &StrictJsonValue) -> Result<Vec<CellBox>, EasyOfficeError> {
+pub(crate) fn parse_table_ranges(v: &StrictJsonValue) -> Result<Vec<CellBox>, ConsorsOfficeError> {
     let items = v.as_array().ok_or_else(|| bad("tables"))?;
     if items.len() > MAX_TABLES {
         return Err(over());
@@ -269,7 +273,7 @@ pub(crate) fn parse_table_ranges(v: &StrictJsonValue) -> Result<Vec<CellBox>, Ea
 /// in place of the ranges); none when absent.
 pub(crate) fn tables_by_sheet(
     entries: &[(String, StrictJsonValue)],
-) -> Result<Vec<(String, TablesField)>, EasyOfficeError> {
+) -> Result<Vec<(String, TablesField)>, ConsorsOfficeError> {
     let Some(field) = StrictJsonValue::get_field(entries, "tables") else {
         return Ok(Vec::new());
     };
@@ -289,7 +293,7 @@ pub(crate) fn tables_json(tables: &[SheetTable]) -> String {
             out.push(',');
         }
         out.push_str("{\"name\":\"");
-        EasyOfficeIpcRouter::escape_json_into(&mut out, &t.name);
+        ConsorsOfficeIpcRouter::escape_json_into(&mut out, &t.name);
         let _ = write!(
             out,
             "\",\"range\":\"{}\",\"header\":{},\"totals\":{},\"columns\":[",
@@ -302,13 +306,13 @@ pub(crate) fn tables_json(tables: &[SheetTable]) -> String {
                 out.push(',');
             }
             out.push('"');
-            EasyOfficeIpcRouter::escape_json_into(&mut out, column);
+            ConsorsOfficeIpcRouter::escape_json_into(&mut out, column);
             out.push('"');
         }
         out.push(']');
         if let Some(style) = &t.style {
             out.push_str(",\"style\":\"");
-            EasyOfficeIpcRouter::escape_json_into(&mut out, style);
+            ConsorsOfficeIpcRouter::escape_json_into(&mut out, style);
             out.push('"');
         }
         if let Some(def) = &t.style_def {
@@ -337,7 +341,7 @@ pub(crate) fn tables_json(tables: &[SheetTable]) -> String {
                 match col_f {
                     Some(f) => {
                         out.push('"');
-                        EasyOfficeIpcRouter::escape_json_into(&mut out, f);
+                        ConsorsOfficeIpcRouter::escape_json_into(&mut out, f);
                         out.push('"');
                     }
                     None => out.push_str("null"),
@@ -352,7 +356,7 @@ pub(crate) fn tables_json(tables: &[SheetTable]) -> String {
                     out.push(',');
                 }
                 let _ = write!(out, "{{\"col\":{},\"caption\":\"", s.col);
-                EasyOfficeIpcRouter::escape_json_into(&mut out, &s.caption);
+                ConsorsOfficeIpcRouter::escape_json_into(&mut out, &s.caption);
                 let _ = write!(
                     out,
                     "\",\"left\":{},\"top\":{},\"width\":{},\"height\":{},\"multiSelect\":{}}}",
@@ -371,7 +375,7 @@ pub(crate) fn tables_json(tables: &[SheetTable]) -> String {
 mod tests {
     use super::*;
 
-    fn parse(text: &str) -> Result<Vec<SheetTable>, EasyOfficeError> {
+    fn parse(text: &str) -> Result<Vec<SheetTable>, ConsorsOfficeError> {
         parse_tables(&StrictJsonValue::parse(text).unwrap())
     }
 

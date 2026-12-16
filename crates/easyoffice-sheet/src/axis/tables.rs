@@ -7,7 +7,7 @@
 
 use super::layout::shift_runs_on_axis;
 use super::{Axis, AxisEdit, EditKind};
-use easyoffice_formats::{FilterColumn, SheetTable, TableSlicer};
+use consorsoffice_formats::{FilterColumn, SheetTable, TableSlicer};
 use std::collections::HashSet;
 
 #[inline]
@@ -148,7 +148,7 @@ pub fn shift_tables(tables: &[SheetTable], edit: &AxisEdit) -> Vec<SheetTable> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use easyoffice_formats::{CellBox, FilterCriteria};
+    use consorsoffice_formats::{CellBox, FilterCriteria};
 
     fn edit(axis: Axis, kind: EditKind, at1: u32, count: u32) -> AxisEdit {
         AxisEdit::new(axis, kind, at1 - 1, count).unwrap()

@@ -7,7 +7,7 @@ use crate::letter_spacing;
 use crate::rich_document::MAX_PAGE_MARGIN_TWIPS;
 use crate::rich_read_page_setup::fitting_setup;
 use crate::{
-    EasyOfficeError, RichBinding, RichBindingKind, RichPageFrame, RichPageMargins, RichPaper,
+    ConsorsOfficeError, RichBinding, RichBindingKind, RichPageFrame, RichPageMargins, RichPaper,
     RichScript,
 };
 
@@ -170,7 +170,7 @@ impl Reader {
         (ch, ESCAPE_LEN)
     }
 
-    pub(super) fn escape_symbol(&mut self, rest: &str) -> Result<usize, EasyOfficeError> {
+    pub(super) fn escape_symbol(&mut self, rest: &str) -> Result<usize, ConsorsOfficeError> {
         let Some(sym) = rest.chars().next() else {
             return Ok(0);
         };

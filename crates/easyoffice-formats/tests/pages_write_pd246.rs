@@ -6,15 +6,15 @@
 
 mod image_fixture;
 
-use easyoffice_formats::pages_iwa::{decompress_iwa, split_records, IwaRecord};
-use easyoffice_formats::pages_proto::{Message, WireValue};
-use easyoffice_formats::{
-    pages_write_loss, CellMerge, DecodedContent, DocumentFormat, EasyOfficeError, PagesWriteLoss,
-    RichAlignment, RichBinding, RichBindingKind, RichBlock, RichColumns, RichDocument, RichField,
-    RichImage, RichLineSpacing, RichListKind, RichListNumber, RichNumberEnclosure,
-    RichNumberFormat, RichPageFrame, RichPageMargins, RichPaper, RichParagraph, RichRun,
-    RichScript, RichTable, TableCellLink, UniversalFormatConverter, ZipArchiveCodec,
-    ZipSecurityPolicy, MAX_IMAGES_PER_DOCUMENT,
+use consorsoffice_formats::pages_iwa::{decompress_iwa, split_records, IwaRecord};
+use consorsoffice_formats::pages_proto::{Message, WireValue};
+use consorsoffice_formats::{
+    pages_write_loss, CellMerge, ConsorsOfficeError, DecodedContent, DocumentFormat,
+    PagesWriteLoss, RichAlignment, RichBinding, RichBindingKind, RichBlock, RichColumns,
+    RichDocument, RichField, RichImage, RichLineSpacing, RichListKind, RichListNumber,
+    RichNumberEnclosure, RichNumberFormat, RichPageFrame, RichPageMargins, RichPaper,
+    RichParagraph, RichRun, RichScript, RichTable, TableCellLink, UniversalFormatConverter,
+    ZipArchiveCodec, ZipSecurityPolicy, MAX_IMAGES_PER_DOCUMENT,
 };
 use image_fixture::{make_jpeg, make_png};
 use std::time::Instant;
@@ -516,7 +516,7 @@ fn oversized_tables_and_excess_images_fail_closed() {
         None,
     );
     assert!(
-        matches!(err_wide, Err(EasyOfficeError::ResourceBudgetExceeded(_))),
+        matches!(err_wide, Err(ConsorsOfficeError::ResourceBudgetExceeded(_))),
         "{err_wide:?}"
     );
 
@@ -527,7 +527,7 @@ fn oversized_tables_and_excess_images_fail_closed() {
     let err_pics =
         UniversalFormatConverter::encode_rich(&doc(too_many_pics), DocumentFormat::Pages, None);
     assert!(
-        matches!(err_pics, Err(EasyOfficeError::ResourceBudgetExceeded(_))),
+        matches!(err_pics, Err(ConsorsOfficeError::ResourceBudgetExceeded(_))),
         "{err_pics:?}"
     );
 }

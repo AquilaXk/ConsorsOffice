@@ -1,8 +1,8 @@
-use easyoffice_formats::deflate::{
+use consorsoffice_formats::deflate::{
     deflate_raw, deflate_zlib, inflate_auto, inflate_raw, inflate_zlib,
 };
-use easyoffice_formats::{
-    EasyOfficeError, Hwp5Codec, Hwp5DocumentPayload, Hwp5ParagraphRecord, HwpxCodec,
+use consorsoffice_formats::{
+    ConsorsOfficeError, Hwp5Codec, Hwp5DocumentPayload, Hwp5ParagraphRecord, HwpxCodec,
     LegacyOle2Codec, LegacyXlsPayload, OdfCodec, Ole2ContainerCodec, OoxmlCodec, OoxmlPptxPayload,
     OoxmlXlsxPayload, PdfDocumentModel, PdfPageModel, PdfSerializer, UniversalFormatConverter,
     ZipArchiveCodec, ZipSecurityPolicy, MAX_BIFF8_COL, MAX_BIFF8_RECORD_DATA_LEN, MAX_BIFF8_ROW,
@@ -81,7 +81,7 @@ fn test_ooxml_xlsx_pptx_opc_and_multi_sheet_and_limits() {
     };
     assert!(matches!(
         OoxmlCodec::pack_xlsx(&oversized_row_sheet),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
     let oversized_col_sheet = OoxmlXlsxPayload {
         sheet_name: "TooWide".to_string(),
@@ -89,7 +89,7 @@ fn test_ooxml_xlsx_pptx_opc_and_multi_sheet_and_limits() {
     };
     assert!(matches!(
         OoxmlCodec::pack_xlsx(&oversized_col_sheet),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     let pptx_payload = OoxmlPptxPayload {
@@ -262,7 +262,7 @@ fn test_hwp5_limits_multi_section_doc_properties_and_standard_table_records() {
     };
     assert!(matches!(
         Hwp5Codec::pack(&oversized_rows_hwp),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
     let oversized_cols_hwp = Hwp5DocumentPayload {
         version: (5, 0, 3, 0),
@@ -274,7 +274,7 @@ fn test_hwp5_limits_multi_section_doc_properties_and_standard_table_records() {
     };
     assert!(matches!(
         Hwp5Codec::pack(&oversized_cols_hwp),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     fn encode_record(tag_id: u16, level: u16, payload: &[u8]) -> Vec<u8> {
@@ -351,7 +351,7 @@ fn test_biff8_xls_continue_latin1_multisheet_and_legacy_doc_ppt_and_ole2_guards(
     };
     assert!(matches!(
         LegacyOle2Codec::pack_xls(&bad_row_xls),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
     let bad_col_xls = LegacyXlsPayload {
         sheet_name: "Sheet1".to_string(),
@@ -359,7 +359,7 @@ fn test_biff8_xls_continue_latin1_multisheet_and_legacy_doc_ppt_and_ole2_guards(
     };
     assert!(matches!(
         LegacyOle2Codec::pack_xls(&bad_col_xls),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     let long_latin1_a = format!("Café_{}", "A".repeat(4500));
@@ -448,7 +448,7 @@ fn test_biff8_xls_continue_latin1_multisheet_and_legacy_doc_ppt_and_ole2_guards(
     ];
     assert!(matches!(
         Ole2ContainerCodec::pack(&dup_streams),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
     assert_eq!(MAX_OLE2_DIR_ENTRIES, 4096);
 
@@ -626,12 +626,12 @@ fn test_pdf_xref_stream_objstm_tounicode_kerning_and_title_and_stamp() {
         watermark_text: None,
     };
     let packed_long = PdfSerializer::serialize(&long_page_doc);
-    // Strip the `%EASYOFFICE-PDF-JSON:` trailer comment so native stream parser reads the split page objects
+    // Strip the `%ConsorsOfficePDFModelBase64:` trailer comment so native stream parser reads the split page objects
     let stripped_long = {
         let s = String::from_utf8_lossy(&packed_long);
         let filtered: String = s
             .lines()
-            .filter(|l| !l.starts_with("%EASYOFFICE-PDF-JSON:"))
+            .filter(|l| !l.starts_with("%ConsorsOfficePDFModelBase64:"))
             .collect::<Vec<_>>()
             .join("\n");
         filtered.into_bytes()
@@ -655,7 +655,7 @@ fn test_zip_and_deflate_security_and_rfc1951_guards() {
     ];
     assert!(matches!(
         ZipArchiveCodec::pack(&dup_entries),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
 
     let collision_entries = vec![
@@ -664,7 +664,7 @@ fn test_zip_and_deflate_security_and_rfc1951_guards() {
     ];
     assert!(matches!(
         ZipArchiveCodec::pack(&collision_entries),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
 
     let mut valid_zip =
@@ -673,18 +673,18 @@ fn test_zip_and_deflate_security_and_rfc1951_guards() {
     valid_zip[22..26].copy_from_slice(&999u32.to_le_bytes());
     assert!(matches!(
         ZipArchiveCodec::unpack(&valid_zip, &policy),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
 
     let valid_zlib = deflate_zlib(b"Test Adler-32 trailer enforcement");
     let truncated_zlib = &valid_zlib[..valid_zlib.len() - 2];
     assert!(matches!(
         inflate_zlib(truncated_zlib, 1024),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
     assert!(matches!(
         inflate_auto(truncated_zlib, 1024),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 
     let zeroes = vec![0u8; 200_000];

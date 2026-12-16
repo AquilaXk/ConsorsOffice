@@ -1,8 +1,8 @@
 //! Two structured-save details of `convert_document_format` that sit beside the block parser:
 //! the PDF Studio's page settings (`"pdf"` next to `blocks`) and the document form of a slide deck.
 
-use easyoffice_formats::{
-    DocumentFormat, EasyOfficeError, PdfHighlight, PdfHighlightKind, PdfWriteOptions, RichBlock,
+use consorsoffice_formats::{
+    ConsorsOfficeError, DocumentFormat, PdfHighlight, PdfHighlightKind, PdfWriteOptions, RichBlock,
     RichDocument, RichListKind, RichParagraph, RichRun, RichSlideDeck, RichTable, SlideElement,
     SlidePlaceholderRole,
 };
@@ -21,7 +21,9 @@ const SLIDE_TITLE_HEADING_LEVEL: u8 = 2;
 /// `{"rotationDegrees":0|90|180|270,"watermark":"…","stamp":"…","highlight":{"text":"…",
 /// "kind":"highlight"|"underline","color":"#RRGGBB"},"printBackground":bool}`; every key is optional and an absent `pdf`
 /// object writes no settings. Only a PDF target uses them.
-pub(crate) fn parse_pdf_options(entries: &JsonObject) -> Result<PdfWriteOptions, EasyOfficeError> {
+pub(crate) fn parse_pdf_options(
+    entries: &JsonObject,
+) -> Result<PdfWriteOptions, ConsorsOfficeError> {
     let Some(value) = field(entries, "pdf") else {
         return Ok(PdfWriteOptions::default());
     };
@@ -53,7 +55,7 @@ pub(crate) fn parse_pdf_options(entries: &JsonObject) -> Result<PdfWriteOptions,
 }
 
 /// `{"text","kind","color"}`: a non-empty one-line phrase, `highlight` or `underline`, `#RRGGBB`.
-fn parse_highlight(obj: &JsonObject) -> Result<PdfHighlight, EasyOfficeError> {
+fn parse_highlight(obj: &JsonObject) -> Result<PdfHighlight, ConsorsOfficeError> {
     let text = pdf_label(obj, "text")?
         .ok_or_else(|| invalid("구조화 저장: 'pdf.highlight.text'가 필요합니다."))?;
     let kind = match opt_str(obj, "kind")? {
@@ -75,7 +77,7 @@ fn parse_highlight(obj: &JsonObject) -> Result<PdfHighlight, EasyOfficeError> {
 }
 
 /// A one-line label: at most [`MAX_PDF_LABEL_CHARS`] characters, no control characters.
-fn pdf_label(obj: &JsonObject, key: &str) -> Result<Option<String>, EasyOfficeError> {
+fn pdf_label(obj: &JsonObject, key: &str) -> Result<Option<String>, ConsorsOfficeError> {
     match opt_str(obj, key)?.map(str::trim).filter(|s| !s.is_empty()) {
         None => Ok(None),
         Some(text)

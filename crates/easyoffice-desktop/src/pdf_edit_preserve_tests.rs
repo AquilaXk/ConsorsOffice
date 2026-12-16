@@ -8,7 +8,7 @@ use crate::pdf_edit_preserve::decode_pdf_text;
 use crate::pdf_edit_session::EditSession;
 use crate::pdf_edit_wire::WireFormField;
 use crate::pdf_first_page::first_page_png;
-use easyoffice_formats::{PdfDocumentModel, PdfPageModel, PdfSerializer};
+use consorsoffice_formats::{PdfDocumentModel, PdfPageModel, PdfSerializer};
 use hayro_syntax::object::{Array, Dict, MaybeRef, Name, Number, ObjRef, ObjectIdentifier};
 use pdf_writer::types::{ActionType, AnnotationFlags, AnnotationType, CheckBoxState, FieldType};
 use pdf_writer::{Content, Finish, Name as WName, Pdf, Rect, Ref, Str, TextStr};

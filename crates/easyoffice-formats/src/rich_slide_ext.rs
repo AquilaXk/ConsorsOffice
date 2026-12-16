@@ -14,7 +14,7 @@ use crate::rich_slide::{
 };
 use crate::rich_slide_media::MediaClip;
 pub use crate::rich_slide_table::TableSpan;
-use crate::{EasyOfficeError, RichImage};
+use crate::{ConsorsOfficeError, RichImage};
 
 mod action;
 pub(crate) mod anim_ext;
@@ -188,17 +188,17 @@ impl SlideParaFmt {
         *self == Self::default()
     }
 
-    fn validate(&self) -> Result<(), EasyOfficeError> {
+    fn validate(&self) -> Result<(), ConsorsOfficeError> {
         if let SlideBullet::Char(c) = self.bullet {
             if c.is_control() || c.is_whitespace() {
-                return Err(EasyOfficeError::InvalidArgument(
+                return Err(ConsorsOfficeError::InvalidArgument(
                     "슬라이드 글머리 기호는 보이는 한 글자여야 합니다.".to_string(),
                 ));
             }
         }
         if let Some(p) = self.line_spacing_pct {
             if !(MIN_LINE_SPACING_PCT..=MAX_LINE_SPACING_PCT).contains(&p) {
-                return Err(EasyOfficeError::InvalidArgument(format!(
+                return Err(ConsorsOfficeError::InvalidArgument(format!(
                     "슬라이드 줄 간격은 {MIN_LINE_SPACING_PCT}~{MAX_LINE_SPACING_PCT}%여야 합니다."
                 )));
             }
@@ -331,21 +331,21 @@ impl ElementFx {
             && self.shape_fx.as_ref().is_none_or(ShapeEffects::is_empty)
     }
 
-    fn validate(&self) -> Result<(), EasyOfficeError> {
+    fn validate(&self) -> Result<(), ConsorsOfficeError> {
         if self.crop.is_some_and(|c| !c.is_valid()) {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "슬라이드 그림 자르기는 각 변이 99% 이하이고 가로·세로에 1% 이상 남아야 합니다."
                     .to_string(),
             ));
         }
         if self.src_pad.is_some_and(|p| !is_valid_src_pad(p)) {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "슬라이드 그림 여백(srcRect)이 허용 범위를 벗어났습니다.".to_string(),
             ));
         }
         check_spacing_cpt(self.spacing_cpt)?;
         if self.text_cols.is_some_and(|c| !c.is_valid()) {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "슬라이드 텍스트 열은 2~16개, 간격은 0~200pt여야 합니다.".to_string(),
             ));
         }
@@ -354,7 +354,7 @@ impl ElementFx {
             .as_deref()
             .is_some_and(|n| clean_name(n, MAX_SHAPE_NAME_CHARS).as_deref() != Some(n))
         {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "슬라이드 개체 이름이 비었거나 너무 깁니다.".to_string(),
             ));
         }
@@ -363,19 +363,19 @@ impl ElementFx {
             .as_deref()
             .is_some_and(|a| a.len() > MAX_ALT_TEXT_BYTES || a.chars().any(char::is_control))
         {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "슬라이드 대체 텍스트가 허용 상한({MAX_ALT_TEXT_BYTES}바이트)을 초과하거나 제어 문자를 포함했습니다."
             )));
         }
         for face in [&self.font, &self.east_font].into_iter().flatten() {
             if clean_face(face).as_deref() != Some(face.as_str()) {
-                return Err(EasyOfficeError::InvalidArgument(
+                return Err(ConsorsOfficeError::InvalidArgument(
                     "슬라이드 글꼴 이름이 올바르지 않습니다.".to_string(),
                 ));
             }
         }
         if !self.rotation_deg.is_finite() || !(0.0..360.0).contains(&self.rotation_deg) {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "슬라이드 개체 회전각은 0 이상 360 미만이어야 합니다.".to_string(),
             ));
         }
@@ -389,7 +389,7 @@ impl ElementFx {
             check_range(s.dist_pt, MAX_SHADOW_PT, "슬라이드 그림자 거리")?;
             if s.alpha_pct > 100 || !s.angle_deg.is_finite() || !(0.0..360.0).contains(&s.angle_deg)
             {
-                return Err(EasyOfficeError::InvalidArgument(
+                return Err(ConsorsOfficeError::InvalidArgument(
                     "슬라이드 그림자 투명도는 0~100%, 각도는 0 이상 360 미만이어야 합니다."
                         .to_string(),
                 ));
@@ -622,19 +622,19 @@ impl SlideExt {
     }
 
     /// Enforces the slide budgets and that fx, group and animation entries refer to real objects.
-    pub fn validate(&self, element_ids: &HashSet<&str>) -> Result<(), EasyOfficeError> {
+    pub fn validate(&self, element_ids: &HashSet<&str>) -> Result<(), ConsorsOfficeError> {
         if self.fx.len() > MAX_ELEMENTS_PER_SLIDE
             || self.groups.len() > MAX_SLIDE_GROUPS
             || self.anims.len() > MAX_SLIDE_ANIMS
         {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "슬라이드 효과·그룹·애니메이션 수가 상한({MAX_ELEMENTS_PER_SLIDE}/{MAX_SLIDE_GROUPS}/{MAX_SLIDE_ANIMS})을 초과했습니다."
             )));
         }
         let mut seen = HashSet::new();
         for fx in &self.fx {
             if !element_ids.contains(fx.id.as_str()) || !seen.insert(fx.id.as_str()) {
-                return Err(EasyOfficeError::InvalidArgument(format!(
+                return Err(ConsorsOfficeError::InvalidArgument(format!(
                     "슬라이드 개체 효과의 대상 '{}'이 없거나 중복입니다.",
                     fx.id
                 )));
@@ -645,14 +645,14 @@ impl SlideExt {
         let known = self.known_ids(element_ids);
         for a in &self.anims {
             if !known.contains(a.target.as_str()) {
-                return Err(EasyOfficeError::InvalidArgument(format!(
+                return Err(ConsorsOfficeError::InvalidArgument(format!(
                     "애니메이션 대상 '{}'이 슬라이드에 없습니다.",
                     a.target
                 )));
             }
             let (kind_ok, option_ok) = (a.class.allows(a.effect), a.effect.option_ok(a.option));
             if !kind_ok || !option_ok || a.duration_ms > MAX_ANIM_MS || a.delay_ms > MAX_ANIM_MS {
-                return Err(EasyOfficeError::InvalidArgument(
+                return Err(ConsorsOfficeError::InvalidArgument(
                     "애니메이션 효과 종류나 시간이 올바르지 않습니다.".to_string(),
                 ));
             }
@@ -666,7 +666,7 @@ impl SlideExt {
                     .as_ref()
                     .is_some_and(|t| !known.contains(t.as_str()))
             {
-                return Err(EasyOfficeError::InvalidArgument(
+                return Err(ConsorsOfficeError::InvalidArgument(
                     "애니메이션 이동 경로나 트리거 대상이 올바르지 않습니다.".to_string(),
                 ));
             }
@@ -682,7 +682,7 @@ impl SlideExt {
             .iter()
             .any(|&lvl| lvl > MAX_SLIDE_OUTLINE_LEVEL)
         {
-            return Err(EasyOfficeError::InvalidArgument(format!(
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
                 "슬라이드 본문 들여쓰기 수준은 0~{MAX_SLIDE_OUTLINE_LEVEL}이어야 합니다."
             )));
         }
@@ -690,10 +690,10 @@ impl SlideExt {
         self.validate_look()
     }
 
-    fn validate_groups(&self, element_ids: &HashSet<&str>) -> Result<(), EasyOfficeError> {
+    fn validate_groups(&self, element_ids: &HashSet<&str>) -> Result<(), ConsorsOfficeError> {
         let group_ids: HashSet<&str> = self.groups.iter().map(|g| g.id.as_str()).collect();
         if group_ids.len() != self.groups.len() || !group_ids.is_disjoint(element_ids) {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "슬라이드 그룹 ID가 중복이거나 개체 ID와 겹칩니다.".to_string(),
             ));
         }
@@ -703,12 +703,12 @@ impl SlideExt {
                 .as_deref()
                 .is_some_and(|n| clean_name(n, MAX_SHAPE_NAME_CHARS).as_deref() != Some(n))
             {
-                return Err(EasyOfficeError::InvalidArgument(
+                return Err(ConsorsOfficeError::InvalidArgument(
                     "슬라이드 그룹 이름이 비었거나 너무 깁니다.".to_string(),
                 ));
             }
             if g.members.len() < 2 || g.members.len() > MAX_ELEMENTS_PER_SLIDE {
-                return Err(EasyOfficeError::InvalidArgument(format!(
+                return Err(ConsorsOfficeError::InvalidArgument(format!(
                     "그룹 '{}'은 개체 2개 이상으로 이뤄져야 합니다.",
                     g.id
                 )));
@@ -716,7 +716,7 @@ impl SlideExt {
             for m in &g.members {
                 let known = element_ids.contains(m.as_str()) || group_ids.contains(m.as_str());
                 if !known || parent.insert(m.as_str(), g.id.as_str()).is_some() {
-                    return Err(EasyOfficeError::InvalidArgument(format!(
+                    return Err(ConsorsOfficeError::InvalidArgument(format!(
                         "그룹 '{}'의 구성원 '{m}'이 없거나 다른 그룹에도 속합니다.",
                         g.id
                     )));
@@ -728,7 +728,7 @@ impl SlideExt {
             while let Some(&p) = parent.get(cur) {
                 depth += 1;
                 if depth > MAX_GROUP_NESTING {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "그룹 중첩이 상한({MAX_GROUP_NESTING})을 넘거나 순환합니다."
                     )));
                 }
@@ -738,9 +738,9 @@ impl SlideExt {
         Ok(())
     }
 
-    fn validate_look(&self) -> Result<(), EasyOfficeError> {
+    fn validate_look(&self) -> Result<(), ConsorsOfficeError> {
         if self.advance_after_ms.is_some_and(|ms| ms > MAX_ADVANCE_MS) {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "슬라이드 자동 넘김 시간이 상한(24시간)을 초과했습니다.".to_string(),
             ));
         }
@@ -755,7 +755,7 @@ impl SlideExt {
                 check_hex(from, "background")?;
                 check_hex(to, "background")?;
                 if *angle_deg >= 360 {
-                    return Err(EasyOfficeError::InvalidArgument(
+                    return Err(ConsorsOfficeError::InvalidArgument(
                         "슬라이드 배경 그라데이션 각도는 0 이상 360 미만이어야 합니다.".to_string(),
                     ));
                 }
@@ -768,7 +768,7 @@ impl SlideExt {
             _ => 0,
         };
         if text_len.max(date_len) > MAX_FOOTER_TEXT_BYTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "슬라이드 바닥글 길이가 상한({MAX_FOOTER_TEXT_BYTES}B)을 초과했습니다."
             )));
         }
@@ -782,10 +782,10 @@ pub(crate) fn charge_background(
     ext: &SlideExt,
     seen: &mut HashSet<usize>,
     total: &mut usize,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     *total = total.saturating_add(ext.new_background_bytes(seen));
     if *total > crate::rich_slide::MAX_SLIDE_TOTAL_IMAGE_BYTES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "슬라이드 전체 이미지 크기가 상한(128 MiB)을 초과했습니다.".to_string(),
         ));
     }
@@ -797,18 +797,18 @@ pub(crate) fn hex6(raw: &str) -> String {
     normalize_hex_color(raw).unwrap_or_else(|| "000000".to_string())
 }
 
-fn check_hex(raw: &str, field: &str) -> Result<(), EasyOfficeError> {
+fn check_hex(raw: &str, field: &str) -> Result<(), ConsorsOfficeError> {
     if normalize_hex_color(raw).is_none() {
-        return Err(EasyOfficeError::InvalidArgument(format!(
+        return Err(ConsorsOfficeError::InvalidArgument(format!(
             "슬라이드 '{field}'는 RRGGBB/#RRGGBB 색이어야 합니다: {raw}"
         )));
     }
     Ok(())
 }
 
-fn check_range(v: f64, max: f64, label: &str) -> Result<(), EasyOfficeError> {
+fn check_range(v: f64, max: f64, label: &str) -> Result<(), ConsorsOfficeError> {
     if !v.is_finite() || !(0.0..=max).contains(&v) {
-        return Err(EasyOfficeError::InvalidArgument(format!(
+        return Err(ConsorsOfficeError::InvalidArgument(format!(
             "{label}는 0~{max}pt여야 합니다."
         )));
     }

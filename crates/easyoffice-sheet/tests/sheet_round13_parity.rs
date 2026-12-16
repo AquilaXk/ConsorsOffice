@@ -1,4 +1,4 @@
-use easyoffice_sheet::{
+use consorsoffice_sheet::{
     compute_sheet_id, EvaluatedCellValue, FormulaError, SheetEngine, WorkbookEngine,
 };
 
@@ -253,7 +253,7 @@ fn test_openformula_bracketed_sheet_quoting_parity() {
         wb.evaluate_formula_on_sheet("Main", "=INDIRECT(\"'1분기'!A1\")"),
         EvaluatedCellValue::Number(33.0)
     );
-    let c5 = easyoffice_sheet::PackedCellCoordinate::parse_a1("C5").unwrap();
+    let c5 = consorsoffice_sheet::PackedCellCoordinate::parse_a1("C5").unwrap();
     assert_eq!(
         wb.evaluate_formula_on_sheet_at("Main", Some(c5), "=ROW()"),
         EvaluatedCellValue::Number(5.0)
@@ -263,12 +263,12 @@ fn test_openformula_bracketed_sheet_quoting_parity() {
         EvaluatedCellValue::Number(3.0)
     );
 
-    assert!(easyoffice_sheet::PackedCellCoordinate::parse_a1("$C$5").is_ok());
-    assert!(easyoffice_sheet::PackedCellCoordinate::parse_a1("$$A1").is_err());
-    assert!(easyoffice_sheet::PackedCellCoordinate::parse_a1("A$B1").is_err());
-    assert!(easyoffice_sheet::PackedCellCoordinate::parse_a1("A1$").is_err());
-    assert!(easyoffice_sheet::PackedCellCoordinate::parse_a1("C1$2").is_err());
-    assert!(easyoffice_sheet::PackedCellCoordinate::parse_a1("A01").is_err());
+    assert!(consorsoffice_sheet::PackedCellCoordinate::parse_a1("$C$5").is_ok());
+    assert!(consorsoffice_sheet::PackedCellCoordinate::parse_a1("$$A1").is_err());
+    assert!(consorsoffice_sheet::PackedCellCoordinate::parse_a1("A$B1").is_err());
+    assert!(consorsoffice_sheet::PackedCellCoordinate::parse_a1("A1$").is_err());
+    assert!(consorsoffice_sheet::PackedCellCoordinate::parse_a1("C1$2").is_err());
+    assert!(consorsoffice_sheet::PackedCellCoordinate::parse_a1("A01").is_err());
 
     {
         let fw = wb.add_sheet("１분기");
@@ -451,7 +451,7 @@ fn test_openformula_bracketed_sheet_quoting_parity() {
 
 #[test]
 fn test_packed_cell_coordinate_and_a1_roundtrip() {
-    use easyoffice_sheet::{PackedCellCoordinate, PackedWorkbookCoord};
+    use consorsoffice_sheet::{PackedCellCoordinate, PackedWorkbookCoord};
     let c = PackedCellCoordinate::parse_a1("B12").unwrap();
     assert_eq!(c.row(), 11);
     assert_eq!(c.col(), 1);
@@ -478,7 +478,7 @@ fn test_packed_cell_coordinate_and_a1_roundtrip() {
 
 #[test]
 fn test_formula_evaluation_operators_isblank_and_functions() {
-    use easyoffice_sheet::PackedCellCoordinate;
+    use consorsoffice_sheet::PackedCellCoordinate;
     let mut sheet = SheetEngine::new("재무시트");
     sheet.set_cell("A1", "100").unwrap();
     sheet.set_cell("A2", "200").unwrap();
@@ -513,7 +513,7 @@ fn test_formula_evaluation_operators_isblank_and_functions() {
 
 #[test]
 fn test_cycle_detection_lookup_npv_and_pivot() {
-    use easyoffice_sheet::{CellRange, PivotAggregation};
+    use consorsoffice_sheet::{CellRange, PivotAggregation};
     let mut sheet = SheetEngine::new("분석시트");
     sheet.set_cell("A1", "=B1+1").unwrap();
     sheet.set_cell("B1", "=A1+1").unwrap();
@@ -592,7 +592,7 @@ fn test_cycle_detection_lookup_npv_and_pivot() {
 
 #[test]
 fn test_shared_coercion_parity_fixture_vectors() {
-    use easyoffice_formats::StrictJsonValue;
+    use consorsoffice_formats::StrictJsonValue;
 
     let raw_json = include_str!("../../../fixtures/sheet-coercion-parity.json");
     let parsed = StrictJsonValue::parse(raw_json).expect("valid sheet-coercion-parity.json");
@@ -653,7 +653,7 @@ fn test_shared_coercion_parity_fixture_vectors() {
 
 #[test]
 fn test_issue_88_dag_chains_99999_budget_whole_col_row_and_max_limits() {
-    use easyoffice_sheet::PackedCellCoordinate;
+    use consorsoffice_sheet::PackedCellCoordinate;
 
     assert_eq!(PackedCellCoordinate::MAX_ROWS, 1_048_576);
     assert_eq!(PackedCellCoordinate::MAX_COLS, 16_384);
@@ -757,7 +757,7 @@ fn test_issue_88_dag_chains_99999_budget_whole_col_row_and_max_limits() {
 
 #[test]
 fn test_issue_89_and_90_chart_svg_dates_wildcards_error_literals_pivot_and_functions() {
-    use easyoffice_sheet::{
+    use consorsoffice_sheet::{
         compute_sheet_id, CellRange, ChartSeriesBuilder, ChartType, PivotAggregation,
     };
 

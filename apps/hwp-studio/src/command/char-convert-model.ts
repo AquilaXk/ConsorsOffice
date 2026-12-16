@@ -1,4 +1,4 @@
-// EasyOffice: 편집 > 글자 바꾸기 (PD-452). The text conversions of three official dialogs (help pages 대문자/소문자 바꾸기, 전각/반각 바꾸기,
+// ConsorsOffice: 편집 > 글자 바꾸기 (PD-452). The text conversions of three official dialogs (help pages 대문자/소문자 바꾸기, 전각/반각 바꾸기,
 // 일어 바꾸기). Every function keeps the number of characters, so a block can be written back over itself and the character
 // shapes of the text stay where they are. The characters of any other script are left as they are.
 //

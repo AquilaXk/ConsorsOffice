@@ -266,7 +266,7 @@ pub(crate) fn normalize_open_formula_body(stripped: &str) -> std::borrow::Cow<'_
             && is_structured_group(stripped, idx, &out)
         {
             // `Table1[Q1]`, `[@Q1]`: a structured reference (PD-225), which the lexer reads as one token.
-            let end = easyoffice_formats::group_end(stripped, idx).unwrap_or(stripped.len());
+            let end = consorsoffice_formats::group_end(stripped, idx).unwrap_or(stripped.len());
             out.push_str(&stripped[idx..end]);
             while chars.peek().is_some_and(|&(i, _)| i < end) {
                 chars.next();
@@ -411,7 +411,7 @@ impl<'a> Parser<'a> {
         table: Option<&str>,
         group: &str,
     ) -> Result<Expr, FormulaError> {
-        let sref = easyoffice_formats::parse_group(group).ok_or(FormulaError::Value)?;
+        let sref = consorsoffice_formats::parse_group(group).ok_or(FormulaError::Value)?;
         self.table_keys.push(match table {
             Some(name) => with_folded(name, name_key),
             None => implicit_key(self.tables.map_or("", |ctx| ctx.sheet)),
@@ -780,7 +780,7 @@ impl<'a> Parser<'a> {
                 self.saw_name = true;
                 Expr::name(scope, name)
             }
-            FormulaError::Name if easyoffice_formats::defined_name_problem(&name).is_none() => {
+            FormulaError::Name if consorsoffice_formats::defined_name_problem(&name).is_none() => {
                 self.saw_name = true;
                 Expr::name(scope, name)
             }

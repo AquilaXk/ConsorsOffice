@@ -1,4 +1,4 @@
-// EasyOffice: 입력 > 글자 겹치기 (PD-452). The model of the official dialog (help pages 글자 겹치기, 일반 겹치기, 원 문자 겹치기):
+// ConsorsOffice: 입력 > 글자 겹치기 (PD-452). The model of the official dialog (help pages 글자 겹치기, 일반 겹치기, 원 문자 겹치기):
 // 겹쳐 쓸 글자 (up to nine, no blank), 겹치기 종류 (글자끼리 겹치기, or 모양과 겹치기 with 원 문자, 반전된 원 문자, 사각형 문자,
 // 반전된 사각형 문자 and 기타 문자), 모양 안에 글자 겹치기 and 글자 크기 조절. The engine call is the reference editor's own WASM
 // `insertCharOverlap` (rhwp 0.9, MIT; the control is `tcps` of the HWP format and `compose` of HWPX): its `shape` is the border

@@ -1,4 +1,4 @@
-// EasyOffice: the status-bar zoom controls, split out of main.ts.
+// ConsorsOffice: the status-bar zoom controls, split out of main.ts.
 import type { CommandDispatcher } from '@/command/dispatcher';
 import type { CanvasView } from '@/view/canvas-view';
 import { detectPlatformKind } from '@/engine/navigation-keymap';

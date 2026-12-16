@@ -6,9 +6,9 @@
 use std::collections::BTreeMap;
 use std::time::Instant;
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     deflate_zlib, encode_sheet_pdf, pack_cell_pos, CellBox, ChartAnchor, ChartKind, ChartLegendPos,
-    ChartSeriesRef, EasyOfficeError, IeeeCrc32, OdsUnpacked, OoxmlCodec, PivotAggKind,
+    ChartSeriesRef, ConsorsOfficeError, IeeeCrc32, OdsUnpacked, OoxmlCodec, PivotAggKind,
     PivotValueField, RichImage, SheetCellNote, SheetChart, SheetFloatingImage, SheetPivotTable,
     SheetStyling, SheetTable, ZipArchiveCodec, ZipSecurityPolicy, MAX_NOTES_PER_SHEET,
     MAX_SHEET_IMAGES_PER_SHEET, MAX_SHEET_NOTE_TEXT_BYTES,
@@ -501,7 +501,7 @@ fn hostile_inputs_and_budgets_fail_closed() {
     }
     assert!(matches!(
         OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[over_imgs]),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 2. Over MAX_NOTES_PER_SHEET (4,097)
@@ -518,7 +518,7 @@ fn hostile_inputs_and_budgets_fail_closed() {
     }
     assert!(matches!(
         OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[over_notes]),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 3. Over MAX_SHEET_NOTE_TEXT_BYTES (40 KiB)
@@ -533,7 +533,7 @@ fn hostile_inputs_and_budgets_fail_closed() {
     );
     assert!(matches!(
         OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[over_text]),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 4. Path traversal (`../../secret.png`) + bad PNG CRC rejected cleanly
@@ -576,7 +576,7 @@ fn hostile_inputs_and_budgets_fail_closed() {
     ]).unwrap();
     assert!(matches!(
         OoxmlCodec::unpack_xlsx_with_styling(&bomb_pkg),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 6. Hostile 40 KiB note text in comments1.xml -> ResourceBudgetExceeded
@@ -593,7 +593,7 @@ fn hostile_inputs_and_budgets_fail_closed() {
     ]).unwrap();
     assert!(matches!(
         OoxmlCodec::unpack_xlsx_with_styling(&huge_pkg),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 

@@ -2,8 +2,8 @@
 //! elements point at with `imageRef`. A 30 MiB background shared by 200 slides is one base64 string in the
 //! open result and in the save request, not 200 (which would be about 8 GB of JSON text).
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{
     deflate_zlib, IeeeCrc32, OoxmlCodec, RichImage, RichSlide, RichSlideDeck, SlideAspect,
     SlideBackground, SlideBox, SlideElement, SlideExt, SlideOrientation, StrictJsonValue,
 };
@@ -89,14 +89,14 @@ fn open_result_carries_a_shared_picture_once_and_slides_refer_to_it() {
     // The decode request is capped at 16 MiB, so the picture is 8 MiB here; the 30 MiB case is the unit
     // test of `slide_image_table`.
     let img = RichImage::new(padded_png(SAVE_BG), "").unwrap();
-    let picture_b64_len = EasyOfficeIpcRouter::encode_base64(img.bytes()).len();
+    let picture_b64_len = ConsorsOfficeIpcRouter::encode_base64(img.bytes()).len();
     let logo = RichImage::new(padded_png(16), "").unwrap();
     let pptx = OoxmlCodec::pack_pptx_rich(&shared_picture_deck(&img, &logo), false).unwrap();
-    let b64 = EasyOfficeIpcRouter::encode_base64(&pptx);
+    let b64 = ConsorsOfficeIpcRouter::encode_base64(&pptx);
     drop(pptx);
     let req = format!(r#"{{"action":"decode","fileName":"deck.pptx","sourceBase64":"{b64}"}}"#);
     drop(b64);
-    let resp = EasyOfficeIpcRouter::dispatch("convert_document_format", &req).unwrap();
+    let resp = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &req).unwrap();
 
     assert!(
         resp.len() < picture_b64_len + picture_b64_len / 8,
@@ -133,8 +133,8 @@ fn open_result_carries_a_shared_picture_once_and_slides_refer_to_it() {
 fn save_request_with_the_picture_table_builds_the_deck_and_reopens_to_one_picture() {
     // The save request is capped at 16 MiB, so the shared background is 8 MiB here: inline it would be
     // 200 copies, about 2 GB of JSON.
-    let picture_b64 = EasyOfficeIpcRouter::encode_base64(&padded_png(SAVE_BG));
-    let logo_b64 = EasyOfficeIpcRouter::encode_base64(&padded_png(16));
+    let picture_b64 = ConsorsOfficeIpcRouter::encode_base64(&padded_png(SAVE_BG));
+    let logo_b64 = ConsorsOfficeIpcRouter::encode_base64(&padded_png(16));
     let slides: Vec<String> = (0..SLIDES)
         .map(|i| {
             format!(
@@ -150,14 +150,14 @@ fn save_request_with_the_picture_table_builds_the_deck_and_reopens_to_one_pictur
         req.len() < picture_b64.len() + picture_b64.len() / 8,
         "the request is one picture plus the slide skeletons"
     );
-    let saved = EasyOfficeIpcRouter::dispatch("convert_document_format", &req).unwrap();
+    let saved = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &req).unwrap();
     let saved_val = StrictJsonValue::parse(&saved).unwrap();
     let pptx_b64 = field(saved_val.as_object().unwrap(), "convertedBase64")
         .as_str()
         .unwrap()
         .to_string();
     let reopened =
-        OoxmlCodec::unpack_pptx_rich(&EasyOfficeIpcRouter::decode_base64(&pptx_b64).unwrap())
+        OoxmlCodec::unpack_pptx_rich(&ConsorsOfficeIpcRouter::decode_base64(&pptx_b64).unwrap())
             .unwrap();
     assert_eq!(reopened.slides.len(), SLIDES);
     let ptr = |s: &RichSlide| match &s.ext.background {
@@ -171,7 +171,7 @@ fn save_request_with_the_picture_table_builds_the_deck_and_reopens_to_one_pictur
 
 #[test]
 fn picture_references_outside_the_table_and_repeated_table_ids_are_refused() {
-    let png = EasyOfficeIpcRouter::encode_base64(&padded_png(16));
+    let png = ConsorsOfficeIpcRouter::encode_base64(&padded_png(16));
     let table = format!(r#""images":[{{"id":"img-1","mime":"image/png","dataBase64":"{png}"}}]"#);
     let one_slide = |bg: &str| {
         format!(
@@ -179,10 +179,10 @@ fn picture_references_outside_the_table_and_repeated_table_ids_are_refused() {
         )
     };
     let ok = one_slide(r#"{"kind":"picture","imageRef":"img-1"}"#);
-    assert!(EasyOfficeIpcRouter::dispatch("convert_document_format", &ok).is_ok());
+    assert!(ConsorsOfficeIpcRouter::dispatch("convert_document_format", &ok).is_ok());
 
     let dangling = one_slide(r#"{"kind":"picture","imageRef":"img-9"}"#);
-    assert!(EasyOfficeIpcRouter::dispatch("convert_document_format", &dangling).is_err());
+    assert!(ConsorsOfficeIpcRouter::dispatch("convert_document_format", &dangling).is_err());
 
     let twice = ok.replace(
         &table,
@@ -190,12 +190,12 @@ fn picture_references_outside_the_table_and_repeated_table_ids_are_refused() {
             r#""images":[{{"id":"img-1","dataBase64":"{png}"}},{{"id":"img-1","dataBase64":"{png}"}}]"#
         ),
     );
-    assert!(EasyOfficeIpcRouter::dispatch("convert_document_format", &twice).is_err());
+    assert!(ConsorsOfficeIpcRouter::dispatch("convert_document_format", &twice).is_err());
 
     let inline = one_slide(&format!(r#"{{"kind":"picture","data":"{png}"}}"#))
         .replace(&format!("{table},"), "");
     assert!(
-        EasyOfficeIpcRouter::dispatch("convert_document_format", &inline).is_ok(),
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", &inline).is_ok(),
         "an inline picture (clipboard, Copilot) is still read"
     );
 }
@@ -207,7 +207,7 @@ fn distinct_table_pictures_over_the_deck_limit_are_refused() {
             let bytes = padded_png_filled(BIG, b'a' + i as u8);
             format!(
                 r#"{{"id":"img-{i}","dataBase64":"{}"}}"#,
-                EasyOfficeIpcRouter::encode_base64(&bytes)
+                ConsorsOfficeIpcRouter::encode_base64(&bytes)
             )
         })
         .collect();
@@ -215,5 +215,5 @@ fn distinct_table_pictures_over_the_deck_limit_are_refused() {
         r#"{{"sourceFormat":"pptx","targetFormat":"pptx","aspect":"16:9","images":[{}],"slides":[{{"title":"","bullets":[],"notes":"","layout":"blank","transition":"none"}}]}}"#,
         entries.join(",")
     );
-    assert!(EasyOfficeIpcRouter::dispatch("convert_document_format", &req).is_err());
+    assert!(ConsorsOfficeIpcRouter::dispatch("convert_document_format", &req).is_err());
 }

@@ -8,7 +8,7 @@ members = [
     "crates/easyoffice-desktop",
 ]
 # Plain `cargo build`/`cargo test` cover the cross-platform engine crates. The Windows desktop shell
-# (Tauri v2 / WebView2) is built with `-p easyoffice-desktop` or `--workspace` on the MSVC toolchain.
+# (Tauri v2 / WebView2) is built with `-p consorsoffice-desktop` or `--workspace` on the MSVC toolchain.
 default-members = [
     "crates/easyoffice-formats",
     "crates/easyoffice-sheet",

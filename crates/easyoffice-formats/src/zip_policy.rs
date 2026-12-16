@@ -4,7 +4,7 @@
 //! fonts) their own per-entry slot so saved HWPX packages remain compatible with the Hangul
 //! editor's reader limits (512 MiB per binary part, PD-112).
 
-use crate::{DocumentFormat, EasyOfficeError};
+use crate::{ConsorsOfficeError, DocumentFormat};
 
 /// Number of independent size budgets of a policy: the main one and the binary one.
 pub(crate) const ZIP_BUDGET_SLOTS: usize = 2;
@@ -146,9 +146,9 @@ impl ZipSecurityGuard {
     pub const MAX_TOTAL_UNCOMPRESSED_BYTES: usize = 512 * 1024 * 1024;
     pub const MAX_COMPRESSION_RATIO: u64 = 100;
 
-    pub fn validate_entry_path(path: &str) -> Result<(), EasyOfficeError> {
+    pub fn validate_entry_path(path: &str) -> Result<(), ConsorsOfficeError> {
         if path.is_empty() {
-            return Err(EasyOfficeError::SecurityViolation(
+            return Err(ConsorsOfficeError::SecurityViolation(
                 "비어 있는 ZIP 엔트리 경로는 허용되지 않습니다.".to_string(),
             ));
         }
@@ -157,25 +157,25 @@ impl ZipSecurityGuard {
             || path.starts_with('\\')
             || path.contains('\\')
         {
-            return Err(EasyOfficeError::SecurityViolation(format!(
+            return Err(ConsorsOfficeError::SecurityViolation(format!(
                 "절대 경로, 역슬래시, 또는 NUL 바이트가 포함된 ZIP 경로: {path}"
             )));
         }
         let bytes = path.as_bytes();
         if bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':' {
-            return Err(EasyOfficeError::SecurityViolation(format!(
+            return Err(ConsorsOfficeError::SecurityViolation(format!(
                 "Windows 드라이브 문자가 포함된 ZIP 경로: {path}"
             )));
         }
         let trimmed = path.strip_suffix('/').unwrap_or(path);
         if trimmed.is_empty() {
-            return Err(EasyOfficeError::SecurityViolation(format!(
+            return Err(ConsorsOfficeError::SecurityViolation(format!(
                 "유효하지 않은 ZIP 루트 디렉터리 경로: {path}"
             )));
         }
         for segment in trimmed.split('/') {
             if segment.is_empty() || segment == "." || segment == ".." || segment.contains(':') {
-                return Err(EasyOfficeError::SecurityViolation(format!(
+                return Err(ConsorsOfficeError::SecurityViolation(format!(
                     "상위 디렉터리 순회(..) 또는 비정상 세그먼트가 포함된 ZIP 경로: {path}"
                 )));
             }
@@ -186,16 +186,16 @@ impl ZipSecurityGuard {
     pub fn validate_archive(
         entries: &[ZipEntryDescriptor],
         policy: &ZipSecurityPolicy,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         Self::validate_archive_entries(entries, policy)
     }
 
     pub fn validate_archive_entries(
         entries: &[ZipEntryDescriptor],
         policy: &ZipSecurityPolicy,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         if entries.len() > policy.max_entries {
-            return Err(EasyOfficeError::SecurityViolation(format!(
+            return Err(ConsorsOfficeError::SecurityViolation(format!(
                 "ZIP 엔트리 개수({})가 허용 상한({})을 초과했습니다.",
                 entries.len(),
                 policy.max_entries
@@ -218,13 +218,13 @@ impl ZipSecurityGuard {
         entry: &ZipEntryDescriptor,
         policy: &ZipSecurityPolicy,
         totals: &mut [u64; ZIP_BUDGET_SLOTS],
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         if entry.is_encrypted {
-            return Err(EasyOfficeError::EncryptedDocumentUnsupported(
+            return Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
                 DocumentFormat::Docx,
             ));
         }
-        let bomb = |ratio: f64| EasyOfficeError::DecompressionBombDetected {
+        let bomb = |ratio: f64| ConsorsOfficeError::DecompressionBombDetected {
             ratio,
             max_ratio: policy.max_compression_ratio,
         };

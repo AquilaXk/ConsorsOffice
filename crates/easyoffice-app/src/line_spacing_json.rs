@@ -6,8 +6,8 @@
 
 use std::fmt::Write;
 
-use easyoffice_formats::{
-    EasyOfficeError, RichLineSpacing, MAX_LINE_PERCENT, MAX_LINE_SPACING_TWIPS,
+use consorsoffice_formats::{
+    ConsorsOfficeError, RichLineSpacing, MAX_LINE_PERCENT, MAX_LINE_SPACING_TWIPS,
 };
 
 use crate::convert_structured::{invalid, opt_bounded, opt_str, JsonObject};
@@ -32,7 +32,7 @@ pub(crate) fn write_line_spacing_json(out: &mut String, spacing: RichLineSpacing
 /// Reads the line spacing keys of a paragraph object.
 pub(crate) fn parse_line_spacing(
     obj: &JsonObject,
-) -> Result<Option<RichLineSpacing>, EasyOfficeError> {
+) -> Result<Option<RichLineSpacing>, ConsorsOfficeError> {
     let percent = opt_bounded(obj, PERCENT_KEY, 1, i64::from(MAX_LINE_PERCENT))?;
     let Some(kind) = opt_str(obj, KIND_KEY)? else {
         return Ok(percent.and_then(RichLineSpacing::multiple));
@@ -65,9 +65,9 @@ pub(crate) fn parse_line_spacing(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use easyoffice_formats::StrictJsonValue;
+    use consorsoffice_formats::StrictJsonValue;
 
-    fn parse(json: &str) -> Result<Option<RichLineSpacing>, EasyOfficeError> {
+    fn parse(json: &str) -> Result<Option<RichLineSpacing>, ConsorsOfficeError> {
         let value = StrictJsonValue::parse(json).expect("json");
         parse_line_spacing(value.as_object().expect("object"))
     }

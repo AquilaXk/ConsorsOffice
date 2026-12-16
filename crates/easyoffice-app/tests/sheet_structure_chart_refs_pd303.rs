@@ -3,11 +3,11 @@
 //! other sheets; the answer names the sheets whose charts changed. The rule is the one a formula follows, a reference the
 //! edit deletes becomes `#REF!`, and a bad request is refused before the session changes.
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{StrictJsonValue, MAX_CHARTS_PER_SHEET, MAX_CHART_TEXT_BYTES};
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{StrictJsonValue, MAX_CHARTS_PER_SHEET, MAX_CHART_TEXT_BYTES};
 
-fn dispatch(body: &str) -> Result<StrictJsonValue, easyoffice_formats::EasyOfficeError> {
-    EasyOfficeIpcRouter::dispatch("evaluate_sheet", body)
+fn dispatch(body: &str) -> Result<StrictJsonValue, consorsoffice_formats::ConsorsOfficeError> {
+    ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", body)
         .map(|res| StrictJsonValue::parse(&res).unwrap())
 }
 

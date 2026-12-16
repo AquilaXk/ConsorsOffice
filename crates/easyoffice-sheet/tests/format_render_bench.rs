@@ -1,7 +1,7 @@
-//! Measurement only: renders 100,000 cells per format code (`cargo test -p easyoffice-sheet
+//! Measurement only: renders 100,000 cells per format code (`cargo test -p consorsoffice-sheet
 //! --release --test format_render_bench -- --ignored --nocapture`).
 
-use easyoffice_sheet::format_number_with_code;
+use consorsoffice_sheet::format_number_with_code;
 use std::time::Instant;
 
 const CELLS: usize = 100_000;

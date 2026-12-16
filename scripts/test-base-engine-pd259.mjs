@@ -152,7 +152,7 @@ test("PD-259 9종 필드 타입, 엄격한 유효성 검사, O(1) 관계 조회 
     "fld-4": 1500,
     [fTags.id]: ["긴급", "검토"],
     [fDone.id]: true,
-    [fUrl.id]: "https://easyoffice.example/doc",
+    [fUrl.id]: "https://consorsoffice.example/doc",
     [fRel.id]: [c1.record.id, c2.record.id],
   });
   assert.equal(rAdd.ok, true);

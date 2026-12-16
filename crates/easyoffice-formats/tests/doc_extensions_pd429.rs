@@ -1,4 +1,4 @@
-use easyoffice_formats::{
+use consorsoffice_formats::{
     CharAdvanced, DecodedContent, DocumentFormat, RichBlock, RichDocument, RichImage,
     RichImageCrop, RichImageLayout, RichImageWrap, RichParagraph, RichRun, RichTable,
     TableCellImage, TextFx, UniversalFormatConverter, MAX_IMAGE_POS_EMU, MAX_TEXT_OUTLINE_QPT,

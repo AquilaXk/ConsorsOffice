@@ -4,8 +4,8 @@
 use std::collections::HashSet;
 use std::fmt::Write;
 
-use easyoffice_formats::rich_document::toc_bookmark_number;
-use easyoffice_formats::{
+use consorsoffice_formats::rich_document::toc_bookmark_number;
+use consorsoffice_formats::{
     evaluate_table_formulas, DecodedSlide, PdfReadbackReport, RichAlignment, RichBindingKind,
     RichBlock, RichDocument, RichField, RichImage, RichListKind, RichNoteKind, RichParagraph,
     RichRevision,
@@ -72,7 +72,7 @@ fn frame_zone_text(paras: &[RichParagraph]) -> String {
 
 pub(super) fn write_document_readback(out: &mut String, doc: &RichDocument, max_items: usize) {
     let frame = &doc.page_frame;
-    let paper = frame.paper.unwrap_or(easyoffice_formats::RichPaper::A4);
+    let paper = frame.paper.unwrap_or(consorsoffice_formats::RichPaper::A4);
     let orientation = if paper.width > paper.height {
         "landscape"
     } else {
@@ -420,7 +420,7 @@ pub(super) fn write_document_readback(out: &mut String, doc: &RichDocument, max_
     out.push(',');
     crate::layout_lint_json::write_layout_lint_property(
         out,
-        &easyoffice_formats::lint_document(doc),
+        &consorsoffice_formats::lint_document(doc),
     );
 }
 
@@ -583,7 +583,7 @@ fn write_readback_image_meta(out: &mut String, img: &RichImage) {
 
 pub(super) fn write_slide_deck_readback(
     out: &mut String,
-    deck: &easyoffice_formats::RichSlideDeck,
+    deck: &consorsoffice_formats::RichSlideDeck,
     max_items: usize,
 ) {
     crate::slide_deck_json::write_slide_deck_readback(
@@ -655,7 +655,7 @@ pub(super) fn write_slides_readback(out: &mut String, slides: &[DecodedSlide], m
     out.push_str("]},");
     crate::layout_lint_json::write_layout_lint_property(
         out,
-        &easyoffice_formats::lint_legacy_slides(slides),
+        &consorsoffice_formats::lint_legacy_slides(slides),
     );
 }
 
@@ -732,7 +732,7 @@ pub(crate) fn append_pdf_outlines_json(out: &mut String, bytes: &[u8]) {
     if !out.ends_with('}') {
         return;
     }
-    let (nodes, form) = easyoffice_formats::PdfSerializer::parse_outlines_and_form_fields(bytes)
+    let (nodes, form) = consorsoffice_formats::PdfSerializer::parse_outlines_and_form_fields(bytes)
         .unwrap_or_default();
     out.pop();
     out.push_str(",\"pdfOutlines\":[");
@@ -764,7 +764,7 @@ pub(crate) fn append_pdf_outlines_json(out: &mut String, bytes: &[u8]) {
         out.push('}');
     }
     out.push_str("]}");
-    if let Ok(report) = easyoffice_formats::PdfSerializer::inspect_readback(bytes) {
+    if let Ok(report) = consorsoffice_formats::PdfSerializer::inspect_readback(bytes) {
         out.push_str(",\"pdfPages\":[");
         for (idx, page) in report.pages.iter().take(1_000).enumerate() {
             if idx > 0 {

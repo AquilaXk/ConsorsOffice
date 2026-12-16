@@ -8,7 +8,7 @@ use crate::rich_slide::{
     MIN_SLIDE_FONT_PT,
 };
 use crate::xml_stream::{attr, Attrs, XmlEvent};
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 
 #[derive(Clone, Copy)]
 enum FillTarget {
@@ -241,7 +241,7 @@ pub(crate) fn parse_sp(
     fallback_id: &str,
     ctx: &SlideCtx<'_>,
     groups: &[GroupFrame],
-) -> Result<ParsedSp, EasyOfficeError> {
+) -> Result<ParsedSp, ConsorsOfficeError> {
     let mut id = fallback_id.to_string();
     let (mut descr, mut ph_type, mut ph_idx) = (None, None, None);
     let (mut tx_box, mut has_ph) = (false, false);
@@ -439,7 +439,7 @@ pub(crate) fn parse_cxn_sp(
     fallback_id: &str,
     ctx: &SlideCtx<'_>,
     groups: &[GroupFrame],
-) -> Result<Option<SlideElement>, EasyOfficeError> {
+) -> Result<Option<SlideElement>, ConsorsOfficeError> {
     let mut id = fallback_id.to_string();
     let mut d = 0usize;
     let (mut unused_run, mut unused_def) = (None, None);

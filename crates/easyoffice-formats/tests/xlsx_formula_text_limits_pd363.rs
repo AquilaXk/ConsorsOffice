@@ -1,7 +1,7 @@
 //! PD-363: formula spelling conversion has a length cap and a nesting cap, takes linear time, and
 //! needs no recursion. Input files are untrusted (PD-262).
 
-use easyoffice_formats::{from_file_formula, to_file_formula};
+use consorsoffice_formats::{from_file_formula, to_file_formula};
 use std::time::{Duration, Instant};
 
 /// A budget far above the linear cost and far below the quadratic one.

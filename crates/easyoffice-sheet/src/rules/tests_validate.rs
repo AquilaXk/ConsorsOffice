@@ -3,7 +3,7 @@
 use super::*;
 use crate::recalc::RecalcSession;
 use crate::{EvaluatedCellValue, PackedCellCoordinate, WorkbookEngine};
-use easyoffice_formats::{parse_sqref, Cmp, DataValidation, DvKind, SheetRules};
+use consorsoffice_formats::{parse_sqref, Cmp, DataValidation, DvKind, SheetRules};
 
 fn at(a1: &str) -> PackedCellCoordinate {
     PackedCellCoordinate::parse_a1(a1).unwrap()

@@ -2,21 +2,21 @@
 //! reader (the one the editor opens files with, not the engine's) gets the text back.
 
 use super::*;
-use easyoffice_app::{EasyOfficeIpcRouter, ShellWriters};
-use easyoffice_formats::{
+use consorsoffice_app::{ConsorsOfficeIpcRouter, ShellWriters};
+use consorsoffice_formats::{
     DecodedContent, RichBlock, RichPageMargins, RichPaper, UniversalFormatConverter,
 };
 use rhwp::DocumentCore;
 
 const PAYLOAD: &str = r#"{"sourceFormat":"docx","targetFormat":"hwp","title":"보고서","blocks":[{"type":"paragraph","heading":1,"runs":[{"text":"제목 줄"}]},{"type":"paragraph","runs":[{"text":"본문 하나"}]},{"type":"paragraph","runs":[{"text":"본문 둘 둘"}]},{"type":"table","rows":[[{"text":"가"},{"text":"나"}]]}]}"#;
 
-fn convert(payload: &str) -> Result<String, easyoffice_formats::EasyOfficeError> {
+fn convert(payload: &str) -> Result<String, consorsoffice_formats::ConsorsOfficeError> {
     let save = |hwpx: &[u8]| hwpx_to_hwp(hwpx);
     let writers = ShellWriters {
         hwp: Some(&save),
         ..ShellWriters::default()
     };
-    EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "convert_document_format",
         payload,
         "",
@@ -28,7 +28,7 @@ fn converted_bytes(response: &str) -> Vec<u8> {
     let marker = "\"convertedBase64\":\"";
     let start = response.find(marker).unwrap() + marker.len();
     let b64 = &response[start..start + response[start..].find('"').unwrap()];
-    EasyOfficeIpcRouter::decode_base64(b64).unwrap()
+    ConsorsOfficeIpcRouter::decode_base64(b64).unwrap()
 }
 
 fn paragraph_texts(core: &DocumentCore) -> Vec<String> {

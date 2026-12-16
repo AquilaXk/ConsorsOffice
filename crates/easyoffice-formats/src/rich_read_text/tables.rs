@@ -2,7 +2,7 @@
 
 use super::inline::try_parse_md_inline_with_budget;
 use crate::rich_table::join_cell_paragraphs;
-use crate::{EasyOfficeError, TableCellLink};
+use crate::{ConsorsOfficeError, TableCellLink};
 use std::collections::HashMap;
 
 /// Fail-Closed maximum columns in a single GFM pipe table.
@@ -50,7 +50,7 @@ fn last_backtick_positions(bytes: &[u8]) -> Option<HashMap<u32, usize>> {
 pub(super) fn split_pipe_row_bounded(
     raw: &str,
     max_cols: usize,
-) -> Result<Vec<String>, EasyOfficeError> {
+) -> Result<Vec<String>, ConsorsOfficeError> {
     let trimmed = raw.trim();
     let bytes = trimmed.as_bytes();
     let last_bt = last_backtick_positions(bytes);
@@ -98,7 +98,7 @@ pub(super) fn split_pipe_row_bounded(
         }
         if in_bt_len.is_none() && b == b'|' {
             if cells.len() >= max_cols {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "Markdown 표 열 수가 허용 상한({max_cols})을 초과했습니다."
                 )));
             }
@@ -115,7 +115,7 @@ pub(super) fn split_pipe_row_bounded(
 
     if !ended_on_pipe || !cur.is_empty() {
         if cells.len() >= max_cols {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "Markdown 표 열 수가 허용 상한({max_cols})을 초과했습니다."
             )));
         }
@@ -127,7 +127,7 @@ pub(super) fn split_pipe_row_bounded(
 
 /// Validates a GFM table separator line and returns its column count if valid.
 /// Fails closed if a separator-shaped line exceeds [`MAX_TABLE_COLS`].
-pub(super) fn parse_table_separator_cols(line: &str) -> Result<Option<usize>, EasyOfficeError> {
+pub(super) fn parse_table_separator_cols(line: &str) -> Result<Option<usize>, ConsorsOfficeError> {
     if !looks_like_table_separator(line) {
         return Ok(None);
     }
@@ -160,10 +160,10 @@ pub(super) fn append_table_row(
     table_links: &mut Vec<TableCellLink>,
     links_remaining: &mut usize,
     total_table_cells: &mut usize,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     *total_table_cells = total_table_cells.saturating_add(col_count);
     if *total_table_cells > MAX_TABLE_CELLS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "Markdown 표 총 셀 수가 허용 상한({MAX_TABLE_CELLS})을 초과했습니다."
         )));
     }

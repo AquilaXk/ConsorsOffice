@@ -8,8 +8,8 @@ mod image_fixture;
 
 use std::time::Instant;
 
-use easyoffice_formats::{
-    pages_write_loss, CellFill, CellMerge, DecodedContent, DocumentFormat, EasyOfficeError,
+use consorsoffice_formats::{
+    pages_write_loss, CellFill, CellMerge, ConsorsOfficeError, DecodedContent, DocumentFormat,
     RichBlock, RichDocument, RichImage, RichParagraph, RichRun, RichTable, TableBorderEdge,
     TableBorderKind, TableCellBorders, TableCellImage, TableCellStyleEntry,
     UniversalFormatConverter, ZipArchiveCodec, MAX_COL_WIDTH_TWIPS, MAX_IMAGES_PER_DOCUMENT,
@@ -329,7 +329,7 @@ fn table_style_validation_and_hostile_budgets_fail_closed() {
     ] {
         let err = UniversalFormatConverter::encode_rich(&hostile_doc, fmt, None).unwrap_err();
         assert!(
-            matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)),
+            matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)),
             "{fmt:?} expected ResourceBudgetExceeded, got {err:?}"
         );
     }
@@ -361,7 +361,7 @@ fn table_style_validation_and_hostile_budgets_fail_closed() {
     ])
     .unwrap();
     let err = UniversalFormatConverter::decode_rich(&hwpx, Some("hwpx")).unwrap_err();
-    assert!(matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)));
+    assert!(matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)));
 
     // 5. Hostile ODT repeating a cell image column 300 times fails closed on ImageBudget.
     let odt_manifest = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\"><manifest:file-entry manifest:full-path=\"Pictures/p.png\" manifest:media-type=\"image/png\"/></manifest:manifest>";
@@ -383,7 +383,7 @@ fn table_style_validation_and_hostile_budgets_fail_closed() {
     let odt_err = UniversalFormatConverter::decode_rich(&odt, Some("odt")).unwrap_err();
     assert!(matches!(
         odt_err,
-        EasyOfficeError::ResourceBudgetExceeded(_)
+        ConsorsOfficeError::ResourceBudgetExceeded(_)
     ));
 }
 

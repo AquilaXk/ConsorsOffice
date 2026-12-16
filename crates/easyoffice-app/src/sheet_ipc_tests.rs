@@ -1,5 +1,5 @@
 use crate::http_server::{MAX_HTTP_BODY_BYTES, MAX_IPC_HTTP_BODY_BYTES};
-use crate::{serve_http_on_listener, EasyOfficeIpcRouter};
+use crate::{serve_http_on_listener, ConsorsOfficeIpcRouter};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -45,7 +45,7 @@ fn send_raw_http_request(port: u16, raw_request: &[u8], timeout: Duration) -> St
 
 fn ipc_post(port: u16, body: &[u8]) -> Vec<u8> {
     let mut raw = format!(
-        "POST /api/ipc HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{port}\r\nX-EasyOffice-Ipc: 1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        "POST /api/ipc HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{port}\r\nX-ConsorsOffice-Ipc: 1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         body.len()
     )
     .into_bytes();
@@ -62,7 +62,7 @@ fn test_large_workbook_recalc_dispatch_over_one_mebibyte() {
         payload.len()
     );
     let started = Instant::now();
-    let res = EasyOfficeIpcRouter::dispatch("evaluate_sheet", &payload).unwrap();
+    let res = ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", &payload).unwrap();
     let elapsed = started.elapsed();
     eprintln!(
         "evaluate_sheet 20,000 numbers + 4,000 formulas ({} bytes) took {elapsed:?}",
@@ -84,7 +84,7 @@ fn test_large_workbook_recalc_over_http_and_bounded_413() {
     let payload = build_large_recalc_payload();
     let body = format!(
         "{{\"command\":\"evaluate_sheet\",\"payload\":\"{}\"}}",
-        EasyOfficeIpcRouter::escape_json_str(&payload)
+        ConsorsOfficeIpcRouter::escape_json_str(&payload)
     );
     assert!(body.len() > MAX_HTTP_BODY_BYTES);
     assert!(body.len() < MAX_IPC_HTTP_BODY_BYTES);
@@ -101,7 +101,7 @@ fn test_large_workbook_recalc_over_http_and_bounded_413() {
     assert!(resp.contains("\"Sheet1!B4000\":\"8002000\""));
 
     let oversized_ipc = format!(
-        "POST /api/ipc HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{port}\r\nX-EasyOffice-Ipc: 1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        "POST /api/ipc HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{port}\r\nX-ConsorsOffice-Ipc: 1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         MAX_IPC_HTTP_BODY_BYTES + 1
     );
     let resp_413 = send_raw_http_request(port, oversized_ipc.as_bytes(), Duration::from_secs(5));
@@ -135,13 +135,13 @@ fn test_missing_sheet_reference_is_ref_without_demo_seed() {
         r#"{"sheet":"Data","sheets":["Data"],"expr":"=Sheet2!A1","cells":[]}"#,
         r#"{"sheet":"Data","expr":"=Sheet1!A1+Sheet1!B1"}"#,
     ] {
-        let res = EasyOfficeIpcRouter::dispatch("evaluate_workbook_formula", payload).unwrap();
+        let res = ConsorsOfficeIpcRouter::dispatch("evaluate_workbook_formula", payload).unwrap();
         assert!(
             res.contains("\"value\":\"#REF!\""),
             "payload={payload} res={res}"
         );
     }
-    let sheet_res = EasyOfficeIpcRouter::dispatch(
+    let sheet_res = ConsorsOfficeIpcRouter::dispatch(
         "evaluate_sheet",
         r#"{"sheet":"Data","expr":"=Sheet2!A1+50","cells":[{"sheet":"Data","cell":"A1","value":500}]}"#,
     )
@@ -151,7 +151,7 @@ fn test_missing_sheet_reference_is_ref_without_demo_seed() {
 
 #[test]
 fn test_circular_reference_reports_standard_error_and_flag() {
-    let res = EasyOfficeIpcRouter::dispatch(
+    let res = ConsorsOfficeIpcRouter::dispatch(
         "evaluate_sheet",
         r#"{"sheet":"Sheet1","targets":[{"cell":"A1"},{"cell":"C1"}],"cells":[{"cell":"A1","value":"=B1+1"},{"cell":"B1","value":"=A1+1"},{"cell":"C1","value":"=5"}]}"#,
     )
@@ -160,7 +160,7 @@ fn test_circular_reference_reports_standard_error_and_flag() {
     assert!(res.contains("\"circular\":true"), "{res}");
     assert!(!res.contains("#CYCLE!"));
 
-    let wb_res = EasyOfficeIpcRouter::dispatch(
+    let wb_res = ConsorsOfficeIpcRouter::dispatch(
         "evaluate_workbook_formula",
         r#"{"sheet":"Sheet1","expr":"A1","cells":[{"cell":"A1","value":"=A1"}]}"#,
     )
@@ -174,7 +174,7 @@ fn test_circular_reference_reports_standard_error_and_flag() {
 /// would have accepted.
 #[test]
 fn a_payload_over_the_ipc_ceiling_is_refused_by_every_command() {
-    use easyoffice_formats::EasyOfficeError;
+    use consorsoffice_formats::ConsorsOfficeError;
     let over = " ".repeat(MAX_IPC_HTTP_BODY_BYTES + 1);
     for command in [
         "detect_format",
@@ -184,10 +184,10 @@ fn a_payload_over_the_ipc_ceiling_is_refused_by_every_command() {
         "evaluate_sheet",
         "get_workspace_bootstrap",
     ] {
-        let err = EasyOfficeIpcRouter::dispatch(command, &over).unwrap_err();
+        let err = ConsorsOfficeIpcRouter::dispatch(command, &over).unwrap_err();
         assert_eq!(
             err,
-            EasyOfficeError::PayloadTooLarge {
+            ConsorsOfficeError::PayloadTooLarge {
                 actual: over.len(),
                 max: MAX_IPC_HTTP_BODY_BYTES
             },
@@ -195,19 +195,19 @@ fn a_payload_over_the_ipc_ceiling_is_refused_by_every_command() {
         );
     }
     let at = " ".repeat(MAX_IPC_HTTP_BODY_BYTES);
-    let reached = EasyOfficeIpcRouter::dispatch("scrub_pii", &at);
+    let reached = ConsorsOfficeIpcRouter::dispatch("scrub_pii", &at);
     assert!(
-        !matches!(reached, Err(EasyOfficeError::PayloadTooLarge { .. })),
+        !matches!(reached, Err(ConsorsOfficeError::PayloadTooLarge { .. })),
         "a payload at the ceiling still reaches the command"
     );
 }
 
 #[test]
 fn cell_type_tags_round_trip_through_ipc_and_reject_hostile_tags_fail_closed() {
-    use easyoffice_formats::EasyOfficeError;
+    use consorsoffice_formats::ConsorsOfficeError;
 
     // 1. Stateless `evaluate_sheet`: `t:"s"` keeps `"123"` and `"=1+1"` as text.
-    let eval_res = EasyOfficeIpcRouter::dispatch(
+    let eval_res = ConsorsOfficeIpcRouter::dispatch(
         "evaluate_sheet",
         r#"{"sheet":"Sheet1","targets":[{"cell":"B1"},{"cell":"B2"},{"cell":"B3"}],"cells":[{"cell":"A1","value":"123","t":"s"},{"cell":"A2","value":"=1+1","t":"s"},{"cell":"B1","value":"=SUM(A1:A2)"},{"cell":"B2","value":"=ISTEXT(A1)"},{"cell":"B3","value":"=A2"}]}"#,
     )
@@ -218,7 +218,7 @@ fn cell_type_tags_round_trip_through_ipc_and_reject_hostile_tags_fail_closed() {
     );
 
     // 2. Stateful session `apply` (borrowed fast-path): flipping `t` recomputes dependents.
-    let open = EasyOfficeIpcRouter::dispatch_for_owner(
+    let open = ConsorsOfficeIpcRouter::dispatch_for_owner(
         "evaluate_sheet",
         r#"{"sessionAction":"open","sheets":["Sheet1"]}"#,
         "win-ct",
@@ -228,7 +228,7 @@ fn cell_type_tags_round_trip_through_ipc_and_reject_hostile_tags_fail_closed() {
     let sid_end = sid_start + open[sid_start..].find('"').unwrap();
     let sid = &open[sid_start..sid_end];
 
-    let step1 = EasyOfficeIpcRouter::dispatch_for_owner(
+    let step1 = ConsorsOfficeIpcRouter::dispatch_for_owner(
         "evaluate_sheet",
         &format!(
             r#"{{"sessionAction":"apply","session":"{sid}","changes":[{{"sheet":"Sheet1","cell":"A1","value":"123"}},{{"sheet":"Sheet1","cell":"B1","value":"=SUM(A1)"}}]}}"#
@@ -238,7 +238,7 @@ fn cell_type_tags_round_trip_through_ipc_and_reject_hostile_tags_fail_closed() {
     .unwrap();
     assert!(step1.contains(r#""cell":"B1","value":"123""#), "{step1}");
 
-    let step2 = EasyOfficeIpcRouter::dispatch_for_owner(
+    let step2 = ConsorsOfficeIpcRouter::dispatch_for_owner(
         "evaluate_sheet",
         &format!(
             r#"{{"sessionAction":"apply","session":"{sid}","changes":[{{"sheet":"Sheet1","cell":"A1","value":"123","t":"s"}}]}}"#
@@ -250,7 +250,7 @@ fn cell_type_tags_round_trip_through_ipc_and_reject_hostile_tags_fail_closed() {
 
     // 3. Structured save -> decode round-trip across xlsx, ods, xls preserves `t:"s"`.
     for fmt in ["xlsx", "ods", "xls"] {
-        let save = EasyOfficeIpcRouter::dispatch(
+        let save = ConsorsOfficeIpcRouter::dispatch(
             "convert_document_format",
             &format!(
                 r##"{{"sourceFormat":"xlsx","targetFormat":"{fmt}","forSave":true,"sheets":[{{"name":"Sheet1","cells":[{{"ref":"A1","raw":"123","t":"s"}},{{"ref":"A2","raw":"=1+1","t":"s"}},{{"ref":"A3","raw":"TRUE"}},{{"ref":"A4","raw":"#N/A"}}]}}]}}"##
@@ -260,7 +260,7 @@ fn cell_type_tags_round_trip_through_ipc_and_reject_hostile_tags_fail_closed() {
         let marker = "\"convertedBase64\":\"";
         let start = save.find(marker).unwrap() + marker.len();
         let b64 = &save[start..start + save[start..].find('"').unwrap()];
-        let reopen = EasyOfficeIpcRouter::dispatch(
+        let reopen = ConsorsOfficeIpcRouter::dispatch(
             "convert_document_format",
             &format!(r#"{{"action":"decode","fileName":"book.{fmt}","sourceBase64":"{b64}"}}"#),
         )
@@ -291,8 +291,8 @@ fn cell_type_tags_round_trip_through_ipc_and_reject_hostile_tags_fail_closed() {
     ] {
         assert!(
             matches!(
-                EasyOfficeIpcRouter::dispatch("evaluate_sheet", bad),
-                Err(EasyOfficeError::InvalidArgument(_))
+                ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", bad),
+                Err(ConsorsOfficeError::InvalidArgument(_))
             ),
             "{bad}"
         );
@@ -301,16 +301,16 @@ fn cell_type_tags_round_trip_through_ipc_and_reject_hostile_tags_fail_closed() {
         r#"{{"sessionAction":"apply","session":"{sid}","changes":[{{"sheet":"Sheet1","cell":"A1","value":"1","t":"evil"}}]}}"#
     );
     assert!(matches!(
-        EasyOfficeIpcRouter::dispatch_for_owner("evaluate_sheet", &bad_session, "win-ct"),
-        Err(EasyOfficeError::InvalidArgument(_))
+        ConsorsOfficeIpcRouter::dispatch_for_owner("evaluate_sheet", &bad_session, "win-ct"),
+        Err(ConsorsOfficeError::InvalidArgument(_))
     ));
     let bad_save = r#"{"sourceFormat":"xlsx","targetFormat":"xlsx","sheets":[{"name":"Sheet1","cells":[{"ref":"A1","raw":"1","t":"evil"}]}]}"#;
     assert!(matches!(
-        EasyOfficeIpcRouter::dispatch("convert_document_format", bad_save),
-        Err(EasyOfficeError::InvalidArgument(_))
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", bad_save),
+        Err(ConsorsOfficeError::InvalidArgument(_))
     ));
 
-    let _ = EasyOfficeIpcRouter::dispatch_for_owner(
+    let _ = ConsorsOfficeIpcRouter::dispatch_for_owner(
         "evaluate_sheet",
         &format!(r#"{{"sessionAction":"close","session":"{sid}"}}"#),
         "win-ct",

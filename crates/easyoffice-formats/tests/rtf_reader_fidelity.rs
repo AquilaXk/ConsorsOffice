@@ -2,7 +2,7 @@
 //! properties last until `\pard`, a list's kind comes from the list table, and `\'hh` bytes are
 //! decoded with the code page of `\ansicpgN`.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DecodedContent, RichAlignment, RichBlock, RichListKind, RichParagraph, UniversalFormatConverter,
 };
 

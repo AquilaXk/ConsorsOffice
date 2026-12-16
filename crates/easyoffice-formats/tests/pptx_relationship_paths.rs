@@ -3,7 +3,7 @@
 //! took the targets of `presentation.xml.rels` literally after `ppt/`, so `./slides/slide2.xml`
 //! matched no part and the slide order fell back to file names (PD-178).
 
-use easyoffice_formats::{OoxmlCodec, OoxmlPptxPayload, ZipArchiveCodec, ZipSecurityPolicy};
+use consorsoffice_formats::{OoxmlCodec, OoxmlPptxPayload, ZipArchiveCodec, ZipSecurityPolicy};
 
 fn two_slides() -> Vec<(String, Vec<u8>)> {
     let payload = OoxmlPptxPayload {

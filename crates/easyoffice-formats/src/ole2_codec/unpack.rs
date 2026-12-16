@@ -1,7 +1,7 @@
 //! OLE2 CFBF container reader (directory walk, FAT / MiniFAT stream extraction).
 
 use super::{
-    decode_utf16le, read_u16_le, read_u32_le, read_u64_le, EasyOfficeError, Ole2ContainerCodec,
+    decode_utf16le, read_u16_le, read_u32_le, read_u64_le, ConsorsOfficeError, Ole2ContainerCodec,
     Ole2SecurityGuard, Ole2StreamEntry, SectorBitset,
 };
 use std::collections::{HashMap, HashSet};
@@ -41,11 +41,11 @@ fn register_sibling(
     names: &mut SiblingNames,
     prefix: &str,
     name: &str,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let key = sibling_key(name);
     let siblings = names.entry(prefix.to_string()).or_default();
     if !siblings.insert(key) {
-        return Err(EasyOfficeError::SecurityViolation(format!(
+        return Err(ConsorsOfficeError::SecurityViolation(format!(
             "OLE2 디렉터리 내 대소문자 구분 없는 중복 이름이 감지되었습니다: {prefix}{name}"
         )));
     }
@@ -69,13 +69,13 @@ struct Ole2Reader<'a> {
 
 impl<'a> Ole2Reader<'a> {
     /// Validates the header, loads the directory sectors and (when present) the MiniStream.
-    fn open(bytes: &'a [u8]) -> Result<Self, EasyOfficeError> {
+    fn open(bytes: &'a [u8]) -> Result<Self, ConsorsOfficeError> {
         let fat = Ole2SecurityGuard::validate_header_and_fat(bytes)?;
         let sector_size = 1usize << (read_u16_le(bytes, HEADER_SECTOR_SHIFT_OFFSET)? as usize);
         let first_dir_sector = read_u32_le(bytes, HEADER_FIRST_DIR_SECTOR_OFFSET)?;
         let mini_cutoff = read_u32_le(bytes, HEADER_MINI_CUTOFF_OFFSET)? as usize;
         if mini_cutoff != EXPECTED_MINI_CUTOFF {
-            return Err(EasyOfficeError::CorruptedContainer(format!(
+            return Err(ConsorsOfficeError::CorruptedContainer(format!(
                 "유효하지 않은 OLE2 mini_cutoff: {mini_cutoff} (4096이어야 함)"
             )));
         }
@@ -145,12 +145,12 @@ impl<'a> Ole2Reader<'a> {
         Ok(reader)
     }
 
-    fn check_entry_budget(dir_bytes: &[u8], entry_count: usize) -> Result<(), EasyOfficeError> {
+    fn check_entry_budget(dir_bytes: &[u8], entry_count: usize) -> Result<(), ConsorsOfficeError> {
         let active_entries = (0..entry_count)
             .filter(|&i| dir_bytes[i * Ole2ContainerCodec::DIR_ENTRY_SIZE + ENTRY_TYPE_OFFSET] != 0)
             .count();
         if active_entries > crate::MAX_OLE2_DIR_ENTRIES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "OLE2 디렉터리 엔트리 개수({active_entries})가 보안 상한({})을 초과했습니다.",
                 crate::MAX_OLE2_DIR_ENTRIES
             )));
@@ -161,7 +161,7 @@ impl<'a> Ole2Reader<'a> {
     /// Stream size of the directory entry at byte `base`. A 512-byte-sector (version 3) file defines
     /// only the low 32 bits; the rest is whatever an older writer left there (MS-CFB 2.6.3, 2.6.4).
     /// Version 4 uses all 64, and a size this platform cannot address is refused, not truncated.
-    fn entry_size(&self, base: usize) -> Result<usize, EasyOfficeError> {
+    fn entry_size(&self, base: usize) -> Result<usize, ConsorsOfficeError> {
         let raw = read_u64_le(&self.dir_bytes, base + ENTRY_SIZE_OFFSET)?;
         let size = if self.sector_size == Ole2SecurityGuard::SECTOR_SIZE {
             raw & u64::from(u32::MAX)
@@ -169,7 +169,7 @@ impl<'a> Ole2Reader<'a> {
             raw
         };
         usize::try_from(size).map_err(|_| {
-            EasyOfficeError::CorruptedContainer(
+            ConsorsOfficeError::CorruptedContainer(
                 "OLE2 스트림 크기가 이 플랫폼의 주소 범위를 넘습니다.".to_string(),
             )
         })
@@ -191,24 +191,29 @@ impl<'a> Ole2Reader<'a> {
         &mut self,
         start: u32,
         duplicate_message: impl Fn(u32) -> String,
-    ) -> Result<Vec<u32>, EasyOfficeError> {
+    ) -> Result<Vec<u32>, ConsorsOfficeError> {
         let chain = Ole2SecurityGuard::validate_sector_chain(self.bytes, &self.fat, start)?;
         for &sec in &chain {
             if !self.claimed_sectors.insert(sec) {
-                return Err(EasyOfficeError::SecurityViolation(duplicate_message(sec)));
+                return Err(ConsorsOfficeError::SecurityViolation(duplicate_message(
+                    sec,
+                )));
             }
         }
         Ok(chain)
     }
 
-    fn load_mini_structures(&mut self, first_minifat_sector: u32) -> Result<(), EasyOfficeError> {
+    fn load_mini_structures(
+        &mut self,
+        first_minifat_sector: u32,
+    ) -> Result<(), ConsorsOfficeError> {
         let root_start = read_u32_le(&self.dir_bytes, ENTRY_START_OFFSET)?;
         let root_size = self.entry_size(0)?;
         if root_size == 0 || !is_live_id(root_start) || !is_live_id(first_minifat_sector) {
             return Ok(());
         }
         if root_size > self.bytes.len() {
-            return Err(EasyOfficeError::CorruptedContainer(
+            return Err(ConsorsOfficeError::CorruptedContainer(
                 "OLE2 Root Entry MiniStream 크기가 컨테이너를 초과합니다.".to_string(),
             ));
         }
@@ -222,7 +227,7 @@ impl<'a> Ole2Reader<'a> {
             self.mini_stream.extend_from_slice(slice);
         }
         if self.mini_stream.len() < root_size {
-            return Err(EasyOfficeError::CorruptedContainer(
+            return Err(ConsorsOfficeError::CorruptedContainer(
                 "OLE2 Root Entry MiniStream 섹터 체인 길이가 부족합니다.".to_string(),
             ));
         }
@@ -242,13 +247,13 @@ impl<'a> Ole2Reader<'a> {
         Ok(())
     }
 
-    fn read_entry_name(&self, idx: usize) -> Result<String, EasyOfficeError> {
+    fn read_entry_name(&self, idx: usize) -> Result<String, ConsorsOfficeError> {
         let base = idx * Ole2ContainerCodec::DIR_ENTRY_SIZE;
         let name_byte_len = read_u16_le(&self.dir_bytes, base + ENTRY_NAME_LEN_OFFSET)? as usize;
         if !(MIN_ENTRY_NAME_BYTES..=MAX_ENTRY_NAME_BYTES).contains(&name_byte_len)
             || !name_byte_len.is_multiple_of(2)
         {
-            return Err(EasyOfficeError::CorruptedContainer(format!(
+            return Err(ConsorsOfficeError::CorruptedContainer(format!(
                 "OLE2 디렉터리 엔트리 이름 길이 오류: {name_byte_len}"
             )));
         }
@@ -261,12 +266,12 @@ impl<'a> Ole2Reader<'a> {
         &mut self,
         idx: usize,
         full_name: String,
-    ) -> Result<Ole2StreamEntry, EasyOfficeError> {
+    ) -> Result<Ole2StreamEntry, ConsorsOfficeError> {
         let base = idx * Ole2ContainerCodec::DIR_ENTRY_SIZE;
         let start_sector = read_u32_le(&self.dir_bytes, base + ENTRY_START_OFFSET)?;
         let stream_size = self.entry_size(base)?;
         if stream_size > self.bytes.len() {
-            return Err(EasyOfficeError::CorruptedContainer(format!(
+            return Err(ConsorsOfficeError::CorruptedContainer(format!(
                 "OLE2 스트림('{full_name}') 크기가 컨테이너 크기를 초과합니다."
             )));
         }
@@ -288,7 +293,7 @@ impl<'a> Ole2Reader<'a> {
         start_sector: u32,
         stream_size: usize,
         full_name: &str,
-    ) -> Result<Vec<u8>, EasyOfficeError> {
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
         let needed_cap = stream_size.div_ceil(MINI_SECTOR_SIZE) * MINI_SECTOR_SIZE;
         let mut payload = Vec::with_capacity(needed_cap.min(self.mini_stream.len()));
         let mut cur = start_sector;
@@ -296,12 +301,12 @@ impl<'a> Ole2Reader<'a> {
         while cur != Ole2ContainerCodec::END_OF_CHAIN {
             let m_idx = cur as usize;
             if m_idx >= self.total_mini_sectors || m_idx >= self.minifat.len() {
-                return Err(EasyOfficeError::CorruptedContainer(format!(
+                return Err(ConsorsOfficeError::CorruptedContainer(format!(
                     "OLE2 MiniFAT 체인이 유효하지 않은 미니섹터({cur})를 참조합니다."
                 )));
             }
             if !visited.insert(cur) || !self.claimed_mini_sectors.insert(cur) {
-                return Err(EasyOfficeError::SecurityViolation(
+                return Err(ConsorsOfficeError::SecurityViolation(
                     "OLE2 MiniFAT 섹터 순환 또는 공유가 감지되었습니다.".to_string(),
                 ));
             }
@@ -311,7 +316,7 @@ impl<'a> Ole2Reader<'a> {
             cur = self.minifat[m_idx];
         }
         if payload.len() < stream_size {
-            return Err(EasyOfficeError::CorruptedContainer(format!(
+            return Err(ConsorsOfficeError::CorruptedContainer(format!(
                 "OLE2 미니스트림('{full_name}') 체인 길이가 부족합니다."
             )));
         }
@@ -324,7 +329,7 @@ impl<'a> Ole2Reader<'a> {
         start_sector: u32,
         stream_size: usize,
         full_name: &str,
-    ) -> Result<Vec<u8>, EasyOfficeError> {
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
         let chain = self.claim_chain(start_sector, |_| {
             "OLE2 스트림 간 섹터 공유 또는 중복 참조가 감지되었습니다.".to_string()
         })?;
@@ -333,7 +338,7 @@ impl<'a> Ole2Reader<'a> {
             payload.extend_from_slice(self.sector_bytes(sec));
         }
         if payload.len() < stream_size {
-            return Err(EasyOfficeError::CorruptedContainer(format!(
+            return Err(ConsorsOfficeError::CorruptedContainer(format!(
                 "OLE2 스트림('{full_name}') 섹터 체인 길이가 부족합니다."
             )));
         }
@@ -347,7 +352,7 @@ impl<'a> Ole2Reader<'a> {
         visited_dir: &mut SectorBitset,
         names: &mut SiblingNames,
         streams: &mut Vec<Ole2StreamEntry>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         visited_dir.insert(0);
         let root_child = read_u32_le(&self.dir_bytes, ENTRY_CHILD_OFFSET)?;
         if !is_live_id(root_child) {
@@ -356,7 +361,7 @@ impl<'a> Ole2Reader<'a> {
         let mut stack: Vec<(u32, String, usize)> = vec![(root_child, String::new(), 0)];
         while let Some((dir_id, prefix, depth)) = stack.pop() {
             if depth > MAX_DIR_DEPTH {
-                return Err(EasyOfficeError::SecurityViolation(
+                return Err(ConsorsOfficeError::SecurityViolation(
                     "OLE2 디렉터리 트리 깊이가 허용 상한(32)을 초과했습니다.".to_string(),
                 ));
             }
@@ -388,15 +393,15 @@ impl<'a> Ole2Reader<'a> {
         visited_dir: &mut SectorBitset,
         names: &mut SiblingNames,
         streams: &mut Vec<Ole2StreamEntry>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let idx = dir_id as usize;
         if idx >= self.entry_count {
-            return Err(EasyOfficeError::CorruptedContainer(format!(
+            return Err(ConsorsOfficeError::CorruptedContainer(format!(
                 "OLE2 디렉터리 트리 인덱스({dir_id})가 범위를 벗어났습니다."
             )));
         }
         if !visited_dir.insert(dir_id) {
-            return Err(EasyOfficeError::SecurityViolation(
+            return Err(ConsorsOfficeError::SecurityViolation(
                 "OLE2 디렉터리 트리 순환 참조가 감지되었습니다.".to_string(),
             ));
         }
@@ -438,7 +443,7 @@ impl<'a> Ole2Reader<'a> {
         visited_dir: &mut SectorBitset,
         names: &mut SiblingNames,
         streams: &mut Vec<Ole2StreamEntry>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         for idx in 0..self.entry_count {
             if !visited_dir.insert(idx as u32) {
                 continue;
@@ -456,7 +461,7 @@ impl<'a> Ole2Reader<'a> {
 }
 
 impl Ole2ContainerCodec {
-    pub fn unpack(bytes: &[u8]) -> Result<Vec<Ole2StreamEntry>, EasyOfficeError> {
+    pub fn unpack(bytes: &[u8]) -> Result<Vec<Ole2StreamEntry>, ConsorsOfficeError> {
         let mut reader = Ole2Reader::open(bytes)?;
         let mut streams: Vec<Ole2StreamEntry> = Vec::new();
         let mut visited_dir = SectorBitset::with_capacity(reader.entry_count);

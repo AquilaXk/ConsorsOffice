@@ -5,7 +5,7 @@ import path from "node:path";
 import { REPO, sleep, startBrowser, startEngine, startUiServer } from "./bench-webui-support.mjs";
 import { findChrome } from "./hwp-studio-harness.mjs";
 
-const exe = process.platform === "win32" ? "easyoffice-app.exe" : "easyoffice-app";
+const exe = process.platform === "win32" ? "consorsoffice-app.exe" : "consorsoffice-app";
 const APP = [process.env.EO_APP, ...["target-193", "target"].map((dir) => path.join(REPO, dir, "debug", exe))].find((file) => file && fs.existsSync(file));
 let CHROME = null;
 try {
@@ -13,7 +13,7 @@ try {
 } catch {
   CHROME = null;
 }
-const skip = !APP || !CHROME ? "needs a built easyoffice-app and a Chrome (EO_APP, CHROME_PATH)" : false;
+const skip = !APP || !CHROME ? "needs a built consorsoffice-app and a Chrome (EO_APP, CHROME_PATH)" : false;
 
 const KEYS = {
   Enter: [13, "Enter"],

@@ -7,7 +7,7 @@
 
 use super::layout::settle_runs;
 use super::{Axis, AxisEdit, EditKind};
-use easyoffice_formats::{LevelRun, Outline};
+use consorsoffice_formats::{LevelRun, Outline};
 
 #[inline]
 fn level_at_idx(runs: &[LevelRun], idx: u32) -> u8 {
@@ -87,7 +87,7 @@ pub fn shift_outline(outline: &Outline, edit: &AxisEdit) -> Outline {
 
     let mut grouped_bounds: Vec<(u32, u32)> = levels.iter().map(|&(lo, hi, _)| (lo, hi)).collect();
     settle_runs(&mut grouped_bounds);
-    *collapsed = easyoffice_formats::intersect_runs(&shifted_collapsed, &grouped_bounds);
+    *collapsed = consorsoffice_formats::intersect_runs(&shifted_collapsed, &grouped_bounds);
 
     let shifted_open: Vec<LevelRun> = open
         .iter()

@@ -1,7 +1,7 @@
 //! Superscript/subscript runs and paragraph indents / line spacing in the DOCX, ODT and HWPX
 //! writers, plus the DOCX and ODT read-back.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DecodedContent, DocumentFormat, RichBlock, RichDocument, RichLineSpacing, RichParagraph,
     RichRun, RichScript, UniversalFormatConverter, ZipArchiveCodec, ZipSecurityPolicy,
 };

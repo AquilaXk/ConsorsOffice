@@ -4,11 +4,11 @@
 use std::fs;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use easyoffice_app::cli_args::InspectArgs;
-use easyoffice_app::inspect_cli::run_inspect_cli;
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{
-    base64_codec, EasyOfficeError, StrictJsonValue, ZipArchiveCodec, MAX_CHARTS_PER_SHEET,
+use consorsoffice_app::cli_args::InspectArgs;
+use consorsoffice_app::inspect_cli::run_inspect_cli;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{
+    base64_codec, ConsorsOfficeError, StrictJsonValue, ZipArchiveCodec, MAX_CHARTS_PER_SHEET,
     MAX_CHART_TEXT_BYTES, MAX_POINTS_PER_SERIES, MAX_SERIES_PER_CHART,
 };
 
@@ -77,14 +77,14 @@ fn structured_save_decode_and_pdf_preserve_charts_json_schema() {
         }]
     }"#;
 
-    let saved = EasyOfficeIpcRouter::dispatch("convert_document_format", req).unwrap();
+    let saved = ConsorsOfficeIpcRouter::dispatch("convert_document_format", req).unwrap();
     let saved_obj = parse_obj(&saved);
     let b64 = field(&saved_obj, "convertedBase64").as_str().unwrap();
 
     // Decode back via IPC
     let dec_req =
         format!(r#"{{"action":"decode","fileName":"sales.xlsx","sourceBase64":"{b64}"}}"#);
-    let decoded = EasyOfficeIpcRouter::dispatch("convert_document_format", &dec_req).unwrap();
+    let decoded = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &dec_req).unwrap();
     let dec_obj = parse_obj(&decoded);
     let sheets = field(&dec_obj, "sheets").as_array().unwrap();
     let s0 = sheets[0].as_object().unwrap();
@@ -120,7 +120,7 @@ fn structured_save_decode_and_pdf_preserve_charts_json_schema() {
 
     // Structured save to PDF renders vector chart
     let pdf_req = req.replace(r#""targetFormat": "xlsx""#, r#""targetFormat": "pdf""#);
-    let pdf_saved = EasyOfficeIpcRouter::dispatch("convert_document_format", &pdf_req).unwrap();
+    let pdf_saved = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &pdf_req).unwrap();
     let pdf_obj = parse_obj(&pdf_saved);
     let pdf_b64 = field(&pdf_obj, "convertedBase64").as_str().unwrap();
     let pdf_bytes = base64_codec::decode(pdf_b64).unwrap();
@@ -134,7 +134,7 @@ fn structured_save_decode_and_pdf_preserve_charts_json_schema() {
         r#""targetFormat": "xlsx""#,
         r#""action": "inspect","sourceFormat":"xlsx""#,
     );
-    let insp_res = EasyOfficeIpcRouter::dispatch("convert_document_format", &insp_req).unwrap();
+    let insp_res = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &insp_req).unwrap();
     let insp_obj = parse_obj(&insp_res);
     let insp_s0 = field(&insp_obj, "sheets").as_array().unwrap()[0]
         .as_object()
@@ -145,7 +145,7 @@ fn structured_save_decode_and_pdf_preserve_charts_json_schema() {
 
 #[test]
 fn row_and_column_structure_edits_shift_chart_ranges_series_and_anchors() {
-    let open = EasyOfficeIpcRouter::dispatch(
+    let open = ConsorsOfficeIpcRouter::dispatch(
         "evaluate_sheet",
         r#"{"sessionAction":"open","sheets":["S","Other"]}"#,
     )
@@ -180,7 +180,7 @@ fn row_and_column_structure_edits_shift_chart_ranges_series_and_anchors() {
             }}]
         }}"#
     );
-    let res = EasyOfficeIpcRouter::dispatch("evaluate_sheet", &insert_row_req).unwrap();
+    let res = ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", &insert_row_req).unwrap();
     let res_obj = parse_obj(&res);
     let charts = field(&res_obj, "charts").as_array().unwrap();
     let ch = charts[0].as_object().unwrap();
@@ -221,7 +221,7 @@ fn row_and_column_structure_edits_shift_chart_ranges_series_and_anchors() {
             }}]
         }}"#
     );
-    let del_res = EasyOfficeIpcRouter::dispatch("evaluate_sheet", &del_col_req).unwrap();
+    let del_res = ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", &del_col_req).unwrap();
     let del_obj = parse_obj(&del_res);
     let del_charts = field(&del_obj, "charts").as_array().unwrap();
     let ch2 = del_charts[0].as_object().unwrap();
@@ -305,8 +305,8 @@ fn chart_json_and_ipc_budgets_fail_closed() {
         many_charts.join(",")
     );
     assert!(matches!(
-        EasyOfficeIpcRouter::dispatch("convert_document_format", &req_many),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", &req_many),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 2. Over MAX_SERIES_PER_CHART -> ResourceBudgetExceeded
@@ -318,8 +318,8 @@ fn chart_json_and_ipc_budgets_fail_closed() {
         many_series.join(",")
     );
     assert!(matches!(
-        EasyOfficeIpcRouter::dispatch("convert_document_format", &req_series),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", &req_series),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 3. Over MAX_POINTS_PER_SERIES -> ResourceBudgetExceeded
@@ -328,8 +328,8 @@ fn chart_json_and_ipc_budgets_fail_closed() {
         MAX_POINTS_PER_SERIES + 2
     );
     assert!(matches!(
-        EasyOfficeIpcRouter::dispatch("convert_document_format", &req_points),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", &req_points),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 4. Over MAX_CHART_TEXT_BYTES -> ResourceBudgetExceeded
@@ -338,8 +338,8 @@ fn chart_json_and_ipc_budgets_fail_closed() {
         r#"{{"targetFormat":"xlsx","sheets":[{{"name":"S1","cells":[],"charts":[{{"id":"c1","chartType":"pie","title":"{long_title}"}}]}}]}}"#
     );
     assert!(matches!(
-        EasyOfficeIpcRouter::dispatch("convert_document_format", &req_text),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", &req_text),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 5. Workbook-wide chart limit across 5 sheets (257 > 256) -> ResourceBudgetExceeded
@@ -357,8 +357,8 @@ fn chart_json_and_ipc_budgets_fail_closed() {
         ]}}"#
     );
     assert!(matches!(
-        EasyOfficeIpcRouter::dispatch("convert_document_format", &req_wb),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", &req_wb),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 6. Invalid chartType, legend, and anchor dimensions -> InvalidArgument
@@ -370,8 +370,8 @@ fn chart_json_and_ipc_budgets_fail_closed() {
     ] {
         assert!(
             matches!(
-                EasyOfficeIpcRouter::dispatch("convert_document_format", bad),
-                Err(EasyOfficeError::InvalidArgument(_))
+                ConsorsOfficeIpcRouter::dispatch("convert_document_format", bad),
+                Err(ConsorsOfficeError::InvalidArgument(_))
             ),
             "{bad}"
         );

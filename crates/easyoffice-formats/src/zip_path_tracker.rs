@@ -1,9 +1,9 @@
 //! Duplicate and file / directory collision detection for ZIP entry paths.
 
-use crate::{EasyOfficeError, ZipEntryDescriptor};
+use crate::{ConsorsOfficeError, ZipEntryDescriptor};
 
-fn zip_conflict(message: &str, path: &str) -> EasyOfficeError {
-    EasyOfficeError::SecurityViolation(format!("{message}: {path}"))
+fn zip_conflict(message: &str, path: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::SecurityViolation(format!("{message}: {path}"))
 }
 
 /// Tracks lower-cased entry paths to reject duplicates and file / directory collisions.
@@ -22,7 +22,7 @@ impl ZipPathTracker {
         }
     }
 
-    pub(crate) fn check(&mut self, entry: &ZipEntryDescriptor) -> Result<(), EasyOfficeError> {
+    pub(crate) fn check(&mut self, entry: &ZipEntryDescriptor) -> Result<(), ConsorsOfficeError> {
         let is_dir = entry.path.ends_with('/');
         let lower = entry.path.to_ascii_lowercase();
         let trimmed_lower = lower.strip_suffix('/').unwrap_or(&lower).to_string();
@@ -52,7 +52,7 @@ impl ZipPathTracker {
             }
             self.seen_dirs.insert(trimmed_lower);
             if entry.compressed_size > 0 || entry.uncompressed_size > 0 {
-                return Err(EasyOfficeError::SecurityViolation(format!(
+                return Err(ConsorsOfficeError::SecurityViolation(format!(
                     "ZIP 디렉터리 엔트리({})는 데이터를 포함할 수 없습니다.",
                     entry.path
                 )));

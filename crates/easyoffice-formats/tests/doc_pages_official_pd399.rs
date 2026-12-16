@@ -5,7 +5,7 @@
 #[allow(dead_code, reason = "the shared builders; this test uses one of them")]
 mod image_fixture;
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     doc_save_loss, pages_write_loss, CharAdvanced, DocumentFormat, RichBlock, RichDocument,
     RichImage, RichImageCrop, RichImageLayout, RichPageFrame, RichParagraph, RichRun,
     RichSectionBreak, TextFx, MAX_CROP_SIDE,
@@ -107,7 +107,7 @@ fn the_highlight_is_written_to_pages_and_is_not_a_loss() {
 
 fn picture_doc(
     layout: RichImageLayout,
-) -> Result<RichDocument, easyoffice_formats::EasyOfficeError> {
+) -> Result<RichDocument, consorsoffice_formats::ConsorsOfficeError> {
     let mut image = RichImage::new(make_png(32, 24, 2, 3), "표본")?;
     image.set_layout(layout)?;
     Ok(RichDocument {

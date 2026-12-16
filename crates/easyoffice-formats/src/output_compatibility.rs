@@ -7,7 +7,7 @@ use crate::DocumentFormat;
 pub enum OutputCompatibility {
     /// Output follows the governing specification's required parts.
     Standard,
-    /// Output is readable by EasyOffice but omits required parts; carries a user-facing reason.
+    /// Output is readable by ConsorsOffice but omits required parts; carries a user-facing reason.
     /// Only the engine's own `.hwp`/`.hwt` container reports it.
     Limited(&'static str),
 }

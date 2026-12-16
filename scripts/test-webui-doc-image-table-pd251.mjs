@@ -159,7 +159,7 @@ test("image insert validates PNG/JPEG headers, scales oversized images, places i
   assert.equal(okBody.changed, true);
   const bodyImg = editor.querySelector(":scope > img.doc-inline-image");
   assert.ok(bodyImg, "image inserted at top level after caret block");
-  assert.equal(bodyImg.getAttribute("src"), "blob:easyoffice-test");
+  assert.equal(bodyImg.getAttribute("src"), "blob:consorsoffice-test");
   assert.equal(bodyImg.dataset.eoImageFormat, "png");
   assert.equal(bodyImg.dataset.eoImageWidthEmu, String(120 * 9525));
   assert.equal(bodyImg.dataset.eoImageHeightEmu, String(60 * 9525));
@@ -416,7 +416,7 @@ test("table cell border/background, column width dialog, equal column widths,sav
   assert.equal(reopened00.style.borderLeft, "none");
   const reopenedCellImg = reopenedTbl.querySelectorAll("tr")[1].children[2].querySelector("img.doc-inline-image");
   assert.ok(reopenedCellImg, "nested cell image reconstructed");
-  assert.equal(reopenedCellImg.getAttribute("src"), "blob:easyoffice-test");
+  assert.equal(reopenedCellImg.getAttribute("src"), "blob:consorsoffice-test");
   assert.equal(reopenedCellImg.style.width, "48px");
   assert.equal(reopenedCellImg.style.height, "24px");
 });

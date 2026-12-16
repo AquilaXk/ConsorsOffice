@@ -1,7 +1,7 @@
 //! Column widths, cell background fills, and RLE cell borders for the Pages table reader.
 //!
 //! All repeated structures enforce strict per-table limits so hostile sidecars or header buckets
-//! fail closed with [`EasyOfficeError::ResourceBudgetExceeded`].
+//! fail closed with [`ConsorsOfficeError::ResourceBudgetExceeded`].
 
 use std::collections::hash_map::Entry;
 
@@ -14,7 +14,7 @@ use crate::rich_table_style::{
     CellFill, TableBorderEdge, TableBorderKind, TableCellBorders, TableCellStyleEntry,
     MAX_COL_WIDTH_TWIPS, MAX_STYLED_TABLE_CELLS, MIN_COL_WIDTH_TWIPS,
 };
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 
 const MAX_HEADER_ENTRIES: usize = MAX_TABLE_COLS * 16;
 /// Matches the maximum valid table (`MAX_TABLE_ROWS` x `MAX_TABLE_COLS`) across all 4 axes,
@@ -53,15 +53,15 @@ fn tsp_color_rgb(color: &Message) -> Option<u32> {
     Some(rgb)
 }
 
-fn parse_msg<'a>(payload: &'a [u8]) -> Result<Option<Message<'a>>, EasyOfficeError> {
+fn parse_msg<'a>(payload: &'a [u8]) -> Result<Option<Message<'a>>, ConsorsOfficeError> {
     match Message::parse(payload) {
         Ok(m) => Ok(Some(m)),
-        Err(err @ EasyOfficeError::ResourceBudgetExceeded(_)) => Err(err),
+        Err(err @ ConsorsOfficeError::ResourceBudgetExceeded(_)) => Err(err),
         Err(_) => Ok(None),
     }
 }
 
-fn parse_cell_style_fill(payload: &[u8]) -> Result<Option<CellFill>, EasyOfficeError> {
+fn parse_cell_style_fill(payload: &[u8]) -> Result<Option<CellFill>, ConsorsOfficeError> {
     let Some(style) = parse_msg(payload)? else {
         return Ok(None);
     };
@@ -81,7 +81,7 @@ pub(super) fn read_cell_fills(
     objects: &ObjectTable,
     store: &Message,
     budget: &mut TableBudget,
-) -> Result<KeyedList<CellFill>, EasyOfficeError> {
+) -> Result<KeyedList<CellFill>, ConsorsOfficeError> {
     let mut out = Vec::new();
     let Some(obj) = reference(store, table::STORE_STYLE_LIST)
         .and_then(|id| objects.get(id))
@@ -95,7 +95,7 @@ pub(super) fn read_cell_fills(
     let mut seen = 0usize;
     let res = list.for_each_sub(table::LIST_ENTRIES, |entry| {
         if seen >= MAX_LIST_ENTRIES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "Pages 표 셀 스타일 목록 한도 초과".to_string(),
             ));
         }
@@ -115,7 +115,7 @@ pub(super) fn read_cell_fills(
         }
         Ok(())
     });
-    if let Err(err @ EasyOfficeError::ResourceBudgetExceeded(_)) = res {
+    if let Err(err @ ConsorsOfficeError::ResourceBudgetExceeded(_)) = res {
         return Err(err);
     }
     out.sort_by_key(|(k, _)| *k);
@@ -127,7 +127,7 @@ pub(super) fn read_col_widths_twips(
     model: &Message,
     store: &Message,
     cols: usize,
-) -> Result<Vec<u32>, EasyOfficeError> {
+) -> Result<Vec<u32>, ConsorsOfficeError> {
     if cols == 0 {
         return Ok(Vec::new());
     }
@@ -145,7 +145,7 @@ pub(super) fn read_col_widths_twips(
             let mut seen = 0usize;
             let res = bucket.for_each_sub(table::HEADER_BUCKET_ENTRIES, |entry| {
                 if seen >= MAX_HEADER_ENTRIES {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                         "Pages 표 열 헤더 항목 수 한도 초과".to_string(),
                     ));
                 }
@@ -168,7 +168,7 @@ pub(super) fn read_col_widths_twips(
                 }
                 Ok(())
             });
-            if let Err(err @ EasyOfficeError::ResourceBudgetExceeded(_)) = res {
+            if let Err(err @ ConsorsOfficeError::ResourceBudgetExceeded(_)) = res {
                 return Err(err);
             }
         }
@@ -244,7 +244,7 @@ fn set_edge(
     edge_slot: usize,
     edge: TableBorderEdge,
     order: u64,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     if edge.is_unspecified() {
         return Ok(());
     }
@@ -254,7 +254,7 @@ fn set_edge(
         Entry::Occupied(entry) => entry.into_mut(),
         Entry::Vacant(entry) => {
             if len >= MAX_STYLED_TABLE_CELLS {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "Pages 표 셀 스타일 수 한도 초과".to_string(),
                 ));
             }
@@ -301,13 +301,13 @@ impl<'a> StrokeLayerAcc<'a> {
         &mut self,
         span: usize,
         budget: &mut TableBudget,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         self.cells_expanded = self
             .cells_expanded
             .checked_add(span)
             .filter(|total| *total <= MAX_STROKE_CELLS_PER_TABLE)
             .ok_or_else(|| {
-                EasyOfficeError::ResourceBudgetExceeded(
+                ConsorsOfficeError::ResourceBudgetExceeded(
                     "Pages 표 테두리 확장 셀 수 한도 초과".to_string(),
                 )
             })?;
@@ -322,11 +322,11 @@ impl<'a> StrokeLayerAcc<'a> {
         axis: BorderAxis,
         budget: &mut TableBudget,
         text_budget: &mut DecodeBudget,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let mut layer_ids = Vec::new();
         let collect_res = sidecar.for_each_sub(field, |sub| {
             if self.layers_seen >= MAX_STROKE_LAYERS {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "Pages 표 테두리 레이어 수 한도 초과".to_string(),
                 ));
             }
@@ -337,7 +337,7 @@ impl<'a> StrokeLayerAcc<'a> {
             }
             Ok(())
         });
-        if let Err(err @ EasyOfficeError::ResourceBudgetExceeded(_)) = collect_res {
+        if let Err(err @ ConsorsOfficeError::ResourceBudgetExceeded(_)) = collect_res {
             return Err(err);
         }
 
@@ -361,7 +361,7 @@ impl<'a> StrokeLayerAcc<'a> {
             };
             let run_res = layer.for_each_sub(table::STROKE_LAYER_RUNS, |run| {
                 if self.runs_seen >= MAX_STROKE_RUNS {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                         "Pages 표 테두리 런 수 한도 초과".to_string(),
                     ));
                 }
@@ -431,7 +431,7 @@ impl<'a> StrokeLayerAcc<'a> {
                 }
                 Ok(())
             });
-            if let Err(err @ EasyOfficeError::ResourceBudgetExceeded(_)) = run_res {
+            if let Err(err @ ConsorsOfficeError::ResourceBudgetExceeded(_)) = run_res {
                 return Err(err);
             }
         }
@@ -448,7 +448,7 @@ pub(super) fn assemble_cell_styles(
     cell_fills: &[(u32, u32, CellFill)],
     budget: &mut TableBudget,
     text_budget: &mut DecodeBudget,
-) -> Result<Vec<TableCellStyleEntry>, EasyOfficeError> {
+) -> Result<Vec<TableCellStyleEntry>, ConsorsOfficeError> {
     let mut acc = StrokeLayerAcc::new(rows, cols);
     if let Some(sidecar_obj) = reference(model, table::MODEL_STROKE_SIDECAR)
         .and_then(|id| objects.get(id))
@@ -483,7 +483,7 @@ pub(super) fn assemble_cell_styles(
             Entry::Occupied(mut e) => e.get_mut().fill = fill,
             Entry::Vacant(e) => {
                 if len >= MAX_STYLED_TABLE_CELLS {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                         "Pages 표 셀 스타일 수 한도 초과".to_string(),
                     ));
                 }
@@ -509,7 +509,7 @@ pub(super) fn assemble_cell_styles(
             Entry::Occupied(mut e) => e.get_mut().borders = prio.edges,
             Entry::Vacant(e) => {
                 if len >= MAX_STYLED_TABLE_CELLS {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                         "Pages 표 셀 스타일 수 한도 초과".to_string(),
                     ));
                 }
@@ -623,7 +623,7 @@ mod tests {
                 &mut text_budget,
             )
             .unwrap_err();
-        assert!(matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)));
+        assert!(matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)));
     }
 
     #[test]
@@ -676,6 +676,6 @@ mod tests {
                 &mut DecodeBudget::new(),
             )
             .unwrap_err();
-        assert!(matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)));
+        assert!(matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)));
     }
 }

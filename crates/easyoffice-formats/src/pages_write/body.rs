@@ -22,7 +22,7 @@ use crate::rich_image::check_document_images;
 use crate::rich_notes::{collect_note_ordinals, is_deleted_run};
 use crate::rich_table::safe_cell_link_url;
 use crate::{
-    normalize_hex_color, EasyOfficeError, RichAlignment, RichBlock, RichDocument, RichField,
+    normalize_hex_color, ConsorsOfficeError, RichAlignment, RichBlock, RichDocument, RichField,
     RichImage, RichImageFormat, RichLineSpacing, RichListKind, RichNumberEnclosure,
     RichNumberFormat, RichParagraph, RichRun, MAX_LINE_SPACING_TWIPS, MAX_PARA_SPACING_TWIPS,
 };
@@ -306,7 +306,7 @@ fn write_image_attachment<'a>(
     img: &'a RichImage,
     image_data: &mut HashMap<&'a [u8], u64>,
     next_image_num: &mut usize,
-) -> Result<u64, EasyOfficeError> {
+) -> Result<u64, ConsorsOfficeError> {
     let raw = img.bytes();
     let data_id = if let Some(&existing) = image_data.get(raw) {
         existing
@@ -355,7 +355,7 @@ pub(super) fn write_body<'a>(
     body_id: u64,
     body_width_pt: f32,
     section_id: Option<u64>,
-) -> Result<u64, EasyOfficeError> {
+) -> Result<u64, ConsorsOfficeError> {
     check_document_images(doc)?;
     let (notes, ordinals) = collect_note_ordinals(doc);
     let doc_comp = bp.document();
@@ -390,7 +390,7 @@ pub(super) fn write_body<'a>(
             RichBlock::Paragraph(paragraph) => {
                 lines += 1;
                 if lines > MAX_PARAGRAPHS {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                         "Pages 쓰기: 문단 수가 열기 한도를 넘었습니다".to_string(),
                     ));
                 }
@@ -452,7 +452,7 @@ pub(super) fn write_body<'a>(
                         }
                         if let Some(url) = wanted_link {
                             if smartfield_entries.len() + 2 > MAX_MARK_ENTRIES {
-                                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                                     "Pages 쓰기: 하이퍼링크 수가 열기 한도를 넘었습니다"
                                         .to_string(),
                                 ));
@@ -467,7 +467,7 @@ pub(super) fn write_body<'a>(
                     for (slice, is_ea) in split_script_slices(&piece, split_scripts) {
                         runs += 1;
                         if runs > MAX_RUNS {
-                            return Err(EasyOfficeError::ResourceBudgetExceeded(
+                            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                                 "Pages 쓰기: 글자 구간 수가 열기 한도를 넘었습니다".to_string(),
                             ));
                         }
@@ -502,7 +502,7 @@ pub(super) fn write_body<'a>(
                 };
                 lines += 1;
                 if lines > MAX_PARAGRAPHS {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                         "Pages 쓰기: 문단 수가 열기 한도를 넘었습니다".to_string(),
                     ));
                 }
@@ -526,7 +526,7 @@ pub(super) fn write_body<'a>(
                 for ci in tbl.validated_cell_images() {
                     lines += 1;
                     if lines > MAX_PARAGRAPHS {
-                        return Err(EasyOfficeError::ResourceBudgetExceeded(
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                             "Pages 쓰기: 문단 수가 열기 한도를 넘었습니다".to_string(),
                         ));
                     }
@@ -552,7 +552,7 @@ pub(super) fn write_body<'a>(
             RichBlock::Image(img) => {
                 lines += 1;
                 if lines > MAX_PARAGRAPHS {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                         "Pages 쓰기: 문단 수가 열기 한도를 넘었습니다".to_string(),
                     ));
                 }
@@ -578,7 +578,7 @@ pub(super) fn write_body<'a>(
             RichBlock::Chart(chart) => {
                 lines += 1;
                 if lines > MAX_PARAGRAPHS {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                         "Pages 쓰기: 문단 수가 열기 한도를 넘었습니다".to_string(),
                     ));
                 }
@@ -604,7 +604,7 @@ pub(super) fn write_body<'a>(
     for (note, ord) in notes {
         lines += 1;
         if lines > MAX_PARAGRAPHS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "Pages 쓰기: 문단 수가 열기 한도를 넘었습니다".to_string(),
             ));
         }

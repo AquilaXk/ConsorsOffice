@@ -1,4 +1,4 @@
-// EasyOffice 인쇄 미리 보기 컨트롤러 (확대/축소·쪽 이동·인쇄 대화상자 연동).
+// ConsorsOffice 인쇄 미리 보기 컨트롤러 (확대/축소·쪽 이동·인쇄 대화상자 연동).
 (function (host) {
   "use strict";
 

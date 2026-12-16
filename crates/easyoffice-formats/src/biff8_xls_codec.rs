@@ -11,7 +11,7 @@ use crate::xls_builtin_styles::{
 };
 use crate::xls_layout::{write_row_records, write_sheet_layout_globals};
 use crate::xls_styles::{blank_record, set_formula_xf, XlsColorPlan};
-use crate::{EasyOfficeError, LegacyOle2Codec, XlsxFormulaCache};
+use crate::{ConsorsOfficeError, LegacyOle2Codec, XlsxFormulaCache};
 
 /// Legacy `.xls` BIFF8 spreadsheet payload model.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -135,13 +135,13 @@ impl LegacyOle2Codec {
         crate::xls_sheet_names::sanitize_sheet_names(names)
     }
 
-    pub fn pack_xls(payload: &LegacyXlsPayload) -> Result<Vec<u8>, EasyOfficeError> {
+    pub fn pack_xls(payload: &LegacyXlsPayload) -> Result<Vec<u8>, ConsorsOfficeError> {
         Self::pack_xls_multi(std::slice::from_ref(payload))
     }
 
     /// Writes `=` cells as FORMULA records (token strings, PD-178). A formula outside the token set
     /// of `biff8_formula` is refused with its cell, never written as text in a formula record.
-    pub fn pack_xls_multi(sheets: &[LegacyXlsPayload]) -> Result<Vec<u8>, EasyOfficeError> {
+    pub fn pack_xls_multi(sheets: &[LegacyXlsPayload]) -> Result<Vec<u8>, ConsorsOfficeError> {
         Self::pack_xls_multi_with_formula_cache(sheets, &[])
     }
 
@@ -150,11 +150,13 @@ impl LegacyOle2Codec {
     pub fn pack_xls_multi_with_formula_cache(
         sheets: &[LegacyXlsPayload],
         caches: &[XlsxFormulaCache],
-    ) -> Result<Vec<u8>, EasyOfficeError> {
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
         Self::pack_xls_multi_inner(sheets, true, caches, &[], &[])
     }
 
-    pub fn pack_xls_multi_values(sheets: &[LegacyXlsPayload]) -> Result<Vec<u8>, EasyOfficeError> {
+    pub fn pack_xls_multi_values(
+        sheets: &[LegacyXlsPayload],
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
         Self::pack_xls_multi_inner(sheets, false, &[], &[], &[])
     }
 
@@ -164,7 +166,7 @@ impl LegacyOle2Codec {
     pub fn pack_xls_multi_values_linked(
         sheets: &[LegacyXlsPayload],
         links: &[SheetLinks],
-    ) -> Result<Vec<u8>, EasyOfficeError> {
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
         Self::pack_xls_multi_inner(sheets, false, &[], links, &[])
     }
 
@@ -174,7 +176,7 @@ impl LegacyOle2Codec {
         sheets: &[LegacyXlsPayload],
         links: &[SheetLinks],
         stylings: &[SheetStyling],
-    ) -> Result<Vec<u8>, EasyOfficeError> {
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
         Self::pack_xls_multi_inner(sheets, false, &[], links, stylings)
     }
 
@@ -191,7 +193,7 @@ impl LegacyOle2Codec {
         raw: &str,
         allow_formulas: bool,
         styling: Option<&SheetStyling>,
-    ) -> Result<XlsCellRecord, EasyOfficeError> {
+    ) -> Result<XlsCellRecord, ConsorsOfficeError> {
         let kind = styling.map_or_else(
             || CellValueKind::infer(raw),
             |st| st.cell_kind(row, col, raw),
@@ -229,9 +231,9 @@ impl LegacyOle2Codec {
         caches: &[XlsxFormulaCache],
         links: &[SheetLinks],
         stylings: &[SheetStyling],
-    ) -> Result<Vec<u8>, EasyOfficeError> {
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
         if sheets.is_empty() {
-            return Err(EasyOfficeError::EmptyPayload);
+            return Err(ConsorsOfficeError::EmptyPayload);
         }
         for styling in stylings {
             if !crate::row_heights_within_bounds(
@@ -243,7 +245,7 @@ impl LegacyOle2Codec {
                 .is_some_and(|w| !w.within_bounds())
                 || !styling.calc_options.within_bounds()
             {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "BIFF8 행 높이·기본 열 너비·계산 옵션이 허용 범위를 초과했습니다.".to_string(),
                 ));
             }
@@ -257,14 +259,14 @@ impl LegacyOle2Codec {
             let mut sheet_records = Vec::with_capacity(sheet.cells.len());
             for &(row, col, ref val) in &sheet.cells {
                 if row > crate::MAX_BIFF8_ROW || col > crate::MAX_BIFF8_COL {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "BIFF8 셀 좌표(row={row}, col={col})가 명세 상한(row<={}, col<={})을 초과했습니다.",
                         crate::MAX_BIFF8_ROW,
                         crate::MAX_BIFF8_COL
                     )));
                 }
                 if val.encode_utf16().count() > 32_765 {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                         "BIFF8 셀 문자열 길이가 32,765 UTF-16 코드 유닛 한도를 초과했습니다."
                             .to_string(),
                     ));

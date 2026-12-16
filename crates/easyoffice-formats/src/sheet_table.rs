@@ -14,7 +14,7 @@ use crate::sheet_filter::{
 use crate::sheet_names::{defined_name_problem, fold_name, NameProblem};
 use crate::sheet_styling::table_style::{is_builtin_table_style, TableStyleDef};
 use crate::sheet_styling::xlsx_slicers::{TableSlicer, MAX_SLICERS_PER_TABLE, MAX_SLICERS_TOTAL};
-use crate::{CellBox, EasyOfficeError};
+use crate::{CellBox, ConsorsOfficeError};
 
 #[path = "ods_tables.rs"]
 pub(crate) mod ods_tables;
@@ -277,15 +277,15 @@ impl TableRegistry {
 
     /// Counts a table that was turned away before it could be built (a range on no sheet, a part that could
     /// not be read) against the budget, so a flood of them is refused too.
-    pub fn note_turned_away(&mut self) -> Result<(), EasyOfficeError> {
+    pub fn note_turned_away(&mut self) -> Result<(), ConsorsOfficeError> {
         self.count_attempt(0)
     }
 
-    fn count_attempt(&mut self, columns: usize) -> Result<(), EasyOfficeError> {
+    fn count_attempt(&mut self, columns: usize) -> Result<(), ConsorsOfficeError> {
         self.seen += 1;
         self.columns = self.columns.saturating_add(columns);
         if self.seen > MAX_TABLES || self.columns > MAX_TABLE_COLUMNS_TOTAL {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "표 개수 또는 열 개수가 허용 상한({MAX_TABLES}개, {MAX_TABLE_COLUMNS_TOTAL}열)을 초과했습니다."
             )));
         }
@@ -298,7 +298,7 @@ impl TableRegistry {
         &mut self,
         sheet_tables: &mut Vec<SheetTable>,
         mut table: SheetTable,
-    ) -> Result<bool, EasyOfficeError> {
+    ) -> Result<bool, ConsorsOfficeError> {
         self.count_attempt(table.columns.len())?;
         if !table.within_bounds() || sheet_tables.iter().any(|t| t.overlaps(&table.range)) {
             return Ok(false);
@@ -429,7 +429,7 @@ mod tests {
         }
         assert!(matches!(
             result,
-            Err(EasyOfficeError::ResourceBudgetExceeded(_))
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
         ));
         let mut wide = TableRegistry::default();
         let mut wide_sheet = Vec::new();

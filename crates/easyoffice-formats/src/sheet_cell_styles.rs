@@ -4,7 +4,7 @@
 //! Cell references use 1-based style indices (`CellStyle::cell_style`) packed into `StyleKey` bits.
 
 use crate::sheet_styling::{clean_font_name, code_within_bounds, CellStyle, SheetStyling};
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 
 /// Most named cell styles a workbook keeps (the id packs into 14 bits of the style key; a spreadsheet program keeps far fewer).
 pub const MAX_CELL_STYLES: usize = 1_000;
@@ -51,7 +51,7 @@ pub fn valid_cell_style_name(name: &str) -> bool {
 impl NamedCellStyle {
     /// The style is well formed: a valid name, a `builtinId` of the list, only known parts, a format code and font within the
     /// bounds, and no id of its own.
-    pub fn validate(&self) -> Result<(), EasyOfficeError> {
+    pub fn validate(&self) -> Result<(), ConsorsOfficeError> {
         let bad_name = !valid_cell_style_name(&self.name);
         let bad_parts = self.parts & !ALL_PARTS != 0;
         let bad_builtin = self
@@ -68,7 +68,7 @@ impl NamedCellStyle {
             .is_some_and(|f| clean_font_name(f) != Some(f));
         let own_id = self.style.cell_style != 0 || self.style.num_fmt != 0 || self.style.font != 0;
         if bad_name || bad_parts || bad_builtin || bad_code || bad_font || own_id {
-            return Err(EasyOfficeError::InvalidArgument(format!(
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
                 "셀 스타일 '{}'이 올바르지 않습니다.",
                 self.name
             )));
@@ -78,9 +78,9 @@ impl NamedCellStyle {
 }
 
 /// The list is within [`MAX_CELL_STYLES`], every style is well formed and the names differ (case does not tell names apart).
-pub fn check_cell_styles(list: &[NamedCellStyle]) -> Result<(), EasyOfficeError> {
+pub fn check_cell_styles(list: &[NamedCellStyle]) -> Result<(), ConsorsOfficeError> {
     if list.len() > MAX_CELL_STYLES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "셀 스타일 수가 상한({MAX_CELL_STYLES})을 초과했습니다."
         )));
     }
@@ -88,7 +88,7 @@ pub fn check_cell_styles(list: &[NamedCellStyle]) -> Result<(), EasyOfficeError>
     for style in list {
         style.validate()?;
         if !seen.insert(style.name.to_lowercase()) {
-            return Err(EasyOfficeError::InvalidArgument(format!(
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
                 "셀 스타일 이름이 겹칩니다: {}",
                 style.name
             )));
@@ -98,7 +98,7 @@ pub fn check_cell_styles(list: &[NamedCellStyle]) -> Result<(), EasyOfficeError>
 }
 
 /// The workbook's list is well formed and every cell names a style of it (the list is the first sheet's: the sheets share one).
-pub fn check_style_refs(stylings: &[SheetStyling]) -> Result<(), EasyOfficeError> {
+pub fn check_style_refs(stylings: &[SheetStyling]) -> Result<(), ConsorsOfficeError> {
     let list = stylings
         .first()
         .map_or(&[][..], |s| s.cell_styles.as_slice());
@@ -108,7 +108,7 @@ pub fn check_style_refs(stylings: &[SheetStyling]) -> Result<(), EasyOfficeError
         .flat_map(|s| s.cells.values())
         .any(|c| usize::from(c.cell_style) > list.len());
     if dangling {
-        return Err(EasyOfficeError::InvalidArgument(
+        return Err(ConsorsOfficeError::InvalidArgument(
             "셀이 목록에 없는 셀 스타일을 가리킵니다.".to_string(),
         ));
     }
@@ -200,7 +200,7 @@ mod tests {
             .collect();
         assert!(matches!(
             check_cell_styles(&many),
-            Err(EasyOfficeError::ResourceBudgetExceeded(_))
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
         ));
     }
 }

@@ -1,7 +1,9 @@
 //! PD-263: a workbook in the 1904 date system keeps it through open and save, and its dates show and export in that system.
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{CellStyle, OoxmlCodec, SheetStyling, ZipArchiveCodec, ZipSecurityPolicy};
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{
+    CellStyle, OoxmlCodec, SheetStyling, ZipArchiveCodec, ZipSecurityPolicy,
+};
 
 /// `date1904="1"`, number format 14 and the value 43000 (2021-09-23 in the 1904 system, 2017-09-22 in the 1900 one).
 fn workbook_1904() -> Vec<u8> {
@@ -31,8 +33,8 @@ fn field(json: &str, key: &str) -> String {
 }
 
 fn decode(bytes: &[u8]) -> String {
-    let b64 = EasyOfficeIpcRouter::encode_base64(bytes);
-    EasyOfficeIpcRouter::dispatch(
+    let b64 = ConsorsOfficeIpcRouter::encode_base64(bytes);
+    ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(r#"{{"action":"decode","fileName":"d.xlsx","sourceBase64":"{b64}"}}"#),
     )
@@ -45,8 +47,8 @@ fn convert(decoded: &str, target: &str) -> Vec<u8> {
         &format!(r#""targetFormat":"{target}""#),
         1,
     );
-    let saved = EasyOfficeIpcRouter::dispatch("convert_document_format", &save).unwrap();
-    EasyOfficeIpcRouter::decode_base64(&field(&saved, "convertedBase64")).unwrap()
+    let saved = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &save).unwrap();
+    ConsorsOfficeIpcRouter::decode_base64(&field(&saved, "convertedBase64")).unwrap()
 }
 
 #[test]

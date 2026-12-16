@@ -9,7 +9,7 @@ use crate::rtf_xml_helpers::{
     extract_attr_from_fragment, extract_tag_bodies, extract_tags_or_self_closing_with_attrs,
     replace_tag_blocks, strip_tag_blocks,
 };
-use crate::{DocumentFormat, EasyOfficeError, XmlSanitizer, ZipArchiveCodec, ZipSecurityPolicy};
+use crate::{ConsorsOfficeError, DocumentFormat, XmlSanitizer, ZipArchiveCodec, ZipSecurityPolicy};
 
 const MAX_EQUATION_BYTES: usize = 64 * 1024;
 const INLINE_HP_TAGS: [(&str, &str); 5] = [
@@ -70,15 +70,15 @@ fn unescape_hp_t(raw: &str) -> String {
 pub(crate) fn section_xml<'a>(
     parts: &[(&str, &'a str)],
     path: &str,
-) -> Result<&'a str, EasyOfficeError> {
+) -> Result<&'a str, ConsorsOfficeError> {
     checked_part(parts, path).ok_or_else(|| {
-        EasyOfficeError::CorruptedContainer(format!(
+        ConsorsOfficeError::CorruptedContainer(format!(
             "HWPX 구역 엔트리 '{path}'를 읽을 수 없습니다."
         ))
     })
 }
 
-pub(crate) fn unpack_hwpx_bytes(bytes: &[u8]) -> Result<HwpxPayload, EasyOfficeError> {
+pub(crate) fn unpack_hwpx_bytes(bytes: &[u8]) -> Result<HwpxPayload, ConsorsOfficeError> {
     let entries = ZipArchiveCodec::unpack(bytes, &ZipSecurityPolicy::default())?;
     let parts = checked_zip_xml_entries_for(&entries, Some(DocumentFormat::Hwpx))?;
     let (_header_xml, title, is_template, official_agency, approval_lines) =
@@ -98,7 +98,7 @@ pub(crate) fn unpack_hwpx_bytes(bytes: &[u8]) -> Result<HwpxPayload, EasyOfficeE
     sec_entries.sort_by_key(|(idx, _)| *idx);
 
     if sec_entries.is_empty() {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "HWPX 필수 엔트리 'Contents/section0.xml'이 누락되었습니다.".to_string(),
         ));
     }
@@ -163,7 +163,7 @@ fn collect_sub_paragraphs(
     tag: &str,
     out: &mut Vec<String>,
     budget: &mut DecodeBudget,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     for body in extract_tag_bodies(xml, tag) {
         for p in extract_tag_bodies(body, "hp:p") {
             let clean = strip_nested_containers(p);
@@ -183,7 +183,7 @@ fn collect_textarts(
     xml: &str,
     out: &mut Vec<String>,
     budget: &mut DecodeBudget,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     for (attrs, _) in extract_tags_or_self_closing_with_attrs(xml, "hp:textart") {
         if let Some(raw) = extract_attr_from_fragment(attrs, "text") {
             let unescaped = XmlSanitizer::unescape(raw);
@@ -213,7 +213,7 @@ fn extract_paragraph_with_nested(
     footnotes: &mut Vec<String>,
     endnotes: &mut Vec<String>,
     budget: &mut DecodeBudget,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     collect_sub_paragraphs(p_body, "hp:footNote", footnotes, budget)?;
     collect_sub_paragraphs(p_body, "hp:endNote", endnotes, budget)?;
     let mut inline_shapes = Vec::new();
@@ -241,7 +241,7 @@ fn extract_hwpx_paragraphs_and_eqs(
     p_body: &str,
     out: &mut Vec<String>,
     budget: &mut DecodeBudget,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let p_without_eq = strip_tag_blocks(p_body, "hp:equation");
     let text = extract_tag_bodies(&p_without_eq, "hp:t")
         .into_iter()
@@ -260,7 +260,7 @@ fn extract_hwpx_cell_text(
     footnotes: &mut Vec<String>,
     endnotes: &mut Vec<String>,
     budget: &mut DecodeBudget,
-) -> Result<String, EasyOfficeError> {
+) -> Result<String, ConsorsOfficeError> {
     collect_sub_paragraphs(tc_body, "hp:footNote", footnotes, budget)?;
     collect_sub_paragraphs(tc_body, "hp:endNote", endnotes, budget)?;
     let tc_clean = strip_tag_blocks(&strip_tag_blocks(tc_body, "hp:footNote"), "hp:endNote");
@@ -306,7 +306,7 @@ fn extract_hwpx_table_rows(
     footnotes: &mut Vec<String>,
     endnotes: &mut Vec<String>,
     budget: &mut DecodeBudget,
-) -> Result<Vec<Vec<String>>, EasyOfficeError> {
+) -> Result<Vec<Vec<String>>, ConsorsOfficeError> {
     let mut rows = Vec::new();
     let tr_bodies = extract_tag_bodies(tbl_body, "hp:tr");
     let row_slices = if !tr_bodies.is_empty() {
@@ -330,11 +330,11 @@ fn append_hwpx_equations(
     xml: &str,
     out: &mut Vec<String>,
     budget: &mut DecodeBudget,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     for eq_body in extract_tag_bodies(xml, "hp:equation") {
         for raw_script in extract_tag_bodies(eq_body, "hp:script") {
             if raw_script.len() > MAX_EQUATION_BYTES {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "HWPX 수식 스크립트 크기 한도를 넘었습니다.".to_string(),
                 ));
             }

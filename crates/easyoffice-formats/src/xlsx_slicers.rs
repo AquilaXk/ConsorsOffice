@@ -25,7 +25,7 @@ const SLICER_ROW_HEIGHT_EMU: u64 = 228_600;
 const MAX_SLICER_XML_EVENTS: usize = 16_384;
 
 pub(crate) const SLICER_EXT_URI: &str = "{E0511CE5-2420-4E05-9A11-511CE5000242}";
-const SLICER_EO_NS: &str = "urn:easyoffice:spreadsheet:slicers:1.0";
+const SLICER_EO_NS: &str = "urn:consorsoffice:spreadsheet:slicers:1.0";
 const SLICER_MAIN_2010_NS: &str = concat!(
     "http://schemas.micro",
     "soft.com/office/spreadsheetml/2009/9/main"

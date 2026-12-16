@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     read_sheet_styling, CellStyle, DefaultColWidth, DefaultFont, DocumentFormat, OdfCodec,
     OdsUnpacked, OoxmlCodec, SheetStyling, ZipArchiveCodec, ZipSecurityPolicy, MAX_FONT_NAME_CHARS,
     STANDARD_DIGIT_PX, STANDARD_FONT_NAME, STANDARD_FONT_SIZE_PT,

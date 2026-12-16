@@ -1,8 +1,8 @@
 //! PDF Studio page settings travel as a `pdf` object next to `blocks`, and a slide deck saved as a
 //! document keeps its titles, bullets and notes as document structure.
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{
     DecodedContent, DocumentFormat, PdfSerializer, RichBlock, RichListKind,
     UniversalFormatConverter,
 };
@@ -15,8 +15,8 @@ fn json_str_field<'a>(json: &'a str, key: &str) -> &'a str {
 }
 
 fn convert(payload: &str) -> Vec<u8> {
-    let json = EasyOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap();
-    EasyOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap()
+    let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap();
+    ConsorsOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap()
 }
 
 const BLOCKS: &str = r#""blocks":[{"type":"paragraph","runs":[{"text":"본문"}]}]"#;
@@ -59,7 +59,7 @@ fn invalid_pdf_page_settings_are_rejected() {
         let payload =
             format!(r#"{{"sourceFormat":"pdf","targetFormat":"pdf","title":"x",{BLOCKS},{bad}}}"#);
         assert!(
-            EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).is_err(),
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).is_err(),
             "{bad}"
         );
     }
@@ -151,7 +151,7 @@ fn a_chosen_pptx_file_converted_to_a_document_also_keeps_its_structure() {
     let pptx = slides_as_document("pptx");
     let payload = format!(
         r#"{{"fileName":"발표.pptx","sourceBase64":"{}","targetFormat":"docx"}}"#,
-        EasyOfficeIpcRouter::encode_base64(&pptx)
+        ConsorsOfficeIpcRouter::encode_base64(&pptx)
     );
     let docx = convert(&payload);
     let decoded = UniversalFormatConverter::decode_rich(&docx, Some("a.docx")).unwrap();
@@ -179,31 +179,31 @@ const BLOCKS_WITH_TEXT: &str =
 
 #[test]
 fn a_highlight_phrase_becomes_annotations_on_the_pdf() {
-    let json = EasyOfficeIpcRouter::dispatch(
+    let json = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &pdf_payload(r##""highlight":{"text":"핵심","kind":"highlight","color":"#ffee00"}"##),
     )
     .unwrap();
     let bytes =
-        EasyOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap();
+        ConsorsOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap();
     let pdf = String::from_utf8_lossy(&bytes);
     assert_eq!(pdf.matches("/Subtype /Highlight").count(), 1, "{pdf}");
     assert!(pdf.contains("/C [1 0.933 0]"), "{pdf}");
     assert!(PdfSerializer::parse(&bytes).is_ok());
 
-    let json = EasyOfficeIpcRouter::dispatch(
+    let json = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &pdf_payload(r##""highlight":{"text":"핵심","kind":"underline","color":"#FF0000"}"##),
     )
     .unwrap();
     let bytes =
-        EasyOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap();
+        ConsorsOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap();
     assert!(String::from_utf8_lossy(&bytes).contains("/Subtype /Underline"));
 }
 
 #[test]
 fn a_phrase_that_is_not_found_is_reported_in_the_response_warnings() {
-    let json = EasyOfficeIpcRouter::dispatch(
+    let json = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &pdf_payload(r##""highlight":{"text":"없는 문구","kind":"highlight","color":"#FFFF00"}"##),
     )
@@ -230,7 +230,8 @@ fn invalid_highlight_settings_are_rejected() {
     ];
     for extra in bad {
         assert!(
-            EasyOfficeIpcRouter::dispatch("convert_document_format", &pdf_payload(&extra)).is_err(),
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &pdf_payload(&extra))
+                .is_err(),
             "{extra}"
         );
     }

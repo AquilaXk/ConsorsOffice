@@ -4,10 +4,10 @@
 
 use std::collections::HashMap;
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     plain_cell_numeric, CellRule, CellShown, CfIcon, SheetRules, SheetShown, SheetStyling,
 };
-use easyoffice_sheet::{CellVisual, WorkbookEngine};
+use consorsoffice_sheet::{CellVisual, WorkbookEngine};
 
 /// The cells the PDF of a sheet can print: the print areas, else the box over the cells it displays. A rule answer
 /// outside it is not kept, so a rule over a whole column does not make a map of a million cells.

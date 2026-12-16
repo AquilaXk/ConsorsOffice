@@ -1,5 +1,5 @@
 [package]
-name = "easyoffice-quicklook-ffi"
+name = "consorsoffice-quicklook-ffi"
 version = "0.3.0"
 edition = "2021"
 rust-version = "1.93"
@@ -8,7 +8,7 @@ publish = false
 description = "C ABI of the macOS Quick Look extensions: first-page thumbnail, preview PDF and the embedded preview picture of HWP/HWPX files"
 
 [lib]
-name = "easyoffice_quicklook_ffi"
+name = "consorsoffice_quicklook_ffi"
 crate-type = ["staticlib", "rlib"]
 
 # Not a member of the repository workspace: the extensions link this crate as a static library and it
@@ -27,7 +27,7 @@ svg2pdf = { version = "0.13", default-features = false, features = ["text", "ima
 pdf-writer = "0.12"
 # The check every SVG passes before usvg reads it (document type declarations, bounded gzip). The
 # crate has no dependencies of its own.
-easyoffice-formats = { path = "../../../crates/easyoffice-formats" }
+consorsoffice-formats = { path = "../../../crates/easyoffice-formats" }
 # Picture sizes from the header before a picture is decoded (PD-145); the version usvg itself uses.
 imagesize = "0.13"
 

@@ -2,8 +2,8 @@
 //! p:style refs, nested p:grpSp + p:cxnSp connectors, non-body placeholder filtering,
 //! TwoColumn round-trip, and endParaRPr bold/color pollution fixes.
 
-use easyoffice_formats::{
-    deflate_zlib, encode_slide_pdf, pt_to_signed_emu, EasyOfficeError, IeeeCrc32, OoxmlCodec,
+use consorsoffice_formats::{
+    deflate_zlib, encode_slide_pdf, pt_to_signed_emu, ConsorsOfficeError, IeeeCrc32, OoxmlCodec,
     PdfSerializer, RichImage, RichSlide, RichSlideDeck, SlideAspect, SlideBox, SlideChartSeries,
     SlideElement, SlideMasterLayout, SlideOrientation, SlideShapeType, SlideTransition,
     ZipArchiveCodec, ZipSecurityPolicy,
@@ -228,14 +228,14 @@ fn connectors_zero_dimensions_and_negative_bleed_roundtrip_and_pdf() {
             w: 0.0,
             h: 0.0,
         },
-        chart_type: easyoffice_formats::ChartKind::Column,
+        chart_type: consorsoffice_formats::ChartKind::Column,
         title: "빈".into(),
         categories: vec!["1".into()],
         series: vec![SlideChartSeries {
             name: "s".into(),
             values: vec![1.0],
         }],
-        legend: easyoffice_formats::ChartLegendPos::None,
+        legend: consorsoffice_formats::ChartLegendPos::None,
     });
     let pdf = encode_slide_pdf(&pdf_deck, "PD-323").expect("pdf encode with 0-dim elements");
     let raw_pdf = String::from_utf8_lossy(&pdf);
@@ -259,7 +259,7 @@ fn connectors_zero_dimensions_and_negative_bleed_roundtrip_and_pdf() {
     };
     assert!(matches!(
         bad.validate(),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 
@@ -486,7 +486,7 @@ fn nested_groups_map_coordinates_and_fail_closed_above_16_levels() {
     assert_eq!(ok16.slides[0].elements.len(), 1);
     assert!(matches!(
         OoxmlCodec::unpack_pptx_rich(&make_deep_group(17)),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 

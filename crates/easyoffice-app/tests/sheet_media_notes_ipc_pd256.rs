@@ -5,11 +5,11 @@
 use std::fs;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use easyoffice_app::cli_args::InspectArgs;
-use easyoffice_app::inspect_cli::run_inspect_cli;
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{
-    base64_codec, deflate_zlib, EasyOfficeError, IeeeCrc32, StrictJsonValue, ZipArchiveCodec,
+use consorsoffice_app::cli_args::InspectArgs;
+use consorsoffice_app::inspect_cli::run_inspect_cli;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{
+    base64_codec, deflate_zlib, ConsorsOfficeError, IeeeCrc32, StrictJsonValue, ZipArchiveCodec,
     MAX_NOTES_PER_SHEET, MAX_SHEET_IMAGES_PER_SHEET, MAX_SHEET_NOTE_TEXT_BYTES,
 };
 
@@ -168,14 +168,14 @@ fn structured_save_decode_pdf_and_inspect_preserve_images_and_notes() {
         }}"#
     );
 
-    let saved = EasyOfficeIpcRouter::dispatch("convert_document_format", &req).unwrap();
+    let saved = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &req).unwrap();
     let saved_obj = parse_obj(&saved);
     let xlsx_b64 = field(&saved_obj, "convertedBase64").as_str().unwrap();
 
     // Decode back via IPC and check exact fidelity
     let dec_req =
         format!(r#"{{"action":"decode","fileName":"media.xlsx","sourceBase64":"{xlsx_b64}"}}"#);
-    let decoded = EasyOfficeIpcRouter::dispatch("convert_document_format", &dec_req).unwrap();
+    let decoded = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &dec_req).unwrap();
     let dec_obj = parse_obj(&decoded);
     let s0 = field(&dec_obj, "sheets").as_array().unwrap()[0]
         .as_object()
@@ -223,7 +223,7 @@ fn structured_save_decode_pdf_and_inspect_preserve_images_and_notes() {
 
     // Structured PDF export embeds Image XObject + note red triangle path
     let pdf_req = req.replace(r#""targetFormat": "xlsx""#, r#""targetFormat": "pdf""#);
-    let pdf_res = EasyOfficeIpcRouter::dispatch("convert_document_format", &pdf_req).unwrap();
+    let pdf_res = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &pdf_req).unwrap();
     let pdf_bytes = base64_codec::decode(
         field(&parse_obj(&pdf_res), "convertedBase64")
             .as_str()
@@ -240,7 +240,7 @@ fn structured_save_decode_pdf_and_inspect_preserve_images_and_notes() {
         r#""targetFormat": "xlsx""#,
         r#""action": "inspect","sourceFormat":"xlsx""#,
     );
-    let insp_res = EasyOfficeIpcRouter::dispatch("convert_document_format", &insp_req).unwrap();
+    let insp_res = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &insp_req).unwrap();
     let insp_obj = parse_obj(&insp_res);
     let insp_s0 = field(&insp_obj, "sheets").as_array().unwrap()[0]
         .as_object()
@@ -258,7 +258,7 @@ fn structured_save_decode_pdf_and_inspect_preserve_images_and_notes() {
 
 #[test]
 fn row_and_column_structure_edits_shift_lightweight_images_and_notes() {
-    let open = EasyOfficeIpcRouter::dispatch(
+    let open = ConsorsOfficeIpcRouter::dispatch(
         "evaluate_sheet",
         r#"{"sessionAction":"open","sheets":["S1"]}"#,
     )
@@ -297,7 +297,7 @@ fn row_and_column_structure_edits_shift_lightweight_images_and_notes() {
             ]
         }}"#
     );
-    let ins_res = EasyOfficeIpcRouter::dispatch("evaluate_sheet", &insert_req).unwrap();
+    let ins_res = ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", &insert_req).unwrap();
     let ins_obj = parse_obj(&ins_res);
 
     let images = field(&ins_obj, "images").as_array().unwrap();
@@ -347,7 +347,7 @@ fn row_and_column_structure_edits_shift_lightweight_images_and_notes() {
             ]
         }}"#
     );
-    let del_res = EasyOfficeIpcRouter::dispatch("evaluate_sheet", &partial_del_req).unwrap();
+    let del_res = ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", &partial_del_req).unwrap();
     let del_obj = parse_obj(&del_res);
     let del_notes = field(&del_obj, "notes").as_array().unwrap();
     assert_eq!(del_notes.len(), 2);
@@ -386,7 +386,7 @@ fn row_and_column_structure_edits_shift_lightweight_images_and_notes() {
             ]
         }}"#
     );
-    let col_res = EasyOfficeIpcRouter::dispatch("evaluate_sheet", &col_del_req).unwrap();
+    let col_res = ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", &col_del_req).unwrap();
     let col_obj = parse_obj(&col_res);
     let shifted_im = field(&col_obj, "images").as_array().unwrap()[0]
         .as_object()
@@ -471,7 +471,7 @@ fn inspect_cli_reports_image_and_note_warnings_and_rejected_counts() {
     let pkg_b64 = base64_codec::encode(&pkg);
     let dec_req =
         format!(r#"{{"action":"decode","fileName":"warn.xlsx","sourceBase64":"{pkg_b64}"}}"#);
-    let dec_res = EasyOfficeIpcRouter::dispatch("convert_document_format", &dec_req).unwrap();
+    let dec_res = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &dec_req).unwrap();
     let dec_obj = parse_obj(&dec_res);
     let dec_warnings = field(&dec_obj, "warnings").as_array().unwrap();
     assert!(
@@ -505,8 +505,8 @@ fn media_and_notes_json_budgets_fail_closed() {
         many_imgs.join(",")
     );
     assert!(matches!(
-        EasyOfficeIpcRouter::dispatch("convert_document_format", &req_imgs),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", &req_imgs),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 2. Over MAX_NOTES_PER_SHEET -> ResourceBudgetExceeded
@@ -518,8 +518,8 @@ fn media_and_notes_json_budgets_fail_closed() {
         many_notes.join(",")
     );
     assert!(matches!(
-        EasyOfficeIpcRouter::dispatch("convert_document_format", &req_notes),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", &req_notes),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 3. Over MAX_SHEET_NOTE_TEXT_BYTES -> ResourceBudgetExceeded
@@ -528,8 +528,8 @@ fn media_and_notes_json_budgets_fail_closed() {
         r#"{{"targetFormat":"xlsx","sheets":[{{"name":"S1","cells":[],"notes":[{{"ref":"A1","text":"{big_text}"}}]}}]}}"#
     );
     assert!(matches!(
-        EasyOfficeIpcRouter::dispatch("convert_document_format", &req_big_note),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", &req_big_note),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 4. Workbook-wide > 256 images across 5 sheets -> ResourceBudgetExceeded
@@ -551,8 +551,8 @@ fn media_and_notes_json_budgets_fail_closed() {
         ]}}"#
     );
     assert!(matches!(
-        EasyOfficeIpcRouter::dispatch("convert_document_format", &req_wb_imgs),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", &req_wb_imgs),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 5. Invalid mime or bad cell ref -> InvalidArgument
@@ -564,8 +564,8 @@ fn media_and_notes_json_budgets_fail_closed() {
     ] {
         assert!(
             matches!(
-                EasyOfficeIpcRouter::dispatch("convert_document_format", &bad),
-                Err(EasyOfficeError::InvalidArgument(_))
+                ConsorsOfficeIpcRouter::dispatch("convert_document_format", &bad),
+                Err(ConsorsOfficeError::InvalidArgument(_))
             ),
             "{bad}"
         );
@@ -580,7 +580,7 @@ fn media_and_notes_json_budgets_fail_closed() {
         r#"{{"targetFormat":"xlsx","sheets":[{{"name":"S1","cells":[],"images":[{{"id":"p1","mime":"image/png","data":"{bad_b64}"}}]}}]}}"#
     );
     assert!(matches!(
-        EasyOfficeIpcRouter::dispatch("convert_document_format", &req_bad_png),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", &req_bad_png),
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 }

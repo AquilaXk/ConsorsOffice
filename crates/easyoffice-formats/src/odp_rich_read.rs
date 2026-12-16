@@ -32,7 +32,7 @@ use crate::rich_slide_media::{media_poster, ClipReads, MediaClip};
 use crate::rich_slide_table::{scan_spans, ODF};
 use crate::rtf_xml_helpers::{extract_attr, extract_tag_bodies};
 use crate::xml_stream::{attr, Attrs, XmlEvent, XmlReader};
-use crate::{EasyOfficeError, RichImage, XmlSanitizer, ZipArchiveEntry};
+use crate::{ConsorsOfficeError, RichImage, XmlSanitizer, ZipArchiveEntry};
 
 const MAX_ODP_XML_EVENTS: usize = 512_000;
 const MAX_GROUP_DEPTH: usize = 16;
@@ -70,7 +70,7 @@ fn parse_odp_frame(
     events: &[XmlEvent<'_>],
     fallback_id: &str,
     ctx: &mut OdpPageCtx<'_>,
-) -> Result<Option<OdpItem>, EasyOfficeError> {
+) -> Result<Option<OdpItem>, ConsorsOfficeError> {
     let Some(XmlEvent::Start { attrs, .. }) = events.first() else {
         return Ok(None);
     };
@@ -126,7 +126,7 @@ fn parse_odp_frame(
                 }
                 "table-row" if has_tbl => {
                     if tbl_rows.len() >= MAX_SLIDE_TABLE_ROWS {
-                        return Err(EasyOfficeError::ResourceBudgetExceeded(
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                             "ODP 표 행 수 상한 초과".to_string(),
                         ));
                     }
@@ -199,7 +199,7 @@ fn parse_odp_frame(
         };
         ctx.pending_clip = clip;
         let path = safe_package_path(&href).ok_or_else(|| {
-            EasyOfficeError::SecurityViolation(format!(
+            ConsorsOfficeError::SecurityViolation(format!(
                 "ODP 이미지 경로가 안전하지 않습니다: {href}"
             ))
         })?;
@@ -207,7 +207,7 @@ fn parse_odp_frame(
             c.clone()
         } else {
             let entry = ctx.entry_map.get(path.as_str()).ok_or_else(|| {
-                EasyOfficeError::CorruptedContainer(format!(
+                ConsorsOfficeError::CorruptedContainer(format!(
                     "ODP 이미지 '{path}'가 누락되었습니다."
                 ))
             })?;
@@ -227,16 +227,18 @@ fn parse_odp_frame(
             return Ok(None);
         };
         let base_dir = safe_package_path(&href).ok_or_else(|| {
-            EasyOfficeError::SecurityViolation(format!("ODP 차트 경로가 안전하지 않습니다: {href}"))
+            ConsorsOfficeError::SecurityViolation(format!(
+                "ODP 차트 경로가 안전하지 않습니다: {href}"
+            ))
         })?;
         let c_path = format!("{}/content.xml", base_dir.trim_end_matches('/'));
         let entry = ctx.entry_map.get(c_path.as_str()).ok_or_else(|| {
-            EasyOfficeError::CorruptedContainer(format!(
+            ConsorsOfficeError::CorruptedContainer(format!(
                 "ODP 차트 파트 '{c_path}'가 누락되었습니다."
             ))
         })?;
         let chart_xml = std::str::from_utf8(&entry.data)
-            .map_err(|_| EasyOfficeError::InvalidUtf8(format!("{c_path} UTF-8 오류")))?;
+            .map_err(|_| ConsorsOfficeError::InvalidUtf8(format!("{c_path} UTF-8 오류")))?;
         ctx.budget.charge(chart_xml.len(), "ODP 차트 XML")?;
         let (chart_type, title, categories, series, legend) = parse_odp_chart_xml(chart_xml)?;
         return Ok(Some(OdpItem::Element(SlideElement::Chart {
@@ -306,7 +308,7 @@ fn parse_odp_shape(
     events: &[XmlEvent<'_>],
     fallback_id: &str,
     ctx: &mut OdpPageCtx<'_>,
-) -> Result<Option<SlideElement>, EasyOfficeError> {
+) -> Result<Option<SlideElement>, ConsorsOfficeError> {
     let Some(XmlEvent::Start { attrs, .. }) = events.first() else {
         return Ok(None);
     };
@@ -375,13 +377,13 @@ struct PageAcc {
 /// How many columns a table cell stands for (`table:number-columns-repeated`, 1 when absent or not a number) when `have`
 /// columns of the row are already read. A row past [`MAX_SLIDE_TABLE_COLS`] columns is refused (Fail-Closed), so a hostile
 /// count never allocates.
-fn columns_repeated(attrs: &Attrs<'_>, have: usize) -> Result<usize, EasyOfficeError> {
+fn columns_repeated(attrs: &Attrs<'_>, have: usize) -> Result<usize, ConsorsOfficeError> {
     let n = attr(attrs, "table:number-columns-repeated")
         .and_then(|v| v.trim().parse::<usize>().ok())
         .filter(|n| *n >= 1)
         .unwrap_or(1);
     if have.saturating_add(n) > MAX_SLIDE_TABLE_COLS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "ODP 표 열 수 상한 초과".to_string(),
         ));
     }
@@ -505,7 +507,7 @@ fn walk_children(
     ctx: &mut OdpPageCtx<'_>,
     acc: &mut PageAcc,
     depth: usize,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let mut i = 0usize;
     while i < inner.len() {
         let XmlEvent::Start { name, .. } = &inner[i] else {
@@ -550,7 +552,7 @@ fn place_shape(
     sub: &[XmlEvent<'_>],
     ctx: &mut OdpPageCtx<'_>,
     acc: &mut PageAcc,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let fid = format!("el-{}", acc.els.len() + 1);
     let maybe = match tag {
         "frame" => match parse_odp_frame(sub, &fid, ctx)? {
@@ -604,9 +606,9 @@ fn walk_group(
     ctx: &mut OdpPageCtx<'_>,
     acc: &mut PageAcc,
     depth: usize,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     if depth >= MAX_GROUP_DEPTH {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "ODP 그룹 중첩 깊이가 상한({MAX_GROUP_DEPTH})을 초과했습니다."
         )));
     }
@@ -641,7 +643,7 @@ fn walk_group(
 }
 
 /// Unpacks an ODF 1.3 Presentation (`.odp`) package into a [`RichSlideDeck`].
-pub fn unpack_odp_rich(bytes: &[u8]) -> Result<RichSlideDeck, EasyOfficeError> {
+pub fn unpack_odp_rich(bytes: &[u8]) -> Result<RichSlideDeck, ConsorsOfficeError> {
     let (entries, content_xml, meta_xml, styles_xml) = extract_odp_rich_parts(bytes)?;
     let entry_map: HashMap<&str, &ZipArchiveEntry> =
         entries.iter().map(|e| (e.path.as_str(), e)).collect();
@@ -703,7 +705,7 @@ pub fn unpack_odp_rich(bytes: &[u8]) -> Result<RichSlideDeck, EasyOfficeError> {
                 }
                 "page" => {
                     if slides.len() >= MAX_SLIDES_PER_DECK {
-                        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                             "ODP 슬라이드 수 상한({MAX_SLIDES_PER_DECK}) 초과"
                         )));
                     }
@@ -759,7 +761,7 @@ pub fn unpack_odp_rich(bytes: &[u8]) -> Result<RichSlideDeck, EasyOfficeError> {
                     // clones of one shared buffer, and the pages' total counts it once.
                     acc.x.background = style_maps.x.background(&page, |href| {
                         let path = safe_package_path(href).ok_or_else(|| {
-                            EasyOfficeError::SecurityViolation(format!(
+                            ConsorsOfficeError::SecurityViolation(format!(
                                 "ODP 배경 그림 경로가 안전하지 않습니다: {href}"
                             ))
                         })?;
@@ -767,7 +769,7 @@ pub fn unpack_odp_rich(bytes: &[u8]) -> Result<RichSlideDeck, EasyOfficeError> {
                             return Ok(img.clone());
                         }
                         let entry = entry_map.get(path.as_str()).ok_or_else(|| {
-                            EasyOfficeError::CorruptedContainer(format!(
+                            ConsorsOfficeError::CorruptedContainer(format!(
                                 "ODP 배경 그림 '{path}'가 누락되었습니다."
                             ))
                         })?;

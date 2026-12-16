@@ -346,7 +346,7 @@ body,
   height: 20px;
 }
 
-/* Top-right Copilot button in the HWP menu bar matching EasyOffice's `.copilot-topbar-btn` chrome across modules. */
+/* Top-right Copilot button in the HWP menu bar matching ConsorsOffice's `.copilot-topbar-btn` chrome across modules. */
 .eo-menu-copilot-toggle {
   display: inline-flex;
   align-items: center;

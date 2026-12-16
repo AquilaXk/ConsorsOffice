@@ -235,7 +235,7 @@ mod tests {
     fn scrub_pii_ipc_masks_issue_examples_and_reports_identifier_count() {
         let payload = "카드 1234-5678-9012-3456 계좌 110-123-456789 여권 M12345678 \
                        면허 11-12-345678-90 사업자 123-45-67890 연락처 010-1234-5678 일자 2026-11-06";
-        let out = crate::EasyOfficeIpcRouter::dispatch("scrub_pii", payload).unwrap();
+        let out = crate::ConsorsOfficeIpcRouter::dispatch("scrub_pii", payload).unwrap();
         assert!(out.contains("\"maskedIdentifierNumbers\":5"), "{out}");
         assert!(out.contains("\"maskedPhoneNumbers\":1"), "{out}");
         assert!(out.contains("\"totalMasked\":6"), "{out}");

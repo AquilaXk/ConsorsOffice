@@ -9,20 +9,20 @@ use super::marks::MAX_MARK_ENTRIES;
 use super::{ends_paragraph, reference, Reader};
 use crate::pages_proto::Message;
 use crate::pages_schema::{change, storage, ty};
-use crate::{EasyOfficeError, RichBlock, RichParagraph, RichRun};
+use crate::{ConsorsOfficeError, RichBlock, RichParagraph, RichRun};
 
 /// Parses a run-anchored change table (`21` or `22`), enforcing `MAX_MARK_ENTRIES` fail-closed.
 fn parse_change_entries(
     st: &Message<'_>,
     field: u32,
-) -> Result<Vec<(u64, Option<u64>)>, EasyOfficeError> {
+) -> Result<Vec<(u64, Option<u64>)>, ConsorsOfficeError> {
     let Some(table) = st.sub(field)? else {
         return Ok(Vec::new());
     };
     let mut entries = Vec::new();
     table.for_each_sub(storage::TABLE_ENTRIES, |e| {
         if entries.len() >= MAX_MARK_ENTRIES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "Pages 변경 추적 표 항목 수 한도 초과".to_string(),
             ));
         }
@@ -145,7 +145,7 @@ impl Reader<'_> {
         &self,
         st: &Message<'_>,
         text: &str,
-    ) -> Result<Vec<(u64, u64)>, EasyOfficeError> {
+    ) -> Result<Vec<(u64, u64)>, ConsorsOfficeError> {
         let _ = parse_change_entries(st, storage::INSERTION_TABLE)?;
         let entries = parse_change_entries(st, storage::DELETION_TABLE)?;
         if entries.is_empty() {
@@ -187,7 +187,7 @@ impl Reader<'_> {
     pub(super) fn tracked_change_blocks(
         &mut self,
         body: &Message<'_>,
-    ) -> Result<Vec<RichBlock>, EasyOfficeError> {
+    ) -> Result<Vec<RichBlock>, ConsorsOfficeError> {
         let ins_entries = parse_change_entries(body, storage::INSERTION_TABLE)?;
         let del_entries = parse_change_entries(body, storage::DELETION_TABLE)?;
         if ins_entries.is_empty() && del_entries.is_empty() {

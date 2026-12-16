@@ -1,12 +1,12 @@
 [package]
-name = "easyoffice-layout"
+name = "consorsoffice-layout"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-easyoffice-formats = { path = "../easyoffice-formats" }
+consorsoffice-formats = { path = "../easyoffice-formats" }
 
 [lints]
 workspace = true

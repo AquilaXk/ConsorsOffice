@@ -5,8 +5,8 @@
     reason = "shared test helper module; each integration test uses a subset"
 )]
 
-use easyoffice_formats::DefinedName;
-use easyoffice_sheet::{
+use consorsoffice_formats::DefinedName;
+use consorsoffice_sheet::{
     EvaluatedCellValue, PackedCellCoordinate, RecalcOutcome, RecalcSession, WorkbookEngine,
 };
 

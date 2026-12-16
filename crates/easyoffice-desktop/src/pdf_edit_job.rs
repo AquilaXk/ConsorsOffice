@@ -24,7 +24,7 @@ use crate::save_file::{
 use crate::shell_caller::ShellCaller;
 use crate::tracked_files::open_regular;
 use crate::{pdf_job, IpcError};
-use easyoffice_app::EasyOfficeIpcRouter;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::io::Read;
@@ -320,8 +320,8 @@ fn open_session(base64: &str, stem: &str, engine: &dyn PdfEngine) -> Result<Edit
     if base64.len() / 4 * 3 > MAX_SOURCE_BYTES + 3 {
         return Err(too_big_message());
     }
-    let bytes =
-        EasyOfficeIpcRouter::decode_base64(base64.trim()).ok_or_else(|| MSG_BASE64.to_string())?;
+    let bytes = ConsorsOfficeIpcRouter::decode_base64(base64.trim())
+        .ok_or_else(|| MSG_BASE64.to_string())?;
     EditSession::open(bytes, engine).map(|session| session.with_stem(stem))
 }
 
@@ -699,7 +699,7 @@ pub async fn pdf_edit_save(
     let built = tauri::async_runtime::spawn_blocking(move || {
         let mut built = session.render(None, &engine)?;
         if let Some(pw) = password {
-            built.bytes = easyoffice_formats::encrypt_pdf_aes256(&built.bytes, &pw)
+            built.bytes = consorsoffice_formats::encrypt_pdf_aes256(&built.bytes, &pw)
                 .map_err(|err| err.to_string())?;
         }
         Ok::<Built, String>(built)

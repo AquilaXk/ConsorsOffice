@@ -1,4 +1,4 @@
-use easyoffice_formats::{
+use consorsoffice_formats::{
     doc_save_loss, DecodedContent, DocumentFormat, RichBlock, RichDocTheme, RichDocument,
     RichDocumentProtection, RichEditRestriction, RichImage, RichImageArrange, RichImageLayout,
     RichImageMask, RichImageWrap, RichParagraph, RichRun, UniversalFormatConverter,
@@ -11,8 +11,8 @@ fn tiny_png() -> Vec<u8> {
         out.extend_from_slice(&(data.len() as u32).to_be_bytes());
         out.extend_from_slice(kind);
         out.extend_from_slice(data);
-        let crc = easyoffice_formats::IeeeCrc32::update(
-            easyoffice_formats::IeeeCrc32::checksum(kind),
+        let crc = consorsoffice_formats::IeeeCrc32::update(
+            consorsoffice_formats::IeeeCrc32::checksum(kind),
             data,
         );
         out.extend_from_slice(&crc.to_be_bytes());
@@ -30,7 +30,7 @@ fn tiny_png() -> Vec<u8> {
 
 fn sample_theme() -> RichDocTheme {
     RichDocTheme {
-        name: "EasyOffice".to_string(),
+        name: "ConsorsOffice".to_string(),
         colors: [
             "000000", "FFFFFF", "1C1F2E", "EEF0F6", "4F5BD5", "7A5AF8", "2E9E6B", "D98E04",
             "C2410C", "0E7490", "2563EB", "7C3AED",
@@ -94,7 +94,7 @@ fn docx_roundtrips_theme_protection_and_image_arrange_metadata() {
     let reopened = decode_docx(&docx_bytes);
 
     let theme = reopened.theme.expect("theme round-tripped");
-    assert_eq!(theme.name, "EasyOffice");
+    assert_eq!(theme.name, "ConsorsOffice");
     assert_eq!(theme.colors[4], "4F5BD5");
     assert_eq!(theme.major_font, "맑은 고딕");
     assert_eq!(theme.minor_font, "나눔고딕");
@@ -325,7 +325,7 @@ fn inline_image_lock_roundtrips_in_docx_and_z_index_roundtrips_in_odt() {
 
 #[test]
 fn hostile_docx_relative_height_min_extra_clr_scheme_and_malformed_protection_fail_closed() {
-    use easyoffice_formats::{ZipArchiveCodec, ZipArchiveEntry, ZipSecurityPolicy};
+    use consorsoffice_formats::{ZipArchiveCodec, ZipArchiveEntry, ZipSecurityPolicy};
 
     let mut img = RichImage::new(tiny_png(), "overflow").expect("png");
     img.set_layout(RichImageLayout {

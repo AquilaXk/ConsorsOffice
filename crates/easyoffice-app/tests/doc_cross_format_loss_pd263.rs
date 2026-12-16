@@ -1,7 +1,7 @@
 //! PD-263: a document saved to a format that holds no comments or tracked changes (HWPX, RTF, Markdown, text, PDF) says how
 //! many were left out, and an HWPX save says it leaves out the first-page header and footer.
 
-use easyoffice_app::EasyOfficeIpcRouter;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
 
 fn warnings_of(target: &str, extra: &str) -> String {
     let payload = format!(
@@ -18,7 +18,7 @@ fn warnings_of(target: &str, extra: &str) -> String {
           {{"text":"","commentId":2}}
         ]}}]}}"#
     );
-    let json = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload)
+    let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload)
         .unwrap_or_else(|e| panic!("{target}: {e:?}"));
     let start = json.find("\"warnings\":[").expect("warnings") + 12;
     json[start..json[start..].find(']').unwrap() + start].to_string()
@@ -83,8 +83,8 @@ fn pages_header_and_footer_copies_do_not_pile_up_through_the_page_round_trip() {
     let mut bytes = std::fs::read(path).expect("fixture");
     let header = "머리말: Pages 객체 테스트 문서";
     for generation in 1..=4 {
-        let b64 = EasyOfficeIpcRouter::encode_base64(&bytes);
-        let decoded = EasyOfficeIpcRouter::dispatch(
+        let b64 = ConsorsOfficeIpcRouter::encode_base64(&bytes);
+        let decoded = ConsorsOfficeIpcRouter::dispatch(
             "convert_document_format",
             &format!(
                 r#"{{"action":"decode","fileName":"g{generation}.pages","sourceBase64":"{b64}"}}"#
@@ -98,8 +98,9 @@ fn pages_header_and_footer_copies_do_not_pile_up_through_the_page_round_trip() {
             "generation {generation}: {copies} copies of the header text"
         );
         let save = decoded.replacen(r#""action":"decode""#, r#""targetFormat":"pages""#, 1);
-        let saved = EasyOfficeIpcRouter::dispatch("convert_document_format", &save).expect("save");
-        bytes =
-            EasyOfficeIpcRouter::decode_base64(&json_str_field(&saved, "convertedBase64")).unwrap();
+        let saved =
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &save).expect("save");
+        bytes = ConsorsOfficeIpcRouter::decode_base64(&json_str_field(&saved, "convertedBase64"))
+            .unwrap();
     }
 }

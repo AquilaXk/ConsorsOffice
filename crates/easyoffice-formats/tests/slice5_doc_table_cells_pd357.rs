@@ -1,8 +1,8 @@
 //! Slice 5 (PD-357): paragraph before/after spacing (0..=400pt = 0..=8000 twips) across DOCX/ODT/.pages,
 //! and table-cell inner run formatting + paragraph alignment/line-spacing roundtrip in DOCX/ODT.
 
-use easyoffice_formats::{
-    pages_write_loss, CellFill, CellMerge, DecodedContent, DocumentFormat, EasyOfficeError,
+use consorsoffice_formats::{
+    pages_write_loss, CellFill, CellMerge, ConsorsOfficeError, DecodedContent, DocumentFormat,
     RichAlignment, RichBlock, RichCellParagraph, RichDocument, RichLineSpacing, RichParagraph,
     RichRun, RichScript, RichTable, TableCellBorders, TableCellLink, TableCellParagraphs,
     TableCellStyleEntry, UniversalFormatConverter, ZipArchiveCodec, MAX_CELL_PARAGRAPH_ENTRIES,
@@ -354,7 +354,7 @@ fn odt_repeated_styled_cells_exceeding_budget_fail_closed() {
     let err_empty =
         UniversalFormatConverter::decode_rich(&odt_empty, Some("bomb1.odt")).unwrap_err();
     assert!(
-        matches!(err_empty, EasyOfficeError::ResourceBudgetExceeded(_)),
+        matches!(err_empty, ConsorsOfficeError::ResourceBudgetExceeded(_)),
         "expected ResourceBudgetExceeded for repeated empty styled paras, got {err_empty:?}"
     );
 
@@ -377,7 +377,7 @@ fn odt_repeated_styled_cells_exceeding_budget_fail_closed() {
     let err_spans =
         UniversalFormatConverter::decode_rich(&odt_spans, Some("bomb2.odt")).unwrap_err();
     assert!(
-        matches!(err_spans, EasyOfficeError::ResourceBudgetExceeded(_)),
+        matches!(err_spans, ConsorsOfficeError::ResourceBudgetExceeded(_)),
         "expected ResourceBudgetExceeded for repeated styled/linked 1-byte spans, got {err_spans:?}"
     );
 }

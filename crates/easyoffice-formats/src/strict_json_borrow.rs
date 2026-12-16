@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 use std::collections::HashSet;
 
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 
 pub const MAX_STRICT_JSON_DEPTH: usize = 32;
 const LINEAR_KEY_LIMIT: usize = 16;
@@ -93,7 +93,7 @@ fn decimal_to_u64(is_neg: bool, int_bytes: &[u8], frac_bytes: &[u8], exp: i64) -
 }
 
 impl<'a> StrictJsonBorrow<'a> {
-    pub fn parse(input: &'a str) -> Result<Self, EasyOfficeError> {
+    pub fn parse(input: &'a str) -> Result<Self, ConsorsOfficeError> {
         parse_strict_json_borrowed(input)
     }
 
@@ -195,7 +195,7 @@ impl<'a> StrictJsonBorrow<'a> {
 
 pub fn parse_strict_json_borrowed<'a>(
     input: &'a str,
-) -> Result<StrictJsonBorrow<'a>, EasyOfficeError> {
+) -> Result<StrictJsonBorrow<'a>, ConsorsOfficeError> {
     let trimmed = input.strip_prefix('\u{FEFF}').unwrap_or(input).trim();
     let mut cursor = JsonBorrowCursor {
         src: trimmed,
@@ -203,11 +203,11 @@ pub fn parse_strict_json_borrowed<'a>(
         pos: 0,
     };
     let root = cursor.parse_value(0).ok_or_else(|| {
-        EasyOfficeError::InvalidArgument("유효하지 않은 RFC 8259 JSON 구문입니다.".to_string())
+        ConsorsOfficeError::InvalidArgument("유효하지 않은 RFC 8259 JSON 구문입니다.".to_string())
     })?;
     cursor.skip_ws();
     if cursor.pos < cursor.bytes.len() {
-        return Err(EasyOfficeError::InvalidArgument(
+        return Err(ConsorsOfficeError::InvalidArgument(
             "JSON 루트 값 뒤에 허용되지 않는 후행 토큰이 존재합니다.".to_string(),
         ));
     }

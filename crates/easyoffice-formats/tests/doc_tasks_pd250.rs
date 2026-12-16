@@ -1,5 +1,5 @@
-use easyoffice_formats::{
-    pages_write_loss, DecodedContent, DocumentFormat, EasyOfficeError, RichBlock, RichDocument,
+use consorsoffice_formats::{
+    pages_write_loss, ConsorsOfficeError, DecodedContent, DocumentFormat, RichBlock, RichDocument,
     RichListKind, RichParagraph, RichRun, UniversalFormatConverter, ZipArchiveCodec,
     ZipSecurityPolicy,
 };
@@ -212,7 +212,7 @@ fn hostile_deeply_nested_docx_sdt_fails_closed() {
     let err = UniversalFormatConverter::decode_rich(&hostile, Some("hostile.docx"))
         .expect_err("deeply nested w:sdt must fail closed");
     assert!(
-        matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)),
+        matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)),
         "expected ResourceBudgetExceeded, got {err:?}"
     );
 }

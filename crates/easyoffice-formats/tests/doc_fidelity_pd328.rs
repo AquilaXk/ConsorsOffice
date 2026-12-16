@@ -3,7 +3,7 @@
 //! landscape `<w:tblGrid>` widths, table-cell paragraph resets across DOCX/ODT/RTF, and `.doc`
 //! save-loss warnings.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     doc_save_loss, DecodedContent, DocumentFormat, RichBinding, RichBindingKind, RichBlock,
     RichComment, RichDocument, RichLineSpacing, RichPageFrame, RichPageMargins, RichPaper,
     RichParagraph, RichRevision, RichRevisionKind, RichRun, RichTable, RtfCodec, TableCellLink,

@@ -4,28 +4,28 @@
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
-use easyoffice_formats::{
-    format_rgb_hex, parse_rgb_hex, validate_sheet_omml, EasyOfficeError, SheetFloatingShape,
+use consorsoffice_formats::{
+    format_rgb_hex, parse_rgb_hex, validate_sheet_omml, ConsorsOfficeError, SheetFloatingShape,
     SheetGrid, SheetObjectArrange, SheetObjectGroup, SheetObjectTransform, SheetShapeGradient,
     SheetShapeKind, StrictJsonValue, MAX_ALT_TEXT_BYTES, MAX_OBJECT_ARRANGE_ENTRIES,
     MAX_OBJECT_GROUPS_PER_SHEET, MAX_OBJECT_GROUP_MEMBERS, MAX_OBJECT_ID_BYTES, MAX_SHAPE_FONT_PT,
     MAX_SHAPE_ID_BYTES, MAX_SHAPE_NAME_BYTES, MAX_SHAPE_OMML_BYTES, MAX_SHAPE_STROKE_CENTIPT,
     MAX_SHAPE_TEXT_BYTES, MAX_SHEET_SHAPES_PER_SHEET, MIN_SHAPE_FONT_PT,
 };
-use easyoffice_sheet::AxisEdit;
+use consorsoffice_sheet::AxisEdit;
 
 use crate::sheet_media_notes_json::{parse_image_anchor, shift_floating_anchor, write_anchor_json};
-use crate::EasyOfficeIpcRouter;
+use crate::ConsorsOfficeIpcRouter;
 
-fn invalid(msg: &str) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(msg.to_string())
+fn invalid(msg: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(msg.to_string())
 }
 
 fn opt_str<'a>(
     entries: &'a [(String, StrictJsonValue)],
     key: &str,
     label: &str,
-) -> Result<Option<&'a str>, EasyOfficeError> {
+) -> Result<Option<&'a str>, ConsorsOfficeError> {
     match StrictJsonValue::get_field(entries, key) {
         None | Some(StrictJsonValue::Null) => Ok(None),
         Some(StrictJsonValue::Str(s)) => Ok(Some(s.as_str())),
@@ -37,7 +37,7 @@ fn parse_opt_color(
     entries: &[(String, StrictJsonValue)],
     key: &str,
     default: Option<u32>,
-) -> Result<Option<u32>, EasyOfficeError> {
+) -> Result<Option<u32>, ConsorsOfficeError> {
     match StrictJsonValue::get_field(entries, key) {
         None => Ok(default),
         Some(StrictJsonValue::Null) => Ok(None),
@@ -58,7 +58,7 @@ fn parse_opt_color(
 fn parse_opt_bool(
     entries: &[(String, StrictJsonValue)],
     key: &str,
-) -> Result<bool, EasyOfficeError> {
+) -> Result<bool, ConsorsOfficeError> {
     match StrictJsonValue::get_field(entries, key) {
         None | Some(StrictJsonValue::Null) => Ok(false),
         Some(StrictJsonValue::Bool(b)) => Ok(*b),
@@ -76,7 +76,7 @@ fn json_num(v: &StrictJsonValue) -> Option<f64> {
 fn parse_stroke_centipt(
     entries: &[(String, StrictJsonValue)],
     has_stroke: bool,
-) -> Result<u16, EasyOfficeError> {
+) -> Result<u16, ConsorsOfficeError> {
     match StrictJsonValue::get_field(entries, "strokeWidthPt") {
         None | Some(StrictJsonValue::Null) => Ok(if has_stroke { 125 } else { 0 }),
         Some(v) => {
@@ -85,7 +85,7 @@ fn parse_stroke_centipt(
             };
             let cpt = (pt * 100.0).round();
             if cpt > f64::from(MAX_SHAPE_STROKE_CENTIPT) {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "도형 선 두께가 허용 상한(100pt)을 초과했습니다.".to_string(),
                 ));
             }
@@ -94,7 +94,7 @@ fn parse_stroke_centipt(
     }
 }
 
-fn parse_font_size_pt(entries: &[(String, StrictJsonValue)]) -> Result<u16, EasyOfficeError> {
+fn parse_font_size_pt(entries: &[(String, StrictJsonValue)]) -> Result<u16, ConsorsOfficeError> {
     match StrictJsonValue::get_field(entries, "fontSizePt") {
         None | Some(StrictJsonValue::Null) => Ok(11),
         Some(v) => {
@@ -112,7 +112,7 @@ fn parse_font_size_pt(entries: &[(String, StrictJsonValue)]) -> Result<u16, Easy
     }
 }
 
-fn parse_deg_360(v: Option<&StrictJsonValue>, label: &str) -> Result<u16, EasyOfficeError> {
+fn parse_deg_360(v: Option<&StrictJsonValue>, label: &str) -> Result<u16, ConsorsOfficeError> {
     match v {
         None | Some(StrictJsonValue::Null) => Ok(0),
         Some(raw) => {
@@ -132,7 +132,7 @@ fn parse_deg_360(v: Option<&StrictJsonValue>, label: &str) -> Result<u16, EasyOf
 
 fn parse_opt_gradient(
     entries: &[(String, StrictJsonValue)],
-) -> Result<Option<SheetShapeGradient>, EasyOfficeError> {
+) -> Result<Option<SheetShapeGradient>, ConsorsOfficeError> {
     match StrictJsonValue::get_field(entries, "gradient") {
         None | Some(StrictJsonValue::Null) => Ok(None),
         Some(v) => {
@@ -158,13 +158,15 @@ fn parse_opt_gradient(
 
 fn parse_opt_group_id(
     entries: &[(String, StrictJsonValue)],
-) -> Result<Option<String>, EasyOfficeError> {
+) -> Result<Option<String>, ConsorsOfficeError> {
     match opt_str(entries, "groupId", "도형 groupId")? {
         None => Ok(None),
         Some(s) if s.trim().is_empty() => Ok(None),
-        Some(s) if s.len() > MAX_OBJECT_ID_BYTES => Err(EasyOfficeError::ResourceBudgetExceeded(
-            "도형 groupId 길이가 허용 상한을 초과했습니다.".to_string(),
-        )),
+        Some(s) if s.len() > MAX_OBJECT_ID_BYTES => {
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(
+                "도형 groupId 길이가 허용 상한을 초과했습니다.".to_string(),
+            ))
+        }
         Some(s) => Ok(Some(s.to_string())),
     }
 }
@@ -173,12 +175,12 @@ fn parse_opt_group_id(
 pub(crate) fn parse_shapes(
     v: &StrictJsonValue,
     grid: &SheetGrid<'_>,
-) -> Result<Vec<SheetFloatingShape>, EasyOfficeError> {
+) -> Result<Vec<SheetFloatingShape>, ConsorsOfficeError> {
     let Some(items) = v.as_array() else {
         return Err(invalid("시트의 도형 목록이 배열이어야 합니다."));
     };
     if items.len() > MAX_SHEET_SHAPES_PER_SHEET {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "시트 도형 수가 허용 상한({MAX_SHEET_SHAPES_PER_SHEET})을 초과했습니다."
         )));
     }
@@ -191,7 +193,7 @@ pub(crate) fn parse_shapes(
             None => format!("shape-{}", idx + 1),
             Some(s) if s.trim().is_empty() => return Err(invalid("도형 id가 비어 있습니다.")),
             Some(s) if s.len() > MAX_SHAPE_ID_BYTES => {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "도형 id 길이가 허용 상한을 초과했습니다.".to_string(),
                 ));
             }
@@ -209,7 +211,7 @@ pub(crate) fn parse_shapes(
                 }
             }
             Some(s) if s.len() > MAX_SHAPE_NAME_BYTES => {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "도형 이름 길이가 허용 상한을 초과했습니다.".to_string(),
                 ));
             }
@@ -218,7 +220,7 @@ pub(crate) fn parse_shapes(
         let alt = match opt_str(obj, "alt", "도형 대체 텍스트")? {
             None => String::new(),
             Some(s) if s.len() > MAX_ALT_TEXT_BYTES => {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "도형 대체 텍스트 길이가 허용 상한({MAX_ALT_TEXT_BYTES}바이트)을 초과했습니다."
                 )));
             }
@@ -228,7 +230,7 @@ pub(crate) fn parse_shapes(
             .unwrap_or("")
             .to_string();
         if text.len() > MAX_SHAPE_TEXT_BYTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "도형 텍스트 길이가 허용 상한({MAX_SHAPE_TEXT_BYTES}바이트)을 초과했습니다."
             )));
         }
@@ -254,7 +256,7 @@ pub(crate) fn parse_shapes(
             None => None,
             Some(s) if s.trim().is_empty() => None,
             Some(s) if s.len() > MAX_SHAPE_OMML_BYTES => {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "수식 OMML 길이가 허용 상한({MAX_SHAPE_OMML_BYTES}바이트)을 초과했습니다."
                 )));
             }
@@ -298,15 +300,15 @@ pub(crate) fn write_shapes_json(out: &mut String, shapes: &[SheetFloatingShape])
             out.push(',');
         }
         out.push_str("{\"id\":\"");
-        EasyOfficeIpcRouter::escape_json_into(out, &sh.id);
+        ConsorsOfficeIpcRouter::escape_json_into(out, &sh.id);
         out.push_str("\",\"name\":\"");
-        EasyOfficeIpcRouter::escape_json_into(out, &sh.name);
+        ConsorsOfficeIpcRouter::escape_json_into(out, &sh.name);
         let _ = write!(out, "\",\"kind\":\"{}\",\"text\":\"", sh.kind.as_str());
-        EasyOfficeIpcRouter::escape_json_into(out, &sh.text);
+        ConsorsOfficeIpcRouter::escape_json_into(out, &sh.text);
         out.push('"');
         if !sh.alt.is_empty() {
             out.push_str(",\"alt\":\"");
-            EasyOfficeIpcRouter::escape_json_into(out, &sh.alt);
+            ConsorsOfficeIpcRouter::escape_json_into(out, &sh.alt);
             out.push('"');
         }
         match sh.fill_rgb {
@@ -353,12 +355,12 @@ pub(crate) fn write_shapes_json(out: &mut String, shapes: &[SheetFloatingShape])
         }
         if let Some(gid) = &sh.group_id {
             out.push_str(",\"groupId\":\"");
-            EasyOfficeIpcRouter::escape_json_into(out, gid);
+            ConsorsOfficeIpcRouter::escape_json_into(out, gid);
             out.push('"');
         }
         if let Some(omml) = &sh.math_omml {
             out.push_str(",\"mathOmml\":\"");
-            EasyOfficeIpcRouter::escape_json_into(out, omml);
+            ConsorsOfficeIpcRouter::escape_json_into(out, omml);
             out.push('"');
         }
         out.push_str(",\"anchor\":");
@@ -372,12 +374,12 @@ fn parse_id_list(
     v: &StrictJsonValue,
     label: &str,
     limit: usize,
-) -> Result<Vec<String>, EasyOfficeError> {
+) -> Result<Vec<String>, ConsorsOfficeError> {
     let Some(items) = v.as_array() else {
         return Err(invalid(&format!("{label} 값이 배열이어야 합니다.")));
     };
     if items.len() > limit {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "{label} 항목 수({})가 허용 상한({limit})을 초과했습니다.",
             items.len()
         )));
@@ -391,7 +393,7 @@ fn parse_id_list(
             return Err(invalid(&format!("{label} 항목이 비어 있습니다.")));
         }
         if s.len() > MAX_OBJECT_ID_BYTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "{label} 항목 길이가 허용 상한({MAX_OBJECT_ID_BYTES}바이트)을 초과했습니다."
             )));
         }
@@ -403,7 +405,7 @@ fn parse_id_list(
 /// Parses `sheets[i].objectArrange` fail-closed (`PD-468`).
 pub(crate) fn parse_object_arrange(
     v: &StrictJsonValue,
-) -> Result<SheetObjectArrange, EasyOfficeError> {
+) -> Result<SheetObjectArrange, ConsorsOfficeError> {
     let Some(obj) = v.as_object() else {
         return Err(invalid("objectArrange 값이 객체여야 합니다."));
     };
@@ -426,7 +428,7 @@ pub(crate) fn parse_object_arrange(
             return Err(invalid("objectArrange.transforms 값이 객체여야 합니다."));
         };
         if entries.len() > MAX_OBJECT_ARRANGE_ENTRIES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "objectArrange.transforms 수({})가 허용 상한({MAX_OBJECT_ARRANGE_ENTRIES})을 초과했습니다.",
                 entries.len()
             )));
@@ -437,7 +439,7 @@ pub(crate) fn parse_object_arrange(
                 return Err(invalid("개체 변형 id가 비어 있습니다."));
             }
             if id.len() > MAX_OBJECT_ID_BYTES {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "개체 변형 id 길이가 허용 상한({MAX_OBJECT_ID_BYTES}바이트)을 초과했습니다."
                 )));
             }
@@ -466,7 +468,7 @@ pub(crate) fn parse_object_arrange(
             return Err(invalid("objectArrange.groups 값이 배열이어야 합니다."));
         };
         if items.len() > MAX_OBJECT_GROUPS_PER_SHEET {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "objectArrange.groups 수({})가 허용 상한({MAX_OBJECT_GROUPS_PER_SHEET})을 초과했습니다.",
                 items.len()
             )));
@@ -508,7 +510,7 @@ pub(crate) fn write_object_arrange_json(out: &mut String, arrange: &SheetObjectA
                 out.push(',');
             }
             out.push('"');
-            EasyOfficeIpcRouter::escape_json_into(out, id);
+            ConsorsOfficeIpcRouter::escape_json_into(out, id);
             out.push('"');
         }
         out.push(']');
@@ -521,7 +523,7 @@ pub(crate) fn write_object_arrange_json(out: &mut String, arrange: &SheetObjectA
                 out.push(',');
             }
             out.push('"');
-            EasyOfficeIpcRouter::escape_json_into(out, id);
+            ConsorsOfficeIpcRouter::escape_json_into(out, id);
             out.push('"');
         }
         out.push(']');
@@ -534,7 +536,7 @@ pub(crate) fn write_object_arrange_json(out: &mut String, arrange: &SheetObjectA
                 out.push(',');
             }
             out.push('"');
-            EasyOfficeIpcRouter::escape_json_into(out, id);
+            ConsorsOfficeIpcRouter::escape_json_into(out, id);
             let _ = write!(
                 out,
                 "\":{{\"rot\":{},\"flipH\":{},\"flipV\":{}}}",
@@ -551,14 +553,14 @@ pub(crate) fn write_object_arrange_json(out: &mut String, arrange: &SheetObjectA
                 out.push(',');
             }
             out.push_str("{\"id\":\"");
-            EasyOfficeIpcRouter::escape_json_into(out, &g.id);
+            ConsorsOfficeIpcRouter::escape_json_into(out, &g.id);
             out.push_str("\",\"members\":[");
             for (j, m) in g.members.iter().enumerate() {
                 if j > 0 {
                     out.push(',');
                 }
                 out.push('"');
-                EasyOfficeIpcRouter::escape_json_into(out, m);
+                ConsorsOfficeIpcRouter::escape_json_into(out, m);
                 out.push('"');
             }
             out.push_str("]}");

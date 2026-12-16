@@ -7,7 +7,7 @@
 )]
 mod image_fixture;
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DecodedContent, DocumentFormat, RichBinding, RichBindingKind, RichBlock, RichDocument,
     RichImage, RichImageCrop, RichImageLayout, RichImageWrap, RichLineNumberRestart,
     RichLineNumbers, RichPageFrame, RichPageMargins, RichPaper, RichParagraph, RichProperties,
@@ -255,7 +255,7 @@ fn hostile_bookmark_names_and_counts_are_dropped_or_capped() {
         .collect();
     assert_eq!(
         names.len(),
-        easyoffice_formats::rich_word_features::MAX_BOOKMARKS,
+        consorsoffice_formats::rich_word_features::MAX_BOOKMARKS,
         "capped at the limit"
     );
     assert!(
@@ -284,7 +284,7 @@ const W_NS: &str = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml
 
 #[test]
 fn the_bookmark_names_of_the_engine_and_of_the_page_are_the_same_set() {
-    use easyoffice_formats::rich_word_features::safe_bookmark_name;
+    use consorsoffice_formats::rich_word_features::safe_bookmark_name;
     // The page (`doc-word-model.js`) tests the same list with its own pattern.
     for name in ["책\u{345}", "Ⅳ장", "_표1", &"가".repeat(40)] {
         assert!(safe_bookmark_name(name).is_some(), "{name}");
@@ -477,7 +477,7 @@ fn a_file_with_tens_of_thousands_of_sections_is_read_in_linear_time_and_keeps_a_
     );
     let bytes = docx_with_body(&xml);
     let back = decode(&bytes, "many.docx");
-    let max_breaks = easyoffice_formats::rich_word_features::MAX_SECTION_BREAKS;
+    let max_breaks = consorsoffice_formats::rich_word_features::MAX_SECTION_BREAKS;
     let breaks = back
         .blocks
         .iter()
@@ -701,7 +701,7 @@ fn a_hostile_watermark_text_is_cut_and_a_header_without_one_is_untouched() {
     let back = round_trip(&doc, DocumentFormat::Docx, "w.docx");
     assert_eq!(
         back.page_frame.watermark.map(|t| t.chars().count()),
-        Some(easyoffice_formats::rich_word_features::MAX_WATERMARK_CHARS)
+        Some(consorsoffice_formats::rich_word_features::MAX_WATERMARK_CHARS)
     );
     let plain = doc_of(vec![paragraph("본문")]);
     let bytes = encode(&plain, DocumentFormat::Docx);
@@ -712,7 +712,7 @@ fn a_hostile_watermark_text_is_cut_and_a_header_without_one_is_untouched() {
 // ---- header rows of a table
 
 fn table_of(rows: usize, header_rows: u32) -> RichBlock {
-    let mut table = easyoffice_formats::RichTable::new(
+    let mut table = consorsoffice_formats::RichTable::new(
         (0..rows)
             .map(|r| vec![format!("셀{r}a"), format!("셀{r}b")])
             .collect(),
@@ -797,7 +797,7 @@ fn a_save_to_a_format_without_them_counts_the_word_style_items_it_leaves_out() {
     doc.blocks.extend(image_doc(turned).blocks);
     // a field, a section break, a table with header rows, a watermark, line numbers and a turned picture.
     // RTF leaves out all 6; ODT and HWPX keep fields, bookmarks, and table header rows (PD-421) so they lose 4.
-    let rtf_loss = easyoffice_formats::doc_save_loss(&doc, DocumentFormat::Rtf);
+    let rtf_loss = consorsoffice_formats::doc_save_loss(&doc, DocumentFormat::Rtf);
     assert_eq!(rtf_loss.word_features, 6);
     assert!(
         rtf_loss
@@ -807,7 +807,7 @@ fn a_save_to_a_format_without_them_counts_the_word_style_items_it_leaves_out() {
                 .contains("필드·책갈피·구역 나누기·줄 번호·워터마크·페이지 색·페이지 테두리·표 머리글 행·그림 배치 6곳"))
     );
     for format in [DocumentFormat::Odt, DocumentFormat::Hwpx] {
-        let loss = easyoffice_formats::doc_save_loss(&doc, format);
+        let loss = consorsoffice_formats::doc_save_loss(&doc, format);
         assert_eq!(loss.word_features, 4, "{format:?}");
         assert!(loss
             .warnings("ODT")
@@ -816,11 +816,11 @@ fn a_save_to_a_format_without_them_counts_the_word_style_items_it_leaves_out() {
                 .contains("필드·책갈피·구역 나누기·줄 번호·워터마크·페이지 색·페이지 테두리·표 머리글 행·그림 배치 4곳")));
     }
     assert_eq!(
-        easyoffice_formats::doc_save_loss(&doc, DocumentFormat::Docx).word_features,
+        consorsoffice_formats::doc_save_loss(&doc, DocumentFormat::Docx).word_features,
         0
     );
     assert_eq!(
-        easyoffice_formats::doc_save_loss(&doc_of(vec![paragraph("본문")]), DocumentFormat::Odt)
+        consorsoffice_formats::doc_save_loss(&doc_of(vec![paragraph("본문")]), DocumentFormat::Odt)
             .word_features,
         0
     );
@@ -863,10 +863,10 @@ fn a_document_without_an_author_has_no_creator_and_an_author_is_never_blanked() 
     assert!(!part(&bytes, "docProps/core.xml").contains("dc:creator"));
     assert!(decode(&bytes, "p.docx").properties.is_empty());
     let mut named = doc_of(vec![paragraph("본문")]);
-    named.properties.author = "EasyOffice".to_string();
+    named.properties.author = "ConsorsOffice".to_string();
     let back = round_trip(&named, DocumentFormat::Docx, "n.docx");
     assert_eq!(
-        back.properties.author, "EasyOffice",
+        back.properties.author, "ConsorsOffice",
         "an author is the author"
     );
 }
@@ -879,7 +879,8 @@ fn hostile_properties_are_cut_and_cleaned() {
     let bytes = encode(&doc, DocumentFormat::Docx);
     let back = decode(&bytes, "p.docx");
     assert!(
-        back.properties.author.len() <= easyoffice_formats::rich_word_features::MAX_PROPERTY_BYTES
+        back.properties.author.len()
+            <= consorsoffice_formats::rich_word_features::MAX_PROPERTY_BYTES
     );
     assert!(!back.properties.author.contains('\u{7}'));
     assert_eq!(

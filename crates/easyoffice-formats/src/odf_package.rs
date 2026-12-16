@@ -19,7 +19,7 @@ use crate::sheet_styling::ods_view::read_views;
 use crate::sheet_styling::SheetStyling;
 use crate::xml_stream::{attr, XmlEvent, XmlReader};
 use crate::{
-    ContainerFamily, DocumentFormat, EasyOfficeError, XmlSanitizer, ZipArchiveCodec,
+    ConsorsOfficeError, ContainerFamily, DocumentFormat, XmlSanitizer, ZipArchiveCodec,
     ZipSecurityPolicy,
 };
 
@@ -118,7 +118,7 @@ pub(crate) type ParsedSlideChart = (
     ChartLegendPos,
 );
 
-pub(crate) fn parse_odp_chart_xml(xml: &str) -> Result<ParsedSlideChart, EasyOfficeError> {
+pub(crate) fn parse_odp_chart_xml(xml: &str) -> Result<ParsedSlideChart, ConsorsOfficeError> {
     let mut reader = XmlReader::with_budget(xml, MAX_ODP_CHART_EVENTS);
     let (mut in_title, mut in_table, mut in_hdr, mut in_row, mut in_cell, mut in_p) =
         (false, false, false, false, false, false);
@@ -196,7 +196,7 @@ pub(crate) fn parse_odp_chart_xml(xml: &str) -> Result<ParsedSlideChart, EasyOff
                         header_names = row.into_iter().skip(1).collect();
                     } else if !in_hdr || !header_names.is_empty() {
                         if data_rows.len() >= MAX_SLIDE_CHART_POINTS {
-                            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                                 "ODP 차트 포인트 수 상한({MAX_SLIDE_CHART_POINTS}) 초과"
                             )));
                         }
@@ -227,7 +227,7 @@ pub(crate) fn parse_odp_chart_xml(xml: &str) -> Result<ParsedSlideChart, EasyOff
         c if c.ends_with("bubble") => ChartKind::Bubble,
         c if c.ends_with("stock") => ChartKind::Stock,
         _ => {
-            return Err(EasyOfficeError::CorruptedContainer(format!(
+            return Err(ConsorsOfficeError::CorruptedContainer(format!(
                 "ODP 차트 유형을 판별할 수 없습니다: {kind_class}"
             )))
         }
@@ -241,7 +241,7 @@ pub(crate) fn parse_odp_chart_xml(xml: &str) -> Result<ParsedSlideChart, EasyOff
             .unwrap_or(0),
     );
     if n_series > MAX_SLIDE_CHART_SERIES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "ODP 차트 계열 수 상한({MAX_SLIDE_CHART_SERIES}) 초과"
         )));
     }
@@ -258,7 +258,7 @@ pub(crate) fn parse_odp_chart_xml(xml: &str) -> Result<ParsedSlideChart, EasyOff
                     .ok()
                     .filter(|n| n.is_finite())
                     .ok_or_else(|| {
-                        EasyOfficeError::InvalidArgument(format!(
+                        ConsorsOfficeError::InvalidArgument(format!(
                             "ODP 차트 수치가 올바르지 않습니다: {raw}"
                         ))
                     })?
@@ -288,7 +288,7 @@ pub(crate) fn finish_odp_package(
     clips: crate::rich_slide_media::ClipParts,
     charts: Vec<(usize, String)>,
     extra_styles: &str,
-) -> Result<Vec<u8>, EasyOfficeError> {
+) -> Result<Vec<u8>, ConsorsOfficeError> {
     let (w_cm, h_cm) = deck.stage_dimensions_cm();
     let mut styles = concat!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
@@ -395,7 +395,7 @@ pub(crate) fn finish_odp_package(
     for (path, data) in &entries {
         if path.ends_with(".xml") {
             let xml = std::str::from_utf8(data)
-                .map_err(|_| EasyOfficeError::InvalidUtf8(format!("{path} UTF-8 오류")))?;
+                .map_err(|_| ConsorsOfficeError::InvalidUtf8(format!("{path} UTF-8 오류")))?;
             XmlSanitizer::validate_safe_xml(xml)?;
         }
     }
@@ -409,13 +409,13 @@ pub(crate) type ExtractedOdp = (
     Option<String>,
 );
 
-pub(crate) fn extract_odp_rich_parts(bytes: &[u8]) -> Result<ExtractedOdp, EasyOfficeError> {
+pub(crate) fn extract_odp_rich_parts(bytes: &[u8]) -> Result<ExtractedOdp, ConsorsOfficeError> {
     let entries = ZipArchiveCodec::unpack(bytes, &ZipSecurityPolicy::default())?;
     validate_zip_xml_entries_for(&entries, Some(DocumentFormat::Odp))?;
     if let Some(mime_e) = entries.iter().find(|e| e.path == "mimetype") {
         let actual = std::str::from_utf8(&mime_e.data).unwrap_or_default().trim();
         if actual != OdfCodec::MIMETYPE_ODP {
-            return Err(EasyOfficeError::SignatureMismatch {
+            return Err(ConsorsOfficeError::SignatureMismatch {
                 expected: ContainerFamily::ZipOdf,
                 detail: format!(
                     "ODF mimetype 불일치 (expected: {}, actual: {actual})",
@@ -424,17 +424,17 @@ pub(crate) fn extract_odp_rich_parts(bytes: &[u8]) -> Result<ExtractedOdp, EasyO
             });
         }
     }
-    let read_opt_xml = |path: &str| -> Result<Option<String>, EasyOfficeError> {
+    let read_opt_xml = |path: &str| -> Result<Option<String>, ConsorsOfficeError> {
         let Some(e) = entries.iter().find(|e| e.path == path) else {
             return Ok(None);
         };
         let xml = std::str::from_utf8(&e.data)
-            .map_err(|_| EasyOfficeError::InvalidUtf8(format!("ODF {path} UTF-8 오류")))?;
+            .map_err(|_| ConsorsOfficeError::InvalidUtf8(format!("ODF {path} UTF-8 오류")))?;
         XmlSanitizer::validate_safe_xml(xml)?;
         Ok(Some(xml.to_string()))
     };
     let content_xml = read_opt_xml("content.xml")?.ok_or_else(|| {
-        EasyOfficeError::CorruptedContainer(
+        ConsorsOfficeError::CorruptedContainer(
             "ODF 필수 엔트리 'content.xml'이 누락되었습니다.".to_string(),
         )
     })?;
@@ -508,20 +508,20 @@ impl OdfCodec {
     pub fn pack_odp(
         title: &str,
         slides: &[(String, Vec<String>, String)],
-    ) -> Result<Vec<u8>, EasyOfficeError> {
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
         let deck = RichSlideDeck::from_legacy_slides(title, false, slides.to_vec());
         crate::odp_rich::pack_odp_rich(&deck)
     }
 
-    pub fn pack_odp_rich(deck: &RichSlideDeck) -> Result<Vec<u8>, EasyOfficeError> {
+    pub fn pack_odp_rich(deck: &RichSlideDeck) -> Result<Vec<u8>, ConsorsOfficeError> {
         crate::odp_rich::pack_odp_rich(deck)
     }
 
-    pub fn unpack_odp_rich(bytes: &[u8]) -> Result<RichSlideDeck, EasyOfficeError> {
+    pub fn unpack_odp_rich(bytes: &[u8]) -> Result<RichSlideDeck, ConsorsOfficeError> {
         crate::odp_rich::unpack_odp_rich(bytes)
     }
 
-    pub fn unpack_odp(bytes: &[u8]) -> Result<OdpUnpacked, EasyOfficeError> {
+    pub fn unpack_odp(bytes: &[u8]) -> Result<OdpUnpacked, ConsorsOfficeError> {
         let (content_xml, meta_xml_opt) =
             Self::extract_content_and_meta_xml(bytes, Self::MIMETYPE_ODP)?;
         let title = extract_attr(&content_xml, "<office:document-content", "title")
@@ -538,7 +538,7 @@ impl OdfCodec {
 
         let raw_slides = extract_balanced_elements(&content_xml, "draw:page");
         if raw_slides.len() > 4096 {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "ODP 슬라이드 개수가 상한(4,096)을 초과했습니다.".to_string(),
             ));
         }
@@ -653,7 +653,7 @@ impl OdfCodec {
     pub(crate) fn extract_content_and_meta_xml(
         bytes: &[u8],
         expected_mime: &str,
-    ) -> Result<(String, Option<String>), EasyOfficeError> {
+    ) -> Result<(String, Option<String>), ConsorsOfficeError> {
         Self::extract_parts(bytes, expected_mime).map(|(content, meta, _, _)| (content, meta))
     }
 
@@ -665,7 +665,7 @@ impl OdfCodec {
     pub(crate) fn extract_parts(
         bytes: &[u8],
         expected_mime: &str,
-    ) -> Result<(String, Option<String>, Option<String>, Option<String>), EasyOfficeError> {
+    ) -> Result<(String, Option<String>, Option<String>, Option<String>), ConsorsOfficeError> {
         let entries = ZipArchiveCodec::unpack(bytes, &ZipSecurityPolicy::default())?;
         let fallback_fmt = match expected_mime {
             Self::MIMETYPE_ODT => Some(DocumentFormat::Odt),
@@ -677,7 +677,7 @@ impl OdfCodec {
         if let Some(mime_entry) = entries.iter().find(|e| e.path == "mimetype") {
             let actual_mime = std::str::from_utf8(&mime_entry.data).unwrap_or_default();
             if actual_mime.trim() != expected_mime {
-                return Err(EasyOfficeError::SignatureMismatch {
+                return Err(ConsorsOfficeError::SignatureMismatch {
                     expected: ContainerFamily::ZipOdf,
                     detail: format!(
                         "ODF mimetype 불일치 (expected: {expected_mime}, actual: {actual_mime})"
@@ -689,17 +689,19 @@ impl OdfCodec {
             .iter()
             .find(|e| e.path == "content.xml")
             .ok_or_else(|| {
-                EasyOfficeError::CorruptedContainer(
+                ConsorsOfficeError::CorruptedContainer(
                     "ODF 필수 엔트리 'content.xml'이 누락되었습니다.".to_string(),
                 )
             })?;
-        let xml = std::str::from_utf8(&content_entry.data)
-            .map_err(|_| EasyOfficeError::InvalidUtf8("ODF content.xml UTF-8 오류".to_string()))?;
+        let xml = std::str::from_utf8(&content_entry.data).map_err(|_| {
+            ConsorsOfficeError::InvalidUtf8("ODF content.xml UTF-8 오류".to_string())
+        })?;
         XmlSanitizer::validate_safe_xml(xml)?;
 
         let meta_xml = if let Some(m_entry) = entries.iter().find(|e| e.path == "meta.xml") {
-            let m_str = std::str::from_utf8(&m_entry.data)
-                .map_err(|_| EasyOfficeError::InvalidUtf8("ODF meta.xml UTF-8 오류".to_string()))?;
+            let m_str = std::str::from_utf8(&m_entry.data).map_err(|_| {
+                ConsorsOfficeError::InvalidUtf8("ODF meta.xml UTF-8 오류".to_string())
+            })?;
             XmlSanitizer::validate_safe_xml(m_str)?;
             Some(m_str.to_string())
         } else {
@@ -709,7 +711,7 @@ impl OdfCodec {
         let settings_xml = match entries.iter().find(|e| e.path == "settings.xml") {
             Some(entry) => {
                 let text = std::str::from_utf8(&entry.data).map_err(|_| {
-                    EasyOfficeError::InvalidUtf8("ODF settings.xml UTF-8 오류".to_string())
+                    ConsorsOfficeError::InvalidUtf8("ODF settings.xml UTF-8 오류".to_string())
                 })?;
                 XmlSanitizer::validate_safe_xml(text)?;
                 Some(text.to_string())
@@ -720,7 +722,7 @@ impl OdfCodec {
         let styles_xml = match entries.iter().find(|e| e.path == "styles.xml") {
             Some(entry) => {
                 let text = std::str::from_utf8(&entry.data).map_err(|_| {
-                    EasyOfficeError::InvalidUtf8("ODF styles.xml UTF-8 오류".to_string())
+                    ConsorsOfficeError::InvalidUtf8("ODF styles.xml UTF-8 오류".to_string())
                 })?;
                 XmlSanitizer::validate_safe_xml(text)?;
                 Some(text.to_string())
@@ -742,7 +744,7 @@ impl OdfCodec {
     pub(crate) fn apply_views(
         stylings: &mut [(String, SheetStyling)],
         settings: Option<&str>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let Some(settings) = settings else {
             return Ok(());
         };

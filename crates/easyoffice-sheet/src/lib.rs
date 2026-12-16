@@ -1,4 +1,4 @@
-use easyoffice_formats::EasyOfficeError;
+use consorsoffice_formats::ConsorsOfficeError;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
 
@@ -175,7 +175,7 @@ pub struct SheetEngine {
     pub(crate) sheet_id: u16,
     pub(crate) has_workbook_assigned_id: bool,
     pub(crate) cells: CellMap<String>,
-    pub(crate) explicit_kinds: CellMap<easyoffice_formats::CellValueKind>,
+    pub(crate) explicit_kinds: CellMap<consorsoffice_formats::CellValueKind>,
     pub(crate) phonetics: CellMap<Box<str>>,
     pub(crate) compiled_asts: CellMap<Result<Expr, FormulaError>>,
     pub(crate) subtotal_coords: HashSet<PackedCellCoordinate>,
@@ -337,7 +337,7 @@ impl SheetEngine {
         &mut self,
         a1: &str,
         raw_value: impl Into<String>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let coord = PackedCellCoordinate::parse_a1(a1)?;
         self.set_cell_coord(coord, raw_value);
         Ok(())

@@ -11,12 +11,12 @@ use std::sync::{mpsc, Arc};
 use std::thread;
 use std::time::Duration;
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     encode_sheet_pdf, encode_slide_pdf, CellValueKind, DecodedContent, DocumentFormat,
     FormatDetector, OdsUnpacked, PdfWriteOptions, RichSlideDeck, SheetStyling,
     UniversalFormatConverter, XmlSanitizer,
 };
-use easyoffice_sheet::{
+use consorsoffice_sheet::{
     EvaluatedCellValue, PackedCellCoordinate, WorkbookEngine, WorkbookEvalTarget,
 };
 use hayro::hayro_interpret::font::{FontData, FontQuery};

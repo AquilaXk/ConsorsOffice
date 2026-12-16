@@ -1,4 +1,4 @@
-// EasyOffice extension: physical KeyA..KeyZ normalization fallback for non-ASCII IMEs (PD-326).
+// ConsorsOffice extension: physical KeyA..KeyZ normalization fallback for non-ASCII IMEs (PD-326).
 import {
   defaultShortcuts,
   matchShortcut as upstreamMatchShortcut,

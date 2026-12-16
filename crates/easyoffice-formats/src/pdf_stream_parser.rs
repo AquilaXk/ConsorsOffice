@@ -798,7 +798,7 @@ pub(crate) fn encode_utf16be_hex_impl(text: &str) -> String {
 mod tests {
     use super::*;
     use crate::decode_budget::DecodeBudget;
-    use crate::EasyOfficeError;
+    use crate::ConsorsOfficeError;
 
     #[test]
     fn single_pass_hex_decoder_and_bfrange_multi_unit_utf16() {
@@ -827,7 +827,7 @@ mod tests {
     fn parsed_cmap(
         text: &str,
         budget: &mut DecodeBudget,
-    ) -> Result<PdfToUnicodeMap, EasyOfficeError> {
+    ) -> Result<PdfToUnicodeMap, ConsorsOfficeError> {
         let mut cmap = PdfToUnicodeMap::default();
         PdfToUnicodeMap::parse_cmap_stream(text, &mut cmap, budget)?;
         Ok(cmap)
@@ -854,7 +854,7 @@ mod tests {
         let mut small = DecodeBudget::with_limit(1024 * 1024);
         assert!(matches!(
             parsed_cmap(text, &mut small),
-            Err(EasyOfficeError::ResourceBudgetExceeded(_))
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
         ));
         let singles = "1 beginbfrange\n<0100> <FFFF> <0100>\nendbfrange\n";
         let mut small = DecodeBudget::with_limit(1024 * 1024);

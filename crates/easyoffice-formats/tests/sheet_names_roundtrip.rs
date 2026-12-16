@@ -1,7 +1,7 @@
 //! The defined names of a workbook (scope, hidden, comment, constants and formulas) survive XLSX and ODS
 //! round trips, and a hostile file cannot make a reader build an unbounded list (PD-214).
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DefinedName, OdfCodec, OoxmlCodec, SheetStyling, ZipArchiveCodec, ZipSecurityPolicy, MAX_NAMES,
 };
 
@@ -190,7 +190,7 @@ fn a_hostile_ods_list_is_cut_at_the_limit_and_counted() {
 }
 
 /// Measurement harness, not run by default:
-/// `cargo test -p easyoffice-formats --release --test sheet_names_roundtrip -- --ignored --nocapture names_io_bench`
+/// `cargo test -p consorsoffice-formats --release --test sheet_names_roundtrip -- --ignored --nocapture names_io_bench`
 #[test]
 #[ignore = "measurement harness"]
 fn names_io_bench() {

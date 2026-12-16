@@ -5,7 +5,7 @@
 //! - Untouched paragraph/run properties stay `None` on decode, while custom properties survive.
 //! - Hostile/malformed RTF page setups fail closed without panicking.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DecodedContent, DocumentFormat, RichAlignment, RichBinding, RichBindingKind, RichBlock,
     RichDocument, RichLineSpacing, RichPageFrame, RichPageMargins, RichPaper, RichParagraph,
     RichRun, RtfCodec, UniversalFormatConverter, ZipArchiveCodec, ZipSecurityPolicy,
@@ -127,9 +127,9 @@ fn docx_settings_emits_ct_settings_elements_in_schema_sequence_order() {
     doc.blocks.push(RichBlock::Paragraph(RichParagraph {
         runs: vec![RichRun {
             text: "검토 추적".to_string(),
-            revision: Some(easyoffice_formats::RichRevision {
+            revision: Some(consorsoffice_formats::RichRevision {
                 id: 1,
-                kind: easyoffice_formats::RichRevisionKind::Insert,
+                kind: consorsoffice_formats::RichRevisionKind::Insert,
                 author: "편집자".to_string(),
                 date: String::new(),
             }),

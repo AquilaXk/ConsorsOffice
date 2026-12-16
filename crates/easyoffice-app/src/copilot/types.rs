@@ -1,7 +1,7 @@
 //! 코파일럿 실행 요청 스키마·예산 상수·공급자 메타데이터 표 및 정규 JSON 이스케이프 유틸리티.
 
-use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
-use easyoffice_sheet::{CellRange, PackedCellCoordinate};
+use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
+use consorsoffice_sheet::{CellRange, PackedCellCoordinate};
 use std::net::SocketAddr;
 
 use super::cancel::CancelHandle;
@@ -159,11 +159,11 @@ impl CopilotMode {
         }
     }
 
-    pub fn parse(raw: &str) -> Result<Self, EasyOfficeError> {
+    pub fn parse(raw: &str) -> Result<Self, ConsorsOfficeError> {
         match raw.trim().to_ascii_lowercase().as_str() {
             "ask" => Ok(Self::Ask),
             "edit" => Ok(Self::Edit),
-            other => Err(EasyOfficeError::InvalidArgument(format!(
+            other => Err(ConsorsOfficeError::InvalidArgument(format!(
                 "지원하지 않는 코파일럿 모드입니다: {other}"
             ))),
         }
@@ -199,7 +199,7 @@ impl CopilotModule {
         matches!(self, Self::Pdf)
     }
 
-    pub fn parse(raw: &str) -> Result<Self, EasyOfficeError> {
+    pub fn parse(raw: &str) -> Result<Self, ConsorsOfficeError> {
         match raw.trim().to_ascii_uppercase().as_str() {
             "SHEET" => Ok(Self::Sheet),
             "DOC" => Ok(Self::Doc),
@@ -208,7 +208,7 @@ impl CopilotModule {
             "PDF" => Ok(Self::Pdf),
             "BASE" => Ok(Self::Base),
             "BOARD" => Ok(Self::Board),
-            other => Err(EasyOfficeError::InvalidArgument(format!(
+            other => Err(ConsorsOfficeError::InvalidArgument(format!(
                 "지원하지 않는 코파일럿 문서 모듈입니다: {other}"
             ))),
         }
@@ -231,13 +231,13 @@ impl ReasoningEffort {
         }
     }
 
-    pub fn parse_optional(raw: &str) -> Result<Option<Self>, EasyOfficeError> {
+    pub fn parse_optional(raw: &str) -> Result<Option<Self>, ConsorsOfficeError> {
         match raw.trim().to_ascii_lowercase().as_str() {
             "" => Ok(None),
             "low" => Ok(Some(Self::Low)),
             "medium" => Ok(Some(Self::Medium)),
             "high" => Ok(Some(Self::High)),
-            other => Err(EasyOfficeError::InvalidArgument(format!(
+            other => Err(ConsorsOfficeError::InvalidArgument(format!(
                 "지원하지 않는 추론 수준입니다: {other}"
             ))),
         }
@@ -381,9 +381,9 @@ impl ProviderKind {
         &PROVIDER_SPECS[self as usize]
     }
 
-    pub fn parse(raw: &str) -> Result<Self, EasyOfficeError> {
+    pub fn parse(raw: &str) -> Result<Self, ConsorsOfficeError> {
         match raw.trim().to_ascii_lowercase().as_str() {
-            "" => Err(EasyOfficeError::InvalidArgument(
+            "" => Err(ConsorsOfficeError::InvalidArgument(
                 "모델 설정에서 제공자와 모델을 먼저 선택해야 합니다.".to_string(),
             )),
             "gemini" => Ok(Self::Google),
@@ -394,7 +394,7 @@ impl ProviderKind {
                 .find(|s| s.id == id)
                 .map(|s| s.kind)
                 .ok_or_else(|| {
-                    EasyOfficeError::InvalidArgument(format!(
+                    ConsorsOfficeError::InvalidArgument(format!(
                         "지원하지 않는 모델 공급자 유형입니다: {id}"
                     ))
                 }),
@@ -462,7 +462,7 @@ impl CopilotCommand {
         }
     }
 
-    pub fn parse_optional(raw: &str) -> Result<Option<Self>, EasyOfficeError> {
+    pub fn parse_optional(raw: &str) -> Result<Option<Self>, ConsorsOfficeError> {
         match raw.trim() {
             "" => Ok(None),
             "rewrite" => Ok(Some(Self::Rewrite)),
@@ -472,7 +472,7 @@ impl CopilotCommand {
             "fix_spelling" => Ok(Some(Self::FixSpelling)),
             "translate" => Ok(Some(Self::Translate)),
             "visualize_table" => Ok(Some(Self::VisualizeTable)),
-            other => Err(EasyOfficeError::InvalidArgument(format!(
+            other => Err(ConsorsOfficeError::InvalidArgument(format!(
                 "지원하지 않는 선택 영역 명령입니다: {other}"
             ))),
         }
@@ -705,7 +705,7 @@ impl ChartLegend {
     }
 }
 
-pub use easyoffice_formats::json_out::push_json_string as push_json_str;
+pub use consorsoffice_formats::json_out::push_json_string as push_json_str;
 
 pub fn is_valid_hex_color(raw: &str) -> bool {
     let b = raw.as_bytes();
@@ -738,11 +738,11 @@ pub fn is_valid_range_ref(raw: &str) -> bool {
 pub(super) fn opt_str<'a>(
     entries: &'a [(String, StrictJsonValue)],
     key: &str,
-) -> Result<Option<&'a str>, EasyOfficeError> {
+) -> Result<Option<&'a str>, ConsorsOfficeError> {
     match StrictJsonValue::get_field(entries, key) {
         None | Some(StrictJsonValue::Null) => Ok(None),
         Some(StrictJsonValue::Str(s)) => Ok(Some(s.as_str())),
-        Some(_) => Err(EasyOfficeError::InvalidArgument(format!(
+        Some(_) => Err(ConsorsOfficeError::InvalidArgument(format!(
             "JSON 필드 '{key}'는 문자열이어야 합니다."
         ))),
     }
@@ -751,41 +751,43 @@ pub(super) fn opt_str<'a>(
 pub(super) fn opt_scalar_string(
     entries: &[(String, StrictJsonValue)],
     key: &str,
-) -> Result<String, EasyOfficeError> {
+) -> Result<String, ConsorsOfficeError> {
     match StrictJsonValue::get_field(entries, key) {
         None | Some(StrictJsonValue::Null) => Ok(String::new()),
         Some(v) => v.to_scalar_string().ok_or_else(|| {
-            EasyOfficeError::InvalidArgument(format!("JSON 필드 '{key}'는 스칼라 값이어야 합니다."))
+            ConsorsOfficeError::InvalidArgument(format!(
+                "JSON 필드 '{key}'는 스칼라 값이어야 합니다."
+            ))
         }),
     }
 }
 
 pub fn parse_provider_config(
     entries: &[(String, StrictJsonValue)],
-) -> Result<ProviderConfig, EasyOfficeError> {
+) -> Result<ProviderConfig, ConsorsOfficeError> {
     let Some(val) = StrictJsonValue::get_field(entries, "provider") else {
-        return Err(EasyOfficeError::InvalidArgument(
+        return Err(ConsorsOfficeError::InvalidArgument(
             "모델 설정에서 제공자와 모델을 먼저 선택해야 합니다.".to_string(),
         ));
     };
     if matches!(val, StrictJsonValue::Null) {
-        return Err(EasyOfficeError::InvalidArgument(
+        return Err(ConsorsOfficeError::InvalidArgument(
             "모델 설정에서 제공자와 모델을 먼저 선택해야 합니다.".to_string(),
         ));
     }
     let obj = val.as_object().ok_or_else(|| {
-        EasyOfficeError::InvalidArgument("'provider' 필드는 객체여야 합니다.".to_string())
+        ConsorsOfficeError::InvalidArgument("'provider' 필드는 객체여야 합니다.".to_string())
     })?;
     let raw_api_key = opt_str(obj, "apiKey")?.unwrap_or("");
     if raw_api_key.len() > MAX_API_KEY_BYTES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "apiKey 길이가 상한({MAX_API_KEY_BYTES} bytes)을 초과했습니다."
         )));
     }
     let kind = ProviderKind::parse(opt_str(obj, "kind")?.unwrap_or(""))?;
     let raw_base = opt_str(obj, "baseUrl")?.unwrap_or("").trim();
     if raw_base.len() > MAX_BASE_URL_BYTES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "baseUrl 길이가 상한({MAX_BASE_URL_BYTES} bytes)을 초과했습니다."
         )));
     }
@@ -796,7 +798,7 @@ pub fn parse_provider_config(
     };
     let raw_model = opt_str(obj, "model")?.unwrap_or("").trim();
     if raw_model.len() > MAX_MODEL_NAME_BYTES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "model 길이가 상한({MAX_MODEL_NAME_BYTES} bytes)을 초과했습니다."
         )));
     }
@@ -815,20 +817,20 @@ pub fn parse_provider_config(
 
 pub fn parse_run_request(
     entries: &[(String, StrictJsonValue)],
-) -> Result<CopilotRunRequest, EasyOfficeError> {
+) -> Result<CopilotRunRequest, ConsorsOfficeError> {
     let mode = CopilotMode::parse(opt_str(entries, "mode")?.unwrap_or("ask"))?;
     let module = CopilotModule::parse(opt_str(entries, "module")?.unwrap_or("DOC"))?;
     let command = CopilotCommand::parse_optional(opt_str(entries, "command")?.unwrap_or(""))?;
     let prompt_raw = opt_str(entries, "prompt")?.unwrap_or("");
     if prompt_raw.len() > MAX_PROMPT_BYTES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "프롬프트 크기({} bytes)가 상한({MAX_PROMPT_BYTES} bytes)을 초과했습니다.",
             prompt_raw.len()
         )));
     }
     let prompt = prompt_raw.trim().to_string();
     if prompt.is_empty() {
-        return Err(EasyOfficeError::InvalidArgument(
+        return Err(ConsorsOfficeError::InvalidArgument(
             "프롬프트를 입력하세요.".to_string(),
         ));
     }
@@ -836,7 +838,7 @@ pub fn parse_run_request(
     let history = parse_history_field(entries, "history")?;
     let loop_steps = parse_history_field(entries, "loopSteps")?;
     if history.len().saturating_add(loop_steps.len()) > MAX_HISTORY_ITEMS * 2 {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "대화 및 루프 단계 총 개수가 상한을 초과했습니다.".to_string(),
         ));
     }
@@ -844,7 +846,7 @@ pub fn parse_run_request(
         Some(raw) => {
             let trimmed = raw.trim();
             if trimmed.len() > MAX_PROMPT_CACHE_KEY_BYTES {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "promptCacheKey 크기가 상한({MAX_PROMPT_CACHE_KEY_BYTES} bytes)을 초과했습니다."
                 )));
             }
@@ -887,7 +889,7 @@ pub fn parse_run_request(
 fn parse_history_field(
     entries: &[(String, StrictJsonValue)],
     field_name: &str,
-) -> Result<Vec<HistoryMessage>, EasyOfficeError> {
+) -> Result<Vec<HistoryMessage>, ConsorsOfficeError> {
     let Some(val) = StrictJsonValue::get_field(entries, field_name) else {
         return Ok(Vec::new());
     };
@@ -895,10 +897,10 @@ fn parse_history_field(
         return Ok(Vec::new());
     }
     let items = val.as_array().ok_or_else(|| {
-        EasyOfficeError::InvalidArgument(format!("'{field_name}' 필드는 배열이어야 합니다."))
+        ConsorsOfficeError::InvalidArgument(format!("'{field_name}' 필드는 배열이어야 합니다."))
     })?;
     if items.len() > MAX_HISTORY_ITEMS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "{field_name} 항목 수({})가 상한({MAX_HISTORY_ITEMS}개)을 초과했습니다.",
             items.len()
         )));
@@ -906,7 +908,7 @@ fn parse_history_field(
     let mut out = Vec::with_capacity(items.len());
     for item in items {
         let obj = item.as_object().ok_or_else(|| {
-            EasyOfficeError::InvalidArgument(format!("{field_name} 항목은 객체여야 합니다."))
+            ConsorsOfficeError::InvalidArgument(format!("{field_name} 항목은 객체여야 합니다."))
         })?;
         let role = match opt_str(obj, "role")?.unwrap_or("user") {
             "assistant" => "assistant".to_string(),
@@ -918,7 +920,7 @@ fn parse_history_field(
         };
         let text = text_raw.trim().to_string();
         if text.len() > MAX_HISTORY_ITEM_BYTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "{field_name} 항목 크기가 상한({MAX_HISTORY_ITEM_BYTES} bytes)을 초과했습니다."
             )));
         }
@@ -936,8 +938,8 @@ fn validate_command_target(
     command: CopilotCommand,
     selection: &SelectionContext,
     context: &CopilotContext,
-) -> Result<(), EasyOfficeError> {
-    let invalid = |msg: &str| Err(EasyOfficeError::InvalidArgument(msg.to_string()));
+) -> Result<(), ConsorsOfficeError> {
+    let invalid = |msg: &str| Err(ConsorsOfficeError::InvalidArgument(msg.to_string()));
     if mode != CopilotMode::Edit {
         return invalid("선택 영역 명령은 편집 모드에서만 쓸 수 있습니다.");
     }

@@ -3,9 +3,9 @@
 mod image_fixture;
 mod pages_fixture;
 
-use easyoffice_formats::pages_iwa::{decompress_iwa, split_records, IwaRecord};
-use easyoffice_formats::pages_proto::{Message, WireValue};
-use easyoffice_formats::{
+use consorsoffice_formats::pages_iwa::{decompress_iwa, split_records, IwaRecord};
+use consorsoffice_formats::pages_proto::{Message, WireValue};
+use consorsoffice_formats::{
     convert_eqedit_to_latex, pages_write_loss, ppt_legacy_slides_loss, ppt_save_loss, ChartKind,
     ChartLegendPos, DecodedContent, DocumentFormat, PagesWriteLoss, PptSaveLoss, RichBlock,
     RichDocument, RichImage, RichLineSpacing, RichListKind, RichListNumber, RichNote, RichNoteKind,

@@ -3,11 +3,11 @@
 //! 네이티브 도구 호출(OpenAI·Anthropic·Google), 확장 연산(SHEET·BASE·BOARD·조회 도구),
 //! 클라우드 전송 전 로컬 개인정보 치환·복원(조각 경계 스트리밍 포함).
 
-use easyoffice_app::{
-    ChunkSink, ChunkSinkAction, CopilotLlmRequest, CopilotStreamEvent, EasyOfficeIpcRouter,
+use consorsoffice_app::{
+    ChunkSink, ChunkSinkAction, ConsorsOfficeIpcRouter, CopilotLlmRequest, CopilotStreamEvent,
     ShellWriters, WireTransportError,
 };
-use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
+use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
 use std::sync::Mutex;
 
 fn openai_text_reply(content: &str) -> String {
@@ -27,7 +27,7 @@ fn openai_text_reply(content: &str) -> String {
 fn dispatch_raw_llm(
     payload: &str,
     raw_llm_response: &str,
-) -> (Result<String, EasyOfficeError>, Vec<CopilotLlmRequest>) {
+) -> (Result<String, ConsorsOfficeError>, Vec<CopilotLlmRequest>) {
     let seen_reqs = Mutex::new(Vec::new());
     let resp = raw_llm_response.to_string();
     let callback = |req: &CopilotLlmRequest| -> Result<String, WireTransportError> {
@@ -38,7 +38,7 @@ fn dispatch_raw_llm(
         llm: Some(&callback),
         ..ShellWriters::default()
     };
-    let result = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let result = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         payload,
         "",
@@ -51,7 +51,7 @@ fn dispatch_stream_chunks(
     payload: &str,
     chunks: &[&str],
 ) -> (
-    Result<String, EasyOfficeError>,
+    Result<String, ConsorsOfficeError>,
     Vec<CopilotLlmRequest>,
     Vec<String>,
 ) {
@@ -79,7 +79,7 @@ fn dispatch_stream_chunks(
         copilot_events: Some(&event_cb),
         ..ShellWriters::default()
     };
-    let res = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let res = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         payload,
         "",
@@ -214,9 +214,9 @@ fn anthropic_official_host_attaches_ephemeral_cache_control_only_for_official_do
     )
     .unwrap();
     let parsed_req =
-        easyoffice_app::copilot::types::parse_run_request(parsed_entries.as_object().unwrap())
+        consorsoffice_app::copilot::types::parse_run_request(parsed_entries.as_object().unwrap())
             .unwrap();
-    let official_body = easyoffice_app::copilot::providers::build_provider_chat_body(
+    let official_body = consorsoffice_app::copilot::providers::build_provider_chat_body(
         &parsed_req,
         "시스템 지시문",
         "사용자 질문",

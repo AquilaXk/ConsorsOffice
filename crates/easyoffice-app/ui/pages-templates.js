@@ -16,7 +16,7 @@
   const MAX_TEMPLATES = 64;
   const MAX_TEMPLATE_BYTES = 10 * 1024 * 1024;
   const MAX_TOTAL_BYTES = 100 * 1024 * 1024;
-  const DB_NAME = "easyoffice.user-templates.v1";
+  const DB_NAME = "consorsoffice.user-templates.v1";
   const STORE_NAME = "templates";
   const ALLOWED_FORMATS = new Set(["template", "dotx"]);
   const INVALID_NAME_CHAR_RE = /[<>:"/\\|?*]/;

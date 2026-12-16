@@ -1,6 +1,6 @@
 //! 검증에서 버려진 코파일럿 연산의 구체적 사유·좌표·검색어 요약(`droppedReasons`, 최대 8건) 생성기.
 
-use easyoffice_formats::StrictJsonValue;
+use consorsoffice_formats::StrictJsonValue;
 
 use super::cache::clamp_utf8_boundary;
 use super::delta::MAX_DELTA_TEXT_BYTES;

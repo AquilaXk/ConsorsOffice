@@ -1,7 +1,7 @@
 //! Character-run formatting (size, font, color, highlight) survives encode -> decode in every
 //! rich writer/reader pair, and the raw XML carries the native properties.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DecodedContent, DocumentFormat, RichBlock, RichDocument, RichParagraph, RichRun,
     UniversalFormatConverter, ZipArchiveCodec, ZipSecurityPolicy,
 };

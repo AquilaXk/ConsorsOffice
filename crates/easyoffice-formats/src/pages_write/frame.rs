@@ -14,7 +14,7 @@
 //! 압축은 가져오지 않고 리터럴 전용 블록을 직접 작성함.
 
 use super::wire::{encode, msg, packed, varint, write_varint};
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 
 /// Largest decompressed Snappy block of an `.iwa` chunk.
 pub(super) const BLOCK_BYTES: usize = 64 * 1024;
@@ -71,7 +71,7 @@ fn literal_block(data: &[u8]) -> Vec<u8> {
 }
 
 /// The `.iwa` file of a record stream: one chunk per 64 KiB of stream.
-pub(super) fn chunks(stream: &[u8]) -> Result<Vec<u8>, EasyOfficeError> {
+pub(super) fn chunks(stream: &[u8]) -> Result<Vec<u8>, ConsorsOfficeError> {
     let mut out = Vec::with_capacity(stream.len() + stream.len() / BLOCK_BYTES * 12 + 16);
     for piece in stream.chunks(BLOCK_BYTES) {
         let block = literal_block(piece);
@@ -79,7 +79,7 @@ pub(super) fn chunks(stream: &[u8]) -> Result<Vec<u8>, EasyOfficeError> {
             .ok()
             .filter(|len| *len < 1 << 24)
             .ok_or_else(|| {
-                EasyOfficeError::CorruptedContainer("Pages 쓰기: 청크 길이 초과".into())
+                ConsorsOfficeError::CorruptedContainer("Pages 쓰기: 청크 길이 초과".into())
             })?;
         out.push(0);
         out.extend_from_slice(&len.to_le_bytes()[..3]);

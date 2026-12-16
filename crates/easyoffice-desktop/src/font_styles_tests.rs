@@ -177,7 +177,7 @@ fn a_family_postscript_or_full_name_finds_the_variants_of_the_family() {
 }
 
 /// What the installed fonts of this machine list, to read by eye:
-/// `cargo test -p easyoffice-desktop --bin EasyOffice system_font_styles -- --ignored --nocapture`.
+/// `cargo test -p consorsoffice-desktop --bin ConsorsOffice system_font_styles -- --ignored --nocapture`.
 #[test]
 #[ignore = "reads the machine's fonts"]
 fn system_font_styles_are_listed() {

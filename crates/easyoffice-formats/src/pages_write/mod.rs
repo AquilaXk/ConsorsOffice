@@ -38,7 +38,7 @@ mod wire;
 use crate::pages_schema::root;
 use crate::rich_read_pages::read_pages;
 use crate::{
-    CellMerge, EasyOfficeError, RichBindingKind, RichBlock, RichDocument, RichImageFormat,
+    CellMerge, ConsorsOfficeError, RichBindingKind, RichBlock, RichDocument, RichImageFormat,
     RichPageMargins, RichPaper,
 };
 use package::{Blueprint, ROOT};
@@ -274,7 +274,7 @@ fn expected_blocks(doc: &RichDocument) -> Vec<ExpectedBlock> {
 }
 
 /// Writes `doc` as a Pages package.
-pub fn pack_pages(doc: &RichDocument) -> Result<Vec<u8>, EasyOfficeError> {
+pub fn pack_pages(doc: &RichDocument) -> Result<Vec<u8>, ConsorsOfficeError> {
     let mut bp = Blueprint::new();
     let mut styles = Styles::define(&mut bp, doc.defaults.as_ref())?;
     let body_id = bp.allocate();
@@ -342,7 +342,7 @@ fn verify_written(
     bytes: &[u8],
     expected: &[ExpectedBlock],
     wrote_section: bool,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let (read, _) = read_pages(bytes)?;
     let got: Vec<ExpectedBlock> = read
         .blocks
@@ -365,7 +365,7 @@ fn verify_written(
     if got == expected && frame_ok {
         Ok(())
     } else {
-        Err(EasyOfficeError::CorruptedContainer(
+        Err(ConsorsOfficeError::CorruptedContainer(
             "Pages 쓰기: 다시 읽은 본문이 쓰려던 본문과 다릅니다".to_string(),
         ))
     }

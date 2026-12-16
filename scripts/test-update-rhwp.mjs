@@ -24,7 +24,7 @@ const PATCH = '[patch.crates-io]\nsvg2pdf = { path = "vendor/svg2pdf" }\n';
 const SHELL_REL = "crates/easyoffice-desktop/Cargo.toml";
 const LOCK_REL = "Cargo.lock";
 const shellManifest = (version) =>
-  `[package]\nname = "easyoffice-desktop"\n\n[dependencies]\nsvg2pdf = { version = "0.13" }\nrhwp = { version = "${version}", default-features = false }\n`;
+  `[package]\nname = "consorsoffice-desktop"\n\n[dependencies]\nsvg2pdf = { version = "0.13" }\nrhwp = { version = "${version}", default-features = false }\n`;
 const lockFile = (version) =>
   `[[package]]\nname = "rhwp-extra"\nversion = "${version}"\n\n[[package]]\nname = "rhwp"\nversion = "${version}"\ndependencies = [\n "aes",\n]\n`;
 const SVG2PDF = {

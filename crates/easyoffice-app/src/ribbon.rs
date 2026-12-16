@@ -1,5 +1,5 @@
-use easyoffice_formats::EasyOfficeError;
-use easyoffice_layout::{ContextualObjectToolKind, OfficeModuleKind, RibbonLayoutStyle};
+use consorsoffice_formats::ConsorsOfficeError;
+use consorsoffice_layout::{ContextualObjectToolKind, OfficeModuleKind, RibbonLayoutStyle};
 use std::collections::{HashMap, VecDeque};
 use std::sync::OnceLock;
 
@@ -565,14 +565,14 @@ impl RibbonCommandRouter {
     }
 
     /// Resolves the owning office module of a catalog command ID (e.g. `sheet-home-italic` → Sheet).
-    pub fn module_for_command(command_id: &str) -> Result<OfficeModuleKind, EasyOfficeError> {
+    pub fn module_for_command(command_id: &str) -> Result<OfficeModuleKind, ConsorsOfficeError> {
         let trimmed = command_id.trim();
         let (catalog, index) = Self::cached_catalog();
         index
             .get(trimmed)
             .map(|&idx| catalog[idx].module)
             .ok_or_else(|| {
-                EasyOfficeError::InvalidArgument(format!(
+                ConsorsOfficeError::InvalidArgument(format!(
                     "등록되지 않은 리본 명령 ID입니다: {trimmed}"
                 ))
             })
@@ -582,14 +582,14 @@ impl RibbonCommandRouter {
     pub fn execute_command(
         command_id: &str,
         state: &mut RibbonWorkspaceState,
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         let trimmed = command_id.trim();
         let (catalog, index) = Self::cached_catalog();
         let matched = index
             .get(trimmed)
             .map(|&idx| &catalog[idx])
             .ok_or_else(|| {
-                EasyOfficeError::InvalidArgument(format!(
+                ConsorsOfficeError::InvalidArgument(format!(
                     "등록되지 않은 리본 명령 ID입니다: {trimmed}"
                 ))
             })?;

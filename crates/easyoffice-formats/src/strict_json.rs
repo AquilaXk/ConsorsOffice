@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 
 const MAX_JSON_NESTING_DEPTH: usize = 32;
 /// Keys an object may hold before duplicate detection switches from a scan to a hash set.
@@ -152,7 +152,7 @@ fn decimal_to_scaled_u64(
 }
 
 impl StrictJsonValue {
-    pub fn parse(input: &str) -> Result<Self, EasyOfficeError> {
+    pub fn parse(input: &str) -> Result<Self, ConsorsOfficeError> {
         let trimmed = input.strip_prefix('\u{FEFF}').unwrap_or(input);
         let mut cursor = JsonCursor {
             src: trimmed,
@@ -160,11 +160,13 @@ impl StrictJsonValue {
             pos: 0,
         };
         let root = cursor.parse_value(0).ok_or_else(|| {
-            EasyOfficeError::InvalidArgument("유효하지 않은 RFC 8259 JSON 구문입니다.".to_string())
+            ConsorsOfficeError::InvalidArgument(
+                "유효하지 않은 RFC 8259 JSON 구문입니다.".to_string(),
+            )
         })?;
         cursor.skip_ws();
         if cursor.pos < cursor.bytes.len() {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "JSON 루트 값 뒤에 허용되지 않는 후행 토큰이 존재합니다.".to_string(),
             ));
         }

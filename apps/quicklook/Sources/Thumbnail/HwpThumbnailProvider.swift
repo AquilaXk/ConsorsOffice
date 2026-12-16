@@ -22,18 +22,18 @@ final class HwpThumbnailProvider: QLThumbnailProvider {
         _ handler: @escaping (QLThumbnailReply?, Error?) -> Void
     ) {
         do {
-            let fileData = try easyOfficeQuickLookReadFile(request.fileURL)
+            let fileData = try consorsOfficeQuickLookReadFile(request.fileURL)
             let requested = max(request.maximumSize.width, request.maximumSize.height) * request.scale
-            let maxPixels = UInt32(max(1, min(requested, CGFloat(easyOfficeQuickLookMaxThumbnailDimension))))
+            let maxPixels = UInt32(max(1, min(requested, CGFloat(consorsOfficeQuickLookMaxThumbnailDimension))))
 
             var tryRender = true
             do {
                 let embedded = try Self.embeddedThumbnail(from: fileData, maximumPixelDimension: maxPixels)
                 handler(Self.reply(for: request, image: embedded.image, imageSize: embedded.size), nil)
                 return
-            } catch let error as EasyOfficeQuickLookError {
+            } catch let error as ConsorsOfficeQuickLookError {
                 if case .status(let code) = error,
-                   code == EasyOfficeQuickLookStatus.tooLarge.rawValue || code == EasyOfficeQuickLookStatus.invalidInput.rawValue {
+                   code == ConsorsOfficeQuickLookStatus.tooLarge.rawValue || code == ConsorsOfficeQuickLookStatus.invalidInput.rawValue {
                     tryRender = false
                     throw error
                 }
@@ -45,7 +45,7 @@ final class HwpThumbnailProvider: QLThumbnailProvider {
                 handler(Self.reply(for: request, image: rendered.image, imageSize: rendered.size), nil)
             }
         } catch {
-            Self.logger.warning("Thumbnail skipped reason=\(easyOfficeQuickLookFailureReason(for: error), privacy: .public)")
+            Self.logger.warning("Thumbnail skipped reason=\(consorsOfficeQuickLookFailureReason(for: error), privacy: .public)")
             handler(nil, error)
         }
     }
@@ -54,15 +54,15 @@ final class HwpThumbnailProvider: QLThumbnailProvider {
         from data: Data,
         maximumPixelDimension: UInt32
     ) throws -> (image: CGImage, size: CGSize) {
-        let result = data.withUnsafeBytes { rawBuffer -> EasyOfficeQuickLookThumbnailResult in
+        let result = data.withUnsafeBytes { rawBuffer -> ConsorsOfficeQuickLookThumbnailResult in
             eo_ql_extract_embedded_thumbnail(rawBuffer.bindMemory(to: UInt8.self).baseAddress, data.count)
         }
-        guard result.status == EasyOfficeQuickLookStatus.ok.rawValue else {
-            throw EasyOfficeQuickLookError.status(result.status)
+        guard result.status == ConsorsOfficeQuickLookStatus.ok.rawValue else {
+            throw ConsorsOfficeQuickLookError.status(result.status)
         }
-        let imageData = try easyOfficeQuickLookData(from: result.bytes)
+        let imageData = try consorsOfficeQuickLookData(from: result.bytes)
         guard let image = decodeImage(imageData, maximumPixelDimension: maximumPixelDimension) else {
-            throw EasyOfficeQuickLookError.renderFailed
+            throw ConsorsOfficeQuickLookError.renderFailed
         }
         let width = result.width == 0 ? image.width : Int(result.width)
         let height = result.height == 0 ? image.height : Int(result.height)
@@ -73,15 +73,15 @@ final class HwpThumbnailProvider: QLThumbnailProvider {
         from data: Data,
         maximumPixelDimension: UInt32
     ) throws -> (image: CGImage, size: CGSize) {
-        let result = data.withUnsafeBytes { rawBuffer -> EasyOfficeQuickLookRenderResult in
+        let result = data.withUnsafeBytes { rawBuffer -> ConsorsOfficeQuickLookRenderResult in
             eo_ql_render_first_page_png(rawBuffer.bindMemory(to: UInt8.self).baseAddress, data.count, maximumPixelDimension)
         }
-        guard result.status == EasyOfficeQuickLookStatus.ok.rawValue else {
-            throw EasyOfficeQuickLookError.status(result.status)
+        guard result.status == ConsorsOfficeQuickLookStatus.ok.rawValue else {
+            throw ConsorsOfficeQuickLookError.status(result.status)
         }
-        let pngData = try easyOfficeQuickLookData(from: result.bytes)
+        let pngData = try consorsOfficeQuickLookData(from: result.bytes)
         guard let image = decodeImage(pngData, maximumPixelDimension: maximumPixelDimension) else {
-            throw EasyOfficeQuickLookError.renderFailed
+            throw ConsorsOfficeQuickLookError.renderFailed
         }
         let width = (result.width == 0 || result.width > 32768) ? image.width : Int(result.width)
         let height = (result.height == 0 || result.height > 32768) ? image.height : Int(result.height)

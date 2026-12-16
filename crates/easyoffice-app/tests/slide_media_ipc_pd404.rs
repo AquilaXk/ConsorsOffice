@@ -1,8 +1,8 @@
 //! PD-404: the `media` table and a picture's `mediaRef` cross the structured save wire and come back from PPTX and ODP; a clip
 //! that is not an allowed format, is over a limit or hangs on anything but a picture refuses the save.
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{base64_codec, StrictJsonValue, MAX_MEDIA_CLIP_BYTES};
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{base64_codec, StrictJsonValue, MAX_MEDIA_CLIP_BYTES};
 
 const PNG_B64: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
@@ -35,13 +35,13 @@ fn table(ext: &str, bytes: &[u8]) -> String {
 }
 
 fn decoded(target: &str, req: &str) -> Vec<(String, StrictJsonValue)> {
-    let save = EasyOfficeIpcRouter::dispatch("convert_document_format", req).unwrap();
+    let save = ConsorsOfficeIpcRouter::dispatch("convert_document_format", req).unwrap();
     let parsed = StrictJsonValue::parse(&save).unwrap();
     let b64 = field(parsed.as_object().unwrap(), "convertedBase64")
         .as_str()
         .unwrap()
         .to_string();
-    let dec = EasyOfficeIpcRouter::dispatch(
+    let dec = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(r#"{{"action":"decode","fileName":"m.{target}","sourceBase64":"{b64}"}}"#),
     )
@@ -99,7 +99,7 @@ fn a_deck_without_a_clip_has_no_media_table() {
 
 fn refused(req: &str, why: &str) {
     assert!(
-        EasyOfficeIpcRouter::dispatch("convert_document_format", req).is_err(),
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", req).is_err(),
         "{why} must refuse the save"
     );
 }
@@ -189,17 +189,17 @@ fn inspect_req(media: &str, element: &str) -> String {
 fn a_deck_with_media_is_inspected_by_the_lint_and_the_copilot_check() {
     // What the page sends them: the picture alone, with no `mediaRef` (the table is for saves).
     let plain =
-        EasyOfficeIpcRouter::dispatch("convert_document_format", &inspect_req("", &picture("")))
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", &inspect_req("", &picture("")))
             .expect("the poster picture is inspected");
     assert!(plain.contains("layoutLint"), "{plain}");
     // A request that carries the table and the reference is inspected as well.
     let with_table = inspect_req(&table("mp4", &mp4(300)), &picture(r#","mediaRef":"med-1""#));
-    let full = EasyOfficeIpcRouter::dispatch("convert_document_format", &with_table)
+    let full = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &with_table)
         .expect("a deck with its media table is inspected");
     assert!(full.contains("layoutLint"), "{full}");
     // A reference without its table is a malformed request, which is why the page does not send one.
     let dangling = inspect_req("", &picture(r#","mediaRef":"med-1""#));
-    assert!(EasyOfficeIpcRouter::dispatch("convert_document_format", &dangling).is_err());
+    assert!(ConsorsOfficeIpcRouter::dispatch("convert_document_format", &dangling).is_err());
 }
 
 #[test]
@@ -209,13 +209,13 @@ fn a_file_with_media_is_inspected() {
         &table("mp4", &mp4(300)),
         &picture(r#","mediaRef":"med-1""#),
     );
-    let json = EasyOfficeIpcRouter::dispatch("convert_document_format", &saved).unwrap();
+    let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &saved).unwrap();
     let parsed = StrictJsonValue::parse(&json).unwrap();
     let b64 = field(parsed.as_object().unwrap(), "convertedBase64")
         .as_str()
         .unwrap();
     let req = format!(r#"{{"action":"inspect","fileName":"m.pptx","sourceBase64":"{b64}"}}"#);
-    let resp = EasyOfficeIpcRouter::dispatch("convert_document_format", &req).unwrap();
+    let resp = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &req).unwrap();
     assert!(
         resp.contains("layoutLint") && resp.contains("\"slideCount\":1"),
         "{resp}"

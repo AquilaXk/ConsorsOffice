@@ -1,7 +1,7 @@
 //! The PDF of a sheet draws what the conditional formats give its cells (PD-300): the fill, the text color, the font bits,
 //! the edges and the data bar. The rules are answered by the engine and arrive with the displayed cells, as `shown` does.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     encode_sheet_pdf, plain_cell_numeric, BorderEdge, BorderLine, CellBorders, CellRule, CellShown,
     CellStyle, CfBar, CfBarAxis, CfBarDirection, CfIcon, DefaultFont, OdsUnpacked, SheetShown,
     SheetStyling, FLAG_BOLD, FLAG_ITALIC, FLAG_STRIKE, FLAG_UNDERLINE,

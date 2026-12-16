@@ -2,32 +2,33 @@
 //! a list over the limit or a field that is not a string is an error; the texts, names and dates are then checked by the
 //! deck validator (`SlideComment`).
 
-use easyoffice_formats::{
-    EasyOfficeError, SlideComment, StrictJsonValue, MAX_COMMENT_POS_EIGHTH_PT, MAX_SLIDE_COMMENTS,
+use consorsoffice_formats::{
+    ConsorsOfficeError, SlideComment, StrictJsonValue, MAX_COMMENT_POS_EIGHTH_PT,
+    MAX_SLIDE_COMMENTS,
 };
 
 use crate::convert_structured::{as_array, as_object, field, invalid, opt_str, JsonObject};
 use crate::slide_ext_json::num;
 
-fn required<'a>(obj: &'a JsonObject, key: &str) -> Result<&'a str, EasyOfficeError> {
+fn required<'a>(obj: &'a JsonObject, key: &str) -> Result<&'a str, ConsorsOfficeError> {
     opt_str(obj, key)?.ok_or_else(|| invalid(format!("슬라이드 메모에 '{key}'가 필요합니다.")))
 }
 
 /// The `comments` of a slide object; none when it has no list.
-pub(crate) fn parse_comments(obj: &JsonObject) -> Result<Vec<SlideComment>, EasyOfficeError> {
+pub(crate) fn parse_comments(obj: &JsonObject) -> Result<Vec<SlideComment>, ConsorsOfficeError> {
     let Some(v) = field(obj, "comments") else {
         return Ok(Vec::new());
     };
     let items = as_array(v, "comments")?;
     if items.len() > MAX_SLIDE_COMMENTS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "슬라이드 메모 수가 상한({MAX_SLIDE_COMMENTS})을 초과했습니다."
         )));
     }
     items.iter().map(parse_comment).collect()
 }
 
-fn parse_pos_pt(o: &JsonObject, key: &str) -> Result<Option<i32>, EasyOfficeError> {
+fn parse_pos_pt(o: &JsonObject, key: &str) -> Result<Option<i32>, ConsorsOfficeError> {
     let Some(pt) = num(o, key)? else {
         return Ok(None);
     };
@@ -40,7 +41,7 @@ fn parse_pos_pt(o: &JsonObject, key: &str) -> Result<Option<i32>, EasyOfficeErro
     Ok(Some(eighth as i32))
 }
 
-fn parse_comment(v: &StrictJsonValue) -> Result<SlideComment, EasyOfficeError> {
+fn parse_comment(v: &StrictJsonValue) -> Result<SlideComment, ConsorsOfficeError> {
     let o = as_object(v, "comments[]")?;
     let x_eighth_pt = parse_pos_pt(o, "xPt")?;
     let y_eighth_pt = parse_pos_pt(o, "yPt")?;

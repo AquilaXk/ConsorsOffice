@@ -8,7 +8,7 @@
 //! - Slide Handout Master & Notes Master settings PPTX/ODP roundtrip
 //! - Fail-Closed malicious input rejections
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     encode_slide_pdf_with_options, AnimClass, AnimDir, AnimEffect, AnimStart, DeckSettings,
     DecodedContent, DocumentFormat, ElementFx, HandoutFooter, HandoutMasterSettings,
     NotesMasterSettings, OdfCodec, OoxmlCodec, RichBlock, RichDocument, RichParagraph, RichRun,
@@ -598,9 +598,9 @@ fn pptx_effect_list_and_docx_ppr_honor_ecma376_element_order() {
         ..RichSlideDeck::default()
     };
     let pptx = OoxmlCodec::pack_pptx_rich(&deck, false).expect("pack pptx");
-    let entries = easyoffice_formats::ZipArchiveCodec::unpack(
+    let entries = consorsoffice_formats::ZipArchiveCodec::unpack(
         &pptx,
-        &easyoffice_formats::ZipSecurityPolicy::default(),
+        &consorsoffice_formats::ZipSecurityPolicy::default(),
     )
     .expect("unpack zip");
     let slide_xml = entries
@@ -626,7 +626,7 @@ fn pptx_effect_list_and_docx_ppr_honor_ecma376_element_order() {
         widow_control: true,
         ..RichParagraph::default()
     };
-    p.word.drop_cap = Some(easyoffice_formats::rich_word_blocks::RichDropCap {
+    p.word.drop_cap = Some(consorsoffice_formats::rich_word_blocks::RichDropCap {
         lines: 3,
         in_margin: false,
         distance_twips: 0,
@@ -638,9 +638,9 @@ fn pptx_effect_list_and_docx_ppr_honor_ecma376_element_order() {
     };
     let docx = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Docx, None)
         .expect("encode docx");
-    let docx_entries = easyoffice_formats::ZipArchiveCodec::unpack(
+    let docx_entries = consorsoffice_formats::ZipArchiveCodec::unpack(
         &docx,
-        &easyoffice_formats::ZipSecurityPolicy::default(),
+        &consorsoffice_formats::ZipSecurityPolicy::default(),
     )
     .expect("unpack docx zip");
     let doc_xml = docx_entries
@@ -682,9 +682,9 @@ fn pptx_txbody_defrpr_effects_and_i64_max_modern_comment_pos_fail_closed() {
         ..RichSlideDeck::default()
     };
     let pptx = OoxmlCodec::pack_pptx_rich(&deck, false).expect("pack pptx");
-    let mut entries: Vec<(String, Vec<u8>)> = easyoffice_formats::ZipArchiveCodec::unpack(
+    let mut entries: Vec<(String, Vec<u8>)> = consorsoffice_formats::ZipArchiveCodec::unpack(
         &pptx,
-        &easyoffice_formats::ZipSecurityPolicy::default(),
+        &consorsoffice_formats::ZipSecurityPolicy::default(),
     )
     .expect("unpack zip")
     .into_iter()
@@ -725,7 +725,8 @@ fn pptx_txbody_defrpr_effects_and_i64_max_modern_comment_pos_fail_closed() {
         "both XML entries must be patched"
     );
     entries.retain(|(p, _)| p != "ppt/comments/comment1.xml");
-    let mutated = easyoffice_formats::ZipArchiveCodec::pack_compressed(&entries).expect("repack");
+    let mutated =
+        consorsoffice_formats::ZipArchiveCodec::pack_compressed(&entries).expect("repack");
     let back = OoxmlCodec::unpack_pptx_rich(&mutated).expect("unpack mutated pptx without panic");
 
     // Text defRPr glow must NOT leak into shape_fx.
@@ -769,7 +770,7 @@ fn minimal_rgb_png_2x1() -> Vec<u8> {
 
 #[test]
 fn slide_pdf_converts_png_images_and_picture_backgrounds_in_grayscale_and_bw_modes() {
-    let img = easyoffice_formats::RichImage::new(minimal_rgb_png_2x1(), "sample.png")
+    let img = consorsoffice_formats::RichImage::new(minimal_rgb_png_2x1(), "sample.png")
         .expect("valid rgb png");
     let deck = RichSlideDeck {
         title: "PNG 회색조·흑백".into(),
@@ -786,7 +787,7 @@ fn slide_pdf_converts_png_images_and_picture_backgrounds_in_grayscale_and_bw_mod
                 alt: "색상 PNG".into(),
             }],
             ext: SlideExt {
-                background: Some(easyoffice_formats::SlideBackground::Picture(img)),
+                background: Some(consorsoffice_formats::SlideBackground::Picture(img)),
                 ..SlideExt::default()
             },
             ..RichSlide::default()
@@ -861,7 +862,7 @@ fn slide_pdf_converts_png_images_and_picture_backgrounds_in_grayscale_and_bw_mod
     rgba_png.extend_from_slice(&mk_chunk(b"IDAT", &z_rgba));
     rgba_png.extend_from_slice(&mk_chunk(b"IEND", &[]));
     let rgba_img =
-        easyoffice_formats::RichImage::new(rgba_png, "alpha.png").expect("valid rgba png");
+        consorsoffice_formats::RichImage::new(rgba_png, "alpha.png").expect("valid rgba png");
     let rgba_deck = RichSlideDeck {
         title: "RGBA 회색조".into(),
         slides: vec![RichSlide {

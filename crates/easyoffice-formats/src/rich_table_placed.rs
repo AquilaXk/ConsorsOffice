@@ -8,7 +8,7 @@ use crate::rich_table_style::{
     CellFill, TableCellBorders, TableCellImage, TableCellStyleEntry, MAX_COL_WIDTH_TWIPS,
     MAX_STYLED_TABLE_CELLS, MIN_COL_WIDTH_TWIPS,
 };
-use crate::{EasyOfficeError, MAX_MERGE_SPAN};
+use crate::{ConsorsOfficeError, MAX_MERGE_SPAN};
 
 /// A cell at an explicit grid address (HWPX `cellAddr`/`cellSpan`).
 #[derive(Debug)]
@@ -34,7 +34,7 @@ pub(crate) struct PlacedCell {
 pub(crate) fn table_from_placed(
     cells: Vec<PlacedCell>,
     budget: &mut DecodeBudget,
-) -> Result<(RichTable, usize), EasyOfficeError> {
+) -> Result<(RichTable, usize), ConsorsOfficeError> {
     table_from_placed_with_layout(cells, false, budget)
 }
 
@@ -42,7 +42,7 @@ pub(crate) fn table_from_placed_with_layout(
     cells: Vec<PlacedCell>,
     fixed_widths: bool,
     budget: &mut DecodeBudget,
-) -> Result<(RichTable, usize), EasyOfficeError> {
+) -> Result<(RichTable, usize), ConsorsOfficeError> {
     let mut dropped = 0usize;
     let (mut rows, mut cols) = (0usize, 0usize);
     let mut accepted: Vec<PlacedCell> = Vec::with_capacity(cells.len());

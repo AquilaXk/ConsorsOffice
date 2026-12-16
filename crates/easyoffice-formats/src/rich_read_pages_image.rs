@@ -10,7 +10,7 @@ use crate::pages_schema::{data_info, drawable, geometry, image, package_metadata
 use crate::rich_image::truncate_alt;
 use crate::rich_image_probe::sniff_format;
 use crate::{
-    EasyOfficeError, RichImage, MAX_IMAGES_PER_DOCUMENT, MAX_IMAGE_BYTES, MAX_TOTAL_IMAGE_BYTES,
+    ConsorsOfficeError, RichImage, MAX_IMAGES_PER_DOCUMENT, MAX_IMAGE_BYTES, MAX_TOTAL_IMAGE_BYTES,
 };
 
 const DATA_DIR: &str = "Data/";
@@ -91,7 +91,7 @@ impl<'a> PageImages<'a> {
         bytes.len() <= MAX_IMAGE_BYTES && sniff_format(bytes).is_some()
     }
 
-    pub(crate) fn read(&mut self, obj: &ArchiveObject) -> Result<PageImage, EasyOfficeError> {
+    pub(crate) fn read(&mut self, obj: &ArchiveObject) -> Result<PageImage, ConsorsOfficeError> {
         self.read_with_fallback_alt(obj, None)
     }
 
@@ -99,7 +99,7 @@ impl<'a> PageImages<'a> {
         &mut self,
         obj: &ArchiveObject,
         fallback_alt: Option<&str>,
-    ) -> Result<PageImage, EasyOfficeError> {
+    ) -> Result<PageImage, ConsorsOfficeError> {
         let Ok(msg) = Message::parse(&obj.payload) else {
             return Ok(PageImage::Skipped("읽을 수 없는 그림"));
         };
@@ -118,7 +118,7 @@ impl<'a> PageImages<'a> {
         self.count += 1;
         self.bytes = self.bytes.saturating_add(bytes.len());
         if self.count > MAX_IMAGES_PER_DOCUMENT || self.bytes > MAX_TOTAL_IMAGE_BYTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "Pages 그림이 문서당 한도(개수·합계 크기)를 넘었습니다.".to_string(),
             ));
         }

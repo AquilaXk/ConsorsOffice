@@ -2,12 +2,12 @@
 
 use std::collections::BTreeMap;
 
-use easyoffice_formats::{
-    clean_font_name, code_within_bounds, CellStyle, DefaultFont, EasyOfficeError, FontTable,
+use consorsoffice_formats::{
+    clean_font_name, code_within_bounds, CellStyle, ConsorsOfficeError, DefaultFont, FontTable,
     NumFmtTable, OdsUnpacked, OoxmlCodec, SheetStyling, StrictJsonValue, MAX_COLUMN_PX,
     MAX_FONT_FACES, MAX_NUM_FMTS, MAX_SIZE_PT, MIN_COLUMN_PX, MIN_SIZE_PT,
 };
-use easyoffice_sheet::{PackedCellCoordinate, WorkbookEngine};
+use consorsoffice_sheet::{PackedCellCoordinate, WorkbookEngine};
 
 use super::{as_array, as_object, field, invalid, opt_bool, opt_str, Budget, JsonObject};
 use crate::sheet_look_json::parse_look;
@@ -17,7 +17,7 @@ const MAX_SHEETS: usize = 256;
 const MAX_COLUMN_ENTRIES: usize = 16_384;
 
 /// Optional finite number field.
-pub(super) fn opt_number(obj: &JsonObject, key: &str) -> Result<Option<f64>, EasyOfficeError> {
+pub(super) fn opt_number(obj: &JsonObject, key: &str) -> Result<Option<f64>, ConsorsOfficeError> {
     field(obj, key)
         .map(|v| match v {
             StrictJsonValue::Number(text) => text
@@ -38,7 +38,7 @@ fn parse_cell_style(
     num_fmt_ids: &[u16],
     font_ids: &[u16],
     font_table: &mut FontTable,
-) -> Result<CellStyle, EasyOfficeError> {
+) -> Result<CellStyle, ConsorsOfficeError> {
     let size_pt = opt_number(obj, "sizePt")?
         .map(|pt| {
             if (MIN_SIZE_PT..=MAX_SIZE_PT).contains(&pt) {
@@ -82,7 +82,7 @@ fn parse_cell_style(
                 };
                 let id = font_table.intern(clean);
                 if id == 0 {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "글꼴 이름 수가 한도({MAX_FONT_FACES})를 초과했습니다."
                     )));
                 }
@@ -106,9 +106,11 @@ fn parse_cell_style(
 
 /// `numFmts`: the sheet's format codes (at most `MAX_NUM_FMTS`, each within the code bounds).
 /// Returns the table and the format id of each entry.
-fn parse_num_fmts(items: &[StrictJsonValue]) -> Result<(NumFmtTable, Vec<u16>), EasyOfficeError> {
+fn parse_num_fmts(
+    items: &[StrictJsonValue],
+) -> Result<(NumFmtTable, Vec<u16>), ConsorsOfficeError> {
     if items.len() > MAX_NUM_FMTS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "서식 코드 수가 한도({MAX_NUM_FMTS})를 초과했습니다."
         )));
     }
@@ -125,9 +127,11 @@ fn parse_num_fmts(items: &[StrictJsonValue]) -> Result<(NumFmtTable, Vec<u16>), 
 }
 
 /// `fonts`: the sheet's non-default font family names (at most `MAX_FONT_FACES`, each validated).
-fn parse_sheet_fonts(items: &[StrictJsonValue]) -> Result<(FontTable, Vec<u16>), EasyOfficeError> {
+fn parse_sheet_fonts(
+    items: &[StrictJsonValue],
+) -> Result<(FontTable, Vec<u16>), ConsorsOfficeError> {
     if items.len() > MAX_FONT_FACES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "글꼴 이름 수가 한도({MAX_FONT_FACES})를 초과했습니다."
         )));
     }
@@ -148,9 +152,9 @@ fn parse_sheet_fonts(items: &[StrictJsonValue]) -> Result<(FontTable, Vec<u16>),
 fn parse_columns(
     items: &[StrictJsonValue],
     budget: &mut Budget,
-) -> Result<BTreeMap<u32, u32>, EasyOfficeError> {
+) -> Result<BTreeMap<u32, u32>, ConsorsOfficeError> {
     if items.len() > MAX_COLUMN_ENTRIES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "열 너비 항목 수가 한도({MAX_COLUMN_ENTRIES})를 초과했습니다."
         )));
     }
@@ -181,10 +185,10 @@ pub(super) fn parse_sheets(
     items: &[StrictJsonValue],
     budget: &mut Budget,
     default_font: Option<&DefaultFont>,
-    cell_styles: &std::sync::Arc<Vec<easyoffice_formats::NamedCellStyle>>,
-) -> Result<ParsedSheets, EasyOfficeError> {
+    cell_styles: &std::sync::Arc<Vec<consorsoffice_formats::NamedCellStyle>>,
+) -> Result<ParsedSheets, ConsorsOfficeError> {
     if items.len() > MAX_SHEETS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "시트 수가 한도({MAX_SHEETS})를 초과했습니다."
         )));
     }
@@ -243,7 +247,7 @@ pub(super) fn parse_sheets(
                 let explicit_kind = match opt_str(cell, "t")? {
                     None => None,
                     Some(tag) => Some(
-                        easyoffice_formats::CellValueKind::from_tag(tag).ok_or_else(|| {
+                        consorsoffice_formats::CellValueKind::from_tag(tag).ok_or_else(|| {
                             invalid(format!("구조화 저장: 알 수 없는 셀 타입 '{tag}'"))
                         })?,
                     ),

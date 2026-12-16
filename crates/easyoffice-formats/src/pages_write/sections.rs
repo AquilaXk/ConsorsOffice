@@ -13,7 +13,7 @@ use super::styles::{default_half_points, Styles};
 use super::wire::{msg, reference, string, varint, Fld};
 use crate::pages_schema::{header_footer, number_attachment, section, settings, storage, ty};
 use crate::{
-    EasyOfficeError, RichAlignment, RichBindingKind, RichDocument, RichField, RichPageFrame,
+    ConsorsOfficeError, RichAlignment, RichBindingKind, RichDocument, RichField, RichPageFrame,
     RichPageMargins, RichPaper, RichParagraph, MAX_PAGE_FRAME_PARAGRAPHS,
 };
 
@@ -40,7 +40,7 @@ pub(super) struct ResolvedPageSetup {
 pub(super) fn resolve_page_setup(
     bp: &mut Blueprint,
     frame: &RichPageFrame,
-) -> Result<ResolvedPageSetup, EasyOfficeError> {
+) -> Result<ResolvedPageSetup, ConsorsOfficeError> {
     let settings_id = if frame.binding.kind == RichBindingKind::Duplex {
         let doc_comp = bp.document();
         Some(bp.add(
@@ -131,7 +131,7 @@ fn write_zone_storage(
     styles: &mut Styles,
     paras: &[&RichParagraph],
     fallback_title: &str,
-) -> Result<Option<u64>, EasyOfficeError> {
+) -> Result<Option<u64>, ConsorsOfficeError> {
     if paras.is_empty() {
         return Ok(None);
     }
@@ -281,7 +281,7 @@ fn write_three_zone_strip(
     paras: &[RichParagraph],
     fallback_title: &str,
     out: &mut Vec<Fld>,
-) -> Result<bool, EasyOfficeError> {
+) -> Result<bool, ConsorsOfficeError> {
     let mut zones: [Vec<&RichParagraph>; 3] = [Vec::new(), Vec::new(), Vec::new()];
     for p in paras.iter().take(MAX_PAGE_FRAME_PARAGRAPHS) {
         let slot = match p.alignment {
@@ -312,7 +312,7 @@ fn write_template_list(
     headers: &[RichParagraph],
     footers: &[RichParagraph],
     fallback_title: &str,
-) -> Result<(u64, bool), EasyOfficeError> {
+) -> Result<(u64, bool), ConsorsOfficeError> {
     let mut fields = Vec::with_capacity(6);
     let h_any = write_three_zone_strip(
         bp,
@@ -341,7 +341,7 @@ pub(super) fn write_section(
     bp: &mut Blueprint,
     styles: &mut Styles,
     doc: &RichDocument,
-) -> Result<Option<u64>, EasyOfficeError> {
+) -> Result<Option<u64>, ConsorsOfficeError> {
     let frame = &doc.page_frame;
     if frame.is_empty() {
         return Ok(None);

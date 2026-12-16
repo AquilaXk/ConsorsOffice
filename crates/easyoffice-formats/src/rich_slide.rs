@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use crate::rich_document::normalize_hex_color;
 use crate::rich_slide_ext::{DeckSettings, SlideExt};
 use crate::sheet_chart::{ChartKind, ChartLegendPos};
-use crate::{DecodedSlide, EasyOfficeError, RichImage};
+use crate::{ConsorsOfficeError, DecodedSlide, RichImage};
 
 pub const EMU_PER_PT: f64 = 12_700.0;
 pub const PT_PER_CM: f64 = 72.0 / 2.54;
@@ -322,10 +322,10 @@ pub struct SlideBox {
 }
 
 impl SlideBox {
-    pub fn validate(self) -> Result<(), EasyOfficeError> {
+    pub fn validate(self) -> Result<(), ConsorsOfficeError> {
         if !self.x.is_finite() || !self.y.is_finite() || !self.w.is_finite() || !self.h.is_finite()
         {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "슬라이드 개체 좌표에 유한하지 않은 값이 포함되어 있습니다.".to_string(),
             ));
         }
@@ -334,7 +334,7 @@ impl SlideBox {
             || !(0.0..=MAX_SLIDE_COORD_PT).contains(&self.w)
             || !(0.0..=MAX_SLIDE_COORD_PT).contains(&self.h)
         {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "슬라이드 개체 좌표/크기({:.1}, {:.1}, {:.1}x{:.1})가 허용 범위(-{MAX_SLIDE_COORD_PT}..={MAX_SLIDE_COORD_PT}, 0..={MAX_SLIDE_COORD_PT})를 벗어났습니다.",
                 self.x, self.y, self.w, self.h
             )));
@@ -435,10 +435,10 @@ impl SlideElement {
         }
     }
 
-    pub fn validate(&self) -> Result<(), EasyOfficeError> {
+    pub fn validate(&self) -> Result<(), ConsorsOfficeError> {
         self.rect().validate()?;
         if self.id().len() > MAX_SLIDE_TEXT_BYTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "슬라이드 개체 ID 길이가 허용 상한을 초과했습니다.".to_string(),
             ));
         }
@@ -469,7 +469,7 @@ impl SlideElement {
                 if !stroke_width_pt.is_finite()
                     || !(0.0..=MAX_SLIDE_STROKE_PT).contains(stroke_width_pt)
                 {
-                    return Err(EasyOfficeError::InvalidArgument(format!(
+                    return Err(ConsorsOfficeError::InvalidArgument(format!(
                         "도형 선 두께는 0~{MAX_SLIDE_STROKE_PT}pt여야 합니다."
                     )));
                 }
@@ -483,14 +483,14 @@ impl SlideElement {
             Self::Table { rows, fill, .. } => {
                 check_opt_hex(fill.as_deref(), "fill")?;
                 if rows.is_empty() || rows.len() > MAX_SLIDE_TABLE_ROWS {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "슬라이드 표 행 수({})는 1~{MAX_SLIDE_TABLE_ROWS} 범위여야 합니다.",
                         rows.len()
                     )));
                 }
                 let cols = rows.iter().map(Vec::len).max().unwrap_or(0);
                 if cols == 0 || cols > MAX_SLIDE_TABLE_COLS {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "슬라이드 표 열 수({cols})는 1~{MAX_SLIDE_TABLE_COLS} 범위여야 합니다."
                     )));
                 }
@@ -508,7 +508,7 @@ impl SlideElement {
             } => {
                 check_text_len(title, "슬라이드 차트 제목")?;
                 if categories.len() > MAX_SLIDE_CHART_POINTS {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "슬라이드 차트 항목 수({})가 상한({MAX_SLIDE_CHART_POINTS})을 초과했습니다.",
                         categories.len()
                     )));
@@ -517,7 +517,7 @@ impl SlideElement {
                     check_text_len(cat, "슬라이드 차트 항목")?;
                 }
                 if series.is_empty() || series.len() > MAX_SLIDE_CHART_SERIES {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "슬라이드 차트 계열 수({})는 1~{MAX_SLIDE_CHART_SERIES} 범위여야 합니다.",
                         series.len()
                     )));
@@ -525,13 +525,13 @@ impl SlideElement {
                 for s in series {
                     check_text_len(&s.name, "슬라이드 차트 계열 이름")?;
                     if s.values.len() > MAX_SLIDE_CHART_POINTS {
-                        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                             "슬라이드 차트 데이터 포인트 수({})가 상한({MAX_SLIDE_CHART_POINTS})을 초과했습니다.",
                             s.values.len()
                         )));
                     }
                     if s.values.iter().any(|v| !v.is_finite()) {
-                        return Err(EasyOfficeError::InvalidArgument(
+                        return Err(ConsorsOfficeError::InvalidArgument(
                             "슬라이드 차트 값에는 유한한 숫자만 허용됩니다.".to_string(),
                         ));
                     }
@@ -690,9 +690,9 @@ impl RichSlideDeck {
     }
 
     /// Enforces all fail-closed slide, element, image, table, chart, and text budgets.
-    pub fn validate(&self) -> Result<(), EasyOfficeError> {
+    pub fn validate(&self) -> Result<(), ConsorsOfficeError> {
         if self.slides.len() > MAX_SLIDES_PER_DECK {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "슬라이드 수({})가 허용 상한({MAX_SLIDES_PER_DECK})을 초과했습니다.",
                 self.slides.len()
             )));
@@ -731,14 +731,14 @@ impl RichSlideDeck {
                 check_text_len(bullet, "슬라이드 본문")?;
             }
             if slide.elements.len() > MAX_ELEMENTS_PER_SLIDE {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "슬라이드당 개체 수({})가 상한({MAX_ELEMENTS_PER_SLIDE})을 초과했습니다.",
                     slide.elements.len()
                 )));
             }
             total_elements = total_elements.saturating_add(slide.elements.len());
             if total_elements > MAX_ELEMENTS_PER_DECK {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "덱 전체 개체 수({total_elements})가 상한({MAX_ELEMENTS_PER_DECK})을 초과했습니다."
                 )));
             }
@@ -753,14 +753,14 @@ impl RichSlideDeck {
             crate::rich_slide_ext::check_actions(&slide.ext.fx, self.slides.len())?;
             total_comments += slide.ext.comments.len();
             if total_comments > crate::rich_slide_ext::MAX_DECK_COMMENTS {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "덱 전체 메모 수가 상한({})을 초과했습니다.",
                     crate::rich_slide_ext::MAX_DECK_COMMENTS
                 )));
             }
             total_equations += slide.ext.fx.iter().filter(|f| f.math.is_some()).count();
             if total_equations > crate::rich_slide_ext::MAX_DECK_EQUATIONS {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "덱 전체 수식 수가 상한({})을 초과했습니다.",
                     crate::rich_slide_ext::MAX_DECK_EQUATIONS
                 )));
@@ -774,7 +774,7 @@ impl RichSlideDeck {
             total_image_bytes =
                 total_image_bytes.saturating_add(slide.ext.new_background_bytes(&mut seen_bg));
             if total_image_bytes > MAX_SLIDE_TOTAL_IMAGE_BYTES {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "슬라이드 전체 이미지 크기({total_image_bytes}B)가 상한({MAX_SLIDE_TOTAL_IMAGE_BYTES}B)을 초과했습니다."
                 )));
             }
@@ -797,22 +797,22 @@ pub(crate) fn push_checked_slide_element(
     els: &mut Vec<SlideElement>,
     total_el: &mut usize,
     total_img_bytes: &mut usize,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     if els.len() >= MAX_ELEMENTS_PER_SLIDE {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "슬라이드당 개체 수가 상한({MAX_ELEMENTS_PER_SLIDE})을 초과했습니다."
         )));
     }
     *total_el += 1;
     if *total_el > MAX_ELEMENTS_PER_DECK {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "덱 전체 개체 수가 상한({MAX_ELEMENTS_PER_DECK})을 초과했습니다."
         )));
     }
     if let SlideElement::Image { image, .. } = &el {
         *total_img_bytes = total_img_bytes.saturating_add(image.bytes().len());
         if *total_img_bytes > MAX_SLIDE_TOTAL_IMAGE_BYTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "슬라이드 전체 이미지 크기가 상한(128 MiB)을 초과했습니다.".to_string(),
             ));
         }
@@ -851,16 +851,16 @@ pub fn parse_length_pt(raw: &str) -> Option<f64> {
 /// Normalizes a table to a rectangle (`1..=64` rows x `1..=32` cols) padded with empty strings.
 pub fn normalize_table_rows(
     mut rows: Vec<Vec<String>>,
-) -> Result<Vec<Vec<String>>, EasyOfficeError> {
+) -> Result<Vec<Vec<String>>, ConsorsOfficeError> {
     if rows.is_empty() || rows.len() > MAX_SLIDE_TABLE_ROWS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "슬라이드 표 행 수({})는 1~{MAX_SLIDE_TABLE_ROWS} 범위여야 합니다.",
             rows.len()
         )));
     }
     let cols = rows.iter().map(Vec::len).max().unwrap_or(0);
     if cols == 0 || cols > MAX_SLIDE_TABLE_COLS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "슬라이드 표 열 수({cols})는 1~{MAX_SLIDE_TABLE_COLS} 범위여야 합니다."
         )));
     }
@@ -875,9 +875,9 @@ pub fn normalize_table_rows(
     Ok(rows)
 }
 
-fn check_text_len(text: &str, label: &str) -> Result<(), EasyOfficeError> {
+fn check_text_len(text: &str, label: &str) -> Result<(), ConsorsOfficeError> {
     if text.len() > MAX_SLIDE_TEXT_BYTES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "{label} 길이({}B)가 상한({MAX_SLIDE_TEXT_BYTES}B)을 초과했습니다.",
             text.len()
         )));
@@ -885,19 +885,19 @@ fn check_text_len(text: &str, label: &str) -> Result<(), EasyOfficeError> {
     Ok(())
 }
 
-fn check_font_pt(pt: f64) -> Result<(), EasyOfficeError> {
+fn check_font_pt(pt: f64) -> Result<(), ConsorsOfficeError> {
     if !pt.is_finite() || !(MIN_SLIDE_FONT_PT..=MAX_SLIDE_FONT_PT).contains(&pt) {
-        return Err(EasyOfficeError::InvalidArgument(format!(
+        return Err(ConsorsOfficeError::InvalidArgument(format!(
             "슬라이드 글자 크기는 {MIN_SLIDE_FONT_PT}~{MAX_SLIDE_FONT_PT}pt여야 합니다."
         )));
     }
     Ok(())
 }
 
-fn check_opt_hex(val: Option<&str>, field: &str) -> Result<(), EasyOfficeError> {
+fn check_opt_hex(val: Option<&str>, field: &str) -> Result<(), ConsorsOfficeError> {
     if let Some(raw) = val {
         if normalize_hex_color(raw).is_none() {
-            return Err(EasyOfficeError::InvalidArgument(format!(
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
                 "슬라이드 '{field}'는 RRGGBB/#RRGGBB 색이어야 합니다: {raw}"
             )));
         }

@@ -444,7 +444,7 @@ test("PD-490 review fixes 1-2: miniToolbar blocks readOnly/readingMode/nonEditab
 
 test("PD-490 review fixes 3-6: clampInt(boolean), autoRecover .finally reschedule, non-retroactive autoCorrect, beforeinput drag block, and native modal/field gates", async () => {
   const localStorage = createMemoryStorage();
-  localStorage.setItem("easyoffice.doc-options", JSON.stringify({
+  localStorage.setItem("consorsoffice.doc-options", JSON.stringify({
     autoRecoverMinutes: true,
     autoCorrectArrows: true,
     autoCorrectQuotes: true,

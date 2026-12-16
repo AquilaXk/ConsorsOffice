@@ -7,7 +7,7 @@ use std::fs;
 
 fn bundle_dir(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
-        "easyoffice-preview-pages-{tag}-{}",
+        "consorsoffice-preview-pages-{tag}-{}",
         std::process::id()
     ));
     let _ = fs::remove_dir_all(&dir);

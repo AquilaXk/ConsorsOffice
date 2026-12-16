@@ -10,7 +10,7 @@ use crate::{
     CellRange, EvalContext, EvaluatedCellValue, Expr, FormulaError, PackedCellCoordinate,
     SheetEngine, WorkbookEngine,
 };
-use easyoffice_formats::HAlign;
+use consorsoffice_formats::HAlign;
 use std::borrow::Cow;
 
 type CellResult = Result<EvaluatedCellValue, FormulaError>;

@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::pdf_export::verify_exported_pdf;
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DocumentFormat, RichAlignment, RichBlock, RichDocument, RichImage, RichListKind, RichParagraph,
     RichRun, UniversalFormatConverter,
 };
@@ -231,7 +231,7 @@ fn a_converted_document_passes_through_the_engine_response_and_the_save_check() 
     let Some(fonts) = fonts() else { return };
     let draw = |hwpx: &[u8], options: &PdfWriteOptions| hwpx_to_pdf(hwpx, options, &fonts);
     let payload = r#"{"sourceFormat":"docx","targetFormat":"pdf","title":"보고서","blocks":[{"type":"paragraph","heading":1,"runs":[{"text":"제목"}]},{"type":"paragraph","runs":[{"text":"본문 text","bold":true}]}],"pdf":{"watermark":"초안"}}"#;
-    let response = easyoffice_app::EasyOfficeIpcRouter::dispatch_with_pdf_renderer(
+    let response = consorsoffice_app::ConsorsOfficeIpcRouter::dispatch_with_pdf_renderer(
         "convert_document_format",
         payload,
         &draw,
@@ -253,9 +253,9 @@ fn converted_source_pdf(source: &[u8], file: &str, fonts: &Arc<Database>) -> Vec
     let draw = |bytes: &[u8], options: &PdfWriteOptions| hwpx_to_pdf(bytes, options, fonts);
     let request = format!(
         r#"{{"fileName":"{file}","sourceBase64":"{}","targetFormat":"pdf","pdf":{{"watermark":"초안"}}}}"#,
-        easyoffice_app::EasyOfficeIpcRouter::encode_base64(source)
+        consorsoffice_app::ConsorsOfficeIpcRouter::encode_base64(source)
     );
-    let response = easyoffice_app::EasyOfficeIpcRouter::dispatch_with_pdf_renderer(
+    let response = consorsoffice_app::ConsorsOfficeIpcRouter::dispatch_with_pdf_renderer(
         "convert_document_format",
         &request,
         &draw,
@@ -265,7 +265,7 @@ fn converted_source_pdf(source: &[u8], file: &str, fonts: &Arc<Database>) -> Vec
     let marker = "\"convertedBase64\":\"";
     let start = response.find(marker).unwrap() + marker.len();
     let base64 = &response[start..start + response[start..].find('"').unwrap()];
-    easyoffice_app::EasyOfficeIpcRouter::decode_base64(base64).unwrap()
+    consorsoffice_app::ConsorsOfficeIpcRouter::decode_base64(base64).unwrap()
 }
 
 /// A converted `.hwpx` or `.hwp` is laid out from its own bytes (the request handler no longer
@@ -302,7 +302,7 @@ fn first_media_box(pdf: &[u8]) -> (f64, f64) {
 }
 
 fn framed_document(landscape: bool) -> RichDocument {
-    use easyoffice_formats::{RichField, RichPageFrame, RichPageMargins, RichPaper};
+    use consorsoffice_formats::{RichField, RichPageFrame, RichPageMargins, RichPaper};
     let field = |field| RichRun {
         field: Some(field),
         ..RichRun::default()
@@ -395,7 +395,7 @@ fn svg_text(svg: &str) -> String {
 /// them, and the file-name field as the document's title: the pages the PDF is made of say so (PD-213).
 #[test]
 fn the_page_number_and_page_count_fields_are_drawn_on_every_page() {
-    use easyoffice_formats::{RichField, RichPageFrame};
+    use consorsoffice_formats::{RichField, RichPageFrame};
     let mut doc = framed_document(false);
     doc.page_frame = RichPageFrame {
         footer: vec![RichParagraph {

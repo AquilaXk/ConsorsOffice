@@ -1,4 +1,4 @@
-use easyoffice_sheet::{compute_sheet_id, EvaluatedCellValue, WorkbookEngine};
+use consorsoffice_sheet::{compute_sheet_id, EvaluatedCellValue, WorkbookEngine};
 
 #[test]
 fn test_unicode_case_folding_sheet_identity_and_cross_sheet_references() {

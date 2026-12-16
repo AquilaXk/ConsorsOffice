@@ -6,9 +6,9 @@
 use std::collections::HashMap;
 use std::fmt::Write;
 
-use easyoffice_formats::{
-    base64_codec, EasyOfficeError, ElementFx, MediaClip, MediaFormat, RichSlideDeck, SlideElement,
-    MAX_ELEMENTS_PER_DECK, MAX_MEDIA_CLIP_BYTES, MAX_SLIDE_TOTAL_MEDIA_BYTES,
+use consorsoffice_formats::{
+    base64_codec, ConsorsOfficeError, ElementFx, MediaClip, MediaFormat, RichSlideDeck,
+    SlideElement, MAX_ELEMENTS_PER_DECK, MAX_MEDIA_CLIP_BYTES, MAX_SLIDE_TOTAL_MEDIA_BYTES,
 };
 
 use crate::convert_structured::{as_array, as_object, field, invalid, opt_str, Budget, JsonObject};
@@ -91,14 +91,14 @@ pub(crate) type MediaRefs = HashMap<String, MediaClip>;
 pub(crate) fn parse_media_table(
     deck: &JsonObject,
     budget: &mut Budget,
-) -> Result<MediaRefs, EasyOfficeError> {
+) -> Result<MediaRefs, ConsorsOfficeError> {
     let mut table = HashMap::new();
     let Some(v) = field(deck, "media") else {
         return Ok(table);
     };
     let entries = as_array(v, "media")?;
     if entries.len() > MAX_ELEMENTS_PER_DECK {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "슬라이드 미디어 표 항목 수가 상한을 초과했습니다.".to_string(),
         ));
     }
@@ -119,7 +119,7 @@ pub(crate) fn parse_media_table(
         let decoded = b64.len() / 4 * 3;
         total = total.saturating_add(decoded);
         if decoded > MAX_MEDIA_CLIP_BYTES + 3 || total > MAX_SLIDE_TOTAL_MEDIA_BYTES + 3 {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "슬라이드 미디어 크기가 상한을 초과했습니다.".to_string(),
             ));
         }
@@ -142,7 +142,7 @@ pub(crate) fn attach_media(
     el: &SlideElement,
     fx: Option<ElementFx>,
     table: &MediaRefs,
-) -> Result<Option<ElementFx>, EasyOfficeError> {
+) -> Result<Option<ElementFx>, ConsorsOfficeError> {
     let Some(id) = opt_str(obj, "mediaRef")? else {
         return Ok(fx);
     };

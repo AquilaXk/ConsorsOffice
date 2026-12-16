@@ -102,7 +102,7 @@ test("PD-498 Axis 1: opt-in keychain toggle defaults off, saves only when explic
   assert.equal(state.keysByProvider.openai, "sk-default-off-ram");
   assert.equal(state.keychainEnabled, false);
   assert.equal(Object.hasOwn(patches.at(-1), "keychainEnabled"), false, "unchecked opt-in sends no keychain flag");
-  assert.equal(ls.getItem("easyoffice.copilot.prefs.v1"), null);
+  assert.equal(ls.getItem("consorsoffice.copilot.prefs.v1"), null);
 
   userClick(document.getElementById("btn-copilot-settings"));
   await flushAsyncTurns(8);
@@ -189,7 +189,7 @@ test("PD-498 Axis 3: browser fallback hides keychain opt-in and stores non-secre
   document.getElementById("copilot-provider-key").value = "sk-browser-ram-only";
   userClick(document.getElementById("btn-copilot-model-ok"));
   await flushAsyncTurns(10);
-  const storedRaw = ls.getItem("easyoffice.copilot.prefs.v1");
+  const storedRaw = ls.getItem("consorsoffice.copilot.prefs.v1");
   assert.ok(storedRaw);
   assert.equal(storedRaw.includes("sk-browser-ram-only"), false);
   assert.equal(storedRaw.includes("keychainEnabled"), false);

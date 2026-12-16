@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 
 use crate::decode_budget::DecodeBudget;
-use crate::{EasyOfficeError, XmlSanitizer};
+use crate::{ConsorsOfficeError, XmlSanitizer};
 
 pub struct CsvCodec;
 
@@ -14,20 +14,20 @@ enum CsvParseState {
     QuoteInQuoted,
 }
 
-fn csv_budget_error() -> EasyOfficeError {
-    EasyOfficeError::ResourceBudgetExceeded(
+fn csv_budget_error() -> ConsorsOfficeError {
+    ConsorsOfficeError::ResourceBudgetExceeded(
         "CSV 행 또는 열 개수가 허용 예산을 초과했습니다.".to_string(),
     )
 }
 
-fn csv_unexpected_quote_error() -> EasyOfficeError {
-    EasyOfficeError::CorruptedContainer(
+fn csv_unexpected_quote_error() -> ConsorsOfficeError {
+    ConsorsOfficeError::CorruptedContainer(
         "비따옴표 CSV 필드 내부에 예기치 않은 따옴표가 발견되었습니다.".to_string(),
     )
 }
 
-fn csv_unclosed_quote_error() -> EasyOfficeError {
-    EasyOfficeError::CorruptedContainer("닫히지 않은 따옴표 CSV 필드가 있습니다.".to_string())
+fn csv_unclosed_quote_error() -> ConsorsOfficeError {
+    ConsorsOfficeError::CorruptedContainer("닫히지 않은 따옴표 CSV 필드가 있습니다.".to_string())
 }
 
 /// Byte-level SWAR CSV scanner state (positions index into `bytes`).
@@ -61,7 +61,7 @@ impl<'a> SwarCsvScanner<'a> {
     }
 
     #[inline]
-    fn check_budget(&self) -> Result<(), EasyOfficeError> {
+    fn check_budget(&self) -> Result<(), ConsorsOfficeError> {
         if self.col_idx >= CsvCodec::MAX_COLS || self.row_idx >= CsvCodec::MAX_ROWS {
             return Err(csv_budget_error());
         }
@@ -74,7 +74,7 @@ impl<'a> SwarCsvScanner<'a> {
         &mut self,
         on_field: &mut F,
         field: Cow<'a, str>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         self.cell_count += 1;
         if self.cell_count > CsvCodec::MAX_GRID_CELLS {
             return Err(csv_budget_error());
@@ -103,7 +103,7 @@ impl<'a> SwarCsvScanner<'a> {
     }
 
     /// Reads a quoted field whose opening quote was consumed; leaves `pos` after the closing quote.
-    fn quoted_field(&mut self) -> Result<Cow<'a, str>, EasyOfficeError> {
+    fn quoted_field(&mut self) -> Result<Cow<'a, str>, ConsorsOfficeError> {
         let (input, bytes) = (self.input, self.bytes);
         let first_start = self.pos;
         let first_q = XmlSanitizer::find_byte_swar(bytes, first_start, b'"')
@@ -135,7 +135,7 @@ impl<'a> SwarCsvScanner<'a> {
     fn step<F: FnMut(usize, usize, Cow<'a, str>)>(
         &mut self,
         on_field: &mut F,
-    ) -> Result<bool, EasyOfficeError> {
+    ) -> Result<bool, ConsorsOfficeError> {
         let b = self.bytes[self.pos];
         if b == b'"' {
             return self.step_quoted(on_field);
@@ -159,7 +159,7 @@ impl<'a> SwarCsvScanner<'a> {
     fn step_quoted<F: FnMut(usize, usize, Cow<'a, str>)>(
         &mut self,
         on_field: &mut F,
-    ) -> Result<bool, EasyOfficeError> {
+    ) -> Result<bool, ConsorsOfficeError> {
         self.trailing_delim = false;
         self.pos += 1;
         let field = self.quoted_field()?;
@@ -177,7 +177,7 @@ impl<'a> SwarCsvScanner<'a> {
             self.emit(on_field, field)?;
             self.end_row();
         } else {
-            return Err(EasyOfficeError::CorruptedContainer(
+            return Err(ConsorsOfficeError::CorruptedContainer(
                 "따옴표 CSV 필드 닫힘 이후 잘못된 문자가 발견되었습니다.".to_string(),
             ));
         }
@@ -187,7 +187,7 @@ impl<'a> SwarCsvScanner<'a> {
     fn step_unquoted<F: FnMut(usize, usize, Cow<'a, str>)>(
         &mut self,
         on_field: &mut F,
-    ) -> Result<bool, EasyOfficeError> {
+    ) -> Result<bool, ConsorsOfficeError> {
         self.trailing_delim = false;
         let pos = self.pos;
         let end_pos = CsvCodec::find_csv_unquoted_special_swar(self.bytes, pos, self.delim_b);
@@ -216,7 +216,7 @@ impl<'a> SwarCsvScanner<'a> {
     fn finish<F: FnMut(usize, usize, Cow<'a, str>)>(
         mut self,
         on_field: &mut F,
-    ) -> Result<(usize, usize), EasyOfficeError> {
+    ) -> Result<(usize, usize), ConsorsOfficeError> {
         if self.trailing_delim && self.col_idx > 0 {
             self.check_budget()?;
             self.emit(on_field, Cow::Borrowed(""))?;
@@ -239,14 +239,14 @@ struct ScalarCsvParser {
 }
 
 impl ScalarCsvParser {
-    fn check_budget(&self) -> Result<(), EasyOfficeError> {
+    fn check_budget(&self) -> Result<(), ConsorsOfficeError> {
         if self.current_row.len() >= CsvCodec::MAX_COLS || self.rows.len() >= CsvCodec::MAX_ROWS {
             return Err(csv_budget_error());
         }
         Ok(())
     }
 
-    fn push_cell(&mut self, text: String) -> Result<(), EasyOfficeError> {
+    fn push_cell(&mut self, text: String) -> Result<(), ConsorsOfficeError> {
         self.check_budget()?;
         self.cell_count += 1;
         if self.cell_count > CsvCodec::MAX_GRID_CELLS {
@@ -258,7 +258,7 @@ impl ScalarCsvParser {
     }
 
     /// Ends the current field (budget checked) and returns to the start state.
-    fn end_field(&mut self) -> Result<(), EasyOfficeError> {
+    fn end_field(&mut self) -> Result<(), ConsorsOfficeError> {
         let field = std::mem::take(&mut self.current_field);
         self.push_cell(field)?;
         self.state = CsvParseState::Start;
@@ -266,7 +266,7 @@ impl ScalarCsvParser {
     }
 
     /// Ends the current field and row.
-    fn end_row(&mut self) -> Result<(), EasyOfficeError> {
+    fn end_row(&mut self) -> Result<(), ConsorsOfficeError> {
         self.end_field()?;
         self.rows.push(std::mem::take(&mut self.current_row));
         Ok(())
@@ -277,7 +277,7 @@ impl ScalarCsvParser {
         ch: char,
         delimiter: char,
         chars: &mut std::iter::Peekable<std::str::Chars<'_>>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let is_eol = ch == '\r' || ch == '\n';
         if is_eol
             && ch == '\r'
@@ -317,7 +317,7 @@ impl ScalarCsvParser {
                 self.state = CsvParseState::InQuoted;
             }
             CsvParseState::QuoteInQuoted if !(ch == delimiter || is_eol) => {
-                return Err(EasyOfficeError::CorruptedContainer(
+                return Err(ConsorsOfficeError::CorruptedContainer(
                     "따옴표 CSV 필드 닫힘 이후 잘못된 문자가 발견되었습니다.".to_string(),
                 ));
             }
@@ -334,7 +334,7 @@ impl ScalarCsvParser {
         Ok(())
     }
 
-    fn finish(mut self) -> Result<Vec<Vec<String>>, EasyOfficeError> {
+    fn finish(mut self) -> Result<Vec<Vec<String>>, ConsorsOfficeError> {
         match self.state {
             CsvParseState::InQuoted => return Err(csv_unclosed_quote_error()),
             CsvParseState::QuoteInQuoted | CsvParseState::InUnquoted => {
@@ -422,7 +422,7 @@ impl CsvCodec {
         input: &'a str,
         delimiter: char,
         mut on_field: F,
-    ) -> Result<(usize, usize), EasyOfficeError>
+    ) -> Result<(usize, usize), ConsorsOfficeError>
     where
         F: FnMut(usize, usize, Cow<'a, str>),
     {
@@ -466,7 +466,7 @@ impl CsvCodec {
         out.into_bytes()
     }
 
-    pub fn parse(input: &str, delimiter: char) -> Result<Vec<Vec<String>>, EasyOfficeError> {
+    pub fn parse(input: &str, delimiter: char) -> Result<Vec<Vec<String>>, ConsorsOfficeError> {
         let input = input.strip_prefix('\u{FEFF}').unwrap_or(input);
         if input.is_empty() {
             return Ok(Vec::new());
@@ -478,7 +478,7 @@ impl CsvCodec {
         }
     }
 
-    fn parse_swar_ascii(input: &str, delim_b: u8) -> Result<Vec<Vec<String>>, EasyOfficeError> {
+    fn parse_swar_ascii(input: &str, delim_b: u8) -> Result<Vec<Vec<String>>, ConsorsOfficeError> {
         let mut rows: Vec<Vec<String>> = Vec::new();
         Self::visit_fields_swar(input, delim_b as char, |r, _c, field| {
             while rows.len() <= r {
@@ -492,7 +492,7 @@ impl CsvCodec {
     pub fn parse_scalar_baseline(
         input: &str,
         delimiter: char,
-    ) -> Result<Vec<Vec<String>>, EasyOfficeError> {
+    ) -> Result<Vec<Vec<String>>, ConsorsOfficeError> {
         let input = input.strip_prefix('\u{FEFF}').unwrap_or(input);
         if input.is_empty() {
             return Ok(Vec::new());
@@ -666,7 +666,7 @@ impl MarkdownAccumulator {
         &mut self,
         trimmed: &str,
         parse_row: fn(&str) -> Vec<String>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         if trimmed.is_empty() {
             self.flush_all();
         } else if trimmed.len() >= 2 && trimmed.starts_with('|') && trimmed.ends_with('|') {
@@ -706,7 +706,7 @@ impl MarkdownAccumulator {
         &mut self,
         trimmed: &str,
         parse_row: fn(&str) -> Vec<String>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         self.flush_bullets();
         self.flush_numbered();
         let inner = trimmed.strip_prefix('|').unwrap_or(trimmed);
@@ -724,7 +724,7 @@ impl MarkdownAccumulator {
         } else {
             self.table_cells = self.table_cells.saturating_add(cells.len());
             if self.table_cells > CsvCodec::MAX_GRID_CELLS {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "Markdown 표 셀 수가 상한({}개)을 초과했습니다.",
                     CsvCodec::MAX_GRID_CELLS
                 )));
@@ -769,9 +769,9 @@ impl CommonMarkCodec {
         cells
     }
 
-    pub fn parse(markdown: &str) -> Result<Vec<MarkdownBlock>, EasyOfficeError> {
+    pub fn parse(markdown: &str) -> Result<Vec<MarkdownBlock>, ConsorsOfficeError> {
         if markdown.as_bytes().contains(&0) {
-            return Err(EasyOfficeError::InvalidUtf8(
+            return Err(ConsorsOfficeError::InvalidUtf8(
                 "Markdown 스트림에 NUL 바이트가 포함되어 있습니다.".to_string(),
             ));
         }

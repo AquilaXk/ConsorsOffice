@@ -3,8 +3,8 @@
 //! `defaultFont` with the `defaultColPx` of a sheet that says nothing, and a save that carries `defaultFont` writes the same
 //! font again with the widths of the columns in the same digit. A font that is not a bounded font refuses the save.
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{
     read_sheet_styling, DocumentFormat, OoxmlCodec, ZipArchiveCodec, ZipSecurityPolicy,
 };
 
@@ -18,9 +18,9 @@ fn json_str_field<'a>(json: &'a str, key: &str) -> &'a str {
 fn decode(file_name: &str, bytes: &[u8]) -> String {
     let payload = format!(
         r#"{{"action":"decode","fileName":"{file_name}","sourceBase64":"{}"}}"#,
-        EasyOfficeIpcRouter::encode_base64(bytes)
+        ConsorsOfficeIpcRouter::encode_base64(bytes)
     );
-    EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap()
+    ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap()
 }
 
 /// A workbook of one sheet with a column of 100 px, saved to `dst`; `font` is a top-level key such as `,"defaultFont":null`.
@@ -28,9 +28,9 @@ fn save(dst: &str, font: &str) -> Result<Vec<u8>, String> {
     let payload = format!(
         r#"{{"sourceFormat":"xlsx","targetFormat":"{dst}","title":"t"{font},"sheets":[{{"name":"시트","cells":[{{"ref":"A1","raw":"가"}}],"columns":[{{"index":2,"widthPx":100}},{{"index":3,"widthPx":72}}]}}]}}"#
     );
-    let json = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload)
+    let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload)
         .map_err(|e| e.to_string())?;
-    Ok(EasyOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap())
+    Ok(ConsorsOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap())
 }
 
 fn part(bytes: &[u8], path: &str) -> String {
@@ -73,9 +73,9 @@ fn a_csv_opens_with_the_standard_font_and_saves_as_a_korean_workbook() {
     let tsv = decode("a.tsv", "가\t나\n".as_bytes());
     assert!(!tsv.contains("defaultFont"), "{tsv}");
     let payload = r#"{"sourceFormat":"csv","targetFormat":"xlsx","title":"t","sheets":[{"name":"a","cells":[{"ref":"A1","raw":"가"}]}]}"#;
-    let json = EasyOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap();
+    let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap();
     let bytes =
-        EasyOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap();
+        ConsorsOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap();
     assert_eq!(
         first_font(&bytes),
         "<font><sz val=\"11\"/><name val=\"맑은 고딕\"/></font>"

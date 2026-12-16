@@ -5,7 +5,7 @@
   // Keeps every existing `표시` behavior 100% intact and adds official remaining tabs backed by localStorage
   // and wired to live editor state (author name/initials, auto-correct, default save format, ruler unit, drag-edit).
 
-  const STORAGE_KEY = "easyoffice.doc-options";
+  const STORAGE_KEY = "consorsoffice.doc-options";
   const TAB_MARKS_ATTR = "eoShowTabMarks";
   const RULER_UNIT_ATTR = "eoRulerUnit";
   const MARK_SWITCHES = [

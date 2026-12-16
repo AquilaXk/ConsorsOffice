@@ -40,7 +40,7 @@ use crate::sheet_styling::{
     NumFmtTable, SheetStyling, StyleKey, MAX_STYLED_CELLS,
 };
 use crate::xml_stream::{unescape_cow, Attrs};
-use crate::{CellBox, EasyOfficeError, OdfCodec, XmlSanitizer};
+use crate::{CellBox, ConsorsOfficeError, OdfCodec, XmlSanitizer};
 use std::sync::Arc;
 
 /// Automatic style names for a workbook: `ce<N>` per distinct cell style and `co<N>` per distinct
@@ -730,7 +730,7 @@ impl OdsSink for StyleSink<'_> {
         self.column = self.column.saturating_add(repeat);
     }
 
-    fn row(&mut self, repeat: u32, cells: &[OdsCell<'_>]) -> Result<(), EasyOfficeError> {
+    fn row(&mut self, repeat: u32, cells: &[OdsCell<'_>]) -> Result<(), ConsorsOfficeError> {
         if std::mem::take(&mut self.next_row_break)
             && self.row >= 1
             && self.row_breaks.len() < crate::sheet_page::MAX_PAGE_BREAKS
@@ -874,7 +874,7 @@ pub(crate) fn with_rules(
 #[cfg(test)]
 pub(crate) fn parse_ods_styling(
     content_xml: &str,
-) -> Result<Vec<(String, SheetStyling)>, EasyOfficeError> {
+) -> Result<Vec<(String, SheetStyling)>, ConsorsOfficeError> {
     let defaults = crate::sheet_styling::ods_default_style::read_default_styles(None, content_xml)?;
     parse_ods_styling_with_named(content_xml, &defaults, None)
 }
@@ -885,7 +885,7 @@ pub(crate) fn parse_ods_styling_with_named(
     content_xml: &str,
     defaults: &OdsDefaultStyles,
     named: Option<&OdsNamedStyles>,
-) -> Result<Vec<(String, SheetStyling)>, EasyOfficeError> {
+) -> Result<Vec<(String, SheetStyling)>, ConsorsOfficeError> {
     let styles = parse_automatic_styles_with_named(content_xml, named);
     let mut sinks = (
         StyleSink::new_with_defaults(&styles, defaults.font.as_ref(), defaults.row_height),

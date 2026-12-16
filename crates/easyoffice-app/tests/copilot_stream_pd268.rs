@@ -1,11 +1,11 @@
 //! PD-268: 모델 응답 스트림. 본문 조각이 오는 대로 화면 통로로 흘리고, 연산은 전송이 끝난 뒤 한꺼번에 검증한다.
 
-use easyoffice_app::copilot::llm_client::send_local_http_streaming;
-use easyoffice_app::{
-    ChunkSink, ChunkSinkAction, CopilotLlmRequest, CopilotStreamEvent, EasyOfficeIpcRouter,
+use consorsoffice_app::copilot::llm_client::send_local_http_streaming;
+use consorsoffice_app::{
+    ChunkSink, ChunkSinkAction, ConsorsOfficeIpcRouter, CopilotLlmRequest, CopilotStreamEvent,
     ShellWriters, WireTransportError,
 };
-use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
+use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::sync::{mpsc, Mutex};
@@ -45,7 +45,7 @@ fn run_streaming(
     seen: &Seen,
     bodies: &Mutex<Vec<String>>,
     with_events: bool,
-) -> Result<String, EasyOfficeError> {
+) -> Result<String, ConsorsOfficeError> {
     let stream =
         |req: &CopilotLlmRequest, sink: &mut ChunkSink<'_>| -> Result<String, WireTransportError> {
             bodies.lock().unwrap().push(req.body_json.clone());
@@ -77,7 +77,7 @@ fn run_streaming(
         copilot_events: with_events.then_some(&events as _),
         ..ShellWriters::default()
     };
-    EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         payload,
         "",
@@ -185,7 +185,7 @@ fn a_stream_error_event_fails_the_request_and_nothing_is_applied() {
         &bodies,
         true,
     );
-    let Err(EasyOfficeError::InvalidArgument(msg)) = res else {
+    let Err(ConsorsOfficeError::InvalidArgument(msg)) = res else {
         panic!("{res:?}");
     };
     assert_eq!(msg, "한도 초과");
@@ -278,7 +278,7 @@ fn anthropic_and_google_streams_use_their_own_body_and_address() {
         copilot_events: Some(&events),
         ..ShellWriters::default()
     };
-    let res = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let res = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         &google,
         "",
@@ -356,7 +356,7 @@ fn the_loopback_client_hands_over_chunked_pieces_while_the_server_is_still_writi
         REMOTE,
         &format!(r#""provider": {{ "kind": "local_http", "baseUrl": "http://127.0.0.1:{port}", "model": "m" }}"#),
     );
-    let res = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let res = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         &local,
         "",
@@ -392,13 +392,13 @@ fn a_hostile_stream_over_the_response_limit_is_refused() {
         true,
     );
     assert!(
-        matches!(res, Err(EasyOfficeError::InvalidArgument(_))),
+        matches!(res, Err(ConsorsOfficeError::InvalidArgument(_))),
         "{res:?}"
     );
 }
 
 /// 청크 크기 줄이 `usize` 끝까지 가는 응답을 주는 서버 하나로 스트림 요청을 돌린다.
-fn run_against_chunk_size(size_line: &'static str, id: &str) -> Result<String, EasyOfficeError> {
+fn run_against_chunk_size(size_line: &'static str, id: &str) -> Result<String, ConsorsOfficeError> {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     let server = thread::spawn(move || {
@@ -427,7 +427,7 @@ fn run_against_chunk_size(size_line: &'static str, id: &str) -> Result<String, E
         REMOTE,
         &format!(r#""provider": {{ "kind": "local_http", "baseUrl": "http://127.0.0.1:{port}", "model": "m" }}"#),
     );
-    let res = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let res = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         &local,
         "",
@@ -449,15 +449,16 @@ fn a_chunk_size_at_the_end_of_usize_is_refused_without_overflowing() {
     .enumerate()
     {
         let res = run_against_chunk_size(line, &format!("cp-s-chunk-{i}"));
-        let Err(EasyOfficeError::ResourceBudgetExceeded(_) | EasyOfficeError::InvalidArgument(_)) =
-            res
+        let Err(
+            ConsorsOfficeError::ResourceBudgetExceeded(_) | ConsorsOfficeError::InvalidArgument(_),
+        ) = res
         else {
             panic!("{line}: {res:?}");
         };
     }
     // 스트림 원시 상한(4 MiB)을 넘는 크기는 예산 초과로 거부한다.
     let res = run_against_chunk_size("400001", "cp-s-chunk-big");
-    let Err(EasyOfficeError::ResourceBudgetExceeded(message)) = res else {
+    let Err(ConsorsOfficeError::ResourceBudgetExceeded(message)) = res else {
         panic!("{res:?}");
     };
     assert!(message.contains("4 MiB"), "{message}");

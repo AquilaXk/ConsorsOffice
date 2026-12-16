@@ -26,7 +26,7 @@ use crate::rich_slide_ext::{
 use crate::rich_slide_media::ClipReads;
 use crate::rtf_xml_helpers::{extract_attr, extract_tag_bodies};
 use crate::xml_stream::{attr, XmlEvent, XmlReader};
-use crate::{EasyOfficeError, RichImage, XmlSanitizer, ZipArchiveEntry};
+use crate::{ConsorsOfficeError, RichImage, XmlSanitizer, ZipArchiveEntry};
 
 const MAX_MASTER_XML_EVENTS: usize = 65_536;
 
@@ -325,7 +325,7 @@ pub(crate) fn read_master_elements(
     total_img_b: &mut usize,
     cache: &mut HashMap<String, RichImage>,
     budget: &mut DecodeBudget,
-) -> Result<Vec<SlideElement>, EasyOfficeError> {
+) -> Result<Vec<SlideElement>, ConsorsOfficeError> {
     let mut reader = XmlReader::with_budget(master_xml, MAX_MASTER_XML_EVENTS);
     let mut events = Vec::new();
     while let Some(ev) = reader.next_event()? {
@@ -359,7 +359,7 @@ pub(crate) fn read_master_elements(
                 continue;
             }
             if out.len() >= MAX_MASTER_ELEMENTS {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "슬라이드 마스터 개체 수가 상한({MAX_MASTER_ELEMENTS})을 초과했습니다."
                 )));
             }
@@ -415,7 +415,7 @@ fn parse_master_pic(
     total_img_b: &mut usize,
     cache: &mut HashMap<String, RichImage>,
     budget: &mut DecodeBudget,
-) -> Result<Option<SlideElement>, EasyOfficeError> {
+) -> Result<Option<SlideElement>, ConsorsOfficeError> {
     let mut id = format!("master-pic-{seq}");
     let mut alt = String::new();
     let mut rid = None::<String>;
@@ -448,7 +448,7 @@ fn parse_master_pic(
     } else {
         *total_img_b = total_img_b.saturating_add(entry.data.len());
         if *total_img_b > MAX_SLIDE_TOTAL_IMAGE_BYTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "슬라이드 전체 이미지 크기가 상한(128 MiB)을 초과했습니다.".to_string(),
             ));
         }

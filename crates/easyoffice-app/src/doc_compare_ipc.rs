@@ -1,14 +1,14 @@
 //! Document comparison IPC handler (`PD-418`), routed through `run_smart_assistant`
 //! with `"action":"compare_documents"` so the 15-arm IPC dispatch table stays unchanged.
 
-use easyoffice_formats::json_out::push_json_string;
-use easyoffice_formats::{
-    DecodedContent, EasyOfficeError, RichBlock, StrictJsonValue, UniversalFormatConverter,
+use consorsoffice_formats::json_out::push_json_string;
+use consorsoffice_formats::{
+    ConsorsOfficeError, DecodedContent, RichBlock, StrictJsonValue, UniversalFormatConverter,
 };
 use std::fmt::Write;
 
 use crate::smart_tools::{DiffLineKind, LocalSmartAssistant};
-use crate::EasyOfficeIpcRouter;
+use crate::ConsorsOfficeIpcRouter;
 
 /// Maximum input paragraphs accepted per side before rejecting Fail-Closed.
 const MAX_COMPARE_INPUT_PARAGRAPHS: usize = 8_192;
@@ -20,15 +20,17 @@ const MAX_COMPARE_FILE_BYTES: usize = 10 * 1_048_576;
 fn parse_paragraph_array(
     entries: &[(String, StrictJsonValue)],
     key: &str,
-) -> Result<Vec<String>, EasyOfficeError> {
+) -> Result<Vec<String>, ConsorsOfficeError> {
     let val = StrictJsonValue::get_field(entries, key).ok_or_else(|| {
-        EasyOfficeError::InvalidArgument(format!("문서 비교: '{key}'가 필요합니다."))
+        ConsorsOfficeError::InvalidArgument(format!("문서 비교: '{key}'가 필요합니다."))
     })?;
     let arr = val.as_array().ok_or_else(|| {
-        EasyOfficeError::InvalidArgument(format!("문서 비교: '{key}'는 문자열 배열이어야 합니다."))
+        ConsorsOfficeError::InvalidArgument(format!(
+            "문서 비교: '{key}'는 문자열 배열이어야 합니다."
+        ))
     })?;
     if arr.len() > MAX_COMPARE_INPUT_PARAGRAPHS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "문서 비교 '{key}' 문단 수({})가 허용 상한({MAX_COMPARE_INPUT_PARAGRAPHS})을 초과했습니다.",
             arr.len()
         )));
@@ -37,13 +39,13 @@ fn parse_paragraph_array(
     let mut total_bytes = 0usize;
     for item in arr {
         let s = item.as_str().ok_or_else(|| {
-            EasyOfficeError::InvalidArgument(format!(
+            ConsorsOfficeError::InvalidArgument(format!(
                 "문서 비교: '{key}' 항목은 문자열이어야 합니다."
             ))
         })?;
         total_bytes = total_bytes.saturating_add(s.len());
         if total_bytes > MAX_COMPARE_TEXT_BYTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "문서 비교 '{key}' 본문 크기가 허용 상한({MAX_COMPARE_TEXT_BYTES} bytes)을 초과했습니다."
             )));
         }
@@ -55,31 +57,31 @@ fn parse_paragraph_array(
 fn decode_comparison_file_paragraphs(
     source_b64: &str,
     file_name: Option<&str>,
-) -> Result<Vec<String>, EasyOfficeError> {
+) -> Result<Vec<String>, ConsorsOfficeError> {
     let b64 = source_b64.trim();
     if b64.len() > MAX_COMPARE_FILE_BYTES / 3 * 4 + 8 {
-        return Err(EasyOfficeError::PayloadTooLarge {
+        return Err(ConsorsOfficeError::PayloadTooLarge {
             actual: b64.len() / 4 * 3,
             max: MAX_COMPARE_FILE_BYTES,
         });
     }
-    let raw = EasyOfficeIpcRouter::decode_base64(b64).ok_or_else(|| {
-        EasyOfficeError::InvalidArgument(
+    let raw = ConsorsOfficeIpcRouter::decode_base64(b64).ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument(
             "비교 대상 파일의 Base64 데이터가 올바르지 않습니다.".to_string(),
         )
     })?;
     if raw.len() > MAX_COMPARE_FILE_BYTES {
-        return Err(EasyOfficeError::PayloadTooLarge {
+        return Err(ConsorsOfficeError::PayloadTooLarge {
             actual: raw.len(),
             max: MAX_COMPARE_FILE_BYTES,
         });
     }
     if raw.is_empty() {
-        return Err(EasyOfficeError::EmptyPayload);
+        return Err(ConsorsOfficeError::EmptyPayload);
     }
     let decoded = UniversalFormatConverter::decode_rich(&raw, file_name)?;
     let DecodedContent::Document(rich) = decoded.content else {
-        return Err(EasyOfficeError::InvalidArgument(
+        return Err(ConsorsOfficeError::InvalidArgument(
             "문서 비교는 워드·한글·텍스트 계열 문서만 지원합니다.".to_string(),
         ));
     };
@@ -89,15 +91,15 @@ fn decode_comparison_file_paragraphs(
     let push_line = |buf: &mut Vec<String>,
                      bytes: &mut usize,
                      text: String|
-     -> Result<(), EasyOfficeError> {
+     -> Result<(), ConsorsOfficeError> {
         if buf.len() >= MAX_COMPARE_INPUT_PARAGRAPHS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "비교 대상 문서 문단 수가 허용 상한({MAX_COMPARE_INPUT_PARAGRAPHS})을 초과했습니다."
                 )));
         }
         *bytes = bytes.saturating_add(text.len());
         if *bytes > MAX_COMPARE_TEXT_BYTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "비교 대상 문서 본문이 허용 크기 상한을 초과했습니다.".to_string(),
             ));
         }
@@ -137,7 +139,7 @@ fn decode_comparison_file_paragraphs(
 /// Runs paragraph-level LCS diff with explicit `>512` truncation reporting (`PD-418`).
 pub(crate) fn handle_compare_documents(
     entries: &[(String, StrictJsonValue)],
-) -> Result<String, EasyOfficeError> {
+) -> Result<String, ConsorsOfficeError> {
     let before = parse_paragraph_array(entries, "before")?;
     let after = if let Some(b64) = StrictJsonValue::get_str(entries, "afterSourceBase64") {
         let name = StrictJsonValue::get_str(entries, "afterFileName");

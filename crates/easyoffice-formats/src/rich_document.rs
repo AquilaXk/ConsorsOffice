@@ -15,8 +15,8 @@ use crate::rich_notes::{
 };
 use crate::rich_table::RichTable;
 use crate::{
-    DocumentFormat, EasyOfficeError, HwpxCodec, UniversalDocumentModel, UniversalFormatConverter,
-    XlsxFormulaCache,
+    ConsorsOfficeError, DocumentFormat, HwpxCodec, UniversalDocumentModel,
+    UniversalFormatConverter, XlsxFormulaCache,
 };
 
 /// Horizontal paragraph alignment.
@@ -691,7 +691,7 @@ impl UniversalFormatConverter {
         doc: &RichDocument,
         format: DocumentFormat,
         formula_cache: Option<&XlsxFormulaCache>,
-    ) -> Result<Vec<u8>, EasyOfficeError> {
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
         use crate::rich_writers as w;
         match format {
             DocumentFormat::Docx => w::pack_docx_rich(doc),
@@ -730,7 +730,7 @@ impl UniversalFormatConverter {
         format: DocumentFormat,
         formula_cache: Option<&XlsxFormulaCache>,
         thumbnail_png: Option<&[u8]>,
-    ) -> Result<Vec<u8>, EasyOfficeError> {
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
         let Some(png) = thumbnail_png.filter(|_| crate::supports_thumbnail(format)) else {
             return Self::encode_rich(doc, format, formula_cache);
         };

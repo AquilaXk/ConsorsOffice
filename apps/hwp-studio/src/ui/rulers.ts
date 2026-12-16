@@ -1,4 +1,4 @@
-// EasyOffice-only module: 보기 > 문서 창 > 가로 눈금자 / 세로 눈금자 (PD-447), the two check items of the official 보기 menu
+// ConsorsOffice-only module: 보기 > 문서 창 > 가로 눈금자 / 세로 눈금자 (PD-447), the two check items of the official 보기 menu
 // (help page [보기] 메뉴, 문서 창). The rulers are the editor's own `Ruler` canvases (#h-ruler, #v-ruler); this only shows or hides them.
 // The choice is a window display preference, not part of the document (the HWP and HWPX formats have no field for it), so it is kept
 // in localStorage like 도구 상자 라벨 표시, and both rulers are shown at the start. The page-side rules are in eo-overrides.css.

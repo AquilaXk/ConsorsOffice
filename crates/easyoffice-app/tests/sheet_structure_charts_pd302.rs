@@ -3,13 +3,13 @@
 //! for a sheet that says nothing, the width of the request's `defaultColWidth` otherwise, PD-305).
 //! A bad chart in the request is refused before the session changes.
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{StrictJsonValue, MAX_CHARTS_PER_SHEET};
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{StrictJsonValue, MAX_CHARTS_PER_SHEET};
 
 const EMU_PER_PX: u64 = 9_525;
 
 fn call(body: &str) -> StrictJsonValue {
-    let res = EasyOfficeIpcRouter::dispatch("evaluate_sheet", body).unwrap();
+    let res = ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", body).unwrap();
     StrictJsonValue::parse(&res).unwrap()
 }
 
@@ -160,7 +160,7 @@ fn a_hostile_default_font_refuses_the_request() {
     ] {
         let body = structure(&id, "col", "insert", 1, 1, &font);
         assert!(
-            EasyOfficeIpcRouter::dispatch("evaluate_sheet", &body).is_err(),
+            ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", &body).is_err(),
             "{font}"
         );
     }
@@ -204,7 +204,7 @@ fn the_pixels_of_a_column_edit_follow_the_default_width_of_the_sheet() {
             2,
             &format!(r#"{field},"charts":{charts}"#),
         );
-        let result = EasyOfficeIpcRouter::dispatch("evaluate_sheet", &body);
+        let result = ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", &body);
         assert_eq!(result.is_ok(), ok, "{field}");
     }
 }
@@ -318,7 +318,7 @@ fn a_hostile_chart_is_refused_before_the_session_changes() {
     for bad in bad_charts {
         let body = structure(&id, "row", "insert", 1, 1, &format!(r#""charts":{bad}"#));
         assert!(
-            EasyOfficeIpcRouter::dispatch("evaluate_sheet", &body).is_err(),
+            ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", &body).is_err(),
             "{}",
             &bad[..bad.len().min(80)]
         );

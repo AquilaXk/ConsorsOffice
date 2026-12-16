@@ -7,7 +7,7 @@
 
 use super::bits::RowBits;
 use crate::functions_date_fin::civil_from_serial;
-use easyoffice_formats::{DateGroup, DateUnit, MAX_FILTER_DATE_GROUPS};
+use consorsoffice_formats::{DateGroup, DateUnit, MAX_FILTER_DATE_GROUPS};
 use std::collections::{BTreeMap, HashSet};
 use std::hash::{BuildHasherDefault, Hasher};
 

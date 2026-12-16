@@ -5,10 +5,10 @@ use std::process::Command;
 use std::sync::Arc;
 use std::time::Instant;
 
-use easyoffice_app::cli_args::InspectArgs;
-use easyoffice_app::inspect_cli::{run_inspect_cli, run_inspect_cli_with_limit};
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{
+use consorsoffice_app::cli_args::InspectArgs;
+use consorsoffice_app::inspect_cli::{run_inspect_cli, run_inspect_cli_with_limit};
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{
     base64_codec, deflate_zlib, CellBox, CellLink, CellStyle, CellValueKind, Cmp, DataValidation,
     DocumentFormat, DvAlert, DvKind, IeeeCrc32, PdfSerializer, RichAlignment, RichBlock,
     RichDocument, RichImage, RichListKind, RichPageFrame, RichPageMargins, RichPaper,
@@ -140,7 +140,7 @@ fn xlsx_file_and_session_readback_report_formulas_formats_slicers_spills_and_dv_
         ..SheetRules::default()
     };
 
-    let xlsx_bytes = easyoffice_formats::OoxmlCodec::pack_xlsx_multi_styled(
+    let xlsx_bytes = consorsoffice_formats::OoxmlCodec::pack_xlsx_multi_styled(
         &sheets,
         &[Default::default(), Default::default()],
         &[st, SheetStyling::default()],
@@ -148,7 +148,7 @@ fn xlsx_file_and_session_readback_report_formulas_formats_slicers_spills_and_dv_
     .expect("pack styled xlsx");
     let b64 = base64_codec::encode(&xlsx_bytes);
 
-    let resp = EasyOfficeIpcRouter::dispatch(
+    let resp = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(
             r#"{{"action":"inspect","fileName":"매출점검.xlsx","sourceBase64":"{b64}","range":"'매출'!A1:E7"}}"#
@@ -217,7 +217,7 @@ fn xlsx_file_and_session_readback_report_formulas_formats_slicers_spills_and_dv_
     assert_eq!(field(dv0, "alert").as_str(), Some("stop"));
 
     // Live stateful RecalcSession inspection + owner isolation
-    let opened = EasyOfficeIpcRouter::dispatch_for_owner(
+    let opened = ConsorsOfficeIpcRouter::dispatch_for_owner(
         "evaluate_sheet",
         r#"{"sessionAction":"open","sheets":["Sheet1"]}"#,
         "win-owner-1",
@@ -227,7 +227,7 @@ fn xlsx_file_and_session_readback_report_formulas_formats_slicers_spills_and_dv_
         .as_str()
         .unwrap()
         .to_string();
-    EasyOfficeIpcRouter::dispatch_for_owner(
+    ConsorsOfficeIpcRouter::dispatch_for_owner(
         "evaluate_sheet",
         &format!(
             r#"{{"sessionAction":"apply","session":"{sid}","changes":[{{"sheet":"Sheet1","cell":"A1","value":"10"}},{{"sheet":"Sheet1","cell":"A2","value":"=A1*3"}},{{"sheet":"Sheet1","cell":"A3","value":"=1/0"}}]}}"#
@@ -235,7 +235,7 @@ fn xlsx_file_and_session_readback_report_formulas_formats_slicers_spills_and_dv_
         "win-owner-1",
     )
     .unwrap();
-    let live_inspect = EasyOfficeIpcRouter::dispatch_for_owner(
+    let live_inspect = ConsorsOfficeIpcRouter::dispatch_for_owner(
         "evaluate_sheet",
         &format!(r#"{{"sessionAction":"inspect","session":"{sid}","range":"A1:A3"}}"#),
         "win-owner-1",
@@ -246,7 +246,7 @@ fn xlsx_file_and_session_readback_report_formulas_formats_slicers_spills_and_dv_
     assert_eq!(field(live_checks, "totalFormulaCells").as_u64(), Some(2));
     assert_eq!(field(live_checks, "totalErrorCells").as_u64(), Some(1));
 
-    let wrong_owner = EasyOfficeIpcRouter::dispatch_for_owner(
+    let wrong_owner = ConsorsOfficeIpcRouter::dispatch_for_owner(
         "evaluate_sheet",
         &format!(r#"{{"sessionAction":"inspect","session":"{sid}"}}"#),
         "win-intruder",
@@ -329,7 +329,7 @@ fn document_pages_and_hwpx_readback_extract_outline_equations_tables_and_integri
     ] {
         let encoded = UniversalFormatConverter::encode_rich(&doc, fmt, None).unwrap();
         let b64 = base64_codec::encode(&encoded);
-        let resp = EasyOfficeIpcRouter::dispatch(
+        let resp = ConsorsOfficeIpcRouter::dispatch(
             "convert_document_format",
             &format!(
                 r#"{{"action":"inspect","fileName":"report.{}","sourceBase64":"{b64}"}}"#,
@@ -488,7 +488,7 @@ fn slides_and_pdf_readback_report_structure_and_lint_checks() {
         official_agency: None,
     };
     let pptx = UniversalFormatConverter::encode(&deck, DocumentFormat::Pptx).unwrap();
-    let pptx_resp = EasyOfficeIpcRouter::dispatch(
+    let pptx_resp = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(
             r#"{{"action":"inspect","fileName":"deck.pptx","sourceBase64":"{}"}}"#,
@@ -507,7 +507,7 @@ fn slides_and_pdf_readback_report_structure_and_lint_checks() {
     assert_eq!(field(s_checks, "denseSlides").as_array().unwrap().len(), 1);
 
     let pdf_bytes = build_pdf_with_outlines_links_and_acroform();
-    let pdf_resp = EasyOfficeIpcRouter::dispatch(
+    let pdf_resp = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(
             r#"{{"action":"inspect","fileName":"contract.pdf","sourceBase64":"{}"}}"#,
@@ -571,14 +571,14 @@ fn cli_inspect_executes_end_to_end_and_enforces_security_and_size_guards() {
     assert_eq!(field(rr, "returnedCount").as_u64(), Some(3));
 
     // Real binary subprocess execution
-    let bin = env!("CARGO_BIN_EXE_easyoffice-app");
+    let bin = env!("CARGO_BIN_EXE_consorsoffice-app");
     let output = Command::new(bin)
         .arg("--inspect")
         .arg(&xlsx_path)
         .arg("--range")
         .arg("C1")
         .output()
-        .expect("spawn easyoffice-app --inspect");
+        .expect("spawn consorsoffice-app --inspect");
     assert!(output.status.success(), "{:?}", output);
     let stdout = String::from_utf8(output.stdout).unwrap();
     let cli_root = parse_obj(stdout.trim());
@@ -670,7 +670,7 @@ fn readback_10k_cells_benchmark() {
     let iters = 10u32;
     let start = Instant::now();
     for _ in 0..iters {
-        let out = EasyOfficeIpcRouter::dispatch("evaluate_sheet", &payload).unwrap();
+        let out = ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", &payload).unwrap();
         assert!(out.contains("\"totalFormulaCells\":5000"));
     }
     let avg_ms = start.elapsed().as_secs_f64() * 1000.0 / f64::from(iters);
@@ -680,7 +680,7 @@ fn readback_10k_cells_benchmark() {
 #[test]
 fn evaluate_sheet_reports_blocked_and_connect_error_buckets() {
     let payload = r#"{"action":"inspect","sheets":["S1"],"range":"A1:D1","cells":[{"sheet":"S1","cell":"A1","value":"=IMAGE(\"https://example.invalid/a.png\")"},{"sheet":"S1","cell":"B1","value":"=CALL(\"Kernel32\",\"GetTickCount\",\"J\")"},{"sheet":"S1","cell":"C1","value":"=REGISTER.ID(\"Kernel32\",\"GetTickCount\")"},{"sheet":"S1","cell":"D1","value":"=STOCKHISTORY(\"MSFT\",DATE(2026,1,1))"}]}"#;
-    let out = EasyOfficeIpcRouter::dispatch("evaluate_sheet", payload).unwrap();
+    let out = ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", payload).unwrap();
     let root = parse_obj(&out);
     let sheets = field(&root, "sheets").as_array().unwrap();
     let err_counts = field(sheets[0].as_object().unwrap(), "errorCounts")
@@ -787,7 +787,7 @@ fn pdf_decode_returns_structured_outline_nodes_and_empty_when_absent() {
         r#"{{"action":"decode","fileName":"nested.pdf","sourceBase64":"{}"}}"#,
         base64_codec::encode(&nested_pdf)
     );
-    let dec_resp = EasyOfficeIpcRouter::dispatch("convert_document_format", &dec_req).unwrap();
+    let dec_resp = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &dec_req).unwrap();
     let root = parse_obj(&dec_resp);
     let outlines = field(&root, "pdfOutlines").as_array().unwrap();
     assert_eq!(outlines.len(), 3);
@@ -818,7 +818,8 @@ fn pdf_decode_returns_structured_outline_nodes_and_empty_when_absent() {
         r#"{{"action":"decode","fileName":"plain.pdf","sourceBase64":"{}"}}"#,
         base64_codec::encode(&plain_pdf)
     );
-    let plain_resp = EasyOfficeIpcRouter::dispatch("convert_document_format", &plain_req).unwrap();
+    let plain_resp =
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", &plain_req).unwrap();
     let plain_root = parse_obj(&plain_resp);
     assert!(field(&plain_root, "pdfOutlines")
         .as_array()

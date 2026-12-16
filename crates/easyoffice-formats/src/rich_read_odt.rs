@@ -28,7 +28,7 @@ use crate::rich_table::{
 use crate::rich_xml::{check_paragraph_depth, take_toc_page, toc_role_from_name, CharFmt};
 use crate::xml_stream::{attr, Attrs, XmlEvent, XmlReader};
 use crate::{
-    DocumentFormat, EasyOfficeError, OdfCodec, RichBlock, RichColumns, RichDocument, RichField,
+    ConsorsOfficeError, DocumentFormat, OdfCodec, RichBlock, RichColumns, RichDocument, RichField,
     RichImage, RichListKind, RichParagraph, RichRun, ZipArchiveCodec, ZipArchiveEntry,
     ZipSecurityPolicy,
 };
@@ -133,7 +133,7 @@ impl<'a> OdtWalker<'a> {
     }
 
     /// Handles an element start; returns true when the subtree must be skipped.
-    fn on_start(&mut self, name: &str, attrs: &Attrs<'_>) -> Result<bool, EasyOfficeError> {
+    fn on_start(&mut self, name: &str, attrs: &Attrs<'_>) -> Result<bool, ConsorsOfficeError> {
         match name {
             "office:document-content" => {
                 self.title = attr(attrs, "title").unwrap_or_default().into_owned()
@@ -308,7 +308,7 @@ impl<'a> OdtWalker<'a> {
         self.span_fmts.push(merge_span_fmt(cur, add));
     }
 
-    fn push_inline(&mut self, text: &str) -> Result<(), EasyOfficeError> {
+    fn push_inline(&mut self, text: &str) -> Result<(), ConsorsOfficeError> {
         if self.in_field || self.paras.is_empty() {
             return Ok(());
         }
@@ -332,7 +332,7 @@ impl<'a> OdtWalker<'a> {
         &mut self,
         events: &[XmlEvent<'_>],
         entry_by_path: &HashMap<&str, &ZipArchiveEntry>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let Some(frame) = read_frame(events) else {
             self.warn_once(UNSUPPORTED_OBJECT_NOTE);
             return Ok(());
@@ -370,7 +370,7 @@ impl<'a> OdtWalker<'a> {
         Ok(())
     }
 
-    fn on_end(&mut self, name: &str) -> Result<(), EasyOfficeError> {
+    fn on_end(&mut self, name: &str) -> Result<(), ConsorsOfficeError> {
         match name {
             "office:automatic-styles" | "office:font-face-decls" => {
                 self.in_automatic_styles = false
@@ -435,7 +435,7 @@ impl<'a> OdtWalker<'a> {
         text: String,
         spans: &[(u32, u32, String)],
         rich_paras: Option<&[crate::rich_table::RichCellParagraph]>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let (row_span, col_span, repeated) = self.cell_shape;
         let repeated = repeated.min(self.padding_room()).max(1);
         let (cell_style, cell_images) = self.table_state.finish_cell();
@@ -481,7 +481,7 @@ impl<'a> OdtWalker<'a> {
         }
     }
 
-    fn finish_paragraph(&mut self) -> Result<(), EasyOfficeError> {
+    fn finish_paragraph(&mut self) -> Result<(), ConsorsOfficeError> {
         let Some(mut p) = self.paras.pop() else {
             return Ok(());
         };
@@ -591,7 +591,7 @@ impl<'a> OdtWalker<'a> {
 }
 
 /// Decodes `content.xml` (and `styles.xml`) of an ODT package.
-pub(crate) fn read_odt(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), EasyOfficeError> {
+pub(crate) fn read_odt(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), ConsorsOfficeError> {
     let entries = ZipArchiveCodec::unpack(bytes, &ZipSecurityPolicy::default())?;
     // Every XML entry (styles.xml and content.xml included) is checked once, here.
     let parts = checked_zip_xml_entries_for(&entries, Some(DocumentFormat::Odt))?;
@@ -599,14 +599,14 @@ pub(crate) fn read_odt(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), Easy
         entries.iter().map(|e| (e.path.as_str(), e)).collect();
     if let Some(&m) = entry_by_path.get("mimetype") {
         if std::str::from_utf8(&m.data).unwrap_or_default().trim() != OdfCodec::MIMETYPE_ODT {
-            return Err(EasyOfficeError::SignatureMismatch {
+            return Err(ConsorsOfficeError::SignatureMismatch {
                 expected: crate::ContainerFamily::ZipOdf,
                 detail: "ODF mimetype이 텍스트 문서(ODT)가 아닙니다.".to_string(),
             });
         }
     }
     let xml = checked_part(&parts, "content.xml").ok_or_else(|| {
-        EasyOfficeError::CorruptedContainer(
+        ConsorsOfficeError::CorruptedContainer(
             "ODF 필수 엔트리 'content.xml'이 누락되었습니다.".to_string(),
         )
     })?;

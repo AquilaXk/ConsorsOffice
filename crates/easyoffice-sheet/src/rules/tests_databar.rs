@@ -1,6 +1,6 @@
 use super::tests::{eval, rule, workbook};
 use super::*;
-use easyoffice_formats::{CfBarAxis, CfBarDirection, CfKind, CfValue, ValueKind};
+use consorsoffice_formats::{CfBarAxis, CfBarDirection, CfKind, CfValue, ValueKind};
 
 fn make_workbook(values: &[&str]) -> WorkbookEngine {
     let pairs: Vec<(String, &str)> = values

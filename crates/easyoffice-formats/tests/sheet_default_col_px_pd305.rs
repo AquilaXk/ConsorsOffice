@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     encode_sheet_pdf, read_sheet_styling, CellStyle, ChartAnchor, ChartKind, ChartLegendPos,
     ChartSeriesRef, DefaultColWidth, DefaultFont, DocumentFormat, OdfCodec, OdsUnpacked,
     OoxmlCodec, SheetChart, SheetGrid, SheetStyling, ZipArchiveCodec, ZipSecurityPolicy,

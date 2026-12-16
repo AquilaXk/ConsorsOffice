@@ -2,12 +2,12 @@ import Darwin
 import Foundation
 
 /// Largest file the extensions read; the Rust side refuses the same size (render.rs MAX_INPUT_BYTES).
-let easyOfficeQuickLookMaxFileSize = 50 * 1024 * 1024
+let consorsOfficeQuickLookMaxFileSize = 50 * 1024 * 1024
 /// Largest thumbnail side in pixels (render.rs MAX_PNG_SIDE).
-let easyOfficeQuickLookMaxThumbnailDimension: UInt32 = 2048
+let consorsOfficeQuickLookMaxThumbnailDimension: UInt32 = 2048
 
 /// Status codes of the Rust side (status.rs).
-enum EasyOfficeQuickLookStatus: Int32 {
+enum ConsorsOfficeQuickLookStatus: Int32 {
     case ok = 0
     case invalidInput = 1
     case parseFailed = 2
@@ -20,7 +20,7 @@ enum EasyOfficeQuickLookStatus: Int32 {
 
 /// Any failure ends in the system's default icon or preview (the extensions never draw a stand-in),
 /// so the cases only differ in the reason that is logged.
-enum EasyOfficeQuickLookError: Error {
+enum ConsorsOfficeQuickLookError: Error {
     case fileTooLarge
     case notRegularFile
     case emptyData
@@ -34,7 +34,7 @@ enum EasyOfficeQuickLookError: Error {
         case .emptyData: return "empty-data"
         case .renderFailed: return "render-failed"
         case .status(let code):
-            switch EasyOfficeQuickLookStatus(rawValue: code) {
+            switch ConsorsOfficeQuickLookStatus(rawValue: code) {
             case .invalidInput: return "invalid-input"
             case .parseFailed: return "parse-failed"
             case .emptyDocument: return "empty-document"
@@ -49,9 +49,9 @@ enum EasyOfficeQuickLookError: Error {
 }
 
 /// Copies a buffer of the Rust side into `Data` and releases it.
-func easyOfficeQuickLookData(from bytes: EasyOfficeQuickLookBytes) throws -> Data {
+func consorsOfficeQuickLookData(from bytes: ConsorsOfficeQuickLookBytes) throws -> Data {
     guard let ptr = bytes.ptr, bytes.len > 0 else {
-        throw EasyOfficeQuickLookError.renderFailed
+        throw ConsorsOfficeQuickLookError.renderFailed
     }
     defer { eo_ql_free_bytes(ptr, bytes.len) }
     return Data(bytes: ptr, count: bytes.len)
@@ -59,30 +59,30 @@ func easyOfficeQuickLookData(from bytes: EasyOfficeQuickLookBytes) throws -> Dat
 
 /// Reads the file Finder names via a safe file descriptor loop without mmap to prevent SIGBUS crashes.
 /// Validates regular file status and bounds size during chunked Darwin reads.
-func easyOfficeQuickLookReadFile(_ fileURL: URL) throws -> Data {
+func consorsOfficeQuickLookReadFile(_ fileURL: URL) throws -> Data {
     let path = fileURL.resolvingSymlinksInPath().path
     let fd = Darwin.open(path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW)
     guard fd >= 0 else {
-        throw EasyOfficeQuickLookError.notRegularFile
+        throw ConsorsOfficeQuickLookError.notRegularFile
     }
     defer { Darwin.close(fd) }
 
     var st = stat()
     guard fstat(fd, &st) == 0 else {
-        throw EasyOfficeQuickLookError.notRegularFile
+        throw ConsorsOfficeQuickLookError.notRegularFile
     }
     guard (st.st_mode & S_IFMT) == S_IFREG else {
-        throw EasyOfficeQuickLookError.notRegularFile
+        throw ConsorsOfficeQuickLookError.notRegularFile
     }
-    if st.st_size > off_t(easyOfficeQuickLookMaxFileSize) {
-        throw EasyOfficeQuickLookError.fileTooLarge
+    if st.st_size > off_t(consorsOfficeQuickLookMaxFileSize) {
+        throw ConsorsOfficeQuickLookError.fileTooLarge
     }
     if st.st_size == 0 {
-        throw EasyOfficeQuickLookError.emptyData
+        throw ConsorsOfficeQuickLookError.emptyData
     }
 
     var data = Data()
-    data.reserveCapacity(Int(min(st.st_size, off_t(easyOfficeQuickLookMaxFileSize))))
+    data.reserveCapacity(Int(min(st.st_size, off_t(consorsOfficeQuickLookMaxFileSize))))
     let bufferSize = 64 * 1024
     var buffer = [UInt8](repeating: 0, count: bufferSize)
 
@@ -95,20 +95,20 @@ func easyOfficeQuickLookReadFile(_ fileURL: URL) throws -> Data {
             if errno == EINTR {
                 continue
             }
-            throw EasyOfficeQuickLookError.renderFailed
+            throw ConsorsOfficeQuickLookError.renderFailed
         }
-        if data.count + bytesRead > easyOfficeQuickLookMaxFileSize {
-            throw EasyOfficeQuickLookError.fileTooLarge
+        if data.count + bytesRead > consorsOfficeQuickLookMaxFileSize {
+            throw ConsorsOfficeQuickLookError.fileTooLarge
         }
         data.append(buffer, count: bytesRead)
     }
 
     if data.isEmpty {
-        throw EasyOfficeQuickLookError.emptyData
+        throw ConsorsOfficeQuickLookError.emptyData
     }
     return data
 }
 
-func easyOfficeQuickLookFailureReason(for error: Error) -> String {
-    (error as? EasyOfficeQuickLookError)?.reason ?? "io-error"
+func consorsOfficeQuickLookFailureReason(for error: Error) -> String {
+    (error as? ConsorsOfficeQuickLookError)?.reason ?? "io-error"
 }

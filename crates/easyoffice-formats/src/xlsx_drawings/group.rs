@@ -20,7 +20,7 @@ use crate::sheet_styling::sheet_shapes::{
 };
 use crate::sheet_styling::xlsx_charts::local_name;
 use crate::xml_stream::{XmlEvent, XmlReader};
-use crate::{EasyOfficeError, SheetChart, XmlSanitizer};
+use crate::{ConsorsOfficeError, SheetChart, XmlSanitizer};
 
 pub(super) enum EmitUnit {
     Chart(usize),
@@ -468,7 +468,7 @@ pub(super) fn parse_grp_sp_children(
     out: &mut Vec<DrawingAnchorRaw>,
     group_counter: &mut usize,
     used_group_ids: &mut HashSet<String>,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     struct GrpState {
         name: String,
         frame: GroupFrame,
@@ -479,7 +479,7 @@ pub(super) fn parse_grp_sp_children(
     }
     *group_counter += 1;
     if *group_counter > MAX_OBJECT_GROUPS_PER_SHEET {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "시트 개체 그룹 수가 허용 상한({MAX_OBJECT_GROUPS_PER_SHEET})을 초과했습니다."
         )));
     }
@@ -572,13 +572,13 @@ pub(super) fn parse_grp_sp_children(
                 match tag {
                     "grpSp" => {
                         if stack.len() >= MAX_OBJECT_GROUP_DEPTH {
-                            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                                 "시트 개체 그룹 중첩 깊이가 허용 상한({MAX_OBJECT_GROUP_DEPTH})을 초과했습니다."
                             )));
                         }
                         *group_counter += 1;
                         if *group_counter > MAX_OBJECT_GROUPS_PER_SHEET {
-                            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                                 "시트 개체 그룹 수가 허용 상한({MAX_OBJECT_GROUPS_PER_SHEET})을 초과했습니다."
                             )));
                         }
@@ -726,7 +726,7 @@ pub(super) fn parse_grp_sp_children(
                         raw.group_chain = stack.iter().map(|g| g.name.clone()).collect();
                         out.push(raw);
                         if out.len() > MAX_DRAWING_ANCHORS {
-                            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                                 "시트 드로잉 요소 수가 허용 상한({MAX_DRAWING_ANCHORS})을 초과했습니다."
                             )));
                         }
@@ -763,7 +763,7 @@ pub(super) fn record_group_membership(
     arrange: &mut SheetObjectArrange,
     leaf_id: &str,
     chain: &[String],
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     if chain.is_empty() {
         return Ok(());
     }
@@ -776,7 +776,7 @@ pub(super) fn record_group_membership(
         if let Some(existing) = arrange.groups.iter_mut().find(|g| g.id == *gid) {
             if !existing.members.iter().any(|m| m == member) {
                 if existing.members.len() >= MAX_OBJECT_GROUP_MEMBERS {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "개체 그룹 '{}'의 구성원 수가 허용 상한({MAX_OBJECT_GROUP_MEMBERS})을 초과했습니다.",
                         gid
                     )));
@@ -785,7 +785,7 @@ pub(super) fn record_group_membership(
             }
         } else {
             if arrange.groups.len() >= MAX_OBJECT_GROUPS_PER_SHEET {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "시트 개체 그룹 수가 허용 상한({MAX_OBJECT_GROUPS_PER_SHEET})을 초과했습니다."
                 )));
             }

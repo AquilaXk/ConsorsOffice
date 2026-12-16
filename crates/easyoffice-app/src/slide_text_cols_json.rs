@@ -4,7 +4,9 @@
 
 use std::fmt::Write;
 
-use easyoffice_formats::{EasyOfficeError, TextColumns, MAX_COLUMN_SPACING_CPT, MAX_TEXT_COLUMNS};
+use consorsoffice_formats::{
+    ConsorsOfficeError, TextColumns, MAX_COLUMN_SPACING_CPT, MAX_TEXT_COLUMNS,
+};
 
 use crate::convert_structured::{as_object, field, invalid, JsonObject};
 use crate::slide_ext_json::num;
@@ -15,7 +17,7 @@ fn whole(
     key: &str,
     range: std::ops::RangeInclusive<u32>,
     default: Option<u32>,
-) -> Result<u32, EasyOfficeError> {
+) -> Result<u32, ConsorsOfficeError> {
     let out_of_range = || {
         invalid(format!(
             "슬라이드 텍스트 열 '{key}'는 {}~{}의 정수여야 합니다.",
@@ -38,7 +40,7 @@ fn whole(
 }
 
 /// `textCols` of an element: `None` when it has none.
-pub(crate) fn parse_text_cols(obj: &JsonObject) -> Result<Option<TextColumns>, EasyOfficeError> {
+pub(crate) fn parse_text_cols(obj: &JsonObject) -> Result<Option<TextColumns>, ConsorsOfficeError> {
     let Some(v) = field(obj, "textCols") else {
         return Ok(None);
     };

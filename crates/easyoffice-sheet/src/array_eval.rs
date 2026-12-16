@@ -563,7 +563,7 @@ impl SheetEngine {
         ctx: &mut EvalContext<'_>,
         depth: usize,
     ) -> Option<Val> {
-        let folded = easyoffice_formats::fold_name(&n.name);
+        let folded = consorsoffice_formats::fold_name(&n.name);
         let scope = n.scope.as_deref().unwrap_or(&self.name);
         if let Some(entry) = self.names.resolved_expr(&folded, scope) {
             return Some(match entry {

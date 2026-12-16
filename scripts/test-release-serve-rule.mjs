@@ -10,7 +10,7 @@ test("flags a published cli-serve archive", () => {
 
 test("flags --serve invocations and the CLI binary", () => {
   assert.equal(findServeReleaseViolations("run: app --serve 8787").length, 1);
-  assert.ok(findServeReleaseViolations("cp target/release/easyoffice-app.exe dist/").length >= 1);
+  assert.ok(findServeReleaseViolations("cp target/release/consorsoffice-app.exe dist/").length >= 1);
 });
 
 test("ignores comment lines", () => {

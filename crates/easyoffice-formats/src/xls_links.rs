@@ -8,7 +8,7 @@
 
 use crate::sheet_links::{CellLink, LinkAllowance, LinkCollector, SheetLinks};
 use crate::utf16_swar::decode_utf16le_swar;
-use crate::{CellBox, EasyOfficeError, MAX_BIFF8_COL, MAX_BIFF8_RECORD_DATA_LEN, MAX_BIFF8_ROW};
+use crate::{CellBox, ConsorsOfficeError, MAX_BIFF8_COL, MAX_BIFF8_RECORD_DATA_LEN, MAX_BIFF8_ROW};
 
 /// MS-XLS §2.4.140 `HLink` BIFF8 opcode.
 pub(crate) const HLINK: u16 = 0x01B8;
@@ -356,15 +356,18 @@ pub(crate) fn fits(link: &CellLink) -> bool {
 }
 
 /// Serializes all hyperlinks in `links` into a BIFF8 worksheet substream.
-pub(crate) fn write_links(stream: &mut Vec<u8>, links: &SheetLinks) -> Result<(), EasyOfficeError> {
+pub(crate) fn write_links(
+    stream: &mut Vec<u8>,
+    links: &SheetLinks,
+) -> Result<(), ConsorsOfficeError> {
     for (&(row, col), link) in links {
         if row > MAX_BIFF8_ROW || col > MAX_BIFF8_COL {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "BIFF8 하이퍼링크 칸(row={row}, col={col})이 명세 상한(row<={MAX_BIFF8_ROW}, col<={MAX_BIFF8_COL})을 초과했습니다."
             )));
         }
         if !fits(link) {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "BIFF8 하이퍼링크 칸(row={row}, col={col})의 레코드가 {MAX_BIFF8_RECORD_DATA_LEN}바이트를 넘습니다."
             )));
         }

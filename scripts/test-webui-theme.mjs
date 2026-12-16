@@ -10,7 +10,7 @@ import { readText } from "./test-support/read-text.mjs";
 
 const UI_DIR = new URL("../crates/easyoffice-app/ui/", import.meta.url);
 const read = (name) => readText(fileURLToPath(new URL(name, UI_DIR)));
-const STORAGE_KEY = "easyoffice.theme-mode";
+const STORAGE_KEY = "consorsoffice.theme-mode";
 
 function memoryStorage() {
   const map = new Map();

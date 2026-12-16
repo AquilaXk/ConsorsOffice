@@ -1,6 +1,6 @@
 //! Fail-closed bounds and adversarial input verification across formula modules.
 
-use easyoffice_sheet::{EvaluatedCellValue, FormulaError, SheetEngine};
+use consorsoffice_sheet::{EvaluatedCellValue, FormulaError, SheetEngine};
 
 #[test]
 fn bessel_and_financial_iteration_caps_fail_closed() {

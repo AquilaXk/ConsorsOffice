@@ -1,7 +1,7 @@
 //! PD-402: merged table cells (`gridSpan`, `rowSpan`, `hMerge`, `vMerge`) survive a PPTX and an ODP round trip, and
 //! hostile spans in a file never index outside the grid.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     ElementFx, OdfCodec, OoxmlCodec, RichSlide, RichSlideDeck, SlideBox, SlideElement, SlideExt,
     SlideMasterLayout, TableSpan, ZipArchiveCodec, ZipSecurityPolicy,
 };

@@ -6,7 +6,7 @@
 #[allow(dead_code, reason = "the shared builders; this test uses one of them")]
 mod image_fixture;
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     docx_bytes_to_dotx, pack_dotx_rich, DecodedContent, DocumentFormat, RichBlock, RichDocument,
     RichImage, RichImageCrop, RichImageLayout, RichParagraph, RichRun, RichTable,
     UniversalFormatConverter, ZipArchiveCodec, ZipSecurityPolicy,

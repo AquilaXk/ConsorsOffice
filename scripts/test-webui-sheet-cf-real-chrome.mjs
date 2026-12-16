@@ -7,11 +7,11 @@ import { findChrome } from "./hwp-studio-harness.mjs";
 
 // The conditional formatting menu in a real headless browser against the real engine (PD-282): the nested submenus opened by
 // the mouse, the quick dialogs with their live preview, the galleries, clearing, undo and the rule manager, driven over CDP with
-// the browser's own profile. It needs a built `easyoffice-app` (`EO_APP`, or `target-193/debug` or `target/debug` of this
+// the browser's own profile. It needs a built `consorsoffice-app` (`EO_APP`, or `target-193/debug` or `target/debug` of this
 // checkout) and a Chrome (`CHROME_PATH` or the usual install places); without them the tests are skipped. With `EO_SHOTS` set to
 // a directory the run also saves its screens there, in the light and in the dark theme.
 
-const exe = process.platform === "win32" ? "easyoffice-app.exe" : "easyoffice-app";
+const exe = process.platform === "win32" ? "consorsoffice-app.exe" : "consorsoffice-app";
 const APP = [process.env.EO_APP, ...["target-193", "target"].map((dir) => path.join(REPO, dir, "debug", exe))].find((file) => file && fs.existsSync(file));
 let CHROME = null;
 try {
@@ -19,7 +19,7 @@ try {
 } catch {
   CHROME = null;
 }
-const skip = !APP || !CHROME ? "needs a built easyoffice-app and a Chrome (EO_APP, CHROME_PATH)" : false;
+const skip = !APP || !CHROME ? "needs a built consorsoffice-app and a Chrome (EO_APP, CHROME_PATH)" : false;
 const SHOTS = process.env.EO_SHOTS || "";
 
 const KEYS = {

@@ -1,5 +1,5 @@
 use super::{assert_err, assert_num, assert_rel, assert_text, eval};
-use easyoffice_sheet::{FormulaError, SheetEngine};
+use consorsoffice_sheet::{FormulaError, SheetEngine};
 use std::f64::consts::PI;
 
 #[test]

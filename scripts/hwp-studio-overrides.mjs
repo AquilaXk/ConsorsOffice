@@ -23,9 +23,9 @@ const OVERLAY_NON_OVERRIDE = new Set([
   "src/eo-overrides.css",
   "src/style.css",
   "src/vite-env.d.ts",
-  // EasyOffice-only module (no upstream counterpart): shell shortcut forwarding over the embed port.
+  // ConsorsOffice-only module (no upstream counterpart): shell shortcut forwarding over the embed port.
   "src/embed/shell-shortcuts.ts",
-  // EasyOffice-only modules split out of main.ts: global shortcuts, file input and drop, open pipeline,
+  // ConsorsOffice-only modules split out of main.ts: global shortcuts, file input and drop, open pipeline,
   // status-bar zoom controls, toolbar wiring and the contextual toolbar groups.
   "src/embed/global-shortcuts.ts",
   "src/embed/file-drop.ts",
@@ -34,34 +34,34 @@ const OVERLAY_NON_OVERRIDE = new Set([
   "src/ui/zoom-controls.ts",
   "src/ui/toolbar-wiring.ts",
   "src/ui/context-toolbar-groups.ts",
-  // EasyOffice-only module: the 파일 menu as shell commands, shell theme and recent documents.
+  // ConsorsOffice-only module: the 파일 menu as shell commands, shell theme and recent documents.
   "src/embed/shell-menu.ts",
-  // EasyOffice-only module: page batches for the shell's print path (getPrintPages RPC).
+  // ConsorsOffice-only module: page batches for the shell's print path (getPrintPages RPC).
   "src/embed/print-batch.ts",
-  // EasyOffice-only module: bounded paragraph range read and single-snapshot batch edits for Copilot (copilot-v1).
+  // ConsorsOffice-only module: bounded paragraph range read and single-snapshot batch edits for Copilot (copilot-v1).
   "src/embed/copilot-bridge.ts",
-  // EasyOffice-only module: the installed fonts as the editor's host-font provider, asked over the embed port (PD-128).
+  // ConsorsOffice-only module: the installed fonts as the editor's host-font provider, asked over the embed port (PD-128).
   "src/embed/host-fonts.ts",
-  // EasyOffice-only module (참조 앱 port): the 보기 menu toggle for the toolbar labels.
+  // ConsorsOffice-only module (참조 앱 port): the 보기 menu toggle for the toolbar labels.
   "src/ui/toolbar-labels.ts",
-  // EasyOffice-only module (참조 앱 menu event id): the 표 menu's 셀 선택 command.
+  // ConsorsOffice-only module (참조 앱 menu event id): the 표 menu's 셀 선택 command.
   "src/command/cell-selection.ts",
-  // EasyOffice-only module: the keys and key labels of the official 한글 menu pages (PD-396).
+  // ConsorsOffice-only module: the keys and key labels of the official 한글 menu pages (PD-396).
   "src/command/official-shortcuts.ts",
-  // EasyOffice-only modules: 쪽 번호 매기기 (dialog over the engine's setPageNumberPosition) and 구역 나누기 (splitSection) (PD-403).
+  // ConsorsOffice-only modules: 쪽 번호 매기기 (dialog over the engine's setPageNumberPosition) and 구역 나누기 (splitSection) (PD-403).
   "src/command/page-number.ts",
   "src/command/page-number-model.ts",
   "src/command/section-break.ts",
   "src/command/convert-editable.ts",
   "src/styles/page-number.css",
-  // EasyOffice-only modules (PD-447): 날짜/시간 문자열·코드·형식 (the local rhwp patch insertDateField), 개요 번호 모양
+  // ConsorsOffice-only modules (PD-447): 날짜/시간 문자열·코드·형식 (the local rhwp patch insertDateField), 개요 번호 모양
   // (createNumbering and setSectionDef), 정렬 (the local rhwp patch permuteParagraphs) and the 눈금자 check items.
   "src/command/date-time.ts",
   "src/command/date-time-model.ts",
   "src/command/outline.ts",
   "src/command/outline-model.ts",
   "src/command/sort.ts",
-  // EasyOffice-only modules (PD-452): 파일 이름 넣기 (the local rhwp patch insertFileNameField), 글자 겹치기 (the engine's insertCharOverlap),
+  // ConsorsOffice-only modules (PD-452): 파일 이름 넣기 (the local rhwp patch insertFileNameField), 글자 겹치기 (the engine's insertCharOverlap),
   // 개요 적용/해제 (the editor's applyStyle) and 편집 > 글자 바꾸기 (대문자/소문자, 전각/반각, 일어: replaceText over the block).
   "src/command/file-name.ts",
   "src/command/overlap.ts",
@@ -72,24 +72,24 @@ const OVERLAY_NON_OVERRIDE = new Set([
   "src/command/char-convert-model.ts",
   "src/command/sort-model.ts",
   "src/ui/rulers.ts",
-  // EasyOffice-only module (the reference editor's save-password dialog and WASM export): 보안 ▸ 문서 암호 설정 (PD-396).
+  // ConsorsOffice-only module (the reference editor's save-password dialog and WASM export): 보안 ▸ 문서 암호 설정 (PD-396).
   "src/embed/save-password.ts",
-  // EasyOffice-only modules (PD-459): 보안 ▸ 문서 암호 변경 및 해제 (the dialog over the password the editor holds) and 쪽 ▸ 다단 설정 나누기
+  // ConsorsOffice-only modules (PD-459): 보안 ▸ 문서 암호 변경 및 해제 (the dialog over the password the editor holds) and 쪽 ▸ 다단 설정 나누기
   // (the local rhwp patch insertColumnDefBreak).
   "src/embed/password-change-dialog.ts",
   "src/command/column-break.ts",
-  // EasyOffice-only module (PD-477): 쪽 ▸ 다단 설정 at caret (local rhwp patch getColumnDefAt / setColumnDefAt).
+  // ConsorsOffice-only module (PD-477): 쪽 ▸ 다단 설정 at caret (local rhwp patch getColumnDefAt / setColumnDefAt).
   "src/command/column-settings.ts",
-  // EasyOffice-only module: the shell's edit commands go to a focused dialog text field, never the document.
+  // ConsorsOffice-only module: the shell's edit commands go to a focused dialog text field, never the document.
   "src/embed/text-field-edit.ts",
-  // EasyOffice-only module (참조 앱 port): macOS shortcut labels and the chrome context-menu guard.
+  // ConsorsOffice-only module (참조 앱 port): macOS shortcut labels and the chrome context-menu guard.
   "src/embed/desktop-chrome.ts",
-  // EasyOffice-only modules (참조 앱 port): cut deletes a text selection only after the clipboard accepted it.
+  // ConsorsOffice-only modules (참조 앱 port): cut deletes a text selection only after the clipboard accepted it.
   "src/command/clipboard-cut.ts",
   "src/command/safe-cut.ts",
-  // EasyOffice-only modules (참조 앱 port): custom select combo boxes, color picker palette, font authoring policy, font-set dialog rules and popup coordinator.
+  // ConsorsOffice-only modules (참조 앱 port): custom select combo boxes, color picker palette, font authoring policy, font-set dialog rules and popup coordinator.
   "src/core/font-authoring-policy.ts",
-  // EasyOffice-only module: the nine static Pretendard catalog names served by the one variable file (PD-298).
+  // ConsorsOffice-only module: the nine static Pretendard catalog names served by the one variable file (PD-298).
   "src/core/pretendard-variable.ts",
   "src/ui/toolbar-popup.ts",
   "src/ui/custom-select.ts",

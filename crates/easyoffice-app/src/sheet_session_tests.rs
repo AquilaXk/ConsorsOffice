@@ -1,7 +1,7 @@
 use super::*;
 
 fn dispatch(command: &str, payload: &str) -> String {
-    EasyOfficeIpcRouter::dispatch(command, payload).unwrap()
+    ConsorsOfficeIpcRouter::dispatch(command, payload).unwrap()
 }
 
 fn open(sheets: &str) -> String {
@@ -30,7 +30,7 @@ fn close(id: &str) -> String {
 fn change(sheet: &str, cell: &str, value: &str) -> String {
     format!(
         "{{\"sheet\":\"{sheet}\",\"cell\":\"{cell}\",\"value\":\"{}\"}}",
-        EasyOfficeIpcRouter::escape_json_str(value)
+        ConsorsOfficeIpcRouter::escape_json_str(value)
     )
 }
 
@@ -135,7 +135,7 @@ fn unknown_closed_and_owner_closed_sessions_answer_expired_not_an_error() {
     close(&id);
     assert_eq!(apply(&id, &change("S", "A1", "1")), expired);
 
-    let owned = EasyOfficeIpcRouter::dispatch_for_owner(
+    let owned = ConsorsOfficeIpcRouter::dispatch_for_owner(
         "evaluate_sheet",
         "{\"sessionAction\":\"open\",\"sheets\":[\"S\"]}",
         "win-owner-test",
@@ -147,7 +147,7 @@ fn unknown_closed_and_owner_closed_sessions_answer_expired_not_an_error() {
         change("S", "A1", "1")
     );
     let as_owner = |owner: &str| {
-        EasyOfficeIpcRouter::dispatch_for_owner("evaluate_sheet", &payload, owner).unwrap()
+        ConsorsOfficeIpcRouter::dispatch_for_owner("evaluate_sheet", &payload, owner).unwrap()
     };
     assert!(as_owner("win-owner-test").contains("\"changed\":[]"));
     assert_eq!(
@@ -174,7 +174,7 @@ fn malformed_requests_are_rejected_and_leave_the_session_intact() {
         format!("{{\"sessionAction\":\"apply\",\"session\":\"{id}\",\"changes\":[{{\"sheet\":\"S\",\"cell\":\"A1\",\"value\":[1]}}]}}"),
     ] {
         assert!(
-            EasyOfficeIpcRouter::dispatch("evaluate_sheet", &bad).is_err(),
+            ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", &bad).is_err(),
             "{bad}"
         );
     }
@@ -182,7 +182,7 @@ fn malformed_requests_are_rejected_and_leave_the_session_intact() {
         "{\"sessionAction\":\"open\",\"sheets\":[\" \"]}",
         "{\"sessionAction\":\"open\"}",
     ] {
-        assert!(EasyOfficeIpcRouter::dispatch("evaluate_sheet", bad_open).is_err());
+        assert!(ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", bad_open).is_err());
     }
     let res = apply(&id, &change("S", "B1", "=A1+1"));
     assert!(res.contains("\"cell\":\"B1\",\"value\":\"2\""), "{res}");
@@ -214,15 +214,15 @@ fn put(raw: &str, n: u32) -> Vec<CellChange> {
         .collect()
 }
 
-fn alive(r: Result<Applied, EasyOfficeError>) -> bool {
+fn alive(r: Result<Applied, ConsorsOfficeError>) -> bool {
     matches!(r.unwrap(), Applied::Done(_))
 }
 
-fn gone(r: Result<Applied, EasyOfficeError>) -> bool {
+fn gone(r: Result<Applied, ConsorsOfficeError>) -> bool {
     matches!(r.unwrap(), Applied::Expired)
 }
 
-fn refused(r: Result<Applied, EasyOfficeError>) -> bool {
+fn refused(r: Result<Applied, ConsorsOfficeError>) -> bool {
     matches!(r.unwrap(), Applied::Refused)
 }
 
@@ -370,7 +370,7 @@ fn total_cell_pressure_evicts_older_sessions_first() {
 
 /// One rule that paints every cell of `range` whose number is above zero.
 fn paint_positive(range: &str) -> SheetRules {
-    use easyoffice_formats::{parse_sqref, CellBorders, CfKind, CfRule, CfStyle, Cmp};
+    use consorsoffice_formats::{parse_sqref, CellBorders, CfKind, CfRule, CfStyle, Cmp};
     SheetRules {
         cf: vec![CfRule {
             ranges: parse_sqref(range),
@@ -464,7 +464,7 @@ fn rules_past_the_session_budget_are_refused_and_the_session_lives() {
     let id = numbers(&reg, 1_000, t);
     assert!(matches!(
         reg.set_rules(&id, "", "S", paint_positive("A1:A1000"), t),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
     assert_eq!(
         held_bytes(&reg, &id),
@@ -564,7 +564,7 @@ fn bootstrap_advertises_sheet_sessions() {
 }
 
 /// Measurement harness (not run by default):
-/// `cargo test -p easyoffice-app --release --lib -- --ignored --nocapture ipc_recalc_bench`
+/// `cargo test -p consorsoffice-app --release --lib -- --ignored --nocapture ipc_recalc_bench`
 ///
 /// Per edit of one cell: the stateless `evaluate_sheet` (every cell and every formula target in the
 /// request, the workbook rebuilt and recomputed) against the session `apply` action (the one cell).
@@ -688,7 +688,7 @@ fn session_open_enforces_total_byte_budget_and_lru_eviction() {
     });
     assert!(matches!(
         tiny.open(&["S1".to_string()], "win1", now),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 
@@ -775,7 +775,7 @@ fn session_apply_enforces_post_recalc_footprint_limits() {
     let res = reg.apply(&id, "owner", &changes, true, now);
     assert!(matches!(
         res,
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
     // The exceeded session must be evicted/removed from registry.
     assert!(!lock(&reg.inner).sessions.contains_key(&id));

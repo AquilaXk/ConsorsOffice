@@ -12,7 +12,7 @@ use crate::rich_document::{normalize_hex_color, MAX_PARA_SPACING_TWIPS};
 use crate::rich_xml::CharFmt;
 use crate::xml_stream::{attr, Attrs, XmlEvent, XmlReader};
 use crate::{
-    CharAdvanced, EasyOfficeError, RichAlignment, RichColumns, RichLineSpacing, RichListKind,
+    CharAdvanced, ConsorsOfficeError, RichAlignment, RichColumns, RichLineSpacing, RichListKind,
     RichScript,
 };
 
@@ -246,7 +246,7 @@ pub(super) fn read_styles_into(
     styles: &mut HashMap<String, StyleProps>,
     lists: &mut HashMap<String, OdtListStyle>,
     table_styles: &mut OdtTableStylesMap,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let mut cur: Option<(String, StyleProps)> = None;
     let mut cur_list: Option<String> = None;
     for ev in XmlReader::new(xml) {

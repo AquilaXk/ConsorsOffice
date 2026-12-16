@@ -2,8 +2,8 @@
 //! 동작 (jump to a slide on a click or when the pointer is over) of a slide object are saved to PPTX and read back. A preset,
 //! subtype or action the editor does not offer is left out or read as the default; an ODP save says what it cannot hold.
 
-use easyoffice_formats::{
-    odp_unsaved_extras_warnings, AnimClass, AnimDir, AnimEffect, AnimStart, EasyOfficeError,
+use consorsoffice_formats::{
+    odp_unsaved_extras_warnings, AnimClass, AnimDir, AnimEffect, AnimStart, ConsorsOfficeError,
     OdfCodec, OoxmlCodec, RichSlide, RichSlideDeck, SlideAction, SlideAnim, SlideBox, SlideElement,
     SlideExt, SlideJump, SlideTextAlign, ZipArchiveCodec, ZipSecurityPolicy,
 };
@@ -279,7 +279,10 @@ fn the_validator_refuses_a_class_or_an_option_an_effect_does_not_take() {
     for a in bad {
         let err = OoxmlCodec::pack_pptx_rich(&deck_with(vec![a.clone()]), false)
             .expect_err(&format!("{a:?}"));
-        assert!(matches!(err, EasyOfficeError::InvalidArgument(_)), "{a:?}");
+        assert!(
+            matches!(err, ConsorsOfficeError::InvalidArgument(_)),
+            "{a:?}"
+        );
     }
     assert_eq!(AnimEffect::Wheel.default_option(AnimClass::Entrance), 4);
     assert_eq!(AnimEffect::Split.default_option(AnimClass::Exit), 3);
@@ -465,7 +468,7 @@ fn the_validator_refuses_a_jump_to_a_slide_the_deck_does_not_have() {
         assert!(
             matches!(
                 OoxmlCodec::pack_pptx_rich(&d, false),
-                Err(EasyOfficeError::InvalidArgument(_))
+                Err(ConsorsOfficeError::InvalidArgument(_))
             ),
             "{place}"
         );

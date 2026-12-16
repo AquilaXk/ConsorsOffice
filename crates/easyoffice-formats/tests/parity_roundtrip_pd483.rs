@@ -3,11 +3,11 @@
 //! - Doc: image `flip_h`/`flip_v` + arbitrary rotation degrees across DOCX
 //! - Slide: `도형` animation inward (`AnimDir::In`) & outward (`AnimDir::Out`) across PPTX & ODP
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     normalize_text_rotation, read_sheet_styling, AnimClass, AnimDir, AnimEffect, AnimStart,
-    CellStyle, DecodedContent, DocumentFormat, EasyOfficeError, IeeeCrc32, OdfCodec, OdsUnpacked,
-    OoxmlCodec, RichBlock, RichDocument, RichImage, RichImageLayout, RichSlide, RichSlideDeck,
-    SheetStyling, SlideAnim, SlideBox, SlideElement, SlideExt, SlideTextAlign,
+    CellStyle, ConsorsOfficeError, DecodedContent, DocumentFormat, IeeeCrc32, OdfCodec,
+    OdsUnpacked, OoxmlCodec, RichBlock, RichDocument, RichImage, RichImageLayout, RichSlide,
+    RichSlideDeck, SheetStyling, SlideAnim, SlideBox, SlideElement, SlideExt, SlideTextAlign,
     UniversalFormatConverter, MAX_CELL_INDENT, VERTICAL_TEXT_ROTATION,
 };
 
@@ -117,7 +117,7 @@ fn doc_image_flip_and_free_rotation_round_trip_docx() {
             rotation_degrees: 360,
             ..RichImageLayout::default()
         }),
-        Err(EasyOfficeError::InvalidArgument(_))
+        Err(ConsorsOfficeError::InvalidArgument(_))
     ));
 
     let doc = RichDocument {
@@ -292,7 +292,7 @@ fn doc_image_flip_and_free_rotation_round_trip_odt() {
 
 #[test]
 fn xlsx_indent_above_255_clamps_to_max_cell_indent() {
-    use easyoffice_formats::{ZipArchiveCodec, ZipSecurityPolicy};
+    use consorsoffice_formats::{ZipArchiveCodec, ZipSecurityPolicy};
     let sheets: Vec<OdsUnpacked> = vec![("Sheet1".into(), vec![(0, 0, "A".into())])];
     let mut st = SheetStyling::default();
     st.cells.insert(
@@ -327,7 +327,7 @@ fn xlsx_indent_above_255_clamps_to_max_cell_indent() {
 
 #[test]
 fn ods_child_style_direction_ltr_clears_inherited_vertical_text() {
-    use easyoffice_formats::{ZipArchiveCodec, ZipSecurityPolicy};
+    use consorsoffice_formats::{ZipArchiveCodec, ZipSecurityPolicy};
     let sheets: Vec<OdsUnpacked> = vec![("Sheet1".into(), vec![(0, 0, "A".into())])];
     let mut st = SheetStyling::default();
     st.cells.insert(

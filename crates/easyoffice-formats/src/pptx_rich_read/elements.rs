@@ -23,7 +23,7 @@ use crate::rich_slide_ext::{ElementFx, MAX_DECK_EQUATIONS};
 use crate::rich_slide_media::{ClipReads, MediaClip};
 use crate::rich_slide_table::{scan_spans, DRAWINGML};
 use crate::xml_stream::{attr, local_name as loc, Attrs, XmlEvent};
-use crate::{EasyOfficeError, RichImage, ZipArchiveEntry};
+use crate::{ConsorsOfficeError, RichImage, ZipArchiveEntry};
 
 const MAX_GROUP_DEPTH: usize = 16;
 
@@ -31,17 +31,17 @@ fn parse_pt_pair(
     attrs: &Attrs<'_>,
     kx: &str,
     ky: &str,
-) -> Result<Option<(f64, f64)>, EasyOfficeError> {
+) -> Result<Option<(f64, f64)>, ConsorsOfficeError> {
     let (Some(xs), Some(ys)) = (attr(attrs, kx), attr(attrs, ky)) else {
         return Ok(None);
     };
     let (Ok(x), Ok(y)) = (xs.trim().parse::<f64>(), ys.trim().parse::<f64>()) else {
-        return Err(EasyOfficeError::InvalidArgument(format!(
+        return Err(ConsorsOfficeError::InvalidArgument(format!(
             "PPTX 개체 좌표/크기({kx}/{ky})가 숫자가 아닙니다."
         )));
     };
     if !x.is_finite() || !y.is_finite() {
-        return Err(EasyOfficeError::InvalidArgument(format!(
+        return Err(ConsorsOfficeError::InvalidArgument(format!(
             "PPTX 개체 좌표/크기({kx}/{ky})에 유한하지 않은 값이 포함되어 있습니다."
         )));
     }
@@ -133,12 +133,14 @@ pub(crate) fn resolve_rel_entry<'a>(
     rid: &str,
     kind: &str,
     ctx: &SlideCtx<'a>,
-) -> Result<(&'a str, &'a ZipArchiveEntry), EasyOfficeError> {
+) -> Result<(&'a str, &'a ZipArchiveEntry), ConsorsOfficeError> {
     let path = ctx.rels.get(rid).ok_or_else(|| {
-        EasyOfficeError::CorruptedContainer(format!("{kind} 관계 ID '{rid}'를 찾을 수 없습니다."))
+        ConsorsOfficeError::CorruptedContainer(format!(
+            "{kind} 관계 ID '{rid}'를 찾을 수 없습니다."
+        ))
     })?;
     let entry = *ctx.map.get(path.as_str()).ok_or_else(|| {
-        EasyOfficeError::CorruptedContainer(format!("{kind} 파트 '{path}'가 누락되었습니다."))
+        ConsorsOfficeError::CorruptedContainer(format!("{kind} 파트 '{path}'가 누락되었습니다."))
     })?;
     Ok((entry.path.as_str(), entry))
 }
@@ -149,7 +151,7 @@ pub(crate) fn parse_xfrm(
     sx: f64,
     sy: f64,
     groups: &[GroupFrame],
-) -> Result<Option<SlideBox>, EasyOfficeError> {
+) -> Result<Option<SlideBox>, ConsorsOfficeError> {
     let (mut off, mut ext, mut in_xfrm, mut in_tc) = (None, None, false, false);
     for ev in events {
         match ev {
@@ -172,7 +174,7 @@ pub(crate) fn parse_xfrm(
         return Ok(None);
     };
     if w < 0.0 || h < 0.0 {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "슬라이드 개체 크기({w:.1}x{h:.1})는 음수일 수 없습니다."
         )));
     }
@@ -186,7 +188,7 @@ pub(crate) fn parse_xfrm(
     Ok(Some(scaled))
 }
 
-fn parse_grp_frame(events: &[XmlEvent<'_>]) -> Result<GroupFrame, EasyOfficeError> {
+fn parse_grp_frame(events: &[XmlEvent<'_>]) -> Result<GroupFrame, ConsorsOfficeError> {
     let (mut off, mut ext, mut ch_off, mut ch_ext, mut in_xfrm) = (None, None, None, None, false);
     let (mut rot_deg, mut flip_h, mut flip_v) = (0.0, false, false);
     for ev in events {
@@ -218,7 +220,7 @@ fn parse_grp_frame(events: &[XmlEvent<'_>]) -> Result<GroupFrame, EasyOfficeErro
     let (ch_x, ch_y) = ch_off.unwrap_or((0.0, 0.0));
     let (ch_w, ch_h) = ch_ext.unwrap_or((0.0, 0.0));
     if gw < 0.0 || gh < 0.0 || ch_w < 0.0 || ch_h < 0.0 {
-        return Err(EasyOfficeError::InvalidArgument(
+        return Err(ConsorsOfficeError::InvalidArgument(
             "PPTX 그룹 크기(ext/chExt)는 음수일 수 없습니다.".to_string(),
         ));
     }
@@ -242,7 +244,7 @@ pub(super) fn parse_pic(
     fallback_id: &str,
     ctx: &mut SlideCtx<'_>,
     groups: &[GroupFrame],
-) -> Result<Option<(SlideElement, Option<MediaClip>)>, EasyOfficeError> {
+) -> Result<Option<(SlideElement, Option<MediaClip>)>, ConsorsOfficeError> {
     let (mut id, mut alt, mut rid) = (fallback_id.to_string(), String::new(), None);
     for ev in events {
         if let XmlEvent::Start { name, attrs } = ev {
@@ -284,7 +286,7 @@ fn parse_graphic_frame(
     ctx: &mut SlideCtx<'_>,
     groups: &[GroupFrame],
     loose: &mut Vec<String>,
-) -> Result<Option<SlideElement>, EasyOfficeError> {
+) -> Result<Option<SlideElement>, ConsorsOfficeError> {
     let mut id = fallback_id.to_string();
     let (mut chart_rid, mut is_table, mut header_row, mut fill) = (None, false, false, None);
     let (mut rows, mut cur_row, mut cell_paras, mut cur_p) =
@@ -423,7 +425,7 @@ pub(super) fn dispatch_shape_subtree(
     ctx: &mut SlideCtx<'_>,
     groups: &[GroupFrame],
     acc: &mut SlideAccum,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let fid = format!("el-{}", acc.els.len() + 1);
     let mut clip = None;
     // An equation (PD-408) is read from the shape of its `mc:Choice`; its fx are that shape's.
@@ -436,7 +438,7 @@ pub(super) fn dispatch_shape_subtree(
                 acc.total_math += 1;
                 let fallback_bytes = read.math.fallback.as_ref().map_or(0, |i| i.bytes().len());
                 if acc.total_img_b.saturating_add(fallback_bytes) > MAX_SLIDE_TOTAL_IMAGE_BYTES {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                         "슬라이드 전체 이미지 크기가 상한(128 MiB)을 초과했습니다.".to_string(),
                     ));
                 }
@@ -600,9 +602,9 @@ pub(super) fn walk_grp_sp(
     groups: &mut Vec<GroupFrame>,
     ctx: &mut SlideCtx<'_>,
     acc: &mut SlideAccum,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     if depth > MAX_GROUP_DEPTH {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "PPTX 그룹 중첩 깊이({depth})가 상한({MAX_GROUP_DEPTH})을 초과했습니다."
         )));
     }
@@ -643,7 +645,7 @@ pub(super) fn walk_grp_sp(
     let frame = frame.unwrap_or_default();
     let (first_el, mark) = (acc.els.len(), acc.x.members.len());
     groups.push(frame);
-    let res = (|| -> Result<(), EasyOfficeError> {
+    let res = (|| -> Result<(), ConsorsOfficeError> {
         for (kind, s, e) in children {
             let sub = &inner[s..=e];
             if kind == "grpSp" {

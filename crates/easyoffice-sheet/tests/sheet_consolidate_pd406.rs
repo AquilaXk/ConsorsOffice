@@ -3,7 +3,7 @@
 //! fold with the functions of 부분합 (code 9 sum, 1 average, 3 count of non-empty cells), text and empty cells do not enter a
 //! sum, and an error cell makes the result an error as it does in 부분합.
 
-use easyoffice_sheet::{EvaluatedCellValue, FormulaError, WorkbookEngine};
+use consorsoffice_sheet::{EvaluatedCellValue, FormulaError, WorkbookEngine};
 
 fn book() -> WorkbookEngine {
     let mut wb = WorkbookEngine::new();

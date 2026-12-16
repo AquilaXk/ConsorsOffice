@@ -8,7 +8,7 @@
 //! refuses a declaration with [`XmlSanitizer::validate_safe_xml`].
 
 use crate::deflate::inflate_raw_with_consumed;
-use crate::{EasyOfficeError, IeeeCrc32, XmlSanitizer};
+use crate::{ConsorsOfficeError, IeeeCrc32, XmlSanitizer};
 use std::borrow::Cow;
 
 const GZIP_MAGIC: [u8; 2] = [0x1F, 0x8B];
@@ -21,12 +21,12 @@ const FLAG_NAME: u8 = 0x08;
 const FLAG_COMMENT: u8 = 0x10;
 const FLAG_RESERVED: u8 = 0xE0;
 
-fn corrupt(message: &str) -> EasyOfficeError {
-    EasyOfficeError::CorruptedContainer(message.to_string())
+fn corrupt(message: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::CorruptedContainer(message.to_string())
 }
 
 /// Start of the deflate stream of a gzip member (RFC 1952 2.3), after the optional header fields.
-fn gzip_payload_start(data: &[u8]) -> Result<usize, EasyOfficeError> {
+fn gzip_payload_start(data: &[u8]) -> Result<usize, ConsorsOfficeError> {
     let bad = || corrupt("SVGZ 머리가 올바르지 않습니다.");
     if data.len() < GZIP_FIXED_HEADER + GZIP_TRAILER_LEN
         || data[2] != GZIP_METHOD_DEFLATE
@@ -73,7 +73,7 @@ fn gzip_payload_start(data: &[u8]) -> Result<usize, EasyOfficeError> {
 /// that is not UTF-8, that has a document type or entity declaration, or whose text (the inflated
 /// text for gzip) is longer than the budget: inflation stops at `max_bytes`, the compressed size
 /// is not limited here.
-pub fn checked_svg_text(data: &[u8], max_bytes: usize) -> Result<Cow<'_, str>, EasyOfficeError> {
+pub fn checked_svg_text(data: &[u8], max_bytes: usize) -> Result<Cow<'_, str>, ConsorsOfficeError> {
     let plain: Cow<[u8]> = if data.starts_with(&GZIP_MAGIC) {
         let start = gzip_payload_start(data)?;
         let (decoded, consumed) = inflate_raw_with_consumed(&data[start..], max_bytes, 0)?;
@@ -94,7 +94,7 @@ pub fn checked_svg_text(data: &[u8], max_bytes: usize) -> Result<Cow<'_, str>, E
         Cow::Borrowed(data)
     };
     if plain.len() > max_bytes {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "SVG 그림이 허용 크기를 넘습니다.".to_string(),
         ));
     }

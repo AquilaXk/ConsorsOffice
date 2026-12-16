@@ -1,5 +1,5 @@
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::StrictJsonValue;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::StrictJsonValue;
 
 const TINY_PNG_B64: &str =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==";
@@ -9,7 +9,7 @@ fn parse(json: &str) -> StrictJsonValue {
 }
 
 fn dispatch(cmd: &str, payload: &str) -> String {
-    EasyOfficeIpcRouter::dispatch_for_owner(cmd, payload, "pd470-test").expect("ipc dispatch ok")
+    ConsorsOfficeIpcRouter::dispatch_for_owner(cmd, payload, "pd470-test").expect("ipc dispatch ok")
 }
 
 #[test]
@@ -182,7 +182,7 @@ fn data_analysis_ipc_runs_and_rejects_hostile_inputs() {
     assert!(rows.len() >= 14);
 
     // Invalid tool fails closed
-    let bad = EasyOfficeIpcRouter::dispatch_for_owner(
+    let bad = ConsorsOfficeIpcRouter::dispatch_for_owner(
         "evaluate_sheet",
         &format!(
             r#"{{
@@ -212,7 +212,7 @@ fn data_analysis_ipc_runs_and_rejects_hostile_inputs() {
         } else {
             format!(r#""inputRange2": "{range2}","#)
         };
-        let null_param = EasyOfficeIpcRouter::dispatch_for_owner(
+        let null_param = ConsorsOfficeIpcRouter::dispatch_for_owner(
             "evaluate_sheet",
             &format!(
                 r#"{{

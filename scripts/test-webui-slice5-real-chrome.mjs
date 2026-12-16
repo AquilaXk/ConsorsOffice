@@ -5,7 +5,7 @@ import path from "node:path";
 import { REPO, sleep, startBrowser, startEngine, startUiServer } from "./bench-webui-support.mjs";
 import { findChrome } from "./hwp-studio-harness.mjs";
 
-const exe = process.platform === "win32" ? "easyoffice-app.exe" : "easyoffice-app";
+const exe = process.platform === "win32" ? "consorsoffice-app.exe" : "consorsoffice-app";
 const APP = [
   process.env.EO_APP,
   path.join(REPO, "../target-193/debug", exe),
@@ -19,7 +19,7 @@ try {
 } catch {
   CHROME = null;
 }
-const skip = !APP || !CHROME ? "needs easyoffice-app and Chrome (EO_APP, CHROME_PATH)" : false;
+const skip = !APP || !CHROME ? "needs consorsoffice-app and Chrome (EO_APP, CHROME_PATH)" : false;
 
 const CTRL = 2;
 const SHIFT = 8;

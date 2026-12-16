@@ -1,4 +1,4 @@
-// EasyOffice: the choices and the engine calls of 쪽 > 쪽 번호 매기기 (PD-403), apart from the dialog so that a test can load them.
+// ConsorsOffice: the choices and the engine calls of 쪽 > 쪽 번호 매기기 (PD-403), apart from the dialog so that a test can load them.
 // The engine calls are the reference editor's WASM `setPageNumberPosition` and `getPageNumberPosition` (rhwp 0.9, MIT).
 import type { WasmBridge } from '@/core/wasm-bridge';
 

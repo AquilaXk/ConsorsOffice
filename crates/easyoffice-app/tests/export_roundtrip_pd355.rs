@@ -1,9 +1,9 @@
-//! Real `EasyOfficeIpcRouter` end-to-end integration tests for PD-355:
+//! Real `ConsorsOfficeIpcRouter` end-to-end integration tests for PD-355:
 //! DOC -> `.pages` -> `decode` roundtrip (headings, tables, margins, headers/footers),
 //! BASE/BOARD/PDF export `sourceFormat` wiring, and AcroForm `fields` JSON extraction.
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{base64_codec, StrictJsonValue};
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{base64_codec, StrictJsonValue};
 
 fn field<'a>(obj: &'a [(String, StrictJsonValue)], key: &str) -> &'a StrictJsonValue {
     StrictJsonValue::get_field(obj, key).unwrap_or_else(|| panic!("missing key {key}"))
@@ -49,7 +49,7 @@ fn doc_to_pages_convert_then_decode_roundtrips_headings_table_styles_and_margins
         ]
     }"#;
     let convert_res =
-        parse_obj(&EasyOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap());
+        parse_obj(&ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap());
     assert_eq!(field(&convert_res, "status").as_str(), Some("OK"));
     assert_eq!(field(&convert_res, "targetFormat").as_str(), Some("pages"));
     let pages_b64 = field(&convert_res, "convertedBase64").as_str().unwrap();
@@ -57,8 +57,9 @@ fn doc_to_pages_convert_then_decode_roundtrips_headings_table_styles_and_margins
     let decode_req = format!(
         r#"{{"action":"decode","fileName":"분기실적.pages","sourceBase64":"{pages_b64}"}}"#
     );
-    let decode_res =
-        parse_obj(&EasyOfficeIpcRouter::dispatch("convert_document_format", &decode_req).unwrap());
+    let decode_res = parse_obj(
+        &ConsorsOfficeIpcRouter::dispatch("convert_document_format", &decode_req).unwrap(),
+    );
     assert_eq!(field(&decode_res, "format").as_str(), Some("pages"));
     assert_eq!(field(&decode_res, "module").as_str(), Some("DOC"));
 
@@ -96,7 +97,7 @@ fn base_board_and_pdf_exports_succeed_with_expected_ipc_source_formats() {
         "sheets": [{"name": "고객", "cells": [{"ref": "A1", "raw": "이름"}, {"ref": "B1", "raw": "홍길동"}]}]
     }"#;
     let base_res =
-        parse_obj(&EasyOfficeIpcRouter::dispatch("convert_document_format", base_csv).unwrap());
+        parse_obj(&ConsorsOfficeIpcRouter::dispatch("convert_document_format", base_csv).unwrap());
     assert_eq!(field(&base_res, "targetFormat").as_str(), Some("csv"));
     let csv_bytes =
         base64_codec::decode(field(&base_res, "convertedBase64").as_str().unwrap()).unwrap();
@@ -104,7 +105,7 @@ fn base_board_and_pdf_exports_succeed_with_expected_ipc_source_formats() {
 
     // Invalid legacy `"base"` sourceFormat must be refused (regression guard for export-dialog.js).
     let bad_base = r#"{"sourceFormat":"base","targetFormat":"csv","title":"x","sheets":[]}"#;
-    assert!(EasyOfficeIpcRouter::dispatch("convert_document_format", bad_base).is_err());
+    assert!(ConsorsOfficeIpcRouter::dispatch("convert_document_format", bad_base).is_err());
 
     let board_pdf = r#"{
         "sourceFormat": "pptx",
@@ -116,7 +117,7 @@ fn base_board_and_pdf_exports_succeed_with_expected_ipc_source_formats() {
         ]}]
     }"#;
     let board_res =
-        parse_obj(&EasyOfficeIpcRouter::dispatch("convert_document_format", board_pdf).unwrap());
+        parse_obj(&ConsorsOfficeIpcRouter::dispatch("convert_document_format", board_pdf).unwrap());
     assert_eq!(field(&board_res, "targetFormat").as_str(), Some("pdf"));
     let pdf_bytes =
         base64_codec::decode(field(&board_res, "convertedBase64").as_str().unwrap()).unwrap();
@@ -129,8 +130,9 @@ fn base_board_and_pdf_exports_succeed_with_expected_ipc_source_formats() {
         "blocks": [{"type": "paragraph", "runs": [{"text": "본문 첫 줄"}]}],
         "pdf": {"rotationDegrees": 0}
     }"#;
-    let txt_res =
-        parse_obj(&EasyOfficeIpcRouter::dispatch("convert_document_format", pdf_to_txt).unwrap());
+    let txt_res = parse_obj(
+        &ConsorsOfficeIpcRouter::dispatch("convert_document_format", pdf_to_txt).unwrap(),
+    );
     let txt_bytes =
         base64_codec::decode(field(&txt_res, "convertedBase64").as_str().unwrap()).unwrap();
     assert!(String::from_utf8_lossy(&txt_bytes).contains("본문 첫 줄"));
@@ -172,8 +174,9 @@ fn pdf_decode_includes_extracted_acroform_fields_array() {
         r#"{{"action":"decode","fileName":"form.pdf","sourceBase64":"{}"}}"#,
         base64_codec::encode(&pdf)
     );
-    let res =
-        parse_obj(&EasyOfficeIpcRouter::dispatch("convert_document_format", &decode_req).unwrap());
+    let res = parse_obj(
+        &ConsorsOfficeIpcRouter::dispatch("convert_document_format", &decode_req).unwrap(),
+    );
     let pdf_form = field(&res, "pdfForm").as_object().unwrap();
     assert_eq!(field(pdf_form, "hasAcroForm").as_bool(), Some(true));
     assert_eq!(field(pdf_form, "fieldCount").as_u64(), Some(2));

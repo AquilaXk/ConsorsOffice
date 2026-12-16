@@ -1,7 +1,7 @@
 # ConsorsOffice × rhwp 통합 설계서 (HWP 엔진·편집기 도입)
 
 - 작성일: 2026-11-06
-- 대상 저장소: `aquilaxk/easyoffice` `origin/main` = `54edd83` (#121 Windows 데스크톱 셸 병합 직후). #111(파일 열기)은 아직 `feat/webui-file-open`(`9c0911c`)에만 있다.
+- 대상 저장소: `aquilaxk/consorsoffice` `origin/main` = `54edd83` (#121 Windows 데스크톱 셸 병합 직후). #111(파일 열기)은 아직 `feat/webui-file-open`(`9c0911c`)에만 있다.
 - 참조 저장소(읽기 전용, 실행·빌드하지 않음)
   - rhwp: `https://github.com/edwardkim/rhwp` @ `1a76570e833917d15817415a53c09ad61ab3203f` (v0.8.7, 2026-10-06). MIT.
   - 참조 앱: `` @ `80888af2b8c8a18aea16f824d2d92309a290b1ad` (v0.4.5, 2026-10-08). MIT. 이 커밋의 서브모듈 gitlink도 rhwp `1a76570e…`(v0.8.7)를 가리킨다.
@@ -86,7 +86,7 @@
 
 ### 1.3 ConsorsOffice가 유지하는 것
 
-- **엔진 크레이트 전부**: `easyoffice-formats`(20종 포맷 레지스트리, 컨테이너 보안 가드, 변환기 코덱. `hwp5_codec.rs`, `hwpx_codec.rs`, `rich_*` 포함), `easyoffice-sheet`, `easyoffice-layout`, 그리고 `easyoffice-app`(15종 IPC, `--serve`, 리본, PII).
+- **엔진 크레이트 전부**: `consorsoffice-formats`(20종 포맷 레지스트리, 컨테이너 보안 가드, 변환기 코덱. `hwp5_codec.rs`, `hwpx_codec.rs`, `rich_*` 포함), `consorsoffice-sheet`, `consorsoffice-layout`, 그리고 `consorsoffice-app`(15종 IPC, `--serve`, 리본, PII).
 - **모듈 UI**: SHEET, SLIDE, PDF, 일괄 변환기(CONV)는 변경 없음. DOC은 기존 contenteditable 편집기를 유지하되 문자 런 모델을 보강(작업 항목 7).
 - **변환기**: HWP↔DOCX/PDF 변환은 계속 `convert_document_format`(ConsorsOffice 코덱)이 맡는다. rhwp 기반 변환은 §3.6 네이티브 어댑터 도입 뒤 별도 결정(§8 Q4).
 - **셸**: 15종 IPC 계약, 단일 `ipc_dispatch`, `save_document_file`(경로는 Rust 대화상자에서만 나옴), `on_navigation` 제한, `withGlobalTauri: false`.
@@ -200,7 +200,7 @@ iframe은 **HWP 모듈을 처음 활성화할 때 지연 생성**한다. 그래�
 | 단축키 | 1) iframe에 포커스가 있으면 부모 `keydown`이 실행되지 않음<br>2) 오버레이가 `WORKSPACE_SHORTCUT_BINDINGS` 중 셸 소유 키(`Ctrl+S`, `Ctrl+O`, `Ctrl+Alt+O`, `Ctrl+P`; 명령 팔레트 `Ctrl+/`와 `Ctrl+K`는 편집기 자체 키)만 `preventDefault` 후 포트로 부모에 전달<br>3) `Ctrl+Z/Y/B/I/U`는 rhwp가 처리<br>4) 키 목록은 부모가 연결 시 보냄(SSOT 유지) |
 | 실행 취소 | 1) HWP 문서 이력의 원천은 rhwp(`engine/history.ts` `CommandHistory`(최대 1000) + Rust 스냅샷)<br>2) ConsorsOffice 편집 메뉴의 실행 취소/다시 실행은 HWP 활성 시 `automation.execute('edit:undo'/'edit:redo')`<br>3) `ribbon_session.rs`의 HWP 모듈 스택(PD-069)은 HWP 활성 시 쓰지 않음 |
 | 수정 상태 | 1) PD-072의 DOM FNV 지문 대신 `document-change-events-v1` + `getDocumentState()`(revision/dirty) 사용<br>2) `beforeunload` 등록 조건에 "HWP dirty" 추가 |
-| 자동 저장 | 1) PD-072 `localStorage` 스냅샷은 5 MB 한도라 HWP 바이너리를 담을 수 없음<br>2) HWP는 **IndexedDB**(`easyoffice.hwp.autosave.v1`)에 `{tabId, fileName, format, savedAt, revision, bytes}`를 디바운스 저장(`exportHwp` 결과)<br>3) `localStorage` 스냅샷에는 탭 참조만 넣음<br>4) 업스트림 `src/recovery/`(IndexedDB 복구)를 그대로 쓸지 부모 소유로 할지는 §8 Q9. 권장은 부모 소유: 복원 UI와 검증을 ConsorsOffice가 통제하고, 복원 전 `FormatDetector` 통과를 필수로 함<br>5) 큰 문서의 `exportHwp` 비용(§6.1) 때문에 HWP 자동 저장 간격은 5초 이상 + 유휴 시점으로 함 |
+| 자동 저장 | 1) PD-072 `localStorage` 스냅샷은 5 MB 한도라 HWP 바이너리를 담을 수 없음<br>2) HWP는 **IndexedDB**(`consorsoffice.hwp.autosave.v1`)에 `{tabId, fileName, format, savedAt, revision, bytes}`를 디바운스 저장(`exportHwp` 결과)<br>3) `localStorage` 스냅샷에는 탭 참조만 넣음<br>4) 업스트림 `src/recovery/`(IndexedDB 복구)를 그대로 쓸지 부모 소유로 할지는 §8 Q9. 권장은 부모 소유: 복원 UI와 검증을 ConsorsOffice가 통제하고, 복원 전 `FormatDetector` 통과를 필수로 함<br>5) 큰 문서의 `exportHwp` 비용(§6.1) 때문에 HWP 자동 저장 간격은 5초 이상 + 유휴 시점으로 함 |
 | 인쇄 | 1) 5단계에서 참조 앱 `print-dialog.ts` 방식 적용(iframe 안에서 `renderPageSvg` → `@media print` → `window.print()`)<br>2) WebView2 인쇄 대화상자의 "PDF로 저장"이 6단계 전까지의 PDF 경로 |
 | 테마 | rhwp-studio 토큰을 그대로 사용(`docs/design-system.md`, PD-098). 업스트림 `theme-init.js`는 부모가 보낸 테마 값으로 초기화 |
 
@@ -250,7 +250,7 @@ rhwp 저장소는 **추적 파일 41,624개, 약 5.3 GB**다 `[확인]`(`git ls-
 | 대상 | 툴체인 | 근거 |
 |---|---|---|
 | 엔진 크레이트 4종 | MSRV 1.85(`rust-version.workspace = true`), CI는 러너 기본 stable | 변경 없음 |
-| `easyoffice-desktop` | `rust-version = "1.90"` | 변경 없음(1~5단계) |
+| `consorsoffice-desktop` | `rust-version = "1.90"` | 변경 없음(1~5단계) |
 | rhwp WASM | **1.93.1** + `wasm32-unknown-unknown` + wasm-pack 0.14.0 | `third_party/rhwp/rust-toolchain.toml` |
 | (선택) `crates/easyoffice-rhwp-adapter` | `rust-version = "1.93"`, `default-members` 제외 | 6단계 이후. 이 크레이트에 의존하는 순간 desktop도 1.93 이상이 됨 |
 
@@ -288,7 +288,7 @@ rhwp 저장소는 **추적 파일 41,624개, 약 5.3 GB**다 `[확인]`(`git ls-
 | 작업 | 변경 | 추가 시간 `[추정]` |
 |---|---|---|
 | `ci.yml` `verify`(macos-15) | 1) 서브모듈 미체크아웃<br>2) 위생 가드가 gitlink·`config/rhwp-upstream.json`·`vendor/rhwp-core` 해시 검증<br>3) `node --test scripts/test-webui-hwp-host.mjs`(가짜 iframe·MessagePort로 부모 프로토콜 검증) 추가 | +10~20초 |
-| `ci.yml` `verify-windows`(windows-latest, 제한 50분) | 1) `scripts/checkout-rhwp.mjs`(sparse): +1~2분<br>2) `node scripts/verify-rhwp-upstream.mjs`<br>3) `npm ci --ignore-scripts` + `vite build`(`scripts/build-hwp-studio.mjs`): +1.5~3분, npm 캐시 사용<br>4) 번들 정적 검사(외부 URL·`eval`·`new Function`): +수 초<br>5) Tauri 빌드: 12 MB wasm brotli 압축·내장 +0.5~1분<br>6) `--smoke` 확장(HWP 패널 iframe `ready` → `createBlankDocument` → `exportHwp` 왕복): +10~20초<br>7) `cargo build -p easyoffice-app --features hwp-studio`로 `--serve` 경로별 CSP 스모크 | **합계 +4~7분** → 제한 50분 유지 |
+| `ci.yml` `verify-windows`(windows-latest, 제한 50분) | 1) `scripts/checkout-rhwp.mjs`(sparse): +1~2분<br>2) `node scripts/verify-rhwp-upstream.mjs`<br>3) `npm ci --ignore-scripts` + `vite build`(`scripts/build-hwp-studio.mjs`): +1.5~3분, npm 캐시 사용<br>4) 번들 정적 검사(외부 URL·`eval`·`new Function`): +수 초<br>5) Tauri 빌드: 12 MB wasm brotli 압축·내장 +0.5~1분<br>6) `--smoke` 확장(HWP 패널 iframe `ready` → `createBlankDocument` → `exportHwp` 왕복): +10~20초<br>7) `cargo build -p consorsoffice-app --features hwp-studio`로 `--serve` 경로별 CSP 스모크 | **합계 +4~7분** → 제한 50분 유지 |
 | `release.yml` Windows | CI와 같은 단계 + `THIRD_PARTY_NOTICES.md`·글꼴 OFL 텍스트를 NSIS 리소스로 포함 | +4~7분 |
 | `release.yml` macOS | 변경 없음(§8 Q1 결정 전) | 0 |
 | 신규 `rhwp-wasm-rebuild.yml`(수동) | ubuntu-24.04, `rustup toolchain install 1.93.1 --target wasm32-unknown-unknown`, wasm-pack 0.14.0(바이너리 릴리스 해시 고정), 재빌드 후 해시 비교 | 콜드 10~20분 `[추정]` |
@@ -421,7 +421,7 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
    - `bytes[offset+k]` 8회, `TABLES[t][..]` 16회 경계 검사, `offset + 8 <= len` 산술 검사가 붙는다. 기준선의 `for &b in bytes`는 반복자라 경계 검사가 없다.
    - 4바이트를 하나씩 인덱싱해 `u32::from_le_bytes([..])`를 만드는 것도 debug에서는 8회 개별 로드가 된다.
 3. **측정 조건.**
-   - CI는 `cargo run -p easyoffice-app -- --self-test`를 **debug로** 실행한다.
+   - CI는 `cargo run -p consorsoffice-app -- --self-test`를 **debug로** 실행한다.
    - 64 KiB × 16회를 `as_micros()`로 재므로 release에서는 표본이 수백 µs라 해상도는 충분하다. 반면 debug 수치는 성능 지표로 의미가 없다.
 
 계획:
@@ -432,7 +432,7 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
 | 루프 | `bytes.chunks_exact(8)` + `u64::from_le_bytes(chunk.try_into().unwrap())` 한 번 로드 → 경계 검사 제거. 나머지는 `remainder()` |
 | slicing-by-16 | 테이블 16 KiB, L1 적중. 64 KiB 이상 입력에서 추가 이득 기대 `[추정]` |
 | 하드웨어 가속 | `std::arch`만 사용(외부 의존 0 원칙 유지):<br>1) aarch64: `crc32` 확장 `__crc32d`/`__crc32b`를 `is_aarch64_feature_detected!("crc")`로 분기. IEEE 다항식과 일치하며 Rust 1.80부터 안정화되어 MSRV 1.85 안에 들어옴 `[확인 필요]`<br>2) x86_64: SSE4.2 `crc32` 명령은 Castagnoli 다항식이라 **ZIP CRC에 쓸 수 없음**. PCLMULQDQ 폴딩(`_mm_clmulepi64_si128`, `is_x86_feature_detected!("pclmulqdq")`)으로 IEEE CRC 구현. 16바이트 4줄 폴딩 + Barrett 축약 |
-| 벤치 하니스 | 1) `cfg!(debug_assertions)`이면 보고서에 `"buildProfile":"debug"`를 넣고 속도 비율 판정 비활성<br>2) CI 성능 게이트는 `cargo run --release -p easyoffice-app -- --self-test`로 분리<br>3) A/B 교대 순서를 라운드마다 뒤집어(ABBA) 캐시·클럭 편향 제거<br>4) 입력 크기 4 KiB / 64 KiB / 4 MiB 세 구간 |
+| 벤치 하니스 | 1) `cfg!(debug_assertions)`이면 보고서에 `"buildProfile":"debug"`를 넣고 속도 비율 판정 비활성<br>2) CI 성능 게이트는 `cargo run --release -p consorsoffice-app -- --self-test`로 분리<br>3) A/B 교대 순서를 라운드마다 뒤집어(ABBA) 캐시·클럭 편향 제거<br>4) 입력 크기 4 KiB / 64 KiB / 4 MiB 세 구간 |
 | 동등성 | 기존 `crc_eq` 검증 + 무작위 길이(0~4097) 속성 테스트로 경계 처리 고정 |
 
 #### 6.2.2 `sheet_dag_bitset_eval` 0.92×의 원인 (`crates/easyoffice-sheet/src/{lib.rs:248~260, coercion.rs:355~520, types.rs:506~}`)
@@ -617,7 +617,7 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
 - **범위**
   - §6.2.1: CRC `static` 테이블, `chunks_exact`, slicing-by-16, aarch64 CRC / x86 PCLMUL 분기
   - §6.2.2: 슬롯 인덱스 메모, 2비트 상태 비트셋, u16 시트 ID, 열별 수식 인덱스, 위상 순서 캐시, `Rc<str>`
-  - 벤치 하니스의 debug 표기와 release 성능 게이트(`cargo run --release -p easyoffice-app -- --self-test`)
+  - 벤치 하니스의 debug 표기와 release 성능 게이트(`cargo run --release -p consorsoffice-app -- --self-test`)
   - 대형 워크로드 추가
 - **의존**: 없음
 - **위험**: `unsafe`(`std::arch` 호출) 범위 → 함수 단위로 `#[target_feature]` + 런타임 검출 + 스칼라 폴백 + 동등성 퍼징.

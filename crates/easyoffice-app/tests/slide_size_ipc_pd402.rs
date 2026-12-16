@@ -1,8 +1,8 @@
 //! PD-402: a custom slide size crosses the structured save wire (`aspect: "custom:<cx>x<cy>"`) and comes back from
 //! PPTX, ODP and PDF; a size outside the range is refused before any file is written.
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{PdfSerializer, StrictJsonValue};
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{PdfSerializer, StrictJsonValue};
 
 fn field<'a>(obj: &'a [(String, StrictJsonValue)], key: &str) -> &'a StrictJsonValue {
     StrictJsonValue::get_field(obj, key).unwrap_or_else(|| panic!("missing JSON field '{key}'"))
@@ -15,22 +15,24 @@ fn save_req(target: &str, aspect: &str, orientation: &str) -> String {
 }
 
 fn converted(req: &str) -> Vec<u8> {
-    let save = EasyOfficeIpcRouter::dispatch("convert_document_format", req).unwrap();
+    let save = ConsorsOfficeIpcRouter::dispatch("convert_document_format", req).unwrap();
     let parsed = StrictJsonValue::parse(&save).unwrap();
     let b64 = field(parsed.as_object().unwrap(), "convertedBase64")
         .as_str()
         .unwrap()
         .to_string();
-    EasyOfficeIpcRouter::decode_base64(&b64).unwrap()
+    ConsorsOfficeIpcRouter::decode_base64(&b64).unwrap()
 }
 
 fn decode(ext: &str, bytes: &[u8]) -> StrictJsonValue {
     let req = format!(
         r#"{{"action":"decode","fileName":"s.{ext}","sourceBase64":"{}"}}"#,
-        EasyOfficeIpcRouter::encode_base64(bytes)
+        ConsorsOfficeIpcRouter::encode_base64(bytes)
     );
-    StrictJsonValue::parse(&EasyOfficeIpcRouter::dispatch("convert_document_format", &req).unwrap())
-        .unwrap()
+    StrictJsonValue::parse(
+        &ConsorsOfficeIpcRouter::dispatch("convert_document_format", &req).unwrap(),
+    )
+    .unwrap()
 }
 
 #[test]
@@ -89,7 +91,7 @@ fn a_hostile_size_is_refused_by_the_save() {
         "custom:9144000x5143500x1",
         "huge",
     ] {
-        let resp = EasyOfficeIpcRouter::dispatch(
+        let resp = ConsorsOfficeIpcRouter::dispatch(
             "convert_document_format",
             &save_req("pptx", aspect, "landscape"),
         );

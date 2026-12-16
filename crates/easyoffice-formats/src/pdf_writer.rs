@@ -3,7 +3,7 @@
 //! Korean text uses a predefined CJK font reference instead of an embedded font program: a Type0
 //! font with the predefined `UniKS-UCS2-H` CMap over the `Adobe-Korea1` character collection and
 //! the standard font name `HYGoThic-Medium`. Conforming viewers substitute an installed Korean
-//! font for this well-known name, so no font binary ships with EasyOffice (see
+//! font for this well-known name, so no font binary ships with ConsorsOffice (see
 //! `docs/policy-decisions.md`). A `ToUnicode` CMap keeps text extraction exact. Document
 //! information strings use PDFDocEncoding for ASCII and UTF-16BE with a byte-order mark otherwise.
 //!

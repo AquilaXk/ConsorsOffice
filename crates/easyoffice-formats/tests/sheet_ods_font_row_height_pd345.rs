@@ -1,7 +1,7 @@
 //! Font-derived automatic default row height round-trips in ODS without trailing 1M-row band bloat (PD-345).
 
-use easyoffice_formats::{
-    DefaultFont, EasyOfficeError, LegacyOle2Codec, LegacyXlsPayload, OdfCodec, OoxmlCodec,
+use consorsoffice_formats::{
+    ConsorsOfficeError, DefaultFont, LegacyOle2Codec, LegacyXlsPayload, OdfCodec, OoxmlCodec,
     RowHeight, SheetStyling, ZipArchiveCodec, ZipSecurityPolicy, MAX_ROW_HEIGHTS,
 };
 
@@ -494,7 +494,7 @@ fn hostile_untrusted_ods_xml_row_height_defaults_fail_closed() {
     );
     assert!(matches!(
         OdfCodec::unpack_ods_styling(&replace_part(&base, "styles.xml", &doctype_styles)),
-        Err(EasyOfficeError::XxeOrExternalEntityDetected)
+        Err(ConsorsOfficeError::XxeOrExternalEntityDetected)
     ));
 
     let malformed_styles = styles.replace(r#"style:family="table-row""#, "style:family=table-row");
@@ -510,7 +510,7 @@ fn hostile_untrusted_ods_xml_row_height_defaults_fail_closed() {
         deep_styles.replace("</office:styles>", &format!("{deep_close}</office:styles>"));
     assert!(matches!(
         OdfCodec::unpack_ods_styling(&replace_part(&base, "styles.xml", &deep_styles)),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     let base_none = remove_part(&base, "styles.xml");
@@ -520,7 +520,7 @@ fn hostile_untrusted_ods_xml_row_height_defaults_fail_closed() {
     );
     assert!(matches!(
         OdfCodec::unpack_ods_styling(&replace_part(&base_none, "content.xml", &deep_prebody)),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     let deep_body_cell = content.replace(

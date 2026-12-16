@@ -5,7 +5,7 @@
 //!
 //! OpenAI·Anthropic·Google Gemini 공식 REST API 명세 기반 인증 헤더·채팅 요청 직렬화·응답 해석 및 `/models` 탐색기.
 
-use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
+use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
 use std::fmt::Write as _;
 
 use super::cache::{
@@ -35,10 +35,10 @@ pub struct DiscoveredModel {
     pub supports_reasoning: bool,
 }
 
-pub fn validate_api_key_safe(api_key: &str) -> Result<&str, EasyOfficeError> {
+pub fn validate_api_key_safe(api_key: &str) -> Result<&str, ConsorsOfficeError> {
     let trimmed = api_key.trim();
     if trimmed.bytes().any(|b| !(0x21..=0x7E).contains(&b)) {
-        return Err(EasyOfficeError::SecurityViolation(
+        return Err(ConsorsOfficeError::SecurityViolation(
             "API 키에는 공백·제어 문자·비ASCII 문자를 포함할 수 없습니다.".to_string(),
         ));
     }
@@ -47,10 +47,10 @@ pub fn validate_api_key_safe(api_key: &str) -> Result<&str, EasyOfficeError> {
 
 pub fn build_provider_headers(
     provider: &ProviderConfig,
-) -> Result<Vec<(String, String)>, EasyOfficeError> {
+) -> Result<Vec<(String, String)>, ConsorsOfficeError> {
     let key = validate_api_key_safe(&provider.api_key)?;
     if provider.kind.requires_api_key() && key.is_empty() {
-        return Err(EasyOfficeError::InvalidArgument(format!(
+        return Err(ConsorsOfficeError::InvalidArgument(format!(
             "{} 제공자 API 키를 입력하세요.",
             provider.kind.display_name()
         )));
@@ -160,7 +160,7 @@ pub fn build_provider_chat_body(
     system_prompt: &str,
     user_content: &str,
     stream: bool,
-) -> Result<String, EasyOfficeError> {
+) -> Result<String, ConsorsOfficeError> {
     build_provider_chat_body_with_history(req, &req.history, system_prompt, user_content, stream)
 }
 
@@ -170,7 +170,7 @@ pub fn build_provider_chat_body_with_history(
     system_prompt: &str,
     user_content: &str,
     stream: bool,
-) -> Result<String, EasyOfficeError> {
+) -> Result<String, ConsorsOfficeError> {
     build_provider_chat_body_with_parts(
         req,
         history,
@@ -190,7 +190,7 @@ pub fn build_provider_chat_body_with_parts(
     loop_steps: &[HistoryMessage],
     stream: bool,
     system_prompt: &str,
-) -> Result<String, EasyOfficeError> {
+) -> Result<String, ConsorsOfficeError> {
     build_provider_chat_body_with_all_parts(
         req,
         prior_history,
@@ -459,10 +459,10 @@ pub fn build_provider_chat_body_with_all_parts(
     loop_steps: &[HistoryMessage],
     stream: bool,
     system_prompt: &str,
-) -> Result<String, EasyOfficeError> {
+) -> Result<String, ConsorsOfficeError> {
     let model = req.provider.model.trim();
     if model.is_empty() {
-        return Err(EasyOfficeError::InvalidArgument(
+        return Err(ConsorsOfficeError::InvalidArgument(
             "모델 설정에서 사용할 모델을 먼저 선택하세요.".to_string(),
         ));
     }
@@ -486,7 +486,7 @@ pub fn build_provider_chat_body_with_all_parts(
         _ => serialize_openai_request(&args),
     };
     if body.len() > MAX_LLM_REQUEST_BYTES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "모델 요청 본문 크기({} bytes)가 상한({MAX_LLM_REQUEST_BYTES} bytes)을 초과했습니다.",
             body.len()
         )));
@@ -689,7 +689,7 @@ pub struct CompletionExtract {
 
 fn check_root_error_and_safety(
     root: &[(String, StrictJsonValue)],
-) -> Result<bool, EasyOfficeError> {
+) -> Result<bool, ConsorsOfficeError> {
     if let Some(err) = StrictJsonValue::get_field(root, "error") {
         let msg = err
             .as_object()
@@ -697,10 +697,10 @@ fn check_root_error_and_safety(
             .or_else(|| err.as_str())
             .unwrap_or("모델 서버가 오류를 반환했습니다.");
         let sanitized = super::wire_error::mask_secrets(msg);
-        return Err(EasyOfficeError::InvalidArgument(sanitized));
+        return Err(ConsorsOfficeError::InvalidArgument(sanitized));
     }
     if StrictJsonValue::get_str(root, "stop_reason") == Some("refusal") {
-        return Err(EasyOfficeError::InvalidArgument(
+        return Err(ConsorsOfficeError::InvalidArgument(
             "안전 정책으로 모델 응답이 거부되었습니다 (refusal).".to_string(),
         ));
     }
@@ -709,7 +709,7 @@ fn check_root_error_and_safety(
         .and_then(|pf| StrictJsonValue::get_str(pf, "blockReason"))
         .filter(|s| !s.is_empty())
     {
-        return Err(EasyOfficeError::InvalidArgument(format!(
+        return Err(ConsorsOfficeError::InvalidArgument(format!(
             "안전 정책으로 모델 응답이 차단되었습니다 ({block})."
         )));
     }
@@ -725,7 +725,7 @@ fn check_root_error_and_safety(
             .and_then(|m| StrictJsonValue::get_str(m, "refusal"))
             .filter(|s| !s.is_empty());
         if fr == Some("content_filter") || refusal.is_some() {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "안전 정책으로 모델 응답이 거부되었습니다 (content_filter).".to_string(),
             ));
         }
@@ -746,12 +746,12 @@ fn check_root_error_and_safety(
                     | "SPII"
                     | "IMAGE_SAFETY"
             ) {
-                return Err(EasyOfficeError::InvalidArgument(format!(
+                return Err(ConsorsOfficeError::InvalidArgument(format!(
                     "안전 정책으로 모델 응답이 차단되었습니다 ({fr})."
                 )));
             }
             if fr == "MALFORMED_FUNCTION_CALL" {
-                return Err(EasyOfficeError::InvalidArgument(
+                return Err(ConsorsOfficeError::InvalidArgument(
                     "모델이 잘못된 도구 호출을 생성했습니다 (MALFORMED_FUNCTION_CALL).".to_string(),
                 ));
             }
@@ -764,7 +764,7 @@ fn check_root_error_and_safety(
 pub fn extract_provider_completion(
     kind: ProviderKind,
     raw_json: &str,
-) -> Result<(String, String), EasyOfficeError> {
+) -> Result<(String, String), ConsorsOfficeError> {
     let out = extract_provider_completion_full(kind, raw_json)?;
     Ok((out.content, out.reasoning))
 }
@@ -772,7 +772,7 @@ pub fn extract_provider_completion(
 pub fn extract_provider_completion_with_usage(
     kind: ProviderKind,
     raw_json: &str,
-) -> Result<(String, String, Option<TokenUsage>), EasyOfficeError> {
+) -> Result<(String, String, Option<TokenUsage>), ConsorsOfficeError> {
     let out = extract_provider_completion_full(kind, raw_json)?;
     Ok((out.content, out.reasoning, out.usage))
 }
@@ -780,9 +780,9 @@ pub fn extract_provider_completion_with_usage(
 pub fn extract_provider_completion_full(
     kind: ProviderKind,
     raw_json: &str,
-) -> Result<CompletionExtract, EasyOfficeError> {
+) -> Result<CompletionExtract, ConsorsOfficeError> {
     let parsed = StrictJsonValue::parse(raw_json).map_err(|_| {
-        EasyOfficeError::InvalidArgument("모델 응답이 유효한 JSON이 아닙니다.".to_string())
+        ConsorsOfficeError::InvalidArgument("모델 응답이 유효한 JSON이 아닙니다.".to_string())
     })?;
     let mut text_out = String::new();
     let mut thinking_out = String::new();
@@ -817,13 +817,13 @@ pub fn extract_provider_completion_full(
                 truncated,
             });
         }
-        return Err(EasyOfficeError::InvalidArgument(
+        return Err(ConsorsOfficeError::InvalidArgument(
             "모델 응답 배열에서 메시지 본문을 찾을 수 없습니다.".to_string(),
         ));
     }
 
     let root = parsed.as_object().ok_or_else(|| {
-        EasyOfficeError::InvalidArgument(
+        ConsorsOfficeError::InvalidArgument(
             "모델 응답 루트는 JSON 객체 또는 배열이어야 합니다.".to_string(),
         )
     })?;
@@ -849,7 +849,7 @@ pub fn extract_provider_completion_full(
             truncated,
         });
     }
-    Err(EasyOfficeError::InvalidArgument(
+    Err(ConsorsOfficeError::InvalidArgument(
         "모델 응답에서 메시지 본문을 찾을 수 없습니다.".to_string(),
     ))
 }

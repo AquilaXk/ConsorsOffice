@@ -46,7 +46,8 @@ fn body_of_marks(b: &mut DocBuilder, note: u64, marks_len: u64) -> u64 {
 
 fn decode_secs(bytes: &[u8]) -> f64 {
     let start = Instant::now();
-    let result = easyoffice_formats::UniversalFormatConverter::decode_rich(bytes, Some("a.pages"));
+    let result =
+        consorsoffice_formats::UniversalFormatConverter::decode_rich(bytes, Some("a.pages"));
     let took = start.elapsed();
     eprintln!(
         "input {} bytes, took {took:?}, ok={}",

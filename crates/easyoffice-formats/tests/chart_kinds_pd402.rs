@@ -1,7 +1,7 @@
 //! PD-402: the chart kinds doughnut, radar, bubble, stock and combo survive XLSX, PPTX and ODP round trips, draw into a PDF,
 //! and hostile chart parts stay inside their limits.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     encode_slide_pdf, ChartAnchor, ChartKind, ChartLegendPos, ChartSeriesRef, OdfCodec,
     OdsUnpacked, OoxmlCodec, RichSlide, RichSlideDeck, SheetChart, SheetStyling, SlideBox,
     SlideChartSeries, SlideElement, SlideMasterLayout, ZipArchiveCodec, ZipSecurityPolicy,

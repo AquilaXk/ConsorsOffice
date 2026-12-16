@@ -2,7 +2,7 @@
 //! in the words of the reference parser's tables (13 line shapes, 7 marks); what the 17 underline names and the 5 marks cannot
 //! say is mapped by a fixed rule, and a hostile value reads as not set.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     CharAdvanced, DecodedContent, DocumentFormat, RichBlock, RichDocument, RichParagraph, RichRun,
     TextFx, UniversalFormatConverter, ZipArchiveCodec, ZipSecurityPolicy,
 };

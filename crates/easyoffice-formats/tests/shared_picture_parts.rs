@@ -2,7 +2,7 @@
 //! package and every reference points to that part (PD-184). Bytes are compared on every hash
 //! match, so a different picture is never merged.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DecodedContent, DocumentFormat, RichBlock, RichDocument, RichImage, RichParagraph, RichRun,
     UniversalFormatConverter, ZipArchiveCodec, ZipSecurityPolicy,
 };

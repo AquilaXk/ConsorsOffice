@@ -2,8 +2,8 @@
 //! save wire and come back from PPTX; ODP keeps the layouts and says it leaves the rest out; a name or value outside the lists,
 //! a hostile comment or an oversized list refuses the save.
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{StrictJsonValue, ZipArchiveCodec, ZipSecurityPolicy};
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{StrictJsonValue, ZipArchiveCodec, ZipSecurityPolicy};
 
 type Obj = Vec<(String, StrictJsonValue)>;
 
@@ -24,7 +24,7 @@ fn save_req(target: &str, layout: &str, element: &str, slide_extra: &str) -> Str
 }
 
 fn saved(req: &str) -> Obj {
-    let save = EasyOfficeIpcRouter::dispatch("convert_document_format", req).unwrap();
+    let save = ConsorsOfficeIpcRouter::dispatch("convert_document_format", req).unwrap();
     StrictJsonValue::parse(&save)
         .unwrap()
         .as_object()
@@ -37,7 +37,7 @@ fn decoded(target: &str, req: &str) -> Obj {
         .as_str()
         .unwrap()
         .to_string();
-    let dec = EasyOfficeIpcRouter::dispatch(
+    let dec = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(r#"{{"action":"decode","fileName":"m.{target}","sourceBase64":"{b64}"}}"#),
     )
@@ -57,7 +57,7 @@ fn slide0(deck: &Obj) -> Obj {
 }
 
 fn refused(req: &str) -> bool {
-    EasyOfficeIpcRouter::dispatch("convert_document_format", req).is_err()
+    ConsorsOfficeIpcRouter::dispatch("convert_document_format", req).is_err()
 }
 
 #[test]
@@ -190,7 +190,7 @@ fn opening_a_deck_with_too_many_comments_keeps_the_limit_and_warns() {
     .as_str()
     .unwrap()
     .to_string();
-    let bytes = EasyOfficeIpcRouter::decode_base64(&b64).unwrap();
+    let bytes = ConsorsOfficeIpcRouter::decode_base64(&b64).unwrap();
     let one = r#"<p:cm authorId="0" idx="1"><p:text>x</p:text></p:cm>"#;
     let pairs: Vec<(String, Vec<u8>)> =
         ZipArchiveCodec::unpack(&bytes, &ZipSecurityPolicy::default())
@@ -207,8 +207,8 @@ fn opening_a_deck_with_too_many_comments_keeps_the_limit_and_warns() {
                 }
             })
             .collect();
-    let flooded = EasyOfficeIpcRouter::encode_base64(&ZipArchiveCodec::pack(&pairs).unwrap());
-    let dec = EasyOfficeIpcRouter::dispatch(
+    let flooded = ConsorsOfficeIpcRouter::encode_base64(&ZipArchiveCodec::pack(&pairs).unwrap());
+    let dec = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(r#"{{"action":"decode","fileName":"m.pptx","sourceBase64":"{flooded}"}}"#),
     )

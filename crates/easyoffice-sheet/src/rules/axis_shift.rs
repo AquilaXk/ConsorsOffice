@@ -5,7 +5,9 @@
 //! keeping expression anchors sticky when the first rule range's starting cell is deleted.
 
 use crate::axis::{rewrite_formula_refs, shift_boxes, Axis, AxisEdit, EditKind};
-use easyoffice_formats::{CfKind, CfRule, CfValue, DataValidation, DvKind, SheetRules, ValueKind};
+use consorsoffice_formats::{
+    CfKind, CfRule, CfValue, DataValidation, DvKind, SheetRules, ValueKind,
+};
 
 struct RewriteContext<'a> {
     own: &'a str,
@@ -118,7 +120,7 @@ pub fn shift_rules(rules: &mut SheetRules, own: &str, target: &str, edit: &AxisE
 #[cfg(test)]
 mod tests {
     use super::*;
-    use easyoffice_formats::{CellBox, CfStyle, Cmp};
+    use consorsoffice_formats::{CellBox, CfStyle, Cmp};
 
     fn cell_is(range: CellBox, a: &str) -> CfRule {
         CfRule {

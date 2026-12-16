@@ -590,7 +590,7 @@
       }
     }
 
-    // `EasyOffice.exe --smoke`: the first window runs the steps in order (each resolves with its
+    // `ConsorsOffice.exe --smoke`: the first window runs the steps in order (each resolves with its
     // detail text or rejects with the reason), then opens a second window; that window reports that
     // it loaded and closes itself again. Every result goes to the shell as a marker over an
     // ordinary engine call (`smoke.rs` lists the accepted names); the first failure stops the run.

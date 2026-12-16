@@ -1,5 +1,5 @@
-use easyoffice_formats::{
-    DocumentFormat, EasyOfficeError, HwpxCodec, HwpxPayload, OdfCodec, OoxmlCodec,
+use consorsoffice_formats::{
+    ConsorsOfficeError, DocumentFormat, HwpxCodec, HwpxPayload, OdfCodec, OoxmlCodec,
     OoxmlXlsxPayload, PdfDocumentModel, PdfPageModel, PdfSerializer, StrictJsonValue,
     ZipArchiveCodec, ZipSecurityPolicy,
 };
@@ -123,16 +123,16 @@ fn test_f5_ods_xlsx_hwpx_and_pdf_standard_compatibility() {
     assert!(PdfSerializer::parse(&pdf_with_literal_encrypt).is_ok());
 
     let mut pdf_with_b64_json = pdf_with_literal_encrypt.clone();
-    let b64_trailer = "\n%EasyOfficePDFModelBase64:eyJ0aXRsZSI6Ikd1aWRlIHRvIC9FbmNyeXB0IGluIFBERiIsImJvZHlUZXh0IjoiU2VjdGlvbiAxIGRpc2N1c3NlcyAvRW5jcnlwdCBkaWN0aW9uYXJ5LiJ9\n";
+    let b64_trailer = "\n%ConsorsOfficePDFModelBase64:eyJ0aXRsZSI6Ikd1aWRlIHRvIC9FbmNyeXB0IGluIFBERiIsImJvZHlUZXh0IjoiU2VjdGlvbiAxIGRpc2N1c3NlcyAvRW5jcnlwdCBkaWN0aW9uYXJ5LiJ9\n";
     pdf_with_b64_json.extend_from_slice(b64_trailer.as_bytes());
     assert!(PdfSerializer::parse(&pdf_with_b64_json).is_ok());
 
     let mut pdf_with_spoofed_b64_json = pdf_with_literal_encrypt;
-    let spoofed_trailer = "\n%EasyOfficePDFModelBase64:eyJ0aXRsZSI6IlNwb29mZWQiLCJib2R5VGV4dCI6IkNvbXBsZXRlbHkgZGlmZmVyZW50IGNvbnRlbnQifQ==\n";
+    let spoofed_trailer = "\n%ConsorsOfficePDFModelBase64:eyJ0aXRsZSI6IlNwb29mZWQiLCJib2R5VGV4dCI6IkNvbXBsZXRlbHkgZGlmZmVyZW50IGNvbnRlbnQifQ==\n";
     pdf_with_spoofed_b64_json.extend_from_slice(spoofed_trailer.as_bytes());
     assert!(matches!(
         PdfSerializer::parse(&pdf_with_spoofed_b64_json),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
 
     let korean_pdf_model = PdfDocumentModel {
@@ -179,7 +179,7 @@ fn test_f5_ods_xlsx_hwpx_and_pdf_standard_compatibility() {
     spoofed_newline_pdf.extend_from_slice(spoofed_trailer.as_bytes());
     assert!(matches!(
         PdfSerializer::parse(&spoofed_newline_pdf),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
 
     let external_pdf = concat!(
@@ -215,14 +215,14 @@ fn test_f5_ods_xlsx_hwpx_and_pdf_standard_compatibility() {
         let mut bad_pdf = empty_title_whitespace_pdf.clone();
         bad_pdf.extend_from_slice(
             format!(
-                "\n%EasyOfficePDFModelBase64:{}\n",
+                "\n%ConsorsOfficePDFModelBase64:{}\n",
                 b64_encode_test(bad_json.as_bytes())
             )
             .as_bytes(),
         );
         assert!(matches!(
             PdfSerializer::parse(&bad_pdf),
-            Err(EasyOfficeError::SecurityViolation(_))
+            Err(ConsorsOfficeError::SecurityViolation(_))
         ));
     }
 
@@ -253,14 +253,14 @@ fn test_f5_ods_xlsx_hwpx_and_pdf_standard_compatibility() {
         let mut boundary_spoof_pdf = two_page_pdf.clone();
         boundary_spoof_pdf.extend_from_slice(
             format!(
-                "\n%EasyOfficePDFModelBase64:{}\n",
+                "\n%ConsorsOfficePDFModelBase64:{}\n",
                 b64_encode_test(spoof_two_page_json.as_bytes())
             )
             .as_bytes(),
         );
         assert!(matches!(
             PdfSerializer::parse(&boundary_spoof_pdf),
-            Err(EasyOfficeError::SecurityViolation(_))
+            Err(ConsorsOfficeError::SecurityViolation(_))
         ));
     }
 
@@ -346,8 +346,8 @@ fn test_pdf_single_line_stream_relative_td_ocr_3tr_and_legacy_app_blank_line_pag
             "BT 3 Tr /F1 1 Tf 0 0 Td ({}) Tj ET\n",
             "1 1 1 rg BT 0 Tr /F1 13 Tf 54 775 Td (Banner2) Tj ET\n",
             "endstream\nendobj\n",
-            "7 0 obj\n<< /Type /Metadata /Subtype /EasyOfficeStudio /Length 64 >>\nstream\n",
-            "%EasyOfficePDFModelBase64:{}\n",
+            "7 0 obj\n<< /Type /Metadata /Subtype /ConsorsOfficeStudio /Length 64 >>\nstream\n",
+            "%ConsorsOfficePDFModelBase64:{}\n",
             "endstream\nendobj\n",
             "xref\n0 8\ntrailer << /Size 8 /Root 1 0 R >>\nstartxref\n0\n%%EOF\n"
         ),
@@ -382,7 +382,7 @@ fn test_pdf_stream_comment_paren_encrypt_fail_closed_and_non_page_streams() {
     );
     assert!(matches!(
         PdfSerializer::parse(comment_paren_encrypted_pdf.as_bytes()),
-        Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pdf
         ))
     ));
@@ -397,7 +397,7 @@ fn test_pdf_stream_comment_paren_encrypt_fail_closed_and_non_page_streams() {
     );
     assert!(matches!(
         PdfSerializer::parse(missing_endstream_pdf.as_bytes()),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 
     let spoofed_in_page_stream_pdf = concat!(
@@ -405,14 +405,14 @@ fn test_pdf_stream_comment_paren_encrypt_fail_closed_and_non_page_streams() {
         "1 0 obj << /Type /Catalog /Title (PageSpoof) >> endobj\n",
         "2 0 obj << /Type /Page /PageNumber 1 /Contents 3 0 R >> endobj\n",
         "3 0 obj << /Length 96 >>\nstream\n",
-        "%EasyOfficePDFModelBase64:eyJ0aXRsZSI6IlBhZ2VTcG9vZiIsImJvZHlUZXh0IjoiQm9keSJ9\n",
+        "%ConsorsOfficePDFModelBase64:eyJ0aXRsZSI6IlBhZ2VTcG9vZiIsImJvZHlUZXh0IjoiQm9keSJ9\n",
         "BT /F1 12 Tf 72 720 Td (Body) Tj ET\n",
         "endstream\nendobj\n",
         "xref\n0 4\ntrailer << /Root 1 0 R /Size 4 >>\nstartxref\n0\n%%EOF\n"
     );
     assert!(matches!(
         PdfSerializer::parse(spoofed_in_page_stream_pdf.as_bytes()),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
 
     let non_page_streams_and_q_leading_pdf = concat!(
@@ -446,13 +446,13 @@ fn test_pdf_stream_comment_paren_encrypt_fail_closed_and_non_page_streams() {
         "1 0 obj << /Type /Catalog /Title (TaggedSpoof) >> endobj\n",
         "2 0 obj << /Type /Page /PageNumber 1 /Contents 3 0 R >> endobj\n",
         "3 0 obj << /Length 94 >>\nstream\n",
-        "BT /Span << /MCID 0\n%EasyOfficePDFModelBase64:eyJ0aXRsZSI6IlNwb29mIn0=\n>> BDC (Body) Tj EMC ET\n",
+        "BT /Span << /MCID 0\n%ConsorsOfficePDFModelBase64:eyJ0aXRsZSI6IlNwb29mIn0=\n>> BDC (Body) Tj EMC ET\n",
         "endstream\nendobj\n",
         "xref\n0 4\ntrailer << /Root 1 0 R /Size 4 >>\nstartxref\n0\n%%EOF\n"
     );
     assert!(matches!(
         PdfSerializer::parse(tagged_dict_spoof_pdf.as_bytes()),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
 
     let tagged_dict_valid_pdf = concat!(
@@ -506,7 +506,7 @@ fn test_pdf_stream_comment_paren_encrypt_fail_closed_and_non_page_streams() {
     );
     assert!(matches!(
         PdfSerializer::parse(missing_endstream_before_xref_encrypt.as_bytes()),
-        Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pdf
         ))
     ));
@@ -522,7 +522,7 @@ fn test_pdf_stream_comment_paren_encrypt_fail_closed_and_non_page_streams() {
     );
     assert!(matches!(
         PdfSerializer::parse(unclosed_obj_paren_before_xref_encrypt.as_bytes()),
-        Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pdf
         ))
     ));
@@ -545,7 +545,7 @@ fn test_pdf_stream_comment_paren_encrypt_fail_closed_and_non_page_streams() {
     };
     assert!(matches!(
         PdfSerializer::parse(&forged_length_hiding_page2),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 
     let unclosed_nonstream_paren_after_page1 = concat!(
@@ -563,7 +563,7 @@ fn test_pdf_stream_comment_paren_encrypt_fail_closed_and_non_page_streams() {
     );
     assert!(matches!(
         PdfSerializer::parse(unclosed_nonstream_paren_after_page1.as_bytes()),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 
     let tounicode_without_type_cmap_pdf = concat!(
@@ -590,13 +590,13 @@ fn test_pdf_stream_comment_paren_encrypt_fail_closed_and_non_page_streams() {
         "BT /F1 12 Tf 72 720 Td (Body) Tj ET\n",
         "endstream\nendobj\n",
         "4 0 obj << >>\nstream\n",
-        "/CIDInit /ProcSet findresource begin begincmap\n% ps(unclosed\n%EasyOfficePDFModelBase64:eyJ0aXRsZSI6IlNwb29mIn0=\nendcmap\n",
+        "/CIDInit /ProcSet findresource begin begincmap\n% ps(unclosed\n%ConsorsOfficePDFModelBase64:eyJ0aXRsZSI6IlNwb29mIn0=\nendcmap\n",
         "endstream\nendobj\n",
         "xref\n0 5\ntrailer << /Root 1 0 R /Size 5 >>\nstartxref\n0\n%%EOF\n"
     );
     assert!(matches!(
         PdfSerializer::parse(tounicode_spoof_trailer_pdf.as_bytes()),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
 
     let binary_high_bytes_and_stream_space_eol = {
@@ -639,7 +639,7 @@ fn test_pdf_stream_comment_paren_encrypt_fail_closed_and_non_page_streams() {
     );
     assert!(matches!(
         PdfSerializer::parse(ciphertext_paren_trailer_encrypt_pdf.as_bytes()),
-        Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pdf
         ))
     ));
@@ -658,7 +658,7 @@ fn test_pdf_stream_comment_paren_encrypt_fail_closed_and_non_page_streams() {
     );
     assert!(matches!(
         PdfSerializer::parse(ciphertext_xref_stream_encrypt_pdf.as_bytes()),
-        Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pdf
         ))
     ));
@@ -671,13 +671,13 @@ fn test_pdf_stream_comment_paren_encrypt_fail_closed_and_non_page_streams() {
         "BT /F1 12 Tf 72 720 Td (Body) Tj ET\n",
         "endstream\nendobj\n",
         "4 0 obj << /Type /CMap >>\nstream\r",
-        "begincmap\r%EasyOfficePDFModelBase64:eyJ0aXRsZSI6IlNwb29mIn0=\rendcmap\r",
+        "begincmap\r%ConsorsOfficePDFModelBase64:eyJ0aXRsZSI6IlNwb29mIn0=\rendcmap\r",
         "endstream\nendobj\n",
         "xref\n0 5\ntrailer << /Root 1 0 R /Size 5 >>\nstartxref\n0\n%%EOF\n"
     );
     assert!(matches!(
         PdfSerializer::parse(cr_nonpage_spoof_pdf.as_bytes()),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
 }
 
@@ -850,7 +850,7 @@ fn test_pdf_object_graph_contents_array_blank_pages_ordering_binary_streams_and_
         &valid_with_trailer_encrypt_in_stream[..valid_with_trailer_encrypt_in_stream.len() - 60];
     assert!(matches!(
         PdfSerializer::parse(truncated_mid_file),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 
     let truncated_stream_unencrypted_pdf = concat!(
@@ -869,7 +869,7 @@ fn test_pdf_object_graph_contents_array_blank_pages_ordering_binary_streams_and_
     );
     assert!(matches!(
         PdfSerializer::parse(truncated_stream_unencrypted_pdf.as_bytes()),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 
     let note_stream_xref_encrypt_pdf = concat!(
@@ -882,7 +882,7 @@ fn test_pdf_object_graph_contents_array_blank_pages_ordering_binary_streams_and_
     );
     assert!(matches!(
         PdfSerializer::parse(note_stream_xref_encrypt_pdf.as_bytes()),
-        Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pdf
         ))
     ));
@@ -897,7 +897,7 @@ fn test_pdf_object_graph_contents_array_blank_pages_ordering_binary_streams_and_
     );
     assert!(matches!(
         PdfSerializer::parse(intact_note_stream_xref_encrypt_pdf.as_bytes()),
-        Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pdf
         ))
     ));

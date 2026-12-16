@@ -1,7 +1,7 @@
 //! Round-trip and security-boundary tests for XLSX `<rPh>` / `<phoneticPr>` phonetic guides (PD-319).
 
-use easyoffice_formats::{
-    CellPhonetic, EasyOfficeError, OoxmlCodec, PhoneticAlign, PhoneticKind, PhoneticRun,
+use consorsoffice_formats::{
+    CellPhonetic, ConsorsOfficeError, OoxmlCodec, PhoneticAlign, PhoneticKind, PhoneticRun,
     SheetStyling, ZipArchiveCodec, MAX_PHONETIC_RUNS_PER_CELL,
 };
 
@@ -192,7 +192,7 @@ fn hostile_rph_counts_and_fanout_budgets_fail_closed() {
     let bytes = build_raw_xlsx(Some(&sst), "<worksheet><sheetData/></worksheet>");
     assert!(matches!(
         OoxmlCodec::unpack_xlsx_with_styling(&bytes),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 2. Excess phonetic bytes inside one inlineStr cell fail closed cleanly.
@@ -203,7 +203,7 @@ fn hostile_rph_counts_and_fanout_budgets_fail_closed() {
     let bytes_huge = build_raw_xlsx(None, &sheet_huge);
     assert!(matches!(
         OoxmlCodec::unpack_xlsx_with_styling(&bytes_huge),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 3. Fan-out: many cells referencing an SST entry with large valid `<rPh>` hit DecodeBudget (256 MiB).
@@ -218,6 +218,6 @@ fn hostile_rph_counts_and_fanout_budgets_fail_closed() {
     let bytes_fan = build_raw_xlsx(Some(&sst_fan), &sheet_fan);
     assert!(matches!(
         OoxmlCodec::unpack_xlsx_with_styling(&bytes_fan),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }

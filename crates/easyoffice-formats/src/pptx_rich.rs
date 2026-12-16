@@ -33,7 +33,7 @@ use crate::rich_slide_ext::{
 };
 use crate::rich_slide_media::{ClipParts, MediaKind};
 use crate::rich_slide_table::{cover_map, CellCover};
-use crate::{EasyOfficeError, XmlSanitizer};
+use crate::{ConsorsOfficeError, XmlSanitizer};
 
 fn write_xfrm(out: &mut String, tag: &str, r: SlideBox, fx: Option<&ElementFx>) {
     let (x, y, cx, cy) = (
@@ -683,7 +683,7 @@ fn dash_of(fx: Option<&ElementFx>) -> SlideDash {
 pub fn pack_pptx_rich(
     deck: &RichSlideDeck,
     is_slideshow: bool,
-) -> Result<Vec<u8>, EasyOfficeError> {
+) -> Result<Vec<u8>, ConsorsOfficeError> {
     deck.validate()?;
     let slideshow = is_slideshow || deck.is_slideshow;
     let (emu_w, emu_h) = deck.stage_dimensions_emu();

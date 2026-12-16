@@ -1,8 +1,8 @@
 //! The `defaultColWidth` of a sheet payload (`{"width": chars, "base": count}`) reaches the XLSX file, comes back to the page as
 //! the same key and survives a second save, and a bad one refuses the whole save (PD-303).
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{
     read_sheet_styling, DefaultColWidth, DocumentFormat, ZipArchiveCodec, ZipSecurityPolicy,
 };
 
@@ -22,17 +22,17 @@ fn save_in_font(dst: &str, width: &str, font: &str) -> Result<Vec<u8>, String> {
     let payload = format!(
         r#"{{"sourceFormat":"xlsx","targetFormat":"{dst}","title":"t"{font},"sheets":[{{"name":"시트","cells":[{{"ref":"A1","raw":"가"}}]{width}}}]}}"#
     );
-    let json = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload)
+    let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload)
         .map_err(|e| e.to_string())?;
-    Ok(EasyOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap())
+    Ok(ConsorsOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap())
 }
 
 fn open(dst: &str, bytes: &[u8]) -> String {
     let payload = format!(
         r#"{{"action":"decode","fileName":"s.{dst}","sourceBase64":"{}"}}"#,
-        EasyOfficeIpcRouter::encode_base64(bytes)
+        ConsorsOfficeIpcRouter::encode_base64(bytes)
     );
-    EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap()
+    ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap()
 }
 
 const WIDTH: &str = r#","defaultColWidth":{"width":20.7109375,"base":10}"#;

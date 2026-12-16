@@ -16,7 +16,7 @@ use super::{
 use crate::rich_document::normalize_hex_color;
 use crate::rich_slide::{SlideElement, SlideTextAlign, MAX_SLIDE_TEXT_BYTES};
 use crate::rich_slide_media::MediaClip;
-use crate::{EasyOfficeError, RichImage};
+use crate::{ConsorsOfficeError, RichImage};
 
 pub const MAX_MASTER_ELEMENTS: usize = 32;
 pub const MAX_SLIDE_RICH_PARAS: usize = 256;
@@ -69,7 +69,7 @@ impl ThemeFontScheme {
         })
     }
 
-    pub fn validate(&self) -> Result<(), EasyOfficeError> {
+    pub fn validate(&self) -> Result<(), ConsorsOfficeError> {
         let faces = [
             &self.major_latin,
             &self.major_ea,
@@ -81,7 +81,7 @@ impl ThemeFontScheme {
                 .iter()
                 .any(|f| clean_face(f).as_deref() != Some(f.as_str()))
         {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "슬라이드 테마 글꼴 구성이 올바르지 않습니다.".to_string(),
             ));
         }
@@ -117,13 +117,13 @@ impl MasterTextDefaults {
             && self.body_color.is_none()
     }
 
-    pub fn validate(&self) -> Result<(), EasyOfficeError> {
+    pub fn validate(&self) -> Result<(), ConsorsOfficeError> {
         for (sz, label) in [
             (self.title_size_pt, "마스터 제목 크기"),
             (self.body_size_pt, "마스터 본문 크기"),
         ] {
             if !sz.is_finite() || !(6.0..=144.0).contains(&sz) {
-                return Err(EasyOfficeError::InvalidArgument(format!(
+                return Err(ConsorsOfficeError::InvalidArgument(format!(
                     "{label}는 6~144pt여야 합니다."
                 )));
             }
@@ -150,7 +150,7 @@ pub enum SlideElementFill {
 }
 
 impl SlideElementFill {
-    pub fn validate(&self) -> Result<(), EasyOfficeError> {
+    pub fn validate(&self) -> Result<(), ConsorsOfficeError> {
         match self {
             Self::Gradient {
                 from,
@@ -160,7 +160,7 @@ impl SlideElementFill {
                 check_hex(from, "fillExt.from")?;
                 check_hex(to, "fillExt.to")?;
                 if *angle_deg >= 360 {
-                    return Err(EasyOfficeError::InvalidArgument(
+                    return Err(ConsorsOfficeError::InvalidArgument(
                         "채우기 그라데이션 각도는 0 이상 360 미만이어야 합니다.".to_string(),
                     ));
                 }
@@ -192,10 +192,10 @@ pub struct SlideTextRun {
 pub const MAX_SPACING_CPT: i32 = 400_000;
 
 /// Fails when `spacing_cpt` is outside the `spc` range of `ST_TextPoint`.
-pub fn check_spacing_cpt(spacing_cpt: Option<i32>) -> Result<(), EasyOfficeError> {
+pub fn check_spacing_cpt(spacing_cpt: Option<i32>) -> Result<(), ConsorsOfficeError> {
     match spacing_cpt {
         Some(v) if !(-MAX_SPACING_CPT..=MAX_SPACING_CPT).contains(&v) => {
-            Err(EasyOfficeError::InvalidArgument(format!(
+            Err(ConsorsOfficeError::InvalidArgument(format!(
                 "슬라이드 문자 간격은 -{MAX_SPACING_CPT}~{MAX_SPACING_CPT}(1/100pt)여야 합니다."
             )))
         }
@@ -204,30 +204,30 @@ pub fn check_spacing_cpt(spacing_cpt: Option<i32>) -> Result<(), EasyOfficeError
 }
 
 impl SlideTextRun {
-    pub fn validate(&self) -> Result<(), EasyOfficeError> {
+    pub fn validate(&self) -> Result<(), ConsorsOfficeError> {
         check_spacing_cpt(self.spacing_cpt)?;
         if self.text.len() > MAX_SLIDE_TEXT_BYTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "슬라이드 텍스트 런 길이가 상한을 초과했습니다.".to_string(),
             ));
         }
         if let Some(c) = &self.color {
             if normalize_hex_color(c).is_none() {
-                return Err(EasyOfficeError::InvalidArgument(format!(
+                return Err(ConsorsOfficeError::InvalidArgument(format!(
                     "슬라이드 텍스트 런 색이 올바르지 않습니다: {c}"
                 )));
             }
         }
         if let Some(sz) = self.font_size_pt {
             if !sz.is_finite() || !(6.0..=144.0).contains(&sz) {
-                return Err(EasyOfficeError::InvalidArgument(
+                return Err(ConsorsOfficeError::InvalidArgument(
                     "슬라이드 텍스트 런 크기는 6~144pt여야 합니다.".to_string(),
                 ));
             }
         }
         for f in [&self.font, &self.east_font].into_iter().flatten() {
             if f.chars().count() > MAX_FACE_CHARS || clean_face(f).as_deref() != Some(f.as_str()) {
-                return Err(EasyOfficeError::InvalidArgument(
+                return Err(ConsorsOfficeError::InvalidArgument(
                     "슬라이드 텍스트 런 글꼴 이름이 올바르지 않습니다.".to_string(),
                 ));
             }
@@ -246,14 +246,14 @@ pub struct SlideRichParagraph {
 }
 
 impl SlideRichParagraph {
-    pub fn validate(&self) -> Result<(), EasyOfficeError> {
+    pub fn validate(&self) -> Result<(), ConsorsOfficeError> {
         if self.level > MAX_SLIDE_OUTLINE_LEVEL {
-            return Err(EasyOfficeError::InvalidArgument(format!(
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
                 "슬라이드 문단 들여쓰기 수준은 0~{MAX_SLIDE_OUTLINE_LEVEL}이어야 합니다."
             )));
         }
         if self.runs.len() > MAX_SLIDE_RUNS_PER_PARA {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "슬라이드 문단 런 수가 상한({MAX_SLIDE_RUNS_PER_PARA})을 초과했습니다."
             )));
         }
@@ -304,22 +304,22 @@ impl MediaPlaybackOpts {
         *self == Self::default()
     }
 
-    pub fn validate(&self) -> Result<(), EasyOfficeError> {
+    pub fn validate(&self) -> Result<(), ConsorsOfficeError> {
         if self.volume_pct > 100 {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "미디어 볼륨은 0~100%여야 합니다.".to_string(),
             ));
         }
         if self.trim_start_ms > MAX_MEDIA_TRIM_MS
             || self.trim_end_ms.is_some_and(|e| e > MAX_MEDIA_TRIM_MS)
         {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "미디어 트리밍 시간이 상한을 초과했습니다.".to_string(),
             ));
         }
         if let Some(end) = self.trim_end_ms {
             if end < self.trim_start_ms {
-                return Err(EasyOfficeError::InvalidArgument(
+                return Err(ConsorsOfficeError::InvalidArgument(
                     "미디어 종료 시간은 시작 시간보다 크거나 같아야 합니다.".to_string(),
                 ));
             }
@@ -346,9 +346,9 @@ impl SlideAnimSound {
         (!s.is_empty()).then_some(s)
     }
 
-    pub fn validate(&self) -> Result<(), EasyOfficeError> {
+    pub fn validate(&self) -> Result<(), ConsorsOfficeError> {
         if Self::checked_name(&self.name).as_deref() != Some(self.name.as_str()) {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "애니메이션 소리 이름이 올바르지 않습니다.".to_string(),
             ));
         }
@@ -357,9 +357,9 @@ impl SlideAnimSound {
 }
 
 /// Validates master elements on a deck (no charts/tables/nested media on master, bounded <= 32).
-pub fn validate_master_elements(elements: &[SlideElement]) -> Result<(), EasyOfficeError> {
+pub fn validate_master_elements(elements: &[SlideElement]) -> Result<(), ConsorsOfficeError> {
     if elements.len() > MAX_MASTER_ELEMENTS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "슬라이드 마스터 개체 수가 상한({MAX_MASTER_ELEMENTS})을 초과했습니다."
         )));
     }
@@ -367,7 +367,7 @@ pub fn validate_master_elements(elements: &[SlideElement]) -> Result<(), EasyOff
     for el in elements {
         el.rect().validate()?;
         if !ids.insert(el.id()) {
-            return Err(EasyOfficeError::InvalidArgument(format!(
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
                 "슬라이드 마스터 개체 ID가 중복되었습니다: {}",
                 el.id()
             )));
@@ -377,9 +377,11 @@ pub fn validate_master_elements(elements: &[SlideElement]) -> Result<(), EasyOff
 }
 
 /// Validates a list of rich slide paragraphs.
-pub fn validate_rich_paragraphs(paragraphs: &[SlideRichParagraph]) -> Result<(), EasyOfficeError> {
+pub fn validate_rich_paragraphs(
+    paragraphs: &[SlideRichParagraph],
+) -> Result<(), ConsorsOfficeError> {
     if paragraphs.len() > MAX_SLIDE_RICH_PARAS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "슬라이드 서식 문단 수가 상한({MAX_SLIDE_RICH_PARAS})을 초과했습니다."
         )));
     }
@@ -390,7 +392,7 @@ pub fn validate_rich_paragraphs(paragraphs: &[SlideRichParagraph]) -> Result<(),
 }
 
 /// Validates optional WordArt 3D extrusion depth (`a:sp3d`).
-pub fn validate_extrusion(pt: Option<f64>) -> Result<(), EasyOfficeError> {
+pub fn validate_extrusion(pt: Option<f64>) -> Result<(), ConsorsOfficeError> {
     if let Some(v) = pt {
         check_range(v, MAX_TEXT_EXTRUSION_PT, "글자 3차원 깊이")?;
     }

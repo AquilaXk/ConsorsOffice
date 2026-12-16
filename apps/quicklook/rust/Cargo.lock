@@ -308,6 +308,45 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3d7b894f5411737b7867f4827955924d7c254fc9f4d91a6aad6b097804b1018b"
 
 [[package]]
+name = "consorsoffice-formats"
+version = "0.3.0"
+dependencies = [
+ "adler2",
+ "aes",
+ "base64 0.23.1",
+ "cbc",
+ "crc32fast",
+ "encoding_rs",
+ "getrandom",
+ "hmac",
+ "miniz_oxide 0.9.1",
+ "pdf-writer",
+ "quick-xml",
+ "serde",
+ "serde_json",
+ "sha1",
+ "sha2",
+ "subtle",
+ "zip",
+]
+
+[[package]]
+name = "consorsoffice-quicklook-ffi"
+version = "0.3.0"
+dependencies = [
+ "base64 0.23.1",
+ "consorsoffice-formats",
+ "imagesize 0.13.0",
+ "pdf-writer",
+ "resvg 0.45.1",
+ "rhwp",
+ "svg2pdf",
+ "tiny-skia 0.11.4",
+ "usvg 0.45.1",
+ "zip",
+]
+
+[[package]]
 name = "const-oid"
 version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -460,45 +499,6 @@ dependencies = [
  "const-oid",
  "crypto-common",
  "ctutils",
-]
-
-[[package]]
-name = "easyoffice-formats"
-version = "0.3.0"
-dependencies = [
- "adler2",
- "aes",
- "base64 0.23.1",
- "cbc",
- "crc32fast",
- "encoding_rs",
- "getrandom",
- "hmac",
- "miniz_oxide 0.9.1",
- "pdf-writer",
- "quick-xml",
- "serde",
- "serde_json",
- "sha1",
- "sha2",
- "subtle",
- "zip",
-]
-
-[[package]]
-name = "easyoffice-quicklook-ffi"
-version = "0.3.0"
-dependencies = [
- "base64 0.23.1",
- "easyoffice-formats",
- "imagesize 0.13.0",
- "pdf-writer",
- "resvg 0.45.1",
- "rhwp",
- "svg2pdf",
- "tiny-skia 0.11.4",
- "usvg 0.45.1",
- "zip",
 ]
 
 [[package]]

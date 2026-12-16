@@ -3,24 +3,24 @@
 //!
 //! `[{"name","scope","refersTo","comment","hidden"}]`: `scope` is the sheet's name (absent for the whole
 //! workbook), `refersTo` a formula without the leading `=`, `comment` and `hidden` are optional. Every
-//! limit of `easyoffice_formats::sheet_names` is enforced on input; an input over a limit is refused, not
+//! limit of `consorsoffice_formats::sheet_names` is enforced on input; an input over a limit is refused, not
 //! trimmed.
 
-use easyoffice_formats::json_out::{push_json, Items};
-use easyoffice_formats::{
-    defined_name_problem, fold_name, DefinedName, EasyOfficeError, StrictJsonValue, MAX_NAMES,
+use consorsoffice_formats::json_out::{push_json, Items};
+use consorsoffice_formats::{
+    defined_name_problem, fold_name, ConsorsOfficeError, DefinedName, StrictJsonValue, MAX_NAMES,
     MAX_NAME_CHARS, MAX_NAME_COMMENT_CHARS, MAX_REFERS_TO_CHARS,
 };
-use easyoffice_sheet::NameIssue;
+use consorsoffice_sheet::NameIssue;
 use serde::Serialize;
 
 type Fields = [(String, StrictJsonValue)];
 
-fn bad(what: &str) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(format!("이름 JSON이 올바르지 않습니다: {what}"))
+fn bad(what: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(format!("이름 JSON이 올바르지 않습니다: {what}"))
 }
 
-fn text<'a>(f: &'a Fields, key: &str, max: usize) -> Result<Option<&'a str>, EasyOfficeError> {
+fn text<'a>(f: &'a Fields, key: &str, max: usize) -> Result<Option<&'a str>, ConsorsOfficeError> {
     match StrictJsonValue::get_field(f, key) {
         None | Some(StrictJsonValue::Null) => Ok(None),
         Some(StrictJsonValue::Str(s)) if s.chars().count() <= max => Ok(Some(s)),
@@ -29,7 +29,7 @@ fn text<'a>(f: &'a Fields, key: &str, max: usize) -> Result<Option<&'a str>, Eas
 }
 
 /// One name object.
-pub(crate) fn parse_name(v: &StrictJsonValue) -> Result<DefinedName, EasyOfficeError> {
+pub(crate) fn parse_name(v: &StrictJsonValue) -> Result<DefinedName, ConsorsOfficeError> {
     let f = v.as_object().ok_or_else(|| bad("name"))?;
     Ok(DefinedName {
         name: text(f, "name", MAX_NAME_CHARS)?.unwrap_or("").to_string(),
@@ -50,13 +50,13 @@ pub(crate) fn parse_name(v: &StrictJsonValue) -> Result<DefinedName, EasyOfficeE
 
 /// The list of names a session is given (`null` or absent is an empty list). A name that breaks the rules is kept and
 /// reported by the engine (`nameIssues`).
-pub(crate) fn parse_names(v: &StrictJsonValue) -> Result<Vec<DefinedName>, EasyOfficeError> {
+pub(crate) fn parse_names(v: &StrictJsonValue) -> Result<Vec<DefinedName>, ConsorsOfficeError> {
     if matches!(v, StrictJsonValue::Null) {
         return Ok(Vec::new());
     }
     let items = v.as_array().ok_or_else(|| bad("names"))?;
     if items.len() > MAX_NAMES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "이름은 최대 {MAX_NAMES}개까지 정의할 수 있습니다."
         )));
     }
@@ -64,7 +64,9 @@ pub(crate) fn parse_names(v: &StrictJsonValue) -> Result<Vec<DefinedName>, EasyO
 }
 
 /// A list of new names to be judged by the engine (`nameCheck`): the rules are the engine's to apply.
-pub(crate) fn parse_candidates(v: &StrictJsonValue) -> Result<Vec<DefinedName>, EasyOfficeError> {
+pub(crate) fn parse_candidates(
+    v: &StrictJsonValue,
+) -> Result<Vec<DefinedName>, ConsorsOfficeError> {
     parse_names(v)
 }
 
@@ -72,7 +74,7 @@ pub(crate) fn parse_candidates(v: &StrictJsonValue) -> Result<Vec<DefinedName>, 
 /// without regard to case, in the same scope), or the save is refused.
 pub(crate) fn parse_names_for_save(
     v: &StrictJsonValue,
-) -> Result<Vec<DefinedName>, EasyOfficeError> {
+) -> Result<Vec<DefinedName>, ConsorsOfficeError> {
     let names = parse_names(v)?;
     let mut seen = std::collections::HashSet::with_capacity(names.len());
     for def in &names {
@@ -90,7 +92,7 @@ pub(crate) fn parse_names_for_save(
 }
 
 /// The `names` field of a request, empty when it has none.
-pub(crate) fn names_field(entries: &Fields) -> Result<Vec<DefinedName>, EasyOfficeError> {
+pub(crate) fn names_field(entries: &Fields) -> Result<Vec<DefinedName>, ConsorsOfficeError> {
     StrictJsonValue::get_field(entries, "names").map_or_else(|| Ok(Vec::new()), parse_names)
 }
 
@@ -162,7 +164,7 @@ pub(crate) fn issues_json(issues: &[(usize, NameIssue)]) -> String {
 mod tests {
     use super::*;
 
-    fn parse(json: &str) -> Result<Vec<DefinedName>, EasyOfficeError> {
+    fn parse(json: &str) -> Result<Vec<DefinedName>, ConsorsOfficeError> {
         let value = StrictJsonValue::parse(json).unwrap();
         parse_names(&value)
     }
@@ -222,7 +224,7 @@ mod tests {
         );
         assert!(matches!(
             parse(&many),
-            Err(EasyOfficeError::ResourceBudgetExceeded(_))
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
         ));
         let long = format!(
             "[{{\"name\":\"{}\",\"refersTo\":\"1\"}}]",

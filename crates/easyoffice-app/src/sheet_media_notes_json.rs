@@ -4,31 +4,31 @@
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     base64_codec, pack_cell_pos, sync_image_grid_from_px, sync_image_px_from_grid, AnchorEdit,
-    ChartAnchor, EasyOfficeError, RichImage, RichImageFormat, SheetCellNote, SheetFloatingImage,
+    ChartAnchor, ConsorsOfficeError, RichImage, RichImageFormat, SheetCellNote, SheetFloatingImage,
     SheetGrid, StrictJsonValue, MAX_IMAGE_BYTES, MAX_NOTES_PER_SHEET, MAX_NOTE_AUTHOR_BYTES,
     MAX_SHEET_IMAGES_PER_SHEET, MAX_SHEET_IMAGE_ID_BYTES, MAX_SHEET_IMAGE_NAME_BYTES,
     MAX_SHEET_NOTE_TEXT_BYTES,
 };
-use easyoffice_sheet::{Axis, AxisEdit, EditKind, PackedCellCoordinate};
+use consorsoffice_sheet::{Axis, AxisEdit, EditKind, PackedCellCoordinate};
 
-use crate::EasyOfficeIpcRouter;
+use crate::ConsorsOfficeIpcRouter;
 
 const MAX_XLSX_ROWS: u32 = PackedCellCoordinate::MAX_ROWS;
 const MAX_XLSX_COLS: u32 = PackedCellCoordinate::MAX_COLS;
 const LAST_ROW: u32 = MAX_XLSX_ROWS - 1;
 const LAST_COL: u32 = MAX_XLSX_COLS - 1;
 
-fn invalid(msg: &str) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(msg.to_string())
+fn invalid(msg: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(msg.to_string())
 }
 
 fn opt_str<'a>(
     entries: &'a [(String, StrictJsonValue)],
     key: &str,
     field_label: &str,
-) -> Result<Option<&'a str>, EasyOfficeError> {
+) -> Result<Option<&'a str>, ConsorsOfficeError> {
     match StrictJsonValue::get_field(entries, key) {
         None | Some(StrictJsonValue::Null) => Ok(None),
         Some(StrictJsonValue::Str(s)) => Ok(Some(s.as_str())),
@@ -39,7 +39,7 @@ fn opt_str<'a>(
 fn opt_u32_any(
     entries: &[(String, StrictJsonValue)],
     keys: &[&str],
-) -> Result<Option<u32>, EasyOfficeError> {
+) -> Result<Option<u32>, ConsorsOfficeError> {
     for &key in keys {
         match StrictJsonValue::get_field(entries, key) {
             None | Some(StrictJsonValue::Null) => continue,
@@ -74,7 +74,7 @@ pub(crate) fn write_edit_as(out: &mut String, edit_as: AnchorEdit) {
 pub(crate) fn parse_image_anchor(
     val: Option<&StrictJsonValue>,
     grid: &SheetGrid<'_>,
-) -> Result<ChartAnchor, EasyOfficeError> {
+) -> Result<ChartAnchor, ConsorsOfficeError> {
     let mut a = ChartAnchor::default();
     let Some(v) = val.filter(|v| !matches!(v, StrictJsonValue::Null)) else {
         a.width_px = 240;
@@ -173,7 +173,7 @@ pub(crate) fn parse_image_anchor(
     Ok(a)
 }
 
-fn validate_mime(mime_opt: Option<&str>) -> Result<Option<RichImageFormat>, EasyOfficeError> {
+fn validate_mime(mime_opt: Option<&str>) -> Result<Option<RichImageFormat>, ConsorsOfficeError> {
     match mime_opt {
         None => Ok(None),
         Some("image/png") => Ok(Some(RichImageFormat::Png)),
@@ -185,7 +185,7 @@ fn validate_mime(mime_opt: Option<&str>) -> Result<Option<RichImageFormat>, Easy
 fn parse_id_and_name(
     obj: &[(String, StrictJsonValue)],
     idx: usize,
-) -> Result<(String, String, String), EasyOfficeError> {
+) -> Result<(String, String, String), ConsorsOfficeError> {
     let id = match StrictJsonValue::get_field(obj, "id") {
         None | Some(StrictJsonValue::Null) => format!("pic-{}", idx + 1),
         Some(StrictJsonValue::Str(s)) => {
@@ -193,7 +193,7 @@ fn parse_id_and_name(
                 return Err(invalid("그림 id가 비어 있습니다."));
             }
             if s.len() > MAX_SHEET_IMAGE_ID_BYTES {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "그림 id 길이가 허용 상한을 초과했습니다.".to_string(),
                 ));
             }
@@ -205,7 +205,7 @@ fn parse_id_and_name(
         None | Some("") => id.clone(),
         Some(s) => {
             if s.len() > MAX_SHEET_IMAGE_NAME_BYTES {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "그림 이름이 허용 상한을 초과했습니다.".to_string(),
                 ));
             }
@@ -222,12 +222,12 @@ fn parse_id_and_name(
 pub(crate) fn parse_images(
     v: &StrictJsonValue,
     grid: &SheetGrid<'_>,
-) -> Result<Vec<SheetFloatingImage>, EasyOfficeError> {
+) -> Result<Vec<SheetFloatingImage>, ConsorsOfficeError> {
     let Some(items) = v.as_array() else {
         return Err(invalid("시트의 그림 목록이 배열이어야 합니다."));
     };
     if items.len() > MAX_SHEET_IMAGES_PER_SHEET {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "시트 그림 수가 허용 상한({MAX_SHEET_IMAGES_PER_SHEET})을 초과했습니다."
         )));
     }
@@ -242,7 +242,7 @@ pub(crate) fn parse_images(
         let data_b64 = opt_str(obj, "data", "그림 데이터")?
             .ok_or_else(|| invalid("그림 data 필드가 비어 있습니다."))?;
         if data_b64.len() > max_b64_len {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "그림 바이트 크기가 허용 상한을 초과했습니다.".to_string(),
             ));
         }
@@ -288,7 +288,7 @@ pub(crate) fn write_anchor_json(out: &mut String, a: &ChartAnchor) {
 }
 
 /// Parses `sheets[i].background` (`{mime?, data}`) fail-closed (PD-470).
-pub(crate) fn parse_background(v: &StrictJsonValue) -> Result<RichImage, EasyOfficeError> {
+pub(crate) fn parse_background(v: &StrictJsonValue) -> Result<RichImage, ConsorsOfficeError> {
     let Some(obj) = v.as_object() else {
         return Err(invalid("시트 배경 그림은 객체여야 합니다."));
     };
@@ -297,7 +297,7 @@ pub(crate) fn parse_background(v: &StrictJsonValue) -> Result<RichImage, EasyOff
         .ok_or_else(|| invalid("배경 그림 data 필드가 비어 있습니다."))?;
     let max_b64_len = (MAX_IMAGE_BYTES / 3 + 2) * 4;
     if data_b64.len() > max_b64_len {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "배경 그림 바이트 크기가 허용 상한을 초과했습니다.".to_string(),
         ));
     }
@@ -329,11 +329,11 @@ pub(crate) fn write_images_json(out: &mut String, images: &[SheetFloatingImage])
             out.push(',');
         }
         out.push_str("{\"id\":\"");
-        EasyOfficeIpcRouter::escape_json_into(out, &img.id);
+        ConsorsOfficeIpcRouter::escape_json_into(out, &img.id);
         out.push_str("\",\"name\":\"");
-        EasyOfficeIpcRouter::escape_json_into(out, &img.name);
+        ConsorsOfficeIpcRouter::escape_json_into(out, &img.name);
         out.push_str("\",\"alt\":\"");
-        EasyOfficeIpcRouter::escape_json_into(out, &img.alt);
+        ConsorsOfficeIpcRouter::escape_json_into(out, &img.alt);
         out.push_str("\",\"mime\":\"");
         out.push_str(img.image.format().mime());
         out.push_str("\",\"data\":\"");
@@ -359,12 +359,12 @@ pub(crate) struct StructureImage {
 pub(crate) fn parse_images_for_structure(
     v: &StrictJsonValue,
     grid: &SheetGrid<'_>,
-) -> Result<Vec<StructureImage>, EasyOfficeError> {
+) -> Result<Vec<StructureImage>, ConsorsOfficeError> {
     let Some(items) = v.as_array() else {
         return Err(invalid("시트의 그림 목록이 배열이어야 합니다."));
     };
     if items.len() > MAX_SHEET_IMAGES_PER_SHEET {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "시트 그림 수가 허용 상한({MAX_SHEET_IMAGES_PER_SHEET})을 초과했습니다."
         )));
     }
@@ -485,25 +485,25 @@ pub(crate) fn structure_images_json(images: &[StructureImage]) -> String {
             out.push(',');
         }
         out.push_str("{\"id\":\"");
-        EasyOfficeIpcRouter::escape_json_into(&mut out, &im.id);
+        ConsorsOfficeIpcRouter::escape_json_into(&mut out, &im.id);
         out.push_str("\",\"name\":\"");
-        EasyOfficeIpcRouter::escape_json_into(&mut out, &im.name);
+        ConsorsOfficeIpcRouter::escape_json_into(&mut out, &im.name);
         out.push_str("\",\"alt\":\"");
-        EasyOfficeIpcRouter::escape_json_into(&mut out, &im.alt);
+        ConsorsOfficeIpcRouter::escape_json_into(&mut out, &im.alt);
         out.push('"');
         if let Some(mime) = im.mime.as_deref() {
             out.push_str(",\"mime\":\"");
-            EasyOfficeIpcRouter::escape_json_into(&mut out, mime);
+            ConsorsOfficeIpcRouter::escape_json_into(&mut out, mime);
             out.push('"');
         }
         if let Some(image_id) = im.image_id.as_deref() {
             out.push_str(",\"imageId\":\"");
-            EasyOfficeIpcRouter::escape_json_into(&mut out, image_id);
+            ConsorsOfficeIpcRouter::escape_json_into(&mut out, image_id);
             out.push('"');
         }
         if let Some(data) = im.data.as_deref() {
             out.push_str(",\"data\":\"");
-            EasyOfficeIpcRouter::escape_json_into(&mut out, data);
+            ConsorsOfficeIpcRouter::escape_json_into(&mut out, data);
             out.push('"');
         }
         out.push_str(",\"anchor\":");
@@ -516,12 +516,12 @@ pub(crate) fn structure_images_json(images: &[StructureImage]) -> String {
 
 pub(crate) fn parse_notes(
     v: &StrictJsonValue,
-) -> Result<BTreeMap<u64, SheetCellNote>, EasyOfficeError> {
+) -> Result<BTreeMap<u64, SheetCellNote>, ConsorsOfficeError> {
     let Some(items) = v.as_array() else {
         return Err(invalid("시트 메모 목록이 배열이어야 합니다."));
     };
     if items.len() > MAX_NOTES_PER_SHEET {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "시트 메모 수가 허용 상한({MAX_NOTES_PER_SHEET})을 초과했습니다."
         )));
     }
@@ -537,13 +537,13 @@ pub(crate) fn parse_notes(
             .unwrap_or("")
             .to_string();
         if author.len() > MAX_NOTE_AUTHOR_BYTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "메모 작성자 길이가 허용 상한을 초과했습니다.".to_string(),
             ));
         }
         let text = opt_str(obj, "text", "메모 내용")?.unwrap_or("").to_string();
         if text.len() > MAX_SHEET_NOTE_TEXT_BYTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "메모 텍스트 길이가 허용 상한을 초과했습니다.".to_string(),
             ));
         }
@@ -573,9 +573,9 @@ pub(crate) fn write_notes_json(out: &mut String, notes: &BTreeMap<u64, SheetCell
         out.push_str("{\"ref\":\"");
         PackedCellCoordinate(packed).write_a1(out);
         out.push_str("\",\"author\":\"");
-        EasyOfficeIpcRouter::escape_json_into(out, &note.author);
+        ConsorsOfficeIpcRouter::escape_json_into(out, &note.author);
         out.push_str("\",\"text\":\"");
-        EasyOfficeIpcRouter::escape_json_into(out, &note.text);
+        ConsorsOfficeIpcRouter::escape_json_into(out, &note.text);
         let _ = write!(out, "\",\"visible\":{}}}", note.visible);
     }
     out.push(']');

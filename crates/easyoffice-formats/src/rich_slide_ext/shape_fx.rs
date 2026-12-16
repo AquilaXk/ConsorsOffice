@@ -10,7 +10,7 @@ use super::{
     check_range, clean_face, TextGlow, TextReflection, MAX_GLOW_PT, MAX_REFLECTION_DIST_PT,
 };
 use crate::rich_document::normalize_hex_color;
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 
 /// Largest soft-edge blur radius in points (`a:softEdge rad`).
 pub const MAX_SOFT_EDGE_PT: f64 = 100.0;
@@ -53,10 +53,10 @@ impl ShapeEffects {
             && self.bevel_preset.is_none()
     }
 
-    pub fn validate(&self) -> Result<(), EasyOfficeError> {
+    pub fn validate(&self) -> Result<(), ConsorsOfficeError> {
         if let Some(r) = &self.reflection {
             if r.alpha_pct > 100 || r.size_pct > 100 {
-                return Err(EasyOfficeError::InvalidArgument(
+                return Err(ConsorsOfficeError::InvalidArgument(
                     "도형 반사 투명도와 크기는 0~100%여야 합니다.".to_string(),
                 ));
             }
@@ -64,12 +64,12 @@ impl ShapeEffects {
         }
         if let Some(g) = &self.glow {
             if normalize_hex_color(&g.color).is_none() {
-                return Err(EasyOfficeError::InvalidArgument(
+                return Err(ConsorsOfficeError::InvalidArgument(
                     "도형 네온 색은 6자리 RGB 16진수여야 합니다.".to_string(),
                 ));
             }
             if g.alpha_pct > 100 {
-                return Err(EasyOfficeError::InvalidArgument(
+                return Err(ConsorsOfficeError::InvalidArgument(
                     "도형 네온 투명도는 0~100%여야 합니다.".to_string(),
                 ));
             }
@@ -80,7 +80,7 @@ impl ShapeEffects {
         }
         if let Some(prst) = &self.bevel_preset {
             if !BEVEL_PRESETS.contains(&prst.as_str()) {
-                return Err(EasyOfficeError::InvalidArgument(format!(
+                return Err(ConsorsOfficeError::InvalidArgument(format!(
                     "지원하지 않는 도형 입체(베벨) 프리셋입니다: '{prst}'"
                 )));
             }
@@ -126,15 +126,15 @@ impl HandoutMasterSettings {
         *self == Self::default()
     }
 
-    pub fn validate(&self) -> Result<(), EasyOfficeError> {
+    pub fn validate(&self) -> Result<(), ConsorsOfficeError> {
         if !HANDOUT_SLIDES_PER_PAGE.contains(&self.slides_per_page) {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "유인물 마스터 페이지당 슬라이드 수는 1·2·3·4·6·9 중 하나여야 합니다.".to_string(),
             ));
         }
         if let Some(hex) = &self.background_hex {
             if normalize_hex_color(hex).is_none() {
-                return Err(EasyOfficeError::InvalidArgument(
+                return Err(ConsorsOfficeError::InvalidArgument(
                     "유인물 마스터 배경 색은 6자리 RGB 16진수여야 합니다.".to_string(),
                 ));
             }
@@ -178,27 +178,27 @@ impl NotesMasterSettings {
         *self == Self::default()
     }
 
-    pub fn validate(&self) -> Result<(), EasyOfficeError> {
+    pub fn validate(&self) -> Result<(), ConsorsOfficeError> {
         for hex in [&self.background_hex, &self.color_hex]
             .into_iter()
             .flatten()
         {
             if normalize_hex_color(hex).is_none() {
-                return Err(EasyOfficeError::InvalidArgument(
+                return Err(ConsorsOfficeError::InvalidArgument(
                     "노트 마스터 색은 6자리 RGB 16진수여야 합니다.".to_string(),
                 ));
             }
         }
         if let Some(face) = &self.font {
             if clean_face(face).as_deref() != Some(face.as_str()) {
-                return Err(EasyOfficeError::InvalidArgument(
+                return Err(ConsorsOfficeError::InvalidArgument(
                     "노트 마스터 글꼴 이름이 올바르지 않습니다.".to_string(),
                 ));
             }
         }
         if let Some(pt) = self.font_size_pt {
             if !pt.is_finite() || !(6.0..=144.0).contains(&pt) {
-                return Err(EasyOfficeError::InvalidArgument(
+                return Err(ConsorsOfficeError::InvalidArgument(
                     "노트 마스터 글꼴 크기는 6~144pt여야 합니다.".to_string(),
                 ));
             }

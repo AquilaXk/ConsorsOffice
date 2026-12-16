@@ -1,7 +1,7 @@
 //! The auto filter of a sheet and of a table survives an ODS round trip: the conditions in
 //! `table:filter`, the rows it hides as `table:visibility="filter"` (PD-226).
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     CellBox, CustomCondition, CustomOp, FilterColumn, FilterCriteria, OdfCodec, SheetFilter,
     SheetStyling, SheetTable,
 };
@@ -149,9 +149,9 @@ fn a_file_with_a_filter_range_over_a_table_keeps_the_table_and_drops_the_filter(
         5,
     );
     // Rewrite the table's range as a sheet filter's range on the same cells.
-    let entries = easyoffice_formats::ZipArchiveCodec::unpack(
+    let entries = consorsoffice_formats::ZipArchiveCodec::unpack(
         &bytes,
-        &easyoffice_formats::ZipSecurityPolicy::default(),
+        &consorsoffice_formats::ZipSecurityPolicy::default(),
     )
     .unwrap();
     let content = entries.iter().find(|e| e.path == "content.xml").unwrap();
@@ -172,9 +172,9 @@ fn a_file_with_a_filter_range_over_a_table_keeps_the_table_and_drops_the_filter(
 }
 
 fn repack(original: &[u8], content: &str) -> Vec<u8> {
-    let entries = easyoffice_formats::ZipArchiveCodec::unpack(
+    let entries = consorsoffice_formats::ZipArchiveCodec::unpack(
         original,
-        &easyoffice_formats::ZipSecurityPolicy::default(),
+        &consorsoffice_formats::ZipSecurityPolicy::default(),
     )
     .unwrap();
     let parts: Vec<(String, Vec<u8>)> = entries
@@ -188,15 +188,15 @@ fn repack(original: &[u8], content: &str) -> Vec<u8> {
             (e.path, data)
         })
         .collect();
-    easyoffice_formats::ZipArchiveCodec::pack_compressed(&parts).unwrap()
+    consorsoffice_formats::ZipArchiveCodec::pack_compressed(&parts).unwrap()
 }
 
 /// 300,000 pairs of a filtered row and a shown row, appended to the first table of a small file.
 fn many_filtered_rows() -> Vec<u8> {
     let bytes = pack(SheetStyling::default(), 3);
-    let entries = easyoffice_formats::ZipArchiveCodec::unpack(
+    let entries = consorsoffice_formats::ZipArchiveCodec::unpack(
         &bytes,
-        &easyoffice_formats::ZipSecurityPolicy::default(),
+        &consorsoffice_formats::ZipSecurityPolicy::default(),
     )
     .unwrap();
     let content = entries.iter().find(|e| e.path == "content.xml").unwrap();

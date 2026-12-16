@@ -1,7 +1,7 @@
 // WebUI cost per screen path, measured in a real headless browser against the real engine
 // (docs/performance.md, "WebUI"). Not part of the fast CI.
 //
-//   node scripts/bench-webui.mjs --app <easyoffice-app> --chrome <browser> [--ui <ui dir>] [--only sheet,doc,slide,common]
+//   node scripts/bench-webui.mjs --app <consorsoffice-app> --chrome <browser> [--ui <ui dir>] [--only sheet,doc,slide,common]
 //        [--rows 100000 --cols 20] [--paras 10000] [--slides 300] [--json out.json]
 //   --only numfmt: a 5,000 x 20 sheet whose cells all carry a number format (bench-webui-numfmt.mjs).
 //
@@ -89,7 +89,7 @@ async function main() {
   fs.mkdirSync(cache, { recursive: true });
   const server = await startUiServer({ enginePort: ENGINE_PORT, port: ENGINE_PORT + 1, ui: UI, inputs: cache });
   const invokeEngine = async (cmd, payload) => {
-    const r = await fetch(`http://127.0.0.1:${ENGINE_PORT}/api/ipc`, { method: "POST", headers: { "Content-Type": "application/json", "X-EasyOffice-Ipc": "1" }, body: JSON.stringify({ command: cmd, payload }) });
+    const r = await fetch(`http://127.0.0.1:${ENGINE_PORT}/api/ipc`, { method: "POST", headers: { "Content-Type": "application/json", "X-ConsorsOffice-Ipc": "1" }, body: JSON.stringify({ command: cmd, payload }) });
     return r.json();
   };
   const cached = async (name, make) => {

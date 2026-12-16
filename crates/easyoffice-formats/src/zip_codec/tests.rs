@@ -32,14 +32,14 @@ fn test_ieee_crc32_standard_vector_and_zip_roundtrip() {
     corrupted[payload_idx] ^= 0xFF;
     assert!(matches!(
         ZipArchiveCodec::unpack(&corrupted, &policy),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 
     // Zip-Slip path rejection on pack
     let bad_entries = vec![("../evil.xml".to_string(), b"bad".to_vec())];
     assert!(matches!(
         ZipArchiveCodec::pack(&bad_entries),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
 }
 
@@ -149,15 +149,15 @@ fn test_twenty_formats_and_magic_signature_detection() {
     );
     assert_eq!(
         FormatDetector::detect(b"", Some("empty.docx")),
-        Err(EasyOfficeError::EmptyPayload)
+        Err(ConsorsOfficeError::EmptyPayload)
     );
     assert!(matches!(
         FormatDetector::detect(b"NOT_A_ZIP_FILE", Some("spoofed.xlsx")),
-        Err(EasyOfficeError::SignatureMismatch { .. })
+        Err(ConsorsOfficeError::SignatureMismatch { .. })
     ));
     assert!(matches!(
         FormatDetector::detect(zip_sample, Some("spoofed.csv")),
-        Err(EasyOfficeError::SignatureMismatch { .. })
+        Err(ConsorsOfficeError::SignatureMismatch { .. })
     ));
 }
 
@@ -174,15 +174,15 @@ fn test_zip_security_guard_blocks_traversal_and_decompression_bomb() {
     assert!(chk("word/document.xml", 1024, 4096).is_ok());
     assert!(matches!(
         chk("../../etc/passwd", 100, 200),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
     assert!(matches!(
         chk("C:\\Windows\\win.ini", 100, 200),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
     assert!(matches!(
         chk("word/document.xml", 100, 20_000),
-        Err(EasyOfficeError::DecompressionBombDetected { .. })
+        Err(ConsorsOfficeError::DecompressionBombDetected { .. })
     ));
 }
 
@@ -196,7 +196,7 @@ fn test_ole2_sector_cycle_and_hwp5_encryption_guard() {
     let cyclic_fat = vec![1u32, 0u32, Ole2SecurityGuard::END_OF_CHAIN];
     assert!(matches!(
         Ole2SecurityGuard::validate_sector_chain(&container, &cyclic_fat, 0),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
 
     let valid_fat = vec![1u32, 2u32, Ole2SecurityGuard::END_OF_CHAIN];
@@ -211,7 +211,7 @@ fn test_ole2_sector_cycle_and_hwp5_encryption_guard() {
     hwp_header[36..40].copy_from_slice(&0x02u32.to_le_bytes());
     assert_eq!(
         Ole2SecurityGuard::validate_hwp5_file_header(&hwp_header),
-        Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Hwp
         ))
     );
@@ -228,7 +228,7 @@ fn test_xml_sanitizer_and_csv_commonmark_pdf_roundtrip() {
     .is_ok());
     assert_eq!(
         XmlSanitizer::validate_safe_xml("<?xml version=\"1.0\"?><!DOCTYPE foo [<!ENTITY xxe SYSTEM \"file:///etc/passwd\">]><foo>&xxe;</foo>"),
-        Err(EasyOfficeError::XxeOrExternalEntityDetected)
+        Err(ConsorsOfficeError::XxeOrExternalEntityDetected)
     );
     let escaped = XmlSanitizer::escape("A & B < C > \"D\" 'E'");
     assert_eq!(XmlSanitizer::unescape(&escaped), "A & B < C > \"D\" 'E'");
@@ -289,7 +289,7 @@ fn test_sec_05_overlapping_zip_entries_rejected() {
     evil[cd2 + 46..cd2 + 46 + nlen as usize].copy_from_slice(name1);
     let res = ZipArchiveCodec::unpack(&evil, &crate::ZipSecurityPolicy::default());
     assert!(
-        matches!(res, Err(EasyOfficeError::SecurityViolation(_))),
+        matches!(res, Err(ConsorsOfficeError::SecurityViolation(_))),
         "중첩 ZIP은 SecurityViolation이어야 함"
     );
 }

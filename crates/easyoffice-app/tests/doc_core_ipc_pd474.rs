@@ -3,12 +3,12 @@
 //! - F4: DOC native `chart` block round-trip (`word/charts/chart1.xml`) + hostile rejection.
 //! - F5: Multi-sheet `.xlsx` decode via `convert_document_format` for mail merge.
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::StrictJsonValue;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::StrictJsonValue;
 
 fn dispatch(payload: &str) -> StrictJsonValue {
-    let raw =
-        EasyOfficeIpcRouter::dispatch("convert_document_format", payload).expect("ipc dispatch ok");
+    let raw = ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload)
+        .expect("ipc dispatch ok");
     StrictJsonValue::parse(&raw).expect("valid response json")
 }
 
@@ -70,7 +70,7 @@ fn section_setups_round_trip_through_docx_and_odt_ipc_and_hostile_fails_closed()
         "\"margins\":{\"top\":1000,\"bottom\":1000,\"header\":0,\"footer\":0,\"left\":1000,\"right\":1000}}],",
         "\"blocks\":[{\"type\":\"paragraph\",\"runs\":[{\"text\":\"x\"}]}]}"
     );
-    assert!(EasyOfficeIpcRouter::dispatch("convert_document_format", hostile).is_err());
+    assert!(ConsorsOfficeIpcRouter::dispatch("convert_document_format", hostile).is_err());
 }
 
 #[test]
@@ -118,7 +118,7 @@ fn doc_native_chart_round_trips_through_docx_ipc_and_hostile_chart_fails_closed(
         "\"blocks\":[{\"type\":\"chart\",\"chartType\":\"column\",\"title\":\"x\",",
         "\"categories\":[],\"series\":[{\"name\":\"s\",\"values\":[]}]}]}"
     );
-    assert!(EasyOfficeIpcRouter::dispatch("convert_document_format", bad_chart).is_err());
+    assert!(ConsorsOfficeIpcRouter::dispatch("convert_document_format", bad_chart).is_err());
 }
 
 #[test]
@@ -232,7 +232,7 @@ fn xlsx_mail_merge_strict_grid_limits_reject_600_rows_and_65_cols_fail_closed() 
         .expect("b64_600");
 
     // Strict mode MUST reject fail-closed
-    let strict_err = EasyOfficeIpcRouter::dispatch(
+    let strict_err = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(
             "{{\"action\":\"decode\",\"fileName\":\"big600.xlsx\",\"sourceBase64\":\"{b64_600}\",\"maxRows\":502,\"maxCols\":64,\"strictGridLimits\":true}}"
@@ -266,7 +266,7 @@ fn xlsx_mail_merge_strict_grid_limits_reject_600_rows_and_65_cols_fail_closed() 
     let b64_65 = field(&saved_65, "convertedBase64")
         .and_then(StrictJsonValue::as_str)
         .expect("b64_65");
-    let strict_65_err = EasyOfficeIpcRouter::dispatch(
+    let strict_65_err = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(
             "{{\"action\":\"decode\",\"fileName\":\"wide65.xlsx\",\"sourceBase64\":\"{b64_65}\",\"maxRows\":502,\"maxCols\":64,\"strictGridLimits\":true}}"

@@ -8,7 +8,7 @@ import { readText } from "./test-support/read-text.mjs";
 
 const UI_DIR = new URL("../crates/easyoffice-app/ui/", import.meta.url);
 const STYLES_CSS = readText(fileURLToPath(new URL("styles.css", UI_DIR)));
-const AUTOSAVE_KEY = "easyoffice.workspace.autosave.v1";
+const AUTOSAVE_KEY = "consorsoffice.workspace.autosave.v1";
 
 function createMemoryStorage() {
   const map = new Map();

@@ -1,7 +1,7 @@
 //! RTF writer: paragraph properties and run formatting survive write -> read, and a heading's size
 //! does not leak into the paragraph after it.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DecodedContent, DocumentFormat, RichAlignment, RichBlock, RichDocument, RichLineSpacing,
     RichListKind, RichParagraph, RichRun, RichScript, UniversalFormatConverter,
 };
@@ -164,6 +164,6 @@ fn format_words_never_leak_into_the_line_based_text_decoder() {
             },
         ])
     })]);
-    let payload = easyoffice_formats::RtfCodec::decode(rtf.as_bytes()).unwrap();
+    let payload = consorsoffice_formats::RtfCodec::decode(rtf.as_bytes()).unwrap();
     assert_eq!(payload.paragraphs, vec!["물 2".to_string()], "{rtf}");
 }

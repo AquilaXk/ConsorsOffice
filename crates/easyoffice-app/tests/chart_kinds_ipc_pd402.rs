@@ -1,8 +1,8 @@
 //! PD-402: the new chart kinds cross the structured save wire of a slide deck and come back from PPTX; an unknown kind refuses
 //! the save.
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::StrictJsonValue;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::StrictJsonValue;
 
 fn field<'a>(obj: &'a [(String, StrictJsonValue)], key: &str) -> &'a StrictJsonValue {
     StrictJsonValue::get_field(obj, key).unwrap_or_else(|| panic!("missing JSON field '{key}'"))
@@ -16,14 +16,14 @@ fn save_req(chart_type: &str, series: &str) -> String {
 
 fn round_trip(chart_type: &str, series: &str) -> Vec<(String, StrictJsonValue)> {
     let save =
-        EasyOfficeIpcRouter::dispatch("convert_document_format", &save_req(chart_type, series))
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", &save_req(chart_type, series))
             .unwrap();
     let parsed = StrictJsonValue::parse(&save).unwrap();
     let b64 = field(parsed.as_object().unwrap(), "convertedBase64")
         .as_str()
         .unwrap()
         .to_string();
-    let dec = EasyOfficeIpcRouter::dispatch(
+    let dec = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(r#"{{"action":"decode","fileName":"c.pptx","sourceBase64":"{b64}"}}"#),
     )
@@ -63,7 +63,7 @@ fn every_new_kind_comes_back_with_its_series() {
 #[test]
 fn an_unknown_kind_refuses_the_save() {
     for kind in ["treemap", "Doughnut2", "", "pie;x"] {
-        let resp = EasyOfficeIpcRouter::dispatch(
+        let resp = ConsorsOfficeIpcRouter::dispatch(
             "convert_document_format",
             &save_req(kind, r#"[{"name":"가","values":[1,2,3]}]"#),
         );

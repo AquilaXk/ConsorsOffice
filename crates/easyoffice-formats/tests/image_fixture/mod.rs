@@ -1,6 +1,6 @@
 //! Shared builders for small, structurally valid PNG and JPEG test pictures.
 
-use easyoffice_formats::{deflate_zlib, IeeeCrc32};
+use consorsoffice_formats::{deflate_zlib, IeeeCrc32};
 
 pub const PNG_SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
 

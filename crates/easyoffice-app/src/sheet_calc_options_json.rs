@@ -2,14 +2,14 @@
 
 use std::borrow::Cow;
 
-use easyoffice_formats::{
-    CalcMode, CalcOptions, EasyOfficeError, SheetStyling, StrictJsonBorrow, StrictJsonValue,
+use consorsoffice_formats::{
+    CalcMode, CalcOptions, ConsorsOfficeError, SheetStyling, StrictJsonBorrow, StrictJsonValue,
     DEFAULT_ITERATE_DELTA,
 };
-use easyoffice_sheet::{enter_calc_options, CalcOptionsGuard};
+use consorsoffice_sheet::{enter_calc_options, CalcOptionsGuard};
 
-fn bad(msg: &str) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(format!("calcOptions 형식이 올바르지 않습니다: {msg}"))
+fn bad(msg: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(format!("calcOptions 형식이 올바르지 않습니다: {msg}"))
 }
 
 enum JsonAtom<'a> {
@@ -19,7 +19,7 @@ enum JsonAtom<'a> {
     Other,
 }
 
-fn parse_iterate_count(atom: JsonAtom<'_>) -> Result<u16, EasyOfficeError> {
+fn parse_iterate_count(atom: JsonAtom<'_>) -> Result<u16, ConsorsOfficeError> {
     let raw = match atom {
         JsonAtom::Number(s) => s.trim(),
         _ => return Err(bad("iterateCount는 1..=32767 범위의 정수여야 합니다.")),
@@ -36,7 +36,7 @@ fn parse_iterate_count(atom: JsonAtom<'_>) -> Result<u16, EasyOfficeError> {
     Ok(count)
 }
 
-fn parse_iterate_delta(atom: JsonAtom<'_>) -> Result<f64, EasyOfficeError> {
+fn parse_iterate_delta(atom: JsonAtom<'_>) -> Result<f64, ConsorsOfficeError> {
     let raw = match atom {
         JsonAtom::Number(s) => s.trim(),
         _ => {
@@ -57,7 +57,7 @@ fn parse_iterate_delta(atom: JsonAtom<'_>) -> Result<f64, EasyOfficeError> {
         .ok_or_else(|| bad("iterateDelta는 0 이상 1e100 이하의 유한한 수여야 합니다."))
 }
 
-fn parse_bool(key: &str, atom: JsonAtom<'_>) -> Result<bool, EasyOfficeError> {
+fn parse_bool(key: &str, atom: JsonAtom<'_>) -> Result<bool, ConsorsOfficeError> {
     match atom {
         JsonAtom::Bool(b) => Ok(b),
         _ => Err(bad(&format!("{key}는 불리언이어야 합니다."))),
@@ -66,7 +66,7 @@ fn parse_bool(key: &str, atom: JsonAtom<'_>) -> Result<bool, EasyOfficeError> {
 
 fn parse_calc_fields<'a>(
     fields: impl Iterator<Item = (&'a str, JsonAtom<'a>)>,
-) -> Result<CalcOptions, EasyOfficeError> {
+) -> Result<CalcOptions, ConsorsOfficeError> {
     let mut opts = CalcOptions::default();
     for (key, atom) in fields {
         match key {
@@ -114,7 +114,7 @@ fn borrow_atom<'a>(v: &'a StrictJsonBorrow<'a>) -> JsonAtom<'a> {
 }
 
 /// Parses `"calcOptions"` from an owned [`StrictJsonValue`].
-pub(crate) fn parse_calc_options(v: &StrictJsonValue) -> Result<CalcOptions, EasyOfficeError> {
+pub(crate) fn parse_calc_options(v: &StrictJsonValue) -> Result<CalcOptions, ConsorsOfficeError> {
     if matches!(v, StrictJsonValue::Null) {
         return Ok(CalcOptions::default());
     }
@@ -127,7 +127,7 @@ pub(crate) fn parse_calc_options(v: &StrictJsonValue) -> Result<CalcOptions, Eas
 /// Parses `"calcOptions"` from a borrowed [`StrictJsonBorrow`].
 pub(crate) fn parse_borrowed_calc_options(
     v: &StrictJsonBorrow<'_>,
-) -> Result<CalcOptions, EasyOfficeError> {
+) -> Result<CalcOptions, ConsorsOfficeError> {
     if matches!(v, StrictJsonBorrow::Null) {
         return Ok(CalcOptions::default());
     }
@@ -180,7 +180,7 @@ pub(crate) fn enter_from_named_stylings(stylings: &[(String, SheetStyling)]) -> 
 
 pub(crate) fn enter_from_json(
     entries: &[(String, StrictJsonValue)],
-) -> Result<CalcOptionsGuard, EasyOfficeError> {
+) -> Result<CalcOptionsGuard, ConsorsOfficeError> {
     let opts = match StrictJsonValue::get_field(entries, "calcOptions") {
         None => CalcOptions::default(),
         Some(v) => parse_calc_options(v)?,
@@ -190,7 +190,7 @@ pub(crate) fn enter_from_json(
 
 pub(crate) fn enter_from_borrowed<'a>(
     entries: &[(Cow<'a, str>, StrictJsonBorrow<'a>)],
-) -> Result<CalcOptionsGuard, EasyOfficeError> {
+) -> Result<CalcOptionsGuard, ConsorsOfficeError> {
     let opts = match StrictJsonBorrow::get_field(entries, "calcOptions") {
         None => CalcOptions::default(),
         Some(v) => parse_borrowed_calc_options(v)?,

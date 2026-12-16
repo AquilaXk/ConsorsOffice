@@ -202,7 +202,7 @@ pub(crate) fn adjust_formula_row_refs(raw: &str, own_sheet: &str, rows: SortedRo
         } else if !in_double_quotes && !in_single_quotes {
             if b == b'[' {
                 // A structured reference names columns, not cells (PD-225): it stays as written.
-                if let Some(end) = easyoffice_formats::group_end(raw, i) {
+                if let Some(end) = consorsoffice_formats::group_end(raw, i) {
                     out.push_str(&raw[i..end]);
                     i = end;
                     continue;

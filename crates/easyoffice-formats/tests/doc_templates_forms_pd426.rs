@@ -1,4 +1,4 @@
-use easyoffice_formats::{
+use consorsoffice_formats::{
     pack_dotx_rich, DecodedContent, DocumentFormat, RichBlock, RichDocument, RichFormControl,
     RichParagraph, RichRun, UniversalFormatConverter, ZipArchiveCodec, ZipSecurityPolicy,
     MAX_FORM_DROPDOWN_OPTIONS,

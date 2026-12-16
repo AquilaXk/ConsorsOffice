@@ -3,7 +3,7 @@
 //! input (an equation past its bounds, a path with too many commands or numbers that are not numbers, a trigger that names
 //! nothing) is left out or refused instead of read.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     deflate_zlib, AnimClass, AnimDir, AnimEffect, AnimStart, ElementFx, IeeeCrc32, OdfCodec,
     OoxmlCodec, RichImage, RichSlide, RichSlideDeck, SlideAnim, SlideBox, SlideElement, SlideExt,
     SlideMath, SlideOutline, SlideShadow, SlideTextAlign, TextEffects, TextGlow, TextReflection,
@@ -507,9 +507,9 @@ fn an_odp_save_says_what_it_leaves_out() {
     ext.anims = vec![path, triggered];
     let deck = deck_of(vec![text_box("t1", "ab"), text_box("t2", "나")], ext);
     let (_, warnings) =
-        easyoffice_formats::converter::UniversalFormatConverter::encode_rich_slides_with_warnings(
+        consorsoffice_formats::converter::UniversalFormatConverter::encode_rich_slides_with_warnings(
             &deck,
-            easyoffice_formats::DocumentFormat::Odp,
+            consorsoffice_formats::DocumentFormat::Odp,
         )
         .unwrap();
     for needle in ["이동 경로 1개", "트리거 1개", "워드아트", "수식 1개"] {
@@ -520,16 +520,16 @@ fn an_odp_save_says_what_it_leaves_out() {
     }
     let plain = deck_of(vec![text_box("t1", "가")], SlideExt::default());
     let (_, none) =
-        easyoffice_formats::converter::UniversalFormatConverter::encode_rich_slides_with_warnings(
+        consorsoffice_formats::converter::UniversalFormatConverter::encode_rich_slides_with_warnings(
             &plain,
-            easyoffice_formats::DocumentFormat::Odp,
+            consorsoffice_formats::DocumentFormat::Odp,
         )
         .unwrap();
     assert!(none.is_empty());
     let (_, pptx) =
-        easyoffice_formats::converter::UniversalFormatConverter::encode_rich_slides_with_warnings(
+        consorsoffice_formats::converter::UniversalFormatConverter::encode_rich_slides_with_warnings(
             &deck,
-            easyoffice_formats::DocumentFormat::Pptx,
+            consorsoffice_formats::DocumentFormat::Pptx,
         )
         .unwrap();
     assert!(pptx.is_empty(), "PPTX keeps all of it");

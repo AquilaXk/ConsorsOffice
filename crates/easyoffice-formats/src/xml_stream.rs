@@ -18,7 +18,7 @@
 //!
 //! Callers still run [`crate::XmlSanitizer::validate_safe_xml`] first for the packages they open.
 
-use crate::{EasyOfficeError, XmlSanitizer};
+use crate::{ConsorsOfficeError, XmlSanitizer};
 use quick_xml::errors::{Error as XmlError, SyntaxError};
 use quick_xml::events::attributes::{AttrError, Attribute, Attributes};
 use quick_xml::events::{BytesStart, Event};
@@ -34,11 +34,11 @@ pub(crate) const MAX_XML_EVENTS: usize = 6_000_000;
 /// is. Real documents stay in the tens; the readers cap their own structures far below this.
 pub(crate) const MAX_XML_DEPTH: usize = 1_000_000;
 
-fn corrupt(msg: &str) -> EasyOfficeError {
-    EasyOfficeError::CorruptedContainer(msg.to_string())
+fn corrupt(msg: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::CorruptedContainer(msg.to_string())
 }
 
-fn syntax_error(error: &XmlError) -> EasyOfficeError {
+fn syntax_error(error: &XmlError) -> ConsorsOfficeError {
     corrupt(match error {
         XmlError::Syntax(SyntaxError::UnclosedPI | SyntaxError::UnclosedXmlDecl) => {
             "XML 처리 명령이 닫히지 않았습니다."
@@ -55,7 +55,7 @@ fn syntax_error(error: &XmlError) -> EasyOfficeError {
     })
 }
 
-fn attribute_error(error: &AttrError) -> EasyOfficeError {
+fn attribute_error(error: &AttrError) -> ConsorsOfficeError {
     corrupt(match error {
         AttrError::ExpectedEq(_) => "XML 속성에 '='가 없습니다.",
         AttrError::UnquotedValue(_) | AttrError::ExpectedValue(_) => {
@@ -256,7 +256,7 @@ impl<'a> XmlReader<'a> {
     }
 
     /// Reads on past the end of the element whose start event was just returned.
-    pub(crate) fn skip_subtree(&mut self) -> Result<(), EasyOfficeError> {
+    pub(crate) fn skip_subtree(&mut self) -> Result<(), ConsorsOfficeError> {
         let mut depth = 1usize;
         while depth > 0 {
             match self.next_event()? {
@@ -273,7 +273,7 @@ impl<'a> XmlReader<'a> {
     pub(crate) fn collect_subtree(
         &mut self,
         start: XmlEvent<'a>,
-    ) -> Result<Vec<XmlEvent<'a>>, EasyOfficeError> {
+    ) -> Result<Vec<XmlEvent<'a>>, ConsorsOfficeError> {
         let mut events = vec![start];
         let mut depth = 1usize;
         while depth > 0 {
@@ -291,7 +291,7 @@ impl<'a> XmlReader<'a> {
     }
 
     /// The next event, `None` at the end of the input.
-    pub(crate) fn next_event(&mut self) -> Result<Option<XmlEvent<'a>>, EasyOfficeError> {
+    pub(crate) fn next_event(&mut self) -> Result<Option<XmlEvent<'a>>, ConsorsOfficeError> {
         if self.finished {
             return Ok(None);
         }
@@ -303,13 +303,13 @@ impl<'a> XmlReader<'a> {
         result
     }
 
-    fn pull(&mut self) -> Result<Event<'a>, EasyOfficeError> {
+    fn pull(&mut self) -> Result<Event<'a>, ConsorsOfficeError> {
         self.reader
             .read_event()
             .map_err(|error| syntax_error(&error))
     }
 
-    fn read_event(&mut self) -> Result<Option<XmlEvent<'a>>, EasyOfficeError> {
+    fn read_event(&mut self) -> Result<Option<XmlEvent<'a>>, ConsorsOfficeError> {
         if let Some(name) = self.pending_end.take() {
             return Ok(Some(XmlEvent::End(name)));
         }
@@ -319,7 +319,7 @@ impl<'a> XmlReader<'a> {
                 return Ok(None);
             }
             if self.emitted > self.budget {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "XML 이벤트 수가 허용 예산을 초과했습니다.".to_string(),
                 ));
             }
@@ -339,20 +339,20 @@ impl<'a> XmlReader<'a> {
                 Event::Text(_) | Event::GeneralRef(_) => {
                     return self.read_text_run(&event).map(Some)
                 }
-                Event::DocType(_) => return Err(EasyOfficeError::XxeOrExternalEntityDetected),
+                Event::DocType(_) => return Err(ConsorsOfficeError::XxeOrExternalEntityDetected),
                 Event::Comment(_) | Event::Decl(_) | Event::PI(_) | Event::Eof => {}
             }
         }
     }
 
-    fn slice(&self, span: Range<usize>) -> Result<&'a str, EasyOfficeError> {
+    fn slice(&self, span: Range<usize>) -> Result<&'a str, ConsorsOfficeError> {
         self.xml
             .get(span)
             .ok_or_else(|| corrupt("XML 이벤트 위치를 찾지 못했습니다."))
     }
 
     /// The input bytes of a text or reference event, where a reference is `&name;`.
-    fn text_span(&self, event: &Event<'a>) -> Result<Range<usize>, EasyOfficeError> {
+    fn text_span(&self, event: &Event<'a>) -> Result<Range<usize>, ConsorsOfficeError> {
         match event {
             Event::Text(text) => Ok(span_in(self.xml, text)),
             Event::GeneralRef(name) => {
@@ -366,7 +366,7 @@ impl<'a> XmlReader<'a> {
     /// One text event for the characters up to the next tag, comment or CDATA section. The crate
     /// hands out each `&...;` apart from the text around it; they are joined again here and
     /// resolved by [`unescape_cow`], so text and attribute values read the same.
-    fn read_text_run(&mut self, first: &Event<'a>) -> Result<XmlEvent<'a>, EasyOfficeError> {
+    fn read_text_run(&mut self, first: &Event<'a>) -> Result<XmlEvent<'a>, ConsorsOfficeError> {
         let mut span = self.text_span(first)?;
         // A text piece stops at the first `&`, so one that does not start with it has none.
         let mut has_references = !matches!(first, Event::Text(text) if !text.starts_with('&'));
@@ -394,7 +394,7 @@ impl<'a> XmlReader<'a> {
         &mut self,
         tag: &BytesStart<'a>,
         empty: bool,
-    ) -> Result<XmlEvent<'a>, EasyOfficeError> {
+    ) -> Result<XmlEvent<'a>, ConsorsOfficeError> {
         let name_len = tag.name().as_ref().len();
         let content = self.slice(span_in(self.xml, tag))?;
         let (name, raw) = content.split_at(name_len);
@@ -405,7 +405,7 @@ impl<'a> XmlReader<'a> {
         if !empty {
             self.depth += 1;
             if self.depth > MAX_XML_DEPTH {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "XML 중첩 깊이가 허용 한도를 초과했습니다.".to_string(),
                 ));
             }
@@ -419,7 +419,7 @@ impl<'a> XmlReader<'a> {
 
 /// Reads the attributes of a start tag in one pass, refusing a list that is not `name="value"`
 /// pairs. The first few are indexed for [`Attrs`].
-fn read_attributes(raw: &str) -> Result<Attrs<'_>, EasyOfficeError> {
+fn read_attributes(raw: &str) -> Result<Attrs<'_>, ConsorsOfficeError> {
     let mut attrs = Attrs {
         raw,
         indexed: 0,
@@ -454,7 +454,7 @@ fn read_attributes(raw: &str) -> Result<Attrs<'_>, EasyOfficeError> {
 }
 
 impl<'a> Iterator for XmlReader<'a> {
-    type Item = Result<XmlEvent<'a>, EasyOfficeError>;
+    type Item = Result<XmlEvent<'a>, ConsorsOfficeError>;
 
     fn next(&mut self) -> Option<Self::Item> {
         self.next_event().transpose()

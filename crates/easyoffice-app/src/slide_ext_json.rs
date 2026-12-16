@@ -4,15 +4,15 @@
 
 use std::fmt::Write;
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     base64_codec, canonical_motion_path, check_guides, check_spans, clean_face,
     normalize_hex_color, validate_view_props, AnimClass, AnimDir, AnimEffect, AnimStart,
-    ColorScheme, DeckSettings, EasyOfficeError, ElementFx, RichImage, SlideAnim, SlideBackground,
-    SlideBullet, SlideDash, SlideDate, SlideExt, SlideFooter, SlideGroup, SlideGuide, SlideMath,
-    SlideNumberStyle, SlideOutline, SlideParaFmt, SlideShadow, SlideTextAnchor, SlideTextDir,
-    StrictJsonValue, TableSpan, TextEffects, TextGlow, TextReflection, TextWarp,
-    COLOR_SCHEME_SLOTS, DEFAULT_ANIM_MS, GUIDE_UNITS_PER_PT, MAX_ADVANCE_MS, MAX_GUIDE_POS,
-    MAX_SLIDE_ANIMS, MAX_SLIDE_GROUPS, MAX_SLIDE_TOTAL_IMAGE_BYTES,
+    ColorScheme, ConsorsOfficeError, DeckSettings, ElementFx, RichImage, SlideAnim,
+    SlideBackground, SlideBullet, SlideDash, SlideDate, SlideExt, SlideFooter, SlideGroup,
+    SlideGuide, SlideMath, SlideNumberStyle, SlideOutline, SlideParaFmt, SlideShadow,
+    SlideTextAnchor, SlideTextDir, StrictJsonValue, TableSpan, TextEffects, TextGlow,
+    TextReflection, TextWarp, COLOR_SCHEME_SLOTS, DEFAULT_ANIM_MS, GUIDE_UNITS_PER_PT,
+    MAX_ADVANCE_MS, MAX_GUIDE_POS, MAX_SLIDE_ANIMS, MAX_SLIDE_GROUPS, MAX_SLIDE_TOTAL_IMAGE_BYTES,
 };
 
 #[path = "slide_fx_json.rs"]
@@ -26,7 +26,7 @@ use crate::slide_parity_json as parity;
 use crate::slide_picture_json::{parse_crop, parse_src_pad};
 use crate::slide_text_cols_json::{parse_text_cols, write_text_cols};
 
-pub(crate) fn num(obj: &JsonObject, key: &str) -> Result<Option<f64>, EasyOfficeError> {
+pub(crate) fn num(obj: &JsonObject, key: &str) -> Result<Option<f64>, ConsorsOfficeError> {
     let Some(v) = field(obj, key) else {
         return Ok(None);
     };
@@ -40,7 +40,7 @@ pub(crate) fn num(obj: &JsonObject, key: &str) -> Result<Option<f64>, EasyOffice
         .ok_or_else(|| invalid(format!("슬라이드 '{key}' 숫자가 올바르지 않습니다.")))
 }
 
-fn flag(obj: &JsonObject, key: &str) -> Result<bool, EasyOfficeError> {
+fn flag(obj: &JsonObject, key: &str) -> Result<bool, ConsorsOfficeError> {
     match field(obj, key) {
         None => Ok(false),
         Some(v) => v
@@ -49,7 +49,7 @@ fn flag(obj: &JsonObject, key: &str) -> Result<bool, EasyOfficeError> {
     }
 }
 
-fn hex(obj: &JsonObject, key: &str) -> Result<String, EasyOfficeError> {
+fn hex(obj: &JsonObject, key: &str) -> Result<String, ConsorsOfficeError> {
     let raw =
         opt_str(obj, key)?.ok_or_else(|| invalid(format!("슬라이드 '{key}' 색이 필요합니다.")))?;
     normalize_hex_color(raw)
@@ -57,7 +57,7 @@ fn hex(obj: &JsonObject, key: &str) -> Result<String, EasyOfficeError> {
 }
 
 /// A typeface name: an empty one is none, one that [`clean_face`] would change is refused.
-fn face(obj: &JsonObject, key: &str) -> Result<Option<String>, EasyOfficeError> {
+fn face(obj: &JsonObject, key: &str) -> Result<Option<String>, ConsorsOfficeError> {
     match opt_str(obj, key)? {
         None | Some("") => Ok(None),
         Some(raw) if clean_face(raw).as_deref() == Some(raw) => Ok(Some(raw.to_string())),
@@ -71,13 +71,13 @@ fn named<T>(
     obj: &JsonObject,
     key: &str,
     parse: fn(&str) -> Option<T>,
-) -> Result<Option<T>, EasyOfficeError> {
+) -> Result<Option<T>, ConsorsOfficeError> {
     opt_str(obj, key)?
         .map(|s| parse(s).ok_or_else(|| invalid(format!("지원하지 않는 슬라이드 '{key}' 값: {s}"))))
         .transpose()
 }
 
-fn parse_bullet(v: &StrictJsonValue) -> Result<SlideBullet, EasyOfficeError> {
+fn parse_bullet(v: &StrictJsonValue) -> Result<SlideBullet, ConsorsOfficeError> {
     let o = as_object(v, "bullet")?;
     match opt_str(o, "kind")? {
         None | Some("none") => Ok(SlideBullet::None),
@@ -95,7 +95,7 @@ fn parse_bullet(v: &StrictJsonValue) -> Result<SlideBullet, EasyOfficeError> {
     }
 }
 
-fn parse_para(v: &StrictJsonValue) -> Result<SlideParaFmt, EasyOfficeError> {
+fn parse_para(v: &StrictJsonValue) -> Result<SlideParaFmt, ConsorsOfficeError> {
     let o = as_object(v, "para")?;
     let pct = num(o, "lineSpacingPct")?;
     if pct.is_some_and(|p| p.fract() != 0.0 || !(0.0..=f64::from(u16::MAX)).contains(&p)) {
@@ -112,14 +112,14 @@ fn parse_para(v: &StrictJsonValue) -> Result<SlideParaFmt, EasyOfficeError> {
 
 /// `math` of a text box (PD-408): the OMML, which has to pass the word processor's reader and bounds, and the picture a reader
 /// without equations shows, by `imageRef`. The linear text is the one the reader finds, not one the request names.
-fn parse_math(v: &StrictJsonValue, images: &ImageRefs) -> Result<SlideMath, EasyOfficeError> {
+fn parse_math(v: &StrictJsonValue, images: &ImageRefs) -> Result<SlideMath, ConsorsOfficeError> {
     let o = as_object(v, "math")?;
     let omml = opt_str(o, "omml")?.ok_or_else(|| invalid("수식에 'omml'이 필요합니다."))?;
     SlideMath::checked(omml, image_by_ref(o, images)?)
         .ok_or_else(|| invalid("수식(OMML)이 올바르지 않거나 허용 범위를 벗어났습니다."))
 }
 
-fn parse_shadow(o: &JsonObject) -> Result<SlideShadow, EasyOfficeError> {
+fn parse_shadow(o: &JsonObject) -> Result<SlideShadow, ConsorsOfficeError> {
     let alpha = num(o, "alphaPct")?.unwrap_or(40.0);
     if !(0.0..=100.0).contains(&alpha) {
         return Err(invalid("그림자 투명도는 0~100%여야 합니다."));
@@ -133,7 +133,7 @@ fn parse_shadow(o: &JsonObject) -> Result<SlideShadow, EasyOfficeError> {
     })
 }
 
-fn percent(o: &JsonObject, key: &str, default: f64) -> Result<u8, EasyOfficeError> {
+fn percent(o: &JsonObject, key: &str, default: f64) -> Result<u8, ConsorsOfficeError> {
     let v = num(o, key)?.unwrap_or(default);
     if (0.0..=100.0).contains(&v) {
         Ok(v.round() as u8)
@@ -148,7 +148,7 @@ fn parse_text_fx(
     v: &StrictJsonValue,
     images: &ImageRefs,
     total_img_bytes: &mut usize,
-) -> Result<TextEffects, EasyOfficeError> {
+) -> Result<TextEffects, ConsorsOfficeError> {
     let o = as_object(v, "wordArt")?;
     let warp = field(o, "warp")
         .map(|w| {
@@ -180,7 +180,7 @@ fn parse_text_fx(
         outline: field(o, "outline")
             .map(|v| {
                 let o = as_object(v, "outline")?;
-                Ok::<_, EasyOfficeError>(SlideOutline {
+                Ok::<_, ConsorsOfficeError>(SlideOutline {
                     color: hex(o, "color")?,
                     width_pt: num(o, "widthPt")?.unwrap_or(0.75),
                 })
@@ -192,7 +192,7 @@ fn parse_text_fx(
         reflection: field(o, "reflection")
             .map(|v| {
                 let o = as_object(v, "reflection")?;
-                Ok::<_, EasyOfficeError>(TextReflection {
+                Ok::<_, ConsorsOfficeError>(TextReflection {
                     alpha_pct: percent(o, "alphaPct", 50.0)?,
                     size_pct: percent(o, "sizePct", 55.0)?,
                     dist_pt: num(o, "distPt")?.unwrap_or(0.0),
@@ -202,7 +202,7 @@ fn parse_text_fx(
         glow: field(o, "glow")
             .map(|v| {
                 let o = as_object(v, "glow")?;
-                Ok::<_, EasyOfficeError>(TextGlow {
+                Ok::<_, ConsorsOfficeError>(TextGlow {
                     color: hex(o, "color")?,
                     radius_pt: num(o, "radiusPt")?.unwrap_or(8.0),
                     alpha_pct: percent(o, "alphaPct", 60.0)?,
@@ -224,7 +224,7 @@ pub(crate) fn parse_element_fx(
     id: &str,
     images: &ImageRefs,
     total_img_bytes: &mut usize,
-) -> Result<Option<ElementFx>, EasyOfficeError> {
+) -> Result<Option<ElementFx>, ConsorsOfficeError> {
     let mut fx = ElementFx::new(id);
     fx.math = field(obj, "math")
         .map(|v| parse_math(v, images))
@@ -289,11 +289,11 @@ pub(crate) fn parse_table_fx(
     id: &str,
     rows: usize,
     cols: usize,
-) -> Result<Option<ElementFx>, EasyOfficeError> {
+) -> Result<Option<ElementFx>, ConsorsOfficeError> {
     let Some(list) = field(obj, "merges") else {
         return Ok(None);
     };
-    let int = |o: &JsonObject, key: &str| -> Result<u16, EasyOfficeError> {
+    let int = |o: &JsonObject, key: &str| -> Result<u16, ConsorsOfficeError> {
         let v = num(o, key)?.ok_or_else(|| invalid(format!("표 병합에 '{key}'가 필요합니다.")))?;
         if v.fract() != 0.0 || !(0.0..=f64::from(u16::MAX)).contains(&v) {
             return Err(invalid(format!(
@@ -326,7 +326,7 @@ fn parse_background(
     total_img_bytes: &mut usize,
     cache: &mut BackgroundCache,
     images: &ImageRefs,
-) -> Result<SlideBackground, EasyOfficeError> {
+) -> Result<SlideBackground, ConsorsOfficeError> {
     let o = as_object(v, "background")?;
     match opt_str(o, "kind")? {
         Some("solid") => Ok(SlideBackground::Solid(hex(o, "color")?)),
@@ -358,7 +358,7 @@ fn parse_background(
                 .ok_or_else(|| invalid("슬라이드 배경 그림 Base64 디코딩에 실패했습니다."))?;
             *total_img_bytes = total_img_bytes.saturating_add(bytes.len());
             if *total_img_bytes > MAX_SLIDE_TOTAL_IMAGE_BYTES {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "슬라이드 전체 이미지 크기가 상한(128 MiB)을 초과했습니다.".to_string(),
                 ));
             }
@@ -373,7 +373,7 @@ fn parse_background(
     }
 }
 
-fn parse_footer(v: &StrictJsonValue) -> Result<SlideFooter, EasyOfficeError> {
+fn parse_footer(v: &StrictJsonValue) -> Result<SlideFooter, ConsorsOfficeError> {
     let o = as_object(v, "footer")?;
     let date = match field(o, "date") {
         None => SlideDate::None,
@@ -401,10 +401,10 @@ fn parse_footer(v: &StrictJsonValue) -> Result<SlideFooter, EasyOfficeError> {
 fn parse_groups(
     v: &StrictJsonValue,
     budget: &mut Budget,
-) -> Result<Vec<SlideGroup>, EasyOfficeError> {
+) -> Result<Vec<SlideGroup>, ConsorsOfficeError> {
     let arr = as_array(v, "groups")?;
     if arr.len() > MAX_SLIDE_GROUPS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "슬라이드 그룹 수가 상한({MAX_SLIDE_GROUPS})을 초과했습니다."
         )));
     }
@@ -441,15 +441,15 @@ fn parse_groups(
 fn parse_anims(
     v: &StrictJsonValue,
     budget: &mut Budget,
-) -> Result<Vec<SlideAnim>, EasyOfficeError> {
+) -> Result<Vec<SlideAnim>, ConsorsOfficeError> {
     let arr = as_array(v, "anims")?;
     if arr.len() > MAX_SLIDE_ANIMS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "슬라이드 애니메이션 수가 상한({MAX_SLIDE_ANIMS})을 초과했습니다."
         )));
     }
     budget.take(arr.len())?;
-    let ms = |o: &JsonObject, key: &str, default: u32| -> Result<u32, EasyOfficeError> {
+    let ms = |o: &JsonObject, key: &str, default: u32| -> Result<u32, ConsorsOfficeError> {
         match num(o, key)? {
             None => Ok(default),
             Some(v) if v.fract() == 0.0 && (0.0..=f64::from(u32::MAX)).contains(&v) => Ok(v as u32),
@@ -506,7 +506,7 @@ fn anim_option(
     o: &JsonObject,
     class: AnimClass,
     effect: AnimEffect,
-) -> Result<u8, EasyOfficeError> {
+) -> Result<u8, ConsorsOfficeError> {
     match num(o, "option")? {
         None => Ok(effect.default_option(class)),
         Some(v) if v.fract() == 0.0 && (0.0..=255.0).contains(&v) => Ok(v as u8),
@@ -523,7 +523,7 @@ pub(crate) fn parse_slide_ext(
     total_img_bytes: &mut usize,
     cache: &mut BackgroundCache,
     images: &ImageRefs,
-) -> Result<SlideExt, EasyOfficeError> {
+) -> Result<SlideExt, ConsorsOfficeError> {
     Ok(SlideExt {
         hidden: flag(obj, "hidden")?,
         background: field(obj, "background")
@@ -567,7 +567,7 @@ pub(crate) fn parse_slide_ext(
 }
 
 /// Deck-wide settings (`showLoop`, `colorScheme`) of the top-level object.
-pub(crate) fn parse_deck_settings(obj: &JsonObject) -> Result<DeckSettings, EasyOfficeError> {
+pub(crate) fn parse_deck_settings(obj: &JsonObject) -> Result<DeckSettings, ConsorsOfficeError> {
     let color_scheme = field(obj, "colorScheme")
         .map(|v| {
             let o = as_object(v, "colorScheme")?;
@@ -613,7 +613,7 @@ pub(crate) fn parse_deck_settings(obj: &JsonObject) -> Result<DeckSettings, Easy
                         pos: pos as i32,
                     })
                 })
-                .collect::<Result<Vec<_>, EasyOfficeError>>()
+                .collect::<Result<Vec<_>, ConsorsOfficeError>>()
         })
         .transpose()?
         .unwrap_or_default();
@@ -630,7 +630,7 @@ pub(crate) fn parse_deck_settings(obj: &JsonObject) -> Result<DeckSettings, Easy
                 // every door of the part uses (well-formed, one PresentationML `viewPr`, no DOCTYPE, 64 KiB at most).
                 validate_view_props(raw)
                     .map_err(|e| invalid(format!("보기 속성(viewProps): {e}")))?;
-                Ok::<_, EasyOfficeError>(raw.to_string())
+                Ok::<_, ConsorsOfficeError>(raw.to_string())
             })
             .transpose()?,
         media_dropped: 0,

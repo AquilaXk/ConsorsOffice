@@ -7,8 +7,8 @@
  * Usage: node scripts/bench-run.mjs [--runs 5] [--suite hwp|synthetic|engine|docpdf|quicklook|all]
  *          [--work <dir>] [--json <file>] [--only <text in the case id>] [--docs <file,file>]
  *          [--ref-bin <path>] [--ref-skia-bin <path>] [--app-bin <path>]
- *   --app-bin  the unit-test executable of easyoffice-app (engine suite) to run as it is, without a cargo build; a
- *              before/after pair keeps one executable per checkout (copy `target/release/deps/easyoffice_app-*`).
+ *   --app-bin  the unit-test executable of consorsoffice-app (engine suite) to run as it is, without a cargo build; a
+ *              before/after pair keeps one executable per checkout (copy `target/release/deps/consorsoffice_app-*`).
  *   --ref-bin / --ref-skia-bin  a binary of the reference app's document paths (built apart from this
  *              repository) that takes `<case> <input>` and prints the same `BENCH ...` line; the
  *              in-repo `ref-repro` cases run without it.
@@ -43,7 +43,7 @@ const HWP_INPUTS = [
 ];
 
 function parseArgs(argv) {
-  const opts = { runs: 5, suite: "all", work: path.join(os.tmpdir(), "easyoffice-bench"), json: null, only: null, docs: [], refBin: null, refSkiaBin: null };
+  const opts = { runs: 5, suite: "all", work: path.join(os.tmpdir(), "consorsoffice-bench"), json: null, only: null, docs: [], refBin: null, refSkiaBin: null };
   for (let i = 0; i < argv.length; i++) {
     const next = () => argv[++i];
     if (argv[i] === "--runs") opts.runs = Number(next());
@@ -159,7 +159,7 @@ function main() {
   const jobs = [];
 
   if (want("hwp") || want("synthetic")) {
-    const desktop = testBinary(["-p", "easyoffice-desktop"]);
+    const desktop = testBinary(["-p", "consorsoffice-desktop"]);
     const args = ["perf_bench::bench_case", "--ignored", "--exact", "--nocapture"];
     const run = (benchCase, input, label) => benchJob({ tool: "eo", binary: desktop, args, benchCase, input, label });
     const synthetic = path.join(opts.work, "synthetic-300");
@@ -200,7 +200,7 @@ function main() {
   }
 
   if (want("engine")) {
-    const app = opts.appBin ?? testBinary(["-p", "easyoffice-app"]);
+    const app = opts.appBin ?? testBinary(["-p", "consorsoffice-app"]);
     const args = ["perf_bench::bench_case", "--ignored", "--exact", "--nocapture"];
     const generated = path.join(opts.work, "engine-inputs");
     spawnSync(app, ["perf_bench::bench_generate_inputs", "--ignored", "--exact", "--nocapture"], { env: { ...process.env, EASYOFFICE_BENCH_OUT: generated }, stdio: "inherit" });
@@ -219,10 +219,10 @@ function main() {
   if (want("docpdf")) {
     // A rich document converted to PDF: the engine's writer and the HWPX + rhwp page layout (PD-167).
     // The inputs are the engine suite's generated documents, plus any `--docs` file.
-    const app = testBinary(["-p", "easyoffice-app"]);
+    const app = testBinary(["-p", "consorsoffice-app"]);
     const generated = path.join(opts.work, "engine-inputs");
     spawnSync(app, ["perf_bench::bench_generate_inputs", "--ignored", "--exact", "--nocapture"], { env: { ...process.env, EASYOFFICE_BENCH_OUT: generated }, stdio: "inherit" });
-    const desktop = testBinary(["-p", "easyoffice-desktop"]);
+    const desktop = testBinary(["-p", "consorsoffice-desktop"]);
     const args = ["perf_bench::bench_case", "--ignored", "--exact", "--nocapture"];
     const files = [...["docx", "odt", "rtf"].map((ext) => path.join(generated, `doc-large.${ext}`)), ...opts.docs];
     for (const file of files) {

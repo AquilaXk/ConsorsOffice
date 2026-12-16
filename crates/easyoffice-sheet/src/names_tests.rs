@@ -1,7 +1,7 @@
 use crate::axis::{Axis, AxisBudget, AxisEdit, EditKind};
 use crate::names::{MAX_FORMULA_NODES, MAX_NAME_DEPTH};
 use crate::{EvaluatedCellValue as V, FormulaError, NameIssue, WorkbookEngine};
-use easyoffice_formats::{DefinedName, MAX_NAMES};
+use consorsoffice_formats::{DefinedName, MAX_NAMES};
 
 fn def(name: &str, scope: Option<&str>, refers_to: &str) -> DefinedName {
     DefinedName {

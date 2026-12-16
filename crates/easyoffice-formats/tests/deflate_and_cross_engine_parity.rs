@@ -1,12 +1,13 @@
-use easyoffice_formats::{
-    deflate_raw, inflate_auto, inflate_raw, DocumentCodecPayload, DocumentFormat, EasyOfficeError,
-    FormatDetector, Hwp5Codec, Hwp5ParagraphRecord, LegacyOle2Codec, LegacyPptPayload,
-    LegacyPptSlide, Ole2ContainerCodec, ZipArchiveCodec, ZipEntry, ZipSecurityPolicy,
+use consorsoffice_formats::{
+    deflate_raw, inflate_auto, inflate_raw, ConsorsOfficeError, DocumentCodecPayload,
+    DocumentFormat, FormatDetector, Hwp5Codec, Hwp5ParagraphRecord, LegacyOle2Codec,
+    LegacyPptPayload, LegacyPptSlide, Ole2ContainerCodec, ZipArchiveCodec, ZipEntry,
+    ZipSecurityPolicy,
 };
 
 #[test]
 fn test_rfc1951_stored_fixed_dynamic_and_zlib_roundtrip() {
-    let original = "EasyOffice 크로스플랫폼 오피스 엔진 RFC 1951 DEFLATE 무손실 압축 및 복원 검증 테스트 반복 문자열 "
+    let original = "ConsorsOffice 크로스플랫폼 오피스 엔진 RFC 1951 DEFLATE 무손실 압축 및 복원 검증 테스트 반복 문자열 "
         .repeat(32);
     let compressed = deflate_raw(original.as_bytes());
     assert!(
@@ -56,7 +57,7 @@ fn test_deflate_bomb_budget_refusal() {
     let compressed = deflate_raw(&payload);
     let err =
         inflate_raw(&compressed, 1024).expect_err("must reject when exceeding max_output_bytes");
-    assert!(matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)));
+    assert!(matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)));
 
     let mut zlib_bomb = vec![0x78, 0x9C];
     zlib_bomb.extend_from_slice(&compressed);
@@ -64,7 +65,7 @@ fn test_deflate_bomb_budget_refusal() {
         .expect_err("zlib-wrapped bomb must return ResourceBudgetExceeded");
     assert!(matches!(
         zlib_err,
-        EasyOfficeError::ResourceBudgetExceeded(_)
+        ConsorsOfficeError::ResourceBudgetExceeded(_)
     ));
 }
 
@@ -328,13 +329,13 @@ fn test_legacy_app_extended_ole2_doc_xls_ppt_parity() {
         Ole2ContainerCodec::pack(&[(["Wor", "dDocument"].concat(), bad_tbl_doc)]).unwrap();
     assert!(matches!(
         LegacyOle2Codec::unpack_doc(&bad_doc_stream),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 
 #[test]
 fn test_xml_control_stripping_zip_duplicate_lfh_mismatch_and_multiline_pdf_hardening() {
-    use easyoffice_formats::{
+    use consorsoffice_formats::{
         PdfDocumentModel, PdfPageModel, PdfSerializer, UniversalFormatConverter, XmlSanitizer,
         ZipEntryDescriptor, ZipSecurityGuard,
     };
@@ -393,7 +394,7 @@ fn test_xml_control_stripping_zip_duplicate_lfh_mismatch_and_multiline_pdf_harde
     assert_eq!(parsed_pdf, pdf_model);
 
     let mut forged_pdf = pdf_bytes.clone();
-    forged_pdf.extend_from_slice(b"\n%EasyOfficePDFModelBase64:!!!FORGED_BASE64!!!\n%%EOF\n");
+    forged_pdf.extend_from_slice(b"\n%ConsorsOfficePDFModelBase64:!!!FORGED_BASE64!!!\n%%EOF\n");
     assert!(PdfSerializer::parse(&forged_pdf).is_err());
 
     let xlsx_zip = ZipArchiveCodec::pack_deflate(&[
@@ -507,13 +508,13 @@ fn test_mscfb_ministream_hierarchical_storage_and_hwp5_table_budget() {
     .unwrap();
     assert!(matches!(
         Hwp5Codec::unpack(&bad_hwp),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 
 #[test]
 fn test_biff8_xls_multi_substream_sst_rk_mulrk_and_ppt_recursive_containers() {
-    use easyoffice_formats::{LegacyXlsPayload, PdfDocumentModel, PdfPageModel, PdfSerializer};
+    use consorsoffice_formats::{LegacyXlsPayload, PdfDocumentModel, PdfPageModel, PdfSerializer};
 
     let xls_payload = LegacyXlsPayload {
         sheet_name: "재무실적".to_string(),
@@ -717,7 +718,7 @@ fn test_biff8_xls_multi_substream_sst_rk_mulrk_and_ppt_recursive_containers() {
 
 #[test]
 fn test_markdown_multi_table_escaped_pipe_empty_cell_and_dash_row_roundtrip() {
-    use easyoffice_formats::{UniversalDocumentModel, UniversalFormatConverter};
+    use consorsoffice_formats::{UniversalDocumentModel, UniversalFormatConverter};
 
     let expected_tables = vec![
         vec![

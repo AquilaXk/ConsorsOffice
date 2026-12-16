@@ -1008,7 +1008,7 @@ test("checklist: with the structure protected every sheet tab command is refused
 // ======================================================================================================================
 // The review of the checklist: the autosave, the converter and the undo of an allowed row or column edit.
 // ======================================================================================================================
-const AUTOSAVE_KEY = "easyoffice.workspace.autosave.v1";
+const AUTOSAVE_KEY = "consorsoffice.workspace.autosave.v1";
 
 test("the autosave record keeps the protection of the sheet and of the workbook, and a new window restores both", async () => {
   const storage = createMemoryStorage();

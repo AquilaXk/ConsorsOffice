@@ -6,12 +6,12 @@ use super::tests::{json_field, request};
 use super::*;
 
 fn save_docx(payload: &str) -> Option<Vec<u8>> {
-    let saved = EasyOfficeIpcRouter::dispatch("convert_document_format", payload).ok()?;
-    EasyOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64"))
+    let saved = ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload).ok()?;
+    ConsorsOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64"))
 }
 
 fn reopen(bytes: &[u8]) -> String {
-    EasyOfficeIpcRouter::dispatch(
+    ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &request(Some("decode"), "문서.docx", bytes, ""),
     )

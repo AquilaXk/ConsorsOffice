@@ -458,7 +458,7 @@ pub(super) fn scan_refs(
                 continue;
             }
             b'[' => {
-                if let Some(end_bracket) = easyoffice_formats::group_end(text, i) {
+                if let Some(end_bracket) = consorsoffice_formats::group_end(text, i) {
                     i = skip_external_prefix_end(text, end_bracket);
                 } else {
                     i += 1;

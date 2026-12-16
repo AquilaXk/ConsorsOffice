@@ -12,7 +12,7 @@ use std::fmt::Write;
 use crate::pptx_view_props::{patch, scan, slide_view_fragment};
 use crate::rich_slide::MAX_SLIDE_COORD_PT;
 use crate::rich_slide_ext::DeckSettings;
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 
 pub const MAX_SLIDE_GUIDES: usize = 64;
 /// Units of a guide position per point.
@@ -38,14 +38,14 @@ impl SlideGuide {
 }
 
 /// Fail-Closed check of a guide list a save request carries.
-pub fn check_guides(guides: &[SlideGuide]) -> Result<(), EasyOfficeError> {
+pub fn check_guides(guides: &[SlideGuide]) -> Result<(), ConsorsOfficeError> {
     if guides.len() > MAX_SLIDE_GUIDES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "안내선 수가 상한({MAX_SLIDE_GUIDES})을 초과했습니다."
         )));
     }
     if guides.iter().any(|g| !g.is_valid()) {
-        return Err(EasyOfficeError::InvalidArgument(
+        return Err(ConsorsOfficeError::InvalidArgument(
             "안내선 위치가 슬라이드 좌표 범위를 벗어났습니다.".to_string(),
         ));
     }
@@ -104,12 +104,12 @@ pub(crate) fn view_props_xml(settings: &DeckSettings) -> String {
 /// fresh one); more than [`MAX_SLIDE_GUIDES`] guides refuse the file.
 pub(crate) type ReadView = (Vec<SlideGuide>, bool, Option<String>);
 
-pub(crate) fn read_view_part(xml: &str) -> Result<ReadView, EasyOfficeError> {
+pub(crate) fn read_view_part(xml: &str) -> Result<ReadView, ConsorsOfficeError> {
     let Ok(found) = scan(xml) else {
         return Ok((Vec::new(), false, None));
     };
     if found.guides.len() > MAX_SLIDE_GUIDES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "PPTX 안내선 수가 상한({MAX_SLIDE_GUIDES})을 초과했습니다."
         )));
     }

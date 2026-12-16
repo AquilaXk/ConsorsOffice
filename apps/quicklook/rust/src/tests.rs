@@ -425,7 +425,7 @@ fn gzip(bytes: &[u8]) -> Vec<u8> {
         out.extend_from_slice(&(!(chunk.len() as u16)).to_le_bytes());
         out.extend_from_slice(chunk);
     }
-    out.extend_from_slice(&easyoffice_formats::IeeeCrc32::checksum(bytes).to_le_bytes());
+    out.extend_from_slice(&consorsoffice_formats::IeeeCrc32::checksum(bytes).to_le_bytes());
     out.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
     out
 }

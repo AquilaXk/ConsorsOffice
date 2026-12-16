@@ -3,14 +3,14 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     resolve_code, sheet_name_needs_quotes, DefaultFont, HAlign, SheetStyling, DEFAULT_COL_PX,
     MAX_DIGIT_PX, STANDARD_DIGIT_PX,
 };
 
 use crate::axis::{shift_runs, shift_widths, Axis, AxisEdit};
 use crate::memo::CellMap;
-use crate::{EasyOfficeError, PackedCellCoordinate, SheetEngine, SheetLock, WorkbookEngine};
+use crate::{ConsorsOfficeError, PackedCellCoordinate, SheetEngine, SheetLock, WorkbookEngine};
 
 const DEFAULT_RELEASE: &str = "16.0";
 
@@ -370,9 +370,9 @@ impl WorkbookEngine {
         &mut self,
         sheet_name: &str,
         meta: Option<SheetCellMeta>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let sheet = self.sheet_mut(sheet_name).ok_or_else(|| {
-            EasyOfficeError::InvalidArgument(format!("시트를 찾을 수 없습니다: {sheet_name}"))
+            ConsorsOfficeError::InvalidArgument(format!("시트를 찾을 수 없습니다: {sheet_name}"))
         })?;
         sheet.set_cell_meta(meta);
         Ok(())

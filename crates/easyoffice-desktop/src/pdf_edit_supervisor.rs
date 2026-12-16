@@ -1,7 +1,7 @@
 //! The shell's side of the PDF worker process (PD-170): start it, give it the request, answer its
 //! requests for overlays, and kill it the moment it is too slow or holds too much memory.
 //!
-//! The worker is the shell's own binary started as `EasyOffice --pdf-edit-worker` with its
+//! The worker is the shell's own binary started as `ConsorsOffice --pdf-edit-worker` with its
 //! standard input and output connected to the shell (`pdf_edit_wire.rs`), no window, no IPC and
 //! nothing but the bytes it is sent. A reader and a writer thread move the bytes; this thread looks
 //! at the clock and at the worker's resident memory every [`MEMORY_POLL`] and ends the worker with a

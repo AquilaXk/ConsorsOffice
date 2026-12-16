@@ -3,19 +3,21 @@
 
 use std::collections::BTreeMap;
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{CellStyle, CfKind, CfRule, CfStyle, OdfCodec, OoxmlCodec, SheetStyling};
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{
+    CellStyle, CfKind, CfRule, CfStyle, OdfCodec, OoxmlCodec, SheetStyling,
+};
 
 fn convert_pdf_bytes_from_json(sheet_body: &str) -> Result<Vec<u8>, String> {
     let payload = format!(
         r#"{{"sourceFormat":"xlsx","targetFormat":"pdf","title":"t","sheets":[{{"name":"s",{sheet_body}}}]}}"#
     );
-    let json = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload)
+    let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload)
         .map_err(|e| e.to_string())?;
     let marker = "\"convertedBase64\":\"";
     let start = json.find(marker).unwrap() + marker.len();
     let end = json[start..].find('"').unwrap() + start;
-    Ok(EasyOfficeIpcRouter::decode_base64(&json[start..end]).unwrap())
+    Ok(ConsorsOfficeIpcRouter::decode_base64(&json[start..end]).unwrap())
 }
 
 fn convert_pdf_from_json(sheet_body: &str) -> Result<String, String> {
@@ -24,15 +26,15 @@ fn convert_pdf_from_json(sheet_body: &str) -> Result<String, String> {
 }
 
 fn convert_pdf_from_bytes(source_format: &str, bytes: &[u8]) -> String {
-    let b64 = EasyOfficeIpcRouter::encode_base64(bytes);
+    let b64 = ConsorsOfficeIpcRouter::encode_base64(bytes);
     let payload = format!(
         r#"{{"sourceFormat":"{source_format}","targetFormat":"pdf","title":"t","sourceBase64":"{b64}"}}"#
     );
-    let json = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap();
+    let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap();
     let marker = "\"convertedBase64\":\"";
     let start = json.find(marker).unwrap() + marker.len();
     let end = json[start..].find('"').unwrap() + start;
-    let out = EasyOfficeIpcRouter::decode_base64(&json[start..end]).unwrap();
+    let out = ConsorsOfficeIpcRouter::decode_base64(&json[start..end]).unwrap();
     String::from_utf8_lossy(&out).into_owned()
 }
 
@@ -114,15 +116,15 @@ fn xlsx_and_ods_roundtrip_preserve_cell_font_styles_into_pdf() {
 
     let mut xlsx_styling = styling.clone();
     xlsx_styling.rules.cf.push(CfRule {
-        ranges: vec![easyoffice_formats::CellBox::cell(1, 0)],
+        ranges: vec![consorsoffice_formats::CellBox::cell(1, 0)],
         priority: 1,
         stop_if_true: false,
         kind: CfKind::Text {
-            op: easyoffice_formats::TextOp::Contains,
+            op: consorsoffice_formats::TextOp::Contains,
             text: "Sub".to_string(),
         },
         style: CfStyle {
-            flags: easyoffice_formats::FLAG_ITALIC,
+            flags: consorsoffice_formats::FLAG_ITALIC,
             ..CfStyle::default()
         },
     });

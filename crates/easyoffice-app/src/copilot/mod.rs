@@ -1,6 +1,6 @@
-//! EasyOffice 내장 코파일럿 런타임(모듈별 문맥 압축, 공급자 어댑터, SSE 스트리밍, 연산 검증 및 PII 마스킹).
+//! ConsorsOffice 내장 코파일럿 런타임(모듈별 문맥 압축, 공급자 어댑터, SSE 스트리밍, 연산 검증 및 PII 마스킹).
 
-use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
+use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
 
 pub mod cache;
 pub mod cancel;
@@ -42,10 +42,10 @@ use types::{parse_provider_config, parse_run_request};
 pub fn handle_copilot_ipc(
     payload: &str,
     llm: Option<&CopilotLlmClient<'_>>,
-) -> Result<String, EasyOfficeError> {
-    let entries = crate::EasyOfficeIpcRouter::parse_rpc_json_object(payload)?;
+) -> Result<String, ConsorsOfficeError> {
+    let entries = crate::ConsorsOfficeIpcRouter::parse_rpc_json_object(payload)?;
     let action = StrictJsonValue::get_str(&entries, "action").ok_or_else(|| {
-        EasyOfficeError::InvalidArgument(
+        ConsorsOfficeError::InvalidArgument(
             "코파일럿 IPC 요청에 'action' 필드가 필요합니다.".to_string(),
         )
     })?;
@@ -63,7 +63,7 @@ pub(crate) fn handle_copilot_ipc_entries(
     action: &str,
     entries: &[(String, StrictJsonValue)],
     host: CopilotHost<'_>,
-) -> Result<String, EasyOfficeError> {
+) -> Result<String, ConsorsOfficeError> {
     let llm = host.llm;
     match action {
         "copilot_test_provider" => handle_test_provider(entries, llm),
@@ -72,7 +72,7 @@ pub(crate) fn handle_copilot_ipc_entries(
         "copilot_compact_summary" => compact_summary::handle_compact_summary(entries, host),
         "copilot_suggest_next" => compact_summary::handle_suggest_next(entries, host),
         "copilot_cancel" => handle_cancel(entries),
-        other => Err(EasyOfficeError::InvalidArgument(format!(
+        other => Err(ConsorsOfficeError::InvalidArgument(format!(
             "지원하지 않는 코파일럿 액션입니다: {other}"
         ))),
     }
@@ -81,7 +81,7 @@ pub(crate) fn handle_copilot_ipc_entries(
 fn handle_test_provider(
     entries: &[(String, StrictJsonValue)],
     llm: Option<&CopilotLlmClient<'_>>,
-) -> Result<String, EasyOfficeError> {
+) -> Result<String, ConsorsOfficeError> {
     let provider = parse_provider_config(entries)?;
     if provider.model.trim().is_empty() {
         let target = models_endpoint_target(&provider);
@@ -113,8 +113,8 @@ fn handle_test_provider(
         ) {
             Ok(json) => return Ok(json),
             Err(
-                err @ (EasyOfficeError::SecurityViolation(_)
-                | EasyOfficeError::ResourceBudgetExceeded(_)),
+                err @ (ConsorsOfficeError::SecurityViolation(_)
+                | ConsorsOfficeError::ResourceBudgetExceeded(_)),
             ) => return Err(err),
             Err(err) if llm_client::should_fail_closed_on_test_error(&err) => return Err(err),
             Err(_) => {}
@@ -126,7 +126,7 @@ fn handle_test_provider(
 fn handle_list_models(
     entries: &[(String, StrictJsonValue)],
     llm: Option<&CopilotLlmClient<'_>>,
-) -> Result<String, EasyOfficeError> {
+) -> Result<String, ConsorsOfficeError> {
     let provider = parse_provider_config(entries)?;
     let optional = StrictJsonValue::get_field(entries, "optional")
         .and_then(StrictJsonValue::as_bool)
@@ -170,7 +170,7 @@ fn stream_plan<'a>(
 fn handle_run(
     entries: &[(String, StrictJsonValue)],
     host: CopilotHost<'_>,
-) -> Result<String, EasyOfficeError> {
+) -> Result<String, ConsorsOfficeError> {
     let req = parse_run_request(entries)?;
     let (cancel_handle, _registration) = match StrictJsonValue::get_str(entries, "requestId") {
         Some(id) => {
@@ -201,9 +201,11 @@ fn handle_run(
     Ok(serialize_run_response(&response))
 }
 
-fn handle_cancel(entries: &[(String, StrictJsonValue)]) -> Result<String, EasyOfficeError> {
+fn handle_cancel(entries: &[(String, StrictJsonValue)]) -> Result<String, ConsorsOfficeError> {
     let id = StrictJsonValue::get_str(entries, "requestId").ok_or_else(|| {
-        EasyOfficeError::InvalidArgument("copilot_cancel에는 'requestId'가 필요합니다.".to_string())
+        ConsorsOfficeError::InvalidArgument(
+            "copilot_cancel에는 'requestId'가 필요합니다.".to_string(),
+        )
     })?;
     let found = cancel::cancel_request(id)?;
     Ok(format!("{{\"status\":\"ok\",\"cancelled\":{found}}}"))

@@ -1,19 +1,19 @@
 //! App IPC, stateless evaluation, session `cellMeta`, Fail-Closed payload validation, and export
 //! formula-cache tests for `CELL` and `INFO` metadata (`PD-331`).
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::EasyOfficeError;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::ConsorsOfficeError;
 
-fn eval_sheet(payload: &str) -> Result<String, EasyOfficeError> {
-    EasyOfficeIpcRouter::dispatch("evaluate_sheet", payload)
+fn eval_sheet(payload: &str) -> Result<String, ConsorsOfficeError> {
+    ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", payload)
 }
 
 fn convert_doc(payload: &str) -> Vec<u8> {
-    let json = EasyOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap();
+    let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap();
     let marker = "\"convertedBase64\":\"";
     let start = json.find(marker).unwrap() + marker.len();
     let end = json[start..].find('"').unwrap() + start;
-    EasyOfficeIpcRouter::decode_base64(&json[start..end]).unwrap()
+    ConsorsOfficeIpcRouter::decode_base64(&json[start..end]).unwrap()
 }
 
 fn json_str_field<'a>(json: &'a str, key: &str) -> &'a str {
@@ -132,7 +132,8 @@ fn cell_meta_payload_fails_closed_on_malformed_or_oversized_inputs() {
         assert!(
             matches!(
                 err,
-                EasyOfficeError::InvalidArgument(_) | EasyOfficeError::ResourceBudgetExceeded(_)
+                ConsorsOfficeError::InvalidArgument(_)
+                    | ConsorsOfficeError::ResourceBudgetExceeded(_)
             ),
             "{payload}: {err:?}"
         );

@@ -1,11 +1,11 @@
 //! Measurement harness for the hidden rows (PD-232), not run by default:
-//! `cargo test -p easyoffice-sheet --release --test sheet_hidden_rows_bench -- --ignored --nocapture`
+//! `cargo test -p consorsoffice-sheet --release --test sheet_hidden_rows_bench -- --ignored --nocapture`
 //!
 //! A sheet of 100,000 rows with a number in column A, a formula in column B (`=A2*2`, 100,000 of them) and 20
 //! `SUBTOTAL(109, ...)` formulas over column A. The hidden rows change (every other row, one run of 50,000 rows, none) and the
 //! time of the answer is printed together with the number of formulas that were calculated.
 
-use easyoffice_sheet::{PackedCellCoordinate, RecalcSession, WorkbookEngine};
+use consorsoffice_sheet::{PackedCellCoordinate, RecalcSession, WorkbookEngine};
 use std::time::Instant;
 
 const ROWS: u32 = 100_000;

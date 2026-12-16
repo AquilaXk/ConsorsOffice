@@ -3,9 +3,9 @@
 //! and fail-closed bounds.
 
 mod dynamic_support;
+use consorsoffice_formats::{parse_sqref, CellBorders, CfKind, CfRule, CfStyle, SheetRules};
+use consorsoffice_sheet::{EvaluatedCellValue, PackedCellCoordinate, WorkbookEngine};
 use dynamic_support::{new_empty_model, DefinedNameEntry};
-use easyoffice_formats::{parse_sqref, CellBorders, CfKind, CfRule, CfStyle, SheetRules};
-use easyoffice_sheet::{EvaluatedCellValue, PackedCellCoordinate, WorkbookEngine};
 
 #[test]
 fn dynamic_colon_endpoints_resolve_all_ref_producers_and_spill_ranges() {
@@ -215,6 +215,6 @@ fn hostile_and_invalid_dynamic_colon_ranges_fail_closed() {
     assert_eq!(m._get_text("B12"), "#VALUE!");
     assert_eq!(
         m.value("D1"),
-        EvaluatedCellValue::Error(easyoffice_sheet::FormulaError::Spill)
+        EvaluatedCellValue::Error(consorsoffice_sheet::FormulaError::Spill)
     );
 }

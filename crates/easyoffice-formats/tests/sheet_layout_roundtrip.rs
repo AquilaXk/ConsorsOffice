@@ -1,12 +1,12 @@
 //! Merged ranges and hidden rows and columns survive an XLSX round trip.
 
-use easyoffice_formats::{
-    resolve_code, CellBox, CellStyle, EasyOfficeError, OoxmlCodec, SheetStyling, CUSTOM_BASE,
+use consorsoffice_formats::{
+    resolve_code, CellBox, CellStyle, ConsorsOfficeError, OoxmlCodec, SheetStyling, CUSTOM_BASE,
     MAX_HIDDEN_ROWS,
 };
 use std::sync::Arc;
 
-fn pack(styling: SheetStyling) -> Result<Vec<u8>, EasyOfficeError> {
+fn pack(styling: SheetStyling) -> Result<Vec<u8>, ConsorsOfficeError> {
     let sheets = vec![("Sheet1".to_string(), vec![(0, 0, "1".to_string())])];
     OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[styling])
 }
@@ -48,9 +48,9 @@ fn layout_round_trips() {
 #[test]
 fn the_part_uses_the_standard_elements_in_schema_order() {
     let bytes = pack(sample()).unwrap();
-    let entries = easyoffice_formats::ZipArchiveCodec::unpack(
+    let entries = consorsoffice_formats::ZipArchiveCodec::unpack(
         &bytes,
-        &easyoffice_formats::ZipSecurityPolicy::default(),
+        &consorsoffice_formats::ZipSecurityPolicy::default(),
     )
     .unwrap();
     let sheet = entries

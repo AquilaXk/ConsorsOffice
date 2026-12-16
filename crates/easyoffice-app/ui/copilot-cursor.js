@@ -1,11 +1,11 @@
-// EasyOffice 코파일럿 오버레이 포인터·가상 캐럿·선택 영역 강조 및 cubic ease-out rAF 보간기 (PD-268).
+// ConsorsOffice 코파일럿 오버레이 포인터·가상 캐럿·선택 영역 강조 및 cubic ease-out rAF 보간기 (PD-268).
 
 (function (host) {
   "use strict";
 
   const SVG_NS = "http://www.w3.org/2000/svg";
   const LABEL = "코파일럿";
-  // EasyOffice 고유 포인터 기하: 원점 (0,0) 촉, 14x18 비대칭 꼬리 화살표, 반지름 14 누름 고리
+  // ConsorsOffice 고유 포인터 기하: 원점 (0,0) 촉, 14x18 비대칭 꼬리 화살표, 반지름 14 누름 고리
   const POINTER_WIDTH = 14;
   const POINTER_HEIGHT = 18;
   const ARROW_POINTS = "0,0 0,16 4,12 7,17 9,16 6,11 12,9";

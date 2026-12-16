@@ -1,4 +1,4 @@
-// EasyOffice: 서식 > 개요 번호 모양 (PD-447). The model of the official 개요 번호 모양 dialog (help page 서식-개요 번호 모양): the list of
+// ConsorsOffice: 서식 > 개요 번호 모양 (PD-447). The model of the official 개요 번호 모양 dialog (help page 서식-개요 번호 모양): the list of
 // shapes (up to seven levels), 시작 번호 방식 (앞 구역의 개요 번호에 이어 / 새 번호로 시작 with the 1수준 시작 번호) and 적용 범위
 // (새 구역으로 / 문서 전체 / 현재 구역). The engine calls are the reference editor's own WASM API (rhwp 0.9, MIT): `createNumbering`
 // writes the shape as a numbering definition of the document and `setSectionDef({ outlineNumberingId })` points a section at it

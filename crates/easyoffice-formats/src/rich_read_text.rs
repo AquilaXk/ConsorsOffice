@@ -21,7 +21,7 @@ use self::tables::{
     append_table_row, parse_table_separator_cols, split_pipe_row_bounded, MAX_TABLE_COLS,
 };
 use crate::{
-    EasyOfficeError, RichBlock, RichListKind, RichListNumber, RichNumberEnclosure,
+    ConsorsOfficeError, RichBlock, RichListKind, RichListNumber, RichNumberEnclosure,
     RichNumberFormat, RichParagraph, RichRun, RichTable, TableCellLink,
 };
 
@@ -90,13 +90,13 @@ impl<'a> NormalizedLines<'a> {
         }
     }
 
-    fn next_line(&mut self) -> Result<Option<std::borrow::Cow<'a, str>>, EasyOfficeError> {
+    fn next_line(&mut self) -> Result<Option<std::borrow::Cow<'a, str>>, ConsorsOfficeError> {
         if self.rest.is_empty() {
             return Ok(None);
         }
         self.line_count += 1;
         if self.line_count > MAX_MARKDOWN_LINES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "문서 줄 수가 허용 상한({MAX_MARKDOWN_LINES})을 초과했습니다."
             )));
         }
@@ -131,9 +131,9 @@ impl<'a> NormalizedLines<'a> {
 }
 
 /// Reads plain UTF-8 text lines as unformatted document paragraphs under Fail-Closed bounds.
-pub(crate) fn read_plain_text(text: &str) -> Result<Vec<RichBlock>, EasyOfficeError> {
+pub(crate) fn read_plain_text(text: &str) -> Result<Vec<RichBlock>, ConsorsOfficeError> {
     if text.len() > MAX_MARKDOWN_BYTES {
-        return Err(EasyOfficeError::PayloadTooLarge {
+        return Err(ConsorsOfficeError::PayloadTooLarge {
             actual: text.len(),
             max: MAX_MARKDOWN_BYTES,
         });
@@ -145,7 +145,7 @@ pub(crate) fn read_plain_text(text: &str) -> Result<Vec<RichBlock>, EasyOfficeEr
             continue;
         }
         if blocks.len() >= MAX_MARKDOWN_BLOCKS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "문단 수가 허용 상한({MAX_MARKDOWN_BLOCKS})을 초과했습니다."
             )));
         }
@@ -158,9 +158,9 @@ pub(crate) fn read_plain_text(text: &str) -> Result<Vec<RichBlock>, EasyOfficeEr
 }
 
 /// Reads CommonMark 0.31.2 + GFM Markdown text into structured rich document blocks.
-pub(crate) fn read_markdown(text: &str) -> Result<Vec<RichBlock>, EasyOfficeError> {
+pub(crate) fn read_markdown(text: &str) -> Result<Vec<RichBlock>, ConsorsOfficeError> {
     if text.len() > MAX_MARKDOWN_BYTES {
-        return Err(EasyOfficeError::PayloadTooLarge {
+        return Err(ConsorsOfficeError::PayloadTooLarge {
             actual: text.len(),
             max: MAX_MARKDOWN_BYTES,
         });
@@ -217,7 +217,7 @@ pub(crate) fn read_markdown(text: &str) -> Result<Vec<RichBlock>, EasyOfficeErro
                 continue;
             } else {
                 if fence.text.len() + fq_extra + fq_after.len() + 1 > MAX_INLINE_BYTES {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "코드 블록 크기가 허용 상한({MAX_INLINE_BYTES} bytes)을 초과했습니다."
                     )));
                 }
@@ -278,7 +278,7 @@ pub(crate) fn read_markdown(text: &str) -> Result<Vec<RichBlock>, EasyOfficeErro
                 let (rem_spaces, body) =
                     strip_up_to_4_columns_with_extra(extra_spaces, after_quote);
                 if code.text.len() + rem_spaces + body.len() + 1 > MAX_INLINE_BYTES {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "들여쓴 코드 블록 크기가 허용 상한({MAX_INLINE_BYTES} bytes)을 초과했습니다."
                     )));
                 }
@@ -367,7 +367,7 @@ pub(crate) fn read_markdown(text: &str) -> Result<Vec<RichBlock>, EasyOfficeErro
             list_indents.clear();
             let (rem_spaces, body) = strip_up_to_4_columns_with_extra(extra_spaces, after_quote);
             if rem_spaces + body.len() + 1 > MAX_INLINE_BYTES {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "들여쓴 코드 블록 크기가 허용 상한({MAX_INLINE_BYTES} bytes)을 초과했습니다."
                 )));
             }
@@ -466,7 +466,7 @@ pub(crate) fn read_markdown(text: &str) -> Result<Vec<RichBlock>, EasyOfficeErro
         if let Some(ref mut item) = pending_list {
             if item.quote_depth == quote_depth {
                 if item.text.len() + after_quote.len() + 1 > MAX_INLINE_BYTES {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "목록 항목 텍스트 크기가 상한({MAX_INLINE_BYTES} bytes)을 초과했습니다."
                     )));
                 }
@@ -488,7 +488,7 @@ pub(crate) fn read_markdown(text: &str) -> Result<Vec<RichBlock>, EasyOfficeErro
         match pending_para {
             Some(ref mut para) => {
                 if para.text.len() + after_quote.len() + 1 > MAX_INLINE_BYTES {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "문단 텍스트 크기가 허용 상한({MAX_INLINE_BYTES} bytes)을 초과했습니다."
                     )));
                 }
@@ -547,9 +547,9 @@ fn quote_indent(depth: usize) -> Option<u32> {
     }
 }
 
-fn push_block(blocks: &mut Vec<RichBlock>, block: RichBlock) -> Result<(), EasyOfficeError> {
+fn push_block(blocks: &mut Vec<RichBlock>, block: RichBlock) -> Result<(), ConsorsOfficeError> {
     if blocks.len() >= MAX_MARKDOWN_BLOCKS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "문서 블록 수가 허용 상한({MAX_MARKDOWN_BLOCKS})을 초과했습니다."
         )));
     }
@@ -561,7 +561,7 @@ fn flush_pending_para(
     pending: &mut Option<PendingPara>,
     blocks: &mut Vec<RichBlock>,
     links_remaining: &mut usize,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let Some(para) = pending.take() else {
         return Ok(());
     };
@@ -584,7 +584,7 @@ fn flush_pending_list(
     pending: &mut Option<PendingListItem>,
     blocks: &mut Vec<RichBlock>,
     links_remaining: &mut usize,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let Some(item) = pending.take() else {
         return Ok(());
     };
@@ -606,7 +606,7 @@ fn flush_pending_list(
 fn flush_indented_code(
     pending: &mut Option<IndentedCode>,
     blocks: &mut Vec<RichBlock>,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let Some(mut code) = pending.take() else {
         return Ok(());
     };
@@ -657,13 +657,13 @@ fn strip_one_blockquote_marker(s: &str, extra_spaces: usize) -> Option<(usize, &
 }
 
 /// Strips CommonMark §5.1 blockquote markers `>` and enforces [`MAX_QUOTE_DEPTH`].
-fn strip_blockquote_markers(mut s: &str) -> Result<(usize, usize, &str), EasyOfficeError> {
+fn strip_blockquote_markers(mut s: &str) -> Result<(usize, usize, &str), ConsorsOfficeError> {
     let mut depth = 0usize;
     let mut extra_spaces = 0usize;
     while let Some((next_extra, rest)) = strip_one_blockquote_marker(s, extra_spaces) {
         depth += 1;
         if depth > MAX_QUOTE_DEPTH {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "인용문 중첩 깊이({depth})가 상한({MAX_QUOTE_DEPTH})을 초과했습니다."
             )));
         }
@@ -912,10 +912,10 @@ fn parse_list_marker(line: &str, leading_cols: usize) -> Option<ListOpen> {
 fn update_list_indent_stack(
     indents: &mut Vec<usize>,
     leading: usize,
-) -> Result<u8, EasyOfficeError> {
+) -> Result<u8, ConsorsOfficeError> {
     if indents.is_empty() || leading > *indents.last().expect("checked non-empty") {
         if indents.len() >= MAX_LIST_DEPTH {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "목록 중첩 깊이({})가 상한({MAX_LIST_DEPTH})을 초과했습니다.",
                 indents.len() + 1
             )));

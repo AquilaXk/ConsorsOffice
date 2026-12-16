@@ -11,7 +11,7 @@ use crate::pdf_stream_parser::{
     decode_pdf_name, is_pdf_delim_or_ws, is_standalone_pdf_kw, skip_pdf_ws_and_comments,
     step_indexed_non_code_token, step_pdf_non_code_token, ParenJumpTable, PdfNonCodeKind,
 };
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 use std::collections::HashMap;
 
 pub(super) const MAX_FILTER_CHAIN_LEN: usize = 4;
@@ -263,7 +263,7 @@ fn is_pdf_filter_ws(b: u8) -> bool {
     matches!(b, 0x00 | 0x09 | 0x0A | 0x0C | 0x0D | 0x20)
 }
 
-fn decode_ascii_hex_stream(input: &[u8], max_out: usize) -> Result<Vec<u8>, EasyOfficeError> {
+fn decode_ascii_hex_stream(input: &[u8], max_out: usize) -> Result<Vec<u8>, ConsorsOfficeError> {
     let mut out = Vec::with_capacity((input.len() / 2).min(max_out).min(65_536));
     let mut pending_hi: Option<u8> = None;
     for &b in input {
@@ -271,7 +271,7 @@ fn decode_ascii_hex_stream(input: &[u8], max_out: usize) -> Result<Vec<u8>, Easy
             HEX_WS => {}
             HEX_EOD => break,
             HEX_BAD => {
-                return Err(EasyOfficeError::CorruptedContainer(
+                return Err(ConsorsOfficeError::CorruptedContainer(
                     "PDF ASCIIHexDecode 스트림에 유효하지 않은 16진수 바이트가 있습니다."
                         .to_string(),
                 ));
@@ -279,7 +279,7 @@ fn decode_ascii_hex_stream(input: &[u8], max_out: usize) -> Result<Vec<u8>, Easy
             nibble => match pending_hi.take() {
                 Some(hi) => {
                     if out.len() >= max_out {
-                        return Err(EasyOfficeError::ResourceBudgetExceeded(
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                             "PDF ASCIIHexDecode 스트림 바이트 예산을 초과했습니다.".to_string(),
                         ));
                     }
@@ -291,7 +291,7 @@ fn decode_ascii_hex_stream(input: &[u8], max_out: usize) -> Result<Vec<u8>, Easy
     }
     if let Some(hi) = pending_hi {
         if out.len() >= max_out {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "PDF ASCIIHexDecode 스트림 바이트 예산을 초과했습니다.".to_string(),
             ));
         }
@@ -305,19 +305,19 @@ fn push_ascii85_group(
     emit_len: usize,
     max_out: usize,
     out: &mut Vec<u8>,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let sum = digits
         .iter()
         .zip(POW85.iter())
         .map(|(&d, &w)| u64::from(d) * w)
         .sum::<u64>();
     let Ok(word) = u32::try_from(sum) else {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "PDF ASCII85Decode 5-튜플 값이 32비트 상한을 초과했습니다.".to_string(),
         ));
     };
     if out.len().saturating_add(emit_len) > max_out {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "PDF ASCII85Decode 스트림 바이트 예산을 초과했습니다.".to_string(),
         ));
     }
@@ -325,7 +325,7 @@ fn push_ascii85_group(
     Ok(())
 }
 
-fn decode_ascii85_stream(input: &[u8], max_out: usize) -> Result<Vec<u8>, EasyOfficeError> {
+fn decode_ascii85_stream(input: &[u8], max_out: usize) -> Result<Vec<u8>, ConsorsOfficeError> {
     let mut out = Vec::with_capacity((input.len() * 4 / 5).min(max_out).min(65_536));
     let mut group = [b'u' - b'!'; 5];
     let mut count = 0usize;
@@ -341,7 +341,7 @@ fn decode_ascii85_stream(input: &[u8], max_out: usize) -> Result<Vec<u8>, EasyOf
                 idx += 1;
             }
             if input.get(idx) != Some(&b'>') {
-                return Err(EasyOfficeError::CorruptedContainer(
+                return Err(ConsorsOfficeError::CorruptedContainer(
                     "PDF ASCII85Decode EOD 마커('~>')가 손상되었습니다.".to_string(),
                 ));
             }
@@ -349,12 +349,12 @@ fn decode_ascii85_stream(input: &[u8], max_out: usize) -> Result<Vec<u8>, EasyOf
         }
         if b == b'z' {
             if count != 0 {
-                return Err(EasyOfficeError::CorruptedContainer(
+                return Err(ConsorsOfficeError::CorruptedContainer(
                     "PDF ASCII85Decode 5-튜플 내부에 'z'가 위치할 수 없습니다.".to_string(),
                 ));
             }
             if out.len().saturating_add(4) > max_out {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "PDF ASCII85Decode 스트림 바이트 예산을 초과했습니다.".to_string(),
                 ));
             }
@@ -362,7 +362,7 @@ fn decode_ascii85_stream(input: &[u8], max_out: usize) -> Result<Vec<u8>, EasyOf
             continue;
         }
         if !(b'!'..=b'u').contains(&b) {
-            return Err(EasyOfficeError::CorruptedContainer(
+            return Err(ConsorsOfficeError::CorruptedContainer(
                 "PDF ASCII85Decode 스트림에 유효하지 않은 바이트가 있습니다.".to_string(),
             ));
         }
@@ -375,7 +375,7 @@ fn decode_ascii85_stream(input: &[u8], max_out: usize) -> Result<Vec<u8>, EasyOf
         }
     }
     if count == 1 {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "PDF ASCII85Decode 마지막 튜플 바이트 수가 1일 수 없습니다.".to_string(),
         ));
     }
@@ -392,12 +392,12 @@ pub(in crate::text_pdf_codecs) fn decode_pdf_stream_filters(
     entries: &[(String, PdfObjValue)],
     objects: &HashMap<(u32, u16), PdfIndirectObject>,
     remaining_budget: &mut usize,
-) -> Result<Option<Vec<u8>>, EasyOfficeError> {
+) -> Result<Option<Vec<u8>>, ConsorsOfficeError> {
     let Some(raw_filter) = dict_get(entries, "/Filter") else {
         return Ok(None);
     };
     let Some(filter_val) = resolve_value(raw_filter, objects) else {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "PDF 스트림 /Filter 간접 참조를 해석할 수 없습니다.".to_string(),
         ));
     };
@@ -407,7 +407,7 @@ pub(in crate::text_pdf_codecs) fn decode_pdf_stream_filters(
         PdfObjValue::Array(arr) if arr.is_empty() => return Ok(None),
         PdfObjValue::Array(arr) => {
             if arr.len() > MAX_FILTER_CHAIN_LEN {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "PDF 스트림 /Filter 체인 길이가 상한(4)을 초과했습니다.".to_string(),
                 ));
             }
@@ -416,13 +416,13 @@ pub(in crate::text_pdf_codecs) fn decode_pdf_stream_filters(
                 match resolve_value(item, objects) {
                     Some(PdfObjValue::Name(n)) => names.push(n.as_str()),
                     None => {
-                        return Err(EasyOfficeError::CorruptedContainer(
+                        return Err(ConsorsOfficeError::CorruptedContainer(
                             "PDF 스트림 /Filter 배열 원소 간접 참조를 해석할 수 없습니다."
                                 .to_string(),
                         ))
                     }
                     _ => {
-                        return Err(EasyOfficeError::CorruptedContainer(
+                        return Err(ConsorsOfficeError::CorruptedContainer(
                             "지원하지 않는 PDF 스트림 필터 배열입니다.".to_string(),
                         ))
                     }
@@ -431,7 +431,7 @@ pub(in crate::text_pdf_codecs) fn decode_pdf_stream_filters(
             names
         }
         _ => {
-            return Err(EasyOfficeError::CorruptedContainer(
+            return Err(ConsorsOfficeError::CorruptedContainer(
                 "지원하지 않는 PDF 스트림 필터입니다.".to_string(),
             ))
         }
@@ -444,9 +444,9 @@ pub(in crate::text_pdf_codecs) fn decode_pdf_stream_filters(
             "/FlateDecode" | "/Fl" => {
                 let inflated = match crate::deflate::inflate_auto(input, cap) {
                     Ok(d) => d,
-                    Err(e @ EasyOfficeError::ResourceBudgetExceeded(_)) => return Err(e),
+                    Err(e @ ConsorsOfficeError::ResourceBudgetExceeded(_)) => return Err(e),
                     Err(_) => {
-                        return Err(EasyOfficeError::CorruptedContainer(
+                        return Err(ConsorsOfficeError::CorruptedContainer(
                             "PDF FlateDecode 스트림 압축 해제에 실패했습니다.".to_string(),
                         ))
                     }
@@ -459,7 +459,7 @@ pub(in crate::text_pdf_codecs) fn decode_pdf_stream_filters(
                     filters.len(),
                     objects,
                 )
-                .map_err(|detail| EasyOfficeError::CorruptedContainer(detail.to_string()))?;
+                .map_err(|detail| ConsorsOfficeError::CorruptedContainer(detail.to_string()))?;
                 current = Some(decoded);
             }
             "/ASCIIHexDecode" | "/AHx" => {
@@ -473,7 +473,7 @@ pub(in crate::text_pdf_codecs) fn decode_pdf_stream_filters(
                 current = Some(decoded);
             }
             _ => {
-                return Err(EasyOfficeError::CorruptedContainer(
+                return Err(ConsorsOfficeError::CorruptedContainer(
                     "지원하지 않는 PDF 스트림 필터입니다.".to_string(),
                 ))
             }
@@ -576,7 +576,7 @@ mod tests {
         )];
         assert!(matches!(
             decode_pdf_stream_filters(b"30>", &too_long_entries, &objects, &mut budget),
-            Err(EasyOfficeError::ResourceBudgetExceeded(_))
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
         ));
     }
 

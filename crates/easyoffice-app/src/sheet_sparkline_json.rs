@@ -8,22 +8,22 @@
 
 use std::fmt::Write;
 
-use easyoffice_formats::{
-    valid_data_ref, AxisBound, CellBox, EasyOfficeError, EmptyCells, SheetSparklines, Sparkline,
+use consorsoffice_formats::{
+    valid_data_ref, AxisBound, CellBox, ConsorsOfficeError, EmptyCells, SheetSparklines, Sparkline,
     SparklineColors, SparklineGroup, SparklineKind, StrictJsonValue, MAX_SPARKLINES_PER_SHEET,
     MAX_SPARKLINE_GROUPS_PER_SHEET,
 };
-use easyoffice_sheet::axis::rewrite_formula_refs;
-use easyoffice_sheet::{shift_boxes, AxisEdit};
+use consorsoffice_sheet::axis::rewrite_formula_refs;
+use consorsoffice_sheet::{shift_boxes, AxisEdit};
 
 const MAX_ROWS: u32 = 1_048_576;
 const MAX_COLS: u32 = 16_384;
 
-fn bad(what: &str) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(format!("스파크라인 JSON이 올바르지 않습니다: {what}"))
+fn bad(what: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(format!("스파크라인 JSON이 올바르지 않습니다: {what}"))
 }
 
-fn flag(obj: &[(String, StrictJsonValue)], key: &str) -> Result<bool, EasyOfficeError> {
+fn flag(obj: &[(String, StrictJsonValue)], key: &str) -> Result<bool, ConsorsOfficeError> {
     match StrictJsonValue::get_field(obj, key) {
         None | Some(StrictJsonValue::Null) => Ok(false),
         Some(StrictJsonValue::Bool(b)) => Ok(*b),
@@ -31,7 +31,7 @@ fn flag(obj: &[(String, StrictJsonValue)], key: &str) -> Result<bool, EasyOffice
     }
 }
 
-fn finite(v: &StrictJsonValue, what: &str) -> Result<f64, EasyOfficeError> {
+fn finite(v: &StrictJsonValue, what: &str) -> Result<f64, ConsorsOfficeError> {
     match v {
         StrictJsonValue::Number(text) => text
             .parse::<f64>()
@@ -42,7 +42,7 @@ fn finite(v: &StrictJsonValue, what: &str) -> Result<f64, EasyOfficeError> {
     }
 }
 
-fn parse_bound(v: Option<&StrictJsonValue>, what: &str) -> Result<AxisBound, EasyOfficeError> {
+fn parse_bound(v: Option<&StrictJsonValue>, what: &str) -> Result<AxisBound, ConsorsOfficeError> {
     let Some(v) = v.filter(|v| !matches!(v, StrictJsonValue::Null)) else {
         return Ok(AxisBound::Individual);
     };
@@ -57,7 +57,7 @@ fn parse_bound(v: Option<&StrictJsonValue>, what: &str) -> Result<AxisBound, Eas
     }
 }
 
-fn parse_colors(v: Option<&StrictJsonValue>) -> Result<SparklineColors, EasyOfficeError> {
+fn parse_colors(v: Option<&StrictJsonValue>) -> Result<SparklineColors, ConsorsOfficeError> {
     let Some(v) = v.filter(|v| !matches!(v, StrictJsonValue::Null)) else {
         return Ok(SparklineColors::default());
     };
@@ -89,7 +89,7 @@ fn parse_colors(v: Option<&StrictJsonValue>) -> Result<SparklineColors, EasyOffi
     })
 }
 
-fn parse_item(item: &StrictJsonValue) -> Result<Sparkline, EasyOfficeError> {
+fn parse_item(item: &StrictJsonValue) -> Result<Sparkline, ConsorsOfficeError> {
     let pair = item
         .as_array()
         .filter(|p| p.len() == 2)
@@ -111,7 +111,7 @@ fn parse_item(item: &StrictJsonValue) -> Result<Sparkline, EasyOfficeError> {
 fn parse_group(
     v: &StrictJsonValue,
     remaining: &mut usize,
-) -> Result<SparklineGroup, EasyOfficeError> {
+) -> Result<SparklineGroup, ConsorsOfficeError> {
     let obj = v.as_object().ok_or_else(|| bad("groups"))?;
     let kind = StrictJsonValue::get_str(obj, "kind")
         .and_then(SparklineKind::from_json)
@@ -136,7 +136,7 @@ fn parse_group(
         .and_then(StrictJsonValue::as_array)
         .ok_or_else(|| bad("items"))?;
     if items.len() > *remaining {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "시트 스파크라인 수가 허용 상한({MAX_SPARKLINES_PER_SHEET})을 초과했습니다."
         )));
     }
@@ -164,14 +164,14 @@ fn parse_group(
 
 /// `sparklines` of a sheet object. Fail-Closed: a count over the limits, a reference that is not a box, a cell outside the sheet or a
 /// kept extension that is not one well-formed element refuses the whole request.
-pub(crate) fn parse_sparklines(v: &StrictJsonValue) -> Result<SheetSparklines, EasyOfficeError> {
+pub(crate) fn parse_sparklines(v: &StrictJsonValue) -> Result<SheetSparklines, ConsorsOfficeError> {
     let obj = v.as_object().ok_or_else(|| bad("sparklines"))?;
     let groups = match StrictJsonValue::get_field(obj, "groups") {
         None | Some(StrictJsonValue::Null) => &[][..],
         Some(list) => list.as_array().ok_or_else(|| bad("groups"))?,
     };
     if groups.len() > MAX_SPARKLINE_GROUPS_PER_SHEET {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "시트 스파크라인 그룹 수가 허용 상한({MAX_SPARKLINE_GROUPS_PER_SHEET})을 초과했습니다."
         )));
     }
@@ -193,7 +193,7 @@ pub(crate) fn parse_sparklines(v: &StrictJsonValue) -> Result<SheetSparklines, E
         }
     }
     if !out.within_bounds(MAX_ROWS, MAX_COLS) {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "스파크라인 수·참조·위치·확장 항목이 허용 범위를 초과했습니다.".to_string(),
         ));
     }
@@ -325,7 +325,7 @@ pub(crate) fn shift_other_refs(
     v: &StrictJsonValue,
     edited: &str,
     edit: &AxisEdit,
-) -> Result<String, EasyOfficeError> {
+) -> Result<String, ConsorsOfficeError> {
     let sheets = v.as_object().ok_or_else(|| bad("sparklineRefs"))?;
     if sheets.len() > 256 {
         return Err(bad("sparklineRefs"));

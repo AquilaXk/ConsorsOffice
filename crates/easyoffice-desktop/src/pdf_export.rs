@@ -23,7 +23,7 @@ use crate::raster_budget::is_raster_mime;
 use crate::raster_budget::RasterBudget;
 pub use crate::svg_budget::NestedSvgBudget;
 use crate::svg_budget::MAX_NESTED_SVG_BYTES;
-use easyoffice_formats::checked_svg_text;
+use consorsoffice_formats::checked_svg_text;
 use pdf_writer::{Chunk, Content, Finish, Name, Pdf, Rect, Ref, TextStr};
 use std::collections::HashMap;
 use std::num::NonZeroUsize;

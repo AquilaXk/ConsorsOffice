@@ -10,9 +10,11 @@
 //! printed page repeats the character over the free width of the cell, PD-235).
 //! A code over the bounds of `sheet_numfmt` answers `{bad:true}` and its cells stay General.
 
-use crate::EasyOfficeIpcRouter;
-use easyoffice_formats::{code_within_bounds, CellValueKind, EasyOfficeError, StrictJsonValue};
-use easyoffice_sheet::format_typed_cell_value;
+use crate::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{
+    code_within_bounds, CellValueKind, ConsorsOfficeError, StrictJsonValue,
+};
+use consorsoffice_sheet::format_typed_cell_value;
 use std::fmt::Write;
 
 /// Codes in one request (the engine keeps 256 compiled formats).
@@ -22,11 +24,11 @@ const MAX_VALUES: usize = 50_000;
 /// A longer value is text no number format changes.
 const MAX_VALUE_BYTES: usize = 512;
 
-fn invalid(msg: &str) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(msg.to_string())
+fn invalid(msg: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(msg.to_string())
 }
 
-use easyoffice_formats::json_out::push_json_string;
+use consorsoffice_formats::json_out::push_json_string;
 
 /// One item: `{t:[...],c:{...}}` for the values of one code.
 fn render_item(
@@ -34,7 +36,7 @@ fn render_item(
     code: &str,
     values: &[StrictJsonValue],
     text_only: bool,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     if !code_within_bounds(code) {
         out.push_str("{\"bad\":true}");
         return Ok(());
@@ -79,7 +81,7 @@ fn render_item(
             }
             let unit = shown.text[..at].encode_utf16().count();
             let _ = write!(fills, "\"{index}\":[{unit},\"");
-            fills.push_str(&EasyOfficeIpcRouter::escape_json_str(&ch.to_string()));
+            fills.push_str(&ConsorsOfficeIpcRouter::escape_json_str(&ch.to_string()));
             fills.push_str("\"]");
         }
     }
@@ -91,15 +93,15 @@ fn render_item(
     Ok(())
 }
 
-impl EasyOfficeIpcRouter {
+impl ConsorsOfficeIpcRouter {
     pub(crate) fn sheet_format(
         entries: &[(String, StrictJsonValue)],
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         let items = StrictJsonValue::get_field(entries, "items")
             .and_then(StrictJsonValue::as_array)
             .ok_or_else(|| invalid("JSON 'items' 필드는 배열이어야 합니다."))?;
         if items.len() > MAX_ITEMS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "서식 코드는 한 번에 최대 {MAX_ITEMS}개입니다."
             )));
         }
@@ -119,7 +121,7 @@ impl EasyOfficeIpcRouter {
                 .ok_or_else(|| invalid("서식 'values' 필드는 배열이어야 합니다."))?;
             total = total.saturating_add(values.len());
             if total > MAX_VALUES {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "서식 값은 한 번에 최대 {MAX_VALUES}개입니다."
                 )));
             }
@@ -135,10 +137,10 @@ impl EasyOfficeIpcRouter {
 
 #[cfg(test)]
 mod tests {
-    use crate::EasyOfficeIpcRouter;
+    use crate::ConsorsOfficeIpcRouter;
 
-    fn call(body: &str) -> Result<String, easyoffice_formats::EasyOfficeError> {
-        EasyOfficeIpcRouter::dispatch("evaluate_sheet", body)
+    fn call(body: &str) -> Result<String, consorsoffice_formats::ConsorsOfficeError> {
+        ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", body)
     }
 
     #[test]
@@ -204,7 +206,7 @@ mod tests {
         .unwrap_err();
         assert!(matches!(
             err,
-            easyoffice_formats::EasyOfficeError::ResourceBudgetExceeded(_)
+            consorsoffice_formats::ConsorsOfficeError::ResourceBudgetExceeded(_)
         ));
         let items = vec![r#"{"code":"0","values":[]}"#; 257].join(",");
         assert!(call(&format!(

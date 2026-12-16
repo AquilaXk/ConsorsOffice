@@ -515,7 +515,7 @@ impl PendingOpenView {
     pub fn from_pending(open: &PendingOpen) -> Self {
         Self {
             name: open.name.clone(),
-            base64: easyoffice_app::EasyOfficeIpcRouter::encode_base64(&open.bytes),
+            base64: consorsoffice_app::ConsorsOfficeIpcRouter::encode_base64(&open.bytes),
         }
     }
 }

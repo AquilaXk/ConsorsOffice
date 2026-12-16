@@ -3,9 +3,9 @@
 //! `RecalcSession` invalidation, and fail-closed budget enforcement (`PD-329`).
 
 mod dynamic_support;
+use consorsoffice_formats::{parse_sqref, Cmp, DataValidation, DvKind, SheetRules};
+use consorsoffice_sheet::{EvaluatedCellValue, FormulaError, PackedCellCoordinate, Verdict};
 use dynamic_support::{new_empty_model, DefinedNameEntry};
-use easyoffice_formats::{parse_sqref, Cmp, DataValidation, DvKind, SheetRules};
-use easyoffice_sheet::{EvaluatedCellValue, FormulaError, PackedCellCoordinate, Verdict};
 
 #[test]
 fn trimrange_full_columns_rows_and_full_sheet_pre_clip_to_used_bounds() {

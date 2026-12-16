@@ -2,7 +2,7 @@
 //! previous row, a cell without it follows the previous cell of the row (PD-178). Before, every
 //! such cell was read at (0, 0) and overwrote the others.
 
-use easyoffice_formats::{OoxmlCodec, ZipArchiveCodec, ZipSecurityPolicy};
+use consorsoffice_formats::{OoxmlCodec, ZipArchiveCodec, ZipSecurityPolicy};
 
 fn xlsx_with_sheet(sheet_data: &str) -> Vec<u8> {
     let base =

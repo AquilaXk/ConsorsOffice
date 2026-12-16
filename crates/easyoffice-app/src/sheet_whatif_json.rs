@@ -7,20 +7,20 @@
 
 use std::fmt::Write;
 
-use easyoffice_formats::{
-    CellBox, EasyOfficeError, ScenarioCell, SheetDataTable, SheetScenario, SheetStyling,
+use consorsoffice_formats::{
+    CellBox, ConsorsOfficeError, ScenarioCell, SheetDataTable, SheetScenario, SheetStyling,
     SheetWhatIf, StrictJsonValue, MAX_DATA_TABLES, MAX_DATA_TABLE_CELLS, MAX_SCENARIOS,
     MAX_SCENARIO_CELLS, MAX_SHEET_DATA_TABLE_CELLS, MAX_WHATIF_TEXT_CHARS,
 };
-use easyoffice_sheet::{shift_boxes, AxisEdit, PackedCellCoordinate};
+use consorsoffice_sheet::{shift_boxes, AxisEdit, PackedCellCoordinate};
 
 type Entries = [(String, StrictJsonValue)];
 
-fn bad(what: &str) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(format!("가상 분석 JSON이 올바르지 않습니다: {what}"))
+fn bad(what: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(format!("가상 분석 JSON이 올바르지 않습니다: {what}"))
 }
 
-fn text(obj: &Entries, key: &str) -> Result<String, EasyOfficeError> {
+fn text(obj: &Entries, key: &str) -> Result<String, ConsorsOfficeError> {
     match StrictJsonValue::get_field(obj, key) {
         None | Some(StrictJsonValue::Null) => Ok(String::new()),
         Some(StrictJsonValue::Str(s))
@@ -32,7 +32,7 @@ fn text(obj: &Entries, key: &str) -> Result<String, EasyOfficeError> {
     }
 }
 
-fn flag(obj: &Entries, key: &str) -> Result<bool, EasyOfficeError> {
+fn flag(obj: &Entries, key: &str) -> Result<bool, ConsorsOfficeError> {
     match StrictJsonValue::get_field(obj, key) {
         None | Some(StrictJsonValue::Null) => Ok(false),
         Some(StrictJsonValue::Bool(b)) => Ok(*b),
@@ -40,7 +40,7 @@ fn flag(obj: &Entries, key: &str) -> Result<bool, EasyOfficeError> {
     }
 }
 
-fn index(obj: &Entries, key: &str) -> Result<u32, EasyOfficeError> {
+fn index(obj: &Entries, key: &str) -> Result<u32, ConsorsOfficeError> {
     StrictJsonValue::get_field(obj, key)
         .and_then(StrictJsonValue::as_u64)
         .filter(|n| *n < u64::from(PackedCellCoordinate::MAX_ROWS))
@@ -48,12 +48,12 @@ fn index(obj: &Entries, key: &str) -> Result<u32, EasyOfficeError> {
         .ok_or_else(|| bad(key))
 }
 
-fn cell(a1: &str) -> Result<(u32, u32), EasyOfficeError> {
+fn cell(a1: &str) -> Result<(u32, u32), ConsorsOfficeError> {
     let at = PackedCellCoordinate::parse_a1(a1.trim()).map_err(|_| bad("ref"))?;
     Ok((at.row(), at.col()))
 }
 
-fn input(obj: &Entries, key: &str) -> Result<Option<String>, EasyOfficeError> {
+fn input(obj: &Entries, key: &str) -> Result<Option<String>, ConsorsOfficeError> {
     let value = text(obj, key)?;
     if value.is_empty() {
         return Ok(None);
@@ -66,7 +66,7 @@ fn array<'a>(
     obj: &'a Entries,
     key: &str,
     max: usize,
-) -> Result<&'a [StrictJsonValue], EasyOfficeError> {
+) -> Result<&'a [StrictJsonValue], ConsorsOfficeError> {
     match StrictJsonValue::get_field(obj, key) {
         None | Some(StrictJsonValue::Null) => Ok(&[]),
         Some(v) => v
@@ -76,7 +76,7 @@ fn array<'a>(
     }
 }
 
-fn parse_scenario(item: &StrictJsonValue) -> Result<SheetScenario, EasyOfficeError> {
+fn parse_scenario(item: &StrictJsonValue) -> Result<SheetScenario, ConsorsOfficeError> {
     let obj = item.as_object().ok_or_else(|| bad("scenarios"))?;
     let name = text(obj, "name")?;
     if name.is_empty() {
@@ -102,7 +102,7 @@ fn parse_scenario(item: &StrictJsonValue) -> Result<SheetScenario, EasyOfficeErr
     })
 }
 
-fn parse_data_table(item: &StrictJsonValue) -> Result<SheetDataTable, EasyOfficeError> {
+fn parse_data_table(item: &StrictJsonValue) -> Result<SheetDataTable, ConsorsOfficeError> {
     let obj = item.as_object().ok_or_else(|| bad("dataTables"))?;
     let (top, left, bottom, right) = (
         index(obj, "top")?,
@@ -133,7 +133,7 @@ fn parse_data_table(item: &StrictJsonValue) -> Result<SheetDataTable, EasyOffice
 pub(crate) fn parse_what_if(
     v: &StrictJsonValue,
     styling: &mut SheetStyling,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let obj = v.as_object().ok_or_else(|| bad("whatIf"))?;
     styling.what_if = SheetWhatIf {
         scenarios: array(obj, "scenarios", MAX_SCENARIOS)?
@@ -274,7 +274,7 @@ fn within_sheet_total(tables: Vec<SheetDataTable>) -> Vec<SheetDataTable> {
 
 fn push_str(out: &mut String, s: &str) {
     out.push('"');
-    crate::EasyOfficeIpcRouter::escape_json_into(out, s);
+    crate::ConsorsOfficeIpcRouter::escape_json_into(out, s);
     out.push('"');
 }
 
@@ -338,7 +338,7 @@ pub(crate) fn write_what_if_json(out: &mut String, w: &SheetWhatIf) {
 mod tests {
     use super::*;
 
-    fn parse(json: &str) -> Result<SheetWhatIf, EasyOfficeError> {
+    fn parse(json: &str) -> Result<SheetWhatIf, ConsorsOfficeError> {
         let v = StrictJsonValue::parse(json)?;
         let mut styling = SheetStyling::default();
         parse_what_if(&v, &mut styling)?;
@@ -360,8 +360,8 @@ mod tests {
     }
 
     fn edit(
-        axis: easyoffice_sheet::Axis,
-        kind: easyoffice_sheet::EditKind,
+        axis: consorsoffice_sheet::Axis,
+        kind: consorsoffice_sheet::EditKind,
         at: u32,
         count: u32,
     ) -> AxisEdit {
@@ -370,7 +370,7 @@ mod tests {
 
     #[test]
     fn a_row_or_column_edit_moves_tables_and_scenarios_and_drops_what_it_breaks() {
-        use easyoffice_sheet::{Axis, EditKind};
+        use consorsoffice_sheet::{Axis, EditKind};
         let model = parse(
             r#"{"scenarios":[{"name":"a","cells":[{"ref":"B5","value":"1"}]},{"name":"b","cells":[{"ref":"B2","value":"1"}]}],
                 "dataTables":[{"top":3,"left":0,"bottom":6,"right":2,"rowInput":"H1","colInput":"H2"}]}"#,
@@ -423,7 +423,7 @@ mod tests {
 
     #[test]
     fn deleting_the_header_row_or_column_of_a_table_drops_the_table() {
-        use easyoffice_sheet::{Axis, EditKind};
+        use consorsoffice_sheet::{Axis, EditKind};
         // Box rows 3..6, columns 0..2: row 3 holds the values (or the formulas) and column 0 the other header.
         let two_d = parse(r#"{"dataTables":[{"top":3,"left":0,"bottom":6,"right":2,"rowInput":"H1","colInput":"H2"}]}"#).unwrap();
         let col_only =
@@ -468,7 +468,7 @@ mod tests {
 
     #[test]
     fn an_insert_inside_a_table_that_pushes_it_past_a_limit_drops_it() {
-        use easyoffice_sheet::{Axis, EditKind};
+        use consorsoffice_sheet::{Axis, EditKind};
         let tall = |top: u32, rows: u32| {
             format!(
                 "{{\"top\":{top},\"left\":0,\"bottom\":{},\"right\":1,\"colInput\":\"Z1\"}}",
@@ -507,7 +507,7 @@ mod tests {
 
     #[test]
     fn a_block_edit_that_cuts_across_a_table_is_reported_and_one_that_covers_it_is_not() {
-        use easyoffice_sheet::{Axis, EditKind};
+        use consorsoffice_sheet::{Axis, EditKind};
         let model =
             parse(r#"{"dataTables":[{"top":3,"left":2,"bottom":6,"right":4,"colInput":"Z1"}]}"#)
                 .unwrap();

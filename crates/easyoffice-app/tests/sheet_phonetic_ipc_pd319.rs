@@ -1,8 +1,8 @@
 //! End-to-end IPC round-trip and budget tests for XLSX `<rPh>` furigana and `PHONETIC` (PD-319).
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{
-    base64_codec, EasyOfficeError, OoxmlCodec, StrictJsonValue, ZipArchiveCodec,
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{
+    base64_codec, ConsorsOfficeError, OoxmlCodec, StrictJsonValue, ZipArchiveCodec,
     MAX_PHONETIC_RUNS_PER_CELL, MAX_PHONETIC_TEXT_BYTES,
 };
 
@@ -45,7 +45,7 @@ fn convert_open_evaluate_readback_and_structured_save_roundtrip_phonetics() {
     let input_b64 = base64_codec::encode(&input_bytes);
 
     // 1. Decode via convert_document_format -> emits `"ph":{"r":...,"p":...,"k":...}`.
-    let decoded_json = EasyOfficeIpcRouter::dispatch(
+    let decoded_json = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(r#"{{"action":"decode","fileName":"rph.xlsx","sourceBase64":"{input_b64}"}}"#),
     )
@@ -83,19 +83,19 @@ fn convert_open_evaluate_readback_and_structured_save_roundtrip_phonetics() {
         ],
         "targets":[{"sheet":"Sheet1","cell":"C1"},{"sheet":"Sheet1","cell":"D1"}]
     }"#;
-    let eval_res = EasyOfficeIpcRouter::dispatch("evaluate_sheet", stateless_req).unwrap();
+    let eval_res = ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", stateless_req).unwrap();
     assert!(eval_res.contains("トウキョウト"), "{eval_res}");
     assert!(eval_res.contains("もうしこむ"), "{eval_res}");
 
     // 3. Stateful session apply updates PHONETIC incrementally when text/phonetic change.
-    let open = EasyOfficeIpcRouter::dispatch_for_owner(
+    let open = ConsorsOfficeIpcRouter::dispatch_for_owner(
         "evaluate_sheet",
         r#"{"sessionAction":"open","sheets":["Sheet1"]}"#,
         "w-ph-pd319",
     )
     .unwrap();
     let sid = json_str(&open, "session");
-    let apply1 = EasyOfficeIpcRouter::dispatch_for_owner(
+    let apply1 = ConsorsOfficeIpcRouter::dispatch_for_owner(
         "evaluate_sheet",
         &format!(
             r#"{{"sessionAction":"apply","session":"{sid}","changes":[{{"sheet":"Sheet1","cell":"A1","value":"東京都","ph":"トウキョウト"}},{{"sheet":"Sheet1","cell":"C1","value":"=PHONETIC(A1)"}}]}}"#
@@ -105,7 +105,7 @@ fn convert_open_evaluate_readback_and_structured_save_roundtrip_phonetics() {
     .unwrap();
     assert!(apply1.contains("トウキョウト"), "{apply1}");
 
-    let apply2 = EasyOfficeIpcRouter::dispatch_for_owner(
+    let apply2 = ConsorsOfficeIpcRouter::dispatch_for_owner(
         "evaluate_sheet",
         &format!(
             r#"{{"sessionAction":"apply","session":"{sid}","changes":[{{"sheet":"Sheet1","cell":"A1","value":"大阪府"}}]}}"#
@@ -128,7 +128,7 @@ fn convert_open_evaluate_readback_and_structured_save_roundtrip_phonetics() {
             ]
         }]
     }"#;
-    let saved = EasyOfficeIpcRouter::dispatch("convert_document_format", save_req).unwrap();
+    let saved = ConsorsOfficeIpcRouter::dispatch("convert_document_format", save_req).unwrap();
     let saved_bytes = base64_codec::decode(json_str(&saved, "convertedBase64")).unwrap();
     let (reopened_sheets, reopened_stylings) =
         OoxmlCodec::unpack_xlsx_with_styling(&saved_bytes).unwrap();
@@ -149,14 +149,14 @@ fn convert_open_evaluate_readback_and_structured_save_roundtrip_phonetics() {
 
     // 5. Readback inspect evaluates PHONETIC on both saved XLSX binary and structured JSON.
     let saved_b64 = base64_codec::encode(&saved_bytes);
-    let readback_bin = EasyOfficeIpcRouter::dispatch(
+    let readback_bin = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(r#"{{"action":"inspect","fileName":"out.xlsx","sourceBase64":"{saved_b64}"}}"#),
     )
     .unwrap();
     assert!(readback_bin.contains("トウキョウト"), "{readback_bin}");
 
-    let inspect_struct = EasyOfficeIpcRouter::dispatch(
+    let inspect_struct = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         r#"{"action":"inspect","sourceFormat":"xlsx","sheets":[{
             "name":"Sheet1",
@@ -177,8 +177,8 @@ fn hostile_phonetic_payloads_are_rejected_fail_closed() {
         r#"{{"sheet":"Sheet1","cells":[{{"sheet":"Sheet1","cell":"A1","value":"漢","ph":"{over_bytes}"}}],"expr":"=PHONETIC(A1)"}}"#
     );
     assert!(matches!(
-        EasyOfficeIpcRouter::dispatch("evaluate_sheet", &eval_too_big),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", &eval_too_big),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     let many_runs: String = (0..=MAX_PHONETIC_RUNS_PER_CELL)
@@ -190,7 +190,7 @@ fn hostile_phonetic_payloads_are_rejected_fail_closed() {
         "漢".repeat(MAX_PHONETIC_RUNS_PER_CELL + 2)
     );
     assert!(matches!(
-        EasyOfficeIpcRouter::dispatch("convert_document_format", &save_too_many),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", &save_too_many),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }

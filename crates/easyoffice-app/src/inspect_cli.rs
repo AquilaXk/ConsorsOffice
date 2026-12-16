@@ -1,4 +1,4 @@
-//! Safe, fail-closed file reader and CLI runner for `easyoffice-app --inspect <FILE>` (PD-248).
+//! Safe, fail-closed file reader and CLI runner for `consorsoffice-app --inspect <FILE>` (PD-248).
 
 use std::fs::{self, File};
 use std::io::Read;

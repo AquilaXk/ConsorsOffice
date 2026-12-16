@@ -16,7 +16,7 @@ use crate::pdf_stream_parser::{
     skip_damaged_truncated_stream, skip_pdf_ws_stopping_at_eof, step_indexed_non_code_token,
     ParenJumpTable, PdfNonCodeKind,
 };
-use crate::{DocumentFormat, EasyOfficeError};
+use crate::{ConsorsOfficeError, DocumentFormat};
 
 #[derive(Clone, Copy, Default)]
 struct RawSplicedHits {
@@ -944,10 +944,10 @@ pub(in crate::text_pdf_codecs) fn fail_corrupted_or_encrypted(
     start_offset: usize,
     has_encrypt: bool,
     detail: &str,
-) -> EasyOfficeError {
+) -> ConsorsOfficeError {
     if has_encrypt || has_encrypt_in_damaged_or_cipher_pdf(bytes, start_offset) {
-        EasyOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pdf)
+        ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pdf)
     } else {
-        EasyOfficeError::CorruptedContainer(detail.to_string())
+        ConsorsOfficeError::CorruptedContainer(detail.to_string())
     }
 }

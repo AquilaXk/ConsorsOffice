@@ -45,8 +45,8 @@ export const REQUIRED_MIME_TYPES = new Map([
   ["pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"],
   ["ppsx", "application/vnd.openxmlformats-officedocument.presentationml.slideshow"],
   ["odp", "application/vnd.oasis.opendocument.presentation"],
-  ["eobase", "application/vnd.easyoffice.base+zip"],
-  ["eoboard", "application/vnd.easyoffice.board+zip"],
+  ["eobase", "application/vnd.consorsoffice.base+zip"],
+  ["eoboard", "application/vnd.consorsoffice.board+zip"],
   ["pdf", "application/pdf"],
 ]);
 

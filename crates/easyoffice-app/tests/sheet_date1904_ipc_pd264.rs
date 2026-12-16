@@ -1,10 +1,10 @@
 //! PD-264: every `evaluate_sheet` request that carries `date1904` calculates, formats and filters in the 1904 date system:
 //! stateless evaluation, the session (`open`/`apply`), `format` and the date filter periods.
 
-use easyoffice_app::EasyOfficeIpcRouter;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
 
 fn call(payload: &str) -> String {
-    EasyOfficeIpcRouter::dispatch("evaluate_sheet", payload).unwrap()
+    ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", payload).unwrap()
 }
 
 /// 2024-01-01 is 45292 in the 1900 system and 43830 in the 1904 system.
@@ -60,14 +60,14 @@ fn a_date_filter_period_is_cut_in_the_system() {
 /// reads as 2024-01-01 (the cached result of the formula too).
 #[test]
 fn a_saved_1904_workbook_holds_the_serials_of_its_own_system() {
-    use easyoffice_formats::{ZipArchiveCodec, ZipSecurityPolicy};
+    use consorsoffice_formats::{ZipArchiveCodec, ZipSecurityPolicy};
     let payload = r#"{"sourceFormat":"xlsx","targetFormat":"xlsx","title":"t","date1904":true,"sheets":[{"name":"S","cells":[
         {"ref":"A1","raw":"43830"},{"ref":"A2","raw":"=DATE(2024,1,1)"}]}]}"#;
-    let json = EasyOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap();
+    let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap();
     let marker = "\"convertedBase64\":\"";
     let start = json.find(marker).unwrap() + marker.len();
     let b64 = &json[start..json[start..].find('"').unwrap() + start];
-    let bytes = EasyOfficeIpcRouter::decode_base64(b64).unwrap();
+    let bytes = ConsorsOfficeIpcRouter::decode_base64(b64).unwrap();
     let entries = ZipArchiveCodec::unpack(&bytes, &ZipSecurityPolicy::default()).unwrap();
     let text = |path: &str| {
         String::from_utf8(

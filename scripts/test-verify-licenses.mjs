@@ -49,19 +49,19 @@ function makeMetadata({
   fromEngine = false,
 } = {}) {
   const packages = [
-    { id: "easyoffice-app 0.2.3", name: "easyoffice-app", version: "0.2.3", license: "Apache-2.0", source: null, manifest_path: "/ws/crates/easyoffice-app/Cargo.toml" },
-    { id: "easyoffice-desktop 0.2.3", name: "easyoffice-desktop", version: "0.2.3", license: "Apache-2.0", source: null, manifest_path: "/ws/crates/easyoffice-desktop/Cargo.toml" },
+    { id: "consorsoffice-app 0.2.3", name: "consorsoffice-app", version: "0.2.3", license: "Apache-2.0", source: null, manifest_path: "/ws/crates/easyoffice-app/Cargo.toml" },
+    { id: "consorsoffice-desktop 0.2.3", name: "consorsoffice-desktop", version: "0.2.3", license: "Apache-2.0", source: null, manifest_path: "/ws/crates/easyoffice-desktop/Cargo.toml" },
     ...(extraPkg ? [extraPkg] : []),
   ];
   const appDeps = fromEngine && extraPkg ? [{ pkg: extraPkg.id, dep_kinds: [{ kind: null }] }] : [];
   const desktopDeps = !fromEngine && extraPkg ? [{ pkg: extraPkg.id, dep_kinds: [{ kind: null }] }] : [];
   return {
     packages,
-    workspace_members: ["easyoffice-app 0.2.3", "easyoffice-desktop 0.2.3"],
+    workspace_members: ["consorsoffice-app 0.2.3", "consorsoffice-desktop 0.2.3"],
     resolve: {
       nodes: [
-        { id: "easyoffice-app 0.2.3", deps: appDeps },
-        { id: "easyoffice-desktop 0.2.3", deps: desktopDeps },
+        { id: "consorsoffice-app 0.2.3", deps: appDeps },
+        { id: "consorsoffice-desktop 0.2.3", deps: desktopDeps },
       ],
     },
   };
@@ -124,7 +124,7 @@ test("Cargo metadata verifier rejects GPL, unannounced/modified/engine-linked MP
   assert.equal(notices.hasFullLicenseText, true);
   assert.equal(notices.malformedRows.length, 0);
 
-  // Unmodified crates.io MPL-2.0 linked only by easyoffice-desktop passes when noticed.
+  // Unmodified crates.io MPL-2.0 linked only by consorsoffice-desktop passes when noticed.
   const okMeta = makeMetadata({
     extraPkg: { id: "crate-mpl 1.2.3", name: "crate-mpl", version: "1.2.3", license: "MPL-2.0", source: CRATES_IO, manifest_path: "/ext-cache/crate-mpl/Cargo.toml" },
   });

@@ -2,7 +2,7 @@
 
 use std::time::Instant;
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     deflate_zlib, lint_document, lint_legacy_slides, lint_slide_deck, CellMerge, IeeeCrc32,
     LayoutIssueKind, RichBlock, RichDocument, RichImage, RichPageFrame, RichPageMargins, RichPaper,
     RichParagraph, RichRun, RichSlide, RichSlideDeck, RichTable, SlideAspect, SlideBox,

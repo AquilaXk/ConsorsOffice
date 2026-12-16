@@ -13,7 +13,7 @@
   // own, and the stale-document guard for the native chooser is left out because one window edits
   // one document (PD-088).
 
-  const RECENT_KEY = "easyoffice.recent-text-colors";
+  const RECENT_KEY = "consorsoffice.recent-text-colors";
   const RECENT_LIMIT = 7;
   const HEX_COLOR = /^#[0-9a-f]{6}$/i;
   const GRAY_ROW = ["#000000", "#404040", "#808080", "#c0c0c0", "#e0e0e0", "#f0f0f0", "#ffffff"];

@@ -1,4 +1,4 @@
-// EasyOffice 코파일럿 팝업 메뉴 제어기(`createPopupMenu` / `createAnchoredMenu` / `placeMenu`; 참조 채팅 UI `sideOffset={6}` 및 참조 피드백 팝오버 `gutter={8}` 규칙, see THIRD_PARTY_NOTICES.md) (PD-388).
+// ConsorsOffice 코파일럿 팝업 메뉴 제어기(`createPopupMenu` / `createAnchoredMenu` / `placeMenu`; 참조 채팅 UI `sideOffset={6}` 및 참조 피드백 팝오버 `gutter={8}` 규칙, see THIRD_PARTY_NOTICES.md) (PD-388).
 // 메뉴 위치 충돌 배치는 자체 뷰포트 경계 반전/클램핑(`placeMenu`)을 사용하며, 피드백 팝오버 간격(`FEEDBACK_GUTTER_PX = 8`)은 참조 피드백 팝오버의 `gutter={8}`을 따른다.
 
 (function (host) {

@@ -1,6 +1,6 @@
-use easyoffice_formats::{
-    encode_slide_pdf, AnimClass, AnimDir, AnimEffect, AnimStart, ColorScheme, DeckSettings,
-    EasyOfficeError, ElementFx, MasterTextDefaults, MediaClip, MediaFormat, MediaPlaybackOpts,
+use consorsoffice_formats::{
+    encode_slide_pdf, AnimClass, AnimDir, AnimEffect, AnimStart, ColorScheme, ConsorsOfficeError,
+    DeckSettings, ElementFx, MasterTextDefaults, MediaClip, MediaFormat, MediaPlaybackOpts,
     OdfCodec, OoxmlCodec, RichImage, RichImageCrop, RichSlide, RichSlideDeck, SlideAnim,
     SlideAnimSound, SlideBox, SlideElement, SlideElementFill, SlideExt, SlideGuide,
     SlideMasterLayout, SlideRichParagraph, SlideShapeType, SlideTextAlign, SlideTextRun,
@@ -535,7 +535,7 @@ fn hostile_slide_parity_inputs_fail_closed() {
     let hostile_odp = ZipArchiveCodec::pack(&pairs).expect("pack hostile odp");
     assert_eq!(
         OdfCodec::unpack_odp_rich(&hostile_odp),
-        Err(EasyOfficeError::XxeOrExternalEntityDetected)
+        Err(ConsorsOfficeError::XxeOrExternalEntityDetected)
     );
 
     // Invalid UTF-8 in ODP settings.xml must also fail closed rather than silently skipping.
@@ -547,6 +547,6 @@ fn hostile_slide_parity_inputs_fail_closed() {
     let bad_utf8_odp = ZipArchiveCodec::pack(&bad_utf8_pairs).expect("pack bad utf8 odp");
     assert!(matches!(
         OdfCodec::unpack_odp_rich(&bad_utf8_odp),
-        Err(EasyOfficeError::InvalidUtf8(_))
+        Err(ConsorsOfficeError::InvalidUtf8(_))
     ));
 }

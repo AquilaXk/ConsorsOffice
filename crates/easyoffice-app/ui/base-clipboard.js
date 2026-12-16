@@ -1,4 +1,4 @@
-// EasyOffice BASE 다중 범위 클립보드(복사·잘라내기·추가 붙여넣기·연속 채우기 계획기) (PD-294, PD-316).
+// ConsorsOffice BASE 다중 범위 클립보드(복사·잘라내기·추가 붙여넣기·연속 채우기 계획기) (PD-294, PD-316).
 
 (function (host) {
   "use strict";

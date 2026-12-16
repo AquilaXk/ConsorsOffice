@@ -4,7 +4,7 @@
   // 보기 > 수식 입력줄, 보기 > 머리글 and 보기 > 눈금선 of the sheet window (PD-391, PD-444). The formula bar (name box and formula field) is a setting
   // of the window, like the spreadsheet program's: it comes back the next time a sheet window opens. The headings (the column
   // letters and row numbers) belong to a sheet, as there: each sheet keeps its own choice for as long as the window is open.
-  const FORMULA_BAR_KEY = "easyoffice.sheet.formulaBarShown";
+  const FORMULA_BAR_KEY = "consorsoffice.sheet.formulaBarShown";
   const MAX_HF_CHARS = 255;
   const PL_HF_FIELDS = Object.freeze([
     ["sheet-pl-hdr-left", "header", "left"],

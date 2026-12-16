@@ -1,10 +1,12 @@
 //! Pages package writer (PD-162 · PD-246): structure rules of the package, read-back through our
 //! own reader, limits and the loss counts behind the save warnings.
 
-use easyoffice_formats::pages_iwa::{decompress_iwa, snappy_decompress, split_records, IwaRecord};
-use easyoffice_formats::pages_proto::{Message, WireValue};
-use easyoffice_formats::{
-    pages_write_loss, DecodedContent, DocumentFormat, EasyOfficeError, PagesWriteLoss,
+use consorsoffice_formats::pages_iwa::{
+    decompress_iwa, snappy_decompress, split_records, IwaRecord,
+};
+use consorsoffice_formats::pages_proto::{Message, WireValue};
+use consorsoffice_formats::{
+    pages_write_loss, ConsorsOfficeError, DecodedContent, DocumentFormat, PagesWriteLoss,
     RichAlignment, RichBinding, RichBindingKind, RichBlock, RichDocument, RichField, RichListKind,
     RichParagraph, RichRun, RichTable, RichToc, UniversalDocumentModel, UniversalFormatConverter,
     ZipArchiveCodec, ZipSecurityPolicy,
@@ -478,7 +480,7 @@ fn more_paragraphs_than_the_reader_accepts_are_refused() {
         .collect();
     let result = UniversalFormatConverter::encode_rich(&doc(blocks), DocumentFormat::Pages, None);
     assert!(
-        matches!(result, Err(EasyOfficeError::ResourceBudgetExceeded(_))),
+        matches!(result, Err(ConsorsOfficeError::ResourceBudgetExceeded(_))),
         "{result:?}"
     );
 }
@@ -564,7 +566,7 @@ fn what_cannot_be_written_is_counted_for_the_warning() {
 }
 
 /// QA samples for opening in the app (it cannot be done by the tests):
-/// `EASYOFFICE_PAGES_WRITE_SAMPLES=<dir> cargo test -p easyoffice-formats --test pages_write -- --ignored`.
+/// `EASYOFFICE_PAGES_WRITE_SAMPLES=<dir> cargo test -p consorsoffice-formats --test pages_write -- --ignored`.
 #[test]
 #[ignore = "writes sample files for a manual check in the app"]
 fn write_qa_samples() {
@@ -630,7 +632,7 @@ fn write_qa_samples() {
         RichBlock::Paragraph(RichParagraph {
             list: Some(RichListKind::Bullet),
             list_level: 0,
-            columns: Some(easyoffice_formats::RichColumns {
+            columns: Some(consorsoffice_formats::RichColumns {
                 count: 2,
                 equal: true,
                 gap_twips: 360,
@@ -642,13 +644,13 @@ fn write_qa_samples() {
                 vec!["머리1".to_string(), "".to_string()],
                 vec!["셀 값".to_string(), "셀 링크".to_string()],
             ]);
-            tbl.merges.push(easyoffice_formats::CellMerge {
+            tbl.merges.push(consorsoffice_formats::CellMerge {
                 row: 0,
                 col: 0,
                 row_span: 1,
                 col_span: 2,
             });
-            tbl.links.push(easyoffice_formats::TableCellLink {
+            tbl.links.push(consorsoffice_formats::TableCellLink {
                 row: 1,
                 col: 1,
                 start: 0,
@@ -659,9 +661,9 @@ fn write_qa_samples() {
         }),
     ]);
     let mut extended_doc = extended;
-    extended_doc.page_frame = easyoffice_formats::RichPageFrame {
-        binding: easyoffice_formats::RichBinding {
-            kind: easyoffice_formats::RichBindingKind::Duplex,
+    extended_doc.page_frame = consorsoffice_formats::RichPageFrame {
+        binding: consorsoffice_formats::RichBinding {
+            kind: consorsoffice_formats::RichBindingKind::Duplex,
             gutter: 0,
         },
         header: vec![

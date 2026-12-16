@@ -67,7 +67,7 @@ impl SheetEngine {
                 }
                 return self.compile_formula(Some(coord), expr_src);
             }
-            crate::CellValueKind::Number => easyoffice_formats::numeric_cell_value(raw.trim())
+            crate::CellValueKind::Number => consorsoffice_formats::numeric_cell_value(raw.trim())
                 .or_else(|| crate::coercion::parse_strict_number(raw))
                 .map(|num| Ok(Expr::Number(num))),
             crate::CellValueKind::Boolean => {

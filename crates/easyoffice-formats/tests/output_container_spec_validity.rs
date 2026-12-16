@@ -3,7 +3,7 @@
 //! Each test unpacks the produced bytes and asserts that the parts and elements required by the
 //! governing specification are present and that non-schema attributes are absent.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     CsvCodec, DocumentFormat, OoxmlCodec, OutputCompatibility, PdfDocumentModel, PdfPageModel,
     PdfSerializer, UniversalDocumentModel, UniversalFormatConverter, XlsxCachedValue,
     XlsxFormulaCache, ZipArchiveCodec, ZipArchiveEntry, ZipSecurityPolicy,
@@ -249,7 +249,7 @@ fn pptx_slides_use_real_shapes_and_notes_slides() {
     let ppsx = UniversalFormatConverter::encode(&sample_model(), DocumentFormat::Ppsx).unwrap();
     assert!(OoxmlCodec::unpack_pptx(&ppsx).unwrap().is_slideshow);
     assert_eq!(
-        easyoffice_formats::FormatDetector::detect(&ppsx, None).unwrap(),
+        consorsoffice_formats::FormatDetector::detect(&ppsx, None).unwrap(),
         DocumentFormat::Ppsx
     );
 }
@@ -367,7 +367,7 @@ fn hwpx_section_has_sec_pr_id_refs_and_wrapped_tables() {
         assert!(body.contains("<hp:run charPrIDRef=\"0\"><hp:t>"));
     }
 
-    let decoded = easyoffice_formats::HwpxCodec::unpack(&bytes).unwrap();
+    let decoded = consorsoffice_formats::HwpxCodec::unpack(&bytes).unwrap();
     assert_eq!(decoded.title, "규격검증 문서");
     assert_eq!(decoded.paragraphs, sample_model().paragraphs);
     assert_eq!(decoded.tables, sample_model().tables);
@@ -375,16 +375,16 @@ fn hwpx_section_has_sec_pr_id_refs_and_wrapped_tables() {
 
     let hwtx = UniversalFormatConverter::encode(&sample_model(), DocumentFormat::Hwtx).unwrap();
     assert!(
-        easyoffice_formats::HwpxCodec::unpack(&hwtx)
+        consorsoffice_formats::HwpxCodec::unpack(&hwtx)
             .unwrap()
             .is_template
     );
     assert_eq!(
-        easyoffice_formats::FormatDetector::detect(&hwtx, None).unwrap(),
+        consorsoffice_formats::FormatDetector::detect(&hwtx, None).unwrap(),
         DocumentFormat::Hwtx
     );
     assert_eq!(
-        easyoffice_formats::FormatDetector::detect(&bytes, None).unwrap(),
+        consorsoffice_formats::FormatDetector::detect(&bytes, None).unwrap(),
         DocumentFormat::Hwpx
     );
 }
@@ -395,7 +395,7 @@ fn hwpx_empty_document_still_carries_section_properties() {
         title: "빈 문서".to_string(),
         ..Default::default()
     };
-    let payload = easyoffice_formats::HwpxPayload {
+    let payload = consorsoffice_formats::HwpxPayload {
         title: model.title.clone(),
         is_template: false,
         official_agency: None,
@@ -403,10 +403,10 @@ fn hwpx_empty_document_still_carries_section_properties() {
         paragraphs: Vec::new(),
         tables: Vec::new(),
     };
-    let bytes = easyoffice_formats::HwpxCodec::pack(&payload).unwrap();
+    let bytes = consorsoffice_formats::HwpxCodec::pack(&payload).unwrap();
     let entries = unpack(&bytes);
     assert!(part(&entries, "Contents/section0.xml").contains("<hp:secPr"));
-    let decoded = easyoffice_formats::HwpxCodec::unpack(&bytes).unwrap();
+    let decoded = consorsoffice_formats::HwpxCodec::unpack(&bytes).unwrap();
     assert!(decoded.paragraphs.is_empty());
     assert!(decoded.tables.is_empty());
 }
@@ -493,7 +493,7 @@ fn pdf_korean_font_uses_resolvable_standard_cjk_reference() {
     let bytes = pdf_with_title("문서");
     let raw = String::from_utf8_lossy(&bytes);
     assert!(
-        !raw.contains("EasyOfficeGothic"),
+        !raw.contains("ConsorsOfficeGothic"),
         "뷰어가 해석할 수 없는 자체 글꼴명"
     );
     assert!(raw.contains("/Encoding /UniKS-UCS2-H"));

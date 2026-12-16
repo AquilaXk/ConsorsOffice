@@ -1,5 +1,5 @@
-// Local loopback OpenAI-compatible HTTP bridge for capturing real Copilot clips through `easyoffice-app --serve`.
-// `easyoffice-app --serve` intentionally permits only loopback HTTP (`127.0.0.1` / `[::1]`) for model calls (HTTPS transport lives in the desktop shell).
+// Local loopback OpenAI-compatible HTTP bridge for capturing real Copilot clips through `consorsoffice-app --serve`.
+// `consorsoffice-app --serve` intentionally permits only loopback HTTP (`127.0.0.1` / `[::1]`) for model calls (HTTPS transport lives in the desktop shell).
 // This bridge binds strictly to `127.0.0.1` and forwards OpenAI-compatible requests to Google's official OpenAI-compatible Gemini endpoint using a real
 // API key from environment or repo-root `.env`, or points directly at a user-supplied loopback server (`EO_COPILOT_BASE_URL`).
 // Never falls back to canned/fixture answers: missing credentials or invalid endpoints fail closed.

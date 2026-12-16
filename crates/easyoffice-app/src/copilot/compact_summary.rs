@@ -5,7 +5,7 @@
 //! 문맥 길이 초과(context overflow) 시 기존 대화 이력을 6개 체크포인트 섹션으로 요약하는
 //! 경량·무도구·`PiiVault` 경유 Rust 요약 경로(`action = "copilot_compact_summary"`).
 
-use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
+use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
 use std::fmt::Write as _;
 
 use super::cancel::CancelHandle;
@@ -56,16 +56,16 @@ fn parse_bounded_history(
     max_items: usize,
     max_total_bytes: usize,
     max_item_bytes: Option<usize>,
-) -> Result<Vec<HistoryMessage>, EasyOfficeError> {
+) -> Result<Vec<HistoryMessage>, ConsorsOfficeError> {
     let raw_items = StrictJsonValue::get_field(entries, "history")
         .and_then(StrictJsonValue::as_array)
         .ok_or_else(|| {
-            EasyOfficeError::InvalidArgument(format!(
+            ConsorsOfficeError::InvalidArgument(format!(
                 "{action_name}에는 'history' 배열이 필요합니다."
             ))
         })?;
     if raw_items.len() > max_items {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "{label} 이력 항목 수가 허용 상한({max_items}건)을 초과했습니다."
         )));
     }
@@ -88,14 +88,14 @@ fn parse_bounded_history(
         }
         if let Some(item_cap) = max_item_bytes {
             if text.len() > item_cap {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "{label} 이력 항목 하나의 크기가 허용 상한을 초과했습니다."
                 )));
             }
         }
         total_bytes = total_bytes.saturating_add(text.len());
         if total_bytes > max_total_bytes {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "{label} 입력 크기가 허용 상한({} KiB)을 초과했습니다.",
                 max_total_bytes / 1024
             )));
@@ -115,10 +115,10 @@ fn parse_bounded_history(
 pub fn handle_compact_summary(
     entries: &[(String, StrictJsonValue)],
     host: CopilotHost<'_>,
-) -> Result<String, EasyOfficeError> {
+) -> Result<String, ConsorsOfficeError> {
     let provider = parse_provider_config(entries)?;
     if provider.model.trim().is_empty() {
-        return Err(EasyOfficeError::InvalidArgument(
+        return Err(ConsorsOfficeError::InvalidArgument(
             "모델 ID를 입력하세요.".to_string(),
         ));
     }
@@ -132,7 +132,7 @@ pub fn handle_compact_summary(
         Some(MAX_HISTORY_ITEM_BYTES),
     )?;
     if history.is_empty() {
-        return Err(EasyOfficeError::InvalidArgument(
+        return Err(ConsorsOfficeError::InvalidArgument(
             "요약할 유효한 대화 내용이 없습니다.".to_string(),
         ));
     }
@@ -141,7 +141,7 @@ pub fn handle_compact_summary(
         .map(str::trim)
         .unwrap_or("");
     if prev_summary.len() > MAX_PREVIOUS_SUMMARY_BYTES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "이전 요약 크기가 허용 상한(16 KiB)을 초과했습니다.".to_string(),
         ));
     }
@@ -203,10 +203,10 @@ pub fn handle_compact_summary(
 pub fn handle_suggest_next(
     entries: &[(String, StrictJsonValue)],
     host: CopilotHost<'_>,
-) -> Result<String, EasyOfficeError> {
+) -> Result<String, ConsorsOfficeError> {
     let provider = parse_provider_config(entries)?;
     if provider.model.trim().is_empty() {
-        return Err(EasyOfficeError::InvalidArgument(
+        return Err(ConsorsOfficeError::InvalidArgument(
             "모델 ID를 입력하세요.".to_string(),
         ));
     }
@@ -320,7 +320,7 @@ fn build_lightweight_text_request_body(
     system_prompt: &str,
     user_prompt: &str,
     max_tokens: u32,
-) -> Result<String, EasyOfficeError> {
+) -> Result<String, ConsorsOfficeError> {
     let model = provider.model.trim();
     let mut out = String::with_capacity(user_prompt.len() + 512);
     match provider.kind {
@@ -357,7 +357,7 @@ fn build_lightweight_text_request_body(
         }
     }
     if out.len() > MAX_LLM_REQUEST_BYTES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "경량 요청 크기가 허용 상한({MAX_LLM_REQUEST_BYTES} bytes)을 초과했습니다."
         )));
     }

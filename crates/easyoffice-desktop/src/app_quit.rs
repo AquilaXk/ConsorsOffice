@@ -7,7 +7,7 @@
 //! Adapted from the reference app `apps/desktop/src-tauri/src/app_quit.rs` (MIT, Copyright (c)
 //! 2025-2026 Edward Kim; see THIRD_PARTY_NOTICES.md): the same queue of window labels (the focused
 //! window first), advanced when a window is destroyed and ended by the user's "cancel". Differences:
-//! the reference app asks each window with an event; EasyOffice asks with `WebviewWindow::close`, so
+//! the reference app asks each window with an event; ConsorsOffice asks with `WebviewWindow::close`, so
 //! the existing close flow runs (`CloseRequested`: a window without unsaved changes closes, a dirty
 //! one runs the page's 저장 / 저장 안 함 / 취소 prompt), and the page ends the quit through the
 //! narrow `end_close_prompt` command (`window_commands.rs`) when the user cancels or a save fails;

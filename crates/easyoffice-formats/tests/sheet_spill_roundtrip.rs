@@ -2,7 +2,7 @@
 //! its area, the cells it filled are values in the file and are not cells after reading, and the
 //! formula text has the file's spelling (`_xlfn.`, `_xlws.`, `_xlpm.`, `ANCHORARRAY`).
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DocumentFormat, OdfCodec, OdsUnpacked, OoxmlCodec, SheetStyling, SpillRef, XlsxCachedValue,
     XlsxFormulaCache, ZipArchiveCodec, ZipSecurityPolicy,
 };

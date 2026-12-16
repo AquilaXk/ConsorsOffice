@@ -5,7 +5,7 @@
 //! 데스크톱 HTTPS(OS `native-tls` + 직접 HTTP/1.1 소켓)·DNS 핀 고정·0-리다이렉트 모델 전송기 및 로컬 루프백 브리지.
 //!
 //! Desktop HTTP(S) model transport using direct pinned `TcpStream` + OS `native-tls` + clean-room
-//! HTTP/1.1 wire exchange (`easyoffice_app::copilot::wire`), zero-redirect enforcement,
+//! HTTP/1.1 wire exchange (`consorsoffice_app::copilot::wire`), zero-redirect enforcement,
 //! `Accept-Encoding: identity`, and a 512 KiB request/response ceiling.
 //!
 //! Cancellation: loopback HTTP attaches the TCP socket and polls with `CANCEL_POLL`, while remote
@@ -13,15 +13,15 @@
 //! rather than a short `SO_RCVTIMEO` so OS TLS record framing is never interrupted mid-record.
 //! `copilot_cancel` shuts down the attached socket to unblock handshake, write, and read promptly.
 
-use easyoffice_app::copilot::cancel::CancelHandle;
-use easyoffice_app::copilot::llm_client::{send_local_http_streaming, validate_wire_headers};
-use easyoffice_app::copilot::ssrf::is_public_ip;
-use easyoffice_app::copilot::types::{ChunkSink, MAX_LLM_REQUEST_BYTES};
-use easyoffice_app::copilot::wire::{
+use consorsoffice_app::copilot::cancel::CancelHandle;
+use consorsoffice_app::copilot::llm_client::{send_local_http_streaming, validate_wire_headers};
+use consorsoffice_app::copilot::ssrf::is_public_ip;
+use consorsoffice_app::copilot::types::{ChunkSink, MAX_LLM_REQUEST_BYTES};
+use consorsoffice_app::copilot::wire::{
     exchange_http_over_stream_with_config, StreamIoConfig, WireStream,
 };
-use easyoffice_app::{CopilotLlmRequest, CopilotStreamEvent, WireTransportError};
-use easyoffice_formats::EasyOfficeError;
+use consorsoffice_app::{CopilotLlmRequest, CopilotStreamEvent, WireTransportError};
+use consorsoffice_formats::ConsorsOfficeError;
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
 use std::time::Duration;
@@ -81,8 +81,8 @@ fn validate_request_guards(req: &CopilotLlmRequest) -> Result<Vec<SocketAddr>, W
         ));
     }
     validate_wire_headers(&req.headers).map_err(|err| match err {
-        EasyOfficeError::SecurityViolation(msg) => WireTransportError::Security(msg),
-        EasyOfficeError::ResourceBudgetExceeded(msg) => WireTransportError::BudgetExceeded(msg),
+        ConsorsOfficeError::SecurityViolation(msg) => WireTransportError::Security(msg),
+        ConsorsOfficeError::ResourceBudgetExceeded(msg) => WireTransportError::BudgetExceeded(msg),
         other => WireTransportError::Protocol(other.to_string()),
     })?;
     if !is_safe_wire_token(&req.host)
@@ -295,11 +295,11 @@ fn complete_https(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use easyoffice_app::copilot::types::{
+    use consorsoffice_app::copilot::types::{
         HttpMethod, MAX_LLM_RESPONSE_BYTES, MAX_LLM_STREAM_BYTES,
     };
-    use easyoffice_app::copilot::wire::{exchange_http_over_stream, STREAM_STOPPED_MESSAGE};
-    use easyoffice_app::ChunkSinkAction;
+    use consorsoffice_app::copilot::wire::{exchange_http_over_stream, STREAM_STOPPED_MESSAGE};
+    use consorsoffice_app::ChunkSinkAction;
     use std::net::TcpListener;
     use std::thread;
 

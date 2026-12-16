@@ -602,7 +602,7 @@ impl DocxWalker {
         &mut self,
         events: &[XmlEvent<'_>],
         resolver: &Resolver<'_>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         if self.tbl_depth > 0 || self.paras.is_empty() || self.text_box_total >= MAX_TEXT_BOXES {
             self.warn_once("가져오지 못한 텍스트 상자가 있습니다.".to_string());
             return Ok(());
@@ -682,7 +682,7 @@ impl DocxWalker {
 
     /// An equation of a body paragraph: a run that holds its OMML and its linear text. An equation past a bound, or one past
     /// the number a document keeps, is read as its linear text alone.
-    pub(super) fn on_math(&mut self, events: &[XmlEvent<'_>]) -> Result<(), EasyOfficeError> {
+    pub(super) fn on_math(&mut self, events: &[XmlEvent<'_>]) -> Result<(), ConsorsOfficeError> {
         if self.paras.is_empty() {
             return Ok(());
         }
@@ -905,7 +905,7 @@ impl DocxWalker {
         self.form_state.on_ff_data(events);
     }
 
-    pub(super) fn on_fld_char(&mut self, kind: Option<&str>) -> Result<(), EasyOfficeError> {
+    pub(super) fn on_fld_char(&mut self, kind: Option<&str>) -> Result<(), ConsorsOfficeError> {
         match kind {
             Some("begin") => {
                 self.generated_field_begins();

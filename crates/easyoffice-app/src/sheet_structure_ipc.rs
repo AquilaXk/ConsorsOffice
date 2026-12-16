@@ -37,12 +37,12 @@ use crate::sheet_protect_json::{moved_protect_json, moved_runs_json, parse_prote
 use crate::sheet_rules_json::{parse_rules, rules_json};
 use crate::sheet_session::{session_id, write_changed, Applied, EXPIRED, REFUSED};
 use crate::sheet_view_json::{outline_json, parse_outline};
-use crate::EasyOfficeIpcRouter;
-use easyoffice_formats::{
-    CellBox, EasyOfficeError, RowOffsets, SheetGrid, SheetRules, SheetStyling, StrictJsonValue,
+use crate::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{
+    CellBox, ConsorsOfficeError, RowOffsets, SheetGrid, SheetRules, SheetStyling, StrictJsonValue,
     DELETE_COLUMNS, DELETE_ROWS, INSERT_COLUMNS, INSERT_ROWS, MAX_COLUMN_PX, MIN_COLUMN_PX,
 };
-use easyoffice_sheet::{
+use consorsoffice_sheet::{
     shift_boxes, shift_filter, shift_outline, shift_row_heights, shift_rules, shift_runs,
     shift_tables, shift_widths, Axis, AxisEdit, AxisEditReport, EditKind, RecalcOutcome,
     RecalcSession,
@@ -53,17 +53,17 @@ use std::time::Instant;
 
 type Entries = [(String, StrictJsonValue)];
 
-fn invalid(what: &str) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(format!("행·열 편집 요청이 올바르지 않습니다: {what}"))
+fn invalid(what: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(format!("행·열 편집 요청이 올바르지 않습니다: {what}"))
 }
 
-fn parse_edit(entries: &Entries) -> Result<AxisEdit, EasyOfficeError> {
-    let axis = match EasyOfficeIpcRouter::optional_json_str(entries, "axis")? {
+fn parse_edit(entries: &Entries) -> Result<AxisEdit, ConsorsOfficeError> {
+    let axis = match ConsorsOfficeIpcRouter::optional_json_str(entries, "axis")? {
         Some("row") => Axis::Row,
         Some("col") => Axis::Col,
         _ => return Err(invalid("axis")),
     };
-    let kind = match EasyOfficeIpcRouter::optional_json_str(entries, "op")? {
+    let kind = match ConsorsOfficeIpcRouter::optional_json_str(entries, "op")? {
         Some("insert") => EditKind::Insert,
         Some("delete") => EditKind::Delete,
         _ => return Err(invalid("op")),
@@ -118,7 +118,7 @@ fn edit_flag(edit: &AxisEdit) -> u16 {
 }
 
 /// `[[column, px], ...]`, 1-based columns.
-fn parse_widths(v: &StrictJsonValue) -> Result<BTreeMap<u32, u32>, EasyOfficeError> {
+fn parse_widths(v: &StrictJsonValue) -> Result<BTreeMap<u32, u32>, ConsorsOfficeError> {
     let items = v
         .as_array()
         .filter(|a| a.len() <= 16_384)
@@ -142,7 +142,7 @@ fn parse_widths(v: &StrictJsonValue) -> Result<BTreeMap<u32, u32>, EasyOfficeErr
 }
 
 /// The rows the request carries before the edit: heights, default height, hidden rows, folded groups and filters.
-fn request_rows(entries: &Entries) -> Result<SheetStyling, EasyOfficeError> {
+fn request_rows(entries: &Entries) -> Result<SheetStyling, ConsorsOfficeError> {
     let field = |key: &str| StrictJsonValue::get_field(entries, key);
     let mut rows = SheetStyling::default();
     if let Some(v) = field("hiddenRows") {
@@ -172,7 +172,7 @@ fn moved_layout_json(
     sheet: &str,
     edit: &AxisEdit,
     out: &mut String,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let field = |key: &str| StrictJsonValue::get_field(entries, key);
     // The rows after the edit, which place the pictures and charts that move with it (PD-299).
     let mut after_rows = SheetStyling::default();
@@ -257,9 +257,9 @@ fn moved_layout_json(
         let mut moved = shift_tables(&parsed, edit);
         for t in &mut moved {
             for formula in t.calculated_columns.iter_mut().flatten() {
-                if let Some(next) =
-                    easyoffice_sheet::axis::rewrite_formula_refs(formula, sheet, sheet, edit, false)
-                {
+                if let Some(next) = consorsoffice_sheet::axis::rewrite_formula_refs(
+                    formula, sheet, sheet, edit, false,
+                ) {
                     *formula = next;
                 }
             }
@@ -404,7 +404,7 @@ fn moved_rules_json(
     sheet: &str,
     edit: &AxisEdit,
     out: &mut String,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let Some(rules) = StrictJsonValue::get_field(entries, "rules") else {
         return Ok(());
     };
@@ -424,7 +424,7 @@ fn moved_rules_json(
         let _ = write!(
             out,
             "\"{}\":{}",
-            EasyOfficeIpcRouter::escape_json_str(name),
+            ConsorsOfficeIpcRouter::escape_json_str(name),
             rules_json(moved)
         );
     }
@@ -452,11 +452,11 @@ pub(crate) fn session_answer(
             .and_then(|s| s.raw_cells().get(&coord))
             .map_or("", String::as_str);
         out.push_str("{\"sheet\":\"");
-        EasyOfficeIpcRouter::escape_json_into(&mut out, name);
+        ConsorsOfficeIpcRouter::escape_json_into(&mut out, name);
         out.push_str("\",\"cell\":\"");
         out.push_str(&coord.to_a1());
         out.push_str("\",\"value\":\"");
-        EasyOfficeIpcRouter::escape_json_into(&mut out, text);
+        ConsorsOfficeIpcRouter::escape_json_into(&mut out, text);
         out.push_str("\"}");
     }
     out.push_str("],\"changed\":");
@@ -471,7 +471,7 @@ pub(crate) fn session_answer(
     out.push_str(",\"spillAreas\":");
     out.push_str(&crate::eval_limit::spill_areas_json(&session.spill_areas()));
     if report.names_changed {
-        out.push_str(&EasyOfficeIpcRouter::names_answer_field(
+        out.push_str(&ConsorsOfficeIpcRouter::names_answer_field(
             session.workbook().names(),
         ));
     }
@@ -479,11 +479,11 @@ pub(crate) fn session_answer(
     out
 }
 
-impl EasyOfficeIpcRouter {
+impl ConsorsOfficeIpcRouter {
     pub(crate) fn sheet_session_structure(
         entries: &Entries,
         owner: &str,
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         let id = session_id(entries)?;
         let sheet = Self::optional_json_str(entries, "sheet")?
             .filter(|s| !s.is_empty())

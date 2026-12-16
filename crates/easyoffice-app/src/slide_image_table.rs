@@ -7,8 +7,8 @@
 use std::collections::HashMap;
 use std::fmt::Write;
 
-use easyoffice_formats::{
-    base64_codec, EasyOfficeError, RichImage, RichSlideDeck, SlideBackground, SlideElement,
+use consorsoffice_formats::{
+    base64_codec, ConsorsOfficeError, RichImage, RichSlideDeck, SlideBackground, SlideElement,
     SlideElementFill, MAX_ELEMENTS_PER_DECK, MAX_SLIDES_PER_DECK, MAX_SLIDE_TOTAL_IMAGE_BYTES,
 };
 
@@ -110,14 +110,14 @@ pub(crate) fn parse_image_table(
     deck: &JsonObject,
     budget: &mut Budget,
     total_img_bytes: &mut usize,
-) -> Result<ImageRefs, EasyOfficeError> {
+) -> Result<ImageRefs, ConsorsOfficeError> {
     let mut table = HashMap::new();
     let Some(v) = field(deck, "images") else {
         return Ok(table);
     };
     let entries = as_array(v, "images")?;
     if entries.len() > MAX_TABLE_IMAGES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "슬라이드 그림 표 항목 수가 상한({MAX_TABLE_IMAGES})을 초과했습니다."
         )));
     }
@@ -134,7 +134,7 @@ pub(crate) fn parse_image_table(
             .ok_or_else(|| invalid("슬라이드 그림 Base64 디코딩에 실패했습니다."))?;
         *total_img_bytes = total_img_bytes.saturating_add(bytes.len());
         if *total_img_bytes > MAX_SLIDE_TOTAL_IMAGE_BYTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "슬라이드 전체 이미지 크기가 상한(128 MiB)을 초과했습니다.".to_string(),
             ));
         }
@@ -152,7 +152,7 @@ pub(crate) fn parse_image_table(
 pub(crate) fn image_by_ref(
     obj: &JsonObject,
     table: &ImageRefs,
-) -> Result<Option<RichImage>, EasyOfficeError> {
+) -> Result<Option<RichImage>, ConsorsOfficeError> {
     let Some(id) = opt_str(obj, "imageRef")? else {
         return Ok(None);
     };
@@ -167,8 +167,8 @@ pub(crate) fn image_by_ref(
 mod tests {
     use super::*;
     use crate::slide_deck_json::write_slide_deck_decode_fields;
-    use easyoffice_formats::json_out::push_json_string;
-    use easyoffice_formats::{
+    use consorsoffice_formats::json_out::push_json_string;
+    use consorsoffice_formats::{
         deflate_zlib, IeeeCrc32, RichSlide, SlideAspect, SlideBox, SlideExt, SlideOrientation,
     };
 

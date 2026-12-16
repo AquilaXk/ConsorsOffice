@@ -3,7 +3,7 @@
 //! nested `text:list` / `text:list-item` around the paragraphs (ODF 1.2 5.3). Before, a list was
 //! only a paragraph style (DOCX) or an undefined style name (ODT), so no bullet or number showed.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DocumentFormat, RichBlock, RichDocument, RichListKind, RichListNumber, RichNumberEnclosure,
     RichNumberFormat, RichParagraph, RichRun, UniversalFormatConverter, ZipArchiveCodec,
     ZipArchiveEntry, ZipSecurityPolicy,
@@ -233,7 +233,7 @@ fn lists_survive_a_round_trip_through_the_engine_reader() {
     for format in [DocumentFormat::Docx, DocumentFormat::Odt] {
         let bytes = UniversalFormatConverter::encode_rich(&document(), format, None).unwrap();
         let read = UniversalFormatConverter::decode_rich(&bytes, Some(format.extension())).unwrap();
-        let easyoffice_formats::DecodedContent::Document(doc) = read.content else {
+        let consorsoffice_formats::DecodedContent::Document(doc) = read.content else {
             panic!("document");
         };
         let kinds: Vec<_> = doc

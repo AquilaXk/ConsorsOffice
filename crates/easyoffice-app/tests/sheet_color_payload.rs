@@ -1,7 +1,7 @@
 //! The fill and font colour keys of a sheet payload reach XLSX, ODS and XLS files, come back to the page as
 //! the same keys, and a bad value refuses the whole save (PD-227).
 
-use easyoffice_app::EasyOfficeIpcRouter;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
 
 fn json_str_field<'a>(json: &'a str, key: &str) -> &'a str {
     let marker = format!("\"{key}\":\"");
@@ -14,19 +14,19 @@ fn save(dst: &str, style: &str) -> Result<(Vec<u8>, String), String> {
     let payload = format!(
         r#"{{"sourceFormat":"xlsx","targetFormat":"{dst}","title":"t","sheets":[{{"name":"시트","cells":[{{"ref":"A1","raw":"가","style":{style}}},{{"ref":"C3","raw":"","style":{style}}}]}}]}}"#
     );
-    let json = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload)
+    let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload)
         .map_err(|e| e.to_string())?;
     let bytes =
-        EasyOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap();
+        ConsorsOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap();
     Ok((bytes, json))
 }
 
 fn open(dst: &str, bytes: &[u8]) -> String {
     let payload = format!(
         r#"{{"action":"decode","fileName":"s.{dst}","sourceBase64":"{}"}}"#,
-        EasyOfficeIpcRouter::encode_base64(bytes)
+        ConsorsOfficeIpcRouter::encode_base64(bytes)
     );
-    EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap()
+    ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap()
 }
 
 #[test]

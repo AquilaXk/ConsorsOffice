@@ -1,7 +1,7 @@
 //! Row heights and the `customHeight` flag survive an XLSX and an ODS round trip, and a file that names an unusable
 //! height or too many of them is read without them (PD-278).
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     OdfCodec, OoxmlCodec, RowHeight, SheetStyling, ZipArchiveCodec, ZipSecurityPolicy,
     MAX_ROW_HEIGHTS,
 };

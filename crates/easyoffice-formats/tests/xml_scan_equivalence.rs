@@ -1,7 +1,7 @@
 //! The wide byte search and the `!`/`?`-first XXE scan give the same answers as byte-at-a-time
 //! references.
 
-use easyoffice_formats::XmlSanitizer;
+use consorsoffice_formats::XmlSanitizer;
 
 struct XorShift(u64);
 

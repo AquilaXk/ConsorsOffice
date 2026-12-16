@@ -2,7 +2,7 @@
 //! HWPX `hp:pagePr` keep them with or without a header and footer, and the readers drop a setup that leaves
 //! no room for the text.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DecodedContent, DocumentFormat, RichBinding, RichBindingKind, RichBlock, RichDocument,
     RichPageFrame, RichPageMargins, RichPaper, RichParagraph, RichRun, UniversalFormatConverter,
     ZipArchiveCodec, ZipSecurityPolicy, MAX_PAGE_MARGIN_TWIPS,

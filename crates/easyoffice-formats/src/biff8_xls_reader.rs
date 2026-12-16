@@ -20,7 +20,7 @@ use crate::xls_boundsheet;
 use crate::xls_layout::{RawXlsSheetLayout, XlsLayoutReader};
 use crate::xls_sst_cursor::SstContinueCursor;
 use crate::xls_styles::{XlsStyleReader, XlsStyles};
-use crate::{DocumentFormat, EasyOfficeError, LegacyOle2Codec};
+use crate::{ConsorsOfficeError, DocumentFormat, LegacyOle2Codec};
 
 const XLS_BUDGET_WHAT: &str = "XLS 셀 텍스트";
 const XLS_SUBSTREAM_WORKSHEET: u16 = 0x0010;
@@ -95,7 +95,7 @@ impl WorkbookScanner {
         col: u32,
         text: String,
         kind: CellValueKind,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         self.budget.charge_cell(text.len(), XLS_BUDGET_WHAT)?;
         self.record_kind(row, col, &text, kind);
         self.current_cells.push((row, col, text));
@@ -161,7 +161,7 @@ impl WorkbookScanner {
 }
 
 impl LegacyOle2Codec {
-    fn parse_sst_chunks(chunks: &[&[u8]]) -> Result<Vec<String>, EasyOfficeError> {
+    fn parse_sst_chunks(chunks: &[&[u8]]) -> Result<Vec<String>, ConsorsOfficeError> {
         if chunks.is_empty() || chunks[0].len() < 8 {
             return Ok(Vec::new());
         }
@@ -203,7 +203,7 @@ impl LegacyOle2Codec {
         Ok(sst_strings)
     }
 
-    pub fn unpack_xls(bytes: &[u8]) -> Result<LegacyXlsPayload, EasyOfficeError> {
+    pub fn unpack_xls(bytes: &[u8]) -> Result<LegacyXlsPayload, ConsorsOfficeError> {
         let mut sheets = Self::unpack_xls_multi(bytes)?;
         if sheets.is_empty() {
             Ok(LegacyXlsPayload {
@@ -215,14 +215,14 @@ impl LegacyOle2Codec {
         }
     }
 
-    pub fn unpack_xls_multi(bytes: &[u8]) -> Result<Vec<LegacyXlsPayload>, EasyOfficeError> {
+    pub fn unpack_xls_multi(bytes: &[u8]) -> Result<Vec<LegacyXlsPayload>, ConsorsOfficeError> {
         Ok(Self::unpack_xls_walk(bytes)?.0)
     }
 
     /// Reads every BIFF8 worksheet alongside its styling, hyperlinks, formats, and layouts.
     pub fn unpack_xls_with_styling(
         bytes: &[u8],
-    ) -> Result<(crate::OdsMultiUnpacked, Vec<(String, SheetStyling)>), EasyOfficeError> {
+    ) -> Result<(crate::OdsMultiUnpacked, Vec<(String, SheetStyling)>), ConsorsOfficeError> {
         let (payloads, collectors, styles, states, cell_types, layouts) =
             Self::unpack_xls_walk(bytes)?;
         let mut sheets = Vec::with_capacity(payloads.len());
@@ -263,19 +263,19 @@ impl LegacyOle2Codec {
         Ok((sheets, stylings))
     }
 
-    fn unpack_xls_walk(bytes: &[u8]) -> Result<XlsWalkOutput, EasyOfficeError> {
+    fn unpack_xls_walk(bytes: &[u8]) -> Result<XlsWalkOutput, ConsorsOfficeError> {
         let streams = Ole2ContainerCodec::unpack(bytes)?;
         let wb = streams
             .iter()
             .find(|s| s.name == "Workbook" || s.name == "Book")
             .ok_or_else(|| {
-                EasyOfficeError::CorruptedContainer(
+                ConsorsOfficeError::CorruptedContainer(
                     "BIFF8 필수 스트림 'Workbook'이 누락되었습니다.".to_string(),
                 )
             })?;
         let data = wb.data.as_slice();
         if data.len() < 4 || read_u16_le(data, 0)? != Self::BIFF8_BOF {
-            return Err(EasyOfficeError::CorruptedContainer(
+            return Err(ConsorsOfficeError::CorruptedContainer(
                 "BIFF8 BOF(0x0809) 시그니처 불일치".to_string(),
             ));
         }
@@ -287,10 +287,10 @@ impl LegacyOle2Codec {
             let rec_len = read_u16_le(data, offset + 2)? as usize;
             let start = offset + 4;
             let end = start.checked_add(rec_len).ok_or_else(|| {
-                EasyOfficeError::CorruptedContainer("BIFF8 레코드 길이 오버플로".to_string())
+                ConsorsOfficeError::CorruptedContainer("BIFF8 레코드 길이 오버플로".to_string())
             })?;
             if end > data.len() {
-                return Err(EasyOfficeError::CorruptedContainer(
+                return Err(ConsorsOfficeError::CorruptedContainer(
                     "BIFF8 레코드가 스트림 경계를 초과합니다.".to_string(),
                 ));
             }
@@ -304,7 +304,7 @@ impl LegacyOle2Codec {
         data: &[u8],
         opcode: u16,
         rec: BiffSpan,
-    ) -> Result<usize, EasyOfficeError> {
+    ) -> Result<usize, ConsorsOfficeError> {
         let payload = &data[rec.start..rec.end];
         if scanner.in_worksheet {
             scanner.links.before(opcode);
@@ -316,7 +316,7 @@ impl LegacyOle2Codec {
 
         match opcode {
             Self::BIFF8_FILEPASS => {
-                return Err(EasyOfficeError::EncryptedDocumentUnsupported(
+                return Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
                     DocumentFormat::Xls,
                 ));
             }
@@ -343,7 +343,7 @@ impl LegacyOle2Codec {
         scanner: &mut WorkbookScanner,
         data: &[u8],
         rec: BiffSpan,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         if rec.len() < 8 {
             return Ok(());
         }
@@ -369,7 +369,7 @@ impl LegacyOle2Codec {
         scanner: &mut WorkbookScanner,
         data: &[u8],
         rec: BiffSpan,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         if rec.len() >= 4 && read_u16_le(data, rec.start + 2)? == XLS_SUBSTREAM_WORKSHEET {
             scanner.in_worksheet = true;
             scanner.current_cells.clear();
@@ -383,7 +383,7 @@ impl LegacyOle2Codec {
         scanner: &mut WorkbookScanner,
         data: &[u8],
         rec: BiffSpan,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let BiffSpan { start, end } = rec;
         if rec.len() < 8 || !xls_boundsheet::is_worksheet(&data[start..end]) {
             return Ok(());
@@ -410,7 +410,7 @@ impl LegacyOle2Codec {
     }
 
     #[inline]
-    fn decode_biff_text(bytes: &[u8], is_utf16: bool) -> Result<String, EasyOfficeError> {
+    fn decode_biff_text(bytes: &[u8], is_utf16: bool) -> Result<String, ConsorsOfficeError> {
         if is_utf16 {
             decode_utf16le(bytes)
         } else {
@@ -422,7 +422,7 @@ impl LegacyOle2Codec {
         scanner: &mut WorkbookScanner,
         data: &[u8],
         rec: BiffSpan,
-    ) -> Result<usize, EasyOfficeError> {
+    ) -> Result<usize, ConsorsOfficeError> {
         let mut chunks: Vec<&[u8]> = vec![&data[rec.start..rec.end]];
         let mut next_off = rec.end;
         while next_off + 4 <= data.len() {
@@ -432,10 +432,10 @@ impl LegacyOle2Codec {
             let len = read_u16_le(data, next_off + 2)? as usize;
             let c_start = next_off + 4;
             let c_end = c_start.checked_add(len).ok_or_else(|| {
-                EasyOfficeError::CorruptedContainer("BIFF8 CONTINUE 레코드 오버플로".to_string())
+                ConsorsOfficeError::CorruptedContainer("BIFF8 CONTINUE 레코드 오버플로".to_string())
             })?;
             if c_end > data.len() {
-                return Err(EasyOfficeError::CorruptedContainer(
+                return Err(ConsorsOfficeError::CorruptedContainer(
                     "BIFF8 CONTINUE 레코드 경계 초과".to_string(),
                 ));
             }
@@ -450,7 +450,7 @@ impl LegacyOle2Codec {
         scanner: &mut WorkbookScanner,
         data: &[u8],
         rec: BiffSpan,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         if rec.len() < 10 {
             return Ok(());
         }
@@ -459,7 +459,7 @@ impl LegacyOle2Codec {
         let col = u32::from(read_u16_le(data, s + 2)?);
         let idx = read_u32_le(data, s + 6)? as usize;
         let text = scanner.sst_strings.get(idx).cloned().ok_or_else(|| {
-            EasyOfficeError::CorruptedContainer(
+            ConsorsOfficeError::CorruptedContainer(
                 "BIFF8 LABELSST 인덱스가 SST 범위를 벗어났습니다.".to_string(),
             )
         })?;
@@ -470,7 +470,7 @@ impl LegacyOle2Codec {
         scanner: &mut WorkbookScanner,
         data: &[u8],
         rec: BiffSpan,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         if rec.len() != 14 {
             return Ok(());
         }
@@ -490,7 +490,7 @@ impl LegacyOle2Codec {
         scanner: &mut WorkbookScanner,
         data: &[u8],
         rec: BiffSpan,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         if rec.len() < 10 {
             return Ok(());
         }
@@ -510,7 +510,7 @@ impl LegacyOle2Codec {
         scanner: &mut WorkbookScanner,
         data: &[u8],
         rec: BiffSpan,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         if rec.len() < 12 {
             return Ok(());
         }
@@ -531,7 +531,10 @@ impl LegacyOle2Codec {
         Ok(())
     }
 
-    fn xls_formula_inline(data: &[u8], rec: BiffSpan) -> Result<Option<String>, EasyOfficeError> {
+    fn xls_formula_inline(
+        data: &[u8],
+        rec: BiffSpan,
+    ) -> Result<Option<String>, ConsorsOfficeError> {
         let BiffSpan { start, end } = rec;
         if rec.len() <= 16 {
             return Ok(None);
@@ -569,7 +572,7 @@ impl LegacyOle2Codec {
     fn xls_formula_cached(
         data: &[u8],
         start: usize,
-    ) -> Result<(String, CellValueKind), EasyOfficeError> {
+    ) -> Result<(String, CellValueKind), ConsorsOfficeError> {
         if data[start + 12] == 0xFF && data[start + 13] == 0xFF {
             return Ok(match data[start + 6] {
                 1 => (
@@ -600,7 +603,7 @@ impl LegacyOle2Codec {
         scanner: &mut WorkbookScanner,
         data: &[u8],
         rec: BiffSpan,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         if rec.len() < 14 {
             return Ok(());
         }
@@ -629,7 +632,7 @@ impl LegacyOle2Codec {
         scanner: &mut WorkbookScanner,
         data: &[u8],
         rec: BiffSpan,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         if rec.len() < 3 {
             return Ok(());
         }
@@ -659,7 +662,7 @@ impl LegacyOle2Codec {
         scanner: &mut WorkbookScanner,
         data: &[u8],
         rec: BiffSpan,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         if rec.len() < 8 {
             return Ok(());
         }
@@ -719,7 +722,7 @@ mod tests {
         .unwrap_err();
         assert!(matches!(
             err,
-            EasyOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Xls)
+            ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Xls)
         ));
     }
 }

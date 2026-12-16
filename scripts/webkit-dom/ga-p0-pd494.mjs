@@ -99,9 +99,9 @@ export const startPd494Steps = [
           slides: [],
         },
       };
-      localStorage.setItem("easyoffice.workspace.autosave.v1.wk-rec-1", JSON.stringify(rec));
+      localStorage.setItem("consorsoffice.workspace.autosave.v1.wk-rec-1", JSON.stringify(rec));
       localStorage.setItem(
-        "easyoffice.workspace.recovery.index.v1",
+        "consorsoffice.workspace.recovery.index.v1",
         JSON.stringify([{ id: "wk-rec-1", module: "DOC", title: "임시 회의록.docx", savedAt: now }])
       );
     });
@@ -114,7 +114,7 @@ export const startPd494Steps = [
 
     await page.click('[data-recovery-delete="wk-rec-1"]');
     await page.waitForFunction(() => document.querySelector("#home-screen .home-recovery")?.hidden === true);
-    assert.equal(await page.evaluate(() => localStorage.getItem("easyoffice.workspace.autosave.v1.wk-rec-1")), null);
+    assert.equal(await page.evaluate(() => localStorage.getItem("consorsoffice.workspace.autosave.v1.wk-rec-1")), null);
     assert.deepEqual(errors, [], `pageerror: ${errors.join("; ")}`);
   }],
 ];

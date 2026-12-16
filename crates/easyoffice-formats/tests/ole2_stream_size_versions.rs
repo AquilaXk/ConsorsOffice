@@ -2,7 +2,7 @@
 //! directory entry's stream size, older writers left the high half uninitialized. A version 4 file
 //! (4096-byte sectors) uses all 64 bits.
 
-use easyoffice_formats::{EasyOfficeError, Ole2ContainerCodec};
+use consorsoffice_formats::{ConsorsOfficeError, Ole2ContainerCodec};
 
 const DIR_ENTRY: usize = 128;
 const SIZE_AT: usize = 120;
@@ -51,7 +51,7 @@ fn sorted(mut entries: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<u8>)> {
     entries
 }
 
-fn unpacked(bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>, EasyOfficeError> {
+fn unpacked(bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>, ConsorsOfficeError> {
     Ok(sorted(
         Ole2ContainerCodec::unpack(bytes)?
             .into_iter()
@@ -143,7 +143,7 @@ fn version_4_keeps_the_high_half_so_an_oversized_stream_is_refused() {
         assert!(
             matches!(
                 Ole2ContainerCodec::unpack(&file),
-                Err(EasyOfficeError::CorruptedContainer(_))
+                Err(ConsorsOfficeError::CorruptedContainer(_))
             ),
             "size {size:#x} must not be cut to its low half"
         );

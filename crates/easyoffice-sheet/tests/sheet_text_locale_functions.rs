@@ -7,12 +7,12 @@
 #![allow(clippy::unwrap_used, reason = "integration tests assert via unwrap")]
 
 mod dynamic_support;
-use dynamic_support::new_empty_model;
-use easyoffice_formats::CellValueKind;
-use easyoffice_sheet::{
+use consorsoffice_formats::CellValueKind;
+use consorsoffice_sheet::{
     Axis, AxisBudget, AxisEdit, EditKind, EvaluatedCellValue, PackedCellCoordinate, RecalcSession,
     SheetEngine, SortKey, TypedCellChange, WorkbookEngine,
 };
+use dynamic_support::new_empty_model;
 
 fn eval(formula: &str) -> String {
     let mut model = new_empty_model();

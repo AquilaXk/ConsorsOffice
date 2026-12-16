@@ -4,12 +4,12 @@
 //! (`FibBase`, `FibRgW97`, `FibRgLw97`, `FibRgFcLcb97`), `Stshf` stylesheet, `PlcfSed` section
 //! descriptor, `SttbFfn` font table, `Dop97` document properties, UTF-16LE character stream at a
 //! 512-byte boundary, piece table `Clx` (`Pcdt` + `PlcPcd`), 512-byte CHPX/PAPX/LVC FKP pages with
-//! `PlcBte` indexes, and letter-page `SEPX`. An EasyOffice-private payload trailer (title,
+//! `PlcBte` indexes, and letter-page `SEPX`. An ConsorsOffice-private payload trailer (title,
 //! paragraphs, tables) follows the last spec structure for lossless round trips without being
 //! referenced by any FIB field.
 
 use crate::ole2_codec::{append_len_prefixed_utf16le, write_u16_le, write_u32_le};
-use crate::{EasyOfficeError, LegacyDocPayload, LegacyOle2Codec};
+use crate::{ConsorsOfficeError, LegacyDocPayload, LegacyOle2Codec};
 
 const PAGE: usize = 512;
 const WORD_HEAD_LEN: usize = 1024;
@@ -38,15 +38,20 @@ const MAX_DOC_PARAGRAPHS: usize = 500_000;
 const MAX_DOC_TABLES: usize = 65_535;
 const MAX_DOC_TEXT_UNITS: usize = 100_000_000;
 
-fn too_large(what: &str) -> EasyOfficeError {
-    EasyOfficeError::ResourceBudgetExceeded(format!("DOC {what}가 형식 상한을 초과했습니다."))
+fn too_large(what: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::ResourceBudgetExceeded(format!("DOC {what}가 형식 상한을 초과했습니다."))
 }
 
-fn to_u32(n: usize, what: &str) -> Result<u32, EasyOfficeError> {
+fn to_u32(n: usize, what: &str) -> Result<u32, ConsorsOfficeError> {
     u32::try_from(n).map_err(|_| too_large(what))
 }
 
-fn set_fc_lcb(word: &mut [u8], index: usize, fc: usize, lcb: usize) -> Result<(), EasyOfficeError> {
+fn set_fc_lcb(
+    word: &mut [u8],
+    index: usize,
+    fc: usize,
+    lcb: usize,
+) -> Result<(), ConsorsOfficeError> {
     let at = FIB_FCLCB_BASE + index * 8;
     write_u32_le(word, at, to_u32(fc, "스트림 오프셋")?);
     write_u32_le(word, at + 4, to_u32(lcb, "구조 길이")?);
@@ -73,7 +78,7 @@ fn sanitize(text: &str, tab_ok: bool) -> String {
 }
 
 /// Visible paragraphs: body paragraphs followed by each table row as one tab-separated paragraph.
-fn visible_paragraphs(payload: &LegacyDocPayload) -> Result<Vec<String>, EasyOfficeError> {
+fn visible_paragraphs(payload: &LegacyDocPayload) -> Result<Vec<String>, ConsorsOfficeError> {
     if payload.paragraphs.len() > MAX_DOC_PARAGRAPHS {
         return Err(too_large("문단 개수"));
     }
@@ -176,7 +181,7 @@ fn build_stsh() -> Vec<u8> {
 }
 
 /// Minimal `[MS-DOC] §2.9.271` `SttbFfn` font table (`[MS-DOC] §2.9.77 FFN`).
-fn build_sttb_ffn() -> Result<Vec<u8>, EasyOfficeError> {
+fn build_sttb_ffn() -> Result<Vec<u8>, ConsorsOfficeError> {
     // ff (bits 4..=6) | fTrueType (bit 2 = 0x04) | prq (bits 0..=1 = 2 variable).
     const FONTS: [(&str, u8); 2] = [("Times New Roman", 0x16), ("Arial", 0x26)];
     let mut out = Vec::with_capacity(144);
@@ -238,7 +243,7 @@ fn papx_fkp(bounds: &[u32]) -> Vec<u8> {
 fn append_private_trailer(
     word: &mut Vec<u8>,
     payload: &LegacyDocPayload,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let start = word.len();
     append_len_prefixed_utf16le(word, &payload.title);
     word.extend_from_slice(&to_u32(payload.paragraphs.len(), "문단 개수")?.to_le_bytes());
@@ -265,7 +270,7 @@ fn append_private_trailer(
 /// Builds the `WordDocument` and `1Table` streams of a Word 97-2003 binary document.
 pub(crate) fn build_doc_streams(
     payload: &LegacyDocPayload,
-) -> Result<(Vec<u8>, Vec<u8>), EasyOfficeError> {
+) -> Result<(Vec<u8>, Vec<u8>), ConsorsOfficeError> {
     let paragraphs = visible_paragraphs(payload)?;
     let mut text16: Vec<u16> = Vec::new();
     // Character offset (CP) where every paragraph (including its terminating CR) ends.
@@ -294,7 +299,7 @@ pub(crate) fn build_doc_streams(
     let text_end_fc = word.len();
     pad_to(&mut word, PAGE);
 
-    let fc_of = |cp: usize| -> Result<u32, EasyOfficeError> {
+    let fc_of = |cp: usize| -> Result<u32, ConsorsOfficeError> {
         let byte_off = cp
             .checked_mul(2)
             .and_then(|b| text_fc.checked_add(b))
@@ -450,6 +455,6 @@ mod tests {
             tables: Vec::new(),
         };
         let err = build_doc_streams(&payload).unwrap_err();
-        assert!(matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)));
+        assert!(matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)));
     }
 }

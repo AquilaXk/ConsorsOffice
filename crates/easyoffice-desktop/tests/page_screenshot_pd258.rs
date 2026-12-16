@@ -5,7 +5,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     deflate_zlib, ChartKind, ChartLegendPos, DocumentFormat, IeeeCrc32, OoxmlCodec, RichBlock,
     RichDocument, RichImage, RichParagraph, RichRun, RichSlide, RichSlideDeck, RichTable,
     SheetStyling, SlideAspect, SlideBox, SlideChartSeries, SlideElement, SlideMasterLayout,

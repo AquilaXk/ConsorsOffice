@@ -121,7 +121,7 @@ installDocumentTitle(wasm);
 const eventBus = new EventBus();
 const documentState = new DocumentDirtyState(eventBus);
 documentState.installBeforeUnload(window);
-// EasyOffice: the shell's theme (light, dark or system) is applied before the first paint.
+// ConsorsOffice: the shell's theme (light, dark or system) is applied before the first paint.
 const shellThemeAtStart = parseShellTheme(window.location.search);
 if (shellThemeAtStart) setThemeMode(shellThemeAtStart);
 initThemeSync((effective, mode) => {
@@ -194,7 +194,7 @@ let rendererInitializationError: string | null = null;
 let rendererInitialized = false;
 // Written by the open pipeline, read by the status-bar listeners.
 const viewState: OpenViewState = { totalSections: 1, lastAppliedLocalFontGeneration: null };
-// EasyOffice: external web fonts are never loaded (bundled fonts only).
+// ConsorsOffice: external web fonts are never loaded (bundled fonts only).
 const extensionViewerSettings = { disableExternalWebFonts: true } as const;
 
 
@@ -205,7 +205,7 @@ const extensionViewerSettings = { disableExternalWebFonts: true } as const;
 // ─── UI chrome 프로파일 ─────────────────────────────
 // 문서 수명주기(열기/저장)를 호스트가 소유하는 임베드 구성용 opt-in 스위치.
 // 파라미터가 없거나 미지원 값이면 full — 기존 표면 그대로다.
-// EasyOffice: this build is embed-only. The host (parent window) owns open/save/new.
+// ConsorsOffice: this build is embed-only. The host (parent window) owns open/save/new.
 const chromeMode: 'embed' | 'full' = 'embed';
 
 // ─── 커맨드 시스템 ─────────────────────────────
@@ -381,7 +381,7 @@ if (chromeMode === 'embed') {
   }, true);
 }
 
-// EasyOffice: 편집기에 포커스가 있어도 셸의 Ctrl+S·O·N·K·W를 쓸 수 있도록, 셸이 `?shellKeys=`로 알려 준
+// ConsorsOffice: 편집기에 포커스가 있어도 셸의 Ctrl+S·O·N·K·W를 쓸 수 있도록, 셸이 `?shellKeys=`로 알려 준
 // 조합만 embed 포트로 전달한다. 전달하는 것은 조합 문자열뿐이며 일반 입력은 건드리지 않는다.
 const shellShortcutRelay = createShellShortcutRelay();
 if (chromeMode === 'embed') {
@@ -398,14 +398,14 @@ if (chromeMode === 'embed') {
   }
 }
 
-// EasyOffice: the 파일 menu is made of shell commands; they travel over the embed port by name only.
+// ConsorsOffice: the 파일 menu is made of shell commands; they travel over the embed port by name only.
 const shellCommandRelay = createShellCommandRelay();
 if (chromeMode === 'embed') {
   const menuBar = document.getElementById('menu-bar');
   if (menuBar) installShellMenu(menuBar, shellCommandRelay, () => copilotToggleRelay.toggle());
 }
 
-// EasyOffice (host-fonts-v1): the machine's fonts come from the shell over the embed port (PD-128).
+// ConsorsOffice (host-fonts-v1): the machine's fonts come from the shell over the embed port (PD-128).
 const shellFontBridge = createShellFontBridge();
 
 // 상태 바 요소
@@ -422,7 +422,7 @@ async function initialize(): Promise<void> {
     await loadWebFonts([], undefined, extensionViewerSettings);  // CSS @font-face 등록 + CRITICAL 폰트만 로드
     msg.textContent = 'WASM 로딩 중…';
     await wasm.initialize();
-    // EasyOffice: Canvas2D only (CanvasKit is not bundled).
+    // ConsorsOffice: Canvas2D only (CanvasKit is not bundled).
     const renderBackendRequest = { backend: 'canvas2d' as const, source: 'default' as const };
     const canvaskitModeRequest = { mode: 'default' as const, source: 'default' as const };
     const canvaskitSurfaceRequest = { preference: 'auto' as const, requested: 'auto' as const };
@@ -440,7 +440,7 @@ async function initialize(): Promise<void> {
       canvaskitSurfaceRequest,
       renderProfile,
       async () => {
-        throw new Error('CanvasKit is not available in the EasyOffice build');
+        throw new Error('CanvasKit is not available in the ConsorsOffice build');
       },
     );
     msg.textContent = 'HWP 파일을 선택해주세요.';
@@ -558,7 +558,7 @@ async function initialize(): Promise<void> {
     setupEventListeners();
     setupModalFocusRestore();
     setupGlobalShortcuts({ dispatcher, getInputHandler: () => inputHandler, getCanvasView: () => canvasView });
-    // EasyOffice: no startup document. The host loads or creates the document over the embed protocol.
+    // ConsorsOffice: no startup document. The host loads or creates the document over the embed protocol.
     rendererInitialized = true;
   } catch (error) {
     rendererInitializationError = error instanceof Error ? error.message : String(error);
@@ -728,7 +728,7 @@ const initPromise = initialize();
 installEmbedRuntime({
   hostWindow: window,
   parentWindow: window.parent,
-  // EasyOffice: besides agent changes, the host is told about dirty-state transitions and every
+  // ConsorsOffice: besides agent changes, the host is told about dirty-state transitions and every
   // edit (reason 'dirty_changed' / 'edited'), so it can drive its unsaved-changes guard and autosave.
   subscribeDocumentChanged: (listener) => {
     const offs = [
@@ -768,13 +768,13 @@ installEmbedRuntime({
       await initPromise;
       return wasm.pageCount;
     },
-    // EasyOffice extension (save-protection-v1): the editor exports plain bytes, so a document that
+    // ConsorsOffice extension (save-protection-v1): the editor exports plain bytes, so a document that
     // was opened with a password would be saved without it. Only this flag crosses the port.
     async getSaveProtection() {
       await initPromise;
       return { passwordProtected: wasm.requiresPasswordForSave, passwordSet: savePassword.isSet(wasm) };
     },
-    // EasyOffice extension (save-password-v1): bytes written with the password set by 문서 암호 설정, and the check
+    // ConsorsOffice extension (save-password-v1): bytes written with the password set by 문서 암호 설정, and the check
     // that reads them back with it. The password itself never crosses the port.
     async exportHwpProtected() {
       await initPromise;
@@ -798,7 +798,7 @@ installEmbedRuntime({
       wasm.requiresPasswordForSave = false;
       return { cleared: true as const };
     },
-    // EasyOffice extension (host-fonts-v1): the shell lists the installed fonts and reads one on
+    // ConsorsOffice extension (host-fonts-v1): the shell lists the installed fonts and reads one on
     // request; the editor draws the document in them when it has them and keeps its bundled fonts
     // otherwise. The catalog loads in the background, so this answers at once.
     async enableHostFonts() {
@@ -809,12 +809,12 @@ installEmbedRuntime({
     async hostFontsReply(params) {
       return shellFontBridge.reply(params);
     },
-    // EasyOffice extension (drag-over-v1): the shell tells the editor a droppable file is over the window.
+    // ConsorsOffice extension (drag-over-v1): the shell tells the editor a droppable file is over the window.
     async setDragOver(active) {
       document.getElementById('scroll-container')?.classList.toggle('drag-over', active);
       return { applied: true as const };
     },
-    // EasyOffice extension (copilot-v1): bounded paragraph range reading and single-snapshot batch edits.
+    // ConsorsOffice extension (copilot-v1): bounded paragraph range reading and single-snapshot batch edits.
     async readParagraphRange(params) {
       await initPromise;
       return readParagraphRange(wasm, inputHandler as unknown as CopilotInputBridge | null, params);
@@ -836,7 +836,7 @@ installEmbedRuntime({
       }
       return { ...result, caret: readCaretRect(document) };
     },
-    // EasyOffice extension (caret-rect-v1): where the caret is, read only (the Copilot pointer of the shell goes there).
+    // ConsorsOffice extension (caret-rect-v1): where the caret is, read only (the Copilot pointer of the shell goes there).
     async getCaretRect() {
       await initPromise;
       return readCaretRect(document);
@@ -872,7 +872,7 @@ installEmbedRuntime({
       await initPromise;
       return profile === undefined ? wasm.renderPageSvg(page) : wasm.renderPageSvgWithProfile(page, profile);
     },
-    // EasyOffice extension (print-pages-v1): the shell prints from batches of print-profile pages.
+    // ConsorsOffice extension (print-pages-v1): the shell prints from batches of print-profile pages.
     async getPrintPages(from, count) {
       await initPromise;
       if (from === 0) commandServices.getInputHandler()?.flushDeferredPaginationIfNeeded('print');
@@ -957,7 +957,7 @@ installEmbedRuntime({
       await createNewDocument();
       return { pageCount: wasm.pageCount };
     },
-    // EasyOffice extension (verify-bytes-v1): parse exported bytes in a throw-away document so the
+    // ConsorsOffice extension (verify-bytes-v1): parse exported bytes in a throw-away document so the
     // host can refuse to deliver a file that this build cannot read back.
     async verifyBytes(data) {
       await initPromise;
@@ -968,7 +968,7 @@ installEmbedRuntime({
         probe.free();
       }
     },
-    // EasyOffice extension (shell-context-v1): one theme and a recent-documents list from the shell.
+    // ConsorsOffice extension (shell-context-v1): one theme and a recent-documents list from the shell.
     setShellContext(raw) {
       return Promise.resolve().then(() => {
         const context = sanitizeShellContext(raw);

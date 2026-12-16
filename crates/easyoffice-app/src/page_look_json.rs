@@ -1,22 +1,24 @@
 //! The page color and the page border of a document in the open and save JSON (PD-446): `"pageColor":"RRGGBB"` and
 //! `"pageBorder":{"top","right","bottom","left":{"style","eighths","color","space"},"fromText":bool,"effect":"none"|
-//! "shadow"|"threeD"}`. The sides are the paragraph border's (`easyoffice_formats::rich_word_blocks::RichBorderLine`: width
+//! "shadow"|"threeD"}`. The sides are the paragraph border's (`consorsoffice_formats::rich_word_blocks::RichBorderLine`: width
 //! 2 to 96 eighths of a point, distance 0 to 31 pt, a six digit color). A color that is not `RRGGBB`, a side out of bounds, an
 //! unknown effect or a border with no side rejects the save instead of being dropped.
 
 use std::fmt::Write;
 
-use easyoffice_formats::rich_page_look::parse_rgb;
-use easyoffice_formats::{EasyOfficeError, RichPageBorder, RichPageBorderEffect, RichPageFrame};
+use consorsoffice_formats::rich_page_look::parse_rgb;
+use consorsoffice_formats::{
+    ConsorsOfficeError, RichPageBorder, RichPageBorderEffect, RichPageFrame,
+};
 
 use crate::convert_structured::convert_structured_blocks::{parse_border_side, write_line};
 use crate::convert_structured::{as_object, field, invalid, opt_bool, opt_str, JsonObject};
-use easyoffice_formats::rich_word_blocks::RichParaBorders;
+use consorsoffice_formats::rich_word_blocks::RichParaBorders;
 
 pub(crate) fn parse_page_border_obj(
-    value: &easyoffice_formats::StrictJsonValue,
+    value: &consorsoffice_formats::StrictJsonValue,
     scope: &str,
-) -> Result<RichPageBorder, EasyOfficeError> {
+) -> Result<RichPageBorder, ConsorsOfficeError> {
     let obj = as_object(value, scope)?;
     let effect = match opt_str(obj, "effect")?.filter(|e| !e.is_empty()) {
         None => RichPageBorderEffect::None,
@@ -47,7 +49,7 @@ pub(crate) fn parse_page_border_obj(
 /// `pageColor` and `pageBorder` of a document payload.
 pub(crate) fn parse_page_look(
     entries: &JsonObject,
-) -> Result<(Option<u32>, Option<RichPageBorder>), EasyOfficeError> {
+) -> Result<(Option<u32>, Option<RichPageBorder>), ConsorsOfficeError> {
     let color = match opt_str(entries, "pageColor")?.filter(|c| !c.is_empty()) {
         None => None,
         Some(raw) => Some(
@@ -97,13 +99,13 @@ pub(crate) fn write_page_look(out: &mut String, frame: &RichPageFrame) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use easyoffice_formats::StrictJsonValue;
+    use consorsoffice_formats::StrictJsonValue;
 
     fn entries(json: &str) -> StrictJsonValue {
         StrictJsonValue::parse(json).expect("json")
     }
 
-    fn parse(json: &str) -> Result<(Option<u32>, Option<RichPageBorder>), EasyOfficeError> {
+    fn parse(json: &str) -> Result<(Option<u32>, Option<RichPageBorder>), ConsorsOfficeError> {
         let value = entries(json);
         parse_page_look(value.as_object().expect("object"))
     }

@@ -3,26 +3,26 @@
 use std::collections::HashSet;
 use std::fmt::Write;
 
-use easyoffice_formats::{
-    CellBox, EasyOfficeError, PivotAggKind, PivotFilterCriteria, PivotSlicer, PivotValueField,
+use consorsoffice_formats::{
+    CellBox, ConsorsOfficeError, PivotAggKind, PivotFilterCriteria, PivotSlicer, PivotValueField,
     SheetPivotTable, StrictJsonValue, MAX_PIVOTS_PER_SHEET, MAX_PIVOT_AXIS_FIELDS,
     MAX_PIVOT_FILTER_VALUES, MAX_PIVOT_SLICERS, MAX_PIVOT_TEXT_BYTES, MAX_PIVOT_VALUE_FIELDS,
 };
-use easyoffice_sheet::{shift_boxes, Axis, AxisEdit};
+use consorsoffice_sheet::{shift_boxes, Axis, AxisEdit};
 
 const LAST_ROW: u32 = 1_048_575;
 const LAST_COL: u32 = 16_383;
 const MAX_PIVOT_FILTERS: usize = 64;
 
-fn bad(what: &str) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(format!("피벗 JSON이 올바르지 않습니다: {what}"))
+fn bad(what: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(format!("피벗 JSON이 올바르지 않습니다: {what}"))
 }
 
-fn over(msg: impl Into<String>) -> EasyOfficeError {
-    EasyOfficeError::ResourceBudgetExceeded(msg.into())
+fn over(msg: impl Into<String>) -> ConsorsOfficeError {
+    ConsorsOfficeError::ResourceBudgetExceeded(msg.into())
 }
 
-fn check_text(key: &str, text: &str) -> Result<(), EasyOfficeError> {
+fn check_text(key: &str, text: &str) -> Result<(), ConsorsOfficeError> {
     if text.len() > MAX_PIVOT_TEXT_BYTES {
         return Err(over(format!(
             "피벗 '{key}' 길이가 허용 상한({MAX_PIVOT_TEXT_BYTES}B)을 초과했습니다."
@@ -34,7 +34,7 @@ fn check_text(key: &str, text: &str) -> Result<(), EasyOfficeError> {
 fn opt_text(
     obj: &[(String, StrictJsonValue)],
     key: &str,
-) -> Result<Option<String>, EasyOfficeError> {
+) -> Result<Option<String>, ConsorsOfficeError> {
     match StrictJsonValue::get_field(obj, key) {
         None | Some(StrictJsonValue::Null) => Ok(None),
         Some(StrictJsonValue::Str(s)) => {
@@ -49,7 +49,7 @@ fn opt_bool(
     obj: &[(String, StrictJsonValue)],
     key: &str,
     default: bool,
-) -> Result<bool, EasyOfficeError> {
+) -> Result<bool, ConsorsOfficeError> {
     match StrictJsonValue::get_field(obj, key) {
         None | Some(StrictJsonValue::Null) => Ok(default),
         Some(StrictJsonValue::Bool(b)) => Ok(*b),
@@ -61,7 +61,7 @@ fn parse_u32_array(
     obj: &[(String, StrictJsonValue)],
     key: &str,
     max_len: usize,
-) -> Result<Vec<u32>, EasyOfficeError> {
+) -> Result<Vec<u32>, ConsorsOfficeError> {
     let Some(val) =
         StrictJsonValue::get_field(obj, key).filter(|v| !matches!(v, StrictJsonValue::Null))
     else {
@@ -86,7 +86,7 @@ fn parse_u32_array(
 
 fn parse_value_fields(
     obj: &[(String, StrictJsonValue)],
-) -> Result<Vec<PivotValueField>, EasyOfficeError> {
+) -> Result<Vec<PivotValueField>, ConsorsOfficeError> {
     let Some(val) = StrictJsonValue::get_field(obj, "valueFields")
         .filter(|v| !matches!(v, StrictJsonValue::Null))
     else {
@@ -118,7 +118,7 @@ fn parse_value_fields(
 
 fn parse_filters(
     obj: &[(String, StrictJsonValue)],
-) -> Result<Vec<PivotFilterCriteria>, EasyOfficeError> {
+) -> Result<Vec<PivotFilterCriteria>, ConsorsOfficeError> {
     let Some(val) =
         StrictJsonValue::get_field(obj, "filters").filter(|v| !matches!(v, StrictJsonValue::Null))
     else {
@@ -159,7 +159,9 @@ fn parse_filters(
     Ok(out)
 }
 
-fn parse_slicers(obj: &[(String, StrictJsonValue)]) -> Result<Vec<PivotSlicer>, EasyOfficeError> {
+fn parse_slicers(
+    obj: &[(String, StrictJsonValue)],
+) -> Result<Vec<PivotSlicer>, ConsorsOfficeError> {
     let Some(val) =
         StrictJsonValue::get_field(obj, "slicers").filter(|v| !matches!(v, StrictJsonValue::Null))
     else {
@@ -198,7 +200,9 @@ fn parse_slicers(obj: &[(String, StrictJsonValue)]) -> Result<Vec<PivotSlicer>, 
     Ok(out)
 }
 
-pub(crate) fn parse_pivots(v: &StrictJsonValue) -> Result<Vec<SheetPivotTable>, EasyOfficeError> {
+pub(crate) fn parse_pivots(
+    v: &StrictJsonValue,
+) -> Result<Vec<SheetPivotTable>, ConsorsOfficeError> {
     let items = v.as_array().ok_or_else(|| bad("pivots"))?;
     if items.len() > MAX_PIVOTS_PER_SHEET {
         return Err(over(format!(
@@ -217,7 +221,7 @@ pub(crate) fn parse_pivots(v: &StrictJsonValue) -> Result<Vec<SheetPivotTable>, 
 pub(crate) fn parse_pivot(
     idx: usize,
     item: &StrictJsonValue,
-) -> Result<SheetPivotTable, EasyOfficeError> {
+) -> Result<SheetPivotTable, ConsorsOfficeError> {
     let obj = item.as_object().ok_or_else(|| bad("pivots"))?;
     let name = match opt_text(obj, "name")? {
         Some(s) if !s.trim().is_empty() => s,
@@ -281,7 +285,7 @@ pub(crate) fn parse_pivot(
     Ok(pivot)
 }
 
-use easyoffice_formats::json_out::push_json_string as push_json_str_into;
+use consorsoffice_formats::json_out::push_json_string as push_json_str_into;
 
 fn push_u32_array(out: &mut String, vals: &[u32]) {
     out.push('[');

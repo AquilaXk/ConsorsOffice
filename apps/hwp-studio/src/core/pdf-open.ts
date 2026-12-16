@@ -1,4 +1,4 @@
-// EasyOffice fork of rhwp-studio/src/core/pdf-open.ts (rhwp 0.9, MIT): the embed profile does not import PDF files.
+// ConsorsOffice fork of rhwp-studio/src/core/pdf-open.ts (rhwp 0.9, MIT): the embed profile does not import PDF files.
 // The upstream module starts a worker that loads a second copy of the WASM (rhwp-shared/pdf/import-worker.js), which
 // the bundle must not carry (one .wasm file, built without the PDF import features). The bridge still imports this
 // module, so the names stay and every call that would import a PDF fails with the code the editor already knows.

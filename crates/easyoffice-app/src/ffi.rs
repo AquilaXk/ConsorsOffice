@@ -1,12 +1,12 @@
-use crate::EasyOfficeIpcRouter;
+use crate::ConsorsOfficeIpcRouter;
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
 
-const FFI_VERSION_CSTR: &[u8] = b"easyoffice-rust-ffi-1.0.0\0";
+const FFI_VERSION_CSTR: &[u8] = b"consorsoffice-rust-ffi-1.0.0\0";
 
 /// Returns a static NUL-terminated version string for the C-ABI bridge.
 #[no_mangle]
-pub extern "C" fn easyoffice_ffi_version() -> *const c_char {
+pub extern "C" fn consorsoffice_ffi_version() -> *const c_char {
     FFI_VERSION_CSTR.as_ptr() as *const c_char
 }
 
@@ -23,9 +23,9 @@ const PANIC_JSON: &str =
 ///
 /// # Safety
 /// `command_ptr` and `payload_ptr` must be either null (handled Fail-Closed) or valid pointers to NUL-terminated C strings.
-/// The returned pointer must be freed via `easyoffice_ffi_free_string`.
+/// The returned pointer must be freed via `consorsoffice_ffi_free_string`.
 #[no_mangle]
-pub unsafe extern "C" fn easyoffice_ffi_dispatch_json(
+pub unsafe extern "C" fn consorsoffice_ffi_dispatch_json(
     command_ptr: *const c_char,
     payload_ptr: *const c_char,
 ) -> *mut c_char {
@@ -41,7 +41,7 @@ pub unsafe extern "C" fn easyoffice_ffi_dispatch_json(
 /// The answer JSON for one call.
 ///
 /// # Safety
-/// The pointers are those of [`easyoffice_ffi_dispatch_json`].
+/// The pointers are those of [`consorsoffice_ffi_dispatch_json`].
 unsafe fn respond(command_ptr: *const c_char, payload_ptr: *const c_char) -> String {
     const FAIL_CLOSED: &str = "(Fail-Closed)";
     let error = |what: &str| format!("{{\"ok\":false,\"error\":\"{what} {FAIL_CLOSED}\"}}");
@@ -67,10 +67,10 @@ unsafe fn respond(command_ptr: *const c_char, payload_ptr: *const c_char) -> Str
     let Ok(payload) = std::str::from_utf8(payload) else {
         return error("invalid UTF-8 in payload_ptr");
     };
-    match EasyOfficeIpcRouter::dispatch(command, payload) {
+    match ConsorsOfficeIpcRouter::dispatch(command, payload) {
         Ok(json) => json,
         Err(err) => {
-            let escaped = EasyOfficeIpcRouter::escape_json_str(&err.to_string());
+            let escaped = ConsorsOfficeIpcRouter::escape_json_str(&err.to_string());
             format!("{{\"ok\":false,\"error\":\"{escaped}\"}}")
         }
     }
@@ -96,15 +96,15 @@ unsafe fn bounded_c_str<'a>(ptr: *const c_char, limit: usize) -> Option<&'a [u8]
     }
 }
 
-/// Frees a C string previously allocated by `easyoffice_ffi_dispatch_json`.
+/// Frees a C string previously allocated by `consorsoffice_ffi_dispatch_json`.
 ///
 /// # Safety
-/// `ptr` must be either null or a pointer returned by `easyoffice_ffi_dispatch_json` that has not yet been freed.
+/// `ptr` must be either null or a pointer returned by `consorsoffice_ffi_dispatch_json` that has not yet been freed.
 #[no_mangle]
-pub unsafe extern "C" fn easyoffice_ffi_free_string(ptr: *mut c_char) {
+pub unsafe extern "C" fn consorsoffice_ffi_free_string(ptr: *mut c_char) {
     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         if !ptr.is_null() {
-            // SAFETY: Caller passes a pointer previously allocated by `easyoffice_ffi_dispatch_json` at most once.
+            // SAFETY: Caller passes a pointer previously allocated by `consorsoffice_ffi_dispatch_json` at most once.
             let _ = unsafe { CString::from_raw(ptr) };
         }
     }));
@@ -120,17 +120,17 @@ fn into_raw_c_string(text: &str) -> *mut c_char {
         .into_raw()
 }
 
-/// Safe helper exercising the C-ABI entrypoints (`easyoffice_ffi_dispatch_json` + `easyoffice_ffi_free_string`).
+/// Safe helper exercising the C-ABI entrypoints (`consorsoffice_ffi_dispatch_json` + `consorsoffice_ffi_free_string`).
 pub fn invoke_c_abi_roundtrip(command: &str, payload: &str) -> String {
     let c_cmd = CString::new(command).unwrap_or_default();
     let c_payload = CString::new(payload).unwrap_or_default();
     unsafe {
-        let raw_out = easyoffice_ffi_dispatch_json(c_cmd.as_ptr(), c_payload.as_ptr());
+        let raw_out = consorsoffice_ffi_dispatch_json(c_cmd.as_ptr(), c_payload.as_ptr());
         if raw_out.is_null() {
             return "{\"ok\":false}".to_string();
         }
         let result = CStr::from_ptr(raw_out).to_string_lossy().into_owned();
-        easyoffice_ffi_free_string(raw_out);
+        consorsoffice_ffi_free_string(raw_out);
         result
     }
 }
@@ -142,18 +142,18 @@ mod tests {
     #[test]
     fn test_c_abi_ffi_version_dispatch_and_null_guards() {
         unsafe {
-            let ver_ptr = easyoffice_ffi_version();
+            let ver_ptr = consorsoffice_ffi_version();
             assert!(!ver_ptr.is_null());
             let ver = CStr::from_ptr(ver_ptr).to_str().unwrap();
-            assert_eq!(ver, "easyoffice-rust-ffi-1.0.0");
+            assert_eq!(ver, "consorsoffice-rust-ffi-1.0.0");
 
-            let null_res_ptr = easyoffice_ffi_dispatch_json(std::ptr::null(), std::ptr::null());
+            let null_res_ptr = consorsoffice_ffi_dispatch_json(std::ptr::null(), std::ptr::null());
             assert!(!null_res_ptr.is_null());
             let null_json = CStr::from_ptr(null_res_ptr).to_string_lossy().into_owned();
-            easyoffice_ffi_free_string(null_res_ptr);
+            consorsoffice_ffi_free_string(null_res_ptr);
             assert!(null_json.contains("null command pointer"));
 
-            easyoffice_ffi_free_string(std::ptr::null_mut());
+            consorsoffice_ffi_free_string(std::ptr::null_mut());
         }
 
         let bootstrap_json = invoke_c_abi_roundtrip("get_workspace_bootstrap", "");
@@ -194,9 +194,9 @@ mod tests {
 
     #[test]
     fn test_ipc_router_commands_and_self_test() {
-        use crate::{run_self_test, EasyOfficeError, EasyOfficeIpcRouter};
+        use crate::{run_self_test, ConsorsOfficeError, ConsorsOfficeIpcRouter};
 
-        let bootstrap = EasyOfficeIpcRouter::dispatch("get_workspace_bootstrap", "").unwrap();
+        let bootstrap = ConsorsOfficeIpcRouter::dispatch("get_workspace_bootstrap", "").unwrap();
         assert!(bootstrap.contains("shortcutModifier"));
         assert!(
             !bootstrap.contains("ribbonCategories"),
@@ -204,35 +204,35 @@ mod tests {
         );
 
         let detect_res =
-            EasyOfficeIpcRouter::dispatch("detect_format", "docx|HEX:504B03041400").unwrap();
+            ConsorsOfficeIpcRouter::dispatch("detect_format", "docx|HEX:504B03041400").unwrap();
         assert!(detect_res.contains("\"format\":\"docx\""));
 
-        let sheet_res = EasyOfficeIpcRouter::dispatch(
+        let sheet_res = ConsorsOfficeIpcRouter::dispatch(
             "evaluate_sheet",
             r#"{"sheet":"Sheet1","expr":"A3","cells":[{"cell":"A1","value":150},{"cell":"A2","value":250},{"cell":"A3","value":"=SUM(A1:A2)"}]}"#,
         )
         .unwrap();
         assert!(sheet_res.contains("\"value\":\"400\""));
 
-        let wb_res = EasyOfficeIpcRouter::dispatch(
+        let wb_res = ConsorsOfficeIpcRouter::dispatch(
             "evaluate_workbook_formula",
             r#"{"sheet":"Sheet1","expr":"=Sheet2!A1+50","cells":[]}"#,
         )
         .unwrap();
         assert!(wb_res.contains("\"value\":\"#REF!\""));
 
-        let wb_dyn_res = EasyOfficeIpcRouter::dispatch(
+        let wb_dyn_res = ConsorsOfficeIpcRouter::dispatch(
             "evaluate_workbook_formula",
             r#"{"sheet":"Sheet1","expr":"=Sheet1!A1+Sheet2!A1","cells":[{"sheet":"Sheet2","cell":"A1","value":300},{"sheet":"Sheet1","cell":"A1","value":700}]}"#,
         )
         .unwrap();
         assert!(wb_dyn_res.contains("\"value\":\"1000\""));
 
-        let bench_res = EasyOfficeIpcRouter::dispatch("run_engine_benchmark", "3").unwrap();
+        let bench_res = ConsorsOfficeIpcRouter::dispatch("run_engine_benchmark", "3").unwrap();
         assert!(bench_res.contains("\"allEquivalent\":true"));
         assert!(bench_res.contains("crc32_slicing_by_8"));
 
-        let conv_res = EasyOfficeIpcRouter::dispatch(
+        let conv_res = ConsorsOfficeIpcRouter::dispatch(
             "convert_document_format",
             "docx->hwpx|연간계획서|1. 추진 배경\n2. 실행 계획",
         )
@@ -241,13 +241,13 @@ mod tests {
         assert!(conv_res.contains("\"status\":\"OK\""));
 
         let cat_res =
-            EasyOfficeIpcRouter::dispatch("get_ribbon_category_commands", "HWP|module").unwrap();
+            ConsorsOfficeIpcRouter::dispatch("get_ribbon_category_commands", "HWP|module").unwrap();
         assert!(cat_res.contains("hwp-mod-manuscript"));
 
-        let layout_res = EasyOfficeIpcRouter::dispatch("compute_layout", "landscape").unwrap();
+        let layout_res = ConsorsOfficeIpcRouter::dispatch("compute_layout", "landscape").unwrap();
         assert!(layout_res.contains("\"widthPt\":842.0"));
 
-        let sec_res = EasyOfficeIpcRouter::dispatch(
+        let sec_res = ConsorsOfficeIpcRouter::dispatch(
             "audit_security",
             r#"{"entries":[{"name":"word/document.xml","compressed":512,"uncompressed":2048,"encrypted":false}],"xml":"<doc>safe</doc>"}"#,
         )
@@ -255,7 +255,7 @@ mod tests {
         assert!(sec_res.contains("\"status\":\"SAFE\""));
         assert!(sec_res.contains("\"checkedEntries\":1"));
 
-        let rib_res = EasyOfficeIpcRouter::dispatch(
+        let rib_res = ConsorsOfficeIpcRouter::dispatch(
             "execute_ribbon_command",
             r#"{"commandId":"doc-mod-toc","sessionId":"ffi-router-test"}"#,
         )
@@ -263,17 +263,17 @@ mod tests {
         assert!(rib_res.contains("\"catalogCount\":140"));
         assert!(rib_res.contains("표·개체 도구"));
 
-        let style_res = EasyOfficeIpcRouter::dispatch("switch_ribbon_style", "hangul").unwrap();
+        let style_res = ConsorsOfficeIpcRouter::dispatch("switch_ribbon_style", "hangul").unwrap();
         assert!(style_res.contains("쪽·원고지"));
 
-        let smart_res = EasyOfficeIpcRouter::dispatch(
+        let smart_res = ConsorsOfficeIpcRouter::dispatch(
             "run_smart_assistant",
             "첫 문장입니다. TODO: 보안 결재를 완료합니다.",
         )
         .unwrap();
         assert!(smart_res.contains("\"actionItemCount\":1"));
 
-        let pii_res = EasyOfficeIpcRouter::dispatch(
+        let pii_res = ConsorsOfficeIpcRouter::dispatch(
             "scrub_pii",
             "주민번호 880101-1234567 전화 010-9876-5432",
         )
@@ -283,18 +283,18 @@ mod tests {
         assert!(pii_res.contains("\"spans\":["));
 
         assert!(matches!(
-            EasyOfficeIpcRouter::dispatch(
+            ConsorsOfficeIpcRouter::dispatch(
                 "audit_security",
                 r#"{"entries":[{"name":"../../etc/passwd","compressed":100,"uncompressed":200,"encrypted":false}],"xml":"<doc>safe</doc>"}"#
             ),
-            Err(EasyOfficeError::SecurityViolation(_))
+            Err(ConsorsOfficeError::SecurityViolation(_))
         ));
         assert!(matches!(
-            EasyOfficeIpcRouter::dispatch(
+            ConsorsOfficeIpcRouter::dispatch(
                 "audit_security",
                 r#"{"entries":[{"name":"word/document.xml","compressed":10,"uncompressed":50000,"encrypted":false}],"xml":"<doc>safe</doc>"}"#
             ),
-            Err(EasyOfficeError::DecompressionBombDetected { .. })
+            Err(ConsorsOfficeError::DecompressionBombDetected { .. })
         ));
 
         let summary = run_self_test().unwrap();

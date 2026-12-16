@@ -2,7 +2,7 @@
 //!
 //! The stateless `evaluate_sheet` command rebuilds the whole workbook and recomputes every formula
 //! on every call, so each edit ships every cell. A session keeps the workbook and its dependency
-//! graph in the process (`easyoffice_sheet::RecalcSession`); the page sends only the cells that
+//! graph in the process (`consorsoffice_sheet::RecalcSession`); the page sends only the cells that
 //! changed and receives only the formula cells whose value changed (PD-164).
 //!
 //! The registry is bounded: a session count, sheets per session, cells, memory (raw text plus the
@@ -15,14 +15,14 @@
 
 use crate::sheet_refs_ipc::SheetOp;
 use crate::sheet_rules_json::{parse_rules, visuals_json};
-use crate::EasyOfficeIpcRouter;
-use easyoffice_formats::{
-    sheet_name_problem, DvAlert, EasyOfficeError, SheetNameProblem, SheetRules, StrictJsonValue,
+use crate::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{
+    sheet_name_problem, ConsorsOfficeError, DvAlert, SheetNameProblem, SheetRules, StrictJsonValue,
     MAX_SHEET_NAME_UNITS,
 };
 #[cfg(test)]
-use easyoffice_sheet::CellChange;
-use easyoffice_sheet::{
+use consorsoffice_sheet::CellChange;
+use consorsoffice_sheet::{
     AxisBudget, AxisEdit, Budget, Footprint, PackedCellCoordinate, RecalcError, RecalcSession,
     SheetLock, TypedCellChange, Verdict, WorkbookEngine, MAX_EVAL_TIME,
 };
@@ -163,13 +163,13 @@ impl Registry {
         sheets: &[String],
         owner: &str,
         now: Instant,
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         if sheets.len() > self.limits.max_sheets
             || sheets
                 .iter()
                 .any(|name| name.len() > self.limits.max_sheet_name_bytes)
         {
-            return Err(EasyOfficeError::InvalidArgument(format!(
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
                 "시트 세션은 시트 {}개, 시트 이름 {}바이트까지 지원합니다.",
                 self.limits.max_sheets, self.limits.max_sheet_name_bytes
             )));
@@ -179,7 +179,7 @@ impl Registry {
             wb.try_add_sheet(name)?;
         }
         let session = RecalcSession::with_budget(wb, self.limits.budget())
-            .map_err(|err| EasyOfficeError::InvalidArgument(err.to_string()))?;
+            .map_err(|err| ConsorsOfficeError::InvalidArgument(err.to_string()))?;
         let base_bytes: usize = sheets.iter().map(String::len).sum();
         let fp = session.footprint();
         let total_bytes = fp.total_bytes().saturating_add(base_bytes);
@@ -187,7 +187,7 @@ impl Registry {
         if total_bytes > self.limits.max_session_bytes
             || total_cells > self.limits.max_session_cells
         {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "시트 세션 메모리 한도를 넘었습니다.".to_string(),
             ));
         }
@@ -199,7 +199,7 @@ impl Registry {
             }
         }
         if !self.reserve_total_locked(&mut inner, "", total_bytes, total_cells) {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "전역 시트 세션 메모리 한도를 넘었습니다.".to_string(),
             ));
         }
@@ -247,7 +247,7 @@ impl Registry {
         sheet: &str,
         rules: SheetRules,
         now: Instant,
-    ) -> Result<Applied, EasyOfficeError> {
+    ) -> Result<Applied, ConsorsOfficeError> {
         let Some(handle) = self.checkout(id, owner, now) else {
             return Ok(Applied::Expired);
         };
@@ -268,14 +268,14 @@ impl Registry {
         drop(session);
         self.record_footprint(id, after);
         if !fits {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "시트 규칙이 세션 메모리 한도를 넘었습니다.".to_string(),
             ));
         }
         let visuals = outcome?;
         let json = format!(
             "{{\"session\":\"{id}\",\"sheet\":\"{}\",\"cf\":{}}}",
-            EasyOfficeIpcRouter::escape_json_str(sheet),
+            ConsorsOfficeIpcRouter::escape_json_str(sheet),
             visuals_json(&visuals)
         );
         Ok(Applied::Done(json))
@@ -290,7 +290,7 @@ impl Registry {
         cell: PackedCellCoordinate,
         input: &str,
         now: Instant,
-    ) -> Result<Applied, EasyOfficeError> {
+    ) -> Result<Applied, ConsorsOfficeError> {
         let Some(handle) = self.checkout(id, owner, now) else {
             return Ok(Applied::Expired);
         };
@@ -312,7 +312,7 @@ impl Registry {
                     DvAlert::Information => "information",
                 };
                 format!("{{\"ok\":false,\"alert\":\"{a}\",\"title\":\"{}\",\"message\":\"{}\",\"show\":{show}}}",
-                    EasyOfficeIpcRouter::escape_json_str(&title), EasyOfficeIpcRouter::escape_json_str(&message))
+                    ConsorsOfficeIpcRouter::escape_json_str(&title), ConsorsOfficeIpcRouter::escape_json_str(&message))
             }
         };
         Ok(Applied::Done(json))
@@ -328,7 +328,7 @@ impl Registry {
         changes: &[CellChange],
         recalc: bool,
         now: Instant,
-    ) -> Result<Applied, EasyOfficeError> {
+    ) -> Result<Applied, ConsorsOfficeError> {
         let typed: Vec<TypedCellChange> = changes
             .iter()
             .map(|c| TypedCellChange {
@@ -349,9 +349,9 @@ impl Registry {
         changes: &[TypedCellChange],
         recalc: bool,
         now: Instant,
-    ) -> Result<Applied, EasyOfficeError> {
+    ) -> Result<Applied, ConsorsOfficeError> {
         if changes.len() > self.limits.max_changes {
-            return Err(EasyOfficeError::InvalidArgument(format!(
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
                 "한 번에 보낼 수 있는 셀 변경은 최대 {}개입니다.",
                 self.limits.max_changes
             )));
@@ -409,7 +409,7 @@ impl Registry {
         if !self.fits(id, after) {
             drop(session);
             lock(&self.inner).sessions.remove(id);
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "시트 재계산 후 세션 메모리 한도를 넘었습니다.".to_string(),
             ));
         }
@@ -429,7 +429,7 @@ impl Registry {
         })
     }
 
-    fn check_sheet_lock_limits(lock: &Option<SheetLock>) -> Result<(), EasyOfficeError> {
+    fn check_sheet_lock_limits(lock: &Option<SheetLock>) -> Result<(), ConsorsOfficeError> {
         let spans = lock.as_ref().map_or(0, |l| {
             l.unlocked_cells.len()
                 + l.locked_cells.len()
@@ -437,7 +437,7 @@ impl Registry {
                 + l.unlocked_cols.len()
         });
         if spans > Self::MAX_LOCK_RANGES_PER_SHEET {
-            Err(EasyOfficeError::ResourceBudgetExceeded(
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "시트 잠금 범위 수가 한도를 초과했습니다.".to_string(),
             ))
         } else {
@@ -452,7 +452,7 @@ impl Registry {
         sheet: &str,
         mask: Option<SheetLock>,
         now: Instant,
-    ) -> Result<Applied, EasyOfficeError> {
+    ) -> Result<Applied, ConsorsOfficeError> {
         Self::check_sheet_lock_limits(&mask)?;
         let lock_bytes = Self::lock_heap_bytes(&mask);
         let Some(handle) = self.checkout(id, owner, now) else {
@@ -542,7 +542,7 @@ impl Registry {
         sheet: &str,
         edit: AxisEdit,
         now: Instant,
-    ) -> Result<Applied, EasyOfficeError> {
+    ) -> Result<Applied, ConsorsOfficeError> {
         let Some(handle) = self.checkout(id, owner, now) else {
             return Ok(Applied::Expired);
         };
@@ -552,7 +552,7 @@ impl Registry {
         };
         let (report, outcome) = match session.apply_axis_edit(sheet, edit, AxisBudget::default()) {
             Ok(done) => done,
-            Err(RecalcError::Invalid(EasyOfficeError::ResourceBudgetExceeded(_))) => {
+            Err(RecalcError::Invalid(ConsorsOfficeError::ResourceBudgetExceeded(_))) => {
                 return Ok(Applied::Done(REFUSED_STRUCTURE.to_string()));
             }
             Err(RecalcError::Invalid(err)) => return Err(err),
@@ -588,7 +588,7 @@ impl Registry {
         owner: &str,
         op: &SheetOp,
         now: Instant,
-    ) -> Result<Applied, EasyOfficeError> {
+    ) -> Result<Applied, ConsorsOfficeError> {
         let Some(handle) = self.checkout(id, owner, now) else {
             return Ok(Applied::Expired);
         };
@@ -601,7 +601,7 @@ impl Registry {
         let change = op.change(&tab_order);
         let plan = match session.plan_sheet_rewrites(change, AxisBudget::default()) {
             Ok(plan) => plan,
-            Err(RecalcError::Invalid(EasyOfficeError::ResourceBudgetExceeded(_))) => {
+            Err(RecalcError::Invalid(ConsorsOfficeError::ResourceBudgetExceeded(_))) => {
                 return Ok(Applied::Done(REFUSED_STRUCTURE.to_string()));
             }
             Err(RecalcError::Invalid(err)) => return Err(err),
@@ -617,10 +617,10 @@ impl Registry {
             if i > 0 {
                 out.push(',');
             }
-            let name = EasyOfficeIpcRouter::escape_json_str(
+            let name = ConsorsOfficeIpcRouter::escape_json_str(
                 session.sheet_name(*sheet).unwrap_or_default(),
             );
-            let val = EasyOfficeIpcRouter::escape_json_str(text);
+            let val = ConsorsOfficeIpcRouter::escape_json_str(text);
             out.push_str(&format!(
                 "{{\"sheet\":\"{name}\",\"cell\":\"{}\",\"value\":\"{val}\"}}",
                 coord.to_a1()
@@ -628,9 +628,9 @@ impl Registry {
         }
         out.push(']');
         if let Some(followed) =
-            easyoffice_sheet::follow_sheet_change_names(session.workbook().names(), change)
+            consorsoffice_sheet::follow_sheet_change_names(session.workbook().names(), change)
         {
-            out.push_str(&EasyOfficeIpcRouter::names_answer_field(&followed));
+            out.push_str(&ConsorsOfficeIpcRouter::names_answer_field(&followed));
         }
         out.push('}');
         Ok(Applied::Done(out))
@@ -715,7 +715,7 @@ pub fn close_sheet_sessions_of(owner: &str) -> usize {
 
 /// Refuses a sheet change the workbook cannot take: an unknown sheet, a name that breaks the
 /// rules or that another sheet has, or the deletion of the last sheet.
-fn check_sheet_op(session: &RecalcSession, op: &SheetOp) -> Result<(), EasyOfficeError> {
+fn check_sheet_op(session: &RecalcSession, op: &SheetOp) -> Result<(), ConsorsOfficeError> {
     let names: Vec<&str> = session.sheet_names().collect();
     let same = |a: &str, b: &str| {
         if a.is_ascii() && b.is_ascii() {
@@ -731,24 +731,24 @@ fn check_sheet_op(session: &RecalcSession, op: &SheetOp) -> Result<(), EasyOffic
         .iter()
         .find(|sheet| !names.iter().any(|n| same(n, sheet)))
     {
-        return Err(EasyOfficeError::InvalidArgument(format!(
+        return Err(ConsorsOfficeError::InvalidArgument(format!(
             "시트를 찾을 수 없습니다: {missing}"
         )));
     }
     match op {
         // The moved sheets and the order are checked before anything is read (`sheet_refs_ipc::check_move`).
         SheetOp::Move { .. } => Ok(()),
-        SheetOp::Delete { .. } if names.len() < 2 => Err(EasyOfficeError::InvalidArgument(
+        SheetOp::Delete { .. } if names.len() < 2 => Err(ConsorsOfficeError::InvalidArgument(
             "마지막 시트는 삭제할 수 없습니다.".to_string(),
         )),
         SheetOp::Rename { from, to } => {
             if let Some(problem) = sheet_name_problem(to) {
-                return Err(EasyOfficeError::InvalidArgument(sheet_name_message(
+                return Err(ConsorsOfficeError::InvalidArgument(sheet_name_message(
                     problem,
                 )));
             }
             if names.iter().any(|n| same(n, to) && !same(n, from)) {
-                return Err(EasyOfficeError::InvalidArgument(
+                return Err(ConsorsOfficeError::InvalidArgument(
                     "이미 있는 시트 이름입니다.".to_string(),
                 ));
             }
@@ -786,41 +786,44 @@ const REFUSED_RULES: &str = "{\"refused\":\"rules\"}";
 /// The edit changes too many formulas (or takes too long); the session is unchanged.
 const REFUSED_STRUCTURE: &str = "{\"refused\":\"structure\"}";
 
-pub(crate) fn session_id(entries: &[(String, StrictJsonValue)]) -> Result<&str, EasyOfficeError> {
-    EasyOfficeIpcRouter::optional_json_str(entries, "session")?
+pub(crate) fn session_id(
+    entries: &[(String, StrictJsonValue)],
+) -> Result<&str, ConsorsOfficeError> {
+    ConsorsOfficeIpcRouter::optional_json_str(entries, "session")?
         .filter(|id| !id.is_empty())
         .ok_or_else(|| {
-            EasyOfficeError::InvalidArgument("JSON 'session' 필드가 필요합니다.".to_string())
+            ConsorsOfficeError::InvalidArgument("JSON 'session' 필드가 필요합니다.".to_string())
         })
 }
 
 fn parse_changes(
     entries: &[(String, StrictJsonValue)],
-) -> Result<Vec<TypedCellChange>, EasyOfficeError> {
+) -> Result<Vec<TypedCellChange>, ConsorsOfficeError> {
     let Some(items) = StrictJsonValue::get_field(entries, "changes") else {
         return Ok(Vec::new());
     };
     let items = items.as_array().ok_or_else(|| {
-        EasyOfficeError::InvalidArgument("JSON 'changes' 필드는 배열이어야 합니다.".to_string())
+        ConsorsOfficeError::InvalidArgument("JSON 'changes' 필드는 배열이어야 합니다.".to_string())
     })?;
     items
         .iter()
         .map(|item| {
             let fields = item.as_object().ok_or_else(|| {
-                EasyOfficeError::InvalidArgument(
+                ConsorsOfficeError::InvalidArgument(
                     "JSON 'changes' 항목은 객체여야 합니다.".to_string(),
                 )
             })?;
-            let sheet = EasyOfficeIpcRouter::optional_json_str(fields, "sheet")?.unwrap_or("");
-            let cell = EasyOfficeIpcRouter::optional_json_str(fields, "cell")?.unwrap_or("");
-            let kind = parse_cell_kind_tag(EasyOfficeIpcRouter::optional_json_str(fields, "t")?)?;
+            let sheet = ConsorsOfficeIpcRouter::optional_json_str(fields, "sheet")?.unwrap_or("");
+            let cell = ConsorsOfficeIpcRouter::optional_json_str(fields, "cell")?.unwrap_or("");
+            let kind =
+                parse_cell_kind_tag(ConsorsOfficeIpcRouter::optional_json_str(fields, "t")?)?;
             let phonetic = crate::sheet_phonetic_json::checked_eval_phonetic(
-                EasyOfficeIpcRouter::optional_json_str(fields, "ph")?,
+                ConsorsOfficeIpcRouter::optional_json_str(fields, "ph")?,
             )?;
             let raw = match StrictJsonValue::get_field(fields, "value") {
                 None => String::new(),
                 Some(v) => v.to_scalar_string().ok_or_else(|| {
-                    EasyOfficeError::InvalidArgument(
+                    ConsorsOfficeError::InvalidArgument(
                         "JSON 셀 'value'는 문자열·숫자·불리언·null 스칼라여야 합니다.".to_string(),
                     )
                 })?,
@@ -836,7 +839,7 @@ fn parse_changes(
         .collect()
 }
 
-impl EasyOfficeIpcRouter {
+impl ConsorsOfficeIpcRouter {
     /// Handles an `evaluate_sheet` payload that carries `sessionAction` (IPC contract actions:
     /// open, apply, rules, locks, merges, tables, pivots, hiddenRows, tableColumn, structure, names,
     /// nameCheck, nameValues, linkTarget, sheetRefs, validate, pivot, format, filter, sort,
@@ -845,7 +848,7 @@ impl EasyOfficeIpcRouter {
         action: &str,
         entries: &[(String, StrictJsonValue)],
         owner: &str,
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         match action {
             "open" => Self::sheet_session_open(entries, owner),
             "apply" => Self::sheet_session_apply(entries, owner),
@@ -876,7 +879,7 @@ impl EasyOfficeIpcRouter {
                 let closed = registry().close(session_id(entries)?, owner);
                 Ok(format!("{{\"closed\":{closed}}}"))
             }
-            other => Err(EasyOfficeError::InvalidArgument(format!(
+            other => Err(ConsorsOfficeError::InvalidArgument(format!(
                 "알 수 없는 시트 세션 동작입니다: {other}"
             ))),
         }
@@ -885,11 +888,11 @@ impl EasyOfficeIpcRouter {
     fn sheet_session_open(
         entries: &[(String, StrictJsonValue)],
         owner: &str,
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         let items = StrictJsonValue::get_field(entries, "sheets")
             .and_then(StrictJsonValue::as_array)
             .ok_or_else(|| {
-                EasyOfficeError::InvalidArgument(
+                ConsorsOfficeError::InvalidArgument(
                     "JSON 'sheets' 필드는 문자열 배열이어야 합니다.".to_string(),
                 )
             })?;
@@ -900,7 +903,7 @@ impl EasyOfficeIpcRouter {
                     .filter(|n| !n.trim().is_empty())
                     .map(ToString::to_string)
                     .ok_or_else(|| {
-                        EasyOfficeError::InvalidArgument(
+                        ConsorsOfficeError::InvalidArgument(
                             "JSON 'sheets' 항목은 비어 있지 않은 문자열이어야 합니다.".to_string(),
                         )
                     })
@@ -908,7 +911,7 @@ impl EasyOfficeIpcRouter {
             .collect::<Result<Vec<_>, _>>()?;
         match registry().open(&sheets, owner, Instant::now()) {
             Ok(id) => Ok(format!("{{\"session\":\"{id}\"}}")),
-            Err(EasyOfficeError::ResourceBudgetExceeded(_)) => Ok(REFUSED.to_string()),
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_)) => Ok(REFUSED.to_string()),
             Err(err) => Err(err),
         }
     }
@@ -916,7 +919,7 @@ impl EasyOfficeIpcRouter {
     fn sheet_session_apply(
         entries: &[(String, StrictJsonValue)],
         owner: &str,
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         let id = session_id(entries)?;
         let changes = parse_changes(entries)?;
         let recalc = !matches!(
@@ -925,7 +928,7 @@ impl EasyOfficeIpcRouter {
         );
         match registry().apply_typed(id, owner, &changes, recalc, Instant::now()) {
             Ok(applied) => Ok(applied_json(applied)),
-            Err(EasyOfficeError::ResourceBudgetExceeded(_)) => Ok(REFUSED.to_string()),
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_)) => Ok(REFUSED.to_string()),
             Err(err) => Err(err),
         }
     }
@@ -933,18 +936,18 @@ impl EasyOfficeIpcRouter {
     fn sheet_session_rules(
         entries: &[(String, StrictJsonValue)],
         owner: &str,
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         let (id, sheet) = (
             session_id(entries)?,
             Self::optional_json_str(entries, "sheet")?.unwrap_or(""),
         );
         let rules =
             parse_rules(StrictJsonValue::get_field(entries, "rules").ok_or_else(|| {
-                EasyOfficeError::InvalidArgument("JSON 'rules' 필드가 필요합니다.".to_string())
+                ConsorsOfficeError::InvalidArgument("JSON 'rules' 필드가 필요합니다.".to_string())
             })?)?;
         match registry().set_rules(id, owner, sheet, rules, Instant::now()) {
             Ok(applied) => Ok(applied_json(applied)),
-            Err(EasyOfficeError::ResourceBudgetExceeded(_)) => Ok(REFUSED_RULES.to_string()),
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_)) => Ok(REFUSED_RULES.to_string()),
             Err(err) => Err(err),
         }
     }
@@ -952,7 +955,7 @@ impl EasyOfficeIpcRouter {
     fn sheet_session_locks(
         entries: &[(String, StrictJsonValue)],
         owner: &str,
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         let id = session_id(entries)?;
         let sheet = Self::optional_json_str(entries, "sheet")?.unwrap_or("");
         let lock = match StrictJsonValue::get_field(entries, "lock") {
@@ -969,7 +972,7 @@ impl EasyOfficeIpcRouter {
     fn sheet_session_validate(
         entries: &[(String, StrictJsonValue)],
         owner: &str,
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         let id = session_id(entries)?;
         let sheet = Self::optional_json_str(entries, "sheet")?.unwrap_or("");
         let cell = Self::optional_json_str(entries, "cell")?.unwrap_or("");

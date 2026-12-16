@@ -1,8 +1,8 @@
 //! Object names and hidden objects, custom slide shows and sections of a slide deck (PD-445): PPTX and ODP round trips and the
 //! limits the readers and the validator keep against hostile values.
 
-use easyoffice_formats::{
-    CustomShow, DeckSection, DeckSettings, EasyOfficeError, ElementFx, OdfCodec, OoxmlCodec,
+use consorsoffice_formats::{
+    ConsorsOfficeError, CustomShow, DeckSection, DeckSettings, ElementFx, OdfCodec, OoxmlCodec,
     RichSlide, RichSlideDeck, SlideBox, SlideElement, SlideExt, SlideShapeType, SlideTextAlign,
     ZipArchiveCodec, ZipSecurityPolicy, MAX_CUSTOM_SHOWS, MAX_SECTIONS, MAX_SHAPE_NAME_CHARS,
     MAX_SHOW_SLIDES,
@@ -302,7 +302,7 @@ fn pptx_reader_refuses_more_shows_or_sections_than_the_limits() {
     });
     assert!(matches!(
         OoxmlCodec::unpack_pptx_rich(&patched),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
     let many_refs: String = "<p:sldId r:id=\"rId1\"/>".repeat(MAX_SHOW_SLIDES + 1);
     let patched = repack(&bytes, "ppt/presentation.xml", |xml| {
@@ -310,7 +310,7 @@ fn pptx_reader_refuses_more_shows_or_sections_than_the_limits() {
     });
     assert!(matches!(
         OoxmlCodec::unpack_pptx_rich(&patched),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
     let many_sections: String = (0..=MAX_SECTIONS)
         .map(|i| format!("<p14:section name=\"s{i}\" id=\"{{0}}\"><p14:sldIdLst><p14:sldId id=\"256\"/></p14:sldIdLst></p14:section>"))
@@ -320,7 +320,7 @@ fn pptx_reader_refuses_more_shows_or_sections_than_the_limits() {
     });
     assert!(matches!(
         OoxmlCodec::unpack_pptx_rich(&patched),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 
@@ -389,7 +389,7 @@ fn odp_reader_drops_unknown_pages_and_refuses_too_many_shows() {
     });
     assert!(matches!(
         OdfCodec::unpack_odp_rich(&patched),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 
@@ -443,7 +443,7 @@ fn validate_refuses_lists_that_point_past_the_deck_or_repeat_names() {
 
 #[test]
 fn hidden_objects_are_not_drawn_in_pdf() {
-    use easyoffice_formats::encode_slide_pdf;
+    use consorsoffice_formats::encode_slide_pdf;
     let visible = deck(
         vec![slide("t", vec![shape("s")], Vec::new())],
         DeckSettings::default(),

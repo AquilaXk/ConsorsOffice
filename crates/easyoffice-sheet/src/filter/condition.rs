@@ -8,7 +8,7 @@ use super::cell_aux::{CellAux, NO_COLOR};
 use super::dates::DateKeys;
 use super::dynamic::{utc_today, DynamicPlan};
 use super::wildcard::Wildcard;
-use easyoffice_formats::{CustomCondition, CustomOp, FilterCriteria};
+use consorsoffice_formats::{CustomCondition, CustomOp, FilterCriteria};
 use std::collections::HashSet;
 use std::hash::{BuildHasherDefault, Hasher};
 

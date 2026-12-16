@@ -30,8 +30,8 @@ pub use runs::{intersect_runs, subtract_runs};
 pub use wildcard::{Wildcard, MAX_PATTERN_CHARS};
 
 use condition::TextHasher;
-use easyoffice_formats::EasyOfficeError;
-use easyoffice_formats::{FilterCriteria, SheetFilter, MAX_FILTER_TEXT_CHARS};
+use consorsoffice_formats::ConsorsOfficeError;
+use consorsoffice_formats::{FilterCriteria, SheetFilter, MAX_FILTER_TEXT_CHARS};
 use std::collections::HashMap;
 use std::hash::BuildHasherDefault;
 
@@ -54,8 +54,8 @@ impl<'a> ColumnText<'a> {
     }
 }
 
-fn invalid_filter(reason: &str) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(format!("필터 요청이 올바르지 않습니다: {reason}"))
+fn invalid_filter(reason: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(format!("필터 요청이 올바르지 않습니다: {reason}"))
 }
 
 #[inline]
@@ -67,7 +67,7 @@ fn resolve_column<'a>(
     columns: &[ColumnText<'a>],
     col_idx: u32,
     expected_rows: usize,
-) -> Result<ColumnText<'a>, EasyOfficeError> {
+) -> Result<ColumnText<'a>, ConsorsOfficeError> {
     let found = columns
         .iter()
         .copied()
@@ -84,7 +84,7 @@ pub fn hidden_bits(
     filter: &SheetFilter,
     columns: &[ColumnText<'_>],
     skip: Option<u32>,
-) -> Result<RowBits, EasyOfficeError> {
+) -> Result<RowBits, ConsorsOfficeError> {
     hidden_bits_at(filter, columns, skip, utc_today())
 }
 
@@ -94,7 +94,7 @@ pub fn hidden_bits_at(
     columns: &[ColumnText<'_>],
     skip: Option<u32>,
     today: i64,
-) -> Result<RowBits, EasyOfficeError> {
+) -> Result<RowBits, ConsorsOfficeError> {
     let rows = data_row_count(filter);
     let mut hidden = RowBits::new(rows);
     let mut scratch: Vec<char> = Vec::new();
@@ -133,7 +133,7 @@ pub fn hidden_bits_at(
 pub fn hidden_runs(
     filter: &SheetFilter,
     columns: &[ColumnText<'_>],
-) -> Result<Vec<(u32, u32)>, EasyOfficeError> {
+) -> Result<Vec<(u32, u32)>, ConsorsOfficeError> {
     Ok(hidden_bits(filter, columns, None)?.runs(filter.range.row0 + 1))
 }
 
@@ -233,7 +233,7 @@ pub fn split_hidden_rows(
     hidden_rows: &mut Vec<(u32, u32)>,
     columns: &[ColumnText<'_>],
     assume: &RowBits,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     if !filter.has_criteria() {
         return Ok(());
     }

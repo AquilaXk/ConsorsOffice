@@ -1443,7 +1443,7 @@ export async function flushAsyncTurns(count = 6) {
 // Token and header of the shell's command check (`shell_caller.rs`): the stub shell refuses a
 // call that does not carry the window's token, like the real one.
 export const SHELL_TOKEN = "test-shell-token-0123456789abcdef";
-export const SHELL_TOKEN_HEADER = "x-easyoffice-shell";
+export const SHELL_TOKEN_HEADER = "x-consorsoffice-shell";
 export function requireShellToken(options) {
   if (options?.headers?.[SHELL_TOKEN_HEADER] !== SHELL_TOKEN) {
     throw shellError("이 호출은 셸 창의 문서에서 온 요청이 아니어서 거부했습니다.");
@@ -1484,7 +1484,7 @@ export async function createWorkspaceHarness(options = {}) {
       return new NativeURL(...args);
     },
     {
-      createObjectURL: () => "blob:easyoffice-test",
+      createObjectURL: () => "blob:consorsoffice-test",
       revokeObjectURL: (url) => {
         revokedUrls.push(url);
       },

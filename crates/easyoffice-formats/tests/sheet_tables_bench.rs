@@ -1,7 +1,7 @@
 //! Open and save of a workbook with many tables, against the same cells without tables (PD-224). Run with
-//! `cargo test --release -p easyoffice-formats --test sheet_tables_bench -- --ignored --nocapture`.
+//! `cargo test --release -p consorsoffice-formats --test sheet_tables_bench -- --ignored --nocapture`.
 
-use easyoffice_formats::{CellBox, OoxmlCodec, SheetStyling, SheetTable};
+use consorsoffice_formats::{CellBox, OoxmlCodec, SheetStyling, SheetTable};
 use std::time::Instant;
 
 const DATA_ROWS: u32 = 20_000;
@@ -99,7 +99,7 @@ fn open_and_save_with_and_without_a_thousand_tables() {
 }
 
 fn rebuild(bytes: &[u8], edit: impl Fn(&str, String) -> String) -> Vec<u8> {
-    use easyoffice_formats::{ZipArchiveCodec, ZipSecurityPolicy};
+    use consorsoffice_formats::{ZipArchiveCodec, ZipSecurityPolicy};
     let entries = ZipArchiveCodec::unpack(bytes, &ZipSecurityPolicy::default()).unwrap();
     let parts: Vec<(String, Vec<u8>)> = entries
         .into_iter()
@@ -168,7 +168,7 @@ fn sixteen_thousand_identical_headers_are_named_in_linear_time() {
 #[test]
 #[ignore = "benchmark: run in release"]
 fn pd237_batch_rename_vs_sequential_and_calculated_column_pack() {
-    use easyoffice_formats::{rename_table_refs, rename_tables_refs};
+    use consorsoffice_formats::{rename_table_refs, rename_tables_refs};
 
     let pairs_owned: Vec<(String, String)> = (1..=16)
         .map(|i| (format!("Table{i}"), format!("Table{i}_2")))

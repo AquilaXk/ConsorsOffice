@@ -42,7 +42,7 @@ use crate::rich_word_blocks::{
     docx_tab_stops_xml, docx_text_box_run, RichColumnLook, RichStyleDef,
 };
 use crate::rich_word_features::RichSectionBreak;
-use crate::{EasyOfficeError, XmlSanitizer, ZipArchiveCodec};
+use crate::{ConsorsOfficeError, XmlSanitizer, ZipArchiveCodec};
 
 /// Heading font sizes in half-points for levels 1–6.
 const HEADING_HALF_POINTS: [u32; 6] = [32, 28, 26, 24, 22, 22];
@@ -322,14 +322,14 @@ fn push_docx_paragraph(
 const DOCX_FIRST_IMAGE_REL: usize = 2;
 const DOCX_MEDIA_DIR: &str = "word/media";
 
-pub(crate) fn pack_docx_rich(doc: &RichDocument) -> Result<Vec<u8>, EasyOfficeError> {
+pub(crate) fn pack_docx_rich(doc: &RichDocument) -> Result<Vec<u8>, ConsorsOfficeError> {
     let entries = docx_rich_entries(doc)?;
     ZipArchiveCodec::pack_compressed(&entries)
 }
 
 pub(crate) fn docx_rich_entries(
     doc: &RichDocument,
-) -> Result<Vec<(String, Vec<u8>)>, EasyOfficeError> {
+) -> Result<Vec<(String, Vec<u8>)>, ConsorsOfficeError> {
     check_document_images(doc)?;
     crate::rich_word_blocks::check_document_text_boxes(doc)?;
     check_document_charts(doc)?;

@@ -3,8 +3,8 @@
 #![allow(clippy::unwrap_used, reason = "integration tests assert via unwrap")]
 
 mod dynamic_support;
+use consorsoffice_sheet::{pivot_error_of, pivot_error_value, FormulaError};
 use dynamic_support::new_empty_model;
-use easyoffice_sheet::{pivot_error_of, pivot_error_value, FormulaError};
 
 fn eval(formula: &str) -> String {
     let mut model = new_empty_model();

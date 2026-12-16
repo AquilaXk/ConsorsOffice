@@ -12,7 +12,7 @@ use crate::rich_notes::{
 };
 use crate::rich_page_frame::docx_field_run;
 use crate::rich_run_writers::docx_run_properties;
-use crate::{EasyOfficeError, XmlSanitizer};
+use crate::{ConsorsOfficeError, XmlSanitizer};
 
 const DOCX_FOOTNOTES_PART: &str = "word/footnotes.xml";
 const DOCX_ENDNOTES_PART: &str = "word/endnotes.xml";
@@ -121,7 +121,9 @@ fn build_docx_comments_xml(doc: &RichDocument) -> Option<String> {
 
 /// Builds `word/footnotes.xml`, `word/endnotes.xml`, and `word/comments.xml` plus their
 /// relationships and content-type overrides when present.
-pub(crate) fn build_docx_note_parts(doc: &RichDocument) -> Result<DocxNoteParts, EasyOfficeError> {
+pub(crate) fn build_docx_note_parts(
+    doc: &RichDocument,
+) -> Result<DocxNoteParts, ConsorsOfficeError> {
     let mut parts = DocxNoteParts {
         entries: Vec::new(),
         relationships: String::new(),

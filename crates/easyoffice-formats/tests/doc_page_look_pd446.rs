@@ -5,8 +5,8 @@
 #[allow(dead_code, reason = "the shared builders; this test uses one of them")]
 mod image_fixture;
 
-use easyoffice_formats::rich_word_blocks::{RichBorderLine, RichBorderStyle, RichParaBorders};
-use easyoffice_formats::{
+use consorsoffice_formats::rich_word_blocks::{RichBorderLine, RichBorderStyle, RichParaBorders};
+use consorsoffice_formats::{
     DecodedContent, DocumentFormat, PdfWriteOptions, RichBlock, RichDocument, RichPageBorder,
     RichPageBorderEffect, RichPageFrame, RichPageMargins, RichPaper, RichParagraph, RichRun,
     UniversalFormatConverter, ZipArchiveCodec, ZipSecurityPolicy,
@@ -181,7 +181,7 @@ fn every_section_of_a_document_carries_the_page_border() {
     ));
     doc.blocks.push(RichBlock::Paragraph(RichParagraph {
         runs: vec![RichRun::plain("둘째 구역")],
-        section_break: Some(easyoffice_formats::RichSectionBreak::NextPage),
+        section_break: Some(consorsoffice_formats::RichSectionBreak::NextPage),
         ..RichParagraph::default()
     }));
     doc.blocks.push(doc.blocks[0].clone());
@@ -620,15 +620,15 @@ fn a_pdf_with_pictures_has_no_page_look_and_says_so() {
         Some(box_border(&single, false, RichPageBorderEffect::None)),
     ));
     assert_eq!(
-        easyoffice_formats::doc_save_loss(&doc, DocumentFormat::Pdf).word_features,
+        consorsoffice_formats::doc_save_loss(&doc, DocumentFormat::Pdf).word_features,
         0
     );
     doc.blocks.push(RichBlock::Image(
-        easyoffice_formats::RichImage::new(image_fixture::make_png(4, 4, 2, 3), "그림")
+        consorsoffice_formats::RichImage::new(image_fixture::make_png(4, 4, 2, 3), "그림")
             .expect("png"),
     ));
     assert_eq!(
-        easyoffice_formats::doc_save_loss(&doc, DocumentFormat::Pdf).word_features,
+        consorsoffice_formats::doc_save_loss(&doc, DocumentFormat::Pdf).word_features,
         2
     );
 }
@@ -640,9 +640,9 @@ fn the_formats_without_page_looks_count_them_as_lost() {
         Some(0xFFFF00),
         Some(box_border(&single, false, RichPageBorderEffect::None)),
     ));
-    let rtf = easyoffice_formats::doc_save_loss(&doc, DocumentFormat::Rtf);
-    let docx = easyoffice_formats::doc_save_loss(&doc, DocumentFormat::Docx);
-    let odt = easyoffice_formats::doc_save_loss(&doc, DocumentFormat::Odt);
+    let rtf = consorsoffice_formats::doc_save_loss(&doc, DocumentFormat::Rtf);
+    let docx = consorsoffice_formats::doc_save_loss(&doc, DocumentFormat::Docx);
+    let odt = consorsoffice_formats::doc_save_loss(&doc, DocumentFormat::Odt);
     assert!(rtf.word_features >= 2);
     assert_eq!((docx.word_features, odt.word_features), (0, 0));
 }

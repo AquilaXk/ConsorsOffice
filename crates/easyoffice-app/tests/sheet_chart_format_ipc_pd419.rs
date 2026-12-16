@@ -1,7 +1,7 @@
 //! Sheet chart axis formatting & data-label IPC round-trip and hostile input tests (`PD-419`).
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{inflate_zlib, StrictJsonValue};
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{inflate_zlib, StrictJsonValue};
 
 #[test]
 fn sheet_chart_format_round_trips_through_xlsx_ipc() {
@@ -36,7 +36,7 @@ fn sheet_chart_format_round_trips_through_xlsx_ipc() {
         }]
     }"#;
     let saved_raw =
-        EasyOfficeIpcRouter::dispatch("convert_document_format", save_req).expect("save xlsx");
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", save_req).expect("save xlsx");
     let saved = StrictJsonValue::parse(&saved_raw).unwrap();
     let b64 = StrictJsonValue::get_str(saved.as_object().unwrap(), "convertedBase64")
         .expect("convertedBase64");
@@ -44,7 +44,7 @@ fn sheet_chart_format_round_trips_through_xlsx_ipc() {
     let open_req =
         format!("{{\"action\":\"decode\",\"fileName\":\"chart.xlsx\",\"sourceBase64\":\"{b64}\"}}");
     let opened_raw =
-        EasyOfficeIpcRouter::dispatch("convert_document_format", &open_req).expect("open xlsx");
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", &open_req).expect("open xlsx");
     let opened = StrictJsonValue::parse(&opened_raw).unwrap();
     let sheets = StrictJsonValue::get_field(opened.as_object().unwrap(), "sheets")
         .unwrap()
@@ -91,14 +91,14 @@ fn sheet_chart_format_rejects_inverted_bounds_and_oversize_titles() {
         "sheets":[{"name":"S","cells":[{"ref":"A1","raw":"1"}],
         "charts":[{"id":"c1","chartType":"column","dataRange":"A1:A1","yMin":500,"yMax":100}]}]
     }"#;
-    assert!(EasyOfficeIpcRouter::dispatch("convert_document_format", inverted).is_err());
+    assert!(ConsorsOfficeIpcRouter::dispatch("convert_document_format", inverted).is_err());
 
     let bad_type = r#"{
         "sourceFormat":"xlsx","targetFormat":"xlsx","title":"bad",
         "sheets":[{"name":"S","cells":[{"ref":"A1","raw":"1"}],
         "charts":[{"id":"c1","chartType":"column","dataRange":"A1:A1","showGridlines":"no"}]}]
     }"#;
-    assert!(EasyOfficeIpcRouter::dispatch("convert_document_format", bad_type).is_err());
+    assert!(ConsorsOfficeIpcRouter::dispatch("convert_document_format", bad_type).is_err());
 
     let huge = "가".repeat(200);
     let oversize = format!(
@@ -106,7 +106,7 @@ fn sheet_chart_format_rejects_inverted_bounds_and_oversize_titles() {
         "sheets":[{{"name":"S","cells":[{{"ref":"A1","raw":"1"}}],
         "charts":[{{"id":"c1","chartType":"column","dataRange":"A1:A1","xAxisTitle":"{huge}"}}]}}]}}"#
     );
-    assert!(EasyOfficeIpcRouter::dispatch("convert_document_format", &oversize).is_err());
+    assert!(ConsorsOfficeIpcRouter::dispatch("convert_document_format", &oversize).is_err());
 }
 
 #[test]
@@ -117,7 +117,7 @@ fn sheet_chart_format_rejects_overflowing_axis_span_and_guards_single_bound_pdf(
         "charts":[{"id":"c1","chartType":"column","dataRange":"A1:B1","yMin":-1e308,"yMax":1e308}]}]
     }"#;
     assert!(
-        EasyOfficeIpcRouter::dispatch("convert_document_format", overflow_ipc).is_err(),
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", overflow_ipc).is_err(),
         "IPC must reject yMin=-1e308/yMax=1e308 whose span overflows f64"
     );
 
@@ -127,7 +127,7 @@ fn sheet_chart_format_rejects_overflowing_axis_span_and_guards_single_bound_pdf(
         "charts":[{"id":"c1","chartType":"line","dataRange":"A1:B1","yMin":-1.7976931348623157e308,"yMax":1.7976931348623157e308}]}]
     }"#;
     assert!(
-        EasyOfficeIpcRouter::dispatch("convert_document_format", max_overflow_ipc).is_err(),
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", max_overflow_ipc).is_err(),
         "IPC PDF export must reject f64::MAX overflowing axis span"
     );
 
@@ -147,12 +147,13 @@ fn sheet_chart_format_rejects_overflowing_axis_span_and_guards_single_bound_pdf(
             "anchor":{"fromCol":0,"fromRow":4,"toCol":6,"toRow":15,"left":10,"top":100,"width":360,"height":220}
         }]}]
     }"#;
-    let resp_raw = EasyOfficeIpcRouter::dispatch("convert_document_format", single_bound_pdf_req)
-        .expect("single-bound extreme PDF export");
+    let resp_raw =
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", single_bound_pdf_req)
+            .expect("single-bound extreme PDF export");
     let resp = StrictJsonValue::parse(&resp_raw).unwrap();
     let b64 = StrictJsonValue::get_str(resp.as_object().unwrap(), "convertedBase64")
         .expect("convertedBase64");
-    let pdf = EasyOfficeIpcRouter::decode_base64(b64).expect("decode pdf base64");
+    let pdf = ConsorsOfficeIpcRouter::decode_base64(b64).expect("decode pdf base64");
     assert!(pdf.starts_with(b"%PDF-"));
 
     let mut checked = 0usize;

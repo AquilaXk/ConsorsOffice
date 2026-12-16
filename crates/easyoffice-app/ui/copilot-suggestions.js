@@ -5,7 +5,7 @@
 (function (host) {
   "use strict";
 
-  const STORAGE_KEY = "easyoffice.copilot.next-question";
+  const STORAGE_KEY = "consorsoffice.copilot.next-question";
   const DEBOUNCE_MS = 250;
   const MAX_HISTORY_TAIL = 4;
   // Keep well under backend MAX_SUGGEST_TOTAL_BYTES (16 KiB) so long turns never fail silently.

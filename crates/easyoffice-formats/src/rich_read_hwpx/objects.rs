@@ -16,7 +16,7 @@ use crate::hwp_eqedit::convert_eqedit_to_latex;
 use crate::rich_image::safe_package_path;
 use crate::xml_stream::{attr, Attrs, XmlEvent, XmlReader};
 use crate::{
-    EasyOfficeError, RichBlock, RichImage, RichParagraph, RichRun, RichScript, ZipArchiveEntry,
+    ConsorsOfficeError, RichBlock, RichImage, RichParagraph, RichRun, RichScript, ZipArchiveEntry,
 };
 
 /// Binary item id -> package entry, from the `opf:item` manifest of `Contents/content.hpf`.
@@ -25,7 +25,7 @@ pub(super) struct HwpxMedia<'a> {
 }
 
 impl<'a> HwpxMedia<'a> {
-    pub(super) fn load(entries: &'a [ZipArchiveEntry]) -> Result<Self, EasyOfficeError> {
+    pub(super) fn load(entries: &'a [ZipArchiveEntry]) -> Result<Self, ConsorsOfficeError> {
         let mut by_id = HashMap::new();
         let entry_by_path: HashMap<&str, &'a ZipArchiveEntry> =
             entries.iter().map(|e| (e.path.as_str(), e)).collect();
@@ -33,7 +33,7 @@ impl<'a> HwpxMedia<'a> {
             return Ok(Self { by_id });
         };
         let xml = std::str::from_utf8(&hpf.data).map_err(|_| {
-            EasyOfficeError::InvalidUtf8("Contents/content.hpf UTF-8 오류".to_string())
+            ConsorsOfficeError::InvalidUtf8("Contents/content.hpf UTF-8 오류".to_string())
         })?;
         for event in XmlReader::new(xml) {
             let XmlEvent::Start { name, attrs } = event? else {
@@ -335,9 +335,9 @@ impl SectionWalker {
         media: &HwpxMedia<'_>,
         warnings: &mut Vec<String>,
         in_note: bool,
-    ) -> Result<Vec<RichBlock>, EasyOfficeError> {
+    ) -> Result<Vec<RichBlock>, ConsorsOfficeError> {
         if self.nest_depth >= MAX_HWPX_NEST_DEPTH {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "HWPX 중첩 도형·각주 깊이 한도를 넘었습니다.".to_string(),
             ));
         }
@@ -378,7 +378,7 @@ impl SectionWalker {
         media: &HwpxMedia<'_>,
         blocks: &mut Vec<RichBlock>,
         warnings: &mut Vec<String>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let mut i = 0usize;
         while i < events.len() {
             match &events[i] {
@@ -459,7 +459,7 @@ impl SectionWalker {
         header: &Header,
         media: &HwpxMedia<'_>,
         warnings: &mut Vec<String>,
-    ) -> Result<Vec<RichBlock>, EasyOfficeError> {
+    ) -> Result<Vec<RichBlock>, ConsorsOfficeError> {
         let mut out = Vec::new();
         let mut i = 1usize;
         let last = caption_events.len().saturating_sub(1);
@@ -527,7 +527,7 @@ impl SectionWalker {
         media: &HwpxMedia<'_>,
         blocks: &mut Vec<RichBlock>,
         warnings: &mut Vec<String>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let fields = scan_picture(events);
         let mut captions = Vec::new();
         let mut i = 1usize;
@@ -601,7 +601,7 @@ impl SectionWalker {
         media: &HwpxMedia<'_>,
         blocks: &mut Vec<RichBlock>,
         warnings: &mut Vec<String>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let mut script = String::new();
         let mut in_script = false;
         let mut captions = Vec::new();
@@ -621,7 +621,7 @@ impl SectionWalker {
                 }
                 XmlEvent::Text(t) if in_script => {
                     if script.len().saturating_add(t.len()) > MAX_EQUATION_BYTES {
-                        return Err(EasyOfficeError::ResourceBudgetExceeded(
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                             "HWPX 수식 스크립트 크기 한도를 넘었습니다.".to_string(),
                         ));
                     }
@@ -673,9 +673,9 @@ impl SectionWalker {
         media: &HwpxMedia<'_>,
         warnings: &mut Vec<String>,
         container_depth: u8,
-    ) -> Result<Vec<RichBlock>, EasyOfficeError> {
+    ) -> Result<Vec<RichBlock>, ConsorsOfficeError> {
         if container_depth > MAX_HWPX_NEST_DEPTH {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "HWPX 묶음 개체 중첩 깊이 한도를 넘었습니다.".to_string(),
             ));
         }
@@ -772,7 +772,7 @@ impl SectionWalker {
         media: &HwpxMedia<'_>,
         blocks: &mut Vec<RichBlock>,
         warnings: &mut Vec<String>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let shape_blocks = self.collect_shape_blocks(events, header, media, warnings, 0)?;
         if shape_blocks.is_empty() {
             warn_once(warnings, EMPTY_SHAPE_WARNING);
@@ -795,7 +795,7 @@ impl SectionWalker {
         header: &Header,
         media: &HwpxMedia<'_>,
         warnings: &mut Vec<String>,
-    ) -> Result<bool, EasyOfficeError> {
+    ) -> Result<bool, ConsorsOfficeError> {
         let Some((at, is_endnote, note_attrs)) =
             events.iter().enumerate().find_map(|(idx, ev)| match ev {
                 XmlEvent::Start {
@@ -810,7 +810,7 @@ impl SectionWalker {
 
         self.total_notes = self.total_notes.saturating_add(1);
         if self.total_notes > MAX_HWPX_NOTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "HWPX 각주·미주 수가 한도를 넘었습니다.".to_string(),
             ));
         }

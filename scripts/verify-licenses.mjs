@@ -22,7 +22,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const CRATES_IO_SOURCE = "registry+https://github.com/rust-lang/crates.io-index";
-const DESKTOP_PACKAGE_NAME = "easyoffice-desktop";
+const DESKTOP_PACKAGE_NAME = "consorsoffice-desktop";
 const MPL_NOTICE_HEADING = "## Desktop shell MPL-2.0 crates (linked unmodified)";
 const WASM_BEGIN = "<!-- BEGIN GENERATED WASM DEPENDENCY NOTICES -->";
 const WASM_END = "<!-- END GENERATED WASM DEPENDENCY NOTICES -->";

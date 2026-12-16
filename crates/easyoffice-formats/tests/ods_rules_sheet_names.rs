@@ -1,6 +1,6 @@
 //! A sheet name with XML metacharacters stays well-formed in an ODS that carries rules (external review M-15).
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     parse_sqref, CellBorders, CfKind, CfRule, CfStyle, Cmp, DocumentFormat, OdfCodec, SheetRules,
     SheetStyling, ZipArchiveCodec, ZipSecurityPolicy, FLAG_BOLD,
 };
@@ -43,15 +43,17 @@ fn a_sheet_name_with_markup_characters_keeps_the_content_well_formed() {
         let entries = ZipArchiveCodec::unpack(&bytes, &ZipSecurityPolicy::default()).unwrap();
         let content = entries.iter().find(|e| e.path == "content.xml").unwrap();
         let xml = String::from_utf8(content.data.clone()).unwrap();
-        let base =
-            easyoffice_formats::XmlSanitizer::escape(&format!("'{}'.A1", name.replace('\'', "''")));
+        let base = consorsoffice_formats::XmlSanitizer::escape(&format!(
+            "'{}'.A1",
+            name.replace('\'', "''")
+        ));
         assert!(
             xml.contains(&format!("calcext:base-cell-address=\"{base}\"")),
             "{name}: the base cell address is not escaped"
         );
-        easyoffice_formats::XmlSanitizer::validate_safe_xml(&xml)
+        consorsoffice_formats::XmlSanitizer::validate_safe_xml(&xml)
             .unwrap_or_else(|e| panic!("{name}: content.xml is not well-formed: {e:?}"));
-        let back = easyoffice_formats::read_sheet_styling(&bytes, DocumentFormat::Ods)
+        let back = consorsoffice_formats::read_sheet_styling(&bytes, DocumentFormat::Ods)
             .unwrap_or_else(|e| panic!("{name}: {e:?}"));
         assert_eq!(back[0].0, name);
         assert_eq!(back[0].1.rules.cf.len(), 1, "{name}");

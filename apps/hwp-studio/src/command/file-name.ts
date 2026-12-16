@@ -1,4 +1,4 @@
-// EasyOffice: 입력 > 날짜/시간/파일 이름 > 파일 이름 넣기 (PD-452). The official dialog (help page 파일 이름 넣기) has 형식 (파일 이름만,
+// ConsorsOffice: 입력 > 날짜/시간/파일 이름 > 파일 이름 넣기 (PD-452). The official dialog (help page 파일 이름 넣기) has 형식 (파일 이름만,
 // 경로 포함), the check item 양식 모드에서 편집 가능 and 넣기; the result is a code (`%pat` field, command `$F`) whose text follows the
 // file name when the document is opened. The engine call is the local rhwp patch `insertFileNameField` / `insertFileNameFieldInCell`
 // (the engine only knew the code from header and footer markers). This editor does not know the folder of the file (the shell owns

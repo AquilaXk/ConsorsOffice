@@ -3,7 +3,7 @@
  * Adapted from rhwp-studio `src/styles/menu-bar.css` (MIT, Copyright (c) 2025-2026 Edward Kim; see
  * THIRD_PARTY_NOTICES.md): the same selectors, sizes and token usage (`.menu-item`, `.menu-title`,
  * `.menu-dropdown`, `.md-item`, `.md-shortcut`, `.md-sep`, `.md-sub`, `.md-sub-panel`, `.md-arrow`).
- * EasyOffice differences: titles also carry `.studio-menu-item`, disabled items use
+ * ConsorsOffice differences: titles also carry `.studio-menu-item`, disabled items use
  * `aria-disabled="true"` (rhwp uses a `.disabled` class; both are styled), a few extra parts
  * (`.md-hint`, `.md-empty`, `.md-recent`, `.md-label`), arrows are SVG icons, and in the dark theme
  * the open title uses the selected colour because white on `--ui-menu-open` is 4.2:1 there. */

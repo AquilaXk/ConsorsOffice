@@ -4,8 +4,8 @@
 (function (host) {
   "use strict";
 
-  const SHEET_STORAGE_KEY = "easyoffice.sheet-options";
-  const SLIDE_STORAGE_KEY = "easyoffice.slide-options";
+  const SHEET_STORAGE_KEY = "consorsoffice.sheet-options";
+  const SLIDE_STORAGE_KEY = "consorsoffice.slide-options";
 
   const CALC_MODES = new Set(["auto", "autoNoTable", "manual"]);
   const ENTER_DIRS = new Set(["down", "right", "up", "left", "none"]);

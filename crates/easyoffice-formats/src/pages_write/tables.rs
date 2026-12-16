@@ -14,7 +14,7 @@ use super::wire::{bytes, float, msg, reference, string, varint, Fld};
 use crate::pages_schema::{cell, hyperlink, storage, table, ty};
 use crate::pages_table::{MAX_TABLE_CELLS, MAX_TABLE_COLS, MAX_TABLE_ROWS};
 use crate::rich_table_style::{TableBorderEdge, TableBorderKind, TableCellStyleEntry};
-use crate::{EasyOfficeError, RichTable, TableCellLink};
+use crate::{ConsorsOfficeError, RichTable, TableCellLink};
 
 const MAX_TABLES: usize = 2_000;
 const MAX_TOTAL_CELLS: usize = 4_000_000;
@@ -31,15 +31,15 @@ pub(super) struct TableWriteBudget {
 }
 
 impl TableWriteBudget {
-    fn charge_table(&mut self, rows: usize, cols: usize) -> Result<(), EasyOfficeError> {
+    fn charge_table(&mut self, rows: usize, cols: usize) -> Result<(), ConsorsOfficeError> {
         self.tables = self.tables.saturating_add(1);
         if self.tables > MAX_TABLES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "Pages 쓰기: 표 수가 열기 한도를 넘었습니다".to_string(),
             ));
         }
         if rows > MAX_TABLE_ROWS || cols > MAX_TABLE_COLS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "Pages 쓰기: 표 행·열 수가 열기 한도를 넘었습니다".to_string(),
             ));
         }
@@ -47,7 +47,7 @@ impl TableWriteBudget {
             .checked_mul(cols)
             .filter(|n| *n <= MAX_TABLE_CELLS)
             .ok_or_else(|| {
-                EasyOfficeError::ResourceBudgetExceeded(
+                ConsorsOfficeError::ResourceBudgetExceeded(
                     "Pages 쓰기: 단일 표 셀 수가 열기 한도를 넘었습니다".to_string(),
                 )
             })?;
@@ -56,20 +56,20 @@ impl TableWriteBudget {
             .checked_add(cells)
             .filter(|n| *n <= MAX_TOTAL_CELLS)
             .ok_or_else(|| {
-                EasyOfficeError::ResourceBudgetExceeded(
+                ConsorsOfficeError::ResourceBudgetExceeded(
                     "Pages 쓰기: 문서 전체 표 셀 수가 열기 한도를 넘었습니다".to_string(),
                 )
             })?;
         Ok(())
     }
 
-    fn charge_list_entry(&mut self) -> Result<u32, EasyOfficeError> {
+    fn charge_list_entry(&mut self) -> Result<u32, ConsorsOfficeError> {
         self.total_list_entries = self
             .total_list_entries
             .checked_add(1)
             .filter(|n| *n <= MAX_LIST_ENTRIES)
             .ok_or_else(|| {
-                EasyOfficeError::ResourceBudgetExceeded(
+                ConsorsOfficeError::ResourceBudgetExceeded(
                     "Pages 쓰기: 표 데이터 목록 항목 수가 한도를 넘었습니다".to_string(),
                 )
             })?;
@@ -166,7 +166,7 @@ fn emit_axis_layers(
     doc_comp: ComponentId,
     grouped: BTreeMap<usize, Vec<(usize, TableBorderEdge)>>,
     next_order: &mut u64,
-) -> Result<Vec<u64>, EasyOfficeError> {
+) -> Result<Vec<u64>, ConsorsOfficeError> {
     let mut layer_ids = Vec::with_capacity(grouped.len());
     for (axis_idx, items) in grouped {
         let mut layer_fields = vec![varint(table::STROKE_LAYER_INDEX, axis_idx as u64)];
@@ -210,7 +210,7 @@ fn write_stroke_sidecar(
     rows: usize,
     cols: usize,
     styled: &[TableCellStyleEntry],
-) -> Result<Option<u64>, EasyOfficeError> {
+) -> Result<Option<u64>, ConsorsOfficeError> {
     let mut left_cols: BTreeMap<usize, Vec<(usize, TableBorderEdge)>> = BTreeMap::new();
     let mut right_cols: BTreeMap<usize, Vec<(usize, TableBorderEdge)>> = BTreeMap::new();
     let mut top_rows: BTreeMap<usize, Vec<(usize, TableBorderEdge)>> = BTreeMap::new();
@@ -295,7 +295,7 @@ fn write_rich_cell_payload(
     styles: &Styles,
     raw: &str,
     links: &[&TableCellLink],
-) -> Result<u64, EasyOfficeError> {
+) -> Result<u64, ConsorsOfficeError> {
     let doc_comp = bp.document();
     let trimmed = raw.trim_end_matches('\n');
     let mut cleaned = String::with_capacity(trimmed.len());
@@ -320,7 +320,7 @@ fn write_rich_cell_payload(
             if (candidate.start as usize) == byte_pos && (candidate.end as usize) <= trimmed.len() {
                 if let Some(url) = valid_pages_link(&candidate.url) {
                     if smart_entries.len() + 2 > MAX_CELL_MARK_ENTRIES {
-                        return Err(EasyOfficeError::ResourceBudgetExceeded(
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                             "Pages 쓰기: 표 셀 하이퍼링크 항목 수가 한도를 넘었습니다".to_string(),
                         ));
                     }
@@ -388,7 +388,7 @@ pub(super) fn write_table_attachment(
     tbl: &RichTable,
     body_width_pt: f32,
     budget: &mut TableWriteBudget,
-) -> Result<Option<u64>, EasyOfficeError> {
+) -> Result<Option<u64>, ConsorsOfficeError> {
     let rows = tbl.rows.len();
     let cols = tbl.column_count();
     if rows == 0 || cols == 0 {
@@ -463,7 +463,7 @@ pub(super) fn write_table_attachment(
                         .ok()
                         .filter(|o| *o < table::NO_CELL_OFFSET)
                         .ok_or_else(|| {
-                            EasyOfficeError::ResourceBudgetExceeded(
+                            ConsorsOfficeError::ResourceBudgetExceeded(
                                 "Pages 쓰기: 표 행 셀 버퍼 크기 한도를 넘었습니다".to_string(),
                             )
                         })?;
@@ -485,7 +485,7 @@ pub(super) fn write_table_attachment(
                         .ok()
                         .filter(|o| *o < table::NO_CELL_OFFSET)
                         .ok_or_else(|| {
-                            EasyOfficeError::ResourceBudgetExceeded(
+                            ConsorsOfficeError::ResourceBudgetExceeded(
                                 "Pages 쓰기: 표 행 셀 버퍼 크기 한도를 넘었습니다".to_string(),
                             )
                         })?;
@@ -512,7 +512,7 @@ pub(super) fn write_table_attachment(
                         .ok()
                         .filter(|o| *o < table::NO_CELL_OFFSET)
                         .ok_or_else(|| {
-                            EasyOfficeError::ResourceBudgetExceeded(
+                            ConsorsOfficeError::ResourceBudgetExceeded(
                                 "Pages 쓰기: 표 행 셀 버퍼 크기 한도를 넘었습니다".to_string(),
                             )
                         })?;

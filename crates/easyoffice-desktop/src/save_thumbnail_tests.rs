@@ -1,7 +1,7 @@
 use super::*;
 use crate::preview::{extract_thumbnail, MAX_THUMBNAIL_BYTES};
 use crate::save_file::{write_document_bytes, SaveRequest};
-use easyoffice_formats::{
+use consorsoffice_formats::{
     base64_codec, check_thumbnail_png, RichBlock, RichDocument, RichParagraph, RichRun,
     UniversalDocumentModel, UniversalFormatConverter,
 };
@@ -216,7 +216,7 @@ fn the_saved_file_shows_the_picture_and_still_opens_as_a_document() {
 }
 
 /// First-page SVGs of real documents (set `EASYOFFICE_THUMBNAIL_SVG_DIR`), drawn and embedded:
-/// `EASYOFFICE_THUMBNAIL_SVG_DIR=<dir> cargo test --release -p easyoffice-desktop thumbnails_are_measured -- --ignored --nocapture`.
+/// `EASYOFFICE_THUMBNAIL_SVG_DIR=<dir> cargo test --release -p consorsoffice-desktop thumbnails_are_measured -- --ignored --nocapture`.
 #[test]
 #[ignore = "measurement"]
 fn thumbnails_are_measured() {
@@ -310,7 +310,7 @@ fn svg_pages_and_pictures_over_element_filter_or_use_budgets_are_refused() {
 
 #[test]
 fn non_hangul_documents_draw_and_embed_first_page_thumbnails_automatically() {
-    use easyoffice_app::{EasyOfficeIpcRouter, ShellWriters};
+    use consorsoffice_app::{ConsorsOfficeIpcRouter, ShellWriters};
     let bundled_fonts = Arc::new(
         crate::pdf_fonts::tests::bundled_only_db()
             .expect("bundled NotoSansKR-Regular.ttf; run scripts/checkout-rhwp.mjs"),
@@ -445,7 +445,7 @@ fn non_hangul_documents_draw_and_embed_first_page_thumbnails_automatically() {
         let payload = format!(
             r#"{{"sourceFormat":"docx","targetFormat":"{target}","forSave":true,"title":"보고서","blocks":[{{"type":"paragraph","heading":1,"runs":[{{"text":"첫 쪽 제목"}}]}},{{"type":"paragraph","runs":[{{"text":"본문 단락입니다."}}]}}]}}"#
         );
-        let response = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+        let response = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
             "convert_document_format",
             &payload,
             "",
@@ -455,7 +455,7 @@ fn non_hangul_documents_draw_and_embed_first_page_thumbnails_automatically() {
         let marker = "\"convertedBase64\":\"";
         let start = response.find(marker).unwrap() + marker.len();
         let b64 = &response[start..start + response[start..].find('"').unwrap()];
-        let out = EasyOfficeIpcRouter::decode_base64(b64).unwrap();
+        let out = ConsorsOfficeIpcRouter::decode_base64(b64).unwrap();
         let found = extract_thumbnail(&mut Cursor::new(&out))
             .unwrap_or_else(|| panic!("missing thumbnail in converted {target}"));
         check_thumbnail_png(&found.bytes).unwrap();
@@ -543,7 +543,7 @@ fn protected_hwpx() -> Vec<u8> {
 
 #[test]
 fn password_containers_are_recognised_and_plain_ones_are_not() {
-    use easyoffice_formats::is_password_protected;
+    use consorsoffice_formats::is_password_protected;
     assert!(is_password_protected(DocumentFormat::Hwp, &protected_hwp()));
     assert!(is_password_protected(
         DocumentFormat::Hwpx,
@@ -622,8 +622,8 @@ fn verify_document_bytes_ok(extension: &str, bytes: &[u8]) {
 
 #[test]
 fn password_ooxml_saves_roundtrip_unmocked_through_ipc_save_request_thumbnail_skip_and_disk() {
-    use easyoffice_app::EasyOfficeIpcRouter;
-    use easyoffice_formats::decrypt_ooxml;
+    use consorsoffice_app::ConsorsOfficeIpcRouter;
+    use consorsoffice_formats::decrypt_ooxml;
 
     let dir = tempfile::tempdir().unwrap();
     let pw = "DesktopSave#2026";
@@ -655,12 +655,12 @@ fn password_ooxml_saves_roundtrip_unmocked_through_ipc_save_request_thumbnail_sk
     ];
 
     for (file_name, payload) in cases {
-        let resp = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload)
+        let resp = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload)
             .unwrap_or_else(|err| panic!("IPC save for {file_name} failed: {err}"));
         let marker = "\"convertedBase64\":\"";
         let start = resp.find(marker).expect("convertedBase64") + marker.len();
         let b64 = &resp[start..start + resp[start..].find('"').unwrap()];
-        let expected_bytes = EasyOfficeIpcRouter::decode_base64(b64).unwrap();
+        let expected_bytes = ConsorsOfficeIpcRouter::decode_base64(b64).unwrap();
 
         let req = SaveRequest::parse_owned(file_name, b64.to_string())
             .unwrap_or_else(|err| panic!("SaveRequest refused encrypted {file_name}: {err}"))
@@ -698,7 +698,7 @@ fn password_ooxml_saves_roundtrip_unmocked_through_ipc_save_request_thumbnail_sk
     }
 
     // Tampered / malformed encrypted OOXML must be refused by SaveRequest with REFUSED_MESSAGE.
-    let valid_enc = easyoffice_formats::encrypt_ooxml_agile(&docx(), pw).unwrap();
+    let valid_enc = consorsoffice_formats::encrypt_ooxml_agile(&docx(), pw).unwrap();
     let truncated = valid_enc[..valid_enc.len() / 2].to_vec();
     assert_eq!(
         SaveRequest::from_bytes("damaged.docx", truncated).unwrap_err(),

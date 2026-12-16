@@ -4,8 +4,8 @@
 //! unless the request carries `acceptPasswordLoss: true`, which the page sends after the user agreed.
 
 use crate::convert_structured::{field, invalid, StructuredContent};
-use easyoffice_formats::{
-    Credential, DecodedDocument, DocumentFormat, EasyOfficeError, RichSlideDeck, SheetStyling,
+use consorsoffice_formats::{
+    ConsorsOfficeError, Credential, DecodedDocument, DocumentFormat, RichSlideDeck, SheetStyling,
     StrictJsonValue, UniversalFormatConverter,
 };
 
@@ -17,7 +17,9 @@ const OPEN_PASSWORD_KEY: &str = "openPassword";
 const SAVE_PASSWORD_KEY: &str = "savePassword";
 
 /// Whether the request agrees to a password being dropped.
-pub(crate) fn accepts_loss(entries: &[(String, StrictJsonValue)]) -> Result<bool, EasyOfficeError> {
+pub(crate) fn accepts_loss(
+    entries: &[(String, StrictJsonValue)],
+) -> Result<bool, ConsorsOfficeError> {
     field(entries, ACCEPT_KEY).map_or(Ok(false), |value| {
         value
             .as_bool()
@@ -28,7 +30,7 @@ pub(crate) fn accepts_loss(entries: &[(String, StrictJsonValue)]) -> Result<bool
 fn optional_bounded_password<'a>(
     entries: &'a [(String, StrictJsonValue)],
     key: &str,
-) -> Result<Option<&'a str>, EasyOfficeError> {
+) -> Result<Option<&'a str>, ConsorsOfficeError> {
     let Some(value) = field(entries, key) else {
         return Ok(None);
     };
@@ -38,10 +40,10 @@ fn optional_bounded_password<'a>(
     if pw.is_empty() {
         return Ok(None);
     }
-    if pw.len() > easyoffice_formats::ooxml_crypto::MAX_PASSWORD_BYTES {
-        return Err(EasyOfficeError::InvalidArgument(format!(
+    if pw.len() > consorsoffice_formats::ooxml_crypto::MAX_PASSWORD_BYTES {
+        return Err(ConsorsOfficeError::InvalidArgument(format!(
             "암호 길이가 허용 상한({}바이트)을 초과했습니다.",
-            easyoffice_formats::ooxml_crypto::MAX_PASSWORD_BYTES
+            consorsoffice_formats::ooxml_crypto::MAX_PASSWORD_BYTES
         )));
     }
     Ok(Some(pw))
@@ -51,14 +53,14 @@ fn optional_bounded_password<'a>(
 /// whitespace is preserved verbatim because it may be part of a password.
 pub(crate) fn open_password(
     entries: &[(String, StrictJsonValue)],
-) -> Result<Option<&str>, EasyOfficeError> {
+) -> Result<Option<&str>, ConsorsOfficeError> {
     optional_bounded_password(entries, OPEN_PASSWORD_KEY)
 }
 
 /// Optional OOXML output password (`savePassword`) for `action == "convert"`.
 pub(crate) fn save_password(
     entries: &[(String, StrictJsonValue)],
-) -> Result<Option<&str>, EasyOfficeError> {
+) -> Result<Option<&str>, ConsorsOfficeError> {
     optional_bounded_password(entries, SAVE_PASSWORD_KEY)
 }
 
@@ -80,11 +82,11 @@ pub(crate) fn encrypt_for_format(
     format: DocumentFormat,
     bytes: &[u8],
     password: &str,
-) -> Result<Vec<u8>, EasyOfficeError> {
+) -> Result<Vec<u8>, ConsorsOfficeError> {
     if format == DocumentFormat::Pdf {
-        easyoffice_formats::encrypt_pdf_aes256(bytes, password)
+        consorsoffice_formats::encrypt_pdf_aes256(bytes, password)
     } else {
-        easyoffice_formats::encrypt_ooxml_agile(bytes, password)
+        consorsoffice_formats::encrypt_ooxml_agile(bytes, password)
     }
 }
 
@@ -93,11 +95,11 @@ pub(crate) fn decrypt_for_format(
     format: DocumentFormat,
     bytes: &[u8],
     password: &str,
-) -> Result<Vec<u8>, EasyOfficeError> {
+) -> Result<Vec<u8>, ConsorsOfficeError> {
     if format == DocumentFormat::Pdf {
-        easyoffice_formats::decrypt_pdf(bytes, password)
+        consorsoffice_formats::decrypt_pdf(bytes, password)
     } else {
-        easyoffice_formats::decrypt_ooxml(bytes, password)
+        consorsoffice_formats::decrypt_ooxml(bytes, password)
     }
 }
 
@@ -123,10 +125,10 @@ pub(crate) fn decode_source_with_password(
     bytes: &[u8],
     source_hint: Option<&str>,
     open_pw: Option<&str>,
-) -> Result<PasswordDecodeOutcome, EasyOfficeError> {
+) -> Result<PasswordDecodeOutcome, ConsorsOfficeError> {
     if let Some(pw) = open_pw {
-        if easyoffice_formats::is_pdf_encrypted(bytes) {
-            return match easyoffice_formats::decrypt_pdf(bytes, pw) {
+        if consorsoffice_formats::is_pdf_encrypted(bytes) {
+            return match consorsoffice_formats::decrypt_pdf(bytes, pw) {
                 Ok(plain) => {
                     let (decoded, styling, slide_deck) =
                         UniversalFormatConverter::decode_rich_full(&plain, source_hint)?;
@@ -140,7 +142,7 @@ pub(crate) fn decode_source_with_password(
                         },
                     )))
                 }
-                Err(EasyOfficeError::WrongPassword) => {
+                Err(ConsorsOfficeError::WrongPassword) => {
                     Ok(PasswordDecodeOutcome::PromptJson(WRONG_PASSWORD_JSON))
                 }
                 Err(err) => Err(err),
@@ -158,16 +160,16 @@ pub(crate) fn decode_source_with_password(
             }),
         )),
         Err(
-            EasyOfficeError::EncryptedDocumentUnsupported(_)
-            | EasyOfficeError::EncryptedOoxmlUnknownKind,
+            ConsorsOfficeError::EncryptedDocumentUnsupported(_)
+            | ConsorsOfficeError::EncryptedOoxmlUnknownKind,
         ) if open_pw.is_none()
-            && (easyoffice_formats::encrypted_container::is_ole2_offcrypto_encrypted(bytes)
-                || (easyoffice_formats::is_pdf_encrypted(bytes)
-                    && easyoffice_formats::verify_encrypted_pdf_structure(bytes).is_ok())) =>
+            && (consorsoffice_formats::encrypted_container::is_ole2_offcrypto_encrypted(bytes)
+                || (consorsoffice_formats::is_pdf_encrypted(bytes)
+                    && consorsoffice_formats::verify_encrypted_pdf_structure(bytes).is_ok())) =>
         {
             Ok(PasswordDecodeOutcome::PromptJson(PASSWORD_REQUIRED_JSON))
         }
-        Err(EasyOfficeError::WrongPassword) => {
+        Err(ConsorsOfficeError::WrongPassword) => {
             Ok(PasswordDecodeOutcome::PromptJson(WRONG_PASSWORD_JSON))
         }
         Err(err) => Err(err),
@@ -207,8 +209,8 @@ pub(crate) fn password_lost(content: &StructuredContent, format: DocumentFormat)
 
 #[cfg(test)]
 mod tests {
-    use crate::EasyOfficeIpcRouter;
-    use easyoffice_formats::{
+    use crate::ConsorsOfficeIpcRouter;
+    use consorsoffice_formats::{
         base64_codec, DocumentFormat, UniversalDocumentModel, UniversalFormatConverter,
     };
 
@@ -228,18 +230,18 @@ mod tests {
         let payload_refuse = format!(
             "{{\"action\":\"convert\",\"fileName\":\"a.docx\",\"sourceBase64\":\"{b64}\",\"targetFormat\":\"odt\",\"savePassword\":\"secret123\"}}"
         );
-        let resp = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload_refuse)
+        let resp = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload_refuse)
             .expect("convert response");
         assert!(
             resp.contains("\"refused\":\"passwordLoss\""),
             "expected passwordLoss refusal when savePassword targets non-OOXML without acceptPasswordLoss, got: {resp}"
         );
 
-        let oversized = "x".repeat(easyoffice_formats::ooxml_crypto::MAX_PASSWORD_BYTES + 1);
+        let oversized = "x".repeat(consorsoffice_formats::ooxml_crypto::MAX_PASSWORD_BYTES + 1);
         let payload_big = format!(
             "{{\"action\":\"convert\",\"fileName\":\"a.docx\",\"sourceBase64\":\"{b64}\",\"targetFormat\":\"docx\",\"savePassword\":\"{oversized}\"}}"
         );
-        let err = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload_big);
+        let err = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload_big);
         assert!(err.is_err(), "oversized savePassword must fail closed");
     }
 }

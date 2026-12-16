@@ -136,7 +136,7 @@ fn readers_of_an_area_follow_when_it_changes_or_goes() {
     assert_eq!(m.last.as_ref().unwrap().spills[0].rows, 0);
 }
 
-use easyoffice_sheet::EvaluatedCellValue;
+use consorsoffice_sheet::EvaluatedCellValue;
 
 #[test]
 fn filter_sort_unique_follow_their_inputs() {
@@ -214,7 +214,7 @@ fn a_column_reader_sees_the_filled_cells() {
 
 #[test]
 fn a_request_without_a_session_settles_arrays_too() {
-    use easyoffice_sheet::{SheetEngine, WorkbookEngine, WorkbookEvalTarget};
+    use consorsoffice_sheet::{SheetEngine, WorkbookEngine, WorkbookEvalTarget};
     let mut wb = WorkbookEngine::new();
     wb.add_sheet("Sheet1");
     for (cell, v) in [
@@ -256,14 +256,15 @@ fn a_request_without_a_session_settles_arrays_too() {
     let (values, timed_out) = sheet.recalculate_all_within(None);
     assert!(!timed_out);
     let at = |a1: &str| {
-        values[&easyoffice_sheet::PackedCellCoordinate::parse_a1(a1).unwrap()].to_display_string()
+        values[&consorsoffice_sheet::PackedCellCoordinate::parse_a1(a1).unwrap()]
+            .to_display_string()
     };
     assert_eq!((at("C1"), at("C2")), ("1".to_string(), "3".to_string()));
 }
 
 #[test]
 fn a_column_insert_moves_the_formula_and_the_array_follows() {
-    use easyoffice_sheet::{Axis, AxisBudget, AxisEdit, EditKind};
+    use consorsoffice_sheet::{Axis, AxisBudget, AxisEdit, EditKind};
     let mut m = new_empty_model();
     for (i, v) in ["30", "10", "20", "10"].iter().enumerate() {
         m._set(&format!("A{}", i + 1), v);
@@ -326,7 +327,7 @@ fn cell_col(n: u32) -> String {
 
 #[test]
 fn a_protected_sheet_does_not_let_an_array_spill_over_locked_cells() {
-    use easyoffice_sheet::SheetLock;
+    use consorsoffice_sheet::SheetLock;
     let mut m = new_empty_model();
     // protected, only the formula's own cell unlocked: the cells after it are locked
     let only_anchor = SheetLock {

@@ -1,5 +1,5 @@
 use super::{assert_bool, assert_err, assert_num, assert_text};
-use easyoffice_sheet::{FormulaError, SheetEngine};
+use consorsoffice_sheet::{FormulaError, SheetEngine};
 
 #[test]
 fn array_shaping_and_selection_identities() {

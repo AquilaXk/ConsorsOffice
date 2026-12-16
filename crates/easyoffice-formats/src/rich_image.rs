@@ -9,7 +9,7 @@ use crate::rich_doc_design::RichImageArrange;
 use crate::rich_document::{RichBlock, RichDocument};
 use crate::rich_image_layout::RichImageLayout;
 use crate::rich_image_probe::{probe_jpeg, probe_png, sniff_format};
-use crate::{EasyOfficeError, RichImageFormat};
+use crate::{ConsorsOfficeError, RichImageFormat};
 
 /// Largest accepted single picture (encoded bytes).
 pub const MAX_IMAGE_BYTES: usize = 32 * 1024 * 1024;
@@ -82,15 +82,17 @@ impl RichImage {
     /// Validates `bytes` (PNG or JPEG by magic bytes) and builds a picture shown at 96 dpi,
     /// scaled down to fit the page. `alt` is truncated at a character boundary to
     /// [`MAX_ALT_TEXT_BYTES`].
-    pub fn new(bytes: Vec<u8>, alt: impl Into<String>) -> Result<Self, EasyOfficeError> {
+    pub fn new(bytes: Vec<u8>, alt: impl Into<String>) -> Result<Self, ConsorsOfficeError> {
         if bytes.len() > MAX_IMAGE_BYTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "그림 크기({}바이트)가 한도({MAX_IMAGE_BYTES}바이트)를 넘었습니다.",
                 bytes.len()
             )));
         }
         let format = sniff_format(&bytes).ok_or_else(|| {
-            EasyOfficeError::InvalidArgument("PNG 또는 JPEG 그림만 사용할 수 있습니다.".to_string())
+            ConsorsOfficeError::InvalidArgument(
+                "PNG 또는 JPEG 그림만 사용할 수 있습니다.".to_string(),
+            )
         })?;
         let (width_px, height_px) = match format {
             RichImageFormat::Png => {
@@ -103,12 +105,12 @@ impl RichImage {
             }
         };
         if width_px == 0 || height_px == 0 {
-            return Err(EasyOfficeError::CorruptedContainer(
+            return Err(ConsorsOfficeError::CorruptedContainer(
                 "그림 크기가 0입니다.".to_string(),
             ));
         }
         if u64::from(width_px) * u64::from(height_px) > MAX_IMAGE_PIXELS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "그림 화소 수가 한도({MAX_IMAGE_PIXELS})를 넘었습니다."
             )));
         }
@@ -139,9 +141,9 @@ impl RichImage {
     }
 
     /// Sets the wrap, crop and rotation; a crop that leaves less than 1% of a side or a turn of 360 degrees or more is refused.
-    pub fn set_layout(&mut self, layout: RichImageLayout) -> Result<(), EasyOfficeError> {
+    pub fn set_layout(&mut self, layout: RichImageLayout) -> Result<(), ConsorsOfficeError> {
         self.layout = layout.checked().ok_or_else(|| {
-            EasyOfficeError::InvalidArgument(
+            ConsorsOfficeError::InvalidArgument(
                 "그림 자르기·회전 값이 허용 범위를 벗어났습니다.".to_string(),
             )
         })?;
@@ -170,9 +172,9 @@ impl RichImage {
     }
 
     /// Sets the shape mask, z-index, lock, visibility and logical group metadata; out-of-range values are refused.
-    pub fn set_arrange(&mut self, arrange: RichImageArrange) -> Result<(), EasyOfficeError> {
+    pub fn set_arrange(&mut self, arrange: RichImageArrange) -> Result<(), ConsorsOfficeError> {
         self.arrange = arrange.checked().ok_or_else(|| {
-            EasyOfficeError::InvalidArgument(
+            ConsorsOfficeError::InvalidArgument(
                 "그림 정렬·마스크 값이 허용 범위를 벗어났습니다.".to_string(),
             )
         })?;
@@ -187,10 +189,10 @@ impl RichImage {
 
     /// Replaces the display size (EMU). The size is rejected when a side is zero or absurdly
     /// large, and is otherwise scaled down to fit the page with its aspect ratio kept.
-    pub fn set_display_emu(&mut self, width: u64, height: u64) -> Result<(), EasyOfficeError> {
+    pub fn set_display_emu(&mut self, width: u64, height: u64) -> Result<(), ConsorsOfficeError> {
         let valid = 1..=MAX_REQUESTED_SIDE_EMU;
         if !valid.contains(&width) || !valid.contains(&height) {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "그림 표시 크기가 허용 범위를 벗어났습니다.".to_string(),
             ));
         }
@@ -252,12 +254,12 @@ pub(crate) fn truncate_alt(mut alt: String) -> String {
 
 /// Enforces the per-document picture count and total byte limits (fail closed) across both
 /// top-level image blocks and inline table-cell images.
-pub fn check_document_images(doc: &RichDocument) -> Result<(), EasyOfficeError> {
+pub fn check_document_images(doc: &RichDocument) -> Result<(), ConsorsOfficeError> {
     let mut count = 0usize;
     let mut total = 0usize;
-    let mut charge = |img: &RichImage| -> Result<(), EasyOfficeError> {
+    let mut charge = |img: &RichImage| -> Result<(), ConsorsOfficeError> {
         if img.bytes.len() > MAX_IMAGE_BYTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "그림 크기({}바이트)가 한도({MAX_IMAGE_BYTES}바이트)를 넘었습니다.",
                 img.bytes.len()
             )));
@@ -265,7 +267,7 @@ pub fn check_document_images(doc: &RichDocument) -> Result<(), EasyOfficeError> 
         count += 1;
         total = total.saturating_add(img.bytes.len());
         if count > MAX_IMAGES_PER_DOCUMENT || total > MAX_TOTAL_IMAGE_BYTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "문서의 그림이 한도(개수 {MAX_IMAGES_PER_DOCUMENT}, 합계 {MAX_TOTAL_IMAGE_BYTES}바이트)를 넘었습니다."
             )));
         }
@@ -294,11 +296,11 @@ pub struct ImageBudget {
 
 impl ImageBudget {
     /// Counts one picture of `len` bytes; fails closed when a document limit is exceeded.
-    pub fn charge(&mut self, len: usize) -> Result<(), EasyOfficeError> {
+    pub fn charge(&mut self, len: usize) -> Result<(), ConsorsOfficeError> {
         self.count += 1;
         self.bytes = self.bytes.saturating_add(len);
         if self.count > MAX_IMAGES_PER_DOCUMENT || self.bytes > MAX_TOTAL_IMAGE_BYTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "문서의 그림이 한도(개수·합계 크기)를 넘었습니다.".to_string(),
             ));
         }

@@ -8,7 +8,7 @@
 use super::{CellChange, RecalcOutcome, RecalcSession};
 use crate::rules::{CellVisual, RuleRuntime, SheetCells, Verdict};
 use crate::{validate_input, EvalContext, EvaluatedCellValue, MemoTable, PackedCellCoordinate};
-use easyoffice_formats::{EasyOfficeError, SheetRules};
+use consorsoffice_formats::{ConsorsOfficeError, SheetRules};
 
 /// What an edit batch changed in the conditional formatting of the sheets.
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -80,13 +80,13 @@ impl RecalcSession {
         &mut self,
         sheet: &str,
         rules: SheetRules,
-    ) -> Result<Vec<CellVisual>, EasyOfficeError> {
+    ) -> Result<Vec<CellVisual>, ConsorsOfficeError> {
         let idx = self.sheet_index(sheet)?;
         let mut runtime = RuleRuntime::new(rules);
         let visuals = self.with_rule_cells(usize::from(idx), |cells| runtime.evaluate(cells));
         if runtime.is_over_budget() {
             self.rules.remove(&idx);
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "조건부 서식 규칙이 한 번에 칠하는 셀이 너무 많습니다.".to_string(),
             ));
         }
@@ -159,7 +159,7 @@ impl RecalcSession {
         sheet: &str,
         coord: PackedCellCoordinate,
         input: &str,
-    ) -> Result<Verdict, EasyOfficeError> {
+    ) -> Result<Verdict, ConsorsOfficeError> {
         let idx = usize::from(self.sheet_index(sheet)?);
         let Some(runtime) = self.rules.get(&(idx as u16)) else {
             return Ok(Verdict::Valid);

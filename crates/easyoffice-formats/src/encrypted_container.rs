@@ -3,7 +3,7 @@
 
 use crate::xml_stream::{unescape_cow, XmlEvent, XmlReader};
 use crate::{
-    DocumentFormat, EasyOfficeError, FormatDetector, HwpxCodec, OdfCodec, Ole2ContainerCodec,
+    ConsorsOfficeError, DocumentFormat, FormatDetector, HwpxCodec, OdfCodec, Ole2ContainerCodec,
     XmlSanitizer, ZipArchiveEntry,
 };
 
@@ -135,16 +135,16 @@ fn resolve_manifest_encrypted_format(
 
 /// Checks `META-INF/manifest.xml` inside `entries` for `<manifest:encryption-data` /
 /// `<encryption-data` elements (`ODF 1.3` Part 2 §3.4 / `KS X 6101`). When encrypted, returns
-/// `Err(EasyOfficeError::EncryptedDocumentUnsupported(fmt))` before any body XML UTF-8 checks run.
+/// `Err(ConsorsOfficeError::EncryptedDocumentUnsupported(fmt))` before any body XML UTF-8 checks run.
 pub fn check_zip_manifest_encryption(
     entries: &[ZipArchiveEntry],
     fallback_fmt: Option<DocumentFormat>,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let Some(manifest) = find_manifest_entry(entries) else {
         return Ok(());
     };
     let xml = std::str::from_utf8(&manifest.data).map_err(|_| {
-        EasyOfficeError::InvalidUtf8(format!("ZIP XML 엔트리 UTF-8 오류: {}", manifest.path))
+        ConsorsOfficeError::InvalidUtf8(format!("ZIP XML 엔트리 UTF-8 오류: {}", manifest.path))
     })?;
     XmlSanitizer::validate_safe_xml(xml)?;
 
@@ -198,7 +198,7 @@ pub fn check_zip_manifest_encryption(
             first_manifest_mime.as_deref(),
             fallback_fmt,
         );
-        return Err(EasyOfficeError::EncryptedDocumentUnsupported(fmt));
+        return Err(ConsorsOfficeError::EncryptedDocumentUnsupported(fmt));
     }
     Ok(())
 }
@@ -208,7 +208,7 @@ pub fn check_zip_manifest_encryption(
 pub(crate) fn checked_zip_xml_entries_for(
     entries: &[ZipArchiveEntry],
     fallback_fmt: Option<DocumentFormat>,
-) -> Result<Vec<(&str, &str)>, EasyOfficeError> {
+) -> Result<Vec<(&str, &str)>, ConsorsOfficeError> {
     check_zip_manifest_encryption(entries, fallback_fmt)?;
     let mut parts = Vec::new();
     for entry in entries {
@@ -217,7 +217,10 @@ pub(crate) fn checked_zip_xml_entries_for(
         }
         if has_xml_entry_ext(&entry.path) {
             let xml = std::str::from_utf8(&entry.data).map_err(|_| {
-                EasyOfficeError::InvalidUtf8(format!("ZIP XML 엔트리 UTF-8 오류: {}", entry.path))
+                ConsorsOfficeError::InvalidUtf8(format!(
+                    "ZIP XML 엔트리 UTF-8 오류: {}",
+                    entry.path
+                ))
             })?;
             XmlSanitizer::validate_safe_xml(xml)?;
             parts.push((entry.path.as_str(), xml));
@@ -229,7 +232,7 @@ pub(crate) fn checked_zip_xml_entries_for(
 pub(crate) fn validate_zip_xml_entries_for(
     entries: &[ZipArchiveEntry],
     fallback_fmt: Option<DocumentFormat>,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     checked_zip_xml_entries_for(entries, fallback_fmt).map(drop)
 }
 
@@ -276,13 +279,13 @@ mod tests {
         )];
         assert_eq!(
             check_zip_manifest_encryption(&unprefixed, Some(DocumentFormat::Ods)),
-            Err(EasyOfficeError::EncryptedDocumentUnsupported(
+            Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
                 DocumentFormat::Ods
             ))
         );
         assert_eq!(
             check_zip_manifest_encryption(&unprefixed, None),
-            Err(EasyOfficeError::EncryptedDocumentUnsupported(
+            Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
                 DocumentFormat::Odt
             ))
         );
@@ -293,7 +296,7 @@ mod tests {
         )];
         assert_eq!(
             check_zip_manifest_encryption(&manifest_mime_odp, None),
-            Err(EasyOfficeError::EncryptedDocumentUnsupported(
+            Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
                 DocumentFormat::Odp
             ))
         );
@@ -310,7 +313,7 @@ mod tests {
         ];
         assert_eq!(
             check_zip_manifest_encryption(&hwpx_by_structure, None),
-            Err(EasyOfficeError::EncryptedDocumentUnsupported(
+            Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
                 DocumentFormat::Hwtx
             ))
         );

@@ -2,7 +2,7 @@
 //! across OOXML (`DOCX` `w:ptab`), ODF (`ODT` `style:region-left|center|right`), OWPML (`HWPX`),
 //! and `Pages` (`PD-249`).
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DecodedContent, DocumentFormat, RichAlignment, RichBlock, RichDocument, RichField,
     RichPageFrame, RichParagraph, RichRun, UniversalFormatConverter, ZipArchiveCodec,
     ZipSecurityPolicy,

@@ -406,7 +406,7 @@ fn draw_first_page_len<R: Read + Seek + Send + 'static>(
 fn to_view(thumbnail: &Thumbnail) -> PreviewImage {
     PreviewImage {
         mime: thumbnail.mime,
-        base64: easyoffice_formats::base64_codec::encode(&thumbnail.bytes),
+        base64: consorsoffice_formats::base64_codec::encode(&thumbnail.bytes),
     }
 }
 

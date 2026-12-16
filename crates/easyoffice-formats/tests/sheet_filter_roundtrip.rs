@@ -1,7 +1,7 @@
 //! The auto filter survives an XLSX round trip; the rows it hides are written as hidden rows
 //! beside the user's (PD-198).
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     CellBox, CustomCondition, CustomOp, DateGroup, DateUnit, DynamicDate, FilterColumn,
     FilterCriteria, OoxmlCodec, SheetFilter, SheetStyling, SheetTable, ZipArchiveCodec,
     ZipSecurityPolicy,

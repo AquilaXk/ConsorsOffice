@@ -18,7 +18,7 @@ use crate::rich_slide_ext::{
 };
 use crate::rtf_xml_helpers::{extract_attr_from_fragment, extract_balanced_elements};
 use crate::xml_stream::{attr, local_name, Attrs, XmlEvent, XmlReader};
-use crate::{EasyOfficeError, XmlSanitizer, ZipArchiveEntry};
+use crate::{ConsorsOfficeError, XmlSanitizer, ZipArchiveEntry};
 
 pub(crate) const COMMENT_AUTHORS_PATH: &str = "ppt/commentAuthors.xml";
 pub(crate) const COMMENT_AUTHORS_CT: &str =
@@ -103,7 +103,7 @@ pub(crate) fn modern_authors_xml(deck: &RichSlideDeck) -> Option<String> {
         let guid = author_guid(id);
         let _ = write!(
             xml,
-            "<p188:author id=\"{guid}\" name=\"{}\" initials=\"{}\" userId=\"author{id}@easyoffice.local\" providerId=\"None\"/>",
+            "<p188:author id=\"{guid}\" name=\"{}\" initials=\"{}\" userId=\"author{id}@consorsoffice.local\" providerId=\"None\"/>",
             XmlSanitizer::escape(name),
             XmlSanitizer::escape(&initials(name)),
         );
@@ -272,7 +272,7 @@ pub(crate) fn slide_comment_parts(deck: &RichSlideDeck) -> Vec<(usize, String)> 
 pub(crate) fn read_authors(
     entries: &HashMap<&str, &ZipArchiveEntry>,
     budget: &mut DecodeBudget,
-) -> Result<HashMap<u32, String>, EasyOfficeError> {
+) -> Result<HashMap<u32, String>, ConsorsOfficeError> {
     let Some(entry) = entries.get(COMMENT_AUTHORS_PATH) else {
         return Ok(HashMap::new());
     };
@@ -302,7 +302,7 @@ pub(crate) fn read_modern_authors(
     entries: &HashMap<&str, &ZipArchiveEntry>,
     authors_path: Option<&str>,
     budget: &mut DecodeBudget,
-) -> Result<HashMap<String, String>, EasyOfficeError> {
+) -> Result<HashMap<String, String>, ConsorsOfficeError> {
     let path = authors_path.unwrap_or(MODERN_AUTHORS_PATH);
     let Some(entry) = entries
         .get(path)
@@ -359,7 +359,7 @@ pub(crate) fn merge_modern_comments(
     loss: &mut CommentLoss,
     merge_extras: bool,
     budget: &mut DecodeBudget,
-) -> Result<bool, EasyOfficeError> {
+) -> Result<bool, ConsorsOfficeError> {
     let mut modern = Vec::new();
     let mut modern_loss = CommentLoss::default();
     if !read_modern_comments(
@@ -545,7 +545,7 @@ pub(crate) fn read_modern_comments(
     out: &mut Vec<SlideComment>,
     loss: &mut CommentLoss,
     budget: &mut DecodeBudget,
-) -> Result<bool, EasyOfficeError> {
+) -> Result<bool, ConsorsOfficeError> {
     let Some(entry) = entries.get(path) else {
         return Ok(false);
     };
@@ -708,7 +708,7 @@ pub(crate) fn read_comments(
     authors: &HashMap<u32, String>,
     loss: &mut CommentLoss,
     budget: &mut DecodeBudget,
-) -> Result<Vec<SlideComment>, EasyOfficeError> {
+) -> Result<Vec<SlideComment>, ConsorsOfficeError> {
     let Some(entry) = entries.get(path) else {
         return Ok(Vec::new());
     };

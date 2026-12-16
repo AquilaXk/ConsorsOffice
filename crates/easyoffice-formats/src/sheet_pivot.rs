@@ -8,7 +8,7 @@ use crate::cell_numbers::numeric_cell_value;
 use crate::sheet_names::fold_name;
 use crate::sheet_styling::sheet_chart::parse_sheet_and_box;
 use crate::sheet_styling::xlsx_slicers::{MAX_SLICER_DIM_PX, MAX_SLICER_POS_PX, MIN_SLICER_DIM_PX};
-use crate::{CellBox, EasyOfficeError, OdsUnpacked, OoxmlCodec, SheetStyling, XmlSanitizer};
+use crate::{CellBox, ConsorsOfficeError, OdsUnpacked, OoxmlCodec, SheetStyling, XmlSanitizer};
 
 pub(crate) const MAX_SHARED_ITEMS_PER_FIELD: usize = 16_384;
 
@@ -116,9 +116,9 @@ impl Default for PivotSlicer {
 }
 
 impl PivotSlicer {
-    pub fn check_bounds(&self, source_width: u32) -> Result<(), EasyOfficeError> {
+    pub fn check_bounds(&self, source_width: u32) -> Result<(), ConsorsOfficeError> {
         if self.caption.len() > MAX_PIVOT_TEXT_BYTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "피벗 슬라이서 캡션 길이가 허용 상한({MAX_PIVOT_TEXT_BYTES}B)을 초과했습니다."
             )));
         }
@@ -130,7 +130,7 @@ impl PivotSlicer {
             || self.col >= OoxmlCodec::MAX_XLSX_COLS
             || (source_width > 0 && self.col >= source_width)
         {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "피벗 슬라이서 속성 또는 열 오프셋이 올바르지 않습니다.".to_string(),
             ));
         }
@@ -178,9 +178,9 @@ impl Default for SheetPivotTable {
     }
 }
 
-fn check_text_len(label: &str, text: &str) -> Result<(), EasyOfficeError> {
+fn check_text_len(label: &str, text: &str) -> Result<(), ConsorsOfficeError> {
     if text.len() > MAX_PIVOT_TEXT_BYTES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "피벗 '{label}' 길이가 허용 상한({MAX_PIVOT_TEXT_BYTES}B)을 초과했습니다."
         )));
     }
@@ -201,27 +201,27 @@ impl SheetPivotTable {
         self.field_names.iter().map(String::len).sum()
     }
 
-    pub fn check_budgets(&self) -> Result<(), EasyOfficeError> {
+    pub fn check_budgets(&self) -> Result<(), ConsorsOfficeError> {
         check_text_len("name", &self.name)?;
         check_text_len("sourceSheet", &self.source_sheet)?;
         check_text_len("sourceRange", &self.source_range)?;
         if let Some(tbl) = self.source_table.as_deref() {
             check_text_len("sourceTable", tbl)?;
             if tbl.trim().is_empty() {
-                return Err(EasyOfficeError::InvalidArgument(
+                return Err(ConsorsOfficeError::InvalidArgument(
                     "피벗 원본 표 이름이 비어 있습니다.".to_string(),
                 ));
             }
         }
         if self.name.trim().is_empty() || self.cache_id == 0 {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "피벗 이름 또는 cacheId가 올바르지 않습니다.".to_string(),
             ));
         }
         if self.location.row1 >= OoxmlCodec::MAX_XLSX_ROWS
             || self.location.col1 >= OoxmlCodec::MAX_XLSX_COLS
         {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "피벗 위치 범위가 시트 경계를 벗어났습니다.".to_string(),
             ));
         }
@@ -229,32 +229,32 @@ impl SheetPivotTable {
             || self.col_fields.len() > MAX_PIVOT_AXIS_FIELDS
             || self.filter_fields.len() > MAX_PIVOT_AXIS_FIELDS
         {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "피벗 축 필드 수가 허용 상한({MAX_PIVOT_AXIS_FIELDS})을 초과했습니다."
             )));
         }
         if self.value_fields.len() > MAX_PIVOT_VALUE_FIELDS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "피벗 값 필드 수가 허용 상한({MAX_PIVOT_VALUE_FIELDS})을 초과했습니다."
             )));
         }
         if self.row_fields.is_empty() && self.value_fields.is_empty() {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "피벗 테이블은 행 필드 또는 값 필드를 하나 이상 가져야 합니다.".to_string(),
             ));
         }
         if self.slicers.len() > MAX_PIVOT_SLICERS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "피벗 슬라이서 수가 허용 상한({MAX_PIVOT_SLICERS})을 초과했습니다."
             )));
         }
         if self.filters.len() > MAX_PIVOT_FILTERS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "피벗 필터 수가 허용 상한({MAX_PIVOT_FILTERS})을 초과했습니다."
             )));
         }
         if self.field_names.len() > OoxmlCodec::MAX_XLSX_COLS as usize {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "피벗 필드 이름이 최대 열 수를 초과했습니다.".to_string(),
             ));
         }
@@ -262,14 +262,14 @@ impl SheetPivotTable {
             check_text_len("fieldName", fname)?;
         }
         if self.field_name_bytes() > MAX_PIVOT_FIELD_NAMES_BYTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "피벗 필드 이름 총 길이가 허용 상한({MAX_PIVOT_FIELD_NAMES_BYTES}B)을 초과했습니다."
             )));
         }
 
         let has_range = !self.source_range.trim().is_empty();
         if !has_range && self.source_table.is_none() {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "피벗 원본 범위 또는 원본 표가 필요합니다.".to_string(),
             ));
         }
@@ -277,14 +277,14 @@ impl SheetPivotTable {
         if has_range {
             let Some((_, box_ref)) = parse_sheet_and_box(&self.source_sheet, &self.source_range)
             else {
-                return Err(EasyOfficeError::InvalidArgument(
+                return Err(ConsorsOfficeError::InvalidArgument(
                     "피벗 원본 범위 형식이 올바르지 않습니다.".to_string(),
                 ));
             };
             if box_ref.row1 >= OoxmlCodec::MAX_XLSX_ROWS
                 || box_ref.col1 >= OoxmlCodec::MAX_XLSX_COLS
             {
-                return Err(EasyOfficeError::InvalidArgument(
+                return Err(ConsorsOfficeError::InvalidArgument(
                     "피벗 원본 범위가 시트 경계를 벗어났습니다.".to_string(),
                 ));
             }
@@ -295,9 +295,9 @@ impl SheetPivotTable {
         } else {
             self.field_names.len() as u32
         };
-        let check_col = |c: u32| -> Result<(), EasyOfficeError> {
+        let check_col = |c: u32| -> Result<(), ConsorsOfficeError> {
             if c >= OoxmlCodec::MAX_XLSX_COLS || (known_width > 0 && c >= known_width) {
-                return Err(EasyOfficeError::InvalidArgument(
+                return Err(ConsorsOfficeError::InvalidArgument(
                     "피벗 열 오프셋이 원본 범위를 벗어났습니다.".to_string(),
                 ));
             }
@@ -318,7 +318,7 @@ impl SheetPivotTable {
         for f in &self.filters {
             check_col(f.col)?;
             if f.values.len() > MAX_PIVOT_FILTER_VALUES {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "피벗 필터 항목 수({})가 허용 상한({MAX_PIVOT_FILTER_VALUES})을 초과했습니다.",
                     f.values.len()
                 )));
@@ -339,18 +339,18 @@ impl SheetPivotTable {
 }
 
 /// Validates workbook and per-sheet pivot budgets fail-closed.
-pub fn validate_workbook_pivots(stylings: &[SheetStyling]) -> Result<(), EasyOfficeError> {
+pub fn validate_workbook_pivots(stylings: &[SheetStyling]) -> Result<(), ConsorsOfficeError> {
     let mut total = 0usize;
     for st in stylings {
         if st.pivots.len() > MAX_PIVOTS_PER_SHEET {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "시트 피벗 테이블 수({})가 허용 상한({MAX_PIVOTS_PER_SHEET})을 초과했습니다.",
                 st.pivots.len()
             )));
         }
         total = total.saturating_add(st.pivots.len());
         if total > MAX_WORKBOOK_PIVOTS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "통합 문서 전체 피벗 테이블 수({total})가 허용 상한({MAX_WORKBOOK_PIVOTS})을 초과했습니다."
             )));
         }

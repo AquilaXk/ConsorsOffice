@@ -8,14 +8,14 @@ fn save(target: &str, run: &str) -> Result<Vec<u8>, String> {
     let payload = format!(
         "{{\"targetFormat\":\"{target}\",\"blocks\":[{{\"type\":\"paragraph\",\"runs\":[{{\"text\":\"x\"{run}}}]}}]}}"
     );
-    let saved = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload)
+    let saved = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload)
         .map_err(|e| format!("{e:?}"))?;
-    EasyOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64"))
+    ConsorsOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64"))
         .ok_or_else(|| "base64".to_string())
 }
 
 fn open(file: &str, bytes: &[u8]) -> String {
-    let json = EasyOfficeIpcRouter::dispatch(
+    let json = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &request(Some("decode"), file, bytes, ""),
     )

@@ -13,7 +13,7 @@ use crate::rich_read_rtf::read_rtf;
 use crate::rich_read_text::{read_markdown, read_plain_text};
 use crate::text_decode::decode_text;
 use crate::{
-    ContainerFamily, CsvCodec, DocumentFormat, EasyOfficeError, FormatDetector, LegacyOle2Codec,
+    ConsorsOfficeError, ContainerFamily, CsvCodec, DocumentFormat, FormatDetector, LegacyOle2Codec,
     OdfCodec, OdsUnpacked, OoxmlCodec, RichBlock, RichDocument, RichParagraph, RichRun,
     UniversalFormatConverter,
 };
@@ -75,7 +75,7 @@ fn extension_of(hint: &str) -> Option<&str> {
 }
 
 /// Magic bytes decide for binary containers; the extension only chooses among text formats.
-fn detect_for_open(bytes: &[u8], hint: Option<&str>) -> Result<DocumentFormat, EasyOfficeError> {
+fn detect_for_open(bytes: &[u8], hint: Option<&str>) -> Result<DocumentFormat, ConsorsOfficeError> {
     let ext = hint
         .and_then(extension_of)
         .map(str::trim)
@@ -85,7 +85,7 @@ fn detect_for_open(bytes: &[u8], hint: Option<&str>) -> Result<DocumentFormat, E
         return Ok(by_magic);
     };
     let Some(by_ext) = DocumentFormat::from_extension(ext) else {
-        return Err(EasyOfficeError::UnsupportedExtension(ext.to_string()));
+        return Err(ConsorsOfficeError::UnsupportedExtension(ext.to_string()));
     };
     if by_magic.container_family() != ContainerFamily::PlainTextUtf8 {
         return Ok(by_magic);
@@ -144,7 +144,7 @@ fn normalize_sheets(mut sheets: Vec<OdsUnpacked>) -> Vec<OdsUnpacked> {
     sheets
 }
 
-fn read_delimited(bytes: &[u8], delim: char) -> Result<Vec<OdsUnpacked>, EasyOfficeError> {
+fn read_delimited(bytes: &[u8], delim: char) -> Result<Vec<OdsUnpacked>, ConsorsOfficeError> {
     let text = decode_text(bytes, "CSV/TSV")?;
     let mut cells = Vec::new();
     CsvCodec::visit_fields_swar(&text, delim, |r, c, val| {
@@ -170,7 +170,7 @@ impl UniversalFormatConverter {
     pub fn decode_rich(
         bytes: &[u8],
         file_name_hint: Option<&str>,
-    ) -> Result<DecodedDocument, EasyOfficeError> {
+    ) -> Result<DecodedDocument, ConsorsOfficeError> {
         Ok(Self::decode_rich_inner(bytes, file_name_hint, false, false)?.0)
     }
 
@@ -180,7 +180,7 @@ impl UniversalFormatConverter {
         bytes: &[u8],
         file_name_hint: Option<&str>,
         open_password: Option<&str>,
-    ) -> Result<DecodedDocument, EasyOfficeError> {
+    ) -> Result<DecodedDocument, ConsorsOfficeError> {
         if let Some(pw) = open_password {
             if crate::encrypted_container::is_ole2_offcrypto_encrypted(bytes) {
                 let decrypted = crate::ooxml_crypto::decrypt_ooxml(bytes, pw)?;
@@ -199,7 +199,7 @@ impl UniversalFormatConverter {
     pub fn decode_rich_with_styling(
         bytes: &[u8],
         file_name_hint: Option<&str>,
-    ) -> Result<(DecodedDocument, Vec<(String, crate::SheetStyling)>), EasyOfficeError> {
+    ) -> Result<(DecodedDocument, Vec<(String, crate::SheetStyling)>), ConsorsOfficeError> {
         let (doc, styling, _) = Self::decode_rich_inner(bytes, file_name_hint, true, false)?;
         Ok((doc, styling))
     }
@@ -219,7 +219,7 @@ impl UniversalFormatConverter {
             Vec<(String, crate::SheetStyling)>,
             Option<crate::RichSlideDeck>,
         ),
-        EasyOfficeError,
+        ConsorsOfficeError,
     > {
         Self::decode_rich_inner(bytes, file_name_hint, true, true)
     }
@@ -241,7 +241,7 @@ impl UniversalFormatConverter {
             Option<crate::RichSlideDeck>,
             bool,
         ),
-        EasyOfficeError,
+        ConsorsOfficeError,
     > {
         if let Some(pw) = open_password {
             if crate::encrypted_container::is_ole2_offcrypto_encrypted(bytes) {
@@ -276,7 +276,7 @@ impl UniversalFormatConverter {
             Vec<(String, crate::SheetStyling)>,
             Option<crate::RichSlideDeck>,
         ),
-        EasyOfficeError,
+        ConsorsOfficeError,
     > {
         let format = detect_for_open(bytes, file_name_hint)?;
         let mut warnings: Vec<String> = Vec::new();

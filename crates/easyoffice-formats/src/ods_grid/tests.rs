@@ -25,7 +25,7 @@ struct Legacy;
 impl Legacy {
     pub(super) fn parse_ods_multi_xml(
         content_xml: &str,
-    ) -> Result<OdsMultiUnpacked, EasyOfficeError> {
+    ) -> Result<OdsMultiUnpacked, ConsorsOfficeError> {
         let table_blocks = extract_balanced_elements(content_xml, "table:table");
         if table_blocks.is_empty() {
             return Ok(vec![("Sheet1".to_string(), Vec::new())]);
@@ -48,7 +48,7 @@ impl Legacy {
     fn parse_ods_sheet_cells(
         tbl_inner: &str,
         total_cells: &mut usize,
-    ) -> Result<Vec<(u32, u32, String)>, EasyOfficeError> {
+    ) -> Result<Vec<(u32, u32, String)>, ConsorsOfficeError> {
         let mut cells = Vec::new();
         let mut current_row: u32 = 0;
         for (row_attrs, row_inner) in extract_balanced_elements(tbl_inner, "table:table-row") {
@@ -105,7 +105,7 @@ impl Legacy {
     /// Parses the cells of one row; also returns the index of the last populated cell.
     fn parse_ods_row_cells(
         row_inner: &str,
-    ) -> Result<(Vec<ParsedOdsRowCell>, Option<usize>), EasyOfficeError> {
+    ) -> Result<(Vec<ParsedOdsRowCell>, Option<usize>), ConsorsOfficeError> {
         let mut parsed_row_cells: Vec<ParsedOdsRowCell> = Vec::new();
         let mut last_populated_idx: Option<usize> = None;
         for (cell_idx, (is_covered, cell_attrs, cell_inner)) in
@@ -191,7 +191,7 @@ impl Legacy {
         target_row: u32,
         cells: &mut Vec<(u32, u32, String)>,
         total_cells: &mut usize,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let mut current_col: u32 = 0;
         for (c_idx, (explicit_row, explicit_col, col_repeat, resolved_val)) in
             parsed_row_cells.iter().enumerate()
@@ -457,7 +457,7 @@ fn big_content() -> String {
 }
 
 #[test]
-#[ignore = "measurement: cargo test --release -p easyoffice-formats --lib ods_grid::tests::measure -- --ignored --nocapture"]
+#[ignore = "measurement: cargo test --release -p consorsoffice-formats --lib ods_grid::tests::measure -- --ignored --nocapture"]
 fn measure_one_pass_against_the_substring_scanner() {
     let xml = big_content();
     let time = |f: &dyn Fn() -> usize| {

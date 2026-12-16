@@ -1,7 +1,7 @@
-use easyoffice_formats::ooxml_crypto::MAX_PASSWORD_BYTES;
-use easyoffice_formats::{
+use consorsoffice_formats::ooxml_crypto::MAX_PASSWORD_BYTES;
+use consorsoffice_formats::{
     decrypt_pdf, encrypt_pdf_aes256, is_pdf_encrypted, verify_encrypted_pdf_structure,
-    DecodedContent, DocumentFormat, EasyOfficeError, PdfSerializer, UniversalDocumentModel,
+    ConsorsOfficeError, DecodedContent, DocumentFormat, PdfSerializer, UniversalDocumentModel,
     UniversalFormatConverter,
 };
 
@@ -46,13 +46,13 @@ fn pdf_aes256_r6_roundtrip_ascii_and_unicode_passwords_and_no_plaintext_leak() {
         // Opening without password rejects as encrypted.
         assert!(matches!(
             PdfSerializer::parse(&encrypted),
-            Err(EasyOfficeError::EncryptedDocumentUnsupported(
+            Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
                 DocumentFormat::Pdf
             ))
         ));
         assert!(matches!(
             UniversalFormatConverter::decode_rich_with_password(&encrypted, Some("sec.pdf"), None),
-            Err(EasyOfficeError::EncryptedDocumentUnsupported(
+            Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
                 DocumentFormat::Pdf
             ))
         ));
@@ -60,7 +60,7 @@ fn pdf_aes256_r6_roundtrip_ascii_and_unicode_passwords_and_no_plaintext_leak() {
         // Wrong password fails with WrongPassword.
         assert!(matches!(
             decrypt_pdf(&encrypted, "WrongPassword!"),
-            Err(EasyOfficeError::WrongPassword)
+            Err(ConsorsOfficeError::WrongPassword)
         ));
         assert!(matches!(
             UniversalFormatConverter::decode_rich_with_password(
@@ -68,7 +68,7 @@ fn pdf_aes256_r6_roundtrip_ascii_and_unicode_passwords_and_no_plaintext_leak() {
                 Some("sec.pdf"),
                 Some("WrongPassword!")
             ),
-            Err(EasyOfficeError::WrongPassword)
+            Err(ConsorsOfficeError::WrongPassword)
         ));
 
         // Correct password decrypts cleanly and recovers identical PDF pages and text.
@@ -102,27 +102,27 @@ fn hostile_pdf_encryption_inputs_and_legacy_algorithms_fail_closed() {
     // Empty and oversized passwords fail closed.
     assert!(matches!(
         encrypt_pdf_aes256(&plain, ""),
-        Err(EasyOfficeError::InvalidArgument(_))
+        Err(ConsorsOfficeError::InvalidArgument(_))
     ));
     let huge_pw = "a".repeat(MAX_PASSWORD_BYTES + 1);
     assert!(matches!(
         encrypt_pdf_aes256(&plain, &huge_pw),
-        Err(EasyOfficeError::InvalidArgument(_))
+        Err(ConsorsOfficeError::InvalidArgument(_))
     ));
 
     let encrypted = encrypt_pdf_aes256(&plain, "Valid#2026").expect("encrypt");
     assert!(matches!(
         decrypt_pdf(&encrypted, &huge_pw),
-        Err(EasyOfficeError::InvalidArgument(_))
+        Err(ConsorsOfficeError::InvalidArgument(_))
     ));
     // Re-encrypting encrypted PDF or decrypting plain PDF fails closed.
     assert!(matches!(
         encrypt_pdf_aes256(&encrypted, "Another#2026"),
-        Err(EasyOfficeError::InvalidArgument(_))
+        Err(ConsorsOfficeError::InvalidArgument(_))
     ));
     assert!(matches!(
         decrypt_pdf(&plain, "Valid#2026"),
-        Err(EasyOfficeError::InvalidArgument(_))
+        Err(ConsorsOfficeError::InvalidArgument(_))
     ));
 
     // Tampering /Perms hex string breaks integrity check even with the correct password.
@@ -140,7 +140,7 @@ fn hostile_pdf_encryption_inputs_and_legacy_algorithms_fail_closed() {
     };
     assert!(matches!(
         decrypt_pdf(&tampered_perms, "Valid#2026"),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 
     // Legacy weak RC4 V=2 R=3 PDF fails closed as unsupported (never silently decrypted).
@@ -153,13 +153,13 @@ trailer\n<< /Size 4 /Root 1 0 R /Encrypt 3 0 R >>\nstartxref\n320\n%%EOF\n";
     assert!(is_pdf_encrypted(legacy_rc4));
     assert!(matches!(
         verify_encrypted_pdf_structure(legacy_rc4),
-        Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pdf
         ))
     ));
     assert!(matches!(
         decrypt_pdf(legacy_rc4, "anything"),
-        Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pdf
         ))
     ));
@@ -185,7 +185,7 @@ fn build_pdf15_objstm_fixture(body_marker: &str) -> Vec<u8> {
     objstm_plain.extend_from_slice(obj2);
     objstm_plain.push(b'\n');
     objstm_plain.extend_from_slice(obj3);
-    let objstm_deflated = easyoffice_formats::deflate::deflate_zlib(&objstm_plain);
+    let objstm_deflated = consorsoffice_formats::deflate::deflate_zlib(&objstm_plain);
 
     let mut pdf = Vec::new();
     pdf.extend_from_slice(b"%PDF-1.5\n%\xE2\xE3\xCF\xD3\n");

@@ -2,11 +2,11 @@
 //! text, the outline and the text direction of a text box (VML written, VML and DrawingML read) and the widths and spaces of the
 //! columns. Each is written to DOCX and read back, and the reader keeps what a hostile file claims inside the bounds.
 
-use easyoffice_formats::rich_word_blocks::{
+use consorsoffice_formats::rich_word_blocks::{
     checked_omml, RichBorderStyle, RichBoxFormat, RichDropCap, RichTextBox, RichTextDirection,
     MAX_DROP_CAP_DISTANCE_TWIPS,
 };
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DecodedContent, DocumentFormat, RichBlock, RichDocument, RichImageWrap, RichParagraph, RichRun,
     UniversalFormatConverter, ZipArchiveCodec, ZipSecurityPolicy,
 };

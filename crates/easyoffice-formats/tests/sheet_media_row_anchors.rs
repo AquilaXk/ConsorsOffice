@@ -2,7 +2,7 @@
 //! picture that has pixels only lands on the row that holds them. The rows are the height of each row, the default row
 //! height a user set and the hidden rows (PD-299); a saved file read again keeps every picture on its cells.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     deflate_zlib, effective_image_two_cell, AnchorEdit, ChartAnchor, ChartKind, ChartLegendPos,
     ChartSeriesRef, DefaultFont, IeeeCrc32, OdsUnpacked, OoxmlCodec, RichImage, RowHeight,
     RowOffsets, SheetChart, SheetFloatingImage, SheetGrid, SheetStyling, ZipArchiveCodec,
@@ -414,7 +414,7 @@ fn an_edit_kind_that_is_not_one_of_the_three_is_two_cell() {
         .push(picture(sized_anchor(AnchorEdit::OneCell)));
     let xlsx = OoxmlCodec::pack_xlsx_multi_styled(&sheets(), &[], &[styling]).unwrap();
     let entries = ZipArchiveCodec::unpack(&xlsx, &ZipSecurityPolicy::default()).unwrap();
-    let drawing = |entries: &[easyoffice_formats::ZipEntry]| {
+    let drawing = |entries: &[consorsoffice_formats::ZipEntry]| {
         let part = entries
             .iter()
             .find(|e| e.path.starts_with("xl/drawings/drawing"))

@@ -1,7 +1,7 @@
 //! Malicious spreadsheets whose decoded output dwarfs the input (PD-175): every fan-out the
 //! streaming readers allow must hit the document-wide decoded-byte budget instead of memory.
 
-use easyoffice_formats::{EasyOfficeError, OoxmlCodec, ZipArchiveCodec};
+use consorsoffice_formats::{ConsorsOfficeError, OoxmlCodec, ZipArchiveCodec};
 
 const MIB: usize = 1024 * 1024;
 
@@ -30,9 +30,9 @@ fn sheet_of(cells: &str) -> (String, String) {
     )
 }
 
-fn assert_budget_error<T>(result: Result<T, EasyOfficeError>, what: &str) {
+fn assert_budget_error<T>(result: Result<T, ConsorsOfficeError>, what: &str) {
     match result {
-        Err(EasyOfficeError::ResourceBudgetExceeded(_)) => {}
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_)) => {}
         Err(other) => panic!("{what}: expected ResourceBudgetExceeded, got {other:?}"),
         Ok(_) => panic!("{what}: expected ResourceBudgetExceeded, the input was accepted"),
     }
@@ -163,7 +163,7 @@ fn a_large_ordinary_sheet_still_opens() {
 
 #[test]
 fn a_workbook_the_reader_would_refuse_is_not_written() {
-    let sheets: Vec<easyoffice_formats::OdsUnpacked> = (0..=OoxmlCodec::MAX_XLSX_SHEETS)
+    let sheets: Vec<consorsoffice_formats::OdsUnpacked> = (0..=OoxmlCodec::MAX_XLSX_SHEETS)
         .map(|i| (format!("S{i}"), vec![(0, 0, "x".to_string())]))
         .collect();
     assert_budget_error(

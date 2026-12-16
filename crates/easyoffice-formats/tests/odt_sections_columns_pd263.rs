@@ -1,6 +1,6 @@
 //! PD-263: ODT writes the column setup per section (`text:section`), not once for the whole page, and reads it back per paragraph.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DecodedContent, DocumentFormat, RichBlock, RichColumns, RichDocument, RichParagraph, RichRun,
     UniversalFormatConverter,
 };

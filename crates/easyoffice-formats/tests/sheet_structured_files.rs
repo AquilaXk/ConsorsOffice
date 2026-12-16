@@ -2,7 +2,7 @@
 //! `#This Row` (what the page wrote as `[@Q1]` too), an ODS holds the cells the reference stands for, the
 //! shared formulas and defined names of a file carry them, and hostile text stays bounded.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     CellBox, DefinedName, OdfCodec, OoxmlCodec, SheetStyling, SheetTable, ZipArchiveCodec,
     ZipSecurityPolicy,
 };

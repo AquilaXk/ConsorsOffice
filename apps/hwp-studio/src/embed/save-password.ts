@@ -1,4 +1,4 @@
-// EasyOffice: 보안 ▸ 문서 암호 설정 (PD-396). The dialog is the reference editor's own save-password dialog
+// ConsorsOffice: 보안 ▸ 문서 암호 설정 (PD-396). The dialog is the reference editor's own save-password dialog
 // (rhwp-studio `ui/hwp-password-dialog.ts` `showHwpSavePasswordDialog`, MIT) and the export is its WASM
 // `exportHwpWithPassword` / `exportHwpxWithPassword` (HWP 5.0 EncryptVersion 4, ODF AES-256-CBC HWPX). The editor
 // has no file system here: the shell saves, so the shell asks this frame for the bytes (`exportHwpProtected`,

@@ -10,7 +10,7 @@ use crate::rich_read_numbering::{read_numbering, Numbering};
 use crate::rich_read_page_setup::{binding_of, fitting_setup};
 use crate::xml_stream::{attr, Attrs, XmlEvent, XmlReader};
 use crate::{
-    EasyOfficeError, RichDocument, RichRun, XmlSanitizer, ZipArchiveCodec, ZipSecurityPolicy,
+    ConsorsOfficeError, RichDocument, RichRun, XmlSanitizer, ZipArchiveCodec, ZipSecurityPolicy,
 };
 
 /// `w:spacing/@w:line` of single line spacing (240ths of a line).
@@ -91,7 +91,7 @@ pub(super) fn walk_part(
     walker: &mut DocxWalker,
     resolver: &Resolver<'_>,
     media: &DocxMedia<'_>,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let mut reader = XmlReader::new(xml);
     while let Some(event) = reader.next_event()? {
         match event {
@@ -136,11 +136,11 @@ pub(super) fn walk_part(
 }
 
 /// Decodes `word/document.xml` (plus styles and numbering) of a DOCX package.
-pub(crate) fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), EasyOfficeError> {
+pub(crate) fn read_docx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), ConsorsOfficeError> {
     let entries = ZipArchiveCodec::unpack(bytes, &ZipSecurityPolicy::default())?;
     let parts = checked_zip_xml_entries(&entries)?;
     let doc_xml = checked_part(&parts, "word/document.xml").ok_or_else(|| {
-        EasyOfficeError::CorruptedContainer(
+        ConsorsOfficeError::CorruptedContainer(
             "DOCX 필수 엔트리 'word/document.xml'이 누락되었습니다.".to_string(),
         )
     })?;

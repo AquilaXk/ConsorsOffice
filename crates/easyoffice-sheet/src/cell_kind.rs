@@ -1,14 +1,14 @@
 //! Explicit per-cell value kinds on [`SheetEngine`], [`WorkbookEngine`], and [`RecalcSession`] (PD-241).
 //!
-//! Uses [`easyoffice_formats::CellValueKind`] as the single 1-byte (`#[repr(u8)]`) representation across
+//! Uses [`consorsoffice_formats::CellValueKind`] as the single 1-byte (`#[repr(u8)]`) representation across
 //! codecs and the calculation engine. Only cells whose explicit kind differs from
 //! [`CellValueKind::infer`] occupy an entry in [`SheetEngine::explicit_kinds`], keeping zero memory
 //! overhead on ordinary numeric, string, boolean, error, and formula cells.
 
 use crate::dag;
 use crate::recalc::{RecalcError, RecalcSession};
-use crate::{EasyOfficeError, PackedCellCoordinate, SheetEngine, WorkbookEngine};
-pub use easyoffice_formats::CellValueKind;
+use crate::{ConsorsOfficeError, PackedCellCoordinate, SheetEngine, WorkbookEngine};
+pub use consorsoffice_formats::CellValueKind;
 
 /// One cell edit carrying optional explicit value kind and phonetic guide (PD-241, PD-319).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -90,7 +90,7 @@ impl SheetEngine {
         a1: &str,
         raw_value: impl Into<String>,
         kind: Option<CellValueKind>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let coord = PackedCellCoordinate::parse_a1(a1)?;
         self.set_cell_typed_coord(coord, raw_value, kind);
         Ok(())
@@ -172,9 +172,9 @@ impl WorkbookEngine {
         a1: &str,
         raw_value: impl Into<String>,
         kind: Option<CellValueKind>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let sheet = self.sheet_mut(sheet_name).ok_or_else(|| {
-            EasyOfficeError::InvalidArgument(format!("시트를 찾을 수 없습니다: {sheet_name}"))
+            ConsorsOfficeError::InvalidArgument(format!("시트를 찾을 수 없습니다: {sheet_name}"))
         })?;
         sheet.set_cell_typed(a1, raw_value, kind)
     }
@@ -202,7 +202,7 @@ impl RecalcSession {
 mod tests {
     use super::*;
     use crate::{EvaluatedCellValue, FastMap, FormulaError, SortKey};
-    use easyoffice_formats::{CellBox, Cmp, DataValidation, DvKind, SheetRules};
+    use consorsoffice_formats::{CellBox, Cmp, DataValidation, DvKind, SheetRules};
     use std::collections::HashMap;
     use std::time::Instant;
 

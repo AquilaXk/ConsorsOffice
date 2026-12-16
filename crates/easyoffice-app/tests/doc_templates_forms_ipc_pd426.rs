@@ -1,5 +1,5 @@
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::StrictJsonValue;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::StrictJsonValue;
 
 #[test]
 fn dotx_and_form_controls_roundtrip_through_ipc_and_reject_hostile_inputs() {
@@ -21,7 +21,7 @@ fn dotx_and_form_controls_roundtrip_through_ipc_and_reject_hostile_inputs() {
         }]
     }"#;
     let saved =
-        EasyOfficeIpcRouter::dispatch("convert_document_format", payload).expect("save dotx");
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload).expect("save dotx");
     let saved_json = StrictJsonValue::parse(&saved).expect("json");
     let b64 = saved_json
         .as_object()
@@ -29,7 +29,7 @@ fn dotx_and_form_controls_roundtrip_through_ipc_and_reject_hostile_inputs() {
         .and_then(StrictJsonValue::as_str)
         .expect("b64");
 
-    let decoded = EasyOfficeIpcRouter::dispatch(
+    let decoded = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(r#"{{"action":"decode","fileName":"apply.dotx","sourceBase64":"{b64}"}}"#),
     )
@@ -44,5 +44,5 @@ fn dotx_and_form_controls_roundtrip_through_ipc_and_reject_hostile_inputs() {
 
     // Hostile unknown formControl kind fails closed
     let hostile = payload.replace(r#""kind": "checkbox""#, r#""kind": "script""#);
-    assert!(EasyOfficeIpcRouter::dispatch("convert_document_format", &hostile).is_err());
+    assert!(ConsorsOfficeIpcRouter::dispatch("convert_document_format", &hostile).is_err());
 }

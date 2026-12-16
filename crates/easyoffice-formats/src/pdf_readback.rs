@@ -7,7 +7,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::decode_budget::DecodeBudget;
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 
 use super::pdf_object_graph::{
     decode_and_validate_pdf_streams, decode_text_value, dict_get, dict_has_non_null_key,
@@ -341,7 +341,7 @@ fn collect_pdf_outlines(
 type PdfObjDict = Vec<(String, PdfObjValue)>;
 type DecodedPdfObjects = (HashMap<(u32, u16), PdfIndirectObject>, Vec<PdfObjDict>);
 
-fn decode_pdf_objects(bytes: &[u8]) -> Result<DecodedPdfObjects, EasyOfficeError> {
+fn decode_pdf_objects(bytes: &[u8]) -> Result<DecodedPdfObjects, ConsorsOfficeError> {
     let mut scan = PdfTopLevelScan::new(bytes);
     scan.run()?;
     let PdfTopLevelScan {
@@ -663,7 +663,7 @@ fn collect_pdf_form_fields(
 impl PdfSerializer {
     pub fn parse_outlines_and_form_fields(
         bytes: &[u8],
-    ) -> Result<(Vec<PdfOutlineNode>, PdfFormReadback), EasyOfficeError> {
+    ) -> Result<(Vec<PdfOutlineNode>, PdfFormReadback), ConsorsOfficeError> {
         let (objects, trailers) = decode_pdf_objects(bytes)?;
         let ordered_objs = ordered_by_sequence(&objects);
         let catalog = resolve_catalog_dict(&objects, &ordered_objs, &trailers);
@@ -672,7 +672,7 @@ impl PdfSerializer {
         Ok((nodes, form))
     }
 
-    pub fn parse_outline_nodes(bytes: &[u8]) -> Result<Vec<PdfOutlineNode>, EasyOfficeError> {
+    pub fn parse_outline_nodes(bytes: &[u8]) -> Result<Vec<PdfOutlineNode>, ConsorsOfficeError> {
         let (objects, trailers) = decode_pdf_objects(bytes)?;
         let ordered_objs = ordered_by_sequence(&objects);
         let catalog = resolve_catalog_dict(&objects, &ordered_objs, &trailers);
@@ -680,14 +680,14 @@ impl PdfSerializer {
         Ok(nodes)
     }
 
-    pub fn parse_form_fields(bytes: &[u8]) -> Result<PdfFormReadback, EasyOfficeError> {
+    pub fn parse_form_fields(bytes: &[u8]) -> Result<PdfFormReadback, ConsorsOfficeError> {
         let (objects, trailers) = decode_pdf_objects(bytes)?;
         let ordered_objs = ordered_by_sequence(&objects);
         let catalog = resolve_catalog_dict(&objects, &ordered_objs, &trailers);
         Ok(collect_pdf_form_fields(catalog, &objects))
     }
 
-    pub fn inspect_readback(bytes: &[u8]) -> Result<PdfReadbackReport, EasyOfficeError> {
+    pub fn inspect_readback(bytes: &[u8]) -> Result<PdfReadbackReport, ConsorsOfficeError> {
         let model = Self::parse(bytes)?;
         let (objects, trailers) = decode_pdf_objects(bytes)?;
         let ordered_objs = ordered_by_sequence(&objects);

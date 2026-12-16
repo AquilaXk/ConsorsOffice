@@ -1,6 +1,6 @@
-use easyoffice_app::copilot::HttpMethod;
-use easyoffice_app::{EasyOfficeIpcRouter, ShellWriters};
-use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
+use consorsoffice_app::copilot::HttpMethod;
+use consorsoffice_app::{ConsorsOfficeIpcRouter, ShellWriters};
+use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
 use std::cell::RefCell;
 
 fn parse_obj(raw: &str) -> Vec<(String, StrictJsonValue)> {
@@ -21,15 +21,15 @@ fn live_model_discovery_filters_non_chat_models_and_rejects_hardcoded_or_off_eff
     ] {
         assert!(
             matches!(
-                EasyOfficeIpcRouter::dispatch("run_smart_assistant", invalid),
-                Err(EasyOfficeError::InvalidArgument(_))
+                ConsorsOfficeIpcRouter::dispatch("run_smart_assistant", invalid),
+                Err(ConsorsOfficeError::InvalidArgument(_))
             ),
             "invalid provider or 'off' reasoning effort must fail closed: {invalid}"
         );
     }
 
     let openai_models_cb =
-        |http_req: &easyoffice_app::CopilotLlmRequest| -> Result<String, easyoffice_app::WireTransportError> {
+        |http_req: &consorsoffice_app::CopilotLlmRequest| -> Result<String, consorsoffice_app::WireTransportError> {
             assert_eq!(http_req.method, HttpMethod::Get);
             assert_eq!(http_req.path, "/v1/models");
             Ok(r#"{
@@ -54,7 +54,7 @@ fn live_model_discovery_filters_non_chat_models_and_rejects_hardcoded_or_off_eff
         "apiKey": "sk-live-key"
       }
     }"#;
-    let raw = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let raw = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         disc_req,
         "",
@@ -95,7 +95,7 @@ fn live_model_discovery_filters_non_chat_models_and_rejects_hardcoded_or_off_eff
 #[test]
 fn anthropic_native_messages_protocol_headers_thinking_and_response() {
     let seen = RefCell::new(None);
-    let llm_cb = |http_req: &easyoffice_app::CopilotLlmRequest| -> Result<String, easyoffice_app::WireTransportError> {
+    let llm_cb = |http_req: &consorsoffice_app::CopilotLlmRequest| -> Result<String, consorsoffice_app::WireTransportError> {
         *seen.borrow_mut() = Some(http_req.clone());
         Ok(r#"{
           "id": "msg_01",
@@ -132,7 +132,7 @@ fn anthropic_native_messages_protocol_headers_thinking_and_response() {
       }
     }"#;
 
-    let raw = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let raw = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         payload,
         "",
@@ -196,7 +196,7 @@ fn anthropic_native_messages_protocol_headers_thinking_and_response() {
 #[test]
 fn google_native_generate_content_protocol_header_only_and_traversal_guard() {
     let seen = RefCell::new(None);
-    let llm_cb = |http_req: &easyoffice_app::CopilotLlmRequest| -> Result<String, easyoffice_app::WireTransportError> {
+    let llm_cb = |http_req: &consorsoffice_app::CopilotLlmRequest| -> Result<String, consorsoffice_app::WireTransportError> {
         *seen.borrow_mut() = Some(http_req.clone());
         Ok(r#"{
           "candidates": [{
@@ -231,7 +231,7 @@ fn google_native_generate_content_protocol_header_only_and_traversal_guard() {
       }
     }"#;
 
-    let raw = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let raw = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         payload,
         "",
@@ -279,10 +279,10 @@ fn google_native_generate_content_protocol_header_only_and_traversal_guard() {
         "apiKey": "AIzaSyTestKey123"
       }
     }"#;
-    let bad_res = EasyOfficeIpcRouter::dispatch("run_smart_assistant", bad_model);
+    let bad_res = ConsorsOfficeIpcRouter::dispatch("run_smart_assistant", bad_model);
     assert!(matches!(
         bad_res,
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
 }
 
@@ -290,7 +290,7 @@ fn google_native_generate_content_protocol_header_only_and_traversal_guard() {
 fn deepseek_reasoning_and_live_model_discovery_across_formats() {
     // 1. DeepSeek reasoning_effort + reasoning_content extraction
     let seen_ds = RefCell::new(None);
-    let ds_cb = |http_req: &easyoffice_app::CopilotLlmRequest| -> Result<String, easyoffice_app::WireTransportError> {
+    let ds_cb = |http_req: &consorsoffice_app::CopilotLlmRequest| -> Result<String, consorsoffice_app::WireTransportError> {
         *seen_ds.borrow_mut() = Some(http_req.clone());
         Ok(r#"{
           "choices": [{
@@ -316,7 +316,7 @@ fn deepseek_reasoning_and_live_model_discovery_across_formats() {
         "reasoningEffort": "medium"
       }
     }"#;
-    let ds_raw = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let ds_raw = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         ds_req,
         "",
@@ -335,7 +335,7 @@ fn deepseek_reasoning_and_live_model_discovery_across_formats() {
     assert!(ds_raw.contains("수식을 계산했습니다."));
 
     // 2. Live Google /v1beta/models discovery (filters out embedContent-only models & strips models/)
-    let g_models_cb = |http_req: &easyoffice_app::CopilotLlmRequest| -> Result<String, easyoffice_app::WireTransportError> {
+    let g_models_cb = |http_req: &consorsoffice_app::CopilotLlmRequest| -> Result<String, consorsoffice_app::WireTransportError> {
         assert_eq!(http_req.method, HttpMethod::Get);
         assert_eq!(http_req.path, "/v1beta/models");
         Ok(r#"{
@@ -364,7 +364,7 @@ fn deepseek_reasoning_and_live_model_discovery_across_formats() {
         "apiKey": "AIzaKey"
       }
     }"#;
-    let g_disc_raw = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let g_disc_raw = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         g_disc_req,
         "",
@@ -393,5 +393,5 @@ fn deepseek_reasoning_and_live_model_discovery_across_formats() {
       "action": "copilot_test_provider",
       "provider": { "kind": "openai", "baseUrl": "https://93.184.216.34/v1", "model": "gpt-5", "apiKey": "" }
     }"#;
-    assert!(EasyOfficeIpcRouter::dispatch("run_smart_assistant", missing_key).is_err());
+    assert!(ConsorsOfficeIpcRouter::dispatch("run_smart_assistant", missing_key).is_err());
 }

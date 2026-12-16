@@ -16,8 +16,8 @@ mod image_fixture;
 mod pages_fixture;
 mod pages_picture_fixture;
 
-use easyoffice_formats::{
-    DocumentFormat, EasyOfficeError, RichAlignment, RichBindingKind, RichBlock, RichColumns,
+use consorsoffice_formats::{
+    ConsorsOfficeError, DocumentFormat, RichAlignment, RichBindingKind, RichBlock, RichColumns,
     RichDocument, RichField, RichPaper, RichTable, TableCellLink, UniversalFormatConverter,
     ZipArchiveCodec, ZipSecurityPolicy,
 };
@@ -431,8 +431,8 @@ fn section_headers_keep_zone_indices_page_fields_and_first_even_odd_variants() {
     let mut multi_page = doc.clone();
     multi_page.blocks = (0..120)
         .map(|i| {
-            RichBlock::Paragraph(easyoffice_formats::RichParagraph {
-                runs: vec![easyoffice_formats::RichRun::plain(format!("Line {i}"))],
+            RichBlock::Paragraph(consorsoffice_formats::RichParagraph {
+                runs: vec![consorsoffice_formats::RichRun::plain(format!("Line {i}"))],
                 ..Default::default()
             })
         })
@@ -894,7 +894,7 @@ fn hostile_oversized_chart_rows_and_columns_fail_closed() {
     let st1 = att_st(&mut b1, att1);
     assert!(matches!(
         open(&body_only(b1, st1)),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     let mut b2 = DocBuilder::default();
@@ -911,7 +911,7 @@ fn hostile_oversized_chart_rows_and_columns_fail_closed() {
     let st2 = att_st(&mut b2, att2);
     assert!(matches!(
         open(&body_only(b2, st2)),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 
@@ -923,7 +923,7 @@ fn hostile_oversized_equation_string_fails_closed() {
     let st = att_st(&mut b, att);
     assert!(matches!(
         open(&body_only(b, st)),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 
@@ -941,7 +941,7 @@ fn hostile_over_50k_tracked_changes_and_cell_links_fail_closed() {
     );
     assert!(matches!(
         open(&body_only(b1, st1)),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     let mut b2 = DocBuilder::default();
@@ -959,7 +959,7 @@ fn hostile_over_50k_tracked_changes_and_cell_links_fail_closed() {
     let st2 = att_st(&mut b2, att);
     assert!(matches!(
         open(&body_only(b2, st2)),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 

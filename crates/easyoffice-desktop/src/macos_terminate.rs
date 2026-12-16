@@ -114,8 +114,9 @@ mod tests {
 
     #[test]
     fn the_method_is_added_once_to_a_delegate_class_with_the_terminate_encoding() {
-        let mut builder = ClassBuilder::new(c"EasyOfficeTerminateTestDelegate", NSObject::class())
-            .expect("the test class name is unused");
+        let mut builder =
+            ClassBuilder::new(c"ConsorsOfficeTerminateTestDelegate", NSObject::class())
+                .expect("the test class name is unused");
         // A delegate method tao has (its own class is built the same way).
         extern "C-unwind" fn will_terminate(_: &AnyObject, _: Sel, _: *mut AnyObject) {}
         // SAFETY: the function matches the `v@:@` encoding of the selector.

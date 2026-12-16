@@ -1,7 +1,7 @@
 //! PD-322: OOXML trailing single `<extLst>`, `@`/`_xlfn.SINGLE`, `definedNames`/`cfRule`/DV formula
 //! spelling, sheet-name quoting for cell/R1C1 names, and BIFF8 mandatory `FONT`/`XF`/`STYLE` records.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     parse_sqref, CellBox, CellLink, CellStyle, CfKind, CfRule, CfStyle, Cmp, DataValidation,
     DefaultFont, DvKind, LegacyOle2Codec, LegacyXlsPayload, OdsUnpacked, Ole2ContainerCodec,
     OoxmlCodec, SheetCellNote, SheetLinks, SheetPage, SheetRules, SheetStyling, SheetTable,
@@ -81,7 +81,7 @@ fn worksheet_merges_dv_and_slicer_extensions_into_one_trailing_ext_lst() {
         ..SheetStyling::default()
     };
     styling.notes.insert(
-        easyoffice_formats::pack_cell_pos(0, 0),
+        consorsoffice_formats::pack_cell_pos(0, 0),
         SheetCellNote {
             author: "QA".to_string(),
             text: "메모".to_string(),
@@ -168,20 +168,24 @@ fn implicit_single_defined_names_cf_rules_and_dv_round_trip_with_xlfn() {
         },
         ..SheetStyling::default()
     };
-    styling.defined_names.push(easyoffice_formats::DefinedName {
-        name: "MyLam".to_string(),
-        scope: None,
-        refers_to: "=LAMBDA(x, XLOOKUP(x, A1:A5, B1:B5))".to_string(),
-        comment: String::new(),
-        hidden: false,
-    });
-    styling.defined_names.push(easyoffice_formats::DefinedName {
-        name: "SingleRef".to_string(),
-        scope: None,
-        refers_to: "=@Sheet1!A1:A5".to_string(),
-        comment: String::new(),
-        hidden: false,
-    });
+    styling
+        .defined_names
+        .push(consorsoffice_formats::DefinedName {
+            name: "MyLam".to_string(),
+            scope: None,
+            refers_to: "=LAMBDA(x, XLOOKUP(x, A1:A5, B1:B5))".to_string(),
+            comment: String::new(),
+            hidden: false,
+        });
+    styling
+        .defined_names
+        .push(consorsoffice_formats::DefinedName {
+            name: "SingleRef".to_string(),
+            scope: None,
+            refers_to: "=@Sheet1!A1:A5".to_string(),
+            comment: String::new(),
+            hidden: false,
+        });
 
     let xlsx =
         OoxmlCodec::pack_xlsx_multi_styled(&[("Sheet1".to_string(), cells)], &[], &[styling])

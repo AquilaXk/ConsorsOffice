@@ -599,7 +599,7 @@ fn the_cache_holds_a_bounded_number_of_drawn_pages() {
 // --- timing --------------------------------------------------------------------------------
 
 /// The start window's first screen: ten cards, one after the other as the page asks. Run with
-/// `cargo test -p easyoffice-desktop --release measure_ten_cards -- --ignored --nocapture`; set
+/// `cargo test -p consorsoffice-desktop --release measure_ten_cards -- --ignored --nocapture`; set
 /// `EASYOFFICE_PREVIEW_DUMP` to a folder to keep the pictures.
 #[test]
 #[ignore = "timing measurement, not a check"]

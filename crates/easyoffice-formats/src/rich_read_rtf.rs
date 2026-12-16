@@ -19,7 +19,7 @@ use crate::rich_table::RichTable;
 use crate::rich_writers::heading_half_points;
 use crate::rich_xml::{push_run, CharFmt};
 use crate::{
-    EasyOfficeError, RichAlignment, RichBlock, RichDocument, RichLineSpacing, RichParagraph,
+    ConsorsOfficeError, RichAlignment, RichBlock, RichDocument, RichLineSpacing, RichParagraph,
     RichRun,
 };
 
@@ -221,7 +221,7 @@ impl Reader {
         .with_fonts(latin, east)
     }
 
-    fn emit(&mut self, text: &str) -> Result<(), EasyOfficeError> {
+    fn emit(&mut self, text: &str) -> Result<(), ConsorsOfficeError> {
         self.high_surrogate = None;
         match self.top().dest {
             Dest::Body => {
@@ -255,7 +255,7 @@ impl Reader {
             Dest::ColorTbl => {
                 for _ in text.matches(';') {
                     if self.colors.len() >= 4096 {
-                        return Err(EasyOfficeError::ResourceBudgetExceeded(
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                             "RTF 색상표 엔트리 개수가 상한(4,096)을 초과했습니다.".to_string(),
                         ));
                     }
@@ -296,7 +296,7 @@ impl Reader {
         Ok(())
     }
 
-    fn flush_table(&mut self) -> Result<(), EasyOfficeError> {
+    fn flush_table(&mut self) -> Result<(), ConsorsOfficeError> {
         if let Some(open) = self.table.take() {
             if !open.rows.is_empty() {
                 self.text_budget.charge_block(0, "RTF 표")?;
@@ -309,7 +309,7 @@ impl Reader {
         Ok(())
     }
 
-    fn end_paragraph(&mut self) -> Result<(), EasyOfficeError> {
+    fn end_paragraph(&mut self) -> Result<(), ConsorsOfficeError> {
         let mut runs = std::mem::take(&mut self.runs);
         // Paragraph properties last until `\pard`, not until the end of the paragraph.
         let para = self.para.clone();
@@ -357,7 +357,7 @@ impl Reader {
         Ok(())
     }
 
-    fn end_row(&mut self) -> Result<(), EasyOfficeError> {
+    fn end_row(&mut self) -> Result<(), ConsorsOfficeError> {
         let row = std::mem::take(&mut self.row);
         let marks = std::mem::take(&mut self.row_marks);
         self.in_row = false;
@@ -385,7 +385,7 @@ impl Reader {
         Ok(())
     }
 
-    fn emit_unicode(&mut self, n: i32) -> Result<(), EasyOfficeError> {
+    fn emit_unicode(&mut self, n: i32) -> Result<(), ConsorsOfficeError> {
         let unit = (n & 0xFFFF) as u16;
         if (0xD800..0xDC00).contains(&unit) {
             self.high_surrogate = Some(unit);
@@ -401,7 +401,7 @@ impl Reader {
         self.emit(ch.unwrap_or('\u{FFFD}').encode_utf8(&mut buf))
     }
 
-    fn control_word(&mut self, word: &str, param: Option<i32>) -> Result<(), EasyOfficeError> {
+    fn control_word(&mut self, word: &str, param: Option<i32>) -> Result<(), ConsorsOfficeError> {
         if word == "tblidx" {
             self.table_idx = usize::try_from(param.unwrap_or(0)).unwrap_or(0);
             return Ok(());
@@ -521,7 +521,7 @@ impl Reader {
         }
     }
 
-    fn body_word(&mut self, word: &str, param: Option<i32>) -> Result<(), EasyOfficeError> {
+    fn body_word(&mut self, word: &str, param: Option<i32>) -> Result<(), ConsorsOfficeError> {
         let on = param != Some(0);
         match word {
             "par" if !self.in_row => self.end_paragraph()?,
@@ -618,7 +618,7 @@ impl Reader {
     /// Reads `\ucN` fallback units as the text runs: each plain character, `\'hh`, control
     /// word, control symbol or whole `{...}` group is one unit, and nothing is skipped past the
     /// end of the group that holds the `\uN`.
-    fn run(&mut self, text: &str) -> Result<(), EasyOfficeError> {
+    fn run(&mut self, text: &str) -> Result<(), ConsorsOfficeError> {
         let mut i = 0usize;
         let mut skip_fallback = 0usize;
         while i < text.len() {
@@ -631,7 +631,7 @@ impl Reader {
                 }
                 '{' => {
                     if self.stack.len() >= MAX_GROUP_DEPTH {
-                        return Err(EasyOfficeError::ResourceBudgetExceeded(
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                             "RTF 그룹 중첩이 허용 깊이를 초과했습니다.".to_string(),
                         ));
                     }
@@ -706,7 +706,7 @@ impl Reader {
 }
 
 /// Decodes an RTF document into runs, paragraph properties, and tables.
-pub(crate) fn read_rtf(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), EasyOfficeError> {
+pub(crate) fn read_rtf(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), ConsorsOfficeError> {
     let text_cow = match std::str::from_utf8(bytes) {
         Ok(s) => std::borrow::Cow::Borrowed(s),
         Err(_) => std::borrow::Cow::Owned(decode_raw_bytes(bytes)),

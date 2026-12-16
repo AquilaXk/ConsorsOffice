@@ -1,8 +1,8 @@
 use super::*;
-use easyoffice_formats::CellBox;
+use consorsoffice_formats::CellBox;
 
-fn call(body: &str) -> Result<String, EasyOfficeError> {
-    EasyOfficeIpcRouter::dispatch("evaluate_sheet", body)
+fn call(body: &str) -> Result<String, ConsorsOfficeError> {
+    ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", body)
 }
 
 const FILTER: &str = r#"{"range":"A1:B7","columns":[{"col":1,"values":["영업","개발"]},{"col":2,"conditions":[{"op":"greaterThan","text":"10"}]}]}"#;
@@ -77,7 +77,7 @@ fn opening_tells_the_filter_s_rows_from_the_user_s() {
 
 #[test]
 fn opening_judges_a_colour_condition_against_the_colours_of_the_cells() {
-    use easyoffice_formats::CellStyle;
+    use consorsoffice_formats::CellStyle;
     let mut filter = SheetFilter::new(CellBox::parse("A1:A6").unwrap());
     filter.columns = vec![FilterColumn {
         col: 0,
@@ -190,7 +190,7 @@ fn rows_a_file_marks_as_the_filter_s_are_kept_whatever_the_conditions_say() {
     assert_eq!(split.hidden, vec![(2, 2)]);
 }
 
-fn apply(filter: &str, data: &str) -> Result<String, EasyOfficeError> {
+fn apply(filter: &str, data: &str) -> Result<String, ConsorsOfficeError> {
     call(&format!(
         r#"{{"sessionAction":"filter","op":"apply","filter":{filter},"data":{data}}}"#
     ))

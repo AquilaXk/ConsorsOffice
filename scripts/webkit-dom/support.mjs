@@ -1,5 +1,5 @@
 // Support for scripts/webkit-dom/run.mjs (PD-281): the WebUI in a real WebKit (the engine of the macOS app's web view)
-// against the real engine. `easyoffice-app --serve` serves the page and answers the IPC; the browser is driven by
+// against the real engine. `consorsoffice-app --serve` serves the page and answers the IPC; the browser is driven by
 // `playwright-core`, which is not a dependency of the repository: the CI job installs the pinned version into a
 // directory of its own and `EO_PW_DIR` points at it (DEVELOPMENT.md has the local command). Without the engine binary,
 // the package or the browser the run fails: this suite is a gate of its own job, not an optional test.
@@ -15,7 +15,7 @@ export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const STEP_TIMEOUT_MS = 8000;
-const exe = process.platform === "win32" ? "easyoffice-app.exe" : "easyoffice-app";
+const exe = process.platform === "win32" ? "consorsoffice-app.exe" : "consorsoffice-app";
 export const MAX_SHARDS = 64;
 const SHARD_SPEC_RE = /^([1-9]\d*)\/([1-9]\d*)$/;
 
@@ -87,7 +87,7 @@ export function selectShardGroups(groups, shard) {
 /** The engine binary: `EO_APP`, else the debug build of `target-193` or `target` in this checkout. */
 export function findEngine() {
   const found = [process.env.EO_APP, ...["target-193", "target"].map((dir) => path.join(REPO, dir, "debug", exe))].find((file) => file && fs.existsSync(file));
-  if (!found) throw new Error("no easyoffice-app binary: build it (cargo build -p easyoffice-app) or set EO_APP");
+  if (!found) throw new Error("no consorsoffice-app binary: build it (cargo build -p consorsoffice-app) or set EO_APP");
   return found;
 }
 
@@ -109,7 +109,7 @@ function freePort() {
   });
 }
 
-/** Starts `easyoffice-app --serve` on a free port and waits until it answers; `stop()` ends exactly this process. */
+/** Starts `consorsoffice-app --serve` on a free port and waits until it answers; `stop()` ends exactly this process. */
 export async function startEngine(app) {
   const port = await freePort();
   const proc = spawn(app, ["--serve", String(port)], { stdio: "ignore" });

@@ -1,5 +1,5 @@
-use easyoffice_app::{EasyOfficeIpcRouter, ShellWriters};
-use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
+use consorsoffice_app::{ConsorsOfficeIpcRouter, ShellWriters};
+use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::sync::{
@@ -101,14 +101,14 @@ fn unconfigured_or_builtin_provider_fails_closed_and_legacy_diagnostics_remain_i
     ] {
         assert!(
             matches!(
-                EasyOfficeIpcRouter::dispatch("run_smart_assistant", unconfigured),
-                Err(EasyOfficeError::InvalidArgument(_))
+                ConsorsOfficeIpcRouter::dispatch("run_smart_assistant", unconfigured),
+                Err(ConsorsOfficeError::InvalidArgument(_))
             ),
             "unconfigured or fake builtin provider must be rejected: {unconfigured}"
         );
     }
 
-    let legacy_plain = EasyOfficeIpcRouter::dispatch(
+    let legacy_plain = ConsorsOfficeIpcRouter::dispatch(
         "run_smart_assistant",
         "첫 번째 문장입니다. TODO: 보안 결재 완료",
     )
@@ -116,7 +116,7 @@ fn unconfigured_or_builtin_provider_fails_closed_and_legacy_diagnostics_remain_i
     assert!(legacy_plain.contains("\"summaryCount\""));
     assert!(legacy_plain.contains("\"actionItemCount\":1"));
 
-    let legacy_json = EasyOfficeIpcRouter::dispatch(
+    let legacy_json = ConsorsOfficeIpcRouter::dispatch(
         "run_smart_assistant",
         r#"{"text":"두 번째 문장입니다. TODO: 검토 완료"}"#,
     )
@@ -127,7 +127,7 @@ fn unconfigured_or_builtin_provider_fails_closed_and_legacy_diagnostics_remain_i
 
 #[test]
 fn ask_mode_and_pdf_module_strip_all_write_operations_across_providers() {
-    let llm_callback = |_http_req: &easyoffice_app::CopilotLlmRequest| -> Result<String, easyoffice_app::WireTransportError> {
+    let llm_callback = |_http_req: &consorsoffice_app::CopilotLlmRequest| -> Result<String, consorsoffice_app::WireTransportError> {
         let mutating_payload = r##"{"reply":"분석 응답","operations":[{"kind":"sheet.write","sheet":"Sheet1","range":"D1:D2","cells":[{"coord":"D1","raw":"비율"},{"coord":"D2","raw":"=C2/B2"}]},{"kind":"doc.append","blocks":[{"tag":"p","text":"추가"}]}],"locations":[{"module":"SHEET","label":"D1:D2","sheet":"Sheet1","range":"D1:D2"}]}"##;
         Ok(StrictJsonValue::Object(vec![(
             "choices".to_string(),
@@ -154,7 +154,7 @@ fn ask_mode_and_pdf_module_strip_all_write_operations_across_providers() {
       "context": { "sheet": { "name": "Sheet1", "cells": [] } },
       "provider": { "kind": "remote_https", "baseUrl": "https://93.184.216.34/v1", "model": "gpt-5", "apiKey": "sk-test" }
     }"#;
-    let ask_raw = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let ask_raw = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         sheet_ask,
         "",
@@ -180,7 +180,7 @@ fn ask_mode_and_pdf_module_strip_all_write_operations_across_providers() {
       "context": { "pdf": { "text": "제1조 목적.", "pageCount": 3 } },
       "provider": { "kind": "remote_https", "baseUrl": "https://93.184.216.34/v1", "model": "gpt-5", "apiKey": "sk-test" }
     }"#;
-    let pdf_raw = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let pdf_raw = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         pdf_edit,
         "",
@@ -224,7 +224,7 @@ fn ssrf_blocks_private_loopback_credentials_queries_and_bad_schemes() {
         let payload = format!(
             r#"{{"action":"copilot_test_provider","provider":{{"kind":"remote_https","baseUrl":"{url}","model":"m1","apiKey":"k1"}}}}"#
         );
-        let res = EasyOfficeIpcRouter::dispatch("run_smart_assistant", &payload);
+        let res = ConsorsOfficeIpcRouter::dispatch("run_smart_assistant", &payload);
         assert!(res.is_err(), "remote_https should reject {url}");
     }
 
@@ -242,7 +242,7 @@ fn ssrf_blocks_private_loopback_credentials_queries_and_bad_schemes() {
         let payload = format!(
             r#"{{"action":"copilot_test_provider","provider":{{"kind":"local_http","baseUrl":"{url}","model":"local-m1","apiKey":""}}}}"#
         );
-        let res = EasyOfficeIpcRouter::dispatch("run_smart_assistant", &payload);
+        let res = ConsorsOfficeIpcRouter::dispatch("run_smart_assistant", &payload);
         assert!(res.is_err(), "local_http should reject {url}");
     }
 }
@@ -275,7 +275,7 @@ fn local_http_mock_llm_roundtrip_ask_block_redirect_and_size_guards() {
           "provider": {{ "kind": "local_http", "baseUrl": "http://127.0.0.1:{port}/v1", "model": "local-7b", "apiKey": "local-secret" }}
         }}"#
     );
-    let raw = EasyOfficeIpcRouter::dispatch("run_smart_assistant", &req).unwrap();
+    let raw = ConsorsOfficeIpcRouter::dispatch("run_smart_assistant", &req).unwrap();
     stop.store(true, Ordering::Release);
     let captured_http = handle.join().unwrap();
     assert!(captured_http.contains("POST /v1/chat/completions HTTP/1.1"));
@@ -303,12 +303,12 @@ fn local_http_mock_llm_roundtrip_ask_block_redirect_and_size_guards() {
     let req_redir = format!(
         r#"{{"action":"copilot_test_provider","provider":{{"kind":"local_http","baseUrl":"http://127.0.0.1:{port_redir}/v1","model":"local-7b","apiKey":""}}}}"#
     );
-    let redir_res = EasyOfficeIpcRouter::dispatch("run_smart_assistant", &req_redir);
+    let redir_res = ConsorsOfficeIpcRouter::dispatch("run_smart_assistant", &req_redir);
     stop_redir.store(true, Ordering::Release);
     let _ = handle_redir.join().unwrap();
     assert!(matches!(
         redir_res,
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
 
     let gzip_resp = "HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}".to_string();
@@ -316,7 +316,7 @@ fn local_http_mock_llm_roundtrip_ask_block_redirect_and_size_guards() {
     let req_gz = format!(
         r#"{{"action":"copilot_test_provider","provider":{{"kind":"local_http","baseUrl":"http://127.0.0.1:{port_gz}/v1","model":"local-7b","apiKey":""}}}}"#
     );
-    let gz_res = EasyOfficeIpcRouter::dispatch("run_smart_assistant", &req_gz);
+    let gz_res = ConsorsOfficeIpcRouter::dispatch("run_smart_assistant", &req_gz);
     stop_gz.store(true, Ordering::Release);
     let _ = handle_gz.join().unwrap();
     assert!(gz_res.is_err());
@@ -326,7 +326,7 @@ fn local_http_mock_llm_roundtrip_ask_block_redirect_and_size_guards() {
     let req_big = format!(
         r#"{{"action":"copilot_test_provider","provider":{{"kind":"local_http","baseUrl":"http://127.0.0.1:{port_big}/v1","model":"local-7b","apiKey":""}}}}"#
     );
-    let big_res = EasyOfficeIpcRouter::dispatch("run_smart_assistant", &req_big);
+    let big_res = ConsorsOfficeIpcRouter::dispatch("run_smart_assistant", &req_big);
     stop_big.store(true, Ordering::Release);
     let _ = handle_big.join().unwrap();
     assert!(big_res.is_err());
@@ -339,8 +339,8 @@ fn resource_budgets_fail_closed_with_resource_budget_exceeded() {
         "a".repeat(16_385)
     );
     assert!(matches!(
-        EasyOfficeIpcRouter::dispatch("run_smart_assistant", &over_prompt),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        ConsorsOfficeIpcRouter::dispatch("run_smart_assistant", &over_prompt),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     let hist_items = vec![r#"{"role":"user","text":"hi"}"#; 33].join(",");
@@ -348,8 +348,8 @@ fn resource_budgets_fail_closed_with_resource_budget_exceeded() {
         r#"{{"action":"copilot_run","mode":"ask","module":"DOC","prompt":"요약","history":[{hist_items}],"provider":{{"kind":"ollama"}}}}"#
     );
     assert!(matches!(
-        EasyOfficeIpcRouter::dispatch("run_smart_assistant", &over_history),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        ConsorsOfficeIpcRouter::dispatch("run_smart_assistant", &over_history),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     let cells = vec![r#"{"coord":"A1","raw":"1","value":"1"}"#; 10_001].join(",");
@@ -357,8 +357,8 @@ fn resource_budgets_fail_closed_with_resource_budget_exceeded() {
         r#"{{"action":"copilot_run","mode":"ask","module":"SHEET","prompt":"요약","context":{{"sheet":{{"name":"S1","cells":[{cells}]}}}},"provider":{{"kind":"ollama"}}}}"#
     );
     assert!(matches!(
-        EasyOfficeIpcRouter::dispatch("run_smart_assistant", &over_cells),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        ConsorsOfficeIpcRouter::dispatch("run_smart_assistant", &over_cells),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     let paras = vec![r#""문단""#; 2_049].join(",");
@@ -366,8 +366,8 @@ fn resource_budgets_fail_closed_with_resource_budget_exceeded() {
         r#"{{"action":"copilot_run","mode":"ask","module":"DOC","prompt":"요약","context":{{"doc":{{"paragraphs":[{paras}]}}}},"provider":{{"kind":"ollama"}}}}"#
     );
     assert!(matches!(
-        EasyOfficeIpcRouter::dispatch("run_smart_assistant", &over_paras),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        ConsorsOfficeIpcRouter::dispatch("run_smart_assistant", &over_paras),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     let slides = vec![r#"{"title":"T","bullets":[],"notes":""}"#; 257].join(",");
@@ -375,8 +375,8 @@ fn resource_budgets_fail_closed_with_resource_budget_exceeded() {
         r#"{{"action":"copilot_run","mode":"ask","module":"SLIDE","prompt":"요약","context":{{"slide":{{"activeIndex":0,"slides":[{slides}]}}}},"provider":{{"kind":"ollama"}}}}"#
     );
     assert!(matches!(
-        EasyOfficeIpcRouter::dispatch("run_smart_assistant", &over_slides),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        ConsorsOfficeIpcRouter::dispatch("run_smart_assistant", &over_slides),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     let over_key = format!(
@@ -384,8 +384,8 @@ fn resource_budgets_fail_closed_with_resource_budget_exceeded() {
         "k".repeat(4_097)
     );
     assert!(matches!(
-        EasyOfficeIpcRouter::dispatch("run_smart_assistant", &over_key),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        ConsorsOfficeIpcRouter::dispatch("run_smart_assistant", &over_key),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 
@@ -418,7 +418,7 @@ fn llm_chunked_plaintext_fallback_invalid_op_filter_and_shell_writer_hook() {
           "provider": {{ "kind": "local_http", "baseUrl": "http://127.0.0.1:{port}/v1/chat/completions", "model": "local-m", "apiKey": "" }}
         }}"#
     );
-    let raw = EasyOfficeIpcRouter::dispatch("run_smart_assistant", &req).unwrap();
+    let raw = ConsorsOfficeIpcRouter::dispatch("run_smart_assistant", &req).unwrap();
     stop.store(true, Ordering::Release);
     let _ = handle.join().unwrap();
     let obj = parse_obj(&raw);
@@ -431,7 +431,7 @@ fn llm_chunked_plaintext_fallback_invalid_op_filter_and_shell_writer_hook() {
         Some(false)
     );
 
-    let llm_callback = |http_req: &easyoffice_app::CopilotLlmRequest| -> Result<String, easyoffice_app::WireTransportError> {
+    let llm_callback = |http_req: &consorsoffice_app::CopilotLlmRequest| -> Result<String, consorsoffice_app::WireTransportError> {
         assert!(http_req.is_https);
         assert_eq!(http_req.host, "93.184.216.34");
         let assistant_payload = r##"{"reply":"검증 테스트","operations":[{"kind":"sheet.write","sheet":"Sheet1","range":"../../bad","cells":[{"coord":"A1","raw":"x"}]},{"kind":"sheet.format","sheet":"Sheet1","range":"A1:B2","fill":"red","color":"#112233","bold":true}],"locations":[]}"##;
@@ -459,7 +459,7 @@ fn llm_chunked_plaintext_fallback_invalid_op_filter_and_shell_writer_hook() {
       "context": { "sheet": { "name": "Sheet1", "cells": [] } },
       "provider": { "kind": "remote_https", "baseUrl": "https://93.184.216.34/v1", "model": "m1", "apiKey": "k1" }
     }"#;
-    let res = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let res = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         remote_req,
         "",
@@ -481,7 +481,7 @@ fn llm_chunked_plaintext_fallback_invalid_op_filter_and_shell_writer_hook() {
 
     // P1: PII protection count & single-turn allowPiiOnce non-persistent override.
     let captured_prompt = std::sync::Mutex::new(String::new());
-    let pii_cb = |http_req: &easyoffice_app::CopilotLlmRequest| -> Result<String, easyoffice_app::WireTransportError> {
+    let pii_cb = |http_req: &consorsoffice_app::CopilotLlmRequest| -> Result<String, consorsoffice_app::WireTransportError> {
         *captured_prompt.lock().unwrap() = http_req.body_json.clone();
         let reply = if http_req.body_json.contains("hong@example.com") {
             "원문 수신 확인"
@@ -512,7 +512,7 @@ fn llm_chunked_plaintext_fallback_invalid_op_filter_and_shell_writer_hook() {
       "context": { "doc": { "paragraphs": [] } },
       "provider": { "kind": "remote_https", "baseUrl": "https://93.184.216.34/v1", "model": "m1", "apiKey": "k1" }
     }"#;
-    let res_redacted = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let res_redacted = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         pii_req_default,
         "",
@@ -544,7 +544,7 @@ fn llm_chunked_plaintext_fallback_invalid_op_filter_and_shell_writer_hook() {
       "context": { "doc": { "paragraphs": [] } },
       "provider": { "kind": "remote_https", "baseUrl": "https://93.184.216.34/v1", "model": "m1", "apiKey": "k1" }
     }"#;
-    let res_once = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let res_once = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         pii_req_once,
         "",
@@ -566,7 +566,7 @@ fn llm_chunked_plaintext_fallback_invalid_op_filter_and_shell_writer_hook() {
     assert!(captured_prompt.lock().unwrap().contains("hong@example.com"));
 
     // Next turn without allowPiiOnce must re-enable PII redaction automatically.
-    let res_next = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let res_next = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         pii_req_default,
         "",

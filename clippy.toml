@@ -1,4 +1,4 @@
-# Workspace Clippy configuration (EasyOffice).
+# Workspace Clippy configuration (ConsorsOffice).
 #
 # Guard cross-platform path and temporary-file invariants at compile time.
 # An audited call site that genuinely needs a disallowed method documents why

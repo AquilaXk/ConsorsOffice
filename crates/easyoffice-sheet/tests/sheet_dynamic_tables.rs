@@ -3,9 +3,11 @@
 #![allow(clippy::unwrap_used, reason = "integration tests assert via unwrap")]
 
 mod dynamic_support;
+use consorsoffice_formats::CellBox;
+use consorsoffice_sheet::{
+    Axis, AxisBudget, AxisEdit, EditKind, WorkbookEngine, WorkbookEvalTarget,
+};
 use dynamic_support::new_empty_model;
-use easyoffice_formats::CellBox;
-use easyoffice_sheet::{Axis, AxisBudget, AxisEdit, EditKind, WorkbookEngine, WorkbookEvalTarget};
 
 fn boxes(list: &[&str]) -> Vec<CellBox> {
     list.iter().map(|r| CellBox::parse(r).unwrap()).collect()

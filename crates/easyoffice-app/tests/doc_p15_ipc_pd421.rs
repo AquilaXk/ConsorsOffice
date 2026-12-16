@@ -2,11 +2,11 @@
 //! - DOC `hyphenation` JSON save -> DOCX/ODT -> decode open JSON round-trip + Fail-Closed bounds.
 //! - ODT & HWPX fields, bookmarks, and table headerRows round-trip over `convert_document_format`.
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::StrictJsonValue;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::StrictJsonValue;
 
 fn dispatch(cmd: &str, payload: &str) -> StrictJsonValue {
-    let raw = EasyOfficeIpcRouter::dispatch(cmd, payload).expect("ipc dispatch ok");
+    let raw = ConsorsOfficeIpcRouter::dispatch(cmd, payload).expect("ipc dispatch ok");
     StrictJsonValue::parse(&raw).expect("valid response json")
 }
 
@@ -65,7 +65,7 @@ fn doc_hyphenation_round_trips_over_ipc_for_docx_and_odt_and_rejects_bad_bounds(
         "{\"sourceFormat\":\"docx\",\"targetFormat\":\"docx\",\"title\":\"x\",\"hyphenation\":{\"auto\":true,\"limit\":40000},\"blocks\":[{\"type\":\"paragraph\",\"runs\":[{\"text\":\"a\"}]}]}",
     ] {
         assert!(
-            EasyOfficeIpcRouter::dispatch("convert_document_format", bad).is_err(),
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", bad).is_err(),
             "hostile hyphenation must fail closed: {bad}"
         );
     }

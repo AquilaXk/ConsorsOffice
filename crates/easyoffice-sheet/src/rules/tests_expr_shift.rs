@@ -2,7 +2,7 @@ use super::cf::truthy;
 use super::expr_shift::RuleExprTemplate;
 use super::shift::shift_formula;
 use crate::{EvalContext, PackedCellCoordinate, WorkbookEngine};
-use easyoffice_formats::{
+use consorsoffice_formats::{
     parse_sqref, CellBorders, CfKind, CfRule, CfStyle, DefinedName, SheetRules,
 };
 

@@ -10,7 +10,7 @@ use super::{
 use crate::pages_proto::Message;
 use crate::pages_schema::{change, hyperlink, settings, storage, style, ty};
 use crate::pdf_text_wrap::wrap_spans;
-use crate::{EasyOfficeError, RichLineSpacing, RichListNumber};
+use crate::{ConsorsOfficeError, RichLineSpacing, RichListNumber};
 
 /// Height of one text line in points, for the page estimate that numbers per-page footnotes.
 fn line_height_pt(size_pt: f32, spacing: Option<RichLineSpacing>) -> f32 {
@@ -46,14 +46,14 @@ const UNKNOWN_LIST_FORMAT: &str = "알 수 없는 목록 번호 형식(1. 형식
 
 /// Entries `(character index, object id)` of an object attribute table that point at an object.
 /// Malformed tables and entries are ignored, while entry caps fail closed.
-fn table_objects(st: &Message<'_>, field: u32) -> Result<Vec<(u64, u64)>, EasyOfficeError> {
+fn table_objects(st: &Message<'_>, field: u32) -> Result<Vec<(u64, u64)>, ConsorsOfficeError> {
     let Some(table) = st.sub(field).ok().flatten() else {
         return Ok(Vec::new());
     };
     let mut out = Vec::new();
     let res = table.for_each_sub(storage::TABLE_ENTRIES, |e| {
         if out.len() >= MAX_MARK_ENTRIES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "Pages 표식 테이블 항목 수 한도 초과".to_string(),
             ));
         }
@@ -65,7 +65,7 @@ fn table_objects(st: &Message<'_>, field: u32) -> Result<Vec<(u64, u64)>, EasyOf
         }
         Ok(())
     });
-    if let Err(err @ EasyOfficeError::ResourceBudgetExceeded(_)) = res {
+    if let Err(err @ ConsorsOfficeError::ResourceBudgetExceeded(_)) = res {
         return Err(err);
     }
     Ok(out)
@@ -103,7 +103,7 @@ impl Reader<'_> {
         &mut self,
         st: &Message<'_>,
         marks: &[(u64, u64)],
-    ) -> Result<Vec<FootnoteMark>, EasyOfficeError> {
+    ) -> Result<Vec<FootnoteMark>, ConsorsOfficeError> {
         let text = st.text(storage::TEXT)?;
         let para_styles = AttrTable::parse(st, storage::PARA_STYLE_TABLE)?;
         let char_styles = AttrTable::parse(st, storage::CHAR_STYLE_TABLE)?;
@@ -204,7 +204,7 @@ impl Reader<'_> {
         &mut self,
         st: &Message<'_>,
         deleted_ranges: &[(u64, u64)],
-    ) -> Result<Vec<FootnoteMark>, EasyOfficeError> {
+    ) -> Result<Vec<FootnoteMark>, ConsorsOfficeError> {
         let mut marks: Vec<(u64, u64)> = Vec::new();
         for field in [storage::FOOTNOTE_TABLE, storage::FOOTNOTE_TABLE_V2] {
             for (idx, id) in table_objects(st, field)? {
@@ -213,7 +213,7 @@ impl Reader<'_> {
                 }
                 if self.objects.get(id).is_some_and(|o| is_footnote(o.type_id)) {
                     if marks.len() >= MAX_MARK_ENTRIES {
-                        return Err(EasyOfficeError::ResourceBudgetExceeded(
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                             "Pages 각주 표식 수 한도 초과".to_string(),
                         ));
                     }
@@ -261,7 +261,7 @@ impl Reader<'_> {
     /// Hyperlink run table of a storage: the value in effect at a character is the hyperlink
     /// object there, `None` where an entry ends the link. Only addresses of a known safe kind are
     /// kept; the others are counted.
-    pub(super) fn link_table(&mut self, st: &Message<'_>) -> Result<AttrTable, EasyOfficeError> {
+    pub(super) fn link_table(&mut self, st: &Message<'_>) -> Result<AttrTable, ConsorsOfficeError> {
         let mut best: Vec<(u64, Option<u64>)> = Vec::new();
         for field in [storage::SMARTFIELD_TABLE, storage::LANGUAGE_OR_FIELD_TABLE] {
             let Some(table) = st.sub(field).ok().flatten() else {
@@ -270,7 +270,7 @@ impl Reader<'_> {
             let mut entries: Vec<(u64, Option<u64>)> = Vec::new();
             let res = table.for_each_sub(storage::TABLE_ENTRIES, |e| {
                 if entries.len() >= MAX_MARK_ENTRIES {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                         "Pages 하이퍼링크 표 항목 수 한도 초과".to_string(),
                     ));
                 }
@@ -279,7 +279,7 @@ impl Reader<'_> {
                 }
                 Ok(())
             });
-            if let Err(err @ EasyOfficeError::ResourceBudgetExceeded(_)) = res {
+            if let Err(err @ ConsorsOfficeError::ResourceBudgetExceeded(_)) = res {
                 return Err(err);
             }
             let has_link = entries.iter().any(|(_, id)| {
@@ -334,7 +334,7 @@ impl Reader<'_> {
     pub(super) fn comment_texts(
         &mut self,
         st: &Message<'_>,
-    ) -> Result<Vec<String>, EasyOfficeError> {
+    ) -> Result<Vec<String>, ConsorsOfficeError> {
         let mut found: Vec<(u64, u64)> = Vec::new();
         for table in storage::MARK_TABLES {
             for (idx, id) in table_objects(st, table)? {
@@ -344,7 +344,7 @@ impl Reader<'_> {
                     .is_some_and(|o| is_comment_anchor(o.type_id))
                 {
                     if found.len() >= MAX_COMMENTS {
-                        return Err(EasyOfficeError::ResourceBudgetExceeded(
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                             "Pages 댓글 수 한도 초과".to_string(),
                         ));
                     }
@@ -425,7 +425,7 @@ impl Reader<'_> {
         &mut self,
         st: &Message<'_>,
         flow: Flow,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         for table in storage::MARK_TABLES {
             for (_, id) in table_objects(st, table)? {
                 let Some(type_id) = self.objects.get(id).map(|o| o.type_id) else {
@@ -529,7 +529,7 @@ mod tests {
         let msg = Message::parse(&st_bytes).unwrap();
         assert!(matches!(
             table_objects(&msg, storage::FOOTNOTE_TABLE),
-            Err(EasyOfficeError::ResourceBudgetExceeded(_))
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
         ));
     }
 
@@ -581,7 +581,7 @@ mod tests {
         };
         assert!(matches!(
             reader.comment_texts(&st_msg),
-            Err(EasyOfficeError::ResourceBudgetExceeded(_))
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
         ));
     }
 }

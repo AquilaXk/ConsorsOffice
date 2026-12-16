@@ -13,7 +13,7 @@ import path from "node:path";
 import { cargoVersion } from "./verify-rhwp-upstream.mjs";
 
 export const SVG2PDF_DIR = "vendor/svg2pdf";
-/** Records the files of `vendor/svg2pdf` that carry an easyoffice patch on top of rhwp's copy. */
+/** Records the files of `vendor/svg2pdf` that carry an consorsoffice patch on top of rhwp's copy. */
 export const LOCAL_PATCHES_FILE = "config/svg2pdf-local-patches.json";
 const OID_SHORT = 10;
 

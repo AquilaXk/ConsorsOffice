@@ -1,4 +1,4 @@
-//! Pure command-line argument parser for the `easyoffice-app` binary.
+//! Pure command-line argument parser for the `consorsoffice-app` binary.
 //!
 //! The parser never touches the environment, the network, or stdout so every
 //! accepted and rejected argument shape can be verified by unit tests.
@@ -13,7 +13,7 @@ pub const MAX_INSPECT_ITEMS_ARG: usize = 10_000;
 
 /// Usage text printed by `--help` / `-h`.
 pub const CLI_USAGE: &str = "\
-Usage: easyoffice-app [OPTIONS]
+Usage: consorsoffice-app [OPTIONS]
 
 Options:
   --serve [PORT]     [Developer/testing only - not for end users / 개발·테스트 전용]

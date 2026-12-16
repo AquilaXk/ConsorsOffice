@@ -1,8 +1,8 @@
 //! The defined names of a sheet payload reach the XLSX and ODS file, come back to the page as the same
 //! `names` list, and a bad list refuses the whole save (PD-214).
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{read_sheet_styling, DocumentFormat};
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{read_sheet_styling, DocumentFormat};
 
 fn json_str_field<'a>(json: &'a str, key: &str) -> &'a str {
     let marker = format!("\"{key}\":\"");
@@ -15,17 +15,17 @@ fn save(dst: &str, names: &str) -> Result<Vec<u8>, String> {
     let payload = format!(
         r#"{{"sourceFormat":"xlsx","targetFormat":"{dst}","title":"t","names":{names},"sheets":[{{"name":"시트","cells":[{{"ref":"A1","raw":"1"}},{{"ref":"B1","raw":"=세율*A1"}}]}},{{"name":"Data","cells":[{{"ref":"A1","raw":"2"}}]}}]}}"#
     );
-    let json = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload)
+    let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload)
         .map_err(|e| e.to_string())?;
-    Ok(EasyOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap())
+    Ok(ConsorsOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap())
 }
 
 fn open(dst: &str, bytes: &[u8]) -> String {
     let payload = format!(
         r#"{{"action":"decode","fileName":"s.{dst}","sourceBase64":"{}"}}"#,
-        EasyOfficeIpcRouter::encode_base64(bytes)
+        ConsorsOfficeIpcRouter::encode_base64(bytes)
     );
-    EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap()
+    ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap()
 }
 
 const NAMES: &str = r#"[{"name":"세율","refersTo":"0.1","comment":"부가세"},{"name":"Prices","refersTo":"'시트'!$A$1:$B$1"},{"name":"Local","scope":"Data","refersTo":"Data!$A$1","hidden":true}]"#;
@@ -63,7 +63,7 @@ fn the_names_reach_the_file_and_come_back_as_the_same_list() {
 fn a_bad_list_refuses_the_save() {
     let many = format!(
         "[{}]",
-        (0..easyoffice_formats::MAX_NAMES + 1)
+        (0..consorsoffice_formats::MAX_NAMES + 1)
             .map(|i| format!(r#"{{"name":"n_{i}","refersTo":"1"}}"#))
             .collect::<Vec<_>>()
             .join(",")

@@ -1,8 +1,8 @@
 //! PD-465: `textCols` of a text object crosses the structured save wire and comes back from PPTX; an ODP save says it leaves
 //! the columns out; a count or gap outside the limits refuses the save.
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::StrictJsonValue;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::StrictJsonValue;
 
 type Obj = Vec<(String, StrictJsonValue)>;
 
@@ -23,7 +23,7 @@ fn save_req(target: &str, element: &str) -> String {
 }
 
 fn saved(req: &str) -> Obj {
-    let save = EasyOfficeIpcRouter::dispatch("convert_document_format", req).unwrap();
+    let save = ConsorsOfficeIpcRouter::dispatch("convert_document_format", req).unwrap();
     StrictJsonValue::parse(&save)
         .unwrap()
         .as_object()
@@ -36,7 +36,7 @@ fn decoded(req: &str) -> Obj {
         .as_str()
         .unwrap()
         .to_string();
-    let dec = EasyOfficeIpcRouter::dispatch(
+    let dec = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(r#"{{"action":"decode","fileName":"m.pptx","sourceBase64":"{b64}"}}"#),
     )
@@ -98,7 +98,7 @@ fn columns_outside_the_limits_refuse_the_save() {
     ] {
         let req = save_req("pptx", &text(extra));
         assert!(
-            EasyOfficeIpcRouter::dispatch("convert_document_format", &req).is_err(),
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &req).is_err(),
             "{extra}"
         );
     }

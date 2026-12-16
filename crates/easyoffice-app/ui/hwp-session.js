@@ -21,10 +21,10 @@
   const AUTOSAVE_IDLE_MS = 5000;
   const AUTOSAVE_MAX_WAIT_MS = 30000;
   const AUTOSAVE_STALE_MS = 7 * 24 * 3600 * 1000;
-  const DB_NAME = "easyoffice.hwp.autosave.v1";
+  const DB_NAME = "consorsoffice.hwp.autosave.v1";
   const RECORD_STORE = "records";
   const META_STORE = "meta";
-  const TAB_ID_KEY = "easyoffice.hwp.tabId";
+  const TAB_ID_KEY = "consorsoffice.hwp.tabId";
   const PREFIX_BYTES = 16;
   const MSG_TEXT_ONLY = "한글 편집기로 열지 못해 텍스트만 불러왔습니다. 서식·표·그림은 유지되지 않으며 이 상태로 저장하면 서식이 사라집니다.";
   const REFUSED = /DRM|지원하지 않는 암호화|암호화된 문서를 열 수 없습니다/;
@@ -344,7 +344,7 @@
 
     // ---- open --------------------------------------------------------------------------
 
-    // Entry gate: EasyOffice FormatDetector signature/size check through the existing IPC. Only the
+    // Entry gate: ConsorsOffice FormatDetector signature/size check through the existing IPC. Only the
     // first bytes are sent: the extension hint selects the format and its magic bytes are verified.
     async function detect(name, data) {
       const res = await deps.invokeIpc("detect_format", JSON.stringify({
@@ -854,7 +854,7 @@
       return out;
     }
 
-    // 파일 ▸ PDF 가져오기… (PD-403 · PD-477): converts PDF -> HWPX through EasyOffice's pure-Rust converter
+    // 파일 ▸ PDF 가져오기… (PD-403 · PD-477): converts PDF -> HWPX through ConsorsOffice's pure-Rust converter
     // (no WASM pdf-import bloat or vulnerable dependencies) and loads the result into the Hangul editor.
     async function importPdfFromBytes(fileName, rawBytes) {
       const name = baseName(fileName) || "document.pdf";

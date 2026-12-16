@@ -10,7 +10,7 @@ use crate::pages_iwa::{decode_stream_into_table, decompress_iwa_into, MAX_DOCUME
 use crate::pages_proto::ObjectTable;
 use crate::zip_path_tracker::ZipPathTracker;
 use crate::{
-    open_guarded, DocumentFormat, EasyOfficeError, FormatDetector, OpenLimits, XmlSanitizer,
+    open_guarded, ConsorsOfficeError, DocumentFormat, FormatDetector, OpenLimits, XmlSanitizer,
     ZipArchiveCodec, ZipArchiveEntry, ZipBinaryBudget, ZipEntryDescriptor, ZipSecurityGuard,
     ZipSecurityPolicy,
 };
@@ -396,9 +396,9 @@ fn is_properties_plist_encrypted(data: &[u8]) -> bool {
     }
 }
 
-fn check_nested_index_zip_encryption(bytes: &[u8]) -> Result<(), EasyOfficeError> {
+fn check_nested_index_zip_encryption(bytes: &[u8]) -> Result<(), ConsorsOfficeError> {
     if is_ole2_offcrypto_encrypted(bytes) {
-        return Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        return Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pages,
         ));
     }
@@ -413,7 +413,7 @@ fn check_nested_index_zip_encryption(bytes: &[u8]) -> Result<(), EasyOfficeError
             for index in 0..opened.archive.len() {
                 if let Ok(file) = opened.archive.by_index_raw(index) {
                     if file.encrypted() {
-                        return Err(EasyOfficeError::EncryptedDocumentUnsupported(
+                        return Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
                             DocumentFormat::Pages,
                         ));
                     }
@@ -422,7 +422,7 @@ fn check_nested_index_zip_encryption(bytes: &[u8]) -> Result<(), EasyOfficeError
                             .iter()
                             .any(|suffix| ends_with_ignore_ascii_case(name, suffix))
                     }) {
-                        return Err(EasyOfficeError::EncryptedDocumentUnsupported(
+                        return Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
                             DocumentFormat::Pages,
                         ));
                     }
@@ -436,12 +436,12 @@ fn check_nested_index_zip_encryption(bytes: &[u8]) -> Result<(), EasyOfficeError
 fn remaining_zip_policy(
     policy: &ZipSecurityPolicy,
     outer_entries: &[ZipArchiveEntry],
-) -> Result<(ZipSecurityPolicy, u64), EasyOfficeError> {
+) -> Result<(ZipSecurityPolicy, u64), ConsorsOfficeError> {
     let outer_bytes = outer_entries
         .iter()
         .try_fold(0u64, |acc, e| acc.checked_add(e.data.len() as u64))
         .ok_or_else(|| {
-            EasyOfficeError::ResourceBudgetExceeded(
+            ConsorsOfficeError::ResourceBudgetExceeded(
                 "Pages 패키지 압축 해제 크기가 한도를 초과했습니다.".to_string(),
             )
         })?;
@@ -466,11 +466,11 @@ fn remaining_zip_policy(
     Ok((inner_policy, remaining_bytes))
 }
 
-fn normalize_index_zip_path(raw: &str) -> Result<String, EasyOfficeError> {
+fn normalize_index_zip_path(raw: &str) -> Result<String, ConsorsOfficeError> {
     if raw.ends_with('/') {
         let trimmed = raw.trim_end_matches('/');
         if raw.len() - trimmed.len() != 1 {
-            return Err(EasyOfficeError::SecurityViolation(format!(
+            return Err(ConsorsOfficeError::SecurityViolation(format!(
                 "Index.zip 내부의 비정상 경로: {raw}"
             )));
         }
@@ -483,7 +483,7 @@ fn normalize_index_zip_path(raw: &str) -> Result<String, EasyOfficeError> {
                 .next()
                 .is_some_and(|seg| seg.eq_ignore_ascii_case("index"))
             {
-                return Err(EasyOfficeError::SecurityViolation(format!(
+                return Err(ConsorsOfficeError::SecurityViolation(format!(
                     "Index.zip 내부의 중복 Index/ 경로: {raw}"
                 )));
             }
@@ -495,7 +495,7 @@ fn normalize_index_zip_path(raw: &str) -> Result<String, EasyOfficeError> {
             ZipSecurityGuard::validate_entry_path(&normalized)?;
             return Ok(normalized);
         }
-        return Err(EasyOfficeError::SecurityViolation(format!(
+        return Err(ConsorsOfficeError::SecurityViolation(format!(
             "Index.zip 내부의 비정상 경로: {raw}"
         )));
     }
@@ -507,7 +507,7 @@ fn normalize_index_zip_path(raw: &str) -> Result<String, EasyOfficeError> {
                 .next()
                 .is_some_and(|seg| seg.eq_ignore_ascii_case("index"))
         {
-            return Err(EasyOfficeError::SecurityViolation(format!(
+            return Err(ConsorsOfficeError::SecurityViolation(format!(
                 "Index.zip 내부의 중복 Index/ 경로: {raw}"
             )));
         }
@@ -519,13 +519,13 @@ fn normalize_index_zip_path(raw: &str) -> Result<String, EasyOfficeError> {
         .next()
         .is_some_and(|seg| seg.eq_ignore_ascii_case("index"))
     {
-        return Err(EasyOfficeError::SecurityViolation(format!(
+        return Err(ConsorsOfficeError::SecurityViolation(format!(
             "Index.zip 내부의 비정상 경로: {raw}"
         )));
     }
     if let Some(rest) = raw.strip_prefix("Tables/") {
         if rest.is_empty() {
-            return Err(EasyOfficeError::SecurityViolation(format!(
+            return Err(ConsorsOfficeError::SecurityViolation(format!(
                 "Index.zip 내부의 비정상 경로: {raw}"
             )));
         }
@@ -543,7 +543,7 @@ fn normalize_index_zip_path(raw: &str) -> Result<String, EasyOfficeError> {
         ZipSecurityGuard::validate_entry_path(&normalized)?;
         return Ok(normalized);
     }
-    Err(EasyOfficeError::SecurityViolation(format!(
+    Err(ConsorsOfficeError::SecurityViolation(format!(
         "Index.zip 내부의 비정상 경로: {raw}"
     )))
 }
@@ -552,13 +552,15 @@ fn unpack_and_merge_index_zip(
     entries: Vec<ZipArchiveEntry>,
     prefix: &str,
     policy: &ZipSecurityPolicy,
-) -> Result<Vec<ZipArchiveEntry>, EasyOfficeError> {
+) -> Result<Vec<ZipArchiveEntry>, ConsorsOfficeError> {
     check_nested_index_zip_encryption(
         &entries
             .iter()
             .find(|e| e.path.strip_prefix(prefix).unwrap_or(&e.path) == "Index.zip")
             .ok_or_else(|| {
-                EasyOfficeError::CorruptedContainer("Pages 패키지에 Index.zip이 없습니다.".into())
+                ConsorsOfficeError::CorruptedContainer(
+                    "Pages 패키지에 Index.zip이 없습니다.".into(),
+                )
             })?
             .data,
     )?;
@@ -580,21 +582,21 @@ fn unpack_and_merge_index_zip(
         }
     }
     let index_zip_bytes = index_zip_bytes.ok_or_else(|| {
-        EasyOfficeError::CorruptedContainer("Pages 패키지에 Index.zip이 없습니다.".into())
+        ConsorsOfficeError::CorruptedContainer("Pages 패키지에 Index.zip이 없습니다.".into())
     })?;
 
     let raw_inner = ZipArchiveCodec::unpack(&index_zip_bytes, &inner_policy).map_err(|err| {
         match err {
-            EasyOfficeError::EncryptedDocumentUnsupported(_) => {
-                EasyOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pages)
+            ConsorsOfficeError::EncryptedDocumentUnsupported(_) => {
+                ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pages)
             }
-            EasyOfficeError::SecurityViolation(ref msg) if msg.contains("엔트리 개수") => {
-                EasyOfficeError::ResourceBudgetExceeded(msg.clone())
+            ConsorsOfficeError::SecurityViolation(ref msg) if msg.contains("엔트리 개수") => {
+                ConsorsOfficeError::ResourceBudgetExceeded(msg.clone())
             }
-            EasyOfficeError::DecompressionBombDetected { ratio, max_ratio }
+            ConsorsOfficeError::DecompressionBombDetected { ratio, max_ratio }
                 if ratio <= max_ratio =>
             {
-                EasyOfficeError::ResourceBudgetExceeded(format!(
+                ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "중첩 Index.zip 압축 해제 크기가 잔여 예산({remaining_bytes} bytes)을 초과했습니다."
                 ))
             }
@@ -617,7 +619,7 @@ fn unpack_and_merge_index_zip(
             .iter()
             .any(|suffix| ends_with_ignore_ascii_case(&norm_path, suffix))
         {
-            return Err(EasyOfficeError::EncryptedDocumentUnsupported(
+            return Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
                 DocumentFormat::Pages,
             ));
         }
@@ -660,7 +662,7 @@ fn unpack_and_merge_index_zip(
 }
 
 /// Loads every IWA record of a Pages package under `ZipSecurityPolicy::default()`.
-pub fn load_package(bytes: &[u8]) -> Result<PagesPackage, EasyOfficeError> {
+pub fn load_package(bytes: &[u8]) -> Result<PagesPackage, ConsorsOfficeError> {
     load_package_with_policy(bytes, &ZipSecurityPolicy::default())
 }
 
@@ -669,10 +671,10 @@ pub fn load_package(bytes: &[u8]) -> Result<PagesPackage, EasyOfficeError> {
 pub fn load_package_with_policy(
     bytes: &[u8],
     policy: &ZipSecurityPolicy,
-) -> Result<PagesPackage, EasyOfficeError> {
+) -> Result<PagesPackage, ConsorsOfficeError> {
     let entries = ZipArchiveCodec::unpack(bytes, policy).map_err(|err| match err {
-        EasyOfficeError::EncryptedDocumentUnsupported(_) => {
-            EasyOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pages)
+        ConsorsOfficeError::EncryptedDocumentUnsupported(_) => {
+            ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pages)
         }
         other => other,
     })?;
@@ -689,7 +691,7 @@ pub fn load_package_with_policy(
             && is_properties_plist_encrypted(&e.data)
     });
     if encrypted_entry || encrypted_plist {
-        return Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        return Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pages,
         ));
     }
@@ -721,9 +723,11 @@ pub fn load_package_with_policy(
                 "index.xml" | "index.xml.gz"
             )
         }) {
-            return Err(EasyOfficeError::InvalidArgument(LEGACY_MESSAGE.to_string()));
+            return Err(ConsorsOfficeError::InvalidArgument(
+                LEGACY_MESSAGE.to_string(),
+            ));
         }
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "Pages 패키지에 Index/*.iwa 항목이 없습니다.".to_string(),
         ));
     }

@@ -3,9 +3,9 @@
 
 use crate::eval_limit::LimitGuard;
 use crate::sheet_session::{Applied, Limits, Registry, LIMITS};
-use crate::EasyOfficeIpcRouter;
-use easyoffice_formats::{EasyOfficeError, ZipArchiveCodec, ZipSecurityPolicy};
-use easyoffice_sheet::{CellChange, PackedCellCoordinate};
+use crate::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{ConsorsOfficeError, ZipArchiveCodec, ZipSecurityPolicy};
+use consorsoffice_sheet::{CellChange, PackedCellCoordinate};
 use std::time::{Duration, Instant};
 
 /// A block of numbers and `heavy` formula cells that each read it many times.
@@ -77,13 +77,13 @@ const STATELESS: &str = r#"{"sheet":"Sheet1","targets":[{"cell":"A1"},{"cell":"B
 #[test]
 fn the_stateless_answer_says_it_ran_out_of_time() {
     let _limit = LimitGuard::set(Duration::ZERO);
-    let res = EasyOfficeIpcRouter::dispatch("evaluate_sheet", STATELESS).unwrap();
+    let res = ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", STATELESS).unwrap();
     assert!(res.contains("\"value\":null,"), "{res}");
     assert!(res.contains("\"targetValues\":[null,\"7\"]"), "{res}");
     assert!(res.contains("\"values\":{\"Sheet1!B1\":\"7\"}"), "{res}");
     assert!(!res.contains("#VALUE!"), "{res}");
     assert!(res.ends_with(",\"timedOut\":true}"), "{res}");
-    let one = EasyOfficeIpcRouter::dispatch(
+    let one = ConsorsOfficeIpcRouter::dispatch(
         "evaluate_workbook_formula",
         r#"{"sheet":"Sheet1","expr":"=SUM(C1:C3)","cells":[{"cell":"C1","value":"2"}]}"#,
     )
@@ -96,7 +96,7 @@ fn the_stateless_answer_says_it_ran_out_of_time() {
 
 #[test]
 fn the_stateless_answer_is_unchanged_with_time_to_spare() {
-    let res = EasyOfficeIpcRouter::dispatch("evaluate_sheet", STATELESS).unwrap();
+    let res = ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", STATELESS).unwrap();
     assert!(res.contains("\"targetValues\":[\"5\",\"7\"]"), "{res}");
     assert!(!res.contains("timedOut"), "{res}");
 }
@@ -108,12 +108,12 @@ fn workbook_payload(dst: &str) -> String {
 }
 
 fn converted(dst: &str, payload: &str) -> Vec<u8> {
-    let json = EasyOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap();
+    let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap();
     let marker = "\"convertedBase64\":\"";
     let start = json.find(marker).unwrap() + marker.len();
     let end = json[start..].find('"').unwrap() + start;
     let _ = dst;
-    EasyOfficeIpcRouter::decode_base64(&json[start..end]).unwrap()
+    ConsorsOfficeIpcRouter::decode_base64(&json[start..end]).unwrap()
 }
 
 fn part(package: &[u8], path: &str) -> String {
@@ -151,10 +151,11 @@ fn an_ods_saved_out_of_time_keeps_its_formulas_without_a_value() {
 fn a_save_that_needs_the_values_is_refused_when_it_runs_out_of_time() {
     for dst in ["xls", "csv", "pdf", "docx"] {
         let _limit = LimitGuard::set(Duration::ZERO);
-        let err = EasyOfficeIpcRouter::dispatch("convert_document_format", &workbook_payload(dst))
-            .unwrap_err();
+        let err =
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &workbook_payload(dst))
+                .unwrap_err();
         assert!(
-            matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)),
+            matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)),
             "{dst}: {err:?}"
         );
     }
@@ -163,8 +164,9 @@ fn a_save_that_needs_the_values_is_refused_when_it_runs_out_of_time() {
 #[test]
 fn a_save_with_time_to_spare_still_writes_the_values() {
     for dst in ["xlsx", "xls", "csv"] {
-        let json = EasyOfficeIpcRouter::dispatch("convert_document_format", &workbook_payload(dst))
-            .unwrap();
+        let json =
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &workbook_payload(dst))
+                .unwrap();
         assert!(json.contains("convertedBase64"), "{dst}: {json}");
     }
 }

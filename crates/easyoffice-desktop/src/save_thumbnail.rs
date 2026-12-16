@@ -12,7 +12,7 @@ use crate::pdf_font_fallbacks::add_font_fallbacks;
 use crate::preview::{card, card_source, extract_thumbnail, zip as preview_zip};
 use crate::raster_budget::RasterBudget;
 use crate::save_verify::verify_document_bytes;
-use easyoffice_formats::{
+use consorsoffice_formats::{
     embed_thumbnail, DecodedContent, DocumentFormat, UniversalFormatConverter, XmlSanitizer,
     MAX_EMBED_DOCUMENT_BYTES, MAX_THUMBNAIL_SIDE_PX,
 };
@@ -171,12 +171,12 @@ pub fn with_first_page(
     fonts: &Arc<Database>,
 ) -> Result<Vec<u8>, String> {
     let format = DocumentFormat::from_extension(extension)
-        .filter(|format| easyoffice_formats::supports_thumbnail(*format))
+        .filter(|format| consorsoffice_formats::supports_thumbnail(*format))
         .ok_or_else(|| format!(".{extension}에는 미리보기 그림 자리가 없습니다."))?;
     if document.len() > MAX_EMBED_DOCUMENT_BYTES {
         return Err("문서가 커서 미리보기 그림을 넣지 않습니다.".to_string());
     }
-    if easyoffice_formats::is_password_protected(format, document) {
+    if consorsoffice_formats::is_password_protected(format, document) {
         return Err("암호 문서에는 미리보기 그림을 넣지 않습니다.".to_string());
     }
     let png = render_png(svg, fonts)?;
@@ -193,12 +193,12 @@ pub fn with_drawn_first_page(
     fonts: &Arc<Database>,
 ) -> Result<Vec<u8>, String> {
     let format = DocumentFormat::from_extension(extension)
-        .filter(|format| easyoffice_formats::supports_thumbnail(*format))
+        .filter(|format| consorsoffice_formats::supports_thumbnail(*format))
         .ok_or_else(|| format!(".{extension}에는 미리보기 그림 자리가 없습니다."))?;
     if document.len() > MAX_EMBED_DOCUMENT_BYTES {
         return Err("문서가 커서 미리보기 그림을 넣지 않습니다.".to_string());
     }
-    if easyoffice_formats::is_password_protected(format, document) {
+    if consorsoffice_formats::is_password_protected(format, document) {
         return Err("암호 문서에는 미리보기 그림을 넣지 않습니다.".to_string());
     }
     let png = draw_document_png(format, extension, document, fonts)?;

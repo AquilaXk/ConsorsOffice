@@ -1,5 +1,5 @@
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::StrictJsonValue;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::StrictJsonValue;
 
 fn parse_obj(raw: &str) -> Vec<(String, StrictJsonValue)> {
     match StrictJsonValue::parse(raw).expect("valid json") {
@@ -41,7 +41,7 @@ fn ooxml_open_password_ipc_roundtrip_for_doc_sheet_slide_and_loss_refusal() {
     ];
 
     for (ext, file_name, expected_mod, save_payload, needle) in cases {
-        let saved_raw = EasyOfficeIpcRouter::dispatch("convert_document_format", save_payload)
+        let saved_raw = ConsorsOfficeIpcRouter::dispatch("convert_document_format", save_payload)
             .expect("encrypted save");
         let saved = parse_obj(&saved_raw);
         assert_eq!(str_field(&saved, "status"), "OK");
@@ -52,7 +52,7 @@ fn ooxml_open_password_ipc_roundtrip_for_doc_sheet_slide_and_loss_refusal() {
         let req_no_pw =
             format!(r#"{{"action":"decode","fileName":"{file_name}","sourceBase64":"{b64}"}}"#);
         let resp_no_pw = parse_obj(
-            &EasyOfficeIpcRouter::dispatch("convert_document_format", &req_no_pw).unwrap(),
+            &ConsorsOfficeIpcRouter::dispatch("convert_document_format", &req_no_pw).unwrap(),
         );
         assert_eq!(str_field(&resp_no_pw, "status"), "PASSWORD_REQUIRED");
 
@@ -61,7 +61,7 @@ fn ooxml_open_password_ipc_roundtrip_for_doc_sheet_slide_and_loss_refusal() {
             r#"{{"action":"decode","fileName":"{file_name}","sourceBase64":"{b64}","openPassword":"wrong"}}"#
         );
         let resp_bad_pw = parse_obj(
-            &EasyOfficeIpcRouter::dispatch("convert_document_format", &req_bad_pw).unwrap(),
+            &ConsorsOfficeIpcRouter::dispatch("convert_document_format", &req_bad_pw).unwrap(),
         );
         assert_eq!(str_field(&resp_bad_pw, "status"), "WRONG_PASSWORD");
 
@@ -69,7 +69,7 @@ fn ooxml_open_password_ipc_roundtrip_for_doc_sheet_slide_and_loss_refusal() {
         let req_ok = format!(
             r#"{{"action":"decode","fileName":"{file_name}","sourceBase64":"{b64}","openPassword":"DocPw#2026"}}"#
         );
-        let raw_ok = EasyOfficeIpcRouter::dispatch("convert_document_format", &req_ok).unwrap();
+        let raw_ok = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &req_ok).unwrap();
         let resp_ok = parse_obj(&raw_ok);
         assert_eq!(str_field(&resp_ok, "status"), "OK");
         assert_eq!(str_field(&resp_ok, "module"), expected_mod);
@@ -85,7 +85,7 @@ fn ooxml_open_password_ipc_roundtrip_for_doc_sheet_slide_and_loss_refusal() {
     }
 
     // 4. Saving with openPassword to non-OOXML (ODT) refuses unless acceptPasswordLoss: true
-    let odt_refuse = EasyOfficeIpcRouter::dispatch(
+    let odt_refuse = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         r#"{"sourceFormat":"docx","targetFormat":"odt","forSave":true,"title":"손실거부","openPassword":"DocPw#2026","blocks":[{"type":"paragraph","runs":[{"text":"본문"}]}]}"#,
     )
@@ -95,7 +95,7 @@ fn ooxml_open_password_ipc_roundtrip_for_doc_sheet_slide_and_loss_refusal() {
         "{odt_refuse}"
     );
 
-    let odt_accept = EasyOfficeIpcRouter::dispatch(
+    let odt_accept = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         r#"{"sourceFormat":"docx","targetFormat":"odt","forSave":true,"acceptPasswordLoss":true,"title":"손실허용","openPassword":"DocPw#2026","blocks":[{"type":"paragraph","runs":[{"text":"본문"}]}]}"#,
     )

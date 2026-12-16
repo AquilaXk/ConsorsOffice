@@ -3,7 +3,7 @@
 //! the same bytes on every run and every operating system, the table points at the objects it
 //! lists, and the engine's own reader still accepts the result.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     encode_sheet_pdf, OdsUnpacked, PdfDocumentModel, PdfPageModel, PdfSerializer, SheetStyling,
 };
 use sha2::{Digest, Sha256};

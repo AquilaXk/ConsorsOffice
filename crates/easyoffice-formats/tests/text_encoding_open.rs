@@ -1,7 +1,7 @@
 //! Opening CSV/TSV/TXT/Markdown saved by Korean spreadsheet and editor defaults: UTF-8 (BOM),
 //! UTF-16 with BOM ("유니코드 텍스트") and CP949, with Fail-Closed rejection of anything else.
 
-use easyoffice_formats::{DecodedContent, EasyOfficeError, UniversalFormatConverter};
+use consorsoffice_formats::{ConsorsOfficeError, DecodedContent, UniversalFormatConverter};
 
 fn utf16le_bom(text: &str) -> Vec<u8> {
     let mut out = vec![0xFF, 0xFE];
@@ -72,7 +72,7 @@ fn undecodable_bytes_are_rejected_instead_of_replaced() {
     ] {
         let err = UniversalFormatConverter::decode_rich(&bad, Some("a.csv")).unwrap_err();
         assert!(
-            matches!(err, EasyOfficeError::InvalidUtf8(_)),
+            matches!(err, ConsorsOfficeError::InvalidUtf8(_)),
             "{bad:?} -> {err:?}"
         );
     }

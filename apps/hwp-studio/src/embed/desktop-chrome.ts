@@ -1,4 +1,4 @@
-// EasyOffice extension (참조 앱 port: studio-host `core/desktop-chrome.ts` and `core/platform.ts`,
+// ConsorsOffice extension (참조 앱 port: studio-host `core/desktop-chrome.ts` and `core/platform.ts`,
 // MIT, Copyright (c) 2025-2026 Edward Kim): desktop chrome behaviour of the editor frame.
 //  - On macOS the shortcut text of the static chrome (split-menu items, `title` tooltips) reads
 //    ⌘ ⌥ ⇧ like the menu items that the editor already formats itself.

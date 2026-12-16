@@ -5,7 +5,7 @@
 //! The documents are written after the control word patterns the word processors use (a Word run is
 //! `{\rtlch\fcs1 \af<complex> \ltrch\fcs0 \hich\af<latin>\dbch\af<east>\loch\f<latin> text}`), not copied from a file.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DecodedContent, DocumentFormat, RichBlock, RichDocument, RichParagraph, RichRun,
     UniversalFormatConverter,
 };

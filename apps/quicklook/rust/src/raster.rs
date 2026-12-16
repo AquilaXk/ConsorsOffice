@@ -3,7 +3,7 @@
 //! header is read first and a picture over the limits is left out (the same limits as the
 //! thumbnails of the desktop shell, whose module is included here: one source of truth).
 
-use easyoffice_formats::checked_svg_text;
+use consorsoffice_formats::checked_svg_text;
 use std::sync::Arc;
 
 #[path = "../../../../crates/easyoffice-desktop/src/raster_budget.rs"]

@@ -1,4 +1,4 @@
-// EasyOffice BASE 관계형 데이터시트 모델 (테이블·필드·관계·수식·뷰 스키마).
+// ConsorsOffice BASE 관계형 데이터시트 모델 (테이블·필드·관계·수식·뷰 스키마).
 
 (function (host) {
   "use strict";

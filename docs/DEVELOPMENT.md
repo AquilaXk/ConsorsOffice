@@ -36,8 +36,8 @@
 | **Sheet** | `XLSX`, `XLS`, `ODS`, `CSV`, `TSV` | ECMA-376 SpreadsheetML, OLE2 BIFF8, ISO/IEC 26300 ODF Spreadsheet, RFC 4180 CSV/TSV | `PackedCellCoordinate`, 314종 내장 수식 함수(`PD-412`·`PD-413` 클린룸), `PivotTableEngine`, 10종 차트(`PD-402`), 스파크라인(`PD-406`), 이름 있는 셀 스타일(`PD-404`), 데이터 통합·목표값 찾기·고급 필터, `CSVStateMachineCodec`, 다중 정렬, 비연속 다중 범위(`sheet-multi-range.js`), 텍스트 나누기·중복 제거·텍스트 방향(`-90°..90°`), 조건부 서식·유효성 검사 |
 | **Slide** | `PPTX`, `PPT`, `PPSX`, `ODP` | ECMA-376 PresentationML, OLE2 Presentation, ISO/IEC 26300 ODF Presentation | `PresentationDeckModel`, 16:9·4:3·A4·사용자 지정 크기(`PD-402`), `SnapGuideCalculator` 스마트 가이드·안내선, 그룹·회전·대칭·서식·배경·바닥글·숨기기(`PD-394`), 개체 클립보드(`slide-clipboard.js`), 캔버스 우클릭(`slide-context-menu.js`), 표 병합·그림 자르기·10종 차트·오디오/비디오(`PD-404`)·워드아트·수식·이동 경로/트리거·개요 보기·예행 연습·유인물/메모 인쇄(`PD-408`), 전환 9종·색 구성표(`PD-398`), `PresenterSession` 발표자 뷰 |
 | **PDF Studio** | `PDF` | ISO 32000-1 / 32000-2 (`%PDF-1.x` / `%PDF-2.0`) | `PDFBinarySerializer`, `PDFStudioDocumentModel`, 동적 `/AcroForm` 양식 추출, 인쇄·미리보기, 단일 원본 증분 저장(`/StructTreeRoot`·`/FT /Sig` 보전, `PD-349`), 5종 주석·서명, 북마크 트리, 페이지 병합/분할/재배치/회전, 오피스 ↔ PDF 양방향 변환 |
-| **BASE** | `EOBASE` | ZIP 패키지(`mimetype`·`manifest.json`·`model.json`), `application/vnd.easyoffice.base+zip` | `native_package.rs`, 9종 필드, 수식, 데이터시트·보드·일정 보기, `CSV·TSV·XLSX` 표 가져오기(`base-import.js`), `XLSX·CSV·TSV` 내보내기 |
-| **BOARD** | `EOBOARD` | ZIP 패키지(위와 같음, `media/`에 PNG·JPEG), `application/vnd.easyoffice.board+zip` | `native_package.rs`, 도형·글·그림·차트·연결선, 선택 요소 서식 막대(`board-style-bar.js`), 다중 요소 클립보드, PDF 내보내기 |
+| **BASE** | `EOBASE` | ZIP 패키지(`mimetype`·`manifest.json`·`model.json`), `application/vnd.consorsoffice.base+zip` | `native_package.rs`, 9종 필드, 수식, 데이터시트·보드·일정 보기, `CSV·TSV·XLSX` 표 가져오기(`base-import.js`), `XLSX·CSV·TSV` 내보내기 |
+| **BOARD** | `EOBOARD` | ZIP 패키지(위와 같음, `media/`에 PNG·JPEG), `application/vnd.consorsoffice.board+zip` | `native_package.rs`, 도형·글·그림·차트·연결선, 선택 요소 서식 막대(`board-style-bar.js`), 다중 요소 클립보드, PDF 내보내기 |
 
 ---
 
@@ -86,19 +86,19 @@ RUSTUP_TOOLCHAIN="$(tr -d '[:space:]' < .github/rust-toolchain-version)" cargo -
 node scripts/check-repo-hygiene.mjs
 node --test scripts/test-*.mjs
 cargo fmt --all -- --check
-cargo clippy --workspace --exclude easyoffice-desktop --all-targets -- -D warnings
-cargo test --workspace --exclude easyoffice-desktop
-cargo run -p easyoffice-app -- --self-test
+cargo clippy --workspace --exclude consorsoffice-desktop --all-targets -- -D warnings
+cargo test --workspace --exclude consorsoffice-desktop
+cargo run -p consorsoffice-app -- --self-test
 
 # 데스크톱 셸을 건드렸을 때
-cargo clippy -p easyoffice-desktop --all-targets -- -D warnings
-cargo test -p easyoffice-desktop
+cargo clippy -p consorsoffice-desktop --all-targets -- -D warnings
+cargo test -p consorsoffice-desktop
 ```
 
 - 위생 가드는 타 서비스·앱·오픈소스 이름, AI 흔적, 줄 수 상한, 수치 정합성(문서 숫자 동기화), XSS·CSP·셸 권한 계약을 검사합니다.
 - 커밋 메시지는 `node scripts/check-commit-messages.mjs <base> <head>`(전체 SHA)로 검사합니다. 제목은 한국어 한 줄이고 `[Feat]`·`[Fix]`·`[Test]`·`[Chore]`·`[Docs]` 접두사를 붙입니다.
 - flake 판정: 같은 시험이 러너 부하로 한 번 실패하고 재실행에서 통과하면 flake로 보고 기록하지 않는다. 같은 시험이 두 번 막히면 재실행하지 말고 바로 원인을 고친다. 시험에는 벽시계(ms) 단언을 쓰지 않고 훑은 글자 수·호출 횟수·예산 소비 같은 결정적 지표로 단언하며, 성능 측정은 `scripts/bench-*.mjs`와 [performance.md](performance.md)에 남긴다.
-- 실제 WebKit DOM 시험(CI `webkit-dom`, PD-281·PD-469)은 `cargo build -p easyoffice-app` 뒤 `mkdir -p .scratch/pw && npm install --prefix .scratch/pw --ignore-scripts playwright-core@1.56.1 && node .scratch/pw/node_modules/playwright-core/cli.js install webkit`으로 한 번 준비하고 `EO_PW_DIR=$PWD/.scratch/pw node scripts/webkit-dom/run.mjs`로 돌립니다(브라우저 위치는 `PLAYWRIGHT_BROWSERS_PATH`, 엔진 위치는 `EO_APP`, 분할 실행은 `EO_SHARD=1/4`처럼 지정). 일반 `node --test`에는 들어가지 않으며 브라우저가 없으면 실패합니다.
+- 실제 WebKit DOM 시험(CI `webkit-dom`, PD-281·PD-469)은 `cargo build -p consorsoffice-app` 뒤 `mkdir -p .scratch/pw && npm install --prefix .scratch/pw --ignore-scripts playwright-core@1.56.1 && node .scratch/pw/node_modules/playwright-core/cli.js install webkit`으로 한 번 준비하고 `EO_PW_DIR=$PWD/.scratch/pw node scripts/webkit-dom/run.mjs`로 돌립니다(브라우저 위치는 `PLAYWRIGHT_BROWSERS_PATH`, 엔진 위치는 `EO_APP`, 분할 실행은 `EO_SHARD=1/4`처럼 지정). 일반 `node --test`에는 들어가지 않으며 브라우저가 없으면 실패합니다.
 - `--self-test`는 포맷·수식·보안 불변식과 벤치마크의 결과 동일성을 확인합니다. 속도 하한은 release 빌드에서만 판정합니다(PD-082). 측정값은 [performance.md](performance.md)에 있습니다.
 
 ### CI/CD 워크플로 구성
@@ -121,10 +121,10 @@ cargo test -p easyoffice-desktop
 ```bash
 node scripts/checkout-rhwp.mjs      # third_party/rhwp를 고정 커밋으로 얕은 sparse 체크아웃(약 5.3 GB 전체는 받지 않음)
 node scripts/build-hwp-studio.mjs   # apps/hwp-studio 오버레이를 빌드해 ui/hwp-studio에 생성
-cargo run -p easyoffice-desktop     # 데스크톱 셸 실행
+cargo run -p consorsoffice-desktop     # 데스크톱 셸 실행
 ```
 
-루트 `Cargo.toml`의 `[patch.crates-io]`가 `third_party/rhwp`를 가리키므로 체크아웃이 없으면 `cargo` 명령이 `third_party/rhwp/Cargo.toml`을 읽지 못하고 실패합니다(`--self-test`도 마찬가지). worktree를 새로 만들면 체크아웃을 다시 받습니다. 번들 `ui/hwp-studio/`가 없으면 데스크톱 셸의 `build.rs`가 빌드를 실패시킵니다. 개발 전용 로컬 WebUI는 `cargo run -p easyoffice-app -- --serve 8787`입니다.
+루트 `Cargo.toml`의 `[patch.crates-io]`가 `third_party/rhwp`를 가리키므로 체크아웃이 없으면 `cargo` 명령이 `third_party/rhwp/Cargo.toml`을 읽지 못하고 실패합니다(`--self-test`도 마찬가지). worktree를 새로 만들면 체크아웃을 다시 받습니다. 번들 `ui/hwp-studio/`가 없으면 데스크톱 셸의 `build.rs`가 빌드를 실패시킵니다. 개발 전용 로컬 WebUI는 `cargo run -p consorsoffice-app -- --serve 8787`입니다.
 
 ### 오픈소스 이식 규칙
 
@@ -132,7 +132,7 @@ cargo run -p easyoffice-desktop     # 데스크톱 셸 실행
 
 1. 허용 라이선스의 유지되는 크레이트·라이브러리를 그대로 쓸 수 있는가. 엔진 크레이트(`formats`·`sheet`·`layout`·`app`)도 쓸 수 있습니다(PD-269가 PD-053·PD-095의 무의존 방침을 대체). 버전은 데스크톱 셸이 이미 푸는 것에 맞추고 루트 `Cargo.toml`의 `[workspace.dependencies]`에 한곳으로 둡니다. 전이 의존의 라이선스를 확인하고 `THIRD_PARTY_NOTICES.md`에 올립니다(PD-101의 절차). 크레이트는 얇은 어댑터로만 감싸고 크레이트 내부 로직을 다시 짜지 않으며, 상한·Fail-Closed는 어댑터에 남깁니다. 같은 기능을 직접 짠 코드와 두 벌 두지 않습니다.
 2. 이미 쓰는 의존성이나 기존 모듈에 같은 기능이 있는가.
-3. 없을 때만 참조 구현의 함수를 안전한 Rust(엔진) 또는 바닐라 JS(WebUI)로 이식하고 비트·워드 단위로 최적화합니다. 측정 전후 수치를 남깁니다. 크레이트로 바꿀 때도 `cargo run --release -p easyoffice-app -- --self-test`를 같은 기기에서 3회씩 돌려 중앙값을 비교합니다.
+3. 없을 때만 참조 구현의 함수를 안전한 Rust(엔진) 또는 바닐라 JS(WebUI)로 이식하고 비트·워드 단위로 최적화합니다. 측정 전후 수치를 남깁니다. 크레이트로 바꿀 때도 `cargo run --release -p consorsoffice-app -- --self-test`를 같은 기기에서 3회씩 돌려 중앙값을 비교합니다.
 
 이식할 때 지키는 규칙은 다음과 같습니다.
 
@@ -209,7 +209,7 @@ npx --yes --ignore-scripts @tauri-apps/cli@2.12.4 build --bundles appimage,deb,r
 
 ## 실행과 문서 열기
 
-**개발자 전용 로컬 서버(`--serve`).** `--serve`는 일반 사용자에게 배포하지 않으며 어떤 릴리스 자산에도 포함되지 않습니다. 개발과 자동 검증(헤드리스 브라우저 UI 검증, CI 스모크)에만 쓰며, 설치형 앱은 네트워크 포트를 열지 않습니다. 소스 저장소에서 `cargo run -p easyoffice-app -- --self-test`로 엔진 무결성을 검증하거나 `cargo run -p easyoffice-app -- --serve 8787`로 `http://127.0.0.1:8787/` 루프백 WebUI를 열 수 있습니다. 전체 옵션은 `--help`로 확인합니다. 포트 없이 `--serve`를 실행하면 8787을 사용하고, 사용 중이면 8788~8800으로 대체합니다. 포트를 명시하면(`--serve 18787`) 해당 포트만 사용하며 쓸 수 없으면 실패합니다. 잘못된 포트, 알 수 없는 옵션, 파일 경로는 0이 아닌 종료 코드로 끝납니다. Host·Origin 검사, 연결 수·시간 제한, CSP는 개발 중 안전을 위해 그대로 유지합니다(PD-086).
+**개발자 전용 로컬 서버(`--serve`).** `--serve`는 일반 사용자에게 배포하지 않으며 어떤 릴리스 자산에도 포함되지 않습니다. 개발과 자동 검증(헤드리스 브라우저 UI 검증, CI 스모크)에만 쓰며, 설치형 앱은 네트워크 포트를 열지 않습니다. 소스 저장소에서 `cargo run -p consorsoffice-app -- --self-test`로 엔진 무결성을 검증하거나 `cargo run -p consorsoffice-app -- --serve 8787`로 `http://127.0.0.1:8787/` 루프백 WebUI를 열 수 있습니다. 전체 옵션은 `--help`로 확인합니다. 포트 없이 `--serve`를 실행하면 8787을 사용하고, 사용 중이면 8788~8800으로 대체합니다. 포트를 명시하면(`--serve 18787`) 해당 포트만 사용하며 쓸 수 없으면 실패합니다. 잘못된 포트, 알 수 없는 옵션, 파일 경로는 0이 아닌 종료 코드로 끝납니다. Host·Origin 검사, 연결 수·시간 제한, CSP는 개발 중 안전을 위해 그대로 유지합니다(PD-086).
 
 **문서마다 개별 창.** 설치형 앱은 문서 하나를 창 하나로 엽니다. 인수 없이 실행하면 새 문서 8종(DOCX·한글·XLSX·PPTX·BASE·BOARD·PDF·변환기)·파일 열기·최근 문서가 있는 시작 창이 뜨고, **파일 → 새 문서**·**열기…(`Ctrl+O`)**·끌어 놓기는 새 창에서 문서를 엽니다(이미 열린 파일은 그 창을 앞으로 가져옵니다). 창 제목은 `파일 이름 — ConsorsOffice`이며 저장하지 않은 변경이 있으면 `●`가 붙고, 닫을 때 저장 / 저장 안 함 / 취소를 묻습니다. 마지막 창을 닫으면 앱이 종료됩니다. 파일 경로는 Rust 쪽에만 있고 WebView에는 파일 이름과 바이트만 전달됩니다(PD-088). 개발 전용 `--serve`는 같은 모델을 브라우저 창(`window.open`)으로 흉내 냅니다.
 

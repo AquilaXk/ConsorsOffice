@@ -1,4 +1,4 @@
-// EasyOffice-only (config/rhwp-studio-overrides.json, assetOverrides/index.html): the shell embeds
+// ConsorsOffice-only (config/rhwp-studio-overrides.json, assetOverrides/index.html): the shell embeds
 // this editor in `<iframe sandbox="allow-scripts allow-modals">` (PD-083). A frame without
 // `allow-same-origin` has an opaque origin, where reading `window.localStorage` or
 // `window.sessionStorage` throws a SecurityError and `indexedDB.open` throws synchronously.

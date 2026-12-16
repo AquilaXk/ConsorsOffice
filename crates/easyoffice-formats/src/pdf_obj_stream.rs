@@ -13,7 +13,7 @@ use super::{
 };
 use crate::decode_budget::DecodeBudget;
 use crate::pdf_stream_parser::ParenJumpTable;
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 
 /// Estimates memory bytes occupied by a parsed PDF object value for budget charging.
 fn pdf_value_charge_bytes(val: &PdfObjValue) -> usize {
@@ -51,7 +51,7 @@ pub(crate) fn expand_pdf_object_streams(
     flate_cache: &HashMap<(u32, u16), Vec<u8>>,
     next_order_seq: &mut usize,
     budget: &mut DecodeBudget,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     type ObjStmHeader = ((u32, u16), usize, usize, Option<(usize, usize)>, usize);
     let mut obj_stms: Vec<ObjStmHeader> = objects
         .iter()
@@ -78,7 +78,7 @@ pub(crate) fn expand_pdf_object_streams(
             continue;
         };
         if n > MAX_PDF_OBJSTM_ENTRIES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "PDF ObjStm 엔트리 수({n})가 상한({MAX_PDF_OBJSTM_ENTRIES})을 초과했습니다."
             )));
         }
@@ -108,7 +108,7 @@ pub(crate) fn expand_pdf_object_streams(
         // Fail-Closed on adjacent duplicate offsets to prevent overlapping multi-gigabyte alias bombs
         for window in entries.windows(2) {
             if window[0].1 == window[1].1 {
-                return Err(EasyOfficeError::CorruptedContainer(
+                return Err(ConsorsOfficeError::CorruptedContainer(
                     "PDF ObjStm에 중복된 엔트리 오프셋이 있습니다.".to_string(),
                 ));
             }
@@ -147,7 +147,7 @@ pub(crate) fn expand_pdf_object_streams(
                 let key = (emb_obj_num, 0);
                 if !objects.contains_key(&key) {
                     if objects.len() >= MAX_PDF_INDIRECT_OBJECTS {
-                        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                             "PDF 간접 객체 수가 상한({MAX_PDF_INDIRECT_OBJECTS})을 초과했습니다."
                         )));
                     }

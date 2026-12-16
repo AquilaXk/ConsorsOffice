@@ -64,7 +64,7 @@ fn test_f14_csv_scalar_baseline_enforces_max_cols() {
     let too_many_cols = "a,".repeat(CsvCodec::MAX_COLS + 1);
     assert!(matches!(
         CsvCodec::parse_scalar_baseline(&too_many_cols, ','),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 
@@ -74,11 +74,11 @@ fn hostile_csv_exceeding_max_grid_cells_fails_closed() {
     let csv = row.repeat(1_001);
     assert!(matches!(
         CsvCodec::visit_fields_swar(&csv, ',', |_, _, _| {}),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
     assert!(matches!(
         CsvCodec::parse(&csv, ','),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 
@@ -135,6 +135,6 @@ fn hostile_markdown_table_exceeding_max_grid_cells_fails_closed() {
     }
     assert!(matches!(
         CommonMarkCodec::parse(&md),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }

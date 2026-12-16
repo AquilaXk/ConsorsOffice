@@ -2,7 +2,7 @@ use crate::zip_guard::{find_end_record, open_guarded, OpenLimits};
 use crate::zip_policy::ZIP_BUDGET_SLOTS;
 use crate::IeeeCrc32;
 use crate::{
-    ContainerFamily, EasyOfficeError, FormatDetector, ZipEntryDescriptor, ZipSecurityGuard,
+    ConsorsOfficeError, ContainerFamily, FormatDetector, ZipEntryDescriptor, ZipSecurityGuard,
     ZipSecurityPolicy,
 };
 use std::io::{Cursor, Write};
@@ -88,19 +88,19 @@ impl ZipArchiveCodec {
         IeeeCrc32::checksum(bytes)
     }
 
-    pub fn pack(entries: &[(String, Vec<u8>)]) -> Result<Vec<u8>, EasyOfficeError> {
+    pub fn pack(entries: &[(String, Vec<u8>)]) -> Result<Vec<u8>, ConsorsOfficeError> {
         Self::pack_internal(entries, false, false)
     }
 
     /// Packs with DEFLATE per entry, except the entries `must_store` names, which stay stored.
-    pub fn pack_deflate<E: AsZipEntry>(entries: &[E]) -> Result<Vec<u8>, EasyOfficeError> {
+    pub fn pack_deflate<E: AsZipEntry>(entries: &[E]) -> Result<Vec<u8>, ConsorsOfficeError> {
         Self::pack_internal(entries, true, false)
     }
 
     /// Writer entry point for every ZIP-based output format: DEFLATE per entry with the
     /// stored-entry exceptions of [`Self::must_store`]. Entries whose compressed form is not
     /// smaller are also stored.
-    pub fn pack_compressed<E: AsZipEntry>(entries: &[E]) -> Result<Vec<u8>, EasyOfficeError> {
+    pub fn pack_compressed<E: AsZipEntry>(entries: &[E]) -> Result<Vec<u8>, ConsorsOfficeError> {
         Self::pack_internal(entries, true, true)
     }
 
@@ -129,12 +129,12 @@ impl ZipArchiveCodec {
         entries: &[E],
         use_deflate: bool,
         ratio_guard: bool,
-    ) -> Result<Vec<u8>, EasyOfficeError> {
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
         if entries.is_empty() {
-            return Err(EasyOfficeError::EmptyPayload);
+            return Err(ConsorsOfficeError::EmptyPayload);
         }
         if entries.len() > u16::MAX as usize {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "PKZIP 엔트리 개수가 65,535개를 초과했습니다.".to_string(),
             ));
         }
@@ -152,12 +152,12 @@ impl ZipArchiveCodec {
             let (path, data) = (entry.entry_path(), entry.entry_data());
             ZipSecurityGuard::validate_entry_path(path)?;
             if path.len() > u16::MAX as usize {
-                return Err(EasyOfficeError::InvalidArgument(format!(
+                return Err(ConsorsOfficeError::InvalidArgument(format!(
                     "ZIP 엔트리 경로가 너무 깁니다: {path}"
                 )));
             }
             if data.len() > u32::MAX as usize {
-                return Err(EasyOfficeError::PayloadTooLarge {
+                return Err(ConsorsOfficeError::PayloadTooLarge {
                     actual: data.len(),
                     max: u32::MAX as usize,
                 });
@@ -208,7 +208,7 @@ impl ZipArchiveCodec {
     fn write_archive<E: AsZipEntry>(
         entries: &[E],
         packed: &[Option<Vec<u8>>],
-    ) -> Result<Vec<u8>, EasyOfficeError> {
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
         // The host system is fixed so the bytes do not depend on the OS that writes them (the crate
         // otherwise picks DOS on Windows and Unix elsewhere for "version made by" and the attributes).
         let options = SimpleFileOptions::default()
@@ -244,9 +244,9 @@ impl ZipArchiveCodec {
         archive: &mut [u8],
         entries: &[E],
         packed: &[Option<Vec<u8>>],
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let layout_error = || {
-            EasyOfficeError::CorruptedContainer(
+            ConsorsOfficeError::CorruptedContainer(
                 "ZipWriter가 쓴 PKZIP 배치가 예상과 다릅니다.".to_string(),
             )
         };
@@ -325,7 +325,7 @@ impl ZipArchiveCodec {
     pub fn unpack(
         bytes: &[u8],
         policy: &ZipSecurityPolicy,
-    ) -> Result<Vec<ZipArchiveEntry>, EasyOfficeError> {
+    ) -> Result<Vec<ZipArchiveEntry>, ConsorsOfficeError> {
         let mut extracted = Vec::new();
         Self::unpack_each(bytes, policy, |entry| extracted.push(entry))?;
         Ok(extracted)
@@ -337,7 +337,7 @@ impl ZipArchiveCodec {
     pub fn verify(
         bytes: &[u8],
         policy: &ZipSecurityPolicy,
-    ) -> Result<Vec<String>, EasyOfficeError> {
+    ) -> Result<Vec<String>, ConsorsOfficeError> {
         let mut paths = Vec::new();
         Self::unpack_each(bytes, policy, |entry| paths.push(entry.path))?;
         Ok(paths)
@@ -370,7 +370,7 @@ impl ZipArchiveCodec {
         bytes: &[u8],
         policy: &ZipSecurityPolicy,
         mut visit: impl FnMut(ZipArchiveEntry),
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         Self::unpack_each_selected(
             bytes,
             policy,
@@ -388,7 +388,7 @@ impl ZipArchiveCodec {
         bytes: &[u8],
         policy: &ZipSecurityPolicy,
         mut path_filter: impl FnMut(&str) -> bool,
-    ) -> Result<Vec<ZipArchiveEntry>, EasyOfficeError> {
+    ) -> Result<Vec<ZipArchiveEntry>, ConsorsOfficeError> {
         let mut entries = Vec::new();
         Self::unpack_each_selected(bytes, policy, &mut path_filter, |entry| {
             entries.push(entry);
@@ -402,12 +402,12 @@ impl ZipArchiveCodec {
         policy: &ZipSecurityPolicy,
         mut path_filter: impl FnMut(&str) -> bool,
         mut visit: impl FnMut(ZipArchiveEntry) -> bool,
-    ) -> Result<bool, EasyOfficeError> {
+    ) -> Result<bool, ConsorsOfficeError> {
         if bytes.is_empty() {
-            return Err(EasyOfficeError::EmptyPayload);
+            return Err(ConsorsOfficeError::EmptyPayload);
         }
         if bytes.len() < 30 || !bytes.starts_with(&FormatDetector::ZIP_MAGIC) {
-            return Err(EasyOfficeError::SignatureMismatch {
+            return Err(ConsorsOfficeError::SignatureMismatch {
                 expected: ContainerFamily::ZipOoxml,
                 detail: "PKZIP(0x04034B50) 시그니처가 없거나 아카이브가 손상되었습니다."
                     .to_string(),
@@ -430,7 +430,7 @@ impl ZipArchiveCodec {
         // The crate lets extra fields override what the directory says. Everything below holds its
         // view to the raw bytes of the directory checked while opening.
         if archive.central_directory_start() != cd_offset as u64 {
-            return Err(EasyOfficeError::SecurityViolation(
+            return Err(ConsorsOfficeError::SecurityViolation(
                 "ZIP Central Directory 위치가 End of Central Directory 기록과 다릅니다."
                     .to_string(),
             ));
@@ -438,7 +438,7 @@ impl ZipArchiveCodec {
         // The crate keeps one entry per exact name, so a shorter list than the directory
         // announces means a path appears twice.
         if archive.len() != total_entries {
-            return Err(EasyOfficeError::SecurityViolation(
+            return Err(ConsorsOfficeError::SecurityViolation(
                 "중복되거나 파일/디렉터리가 충돌하는 ZIP 엔트리 경로가 감지되었습니다".to_string(),
             ));
         }
@@ -449,13 +449,13 @@ impl ZipArchiveCodec {
         for index in 0..archive.len() {
             let file = archive.by_index_raw(index).map_err(zip_read_error)?;
             let method = method_id(file.compression()).ok_or_else(|| {
-                EasyOfficeError::CorruptedContainer(format!(
+                ConsorsOfficeError::CorruptedContainer(format!(
                     "지원하지 않는 ZIP 압축 방식({:?})입니다 (Store=0, Deflate=8 전용).",
                     file.compression()
                 ))
             })?;
             if file.central_header_start() as usize != next_record {
-                return Err(EasyOfficeError::SecurityViolation(
+                return Err(ConsorsOfficeError::SecurityViolation(
                     "ZIP Central Directory 항목이 연속하지 않거나 크레이트가 읽은 위치와 다릅니다."
                         .to_string(),
                 ));
@@ -463,7 +463,7 @@ impl ZipArchiveCodec {
             next_record = Self::check_central_record(bytes, next_record, cd_end, &file)?;
             let path = std::str::from_utf8(file.name_raw())
                 .map_err(|_| {
-                    EasyOfficeError::InvalidUtf8(
+                    ConsorsOfficeError::InvalidUtf8(
                         "ZIP 엔트리 경로가 유효한 UTF-8이 아닙니다.".to_string(),
                     )
                 })?
@@ -486,7 +486,7 @@ impl ZipArchiveCodec {
         }
 
         if next_record != cd_end {
-            return Err(EasyOfficeError::CorruptedContainer(
+            return Err(ConsorsOfficeError::CorruptedContainer(
                 "PKZIP Central Directory 엔트리 총 크기 불일치".to_string(),
             ));
         }
@@ -503,7 +503,7 @@ impl ZipArchiveCodec {
         spans.sort_unstable_by_key(|&(start, _)| start);
         for pair in spans.windows(2) {
             if pair[0].1 > pair[1].0 {
-                return Err(EasyOfficeError::SecurityViolation(
+                return Err(ConsorsOfficeError::SecurityViolation(
                     "ZIP 로컬 엔트리 구간 중첩(오버래핑 ZIP) 감지".to_string(),
                 ));
             }
@@ -528,7 +528,7 @@ impl ZipArchiveCodec {
                     record.uncomp_size,
                 )?;
                 if decompressed.len() != record.uncomp_size {
-                    return Err(EasyOfficeError::CorruptedContainer(format!(
+                    return Err(ConsorsOfficeError::CorruptedContainer(format!(
                         "Deflate 엔트리({}) 복원 크기 불일치 (expected: {}, actual: {})",
                         record.path,
                         record.uncomp_size,
@@ -540,7 +540,7 @@ impl ZipArchiveCodec {
 
             totals[slot] = totals[slot].saturating_add(payload.len() as u64);
             if totals[slot] > max_total {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "ZIP 누적 복원 크기({})가 한도({max_total})를 초과했습니다.",
                     totals[slot]
                 )));
@@ -548,7 +548,7 @@ impl ZipArchiveCodec {
 
             let actual_crc = Self::crc32(&payload);
             if actual_crc != record.expected_crc {
-                return Err(EasyOfficeError::CorruptedContainer(format!(
+                return Err(ConsorsOfficeError::CorruptedContainer(format!(
                     "ZIP 엔트리({}) CRC-32 체크섬 불일치 (expected: {:#010x}, actual: {:#010x})",
                     record.path, record.expected_crc, actual_crc
                 )));
@@ -575,9 +575,9 @@ impl ZipArchiveCodec {
         start: usize,
         cd_end: usize,
         file: &zip::read::ZipFile<'_, R>,
-    ) -> Result<usize, EasyOfficeError> {
+    ) -> Result<usize, ConsorsOfficeError> {
         let corrupt = |what: &str| {
-            EasyOfficeError::CorruptedContainer(format!("PKZIP Central Directory {what}"))
+            ConsorsOfficeError::CorruptedContainer(format!("PKZIP Central Directory {what}"))
         };
         if start.checked_add(46).is_none_or(|end| end > cd_end) {
             return Err(corrupt("헤더가 절단되었습니다."));
@@ -599,7 +599,7 @@ impl ZipArchiveCodec {
             let tag = u16::from_le_bytes([extra[0], extra[1]]);
             let len = usize::from(u16::from_le_bytes([extra[2], extra[3]]));
             if matches!(tag, EXTRA_ZIP64 | EXTRA_UNICODE_PATH | EXTRA_AES) {
-                return Err(EasyOfficeError::SecurityViolation(format!(
+                return Err(ConsorsOfficeError::SecurityViolation(format!(
                     "ZIP Central Directory 부가 필드(0x{tag:04X})는 크기·이름·압축 방식을 바꿀 수 있어 허용하지 않습니다."
                 )));
             }
@@ -615,7 +615,7 @@ impl ZipArchiveCodec {
             && u64::from(read_u32_le(bytes, start + 42)?) == file.header_start()
             && &bytes[start + 46..name_end] == file.name_raw();
         if !agrees {
-            return Err(EasyOfficeError::SecurityViolation(
+            return Err(ConsorsOfficeError::SecurityViolation(
                 "ZIP Central Directory 원시 기록이 크레이트가 읽은 값과 다릅니다.".to_string(),
             ));
         }
@@ -628,32 +628,32 @@ impl ZipArchiveCodec {
         bytes: &[u8],
         record: &CentralRecord,
         cd_offset: usize,
-    ) -> Result<usize, EasyOfficeError> {
+    ) -> Result<usize, ConsorsOfficeError> {
         let (path, local_offset) = (&record.path, record.local_offset);
         if record.method == Self::METHOD_STORE && record.comp_size != record.uncomp_size {
-            return Err(EasyOfficeError::CorruptedContainer(format!(
+            return Err(ConsorsOfficeError::CorruptedContainer(format!(
                 "Store 엔트리({path})의 압축 크기({})와 원본 크기({})가 일치하지 않습니다.",
                 record.comp_size, record.uncomp_size
             )));
         }
         if local_offset + 30 > cd_offset {
-            return Err(EasyOfficeError::CorruptedContainer(format!(
+            return Err(ConsorsOfficeError::CorruptedContainer(format!(
                 "ZIP 로컬 파일 헤더 오프셋({local_offset})이 유효하지 않습니다."
             )));
         }
         if read_u32_le(bytes, local_offset)? != Self::LOCAL_FILE_HEADER_SIG {
-            return Err(EasyOfficeError::CorruptedContainer(
+            return Err(ConsorsOfficeError::CorruptedContainer(
                 "PKZIP 로컬 파일 헤더 시그니처(0x04034B50) 불일치".to_string(),
             ));
         }
         let local_flags = read_u16_le(bytes, local_offset + 6)?;
         if (local_flags & 0x0001) != 0 {
-            return Err(EasyOfficeError::EncryptedDocumentUnsupported(
+            return Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
                 crate::DocumentFormat::Docx,
             ));
         }
         if read_u16_le(bytes, local_offset + 8)? != record.method {
-            return Err(EasyOfficeError::SecurityViolation(format!(
+            return Err(ConsorsOfficeError::SecurityViolation(format!(
                 "ZIP 로컬 파일 헤더와 Central Directory 압축 방식 불일치: {path}"
             )));
         }
@@ -661,7 +661,7 @@ impl ZipArchiveCodec {
             && read_u32_le(bytes, local_offset + 18)? as usize == record.comp_size
             && read_u32_le(bytes, local_offset + 22)? as usize == record.uncomp_size;
         if (local_flags & 0x0008) == 0 && !metadata_matches {
-            return Err(EasyOfficeError::SecurityViolation(format!(
+            return Err(ConsorsOfficeError::SecurityViolation(format!(
                 "ZIP 로컬 파일 헤더와 Central Directory 크기/CRC 메타데이터 불일치: {path}"
             )));
         }
@@ -669,13 +669,13 @@ impl ZipArchiveCodec {
         let name_start = local_offset + 30;
         let name_end = name_start + local_name_len;
         if name_end > cd_offset || &bytes[name_start..name_end] != path.as_bytes() {
-            return Err(EasyOfficeError::SecurityViolation(format!(
+            return Err(ConsorsOfficeError::SecurityViolation(format!(
                 "ZIP 로컬 파일 헤더와 Central Directory 엔트리 경로 불일치: {path}"
             )));
         }
         let data_end = record.data_start.saturating_add(record.comp_size);
         if data_end > cd_offset {
-            return Err(EasyOfficeError::CorruptedContainer(format!(
+            return Err(ConsorsOfficeError::CorruptedContainer(format!(
                 "ZIP 엔트리({path}) 데이터가 Central Directory 경계를 침범합니다."
             )));
         }
@@ -688,9 +688,9 @@ impl ZipArchiveCodec {
 }
 
 #[inline]
-fn read_u16_le(bytes: &[u8], offset: usize) -> Result<u16, EasyOfficeError> {
+fn read_u16_le(bytes: &[u8], offset: usize) -> Result<u16, ConsorsOfficeError> {
     if offset + 2 > bytes.len() {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "ZIP u16 읽기 범위 초과".to_string(),
         ));
     }
@@ -698,9 +698,9 @@ fn read_u16_le(bytes: &[u8], offset: usize) -> Result<u16, EasyOfficeError> {
 }
 
 #[inline]
-fn read_u32_le(bytes: &[u8], offset: usize) -> Result<u32, EasyOfficeError> {
+fn read_u32_le(bytes: &[u8], offset: usize) -> Result<u32, ConsorsOfficeError> {
     if offset + 4 > bytes.len() {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "ZIP u32 읽기 범위 초과".to_string(),
         ));
     }
@@ -739,12 +739,12 @@ fn method_id(method: CompressionMethod) -> Option<u16> {
     }
 }
 
-fn zip_read_error(err: ZipError) -> EasyOfficeError {
-    EasyOfficeError::CorruptedContainer(format!("PKZIP 아카이브를 읽을 수 없습니다: {err}"))
+fn zip_read_error(err: ZipError) -> ConsorsOfficeError {
+    ConsorsOfficeError::CorruptedContainer(format!("PKZIP 아카이브를 읽을 수 없습니다: {err}"))
 }
 
-fn zip_write_error(err: ZipError) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(format!("PKZIP 아카이브를 쓸 수 없습니다: {err}"))
+fn zip_write_error(err: ZipError) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(format!("PKZIP 아카이브를 쓸 수 없습니다: {err}"))
 }
 
 #[cfg(test)]

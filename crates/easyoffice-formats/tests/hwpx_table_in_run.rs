@@ -1,7 +1,7 @@
 //! A table inside a paragraph's run (`<hp:run><hp:t>텍스트</hp:t><hp:tbl>…</hp:tbl></hp:run>`) comes
 //! after the text that precedes it in the paragraph, and before the text that follows it.
 
-use easyoffice_formats::{DecodedContent, RichBlock, UniversalFormatConverter, ZipArchiveCodec};
+use consorsoffice_formats::{DecodedContent, RichBlock, UniversalFormatConverter, ZipArchiveCodec};
 
 const HEADER: &str = concat!(
     "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",

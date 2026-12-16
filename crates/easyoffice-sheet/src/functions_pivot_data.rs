@@ -21,7 +21,7 @@ use crate::{
     CellRange, EvalContext, EvaluatedCellValue as V, Expr, FormulaError, PackedCellCoordinate,
     PivotAggregation, PivotFieldFilter, SheetEngine, WorkbookEngine,
 };
-use easyoffice_formats::EasyOfficeError;
+use consorsoffice_formats::ConsorsOfficeError;
 use std::collections::{HashMap, HashSet};
 
 /// Pivot tables one workbook may register.
@@ -86,13 +86,13 @@ impl WorkbookEngine {
         &mut self,
         sheet: &str,
         tables: Vec<PivotTableDef>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let Some(name) = self
             .sheet_names()
             .into_iter()
             .find(|n| WorkbookEngine::is_same_sheet_identity(sheet, n))
         else {
-            return Err(EasyOfficeError::InvalidArgument(format!(
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
                 "피벗 테이블을 둘 시트가 없습니다: {sheet}"
             )));
         };
@@ -105,7 +105,7 @@ impl WorkbookEngine {
             .collect();
         all.extend(tables.into_iter().map(|t| (name.clone(), t)));
         if all.len() > MAX_REGISTERED_PIVOTS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "피벗 테이블은 통합 문서에 {MAX_REGISTERED_PIVOTS}개까지 둘 수 있습니다."
             )));
         }
@@ -113,7 +113,7 @@ impl WorkbookEngine {
             .iter()
             .fold(0usize, |sum, (_, t)| sum.saturating_add(t.heap_bytes()));
         if bytes > MAX_REGISTERED_PIVOT_BYTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "피벗 테이블 정의는 통합 문서에 {MAX_REGISTERED_PIVOT_BYTES}B까지 둘 수 있습니다."
             )));
         }

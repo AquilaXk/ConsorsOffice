@@ -19,7 +19,7 @@ mod statistical;
 mod text_and_regex;
 mod text_cases;
 
-use easyoffice_sheet::{EvaluatedCellValue, FormulaError, SheetEngine};
+use consorsoffice_sheet::{EvaluatedCellValue, FormulaError, SheetEngine};
 
 pub fn eval(eng: &mut SheetEngine, formula: &str) -> EvaluatedCellValue {
     eng.evaluate_formula_str(formula)

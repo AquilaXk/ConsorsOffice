@@ -787,6 +787,99 @@ dependencies = [
 ]
 
 [[package]]
+name = "consorsoffice-app"
+version = "0.3.0"
+dependencies = [
+ "consorsoffice-formats",
+ "consorsoffice-layout",
+ "consorsoffice-sheet",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+]
+
+[[package]]
+name = "consorsoffice-desktop"
+version = "0.3.0"
+dependencies = [
+ "consorsoffice-app",
+ "consorsoffice-formats",
+ "consorsoffice-sheet",
+ "flate2",
+ "fontdb",
+ "futures-util",
+ "getrandom 0.3.4",
+ "gtk",
+ "hayro",
+ "hayro-syntax",
+ "imagesize 0.13.0",
+ "keyring",
+ "libc",
+ "miniz_oxide 0.9.1",
+ "native-tls",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "pdf-writer",
+ "resvg 0.45.1",
+ "rhwp",
+ "roxmltree 0.20.0",
+ "serde",
+ "serde_json",
+ "svg2pdf",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-updater",
+ "tempfile",
+ "tiny-skia 0.11.4",
+ "ttf-parser",
+ "usvg 0.45.1",
+ "windows-sys 0.61.2",
+ "wuff",
+ "zip",
+]
+
+[[package]]
+name = "consorsoffice-formats"
+version = "0.3.0"
+dependencies = [
+ "adler2",
+ "aes 0.9.4",
+ "base64 0.23.1",
+ "cbc 0.2.1",
+ "crc32fast",
+ "encoding_rs",
+ "getrandom 0.4.3",
+ "hmac 0.13.0",
+ "miniz_oxide 0.9.1",
+ "pdf-writer",
+ "quick-xml",
+ "serde",
+ "serde_json",
+ "sha1 0.11.0",
+ "sha2 0.11.1",
+ "subtle",
+ "zip",
+]
+
+[[package]]
+name = "consorsoffice-layout"
+version = "0.3.0"
+dependencies = [
+ "consorsoffice-formats",
+]
+
+[[package]]
+name = "consorsoffice-sheet"
+version = "0.3.0"
+dependencies = [
+ "consorsoffice-formats",
+ "regex",
+ "roxmltree 0.21.2",
+]
+
+[[package]]
 name = "const-oid"
 version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1311,99 +1404,6 @@ name = "dyn-clone"
 version = "1.0.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
-
-[[package]]
-name = "easyoffice-app"
-version = "0.3.0"
-dependencies = [
- "easyoffice-formats",
- "easyoffice-layout",
- "easyoffice-sheet",
- "serde",
- "serde_json",
- "sha2 0.11.1",
-]
-
-[[package]]
-name = "easyoffice-desktop"
-version = "0.3.0"
-dependencies = [
- "easyoffice-app",
- "easyoffice-formats",
- "easyoffice-sheet",
- "flate2",
- "fontdb",
- "futures-util",
- "getrandom 0.3.4",
- "gtk",
- "hayro",
- "hayro-syntax",
- "imagesize 0.13.0",
- "keyring",
- "libc",
- "miniz_oxide 0.9.1",
- "native-tls",
- "objc2",
- "objc2-app-kit",
- "objc2-foundation",
- "pdf-writer",
- "resvg 0.45.1",
- "rhwp",
- "roxmltree 0.20.0",
- "serde",
- "serde_json",
- "svg2pdf",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-updater",
- "tempfile",
- "tiny-skia 0.11.4",
- "ttf-parser",
- "usvg 0.45.1",
- "windows-sys 0.61.2",
- "wuff",
- "zip",
-]
-
-[[package]]
-name = "easyoffice-formats"
-version = "0.3.0"
-dependencies = [
- "adler2",
- "aes 0.9.4",
- "base64 0.23.1",
- "cbc 0.2.1",
- "crc32fast",
- "encoding_rs",
- "getrandom 0.4.3",
- "hmac 0.13.0",
- "miniz_oxide 0.9.1",
- "pdf-writer",
- "quick-xml",
- "serde",
- "serde_json",
- "sha1 0.11.0",
- "sha2 0.11.1",
- "subtle",
- "zip",
-]
-
-[[package]]
-name = "easyoffice-layout"
-version = "0.3.0"
-dependencies = [
- "easyoffice-formats",
-]
-
-[[package]]
-name = "easyoffice-sheet"
-version = "0.3.0"
-dependencies = [
- "easyoffice-formats",
- "regex",
- "roxmltree 0.21.2",
-]
 
 [[package]]
 name = "ed25519"

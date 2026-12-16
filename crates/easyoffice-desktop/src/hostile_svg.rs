@@ -2,9 +2,9 @@
 //! read page and picture SVGs. The expansion is kept small (a few MB) so a test that lets one
 //! through fails by its assertion, not by exhausting the machine.
 
-use easyoffice_formats::base64_codec;
-use easyoffice_formats::deflate::deflate_raw;
-use easyoffice_formats::IeeeCrc32;
+use consorsoffice_formats::base64_codec;
+use consorsoffice_formats::deflate::deflate_raw;
+use consorsoffice_formats::IeeeCrc32;
 
 const SVG_OPEN: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="8" height="8">"#;
 

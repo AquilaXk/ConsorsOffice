@@ -3,13 +3,13 @@
 //! - F3: Text box `mc:AlternateContent` (`wps:wsp` Choice + `w:pict` Fallback) write/read + hostile nesting.
 //! - F4: Native DOCX charts (`word/charts/chart*.xml`) write/read + external cache + hostile bounds.
 
-use easyoffice_formats::rich_readers::DecodedContent;
-use easyoffice_formats::rich_word_blocks::{
+use consorsoffice_formats::rich_readers::DecodedContent;
+use consorsoffice_formats::rich_word_blocks::{
     RichBorderLine, RichBorderStyle, RichParaBorders, RichTextBox,
 };
-use easyoffice_formats::zip_codec::ZipArchiveCodec;
-use easyoffice_formats::{
-    ChartKind, ChartLegendPos, DocumentFormat, EasyOfficeError, RichBlock, RichDocChart,
+use consorsoffice_formats::zip_codec::ZipArchiveCodec;
+use consorsoffice_formats::{
+    ChartKind, ChartLegendPos, ConsorsOfficeError, DocumentFormat, RichBlock, RichDocChart,
     RichDocChartSeries, RichDocChartValue, RichDocument, RichPageBorder, RichPageBorderEffect,
     RichPageFrame, RichPageMargins, RichPaper, RichParagraph, RichRun, RichSectionBreak,
     RichSectionSetup, UniversalFormatConverter, ZipSecurityPolicy, DEFAULT_DOC_CHART_HEIGHT_EMU,
@@ -208,7 +208,7 @@ fn docx_text_box_emits_mc_alternate_content_with_wps_choice_and_vml_fallback() {
         }],
         width_emu: 2_286_000,
         height_emu: 1_143_000,
-        wrap: easyoffice_formats::RichImageWrap::Square,
+        wrap: consorsoffice_formats::RichImageWrap::Square,
         fill: Some("FFF2CC".to_string()),
         border: true,
         format: Default::default(),
@@ -279,7 +279,7 @@ fn docx_mc_alternate_content_falls_back_when_choice_is_unsupported_and_rejects_d
     let hostile = minimal_docx_with_body(&deep);
     let err = UniversalFormatConverter::decode_rich(&hostile, Some("deep_mc.docx")).unwrap_err();
     assert!(
-        matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)),
+        matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)),
         "expected ResourceBudgetExceeded, got {err:?}"
     );
 }
@@ -388,7 +388,7 @@ fn docx_chart_budget_rejects_excess_charts_fail_closed() {
     };
     let err = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Docx, None).unwrap_err();
     assert!(
-        matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)),
+        matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)),
         "expected ResourceBudgetExceeded, got {err:?}"
     );
 }
@@ -827,7 +827,7 @@ fn odt_per_section_empty_first_para_toc_non_para_starts_and_parent_master_inheri
     // 2a. TOC start
     let toc_doc = make_doc(RichBlock::Paragraph(RichParagraph {
         runs: vec![RichRun::plain("목차")],
-        toc: Some(easyoffice_formats::RichToc::Title),
+        toc: Some(consorsoffice_formats::RichToc::Title),
         ..RichParagraph::default()
     }));
     let toc_odt = UniversalFormatConverter::encode_rich(&toc_doc, DocumentFormat::Odt, None)
@@ -839,12 +839,12 @@ fn odt_per_section_empty_first_para_toc_non_para_starts_and_parent_master_inheri
         Some(landscape),
         "TOC section start must keep landscape"
     );
-    assert!(toc_back.blocks.iter().any(|b| matches!(b, RichBlock::Paragraph(p) if p.toc == Some(easyoffice_formats::RichToc::Title))));
+    assert!(toc_back.blocks.iter().any(|b| matches!(b, RichBlock::Paragraph(p) if p.toc == Some(consorsoffice_formats::RichToc::Title))));
 
     // 2b. Table start
-    let tbl_doc = make_doc(RichBlock::Table(easyoffice_formats::RichTable {
+    let tbl_doc = make_doc(RichBlock::Table(consorsoffice_formats::RichTable {
         rows: vec![vec!["셀".to_string()]],
-        ..easyoffice_formats::RichTable::default()
+        ..consorsoffice_formats::RichTable::default()
     }));
     let tbl_odt = UniversalFormatConverter::encode_rich(&tbl_doc, DocumentFormat::Odt, None)
         .expect("tbl odt");
@@ -864,7 +864,7 @@ fn odt_per_section_empty_first_para_toc_non_para_starts_and_parent_master_inheri
         0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
         0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
     ];
-    let img = easyoffice_formats::RichImage::new(png_1x1.to_vec(), "점").expect("png");
+    let img = consorsoffice_formats::RichImage::new(png_1x1.to_vec(), "점").expect("png");
     let img_doc = make_doc(RichBlock::Image(img));
     let img_odt = UniversalFormatConverter::encode_rich(&img_doc, DocumentFormat::Odt, None)
         .expect("img odt");
@@ -981,11 +981,11 @@ fn odt_per_section_empty_first_para_toc_non_para_starts_and_parent_master_inheri
     let (mir_back, _) = decode_rich(&mirrored_odt, "mirrored.odt");
     assert_eq!(
         mir_back.page_frame.effective_section(0).2.kind,
-        easyoffice_formats::RichBindingKind::Duplex
+        consorsoffice_formats::RichBindingKind::Duplex
     );
     assert_eq!(
         mir_back.page_frame.effective_section(1).2.kind,
-        easyoffice_formats::RichBindingKind::Single,
+        consorsoffice_formats::RichBindingKind::Single,
         "section 1 with non-mirrored master page must NOT inherit Duplex from section 0"
     );
 }

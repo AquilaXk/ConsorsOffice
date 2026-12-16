@@ -471,8 +471,10 @@ mod tests {
     use usvg::fontdb::Database;
 
     fn scratch_dir(tag: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("easyoffice-pdf-job-{tag}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!(
+            "consorsoffice-pdf-job-{tag}-{}",
+            std::process::id()
+        ));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir

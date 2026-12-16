@@ -1,7 +1,7 @@
 //! Alignment, wrapping and borders survive XLSX/ODS save -> reopen, are shared across cells,
 //! and stay bounded on hostile stylesheets (PD-207).
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     read_sheet_styling, BorderEdge, BorderLine, CellBorders, CellStyle, DocumentFormat, HAlign,
     OdfCodec, OdsUnpacked, OoxmlCodec, SheetStyling, VAlign, ZipArchiveCodec, ZipSecurityPolicy,
 };

@@ -1,7 +1,7 @@
 //! SVG pictures reach a parser only after `checked_svg_text`: no declaration, bounded inflation.
 
-use easyoffice_formats::deflate::deflate_raw;
-use easyoffice_formats::{checked_svg_text, EasyOfficeError, IeeeCrc32};
+use consorsoffice_formats::deflate::deflate_raw;
+use consorsoffice_formats::{checked_svg_text, ConsorsOfficeError, IeeeCrc32};
 
 const SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><rect width="4" height="4"/></svg>"#;
 const BOMB: &str = r#"<?xml version="1.0"?><!DOCTYPE svg [<!ENTITY e0 "AAAAAAAAAA"><!ENTITY e1 "&e0;&e0;&e0;&e0;&e0;&e0;&e0;&e0;&e0;&e0;">]><svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"><text>&e1;</text></svg>"#;
@@ -16,8 +16,8 @@ fn gzip(text: &[u8], flags: u8, fields: &[u8]) -> Vec<u8> {
     out
 }
 
-fn is_declaration(r: Result<impl Sized, EasyOfficeError>) -> bool {
-    matches!(r, Err(EasyOfficeError::XxeOrExternalEntityDetected))
+fn is_declaration(r: Result<impl Sized, ConsorsOfficeError>) -> bool {
+    matches!(r, Err(ConsorsOfficeError::XxeOrExternalEntityDetected))
 }
 
 #[test]
@@ -68,13 +68,13 @@ fn inflation_stops_at_the_budget() {
     );
     assert!(matches!(
         checked_svg_text(&packed, 1 << 20),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
     assert!(checked_svg_text(&packed, 16 << 20).is_ok());
     let plain = vec![b' '; (1 << 20) + 1];
     assert!(matches!(
         checked_svg_text(&plain, 1 << 20),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 

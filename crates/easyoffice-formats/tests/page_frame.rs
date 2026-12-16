@@ -2,8 +2,8 @@
 //! readers give them back; first-page, odd/even and per-section variants are reported, and hostile
 //! header parts are refused or cut at a limit.
 
-use easyoffice_formats::{
-    DecodedContent, DocumentFormat, EasyOfficeError, RichAlignment, RichBlock, RichDocument,
+use consorsoffice_formats::{
+    ConsorsOfficeError, DecodedContent, DocumentFormat, RichAlignment, RichBlock, RichDocument,
     RichField, RichPageFrame, RichPageMargins, RichPaper, RichParagraph, RichRun,
     UniversalFormatConverter, ZipArchiveCodec, ZipSecurityPolicy, MAX_PAGE_FRAME_PARAGRAPHS,
 };
@@ -341,7 +341,7 @@ fn a_header_part_with_a_doctype_is_refused() {
         .map(|_| ())
         .expect_err("a DTD is refused");
     assert!(
-        matches!(err, EasyOfficeError::XxeOrExternalEntityDetected),
+        matches!(err, ConsorsOfficeError::XxeOrExternalEntityDetected),
         "{err:?}"
     );
 }

@@ -1,7 +1,7 @@
 //! Hyperlinks of rich documents: DOCX, ODT and HWPX writers store a run's link and the readers give it
 //! back; an address outside the allowed schemes is never written and never read.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     safe_link_target, DecodedContent, DocumentFormat, RichBlock, RichDocument, RichParagraph,
     RichRun, UniversalFormatConverter, ZipArchiveCodec, ZipSecurityPolicy,
 };

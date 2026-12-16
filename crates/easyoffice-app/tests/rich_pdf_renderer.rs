@@ -2,8 +2,8 @@
 //! engine hands it the document as HWPX and the page settings, and keeps its own PDF as the
 //! fallback when the renderer fails or when there is none (the `--serve` preview).
 
-use easyoffice_app::{EasyOfficeIpcRouter, RichPdfRenderer};
-use easyoffice_formats::{
+use consorsoffice_app::{ConsorsOfficeIpcRouter, RichPdfRenderer};
+use consorsoffice_formats::{
     DocumentFormat, PdfSerializer, PdfWriteOptions, RichBlock, RichDocument, RichParagraph,
     RichRun, UniversalFormatConverter,
 };
@@ -19,7 +19,7 @@ fn json_str_field<'a>(json: &'a str, key: &str) -> &'a str {
 }
 
 fn pdf_of(response: &str) -> Vec<u8> {
-    EasyOfficeIpcRouter::decode_base64(json_str_field(response, "convertedBase64")).unwrap()
+    ConsorsOfficeIpcRouter::decode_base64(json_str_field(response, "convertedBase64")).unwrap()
 }
 
 /// A renderer that records what it was given and answers with a PDF whose text says so.
@@ -56,7 +56,7 @@ impl Recorder {
 }
 
 fn dispatch(payload: &str, renderer: &RichPdfRenderer<'_>) -> String {
-    EasyOfficeIpcRouter::dispatch_with_pdf_renderer("convert_document_format", payload, renderer)
+    ConsorsOfficeIpcRouter::dispatch_with_pdf_renderer("convert_document_format", payload, renderer)
         .unwrap()
 }
 
@@ -115,7 +115,7 @@ fn a_failing_host_falls_back_to_the_engine_pdf_with_a_notice() {
 fn without_a_host_the_engine_pdf_is_written_unchanged() {
     let payload =
         format!(r#"{{"sourceFormat":"docx","targetFormat":"pdf","title":"보고서",{DOCUMENT}}}"#);
-    let plain = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap();
+    let plain = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap();
     let host = Recorder::new();
     let hosted = dispatch(&payload, &|h, o| host.render(h, o));
     assert_ne!(pdf_of(&plain), pdf_of(&hosted));
@@ -176,7 +176,7 @@ fn a_source_file_saved_as_pdf_is_rendered_by_the_host() {
     .unwrap();
     let payload = format!(
         r#"{{"fileName":"파일.docx","sourceBase64":"{}","targetFormat":"pdf"}}"#,
-        EasyOfficeIpcRouter::encode_base64(&docx)
+        ConsorsOfficeIpcRouter::encode_base64(&docx)
     );
     let host = Recorder::new();
     let response = dispatch(&payload, &|h, o| host.render(h, o));
@@ -200,7 +200,7 @@ fn source_document() -> RichDocument {
 fn source_pdf_request(file: &str, bytes: &[u8], extra: &str) -> String {
     format!(
         r#"{{"fileName":"{file}","sourceBase64":"{}","targetFormat":"pdf"{extra}}}"#,
-        EasyOfficeIpcRouter::encode_base64(bytes)
+        ConsorsOfficeIpcRouter::encode_base64(bytes)
     )
 }
 

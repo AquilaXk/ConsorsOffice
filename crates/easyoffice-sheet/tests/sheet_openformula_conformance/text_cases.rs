@@ -2,7 +2,7 @@
 //! conformance cases (`125` tests).
 
 use super::{assert_bool, assert_err, assert_num, assert_text};
-use easyoffice_sheet::{FormulaError, SheetEngine};
+use consorsoffice_sheet::{FormulaError, SheetEngine};
 
 fn t(formula: &str, expected: &str) {
     let mut eng = SheetEngine::new("S");
@@ -160,11 +160,11 @@ fn clean_strips_ctrl_chars() {
 }
 #[test]
 fn upper_ascii() {
-    t("=UPPER(\"EasyOffice\")", "EASYOFFICE");
+    t("=UPPER(\"ConsorsOffice\")", "CONSORSOFFICE");
 }
 #[test]
 fn lower_ascii() {
-    t("=LOWER(\"EasyOffice\")", "easyoffice");
+    t("=LOWER(\"ConsorsOffice\")", "consorsoffice");
 }
 #[test]
 fn proper_title_words() {

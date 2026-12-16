@@ -1,6 +1,6 @@
-// EasyOffice 코파일럿 슬라이드 연출기 (`copilot-cursor.js`·`copilot-typing.js`·`copilot-timeline.js` 기반).
+// ConsorsOffice 코파일럿 슬라이드 연출기 (`copilot-cursor.js`·`copilot-typing.js`·`copilot-timeline.js` 기반).
 // `copilot-perform.js`가 문서·시트 연출과 함께 호출하는 슬라이드 단계 플래너(`collect`)·중단 절단(`cut`)·드라이버(`createDrivers`)다.
-// 새 개체(글상자·도형·그림·표·차트) 배치는 EasyOffice 자체 슬라이드 캔버스(`buildElementDom`·`positionElementDom`, `slide-canvas.js`)를 사용해
+// 새 개체(글상자·도형·그림·표·차트) 배치는 ConsorsOffice 자체 슬라이드 캔버스(`buildElementDom`·`positionElementDom`, `slide-canvas.js`)를 사용해
 // 포인터 누르기(시작 위치) → 드래그 크기 확장 → 포인터 놓기(안착) 순으로 시각화한다 (PD-304).
 
 (function (host) {

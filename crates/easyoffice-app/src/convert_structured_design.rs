@@ -3,17 +3,17 @@
 
 use std::fmt::Write;
 
-use easyoffice_formats::{
-    EasyOfficeError, RichDocTheme, RichDocument, RichDocumentProtection, RichEditRestriction,
+use consorsoffice_formats::{
+    ConsorsOfficeError, RichDocTheme, RichDocument, RichDocumentProtection, RichEditRestriction,
     RichImageArrange, RichImageMask, MAX_DOC_IMAGE_Z_INDEX, MAX_DOC_OBJECT_GROUP_ID,
 };
 
 use super::{as_array, as_object, field, invalid, opt_bool, opt_bounded, opt_str, JsonObject};
-use crate::EasyOfficeIpcRouter;
+use crate::ConsorsOfficeIpcRouter;
 
 fn push_json_str(out: &mut String, s: &str) {
     out.push('"');
-    EasyOfficeIpcRouter::escape_json_into(out, s);
+    ConsorsOfficeIpcRouter::escape_json_into(out, s);
     out.push('"');
 }
 
@@ -37,7 +37,9 @@ pub(crate) fn write_image_arrange_fields(out: &mut String, arrange: RichImageArr
 }
 
 /// Parses and validates picture arrangement/masking fields; out-of-range values fail closed.
-pub(crate) fn parse_image_arrange(obj: &JsonObject) -> Result<RichImageArrange, EasyOfficeError> {
+pub(crate) fn parse_image_arrange(
+    obj: &JsonObject,
+) -> Result<RichImageArrange, ConsorsOfficeError> {
     let mask_shape = match opt_str(obj, "maskShape")?.filter(|s| !s.is_empty()) {
         None => None,
         Some(name) => Some(
@@ -71,7 +73,7 @@ pub(crate) fn parse_image_arrange(obj: &JsonObject) -> Result<RichImageArrange, 
 /// Parses optional `docTheme` object from a document save payload.
 pub(crate) fn parse_doc_theme(
     entries: &JsonObject,
-) -> Result<Option<RichDocTheme>, EasyOfficeError> {
+) -> Result<Option<RichDocTheme>, ConsorsOfficeError> {
     let Some(value) = field(entries, "docTheme") else {
         return Ok(None);
     };
@@ -126,7 +128,7 @@ pub(crate) fn parse_doc_theme(
 /// Parses optional `docProtection` object from a document save payload.
 pub(crate) fn parse_doc_protection(
     entries: &JsonObject,
-) -> Result<Option<RichDocumentProtection>, EasyOfficeError> {
+) -> Result<Option<RichDocumentProtection>, ConsorsOfficeError> {
     let Some(value) = field(entries, "docProtection") else {
         return Ok(None);
     };

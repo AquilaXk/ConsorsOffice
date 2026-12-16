@@ -7,7 +7,7 @@
 
 use super::layout::shift_runs_on_axis;
 use super::{Axis, AxisEdit, EditKind};
-use easyoffice_formats::{FilterColumn, SheetFilter, MAX_FILTER_ROWS};
+use consorsoffice_formats::{FilterColumn, SheetFilter, MAX_FILTER_ROWS};
 
 /// Outcome of shifting an AutoFilter for an axis edit.
 #[derive(Debug, Clone, PartialEq)]
@@ -98,7 +98,7 @@ pub fn shift_filter(filter: &SheetFilter, edit: &AxisEdit) -> FilterShift {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use easyoffice_formats::{CellBox, FilterCriteria};
+    use consorsoffice_formats::{CellBox, FilterCriteria};
 
     fn edit(axis: Axis, kind: EditKind, at1: u32, count: u32) -> AxisEdit {
         AxisEdit::new(axis, kind, at1 - 1, count).unwrap()

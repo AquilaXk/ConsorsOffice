@@ -6,7 +6,7 @@ use crate::rich_image::{RichImage, MAX_ALT_TEXT_BYTES, MAX_IMAGE_BYTES};
 use crate::sheet_styling::sheet_anchor_edit::AnchorCells;
 use crate::sheet_styling::sheet_chart::{emu_to_px_rounded, px_to_row_and_emu, ChartAnchor};
 use crate::sheet_styling::sheet_row_offsets::SheetGrid;
-use crate::{EasyOfficeError, OoxmlCodec, SheetStyling};
+use crate::{ConsorsOfficeError, OoxmlCodec, SheetStyling};
 
 pub const MAX_SHEET_IMAGES_PER_SHEET: usize = 64;
 pub const MAX_WORKBOOK_SHEET_IMAGES: usize = 256;
@@ -110,31 +110,31 @@ pub fn effective_image_two_cell(anchor: &ChartAnchor, grid: &SheetGrid<'_>) -> A
 }
 
 /// Validates workbook and per-sheet floating image resource budgets fail-closed.
-pub fn validate_workbook_sheet_images(stylings: &[SheetStyling]) -> Result<(), EasyOfficeError> {
+pub fn validate_workbook_sheet_images(stylings: &[SheetStyling]) -> Result<(), ConsorsOfficeError> {
     let mut total_count = 0usize;
     let mut total_bytes = 0usize;
     for st in stylings {
         if st.images.len() > MAX_SHEET_IMAGES_PER_SHEET {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "시트 그림 수({})가 허용 상한({MAX_SHEET_IMAGES_PER_SHEET})을 초과했습니다.",
                 st.images.len()
             )));
         }
         total_count = total_count.saturating_add(st.images.len());
         if total_count > MAX_WORKBOOK_SHEET_IMAGES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "통합 문서 전체 그림 수({total_count})가 허용 상한({MAX_WORKBOOK_SHEET_IMAGES})을 초과했습니다."
             )));
         }
         for img in &st.images {
             total_bytes = total_bytes.saturating_add(img.image.bytes().len());
             if total_bytes > MAX_WORKBOOK_SHEET_IMAGE_BYTES {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "통합 문서 그림 총 크기({total_bytes}바이트)가 허용 상한({MAX_WORKBOOK_SHEET_IMAGE_BYTES}바이트)을 초과했습니다."
                 )));
             }
             if !img.within_bounds() {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "시트 그림 '{}'의 메타데이터 또는 크기 예산이 허용 상한을 초과했습니다.",
                     img.id
                 )));
@@ -142,14 +142,14 @@ pub fn validate_workbook_sheet_images(stylings: &[SheetStyling]) -> Result<(), E
         }
         if let Some(bg) = st.background.as_ref() {
             if bg.bytes().len() > MAX_IMAGE_BYTES {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "시트 배경 그림 크기({}바이트)가 허용 상한({MAX_IMAGE_BYTES}바이트)을 초과했습니다.",
                     bg.bytes().len()
                 )));
             }
             total_bytes = total_bytes.saturating_add(bg.bytes().len());
             if total_bytes > MAX_WORKBOOK_SHEET_IMAGE_BYTES {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "통합 문서 그림 총 크기({total_bytes}바이트)가 허용 상한({MAX_WORKBOOK_SHEET_IMAGE_BYTES}바이트)을 초과했습니다."
                 )));
             }
@@ -159,30 +159,30 @@ pub fn validate_workbook_sheet_images(stylings: &[SheetStyling]) -> Result<(), E
 }
 
 /// Validates workbook and per-sheet cell note budgets and cell bounds fail-closed.
-pub fn validate_workbook_notes(stylings: &[SheetStyling]) -> Result<(), EasyOfficeError> {
+pub fn validate_workbook_notes(stylings: &[SheetStyling]) -> Result<(), ConsorsOfficeError> {
     let mut total_notes = 0usize;
     for st in stylings {
         if st.notes.len() > MAX_NOTES_PER_SHEET {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "시트 메모 수({})가 허용 상한({MAX_NOTES_PER_SHEET})을 초과했습니다.",
                 st.notes.len()
             )));
         }
         total_notes = total_notes.saturating_add(st.notes.len());
         if total_notes > MAX_WORKBOOK_NOTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "통합 문서 전체 메모 수({total_notes})가 허용 상한({MAX_WORKBOOK_NOTES})을 초과했습니다."
             )));
         }
         for (&packed, note) in &st.notes {
             let (row, col) = unpack_cell_pos(packed);
             if row >= OoxmlCodec::MAX_XLSX_ROWS || col >= OoxmlCodec::MAX_XLSX_COLS {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "시트 메모 좌표({row}, {col})가 XLSX 허용 범위를 초과했습니다."
                 )));
             }
             if !note.within_bounds() {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "시트 메모 작성자 또는 본문 길이가 허용 상한을 초과했습니다.".to_string(),
                 ));
             }
@@ -205,7 +205,7 @@ mod tests {
         );
         assert!(matches!(
             validate_workbook_notes(&[st]),
-            Err(EasyOfficeError::ResourceBudgetExceeded(_))
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
         ));
 
         let mut st2 = SheetStyling::default();
@@ -219,7 +219,7 @@ mod tests {
         );
         assert!(matches!(
             validate_workbook_notes(&[st2]),
-            Err(EasyOfficeError::ResourceBudgetExceeded(_))
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
         ));
     }
 }

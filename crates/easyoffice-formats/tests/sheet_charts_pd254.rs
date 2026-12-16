@@ -5,11 +5,12 @@
 use std::collections::BTreeMap;
 use std::time::Instant;
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     encode_sheet_pdf, pack_cell_pos, CellBox, ChartAnchor, ChartKind, ChartLegendPos,
-    ChartSeriesRef, EasyOfficeError, OdsUnpacked, OoxmlCodec, SheetChart, SheetStyling, SheetTable,
-    XlsxCachedValue, XlsxFormulaCache, ZipArchiveCodec, ZipSecurityPolicy, MAX_CHARTS_PER_SHEET,
-    MAX_CHART_TEXT_BYTES, MAX_POINTS_PER_SERIES, MAX_SERIES_PER_CHART, MAX_WORKBOOK_CHARTS,
+    ChartSeriesRef, ConsorsOfficeError, OdsUnpacked, OoxmlCodec, SheetChart, SheetStyling,
+    SheetTable, XlsxCachedValue, XlsxFormulaCache, ZipArchiveCodec, ZipSecurityPolicy,
+    MAX_CHARTS_PER_SHEET, MAX_CHART_TEXT_BYTES, MAX_POINTS_PER_SERIES, MAX_SERIES_PER_CHART,
+    MAX_WORKBOOK_CHARTS,
 };
 
 fn sample_sheets() -> Vec<OdsUnpacked> {
@@ -518,7 +519,7 @@ fn chart_budgets_fail_closed_on_write_and_read() {
     }
     assert!(matches!(
         OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[over_sheet]),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 2. Workbook-wide chart limit (> 256 across 5 sheets)
@@ -550,7 +551,7 @@ fn chart_budgets_fail_closed_on_write_and_read() {
     );
     assert!(matches!(
         OoxmlCodec::pack_xlsx_multi_styled(&multi_sheets, &[], &multi_st),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 3. Series count limit (> 32)
@@ -566,7 +567,7 @@ fn chart_budgets_fail_closed_on_write_and_read() {
     over_series.charts.push(ch);
     assert!(matches!(
         OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[over_series]),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 4. Series points limit (> 4096)
@@ -580,7 +581,7 @@ fn chart_budgets_fail_closed_on_write_and_read() {
     over_points.charts.push(ch_pts);
     assert!(matches!(
         OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[over_points]),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 5. Text length limit (> 512 bytes)
@@ -594,7 +595,7 @@ fn chart_budgets_fail_closed_on_write_and_read() {
     ));
     assert!(matches!(
         OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[over_text]),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 6. Malicious XLSX read with > MAX_CHARTS_PER_SHEET anchors fails closed
@@ -613,7 +614,7 @@ fn chart_budgets_fail_closed_on_write_and_read() {
     ]).unwrap();
     assert!(matches!(
         OoxmlCodec::unpack_xlsx_with_styling(&bad_zip),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 

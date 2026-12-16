@@ -3,10 +3,10 @@
 //! - ODT & HWPX coded fields (`DATE`, `TIME`, `REF`, `PAGEREF`, `SEQ`), named bookmarks, and repeated table header rows.
 //! - Hostile/malformed field injection and bookmark cap enforcement (`Fail-Closed`).
 
-use easyoffice_formats::rich_word_features::{
+use consorsoffice_formats::rich_word_features::{
     MAX_BOOKMARKS, MAX_HYPHEN_LIMIT, MAX_HYPHEN_ZONE_TWIPS,
 };
-use easyoffice_formats::{
+use consorsoffice_formats::{
     doc_save_loss, DecodedContent, DocumentFormat, RichBlock, RichDocument, RichHyphenation,
     RichParagraph, RichRun, RichTable, UniversalFormatConverter, ZipArchiveCodec,
     ZipSecurityPolicy,

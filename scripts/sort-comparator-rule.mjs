@@ -1,5 +1,5 @@
 /**
- * Hygiene rule: a `.sort()` call without a comparator is rejected in EasyOffice-owned sources.
+ * Hygiene rule: a `.sort()` call without a comparator is rejected in ConsorsOffice-owned sources.
  * The default sort converts items to strings and is a reliability smell on numbers and mixed data, so
  * every call must state its ordering (a comparator function).
  *

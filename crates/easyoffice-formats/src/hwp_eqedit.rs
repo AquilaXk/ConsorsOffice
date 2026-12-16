@@ -1,5 +1,5 @@
 use crate::hwp_eqedit_tokens::{tokenize_eqedit, EqToken};
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 
 pub const HWPTAG_EQEDIT: u16 = 88;
 pub const MAX_EQEDIT_DEPTH: usize = 64;
@@ -43,9 +43,9 @@ fn decode_surrogate_pair(bytes: &[u8], cursor: usize, high: u16) -> Option<char>
     Some(char::from_u32(mapped).unwrap_or(UNPAIRED_SURROGATE_REPLACEMENT))
 }
 
-pub fn decode_hwp5_para_text_bytes(bytes: &[u8]) -> Result<String, EasyOfficeError> {
+pub fn decode_hwp5_para_text_bytes(bytes: &[u8]) -> Result<String, ConsorsOfficeError> {
     if !bytes.len().is_multiple_of(2) {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "HWP 5.0 문단 텍스트 페이로드 길이가 2바이트(WCHAR) 배수가 아닙니다.".to_string(),
         ));
     }
@@ -97,18 +97,18 @@ pub fn decode_hwp5_para_text_bytes(bytes: &[u8]) -> Result<String, EasyOfficeErr
     Ok(out)
 }
 
-pub fn decode_hwp5_eqedit_script(data: &[u8]) -> Result<String, EasyOfficeError> {
+pub fn decode_hwp5_eqedit_script(data: &[u8]) -> Result<String, ConsorsOfficeError> {
     if data.len() < 6 {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "HWP 5.0 HWPTAG_EQEDIT 레코드 길이가 최소 헤더(6바이트)보다 짧습니다.".to_string(),
         ));
     }
     let char_len = u16::from_le_bytes([data[4], data[5]]) as usize;
     let byte_len = char_len.checked_mul(2).ok_or_else(|| {
-        EasyOfficeError::CorruptedContainer("HWP 5.0 HWPTAG_EQEDIT 길이 오버플로".to_string())
+        ConsorsOfficeError::CorruptedContainer("HWP 5.0 HWPTAG_EQEDIT 길이 오버플로".to_string())
     })?;
     if 6 + byte_len > data.len() {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "HWP 5.0 HWPTAG_EQEDIT 수식 문자열 길이가 레코드 경계를 초과합니다.".to_string(),
         ));
     }
@@ -174,9 +174,9 @@ impl EqParser {
         self.tokens.get(self.pos)
     }
 
-    fn check_depth(depth: usize) -> Result<(), EasyOfficeError> {
+    fn check_depth(depth: usize) -> Result<(), ConsorsOfficeError> {
         if depth > MAX_EQEDIT_DEPTH {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "EqEdit 수식 중첩 깊이가 보안 상한({})을 초과했습니다.",
                 MAX_EQEDIT_DEPTH
             )));
@@ -205,7 +205,7 @@ impl EqParser {
         stop_right: bool,
         stop_matrix_sep: bool,
         depth: usize,
-    ) -> Result<Vec<EqExpr>, EasyOfficeError> {
+    ) -> Result<Vec<EqExpr>, ConsorsOfficeError> {
         Self::check_depth(depth)?;
         let mut items = Vec::new();
 
@@ -214,7 +214,7 @@ impl EqParser {
                 if stop_rbrace {
                     break;
                 }
-                return Err(EasyOfficeError::CorruptedContainer(
+                return Err(ConsorsOfficeError::CorruptedContainer(
                     "EqEdit 수식에 짝이 맞지 않는 닫는 중괄호 '}'가 포함되어 있습니다.".to_string(),
                 ));
             }
@@ -245,13 +245,13 @@ impl EqParser {
         Ok(items)
     }
 
-    fn parse_group(&mut self, depth: usize) -> Result<Vec<EqExpr>, EasyOfficeError> {
+    fn parse_group(&mut self, depth: usize) -> Result<Vec<EqExpr>, ConsorsOfficeError> {
         Self::check_depth(depth)?;
         if matches!(self.peek(), Some(EqToken::LBrace)) {
             self.pos += 1;
             let inner = self.parse_expr_until(true, false, false, depth + 1)?;
             if !matches!(self.peek(), Some(EqToken::RBrace)) {
-                return Err(EasyOfficeError::CorruptedContainer(
+                return Err(ConsorsOfficeError::CorruptedContainer(
                     "EqEdit 수식의 여는 중괄호 '{'가 닫히지 않았습니다.".to_string(),
                 ));
             }
@@ -264,7 +264,7 @@ impl EqParser {
         }
     }
 
-    fn parse_bound_group(&mut self, depth: usize) -> Result<Vec<EqExpr>, EasyOfficeError> {
+    fn parse_bound_group(&mut self, depth: usize) -> Result<Vec<EqExpr>, ConsorsOfficeError> {
         if matches!(self.peek(), Some(EqToken::LBrace)) {
             return self.parse_group(depth);
         }
@@ -300,7 +300,11 @@ impl EqParser {
         Ok(grp)
     }
 
-    fn parse_postfix(&mut self, mut base: EqExpr, depth: usize) -> Result<EqExpr, EasyOfficeError> {
+    fn parse_postfix(
+        &mut self,
+        mut base: EqExpr,
+        depth: usize,
+    ) -> Result<EqExpr, ConsorsOfficeError> {
         Self::check_depth(depth)?;
         let mut chain_depth = depth;
         loop {
@@ -428,7 +432,7 @@ impl EqParser {
         &mut self,
         env: &'static str,
         depth: usize,
-    ) -> Result<EqExpr, EasyOfficeError> {
+    ) -> Result<EqExpr, ConsorsOfficeError> {
         Self::check_depth(depth)?;
         if !matches!(self.peek(), Some(EqToken::LBrace)) {
             return Ok(EqExpr::Matrix(env, Vec::new()));
@@ -457,12 +461,12 @@ impl EqParser {
                 _ => {}
             }
         }
-        Err(EasyOfficeError::CorruptedContainer(
+        Err(ConsorsOfficeError::CorruptedContainer(
             "EqEdit 행렬(matrix) 중괄호 '{'가 닫히지 않았습니다.".to_string(),
         ))
     }
 
-    fn parse_atom(&mut self, depth: usize) -> Result<Option<EqExpr>, EasyOfficeError> {
+    fn parse_atom(&mut self, depth: usize) -> Result<Option<EqExpr>, ConsorsOfficeError> {
         Self::check_depth(depth)?;
         match self.peek().cloned() {
             None | Some(EqToken::RBrace) => Ok(None),
@@ -520,7 +524,7 @@ impl EqParser {
         &mut self,
         cmd: &str,
         depth: usize,
-    ) -> Result<Option<EqExpr>, EasyOfficeError> {
+    ) -> Result<Option<EqExpr>, ConsorsOfficeError> {
         Self::check_depth(depth)?;
         let lower = cmd.to_ascii_lowercase();
         let next_depth = depth + 1;
@@ -604,7 +608,7 @@ impl EqParser {
                 };
                 Ok(Some(EqExpr::LeftRight(open, body, close)))
             }
-            "right" => Err(EasyOfficeError::CorruptedContainer(
+            "right" => Err(ConsorsOfficeError::CorruptedContainer(
                 "짝이 맞지 않는 right 구분자입니다.".to_string(),
             )),
             "matrix" | "pile" | "cpile" | "lpile" | "rpile" => {
@@ -812,7 +816,7 @@ fn exprs_to_latex(exprs: &[EqExpr]) -> String {
     out
 }
 
-pub fn convert_eqedit_to_latex(script: &str) -> Result<String, EasyOfficeError> {
+pub fn convert_eqedit_to_latex(script: &str) -> Result<String, ConsorsOfficeError> {
     let tokens = tokenize_eqedit(script)?;
     let mut parser = EqParser::new(tokens);
     let exprs = parser.parse_expr_until(false, false, false, 0)?;

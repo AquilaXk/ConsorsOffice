@@ -1,4 +1,4 @@
-// EasyOffice: the password-protected HWP open flow, split out of main.ts. The password stays inside
+// ConsorsOffice: the password-protected HWP open flow, split out of main.ts. The password stays inside
 // openPasswordProtectedDocument: it is never stored, logged, sent over the embed port or passed on.
 import type { WasmBridge } from '@/core/wasm-bridge';
 import type { DocumentInfo } from '@/core/types';

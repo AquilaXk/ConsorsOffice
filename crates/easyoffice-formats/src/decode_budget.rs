@@ -8,7 +8,7 @@
 //! default follow the per-document allowance of the Pages reader (`pages_iwa::MAX_DOCUMENT_BYTES`),
 //! which this module generalizes.
 
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 
 const MIB: usize = 1024 * 1024;
 
@@ -57,13 +57,13 @@ impl DecodeBudget {
     }
 
     /// Takes `bytes` out of the allowance, or fails when the document has used it up.
-    pub(crate) fn charge(&mut self, bytes: usize, what: &str) -> Result<(), EasyOfficeError> {
+    pub(crate) fn charge(&mut self, bytes: usize, what: &str) -> Result<(), ConsorsOfficeError> {
         match self.remaining.checked_sub(bytes) {
             Some(left) => {
                 self.remaining = left;
                 Ok(())
             }
-            None => Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            None => Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "{what}: 문서 전체 복원 크기가 예산({} MiB)을 넘었습니다.",
                 self.limit / MIB
             ))),
@@ -75,7 +75,7 @@ impl DecodeBudget {
         &mut self,
         text_len: usize,
         what: &str,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         self.charge(text_len.saturating_add(CELL_OVERHEAD_BYTES), what)
     }
 
@@ -84,7 +84,7 @@ impl DecodeBudget {
         &mut self,
         text_len: usize,
         what: &str,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         self.charge(text_len.saturating_add(RUN_OVERHEAD_BYTES), what)
     }
 
@@ -93,7 +93,7 @@ impl DecodeBudget {
         &mut self,
         extra_bytes: usize,
         what: &str,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         self.charge(extra_bytes.saturating_add(BLOCK_OVERHEAD_BYTES), what)
     }
 }
@@ -109,7 +109,7 @@ mod tests {
         budget.charge(6, "a").unwrap();
         assert!(matches!(
             budget.charge(1, "a"),
-            Err(EasyOfficeError::ResourceBudgetExceeded(_))
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
         ));
     }
 

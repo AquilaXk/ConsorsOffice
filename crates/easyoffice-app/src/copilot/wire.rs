@@ -7,7 +7,7 @@
 //! 루프백 모델 서버용 HTTP/1.1 전송. 응답 헤더·본문 크기 상한, 리다이렉트 거부, 청크 상한 해석을 한다.
 //! 요청이 연 소켓은 `CancelHandle`에 등록해 취소 때 끊는다.
 
-use easyoffice_formats::EasyOfficeError;
+use consorsoffice_formats::ConsorsOfficeError;
 use std::fmt::Write as _;
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
@@ -132,10 +132,10 @@ fn is_valid_wire_host(host: &str) -> bool {
     true
 }
 
-fn map_validation_err(err: EasyOfficeError) -> WireTransportError {
+fn map_validation_err(err: ConsorsOfficeError) -> WireTransportError {
     match err {
-        EasyOfficeError::SecurityViolation(msg) => WireTransportError::Security(msg),
-        EasyOfficeError::ResourceBudgetExceeded(msg) => WireTransportError::BudgetExceeded(msg),
+        ConsorsOfficeError::SecurityViolation(msg) => WireTransportError::Security(msg),
+        ConsorsOfficeError::ResourceBudgetExceeded(msg) => WireTransportError::BudgetExceeded(msg),
         other => WireTransportError::Protocol(other.to_string()),
     }
 }

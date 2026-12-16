@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
 
-const AUTOSAVE_KEY = "easyoffice.workspace.autosave.v1";
+const AUTOSAVE_KEY = "consorsoffice.workspace.autosave.v1";
 
 function createMemoryStorage(initial = {}) {
   const store = new Map(Object.entries(initial));

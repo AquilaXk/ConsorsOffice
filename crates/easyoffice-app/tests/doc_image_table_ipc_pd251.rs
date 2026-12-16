@@ -1,8 +1,8 @@
 //! End-to-end JSON IPC (`decode` / `convert` / `inspect` readback) roundtrip and fail-closed
 //! bounds for table column widths, cell shading/borders, cell inline images, and image display size.
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{
     base64_codec, deflate_zlib, IeeeCrc32, StrictJsonValue, MAX_IMAGES_PER_DOCUMENT,
 };
 
@@ -36,7 +36,7 @@ fn field<'a>(v: &'a StrictJsonValue, key: &str) -> Option<&'a StrictJsonValue> {
 }
 
 fn save_to_bytes(payload: &str) -> Vec<u8> {
-    let resp = EasyOfficeIpcRouter::dispatch("convert_document_format", payload)
+    let resp = ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload)
         .unwrap_or_else(|e| panic!("save failed: {e}"));
     let parsed = StrictJsonValue::parse(&resp).expect("JSON");
     let b64 = field(&parsed, "convertedBase64")
@@ -46,7 +46,7 @@ fn save_to_bytes(payload: &str) -> Vec<u8> {
 }
 
 fn dispatch_json(payload: &str) -> StrictJsonValue {
-    let resp = EasyOfficeIpcRouter::dispatch("convert_document_format", payload)
+    let resp = ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload)
         .unwrap_or_else(|e| panic!("dispatch failed: {e}"));
     StrictJsonValue::parse(&resp).expect("valid JSON")
 }
@@ -212,11 +212,11 @@ fn hostile_ipc_table_styles_and_excess_cell_images_fail_closed() {
 
     // 1. Invalid fill hex rejects save Fail-Closed.
     let bad_fill = r#"{"sourceFormat":"docx","targetFormat":"docx","blocks":[{"type":"table","rows":[[{"text":"a"}]],"cellStyles":[{"row":0,"col":0,"fill":"not-hex"}]}]}"#;
-    assert!(EasyOfficeIpcRouter::dispatch("convert_document_format", bad_fill).is_err());
+    assert!(ConsorsOfficeIpcRouter::dispatch("convert_document_format", bad_fill).is_err());
 
     // 2. Invalid border kind rejects save Fail-Closed.
     let bad_border = r#"{"sourceFormat":"docx","targetFormat":"docx","blocks":[{"type":"table","rows":[[{"text":"a"}]],"cellStyles":[{"row":0,"col":0,"borders":{"top":{"kind":"zigzag"}}}]}]}"#;
-    assert!(EasyOfficeIpcRouter::dispatch("convert_document_format", bad_border).is_err());
+    assert!(ConsorsOfficeIpcRouter::dispatch("convert_document_format", bad_border).is_err());
 
     // 3. > MAX_IMAGES_PER_DOCUMENT cell images rejects save Fail-Closed.
     let mut cell_imgs = String::new();
@@ -231,14 +231,14 @@ fn hostile_ipc_table_styles_and_excess_cell_images_fail_closed() {
     let too_many = format!(
         r#"{{"sourceFormat":"docx","targetFormat":"docx","blocks":[{{"type":"table","rows":[[{{"text":"a"}}]],"cellImages":[{cell_imgs}]}}]}}"#
     );
-    let err = EasyOfficeIpcRouter::dispatch("convert_document_format", &too_many).unwrap_err();
+    let err = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &too_many).unwrap_err();
     assert!(err.to_string().contains("한도"), "unexpected error: {err}");
 
     // 4. Out-of-bounds cellImages are dropped cleanly with a warning and not serialized.
     let oob = format!(
         r#"{{"sourceFormat":"docx","targetFormat":"docx","blocks":[{{"type":"table","rows":[[{{"text":"a"}}]],"cellImages":[{{"row":9,"col":9,"base64":"{png_b64}","alt":"oob"}}]}}]}}"#
     );
-    let resp = EasyOfficeIpcRouter::dispatch("convert_document_format", &oob).unwrap();
+    let resp = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &oob).unwrap();
     let parsed = StrictJsonValue::parse(&resp).unwrap();
     assert!(!field(&parsed, "warnings")
         .and_then(StrictJsonValue::as_array)

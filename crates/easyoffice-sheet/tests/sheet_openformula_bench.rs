@@ -1,6 +1,6 @@
 //! Lightweight formula throughput benchmark harness (ignored during normal CI).
 
-use easyoffice_sheet::{EvaluatedCellValue, SheetEngine};
+use consorsoffice_sheet::{EvaluatedCellValue, SheetEngine};
 use std::hint::black_box;
 use std::time::Instant;
 

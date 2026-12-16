@@ -4,10 +4,10 @@
 //! & margins/headers/footers, DOCX/RTF/HWPX->Pages conversion roundtrips, ascending protobuf
 //! fields invariant, and fail-closed hostile budget/corruption guards.
 
-use easyoffice_formats::pages_iwa::{decompress_iwa, split_records, IwaRecord};
-use easyoffice_formats::pages_proto::{Message, WireValue};
-use easyoffice_formats::{
-    pages_write_loss, CellFill, DecodedContent, DocumentFormat, EasyOfficeError, PagesWriteLoss,
+use consorsoffice_formats::pages_iwa::{decompress_iwa, split_records, IwaRecord};
+use consorsoffice_formats::pages_proto::{Message, WireValue};
+use consorsoffice_formats::{
+    pages_write_loss, CellFill, ConsorsOfficeError, DecodedContent, DocumentFormat, PagesWriteLoss,
     RichAlignment, RichBinding, RichBindingKind, RichBlock, RichDocument, RichLineSpacing,
     RichPageFrame, RichPageMargins, RichPaper, RichParagraph, RichRun, RichTable, TableBorderEdge,
     TableBorderKind, TableCellBorders, TableCellLink, TableCellStyleEntry,
@@ -469,7 +469,7 @@ fn hostile_header_bucket_and_stroke_sidecar_budgets_fail_closed() {
     let bad_zip = ZipArchiveCodec::pack(&repacked).unwrap();
     let err = UniversalFormatConverter::decode_rich(&bad_zip, Some("bad-header.pages"));
     assert!(
-        matches!(err, Err(EasyOfficeError::ResourceBudgetExceeded(_))),
+        matches!(err, Err(ConsorsOfficeError::ResourceBudgetExceeded(_))),
         "expected ResourceBudgetExceeded for header bucket bomb, got {err:?}"
     );
 
@@ -495,7 +495,7 @@ fn hostile_header_bucket_and_stroke_sidecar_budgets_fail_closed() {
     let bad_stroke_zip = ZipArchiveCodec::pack(&repacked).unwrap();
     let err2 = UniversalFormatConverter::decode_rich(&bad_stroke_zip, Some("bad-stroke.pages"));
     assert!(
-        matches!(err2, Err(EasyOfficeError::ResourceBudgetExceeded(_))),
+        matches!(err2, Err(ConsorsOfficeError::ResourceBudgetExceeded(_))),
         "expected ResourceBudgetExceeded for stroke run bomb, got {err2:?}"
     );
 
@@ -615,8 +615,8 @@ fn right_indent_float_and_web_edition_line_spacing_field_19_do_not_interfere() {
 
 #[test]
 fn hostile_rle_stroke_expansion_and_shared_sidecar_amplification_fail_closed() {
-    use easyoffice_formats::pages_iwa::IwaRecord;
-    use easyoffice_formats::pages_proto::{ArchiveInfo, MessageInfo};
+    use consorsoffice_formats::pages_iwa::IwaRecord;
+    use consorsoffice_formats::pages_proto::{ArchiveInfo, MessageInfo};
 
     let mut tbl = RichTable::from(vec![vec!["셀".to_string()]]);
     tbl.cell_styles.push(TableCellStyleEntry {
@@ -713,7 +713,7 @@ fn hostile_rle_stroke_expansion_and_shared_sidecar_amplification_fail_closed() {
     let err1 =
         UniversalFormatConverter::decode_rich(&pack_doc_iwa(&single_table_dos), Some("a.pages"));
     assert!(
-        matches!(&err1, Err(EasyOfficeError::ResourceBudgetExceeded(msg)) if msg.contains("테두리 확장 셀")),
+        matches!(&err1, Err(ConsorsOfficeError::ResourceBudgetExceeded(msg)) if msg.contains("테두리 확장 셀")),
         "expected ResourceBudgetExceeded for overlapping long RLE runs, got {err1:?}"
     );
 
@@ -890,7 +890,7 @@ fn hostile_rle_stroke_expansion_and_shared_sidecar_amplification_fail_closed() {
     let err2 =
         UniversalFormatConverter::decode_rich(&pack_doc_iwa(&multi_table_dos), Some("multi.pages"));
     assert!(
-        matches!(&err2, Err(EasyOfficeError::ResourceBudgetExceeded(msg)) if msg.contains("테두리 확장 셀 총수")),
+        matches!(&err2, Err(ConsorsOfficeError::ResourceBudgetExceeded(msg)) if msg.contains("테두리 확장 셀 총수")),
         "expected ResourceBudgetExceeded for shared sidecar multi-table DoS, got {err2:?}"
     );
 
@@ -930,7 +930,7 @@ fn hostile_rle_stroke_expansion_and_shared_sidecar_amplification_fail_closed() {
     );
     assert!(
         // Either budget ends it: the run total, or (PD-363) the decoded bytes the layers' parsed fields cost.
-        matches!(&err3, Err(EasyOfficeError::ResourceBudgetExceeded(msg)) if msg.contains("테두리 런 총수") || msg.contains("복원 크기가 예산")),
+        matches!(&err3, Err(ConsorsOfficeError::ResourceBudgetExceeded(msg)) if msg.contains("테두리 런 총수") || msg.contains("복원 크기가 예산")),
         "expected ResourceBudgetExceeded for shared sidecar noop-run amplification, got {err3:?}"
     );
 
@@ -995,7 +995,7 @@ fn hostile_rle_stroke_expansion_and_shared_sidecar_amplification_fail_closed() {
     let err4 =
         UniversalFormatConverter::decode_rich(&pack_doc_iwa(&tile_dos), Some("tile-dos.pages"));
     assert!(
-        matches!(&err4, Err(EasyOfficeError::ResourceBudgetExceeded(msg)) if msg.contains("타일")),
+        matches!(&err4, Err(ConsorsOfficeError::ResourceBudgetExceeded(msg)) if msg.contains("타일")),
         "expected ResourceBudgetExceeded for shared tile amplification, got {err4:?}"
     );
 }

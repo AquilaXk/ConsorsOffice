@@ -1,6 +1,6 @@
 //! IANA RFC 6890·RFC 4193·RFC 4291·RFC 6052·RFC 5156·RFC 9637 기반 SSRF 방어 및 모델 엔드포인트 URL·IP 검증기.
 
-use easyoffice_formats::EasyOfficeError;
+use consorsoffice_formats::ConsorsOfficeError;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, ToSocketAddrs};
 
 use super::types::MAX_BASE_URL_BYTES;
@@ -100,12 +100,12 @@ struct ParsedAuthorityUrl<'a> {
     path: &'a str,
 }
 
-fn invalid_endpoint(msg: &str) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(msg.to_string())
+fn invalid_endpoint(msg: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(msg.to_string())
 }
 
-fn security_endpoint(msg: &str) -> EasyOfficeError {
-    EasyOfficeError::SecurityViolation(msg.to_string())
+fn security_endpoint(msg: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::SecurityViolation(msg.to_string())
 }
 
 fn parse_port_rfc3986(raw: &str) -> Option<u16> {
@@ -119,7 +119,7 @@ fn parse_port_rfc3986(raw: &str) -> Option<u16> {
     raw.parse::<u16>().ok().filter(|&p| p > 0)
 }
 
-fn parse_url_strict(raw: &str) -> Result<ParsedAuthorityUrl<'_>, EasyOfficeError> {
+fn parse_url_strict(raw: &str) -> Result<ParsedAuthorityUrl<'_>, ConsorsOfficeError> {
     let trimmed = raw.trim();
     if trimmed.is_empty() || trimmed.len() > MAX_BASE_URL_BYTES {
         return Err(invalid_endpoint("모델 엔드포인트 URL을 입력하세요."));
@@ -216,7 +216,7 @@ fn parse_url_strict(raw: &str) -> Result<ParsedAuthorityUrl<'_>, EasyOfficeError
     }
 }
 
-fn clean_google_model_segment(raw_model: &str) -> Result<&str, EasyOfficeError> {
+fn clean_google_model_segment(raw_model: &str) -> Result<&str, ConsorsOfficeError> {
     let trimmed = raw_model.trim();
     let seg = trimmed.strip_prefix("models/").unwrap_or(trimmed);
     if seg.is_empty()
@@ -251,7 +251,7 @@ fn google_method_path(trimmed: &str, seg: &str, method: &str) -> String {
 fn resolve_target_path(
     raw_path: &str,
     target: EndpointTarget<'_>,
-) -> Result<String, EasyOfficeError> {
+) -> Result<String, ConsorsOfficeError> {
     if raw_path.contains("..") || raw_path.contains('%') {
         return Err(security_endpoint(
             "모델 엔드포인트 경로에 상위 경로(..)나 인코딩된 문자를 포함할 수 없습니다.",
@@ -329,7 +329,9 @@ fn is_disallowed_internal_hostname(host: &str) -> bool {
     })
 }
 
-pub fn validate_remote_https_endpoint(raw_url: &str) -> Result<ValidatedEndpoint, EasyOfficeError> {
+pub fn validate_remote_https_endpoint(
+    raw_url: &str,
+) -> Result<ValidatedEndpoint, ConsorsOfficeError> {
     validate_remote_https_target(
         raw_url,
         EndpointTarget::OpenAiChat {
@@ -341,7 +343,7 @@ pub fn validate_remote_https_endpoint(raw_url: &str) -> Result<ValidatedEndpoint
 pub fn validate_remote_https_target(
     raw_url: &str,
     target: EndpointTarget<'_>,
-) -> Result<ValidatedEndpoint, EasyOfficeError> {
+) -> Result<ValidatedEndpoint, ConsorsOfficeError> {
     let parsed = parse_url_strict(raw_url)?;
     if !parsed.is_https {
         return Err(security_endpoint(
@@ -409,7 +411,9 @@ pub fn validate_remote_https_target(
     })
 }
 
-pub fn validate_local_http_endpoint(raw_url: &str) -> Result<ValidatedEndpoint, EasyOfficeError> {
+pub fn validate_local_http_endpoint(
+    raw_url: &str,
+) -> Result<ValidatedEndpoint, ConsorsOfficeError> {
     validate_local_http_target(
         raw_url,
         EndpointTarget::OpenAiChat {
@@ -421,7 +425,7 @@ pub fn validate_local_http_endpoint(raw_url: &str) -> Result<ValidatedEndpoint, 
 pub fn validate_local_http_target(
     raw_url: &str,
     target: EndpointTarget<'_>,
-) -> Result<ValidatedEndpoint, EasyOfficeError> {
+) -> Result<ValidatedEndpoint, ConsorsOfficeError> {
     let parsed = parse_url_strict(raw_url)?;
     if parsed.is_https {
         return Err(security_endpoint(
@@ -481,7 +485,7 @@ pub fn validate_provider_target(
     is_local_loopback: bool,
     raw_url: &str,
     target: EndpointTarget<'_>,
-) -> Result<ValidatedEndpoint, EasyOfficeError> {
+) -> Result<ValidatedEndpoint, ConsorsOfficeError> {
     if is_local_loopback {
         validate_local_http_target(raw_url, target)
     } else {

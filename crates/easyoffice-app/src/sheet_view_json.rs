@@ -13,8 +13,8 @@
 //! column the scrolling part shows. Each key is left out at its default (A1, A1, 100, A1).
 
 use crate::sheet_layout_json::runs_json;
-use easyoffice_formats::{
-    normalize_runs, parse_hex_rgb, EasyOfficeError, Freeze, LevelRun, Outline, SheetStyling,
+use consorsoffice_formats::{
+    normalize_runs, parse_hex_rgb, ConsorsOfficeError, Freeze, LevelRun, Outline, SheetStyling,
     SheetViewMode, StrictJsonValue, ViewState, MAX_OUTLINE_LEVEL, MAX_OUTLINE_RUNS, MAX_ZOOM,
     MIN_ZOOM,
 };
@@ -23,11 +23,11 @@ use std::fmt::Write;
 const ROWS: u32 = 1_048_576;
 const COLS: u32 = 16_384;
 
-fn bad(what: &str) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(format!("보기 설정 JSON이 올바르지 않습니다: {what}"))
+fn bad(what: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(format!("보기 설정 JSON이 올바르지 않습니다: {what}"))
 }
 
-fn count(v: Option<&StrictJsonValue>, what: &str) -> Result<u32, EasyOfficeError> {
+fn count(v: Option<&StrictJsonValue>, what: &str) -> Result<u32, ConsorsOfficeError> {
     match v {
         None => Ok(0),
         Some(v) => v
@@ -37,7 +37,7 @@ fn count(v: Option<&StrictJsonValue>, what: &str) -> Result<u32, EasyOfficeError
     }
 }
 
-pub(crate) fn parse_freeze(v: &StrictJsonValue) -> Result<Option<Freeze>, EasyOfficeError> {
+pub(crate) fn parse_freeze(v: &StrictJsonValue) -> Result<Option<Freeze>, ConsorsOfficeError> {
     let obj = v.as_object().ok_or_else(|| bad("freeze"))?;
     let rows = count(StrictJsonValue::get_field(obj, "rows"), "freeze")?;
     let cols = count(StrictJsonValue::get_field(obj, "cols"), "freeze")?;
@@ -45,7 +45,7 @@ pub(crate) fn parse_freeze(v: &StrictJsonValue) -> Result<Option<Freeze>, EasyOf
         return Ok(None);
     }
     Freeze::new(rows, cols).map(Some).ok_or_else(|| {
-        EasyOfficeError::ResourceBudgetExceeded("틀 고정 행·열 수가 한도를 초과했습니다.".into())
+        ConsorsOfficeError::ResourceBudgetExceeded("틀 고정 행·열 수가 한도를 초과했습니다.".into())
     })
 }
 
@@ -54,10 +54,10 @@ fn parse_levels(
     v: &StrictJsonValue,
     limit: u32,
     what: &str,
-) -> Result<Vec<LevelRun>, EasyOfficeError> {
+) -> Result<Vec<LevelRun>, ConsorsOfficeError> {
     let items = v.as_array().ok_or_else(|| bad(what))?;
     if items.len() > MAX_OUTLINE_RUNS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "그룹 구간 수가 한도({MAX_OUTLINE_RUNS})를 초과했습니다."
         )));
     }
@@ -97,10 +97,10 @@ fn parse_open(
     v: &StrictJsonValue,
     limit: u32,
     what: &str,
-) -> Result<Vec<LevelRun>, EasyOfficeError> {
+) -> Result<Vec<LevelRun>, ConsorsOfficeError> {
     let items = v.as_array().ok_or_else(|| bad(what))?;
     if items.len() > MAX_OUTLINE_RUNS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "열린 그룹 수가 한도({MAX_OUTLINE_RUNS})를 초과했습니다."
         )));
     }
@@ -137,11 +137,11 @@ fn parse_folded(
     v: &StrictJsonValue,
     limit: u32,
     what: &str,
-) -> Result<Vec<(u32, u32)>, EasyOfficeError> {
+) -> Result<Vec<(u32, u32)>, ConsorsOfficeError> {
     crate::sheet_layout_json::parse_runs_limited(v, limit - 1, what, u64::from(limit))
 }
 
-pub(crate) fn parse_outline(v: &StrictJsonValue) -> Result<Outline, EasyOfficeError> {
+pub(crate) fn parse_outline(v: &StrictJsonValue) -> Result<Outline, ConsorsOfficeError> {
     let obj = v.as_object().ok_or_else(|| bad("outline"))?;
     let field = |key: &str| StrictJsonValue::get_field(obj, key);
     let flag = |key: &str| field(key).map_or(Ok(false), |v| v.as_bool().ok_or_else(|| bad(key)));
@@ -169,7 +169,7 @@ pub(crate) fn parse_outline(v: &StrictJsonValue) -> Result<Outline, EasyOfficeEr
     normalize_runs(&mut outline.collapsed_rows);
     normalize_runs(&mut outline.collapsed_cols);
     if !outline.within_bounds(ROWS, COLS) {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "그룹 행·열 수가 한도를 초과했거나 접힌 행·열이 그룹 밖에 있습니다.".into(),
         ));
     }
@@ -181,7 +181,7 @@ fn cell_list<const N: usize>(
     v: &StrictJsonValue,
     limits: [u32; N],
     what: &str,
-) -> Result<[u32; N], EasyOfficeError> {
+) -> Result<[u32; N], ConsorsOfficeError> {
     let items = v
         .as_array()
         .filter(|a| a.len() == N)
@@ -197,7 +197,7 @@ fn cell_list<const N: usize>(
     Ok(out)
 }
 
-pub(crate) fn parse_view_state(v: &StrictJsonValue) -> Result<ViewState, EasyOfficeError> {
+pub(crate) fn parse_view_state(v: &StrictJsonValue) -> Result<ViewState, ConsorsOfficeError> {
     let obj = v.as_object().ok_or_else(|| bad("view"))?;
     let field = |key: &str| StrictJsonValue::get_field(obj, key);
     let mut view = ViewState::default();
@@ -245,7 +245,7 @@ pub(crate) fn parse_view_state(v: &StrictJsonValue) -> Result<ViewState, EasyOff
 pub(crate) fn parse_view(
     obj: &[(String, StrictJsonValue)],
     styling: &mut SheetStyling,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     if let Some(v) = StrictJsonValue::get_field(obj, "freeze") {
         styling.freeze = parse_freeze(v)?;
     }
@@ -403,7 +403,7 @@ mod tests {
         StrictJsonValue::parse(text).unwrap()
     }
 
-    fn read(text: &str) -> Result<SheetStyling, EasyOfficeError> {
+    fn read(text: &str) -> Result<SheetStyling, ConsorsOfficeError> {
         let mut styling = SheetStyling::default();
         parse_view(json(text).as_object().unwrap(), &mut styling).map(|()| styling)
     }

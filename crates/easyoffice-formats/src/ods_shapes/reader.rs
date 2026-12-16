@@ -18,7 +18,7 @@ use crate::sheet_styling::sheet_shapes::{
     MAX_WORKBOOK_SHAPES, MIN_SHAPE_FONT_PT,
 };
 use crate::xml_stream::{Attrs, XmlEvent, XmlReader};
-use crate::{EasyOfficeError, SheetStyling};
+use crate::{ConsorsOfficeError, SheetStyling};
 
 fn kind_from_odf(tag: &str, geom_type: Option<&str>) -> SheetShapeKind {
     if tag == "draw:frame" {
@@ -152,7 +152,7 @@ struct GraphicStyle {
 fn collect_gradients(
     xml: &str,
     out: &mut HashMap<String, SheetShapeGradient>,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     if !xml.contains("draw:gradient") {
         return Ok(());
     }
@@ -200,7 +200,7 @@ fn collect_gradients(
 fn collect_graphic_styles(
     xml: &str,
     out: &mut HashMap<String, GraphicStyle>,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     if !xml.contains("style:family=\"graphic\"") {
         return Ok(());
     }
@@ -386,7 +386,7 @@ pub(crate) fn read_shapes(
     content_xml: &str,
     styles_xml: Option<&str>,
     stylings: &mut [(String, SheetStyling)],
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     if !content_xml.contains("<table:shapes")
         && !content_xml.contains("<draw:custom-shape")
         && !content_xml.contains("<draw:frame")
@@ -488,13 +488,13 @@ pub(crate) fn read_shapes(
                 attrs,
             } if in_table_shapes && active.is_none() => {
                 if group_stack.len() >= MAX_OBJECT_GROUP_DEPTH {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "ODS 개체 그룹 중첩 깊이가 허용 상한({MAX_OBJECT_GROUP_DEPTH})을 초과했습니다."
                     )));
                 }
                 sheet_group_count += 1;
                 if sheet_group_count > MAX_OBJECT_GROUPS_PER_SHEET {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "ODS 개체 그룹 수가 허용 상한({MAX_OBJECT_GROUPS_PER_SHEET})을 초과했습니다."
                     )));
                 }
@@ -516,7 +516,7 @@ pub(crate) fn read_shapes(
                 if let (Some(sh_idx), Some((gid, members))) = (cur_sheet, group_stack.pop()) {
                     if !members.is_empty() {
                         if members.len() > MAX_OBJECT_GROUP_MEMBERS {
-                            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                                 "ODS 개체 그룹 구성원 수가 허용 상한({MAX_OBJECT_GROUP_MEMBERS})을 초과했습니다."
                             )));
                         }
@@ -567,7 +567,7 @@ pub(crate) fn read_shapes(
                 if let Some(a) = active.as_mut() {
                     if a.para_count > 0 {
                         if a.text.len() + 1 > MAX_SHAPE_TEXT_BYTES {
-                            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                                 "ODS 도형 텍스트 길이가 허용 상한({MAX_SHAPE_TEXT_BYTES}바이트)을 초과했습니다."
                             )));
                         }
@@ -594,7 +594,7 @@ pub(crate) fn read_shapes(
                 if let Some(a) = active.as_mut() {
                     if a.in_p {
                         if a.text.len().saturating_add(t.len()) > MAX_SHAPE_TEXT_BYTES {
-                            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                                 "ODS 도형 텍스트 길이가 허용 상한({MAX_SHAPE_TEXT_BYTES}바이트)을 초과했습니다."
                             )));
                         }
@@ -622,13 +622,13 @@ pub(crate) fn read_shapes(
                 }
                 let st = &mut stylings[sh_idx].1;
                 if st.shapes.len() >= MAX_SHEET_SHAPES_PER_SHEET {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "시트 도형 수가 허용 상한({MAX_SHEET_SHAPES_PER_SHEET})을 초과했습니다."
                     )));
                 }
                 wb_shapes += 1;
                 if wb_shapes > MAX_WORKBOOK_SHAPES {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "통합 문서 전체 도형 수가 허용 상한({MAX_WORKBOOK_SHAPES})을 초과했습니다."
                     )));
                 }

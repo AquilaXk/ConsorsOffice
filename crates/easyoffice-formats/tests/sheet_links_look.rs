@@ -2,7 +2,7 @@
 //! XLSX (`cellStyles` with `builtinId` 8, its font in blue with an underline) and its named text styles in ODS.
 //! Reading takes the style back as nothing but the link.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     CellLink, CellStyle, OdfCodec, OdsUnpacked, OoxmlCodec, SheetLinks, SheetStyling,
     ZipArchiveCodec, ZipSecurityPolicy,
 };

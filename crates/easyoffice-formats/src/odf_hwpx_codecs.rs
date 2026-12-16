@@ -17,7 +17,7 @@ use crate::sheet_styling::ods_styles::OdsStyleTable;
 use crate::sheet_styling::ods_view::{settings_xml, GroupWriter, TabStyles, TABLEOOO_NS};
 use crate::sheet_styling::sheet_rules::ods_rules::{OdsRuleTable, CALCEXT_NS};
 use crate::sheet_styling::{hides_every_sheet, IdMemo, SheetStyling};
-use crate::{EasyOfficeError, XmlSanitizer, ZipArchiveCodec};
+use crate::{ConsorsOfficeError, XmlSanitizer, ZipArchiveCodec};
 
 /// Unpacked ODF text document (`(title, paragraphs, tables)`).
 pub type OdtUnpacked = (String, Vec<String>, Vec<Vec<Vec<String>>>);
@@ -51,8 +51,8 @@ fn push_empty_cells(content: &mut String, gap: u32) {
     }
 }
 
-pub(crate) fn ods_budget_error(message: &str) -> EasyOfficeError {
-    EasyOfficeError::ResourceBudgetExceeded(message.to_string())
+pub(crate) fn ods_budget_error(message: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::ResourceBudgetExceeded(message.to_string())
 }
 
 /// Unpacked ODF presentation (`(title, slides)`).
@@ -213,7 +213,7 @@ impl OdfCodec {
         title: &str,
         paragraphs: &[String],
         tables: &[Vec<Vec<String>>],
-    ) -> Result<Vec<u8>, EasyOfficeError> {
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
         let manifest = Self::build_manifest(Self::MIMETYPE_ODT);
         let mut content = format!(
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" office:version=\"1.2\" title=\"{}\"><office:body><office:text>",
@@ -250,7 +250,7 @@ impl OdfCodec {
         ])
     }
 
-    pub fn unpack_odt(bytes: &[u8]) -> Result<OdtUnpacked, EasyOfficeError> {
+    pub fn unpack_odt(bytes: &[u8]) -> Result<OdtUnpacked, ConsorsOfficeError> {
         let (content_xml, meta_xml_opt) =
             Self::extract_content_and_meta_xml(bytes, Self::MIMETYPE_ODT)?;
         let title = extract_attr(&content_xml, "<office:document-content", "title")
@@ -313,11 +313,11 @@ impl OdfCodec {
     pub fn pack_ods(
         sheet_name: &str,
         cells: &[(u32, u32, String)],
-    ) -> Result<Vec<u8>, EasyOfficeError> {
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
         Self::pack_ods_multi(&[(sheet_name.to_string(), cells.to_vec())])
     }
 
-    pub fn pack_ods_multi(sheets: &[OdsUnpacked]) -> Result<Vec<u8>, EasyOfficeError> {
+    pub fn pack_ods_multi(sheets: &[OdsUnpacked]) -> Result<Vec<u8>, ConsorsOfficeError> {
         Self::pack_ods_multi_styled(sheets, &[])
     }
 
@@ -326,7 +326,7 @@ impl OdfCodec {
     pub fn pack_ods_multi_styled(
         sheets: &[OdsUnpacked],
         stylings: &[SheetStyling],
-    ) -> Result<Vec<u8>, EasyOfficeError> {
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
         Self::pack_ods_multi_styled_with_cache(sheets, &[], stylings)
     }
 
@@ -335,7 +335,7 @@ impl OdfCodec {
         sheets: &[OdsUnpacked],
         caches: &[crate::XlsxFormulaCache],
         stylings: &[SheetStyling],
-    ) -> Result<Vec<u8>, EasyOfficeError> {
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
         Self::validate_ods_bounds(sheets, stylings)?;
         let shown;
         let stylings = if hides_every_sheet(stylings, sheets.len()) {
@@ -849,7 +849,7 @@ impl OdfCodec {
         }
     }
 
-    pub fn unpack_ods(bytes: &[u8]) -> Result<OdsUnpacked, EasyOfficeError> {
+    pub fn unpack_ods(bytes: &[u8]) -> Result<OdsUnpacked, ConsorsOfficeError> {
         let mut sheets = Self::unpack_ods_multi(bytes)?;
         if sheets.is_empty() {
             Ok(("Sheet1".to_string(), Vec::new()))
@@ -867,7 +867,7 @@ impl OdfCodec {
         styles: Option<&str>,
         named_styles: Vec<crate::sheet_styling::sheet_cell_styles::NamedCellStyle>,
         stylings: &mut [(String, SheetStyling)],
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         Self::apply_views(stylings, settings)?;
         crate::sheet_styling::ods_page::read_pages(content_xml, styles, stylings);
         crate::sheet_styling::ods_names::read_names(content_xml, stylings);
@@ -889,12 +889,12 @@ impl OdfCodec {
     /// Cell formatting and column widths of every table, keyed by sheet name (PD-089).
     pub fn unpack_ods_styling(
         bytes: &[u8],
-    ) -> Result<Vec<(String, SheetStyling)>, EasyOfficeError> {
+    ) -> Result<Vec<(String, SheetStyling)>, ConsorsOfficeError> {
         let (_sheets, stylings) = Self::unpack_ods_with_styling(bytes)?;
         Ok(stylings)
     }
 
-    pub fn unpack_ods_multi(bytes: &[u8]) -> Result<OdsMultiUnpacked, EasyOfficeError> {
+    pub fn unpack_ods_multi(bytes: &[u8]) -> Result<OdsMultiUnpacked, ConsorsOfficeError> {
         let (content_xml, _) = Self::extract_content_and_meta_xml(bytes, Self::MIMETYPE_ODS)?;
         read_ods_sheets(&content_xml)
     }
@@ -902,7 +902,7 @@ impl OdfCodec {
     /// Unpacks all ODS tables together with their cell and column styling in a single ZIP pass.
     pub fn unpack_ods_with_styling(
         bytes: &[u8],
-    ) -> Result<(OdsMultiUnpacked, Vec<(String, SheetStyling)>), EasyOfficeError> {
+    ) -> Result<(OdsMultiUnpacked, Vec<(String, SheetStyling)>), ConsorsOfficeError> {
         let (content_xml, meta_xml, settings, styles) =
             Self::extract_parts(bytes, Self::MIMETYPE_ODS)?;
         let defaults = read_default_styles(styles.as_deref(), &content_xml)?;

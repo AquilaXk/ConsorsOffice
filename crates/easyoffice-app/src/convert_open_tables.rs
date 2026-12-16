@@ -2,7 +2,7 @@
 //! first-use order, with a constant-time lookup from a cell's id to its 1-based entry. Moved out of `convert_open.rs` (PD-404) to keep it
 //! under the line ceiling.
 
-use easyoffice_formats::{resolve_code, resolve_font_name, SheetStyling, CUSTOM_BASE};
+use consorsoffice_formats::{resolve_code, resolve_font_name, SheetStyling, CUSTOM_BASE};
 
 /// The number format codes a sheet's cells use, in first-use order, with a constant-time lookup
 /// from a cell's format id to its 1-based entry (PD-193). Built-in ids resolve to their code, so

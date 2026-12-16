@@ -1,15 +1,15 @@
 //! Legacy OLE2 documents (BIFF8 workbook, Word, Hangul 5.0) whose records point at the same bytes
 //! over and over must hit the decoded-byte budget, not memory (PD-175).
 
-use easyoffice_formats::deflate::deflate_raw;
-use easyoffice_formats::{
-    EasyOfficeError, Hwp5Codec, Hwp5DocumentPayload, Hwp5ParagraphRecord, LegacyOle2Codec,
+use consorsoffice_formats::deflate::deflate_raw;
+use consorsoffice_formats::{
+    ConsorsOfficeError, Hwp5Codec, Hwp5DocumentPayload, Hwp5ParagraphRecord, LegacyOle2Codec,
     LegacyXlsPayload, Ole2ContainerCodec,
 };
 
-fn assert_budget_error<T>(result: Result<T, EasyOfficeError>, what: &str) {
+fn assert_budget_error<T>(result: Result<T, ConsorsOfficeError>, what: &str) {
     match result {
-        Err(EasyOfficeError::ResourceBudgetExceeded(_)) => {}
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_)) => {}
         Err(other) => panic!("{what}: expected ResourceBudgetExceeded, got {other:?}"),
         Ok(_) => panic!("{what}: expected ResourceBudgetExceeded, the input was accepted"),
     }

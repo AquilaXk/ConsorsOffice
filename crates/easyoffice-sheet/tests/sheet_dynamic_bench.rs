@@ -1,8 +1,8 @@
 //! Measurements of dynamic arrays (PD-217), release build:
-//! `cargo test -p easyoffice-sheet --release --test sheet_dynamic_bench -- --ignored --nocapture --test-threads=1`
+//! `cargo test -p consorsoffice-sheet --release --test sheet_dynamic_bench -- --ignored --nocapture --test-threads=1`
 #![allow(clippy::unwrap_used, reason = "integration tests assert via unwrap")]
 
-use easyoffice_sheet::{CellChange, PackedCellCoordinate, RecalcSession, WorkbookEngine};
+use consorsoffice_sheet::{CellChange, PackedCellCoordinate, RecalcSession, WorkbookEngine};
 use std::time::Instant;
 
 const ROWS: u32 = 100_000;
@@ -215,9 +215,10 @@ fn arrays_beside_many_merged_ranges() {
             );
         }
         if merged {
-            let boxes: Vec<easyoffice_formats::CellBox> = (0..100_000u32)
+            let boxes: Vec<consorsoffice_formats::CellBox> = (0..100_000u32)
                 .map(|r| {
-                    easyoffice_formats::CellBox::parse(&format!("E{}:F{}", r + 1, r + 1)).unwrap()
+                    consorsoffice_formats::CellBox::parse(&format!("E{}:F{}", r + 1, r + 1))
+                        .unwrap()
                 })
                 .collect();
             sheet.set_spill_merges(boxes);
@@ -253,10 +254,10 @@ fn arrays_beside_merges_with_one_as_tall_as_the_sheet() {
             "=SEQUENCE(2)".to_string(),
         );
     }
-    let mut boxes: Vec<easyoffice_formats::CellBox> = (0..100_000u32)
-        .map(|r| easyoffice_formats::CellBox::parse(&format!("E{}:F{}", r + 1, r + 1)).unwrap())
+    let mut boxes: Vec<consorsoffice_formats::CellBox> = (0..100_000u32)
+        .map(|r| consorsoffice_formats::CellBox::parse(&format!("E{}:F{}", r + 1, r + 1)).unwrap())
         .collect();
-    boxes.push(easyoffice_formats::CellBox::parse("Z1:Z1048576").unwrap());
+    boxes.push(consorsoffice_formats::CellBox::parse("Z1:Z1048576").unwrap());
     sheet.set_spill_merges(boxes);
     let mut best = f64::MAX;
     for _ in 0..3 {

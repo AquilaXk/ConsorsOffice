@@ -2,11 +2,11 @@
 //!
 //! The reference app installs a native menu only on macOS and draws the page's own menu row on every
 //! OS (`apps/desktop/src-tauri/src/lib.rs:8-9,67-70`, `apps/studio-host/src/main.ts:154`). So does
-//! EasyOffice: Windows and Linux have no native bar (the page's menu row is their menu), and macOS has
+//! ConsorsOffice: Windows and Linux have no native bar (the page's menu row is their menu), and macOS has
 //! this bar beside the page's row. Every item of the page's menu row is in [`ITEMS`] (a test compares
 //! both). Adapted from the reference app `apps/desktop/src-tauri/src/menu.rs` (MIT, Copyright (c)
 //! 2025-2026 Edward Kim, see THIRD_PARTY_NOTICES.md): the same menu layout, the same "menu id -> the
-//! focused window only" delivery and the same quit item (`app:quit`, [`QUIT_ID`]), with EasyOffice's
+//! focused window only" delivery and the same quit item (`app:quit`, [`QUIT_ID`]), with ConsorsOffice's
 //! differences:
 //!
 //! * The bar follows the focused window's kind (PD-190): `layout.rs` lists the menus of a

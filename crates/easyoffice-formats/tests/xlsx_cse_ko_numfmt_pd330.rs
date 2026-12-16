@@ -2,7 +2,7 @@
 //! subordinate cell preservation vs. dynamic array / `cm` spill dropping.
 #![allow(clippy::unwrap_used, reason = "integration tests assert via unwrap")]
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     builtin_code, is_known_builtin, read_sheet_styling, resolve_code, DocumentFormat, NumFmtTable,
     OoxmlCodec, SheetStyling, SpillRef, ZipArchiveCodec, ZipSecurityPolicy, CUSTOM_BASE,
 };

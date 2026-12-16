@@ -1,10 +1,10 @@
 //! Sheet & Slide core properties IPC round-trip and adversarial JSON tests (`PD-417`).
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::StrictJsonValue;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::StrictJsonValue;
 
 fn dispatch(cmd: &str, payload: &str) -> StrictJsonValue {
-    let raw = EasyOfficeIpcRouter::dispatch(cmd, payload).expect("ipc dispatch ok");
+    let raw = ConsorsOfficeIpcRouter::dispatch(cmd, payload).expect("ipc dispatch ok");
     StrictJsonValue::parse(&raw).expect("valid response json")
 }
 
@@ -83,7 +83,7 @@ fn hostile_properties_json_is_rejected_fail_closed_for_sheet_and_slide() {
         "{\"sourceFormat\":\"pptx\",\"targetFormat\":\"pptx\",\"properties\":{\"title\":123},\"slides\":[{\"title\":\"S\",\"bullets\":[],\"notes\":\"\"}]}".to_string(),
     ] {
         assert!(
-            EasyOfficeIpcRouter::dispatch("convert_document_format", &req).is_err(),
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &req).is_err(),
             "expected error for hostile payload"
         );
     }

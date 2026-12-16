@@ -3,10 +3,10 @@
 #![allow(clippy::unwrap_used, reason = "integration tests assert via unwrap")]
 
 mod dynamic_support;
-use dynamic_support::new_empty_model;
-use easyoffice_sheet::{
+use consorsoffice_sheet::{
     rewrite_sheet_names, Budget, PackedCellCoordinate, RecalcSession, SheetChange, WorkbookEngine,
 };
+use dynamic_support::new_empty_model;
 use std::time::{Duration, Instant};
 
 fn text(m: &dynamic_support::Model, a1: &str) -> String {

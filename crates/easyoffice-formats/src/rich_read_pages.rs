@@ -32,7 +32,7 @@ use crate::pages_schema::{attachment, list_type, root, storage, style, ty};
 use crate::pages_table::{read_table, TableBudget, TableOutcome};
 use crate::rich_read_pages_image::{PageImage, PageImages, CROPPED};
 use crate::{
-    EasyOfficeError, RichBlock, RichDocument, RichListKind, RichParagraph, RichRun, RichScript,
+    ConsorsOfficeError, RichBlock, RichDocument, RichListKind, RichParagraph, RichRun, RichScript,
     RichTable,
 };
 
@@ -47,8 +47,8 @@ const MAX_FMT_CACHE: usize = 65_536;
 const MAX_LIST_LEVEL: u64 = 8;
 const TWIPS_PER_POINT: f32 = 20.0;
 
-fn corrupt(detail: &str) -> EasyOfficeError {
-    EasyOfficeError::CorruptedContainer(format!("Pages 문서: {detail}"))
+fn corrupt(detail: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::CorruptedContainer(format!("Pages 문서: {detail}"))
 }
 
 fn reference(m: &Message, field: u32) -> Option<u64> {
@@ -63,12 +63,12 @@ struct AttrTable {
 
 impl AttrTable {
     /// Table whose entries carry an object reference (`entry.object`).
-    fn parse(storage_msg: &Message, field: u32) -> Result<Self, EasyOfficeError> {
+    fn parse(storage_msg: &Message, field: u32) -> Result<Self, ConsorsOfficeError> {
         Self::parse_with(storage_msg, field, |e| reference(e, storage::ENTRY_OBJECT))
     }
 
     /// Table whose entries carry a plain varint (`entry.level`).
-    fn parse_values(storage_msg: &Message, field: u32) -> Result<Self, EasyOfficeError> {
+    fn parse_values(storage_msg: &Message, field: u32) -> Result<Self, ConsorsOfficeError> {
         Self::parse_with(storage_msg, field, |e| e.varint(storage::ENTRY_LEVEL))
     }
 
@@ -76,7 +76,7 @@ impl AttrTable {
         storage_msg: &Message,
         field: u32,
         value_of: impl Fn(&Message) -> Option<u64>,
-    ) -> Result<Self, EasyOfficeError> {
+    ) -> Result<Self, ConsorsOfficeError> {
         let mut entries = Vec::new();
         if let Some(t) = storage_msg.sub(field)? {
             t.for_each_sub(storage::TABLE_ENTRIES, |e| {
@@ -140,7 +140,7 @@ impl StorageTables {
         footnote_marks: Vec<FootnoteMark>,
         links: AttrTable,
         deleted_ranges: Vec<(u64, u64)>,
-    ) -> Result<Self, EasyOfficeError> {
+    ) -> Result<Self, ConsorsOfficeError> {
         Ok(Self {
             footnote_marks,
             links,
@@ -313,10 +313,10 @@ impl<'a> Reader<'a> {
         (para, pfmt)
     }
 
-    fn count_run(&mut self) -> Result<(), EasyOfficeError> {
+    fn count_run(&mut self) -> Result<(), ConsorsOfficeError> {
         self.runs += 1;
         if self.runs > MAX_RUNS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "Pages 글자 구간 수 한도 초과".to_string(),
             ));
         }
@@ -324,7 +324,7 @@ impl<'a> Reader<'a> {
     }
 
     /// Superscript footnote number run (shown at the mark and in front of the appendix text).
-    fn footnote_number_run(&mut self, number: usize) -> Result<RichRun, EasyOfficeError> {
+    fn footnote_number_run(&mut self, number: usize) -> Result<RichRun, ConsorsOfficeError> {
         self.count_run()?;
         Ok(RichRun {
             script: RichScript::Superscript,
@@ -341,7 +341,7 @@ impl<'a> Reader<'a> {
         t: &StorageTables,
         seg_start: u64,
         pfmt: Option<&Fmt>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         if cur.is_empty() {
             return Ok(());
         }
@@ -364,7 +364,7 @@ impl<'a> Reader<'a> {
         line: &str,
         start: u64,
         pfmt: Option<&Fmt>,
-    ) -> Result<(LineContent, u64, bool), EasyOfficeError> {
+    ) -> Result<(LineContent, u64, bool), ConsorsOfficeError> {
         let mut style_cuts = t.char_styles.boundaries_after(start).peekable();
         let mut link_cuts = t.links.boundaries_after(start).peekable();
         let mut fn_cursor = t.footnote_marks.partition_point(|m| m.index < start);
@@ -437,7 +437,7 @@ impl<'a> Reader<'a> {
         &mut self,
         st: &Message,
         flow: Flow,
-    ) -> Result<Vec<RichBlock>, EasyOfficeError> {
+    ) -> Result<Vec<RichBlock>, ConsorsOfficeError> {
         let text = st.text(storage::TEXT)?;
         self.text_budget.charge(text.len(), "Pages 본문 텍스트")?;
         let deleted_ranges = if flow == Flow::Body {
@@ -467,7 +467,7 @@ impl<'a> Reader<'a> {
             offset += line.len() + term.map_or(0, char::len_utf8);
             self.paragraphs += 1;
             if self.paragraphs > MAX_PARAGRAPHS {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "Pages 문단 수 한도 초과".to_string(),
                 ));
             }
@@ -495,7 +495,7 @@ impl<'a> Reader<'a> {
         &mut self,
         att_id: u64,
         flow: Flow,
-    ) -> Result<Vec<RichBlock>, EasyOfficeError> {
+    ) -> Result<Vec<RichBlock>, ConsorsOfficeError> {
         if self
             .objects
             .get(att_id)
@@ -550,7 +550,10 @@ impl<'a> Reader<'a> {
         }
     }
 
-    fn read_picture(&mut self, obj: &ArchiveObject) -> Result<Option<RichBlock>, EasyOfficeError> {
+    fn read_picture(
+        &mut self,
+        obj: &ArchiveObject,
+    ) -> Result<Option<RichBlock>, ConsorsOfficeError> {
         match self.images.read(obj)? {
             PageImage::Picture { image, cropped } => {
                 if cropped {
@@ -568,7 +571,7 @@ impl<'a> Reader<'a> {
     fn read_table_blocks(
         &mut self,
         info: &ArchiveObject,
-    ) -> Result<Vec<RichBlock>, EasyOfficeError> {
+    ) -> Result<Vec<RichBlock>, ConsorsOfficeError> {
         match read_table(
             self.objects,
             info,
@@ -634,7 +637,7 @@ fn object_kind(type_id: u32) -> &'static str {
 }
 
 /// Reads a Pages package into a rich document plus warnings.
-pub(crate) fn read_pages(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), EasyOfficeError> {
+pub(crate) fn read_pages(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), ConsorsOfficeError> {
     let pkg = load_package(bytes)?;
     let root_obj = pkg
         .objects

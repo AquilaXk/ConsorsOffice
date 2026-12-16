@@ -3,15 +3,15 @@
 
 mod image_fixture;
 
-use easyoffice_formats::native_package::{
+use consorsoffice_formats::native_package::{
     read_package, write_package, NativePackage, PackageKind, PackageMedia, FORMAT_VERSION,
     MAX_MEDIA_PARTS, MAX_MODEL_BYTES, MAX_PACKAGE_BYTES,
 };
-use easyoffice_formats::{ZipArchiveCodec, ZipArchiveEntry};
+use consorsoffice_formats::{ZipArchiveCodec, ZipArchiveEntry};
 use image_fixture::{make_jpeg, make_png};
 
-const BASE_MIME: &str = "application/vnd.easyoffice.base+zip";
-const BOARD_MIME: &str = "application/vnd.easyoffice.board+zip";
+const BASE_MIME: &str = "application/vnd.consorsoffice.base+zip";
+const BOARD_MIME: &str = "application/vnd.consorsoffice.board+zip";
 
 fn base(model: &str) -> NativePackage {
     NativePackage {
@@ -51,7 +51,7 @@ fn good_parts() -> Vec<(&'static str, Vec<u8>)> {
         ("mimetype", BASE_MIME.as_bytes().to_vec()),
         (
             "manifest.json",
-            manifest("easyoffice-base", 1, "").into_bytes(),
+            manifest("consorsoffice-base", 1, "").into_bytes(),
         ),
         ("model.json", br#"{"tables":[]}"#.to_vec()),
     ]
@@ -108,9 +108,9 @@ fn a_package_of_the_other_kind_is_refused() {
 #[test]
 fn a_newer_format_version_is_refused_with_its_number() {
     let mut parts = good_parts();
-    parts[1].1 = manifest("easyoffice-base", FORMAT_VERSION + 1, "").into_bytes();
+    parts[1].1 = manifest("consorsoffice-base", FORMAT_VERSION + 1, "").into_bytes();
     assert!(refused(&parts).contains("더 새로운 버전"));
-    parts[1].1 = manifest("easyoffice-base", 0, "").into_bytes();
+    parts[1].1 = manifest("consorsoffice-base", 0, "").into_bytes();
     refused(&parts);
 }
 
@@ -272,7 +272,7 @@ fn a_flipped_byte_in_a_part_is_refused_by_the_checksum() {
 fn a_picture_the_manifest_does_not_list_is_refused() {
     let mut parts = good_parts();
     parts[0].1 = BOARD_MIME.as_bytes().to_vec();
-    parts[1].1 = manifest("easyoffice-board", 1, "").into_bytes();
+    parts[1].1 = manifest("consorsoffice-board", 1, "").into_bytes();
     parts.push(("media/a.png", make_png(8, 8, 2, 3)));
     assert!(read_package(PackageKind::Board, &pack(&parts)).is_err());
 }
@@ -286,7 +286,7 @@ fn a_manifest_item_without_a_part_or_with_a_wrong_size_is_refused() {
     let parts_with = |item: String, with_part: bool| {
         let mut parts = good_parts();
         parts[0].1 = BOARD_MIME.as_bytes().to_vec();
-        parts[1].1 = manifest("easyoffice-board", 1, &item).into_bytes();
+        parts[1].1 = manifest("consorsoffice-board", 1, &item).into_bytes();
         if with_part {
             parts.push(("media/a.png", png.clone()));
         }
@@ -326,7 +326,7 @@ fn a_picture_listed_twice_in_the_manifest_is_refused() {
     parts.push(("media/b.png", b.clone()));
     // Two items for a.png and none for b.png: the count matches, each item matches a part, and b.png is never listed.
     parts[1].1 = manifest(
-        "easyoffice-board",
+        "consorsoffice-board",
         1,
         &format!(
             "{},{}",
@@ -340,7 +340,7 @@ fn a_picture_listed_twice_in_the_manifest_is_refused() {
         .to_string();
     assert!(err.contains("중복"), "{err}");
     parts[1].1 = manifest(
-        "easyoffice-board",
+        "consorsoffice-board",
         1,
         &format!(
             "{},{}",

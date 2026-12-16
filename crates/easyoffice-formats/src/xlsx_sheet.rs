@@ -23,7 +23,7 @@ use crate::sheet_styling::xlsx_styles::{xlsx_width_to_px, XfStyles};
 use crate::sheet_styling::xlsx_view::{level_attr, ThemeTab, ViewScan, LAST_COL};
 use crate::sheet_styling::{run_total, CellStyle, SheetStyling, MAX_HIDDEN_ROWS, MAX_STYLED_CELLS};
 use crate::xml_stream::{unescape_cow, Attrs, XmlEvent, XmlReader};
-use crate::{EasyOfficeError, OoxmlCodec};
+use crate::{ConsorsOfficeError, OoxmlCodec};
 
 const CELL_BUDGET_WHAT: &str = "XLSX 셀 텍스트";
 
@@ -93,13 +93,13 @@ fn resolve_cell_pos(
     col: Option<&str>,
     a1: Option<&str>,
     follow: (u32, u32),
-) -> Result<(u32, u32), EasyOfficeError> {
+) -> Result<(u32, u32), ConsorsOfficeError> {
     if let (Some(r), Some(c)) = (
         row.and_then(|v| v.parse::<u32>().ok()),
         col.and_then(|v| v.parse::<u32>().ok()),
     ) {
         if r >= OoxmlCodec::MAX_XLSX_ROWS || c >= OoxmlCodec::MAX_XLSX_COLS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "XLSX 셀 좌표가 ECMA-376 허용 범위를 초과했습니다.".to_string(),
             ));
         }
@@ -107,12 +107,12 @@ fn resolve_cell_pos(
     }
     match a1 {
         Some(a1) => parse_a1_zero_based(a1).ok_or_else(|| {
-            EasyOfficeError::ResourceBudgetExceeded(
+            ConsorsOfficeError::ResourceBudgetExceeded(
                 "XLSX A1 셀 참조가 ECMA-376 허용 범위를 초과했거나 잘못되었습니다.".to_string(),
             )
         }),
         None if follow.0 >= OoxmlCodec::MAX_XLSX_ROWS || follow.1 >= OoxmlCodec::MAX_XLSX_COLS => {
-            Err(EasyOfficeError::ResourceBudgetExceeded(
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "XLSX 셀 위치가 ECMA-376 허용 범위를 초과했습니다.".to_string(),
             ))
         }
@@ -143,7 +143,7 @@ struct WorksheetBuilder<'s> {
 }
 
 impl<'s> WorksheetBuilder<'s> {
-    fn open_row(&mut self, attrs: &Attrs<'_>) -> Result<(), EasyOfficeError> {
+    fn open_row(&mut self, attrs: &Attrs<'_>) -> Result<(), ConsorsOfficeError> {
         let declared = attrs
             .iter_raw()
             .find(|(name, _)| plain_name(name) == "r")
@@ -151,7 +151,7 @@ impl<'s> WorksheetBuilder<'s> {
             .and_then(|r| r.checked_sub(1));
         self.row = declared.unwrap_or(self.next_row);
         if self.row >= OoxmlCodec::MAX_XLSX_ROWS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "XLSX 행 번호가 ECMA-376 허용 범위를 초과했습니다.".to_string(),
             ));
         }
@@ -210,7 +210,7 @@ impl<'s> WorksheetBuilder<'s> {
         &mut self,
         attrs: &Attrs<'a>,
         empty: bool,
-    ) -> Result<Option<OpenCell<'a>>, EasyOfficeError> {
+    ) -> Result<Option<OpenCell<'a>>, ConsorsOfficeError> {
         let (mut a1, mut row, mut col, mut cell_type, mut style, mut has_cm) =
             (None, None, None, None, None, false);
         for (name, value) in attrs.iter_raw() {
@@ -408,7 +408,7 @@ impl<'s> WorksheetBuilder<'s> {
         cell: &mut OpenCell<'a>,
         event: XmlEvent<'a>,
         empty_start: bool,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         match event {
             XmlEvent::Start { name: "f", attrs } if cell.formula.is_none() => {
                 let (mut kind, mut index, mut array_ref) = (None, None, None);
@@ -506,7 +506,7 @@ impl<'s> WorksheetBuilder<'s> {
         Ok(())
     }
 
-    fn formula_text(&mut self, cell: &OpenCell<'_>) -> Result<Option<String>, EasyOfficeError> {
+    fn formula_text(&mut self, cell: &OpenCell<'_>) -> Result<Option<String>, ConsorsOfficeError> {
         let Some(formula) = cell.formula.as_ref() else {
             return Ok(None);
         };
@@ -553,8 +553,10 @@ impl<'s> WorksheetBuilder<'s> {
     fn resolve_cell(
         &mut self,
         cell: OpenCell<'_>,
-    ) -> Result<Option<(String, crate::CellValueKind, Option<crate::CellPhonetic>)>, EasyOfficeError>
-    {
+    ) -> Result<
+        Option<(String, crate::CellValueKind, Option<crate::CellPhonetic>)>,
+        ConsorsOfficeError,
+    > {
         if let Some(formula) = self.formula_text(&cell)? {
             return Ok(Some((formula, crate::CellValueKind::Formula, None)));
         }
@@ -614,7 +616,7 @@ impl<'s> WorksheetBuilder<'s> {
         Ok(Some((text, kind, None)))
     }
 
-    fn finish_cell(&mut self, cell: OpenCell<'_>) -> Result<(), EasyOfficeError> {
+    fn finish_cell(&mut self, cell: OpenCell<'_>) -> Result<(), ConsorsOfficeError> {
         let (row, col) = cell.pos;
         if let Some(formula) = cell.formula.as_ref() {
             if let Some(reference) = formula.array_ref.as_deref() {
@@ -661,7 +663,12 @@ impl<'s> WorksheetBuilder<'s> {
         });
     }
 
-    fn record_spill(&mut self, row: u32, col: u32, reference: &str) -> Result<(), EasyOfficeError> {
+    fn record_spill(
+        &mut self,
+        row: u32,
+        col: u32,
+        reference: &str,
+    ) -> Result<(), ConsorsOfficeError> {
         if !self.want_styling {
             return Ok(());
         }
@@ -683,7 +690,7 @@ impl<'s> WorksheetBuilder<'s> {
         };
         if rows > 1 || cols > 1 {
             if self.styling.spills.len() >= crate::MAX_SPILL_REFS {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "XLSX 시트당 배열 수식 스필 개수가 허용 상한을 초과했습니다.".to_string(),
                 ));
             }
@@ -700,13 +707,13 @@ impl<'s> WorksheetBuilder<'s> {
     fn shared_entry(
         &self,
         raw: &str,
-    ) -> Result<(&'s str, Option<&'s crate::CellPhonetic>), EasyOfficeError> {
+    ) -> Result<(&'s str, Option<&'s crate::CellPhonetic>), ConsorsOfficeError> {
         raw.trim()
             .parse::<usize>()
             .ok()
             .and_then(|index| Some((self.shared.get(index)?, self.shared.phonetic(index))))
             .ok_or_else(|| {
-                EasyOfficeError::CorruptedContainer(format!(
+                ConsorsOfficeError::CorruptedContainer(format!(
                     "XLSX 공유 문자열 인덱스 '{raw}'를 읽을 수 없습니다."
                 ))
             })
@@ -720,7 +727,7 @@ pub(crate) fn scan_worksheet(
     xf: &XfStyles,
     want_styling: bool,
     budget: &mut DecodeBudget,
-) -> Result<WorksheetScan, EasyOfficeError> {
+) -> Result<WorksheetScan, ConsorsOfficeError> {
     let mut builder = WorksheetBuilder {
         shared,
         budget,

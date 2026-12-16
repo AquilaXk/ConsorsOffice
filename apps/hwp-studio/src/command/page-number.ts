@@ -1,4 +1,4 @@
-// EasyOffice: 쪽 > 쪽 번호 매기기 (PD-403). The engine call is the reference editor's WASM `setPageNumberPosition`
+// ConsorsOffice: 쪽 > 쪽 번호 매기기 (PD-403). The engine call is the reference editor's WASM `setPageNumberPosition`
 // (rhwp 0.9, MIT; `getPageNumberPosition` reads it back, see page-number-model.ts); the editor itself has no dialog for it.
 // The dialog follows the official 한글 help page (번호 위치 with the ten positions, 번호 모양, 줄표 넣기, 시작 번호) and is built
 // from the editor's own dialog kit (`ModalDialog`, `.dialog-section`, `.dialog-row`, `.dialog-radio-group`,

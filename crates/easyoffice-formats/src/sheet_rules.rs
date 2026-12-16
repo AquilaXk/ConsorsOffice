@@ -1,7 +1,7 @@
 //! Conditional formatting and data validation rules of a sheet (PD-171).
 //!
 //! The model is shared by the XLSX/ODS readers and writers (`xlsx_rules.rs`, `ods_rules.rs`), the
-//! page's JSON (`easyoffice-app`) and the evaluator (`easyoffice-sheet`). Operands stay text: a
+//! page's JSON (`consorsoffice-app`) and the evaluator (`consorsoffice-sheet`). Operands stay text: a
 //! number, a quoted string or a formula, so a rule survives a round trip without being evaluated.
 //! Rules the model cannot represent are not stored; the reader names them in
 //! [`SheetRules::unsupported`] so the caller can warn instead of dropping them silently.

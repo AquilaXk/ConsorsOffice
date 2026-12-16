@@ -1,6 +1,6 @@
 //! 시나리오와 데이터 테이블, 해 찾기 설정(`solver_*` 정의된 이름)이 XLSX 저장·다시 열기에서 살아남고, 악의적 파일이 목록을 늘리지 못한다(PD-464).
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DefinedName, OoxmlCodec, ScenarioCell, SheetDataTable, SheetScenario, SheetStyling,
     SheetWhatIf, ZipArchiveCodec, ZipSecurityPolicy, MAX_SCENARIOS,
 };

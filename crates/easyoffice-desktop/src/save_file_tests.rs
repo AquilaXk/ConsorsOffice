@@ -1,12 +1,12 @@
 use super::*;
-use easyoffice_formats::{
+use consorsoffice_formats::{
     base64_codec, DocumentFormat, UniversalDocumentModel, UniversalFormatConverter,
 };
 use std::collections::HashSet;
 
 fn scratch_dir(tag: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!(
-        "easyoffice-desktop-save-{tag}-{}",
+        "consorsoffice-desktop-save-{tag}-{}",
         std::process::id()
     ));
     let _ = fs::remove_dir_all(&dir);
@@ -53,7 +53,7 @@ fn parse_keeps_only_the_file_name_and_decodes_bytes() {
 
 #[test]
 fn the_edit_packages_are_saved_under_their_own_names_and_labels() {
-    use easyoffice_formats::native_package::{write_package, NativePackage, PackageKind};
+    use consorsoffice_formats::native_package::{write_package, NativePackage, PackageKind};
     let package = |kind| {
         write_package(&NativePackage {
             kind,
@@ -777,11 +777,11 @@ fn export_formats_reject_spoofed_extensions_control_chars_and_dot_stems() {
 
     let docx = document(DocumentFormat::Docx);
     let pdf = document(DocumentFormat::Pdf);
-    let pages_doc = easyoffice_formats::RichDocument {
+    let pages_doc = consorsoffice_formats::RichDocument {
         title: "저장 시험".to_string(),
-        blocks: vec![easyoffice_formats::RichBlock::Paragraph(
-            easyoffice_formats::RichParagraph {
-                runs: vec![easyoffice_formats::RichRun::plain("본문")],
+        blocks: vec![consorsoffice_formats::RichBlock::Paragraph(
+            consorsoffice_formats::RichParagraph {
+                runs: vec![consorsoffice_formats::RichRun::plain("본문")],
                 ..Default::default()
             },
         )],

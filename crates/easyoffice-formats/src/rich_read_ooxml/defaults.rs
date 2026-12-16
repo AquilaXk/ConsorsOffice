@@ -5,7 +5,7 @@
 use crate::rich_defaults::RichDefaults;
 use crate::rich_document::{RichAlignment, MAX_PARA_SPACING_TWIPS};
 use crate::xml_stream::{attr, Attrs, XmlEvent, XmlReader};
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 
 /// Largest line height, in 240ths of a line, a default may carry (ten lines).
 const MAX_LINE_240THS: u32 = 2_400;
@@ -29,7 +29,7 @@ struct Typefaces {
 }
 
 impl ThemeFonts {
-    pub(super) fn read(xml: &str) -> Result<Self, EasyOfficeError> {
+    pub(super) fn read(xml: &str) -> Result<Self, ConsorsOfficeError> {
         let mut theme = Self::default();
         let mut in_major = None;
         for event in XmlReader::new(xml) {
@@ -206,7 +206,7 @@ pub(super) fn read_doc_defaults(
     styles_xml: Option<&str>,
     theme: &ThemeFonts,
     tab_stop_twips: Option<u32>,
-) -> Result<RichDefaults, EasyOfficeError> {
+) -> Result<RichDefaults, ConsorsOfficeError> {
     let mut doc_defaults = Layer::default();
     let mut normal = Layer::default();
     let mut scope = Scope::Outside;

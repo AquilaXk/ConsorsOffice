@@ -1,6 +1,6 @@
 # Bundled fonts
 
-Every font shipped with EasyOffice is licensed under the SIL Open Font License 1.1 (OFL). Families whose
+Every font shipped with ConsorsOffice is licensed under the SIL Open Font License 1.1 (OFL). Families whose
 license reserves a font name (Nanum, D2Coding, Spoqa Han Sans, Pretendard) are the official distribution files
 of each family, either unchanged or with WOFF2 compression only (font tables identical to the official TTF
 except the `head` flags/checksum and the dropped `DSIG`, which WOFF2 requires; OFL FAQ 2.2.1, PD-092). The other

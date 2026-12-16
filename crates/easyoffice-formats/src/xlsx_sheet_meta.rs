@@ -4,7 +4,7 @@
 use std::fmt::Write;
 
 use crate::xml_stream::{attr, local_name as loc, XmlEvent, XmlReader};
-use crate::{EasyOfficeError, SheetStyling, XmlSanitizer};
+use crate::{ConsorsOfficeError, SheetStyling, XmlSanitizer};
 
 pub const MAX_IGNORED_ERRORS_PER_SHEET: usize = 4_096;
 pub const MAX_IGNORED_ERRORS_WORKBOOK: usize = 4_096;
@@ -40,13 +40,13 @@ pub struct WorkbookWatchItem {
 }
 
 #[inline]
-fn invalid(msg: impl Into<String>) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(msg.into())
+fn invalid(msg: impl Into<String>) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(msg.into())
 }
 
 #[inline]
-fn budget(msg: impl Into<String>) -> EasyOfficeError {
-    EasyOfficeError::ResourceBudgetExceeded(msg.into())
+fn budget(msg: impl Into<String>) -> ConsorsOfficeError {
+    ConsorsOfficeError::ResourceBudgetExceeded(msg.into())
 }
 
 fn format_col_letters(col0: u32) -> String {
@@ -105,7 +105,7 @@ pub(crate) fn validate_sqref(
     raw: &str,
     max_row: u32,
     max_col: u32,
-) -> Result<String, EasyOfficeError> {
+) -> Result<String, ConsorsOfficeError> {
     let mut normalized = Vec::new();
     for tok in raw.split_ascii_whitespace() {
         if normalized.len() >= MAX_SQREF_TOKENS {
@@ -145,7 +145,7 @@ pub(crate) fn validate_ignored_errors(
     items: &[SheetIgnoredError],
     max_row: u32,
     max_col: u32,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     if items.len() > MAX_IGNORED_ERRORS_PER_SHEET {
         return Err(budget(format!(
             "오류 무시 항목 수({})가 시트 한도({MAX_IGNORED_ERRORS_PER_SHEET})를 초과했습니다.",
@@ -167,7 +167,7 @@ pub(crate) fn validate_workbook_ignored_total(
     stylings: &[SheetStyling],
     max_row: u32,
     max_col: u32,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let mut total = 0usize;
     for st in stylings {
         validate_ignored_errors(&st.ignored_errors, max_row, max_col)?;
@@ -186,7 +186,7 @@ pub(crate) fn validate_watch_items(
     sheet_names: &[&str],
     max_row: u32,
     max_col: u32,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     if items.len() > MAX_WATCH_ITEMS {
         return Err(budget(format!(
             "조사식 항목 수({})가 한도({MAX_WATCH_ITEMS})를 초과했습니다.",
@@ -255,7 +255,7 @@ fn flag_on(raw: Option<std::borrow::Cow<'_, str>>) -> bool {
 }
 
 impl IgnoredErrorScan {
-    pub(crate) fn feed(&mut self, event: &XmlEvent<'_>) -> Result<(), EasyOfficeError> {
+    pub(crate) fn feed(&mut self, event: &XmlEvent<'_>) -> Result<(), ConsorsOfficeError> {
         match event {
             XmlEvent::Start { name, attrs } => {
                 let ln = loc(name);
@@ -301,7 +301,7 @@ pub(crate) fn workbook_watch_ext_xml(items: &[WorkbookWatchItem]) -> String {
         return String::new();
     }
     let mut xml = format!(
-        "<extLst><ext uri=\"{WATCH_EXT_URI}\" xmlns:eo=\"urn:easyoffice:sheet:meta\"><eo:watchItems>"
+        "<extLst><ext uri=\"{WATCH_EXT_URI}\" xmlns:eo=\"urn:consorsoffice:sheet:meta\"><eo:watchItems>"
     );
     for item in items {
         if let Some((r, c)) = parse_strict_cell_coord(&item.cell_ref, LAST_ROW, LAST_COL) {
@@ -320,7 +320,7 @@ pub(crate) fn workbook_watch_ext_xml(items: &[WorkbookWatchItem]) -> String {
 pub(crate) fn read_workbook_watch_ext(
     wb_xml: &str,
     sheet_names: &[String],
-) -> Result<Vec<WorkbookWatchItem>, EasyOfficeError> {
+) -> Result<Vec<WorkbookWatchItem>, ConsorsOfficeError> {
     let mut reader = XmlReader::unbounded(wb_xml);
     let mut items = Vec::new();
     let name_refs: Vec<&str> = sheet_names.iter().map(String::as_str).collect();
@@ -408,7 +408,7 @@ pub(crate) fn read_ods_meta_config(
     stylings: &mut [(String, SheetStyling)],
     max_row: u32,
     max_col: u32,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let mut reader = XmlReader::unbounded(settings_xml);
     let mut mode = 0u8; // 1 = EoIgnoredErrors, 2 = EoWatchList
     let mut cur_sheet: Option<String> = None;

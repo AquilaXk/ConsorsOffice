@@ -2,9 +2,9 @@
 
 use std::fmt::Write;
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     base64_codec, normalize_hex_color, normalize_table_rows, ChartKind, ChartLegendPos,
-    EasyOfficeError, ElementFx, RichImage, RichSlide, RichSlideDeck, SlideAspect, SlideBox,
+    ConsorsOfficeError, ElementFx, RichImage, RichSlide, RichSlideDeck, SlideAspect, SlideBox,
     SlideChartSeries, SlideElement, SlideMasterLayout, SlideOrientation, SlidePlaceholderRole,
     SlideShapeType, SlideTextAlign, SlideTransition, StrictJsonValue, DEFAULT_SLIDE_FONT_PT,
     DEFAULT_SLIDE_STROKE_PT, MAX_ELEMENTS_PER_DECK, MAX_ELEMENTS_PER_SLIDE, MAX_SLIDES_PER_DECK,
@@ -29,7 +29,7 @@ fn push_f64(out: &mut String, v: f64) {
     }
 }
 
-fn opt_bool_def(obj: &JsonObject, key: &str, default: bool) -> Result<bool, EasyOfficeError> {
+fn opt_bool_def(obj: &JsonObject, key: &str, default: bool) -> Result<bool, ConsorsOfficeError> {
     match field(obj, key) {
         None => Ok(default),
         Some(v) => v
@@ -38,7 +38,7 @@ fn opt_bool_def(obj: &JsonObject, key: &str, default: bool) -> Result<bool, Easy
     }
 }
 
-fn as_finite_f64(v: &StrictJsonValue, key: &str) -> Result<f64, EasyOfficeError> {
+fn as_finite_f64(v: &StrictJsonValue, key: &str) -> Result<f64, ConsorsOfficeError> {
     let StrictJsonValue::Number(raw) = v else {
         return Err(invalid(format!(
             "슬라이드 '{key}'는 유한한 숫자여야 합니다."
@@ -50,17 +50,17 @@ fn as_finite_f64(v: &StrictJsonValue, key: &str) -> Result<f64, EasyOfficeError>
         .ok_or_else(|| invalid(format!("슬라이드 '{key}' 숫자가 올바르지 않습니다.")))
 }
 
-fn opt_f64(obj: &JsonObject, key: &str) -> Result<Option<f64>, EasyOfficeError> {
+fn opt_f64(obj: &JsonObject, key: &str) -> Result<Option<f64>, ConsorsOfficeError> {
     field(obj, key).map(|v| as_finite_f64(v, key)).transpose()
 }
 
-fn req_f64(obj: &JsonObject, key: &str) -> Result<f64, EasyOfficeError> {
+fn req_f64(obj: &JsonObject, key: &str) -> Result<f64, ConsorsOfficeError> {
     let v = field(obj, key)
         .ok_or_else(|| invalid(format!("슬라이드 개체 필수 필드 '{key}'가 누락되었습니다.")))?;
     as_finite_f64(v, key)
 }
 
-fn opt_hex(obj: &JsonObject, key: &str) -> Result<Option<String>, EasyOfficeError> {
+fn opt_hex(obj: &JsonObject, key: &str) -> Result<Option<String>, ConsorsOfficeError> {
     let Some(raw) = opt_str(obj, key)? else {
         return Ok(None);
     };
@@ -74,7 +74,7 @@ fn opt_hex(obj: &JsonObject, key: &str) -> Result<Option<String>, EasyOfficeErro
     })
 }
 
-fn parse_box(obj: &JsonObject) -> Result<SlideBox, EasyOfficeError> {
+fn parse_box(obj: &JsonObject) -> Result<SlideBox, ConsorsOfficeError> {
     let src = if let Some(rv) = field(obj, "rect") {
         as_object(rv, "rect")?
     } else {
@@ -96,7 +96,7 @@ fn parse_element(
     budget: &mut Budget,
     total_img_bytes: &mut usize,
     images: &ImageRefs,
-) -> Result<SlideElement, EasyOfficeError> {
+) -> Result<SlideElement, ConsorsOfficeError> {
     budget.take(1)?;
     let obj = as_object(item, "elements")?;
     let kind = opt_str(obj, "kind")?
@@ -179,7 +179,7 @@ fn parse_element(
                         .ok_or_else(|| invalid("슬라이드 이미지 Base64 디코딩에 실패했습니다."))?;
                     *total_img_bytes = total_img_bytes.saturating_add(bytes.len());
                     if *total_img_bytes > MAX_SLIDE_TOTAL_IMAGE_BYTES {
-                        return Err(EasyOfficeError::ResourceBudgetExceeded(
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                             "슬라이드 전체 이미지 크기가 상한(128 MiB)을 초과했습니다.".to_string(),
                         ));
                     }
@@ -232,7 +232,7 @@ fn parse_element(
             if let Some(cats_v) = field(obj, "categories") {
                 let arr = as_array(cats_v, "categories")?;
                 if arr.len() > MAX_SLIDE_CHART_POINTS {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "슬라이드 차트 항목 수가 상한({MAX_SLIDE_CHART_POINTS})을 초과했습니다."
                     )));
                 }
@@ -248,7 +248,7 @@ fn parse_element(
                 .ok_or_else(|| invalid("슬라이드 차트 개체에 'series'가 필요합니다."))?;
             let ser_arr = as_array(ser_v, "series")?;
             if ser_arr.is_empty() || ser_arr.len() > MAX_SLIDE_CHART_SERIES {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "슬라이드 차트 계열 수({})가 1~{MAX_SLIDE_CHART_SERIES} 범위를 벗어났습니다.",
                     ser_arr.len()
                 )));
@@ -261,7 +261,7 @@ fn parse_element(
                     .ok_or_else(|| invalid("차트 계열에 'values' 배열이 필요합니다."))?;
                 let vals_arr = as_array(vals_v, "values")?;
                 if vals_arr.len() > MAX_SLIDE_CHART_POINTS {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "슬라이드 차트 포인트 수 상한({MAX_SLIDE_CHART_POINTS}) 초과"
                     )));
                 }
@@ -290,9 +290,9 @@ pub(crate) fn parse_slide_deck(
     entries: &JsonObject,
     items: &[StrictJsonValue],
     budget: &mut Budget,
-) -> Result<RichSlideDeck, EasyOfficeError> {
+) -> Result<RichSlideDeck, ConsorsOfficeError> {
     if items.len() > MAX_SLIDES_PER_DECK {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "슬라이드 수가 상한({MAX_SLIDES_PER_DECK})을 초과했습니다."
         )));
     }
@@ -343,14 +343,14 @@ pub(crate) fn parse_slide_deck(
         if let Some(ev) = field(obj, "elements") {
             let arr = as_array(ev, "elements")?;
             if arr.len() > MAX_ELEMENTS_PER_SLIDE {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "슬라이드당 개체 수가 상한({MAX_ELEMENTS_PER_SLIDE})을 초과했습니다."
                 )));
             }
             for (ei, e_item) in arr.iter().enumerate() {
                 total_elements += 1;
                 if total_elements > MAX_ELEMENTS_PER_DECK {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "덱 전체 개체 수가 상한({MAX_ELEMENTS_PER_DECK})을 초과했습니다."
                     )));
                 }
@@ -420,10 +420,10 @@ pub(crate) fn parse_slide_deck(
     (settings.custom_shows, settings.sections) = parse_show_lists(entries, slides.len())?;
     if let Some(mv) = field(entries, "masterElements") {
         let m_arr = as_array(mv, "masterElements")?;
-        if m_arr.len() > easyoffice_formats::MAX_MASTER_ELEMENTS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        if m_arr.len() > consorsoffice_formats::MAX_MASTER_ELEMENTS {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "슬라이드 마스터 개체 수가 상한({})을 초과했습니다.",
-                easyoffice_formats::MAX_MASTER_ELEMENTS
+                consorsoffice_formats::MAX_MASTER_ELEMENTS
             )));
         }
         for (mi, item) in m_arr.iter().enumerate() {
@@ -831,6 +831,6 @@ pub(crate) fn write_slide_deck_readback(
     let _ = write!(out, "],\"missingAltImageCount\":{missing_alt}}},");
     crate::layout_lint_json::write_layout_lint_property(
         out,
-        &easyoffice_formats::lint_slide_deck(deck),
+        &consorsoffice_formats::lint_slide_deck(deck),
     );
 }

@@ -1,7 +1,7 @@
 //! Accuracy (known table values, relative error) and error values of the distribution
 //! functions, plus `XMATCH`.
 
-use easyoffice_sheet::{EvaluatedCellValue, FormulaError, SheetEngine};
+use consorsoffice_sheet::{EvaluatedCellValue, FormulaError, SheetEngine};
 
 const REL_TOL: f64 = 1e-11;
 

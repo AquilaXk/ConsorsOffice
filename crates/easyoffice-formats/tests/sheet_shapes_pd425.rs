@@ -1,5 +1,5 @@
-use easyoffice_formats::{
-    encode_sheet_pdf, ChartAnchor, EasyOfficeError, OdsUnpacked, OoxmlCodec, SheetFloatingShape,
+use consorsoffice_formats::{
+    encode_sheet_pdf, ChartAnchor, ConsorsOfficeError, OdsUnpacked, OoxmlCodec, SheetFloatingShape,
     SheetShapeKind, SheetStyling, MAX_SHAPE_TEXT_BYTES, MAX_SHEET_SHAPES_PER_SHEET,
 };
 
@@ -94,7 +94,7 @@ fn hostile_sheet_shape_count_and_text_overflow_fail_closed() {
     }
     assert!(matches!(
         OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[too_many]),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     let mut huge_text = SheetStyling::default();
@@ -105,6 +105,6 @@ fn hostile_sheet_shape_count_and_text_overflow_fail_closed() {
     ));
     assert!(matches!(
         OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[huge_text]),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }

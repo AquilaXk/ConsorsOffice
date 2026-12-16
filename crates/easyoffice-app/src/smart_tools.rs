@@ -777,7 +777,7 @@ mod tests {
     #[test]
     fn test_local_smart_assistant_and_pii_scrubber() {
         let paragraphs = vec![
-            "EasyOffice 보안 엔진은 매직 바이트 시그니처를 검증합니다. 압축 폭탄을 차단합니다."
+            "ConsorsOffice 보안 엔진은 매직 바이트 시그니처를 검증합니다. 압축 폭탄을 차단합니다."
                 .to_string(),
             "TODO: 2026-10-30 기한까지 보안 결재 완료 요망.".to_string(),
             "이 문서는 자동화되어지다 표현을 포함합니다.".to_string(),
@@ -808,7 +808,7 @@ mod tests {
             .iter()
             .any(|d| d.kind == DiffLineKind::Added && d.text == "2장 신규 아키텍처"));
 
-        let raw_pii = "담당자 😀 주민번호 900101-1234567 및 9203152345678, 연락처 010-1234-5678, 010 9876 5432, +82-10-1111-2222, 02-123-4567, 031-765-4321, 이메일 security@easyoffice.local 입니다.";
+        let raw_pii = "담당자 😀 주민번호 900101-1234567 및 9203152345678, 연락처 010-1234-5678, 010 9876 5432, +82-10-1111-2222, 02-123-4567, 031-765-4321, 이메일 security@consorsoffice.local 입니다.";
         let audit = DocumentSecurityAuditor::scan_and_scrub_pii(raw_pii);
         assert_eq!(audit.masked_resident_ids, 2);
         assert_eq!(audit.masked_phone_numbers, 5);
@@ -833,7 +833,7 @@ mod tests {
 
     #[test]
     fn test_shared_pii_vectors_and_linear_time_adversarial_inputs() {
-        use easyoffice_formats::StrictJsonValue;
+        use consorsoffice_formats::StrictJsonValue;
         use std::time::Instant;
 
         let raw_vectors = include_str!("../../../fixtures/pii-scrub-vectors.json");

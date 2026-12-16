@@ -8,7 +8,7 @@
 
 use super::interval::IntervalIndex;
 use crate::{FastMap, PackedCellCoordinate};
-use easyoffice_formats::EasyOfficeError;
+use consorsoffice_formats::ConsorsOfficeError;
 
 /// Fail-Closed upper bound on distinct dependency ranges stored in one graph.
 pub(crate) const MAX_GRAPH_RANGES: usize = 1_000_000;
@@ -307,7 +307,7 @@ impl RangeIndex {
         &mut self,
         key: RangeKey,
         vertex: u32,
-    ) -> Result<bool, EasyOfficeError> {
+    ) -> Result<bool, ConsorsOfficeError> {
         if key.r0 > key.r1 || key.c0 > key.c1 {
             return Ok(false);
         }
@@ -325,7 +325,7 @@ impl RangeIndex {
         }
 
         if self.live_ranges >= MAX_GRAPH_RANGES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "범위 의존성 한도({MAX_GRAPH_RANGES})를 초과했습니다."
             )));
         }
@@ -491,7 +491,7 @@ impl RangeIndex {
             + wide_ivs
     }
 
-    fn attach_spatial(&mut self, key: RangeKey, rid: u32) -> Result<(), EasyOfficeError> {
+    fn attach_spatial(&mut self, key: RangeKey, rid: u32) -> Result<(), ConsorsOfficeError> {
         let (tr0, tr1, tc0, tc1, tile_count) = key.tile_bounds();
         if tile_count <= MAX_TILES_PER_RANGE {
             for tr in tr0..=tr1 {
@@ -725,7 +725,7 @@ mod tests {
         let before_edges = idx.edge_count();
         assert!(matches!(
             idx.try_insert(wide_fail, 500),
-            Err(EasyOfficeError::ResourceBudgetExceeded(_))
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
         ));
         assert_eq!(idx.slots.len(), before_slots);
         assert_eq!(idx.range_count(), before_ranges);
@@ -747,7 +747,7 @@ mod tests {
         };
         assert!(matches!(
             idx.try_insert(col_fail, 501),
-            Err(EasyOfficeError::ResourceBudgetExceeded(_))
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
         ));
         assert!(!idx.col_intervals.contains_key(&col_key(8, 0)));
         assert_eq!(idx.heap_bytes(), idx.exact_heap_bytes());

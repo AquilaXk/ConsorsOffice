@@ -12,14 +12,14 @@
 
 use std::fmt::Write;
 
-use easyoffice_formats::{
-    parse_hex_rgb, BorderEdge, BorderLine, CellBorders, CellStyle, EasyOfficeError, HAlign,
+use consorsoffice_formats::{
+    parse_hex_rgb, BorderEdge, BorderLine, CellBorders, CellStyle, ConsorsOfficeError, HAlign,
     StrictJsonValue, VAlign, MAX_TEXT_ROTATION, MIN_TEXT_ROTATION,
 };
 
 use crate::convert_structured::{field, invalid, JsonObject};
 
-fn text<'a>(obj: &'a JsonObject, key: &str) -> Result<Option<&'a str>, EasyOfficeError> {
+fn text<'a>(obj: &'a JsonObject, key: &str) -> Result<Option<&'a str>, ConsorsOfficeError> {
     field(obj, key)
         .map(|v| {
             v.as_str()
@@ -28,7 +28,7 @@ fn text<'a>(obj: &'a JsonObject, key: &str) -> Result<Option<&'a str>, EasyOffic
         .transpose()
 }
 
-fn parse_edge(value: &StrictJsonValue) -> Result<BorderEdge, EasyOfficeError> {
+fn parse_edge(value: &StrictJsonValue) -> Result<BorderEdge, ConsorsOfficeError> {
     let bad = || invalid("구조화 저장: 'bd'의 변은 '선:rrggbb' 형식이어야 합니다.");
     let (line, color) = value
         .as_str()
@@ -39,7 +39,7 @@ fn parse_edge(value: &StrictJsonValue) -> Result<BorderEdge, EasyOfficeError> {
     Ok(BorderEdge::new(line, rgb))
 }
 
-pub(crate) fn parse_borders(value: &StrictJsonValue) -> Result<CellBorders, EasyOfficeError> {
+pub(crate) fn parse_borders(value: &StrictJsonValue) -> Result<CellBorders, ConsorsOfficeError> {
     let obj = value
         .as_object()
         .ok_or_else(|| invalid("구조화 저장: 'bd'는 객체여야 합니다."))?;
@@ -60,7 +60,7 @@ pub(crate) fn parse_borders(value: &StrictJsonValue) -> Result<CellBorders, Easy
 }
 
 /// An optional `rrggbb` colour of the payload key `key`.
-fn parse_color(obj: &JsonObject, key: &str) -> Result<Option<u32>, EasyOfficeError> {
+fn parse_color(obj: &JsonObject, key: &str) -> Result<Option<u32>, ConsorsOfficeError> {
     text(obj, key)?
         .map(|word| {
             parse_hex_rgb(word)
@@ -70,7 +70,10 @@ fn parse_color(obj: &JsonObject, key: &str) -> Result<Option<u32>, EasyOfficeErr
 }
 
 /// Reads the look keys of a payload `style` object into `style`.
-pub(crate) fn parse_look(obj: &JsonObject, style: &mut CellStyle) -> Result<(), EasyOfficeError> {
+pub(crate) fn parse_look(
+    obj: &JsonObject,
+    style: &mut CellStyle,
+) -> Result<(), ConsorsOfficeError> {
     style.fill = parse_color(obj, "fill")?;
     style.font_color = parse_color(obj, "fc")?;
     if let Some(word) = text(obj, "ha")? {
@@ -95,7 +98,7 @@ pub(crate) fn parse_look(obj: &JsonObject, style: &mut CellStyle) -> Result<(), 
         }
         .filter(|&d| {
             (MIN_TEXT_ROTATION..=MAX_TEXT_ROTATION).contains(&d)
-                || d == easyoffice_formats::VERTICAL_TEXT_ROTATION
+                || d == consorsoffice_formats::VERTICAL_TEXT_ROTATION
         });
         style.text_rotation = deg.ok_or_else(|| {
             invalid("구조화 저장: 'rot'는 -90~90 또는 255(세로) 정수여야 합니다.")
@@ -104,7 +107,7 @@ pub(crate) fn parse_look(obj: &JsonObject, style: &mut CellStyle) -> Result<(), 
     if let Some(v) = field(obj, "ind") {
         let ind = v
             .as_u64()
-            .filter(|&n| n <= u64::from(easyoffice_formats::MAX_CELL_INDENT))
+            .filter(|&n| n <= u64::from(consorsoffice_formats::MAX_CELL_INDENT))
             .map(|n| n as u8);
         style.indent =
             ind.ok_or_else(|| invalid("구조화 저장: 'ind'는 0~15 사이의 정수여야 합니다."))?;
@@ -157,7 +160,7 @@ pub(crate) fn write_look(out: &mut String, style: &CellStyle, wrote: &mut bool) 
         let _ = write!(
             out,
             "{}",
-            easyoffice_formats::normalize_text_rotation(style.text_rotation)
+            consorsoffice_formats::normalize_text_rotation(style.text_rotation)
         );
     }
     if style.indent > 0 {
@@ -165,7 +168,7 @@ pub(crate) fn write_look(out: &mut String, style: &CellStyle, wrote: &mut bool) 
         let _ = write!(
             out,
             "{}",
-            style.indent.min(easyoffice_formats::MAX_CELL_INDENT)
+            style.indent.min(consorsoffice_formats::MAX_CELL_INDENT)
         );
     }
     for (rgb, name) in [(style.fill, "fill"), (style.font_color, "fc")] {

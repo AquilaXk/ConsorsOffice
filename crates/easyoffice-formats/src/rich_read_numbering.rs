@@ -6,7 +6,9 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 
 use crate::xml_stream::{attr, XmlEvent, XmlReader};
-use crate::{EasyOfficeError, RichListKind, RichListNumber, RichNumberEnclosure, RichNumberFormat};
+use crate::{
+    ConsorsOfficeError, RichListKind, RichListNumber, RichNumberEnclosure, RichNumberFormat,
+};
 
 /// Levels of a list definition: `w:ilvl` is 0..=8 (ECMA-376 17.9.3).
 pub(crate) const LIST_LEVELS: usize = 9;
@@ -113,10 +115,10 @@ fn level_def(format: &str, text: Option<&str>) -> LevelDef {
     }
 }
 
-fn count_definition(count: &mut usize) -> Result<(), EasyOfficeError> {
+fn count_definition(count: &mut usize) -> Result<(), ConsorsOfficeError> {
     *count += 1;
     if *count > MAX_DEFINITIONS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "DOCX 번호 정의가 허용 개수({MAX_DEFINITIONS})를 넘었습니다."
         )));
     }
@@ -124,7 +126,7 @@ fn count_definition(count: &mut usize) -> Result<(), EasyOfficeError> {
 }
 
 /// Reads `word/numbering.xml`.
-pub(crate) fn read_numbering(xml: &str) -> Result<Numbering, EasyOfficeError> {
+pub(crate) fn read_numbering(xml: &str) -> Result<Numbering, ConsorsOfficeError> {
     let mut abstracts: HashMap<String, Levels> = HashMap::new();
     let mut nums: Vec<OpenNum> = Vec::new();
     let mut open_abstract: Option<String> = None;
@@ -313,7 +315,7 @@ mod tests {
         let xml = format!("<w:numbering {W}>{body}</w:numbering>");
         assert!(matches!(
             read_numbering(&xml),
-            Err(EasyOfficeError::ResourceBudgetExceeded(_))
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
         ));
         let within = format!(
             "<w:numbering {W}>{}</w:numbering>",

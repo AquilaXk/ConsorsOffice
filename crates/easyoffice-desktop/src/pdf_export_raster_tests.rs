@@ -2,7 +2,7 @@
 //! is exported, one within them is kept.
 
 use super::*;
-use easyoffice_formats::base64_codec;
+use consorsoffice_formats::base64_codec;
 
 fn page_with(pictures: &[Vec<u8>]) -> String {
     let images: String = pictures

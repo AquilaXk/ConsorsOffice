@@ -10,8 +10,8 @@
 
 use std::fmt::Write;
 
-use easyoffice_formats::json_out::push_json_string as push_json_str;
-use easyoffice_formats::{
+use consorsoffice_formats::json_out::push_json_string as push_json_str;
+use consorsoffice_formats::{
     RichAlignment, RichDefaults, RichDocument, StrictJsonValue, MAX_PARA_SPACING_TWIPS,
 };
 
@@ -61,7 +61,7 @@ pub(crate) fn write_doc_defaults(out: &mut String, doc: &RichDocument) {
 fn typeface(
     obj: &JsonObject,
     key: &str,
-) -> Result<Option<String>, easyoffice_formats::EasyOfficeError> {
+) -> Result<Option<String>, consorsoffice_formats::ConsorsOfficeError> {
     match opt_str(obj, key)?.map(str::trim).filter(|f| !f.is_empty()) {
         None => Ok(None),
         Some(name) if name.chars().count() <= MAX_FONT_CHARS && !name.chars().any(char::is_control) => {
@@ -78,7 +78,7 @@ fn required(
     key: &str,
     min: i64,
     max: i64,
-) -> Result<i64, easyoffice_formats::EasyOfficeError> {
+) -> Result<i64, consorsoffice_formats::ConsorsOfficeError> {
     opt_bounded(obj, key, min, max)?
         .ok_or_else(|| invalid(format!("구조화 저장: 'docDefaults.{key}'가 없습니다.")))
 }
@@ -86,7 +86,7 @@ fn required(
 /// The `docDefaults` of a save payload; `None` when the payload has none (a new document).
 pub(crate) fn parse_doc_defaults(
     entries: &JsonObject,
-) -> Result<Option<RichDefaults>, easyoffice_formats::EasyOfficeError> {
+) -> Result<Option<RichDefaults>, consorsoffice_formats::ConsorsOfficeError> {
     let Some(value) = field(entries, "docDefaults") else {
         return Ok(None);
     };
@@ -119,7 +119,9 @@ pub(crate) fn parse_doc_defaults(
 mod tests {
     use super::*;
 
-    fn parse(json: &str) -> Result<Option<RichDefaults>, easyoffice_formats::EasyOfficeError> {
+    fn parse(
+        json: &str,
+    ) -> Result<Option<RichDefaults>, consorsoffice_formats::ConsorsOfficeError> {
         let value = StrictJsonValue::parse(json).unwrap();
         parse_doc_defaults(value.as_object().unwrap())
     }

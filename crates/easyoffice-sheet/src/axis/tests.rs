@@ -1,5 +1,5 @@
 use super::*;
-use easyoffice_formats::CellBox;
+use consorsoffice_formats::CellBox;
 use std::collections::BTreeMap;
 
 fn edit(axis: Axis, kind: EditKind, at1: u32, count: u32) -> AxisEdit {
@@ -460,7 +460,7 @@ fn a_structured_reference_is_left_as_written_by_an_edit_and_a_rename() {
 #[test]
 fn column_bounded_row_insert_shifts_only_covered_columns_and_refuses_straddling_tables() {
     use crate::{shift_boxes, shift_filter, shift_table, AxisBudget, WorkbookEngine};
-    use easyoffice_formats::{CellBox, SheetFilter, SheetTable};
+    use consorsoffice_formats::{CellBox, SheetFilter, SheetTable};
     fn cell_of<'a>(s: &'a crate::SheetEngine, a1: &str) -> Option<&'a str> {
         s.raw_cells()
             .get(&crate::PackedCellCoordinate::parse_a1(a1).unwrap())
@@ -557,7 +557,7 @@ fn column_bounded_row_insert_shifts_only_covered_columns_and_refuses_straddling_
 #[test]
 fn row_bounded_column_edit_moves_only_covered_rows_and_their_references() {
     use crate::{shift_boxes, shift_widths, AxisBudget, WorkbookEngine};
-    use easyoffice_formats::{CellBox, SheetTable};
+    use consorsoffice_formats::{CellBox, SheetTable};
     fn cell_of<'a>(s: &'a crate::SheetEngine, a1: &str) -> Option<&'a str> {
         s.raw_cells()
             .get(&crate::PackedCellCoordinate::parse_a1(a1).unwrap())

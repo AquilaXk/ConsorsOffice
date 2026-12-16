@@ -8,7 +8,7 @@
 //! directory reads as zeros, which leaves it no older record to fall back to. The mask is lifted
 //! once the archive is open, for the entry data.
 
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 use std::cell::Cell;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::rc::Rc;
@@ -69,16 +69,16 @@ pub(crate) fn find_end_record(bytes: &[u8]) -> Option<usize> {
     None
 }
 
-fn corrupt(what: &str) -> EasyOfficeError {
-    EasyOfficeError::CorruptedContainer(what.to_string())
+fn corrupt(what: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::CorruptedContainer(what.to_string())
 }
 
-fn security(what: &str) -> EasyOfficeError {
-    EasyOfficeError::SecurityViolation(what.to_string())
+fn security(what: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::SecurityViolation(what.to_string())
 }
 
-fn io_error(err: io::Error) -> EasyOfficeError {
-    EasyOfficeError::CorruptedContainer(format!("PKZIP 아카이브를 읽을 수 없습니다: {err}"))
+fn io_error(err: io::Error) -> ConsorsOfficeError {
+    ConsorsOfficeError::CorruptedContainer(format!("PKZIP 아카이브를 읽을 수 없습니다: {err}"))
 }
 
 fn le16(bytes: &[u8], at: usize) -> usize {
@@ -98,7 +98,7 @@ fn le32(bytes: &[u8], at: usize) -> u64 {
 pub fn open_guarded<R: Read + Seek>(
     mut reader: R,
     limits: OpenLimits,
-) -> Result<GuardedArchive<R>, EasyOfficeError> {
+) -> Result<GuardedArchive<R>, ConsorsOfficeError> {
     let len = reader.seek(SeekFrom::End(0)).map_err(io_error)?;
     // The window holds the locator that may precede the last possible end record too.
     let window = len.min((EOCD_LEN + MAX_COMMENT + ZIP64_LOCATOR_LEN) as u64);
@@ -181,7 +181,7 @@ pub fn open_guarded<R: Read + Seek>(
         archive_offset: ArchiveOffset::Known(0),
     };
     let archive = ZipArchive::with_config(config, view).map_err(|err| {
-        EasyOfficeError::CorruptedContainer(format!("PKZIP 아카이브를 읽을 수 없습니다: {err}"))
+        ConsorsOfficeError::CorruptedContainer(format!("PKZIP 아카이브를 읽을 수 없습니다: {err}"))
     })?;
     mask.set(0);
     Ok(GuardedArchive {
@@ -198,7 +198,7 @@ fn check_directory<R: Read + Seek>(
     reader: &mut R,
     start: u64,
     size: u64,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     if size == 0 {
         return Ok(());
     }

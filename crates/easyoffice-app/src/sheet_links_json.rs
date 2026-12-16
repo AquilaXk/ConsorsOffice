@@ -3,17 +3,17 @@
 //! or a sheet rename moves.
 //!
 //! A sheet's `links` are `[{"ref":"B2","target":"https://...","tip":"..."}]` (`tip` absent when
-//! empty). Every address goes through the policy of `easyoffice_formats::sheet_links`; a request that
+//! empty). Every address goes through the policy of `consorsoffice_formats::sheet_links`; a request that
 //! carries an address the policy refuses, more links than a sheet may hold or a tip over its limit is
 //! refused, not trimmed. `linkTargets` of a session request is `{sheet: ["#Sheet1!B5", ...]}`, the
 //! answer's `{sheet: [[old, new], ...]}` for the targets the edit changed.
 
-use easyoffice_formats::json_out::{push_json, Items, OrderedObject};
-use easyoffice_formats::{
-    link_target, CellBox, CellLink, EasyOfficeError, SheetLinks, StrictJsonValue,
+use consorsoffice_formats::json_out::{push_json, Items, OrderedObject};
+use consorsoffice_formats::{
+    link_target, CellBox, CellLink, ConsorsOfficeError, SheetLinks, StrictJsonValue,
     MAX_LINKS_PER_SHEET, MAX_LINK_TIP_CHARS,
 };
-use easyoffice_sheet::{
+use consorsoffice_sheet::{
     follow_sheet_change_links, shift_link_targets, AxisEdit, PackedCellCoordinate, SheetChange,
 };
 use serde::Serialize;
@@ -23,18 +23,18 @@ type Entries = [(String, StrictJsonValue)];
 /// Sheets one request may name.
 const MAX_REQUEST_SHEETS: usize = 1_024;
 
-fn bad(what: &str) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(format!("하이퍼링크 JSON이 올바르지 않습니다: {what}"))
+fn bad(what: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(format!("하이퍼링크 JSON이 올바르지 않습니다: {what}"))
 }
 
-fn over_budget() -> EasyOfficeError {
-    EasyOfficeError::ResourceBudgetExceeded(format!(
+fn over_budget() -> ConsorsOfficeError {
+    ConsorsOfficeError::ResourceBudgetExceeded(format!(
         "시트 하나의 하이퍼링크는 최대 {MAX_LINKS_PER_SHEET}개까지입니다."
     ))
 }
 
 /// The links of one sheet of a save request (`null` or absent is none).
-pub(crate) fn parse_links(v: &StrictJsonValue) -> Result<SheetLinks, EasyOfficeError> {
+pub(crate) fn parse_links(v: &StrictJsonValue) -> Result<SheetLinks, ConsorsOfficeError> {
     if matches!(v, StrictJsonValue::Null) {
         return Ok(SheetLinks::new());
     }
@@ -97,7 +97,7 @@ pub(crate) fn links_json(
 
 /// The `linkTargets` of a request as `(sheet, targets)`; a target the policy refuses is left out
 /// (it has no location to move).
-fn parse_link_targets(entries: &Entries) -> Result<Vec<(&str, Vec<&str>)>, EasyOfficeError> {
+fn parse_link_targets(entries: &Entries) -> Result<Vec<(&str, Vec<&str>)>, ConsorsOfficeError> {
     let Some(v) = StrictJsonValue::get_field(entries, "linkTargets") else {
         return Ok(Vec::new());
     };
@@ -143,7 +143,7 @@ pub(crate) fn moved_link_targets_json(
     sheet: &str,
     edit: &AxisEdit,
     out: &mut String,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let requested = parse_link_targets(entries)?;
     if requested.is_empty() {
         return Ok(());
@@ -166,7 +166,7 @@ pub(crate) fn followed_link_targets_json(
     entries: &Entries,
     change: SheetChange<'_>,
     out: &mut String,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let requested = parse_link_targets(entries)?;
     if requested.is_empty() {
         return Ok(());
@@ -188,7 +188,7 @@ pub(crate) fn followed_link_targets_json(
 mod tests {
     use super::*;
 
-    fn parse(json: &str) -> Result<SheetLinks, EasyOfficeError> {
+    fn parse(json: &str) -> Result<SheetLinks, ConsorsOfficeError> {
         parse_links(&StrictJsonValue::parse(json).unwrap())
     }
 
@@ -246,7 +246,7 @@ mod tests {
         );
         assert!(matches!(
             parse(&many),
-            Err(EasyOfficeError::ResourceBudgetExceeded(_))
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
         ));
     }
 
@@ -258,8 +258,8 @@ mod tests {
         .unwrap();
         let entries = request.as_object().unwrap();
         let edit = AxisEdit::new(
-            easyoffice_sheet::Axis::Row,
-            easyoffice_sheet::EditKind::Insert,
+            consorsoffice_sheet::Axis::Row,
+            consorsoffice_sheet::EditKind::Insert,
             0,
             1,
         )

@@ -1,8 +1,8 @@
 //! PD-402: the drawing guides (`guides`, `showGuides`) cross the structured save wire and come back from PPTX as
 //! `p:guideLst` of `ppt/viewProps.xml`; guides past the limits refuse the save.
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{StrictJsonValue, ZipArchiveCodec, ZipSecurityPolicy};
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{StrictJsonValue, ZipArchiveCodec, ZipSecurityPolicy};
 
 fn field<'a>(obj: &'a [(String, StrictJsonValue)], key: &str) -> &'a StrictJsonValue {
     StrictJsonValue::get_field(obj, key).unwrap_or_else(|| panic!("missing JSON field '{key}'"))
@@ -15,13 +15,13 @@ fn save_req(deck_fields: &str) -> String {
 }
 
 fn converted(req: &str) -> Vec<u8> {
-    let save = EasyOfficeIpcRouter::dispatch("convert_document_format", req).unwrap();
+    let save = ConsorsOfficeIpcRouter::dispatch("convert_document_format", req).unwrap();
     let parsed = StrictJsonValue::parse(&save).unwrap();
     let b64 = field(parsed.as_object().unwrap(), "convertedBase64")
         .as_str()
         .unwrap()
         .to_string();
-    EasyOfficeIpcRouter::decode_base64(&b64).unwrap()
+    ConsorsOfficeIpcRouter::decode_base64(&b64).unwrap()
 }
 
 #[test]
@@ -41,11 +41,11 @@ fn guides_round_trip_through_the_view_part() {
     );
     assert!(xml.contains("showGuides=\"1\""));
 
-    let dec = EasyOfficeIpcRouter::dispatch(
+    let dec = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(
             r#"{{"action":"decode","fileName":"g.pptx","sourceBase64":"{}"}}"#,
-            EasyOfficeIpcRouter::encode_base64(&pptx)
+            ConsorsOfficeIpcRouter::encode_base64(&pptx)
         ),
     )
     .unwrap();
@@ -97,11 +97,11 @@ fn a_file_view_part_keeps_its_other_views_through_a_save() {
         })
         .collect();
     let file = ZipArchiveCodec::pack(&edited).unwrap();
-    let dec = EasyOfficeIpcRouter::dispatch(
+    let dec = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(
             r#"{{"action":"decode","fileName":"g.pptx","sourceBase64":"{}"}}"#,
-            EasyOfficeIpcRouter::encode_base64(&file)
+            ConsorsOfficeIpcRouter::encode_base64(&file)
         ),
     )
     .unwrap();
@@ -138,7 +138,7 @@ fn a_file_view_part_keeps_its_other_views_through_a_save() {
         "not xml",
         &"<p:viewPr/>".repeat(7000),
     ] {
-        let resp = EasyOfficeIpcRouter::dispatch(
+        let resp = ConsorsOfficeIpcRouter::dispatch(
             "convert_document_format",
             &save_req(&format!(r#""viewProps":"{bad}","#)),
         );
@@ -165,11 +165,11 @@ fn with_view_part(view: &str) -> Vec<u8> {
 }
 
 fn decoded(file: &[u8]) -> StrictJsonValue {
-    let dec = EasyOfficeIpcRouter::dispatch(
+    let dec = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(
             r#"{{"action":"decode","fileName":"g.pptx","sourceBase64":"{}"}}"#,
-            EasyOfficeIpcRouter::encode_base64(file)
+            ConsorsOfficeIpcRouter::encode_base64(file)
         ),
     )
     .unwrap();
@@ -203,11 +203,11 @@ fn a_default_namespace_part_opens_and_saves_and_a_part_that_fails_the_check_is_n
     let doctype = with_view_part(
         "<!DOCTYPE v><viewPr xmlns=\"http://schemas.openxmlformats.org/presentationml/2006/main\"/>",
     );
-    let refused = EasyOfficeIpcRouter::dispatch(
+    let refused = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(
             r#"{{"action":"decode","fileName":"g.pptx","sourceBase64":"{}"}}"#,
-            EasyOfficeIpcRouter::encode_base64(&doctype)
+            ConsorsOfficeIpcRouter::encode_base64(&doctype)
         ),
     );
     assert!(refused.is_err());
@@ -249,7 +249,7 @@ fn hostile_guides_refuse_the_save() {
         r#""guides":"all","#.to_string(),
         format!(r#""guides":[{many}],"#),
     ] {
-        let resp = EasyOfficeIpcRouter::dispatch("convert_document_format", &save_req(&fields));
+        let resp = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &save_req(&fields));
         assert!(resp.is_err(), "{fields} must be refused");
     }
 }

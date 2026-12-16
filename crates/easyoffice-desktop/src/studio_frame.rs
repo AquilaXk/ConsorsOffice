@@ -15,7 +15,7 @@
 
 use std::borrow::Cow;
 
-use easyoffice_app::hwp_bundle::{
+use consorsoffice_app::hwp_bundle::{
     fold_request_path, is_bundle_request_path, is_math_font_request_path,
     math_editor_csp_for_origin, studio_csp_for_origin, MATH_EDITOR_CSP, STUDIO_CSP,
 };

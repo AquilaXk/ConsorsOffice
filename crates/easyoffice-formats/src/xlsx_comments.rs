@@ -15,7 +15,7 @@ use crate::sheet_styling::xlsx_charts::local_name;
 use crate::sheet_styling::xlsx_parts::resolve_zip_target;
 use crate::sheet_styling::SheetStyling;
 use crate::xml_stream::{unescape_cow, XmlEvent, XmlReader};
-use crate::{CellBox, EasyOfficeError, OoxmlCodec, XmlSanitizer};
+use crate::{CellBox, ConsorsOfficeError, OoxmlCodec, XmlSanitizer};
 
 const REL_NS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const SPREADSHEET_NS: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -56,7 +56,7 @@ pub(crate) struct CommentWriter {
 }
 
 impl CommentWriter {
-    pub(crate) fn new(stylings: &[SheetStyling]) -> Result<Self, EasyOfficeError> {
+    pub(crate) fn new(stylings: &[SheetStyling]) -> Result<Self, ConsorsOfficeError> {
         validate_workbook_notes(stylings)?;
         Ok(Self {
             next_comment_id: 1,
@@ -79,7 +79,7 @@ impl CommentWriter {
         &mut self,
         sheet_idx_1: usize,
         styling: Option<&SheetStyling>,
-    ) -> Result<SheetCommentPart, EasyOfficeError> {
+    ) -> Result<SheetCommentPart, ConsorsOfficeError> {
         let Some(st) = styling.filter(|s| !s.notes.is_empty()) else {
             return Ok(SheetCommentPart::default());
         };
@@ -236,7 +236,7 @@ struct SheetCommentRels {
 fn sheet_comment_rels(
     entries: &HashMap<&str, &[u8]>,
     part_path: &str,
-) -> Result<SheetCommentRels, EasyOfficeError> {
+) -> Result<SheetCommentRels, ConsorsOfficeError> {
     let (dir, file) = part_path.rsplit_once('/').unwrap_or(("", part_path));
     let rels_path = if dir.is_empty() {
         format!("_rels/{file}.rels")
@@ -291,7 +291,7 @@ fn sheet_comment_rels(
     Ok(SheetCommentRels { comments, vmls })
 }
 
-fn sheet_legacy_rids(sheet_xml: &str) -> Result<Vec<String>, EasyOfficeError> {
+fn sheet_legacy_rids(sheet_xml: &str) -> Result<Vec<String>, ConsorsOfficeError> {
     let tail_start = sheet_xml
         .rfind("</sheetData>")
         .or_else(|| sheet_xml.rfind("<sheetData/>"))
@@ -324,7 +324,10 @@ fn style_has_visible(style: &str) -> bool {
         })
 }
 
-fn parse_vml_visibility(xml: &str, visible_out: &mut HashSet<u64>) -> Result<(), EasyOfficeError> {
+fn parse_vml_visibility(
+    xml: &str,
+    visible_out: &mut HashSet<u64>,
+) -> Result<(), ConsorsOfficeError> {
     XmlSanitizer::validate_safe_xml(xml)?;
     let mut reader = XmlReader::with_budget(xml, MAX_VML_XML_EVENTS);
     let (mut in_shape, mut in_note_data) = (false, false);
@@ -341,7 +344,7 @@ fn parse_vml_visibility(xml: &str, visible_out: &mut HashSet<u64>) -> Result<(),
                 "shape" => {
                     shape_count += 1;
                     if shape_count > MAX_NOTES_PER_SHEET * 2 {
-                        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                             "VML 도형 수가 허용 상한({MAX_NOTES_PER_SHEET})을 초과했습니다."
                         )));
                     }
@@ -453,7 +456,7 @@ fn parse_comments_xml(
     seen_in_sheet: &mut usize,
     workbook_notes: &mut usize,
     notes_out: &mut BTreeMap<u64, SheetCellNote>,
-) -> Result<u32, EasyOfficeError> {
+) -> Result<u32, ConsorsOfficeError> {
     let mut reader = XmlReader::with_budget(xml, MAX_COMMENTS_XML_EVENTS);
     let mut authors: Vec<String> = Vec::new();
     let (mut in_authors, mut in_author) = (false, false);
@@ -473,7 +476,7 @@ fn parse_comments_xml(
                 "authors" => in_authors = true,
                 "author" if in_authors => {
                     if authors.len() >= MAX_NOTES_PER_SHEET {
-                        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                             "시트 메모 작성자 수가 허용 상한({MAX_NOTES_PER_SHEET})을 초과했습니다."
                         )));
                     }
@@ -483,12 +486,12 @@ fn parse_comments_xml(
                 "comment" => {
                     *seen_in_sheet += 1;
                     if *seen_in_sheet > MAX_NOTES_PER_SHEET {
-                        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                             "시트 메모 수가 허용 상한({MAX_NOTES_PER_SHEET})을 초과했습니다."
                         )));
                     }
                     if *workbook_notes >= MAX_WORKBOOK_NOTES {
-                        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                             "통합 문서 전체 메모 수가 허용 상한({MAX_WORKBOOK_NOTES})을 초과했습니다."
                         )));
                     }
@@ -515,14 +518,14 @@ fn parse_comments_xml(
             XmlEvent::Text(t) => {
                 if in_author {
                     if author_buf.len() + t.len() > MAX_NOTE_AUTHOR_BYTES {
-                        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                             "시트 메모 작성자 길이가 허용 상한({MAX_NOTE_AUTHOR_BYTES}B)을 초과했습니다."
                         )));
                     }
                     author_buf.push_str(&t);
                 } else if in_t {
                     if text_buf.len() + t.len() > max_raw_buf {
-                        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                             "시트 메모 본문 길이가 허용 상한({MAX_SHEET_NOTE_TEXT_BYTES}B)을 초과했습니다."
                         )));
                     }
@@ -547,7 +550,7 @@ fn parse_comments_xml(
                                 .unwrap_or_default();
                             let text = strip_author_prefix(&author, &text_buf);
                             if text.len() > MAX_SHEET_NOTE_TEXT_BYTES {
-                                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                                     "시트 메모 본문 길이가 허용 상한({MAX_SHEET_NOTE_TEXT_BYTES}B)을 초과했습니다."
                                 )));
                             }
@@ -584,7 +587,7 @@ pub(crate) fn read_sheet_comments(
     entries: &HashMap<&str, &[u8]>,
     workbook: &mut WorkbookComments,
     notes_out: &mut std::collections::BTreeMap<u64, SheetCellNote>,
-) -> Result<u32, EasyOfficeError> {
+) -> Result<u32, ConsorsOfficeError> {
     let SheetCommentRels {
         comments: comment_targets,
         vmls: vml_rels,

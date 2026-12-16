@@ -18,8 +18,10 @@ fn session(pages: usize) -> EditSession {
 }
 
 fn scratch_dir(tag: &str) -> PathBuf {
-    let dir =
-        std::env::temp_dir().join(format!("easyoffice-pdf-edit-{tag}-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "consorsoffice-pdf-edit-{tag}-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -180,7 +182,7 @@ fn opening_takes_base64_within_the_size_limit_and_refuses_the_rest() {
 }
 
 fn base64_of(bytes: &[u8]) -> String {
-    EasyOfficeIpcRouter::encode_base64(bytes)
+    ConsorsOfficeIpcRouter::encode_base64(bytes)
 }
 
 #[test]

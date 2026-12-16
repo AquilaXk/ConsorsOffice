@@ -1,9 +1,9 @@
-use easyoffice_formats::{
+use consorsoffice_formats::{
     adler32, decode_utf16le_swar, decode_utf16le_vec_baseline, deflate_zlib,
     encode_utf16le_scalar_baseline, encode_utf16le_swar, inflate_zlib,
     unescape_xml_five_pass_baseline, unescape_xml_single_pass, CsvCodec, IeeeCrc32, XmlSanitizer,
 };
-use easyoffice_sheet::{
+use consorsoffice_sheet::{
     wildcard_match, wildcard_match_alloc_baseline, CellRange, EvaluatedCellValue,
     PackedCellCoordinate, SheetEngine,
 };
@@ -125,7 +125,7 @@ pub fn run_deterministic_benchmarks(iterations: usize) -> EngineBenchmarkReport 
     let mut crc_payload = Vec::with_capacity(65_536);
     while crc_payload.len() < 65_536 {
         crc_payload.extend_from_slice(
-            b"PK\x03\x04<w:p><w:r><w:t>EasyOffice Slicing-by-8 IEEE 802.3 CRC-32 Benchmark</w:t></w:r></w:p>",
+            b"PK\x03\x04<w:p><w:r><w:t>ConsorsOffice Slicing-by-8 IEEE 802.3 CRC-32 Benchmark</w:t></w:r></w:p>",
         );
     }
     crc_payload.truncate(65_536);
@@ -203,10 +203,10 @@ pub fn run_deterministic_benchmarks(iterations: usize) -> EngineBenchmarkReport 
     }
 
     let sample_text =
-        "EasyOffice Desktop Suite 행정안전부 표준 전자문서 호환성 검증 A&B <C> \"D\" 'E' "
+        "ConsorsOffice Desktop Suite 행정안전부 표준 전자문서 호환성 검증 A&B <C> \"D\" 'E' "
             .repeat(220);
     let utf16_bytes = encode_utf16le_swar(&sample_text);
-    let escaped_xml = easyoffice_formats::XmlSanitizer::escape(&sample_text);
+    let escaped_xml = consorsoffice_formats::XmlSanitizer::escape(&sample_text);
 
     let mut utf_base_samples = Vec::with_capacity(rounds);
     let mut utf_opt_samples = Vec::with_capacity(rounds);

@@ -3,15 +3,15 @@
 //! any cell of the table, `#REF!` for a reference outside a pivot table or an item that is not there), and hostile
 //! payloads are refused before anything is registered.
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{
-    EasyOfficeError, StrictJsonValue, MAX_PIVOTS_PER_SHEET, MAX_PIVOT_AXIS_FIELDS,
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{
+    ConsorsOfficeError, StrictJsonValue, MAX_PIVOTS_PER_SHEET, MAX_PIVOT_AXIS_FIELDS,
     MAX_PIVOT_FILTER_VALUES, MAX_PIVOT_TEXT_BYTES, MAX_PIVOT_VALUE_FIELDS,
 };
-use easyoffice_sheet::MAX_REGISTERED_PIVOTS;
+use consorsoffice_sheet::MAX_REGISTERED_PIVOTS;
 
-fn call(payload: &str) -> Result<String, EasyOfficeError> {
-    EasyOfficeIpcRouter::dispatch("evaluate_sheet", payload)
+fn call(payload: &str) -> Result<String, ConsorsOfficeError> {
+    ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", payload)
 }
 
 fn json_str_field<'a>(json: &'a str, key: &str) -> &'a str {
@@ -100,7 +100,7 @@ fn expected() -> Vec<String> {
     FORMULAS.iter().map(|(_, v)| (*v).to_string()).collect()
 }
 
-fn stateless(pivots: &str) -> Result<String, EasyOfficeError> {
+fn stateless(pivots: &str) -> Result<String, ConsorsOfficeError> {
     call(&format!(
         r#"{{"sheet":"Report","sheets":["Data","Report"],"cells":[{DATA},{}],{pivots}"targets":[{}]}}"#,
         formula_cells(),
@@ -146,7 +146,10 @@ fn a_pivot_without_a_readable_source_answers_ref_error() {
     // No source at all is not a pivot table.
     let none = PIVOT.replace(r#""sourceRange":"A1:C7""#, r#""sourceRange":"""#);
     let err = stateless(&format!(r#""pivots":{{"Report":[{none}]}},"#)).unwrap_err();
-    assert!(matches!(err, EasyOfficeError::InvalidArgument(_)), "{err}");
+    assert!(
+        matches!(err, ConsorsOfficeError::InvalidArgument(_)),
+        "{err}"
+    );
 }
 
 #[test]
@@ -254,7 +257,10 @@ fn a_session_refuses_pivots_of_a_sheet_it_does_not_hold() {
         r#"{{"sessionAction":"pivots","session":"{id}","sheet":"Report","pivots":[{PIVOT}]}}"#
     ))
     .unwrap_err();
-    assert!(matches!(err, EasyOfficeError::InvalidArgument(_)), "{err}");
+    assert!(
+        matches!(err, ConsorsOfficeError::InvalidArgument(_)),
+        "{err}"
+    );
     let gone =
         call(r#"{"sessionAction":"pivots","session":"nope","sheet":"Data","pivots":[]}"#).unwrap();
     assert!(gone.contains("expired"), "{gone}");
@@ -304,7 +310,7 @@ fn the_pivot_tables_of_a_decoded_workbook_answer() {
 }
 
 fn call_convert(payload: &str) -> String {
-    EasyOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap()
+    ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap()
 }
 
 // ---- hostile payloads ------------------------------------------------------------------------------------------
@@ -312,7 +318,7 @@ fn call_convert(payload: &str) -> String {
 fn over_budget(pivots: &str) {
     let err = stateless(&format!(r#""pivots":{pivots},"#)).unwrap_err();
     assert!(
-        matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)),
+        matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)),
         "{pivots:.200}: {err}"
     );
     let opened = call(r#"{"sessionAction":"open","sheets":["Data","Report"]}"#).unwrap();
@@ -323,7 +329,7 @@ fn over_budget(pivots: &str) {
     ))
     .unwrap_err();
     assert!(
-        matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)),
+        matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)),
         "session: {err}"
     );
 }
@@ -357,7 +363,7 @@ fn too_many_pivots_in_all_sheets_are_refused_before_any_is_registered() {
         .join(",");
     let err = stateless(&format!(r#""pivots":{{{sheets}}},"#)).unwrap_err();
     assert!(
-        matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)),
+        matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)),
         "{err}"
     );
 }
@@ -382,7 +388,7 @@ fn a_session_refuses_more_pivots_than_a_workbook_may_hold() {
         ));
     }
     assert!(
-        matches!(last, Err(EasyOfficeError::ResourceBudgetExceeded(_))),
+        matches!(last, Err(ConsorsOfficeError::ResourceBudgetExceeded(_))),
         "{last:?}"
     );
 }
@@ -475,7 +481,8 @@ fn malformed_pivots_are_refused() {
         assert!(
             matches!(
                 err,
-                EasyOfficeError::InvalidArgument(_) | EasyOfficeError::ResourceBudgetExceeded(_)
+                ConsorsOfficeError::InvalidArgument(_)
+                    | ConsorsOfficeError::ResourceBudgetExceeded(_)
             ),
             "{body}: {err}"
         );
@@ -509,7 +516,7 @@ fn field_numbers_beyond_the_source_are_refused() {
         let wide = with(key, from, to);
         let err = stateless(&format!(r#""pivots":{{"Report":[{wide}]}},"#)).unwrap_err();
         assert!(
-            matches!(err, EasyOfficeError::InvalidArgument(_)),
+            matches!(err, ConsorsOfficeError::InvalidArgument(_)),
             "{key}: {err}"
         );
     }

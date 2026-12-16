@@ -1,7 +1,7 @@
 //! Open and save of a workbook with many styled cells, with and without colours (PD-227):
-//! `cargo test --release -p easyoffice-formats --test sheet_color_bench -- --ignored --nocapture`.
+//! `cargo test --release -p consorsoffice-formats --test sheet_color_bench -- --ignored --nocapture`.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     read_sheet_styling, CellStyle, DocumentFormat, OdfCodec, OdsUnpacked, OoxmlCodec, SheetStyling,
 };
 use std::time::Instant;

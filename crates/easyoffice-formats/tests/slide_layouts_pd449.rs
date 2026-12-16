@@ -2,7 +2,7 @@
 //! of the standard type) and in ODP, and read back as the same layout. A layout type a file names that the editor does not
 //! offer, or an ODP layout name that is hostile, falls back to `제목 및 내용` instead of failing.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     OdfCodec, OoxmlCodec, RichSlide, RichSlideDeck, SlideMasterLayout, ZipArchiveCodec,
     ZipSecurityPolicy,
 };

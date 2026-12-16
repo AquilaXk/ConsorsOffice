@@ -4,11 +4,11 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::time::Instant;
 
-use easyoffice_formats::{
-    normalize_runs, resolve_code, DocumentFormat, EasyOfficeError, HAlign, StrictJsonValue,
+use consorsoffice_formats::{
+    normalize_runs, resolve_code, ConsorsOfficeError, DocumentFormat, HAlign, StrictJsonValue,
     CUSTOM_BASE, DEFAULT_COL_PX, MAX_COLUMN_PX, MAX_DIGIT_PX, MIN_COLUMN_PX, STANDARD_DIGIT_PX,
 };
-use easyoffice_sheet::{
+use consorsoffice_sheet::{
     CellMap, PackedCellCoordinate, SheetCellMeta, SheetLock, WorkbookEngine, WorkbookMeta,
 };
 
@@ -41,16 +41,16 @@ impl Drop for SaveFileNameGuard {
     }
 }
 
-fn bad(msg: &str) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(format!("셀 메타데이터 JSON이 올바르지 않습니다: {msg}"))
+fn bad(msg: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(format!("셀 메타데이터 JSON이 올바르지 않습니다: {msg}"))
 }
 
-fn clean_file_basename(raw: &str) -> Result<String, EasyOfficeError> {
+fn clean_file_basename(raw: &str) -> Result<String, ConsorsOfficeError> {
     if raw.contains('\0') {
         return Err(bad("fileName"));
     }
     if raw.len() > MAX_FILE_NAME_BYTES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "파일 이름 길이가 한도를 초과했습니다.".to_string(),
         ));
     }
@@ -69,7 +69,7 @@ fn clean_file_basename(raw: &str) -> Result<String, EasyOfficeError> {
 fn clean_opt_meta_str(
     entries: &[(String, StrictJsonValue)],
     key: &str,
-) -> Result<Option<String>, EasyOfficeError> {
+) -> Result<Option<String>, ConsorsOfficeError> {
     let Some(val) = StrictJsonValue::get_field(entries, key) else {
         return Ok(None);
     };
@@ -81,7 +81,7 @@ fn clean_opt_meta_str(
         return Err(bad(key));
     }
     if s.len() > MAX_FILE_NAME_BYTES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "메타데이터 '{key}' 길이가 한도를 초과했습니다."
         )));
     }
@@ -120,7 +120,7 @@ pub(crate) fn apply_current_save_meta(wb: &mut WorkbookEngine) {
 
 fn parse_workbook_meta_patch(
     entries: &[(String, StrictJsonValue)],
-) -> Result<Option<WorkbookMeta>, EasyOfficeError> {
+) -> Result<Option<WorkbookMeta>, ConsorsOfficeError> {
     let file_name_raw = clean_opt_meta_str(entries, "fileName")?;
     let directory = clean_opt_meta_str(entries, "directory")?;
     let release = clean_opt_meta_str(entries, "release")?;
@@ -140,7 +140,7 @@ fn parse_workbook_meta_patch(
     }))
 }
 
-fn parse_h_align(raw: &str) -> Result<HAlign, EasyOfficeError> {
+fn parse_h_align(raw: &str) -> Result<HAlign, ConsorsOfficeError> {
     match raw.trim().to_ascii_lowercase().as_str() {
         "g" | "general" | "" => Ok(HAlign::General),
         "l" | "left" => Ok(HAlign::Left),
@@ -152,13 +152,13 @@ fn parse_h_align(raw: &str) -> Result<HAlign, EasyOfficeError> {
 
 fn parse_custom_num_fmts(
     obj: &[(String, StrictJsonValue)],
-) -> Result<Vec<String>, EasyOfficeError> {
+) -> Result<Vec<String>, ConsorsOfficeError> {
     let Some(val) = StrictJsonValue::get_field(obj, "numFmts") else {
         return Ok(Vec::new());
     };
     let arr = val.as_array().ok_or_else(|| bad("numFmts"))?;
     if arr.len() > MAX_CUSTOM_NUM_FMTS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "사용자 정의 서식 수가 한도를 초과했습니다.".to_string(),
         ));
     }
@@ -176,7 +176,7 @@ fn parse_custom_num_fmts(
 fn parse_sheet_cells_meta(
     obj: &[(String, StrictJsonValue)],
     custom_len: usize,
-) -> Result<(CellMap<u16>, CellMap<HAlign>), EasyOfficeError> {
+) -> Result<(CellMap<u16>, CellMap<HAlign>), ConsorsOfficeError> {
     let mut num_fmts = CellMap::default();
     let mut h_aligns = CellMap::default();
     let Some(val) = StrictJsonValue::get_field(obj, "cells") else {
@@ -184,7 +184,7 @@ fn parse_sheet_cells_meta(
     };
     let entries = val.as_object().ok_or_else(|| bad("cells"))?;
     if entries.len() > MAX_META_CELLS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "셀 메타데이터 항목 수가 한도를 초과했습니다.".to_string(),
         ));
     }
@@ -226,14 +226,14 @@ fn parse_sheet_cells_meta(
 
 fn parse_col_widths(
     obj: &[(String, StrictJsonValue)],
-) -> Result<BTreeMap<u32, u32>, EasyOfficeError> {
+) -> Result<BTreeMap<u32, u32>, ConsorsOfficeError> {
     let mut out = BTreeMap::new();
     let Some(val) = StrictJsonValue::get_field(obj, "cols") else {
         return Ok(out);
     };
     let arr = val.as_array().ok_or_else(|| bad("cols"))?;
     if arr.len() > MAX_META_COLS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "열 너비 메타데이터 수가 한도를 초과했습니다.".to_string(),
         ));
     }
@@ -257,7 +257,7 @@ fn parse_col_widths(
 
 fn parse_digit_and_default_px(
     obj: &[(String, StrictJsonValue)],
-) -> Result<(u32, u32), EasyOfficeError> {
+) -> Result<(u32, u32), ConsorsOfficeError> {
     let default_col_px = match StrictJsonValue::get_field(obj, "defaultColPx") {
         None | Some(StrictJsonValue::Null) => DEFAULT_COL_PX,
         Some(v) => v
@@ -279,7 +279,7 @@ fn parse_digit_and_default_px(
     Ok((default_col_px, digit_px))
 }
 
-fn parse_origin(obj: &[(String, StrictJsonValue)]) -> Result<(u32, u32), EasyOfficeError> {
+fn parse_origin(obj: &[(String, StrictJsonValue)]) -> Result<(u32, u32), ConsorsOfficeError> {
     let Some(val) =
         StrictJsonValue::get_field(obj, "origin").filter(|v| !matches!(v, StrictJsonValue::Null))
     else {
@@ -300,7 +300,7 @@ fn parse_origin(obj: &[(String, StrictJsonValue)]) -> Result<(u32, u32), EasyOff
     Ok((row - 1, col - 1))
 }
 
-fn parse_one_sheet_meta(v: &StrictJsonValue) -> Result<SheetCellMeta, EasyOfficeError> {
+fn parse_one_sheet_meta(v: &StrictJsonValue) -> Result<SheetCellMeta, ConsorsOfficeError> {
     let obj = v.as_object().ok_or_else(|| bad("sheet"))?;
     let custom_num_fmts = parse_custom_num_fmts(obj)?;
     let (num_fmts, h_aligns) = parse_sheet_cells_meta(obj, custom_num_fmts.len())?;
@@ -331,7 +331,7 @@ fn parse_one_sheet_meta(v: &StrictJsonValue) -> Result<SheetCellMeta, EasyOffice
 
 fn parse_cell_meta_map(
     entries: &[(String, StrictJsonValue)],
-) -> Result<Option<HashMap<String, SheetCellMeta>>, EasyOfficeError> {
+) -> Result<Option<HashMap<String, SheetCellMeta>>, ConsorsOfficeError> {
     let Some(val) = StrictJsonValue::get_field(entries, "cellMeta") else {
         return Ok(None);
     };
@@ -340,7 +340,7 @@ fn parse_cell_meta_map(
     }
     let sheets = val.as_object().ok_or_else(|| bad("cellMeta"))?;
     if sheets.len() > MAX_META_SHEETS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "셀 메타데이터 시트 수가 한도를 초과했습니다.".to_string(),
         ));
     }
@@ -356,7 +356,7 @@ fn parse_cell_meta_map(
 pub(crate) fn apply_stateless_meta(
     wb: &mut WorkbookEngine,
     entries: &[(String, StrictJsonValue)],
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     if let Some(meta) = parse_workbook_meta_patch(entries)? {
         wb.set_meta(meta);
     }
@@ -376,7 +376,7 @@ pub(crate) fn apply_stateless_meta(
 pub(crate) fn sheet_session_cell_meta(
     entries: &[(String, StrictJsonValue)],
     owner: &str,
-) -> Result<String, EasyOfficeError> {
+) -> Result<String, ConsorsOfficeError> {
     let id = session_id(entries)?;
     let wb_meta = parse_workbook_meta_patch(entries)?;
     let sheet_map = parse_cell_meta_map(entries)?;
@@ -402,8 +402,8 @@ pub(crate) fn sheet_session_cell_meta(
             let next = by_sheet.remove(&name);
             match session.set_sheet_cell_meta(&name, next) {
                 Ok(_) => {}
-                Err(easyoffice_sheet::RecalcError::Invalid(err)) => return Err(err),
-                Err(easyoffice_sheet::RecalcError::OverBudget) => return Ok(REFUSED.to_string()),
+                Err(consorsoffice_sheet::RecalcError::Invalid(err)) => return Err(err),
+                Err(consorsoffice_sheet::RecalcError::OverBudget) => return Ok(REFUSED.to_string()),
             }
         }
     }

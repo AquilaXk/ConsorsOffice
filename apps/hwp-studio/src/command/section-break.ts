@@ -1,4 +1,4 @@
-// EasyOffice: 쪽 > 구역 나누기 (PD-403). The engine call is the reference editor's WASM `splitSection` (rhwp 0.9, MIT):
+// ConsorsOffice: 쪽 > 구역 나누기 (PD-403). The engine call is the reference editor's WASM `splitSection` (rhwp 0.9, MIT):
 // it splits the body at the caret like the official 구역 나누기 (the new section keeps the section and column
 // definitions and starts on a new page). The editor has no command for it; this one runs it the way `page:break` runs
 // the page break. The official command has no dialog.

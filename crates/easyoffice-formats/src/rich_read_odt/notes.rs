@@ -14,7 +14,7 @@ use crate::rich_notes::{
 use crate::rich_word_codec::OdtWordState;
 use crate::rich_xml::{push_annotated_run, push_marked_run, CharFmt, RunMarks};
 use crate::xml_stream::{attr, Attrs, XmlEvent, XmlReader};
-use crate::{EasyOfficeError, RichField, RichRun, RichScript};
+use crate::{ConsorsOfficeError, RichField, RichRun, RichScript};
 
 #[derive(Clone)]
 struct OdtChangedRegion {
@@ -48,12 +48,12 @@ fn append_note_text(
     piece: &str,
     what: &str,
     budget: &mut DecodeBudget,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     if piece.is_empty() {
         return Ok(());
     }
     if out.len().saturating_add(piece.len()) > MAX_NOTE_TEXT_BYTES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "{what} 본문이 상한({MAX_NOTE_TEXT_BYTES} bytes)을 초과했습니다."
         )));
     }
@@ -67,9 +67,9 @@ fn append_bounded_meta(
     piece: &str,
     limit: usize,
     what: &str,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     if out.len().saturating_add(piece.len()) > limit {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "{what} 길이가 상한({limit} bytes)을 초과했습니다."
         )));
     }
@@ -88,7 +88,7 @@ fn push_spaces(
     attrs: &Attrs<'_>,
     what: &str,
     budget: &mut DecodeBudget,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let mut rem = attr(attrs, "text:c")
         .as_deref()
         .and_then(|c| c.parse::<usize>().ok())
@@ -103,7 +103,7 @@ fn push_spaces(
 }
 
 impl OdtNotesState {
-    pub(super) fn init_annotation_ends(&mut self, xml: &str) -> Result<(), EasyOfficeError> {
+    pub(super) fn init_annotation_ends(&mut self, xml: &str) -> Result<(), ConsorsOfficeError> {
         if !xml.contains("annotation-end") {
             return Ok(());
         }
@@ -184,7 +184,7 @@ impl OdtNotesState {
         &mut self,
         events: &[XmlEvent<'_>],
         budget: &mut DecodeBudget,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         if let Some(XmlEvent::Start { attrs, .. }) = events.first() {
             self.track_changes = attr(attrs, "text:track-changes").as_deref() != Some("false");
         }
@@ -204,7 +204,7 @@ impl OdtNotesState {
                 XmlEvent::Start { name, attrs } => match *name {
                     "text:changed-region" => {
                         if self.changed_regions.len() >= MAX_REVISIONS_PER_DOCUMENT {
-                            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                                 "ODT 변경 이력 수가 상한({MAX_REVISIONS_PER_DOCUMENT})을 초과했습니다."
                             )));
                         }
@@ -293,9 +293,9 @@ impl OdtNotesState {
         paras: &mut [Para],
         link: Option<&str>,
         budget: &mut DecodeBudget,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         if self.notes.len() >= MAX_NOTES_PER_DOCUMENT {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "ODT 각주·미주 수가 상한({MAX_NOTES_PER_DOCUMENT})을 초과했습니다."
             )));
         }
@@ -388,9 +388,9 @@ impl OdtNotesState {
         paras: &mut [Para],
         link: Option<&str>,
         budget: &mut DecodeBudget,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         if self.comments.len() >= MAX_COMMENTS_PER_DOCUMENT {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "ODT 메모 수가 상한({MAX_COMMENTS_PER_DOCUMENT})을 초과했습니다."
             )));
         }
@@ -482,7 +482,7 @@ impl OdtNotesState {
             .is_some_and(|n| self.annotation_end_names.contains(n));
         if has_matching_end {
             if self.active_comments.len() >= MAX_ACTIVE_COMMENT_RANGES {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "ODT 활성 메모 범위 중첩이 상한({MAX_ACTIVE_COMMENT_RANGES})을 초과했습니다."
                 )));
             }
@@ -508,7 +508,7 @@ impl OdtNotesState {
         paras: &mut [Para],
         link: Option<&str>,
         budget: &mut DecodeBudget,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let Some(name) = attr(attrs, "office:name") else {
             return Ok(());
         };
@@ -542,7 +542,7 @@ impl OdtNotesState {
         span_fmts: &[CharFmt],
         link: Option<&str>,
         budget: &mut DecodeBudget,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let Some(cid) = attr(attrs, "text:change-id") else {
             return Ok(());
         };
@@ -551,7 +551,7 @@ impl OdtNotesState {
                 if let Some(region) = self.changed_regions.get(cid.as_ref()).cloned() {
                     self.revision_events += 1;
                     if self.revision_events > MAX_REVISIONS_PER_DOCUMENT {
-                        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                             "ODT 변경 이력 참조 수가 상한({MAX_REVISIONS_PER_DOCUMENT})을 초과했습니다."
                         )));
                     }
@@ -572,7 +572,7 @@ impl OdtNotesState {
                     if region.rev.kind == RichRevisionKind::Delete {
                         self.revision_events += 1;
                         if self.revision_events > MAX_REVISIONS_PER_DOCUMENT {
-                            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                                 "ODT 변경 이력 참조 수가 상한({MAX_REVISIONS_PER_DOCUMENT})을 초과했습니다."
                             )));
                         }
@@ -626,7 +626,7 @@ impl OdtNotesState {
         paras: &mut [Para],
         link: Option<&str>,
         budget: &mut DecodeBudget,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         match name {
             "text:tracked-changes" => self.on_tracked_changes(sub, budget),
             "text:note" => self.on_note(sub, paras, link, budget),
@@ -643,7 +643,7 @@ impl OdtNotesState {
         span_fmts: &[CharFmt],
         link: Option<&str>,
         budget: &mut DecodeBudget,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         match name {
             "office:annotation-end" => self.on_annotation_end(attrs, paras, link, budget),
             _ => self.on_change_marker(name, attrs, paras, span_fmts, link, budget),
@@ -692,7 +692,7 @@ impl OdtNotesState {
         span_fmts: &[CharFmt],
         field: RichField,
         budget: &mut DecodeBudget,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let fmt = span_fmts.last().cloned().unwrap_or_default();
         if let Some(top) = paras.last_mut() {
             budget.charge_run(0, "ODT 페이지 필드")?;

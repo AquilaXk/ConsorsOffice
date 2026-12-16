@@ -1,15 +1,15 @@
 //! 해 찾기 옵션(정밀도·수렴·반복·정수 최적성·자동 배율)과 보고서(응답·민감도·한계) 시험(PD-476).
 
-use easyoffice_sheet::whatif::solver::{
+use consorsoffice_sheet::whatif::solver::{
     solve, Constraint, Goal, Method, Relation, Rhs, SolveStatus, SolverOptions, SolverProblem,
     MAX_ITERATIONS,
 };
-use easyoffice_sheet::whatif::{CellAddr, WhatIfError};
-use easyoffice_sheet::WorkbookEngine;
+use consorsoffice_sheet::whatif::{CellAddr, WhatIfError};
+use consorsoffice_sheet::WorkbookEngine;
 use std::sync::atomic::AtomicBool;
 
 fn cell(a1: &str) -> CellAddr {
-    let at = easyoffice_sheet::PackedCellCoordinate::parse_a1(a1).unwrap();
+    let at = consorsoffice_sheet::PackedCellCoordinate::parse_a1(a1).unwrap();
     CellAddr::new("S", at.row(), at.col()).unwrap()
 }
 

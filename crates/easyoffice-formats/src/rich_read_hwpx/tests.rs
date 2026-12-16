@@ -46,7 +46,7 @@ fn hostile_on_picture_charges_image_budget_before_clone_or_decode() {
     }
     assert!(matches!(
         walker.on_picture(&events, &header, &media, &mut blocks, &mut warnings),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 
@@ -75,6 +75,6 @@ fn hostile_section_runs_and_blocks_exceeding_decode_budget_fail_closed() {
             &mut blocks,
             &mut warnings
         ),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }

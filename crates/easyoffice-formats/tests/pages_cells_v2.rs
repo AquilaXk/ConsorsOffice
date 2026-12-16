@@ -4,7 +4,7 @@
 //! display values are the ones shown by Pages itself for these documents (Korean screen, checked
 //! cell by cell), with the format rule that produces each of them named next to the assertion.
 
-use easyoffice_formats::{DecodedContent, DocumentFormat, RichBlock, UniversalFormatConverter};
+use consorsoffice_formats::{DecodedContent, DocumentFormat, RichBlock, UniversalFormatConverter};
 
 type Grid = Vec<Vec<String>>;
 

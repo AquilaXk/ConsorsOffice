@@ -1,7 +1,7 @@
 //! PD-263: the 1904 date system (XLSX `workbookPr date1904`, XLS `DATEMODE`, ODS `table:null-date`) is read, kept on the first
 //! sheet's styling and written again, so a save does not move every date by 1,462 days.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     LegacyOle2Codec, LegacyXlsPayload, OdfCodec, OoxmlCodec, SheetStyling, ZipArchiveCodec,
     ZipSecurityPolicy,
 };

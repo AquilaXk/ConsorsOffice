@@ -2,8 +2,8 @@
 //! a PPTX, and hostile values (an equation past its bounds, an unknown warp, a path that is not the canonical text, a trigger that
 //! names nothing) refuse the save.
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::StrictJsonValue;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::StrictJsonValue;
 
 const PNG_B64: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 const FRACTION: &str = "<m:oMath><m:f><m:num><m:r><m:t>a</m:t></m:r></m:num><m:den><m:r><m:t>b</m:t></m:r></m:den></m:f></m:oMath>";
@@ -27,13 +27,13 @@ fn textbox(id: &str, extra: &str) -> String {
 }
 
 fn decoded(req: &str) -> Obj {
-    let save = EasyOfficeIpcRouter::dispatch("convert_document_format", req).unwrap();
+    let save = ConsorsOfficeIpcRouter::dispatch("convert_document_format", req).unwrap();
     let parsed = StrictJsonValue::parse(&save).unwrap();
     let b64 = field(parsed.as_object().unwrap(), "convertedBase64")
         .as_str()
         .unwrap()
         .to_string();
-    let dec = EasyOfficeIpcRouter::dispatch(
+    let dec = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(r#"{{"action":"decode","fileName":"m.pptx","sourceBase64":"{b64}"}}"#),
     )
@@ -61,7 +61,7 @@ fn element(deck: &Obj, i: usize) -> Obj {
 
 fn refused(req: &str, why: &str) {
     assert!(
-        EasyOfficeIpcRouter::dispatch("convert_document_format", req).is_err(),
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", req).is_err(),
         "{why} must refuse the save"
     );
 }
@@ -146,7 +146,7 @@ fn hostile_values_refuse_the_save() {
     // The bound is 256 commands (the closing `E` is not one): 256 save and 257 do not.
     let fits = format!("M 0 0 {}E", "L 0.1 0.1 ".repeat(255));
     let anims_ok = ok_anim(&format!(r#","path":"{fits}""#));
-    assert!(EasyOfficeIpcRouter::dispatch(
+    assert!(ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &save_req("", &one, &anims_ok)
     )

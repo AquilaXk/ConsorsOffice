@@ -5,7 +5,7 @@
 //! from the preceding row above newly inserted rows.
 
 use super::{Axis, AxisEdit, EditKind};
-use easyoffice_formats::{normalize_runs, CellBox, RowHeights};
+use consorsoffice_formats::{normalize_runs, CellBox, RowHeights};
 use std::collections::BTreeMap;
 
 #[inline]
@@ -119,7 +119,7 @@ pub(super) fn settle_runs(runs: &mut Vec<(u32, u32)>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use easyoffice_formats::RowHeight;
+    use consorsoffice_formats::RowHeight;
 
     fn rh(pt: f64) -> RowHeight {
         RowHeight {

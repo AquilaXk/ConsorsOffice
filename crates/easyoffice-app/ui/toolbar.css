@@ -3,7 +3,7 @@
  * Adapted from rhwp-studio `src/styles/toolbar.css`, `style-bar.css` and `status-bar.css` (MIT,
  * Copyright (c) 2025-2026 Edward Kim; see THIRD_PARTY_NOTICES.md): the backgrounds, borders, hover
  * and separator values of `#icon-toolbar`, `.tb-group`, `.tb-sep`, `.tb-btn`, `.tb-label`,
- * `#style-bar` and `#status-bar`, keyed to EasyOffice's markup (`#icon-toolbar` also carries
+ * `#style-bar` and `#status-bar`, keyed to ConsorsOffice's markup (`#icon-toolbar` also carries
  * `.eo-icon-toolbar`, `#doc-style-bar` plays rhwp's `#style-bar`, `#status-bar` also carries
  * `.statusbar`). The icon toolbar and the slide and PDF button rows take the reference's tall
  * icon-above-label buttons (below); the style bar and status bar keep the compact heights of styles.css. */
@@ -517,7 +517,7 @@
 
 /* Combo boxes (custom-select.js). Adapted from the reference app `styles/custom-select.css` (MIT, see
    THIRD_PARTY_NOTICES.md): native select popups vary by OS, so the select stays the state holder
-   and this layer draws the control and its menu. Slide toolbar widths are EasyOffice's. */
+   and this layer draws the control and its menu. Slide toolbar widths are ConsorsOffice's. */
 
 /* Child of the control root: (0,2,1) outranks every rule that sizes a toolbar select. */
 .custom-select > select.native-select-hidden {
@@ -617,7 +617,7 @@ input.sb-ls-select {
   display: none;
 }
 
-/* Drop-down and stepper chevrons (PD-377, PD-475): EasyOffice 24x24 stroke masks following `currentColor` in both themes.
+/* Drop-down and stepper chevrons (PD-377, PD-475): ConsorsOffice 24x24 stroke masks following `currentColor` in both themes.
    No divider in front of the combo chevron; the viewBox is cropped to the stroke bounds so `--chevron-size` (10px) and
    `--stepper-chevron-size` (6px) fill the full glyph width. */
 :root {
@@ -885,7 +885,7 @@ input.sb-ls-select {
 
 /* Colour picker (color-picker.js). Adapted from the reference app `styles/color-picker.css` and the
    `.sb-hl-*` palette rules of rhwp-studio `style-bar.css` (MIT, see THIRD_PARTY_NOTICES.md). The
-   toggle arrow and the host are EasyOffice's: the glyph button applies the last colour, the arrow
+   toggle arrow and the host are ConsorsOffice's: the glyph button applies the last colour, the arrow
    opens the palette. */
 .sb-color-host {
   position: relative;

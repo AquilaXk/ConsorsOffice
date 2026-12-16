@@ -3,7 +3,7 @@
 
 use std::fmt::Write;
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     RichComment, RichDocument, RichNote, RichNoteKind, RichRevision, RichRevisionKind, RichRun,
     MAX_AUTHOR_BYTES, MAX_COMMENTS_PER_DOCUMENT, MAX_DATE_BYTES, MAX_NOTES_PER_DOCUMENT,
     MAX_NOTE_TEXT_BYTES, MAX_REVISIONS_PER_DOCUMENT,
@@ -11,7 +11,7 @@ use easyoffice_formats::{
 
 use super::{as_array, as_object, field, invalid, opt_str, Budget, JsonObject};
 
-use easyoffice_formats::json_out::push_json_string as push_json_str;
+use consorsoffice_formats::json_out::push_json_string as push_json_str;
 
 pub(crate) fn write_run_annotations(out: &mut String, r: &RichRun) {
     if let Some((kind, id)) = r.note_ref {
@@ -84,7 +84,7 @@ pub(crate) fn write_doc_root_notes(out: &mut String, doc: &RichDocument) {
 fn opt_u32_id(
     obj: &JsonObject,
     key: &str,
-) -> Result<Option<u32>, easyoffice_formats::EasyOfficeError> {
+) -> Result<Option<u32>, consorsoffice_formats::ConsorsOfficeError> {
     field(obj, key)
         .map(|v| {
             v.as_u64()
@@ -98,7 +98,7 @@ fn req_u32_id(
     obj: &JsonObject,
     key: &str,
     ctx: &str,
-) -> Result<u32, easyoffice_formats::EasyOfficeError> {
+) -> Result<u32, consorsoffice_formats::ConsorsOfficeError> {
     opt_u32_id(obj, key)?
         .ok_or_else(|| invalid(format!("구조화 저장: {ctx}에 '{key}'가 필요합니다.")))
 }
@@ -107,11 +107,13 @@ fn check_byte_limit(
     s: &str,
     max: usize,
     what: &str,
-) -> Result<(), easyoffice_formats::EasyOfficeError> {
+) -> Result<(), consorsoffice_formats::ConsorsOfficeError> {
     if s.len() > max {
-        return Err(easyoffice_formats::EasyOfficeError::ResourceBudgetExceeded(
-            format!("구조화 저장: {what} 길이가 한도({max} bytes)를 초과했습니다."),
-        ));
+        return Err(
+            consorsoffice_formats::ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "구조화 저장: {what} 길이가 한도({max} bytes)를 초과했습니다."
+            )),
+        );
     }
     Ok(())
 }
@@ -119,15 +121,17 @@ fn check_byte_limit(
 pub(super) fn parse_doc_notes(
     entries: &JsonObject,
     budget: &mut Budget,
-) -> Result<Vec<RichNote>, easyoffice_formats::EasyOfficeError> {
+) -> Result<Vec<RichNote>, consorsoffice_formats::ConsorsOfficeError> {
     let Some(v) = field(entries, "notes") else {
         return Ok(Vec::new());
     };
     let arr = as_array(v, "notes")?;
     if arr.len() > MAX_NOTES_PER_DOCUMENT {
-        return Err(easyoffice_formats::EasyOfficeError::ResourceBudgetExceeded(
-            format!("구조화 저장: 각주·미주 수가 한도({MAX_NOTES_PER_DOCUMENT})를 초과했습니다."),
-        ));
+        return Err(
+            consorsoffice_formats::ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "구조화 저장: 각주·미주 수가 한도({MAX_NOTES_PER_DOCUMENT})를 초과했습니다."
+            )),
+        );
     }
     let mut out = Vec::with_capacity(arr.len());
     for item in arr {
@@ -151,15 +155,17 @@ pub(super) fn parse_doc_notes(
 pub(super) fn parse_doc_comments(
     entries: &JsonObject,
     budget: &mut Budget,
-) -> Result<Vec<RichComment>, easyoffice_formats::EasyOfficeError> {
+) -> Result<Vec<RichComment>, consorsoffice_formats::ConsorsOfficeError> {
     let Some(v) = field(entries, "comments") else {
         return Ok(Vec::new());
     };
     let arr = as_array(v, "comments")?;
     if arr.len() > MAX_COMMENTS_PER_DOCUMENT {
-        return Err(easyoffice_formats::EasyOfficeError::ResourceBudgetExceeded(
-            format!("구조화 저장: 메모 수가 한도({MAX_COMMENTS_PER_DOCUMENT})를 초과했습니다."),
-        ));
+        return Err(
+            consorsoffice_formats::ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "구조화 저장: 메모 수가 한도({MAX_COMMENTS_PER_DOCUMENT})를 초과했습니다."
+            )),
+        );
     }
     let mut out = Vec::with_capacity(arr.len());
     for item in arr {
@@ -191,7 +197,7 @@ pub(super) type RunAnnotations = (
 pub(super) fn parse_run_annotations(
     run: &JsonObject,
     budget: &mut Budget,
-) -> Result<RunAnnotations, easyoffice_formats::EasyOfficeError> {
+) -> Result<RunAnnotations, consorsoffice_formats::ConsorsOfficeError> {
     let note_ref = match field(run, "noteRef") {
         None => None,
         Some(v) => {
@@ -209,7 +215,7 @@ pub(super) fn parse_run_annotations(
         None => None,
         Some(v) => {
             if budget.revisions >= MAX_REVISIONS_PER_DOCUMENT {
-                return Err(easyoffice_formats::EasyOfficeError::ResourceBudgetExceeded(
+                return Err(consorsoffice_formats::ConsorsOfficeError::ResourceBudgetExceeded(
                     format!(
                         "구조화 저장: 변경 이력 수가 한도({MAX_REVISIONS_PER_DOCUMENT})를 초과했습니다."
                     ),

@@ -93,7 +93,7 @@
   // top-level document of each window only and refuses a command that does not carry it, so the
   // sandboxed editor frame cannot use the Tauri IPC objects it may be handed on Windows.
   const TOKEN_GLOBAL = "__EASYOFFICE_SHELL_TOKEN__";
-  const TOKEN_HEADER = "x-easyoffice-shell";
+  const TOKEN_HEADER = "x-consorsoffice-shell";
 
   function shellToken() {
     const token = host[TOKEN_GLOBAL];

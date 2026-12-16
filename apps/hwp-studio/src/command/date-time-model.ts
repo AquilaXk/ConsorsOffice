@@ -1,4 +1,4 @@
-// EasyOffice: 입력 > 날짜/시간/파일 이름 (PD-447). The model of the three official commands 날짜/시간 문자열 (Ctrl+K,D),
+// ConsorsOffice: 입력 > 날짜/시간/파일 이름 (PD-447). The model of the three official commands 날짜/시간 문자열 (Ctrl+K,D),
 // 날짜/시간 코드 (Ctrl+K,C) and 날짜/시간 형식 (Ctrl+K,F): the country list and the base formats of the 날짜/시간 형식
 // dialog (국가 선택 한국·미국·일본·중국·대만, 기본 형식), the writer of a format string for a date, and the refresh of the
 // date codes when a document is opened (the engine keeps the text of a `%dte` field as it was saved; the official 한글 writes

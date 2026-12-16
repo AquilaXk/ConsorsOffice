@@ -1,7 +1,7 @@
 //! The byte protocol between the shell and its PDF worker process (PD-170).
 //!
 //! Everything that parses or rewrites a PDF that cannot be trusted runs in a child process of the
-//! shell's own binary (`EasyOffice --pdf-edit-worker`, see `pdf_edit_worker.rs`). The child gets
+//! shell's own binary (`ConsorsOffice --pdf-edit-worker`, see `pdf_edit_worker.rs`). The child gets
 //! bytes on its standard input and answers with bytes on its standard output: no window, no IPC,
 //! no path, and it can be killed at any time. This file is the format of those bytes. It depends on
 //! nothing but `std`, so the shell, the worker and the isolation tests share it.

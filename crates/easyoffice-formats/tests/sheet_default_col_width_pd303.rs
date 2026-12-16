@@ -2,8 +2,8 @@
 //! `SheetStyling::default_col_width` and written back, so a save no longer drops it (PD-303). A value a hostile file makes up
 //! (not a number, not finite, out of the 0..=255 characters a column may have) is read as missing and never clamped.
 
-use easyoffice_formats::{
-    read_sheet_styling, DefaultColWidth, DocumentFormat, EasyOfficeError, OdfCodec, OdsUnpacked,
+use consorsoffice_formats::{
+    read_sheet_styling, ConsorsOfficeError, DefaultColWidth, DocumentFormat, OdfCodec, OdsUnpacked,
     OoxmlCodec, SheetStyling, ZipArchiveCodec, ZipSecurityPolicy, MAX_COL_WIDTH_CHARS,
 };
 
@@ -49,7 +49,7 @@ fn sheet_xml(bytes: &[u8]) -> String {
     String::from_utf8(sheet.data.clone()).unwrap()
 }
 
-fn saved(styling: SheetStyling) -> Result<Vec<u8>, EasyOfficeError> {
+fn saved(styling: SheetStyling) -> Result<Vec<u8>, ConsorsOfficeError> {
     OoxmlCodec::pack_xlsx_multi_styled(&[cell()], &[], &[styling])
 }
 
@@ -267,7 +267,7 @@ fn a_styling_with_a_bad_width_is_refused_by_the_writer() {
         };
         let err = saved(styling).unwrap_err();
         assert!(
-            matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)),
+            matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)),
             "{default_col_width:?}: {err}"
         );
     }

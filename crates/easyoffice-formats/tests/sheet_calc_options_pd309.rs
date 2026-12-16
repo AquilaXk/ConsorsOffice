@@ -3,8 +3,8 @@
 
 use std::io::Cursor;
 
-use easyoffice_formats::{
-    read_sheet_styling, CalcMode, CalcOptions, DocumentFormat, EasyOfficeError, LegacyOle2Codec,
+use consorsoffice_formats::{
+    read_sheet_styling, CalcMode, CalcOptions, ConsorsOfficeError, DocumentFormat, LegacyOle2Codec,
     LegacyXlsPayload, OdfCodec, OdsUnpacked, Ole2ContainerCodec, OoxmlCodec, SheetLinks,
     SheetStyling, ZipArchiveCodec, ZipSecurityPolicy,
 };
@@ -353,5 +353,5 @@ fn out_of_bounds_calc_options_fail_closed_and_malformed_inputs_are_safely_ignore
     let hostile_xls = Ole2ContainerCodec::pack(&[("Workbook".to_string(), wb)]).unwrap();
     let (_, xls_st) = LegacyOle2Codec::unpack_xls_with_styling(&hostile_xls).unwrap();
     assert_eq!(xls_st[0].1.calc_options, CalcOptions::default());
-    let _ = EasyOfficeError::InvalidArgument;
+    let _ = ConsorsOfficeError::InvalidArgument;
 }

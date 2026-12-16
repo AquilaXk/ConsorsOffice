@@ -12,20 +12,20 @@
 //! 참조는 `시트!A1:B3` 꼴이고 시트가 없으면 `sheet`다. 범위는 펼치기 전에 칸 수를 센다.
 
 use crate::sheet_session::{registry, session_id, EXPIRED};
-use crate::EasyOfficeIpcRouter;
-use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
-use easyoffice_sheet::whatif::analysis::{
+use crate::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
+use consorsoffice_sheet::whatif::analysis::{
     self, AnalysisCell, AnalysisRequest, AnalysisTool, SheetRect,
 };
-use easyoffice_sheet::whatif::data_table::{self, DataTableSpec};
-use easyoffice_sheet::whatif::flash_fill::{self, Example};
-use easyoffice_sheet::whatif::scenario::{self, ScenarioInput};
-use easyoffice_sheet::whatif::solver::{
+use consorsoffice_sheet::whatif::data_table::{self, DataTableSpec};
+use consorsoffice_sheet::whatif::flash_fill::{self, Example};
+use consorsoffice_sheet::whatif::scenario::{self, ScenarioInput};
+use consorsoffice_sheet::whatif::solver::{
     self, Constraint, Goal, Method, Relation, Rhs, SolveStatus, SolverOptions, SolverProblem,
     SolverReport,
 };
-use easyoffice_sheet::whatif::{CellAddr, WhatIfError};
-use easyoffice_sheet::{EvaluatedCellValue, PackedCellCoordinate, WorkbookEngine};
+use consorsoffice_sheet::whatif::{CellAddr, WhatIfError};
+use consorsoffice_sheet::{EvaluatedCellValue, PackedCellCoordinate, WorkbookEngine};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -40,15 +40,15 @@ const MAX_JOB_NAME_BYTES: usize = 64;
 const CANCELLED: &str = "{\"cancelled\":true}";
 const MAX_REF_BYTES: usize = 256;
 
-fn bad(what: &str) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(format!("가상 분석 요청이 올바르지 않습니다: {what}"))
+fn bad(what: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(format!("가상 분석 요청이 올바르지 않습니다: {what}"))
 }
 
-fn from_engine(err: WhatIfError) -> EasyOfficeError {
+fn from_engine(err: WhatIfError) -> ConsorsOfficeError {
     match err {
-        WhatIfError::Limit(msg) => EasyOfficeError::ResourceBudgetExceeded(msg),
-        WhatIfError::Invalid(msg) => EasyOfficeError::InvalidArgument(msg),
-        WhatIfError::Cancelled => EasyOfficeError::InvalidArgument(err.to_string()),
+        WhatIfError::Limit(msg) => ConsorsOfficeError::ResourceBudgetExceeded(msg),
+        WhatIfError::Invalid(msg) => ConsorsOfficeError::InvalidArgument(msg),
+        WhatIfError::Cancelled => ConsorsOfficeError::InvalidArgument(err.to_string()),
     }
 }
 
@@ -62,13 +62,13 @@ fn jobs() -> &'static Mutex<HashMap<String, Arc<AtomicBool>>> {
 struct JobGuard(String);
 
 impl JobGuard {
-    fn start(name: &str) -> Result<(Self, Arc<AtomicBool>), EasyOfficeError> {
+    fn start(name: &str) -> Result<(Self, Arc<AtomicBool>), ConsorsOfficeError> {
         if name.is_empty() || name.len() > MAX_JOB_NAME_BYTES {
             return Err(bad("job"));
         }
         let mut map = jobs().lock().unwrap_or_else(PoisonError::into_inner);
         if map.len() >= MAX_JOBS || map.contains_key(name) {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "해 찾기가 이미 실행 중입니다.".to_string(),
             ));
         }
@@ -87,13 +87,13 @@ impl Drop for JobGuard {
     }
 }
 
-fn str_field<'a>(entries: &'a Entries, key: &str) -> Result<&'a str, EasyOfficeError> {
+fn str_field<'a>(entries: &'a Entries, key: &str) -> Result<&'a str, ConsorsOfficeError> {
     StrictJsonValue::get_field(entries, key)
         .and_then(StrictJsonValue::as_str)
         .ok_or_else(|| bad(key))
 }
 
-fn num(value: &StrictJsonValue, what: &str) -> Result<f64, EasyOfficeError> {
+fn num(value: &StrictJsonValue, what: &str) -> Result<f64, ConsorsOfficeError> {
     match value {
         StrictJsonValue::Number(text) => text
             .parse::<f64>()
@@ -104,7 +104,7 @@ fn num(value: &StrictJsonValue, what: &str) -> Result<f64, EasyOfficeError> {
     }
 }
 
-fn u32_field(entries: &Entries, key: &str) -> Result<u32, EasyOfficeError> {
+fn u32_field(entries: &Entries, key: &str) -> Result<u32, ConsorsOfficeError> {
     let n = num(
         StrictJsonValue::get_field(entries, key).ok_or_else(|| bad(key))?,
         key,
@@ -116,7 +116,7 @@ fn u32_field(entries: &Entries, key: &str) -> Result<u32, EasyOfficeError> {
 }
 
 /// `시트!A1:B3`을 시트 이름과 0부터 세는 닫힌 구간으로 읽는다.
-fn parse_ref(text: &str, default_sheet: &str) -> Result<(String, [u32; 4]), EasyOfficeError> {
+fn parse_ref(text: &str, default_sheet: &str) -> Result<(String, [u32; 4]), ConsorsOfficeError> {
     if text.len() > MAX_REF_BYTES {
         return Err(bad("참조가 너무 깁니다"));
     }
@@ -145,11 +145,15 @@ fn parse_ref(text: &str, default_sheet: &str) -> Result<(String, [u32; 4]), Easy
 }
 
 /// 참조가 가리키는 셀들(행 우선). 칸 수가 `max`를 넘으면 펼치지 않고 거부한다.
-fn cells_of(text: &str, default_sheet: &str, max: usize) -> Result<Vec<CellAddr>, EasyOfficeError> {
+fn cells_of(
+    text: &str,
+    default_sheet: &str,
+    max: usize,
+) -> Result<Vec<CellAddr>, ConsorsOfficeError> {
     let (sheet, [r1, c1, r2, c2]) = parse_ref(text, default_sheet)?;
     let count = (u64::from(r2 - r1) + 1) * (u64::from(c2 - c1) + 1);
     if count > max as u64 {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "참조의 셀이 {max}개를 넘습니다."
         )));
     }
@@ -162,14 +166,14 @@ fn cells_of(text: &str, default_sheet: &str, max: usize) -> Result<Vec<CellAddr>
     Ok(out)
 }
 
-fn one_cell(text: &str, default_sheet: &str) -> Result<CellAddr, EasyOfficeError> {
+fn one_cell(text: &str, default_sheet: &str) -> Result<CellAddr, ConsorsOfficeError> {
     let mut cells = cells_of(text, default_sheet, 1)?;
     cells.pop().ok_or_else(|| bad("참조"))
 }
 
 fn push_text(out: &mut String, text: &str) {
     out.push('"');
-    EasyOfficeIpcRouter::escape_json_into(out, text);
+    ConsorsOfficeIpcRouter::escape_json_into(out, text);
     out.push('"');
 }
 
@@ -188,7 +192,7 @@ fn push_values(out: &mut String, values: &[EvaluatedCellValue]) {
 fn session_workbook(
     entries: &Entries,
     owner: &str,
-) -> Result<Option<WorkbookEngine>, EasyOfficeError> {
+) -> Result<Option<WorkbookEngine>, ConsorsOfficeError> {
     let id = session_id(entries)?;
     let Some(handle) = registry().checkout(id, owner, Instant::now()) else {
         return Ok(None);
@@ -200,11 +204,11 @@ fn session_workbook(
     Ok(Some(session.workbook().clone()))
 }
 
-impl EasyOfficeIpcRouter {
+impl ConsorsOfficeIpcRouter {
     pub(crate) fn sheet_session_what_if(
         entries: &Entries,
         owner: &str,
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         match str_field(entries, "op")? {
             "cancel" => cancel(entries),
             "flashFill" => flash_fill_op(entries),
@@ -224,7 +228,7 @@ impl EasyOfficeIpcRouter {
     }
 }
 
-fn cancel(entries: &Entries) -> Result<String, EasyOfficeError> {
+fn cancel(entries: &Entries) -> Result<String, ConsorsOfficeError> {
     let name = str_field(entries, "job")?;
     let found = jobs()
         .lock()
@@ -235,10 +239,10 @@ fn cancel(entries: &Entries) -> Result<String, EasyOfficeError> {
     Ok(format!("{{\"cancelled\":{found}}}"))
 }
 
-fn data_table_op(wb: &WorkbookEngine, entries: &Entries) -> Result<String, EasyOfficeError> {
+fn data_table_op(wb: &WorkbookEngine, entries: &Entries) -> Result<String, ConsorsOfficeError> {
     let sheet = str_field(entries, "sheet")?;
-    let input = |key: &str| -> Result<Option<CellAddr>, EasyOfficeError> {
-        EasyOfficeIpcRouter::optional_json_str(entries, key)?
+    let input = |key: &str| -> Result<Option<CellAddr>, ConsorsOfficeError> {
+        ConsorsOfficeIpcRouter::optional_json_str(entries, key)?
             .filter(|t| !t.trim().is_empty())
             .map(|t| one_cell(t, sheet))
             .transpose()
@@ -266,7 +270,7 @@ fn data_table_op(wb: &WorkbookEngine, entries: &Entries) -> Result<String, EasyO
     Ok(out)
 }
 
-fn scenario_op(wb: &WorkbookEngine, entries: &Entries) -> Result<String, EasyOfficeError> {
+fn scenario_op(wb: &WorkbookEngine, entries: &Entries) -> Result<String, ConsorsOfficeError> {
     let sheet = str_field(entries, "sheet")?;
     let list = |key: &str| {
         StrictJsonValue::get_field(entries, key)
@@ -316,7 +320,7 @@ fn scenario_op(wb: &WorkbookEngine, entries: &Entries) -> Result<String, EasyOff
     Ok(out)
 }
 
-fn parse_goal(entries: &Entries) -> Result<Goal, EasyOfficeError> {
+fn parse_goal(entries: &Entries) -> Result<Goal, ConsorsOfficeError> {
     match StrictJsonValue::get_field(entries, "goal") {
         Some(StrictJsonValue::Str(s)) if s == "max" => Ok(Goal::Max),
         Some(StrictJsonValue::Str(s)) if s == "min" => Ok(Goal::Min),
@@ -328,7 +332,7 @@ fn parse_goal(entries: &Entries) -> Result<Goal, EasyOfficeError> {
     }
 }
 
-fn parse_constraint(item: &StrictJsonValue, sheet: &str) -> Result<Constraint, EasyOfficeError> {
+fn parse_constraint(item: &StrictJsonValue, sheet: &str) -> Result<Constraint, ConsorsOfficeError> {
     let obj = item.as_object().ok_or_else(|| bad("constraints"))?;
     let lhs = cells_of(str_field(obj, "lhs")?, sheet, solver::MAX_ROWS)?;
     let relation = match str_field(obj, "rel")? {
@@ -360,7 +364,7 @@ fn status_code(status: SolveStatus) -> &'static str {
     }
 }
 
-fn parse_solver_options(entries: &Entries) -> Result<SolverOptions, EasyOfficeError> {
+fn parse_solver_options(entries: &Entries) -> Result<SolverOptions, ConsorsOfficeError> {
     let mut opts = SolverOptions::default();
     let Some(raw) = StrictJsonValue::get_field(entries, "options") else {
         return Ok(opts);
@@ -464,7 +468,7 @@ fn push_solver_report(out: &mut String, rep: &SolverReport) {
     out.push_str("]}");
 }
 
-fn solve_op(wb: &WorkbookEngine, entries: &Entries) -> Result<String, EasyOfficeError> {
+fn solve_op(wb: &WorkbookEngine, entries: &Entries) -> Result<String, ConsorsOfficeError> {
     let sheet = str_field(entries, "sheet")?;
     let mut variables = Vec::new();
     for item in StrictJsonValue::get_field(entries, "variables")
@@ -540,8 +544,8 @@ fn format_solve_outcome(problem: &SolverProblem, outcome: &solver::SolveOutcome)
     out
 }
 
-fn flash_fill_op(entries: &Entries) -> Result<String, EasyOfficeError> {
-    let texts = |value: &StrictJsonValue| -> Result<Vec<String>, EasyOfficeError> {
+fn flash_fill_op(entries: &Entries) -> Result<String, ConsorsOfficeError> {
+    let texts = |value: &StrictJsonValue| -> Result<Vec<String>, ConsorsOfficeError> {
         value
             .as_array()
             .ok_or_else(|| bad("inputs"))?
@@ -581,14 +585,14 @@ fn flash_fill_op(entries: &Entries) -> Result<String, EasyOfficeError> {
     Ok(out)
 }
 
-fn opt_num_or(entries: &Entries, key: &str, default: f64) -> Result<f64, EasyOfficeError> {
+fn opt_num_or(entries: &Entries, key: &str, default: f64) -> Result<f64, ConsorsOfficeError> {
     match StrictJsonValue::get_field(entries, key) {
         None => Ok(default),
         Some(v) => num(v, key),
     }
 }
 
-fn opt_bool_or(entries: &Entries, key: &str, default: bool) -> Result<bool, EasyOfficeError> {
+fn opt_bool_or(entries: &Entries, key: &str, default: bool) -> Result<bool, ConsorsOfficeError> {
     match StrictJsonValue::get_field(entries, key) {
         None | Some(StrictJsonValue::Null) => Ok(default),
         Some(StrictJsonValue::Bool(b)) => Ok(*b),
@@ -596,7 +600,7 @@ fn opt_bool_or(entries: &Entries, key: &str, default: bool) -> Result<bool, Easy
     }
 }
 
-fn parse_rect(text: &str, default_sheet: &str) -> Result<SheetRect, EasyOfficeError> {
+fn parse_rect(text: &str, default_sheet: &str) -> Result<SheetRect, ConsorsOfficeError> {
     let (sheet, [r1, c1, r2, c2]) = parse_ref(text, default_sheet)?;
     Ok(SheetRect {
         sheet,
@@ -613,7 +617,7 @@ fn opt_usize_bounded(
     default: usize,
     min: usize,
     max: usize,
-) -> Result<usize, EasyOfficeError> {
+) -> Result<usize, ConsorsOfficeError> {
     let raw = opt_num_or(entries, key, default as f64)?;
     if !raw.is_finite() || raw.fract() != 0.0 || raw < min as f64 || raw > max as f64 {
         return Err(bad(key));
@@ -621,13 +625,13 @@ fn opt_usize_bounded(
     Ok(raw as usize)
 }
 
-fn data_analysis_op(wb: &WorkbookEngine, entries: &Entries) -> Result<String, EasyOfficeError> {
+fn data_analysis_op(wb: &WorkbookEngine, entries: &Entries) -> Result<String, ConsorsOfficeError> {
     let sheet = str_field(entries, "sheet")?;
     let tool = AnalysisTool::parse(str_field(entries, "tool")?).ok_or_else(|| bad("tool"))?;
-    let rand_dist = EasyOfficeIpcRouter::optional_json_str(entries, "randDist")?
+    let rand_dist = ConsorsOfficeIpcRouter::optional_json_str(entries, "randDist")?
         .unwrap_or("uniform")
         .to_string();
-    let input_raw = EasyOfficeIpcRouter::optional_json_str(entries, "inputRange")?
+    let input_raw = ConsorsOfficeIpcRouter::optional_json_str(entries, "inputRange")?
         .unwrap_or("")
         .trim();
     let input_range = if tool == AnalysisTool::RandomNumber && rand_dist != "discrete" {
@@ -645,7 +649,7 @@ fn data_analysis_op(wb: &WorkbookEngine, entries: &Entries) -> Result<String, Ea
     } else {
         parse_rect(input_raw, sheet)?
     };
-    let input_range_2 = EasyOfficeIpcRouter::optional_json_str(entries, "inputRange2")?
+    let input_range_2 = ConsorsOfficeIpcRouter::optional_json_str(entries, "inputRange2")?
         .filter(|s| !s.trim().is_empty())
         .map(|s| parse_rect(s, sheet))
         .transpose()?;
@@ -654,7 +658,7 @@ fn data_analysis_op(wb: &WorkbookEngine, entries: &Entries) -> Result<String, Ea
     let sample_count = opt_usize_bounded(entries, "sampleCount", 10, 1, 10_000)?;
     let rand_vars = opt_usize_bounded(entries, "randVars", 1, 1, 64)?;
     let rand_count = opt_usize_bounded(entries, "randCount", 10, 1, 10_000)?;
-    let sample_method = EasyOfficeIpcRouter::optional_json_str(entries, "sampleMethod")?
+    let sample_method = ConsorsOfficeIpcRouter::optional_json_str(entries, "sampleMethod")?
         .unwrap_or("periodic")
         .to_string();
     let rand_seed = match StrictJsonValue::get_field(entries, "randSeed") {
@@ -751,7 +755,7 @@ fn data_analysis_op(wb: &WorkbookEngine, entries: &Entries) -> Result<String, Ea
 #[cfg(test)]
 mod tests {
     use super::*;
-    use easyoffice_sheet::whatif::solver::{SolveOutcome, SolveStatus};
+    use consorsoffice_sheet::whatif::solver::{SolveOutcome, SolveStatus};
 
     #[test]
     fn format_solve_outcome_sanitizes_non_finite_values_and_objective_to_json_null() {

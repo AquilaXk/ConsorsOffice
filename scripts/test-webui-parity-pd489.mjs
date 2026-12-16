@@ -153,7 +153,7 @@ test("PD-489 Sheet Error Check 3 non-error rules + options persistence + save ro
   assert.equal(byId(h, "sheet-errcheck-opts-dialog").open, true);
   byId(h, "sheet-errcheck-opt-number-text").checked = false;
   h.userClick(byId(h, "btn-sheet-errcheck-opts-ok"));
-  assert.ok(storage.getItem("easyoffice.sheet.error-check-rules"));
+  assert.ok(storage.getItem("consorsoffice.sheet.error-check-rules"));
   h.userClick(byId(h, "btn-sheet-errcheck-options"));
   byId(h, "sheet-errcheck-opt-number-text").checked = true;
   h.userClick(byId(h, "btn-sheet-errcheck-opts-ok"));

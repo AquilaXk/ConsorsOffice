@@ -1,6 +1,6 @@
 //! EqEdit formula tokenizer and keyword table (`hwp_eqedit` submodule).
 
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum EqToken {
@@ -80,7 +80,7 @@ pub(crate) fn push_eqedit_word_tokens(word: String, tokens: &mut Vec<EqToken>) {
     }
 }
 
-pub(crate) fn tokenize_eqedit(input: &str) -> Result<Vec<EqToken>, EasyOfficeError> {
+pub(crate) fn tokenize_eqedit(input: &str) -> Result<Vec<EqToken>, ConsorsOfficeError> {
     let mut tokens = Vec::new();
     let chars: Vec<char> = input.chars().collect();
     let len = chars.len();

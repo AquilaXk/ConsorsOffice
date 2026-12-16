@@ -19,17 +19,17 @@
 
 use crate::sheet_filter_json::parse_filter;
 use crate::sheet_layout_json::runs_json;
-use crate::EasyOfficeIpcRouter;
-use easyoffice_formats::{
-    code_within_bounds, resolve_code, CellBox, EasyOfficeError, FilterColumn, FilterCriteria,
+use crate::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{
+    code_within_bounds, resolve_code, CellBox, ConsorsOfficeError, FilterColumn, FilterCriteria,
     SheetFilter, SheetStyling, SheetTable, StrictJsonValue, MAX_FILTER_ROWS, MAX_FILTER_VALUES,
 };
-use easyoffice_sheet::filter::{
+use consorsoffice_sheet::filter::{
     color_list, date_tree, hidden_bits_at, number_of, split_hidden_rows, tree_rows, utc_today,
     value_list, CellAux, ColumnText, DateTree, RowBits, FIRST_DAY_SERIAL, LAST_DAY_SERIAL,
     NO_COLOR,
 };
-use easyoffice_sheet::{code_shows_date, compile_for_page, format_typed_cell_value};
+use consorsoffice_sheet::{code_shows_date, compile_for_page, format_typed_cell_value};
 use std::fmt::Write;
 
 type Entries = [(String, StrictJsonValue)];
@@ -41,8 +41,8 @@ const MAX_FORMATTED_BYTES: usize = 512;
 /// Characters of a search text.
 const MAX_QUERY_CHARS: usize = 255;
 
-fn invalid(what: &str) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(format!("필터 요청이 올바르지 않습니다: {what}"))
+fn invalid(what: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(format!("필터 요청이 올바르지 않습니다: {what}"))
 }
 
 struct Column {
@@ -79,7 +79,7 @@ fn apply_formats(
     runs: &StrictJsonValue,
     aux: &mut Option<CellAux>,
     format_texts: bool,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     for run in runs.as_array().ok_or_else(|| invalid("fmt"))? {
         let parts = run
             .as_array()
@@ -121,7 +121,7 @@ fn parse_colors(
     runs: &StrictJsonValue,
     rows: usize,
     what: &str,
-) -> Result<Vec<u32>, EasyOfficeError> {
+) -> Result<Vec<u32>, ConsorsOfficeError> {
     let mut out = vec![NO_COLOR; rows];
     for run in runs.as_array().ok_or_else(|| invalid(what))? {
         let parts = run
@@ -157,7 +157,7 @@ fn parse_data(
     entries: &Entries,
     filter: &SheetFilter,
     target: Option<u32>,
-) -> Result<Vec<Column>, EasyOfficeError> {
+) -> Result<Vec<Column>, ConsorsOfficeError> {
     let items = StrictJsonValue::get_field(entries, "data")
         .and_then(StrictJsonValue::as_array)
         .ok_or_else(|| invalid("data"))?;
@@ -177,7 +177,7 @@ fn parse_data(
             .ok_or_else(|| invalid("values"))?;
         total += values.len();
         if total > MAX_REQUEST_CELLS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "필터 요청의 셀이 {MAX_REQUEST_CELLS}개를 넘습니다."
             )));
         }
@@ -222,11 +222,11 @@ fn parse_data(
 
 fn push_text(out: &mut String, text: &str) {
     out.push('"');
-    EasyOfficeIpcRouter::escape_json_into(out, text);
+    ConsorsOfficeIpcRouter::escape_json_into(out, text);
     out.push('"');
 }
 
-fn parse_today(entries: &Entries) -> Result<i64, EasyOfficeError> {
+fn parse_today(entries: &Entries) -> Result<i64, ConsorsOfficeError> {
     match StrictJsonValue::get_field(entries, "today") {
         None | Some(StrictJsonValue::Null) => Ok(utc_today()),
         Some(v) => v
@@ -237,8 +237,8 @@ fn parse_today(entries: &Entries) -> Result<i64, EasyOfficeError> {
     }
 }
 
-impl EasyOfficeIpcRouter {
-    pub(crate) fn sheet_filter(entries: &Entries) -> Result<String, EasyOfficeError> {
+impl ConsorsOfficeIpcRouter {
+    pub(crate) fn sheet_filter(entries: &Entries) -> Result<String, ConsorsOfficeError> {
         let filter = parse_filter(
             StrictJsonValue::get_field(entries, "filter").ok_or_else(|| invalid("filter"))?,
         )?;
@@ -272,7 +272,7 @@ impl EasyOfficeIpcRouter {
 }
 
 /// The column a `values` request asks the list of.
-fn values_column(entries: &Entries, filter: &SheetFilter) -> Result<u32, EasyOfficeError> {
+fn values_column(entries: &Entries, filter: &SheetFilter) -> Result<u32, ConsorsOfficeError> {
     StrictJsonValue::get_field(entries, "col")
         .and_then(StrictJsonValue::as_u64)
         .filter(|c| (1..=16_384).contains(c))
@@ -286,9 +286,9 @@ fn values_answer(
     filter: &SheetFilter,
     views: &[ColumnText<'_>],
     today: i64,
-) -> Result<String, EasyOfficeError> {
+) -> Result<String, ConsorsOfficeError> {
     let col = values_column(entries, filter)?;
-    let query = EasyOfficeIpcRouter::optional_json_str(entries, "query")?.unwrap_or("");
+    let query = ConsorsOfficeIpcRouter::optional_json_str(entries, "query")?.unwrap_or("");
     if query.chars().count() > MAX_QUERY_CHARS {
         return Err(invalid("query"));
     }
@@ -418,7 +418,7 @@ fn open_columns(
         };
         let offset = (*row - range.row0 - 1) as usize;
         let kind = styling.cell_kind(*row, *col, raw);
-        if kind == easyoffice_formats::CellValueKind::Formula {
+        if kind == consorsoffice_formats::CellValueKind::Formula {
             unread.set(offset);
             continue;
         }
@@ -428,7 +428,7 @@ fn open_columns(
             .and_then(|style| resolve_code(style.num_fmt, &styling.num_fmts))
             .filter(|_| raw.len() <= MAX_FORMATTED_BYTES);
         let column = &mut data[at];
-        if kind == easyoffice_formats::CellValueKind::Number {
+        if kind == consorsoffice_formats::CellValueKind::Number {
             if let Some(aux) = column.aux.as_mut() {
                 if let Some(n) = number_of(raw) {
                     aux.numbers[offset] = n;

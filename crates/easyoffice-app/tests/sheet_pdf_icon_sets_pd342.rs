@@ -1,21 +1,21 @@
 //! End-to-end IPC PDF export tests for conditional formatting icon sets (`PD-342`).
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{
     icon_set_index, CellBox, CfKind, CfRule, CfStyle, CfValue, OdfCodec, OoxmlCodec, SheetStyling,
     ValueKind,
 };
 
 fn convert_pdf_from_bytes(source_format: &str, bytes: &[u8]) -> String {
-    let b64 = EasyOfficeIpcRouter::encode_base64(bytes);
+    let b64 = ConsorsOfficeIpcRouter::encode_base64(bytes);
     let payload = format!(
         r#"{{"sourceFormat":"{source_format}","targetFormat":"pdf","title":"t","sourceBase64":"{b64}"}}"#
     );
-    let json = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap();
+    let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap();
     let marker = "\"convertedBase64\":\"";
     let start = json.find(marker).unwrap() + marker.len();
     let end = json[start..].find('"').unwrap() + start;
-    let out = EasyOfficeIpcRouter::decode_base64(&json[start..end]).unwrap();
+    let out = ConsorsOfficeIpcRouter::decode_base64(&json[start..end]).unwrap();
     String::from_utf8_lossy(&out).into_owned()
 }
 
@@ -23,12 +23,12 @@ fn convert_bytes(sheet: &str) -> (Vec<u8>, String) {
     let payload = format!(
         r#"{{"sourceFormat":"xlsx","targetFormat":"pdf","title":"icons","sheets":[{{"name":"s",{sheet}}}]}}"#
     );
-    let json = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap();
+    let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap();
     let marker = "\"convertedBase64\":\"";
     let start = json.find(marker).unwrap() + marker.len();
     let end = json[start..].find('"').unwrap() + start;
     (
-        EasyOfficeIpcRouter::decode_base64(&json[start..end]).unwrap(),
+        ConsorsOfficeIpcRouter::decode_base64(&json[start..end]).unwrap(),
         json,
     )
 }

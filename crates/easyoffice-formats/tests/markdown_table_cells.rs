@@ -2,7 +2,7 @@
 //! formatting marks are dropped and the text stays), and cell text written by the Markdown writer
 //! reads back unchanged.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DecodedContent, DocumentFormat, RichBlock, RichDocument, UniversalFormatConverter,
 };
 

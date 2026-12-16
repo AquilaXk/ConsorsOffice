@@ -56,11 +56,11 @@ impl CompiledNumFmt {
         })
     }
 
-    /// Formats `raw` honoring its [`easyoffice_formats::CellValueKind`] (PD-241).
+    /// Formats `raw` honoring its [`consorsoffice_formats::CellValueKind`] (PD-241).
     pub fn format_typed(
         &self,
         raw: &str,
-        kind: easyoffice_formats::CellValueKind,
+        kind: consorsoffice_formats::CellValueKind,
     ) -> Option<CellText> {
         let (shown, numeric) = format_typed_cell_with(&self.0, raw, kind)?;
         Some(CellText {
@@ -93,7 +93,7 @@ pub fn format_for_page(code: &str, raw: &str) -> Option<CellText> {
 pub fn format_for_page_typed(
     code: &str,
     raw: &str,
-    kind: easyoffice_formats::CellValueKind,
+    kind: consorsoffice_formats::CellValueKind,
 ) -> Option<CellText> {
     compile_for_page(code).format_typed(raw, kind)
 }
@@ -183,7 +183,7 @@ mod tests {
 
     #[test]
     fn a_number_in_a_text_format_cell_shows_as_text_does() {
-        use easyoffice_formats::CellValueKind::Number;
+        use consorsoffice_formats::CellValueKind::Number;
         for raw in [
             "1e10",
             "10000000000",
@@ -201,7 +201,7 @@ mod tests {
             format_for_page_typed("@", "1e10", Number).unwrap().text,
             "10000000000"
         );
-        let text = easyoffice_formats::CellValueKind::Text;
+        let text = consorsoffice_formats::CellValueKind::Text;
         assert_eq!(
             format_for_page_typed("@", "1e10", text).unwrap().text,
             "1e10"

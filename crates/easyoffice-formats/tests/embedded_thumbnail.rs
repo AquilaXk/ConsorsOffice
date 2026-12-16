@@ -1,9 +1,9 @@
 //! Preview picture embedded in saved HWP, HWPX and DOCX files (PD-132): the picture lands in the
 //! format's own place, nothing else in the document changes, and bad input is refused.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     embed_thumbnail, encrypt_ooxml_agile, is_password_protected, read_thumbnail,
-    supports_thumbnail, DocumentFormat, EasyOfficeError, Ole2ContainerCodec, RichBlock,
+    supports_thumbnail, ConsorsOfficeError, DocumentFormat, Ole2ContainerCodec, RichBlock,
     RichDocument, RichImage, RichParagraph, RichRun, UniversalDocumentModel,
     UniversalFormatConverter, ZipArchiveCodec, ZipSecurityPolicy, MAX_EMBED_DOCUMENT_BYTES,
     MAX_THUMBNAIL_PNG_BYTES, MAX_THUMBNAIL_SIDE_PX,
@@ -113,7 +113,7 @@ fn only_the_package_formats_with_a_preview_part_are_supported() {
     ] {
         assert!(!supports_thumbnail(format), "{format:?}");
         let err = embed_thumbnail(format, b"x", &thumbnail()).unwrap_err();
-        assert!(matches!(err, EasyOfficeError::UnsupportedExtension(_)));
+        assert!(matches!(err, ConsorsOfficeError::UnsupportedExtension(_)));
     }
 }
 
@@ -494,7 +494,7 @@ fn documents_over_the_rewrite_budget_and_broken_containers_are_refused() {
     ] {
         assert!(matches!(
             embed_thumbnail(format, &huge, &png),
-            Err(EasyOfficeError::PayloadTooLarge { .. })
+            Err(ConsorsOfficeError::PayloadTooLarge { .. })
         ));
         assert!(embed_thumbnail(format, b"not a container", &png).is_err());
         assert!(embed_thumbnail(format, &[], &png).is_err());
@@ -548,7 +548,7 @@ fn hostile_docx_relationship_targets_and_hwpx_compression_bomb_fail_closed() {
     let bomb_hwpx = ZipArchiveCodec::pack_deflate(&bomb_entries).unwrap();
     assert!(matches!(
         embed_thumbnail(DocumentFormat::Hwpx, &bomb_hwpx, &png),
-        Err(EasyOfficeError::DecompressionBombDetected { .. })
+        Err(ConsorsOfficeError::DecompressionBombDetected { .. })
     ));
 }
 
@@ -578,7 +578,7 @@ fn password_encrypted_ooxml_is_detected_and_refuses_thumbnail_embedding() {
         assert!(
             matches!(
                 embed_thumbnail(format, &encrypted, &png),
-                Err(EasyOfficeError::InvalidArgument(_))
+                Err(ConsorsOfficeError::InvalidArgument(_))
             ),
             "{format:?} encrypted OOXML must refuse thumbnail embedding as protected"
         );

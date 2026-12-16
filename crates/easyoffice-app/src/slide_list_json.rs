@@ -6,10 +6,10 @@
 
 use std::fmt::Write;
 
-use easyoffice_formats::{
-    clean_name, finish_custom_shows, finish_sections, CustomShow, DeckSection, DeckSettings,
-    EasyOfficeError, ElementFx, StrictJsonValue, MAX_ALT_TEXT_BYTES, MAX_CUSTOM_SHOWS,
-    MAX_SECTIONS, MAX_SHAPE_NAME_CHARS, MAX_SHOW_SLIDES,
+use consorsoffice_formats::{
+    clean_name, finish_custom_shows, finish_sections, ConsorsOfficeError, CustomShow, DeckSection,
+    DeckSettings, ElementFx, StrictJsonValue, MAX_ALT_TEXT_BYTES, MAX_CUSTOM_SHOWS, MAX_SECTIONS,
+    MAX_SHAPE_NAME_CHARS, MAX_SHOW_SLIDES,
 };
 
 use crate::convert_structured::{as_array, as_object, field, invalid, opt_str, JsonObject};
@@ -19,7 +19,7 @@ pub(crate) fn parse_object_look(
     obj: &JsonObject,
     id: &str,
     is_image: bool,
-) -> Result<Option<ElementFx>, EasyOfficeError> {
+) -> Result<Option<ElementFx>, ConsorsOfficeError> {
     let name = opt_str(obj, "name")?.and_then(|n| clean_name(n, MAX_SHAPE_NAME_CHARS));
     let alt = if is_image {
         None
@@ -27,7 +27,7 @@ pub(crate) fn parse_object_look(
         match opt_str(obj, "alt")? {
             None => None,
             Some(s) if s.len() > MAX_ALT_TEXT_BYTES => {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "슬라이드 대체 텍스트 길이가 허용 상한({MAX_ALT_TEXT_BYTES}바이트)을 초과했습니다."
                 )));
             }
@@ -80,7 +80,7 @@ pub(crate) fn write_object_look(out: &mut String, fx: &ElementFx, push_str: fn(&
     }
 }
 
-fn place(v: &StrictJsonValue) -> Result<Option<usize>, EasyOfficeError> {
+fn place(v: &StrictJsonValue) -> Result<Option<usize>, ConsorsOfficeError> {
     let StrictJsonValue::Number(raw) = v else {
         return Err(invalid("슬라이드 번호는 숫자여야 합니다."));
     };
@@ -96,12 +96,12 @@ fn place(v: &StrictJsonValue) -> Result<Option<usize>, EasyOfficeError> {
 pub(crate) fn parse_show_lists(
     obj: &JsonObject,
     slide_count: usize,
-) -> Result<(Vec<CustomShow>, Vec<DeckSection>), EasyOfficeError> {
+) -> Result<(Vec<CustomShow>, Vec<DeckSection>), ConsorsOfficeError> {
     let mut shows = Vec::new();
     if let Some(v) = field(obj, "customShows") {
         let list = as_array(v, "customShows")?;
         if list.len() > MAX_CUSTOM_SHOWS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "사용자 지정 쇼 수가 상한({MAX_CUSTOM_SHOWS})을 초과했습니다."
             )));
         }
@@ -113,7 +113,7 @@ pub(crate) fn parse_show_lists(
                 "slides",
             )?;
             if refs.len() > MAX_SHOW_SLIDES {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "사용자 지정 쇼의 슬라이드 수가 상한({MAX_SHOW_SLIDES})을 초과했습니다."
                 )));
             }
@@ -133,7 +133,7 @@ pub(crate) fn parse_show_lists(
     if let Some(v) = field(obj, "sections") {
         let list = as_array(v, "sections")?;
         if list.len() > MAX_SECTIONS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "구역 수가 상한({MAX_SECTIONS})을 초과했습니다."
             )));
         }

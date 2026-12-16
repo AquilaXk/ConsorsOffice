@@ -2,7 +2,7 @@
 //! and database function conformance cases (`150` tests).
 
 use super::{assert_err, assert_num, assert_rel};
-use easyoffice_sheet::{FormulaError, SheetEngine};
+use consorsoffice_sheet::{FormulaError, SheetEngine};
 
 fn r(formula: &str, expected: f64, tol: f64) {
     let mut eng = SheetEngine::new("S");

@@ -4,7 +4,7 @@
 //! chain where only the masked view hides it, so the refusal is the mask's doing and not a check
 //! made earlier.
 
-use easyoffice_formats::{open_guarded, OpenLimits};
+use consorsoffice_formats::{open_guarded, OpenLimits};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::io::Cursor;

@@ -12,7 +12,7 @@ use crate::pages_proto::{
     parse_archive_header, parse_archive_info, read_varint, ArchiveInfo, ArchiveObject, ObjectTable,
     PayloadBytes,
 };
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 
 /// Maximum decompressed bytes of a single chunk.
 pub const MAX_CHUNK_BYTES: usize = 1024 * 1024;
@@ -25,12 +25,12 @@ pub const MAX_DOCUMENT_BYTES: usize = crate::decode_budget::MAX_DECODED_DOCUMENT
 /// Maximum records read from one `.iwa` file.
 pub const MAX_RECORDS: usize = 1_000_000;
 
-fn bad(detail: &str) -> EasyOfficeError {
-    EasyOfficeError::CorruptedContainer(format!("Pages IWA: {detail}"))
+fn bad(detail: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::CorruptedContainer(format!("Pages IWA: {detail}"))
 }
 
-fn budget(detail: &str) -> EasyOfficeError {
-    EasyOfficeError::ResourceBudgetExceeded(format!("Pages IWA {detail}"))
+fn budget(detail: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::ResourceBudgetExceeded(format!("Pages IWA {detail}"))
 }
 
 /// Little-endian unsigned value of 1..=4 bytes.
@@ -53,7 +53,7 @@ fn take_bytes<'a>(
     pos: &mut usize,
     count: usize,
     what: &str,
-) -> Result<&'a [u8], EasyOfficeError> {
+) -> Result<&'a [u8], ConsorsOfficeError> {
     let end = pos
         .checked_add(count)
         .ok_or_else(|| bad("offset overflow"))?;
@@ -67,7 +67,7 @@ fn ensure_within_declared(
     out: &[u8],
     len: usize,
     target_len: usize,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     if out.len().checked_add(len).is_none_or(|n| n > target_len) {
         return Err(bad("snappy output exceeds declared length"));
     }
@@ -81,7 +81,7 @@ fn snappy_literal(
     tag: u8,
     out: &mut Vec<u8>,
     target_len: usize,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let mut len = usize::from(tag >> 2);
     if len >= 60 {
         let raw = take_bytes(input, pos, len - 59, "literal length truncated")?;
@@ -104,7 +104,7 @@ fn snappy_copy(
     out: &mut Vec<u8>,
     base_len: usize,
     target_len: usize,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let kind = tag & 3;
     let (len, offset_bytes) = match kind {
         1 => (4 + usize::from((tag >> 2) & 7), 1usize),
@@ -146,7 +146,7 @@ pub fn snappy_decompress_into(
     input: &[u8],
     max_len: usize,
     out: &mut Vec<u8>,
-) -> Result<usize, EasyOfficeError> {
+) -> Result<usize, ConsorsOfficeError> {
     let mut pos = 0usize;
     let declared = usize::try_from(read_varint(input, &mut pos)?)
         .map_err(|_| bad("snappy length too large"))?;
@@ -174,7 +174,7 @@ pub fn snappy_decompress_into(
 }
 
 /// Decompresses one raw Snappy block whose declared length may not exceed `max_len`.
-pub fn snappy_decompress(input: &[u8], max_len: usize) -> Result<Vec<u8>, EasyOfficeError> {
+pub fn snappy_decompress(input: &[u8], max_len: usize) -> Result<Vec<u8>, ConsorsOfficeError> {
     let mut out = Vec::new();
     snappy_decompress_into(input, max_len, &mut out)?;
     Ok(out)
@@ -185,7 +185,7 @@ pub fn decompress_iwa_into(
     data: &[u8],
     document_budget: &mut usize,
     out: &mut Vec<u8>,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     out.clear();
     let mut pos = 0usize;
     let mut chunks = 0usize;
@@ -223,7 +223,7 @@ pub fn decompress_iwa_into(
 pub fn decompress_iwa(
     data: &[u8],
     document_budget: &mut usize,
-) -> Result<Vec<u8>, EasyOfficeError> {
+) -> Result<Vec<u8>, ConsorsOfficeError> {
     let mut out = Vec::new();
     decompress_iwa_into(data, document_budget, &mut out)?;
     Ok(out)
@@ -237,7 +237,7 @@ pub struct IwaRecord {
 }
 
 /// Splits a decompressed record stream into records.
-pub fn split_records(stream: &[u8]) -> Result<Vec<IwaRecord>, EasyOfficeError> {
+pub fn split_records(stream: &[u8]) -> Result<Vec<IwaRecord>, ConsorsOfficeError> {
     let mut records = Vec::new();
     let mut pos = 0usize;
     while pos < stream.len() {
@@ -297,7 +297,7 @@ pub fn add_to_table(table: &mut ObjectTable, records: Vec<IwaRecord>) {
 pub fn decode_stream_into_table(
     stream: &[u8],
     table: &mut ObjectTable,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     if stream.is_empty() {
         return Ok(());
     }
@@ -308,7 +308,7 @@ pub fn decode_stream_into_table(
 pub fn decode_slab_into_table(
     slab: std::sync::Arc<[u8]>,
     table: &mut ObjectTable,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let stream: &[u8] = &slab;
     let mut pos = 0usize;
     let mut count = 0usize;

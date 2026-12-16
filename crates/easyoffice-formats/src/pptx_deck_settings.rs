@@ -22,7 +22,7 @@ use crate::rtf_xml_helpers::{
     extract_attr, extract_balanced_elements, extract_tag_bodies,
     extract_tags_or_self_closing_with_attrs_limit,
 };
-use crate::{EasyOfficeError, XmlSanitizer};
+use crate::{ConsorsOfficeError, XmlSanitizer};
 
 /// Slot order of a scheme, as the theme part lists them.
 const SLOT_TAGS: [(&str, ThemeSlot); COLOR_SCHEME_SLOTS] = [
@@ -74,7 +74,7 @@ impl HandoutFooter {
         *self == Self::default()
     }
 
-    pub fn validate(&self) -> Result<(), EasyOfficeError> {
+    pub fn validate(&self) -> Result<(), ConsorsOfficeError> {
         for (label, text) in [
             ("유인물 머리글", self.header.as_deref()),
             ("유인물 바닥글", self.footer.as_deref()),
@@ -88,7 +88,7 @@ impl HandoutFooter {
         ] {
             if let Some(s) = text {
                 if s.len() > MAX_FOOTER_TEXT_BYTES {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "{label} 길이({}B)가 상한({MAX_FOOTER_TEXT_BYTES}B)을 초과했습니다.",
                         s.len()
                     )));
@@ -471,7 +471,7 @@ pub(crate) fn theme_xml(name: &str, settings: &DeckSettings) -> String {
 pub(crate) fn read_deck_settings(
     pres_props: Option<&str>,
     theme: Option<&str>,
-) -> Result<DeckSettings, EasyOfficeError> {
+) -> Result<DeckSettings, ConsorsOfficeError> {
     let flag = |name: &str, on: [&str; 2]| {
         pres_props
             .and_then(|x| extract_attr(x, "<p:showPr", name))
@@ -524,7 +524,7 @@ fn font_scheme_of(theme_xml: &str) -> Option<ThemeFontScheme> {
     (!is_default).then_some(parsed)
 }
 
-fn scheme_of(theme_xml: &str) -> Result<Option<ColorScheme>, EasyOfficeError> {
+fn scheme_of(theme_xml: &str) -> Result<Option<ColorScheme>, ConsorsOfficeError> {
     let palette = PptxThemePalette::from_theme_xml(theme_xml)?;
     let colors: Vec<String> = SLOT_TAGS
         .iter()

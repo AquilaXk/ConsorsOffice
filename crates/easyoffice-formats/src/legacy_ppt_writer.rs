@@ -4,11 +4,11 @@
 //! `[MS-ODRAW]`: `DocumentContainer` (`DocumentAtom`, `Environment`, `DrawingGroup`, master and
 //! slide `SlideListWithText`, `EndDocument`), `MainMasterContainer` with 8-slot `ColorSchemeAtom`
 //! and Escher background, `SlideContainer` per slide with title/body placeholders,
-//! `PersistDirectoryAtom`, `UserEditAtom`, and `CurrentUserAtom`. An EasyOffice-private top-level
+//! `PersistDirectoryAtom`, `UserEditAtom`, and `CurrentUserAtom`. An ConsorsOffice-private top-level
 //! record outside the persist directory preserves notes, themes, and transitions losslessly.
 
 use crate::ole2_codec::read_u32_le;
-use crate::{EasyOfficeError, LegacyOle2Codec, LegacyPptPayload, LegacyPptSlide};
+use crate::{ConsorsOfficeError, LegacyOle2Codec, LegacyPptPayload, LegacyPptSlide};
 
 /// Private top-level record type; not defined by MS-PPT and omitted from `PersistDirectoryAtom`.
 pub(crate) const RT_EASYOFFICE_PRIVATE: u16 = 0x7EA0;
@@ -58,9 +58,9 @@ const SP_FLAGS_BACKGROUND: u32 = 0x0C00; // fBackground | fHaveSpt
 const TITLE_ANCHOR: [u8; 8] = [0xAD, 0x00, 0x20, 0x01, 0x60, 0x15, 0x7D, 0x03];
 const BODY_ANCHOR: [u8; 8] = [0xF0, 0x03, 0x20, 0x01, 0x60, 0x15, 0x13, 0x0F];
 
-fn to_u32(n: usize) -> Result<u32, EasyOfficeError> {
+fn to_u32(n: usize) -> Result<u32, ConsorsOfficeError> {
     u32::try_from(n).map_err(|_| {
-        EasyOfficeError::ResourceBudgetExceeded(
+        ConsorsOfficeError::ResourceBudgetExceeded(
             "PPT 레코드가 형식 상한을 초과했습니다.".to_string(),
         )
     })
@@ -72,7 +72,7 @@ fn put(
     inst: u16,
     rec_type: u16,
     body: &[u8],
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     buf.extend_from_slice(&((inst << 4) | u16::from(ver)).to_le_bytes());
     buf.extend_from_slice(&rec_type.to_le_bytes());
     buf.extend_from_slice(&to_u32(body.len())?.to_le_bytes());
@@ -80,7 +80,12 @@ fn put(
     Ok(())
 }
 
-fn rec_bytes(ver: u8, inst: u16, rec_type: u16, body: &[u8]) -> Result<Vec<u8>, EasyOfficeError> {
+fn rec_bytes(
+    ver: u8,
+    inst: u16,
+    rec_type: u16,
+    body: &[u8],
+) -> Result<Vec<u8>, ConsorsOfficeError> {
     let mut v = Vec::with_capacity(body.len() + 8);
     put(&mut v, ver, inst, rec_type, body)?;
     Ok(v)
@@ -92,7 +97,7 @@ fn put_raw(
     word: u16,
     rec_type: u16,
     body: &[u8],
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     buf.extend_from_slice(&word.to_le_bytes());
     buf.extend_from_slice(&rec_type.to_le_bytes());
     buf.extend_from_slice(&to_u32(body.len())?.to_le_bytes());
@@ -100,8 +105,8 @@ fn put_raw(
     Ok(())
 }
 
-/// Nested EasyOffice payload (title, slides with notes, theme, transition) for lossless reopening.
-fn nested_payload(payload: &LegacyPptPayload) -> Result<Vec<u8>, EasyOfficeError> {
+/// Nested ConsorsOffice payload (title, slides with notes, theme, transition) for lossless reopening.
+fn nested_payload(payload: &LegacyPptPayload) -> Result<Vec<u8>, ConsorsOfficeError> {
     let chars = LegacyOle2Codec::RT_TEXT_CHARS_ATOM;
     let mut doc_children = Vec::new();
     put_raw(&mut doc_children, 0x0000, chars, &utf16le(&payload.title))?;
@@ -168,7 +173,7 @@ fn sp_container(
     placeholder: u8,
     text_type: u32,
     text: &str,
-) -> Result<Vec<u8>, EasyOfficeError> {
+) -> Result<Vec<u8>, ConsorsOfficeError> {
     let mut sp = Vec::with_capacity(8);
     sp.extend_from_slice(&spid.to_le_bytes());
     sp.extend_from_slice(&SP_FLAGS_PLACEHOLDER.to_le_bytes());
@@ -197,7 +202,7 @@ fn sp_container(
 }
 
 /// Default 8-slot `ColorSchemeAtom` (`0x07F0`, `recInstance = 1`, `[MS-PPT] §2.4.17`).
-fn default_color_scheme() -> Result<Vec<u8>, EasyOfficeError> {
+fn default_color_scheme() -> Result<Vec<u8>, ConsorsOfficeError> {
     const COLORS: [u32; 8] = [
         0x00FF_FFFF, // background
         0x0000_0000, // text and lines
@@ -216,7 +221,7 @@ fn default_color_scheme() -> Result<Vec<u8>, EasyOfficeError> {
 }
 
 /// Escher background rectangle `SpContainer` (`[MS-ODRAW] §2.2.14` & `§2.3.13`).
-fn background_sp_container(spid: u32) -> Result<Vec<u8>, EasyOfficeError> {
+fn background_sp_container(spid: u32) -> Result<Vec<u8>, ConsorsOfficeError> {
     let mut sp = Vec::with_capacity(8);
     sp.extend_from_slice(&spid.to_le_bytes());
     sp.extend_from_slice(&SP_FLAGS_BACKGROUND.to_le_bytes());
@@ -240,7 +245,7 @@ fn background_sp_container(spid: u32) -> Result<Vec<u8>, EasyOfficeError> {
 }
 
 /// Builds `MainMasterContainer` (`0x03F8`, `[MS-PPT] §2.5.1`).
-fn main_master_container(color_scheme: &[u8]) -> Result<Vec<u8>, EasyOfficeError> {
+fn main_master_container(color_scheme: &[u8]) -> Result<Vec<u8>, ConsorsOfficeError> {
     let mut slide_atom = Vec::with_capacity(24);
     slide_atom.extend_from_slice(&1u32.to_le_bytes()); // geom: title/body
     slide_atom.extend_from_slice(&[1, 2, 7, 9, 8, 0, 0, 0]); // rgPlaceholderTypes
@@ -278,13 +283,13 @@ fn slide_container(
     index: usize,
     slide: &LegacyPptSlide,
     color_scheme: &[u8],
-) -> Result<(Vec<u8>, SlideShapes), EasyOfficeError> {
+) -> Result<(Vec<u8>, SlideShapes), ConsorsOfficeError> {
     let drawing_id = index
         .checked_add(2)
         .filter(|d| *d < MAX_DRAWING_ID)
         .and_then(|d| u32::try_from(d).ok())
         .ok_or_else(|| {
-            EasyOfficeError::ResourceBudgetExceeded(
+            ConsorsOfficeError::ResourceBudgetExceeded(
                 "PPT 슬라이드 개수가 형식 상한을 초과했습니다.".to_string(),
             )
         })?;
@@ -361,7 +366,7 @@ fn slide_container(
 }
 
 /// Builds `DrawingGroupContainer` (`[MS-PPT] §2.4.18` & `[MS-ODRAW] §2.2.48`).
-fn drawing_group(shapes: &[SlideShapes]) -> Result<Vec<u8>, EasyOfficeError> {
+fn drawing_group(shapes: &[SlideShapes]) -> Result<Vec<u8>, ConsorsOfficeError> {
     const MASTER_SPIDS_USED: u32 = 2;
     let mut clusters: Vec<(u32, u32)> = vec![(1, MASTER_SPIDS_USED)];
     let mut csp: u32 = 1; // background shape on master
@@ -391,7 +396,7 @@ fn drawing_group(shapes: &[SlideShapes]) -> Result<Vec<u8>, EasyOfficeError> {
     rec_bytes(0xF, 0, RT_DRAWING_GROUP, &dgg_rec)
 }
 
-fn master_slide_list() -> Result<Vec<u8>, EasyOfficeError> {
+fn master_slide_list() -> Result<Vec<u8>, ConsorsOfficeError> {
     let mut atom = Vec::with_capacity(20);
     atom.extend_from_slice(&MASTER_PERSIST_ID.to_le_bytes());
     atom.extend_from_slice(&0u32.to_le_bytes());
@@ -402,7 +407,7 @@ fn master_slide_list() -> Result<Vec<u8>, EasyOfficeError> {
     rec_bytes(0xF, 1, LegacyOle2Codec::RT_SLIDE_LIST_WITH_TEXT, &rec)
 }
 
-fn slide_list(count: usize) -> Result<Vec<u8>, EasyOfficeError> {
+fn slide_list(count: usize) -> Result<Vec<u8>, ConsorsOfficeError> {
     let mut body = Vec::with_capacity(count * 28);
     for i in 0..count {
         let i = to_u32(i)?;
@@ -424,7 +429,7 @@ fn slide_list(count: usize) -> Result<Vec<u8>, EasyOfficeError> {
 }
 
 /// Builds `Environment` (`0x03F2`, `[MS-PPT] §2.4.12`) containing fallback `Arial` `FontEntityAtom`.
-fn environment_container() -> Result<Vec<u8>, EasyOfficeError> {
+fn environment_container() -> Result<Vec<u8>, ConsorsOfficeError> {
     let mut font = [0u8; 68];
     let face = utf16le("Arial");
     font[..face.len()].copy_from_slice(&face);
@@ -439,7 +444,10 @@ fn environment_container() -> Result<Vec<u8>, EasyOfficeError> {
     rec_bytes(0xF, 0, RT_ENVIRONMENT, &fcoll)
 }
 
-fn document_container(slides: usize, shapes: &[SlideShapes]) -> Result<Vec<u8>, EasyOfficeError> {
+fn document_container(
+    slides: usize,
+    shapes: &[SlideShapes],
+) -> Result<Vec<u8>, ConsorsOfficeError> {
     let mut doc_atom = Vec::with_capacity(40);
     doc_atom.extend_from_slice(&5760i32.to_le_bytes()); // slideSize.cx (10 in * 576 master units)
     doc_atom.extend_from_slice(&4320i32.to_le_bytes()); // slideSize.cy (7.5 in)
@@ -467,7 +475,7 @@ fn document_container(slides: usize, shapes: &[SlideShapes]) -> Result<Vec<u8>, 
 /// Builds the `PowerPoint Document` and `Current User` streams.
 pub(crate) fn build_ppt_streams(
     payload: &LegacyPptPayload,
-) -> Result<(Vec<u8>, Vec<u8>), EasyOfficeError> {
+) -> Result<(Vec<u8>, Vec<u8>), ConsorsOfficeError> {
     let color_scheme = default_color_scheme()?;
     let master = main_master_container(&color_scheme)?;
 
@@ -531,7 +539,7 @@ pub(crate) fn build_ppt_streams(
     Ok((stream, current_user(user_edit_offset)?))
 }
 
-fn current_user(offset_to_current_edit: u32) -> Result<Vec<u8>, EasyOfficeError> {
+fn current_user(offset_to_current_edit: u32) -> Result<Vec<u8>, ConsorsOfficeError> {
     const USER: &str = "ConsorsOffice";
     let mut body = Vec::with_capacity(24 + USER.len());
     body.extend_from_slice(&0x14u32.to_le_bytes());
@@ -658,6 +666,6 @@ mod tests {
                 .collect(),
         };
         let err = build_ppt_streams(&payload).unwrap_err();
-        assert!(matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)));
+        assert!(matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)));
     }
 }

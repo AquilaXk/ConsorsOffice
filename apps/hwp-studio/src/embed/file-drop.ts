@@ -1,4 +1,4 @@
-// EasyOffice: the file input and the drag-and-drop paths, split out of main.ts.
+// ConsorsOffice: the file input and the drag-and-drop paths, split out of main.ts.
 import type { WasmBridge } from '@/core/wasm-bridge';
 import type { InputHandler } from '@/engine/input-handler';
 import { isSupportedDocumentFileName } from '@/command/file-system-access';

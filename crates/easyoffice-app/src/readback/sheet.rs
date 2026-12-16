@@ -3,12 +3,12 @@
 use std::collections::HashMap;
 use std::fmt::Write;
 
-use easyoffice_formats::{
-    effective_image_two_cell, resolve_code, run_total, CellBox, CellValueKind, EasyOfficeError,
+use consorsoffice_formats::{
+    effective_image_two_cell, resolve_code, run_total, CellBox, CellValueKind, ConsorsOfficeError,
     OdsUnpacked, SheetGrid, SheetState, SheetStyling, MAX_WORKBOOK_NOTES,
     MAX_WORKBOOK_SHEET_IMAGES, MAX_WORKBOOK_SHEET_IMAGE_BYTES,
 };
-use easyoffice_sheet::{
+use consorsoffice_sheet::{
     compile_for_page, general_display, validate_input, Budget, CompiledNumFmt, EvaluatedCellValue,
     FormulaError, MemoTable, PackedCellCoordinate, RecalcError, RecalcOutcome, RecalcSession,
     SpillArea, Verdict, WorkbookEngine,
@@ -186,28 +186,28 @@ pub(super) fn write_workbook_readback(
     sheets: &[OdsUnpacked],
     stylings: &[(String, SheetStyling)],
     query: &ReadbackQuery,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let _date_system =
-        easyoffice_sheet::enter_date_system(stylings.first().is_some_and(|(_, st)| st.date1904));
+        consorsoffice_sheet::enter_date_system(stylings.first().is_some_and(|(_, st)| st.date1904));
     let _calc_options = crate::sheet_calc_options_json::enter_from_named_stylings(stylings);
     let (mut wb_images, mut wb_image_bytes, mut wb_notes) = (0usize, 0usize, 0usize);
     for (_, st) in stylings {
         wb_images = wb_images.saturating_add(st.images.len());
         wb_notes = wb_notes.saturating_add(st.notes.len());
         if wb_images > MAX_WORKBOOK_SHEET_IMAGES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "통합 문서 전체 그림 수({wb_images})가 허용 상한({MAX_WORKBOOK_SHEET_IMAGES})을 초과했습니다."
             )));
         }
         if wb_notes > MAX_WORKBOOK_NOTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "통합 문서 전체 메모 수({wb_notes})가 허용 상한({MAX_WORKBOOK_NOTES})을 초과했습니다."
             )));
         }
         for img in &st.images {
             wb_image_bytes = wb_image_bytes.saturating_add(img.image.bytes().len());
             if wb_image_bytes > MAX_WORKBOOK_SHEET_IMAGE_BYTES {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "통합 문서 그림 총 크기({wb_image_bytes}바이트)가 허용 상한({MAX_WORKBOOK_SHEET_IMAGE_BYTES}바이트)을 초과했습니다."
                 )));
             }
@@ -262,7 +262,7 @@ pub(super) fn write_workbook_readback(
     };
     let mut session = RecalcSession::with_budget(wb, budget).map_err(|err| match err {
         RecalcError::Invalid(e) => e,
-        RecalcError::OverBudget => EasyOfficeError::ResourceBudgetExceeded(
+        RecalcError::OverBudget => ConsorsOfficeError::ResourceBudgetExceeded(
             "시트 의존 그래프가 허용 크기를 넘었습니다.".to_string(),
         ),
     })?;
@@ -270,7 +270,7 @@ pub(super) fn write_workbook_readback(
     write_session_readback(out, &mut session, &outcome, stylings, query)
 }
 
-fn is_formula_cell(engine: &easyoffice_sheet::SheetEngine, coord: PackedCellCoordinate) -> bool {
+fn is_formula_cell(engine: &consorsoffice_sheet::SheetEngine, coord: PackedCellCoordinate) -> bool {
     engine.explicit_cell_kind(coord) != Some(CellValueKind::Text)
         && engine
             .raw_cells()
@@ -348,7 +348,7 @@ pub(super) fn write_session_readback(
     outcome: &RecalcOutcome,
     stylings: &[(String, SheetStyling)],
     query: &ReadbackQuery,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let sheet_names: Vec<String> = session
         .workbook()
         .sheet_names()
@@ -361,7 +361,9 @@ pub(super) fn write_session_readback(
                 .iter()
                 .position(|n| same_sheet_name(n, wanted))
                 .ok_or_else(|| {
-                    EasyOfficeError::InvalidArgument(format!("시트를 찾을 수 없습니다: {wanted}"))
+                    ConsorsOfficeError::InvalidArgument(format!(
+                        "시트를 찾을 수 없습니다: {wanted}"
+                    ))
                 })?,
         )
     } else {
@@ -603,7 +605,7 @@ fn write_sheet_summary(
     formula_cells: usize,
     used: Option<CellBox>,
     st: Option<&SheetStyling>,
-    engine_tables: &[easyoffice_formats::SheetTable],
+    engine_tables: &[consorsoffice_formats::SheetTable],
     spill_count: usize,
     hist: &ErrorHistogram,
 ) {
@@ -774,7 +776,7 @@ fn write_sheet_summary(
 fn write_range_readback(
     out: &mut String,
     sheet_name: &str,
-    engine: &easyoffice_sheet::SheetEngine,
+    engine: &consorsoffice_sheet::SheetEngine,
     st: Option<&SheetStyling>,
     target_box: Option<CellBox>,
     values: &HashMap<PackedCellCoordinate, EvaluatedCellValue>,

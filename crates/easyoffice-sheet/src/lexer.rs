@@ -280,7 +280,7 @@ pub(crate) fn tokenize_formula<'a>(src: &'a str) -> Result<Vec<Token<'a>>, Formu
         let b = bytes[i];
         if b == b'[' {
             // The group of a structured reference (the ODF references were rewritten before).
-            let end = easyoffice_formats::group_end(src, i).ok_or(FormulaError::Value)?;
+            let end = consorsoffice_formats::group_end(src, i).ok_or(FormulaError::Value)?;
             tokens.push(Token::Structured(Cow::Borrowed(&src[i..end])));
             i = end;
             continue;

@@ -1,4 +1,4 @@
-// EasyOffice: the contextual toolbar groups (picture rotate, header/footer, footnote), split out of
+// ConsorsOffice: the contextual toolbar groups (picture rotate, header/footer, footnote), split out of
 // main.ts setupEventListeners().
 import type { EventBus } from '@/core/event-bus';
 import type { initIconToolbarScroller } from '@/ui/icon-toolbar-scroller';

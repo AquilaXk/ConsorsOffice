@@ -4,7 +4,7 @@
 //!
 //! 공급자 모델 목록(`/v1/models`, Gemini `/models`) 파싱, 비대화 모델 필터링 및 추론 지원 판별.
 
-use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
+use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
 use std::fmt::Write as _;
 
 use super::providers::DiscoveredModel;
@@ -181,15 +181,15 @@ fn parse_data_model_items(items: &[StrictJsonValue]) -> Vec<DiscoveredModel> {
 pub fn parse_discovered_models(
     kind: ProviderKind,
     raw_json: &str,
-) -> Result<Vec<DiscoveredModel>, EasyOfficeError> {
+) -> Result<Vec<DiscoveredModel>, ConsorsOfficeError> {
     let parsed = StrictJsonValue::parse(raw_json).map_err(|_| {
-        EasyOfficeError::InvalidArgument("모델 목록 응답이 유효한 JSON이 아닙니다.".to_string())
+        ConsorsOfficeError::InvalidArgument("모델 목록 응답이 유효한 JSON이 아닙니다.".to_string())
     })?;
     if let Some(arr) = parsed.as_array() {
         return Ok(parse_data_model_items(arr));
     }
     let root = parsed.as_object().ok_or_else(|| {
-        EasyOfficeError::InvalidArgument(
+        ConsorsOfficeError::InvalidArgument(
             "모델 목록 루트는 JSON 객체 또는 배열이어야 합니다.".to_string(),
         )
     })?;

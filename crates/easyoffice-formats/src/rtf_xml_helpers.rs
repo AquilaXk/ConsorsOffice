@@ -1,4 +1,4 @@
-use crate::{ContainerFamily, DocumentFormat, EasyOfficeError, FormatDetector};
+use crate::{ConsorsOfficeError, ContainerFamily, DocumentFormat, FormatDetector};
 
 /// Rich Text Format (`RTF 1.9.1`) payload model.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,10 +38,10 @@ impl RtfCodec {
         lines.join("\n").into_bytes()
     }
 
-    pub fn decode(bytes: &[u8]) -> Result<RtfPayload, EasyOfficeError> {
+    pub fn decode(bytes: &[u8]) -> Result<RtfPayload, ConsorsOfficeError> {
         let fmt = FormatDetector::detect(bytes, Some("rtf"))?;
         if fmt != DocumentFormat::Rtf {
-            return Err(EasyOfficeError::SignatureMismatch {
+            return Err(ConsorsOfficeError::SignatureMismatch {
                 expected: ContainerFamily::PlainTextUtf8,
                 detail: "RTF 시그니처 불일치".to_string(),
             });
@@ -719,7 +719,7 @@ pub(crate) fn extract_odf_blocks_in_order<'a>(
 pub(crate) fn extract_odf_inline_text_with_budget(
     xml_fragment: &str,
     budget: &mut crate::decode_budget::DecodeBudget,
-) -> Result<String, EasyOfficeError> {
+) -> Result<String, ConsorsOfficeError> {
     let bytes = xml_fragment.as_bytes();
     let mut out = String::with_capacity(xml_fragment.len());
     let mut cursor = 0usize;
@@ -876,7 +876,7 @@ mod tests {
             "ABCD",
             "ABCDEFGH",
             "ABCDEFGHIJKLM",
-            "EasyOffice ASCII 0123456789!@#$%^&*()",
+            "ConsorsOffice ASCII 0123456789!@#$%^&*()",
             "한글과 ASCII Mixed 12345678 가나다라마바사 🚀🎉",
             "ABCD한글EFGH🎉IJKL",
         ];

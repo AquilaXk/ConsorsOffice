@@ -1,4 +1,4 @@
-// EasyOffice 코파일럿 변경 미리 보기 패널(연산 대상 위치·종류 표지·이전/이후 토큰 diff)·문서 덧씌움·적용 전 지문 검사기 (PD-268).
+// ConsorsOffice 코파일럿 변경 미리 보기 패널(연산 대상 위치·종류 표지·이전/이후 토큰 diff)·문서 덧씌움·적용 전 지문 검사기 (PD-268).
 // diff 본문에는 `copilot-diff.js`의 LCS 결과를 얹고, 편집 DOM을 오염시키지 않기 위해 `.doc-scroll-container` 위 오버레이에 그린다.
 //
 // 덧씌움은 편집 DOM 밖(`.doc-scroll-container`)에 그린다. 편집 DOM에 표시를 넣으면 저장·인쇄·찾기·되돌리기 기록이 그 표시를 문서 글로 읽는다.

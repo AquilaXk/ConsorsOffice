@@ -1,7 +1,7 @@
 //! Fill and font colours in an XLS (PD-227): `FONT`, `XF` and `PALETTE` records written for the colours of
 //! the cells, read back, bounded on hostile files.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     CellStyle, LegacyOle2Codec, LegacyXlsPayload, SheetLinks, SheetStyling, MAX_BIFF8_COL,
     MAX_BIFF8_ROW,
 };
@@ -106,7 +106,7 @@ fn default_palette_colours_need_no_palette_record() {
     let a = pack(vec![(0, 0, "x")], default_only);
     let b = pack(vec![(0, 0, "x")], custom);
     let has_palette = |bytes: &[u8]| {
-        let streams = easyoffice_formats::Ole2ContainerCodec::unpack(bytes).unwrap();
+        let streams = consorsoffice_formats::Ole2ContainerCodec::unpack(bytes).unwrap();
         let wb = &streams.iter().find(|s| s.name == "Workbook").unwrap().data;
         wb.windows(4).any(|w| w == [0x92, 0x00, 0xE2, 0x00])
     };
@@ -197,7 +197,7 @@ fn read_a_file_an_independent_writer_made() {
 
 /// The `(opcode, body)` records of the first (globals) substream of a written workbook.
 fn globals(bytes: &[u8]) -> Vec<(u16, Vec<u8>)> {
-    let streams = easyoffice_formats::Ole2ContainerCodec::unpack(bytes).unwrap();
+    let streams = consorsoffice_formats::Ole2ContainerCodec::unpack(bytes).unwrap();
     let wb = &streams.iter().find(|s| s.name == "Workbook").unwrap().data;
     let (mut at, mut out, mut eofs) = (0usize, Vec::new(), 0);
     while at + 4 <= wb.len() && eofs < 1 {
@@ -309,7 +309,7 @@ fn a_short_xf_record_keeps_the_numbers_of_the_xfs_after_it() {
         ((0, 1), colored(Some(0x00FF00), None)),
     ]);
     let bytes = pack(vec![(0, 0, "a"), (0, 1, "b")], st);
-    let streams = easyoffice_formats::Ole2ContainerCodec::unpack(&bytes).unwrap();
+    let streams = consorsoffice_formats::Ole2ContainerCodec::unpack(&bytes).unwrap();
     let mut wb = streams
         .iter()
         .find(|s| s.name == "Workbook")
@@ -326,7 +326,7 @@ fn a_short_xf_record_keeps_the_numbers_of_the_xfs_after_it() {
     spliced.extend(&wb[at..]);
     wb = spliced;
     let repacked =
-        easyoffice_formats::Ole2ContainerCodec::pack(&[("Workbook".to_string(), wb)]).unwrap();
+        consorsoffice_formats::Ole2ContainerCodec::pack(&[("Workbook".to_string(), wb)]).unwrap();
     let back = read(&repacked);
     // Written: default XF 0, green 1, red 2 (the colours are in order). With the short record first they
     // are 1, 2 and 3 and the cells, which name the XF by number, point one XF earlier: A1 (red, XF 2) now

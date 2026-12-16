@@ -7,8 +7,8 @@
   // for the text. Every press is one undoable step over the selection (`ops.run`).
 
   const BUTTONS = [
-    { id: "fill", action: "fill", clear: "fill-none", clearLabel: "채우기 없음", initial: "ffff00", recentKey: "easyoffice.recent-fill-colors" },
-    { id: "font-color", action: "font-color", clear: "font-color-auto", clearLabel: "자동", initial: "ff0000", recentKey: "easyoffice.recent-font-colors" },
+    { id: "fill", action: "fill", clear: "fill-none", clearLabel: "채우기 없음", initial: "ffff00", recentKey: "consorsoffice.recent-fill-colors" },
+    { id: "font-color", action: "font-color", clear: "font-color-auto", clearLabel: "자동", initial: "ff0000", recentKey: "consorsoffice.recent-font-colors" },
   ];
 
   function createSheetColorUi({ document, ops }) {

@@ -3,7 +3,7 @@
 //!
 //! 3단계 재사용 판단:
 //! (1) 외부 통계 크레이트 불필요,
-//! (2) 기존 `easyoffice-sheet`의 `functions_dist::dist_value`(t/F 분포·임계값)와
+//! (2) 기존 `consorsoffice-sheet`의 `functions_dist::dist_value`(t/F 분포·임계값)와
 //!     `functions_regression::fit`(QR 최소제곱·정규방정식 역행렬)을 그대로 재사용,
 //! (3) 분석 도구 표 조립과 Fail-Closed 경계 검증만 작성한다.
 

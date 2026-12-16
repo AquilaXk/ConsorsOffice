@@ -44,7 +44,7 @@ const HEADER_WINDOW: usize = 1024;
 /// that is how the reader's own reading of the trailer tells whether a file is encrypted. A file
 /// that opens with the empty password is refused all the same, because the result would silently
 /// lose the protection it was given.
-const PROBE_PASSWORD: &str = "\u{1}easyoffice-encryption-probe\u{2}";
+const PROBE_PASSWORD: &str = "\u{1}consorsoffice-encryption-probe\u{2}";
 /// How often the checks look at the deadline, as masks (a power of two minus one): every 1024th
 /// page tree node, every 64th page, every 1024th content stream.
 const NODES_PER_CHECK_MASK: usize = 1023;

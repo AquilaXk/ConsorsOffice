@@ -5,7 +5,7 @@ fn test_deflate_and_inflate_fixed_stored_and_zlib_auto() {
     // RFC 1950 standard Adler-32 test vector: "Wikipedia" -> 0x11E60398
     assert_eq!(adler32(b"Wikipedia"), 0x11E6_0398);
 
-    let xml = b"<w:document><w:body><w:p><w:r><w:t>EasyOffice RFC 1951 DEFLATE</w:t></w:p></w:body></w:document>"
+    let xml = b"<w:document><w:body><w:p><w:r><w:t>ConsorsOffice RFC 1951 DEFLATE</w:t></w:p></w:body></w:document>"
         .repeat(8);
     let compressed = deflate_raw(&xml);
     assert!(compressed.len() < xml.len() / 3);
@@ -21,11 +21,11 @@ fn test_deflate_and_inflate_fixed_stored_and_zlib_auto() {
     bad_zlib[last_idx] ^= 0xFF;
     assert!(matches!(
         inflate_zlib(&bad_zlib, 1024 * 1024),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
     assert!(matches!(
         inflate_auto(&bad_zlib, 1024 * 1024),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 
     let stored_stream = [0x01u8, 0x05, 0x00, 0xFA, 0xFF, b'H', b'e', b'l', b'l', b'o'];
@@ -35,23 +35,23 @@ fn test_deflate_and_inflate_fixed_stored_and_zlib_auto() {
     zlib_wrapped.extend_from_slice(&compressed);
     assert!(matches!(
         inflate_zlib(&zlib_wrapped, 1024 * 1024),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
     assert_eq!(inflate_auto(&zlib_wrapped, 1024 * 1024).unwrap(), xml);
     zlib_wrapped.push(0x11);
     assert!(matches!(
         inflate_auto(&zlib_wrapped, 1024 * 1024),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 
     assert!(matches!(
         inflate_raw(&[0x07], 1024),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 
     assert!(matches!(
         inflate_raw(&compressed, 16),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     let sparse_zeros = vec![0u8; 32_768];
@@ -99,8 +99,8 @@ fn pseudo_random(len: usize, mut seed: u32) -> Vec<u8> {
 
 #[test]
 fn test_roundtrip_on_varied_inputs_and_determinism() {
-    let text =
-        b"<w:p><w:r><w:t>EasyOffice dynamic huffman block selection</w:t></w:r></w:p>".repeat(900);
+    let text = b"<w:p><w:r><w:t>ConsorsOffice dynamic huffman block selection</w:t></w:r></w:p>"
+        .repeat(900);
     let mut mixed = pseudo_random(40_000, 7);
     mixed.extend_from_slice(&text);
     mixed.extend(vec![0u8; 70_000]);
@@ -151,7 +151,7 @@ fn test_bit_flips_and_truncations_never_pass_the_budget_or_panic() {
     // One byte short of the real size fails closed.
     assert!(matches!(
         inflate_raw(&packed, text.len() - 1),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
     assert_eq!(inflate_raw(&packed, text.len()).unwrap(), text);
 }

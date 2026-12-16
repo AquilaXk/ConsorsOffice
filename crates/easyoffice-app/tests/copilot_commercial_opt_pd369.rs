@@ -6,12 +6,12 @@
 //! Phase 3(P2): 요청 유형별 차등 출력 상한, 첫 턴 단순 질문/서식 추론 강도 하향, 한글/CJK 다바이트 36 KiB 예산,
 //!              SLIDE 비활성 슬라이드 요약, BOARD 인접 리스트 압축, BASE 50건 상한+read_base_records, 악의적 입력 상한 Fail-Closed.
 
-use easyoffice_app::copilot::types::{parse_run_request, ReasoningEffort};
-use easyoffice_app::{
-    ChunkSink, ChunkSinkAction, CopilotLlmRequest, CopilotStreamEvent, EasyOfficeIpcRouter,
+use consorsoffice_app::copilot::types::{parse_run_request, ReasoningEffort};
+use consorsoffice_app::{
+    ChunkSink, ChunkSinkAction, ConsorsOfficeIpcRouter, CopilotLlmRequest, CopilotStreamEvent,
     ShellWriters, WireTransportError,
 };
-use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
+use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
 use std::sync::Mutex;
 
 fn parse_obj(raw: &str) -> Vec<(String, StrictJsonValue)> {
@@ -45,7 +45,7 @@ fn anthropic_text_reply(text: &str, usage_json: &str) -> String {
 fn dispatch_raw_llm(
     payload: &str,
     raw_llm_response: &str,
-) -> (Result<String, EasyOfficeError>, Vec<CopilotLlmRequest>) {
+) -> (Result<String, ConsorsOfficeError>, Vec<CopilotLlmRequest>) {
     let seen_reqs = Mutex::new(Vec::new());
     let resp = raw_llm_response.to_string();
     let callback = |req: &CopilotLlmRequest| -> Result<String, WireTransportError> {
@@ -56,7 +56,7 @@ fn dispatch_raw_llm(
         llm: Some(&callback),
         ..ShellWriters::default()
     };
-    let result = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let result = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         payload,
         "",
@@ -69,7 +69,7 @@ fn dispatch_stream_chunks(
     payload: &str,
     chunks: &[&str],
 ) -> (
-    Result<String, EasyOfficeError>,
+    Result<String, ConsorsOfficeError>,
     Vec<CopilotLlmRequest>,
     Vec<String>,
 ) {
@@ -97,7 +97,7 @@ fn dispatch_stream_chunks(
         copilot_events: Some(&event_cb),
         ..ShellWriters::default()
     };
-    let result = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let result = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         payload,
         "",
@@ -679,7 +679,7 @@ fn phase1_to_3_malicious_inputs_and_bounds_fail_closed() {
     let (r_bad, b_bad) = dispatch_raw_llm(&bad_delta_req, &openai_text_reply("x"));
     assert!(matches!(
         r_bad,
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
     assert!(b_bad.is_empty());
 
@@ -692,7 +692,7 @@ fn phase1_to_3_malicious_inputs_and_bounds_fail_closed() {
     );
     assert!(matches!(
         dispatch_raw_llm(&over_updates_req, &openai_text_reply("x")).0,
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     let over_key = "k".repeat(513);
@@ -701,7 +701,7 @@ fn phase1_to_3_malicious_inputs_and_bounds_fail_closed() {
     );
     assert!(matches!(
         dispatch_raw_llm(&bad_key_req, &openai_text_reply("x")).0,
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // contextDelta 내 </document_context> 탈출 시도 이스케이프 확인
@@ -724,7 +724,7 @@ fn phase1_to_3_malicious_inputs_and_bounds_fail_closed() {
     );
     assert!(matches!(
         dispatch_raw_llm(&bad_base, &openai_text_reply("x")).0,
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 3. read_base_records offset > 100_000 도구 호출은 조용히 차단

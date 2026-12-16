@@ -2,7 +2,7 @@
 //! saved to PPTX and read back; a value the editor does not offer (a hostile or foreign file) leaves the text horizontal at the
 //! default place; an ODP save warns that they are not kept.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     odp_unsaved_extras_warnings, OoxmlCodec, RichSlide, RichSlideDeck, SlideBox, SlideElement,
     SlideExt, SlideShapeType, SlideTextAlign, SlideTextAnchor, SlideTextDir, ZipArchiveCodec,
     ZipSecurityPolicy,
@@ -214,8 +214,8 @@ fn an_odp_save_keeps_the_direction_and_place_without_loss_warnings() {
     ));
     let with = odp_unsaved_extras_warnings(&d);
     assert!(with.is_empty(), "{with:?}");
-    let bytes = easyoffice_formats::OdfCodec::pack_odp_rich(&d).expect("odp pack");
-    let back = easyoffice_formats::OdfCodec::unpack_odp_rich(&bytes).expect("odp unpack");
+    let bytes = consorsoffice_formats::OdfCodec::pack_odp_rich(&d).expect("odp pack");
+    let back = consorsoffice_formats::OdfCodec::unpack_odp_rich(&bytes).expect("odp unpack");
     let fx = back.slides[0].ext.fx_of("t1").expect("t1 fx");
     assert_eq!(fx.text_dir, Some(SlideTextDir::Rotate90));
     assert_eq!(fx.text_anchor, Some(SlideTextAnchor::Bottom));

@@ -10,7 +10,7 @@
 //!   validation without intermediate grid allocations; out-of-bounds or overlapping spans fail closed.
 
 use crate::xml_stream::{attr, XmlEvent};
-use crate::{EasyOfficeError, MAX_SLIDE_TABLE_COLS, MAX_SLIDE_TABLE_ROWS};
+use crate::{ConsorsOfficeError, MAX_SLIDE_TABLE_COLS, MAX_SLIDE_TABLE_ROWS};
 
 const _: () = assert!(MAX_SLIDE_TABLE_COLS <= 64);
 
@@ -191,23 +191,27 @@ pub(crate) fn scan_spans(
 }
 
 /// Fail-Closed check of the spans a save request carries: every span inside the grid, none over another.
-pub fn check_spans(spans: &[TableSpan], rows: usize, cols: usize) -> Result<(), EasyOfficeError> {
+pub fn check_spans(
+    spans: &[TableSpan],
+    rows: usize,
+    cols: usize,
+) -> Result<(), ConsorsOfficeError> {
     if spans.len() > MAX_SLIDE_TABLE_ROWS * MAX_SLIDE_TABLE_COLS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "슬라이드 표 병합 수가 상한을 초과했습니다.".to_string(),
         ));
     }
     let mut occupied = [0u64; MAX_SLIDE_TABLE_ROWS];
     for span in spans {
         if !span.fits(rows, cols) {
-            return Err(EasyOfficeError::InvalidArgument(format!(
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
                 "슬라이드 표 병합({}행 {}열, {}x{})이 표 범위를 벗어났습니다.",
                 span.row, span.col, span.row_span, span.col_span
             )));
         }
         let mask = span.col_mask();
         if span.rows().any(|r| occupied[r] & mask != 0) {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "슬라이드 표 병합이 서로 겹칩니다.".to_string(),
             ));
         }

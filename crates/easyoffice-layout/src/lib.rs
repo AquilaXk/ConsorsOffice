@@ -1,4 +1,4 @@
-use easyoffice_formats::EasyOfficeError;
+use consorsoffice_formats::ConsorsOfficeError;
 
 pub mod domain;
 pub use domain::*;
@@ -133,9 +133,9 @@ impl DocumentPageLayout {
         orientation: PageOrientation,
         column_count: usize,
         margin_pt: f64,
-    ) -> Result<Self, EasyOfficeError> {
+    ) -> Result<Self, ConsorsOfficeError> {
         if !(1..=4).contains(&column_count) {
-            return Err(EasyOfficeError::InvalidArgument(format!(
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
                 "다단 구성 개수는 1..=4 범위여야 합니다: {column_count}"
             )));
         }
@@ -148,14 +148,14 @@ impl DocumentPageLayout {
             || margin_pt * 2.0 >= page_width_pt
             || margin_pt * 2.0 >= page_height_pt
         {
-            return Err(EasyOfficeError::InvalidArgument(format!(
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
                 "페이지 여백이 유효 범위를 벗어났습니다: {margin_pt}"
             )));
         }
         let content_width = page_width_pt - margin_pt * 2.0;
         let total_gaps = Self::COLUMN_GAP_PT * ((column_count - 1) as f64);
         if content_width <= total_gaps {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "여백 또는 단 간격이 본문 인쇄 영역을 초과했습니다.".to_string(),
             ));
         }

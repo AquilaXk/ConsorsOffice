@@ -1,7 +1,7 @@
 //! Cursor over the chunks of an SST record and its CONTINUE records (BIFF8 string table).
 
 use crate::ole2_codec::decode_utf16le;
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 
 pub(crate) struct SstContinueCursor<'a> {
     chunks: &'a [&'a [u8]],
@@ -77,18 +77,18 @@ impl<'a> SstContinueCursor<'a> {
         &mut self,
         mut rem_chars: usize,
         mut is_utf16: bool,
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         let mut out = String::with_capacity(rem_chars);
         let mut first_segment = true;
         while rem_chars > 0 {
             if !self.advance_if_exhausted() {
-                return Err(EasyOfficeError::CorruptedContainer(
+                return Err(ConsorsOfficeError::CorruptedContainer(
                     "BIFF8 SST 문자열 데이터가 조기 종료되었습니다.".to_string(),
                 ));
             }
             if !first_segment && self.pos == 0 {
                 let cont_grbit = self.read_u8().ok_or_else(|| {
-                    EasyOfficeError::CorruptedContainer(
+                    ConsorsOfficeError::CorruptedContainer(
                         "BIFF8 SST CONTINUE 플래그 바이트 누락".to_string(),
                     )
                 })?;
@@ -100,7 +100,7 @@ impl<'a> SstContinueCursor<'a> {
             if is_utf16 {
                 let take_chars = (avail_bytes / 2).min(rem_chars);
                 if take_chars == 0 {
-                    return Err(EasyOfficeError::CorruptedContainer(
+                    return Err(ConsorsOfficeError::CorruptedContainer(
                         "BIFF8 SST UTF-16LE 코드 유닛이 레코드 경계에서 홀수 바이트로 잘렸습니다."
                             .to_string(),
                     ));
@@ -113,7 +113,7 @@ impl<'a> SstContinueCursor<'a> {
             } else {
                 let take_chars = avail_bytes.min(rem_chars);
                 if take_chars == 0 {
-                    return Err(EasyOfficeError::CorruptedContainer(
+                    return Err(ConsorsOfficeError::CorruptedContainer(
                         "BIFF8 SST 8비트 문자열 세그먼트가 비어 있습니다.".to_string(),
                     ));
                 }

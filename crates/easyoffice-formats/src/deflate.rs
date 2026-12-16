@@ -7,7 +7,7 @@
 //! (PD-175), the number of input bytes a stream used, and the zlib trailer handling of
 //! [`inflate_auto`].
 
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 use miniz_oxide::deflate::{compress_to_vec, compress_to_vec_zlib};
 use miniz_oxide::inflate::core::{decompress, inflate_flags, DecompressorOxide};
 use miniz_oxide::inflate::TINFLStatus;
@@ -35,9 +35,9 @@ pub(crate) fn inflate_raw_with_consumed(
     input: &[u8],
     max_output_bytes: usize,
     expected_len: usize,
-) -> Result<(Vec<u8>, usize), EasyOfficeError> {
+) -> Result<(Vec<u8>, usize), ConsorsOfficeError> {
     if input.is_empty() {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "비어 있는 DEFLATE 스트림입니다.".to_string(),
         ));
     }
@@ -86,12 +86,12 @@ pub(crate) fn inflate_raw_with_consumed(
                 out.resize(grown.max(out.len() + 1).min(hard_cap), 0);
             }
             TINFLStatus::NeedsMoreInput | TINFLStatus::FailedCannotMakeProgress => {
-                return Err(EasyOfficeError::CorruptedContainer(
+                return Err(ConsorsOfficeError::CorruptedContainer(
                     "DEFLATE 스트림이 끝나기 전에 입력이 절단되었습니다.".to_string(),
                 ));
             }
             other => {
-                return Err(EasyOfficeError::CorruptedContainer(format!(
+                return Err(ConsorsOfficeError::CorruptedContainer(format!(
                     "유효하지 않은 DEFLATE 스트림입니다({other:?})."
                 )));
             }
@@ -99,14 +99,14 @@ pub(crate) fn inflate_raw_with_consumed(
     }
 }
 
-fn over_budget(max_output_bytes: usize) -> EasyOfficeError {
-    EasyOfficeError::ResourceBudgetExceeded(format!(
+fn over_budget(max_output_bytes: usize) -> ConsorsOfficeError {
+    ConsorsOfficeError::ResourceBudgetExceeded(format!(
         "DEFLATE 출력 크기가 허용 상한({max_output_bytes} bytes)을 초과했습니다."
     ))
 }
 
 /// Decompresses an RFC 1951 raw DEFLATE bitstream with Fail-Closed output budget enforcement.
-pub fn inflate_raw(input: &[u8], max_output_bytes: usize) -> Result<Vec<u8>, EasyOfficeError> {
+pub fn inflate_raw(input: &[u8], max_output_bytes: usize) -> Result<Vec<u8>, ConsorsOfficeError> {
     inflate_raw_with_consumed(input, max_output_bytes, 0).map(|(out, _)| out)
 }
 
@@ -117,7 +117,7 @@ pub fn inflate_raw_sized(
     input: &[u8],
     max_output_bytes: usize,
     expected_len: usize,
-) -> Result<Vec<u8>, EasyOfficeError> {
+) -> Result<Vec<u8>, ConsorsOfficeError> {
     inflate_raw_with_consumed(input, max_output_bytes, expected_len).map(|(out, _)| out)
 }
 
@@ -141,23 +141,23 @@ fn is_valid_zlib_header(input: &[u8]) -> bool {
         && (u16::from(input[0]) * 256 + u16::from(input[1])) % 31 == 0
 }
 
-fn adler_mismatch(expected: u32, actual: u32) -> EasyOfficeError {
-    EasyOfficeError::CorruptedContainer(format!(
+fn adler_mismatch(expected: u32, actual: u32) -> ConsorsOfficeError {
+    ConsorsOfficeError::CorruptedContainer(format!(
         "RFC 1950 Adler-32 체크섬 불일치 (expected: {expected:#010x}, actual: {actual:#010x})"
     ))
 }
 
 /// Decompresses an RFC 1950 zlib stream and validates the 2-byte header and 4-byte Adler-32 trailer.
-pub fn inflate_zlib(input: &[u8], max_output_bytes: usize) -> Result<Vec<u8>, EasyOfficeError> {
+pub fn inflate_zlib(input: &[u8], max_output_bytes: usize) -> Result<Vec<u8>, ConsorsOfficeError> {
     if input.len() < 6 || !is_valid_zlib_header(input) {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "유효하지 않은 RFC 1950 zlib 스트림(헤더 2 + 데이터 + Adler-32 4)입니다.".to_string(),
         ));
     }
     let (decoded, consumed) = inflate_raw_with_consumed(&input[2..], max_output_bytes, 0)?;
     let rem = &input[2 + consumed..];
     if rem.len() < 4 {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "RFC 1950 zlib 스트림에 4바이트 Adler-32 트레일러가 누락되었습니다.".to_string(),
         ));
     }
@@ -170,7 +170,7 @@ pub fn inflate_zlib(input: &[u8], max_output_bytes: usize) -> Result<Vec<u8>, Ea
 }
 
 /// Decompresses either a raw RFC 1951 DEFLATE stream or an RFC 1950 zlib-wrapped DEFLATE stream.
-pub fn inflate_auto(input: &[u8], max_output_bytes: usize) -> Result<Vec<u8>, EasyOfficeError> {
+pub fn inflate_auto(input: &[u8], max_output_bytes: usize) -> Result<Vec<u8>, ConsorsOfficeError> {
     if is_valid_zlib_header(input) {
         match inflate_raw_with_consumed(&input[2..], max_output_bytes, 0) {
             Ok((decoded, consumed)) => {
@@ -186,11 +186,11 @@ pub fn inflate_auto(input: &[u8], max_output_bytes: usize) -> Result<Vec<u8>, Ea
                 if rem.is_empty() {
                     return Ok(decoded);
                 }
-                return Err(EasyOfficeError::CorruptedContainer(
+                return Err(ConsorsOfficeError::CorruptedContainer(
                     "RFC 1950 zlib 스트림의 4바이트 Adler-32 트레일러가 잘렸습니다.".to_string(),
                 ));
             }
-            Err(e @ EasyOfficeError::ResourceBudgetExceeded(_)) => return Err(e),
+            Err(e @ ConsorsOfficeError::ResourceBudgetExceeded(_)) => return Err(e),
             Err(_) => {}
         }
     }

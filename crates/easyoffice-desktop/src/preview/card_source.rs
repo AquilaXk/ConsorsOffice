@@ -9,11 +9,11 @@ use super::card::{self, Align, Block, Content, GRID_COLUMNS, GRID_ROWS};
 use super::render::CARD_SIDE_PX;
 use super::{zip, ZIP_MAGIC};
 use crate::save_thumbnail::render_png_sized;
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DecodedContent, DecodedDocument, OdsUnpacked, RichAlignment, RichBlock, RichListKind,
     UniversalFormatConverter,
 };
-use easyoffice_sheet::{
+use consorsoffice_sheet::{
     EvaluatedCellValue, PackedCellCoordinate, WorkbookEngine, WorkbookEvalTarget, MAX_EVAL_TIME,
 };
 use std::io::Cursor;

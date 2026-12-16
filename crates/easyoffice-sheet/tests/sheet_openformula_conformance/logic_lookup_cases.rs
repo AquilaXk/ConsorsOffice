@@ -2,7 +2,7 @@
 //! coercion, and error-predicate conformance cases (`105` tests).
 
 use super::{assert_bool, assert_err, assert_num, assert_text};
-use easyoffice_sheet::{EvaluatedCellValue, FormulaError, SheetEngine, WorkbookEngine};
+use consorsoffice_sheet::{EvaluatedCellValue, FormulaError, SheetEngine, WorkbookEngine};
 
 fn b(formula: &str, expected: bool) {
     let mut eng = SheetEngine::new("S");

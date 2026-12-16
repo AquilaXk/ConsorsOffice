@@ -9,7 +9,7 @@ use super::{RecalcError, RecalcOutcome, RecalcSession};
 use crate::axis::{AxisBudget, AxisEdit, AxisEditReport, SheetChange};
 use crate::PackedCellCoordinate;
 use crate::{MemoTable, WorkbookEngine};
-use easyoffice_formats::SheetRules;
+use consorsoffice_formats::SheetRules;
 impl RecalcSession {
     /// Applies `edit` to `sheet`. Fails without changing the session when the edit is refused
     /// (unknown sheet, a cell would leave the sheet, too many formulas for `budget`).

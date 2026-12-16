@@ -1,9 +1,9 @@
 //! Strikethrough, character spacing, transition duration and transition sound of a slide deck (PD-443): PPTX and ODP round
 //! trips and the limits the readers and the validator keep against hostile values.
 
-use easyoffice_formats::{
-    AnimDir, EasyOfficeError, ElementFx, MediaClip, MediaFormat, OdfCodec, OoxmlCodec, RichSlide,
-    RichSlideDeck, SlideAnimSound, SlideBox, SlideElement, SlideExt, SlideRichParagraph,
+use consorsoffice_formats::{
+    AnimDir, ConsorsOfficeError, ElementFx, MediaClip, MediaFormat, OdfCodec, OoxmlCodec,
+    RichSlide, RichSlideDeck, SlideAnimSound, SlideBox, SlideElement, SlideExt, SlideRichParagraph,
     SlideShapeType, SlideTextAlign, SlideTextRun, SlideTransition, ZipArchiveCodec,
     ZipSecurityPolicy, MAX_SPACING_CPT, MAX_TRANSITION_MS,
 };
@@ -443,7 +443,7 @@ fn the_validator_refuses_values_outside_the_limits() {
     assert!(spacing(-MAX_SPACING_CPT).is_ok());
     assert!(matches!(
         spacing(MAX_SPACING_CPT + 1),
-        Err(EasyOfficeError::InvalidArgument(_))
+        Err(ConsorsOfficeError::InvalidArgument(_))
     ));
     assert!(spacing(i32::MIN).is_err());
 
@@ -513,6 +513,6 @@ fn transition_sounds_count_toward_the_deck_media_total() {
     d.slides.push(second);
     assert!(matches!(
         d.validate(),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }

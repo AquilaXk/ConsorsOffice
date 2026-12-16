@@ -9,28 +9,28 @@
 //! the password, and no error text quotes it.
 
 use crate::sheet_protect_json::credential_json;
-use crate::EasyOfficeIpcRouter;
-use easyoffice_formats::{
-    Credential, EasyOfficeError, PasswordCheck, StrictJsonValue, Unsupported,
+use crate::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{
+    ConsorsOfficeError, Credential, PasswordCheck, StrictJsonValue, Unsupported,
 };
 
 type Entries = [(String, StrictJsonValue)];
 
-fn password(entries: &Entries) -> Result<&str, EasyOfficeError> {
-    EasyOfficeIpcRouter::optional_json_str(entries, "password")?.ok_or_else(|| {
-        EasyOfficeError::InvalidArgument("JSON 'password' 필드가 필요합니다.".to_string())
+fn password(entries: &Entries) -> Result<&str, ConsorsOfficeError> {
+    ConsorsOfficeIpcRouter::optional_json_str(entries, "password")?.ok_or_else(|| {
+        ConsorsOfficeError::InvalidArgument("JSON 'password' 필드가 필요합니다.".to_string())
     })
 }
 
-impl EasyOfficeIpcRouter {
-    pub(crate) fn sheet_protect_hash(entries: &Entries) -> Result<String, EasyOfficeError> {
+impl ConsorsOfficeIpcRouter {
+    pub(crate) fn sheet_protect_hash(entries: &Entries) -> Result<String, ConsorsOfficeError> {
         let password = password(entries)?;
         let credential = match Self::optional_json_str(entries, "kind")? {
             Some("agile") => Credential::new_agile(password),
             Some("odf") => Credential::new_odf(password),
             Some("both") => Credential::new_both(password),
             _ => {
-                return Err(EasyOfficeError::InvalidArgument(
+                return Err(ConsorsOfficeError::InvalidArgument(
                     "JSON 'kind'는 agile, odf, both 중 하나여야 합니다.".to_string(),
                 ))
             }
@@ -42,7 +42,7 @@ impl EasyOfficeIpcRouter {
         })
     }
 
-    pub(crate) fn sheet_protect_verify(entries: &Entries) -> Result<String, EasyOfficeError> {
+    pub(crate) fn sheet_protect_verify(entries: &Entries) -> Result<String, ConsorsOfficeError> {
         let password = password(entries)?;
         let credential = crate::sheet_protect_json::credential_field(entries)?;
         Ok(match credential.verify(password) {
@@ -65,11 +65,11 @@ impl EasyOfficeIpcRouter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use easyoffice_formats::MAX_PASSWORD_UNITS;
+    use consorsoffice_formats::MAX_PASSWORD_UNITS;
 
     fn call(action: &str, body: &str) -> String {
         let payload = format!("{{\"sessionAction\":\"{action}\",{body}}}");
-        EasyOfficeIpcRouter::dispatch("evaluate_sheet", &payload).unwrap()
+        ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", &payload).unwrap()
     }
 
     fn pwd_of(answer: &str) -> String {
@@ -151,7 +151,7 @@ mod tests {
             ),
             "{\"unsupported\":\"long\"}"
         );
-        let err = EasyOfficeIpcRouter::dispatch(
+        let err = ConsorsOfficeIpcRouter::dispatch(
             "evaluate_sheet",
             "{\"sessionAction\":\"protectHash\",\"password\":\"hunter2\",\"kind\":\"nope\"}",
         )

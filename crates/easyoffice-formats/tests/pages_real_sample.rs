@@ -1,11 +1,11 @@
 //! Structural check against a real, locally provided `.pages` file (never committed).
 //!
-//! Run with `EASYOFFICE_PAGES_SAMPLE=<path> cargo test -p easyoffice-formats --test
+//! Run with `EASYOFFICE_PAGES_SAMPLE=<path> cargo test -p consorsoffice-formats --test
 //! pages_real_sample -- --ignored --nocapture`. Only counts are printed; no document text.
 
 use std::time::Instant;
 
-use easyoffice_formats::{DecodedContent, DocumentFormat, RichBlock, UniversalFormatConverter};
+use consorsoffice_formats::{DecodedContent, DocumentFormat, RichBlock, UniversalFormatConverter};
 
 #[test]
 #[ignore = "needs EASYOFFICE_PAGES_SAMPLE=<path to a real .pages file>"]

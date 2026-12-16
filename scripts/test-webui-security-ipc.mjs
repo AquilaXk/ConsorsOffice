@@ -449,8 +449,8 @@ test("shell commands: only the desktop bridge calls the Tauri IPC, and it always
   assert.equal([...bridge.matchAll(/internals\.invoke\(/g)].length, 1, "one call site");
   assert.match(bridge, /internals\.invoke\(command, args, \{ headers: \{ \[TOKEN_HEADER\]: token \} \}\)/);
   const rust = readRel("crates/easyoffice-desktop/src/shell_caller.rs");
-  assert.ok(rust.includes(`TOKEN_HEADER: &str = "x-easyoffice-shell"`));
-  assert.match(bridge, /const TOKEN_HEADER = "x-easyoffice-shell"/);
+  assert.ok(rust.includes(`TOKEN_HEADER: &str = "x-consorsoffice-shell"`));
+  assert.match(bridge, /const TOKEN_HEADER = "x-consorsoffice-shell"/);
   assert.match(rust, /TOKEN_GLOBAL: &str = "__EASYOFFICE_SHELL_TOKEN__"/);
   assert.match(bridge, /const TOKEN_GLOBAL = "__EASYOFFICE_SHELL_TOKEN__"/);
 });

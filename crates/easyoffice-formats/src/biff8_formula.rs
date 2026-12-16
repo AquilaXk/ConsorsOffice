@@ -12,7 +12,7 @@
 //! (spreadsheet writers that cover this much of BIFF8 are GPL-licensed or tied to a runtime).
 
 use crate::{
-    EasyOfficeError, XlsxCachedValue, MAX_BIFF8_COL, MAX_BIFF8_RECORD_DATA_LEN, MAX_BIFF8_ROW,
+    ConsorsOfficeError, XlsxCachedValue, MAX_BIFF8_COL, MAX_BIFF8_RECORD_DATA_LEN, MAX_BIFF8_ROW,
 };
 
 const PTG_ADD: u8 = 0x03;
@@ -174,9 +174,9 @@ fn string_record(out: &mut Vec<u8>, text: &str) {
 }
 
 /// The tokens of the formula `expr` of cell (`row`, `col`), within one record.
-pub(crate) fn checked_rgce(row: u32, col: u32, expr: &str) -> Result<Vec<u8>, EasyOfficeError> {
+pub(crate) fn checked_rgce(row: u32, col: u32, expr: &str) -> Result<Vec<u8>, ConsorsOfficeError> {
     let rgce = encode_rgce(expr).map_err(|reason| {
-        EasyOfficeError::InvalidArgument(format!(
+        ConsorsOfficeError::InvalidArgument(format!(
             "BIFF8 수식으로 쓸 수 없는 식입니다 (행 {}, 열 {}): ={expr} ({reason})",
             row + 1,
             col + 1
@@ -184,7 +184,7 @@ pub(crate) fn checked_rgce(row: u32, col: u32, expr: &str) -> Result<Vec<u8>, Ea
     })?;
     let record_len = FORMULA_FIXED_LEN + rgce.len();
     if record_len > MAX_BIFF8_RECORD_DATA_LEN {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "BIFF8 수식 레코드({record_len}바이트)가 레코드 한도 {MAX_BIFF8_RECORD_DATA_LEN}바이트를 초과했습니다."
         )));
     }

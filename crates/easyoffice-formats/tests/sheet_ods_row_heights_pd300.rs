@@ -2,7 +2,7 @@
 //! row of its own height, and a default height that follows the font (`customHeight` off, what every XLSX read gives)
 //! stays out of content.xml bands (preserved via `styles.xml` default-style in PD-345).
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     OdfCodec, OoxmlCodec, RowHeight, SheetStyling, ZipArchiveCodec, ZipSecurityPolicy,
     MAX_ROW_HEIGHTS,
 };

@@ -1,5 +1,5 @@
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::StrictJsonValue;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::StrictJsonValue;
 
 #[test]
 fn slide_parity_ipc_roundtrip_pptx_and_odp_and_rejects_hostile_fields() {
@@ -95,7 +95,7 @@ fn slide_parity_ipc_roundtrip_pptx_and_odp_and_rejects_hostile_fields() {
         ]
     }"##;
 
-    let enc = EasyOfficeIpcRouter::dispatch("convert_document_format", payload).expect("encode");
+    let enc = ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload).expect("encode");
     let enc_json = StrictJsonValue::parse(&enc).expect("parse enc json");
     let b64 = enc_json
         .as_object()
@@ -105,7 +105,8 @@ fn slide_parity_ipc_roundtrip_pptx_and_odp_and_rejects_hostile_fields() {
 
     let open_req =
         format!(r#"{{"action":"decode","fileName":"parity.pptx","sourceBase64":"{b64}"}}"#);
-    let dec = EasyOfficeIpcRouter::dispatch("convert_document_format", &open_req).expect("decode");
+    let dec =
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", &open_req).expect("decode");
     assert!(
         dec.contains("\"fontScheme\":{"),
         "missing fontScheme: {dec}"
@@ -126,6 +127,6 @@ fn slide_parity_ipc_roundtrip_pptx_and_odp_and_rejects_hostile_fields() {
 
     // Hostile bullet level > 4 must fail closed.
     let hostile = r#"{"sourceFormat":"pptx","targetFormat":"pptx","slides":[{"title":"x","bullets":["a"],"bulletLevels":[5]}]}"#;
-    let err = EasyOfficeIpcRouter::dispatch("convert_document_format", hostile);
+    let err = ConsorsOfficeIpcRouter::dispatch("convert_document_format", hostile);
     assert!(err.is_err(), "expected fail-closed: {err:?}");
 }

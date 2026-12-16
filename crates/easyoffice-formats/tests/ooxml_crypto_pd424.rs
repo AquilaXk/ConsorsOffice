@@ -1,6 +1,6 @@
-use easyoffice_formats::encrypted_container::is_ole2_offcrypto_encrypted;
-use easyoffice_formats::{
-    decrypt_ooxml, encrypt_ooxml_agile, DecodedContent, DocumentFormat, EasyOfficeError,
+use consorsoffice_formats::encrypted_container::is_ole2_offcrypto_encrypted;
+use consorsoffice_formats::{
+    decrypt_ooxml, encrypt_ooxml_agile, ConsorsOfficeError, DecodedContent, DocumentFormat,
     FormatDetector, Ole2ContainerCodec, UniversalDocumentModel, UniversalFormatConverter,
 };
 
@@ -58,11 +58,11 @@ fn docx_xlsx_pptx_encrypt_decrypt_full_roundtrip() {
         // Fail-Closed without password
         assert_eq!(
             FormatDetector::detect(&encrypted, Some(fmt.extension())),
-            Err(EasyOfficeError::EncryptedDocumentUnsupported(fmt))
+            Err(ConsorsOfficeError::EncryptedDocumentUnsupported(fmt))
         );
         assert_eq!(
             FormatDetector::detect(&encrypted, None),
-            Err(EasyOfficeError::EncryptedOoxmlUnknownKind)
+            Err(ConsorsOfficeError::EncryptedOoxmlUnknownKind)
         );
         assert_eq!(
             UniversalFormatConverter::decode_rich_with_password(
@@ -70,7 +70,7 @@ fn docx_xlsx_pptx_encrypt_decrypt_full_roundtrip() {
                 Some(name),
                 Some("bad")
             ),
-            Err(EasyOfficeError::WrongPassword)
+            Err(ConsorsOfficeError::WrongPassword)
         );
 
         // Exact ZIP byte recovery + full structured decode (even without extension hint!)
@@ -114,15 +114,15 @@ fn hostile_offcrypto_inputs_fail_closed() {
     // Empty / non-ZIP / oversized password rejected on encrypt
     assert!(matches!(
         encrypt_ooxml_agile(&zip, ""),
-        Err(EasyOfficeError::InvalidArgument(_))
+        Err(ConsorsOfficeError::InvalidArgument(_))
     ));
     assert!(matches!(
         encrypt_ooxml_agile(b"not-a-zip-payload", "pw"),
-        Err(EasyOfficeError::InvalidArgument(_))
+        Err(ConsorsOfficeError::InvalidArgument(_))
     ));
     assert!(matches!(
         encrypt_ooxml_agile(&zip, &"a".repeat(2_000)),
-        Err(EasyOfficeError::InvalidArgument(_))
+        Err(ConsorsOfficeError::InvalidArgument(_))
     ));
 
     // XXE DTD inside EncryptionInfo rejected
@@ -144,7 +144,7 @@ fn hostile_offcrypto_inputs_fail_closed() {
     .unwrap();
     assert_eq!(
         decrypt_ooxml(&xxe_ole2, "pw"),
-        Err(EasyOfficeError::XxeOrExternalEntityDetected)
+        Err(ConsorsOfficeError::XxeOrExternalEntityDetected)
     );
 
     // Unsupported RC4 Standard container rejected
@@ -160,7 +160,7 @@ fn hostile_offcrypto_inputs_fail_closed() {
     .unwrap();
     assert!(matches!(
         decrypt_ooxml(&rc4_ole2, "pw"),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
 
     // Declared plain_len > ciphertext length rejected
@@ -181,6 +181,6 @@ fn hostile_offcrypto_inputs_fail_closed() {
     // Tampering size header fails HMAC integrity check first (SecurityViolation)
     assert!(matches!(
         decrypt_ooxml(&bad_len, "pw"),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
 }

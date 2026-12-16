@@ -5,7 +5,7 @@ use crate::rich_slide::{emu_to_pt, MAX_SLIDE_STROKE_PT};
 use crate::sheet_styling::xlsx_color::parse_argb;
 use crate::sheet_styling::xlsx_view::DEFAULT_THEME;
 use crate::xml_stream::{attr, Attrs, XmlEvent, XmlReader};
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 
 const MAX_THEME_XML_EVENTS: usize = 65_536;
 const MAX_FMT_STYLE_ENTRIES: usize = 16;
@@ -392,7 +392,7 @@ impl Default for PptxThemePalette {
 }
 
 impl PptxThemePalette {
-    pub(crate) fn from_theme_xml(xml: &str) -> Result<Self, EasyOfficeError> {
+    pub(crate) fn from_theme_xml(xml: &str) -> Result<Self, ConsorsOfficeError> {
         let mut palette = Self::default();
         let mut reader = XmlReader::with_budget(xml, MAX_THEME_XML_EVENTS);
         let (mut d, mut scheme_d, mut cur_slot) = (0usize, None::<usize>, None::<ThemeSlot>);

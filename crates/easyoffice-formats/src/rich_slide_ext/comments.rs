@@ -6,7 +6,7 @@
 //! sanitizer and the relationship writer of the deck are used as they are (`pptx_comments.rs`); (3) the part layout is the
 //! legacy comment format of ECMA-376 Part 1 19.4 (`p:cmLst`, `p:cmAuthorLst`).
 
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 
 pub const MAX_SLIDE_COMMENTS: usize = 64;
 pub const MAX_DECK_COMMENTS: usize = 2_048;
@@ -109,7 +109,7 @@ impl CommentLoss {
 }
 
 impl SlideComment {
-    fn validate(&self) -> Result<(), EasyOfficeError> {
+    fn validate(&self) -> Result<(), ConsorsOfficeError> {
         let author_ok = clean_comment_author(&self.author).as_deref() == Some(self.author.as_str());
         let text_ok = !self.text.trim().is_empty()
             && self.text.len() <= MAX_COMMENT_TEXT_BYTES
@@ -124,7 +124,7 @@ impl SlideComment {
         if author_ok && text_ok && date_ok && pos_ok {
             Ok(())
         } else {
-            Err(EasyOfficeError::InvalidArgument(format!(
+            Err(ConsorsOfficeError::InvalidArgument(format!(
                 "슬라이드 메모는 작성자 이름({MAX_COMMENT_AUTHOR_CHARS}자 이하)과 내용({MAX_COMMENT_TEXT_BYTES}바이트 이하)이 있어야 하고 날짜는 YYYY-MM-DDTHH:MM:SS 꼴이어야 합니다."
             )))
         }
@@ -132,9 +132,9 @@ impl SlideComment {
 }
 
 /// Checks the comments of one slide: at most [`MAX_SLIDE_COMMENTS`], each one well formed.
-pub(super) fn validate_list(comments: &[SlideComment]) -> Result<(), EasyOfficeError> {
+pub(super) fn validate_list(comments: &[SlideComment]) -> Result<(), ConsorsOfficeError> {
     if comments.len() > MAX_SLIDE_COMMENTS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "슬라이드 메모 수가 상한({MAX_SLIDE_COMMENTS})을 초과했습니다."
         )));
     }

@@ -2,7 +2,7 @@
 //! paragraph/cell text when a document is converted to another document format, and still
 //! produces sheet content when a document is converted into a workbook.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DecodedContent, DocumentFormat, RichBlock, RichDocument, UniversalFormatConverter,
 };
 

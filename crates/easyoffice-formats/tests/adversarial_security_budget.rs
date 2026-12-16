@@ -1,8 +1,8 @@
 //! Comprehensive adversarial regression tests for format security budgets and low-level optimizations.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     base64_codec, check_thumbnail_png, decode_hwp5_eqedit_script, embed_thumbnail, read_thumbnail,
-    CellBox, DocumentFormat, EasyOfficeError, HwpxCodec, IeeeCrc32, OdfCodec, OoxmlCodec,
+    CellBox, ConsorsOfficeError, DocumentFormat, HwpxCodec, IeeeCrc32, OdfCodec, OoxmlCodec,
     PdfSerializer, SheetFilter, SheetStyling, UniversalDocumentModel, UniversalFormatConverter,
     ZipArchiveCodec, ZipSecurityPolicy,
 };
@@ -31,7 +31,7 @@ fn test_pdf_objstm_duplicate_offset_fails_closed() {
         "PDF with duplicate /ObjStm offsets must fail closed"
     );
     match res.unwrap_err() {
-        EasyOfficeError::CorruptedContainer(msg) => {
+        ConsorsOfficeError::CorruptedContainer(msg) => {
             assert!(
                 msg.contains("중복") || msg.contains("오프셋"),
                 "unexpected error message: {msg}"
@@ -80,7 +80,7 @@ fn test_odf_spaces_bomb_fails_closed() {
     );
     assert!(matches!(
         res.unwrap_err(),
-        EasyOfficeError::ResourceBudgetExceeded(_)
+        ConsorsOfficeError::ResourceBudgetExceeded(_)
     ));
 }
 
@@ -180,17 +180,17 @@ fn test_hwpx_huge_row_addr_table_bomb_fails_closed() {
         table_xml, table_xml, table_xml, table_xml, table_xml, table_xml
     );
 
-    let base_doc = easyoffice_formats::RichDocument {
+    let base_doc = consorsoffice_formats::RichDocument {
         page_frame: Default::default(),
         title: "HWPX 표 폭탄".to_string(),
-        blocks: vec![easyoffice_formats::RichBlock::Paragraph(
-            easyoffice_formats::RichParagraph {
-                runs: vec![easyoffice_formats::RichRun::plain("단락")],
+        blocks: vec![consorsoffice_formats::RichBlock::Paragraph(
+            consorsoffice_formats::RichParagraph {
+                runs: vec![consorsoffice_formats::RichRun::plain("단락")],
                 ..Default::default()
             },
         )],
         official_agency: None,
-        ..easyoffice_formats::RichDocument::default()
+        ..consorsoffice_formats::RichDocument::default()
     };
     let base_hwpx =
         UniversalFormatConverter::encode_rich(&base_doc, DocumentFormat::Hwpx, None).unwrap();
@@ -216,7 +216,7 @@ fn test_hwpx_huge_row_addr_table_bomb_fails_closed() {
     );
     assert!(matches!(
         res.unwrap_err(),
-        EasyOfficeError::ResourceBudgetExceeded(_)
+        ConsorsOfficeError::ResourceBudgetExceeded(_)
     ));
 }
 
@@ -245,7 +245,7 @@ fn test_xlsx_full_column_filter_does_not_explode_rows() {
 
     let res = OoxmlCodec::pack_xlsx_multi_styled(&sheets, &caches, &stylings);
     assert!(
-        matches!(res, Err(EasyOfficeError::ResourceBudgetExceeded(_))),
+        matches!(res, Err(ConsorsOfficeError::ResourceBudgetExceeded(_))),
         "full-column autoFilter must fail closed before allocating millions of rows"
     );
 }
@@ -275,17 +275,17 @@ fn test_hwpx_table_outside_p_does_not_duplicate_paragraphs() {
  </hp:tbl>
 </hs:sec>"#;
 
-    let base_doc = easyoffice_formats::RichDocument {
+    let base_doc = consorsoffice_formats::RichDocument {
         page_frame: Default::default(),
         title: "HWPX 표 중복 방지".to_string(),
-        blocks: vec![easyoffice_formats::RichBlock::Paragraph(
-            easyoffice_formats::RichParagraph {
-                runs: vec![easyoffice_formats::RichRun::plain("본문")],
+        blocks: vec![consorsoffice_formats::RichBlock::Paragraph(
+            consorsoffice_formats::RichParagraph {
+                runs: vec![consorsoffice_formats::RichRun::plain("본문")],
                 ..Default::default()
             },
         )],
         official_agency: None,
-        ..easyoffice_formats::RichDocument::default()
+        ..consorsoffice_formats::RichDocument::default()
     };
     let base_hwpx =
         UniversalFormatConverter::encode_rich(&base_doc, DocumentFormat::Hwpx, None).unwrap();

@@ -16,14 +16,14 @@ final class HwpPreviewProvider: QLPreviewProvider, QLPreviewingController {
 
     func providePreview(for request: QLFilePreviewRequest) async throws -> QLPreviewReply {
         do {
-            let fileData = try easyOfficeQuickLookReadFile(request.fileURL)
-            let result = fileData.withUnsafeBytes { rawBuffer -> EasyOfficeQuickLookRenderResult in
+            let fileData = try consorsOfficeQuickLookReadFile(request.fileURL)
+            let result = fileData.withUnsafeBytes { rawBuffer -> ConsorsOfficeQuickLookRenderResult in
                 eo_ql_render_preview_pdf(rawBuffer.bindMemory(to: UInt8.self).baseAddress, fileData.count)
             }
-            guard result.status == EasyOfficeQuickLookStatus.ok.rawValue else {
-                throw EasyOfficeQuickLookError.status(result.status)
+            guard result.status == ConsorsOfficeQuickLookStatus.ok.rawValue else {
+                throw ConsorsOfficeQuickLookError.status(result.status)
             }
-            let data = try easyOfficeQuickLookData(from: result.bytes)
+            let data = try consorsOfficeQuickLookData(from: result.bytes)
             let size = CGSize(width: max(1, result.width), height: max(1, result.height))
             Self.logger.info("Preview ready pages=\(result.page_count, privacy: .public) bytes=\(data.count, privacy: .public)")
             let title = request.fileURL.lastPathComponent
@@ -32,7 +32,7 @@ final class HwpPreviewProvider: QLPreviewProvider, QLPreviewingController {
                 return data
             }
         } catch {
-            Self.logger.warning("Preview skipped reason=\(easyOfficeQuickLookFailureReason(for: error), privacy: .public)")
+            Self.logger.warning("Preview skipped reason=\(consorsOfficeQuickLookFailureReason(for: error), privacy: .public)")
             throw error
         }
     }

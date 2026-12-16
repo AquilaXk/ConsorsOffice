@@ -18,7 +18,7 @@ use crate::rich_slide_ext::{
     MAX_SLIDE_ANIMS, MAX_SOFT_EDGE_PT, MIN_LINE_SPACING_PCT,
 };
 use crate::xml_stream::{attr, Attrs, XmlEvent};
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 
 use crate::xml_stream::local_name as loc;
 
@@ -294,8 +294,8 @@ impl OdpExtStyles {
     pub(crate) fn background(
         &self,
         page: &PageStyle,
-        mut resolve_image: impl FnMut(&str) -> Result<crate::RichImage, EasyOfficeError>,
-    ) -> Result<Option<crate::SlideBackground>, EasyOfficeError> {
+        mut resolve_image: impl FnMut(&str) -> Result<crate::RichImage, ConsorsOfficeError>,
+    ) -> Result<Option<crate::SlideBackground>, ConsorsOfficeError> {
         Ok(match page.fill.as_str() {
             "solid" => page.color.clone().map(crate::SlideBackground::Solid),
             "gradient" => {
@@ -602,7 +602,7 @@ fn option_of(class: AnimClass, effect: AnimEffect, fixed: Option<u8>, sub: Optio
 pub(crate) fn parse_timeline(
     events: &[XmlEvent<'_>],
     out: &mut Vec<RawAnim>,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let mut depth = 0usize;
     let mut cur: Option<(usize, RawAnim)> = None;
     for ev in events {
@@ -673,7 +673,7 @@ pub(crate) fn parse_timeline(
                         }
                         if !a.spid.is_empty() {
                             if out.len() >= MAX_SLIDE_ANIMS {
-                                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                                     "ODP 슬라이드 애니메이션 수가 상한({MAX_SLIDE_ANIMS})을 초과했습니다."
                                 )));
                             }

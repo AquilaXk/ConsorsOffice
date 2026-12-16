@@ -1,6 +1,6 @@
 // Support for scripts/bench-webui.mjs: the WebUI measured in a real headless browser against the real
 // engine. A small Node server serves `crates/easyoffice-app/ui` from disk (so a working-tree edit needs
-// no rebuild) and forwards `POST /api/ipc` to `easyoffice-app --serve`; the browser is driven over CDP.
+// no rebuild) and forwards `POST /api/ipc` to `consorsoffice-app --serve`; the browser is driven over CDP.
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -23,7 +23,7 @@ export function startUiServer({ enginePort, port, ui = UI_DIR, inputs }) {
       req.on("end", () => {
         const body = Buffer.concat(chunks);
         const up = http.request(
-          { host: "127.0.0.1", port: enginePort, path: "/api/ipc", method: "POST", headers: { "Content-Type": "application/json", "X-EasyOffice-Ipc": "1", "Content-Length": body.length, Origin: `http://127.0.0.1:${enginePort}` } },
+          { host: "127.0.0.1", port: enginePort, path: "/api/ipc", method: "POST", headers: { "Content-Type": "application/json", "X-ConsorsOffice-Ipc": "1", "Content-Length": body.length, Origin: `http://127.0.0.1:${enginePort}` } },
           (r) => { res.writeHead(r.statusCode, r.headers); r.pipe(res); },
         );
         up.on("error", () => { if (res.headersSent) res.destroy(); else { res.writeHead(502); res.end(); } });

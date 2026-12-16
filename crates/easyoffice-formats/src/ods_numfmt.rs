@@ -15,7 +15,7 @@ use crate::rtf_xml_helpers::{extract_attr_from_fragment, extract_odf_blocks_in_o
 use crate::XmlSanitizer;
 
 /// Namespace of the `eo:` extension attributes the writer declares.
-pub(crate) const EO_NS: &str = "urn:easyoffice:odf-extension:1";
+pub(crate) const EO_NS: &str = "urn:consorsoffice:odf-extension:1";
 /// Namespace of the data style elements.
 pub(crate) const NUMBER_NS: &str = "urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0";
 

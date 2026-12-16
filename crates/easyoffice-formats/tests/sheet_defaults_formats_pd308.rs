@@ -3,9 +3,9 @@
 
 use std::io::Cursor;
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     default_col_px, default_row_centipt_for_font, max_digit_px, read_sheet_styling,
-    DefaultColWidth, DefaultFont, DocumentFormat, EasyOfficeError, LegacyOle2Codec,
+    ConsorsOfficeError, DefaultColWidth, DefaultFont, DocumentFormat, LegacyOle2Codec,
     LegacyXlsPayload, OdfCodec, OdsUnpacked, Ole2ContainerCodec, OoxmlCodec, RowHeight, SheetLinks,
     SheetStyling, ZipArchiveCodec, ZipSecurityPolicy, CALIBRI_ROW_HEIGHT_CENTIPT, GRID_ROW_PX,
     STANDARD_ROW_HEIGHT_CENTIPT,
@@ -250,7 +250,7 @@ fn ods_rejects_out_of_bounds_widths_and_handles_hostile_default_style() {
     };
     assert!(matches!(
         OdfCodec::pack_ods_multi_styled(&sample_cells(), &[bad_col]),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     let bad_row = SheetStyling {
@@ -259,7 +259,7 @@ fn ods_rejects_out_of_bounds_widths_and_handles_hostile_default_style() {
     };
     assert!(matches!(
         OdfCodec::pack_ods_multi_styled(&sample_cells(), &[bad_row]),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // Hostile attributes inside style:default-style fail closed cleanly + giant col repeat does not OOM.
@@ -389,7 +389,7 @@ fn xls_biff8_korean_font_layout_records_and_hostile_bounds() {
             &[SheetLinks::default()],
             &[bad_col]
         ),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // Malformed / truncated BIFF8 layout records fail closed without panic.

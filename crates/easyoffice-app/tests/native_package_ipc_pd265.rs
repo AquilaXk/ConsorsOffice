@@ -1,8 +1,8 @@
 //! PD-265: the `.eobase` / `.eoboard` edit packages through `convert_document_format`
 //! (`encode_package` writes one, `decode` of a package file reads one back, hostile input is refused).
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{deflate_zlib, IeeeCrc32, StrictJsonValue};
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{deflate_zlib, IeeeCrc32, StrictJsonValue};
 
 const IPC: &str = "convert_document_format";
 
@@ -27,7 +27,7 @@ fn png_1x1() -> Vec<u8> {
 }
 
 fn dispatch(payload: &str) -> Result<String, String> {
-    EasyOfficeIpcRouter::dispatch(IPC, payload).map_err(|err| err.to_string())
+    ConsorsOfficeIpcRouter::dispatch(IPC, payload).map_err(|err| err.to_string())
 }
 
 fn parse(json: &str) -> Vec<(String, StrictJsonValue)> {
@@ -42,7 +42,7 @@ fn text<'a>(entries: &'a [(String, StrictJsonValue)], key: &str) -> &'a str {
 }
 
 fn encode_request(kind: &str, model: &str, media: &str) -> String {
-    let model = EasyOfficeIpcRouter::escape_json_str(model);
+    let model = ConsorsOfficeIpcRouter::escape_json_str(model);
     format!(r#"{{"action":"encode_package","kind":"{kind}","model":"{model}","media":[{media}]}}"#)
 }
 
@@ -68,7 +68,7 @@ fn a_base_model_survives_encode_and_decode_unchanged() {
 
 #[test]
 fn a_board_keeps_its_picture_bytes() {
-    let png = EasyOfficeIpcRouter::encode_base64(&png_1x1());
+    let png = ConsorsOfficeIpcRouter::encode_base64(&png_1x1());
     let media = format!(r#"{{"path":"media/img-1.png","base64":"{png}"}}"#);
     let model = r#"{"nodes":[{"id":"n1","media":"media/img-1.png"}]}"#;
     let written = parse(&dispatch(&encode_request("board", model, &media)).unwrap());
@@ -105,7 +105,7 @@ fn a_request_outside_the_format_is_refused() {
         dispatch(&encode_request("base", "{\"a\":1,\"a\":2}", "")).is_err(),
         "duplicate key"
     );
-    let png = EasyOfficeIpcRouter::encode_base64(&png_1x1());
+    let png = ConsorsOfficeIpcRouter::encode_base64(&png_1x1());
     let media = format!(r#"{{"path":"media/a.png","base64":"{png}"}}"#);
     assert!(
         dispatch(&encode_request("base", "{}", &media)).is_err(),
@@ -131,7 +131,7 @@ fn a_package_opened_under_the_wrong_name_or_with_a_wrong_body_is_refused() {
         dispatch(&decode_request("보드.eoboard", b64)).is_err(),
         "a base package named as a board"
     );
-    let garbage = EasyOfficeIpcRouter::encode_base64(b"PK\x03\x04 not really a package");
+    let garbage = ConsorsOfficeIpcRouter::encode_base64(b"PK\x03\x04 not really a package");
     assert!(dispatch(&decode_request("a.eobase", &garbage)).is_err());
     assert!(dispatch(&decode_request("a.eobase", "")).is_err());
 }
@@ -139,7 +139,7 @@ fn a_package_opened_under_the_wrong_name_or_with_a_wrong_body_is_refused() {
 #[test]
 fn a_package_cut_in_the_middle_is_refused() {
     let written = parse(&dispatch(&encode_request("base", "{\"a\":1}", "")).unwrap());
-    let bytes = EasyOfficeIpcRouter::decode_base64(text(&written, "convertedBase64")).unwrap();
-    let cut = EasyOfficeIpcRouter::encode_base64(&bytes[..bytes.len() / 2]);
+    let bytes = ConsorsOfficeIpcRouter::decode_base64(text(&written, "convertedBase64")).unwrap();
+    let cut = ConsorsOfficeIpcRouter::encode_base64(&bytes[..bytes.len() / 2]);
     assert!(dispatch(&decode_request("a.eobase", &cut)).is_err());
 }

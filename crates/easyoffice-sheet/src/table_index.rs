@@ -10,8 +10,8 @@
 
 use crate::names::{name_key, NameKey};
 use crate::{CellRange, Expr, FastMap, FormulaError, PackedCellCoordinate, WorkbookEngine};
-use easyoffice_formats::{
-    fold_name, resolve, tables_within_bounds, CellBox, EasyOfficeError, RefError, SheetTable,
+use consorsoffice_formats::{
+    fold_name, resolve, tables_within_bounds, CellBox, ConsorsOfficeError, RefError, SheetTable,
     StructuredRef, MAX_TABLES, MAX_TABLE_COLUMNS_TOTAL,
 };
 use std::collections::HashSet;
@@ -254,7 +254,7 @@ impl TableIndex {
         sheet: &str,
         tables: Vec<SheetTable>,
         sheet_order: &[&str],
-    ) -> Result<Self, EasyOfficeError> {
+    ) -> Result<Self, ConsorsOfficeError> {
         let mut all: Vec<(String, SheetTable)> = self
             .entries
             .iter()
@@ -272,7 +272,7 @@ impl TableIndex {
         if all.len() > MAX_TABLES
             || all.iter().map(|(_, t)| t.columns.len()).sum::<usize>() > MAX_TABLE_COLUMNS_TOTAL
         {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "표 개수·열 개수가 한도({MAX_TABLES}개)를 넘었습니다."
             )));
         }
@@ -366,7 +366,7 @@ impl TableIndex {
         let &i = self.by_name.get(folded)?;
         let sref = StructuredRef {
             items: 0,
-            columns: easyoffice_formats::Columns::All,
+            columns: consorsoffice_formats::Columns::All,
             at: false,
         };
         Some(self.resolve(ctx, Some(&self.entries[i].table.name), &sref))

@@ -1,9 +1,9 @@
 //! Structured JSON IPC roundtrip and fail-closed validation for multi-section Pages
 //! `frameCopy` snapshots (`PD-312`).
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{
-    base64_codec, DecodedContent, EasyOfficeError, RichBlock, StrictJsonValue,
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{
+    base64_codec, ConsorsOfficeError, DecodedContent, RichBlock, StrictJsonValue,
     UniversalFormatConverter,
 };
 
@@ -12,8 +12,8 @@ fn field<'a>(v: &'a StrictJsonValue, key: &str) -> Option<&'a StrictJsonValue> {
         .and_then(|obj| StrictJsonValue::get_field(obj, key))
 }
 
-fn dispatch(payload: &str) -> Result<String, EasyOfficeError> {
-    EasyOfficeIpcRouter::dispatch("convert_document_format", payload)
+fn dispatch(payload: &str) -> Result<String, ConsorsOfficeError> {
+    ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload)
 }
 
 #[test]
@@ -112,7 +112,7 @@ fn structured_ipc_frame_copy_accepts_string_and_bool_and_fails_closed_on_invalid
             r#"{{"sourceFormat":"pages","targetFormat":"docx","blocks":[{{"type":"paragraph","frameCopy":{bad_val},"runs":[{{"text":"x"}}]}}]}}"#
         );
         assert!(
-            matches!(dispatch(&req), Err(EasyOfficeError::InvalidArgument(_))),
+            matches!(dispatch(&req), Err(ConsorsOfficeError::InvalidArgument(_))),
             "expected InvalidArgument for frameCopy={bad_val}"
         );
     }
@@ -124,7 +124,7 @@ fn structured_ipc_frame_copy_accepts_string_and_bool_and_fails_closed_on_invalid
     assert!(
         matches!(
             dispatch(&too_long_req),
-            Err(EasyOfficeError::ResourceBudgetExceeded(_))
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
         ),
         "expected ResourceBudgetExceeded for >64KiB frameCopy"
     );

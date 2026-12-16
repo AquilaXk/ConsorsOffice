@@ -135,7 +135,7 @@ fn trim_3d_move(
 /// Formats `name` for formula prefixes, quoting with doubled apostrophes when required by
 /// ECMA-376 §18.17 identifier rules.
 pub fn quote_sheet_name(name: &str) -> String {
-    if easyoffice_formats::sheet_name_needs_quotes(name) {
+    if consorsoffice_formats::sheet_name_needs_quotes(name) {
         format!("'{}'", name.replace('\'', "''"))
     } else {
         name.to_string()
@@ -143,8 +143,8 @@ pub fn quote_sheet_name(name: &str) -> String {
 }
 
 fn quote_sheet_span(start: &str, end: &str) -> String {
-    if !easyoffice_formats::sheet_name_needs_quotes(start)
-        && !easyoffice_formats::sheet_name_needs_quotes(end)
+    if !consorsoffice_formats::sheet_name_needs_quotes(start)
+        && !consorsoffice_formats::sheet_name_needs_quotes(end)
     {
         format!("{start}:{end}")
     } else {

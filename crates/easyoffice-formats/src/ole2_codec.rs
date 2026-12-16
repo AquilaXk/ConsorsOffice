@@ -1,7 +1,7 @@
 pub use crate::hwp5_codec::*;
 pub use crate::legacy_ole2_codec::*;
 pub(crate) use crate::rtf_xml_helpers::*;
-use crate::{ContainerFamily, EasyOfficeError, FormatDetector, Ole2SecurityGuard};
+use crate::{ConsorsOfficeError, ContainerFamily, FormatDetector, Ole2SecurityGuard};
 
 /// Named stream inside an OLE2 Compound File Binary Format (CFBF) container.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,7 +98,7 @@ impl Ole2ContainerCodec {
         }
     }
 
-    pub(crate) fn validate_cfb_entry_name(name: &str) -> Result<(), EasyOfficeError> {
+    pub(crate) fn validate_cfb_entry_name(name: &str) -> Result<(), ConsorsOfficeError> {
         if name.is_empty()
             || name == "."
             || name == ".."
@@ -106,7 +106,7 @@ impl Ole2ContainerCodec {
                 .chars()
                 .any(|c| matches!(c, '/' | '\\' | ':' | '!' | '\0'))
         {
-            return Err(EasyOfficeError::SecurityViolation(format!(
+            return Err(ConsorsOfficeError::SecurityViolation(format!(
                 "OLE2 디렉터리 엔트리 이름에 허용되지 않는 문자 또는 경로 세그먼트가 포함되었습니다: {name}"
             )));
         }
@@ -150,11 +150,11 @@ impl Ole2ContainerCodec {
         dir_bytes: &mut [u8],
         entry_idx: usize,
         node: &Ole2DirNode<'_>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let base = entry_idx * Self::DIR_ENTRY_SIZE;
         let units: Vec<u16> = node.name.encode_utf16().collect();
         if units.len() > 31 {
-            return Err(EasyOfficeError::InvalidArgument(format!(
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
                 "OLE2 디렉터리 이름 길이(31 UTF-16 코드 유닛) 초과: {}",
                 node.name
             )));
@@ -175,14 +175,14 @@ impl Ole2ContainerCodec {
 }
 
 impl Ole2SecurityGuard {
-    fn parse_and_validate_sector_size(container_bytes: &[u8]) -> Result<usize, EasyOfficeError> {
+    fn parse_and_validate_sector_size(container_bytes: &[u8]) -> Result<usize, ConsorsOfficeError> {
         if container_bytes.len() < Self::SECTOR_SIZE * 2 {
-            return Err(EasyOfficeError::CorruptedContainer(
+            return Err(ConsorsOfficeError::CorruptedContainer(
                 "OLE2 컨테이너 크기가 최소 섹터 크기보다 작습니다.".to_string(),
             ));
         }
         if !container_bytes.starts_with(&FormatDetector::OLE2_MAGIC) {
-            return Err(EasyOfficeError::SignatureMismatch {
+            return Err(ConsorsOfficeError::SignatureMismatch {
                 expected: ContainerFamily::Ole2Cfbf,
                 detail: "OLE2 CFBF 시그니처 불일치".to_string(),
             });
@@ -193,20 +193,20 @@ impl Ole2SecurityGuard {
         let valid_v3 = (major_ver == 3 || major_ver == 4) && sector_shift == 9 && mini_shift == 6;
         let valid_v4 = major_ver == 4 && sector_shift == 12 && mini_shift == 6;
         if !valid_v3 && !valid_v4 {
-            return Err(EasyOfficeError::CorruptedContainer(format!("유효하지 않은 OLE2 버전/섹터 시프트(v{major_ver}, shift={sector_shift}/{mini_shift})")));
+            return Err(ConsorsOfficeError::CorruptedContainer(format!("유효하지 않은 OLE2 버전/섹터 시프트(v{major_ver}, shift={sector_shift}/{mini_shift})")));
         }
         let sector_size = 1usize << (sector_shift as usize);
         if container_bytes.len() < sector_size * 2
             || !container_bytes.len().is_multiple_of(sector_size)
         {
-            return Err(EasyOfficeError::CorruptedContainer(
+            return Err(ConsorsOfficeError::CorruptedContainer(
                 "OLE2 컨테이너 크기가 섹터 크기 배수가 아닙니다.".to_string(),
             ));
         }
         Ok(sector_size)
     }
 
-    pub fn validate_header_and_fat(container_bytes: &[u8]) -> Result<Vec<u32>, EasyOfficeError> {
+    pub fn validate_header_and_fat(container_bytes: &[u8]) -> Result<Vec<u32>, ConsorsOfficeError> {
         let sector_size = Self::parse_and_validate_sector_size(container_bytes)?;
         let entries_per_fat_sector = sector_size / 4;
         let difat_entries_per_sector = entries_per_fat_sector - 1;
@@ -216,14 +216,14 @@ impl Ole2SecurityGuard {
         let total_sectors = (container_bytes.len() / sector_size) - 1;
 
         if fat_sector_count == 0 || fat_sector_count > total_sectors {
-            return Err(EasyOfficeError::SecurityViolation(format!("OLE2 FAT 섹터 개수({fat_sector_count})가 허용 범위(1..={total_sectors})를 벗어났습니다.")));
+            return Err(ConsorsOfficeError::SecurityViolation(format!("OLE2 FAT 섹터 개수({fat_sector_count})가 허용 범위(1..={total_sectors})를 벗어났습니다.")));
         }
         if fat_sector_count <= Self::MAX_FAT_SECTORS {
             if num_difat_sectors != 0
                 || (first_difat_sector != Self::END_OF_CHAIN
                     && first_difat_sector != Self::FREE_SECTOR)
             {
-                return Err(EasyOfficeError::SecurityViolation(
+                return Err(ConsorsOfficeError::SecurityViolation(
                     "OLE2 헤더 DIFAT 섹터 수와 FAT 섹터 수가 불일치합니다.".to_string(),
                 ));
             }
@@ -236,7 +236,7 @@ impl Ole2SecurityGuard {
                 || first_difat_sector == Self::FREE_SECTOR
                 || fat_sector_count > max_difat_capacity
             {
-                return Err(EasyOfficeError::SecurityViolation(
+                return Err(ConsorsOfficeError::SecurityViolation(
                     "OLE2 DIFAT 체인 헤더 정보가 유효하지 않습니다.".to_string(),
                 ));
             }
@@ -248,12 +248,12 @@ impl Ole2SecurityGuard {
             let fat_sec_u32 = read_u32_le(container_bytes, 76 + slot * 4)?;
             let fat_sec_idx = fat_sec_u32 as usize;
             if fat_sec_idx >= total_sectors {
-                return Err(EasyOfficeError::CorruptedContainer(
+                return Err(ConsorsOfficeError::CorruptedContainer(
                     "OLE2 FAT 섹터 인덱스가 파일 범위를 벗어났습니다.".to_string(),
                 ));
             }
             if !fat_sector_visited.insert(fat_sec_u32) {
-                return Err(EasyOfficeError::SecurityViolation(
+                return Err(ConsorsOfficeError::SecurityViolation(
                     "OLE2 헤더 DIFAT에 중복된 FAT 섹터 인덱스가 있습니다.".to_string(),
                 ));
             }
@@ -265,7 +265,7 @@ impl Ole2SecurityGuard {
         let mut difat_steps = 0usize;
         while difat_steps < num_difat_sectors {
             if difat_sec == Self::END_OF_CHAIN || difat_sec == Self::FREE_SECTOR {
-                return Err(EasyOfficeError::CorruptedContainer(
+                return Err(ConsorsOfficeError::CorruptedContainer(
                     "OLE2 DIFAT 체인이 조기 종료되었습니다.".to_string(),
                 ));
             }
@@ -274,7 +274,7 @@ impl Ole2SecurityGuard {
                 || !difat_visited.insert(difat_sec)
                 || !fat_sector_visited.insert(difat_sec)
             {
-                return Err(EasyOfficeError::SecurityViolation(
+                return Err(ConsorsOfficeError::SecurityViolation(
                     "OLE2 DIFAT 체인이 유효하지 않거나 순환/중복됩니다.".to_string(),
                 ));
             }
@@ -283,12 +283,12 @@ impl Ole2SecurityGuard {
                 let fat_sec = read_u32_le(container_bytes, d_offset + slot * 4)?;
                 if fat_sector_indices.len() < fat_sector_count {
                     if fat_sec == Self::FREE_SECTOR || fat_sec == Self::END_OF_CHAIN {
-                        return Err(EasyOfficeError::CorruptedContainer(
+                        return Err(ConsorsOfficeError::CorruptedContainer(
                             "OLE2 DIFAT 섹터 내 필수 FAT 인덱스가 비어 있습니다.".to_string(),
                         ));
                     }
                     if (fat_sec as usize) >= total_sectors || !fat_sector_visited.insert(fat_sec) {
-                        return Err(EasyOfficeError::SecurityViolation(
+                        return Err(ConsorsOfficeError::SecurityViolation(
                             "OLE2 DIFAT 내 FAT 섹터 인덱스가 범위를 벗어났거나 중복됩니다."
                                 .to_string(),
                         ));
@@ -301,12 +301,12 @@ impl Ole2SecurityGuard {
         }
 
         if difat_sec != Self::END_OF_CHAIN && difat_sec != Self::FREE_SECTOR {
-            return Err(EasyOfficeError::SecurityViolation(
+            return Err(ConsorsOfficeError::SecurityViolation(
                 "OLE2 DIFAT 체인이 END_OF_CHAIN으로 끝나지 않았습니다.".to_string(),
             ));
         }
         if fat_sector_indices.len() != fat_sector_count {
-            return Err(EasyOfficeError::CorruptedContainer(
+            return Err(ConsorsOfficeError::CorruptedContainer(
                 "OLE2 FAT 섹터 인덱스 수집 개수가 헤더와 일치하지 않습니다.".to_string(),
             ));
         }
@@ -328,14 +328,14 @@ impl Ole2SecurityGuard {
         container_bytes: &[u8],
         fat: &[u32],
         start_sector: u32,
-    ) -> Result<Vec<u32>, EasyOfficeError> {
+    ) -> Result<Vec<u32>, ConsorsOfficeError> {
         if container_bytes.len() < Self::SECTOR_SIZE * 2 {
-            return Err(EasyOfficeError::CorruptedContainer(
+            return Err(ConsorsOfficeError::CorruptedContainer(
                 "OLE2 컨테이너 크기가 최소 섹터 크기보다 작습니다.".to_string(),
             ));
         }
         if !container_bytes.starts_with(&FormatDetector::OLE2_MAGIC) {
-            return Err(EasyOfficeError::SignatureMismatch {
+            return Err(ConsorsOfficeError::SignatureMismatch {
                 expected: ContainerFamily::Ole2Cfbf,
                 detail: "OLE2 CFBF 헤더 시그니처 불일치".to_string(),
             });
@@ -345,7 +345,7 @@ impl Ole2SecurityGuard {
             0 | 9 => Self::SECTOR_SIZE,
             12 => 4096,
             _ => {
-                return Err(EasyOfficeError::CorruptedContainer(format!(
+                return Err(ConsorsOfficeError::CorruptedContainer(format!(
                     "유효하지 않은 OLE2 섹터 시프트({sector_shift})"
                 )))
             }
@@ -353,7 +353,7 @@ impl Ole2SecurityGuard {
         if container_bytes.len() < sector_size * 2
             || !container_bytes.len().is_multiple_of(sector_size)
         {
-            return Err(EasyOfficeError::CorruptedContainer(
+            return Err(ConsorsOfficeError::CorruptedContainer(
                 "OLE2 컨테이너 크기가 섹터 크기 배수가 아닙니다.".to_string(),
             ));
         }
@@ -368,7 +368,7 @@ impl Ole2SecurityGuard {
             || fat_sector_count > total_sectors
             || fat_sector_count > max_allowed
         {
-            return Err(EasyOfficeError::SecurityViolation(format!(
+            return Err(ConsorsOfficeError::SecurityViolation(format!(
                 "OLE2 FAT 섹터 개수({fat_sector_count})가 허용 범위를 벗어났습니다."
             )));
         }
@@ -380,12 +380,12 @@ impl Ole2SecurityGuard {
         while current != Self::END_OF_CHAIN {
             let idx = current as usize;
             if idx >= total_sectors || idx >= fat.len() {
-                return Err(EasyOfficeError::CorruptedContainer(format!(
+                return Err(ConsorsOfficeError::CorruptedContainer(format!(
                     "OLE2 FAT 체인이 유효하지 않은 섹터({current})를 참조합니다."
                 )));
             }
             if !visited.insert(current) {
-                return Err(EasyOfficeError::SecurityViolation(format!(
+                return Err(ConsorsOfficeError::SecurityViolation(format!(
                     "OLE2 FAT 섹터 체인 순환 루프가 감지되었습니다 (sector: {current})."
                 )));
             }
@@ -396,15 +396,15 @@ impl Ole2SecurityGuard {
         Ok(chain)
     }
 
-    pub fn validate_hwp5_file_header(header_bytes: &[u8]) -> Result<u32, EasyOfficeError> {
+    pub fn validate_hwp5_file_header(header_bytes: &[u8]) -> Result<u32, ConsorsOfficeError> {
         if header_bytes.len() < Self::HWP5_FILE_HEADER_LEN {
-            return Err(EasyOfficeError::CorruptedContainer(format!(
+            return Err(ConsorsOfficeError::CorruptedContainer(format!(
                 "HWP 5.0 FileHeader 길이({})가 256바이트보다 작습니다.",
                 header_bytes.len()
             )));
         }
         if !header_bytes.starts_with(Self::HWP5_SIGNATURE) {
-            return Err(EasyOfficeError::SignatureMismatch {
+            return Err(ConsorsOfficeError::SignatureMismatch {
                 expected: ContainerFamily::Ole2Cfbf,
                 detail: "HWP 5.0 'HWP Document File' 시그니처가 없습니다.".to_string(),
             });
@@ -412,7 +412,7 @@ impl Ole2SecurityGuard {
         let version = read_u32_le(header_bytes, 32)?;
         let flags = read_u32_le(header_bytes, 36)?;
         if (flags & Self::HWP5_FLAG_ENCRYPTED) != 0 || (flags & Self::HWP5_FLAG_DISTRIBUTION) != 0 {
-            return Err(EasyOfficeError::EncryptedDocumentUnsupported(
+            return Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
                 crate::DocumentFormat::Hwp,
             ));
         }
@@ -474,7 +474,7 @@ mod tests {
             }
             let res = Ole2ContainerCodec::unpack(&hacked);
             assert!(
-                matches!(res, Err(EasyOfficeError::SecurityViolation(_))),
+                matches!(res, Err(ConsorsOfficeError::SecurityViolation(_))),
                 "bad CFB name {bad:?} was not rejected: {res:?}"
             );
         }

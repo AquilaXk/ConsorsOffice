@@ -12,7 +12,7 @@ use crate::decode_budget::DecodeBudget;
 use crate::rich_image::RichImage;
 pub use crate::rich_table_cells::*;
 pub use crate::rich_table_style::*;
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 
 /// Largest row or column span of one region (15 bits, so a cell state fits in a `u32`).
 pub const MAX_MERGE_SPAN: u32 = 0x7FFF;
@@ -600,7 +600,7 @@ impl TableAssembler {
         text: String,
         col_span: u32,
         budget: &mut DecodeBudget,
-    ) -> Result<(usize, u32), EasyOfficeError> {
+    ) -> Result<(usize, u32), ConsorsOfficeError> {
         let col = self.row.len();
         self.open.remove(&col);
         let mut span = col_span.max(1);
@@ -634,13 +634,17 @@ impl TableAssembler {
     }
 
     /// Adds a plain cell.
-    pub fn cell(&mut self, text: String, budget: &mut DecodeBudget) -> Result<(), EasyOfficeError> {
+    pub fn cell(
+        &mut self,
+        text: String,
+        budget: &mut DecodeBudget,
+    ) -> Result<(), ConsorsOfficeError> {
         self.push_spanning(text, 1, budget)?;
         Ok(())
     }
 
     /// Adds a covered cell (no text of its own); regions are declared by their anchor.
-    pub fn covered(&mut self, budget: &mut DecodeBudget) -> Result<(), EasyOfficeError> {
+    pub fn covered(&mut self, budget: &mut DecodeBudget) -> Result<(), ConsorsOfficeError> {
         self.cell(String::new(), budget)
     }
 
@@ -652,7 +656,7 @@ impl TableAssembler {
         row_span: u32,
         col_span: u32,
         budget: &mut DecodeBudget,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let col = self.row.len();
         self.cell(text, budget)?;
         if row_span <= 1 && col_span <= 1 {
@@ -673,7 +677,7 @@ impl TableAssembler {
         text: String,
         col_span: u32,
         budget: &mut DecodeBudget,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let (col, span) = self.push_spanning(text, col_span, budget)?;
         if span > 1 {
             self.merges.push(self.region(col, 1, span));
@@ -688,7 +692,7 @@ impl TableAssembler {
         text: String,
         col_span: u32,
         budget: &mut DecodeBudget,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let (col, span) = self.push_spanning(text, col_span, budget)?;
         self.merges.push(self.region(col, 1, span));
         self.open.insert(col, self.merges.len() - 1);
@@ -703,7 +707,7 @@ impl TableAssembler {
         text: String,
         col_span: u32,
         budget: &mut DecodeBudget,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let col = self.row.len();
         let row = self.rows.len() as u32;
         let col_span = col_span.max(1);
@@ -730,7 +734,10 @@ impl TableAssembler {
     }
 
     /// The table, and the number of regions that were dropped while building or validating.
-    pub fn finish(self, budget: &mut DecodeBudget) -> Result<(RichTable, usize), EasyOfficeError> {
+    pub fn finish(
+        self,
+        budget: &mut DecodeBudget,
+    ) -> Result<(RichTable, usize), ConsorsOfficeError> {
         let header_cost = self
             .rows
             .len()

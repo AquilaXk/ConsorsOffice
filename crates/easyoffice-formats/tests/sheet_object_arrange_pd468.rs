@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 use std::io::Write;
 
-use easyoffice_formats::{
-    encode_sheet_pdf, ChartAnchor, ChartKind, ChartLegendPos, EasyOfficeError, OdfCodec,
+use consorsoffice_formats::{
+    encode_sheet_pdf, ChartAnchor, ChartKind, ChartLegendPos, ConsorsOfficeError, OdfCodec,
     OdsUnpacked, OoxmlCodec, RichImage, SheetChart, SheetFloatingImage, SheetFloatingShape,
     SheetObjectArrange, SheetObjectGroup, SheetObjectTransform, SheetShapeGradient, SheetShapeKind,
     SheetStyling, ZipArchiveCodec, ZipSecurityPolicy, MAX_OBJECT_ARRANGE_ENTRIES,
@@ -718,7 +718,7 @@ fn fail_closed_ods_reader_refuses_many_empty_draw_groups() {
     );
     let res = OdfCodec::unpack_ods_with_styling(&pack_ods_content_xml(&content_xml));
     assert!(
-        matches!(res, Err(EasyOfficeError::ResourceBudgetExceeded(_))),
+        matches!(res, Err(ConsorsOfficeError::ResourceBudgetExceeded(_))),
         "excessive empty <draw:g/> must fail closed with ResourceBudgetExceeded, got: {res:?}"
     );
 }
@@ -807,7 +807,7 @@ fn xlsx_chart_long_name_duplicate_names_and_shape_id_collision_roundtrip() {
     let mut seen_ids = std::collections::HashSet::new();
     for c in &st1.charts {
         assert!(
-            c.id.len() <= easyoffice_formats::MAX_OBJECT_ID_BYTES,
+            c.id.len() <= consorsoffice_formats::MAX_OBJECT_ID_BYTES,
             "chart id exceeds MAX_OBJECT_ID_BYTES: {}",
             c.id.len()
         );
@@ -964,7 +964,7 @@ fn multi_drawing_isolates_chart_group_ids_enforces_group_cap_and_blocks_proto_gr
     let d_empty = make_grp_drawing("A", half, false);
     let cap_res = OoxmlCodec::unpack_xlsx_with_styling(&build_two_drawings(&d_empty, &d_empty));
     assert!(
-        matches!(cap_res, Err(EasyOfficeError::ResourceBudgetExceeded(_))),
+        matches!(cap_res, Err(ConsorsOfficeError::ResourceBudgetExceeded(_))),
         "got {cap_res:?}"
     );
 

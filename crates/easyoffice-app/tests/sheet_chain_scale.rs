@@ -2,8 +2,8 @@
 //! the same in every format and the time grows in step with the number of formulas, so a few
 //! hundred sheets of a few hundred rows do not take minutes.
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{LegacyOle2Codec, ZipArchiveCodec, ZipSecurityPolicy};
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{LegacyOle2Codec, ZipArchiveCodec, ZipSecurityPolicy};
 use std::time::Instant;
 
 const ROWS: usize = 40;
@@ -41,10 +41,12 @@ fn chain_payload(dst: &str, sheets: usize, rows: usize) -> String {
 }
 
 fn save(dst: &str, sheets: usize, rows: usize) -> Vec<u8> {
-    let json =
-        EasyOfficeIpcRouter::dispatch("convert_document_format", &chain_payload(dst, sheets, rows))
-            .unwrap();
-    EasyOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap()
+    let json = ConsorsOfficeIpcRouter::dispatch(
+        "convert_document_format",
+        &chain_payload(dst, sheets, rows),
+    )
+    .unwrap();
+    ConsorsOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap()
 }
 
 /// The cached `<v>` values of one sheet part, in cell order.
@@ -85,7 +87,7 @@ fn saving_a_chain_of_sheets_scales_with_the_formula_count() {
     let payload = |sheets| chain_payload("xlsx", sheets, ROWS);
     let (small, large) = (payload(50), payload(100));
     let run = |body: &str| {
-        EasyOfficeIpcRouter::dispatch("convert_document_format", body).unwrap();
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", body).unwrap();
     };
     run(&small);
     let mut best_pair = (f64::INFINITY, 1.0_f64, f64::INFINITY);

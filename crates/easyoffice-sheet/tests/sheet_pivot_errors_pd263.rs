@@ -2,7 +2,7 @@
 //! (the cell, the row and column totals and the grand total it feeds), and Count counts it.
 #![allow(clippy::unwrap_used, reason = "integration tests assert via unwrap")]
 
-use easyoffice_sheet::{
+use consorsoffice_sheet::{
     pivot_error_of, CellRange, DynamicPivotSpec, FormulaError, PivotAggregation, WorkbookEngine,
 };
 use std::time::Duration;
@@ -22,7 +22,7 @@ fn workbook() -> WorkbookEngine {
     wb
 }
 
-fn dynamic(wb: &WorkbookEngine, agg: PivotAggregation) -> easyoffice_sheet::DynamicPivotSummary {
+fn dynamic(wb: &WorkbookEngine, agg: PivotAggregation) -> consorsoffice_sheet::DynamicPivotSummary {
     let spec = DynamicPivotSpec {
         range: CellRange::parse("A1:B5").unwrap(),
         header: true,

@@ -1,5 +1,5 @@
 use super::{assert_bool, assert_err, assert_num, assert_rel, assert_text};
-use easyoffice_sheet::{FormulaError, SheetEngine};
+use consorsoffice_sheet::{FormulaError, SheetEngine};
 
 #[test]
 fn string_transform_split_unicode_and_byte_width() {

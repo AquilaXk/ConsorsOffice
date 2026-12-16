@@ -204,7 +204,7 @@ export const sheetP1Pd493Steps = [
     await page.waitForSelector("#sheet-options-dialog[open]", { state: "hidden" });
 
     const state = await page.evaluate(() => ({
-      stored: JSON.parse(localStorage.getItem("easyoffice.sheet-options")),
+      stored: JSON.parse(localStorage.getItem("consorsoffice.sheet-options")),
       activeRef: document.getElementById("active-cell-ref").textContent.trim(),
       col2: document.querySelector("#sheet-grid thead th[data-col='B']").textContent.trim(),
       gridlines: document.getElementById("sheet-grid").dataset.gridlines,

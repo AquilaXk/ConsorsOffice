@@ -1,6 +1,6 @@
 //! 콤보 차트 계열 전체 유형(세로 막대·꺾은선·영역) 및 보조 축 XLSX 왕복·Fail-Closed 시험(PD-476).
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     ChartAnchor, ChartFormatOptions, ChartKind, ChartLegendPos, ChartSeriesRef, ComboSeriesKind,
     ComboSeriesSpec, OdsUnpacked, OoxmlCodec, SheetChart, SheetStyling, MAX_SERIES_PER_CHART,
 };
@@ -149,9 +149,9 @@ fn combo_chart_single_secondary_group_and_order_tag_priority_roundtrip() {
     assert_eq!(parsed.format.combo_series, specs);
 
     // Verify `<c:order>` takes precedence over preceding `<c:idx>` in third-party DrawingML combo charts.
-    let entries = easyoffice_formats::ZipArchiveCodec::unpack(
+    let entries = consorsoffice_formats::ZipArchiveCodec::unpack(
         &xlsx,
-        &easyoffice_formats::ZipSecurityPolicy::default(),
+        &consorsoffice_formats::ZipSecurityPolicy::default(),
     )
     .unwrap();
     let repacked_entries: Vec<(String, Vec<u8>)> = entries
@@ -176,7 +176,7 @@ fn combo_chart_single_secondary_group_and_order_tag_priority_roundtrip() {
         })
         .collect();
     let swapped_xlsx =
-        easyoffice_formats::ZipArchiveCodec::pack_deflate(&repacked_entries).unwrap();
+        consorsoffice_formats::ZipArchiveCodec::pack_deflate(&repacked_entries).unwrap();
     let (_, swapped_stylings) = OoxmlCodec::unpack_xlsx_with_styling(&swapped_xlsx).unwrap();
     let swapped_chart = &swapped_stylings[0].1.charts[0];
     assert_eq!(swapped_chart.series[0].name, "비용");

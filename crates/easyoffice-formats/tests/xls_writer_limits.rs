@@ -1,8 +1,8 @@
 //! `.xls` writer limits: sheet names spreadsheet programs accept, records that fit their 16-bit length, and
 //! text that merely starts with `=` stored as text rather than as a formula record.
 
-use easyoffice_formats::{
-    DocumentFormat, EasyOfficeError, LegacyOle2Codec, LegacyXlsPayload, Ole2ContainerCodec,
+use consorsoffice_formats::{
+    ConsorsOfficeError, DocumentFormat, LegacyOle2Codec, LegacyXlsPayload, Ole2ContainerCodec,
     UniversalDocumentModel, UniversalFormatConverter,
 };
 
@@ -135,7 +135,7 @@ fn a_formula_that_cannot_fit_one_record_is_refused_not_truncated() {
     };
     let err = LegacyOle2Codec::pack_xls(&payload).unwrap_err();
     assert!(
-        matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)),
+        matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)),
         "{err}"
     );
 
@@ -158,7 +158,10 @@ fn a_formula_outside_the_token_set_is_refused_with_its_cell() {
         cells: vec![(0, 0, "1".to_string()), (4, 2, "=Sheet2!A1+1".to_string())],
     };
     let err = LegacyOle2Codec::pack_xls(&payload).unwrap_err();
-    assert!(matches!(err, EasyOfficeError::InvalidArgument(_)), "{err}");
+    assert!(
+        matches!(err, ConsorsOfficeError::InvalidArgument(_)),
+        "{err}"
+    );
     assert!(err.to_string().contains("행 5, 열 3"), "{err}");
 }
 

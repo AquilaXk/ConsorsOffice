@@ -1,7 +1,7 @@
 //! Sheet and workbook protection survives XLSX and ODS round trips, a password is only ever a digest,
 //! and hostile attributes stay in the model without opening to any password (PD-216).
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     CellBox, CellStyle, Credential, OdfCodec, OoxmlCodec, PasswordCheck, ProtectedRange,
     SheetProtection, SheetStyling, Unsupported, WorkbookProtection, ZipArchiveCodec,
     ZipSecurityPolicy, DELETE_ROWS, FORMAT_CELLS, INSERT_ROWS, NEW_SHEET_DENY, SORT,
@@ -226,7 +226,7 @@ fn a_file_written_by_another_program_is_read() {
     assert!(!p.allows(INSERT_ROWS));
     assert_eq!(
         p.deny,
-        NEW_SHEET_DENY & !(FORMAT_CELLS | DELETE_ROWS) | easyoffice_formats::SELECT_LOCKED_CELLS
+        NEW_SHEET_DENY & !(FORMAT_CELLS | DELETE_ROWS) | consorsoffice_formats::SELECT_LOCKED_CELLS
     );
     // The digest is kept as it is and written back.
     let again = pack_xlsx(&read);
@@ -325,8 +325,8 @@ fn read_ods(bytes: &[u8]) -> Vec<SheetStyling> {
 fn ods_styling() -> SheetStyling {
     let mut protect = SheetProtection::locked_with(Credential::new_odf("암호 pw").unwrap());
     protect.deny &= !(INSERT_ROWS
-        | easyoffice_formats::SELECT_LOCKED_CELLS
-        | easyoffice_formats::SELECT_UNLOCKED_CELLS);
+        | consorsoffice_formats::SELECT_LOCKED_CELLS
+        | consorsoffice_formats::SELECT_UNLOCKED_CELLS);
     let mut st = styled();
     st.protect = Some(protect);
     st.unlocked_cols = vec![(4, 5)];
@@ -539,10 +539,10 @@ fn a_hostile_range_list_and_flag_values_never_open_what_the_file_closed() {
     assert!(started.elapsed() < std::time::Duration::from_secs(5));
     assert_eq!(
         read[0].protect.as_ref().unwrap().ranges[0].areas.len(),
-        easyoffice_formats::MAX_RANGE_AREAS
+        consorsoffice_formats::MAX_RANGE_AREAS
     );
     // More protected ranges than the bound fail the open.
-    let many: String = (0..=easyoffice_formats::MAX_PROTECTED_RANGES)
+    let many: String = (0..=consorsoffice_formats::MAX_PROTECTED_RANGES)
         .map(|i| format!("<protectedRange sqref=\"A1\" name=\"R{i}\"/>"))
         .collect();
     let bytes = replace_part(&base, "xl/worksheets/sheet1.xml", |xml| {
@@ -564,7 +564,7 @@ fn a_hostile_range_list_and_flag_values_never_open_what_the_file_closed() {
     assert!(
         !p.allows(FORMAT_CELLS)
             && !p.allows(INSERT_ROWS)
-            && !p.allows(easyoffice_formats::SELECT_LOCKED_CELLS)
+            && !p.allows(consorsoffice_formats::SELECT_LOCKED_CELLS)
     );
     assert!(p.allows(SORT), "a value that is a boolean is read as one");
     let bytes = replace_part(&base, "xl/workbook.xml", |xml| {

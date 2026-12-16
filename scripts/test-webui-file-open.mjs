@@ -8,7 +8,7 @@ import { readText } from "./test-support/read-text.mjs";
 
 const INDEX_HTML = readText(
   fileURLToPath(new URL("../crates/easyoffice-app/ui/index.html", import.meta.url)));
-const AUTOSAVE_KEY = "easyoffice.workspace.autosave.v1";
+const AUTOSAVE_KEY = "consorsoffice.workspace.autosave.v1";
 const enc = new TextEncoder();
 
 function makeFile(name, bytes, size = bytes.length) {
@@ -624,7 +624,7 @@ test("pictures, super/subscripts, indents and line spacing show in the editor", 
   const img = editor.querySelector("img.doc-inline-image");
   assert.ok(img, "picture block becomes an <img>");
   assert.equal(img.getAttribute("alt"), '작은 "그림" <b>');
-  assert.equal(img.getAttribute("src"), "blob:easyoffice-test", "bytes are shown through a blob: URL");
+  assert.equal(img.getAttribute("src"), "blob:consorsoffice-test", "bytes are shown through a blob: URL");
   assert.equal(img.getAttribute("contenteditable"), "false");
 
   assert.equal(editor.querySelector("sup").textContent, "2");
@@ -664,7 +664,7 @@ test("undo and redo of an opened picture keep it displayable and savable", async
   const snapshot = document.defaultView.__EASYOFFICE_SHEET_UTILS__.serializeDomChildren(editor);
   document.defaultView.__EASYOFFICE_SHEET_UTILS__.restoreDomChildren(editor, snapshot, document);
   const img = editor.querySelector("img");
-  assert.equal(img.getAttribute("src"), "blob:easyoffice-test");
+  assert.equal(img.getAttribute("src"), "blob:consorsoffice-test");
   userClick(studioItem(document, "studio-save"));
   await flushAsyncTurns(20);
   assert.deepEqual(converts().at(-1).blocks, SAVED_RICH_BLOCKS);

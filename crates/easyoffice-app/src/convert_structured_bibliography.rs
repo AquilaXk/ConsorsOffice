@@ -1,23 +1,25 @@
 //! The sources of the citations in the structured document JSON (PD-457), both ways.
 //!
 //! Document: `"bibliography"` is `{"style", "sources":[{"tag", "type", "authors":[{"last","first","middle"}], "corporate",
-//! "fields":{"Title": "…"}}]}`. A list past the bounds of `easyoffice_formats::rich_bibliography` (a style that is not
+//! "fields":{"Title": "…"}}]}`. A list past the bounds of `consorsoffice_formats::rich_bibliography` (a style that is not
 //! listed, more than `MAX_SOURCES` sources, a repeated tag, a text that is long or holds a control character, a field that is
 //! not listed) rejects the save instead of being cut.
 
 use std::fmt::Write;
 
-use easyoffice_formats::json_out::push_json_string as push_json_str;
-use easyoffice_formats::rich_bibliography::{RichBibliography, RichPerson, RichSource};
-use easyoffice_formats::{EasyOfficeError, RichDocument};
+use consorsoffice_formats::json_out::push_json_string as push_json_str;
+use consorsoffice_formats::rich_bibliography::{RichBibliography, RichPerson, RichSource};
+use consorsoffice_formats::{ConsorsOfficeError, RichDocument};
 
 use super::{as_array, as_object, field, invalid, opt_str, JsonObject};
 
-fn text(obj: &JsonObject, key: &str) -> Result<String, EasyOfficeError> {
+fn text(obj: &JsonObject, key: &str) -> Result<String, ConsorsOfficeError> {
     Ok(opt_str(obj, key)?.unwrap_or_default().to_string())
 }
 
-fn person(value: &easyoffice_formats::StrictJsonValue) -> Result<RichPerson, EasyOfficeError> {
+fn person(
+    value: &consorsoffice_formats::StrictJsonValue,
+) -> Result<RichPerson, ConsorsOfficeError> {
     let obj = as_object(value, "bibliography.authors")?;
     Ok(RichPerson {
         last: text(obj, "last")?,
@@ -26,7 +28,9 @@ fn person(value: &easyoffice_formats::StrictJsonValue) -> Result<RichPerson, Eas
     })
 }
 
-fn source(value: &easyoffice_formats::StrictJsonValue) -> Result<RichSource, EasyOfficeError> {
+fn source(
+    value: &consorsoffice_formats::StrictJsonValue,
+) -> Result<RichSource, ConsorsOfficeError> {
     let obj = as_object(value, "bibliography.sources")?;
     let authors = match field(obj, "authors") {
         Some(list) => as_array(list, "bibliography.authors")?
@@ -61,7 +65,7 @@ fn source(value: &easyoffice_formats::StrictJsonValue) -> Result<RichSource, Eas
 /// The list of a document payload, checked; `None` when the payload has none.
 pub(crate) fn parse_bibliography(
     entries: &JsonObject,
-) -> Result<Option<RichBibliography>, EasyOfficeError> {
+) -> Result<Option<RichBibliography>, ConsorsOfficeError> {
     let Some(value) = field(entries, "bibliography") else {
         return Ok(None);
     };
@@ -133,8 +137,8 @@ pub(crate) fn write_bibliography(out: &mut String, doc: &RichDocument) {
 mod tests {
     use super::*;
 
-    fn parse(json: &str) -> Result<Option<RichBibliography>, EasyOfficeError> {
-        let value = easyoffice_formats::StrictJsonValue::parse(json).unwrap();
+    fn parse(json: &str) -> Result<Option<RichBibliography>, ConsorsOfficeError> {
+        let value = consorsoffice_formats::StrictJsonValue::parse(json).unwrap();
         parse_bibliography(value.as_object().unwrap())
     }
 

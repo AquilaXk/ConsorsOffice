@@ -1,13 +1,13 @@
 //! 데이터 테이블과 시나리오 요약의 엔진 계산(PD-464).
 
-use easyoffice_sheet::whatif::data_table::{
+use consorsoffice_sheet::whatif::data_table::{
     compute as compute_with, DataTableResult, DataTableSpec, MAX_TABLE_CELLS,
 };
-use easyoffice_sheet::whatif::scenario::{
+use consorsoffice_sheet::whatif::scenario::{
     summarize as summarize_with, ScenarioInput, SummaryValues, MAX_CHANGING_CELLS,
 };
-use easyoffice_sheet::whatif::{CellAddr, WhatIfError};
-use easyoffice_sheet::{EvaluatedCellValue, WorkbookEngine};
+use consorsoffice_sheet::whatif::{CellAddr, WhatIfError};
+use consorsoffice_sheet::{EvaluatedCellValue, WorkbookEngine};
 use std::sync::atomic::AtomicBool;
 
 fn compute(wb: &WorkbookEngine, spec: &DataTableSpec) -> Result<DataTableResult, WhatIfError> {
@@ -50,7 +50,7 @@ fn a_cancel_request_stops_a_data_table_and_a_scenario_summary_before_the_next_ev
 }
 
 fn cell(a1: &str) -> CellAddr {
-    let at = easyoffice_sheet::PackedCellCoordinate::parse_a1(a1).unwrap();
+    let at = consorsoffice_sheet::PackedCellCoordinate::parse_a1(a1).unwrap();
     CellAddr::new("S", at.row(), at.col()).unwrap()
 }
 

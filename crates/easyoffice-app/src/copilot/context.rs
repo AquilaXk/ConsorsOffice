@@ -3,7 +3,7 @@
 //! 코파일럿 요청의 문서 문맥(`context`)과 선택(`selection`) 해석. 모든 배열·문자열은 상한을 두고,
 //! 넘으면 잘라 쓰지 않고 요청 전체를 거부한다.
 
-use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
+use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
 
 use super::types::{
     opt_scalar_string, opt_str, MAX_BASE_FIELDS, MAX_BASE_RECORDS, MAX_BASE_TABLES,
@@ -148,10 +148,10 @@ fn bounded_text<'a>(
     key: &str,
     limit: usize,
     what: &str,
-) -> Result<&'a str, EasyOfficeError> {
+) -> Result<&'a str, ConsorsOfficeError> {
     let text = opt_str(obj, key)?.unwrap_or("");
     if text.len() > limit {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "{what} 길이가 상한({limit} bytes)을 초과했습니다."
         )));
     }
@@ -163,15 +163,15 @@ fn bounded_array<'a>(
     key: &str,
     limit: usize,
     what: &str,
-) -> Result<&'a [StrictJsonValue], EasyOfficeError> {
+) -> Result<&'a [StrictJsonValue], ConsorsOfficeError> {
     match StrictJsonValue::get_field(obj, key) {
         None | Some(StrictJsonValue::Null) => Ok(&[]),
         Some(v) => {
             let items = v.as_array().ok_or_else(|| {
-                EasyOfficeError::InvalidArgument(format!("'{what}'는 배열이어야 합니다."))
+                ConsorsOfficeError::InvalidArgument(format!("'{what}'는 배열이어야 합니다."))
             })?;
             if items.len() > limit {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "{what} 수({})가 상한({limit}개)을 초과했습니다.",
                     items.len()
                 )));
@@ -190,23 +190,25 @@ fn opt_usize_field(obj: &[(String, StrictJsonValue)], key: &str) -> Option<usize
 fn nested_object<'a>(
     obj: &'a [(String, StrictJsonValue)],
     key: &str,
-) -> Result<Option<&'a [(String, StrictJsonValue)]>, EasyOfficeError> {
+) -> Result<Option<&'a [(String, StrictJsonValue)]>, ConsorsOfficeError> {
     match StrictJsonValue::get_field(obj, key) {
         None | Some(StrictJsonValue::Null) => Ok(None),
         Some(v) => v.as_object().map(Some).ok_or_else(|| {
-            EasyOfficeError::InvalidArgument(format!("'context.{key}'는 객체여야 합니다."))
+            ConsorsOfficeError::InvalidArgument(format!("'context.{key}'는 객체여야 합니다."))
         }),
     }
 }
 
-fn parse_base_context(obj: &[(String, StrictJsonValue)]) -> Result<BaseContext, EasyOfficeError> {
+fn parse_base_context(
+    obj: &[(String, StrictJsonValue)],
+) -> Result<BaseContext, ConsorsOfficeError> {
     let mut tables = Vec::new();
     for item in bounded_array(obj, "tables", MAX_BASE_TABLES, "context.base.tables")? {
         let name = item.as_str().ok_or_else(|| {
-            EasyOfficeError::InvalidArgument("테이블 이름은 문자열이어야 합니다.".to_string())
+            ConsorsOfficeError::InvalidArgument("테이블 이름은 문자열이어야 합니다.".to_string())
         })?;
         if name.len() > MAX_BASE_TEXT_BYTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "테이블 이름이 상한을 초과했습니다.".to_string(),
             ));
         }
@@ -216,7 +218,7 @@ fn parse_base_context(obj: &[(String, StrictJsonValue)]) -> Result<BaseContext, 
     let mut fields = Vec::new();
     for item in bounded_array(obj, "fields", MAX_BASE_FIELDS, "context.base.fields")? {
         let f_obj = item.as_object().ok_or_else(|| {
-            EasyOfficeError::InvalidArgument("BASE 필드 항목은 객체여야 합니다.".to_string())
+            ConsorsOfficeError::InvalidArgument("BASE 필드 항목은 객체여야 합니다.".to_string())
         })?;
         fields.push(BaseField {
             name: bounded_text(f_obj, "name", MAX_BASE_TEXT_BYTES, "필드 이름")?.to_string(),
@@ -226,20 +228,20 @@ fn parse_base_context(obj: &[(String, StrictJsonValue)]) -> Result<BaseContext, 
     let mut records = Vec::new();
     for item in bounded_array(obj, "records", MAX_BASE_RECORDS, "context.base.records")? {
         let cells = item.as_array().ok_or_else(|| {
-            EasyOfficeError::InvalidArgument("BASE 레코드는 배열이어야 합니다.".to_string())
+            ConsorsOfficeError::InvalidArgument("BASE 레코드는 배열이어야 합니다.".to_string())
         })?;
         if cells.len() > MAX_BASE_FIELDS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "BASE 레코드의 칸 수가 상한을 초과했습니다.".to_string(),
             ));
         }
         let mut row = Vec::with_capacity(cells.len());
         for cell in cells {
             let text = cell.to_scalar_string().ok_or_else(|| {
-                EasyOfficeError::InvalidArgument("BASE 칸은 스칼라 값이어야 합니다.".to_string())
+                ConsorsOfficeError::InvalidArgument("BASE 칸은 스칼라 값이어야 합니다.".to_string())
             })?;
             if text.len() > MAX_BASE_TEXT_BYTES {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "BASE 칸 문자열이 상한을 초과했습니다.".to_string(),
                 ));
             }
@@ -257,11 +259,13 @@ fn parse_base_context(obj: &[(String, StrictJsonValue)]) -> Result<BaseContext, 
     })
 }
 
-fn parse_board_context(obj: &[(String, StrictJsonValue)]) -> Result<BoardContext, EasyOfficeError> {
+fn parse_board_context(
+    obj: &[(String, StrictJsonValue)],
+) -> Result<BoardContext, ConsorsOfficeError> {
     let mut nodes = Vec::new();
     for item in bounded_array(obj, "nodes", MAX_BOARD_NODES, "context.board.nodes")? {
         let n_obj = item.as_object().ok_or_else(|| {
-            EasyOfficeError::InvalidArgument("BOARD 요소는 객체여야 합니다.".to_string())
+            ConsorsOfficeError::InvalidArgument("BOARD 요소는 객체여야 합니다.".to_string())
         })?;
         nodes.push(BoardNode {
             id: bounded_text(n_obj, "id", MAX_BOARD_TEXT_BYTES, "요소 ID")?.to_string(),
@@ -277,7 +281,7 @@ fn parse_board_context(obj: &[(String, StrictJsonValue)]) -> Result<BoardContext
         "context.board.connectors",
     )? {
         let c_obj = item.as_object().ok_or_else(|| {
-            EasyOfficeError::InvalidArgument("BOARD 연결선은 객체여야 합니다.".to_string())
+            ConsorsOfficeError::InvalidArgument("BOARD 연결선은 객체여야 합니다.".to_string())
         })?;
         connectors.push((
             bounded_text(c_obj, "from", MAX_BOARD_TEXT_BYTES, "연결선 시작")?.to_string(),
@@ -294,7 +298,7 @@ fn parse_board_context(obj: &[(String, StrictJsonValue)]) -> Result<BoardContext
 
 pub(super) fn parse_selection(
     entries: &[(String, StrictJsonValue)],
-) -> Result<SelectionContext, EasyOfficeError> {
+) -> Result<SelectionContext, ConsorsOfficeError> {
     let Some(val) = StrictJsonValue::get_field(entries, "selection") else {
         return Ok(SelectionContext::default());
     };
@@ -304,7 +308,7 @@ pub(super) fn parse_selection(
     if let Some(raw_str) = val.as_str() {
         let trimmed = raw_str.trim();
         if trimmed.len() > 100 {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "선택 범위 문자열이 너무 깁니다.".to_string(),
             ));
         }
@@ -314,7 +318,7 @@ pub(super) fn parse_selection(
         });
     }
     let obj = val.as_object().ok_or_else(|| {
-        EasyOfficeError::InvalidArgument("'selection' 필드는 객체여야 합니다.".to_string())
+        ConsorsOfficeError::InvalidArgument("'selection' 필드는 객체여야 합니다.".to_string())
     })?;
     let sheet = opt_str(obj, "sheet")?
         .map(str::trim)
@@ -325,7 +329,7 @@ pub(super) fn parse_selection(
         .filter(|s| !s.is_empty())
         .map(ToString::to_string);
     if range.as_ref().is_some_and(|r| r.len() > 100) {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "선택 범위 문자열이 너무 깁니다.".to_string(),
         ));
     }
@@ -334,7 +338,7 @@ pub(super) fn parse_selection(
         Some("title") => Some(SlideField::Title),
         Some("body") => Some(SlideField::Body),
         Some(_) => {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "'selection.slideField'는 title 또는 body여야 합니다.".to_string(),
             ))
         }
@@ -351,7 +355,7 @@ pub(super) fn parse_selection(
 
 pub(super) fn parse_context(
     entries: &[(String, StrictJsonValue)],
-) -> Result<CopilotContext, EasyOfficeError> {
+) -> Result<CopilotContext, ConsorsOfficeError> {
     let Some(val) = StrictJsonValue::get_field(entries, "context") else {
         return Ok(CopilotContext::default());
     };
@@ -359,7 +363,7 @@ pub(super) fn parse_context(
         return Ok(CopilotContext::default());
     }
     let obj = val.as_object().ok_or_else(|| {
-        EasyOfficeError::InvalidArgument("'context' 필드는 객체여야 합니다.".to_string())
+        ConsorsOfficeError::InvalidArgument("'context' 필드는 객체여야 합니다.".to_string())
     })?;
 
     let sheet = if let Some(s_val) = StrictJsonValue::get_field(obj, "sheet") {
@@ -367,7 +371,9 @@ pub(super) fn parse_context(
             None
         } else {
             let s_obj = s_val.as_object().ok_or_else(|| {
-                EasyOfficeError::InvalidArgument("'context.sheet'는 객체여야 합니다.".to_string())
+                ConsorsOfficeError::InvalidArgument(
+                    "'context.sheet'는 객체여야 합니다.".to_string(),
+                )
             })?;
             let name = opt_str(s_obj, "name")?
                 .map(str::trim)
@@ -387,12 +393,12 @@ pub(super) fn parse_context(
                 "context.sheet.tabs",
             )? {
                 let s = tab_val.as_str().ok_or_else(|| {
-                    EasyOfficeError::InvalidArgument(
+                    ConsorsOfficeError::InvalidArgument(
                         "'context.sheet.tabs' 항목은 문자열이어야 합니다.".to_string(),
                     )
                 })?;
                 if s.len() > 128 {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                         "시트 탭 이름 길이가 상한(128 bytes)을 초과했습니다.".to_string(),
                     ));
                 }
@@ -422,7 +428,7 @@ pub(super) fn parse_context(
             None
         } else {
             let d_obj = d_val.as_object().ok_or_else(|| {
-                EasyOfficeError::InvalidArgument("'context.doc'는 객체여야 합니다.".to_string())
+                ConsorsOfficeError::InvalidArgument("'context.doc'는 객체여야 합니다.".to_string())
             })?;
             Some(parse_doc_context(d_obj)?)
         }
@@ -435,7 +441,9 @@ pub(super) fn parse_context(
             None
         } else {
             let sl_obj = sl_val.as_object().ok_or_else(|| {
-                EasyOfficeError::InvalidArgument("'context.slide'는 객체여야 합니다.".to_string())
+                ConsorsOfficeError::InvalidArgument(
+                    "'context.slide'는 객체여야 합니다.".to_string(),
+                )
             })?;
             Some(parse_slide_context(sl_obj)?)
         }
@@ -448,11 +456,11 @@ pub(super) fn parse_context(
             None
         } else {
             let p_obj = p_val.as_object().ok_or_else(|| {
-                EasyOfficeError::InvalidArgument("'context.pdf'는 객체여야 합니다.".to_string())
+                ConsorsOfficeError::InvalidArgument("'context.pdf'는 객체여야 합니다.".to_string())
             })?;
             let text = opt_str(p_obj, "text")?.unwrap_or("").to_string();
             if text.len() > MAX_TEXT_CONTEXT_BYTES {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "PDF 추출 텍스트 크기가 상한을 초과했습니다.".to_string(),
                 ));
             }
@@ -492,7 +500,7 @@ pub(super) fn parse_context(
 
 fn parse_sheet_cells(
     obj: &[(String, StrictJsonValue)],
-) -> Result<Vec<SheetCellInput>, EasyOfficeError> {
+) -> Result<Vec<SheetCellInput>, ConsorsOfficeError> {
     let Some(cells_val) = StrictJsonValue::get_field(obj, "cells") else {
         return Ok(Vec::new());
     };
@@ -500,10 +508,10 @@ fn parse_sheet_cells(
         return Ok(Vec::new());
     }
     let items = cells_val.as_array().ok_or_else(|| {
-        EasyOfficeError::InvalidArgument("'sheet.cells'는 배열이어야 합니다.".to_string())
+        ConsorsOfficeError::InvalidArgument("'sheet.cells'는 배열이어야 합니다.".to_string())
     })?;
     if items.len() > MAX_SHEET_CELLS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "시트 셀 수({})가 상한({MAX_SHEET_CELLS}개)을 초과했습니다.",
             items.len()
         )));
@@ -511,7 +519,7 @@ fn parse_sheet_cells(
     let mut out = Vec::with_capacity(items.len());
     for item in items {
         let cell_obj = item.as_object().ok_or_else(|| {
-            EasyOfficeError::InvalidArgument("시트 셀 항목은 객체여야 합니다.".to_string())
+            ConsorsOfficeError::InvalidArgument("시트 셀 항목은 객체여야 합니다.".to_string())
         })?;
         let coord = match opt_str(cell_obj, "coord")? {
             Some(c) => c,
@@ -532,18 +540,18 @@ fn parse_sheet_cells(
     Ok(out)
 }
 
-fn parse_doc_context(obj: &[(String, StrictJsonValue)]) -> Result<DocContext, EasyOfficeError> {
+fn parse_doc_context(obj: &[(String, StrictJsonValue)]) -> Result<DocContext, ConsorsOfficeError> {
     let mut total_bytes = 0usize;
     let paragraphs = match StrictJsonValue::get_field(obj, "paragraphs") {
         None | Some(StrictJsonValue::Null) => Vec::new(),
         Some(v) => {
             let items = v.as_array().ok_or_else(|| {
-                EasyOfficeError::InvalidArgument(
+                ConsorsOfficeError::InvalidArgument(
                     "'doc.paragraphs'는 배열이어야 합니다.".to_string(),
                 )
             })?;
             if items.len() > MAX_DOC_PARAGRAPHS {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "문서 문단 수({})가 상한({MAX_DOC_PARAGRAPHS}개)을 초과했습니다.",
                     items.len()
                 )));
@@ -555,14 +563,14 @@ fn parse_doc_context(obj: &[(String, StrictJsonValue)]) -> Result<DocContext, Ea
                     StrictJsonValue::Str(s) => {
                         total_bytes = total_bytes.saturating_add(s.len());
                         if total_bytes > MAX_TEXT_CONTEXT_BYTES {
-                            return Err(EasyOfficeError::ResourceBudgetExceeded(
+                            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                                 "문서 문단 총 크기가 상한을 초과했습니다.".to_string(),
                             ));
                         }
                         out.push(Some(s.clone()));
                     }
                     _ => {
-                        return Err(EasyOfficeError::InvalidArgument(
+                        return Err(ConsorsOfficeError::InvalidArgument(
                             "'doc.paragraphs' 항목은 문자열 또는 null이어야 합니다.".to_string(),
                         ));
                     }
@@ -573,7 +581,7 @@ fn parse_doc_context(obj: &[(String, StrictJsonValue)]) -> Result<DocContext, Ea
     };
     let selected_text = opt_str(obj, "selectedText")?.unwrap_or("").to_string();
     if total_bytes.saturating_add(selected_text.len()) > MAX_TEXT_CONTEXT_BYTES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "문서 선택 텍스트 크기가 상한을 초과했습니다.".to_string(),
         ));
     }
@@ -584,7 +592,9 @@ fn parse_doc_context(obj: &[(String, StrictJsonValue)]) -> Result<DocContext, Ea
     })
 }
 
-fn parse_slide_context(obj: &[(String, StrictJsonValue)]) -> Result<SlideContext, EasyOfficeError> {
+fn parse_slide_context(
+    obj: &[(String, StrictJsonValue)],
+) -> Result<SlideContext, ConsorsOfficeError> {
     let active_index = StrictJsonValue::get_field(obj, "activeIndex")
         .and_then(StrictJsonValue::as_u64)
         .and_then(|v| usize::try_from(v).ok())
@@ -594,10 +604,12 @@ fn parse_slide_context(obj: &[(String, StrictJsonValue)]) -> Result<SlideContext
         None | Some(StrictJsonValue::Null) => Vec::new(),
         Some(v) => {
             let items = v.as_array().ok_or_else(|| {
-                EasyOfficeError::InvalidArgument("'slide.slides'는 배열이어야 합니다.".to_string())
+                ConsorsOfficeError::InvalidArgument(
+                    "'slide.slides'는 배열이어야 합니다.".to_string(),
+                )
             })?;
             if items.len() > MAX_SLIDES {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "슬라이드 수({})가 상한({MAX_SLIDES}개)을 초과했습니다.",
                     items.len()
                 )));
@@ -605,7 +617,9 @@ fn parse_slide_context(obj: &[(String, StrictJsonValue)]) -> Result<SlideContext
             let mut out = Vec::with_capacity(items.len());
             for item in items {
                 let s_obj = item.as_object().ok_or_else(|| {
-                    EasyOfficeError::InvalidArgument("슬라이드 항목은 객체여야 합니다.".to_string())
+                    ConsorsOfficeError::InvalidArgument(
+                        "슬라이드 항목은 객체여야 합니다.".to_string(),
+                    )
                 })?;
                 let title = opt_str(s_obj, "title")?.unwrap_or("").to_string();
                 let notes = opt_str(s_obj, "notes")?.unwrap_or("").to_string();
@@ -621,19 +635,19 @@ fn parse_slide_context(obj: &[(String, StrictJsonValue)]) -> Result<SlideContext
                         .collect(),
                     Some(bv) => {
                         let arr = bv.as_array().ok_or_else(|| {
-                            EasyOfficeError::InvalidArgument(
+                            ConsorsOfficeError::InvalidArgument(
                                 "'slide.bullets'는 문자열 배열이어야 합니다.".to_string(),
                             )
                         })?;
                         if arr.len() > MAX_SLIDE_BULLETS {
-                            return Err(EasyOfficeError::ResourceBudgetExceeded(
+                            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                                 "슬라이드 글머리 기호 수가 상한을 초과했습니다.".to_string(),
                             ));
                         }
                         let mut bs = Vec::with_capacity(arr.len());
                         for b in arr {
                             let s = b.as_str().ok_or_else(|| {
-                                EasyOfficeError::InvalidArgument(
+                                ConsorsOfficeError::InvalidArgument(
                                     "'slide.bullets' 항목은 문자열이어야 합니다.".to_string(),
                                 )
                             })?;
@@ -650,7 +664,7 @@ fn parse_slide_context(obj: &[(String, StrictJsonValue)]) -> Result<SlideContext
                     "context.slide.elements",
                 )? {
                     let el_obj = el_val.as_object().ok_or_else(|| {
-                        EasyOfficeError::InvalidArgument(
+                        ConsorsOfficeError::InvalidArgument(
                             "슬라이드 개체 항목은 객체여야 합니다.".to_string(),
                         )
                     })?;

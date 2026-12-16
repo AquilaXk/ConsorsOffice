@@ -22,15 +22,15 @@
 //!   package whose model, manifest or pictures it would not open.
 //! * Pages (experimental writer, PD-162): the ZIP walk and the engine's own Pages reader, which must
 //!   open the bytes as a document. This is circular: the reader is the engine's, not the app's, so
-//!   it shows that the next EasyOffice open accepts the file, not that Pages does.
+//!   it shows that the next ConsorsOffice open accepts the file, not that Pages does.
 //!
 //! Hangul documents are checked at container level only: decoding their records needs rhwp, so a
 //! record-level fault in the page's HWP/HWPX output is not caught here.
 
-use easyoffice_formats::native_package::{read_package, PackageKind};
-use easyoffice_formats::{
-    verify_encrypted_ooxml_container, ContainerFamily, DecodedContent, DocumentFormat,
-    EasyOfficeError, FormatDetector, Ole2ContainerCodec, Ole2SecurityGuard,
+use consorsoffice_formats::native_package::{read_package, PackageKind};
+use consorsoffice_formats::{
+    verify_encrypted_ooxml_container, ConsorsOfficeError, ContainerFamily, DecodedContent,
+    DocumentFormat, FormatDetector, Ole2ContainerCodec, Ole2SecurityGuard,
     UniversalFormatConverter, ZipArchiveCodec, ZipSecurityPolicy,
 };
 
@@ -58,13 +58,13 @@ const ZIP_MAIN_PARTS: [(DocumentFormat, &str); 9] = [
 const HWP_FILE_HEADER_STREAM: &str = "FileHeader";
 
 /// Refuses bytes that are not a complete document of the format the extension names.
-pub fn verify_document_bytes(extension: &str, bytes: &[u8]) -> Result<(), EasyOfficeError> {
+pub fn verify_document_bytes(extension: &str, bytes: &[u8]) -> Result<(), ConsorsOfficeError> {
     // The BASE and BOARD edit packages (PD-265): the reader that opens them next is the check.
     if let Some(kind) = PackageKind::from_extension(extension) {
         return read_package(kind, bytes).map(|_| ());
     }
     let format = DocumentFormat::from_extension(extension)
-        .ok_or_else(|| EasyOfficeError::UnsupportedExtension(extension.to_string()))?;
+        .ok_or_else(|| ConsorsOfficeError::UnsupportedExtension(extension.to_string()))?;
     if format.container_family() == ContainerFamily::ZipOoxml
         && bytes.starts_with(&FormatDetector::OLE2_MAGIC)
     {
@@ -83,7 +83,7 @@ pub fn verify_document_bytes(extension: &str, bytes: &[u8]) -> Result<(), EasyOf
 }
 
 /// A Pages package passes when its ZIP is sound and the engine's reader opens it as a document.
-fn verify_pages(bytes: &[u8]) -> Result<(), EasyOfficeError> {
+fn verify_pages(bytes: &[u8]) -> Result<(), ConsorsOfficeError> {
     ZipArchiveCodec::verify(bytes, &ZipSecurityPolicy::default())?;
     let read = UniversalFormatConverter::decode_rich(bytes, Some("pages"))?;
     match read.content {
@@ -92,8 +92,8 @@ fn verify_pages(bytes: &[u8]) -> Result<(), EasyOfficeError> {
     }
 }
 
-fn corrupted(detail: &str) -> EasyOfficeError {
-    EasyOfficeError::CorruptedContainer(detail.to_string())
+fn corrupted(detail: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::CorruptedContainer(detail.to_string())
 }
 
 /// The policy the next reader applies: the engine's default for every format the engine opens, the
@@ -111,13 +111,13 @@ fn zip_policy(format: DocumentFormat) -> ZipSecurityPolicy {
     }
 }
 
-fn verify_zip(format: DocumentFormat, bytes: &[u8]) -> Result<(), EasyOfficeError> {
+fn verify_zip(format: DocumentFormat, bytes: &[u8]) -> Result<(), ConsorsOfficeError> {
     let paths = ZipArchiveCodec::verify(bytes, &zip_policy(format))?;
     let main_part = ZIP_MAIN_PARTS
         .iter()
         .find(|(candidate, _)| *candidate == format)
         .map(|(_, part)| *part)
-        .ok_or_else(|| EasyOfficeError::UnsupportedExtension(format.extension().to_string()))?;
+        .ok_or_else(|| ConsorsOfficeError::UnsupportedExtension(format.extension().to_string()))?;
     let present = paths.iter().any(|path| {
         if main_part.ends_with('/') {
             path.starts_with(main_part)
@@ -132,7 +132,7 @@ fn verify_zip(format: DocumentFormat, bytes: &[u8]) -> Result<(), EasyOfficeErro
     }
 }
 
-fn verify_ole2(format: DocumentFormat, bytes: &[u8]) -> Result<(), EasyOfficeError> {
+fn verify_ole2(format: DocumentFormat, bytes: &[u8]) -> Result<(), ConsorsOfficeError> {
     let streams = Ole2ContainerCodec::unpack(bytes)?;
     if streams.is_empty() {
         return Err(corrupted("문서 스트림이 없습니다."));
@@ -182,7 +182,7 @@ fn verify_ole2(format: DocumentFormat, bytes: &[u8]) -> Result<(), EasyOfficeErr
     }
 }
 
-fn verify_pdf_tail(bytes: &[u8]) -> Result<(), EasyOfficeError> {
+fn verify_pdf_tail(bytes: &[u8]) -> Result<(), ConsorsOfficeError> {
     let tail = &bytes[bytes.len().saturating_sub(PDF_TAIL_BYTES)..];
     let mut has_xref = false;
     let mut has_eof = false;
@@ -193,8 +193,8 @@ fn verify_pdf_tail(bytes: &[u8]) -> Result<(), EasyOfficeError> {
             has_eof = true;
         }
         if has_xref && has_eof {
-            if easyoffice_formats::is_pdf_encrypted(bytes) {
-                easyoffice_formats::verify_encrypted_pdf_structure(bytes)?;
+            if consorsoffice_formats::is_pdf_encrypted(bytes) {
+                consorsoffice_formats::verify_encrypted_pdf_structure(bytes)?;
             }
             return Ok(());
         }
@@ -205,7 +205,7 @@ fn verify_pdf_tail(bytes: &[u8]) -> Result<(), EasyOfficeError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use easyoffice_formats::{
+    use consorsoffice_formats::{
         UniversalDocumentModel, UniversalFormatConverter, ZipArchiveEntry, ZipEntryDescriptor,
         ZipSecurityGuard, HANGUL_EDITOR_MAX_ENTRY_BYTES as HANGUL_PICTURE_LIMIT,
     };
@@ -240,7 +240,7 @@ mod tests {
 
     #[test]
     fn the_edit_packages_pass_under_their_own_extension_only() {
-        use easyoffice_formats::native_package::{write_package, NativePackage};
+        use consorsoffice_formats::native_package::{write_package, NativePackage};
         let package = |kind| NativePackage {
             kind,
             model: "{}".to_string(),
@@ -274,17 +274,17 @@ mod tests {
     }
 
     fn pages_bytes() -> Vec<u8> {
-        let doc = easyoffice_formats::RichDocument {
+        let doc = consorsoffice_formats::RichDocument {
             page_frame: Default::default(),
             title: "t".to_string(),
-            blocks: vec![easyoffice_formats::RichBlock::Paragraph(
-                easyoffice_formats::RichParagraph {
-                    runs: vec![easyoffice_formats::RichRun::plain("본문")],
+            blocks: vec![consorsoffice_formats::RichBlock::Paragraph(
+                consorsoffice_formats::RichParagraph {
+                    runs: vec![consorsoffice_formats::RichRun::plain("본문")],
                     ..Default::default()
                 },
             )],
             official_agency: None,
-            ..easyoffice_formats::RichDocument::default()
+            ..consorsoffice_formats::RichDocument::default()
         };
         UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Pages, None).unwrap()
     }
@@ -385,7 +385,7 @@ mod tests {
         // The engine's open policy would call it a bomb; the Hangul editor opens it.
         assert!(matches!(
             ZipArchiveCodec::unpack(&bytes, &ZipSecurityPolicy::default()),
-            Err(EasyOfficeError::DecompressionBombDetected { .. })
+            Err(ConsorsOfficeError::DecompressionBombDetected { .. })
         ));
         verify_document_bytes("hwpx", &bytes).unwrap();
         verify_document_bytes("hwtx", &bytes).unwrap();
@@ -438,7 +438,7 @@ mod tests {
         bytes[at + 24..at + 28].copy_from_slice(&(600_u32 * 1_048_576).to_le_bytes());
         assert!(matches!(
             verify_document_bytes("hwpx", &bytes),
-            Err(EasyOfficeError::DecompressionBombDetected { .. })
+            Err(ConsorsOfficeError::DecompressionBombDetected { .. })
         ));
     }
 
@@ -458,7 +458,7 @@ mod tests {
 
     /// Verdict of the Hangul policy on a package declared as these `(path, size)` parts (stored,
     /// so the compressed size is the size), without building the data.
-    fn hangul_verdict(parts: &[(&str, u64)]) -> Result<(), EasyOfficeError> {
+    fn hangul_verdict(parts: &[(&str, u64)]) -> Result<(), ConsorsOfficeError> {
         let descriptors: Vec<_> = parts
             .iter()
             .map(|(path, size)| ZipEntryDescriptor::new(*path, *size, *size, false))
@@ -466,10 +466,10 @@ mod tests {
         ZipSecurityGuard::validate_archive(&descriptors, &zip_policy(DocumentFormat::Hwpx))
     }
 
-    fn is_bomb(verdict: Result<(), EasyOfficeError>) -> bool {
+    fn is_bomb(verdict: Result<(), ConsorsOfficeError>) -> bool {
         matches!(
             verdict,
-            Err(EasyOfficeError::DecompressionBombDetected { .. })
+            Err(ConsorsOfficeError::DecompressionBombDetected { .. })
         )
     }
 
@@ -670,7 +670,7 @@ mod tests {
         assert!(verify_document_bytes("hwp", &bytes).is_err());
         assert!(matches!(
             verify_document_bytes("doc", &bytes),
-            Err(EasyOfficeError::CorruptedContainer(_))
+            Err(ConsorsOfficeError::CorruptedContainer(_))
         ));
         let doc_bytes =
             Ole2ContainerCodec::pack(&[("WordDocument".to_string(), vec![0_u8; 16])]).unwrap();
@@ -683,11 +683,11 @@ mod tests {
             Ole2ContainerCodec::pack(&[("WordDocument".to_string(), vec![0_u8; 16])]).unwrap();
         assert!(matches!(
             verify_document_bytes("xls", &foreign),
-            Err(EasyOfficeError::CorruptedContainer(_))
+            Err(ConsorsOfficeError::CorruptedContainer(_))
         ));
         assert!(matches!(
             verify_document_bytes("ppt", &foreign),
-            Err(EasyOfficeError::CorruptedContainer(_))
+            Err(ConsorsOfficeError::CorruptedContainer(_))
         ));
 
         let xls_workbook =
@@ -713,7 +713,7 @@ mod tests {
 
     #[test]
     fn password_encrypted_ooxml_containers_pass_save_verification() {
-        use easyoffice_formats::{
+        use consorsoffice_formats::{
             encrypt_ooxml_agile, pack_dotx_rich, RichBlock, RichDocument, RichParagraph, RichRun,
         };
         let dotx_plain = pack_dotx_rich(&RichDocument {
@@ -743,7 +743,7 @@ mod tests {
 
     #[test]
     fn malformed_or_mislabelled_encrypted_ooxml_containers_fail_closed() {
-        use easyoffice_formats::encrypt_ooxml_agile;
+        use consorsoffice_formats::encrypt_ooxml_agile;
         let plain = encoded(DocumentFormat::Docx);
         let encrypted = encrypt_ooxml_agile(&plain, "SaveVerify#2026").unwrap();
 
@@ -869,7 +869,7 @@ mod tests {
 
     #[test]
     fn password_encrypted_pdf_passes_save_verification_and_third_party_hayro_decryption() {
-        use easyoffice_formats::encrypt_pdf_aes256;
+        use consorsoffice_formats::encrypt_pdf_aes256;
         use std::sync::Arc;
 
         let plain = encoded(DocumentFormat::Pdf);
@@ -882,7 +882,7 @@ mod tests {
             hayro_syntax::Pdf::new_with_password(Arc::new(encrypted.clone()), "WrongPw").is_err()
         );
         let parsed = hayro_syntax::Pdf::new_with_password(Arc::new(encrypted), "Interop#2026")
-            .expect("hayro-syntax must decrypt EasyOffice AES-256 R6 PDF");
+            .expect("hayro-syntax must decrypt ConsorsOffice AES-256 R6 PDF");
         assert_eq!(parsed.pages().len(), 1);
 
         // PDF 1.5 with /ObjStm + /XRef also round-trips through encrypt -> hayro decrypt and decrypt -> hayro plain.
@@ -946,7 +946,7 @@ mod tests {
             hayro_syntax::Pdf::new_with_password(Arc::new(enc15.clone()), "ObjStmHayro#1")
                 .expect("hayro-syntax must open encrypted PDF 1.5 ObjStm");
         assert_eq!(hayro_enc15.pages().len(), 1);
-        let dec15 = easyoffice_formats::decrypt_pdf(&enc15, "ObjStmHayro#1").unwrap();
+        let dec15 = consorsoffice_formats::decrypt_pdf(&enc15, "ObjStmHayro#1").unwrap();
         let hayro_dec15 = hayro_syntax::Pdf::new(Arc::new(dec15))
             .expect("hayro-syntax must open decrypted PDF 1.5 ObjStm");
         assert_eq!(hayro_dec15.pages().len(), 1);

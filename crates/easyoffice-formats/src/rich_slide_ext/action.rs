@@ -8,7 +8,7 @@
 //! `a:hlinkClick` (`hlinkshowjump?jump=` and `hlinksldjump`).
 
 use super::ElementFx;
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 
 /// Where an action takes the show. `Slide` is the place of a slide in the deck, counted from 0.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,14 +63,17 @@ impl SlideAction {
 }
 
 /// Refuses an action that jumps to a slide the deck does not have.
-pub(crate) fn check_actions(fx: &[ElementFx], slide_count: usize) -> Result<(), EasyOfficeError> {
+pub(crate) fn check_actions(
+    fx: &[ElementFx],
+    slide_count: usize,
+) -> Result<(), ConsorsOfficeError> {
     let bad = fx
         .iter()
         .flat_map(|f| [f.action.click, f.action.hover])
         .flatten()
         .any(|j| matches!(j, SlideJump::Slide(i) if usize::from(i) >= slide_count));
     if bad {
-        return Err(EasyOfficeError::InvalidArgument(
+        return Err(ConsorsOfficeError::InvalidArgument(
             "슬라이드 동작이 덱에 없는 슬라이드로 이동합니다.".to_string(),
         ));
     }

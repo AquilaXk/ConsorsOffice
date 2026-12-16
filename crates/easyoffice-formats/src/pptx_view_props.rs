@@ -25,7 +25,7 @@ use crate::rich_slide_guides::{SlideGuide, MAX_VIEW_PROPS_BYTES};
 use crate::xml_stream::xml_part_guard::{
     attrs_of as guard_attrs, decl_ok, general_ref_ok, has_forbidden_char, strict_reader, Scopes,
 };
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 
 const PML_NS: &str = "http://schemas.openxmlformats.org/presentationml/2006/main";
 const DML_NS: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
@@ -39,8 +39,8 @@ const AFTER_SLIDE_VIEW: [&str; 6] = [
     "extLst",
 ];
 
-fn bad(why: &str) -> EasyOfficeError {
-    EasyOfficeError::CorruptedContainer(format!(
+fn bad(why: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::CorruptedContainer(format!(
         "PPTX 보기 속성(viewProps)이 올바르지 않습니다: {why}"
     ))
 }
@@ -98,7 +98,7 @@ fn local(qname: &str) -> &str {
     qname.rsplit(':').next().unwrap_or(qname)
 }
 
-fn attrs_of(e: &BytesStart<'_>) -> Result<Vec<(String, String)>, EasyOfficeError> {
+fn attrs_of(e: &BytesStart<'_>) -> Result<Vec<(String, String)>, ConsorsOfficeError> {
     guard_attrs(e).ok_or_else(|| bad("속성"))
 }
 
@@ -110,7 +110,7 @@ impl Scanner {
         before: usize,
         after: usize,
         empty: bool,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         if self.done {
             return Err(bad("루트 요소 뒤에 내용이 있습니다"));
         }
@@ -237,9 +237,9 @@ impl Scanner {
 }
 
 /// Checks `xml` as a view part (see the module) and finds its pieces.
-pub(crate) fn scan(xml: &str) -> Result<ViewScan, EasyOfficeError> {
+pub(crate) fn scan(xml: &str) -> Result<ViewScan, ConsorsOfficeError> {
     if xml.len() > MAX_VIEW_PROPS_BYTES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "PPTX 보기 속성(viewProps)이 {MAX_VIEW_PROPS_BYTES}바이트를 넘습니다."
         )));
     }
@@ -288,7 +288,7 @@ pub(crate) fn scan(xml: &str) -> Result<ViewScan, EasyOfficeError> {
 
 /// Checks a view part: well-formed, one PresentationML `viewPr` root, no DOCTYPE or processing instruction, at most
 /// [`MAX_VIEW_PROPS_BYTES`] (the check every door of the part uses).
-pub fn validate_view_props(xml: &str) -> Result<(), EasyOfficeError> {
+pub fn validate_view_props(xml: &str) -> Result<(), ConsorsOfficeError> {
     scan(xml).map(|_| ())
 }
 

@@ -1,4 +1,4 @@
-// EasyOffice: 서식 > 개요 적용/해제 (PD-452), Ctrl+Insert. The plan is outline-toggle-model.ts; the work is the editor's own
+// ConsorsOffice: 서식 > 개요 적용/해제 (PD-452), Ctrl+Insert. The plan is outline-toggle-model.ts; the work is the editor's own
 // `applyStyle` (one undo step). Not in a header, footer or footnote, whose caret space is not the body.
 import { showToast } from '@/ui/toast';
 import type { CommandDef } from '@/command/types';

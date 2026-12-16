@@ -18,9 +18,9 @@
 
 use crate::sheet_rules_json::{parse_rules, rules_json};
 use crate::sheet_session::{session_id, Applied, EXPIRED, REFUSED};
-use crate::EasyOfficeIpcRouter;
-use easyoffice_formats::{EasyOfficeError, SheetRules, StrictJsonValue};
-use easyoffice_sheet::{follow_sheet_change, SheetChange};
+use crate::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{ConsorsOfficeError, SheetRules, StrictJsonValue};
+use consorsoffice_sheet::{follow_sheet_change, SheetChange};
 use std::fmt::Write;
 use std::time::Instant;
 
@@ -66,11 +66,11 @@ impl SheetOp {
     }
 }
 
-fn invalid(what: &str) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(format!("시트 요청이 올바르지 않습니다: {what}"))
+fn invalid(what: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(format!("시트 요청이 올바르지 않습니다: {what}"))
 }
 
-fn string_list(entries: &Entries, key: &str) -> Result<Vec<String>, EasyOfficeError> {
+fn string_list(entries: &Entries, key: &str) -> Result<Vec<String>, ConsorsOfficeError> {
     StrictJsonValue::get_field(entries, key)
         .and_then(StrictJsonValue::as_array)
         .ok_or_else(|| invalid(key))?
@@ -83,20 +83,20 @@ fn string_list(entries: &Entries, key: &str) -> Result<Vec<String>, EasyOfficeEr
         .collect()
 }
 
-fn parse_op(entries: &Entries) -> Result<SheetOp, EasyOfficeError> {
-    if EasyOfficeIpcRouter::optional_json_str(entries, "op")? == Some("move") {
+fn parse_op(entries: &Entries) -> Result<SheetOp, ConsorsOfficeError> {
+    if ConsorsOfficeIpcRouter::optional_json_str(entries, "op")? == Some("move") {
         return Ok(SheetOp::Move {
             moved: string_list(entries, "sheets")?,
             order: string_list(entries, "order")?,
         });
     }
-    let sheet = EasyOfficeIpcRouter::optional_json_str(entries, "sheet")?
+    let sheet = ConsorsOfficeIpcRouter::optional_json_str(entries, "sheet")?
         .filter(|s| !s.is_empty())
         .ok_or_else(|| invalid("sheet"))?
         .to_string();
-    match EasyOfficeIpcRouter::optional_json_str(entries, "op")? {
+    match ConsorsOfficeIpcRouter::optional_json_str(entries, "op")? {
         Some("rename") => {
-            let to = EasyOfficeIpcRouter::optional_json_str(entries, "newName")?
+            let to = ConsorsOfficeIpcRouter::optional_json_str(entries, "newName")?
                 .ok_or_else(|| invalid("newName"))?
                 .to_string();
             Ok(SheetOp::Rename { from: sheet, to })
@@ -109,12 +109,12 @@ fn parse_op(entries: &Entries) -> Result<SheetOp, EasyOfficeError> {
 /// A move names at least one sheet and gives the session's own sheets, each once (a name's case does not
 /// matter), in their new order. It is checked before any formula, rule or link is read, so a long or
 /// repeating `order` costs one pass over the session's sheets and nothing else.
-fn check_move(op: &SheetOp, tab_order: &[&str]) -> Result<(), EasyOfficeError> {
+fn check_move(op: &SheetOp, tab_order: &[&str]) -> Result<(), ConsorsOfficeError> {
     let SheetOp::Move { moved, order } = op else {
         return Ok(());
     };
     let refused = || {
-        EasyOfficeError::InvalidArgument(
+        ConsorsOfficeError::InvalidArgument(
             "시트 이동 요청의 탭 순서가 세션의 시트와 맞지 않습니다.".to_string(),
         )
     };
@@ -141,7 +141,7 @@ fn followed_rules_json(
     entries: &Entries,
     change: SheetChange<'_>,
     out: &mut String,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let Some(rules) = StrictJsonValue::get_field(entries, "rules") else {
         return Ok(());
     };
@@ -161,7 +161,7 @@ fn followed_rules_json(
         let _ = write!(
             out,
             "\"{}\":{}",
-            EasyOfficeIpcRouter::escape_json_str(name),
+            ConsorsOfficeIpcRouter::escape_json_str(name),
             rules_json(followed)
         );
     }
@@ -169,11 +169,11 @@ fn followed_rules_json(
     Ok(())
 }
 
-impl EasyOfficeIpcRouter {
+impl ConsorsOfficeIpcRouter {
     pub(crate) fn sheet_session_sheet_refs(
         entries: &Entries,
         owner: &str,
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         let id = session_id(entries)?;
         let op = parse_op(entries)?;
         let Some(tab_order) =

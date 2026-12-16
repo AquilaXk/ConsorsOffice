@@ -18,8 +18,8 @@
 
 use crate::benchmark_large::build_recalc_sheet;
 use crate::convert_structured::{encode_structured, StructuredContent};
-use crate::EasyOfficeIpcRouter;
-use easyoffice_formats::{
+use crate::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{
     CellMerge, DocumentFormat, PdfWriteOptions, RichBlock, RichDocument, RichParagraph, RichRun,
     RichTable,
 };
@@ -262,7 +262,7 @@ fn ms(started: Instant) -> f64 {
 fn open_request(bytes: &[u8], file_name: &str) -> String {
     format!(
         "{{\"action\":\"decode\",\"fileName\":\"{file_name}\",\"sourceBase64\":\"{}\"}}",
-        EasyOfficeIpcRouter::encode_base64(bytes)
+        ConsorsOfficeIpcRouter::encode_base64(bytes)
     )
 }
 
@@ -301,8 +301,8 @@ fn run(case: &str, input: &str) -> String {
             let request = open_request(&bytes, &name);
             phases.push(("request", ms(t)));
             let t = Instant::now();
-            let decoded =
-                EasyOfficeIpcRouter::dispatch("convert_document_format", &request).expect("open");
+            let decoded = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &request)
+                .expect("open");
             phases.push(("open", ms(t)));
             if let Ok(dump) = std::env::var("EASYOFFICE_BENCH_DUMP") {
                 std::fs::write(dump, &decoded).expect("dump");
@@ -314,7 +314,7 @@ fn run(case: &str, input: &str) -> String {
                 let request = save_request(&decoded, &extension);
                 phases.push(("save_request", ms(t)));
                 let t = Instant::now();
-                let saved = EasyOfficeIpcRouter::dispatch("convert_document_format", &request)
+                let saved = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &request)
                     .expect("save");
                 phases.push(("save", ms(t)));
                 (name, saved.len())
@@ -363,7 +363,7 @@ fn run(case: &str, input: &str) -> String {
             let calls: usize = input.parse().expect("calls");
             let mut bytes = 0;
             for _ in 0..calls {
-                bytes += EasyOfficeIpcRouter::dispatch("compute_layout", "portrait")
+                bytes += ConsorsOfficeIpcRouter::dispatch("compute_layout", "portrait")
                     .expect("layout")
                     .len();
             }

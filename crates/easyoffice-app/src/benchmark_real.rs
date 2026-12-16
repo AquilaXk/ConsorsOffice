@@ -3,11 +3,11 @@
 //! report both elapsed time and output size.
 
 use crate::benchmark_baselines::crc32_byte_by_byte_baseline;
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DocumentFormat, IeeeCrc32, PdfDocumentModel, PdfPageModel, PdfSerializer,
     UniversalDocumentModel, UniversalFormatConverter,
 };
-use easyoffice_sheet::SheetEngine;
+use consorsoffice_sheet::SheetEngine;
 use std::hint::black_box;
 use std::time::Instant;
 

@@ -1,7 +1,7 @@
 //! Fill and font colours of cells survive XLSX/ODS save -> reopen, are shared across cells, resolve
 //! theme, tint and palette numbers, and stay bounded on hostile stylesheets (PD-227).
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     read_sheet_styling, CellStyle, DocumentFormat, OdfCodec, OdsUnpacked, OoxmlCodec, SheetStyling,
     ZipArchiveCodec, ZipSecurityPolicy,
 };
@@ -301,7 +301,7 @@ fn a_custom_theme_colours_fonts_and_fills() {
 
 #[test]
 fn a_link_cell_keeps_a_colour_of_its_own_and_loses_the_link_colour() {
-    use easyoffice_formats::CellLink;
+    use consorsoffice_formats::CellLink;
     let mut styling = with(vec![
         ((0, 0), colored(Some(0xFFFF00), Some(0xC00000))),
         ((1, 0), colored(Some(0xFFFF00), None)),
@@ -444,7 +444,7 @@ fn ods_reads_transparent_automatic_and_malformed_colours_as_none() {
 
 #[test]
 fn colours_inside_a_table_and_beside_a_filter_and_conditional_format_survive() {
-    use easyoffice_formats::{CellBox, SheetTable};
+    use consorsoffice_formats::{CellBox, SheetTable};
     let mut styling = with(vec![
         ((0, 0), colored(Some(0x1F4E78), Some(0xFFFFFF))),
         ((1, 0), colored(Some(0xDDEBF7), None)),

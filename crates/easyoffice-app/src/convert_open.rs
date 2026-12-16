@@ -9,14 +9,14 @@
 //! Decoding runs through `UniversalFormatConverter::decode_rich`, so ZIP-bomb ratio/size
 //! ceilings, path-traversal checks, and XXE/DTD rejection apply to every path.
 
-use easyoffice_formats::native_package::PackageKind;
-use easyoffice_formats::{
-    evaluate_table_formulas, CellMerge, CellStyle, DecodedContent, DecodedDocument, DocumentFormat,
-    EasyOfficeError, OdsUnpacked, PdfWriteOptions, RichAlignment, RichBlock, RichField, RichImage,
-    RichListKind, RichParagraph, RichRun, RichScript, RichSlideDeck, SheetStyling, StrictJsonValue,
-    TableCellLink, UniversalFormatConverter,
+use consorsoffice_formats::native_package::PackageKind;
+use consorsoffice_formats::{
+    evaluate_table_formulas, CellMerge, CellStyle, ConsorsOfficeError, DecodedContent,
+    DecodedDocument, DocumentFormat, OdsUnpacked, PdfWriteOptions, RichAlignment, RichBlock,
+    RichField, RichImage, RichListKind, RichParagraph, RichRun, RichScript, RichSlideDeck,
+    SheetStyling, StrictJsonValue, TableCellLink, UniversalFormatConverter,
 };
-use easyoffice_sheet::PackedCellCoordinate;
+use consorsoffice_sheet::PackedCellCoordinate;
 use std::collections::HashSet;
 use std::fmt::Write;
 
@@ -37,7 +37,7 @@ use crate::line_spacing_json::write_line_spacing_json;
 use crate::page_setup_json::write_page_setup;
 use crate::sheet_look_json::write_look;
 use crate::sheet_rules_json::rules_json;
-use crate::EasyOfficeIpcRouter;
+use crate::ConsorsOfficeIpcRouter;
 
 /// Upper bound on a decoded source file: the number the page checks before it sends
 /// (`MAX_FILE_BYTES` in `ui/file-open.js`; `scripts/test-file-size-limits.mjs` keeps them equal).
@@ -46,7 +46,7 @@ const MAX_SOURCE_BYTES: usize = 10 * 1_048_576;
 
 type JsonEntries = [(String, StrictJsonValue)];
 
-fn limit(entries: &JsonEntries, key: &str) -> Result<Option<u32>, EasyOfficeError> {
+fn limit(entries: &JsonEntries, key: &str) -> Result<Option<u32>, ConsorsOfficeError> {
     match StrictJsonValue::get_field(entries, key) {
         None | Some(StrictJsonValue::Null) => Ok(None),
         Some(v) => v
@@ -54,12 +54,12 @@ fn limit(entries: &JsonEntries, key: &str) -> Result<Option<u32>, EasyOfficeErro
             .filter(|n| *n >= 1 && *n <= u64::from(u32::MAX))
             .map(|n| Some(n as u32))
             .ok_or_else(|| {
-                EasyOfficeError::InvalidArgument(format!("'{key}'는 1 이상의 정수여야 합니다."))
+                ConsorsOfficeError::InvalidArgument(format!("'{key}'는 1 이상의 정수여야 합니다."))
             }),
     }
 }
 
-use easyoffice_formats::json_out::push_json_string as push_json_str;
+use consorsoffice_formats::json_out::push_json_string as push_json_str;
 
 pub(crate) fn write_runs_json(out: &mut String, runs: &[RichRun]) {
     for (idx, r) in runs.iter().enumerate() {
@@ -165,7 +165,7 @@ pub(crate) fn write_paragraph(out: &mut String, p: &RichParagraph) {
         if l == RichListKind::Ordered {
             if let Some(num) = p
                 .list_number
-                .filter(|&n| n != easyoffice_formats::RichListNumber::default())
+                .filter(|&n| n != consorsoffice_formats::RichListNumber::default())
             {
                 let _ = write!(out, ",\"listNumber\":\"{}\"", num.to_wire_code());
             }
@@ -519,7 +519,7 @@ fn decode_response(
     source_bytes: usize,
     max_rows: Option<u32>,
     max_cols: Option<u32>,
-) -> Result<String, EasyOfficeError> {
+) -> Result<String, ConsorsOfficeError> {
     decode_response_with_deck(
         decoded,
         styling,
@@ -545,7 +545,7 @@ fn decode_response_with_deck(
     max_rows: Option<u32>,
     max_cols: Option<u32>,
     strict_grid_limits: bool,
-) -> Result<String, EasyOfficeError> {
+) -> Result<String, ConsorsOfficeError> {
     let mut warnings = decoded.warnings.clone();
     let (kind, count) = match &decoded.content {
         DecodedContent::Document(doc) => ("document", doc.blocks.len()),
@@ -553,7 +553,7 @@ fn decode_response_with_deck(
             let dropped = cells_outside_grid(sheets, max_rows, max_cols);
             if dropped > 0 {
                 if strict_grid_limits {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "데이터 원본이 허용 한도(최대 {}행 × {}열)를 초과했습니다.",
                         max_rows.map_or("무제한".to_string(), |m| m.to_string()),
                         max_cols.map_or("무제한".to_string(), |m| m.to_string()),
@@ -790,25 +790,25 @@ fn into_structured(
     }
 }
 
-impl EasyOfficeIpcRouter {
+impl ConsorsOfficeIpcRouter {
     /// Handles a `convert_document_format` request that carries `sourceBase64`.
     pub(crate) fn handle_source_file_request(
         entries: &JsonEntries,
         source_base64: &str,
         writers: ShellWriters<'_>,
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         let b64 = source_base64.trim();
         if b64.len() > MAX_SOURCE_BYTES / 3 * 4 + 8 {
-            return Err(EasyOfficeError::PayloadTooLarge {
+            return Err(ConsorsOfficeError::PayloadTooLarge {
                 actual: b64.len() / 4 * 3,
                 max: MAX_SOURCE_BYTES,
             });
         }
         let bytes = Self::decode_base64(b64).ok_or_else(|| {
-            EasyOfficeError::InvalidArgument("유효하지 않은 Base64 원본 파일입니다.".to_string())
+            ConsorsOfficeError::InvalidArgument("유효하지 않은 Base64 원본 파일입니다.".to_string())
         })?;
         if bytes.len() > MAX_SOURCE_BYTES {
-            return Err(EasyOfficeError::PayloadTooLarge {
+            return Err(ConsorsOfficeError::PayloadTooLarge {
                 actual: bytes.len(),
                 max: MAX_SOURCE_BYTES,
             });
@@ -863,7 +863,7 @@ impl EasyOfficeIpcRouter {
                 out.push_str(",\"encrypted\":true");
                 if let Some(plain_pdf) = decrypted_pdf_bytes.as_deref() {
                     out.push_str(",\"decryptedPdfBase64\":\"");
-                    out.push_str(&easyoffice_formats::base64_codec::encode(plain_pdf));
+                    out.push_str(&consorsoffice_formats::base64_codec::encode(plain_pdf));
                     out.push('"');
                 }
                 out.push('}');
@@ -875,7 +875,7 @@ impl EasyOfficeIpcRouter {
             return Ok(out);
         }
         if action != "convert" {
-            return Err(EasyOfficeError::InvalidArgument(format!(
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
                 "알 수 없는 action: {action}"
             )));
         }
@@ -885,7 +885,7 @@ impl EasyOfficeIpcRouter {
         }
         .trim();
         let dst_fmt = DocumentFormat::from_extension(dst_ext).ok_or_else(|| {
-            EasyOfficeError::InvalidArgument(format!("지원하지 않는 대상 포맷: {dst_ext}"))
+            ConsorsOfficeError::InvalidArgument(format!("지원하지 않는 대상 포맷: {dst_ext}"))
         })?;
         let pdf_options = parse_pdf_options(entries)?;
         let allow_loss = accepts_loss(entries)?;
@@ -899,11 +899,7 @@ impl EasyOfficeIpcRouter {
         let title = if !decoded_title.is_empty()
             && !matches!(
                 decoded_title,
-                "Untitled"
-                    | "EasyOffice Document"
-                    | " EasyOffice Document"
-                    | "ConsorsOffice Document"
-                    | " ConsorsOffice Document"
+                "Untitled" | "ConsorsOffice Document" | " ConsorsOffice Document"
             ) {
             decoded_title.to_string()
         } else {

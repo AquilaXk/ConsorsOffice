@@ -13,7 +13,7 @@
 
 use crate::rich_image_probe::probe_png;
 use crate::{
-    DocumentFormat, EasyOfficeError, Ole2ContainerCodec, ZipArchiveCodec, ZipSecurityPolicy,
+    ConsorsOfficeError, DocumentFormat, Ole2ContainerCodec, ZipArchiveCodec, ZipSecurityPolicy,
     HANGUL_EDITOR_MAX_ENTRY_BYTES,
 };
 
@@ -69,14 +69,14 @@ pub fn supports_thumbnail(format: DocumentFormat) -> bool {
     )
 }
 
-fn invalid(detail: &str) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(detail.to_string())
+fn invalid(detail: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(detail.to_string())
 }
 
 /// Requires a structurally valid PNG (every chunk CRC) within the byte and pixel limits.
-pub fn check_thumbnail_png(png: &[u8]) -> Result<(), EasyOfficeError> {
+pub fn check_thumbnail_png(png: &[u8]) -> Result<(), ConsorsOfficeError> {
     if png.len() > MAX_THUMBNAIL_PNG_BYTES {
-        return Err(EasyOfficeError::PayloadTooLarge {
+        return Err(ConsorsOfficeError::PayloadTooLarge {
             actual: png.len(),
             max: MAX_THUMBNAIL_PNG_BYTES,
         });
@@ -95,15 +95,15 @@ pub fn embed_thumbnail(
     format: DocumentFormat,
     document: &[u8],
     png: &[u8],
-) -> Result<Vec<u8>, EasyOfficeError> {
+) -> Result<Vec<u8>, ConsorsOfficeError> {
     check_thumbnail_png(png)?;
     if !supports_thumbnail(format) {
-        return Err(EasyOfficeError::UnsupportedExtension(
+        return Err(ConsorsOfficeError::UnsupportedExtension(
             format.extension().to_string(),
         ));
     }
     if document.len() > MAX_EMBED_DOCUMENT_BYTES {
-        return Err(EasyOfficeError::PayloadTooLarge {
+        return Err(ConsorsOfficeError::PayloadTooLarge {
             actual: document.len(),
             max: MAX_EMBED_DOCUMENT_BYTES,
         });
@@ -131,7 +131,7 @@ pub(crate) fn embed_thumbnail_entries(
     format: DocumentFormat,
     entries: &mut Vec<(String, Vec<u8>)>,
     png: &[u8],
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     check_thumbnail_png(png)?;
     match format {
         DocumentFormat::Hwpx | DocumentFormat::Hwtx => {
@@ -150,7 +150,7 @@ pub(crate) fn embed_thumbnail_entries(
         DocumentFormat::Odt | DocumentFormat::Ods | DocumentFormat::Odp => {
             add_odf_thumbnail(entries, png)
         }
-        _ => Err(EasyOfficeError::UnsupportedExtension(
+        _ => Err(ConsorsOfficeError::UnsupportedExtension(
             format.extension().to_string(),
         )),
     }
@@ -218,11 +218,11 @@ fn manifest_is_encrypted(manifest: &[u8]) -> bool {
     String::from_utf8_lossy(manifest).contains(HWPX_ENCRYPTION_MARK)
 }
 
-fn protected_error() -> EasyOfficeError {
+fn protected_error() -> ConsorsOfficeError {
     invalid("암호 문서에는 미리보기 그림을 넣지 않습니다.")
 }
 
-fn embed_hwp(document: &[u8], png: &[u8]) -> Result<Vec<u8>, EasyOfficeError> {
+fn embed_hwp(document: &[u8], png: &[u8]) -> Result<Vec<u8>, ConsorsOfficeError> {
     let mut streams: Vec<(String, Vec<u8>)> = Ole2ContainerCodec::unpack(document)?
         .into_iter()
         .map(|stream| (stream.name, stream.data))
@@ -257,7 +257,7 @@ fn embed_zip(
     document: &[u8],
     png: &[u8],
     policy: &ZipSecurityPolicy,
-) -> Result<Vec<u8>, EasyOfficeError> {
+) -> Result<Vec<u8>, ConsorsOfficeError> {
     let mut entries: Vec<(String, Vec<u8>)> = ZipArchiveCodec::unpack(document, policy)?
         .into_iter()
         .map(|entry| (entry.path, entry.data))
@@ -273,11 +273,11 @@ fn embed_zip(
     ZipArchiveCodec::pack_compressed(&entries)
 }
 
-fn text_of(entries: &[(String, Vec<u8>)], path: &str) -> Result<String, EasyOfficeError> {
+fn text_of(entries: &[(String, Vec<u8>)], path: &str) -> Result<String, ConsorsOfficeError> {
     let (_, data) = entries.iter().find(|(p, _)| p == path).ok_or_else(|| {
-        EasyOfficeError::CorruptedContainer(format!("패키지에 {path}가 없습니다."))
+        ConsorsOfficeError::CorruptedContainer(format!("패키지에 {path}가 없습니다."))
     })?;
-    String::from_utf8(data.clone()).map_err(|_| EasyOfficeError::InvalidUtf8(path.to_string()))
+    String::from_utf8(data.clone()).map_err(|_| ConsorsOfficeError::InvalidUtf8(path.to_string()))
 }
 
 fn set_text(entries: &mut [(String, Vec<u8>)], path: &str, text: String) {
@@ -326,7 +326,7 @@ fn free_relationship_id(rels: &str) -> String {
 fn add_ooxml_thumbnail(
     entries: &mut Vec<(String, Vec<u8>)>,
     png: &[u8],
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let rels = text_of(entries, OOXML_ROOT_RELS)?;
     let content_types = text_of(entries, OOXML_CONTENT_TYPES)?;
     let existing = relationship_tags(&rels)
@@ -340,7 +340,7 @@ fn add_ooxml_thumbnail(
     let (part, rels) = match existing {
         Some((external, target)) => {
             if external || target.contains('?') || target.contains('#') {
-                return Err(EasyOfficeError::SecurityViolation(
+                return Err(ConsorsOfficeError::SecurityViolation(
                     "미리보기 관계 대상이 안전하지 않습니다.".to_string(),
                 ));
             }
@@ -356,9 +356,9 @@ fn add_ooxml_thumbnail(
             let relationship = format!(
                 "<Relationship Id=\"{id}\" Type=\"{OOXML_THUMBNAIL_REL_TYPE}\" Target=\"{OOXML_THUMBNAIL_ENTRY}\"/>"
             );
-            let at = rels
-                .rfind("</Relationships>")
-                .ok_or_else(|| EasyOfficeError::CorruptedContainer("관계 목록 형식".to_string()))?;
+            let at = rels.rfind("</Relationships>").ok_or_else(|| {
+                ConsorsOfficeError::CorruptedContainer("관계 목록 형식".to_string())
+            })?;
             let mut patched = rels.clone();
             patched.insert_str(at, &relationship);
             (OOXML_THUMBNAIL_ENTRY.to_string(), patched)
@@ -376,7 +376,7 @@ fn add_ooxml_thumbnail(
     Ok(())
 }
 
-fn ensure_png_default(content_types: String) -> Result<String, EasyOfficeError> {
+fn ensure_png_default(content_types: String) -> Result<String, ConsorsOfficeError> {
     let has_png = content_types
         .split("<Default")
         .skip(1)
@@ -385,9 +385,9 @@ fn ensure_png_default(content_types: String) -> Result<String, EasyOfficeError> 
     if has_png {
         return Ok(content_types);
     }
-    let at = content_types
-        .rfind("</Types>")
-        .ok_or_else(|| EasyOfficeError::CorruptedContainer("콘텐츠 형식 목록 형식".to_string()))?;
+    let at = content_types.rfind("</Types>").ok_or_else(|| {
+        ConsorsOfficeError::CorruptedContainer("콘텐츠 형식 목록 형식".to_string())
+    })?;
     let mut patched = content_types;
     patched.insert_str(at, PNG_CONTENT_TYPE_DEFAULT);
     Ok(patched)
@@ -406,7 +406,7 @@ fn is_odf_thumbnail_stem(path: &str) -> bool {
 fn add_odf_thumbnail(
     entries: &mut Vec<(String, Vec<u8>)>,
     png: &[u8],
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     if entries.iter().any(|(path, _)| {
         is_odf_thumbnail_stem(path) && !path.eq_ignore_ascii_case(ODF_THUMBNAIL_ENTRY)
     }) {
@@ -432,7 +432,7 @@ fn add_odf_thumbnail(
     if !has_png_entry {
         let at = manifest
             .rfind("</manifest:manifest>")
-            .ok_or_else(|| EasyOfficeError::CorruptedContainer("매니페스트 형식".to_string()))?;
+            .ok_or_else(|| ConsorsOfficeError::CorruptedContainer("매니페스트 형식".to_string()))?;
         let mut patched = manifest;
         patched.insert_str(at, ODF_MANIFEST_FILE_ENTRY);
         crate::XmlSanitizer::validate_safe_xml(&patched)?;
@@ -453,7 +453,7 @@ fn add_odf_thumbnail(
 pub fn read_thumbnail(
     format: DocumentFormat,
     document: &[u8],
-) -> Result<Option<Vec<u8>>, EasyOfficeError> {
+) -> Result<Option<Vec<u8>>, ConsorsOfficeError> {
     if !supports_thumbnail(format) || document.is_empty() {
         return Ok(None);
     }

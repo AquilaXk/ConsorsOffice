@@ -1,4 +1,4 @@
-// EasyOffice: the document open / new-document pipeline, split out of main.ts. The editor objects
+// ConsorsOffice: the document open / new-document pipeline, split out of main.ts. The editor objects
 // stay owned by main.ts and are read through getters, so each step sees the current instance.
 import type { WasmBridge } from '@/core/wasm-bridge';
 import type { EventBus } from '@/core/event-bus';
@@ -37,7 +37,7 @@ export interface OpenPipelineDeps {
   documentState: DocumentDirtyState;
   commandServices: CommandServices;
   chromeMode: 'embed' | 'full';
-  /** EasyOffice: external web fonts are never loaded (bundled fonts only). */
+  /** ConsorsOffice: external web fonts are never loaded (bundled fonts only). */
   extensionViewerSettings: { readonly disableExternalWebFonts: true };
   viewState: OpenViewState;
   getCanvasView: () => CanvasView | null;

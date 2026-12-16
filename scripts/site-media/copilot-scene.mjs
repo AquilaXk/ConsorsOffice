@@ -1,4 +1,4 @@
-// Real-model Copilot interaction scenes across EasyOffice modules (SHEET, DOC, HWP, SLIDE, BASE, BOARD, PDF).
+// Real-model Copilot interaction scenes across ConsorsOffice modules (SHEET, DOC, HWP, SLIDE, BASE, BOARD, PDF).
 // Every scene prepares real workspace content, connects the Copilot panel to a real model endpoint (`local_http` -> loopback Gemini bridge
 // or user loopback server) before the cut, sends a real prompt, and verifies live actuation and resulting workspace changes.
 import path from "node:path";

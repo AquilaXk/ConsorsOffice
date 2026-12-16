@@ -1,4 +1,4 @@
-// EasyOffice: 보안 ▸ 문서 암호 변경 및 해제 dialog (PD-459). The official dialog (help page 문서 암호 변경 및 해제) lets one choose 암호 변경
+// ConsorsOffice: 보안 ▸ 문서 암호 변경 및 해제 dialog (PD-459). The official dialog (help page 문서 암호 변경 및 해제) lets one choose 암호 변경
 // (현재 암호, 새 암호, 암호 확인; the new password has 5 to 44 characters) or 암호 해제 (현재 암호) and ends with 변경 or 해제. Built from the
 // editor's own dialog kit like the reference editor's save-password dialog (`ModalDialog`, same password input rules: no autocomplete,
 // every field emptied when the dialog closes). The rules and the check of the current password are the ones the command hands over in

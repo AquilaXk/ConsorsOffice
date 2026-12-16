@@ -687,7 +687,7 @@ mod tests {
             .filter_map(|e| e.ok())
             .map(|e| e.file_name().to_string_lossy().into_owned())
             .collect();
-        assert!(!files.iter().any(|n| n.contains(".easyoffice-saving")));
+        assert!(!files.iter().any(|n| n.contains(".consorsoffice-saving")));
         let loaded2 = load_in_dir_at(dir.path(), "doc-1-abc", now + 50).unwrap();
         assert_eq!(loaded2.title, DEFAULT_TITLE);
         assert!(loaded2.payload_json.contains("수정 본문"));

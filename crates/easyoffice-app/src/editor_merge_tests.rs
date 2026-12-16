@@ -2,12 +2,12 @@
 //! carries `merges`, an unedited structured save writes them back, and hostile `merges` from the
 //! page are re-validated (dropped and reported) or rejected.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     CellMerge, DecodedContent, DocumentFormat, RichBlock, RichDocument, RichTable,
     UniversalFormatConverter,
 };
 
-use crate::EasyOfficeIpcRouter;
+use crate::ConsorsOfficeIpcRouter;
 
 fn merge(row: u32, col: u32, row_span: u32, col_span: u32) -> CellMerge {
     CellMerge {
@@ -54,7 +54,7 @@ fn encode(table: RichTable, format: DocumentFormat) -> Vec<u8> {
 fn decode_request(file: &str, bytes: &[u8]) -> String {
     format!(
         "{{\"action\":\"decode\",\"fileName\":\"{file}\",\"sourceBase64\":\"{}\"}}",
-        EasyOfficeIpcRouter::encode_base64(bytes)
+        ConsorsOfficeIpcRouter::encode_base64(bytes)
     )
 }
 
@@ -75,7 +75,7 @@ fn decoded_tables(bytes: &[u8], file: &str) -> Vec<RichTable> {
 fn converted_bytes(response: &str) -> Vec<u8> {
     let start = response.find("\"convertedBase64\":\"").unwrap() + 19;
     let end = start + response[start..].find('"').unwrap();
-    EasyOfficeIpcRouter::decode_base64(&response[start..end]).unwrap()
+    ConsorsOfficeIpcRouter::decode_base64(&response[start..end]).unwrap()
 }
 
 /// Save payload an editor sends after opening and not editing: the decode response's `blocks`.
@@ -86,12 +86,12 @@ fn unedited_save_payload(decode_response: &str, target: &str) -> String {
 }
 
 fn save(payload: &str) -> String {
-    EasyOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap()
+    ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap()
 }
 
 #[test]
 fn decode_lists_merges_of_a_merged_table_only() {
-    let json = EasyOfficeIpcRouter::dispatch(
+    let json = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &decode_request("m.docx", &encode(merged_table(), DocumentFormat::Docx)),
     )
@@ -104,7 +104,7 @@ fn decode_lists_merges_of_a_merged_table_only() {
         )),
         "{json}"
     );
-    let plain = EasyOfficeIpcRouter::dispatch(
+    let plain = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &decode_request("p.docx", &encode(plain_table(), DocumentFormat::Docx)),
     )
@@ -126,7 +126,7 @@ fn unedited_structured_save_keeps_merges_in_docx_odt_and_hwpx() {
             std::slice::from_ref(&expected),
             "{file}"
         );
-        let opened = EasyOfficeIpcRouter::dispatch(
+        let opened = ConsorsOfficeIpcRouter::dispatch(
             "convert_document_format",
             &decode_request(file, &source),
         )
@@ -143,7 +143,7 @@ fn unedited_structured_save_keeps_merges_in_docx_odt_and_hwpx() {
 
 #[test]
 fn merges_are_ignored_by_formats_that_cannot_hold_them() {
-    let opened = EasyOfficeIpcRouter::dispatch(
+    let opened = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &decode_request("m.docx", &encode(merged_table(), DocumentFormat::Docx)),
     )
@@ -201,18 +201,20 @@ fn malformed_merge_entries_reject_the_save() {
         "{\"row\":\"0\",\"col\":0,\"rowSpan\":2,\"colSpan\":2}".to_string(),
         "{\"row\":1e30,\"col\":0,\"rowSpan\":2,\"colSpan\":2}".to_string(),
     ] {
-        let result = EasyOfficeIpcRouter::dispatch("convert_document_format", &table_payload(&bad));
+        let result =
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &table_payload(&bad));
         assert!(result.is_err(), "{bad}");
     }
     let not_array = "{\"targetFormat\":\"docx\",\"blocks\":[{\"type\":\"table\",\"rows\":[[\"a\"]],\"merges\":{}}]}";
-    assert!(EasyOfficeIpcRouter::dispatch("convert_document_format", not_array).is_err());
+    assert!(ConsorsOfficeIpcRouter::dispatch("convert_document_format", not_array).is_err());
 }
 
 #[test]
 fn a_flood_of_merges_stops_at_the_payload_budget() {
     let one = merge_json(0, 0, 1, 1);
     let merges = vec![one; 500_001].join(",");
-    let result = EasyOfficeIpcRouter::dispatch("convert_document_format", &table_payload(&merges));
+    let result =
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", &table_payload(&merges));
     assert!(result.is_err());
 }
 

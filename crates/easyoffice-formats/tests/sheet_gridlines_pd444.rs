@@ -2,7 +2,7 @@
 //! setting of a table in the ODS `settings.xml`. A sheet shows its gridlines unless the file says otherwise,
 //! and each sheet keeps its own choice.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     OdfCodec, OoxmlCodec, SheetStyling, ViewState, ZipArchiveCodec, ZipSecurityPolicy,
 };
 

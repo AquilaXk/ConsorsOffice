@@ -2,7 +2,7 @@
 //! tables and slicers have a place in XLSX only, and XLSX rebuilds a pivot cache from the source
 //! columns, so the cache fields with no column (calculated, date-grouped) are not written.
 
-use easyoffice_formats::SheetStyling;
+use consorsoffice_formats::SheetStyling;
 
 /// Adds one line per kind of sheet object a save to `label` does not write, with the count over all sheets.
 pub(crate) fn warn_unsaved_sheet_objects(

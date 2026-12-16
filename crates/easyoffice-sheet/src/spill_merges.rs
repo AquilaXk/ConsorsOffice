@@ -6,7 +6,7 @@
 
 use crate::axis::{shift_boxes, AxisEdit};
 use crate::recalc::IntervalIndex;
-use easyoffice_formats::CellBox;
+use consorsoffice_formats::CellBox;
 
 /// The merged ranges of one sheet: sorted by first row, with the row intervals in an index.
 #[derive(Debug, Clone, Default)]

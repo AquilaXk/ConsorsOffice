@@ -2,8 +2,8 @@
 //! open (PD-209); a file or a request that would leave no sheet shown, or that lies about the
 //! flag, cannot.
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{
     read_sheet_styling, DocumentFormat, OoxmlCodec, ZipArchiveCodec, ZipSecurityPolicy,
 };
 
@@ -23,9 +23,9 @@ fn save(dst: &str, sheets: &[String]) -> Result<Vec<u8>, String> {
         r#"{{"sourceFormat":"xlsx","targetFormat":"{dst}","title":"t","sheets":[{}]}}"#,
         sheets.join(",")
     );
-    let json = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload)
+    let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload)
         .map_err(|e| e.to_string())?;
-    Ok(EasyOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap())
+    Ok(ConsorsOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap())
 }
 
 fn names_and_hidden(dst: &str, bytes: &[u8]) -> Vec<(String, bool)> {
@@ -44,9 +44,9 @@ fn names_and_hidden(dst: &str, bytes: &[u8]) -> Vec<(String, bool)> {
 fn open(dst: &str, bytes: &[u8]) -> String {
     let payload = format!(
         r#"{{"action":"decode","fileName":"s.{dst}","sourceBase64":"{}"}}"#,
-        EasyOfficeIpcRouter::encode_base64(bytes)
+        ConsorsOfficeIpcRouter::encode_base64(bytes)
     );
-    EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap()
+    ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap()
 }
 
 fn workbook_xml(bytes: &[u8]) -> String {

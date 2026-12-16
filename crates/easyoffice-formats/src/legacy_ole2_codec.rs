@@ -8,7 +8,7 @@ use crate::ole2_codec::{
     decode_utf16le, read_len_prefixed_utf16le, read_u16_le, read_u32_le, Ole2ContainerCodec,
     Ole2StreamEntry,
 };
-use crate::{DocumentFormat, EasyOfficeError};
+use crate::{ConsorsOfficeError, DocumentFormat};
 pub use ppt_writer::{ppt_legacy_slides_loss, ppt_save_loss, PptSaveLoss};
 
 /// Legacy `.doc` payload model.
@@ -84,7 +84,7 @@ impl LegacyOle2Codec {
         slice.iter().map(|&b| Self::decode_cp1252_byte(b)).collect()
     }
 
-    pub fn pack_doc(payload: &LegacyDocPayload) -> Result<Vec<u8>, EasyOfficeError> {
+    pub fn pack_doc(payload: &LegacyDocPayload) -> Result<Vec<u8>, ConsorsOfficeError> {
         let (word, table) = doc_writer::build_doc_streams(payload)?;
         Ole2ContainerCodec::pack(&[
             (Self::doc_stream_name(), word),
@@ -96,7 +96,7 @@ impl LegacyOle2Codec {
         doc_data: &[u8],
         flags: u16,
         streams: &[Ole2StreamEntry],
-    ) -> Result<Option<String>, EasyOfficeError> {
+    ) -> Result<Option<String>, ConsorsOfficeError> {
         let preferred_table = if (flags & Self::DOC_FLAG_WHICH_TBL_STM) != 0 {
             "1Table"
         } else {
@@ -143,16 +143,16 @@ impl LegacyOle2Codec {
         let lcb = read_u32_le(clx_slice, pos + 1)? as usize;
         let plc_start = pos + 5;
         let plc_end = plc_start.checked_add(lcb).ok_or_else(|| {
-            EasyOfficeError::CorruptedContainer("DOC CLX PlcPcd 오버플로".to_string())
+            ConsorsOfficeError::CorruptedContainer("DOC CLX PlcPcd 오버플로".to_string())
         })?;
         if lcb < 16 || !(lcb - 4).is_multiple_of(12) || plc_end > clx_slice.len() {
-            return Err(EasyOfficeError::CorruptedContainer(
+            return Err(ConsorsOfficeError::CorruptedContainer(
                 "DOC CLX PlcPcd 길이가 유효하지 않습니다.".to_string(),
             ));
         }
         let piece_count = (lcb - 4) / 12;
         if piece_count > 65_536 {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "DOC CLX 조각(piece) 개수가 보안 상한을 초과했습니다.".to_string(),
             ));
         }
@@ -163,7 +163,7 @@ impl LegacyOle2Codec {
             let cp_start = read_u32_le(plc, i * 4)? as usize;
             let cp_end = read_u32_le(plc, (i + 1) * 4)? as usize;
             if cp_end < cp_start {
-                return Err(EasyOfficeError::CorruptedContainer(
+                return Err(ConsorsOfficeError::CorruptedContainer(
                     "DOC CLX CP 배열이 단조 증가하지 않습니다.".to_string(),
                 ));
             }
@@ -180,10 +180,12 @@ impl LegacyOle2Codec {
             if is_compressed {
                 let byte_offset = ((fc_raw & 0x3FFF_FFFF) as usize) / 2;
                 let byte_end = byte_offset.checked_add(char_count).ok_or_else(|| {
-                    EasyOfficeError::CorruptedContainer("DOC CLX 8비트 조각 오버플로".to_string())
+                    ConsorsOfficeError::CorruptedContainer(
+                        "DOC CLX 8비트 조각 오버플로".to_string(),
+                    )
                 })?;
                 if byte_end > doc_data.len() {
-                    return Err(EasyOfficeError::CorruptedContainer(
+                    return Err(ConsorsOfficeError::CorruptedContainer(
                         "DOC CLX 8비트 조각이 스트림 범위를 벗어났습니다.".to_string(),
                     ));
                 }
@@ -191,17 +193,17 @@ impl LegacyOle2Codec {
             } else {
                 let byte_offset = (fc_raw & 0x3FFF_FFFF) as usize;
                 let byte_len = char_count.checked_mul(2).ok_or_else(|| {
-                    EasyOfficeError::CorruptedContainer(
+                    ConsorsOfficeError::CorruptedContainer(
                         "DOC CLX UTF-16LE 조각 오버플로".to_string(),
                     )
                 })?;
                 let byte_end = byte_offset.checked_add(byte_len).ok_or_else(|| {
-                    EasyOfficeError::CorruptedContainer(
+                    ConsorsOfficeError::CorruptedContainer(
                         "DOC CLX UTF-16LE 조각 오프셋 오버플로".to_string(),
                     )
                 })?;
                 if byte_end > doc_data.len() {
-                    return Err(EasyOfficeError::CorruptedContainer(
+                    return Err(ConsorsOfficeError::CorruptedContainer(
                         "DOC CLX UTF-16LE 조각이 스트림 범위를 벗어났습니다.".to_string(),
                     ));
                 }
@@ -211,31 +213,31 @@ impl LegacyOle2Codec {
         Ok(Some(out))
     }
 
-    pub fn unpack_doc(bytes: &[u8]) -> Result<LegacyDocPayload, EasyOfficeError> {
+    pub fn unpack_doc(bytes: &[u8]) -> Result<LegacyDocPayload, ConsorsOfficeError> {
         let streams = Ole2ContainerCodec::unpack(bytes)?;
         let expected_name = Self::doc_stream_name();
         let doc_stream = streams
             .iter()
             .find(|s| s.name == expected_name)
             .ok_or_else(|| {
-                EasyOfficeError::CorruptedContainer(
+                ConsorsOfficeError::CorruptedContainer(
                     "OLE2 문서 필수 스트림이 누락되었습니다.".to_string(),
                 )
             })?;
         if doc_stream.data.len() < 64 {
-            return Err(EasyOfficeError::CorruptedContainer(
+            return Err(ConsorsOfficeError::CorruptedContainer(
                 "OLE2 FibBase 헤더가 64바이트보다 작습니다.".to_string(),
             ));
         }
         let magic = read_u16_le(&doc_stream.data, 0)?;
         if magic != Self::DOC_FIB_MAGIC {
-            return Err(EasyOfficeError::CorruptedContainer(
+            return Err(ConsorsOfficeError::CorruptedContainer(
                 "OLE2 문서 FibBase 시그니처 불일치".to_string(),
             ));
         }
         let flags = read_u16_le(&doc_stream.data, 10)?;
         if (flags & Self::DOC_FLAG_ENCRYPTED) != 0 {
-            return Err(EasyOfficeError::EncryptedDocumentUnsupported(
+            return Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
                 DocumentFormat::Doc,
             ));
         }
@@ -253,12 +255,12 @@ impl LegacyOle2Codec {
         {
             match Self::parse_compact_doc_trailer(&doc_stream.data, fc_mac + 4) {
                 Ok(payload) => return Ok(payload),
-                Err(e @ EasyOfficeError::ResourceBudgetExceeded(_)) => return Err(e),
+                Err(e @ ConsorsOfficeError::ResourceBudgetExceeded(_)) => return Err(e),
                 Err(_) => {}
             }
             match Self::parse_extended_doc_trailer(&doc_stream.data, fc_mac + 4) {
                 Ok(payload) => return Ok(payload),
-                Err(e @ EasyOfficeError::ResourceBudgetExceeded(_)) => return Err(e),
+                Err(e @ ConsorsOfficeError::ResourceBudgetExceeded(_)) => return Err(e),
                 Err(_) => {}
             }
         }
@@ -279,7 +281,7 @@ impl LegacyOle2Codec {
         }
 
         if fc_min < 64 || fc_mac < fc_min || fc_mac > doc_stream.data.len() {
-            return Err(EasyOfficeError::CorruptedContainer(
+            return Err(ConsorsOfficeError::CorruptedContainer(
                 "OLE2 문서 텍스트 오프셋 범위가 손상되었습니다.".to_string(),
             ));
         }
@@ -304,7 +306,9 @@ impl LegacyOle2Codec {
     }
 
     /// Private payload behind the last real structure: `[trailer][start u32][magic u32]`.
-    fn parse_doc_footer_trailer(data: &[u8]) -> Result<Option<LegacyDocPayload>, EasyOfficeError> {
+    fn parse_doc_footer_trailer(
+        data: &[u8],
+    ) -> Result<Option<LegacyDocPayload>, ConsorsOfficeError> {
         let Some(footer) = data.len().checked_sub(8).filter(|f| *f >= 64) else {
             return Ok(None);
         };
@@ -317,7 +321,7 @@ impl LegacyOle2Codec {
         }
         match Self::parse_compact_doc_trailer(&data[..footer], start) {
             Ok(payload) => Ok(Some(payload)),
-            Err(e @ EasyOfficeError::ResourceBudgetExceeded(_)) => Err(e),
+            Err(e @ ConsorsOfficeError::ResourceBudgetExceeded(_)) => Err(e),
             Err(_) => Ok(None),
         }
     }
@@ -325,14 +329,14 @@ impl LegacyOle2Codec {
     fn parse_compact_doc_trailer(
         data: &[u8],
         start: usize,
-    ) -> Result<LegacyDocPayload, EasyOfficeError> {
+    ) -> Result<LegacyDocPayload, ConsorsOfficeError> {
         let mut cursor = start;
         let limit = data.len();
         let title = read_len_prefixed_utf16le(data, &mut cursor, limit)?;
         let p_count = read_u32_le(data, cursor)? as usize;
         cursor += 4;
         if p_count > 65_536 {
-            return Err(EasyOfficeError::CorruptedContainer(
+            return Err(ConsorsOfficeError::CorruptedContainer(
                 "DOC 문단 개수 초과".to_string(),
             ));
         }
@@ -343,7 +347,7 @@ impl LegacyOle2Codec {
         let t_count = read_u32_le(data, cursor)? as usize;
         cursor += 4;
         if t_count > 4096 {
-            return Err(EasyOfficeError::CorruptedContainer(
+            return Err(ConsorsOfficeError::CorruptedContainer(
                 "DOC 표 개수 초과".to_string(),
             ));
         }
@@ -364,7 +368,7 @@ impl LegacyOle2Codec {
             tables.push(rows);
         }
         if cursor != limit {
-            return Err(EasyOfficeError::CorruptedContainer(
+            return Err(ConsorsOfficeError::CorruptedContainer(
                 "DOC 컴팩트 트레일러 잔여 바이트 불일치".to_string(),
             ));
         }
@@ -384,7 +388,7 @@ impl LegacyOle2Codec {
         data: &[u8],
         cursor: &mut usize,
         p_count: usize,
-    ) -> Result<Vec<String>, EasyOfficeError> {
+    ) -> Result<Vec<String>, ConsorsOfficeError> {
         let limit = data.len();
         let mut paragraphs = Vec::with_capacity(p_count.min(4096));
         for _ in 0..p_count {
@@ -392,7 +396,7 @@ impl LegacyOle2Codec {
             let _align = read_len_prefixed_utf16le(data, cursor, limit)?;
             let _font = read_len_prefixed_utf16le(data, cursor, limit)?;
             if *cursor + Self::DOC_PARA_METRICS_COMPACT_LEN > limit {
-                return Err(EasyOfficeError::CorruptedContainer(
+                return Err(ConsorsOfficeError::CorruptedContainer(
                     "DOC 확장 문단 속성 절단".to_string(),
                 ));
             }
@@ -436,7 +440,7 @@ impl LegacyOle2Codec {
     fn read_wide_doc_table(
         data: &[u8],
         cursor: &mut usize,
-    ) -> Result<Option<Vec<Vec<String>>>, EasyOfficeError> {
+    ) -> Result<Option<Vec<Vec<String>>>, ConsorsOfficeError> {
         let limit = data.len();
         if *cursor + 8 > limit {
             return Ok(None);
@@ -450,7 +454,7 @@ impl LegacyOle2Codec {
             || c_count > 256
             || r_count.saturating_mul(c_count).saturating_mul(4) > limit.saturating_sub(*cursor)
         {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "DOC 확장 표 행·열 개수가 보안 상한을 초과했습니다.".to_string(),
             ));
         }
@@ -468,7 +472,7 @@ impl LegacyOle2Codec {
     fn parse_extended_doc_trailer(
         data: &[u8],
         start: usize,
-    ) -> Result<LegacyDocPayload, EasyOfficeError> {
+    ) -> Result<LegacyDocPayload, ConsorsOfficeError> {
         let mut cursor = start;
         let limit = data.len();
         let title = read_len_prefixed_utf16le(data, &mut cursor, limit)?;
@@ -476,7 +480,7 @@ impl LegacyOle2Codec {
         let _header_text = read_len_prefixed_utf16le(data, &mut cursor, limit)?;
         let _footer_text = read_len_prefixed_utf16le(data, &mut cursor, limit)?;
         if cursor >= limit {
-            return Err(EasyOfficeError::CorruptedContainer(
+            return Err(ConsorsOfficeError::CorruptedContainer(
                 "DOC 확장 트레일러 헤더 절단".to_string(),
             ));
         }
@@ -485,7 +489,7 @@ impl LegacyOle2Codec {
         let p_count = read_u32_le(data, cursor)? as usize;
         cursor += 4;
         if p_count > 4096 || p_count.saturating_mul(4) > limit.saturating_sub(cursor) {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "DOC 확장 문단 개수가 보안 상한을 초과했습니다.".to_string(),
             ));
         }
@@ -519,7 +523,7 @@ impl LegacyOle2Codec {
         })
     }
 
-    pub fn pack_ppt(payload: &LegacyPptPayload) -> Result<Vec<u8>, EasyOfficeError> {
+    pub fn pack_ppt(payload: &LegacyPptPayload) -> Result<Vec<u8>, ConsorsOfficeError> {
         let (stream, current_user) = ppt_writer::build_ppt_streams(payload)?;
         Ole2ContainerCodec::pack(&[
             ("Current User".to_string(), current_user),
@@ -527,7 +531,7 @@ impl LegacyOle2Codec {
         ])
     }
 
-    /// Payload of the EasyOffice-private top-level record, when the stream carries one.
+    /// Payload of the ConsorsOffice-private top-level record, when the stream carries one.
     fn find_private_ppt_payload(data: &[u8]) -> Option<&[u8]> {
         let mut off = 0usize;
         while off.checked_add(8)? <= data.len() {
@@ -543,7 +547,7 @@ impl LegacyOle2Codec {
         None
     }
 
-    fn decode_ppt_text_atom(rec_type: u16, slice: &[u8]) -> Result<String, EasyOfficeError> {
+    fn decode_ppt_text_atom(rec_type: u16, slice: &[u8]) -> Result<String, ConsorsOfficeError> {
         if rec_type == Self::RT_TEXT_CHARS_ATOM {
             decode_utf16le(slice)
         } else {
@@ -597,7 +601,7 @@ impl LegacyOle2Codec {
         end: usize,
         slide: &mut LegacyPptSlide,
         depth: usize,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         if depth > 16 {
             return Ok(());
         }
@@ -609,10 +613,10 @@ impl LegacyOle2Codec {
             let s_len = read_u32_le(data, s_cur + 4)? as usize;
             let a_start = s_cur + 8;
             let a_end = a_start.checked_add(s_len).ok_or_else(|| {
-                EasyOfficeError::CorruptedContainer("PPT 슬라이드 아톰 오버플로".to_string())
+                ConsorsOfficeError::CorruptedContainer("PPT 슬라이드 아톰 오버플로".to_string())
             })?;
             if a_end > end {
-                return Err(EasyOfficeError::CorruptedContainer(
+                return Err(ConsorsOfficeError::CorruptedContainer(
                     "PPT 슬라이드 아톰 경계 초과".to_string(),
                 ));
             }
@@ -648,7 +652,7 @@ impl LegacyOle2Codec {
         slides: &mut Vec<LegacyPptSlide>,
         saw_valid_ppt: &mut bool,
         depth: usize,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         if depth > 16 {
             return Ok(());
         }
@@ -662,10 +666,10 @@ impl LegacyOle2Codec {
             let rec_len = read_u32_le(data, offset + 4)? as usize;
             let r_start = offset + 8;
             let r_end = r_start.checked_add(rec_len).ok_or_else(|| {
-                EasyOfficeError::CorruptedContainer("PPT 레코드 오프셋 오버플로".to_string())
+                ConsorsOfficeError::CorruptedContainer("PPT 레코드 오프셋 오버플로".to_string())
             })?;
             if r_end > end {
-                return Err(EasyOfficeError::CorruptedContainer(
+                return Err(ConsorsOfficeError::CorruptedContainer(
                     "PPT 레코드가 컨테이너 경계를 초과합니다.".to_string(),
                 ));
             }
@@ -684,7 +688,7 @@ impl LegacyOle2Codec {
             } else if rec_type == Self::RT_SLIDE {
                 *saw_valid_ppt = true;
                 if slides.len() >= 4096 {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                         "PPT 슬라이드 개수가 상한(4,096)을 초과했습니다.".to_string(),
                     ));
                 }
@@ -705,7 +709,7 @@ impl LegacyOle2Codec {
                 });
                 if !reuse_last {
                     if slides.len() >= 4096 {
-                        return Err(EasyOfficeError::ResourceBudgetExceeded(
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                             "PPT 슬라이드 개수가 상한(4,096)을 초과했습니다.".to_string(),
                         ));
                     }
@@ -781,10 +785,10 @@ impl LegacyOle2Codec {
         Ok(())
     }
 
-    pub fn unpack_ppt(bytes: &[u8]) -> Result<LegacyPptPayload, EasyOfficeError> {
+    pub fn unpack_ppt(bytes: &[u8]) -> Result<LegacyPptPayload, ConsorsOfficeError> {
         let streams = Ole2ContainerCodec::unpack(bytes)?;
         if streams.iter().any(|s| s.name == "EncryptedSummary") {
-            return Err(EasyOfficeError::EncryptedDocumentUnsupported(
+            return Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
                 DocumentFormat::Ppt,
             ));
         }
@@ -793,12 +797,12 @@ impl LegacyOle2Codec {
             .iter()
             .find(|s| s.name == expected_name)
             .ok_or_else(|| {
-                EasyOfficeError::CorruptedContainer(
+                ConsorsOfficeError::CorruptedContainer(
                     "PPT 바이너리 필수 스트림이 누락되었습니다.".to_string(),
                 )
             })?;
         if ppt_stream.data.len() < 8 {
-            return Err(EasyOfficeError::CorruptedContainer(
+            return Err(ConsorsOfficeError::CorruptedContainer(
                 "PPT 루트 레코드 헤더가 손상되었습니다.".to_string(),
             ));
         }
@@ -819,7 +823,7 @@ impl LegacyOle2Codec {
         )?;
 
         if !saw_valid_ppt {
-            return Err(EasyOfficeError::CorruptedContainer(
+            return Err(ConsorsOfficeError::CorruptedContainer(
                 "PPT RT_Document(0x03E8) 루트 레코드가 유효하지 않습니다.".to_string(),
             ));
         }

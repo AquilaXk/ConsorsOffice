@@ -398,7 +398,7 @@ fn a_skipped_folder_is_left_out_of_the_list() {
 }
 
 /// Time to build the list from the real database and to read a font, on this machine:
-/// `cargo test --release -p easyoffice-desktop system_fonts_are_measured -- --ignored --nocapture`.
+/// `cargo test --release -p consorsoffice-desktop system_fonts_are_measured -- --ignored --nocapture`.
 #[test]
 #[ignore = "measurement"]
 fn system_fonts_are_measured() {

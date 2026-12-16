@@ -1,4 +1,4 @@
-// 참조 구현 (reference implementation): EasyOffice `slide-select-pane.js` (PD-445)
+// 참조 구현 (reference implementation): ConsorsOffice `slide-select-pane.js` (PD-445)
 // adapted for worksheet floating objects Selection Pane (`#sheet-select-dialog`; PD-468).
 
 (function (host) {

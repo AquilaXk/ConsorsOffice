@@ -17,7 +17,7 @@ use crate::sheet_styling::xlsx_parts::resolve_zip_target;
 use crate::sheet_styling::xlsx_slicers::{MAX_SLICER_DIM_PX, MAX_SLICER_POS_PX, MIN_SLICER_DIM_PX};
 use crate::sheet_styling::SheetStyling;
 use crate::xml_stream::{unescape_cow, Attrs, XmlEvent, XmlReader};
-use crate::{CellBox, EasyOfficeError, OdsUnpacked, OoxmlCodec, XlsxFormulaCache, XmlSanitizer};
+use crate::{CellBox, ConsorsOfficeError, OdsUnpacked, OoxmlCodec, XlsxFormulaCache, XmlSanitizer};
 
 const PIVOT_CACHE_DEF_REL: &str =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/pivotCacheDefinition";
@@ -32,7 +32,7 @@ const PIVOT_CACHE_REC_CT: &str =
 const PIVOT_TABLE_CT: &str =
     "application/vnd.openxmlformats-officedocument.spreadsheetml.pivotTable+xml";
 const EO_PIVOT_EXT_URI: &str = "{E0511CE5-2420-4E05-9A11-511CE5000255}";
-const EO_PIVOT_NS: &str = "urn:easyoffice:spreadsheet:pivots:1.0";
+const EO_PIVOT_NS: &str = "urn:consorsoffice:spreadsheet:pivots:1.0";
 const SPREADSHEET_NS: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const REL_NS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const PKG_RELS_NS: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
@@ -65,7 +65,7 @@ impl PivotWriter {
         sheets: &[OdsUnpacked],
         caches: &[XlsxFormulaCache],
         stylings: &[SheetStyling],
-    ) -> Result<Self, EasyOfficeError> {
+    ) -> Result<Self, ConsorsOfficeError> {
         validate_workbook_pivots(stylings)?;
         let mut sheet_rels = vec![String::new(); sheets.len()];
         if stylings.iter().all(|st| st.pivots.is_empty()) {
@@ -189,7 +189,7 @@ fn emit_cache_parts(
     max_rows_by_sheet: &[u32],
     parts: &mut Vec<(String, Vec<u8>)>,
     content_types: &mut String,
-) -> Result<Vec<String>, EasyOfficeError> {
+) -> Result<Vec<String>, ConsorsOfficeError> {
     let col_count = (src_box.col1 - src_box.col0 + 1) as usize;
     let field_names: Vec<String> = (0..col_count)
         .map(|c_off| {
@@ -448,12 +448,12 @@ struct ParsedCacheDef {
     field_names: Vec<String>,
 }
 
-fn budget_err(msg: impl Into<String>) -> EasyOfficeError {
-    EasyOfficeError::ResourceBudgetExceeded(msg.into())
+fn budget_err(msg: impl Into<String>) -> ConsorsOfficeError {
+    ConsorsOfficeError::ResourceBudgetExceeded(msg.into())
 }
 
 #[inline]
-fn check_limit(within: bool, msg: &str) -> Result<(), EasyOfficeError> {
+fn check_limit(within: bool, msg: &str) -> Result<(), ConsorsOfficeError> {
     if within {
         Ok(())
     } else {
@@ -539,14 +539,14 @@ fn parse_workbook_pivot_caches(
     out
 }
 
-fn parse_cache_definition(xml: &str) -> Result<Option<ParsedCacheDef>, EasyOfficeError> {
+fn parse_cache_definition(xml: &str) -> Result<Option<ParsedCacheDef>, ConsorsOfficeError> {
     let mut reader = XmlReader::with_budget(xml, MAX_PIVOT_XML_EVENTS);
     let mut def = ParsedCacheDef::default();
     let mut saw_root = false;
     let mut field_name_bytes = 0usize;
     while let Some(ev) = match reader.next_event() {
         Ok(e) => e,
-        Err(e @ EasyOfficeError::ResourceBudgetExceeded(_)) => return Err(e),
+        Err(e @ ConsorsOfficeError::ResourceBudgetExceeded(_)) => return Err(e),
         Err(_) => return Ok(None),
     } {
         let XmlEvent::Start { name, attrs } = ev else {
@@ -629,7 +629,7 @@ enum AxisSection {
     Col,
 }
 
-fn parse_pivot_table_xml(xml: &str) -> Result<Option<SheetPivotTable>, EasyOfficeError> {
+fn parse_pivot_table_xml(xml: &str) -> Result<Option<SheetPivotTable>, ConsorsOfficeError> {
     let mut reader = XmlReader::with_budget(xml, MAX_PIVOT_XML_EVENTS);
     let mut pt = SheetPivotTable::default();
     let (mut saw_root, mut saw_location, mut in_eo_pivot, mut in_eo_val) =
@@ -640,7 +640,7 @@ fn parse_pivot_table_xml(xml: &str) -> Result<Option<SheetPivotTable>, EasyOffic
 
     while let Some(ev) = match reader.next_event() {
         Ok(e) => e,
-        Err(e @ EasyOfficeError::ResourceBudgetExceeded(_)) => return Err(e),
+        Err(e @ ConsorsOfficeError::ResourceBudgetExceeded(_)) => return Err(e),
         Err(_) => return Ok(None),
     } {
         match ev {
@@ -815,7 +815,7 @@ pub(crate) fn read_workbook_pivots(
     wb_xml: &str,
     sheet_part_paths: &[&str],
     stylings: &mut [(String, SheetStyling)],
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let wb_cache_paths = parse_workbook_pivot_caches(wb_xml, entries);
     let mut parsed_caches: HashMap<u32, ParsedCacheDef> = HashMap::new();
     for (&cid, path) in &wb_cache_paths {
@@ -931,8 +931,8 @@ pub(crate) fn read_workbook_pivots(
             }
             match pt.check_budgets() {
                 Ok(()) => stylings[s_idx].1.pivots.push(pt),
-                Err(EasyOfficeError::ResourceBudgetExceeded(m)) => {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(m))
+                Err(ConsorsOfficeError::ResourceBudgetExceeded(m)) => {
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(m))
                 }
                 Err(_) => rejected = rejected.saturating_add(1),
             }
@@ -960,7 +960,7 @@ mod tests {
         );
         assert!(matches!(
             parse_pivot_table_xml(&hostile),
-            Err(EasyOfficeError::ResourceBudgetExceeded(_))
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
         ));
     }
 }

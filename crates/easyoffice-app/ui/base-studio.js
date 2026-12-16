@@ -1,4 +1,4 @@
-// EasyOffice BASE 데이터베이스 스튜디오 UI (크롬·시트 탭·대화상자 프레임 공용 토큰 사용).
+// ConsorsOffice BASE 데이터베이스 스튜디오 UI (크롬·시트 탭·대화상자 프레임 공용 토큰 사용).
 
 (function (host) {
   "use strict";

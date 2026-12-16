@@ -2,11 +2,11 @@
 //! page can say why a `GETPIVOTDATA` that points into it answers `#REF!`. A table that is left out for another reason (no
 //! readable source) is not named, and a list of readable tables names nothing.
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{MAX_PIVOT_FILTER_VALUES, MAX_PIVOT_TEXT_BYTES};
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{MAX_PIVOT_FILTER_VALUES, MAX_PIVOT_TEXT_BYTES};
 
 fn call(payload: &str) -> String {
-    EasyOfficeIpcRouter::dispatch("evaluate_sheet", payload).unwrap()
+    ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", payload).unwrap()
 }
 
 fn session() -> String {

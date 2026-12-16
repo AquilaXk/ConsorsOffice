@@ -1,6 +1,6 @@
 use super::*;
 
-fn parse(cell_xml: &str, shared: &[String]) -> Result<Vec<(u32, u32, String)>, EasyOfficeError> {
+fn parse(cell_xml: &str, shared: &[String]) -> Result<Vec<(u32, u32, String)>, ConsorsOfficeError> {
     let sheet = format!("<sheetData><row r=\"1\">{cell_xml}</row></sheetData>");
     let table = SharedStrings::from_strings(shared);
     scan_worksheet(
@@ -23,7 +23,7 @@ fn shared_string_index_resolves_and_corrupt_index_fails_closed() {
         assert!(
             matches!(
                 parse(&xml, &shared),
-                Err(EasyOfficeError::CorruptedContainer(_))
+                Err(ConsorsOfficeError::CorruptedContainer(_))
             ),
             "index {bad:?} must not fall back to another string"
         );

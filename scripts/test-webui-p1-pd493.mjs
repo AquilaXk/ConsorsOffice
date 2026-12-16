@@ -404,7 +404,7 @@ test("PD-493-4: SHEET 파일 ▸ 옵션 persists localStorage, validates fail-cl
   await flushAsyncTurns(6);
   assert.equal(dlg.open, false);
 
-  const stored = JSON.parse(h.localStorage.getItem("easyoffice.sheet-options"));
+  const stored = JSON.parse(h.localStorage.getItem("consorsoffice.sheet-options"));
   assert.equal(stored.defaultFontSizePt, 11, "invalid font size fails closed to default 11");
   assert.equal(stored.newSheetCount, 1, "out-of-range 99 sheet count fails closed to default 1");
   assert.equal(stored.autoRecoverMinutes, 10, "out-of-range 500 autoRecover fails closed to default 10");
@@ -460,7 +460,7 @@ test("PD-493-4b: SLIDE 파일 ▸ 옵션 persists localStorage, validates fail-c
   await flushAsyncTurns(6);
   assert.equal(dlg.open, false);
 
-  const stored = JSON.parse(h.localStorage.getItem("easyoffice.slide-options"));
+  const stored = JSON.parse(h.localStorage.getItem("consorsoffice.slide-options"));
   assert.deepEqual(stored, {
     userName: "이순신",
     userInitials: "LSS",
@@ -782,8 +782,8 @@ test("PD-493-rev-5 & 9: context menu protects TOC/non-editable/HWP preview, gate
 test("PD-493-rev-6: office-options inRangeInt rejects booleans fail-closed", async () => {
   const selection = createSelection();
   const localStorage = createMemoryStorage();
-  localStorage.setItem("easyoffice.sheet-options", JSON.stringify({ defaultFontSizePt: true, newSheetCount: false, autoRecoverMinutes: "" }));
-  localStorage.setItem("easyoffice.slide-options", JSON.stringify({ autoRecoverMinutes: true, maxUndoSteps: false }));
+  localStorage.setItem("consorsoffice.sheet-options", JSON.stringify({ defaultFontSizePt: true, newSheetCount: false, autoRecoverMinutes: "" }));
+  localStorage.setItem("consorsoffice.slide-options", JSON.stringify({ autoRecoverMinutes: true, maxUndoSteps: false }));
   const h = await createWorkspaceHarness({
     selection,
     localStorage,

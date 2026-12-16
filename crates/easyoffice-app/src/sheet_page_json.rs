@@ -11,15 +11,15 @@
 
 use std::fmt::Write;
 
-use easyoffice_formats::{
-    CellBox, EasyOfficeError, PageMargins, PageScale, SheetPage, SheetStyling, StrictJsonValue,
+use consorsoffice_formats::{
+    CellBox, ConsorsOfficeError, PageMargins, PageScale, SheetPage, SheetStyling, StrictJsonValue,
 };
 
 const ROWS: u32 = 1_048_576;
 const COLS: u32 = 16_384;
 
-fn bad(what: &str) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(format!("페이지 설정 JSON이 올바르지 않습니다: {what}"))
+fn bad(what: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(format!("페이지 설정 JSON이 올바르지 않습니다: {what}"))
 }
 
 type Obj<'a> = &'a [(String, StrictJsonValue)];
@@ -28,17 +28,17 @@ fn field<'a>(obj: Obj<'a>, key: &str) -> Option<&'a StrictJsonValue> {
     StrictJsonValue::get_field(obj, key)
 }
 
-fn flag(obj: Obj<'_>, key: &str) -> Result<bool, EasyOfficeError> {
+fn flag(obj: Obj<'_>, key: &str) -> Result<bool, ConsorsOfficeError> {
     field(obj, key).map_or(Ok(false), |v| v.as_bool().ok_or_else(|| bad(key)))
 }
 
-fn number(v: Option<&StrictJsonValue>, what: &str) -> Result<u32, EasyOfficeError> {
+fn number(v: Option<&StrictJsonValue>, what: &str) -> Result<u32, ConsorsOfficeError> {
     v.and_then(StrictJsonValue::as_u64)
         .and_then(|n| u32::try_from(n).ok())
         .ok_or_else(|| bad(what))
 }
 
-fn parse_margins(v: &StrictJsonValue) -> Result<PageMargins, EasyOfficeError> {
+fn parse_margins(v: &StrictJsonValue) -> Result<PageMargins, ConsorsOfficeError> {
     let obj = v.as_object().ok_or_else(|| bad("margins"))?;
     let side = |key: &str| number(field(obj, key), key);
     Ok(PageMargins {
@@ -51,7 +51,7 @@ fn parse_margins(v: &StrictJsonValue) -> Result<PageMargins, EasyOfficeError> {
     })
 }
 
-fn parse_scale(v: &StrictJsonValue) -> Result<PageScale, EasyOfficeError> {
+fn parse_scale(v: &StrictJsonValue) -> Result<PageScale, ConsorsOfficeError> {
     let obj = v.as_object().ok_or_else(|| bad("scale"))?;
     if let Some(p) = field(obj, "percent") {
         let percent =
@@ -69,7 +69,11 @@ fn parse_scale(v: &StrictJsonValue) -> Result<PageScale, EasyOfficeError> {
 }
 
 /// `[first, last]` (1-based, inclusive) as a zero-based run of at most `limit` lines.
-fn parse_run(v: &StrictJsonValue, limit: u32, what: &str) -> Result<(u32, u32), EasyOfficeError> {
+fn parse_run(
+    v: &StrictJsonValue,
+    limit: u32,
+    what: &str,
+) -> Result<(u32, u32), ConsorsOfficeError> {
     let pair = v
         .as_array()
         .filter(|p| p.len() == 2)
@@ -86,10 +90,14 @@ fn parse_run(v: &StrictJsonValue, limit: u32, what: &str) -> Result<(u32, u32), 
 }
 
 /// `[row, ...]` (1-based, the first line of each new page, so 2 or more) as zero-based lines, sorted and without repeats.
-fn parse_breaks(v: &StrictJsonValue, limit: u32, what: &str) -> Result<Vec<u32>, EasyOfficeError> {
+fn parse_breaks(
+    v: &StrictJsonValue,
+    limit: u32,
+    what: &str,
+) -> Result<Vec<u32>, ConsorsOfficeError> {
     let items = v.as_array().ok_or_else(|| bad(what))?;
-    if items.len() > easyoffice_formats::MAX_PAGE_BREAKS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+    if items.len() > consorsoffice_formats::MAX_PAGE_BREAKS {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "쪽 나누기 수가 한도를 초과했습니다.".into(),
         ));
     }
@@ -106,10 +114,10 @@ fn parse_breaks(v: &StrictJsonValue, limit: u32, what: &str) -> Result<Vec<u32>,
     Ok(out)
 }
 
-fn parse_print_area(v: &StrictJsonValue) -> Result<Vec<CellBox>, EasyOfficeError> {
+fn parse_print_area(v: &StrictJsonValue) -> Result<Vec<CellBox>, ConsorsOfficeError> {
     let items = v.as_array().ok_or_else(|| bad("printArea"))?;
-    if items.len() > easyoffice_formats::MAX_PRINT_RANGES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+    if items.len() > consorsoffice_formats::MAX_PRINT_RANGES {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "인쇄 영역 수가 한도를 초과했습니다.".into(),
         ));
     }
@@ -124,7 +132,10 @@ fn parse_print_area(v: &StrictJsonValue) -> Result<Vec<CellBox>, EasyOfficeError
 }
 
 /// Reads the `page` object of a sheet into `styling`.
-pub(crate) fn parse_page(obj: Obj<'_>, styling: &mut SheetStyling) -> Result<(), EasyOfficeError> {
+pub(crate) fn parse_page(
+    obj: Obj<'_>,
+    styling: &mut SheetStyling,
+) -> Result<(), ConsorsOfficeError> {
     let Some(value) = field(obj, "page") else {
         return Ok(());
     };
@@ -162,7 +173,7 @@ pub(crate) fn parse_page(obj: Obj<'_>, styling: &mut SheetStyling) -> Result<(),
         page.col_breaks = parse_breaks(v, COLS, "colBreaks")?;
     }
     if !page.within_bounds(ROWS, COLS) {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "페이지 설정 값(배율·여백·인쇄 영역·반복 행열)이 한도를 초과했습니다.".into(),
         ));
     }
@@ -241,24 +252,24 @@ fn page_json(page: &SheetPage) -> String {
 /// (a range the edit shrinks to nothing is left out, as a deleted row leaves a merge).
 pub(crate) fn moved_page_json(
     value: &StrictJsonValue,
-    edit: &easyoffice_sheet::AxisEdit,
-) -> Result<String, EasyOfficeError> {
+    edit: &consorsoffice_sheet::AxisEdit,
+) -> Result<String, ConsorsOfficeError> {
     let holder = vec![("page".to_string(), value.clone())];
     let mut styling = SheetStyling::default();
     parse_page(&holder, &mut styling)?;
     let page = &mut styling.page;
-    page.print_area = easyoffice_sheet::shift_boxes(&page.print_area, edit, false);
+    page.print_area = consorsoffice_sheet::shift_boxes(&page.print_area, edit, false);
     let on_axis = |run: Option<(u32, u32)>, axis| {
         run.and_then(|r| {
             if edit.axis == axis {
-                easyoffice_sheet::shift_runs(&[r], edit).first().copied()
+                consorsoffice_sheet::shift_runs(&[r], edit).first().copied()
             } else {
                 Some(r)
             }
         })
     };
-    page.title_rows = on_axis(page.title_rows, easyoffice_sheet::Axis::Row);
-    page.title_cols = on_axis(page.title_cols, easyoffice_sheet::Axis::Col);
+    page.title_rows = on_axis(page.title_rows, consorsoffice_sheet::Axis::Row);
+    page.title_cols = on_axis(page.title_cols, consorsoffice_sheet::Axis::Col);
     // A break sits before a line: it moves with the line and goes with it when the line is deleted. A column-bounded edit
     // leaves the breaks of whole lines alone. A break that lands on the first line (the lines above it were deleted) or past the
     // sheet is no break: the page reads its own output again, and only lines 2 and after are accepted.
@@ -269,7 +280,7 @@ pub(crate) fn moved_page_json(
         let mut out: Vec<u32> = breaks
             .iter()
             .filter_map(|&b| {
-                easyoffice_sheet::shift_runs(&[(b, b)], edit)
+                consorsoffice_sheet::shift_runs(&[(b, b)], edit)
                     .first()
                     .map(|run| run.0)
             })
@@ -279,8 +290,8 @@ pub(crate) fn moved_page_json(
         out.dedup();
         out
     };
-    page.row_breaks = moved(&page.row_breaks, easyoffice_sheet::Axis::Row, ROWS);
-    page.col_breaks = moved(&page.col_breaks, easyoffice_sheet::Axis::Col, COLS);
+    page.row_breaks = moved(&page.row_breaks, consorsoffice_sheet::Axis::Row, ROWS);
+    page.col_breaks = moved(&page.col_breaks, consorsoffice_sheet::Axis::Col, COLS);
     Ok(page_json(page))
 }
 
@@ -295,7 +306,7 @@ pub(crate) fn write_page(out: &mut String, styling: &SheetStyling) {
 mod tests {
     use super::*;
 
-    fn read(text: &str) -> Result<SheetStyling, EasyOfficeError> {
+    fn read(text: &str) -> Result<SheetStyling, ConsorsOfficeError> {
         let json = StrictJsonValue::parse(text).unwrap();
         let mut styling = SheetStyling::default();
         parse_page(json.as_object().unwrap(), &mut styling).map(|()| styling)
@@ -402,7 +413,7 @@ mod tests {
 
     #[test]
     fn manual_breaks_move_with_their_lines_when_rows_or_columns_are_edited() {
-        use easyoffice_sheet::{Axis, AxisEdit, EditKind};
+        use consorsoffice_sheet::{Axis, AxisEdit, EditKind};
         let page = StrictJsonValue::parse(r#"{"rowBreaks":[11,21],"colBreaks":[5]}"#).unwrap();
         let moved = |axis, kind, at, count| {
             moved_page_json(&page, &AxisEdit::new(axis, kind, at, count).unwrap()).unwrap()
@@ -423,7 +434,7 @@ mod tests {
 
     #[test]
     fn a_break_that_reaches_the_first_line_goes_so_the_answer_can_be_read_again() {
-        use easyoffice_sheet::{Axis, AxisEdit, EditKind};
+        use consorsoffice_sheet::{Axis, AxisEdit, EditKind};
         // rowBreaks [3] (before row 3), rows 1 and 2 deleted: the break would be before row 1
         let page = StrictJsonValue::parse(r#"{"rowBreaks":[3,9],"colBreaks":[3]}"#).unwrap();
         let moved = |axis, kind, at, count| {
@@ -446,7 +457,7 @@ mod tests {
 
     #[test]
     fn the_print_area_and_repeated_lines_follow_an_edit_of_the_rows_and_columns() {
-        use easyoffice_sheet::{Axis, AxisEdit, EditKind};
+        use consorsoffice_sheet::{Axis, AxisEdit, EditKind};
         let page = StrictJsonValue::parse(
             r#"{"printArea":["B2:D10"],"titleRows":[1,2],"titleCols":[2,3],"landscape":true}"#,
         )

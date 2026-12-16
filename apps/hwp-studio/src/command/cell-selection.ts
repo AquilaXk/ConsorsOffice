@@ -1,4 +1,4 @@
-// EasyOffice-only module: the `table:cell-selection-enter` command the native 표 menu's 셀 선택 item
+// ConsorsOffice-only module: the `table:cell-selection-enter` command the native 표 menu's 셀 선택 item
 // sends (the reference app's menu event id, `apps/desktop/src-tauri/src/menu.rs`, MIT; see
 // THIRD_PARTY_NOTICES.md). The editor enters cell selection with F5 only, so the command replays that
 // key through the editor's own keyboard path instead of copying its branches.

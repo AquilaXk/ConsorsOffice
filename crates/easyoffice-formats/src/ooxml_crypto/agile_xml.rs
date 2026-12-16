@@ -7,7 +7,7 @@ use super::{
     MAX_SPIN_COUNT, MIN_SPIN_COUNT, PASSWORD_URI,
 };
 use crate::xml_stream::{local_name, unescape_cow, Attrs, XmlEvent, XmlReader};
-use crate::{EasyOfficeError, XmlSanitizer};
+use crate::{ConsorsOfficeError, XmlSanitizer};
 
 pub(crate) struct AgileKeyData {
     pub(crate) salt: Vec<u8>,
@@ -41,17 +41,17 @@ pub(crate) struct AgileDescriptor {
     pub(crate) password_key: AgilePasswordKey,
 }
 
-fn decode_b64_attr(raw: &str, label: &str) -> Result<Vec<u8>, EasyOfficeError> {
+fn decode_b64_attr(raw: &str, label: &str) -> Result<Vec<u8>, ConsorsOfficeError> {
     let compact: String = raw.chars().filter(|c| !c.is_ascii_whitespace()).collect();
     base64::engine::general_purpose::STANDARD
         .decode(compact.as_bytes())
-        .map_err(|_| EasyOfficeError::CorruptedContainer(format!("Agile {label} Base64 오류")))
+        .map_err(|_| ConsorsOfficeError::CorruptedContainer(format!("Agile {label} Base64 오류")))
 }
 
-fn parse_u32_attr(val: Option<&str>, label: &str) -> Result<u32, EasyOfficeError> {
+fn parse_u32_attr(val: Option<&str>, label: &str) -> Result<u32, ConsorsOfficeError> {
     val.and_then(|s| s.trim().parse::<u32>().ok())
         .ok_or_else(|| {
-            EasyOfficeError::CorruptedContainer(format!("Agile {label} 속성 누락 또는 오류"))
+            ConsorsOfficeError::CorruptedContainer(format!("Agile {label} 속성 누락 또는 오류"))
         })
 }
 
@@ -60,30 +60,30 @@ fn validate_aes_cbc(
     chaining: &str,
     block_size: usize,
     key_bits: usize,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     if !cipher.eq_ignore_ascii_case("AES") {
-        return Err(EasyOfficeError::SecurityViolation(format!(
+        return Err(ConsorsOfficeError::SecurityViolation(format!(
             "지원하지 않는 Agile 암호 알고리즘입니다: {cipher}"
         )));
     }
     if !chaining.eq_ignore_ascii_case("ChainingModeCBC") {
-        return Err(EasyOfficeError::SecurityViolation(format!(
+        return Err(ConsorsOfficeError::SecurityViolation(format!(
             "지원하지 않는 Agile 체이닝 모드입니다: {chaining}"
         )));
     }
     if block_size != AES_BLOCK_SIZE || !matches!(key_bits, 128 | 192 | 256) {
-        return Err(EasyOfficeError::SecurityViolation(format!(
+        return Err(ConsorsOfficeError::SecurityViolation(format!(
             "지원하지 않는 Agile AES 파라미터(blockSize={block_size}, keyBits={key_bits})입니다."
         )));
     }
     Ok(())
 }
 
-fn reject_duplicate_attrs(attrs: &Attrs<'_>) -> Result<(), EasyOfficeError> {
+fn reject_duplicate_attrs(attrs: &Attrs<'_>) -> Result<(), ConsorsOfficeError> {
     let mut seen: Vec<&str> = Vec::new();
     for (k, _) in attrs.iter_raw() {
         if seen.contains(&k) {
-            return Err(EasyOfficeError::CorruptedContainer(format!(
+            return Err(ConsorsOfficeError::CorruptedContainer(format!(
                 "중복된 Agile XML 속성({k})이 포함되어 있습니다."
             )));
         }
@@ -92,7 +92,7 @@ fn reject_duplicate_attrs(attrs: &Attrs<'_>) -> Result<(), EasyOfficeError> {
     Ok(())
 }
 
-pub(crate) fn parse_agile_xml(xml: &str) -> Result<AgileDescriptor, EasyOfficeError> {
+pub(crate) fn parse_agile_xml(xml: &str) -> Result<AgileDescriptor, ConsorsOfficeError> {
     XmlSanitizer::validate_safe_xml(xml)?;
     let mut reader = XmlReader::with_budget(xml, MAX_ENCRYPTION_XML_EVENTS);
     let mut seen_root = false;
@@ -108,7 +108,7 @@ pub(crate) fn parse_agile_xml(xml: &str) -> Result<AgileDescriptor, EasyOfficeEr
                 let local = local_name(name);
                 if !seen_root {
                     if local != "encryption" {
-                        return Err(EasyOfficeError::CorruptedContainer(
+                        return Err(ConsorsOfficeError::CorruptedContainer(
                             "Agile EncryptionInfo 루트 요소가 encryption이 아닙니다.".to_string(),
                         ));
                     }
@@ -125,7 +125,7 @@ pub(crate) fn parse_agile_xml(xml: &str) -> Result<AgileDescriptor, EasyOfficeEr
                     "keyData" => {
                         reject_duplicate_attrs(&attrs)?;
                         if key_data.is_some() {
-                            return Err(EasyOfficeError::CorruptedContainer(
+                            return Err(ConsorsOfficeError::CorruptedContainer(
                                 "중복된 Agile keyData 요소가 포함되어 있습니다.".to_string(),
                             ));
                         }
@@ -148,7 +148,7 @@ pub(crate) fn parse_agile_xml(xml: &str) -> Result<AgileDescriptor, EasyOfficeEr
                         validate_aes_cbc(&cipher, &chaining, block_size, key_bits)?;
                         let hash = AgileHash::from_name(&hash_name)?;
                         if hash_size != hash.digest_len() {
-                            return Err(EasyOfficeError::CorruptedContainer(
+                            return Err(ConsorsOfficeError::CorruptedContainer(
                                 "Agile keyData.hashSize가 해시 알고리즘과 일치하지 않습니다."
                                     .to_string(),
                             ));
@@ -156,7 +156,7 @@ pub(crate) fn parse_agile_xml(xml: &str) -> Result<AgileDescriptor, EasyOfficeEr
                         let salt = decode_b64_attr(&salt_b64, "keyData.saltValue")?;
                         if salt.is_empty() || salt.len() > MAX_SALT_BYTES || salt.len() != salt_size
                         {
-                            return Err(EasyOfficeError::CorruptedContainer(
+                            return Err(ConsorsOfficeError::CorruptedContainer(
                                 "Agile keyData.saltValue 크기가 올바르지 않습니다.".to_string(),
                             ));
                         }
@@ -171,14 +171,14 @@ pub(crate) fn parse_agile_xml(xml: &str) -> Result<AgileDescriptor, EasyOfficeEr
                     "dataIntegrity" => {
                         reject_duplicate_attrs(&attrs)?;
                         if data_integrity.is_some() {
-                            return Err(EasyOfficeError::CorruptedContainer(
+                            return Err(ConsorsOfficeError::CorruptedContainer(
                                 "중복된 Agile dataIntegrity 요소가 포함되어 있습니다.".to_string(),
                             ));
                         }
                         let key_b64 = attr_map("encryptedHmacKey").unwrap_or_default();
                         let val_b64 = attr_map("encryptedHmacValue").unwrap_or_default();
                         if key_b64.is_empty() || val_b64.is_empty() {
-                            return Err(EasyOfficeError::CorruptedContainer(
+                            return Err(ConsorsOfficeError::CorruptedContainer(
                                 "Agile dataIntegrity 속성이 누락되었거나 비어 있습니다."
                                     .to_string(),
                             ));
@@ -191,7 +191,7 @@ pub(crate) fn parse_agile_xml(xml: &str) -> Result<AgileDescriptor, EasyOfficeEr
                     "keyEncryptor" => {
                         reject_duplicate_attrs(&attrs)?;
                         if in_key_encryptor {
-                            return Err(EasyOfficeError::CorruptedContainer(
+                            return Err(ConsorsOfficeError::CorruptedContainer(
                                 "중첩된 Agile keyEncryptor 요소가 포함되어 있습니다.".to_string(),
                             ));
                         }
@@ -201,7 +201,7 @@ pub(crate) fn parse_agile_xml(xml: &str) -> Result<AgileDescriptor, EasyOfficeEr
                     "encryptedKey" if in_password_encryptor => {
                         reject_duplicate_attrs(&attrs)?;
                         if password_key.is_some() {
-                            return Err(EasyOfficeError::CorruptedContainer(
+                            return Err(ConsorsOfficeError::CorruptedContainer(
                                 "중복된 Agile 암호 encryptedKey 요소가 포함되어 있습니다."
                                     .to_string(),
                             ));
@@ -209,12 +209,12 @@ pub(crate) fn parse_agile_xml(xml: &str) -> Result<AgileDescriptor, EasyOfficeEr
                         let spin_count =
                             parse_u32_attr(attr_map("spinCount").as_deref(), "spinCount")?;
                         if spin_count < MIN_SPIN_COUNT {
-                            return Err(EasyOfficeError::SecurityViolation(format!(
+                            return Err(ConsorsOfficeError::SecurityViolation(format!(
                                 "Agile spinCount({spin_count})가 최소 보안 기준({MIN_SPIN_COUNT}) 미만입니다."
                             )));
                         }
                         if spin_count > MAX_SPIN_COUNT {
-                            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                                 "Agile spinCount({spin_count})가 보안 상한({MAX_SPIN_COUNT})을 초과했습니다."
                             )));
                         }
@@ -232,7 +232,7 @@ pub(crate) fn parse_agile_xml(xml: &str) -> Result<AgileDescriptor, EasyOfficeEr
                         validate_aes_cbc(&cipher, &chaining, block_size, key_bits)?;
                         let hash = AgileHash::from_name(&hash_name)?;
                         if hash_size != hash.digest_len() {
-                            return Err(EasyOfficeError::CorruptedContainer(
+                            return Err(ConsorsOfficeError::CorruptedContainer(
                                 "Agile encryptedKey.hashSize가 해시 알고리즘과 일치하지 않습니다."
                                     .to_string(),
                             ));
@@ -243,7 +243,7 @@ pub(crate) fn parse_agile_xml(xml: &str) -> Result<AgileDescriptor, EasyOfficeEr
                         )?;
                         if salt.is_empty() || salt.len() > MAX_SALT_BYTES || salt.len() != salt_size
                         {
-                            return Err(EasyOfficeError::CorruptedContainer(
+                            return Err(ConsorsOfficeError::CorruptedContainer(
                                 "Agile encryptedKey.saltValue 크기가 올바르지 않습니다."
                                     .to_string(),
                             ));
@@ -285,16 +285,16 @@ pub(crate) fn parse_agile_xml(xml: &str) -> Result<AgileDescriptor, EasyOfficeEr
     }
 
     let key_data = key_data.ok_or_else(|| {
-        EasyOfficeError::CorruptedContainer("Agile keyData 요소가 누락되었습니다.".to_string())
+        ConsorsOfficeError::CorruptedContainer("Agile keyData 요소가 누락되었습니다.".to_string())
     })?;
     let data_integrity = data_integrity.ok_or_else(|| {
-        EasyOfficeError::SecurityViolation(
+        ConsorsOfficeError::SecurityViolation(
             "Agile dataIntegrity(HMAC 무결성 검증) 요소가 누락된 문서는 열 수 없습니다."
                 .to_string(),
         )
     })?;
     let password_key = password_key.ok_or_else(|| {
-        EasyOfficeError::SecurityViolation(
+        ConsorsOfficeError::SecurityViolation(
             "암호 기반 Agile keyEncryptor가 없는 문서는 열 수 없습니다.".to_string(),
         )
     })?;
@@ -310,7 +310,7 @@ pub(crate) fn parse_agile_xml(xml: &str) -> Result<AgileDescriptor, EasyOfficeEr
         key_data.hash_size,
         key_data.block_size,
     ) {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "Agile dataIntegrity HMAC 블록 크기가 올바르지 않습니다.".to_string(),
         ));
     }
@@ -327,7 +327,7 @@ pub(crate) fn parse_agile_xml(xml: &str) -> Result<AgileDescriptor, EasyOfficeEr
         key_data.key_bits / 8,
         password_key.block_size,
     ) {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "Agile encryptedKey 검증자 또는 키 블록 크기가 올바르지 않습니다.".to_string(),
         ));
     }
@@ -339,15 +339,15 @@ pub(crate) fn parse_agile_xml(xml: &str) -> Result<AgileDescriptor, EasyOfficeEr
     })
 }
 
-pub(crate) fn parse_agile_info_xml(enc_info: &[u8]) -> Result<AgileDescriptor, EasyOfficeError> {
+pub(crate) fn parse_agile_info_xml(enc_info: &[u8]) -> Result<AgileDescriptor, ConsorsOfficeError> {
     if enc_info.len() < 8 {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "Agile EncryptionInfo 헤더가 8바이트 미만입니다.".to_string(),
         ));
     }
     let reserved = u32::from_le_bytes([enc_info[4], enc_info[5], enc_info[6], enc_info[7]]);
     if reserved != FLAGS_AGILE {
-        return Err(EasyOfficeError::CorruptedContainer(format!(
+        return Err(ConsorsOfficeError::CorruptedContainer(format!(
             "Agile EncryptionInfo Reserved 값(0x{reserved:08X})이 규격(0x{FLAGS_AGILE:08X})과 일치하지 않습니다."
         )));
     }
@@ -357,12 +357,12 @@ pub(crate) fn parse_agile_info_xml(enc_info: &[u8]) -> Result<AgileDescriptor, E
         None => &[],
     };
     if trimmed.contains(&0) {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "Agile EncryptionInfo XML 내부에 NUL 바이트가 포함되어 있습니다.".to_string(),
         ));
     }
     let xml = std::str::from_utf8(trimmed).map_err(|_| {
-        EasyOfficeError::InvalidUtf8(
+        ConsorsOfficeError::InvalidUtf8(
             "Agile EncryptionInfo XML이 유효한 UTF-8이 아닙니다.".to_string(),
         )
     })?;

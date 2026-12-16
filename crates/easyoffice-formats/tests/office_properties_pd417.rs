@@ -1,8 +1,8 @@
 //! XLSX/ODS/PPTX/ODP core properties round-trip and adversarial boundary tests (`PD-417`).
 
-use easyoffice_formats::{
-    CoreProperties, DeckSettings, EasyOfficeError, OdfCodec, OoxmlCodec, RichSlide, RichSlideDeck,
-    SheetStyling, ZipArchiveCodec, ZipSecurityPolicy, MAX_PROPERTY_BYTES,
+use consorsoffice_formats::{
+    ConsorsOfficeError, CoreProperties, DeckSettings, OdfCodec, OoxmlCodec, RichSlide,
+    RichSlideDeck, SheetStyling, ZipArchiveCodec, ZipSecurityPolicy, MAX_PROPERTY_BYTES,
 };
 
 fn sample_props() -> CoreProperties {
@@ -176,7 +176,7 @@ fn adversarial_properties_clamp_bounds_strip_controls_and_reject_xxe() {
     let hostile = ZipArchiveCodec::pack_compressed(&pairs).unwrap();
     assert!(matches!(
         OoxmlCodec::unpack_xlsx_with_styling(&hostile),
-        Err(EasyOfficeError::XxeOrExternalEntityDetected)
+        Err(ConsorsOfficeError::XxeOrExternalEntityDetected)
     ));
 
     // Over-budget XML events inside docProps/core.xml AFTER <dc:creator> must fail closed (discard partial data).

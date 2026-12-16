@@ -1,15 +1,15 @@
 //! 해 찾기(단순 LP·GRG)와 빠른 채우기의 엔진 계산(PD-464).
 
-use easyoffice_sheet::whatif::flash_fill::{fill, learn, Example};
-use easyoffice_sheet::whatif::solver::{
+use consorsoffice_sheet::whatif::flash_fill::{fill, learn, Example};
+use consorsoffice_sheet::whatif::solver::{
     solve, Constraint, Goal, Method, Relation, Rhs, SolveStatus, SolverProblem, MAX_VARIABLES,
 };
-use easyoffice_sheet::whatif::{CellAddr, WhatIfError};
-use easyoffice_sheet::WorkbookEngine;
+use consorsoffice_sheet::whatif::{CellAddr, WhatIfError};
+use consorsoffice_sheet::WorkbookEngine;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 fn cell(a1: &str) -> CellAddr {
-    let at = easyoffice_sheet::PackedCellCoordinate::parse_a1(a1).unwrap();
+    let at = consorsoffice_sheet::PackedCellCoordinate::parse_a1(a1).unwrap();
     CellAddr::new("S", at.row(), at.col()).unwrap()
 }
 
@@ -44,7 +44,7 @@ fn problem(
         constraints,
         method,
         assume_non_negative: true,
-        options: easyoffice_sheet::whatif::solver::SolverOptions::default(),
+        options: consorsoffice_sheet::whatif::solver::SolverOptions::default(),
         include_report: false,
     }
 }

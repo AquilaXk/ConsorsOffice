@@ -1,4 +1,4 @@
-// EasyOffice extension: the keys and key labels the official 한글 menu pages name (PD-396).
+// ConsorsOffice extension: the keys and key labels the official 한글 menu pages name (PD-396).
 // The upstream editor binds the character table to Alt+F10 and the row/column dialog to Alt+Enter, and writes
 // the chords of 하이퍼링크 and 필드 입력 as Ctrl+K+H and Ctrl+K+E. The official menus read Ctrl+F10,
 // Alt+Insert (줄/칸 추가하기, with Alt+Delete for 줄/칸 지우기) and Ctrl+K,H / Ctrl+K,E. Only bindings and
@@ -30,7 +30,7 @@ const ADDITIONS: readonly [ShortcutDef, string][] = [
 /** Upstream binds Ctrl+Alt+Enter to 다단 설정; the official key of that chord is 다단 설정 나누기 (PD-459) and 다단 설정 has none. */
 const REMOVALS: readonly [ShortcutDef, string][] = [[{ key: 'enter', ctrl: true, alt: true }, 'page:col-settings']];
 
-/** Official two-key chords added by EasyOffice (PD-431): Ctrl+N,P (and browser-safe Ctrl+M,P) -> page:page-number. */
+/** Official two-key chords added by ConsorsOffice (PD-431): Ctrl+N,P (and browser-safe Ctrl+M,P) -> page:page-number. */
 export const OFFICIAL_CHORD_MAP: Readonly<Record<string, string>> = {
   P: 'page:page-number',
 };
@@ -43,7 +43,7 @@ export const OFFICIAL_CHORD_MAP_N: Readonly<Record<string, string>> = {
   Z: 'table:attach',
 };
 /**
- * The Ctrl+K chords of the official menus. EasyOffice owns the whole Ctrl+K prefix (PD-447): upstream's own Ctrl+K handler would stay
+ * The Ctrl+K chords of the official menus. ConsorsOffice owns the whole Ctrl+K prefix (PD-447): upstream's own Ctrl+K handler would stay
  * armed after a chord this table consumed and turn the next typed H, B or N into a command, so the three chords it has (하이퍼링크,
  * 책갈피, 문단 번호 모양) are here too, with 필드 입력 (Ctrl+K,E) that upstream shows but never bound.
  */

@@ -11,7 +11,7 @@ test("bundler download errors are retryable, compile and test errors are not", (
   assert.ok(isDownloadFailure("failed to bundle project: error sending request for url (https://github.com/x)"));
   assert.ok(isDownloadFailure("failed to bundle project: `http status: 429`"));
   assert.ok(!isDownloadFailure("failed to bundle project: `http status: 404`"));
-  assert.ok(!isDownloadFailure("error[E0308]: mismatched types\nerror: could not compile `easyoffice-desktop`"));
+  assert.ok(!isDownloadFailure("error[E0308]: mismatched types\nerror: could not compile `consorsoffice-desktop`"));
   assert.ok(!isDownloadFailure("http status: 504 in a test log without the bundle stage"));
   assert.ok(!isDownloadFailure("failed to bundle project: `wix toolset failed`\nhttp status: 504"));
 });

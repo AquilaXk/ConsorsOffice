@@ -70,6 +70,6 @@ fn hostile_rtf_runs_and_blocks_exceeding_decode_budget_fail_closed() {
     let rtf = format!("{{\\rtf1\\ansi {}}}", "hello\\par ".repeat(8));
     assert!(matches!(
         reader.run(&rtf),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }

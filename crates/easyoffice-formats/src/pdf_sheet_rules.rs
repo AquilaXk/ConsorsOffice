@@ -1,6 +1,6 @@
 //! What conditional formatting adds to a sheet page of the engine's own PDF (PD-300, PD-342): the fill and text color
 //! of the rules, the font bits, the edges, the data bar, and the icon sets. The rules are evaluated by the engine
-//! (`easyoffice-sheet`, the code the grid and the print read) and arrive per cell in [`CellRule`], as the number format's
+//! (`consorsoffice-sheet`, the code the grid and the print read) and arrive per cell in [`CellRule`], as the number format's
 //! answer arrives in `CellShown`.
 //!
 //! The data bar geometry is the grid's (`barBackground` in `sheet-rules.js`): the axis is `start` percent of the cell

@@ -1,5 +1,5 @@
 use super::*;
-use easyoffice_formats::{
+use consorsoffice_formats::{
     OoxmlCodec, RichDocument, RichImage, RichLineSpacing, RichParagraph, RichRun, RichScript,
     ZipArchiveCodec, ZipSecurityPolicy,
 };
@@ -8,7 +8,7 @@ pub(super) fn request(action: Option<&str>, file: &str, bytes: &[u8], extra: &st
     let action = action.map_or(String::new(), |a| format!("\"action\":\"{a}\","));
     format!(
         "{{{action}\"fileName\":\"{file}\",\"sourceBase64\":\"{}\"{extra}}}",
-        EasyOfficeIpcRouter::encode_base64(bytes)
+        ConsorsOfficeIpcRouter::encode_base64(bytes)
     )
 }
 
@@ -53,8 +53,9 @@ const RUN_PAYLOAD: &str = concat!(
 
 #[test]
 fn structured_runs_with_size_color_font_survive_docx_save_and_reopen() {
-    let saved = EasyOfficeIpcRouter::dispatch("convert_document_format", RUN_PAYLOAD).unwrap();
-    let bytes = EasyOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64")).unwrap();
+    let saved = ConsorsOfficeIpcRouter::dispatch("convert_document_format", RUN_PAYLOAD).unwrap();
+    let bytes =
+        ConsorsOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64")).unwrap();
     let entries = ZipArchiveCodec::unpack(&bytes, &ZipSecurityPolicy::default()).unwrap();
     let xml = String::from_utf8(
         entries
@@ -69,7 +70,7 @@ fn structured_runs_with_size_color_font_survive_docx_save_and_reopen() {
         xml.contains("<w:color w:val=\"FF0000\"/><w:sz w:val=\"28\"/>"),
         "{xml}"
     );
-    let json = EasyOfficeIpcRouter::dispatch(
+    let json = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &request(Some("decode"), "런.docx", &bytes, ""),
     )
@@ -96,12 +97,12 @@ fn invalid_run_properties_are_rejected_and_old_payloads_still_work() {
             "{{\"targetFormat\":\"docx\",\"blocks\":[{{\"type\":\"paragraph\",\"runs\":[{{\"text\":\"x\",{bad}}}]}}]}}"
         );
         assert!(
-            EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).is_err(),
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).is_err(),
             "{bad}"
         );
     }
     let old = "{\"targetFormat\":\"docx\",\"blocks\":[{\"type\":\"paragraph\",\"runs\":[{\"text\":\"x\",\"bold\":true}]}]}";
-    assert!(EasyOfficeIpcRouter::dispatch("convert_document_format", old).is_ok());
+    assert!(ConsorsOfficeIpcRouter::dispatch("convert_document_format", old).is_ok());
 }
 
 #[test]
@@ -110,9 +111,10 @@ fn a_run_link_survives_docx_save_and_reopen_and_unsafe_addresses_reject_the_save
         "{\"targetFormat\":\"docx\",\"blocks\":[{\"type\":\"paragraph\",\"runs\":[",
         "{\"text\":\"앞 \"},{\"text\":\"링크\",\"link\":\"https://example.com/a?b=1\"}]}]}"
     );
-    let saved = EasyOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap();
-    let bytes = EasyOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64")).unwrap();
-    let json = EasyOfficeIpcRouter::dispatch(
+    let saved = ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap();
+    let bytes =
+        ConsorsOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64")).unwrap();
+    let json = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &request(Some("decode"), "링크.docx", &bytes, ""),
     )
@@ -131,7 +133,7 @@ fn a_run_link_survives_docx_save_and_reopen_and_unsafe_addresses_reject_the_save
             "{{\"targetFormat\":\"docx\",\"blocks\":[{{\"type\":\"paragraph\",\"runs\":[{{\"text\":\"x\",\"link\":\"{bad}\"}}]}}]}}"
         );
         assert!(
-            EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).is_err(),
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).is_err(),
             "{bad}"
         );
     }
@@ -139,7 +141,7 @@ fn a_run_link_survives_docx_save_and_reopen_and_unsafe_addresses_reject_the_save
 
 #[test]
 fn decode_action_returns_structured_blocks_module_and_format() {
-    let json = EasyOfficeIpcRouter::dispatch(
+    let json = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &request(Some("decode"), "보고서.docx", &docx_bytes(), ""),
     )
@@ -173,7 +175,7 @@ fn decode_action_routes_sheets_and_clips_to_the_editor_grid() {
         ("요약".to_string(), vec![(0, 0, "x".to_string())]),
     ];
     let bytes = OoxmlCodec::pack_xlsx_multi(&sheets).unwrap();
-    let json = EasyOfficeIpcRouter::dispatch(
+    let json = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &request(
             Some("decode"),
@@ -208,17 +210,17 @@ const STYLED_SHEETS: &str = concat!(
     "\"columns\":[{\"index\":1,\"widthPx\":150},{\"index\":3,\"widthPx\":60}]}]"
 );
 
-fn convert_sheets(target: &str, sheets: &str) -> Result<Vec<u8>, EasyOfficeError> {
+fn convert_sheets(target: &str, sheets: &str) -> Result<Vec<u8>, ConsorsOfficeError> {
     let payload = format!("{{\"targetFormat\":\"{target}\",\"title\":\"서식\",{sheets}}}");
-    let saved = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload)?;
-    Ok(EasyOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64")).unwrap())
+    let saved = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload)?;
+    Ok(ConsorsOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64")).unwrap())
 }
 
 #[test]
 fn sheet_styles_and_column_widths_survive_save_and_reopen_in_xlsx_and_ods() {
     for (target, file) in [("xlsx", "서식.xlsx"), ("ods", "서식.ods")] {
         let bytes = convert_sheets(target, STYLED_SHEETS).unwrap();
-        let json = EasyOfficeIpcRouter::dispatch(
+        let json = ConsorsOfficeIpcRouter::dispatch(
             "convert_document_format",
             &request(Some("decode"), file, &bytes, ""),
         )
@@ -248,7 +250,7 @@ fn sheet_styles_and_column_widths_survive_save_and_reopen_in_xlsx_and_ods() {
             "{target}: {json}"
         );
         // A reopened file saved again keeps its formatting (open -> save -> reopen).
-        let again = EasyOfficeIpcRouter::dispatch(
+        let again = ConsorsOfficeIpcRouter::dispatch(
             "convert_document_format",
             &request(
                 None,
@@ -259,8 +261,8 @@ fn sheet_styles_and_column_widths_survive_save_and_reopen_in_xlsx_and_ods() {
         )
         .unwrap();
         let again_bytes =
-            EasyOfficeIpcRouter::decode_base64(json_field(&again, "convertedBase64")).unwrap();
-        let json2 = EasyOfficeIpcRouter::dispatch(
+            ConsorsOfficeIpcRouter::decode_base64(json_field(&again, "convertedBase64")).unwrap();
+        let json2 = ConsorsOfficeIpcRouter::dispatch(
             "convert_document_format",
             &request(Some("decode"), file, &again_bytes, ""),
         )
@@ -276,7 +278,7 @@ fn sheet_styles_and_column_widths_survive_save_and_reopen_in_xlsx_and_ods() {
 #[test]
 fn decode_clips_styles_and_widths_to_the_editor_grid() {
     let bytes = convert_sheets("xlsx", STYLED_SHEETS).unwrap();
-    let json = EasyOfficeIpcRouter::dispatch(
+    let json = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &request(
             Some("decode"),
@@ -334,7 +336,7 @@ fn styled_sheets_still_convert_to_non_sheet_formats() {
 #[test]
 fn convert_uses_the_source_file_bytes_and_ignores_editor_text() {
     let bytes = docx_bytes();
-    let json = EasyOfficeIpcRouter::dispatch(
+    let json = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &request(
             None,
@@ -353,7 +355,7 @@ fn convert_uses_the_source_file_bytes_and_ignores_editor_text() {
     let key = "\"convertedBase64\":\"";
     let start = json.find(key).unwrap() + key.len();
     let end = json[start..].find('"').unwrap() + start;
-    let out = EasyOfficeIpcRouter::decode_base64(&json[start..end]).unwrap();
+    let out = ConsorsOfficeIpcRouter::decode_base64(&json[start..end]).unwrap();
     let md = String::from_utf8(out).unwrap();
     assert!(md.contains("굵게"), "{md}");
     assert!(md.contains("| 가 | 나 |"), "{md}");
@@ -379,7 +381,7 @@ fn source_file_convert_evaluates_table_formulas_and_preserves_metadata_title() {
     };
     let src_bytes =
         UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Docx, None).unwrap();
-    let json = EasyOfficeIpcRouter::dispatch(
+    let json = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &request(None, "원본.docx", &src_bytes, ",\"targetFormat\":\"docx\""),
     )
@@ -387,7 +389,7 @@ fn source_file_convert_evaluates_table_formulas_and_preserves_metadata_title() {
     let key = "\"convertedBase64\":\"";
     let start = json.find(key).unwrap() + key.len();
     let end = json[start..].find('"').unwrap() + start;
-    let out_bytes = EasyOfficeIpcRouter::decode_base64(&json[start..end]).unwrap();
+    let out_bytes = ConsorsOfficeIpcRouter::decode_base64(&json[start..end]).unwrap();
     let decoded = UniversalFormatConverter::decode_rich(&out_bytes, Some("out.docx")).unwrap();
     assert_eq!(decoded.title, "원본 메타 제목");
     let DecodedContent::Document(out_doc) = decoded.content else {
@@ -412,17 +414,17 @@ fn source_limit_fits_the_http_ipc_body_with_room_for_the_other_fields() {
 #[test]
 fn source_one_byte_over_the_limit_is_refused_before_decoding() {
     let over = vec![b'a'; MAX_SOURCE_BYTES + 1];
-    let err = EasyOfficeIpcRouter::dispatch(
+    let err = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &request(Some("decode"), "a.txt", &over, ""),
     )
     .unwrap_err();
     assert!(
-        matches!(err, EasyOfficeError::PayloadTooLarge { max, .. } if max == MAX_SOURCE_BYTES),
+        matches!(err, ConsorsOfficeError::PayloadTooLarge { max, .. } if max == MAX_SOURCE_BYTES),
         "{err:?}"
     );
     let at_limit = vec![b'a'; MAX_SOURCE_BYTES];
-    let ok = EasyOfficeIpcRouter::dispatch(
+    let ok = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &request(Some("decode"), "a.txt", &at_limit, ""),
     );
@@ -431,7 +433,7 @@ fn source_one_byte_over_the_limit_is_refused_before_decoding() {
 
 #[test]
 fn convert_rejects_corrupt_bomb_and_missing_source() {
-    let corrupt = EasyOfficeIpcRouter::dispatch(
+    let corrupt = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &request(
             Some("decode"),
@@ -444,22 +446,22 @@ fn convert_rejects_corrupt_bomb_and_missing_source() {
 
     let zeros = vec![b' '; 24 * 1024 * 1024];
     let bomb = ZipArchiveCodec::pack_deflate(&[("word/document.xml", zeros)]).unwrap();
-    let err = EasyOfficeIpcRouter::dispatch(
+    let err = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &request(Some("decode"), "bomb.docx", &bomb, ""),
     )
     .unwrap_err();
     assert!(
-        !matches!(err, EasyOfficeError::InvalidArgument(_)),
+        !matches!(err, ConsorsOfficeError::InvalidArgument(_)),
         "{err:?}"
     );
 
-    assert!(EasyOfficeIpcRouter::dispatch(
+    assert!(ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         "{\"action\":\"decode\",\"fileName\":\"a.docx\"}",
     )
     .is_err());
-    assert!(EasyOfficeIpcRouter::dispatch(
+    assert!(ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         "{\"sourceBase64\":\"!!!\",\"fileName\":\"a.docx\"}",
     )
@@ -546,12 +548,13 @@ fn tiny_pages() -> Vec<u8> {
     let mut iwa = vec![0u8];
     iwa.extend_from_slice(&(block.len() as u32).to_le_bytes()[..3]);
     iwa.extend(block);
-    easyoffice_formats::ZipArchiveCodec::pack(&[("Index/Document.iwa".to_string(), iwa)]).unwrap()
+    consorsoffice_formats::ZipArchiveCodec::pack(&[("Index/Document.iwa".to_string(), iwa)])
+        .unwrap()
 }
 
 #[test]
 fn pages_opens_through_the_decode_action_and_is_an_experimental_target() {
-    let json = EasyOfficeIpcRouter::dispatch(
+    let json = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &request(Some("decode"), "메모.pages", &tiny_pages(), ""),
     )
@@ -560,7 +563,7 @@ fn pages_opens_through_the_decode_action_and_is_an_experimental_target() {
     assert!(json.contains("\"format\":\"pages\""), "{json}");
     assert!(json.contains("첫 줄") && json.contains("둘째 줄"), "{json}");
     assert!(json.contains("warnings"), "{json}");
-    let to_pages = EasyOfficeIpcRouter::dispatch(
+    let to_pages = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &request(None, "a.docx", &docx_bytes(), ",\"targetFormat\":\"pages\""),
     );
@@ -569,12 +572,12 @@ fn pages_opens_through_the_decode_action_and_is_an_experimental_target() {
         to_pages.contains("\"detectedTarget\":\"pages\""),
         "{to_pages}"
     );
-    let legacy = easyoffice_formats::ZipArchiveCodec::pack(&[(
+    let legacy = consorsoffice_formats::ZipArchiveCodec::pack(&[(
         "index.xml".to_string(),
         b"<sl:document/>".to_vec(),
     )])
     .unwrap();
-    let err = EasyOfficeIpcRouter::dispatch(
+    let err = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &request(Some("decode"), "old.pages", &legacy, ""),
     )
@@ -586,8 +589,10 @@ fn png_chunk(kind: &[u8; 4], data: &[u8]) -> Vec<u8> {
     let mut out = (data.len() as u32).to_be_bytes().to_vec();
     out.extend_from_slice(kind);
     out.extend_from_slice(data);
-    let crc =
-        easyoffice_formats::IeeeCrc32::update(easyoffice_formats::IeeeCrc32::checksum(kind), data);
+    let crc = consorsoffice_formats::IeeeCrc32::update(
+        consorsoffice_formats::IeeeCrc32::checksum(kind),
+        data,
+    );
     out.extend_from_slice(&crc.to_be_bytes());
     out
 }
@@ -601,7 +606,10 @@ fn tiny_png() -> Vec<u8> {
         .collect();
     let mut png = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
     png.extend(png_chunk(b"IHDR", &ihdr));
-    png.extend(png_chunk(b"IDAT", &easyoffice_formats::deflate_zlib(&raw)));
+    png.extend(png_chunk(
+        b"IDAT",
+        &consorsoffice_formats::deflate_zlib(&raw),
+    ));
     png.extend(png_chunk(b"IEND", &[]));
     png
 }
@@ -662,7 +670,7 @@ fn editor_json_keeps_pictures_scripts_indents_and_spacing_through_open_and_save(
     let png = tiny_png();
     let doc = rich_sample(&png);
     let docx = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Docx, None).unwrap();
-    let json = EasyOfficeIpcRouter::dispatch(
+    let json = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &request(Some("decode"), "a.docx", &docx, ""),
     )
@@ -680,8 +688,9 @@ fn editor_json_keeps_pictures_scripts_indents_and_spacing_through_open_and_save(
     assert!(blocks.contains("\"widthPx\":3,\"heightPx\":2"), "{blocks}");
 
     let payload = format!("{{\"targetFormat\":\"docx\",\"blocks\":{blocks}}}");
-    let saved = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap();
-    let bytes = EasyOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64")).unwrap();
+    let saved = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap();
+    let bytes =
+        ConsorsOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64")).unwrap();
     let back = match UniversalFormatConverter::decode_rich(&bytes, Some("b.docx"))
         .unwrap()
         .content
@@ -699,7 +708,7 @@ fn editor_json_keeps_pictures_scripts_indents_and_spacing_through_open_and_save(
 #[test]
 fn editor_json_rejects_damaged_oversized_and_malformed_pictures() {
     let png = tiny_png();
-    let good = EasyOfficeIpcRouter::encode_base64(&png);
+    let good = ConsorsOfficeIpcRouter::encode_base64(&png);
     let mut flipped = png.clone();
     flipped[30] ^= 0x40;
     let big = "A".repeat(48 * 1_048_576);
@@ -708,7 +717,7 @@ fn editor_json_rejects_damaged_oversized_and_malformed_pictures() {
             "flipped",
             format!(
                 "\"base64\":\"{}\"",
-                EasyOfficeIpcRouter::encode_base64(&flipped)
+                ConsorsOfficeIpcRouter::encode_base64(&flipped)
             ),
         ),
         ("not base64", "\"base64\":\"!!!\"".to_string()),
@@ -722,7 +731,7 @@ fn editor_json_rejects_damaged_oversized_and_malformed_pictures() {
         let payload =
             format!("{{\"targetFormat\":\"docx\",\"blocks\":[{{\"type\":\"image\",{image}}}]}}");
         assert!(
-            EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).is_err(),
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).is_err(),
             "{label}"
         );
     }
@@ -737,7 +746,7 @@ fn editor_json_rejects_damaged_oversized_and_malformed_pictures() {
         let payload = format!(
             "{{\"targetFormat\":\"docx\",\"blocks\":[{{\"type\":\"paragraph\",\"runs\":[{{\"text\":\"x\",{bad}}}]}}]}}"
         );
-        assert!(EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).is_err());
+        assert!(ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).is_err());
     }
     for bad in [
         "\"leftIndentTwips\":-1",
@@ -748,7 +757,7 @@ fn editor_json_rejects_damaged_oversized_and_malformed_pictures() {
         let payload = format!(
             "{{\"targetFormat\":\"docx\",\"blocks\":[{{\"type\":\"paragraph\",{bad},\"runs\":[{{\"text\":\"x\"}}]}}]}}"
         );
-        assert!(EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).is_err());
+        assert!(ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).is_err());
     }
 }
 
@@ -756,7 +765,7 @@ fn editor_json_rejects_damaged_oversized_and_malformed_pictures() {
 /// styled cells without a value, clipping to the grid, the warnings of what was dropped.
 #[test]
 fn decode_answer_is_byte_exact_for_documents_workbooks_and_slides() {
-    use easyoffice_formats::{CellStyle, RichTable};
+    use consorsoffice_formats::{CellStyle, RichTable};
 
     let decoded = |content| DecodedDocument {
         format: DocumentFormat::Xlsx,
@@ -828,7 +837,7 @@ fn decode_answer_is_byte_exact_for_documents_workbooks_and_slides() {
 
     let table = RichTable::with_merges(
         vec![vec!["가".to_string(), "나".to_string()]],
-        vec![easyoffice_formats::CellMerge {
+        vec![consorsoffice_formats::CellMerge {
             row: 0,
             col: 0,
             row_span: 1,
@@ -954,7 +963,7 @@ fn merged_ranges_and_hidden_rows_and_columns_reach_the_page() {
     let mut styling = SheetStyling::default();
     styling
         .merges
-        .push(easyoffice_formats::CellBox::parse("A1:B2").unwrap());
+        .push(consorsoffice_formats::CellBox::parse("A1:B2").unwrap());
     styling.hidden_rows = vec![(2, 3)];
     styling.hidden_cols = vec![(1, 1)];
     let document = DecodedDocument {

@@ -3,7 +3,7 @@
 //! and the engine's own reader accepts every shape the writer can produce. Names, case-insensitive
 //! duplicates and the directory budget are refused.
 
-use easyoffice_formats::{EasyOfficeError, Ole2ContainerCodec, MAX_OLE2_DIR_ENTRIES};
+use consorsoffice_formats::{ConsorsOfficeError, Ole2ContainerCodec, MAX_OLE2_DIR_ENTRIES};
 use sha2::{Digest, Sha256};
 
 fn hex_digest(bytes: &[u8]) -> String {
@@ -93,23 +93,23 @@ fn names_duplicates_and_entry_counts_are_refused() {
     let one = |name: &str| Ole2ContainerCodec::pack(&[(name.to_string(), vec![1])]);
     assert!(matches!(
         Ole2ContainerCodec::pack(&[]),
-        Err(EasyOfficeError::EmptyPayload)
+        Err(ConsorsOfficeError::EmptyPayload)
     ));
     assert!(matches!(
         one(" / "),
-        Err(EasyOfficeError::InvalidArgument(_))
+        Err(ConsorsOfficeError::InvalidArgument(_))
     ));
     assert!(matches!(
         one("a:b"),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
     assert!(matches!(
         one("S/.."),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
     assert!(matches!(
         one(&"x".repeat(32)),
-        Err(EasyOfficeError::InvalidArgument(_))
+        Err(ConsorsOfficeError::InvalidArgument(_))
     ));
     assert!(one(&"x".repeat(31)).is_ok());
 
@@ -118,15 +118,15 @@ fn names_duplicates_and_entry_counts_are_refused() {
     };
     assert!(matches!(
         pair("Workbook", "WORKBOOK"),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
     assert!(matches!(
         pair("Dir/a", "dir"),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
     assert!(matches!(
         pair("café", "CAFÉ"),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
     assert!(pair("Dir/a", "DIR/b").is_ok());
 
@@ -136,6 +136,6 @@ fn names_duplicates_and_entry_counts_are_refused() {
     assert!(Ole2ContainerCodec::pack(&entries(MAX_OLE2_DIR_ENTRIES - 1)).is_ok());
     assert!(matches!(
         Ole2ContainerCodec::pack(&entries(MAX_OLE2_DIR_ENTRIES)),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }

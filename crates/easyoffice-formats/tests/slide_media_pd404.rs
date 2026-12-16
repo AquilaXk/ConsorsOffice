@@ -1,7 +1,7 @@
 //! PD-404: audio and video of a slide survive PPTX and ODP round trips, and a hostile file (a link outside the file, a wrong
 //! format, an over-limit clip, a script part posing as media) never puts a clip in the model.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     ElementFx, MediaClip, MediaFormat, MediaKind, OdfCodec, OoxmlCodec, RichSlide, RichSlideDeck,
     SlideBox, SlideElement, SlideExt, SlideMasterLayout, ZipArchiveCodec, ZipSecurityPolicy,
     MAX_MEDIA_CLIP_BYTES, MAX_SLIDE_TOTAL_MEDIA_BYTES,
@@ -31,7 +31,7 @@ fn picture(id: &str, clip: Option<MediaClip>) -> (SlideElement, ElementFx) {
             w: 320.0,
             h: 180.0,
         },
-        image: easyoffice_formats::media_poster(kind),
+        image: consorsoffice_formats::media_poster(kind),
         alt: "동영상".into(),
     };
     (el, fx)
@@ -252,7 +252,7 @@ fn a_clip_on_a_text_box_or_with_a_wrong_header_is_refused() {
         bold: false,
         italic: false,
         underline: false,
-        align: easyoffice_formats::SlideTextAlign::Left,
+        align: consorsoffice_formats::SlideTextAlign::Left,
         color: None,
         fill: None,
         role: None,
@@ -327,7 +327,7 @@ fn an_odp_plugin_without_a_poster_gets_the_generated_one() {
     };
     assert_eq!(
         image.bytes(),
-        easyoffice_formats::media_poster(MediaKind::Audio).bytes()
+        consorsoffice_formats::media_poster(MediaKind::Audio).bytes()
     );
 }
 

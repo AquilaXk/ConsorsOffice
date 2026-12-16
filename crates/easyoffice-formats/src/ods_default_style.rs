@@ -19,7 +19,7 @@ use crate::sheet_styling::{
     MAX_STYLED_CELLS, MIN_COLUMN_PX, STANDARD_DIGIT_PX,
 };
 use crate::xml_stream::{unescape_cow, Attrs, XmlEvent, XmlReader};
-use crate::{EasyOfficeError, OdfCodec, XmlSanitizer};
+use crate::{ConsorsOfficeError, OdfCodec, XmlSanitizer};
 
 pub(crate) const PX_PER_INCH: f64 = 96.0;
 const CM_PER_INCH: f64 = 2.54;
@@ -210,7 +210,7 @@ pub(crate) struct OdsDefaultStyles {
 pub(crate) fn read_default_styles(
     styles_xml: Option<&str>,
     content_xml: &str,
-) -> Result<OdsDefaultStyles, EasyOfficeError> {
+) -> Result<OdsDefaultStyles, ConsorsOfficeError> {
     let from_styles = match styles_xml {
         Some(xml) => find_default_styles_in_xml(xml, false)?,
         None => FoundDefaultStyles::default(),
@@ -256,7 +256,7 @@ fn raw_default_style_family<'a>(attrs: &Attrs<'a>) -> Option<std::borrow::Cow<'a
 fn find_default_styles_in_xml(
     xml: &str,
     stop_at_body: bool,
-) -> Result<FoundDefaultStyles, EasyOfficeError> {
+) -> Result<FoundDefaultStyles, ConsorsOfficeError> {
     let mut found = FoundDefaultStyles::default();
     let mut stack: Vec<&str> = Vec::with_capacity(16);
     let mut ignored_tag: Option<(&str, usize)> = None;
@@ -278,7 +278,7 @@ fn find_default_styles_in_xml(
                     continue;
                 }
                 if stack.len() >= MAX_STYLE_XML_DEPTH {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                         "ODS 스타일 XML 중첩 깊이가 허용 한도를 초과했습니다.".to_string(),
                     ));
                 }

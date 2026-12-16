@@ -1,4 +1,4 @@
-// EasyOffice: 편집 > 글자 바꾸기 (PD-452): 대문자/소문자 바꾸기, 전각/반각 바꾸기, 일어 바꾸기. The three official dialogs (help pages of 글자 바꾸기)
+// ConsorsOffice: 편집 > 글자 바꾸기 (PD-452): 대문자/소문자 바꾸기, 전각/반각 바꾸기, 일어 바꾸기. The three official dialogs (help pages of 글자 바꾸기)
 // each have their options and the button 바꾸기, and work on a block (without one the command is off, as the help page says). The
 // conversions are char-convert-model.ts; here the block is read from the editor's selection, the new text is written back over the
 // same characters with the engine's `convertParagraphChars` (local rhwp patch: the characters change in place, so controls, fields,

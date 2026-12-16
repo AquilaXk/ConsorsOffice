@@ -1,4 +1,4 @@
-// EasyOffice: toolbar button, split-menu and focus wiring, split out of main.ts initialize().
+// ConsorsOffice: toolbar button, split-menu and focus wiring, split out of main.ts initialize().
 import type { CommandDispatcher } from '@/command/dispatcher';
 import {
   closeToolbarSplitMenus,

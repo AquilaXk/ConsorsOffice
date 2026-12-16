@@ -4,7 +4,7 @@
 //!
 //! 코파일럿 모델 HTTP/HTTPS 전송 클라이언트, 응답·연결 확인 및 멀티턴 도구 호출 실행 오케스트레이터.
 
-use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
+use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use super::cancel::{CancelHandle, CANCELLED_MESSAGE};
@@ -33,9 +33,9 @@ const RETRY_BASE_MS: u64 = 200;
 const RETRY_MAX_MS: u64 = 8_000;
 const CANCEL_SLEEP_SLICE: Duration = Duration::from_millis(50);
 
-pub fn validate_wire_headers(headers: &[(String, String)]) -> Result<(), EasyOfficeError> {
+pub fn validate_wire_headers(headers: &[(String, String)]) -> Result<(), ConsorsOfficeError> {
     if headers.len() > 8 {
-        return Err(EasyOfficeError::SecurityViolation(
+        return Err(ConsorsOfficeError::SecurityViolation(
             "모델 요청 헤더 수가 허용 상한을 초과했습니다.".to_string(),
         ));
     }
@@ -46,7 +46,7 @@ pub fn validate_wire_headers(headers: &[(String, String)]) -> Result<(), EasyOff
             "Authorization" | "x-api-key" | "anthropic-version" | "x-goog-api-key"
         );
         if !allowed_name {
-            return Err(EasyOfficeError::SecurityViolation(
+            return Err(ConsorsOfficeError::SecurityViolation(
                 "허용되지 않은 모델 인증 헤더 이름입니다.".to_string(),
             ));
         }
@@ -54,7 +54,7 @@ pub fn validate_wire_headers(headers: &[(String, String)]) -> Result<(), EasyOff
             .saturating_add(name.len())
             .saturating_add(val.len());
         if total_bytes > MAX_WIRE_HEADER_BYTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "모델 요청 헤더가 허용 상한을 초과했습니다.".to_string(),
             ));
         }
@@ -64,7 +64,7 @@ pub fn validate_wire_headers(headers: &[(String, String)]) -> Result<(), EasyOff
             val.as_str()
         };
         if check_slice.is_empty() || check_slice.bytes().any(|b| !(0x21..=0x7E).contains(&b)) {
-            return Err(EasyOfficeError::SecurityViolation(
+            return Err(ConsorsOfficeError::SecurityViolation(
                 "인증 헤더에는 공백·제어 문자·비ASCII 문자를 포함할 수 없습니다.".to_string(),
             ));
         }
@@ -102,9 +102,9 @@ fn jittered_backoff(attempt: u32, base_ms: u64, retry_after: Option<Duration>) -
     Duration::from_millis(exp_ms.saturating_mul(factor_milli) / 1000)
 }
 
-fn sleep_cancellable(cancel: &CancelHandle, wait: Duration) -> Result<(), EasyOfficeError> {
+fn sleep_cancellable(cancel: &CancelHandle, wait: Duration) -> Result<(), ConsorsOfficeError> {
     if cancel.is_cancelled() {
-        return Err(EasyOfficeError::InvalidArgument(
+        return Err(ConsorsOfficeError::InvalidArgument(
             CANCELLED_MESSAGE.to_string(),
         ));
     }
@@ -113,7 +113,7 @@ fn sleep_cancellable(cancel: &CancelHandle, wait: Duration) -> Result<(), EasyOf
         let step = remaining.min(CANCEL_SLEEP_SLICE);
         std::thread::sleep(step);
         if cancel.is_cancelled() {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 CANCELLED_MESSAGE.to_string(),
             ));
         }
@@ -125,10 +125,10 @@ fn sleep_cancellable(cancel: &CancelHandle, wait: Duration) -> Result<(), EasyOf
 enum RetryStep<T> {
     Ok(T),
     Retryable {
-        err: EasyOfficeError,
+        err: ConsorsOfficeError,
         retry_after: Option<Duration>,
     },
-    Fatal(EasyOfficeError),
+    Fatal(ConsorsOfficeError),
 }
 
 fn run_with_retry<T>(
@@ -136,9 +136,11 @@ fn run_with_retry<T>(
     max_retries: u32,
     base_ms: u64,
     mut attempt_fn: impl FnMut() -> RetryStep<T>,
-) -> Result<T, EasyOfficeError> {
+) -> Result<T, ConsorsOfficeError> {
     for attempt in 0..=max_retries {
-        cancel.check().map_err(EasyOfficeError::InvalidArgument)?;
+        cancel
+            .check()
+            .map_err(ConsorsOfficeError::InvalidArgument)?;
         match attempt_fn() {
             RetryStep::Ok(val) => return Ok(val),
             RetryStep::Fatal(err) => return Err(err),
@@ -151,14 +153,16 @@ fn run_with_retry<T>(
             }
         }
     }
-    Err(EasyOfficeError::InvalidArgument(
+    Err(ConsorsOfficeError::InvalidArgument(
         "모델 요청 재시도 상한을 초과했습니다.".to_string(),
     ))
 }
 
-fn precheck(req: &CopilotLlmRequest) -> Result<(), EasyOfficeError> {
+fn precheck(req: &CopilotLlmRequest) -> Result<(), ConsorsOfficeError> {
     validate_wire_headers(&req.headers)?;
-    req.cancel.check().map_err(EasyOfficeError::InvalidArgument)
+    req.cancel
+        .check()
+        .map_err(ConsorsOfficeError::InvalidArgument)
 }
 
 fn dispatch_transport_once(
@@ -180,15 +184,15 @@ fn dispatch_transport_once(
 pub(super) fn dispatch_transport_no_retry(
     req: &CopilotLlmRequest,
     host_llm: Option<&CopilotLlmClient<'_>>,
-) -> Result<String, EasyOfficeError> {
+) -> Result<String, ConsorsOfficeError> {
     precheck(req)?;
-    dispatch_transport_once(req, host_llm).map_err(WireTransportError::into_easyoffice_error)
+    dispatch_transport_once(req, host_llm).map_err(WireTransportError::into_consorsoffice_error)
 }
 
 pub(super) fn dispatch_transport(
     req: &CopilotLlmRequest,
     host_llm: Option<&CopilotLlmClient<'_>>,
-) -> Result<String, EasyOfficeError> {
+) -> Result<String, ConsorsOfficeError> {
     precheck(req)?;
     let is_loopback = is_loopback_host(&req.host);
     run_with_retry(
@@ -199,9 +203,9 @@ pub(super) fn dispatch_transport(
             Ok(raw) => RetryStep::Ok(raw),
             Err(err) if err.is_retryable(is_loopback) => RetryStep::Retryable {
                 retry_after: err.retry_after(),
-                err: err.into_easyoffice_error(),
+                err: err.into_consorsoffice_error(),
             },
-            Err(err) => RetryStep::Fatal(err.into_easyoffice_error()),
+            Err(err) => RetryStep::Fatal(err.into_consorsoffice_error()),
         },
     )
 }
@@ -232,10 +236,10 @@ pub fn test_provider_endpoint(
     provider: &ProviderConfig,
     endpoint: &ValidatedEndpoint,
     host_llm: Option<&CopilotLlmClient<'_>>,
-) -> Result<String, EasyOfficeError> {
+) -> Result<String, ConsorsOfficeError> {
     let model = provider.model.trim();
     if model.is_empty() {
-        return Err(EasyOfficeError::InvalidArgument(
+        return Err(ConsorsOfficeError::InvalidArgument(
             "모델 ID를 입력하세요.".to_string(),
         ));
     }
@@ -250,7 +254,7 @@ pub fn test_provider_endpoint(
     );
     let raw = dispatch_transport(&req, host_llm)?;
     let _parsed = StrictJsonValue::parse(&raw).map_err(|_| {
-        EasyOfficeError::InvalidArgument(
+        ConsorsOfficeError::InvalidArgument(
             "모델 서버 응답이 올바른 JSON 형식이 아닙니다.".to_string(),
         )
     })?;
@@ -262,10 +266,11 @@ pub fn test_provider_endpoint(
     Ok(out)
 }
 
-pub fn should_fail_closed_on_test_error(err: &EasyOfficeError) -> bool {
+pub fn should_fail_closed_on_test_error(err: &ConsorsOfficeError) -> bool {
     match err {
-        EasyOfficeError::SecurityViolation(_) | EasyOfficeError::ResourceBudgetExceeded(_) => true,
-        EasyOfficeError::InvalidArgument(msg) => {
+        ConsorsOfficeError::SecurityViolation(_)
+        | ConsorsOfficeError::ResourceBudgetExceeded(_) => true,
+        ConsorsOfficeError::InvalidArgument(msg) => {
             msg.contains("콘텐츠 인코딩")
                 || msg.contains("HTTP 401")
                 || msg.contains("상한")
@@ -281,7 +286,7 @@ pub fn test_provider_models_endpoint(
     endpoint: &ValidatedEndpoint,
     target_model: Option<&str>,
     host_llm: Option<&CopilotLlmClient<'_>>,
-) -> Result<String, EasyOfficeError> {
+) -> Result<String, ConsorsOfficeError> {
     let headers = build_provider_headers(provider)?;
     let req = build_http_req(
         HttpMethod::Get,
@@ -299,7 +304,7 @@ pub fn test_provider_models_endpoint(
                 || expected.strip_prefix("models/") == Some(m.id.as_str())
         });
         if !found {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "선택한 모델이 제공자 목록에 없어 최소 ping으로 전환합니다.".to_string(),
             ));
         }
@@ -329,7 +334,7 @@ pub fn discover_provider_models(
     provider: &ProviderConfig,
     endpoint: Option<&ValidatedEndpoint>,
     host_llm: Option<&CopilotLlmClient<'_>>,
-) -> Result<String, EasyOfficeError> {
+) -> Result<String, ConsorsOfficeError> {
     let Some(ep) = endpoint else {
         return Ok(serialize_models_response(provider.kind, &[], false));
     };
@@ -359,9 +364,9 @@ pub fn run_remote_or_local(
     host_llm: Option<&CopilotLlmClient<'_>>,
     stream: Option<StreamPlan<'_>>,
     cancel: CancelHandle,
-) -> Result<CopilotRunResponse, EasyOfficeError> {
+) -> Result<CopilotRunResponse, ConsorsOfficeError> {
     if req.provider.model.trim().is_empty() {
-        return Err(EasyOfficeError::InvalidArgument(
+        return Err(ConsorsOfficeError::InvalidArgument(
             "모델 ID를 입력하세요.".to_string(),
         ));
     }
@@ -446,7 +451,7 @@ fn read_streamed(
     http_req: &CopilotLlmRequest,
     plan: StreamPlan<'_>,
     vault: &PiiVault,
-) -> Result<StreamOutcome, EasyOfficeError> {
+) -> Result<StreamOutcome, ConsorsOfficeError> {
     precheck(http_req)?;
     let is_loopback = is_loopback_host(&http_req.host);
     run_with_retry(&http_req.cancel, MAX_REQUEST_RETRIES, RETRY_BASE_MS, || {
@@ -475,20 +480,22 @@ fn read_streamed(
             Ok(raw) => raw,
             Err(wire_err) => {
                 if let Some(reason) = assembler.refusal() {
-                    return RetryStep::Fatal(EasyOfficeError::InvalidArgument(format!(
+                    return RetryStep::Fatal(ConsorsOfficeError::InvalidArgument(format!(
                         "안전 정책으로 모델 응답이 거부되었습니다 ({reason})."
                     )));
                 }
                 if let Some(failure) = assembler.failure() {
-                    return RetryStep::Fatal(EasyOfficeError::InvalidArgument(failure.to_string()));
+                    return RetryStep::Fatal(ConsorsOfficeError::InvalidArgument(
+                        failure.to_string(),
+                    ));
                 }
                 if seq == 0 && wire_err.is_retryable(is_loopback) {
                     return RetryStep::Retryable {
                         retry_after: wire_err.retry_after(),
-                        err: wire_err.into_easyoffice_error(),
+                        err: wire_err.into_consorsoffice_error(),
                     };
                 }
-                return RetryStep::Fatal(wire_err.into_easyoffice_error());
+                return RetryStep::Fatal(wire_err.into_consorsoffice_error());
             }
         };
         match assembler.finish_outcome(&raw) {
@@ -504,7 +511,7 @@ fn read_streamed(
                 RetryStep::Ok(outcome)
             }
             Err(StreamFinishError::Interrupted(msg)) => {
-                let err = EasyOfficeError::InvalidArgument(msg);
+                let err = ConsorsOfficeError::InvalidArgument(msg);
                 if seq == 0 {
                     RetryStep::Retryable {
                         err,
@@ -643,7 +650,7 @@ mod retry_tests {
                 };
                 assert!(err.is_retryable(false));
                 RetryStep::Retryable {
-                    err: err.into_easyoffice_error(),
+                    err: err.into_consorsoffice_error(),
                     retry_after: None,
                 }
             } else {
@@ -655,7 +662,7 @@ mod retry_tests {
 
         // Non-retryable error code fails on attempt 1.
         let calls2 = AtomicU32::new(0);
-        let res2: Result<(), EasyOfficeError> = run_with_retry(&cancel, 3, 0, || {
+        let res2: Result<(), ConsorsOfficeError> = run_with_retry(&cancel, 3, 0, || {
             calls2.fetch_add(1, Ordering::SeqCst);
             let err = WireTransportError::HttpStatus {
                 status: 429,
@@ -665,11 +672,11 @@ mod retry_tests {
             };
             if err.is_retryable(false) {
                 RetryStep::Retryable {
-                    err: err.into_easyoffice_error(),
+                    err: err.into_consorsoffice_error(),
                     retry_after: None,
                 }
             } else {
-                RetryStep::Fatal(err.into_easyoffice_error())
+                RetryStep::Fatal(err.into_consorsoffice_error())
             }
         });
         assert!(res2.is_err());

@@ -1,7 +1,7 @@
-use easyoffice_formats::rich_word_blocks::{RichBoxFormat, RichTextBox};
-use easyoffice_formats::{
-    ChartAnchor, ChartKind, ChartLegendPos, ChartSeriesRef, DeckSettings, DecodedContent,
-    DocumentFormat, EasyOfficeError, ElementFx, OdfCodec, OdsUnpacked, OoxmlCodec, RichBlock,
+use consorsoffice_formats::rich_word_blocks::{RichBoxFormat, RichTextBox};
+use consorsoffice_formats::{
+    ChartAnchor, ChartKind, ChartLegendPos, ChartSeriesRef, ConsorsOfficeError, DeckSettings,
+    DecodedContent, DocumentFormat, ElementFx, OdfCodec, OdsUnpacked, OoxmlCodec, RichBlock,
     RichDocument, RichImageWrap, RichParagraph, RichRun, RichSlide, RichSlideDeck, SheetChart,
     SheetFloatingShape, SheetShapeKind, SheetStyling, SlideBox, SlideChartSeries, SlideElement,
     SlideExt, SlideShapeType, SlideTextAlign, UniversalFormatConverter, MAX_ALT_TEXT_BYTES,
@@ -123,7 +123,7 @@ fn sheet_shape_and_chart_alt_text_roundtrip_and_hostile_bounds_fail_closed() {
         }],
     )
     .expect_err("oversized shape alt must fail closed");
-    assert!(matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)));
+    assert!(matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)));
 
     let mut bad_chart = chart;
     bad_chart.alt = "A".repeat(MAX_ALT_TEXT_BYTES + 1);
@@ -136,7 +136,7 @@ fn sheet_shape_and_chart_alt_text_roundtrip_and_hostile_bounds_fail_closed() {
         }],
     )
     .expect_err("oversized chart alt must fail closed");
-    assert!(matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)));
+    assert!(matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)));
 }
 
 #[test]
@@ -236,12 +236,14 @@ fn slide_shape_and_chart_alt_text_roundtrip_through_pptx_and_odp_with_bounds() {
     bad_deck.slides[0].ext.fx[0].alt = Some("X".repeat(MAX_ALT_TEXT_BYTES + 1));
     assert!(matches!(
         OoxmlCodec::pack_pptx_rich(&bad_deck, false),
-        Err(EasyOfficeError::InvalidArgument(_)) | Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::InvalidArgument(_))
+            | Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
     bad_deck.slides[0].ext.fx[0].alt = Some("bad\u{0007}ctrl".to_string());
     assert!(matches!(
         OoxmlCodec::pack_pptx_rich(&bad_deck, false),
-        Err(EasyOfficeError::InvalidArgument(_)) | Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::InvalidArgument(_))
+            | Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 
@@ -292,6 +294,7 @@ fn document_textbox_alt_text_roundtrips_through_docx_and_enforces_bounds() {
     }
     assert!(matches!(
         UniversalFormatConverter::encode_rich(&bad_doc, DocumentFormat::Docx, None),
-        Err(EasyOfficeError::InvalidArgument(_)) | Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::InvalidArgument(_))
+            | Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }

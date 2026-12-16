@@ -5,7 +5,7 @@
   // ribbon-history.js), dirty tracking with a conditional beforeunload prompt, registry-driven
   // keyboard dispatch, per-module toolbar context, selection-aware clipboard and bootstrap
   // failure recovery.
-  const AUTOSAVE_STORAGE_KEY = "easyoffice.workspace.autosave.v1";
+  const AUTOSAVE_STORAGE_KEY = "consorsoffice.workspace.autosave.v1";
   const AUTOSAVE_SCHEMA_VERSION = 1;
   const AUTOSAVE_DEBOUNCE_MS = 1200;
 // Workbooks above this many cells are not autosaved: fingerprinting/serializing them would stall

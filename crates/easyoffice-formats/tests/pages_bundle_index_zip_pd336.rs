@@ -1,8 +1,8 @@
 mod pages_fixture;
 
-use easyoffice_formats::pages_package::{load_package, load_package_with_policy};
-use easyoffice_formats::{
-    DecodedContent, DocumentFormat, EasyOfficeError, Ole2ContainerCodec, RichBlock,
+use consorsoffice_formats::pages_package::{load_package, load_package_with_policy};
+use consorsoffice_formats::{
+    ConsorsOfficeError, DecodedContent, DocumentFormat, Ole2ContainerCodec, RichBlock,
     UniversalFormatConverter, ZipArchiveCodec, ZipSecurityPolicy,
 };
 use pages_fixture::*;
@@ -187,7 +187,7 @@ fn nested_index_zip_rejects_combined_byte_and_entry_budget_bombs() {
     let bomb_entries = ZipArchiveCodec::pack(&outer_many).unwrap();
     let err = load_package(&bomb_entries).unwrap_err();
     assert!(
-        matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)),
+        matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)),
         "expected ResourceBudgetExceeded for entry sum, got {err:?}"
     );
 
@@ -213,7 +213,7 @@ fn nested_index_zip_rejects_combined_byte_and_entry_budget_bombs() {
     };
     let err = load_package_with_policy(&outer_bytes, &tight_policy).unwrap_err();
     assert!(
-        matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)),
+        matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)),
         "expected ResourceBudgetExceeded for byte sum, got {err:?}"
     );
 
@@ -224,7 +224,7 @@ fn nested_index_zip_rejects_combined_byte_and_entry_budget_bombs() {
     };
     let err = load_package_with_policy(&outer_bytes, &tight_entries).unwrap_err();
     assert!(
-        matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)),
+        matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)),
         "expected ResourceBudgetExceeded for tight entry cap, got {err:?}"
     );
 }
@@ -246,7 +246,7 @@ fn nested_index_zip_rejects_encrypted_archives_before_unpacking() {
     let pkg_flag_enc = ZipArchiveCodec::pack(&[("Index.zip".to_string(), inner_enc)]).unwrap();
     assert_eq!(
         load_package(&pkg_flag_enc).unwrap_err(),
-        EasyOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pages)
+        ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pages)
     );
 
     // 2) PasswordHint.iwph inside inner Index.zip.
@@ -258,7 +258,7 @@ fn nested_index_zip_rejects_encrypted_archives_before_unpacking() {
     let pkg_iwph = ZipArchiveCodec::pack(&[("Index.zip".to_string(), inner_iwph)]).unwrap();
     assert_eq!(
         load_package(&pkg_iwph).unwrap_err(),
-        EasyOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pages)
+        ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pages)
     );
 
     // 3) OLE2 offcrypto wrapper pretending to be Index.zip.
@@ -271,7 +271,7 @@ fn nested_index_zip_rejects_encrypted_archives_before_unpacking() {
         ZipArchiveCodec::pack(&[("Index.zip".to_string(), offcrypto_inner)]).unwrap();
     assert_eq!(
         load_package(&pkg_offcrypto).unwrap_err(),
-        EasyOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pages)
+        ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pages)
     );
 }
 
@@ -286,7 +286,7 @@ fn nested_index_zip_rejects_duplicate_index_conflicts_and_abnormal_paths() {
     let outer_double = ZipArchiveCodec::pack(&[("Index.zip".to_string(), double_prefix)]).unwrap();
     assert!(matches!(
         load_package(&outer_double),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
 
     // Normalized collision inside Index.zip: Document.iwa and Index/Document.iwa.
@@ -299,7 +299,7 @@ fn nested_index_zip_rejects_duplicate_index_conflicts_and_abnormal_paths() {
         ZipArchiveCodec::pack(&[("Index.zip".to_string(), self_collide)]).unwrap();
     assert!(matches!(
         load_package(&outer_self_collide),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
 
     // Collision between outer Index/Tables/Tile-1.iwa and inner Tables/Tile-1.iwa.
@@ -315,7 +315,7 @@ fn nested_index_zip_rejects_duplicate_index_conflicts_and_abnormal_paths() {
     .unwrap();
     assert!(matches!(
         load_package(&outer_collide),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
 
     // Abnormal path (e.g., Data/evil.png inside Index.zip).
@@ -328,6 +328,6 @@ fn nested_index_zip_rejects_duplicate_index_conflicts_and_abnormal_paths() {
         ZipArchiveCodec::pack(&[("Index.zip".to_string(), inner_abnormal)]).unwrap();
     assert!(matches!(
         load_package(&outer_abnormal),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
 }

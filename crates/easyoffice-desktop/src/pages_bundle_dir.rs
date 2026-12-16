@@ -2,10 +2,10 @@
 //!
 //! Collects regular files up to explicit depth, entry count and cumulative byte ceilings without
 //! ever following symbolic links or blocking on named pipes/devices, and packs them into a
-//! deterministic stored ZIP buffer via [`easyoffice_formats::ZipArchiveCodec`].
+//! deterministic stored ZIP buffer via [`consorsoffice_formats::ZipArchiveCodec`].
 
 use crate::tracked_files::open_regular;
-use easyoffice_formats::{EasyOfficeError, ZipArchiveCodec};
+use consorsoffice_formats::{ConsorsOfficeError, ZipArchiveCodec};
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
@@ -246,9 +246,11 @@ pub fn bundle_stamp(dir: &Path) -> io::Result<BundleStamp> {
     Ok(stamp)
 }
 
-fn zip_pack_error(err: EasyOfficeError) -> io::Error {
+fn zip_pack_error(err: ConsorsOfficeError) -> io::Error {
     match err {
-        EasyOfficeError::SecurityViolation(msg) => io::Error::new(io::ErrorKind::InvalidInput, msg),
+        ConsorsOfficeError::SecurityViolation(msg) => {
+            io::Error::new(io::ErrorKind::InvalidInput, msg)
+        }
         other => io::Error::new(io::ErrorKind::InvalidData, other.to_string()),
     }
 }
@@ -296,14 +298,14 @@ pub fn read_pages_bundle_as_zip(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use easyoffice_formats::{
+    use consorsoffice_formats::{
         DecodedContent, DocumentFormat, RichBlock, RichDocument, RichParagraph, RichRun,
         UniversalFormatConverter, ZipArchiveCodec,
     };
 
     fn scratch(tag: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "easyoffice-pages-bundle-{tag}-{}",
+            "consorsoffice-pages-bundle-{tag}-{}",
             std::process::id()
         ));
         let _ = fs::remove_dir_all(&dir);
@@ -324,9 +326,11 @@ mod tests {
     }
 
     fn write_bundle_from_zip(bundle_dir: &Path, zip_bytes: &[u8]) {
-        let entries =
-            ZipArchiveCodec::unpack(zip_bytes, &easyoffice_formats::ZipSecurityPolicy::default())
-                .unwrap();
+        let entries = ZipArchiveCodec::unpack(
+            zip_bytes,
+            &consorsoffice_formats::ZipSecurityPolicy::default(),
+        )
+        .unwrap();
         for entry in entries {
             if entry.path.ends_with('/') {
                 continue;
@@ -365,7 +369,7 @@ mod tests {
         let nested_bundle = root.join("중첩.pages");
         let entries = ZipArchiveCodec::unpack(
             &zip_bytes,
-            &easyoffice_formats::ZipSecurityPolicy::default(),
+            &consorsoffice_formats::ZipSecurityPolicy::default(),
         )
         .unwrap();
         let iwa_only: Vec<(String, Vec<u8>)> = entries

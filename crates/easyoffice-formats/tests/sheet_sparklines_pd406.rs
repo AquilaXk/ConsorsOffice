@@ -1,7 +1,7 @@
 //! PD-406: the sparklines of a worksheet (`x14:sparklineGroups`) survive an XLSX round trip, the worksheet extensions this reader does
 //! not know are written back as they came, and a hostile extension list never costs the sheet its cells.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     AxisBound, EmptyCells, OoxmlCodec, SheetSparklines, SheetStyling, Sparkline, SparklineColors,
     SparklineGroup, SparklineKind, ZipArchiveCodec, ZipSecurityPolicy,
     MAX_SPARKLINE_GROUPS_PER_SHEET,
@@ -64,7 +64,7 @@ fn model() -> SheetStyling {
     }
 }
 
-fn pack(styling: &SheetStyling) -> Result<Vec<u8>, easyoffice_formats::EasyOfficeError> {
+fn pack(styling: &SheetStyling) -> Result<Vec<u8>, consorsoffice_formats::ConsorsOfficeError> {
     OoxmlCodec::pack_xlsx_multi_styled(
         &[("Sheet1".to_string(), cells())],
         &[],

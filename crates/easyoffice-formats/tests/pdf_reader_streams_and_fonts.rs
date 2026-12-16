@@ -1,6 +1,6 @@
 //! PDF reader: opaque binary streams (images, font programs) must not consume the text decode
 //! budget, and text decoding must follow the page's own font resources.
-use easyoffice_formats::{deflate_zlib, EasyOfficeError, PdfSerializer};
+use consorsoffice_formats::{deflate_zlib, ConsorsOfficeError, PdfSerializer};
 
 const MIB: usize = 1024 * 1024;
 
@@ -65,7 +65,7 @@ fn image_with_absurd_declared_size_is_rejected() {
     let pdf = single_page_pdf("BT (x) Tj ET", "", &[image]);
     assert!(matches!(
         PdfSerializer::parse(&pdf),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 
@@ -79,7 +79,7 @@ fn flate_content_stream_still_hits_the_budget() {
     raw.extend_from_slice(b"xref\n0 1\ntrailer << /Root 1 0 R >>\nstartxref\n0\n%%EOF\n");
     assert!(matches!(
         PdfSerializer::parse(&raw),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 
@@ -127,6 +127,6 @@ fn flate_image_shorter_than_its_declared_size_allows_is_corrupted() {
     let pdf = single_page_pdf("BT (x) Tj ET", "", &[image]);
     assert!(matches!(
         PdfSerializer::parse(&pdf),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 }

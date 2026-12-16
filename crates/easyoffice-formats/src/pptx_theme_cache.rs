@@ -9,7 +9,7 @@ use crate::pptx_theme_color::{PptxClrMap, PptxThemePalette};
 use crate::rich_slide::SlideMasterLayout;
 use crate::rtf_xml_helpers::{extract_attr_from_fragment, extract_balanced_elements};
 use crate::xml_stream::{attr, XmlEvent, XmlReader};
-use crate::{EasyOfficeError, ZipArchiveEntry};
+use crate::{ConsorsOfficeError, ZipArchiveEntry};
 
 const MAX_MASTER_LAYOUT_XML_EVENTS: usize = 131_072;
 
@@ -40,7 +40,7 @@ impl<'a> PptxThemeCache<'a> {
     pub(crate) fn new(
         map: &'a HashMap<&'a str, &'a ZipArchiveEntry>,
         budget: &mut DecodeBudget,
-    ) -> Result<Self, EasyOfficeError> {
+    ) -> Result<Self, ConsorsOfficeError> {
         let pres_theme_path = find_rel_target_for_part(
             map,
             "ppt/_rels/presentation.xml.rels",
@@ -66,7 +66,7 @@ impl<'a> PptxThemeCache<'a> {
         layout_path: Option<&str>,
         slide_xml: &str,
         budget: &mut DecodeBudget,
-    ) -> Result<(SlideMasterLayout, PptxThemePalette, PptxClrMap), EasyOfficeError> {
+    ) -> Result<(SlideMasterLayout, PptxThemePalette, PptxClrMap), ConsorsOfficeError> {
         let (layout_type, master_path, layout_ovr) = match layout_path {
             Some(lp) if self.map.contains_key(lp) => {
                 let lay = self.load_layout(lp, budget)?;
@@ -100,7 +100,7 @@ impl<'a> PptxThemeCache<'a> {
         &mut self,
         path: &str,
         budget: &mut DecodeBudget,
-    ) -> Result<&CachedLayout, EasyOfficeError> {
+    ) -> Result<&CachedLayout, ConsorsOfficeError> {
         if !self.layouts.contains_key(path) {
             let entry = self.map[path];
             let xml = utf8_entry(entry, path)?;
@@ -126,7 +126,7 @@ impl<'a> PptxThemeCache<'a> {
         &mut self,
         path: &str,
         budget: &mut DecodeBudget,
-    ) -> Result<&CachedMaster, EasyOfficeError> {
+    ) -> Result<&CachedMaster, ConsorsOfficeError> {
         if !self.masters.contains_key(path) {
             let entry = self.map[path];
             let xml = utf8_entry(entry, path)?;
@@ -150,7 +150,7 @@ impl<'a> PptxThemeCache<'a> {
         &mut self,
         path: &str,
         budget: &mut DecodeBudget,
-    ) -> Result<PptxThemePalette, EasyOfficeError> {
+    ) -> Result<PptxThemePalette, ConsorsOfficeError> {
         if let Some(cached) = self.themes.get(path) {
             return Ok(cached.clone());
         }
@@ -178,7 +178,7 @@ fn find_rel_target_for_part(
     base_dir: &str,
     rel_suffix: &str,
     budget: &mut DecodeBudget,
-) -> Result<Option<String>, EasyOfficeError> {
+) -> Result<Option<String>, ConsorsOfficeError> {
     let Some(&re) = map.get(rels_path) else {
         return Ok(None);
     };
@@ -206,7 +206,7 @@ fn find_rel_target_for_part(
 
 fn parse_layout_meta(
     xml: &str,
-) -> Result<(SlideMasterLayout, Option<PptxClrMap>), EasyOfficeError> {
+) -> Result<(SlideMasterLayout, Option<PptxClrMap>), ConsorsOfficeError> {
     let mut reader = XmlReader::with_budget(xml, MAX_MASTER_LAYOUT_XML_EVENTS);
     let mut layout = SlideMasterLayout::TitleAndContent;
     let mut ovr = None;
@@ -234,7 +234,7 @@ fn parse_layout_meta(
     Ok((layout, ovr))
 }
 
-fn parse_master_clr_map(xml: &str) -> Result<PptxClrMap, EasyOfficeError> {
+fn parse_master_clr_map(xml: &str) -> Result<PptxClrMap, ConsorsOfficeError> {
     let mut reader = XmlReader::with_budget(xml, MAX_MASTER_LAYOUT_XML_EVENTS);
     let mut map = PptxClrMap::default();
     while let Some(ev) = reader.next_event()? {
@@ -251,7 +251,7 @@ fn parse_master_clr_map(xml: &str) -> Result<PptxClrMap, EasyOfficeError> {
 fn apply_slide_clr_map_ovr(
     slide_xml: &str,
     clr_map: &mut PptxClrMap,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let mut reader = XmlReader::with_budget(slide_xml, MAX_MASTER_LAYOUT_XML_EVENTS);
     let mut in_ovr = false;
     while let Some(ev) = reader.next_event()? {

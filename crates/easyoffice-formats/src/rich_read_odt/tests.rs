@@ -66,7 +66,7 @@ fn hostile_on_frame_charges_image_budget_before_clone_or_decode() {
     }
     assert!(matches!(
         walker.on_frame(&events, &by_path),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 
@@ -96,7 +96,7 @@ fn hostile_odt_runs_exceeding_decode_budget_fail_closed() {
     }
     assert!(matches!(
         hit,
-        Some(EasyOfficeError::ResourceBudgetExceeded(_))
+        Some(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     let mut nested_walker = OdtWalker::new(&styles, &lists, &table_styles);
@@ -120,7 +120,7 @@ fn hostile_odt_runs_exceeding_decode_budget_fail_closed() {
     }
     assert!(matches!(
         nested_hit,
-        Some(EasyOfficeError::ResourceBudgetExceeded(_))
+        Some(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 
@@ -150,7 +150,7 @@ fn hostile_odt_table_paragraphs_exceeding_decode_budget_fail_closed() {
     }
     assert!(matches!(
         hit,
-        Some(EasyOfficeError::ResourceBudgetExceeded(_))
+        Some(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     let mut nested_walker = OdtWalker::new(&styles, &lists, &table_styles);
@@ -174,6 +174,6 @@ fn hostile_odt_table_paragraphs_exceeding_decode_budget_fail_closed() {
     }
     assert!(matches!(
         nested_hit,
-        Some(EasyOfficeError::ResourceBudgetExceeded(_))
+        Some(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }

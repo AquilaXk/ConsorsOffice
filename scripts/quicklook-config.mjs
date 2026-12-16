@@ -7,18 +7,18 @@ import { fileURLToPath } from "node:url";
 export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const quicklookRoot = join(repoRoot, "apps/quicklook");
 export const rustRoot = join(quicklookRoot, "rust");
-export const ffiHeader = join(quicklookRoot, "Sources/Shared/EasyOfficeQuickLookFFI.h");
+export const ffiHeader = join(quicklookRoot, "Sources/Shared/ConsorsOfficeQuickLookFFI.h");
 export const entitlements = join(quicklookRoot, "Resources/Extension.entitlements");
 /** Where the build stages the extensions; `bundle.macOS.files` in tauri.conf.json copies them. */
 export const stagingRoot = join(repoRoot, "target/quicklook");
 export const plugInsDir = join(stagingRoot, "PlugIns");
-export const staticLibName = "libeasyoffice_quicklook_ffi.a";
+export const staticLibName = "libconsorsoffice_quicklook_ffi.a";
 export const MIN_MACOS = "12.0";
 
 /** Default sort order (UTF-16 code units) as an explicit comparator. */
 export const byCodeUnits = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
-const shared = join(quicklookRoot, "Sources/Shared/EasyOfficeQuickLookFFI.swift");
+const shared = join(quicklookRoot, "Sources/Shared/ConsorsOfficeQuickLookFFI.swift");
 
 export const EXTENSIONS = [
   {

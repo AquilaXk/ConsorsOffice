@@ -108,7 +108,7 @@ test("PD-495 Axis 1: desktop shell shares API keys & models in RAM without local
   assert.equal(sharedRamAndDisk.reasoningEffort, "high");
   assert.equal(sharedRamAndDisk.keysByProvider.openai, "sk-shared-window-secret");
   assert.equal(sharedRamAndDisk.keyUrlsByProvider.openai, "https://api.openai.com/v1");
-  assert.equal(lsWinA.getItem("easyoffice.copilot.prefs.v1"), null, "desktop shell never writes prefs to localStorage");
+  assert.equal(lsWinA.getItem("consorsoffice.copilot.prefs.v1"), null, "desktop shell never writes prefs to localStorage");
 
   // Window B opens in the same desktop process -> syncs shared key, URL binding, and model immediately on boot/focus.
   const winB = await createWorkspaceHarness({
@@ -159,7 +159,7 @@ test("PD-495 Axis 1: desktop shell shares API keys & models in RAM without local
   hFallback1.userClick(hFallback1.document.getElementById("btn-copilot-model-ok"));
   await flushAsyncTurns(10);
 
-  const storedRaw = fallbackLs.getItem("easyoffice.copilot.prefs.v1");
+  const storedRaw = fallbackLs.getItem("consorsoffice.copilot.prefs.v1");
   assert.ok(storedRaw, "non-secret prefs persisted in browser localStorage");
   assert.equal(storedRaw.includes("sk-browser-must-never-persist"), false);
   assert.equal(storedRaw.includes("apiKey"), false);
@@ -174,7 +174,7 @@ test("PD-495 Axis 1: desktop shell shares API keys & models in RAM without local
 
   // Tampered fallback JSON containing apiKey is discarded fail-closed.
   const tamperedLs = createMemoryStorage();
-  tamperedLs.setItem("easyoffice.copilot.prefs.v1", JSON.stringify({ activeProvider: "openai", activeModel: "gpt-4o", apiKey: "sk-evil" }));
+  tamperedLs.setItem("consorsoffice.copilot.prefs.v1", JSON.stringify({ activeProvider: "openai", activeModel: "gpt-4o", apiKey: "sk-evil" }));
   const hTampered = await createWorkspaceHarness({ search: "?module=DOC&win=w-pd495-bad", localStorage: tamperedLs });
   await flushAsyncTurns(8);
   assert.equal(hTampered.document.getElementById("copilot-model-btn-text").textContent, "모델 선택");
@@ -312,7 +312,7 @@ test("PD-495 Axis 2 & 3a: thread history LRU 24/512KiB, switch/delete/new-chat, 
   assert.equal(savedCapMsgs.messages.length, 64);
 
   const corruptMem = createMemoryStorage();
-  corruptMem.setItem("easyoffice.copilot.threads.v1", "{bad-json");
+  corruptMem.setItem("consorsoffice.copilot.threads.v1", "{bad-json");
   const corruptStore = h.host.__EASYOFFICE_COPILOT_THREADS__.createCopilotThreadStore({ getStorage: () => corruptMem });
   assert.deepEqual(corruptStore.list(), []);
 
@@ -332,7 +332,7 @@ test("PD-495 Axis 2 & 3a: thread history LRU 24/512KiB, switch/delete/new-chat, 
       ],
     });
   }
-  const persisted = mem.getItem("easyoffice.copilot.threads.v1");
+  const persisted = mem.getItem("consorsoffice.copilot.threads.v1");
   assert.ok(Buffer.byteLength(persisted, "utf8") <= 512 * 1024, "total stored threads stay <= 512 KiB");
   assert.equal(persisted.includes("sk-leak"), false);
   assert.equal(persisted.includes("in-flight"), false);
@@ -906,7 +906,7 @@ test("PD-495 Fix 2 & 4 (Review): resendRawPii & regenerateLast guard selection t
       ],
     },
   ]);
-  ls.setItem("easyoffice.copilot.threads.v1", threadsPayload);
+  ls.setItem("consorsoffice.copilot.threads.v1", threadsPayload);
 
   // Switch to cross-module SHEET thread in DOC window -> abort without splicing!
   userClick(document.getElementById("btn-copilot-history"));

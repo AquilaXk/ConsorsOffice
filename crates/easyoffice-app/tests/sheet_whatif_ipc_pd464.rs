@@ -1,9 +1,9 @@
 //! 가상 분석·해 찾기·빠른 채우기 명령(PD-464): 세션의 통합 문서로 계산하고, 상한·잘못된 요청·취소를 거부한다.
 
-use easyoffice_app::EasyOfficeIpcRouter;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
 
-fn call(payload: &str) -> Result<String, easyoffice_formats::EasyOfficeError> {
-    EasyOfficeIpcRouter::dispatch("evaluate_sheet", payload)
+fn call(payload: &str) -> Result<String, consorsoffice_formats::ConsorsOfficeError> {
+    ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", payload)
 }
 
 fn open(cells: &str) -> String {
@@ -22,7 +22,7 @@ fn cell(a1: &str, value: &str) -> String {
     format!(r#"{{"sheet":"S","cell":"{a1}","value":"{value}"}}"#)
 }
 
-fn what_if(id: &str, body: &str) -> Result<String, easyoffice_formats::EasyOfficeError> {
+fn what_if(id: &str, body: &str) -> Result<String, consorsoffice_formats::ConsorsOfficeError> {
     call(&format!(
         r#"{{"sessionAction":"whatIf","session":"{id}",{body}}}"#
     ))

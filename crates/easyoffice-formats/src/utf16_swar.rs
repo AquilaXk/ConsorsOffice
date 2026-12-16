@@ -1,4 +1,4 @@
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 
 const MAX_BITSET_WORDS: usize = 1_048_576;
 const MAX_BITSET_SECTORS: usize = MAX_BITSET_WORDS * 64;
@@ -63,25 +63,25 @@ const fn pack_utf16le_ascii4(word: u64) -> [u8; 4] {
 
 /// Single-pass SWAR UTF-16LE decoder scanning 4 code units (`u64`) at a time without allocating `Vec<u16>`.
 #[inline]
-pub fn decode_utf16le_swar(bytes: &[u8]) -> Result<String, EasyOfficeError> {
+pub fn decode_utf16le_swar(bytes: &[u8]) -> Result<String, ConsorsOfficeError> {
     decode_utf16_swar::<false>(bytes)
 }
 
 /// Single-pass SWAR UTF-16BE decoder scanning 4 code units (`u64`) at a time without allocating `Vec<u16>`.
 #[inline]
-pub fn decode_utf16be_swar(bytes: &[u8]) -> Result<String, EasyOfficeError> {
+pub fn decode_utf16be_swar(bytes: &[u8]) -> Result<String, ConsorsOfficeError> {
     decode_utf16_swar::<true>(bytes)
 }
 
 #[inline]
-fn decode_utf16_swar<const BE: bool>(bytes: &[u8]) -> Result<String, EasyOfficeError> {
+fn decode_utf16_swar<const BE: bool>(bytes: &[u8]) -> Result<String, ConsorsOfficeError> {
     if !bytes.len().is_multiple_of(2) {
         let msg = if BE {
             "UTF-16BE 바이트 길이가 짝수가 아닙니다."
         } else {
             "UTF-16LE 바이트 길이가 짝수가 아닙니다."
         };
-        return Err(EasyOfficeError::CorruptedContainer(msg.to_string()));
+        return Err(ConsorsOfficeError::CorruptedContainer(msg.to_string()));
     }
     let ascii_mask: u64 = if BE {
         0x80FF_80FF_80FF_80FF
@@ -129,7 +129,7 @@ fn decode_one_utf16_unit<const BE: bool>(
     bytes: &[u8],
     offset: &mut usize,
     out: &mut String,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let pair = [bytes[*offset], bytes[*offset + 1]];
     let u = if BE {
         u16::from_be_bytes(pair)
@@ -156,20 +156,20 @@ fn decode_one_utf16_unit<const BE: bool>(
             out.push(char::from_u32(cp).unwrap());
             return Ok(());
         }
-        Err(EasyOfficeError::InvalidUtf8(
+        Err(ConsorsOfficeError::InvalidUtf8(
             "유효하지 않은 UTF-16 서로게이트 쌍입니다.".to_string(),
         ))
     } else {
-        Err(EasyOfficeError::InvalidUtf8(
+        Err(ConsorsOfficeError::InvalidUtf8(
             "유효하지 않은 UTF-16 시퀀스입니다.".to_string(),
         ))
     }
 }
 
 /// Baseline two-pass `Vec<u16>` UTF-16LE decoder retained for benchmark verification.
-pub fn decode_utf16le_vec_baseline(bytes: &[u8]) -> Result<String, EasyOfficeError> {
+pub fn decode_utf16le_vec_baseline(bytes: &[u8]) -> Result<String, ConsorsOfficeError> {
     if !bytes.len().is_multiple_of(2) {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "UTF-16LE 바이트 길이가 짝수가 아닙니다.".to_string(),
         ));
     }
@@ -180,7 +180,7 @@ pub fn decode_utf16le_vec_baseline(bytes: &[u8]) -> Result<String, EasyOfficeErr
         .map(|c| u16::from_le_bytes(*c))
         .collect();
     String::from_utf16(&units).map_err(|_| {
-        EasyOfficeError::InvalidUtf8("유효하지 않은 UTF-16LE 시퀀스입니다.".to_string())
+        ConsorsOfficeError::InvalidUtf8("유효하지 않은 UTF-16LE 시퀀스입니다.".to_string())
     })
 }
 
@@ -281,7 +281,7 @@ pub(crate) fn encode_utf16le(text: &str) -> Vec<u8> {
 }
 
 #[inline]
-pub(crate) fn decode_utf16le(bytes: &[u8]) -> Result<String, EasyOfficeError> {
+pub(crate) fn decode_utf16le(bytes: &[u8]) -> Result<String, ConsorsOfficeError> {
     decode_utf16le_swar(bytes)
 }
 
@@ -298,26 +298,26 @@ pub(crate) fn read_len_prefixed_utf16le(
     bytes: &[u8],
     cursor: &mut usize,
     limit: usize,
-) -> Result<String, EasyOfficeError> {
+) -> Result<String, ConsorsOfficeError> {
     let bound = limit.min(bytes.len());
     let Some(after_len) = cursor.checked_add(4) else {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "UTF-16LE 길이 프리픽스 읽기 범위 초과".to_string(),
         ));
     };
     if after_len > bound {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "UTF-16LE 길이 프리픽스 읽기 범위 초과".to_string(),
         ));
     }
     let byte_len = read_u32_le(bytes, *cursor)? as usize;
     let Some(end) = after_len.checked_add(byte_len) else {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "UTF-16LE 문자열 페이로드 범위 초과".to_string(),
         ));
     };
     if !byte_len.is_multiple_of(2) || end > bound {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "UTF-16LE 문자열 페이로드 범위 초과".to_string(),
         ));
     }
@@ -342,9 +342,9 @@ pub(crate) fn write_u64_le(buf: &mut [u8], offset: usize, val: u64) {
 }
 
 #[inline]
-pub(crate) fn read_u16_le(bytes: &[u8], offset: usize) -> Result<u16, EasyOfficeError> {
+pub(crate) fn read_u16_le(bytes: &[u8], offset: usize) -> Result<u16, ConsorsOfficeError> {
     if offset + 2 > bytes.len() {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "OLE2 u16 읽기 범위 초과".to_string(),
         ));
     }
@@ -352,9 +352,9 @@ pub(crate) fn read_u16_le(bytes: &[u8], offset: usize) -> Result<u16, EasyOffice
 }
 
 #[inline]
-pub(crate) fn read_u32_le(bytes: &[u8], offset: usize) -> Result<u32, EasyOfficeError> {
+pub(crate) fn read_u32_le(bytes: &[u8], offset: usize) -> Result<u32, ConsorsOfficeError> {
     if offset + 4 > bytes.len() {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "OLE2 u32 읽기 범위 초과".to_string(),
         ));
     }
@@ -367,9 +367,9 @@ pub(crate) fn read_u32_le(bytes: &[u8], offset: usize) -> Result<u32, EasyOffice
 }
 
 #[inline]
-pub(crate) fn read_u64_le(bytes: &[u8], offset: usize) -> Result<u64, EasyOfficeError> {
+pub(crate) fn read_u64_le(bytes: &[u8], offset: usize) -> Result<u64, ConsorsOfficeError> {
     if offset + 8 > bytes.len() {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "OLE2 u64 읽기 범위 초과".to_string(),
         ));
     }

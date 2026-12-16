@@ -6,8 +6,8 @@
 
 mod image_fixture;
 
-use easyoffice_formats::{
-    DecodedContent, DocumentFormat, EasyOfficeError, HwpxCodec, RichBlock, RichDocument,
+use consorsoffice_formats::{
+    ConsorsOfficeError, DecodedContent, DocumentFormat, HwpxCodec, RichBlock, RichDocument,
     RichScript, UniversalFormatConverter, ZipArchiveCodec,
 };
 use image_fixture::{make_jpeg, make_png};
@@ -346,7 +346,7 @@ fn broken_equations_and_excess_container_nesting_fail_closed_in_rich_hwpx_reader
     );
     assert!(matches!(
         UniversalFormatConverter::decode_rich(&broken_eq, Some("a.hwpx")),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 
     let huge_eq = format!(
@@ -356,7 +356,7 @@ fn broken_equations_and_excess_container_nesting_fail_closed_in_rich_hwpx_reader
     let huge_eq_bytes = build_hwpx(&[("Contents/section0.xml", &huge_eq)], &[]);
     assert!(matches!(
         UniversalFormatConverter::decode_rich(&huge_eq_bytes, Some("a.hwpx")),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     let deep_containers = format!(
@@ -367,7 +367,7 @@ fn broken_equations_and_excess_container_nesting_fail_closed_in_rich_hwpx_reader
     let deep_bytes = build_hwpx(&[("Contents/section0.xml", &deep_containers)], &[]);
     assert!(matches!(
         UniversalFormatConverter::decode_rich(&deep_bytes, Some("a.hwpx")),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 

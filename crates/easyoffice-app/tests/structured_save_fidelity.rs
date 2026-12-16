@@ -1,8 +1,8 @@
 //! Structured (block JSON) save payloads keep paragraph/run formatting, table position, computed
 //! table values, every sheet, and never interpret user text as structural markup.
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{ZipArchiveCodec, ZipSecurityPolicy};
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{ZipArchiveCodec, ZipSecurityPolicy};
 
 fn json_str_field<'a>(json: &'a str, key: &str) -> &'a str {
     let marker = format!("\"{key}\":\"");
@@ -12,9 +12,9 @@ fn json_str_field<'a>(json: &'a str, key: &str) -> &'a str {
 }
 
 fn convert(payload: &str) -> (String, Vec<u8>) {
-    let json = EasyOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap();
+    let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap();
     let bytes =
-        EasyOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap();
+        ConsorsOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap();
     (json, bytes)
 }
 
@@ -207,7 +207,7 @@ fn malformed_structured_blocks_are_rejected() {
         r#"{"targetFormat":"docx","blocks":[{"type":"paragraph","heading":9,"runs":[]}]}"#,
     ] {
         assert!(
-            EasyOfficeIpcRouter::dispatch("convert_document_format", bad).is_err(),
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", bad).is_err(),
             "{bad}"
         );
     }

@@ -194,7 +194,7 @@ export const pagesPd453Steps = [
     const opened = await page.evaluate(async (b64) => {
       const response = await fetch("/api/ipc", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-EasyOffice-Ipc": "1" },
+        headers: { "Content-Type": "application/json", "X-ConsorsOffice-Ipc": "1" },
         body: JSON.stringify({ command: "convert_document_format", payload: JSON.stringify({ action: "decode", fileName: "x.template", sourceBase64: b64 }) }),
       });
       if (!response.ok) throw new Error("ipc " + response.status + " " + (await response.text()));

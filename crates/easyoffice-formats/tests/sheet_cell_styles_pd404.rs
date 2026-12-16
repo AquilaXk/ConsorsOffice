@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     check_cell_styles, CellStyle, NamedCellStyle, OdsUnpacked, OoxmlCodec, SheetStyling,
     ZipArchiveCodec, ZipSecurityPolicy, ALL_PARTS, MAX_CELL_STYLES, PART_FILL, PART_FONT,
 };
@@ -195,7 +195,7 @@ fn a_hyperlink_and_named_styles_share_the_style_formats() {
     let (sheets, mut stylings) = workbook();
     stylings[0].links.insert(
         (0, 2),
-        easyoffice_formats::CellLink::new("https://example.com/", "").unwrap(),
+        consorsoffice_formats::CellLink::new("https://example.com/", "").unwrap(),
     );
     let bytes = OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &stylings).unwrap();
     let styles = part(&bytes, "xl/styles.xml");

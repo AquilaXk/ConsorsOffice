@@ -2,7 +2,7 @@
 //! phrase: one annotation per occurrence and page, with one quad per line the occurrence covers,
 //! at the place the text is drawn.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     PdfHighlight, PdfHighlightKind, PdfSerializer, PdfWriteOptions, RichBlock, RichDocument,
     RichImage, RichParagraph, RichRun, UniversalFormatConverter,
 };
@@ -282,7 +282,7 @@ fn highlights_work_on_documents_with_pictures_too() {
     let png = {
         // 1x1 PNG
         const B64: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
-        easyoffice_formats::base64_codec::decode(B64).unwrap()
+        consorsoffice_formats::base64_codec::decode(B64).unwrap()
     };
     let mut document = doc(&["그림 앞 가나", "그림 뒤 가나"]);
     document

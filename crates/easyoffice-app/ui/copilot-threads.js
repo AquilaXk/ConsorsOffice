@@ -1,9 +1,9 @@
-// EasyOffice 코파일럿 대화 이력 영속화(최대 24개 스레드·스레드당 64개 메시지·총 512 KiB LRU 상한) 및 사용량 미터 서식기 (PD-495).
+// ConsorsOffice 코파일럿 대화 이력 영속화(최대 24개 스레드·스레드당 64개 메시지·총 512 KiB LRU 상한) 및 사용량 미터 서식기 (PD-495).
 
 (function (host) {
   "use strict";
 
-  const THREADS_STORAGE_KEY = "easyoffice.copilot.threads.v1";
+  const THREADS_STORAGE_KEY = "consorsoffice.copilot.threads.v1";
   const MAX_THREADS = 24;
   const MAX_MESSAGES_PER_THREAD = 64;
   const MAX_THREADS_STORAGE_BYTES = 512 * 1024;

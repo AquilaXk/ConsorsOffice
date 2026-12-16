@@ -1,4 +1,4 @@
-// EasyOffice BASE 셀·다중 범위·행·열 선택 상태 기계, 채우기 핸들, 키보드 이동 및 클립보드 DOM 브리지 (PD-294, PD-316).
+// ConsorsOffice BASE 셀·다중 범위·행·열 선택 상태 기계, 채우기 핸들, 키보드 이동 및 클립보드 DOM 브리지 (PD-294, PD-316).
 // 키 규칙과 클립보드 직렬화는 `base-cell-nav.js`와 `base-clipboard.js`를, 행 창 오프셋은 `base-virtual.js`를 사용한다.
 
 (function (host) {

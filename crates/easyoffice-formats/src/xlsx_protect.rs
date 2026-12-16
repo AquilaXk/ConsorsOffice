@@ -16,7 +16,7 @@ use crate::sheet_protect::{
     FLAG_NAMES, MAX_PROTECTED_RANGES, MAX_PROTECT_TEXT_CHARS, MAX_RANGE_AREAS,
 };
 use crate::xml_stream::{Attrs, XmlEvent};
-use crate::{CellBox, EasyOfficeError, XmlSanitizer};
+use crate::{CellBox, ConsorsOfficeError, XmlSanitizer};
 
 /// A boolean attribute of the file. A value that is not a boolean at all reads as `true`: a locked action and a
 /// protected sheet, so a damaged or hostile attribute never opens what the file closed.
@@ -24,8 +24,8 @@ fn truthy(value: &str) -> bool {
     !matches!(value.trim(), "0" | "false")
 }
 
-fn too_long() -> EasyOfficeError {
-    EasyOfficeError::ResourceBudgetExceeded(
+fn too_long() -> ConsorsOfficeError {
+    ConsorsOfficeError::ResourceBudgetExceeded(
         "XLSX 보호 정보의 문자열이 허용 길이를 초과했습니다.".to_string(),
     )
 }
@@ -61,7 +61,7 @@ const REVISION_NAMES: CredentialNames = CredentialNames {
     spin: "revisionsSpinCount",
 };
 
-fn text_of(attrs: &Attrs<'_>, name: &str) -> Result<Option<String>, EasyOfficeError> {
+fn text_of(attrs: &Attrs<'_>, name: &str) -> Result<Option<String>, ConsorsOfficeError> {
     match attrs.get(name) {
         Some(v) if v.chars().count() > MAX_PROTECT_TEXT_CHARS => Err(too_long()),
         Some(v) => Ok(Some(v.into_owned())),
@@ -75,7 +75,7 @@ fn text_of(attrs: &Attrs<'_>, name: &str) -> Result<Option<String>, EasyOfficeEr
 fn read_credential(
     attrs: &Attrs<'_>,
     names: &CredentialNames,
-) -> Result<Credential, EasyOfficeError> {
+) -> Result<Credential, ConsorsOfficeError> {
     let algorithm = text_of(attrs, names.algorithm)?;
     let hash = text_of(attrs, names.hash)?;
     if algorithm.is_some() || hash.is_some() {
@@ -134,7 +134,7 @@ fn write_credential(xml: &mut String, credential: &Credential, names: &Credentia
 pub(crate) struct ProtectScan {
     protection: Option<SheetProtection>,
     ranges: Vec<ProtectedRange>,
-    failed: Option<EasyOfficeError>,
+    failed: Option<ConsorsOfficeError>,
 }
 
 impl ProtectScan {
@@ -152,7 +152,7 @@ impl ProtectScan {
         }
     }
 
-    fn sheet(&mut self, attrs: &Attrs<'_>) -> Result<(), EasyOfficeError> {
+    fn sheet(&mut self, attrs: &Attrs<'_>) -> Result<(), ConsorsOfficeError> {
         let mut deny = FILE_DEFAULT_DENY;
         for (name, bit) in FLAG_NAMES {
             if let Some(value) = attrs.get(name) {
@@ -172,7 +172,7 @@ impl ProtectScan {
         Ok(())
     }
 
-    fn range(&mut self, attrs: &Attrs<'_>) -> Result<(), EasyOfficeError> {
+    fn range(&mut self, attrs: &Attrs<'_>) -> Result<(), ConsorsOfficeError> {
         if self.ranges.len() >= MAX_PROTECTED_RANGES {
             return Err(too_long());
         }
@@ -194,7 +194,7 @@ impl ProtectScan {
 
     /// The protection of the sheet; an error for text over the bound. Ranges without a `sheetProtection`
     /// element are kept on a sheet that is not protected.
-    pub(crate) fn finish(self) -> Result<Option<SheetProtection>, EasyOfficeError> {
+    pub(crate) fn finish(self) -> Result<Option<SheetProtection>, ConsorsOfficeError> {
         if let Some(err) = self.failed {
             return Err(err);
         }
@@ -253,7 +253,7 @@ pub(crate) fn sheet_protection_xml(protection: &SheetProtection) -> String {
 /// The `workbookProtection` element of the workbook part, if there is one.
 pub(crate) fn read_workbook_protection(
     workbook_xml: &str,
-) -> Result<Option<WorkbookProtection>, EasyOfficeError> {
+) -> Result<Option<WorkbookProtection>, ConsorsOfficeError> {
     let mut reader = crate::xml_stream::XmlReader::unbounded(workbook_xml);
     while let Some(event) = reader.next_event()? {
         let XmlEvent::Start {
@@ -315,7 +315,7 @@ mod tests {
     use crate::xml_stream::XmlReader;
     use crate::CellBox;
 
-    fn scan(xml: &str) -> Result<Option<SheetProtection>, EasyOfficeError> {
+    fn scan(xml: &str) -> Result<Option<SheetProtection>, ConsorsOfficeError> {
         let mut scan = ProtectScan::default();
         let mut reader = XmlReader::unbounded(xml);
         while let Some(event) = reader.next_event().unwrap() {

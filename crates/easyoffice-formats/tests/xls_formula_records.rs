@@ -3,7 +3,7 @@
 //! of the expression, not its text. The expected bytes are written out from the specification, not
 //! read back with the engine's own reader.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     LegacyOle2Codec, LegacyXlsPayload, Ole2ContainerCodec, XlsxCachedValue, XlsxFormulaCache,
 };
 

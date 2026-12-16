@@ -1,10 +1,10 @@
 // Two builds of the engine measured against each other (docs/performance.md, "PD-397").
 //
 //   node scripts/bench-ab.mjs <case> <input> <repeat> <old test binary> <new test binary> [rounds]
-//   node scripts/bench-ab.mjs open  /tmp/easyoffice-bench/engine-inputs/slidesext-large.pptx 12 app-before app-after 3
+//   node scripts/bench-ab.mjs open  /tmp/consorsoffice-bench/engine-inputs/slidesext-large.pptx 12 app-before app-after 3
 //   node scripts/bench-ab.mjs sheetpdf x 12 app-before app-after 3
 //
-// The binaries are the unit-test executables of `easyoffice-app` (`target/release/deps/easyoffice_app-*`, copied
+// The binaries are the unit-test executables of `consorsoffice-app` (`target/release/deps/consorsoffice_app-*`, copied
 // before the second build overwrites the first). They run in turns, `rounds` times each, and every run repeats the case
 // `repeat` times inside its process. A busy machine only adds time, so the minimum of all runs is the figure; the median
 // shows how much the machine moved. B/A under 1 is faster. `case` and `input` are those of `bench-run.mjs`.

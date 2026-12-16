@@ -11,7 +11,7 @@
 use crate::save_error::SaveError;
 use crate::save_verify::{verify_document_bytes, REFUSED_MESSAGE};
 use crate::tracked_files::{disk_view, DiskState, Fingerprint};
-use easyoffice_app::EasyOfficeIpcRouter;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
 use serde::Serialize;
 use std::fs;
 use std::io::Write;
@@ -24,7 +24,7 @@ pub const MAX_SAVE_BYTES: usize = 256 * 1_048_576;
 
 /// Suffix of the temporary file written next to the target (a leftover after a crash is easy to
 /// recognise and safe to delete).
-const TEMP_SUFFIX: &str = ".easyoffice-saving";
+const TEMP_SUFFIX: &str = ".consorsoffice-saving";
 
 /// Attempts at a free temporary name; a name only repeats if another process left one behind.
 const MAX_TEMP_NAME_ATTEMPTS: u32 = 16;
@@ -211,7 +211,7 @@ impl SaveRequest {
         if base64.len() / 4 * 3 > MAX_SAVE_BYTES + 3 {
             return Err("저장할 문서가 허용 크기(256MiB)를 초과합니다.".to_string());
         }
-        let bytes = EasyOfficeIpcRouter::decode_base64(base64.trim())
+        let bytes = ConsorsOfficeIpcRouter::decode_base64(base64.trim())
             .ok_or_else(|| "저장할 문서 데이터가 올바른 Base64가 아닙니다.".to_string())?;
         if bytes.is_empty() {
             return Err("저장할 문서 데이터가 비어 있습니다.".to_string());
@@ -227,7 +227,7 @@ impl SaveRequest {
         if base64.len() / 4 * 3 > MAX_SAVE_BYTES + 3 {
             return Err("저장할 문서가 허용 크기(256MiB)를 초과합니다.".to_string());
         }
-        let bytes = EasyOfficeIpcRouter::decode_base64(base64.trim())
+        let bytes = ConsorsOfficeIpcRouter::decode_base64(base64.trim())
             .ok_or_else(|| "저장할 문서 데이터가 올바른 Base64가 아닙니다.".to_string())?;
         drop(base64);
         if bytes.is_empty() {
@@ -272,8 +272,8 @@ impl SaveRequest {
     /// saves and converted files, PD-239). Skips immediately via central-directory/OLE2 seek when
     /// the format has no preview slot or the document already holds a non-placeholder thumbnail.
     pub fn with_drawn_thumbnail(self, font_dirs: &[PathBuf]) -> Self {
-        let supported = easyoffice_formats::DocumentFormat::from_extension(&self.extension)
-            .is_some_and(easyoffice_formats::supports_thumbnail);
+        let supported = consorsoffice_formats::DocumentFormat::from_extension(&self.extension)
+            .is_some_and(consorsoffice_formats::supports_thumbnail);
         if !supported
             || self.is_password_protected()
             || crate::save_thumbnail::has_non_placeholder_thumbnail(&self.bytes)
@@ -290,8 +290,8 @@ impl SaveRequest {
     /// picture would expose plain-text pages outside the encrypted payload (HWP), break manifest
     /// digests (HWPX), or fail against the `[MS-OFFCRYPTO]` OLE2 wrapper (OOXML).
     fn is_password_protected(&self) -> bool {
-        easyoffice_formats::DocumentFormat::from_extension(&self.extension)
-            .is_some_and(|format| easyoffice_formats::is_password_protected(format, &self.bytes))
+        consorsoffice_formats::DocumentFormat::from_extension(&self.extension)
+            .is_some_and(|format| consorsoffice_formats::is_password_protected(format, &self.bytes))
     }
 
     /// [`Self::with_thumbnail`] with the step that makes the new bytes given by the caller (a test

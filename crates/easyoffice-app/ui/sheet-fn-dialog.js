@@ -22,7 +22,7 @@
     { id: "information", label: "정보", icon: "fn-info", functions: ["ISBLANK", "ISERROR", "ISNUMBER", "ISTEXT", "TYPE", "CELL", "INFO", "NA", "ERROR.TYPE", "N"] },
   ]);
   const CATEGORY_BY_ID = new Map(CATEGORIES.map((c) => [c.id, c]));
-  const RECENT_KEY = "easyoffice.sheet.recentFunctions";
+  const RECENT_KEY = "consorsoffice.sheet.recentFunctions";
   const MAX_RECENT = 12;
   const FUNCTION_NAME_RE = /^[A-Z][A-Z0-9._]{0,63}$/;
 

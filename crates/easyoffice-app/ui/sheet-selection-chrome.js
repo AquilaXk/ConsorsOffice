@@ -12,7 +12,7 @@
     return Number.isFinite(n) ? n : null;
   }
 
-  const AGG_KEY = "easyoffice.sheet.aggMetrics";
+  const AGG_KEY = "consorsoffice.sheet.aggMetrics";
   const AGG_METRICS = Object.freeze([
     { id: "avg", label: "평균" },
     { id: "count", label: "개수" },

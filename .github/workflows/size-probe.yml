@@ -46,8 +46,8 @@ jobs:
       - name: Build the desktop shell as shipped and without the symbol strip, and write both sizes
         shell: bash
         run: |
-          cargo build --release --locked -p easyoffice-desktop
-          CARGO_PROFILE_RELEASE_STRIP=none cargo build --release --locked -p easyoffice-desktop --target-dir target-unstripped
+          cargo build --release --locked -p consorsoffice-desktop
+          CARGO_PROFILE_RELEASE_STRIP=none cargo build --release --locked -p consorsoffice-desktop --target-dir target-unstripped
           SHIPPED=$(stat -c%s target/release/ConsorsOffice)
           UNSTRIPPED=$(stat -c%s target-unstripped/release/ConsorsOffice)
           {
@@ -88,8 +88,8 @@ jobs:
       - name: Build the desktop shell as shipped and without the symbol strip, and write both sizes
         shell: bash
         run: |
-          cargo build --release --locked -p easyoffice-desktop
-          CARGO_PROFILE_RELEASE_STRIP=none cargo build --release --locked -p easyoffice-desktop --target-dir target-unstripped
+          cargo build --release --locked -p consorsoffice-desktop
+          CARGO_PROFILE_RELEASE_STRIP=none cargo build --release --locked -p consorsoffice-desktop --target-dir target-unstripped
           SHIPPED=$(stat -c%s target/release/ConsorsOffice.exe)
           UNSTRIPPED=$(stat -c%s target-unstripped/release/ConsorsOffice.exe)
           {

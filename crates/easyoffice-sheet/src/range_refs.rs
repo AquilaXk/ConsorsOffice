@@ -115,7 +115,7 @@ fn split_once_unquoted_colon(s: &str) -> Result<Option<(&str, &str)>, FormulaErr
                 in_quotes = true;
             }
             b'[' if !in_quotes => {
-                i = easyoffice_formats::group_end(s, i).ok_or(FormulaError::Ref)?;
+                i = consorsoffice_formats::group_end(s, i).ok_or(FormulaError::Ref)?;
                 continue;
             }
             b':' if !in_quotes => {
@@ -212,7 +212,7 @@ impl SheetEngine {
     ) -> Result<(Option<String>, CellRange), FormulaError> {
         let side = raw.trim();
         if let Some(open) = side.find('[') {
-            if easyoffice_formats::group_end(side, open) != Some(side.len()) {
+            if consorsoffice_formats::group_end(side, open) != Some(side.len()) {
                 return Err(FormulaError::Ref);
             }
             let table = if open == 0 {
@@ -227,7 +227,8 @@ impl SheetEngine {
                 }
                 Some(name)
             };
-            let sref = easyoffice_formats::parse_group(&side[open..]).ok_or(FormulaError::Ref)?;
+            let sref =
+                consorsoffice_formats::parse_group(&side[open..]).ok_or(FormulaError::Ref)?;
             expr_to_sheet_range(self.tables.resolve(tctx, table, &sref))
         } else {
             let (sh, coord) = parse_indirect_endpoint(side)?;

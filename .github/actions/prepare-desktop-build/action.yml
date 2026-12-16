@@ -85,4 +85,4 @@ runs:
     # Always runs, so every release architecture starts the engine it ships (PD-301).
     - name: Run the engine self-test
       shell: bash
-      run: cargo run --locked -p easyoffice-app -- --self-test
+      run: cargo run --locked -p consorsoffice-app -- --self-test

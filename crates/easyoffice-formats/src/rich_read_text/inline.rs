@@ -1,8 +1,8 @@
-//! Clean-room CommonMark 0.31.2 + GFM + EasyOffice inline parser (`O(N)` linear worst-case).
+//! Clean-room CommonMark 0.31.2 + GFM + ConsorsOffice inline parser (`O(N)` linear worst-case).
 //!
 //! Pre-indexes backtick runs for O(1) amortized code-span matching, uses an explicit
 //! CommonMark bracket stack with bounded destination scans, resolves emphasis/GFM strike
-//! (`~~`)/EasyOffice sub (`~`), sup (`^`), and highlight (`==`) delimiters in O(N) via an
+//! (`~~`)/ConsorsOffice sub (`~`), sup (`^`), and highlight (`==`) delimiters in O(N) via an
 //! `openers_bottom` table, and emits `RichRun` slices using depth counters in one final pass.
 
 use super::entities::{decode_entity_str_at, unescape_link_text};
@@ -12,7 +12,7 @@ use super::inline_syntax::{
     prev_char_before, AngleTagAction, InlineTag, MAX_INLINE_LINK_SCAN_BYTES,
 };
 use crate::rich_xml::{push_linked_run, CharFmt};
-use crate::{safe_link_target, EasyOfficeError, RichRun, RichScript};
+use crate::{safe_link_target, ConsorsOfficeError, RichRun, RichScript};
 use std::collections::HashMap;
 
 /// Fail-Closed upper bound on bytes scanned inside a single inline span/paragraph.
@@ -122,12 +122,12 @@ struct InlineParser<'a> {
 pub(crate) fn try_parse_md_inline_with_budget(
     text: &str,
     links_remaining: &mut usize,
-) -> Result<Vec<RichRun>, EasyOfficeError> {
+) -> Result<Vec<RichRun>, ConsorsOfficeError> {
     if text.is_empty() {
         return Ok(Vec::new());
     }
     if text.len() > MAX_INLINE_BYTES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "Markdown 인라인 텍스트 길이({} bytes)가 상한({MAX_INLINE_BYTES} bytes)을 초과했습니다.",
             text.len()
         )));
@@ -153,7 +153,7 @@ pub(crate) fn try_parse_md_inline_with_budget(
 
 /// Parses inline Markdown/GFM formatting using default single-block bounds.
 #[cfg(test)]
-pub(crate) fn try_parse_md_inline(text: &str) -> Result<Vec<RichRun>, EasyOfficeError> {
+pub(crate) fn try_parse_md_inline(text: &str) -> Result<Vec<RichRun>, ConsorsOfficeError> {
     let mut links_remaining = MAX_LINKS_PER_DOC;
     try_parse_md_inline_with_budget(text, &mut links_remaining)
 }
@@ -191,16 +191,16 @@ fn index_backtick_runs(bytes: &[u8]) -> BacktickIndex {
 }
 
 impl<'a> InlineParser<'a> {
-    fn check_node_budget(&self) -> Result<(), EasyOfficeError> {
+    fn check_node_budget(&self) -> Result<(), ConsorsOfficeError> {
         if self.atoms.len() >= MAX_INLINE_NODES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "Markdown 인라인 노드 수가 상한({MAX_INLINE_NODES})을 초과했습니다."
             )));
         }
         Ok(())
     }
 
-    fn push_text(&mut self, s: &str) -> Result<(), EasyOfficeError> {
+    fn push_text(&mut self, s: &str) -> Result<(), ConsorsOfficeError> {
         if s.is_empty() {
             return Ok(());
         }
@@ -213,7 +213,7 @@ impl<'a> InlineParser<'a> {
         Ok(())
     }
 
-    fn push_char(&mut self, ch: char) -> Result<(), EasyOfficeError> {
+    fn push_char(&mut self, ch: char) -> Result<(), ConsorsOfficeError> {
         if let Some(Atom::Text(last)) = self.atoms.last_mut() {
             last.push(ch);
             return Ok(());
@@ -240,7 +240,7 @@ impl<'a> InlineParser<'a> {
         None
     }
 
-    fn tokenize(&mut self) -> Result<(), EasyOfficeError> {
+    fn tokenize(&mut self) -> Result<(), ConsorsOfficeError> {
         let mut i = 0usize;
         let len = self.bytes.len();
         while i < len {
@@ -426,7 +426,7 @@ impl<'a> InlineParser<'a> {
         units: usize,
         can_open: bool,
         can_close: bool,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         if !can_open && !can_close {
             return self.push_text(raw);
         }
@@ -434,7 +434,7 @@ impl<'a> InlineParser<'a> {
         self.total_delim_chars += units * unit.len();
         if self.delims.len() >= MAX_INLINE_DELIMS || self.total_delim_chars > MAX_INLINE_DELIM_CHARS
         {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "Markdown 인라인 구분자 수가 상한({MAX_INLINE_DELIMS}/{MAX_INLINE_DELIM_CHARS})을 초과했습니다."
             )));
         }
@@ -466,7 +466,7 @@ impl<'a> InlineParser<'a> {
         _end: usize,
         before: char,
         after: char,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let (left, right) = flanking(before, after);
         let raw = &self.src[start..start + run_len];
         match ch {
@@ -512,7 +512,7 @@ impl<'a> InlineParser<'a> {
     fn try_angle_tag_or_autolink(
         &mut self,
         start: usize,
-    ) -> Result<Option<(usize, Atom)>, EasyOfficeError> {
+    ) -> Result<Option<(usize, Atom)>, ConsorsOfficeError> {
         let rest = &self.src[start + 1..];
         let mut limit = rest.len().min(MAX_INLINE_LINK_SCAN_BYTES);
         while !rest.is_char_boundary(limit) {
@@ -573,9 +573,9 @@ impl<'a> InlineParser<'a> {
         Ok(None)
     }
 
-    fn consume_link_budget(&mut self) -> Result<(), EasyOfficeError> {
+    fn consume_link_budget(&mut self) -> Result<(), ConsorsOfficeError> {
         if *self.links_remaining == 0 {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "Markdown 링크 수가 문서 상한({MAX_LINKS_PER_DOC})을 초과했습니다."
             )));
         }
@@ -583,7 +583,7 @@ impl<'a> InlineParser<'a> {
         Ok(())
     }
 
-    fn handle_close_bracket(&mut self, close_pos: usize) -> Result<usize, EasyOfficeError> {
+    fn handle_close_bracket(&mut self, close_pos: usize) -> Result<usize, ConsorsOfficeError> {
         let Some(opener) = self.brackets.pop() else {
             self.push_char(']')?;
             return Ok(close_pos + 1);
@@ -748,7 +748,7 @@ impl<'a> InlineParser<'a> {
         }
     }
 
-    fn emit_runs(self) -> Result<Vec<RichRun>, EasyOfficeError> {
+    fn emit_runs(self) -> Result<Vec<RichRun>, ConsorsOfficeError> {
         let mut runs = Vec::new();
         let mut bold_d = 0usize;
         let mut italic_d = 0usize;

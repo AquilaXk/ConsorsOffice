@@ -26,7 +26,7 @@ use crate::rich_slide_ext::{
 };
 use crate::rich_slide_media::ClipParts;
 use crate::rich_slide_table::{cover_map, CellCover};
-use crate::{EasyOfficeError, XmlSanitizer};
+use crate::{ConsorsOfficeError, XmlSanitizer};
 
 const ODP_CONTENT_NS: &str = concat!(
     "xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" ",
@@ -705,7 +705,7 @@ fn animation_ids(ext: &SlideExt, used: &mut usize) -> HashMap<String, String> {
 }
 
 /// Packs a [`RichSlideDeck`] into an ODF 1.3 Presentation (`.odp`) package.
-pub fn pack_odp_rich(deck: &RichSlideDeck) -> Result<Vec<u8>, EasyOfficeError> {
+pub fn pack_odp_rich(deck: &RichSlideDeck) -> Result<Vec<u8>, ConsorsOfficeError> {
     deck.validate()?;
     let mut sg = StyleGen::new();
     let mut media = MediaParts::new();

@@ -1,5 +1,5 @@
 use super::{assert_bool, assert_err, assert_num, eval};
-use easyoffice_sheet::{EvaluatedCellValue, FormulaError, SheetEngine};
+use consorsoffice_sheet::{EvaluatedCellValue, FormulaError, SheetEngine};
 
 #[test]
 fn calendar_serial_date_time_and_leap_boundaries() {

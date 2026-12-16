@@ -11,7 +11,7 @@ use crate::sheet_styling::sheet_object_arrange::{
 use crate::sheet_styling::sheet_shapes::{
     format_rgb_hex, validate_workbook_sheet_shapes, SheetShapeKind,
 };
-use crate::{EasyOfficeError, SheetStyling, XmlSanitizer};
+use crate::{ConsorsOfficeError, SheetStyling, XmlSanitizer};
 
 #[path = "ods_shapes/reader.rs"]
 mod reader;
@@ -30,7 +30,7 @@ pub(crate) struct OdsShapeStyles {
 }
 
 impl OdsShapeStyles {
-    pub(crate) fn build(stylings: &[SheetStyling]) -> Result<Self, EasyOfficeError> {
+    pub(crate) fn build(stylings: &[SheetStyling]) -> Result<Self, ConsorsOfficeError> {
         validate_workbook_sheet_shapes(stylings)?;
         validate_workbook_object_arrange(stylings)?;
         let mut out = Self::default();

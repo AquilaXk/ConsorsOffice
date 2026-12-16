@@ -5,7 +5,7 @@ use std::fmt;
 
 /// Fail-Closed error type shared across format detection, security guards, and codecs.
 #[derive(Debug, Clone, PartialEq)]
-pub enum EasyOfficeError {
+pub enum ConsorsOfficeError {
     EmptyPayload,
     PayloadTooLarge {
         actual: usize,
@@ -34,7 +34,7 @@ pub enum EasyOfficeError {
     InvalidArgument(String),
 }
 
-impl fmt::Display for EasyOfficeError {
+impl fmt::Display for ConsorsOfficeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::EmptyPayload => {
@@ -84,4 +84,4 @@ impl fmt::Display for EasyOfficeError {
     }
 }
 
-impl std::error::Error for EasyOfficeError {}
+impl std::error::Error for ConsorsOfficeError {}

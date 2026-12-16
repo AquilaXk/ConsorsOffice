@@ -1,7 +1,7 @@
 //! The PDF writer breaks a long paragraph at the text width of the A4 page (a word boundary when it
 //! can, inside a word only when the word alone is wider than a line) and continues on the next page.
 
-use easyoffice_formats::{PdfDocumentModel, PdfPageModel, PdfSerializer};
+use consorsoffice_formats::{PdfDocumentModel, PdfPageModel, PdfSerializer};
 
 /// A4 width minus the 54 pt margins, in thousandths of the 12 pt font size.
 const LINE_UNITS: u32 = (595 - 2 * 54) * 1000 / 12;
@@ -143,7 +143,7 @@ fn wrapped_lines_continue_on_the_next_page_with_sequential_page_numbers() {
 }
 
 mod write_options {
-    use easyoffice_formats::{
+    use consorsoffice_formats::{
         PdfSerializer, PdfWriteOptions, RichBlock, RichDocument, RichParagraph, RichRun,
         UniversalFormatConverter,
     };
@@ -183,7 +183,7 @@ mod write_options {
     fn default_options_give_the_same_bytes_as_encode_rich() {
         let plain = UniversalFormatConverter::encode_rich(
             &doc(),
-            easyoffice_formats::DocumentFormat::Pdf,
+            consorsoffice_formats::DocumentFormat::Pdf,
             None,
         )
         .unwrap();

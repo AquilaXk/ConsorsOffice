@@ -1,6 +1,6 @@
 //! 요청 ID 기반 모델 소켓 취소 신호 레지스트리 (블로킹 HTTP/TLS 소켓 즉시 종료 및 선행 취소 기억).
 
-use easyoffice_formats::EasyOfficeError;
+use consorsoffice_formats::ConsorsOfficeError;
 use std::collections::{HashMap, VecDeque};
 use std::net::{Shutdown, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -92,7 +92,7 @@ fn lock_registry() -> std::sync::MutexGuard<'static, CancelRegistry> {
     REGISTRY.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-pub fn validate_request_id(raw: &str) -> Result<&str, EasyOfficeError> {
+pub fn validate_request_id(raw: &str) -> Result<&str, ConsorsOfficeError> {
     let id = raw.trim();
     let valid = !id.is_empty()
         && id.len() <= MAX_REQUEST_ID_BYTES
@@ -102,7 +102,7 @@ pub fn validate_request_id(raw: &str) -> Result<&str, EasyOfficeError> {
     if valid {
         Ok(id)
     } else {
-        Err(EasyOfficeError::InvalidArgument(
+        Err(ConsorsOfficeError::InvalidArgument(
             "requestId는 영숫자·-·_ 64자 이하여야 합니다.".to_string(),
         ))
     }
@@ -121,17 +121,17 @@ impl Drop for RequestGuard {
 
 /// 요청 ID를 등록하고 `CancelHandle`과 RAII 해제 가드를 돌려준다.
 /// 등록 전 먼저 도착한 취소 요청이 있으면 이미 취소된 핸들을 반환한다.
-pub fn register(id: &str) -> Result<(CancelHandle, RequestGuard), EasyOfficeError> {
+pub fn register(id: &str) -> Result<(CancelHandle, RequestGuard), ConsorsOfficeError> {
     let id = validate_request_id(id)?;
     let handle = CancelHandle::default();
     let mut reg = lock_registry();
     if reg.active.contains_key(id) {
-        return Err(EasyOfficeError::InvalidArgument(
+        return Err(ConsorsOfficeError::InvalidArgument(
             "이미 진행 중인 requestId입니다.".to_string(),
         ));
     }
     if reg.active.len() >= MAX_LIVE_REQUESTS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "동시에 진행할 수 있는 코파일럿 요청이 상한({MAX_LIVE_REQUESTS}개)을 넘었습니다."
         )));
     }
@@ -144,7 +144,7 @@ pub fn register(id: &str) -> Result<(CancelHandle, RequestGuard), EasyOfficeErro
 }
 
 /// 진행 중인 요청을 즉시 중단한다. 아직 등록 전이면 제한된 선행 큐에 기억한다.
-pub fn cancel_request(id: &str) -> Result<bool, EasyOfficeError> {
+pub fn cancel_request(id: &str) -> Result<bool, ConsorsOfficeError> {
     let id = validate_request_id(id)?;
     let mut reg = lock_registry();
     if let Some(handle) = reg.active.get(id) {

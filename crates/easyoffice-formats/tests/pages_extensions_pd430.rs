@@ -2,7 +2,7 @@
 //! script boundaries using verified `TSWP.CharacterStylePropertiesArchive.font_name` (field 5),
 //! in both body text and section headers/footers, with Fail-Closed bounds on invalid font names.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     pages_write_loss, DecodedContent, DocumentFormat, RichBlock, RichDocument, RichPageFrame,
     RichParagraph, RichRun, UniversalFormatConverter,
 };

@@ -1,8 +1,8 @@
 {
-  "name": "easyoffice-hwp-studio",
+  "name": "consorsoffice-hwp-studio",
   "version": "0.1.0",
   "private": true,
-  "description": "EasyOffice embed-only overlay build of the upstream rhwp-studio editor",
+  "description": "ConsorsOffice embed-only overlay build of the upstream rhwp-studio editor",
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {

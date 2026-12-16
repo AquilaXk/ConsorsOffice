@@ -2,8 +2,8 @@
 //! to the page as the same keys, a password is never in the payload the page gets back, a bad value refuses
 //! the whole save, and a locked row or column edit is refused by the engine (PD-216).
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{
     read_sheet_styling, DocumentFormat, PasswordCheck, INSERT_ROWS, SELECT_LOCKED_CELLS,
 };
 
@@ -15,7 +15,7 @@ fn json_str_field<'a>(json: &'a str, key: &str) -> &'a str {
 }
 
 fn call(command: &str, payload: &str) -> Result<String, String> {
-    EasyOfficeIpcRouter::dispatch(command, payload).map_err(|e| e.to_string())
+    ConsorsOfficeIpcRouter::dispatch(command, payload).map_err(|e| e.to_string())
 }
 
 fn hash(password: &str, kind: &str) -> String {
@@ -32,13 +32,13 @@ fn save(dst: &str, sheet_extra: &str, top_extra: &str) -> Result<Vec<u8>, String
         r#"{{"sourceFormat":"xlsx","targetFormat":"{dst}","title":"t","sheets":[{{"name":"시트","cells":[{{"ref":"A1","raw":"가"}},{{"ref":"B1","raw":"=A1","style":{{"unlocked":true,"hideFormula":true}}}}]{sheet_extra}}}]{top_extra}}}"#
     );
     let json = call("convert_document_format", &payload)?;
-    Ok(EasyOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap())
+    Ok(ConsorsOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap())
 }
 
 fn open(dst: &str, bytes: &[u8]) -> String {
     let payload = format!(
         r#"{{"action":"decode","fileName":"s.{dst}","sourceBase64":"{}"}}"#,
-        EasyOfficeIpcRouter::encode_base64(bytes)
+        ConsorsOfficeIpcRouter::encode_base64(bytes)
     );
     call("convert_document_format", &payload).unwrap()
 }
@@ -204,7 +204,7 @@ fn sheet_with_hidden_formula(dst: &str) -> Result<Vec<u8>, String> {
         r#"{{"sourceFormat":"xlsx","targetFormat":"{dst}","title":"t","sheets":[{{"name":"시트","cells":[{{"ref":"A1","raw":"2"}},{{"ref":"B1","raw":"3"}},{{"ref":"C1","raw":"=SUM(A1:B1)","style":{{"hideFormula":true}}}}],"protect":{{"on":true,"deny":["formatCells"]}}}}]}}"#
     );
     let json = call("convert_document_format", &payload)?;
-    Ok(EasyOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap())
+    Ok(ConsorsOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap())
 }
 
 fn contains(haystack: &[u8], needle: &str) -> bool {
@@ -270,7 +270,7 @@ fn book_with(kind: &str) -> String {
 
 fn written(json: &str) -> Vec<u8> {
     assert!(!json.contains("refused"), "{json}");
-    EasyOfficeIpcRouter::decode_base64(json_str_field(json, "convertedBase64")).unwrap()
+    ConsorsOfficeIpcRouter::decode_base64(json_str_field(json, "convertedBase64")).unwrap()
 }
 
 #[test]
@@ -346,12 +346,12 @@ fn a_converted_source_file_is_judged_like_the_editor_sheet() {
         let dst = if name == "xlsx" { "xlsx" } else { "ods" };
         let request = editor_request(dst, &protect_with(kind), &book_with(kind));
         let written = call("convert_document_format", &request).unwrap();
-        EasyOfficeIpcRouter::decode_base64(json_str_field(&written, "convertedBase64")).unwrap()
+        ConsorsOfficeIpcRouter::decode_base64(json_str_field(&written, "convertedBase64")).unwrap()
     };
     let convert = |name: &str, bytes: &[u8], dst: &str, extra: &str| {
         let payload = format!(
             r#"{{{extra}"fileName":"s.{name}","sourceBase64":"{}","targetFormat":"{dst}"}}"#,
-            EasyOfficeIpcRouter::encode_base64(bytes)
+            ConsorsOfficeIpcRouter::encode_base64(bytes)
         );
         call("convert_document_format", &payload).unwrap()
     };
@@ -367,7 +367,7 @@ fn a_converted_source_file_is_judged_like_the_editor_sheet() {
     }
     let odf = convert("xlsx", &xlsx, "ods", accept);
     let bytes =
-        EasyOfficeIpcRouter::decode_base64(json_str_field(&odf, "convertedBase64")).unwrap();
+        ConsorsOfficeIpcRouter::decode_base64(json_str_field(&odf, "convertedBase64")).unwrap();
     let styling = read_sheet_styling(&bytes, DocumentFormat::Ods)
         .unwrap()
         .remove(0)
@@ -387,7 +387,7 @@ fn a_converted_source_file_is_judged_like_the_editor_sheet() {
     let alone = {
         let request = editor_request("xlsx", "", &book_with("agile"));
         let json = call("convert_document_format", &request).unwrap();
-        EasyOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap()
+        ConsorsOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap()
     };
     assert_eq!(convert("xlsx", &alone, "ods", ""), REFUSED);
 }

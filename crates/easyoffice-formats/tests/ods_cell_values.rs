@@ -2,7 +2,7 @@
 //! shown as `1,234` holds 1234, a date shown as `11월 11일` holds `2026-11-11`, and a
 //! self-closing `<text:p/>` is still a paragraph.
 
-use easyoffice_formats::{OdfCodec, ZipArchiveCodec, ZipSecurityPolicy};
+use consorsoffice_formats::{OdfCodec, ZipArchiveCodec, ZipSecurityPolicy};
 
 fn ods_with_table(rows: &str) -> Vec<u8> {
     let base = OdfCodec::pack_ods_multi_styled_with_cache(

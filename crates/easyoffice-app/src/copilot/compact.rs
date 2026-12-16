@@ -1,6 +1,6 @@
 //! 모듈별 고밀도 문맥 직렬화 및 시트 구조 압축기.
 
-use easyoffice_formats::EasyOfficeError;
+use consorsoffice_formats::ConsorsOfficeError;
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
@@ -35,8 +35,8 @@ const fn decimal_digits(mut n: usize) -> usize {
     digits
 }
 
-fn selection_too_large() -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument("선택한 범위가 너무 커서 처리할 수 없습니다.".to_string())
+fn selection_too_large() -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument("선택한 범위가 너무 커서 처리할 수 없습니다.".to_string())
 }
 
 /// `DOC`·`HWP` 일반 요청에서 프롬프트에 다 실리지 못한 문단(명시적 생략·상한 초과·희소 슬롯·예산 절단) 여부를 판별한다.
@@ -130,7 +130,7 @@ pub fn write_doc_context(
     doc: &DocContext,
     selection: &SelectionContext,
     command: bool,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let mut tier2 = Tier2Included::default();
     write_doc_context_with_budget(
         out,
@@ -151,7 +151,7 @@ pub fn write_doc_context_with_budget(
     separate_volatile: bool,
     tier2: &mut Tier2Included,
     budget: usize,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let mut included = BTreeSet::new();
     if command {
         let start = selection.paragraph_index.unwrap_or(0);
@@ -477,7 +477,7 @@ pub fn write_slide_context(
     out: &mut String,
     slides: &[SlideItem],
     target: Option<usize>,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let mut expanded = BTreeSet::new();
     write_slide_context_with_budget(
         out,
@@ -504,7 +504,7 @@ pub fn write_slide_context_with_budget(
     target: Option<usize>,
     expanded: &mut BTreeSet<usize>,
     budget: usize,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let Some(target) = target else {
         let pinned = if separate_volatile {
             anchor_index.unwrap_or(active_index)

@@ -7,7 +7,7 @@
 //! size cannot be read gets no marks and the export fails (the caller then writes the engine's
 //! PDF, which has them), because a PDF that silently lacks a requested watermark is wrong.
 
-use easyoffice_formats::PdfWriteOptions;
+use consorsoffice_formats::PdfWriteOptions;
 use std::fmt::Write;
 
 /// Width of a Latin character relative to a Hangul one (1 em), for fitting a label to a width.

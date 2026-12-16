@@ -7,7 +7,7 @@
 
 use super::{formula::rewrite_formula_refs, rewrite_sheet_names, AxisEdit, EditKind, SheetChange};
 use crate::{PackedCellCoordinate, SheetEngine, WorkbookEngine};
-use easyoffice_formats::EasyOfficeError;
+use consorsoffice_formats::ConsorsOfficeError;
 use std::time::{Duration, Instant};
 
 /// Formulas scanned between two looks at the clock.
@@ -108,16 +108,16 @@ impl WorkbookEngine {
         sheet: &str,
         edit: AxisEdit,
         budget: AxisBudget,
-    ) -> Result<AxisEditReport, EasyOfficeError> {
+    ) -> Result<AxisEditReport, ConsorsOfficeError> {
         let target = self.find_sheet_index(sheet).ok_or_else(|| {
-            EasyOfficeError::InvalidArgument(format!("시트를 찾을 수 없습니다: {sheet}"))
+            ConsorsOfficeError::InvalidArgument(format!("시트를 찾을 수 없습니다: {sheet}"))
         })?;
         let started = Instant::now();
         let target_name = self.sheets()[target].name.clone();
         if edit.cross.is_some() {
             let tables = self.tables.tables_of(&target_name);
             if tables.iter().any(|t| edit.straddles_box(&t.range)) {
-                return Err(EasyOfficeError::InvalidArgument(
+                return Err(ConsorsOfficeError::InvalidArgument(
                     "표 범위를 가로질러 셀을 밀 수 없습니다.".to_string(),
                 ));
             }
@@ -128,13 +128,13 @@ impl WorkbookEngine {
             for (&coord, raw) in &engine.cells {
                 scanned += 1;
                 if scanned.is_multiple_of(CLOCK_STRIDE) && started.elapsed() > budget.time {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                         "수식이 너무 많아 제한 시간 안에 참조를 옮기지 못했습니다.".to_string(),
                     ));
                 }
                 if si == target && edit.map_coord(coord).is_none() {
                     if edit.kind == EditKind::Insert {
-                        return Err(EasyOfficeError::InvalidArgument(
+                        return Err(ConsorsOfficeError::InvalidArgument(
                             "시트 끝으로 밀려나는 셀이 있어 삽입할 수 없습니다.".to_string(),
                         ));
                     }
@@ -149,7 +149,7 @@ impl WorkbookEngine {
                     rewrite_formula_refs(raw, &engine.name, &target_name, &edit, false)
                 {
                     if rewrites.len() >= budget.max_rewrites {
-                        return Err(EasyOfficeError::ResourceBudgetExceeded(
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                             "바뀌는 수식이 너무 많아 행·열을 삽입하거나 삭제할 수 없습니다."
                                 .to_string(),
                         ));
@@ -178,7 +178,7 @@ impl WorkbookEngine {
         let mut rewritten = Vec::with_capacity(rewrites.len());
         for (idx, (si, coord, new)) in rewrites.into_iter().enumerate() {
             if idx % CLOCK_STRIDE == 0 && started.elapsed() > budget.time {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "수식 적용 제한 시간을 초과했습니다.".to_string(),
                 ));
             }
@@ -214,7 +214,7 @@ impl WorkbookEngine {
         &self,
         change: SheetChange<'_>,
         budget: AxisBudget,
-    ) -> Result<Vec<(usize, PackedCellCoordinate, String)>, EasyOfficeError> {
+    ) -> Result<Vec<(usize, PackedCellCoordinate, String)>, ConsorsOfficeError> {
         let started = Instant::now();
         let mut plan = Vec::new();
         let mut scanned = 0usize;
@@ -246,7 +246,7 @@ impl WorkbookEngine {
                 }
                 scanned += 1;
                 if scanned.is_multiple_of(CLOCK_STRIDE) && started.elapsed() > budget.time {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                         "수식이 너무 많아 제한 시간 안에 시트 이름을 옮기지 못했습니다."
                             .to_string(),
                     ));
@@ -255,7 +255,7 @@ impl WorkbookEngine {
                     continue;
                 };
                 if plan.len() >= budget.max_rewrites {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                         "바뀌는 수식이 너무 많아 시트를 바꿀 수 없습니다.".to_string(),
                     ));
                 }

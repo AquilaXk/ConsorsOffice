@@ -36,10 +36,10 @@ export const slidePd467Steps = [
     assert.match(styled.bg, /linear-gradient\(/, `computed gradient rendered: ${styled.bg}`);
     assert.deepEqual(styled.shadow, { color: "000000", alphaPct: 35, blurPt: 7, distPt: 4, angleDeg: 90 });
 
-    // Theme Gallery defaults to EasyOffice and switches cleanly to Ion without inverting black shadow.
+    // Theme Gallery defaults to ConsorsOffice and switches cleanly to Ion without inverting black shadow.
     await act(page, "theme-gallery");
     await page.waitForSelector("#slide-theme-dialog[open]");
-    assert.equal(await page.inputValue("#slide-theme-preset"), "easyoffice");
+    assert.equal(await page.inputValue("#slide-theme-preset"), "consorsoffice");
     await page.selectOption("#slide-theme-preset", "ion");
     await page.click("#btn-slide-theme-ok");
 
@@ -60,7 +60,7 @@ export const slidePd467Steps = [
       const ipc = async (body) => {
         const res = await fetch("/api/ipc", {
           method: "POST",
-          headers: { "Content-Type": "application/json", "X-EasyOffice-Ipc": "1" },
+          headers: { "Content-Type": "application/json", "X-ConsorsOffice-Ipc": "1" },
           body: JSON.stringify({ command: "convert_document_format", payload: JSON.stringify(body) }),
         });
         return await res.json();
@@ -114,7 +114,7 @@ export const slidePd467Steps = [
       const ipc = async (body) => {
         const res = await fetch("/api/ipc", {
           method: "POST",
-          headers: { "Content-Type": "application/json", "X-EasyOffice-Ipc": "1" },
+          headers: { "Content-Type": "application/json", "X-ConsorsOffice-Ipc": "1" },
           body: JSON.stringify({ command: "convert_document_format", payload: JSON.stringify(body) }),
         });
         return await res.json();

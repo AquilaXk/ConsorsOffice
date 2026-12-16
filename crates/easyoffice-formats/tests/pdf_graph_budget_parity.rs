@@ -1,5 +1,5 @@
-use easyoffice_formats::{
-    adler32, deflate_zlib, DocumentFormat, EasyOfficeError, PdfDocumentModel, PdfPageModel,
+use consorsoffice_formats::{
+    adler32, deflate_zlib, ConsorsOfficeError, DocumentFormat, PdfDocumentModel, PdfPageModel,
     PdfSerializer,
 };
 
@@ -82,7 +82,7 @@ fn test_truncated_two_page_unencrypted_pdf_with_closed_encrypt_strings_returns_c
 
     assert!(matches!(
         PdfSerializer::parse(&raw),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 
     let full_two_page = PdfSerializer::serialize(&PdfDocumentModel {
@@ -106,7 +106,7 @@ fn test_truncated_two_page_unencrypted_pdf_with_closed_encrypt_strings_returns_c
     let chopped = &full_two_page[..full_two_page.len() - 60];
     assert!(matches!(
         PdfSerializer::parse(chopped),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 
     let unclosed_into_xref_stream = concat!(
@@ -120,7 +120,7 @@ fn test_truncated_two_page_unencrypted_pdf_with_closed_encrypt_strings_returns_c
     );
     assert!(matches!(
         PdfSerializer::parse(unclosed_into_xref_stream.as_bytes()),
-        Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pdf
         ))
     ));
@@ -184,7 +184,7 @@ fn test_fail_closed_filter_and_non_page_or_inline_flate_b64_rejection() {
     );
     assert!(matches!(
         PdfSerializer::parse(&missing_filter_pdf),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 
     let mut corrupt_flate_pdf = Vec::new();
@@ -201,11 +201,11 @@ fn test_fail_closed_filter_and_non_page_or_inline_flate_b64_rejection() {
     );
     assert!(matches!(
         PdfSerializer::parse(&corrupt_flate_pdf),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 
     let mut large_spoof = vec![b'A'; 5 * 1024 * 1024];
-    large_spoof.extend_from_slice(b"\n%EasyOfficePDFModelBase64:eyJ0aXRsZSI6IlNwb29mIn0=\n");
+    large_spoof.extend_from_slice(b"\n%ConsorsOfficePDFModelBase64:eyJ0aXRsZSI6IlNwb29mIn0=\n");
     let compressed_spoof = build_stored_zlib(&large_spoof);
     let mut forward_spoof_pdf = Vec::new();
     forward_spoof_pdf.extend_from_slice(
@@ -227,11 +227,11 @@ fn test_fail_closed_filter_and_non_page_or_inline_flate_b64_rejection() {
     forward_spoof_pdf.extend_from_slice(b"\nendstream\nendobj\n9 0 obj /FlateDecode endobj\nxref\n0 10\ntrailer << /Size 10 /Root 1 0 R >>\nstartxref\n0\n%%EOF\n");
     assert!(matches!(
         PdfSerializer::parse(&forward_spoof_pdf),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
 
     let inline_spoof = deflate_zlib(
-        b"BT /F1 12 Tf (Inline) Tj ET\n%EasyOfficePDFModelBase64:eyJ0aXRsZSI6IlNwb29mIn0=\n",
+        b"BT /F1 12 Tf (Inline) Tj ET\n%ConsorsOfficePDFModelBase64:eyJ0aXRsZSI6IlNwb29mIn0=\n",
     );
     let mut inline_page_pdf = Vec::new();
     inline_page_pdf.extend_from_slice(
@@ -250,7 +250,7 @@ fn test_fail_closed_filter_and_non_page_or_inline_flate_b64_rejection() {
     );
     assert!(matches!(
         PdfSerializer::parse(&inline_page_pdf),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
 }
 
@@ -308,7 +308,7 @@ fn test_cumulative_32mib_budget_shared_contents_and_page_tree_depth_caps() {
         .extend_from_slice(b"xref\n0 7\ntrailer << /Size 7 /Root 1 0 R >>\nstartxref\n0\n%%EOF\n");
     assert!(matches!(
         PdfSerializer::parse(&three_12m_pdf),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     let mut shared_200k = vec![b' '; 200 * 1024 - 34];
@@ -330,7 +330,7 @@ fn test_cumulative_32mib_budget_shared_contents_and_page_tree_depth_caps() {
     );
     assert!(matches!(
         PdfSerializer::parse(&shared_amp_pdf),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
 
     let repeated_257 = std::iter::repeat_n("4 0 R", 257)
@@ -341,7 +341,7 @@ fn test_cumulative_32mib_budget_shared_contents_and_page_tree_depth_caps() {
     );
     assert!(matches!(
         PdfSerializer::parse(over_contents_cap.as_bytes()),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 
     let build_deep_pages_pdf = |chain_len: usize| -> Vec<u8> {
@@ -376,7 +376,7 @@ fn test_cumulative_32mib_budget_shared_contents_and_page_tree_depth_caps() {
 
     assert!(matches!(
         PdfSerializer::parse(&build_deep_pages_pdf(65)),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 }
 
@@ -390,7 +390,7 @@ trailer << /Size 3 /Root 1 0 R /Encrypt << /Filter /Standard /O (ab)cd) >> >>\n\
 startxref\n0\n%%EOF\n";
     assert!(matches!(
         PdfSerializer::parse(classic_cipher_pdf),
-        Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pdf
         ))
     ));
@@ -402,7 +402,7 @@ stream\nABCD\nendstream\nendobj\n\
 startxref\n0\n%%EOF\n";
     assert!(matches!(
         PdfSerializer::parse(xref_stream_cipher_pdf),
-        Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pdf
         ))
     ));
@@ -421,7 +421,7 @@ startxref\n0\n%%EOF\n";
     );
     assert!(matches!(
         PdfSerializer::parse(truncated_unencrypted.as_bytes()),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 
     let stream1 = b"BT /F1 12 Tf 72 720 Td (endstream fake) Tj ET";
@@ -451,7 +451,7 @@ xref\n0 8\ntrailer << /Size 8 /Root 1 0 R >>\nstartxref\n0\n%%EOF\n",
     let start = std::time::Instant::now();
     assert!(matches!(
         PdfSerializer::parse(&unclosed_flood),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
     assert!(start.elapsed().as_secs_f64() < FLOOD_PARSE_CEILING_SECS);
 
@@ -461,7 +461,7 @@ xref\n0 8\ntrailer << /Size 8 /Root 1 0 R >>\nstartxref\n0\n%%EOF\n",
     let stream_start_t = std::time::Instant::now();
     assert!(matches!(
         PdfSerializer::parse(&stream_paren_flood),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
     assert!(stream_start_t.elapsed().as_secs_f64() < FLOOD_PARSE_CEILING_SECS);
 
@@ -475,7 +475,7 @@ xref\n0 8\ntrailer << /Size 8 /Root 1 0 R >>\nstartxref\n0\n%%EOF\n",
     let page_stream_t = std::time::Instant::now();
     assert!(matches!(
         PdfSerializer::parse(&page_stream_flood),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
     assert!(page_stream_t.elapsed().as_secs_f64() < FLOOD_PARSE_CEILING_SECS);
 
@@ -486,7 +486,7 @@ trailer << /Size 2 /Root 1 0 R /ID [(ab(cd) (ef)] /Encrypt << /Filter /Standard 
 startxref\n0\n%%EOF\n";
     assert!(matches!(
         PdfSerializer::parse(id_before_encrypt_trailer),
-        Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pdf
         ))
     ));
@@ -497,7 +497,7 @@ stream\nABCD)\nendstream\nendobj\n\
 startxref\n0\n%%EOF\n";
     assert!(matches!(
         PdfSerializer::parse(xref_id_before_encrypt_stream),
-        Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pdf
         ))
     ));
@@ -511,7 +511,7 @@ trailer << /Size 2 /Root 1 0 R /Encrypt << /Filter /Standard /O (ab)cd) >> >>\n\
 startxref\n100\n%%EOF\n";
     assert!(matches!(
         PdfSerializer::parse(incremental_rev2_encrypt),
-        Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pdf
         ))
     ));
@@ -523,7 +523,7 @@ stream\nABCD\nendstream\nendobj\n\
 startxref\n0\n%%EOF\n";
     assert!(matches!(
         PdfSerializer::parse(broken_obj_before_xref_encrypt),
-        Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pdf
         ))
     ));
@@ -538,7 +538,7 @@ xref\n0 7\n%%EOF\n"
     );
     assert!(matches!(
         PdfSerializer::parse(post_truncation_closed_note.as_bytes()),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 
     let mut comment_digit_flood = Vec::from(&b"%PDF-1.7\n1 0 obj << /Broken [\n"[..]);
@@ -549,7 +549,7 @@ xref\n0 7\n%%EOF\n"
     let comment_flood_t = std::time::Instant::now();
     assert!(matches!(
         PdfSerializer::parse(&comment_digit_flood),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
     assert!(comment_flood_t.elapsed().as_secs_f64() < FLOOD_PARSE_CEILING_SECS);
 
@@ -565,7 +565,7 @@ stream\nABCD\nendstream\nendobj\n\
 startxref\n0\n%%EOF\n";
     assert!(matches!(
         PdfSerializer::parse(preceding_length_damaged_pdf),
-        Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pdf
         ))
     ));
@@ -577,7 +577,7 @@ stream\nABCD\nendstream\nendobj\n\
 startxref\n0\n%%EOF\n";
     assert!(matches!(
         PdfSerializer::parse(cross_obj_paren_encrypt),
-        Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pdf
         ))
     ));
@@ -589,7 +589,7 @@ startxref\n0\n%%EOF\n";
     );
     assert!(matches!(
         PdfSerializer::parse(&deep_unclosed_before_trailer),
-        Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pdf
         ))
     ));
@@ -601,7 +601,7 @@ trailer << /Size 2 /Root 1 0 R /ID [(a%b[c>>d(e) (f)] /Encrypt 9 0 R >>\n\
 startxref\n0\n%%EOF\n";
     assert!(matches!(
         PdfSerializer::parse(binary_id_before_encrypt),
-        Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pdf
         ))
     ));
@@ -613,7 +613,7 @@ stream\nABCD\nendstream\nendobj\n\
 startxref\n0\n%%EOF\n";
     assert!(matches!(
         PdfSerializer::parse(broken_array_body_before_xref),
-        Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pdf
         ))
     ));
@@ -638,7 +638,7 @@ stream\nABCD\nendstream\nendobj\n\
 startxref\n0\n%%EOF\n";
     assert!(matches!(
         PdfSerializer::parse(cross_obj_encrypt_after_paren),
-        Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pdf
         ))
     ));
@@ -650,7 +650,7 @@ trailer << /Size 2 /Root 1 0 R /Custom (unclosed /Encrypt 9 0 R /Desc (ab)cd) >>
 startxref\n0\n%%EOF\n";
     assert!(matches!(
         PdfSerializer::parse(intra_trailer_spliced_encrypt),
-        Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pdf
         ))
     ));
@@ -662,7 +662,7 @@ trailer << /Size 2 /Root 1 0 R /ID [(0123\\(45]>>abcdef) (0123456789abcdef)] %c\
 startxref\n0\n%%EOF\n";
     assert!(matches!(
         PdfSerializer::parse(valid_escaped_id_before_encrypt),
-        Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pdf
         ))
     ));
@@ -674,7 +674,7 @@ trailer << /Size 2 /Root 1 0 R /ID [(a%b]>>d(e) (f)] %id\n/#45ncrypt 9 0 R >>\n\
 startxref\n0\n%%EOF\n";
     assert!(matches!(
         PdfSerializer::parse(broken_id_inner_dict_end_and_comment),
-        Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pdf
         ))
     ));
@@ -684,7 +684,7 @@ startxref\n0\n%%EOF\n";
 xref\n0 2\n%%EOF\n";
     assert!(matches!(
         PdfSerializer::parse(array_closed_trailer_note_truncated),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 
     let mut comment_endobj_flood = Vec::from(&b"%PDF-1.7\n1 0 obj (\n"[..]);
@@ -695,7 +695,7 @@ xref\n0 2\n%%EOF\n";
     let endobj_flood_t = std::time::Instant::now();
     assert!(matches!(
         PdfSerializer::parse(&comment_endobj_flood),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
     assert!(endobj_flood_t.elapsed().as_secs_f64() < FLOOD_PARSE_CEILING_SECS);
 
@@ -712,7 +712,7 @@ stream\nABCD\nendstream\nendobj\n\
 startxref\n0\n%%EOF\n";
     assert!(matches!(
         PdfSerializer::parse(truncated_hdr_and_spoof_len),
-        Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pdf
         ))
     ));
@@ -760,7 +760,7 @@ stream\nABCD\nendstream\nendobj\n\
 startxref\n0\n%%EOF\n";
     assert!(matches!(
         PdfSerializer::parse(obj_hdr_comment_xref_encrypt),
-        Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pdf
         ))
     ));
@@ -771,7 +771,7 @@ stream\nABCD\nendstream\nendobj\n\
 startxref\n0\n%%EOF\n";
     assert!(matches!(
         PdfSerializer::parse(spliced_before_type_xref_encrypt),
-        Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pdf
         ))
     ));
@@ -781,7 +781,7 @@ startxref\n0\n%%EOF\n";
 xref\n0 2\n%%EOF\n";
     assert!(matches!(
         PdfSerializer::parse(broken_dict_closed_trailer_note),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 
     let nested_array_closed_trailer_note = b"%PDF-1.7\n\
@@ -789,7 +789,7 @@ xref\n0 2\n%%EOF\n";
 xref\n0 2\n%%EOF\n";
     assert!(matches!(
         PdfSerializer::parse(nested_array_closed_trailer_note),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 
     let broken_trailer_closed_obj_note_encrypt = b"%PDF-1.4\n\
@@ -799,7 +799,7 @@ trailer << /Size 2 /Root 1 0 R /Arr [ (See 2 0 obj) 1 ] /Broken (x)y) /E#6ecrypt
 startxref\n0\n%%EOF\n";
     assert!(matches!(
         PdfSerializer::parse(broken_trailer_closed_obj_note_encrypt),
-        Err(EasyOfficeError::EncryptedDocumentUnsupported(
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
             DocumentFormat::Pdf
         ))
     ));
@@ -812,7 +812,7 @@ startxref\n0\n%%EOF\n";
     let stream_flood_t = std::time::Instant::now();
     assert!(matches!(
         PdfSerializer::parse(&stream_endobj_comment_flood),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
     assert!(stream_flood_t.elapsed().as_secs_f64() < FLOOD_PARSE_CEILING_SECS);
 
@@ -911,7 +911,7 @@ xref\n0 6\ntrailer << /Size 6 /Root 2 0 R >>\nstartxref\n0\n%%EOF\n",
     ] {
         assert!(matches!(
             PdfSerializer::parse(enc_case),
-            Err(EasyOfficeError::EncryptedDocumentUnsupported(
+            Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
                 DocumentFormat::Pdf
             ))
         ));
@@ -927,7 +927,7 @@ xref\n0 6\ntrailer << /Size 6 /Root 2 0 R >>\nstartxref\n0\n%%EOF\n",
     ] {
         assert!(matches!(
             PdfSerializer::parse(corrupted_case),
-            Err(EasyOfficeError::CorruptedContainer(_))
+            Err(ConsorsOfficeError::CorruptedContainer(_))
         ));
     }
 }

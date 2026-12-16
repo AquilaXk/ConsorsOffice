@@ -1,7 +1,9 @@
 //! A sheet with ten thousand links writes and reads back whole, and the links cost little next to the cells (PD-218).
 //! The timings print with `--nocapture`; the test itself asserts the round trip and a generous ratio.
 
-use easyoffice_formats::{CellLink, OdfCodec, OdsUnpacked, OoxmlCodec, SheetLinks, SheetStyling};
+use consorsoffice_formats::{
+    CellLink, OdfCodec, OdsUnpacked, OoxmlCodec, SheetLinks, SheetStyling,
+};
 use std::time::Instant;
 
 const ROWS: u32 = 10_000;

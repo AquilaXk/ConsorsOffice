@@ -4,10 +4,10 @@
 
 use std::fmt::Write;
 
-use easyoffice_formats::{
-    clean_face, normalize_hex_color, EasyOfficeError, HandoutMasterSettings, NotesMasterSettings,
-    ShapeEffects, SlideColorMode, SlidePdfOptions, StrictJsonValue, TextGlow, TextReflection,
-    BEVEL_PRESETS, HANDOUT_SLIDES_PER_PAGE,
+use consorsoffice_formats::{
+    clean_face, normalize_hex_color, ConsorsOfficeError, HandoutMasterSettings,
+    NotesMasterSettings, ShapeEffects, SlideColorMode, SlidePdfOptions, StrictJsonValue, TextGlow,
+    TextReflection, BEVEL_PRESETS, HANDOUT_SLIDES_PER_PAGE,
 };
 
 use crate::convert_structured::{as_object, field, invalid, opt_bool, opt_str, JsonObject};
@@ -18,7 +18,7 @@ fn push_f64(out: &mut String, v: f64) {
     let _ = write!(out, "{}", if r == 0.0 { 0.0 } else { r });
 }
 
-fn pct(o: &JsonObject, key: &str, default: f64) -> Result<u8, EasyOfficeError> {
+fn pct(o: &JsonObject, key: &str, default: f64) -> Result<u8, ConsorsOfficeError> {
     let v = num(o, key)?.unwrap_or(default);
     if (0.0..=100.0).contains(&v) {
         Ok(v.round() as u8)
@@ -27,13 +27,13 @@ fn pct(o: &JsonObject, key: &str, default: f64) -> Result<u8, EasyOfficeError> {
     }
 }
 
-fn req_hex(o: &JsonObject, key: &str) -> Result<String, EasyOfficeError> {
+fn req_hex(o: &JsonObject, key: &str) -> Result<String, ConsorsOfficeError> {
     let raw = opt_str(o, key)?.ok_or_else(|| invalid(format!("'{key}' 색이 필요합니다.")))?;
     normalize_hex_color(raw)
         .ok_or_else(|| invalid(format!("'{key}'는 RRGGBB 색이어야 합니다: {raw}")))
 }
 
-fn opt_hex(o: &JsonObject, key: &str) -> Result<Option<String>, EasyOfficeError> {
+fn opt_hex(o: &JsonObject, key: &str) -> Result<Option<String>, ConsorsOfficeError> {
     match opt_str(o, key)?.filter(|s| !s.trim().is_empty()) {
         None => Ok(None),
         Some(raw) => normalize_hex_color(raw)
@@ -42,7 +42,7 @@ fn opt_hex(o: &JsonObject, key: &str) -> Result<Option<String>, EasyOfficeError>
     }
 }
 
-fn bool_def(o: &JsonObject, key: &str, default: bool) -> Result<bool, EasyOfficeError> {
+fn bool_def(o: &JsonObject, key: &str, default: bool) -> Result<bool, ConsorsOfficeError> {
     match field(o, key) {
         None => Ok(default),
         Some(v) => v
@@ -51,12 +51,14 @@ fn bool_def(o: &JsonObject, key: &str, default: bool) -> Result<bool, EasyOffice
     }
 }
 
-pub(crate) fn parse_shape_fx(v: &StrictJsonValue) -> Result<Option<ShapeEffects>, EasyOfficeError> {
+pub(crate) fn parse_shape_fx(
+    v: &StrictJsonValue,
+) -> Result<Option<ShapeEffects>, ConsorsOfficeError> {
     let o = as_object(v, "shapeFx")?;
     let reflection = field(o, "reflection")
         .map(|rv| {
             let ro = as_object(rv, "shapeFx.reflection")?;
-            Ok::<_, EasyOfficeError>(TextReflection {
+            Ok::<_, ConsorsOfficeError>(TextReflection {
                 alpha_pct: pct(ro, "alphaPct", 50.0)?,
                 dist_pt: num(ro, "distPt")?.unwrap_or(0.0),
                 size_pct: pct(ro, "sizePct", 40.0)?,
@@ -66,7 +68,7 @@ pub(crate) fn parse_shape_fx(v: &StrictJsonValue) -> Result<Option<ShapeEffects>
     let glow = field(o, "glow")
         .map(|gv| {
             let go = as_object(gv, "shapeFx.glow")?;
-            Ok::<_, EasyOfficeError>(TextGlow {
+            Ok::<_, ConsorsOfficeError>(TextGlow {
                 color: req_hex(go, "color")?,
                 alpha_pct: pct(go, "alphaPct", 60.0)?,
                 radius_pt: num(go, "radiusPt")?.unwrap_or(8.0),
@@ -91,7 +93,7 @@ pub(crate) fn parse_shape_fx(v: &StrictJsonValue) -> Result<Option<ShapeEffects>
         Some(raw_bevel_pt.unwrap_or(6.0))
     } else {
         if let Some(bpt) = raw_bevel_pt {
-            if !(0.0..=easyoffice_formats::MAX_BEVEL_PT).contains(&bpt) {
+            if !(0.0..=consorsoffice_formats::MAX_BEVEL_PT).contains(&bpt) {
                 return Err(invalid("도형 입체 크기는 0~100pt여야 합니다."));
             }
         }
@@ -158,7 +160,7 @@ pub(crate) fn write_shape_fx(out: &mut String, sfx: &ShapeEffects) {
 
 pub(crate) fn parse_handout_master(
     obj: &JsonObject,
-) -> Result<HandoutMasterSettings, EasyOfficeError> {
+) -> Result<HandoutMasterSettings, ConsorsOfficeError> {
     let Some(v) = field(obj, "handoutMaster") else {
         return Ok(HandoutMasterSettings::default());
     };
@@ -210,7 +212,9 @@ pub(crate) fn write_handout_master(out: &mut String, hm: &HandoutMasterSettings)
     out.push('}');
 }
 
-pub(crate) fn parse_notes_master(obj: &JsonObject) -> Result<NotesMasterSettings, EasyOfficeError> {
+pub(crate) fn parse_notes_master(
+    obj: &JsonObject,
+) -> Result<NotesMasterSettings, ConsorsOfficeError> {
     let Some(v) = field(obj, "notesMaster") else {
         return Ok(NotesMasterSettings::default());
     };
@@ -267,7 +271,7 @@ pub(crate) fn write_notes_master(
 
 pub(crate) fn parse_slide_pdf_options(
     obj: &JsonObject,
-) -> Result<SlidePdfOptions, EasyOfficeError> {
+) -> Result<SlidePdfOptions, ConsorsOfficeError> {
     let color_mode = match opt_str(obj, "colorMode")? {
         None => SlideColorMode::Color,
         Some(raw) => SlideColorMode::parse(raw)

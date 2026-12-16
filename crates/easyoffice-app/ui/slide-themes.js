@@ -18,7 +18,7 @@
       masterDefaults: { titleSizePt: 44, bodySizePt: 28, titleColor: "1F2937", bodyColor: "374151" },
     },
     {
-      id: "easyoffice",
+      id: "consorsoffice",
       name: "ConsorsOffice",
       colors: ["000000", "FFFFFF", "1C1F2E", "EEF0F6", "4F5BD5", "7A5AF8", "2E9E6B", "D98E04", "C2410C", "0E7490", "2563EB", "7C3AED"],
       fonts: { name: "ConsorsOffice", majorLatin: "맑은 고딕", majorEa: "맑은 고딕", minorLatin: "맑은 고딕", minorEa: "맑은 고딕" },
@@ -239,7 +239,7 @@
     function open() {
       kit.fillOptions("slide-theme-preset", THEMES.map((t) => [t.id, t.name]));
       const curName = deck[0]?.colorScheme?.name;
-      const cur = THEMES.find((t) => t.name === curName) || THEMES.find((t) => t.id === "easyoffice") || THEMES[0];
+      const cur = THEMES.find((t) => t.name === curName) || THEMES.find((t) => t.id === "consorsoffice") || THEMES[0];
       kit.setSelect("slide-theme-preset", cur.id);
       kit.setChecked("slide-theme-apply-bg", true);
       kit.note("slide-theme-status", "");

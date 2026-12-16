@@ -1,7 +1,7 @@
 //! A spreadsheet whose repeated cells copy one big string many times must hit the decoded-byte
 //! budget, not memory (PD-175). The ODS cell-count cap (200,000) alone allows 200,000 copies.
 
-use easyoffice_formats::{EasyOfficeError, OdfCodec, ZipArchiveCodec};
+use consorsoffice_formats::{ConsorsOfficeError, OdfCodec, ZipArchiveCodec};
 
 const MIB: usize = 1024 * 1024;
 
@@ -22,9 +22,9 @@ fn document(table_body: &str) -> String {
     )
 }
 
-fn assert_budget_error<T>(result: Result<T, EasyOfficeError>, what: &str) {
+fn assert_budget_error<T>(result: Result<T, ConsorsOfficeError>, what: &str) {
     match result {
-        Err(EasyOfficeError::ResourceBudgetExceeded(_)) => {}
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_)) => {}
         Err(other) => panic!("{what}: expected ResourceBudgetExceeded, got {other:?}"),
         Ok(_) => panic!("{what}: expected ResourceBudgetExceeded, the input was accepted"),
     }

@@ -2,14 +2,14 @@
 //! carries).
 
 use crate::odf_hwpx_codecs::ods_budget_error;
-use crate::{EasyOfficeError, OdfCodec, OdsUnpacked, SheetStyling};
+use crate::{ConsorsOfficeError, OdfCodec, OdsUnpacked, SheetStyling};
 
 impl OdfCodec {
     /// Rejects cell / style coordinates and counts above the ODS budgets.
     pub(crate) fn validate_ods_bounds(
         sheets: &[OdsUnpacked],
         stylings: &[SheetStyling],
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let mut total_cells = 0usize;
         for (_, cells) in sheets {
             total_cells = total_cells.saturating_add(cells.len());

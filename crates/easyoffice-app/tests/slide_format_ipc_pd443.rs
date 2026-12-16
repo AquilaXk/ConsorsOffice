@@ -2,8 +2,8 @@
 //! structured save wire and come back from PPTX and ODP; a value outside the limits or a sound that is not an audio clip of the
 //! `media` table refuses the save.
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{base64_codec, StrictJsonValue, MAX_MEDIA_CLIP_BYTES};
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{base64_codec, StrictJsonValue, MAX_MEDIA_CLIP_BYTES};
 
 type Obj = Vec<(String, StrictJsonValue)>;
 
@@ -54,13 +54,13 @@ fn table(ext: &str, bytes: &[u8]) -> String {
 }
 
 fn decoded(target: &str, req: &str) -> Obj {
-    let save = EasyOfficeIpcRouter::dispatch("convert_document_format", req).unwrap();
+    let save = ConsorsOfficeIpcRouter::dispatch("convert_document_format", req).unwrap();
     let parsed = StrictJsonValue::parse(&save).unwrap();
     let b64 = field(parsed.as_object().unwrap(), "convertedBase64")
         .as_str()
         .unwrap()
         .to_string();
-    let dec = EasyOfficeIpcRouter::dispatch(
+    let dec = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(r#"{{"action":"decode","fileName":"m.{target}","sourceBase64":"{b64}"}}"#),
     )
@@ -94,7 +94,7 @@ fn element_sound_name(req: &str) -> String {
 
 fn refused(req: &str, why: &str) {
     assert!(
-        EasyOfficeIpcRouter::dispatch("convert_document_format", req).is_err(),
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", req).is_err(),
         "{why} must refuse the save"
     );
 }

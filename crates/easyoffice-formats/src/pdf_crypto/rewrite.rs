@@ -11,7 +11,7 @@ use super::super::pdf_object_graph::{
     MAX_PDF_STRING_BYTES,
 };
 use super::algo::{aes256_cbc_decrypt_pdf, aes256_cbc_encrypt_pdf};
-use crate::{EasyOfficeError, FormatDetector};
+use crate::{ConsorsOfficeError, FormatDetector};
 
 const HEX_UPPER: &[u8; 16] = b"0123456789ABCDEF";
 /// Maximum total output bytes emitted by PDF encryption/decryption (fail-closed against expansion).
@@ -24,9 +24,9 @@ pub(super) enum CryptDir {
 }
 
 /// Decodes raw bytes inside a PDF literal string `(...)` per ISO 32000-2 §7.3.4.2.
-pub(super) fn decode_pdf_paren_bytes(raw: &[u8]) -> Result<Vec<u8>, EasyOfficeError> {
+pub(super) fn decode_pdf_paren_bytes(raw: &[u8]) -> Result<Vec<u8>, ConsorsOfficeError> {
     if raw.len() > MAX_PDF_STRING_BYTES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "PDF 문자열 길이가 허용 상한을 초과했습니다.".to_string(),
         ));
     }
@@ -109,9 +109,9 @@ pub(super) fn decode_pdf_paren_bytes(raw: &[u8]) -> Result<Vec<u8>, EasyOfficeEr
 }
 
 /// Decodes raw ASCII hex digits inside `<...>` per ISO 32000-2 §7.3.4.3.
-pub(super) fn decode_pdf_hex_bytes(raw: &[u8]) -> Result<Vec<u8>, EasyOfficeError> {
+pub(super) fn decode_pdf_hex_bytes(raw: &[u8]) -> Result<Vec<u8>, ConsorsOfficeError> {
     if raw.len() > MAX_PDF_STRING_BYTES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "PDF 16진 문자열 길이가 허용 상한을 초과했습니다.".to_string(),
         ));
     }
@@ -124,7 +124,7 @@ pub(super) fn decode_pdf_hex_bytes(raw: &[u8]) -> Result<Vec<u8>, EasyOfficeErro
             b'A'..=b'F' => b - b'A' + 10,
             0x00 | 0x09 | 0x0A | 0x0C | 0x0D | 0x20 => continue,
             _ => {
-                return Err(EasyOfficeError::CorruptedContainer(
+                return Err(ConsorsOfficeError::CorruptedContainer(
                     "PDF 16진 문자열에 허용되지 않는 문자가 포함되어 있습니다.".to_string(),
                 ));
             }
@@ -143,7 +143,7 @@ pub(super) fn decode_pdf_hex_bytes(raw: &[u8]) -> Result<Vec<u8>, EasyOfficeErro
 
 pub(super) fn extract_pdf_string_bytes(
     val: &PdfObjValue,
-) -> Result<Option<Vec<u8>>, EasyOfficeError> {
+) -> Result<Option<Vec<u8>>, ConsorsOfficeError> {
     match val {
         PdfObjValue::ParenStr(raw) => decode_pdf_paren_bytes(raw).map(Some),
         PdfObjValue::HexStr(raw) => decode_pdf_hex_bytes(raw).map(Some),
@@ -206,9 +206,9 @@ pub(super) fn transform_pdf_value(
     key: &[u8],
     dir: CryptDir,
     depth: usize,
-) -> Result<PdfObjValue, EasyOfficeError> {
+) -> Result<PdfObjValue, ConsorsOfficeError> {
     if depth > MAX_PDF_NESTING_DEPTH {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "PDF 객체 중첩 깊이가 상한을 초과했습니다.".to_string(),
         ));
     }
@@ -284,14 +284,14 @@ pub(super) fn write_pdf_value(
     out: &mut Vec<u8>,
     val: &PdfObjValue,
     depth: usize,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     if depth > MAX_PDF_NESTING_DEPTH {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "PDF 직렬화 객체 중첩 깊이가 상한을 초과했습니다.".to_string(),
         ));
     }
     if out.len() > MAX_PDF_CRYPTO_OUTPUT_BYTES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "PDF 직렬화 출력 크기가 허용 상한을 초과했습니다.".to_string(),
         ));
     }
@@ -361,9 +361,9 @@ pub(super) struct RewrittenObject {
 pub(super) fn set_dict_length(
     val: &mut PdfObjValue,
     stream_len: usize,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let PdfObjValue::Dict(entries) = val else {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "PDF 스트림 객체가 딕셔너리가 아닙니다.".to_string(),
         ));
     };
@@ -371,7 +371,7 @@ pub(super) fn set_dict_length(
     entries.push((
         "/Length".to_string(),
         PdfObjValue::Int(i64::try_from(stream_len).map_err(|_| {
-            EasyOfficeError::ResourceBudgetExceeded(
+            ConsorsOfficeError::ResourceBudgetExceeded(
                 "PDF 스트림 길이가 범위를 초과했습니다.".to_string(),
             )
         })?),
@@ -384,7 +384,7 @@ pub(super) fn emit_pdf_document(
     header: &[u8],
     objects: Vec<RewrittenObject>,
     mut trailer_entries: Vec<(String, PdfObjValue)>,
-) -> Result<Vec<u8>, EasyOfficeError> {
+) -> Result<Vec<u8>, ConsorsOfficeError> {
     // Classic xref permits each object number at most once; keep the latest revision per obj_num.
     let mut latest: HashMap<u32, RewrittenObject> = HashMap::with_capacity(objects.len());
     for obj in objects {
@@ -418,7 +418,7 @@ pub(super) fn emit_pdf_document(
         if let Some(stream) = &obj.stream {
             out.extend_from_slice(b"\nstream\n");
             if out.len().saturating_add(stream.len()) > MAX_PDF_CRYPTO_OUTPUT_BYTES {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "PDF 출력 크기가 허용 상한을 초과했습니다.".to_string(),
                 ));
             }
@@ -458,7 +458,7 @@ pub(super) fn emit_pdf_document(
     let _ = write!(tail, "\nstartxref\n{xref_offset}\n%%EOF\n");
     out.extend_from_slice(tail.as_bytes());
     if out.len() > MAX_PDF_CRYPTO_OUTPUT_BYTES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "PDF 출력 크기가 허용 상한을 초과했습니다.".to_string(),
         ));
     }

@@ -1,5 +1,5 @@
 //! Measurement harness for the defined names (PD-214), not run by default:
-//! `cargo test -p easyoffice-sheet --release --test names_bench -- --ignored --nocapture`
+//! `cargo test -p consorsoffice-sheet --release --test names_bench -- --ignored --nocapture`
 //!
 //! Three workloads of 100,000 formulas each read the same cell: written as a direct reference
 //! (`=A1*$K$1`), written with one name (`=A1*Rate`), and written with its own name each (`=n_1*2`, 10,000
@@ -7,8 +7,8 @@
 //! session (dependency graph and first recalculation), one edit of the cell they read, and, for names, the
 //! redefinition of a name.
 
-use easyoffice_formats::DefinedName;
-use easyoffice_sheet::{RecalcSession, WorkbookEngine};
+use consorsoffice_formats::DefinedName;
+use consorsoffice_sheet::{RecalcSession, WorkbookEngine};
 use std::time::Instant;
 
 const FORMULAS: u32 = 100_000;
@@ -55,7 +55,7 @@ fn run(
     let started = Instant::now();
     let first = session.recalculate();
     let first_ms = ms(started);
-    let k1 = easyoffice_sheet::PackedCellCoordinate::parse_a1("K1").unwrap();
+    let k1 = consorsoffice_sheet::PackedCellCoordinate::parse_a1("K1").unwrap();
     session.set_cell("Sheet1", k1, "4").unwrap();
     let started = Instant::now();
     let edit = session.recalculate();

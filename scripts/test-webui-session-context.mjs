@@ -9,7 +9,7 @@ import { demoHtml } from "./test-support/demo-fixtures.mjs";
 const UI_DIR = new URL("../crates/easyoffice-app/ui/", import.meta.url);
 const INDEX_HTML = readText(fileURLToPath(new URL("index.html", UI_DIR)));
 const STYLES_CSS = readText(fileURLToPath(new URL("styles.css", UI_DIR)));
-const AUTOSAVE_KEY = "easyoffice.workspace.autosave.v1";
+const AUTOSAVE_KEY = "consorsoffice.workspace.autosave.v1";
 
 // Shortcuts a web page cannot (or must not) take over from the browser: new window/tab,
 // close tab, reload, devtools, history, address bar, downloads, print, caret browsing.

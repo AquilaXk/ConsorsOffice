@@ -243,7 +243,7 @@ pub use xlsx_view::DEFAULT_THEME;
 
 use crate::cell_type::{pack_cell_pos, CellValueKind};
 use crate::pages_proto::FastU64Map;
-use crate::{DocumentFormat, EasyOfficeError, LegacyOle2Codec, OdfCodec, OoxmlCodec};
+use crate::{ConsorsOfficeError, DocumentFormat, LegacyOle2Codec, OdfCodec, OoxmlCodec};
 
 /// Largest number of styled cells or sized columns one sheet may carry.
 pub const MAX_STYLED_CELLS: usize = 500_000;
@@ -629,7 +629,7 @@ pub(crate) fn format_centipt(centi: u32) -> String {
 pub fn read_sheet_styling(
     bytes: &[u8],
     format: DocumentFormat,
-) -> Result<Vec<(String, SheetStyling)>, EasyOfficeError> {
+) -> Result<Vec<(String, SheetStyling)>, ConsorsOfficeError> {
     match format {
         DocumentFormat::Xlsx => OoxmlCodec::unpack_xlsx_styling(bytes),
         DocumentFormat::Ods => OdfCodec::unpack_ods_styling(bytes),

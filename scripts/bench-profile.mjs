@@ -19,8 +19,8 @@ import { spawn, spawnSync, execFileSync } from "node:child_process";
 import { testBinary } from "./bench-support.mjs";
 
 const SUITES = {
-  desktop: { cargo: ["-p", "easyoffice-desktop"], test: "perf_bench::bench_case" },
-  app: { cargo: ["-p", "easyoffice-app"], test: "perf_bench::bench_case" },
+  desktop: { cargo: ["-p", "consorsoffice-desktop"], test: "perf_bench::bench_case" },
+  app: { cargo: ["-p", "consorsoffice-app"], test: "perf_bench::bench_case" },
   quicklook: { cargo: ["--manifest-path", "apps/quicklook/rust/Cargo.toml"], test: "bench_tests::bench_case" },
 };
 const IDLE = /^(semaphore_timedwait_trap|__ulock_wait2?|__psynch_cvwait|__psynch_mutexwait|mach_msg2_trap|mach_msg_trap|kevent|kevent_id|__workq_kernreturn|_pthread_cond_wait|__semwait_signal|nanosleep|__wait4|read|select|poll)$/;
@@ -98,7 +98,7 @@ async function main() {
   const env = { ...process.env, EASYOFFICE_BENCH_CASE: opts.case, EASYOFFICE_BENCH_INPUT: opts.input, EASYOFFICE_BENCH_REPEAT: String(opts.repeat) };
   const child = spawn(binary, [suite.test, "--ignored", "--exact", "--nocapture"], { env, stdio: "ignore" });
   await new Promise((resolve) => setTimeout(resolve, 1500));
-  const file = opts.keep ?? path.join(os.tmpdir(), `easyoffice-sample-${child.pid}.txt`);
+  const file = opts.keep ?? path.join(os.tmpdir(), `consorsoffice-sample-${child.pid}.txt`);
   spawnSync("sample", [String(child.pid), String(opts.seconds), "-file", file], { stdio: "ignore" });
   child.kill();
   summarize(fs.readFileSync(file, "utf8"), opts);

@@ -2,9 +2,9 @@
 
 use std::fmt::Write;
 
-use easyoffice_formats::LayoutLintReport;
+use consorsoffice_formats::LayoutLintReport;
 
-use crate::EasyOfficeIpcRouter;
+use crate::ConsorsOfficeIpcRouter;
 
 /// Appends `"layoutLint":{...}` into an open JSON object buffer without intermediate allocations.
 pub(crate) fn write_layout_lint_property(out: &mut String, report: &LayoutLintReport) {
@@ -34,9 +34,9 @@ pub(crate) fn write_layout_lint_property(out: &mut String, report: &LayoutLintRe
             None => out.push_str("null"),
         }
         out.push_str(",\"targetId\":\"");
-        EasyOfficeIpcRouter::escape_json_into(out, &issue.target_id);
+        ConsorsOfficeIpcRouter::escape_json_into(out, &issue.target_id);
         out.push_str("\",\"message\":\"");
-        EasyOfficeIpcRouter::escape_json_into(out, &issue.message);
+        ConsorsOfficeIpcRouter::escape_json_into(out, &issue.message);
         out.push_str("\"}");
     }
     out.push_str("]}");

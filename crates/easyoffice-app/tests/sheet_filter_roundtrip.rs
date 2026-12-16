@@ -1,7 +1,7 @@
 //! A sheet with an auto filter saves to XLSX and reopens with the filter, the rows it hides and
 //! the rows the user hid kept apart (PD-198).
 
-use easyoffice_app::EasyOfficeIpcRouter;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
 
 fn json_str_field<'a>(json: &'a str, key: &str) -> &'a str {
     let marker = format!("\"{key}\":\"");
@@ -14,16 +14,16 @@ fn save(sheet: &str) -> Vec<u8> {
     let payload = format!(
         r#"{{"sourceFormat":"xlsx","targetFormat":"xlsx","title":"필터","sheets":[{sheet}]}}"#
     );
-    let json = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap();
-    EasyOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap()
+    let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap();
+    ConsorsOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap()
 }
 
 fn open(bytes: &[u8]) -> String {
     let payload = format!(
         r#"{{"action":"decode","fileName":"필터.xlsx","sourceBase64":"{}"}}"#,
-        EasyOfficeIpcRouter::encode_base64(bytes)
+        ConsorsOfficeIpcRouter::encode_base64(bytes)
     );
-    EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap()
+    ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap()
 }
 
 const CELLS: &str = r#""cells":[
@@ -80,5 +80,5 @@ fn a_filter_over_the_bounds_is_refused_on_save() {
     let payload = format!(
         r#"{{"sourceFormat":"xlsx","targetFormat":"xlsx","title":"필터","sheets":[{sheet}]}}"#
     );
-    assert!(EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).is_err());
+    assert!(ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).is_err());
 }

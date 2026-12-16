@@ -1,6 +1,6 @@
 //! 슬라이드 개체·확장 시트·BASE·BOARD 코파일럿 연산 및 온디맨드 읽기 도구의 상한·형식 검증기.
 
-use easyoffice_formats::StrictJsonValue;
+use consorsoffice_formats::StrictJsonValue;
 
 use super::op_types::{
     BoardGraphEdge, BoardGraphNode, CopilotOperation, CopilotToolCall, SlideChartSeries,

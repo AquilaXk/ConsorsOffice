@@ -4,12 +4,13 @@
 use std::fs;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use easyoffice_app::cli_args::InspectArgs;
-use easyoffice_app::inspect_cli::run_inspect_cli;
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{
-    EasyOfficeError, StrictJsonValue, ZipArchiveCodec, MAX_PIVOTS_PER_SHEET, MAX_PIVOT_AXIS_FIELDS,
-    MAX_PIVOT_FILTER_VALUES, MAX_PIVOT_SLICERS, MAX_PIVOT_TEXT_BYTES, MAX_PIVOT_VALUE_FIELDS,
+use consorsoffice_app::cli_args::InspectArgs;
+use consorsoffice_app::inspect_cli::run_inspect_cli;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{
+    ConsorsOfficeError, StrictJsonValue, ZipArchiveCodec, MAX_PIVOTS_PER_SHEET,
+    MAX_PIVOT_AXIS_FIELDS, MAX_PIVOT_FILTER_VALUES, MAX_PIVOT_SLICERS, MAX_PIVOT_TEXT_BYTES,
+    MAX_PIVOT_VALUE_FIELDS,
 };
 
 fn parse_obj(json: &str) -> Vec<(String, StrictJsonValue)> {
@@ -66,7 +67,7 @@ fn dynamic_pivot_ipc_multi_dim_filters_cross_availability_and_legacy_compat() {
     .join(",");
 
     // 1. Legacy 1D request remains 100% compatible
-    let legacy = EasyOfficeIpcRouter::dispatch(
+    let legacy = ConsorsOfficeIpcRouter::dispatch(
         "evaluate_sheet",
         &format!(
             r#"{{"sessionAction":"pivot","sheet":"S","cells":[{cells}],"range":"A1:E5","row":0,"col":2,"value":4,"agg":"sum"}}"#
@@ -86,7 +87,7 @@ fn dynamic_pivot_ipc_multi_dim_filters_cross_availability_and_legacy_compat() {
     assert_eq!(as_f64(field(&leg_obj, "grandTotal")), Some(430.0));
 
     // 2. Dynamic multi-dimensional + filter + cross-availability + multi-value request
-    let dyn_res = EasyOfficeIpcRouter::dispatch(
+    let dyn_res = ConsorsOfficeIpcRouter::dispatch(
         "evaluate_sheet",
         &format!(
             r#"{{
@@ -166,7 +167,7 @@ fn dynamic_pivot_ipc_multi_dim_filters_cross_availability_and_legacy_compat() {
     assert_eq!(afi_region.len(), 2);
 
     // 3. Empty rowFields with valueFields works
-    let empty_rows_res = EasyOfficeIpcRouter::dispatch(
+    let empty_rows_res = ConsorsOfficeIpcRouter::dispatch(
         "evaluate_sheet",
         &format!(
             r#"{{
@@ -186,7 +187,7 @@ fn dynamic_pivot_ipc_multi_dim_filters_cross_availability_and_legacy_compat() {
     assert_eq!(as_f64(field(&er_obj, "grandTotal")), Some(430.0));
 
     // 4. Whole-column range ("A:E") works fast without scanning 1M empty rows
-    let whole_col_res = EasyOfficeIpcRouter::dispatch(
+    let whole_col_res = ConsorsOfficeIpcRouter::dispatch(
         "evaluate_sheet",
         &format!(
             r#"{{
@@ -245,7 +246,7 @@ fn structured_save_decode_round_trips_pivots_json_schema() {
         ]
     }"#;
 
-    let saved = EasyOfficeIpcRouter::dispatch("convert_document_format", req).unwrap();
+    let saved = ConsorsOfficeIpcRouter::dispatch("convert_document_format", req).unwrap();
     let b64 = field(&parse_obj(&saved), "convertedBase64")
         .as_str()
         .unwrap()
@@ -253,7 +254,7 @@ fn structured_save_decode_round_trips_pivots_json_schema() {
 
     let dec_req =
         format!(r#"{{"action":"decode","fileName":"pivot.xlsx","sourceBase64":"{b64}"}}"#);
-    let decoded = EasyOfficeIpcRouter::dispatch("convert_document_format", &dec_req).unwrap();
+    let decoded = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &dec_req).unwrap();
     let dec_obj = parse_obj(&decoded);
     let sheets = field(&dec_obj, "sheets").as_array().unwrap();
     let s1 = sheets[1].as_object().unwrap();
@@ -276,7 +277,7 @@ fn structured_save_decode_round_trips_pivots_json_schema() {
 
 #[test]
 fn row_and_column_structure_edits_shift_pivot_location_and_source_range() {
-    let open = EasyOfficeIpcRouter::dispatch(
+    let open = ConsorsOfficeIpcRouter::dispatch(
         "evaluate_sheet",
         r#"{"sessionAction":"open","sheets":["S","Other"]}"#,
     )
@@ -332,7 +333,7 @@ fn row_and_column_structure_edits_shift_pivot_location_and_source_range() {
             ]
         }}"#
     );
-    let res = EasyOfficeIpcRouter::dispatch("evaluate_sheet", &req).unwrap();
+    let res = ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", &req).unwrap();
     let res_obj = parse_obj(&res);
     let pivots = field(&res_obj, "pivots").as_array().unwrap();
     assert_eq!(pivots.len(), 2);
@@ -372,7 +373,7 @@ fn row_and_column_structure_edits_shift_pivot_location_and_source_range() {
             }}]
         }}"#
     );
-    let del_res = EasyOfficeIpcRouter::dispatch("evaluate_sheet", &col_del_req).unwrap();
+    let del_res = ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", &col_del_req).unwrap();
     let del_obj = parse_obj(&del_res);
     let del_pivots = field(&del_obj, "pivots").as_array().unwrap();
     let dp = del_pivots[0].as_object().unwrap();
@@ -459,8 +460,8 @@ fn pivot_json_and_ipc_budgets_fail_closed() {
         many_pivots.join(",")
     );
     assert!(matches!(
-        EasyOfficeIpcRouter::dispatch("convert_document_format", &req),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", &req),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 2. Over MAX_PIVOT_AXIS_FIELDS
@@ -470,8 +471,8 @@ fn pivot_json_and_ipc_budgets_fail_closed() {
         too_many_fields.join(",")
     );
     assert!(matches!(
-        EasyOfficeIpcRouter::dispatch("convert_document_format", &req_axis),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", &req_axis),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 3. Over MAX_PIVOT_VALUE_FIELDS
@@ -483,8 +484,8 @@ fn pivot_json_and_ipc_budgets_fail_closed() {
         too_many_vals.join(",")
     );
     assert!(matches!(
-        EasyOfficeIpcRouter::dispatch("convert_document_format", &req_vals),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", &req_vals),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 4. Over MAX_PIVOT_SLICERS
@@ -496,8 +497,8 @@ fn pivot_json_and_ipc_budgets_fail_closed() {
         too_many_slicers.join(",")
     );
     assert!(matches!(
-        EasyOfficeIpcRouter::dispatch("convert_document_format", &req_slicers),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", &req_slicers),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 5. Over MAX_PIVOT_FILTER_VALUES
@@ -509,8 +510,8 @@ fn pivot_json_and_ipc_budgets_fail_closed() {
         too_many_fvals.join(",")
     );
     assert!(matches!(
-        EasyOfficeIpcRouter::dispatch("convert_document_format", &req_fvals),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", &req_fvals),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 6. Over MAX_PIVOT_TEXT_BYTES
@@ -519,14 +520,14 @@ fn pivot_json_and_ipc_budgets_fail_closed() {
         r#"{{"targetFormat":"xlsx","sheets":[{{"name":"S","cells":[],"pivots":[{{"name":"{long_name}","cacheId":1,"sourceSheet":"S","sourceRange":"A1:B2","location":"D1:E3","rowFields":[0],"colFields":[],"filterFields":[],"valueFields":[{{"col":1,"agg":"sum","name":"V"}}]}}]}}]}}"#,
     );
     assert!(matches!(
-        EasyOfficeIpcRouter::dispatch("convert_document_format", &req_text),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", &req_text),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 7. Empty rowFields AND empty valueFields -> InvalidArgument
     let req_empty = r#"{"targetFormat":"xlsx","sheets":[{"name":"S","cells":[],"pivots":[{"name":"P","cacheId":1,"sourceSheet":"S","sourceRange":"A1:B2","location":"D1:E3","rowFields":[],"colFields":[],"filterFields":[],"valueFields":[]}]}]}"#;
     assert!(matches!(
-        EasyOfficeIpcRouter::dispatch("convert_document_format", req_empty),
-        Err(EasyOfficeError::InvalidArgument(_))
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", req_empty),
+        Err(ConsorsOfficeError::InvalidArgument(_))
     ));
 }

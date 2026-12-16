@@ -1,7 +1,7 @@
 //! The frozen pane, the tab colour and the row and column groups survive an XLSX round trip and a
 //! hostile file cannot widen them (PD-208).
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     Freeze, OdfCodec, OoxmlCodec, Outline, SheetStyling, ZipArchiveCodec, ZipSecurityPolicy,
 };
 
@@ -517,7 +517,9 @@ fn open_groups_that_name_no_group_or_lie_outside_the_folded_rows_are_refused_on_
     assert!(write(fine).is_ok());
 }
 
-fn pack_ods_result(styling: SheetStyling) -> Result<Vec<u8>, easyoffice_formats::EasyOfficeError> {
+fn pack_ods_result(
+    styling: SheetStyling,
+) -> Result<Vec<u8>, consorsoffice_formats::ConsorsOfficeError> {
     OdfCodec::pack_ods_multi_styled(&sheets(), &[styling])
 }
 

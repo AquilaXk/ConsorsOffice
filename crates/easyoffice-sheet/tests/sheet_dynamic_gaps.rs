@@ -3,8 +3,8 @@
 #![allow(clippy::unwrap_used, reason = "integration tests assert via unwrap")]
 
 mod dynamic_support;
+use consorsoffice_formats::CellBox;
 use dynamic_support::new_empty_model;
-use easyoffice_formats::CellBox;
 
 fn merges(list: &[&str]) -> Vec<CellBox> {
     list.iter().map(|r| CellBox::parse(r).unwrap()).collect()
@@ -179,7 +179,7 @@ fn a_reader_of_a_huge_range_stays_cheap() {
 
 #[test]
 fn a_row_edit_moves_the_merges_the_array_may_not_cross() {
-    use easyoffice_sheet::{Axis, AxisBudget, AxisEdit, EditKind};
+    use consorsoffice_sheet::{Axis, AxisBudget, AxisEdit, EditKind};
     let mut m = new_empty_model();
     m.session()
         .set_sheet_merges("Sheet1", merges(&["A6:A7"]))
@@ -203,7 +203,7 @@ fn a_row_edit_moves_the_merges_the_array_may_not_cross() {
 
 #[test]
 fn a_workbook_without_a_session_places_arrays_around_merges_and_reads_them_through_indirect() {
-    use easyoffice_sheet::{WorkbookEngine, WorkbookEvalTarget};
+    use consorsoffice_sheet::{WorkbookEngine, WorkbookEvalTarget};
     let mut wb = WorkbookEngine::new();
     wb.add_sheet("S");
     for (cell, v) in [
@@ -273,7 +273,7 @@ fn readers_of_a_filled_range_follow_edits_of_the_input_the_array_is_made_from() 
 
 #[test]
 fn a_change_of_names_forgets_what_the_formulas_that_left_read_through_indirect_and_offset() {
-    use easyoffice_formats::DefinedName;
+    use consorsoffice_formats::DefinedName;
     for refers_to in ["5", "TRUE", "=5", "((1))"] {
         let def = |text: &str| {
             vec![DefinedName {

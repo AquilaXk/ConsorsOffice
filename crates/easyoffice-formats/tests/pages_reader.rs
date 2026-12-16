@@ -1,13 +1,13 @@
 mod pages_fixture;
 
-use easyoffice_formats::pages_iwa::{
+use consorsoffice_formats::pages_iwa::{
     decompress_iwa, snappy_decompress, split_records, MAX_CHUNK_BYTES,
 };
-use easyoffice_formats::pages_proto::{
+use consorsoffice_formats::pages_proto::{
     parse_archive_info, read_varint, zigzag_decode, Message, MAX_PROTO_DEPTH,
 };
-use easyoffice_formats::{
-    DecodedContent, DocumentFormat, EasyOfficeError, FormatDetector, RichAlignment, RichBlock,
+use consorsoffice_formats::{
+    ConsorsOfficeError, DecodedContent, DocumentFormat, FormatDetector, RichAlignment, RichBlock,
     RichLineSpacing, RichListKind, RichScript, UniversalDocumentModel, UniversalFormatConverter,
     ZipArchiveCodec,
 };
@@ -65,7 +65,7 @@ fn snappy_rejects_malformed_blocks() {
     varint(MAX_CHUNK_BYTES as u64 + 1, &mut over);
     assert!(matches!(
         snappy_decompress(&over, MAX_CHUNK_BYTES),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 
@@ -95,7 +95,7 @@ fn iwa_budgets_and_bad_headers_are_rejected() {
     let mut small = 100usize;
     assert!(matches!(
         decompress_iwa(&framed, &mut small),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
     let mut bad_type = framed.clone();
     bad_type[0] = 1;
@@ -305,7 +305,7 @@ fn detection_covers_pages_legacy_and_encrypted() {
     .unwrap();
     assert_eq!(
         UniversalFormatConverter::decode_rich(&encrypted, Some("e.pages")).unwrap_err(),
-        EasyOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pages)
+        ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pages)
     );
 }
 
@@ -313,7 +313,8 @@ fn detection_covers_pages_legacy_and_encrypted() {
 fn package_directory_zip_is_supported() {
     let bytes = sample_document();
     let entries =
-        ZipArchiveCodec::unpack(&bytes, &easyoffice_formats::ZipSecurityPolicy::default()).unwrap();
+        ZipArchiveCodec::unpack(&bytes, &consorsoffice_formats::ZipSecurityPolicy::default())
+            .unwrap();
     let wrapped: Vec<(String, Vec<u8>)> = entries
         .into_iter()
         .map(|e| (format!("My Doc.pages/{}", e.path), e.data))
@@ -335,7 +336,7 @@ fn pages_is_a_source_but_never_a_target() {
     let err =
         UniversalFormatConverter::encode(&UniversalDocumentModel::default(), DocumentFormat::Pages)
             .unwrap_err();
-    assert!(matches!(err, EasyOfficeError::InvalidArgument(_)));
+    assert!(matches!(err, ConsorsOfficeError::InvalidArgument(_)));
 }
 
 #[test]
@@ -487,7 +488,8 @@ fn bplist_single_dict(entries: &[(&str, Option<bool>)]) -> Vec<u8> {
 fn replace_plist_in_sample(plist_bytes: Vec<u8>) -> Vec<u8> {
     let base = sample_document();
     let entries =
-        ZipArchiveCodec::unpack(&base, &easyoffice_formats::ZipSecurityPolicy::default()).unwrap();
+        ZipArchiveCodec::unpack(&base, &consorsoffice_formats::ZipSecurityPolicy::default())
+            .unwrap();
     let mut replaced: Vec<(String, Vec<u8>)> = entries
         .into_iter()
         .filter(|e| e.path != "Metadata/Properties.plist")
@@ -531,8 +533,8 @@ fn package_prefix_legacy_index_xml_and_iwpv2_encryption() {
         DocumentFormat::Pages
     );
     assert_eq!(
-        easyoffice_formats::pages_package::load_package(&enc_iwpv2).unwrap_err(),
-        EasyOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pages)
+        consorsoffice_formats::pages_package::load_package(&enc_iwpv2).unwrap_err(),
+        ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pages)
     );
 }
 
@@ -567,13 +569,13 @@ fn properties_plist_xml_and_bplist_encryption_distinguishes_true_from_false() {
     let doc_xml_true = replace_plist_in_sample(xml_true.to_vec());
     assert_eq!(
         UniversalFormatConverter::decode_rich(&doc_xml_true, Some("enc.pages")).unwrap_err(),
-        EasyOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pages)
+        ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pages)
     );
 
     let bplist_true = bplist_single_dict(&[("documentEncrypted", Some(true))]);
     let doc_bplist_true = replace_plist_in_sample(bplist_true);
     assert_eq!(
         UniversalFormatConverter::decode_rich(&doc_bplist_true, Some("enc.pages")).unwrap_err(),
-        EasyOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pages)
+        ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pages)
     );
 }

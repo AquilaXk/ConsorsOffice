@@ -14,7 +14,7 @@ use crate::rich_read_ooxml::read_math;
 use crate::rich_slide::SlideElement;
 use crate::rich_slide_ext::SlideMath;
 use crate::xml_stream::{attr, XmlEvent};
-use crate::{EasyOfficeError, RichImage};
+use crate::{ConsorsOfficeError, RichImage};
 
 /// An equation as read: the text box that holds it, the equation and the events of the shape it came from.
 pub(super) struct ReadMath<'a, 'e> {
@@ -63,7 +63,7 @@ pub(super) fn read_alternate_math<'a, 'e>(
     fallback_id: &str,
     ctx: &mut SlideCtx<'_>,
     groups: &[GroupFrame],
-) -> Result<Option<ReadMath<'a, 'e>>, EasyOfficeError> {
+) -> Result<Option<ReadMath<'a, 'e>>, ConsorsOfficeError> {
     let choice = subtrees(events, |n| local(n) == "Choice")
         .into_iter()
         .find(|c| {

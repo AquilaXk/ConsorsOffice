@@ -2,10 +2,10 @@
 //! again in XLSX and ODS, XLS keeps values only, a session told the tables blocks the arrays that would be
 //! placed in or cross one, a row or column edit moves them, and hostile payloads are refused.
 
-use easyoffice_app::EasyOfficeIpcRouter;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
 
 fn call(payload: &str) -> String {
-    EasyOfficeIpcRouter::dispatch("evaluate_sheet", payload).unwrap()
+    ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", payload).unwrap()
 }
 
 fn json_str_field<'a>(json: &'a str, key: &str) -> &'a str {
@@ -23,17 +23,17 @@ fn changed_value(answer: &str, cell: &str) -> Option<String> {
 }
 
 fn convert(payload: &str) -> String {
-    EasyOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap()
+    ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap()
 }
 
 fn bytes_of(json: &str) -> Vec<u8> {
-    EasyOfficeIpcRouter::decode_base64(json_str_field(json, "convertedBase64")).unwrap()
+    ConsorsOfficeIpcRouter::decode_base64(json_str_field(json, "convertedBase64")).unwrap()
 }
 
 fn decode(name: &str, bytes: &[u8]) -> String {
     convert(&format!(
         r#"{{"action":"decode","fileName":"{name}","sourceBase64":"{}"}}"#,
-        EasyOfficeIpcRouter::encode_base64(bytes)
+        ConsorsOfficeIpcRouter::encode_base64(bytes)
     ))
 }
 
@@ -88,7 +88,7 @@ fn a_saved_table_is_opened_again_in_xlsx_and_ods_and_xls_holds_values_only() {
     let ods = save("ods", &sheet);
     let via = convert(&format!(
         r#"{{"sourceFormat":"ods","targetFormat":"xlsx","title":"표","sourceBase64":"{}"}}"#,
-        EasyOfficeIpcRouter::encode_base64(&ods)
+        ConsorsOfficeIpcRouter::encode_base64(&ods)
     ));
     let opened = decode("표.xlsx", &bytes_of(&via));
     assert!(
@@ -212,14 +212,14 @@ fn hostile_tables_are_refused_in_every_entry_point() {
             r#"{{"sourceFormat":"xlsx","targetFormat":"xlsx","title":"표","sheets":[{sheet}]}}"#
         );
         assert!(
-            EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).is_err(),
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).is_err(),
             "{}",
             &tables[..tables.len().min(60)]
         );
         let edit = format!(
             r#"{{"sessionAction":"structure","session":"{id}","sheet":"S","axis":"row","op":"insert","at":1,"count":1,"tables":{tables}}}"#
         );
-        assert!(EasyOfficeIpcRouter::dispatch("evaluate_sheet", &edit).is_err());
+        assert!(ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", &edit).is_err());
     }
     for bad in [
         flood.replace("\"A", "\"B").as_str(),
@@ -228,7 +228,7 @@ fn hostile_tables_are_refused_in_every_entry_point() {
         r#"[1]"#,
         r#"{"A1":"B2"}"#,
     ] {
-        let answer = EasyOfficeIpcRouter::dispatch(
+        let answer = ConsorsOfficeIpcRouter::dispatch(
             "evaluate_sheet",
             &format!(r#"{{"sessionAction":"tables","session":"{id}","sheet":"S","tables":{bad}}}"#),
         );
@@ -271,7 +271,7 @@ fn a_header_formula_is_saved_as_its_result_and_equal_table_names_are_made_unique
 
 #[test]
 fn a_merge_over_a_table_in_a_file_is_left_out_with_a_warning_and_a_save_leaves_it_out() {
-    use easyoffice_formats::{ZipArchiveCodec, ZipSecurityPolicy};
+    use consorsoffice_formats::{ZipArchiveCodec, ZipSecurityPolicy};
     let sheet = r#"{"name":"S","cells":[{"ref":"A1","raw":"a"},{"ref":"B1","raw":"b"}],
       "merges":["D5:E6"],"tables":[{"name":"T","range":"A1:B3","columns":["a","b"]}]}"#;
     let bytes = save("xlsx", sheet);
@@ -337,7 +337,7 @@ fn a_custom_table_style_goes_through_a_save_and_an_open_and_a_built_in_one_carri
             sheet_with_tables(&format!("[{bad}]"))
         );
         assert!(
-            EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).is_err(),
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).is_err(),
             "{bad}"
         );
     }
@@ -381,7 +381,7 @@ fn pd237_hidden_buttons_calculated_columns_partial_structure_and_batch_rename_wo
         let payload = format!(
             r#"{{"sourceFormat":"xlsx","targetFormat":"xlsx","title":"표","sheets":[{bad_sheet}]}}"#
         );
-        assert!(EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).is_err());
+        assert!(ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).is_err());
     }
 
     // 2. Session `structure` with `cols: [2, 3]` shifts only B..C and refuses straddling merges/tables.
@@ -417,7 +417,7 @@ fn pd237_hidden_buttons_calculated_columns_partial_structure_and_batch_rename_wo
         "{shifted}"
     );
     // Straddling merge A4:B4 refuses `cols: [2, 3]` before mutating the session.
-    let straddle = EasyOfficeIpcRouter::dispatch(
+    let straddle = ConsorsOfficeIpcRouter::dispatch(
         "evaluate_sheet",
         &format!(
             r#"{{"sessionAction":"structure","session":"{session}","sheet":"S","axis":"row","op":"insert","at":2,"count":1,"cols":[2,3],"merges":["A4:B4"]}}"#
@@ -451,7 +451,7 @@ fn pd237_hidden_buttons_calculated_columns_partial_structure_and_batch_rename_wo
         batch.contains(r#""textRewrites":[[0,"=표1_2[@금액]*1.1"]]"#),
         "{batch}"
     );
-    assert!(EasyOfficeIpcRouter::dispatch(
+    assert!(ConsorsOfficeIpcRouter::dispatch(
         "evaluate_sheet",
         r#"{"sessionAction":"tableColumn","op":"renameBatch","renames":[],"formulas":[]}"#,
     )

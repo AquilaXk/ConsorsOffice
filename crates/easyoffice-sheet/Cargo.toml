@@ -1,12 +1,12 @@
 [package]
-name = "easyoffice-sheet"
+name = "consorsoffice-sheet"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-easyoffice-formats = { path = "../easyoffice-formats" }
+consorsoffice-formats = { path = "../easyoffice-formats" }
 regex = { workspace = true }
 roxmltree = { workspace = true }
 

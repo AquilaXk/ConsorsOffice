@@ -7,7 +7,9 @@
 //! (`--serve`) refuses the target. When the host also supplies a thumbnail renderer, the first
 //! page of the HWPX is drawn to a bounded PNG and embedded into formats that carry one.
 
-use easyoffice_formats::{embed_thumbnail, DocumentFormat, EasyOfficeError, OutputCompatibility};
+use consorsoffice_formats::{
+    embed_thumbnail, ConsorsOfficeError, DocumentFormat, OutputCompatibility,
+};
 
 use crate::convert_structured::RichPdfRenderer;
 use crate::copilot::{CopilotEventSink, CopilotHost, CopilotLlmClient, CopilotStreamClient};
@@ -52,15 +54,15 @@ pub(crate) fn write_hwp(
     hwpx: &[u8],
     writer: Option<&RichHwpWriter<'_>>,
     thumbnail: Option<&RichThumbnailRenderer<'_>>,
-) -> Result<Vec<u8>, EasyOfficeError> {
+) -> Result<Vec<u8>, ConsorsOfficeError> {
     let writer = writer.ok_or_else(|| {
-        EasyOfficeError::InvalidArgument(
+        ConsorsOfficeError::InvalidArgument(
             "HWP 5.0 저장은 데스크톱 앱에서만 됩니다. HWPX로 저장하거나 데스크톱 앱에서 변환하세요."
                 .to_string(),
         )
     })?;
     let hwp = writer(hwpx).map_err(|reason| {
-        EasyOfficeError::InvalidArgument(format!("HWP 5.0으로 저장하지 못했습니다: {reason}"))
+        ConsorsOfficeError::InvalidArgument(format!("HWP 5.0으로 저장하지 못했습니다: {reason}"))
     })?;
     if let Some(render) = thumbnail {
         if let Ok(png) = render(hwpx) {

@@ -1,8 +1,8 @@
 //! Saving a multi-sheet workbook as XLS keeps every sheet with computed values; CSV and TSV hold
 //! one sheet, say so, and never cut the sheet at an arbitrary size without a warning.
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::LegacyOle2Codec;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::LegacyOle2Codec;
 
 fn json_str_field<'a>(json: &'a str, key: &str) -> &'a str {
     let marker = format!("\"{key}\":\"");
@@ -12,9 +12,9 @@ fn json_str_field<'a>(json: &'a str, key: &str) -> &'a str {
 }
 
 fn convert(payload: &str) -> (String, Vec<u8>) {
-    let json = EasyOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap();
+    let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap();
     let bytes =
-        EasyOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap();
+        ConsorsOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap();
     (json, bytes)
 }
 
@@ -138,7 +138,7 @@ fn cells_past_what_the_csv_reader_accepts_are_dropped_with_a_warning() {
 #[test]
 fn a_sheet_too_sparse_and_wide_to_write_as_a_grid_is_refused_not_cut() {
     let huge = r#""sheets":[{"name":"거대","cells":[{"ref":"A1000000","raw":"x"},{"ref":"XFD1","raw":"y"}]}]"#;
-    let err = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload("csv", huge))
+    let err = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload("csv", huge))
         .unwrap_err()
         .to_string();
     assert!(err.contains("너무 커서"), "{err}");
@@ -158,7 +158,7 @@ fn xls_save_preserves_computed_string_starting_with_equals_as_text() {
 
 #[test]
 fn ods_save_writes_evaluated_formula_display_and_float_value() {
-    use easyoffice_formats::{OdfCodec, ZipArchiveCodec, ZipSecurityPolicy};
+    use consorsoffice_formats::{OdfCodec, ZipArchiveCodec, ZipSecurityPolicy};
     let (_, bytes) = convert(&payload("ods", SHEETS));
     let entries = ZipArchiveCodec::unpack(&bytes, &ZipSecurityPolicy::default()).unwrap();
     let content_xml = entries
@@ -179,9 +179,9 @@ fn ods_save_writes_evaluated_formula_display_and_float_value() {
 }
 
 fn first_table(bytes: &[u8], file: &str) -> Vec<Vec<String>> {
-    use easyoffice_formats::{RichBlock, UniversalFormatConverter};
+    use consorsoffice_formats::{RichBlock, UniversalFormatConverter};
     let decoded = UniversalFormatConverter::decode_rich(bytes, Some(file)).unwrap();
-    let easyoffice_formats::DecodedContent::Document(doc) = decoded.content else {
+    let consorsoffice_formats::DecodedContent::Document(doc) = decoded.content else {
         panic!("document expected");
     };
     doc.blocks
@@ -214,7 +214,7 @@ fn document_export_of_a_sparse_sheet_is_a_rectangular_grid_over_the_used_range()
 #[test]
 fn a_document_grid_over_a_huge_used_range_is_refused_not_cut() {
     let huge = r#""sheets":[{"name":"거대","cells":[{"ref":"A1","raw":"x"},{"ref":"XFD1048576","raw":"y"}]}]"#;
-    let err = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload("docx", huge))
+    let err = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload("docx", huge))
         .unwrap_err()
         .to_string();
     assert!(err.contains("너무 커서"), "{err}");
@@ -222,7 +222,7 @@ fn a_document_grid_over_a_huge_used_range_is_refused_not_cut() {
 
 #[test]
 fn xlsx_and_ods_sources_convert_directly_with_bold_size_and_column_width_kept() {
-    use easyoffice_formats::{
+    use consorsoffice_formats::{
         read_sheet_styling, CellStyle, DocumentFormat, OoxmlCodec, SheetStyling,
     };
     let cells = vec![(0u32, 0u32, "굵게".to_string()), (1, 1, "값".to_string())];
@@ -245,7 +245,7 @@ fn xlsx_and_ods_sources_convert_directly_with_bold_size_and_column_width_kept() 
     let direct = |bytes: &[u8], file: &str, dst: &str| {
         let payload = format!(
             r#"{{"fileName":"{file}","targetFormat":"{dst}","sourceBase64":"{}"}}"#,
-            EasyOfficeIpcRouter::encode_base64(bytes)
+            ConsorsOfficeIpcRouter::encode_base64(bytes)
         );
         convert(&payload).1
     };
@@ -281,13 +281,16 @@ fn xls_save_renames_sheets_to_the_excel_rules_and_says_so() {
 
 mod number_formats {
     use super::*;
-    use easyoffice_formats::{read_sheet_styling, resolve_code, DocumentFormat};
+    use consorsoffice_formats::{read_sheet_styling, resolve_code, DocumentFormat};
 
     fn save(sheet: &str, dst: &str) -> Result<Vec<u8>, String> {
         let payload = payload(dst, &format!(r#""sheets":[{sheet}]"#));
-        let json = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload)
+        let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload)
             .map_err(|e| e.to_string())?;
-        Ok(EasyOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap())
+        Ok(
+            ConsorsOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64"))
+                .unwrap(),
+        )
     }
 
     const SHEET: &str = r##"{"name":"서식","numFmts":["0.00","\"₩\"#,##0_);[Red](\"₩\"#,##0)"],

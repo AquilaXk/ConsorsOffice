@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 use super::types::{push_json_str, CopilotModule, CopilotRunRequest, HistoryMessage, ProviderKind};
 
 const MAX_CACHE_SEED_BYTES: usize = 512;
-const CACHE_KEY_DOMAIN_TAG: &[u8] = b"easyoffice.prompt_cache.v1\0";
+const CACHE_KEY_DOMAIN_TAG: &[u8] = b"consorsoffice.prompt_cache.v1\0";
 const HEX_LOWER_LUT: &[u8; 16] = b"0123456789abcdef";
 
 const OFFICIAL_ANTHROPIC_HOSTS: &[&str] = &["api.anthropic.com"];

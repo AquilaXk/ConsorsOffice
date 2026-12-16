@@ -268,7 +268,7 @@ fn a_page_with_a_style_sheet_is_charged_for_its_picture_once() {
     let png = tiny_skia::Pixmap::new(2, 2).unwrap().encode_png().unwrap();
     let href = format!(
         "data:image/png;base64,{}",
-        easyoffice_app::EasyOfficeIpcRouter::encode_base64(&png)
+        consorsoffice_app::ConsorsOfficeIpcRouter::encode_base64(&png)
     );
     let body = format!(
         r#"<style>.b {{ font-weight: bold }}</style><text class="b" x="16" y="64" font-family="serif" font-size="24">AB</text><image x="0" y="0" width="4" height="4" href="{href}"/>"#
@@ -342,7 +342,7 @@ fn hostile_pages_are_bounded() {
 
 /// The 300-page report of the PD-114 measurement, with a bold line every fifth line, an italic
 /// line every seventh, and an enclosed number and a bullet in every line (private-use codes):
-/// `cargo test --release -p easyoffice-desktop hundreds_of_styled -- --ignored --nocapture`.
+/// `cargo test --release -p consorsoffice-desktop hundreds_of_styled -- --ignored --nocapture`.
 /// The same pages without the emphasis are exported for the comparison.
 fn styled_report_page(page: usize, styled: bool) -> String {
     let mut svg = String::from(

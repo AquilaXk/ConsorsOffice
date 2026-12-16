@@ -1,7 +1,7 @@
 //! PD-268: 선택 영역을 먼저 싣고 남은 예산으로 앞뒤 문맥을 채우는 문맥 창.
 
-use easyoffice_app::{EasyOfficeIpcRouter, ShellWriters};
-use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
+use consorsoffice_app::{ConsorsOfficeIpcRouter, ShellWriters};
+use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
 use std::sync::Mutex;
 
 const REMOTE: &str = r#""provider": { "kind": "remote_https", "baseUrl": "https://93.184.216.34/v1", "model": "gpt-5", "apiKey": "sk-test" }"#;
@@ -20,10 +20,10 @@ fn completion_json(content: &str) -> String {
     .to_json_string()
 }
 
-fn run(payload: &str) -> (Result<String, EasyOfficeError>, Vec<String>) {
+fn run(payload: &str) -> (Result<String, ConsorsOfficeError>, Vec<String>) {
     let bodies = Mutex::new(Vec::new());
     let reply = completion_json(r#"{"reply":"x"}"#);
-    let callback = |req: &easyoffice_app::CopilotLlmRequest| -> Result<String, easyoffice_app::WireTransportError> {
+    let callback = |req: &consorsoffice_app::CopilotLlmRequest| -> Result<String, consorsoffice_app::WireTransportError> {
         bodies.lock().unwrap().push(req.body_json.clone());
         Ok(reply.clone())
     };
@@ -31,7 +31,7 @@ fn run(payload: &str) -> (Result<String, EasyOfficeError>, Vec<String>) {
         llm: Some(&callback),
         ..ShellWriters::default()
     };
-    let result = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let result = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         payload,
         "",
@@ -131,7 +131,7 @@ fn the_budget_left_after_the_selection_is_shared_by_size() {
 #[test]
 fn a_selection_that_does_not_fit_alone_is_still_refused() {
     let (res, bodies) = run(&doc_command(4, 3_000, 0, 3));
-    let Err(EasyOfficeError::InvalidArgument(msg)) = res else {
+    let Err(ConsorsOfficeError::InvalidArgument(msg)) = res else {
         panic!("{res:?}");
     };
     assert_eq!(msg, "선택한 범위가 너무 커서 처리할 수 없습니다.");

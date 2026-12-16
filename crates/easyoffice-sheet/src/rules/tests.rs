@@ -1,7 +1,7 @@
 use super::*;
 use crate::recalc::{CellChange, RecalcSession};
 use crate::{PackedCellCoordinate, WorkbookEngine};
-use easyoffice_formats::{
+use consorsoffice_formats::{
     parse_sqref, BorderEdge, BorderLine, CellBorders, CfStyle, CfValue, Cmp, DataValidation,
     DvAlert, DvKind, TextOp, TimePeriod, ValueKind, FLAG_BOLD,
 };
@@ -291,11 +291,11 @@ fn bar(min: ValueKind, min_t: &str, max: ValueKind) -> CfKind {
         negative: 0xFF0000,
         gradient: true,
         show_value: false,
-        direction: easyoffice_formats::CfBarDirection::Context,
+        direction: consorsoffice_formats::CfBarDirection::Context,
         border: false,
         border_positive: 0x638EC6,
         border_negative: 0xFF0000,
-        axis_position: easyoffice_formats::CfBarAxis::Automatic,
+        axis_position: consorsoffice_formats::CfBarAxis::Automatic,
         axis_color: 0x000000,
     }
 }

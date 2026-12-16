@@ -1,4 +1,4 @@
-//! The steps of `EasyOffice --smoke` (PD-088 item 12, PD-103 loopback hook).
+//! The steps of `ConsorsOffice --smoke` (PD-088 item 12, PD-103 loopback hook).
 //!
 //! Each step has a fixed name; the smoke run passes only when every step of [`required_steps`] has
 //! reported success (`smoke.rs` keeps the book and prints one `EASYOFFICE_SMOKE_STEP_OK <name>` or
@@ -74,7 +74,8 @@ pub const WORKER_STEPS: [(&str, StepFn); 2] =
 const SMOKE_PDF_NAME: &str = "smoke.pdf";
 
 fn scratch_dir(tag: &str) -> Result<PathBuf, String> {
-    let dir = std::env::temp_dir().join(format!("easyoffice-smoke-{tag}-{}", std::process::id()));
+    let dir =
+        std::env::temp_dir().join(format!("consorsoffice-smoke-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).map_err(|err| format!("임시 폴더를 만들지 못했습니다: {err}"))?;
     Ok(dir)

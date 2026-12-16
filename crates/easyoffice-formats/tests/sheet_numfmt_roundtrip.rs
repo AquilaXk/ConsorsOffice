@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     read_sheet_styling, resolve_code, CellStyle, DocumentFormat, OdfCodec, OdsUnpacked, OoxmlCodec,
     SheetStyling, ZipArchiveCodec, ZipSecurityPolicy, CUSTOM_BASE, MAX_NUM_FMTS,
 };

@@ -1,4 +1,4 @@
-// EasyOffice extension (print-pages-v1): the shell prints the document, so it asks the editor for the
+// ConsorsOffice extension (print-pages-v1): the shell prints the document, so it asks the editor for the
 // pages in small batches instead of receiving every page SVG at once. Each batch is rendered with the
 // print profile under portable metrics, the same way the editor's own print path does, and carries
 // the paper size in millimetres so the shell can write one @page rule per distinct size.

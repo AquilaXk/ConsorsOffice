@@ -16,11 +16,11 @@
 
 use crate::sheet_names_json::{issue_code, issues_json, names_field, names_json, parse_name};
 use crate::sheet_session::{recalc_answer, session_id, Applied, Registry, EXPIRED, REFUSED};
-use crate::EasyOfficeIpcRouter;
-use easyoffice_formats::{
-    defined_name_problem, DefinedName, EasyOfficeError, NameProblem, StrictJsonValue,
+use crate::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{
+    defined_name_problem, ConsorsOfficeError, DefinedName, NameProblem, StrictJsonValue,
 };
-use easyoffice_sheet::{RecalcError, WorkbookEngine};
+use consorsoffice_sheet::{RecalcError, WorkbookEngine};
 use std::time::Instant;
 
 type Entries = [(String, StrictJsonValue)];
@@ -46,7 +46,7 @@ impl Registry {
         owner: &str,
         defs: &[DefinedName],
         now: Instant,
-    ) -> Result<Applied, EasyOfficeError> {
+    ) -> Result<Applied, ConsorsOfficeError> {
         let Some(handle) = self.checkout(id, owner, now) else {
             return Ok(Applied::Expired);
         };
@@ -89,7 +89,7 @@ impl Registry {
         id: &str,
         owner: &str,
         now: Instant,
-    ) -> Result<Applied, EasyOfficeError> {
+    ) -> Result<Applied, ConsorsOfficeError> {
         let Some(handle) = self.checkout(id, owner, now) else {
             return Ok(Applied::Expired);
         };
@@ -104,7 +104,7 @@ impl Registry {
                 out.push(',');
             }
             out.push('"');
-            EasyOfficeIpcRouter::escape_json_into(&mut out, &wb.name_value_text(def));
+            ConsorsOfficeIpcRouter::escape_json_into(&mut out, &wb.name_value_text(def));
             out.push('"');
         }
         out.push_str("]}");
@@ -112,11 +112,11 @@ impl Registry {
     }
 }
 
-impl EasyOfficeIpcRouter {
+impl ConsorsOfficeIpcRouter {
     pub(crate) fn sheet_session_name_values(
         entries: &Entries,
         owner: &str,
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         match crate::sheet_session::registry().name_values(
             session_id(entries)?,
             owner,
@@ -131,7 +131,7 @@ impl EasyOfficeIpcRouter {
     pub(crate) fn sheet_session_names(
         entries: &Entries,
         owner: &str,
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         let id = session_id(entries)?;
         let defs = names_field(entries)?;
         match crate::sheet_session::registry().set_names(id, owner, &defs, Instant::now())? {
@@ -141,12 +141,16 @@ impl EasyOfficeIpcRouter {
         }
     }
 
-    pub(crate) fn sheet_name_check(entries: &Entries) -> Result<String, EasyOfficeError> {
+    pub(crate) fn sheet_name_check(entries: &Entries) -> Result<String, ConsorsOfficeError> {
         if let Some(list) = StrictJsonValue::get_field(entries, "candidates") {
             return Self::sheet_name_check_many(entries, list);
         }
         let candidate = parse_name(StrictJsonValue::get_field(entries, "candidate").ok_or_else(
-            || EasyOfficeError::InvalidArgument("JSON 'candidate' 필드가 필요합니다.".to_string()),
+            || {
+                ConsorsOfficeError::InvalidArgument(
+                    "JSON 'candidate' 필드가 필요합니다.".to_string(),
+                )
+            },
         )?)?;
         let replace = match StrictJsonValue::get_field(entries, "replace") {
             Some(v) if !matches!(v, StrictJsonValue::Null) => Some(parse_name(v)?),
@@ -172,7 +176,7 @@ impl EasyOfficeIpcRouter {
     fn sheet_name_check_many(
         entries: &Entries,
         list: &StrictJsonValue,
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         let candidates = crate::sheet_names_json::parse_candidates(list)?;
         let wb = Self::name_check_workbook(entries)?;
         let mut out = String::from("{\"problems\":[");
@@ -190,7 +194,7 @@ impl EasyOfficeIpcRouter {
     }
 
     /// A workbook of the request's sheets and names, to judge new names against.
-    fn name_check_workbook(entries: &Entries) -> Result<WorkbookEngine, EasyOfficeError> {
+    fn name_check_workbook(entries: &Entries) -> Result<WorkbookEngine, ConsorsOfficeError> {
         let mut wb = WorkbookEngine::new();
         for sheet in StrictJsonValue::get_field(entries, "sheets")
             .and_then(StrictJsonValue::as_array)

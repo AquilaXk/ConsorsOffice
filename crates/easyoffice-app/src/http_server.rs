@@ -1,4 +1,4 @@
-use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
+use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
 use std::borrow::Cow;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -12,7 +12,7 @@ use crate::convert_hwp::ShellWriters;
 use crate::copilot::{CopilotEventSink, CopilotStreamClient};
 use crate::hwp_bundle;
 use crate::webui_assets;
-use crate::EasyOfficeIpcRouter;
+use crate::ConsorsOfficeIpcRouter;
 
 const SERVE_DEV_ONLY_NOTICE: &str = "NOTICE: --serve is a developer/testing mode only, not for end users; install the ConsorsOffice desktop app instead.\n안내: --serve는 개발·테스트 전용 모드이며 일반 사용자용이 아닙니다. 설치형 ConsorsOffice 앱을 사용하세요.";
 
@@ -30,7 +30,7 @@ const SMALL_RESPONSE_COALESCE_BYTES: usize = 64 * 1024;
 const SSE_WRITE_TIMEOUT: Duration = Duration::from_secs(15);
 
 pub type IpcDispatchFn =
-    dyn Fn(&str, &str) -> Result<String, EasyOfficeError> + Send + Sync + 'static;
+    dyn Fn(&str, &str) -> Result<String, ConsorsOfficeError> + Send + Sync + 'static;
 
 pub struct ConnectionSlotGuard {
     active: Arc<AtomicUsize>,
@@ -66,18 +66,18 @@ impl Drop for ConnectionSlotGuard {
     }
 }
 
-pub fn parse_ipc_http_body(body: &str) -> Result<(String, String), EasyOfficeError> {
+pub fn parse_ipc_http_body(body: &str) -> Result<(String, String), ConsorsOfficeError> {
     let trimmed = body.strip_prefix('\u{FEFF}').unwrap_or(body).trim();
     if trimmed.starts_with('{') {
         let root = StrictJsonValue::parse(trimmed)?;
         let entries = root.as_object().ok_or_else(|| {
-            EasyOfficeError::InvalidArgument(
+            ConsorsOfficeError::InvalidArgument(
                 "IPC HTTP 요청 본문은 JSON 객체여야 합니다.".to_string(),
             )
         })?;
         let cmd = StrictJsonValue::get_str(entries, "command")
             .ok_or_else(|| {
-                EasyOfficeError::InvalidArgument(
+                ConsorsOfficeError::InvalidArgument(
                     "IPC JSON 요청에 문자열 'command' 필드가 필요합니다.".to_string(),
                 )
             })?
@@ -414,7 +414,7 @@ enum HeaderError {
 /// another origin cannot add a custom header without a CORS preflight, which this server never
 /// answers, so a request without it (an Origin-less one from a plain HTTP client included) is
 /// refused.
-const IPC_REQUEST_HEADER: &str = "x-easyoffice-ipc";
+const IPC_REQUEST_HEADER: &str = "x-consorsoffice-ipc";
 
 /// Parses the header lines. A repeated `Content-Length`, `Host` or `Origin` is refused even when the
 /// values agree: the one to trust would be a guess. So is any `Transfer-Encoding`.
@@ -550,8 +550,8 @@ fn dispatch_copilot_sse_request(stream: &mut TcpStream, cmd: &str, payload: &str
         if write_failed.get() {
             return;
         }
-        let req_id = EasyOfficeIpcRouter::escape_json_str(ev.request_id);
-        let text = EasyOfficeIpcRouter::escape_json_str(ev.text);
+        let req_id = ConsorsOfficeIpcRouter::escape_json_str(ev.request_id);
+        let text = ConsorsOfficeIpcRouter::escape_json_str(ev.text);
         let json = format!(
             "{{\"requestId\":\"{req_id}\",\"seq\":{},\"text\":\"{text}\"}}",
             ev.seq
@@ -569,7 +569,7 @@ fn dispatch_copilot_sse_request(stream: &mut TcpStream, cmd: &str, payload: &str
         ..ShellWriters::default()
     };
     let result =
-        EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(cmd, payload, "", writers);
+        ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(cmd, payload, "", writers);
     if !write_failed.get() {
         let mut s = shared_stream.borrow_mut();
         match result {
@@ -577,7 +577,7 @@ fn dispatch_copilot_sse_request(stream: &mut TcpStream, cmd: &str, payload: &str
                 let _ = write_sse_frame(*s, "result", &json);
             }
             Err(err) => {
-                let escaped = EasyOfficeIpcRouter::escape_json_str(&err.to_string());
+                let escaped = ConsorsOfficeIpcRouter::escape_json_str(&err.to_string());
                 let body = format!(
                     "{{\"status\":\"error\",\"error\":\"{escaped}\",\"message\":\"{escaped}\"}}"
                 );
@@ -724,7 +724,7 @@ fn handle_http_connection(
             ("POST", "/api/ipc") => {
                 let parsed = std::str::from_utf8(body_slice)
                     .map_err(|_| {
-                        EasyOfficeError::InvalidArgument(
+                        ConsorsOfficeError::InvalidArgument(
                             "HTTP 본문이 유효한 UTF-8 문자열이 아닙니다.".to_string(),
                         )
                     })
@@ -745,7 +745,7 @@ fn handle_http_connection(
                         Cow::Owned(json),
                     ),
                     Err(err) => {
-                        let escaped = EasyOfficeIpcRouter::escape_json_str(&err.to_string());
+                        let escaped = ConsorsOfficeIpcRouter::escape_json_str(&err.to_string());
                         (
                             "400 Bad Request",
                             "application/json; charset=utf-8",
@@ -796,7 +796,7 @@ pub fn serve_http_on_listener(listener: TcpListener, stop: Arc<AtomicBool>) {
     serve_http_on_listener_inner(
         listener,
         stop,
-        Arc::new(EasyOfficeIpcRouter::dispatch),
+        Arc::new(ConsorsOfficeIpcRouter::dispatch),
         true,
     );
 }

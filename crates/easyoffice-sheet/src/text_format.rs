@@ -660,12 +660,12 @@ pub fn format_cell_value(code: &str, raw: &str) -> Option<FormattedText> {
     format_cell_with(&compiled_format(code), raw).map(|(shown, _)| shown)
 }
 
-/// [`format_cell_value`] honoring the cell's [`easyoffice_formats::CellValueKind`] (PD-241):
+/// [`format_cell_value`] honoring the cell's [`consorsoffice_formats::CellValueKind`] (PD-241):
 /// text-typed cells (`'123`, `t="s"`) apply only the text section (`@`), never numeric/date sections.
 pub fn format_typed_cell_value(
     code: &str,
     raw: &str,
-    kind: easyoffice_formats::CellValueKind,
+    kind: consorsoffice_formats::CellValueKind,
 ) -> Option<FormattedText> {
     format_typed_cell_with(&compiled_format(code), raw, kind).map(|(shown, _)| shown)
 }
@@ -673,20 +673,20 @@ pub fn format_typed_cell_value(
 pub(crate) fn format_typed_cell_with(
     compiled: &CompiledFormat,
     raw: &str,
-    kind: easyoffice_formats::CellValueKind,
+    kind: consorsoffice_formats::CellValueKind,
 ) -> Option<(FormattedText, bool)> {
     match kind {
-        easyoffice_formats::CellValueKind::Text => {
+        consorsoffice_formats::CellValueKind::Text => {
             if compiled.is_text_only() || compiled.has_text_section() {
                 Some((compiled.render_text(raw), false))
             } else {
                 None
             }
         }
-        easyoffice_formats::CellValueKind::Boolean | easyoffice_formats::CellValueKind::Error => {
-            None
-        }
-        easyoffice_formats::CellValueKind::Number | easyoffice_formats::CellValueKind::Formula => {
+        consorsoffice_formats::CellValueKind::Boolean
+        | consorsoffice_formats::CellValueKind::Error => None,
+        consorsoffice_formats::CellValueKind::Number
+        | consorsoffice_formats::CellValueKind::Formula => {
             // A number in a text-format cell shows the way `TEXT(n, "@")` writes it, not as the stored text (`1e10`).
             match raw.trim().parse::<f64>() {
                 Ok(num) if num.is_finite() && compiled.is_text_only() => {

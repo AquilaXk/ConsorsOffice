@@ -22,7 +22,7 @@ use sha1::{Digest as _, Sha1};
 use sha2::{Sha256, Sha384, Sha512};
 use subtle::ConstantTimeEq;
 
-use crate::{EasyOfficeError, FormatDetector, Ole2ContainerCodec};
+use crate::{ConsorsOfficeError, FormatDetector, Ole2ContainerCodec};
 use agile_xml::parse_agile_info_xml;
 
 pub const MAX_PASSWORD_BYTES: usize = 1_024;
@@ -70,7 +70,7 @@ pub(crate) enum AgileHash {
 }
 
 impl AgileHash {
-    pub(crate) fn from_name(raw: &str) -> Result<Self, EasyOfficeError> {
+    pub(crate) fn from_name(raw: &str) -> Result<Self, ConsorsOfficeError> {
         if raw.eq_ignore_ascii_case("SHA1") || raw.eq_ignore_ascii_case("SHA-1") {
             Ok(Self::Sha1)
         } else if raw.eq_ignore_ascii_case("SHA256") || raw.eq_ignore_ascii_case("SHA-256") {
@@ -80,7 +80,7 @@ impl AgileHash {
         } else if raw.eq_ignore_ascii_case("SHA512") || raw.eq_ignore_ascii_case("SHA-512") {
             Ok(Self::Sha512)
         } else {
-            Err(EasyOfficeError::SecurityViolation(format!(
+            Err(ConsorsOfficeError::SecurityViolation(format!(
                 "지원하지 않는 Agile 해시 알고리즘입니다: {raw}"
             )))
         }
@@ -125,8 +125,8 @@ impl AgileHash {
         }
     }
 
-    fn hmac(self, key: &[u8], data: &[u8]) -> Result<Vec<u8>, EasyOfficeError> {
-        let err = || EasyOfficeError::CorruptedContainer("HMAC 초기화 실패".to_string());
+    fn hmac(self, key: &[u8], data: &[u8]) -> Result<Vec<u8>, ConsorsOfficeError> {
+        let err = || ConsorsOfficeError::CorruptedContainer("HMAC 초기화 실패".to_string());
         match self {
             Self::Sha1 => {
                 let mut m = <Hmac<Sha1> as KeyInit>::new_from_slice(key).map_err(|_| err())?;
@@ -160,9 +160,9 @@ pub(crate) fn password_utf16le(password: &str) -> ZeroizingBuf {
     out
 }
 
-fn validate_password_len(password: &str) -> Result<(), EasyOfficeError> {
+fn validate_password_len(password: &str) -> Result<(), ConsorsOfficeError> {
     if password.len() > MAX_PASSWORD_BYTES {
-        return Err(EasyOfficeError::InvalidArgument(format!(
+        return Err(ConsorsOfficeError::InvalidArgument(format!(
             "암호 길이가 허용 상한({MAX_PASSWORD_BYTES}바이트)을 초과했습니다."
         )));
     }
@@ -223,9 +223,13 @@ fn agile_derive_key_from_h(
     ZeroizingBuf(pad_or_trunc_36(&h_final.0, key_bytes))
 }
 
-fn aes_cbc_decrypt(key: &[u8], iv: &[u8], ciphertext: &[u8]) -> Result<Vec<u8>, EasyOfficeError> {
+fn aes_cbc_decrypt(
+    key: &[u8],
+    iv: &[u8],
+    ciphertext: &[u8],
+) -> Result<Vec<u8>, ConsorsOfficeError> {
     if iv.len() != AES_BLOCK_SIZE || !ciphertext.len().is_multiple_of(AES_BLOCK_SIZE) {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "AES-CBC 입력 크기 또는 IV 길이가 올바르지 않습니다.".to_string(),
         ));
     }
@@ -233,30 +237,30 @@ fn aes_cbc_decrypt(key: &[u8], iv: &[u8], ciphertext: &[u8]) -> Result<Vec<u8>, 
     match key.len() {
         16 => Decryptor::<Aes128>::new_from_slices(key, iv)
             .map_err(|_| {
-                EasyOfficeError::CorruptedContainer("AES-128-CBC 초기화 실패".to_string())
+                ConsorsOfficeError::CorruptedContainer("AES-128-CBC 초기화 실패".to_string())
             })?
             .decrypt_padded::<NoPadding>(&mut buf)
             .map_err(|_| {
-                EasyOfficeError::CorruptedContainer("AES-128-CBC 복호화 실패".to_string())
+                ConsorsOfficeError::CorruptedContainer("AES-128-CBC 복호화 실패".to_string())
             })?,
         24 => Decryptor::<Aes192>::new_from_slices(key, iv)
             .map_err(|_| {
-                EasyOfficeError::CorruptedContainer("AES-192-CBC 초기화 실패".to_string())
+                ConsorsOfficeError::CorruptedContainer("AES-192-CBC 초기화 실패".to_string())
             })?
             .decrypt_padded::<NoPadding>(&mut buf)
             .map_err(|_| {
-                EasyOfficeError::CorruptedContainer("AES-192-CBC 복호화 실패".to_string())
+                ConsorsOfficeError::CorruptedContainer("AES-192-CBC 복호화 실패".to_string())
             })?,
         32 => Decryptor::<Aes256>::new_from_slices(key, iv)
             .map_err(|_| {
-                EasyOfficeError::CorruptedContainer("AES-256-CBC 초기화 실패".to_string())
+                ConsorsOfficeError::CorruptedContainer("AES-256-CBC 초기화 실패".to_string())
             })?
             .decrypt_padded::<NoPadding>(&mut buf)
             .map_err(|_| {
-                EasyOfficeError::CorruptedContainer("AES-256-CBC 복호화 실패".to_string())
+                ConsorsOfficeError::CorruptedContainer("AES-256-CBC 복호화 실패".to_string())
             })?,
         _ => {
-            return Err(EasyOfficeError::SecurityViolation(
+            return Err(ConsorsOfficeError::SecurityViolation(
                 "지원하지 않는 AES 키 길이입니다.".to_string(),
             ));
         }
@@ -264,9 +268,9 @@ fn aes_cbc_decrypt(key: &[u8], iv: &[u8], ciphertext: &[u8]) -> Result<Vec<u8>, 
     Ok(buf)
 }
 
-fn aes_cbc_encrypt(key: &[u8], iv: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, EasyOfficeError> {
+fn aes_cbc_encrypt(key: &[u8], iv: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, ConsorsOfficeError> {
     if iv.len() != AES_BLOCK_SIZE || !plaintext.len().is_multiple_of(AES_BLOCK_SIZE) {
-        return Err(EasyOfficeError::InvalidArgument(
+        return Err(ConsorsOfficeError::InvalidArgument(
             "AES-CBC 평문 크기 또는 IV 길이가 올바르지 않습니다.".to_string(),
         ));
     }
@@ -275,30 +279,30 @@ fn aes_cbc_encrypt(key: &[u8], iv: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, E
     match key.len() {
         16 => Encryptor::<Aes128>::new_from_slices(key, iv)
             .map_err(|_| {
-                EasyOfficeError::CorruptedContainer("AES-128-CBC 초기화 실패".to_string())
+                ConsorsOfficeError::CorruptedContainer("AES-128-CBC 초기화 실패".to_string())
             })?
             .encrypt_padded::<NoPadding>(&mut buf, len)
             .map_err(|_| {
-                EasyOfficeError::CorruptedContainer("AES-128-CBC 암호화 실패".to_string())
+                ConsorsOfficeError::CorruptedContainer("AES-128-CBC 암호화 실패".to_string())
             })?,
         24 => Encryptor::<Aes192>::new_from_slices(key, iv)
             .map_err(|_| {
-                EasyOfficeError::CorruptedContainer("AES-192-CBC 초기화 실패".to_string())
+                ConsorsOfficeError::CorruptedContainer("AES-192-CBC 초기화 실패".to_string())
             })?
             .encrypt_padded::<NoPadding>(&mut buf, len)
             .map_err(|_| {
-                EasyOfficeError::CorruptedContainer("AES-192-CBC 암호화 실패".to_string())
+                ConsorsOfficeError::CorruptedContainer("AES-192-CBC 암호화 실패".to_string())
             })?,
         32 => Encryptor::<Aes256>::new_from_slices(key, iv)
             .map_err(|_| {
-                EasyOfficeError::CorruptedContainer("AES-256-CBC 초기화 실패".to_string())
+                ConsorsOfficeError::CorruptedContainer("AES-256-CBC 초기화 실패".to_string())
             })?
             .encrypt_padded::<NoPadding>(&mut buf, len)
             .map_err(|_| {
-                EasyOfficeError::CorruptedContainer("AES-256-CBC 암호화 실패".to_string())
+                ConsorsOfficeError::CorruptedContainer("AES-256-CBC 암호화 실패".to_string())
             })?,
         _ => {
-            return Err(EasyOfficeError::SecurityViolation(
+            return Err(ConsorsOfficeError::SecurityViolation(
                 "지원하지 않는 AES 키 길이입니다.".to_string(),
             ));
         }
@@ -309,20 +313,20 @@ fn aes_cbc_encrypt(key: &[u8], iv: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, E
 pub(crate) fn validate_encrypted_package_header(
     enc_pkg: &[u8],
     block_size: usize,
-) -> Result<(usize, &[u8]), EasyOfficeError> {
+) -> Result<(usize, &[u8]), ConsorsOfficeError> {
     if enc_pkg.len() < 8 {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "EncryptedPackage 크기가 8바이트 미만입니다.".to_string(),
         ));
     }
     let declared_u64 = u64::from_le_bytes(enc_pkg[..8].try_into().expect("8-byte size"));
     let plain_len =
-        usize::try_from(declared_u64).map_err(|_| EasyOfficeError::PayloadTooLarge {
+        usize::try_from(declared_u64).map_err(|_| ConsorsOfficeError::PayloadTooLarge {
             actual: usize::MAX,
             max: FormatDetector::MAX_PAYLOAD_BYTES,
         })?;
     if plain_len > FormatDetector::MAX_PAYLOAD_BYTES {
-        return Err(EasyOfficeError::PayloadTooLarge {
+        return Err(ConsorsOfficeError::PayloadTooLarge {
             actual: plain_len,
             max: FormatDetector::MAX_PAYLOAD_BYTES,
         });
@@ -333,7 +337,7 @@ pub(crate) fn validate_encrypted_package_header(
         || !ciphertext.len().is_multiple_of(block_size)
         || ciphertext.len() - plain_len > SEGMENT_SIZE
     {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "EncryptedPackage 크기와 블록 정렬이 일치하지 않습니다.".to_string(),
         ));
     }
@@ -344,7 +348,7 @@ fn decrypt_agile(
     enc_info: &[u8],
     enc_pkg: &[u8],
     password: &str,
-) -> Result<Vec<u8>, EasyOfficeError> {
+) -> Result<Vec<u8>, ConsorsOfficeError> {
     let desc = parse_agile_info_xml(enc_info)?;
     let pk = &desc.password_key;
     let kd = &desc.key_data;
@@ -366,7 +370,7 @@ fn decrypt_agile(
         &pk.encrypted_verifier_hash_value,
     )?);
     if decrypted_vhi.0.len() < pk.salt_size || decrypted_vhv.0.len() < pk.hash_size {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "Agile 암호 검증자 크기가 부족합니다.".to_string(),
         ));
     }
@@ -376,14 +380,14 @@ fn decrypt_agile(
             .as_slice()
             .ct_eq(&decrypted_vhv.0[..pk.hash_size]),
     ) {
-        return Err(EasyOfficeError::WrongPassword);
+        return Err(ConsorsOfficeError::WrongPassword);
     }
 
     let k_ekv = agile_derive_key_from_h(pk.hash, &h_spin.0, &BLK_ENCRYPTED_KEY_VALUE, pw_key_bytes);
     let raw_secret = ZeroizingBuf(aes_cbc_decrypt(&k_ekv.0, &pw_iv, &pk.encrypted_key_value)?);
     let secret_len = kd.key_bits / 8;
     if raw_secret.0.len() < secret_len {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "Agile 비밀 키 길이가 부족합니다.".to_string(),
         ));
     }
@@ -403,13 +407,13 @@ fn decrypt_agile(
         &di.encrypted_hmac_value,
     )?);
     if dec_hk.0.len() < kd.hash_size || dec_hv.0.len() < kd.hash_size {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "Agile 무결성 HMAC 크기가 부족합니다.".to_string(),
         ));
     }
     let computed = kd.hash.hmac(&dec_hk.0[..kd.hash_size], enc_pkg)?;
     if !bool::from(computed.as_slice().ct_eq(&dec_hv.0[..kd.hash_size])) {
-        return Err(EasyOfficeError::SecurityViolation(
+        return Err(ConsorsOfficeError::SecurityViolation(
             "암호화된 OOXML 패키지 무결성 검증(HMAC)에 실패했습니다.".to_string(),
         ));
     }
@@ -419,7 +423,9 @@ fn decrypt_agile(
     let mut plain = Vec::with_capacity(ciphertext.len());
     for (seg_idx, chunk) in ciphertext.chunks(SEGMENT_SIZE).enumerate() {
         let seg_u32 = u32::try_from(seg_idx).map_err(|_| {
-            EasyOfficeError::ResourceBudgetExceeded("암호화 세그먼트 인덱스 오버플로".to_string())
+            ConsorsOfficeError::ResourceBudgetExceeded(
+                "암호화 세그먼트 인덱스 오버플로".to_string(),
+            )
         })?;
         let iv = agile_iv(
             kd.hash,
@@ -432,7 +438,7 @@ fn decrypt_agile(
     }
     plain.truncate(plain_len);
     if !plain.starts_with(&FormatDetector::ZIP_MAGIC) {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "복호화된 OOXML 컨테이너에 ZIP 시그니처가 없습니다.".to_string(),
         ));
     }
@@ -446,12 +452,12 @@ struct OffcryptoStreams {
     ver_minor: u16,
 }
 
-fn unpack_offcrypto_streams(ole2_bytes: &[u8]) -> Result<OffcryptoStreams, EasyOfficeError> {
+fn unpack_offcrypto_streams(ole2_bytes: &[u8]) -> Result<OffcryptoStreams, ConsorsOfficeError> {
     if ole2_bytes.is_empty() {
-        return Err(EasyOfficeError::EmptyPayload);
+        return Err(ConsorsOfficeError::EmptyPayload);
     }
     if ole2_bytes.len() > FormatDetector::MAX_PAYLOAD_BYTES {
-        return Err(EasyOfficeError::PayloadTooLarge {
+        return Err(ConsorsOfficeError::PayloadTooLarge {
             actual: ole2_bytes.len(),
             max: FormatDetector::MAX_PAYLOAD_BYTES,
         });
@@ -467,25 +473,27 @@ fn unpack_offcrypto_streams(ole2_bytes: &[u8]) -> Result<OffcryptoStreams, EasyO
         }
     }
     let enc_info = enc_info.ok_or_else(|| {
-        EasyOfficeError::CorruptedContainer("OLE2 EncryptionInfo 스트림이 없습니다.".to_string())
+        ConsorsOfficeError::CorruptedContainer("OLE2 EncryptionInfo 스트림이 없습니다.".to_string())
     })?;
     let enc_pkg = enc_pkg.ok_or_else(|| {
-        EasyOfficeError::CorruptedContainer("OLE2 EncryptedPackage 스트림이 없습니다.".to_string())
+        ConsorsOfficeError::CorruptedContainer(
+            "OLE2 EncryptedPackage 스트림이 없습니다.".to_string(),
+        )
     })?;
 
     if enc_info.len() < 8 {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "EncryptionInfo 헤더가 8바이트 미만입니다.".to_string(),
         ));
     }
     if enc_info.len() > MAX_ENCRYPTION_INFO_BYTES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "EncryptionInfo 크기({})가 보안 상한({MAX_ENCRYPTION_INFO_BYTES})을 초과했습니다.",
             enc_info.len()
         )));
     }
     if enc_pkg.len() > FormatDetector::MAX_PAYLOAD_BYTES {
-        return Err(EasyOfficeError::PayloadTooLarge {
+        return Err(ConsorsOfficeError::PayloadTooLarge {
             actual: enc_pkg.len(),
             max: FormatDetector::MAX_PAYLOAD_BYTES,
         });
@@ -505,7 +513,7 @@ fn unpack_offcrypto_streams(ole2_bytes: &[u8]) -> Result<OffcryptoStreams, EasyO
 /// structure, root `EncryptionInfo` and `EncryptedPackage` presence/bounds, Agile XML safety and
 /// required `<dataIntegrity>`/algorithm/spinCount bounds (or Standard AES header bounds), and
 /// `EncryptedPackage` declared length and block alignment.
-pub fn verify_encrypted_ooxml_container(ole2_bytes: &[u8]) -> Result<(), EasyOfficeError> {
+pub fn verify_encrypted_ooxml_container(ole2_bytes: &[u8]) -> Result<(), ConsorsOfficeError> {
     let streams = unpack_offcrypto_streams(ole2_bytes)?;
     match (streams.ver_major, streams.ver_minor) {
         (VERSION_AGILE_MAJOR, VERSION_AGILE_MINOR) => {
@@ -518,7 +526,7 @@ pub fn verify_encrypted_ooxml_container(ole2_bytes: &[u8]) -> Result<(), EasyOff
             validate_encrypted_package_header(&streams.enc_pkg, AES_BLOCK_SIZE)?;
             Ok(())
         }
-        _ => Err(EasyOfficeError::SecurityViolation(format!(
+        _ => Err(ConsorsOfficeError::SecurityViolation(format!(
             "지원하지 않는 [MS-OFFCRYPTO] 버전({}.{})입니다.",
             streams.ver_major, streams.ver_minor
         ))),
@@ -526,7 +534,7 @@ pub fn verify_encrypted_ooxml_container(ole2_bytes: &[u8]) -> Result<(), EasyOff
 }
 
 /// Decrypts an `[MS-OFFCRYPTO]` OLE2-wrapped OOXML file (Agile or Standard encryption) into raw ZIP bytes.
-pub fn decrypt_ooxml(ole2_bytes: &[u8], password: &str) -> Result<Vec<u8>, EasyOfficeError> {
+pub fn decrypt_ooxml(ole2_bytes: &[u8], password: &str) -> Result<Vec<u8>, ConsorsOfficeError> {
     validate_password_len(password)?;
     let streams = unpack_offcrypto_streams(ole2_bytes)?;
     match (streams.ver_major, streams.ver_minor) {
@@ -534,7 +542,7 @@ pub fn decrypt_ooxml(ole2_bytes: &[u8], password: &str) -> Result<Vec<u8>, EasyO
             decrypt_agile(&streams.enc_info, &streams.enc_pkg, password)
         }
         (2..=4, 2) => standard::decrypt_standard(&streams.enc_info, &streams.enc_pkg, password),
-        _ => Err(EasyOfficeError::SecurityViolation(format!(
+        _ => Err(ConsorsOfficeError::SecurityViolation(format!(
             "지원하지 않는 [MS-OFFCRYPTO] 버전({}.{})입니다.",
             streams.ver_major, streams.ver_minor
         ))),
@@ -543,13 +551,16 @@ pub fn decrypt_ooxml(ole2_bytes: &[u8], password: &str) -> Result<Vec<u8>, EasyO
 
 /// Encrypts raw OOXML ZIP bytes (`.docx`/`.xlsx`/`.pptx`/`.ppsx`) into an `[MS-OFFCRYPTO]`
 /// Agile AES-256-CBC + SHA-512 (100,000 spins) OLE2 container.
-pub fn encrypt_ooxml_agile(zip_bytes: &[u8], password: &str) -> Result<Vec<u8>, EasyOfficeError> {
+pub fn encrypt_ooxml_agile(
+    zip_bytes: &[u8],
+    password: &str,
+) -> Result<Vec<u8>, ConsorsOfficeError> {
     let mut key_data_salt = [0u8; 16];
     let mut password_salt = [0u8; 16];
     let mut secret_key = ZeroizingBuf(vec![0u8; 32]);
     let mut verifier_input = ZeroizingBuf(vec![0u8; 16]);
     let mut hmac_key = ZeroizingBuf(vec![0u8; 64]);
-    let rand_err = |_| EasyOfficeError::SecurityViolation("CSPRNG 난수 생성 실패".to_string());
+    let rand_err = |_| ConsorsOfficeError::SecurityViolation("CSPRNG 난수 생성 실패".to_string());
     getrandom::fill(&mut key_data_salt).map_err(rand_err)?;
     getrandom::fill(&mut password_salt).map_err(rand_err)?;
     getrandom::fill(&mut secret_key.0).map_err(rand_err)?;
@@ -589,28 +600,28 @@ fn encrypt_ooxml_agile_inner(
     secret_key: &[u8; 32],
     verifier_input: &[u8; 16],
     hmac_key: &[u8; 64],
-) -> Result<Vec<u8>, EasyOfficeError> {
+) -> Result<Vec<u8>, ConsorsOfficeError> {
     if zip_bytes.is_empty() {
-        return Err(EasyOfficeError::EmptyPayload);
+        return Err(ConsorsOfficeError::EmptyPayload);
     }
     if zip_bytes.len() > FormatDetector::MAX_PAYLOAD_BYTES {
-        return Err(EasyOfficeError::PayloadTooLarge {
+        return Err(ConsorsOfficeError::PayloadTooLarge {
             actual: zip_bytes.len(),
             max: FormatDetector::MAX_PAYLOAD_BYTES,
         });
     }
     if !zip_bytes.starts_with(&FormatDetector::ZIP_MAGIC) {
-        return Err(EasyOfficeError::InvalidArgument(
+        return Err(ConsorsOfficeError::InvalidArgument(
             "OOXML 암호화 입력은 ZIP 컨테이너여야 합니다.".to_string(),
         ));
     }
     if password.is_empty() {
-        return Err(EasyOfficeError::InvalidArgument(
+        return Err(ConsorsOfficeError::InvalidArgument(
             "암호는 비어 있을 수 없습니다.".to_string(),
         ));
     }
     if !(MIN_SPIN_COUNT..=MAX_SPIN_COUNT).contains(&spin_count) {
-        return Err(EasyOfficeError::InvalidArgument(format!(
+        return Err(ConsorsOfficeError::InvalidArgument(format!(
             "spinCount({spin_count})는 {MIN_SPIN_COUNT}..={MAX_SPIN_COUNT} 범위여야 합니다."
         )));
     }
@@ -623,7 +634,9 @@ fn encrypt_ooxml_agile_inner(
 
     for (seg_idx, chunk) in zip_bytes.chunks(SEGMENT_SIZE).enumerate() {
         let seg_u32 = u32::try_from(seg_idx).map_err(|_| {
-            EasyOfficeError::ResourceBudgetExceeded("암호화 세그먼트 인덱스 오버플로".to_string())
+            ConsorsOfficeError::ResourceBudgetExceeded(
+                "암호화 세그먼트 인덱스 오버플로".to_string(),
+            )
         })?;
         let padded = pad_zero_to_block(chunk, AES_BLOCK_SIZE);
         let iv = agile_iv(

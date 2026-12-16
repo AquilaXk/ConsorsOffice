@@ -3,7 +3,7 @@
 //! Tier 2 고정 문서 스냅샷(`anchor`)에서 가변 필드를 분리하고, 창 밖으로 밀린 선택 셀·활성 PDF 쪽·
 //! 최신 문서 변경분(`contextDelta`)만 이스케이프·바이트 상한 검증을 거쳐 Tier 4 꼬리에 덧붙인다.
 
-use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
+use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
@@ -48,22 +48,22 @@ fn opt_bounded_usize(
     key: &str,
     max: usize,
     what: &str,
-) -> Result<Option<usize>, EasyOfficeError> {
+) -> Result<Option<usize>, ConsorsOfficeError> {
     match StrictJsonValue::get_field(obj, key) {
         None | Some(StrictJsonValue::Null) => Ok(None),
         Some(v) => {
             let n = v.as_u64().ok_or_else(|| {
-                EasyOfficeError::InvalidArgument(format!(
+                ConsorsOfficeError::InvalidArgument(format!(
                     "'contextDelta.{key}'는 음수 없는 정수여야 합니다."
                 ))
             })?;
             let val = usize::try_from(n).map_err(|_| {
-                EasyOfficeError::ResourceBudgetExceeded(format!(
+                ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "{what} 값이 허용 범위를 초과했습니다."
                 ))
             })?;
             if val > max {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "{what}({val})가 상한({max})을 초과했습니다."
                 )));
             }
@@ -74,7 +74,7 @@ fn opt_bounded_usize(
 
 pub fn parse_context_delta(
     entries: &[(String, StrictJsonValue)],
-) -> Result<Option<ContextDelta>, EasyOfficeError> {
+) -> Result<Option<ContextDelta>, ConsorsOfficeError> {
     let Some(val) = StrictJsonValue::get_field(entries, "contextDelta") else {
         return Ok(None);
     };
@@ -83,7 +83,7 @@ pub fn parse_context_delta(
     }
     if let Some(raw) = val.as_str() {
         if raw.len() > MAX_DELTA_TEXT_BYTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "문서 변경분 크기({} bytes)가 상한({MAX_DELTA_TEXT_BYTES} bytes)을 초과했습니다.",
                 raw.len()
             )));
@@ -95,7 +95,7 @@ pub fn parse_context_delta(
         }));
     }
     let obj = val.as_object().ok_or_else(|| {
-        EasyOfficeError::InvalidArgument(
+        ConsorsOfficeError::InvalidArgument(
             "'contextDelta'는 문자열 또는 객체여야 합니다.".to_string(),
         )
     })?;
@@ -107,7 +107,7 @@ pub fn parse_context_delta(
     };
     if let Some(t) = direct_text {
         if t.len() > MAX_DELTA_TEXT_BYTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "문서 변경분 크기({} bytes)가 상한({MAX_DELTA_TEXT_BYTES} bytes)을 초과했습니다.",
                 t.len()
             )));
@@ -117,19 +117,19 @@ pub fn parse_context_delta(
     if let Some(lines_val) = StrictJsonValue::get_field(obj, "lines") {
         if !matches!(lines_val, StrictJsonValue::Null) {
             let arr = lines_val.as_array().ok_or_else(|| {
-                EasyOfficeError::InvalidArgument(
+                ConsorsOfficeError::InvalidArgument(
                     "'contextDelta.lines'는 문자열 배열이어야 합니다.".to_string(),
                 )
             })?;
             for item in arr {
                 let line = item.as_str().ok_or_else(|| {
-                    EasyOfficeError::InvalidArgument(
+                    ConsorsOfficeError::InvalidArgument(
                         "'contextDelta.lines' 항목은 문자열이어야 합니다.".to_string(),
                     )
                 })?;
                 let add = line.len() + usize::from(!summary.is_empty());
                 if summary.len().saturating_add(add) > MAX_DELTA_TEXT_BYTES {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "문서 변경분 줄 총 크기가 상한({MAX_DELTA_TEXT_BYTES} bytes)을 초과했습니다."
                     )));
                 }
@@ -153,12 +153,12 @@ pub fn parse_context_delta(
     if let Some(up_val) = StrictJsonValue::get_field(obj, "updatedParagraphs") {
         if !matches!(up_val, StrictJsonValue::Null) {
             let items = up_val.as_array().ok_or_else(|| {
-                EasyOfficeError::InvalidArgument(
+                ConsorsOfficeError::InvalidArgument(
                     "'contextDelta.updatedParagraphs'는 배열이어야 합니다.".to_string(),
                 )
             })?;
             if items.len() > MAX_DELTA_UPDATED_PARAGRAPHS {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "변경 문단 수({})가 상한({MAX_DELTA_UPDATED_PARAGRAPHS}개)을 초과했습니다.",
                     items.len()
                 )));
@@ -166,27 +166,27 @@ pub fn parse_context_delta(
             let mut total_bytes = summary.len();
             for item in items {
                 let p_obj = item.as_object().ok_or_else(|| {
-                    EasyOfficeError::InvalidArgument(
+                    ConsorsOfficeError::InvalidArgument(
                         "변경 문단 항목은 객체여야 합니다.".to_string(),
                     )
                 })?;
                 let idx_u64 = StrictJsonValue::get_field(p_obj, "index")
                     .and_then(StrictJsonValue::as_u64)
                     .ok_or_else(|| {
-                        EasyOfficeError::InvalidArgument(
+                        ConsorsOfficeError::InvalidArgument(
                             "변경 문단 항목에는 음수 없는 정수 'index'가 필요합니다.".to_string(),
                         )
                     })?;
                 let index = usize::try_from(idx_u64).unwrap_or(usize::MAX);
                 if index >= MAX_DOC_PARAGRAPHS {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                         "변경 문단 인덱스가 상한을 초과했습니다.".to_string(),
                     ));
                 }
                 let text = opt_str(p_obj, "text")?.unwrap_or("");
                 total_bytes = total_bytes.saturating_add(text.len());
                 if total_bytes > MAX_DELTA_TEXT_BYTES {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "변경 문단 총 크기가 상한({MAX_DELTA_TEXT_BYTES} bytes)을 초과했습니다."
                     )));
                 }

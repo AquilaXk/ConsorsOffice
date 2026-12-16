@@ -1,5 +1,5 @@
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::base64_codec;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::base64_codec;
 
 fn tiny_png_base64() -> String {
     let mut bytes = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
@@ -7,8 +7,8 @@ fn tiny_png_base64() -> String {
         out.extend_from_slice(&(data.len() as u32).to_be_bytes());
         out.extend_from_slice(kind);
         out.extend_from_slice(data);
-        let crc = easyoffice_formats::IeeeCrc32::update(
-            easyoffice_formats::IeeeCrc32::checksum(kind),
+        let crc = consorsoffice_formats::IeeeCrc32::update(
+            consorsoffice_formats::IeeeCrc32::checksum(kind),
             data,
         );
         out.extend_from_slice(&crc.to_be_bytes());
@@ -43,17 +43,17 @@ fn ipc_save_and_open_roundtrips_doc_theme_protection_and_image_arrange() {
         b64 = png_b64
     );
 
-    let saved =
-        EasyOfficeIpcRouter::dispatch("convert_document_format", &save_payload).expect("save docx");
-    let root = easyoffice_formats::StrictJsonValue::parse(&saved).expect("parse save json");
+    let saved = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &save_payload)
+        .expect("save docx");
+    let root = consorsoffice_formats::StrictJsonValue::parse(&saved).expect("parse save json");
     let entries = root.as_object().expect("save obj");
-    let docx_b64 = easyoffice_formats::StrictJsonValue::get_str(entries, "convertedBase64")
+    let docx_b64 = consorsoffice_formats::StrictJsonValue::get_str(entries, "convertedBase64")
         .expect("convertedBase64");
 
     let open_payload = format!(
         "{{\"action\":\"decode\",\"fileName\":\"stage4.docx\",\"sourceBase64\":\"{docx_b64}\"}}"
     );
-    let opened = EasyOfficeIpcRouter::dispatch("convert_document_format", &open_payload)
+    let opened = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &open_payload)
         .expect("decode docx");
     assert!(
         opened.contains("\"docTheme\":{\"name\":\"패싯\""),
@@ -88,7 +88,7 @@ fn ipc_rejects_hostile_doc_theme_protection_and_image_arrange() {
         "{\"targetFormat\":\"docx\",\"docProtection\":{\"edit\":\"adminOnly\",\"enforcement\":true},\"blocks\":[]}".to_string(),
     ];
     for case in bad_cases {
-        let res = EasyOfficeIpcRouter::dispatch("convert_document_format", &case);
+        let res = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &case);
         assert!(
             res.is_err(),
             "expected rejection for hostile payload: {case}"

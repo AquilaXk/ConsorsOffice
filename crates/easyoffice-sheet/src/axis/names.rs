@@ -8,7 +8,7 @@
 //! scope takes the new name.
 
 use super::{rewrite_formula_refs, rewrite_sheet_names, AxisEdit, SheetChange};
-use easyoffice_formats::DefinedName;
+use consorsoffice_formats::DefinedName;
 
 /// `defs` with their references moved for `edit` of `target`, or `None` when nothing moves.
 pub fn shift_names(

@@ -4,9 +4,9 @@
 // third-party documents), the saved files are re-parsed with the same WASM and compared with the
 // expected character shapes, paragraph shapes and table placement.
 //
-//   node scripts/hwp-roundtrip-cdp.mjs --app <easyoffice-app.exe> --chrome <chrome.exe> [--port 8861] [--out <dir>]
+//   node scripts/hwp-roundtrip-cdp.mjs --app <consorsoffice-app.exe> --chrome <chrome.exe> [--port 8861] [--out <dir>]
 //
-// Needs `node scripts/checkout-rhwp.mjs && node scripts/build-hwp-studio.mjs` and a built easyoffice-app.
+// Needs `node scripts/checkout-rhwp.mjs && node scripts/build-hwp-studio.mjs` and a built consorsoffice-app.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -356,7 +356,7 @@ async function autosaveReload(cdp, mod, bytes, name) {
   await sleep(500);
   await editFirstThreeChars(cdp);
   await sleep(7000);
-  const idb = `(async () => { const db = await new Promise((res, rej) => { const q = indexedDB.open("easyoffice.hwp.autosave.v1"); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); const rows = await new Promise((res) => { const r = db.transaction("meta").objectStore("meta").getAll(); r.onsuccess = () => res(r.result); }); return JSON.stringify(rows); })()`;
+  const idb = `(async () => { const db = await new Promise((res, rej) => { const q = indexedDB.open("consorsoffice.hwp.autosave.v1"); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); const rows = await new Promise((res) => { const r = db.transaction("meta").objectStore("meta").getAll(); r.onsuccess = () => res(r.result); }); return JSON.stringify(rows); })()`;
   const stored = JSON.parse(await cdp.evalJs(idb));
   await cdp.send("Page.navigate", { url: `http://127.0.0.1:${PORT}/?module=HWP&win=cdp-roundtrip` });
   await sleep(1500);
@@ -378,7 +378,7 @@ async function autosaveReload(cdp, mod, bytes, name) {
 }
 
 async function main() {
-  if (!APP || !CHROME) throw new Error("usage: --app <easyoffice-app.exe> --chrome <chrome.exe>");
+  if (!APP || !CHROME) throw new Error("usage: --app <consorsoffice-app.exe> --chrome <chrome.exe>");
   const mod = await loadWasm();
   const doc = buildFixtureDoc(mod);
   const hwp = doc.exportHwp();

@@ -8,7 +8,7 @@
   const MAX_SCANNED_CELLS = 400000;
   const MAX_LISTED = 1000;
   const MAX_IGNORED = 4096;
-  const RULES_STORAGE_KEY = "easyoffice.sheet.error-check-rules";
+  const RULES_STORAGE_KEY = "consorsoffice.sheet.error-check-rules";
   const DEFAULT_RULES = Object.freeze({ evalError: true, inconsistent: true, numberAsText: true, omittedAdjacent: true });
   const ERROR_RE = /^#(?:DIV\/0!|N\/A|NAME\?|NULL!|NUM!|REF!|VALUE!|SPILL!|CALC!|BLOCKED!|CONNECT!)$/;
   const NUM_LITERAL_RE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;

@@ -10,7 +10,7 @@ use crate::rich_notes::{
 };
 use crate::rich_xml::{push_marked_run, RunMarks};
 use crate::xml_stream::{attr, Attrs, XmlEvent, XmlReader};
-use crate::{EasyOfficeError, RichRun, RichScript};
+use crate::{ConsorsOfficeError, RichRun, RichScript};
 
 fn append_bounded_text(
     out: &mut String,
@@ -18,7 +18,7 @@ fn append_bounded_text(
     strip_leading_space: &mut bool,
     what: &str,
     budget: &mut DecodeBudget,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let s = if *strip_leading_space && !piece.is_empty() {
         *strip_leading_space = false;
         piece.strip_prefix(' ').unwrap_or(piece)
@@ -29,7 +29,7 @@ fn append_bounded_text(
         return Ok(());
     }
     if out.len().saturating_add(s.len()) > MAX_NOTE_TEXT_BYTES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "{what} 본문이 상한({MAX_NOTE_TEXT_BYTES} bytes)을 초과했습니다."
         )));
     }
@@ -45,7 +45,7 @@ pub(super) fn read_docx_notes(
     kind: RichNoteKind,
     notes: &mut Vec<RichNote>,
     budget: &mut DecodeBudget,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let Some(xml) = xml else {
         return Ok(());
     };
@@ -82,7 +82,7 @@ pub(super) fn read_docx_notes(
                         continue;
                     };
                     if notes.len() >= MAX_NOTES_PER_DOCUMENT {
-                        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                             "DOCX 각주·미주 수가 상한({MAX_NOTES_PER_DOCUMENT})을 초과했습니다."
                         )));
                     }
@@ -174,7 +174,7 @@ pub(super) fn read_docx_notes(
 pub(super) fn read_docx_comments(
     xml: Option<&str>,
     budget: &mut DecodeBudget,
-) -> Result<Vec<RichComment>, EasyOfficeError> {
+) -> Result<Vec<RichComment>, ConsorsOfficeError> {
     let Some(xml) = xml else {
         return Ok(Vec::new());
     };
@@ -200,20 +200,20 @@ pub(super) fn read_docx_comments(
                         continue;
                     };
                     if comments.len() >= MAX_COMMENTS_PER_DOCUMENT {
-                        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                             "DOCX 메모 수가 상한({MAX_COMMENTS_PER_DOCUMENT})을 초과했습니다."
                         )));
                     }
                     let author =
                         attr(&attrs, "w:author").map_or_else(String::new, |v| v.into_owned());
                     if author.len() > MAX_AUTHOR_BYTES {
-                        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                             "DOCX 메모 작성자 길이가 상한({MAX_AUTHOR_BYTES} bytes)을 초과했습니다."
                         )));
                     }
                     let date = attr(&attrs, "w:date").map_or_else(String::new, |v| v.into_owned());
                     if date.len() > MAX_DATE_BYTES {
-                        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                             "DOCX 메모 날짜 길이가 상한({MAX_DATE_BYTES} bytes)을 초과했습니다."
                         )));
                     }
@@ -290,7 +290,7 @@ pub(super) fn read_docx_comments(
 }
 
 impl DocxWalker {
-    pub(super) fn flush_current_run_text(&mut self) -> Result<(), EasyOfficeError> {
+    pub(super) fn flush_current_run_text(&mut self) -> Result<(), ConsorsOfficeError> {
         if self.cur_text.is_empty() {
             return Ok(());
         }
@@ -323,12 +323,12 @@ impl DocxWalker {
         &mut self,
         name: &str,
         attrs: &Attrs<'_>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         match name {
             "w:ins" | "w:del" if !self.in_ppr && !self.in_rpr => {
                 self.revision_count += 1;
                 if self.revision_count > MAX_REVISIONS_PER_DOCUMENT {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "DOCX 변경 추적 수가 상한({MAX_REVISIONS_PER_DOCUMENT})을 초과했습니다."
                     )));
                 }
@@ -337,13 +337,13 @@ impl DocxWalker {
                     .unwrap_or(0);
                 let author = attr(attrs, "w:author").map_or_else(String::new, |v| v.into_owned());
                 if author.len() > MAX_AUTHOR_BYTES {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "DOCX 변경 작성자 길이가 상한({MAX_AUTHOR_BYTES} bytes)을 초과했습니다."
                     )));
                 }
                 let date = attr(attrs, "w:date").map_or_else(String::new, |v| v.into_owned());
                 if date.len() > MAX_DATE_BYTES {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "DOCX 변경 날짜 길이가 상한({MAX_DATE_BYTES} bytes)을 초과했습니다."
                     )));
                 }
@@ -362,7 +362,7 @@ impl DocxWalker {
             "w:commentRangeStart" if !self.in_ppr && !self.in_rpr => {
                 if let Some(id) = attr(attrs, "w:id").and_then(|v| v.trim().parse::<u32>().ok()) {
                     if self.active_comment_ranges.len() >= MAX_ACTIVE_COMMENT_RANGES {
-                        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                             "DOCX 활성 메모 범위 중첩이 상한({MAX_ACTIVE_COMMENT_RANGES})을 초과했습니다."
                         )));
                     }

@@ -1,4 +1,4 @@
-use easyoffice_formats::{
+use consorsoffice_formats::{
     encode_sheet_pdf, AxisBound, EmptyCells, OdfCodec, SheetPage, SheetStyling, Sparkline,
     SparklineColors, SparklineGroup, SparklineKind,
 };

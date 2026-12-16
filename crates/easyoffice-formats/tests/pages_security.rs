@@ -2,10 +2,10 @@ mod pages_fixture;
 
 use std::time::{Duration, Instant};
 
-use easyoffice_formats::pages_iwa::{decompress_iwa, snappy_decompress, split_records};
-use easyoffice_formats::pages_proto::{ArchiveObject, Message, ObjectTable};
-use easyoffice_formats::{
-    EasyOfficeError, UniversalFormatConverter, ZipArchiveCodec, ZipSecurityPolicy,
+use consorsoffice_formats::pages_iwa::{decompress_iwa, snappy_decompress, split_records};
+use consorsoffice_formats::pages_proto::{ArchiveObject, Message, ObjectTable};
+use consorsoffice_formats::{
+    ConsorsOfficeError, UniversalFormatConverter, ZipArchiveCodec, ZipSecurityPolicy,
 };
 use pages_fixture::*;
 
@@ -104,7 +104,7 @@ fn random_protobuf_never_panics_and_respects_caps() {
     let flood = [0x08u8, 0x01].repeat(70_000);
     assert!(matches!(
         Message::parse(&flood),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
     assert!(start.elapsed() < TIME_BOUND);
 }
@@ -142,7 +142,7 @@ fn many_chunks_cannot_exceed_the_document_budget() {
     let mut budget = 1_000_000usize;
     assert!(matches!(
         decompress_iwa(&many, &mut budget),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 

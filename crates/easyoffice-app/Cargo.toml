@@ -1,16 +1,16 @@
 [package]
-name = "easyoffice-app"
+name = "consorsoffice-app"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
 [lib]
-name = "easyoffice_app"
+name = "consorsoffice_app"
 path = "src/lib.rs"
 
 [[bin]]
-name = "easyoffice-app"
+name = "consorsoffice-app"
 path = "src/main.rs"
 
 [features]
@@ -19,9 +19,9 @@ path = "src/main.rs"
 embed-hwp-studio = []
 
 [dependencies]
-easyoffice-formats = { path = "../easyoffice-formats" }
-easyoffice-sheet = { path = "../easyoffice-sheet" }
-easyoffice-layout = { path = "../easyoffice-layout" }
+consorsoffice-formats = { path = "../easyoffice-formats" }
+consorsoffice-sheet = { path = "../easyoffice-sheet" }
+consorsoffice-layout = { path = "../easyoffice-layout" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }

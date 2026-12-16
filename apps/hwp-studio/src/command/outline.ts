@@ -1,4 +1,4 @@
-// EasyOffice: 서식 > 개요 번호 모양 (PD-447), Ctrl+K,O. The dialog follows the official help page: 시작 번호 방식 (앞 구역의 개요 번호에
+// ConsorsOffice: 서식 > 개요 번호 모양 (PD-447), Ctrl+K,O. The dialog follows the official help page: 시작 번호 방식 (앞 구역의 개요 번호에
 // 이어, 새 번호로 시작 and the 1수준 시작 번호), 적용 범위 (새 구역으로, 문서 전체, 현재 구역), the list of shapes and 설정. It is built from the
 // editor's own dialog kit (`ModalDialog`, `.dialog-section`, `.dialog-row`, the radio list `.nd-radio-group` of the 문단 번호 모양 dialog).
 // The model and the engine calls are outline-model.ts.

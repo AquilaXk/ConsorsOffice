@@ -7,10 +7,10 @@ import { findChrome } from "./hwp-studio-harness.mjs";
 
 // The sheet in a real headless browser against the real engine (PD-280): the edit box that grows with its text and the
 // movement keys, driven by key and mouse events over CDP with the browser's own profile. It needs a built
-// `easyoffice-app` (`EO_APP`, or `target-193/debug` or `target/debug` of this checkout) and a Chrome (`CHROME_PATH` or the
+// `consorsoffice-app` (`EO_APP`, or `target-193/debug` or `target/debug` of this checkout) and a Chrome (`CHROME_PATH` or the
 // usual install places); without them the tests are skipped.
 
-const exe = process.platform === "win32" ? "easyoffice-app.exe" : "easyoffice-app";
+const exe = process.platform === "win32" ? "consorsoffice-app.exe" : "consorsoffice-app";
 const APP = [process.env.EO_APP, ...["target-193", "target"].map((dir) => path.join(REPO, dir, "debug", exe))].find((file) => file && fs.existsSync(file));
 let CHROME = null;
 try {
@@ -18,7 +18,7 @@ try {
 } catch {
   CHROME = null;
 }
-const skip = !APP || !CHROME ? "needs a built easyoffice-app and a Chrome (EO_APP, CHROME_PATH)" : false;
+const skip = !APP || !CHROME ? "needs a built consorsoffice-app and a Chrome (EO_APP, CHROME_PATH)" : false;
 
 const KEYS = {
   Enter: [13, "Enter"], Tab: [9, "Tab"], Backspace: [8, "Backspace"], Escape: [27, "Escape"], Home: [36, "Home"], End: [35, "End"], PageUp: [33, "PageUp"], PageDown: [34, "PageDown"], F2: [113, "F2"], F3: [114, "F3"],
@@ -666,7 +666,7 @@ test("screen default font applies Malgun Gothic 11pt stack, separates headers an
     const api = window.__EASYOFFICE_WORKSPACE_API__;
     const resp = await fetch("/api/ipc", {
       method: "POST",
-      headers: { "Content-Type": "application/json", "X-EasyOffice-Ipc": "1" },
+      headers: { "Content-Type": "application/json", "X-ConsorsOffice-Ipc": "1" },
       body: JSON.stringify({
         command: "convert_document_format",
         payload: JSON.stringify({
@@ -747,7 +747,7 @@ test("defaultFont editing syncs rows, keeps empty/single-wrap/manual rows aligne
     await js(`(async () => {
       const resp = await fetch("/api/ipc", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-EasyOffice-Ipc": "1" },
+        headers: { "Content-Type": "application/json", "X-ConsorsOffice-Ipc": "1" },
         body: JSON.stringify({
           command: "convert_document_format",
           payload: JSON.stringify({

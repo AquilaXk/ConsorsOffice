@@ -3,7 +3,7 @@
 //! double-byte pages 932, 936, 949 and 950 (PD-181). A byte that no table maps is shown as U+FFFD
 //! and reported, never guessed.
 
-use easyoffice_formats::{DecodedContent, RichBlock, UniversalFormatConverter};
+use consorsoffice_formats::{DecodedContent, RichBlock, UniversalFormatConverter};
 use std::time::Instant;
 
 fn read_bytes(rtf: &[u8]) -> (String, Vec<String>) {

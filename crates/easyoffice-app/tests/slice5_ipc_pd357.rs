@@ -1,8 +1,8 @@
 //! Slice 5 (PD-357): IPC roundtrip & Fail-Closed bounds for `DOC` spacing (`spaceBeforeTwips`/`spaceAfterTwips`),
 //! rich `cellParagraphs` (DOCX/ODT), and multi-page PDF `pdfPages` extraction on `decode`.
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{
     base64_codec, DocumentFormat, StrictJsonValue, UniversalDocumentModel, UniversalFormatConverter,
 };
 
@@ -70,7 +70,7 @@ fn ipc_roundtrips_doc_spacing_and_table_cell_paragraphs_across_docx_and_odt() {
               ]
             }}"##
         );
-        let save_resp = EasyOfficeIpcRouter::dispatch("convert_document_format", &save_req)
+        let save_resp = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &save_req)
             .unwrap_or_else(|e| panic!("{target} save failed: {e}"));
         let save_obj = json_obj(&save_resp);
         let warnings = StrictJsonValue::get_field(&save_obj, "warnings")
@@ -89,7 +89,7 @@ fn ipc_roundtrips_doc_spacing_and_table_cell_paragraphs_across_docx_and_odt() {
             base64_codec::encode(&bytes)
         );
         let dec_resp =
-            EasyOfficeIpcRouter::dispatch("convert_document_format", &decode_req).unwrap();
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &decode_req).unwrap();
         assert!(
             dec_resp.contains("\"spaceBeforeTwips\":240"),
             "{target}: {dec_resp}"
@@ -140,7 +140,7 @@ fn ipc_rejects_malformed_spacing_and_cell_paragraphs_fail_closed() {
         r#"{"targetFormat":"docx","title":"bad","blocks":[{"type":"table","rows":[[{"text":"a"}]],"cellParagraphs":[{"row":0,"col":0,"paragraphs":[{"lineSpacingPercent":9999,"runs":[{"text":"a"}]}]}]}]}"#,
     ] {
         assert!(
-            EasyOfficeIpcRouter::dispatch("convert_document_format", bad_req).is_err(),
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", bad_req).is_err(),
             "expected failure for {bad_req}"
         );
     }
@@ -167,7 +167,7 @@ fn pdf_decode_exposes_per_page_text_for_cross_module_search() {
         r#"{{"action":"decode","fileName":"multi.pdf","sourceBase64":"{}"}}"#,
         base64_codec::encode(&pdf_bytes)
     );
-    let resp = EasyOfficeIpcRouter::dispatch("convert_document_format", &decode_req).unwrap();
+    let resp = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &decode_req).unwrap();
     let parsed = json_obj(&resp);
     let pages = StrictJsonValue::get_field(&parsed, "pdfPages")
         .and_then(StrictJsonValue::as_array)

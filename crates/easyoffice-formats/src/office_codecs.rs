@@ -24,7 +24,7 @@ use crate::sheet_styling::{
     merges_clear_of_tables, sheet_states, unique_table_names, SheetState, SheetStyling,
     TableRegistry,
 };
-use crate::{EasyOfficeError, XmlSanitizer, ZipArchiveCodec, ZipSecurityPolicy};
+use crate::{ConsorsOfficeError, XmlSanitizer, ZipArchiveCodec, ZipSecurityPolicy};
 use std::sync::Arc;
 
 /// Payload for OOXML WordprocessingML (`.docx`).
@@ -80,7 +80,7 @@ impl OoxmlCodec {
     /// workbook part that lists millions of them from becoming millions of scans (PD-175).
     pub const MAX_XLSX_SHEETS: usize = 1_024;
 
-    pub fn pack_docx(payload: &OoxmlDocxPayload) -> Result<Vec<u8>, EasyOfficeError> {
+    pub fn pack_docx(payload: &OoxmlDocxPayload) -> Result<Vec<u8>, ConsorsOfficeError> {
         let content_types = concat!(
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
             "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">",
@@ -141,11 +141,11 @@ impl OoxmlCodec {
         ])
     }
 
-    pub fn unpack_docx(bytes: &[u8]) -> Result<OoxmlDocxPayload, EasyOfficeError> {
+    pub fn unpack_docx(bytes: &[u8]) -> Result<OoxmlDocxPayload, ConsorsOfficeError> {
         let entries = ZipArchiveCodec::unpack(bytes, &ZipSecurityPolicy::default())?;
         let parts = checked_zip_xml_entries(&entries)?;
         let xml = checked_part(&parts, "word/document.xml").ok_or_else(|| {
-            EasyOfficeError::CorruptedContainer(
+            ConsorsOfficeError::CorruptedContainer(
                 "DOCX 필수 엔트리 'word/document.xml'이 누락되었습니다.".to_string(),
             )
         })?;
@@ -205,11 +205,11 @@ impl OoxmlCodec {
         })
     }
 
-    pub fn pack_xlsx(payload: &OoxmlXlsxPayload) -> Result<Vec<u8>, EasyOfficeError> {
+    pub fn pack_xlsx(payload: &OoxmlXlsxPayload) -> Result<Vec<u8>, ConsorsOfficeError> {
         Self::pack_xlsx_multi(&[(payload.sheet_name.clone(), payload.cells.clone())])
     }
 
-    pub fn pack_xlsx_multi(sheets: &[OdsUnpacked]) -> Result<Vec<u8>, EasyOfficeError> {
+    pub fn pack_xlsx_multi(sheets: &[OdsUnpacked]) -> Result<Vec<u8>, ConsorsOfficeError> {
         Self::pack_xlsx_multi_with_formula_cache(sheets, &[])
     }
 
@@ -219,7 +219,7 @@ impl OoxmlCodec {
     pub fn pack_xlsx_multi_with_formula_cache(
         sheets: &[OdsUnpacked],
         caches: &[XlsxFormulaCache],
-    ) -> Result<Vec<u8>, EasyOfficeError> {
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
         Self::pack_xlsx_multi_styled(sheets, caches, &[])
     }
 
@@ -231,7 +231,7 @@ impl OoxmlCodec {
         sheets: &[OdsUnpacked],
         caches: &[XlsxFormulaCache],
         stylings: &[SheetStyling],
-    ) -> Result<Vec<u8>, EasyOfficeError> {
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
         let default_sheet = vec![("Sheet1".to_string(), Vec::new())];
         let active_sheets = if sheets.is_empty() {
             default_sheet.as_slice()
@@ -245,7 +245,7 @@ impl OoxmlCodec {
         let style_table = XlsxStyleTable::build(stylings);
         // A workbook the reader would cut short is not written (a cell past the limit would lose its format).
         if !style_table.within_read_limits() {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "서로 다른 셀 서식이 65,535가지를 넘어 XLSX로 저장할 수 없습니다.".to_string(),
             ));
         }
@@ -494,9 +494,9 @@ impl OoxmlCodec {
 
     /// Fails when a workbook lists more than [`Self::MAX_XLSX_SHEETS`] worksheets, so a file this
     /// codec writes is one it can read back.
-    fn check_sheet_count(count: usize) -> Result<(), EasyOfficeError> {
+    fn check_sheet_count(count: usize) -> Result<(), ConsorsOfficeError> {
         if count > Self::MAX_XLSX_SHEETS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "XLSX 워크시트 개수({count})가 허용 상한({})을 초과했습니다.",
                 Self::MAX_XLSX_SHEETS
             )));
@@ -504,7 +504,7 @@ impl OoxmlCodec {
         Ok(())
     }
 
-    pub fn unpack_xlsx(bytes: &[u8]) -> Result<OoxmlXlsxPayload, EasyOfficeError> {
+    pub fn unpack_xlsx(bytes: &[u8]) -> Result<OoxmlXlsxPayload, ConsorsOfficeError> {
         let mut sheets = Self::unpack_xlsx_multi(bytes)?;
         let (sheet_name, cells) = if sheets.is_empty() {
             ("Sheet1".to_string(), Vec::new())
@@ -514,14 +514,14 @@ impl OoxmlCodec {
         Ok(OoxmlXlsxPayload { sheet_name, cells })
     }
 
-    pub fn unpack_xlsx_multi(bytes: &[u8]) -> Result<Vec<OdsUnpacked>, EasyOfficeError> {
+    pub fn unpack_xlsx_multi(bytes: &[u8]) -> Result<Vec<OdsUnpacked>, ConsorsOfficeError> {
         Ok(Self::unpack_xlsx_inner(bytes, false)?.0)
     }
 
     /// Cell formatting and column widths of every sheet, keyed by sheet name (PD-089).
     pub fn unpack_xlsx_styling(
         bytes: &[u8],
-    ) -> Result<Vec<(String, SheetStyling)>, EasyOfficeError> {
+    ) -> Result<Vec<(String, SheetStyling)>, ConsorsOfficeError> {
         Ok(Self::unpack_xlsx_inner(bytes, true)?.1)
     }
 
@@ -532,7 +532,7 @@ impl OoxmlCodec {
     )]
     pub fn unpack_xlsx_with_styling(
         bytes: &[u8],
-    ) -> Result<(Vec<OdsUnpacked>, Vec<(String, SheetStyling)>), EasyOfficeError> {
+    ) -> Result<(Vec<OdsUnpacked>, Vec<(String, SheetStyling)>), ConsorsOfficeError> {
         Self::unpack_xlsx_inner(bytes, true)
     }
 
@@ -543,7 +543,7 @@ impl OoxmlCodec {
     fn unpack_xlsx_inner(
         bytes: &[u8],
         with_styling: bool,
-    ) -> Result<(Vec<OdsUnpacked>, Vec<(String, SheetStyling)>), EasyOfficeError> {
+    ) -> Result<(Vec<OdsUnpacked>, Vec<(String, SheetStyling)>), ConsorsOfficeError> {
         let entries = ZipArchiveCodec::unpack(bytes, &ZipSecurityPolicy::default())?;
         validate_zip_xml_entries(&entries)?;
         let entry_by_path: std::collections::HashMap<&str, &[u8]> = entries
@@ -554,19 +554,20 @@ impl OoxmlCodec {
             .get("xl/workbook.xml")
             .copied()
             .ok_or_else(|| {
-                EasyOfficeError::CorruptedContainer(
+                ConsorsOfficeError::CorruptedContainer(
                     "XLSX 필수 엔트리 'xl/workbook.xml'이 누락되었습니다.".to_string(),
                 )
             })?;
-        let wb_xml = std::str::from_utf8(wb_data)
-            .map_err(|_| EasyOfficeError::InvalidUtf8("xl/workbook.xml UTF-8 오류".to_string()))?;
+        let wb_xml = std::str::from_utf8(wb_data).map_err(|_| {
+            ConsorsOfficeError::InvalidUtf8("xl/workbook.xml UTF-8 오류".to_string())
+        })?;
         XmlSanitizer::validate_safe_xml(wb_xml)?;
 
         let mut rel_targets: std::collections::HashMap<String, String> =
             std::collections::HashMap::new();
         if let Some(&rels_data) = entry_by_path.get("xl/_rels/workbook.xml.rels") {
             let rels_xml = std::str::from_utf8(rels_data).map_err(|_| {
-                EasyOfficeError::InvalidUtf8("xl/_rels/workbook.xml.rels UTF-8 오류".to_string())
+                ConsorsOfficeError::InvalidUtf8("xl/_rels/workbook.xml.rels UTF-8 오류".to_string())
             })?;
             XmlSanitizer::validate_safe_xml(rels_xml)?;
             for (r_attrs, _) in extract_balanced_elements(rels_xml, "Relationship") {
@@ -589,7 +590,7 @@ impl OoxmlCodec {
         let mut shared_strings = SharedStrings::default();
         if let Some(&sst_data) = entry_by_path.get("xl/sharedStrings.xml") {
             let sst_xml = std::str::from_utf8(sst_data).map_err(|_| {
-                EasyOfficeError::InvalidUtf8("xl/sharedStrings.xml UTF-8 오류".to_string())
+                ConsorsOfficeError::InvalidUtf8("xl/sharedStrings.xml UTF-8 오류".to_string())
             })?;
             XmlSanitizer::validate_safe_xml(sst_xml)?;
             shared_strings = read_shared_strings(sst_xml)?;
@@ -669,7 +670,7 @@ impl OoxmlCodec {
                 });
             let Some((&part_path, &s_data)) = part else {
                 if idx == 0 {
-                    return Err(EasyOfficeError::CorruptedContainer(
+                    return Err(ConsorsOfficeError::CorruptedContainer(
                         "XLSX 필수 엔트리 'xl/worksheets/sheet1.xml'이 누락되었습니다.".to_string(),
                     ));
                 }
@@ -678,12 +679,12 @@ impl OoxmlCodec {
             // Each worksheet part is scanned once: naming one part from many `<sheet>` entries
             // would repeat the scan (and its copies) per entry.
             if !scanned_parts.insert(part_path) {
-                return Err(EasyOfficeError::CorruptedContainer(format!(
+                return Err(ConsorsOfficeError::CorruptedContainer(format!(
                     "XLSX 워크시트 파트 '{part_path}'를 여러 시트가 가리킵니다."
                 )));
             }
             let sheet_xml = std::str::from_utf8(s_data).map_err(|_| {
-                EasyOfficeError::InvalidUtf8("xl/worksheets/sheet.xml UTF-8 오류".to_string())
+                ConsorsOfficeError::InvalidUtf8("xl/worksheets/sheet.xml UTF-8 오류".to_string())
             })?;
             XmlSanitizer::validate_safe_xml(sheet_xml)?;
             let scan = scan_worksheet(
@@ -842,13 +843,13 @@ pub(crate) use crate::encrypted_container::{
 /// entity declarations once. A reader that takes its parts from here does not check them again.
 pub(crate) fn checked_zip_xml_entries(
     entries: &[crate::ZipArchiveEntry],
-) -> Result<Vec<(&str, &str)>, EasyOfficeError> {
+) -> Result<Vec<(&str, &str)>, ConsorsOfficeError> {
     checked_zip_xml_entries_for(entries, None)
 }
 
 pub(crate) fn validate_zip_xml_entries(
     entries: &[crate::ZipArchiveEntry],
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     validate_zip_xml_entries_for(entries, None)
 }
 

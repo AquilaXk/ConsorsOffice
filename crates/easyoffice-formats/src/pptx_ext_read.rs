@@ -21,7 +21,7 @@ use crate::rich_slide_ext::{
     MAX_SPACING_CPT, MIN_LINE_SPACING_PCT, WHEEL_SPOKES,
 };
 use crate::xml_stream::{attr, XmlEvent};
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 
 mod shape_fx;
 mod text_fx;
@@ -384,7 +384,7 @@ pub(crate) fn scan_fx(
 pub(crate) fn parse_bg(
     events: &[XmlEvent<'_>],
     ctx: &mut SlideCtx<'_>,
-) -> Result<Option<SlideBackground>, EasyOfficeError> {
+) -> Result<Option<SlideBackground>, ConsorsOfficeError> {
     let (mut stops, mut angle, mut rid) = (Vec::<String>::new(), 0u16, None::<String>);
     let (mut solid, mut kind) = (None::<String>, "");
     let mut stack: Vec<&str> = Vec::new();
@@ -539,7 +539,7 @@ pub(crate) fn parse_timing(
     events: &[XmlEvent<'_>],
     out: &mut Vec<RawAnim>,
     ctx: &mut SlideCtx<'_>,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let mut stack: Vec<&str> = Vec::new();
     let mut cur: Option<(usize, RawAnim, bool)> = None;
     // The trigger sequence being read (`nodeType="interactiveSeq"`): the depth of its `p:cTn` and the shape its click starts.
@@ -681,7 +681,7 @@ pub(crate) fn parse_timing(
                         let path_ok = (a.effect == AnimEffect::MotionPath) == a.path.is_some();
                         if !a.spid.is_empty() && path_ok && !in_bad_trigger {
                             if out.len() >= MAX_SLIDE_ANIMS {
-                                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                                     "PPTX 슬라이드 애니메이션 수가 상한({MAX_SLIDE_ANIMS})을 초과했습니다."
                                 )));
                             }
@@ -802,7 +802,7 @@ pub(crate) fn finish_ext(
     mut acc: ExtAccum,
     els: &mut [SlideElement],
     hidden: bool,
-) -> Result<SlideExt, EasyOfficeError> {
+) -> Result<SlideExt, ConsorsOfficeError> {
     let mut taken = HashSet::new();
     // Two objects with one name keep it as their own name; only their ids (which must differ) get a suffix, PD-445.
     let mut renamed: Vec<(usize, String)> = Vec::new();

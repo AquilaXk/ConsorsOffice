@@ -2,7 +2,7 @@
 //! typefaces and the theme color scheme survive a PPTX round trip (the transitions and the advance also an ODP one), and
 //! hostile values in those parts stay inside their limits.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     AnimDir, ColorScheme, DeckSettings, ElementFx, OdfCodec, OoxmlCodec, RichSlide, RichSlideDeck,
     SlideBox, SlideElement, SlideExt, SlideMasterLayout, SlideTextAlign, SlideTransition,
     ZipArchiveCodec, ZipSecurityPolicy,

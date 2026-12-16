@@ -14,8 +14,8 @@ use crate::parser::parse_formula_in;
 use crate::table_index::{TableCtx, TableIndex};
 use crate::SharedExpr;
 use crate::{Expr, FormulaError, PackedCellCoordinate};
-use easyoffice_formats::{
-    defined_name_problem, fold_name, DefinedName, EasyOfficeError, MAX_NAMES,
+use consorsoffice_formats::{
+    defined_name_problem, fold_name, ConsorsOfficeError, DefinedName, MAX_NAMES,
     MAX_NAME_COMMENT_CHARS, MAX_REFERS_TO_CHARS,
 };
 use std::collections::{HashMap, HashSet};
@@ -676,8 +676,12 @@ fn expand_all(
 }
 
 /// The error a request to change the names answers for the definition at `index` with `issue`.
-pub(crate) fn issue_error(defs: &[DefinedName], index: usize, issue: NameIssue) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(format!(
+pub(crate) fn issue_error(
+    defs: &[DefinedName],
+    index: usize,
+    issue: NameIssue,
+) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(format!(
         "이름 정의가 올바르지 않습니다({}번째 {:?}): {}",
         index + 1,
         issue,
@@ -686,9 +690,9 @@ pub(crate) fn issue_error(defs: &[DefinedName], index: usize, issue: NameIssue) 
 }
 
 /// Checks `defs` the way a request to change the names is checked: the first problem is an error.
-pub fn validate_names(defs: &[DefinedName], sheets: &[&str]) -> Result<(), EasyOfficeError> {
+pub fn validate_names(defs: &[DefinedName], sheets: &[&str]) -> Result<(), ConsorsOfficeError> {
     if defs.len() > MAX_NAMES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "이름은 최대 {MAX_NAMES}개까지 정의할 수 있습니다."
         )));
     }

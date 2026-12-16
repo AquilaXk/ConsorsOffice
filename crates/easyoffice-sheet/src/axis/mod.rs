@@ -26,7 +26,7 @@ pub use sheet_ref::{quote_sheet_name, rewrite_sheet_names, SheetChange};
 pub use tables::{shift_table, shift_tables};
 
 use crate::PackedCellCoordinate;
-use easyoffice_formats::{CellBox, EasyOfficeError};
+use consorsoffice_formats::{CellBox, ConsorsOfficeError};
 
 /// Maximum rows permitted in a single row insert/delete operation.
 pub const MAX_ROWS_PER_EDIT: u32 = 10_000;
@@ -73,18 +73,23 @@ impl Axis {
 
 impl AxisEdit {
     /// Validates and constructs an axis edit within worksheet grid and batch limits.
-    pub fn new(axis: Axis, kind: EditKind, at: u32, count: u32) -> Result<Self, EasyOfficeError> {
+    pub fn new(
+        axis: Axis,
+        kind: EditKind,
+        at: u32,
+        count: u32,
+    ) -> Result<Self, ConsorsOfficeError> {
         let (max_extent, max_batch, label) = match axis {
             Axis::Row => (PackedCellCoordinate::MAX_ROWS, MAX_ROWS_PER_EDIT, "행"),
             Axis::Col => (PackedCellCoordinate::MAX_COLS, MAX_COLS_PER_EDIT, "열"),
         };
         if count == 0 || count > max_batch {
-            return Err(EasyOfficeError::InvalidArgument(format!(
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
                 "한 번에 {label} 1~{max_batch}개까지 삽입하거나 삭제할 수 있습니다."
             )));
         }
         if at >= max_extent || (kind == EditKind::Delete && count > max_extent - at) {
-            return Err(EasyOfficeError::InvalidArgument(format!(
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
                 "{label} 위치가 시트 범위를 벗어났습니다."
             )));
         }
@@ -98,12 +103,12 @@ impl AxisEdit {
     }
 
     /// Scopes a row edit to inclusive zero-based columns `first..=last`.
-    pub fn with_cols(self, first: u32, last: u32) -> Result<Self, EasyOfficeError> {
+    pub fn with_cols(self, first: u32, last: u32) -> Result<Self, ConsorsOfficeError> {
         self.scoped(Axis::Row, first, last, PackedCellCoordinate::MAX_COLS)
     }
 
     /// Scopes a column edit to inclusive zero-based rows `first..=last`.
-    pub fn with_rows(self, first: u32, last: u32) -> Result<Self, EasyOfficeError> {
+    pub fn with_rows(self, first: u32, last: u32) -> Result<Self, ConsorsOfficeError> {
         self.scoped(Axis::Col, first, last, PackedCellCoordinate::MAX_ROWS)
     }
 
@@ -113,9 +118,9 @@ impl AxisEdit {
         first: u32,
         last: u32,
         cross_extent: u32,
-    ) -> Result<Self, EasyOfficeError> {
+    ) -> Result<Self, ConsorsOfficeError> {
         if self.axis != axis || first > last || last >= cross_extent {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "범위를 지정한 행·열 편집이 올바르지 않습니다.".to_string(),
             ));
         }

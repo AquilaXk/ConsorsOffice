@@ -1,7 +1,7 @@
 //! The fill and the text colour of a conditional format's `dxf` resolve theme and `indexed` colours, as the border colour
 //! does, and a colour a hostile file makes up is no colour (PD-288).
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     parse_sqref, CellBorders, CfKind, CfRule, CfStyle, Cmp, OoxmlCodec, SheetRules, SheetStyling,
     ZipArchiveCodec, ZipSecurityPolicy, FLAG_BOLD,
 };

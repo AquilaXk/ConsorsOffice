@@ -1,8 +1,8 @@
 //! The `rowHeights` of a sheet payload reach the XLSX and ODS files, come back to the page as the same key, and a bad
 //! height refuses the whole save (PD-278).
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{read_sheet_styling, DocumentFormat};
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{read_sheet_styling, DocumentFormat};
 
 fn json_str_field<'a>(json: &'a str, key: &str) -> &'a str {
     let marker = format!("\"{key}\":\"");
@@ -15,17 +15,17 @@ fn save(dst: &str, heights: &str) -> Result<Vec<u8>, String> {
     let payload = format!(
         r#"{{"sourceFormat":"xlsx","targetFormat":"{dst}","title":"t","sheets":[{{"name":"시트","cells":[{{"ref":"A1","raw":"가"}}]{heights}}}]}}"#
     );
-    let json = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload)
+    let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload)
         .map_err(|e| e.to_string())?;
-    Ok(EasyOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap())
+    Ok(ConsorsOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap())
 }
 
 fn open(dst: &str, bytes: &[u8]) -> String {
     let payload = format!(
         r#"{{"action":"decode","fileName":"s.{dst}","sourceBase64":"{}"}}"#,
-        EasyOfficeIpcRouter::encode_base64(bytes)
+        ConsorsOfficeIpcRouter::encode_base64(bytes)
     );
-    EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap()
+    ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap()
 }
 
 const HEIGHTS: &str = r#","rowHeights":[[1,30],[3,14.4],[6,409]]"#;

@@ -2,11 +2,11 @@
 //! format descriptors, protection/alignment prefixes, cross-sheet addressing, `RecalcSession`
 //! updates, and axis-edit shifting (`PD-331`).
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     CellStyle, CellValueKind, DefaultColWidth, DefaultFont, HAlign, SheetStyling, CUSTOM_BASE,
 };
-use easyoffice_sheet::axis::{Axis, AxisBudget, AxisEdit, EditKind};
-use easyoffice_sheet::{
+use consorsoffice_sheet::axis::{Axis, AxisBudget, AxisEdit, EditKind};
+use consorsoffice_sheet::{
     EvaluatedCellValue, PackedCellCoordinate, RecalcSession, SheetCellMeta, WorkbookEngine,
     WorkbookMeta,
 };

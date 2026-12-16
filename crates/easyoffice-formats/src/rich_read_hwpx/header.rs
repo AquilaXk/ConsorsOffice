@@ -13,7 +13,7 @@ use crate::rich_list_writers::HwpxNumberingReader;
 use crate::rich_table_style::{CellFill, TableCellBorders};
 use crate::rich_xml::CharFmt;
 use crate::xml_stream::{attr, Attrs, XmlEvent, XmlReader};
-use crate::{CharAdvanced, EasyOfficeError, RichLineSpacing, RichScript, TextFx};
+use crate::{CharAdvanced, ConsorsOfficeError, RichLineSpacing, RichScript, TextFx};
 
 #[derive(Default, Clone)]
 pub(super) struct ParaShape {
@@ -118,7 +118,7 @@ impl HeaderBuilder {
         self.cur_para.as_mut().map(|(_, p, _)| p)
     }
 
-    fn on_start(&mut self, name: &str, attrs: &Attrs<'_>) -> Result<(), EasyOfficeError> {
+    fn on_start(&mut self, name: &str, attrs: &Attrs<'_>) -> Result<(), ConsorsOfficeError> {
         self.header.numberings.on_start(name, attrs);
         self.border_fills.on_start(name, attrs)?;
         if !self.on_char_start(name, attrs) {
@@ -356,7 +356,7 @@ impl HeaderBuilder {
     }
 }
 
-pub(super) fn read_header(xml: &str) -> Result<Header, EasyOfficeError> {
+pub(super) fn read_header(xml: &str) -> Result<Header, ConsorsOfficeError> {
     let mut builder = HeaderBuilder::default();
     for ev in XmlReader::new(xml) {
         match ev? {

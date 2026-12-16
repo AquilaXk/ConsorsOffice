@@ -9,7 +9,7 @@
 //!   it, which the positions of the ends already give.
 #![allow(clippy::unwrap_used, reason = "integration tests assert via unwrap")]
 
-use easyoffice_sheet::{
+use consorsoffice_sheet::{
     axis::{rewrite_sheet_names, SheetChange},
     AxisBudget, EvaluatedCellValue, WorkbookEngine,
 };

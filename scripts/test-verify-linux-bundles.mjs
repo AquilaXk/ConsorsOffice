@@ -43,7 +43,7 @@ const desktop = (overrides = {}) => {
   return `[Desktop Entry]\n${Object.entries(entry).filter(([, v]) => v !== null).map(([k, v]) => `${k}=${v}`).join("\n")}\n`;
 };
 
-const control = `Package: easyoffice
+const control = `Package: consorsoffice
 Version: 0.1.0
 Architecture: amd64
 Maintainer: ConsorsOffice
@@ -168,8 +168,8 @@ test("desktop-file-validate failures and a missing tool are reported as problems
 
 test("an rpm must be built for the architecture and require the runtime libraries", () => {
   const requires = LINUX_RPM_DEPENDS.join("\n") + "\nrpmlib(CompressedFileNames) <= 3.0.4-1\n";
-  assert.deepEqual(checkRpmPackage({ name: "easyoffice", arch: "x86_64", requires }, "x86_64"), []);
-  const problems = checkRpmPackage({ name: "easyoffice", arch: "aarch64", requires: "libgtk-3.so.0()(64bit)\n" }, "x86_64").join("\n");
+  assert.deepEqual(checkRpmPackage({ name: "consorsoffice", arch: "x86_64", requires }, "x86_64"), []);
+  const problems = checkRpmPackage({ name: "consorsoffice", arch: "aarch64", requires: "libgtk-3.so.0()(64bit)\n" }, "x86_64").join("\n");
   assert.match(problems, /architecture is aarch64, expected x86_64/);
   assert.match(problems, /Requires must list libwebkit2gtk-4\.1\.so\.0\(\)\(64bit\)/);
   assert.doesNotMatch(problems, /libgtk-3/);

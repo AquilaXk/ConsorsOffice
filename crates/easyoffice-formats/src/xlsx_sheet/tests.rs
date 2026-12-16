@@ -42,7 +42,7 @@ impl Legacy {
     pub(super) fn parse_xlsx_worksheet_cells(
         sheet_xml: &str,
         shared_strings: &[String],
-    ) -> Result<Vec<(u32, u32, String)>, EasyOfficeError> {
+    ) -> Result<Vec<(u32, u32, String)>, ConsorsOfficeError> {
         let mut cells: Vec<(u32, u32, String)> = Vec::new();
         let mut shared_masters: std::collections::HashMap<u32, (u32, u32, String)> =
             std::collections::HashMap::new();
@@ -53,14 +53,14 @@ impl Legacy {
                 extract_attr_from_fragment(attrs_raw, "col").and_then(|v| v.parse::<u32>().ok()),
             ) {
                 if r >= OoxmlCodec::MAX_XLSX_ROWS || c >= OoxmlCodec::MAX_XLSX_COLS {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                         "XLSX 셀 좌표가 ECMA-376 허용 범위를 초과했습니다.".to_string(),
                     ));
                 }
                 (r, c)
             } else if let Some(a1) = r_attr {
                 parse_a1_zero_based(a1).ok_or_else(|| {
-                    EasyOfficeError::ResourceBudgetExceeded(
+                    ConsorsOfficeError::ResourceBudgetExceeded(
                         "XLSX A1 셀 참조가 ECMA-376 허용 범위를 초과했거나 잘못되었습니다."
                             .to_string(),
                     )
@@ -91,7 +91,7 @@ impl Legacy {
                         .ok()
                         .and_then(|idx| shared_strings.get(idx))
                         .ok_or_else(|| {
-                            EasyOfficeError::CorruptedContainer(format!(
+                            ConsorsOfficeError::CorruptedContainer(format!(
                                 "XLSX 공유 문자열 인덱스 '{raw_v}'를 읽을 수 없습니다."
                             ))
                         })?;
@@ -196,7 +196,7 @@ fn sheet(body: &str) -> String {
     format!("<worksheet><sheetData><row r=\"1\">{body}</row></sheetData></worksheet>")
 }
 
-fn new_cells(xml: &str, shared: &[String]) -> Result<Vec<(u32, u32, String)>, EasyOfficeError> {
+fn new_cells(xml: &str, shared: &[String]) -> Result<Vec<(u32, u32, String)>, ConsorsOfficeError> {
     let table = SharedStrings::from_strings(shared);
     scan_worksheet(
         xml,
@@ -460,7 +460,7 @@ fn big_sheet() -> (String, Vec<String>) {
 }
 
 #[test]
-#[ignore = "measurement: cargo test --release -p easyoffice-formats --lib xlsx_sheet::tests::measure -- --ignored --nocapture"]
+#[ignore = "measurement: cargo test --release -p consorsoffice-formats --lib xlsx_sheet::tests::measure -- --ignored --nocapture"]
 fn measure_one_pass_against_the_substring_scanner() {
     let (xml, shared) = big_sheet();
     let table = SharedStrings::from_strings(&shared);

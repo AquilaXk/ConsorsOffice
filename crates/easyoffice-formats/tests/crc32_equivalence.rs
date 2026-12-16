@@ -1,7 +1,7 @@
 //! CRC-32 equivalence fuzzing: the one-shot and the incremental `crc32fast` adapter must equal the
 //! bitwise reference for random lengths and alignments, driven by a deterministic PRNG.
 
-use easyoffice_formats::IeeeCrc32;
+use consorsoffice_formats::IeeeCrc32;
 
 fn bitwise_reference(bytes: &[u8]) -> u32 {
     let mut crc = 0xFFFF_FFFFu32;

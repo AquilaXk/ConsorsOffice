@@ -2,9 +2,9 @@
 
 use std::fmt::Write;
 
-use easyoffice_formats::json_out::push_json_string as push_json_str;
-use easyoffice_formats::{
-    ChartKind, ChartLegendPos, EasyOfficeError, RichDocChart, RichDocChartSeries,
+use consorsoffice_formats::json_out::push_json_string as push_json_str;
+use consorsoffice_formats::{
+    ChartKind, ChartLegendPos, ConsorsOfficeError, RichDocChart, RichDocChartSeries,
     RichDocChartValue, StrictJsonValue, DEFAULT_DOC_CHART_HEIGHT_EMU, DEFAULT_DOC_CHART_WIDTH_EMU,
     MAX_ALT_TEXT_BYTES, MAX_DOC_CHARTS, MAX_DOC_CHART_CATEGORIES, MAX_DOC_CHART_EMU,
     MAX_DOC_CHART_SERIES, MAX_DOC_CHART_TEXT_BYTES, MIN_DOC_CHART_EMU,
@@ -43,7 +43,7 @@ fn chart_kind_wire(kind: ChartKind) -> &'static str {
     }
 }
 
-fn parse_legend(raw: Option<&str>) -> Result<ChartLegendPos, EasyOfficeError> {
+fn parse_legend(raw: Option<&str>) -> Result<ChartLegendPos, ConsorsOfficeError> {
     match raw.map(str::trim) {
         None | Some("") | Some("right") => Ok(ChartLegendPos::Right),
         Some("bottom") => Ok(ChartLegendPos::Bottom),
@@ -66,7 +66,7 @@ fn legend_wire(pos: ChartLegendPos) -> &'static str {
     }
 }
 
-fn checked_text(raw: &str, key: &str, max_bytes: usize) -> Result<String, EasyOfficeError> {
+fn checked_text(raw: &str, key: &str, max_bytes: usize) -> Result<String, ConsorsOfficeError> {
     let trimmed = raw.trim();
     if trimmed.len() > max_bytes || trimmed.chars().any(char::is_control) {
         return Err(invalid(format!(
@@ -79,10 +79,10 @@ fn checked_text(raw: &str, key: &str, max_bytes: usize) -> Result<String, EasyOf
 pub(crate) fn parse_doc_chart(
     obj: &JsonObject,
     chart_count: &mut usize,
-) -> Result<RichDocChart, EasyOfficeError> {
+) -> Result<RichDocChart, ConsorsOfficeError> {
     *chart_count += 1;
     if *chart_count > MAX_DOC_CHARTS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "구조화 저장: 문서 차트 수가 상한({MAX_DOC_CHARTS}개)을 초과했습니다."
         )));
     }

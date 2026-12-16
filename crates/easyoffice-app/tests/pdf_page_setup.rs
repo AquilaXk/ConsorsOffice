@@ -1,15 +1,15 @@
 //! The engine's own PDF (the one written where no page renderer exists) follows the page setup (PD-213): a sheet's paper,
 //! orientation, scale, print area and repeated rows, and a document's paper, header, footer and page numbers.
 
-use easyoffice_app::EasyOfficeIpcRouter;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
 
 fn pdf(payload: &str) -> Result<String, String> {
-    let json = EasyOfficeIpcRouter::dispatch("convert_document_format", payload)
+    let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload)
         .map_err(|e| e.to_string())?;
     let marker = "\"convertedBase64\":\"";
     let start = json.find(marker).unwrap() + marker.len();
     let end = json[start..].find('"').unwrap() + start;
-    let bytes = EasyOfficeIpcRouter::decode_base64(&json[start..end]).unwrap();
+    let bytes = ConsorsOfficeIpcRouter::decode_base64(&json[start..end]).unwrap();
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 

@@ -6,7 +6,7 @@
 //! `(min_start, max_end)` per block range. Supports `O(log N + K)` stabbing with
 //! zero heap allocations per query and fail-closed capacity bounds.
 
-use easyoffice_formats::EasyOfficeError;
+use consorsoffice_formats::ConsorsOfficeError;
 
 /// Fail-Closed maximum number of intervals tracked by a single `IntervalIndex`.
 pub(crate) const MAX_INTERVALS: usize = 1_000_000;
@@ -97,12 +97,12 @@ impl IntervalIndex {
         low: u32,
         high: u32,
         id: u32,
-    ) -> Result<bool, EasyOfficeError> {
+    ) -> Result<bool, ConsorsOfficeError> {
         if low > high {
             return Ok(false);
         }
         if self.len >= MAX_INTERVALS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "구간 색인 한도({MAX_INTERVALS})를 초과했습니다."
             )));
         }
@@ -467,7 +467,7 @@ mod tests {
             ..Default::default()
         };
         let err = idx.try_insert(1, 2, 3).unwrap_err();
-        assert!(matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)));
+        assert!(matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)));
         assert!(!idx.insert(1, 2, 3));
     }
 }

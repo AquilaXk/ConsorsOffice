@@ -1,4 +1,4 @@
-// EasyOffice 코파일럿 OS 키체인 opt-in 저장 UI 제어기 (PD-498).
+// ConsorsOffice 코파일럿 OS 키체인 opt-in 저장 UI 제어기 (PD-498).
 
 (function (host) {
   "use strict";

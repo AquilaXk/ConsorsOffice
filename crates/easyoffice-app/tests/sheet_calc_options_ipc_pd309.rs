@@ -1,8 +1,8 @@
 //! PD-309: IPC encode/decode parity, manual `calcOnSave=false` cache skip, `evaluate_sheet`
 //! `INFO("RECALC")` + iterative circular evaluation, and fail-closed `calcOptions` rejection.
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{base64_codec, StrictJsonValue, ZipArchiveCodec, ZipSecurityPolicy};
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{base64_codec, StrictJsonValue, ZipArchiveCodec, ZipSecurityPolicy};
 
 fn str_field<'a>(json: &'a str, key: &str) -> &'a str {
     let marker = format!("\"{key}\":\"");
@@ -36,7 +36,7 @@ fn convert_round_trips_calc_options_and_honors_calc_on_save_flag() {
             &format!(r#""targetFormat":"{target}""#),
             1,
         );
-        let res = EasyOfficeIpcRouter::dispatch("convert_document_format", &req).unwrap();
+        let res = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &req).unwrap();
         let b64 = str_field(&res, "convertedBase64");
         let bytes = base64_codec::decode(b64).unwrap();
         if target == "xlsx" {
@@ -47,7 +47,7 @@ fn convert_round_trips_calc_options_and_honors_calc_on_save_flag() {
             let content = zip_part(&bytes, "content.xml");
             assert!(!content.contains(r#"office:value="20""#), "{content}");
         }
-        let decoded = EasyOfficeIpcRouter::dispatch(
+        let decoded = ConsorsOfficeIpcRouter::dispatch(
             "convert_document_format",
             &format!(r#"{{"action":"decode","fileName":"out.{target}","sourceBase64":"{b64}"}}"#),
         )
@@ -65,7 +65,8 @@ fn convert_round_trips_calc_options_and_honors_calc_on_save_flag() {
         r#"{"mode":"manual","calcOnSave":false,"fullCalcOnLoad":false,"iterate":true,"iterateCount":50,"iterateDelta":0.0001}"#,
         r#"{"mode":"auto","calcOnSave":true}"#,
     );
-    let auto_res = EasyOfficeIpcRouter::dispatch("convert_document_format", &auto_payload).unwrap();
+    let auto_res =
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", &auto_payload).unwrap();
     let auto_bytes = base64_codec::decode(str_field(&auto_res, "convertedBase64")).unwrap();
     let auto_sheet = zip_part(&auto_bytes, "xl/worksheets/sheet1.xml");
     assert!(auto_sheet.contains("<v>20</v>"), "{auto_sheet}");
@@ -88,7 +89,7 @@ fn evaluate_sheet_and_session_honor_calc_options_and_reject_hostile_payloads() {
             {"sheet":"Sheet1","cell":"C1"}
         ]
     }"#;
-    let res = EasyOfficeIpcRouter::dispatch("evaluate_sheet", eval_req).unwrap();
+    let res = ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", eval_req).unwrap();
     let parsed = StrictJsonValue::parse(&res).unwrap();
     let root = parsed.as_object().unwrap();
     let vals = StrictJsonValue::get_field(root, "values")
@@ -109,14 +110,14 @@ fn evaluate_sheet_and_session_honor_calc_options_and_reject_hostile_payloads() {
     assert!(res.contains(r#""circular":false"#), "{res}");
 
     // Stateful session apply honors calcOptions too.
-    let open = EasyOfficeIpcRouter::dispatch_for_owner(
+    let open = ConsorsOfficeIpcRouter::dispatch_for_owner(
         "evaluate_sheet",
         r#"{"sessionAction":"open","sheets":["Sheet1"]}"#,
         "w-calc-pd309",
     )
     .unwrap();
     let sid = str_field(&open, "session");
-    let apply = EasyOfficeIpcRouter::dispatch_for_owner(
+    let apply = ConsorsOfficeIpcRouter::dispatch_for_owner(
         "evaluate_sheet",
         &format!(
             r#"{{"sessionAction":"apply","session":"{sid}","calcOptions":{{"mode":"manual","iterate":true,"iterateCount":100,"iterateDelta":0.0001}},"changes":[{{"sheet":"Sheet1","cell":"A1","value":"=B1+1"}},{{"sheet":"Sheet1","cell":"B1","value":"=A1/2"}},{{"sheet":"Sheet1","cell":"C1","value":"=INFO(\"RECALC\")"}}]}}"#
@@ -137,14 +138,14 @@ fn evaluate_sheet_and_session_honor_calc_options_and_reject_hostile_payloads() {
     ] {
         let bad_eval = format!(r#"{{"sheet":"Sheet1","calcOptions":{bad},"expr":"1+1"}}"#);
         assert!(
-            EasyOfficeIpcRouter::dispatch("evaluate_sheet", &bad_eval).is_err(),
+            ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", &bad_eval).is_err(),
             "{bad}"
         );
         let bad_save = format!(
             r#"{{"sourceFormat":"xlsx","targetFormat":"xlsx","title":"x","calcOptions":{bad},"sheets":[{{"name":"Sheet1","cells":[]}}]}}"#
         );
         assert!(
-            EasyOfficeIpcRouter::dispatch("convert_document_format", &bad_save).is_err(),
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &bad_save).is_err(),
             "{bad}"
         );
     }

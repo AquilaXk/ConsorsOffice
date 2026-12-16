@@ -2,7 +2,7 @@ use crate::names::NameTable;
 use crate::{
     CellRange, EvalContext, EvaluatedCellValue, FormulaError, PackedCellCoordinate, SheetEngine,
 };
-use easyoffice_formats::{DefinedName, EasyOfficeError, MAX_NAMES};
+use consorsoffice_formats::{ConsorsOfficeError, DefinedName, MAX_NAMES};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
@@ -95,7 +95,7 @@ impl WorkbookEngine {
     /// the syntax, is a function or sheet name, repeats another name of the same scope, a scope that
     /// is no sheet, a definition that does not read as a formula or leads back to itself, too many
     /// names or too deep a chain. The formulas that use a changed name are compiled again.
-    pub fn set_names(&mut self, defs: &[DefinedName]) -> Result<(), EasyOfficeError> {
+    pub fn set_names(&mut self, defs: &[DefinedName]) -> Result<(), ConsorsOfficeError> {
         let plan = self.plan_names(defs, true)?;
         self.commit_names(plan);
         Ok(())
@@ -121,7 +121,7 @@ impl WorkbookEngine {
         replacing: Option<(&str, Option<&str>)>,
     ) -> Option<crate::NameIssue> {
         let same = |def: &DefinedName, (name, scope): (&str, Option<&str>)| {
-            easyoffice_formats::fold_name(&def.name) == easyoffice_formats::fold_name(name)
+            consorsoffice_formats::fold_name(&def.name) == consorsoffice_formats::fold_name(name)
                 && def.scope.as_deref().map(str::to_lowercase) == scope.map(str::to_lowercase)
         };
         let mut defs: Vec<DefinedName> = self
@@ -170,7 +170,7 @@ impl WorkbookEngine {
         else {
             return String::new();
         };
-        let folded = easyoffice_formats::fold_name(&def.name);
+        let folded = consorsoffice_formats::fold_name(&def.name);
         if let Some(Ok(tree)) = self.names.resolved_expr(&folded, sheet) {
             if let crate::Expr::SheetRange(sr) = &tree.expr {
                 return self.range_text(&sr.sheet, &sr.range);
@@ -225,7 +225,7 @@ impl WorkbookEngine {
         &self,
         defs: &[DefinedName],
         strict: bool,
-    ) -> Result<NamesPlan, EasyOfficeError> {
+    ) -> Result<NamesPlan, ConsorsOfficeError> {
         self.plan_names_with(defs, strict, &self.tables)
     }
 
@@ -236,10 +236,10 @@ impl WorkbookEngine {
         defs: &[DefinedName],
         strict: bool,
         tables: &crate::table_index::TableIndex,
-    ) -> Result<NamesPlan, EasyOfficeError> {
+    ) -> Result<NamesPlan, ConsorsOfficeError> {
         let sheet_names: Vec<&str> = self.sheets.iter().map(|s| s.name.as_str()).collect();
         if strict && defs.len() > MAX_NAMES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "이름은 최대 {MAX_NAMES}개까지 정의할 수 있습니다."
             )));
         }
@@ -439,7 +439,7 @@ impl WorkbookEngine {
     pub fn try_add_sheet(
         &mut self,
         name: impl Into<String>,
-    ) -> Result<&mut SheetEngine, EasyOfficeError> {
+    ) -> Result<&mut SheetEngine, ConsorsOfficeError> {
         let raw = name.into();
         let norm = if raw.trim().is_empty() {
             "Sheet1"
@@ -450,7 +450,7 @@ impl WorkbookEngine {
             return Ok(&mut self.sheets[pos]);
         }
         if self.sheets.len() >= MAX_WORKBOOK_SHEETS || u16::try_from(self.sheets.len()).is_err() {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "워크북은 최대 {MAX_WORKBOOK_SHEETS}개 시트까지만 지원합니다."
             )));
         }
@@ -466,7 +466,7 @@ impl WorkbookEngine {
         {
             candidate = candidate.checked_add(1).unwrap_or(1);
             if candidate == start_id {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "워크북 시트 식별자 공간이 가득 찼습니다.".to_string(),
                 ));
             }
@@ -524,9 +524,9 @@ impl WorkbookEngine {
         sheet_name: &str,
         a1: &str,
         raw_value: impl Into<String>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let sheet = self.sheet_mut(sheet_name).ok_or_else(|| {
-            EasyOfficeError::InvalidArgument(format!("시트를 찾을 수 없습니다: {sheet_name}"))
+            ConsorsOfficeError::InvalidArgument(format!("시트를 찾을 수 없습니다: {sheet_name}"))
         })?;
         sheet.set_cell(a1, raw_value)
     }
@@ -679,11 +679,11 @@ impl SheetEngine {
         target_cell: &str,
         target_value: f64,
         variable_cell: &str,
-    ) -> Result<f64, EasyOfficeError> {
+    ) -> Result<f64, ConsorsOfficeError> {
         let _target_coord = PackedCellCoordinate::parse_a1(target_cell)?;
         let var_coord = PackedCellCoordinate::parse_a1(variable_cell)?;
         if !target_value.is_finite() {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "목표값은 유한한 실수여야 합니다.".to_string(),
             ));
         }
@@ -702,7 +702,7 @@ impl SheetEngine {
         let mut x0 = initial_guess;
         let Some(f0) = eval_at(self, x0) else {
             restore_cell(self, var_coord, original_raw);
-            return Err(EasyOfficeError::FormulaError(
+            return Err(ConsorsOfficeError::FormulaError(
                 "목표 셀이 수치로 평가되지 않습니다.".to_string(),
             ));
         };
@@ -713,7 +713,7 @@ impl SheetEngine {
         let mut x1 = if x0.abs() > 1e-6 { x0 * 1.05 } else { 1.0 };
         let Some(mut f1) = eval_at(self, x1) else {
             restore_cell(self, var_coord, original_raw);
-            return Err(EasyOfficeError::FormulaError(
+            return Err(ConsorsOfficeError::FormulaError(
                 "목표값 찾기 초기 구간 평가에 실패했습니다.".to_string(),
             ));
         };
@@ -768,7 +768,7 @@ impl SheetEngine {
         }
 
         restore_cell(self, var_coord, original_raw);
-        Err(EasyOfficeError::FormulaError(
+        Err(ConsorsOfficeError::FormulaError(
             "100회 반복 내에 목표값 찾기가 수렴하지 않았습니다.".to_string(),
         ))
     }
@@ -826,11 +826,11 @@ impl ChartSeriesBuilder {
         chart_type: ChartType,
         label_range: CellRange,
         value_range: CellRange,
-    ) -> Result<ChartModel, EasyOfficeError> {
+    ) -> Result<ChartModel, ConsorsOfficeError> {
         let label_coords = label_range.expand()?;
         let value_coords = value_range.expand()?;
         if label_coords.is_empty() || label_coords.len() != value_coords.len() {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "차트 레이블 범위와 값 범위의 셀 개수가 일치해야 합니다.".to_string(),
             ));
         }

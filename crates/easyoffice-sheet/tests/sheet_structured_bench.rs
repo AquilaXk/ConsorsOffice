@@ -1,5 +1,5 @@
 //! Measurement harness for the structured references (PD-225), not run by default:
-//! `cargo test -p easyoffice-sheet --release --test sheet_structured_bench -- --ignored --nocapture`
+//! `cargo test -p consorsoffice-sheet --release --test sheet_structured_bench -- --ignored --nocapture`
 //!
 //! A table of 11 columns and 50,000 data rows. Its last column is calculated from two others on every row
 //! (`=[@c1]+[@c2]` against `=A2+B2`) and 200 formulas sum a column (`=SUM(T[c3])` against `=SUM($C$2:$C$50001)`).
@@ -7,8 +7,8 @@
 //! recalculation), one edit of a cell the formulas read, the table growing by a row (the formulas that name it are
 //! compiled again) and a row inserted inside it.
 
-use easyoffice_formats::{CellBox, SheetTable};
-use easyoffice_sheet::{
+use consorsoffice_formats::{CellBox, SheetTable};
+use consorsoffice_sheet::{
     Axis, AxisBudget, AxisEdit, EditKind, PackedCellCoordinate, RecalcSession, WorkbookEngine,
 };
 use std::time::Instant;

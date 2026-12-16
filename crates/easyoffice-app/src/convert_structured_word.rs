@@ -4,17 +4,17 @@
 //! `"bookmarkEnd"` (a bookmark name). Paragraph: `"caption":true` and `"sectionBreak"` (`nextPage`, `continuous`,
 //! `evenPage`, `oddPage`). Document: `"properties"` (`title`, `author`, `subject`, `keywords`, `comments`),
 //! `"lineNumbers"` (`start`, `countBy`, `distance`, `restart`) and `"watermark"`. A value that is not one the formats keep
-//! (see `easyoffice_formats::rich_word_features`) rejects the save instead of being dropped.
+//! (see `consorsoffice_formats::rich_word_features`) rejects the save instead of being dropped.
 
 use std::fmt::Write;
 
-use easyoffice_formats::json_out::push_json_string as push_json_str;
-use easyoffice_formats::rich_word_features::{
+use consorsoffice_formats::json_out::push_json_string as push_json_str;
+use consorsoffice_formats::rich_word_features::{
     safe_watermark_text, MAX_HYPHEN_LIMIT, MAX_HYPHEN_ZONE_TWIPS, MAX_LINE_NUMBER_VALUE,
     MAX_PROPERTY_BYTES,
 };
-use easyoffice_formats::{
-    safe_bookmark_name, safe_field_code, EasyOfficeError, RichDocument, RichHyphenation,
+use consorsoffice_formats::{
+    safe_bookmark_name, safe_field_code, ConsorsOfficeError, RichDocument, RichHyphenation,
     RichLineNumberRestart, RichLineNumbers, RichParagraph, RichProperties, RichRun,
     RichSectionBreak, RichToc, RichTocSource,
 };
@@ -29,7 +29,7 @@ pub(crate) struct RunWord {
     pub bookmark_end: Option<String>,
 }
 
-fn bookmark(run: &JsonObject, key: &str) -> Result<Option<String>, EasyOfficeError> {
+fn bookmark(run: &JsonObject, key: &str) -> Result<Option<String>, ConsorsOfficeError> {
     match opt_str(run, key)?.filter(|n| !n.is_empty()) {
         None => Ok(None),
         Some(name) => safe_bookmark_name(name).map(Some).ok_or_else(|| {
@@ -40,7 +40,7 @@ fn bookmark(run: &JsonObject, key: &str) -> Result<Option<String>, EasyOfficeErr
     }
 }
 
-pub(crate) fn parse_run_word(run: &JsonObject) -> Result<RunWord, EasyOfficeError> {
+pub(crate) fn parse_run_word(run: &JsonObject) -> Result<RunWord, ConsorsOfficeError> {
     let field_code = match opt_str(run, "fieldCode")?.filter(|c| !c.is_empty()) {
         None => None,
         Some(code) => Some(safe_field_code(code).ok_or_else(|| {
@@ -71,7 +71,7 @@ pub(crate) fn write_run_word(out: &mut String, r: &RichRun) {
 /// `"caption"` and `"sectionBreak"` of a paragraph.
 pub(crate) fn parse_paragraph_word(
     obj: &JsonObject,
-) -> Result<(bool, Option<RichSectionBreak>), EasyOfficeError> {
+) -> Result<(bool, Option<RichSectionBreak>), ConsorsOfficeError> {
     let section_break = match opt_str(obj, "sectionBreak")?.filter(|s| !s.is_empty()) {
         None => None,
         Some(name) => Some(
@@ -90,7 +90,7 @@ const TOC_GROUP_WIRE: u64 = 10;
 /// past the bounds or an unknown kind rejects the save.
 pub(crate) fn parse_toc(
     obj: &JsonObject,
-) -> Result<(Option<RichToc>, Option<Box<RichTocSource>>), EasyOfficeError> {
+) -> Result<(Option<RichToc>, Option<Box<RichTocSource>>), ConsorsOfficeError> {
     let toc = match field(obj, "toc") {
         None => None,
         Some(v) => Some(
@@ -209,12 +209,12 @@ pub(crate) fn write_paragraph_word(out: &mut String, p: &RichParagraph) {
     );
 }
 
-pub(crate) fn parse_properties(entries: &JsonObject) -> Result<RichProperties, EasyOfficeError> {
+pub(crate) fn parse_properties(entries: &JsonObject) -> Result<RichProperties, ConsorsOfficeError> {
     let Some(value) = field(entries, "properties") else {
         return Ok(RichProperties::default());
     };
     let obj = as_object(value, "properties")?;
-    let text = |key: &str| -> Result<String, EasyOfficeError> {
+    let text = |key: &str| -> Result<String, ConsorsOfficeError> {
         let raw = opt_str(obj, key)?.unwrap_or_default();
         if raw.len() > MAX_PROPERTY_BYTES * 4 {
             return Err(invalid(format!(
@@ -233,12 +233,12 @@ pub(crate) fn parse_properties(entries: &JsonObject) -> Result<RichProperties, E
     .bounded())
 }
 
-fn line_numbers(entries: &JsonObject) -> Result<Option<RichLineNumbers>, EasyOfficeError> {
+fn line_numbers(entries: &JsonObject) -> Result<Option<RichLineNumbers>, ConsorsOfficeError> {
     let Some(value) = field(entries, "lineNumbers") else {
         return Ok(None);
     };
     let obj = as_object(value, "lineNumbers")?;
-    let number = |key: &str, min: i64, default: u32| -> Result<u32, EasyOfficeError> {
+    let number = |key: &str, min: i64, default: u32| -> Result<u32, ConsorsOfficeError> {
         Ok(
             opt_bounded(obj, key, min, i64::from(MAX_LINE_NUMBER_VALUE))?
                 .map_or(default, |v| v as u32),
@@ -263,7 +263,7 @@ fn line_numbers(entries: &JsonObject) -> Result<Option<RichLineNumbers>, EasyOff
     .ok_or_else(|| invalid("구조화 저장: 'lineNumbers'가 범위를 벗어났습니다."))
 }
 
-fn hyphenation(entries: &JsonObject) -> Result<Option<RichHyphenation>, EasyOfficeError> {
+fn hyphenation(entries: &JsonObject) -> Result<Option<RichHyphenation>, ConsorsOfficeError> {
     let Some(value) = field(entries, "hyphenation") else {
         return Ok(None);
     };
@@ -302,7 +302,7 @@ pub(crate) struct DocumentWordMeta {
 /// Parses `(properties, lineNumbers, watermark, hyphenation)` of a document payload.
 pub(crate) fn parse_document_word(
     entries: &JsonObject,
-) -> Result<DocumentWordMeta, EasyOfficeError> {
+) -> Result<DocumentWordMeta, ConsorsOfficeError> {
     let watermark = opt_str(entries, "watermark")?.and_then(safe_watermark_text);
     Ok(DocumentWordMeta {
         properties: parse_properties(entries)?,

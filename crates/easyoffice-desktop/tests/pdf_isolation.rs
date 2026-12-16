@@ -1,5 +1,5 @@
 //! The PDF worker process, end to end (PD-170): the shell binary started as
-//! `EasyOffice --pdf-edit-worker`, the supervisor that watches it, and files that a reader inside
+//! `ConsorsOffice --pdf-edit-worker`, the supervisor that watches it, and files that a reader inside
 //! the shell would not survive. Each hostile file must end with the worker killed, a fixed
 //! sentence for the caller, and this test process (standing in for the shell and its other
 //! windows) untouched and able to do the next request.
@@ -357,7 +357,7 @@ fn requests_past_the_number_of_places_are_refused_while_the_first_runs() {
 #[test]
 fn a_worker_that_is_not_there_is_a_sentence_not_a_panic() {
     let missing = Supervisor::with_limits(
-        PathBuf::from("/nonexistent/easyoffice-worker"),
+        PathBuf::from("/nonexistent/consorsoffice-worker"),
         jobs(2),
         Duration::from_secs(5),
         MIB * 1024,

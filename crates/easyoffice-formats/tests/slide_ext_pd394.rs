@@ -2,12 +2,12 @@
 //! outline dash, outer shadow, paragraph format, groups, animations) survive a PPTX and an ODP
 //! round trip, and hostile input stays inside the budgets.
 
-use easyoffice_formats::{
-    deflate_zlib, AnimClass, AnimDir, AnimEffect, AnimStart, EasyOfficeError, ElementFx, IeeeCrc32,
-    OdfCodec, OoxmlCodec, RichImage, RichSlide, RichSlideDeck, SlideAnim, SlideBackground,
-    SlideBox, SlideBullet, SlideDash, SlideDate, SlideElement, SlideExt, SlideFooter, SlideGroup,
-    SlideMasterLayout, SlideNumberStyle, SlideOutline, SlideParaFmt, SlideShadow, SlideShapeType,
-    SlideTextAlign, ZipArchiveCodec, ZipSecurityPolicy,
+use consorsoffice_formats::{
+    deflate_zlib, AnimClass, AnimDir, AnimEffect, AnimStart, ConsorsOfficeError, ElementFx,
+    IeeeCrc32, OdfCodec, OoxmlCodec, RichImage, RichSlide, RichSlideDeck, SlideAnim,
+    SlideBackground, SlideBox, SlideBullet, SlideDash, SlideDate, SlideElement, SlideExt,
+    SlideFooter, SlideGroup, SlideMasterLayout, SlideNumberStyle, SlideOutline, SlideParaFmt,
+    SlideShadow, SlideShapeType, SlideTextAlign, ZipArchiveCodec, ZipSecurityPolicy,
 };
 
 fn png_chunk(kind: &[u8; 4], data: &[u8]) -> Vec<u8> {
@@ -329,7 +329,7 @@ fn model_rejects_dangling_and_cyclic_references() {
     ));
     assert!(matches!(
         deck_with(vec![slide]).validate(),
-        Err(EasyOfficeError::InvalidArgument(_))
+        Err(ConsorsOfficeError::InvalidArgument(_))
     ));
 
     let mut slide = full_slide();
@@ -382,7 +382,8 @@ fn pptx_reader_caps_animations() {
     let hostile = ZipArchiveCodec::pack_compressed(&out).unwrap();
     assert!(matches!(
         OoxmlCodec::unpack_pptx_rich(&hostile),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_) | EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_)
+            | ConsorsOfficeError::CorruptedContainer(_))
     ));
 }
 
@@ -464,7 +465,7 @@ fn distinct_large_backgrounds_over_the_deck_limit_are_refused() {
     let deck = deck_with(imgs.iter().map(bg_slide).collect());
     assert!(matches!(
         deck.validate(),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 
@@ -706,7 +707,7 @@ fn pdf_export_leaves_hidden_slides_out_unless_all_are_hidden() {
         ..RichSlide::default()
     };
     let pdf = |slides: Vec<RichSlide>| {
-        easyoffice_formats::encode_slide_pdf(&deck_with(slides), "").unwrap()
+        consorsoffice_formats::encode_slide_pdf(&deck_with(slides), "").unwrap()
     };
     assert_eq!(
         page_count(&pdf(vec![slide(false), slide(true), slide(false)])),

@@ -18,7 +18,7 @@ use crate::sheet_styling::sheet_rules::{
     MAX_RULE_TEXT_CHARS,
 };
 use crate::xml_stream::Attrs;
-use crate::{EasyOfficeError, OdfCodec, XmlSanitizer};
+use crate::{ConsorsOfficeError, OdfCodec, XmlSanitizer};
 
 /// Cells per sheet the reader attributes to validations.
 const MAX_VALIDATED_CELLS: usize = 200_000;
@@ -655,7 +655,7 @@ impl OdsSink for ValidationSink {
         self.total = 0;
     }
 
-    fn row(&mut self, repeat: u32, cells: &[OdsCell<'_>]) -> Result<(), EasyOfficeError> {
+    fn row(&mut self, repeat: u32, cells: &[OdsCell<'_>]) -> Result<(), ConsorsOfficeError> {
         let mut col = 0u32;
         for cell in cells {
             if let Some(name) = cell.validation {

@@ -7,9 +7,9 @@
 //! session for backward compatibility. The session map is bounded and evicts the least recently
 //! used session so memory cannot grow without limit.
 
-use crate::{EasyOfficeIpcRouter, RibbonCommandRouter, RibbonWorkspaceState, UndoRedoStack};
-use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
-use easyoffice_layout::{OfficeModuleKind, RibbonLayoutStyle};
+use crate::{ConsorsOfficeIpcRouter, RibbonCommandRouter, RibbonWorkspaceState, UndoRedoStack};
+use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
+use consorsoffice_layout::{OfficeModuleKind, RibbonLayoutStyle};
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
@@ -37,7 +37,7 @@ fn module_slot_index(module: OfficeModuleKind) -> usize {
     }
 }
 
-fn parse_module_key(raw: &str) -> Result<OfficeModuleKind, EasyOfficeError> {
+fn parse_module_key(raw: &str) -> Result<OfficeModuleKind, ConsorsOfficeError> {
     let trimmed = raw.trim();
     if trimmed.eq_ignore_ascii_case("DOC")
         || trimmed.eq_ignore_ascii_case("DOCUMENT")
@@ -53,14 +53,14 @@ fn parse_module_key(raw: &str) -> Result<OfficeModuleKind, EasyOfficeError> {
     } else if trimmed.eq_ignore_ascii_case("PDF") {
         Ok(OfficeModuleKind::Pdf)
     } else {
-        Err(EasyOfficeError::InvalidArgument(format!(
+        Err(ConsorsOfficeError::InvalidArgument(format!(
             "지원하지 않는 리본 모듈입니다: {}",
-            EasyOfficeIpcRouter::escape_json_str(trimmed)
+            ConsorsOfficeIpcRouter::escape_json_str(trimmed)
         )))
     }
 }
 
-fn validate_session_id(raw: &str) -> Result<String, EasyOfficeError> {
+fn validate_session_id(raw: &str) -> Result<String, ConsorsOfficeError> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return Ok(DEFAULT_RIBBON_SESSION_ID.to_string());
@@ -70,7 +70,7 @@ fn validate_session_id(raw: &str) -> Result<String, EasyOfficeError> {
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
     if !well_formed {
-        return Err(EasyOfficeError::InvalidArgument(format!(
+        return Err(ConsorsOfficeError::InvalidArgument(format!(
             "리본 세션 식별자는 영문·숫자·-·_ 조합 {MAX_RIBBON_SESSION_ID_LEN}자 이하여야 합니다."
         )));
     }
@@ -80,8 +80,10 @@ fn validate_session_id(raw: &str) -> Result<String, EasyOfficeError> {
 /// Extracts and validates the optional `sessionId` field (missing → default session).
 pub(crate) fn session_id_from_entries(
     entries: &[(String, StrictJsonValue)],
-) -> Result<String, EasyOfficeError> {
-    validate_session_id(EasyOfficeIpcRouter::optional_json_str(entries, "sessionId")?.unwrap_or(""))
+) -> Result<String, ConsorsOfficeError> {
+    validate_session_id(
+        ConsorsOfficeIpcRouter::optional_json_str(entries, "sessionId")?.unwrap_or(""),
+    )
 }
 
 #[derive(Default)]
@@ -176,8 +178,10 @@ pub(crate) fn set_session_ribbon_style(session_id: &str, style: RibbonLayoutStyl
     with_registry(|reg| reg.session_mut(session_id).ribbon_style = style);
 }
 
-impl EasyOfficeIpcRouter {
-    pub(crate) fn handle_execute_ribbon_command(payload: &str) -> Result<String, EasyOfficeError> {
+impl ConsorsOfficeIpcRouter {
+    pub(crate) fn handle_execute_ribbon_command(
+        payload: &str,
+    ) -> Result<String, ConsorsOfficeError> {
         let trimmed = payload.strip_prefix('\u{FEFF}').unwrap_or(payload).trim();
         let (cmd_id, session_id) = if trimmed.starts_with('{') {
             let entries = Self::parse_rpc_json_object(trimmed)?;
@@ -214,7 +218,7 @@ impl EasyOfficeIpcRouter {
     pub(crate) fn handle_ribbon_history_step(
         payload: &str,
         is_undo: bool,
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         let trimmed = payload.strip_prefix('\u{FEFF}').unwrap_or(payload).trim();
         let (session_id, module) = if trimmed.starts_with('{') {
             let entries = Self::parse_rpc_json_object(trimmed)?;
@@ -262,7 +266,7 @@ impl EasyOfficeIpcRouter {
 
     pub(crate) fn handle_get_ribbon_category_commands(
         payload: &str,
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         let trimmed = payload.strip_prefix('\u{FEFF}').unwrap_or(payload).trim();
         let (mod_owned, cat_owned) = if trimmed.starts_with('{') {
             let entries = Self::parse_rpc_json_object(trimmed)?;
@@ -342,7 +346,7 @@ mod tests {
     }
 
     fn exec(session: &str, cmd: &str) -> String {
-        EasyOfficeIpcRouter::dispatch(
+        ConsorsOfficeIpcRouter::dispatch(
             "execute_ribbon_command",
             &format!(r#"{{"commandId":"{cmd}","sessionId":"{session}"}}"#),
         )
@@ -354,7 +358,7 @@ mod tests {
             Some(m) => format!(r#"{{"sessionId":"{session}","module":"{m}"}}"#),
             None => format!(r#"{{"sessionId":"{session}"}}"#),
         };
-        EasyOfficeIpcRouter::dispatch(command, &payload).unwrap()
+        ConsorsOfficeIpcRouter::dispatch(command, &payload).unwrap()
     }
 
     #[test]
@@ -427,7 +431,7 @@ mod tests {
         assert!(a_undo.contains("\"canRedo\":true"), "{a_undo}");
 
         // Ribbon style is per client session as well.
-        EasyOfficeIpcRouter::dispatch(
+        ConsorsOfficeIpcRouter::dispatch(
             "switch_ribbon_style",
             &format!(r#"{{"style":"hangul","sessionId":"{a}"}}"#),
         )
@@ -438,12 +442,12 @@ mod tests {
 
     #[test]
     fn test_ribbon_session_rejects_malformed_session_and_module_ids() {
-        let bad_session = EasyOfficeIpcRouter::dispatch(
+        let bad_session = ConsorsOfficeIpcRouter::dispatch(
             "execute_ribbon_command",
             r#"{"commandId":"document-home-bold","sessionId":"bad id\"<>"}"#,
         );
         assert!(bad_session.is_err());
-        let bad_module = EasyOfficeIpcRouter::dispatch(
+        let bad_module = ConsorsOfficeIpcRouter::dispatch(
             "undo_ribbon_command",
             r#"{"sessionId":"issue106-bad-module","module":"NOPE"}"#,
         );

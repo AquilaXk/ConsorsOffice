@@ -11,7 +11,7 @@ use std::collections::HashSet;
 use super::{object_kind, reference, Reader, EMPTY_SHAPE};
 use crate::pages_proto::Message;
 use crate::pages_schema::{drawable, floating, geometry, ty};
-use crate::{EasyOfficeError, RichBlock};
+use crate::{ConsorsOfficeError, RichBlock};
 
 /// Most floating drawables read from one document.
 const MAX_FLOATING: usize = 100_000;
@@ -45,7 +45,7 @@ fn order_key(origin: Option<Origin>) -> (u8, i64, i64) {
 
 impl Reader<'_> {
     /// Blocks of every floating drawable in page order.
-    pub(super) fn floating_blocks(&mut self) -> Result<Vec<RichBlock>, EasyOfficeError> {
+    pub(super) fn floating_blocks(&mut self) -> Result<Vec<RichBlock>, ConsorsOfficeError> {
         let mut list_ids: Vec<u64> = self
             .objects
             .objects
@@ -84,7 +84,7 @@ impl Reader<'_> {
                     continue;
                 }
                 if seen.len() > MAX_FLOATING {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                         "Pages 쪽 위 개체 수 한도 초과".to_string(),
                     ));
                 }
@@ -103,7 +103,7 @@ impl Reader<'_> {
         Ok(blocks)
     }
 
-    fn floating_drawable_blocks(&mut self, id: u64) -> Result<Vec<RichBlock>, EasyOfficeError> {
+    fn floating_drawable_blocks(&mut self, id: u64) -> Result<Vec<RichBlock>, ConsorsOfficeError> {
         let Some(obj) = self.objects.get(id) else {
             self.skip("쪽 위의 끊어진 개체 참조");
             return Ok(Vec::new());

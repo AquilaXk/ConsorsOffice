@@ -1,4 +1,4 @@
-// EasyOffice extension (copilot-v1): bounded plain-text paragraph range reading and single-snapshot
+// ConsorsOffice extension (copilot-v1): bounded plain-text paragraph range reading and single-snapshot
 // batch paragraph replacement/append for the shell Copilot panel, plus the 도구 -> 코파일럿 relay.
 // Pure structural interfaces so Node's built-in TypeScript loader can exercise this module directly.
 

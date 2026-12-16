@@ -9,7 +9,7 @@ mod image_fixture;
 mod pages_fixture;
 mod pages_picture_fixture;
 
-use easyoffice_formats::{RichBlock, RichLineSpacing};
+use consorsoffice_formats::{RichBlock, RichLineSpacing};
 use pages_fixture::*;
 use pages_picture_fixture::*;
 
@@ -86,7 +86,7 @@ fn owner_table_document(nodes: &[Vec<u8>]) -> Vec<u8> {
     pages_zip(b.finish(st))
 }
 
-fn merges_of(doc: &easyoffice_formats::RichDocument) -> Vec<(u32, u32, u32, u32)> {
+fn merges_of(doc: &consorsoffice_formats::RichDocument) -> Vec<(u32, u32, u32, u32)> {
     doc.blocks
         .iter()
         .filter_map(|b| match b {
@@ -262,7 +262,7 @@ fn newer_footnote_table_and_mark_character_are_numbered_like_the_fixture_layout(
 
 #[test]
 fn multi_column_paragraph_ranges_are_reported_through_the_style_chain() {
-    use easyoffice_formats::RichColumns;
+    use consorsoffice_formats::RichColumns;
     let mut b = DocBuilder::default();
     let equal = |count: u64| f_bytes(11, &f_bytes(7, &f_bytes(1, &f_varint(1, count))));
     let base = b.add(2024, &equal(1));
@@ -448,7 +448,7 @@ fn floating_pictures_and_tables_are_imported_and_hostile_lists_are_bounded() {
     );
 }
 
-fn link_runs(doc: &easyoffice_formats::RichDocument) -> Vec<(String, Option<String>)> {
+fn link_runs(doc: &consorsoffice_formats::RichDocument) -> Vec<(String, Option<String>)> {
     let RichBlock::Paragraph(p) = &doc.blocks[0] else {
         panic!("paragraph")
     };
@@ -645,7 +645,7 @@ fn per_page_footnote_restart_resets_across_manual_and_wrapped_page_breaks() {
 
 #[test]
 fn list_levels_and_number_formats_come_from_the_list_style() {
-    use easyoffice_formats::{RichNumberEnclosure, RichNumberFormat};
+    use consorsoffice_formats::{RichNumberEnclosure, RichNumberFormat};
     let mut b = DocBuilder::default();
     // Ordered list style whose levels are `1.`, `(i)` (7: lower roman in parentheses), `A)` (14),
     // with one unknown value at level 3.
@@ -759,7 +759,7 @@ fn independent_character_and_paragraph_layouts_are_read_next_to_the_fixture_layo
 }
 
 #[test]
-#[ignore = "release benchmark: cargo test -p easyoffice-formats --release --test pages_audit bench_pd240_pages_decode_release -- --ignored --nocapture"]
+#[ignore = "release benchmark: cargo test -p consorsoffice-formats --release --test pages_audit bench_pd240_pages_decode_release -- --ignored --nocapture"]
 fn bench_pd240_pages_decode_release() {
     let f_f64 = |num: u32, v: f64| -> Vec<u8> {
         let mut o = Vec::new();

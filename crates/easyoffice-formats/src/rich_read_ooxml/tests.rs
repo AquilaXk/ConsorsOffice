@@ -52,7 +52,7 @@ fn hostile_docx_runs_and_blocks_exceeding_decode_budget_fail_closed() {
     );
     assert!(matches!(
         walk_part(&xml, &mut walker, &resolver, &media),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     let mut nested_walker = DocxWalker {
@@ -65,7 +65,7 @@ fn hostile_docx_runs_and_blocks_exceeding_decode_budget_fail_closed() {
     );
     assert!(matches!(
         walk_part(&nested_xml, &mut nested_walker, &resolver, &media),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 
@@ -88,7 +88,7 @@ fn hostile_docx_table_paragraphs_exceeding_decode_budget_fail_closed() {
     );
     assert!(matches!(
         walk_part(&xml, &mut walker, &resolver, &media),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     let mut nested_walker = DocxWalker {
@@ -101,6 +101,6 @@ fn hostile_docx_table_paragraphs_exceeding_decode_budget_fail_closed() {
     );
     assert!(matches!(
         walk_part(&nested_xml, &mut nested_walker, &resolver, &media),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }

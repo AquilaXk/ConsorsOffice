@@ -7,8 +7,8 @@
 
 use crate::image_fixture::{png_chunk, PNG_SIGNATURE};
 use crate::pages_fixture::*;
-use easyoffice_formats::{
-    DecodedContent, DocumentFormat, EasyOfficeError, RichBlock, RichDocument, RichImage,
+use consorsoffice_formats::{
+    ConsorsOfficeError, DecodedContent, DocumentFormat, RichBlock, RichDocument, RichImage,
     UniversalFormatConverter,
 };
 
@@ -106,7 +106,7 @@ pub fn body_with(b: &mut DocBuilder, intro: &str, atts: &[u64], outro: &str) -> 
     )
 }
 
-pub fn open(zip: &[u8]) -> Result<(RichDocument, Vec<String>), EasyOfficeError> {
+pub fn open(zip: &[u8]) -> Result<(RichDocument, Vec<String>), ConsorsOfficeError> {
     let doc = UniversalFormatConverter::decode_rich(zip, Some("t.pages"))?;
     assert_eq!(doc.format, DocumentFormat::Pages);
     let DecodedContent::Document(d) = doc.content else {

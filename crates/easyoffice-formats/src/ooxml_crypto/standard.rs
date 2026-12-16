@@ -8,7 +8,7 @@ use sha1::{Digest as _, Sha1};
 use subtle::ConstantTimeEq;
 
 use super::{password_utf16le, validate_encrypted_package_header, ZeroizingBuf};
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 
 const STANDARD_SPIN_COUNT: u32 = 50_000;
 const FLAG_CRYPTO_API: u32 = 0x0000_0004;
@@ -21,28 +21,28 @@ const ALG_HASH_SHA1: u32 = 0x0000_8004;
 const AES_BLOCK_SIZE: usize = 16;
 const SHA1_HASH_SIZE: usize = 20;
 
-fn read_u32_le(bytes: &[u8], off: usize) -> Result<u32, EasyOfficeError> {
+fn read_u32_le(bytes: &[u8], off: usize) -> Result<u32, ConsorsOfficeError> {
     let slice = off
         .checked_add(4)
         .and_then(|end| bytes.get(off..end))
         .ok_or_else(|| {
-            EasyOfficeError::CorruptedContainer(
+            ConsorsOfficeError::CorruptedContainer(
                 "Standard EncryptionInfo 헤더 길이가 부족합니다.".to_string(),
             )
         })?;
     Ok(u32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]]))
 }
 
-fn aes_ecb_decrypt_in_place(key: &[u8], data: &mut [u8]) -> Result<(), EasyOfficeError> {
+fn aes_ecb_decrypt_in_place(key: &[u8], data: &mut [u8]) -> Result<(), ConsorsOfficeError> {
     if !data.len().is_multiple_of(AES_BLOCK_SIZE) {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "Standard 암호화 본문 길이가 AES 블록 크기(16)의 배수가 아닙니다.".to_string(),
         ));
     }
     match key.len() {
         16 => {
             let cipher = Aes128::new_from_slice(key).map_err(|_| {
-                EasyOfficeError::CorruptedContainer("AES-128 키 초기화 실패".to_string())
+                ConsorsOfficeError::CorruptedContainer("AES-128 키 초기화 실패".to_string())
             })?;
             for chunk in data.as_chunks_mut::<AES_BLOCK_SIZE>().0 {
                 let blk: &mut Block<Aes128> = chunk.into();
@@ -51,7 +51,7 @@ fn aes_ecb_decrypt_in_place(key: &[u8], data: &mut [u8]) -> Result<(), EasyOffic
         }
         24 => {
             let cipher = Aes192::new_from_slice(key).map_err(|_| {
-                EasyOfficeError::CorruptedContainer("AES-192 키 초기화 실패".to_string())
+                ConsorsOfficeError::CorruptedContainer("AES-192 키 초기화 실패".to_string())
             })?;
             for chunk in data.as_chunks_mut::<AES_BLOCK_SIZE>().0 {
                 let blk: &mut Block<Aes192> = chunk.into();
@@ -60,7 +60,7 @@ fn aes_ecb_decrypt_in_place(key: &[u8], data: &mut [u8]) -> Result<(), EasyOffic
         }
         32 => {
             let cipher = Aes256::new_from_slice(key).map_err(|_| {
-                EasyOfficeError::CorruptedContainer("AES-256 키 초기화 실패".to_string())
+                ConsorsOfficeError::CorruptedContainer("AES-256 키 초기화 실패".to_string())
             })?;
             for chunk in data.as_chunks_mut::<AES_BLOCK_SIZE>().0 {
                 let blk: &mut Block<Aes256> = chunk.into();
@@ -68,7 +68,7 @@ fn aes_ecb_decrypt_in_place(key: &[u8], data: &mut [u8]) -> Result<(), EasyOffic
             }
         }
         _ => {
-            return Err(EasyOfficeError::SecurityViolation(
+            return Err(ConsorsOfficeError::SecurityViolation(
                 "지원하지 않는 Standard AES 키 길이입니다.".to_string(),
             ));
         }
@@ -77,9 +77,12 @@ fn aes_ecb_decrypt_in_place(key: &[u8], data: &mut [u8]) -> Result<(), EasyOffic
 }
 
 #[cfg(test)]
-pub(crate) fn aes_ecb_encrypt_in_place(key: &[u8], data: &mut [u8]) -> Result<(), EasyOfficeError> {
+pub(crate) fn aes_ecb_encrypt_in_place(
+    key: &[u8],
+    data: &mut [u8],
+) -> Result<(), ConsorsOfficeError> {
     if !data.len().is_multiple_of(AES_BLOCK_SIZE) {
-        return Err(EasyOfficeError::InvalidArgument(
+        return Err(ConsorsOfficeError::InvalidArgument(
             "AES-ECB 평문 길이가 16의 배수가 아닙니다.".to_string(),
         ));
     }
@@ -106,7 +109,7 @@ pub(crate) fn aes_ecb_encrypt_in_place(key: &[u8], data: &mut [u8]) -> Result<()
             }
         }
         _ => {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "AES 키 길이는 16/24/32바이트여야 합니다.".to_string(),
             ));
         }
@@ -168,37 +171,39 @@ pub(crate) struct StandardHeaderParams {
 /// §§2.3.4.5–2.3.4.6), rejecting external/RC4/non-SHA1/corrupted headers Fail-Closed.
 pub(crate) fn parse_standard_header(
     enc_info: &[u8],
-) -> Result<StandardHeaderParams, EasyOfficeError> {
+) -> Result<StandardHeaderParams, ConsorsOfficeError> {
     let top_flags = read_u32_le(enc_info, 4)?;
     if (top_flags & FLAG_EXTERNAL) != 0 {
-        return Err(EasyOfficeError::SecurityViolation(
+        return Err(ConsorsOfficeError::SecurityViolation(
             "외부 확장 암호화 OOXML 문서는 지원하지 않습니다.".to_string(),
         ));
     }
     if (top_flags & FLAG_CRYPTO_API) == 0 || (top_flags & FLAG_AES) == 0 {
-        return Err(EasyOfficeError::SecurityViolation(
+        return Err(ConsorsOfficeError::SecurityViolation(
             "AES 외의 구식 RC4 OOXML 암호화는 보안 정책상 지원하지 않습니다.".to_string(),
         ));
     }
     let header_size = read_u32_le(enc_info, 8)? as usize;
     let header_start = 12usize;
     let verifier_start = header_start.checked_add(header_size).ok_or_else(|| {
-        EasyOfficeError::CorruptedContainer("Standard EncryptionHeader 크기 오버플로".to_string())
+        ConsorsOfficeError::CorruptedContainer(
+            "Standard EncryptionHeader 크기 오버플로".to_string(),
+        )
     })?;
     if header_size < 32 || verifier_start > enc_info.len() {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "Standard EncryptionHeader 범위가 손상되었습니다.".to_string(),
         ));
     }
 
     let header_flags = read_u32_le(enc_info, header_start)?;
     if (header_flags & FLAG_EXTERNAL) != 0 {
-        return Err(EasyOfficeError::SecurityViolation(
+        return Err(ConsorsOfficeError::SecurityViolation(
             "외부 확장 암호화 OOXML 문서는 지원하지 않습니다.".to_string(),
         ));
     }
     if (header_flags & FLAG_CRYPTO_API) == 0 || (header_flags & FLAG_AES) == 0 {
-        return Err(EasyOfficeError::SecurityViolation(
+        return Err(ConsorsOfficeError::SecurityViolation(
             "AES 외의 구식 RC4 OOXML 암호화는 보안 정책상 지원하지 않습니다.".to_string(),
         ));
     }
@@ -208,7 +213,7 @@ pub(crate) fn parse_standard_header(
     let key_size_bits = read_u32_le(enc_info, header_start + 16)?;
 
     if alg_id_hash != 0 && alg_id_hash != ALG_HASH_SHA1 {
-        return Err(EasyOfficeError::SecurityViolation(format!(
+        return Err(ConsorsOfficeError::SecurityViolation(format!(
             "지원하지 않는 Standard 해시 알고리즘(0x{alg_id_hash:08X})입니다."
         )));
     }
@@ -217,7 +222,7 @@ pub(crate) fn parse_standard_header(
         (0, 192) | (ALG_AES_192, 0 | 192) => 192usize,
         (0, 256) | (ALG_AES_256, 0 | 256) => 256usize,
         _ => {
-            return Err(EasyOfficeError::SecurityViolation(format!(
+            return Err(ConsorsOfficeError::SecurityViolation(format!(
                 "지원하지 않는 Standard 암호화 알고리즘/키 크기(alg=0x{alg_id:08X}, bits={key_size_bits})입니다."
             )));
         }
@@ -225,18 +230,18 @@ pub(crate) fn parse_standard_header(
 
     // EncryptionVerifier layout: saltSize(4) + salt(16) + encryptedVerifier(16) + verifierHashSize(4) + encryptedVerifierHash(32)
     let verifier = enc_info.get(verifier_start..).ok_or_else(|| {
-        EasyOfficeError::CorruptedContainer(
+        ConsorsOfficeError::CorruptedContainer(
             "Standard EncryptionVerifier가 누락되었습니다.".to_string(),
         )
     })?;
     if verifier.len() < 4 + 16 + 16 + 4 + 32 {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "Standard EncryptionVerifier 크기가 부족합니다.".to_string(),
         ));
     }
     let salt_size = read_u32_le(verifier, 0)? as usize;
     if salt_size != 16 {
-        return Err(EasyOfficeError::CorruptedContainer(format!(
+        return Err(ConsorsOfficeError::CorruptedContainer(format!(
             "Standard saltSize({salt_size})가 16이 아닙니다."
         )));
     }
@@ -246,7 +251,7 @@ pub(crate) fn parse_standard_header(
     encrypted_verifier.copy_from_slice(&verifier[20..36]);
     let hash_size = read_u32_le(verifier, 36)? as usize;
     if hash_size != SHA1_HASH_SIZE {
-        return Err(EasyOfficeError::CorruptedContainer(format!(
+        return Err(ConsorsOfficeError::CorruptedContainer(format!(
             "Standard verifierHashSize({hash_size})가 20이 아닙니다."
         )));
     }
@@ -266,7 +271,7 @@ pub(crate) fn decrypt_standard(
     enc_info: &[u8],
     enc_pkg: &[u8],
     password: &str,
-) -> Result<Vec<u8>, EasyOfficeError> {
+) -> Result<Vec<u8>, ConsorsOfficeError> {
     let params = parse_standard_header(enc_info)?;
     let mut decrypted_verifier = ZeroizingBuf(params.encrypted_verifier.to_vec());
     let mut decrypted_hash = ZeroizingBuf(params.encrypted_verifier_hash.to_vec());
@@ -281,7 +286,7 @@ pub(crate) fn decrypt_standard(
             .as_slice()
             .ct_eq(&decrypted_hash.0[..SHA1_HASH_SIZE]),
     ) {
-        return Err(EasyOfficeError::WrongPassword);
+        return Err(ConsorsOfficeError::WrongPassword);
     }
 
     let (plain_len, ciphertext) = validate_encrypted_package_header(enc_pkg, AES_BLOCK_SIZE)?;
@@ -289,7 +294,7 @@ pub(crate) fn decrypt_standard(
     aes_ecb_decrypt_in_place(&key.0, &mut plain)?;
     plain.truncate(plain_len);
     if !plain.starts_with(&crate::FormatDetector::ZIP_MAGIC) {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "복호화된 OOXML 컨테이너에 ZIP 시그니처가 없습니다.".to_string(),
         ));
     }

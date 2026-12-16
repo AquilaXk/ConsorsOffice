@@ -17,7 +17,7 @@ const throughEngine = (page) =>
     const call = async (command, payload) => {
       const response = await fetch("/api/ipc", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-EasyOffice-Ipc": "1" },
+        headers: { "Content-Type": "application/json", "X-ConsorsOffice-Ipc": "1" },
         body: JSON.stringify({ command, payload: JSON.stringify(payload) }),
       });
       if (!response.ok) throw new Error("ipc " + response.status + " " + (await response.text()));

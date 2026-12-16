@@ -6,20 +6,20 @@
 //! "outlineEighths","outlineDash","direction","paragraphs"}]`) and
 //! `"styleName"`. Run: `"math"` (the OMML of an equation). Document: `"styles"` (the styles of the user) and
 //! `"docColumnSeparator"` / `"docColumnNarrow"` next to `"docColumns"`. A value that is not one the formats keep (see
-//! `easyoffice_formats::rich_word_blocks`) rejects the save instead of being dropped.
+//! `consorsoffice_formats::rich_word_blocks`) rejects the save instead of being dropped.
 
 use std::fmt::Write;
 
-use easyoffice_formats::json_out::push_json_string as push_json_str;
-use easyoffice_formats::rich_word_blocks::{
+use consorsoffice_formats::json_out::push_json_string as push_json_str;
+use consorsoffice_formats::rich_word_blocks::{
     checked_omml, is_reserved_style_name, normalize_tab_stops, RichBorderLine, RichBorderStyle,
     RichBoxFormat, RichColumnLook, RichDropCap, RichNarrowColumn, RichParaBorders,
     RichParagraphWord, RichStyleDef, RichTabAlign, RichTabLeader, RichTabStop, RichTextBox,
     RichTextDirection, MAX_CUSTOM_STYLES, MAX_MATHS, MAX_TAB_POSITION_TWIPS, MAX_TAB_STOPS,
     MAX_TEXT_BOXES, MAX_TEXT_BOX_EMU, MAX_TEXT_BOX_PARAGRAPHS,
 };
-use easyoffice_formats::{
-    EasyOfficeError, RichAlignment, RichDocument, RichImageWrap, RichParagraph, RichRun,
+use consorsoffice_formats::{
+    ConsorsOfficeError, RichAlignment, RichDocument, RichImageWrap, RichParagraph, RichRun,
     StrictJsonValue,
 };
 
@@ -34,7 +34,7 @@ use crate::line_spacing_json::{parse_line_spacing, write_line_spacing_json};
 pub(crate) fn parse_run_math(
     run: &JsonObject,
     budget: &mut Budget,
-) -> Result<Option<String>, EasyOfficeError> {
+) -> Result<Option<String>, ConsorsOfficeError> {
     let Some(raw) = opt_str(run, "math")?.filter(|m| !m.is_empty()) else {
         return Ok(None);
     };
@@ -51,7 +51,7 @@ pub(crate) fn parse_run_math(
 pub(crate) fn parse_run_form_control(
     run: &JsonObject,
     budget: &mut Budget,
-) -> Result<Option<Box<easyoffice_formats::RichFormControl>>, EasyOfficeError> {
+) -> Result<Option<Box<consorsoffice_formats::RichFormControl>>, ConsorsOfficeError> {
     let Some(val) = field(run, "formControl") else {
         return Ok(None);
     };
@@ -59,17 +59,17 @@ pub(crate) fn parse_run_form_control(
         .as_object()
         .ok_or_else(|| invalid("구조화 저장: 'formControl'은 객체여야 합니다."))?;
     budget.form_controls += 1;
-    if budget.form_controls > easyoffice_formats::MAX_FORM_CONTROLS_PER_DOC {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+    if budget.form_controls > consorsoffice_formats::MAX_FORM_CONTROLS_PER_DOC {
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "구조화 저장: 양식 컨트롤 수 한도({})를 초과했습니다.",
-            easyoffice_formats::MAX_FORM_CONTROLS_PER_DOC
+            consorsoffice_formats::MAX_FORM_CONTROLS_PER_DOC
         )));
     }
     let kind = opt_str(obj, "kind")?
         .ok_or_else(|| invalid("구조화 저장: formControl.kind가 필요합니다."))?;
     let name = opt_str(obj, "name")?.unwrap_or("").to_string();
     let ctrl = match kind {
-        "checkbox" => easyoffice_formats::RichFormControl::CheckBox {
+        "checkbox" => consorsoffice_formats::RichFormControl::CheckBox {
             name,
             checked: opt_bool(obj, "checked")?,
             label: opt_str(obj, "label")?.unwrap_or("").to_string(),
@@ -78,8 +78,8 @@ pub(crate) fn parse_run_form_control(
             let items = field(obj, "options")
                 .and_then(StrictJsonValue::as_array)
                 .ok_or_else(|| invalid("구조화 저장: dropdown options 배열이 필요합니다."))?;
-            if items.is_empty() || items.len() > easyoffice_formats::MAX_FORM_DROPDOWN_OPTIONS {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+            if items.is_empty() || items.len() > consorsoffice_formats::MAX_FORM_DROPDOWN_OPTIONS {
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "구조화 저장: 드롭다운 항목 수가 허용 범위를 벗어났습니다.".to_string(),
                 ));
             }
@@ -93,13 +93,13 @@ pub(crate) fn parse_run_form_control(
             let selected = field(obj, "selected")
                 .and_then(StrictJsonValue::as_u64)
                 .unwrap_or(0) as usize;
-            easyoffice_formats::RichFormControl::DropDown {
+            consorsoffice_formats::RichFormControl::DropDown {
                 name,
                 options,
                 selected: selected.min(items.len().saturating_sub(1)),
             }
         }
-        "text" => easyoffice_formats::RichFormControl::TextInput {
+        "text" => consorsoffice_formats::RichFormControl::TextInput {
             name,
             value: opt_str(obj, "value")?.unwrap_or("").to_string(),
             default_text: opt_str(obj, "defaultText")?.unwrap_or("").to_string(),
@@ -111,7 +111,7 @@ pub(crate) fn parse_run_form_control(
         }
     };
     let checked = ctrl.checked().ok_or_else(|| {
-        EasyOfficeError::ResourceBudgetExceeded(
+        ConsorsOfficeError::ResourceBudgetExceeded(
             "구조화 저장: 양식 컨트롤 속성이 허용 한도를 초과했습니다.".to_string(),
         )
     })?;
@@ -122,7 +122,7 @@ fn enum_of<T>(
     obj: &JsonObject,
     key: &str,
     parse: impl Fn(&str) -> Option<T>,
-) -> Result<Option<T>, EasyOfficeError> {
+) -> Result<Option<T>, ConsorsOfficeError> {
     match opt_str(obj, key)?.filter(|s| !s.is_empty()) {
         None => Ok(None),
         Some(name) => parse(name)
@@ -131,7 +131,7 @@ fn enum_of<T>(
     }
 }
 
-fn parse_tabs(obj: &JsonObject) -> Result<Vec<RichTabStop>, EasyOfficeError> {
+fn parse_tabs(obj: &JsonObject) -> Result<Vec<RichTabStop>, ConsorsOfficeError> {
     let Some(value) = field(obj, "tabs") else {
         return Ok(Vec::new());
     };
@@ -156,7 +156,7 @@ fn parse_tabs(obj: &JsonObject) -> Result<Vec<RichTabStop>, EasyOfficeError> {
 pub(crate) fn parse_border_side(
     obj: &JsonObject,
     key: &str,
-) -> Result<Option<RichBorderLine>, EasyOfficeError> {
+) -> Result<Option<RichBorderLine>, ConsorsOfficeError> {
     let Some(value) = field(obj, key) else {
         return Ok(None);
     };
@@ -176,7 +176,7 @@ pub(crate) fn parse_border_side(
     })
 }
 
-fn parse_borders(obj: &JsonObject) -> Result<Option<RichParaBorders>, EasyOfficeError> {
+fn parse_borders(obj: &JsonObject) -> Result<Option<RichParaBorders>, ConsorsOfficeError> {
     let Some(value) = field(obj, "border") else {
         return Ok(None);
     };
@@ -190,7 +190,7 @@ fn parse_borders(obj: &JsonObject) -> Result<Option<RichParaBorders>, EasyOffice
     Ok((!borders.is_empty()).then_some(borders))
 }
 
-fn parse_drop_cap(obj: &JsonObject) -> Result<Option<RichDropCap>, EasyOfficeError> {
+fn parse_drop_cap(obj: &JsonObject) -> Result<Option<RichDropCap>, ConsorsOfficeError> {
     let Some(value) = field(obj, "dropCap") else {
         return Ok(None);
     };
@@ -212,7 +212,7 @@ fn parse_look(
     obj: &JsonObject,
     separator_key: &str,
     narrow_key: &str,
-) -> Result<Option<RichColumnLook>, EasyOfficeError> {
+) -> Result<Option<RichColumnLook>, ConsorsOfficeError> {
     let look = RichColumnLook {
         separator: opt_bool(obj, separator_key)?,
         narrow: enum_of(obj, narrow_key, RichNarrowColumn::from_wire_name)?.unwrap_or_default(),
@@ -223,11 +223,14 @@ fn parse_look(
 /// The look of the columns the document-wide column setting gives (`docColumns` is the count).
 pub(crate) fn parse_doc_column_look(
     entries: &JsonObject,
-) -> Result<Option<RichColumnLook>, EasyOfficeError> {
+) -> Result<Option<RichColumnLook>, ConsorsOfficeError> {
     parse_look(entries, "docColumnSeparator", "docColumnNarrow")
 }
 
-fn parse_text_box(item: &JsonObject, budget: &mut Budget) -> Result<RichTextBox, EasyOfficeError> {
+fn parse_text_box(
+    item: &JsonObject,
+    budget: &mut Budget,
+) -> Result<RichTextBox, ConsorsOfficeError> {
     if budget.in_text_box {
         return Err(invalid(
             "구조화 저장: 텍스트 상자 안에 텍스트 상자를 둘 수 없습니다.",
@@ -259,15 +262,15 @@ fn parse_text_box(item: &JsonObject, budget: &mut Budget) -> Result<RichTextBox,
         paragraphs.push(parsed?);
     }
     budget.in_text_box = false;
-    let side = |key: &str| -> Result<u32, EasyOfficeError> {
+    let side = |key: &str| -> Result<u32, ConsorsOfficeError> {
         Ok(opt_bounded(item, key, 0, i64::from(MAX_TEXT_BOX_EMU))?.unwrap_or(0) as u32)
     };
     let alt = match opt_str(item, "alt")? {
         None => None,
-        Some(s) if s.len() > easyoffice_formats::MAX_ALT_TEXT_BYTES => {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        Some(s) if s.len() > consorsoffice_formats::MAX_ALT_TEXT_BYTES => {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "구조화 저장: 텍스트 상자 대체 텍스트 길이가 허용 상한({}바이트)을 초과했습니다.",
-                easyoffice_formats::MAX_ALT_TEXT_BYTES
+                consorsoffice_formats::MAX_ALT_TEXT_BYTES
             )));
         }
         Some(s) => {
@@ -301,7 +304,7 @@ fn parse_text_box(item: &JsonObject, budget: &mut Budget) -> Result<RichTextBox,
 pub(crate) fn parse_paragraph_blocks(
     obj: &JsonObject,
     budget: &mut Budget,
-) -> Result<RichParagraphWord, EasyOfficeError> {
+) -> Result<RichParagraphWord, ConsorsOfficeError> {
     let mut text_boxes = Vec::new();
     if let Some(value) = field(obj, "textBoxes") {
         for item in as_array(value, "textBoxes")? {
@@ -312,7 +315,7 @@ pub(crate) fn parse_paragraph_blocks(
         .filter(|n| !n.is_empty())
         .map(str::to_string);
     if style_name.as_deref().is_some_and(|n| {
-        n.chars().count() > easyoffice_formats::rich_word_blocks::MAX_STYLE_NAME_CHARS
+        n.chars().count() > consorsoffice_formats::rich_word_blocks::MAX_STYLE_NAME_CHARS
     }) {
         return Err(invalid("구조화 저장: 'styleName'이 너무 깁니다."));
     }
@@ -334,7 +337,9 @@ pub(crate) fn parse_paragraph_blocks(
 
 /// `"styles"`: the styles of the user, each checked; a name the word processor owns, a repeated name and more than
 /// [`MAX_CUSTOM_STYLES`] reject the save.
-pub(crate) fn parse_doc_styles(entries: &JsonObject) -> Result<Vec<RichStyleDef>, EasyOfficeError> {
+pub(crate) fn parse_doc_styles(
+    entries: &JsonObject,
+) -> Result<Vec<RichStyleDef>, ConsorsOfficeError> {
     let Some(value) = field(entries, "styles") else {
         return Ok(Vec::new());
     };
@@ -397,7 +402,7 @@ pub(crate) fn write_run_math(out: &mut String, run: &RichRun) {
     if let Some(fc) = &run.form_control {
         out.push_str(",\"formControl\":{");
         match fc.as_ref() {
-            easyoffice_formats::RichFormControl::CheckBox {
+            consorsoffice_formats::RichFormControl::CheckBox {
                 name,
                 checked,
                 label,
@@ -407,7 +412,7 @@ pub(crate) fn write_run_math(out: &mut String, run: &RichRun) {
                 let _ = write!(out, ",\"checked\":{checked},\"label\":");
                 push_json_str(out, label);
             }
-            easyoffice_formats::RichFormControl::DropDown {
+            consorsoffice_formats::RichFormControl::DropDown {
                 name,
                 options,
                 selected,
@@ -423,7 +428,7 @@ pub(crate) fn write_run_math(out: &mut String, run: &RichRun) {
                 }
                 out.push(']');
             }
-            easyoffice_formats::RichFormControl::TextInput {
+            consorsoffice_formats::RichFormControl::TextInput {
                 name,
                 value,
                 default_text,

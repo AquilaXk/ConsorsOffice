@@ -1,8 +1,8 @@
 //! PD-310 IPC defaults for slide decks: omitted `aspect` and `transition` default to `16:9`
 //! and `none`, and generated PPTX packages emit `맑은 고딕` theme fonts without `Calibri`.
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{StrictJsonValue, ZipArchiveCodec, ZipSecurityPolicy};
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{StrictJsonValue, ZipArchiveCodec, ZipSecurityPolicy};
 
 fn field<'a>(obj: &'a [(String, StrictJsonValue)], key: &str) -> &'a StrictJsonValue {
     StrictJsonValue::get_field(obj, key).unwrap_or_else(|| panic!("missing JSON field '{key}'"))
@@ -22,7 +22,7 @@ fn ipc_slide_omitted_aspect_and_transition_default_to_16_9_and_none() {
                 ]
             }}"#
         );
-        let save_resp = EasyOfficeIpcRouter::dispatch("convert_document_format", &req).unwrap();
+        let save_resp = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &req).unwrap();
         let b64 = field(
             StrictJsonValue::parse(&save_resp)
                 .unwrap()
@@ -35,7 +35,7 @@ fn ipc_slide_omitted_aspect_and_transition_default_to_16_9_and_none() {
         .to_string();
 
         if ext == "pptx" {
-            let bytes = EasyOfficeIpcRouter::decode_base64(&b64).unwrap();
+            let bytes = ConsorsOfficeIpcRouter::decode_base64(&b64).unwrap();
             let entries = ZipArchiveCodec::unpack(&bytes, &ZipSecurityPolicy::default()).unwrap();
             let theme = entries
                 .iter()
@@ -48,7 +48,8 @@ fn ipc_slide_omitted_aspect_and_transition_default_to_16_9_and_none() {
 
         let dec_req =
             format!(r#"{{"action":"decode","fileName":"default.{ext}","sourceBase64":"{b64}"}}"#);
-        let dec_resp = EasyOfficeIpcRouter::dispatch("convert_document_format", &dec_req).unwrap();
+        let dec_resp =
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &dec_req).unwrap();
         let dec_val = StrictJsonValue::parse(&dec_resp).unwrap();
         let dec_obj = dec_val.as_object().unwrap();
 

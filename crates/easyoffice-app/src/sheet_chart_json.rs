@@ -2,15 +2,15 @@
 
 use std::fmt::Write;
 
-use crate::EasyOfficeIpcRouter;
-use easyoffice_formats::{
+use crate::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{
     ref_point_count, AnchorEdit, ChartAnchor, ChartAxisBound, ChartFormatOptions, ChartKind,
-    ChartLegendPos, ChartSeriesRef, ComboSeriesKind, ComboSeriesSpec, EasyOfficeError, SheetChart,
-    SheetGrid, StrictJsonValue, MAX_CHARTS_PER_SHEET, MAX_CHART_TEXT_BYTES, MAX_POINTS_PER_SERIES,
-    MAX_SERIES_PER_CHART, MAX_SHEET_IMAGE_DIM_PX,
+    ChartLegendPos, ChartSeriesRef, ComboSeriesKind, ComboSeriesSpec, ConsorsOfficeError,
+    SheetChart, SheetGrid, StrictJsonValue, MAX_CHARTS_PER_SHEET, MAX_CHART_TEXT_BYTES,
+    MAX_POINTS_PER_SERIES, MAX_SERIES_PER_CHART, MAX_SHEET_IMAGE_DIM_PX,
 };
-use easyoffice_sheet::axis::rewrite_formula_refs;
-use easyoffice_sheet::{Axis, AxisEdit};
+use consorsoffice_sheet::axis::rewrite_formula_refs;
+use consorsoffice_sheet::{Axis, AxisEdit};
 
 use crate::sheet_media_notes_json::shift_anchor_span;
 
@@ -20,18 +20,18 @@ const MAX_POS_PX: u64 = 50_000_000;
 /// The largest offset inside a cell a page may send, in EMU (the image anchors take as much).
 const MAX_OFFSET_EMU: u64 = 0x7fff_ffff;
 
-fn bad(what: &str) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(format!("차트 JSON이 올바르지 않습니다: {what}"))
+fn bad(what: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(format!("차트 JSON이 올바르지 않습니다: {what}"))
 }
 
-fn over(msg: &str) -> EasyOfficeError {
-    EasyOfficeError::ResourceBudgetExceeded(msg.to_string())
+fn over(msg: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::ResourceBudgetExceeded(msg.to_string())
 }
 
 fn text_opt(
     obj: &[(String, StrictJsonValue)],
     key: &str,
-) -> Result<Option<String>, EasyOfficeError> {
+) -> Result<Option<String>, ConsorsOfficeError> {
     match StrictJsonValue::get_field(obj, key) {
         None | Some(StrictJsonValue::Null) => Ok(None),
         Some(StrictJsonValue::Str(s)) => {
@@ -49,14 +49,14 @@ fn text_opt(
 fn parse_anchor(
     v: Option<&StrictJsonValue>,
     grid: &SheetGrid<'_>,
-) -> Result<ChartAnchor, EasyOfficeError> {
+) -> Result<ChartAnchor, ConsorsOfficeError> {
     let Some(val) = v.filter(|x| !matches!(x, StrictJsonValue::Null)) else {
         let mut a = ChartAnchor::default();
         a.sync_grid_from_px(grid);
         return Ok(a);
     };
     let obj = val.as_object().ok_or_else(|| bad("anchor"))?;
-    let opt_u32 = |key: &str, lo: u64, hi: u64| -> Result<Option<u32>, EasyOfficeError> {
+    let opt_u32 = |key: &str, lo: u64, hi: u64| -> Result<Option<u32>, ConsorsOfficeError> {
         match StrictJsonValue::get_field(obj, key) {
             None | Some(StrictJsonValue::Null) => Ok(None),
             Some(v) => v
@@ -117,7 +117,7 @@ fn parse_anchor(
     Ok(anchor)
 }
 
-fn parse_series(v: Option<&StrictJsonValue>) -> Result<Vec<ChartSeriesRef>, EasyOfficeError> {
+fn parse_series(v: Option<&StrictJsonValue>) -> Result<Vec<ChartSeriesRef>, ConsorsOfficeError> {
     let Some(val) = v.filter(|x| !matches!(x, StrictJsonValue::Null)) else {
         return Ok(Vec::new());
     };
@@ -161,7 +161,7 @@ fn opt_bool(
     obj: &[(String, StrictJsonValue)],
     key: &str,
     default: bool,
-) -> Result<bool, EasyOfficeError> {
+) -> Result<bool, ConsorsOfficeError> {
     match StrictJsonValue::get_field(obj, key) {
         None | Some(StrictJsonValue::Null) => Ok(default),
         Some(StrictJsonValue::Bool(b)) => Ok(*b),
@@ -172,7 +172,7 @@ fn opt_bool(
 fn opt_axis_bound(
     obj: &[(String, StrictJsonValue)],
     key: &str,
-) -> Result<Option<ChartAxisBound>, EasyOfficeError> {
+) -> Result<Option<ChartAxisBound>, ConsorsOfficeError> {
     match StrictJsonValue::get_field(obj, key) {
         None | Some(StrictJsonValue::Null) => Ok(None),
         Some(StrictJsonValue::Number(s)) => s
@@ -187,7 +187,7 @@ fn opt_axis_bound(
 
 fn parse_format_options(
     obj: &[(String, StrictJsonValue)],
-) -> Result<ChartFormatOptions, EasyOfficeError> {
+) -> Result<ChartFormatOptions, ConsorsOfficeError> {
     let x_axis_title = text_opt(obj, "xAxisTitle")?.unwrap_or_default();
     let y_axis_title = text_opt(obj, "yAxisTitle")?.unwrap_or_default();
     let y_min = opt_axis_bound(obj, "yMin")?;
@@ -240,7 +240,7 @@ fn parse_format_options(
 pub(crate) fn parse_charts(
     v: &StrictJsonValue,
     grid: &SheetGrid<'_>,
-) -> Result<Vec<SheetChart>, EasyOfficeError> {
+) -> Result<Vec<SheetChart>, ConsorsOfficeError> {
     let items = v.as_array().ok_or_else(|| bad("charts"))?;
     if items.len() > MAX_CHARTS_PER_SHEET {
         return Err(over(&format!(
@@ -264,10 +264,10 @@ pub(crate) fn parse_charts(
         let alt = match StrictJsonValue::get_field(obj, "alt") {
             None | Some(StrictJsonValue::Null) => String::new(),
             Some(StrictJsonValue::Str(s)) => {
-                if s.len() > easyoffice_formats::MAX_ALT_TEXT_BYTES {
+                if s.len() > consorsoffice_formats::MAX_ALT_TEXT_BYTES {
                     return Err(over(&format!(
                         "차트 대체 텍스트 길이가 허용 상한({}바이트)을 초과했습니다.",
-                        easyoffice_formats::MAX_ALT_TEXT_BYTES
+                        consorsoffice_formats::MAX_ALT_TEXT_BYTES
                     )));
                 }
                 s.trim().chars().filter(|c| !c.is_control()).collect()
@@ -316,7 +316,7 @@ fn write_opt_str(out: &mut String, val: Option<&str>) {
     match val {
         Some(s) => {
             out.push('"');
-            EasyOfficeIpcRouter::escape_json_into(out, s);
+            ConsorsOfficeIpcRouter::escape_json_into(out, s);
             out.push('"');
         }
         None => out.push_str("null"),
@@ -325,15 +325,15 @@ fn write_opt_str(out: &mut String, val: Option<&str>) {
 
 pub(crate) fn write_chart_json(out: &mut String, chart: &SheetChart, include_series_count: bool) {
     out.push_str("{\"id\":\"");
-    EasyOfficeIpcRouter::escape_json_into(out, &chart.id);
+    ConsorsOfficeIpcRouter::escape_json_into(out, &chart.id);
     let _ = write!(
         out,
         "\",\"chartType\":\"{}\",\"title\":\"",
         chart.kind.as_str()
     );
-    EasyOfficeIpcRouter::escape_json_into(out, &chart.title);
+    ConsorsOfficeIpcRouter::escape_json_into(out, &chart.title);
     out.push_str("\",\"dataRange\":\"");
-    EasyOfficeIpcRouter::escape_json_into(out, &chart.data_range);
+    ConsorsOfficeIpcRouter::escape_json_into(out, &chart.data_range);
     let _ = write!(
         out,
         "\",\"switchRowCol\":{},\"legend\":\"{}\"",
@@ -343,12 +343,12 @@ pub(crate) fn write_chart_json(out: &mut String, chart: &SheetChart, include_ser
     let f = &chart.format;
     if !f.x_axis_title.is_empty() {
         out.push_str(",\"xAxisTitle\":\"");
-        EasyOfficeIpcRouter::escape_json_into(out, &f.x_axis_title);
+        ConsorsOfficeIpcRouter::escape_json_into(out, &f.x_axis_title);
         out.push('"');
     }
     if !f.y_axis_title.is_empty() {
         out.push_str(",\"yAxisTitle\":\"");
-        EasyOfficeIpcRouter::escape_json_into(out, &f.y_axis_title);
+        ConsorsOfficeIpcRouter::escape_json_into(out, &f.y_axis_title);
         out.push('"');
     }
     if let Some(lo) = f.y_min {
@@ -386,12 +386,12 @@ pub(crate) fn write_chart_json(out: &mut String, chart: &SheetChart, include_ser
     }
     if let Some(pivot_src) = chart.pivot_source.as_deref().filter(|s| !s.is_empty()) {
         out.push_str(",\"pivotSource\":\"");
-        EasyOfficeIpcRouter::escape_json_into(out, pivot_src);
+        ConsorsOfficeIpcRouter::escape_json_into(out, pivot_src);
         out.push('"');
     }
     if !chart.alt.is_empty() {
         out.push_str(",\"alt\":\"");
-        EasyOfficeIpcRouter::escape_json_into(out, &chart.alt);
+        ConsorsOfficeIpcRouter::escape_json_into(out, &chart.alt);
         out.push('"');
     }
     if include_series_count {
@@ -421,13 +421,13 @@ pub(crate) fn write_chart_json(out: &mut String, chart: &SheetChart, include_ser
             out.push(',');
         }
         out.push_str("{\"name\":\"");
-        EasyOfficeIpcRouter::escape_json_into(out, &s.name);
+        ConsorsOfficeIpcRouter::escape_json_into(out, &s.name);
         out.push_str("\",\"nameRef\":");
         write_opt_str(out, s.name_ref.as_deref());
         out.push_str(",\"categoriesRef\":");
         write_opt_str(out, s.categories_ref.as_deref());
         out.push_str(",\"valuesRef\":\"");
-        EasyOfficeIpcRouter::escape_json_into(out, &s.values_ref);
+        ConsorsOfficeIpcRouter::escape_json_into(out, &s.values_ref);
         out.push_str("\"}");
     }
     out.push_str("]}");
@@ -478,7 +478,7 @@ const MAX_REF_SHEETS: usize = 256;
 const MAX_REF_CHARTS: usize = 1_024;
 
 /// One chart of `chartRefs`: its id and the references the edit may move (the chart is not anywhere else of the request).
-fn parse_chart_refs_item(item: &StrictJsonValue) -> Result<SheetChart, EasyOfficeError> {
+fn parse_chart_refs_item(item: &StrictJsonValue) -> Result<SheetChart, ConsorsOfficeError> {
     let obj = item.as_object().ok_or_else(|| bad("chartRefs"))?;
     let id = text_opt(obj, "id")?
         .filter(|s| !s.trim().is_empty())
@@ -509,7 +509,7 @@ fn parse_chart_refs_item(item: &StrictJsonValue) -> Result<SheetChart, EasyOffic
 pub(crate) fn parse_chart_refs(
     v: &StrictJsonValue,
     edited: &str,
-) -> Result<Vec<(String, Vec<SheetChart>)>, EasyOfficeError> {
+) -> Result<Vec<(String, Vec<SheetChart>)>, ConsorsOfficeError> {
     let sheets = v.as_object().ok_or_else(|| bad("chartRefs"))?;
     if sheets.len() > MAX_REF_SHEETS {
         return Err(over(&format!(
@@ -567,16 +567,16 @@ pub(crate) fn chart_refs_json(sheets: &[(String, Vec<SheetChart>)]) -> String {
             out.push(',');
         }
         out.push('"');
-        EasyOfficeIpcRouter::escape_json_into(&mut out, name);
+        ConsorsOfficeIpcRouter::escape_json_into(&mut out, name);
         out.push_str("\":[");
         for (j, chart) in charts.iter().enumerate() {
             if j > 0 {
                 out.push(',');
             }
             out.push_str("{\"id\":\"");
-            EasyOfficeIpcRouter::escape_json_into(&mut out, &chart.id);
+            ConsorsOfficeIpcRouter::escape_json_into(&mut out, &chart.id);
             out.push_str("\",\"dataRange\":\"");
-            EasyOfficeIpcRouter::escape_json_into(&mut out, &chart.data_range);
+            ConsorsOfficeIpcRouter::escape_json_into(&mut out, &chart.data_range);
             out.push_str("\",\"series\":[");
             for (k, s) in chart.series.iter().enumerate() {
                 if k > 0 {
@@ -587,7 +587,7 @@ pub(crate) fn chart_refs_json(sheets: &[(String, Vec<SheetChart>)]) -> String {
                 out.push_str(",\"categoriesRef\":");
                 write_opt_str(&mut out, s.categories_ref.as_deref());
                 out.push_str(",\"valuesRef\":\"");
-                EasyOfficeIpcRouter::escape_json_into(&mut out, &s.values_ref);
+                ConsorsOfficeIpcRouter::escape_json_into(&mut out, &s.values_ref);
                 out.push_str("\"}");
             }
             out.push_str("]}");

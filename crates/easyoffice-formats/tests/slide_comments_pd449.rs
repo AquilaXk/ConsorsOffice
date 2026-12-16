@@ -1,9 +1,10 @@
 //! PD-449: the 메모 of a slide are saved to PPTX (`ppt/comments/comment<N>.xml`, `ppt/commentAuthors.xml`) and read back with
 //! their authors, texts and dates. Hostile lists, texts, names and dates are refused or left out instead of being kept.
 
-use easyoffice_formats::{
-    EasyOfficeError, OoxmlCodec, RichSlide, RichSlideDeck, SlideComment, SlideExt, ZipArchiveCodec,
-    ZipSecurityPolicy, MAX_COMMENT_TEXT_BYTES, MAX_DECK_COMMENTS, MAX_SLIDE_COMMENTS,
+use consorsoffice_formats::{
+    ConsorsOfficeError, OoxmlCodec, RichSlide, RichSlideDeck, SlideComment, SlideExt,
+    ZipArchiveCodec, ZipSecurityPolicy, MAX_COMMENT_TEXT_BYTES, MAX_DECK_COMMENTS,
+    MAX_SLIDE_COMMENTS,
 };
 
 fn comment(author: &str, text: &str, date: &str) -> SlideComment {
@@ -174,7 +175,7 @@ fn the_validator_refuses_hostile_comments() {
         let err = OoxmlCodec::pack_pptx_rich(&deck(vec![slide("a", "", vec![c.clone()])]), false)
             .expect_err(&format!("{c:?}"));
         assert!(
-            matches!(err, EasyOfficeError::InvalidArgument(_)),
+            matches!(err, ConsorsOfficeError::InvalidArgument(_)),
             "{c:?} {err:?}"
         );
     }
@@ -183,7 +184,7 @@ fn the_validator_refuses_hostile_comments() {
         .collect();
     assert!(matches!(
         OoxmlCodec::pack_pptx_rich(&deck(vec![slide("a", "", many)]), false),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
     let per_slide = MAX_SLIDE_COMMENTS;
     let slides = (0..=MAX_DECK_COMMENTS / per_slide)
@@ -199,7 +200,7 @@ fn the_validator_refuses_hostile_comments() {
         .collect();
     assert!(matches!(
         OoxmlCodec::pack_pptx_rich(&deck(slides), false),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 
@@ -353,10 +354,10 @@ fn comments_that_cannot_be_shown_whole_and_modern_comments_are_warned_about() {
 fn an_author_name_cut_at_the_limit_keeps_its_comment_through_open_and_save() {
     // 63 letters, a space and six more: the cut at 64 ends in the space, which the cleaned name does not keep.
     let raw = format!("{} {}", "A".repeat(63), "B".repeat(6));
-    let cleaned = easyoffice_formats::clean_comment_author(&raw).expect("a name");
+    let cleaned = consorsoffice_formats::clean_comment_author(&raw).expect("a name");
     assert_eq!(cleaned, "A".repeat(63));
     assert_eq!(
-        easyoffice_formats::clean_comment_author(&cleaned).as_deref(),
+        consorsoffice_formats::clean_comment_author(&cleaned).as_deref(),
         Some(cleaned.as_str()),
         "a fixed point"
     );

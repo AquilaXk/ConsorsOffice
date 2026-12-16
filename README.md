@@ -172,7 +172,7 @@ Apple M4 Pro release 빌드 실측 수치입니다. 주요 수치는 아래와 �
 <details>
 <summary><b>전체 측정 기록</b></summary>
 
-`HWP → PDF 내보내기`는 `scripts/bench-run.mjs` (`--suite hwp`/`synthetic`, 5회 중앙값, Rust `1.98.1`), 엔진 경로는 `cargo run --release -p easyoffice-app -- --self-test`(3회 중앙값, Rust `1.93.1`) 기준입니다. 전체 측정 조건과 회귀 비교는 [성능 문서](docs/performance.md)에 있습니다.
+`HWP → PDF 내보내기`는 `scripts/bench-run.mjs` (`--suite hwp`/`synthetic`, 5회 중앙값, Rust `1.98.1`), 엔진 경로는 `cargo run --release -p consorsoffice-app -- --self-test`(3회 중앙값, Rust `1.93.1`) 기준입니다. 전체 측정 조건과 회귀 비교는 [성능 문서](docs/performance.md)에 있습니다.
 
 | 항목 | 측정 경로 | ConsorsOffice 실측 | 비교 기준 / 비고 |
 | --- | --- | ---: | --- |
@@ -194,8 +194,8 @@ Apple M4 Pro release 빌드 실측 수치입니다. 주요 수치는 아래와 �
 
 ```sh
 node scripts/checkout-rhwp.mjs && node scripts/build-hwp-studio.mjs   # 한글 편집기 번들 준비
-cargo run -p easyoffice-desktop                                        # 데스크톱 셸 실행
-cargo run -p easyoffice-app -- --self-test                             # 엔진 자체 시험과 벤치마크
+cargo run -p consorsoffice-desktop                                        # 데스크톱 셸 실행
+cargo run -p consorsoffice-app -- --self-test                             # 엔진 자체 시험과 벤치마크
 ```
 
 Rust는 `.github/rust-toolchain-version`의 `1.93.1`, Node.js는 `.nvmrc`의 `22`를 씁니다. 저장소 검증 게이트는 아래와 같습니다.
@@ -204,9 +204,9 @@ Rust는 `.github/rust-toolchain-version`의 `1.93.1`, Node.js는 `.nvmrc`의 `22
 node scripts/check-repo-hygiene.mjs
 node --test scripts/test-*.mjs
 cargo fmt --all -- --check
-cargo clippy --workspace --exclude easyoffice-desktop --all-targets -- -D warnings
-cargo test --workspace --exclude easyoffice-desktop
-cargo run -p easyoffice-app -- --self-test
+cargo clippy --workspace --exclude consorsoffice-desktop --all-targets -- -D warnings
+cargo test --workspace --exclude consorsoffice-desktop
+cargo run -p consorsoffice-app -- --self-test
 ```
 
 플랫폼별 패키지 빌드와 오픈소스 이식 규칙은 [개발 문서](docs/DEVELOPMENT.md)에서 확인할 수 있습니다.

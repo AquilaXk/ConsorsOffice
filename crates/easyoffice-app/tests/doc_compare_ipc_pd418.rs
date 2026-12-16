@@ -1,10 +1,10 @@
 //! DOC document comparison E2E IPC & adversarial boundary tests (`PD-418`).
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{OoxmlCodec, OoxmlDocxPayload, StrictJsonValue};
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{OoxmlCodec, OoxmlDocxPayload, StrictJsonValue};
 
 fn run_compare(payload: &str) -> StrictJsonValue {
-    let raw = EasyOfficeIpcRouter::dispatch("run_smart_assistant", payload).expect("compare ok");
+    let raw = ConsorsOfficeIpcRouter::dispatch("run_smart_assistant", payload).expect("compare ok");
     StrictJsonValue::parse(&raw).expect("valid json")
 }
 
@@ -66,7 +66,7 @@ fn compare_documents_decodes_docx_file_and_rejects_non_document_or_hostile_input
         tables: Vec::new(),
     })
     .unwrap();
-    let b64 = EasyOfficeIpcRouter::encode_base64(&docx);
+    let b64 = ConsorsOfficeIpcRouter::encode_base64(&docx);
     let req = format!(
         "{{\"action\":\"compare_documents\",\"before\":[\"공통 문단\",\"옛 내용\"],\"afterFileName\":\"rev2.docx\",\"afterSourceBase64\":\"{b64}\"}}"
     );
@@ -84,11 +84,11 @@ fn compare_documents_decodes_docx_file_and_rejects_non_document_or_hostile_input
     let xlsx =
         OoxmlCodec::pack_xlsx_multi(&[("Sheet1".to_string(), vec![(0, 0, "1".to_string())])])
             .unwrap();
-    let xlsx_b64 = EasyOfficeIpcRouter::encode_base64(&xlsx);
+    let xlsx_b64 = ConsorsOfficeIpcRouter::encode_base64(&xlsx);
     let bad_kind = format!(
         "{{\"action\":\"compare_documents\",\"before\":[\"a\"],\"afterFileName\":\"book.xlsx\",\"afterSourceBase64\":\"{xlsx_b64}\"}}"
     );
-    assert!(EasyOfficeIpcRouter::dispatch("run_smart_assistant", &bad_kind).is_err());
+    assert!(ConsorsOfficeIpcRouter::dispatch("run_smart_assistant", &bad_kind).is_err());
 
     // Reject invalid JSON types, bad base64, and over-budget paragraph counts.
     let over_budget = format!(
@@ -102,7 +102,7 @@ fn compare_documents_decodes_docx_file_and_rejects_non_document_or_hostile_input
         over_budget.as_str(),
     ] {
         assert!(
-            EasyOfficeIpcRouter::dispatch("run_smart_assistant", bad).is_err(),
+            ConsorsOfficeIpcRouter::dispatch("run_smart_assistant", bad).is_err(),
             "expected err for hostile input"
         );
     }
@@ -116,7 +116,7 @@ fn compare_documents_trims_decoded_docx_paragraphs_to_match_editor_extraction() 
         tables: Vec::new(),
     })
     .expect("pack docx");
-    let b64 = EasyOfficeIpcRouter::encode_base64(&docx);
+    let b64 = ConsorsOfficeIpcRouter::encode_base64(&docx);
     let req = format!(
         "{{\"action\":\"compare_documents\",\"before\":[\"첫 문단\",\"둘째 문단\"],\"afterFileName\":\"same.docx\",\"afterSourceBase64\":\"{b64}\"}}"
     );

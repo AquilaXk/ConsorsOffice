@@ -1,8 +1,8 @@
-use easyoffice_formats::{
-    DocumentFormat, EasyOfficeError, FormatDetector, StrictJsonValue, UniversalDocumentModel,
+use consorsoffice_formats::{
+    ConsorsOfficeError, DocumentFormat, FormatDetector, StrictJsonValue, UniversalDocumentModel,
     UniversalFormatConverter, XlsxCachedValue, XlsxFormulaCache,
 };
-use easyoffice_sheet::{EvaluatedCellValue, PackedCellCoordinate, SheetEngine};
+use consorsoffice_sheet::{EvaluatedCellValue, PackedCellCoordinate, SheetEngine};
 
 use crate::convert_hwp::{write_hwp, written_compatibility, ShellWriters};
 use crate::convert_password::{
@@ -12,7 +12,7 @@ use crate::convert_password::{
 use crate::convert_structured::{
     encode_structured, encode_target, parse_structured_content, StructuredContent,
 };
-use crate::EasyOfficeIpcRouter;
+use crate::ConsorsOfficeIpcRouter;
 
 /// Evaluates every formula cell XLSX output will contain with the sheet engine, so the written
 /// workbook carries real cached values (`<v>`) instead of placeholders. Error results are left
@@ -158,11 +158,11 @@ impl LegacyBodyAccumulator {
     }
 }
 
-impl EasyOfficeIpcRouter {
+impl ConsorsOfficeIpcRouter {
     pub(crate) fn handle_convert_document_format(
         payload: &str,
         writers: ShellWriters<'_>,
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         let trimmed = payload.strip_prefix('\u{FEFF}').unwrap_or(payload).trim();
         let mut structured: Option<StructuredContent> = None;
         let mut warnings: Vec<String> = Vec::new();
@@ -185,7 +185,7 @@ impl EasyOfficeIpcRouter {
                 return Self::encode_native_package(&entries);
             }
             if action == Some("decode") {
-                return Err(EasyOfficeError::InvalidArgument(
+                return Err(ConsorsOfficeError::InvalidArgument(
                     "decode 요청에는 sourceBase64가 필요합니다.".to_string(),
                 ));
             }
@@ -271,10 +271,10 @@ impl EasyOfficeIpcRouter {
         };
 
         let src_fmt = DocumentFormat::from_extension(src_ext).ok_or_else(|| {
-            EasyOfficeError::InvalidArgument(format!("지원하지 않는 원본 포맷: {src_ext}"))
+            ConsorsOfficeError::InvalidArgument(format!("지원하지 않는 원본 포맷: {src_ext}"))
         })?;
         let dst_fmt = DocumentFormat::from_extension(dst_ext).ok_or_else(|| {
-            EasyOfficeError::InvalidArgument(format!("지원하지 않는 대상 포맷: {dst_ext}"))
+            ConsorsOfficeError::InvalidArgument(format!("지원하지 않는 대상 포맷: {dst_ext}"))
         })?;
 
         // A source format that is not written in full (.pages) without sourceBase64 uses DOCX as the
@@ -305,7 +305,7 @@ impl EasyOfficeIpcRouter {
                 if dst_ext.eq_ignore_ascii_case("dotx")
                     && matches!(content, StructuredContent::Document(..))
                 {
-                    dst_bytes = easyoffice_formats::docx_bytes_to_dotx(&dst_bytes)?;
+                    dst_bytes = consorsoffice_formats::docx_bytes_to_dotx(&dst_bytes)?;
                 }
                 let source_len = if for_save || size_fmt == dst_fmt {
                     dst_bytes.len()
@@ -414,7 +414,7 @@ impl EasyOfficeIpcRouter {
         warnings: &[String],
         has_shell_hwp: bool,
         encrypted_pw: Option<&str>,
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         let decrypted;
         let verify_bytes = if let Some(pw) = encrypted_pw {
             decrypted = decrypt_for_format(dst_fmt, dst_bytes, pw)?;
@@ -440,7 +440,7 @@ impl EasyOfficeIpcRouter {
 
     fn conversion_response_for_save(
         input: SaveResponseInput<'_>,
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         let detected_dst = if let Some(pw) = input.encrypted_pw {
             let plain = decrypt_for_format(input.dst_fmt, input.dst_bytes, pw)?;
             FormatDetector::detect(&plain, Some(input.dst_fmt.extension())).unwrap_or(input.dst_fmt)
@@ -454,8 +454,8 @@ impl EasyOfficeIpcRouter {
                 let mut t = 0;
                 for b in &doc.blocks {
                     match b {
-                        easyoffice_formats::RichBlock::Paragraph(_) => p += 1,
-                        easyoffice_formats::RichBlock::Table(_) => t += 1,
+                        consorsoffice_formats::RichBlock::Paragraph(_) => p += 1,
+                        consorsoffice_formats::RichBlock::Table(_) => t += 1,
                         _ => {}
                     }
                 }
@@ -559,7 +559,7 @@ struct ConversionSummary<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use easyoffice_formats::{ZipArchiveCodec, ZipSecurityPolicy};
+    use consorsoffice_formats::{ZipArchiveCodec, ZipSecurityPolicy};
 
     fn json_str_field<'a>(json: &'a str, key: &str) -> &'a str {
         let marker = format!("\"{key}\":\"");
@@ -570,13 +570,13 @@ mod tests {
 
     #[test]
     fn xlsx_conversion_caches_sheet_engine_results_for_formula_cells() {
-        let json = EasyOfficeIpcRouter::dispatch(
+        let json = ConsorsOfficeIpcRouter::dispatch(
             "convert_document_format",
             r#"{"sourceFormat":"xlsx","targetFormat":"xlsx","title":"캐시검증","body":"[[SHEET_A1]]\tA1\t10\n[[SHEET_A1]]\tA2\t32\n[[SHEET_A1]]\tA3\t=SUM(A1:A2)\n[[SHEET_A1]]\tB1\t=IF(A3>40,\"합격\",\"불합격\")\n[[SHEET_A1]]\tB2\t=A3/0"}"#,
         )
         .unwrap();
-        let bytes =
-            EasyOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap();
+        let bytes = ConsorsOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64"))
+            .unwrap();
         let entries = ZipArchiveCodec::unpack(&bytes, &ZipSecurityPolicy::default()).unwrap();
         let sheet = entries
             .iter()
@@ -605,14 +605,14 @@ mod tests {
 
     #[test]
     fn xls_target_writes_formula_tokens_with_the_computed_result() {
-        let json = EasyOfficeIpcRouter::dispatch(
+        let json = ConsorsOfficeIpcRouter::dispatch(
             "convert_document_format",
             r#"{"sourceFormat":"xlsx","targetFormat":"xls","title":"수식","body":"[[SHEET_A1]]\tA1\t10\n[[SHEET_A1]]\tA2\t32\n[[SHEET_A1]]\tA3\t=SUM(A1:A2)"}"#,
         )
         .unwrap();
-        let bytes =
-            EasyOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap();
-        let workbook = easyoffice_formats::Ole2ContainerCodec::unpack(&bytes)
+        let bytes = ConsorsOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64"))
+            .unwrap();
+        let workbook = consorsoffice_formats::Ole2ContainerCodec::unpack(&bytes)
             .unwrap()
             .into_iter()
             .find(|s| s.name == "Workbook")
@@ -633,8 +633,9 @@ mod tests {
 
     #[test]
     fn conversion_response_carries_base64_exactly_once_under_camel_case_key() {
-        let json = EasyOfficeIpcRouter::dispatch("convert_document_format", "docx->hwpx|제목|본문")
-            .unwrap();
+        let json =
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", "docx->hwpx|제목|본문")
+                .unwrap();
         assert!(!json.contains("converted_base64"), "{json}");
         assert_eq!(json.matches("\"convertedBase64\":\"").count(), 1);
         let b64 = json_str_field(&json, "convertedBase64");
@@ -642,7 +643,7 @@ mod tests {
             json.len() < b64.len() + 1_000,
             "response duplicates payload"
         );
-        let bytes = EasyOfficeIpcRouter::decode_base64(b64).unwrap();
+        let bytes = ConsorsOfficeIpcRouter::decode_base64(b64).unwrap();
         assert_eq!(
             bytes.len().to_string(),
             json_num_field(&json, "outputBytes")
@@ -655,7 +656,7 @@ mod tests {
     fn source_bytes_is_the_source_format_size_with_or_without_a_second_encode() {
         let blocks = r#""blocks":[{"type":"paragraph","runs":[{"text":"본문"}]},{"type":"table","rows":[[{"text":"가"},{"text":"나"}]]}]"#;
         let save = |source: &str, target: &str| {
-            EasyOfficeIpcRouter::dispatch(
+            ConsorsOfficeIpcRouter::dispatch(
                 "convert_document_format",
                 &format!(
                     r#"{{"sourceFormat":"{source}","targetFormat":"{target}","title":"크기",{blocks}}}"#
@@ -674,7 +675,7 @@ mod tests {
             json_num_field(&same, "outputBytes")
         );
         let legacy =
-            EasyOfficeIpcRouter::dispatch("convert_document_format", "docx->docx|제목|본문")
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", "docx->docx|제목|본문")
                 .unwrap();
         assert_eq!(
             json_num_field(&legacy, "sourceBytes"),
@@ -694,7 +695,7 @@ mod tests {
     #[test]
     fn legacy_doc_and_ppt_conversion_responses_report_standard_compatibility() {
         for (dst, label) in [("doc", "Word Binary"), ("ppt", "Presentation Binary")] {
-            let json = EasyOfficeIpcRouter::dispatch(
+            let json = ConsorsOfficeIpcRouter::dispatch(
                 "convert_document_format",
                 &format!("docx->{dst}|호환성|본문"),
             )
@@ -712,7 +713,7 @@ mod tests {
     #[test]
     fn pages_source_without_binary_payload_encodes_writable_target_and_writes_pages_with_warnings()
     {
-        let json = EasyOfficeIpcRouter::dispatch(
+        let json = ConsorsOfficeIpcRouter::dispatch(
             "convert_document_format",
             r#"{"sourceFormat":"pages","targetFormat":"docx","title":"Pages변환","blocks":[{"type":"paragraph","runs":[{"text":"본문"}]}]}"#,
         )
@@ -720,7 +721,7 @@ mod tests {
         assert_eq!(json_str_field(&json, "sourceFormat"), "pages");
         assert_eq!(json_str_field(&json, "targetFormat"), "docx");
         assert_eq!(json_str_field(&json, "detectedTarget"), "docx");
-        let pages = EasyOfficeIpcRouter::dispatch(
+        let pages = ConsorsOfficeIpcRouter::dispatch(
             "convert_document_format",
             r#"{"sourceFormat":"docx","targetFormat":"pages","title":"쓰기","blocks":[{"type":"paragraph","runs":[{"text":"본문"}]},{"type":"table","rows":[[{"text":"a"},{"text":"b"}]]}]}"#,
         )
@@ -730,7 +731,7 @@ mod tests {
             !pages.contains("Pages 저장에서 빠진"),
             "tables are now written losslessly into Pages: {pages}"
         );
-        let pages_loss = EasyOfficeIpcRouter::dispatch(
+        let pages_loss = ConsorsOfficeIpcRouter::dispatch(
             "convert_document_format",
             r##"{"sourceFormat":"docx","targetFormat":"pages","title":"쓰기","blocks":[{"type":"paragraph","pageBreakBefore":true,"runs":[{"text":"본문","link":"#_Toc1"}]},{"type":"table","rows":[]}]}"##,
         )
@@ -744,7 +745,7 @@ mod tests {
             "{pages_loss}"
         );
         // Sheets and slides are not documents: they are refused, not silently emptied.
-        assert!(EasyOfficeIpcRouter::dispatch(
+        assert!(ConsorsOfficeIpcRouter::dispatch(
             "convert_document_format",
             r#"{"sourceFormat":"xlsx","targetFormat":"pages","title":"시트","sheets":[{"name":"S","cells":[{"ref":"A1","raw":"1"}]}]}"#,
         )
@@ -753,11 +754,11 @@ mod tests {
 
     #[test]
     fn invalid_action_and_target_are_validated_before_decoding_source_bytes() {
-        let junk_b64 = EasyOfficeIpcRouter::encode_base64(b"not-a-valid-document-bytes");
+        let junk_b64 = ConsorsOfficeIpcRouter::encode_base64(b"not-a-valid-document-bytes");
         let bad_action = format!(
             "{{\"sourceBase64\":\"{junk_b64}\",\"fileName\":\"a.docx\",\"action\":\"bogus_op\"}}"
         );
-        let err_action = EasyOfficeIpcRouter::dispatch("convert_document_format", &bad_action)
+        let err_action = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &bad_action)
             .unwrap_err()
             .to_string();
         assert!(
@@ -768,7 +769,7 @@ mod tests {
         let bad_target = format!(
             "{{\"sourceBase64\":\"{junk_b64}\",\"fileName\":\"a.docx\",\"action\":\"convert\",\"targetFormat\":\"badfmt\"}}"
         );
-        let err_target = EasyOfficeIpcRouter::dispatch("convert_document_format", &bad_target)
+        let err_target = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &bad_target)
             .unwrap_err()
             .to_string();
         assert!(
@@ -780,7 +781,7 @@ mod tests {
     #[test]
     fn hwpx_to_hwp_reuses_encoded_hwpx_for_source_bytes() {
         let hwp_stub = UniversalFormatConverter::encode(
-            &EasyOfficeIpcRouter::legacy_body_model("본문", "표"),
+            &ConsorsOfficeIpcRouter::legacy_body_model("본문", "표"),
             DocumentFormat::Hwp,
         )
         .unwrap();
@@ -793,12 +794,12 @@ mod tests {
             hwp: Some(&writer),
             ..ShellWriters::default()
         };
-        let hwpx_only = EasyOfficeIpcRouter::dispatch(
+        let hwpx_only = ConsorsOfficeIpcRouter::dispatch(
             "convert_document_format",
             r#"{"sourceFormat":"hwpx","targetFormat":"hwpx","title":"보고서","blocks":[{"type":"paragraph","runs":[{"text":"본문"}]}]}"#,
         )
         .unwrap();
-        let hwp_res = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+        let hwp_res = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
             "convert_document_format",
             r#"{"sourceFormat":"hwpx","targetFormat":"hwp","title":"보고서","blocks":[{"type":"paragraph","runs":[{"text":"본문"}]}]}"#,
             "",
@@ -813,7 +814,7 @@ mod tests {
 
     #[test]
     fn for_save_skips_redundant_encode_and_decode() {
-        let json = EasyOfficeIpcRouter::dispatch(
+        let json = ConsorsOfficeIpcRouter::dispatch(
             "convert_document_format",
             r#"{"sourceFormat":"docx","targetFormat":"hwpx","title":"저장문서","forSave":true,"blocks":[{"type":"paragraph","runs":[{"text":"내용"}]}]}"#,
         )

@@ -1,4 +1,4 @@
-// EasyOffice fork of rhwp-studio/src/embed/protocol.ts: the plugin-loader and hwpctrl capabilities
+// ConsorsOffice fork of rhwp-studio/src/embed/protocol.ts: the plugin-loader and hwpctrl capabilities
 // are not advertised (the plugin loader is not bundled); blank-document-v1, print-pages-v1, save-protection-v1, host-fonts-v1 and drag-over-v1 are added.
 export const EMBED_PROTOCOL_VERSION = 1 as const;
 export const EMBED_CAPABILITIES = [
@@ -16,30 +16,30 @@ export const EMBED_CAPABILITIES = [
   'document-agent-command-v1',
   'target-navigation-v1',
   'document-change-events-v1',
-  // EasyOffice extension: createBlankDocument RPC.
+  // ConsorsOffice extension: createBlankDocument RPC.
   'blank-document-v1',
-  // EasyOffice extension: verifyBytes RPC.
+  // ConsorsOffice extension: verifyBytes RPC.
   'verify-bytes-v1',
-  // EasyOffice extension: setShellContext RPC (shell theme and recent documents for the 파일 menu).
+  // ConsorsOffice extension: setShellContext RPC (shell theme and recent documents for the 파일 menu).
   'shell-context-v1',
-  // EasyOffice extension: getPrintPages RPC (the shell prints the document from batches of page SVGs).
+  // ConsorsOffice extension: getPrintPages RPC (the shell prints the document from batches of page SVGs).
   'print-pages-v1',
-  // EasyOffice extension: getSaveProtection and clearSaveProtection RPCs (a document opened with a
+  // ConsorsOffice extension: getSaveProtection and clearSaveProtection RPCs (a document opened with a
   // password is saved without it; the shell asks before it writes such a copy, PD-120).
   'save-protection-v1',
-  // EasyOffice extension: exportHwpProtected, exportHwpxProtected and verifyProtectedBytes RPCs (보안 ▸ 문서 암호 설정:
+  // ConsorsOffice extension: exportHwpProtected, exportHwpxProtected and verifyProtectedBytes RPCs (보안 ▸ 문서 암호 설정:
   // the editor holds the password it asked for and writes and checks the bytes with it, PD-396).
   'save-password-v1',
-  // EasyOffice extension: enableHostFonts and hostFontsReply RPCs (the machine's fonts reach the editor through the
+  // ConsorsOffice extension: enableHostFonts and hostFontsReply RPCs (the machine's fonts reach the editor through the
   // shell, which alone may read them; the editor asks over the port, PD-128).
   'host-fonts-v1',
-  // EasyOffice extension: setDragOver RPC (the shell shows the drop highlight on the editor's scroll container while a file is dragged over the window).
+  // ConsorsOffice extension: setDragOver RPC (the shell shows the drop highlight on the editor's scroll container while a file is dragged over the window).
   'drag-over-v1',
-  // EasyOffice extension: readParagraphRange, applyCopilotEdits and previewCopilotText RPCs for the shell Copilot panel.
+  // ConsorsOffice extension: readParagraphRange, applyCopilotEdits and previewCopilotText RPCs for the shell Copilot panel.
   'copilot-v1',
-  // EasyOffice extension: getCaretRect RPC (the shell's Copilot pointer reads where the caret is, read only).
+  // ConsorsOffice extension: getCaretRect RPC (the shell's Copilot pointer reads where the caret is, read only).
   'caret-rect-v1',
-  // EasyOffice extension: refreshFileNameFields RPC (updates `%pat $F` file-name codes on save / Save As, PD-477).
+  // ConsorsOffice extension: refreshFileNameFields RPC (updates `%pat $F` file-name codes on save / Save As, PD-477).
   'refresh-filename-fields-v1',
 ] as const;
 

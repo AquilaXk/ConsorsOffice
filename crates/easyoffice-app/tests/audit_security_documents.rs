@@ -1,17 +1,20 @@
 //! `audit_security` looks for XML declarations only in XML parts. Text, Markdown, CSV and PDF
 //! bodies that quote an HTML document type line are ordinary content and open normally.
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{base64_codec, PdfDocumentModel, PdfPageModel, PdfSerializer};
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{base64_codec, PdfDocumentModel, PdfPageModel, PdfSerializer};
 
 const HTML_DOCTYPE: &str = "<!DOCTYPE html>\n<html><body>예시</body></html>\n";
 
-fn audit(file_name: &str, bytes: &[u8]) -> Result<String, easyoffice_formats::EasyOfficeError> {
+fn audit(
+    file_name: &str,
+    bytes: &[u8],
+) -> Result<String, consorsoffice_formats::ConsorsOfficeError> {
     let payload = format!(
         r#"{{"fileName":"{file_name}","containerBase64":"{}"}}"#,
         base64_codec::encode(bytes)
     );
-    EasyOfficeIpcRouter::dispatch("audit_security", &payload)
+    ConsorsOfficeIpcRouter::dispatch("audit_security", &payload)
 }
 
 fn assert_safe(file_name: &str, bytes: &[u8]) {
@@ -63,7 +66,7 @@ fn xml_parts_with_a_real_declaration_are_still_refused() {
         "<r><!  ENTITY e \"v\"></r>",
     ] {
         assert!(
-            EasyOfficeIpcRouter::dispatch("audit_security", &json(xml)).is_err(),
+            ConsorsOfficeIpcRouter::dispatch("audit_security", &json(xml)).is_err(),
             "{xml}"
         );
     }
@@ -72,7 +75,7 @@ fn xml_parts_with_a_real_declaration_are_still_refused() {
         "<r><![CDATA[<!DOCTYPE html>]]></r>",
     ] {
         assert!(
-            EasyOfficeIpcRouter::dispatch("audit_security", &json(xml)).is_ok(),
+            ConsorsOfficeIpcRouter::dispatch("audit_security", &json(xml)).is_ok(),
             "{xml}"
         );
     }
@@ -110,7 +113,7 @@ fn pdf_with_encrypt_text_in_body_passes_while_encrypted_pdf_is_refused() {
 
     let result = audit("secret.pdf", raw_encrypted_pdf);
     match result {
-        Err(easyoffice_formats::EasyOfficeError::SecurityViolation(msg)) => {
+        Err(consorsoffice_formats::ConsorsOfficeError::SecurityViolation(msg)) => {
             assert!(msg.contains("암호화"), "unexpected message: {msg}");
         }
         other => panic!("expected SecurityViolation for encrypted PDF, got: {other:?}"),

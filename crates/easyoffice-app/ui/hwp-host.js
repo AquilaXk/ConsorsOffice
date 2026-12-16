@@ -754,7 +754,7 @@
       return () => changeListeners.delete(listener);
     }
 
-    // `EasyOffice.exe --smoke` step `hwp`: activate the HWP module, wait for the editor, export the
+    // `ConsorsOffice.exe --smoke` step `hwp`: activate the HWP module, wait for the editor, export the
     // blank document and have the editor re-parse the bytes. Everything goes over the embed port
     // because the sandboxed frame exposes no DOM (typing is covered by
     // `scripts/hwp-studio-harness.mjs`). Resolves with the detail text the bridge reports; rejects
@@ -777,7 +777,7 @@
       return "bytes=" + bytes.length + " pages=" + verdict.pageCount;
     }
 
-    // `EasyOffice.exe --smoke` step `frame_ipc`: puts a probe page in a frame sandboxed like the
+    // `ConsorsOffice.exe --smoke` step `frame_ipc`: puts a probe page in a frame sandboxed like the
     // editor and reports what it could reach. The Tauri IPC objects may be present in the frame
     // (Windows adds the initialization scripts to every frame); what must hold is that an app
     // command called from there does not run. Resolves with the detail text, rejects otherwise.

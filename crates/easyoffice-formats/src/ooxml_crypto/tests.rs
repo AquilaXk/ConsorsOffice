@@ -19,7 +19,7 @@ fn agile_encrypt_and_decrypt_roundtrip_multi_segment_and_unicode_password() {
     assert_eq!(decrypt_ooxml(&encrypted, pw).expect("decrypt"), zip);
     assert_eq!(
         decrypt_ooxml(&encrypted, "틀린암호"),
-        Err(EasyOfficeError::WrongPassword)
+        Err(ConsorsOfficeError::WrongPassword)
     );
 }
 
@@ -42,7 +42,7 @@ fn agile_tampered_package_fails_hmac_integrity_closed() {
     .unwrap();
     assert!(matches!(
         decrypt_ooxml(&tampered, "secret"),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
 }
 
@@ -72,7 +72,7 @@ fn agile_rejects_excessive_spin_count_and_xxe() {
     .unwrap();
     assert!(matches!(
         decrypt_ooxml(&hostile, "pw"),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 
@@ -109,7 +109,7 @@ fn agile_empty_data_integrity_attributes_fail_closed() {
     assert!(
         matches!(
             decrypt_ooxml(&hostile, "pw"),
-            Err(EasyOfficeError::CorruptedContainer(_))
+            Err(ConsorsOfficeError::CorruptedContainer(_))
         ),
         "present <dataIntegrity> with empty HMAC attributes must fail closed"
     );
@@ -145,7 +145,7 @@ fn agile_omitted_data_integrity_and_tampered_ciphertext_fail_closed() {
     assert!(
         matches!(
             decrypt_ooxml(&untampered_hostile, "pw"),
-            Err(EasyOfficeError::SecurityViolation(_))
+            Err(ConsorsOfficeError::SecurityViolation(_))
         ),
         "omitted <dataIntegrity> element must fail closed with SecurityViolation"
     );
@@ -167,7 +167,7 @@ fn agile_omitted_data_integrity_and_tampered_ciphertext_fail_closed() {
     assert!(
         matches!(
             decrypt_ooxml(&tampered_hostile, "pw"),
-            Err(EasyOfficeError::SecurityViolation(_))
+            Err(ConsorsOfficeError::SecurityViolation(_))
         ),
         "tampered payload with omitted <dataIntegrity> must fail closed with SecurityViolation"
     );
@@ -200,7 +200,7 @@ fn agile_zero_spin_count_and_duplicate_data_integrity_fail_closed() {
     assert!(
         matches!(
             decrypt_ooxml(&zero_spin, "pw"),
-            Err(EasyOfficeError::SecurityViolation(_))
+            Err(ConsorsOfficeError::SecurityViolation(_))
         ),
         "spinCount=0 must fail closed"
     );
@@ -219,7 +219,7 @@ fn agile_zero_spin_count_and_duplicate_data_integrity_fail_closed() {
     assert!(
         matches!(
             decrypt_ooxml(&dup_container, "pw"),
-            Err(EasyOfficeError::CorruptedContainer(_))
+            Err(ConsorsOfficeError::CorruptedContainer(_))
         ),
         "duplicate <dataIntegrity> must fail closed"
     );
@@ -282,7 +282,7 @@ fn standard_aes128_and_aes256_decrypt_roundtrip() {
         assert_eq!(decrypt_ooxml(&ole2, pw).expect("std decrypt"), zip);
         assert_eq!(
             decrypt_ooxml(&ole2, "wrong"),
-            Err(EasyOfficeError::WrongPassword)
+            Err(ConsorsOfficeError::WrongPassword)
         );
     }
 }
@@ -321,7 +321,7 @@ fn verify_encrypted_ooxml_container_rejects_bad_versions_zero_plain_len_and_trun
     .unwrap();
     assert!(matches!(
         verify_encrypted_ooxml_container(&bad_ver_ole2),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
 
     // Standard RC4 (no AES flag)
@@ -337,7 +337,7 @@ fn verify_encrypted_ooxml_container_rejects_bad_versions_zero_plain_len_and_trun
     .unwrap();
     assert!(matches!(
         verify_encrypted_ooxml_container(&rc4_ole2),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
 
     // Declared plain_len == 0 (< ZIP_MAGIC.len())
@@ -350,7 +350,7 @@ fn verify_encrypted_ooxml_container_rejects_bad_versions_zero_plain_len_and_trun
     .unwrap();
     assert!(matches!(
         verify_encrypted_ooxml_container(&zero_ole2),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 
     // Truncated / non-block-aligned encryptedHmacKey attribute
@@ -368,7 +368,7 @@ fn verify_encrypted_ooxml_container_rejects_bad_versions_zero_plain_len_and_trun
     .unwrap();
     assert!(matches!(
         verify_encrypted_ooxml_container(&bad_hmac_ole2),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 }
 
@@ -439,7 +439,7 @@ fn agile_rejects_attribute_prefix_spoofing_duplicates_nested_encryptor_bad_reser
     assert!(
         matches!(
             verify_encrypted_ooxml_container(&dup_attr),
-            Err(EasyOfficeError::CorruptedContainer(_))
+            Err(ConsorsOfficeError::CorruptedContainer(_))
         ),
         "duplicate XML attribute on encryptedKey must fail closed"
     );
@@ -454,7 +454,7 @@ fn agile_rejects_attribute_prefix_spoofing_duplicates_nested_encryptor_bad_reser
     assert!(
         matches!(
             verify_encrypted_ooxml_container(&spoofed_uri),
-            Err(EasyOfficeError::SecurityViolation(_))
+            Err(ConsorsOfficeError::SecurityViolation(_))
         ),
         "xmlns:uri must not spoof keyEncryptor uri"
     );
@@ -479,7 +479,7 @@ fn agile_rejects_attribute_prefix_spoofing_duplicates_nested_encryptor_bad_reser
     assert!(
         matches!(
             verify_encrypted_ooxml_container(&dup_pw),
-            Err(EasyOfficeError::CorruptedContainer(_))
+            Err(ConsorsOfficeError::CorruptedContainer(_))
         ),
         "duplicate password keyEncryptor must fail closed"
     );
@@ -495,7 +495,7 @@ fn agile_rejects_attribute_prefix_spoofing_duplicates_nested_encryptor_bad_reser
     assert!(
         matches!(
             verify_encrypted_ooxml_container(&nested_ke),
-            Err(EasyOfficeError::CorruptedContainer(_))
+            Err(ConsorsOfficeError::CorruptedContainer(_))
         ),
         "nested keyEncryptor must fail closed"
     );
@@ -517,7 +517,7 @@ fn agile_rejects_attribute_prefix_spoofing_duplicates_nested_encryptor_bad_reser
     assert!(
         matches!(
             verify_encrypted_ooxml_container(&bad_flags),
-            Err(EasyOfficeError::CorruptedContainer(_))
+            Err(ConsorsOfficeError::CorruptedContainer(_))
         ),
         "Agile Reserved != 0x00000040 must fail closed"
     );
@@ -530,7 +530,7 @@ fn agile_rejects_attribute_prefix_spoofing_duplicates_nested_encryptor_bad_reser
     assert!(
         matches!(
             verify_encrypted_ooxml_container(&bad_root),
-            Err(EasyOfficeError::CorruptedContainer(_))
+            Err(ConsorsOfficeError::CorruptedContainer(_))
         ),
         "non-<encryption> root element must fail closed"
     );
@@ -568,7 +568,7 @@ fn standard_header_flags_mismatch_overflow_and_excessive_package_padding_fail_cl
     assert!(
         matches!(
             verify_encrypted_ooxml_container(&bloated_ole2),
-            Err(EasyOfficeError::CorruptedContainer(_))
+            Err(ConsorsOfficeError::CorruptedContainer(_))
         ),
         "EncryptedPackage with > SEGMENT_SIZE trailing ciphertext must fail closed"
     );
@@ -606,7 +606,7 @@ fn standard_header_flags_mismatch_overflow_and_excessive_package_padding_fail_cl
         assert!(
             matches!(
                 verify_encrypted_ooxml_container(&ole2),
-                Err(EasyOfficeError::SecurityViolation(_))
+                Err(ConsorsOfficeError::SecurityViolation(_))
             ),
             "Standard EncryptionHeader.Flags=0x{bad_hdr_flags:08X} must fail closed"
         );
@@ -628,7 +628,7 @@ fn standard_header_flags_mismatch_overflow_and_excessive_package_padding_fail_cl
         assert!(
             matches!(
                 verify_encrypted_ooxml_container(&ole2),
-                Err(EasyOfficeError::CorruptedContainer(_))
+                Err(ConsorsOfficeError::CorruptedContainer(_))
             ),
             "Standard headerSize={huge_header_size} must fail closed"
         );

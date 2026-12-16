@@ -14,7 +14,7 @@ use crate::pdf_stream_parser::{
     step_pdf_non_code_token, unescape_pdf_text, validate_balanced_pdf_literals, ParenJumpTable,
     PdfFontDecoder, PdfNonCodeKind, PdfNonCodeStep, PdfPageFonts, PdfToUnicodeMap,
 };
-use crate::{ContainerFamily, DocumentFormat, EasyOfficeError, FormatDetector};
+use crate::{ConsorsOfficeError, ContainerFamily, DocumentFormat, FormatDetector};
 use pdf_object_graph::{
     decode_and_validate_pdf_streams, dict_get, dict_has_non_null_key, dict_name_eq,
     expand_pdf_object_streams, fail_corrupted_or_encrypted, indirect_val_has_spliced_encrypt,
@@ -75,7 +75,7 @@ fn build_tounicode_maps(
     objects: &HashMap<(u32, u16), PdfIndirectObject>,
     flate_cache: &HashMap<(u32, u16), Vec<u8>>,
     budget: &mut DecodeBudget,
-) -> Result<ToUnicodeMaps, EasyOfficeError> {
+) -> Result<ToUnicodeMaps, ConsorsOfficeError> {
     let mut maps = ToUnicodeMaps::new();
     for obj in objects.values() {
         let PdfObjValue::Dict(ref entries) = obj.val else {
@@ -174,11 +174,11 @@ impl<'a> PdfTopLevelScan<'a> {
         }
     }
 
-    fn corrupted(&self, at: usize, has_encrypt: bool, detail: &str) -> EasyOfficeError {
+    fn corrupted(&self, at: usize, has_encrypt: bool, detail: &str) -> ConsorsOfficeError {
         fail_corrupted_or_encrypted(self.bytes, at, has_encrypt, detail)
     }
 
-    fn run(&mut self) -> Result<(), EasyOfficeError> {
+    fn run(&mut self) -> Result<(), ConsorsOfficeError> {
         let bytes = self.bytes;
         let mut p = 0usize;
         while p < bytes.len() {
@@ -192,7 +192,7 @@ impl<'a> PdfTopLevelScan<'a> {
     }
 
     /// Scans the top-level construct starting at `p`; returns the offset after it.
-    fn scan_token(&mut self, p: usize) -> Result<usize, EasyOfficeError> {
+    fn scan_token(&mut self, p: usize) -> Result<usize, ConsorsOfficeError> {
         let bytes = self.bytes;
         if let Some((obj_num, gen_num, after_obj)) =
             parse_indirect_obj_header(bytes, p, bytes.len())
@@ -220,7 +220,7 @@ impl<'a> PdfTopLevelScan<'a> {
         p: usize,
         id: (u32, u16),
         after_obj: usize,
-    ) -> Result<usize, EasyOfficeError> {
+    ) -> Result<usize, ConsorsOfficeError> {
         let bytes = self.bytes;
         let parsed_val =
             parse_pdf_value_with_table(bytes, Some(&self.paren_table), after_obj, bytes.len(), 0)
@@ -261,7 +261,7 @@ impl<'a> PdfTopLevelScan<'a> {
         }
         self.order_seq += 1;
         if !self.objects.contains_key(&id) && self.objects.len() >= MAX_PDF_INDIRECT_OBJECTS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "PDF 간접 객체 수가 상한({MAX_PDF_INDIRECT_OBJECTS})을 초과했습니다."
             )));
         }
@@ -283,7 +283,7 @@ impl<'a> PdfTopLevelScan<'a> {
         obj_start: usize,
         val: &PdfObjValue,
         stream_kw_pos: usize,
-    ) -> Result<((usize, usize), usize), EasyOfficeError> {
+    ) -> Result<((usize, usize), usize), ConsorsOfficeError> {
         let bytes = self.bytes;
         let PdfObjValue::Dict(entries) = val else {
             return Err(self.corrupted(
@@ -334,7 +334,7 @@ impl<'a> PdfTopLevelScan<'a> {
         }
     }
 
-    fn scan_trailer(&mut self, p: usize) -> Result<usize, EasyOfficeError> {
+    fn scan_trailer(&mut self, p: usize) -> Result<usize, ConsorsOfficeError> {
         let bytes = self.bytes;
         let parsed_tr =
             parse_pdf_value_with_table(bytes, Some(&self.paren_table), p + 7, bytes.len(), 0)
@@ -365,7 +365,7 @@ impl<'a> PdfTopLevelScan<'a> {
         Ok(next_p)
     }
 
-    fn scan_startxref(&mut self, sx_pos: usize) -> Result<usize, EasyOfficeError> {
+    fn scan_startxref(&mut self, sx_pos: usize) -> Result<usize, ConsorsOfficeError> {
         let bytes = self.bytes;
         let start_off = skip_pdf_ws_and_comments(bytes, sx_pos + 9, bytes.len());
         let mut p = start_off;
@@ -383,14 +383,14 @@ impl<'a> PdfTopLevelScan<'a> {
     }
 }
 
-fn unclosed_literal_error() -> EasyOfficeError {
-    EasyOfficeError::CorruptedContainer(
+fn unclosed_literal_error() -> ConsorsOfficeError {
+    ConsorsOfficeError::CorruptedContainer(
         "PDF 페이지 콘텐츠 스트림의 문자열 리터럴이 닫히지 않았습니다.".to_string(),
     )
 }
 
-fn content_budget_error() -> EasyOfficeError {
-    EasyOfficeError::SecurityViolation(
+fn content_budget_error() -> ConsorsOfficeError {
+    ConsorsOfficeError::SecurityViolation(
         "PDF 페이지 콘텐츠 스트림 누적 바이트 예산(32MiB)을 초과했습니다.".to_string(),
     )
 }
@@ -402,7 +402,7 @@ fn resolve_content_slice<'a>(
     sg: u16,
     s_start: usize,
     s_end: usize,
-) -> Result<&'a [u8], EasyOfficeError> {
+) -> Result<&'a [u8], ConsorsOfficeError> {
     if let Some(decoded) = state.flate_cache.get(&(so, sg)) {
         let slice = decoded.as_slice();
         if !validate_balanced_pdf_literals(slice) {
@@ -421,7 +421,7 @@ fn resolve_content_slice<'a>(
         return Err(unclosed_literal_error());
     }
     if span_crosses_object_boundary(state.bytes, s_start, s_end) {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "PDF 페이지 스트림 내부에 닫히지 않은 객체 경계 토큰이 감지되었습니다.".to_string(),
         ));
     }
@@ -438,24 +438,24 @@ fn push_content_ref<'a>(
     out: &mut Vec<&'a [u8]>,
     so: u32,
     sg: u16,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let Some(stream_obj) = state.objects.get(&(so, sg)) else {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "PDF /Contents 간접 스트림 객체를 찾을 수 없습니다.".to_string(),
         ));
     };
     let Some((s_start, s_end)) = stream_obj.stream_range else {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "PDF /Contents 대상 객체에 stream 본문이 없습니다.".to_string(),
         ));
     };
     let PdfObjValue::Dict(ref entries) = stream_obj.val else {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "PDF 스트림 객체 헤더가 딕셔너리가 아닙니다.".to_string(),
         ));
     };
     if is_opaque_binary_stream(entries) {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "PDF /Contents 대상이 이미지 또는 글꼴 프로그램 스트림입니다.".to_string(),
         ));
     }
@@ -467,9 +467,9 @@ fn push_content_ref<'a>(
 fn collect_contents_array<'a>(
     state: &mut PageWalkState<'a>,
     arr: &[PdfObjValue],
-) -> Result<Vec<&'a [u8]>, EasyOfficeError> {
+) -> Result<Vec<&'a [u8]>, ConsorsOfficeError> {
     if arr.len() > MAX_PDF_CONTENTS_ARRAY_LEN {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "PDF /Contents 배열 원소 상한(256)을 초과했습니다.".to_string(),
         ));
     }
@@ -479,7 +479,7 @@ fn collect_contents_array<'a>(
             PdfObjValue::Ref(so, sg) => push_content_ref(state, &mut out, *so, *sg)?,
             PdfObjValue::Null => {}
             _ => {
-                return Err(EasyOfficeError::CorruptedContainer(
+                return Err(ConsorsOfficeError::CorruptedContainer(
                     "PDF /Contents 배열 원소가 스트림 간접 참조가 아닙니다.".to_string(),
                 ))
             }
@@ -511,10 +511,10 @@ struct PageWalkState<'a> {
 pub struct PdfSerializer;
 
 impl PdfSerializer {
-    pub fn parse(bytes: &[u8]) -> Result<PdfDocumentModel, EasyOfficeError> {
+    pub fn parse(bytes: &[u8]) -> Result<PdfDocumentModel, ConsorsOfficeError> {
         let detected = FormatDetector::detect(bytes, Some("pdf"))?;
         if detected != DocumentFormat::Pdf {
-            return Err(EasyOfficeError::SignatureMismatch {
+            return Err(ConsorsOfficeError::SignatureMismatch {
                 expected: ContainerFamily::PdfIso32000,
                 detail: "유효한 PDF 시그니처가 아닙니다.".to_string(),
             });
@@ -532,7 +532,7 @@ impl PdfSerializer {
 
         let mut scanned = Self::scan_pdf_structure(bytes)?;
         if scanned.has_encrypt {
-            return Err(EasyOfficeError::EncryptedDocumentUnsupported(
+            return Err(ConsorsOfficeError::EncryptedDocumentUnsupported(
                 DocumentFormat::Pdf,
             ));
         }
@@ -545,25 +545,26 @@ impl PdfSerializer {
             ));
         }
         if scanned.trailer_b64_count > 1 {
-            return Err(EasyOfficeError::SecurityViolation(
-                "PDF 트레일러 주석(%EasyOfficePDFModelBase64)이 중복 주입되었습니다.".to_string(),
+            return Err(ConsorsOfficeError::SecurityViolation(
+                "PDF 트레일러 주석(%ConsorsOfficePDFModelBase64)이 중복 주입되었습니다."
+                    .to_string(),
             ));
         }
         if let Some(b64) = scanned.trailer_b64 {
             if b64.is_empty() {
-                return Err(EasyOfficeError::SecurityViolation(
-                    "PDF 트레일러 주석(%EasyOfficePDFModelBase64)이 비어 있습니다.".to_string(),
+                return Err(ConsorsOfficeError::SecurityViolation(
+                    "PDF 트레일러 주석(%ConsorsOfficePDFModelBase64)이 비어 있습니다.".to_string(),
                 ));
             }
             if b64.len() > 16 * 1024 * 1024 {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
-                    "PDF 트레일러 주석(%EasyOfficePDFModelBase64) 길이가 허용 상한을 초과했습니다."
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+                    "PDF 트레일러 주석(%ConsorsOfficePDFModelBase64) 길이가 허용 상한을 초과했습니다."
                         .to_string(),
                 ));
             }
             let Some(decoded) = Self::decode_base64_utf8(&b64) else {
-                return Err(EasyOfficeError::SecurityViolation(
-                    "PDF 트레일러 주석(%EasyOfficePDFModelBase64)의 Base64/UTF-8 디코딩에 실패했습니다."
+                return Err(ConsorsOfficeError::SecurityViolation(
+                    "PDF 트레일러 주석(%ConsorsOfficePDFModelBase64)의 Base64/UTF-8 디코딩에 실패했습니다."
                         .to_string(),
                 ));
             };
@@ -575,8 +576,8 @@ impl PdfSerializer {
                 &page_body_refs,
                 scanned.watermark_text.as_deref(),
             ) else {
-                return Err(EasyOfficeError::SecurityViolation(
-                    "PDF 트레일러 주석(%EasyOfficePDFModelBase64)이 본문 스트림과 일치하지 않습니다."
+                return Err(ConsorsOfficeError::SecurityViolation(
+                    "PDF 트레일러 주석(%ConsorsOfficePDFModelBase64)이 본문 스트림과 일치하지 않습니다."
                         .to_string(),
                 ));
             };
@@ -627,7 +628,7 @@ impl PdfSerializer {
                     let comment_line = String::from_utf8_lossy(&seg[start..end]);
                     if let Some(rest) = comment_line
                         .trim()
-                        .strip_prefix("%EasyOfficePDFModelBase64:")
+                        .strip_prefix("%ConsorsOfficePDFModelBase64:")
                     {
                         *trailer_b64_count += 1;
                         *trailer_b64 = Some(rest.trim().to_string());
@@ -644,7 +645,7 @@ impl PdfSerializer {
         state: &mut PageWalkState<'a>,
         page_entries: &[(String, PdfObjValue)],
         inline_stream: Option<((u32, u16), (usize, usize))>,
-    ) -> Result<Vec<&'a [u8]>, EasyOfficeError> {
+    ) -> Result<Vec<&'a [u8]>, ConsorsOfficeError> {
         match dict_get(page_entries, "/Contents") {
             None | Some(PdfObjValue::Null) => match inline_stream {
                 Some(((so, sg), (s_start, s_end))) => {
@@ -654,7 +655,7 @@ impl PdfSerializer {
             },
             Some(PdfObjValue::Ref(co, cg)) => {
                 let Some(target) = state.objects.get(&(*co, *cg)) else {
-                    return Err(EasyOfficeError::CorruptedContainer(
+                    return Err(ConsorsOfficeError::CorruptedContainer(
                         "PDF /Contents 간접 참조 대상을 찾을 수 없습니다.".to_string(),
                     ));
                 };
@@ -665,13 +666,13 @@ impl PdfSerializer {
                 } else if let PdfObjValue::Array(ref arr) = target.val {
                     collect_contents_array(state, arr)
                 } else {
-                    Err(EasyOfficeError::CorruptedContainer(
+                    Err(ConsorsOfficeError::CorruptedContainer(
                         "PDF /Contents 참조 대상이 스트림 또는 배열이 아닙니다.".to_string(),
                     ))
                 }
             }
             Some(PdfObjValue::Array(arr)) => collect_contents_array(state, arr),
-            Some(_) => Err(EasyOfficeError::CorruptedContainer(
+            Some(_) => Err(ConsorsOfficeError::CorruptedContainer(
                 "PDF /Page /Contents 항목 타입이 올바르지 않습니다.".to_string(),
             )),
         }
@@ -682,7 +683,7 @@ impl PdfSerializer {
         page_entries: &[(String, PdfObjValue)],
         inline_stream: Option<((u32, u16), (usize, usize))>,
         inherited: PageInherited<'_>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let rotation = dict_get(page_entries, "/Rotate")
             .and_then(|v| resolve_int(v, state.objects))
             .and_then(|n| i32::try_from(n).ok())
@@ -706,7 +707,7 @@ impl PdfSerializer {
         } else {
             let joiners = slices.len() - 1;
             let Some(next_b) = state.remaining_budget.checked_sub(joiners) else {
-                return Err(EasyOfficeError::SecurityViolation(
+                return Err(ConsorsOfficeError::SecurityViolation(
                     "PDF 페이지 콘텐츠 스트림 누적 바이트 예산(32MiB)을 초과했습니다.".to_string(),
                 ));
             };
@@ -726,7 +727,7 @@ impl PdfSerializer {
         let fonts = page_font_decoders(resources, state.objects, state.to_unicode);
         let parsed = parse_pdf_content_stream_with_fonts(&stream_text, &fonts);
         if parsed.exceeded {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "PDF 페이지 한 장이 글꼴 맵으로 복원하는 글자 수가 한도를 넘었습니다.".to_string(),
             ));
         }
@@ -751,33 +752,33 @@ impl PdfSerializer {
         target: PageNodeTarget<'a>,
         inherited: PageInherited<'a>,
         depth: usize,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         if depth > MAX_PDF_PAGE_TREE_DEPTH {
-            return Err(EasyOfficeError::CorruptedContainer(
+            return Err(ConsorsOfficeError::CorruptedContainer(
                 "PDF 페이지 트리 중첩 깊이 상한(64)을 초과했습니다.".to_string(),
             ));
         }
         state.node_count += 1;
         if state.node_count > MAX_PDF_PAGE_TREE_NODES {
-            return Err(EasyOfficeError::CorruptedContainer(
+            return Err(ConsorsOfficeError::CorruptedContainer(
                 "PDF 페이지 트리 노드 상한(4096)을 초과했습니다.".to_string(),
             ));
         }
         let (entries, inline_stream) = match target {
             PageNodeTarget::Ref(on, gn) => {
                 if !state.visited.insert((on, gn)) {
-                    return Err(EasyOfficeError::CorruptedContainer(
+                    return Err(ConsorsOfficeError::CorruptedContainer(
                         "PDF 페이지 트리에서 순환 참조 또는 중복 노드가 감지되었습니다."
                             .to_string(),
                     ));
                 }
                 let Some(obj) = state.objects.get(&(on, gn)) else {
-                    return Err(EasyOfficeError::CorruptedContainer(
+                    return Err(ConsorsOfficeError::CorruptedContainer(
                         "PDF 페이지 트리 간접 객체를 찾을 수 없습니다.".to_string(),
                     ));
                 };
                 let PdfObjValue::Dict(ref d) = obj.val else {
-                    return Err(EasyOfficeError::CorruptedContainer(
+                    return Err(ConsorsOfficeError::CorruptedContainer(
                         "PDF 페이지 트리 노드가 딕셔너리가 아닙니다.".to_string(),
                     ));
                 };
@@ -799,12 +800,12 @@ impl PdfSerializer {
             || (dict_get(entries, "/Type").is_none() && dict_get(entries, "/Kids").is_some());
         if is_pages {
             let Some(kids_raw) = dict_get(entries, "/Kids") else {
-                return Err(EasyOfficeError::CorruptedContainer(
+                return Err(ConsorsOfficeError::CorruptedContainer(
                     "PDF /Pages 노드에 /Kids 배열이 누락되었습니다.".to_string(),
                 ));
             };
             let Some(PdfObjValue::Array(kids)) = resolve_value(kids_raw, state.objects) else {
-                return Err(EasyOfficeError::CorruptedContainer(
+                return Err(ConsorsOfficeError::CorruptedContainer(
                     "PDF /Pages /Kids 항목이 배열이 아닙니다.".to_string(),
                 ));
             };
@@ -823,7 +824,7 @@ impl PdfSerializer {
                         depth + 1,
                     )?,
                     _ => {
-                        return Err(EasyOfficeError::CorruptedContainer(
+                        return Err(ConsorsOfficeError::CorruptedContainer(
                             "PDF /Kids 원소가 간접 참조 또는 딕셔너리가 아닙니다.".to_string(),
                         ))
                     }
@@ -835,14 +836,14 @@ impl PdfSerializer {
         let is_page =
             dict_name_eq(entries, "/Type", "/Page") || dict_get(entries, "/Type").is_none();
         if !is_page {
-            return Err(EasyOfficeError::CorruptedContainer(
+            return Err(ConsorsOfficeError::CorruptedContainer(
                 "PDF 페이지 트리에 허용되지 않는 객체 /Type이 포함되었습니다.".to_string(),
             ));
         }
         Self::emit_page_from_node(state, entries, inline_stream, inherited)
     }
 
-    fn scan_pdf_structure(bytes: &[u8]) -> Result<ScannedPdfStructure, EasyOfficeError> {
+    fn scan_pdf_structure(bytes: &[u8]) -> Result<ScannedPdfStructure, ConsorsOfficeError> {
         let mut scan = PdfTopLevelScan::new(bytes);
         scan.run()?;
         if scan.has_encrypt {
@@ -930,7 +931,7 @@ impl PdfSerializer {
     fn emit_unlinked_pages(
         walk_state: &mut PageWalkState<'_>,
         ordered_objs: &[((u32, u16), &PdfIndirectObject)],
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         for &(id, obj) in ordered_objs {
             let PdfObjValue::Dict(ref d) = obj.val else {
                 continue;
@@ -940,7 +941,7 @@ impl PdfSerializer {
             }
             walk_state.node_count += 1;
             if walk_state.node_count > MAX_PDF_PAGE_TREE_NODES {
-                return Err(EasyOfficeError::CorruptedContainer(
+                return Err(ConsorsOfficeError::CorruptedContainer(
                     "PDF 페이지 트리 노드 상한(4096)을 초과했습니다.".to_string(),
                 ));
             }

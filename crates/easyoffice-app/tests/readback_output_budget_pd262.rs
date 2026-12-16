@@ -1,9 +1,9 @@
 //! PD-262: an inspect result stays small however much text the document holds, and one that would
 //! outgrow the output ceiling is refused instead of built.
 
-use easyoffice_app::readback::{inspect_source_bytes, ReadbackQuery};
-use easyoffice_formats::{
-    DocumentFormat, EasyOfficeError, RichBlock, RichDocument, RichParagraph, RichRun,
+use consorsoffice_app::readback::{inspect_source_bytes, ReadbackQuery};
+use consorsoffice_formats::{
+    ConsorsOfficeError, DocumentFormat, RichBlock, RichDocument, RichParagraph, RichRun,
     UniversalFormatConverter,
 };
 
@@ -50,7 +50,7 @@ fn a_result_over_the_output_ceiling_is_refused() {
         ..ReadbackQuery::default()
     };
     match inspect_source_bytes(&bytes, Some("a.docx"), None, &query) {
-        Err(EasyOfficeError::ResourceBudgetExceeded(_)) => {}
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_)) => {}
         other => panic!(
             "expected ResourceBudgetExceeded, got {:?}",
             other.map(|s| s.len())

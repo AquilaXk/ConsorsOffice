@@ -2,7 +2,7 @@
 //! DOCX, ODT, RTF and HWPX in the unit each format keeps them in, the formats that cannot keep them
 //! say so, and hostile values stay inside the model's bounds.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     pages_write_loss, CharAdvanced, DecodedContent, DocumentFormat, RichBlock, RichDocument,
     RichParagraph, RichRun, RichScript, UniversalFormatConverter, ZipArchiveCodec,
     ZipSecurityPolicy, MAX_KERNING_HALF_PT, MAX_POSITION_HALF_PT, MAX_SCALE_PERCENT,

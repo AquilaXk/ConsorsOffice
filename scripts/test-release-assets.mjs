@@ -493,12 +493,12 @@ test("only the Intel macOS job skips the Rust suite, and the suite still runs on
   const selfTest = action.match(/- name: Run the engine self-test\n((?:\s{6,}.*\n)+)/);
   assert.ok(selfTest, "the self-test is its own step");
   assert.doesNotMatch(selfTest[1], /\bif:/, "the self-test runs on every architecture");
-  assert.match(selfTest[1], /cargo run --locked -p easyoffice-app -- --self-test/);
+  assert.match(selfTest[1], /cargo run --locked -p consorsoffice-app -- --self-test/);
   assert.equal(action.match(/^\s+if:/gm).length, 1, "the hygiene guard, node suites and editor bundle are never skipped");
 
   // The push CI runs the suite on x86_64 Linux and Windows for every commit as well.
   const ci = read(".github/workflows/ci.yml");
-  assert.match(ci, /cargo test --workspace --exclude easyoffice-desktop/);
+  assert.match(ci, /cargo test --workspace --exclude consorsoffice-desktop/);
   assert.match(ci, /runs-on: ubuntu-latest/);
   assert.match(ci, /runs-on: windows-latest/);
   // The x64 build product is still started: the desktop smoke test and the self-test stay in the job.

@@ -1,7 +1,7 @@
 //! The border of a conditional format survives XLSX and ODS writing and reading, and a border value a hostile
 //! file makes up is bounded or ignored (PD-284).
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     parse_sqref, BorderEdge, BorderLine, CellBorders, CfKind, CfRule, CfStyle, Cmp, DocumentFormat,
     OdfCodec, OoxmlCodec, SheetRules, SheetStyling, ZipArchiveCodec, ZipSecurityPolicy, FLAG_BOLD,
     MAX_RULES_PER_SHEET,
@@ -114,7 +114,7 @@ fn read_xlsx(bytes: &[u8]) -> SheetRules {
 }
 
 fn read_ods(bytes: &[u8]) -> SheetRules {
-    easyoffice_formats::read_sheet_styling(bytes, DocumentFormat::Ods).unwrap()[0]
+    consorsoffice_formats::read_sheet_styling(bytes, DocumentFormat::Ods).unwrap()[0]
         .1
         .rules
         .clone()

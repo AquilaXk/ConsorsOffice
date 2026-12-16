@@ -7,7 +7,7 @@
 //! `Retry-After`(초/HTTP-date, 상한 클램프), 오류 본문 요약(`error_detail`/`_innermost`, 400자 상한,
 //! API 키 마스킹)을 제공한다.
 
-use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
+use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
 use std::fmt;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -110,11 +110,11 @@ impl WireTransportError {
         }
     }
 
-    pub fn into_easyoffice_error(self) -> EasyOfficeError {
+    pub fn into_consorsoffice_error(self) -> ConsorsOfficeError {
         match self {
-            Self::Security(msg) => EasyOfficeError::SecurityViolation(msg),
-            Self::BudgetExceeded(msg) => EasyOfficeError::ResourceBudgetExceeded(msg),
-            other => EasyOfficeError::InvalidArgument(other.to_string()),
+            Self::Security(msg) => ConsorsOfficeError::SecurityViolation(msg),
+            Self::BudgetExceeded(msg) => ConsorsOfficeError::ResourceBudgetExceeded(msg),
+            other => ConsorsOfficeError::InvalidArgument(other.to_string()),
         }
     }
 

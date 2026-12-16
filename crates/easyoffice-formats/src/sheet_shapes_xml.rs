@@ -15,7 +15,7 @@ use crate::sheet_styling::sheet_media_notes::effective_image_two_cell;
 use crate::sheet_styling::sheet_object_arrange::{SheetObjectTransform, SheetShapeGradient};
 use crate::sheet_styling::sheet_row_offsets::SheetGrid;
 use crate::xml_stream::Attrs;
-use crate::{EasyOfficeError, XmlSanitizer};
+use crate::{ConsorsOfficeError, XmlSanitizer};
 
 pub(crate) type ShapeTwoCellBox = (u32, u32, u32, u32, u32, u32, u32, u32);
 pub(crate) type ShapeEmuRect = (u64, u64, u64, u64);
@@ -476,9 +476,9 @@ impl RawShapeState {
         descr_opt: Option<&str>,
         anchor: ChartAnchor,
         group_id: Option<String>,
-    ) -> Result<SheetFloatingShape, EasyOfficeError> {
+    ) -> Result<SheetFloatingShape, ConsorsOfficeError> {
         if self.text_overflow {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "시트 도형 텍스트 길이가 허용 상한({MAX_SHAPE_TEXT_BYTES}바이트)을 초과했습니다."
             )));
         }

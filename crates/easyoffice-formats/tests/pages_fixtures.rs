@@ -2,7 +2,7 @@
 //! content: paragraph text, headings, run formatting, alignment, lists, table cells and the
 //! warnings for objects that are not imported.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DecodedContent, DocumentFormat, RichAlignment, RichBlock, RichDocument, RichImage,
     RichImageFormat, RichLineSpacing, RichListKind, RichParagraph, RichRun, RichScript,
     UniversalFormatConverter, ZipArchiveCodec, ZipSecurityPolicy,
@@ -493,7 +493,7 @@ fn cellkinds_fixture_merge_regions() {
 
 #[test]
 fn lists_fixture_levels_and_number_formats() {
-    use easyoffice_formats::{RichListNumber, RichNumberEnclosure, RichNumberFormat};
+    use consorsoffice_formats::{RichListNumber, RichNumberEnclosure, RichNumberFormat};
     let (doc, _) = open("eo-pages-lists-tables.pages");
     let item = |prefix: &str| {
         let p = paragraph_with(&doc, prefix);

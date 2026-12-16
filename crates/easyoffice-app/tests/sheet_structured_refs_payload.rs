@@ -3,10 +3,10 @@
 //! reads them, a save keeps the file spelling in XLSX, ranges in ODS and values in XLS and CSV, and hostile
 //! formula text is answered with an error.
 
-use easyoffice_app::EasyOfficeIpcRouter;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
 
 fn call(payload: &str) -> String {
-    EasyOfficeIpcRouter::dispatch("evaluate_sheet", payload).unwrap()
+    ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", payload).unwrap()
 }
 
 fn json_str_field<'a>(json: &'a str, key: &str) -> &'a str {
@@ -24,17 +24,17 @@ fn changed_value(answer: &str, cell: &str) -> Option<String> {
 }
 
 fn convert(payload: &str) -> String {
-    EasyOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap()
+    ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap()
 }
 
 fn bytes_of(json: &str) -> Vec<u8> {
-    EasyOfficeIpcRouter::decode_base64(json_str_field(json, "convertedBase64")).unwrap()
+    ConsorsOfficeIpcRouter::decode_base64(json_str_field(json, "convertedBase64")).unwrap()
 }
 
 fn decode(name: &str, bytes: &[u8]) -> String {
     convert(&format!(
         r#"{{"action":"decode","fileName":"{name}","sourceBase64":"{}"}}"#,
-        EasyOfficeIpcRouter::encode_base64(bytes)
+        ConsorsOfficeIpcRouter::encode_base64(bytes)
     ))
 }
 
@@ -166,7 +166,7 @@ fn a_save_keeps_the_references_in_xlsx_and_the_results_everywhere() {
     // The same file saved again gives the same formulas (XLSX to XLSX).
     let again = convert(&format!(
         r#"{{"sourceFormat":"xlsx","targetFormat":"xlsx","title":"표","sourceBase64":"{}"}}"#,
-        EasyOfficeIpcRouter::encode_base64(&xlsx)
+        ConsorsOfficeIpcRouter::encode_base64(&xlsx)
     ));
     let reopened = decode("표.xlsx", &bytes_of(&again));
     assert!(
@@ -211,7 +211,7 @@ fn hostile_formula_text_is_an_error_value_and_stays_fast() {
               {{"sheet":"S","cell":"E1","value":"{}"}}],
               "tables":{{"S":[{{"name":"Sales","range":"B1:B2","columns":["Q1"]}}]}},
               "targets":[{{"sheet":"S","cell":"E1"}}]}}"#,
-            EasyOfficeIpcRouter::escape_json_str(formula)
+            ConsorsOfficeIpcRouter::escape_json_str(formula)
         ));
         if i == 2 {
             assert!(
@@ -272,7 +272,7 @@ fn a_renamed_column_is_written_into_the_formulas_that_name_it() {
         r#"{"sessionAction":"tableColumn","table":"T","from":"a","to":"b","formulas":[5]}"#,
     ] {
         assert!(
-            EasyOfficeIpcRouter::dispatch("evaluate_sheet", hostile).is_err(),
+            ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", hostile).is_err(),
             "{hostile}"
         );
     }
@@ -345,7 +345,7 @@ fn a_table_turned_into_a_range_leaves_its_references_as_cells() {
         r#"{"sessionAction":"tableColumn","op":"rename","table":"T","formulas":[]}"#,
     ] {
         assert!(
-            EasyOfficeIpcRouter::dispatch("evaluate_sheet", hostile).is_err(),
+            ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", hostile).is_err(),
             "{hostile}"
         );
     }

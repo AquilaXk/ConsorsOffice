@@ -1,6 +1,6 @@
-use easyoffice_app::cli_args::{parse_cli_args, CliCommand, ServePort, CLI_USAGE};
-use easyoffice_app::inspect_cli::run_inspect_cli;
-use easyoffice_app::{run_self_test, serve_webui, EasyOfficeIpcRouter};
+use consorsoffice_app::cli_args::{parse_cli_args, CliCommand, ServePort, CLI_USAGE};
+use consorsoffice_app::inspect_cli::run_inspect_cli;
+use consorsoffice_app::{run_self_test, serve_webui, ConsorsOfficeIpcRouter};
 use std::env;
 use std::process::ExitCode;
 
@@ -14,7 +14,7 @@ fn main() -> ExitCode {
         Ok(command) => command,
         Err(err) => {
             eprintln!("error: {err}");
-            eprintln!("Run 'easyoffice-app --help' for usage.");
+            eprintln!("Run 'consorsoffice-app --help' for usage.");
             return ExitCode::from(USAGE_ERROR_EXIT);
         }
     };
@@ -58,7 +58,7 @@ fn main() -> ExitCode {
 }
 
 fn print_bootstrap() -> ExitCode {
-    match EasyOfficeIpcRouter::dispatch("get_workspace_bootstrap", "") {
+    match ConsorsOfficeIpcRouter::dispatch("get_workspace_bootstrap", "") {
         Ok(bootstrap) => {
             println!("ConsorsOffice Desktop Host Ready: {bootstrap}");
             ExitCode::SUCCESS

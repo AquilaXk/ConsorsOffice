@@ -4,7 +4,7 @@
 //! (`ppt/authors.xml`, `ppt/comments/modernComment*.xml`), and `p14:*` 3D/extended slide
 //! transitions across PPTX, ODP, and hostile inputs.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     odp_unsaved_extras_warnings, AnimClass, AnimDir, AnimEffect, AnimStart, OdfCodec, OoxmlCodec,
     RichSlide, RichSlideDeck, SlideAction, SlideAnim, SlideBox, SlideBullet, SlideComment,
     SlideElement, SlideExt, SlideJump, SlideParaFmt, SlideRichParagraph, SlideShapeType,
@@ -813,7 +813,7 @@ fn pptx_coexisting_legacy_and_modern_comments_preserve_unique_entries_without_du
     ];
     let dual = OoxmlCodec::pack_pptx_rich(&deck, false).expect("pack dual");
 
-    // EasyOffice dual-written PPTX deduplicates mirrored entries 1-for-1.
+    // ConsorsOffice dual-written PPTX deduplicates mirrored entries 1-for-1.
     let round = OoxmlCodec::unpack_pptx_rich(&dual).expect("unpack dual");
     assert_eq!(round.slides[0].ext.comments, deck.slides[0].ext.comments);
     assert_eq!(round.settings.comment_loss.kept, 2);

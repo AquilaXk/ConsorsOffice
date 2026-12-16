@@ -33,7 +33,7 @@ fn hostile_pdf_indirect_object_bomb_and_cyclic_refs_fail_closed() {
     pdf.extend_from_slice(b"trailer << /Root 1 0 R >>\nstartxref\n0\n%%EOF\n");
     assert!(matches!(
         crate::PdfSerializer::parse(&pdf),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 
@@ -49,6 +49,6 @@ fn hostile_pdf_objstm_excess_entry_count_fails_closed() {
     );
     assert!(matches!(
         crate::PdfSerializer::parse(pdf.as_bytes()),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }

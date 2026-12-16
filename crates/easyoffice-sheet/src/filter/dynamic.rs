@@ -7,7 +7,7 @@
 use super::dates::{serial_day, FIRST_DAY_SERIAL, LAST_DAY_SERIAL};
 use crate::functions_date_fin::{civil_from_serial, serial_from_civil};
 use crate::rules::period::{month_start, utc_today as rules_utc_today, week_start};
-use easyoffice_formats::DynamicDate;
+use consorsoffice_formats::DynamicDate;
 
 /// Current UTC date serial in the active workbook date system.
 pub fn utc_today() -> i64 {

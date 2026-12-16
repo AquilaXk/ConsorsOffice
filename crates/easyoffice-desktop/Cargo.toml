@@ -1,5 +1,5 @@
 [package]
-name = "easyoffice-desktop"
+name = "consorsoffice-desktop"
 version.workspace = true
 edition.workspace = true
 # Tauri v2 (tauri, tauri-build, tauri-plugin-dialog 2.x) requires Rust 1.90 and the pinned rhwp
@@ -16,10 +16,10 @@ path = "src/main.rs"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-easyoffice-app = { path = "../easyoffice-app" }
-easyoffice-formats = { path = "../easyoffice-formats" }
+consorsoffice-app = { path = "../easyoffice-app" }
+consorsoffice-formats = { path = "../easyoffice-formats" }
 # PD-179: the grid of a spreadsheet card shows formula values.
-easyoffice-sheet = { path = "../easyoffice-sheet" }
+consorsoffice-sheet = { path = "../easyoffice-sheet" }
 tauri = { version = "2", features = ["custom-protocol"] }
 tauri-plugin-dialog = "2"
 # Random per-window command token (shell_caller.rs): the version tauri already uses.

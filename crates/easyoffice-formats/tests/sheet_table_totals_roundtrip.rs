@@ -1,7 +1,7 @@
 //! The totals row of a table is written as the function list's attributes of the table columns, derived from the
 //! cells, and read back without loss; hostile attributes and a huge formula are read to a bound (PD-232).
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     CellBox, OoxmlCodec, SheetStyling, SheetTable, ZipArchiveCodec, ZipSecurityPolicy,
 };
 

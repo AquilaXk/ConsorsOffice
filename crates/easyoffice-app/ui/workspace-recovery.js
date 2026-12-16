@@ -5,8 +5,8 @@
   // Keeps `--serve` / browser fallback storage bounded under one index key so multi-window
   // records stay isolated yet discoverable from the start screen and never leak forever.
 
-  const AUTOSAVE_STORAGE_KEY = "easyoffice.workspace.autosave.v1";
-  const RECOVERY_INDEX_KEY = "easyoffice.workspace.recovery.index.v1";
+  const AUTOSAVE_STORAGE_KEY = "consorsoffice.workspace.autosave.v1";
+  const RECOVERY_INDEX_KEY = "consorsoffice.workspace.recovery.index.v1";
   const MAX_BROWSER_RECOVERIES = 16;
   const RECOVERY_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
   const MAX_TITLE_CHARS = 128;

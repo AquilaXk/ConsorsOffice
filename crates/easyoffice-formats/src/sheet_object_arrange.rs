@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use crate::{EasyOfficeError, SheetStyling};
+use crate::{ConsorsOfficeError, SheetStyling};
 
 pub const MAX_OBJECT_ARRANGE_ENTRIES: usize = 256;
 pub const MAX_OBJECT_GROUPS_PER_SHEET: usize = 64;
@@ -100,27 +100,27 @@ impl SheetObjectArrange {
     }
 
     /// Validates all counts, ID lengths, rotation ranges, and group nesting/cycles fail-closed.
-    pub fn validate(&self) -> Result<(), EasyOfficeError> {
+    pub fn validate(&self) -> Result<(), ConsorsOfficeError> {
         if self.order.len() > MAX_OBJECT_ARRANGE_ENTRIES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "시트 개체 순서 항목 수({})가 허용 상한({MAX_OBJECT_ARRANGE_ENTRIES})을 초과했습니다.",
                 self.order.len()
             )));
         }
         if self.hidden_ids.len() > MAX_OBJECT_ARRANGE_ENTRIES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "시트 숨김 개체 수({})가 허용 상한({MAX_OBJECT_ARRANGE_ENTRIES})을 초과했습니다.",
                 self.hidden_ids.len()
             )));
         }
         if self.transforms.len() > MAX_OBJECT_ARRANGE_ENTRIES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "시트 개체 변형 수({})가 허용 상한({MAX_OBJECT_ARRANGE_ENTRIES})을 초과했습니다.",
                 self.transforms.len()
             )));
         }
         if self.groups.len() > MAX_OBJECT_GROUPS_PER_SHEET {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "시트 개체 그룹 수({})가 허용 상한({MAX_OBJECT_GROUPS_PER_SHEET})을 초과했습니다.",
                 self.groups.len()
             )));
@@ -135,7 +135,7 @@ impl SheetObjectArrange {
         }
         for (&_, &tf) in &self.transforms {
             if !tf.within_bounds() {
-                return Err(EasyOfficeError::InvalidArgument(
+                return Err(ConsorsOfficeError::InvalidArgument(
                     "시트 개체 회전 각도가 허용 범위(0..360)를 벗어났습니다.".to_string(),
                 ));
             }
@@ -145,7 +145,7 @@ impl SheetObjectArrange {
         for g in &self.groups {
             check_object_id(&g.id)?;
             if g.members.len() > MAX_OBJECT_GROUP_MEMBERS {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "개체 그룹 '{}'의 구성원 수({})가 허용 상한({MAX_OBJECT_GROUP_MEMBERS})을 초과했습니다.",
                     g.id,
                     g.members.len()
@@ -155,20 +155,20 @@ impl SheetObjectArrange {
             for m in &g.members {
                 check_object_id(m)?;
                 if !local_seen.insert(m.as_str()) {
-                    return Err(EasyOfficeError::InvalidArgument(format!(
+                    return Err(ConsorsOfficeError::InvalidArgument(format!(
                         "개체 그룹 '{}'에 중복 구성원 '{}'이 있습니다.",
                         g.id, m
                     )));
                 }
                 if !parent_of.insert(m.as_str()) {
-                    return Err(EasyOfficeError::InvalidArgument(format!(
+                    return Err(ConsorsOfficeError::InvalidArgument(format!(
                         "개체 '{}'이 둘 이상의 그룹에 중복 소속되어 있습니다.",
                         m
                     )));
                 }
             }
             if by_id.insert(g.id.as_str(), &g.members).is_some() {
-                return Err(EasyOfficeError::InvalidArgument(format!(
+                return Err(ConsorsOfficeError::InvalidArgument(format!(
                     "중복된 개체 그룹 id '{}'입니다.",
                     g.id
                 )));
@@ -183,14 +183,14 @@ impl SheetObjectArrange {
     }
 }
 
-fn check_object_id(id: &str) -> Result<(), EasyOfficeError> {
+fn check_object_id(id: &str) -> Result<(), ConsorsOfficeError> {
     if id.trim().is_empty() {
-        return Err(EasyOfficeError::InvalidArgument(
+        return Err(ConsorsOfficeError::InvalidArgument(
             "시트 개체 id가 비어 있습니다.".to_string(),
         ));
     }
     if id.len() > MAX_OBJECT_ID_BYTES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "시트 개체 id 길이가 허용 상한({MAX_OBJECT_ID_BYTES}바이트)을 초과했습니다."
         )));
     }
@@ -202,14 +202,14 @@ fn check_group_depth<'a>(
     by_id: &HashMap<&'a str, &'a [String]>,
     visiting: &mut HashSet<&'a str>,
     depth: usize,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     if depth > MAX_OBJECT_GROUP_DEPTH {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "시트 개체 그룹 중첩 깊이가 허용 상한({MAX_OBJECT_GROUP_DEPTH})을 초과했습니다."
         )));
     }
     if !visiting.insert(gid) {
-        return Err(EasyOfficeError::InvalidArgument(format!(
+        return Err(ConsorsOfficeError::InvalidArgument(format!(
             "시트 개체 그룹 '{}'에 순환 참조가 있습니다.",
             gid
         )));
@@ -226,7 +226,9 @@ fn check_group_depth<'a>(
 }
 
 /// Validates workbook-wide arrangement metadata fail-closed.
-pub fn validate_workbook_object_arrange(stylings: &[SheetStyling]) -> Result<(), EasyOfficeError> {
+pub fn validate_workbook_object_arrange(
+    stylings: &[SheetStyling],
+) -> Result<(), ConsorsOfficeError> {
     for st in stylings {
         st.object_arrange.validate()?;
     }

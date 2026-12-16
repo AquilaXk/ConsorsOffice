@@ -1,4 +1,4 @@
-// EasyOffice: 쪽 ▸ 다단 설정 (PD-477).
+// ConsorsOffice: 쪽 ▸ 다단 설정 (PD-477).
 // Upstream rhwp-studio's `page:col-1/2/3/left/right` and `page:col-settings` call `getColumnDef(sectionIdx)` /
 // `setColumnDef(sectionIdx, ...)` which always target the first ColumnDef in the section. When a section contains
 // multiple column definitions created via `쪽 ▸ 다단 설정 나누기` (PD-459), this override routes them through the

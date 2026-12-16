@@ -1,4 +1,4 @@
-// EasyOffice: 도구 > 정렬 (PD-447). The official 정렬 dialog of a block (help page 도구-정렬): 정렬 기준 (위치, 형식), 필드 구분,
+// ConsorsOffice: 도구 > 정렬 (PD-447). The official 정렬 dialog of a block (help page 도구-정렬): 정렬 기준 (위치, 형식), 필드 구분,
 // 정렬 설정 and the 실행 button. The order is computed by sort-model.ts; the engine moves the paragraphs with the local rhwp patch
 // calls `permuteParagraphs` (a block of body paragraphs) and `permuteCellParagraphs` (a block of cells of one table column, the
 // only table block the official page allows: two or more rows, one column, no 위치). One undo step (a snapshot of the document).

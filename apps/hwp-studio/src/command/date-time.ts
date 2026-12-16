@@ -1,4 +1,4 @@
-// EasyOffice: 입력 > 날짜/시간/파일 이름 (PD-447). Three official commands (the help pages of the 입력 menu):
+// ConsorsOffice: 입력 > 날짜/시간/파일 이름 (PD-447). Three official commands (the help pages of the 입력 menu):
 //  - 날짜/시간 문자열 (Ctrl+K,D) writes today as ordinary text at the caret (`insertText`, nothing new in the engine),
 //  - 날짜/시간 코드 (Ctrl+K,C) puts a `%dte` field that the program writes again whenever the document is opened,
 //    through the local rhwp patch `insertDateField` / `insertDateFieldInCell` (PD-447; the engine had no call for it),

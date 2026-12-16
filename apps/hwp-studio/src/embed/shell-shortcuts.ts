@@ -1,4 +1,4 @@
-// EasyOffice extension: shell shortcut forwarding (PD-088). While the editor owns the keyboard focus,
+// ConsorsOffice extension: shell shortcut forwarding (PD-088). While the editor owns the keyboard focus,
 // the page that hosts it cannot see key events, so Ctrl+S, Ctrl+O, Ctrl+N, Ctrl+K and Ctrl+W would
 // never reach the shell. The shell tells the editor which combos to hand over (`?shellKeys=` in the
 // frame URL, built from the shell's single shortcut table); the editor forwards only the combo

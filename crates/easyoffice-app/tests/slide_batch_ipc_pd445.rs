@@ -2,8 +2,8 @@
 //! come back from PPTX and ODP; a list past its limit or a malformed value refuses the save, a reference to a slide the deck
 //! lacks is dropped.
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::StrictJsonValue;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::StrictJsonValue;
 
 type Obj = Vec<(String, StrictJsonValue)>;
 
@@ -45,13 +45,13 @@ fn three(target: &str, deck_extra: &str) -> String {
 }
 
 fn decoded(target: &str, req: &str) -> Obj {
-    let save = EasyOfficeIpcRouter::dispatch("convert_document_format", req).unwrap();
+    let save = ConsorsOfficeIpcRouter::dispatch("convert_document_format", req).unwrap();
     let parsed = StrictJsonValue::parse(&save).unwrap();
     let b64 = field(parsed.as_object().unwrap(), "convertedBase64")
         .as_str()
         .unwrap()
         .to_string();
-    let dec = EasyOfficeIpcRouter::dispatch(
+    let dec = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(r#"{{"action":"decode","fileName":"m.{target}","sourceBase64":"{b64}"}}"#),
     )
@@ -65,7 +65,7 @@ fn decoded(target: &str, req: &str) -> Obj {
 
 fn refused(req: &str, why: &str) {
     assert!(
-        EasyOfficeIpcRouter::dispatch("convert_document_format", req).is_err(),
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", req).is_err(),
         "{why} must refuse the save"
     );
 }

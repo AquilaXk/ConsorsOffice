@@ -1,8 +1,8 @@
 //! Open -> edit -> save round trips for the structured decode path (`decode_rich`), plus the
 //! security guards (ZIP bomb, path traversal, XXE) on that path.
 
-use easyoffice_formats::{
-    DecodedContent, DecodedDocument, DocumentFormat, EasyOfficeError, OoxmlCodec, RichAlignment,
+use consorsoffice_formats::{
+    ConsorsOfficeError, DecodedContent, DecodedDocument, DocumentFormat, OoxmlCodec, RichAlignment,
     RichBlock, RichDocument, RichListKind, RichParagraph, RichRun, UniversalDocumentModel,
     UniversalFormatConverter, ZipArchiveCodec, ZipSecurityPolicy,
 };
@@ -212,7 +212,7 @@ fn hwpx_distribute_and_justify_alignments_decode_as_justify() {
 
 #[test]
 fn non_finite_float_strings_are_preserved_as_text_cells_in_xls_xlsx_and_ods() {
-    use easyoffice_formats::{LegacyOle2Codec, LegacyXlsPayload, OdfCodec};
+    use consorsoffice_formats::{LegacyOle2Codec, LegacyXlsPayload, OdfCodec};
     let cells = vec![
         (0, 0, "NaN".to_string()),
         (0, 1, "inf".to_string()),
@@ -253,7 +253,7 @@ fn non_finite_float_strings_are_preserved_as_text_cells_in_xls_xlsx_and_ods() {
 
 #[test]
 fn biff8_boolerr_and_formula_cached_bool_and_error_cells_decode() {
-    use easyoffice_formats::{LegacyOle2Codec, Ole2ContainerCodec};
+    use consorsoffice_formats::{LegacyOle2Codec, Ole2ContainerCodec};
     let mut wb = Vec::new();
     let push_rec = |buf: &mut Vec<u8>, opcode: u16, data: &[u8]| {
         buf.extend_from_slice(&opcode.to_le_bytes());
@@ -367,7 +367,7 @@ fn xlsx_boolean_cells_and_shared_formulas_decode() {
 
 #[test]
 fn odp_pack_emits_standard_draw_frame_text_box_and_presentation_notes() {
-    use easyoffice_formats::OdfCodec;
+    use consorsoffice_formats::OdfCodec;
     let slides = vec![(
         "제목 슬라이드".to_string(),
         vec!["첫 항목".to_string(), "둘째 항목".to_string()],
@@ -390,7 +390,7 @@ fn odp_pack_emits_standard_draw_frame_text_box_and_presentation_notes() {
 
 #[test]
 fn markdown_codec_parses_h5_and_h6_headings() {
-    use easyoffice_formats::{CommonMarkCodec, MarkdownBlock};
+    use consorsoffice_formats::{CommonMarkCodec, MarkdownBlock};
     let blocks = CommonMarkCodec::parse("# H1\n##### H5 제목\n###### H6 제목\n").unwrap();
     assert!(blocks.contains(&MarkdownBlock::Heading {
         level: 5,
@@ -763,7 +763,7 @@ fn xxe_is_rejected_for_docx_xlsx_pptx_hwpx_and_odt_on_the_decode_path() {
     for (name, bytes) in cases {
         let err = UniversalFormatConverter::decode_rich(&bytes, Some(name)).unwrap_err();
         assert!(
-            matches!(err, EasyOfficeError::XxeOrExternalEntityDetected),
+            matches!(err, ConsorsOfficeError::XxeOrExternalEntityDetected),
             "{name}: {err:?}"
         );
     }
@@ -781,9 +781,9 @@ fn zip_bomb_is_rejected_on_the_decode_path() {
     assert!(
         matches!(
             err,
-            EasyOfficeError::DecompressionBombDetected { .. }
-                | EasyOfficeError::ResourceBudgetExceeded(_)
-                | EasyOfficeError::SecurityViolation(_)
+            ConsorsOfficeError::DecompressionBombDetected { .. }
+                | ConsorsOfficeError::ResourceBudgetExceeded(_)
+                | ConsorsOfficeError::SecurityViolation(_)
         ),
         "{err:?}"
     );
@@ -812,7 +812,7 @@ fn path_traversal_entry_is_rejected_on_the_decode_path() {
     assert!(ZipArchiveCodec::unpack(&bytes, &ZipSecurityPolicy::default()).is_err());
     let err = UniversalFormatConverter::decode_rich(&bytes, Some("slip.docx")).unwrap_err();
     assert!(
-        matches!(err, EasyOfficeError::SecurityViolation(_)),
+        matches!(err, ConsorsOfficeError::SecurityViolation(_)),
         "{err:?}"
     );
 }

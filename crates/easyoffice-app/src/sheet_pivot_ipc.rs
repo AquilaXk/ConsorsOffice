@@ -4,11 +4,11 @@
 //! `sheets`/`cells` the stateless evaluation takes) and answers with the grouped values; the page
 //! writes them into a new sheet. The command set stays at 15.
 
-use crate::{eval_limit, EasyOfficeIpcRouter};
-use easyoffice_formats::{
-    EasyOfficeError, StrictJsonValue, MAX_PIVOT_FILTER_VALUES, MAX_PIVOT_TEXT_BYTES,
+use crate::{eval_limit, ConsorsOfficeIpcRouter};
+use consorsoffice_formats::{
+    ConsorsOfficeError, StrictJsonValue, MAX_PIVOT_FILTER_VALUES, MAX_PIVOT_TEXT_BYTES,
 };
-use easyoffice_sheet::{
+use consorsoffice_sheet::{
     pivot_error_of, CellRange, DynamicPivotSpec, DynamicPivotSummary, PivotAggregation, PivotError,
     PivotFieldFilter, PivotSpec, MAX_PIVOT_FIELDS,
 };
@@ -18,14 +18,14 @@ use std::fmt::Write;
 /// Cells (rows x columns) of a pivot answer.
 const MAX_PIVOT_CELLS: usize = 250_000;
 
-fn invalid(msg: &str) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(msg.to_string())
+fn invalid(msg: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(msg.to_string())
 }
 
 fn offset(
     entries: &[(String, StrictJsonValue)],
     key: &str,
-) -> Result<Option<usize>, EasyOfficeError> {
+) -> Result<Option<usize>, ConsorsOfficeError> {
     match StrictJsonValue::get_field(entries, key) {
         None | Some(StrictJsonValue::Null) => Ok(None),
         Some(v) => v
@@ -36,7 +36,7 @@ fn offset(
     }
 }
 
-fn aggregation(name: &str) -> Result<PivotAggregation, EasyOfficeError> {
+fn aggregation(name: &str) -> Result<PivotAggregation, ConsorsOfficeError> {
     Ok(match name {
         "sum" => PivotAggregation::Sum,
         "average" => PivotAggregation::Average,
@@ -68,7 +68,7 @@ fn strings(out: &mut String, items: &[String]) {
         if i > 0 {
             out.push(',');
         }
-        let _ = write!(out, "\"{}\"", EasyOfficeIpcRouter::escape_json_str(s));
+        let _ = write!(out, "\"{}\"", ConsorsOfficeIpcRouter::escape_json_str(s));
     }
     out.push(']');
 }
@@ -84,14 +84,14 @@ fn numbers(out: &mut String, items: &[f64]) {
     out.push(']');
 }
 
-fn map_pivot_err(err: PivotError) -> EasyOfficeError {
+fn map_pivot_err(err: PivotError) -> ConsorsOfficeError {
     match err {
         PivotError::NoSheet => invalid("피벗 대상 시트를 찾을 수 없습니다."),
         PivotError::InvalidSpec => invalid("피벗 필드 지정이 올바르지 않거나 범위를 벗어났습니다."),
-        PivotError::TooLarge => EasyOfficeError::ResourceBudgetExceeded(format!(
+        PivotError::TooLarge => ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "피벗 결과가 {MAX_PIVOT_CELLS}칸을 넘습니다. 행·열 항목을 줄여 주세요."
         )),
-        PivotError::TimedOut => EasyOfficeError::ResourceBudgetExceeded(
+        PivotError::TimedOut => ConsorsOfficeError::ResourceBudgetExceeded(
             "피벗 계산이 제한 시간을 넘었습니다. 범위를 줄여 주세요.".to_string(),
         ),
     }
@@ -115,7 +115,7 @@ fn parse_field_list(
     entries: &[(String, StrictJsonValue)],
     key: &str,
     width: usize,
-) -> Result<Vec<usize>, EasyOfficeError> {
+) -> Result<Vec<usize>, ConsorsOfficeError> {
     let Some(val) =
         StrictJsonValue::get_field(entries, key).filter(|v| !matches!(v, StrictJsonValue::Null))
     else {
@@ -125,7 +125,7 @@ fn parse_field_list(
         .as_array()
         .ok_or_else(|| invalid(&format!("{key}는 배열이어야 합니다.")))?;
     if arr.len() > MAX_PIVOT_FIELDS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "피벗 '{key}' 개수가 허용 상한({MAX_PIVOT_FIELDS})을 초과했습니다."
         )));
     }
@@ -146,7 +146,7 @@ fn parse_field_list(
 fn parse_dynamic_values(
     entries: &[(String, StrictJsonValue)],
     width: usize,
-) -> Result<Vec<(usize, PivotAggregation)>, EasyOfficeError> {
+) -> Result<Vec<(usize, PivotAggregation)>, ConsorsOfficeError> {
     let Some(val) = StrictJsonValue::get_field(entries, "valueFields")
         .filter(|v| !matches!(v, StrictJsonValue::Null))
     else {
@@ -154,15 +154,16 @@ fn parse_dynamic_values(
         if value >= width {
             return Err(invalid("피벗 열이 선택한 범위를 벗어났습니다."));
         }
-        let agg =
-            aggregation(EasyOfficeIpcRouter::optional_json_str(entries, "agg")?.unwrap_or("sum"))?;
+        let agg = aggregation(
+            ConsorsOfficeIpcRouter::optional_json_str(entries, "agg")?.unwrap_or("sum"),
+        )?;
         return Ok(vec![(value, agg)]);
     };
     let arr = val
         .as_array()
         .ok_or_else(|| invalid("valueFields는 배열이어야 합니다."))?;
     if arr.len() > MAX_PIVOT_FIELDS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "피벗 값 필드 수가 허용 상한({MAX_PIVOT_FIELDS})을 초과했습니다."
         )));
     }
@@ -190,7 +191,7 @@ fn parse_dynamic_values(
 fn parse_dynamic_filters(
     entries: &[(String, StrictJsonValue)],
     width: usize,
-) -> Result<Vec<PivotFieldFilter>, EasyOfficeError> {
+) -> Result<Vec<PivotFieldFilter>, ConsorsOfficeError> {
     let Some(val) = StrictJsonValue::get_field(entries, "filters")
         .filter(|v| !matches!(v, StrictJsonValue::Null))
     else {
@@ -200,7 +201,7 @@ fn parse_dynamic_filters(
         .as_array()
         .ok_or_else(|| invalid("filters는 배열이어야 합니다."))?;
     if arr.len() > 64 {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "피벗 필터 조건 수가 허용 상한(64)을 초과했습니다.".to_string(),
         ));
     }
@@ -226,7 +227,7 @@ fn parse_dynamic_filters(
                 .ok_or_else(|| invalid("피벗 필터 values는 배열이어야 합니다."))?,
         };
         if vals_arr.len() > MAX_PIVOT_FILTER_VALUES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "피벗 필터 항목 수가 허용 상한({MAX_PIVOT_FILTER_VALUES})을 초과했습니다."
             )));
         }
@@ -236,7 +237,7 @@ fn parse_dynamic_filters(
                 .as_str()
                 .ok_or_else(|| invalid("피벗 필터 값은 문자열이어야 합니다."))?;
             if s.len() > MAX_PIVOT_TEXT_BYTES {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "피벗 필터 값 길이가 허용 상한({MAX_PIVOT_TEXT_BYTES}B)을 초과했습니다."
                 )));
             }
@@ -403,7 +404,7 @@ fn format_dynamic_pivot_json(summary: &DynamicPivotSummary) -> String {
     out
 }
 
-impl EasyOfficeIpcRouter {
+impl ConsorsOfficeIpcRouter {
     /// `{sheet, sheets?, cells, range:"A1:D90", header?, row, col?, value, agg}` ->
     /// `{rowKeys, columnKeys, matrix, rowTotals, columnTotals, grandTotal}`; `row`, `col` and
     /// `value` are column offsets inside `range`. When multi-dimensional fields (`rowFields`,
@@ -411,7 +412,7 @@ impl EasyOfficeIpcRouter {
     /// `compute_dynamic_pivot_within` and includes extended fields alongside compatible ones.
     pub(crate) fn sheet_pivot(
         entries: &[(String, StrictJsonValue)],
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         let default_sheet = Self::resolve_default_sheet_from_entries(entries)?;
         let wb = Self::build_workbook_from_json_entries(entries, &default_sheet)?;
         let range = CellRange::parse(Self::optional_json_str(entries, "range")?.unwrap_or(""))?;
@@ -493,7 +494,7 @@ impl EasyOfficeIpcRouter {
 mod tests {
     use super::*;
 
-    fn pivot(extra: &str) -> Result<String, EasyOfficeError> {
+    fn pivot(extra: &str) -> Result<String, ConsorsOfficeError> {
         let cells = [
             ("A1", "부서"),
             ("B1", "분기"),
@@ -515,7 +516,7 @@ mod tests {
         .map(|(c, v)| format!("{{\"cell\":\"{c}\",\"value\":\"{v}\"}}"))
         .collect::<Vec<_>>()
         .join(",");
-        EasyOfficeIpcRouter::dispatch(
+        ConsorsOfficeIpcRouter::dispatch(
             "evaluate_sheet",
             &format!("{{\"sessionAction\":\"pivot\",\"sheet\":\"S\",\"cells\":[{cells}],\"range\":\"A1:C5\",{extra}}}"),
         )
@@ -574,7 +575,7 @@ mod tests {
             &cells,
             "\"range\":\"A1:C4\",\"row\":0,\"value\":2,\"agg\":\"sum\",\"names\":[{\"name\":\"Rate\",\"refersTo\":\"100\"}]",
         );
-        let json = EasyOfficeIpcRouter::dispatch("evaluate_sheet", &body).unwrap();
+        let json = ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", &body).unwrap();
         assert!(
             json.contains("\"rowKeys\":[\"영업\",\"개발\",\"배열\"]"),
             "{json}"
@@ -599,9 +600,9 @@ mod tests {
             &cells,
             "\"range\":\"A1:C600\",\"header\":false,\"row\":0,\"col\":1,\"value\":2",
         );
-        let err = EasyOfficeIpcRouter::dispatch("evaluate_sheet", &body).unwrap_err();
+        let err = ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", &body).unwrap_err();
         assert!(
-            matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)),
+            matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)),
             "{err:?}"
         );
     }

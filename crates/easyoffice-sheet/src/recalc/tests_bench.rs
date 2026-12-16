@@ -1,5 +1,5 @@
 //! Measurement harness (not run by default):
-//! `cargo test -p easyoffice-sheet --release -- --ignored --nocapture recalc_bench`
+//! `cargo test -p consorsoffice-sheet --release -- --ignored --nocapture recalc_bench`
 //!
 //! Compares what an edit costs on the full path (rebuild the workbook from every cell and
 //! evaluate every formula, as the stateless `evaluate_sheet` command does) with the session path.
@@ -133,7 +133,7 @@ fn graph_memory_bench() {
     );
 }
 
-/// Row insertion on a sheet of 100,000 rows and 100,000 formulas (`cargo test -p easyoffice-sheet
+/// Row insertion on a sheet of 100,000 rows and 100,000 formulas (`cargo test -p consorsoffice-sheet
 /// --release --lib -- --ignored --nocapture axis_edit_bench`): the edit alone (cells move,
 /// formula text and compiled formulas follow) and the whole session call (graph rebuilt, every
 /// formula recalculated, changed values listed).

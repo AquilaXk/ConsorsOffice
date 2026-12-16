@@ -1,7 +1,7 @@
 //! PD-402: a slide size that is none of the presets (`p:sldSz` of any size, ODP page width and height)
 //! survives a PPTX and an ODP round trip exactly, and a size outside the allowed range is rejected.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     OdfCodec, OoxmlCodec, RichSlide, RichSlideDeck, SlideAspect, SlideBox, SlideElement,
     SlideMasterLayout, SlideOrientation, SlideTextAlign, ZipArchiveCodec, ZipSecurityPolicy,
     MAX_SLIDE_SIZE_EMU, MIN_SLIDE_SIZE_EMU,

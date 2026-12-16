@@ -1,5 +1,5 @@
 use super::{assert_bool, assert_err, assert_num, assert_text, eval};
-use easyoffice_sheet::{EvaluatedCellValue, FormulaError, SheetEngine, WorkbookEngine};
+use consorsoffice_sheet::{EvaluatedCellValue, FormulaError, SheetEngine, WorkbookEngine};
 
 #[test]
 fn logical_error_predicates_and_short_circuit_forms() {

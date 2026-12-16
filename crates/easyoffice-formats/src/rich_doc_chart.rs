@@ -15,7 +15,7 @@ use crate::rich_table::RichTable;
 use crate::sheet_chart::{ChartKind, ChartLegendPos};
 use crate::xlsx_charts::{local_name, CHART_CONTENT_TYPE, CHART_REL_TYPE};
 use crate::xml_stream::{attr, XmlEvent, XmlReader};
-use crate::{EasyOfficeError, XmlSanitizer};
+use crate::{ConsorsOfficeError, XmlSanitizer};
 
 pub const MAX_DOC_CHARTS: usize = 64;
 pub const MAX_DOC_CHART_SERIES: usize = 32;
@@ -239,18 +239,18 @@ impl RichDocChart {
 }
 
 /// Validates all chart blocks in a [`crate::RichDocument`] fail-closed before writing.
-pub(crate) fn check_document_charts(doc: &crate::RichDocument) -> Result<(), EasyOfficeError> {
+pub(crate) fn check_document_charts(doc: &crate::RichDocument) -> Result<(), ConsorsOfficeError> {
     let mut count = 0usize;
     for block in &doc.blocks {
         if let crate::RichBlock::Chart(chart) = block {
             count += 1;
             if count > MAX_DOC_CHARTS {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "문서 차트 수가 상한({MAX_DOC_CHARTS}개)을 초과했습니다."
                 )));
             }
             if !chart.is_valid() {
-                return Err(EasyOfficeError::InvalidArgument(
+                return Err(ConsorsOfficeError::InvalidArgument(
                     "문서 차트 데이터가 허용 범위를 벗어났습니다.".to_string(),
                 ));
             }
@@ -313,7 +313,7 @@ pub(crate) struct DocxCharts {
 }
 
 impl DocxCharts {
-    pub(crate) fn add(&mut self, chart: &RichDocChart) -> Result<String, EasyOfficeError> {
+    pub(crate) fn add(&mut self, chart: &RichDocChart) -> Result<String, ConsorsOfficeError> {
         let ordinal = self.entries.len() + 1;
         let rel_id = format!("rIdChart{ordinal}");
         let chart_xml = chart.build_docx_chart_xml();
@@ -385,7 +385,7 @@ pub(crate) fn parse_docx_chart_xml(
     width_emu: u32,
     height_emu: u32,
     alt: Option<String>,
-) -> Result<Option<RichDocChart>, EasyOfficeError> {
+) -> Result<Option<RichDocChart>, ConsorsOfficeError> {
     let mut reader = XmlReader::with_budget(xml, MAX_DOC_CHART_XML_EVENTS);
     let (
         mut depth,

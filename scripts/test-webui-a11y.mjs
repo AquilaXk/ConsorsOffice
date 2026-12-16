@@ -84,7 +84,7 @@ test("the start window does not restore a recovery record; a document window doe
   typeIntoDocParagraph(first.document, "복원되면 안 되는 문단");
   first.advanceTimers(5000);
   await flushAsyncTurns(10);
-  assert.ok(storage.getItem("easyoffice.workspace.autosave.v1.w-a11y-restore"), "a record exists for the window id");
+  assert.ok(storage.getItem("consorsoffice.workspace.autosave.v1.w-a11y-restore"), "a record exists for the window id");
   const start = await createWorkspaceHarness({ search: "?module=START&win=w-a11y-restore", localStorage: storage, shellCommands: recentShell() });
   await flushAsyncTurns(10);
   assert.doesNotMatch(start.document.getElementById("status-command-feedback").textContent, /복원/);

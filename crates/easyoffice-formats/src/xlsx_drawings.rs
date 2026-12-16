@@ -32,7 +32,7 @@ mod writer;
 use crate::sheet_styling::xlsx_charts::{local_name, parse_chart_xml, CHART_REL_TYPE};
 use crate::sheet_styling::xlsx_parts::resolve_zip_target;
 use crate::xml_stream::{unescape_cow, XmlEvent, XmlReader};
-use crate::{EasyOfficeError, OoxmlCodec};
+use crate::{ConsorsOfficeError, OoxmlCodec};
 use group::{parse_grp_sp_children, record_group_membership};
 use sheet_tail::{rel_id_attr, sheet_post_data_tail};
 pub(crate) use writer::DrawingWriter;
@@ -59,7 +59,7 @@ pub(crate) struct DrawingReadBudget {
 fn rels_for_part_types(
     entries: &HashMap<&str, &[u8]>,
     part_path: &str,
-) -> Result<HashMap<String, (String, String)>, EasyOfficeError> {
+) -> Result<HashMap<String, (String, String)>, ConsorsOfficeError> {
     let (dir, file) = part_path.rsplit_once('/').unwrap_or(("", part_path));
     let rels_path = if dir.is_empty() {
         format!("_rels/{file}.rels")
@@ -100,7 +100,7 @@ fn rels_for_part_types(
     Ok(out)
 }
 
-fn sheet_drawing_rids(sheet_xml: &str) -> Result<Vec<String>, EasyOfficeError> {
+fn sheet_drawing_rids(sheet_xml: &str) -> Result<Vec<String>, ConsorsOfficeError> {
     let tail = sheet_post_data_tail(sheet_xml);
     if !tail.contains("drawing") {
         return Ok(Vec::new());
@@ -116,7 +116,7 @@ fn sheet_drawing_rids(sheet_xml: &str) -> Result<Vec<String>, EasyOfficeError> {
         }
         ids.push(rel_id_attr(&attrs).unwrap_or_default());
         if ids.len() > MAX_CHARTS_PER_SHEET + MAX_SHEET_IMAGES_PER_SHEET {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "시트 드로잉 관계 수가 허용 상한을 초과했습니다.".to_string(),
             ));
         }
@@ -165,7 +165,7 @@ fn parse_drawing_anchors(
     xml: &str,
     group_counter: &mut usize,
     used_group_ids: &mut HashSet<String>,
-) -> Result<Vec<DrawingAnchorRaw>, EasyOfficeError> {
+) -> Result<Vec<DrawingAnchorRaw>, ConsorsOfficeError> {
     let mut reader = XmlReader::with_budget(xml, MAX_DRAWING_XML_EVENTS);
     let mut out = Vec::new();
     let mut cur: Option<DrawingAnchorRaw> = None;
@@ -312,7 +312,7 @@ fn parse_drawing_anchors(
                     {
                         out.push(anchor);
                         if out.len() > MAX_DRAWING_ANCHORS {
-                            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                                 "시트 드로잉 요소 수가 허용 상한({MAX_DRAWING_ANCHORS})을 초과했습니다."
                             )));
                         }
@@ -531,7 +531,7 @@ pub(crate) fn read_sheet_drawings(
     images_out: &mut Vec<SheetFloatingImage>,
     shapes_out: &mut Vec<SheetFloatingShape>,
     arrange_out: &mut SheetObjectArrange,
-) -> Result<(u32, u32, u32), EasyOfficeError> {
+) -> Result<(u32, u32, u32), ConsorsOfficeError> {
     let rids = sheet_drawing_rids(sheet_xml)?;
     if rids.is_empty() {
         return Ok((0, 0, 0));
@@ -571,12 +571,12 @@ pub(crate) fn read_sheet_drawings(
             if let Some(cid) = raw_anchor.chart_rid.as_deref() {
                 charts_in_sheet += 1;
                 if charts_in_sheet > MAX_CHARTS_PER_SHEET {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "시트 차트 수가 허용 상한({MAX_CHARTS_PER_SHEET})을 초과했습니다."
                     )));
                 }
                 if budget.charts >= MAX_WORKBOOK_CHARTS {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "통합 문서 전체 차트 수가 허용 상한({MAX_WORKBOOK_CHARTS})을 초과했습니다."
                     )));
                 }
@@ -621,12 +621,12 @@ pub(crate) fn read_sheet_drawings(
             } else if raw_anchor.has_pic {
                 images_in_sheet += 1;
                 if images_in_sheet > MAX_SHEET_IMAGES_PER_SHEET {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "시트 그림 수가 허용 상한({MAX_SHEET_IMAGES_PER_SHEET})을 초과했습니다."
                     )));
                 }
                 if budget.images >= MAX_WORKBOOK_SHEET_IMAGES {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "통합 문서 전체 그림 수가 허용 상한({MAX_WORKBOOK_SHEET_IMAGES})을 초과했습니다."
                     )));
                 }
@@ -644,14 +644,14 @@ pub(crate) fn read_sheet_drawings(
                     continue;
                 };
                 if media_bytes.len() > MAX_IMAGE_BYTES {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "그림 크기({}바이트)가 한도({MAX_IMAGE_BYTES}바이트)를 넘었습니다.",
                         media_bytes.len()
                     )));
                 }
                 let next_bytes = budget.image_bytes.saturating_add(media_bytes.len());
                 if next_bytes > MAX_WORKBOOK_SHEET_IMAGE_BYTES {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "통합 문서 그림 총 크기({next_bytes}바이트)가 허용 상한({MAX_WORKBOOK_SHEET_IMAGE_BYTES}바이트)을 초과했습니다."
                     )));
                 }
@@ -661,8 +661,8 @@ pub(crate) fn read_sheet_drawings(
                     truncate_utf8(alt_raw, MAX_ALT_TEXT_BYTES),
                 ) {
                     Ok(img) => img,
-                    Err(EasyOfficeError::ResourceBudgetExceeded(msg)) => {
-                        return Err(EasyOfficeError::ResourceBudgetExceeded(msg));
+                    Err(ConsorsOfficeError::ResourceBudgetExceeded(msg)) => {
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(msg));
                     }
                     Err(_) => {
                         images_rejected = images_rejected.saturating_add(1);
@@ -712,12 +712,12 @@ pub(crate) fn read_sheet_drawings(
             } else if raw_anchor.shape.has_sp {
                 shapes_in_sheet += 1;
                 if shapes_in_sheet > MAX_SHEET_SHAPES_PER_SHEET {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "시트 도형 수가 허용 상한({MAX_SHEET_SHAPES_PER_SHEET})을 초과했습니다."
                     )));
                 }
                 if budget.shapes >= MAX_WORKBOOK_SHAPES {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "통합 문서 전체 도형 수가 허용 상한({MAX_WORKBOOK_SHAPES})을 초과했습니다."
                     )));
                 }
@@ -772,7 +772,7 @@ pub(crate) fn read_sheet_background(
     sheet_part: &str,
     entries: &HashMap<&str, &[u8]>,
     budget: &mut DrawingReadBudget,
-) -> Result<(Option<RichImage>, u32), EasyOfficeError> {
+) -> Result<(Option<RichImage>, u32), ConsorsOfficeError> {
     let tail = sheet_post_data_tail(sheet_xml);
     if !tail.contains("picture") {
         return Ok((None, 0));
@@ -825,7 +825,7 @@ mod tests {
         let mut used_ids = HashSet::new();
         assert!(matches!(
             parse_drawing_anchors(&anchor_xml, &mut group_counter, &mut used_ids),
-            Err(EasyOfficeError::ResourceBudgetExceeded(_))
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
         ));
     }
 

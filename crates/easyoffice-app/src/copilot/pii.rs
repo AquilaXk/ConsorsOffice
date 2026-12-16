@@ -5,7 +5,7 @@
 //! 응답·스트림·연산 문자열에서 원문으로 복원한다. 원문에 이미 `[PII_*_N]` 모양 문자열이 있으면 그 번호 뒤부터
 //! 발급해 자리표시자 충돌 주입을 차단한다.
 
-use easyoffice_formats::StrictJsonValue;
+use consorsoffice_formats::StrictJsonValue;
 use std::collections::HashMap;
 
 use crate::pii_identifiers::match_identifier_at;

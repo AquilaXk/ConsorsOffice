@@ -3,7 +3,7 @@
 //! belong to a new document only. Each test builds the file by replacing the style parts of a file
 //! this crate wrote with the parts another word processor writes.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DecodedContent, DocumentFormat, RichAlignment, RichBlock, RichDefaults, RichDocument,
     RichLineSpacing, RichParagraph, RichRun, UniversalFormatConverter, ZipArchiveCodec,
     ZipSecurityPolicy,

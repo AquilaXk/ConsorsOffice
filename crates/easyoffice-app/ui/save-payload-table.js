@@ -36,7 +36,7 @@
     return TABLE_FUNCS.has(func) && TABLE_DIRS.has(dir) ? { func, dir } : null;
   }
 
-  // Mirrors easyoffice_formats::evaluate_table_formulas: row-major, so a later formula sees the
+  // Mirrors consorsoffice_formats::evaluate_table_formulas: row-major, so a later formula sees the
   // computed value of an earlier one. Returns a same-shaped grid of computed values (null = none).
   function evaluateDocTableFormulas(textRows) {
     const { aggregateNumbers } = host.__EASYOFFICE_SHEET_UTILS__;

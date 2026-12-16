@@ -2,7 +2,7 @@
 //! and BIPM/IEC unit conversion conformance cases (`105` tests).
 
 use super::{assert_err, assert_num, assert_rel, assert_text};
-use easyoffice_sheet::{FormulaError, SheetEngine};
+use consorsoffice_sheet::{FormulaError, SheetEngine};
 
 fn n(formula: &str, expected: f64) {
     let mut eng = SheetEngine::new("S");

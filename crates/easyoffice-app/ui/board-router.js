@@ -1,4 +1,4 @@
-// EasyOffice 보드 연결선 라우터 — Hanan 직교 가시성 격자(4진 최소 힙 A*)·해석적 3차 Hermite 제어점·모서리 원호 보간·그래프 위상 분석 (PD-260).
+// ConsorsOffice 보드 연결선 라우터 — Hanan 직교 가시성 격자(4진 최소 힙 A*)·해석적 3차 Hermite 제어점·모서리 원호 보간·그래프 위상 분석 (PD-260).
 
 (function (host) {
   "use strict";

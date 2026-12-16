@@ -1,7 +1,7 @@
 //! The hidden state of an XLS sheet follows the worksheet it belongs to, not the position of its `BOUNDSHEET`
 //! record: a hidden chart or macro sheet before the worksheets does not take their names or states (PD-209).
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     LegacyOle2Codec, LegacyXlsPayload, Ole2ContainerCodec, SheetState, SheetStyling,
 };
 

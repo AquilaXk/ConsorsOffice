@@ -1,5 +1,5 @@
 use super::*;
-use easyoffice_formats::{CellBox, CustomCondition, CustomOp, FilterColumn, FilterCriteria};
+use consorsoffice_formats::{CellBox, CustomCondition, CustomOp, FilterColumn, FilterCriteria};
 
 fn cond(op: Option<CustomOp>, text: &str) -> CustomCondition {
     CustomCondition {
@@ -384,7 +384,7 @@ fn a_colour_criterion_matches_the_fill_or_the_font_and_no_colour_is_its_own_valu
 
 #[test]
 fn date_groups_pick_the_date_cells_and_a_list_may_mix_them_with_texts() {
-    use easyoffice_formats::{DateGroup, DateUnit};
+    use consorsoffice_formats::{DateGroup, DateUnit};
     // 2023-03-15, 2023-04-01, 2024-01-01, text, empty.
     let t = texts(&["2023-03-15", "2023-04-01", "2024-01-01", "n/a", ""]);
     let mut dates = RowBits::new(5);

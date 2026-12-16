@@ -60,7 +60,7 @@ impl RecalcSession {
     pub fn set_sheet_merges(
         &mut self,
         sheet: &str,
-        merges: Vec<easyoffice_formats::CellBox>,
+        merges: Vec<consorsoffice_formats::CellBox>,
     ) -> Result<(), super::RecalcError> {
         self.set_sheet_blockers(sheet, merges, false)
     }
@@ -136,7 +136,7 @@ impl RecalcSession {
     pub fn set_sheet_tables(
         &mut self,
         sheet: &str,
-        tables: Vec<easyoffice_formats::CellBox>,
+        tables: Vec<consorsoffice_formats::CellBox>,
     ) -> Result<(), super::RecalcError> {
         self.set_sheet_blockers(sheet, tables, true)
     }
@@ -148,7 +148,7 @@ impl RecalcSession {
     pub fn set_sheet_table_defs(
         &mut self,
         sheet: &str,
-        tables: Vec<easyoffice_formats::SheetTable>,
+        tables: Vec<consorsoffice_formats::SheetTable>,
     ) -> Result<(), super::RecalcError> {
         if self.over_budget {
             return Err(super::RecalcError::OverBudget);
@@ -163,7 +163,7 @@ impl RecalcSession {
     fn set_sheet_blockers(
         &mut self,
         sheet: &str,
-        boxes: Vec<easyoffice_formats::CellBox>,
+        boxes: Vec<consorsoffice_formats::CellBox>,
         tables: bool,
     ) -> Result<(), super::RecalcError> {
         let idx = self.sheet_index(sheet)?;

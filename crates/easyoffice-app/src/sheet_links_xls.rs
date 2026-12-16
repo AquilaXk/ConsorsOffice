@@ -2,8 +2,8 @@
 //! with the two changes the format makes. A link outside the 65,536 x 256 grid or too long for a record is left out and counted, and a
 //! jump to a sheet whose name the format cannot keep follows the sheet to its new name.
 
-use easyoffice_formats::{SheetLinks, SheetStyling, MAX_BIFF8_COL, MAX_BIFF8_ROW};
-use easyoffice_sheet::{rewrite_sheet_names, SheetChange};
+use consorsoffice_formats::{SheetLinks, SheetStyling, MAX_BIFF8_COL, MAX_BIFF8_ROW};
+use consorsoffice_sheet::{rewrite_sheet_names, SheetChange};
 
 /// The links of each sheet for the XLS writer; `old` and `new` are the sheet names before and after the
 /// format's name rules. `skipped` counts the links left out.
@@ -49,7 +49,7 @@ pub(crate) fn xls_links(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use easyoffice_formats::CellLink;
+    use consorsoffice_formats::CellLink;
 
     #[test]
     fn a_jump_follows_a_renamed_sheet_and_cells_off_the_grid_are_counted() {

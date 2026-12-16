@@ -2,7 +2,7 @@
 //! (`<hh:heading idRef>`, 1-based). The writer defines them, so a layout engine draws the marker
 //! instead of leaving the item bare.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DecodedContent, DocumentFormat, RichBlock, RichDocument, RichListKind, RichListNumber,
     RichNumberEnclosure, RichNumberFormat, RichParagraph, RichRun, UniversalFormatConverter,
     ZipArchiveCodec, ZipSecurityPolicy,
@@ -195,7 +195,7 @@ fn hwpx_writes_and_roundtrips_list_levels_number_formats_and_separate_runs() {
 
 #[test]
 fn hwpx_header_with_excessive_numbering_heads_fails_closed() {
-    use easyoffice_formats::EasyOfficeError;
+    use consorsoffice_formats::ConsorsOfficeError;
     let doc = RichDocument {
         page_frame: Default::default(),
         title: "상한".into(),
@@ -234,7 +234,7 @@ fn hwpx_header_with_excessive_numbering_heads_fails_closed() {
     let err = UniversalFormatConverter::decode_rich(&repackaged, Some("tampered.hwpx"))
         .expect_err("must reject excessive numbering heads");
     assert!(
-        matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)),
+        matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)),
         "expected ResourceBudgetExceeded, got {err:?}"
     );
 }

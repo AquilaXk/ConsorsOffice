@@ -1,4 +1,4 @@
-// EasyOffice BASE·BOARD 셸 통합 어댑터 (PD-259 BASE · PD-260 BOARD).
+// ConsorsOffice BASE·BOARD 셸 통합 어댑터 (PD-259 BASE · PD-260 BOARD).
 
 (function (host) {
   "use strict";

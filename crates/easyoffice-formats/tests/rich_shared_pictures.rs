@@ -1,7 +1,7 @@
 //! A picture referenced several times in one document is validated and copied once: the readers
 //! keep one checked picture per media entry and every reference shares its bytes.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DecodedContent, DocumentFormat, RichBlock, RichDocument, RichImage, UniversalFormatConverter,
     ZipArchiveCodec, ZipSecurityPolicy,
 };
@@ -73,7 +73,7 @@ fn a_picture_used_many_times_shares_one_copy_of_its_bytes() {
 }
 
 /// Measurement for `docs/performance.md`, not a check:
-/// `cargo test --release -p easyoffice-formats --test rich_shared_pictures -- --ignored --nocapture`.
+/// `cargo test --release -p consorsoffice-formats --test rich_shared_pictures -- --ignored --nocapture`.
 #[test]
 #[ignore = "measurement"]
 fn measure_repeated_picture_decode() {

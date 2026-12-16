@@ -1,6 +1,6 @@
 //! PD-489 Batch 3: `.thmx` 테마 파서 + 시트 오류 무시(`ignoredErrors`)·조사식(`watch_list`) XLSX/ODS 왕복 및 Fail-Closed 상한.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     read_thmx_theme, OdfCodec, OoxmlCodec, ParsedTheme, SheetIgnoredError, SheetStyling,
     WorkbookWatchItem, ZipArchiveCodec, ZipArchiveEntry, MAX_IGNORED_ERRORS_PER_SHEET,
     MAX_THMX_BYTES, MAX_THMX_ENTRIES, MAX_THMX_XML_BYTES, MAX_WATCH_ITEMS,

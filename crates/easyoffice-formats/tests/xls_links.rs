@@ -2,7 +2,7 @@
 //! The expected bytes are written out from the specification, not read back with the engine's own reader, and
 //! the hostile records go through the whole reader.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     read_sheet_styling, CellLink, DocumentFormat, LegacyOle2Codec, LegacyXlsPayload,
     Ole2ContainerCodec, SheetLinks,
 };
@@ -357,7 +357,7 @@ fn a_huge_range_and_a_flood_of_records_stay_inside_the_bounds() {
         })
         .collect();
     let (links, rejected) = read(&with_records(&cells));
-    assert_eq!(links.len(), easyoffice_formats::MAX_LINKS_PER_SHEET);
+    assert_eq!(links.len(), consorsoffice_formats::MAX_LINKS_PER_SHEET);
     assert!(rejected >= 1);
 }
 

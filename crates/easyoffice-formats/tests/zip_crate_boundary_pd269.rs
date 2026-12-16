@@ -3,7 +3,7 @@
 //! without a bound (a lying size field, data around the archive, a second spelling of one path,
 //! ZIP64 and other methods) must still be refused, fail closed, and without a large allocation.
 
-use easyoffice_formats::{EasyOfficeError, ZipArchiveCodec, ZipSecurityPolicy};
+use consorsoffice_formats::{ConsorsOfficeError, ZipArchiveCodec, ZipSecurityPolicy};
 
 const EOCD_SIG: [u8; 4] = [0x50, 0x4B, 0x05, 0x06];
 
@@ -43,7 +43,7 @@ fn a_stream_larger_than_its_declared_size_is_cut_at_the_budget_not_read_to_the_e
     };
     assert!(matches!(
         ZipArchiveCodec::unpack(&archive, &policy),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
     // Within the budget the lie is caught by the size comparison instead.
     let roomy = ZipSecurityPolicy {
@@ -52,7 +52,7 @@ fn a_stream_larger_than_its_declared_size_is_cut_at_the_budget_not_read_to_the_e
     };
     assert!(matches!(
         ZipArchiveCodec::unpack(&archive, &roomy),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 }
 
@@ -67,7 +67,7 @@ fn bytes_before_or_after_the_archive_are_refused() {
     suffixed.extend_from_slice(b"trailing");
     assert!(matches!(
         ZipArchiveCodec::unpack(&suffixed, &ZipSecurityPolicy::default()),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 
     // A comment length that does not reach the end of the file.
@@ -89,7 +89,7 @@ fn zip64_markers_and_foreign_methods_are_refused() {
     put_u32(&mut zip64, eocd + 16, u32::MAX);
     assert!(matches!(
         ZipArchiveCodec::unpack(&zip64, &ZipSecurityPolicy::default()),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 
     for method in [1u16, 9, 12, 14, 93, 98] {
@@ -111,7 +111,7 @@ fn an_encrypted_entry_is_refused_in_either_header() {
     put_u16(&mut central, cd + 8, 1);
     assert!(matches!(
         ZipArchiveCodec::unpack(&central, &ZipSecurityPolicy::default()),
-        Err(EasyOfficeError::EncryptedDocumentUnsupported(_))
+        Err(ConsorsOfficeError::EncryptedDocumentUnsupported(_))
     ));
     let mut local = archive.clone();
     put_u16(&mut local, 6, 1);
@@ -126,14 +126,14 @@ fn a_local_header_that_disagrees_with_the_directory_is_a_security_violation() {
     crc[14] ^= 0xFF;
     assert!(matches!(
         ZipArchiveCodec::unpack(&crc, &ZipSecurityPolicy::default()),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
     // Local name differs from the directory's.
     let mut name = archive.clone();
     name[30] = b'b';
     assert!(matches!(
         ZipArchiveCodec::unpack(&name, &ZipSecurityPolicy::default()),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
 }
 
@@ -150,7 +150,7 @@ fn a_path_listed_twice_is_a_security_violation_not_a_silent_overwrite() {
     twice[second + 46..second + 46 + 5].copy_from_slice(b"a.xml");
     assert!(matches!(
         ZipArchiveCodec::unpack(&twice, &ZipSecurityPolicy::default()),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
 }
 
@@ -250,7 +250,7 @@ fn an_end_record_hidden_in_the_comment_does_not_change_which_directory_is_read()
                 &with_end_record_in_comment(&real, tail),
                 &ZipSecurityPolicy::default()
             ),
-            Err(EasyOfficeError::SecurityViolation(_))
+            Err(ConsorsOfficeError::SecurityViolation(_))
         ));
     }
 }
@@ -260,7 +260,7 @@ fn a_unicode_path_field_cannot_rename_the_entry() {
     // The local header and the crate's view say b.xml, the raw directory name says a.xml.
     let mut archive = stored("a.xml", b"hello");
     archive[30] = b'b';
-    let name_crc = easyoffice_formats::IeeeCrc32::checksum(b"a.xml").to_le_bytes();
+    let name_crc = consorsoffice_formats::IeeeCrc32::checksum(b"a.xml").to_le_bytes();
     let mut extra = vec![0x75, 0x70, 6 + 5, 0, 1];
     extra.extend_from_slice(&name_crc);
     extra.extend_from_slice(b"b.xml");
@@ -300,7 +300,7 @@ fn bytes_between_the_last_entry_and_the_end_record_are_refused() {
     put_u32(&mut padded, eocd + 4 + 12, size as u32);
     assert!(matches!(
         ZipArchiveCodec::unpack(&padded, &ZipSecurityPolicy::default()),
-        Err(EasyOfficeError::CorruptedContainer(_) | EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_) | ConsorsOfficeError::SecurityViolation(_))
     ));
 }
 
@@ -317,7 +317,7 @@ fn a_zip64_locator_with_a_huge_count_is_refused_before_the_crate_reads_anything(
     put_u16(&mut out, eocd + 10, 0xFFFF);
     assert!(matches!(
         ZipArchiveCodec::unpack(&out, &ZipSecurityPolicy::default()),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 }
 
@@ -329,7 +329,7 @@ fn an_entry_count_over_the_policy_is_refused_by_the_policy() {
     put_u16(&mut archive, eocd + 10, 5_000);
     assert!(matches!(
         ZipArchiveCodec::unpack(&archive, &ZipSecurityPolicy::default()),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
 }
 
@@ -354,7 +354,7 @@ fn a_data_descriptor_archive_is_still_read_and_a_wrong_directory_offset_is_not()
     put_u32(&mut archive, second + 42, 0);
     assert!(matches!(
         ZipArchiveCodec::unpack(&archive, &ZipSecurityPolicy::default()),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
 }
 
@@ -363,7 +363,8 @@ fn compressed_output_is_the_same_whatever_else_is_linked() {
     // The entry compression is the engine's own DEFLATE adapter, so these bytes do not depend on
     // the backend another crate in the build (the desktop shell links one) picks for the `zip`
     // crate. A new `miniz_oxide` version may change them; update the two numbers on purpose.
-    let text = b"<w:p><w:r><w:t>EasyOffice golden bytes 12345 67890</w:t></w:r></w:p>".repeat(60);
+    let text =
+        b"<w:p><w:r><w:t>ConsorsOffice golden bytes 12345 67890</w:t></w:r></w:p>".repeat(60);
     let archive = ZipArchiveCodec::pack_compressed(&[
         ("mimetype".to_string(), b"application/x-golden".to_vec()),
         ("word/document.xml".to_string(), text),
@@ -372,9 +373,9 @@ fn compressed_output_is_the_same_whatever_else_is_linked() {
     assert_eq!(
         (
             archive.len(),
-            easyoffice_formats::IeeeCrc32::checksum(&archive)
+            consorsoffice_formats::IeeeCrc32::checksum(&archive)
         ),
-        (338, 0x7e4f_04f8)
+        (341, 0xdbe1_75dc)
     );
 }
 
@@ -391,7 +392,7 @@ fn an_end_record_signature_inside_the_directory_is_refused_before_the_crate_read
         archive[cd + 46..cd + 50].copy_from_slice(&signature);
         assert!(matches!(
             ZipArchiveCodec::unpack(&archive, &ZipSecurityPolicy::default()),
-            Err(EasyOfficeError::SecurityViolation(_))
+            Err(ConsorsOfficeError::SecurityViolation(_))
         ));
     }
 }
@@ -403,6 +404,6 @@ fn a_directory_that_does_not_start_where_the_end_record_says_is_refused() {
     archive[cd] = 0;
     assert!(matches!(
         ZipArchiveCodec::unpack(&archive, &ZipSecurityPolicy::default()),
-        Err(EasyOfficeError::CorruptedContainer(_))
+        Err(ConsorsOfficeError::CorruptedContainer(_))
     ));
 }

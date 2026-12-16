@@ -1,16 +1,16 @@
 //! PD-489 해 찾기: `AllDifferent`(`dif`), GRG 분기 한정(`int`/`bin`/`dif`), 진화 해법(`Method::Evolutionary`).
 
-use easyoffice_sheet::whatif::solver::{
+use consorsoffice_sheet::whatif::solver::{
     solve, Constraint, Goal, Method, Relation, Rhs, SolveStatus, SolverOptions, SolverProblem,
     MAX_ALL_DIFFERENT_VARS,
 };
-use easyoffice_sheet::whatif::CellAddr;
-use easyoffice_sheet::WorkbookEngine;
+use consorsoffice_sheet::whatif::CellAddr;
+use consorsoffice_sheet::WorkbookEngine;
 use std::collections::HashSet;
 use std::sync::atomic::AtomicBool;
 
 fn cell(a1: &str) -> CellAddr {
-    let at = easyoffice_sheet::PackedCellCoordinate::parse_a1(a1).unwrap();
+    let at = consorsoffice_sheet::PackedCellCoordinate::parse_a1(a1).unwrap();
     CellAddr::new("S", at.row(), at.col()).unwrap()
 }
 

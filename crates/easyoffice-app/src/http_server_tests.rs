@@ -13,7 +13,7 @@ fn test_parse_ipc_http_body_unicode_escapes_and_host_origin_guards() {
     let nested = r#"{"command":"evaluate_sheet","payload":{"sheet":"Sheet1","cells":[{"cell":"A1","value":42}],"expr":"A1"}}"#;
     let (nested_cmd, nested_payload) = parse_ipc_http_body(nested).unwrap();
     assert_eq!(nested_cmd, "evaluate_sheet");
-    let dispatched = EasyOfficeIpcRouter::dispatch(&nested_cmd, &nested_payload).unwrap();
+    let dispatched = ConsorsOfficeIpcRouter::dispatch(&nested_cmd, &nested_payload).unwrap();
     assert!(dispatched.contains("\"value\":\"42\""));
 
     assert!(parse_ipc_http_body(r#"{"command":"scrub_pii","payload":"\ud83d"}"#).is_err());
@@ -187,7 +187,7 @@ fn connection_close_and_pipelined_or_post_requests_never_keep_alive() {
     // POST /api/ipc never keeps alive even without Connection: close.
     let body = r#"{"command":"evaluate_sheet","payload":{"sheet":"Sheet1","cells":[{"cell":"A1","value":42}],"expr":"A1"}}"#;
     let post_req = format!(
-        "POST /api/ipc HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{port}\r\nX-EasyOffice-Ipc: 1\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+        "POST /api/ipc HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{port}\r\nX-ConsorsOffice-Ipc: 1\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
         body.len()
     );
     let mut post_stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
@@ -250,10 +250,10 @@ fn copilot_sse_ipc_streams_piece_and_result_events_and_errors_cleanly() {
         );
         let body = format!(
             "{{\"command\":\"run_smart_assistant\",\"payload\":\"{}\"}}",
-            EasyOfficeIpcRouter::escape_json_str(&payload)
+            ConsorsOfficeIpcRouter::escape_json_str(&payload)
         );
         let req = format!(
-            "POST /api/ipc HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{port}\r\nX-EasyOffice-Ipc: 1\r\nAccept: {accept}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+            "POST /api/ipc HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{port}\r\nX-ConsorsOffice-Ipc: 1\r\nAccept: {accept}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
             body.len()
         );
         let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
@@ -337,10 +337,10 @@ fn copilot_sse_client_disconnect_cancels_upstream_stream_and_releases_worker() {
     );
     let body = format!(
         "{{\"command\":\"run_smart_assistant\",\"payload\":\"{}\"}}",
-        EasyOfficeIpcRouter::escape_json_str(&payload)
+        ConsorsOfficeIpcRouter::escape_json_str(&payload)
     );
     let req = format!(
-        "POST /api/ipc HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{port}\r\nX-EasyOffice-Ipc: 1\r\nAccept: text/event-stream\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+        "POST /api/ipc HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{port}\r\nX-ConsorsOffice-Ipc: 1\r\nAccept: text/event-stream\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
         body.len()
     );
     {

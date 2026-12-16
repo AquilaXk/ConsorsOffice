@@ -2,11 +2,11 @@
 //! field, the bibliography is a `BIBLIOGRAPHY` block, and WordArt is a text box whose runs carry text effects. Each is written
 //! and read back, and the reader refuses what a hostile file claims beyond the bounds.
 
-use easyoffice_formats::rich_bibliography::{
+use consorsoffice_formats::rich_bibliography::{
     RichBibliography, RichPerson, RichSource, MAX_SOURCES,
 };
-use easyoffice_formats::rich_word_blocks::RichTextBox;
-use easyoffice_formats::{
+use consorsoffice_formats::rich_word_blocks::RichTextBox;
+use consorsoffice_formats::{
     CharAdvanced, DecodedContent, DocumentFormat, RichBlock, RichDocument, RichImageWrap,
     RichParagraph, RichRun, RichToc, RichTocSource, TextFx, UniversalFormatConverter,
     ZipArchiveCodec, ZipSecurityPolicy,
@@ -353,7 +353,7 @@ fn a_document_without_sources_writes_no_custom_part() {
 #[test]
 fn the_other_formats_say_the_sources_are_left_out() {
     let doc = citation_doc();
-    let warnings = easyoffice_formats::doc_save_loss(&doc, DocumentFormat::Odt).warnings("ODT");
+    let warnings = consorsoffice_formats::doc_save_loss(&doc, DocumentFormat::Odt).warnings("ODT");
     assert!(
         warnings.iter().any(|w| w.contains("인용 원본")),
         "{warnings:?}"

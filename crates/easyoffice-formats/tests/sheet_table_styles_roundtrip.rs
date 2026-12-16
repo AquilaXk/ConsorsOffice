@@ -1,7 +1,7 @@
 //! A table's custom style (`tableStyles` with its differential formats) survives an XLSX round trip and a
 //! hostile `tableStyles` is read to a bound (PD-231).
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     CellBox, OoxmlCodec, SheetStyling, SheetTable, StyleElement, StyleFormat, TableEdge, TableLine,
     TableStyleDef, ZipArchiveCodec, ZipSecurityPolicy, MAX_TABLE_STYLES,
 };

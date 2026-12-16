@@ -2,10 +2,10 @@
 
 use std::fmt::Write;
 
-use easyoffice_formats::{
-    base64_codec, evaluate_table_formulas, safe_link_target, CellFill, CellMerge, EasyOfficeError,
-    ImageBudget, RichImage, RichImageCrop, RichImageLayout, RichImageWrap, RichTable,
-    StrictJsonValue, TableBorderEdge, TableBorderKind, TableCellBorders, TableCellImage,
+use consorsoffice_formats::{
+    base64_codec, evaluate_table_formulas, safe_link_target, CellFill, CellMerge,
+    ConsorsOfficeError, ImageBudget, RichImage, RichImageCrop, RichImageLayout, RichImageWrap,
+    RichTable, StrictJsonValue, TableBorderEdge, TableBorderKind, TableCellBorders, TableCellImage,
     TableCellLink, TableCellStyleEntry, MAX_COL_WIDTH_TWIPS, MAX_CROP_SIDE,
     MAX_IMAGES_PER_DOCUMENT, MAX_IMAGE_BYTES, MAX_STYLED_TABLE_CELLS, MAX_TABLE_LINKS,
     MIN_COL_WIDTH_TWIPS,
@@ -17,7 +17,7 @@ mod convert_structured_table_cells;
 use super::{
     as_array, as_object, field, invalid, opt_bool, opt_bounded, opt_str, Budget, JsonObject,
 };
-use crate::EasyOfficeIpcRouter;
+use crate::ConsorsOfficeIpcRouter;
 
 const MAX_COLUMN_WIDTH_ENTRIES: usize = 16_384;
 
@@ -32,7 +32,7 @@ pub(crate) fn write_image_fields(out: &mut String, img: &RichImage) {
         img.width_px(),
         img.height_px(),
     );
-    EasyOfficeIpcRouter::escape_json_into(out, img.alt());
+    ConsorsOfficeIpcRouter::escape_json_into(out, img.alt());
     out.push('"');
     let layout = img.layout();
     if layout.wrap != RichImageWrap::Inline {
@@ -65,7 +65,7 @@ pub(crate) fn write_image_fields(out: &mut String, img: &RichImage) {
 }
 
 /// `"wrap"`, `"crop"`, `"rotation"`, `"posXEmu"` and `"posYEmu"` of a picture: out-of-range values reject the save.
-fn parse_image_layout(obj: &JsonObject) -> Result<RichImageLayout, EasyOfficeError> {
+fn parse_image_layout(obj: &JsonObject) -> Result<RichImageLayout, ConsorsOfficeError> {
     let wrap = match opt_str(obj, "wrap")?.filter(|w| !w.is_empty()) {
         None => RichImageWrap::Inline,
         Some(name) => RichImageWrap::from_wire_name(name)
@@ -75,7 +75,7 @@ fn parse_image_layout(obj: &JsonObject) -> Result<RichImageLayout, EasyOfficeErr
         None => RichImageCrop::default(),
         Some(value) => {
             let o = as_object(value, "crop")?;
-            let side = |key: &str| -> Result<u32, EasyOfficeError> {
+            let side = |key: &str| -> Result<u32, ConsorsOfficeError> {
                 Ok(opt_bounded(o, key, 0, i64::from(MAX_CROP_SIDE))?.unwrap_or(0) as u32)
             };
             RichImageCrop {
@@ -87,7 +87,7 @@ fn parse_image_layout(obj: &JsonObject) -> Result<RichImageLayout, EasyOfficeErr
         }
     };
     let rotation_degrees = opt_bounded(obj, "rotation", 0, 359)?.unwrap_or(0) as u16;
-    let max_pos = easyoffice_formats::MAX_IMAGE_POS_EMU;
+    let max_pos = consorsoffice_formats::MAX_IMAGE_POS_EMU;
     let pos_x_emu = opt_bounded(obj, "posXEmu", -max_pos, max_pos)?;
     let pos_y_emu = opt_bounded(obj, "posYEmu", -max_pos, max_pos)?;
     RichImageLayout {
@@ -192,11 +192,11 @@ fn write_borders_json(out: &mut String, borders: TableCellBorders) {
 pub(super) fn parse_image_budgeted(
     obj: &JsonObject,
     img_budget: &mut ImageBudget,
-) -> Result<RichImage, EasyOfficeError> {
+) -> Result<RichImage, ConsorsOfficeError> {
     let encoded = opt_str(obj, "base64")?
         .ok_or_else(|| invalid("구조화 저장: 그림에는 'base64'가 필요합니다."))?;
     if encoded.len() / 4 * 3 > MAX_IMAGE_BYTES + 3 {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "그림 크기가 한도({MAX_IMAGE_BYTES}바이트)를 넘었습니다."
         )));
     }
@@ -215,7 +215,7 @@ pub(super) fn parse_image_budgeted(
     Ok(image)
 }
 
-pub(super) fn req_u32(obj: &JsonObject, key: &str, what: &str) -> Result<u32, EasyOfficeError> {
+pub(super) fn req_u32(obj: &JsonObject, key: &str, what: &str) -> Result<u32, ConsorsOfficeError> {
     field(obj, key)
         .and_then(StrictJsonValue::as_u64)
         .map(|n| u32::try_from(n).unwrap_or(u32::MAX))
@@ -228,7 +228,7 @@ pub(super) fn req_u32(obj: &JsonObject, key: &str, what: &str) -> Result<u32, Ea
 
 /// `{"row","col","rowSpan","colSpan"}`: non-negative integers. Values past `u32` saturate, so the
 /// table's own validation drops them like any other region outside the grid.
-fn parse_merge(item: &StrictJsonValue) -> Result<CellMerge, EasyOfficeError> {
+fn parse_merge(item: &StrictJsonValue) -> Result<CellMerge, ConsorsOfficeError> {
     let obj = as_object(item, "merges")?;
     Ok(CellMerge {
         row: req_u32(obj, "row", "병합의")?,
@@ -238,7 +238,7 @@ fn parse_merge(item: &StrictJsonValue) -> Result<CellMerge, EasyOfficeError> {
     })
 }
 
-fn parse_table_link(item: &StrictJsonValue) -> Result<TableCellLink, EasyOfficeError> {
+fn parse_table_link(item: &StrictJsonValue) -> Result<TableCellLink, ConsorsOfficeError> {
     let obj = as_object(item, "links")?;
     let raw_url = opt_str(obj, "url")?
         .filter(|u| !u.is_empty())
@@ -259,13 +259,13 @@ fn parse_col_widths(
     obj: &JsonObject,
     max_cols: usize,
     warnings: &mut Vec<String>,
-) -> Result<Vec<u32>, EasyOfficeError> {
+) -> Result<Vec<u32>, ConsorsOfficeError> {
     let Some(v) = field(obj, "colWidthsTwips") else {
         return Ok(Vec::new());
     };
     let arr = as_array(v, "colWidthsTwips")?;
     if arr.len() > MAX_COLUMN_WIDTH_ENTRIES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "표 열 너비 항목 수가 한도({MAX_COLUMN_WIDTH_ENTRIES})를 초과했습니다."
         )));
     }
@@ -289,7 +289,10 @@ fn parse_col_widths(
     Ok(widths)
 }
 
-fn parse_border_edge(v: &StrictJsonValue, side: &str) -> Result<TableBorderEdge, EasyOfficeError> {
+fn parse_border_edge(
+    v: &StrictJsonValue,
+    side: &str,
+) -> Result<TableBorderEdge, ConsorsOfficeError> {
     match v {
         StrictJsonValue::Null => Ok(TableBorderEdge::UNSPECIFIED),
         _ if v.as_str().is_some() => {
@@ -361,13 +364,13 @@ fn parse_cell_styles(
     rows: &[Vec<String>],
     budget: &mut Budget,
     warnings: &mut Vec<String>,
-) -> Result<Vec<TableCellStyleEntry>, EasyOfficeError> {
+) -> Result<Vec<TableCellStyleEntry>, ConsorsOfficeError> {
     let Some(v) = field(obj, "cellStyles") else {
         return Ok(Vec::new());
     };
     let arr = as_array(v, "cellStyles")?;
     if arr.len() > MAX_STYLED_TABLE_CELLS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "표 셀 서식 수가 한도({MAX_STYLED_TABLE_CELLS})를 초과했습니다."
         )));
     }
@@ -432,13 +435,13 @@ fn parse_cell_images(
     budget: &mut Budget,
     img_budget: &mut ImageBudget,
     warnings: &mut Vec<String>,
-) -> Result<Vec<TableCellImage>, EasyOfficeError> {
+) -> Result<Vec<TableCellImage>, ConsorsOfficeError> {
     let Some(v) = field(obj, "cellImages") else {
         return Ok(Vec::new());
     };
     let arr = as_array(v, "cellImages")?;
     if arr.len() > MAX_IMAGES_PER_DOCUMENT {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "표 셀 그림 수가 한도({MAX_IMAGES_PER_DOCUMENT})를 초과했습니다."
         )));
     }
@@ -473,7 +476,7 @@ pub(super) fn parse_table(
     budget: &mut Budget,
     img_budget: &mut ImageBudget,
     warnings: &mut Vec<String>,
-) -> Result<RichTable, EasyOfficeError> {
+) -> Result<RichTable, ConsorsOfficeError> {
     let rows_v =
         field(obj, "rows").ok_or_else(|| invalid("구조화 저장: 표에는 'rows'가 필요합니다."))?;
     let mut rows = Vec::new();
@@ -526,7 +529,7 @@ pub(super) fn parse_table(
     if let Some(v) = field(obj, "links") {
         let arr = as_array(v, "links")?;
         if arr.len() > MAX_TABLE_LINKS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "표 셀 링크 수가 한도({MAX_TABLE_LINKS})를 초과했습니다."
             )));
         }

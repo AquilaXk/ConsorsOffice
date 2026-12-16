@@ -2,7 +2,7 @@
 //! coercion, and standard `#NUM!` representation for circular references (`FormulaError::Cycle`).
 #![allow(clippy::unwrap_used, reason = "integration tests assert via unwrap")]
 
-use easyoffice_sheet::{
+use consorsoffice_sheet::{
     enter_date_system, EvaluatedCellValue, FormulaError, PackedCellCoordinate, SheetEngine,
 };
 

@@ -2,7 +2,7 @@
 //! DOCX, ODT, RTF, HWPX and Pages; formats without a between-lines rule write the equal
 //! multiple; hostile values stay inside the model's bounds.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DecodedContent, DocumentFormat, RichBlock, RichDocument, RichLineSpacing, RichParagraph,
     RichRun, UniversalFormatConverter, ZipArchiveCodec, ZipSecurityPolicy, MAX_LINE_PERCENT,
     MAX_LINE_SPACING_TWIPS,

@@ -7,7 +7,7 @@
 
 use super::SlideAnimSound;
 use crate::rich_slide_media::MediaKind;
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 
 /// Slide transition effect: ECMA-376 §19.5 classic transitions and `[MS-PPTX]` `p14:*` 3D/extended transitions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -186,9 +186,9 @@ pub const MAX_TRANSITION_MS: u32 = 60_000;
 pub(super) fn validate_transition_timing(
     ms: Option<u32>,
     sound: Option<&SlideAnimSound>,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     if ms.is_some_and(|v| v > MAX_TRANSITION_MS) {
-        return Err(EasyOfficeError::InvalidArgument(format!(
+        return Err(ConsorsOfficeError::InvalidArgument(format!(
             "슬라이드 전환 기간은 {MAX_TRANSITION_MS}ms 이하여야 합니다."
         )));
     }
@@ -198,7 +198,7 @@ pub(super) fn validate_transition_timing(
             .as_ref()
             .is_none_or(|c| c.kind() != MediaKind::Audio)
         {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "슬라이드 전환 소리는 오디오 파일이어야 합니다.".to_string(),
             ));
         }

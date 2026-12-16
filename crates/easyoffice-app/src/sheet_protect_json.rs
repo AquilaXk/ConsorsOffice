@@ -17,33 +17,33 @@
 
 use std::fmt::Write;
 
-use easyoffice_formats::{
-    credential_within_bounds, normalize_runs, AgileHash, CellBox, Credential, EasyOfficeError,
+use consorsoffice_formats::{
+    credential_within_bounds, normalize_runs, AgileHash, CellBox, ConsorsOfficeError, Credential,
     OdfKey, ProtectedRange, SheetProtection, SheetStyling, StrictJsonValue, WorkbookProtection,
     FLAG_NAMES, MAX_PROTECTED_RANGES, MAX_PROTECT_TEXT_CHARS, MAX_RANGE_AREAS,
 };
 
 use crate::sheet_layout_json::{parse_runs, runs_json};
-use crate::EasyOfficeIpcRouter;
+use crate::ConsorsOfficeIpcRouter;
 
 const ROWS: u32 = 1_048_576;
 const COLS: u32 = 16_384;
 
 type Obj<'a> = &'a [(String, StrictJsonValue)];
 
-fn bad(what: &str) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(format!("보호 JSON이 올바르지 않습니다: {what}"))
+fn bad(what: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(format!("보호 JSON이 올바르지 않습니다: {what}"))
 }
 
 fn field<'a>(obj: Obj<'a>, key: &str) -> Option<&'a StrictJsonValue> {
     StrictJsonValue::get_field(obj, key)
 }
 
-fn flag(obj: Obj<'_>, key: &str) -> Result<bool, EasyOfficeError> {
+fn flag(obj: Obj<'_>, key: &str) -> Result<bool, ConsorsOfficeError> {
     field(obj, key).map_or(Ok(false), |v| v.as_bool().ok_or_else(|| bad(key)))
 }
 
-fn text(obj: Obj<'_>, key: &str) -> Result<Option<String>, EasyOfficeError> {
+fn text(obj: Obj<'_>, key: &str) -> Result<Option<String>, ConsorsOfficeError> {
     match field(obj, key) {
         None | Some(StrictJsonValue::Null) => Ok(None),
         Some(v) => v
@@ -54,12 +54,12 @@ fn text(obj: Obj<'_>, key: &str) -> Result<Option<String>, EasyOfficeError> {
     }
 }
 
-fn parse_credential(v: Option<&StrictJsonValue>) -> Result<Credential, EasyOfficeError> {
+fn parse_credential(v: Option<&StrictJsonValue>) -> Result<Credential, ConsorsOfficeError> {
     let Some(v) = v.filter(|v| !matches!(v, StrictJsonValue::Null)) else {
         return Ok(Credential::None);
     };
     let obj = v.as_object().ok_or_else(|| bad("pwd"))?;
-    let agile = |obj: Obj<'_>| -> Result<AgileHash, EasyOfficeError> {
+    let agile = |obj: Obj<'_>| -> Result<AgileHash, ConsorsOfficeError> {
         Ok(AgileHash {
             algorithm: text(obj, "alg")?.ok_or_else(|| bad("alg"))?,
             hash: text(obj, "hash")?.ok_or_else(|| bad("hash"))?,
@@ -97,18 +97,18 @@ fn parse_credential(v: Option<&StrictJsonValue>) -> Result<Credential, EasyOffic
 }
 
 /// The `pwd` field of a request as a credential (absent or `null` is none).
-pub(crate) fn credential_field(obj: Obj<'_>) -> Result<Credential, EasyOfficeError> {
+pub(crate) fn credential_field(obj: Obj<'_>) -> Result<Credential, ConsorsOfficeError> {
     parse_credential(field(obj, "pwd"))
 }
 
 /// `{"kind":..,"alg":..,"hash":..,"salt":..,"spin":..` without the closing brace.
 fn push_agile(out: &mut String, kind: &str, a: &AgileHash) {
     let _ = write!(out, "{{\"kind\":\"{kind}\",\"alg\":\"");
-    EasyOfficeIpcRouter::escape_json_into(out, &a.algorithm);
+    ConsorsOfficeIpcRouter::escape_json_into(out, &a.algorithm);
     out.push_str("\",\"hash\":\"");
-    EasyOfficeIpcRouter::escape_json_into(out, &a.hash);
+    ConsorsOfficeIpcRouter::escape_json_into(out, &a.hash);
     out.push_str("\",\"salt\":\"");
-    EasyOfficeIpcRouter::escape_json_into(out, &a.salt);
+    ConsorsOfficeIpcRouter::escape_json_into(out, &a.salt);
     let _ = write!(out, "\",\"spin\":{}", a.spin);
 }
 
@@ -126,22 +126,22 @@ pub(crate) fn credential_json(credential: &Credential) -> Option<String> {
         Credential::Both(a, o) => {
             push_agile(&mut out, "both", a);
             out.push_str(",\"key\":\"");
-            EasyOfficeIpcRouter::escape_json_into(&mut out, &o.key);
+            ConsorsOfficeIpcRouter::escape_json_into(&mut out, &o.key);
             out.push('"');
             if let Some(alg) = &o.algorithm {
                 out.push_str(",\"keyAlg\":\"");
-                EasyOfficeIpcRouter::escape_json_into(&mut out, alg);
+                ConsorsOfficeIpcRouter::escape_json_into(&mut out, alg);
                 out.push('"');
             }
             out.push('}');
         }
         Credential::Odf(o) => {
             out.push_str("{\"kind\":\"odf\",\"key\":\"");
-            EasyOfficeIpcRouter::escape_json_into(&mut out, &o.key);
+            ConsorsOfficeIpcRouter::escape_json_into(&mut out, &o.key);
             out.push('"');
             if let Some(alg) = &o.algorithm {
                 out.push_str(",\"alg\":\"");
-                EasyOfficeIpcRouter::escape_json_into(&mut out, alg);
+                ConsorsOfficeIpcRouter::escape_json_into(&mut out, alg);
                 out.push('"');
             }
             out.push('}');
@@ -150,7 +150,7 @@ pub(crate) fn credential_json(credential: &Credential) -> Option<String> {
     Some(out)
 }
 
-fn parse_range(v: &StrictJsonValue) -> Result<ProtectedRange, EasyOfficeError> {
+fn parse_range(v: &StrictJsonValue) -> Result<ProtectedRange, ConsorsOfficeError> {
     let obj = v.as_object().ok_or_else(|| bad("ranges"))?;
     let items = field(obj, "sqref")
         .and_then(StrictJsonValue::as_array)
@@ -172,7 +172,7 @@ fn parse_range(v: &StrictJsonValue) -> Result<ProtectedRange, EasyOfficeError> {
     })
 }
 
-pub(crate) fn parse_protection(v: &StrictJsonValue) -> Result<SheetProtection, EasyOfficeError> {
+pub(crate) fn parse_protection(v: &StrictJsonValue) -> Result<SheetProtection, ConsorsOfficeError> {
     let obj = v.as_object().ok_or_else(|| bad("protect"))?;
     let mut deny = 0u16;
     for item in field(obj, "deny")
@@ -233,7 +233,7 @@ pub(crate) fn protect_json(p: &SheetProtection) -> String {
                 out.push(',');
             }
             out.push_str("{\"name\":\"");
-            EasyOfficeIpcRouter::escape_json_into(&mut out, &r.name);
+            ConsorsOfficeIpcRouter::escape_json_into(&mut out, &r.name);
             out.push_str("\",\"sqref\":[");
             let areas: Vec<String> = r
                 .areas
@@ -247,7 +247,7 @@ pub(crate) fn protect_json(p: &SheetProtection) -> String {
             }
             if let Some(descriptor) = &r.descriptor {
                 out.push_str(",\"descriptor\":\"");
-                EasyOfficeIpcRouter::escape_json_into(&mut out, descriptor);
+                ConsorsOfficeIpcRouter::escape_json_into(&mut out, descriptor);
                 out.push('"');
             }
             out.push('}');
@@ -262,7 +262,7 @@ pub(crate) fn protect_json(p: &SheetProtection) -> String {
 pub(crate) fn parse_sheet_protect(
     obj: Obj<'_>,
     styling: &mut SheetStyling,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     if let Some(v) = field(obj, "protect").filter(|v| !matches!(v, StrictJsonValue::Null)) {
         styling.protect = Some(parse_protection(v)).transpose()?;
     }
@@ -298,7 +298,7 @@ pub(crate) fn write_sheet_protect(out: &mut String, styling: &SheetStyling) {
 
 pub(crate) fn parse_workbook_protect(
     v: &StrictJsonValue,
-) -> Result<Option<WorkbookProtection>, EasyOfficeError> {
+) -> Result<Option<WorkbookProtection>, ConsorsOfficeError> {
     if matches!(v, StrictJsonValue::Null) {
         return Ok(None);
     }
@@ -343,9 +343,9 @@ pub(crate) fn workbook_protect_json(p: &WorkbookProtection) -> String {
                 out.push(',');
             }
             out.push_str("[\"");
-            EasyOfficeIpcRouter::escape_json_into(&mut out, k);
+            ConsorsOfficeIpcRouter::escape_json_into(&mut out, k);
             out.push_str("\",\"");
-            EasyOfficeIpcRouter::escape_json_into(&mut out, v);
+            ConsorsOfficeIpcRouter::escape_json_into(&mut out, v);
             out.push_str("\"]");
         }
         out.push(']');
@@ -358,11 +358,11 @@ pub(crate) fn workbook_protect_json(p: &WorkbookProtection) -> String {
 /// runs move with the cells.
 pub(crate) fn moved_protect_json(
     value: &StrictJsonValue,
-    edit: &easyoffice_sheet::AxisEdit,
-) -> Result<String, EasyOfficeError> {
+    edit: &consorsoffice_sheet::AxisEdit,
+) -> Result<String, ConsorsOfficeError> {
     let mut protection = parse_protection(value)?;
     for range in &mut protection.ranges {
-        range.areas = easyoffice_sheet::shift_boxes(&range.areas, edit, false);
+        range.areas = consorsoffice_sheet::shift_boxes(&range.areas, edit, false);
     }
     protection.ranges.retain(|r| !r.areas.is_empty());
     Ok(protect_json(&protection))
@@ -371,18 +371,18 @@ pub(crate) fn moved_protect_json(
 /// The runs of `v` (1-based) moved for `edit` when it is on the runs' axis.
 pub(crate) fn moved_runs_json(
     v: &StrictJsonValue,
-    edit: &easyoffice_sheet::AxisEdit,
-    axis: easyoffice_sheet::Axis,
+    edit: &consorsoffice_sheet::AxisEdit,
+    axis: consorsoffice_sheet::Axis,
     what: &str,
-) -> Result<String, EasyOfficeError> {
-    let last = if axis == easyoffice_sheet::Axis::Row {
+) -> Result<String, ConsorsOfficeError> {
+    let last = if axis == consorsoffice_sheet::Axis::Row {
         ROWS - 1
     } else {
         COLS - 1
     };
     let mut runs = parse_runs(v, last, what)?;
     if edit.axis == axis {
-        runs = easyoffice_sheet::shift_runs(&runs, edit);
+        runs = consorsoffice_sheet::shift_runs(&runs, edit);
     }
     normalize_runs(&mut runs);
     Ok(runs_json(&runs))
@@ -393,18 +393,18 @@ pub(crate) fn moved_runs_json(
 /// 1-based. Over a limit is refused.
 pub(crate) fn parse_sheet_lock(
     v: &StrictJsonValue,
-) -> Result<easyoffice_sheet::SheetLock, EasyOfficeError> {
+) -> Result<consorsoffice_sheet::SheetLock, ConsorsOfficeError> {
     const MAX_CELL_RUNS: usize = 1_000_000;
     let bad =
-        || EasyOfficeError::InvalidArgument("JSON 'lock' 필드가 올바르지 않습니다.".to_string());
+        || ConsorsOfficeError::InvalidArgument("JSON 'lock' 필드가 올바르지 않습니다.".to_string());
     let obj = v.as_object().ok_or_else(bad)?;
-    let cells = |name: &str| -> Result<Vec<(u32, u32, u32)>, EasyOfficeError> {
+    let cells = |name: &str| -> Result<Vec<(u32, u32, u32)>, ConsorsOfficeError> {
         let Some(items) = StrictJsonValue::get_field(obj, name) else {
             return Ok(Vec::new());
         };
         let items = items.as_array().ok_or_else(bad)?;
         if items.len() > MAX_CELL_RUNS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "잠금 해제 셀 수가 한도를 넘었습니다.".to_string(),
             ));
         }
@@ -429,13 +429,13 @@ pub(crate) fn parse_sheet_lock(
         out.sort_unstable();
         Ok(out)
     };
-    let runs = |name: &str, last: u32| -> Result<Vec<(u32, u32)>, EasyOfficeError> {
+    let runs = |name: &str, last: u32| -> Result<Vec<(u32, u32)>, ConsorsOfficeError> {
         match StrictJsonValue::get_field(obj, name) {
             Some(v) => parse_runs(v, last, name),
             None => Ok(Vec::new()),
         }
     };
-    Ok(easyoffice_sheet::SheetLock {
+    Ok(consorsoffice_sheet::SheetLock {
         unlocked_cells: cells("unlocked")?,
         locked_cells: cells("locked")?,
         unlocked_rows: runs("rows", 1_048_575)?,
@@ -447,7 +447,7 @@ pub(crate) fn parse_sheet_lock(
 mod tests {
     use super::*;
 
-    fn read(text: &str) -> Result<SheetStyling, EasyOfficeError> {
+    fn read(text: &str) -> Result<SheetStyling, ConsorsOfficeError> {
         let json = StrictJsonValue::parse(text).unwrap();
         let mut styling = SheetStyling::default();
         parse_sheet_protect(json.as_object().unwrap(), &mut styling).map(|()| styling)
@@ -460,8 +460,8 @@ mod tests {
         let styling = read(FULL).unwrap();
         let p = styling.protect.as_ref().unwrap();
         assert!(
-            p.on && !p.allows(easyoffice_formats::INSERT_ROWS)
-                && p.allows(easyoffice_formats::SORT)
+            p.on && !p.allows(consorsoffice_formats::INSERT_ROWS)
+                && p.allows(consorsoffice_formats::SORT)
         );
         assert_eq!(p.ranges[0].areas.len(), 2);
         let mut out = String::new();

@@ -2,12 +2,12 @@
 //! OpenRouter reasoning/session_id/costNanoUsd, Mistral·Groq 추론 파라미터, Tier 5 4번째 캐시 브레이크포인트,
 //! 네이티브 도구 편집 프롬프트 중복 정리, `copilot_compact_summary` PII 경유 요약 경로 검증.
 
-use easyoffice_app::copilot::providers::infer_reasoning_support;
-use easyoffice_app::{
-    ChunkSink, ChunkSinkAction, CopilotLlmRequest, CopilotStreamEvent, EasyOfficeIpcRouter,
+use consorsoffice_app::copilot::providers::infer_reasoning_support;
+use consorsoffice_app::{
+    ChunkSink, ChunkSinkAction, ConsorsOfficeIpcRouter, CopilotLlmRequest, CopilotStreamEvent,
     ShellWriters, WireTransportError,
 };
-use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
+use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
 use std::sync::Mutex;
 
 fn parse_obj(raw: &str) -> Vec<(String, StrictJsonValue)> {
@@ -81,7 +81,7 @@ fn official_anthropic_adaptive_thinking_eager_streaming_and_fourth_tier5_breakpo
         "context":{"doc":{"paragraphs":["첫 문단"]}},
         "provider":{"kind":"anthropic","baseUrl":"https://api.anthropic.com/v1","model":"claude-opus-5","apiKey":"sk-ant-1","reasoningEffort":"high"}
     }"#;
-    let res = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let res = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         payload,
         "",
@@ -146,7 +146,7 @@ fn openrouter_reasoning_session_id_cost_nano_usd_and_mistral_groq_reasoning() {
         "context":{"doc":{"paragraphs":["본문"]}},
         "provider":{"kind":"openrouter","baseUrl":"https://openrouter.ai/api/v1","model":"anthropic/claude-opus-5","apiKey":"sk-or-1","reasoningEffort":"medium"}
     }"#;
-    let raw = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let raw = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         or_req,
         "",
@@ -183,7 +183,7 @@ fn openrouter_reasoning_session_id_cost_nano_usd_and_mistral_groq_reasoning() {
         let req = format!(
             r#"{{"action":"copilot_run","mode":"ask","module":"DOC","prompt":"분석","context":{{"doc":{{"paragraphs":["가"]}}}},"provider":{{"kind":"{kind}","baseUrl":"{url}","model":"{model}","apiKey":"sk-1","reasoningEffort":"low"}}}}"#
         );
-        EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+        ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
             "run_smart_assistant",
             &req,
             "",
@@ -226,7 +226,7 @@ fn compact_summary_action_redacts_pii_omits_tools_and_enforces_bounds() {
         ],
         "provider":{"kind":"openai","baseUrl":"https://api.openai.com/v1","model":"gpt-4o","apiKey":"sk-1"}
     }"#;
-    let raw = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let raw = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         req,
         "",
@@ -252,7 +252,7 @@ fn compact_summary_action_redacts_pii_omits_tools_and_enforces_bounds() {
         r#"{{"action":"copilot_compact_summary","history":[{}],"provider":{{"kind":"openai","baseUrl":"https://api.openai.com/v1","model":"gpt-4o","apiKey":"sk-1"}}}}"#,
         too_many.join(",")
     );
-    let err = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let err = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         &over_req,
         "",
@@ -263,7 +263,7 @@ fn compact_summary_action_redacts_pii_omits_tools_and_enforces_bounds() {
     )
     .unwrap_err();
     assert!(
-        matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)),
+        matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)),
         "{err:?}"
     );
 }
@@ -284,7 +284,7 @@ fn suggest_next_action_redacts_pii_strips_quotes_and_enforces_bounds() {
         ],
         "provider":{"kind":"openai","baseUrl":"https://api.openai.com/v1","model":"gpt-4o","apiKey":"sk-1"}
     }"#;
-    let raw = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let raw = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         req,
         "",
@@ -308,7 +308,7 @@ fn suggest_next_action_redacts_pii_strips_quotes_and_enforces_bounds() {
         r#"{{"action":"copilot_suggest_next","history":[{}],"provider":{{"kind":"openai","baseUrl":"https://api.openai.com/v1","model":"gpt-4o","apiKey":"sk-1"}}}}"#,
         too_many.join(",")
     );
-    let err = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let err = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         &over_req,
         "",
@@ -318,7 +318,7 @@ fn suggest_next_action_redacts_pii_strips_quotes_and_enforces_bounds() {
         },
     )
     .unwrap_err();
-    assert!(matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)));
+    assert!(matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)));
 }
 
 #[test]
@@ -339,7 +339,7 @@ fn suggest_next_never_retries_transient_503_and_gemini_non_stream_edge_cases_are
         "history":[{"role":"user","text":"요약"},{"role":"assistant","text":"완료"}],
         "provider":{"kind":"openai","baseUrl":"https://api.openai.com/v1","model":"gpt-4o","apiKey":"sk-1"}
     }"#;
-    let err = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let err = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         req,
         "",
@@ -361,10 +361,10 @@ fn suggest_next_never_retries_transient_503_and_gemini_non_stream_edge_cases_are
     let parsed_non_ascii = parse_obj(
         r#"{"action":"copilot_run","mode":"ask","module":"DOC","prompt":"hi","provider":{"kind":"google","baseUrl":"https://generativelanguage.googleapis.com/v1beta","model":"로컬모델","apiKey":"AIza-test"}}"#,
     );
-    let non_ascii_req = easyoffice_app::copilot::types::parse_run_request(&parsed_non_ascii)
+    let non_ascii_req = consorsoffice_app::copilot::types::parse_run_request(&parsed_non_ascii)
         .expect("parse_run_request");
     assert!(
-        easyoffice_app::copilot::providers::build_provider_chat_body(
+        consorsoffice_app::copilot::providers::build_provider_chat_body(
             &non_ascii_req,
             "sys",
             "hi",
@@ -380,7 +380,7 @@ fn suggest_next_never_retries_transient_503_and_gemini_non_stream_edge_cases_are
         "action":"copilot_run","mode":"ask","module":"DOC","prompt":"요약",
         "provider":{"kind":"google","baseUrl":"https://generativelanguage.googleapis.com/v1beta","model":"gemini-2.5-flash","apiKey":"AIza-test"}
     }"#;
-    let gem_err = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let gem_err = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         gem_req,
         "",

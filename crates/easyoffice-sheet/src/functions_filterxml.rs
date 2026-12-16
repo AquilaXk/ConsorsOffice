@@ -21,7 +21,7 @@ use arena::{
     xpath_round, xpath_to_number, NodeKind, NodeSet, WorkBudget, XPathVal, XmlArena, MAX_XML_BYTES,
     MAX_XML_NODES, NONE_ID,
 };
-use easyoffice_formats::XmlSanitizer;
+use consorsoffice_formats::XmlSanitizer;
 use std::collections::HashSet;
 
 const MAX_CELL_TEXT_CHARS: usize = 32_767;

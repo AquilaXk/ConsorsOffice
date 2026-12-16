@@ -15,7 +15,7 @@ use crate::rich_slide_ext::{
     MAX_SHOW_SLIDES,
 };
 use crate::xml_stream::{attr, XmlEvent, XmlReader};
-use crate::{EasyOfficeError, XmlSanitizer};
+use crate::{ConsorsOfficeError, XmlSanitizer};
 
 const SECTION_EXT_URI: &str = "{521415D9-36F7-43E2-AB2F-B90AF26B5E84}";
 const P14_NS: &str = "http://schemas.microsoft.com/office/powerpoint/2010/main";
@@ -77,7 +77,7 @@ struct Raw {
     sections: Vec<(String, Vec<String>)>,
 }
 
-fn scan(pres_xml: &str) -> Result<Raw, EasyOfficeError> {
+fn scan(pres_xml: &str) -> Result<Raw, ConsorsOfficeError> {
     let mut raw = Raw::default();
     let mut reader = XmlReader::with_budget(pres_xml, MAX_PRESENTATION_EVENTS);
     let mut stack: Vec<&str> = Vec::new();
@@ -147,7 +147,7 @@ pub(crate) fn read_show_lists(
     pres_xml: &str,
     slide_paths: &[&str],
     rel_targets: &HashMap<String, String>,
-) -> Result<(Vec<CustomShow>, Vec<DeckSection>), EasyOfficeError> {
+) -> Result<(Vec<CustomShow>, Vec<DeckSection>), ConsorsOfficeError> {
     if !pres_xml.contains("custShow") && !pres_xml.contains("sectionLst") {
         return Ok((Vec::new(), Vec::new()));
     }

@@ -2,7 +2,7 @@
 //! spacing, scale, position, kerning, text effects, OpenType features, grid switch) is kept on save. Before, the whole cell
 //! paragraph entry was dropped when nothing else in the cell was formatted.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     CharAdvanced, DecodedContent, DocumentFormat, OpenType, RichBlock, RichCellParagraph,
     RichDocument, RichRun, RichTable, TableCellParagraphs, TextFx, UniversalFormatConverter,
 };

@@ -3,8 +3,8 @@
 use std::fs;
 use std::process::Command;
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{
     base64_codec, deflate_zlib, DocumentFormat, IeeeCrc32, RichBlock, RichDocument, RichImage,
     RichPageFrame, RichPageMargins, RichPaper, RichParagraph, RichRun, RichSlide, RichSlideDeck,
     RichTable, SlideAspect, SlideBox, SlideElement, SlideMasterLayout, SlideOrientation,
@@ -96,7 +96,7 @@ fn ipc_inspect_document_includes_layout_lint_issues_and_preserves_existing_field
         r#"{{"action":"inspect","fileName":"lint-doc.docx","sourceBase64":"{}"}}"#,
         base64_codec::encode(&docx)
     );
-    let resp = EasyOfficeIpcRouter::dispatch("convert_document_format", &req).unwrap();
+    let resp = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &req).unwrap();
     let root = parse_obj(&resp);
 
     // Existing readback fields preserved
@@ -143,7 +143,7 @@ fn ipc_inspect_structured_and_binary_slide_deck_includes_layout_lint() {
             }
         ]
     }"#;
-    let resp = EasyOfficeIpcRouter::dispatch("convert_document_format", req).unwrap();
+    let resp = ConsorsOfficeIpcRouter::dispatch("convert_document_format", req).unwrap();
     let root = parse_obj(&resp);
     let lint = field(&root, "layoutLint").as_object().unwrap();
     assert_eq!(field(lint, "overflowCount").as_u64(), Some(1));
@@ -174,7 +174,7 @@ fn ipc_inspect_structured_and_binary_slide_deck_includes_layout_lint() {
         r#"{{"action":"inspect","fileName":"legacy.ppt","sourceBase64":"{}"}}"#,
         base64_codec::encode(&legacy_ppt)
     );
-    let ppt_resp = EasyOfficeIpcRouter::dispatch("convert_document_format", &ppt_req).unwrap();
+    let ppt_resp = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &ppt_req).unwrap();
     let ppt_root = parse_obj(&ppt_resp);
     let ppt_lint = field(&ppt_root, "layoutLint").as_object().unwrap();
     assert_eq!(field(ppt_lint, "emptyPlaceholderCount").as_u64(), Some(2));
@@ -247,12 +247,12 @@ fn cli_inspect_reports_layout_lint_for_docx_and_pptx_and_enforces_cap() {
     let pptx_path = dir.join("lint-check.pptx");
     fs::write(&pptx_path, &pptx).unwrap();
 
-    let bin = env!("CARGO_BIN_EXE_easyoffice-app");
+    let bin = env!("CARGO_BIN_EXE_consorsoffice-app");
     let output = Command::new(bin)
         .arg("--inspect")
         .arg(&pptx_path)
         .output()
-        .expect("run easyoffice-app --inspect");
+        .expect("run consorsoffice-app --inspect");
     assert!(output.status.success(), "{:?}", output);
     let stdout = String::from_utf8(output.stdout).unwrap();
     let root = parse_obj(stdout.trim());
@@ -269,7 +269,7 @@ fn cli_inspect_reports_layout_lint_for_docx_and_pptx_and_enforces_cap() {
         blocks.join(",")
     );
     let hostile_resp =
-        EasyOfficeIpcRouter::dispatch("convert_document_format", &hostile_req).unwrap();
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", &hostile_req).unwrap();
     let hostile_root = parse_obj(&hostile_resp);
     let hostile_lint = field(&hostile_root, "layoutLint").as_object().unwrap();
     assert_eq!(field(hostile_lint, "truncated").as_bool(), Some(true));

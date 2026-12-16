@@ -1,4 +1,4 @@
-// EasyOffice fork of rhwp-studio/src/command/print-pages.ts: appendPrintStyle no longer injects a
+// ConsorsOffice fork of rhwp-studio/src/command/print-pages.ts: appendPrintStyle no longer injects a
 // <style> element (see config/rhwp-studio-overrides.json).
 export interface PrintPageInfo {
   width: number;
@@ -202,7 +202,7 @@ export function buildPrintPageRules(pages: PrintPage[]): string {
 }
 
 /**
- * EasyOffice: no <style> element is injected (CSP style-src 'self'). The static rules live in
+ * ConsorsOffice: no <style> element is injected (CSP style-src 'self'). The static rules live in
  * print.css (linked), the per-page rules go into a constructed stylesheet (CSSOM, not subject to
  * the inline-style restriction).
  */

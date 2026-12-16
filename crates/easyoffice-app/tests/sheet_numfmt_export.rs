@@ -2,18 +2,18 @@
 //! is the one the grid and `TEXT` give, a format colour reaches the PDF, and a CSV holds the
 //! displayed text of a formatted cell.
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{
     CellStyle, OdfCodec, OoxmlCodec, RichBlock, SheetStyling, UniversalFormatConverter, CUSTOM_BASE,
 };
 use std::sync::Arc;
 
 fn convert(payload: &str) -> Vec<u8> {
-    let json = EasyOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap();
+    let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap();
     let marker = "\"convertedBase64\":\"";
     let start = json.find(marker).unwrap() + marker.len();
     let end = json[start..].find('"').unwrap() + start;
-    EasyOfficeIpcRouter::decode_base64(&json[start..end]).unwrap()
+    ConsorsOfficeIpcRouter::decode_base64(&json[start..end]).unwrap()
 }
 
 const CELLS: &str = r##""numFmts":["yyyy-mm-dd","#,##0.00;[Red]-#,##0.00","0%","_(\"$\"* #,##0.00_)","[>100]\"big\";0.0"],"cells":[
@@ -97,7 +97,7 @@ fn pdf_shows_formatted_text_and_colours_the_negative_section_red() {
 fn a_document_table_holds_the_formatted_text() {
     let bytes = convert(&payload("docx"));
     let decoded = UniversalFormatConverter::decode_rich(&bytes, Some("x.docx")).unwrap();
-    let easyoffice_formats::DecodedContent::Document(doc) = decoded.content else {
+    let consorsoffice_formats::DecodedContent::Document(doc) = decoded.content else {
         panic!("document");
     };
     let table = doc
@@ -158,7 +158,7 @@ fn styled_workbook() -> (WorkbookSheets, SheetStyling) {
 fn direct(bytes: &[u8], file: &str, target: &str) -> Vec<u8> {
     convert(&format!(
         r#"{{"fileName":"{file}","targetFormat":"{target}","sourceBase64":"{}"}}"#,
-        EasyOfficeIpcRouter::encode_base64(bytes)
+        ConsorsOfficeIpcRouter::encode_base64(bytes)
     ))
 }
 
@@ -252,7 +252,7 @@ fn build_biff8_date_formats_xls() -> Vec<u8> {
         rec(&mut wb, 0x0203, &num);
     }
     rec(&mut wb, 0x000A, &[]);
-    easyoffice_formats::Ole2ContainerCodec::pack(&[("Workbook".to_string(), wb)]).unwrap()
+    consorsoffice_formats::Ole2ContainerCodec::pack(&[("Workbook".to_string(), wb)]).unwrap()
 }
 
 #[test]

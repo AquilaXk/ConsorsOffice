@@ -1,13 +1,13 @@
 //! Multi-aggregation function vectors (`HSTACK`/`VSTACK`), eta-reduced built-ins, omitted axes
-//! in `PIVOTBY`, and `[MS-XLSX]` `_xleta.` round-tripping in `easyoffice-sheet`.
+//! in `PIVOTBY`, and `[MS-XLSX]` `_xleta.` round-tripping in `consorsoffice-sheet`.
 #![allow(clippy::unwrap_used, reason = "integration tests assert via unwrap")]
 
 mod dynamic_support;
-use dynamic_support::{new_empty_model, DefinedNameEntry};
-use easyoffice_formats::{
+use consorsoffice_formats::{
     from_file_formula, to_file_formula, DefinedName, OoxmlCodec, SheetStyling,
 };
-use easyoffice_sheet::{PackedCellCoordinate, RecalcSession, WorkbookEngine};
+use consorsoffice_sheet::{PackedCellCoordinate, RecalcSession, WorkbookEngine};
+use dynamic_support::{new_empty_model, DefinedNameEntry};
 
 const SALES: [(&str, &str, &str, &str); 6] = [
     ("Region", "Product", "Sales", "Units"),
@@ -631,7 +631,7 @@ fn xlsx_xleta_roundtrip_evaluates_identically_after_reopen() {
 
 #[test]
 fn canonical_functions_match_xleta_roundtrip_table() {
-    for &fn_name in &easyoffice_sheet::CANONICAL_FUNCTIONS {
+    for &fn_name in &consorsoffice_sheet::CANONICAL_FUNCTIONS {
         if fn_name == "TRUE" || fn_name == "FALSE" {
             continue;
         }

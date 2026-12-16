@@ -75,7 +75,7 @@ test("Slide Theme Gallery (테마 갤러리): applies coordinated colors, fonts,
   const themesApi = h.document.defaultView.__EASYOFFICE_SLIDE_THEMES__;
   assert.ok(themesApi && Array.isArray(themesApi.THEMES) && themesApi.THEMES.length >= 8, "theme gallery presets exist");
 
-  // Create a shape using default EasyOffice Accent 1 (#4F5BD5) so recoloring is observable.
+  // Create a shape using default ConsorsOffice Accent 1 (#4F5BD5) so recoloring is observable.
   const shape = c.addElement({ kind: "shape", shapeKind: "roundRect", x: 80, y: 120, w: 200, h: 80, fill: "4F5BD5", stroke: "7A5AF8", color: "FFFFFF" });
   const slide0 = c.currentSlide();
   assert.equal(slide0.colorScheme, undefined);
@@ -94,7 +94,7 @@ test("Slide Theme Gallery (테마 갤러리): applies coordinated colors, fonts,
   byId(h, "btn-slide-theme-ok").click();
   assert.equal(dlg.open, false);
 
-  // Verify coordinated theme bundle applied + object recolored from EasyOffice Accent 1 to Ion Accent 1.
+  // Verify coordinated theme bundle applied + object recolored from ConsorsOffice Accent 1 to Ion Accent 1.
   const after = c.currentSlide();
   assert.equal(after.colorScheme?.name, ion.name);
   assert.deepEqual(after.colorScheme?.colors, ion.colors);
@@ -242,15 +242,15 @@ test("Quick Styles produces canonical slide-fx shadow schema, valid CSS drop-sha
   assert.deepEqual(payload.slides[0].elements.find((e) => e.id === shape.id).shadow, shape.shadow);
 });
 
-test("Theme Gallery defaults to EasyOffice on a fresh deck, preserves Ion dk1/lt1 readability and black shadows, and recolors gradient fillExt", async () => {
+test("Theme Gallery defaults to ConsorsOffice on a fresh deck, preserves Ion dk1/lt1 readability and black shadows, and recolors gradient fillExt", async () => {
   const h = await openSlideWindow();
   const c = canvas(h);
   const qs = h.document.defaultView.__EASYOFFICE_SLIDE_QUICK_STYLES__;
   const themesApi = h.document.defaultView.__EASYOFFICE_SLIDE_THEMES__;
 
-  // Fresh deck (no explicit colorScheme) selects EasyOffice by default in Theme Gallery.
+  // Fresh deck (no explicit colorScheme) selects ConsorsOffice by default in Theme Gallery.
   assert.equal(runAct(h, "theme-gallery"), true);
-  assert.equal(byId(h, "slide-theme-preset").value, "easyoffice");
+  assert.equal(byId(h, "slide-theme-preset").value, "consorsoffice");
   byId(h, "slide-theme-dialog").querySelector("[data-dialog-close]").click();
 
   const shape = c.addElement({

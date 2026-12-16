@@ -1,7 +1,7 @@
 //! Declaration scan of [`XmlSanitizer::validate_safe_xml`]: `<!DOCTYPE` and `<!ENTITY` are refused,
 //! the same words inside comments, CDATA sections and processing instructions are text.
 
-use crate::{EasyOfficeError, XmlSanitizer};
+use crate::{ConsorsOfficeError, XmlSanitizer};
 
 /// Finds the `<?...?>` processing instructions of an XML text in the gap before a position, so the
 /// `<!` scan can tell a declaration from the same bytes inside an instruction. Each byte is looked
@@ -56,7 +56,7 @@ impl XmlSanitizer {
     /// closes itself, `<?>` is a complete instruction, an unclosed instruction hides nothing), so
     /// no reading of the input can hide a declaration from this scan. Only `!` is searched, as it
     /// is rare in markup; processing instructions are looked up only in the gap before a `<!`.
-    pub fn validate_safe_xml(xml: &str) -> Result<(), EasyOfficeError> {
+    pub fn validate_safe_xml(xml: &str) -> Result<(), ConsorsOfficeError> {
         let bytes = xml.as_bytes();
         let mut instructions = ProcessingInstructions::default();
         let mut cursor = 1usize;
@@ -83,7 +83,7 @@ impl XmlSanitizer {
                 if word.len() >= 6 && word[..6].eq_ignore_ascii_case(b"ENTITY")
                     || word.len() >= 7 && word[..7].eq_ignore_ascii_case(b"DOCTYPE")
                 {
-                    return Err(EasyOfficeError::XxeOrExternalEntityDetected);
+                    return Err(ConsorsOfficeError::XxeOrExternalEntityDetected);
                 }
             }
         }
@@ -92,7 +92,7 @@ impl XmlSanitizer {
 
     /// Byte-at-a-time reading of the rules of [`Self::validate_safe_xml`], kept as the reference
     /// for the equivalence test and the benchmark.
-    pub fn validate_safe_xml_scalar_baseline(xml: &str) -> Result<(), EasyOfficeError> {
+    pub fn validate_safe_xml_scalar_baseline(xml: &str) -> Result<(), ConsorsOfficeError> {
         let b = xml.as_bytes();
         let find = |from: usize, needle: &[u8]| {
             (from..b.len())
@@ -116,7 +116,7 @@ impl XmlSanitizer {
                     if word.len() >= 6 && word[..6].eq_ignore_ascii_case(b"ENTITY")
                         || word.len() >= 7 && word[..7].eq_ignore_ascii_case(b"DOCTYPE")
                     {
-                        return Err(EasyOfficeError::XxeOrExternalEntityDetected);
+                        return Err(ConsorsOfficeError::XxeOrExternalEntityDetected);
                     }
                 }
                 i += 1;
@@ -125,8 +125,8 @@ impl XmlSanitizer {
         Ok(())
     }
 
-    fn unclosed(message: &str) -> EasyOfficeError {
-        EasyOfficeError::CorruptedContainer(message.to_string())
+    fn unclosed(message: &str) -> ConsorsOfficeError {
+        ConsorsOfficeError::CorruptedContainer(message.to_string())
     }
 
     /// Index just past the first `needle` that starts at `from` or later.

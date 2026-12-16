@@ -15,7 +15,7 @@ use crate::rich_slide::{
     SlideTextAlign,
 };
 use crate::rich_slide_ext::ElementFx;
-use crate::{EasyOfficeError, PdfSerializer};
+use crate::{ConsorsOfficeError, PdfSerializer};
 
 pub(super) const PALETTE: [u32; 6] = [0x2563EB, 0xDC2626, 0x16A34A, 0xD97706, 0x7C3AED, 0x0891B2];
 const KAPPA: f64 = 0.552_284_75;
@@ -674,7 +674,7 @@ fn render_element(cv: &mut PdfCanvas, el: &SlideElement, fx: Option<&ElementFx>)
 }
 
 /// Exports a [`RichSlideDeck`] as a multi-page pure vector PDF (one page per slide).
-pub fn encode_slide_pdf(deck: &RichSlideDeck, title: &str) -> Result<Vec<u8>, EasyOfficeError> {
+pub fn encode_slide_pdf(deck: &RichSlideDeck, title: &str) -> Result<Vec<u8>, ConsorsOfficeError> {
     encode_slide_pdf_with_options(deck, title, SlidePdfOptions::default())
 }
 
@@ -683,7 +683,7 @@ pub fn encode_slide_pdf_with_options(
     deck: &RichSlideDeck,
     title: &str,
     opts: SlidePdfOptions,
-) -> Result<Vec<u8>, EasyOfficeError> {
+) -> Result<Vec<u8>, ConsorsOfficeError> {
     deck.validate()?;
     let (pw, ph) = deck.stage_dimensions_pt();
     let effective_title = if title.trim().is_empty() {

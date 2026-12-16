@@ -1,5 +1,5 @@
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{
     base64_codec, is_pdf_encrypted, verify_encrypted_pdf_structure, DocumentFormat,
     StrictJsonValue, UniversalDocumentModel, UniversalFormatConverter,
 };
@@ -31,7 +31,7 @@ fn pdf_open_password_ipc_save_decode_convert_and_legacy_rejection() {
     let save_req = format!(
         r#"{{"sourceFormat":"docx","targetFormat":"pdf","forSave":true,"title":"기밀 PDF","openPassword":"{pw}","blocks":[{{"type":"paragraph","runs":[{{"text":"암호화 PDF 본문 SECRET_LINE"}}]}}]}}"#
     );
-    let save_raw = EasyOfficeIpcRouter::dispatch("convert_document_format", &save_req)
+    let save_raw = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &save_req)
         .expect("save encrypted pdf");
     let save_json = StrictJsonValue::parse(&save_raw).expect("parse save json");
     let b64 = json_str(&save_json, "convertedBase64").expect("convertedBase64");
@@ -42,8 +42,8 @@ fn pdf_open_password_ipc_save_decode_convert_and_legacy_rejection() {
     // 2. Decode without password -> PASSWORD_REQUIRED
     let no_pw_req =
         format!(r#"{{"action":"decode","fileName":"secret.pdf","sourceBase64":"{b64}"}}"#);
-    let no_pw_raw =
-        EasyOfficeIpcRouter::dispatch("convert_document_format", &no_pw_req).expect("decode no pw");
+    let no_pw_raw = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &no_pw_req)
+        .expect("decode no pw");
     let no_pw_json = StrictJsonValue::parse(&no_pw_raw).expect("parse no pw json");
     assert_eq!(json_str(&no_pw_json, "status"), Some("PASSWORD_REQUIRED"));
     assert_eq!(json_bool(&no_pw_json, "encrypted"), Some(true));
@@ -52,7 +52,7 @@ fn pdf_open_password_ipc_save_decode_convert_and_legacy_rejection() {
     let wrong_req = format!(
         r#"{{"action":"decode","fileName":"secret.pdf","sourceBase64":"{b64}","openPassword":"wrong"}}"#
     );
-    let wrong_raw = EasyOfficeIpcRouter::dispatch("convert_document_format", &wrong_req)
+    let wrong_raw = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &wrong_req)
         .expect("decode wrong pw");
     let wrong_json = StrictJsonValue::parse(&wrong_raw).expect("parse wrong json");
     assert_eq!(json_str(&wrong_json, "status"), Some("WRONG_PASSWORD"));
@@ -63,7 +63,7 @@ fn pdf_open_password_ipc_save_decode_convert_and_legacy_rejection() {
         r#"{{"action":"decode","fileName":"secret.pdf","sourceBase64":"{b64}","openPassword":"{pw}"}}"#
     );
     let ok_raw =
-        EasyOfficeIpcRouter::dispatch("convert_document_format", &ok_req).expect("decode ok");
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", &ok_req).expect("decode ok");
     let ok_json = StrictJsonValue::parse(&ok_raw).expect("parse ok json");
     assert_eq!(json_str(&ok_json, "status"), Some("OK"));
     assert_eq!(json_str(&ok_json, "module"), Some("PDF"));
@@ -84,7 +84,7 @@ fn pdf_open_password_ipc_save_decode_convert_and_legacy_rejection() {
     let conv_req = format!(
         r#"{{"action":"convert","fileName":"in.docx","sourceBase64":"{docx_b64}","targetFormat":"pdf","savePassword":"{pw}"}}"#
     );
-    let conv_raw = EasyOfficeIpcRouter::dispatch("convert_document_format", &conv_req)
+    let conv_raw = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &conv_req)
         .expect("convert to pdf");
     let conv_json = StrictJsonValue::parse(&conv_raw).expect("parse convert json");
     let conv_pdf =
@@ -103,7 +103,7 @@ trailer\n<< /Size 4 /Root 1 0 R /Encrypt 3 0 R >>\nstartxref\n320\n%%EOF\n";
     let rc4_req =
         format!(r#"{{"action":"decode","fileName":"old.pdf","sourceBase64":"{rc4_b64}"}}"#);
     assert!(
-        EasyOfficeIpcRouter::dispatch("convert_document_format", &rc4_req).is_err(),
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", &rc4_req).is_err(),
         "legacy RC4 PDF must fail closed without prompting"
     );
 }

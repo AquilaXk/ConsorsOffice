@@ -4,7 +4,7 @@
 //!
 //! 공급자별(OpenAI Chat/Responses·DeepSeek·OpenRouter·Anthropic·Google) 공식 응답 사용량 파서.
 
-use easyoffice_formats::StrictJsonValue;
+use consorsoffice_formats::StrictJsonValue;
 use std::fmt::Write as _;
 
 use super::types::ProviderKind;

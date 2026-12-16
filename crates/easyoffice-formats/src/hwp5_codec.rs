@@ -3,7 +3,7 @@ use crate::ole2_codec::{
     append_len_prefixed_utf16le, decode_utf16le, encode_utf16le, read_len_prefixed_utf16le,
     read_u16_le, read_u32_le, write_u32_le, Ole2ContainerCodec, Ole2StreamEntry,
 };
-use crate::{EasyOfficeError, Ole2SecurityGuard};
+use crate::{ConsorsOfficeError, Ole2SecurityGuard};
 
 /// Paragraph record inside an HWP 5.0 `BodyText/Section0` stream.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,7 +63,7 @@ impl Hwp5Codec {
     pub fn decode_record_header(
         bytes: &[u8],
         offset: usize,
-    ) -> Result<(u16, u16, usize, usize), EasyOfficeError> {
+    ) -> Result<(u16, u16, usize, usize), ConsorsOfficeError> {
         let word = read_u32_le(bytes, offset)?;
         let tag_id = (word & 0x03FF) as u16;
         let level = ((word >> 10) & 0x03FF) as u16;
@@ -76,27 +76,27 @@ impl Hwp5Codec {
         }
     }
 
-    pub fn pack(payload: &Hwp5DocumentPayload) -> Result<Vec<u8>, EasyOfficeError> {
+    pub fn pack(payload: &Hwp5DocumentPayload) -> Result<Vec<u8>, ConsorsOfficeError> {
         Self::pack_with_compression_and_tables(payload, &[], false)
     }
 
     pub fn pack_multi_tables(
         payload: &Hwp5DocumentPayload,
         extra_tables: &[Hwp5TableGrid],
-    ) -> Result<Vec<u8>, EasyOfficeError> {
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
         Self::pack_with_compression_and_tables(payload, extra_tables, false)
     }
 
-    pub fn pack_compressed(payload: &Hwp5DocumentPayload) -> Result<Vec<u8>, EasyOfficeError> {
+    pub fn pack_compressed(payload: &Hwp5DocumentPayload) -> Result<Vec<u8>, ConsorsOfficeError> {
         Self::pack_with_compression_and_tables(payload, &[], true)
     }
 
     fn validate_table_bounds(
         tbl: &[Vec<String>],
         total_cells: &mut usize,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         if tbl.len() > crate::MAX_HWP_TABLE_ROWS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "HWP 5.0 표 행 개수({})가 보안 상한({})을 초과했습니다.",
                 tbl.len(),
                 crate::MAX_HWP_TABLE_ROWS
@@ -104,7 +104,7 @@ impl Hwp5Codec {
         }
         for row in tbl {
             if row.len() > crate::MAX_HWP_TABLE_COLS {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "HWP 5.0 표 열 개수({})가 보안 상한({})을 초과했습니다.",
                     row.len(),
                     crate::MAX_HWP_TABLE_COLS
@@ -112,7 +112,7 @@ impl Hwp5Codec {
             }
             *total_cells = total_cells.saturating_add(row.len());
             if *total_cells > Self::MAX_TOTAL_HWP5_TABLE_CELLS {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "HWP 5.0 누적 표 셀 개수가 보안 상한({})을 초과했습니다.",
                     Self::MAX_TOTAL_HWP5_TABLE_CELLS
                 )));
@@ -125,7 +125,7 @@ impl Hwp5Codec {
         payload: &Hwp5DocumentPayload,
         extra_tables: &[Hwp5TableGrid],
         compressed: bool,
-    ) -> Result<Vec<u8>, EasyOfficeError> {
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
         let mut total_cells = 0usize;
         for tbl in std::iter::once(&payload.table_cells).chain(extra_tables.iter()) {
             Self::validate_table_bounds(tbl, &mut total_cells)?;
@@ -233,7 +233,7 @@ impl Hwp5Codec {
         ])
     }
 
-    pub fn unpack(bytes: &[u8]) -> Result<Hwp5DocumentPayload, EasyOfficeError> {
+    pub fn unpack(bytes: &[u8]) -> Result<Hwp5DocumentPayload, ConsorsOfficeError> {
         Ok(Self::unpack_multi_tables(bytes)?.0)
     }
 
@@ -269,7 +269,7 @@ impl Hwp5Codec {
         data: &'a [u8],
         is_compressed: bool,
         inflated: &mut DecodeBudget,
-    ) -> Result<std::borrow::Cow<'a, [u8]>, EasyOfficeError> {
+    ) -> Result<std::borrow::Cow<'a, [u8]>, ConsorsOfficeError> {
         if !is_compressed {
             inflated.charge(data.len(), "HWP 5.0 비압축 스트림")?;
             return Ok(std::borrow::Cow::Borrowed(data));
@@ -283,13 +283,13 @@ impl Hwp5Codec {
 
     pub fn unpack_multi_tables(
         bytes: &[u8],
-    ) -> Result<(Hwp5DocumentPayload, Vec<Hwp5TableGrid>), EasyOfficeError> {
+    ) -> Result<(Hwp5DocumentPayload, Vec<Hwp5TableGrid>), ConsorsOfficeError> {
         let streams = Ole2ContainerCodec::unpack(bytes)?;
         let file_header = streams
             .iter()
             .find(|s| s.name == "FileHeader")
             .ok_or_else(|| {
-                EasyOfficeError::CorruptedContainer(
+                ConsorsOfficeError::CorruptedContainer(
                     "HWP 5.0 필수 스트림 'FileHeader'가 누락되었습니다.".to_string(),
                 )
             })?;
@@ -320,7 +320,7 @@ impl Hwp5Codec {
                 while offset < doc_info_bytes.len() {
                     total_records += 1;
                     if total_records > Self::MAX_HWP5_RECORDS {
-                        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                             "HWP 5.0 레코드 개수가 보안 상한({})을 초과했습니다.",
                             Self::MAX_HWP5_RECORDS
                         )));
@@ -329,12 +329,12 @@ impl Hwp5Codec {
                         Self::decode_record_header(&doc_info_bytes, offset)?;
                     let start = offset + hdr_len;
                     let end = start.checked_add(size).ok_or_else(|| {
-                        EasyOfficeError::CorruptedContainer(
+                        ConsorsOfficeError::CorruptedContainer(
                             "HWP DocInfo 레코드 오버플로".to_string(),
                         )
                     })?;
                     if end > doc_info_bytes.len() {
-                        return Err(EasyOfficeError::CorruptedContainer(
+                        return Err(ConsorsOfficeError::CorruptedContainer(
                             "HWP DocInfo 레코드 경계 초과".to_string(),
                         ));
                     }
@@ -354,7 +354,7 @@ impl Hwp5Codec {
 
         let section_entries = Self::collect_ordered_section_streams(&streams);
         if section_entries.is_empty() {
-            return Err(EasyOfficeError::CorruptedContainer(
+            return Err(ConsorsOfficeError::CorruptedContainer(
                 "HWP 5.0 필수 스트림 'BodyText/Section0'가 누락되었습니다.".to_string(),
             ));
         }
@@ -400,7 +400,7 @@ impl Hwp5Codec {
     fn append_eqedit_record(
         slice: &[u8],
         paragraphs: &mut Vec<Hwp5ParagraphRecord>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let latex = crate::hwp_eqedit::decode_hwp5_eqedit_script(slice)?;
         if latex.is_empty() {
             return Ok(());
@@ -430,14 +430,14 @@ impl Hwp5Codec {
         paragraphs: &mut Vec<Hwp5ParagraphRecord>,
         table_cells: &mut Vec<Vec<String>>,
         all_tables: &mut Vec<Vec<Vec<String>>>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let mut pending_meta: Option<(String, bool)> = None;
         let mut offset = 0usize;
 
         while offset < section_bytes.len() {
             *total_records += 1;
             if *total_records > Self::MAX_HWP5_RECORDS {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "HWP 5.0 레코드 개수가 보안 상한({})을 초과했습니다.",
                     Self::MAX_HWP5_RECORDS
                 )));
@@ -445,10 +445,10 @@ impl Hwp5Codec {
             let (tag_id, level, size, hdr_len) = Self::decode_record_header(section_bytes, offset)?;
             let start = offset + hdr_len;
             let end = start.checked_add(size).ok_or_else(|| {
-                EasyOfficeError::CorruptedContainer("HWP Section 레코드 오버플로".to_string())
+                ConsorsOfficeError::CorruptedContainer("HWP Section 레코드 오버플로".to_string())
             })?;
             if end > section_bytes.len() {
-                return Err(EasyOfficeError::CorruptedContainer(
+                return Err(ConsorsOfficeError::CorruptedContainer(
                     "HWP Section 레코드 경계 초과".to_string(),
                 ));
             }
@@ -505,7 +505,7 @@ impl Hwp5Codec {
         Ok(())
     }
 
-    fn extract_std_table_dims(slice: &[u8]) -> Result<Vec<usize>, EasyOfficeError> {
+    fn extract_std_table_dims(slice: &[u8]) -> Result<Vec<usize>, ConsorsOfficeError> {
         let (rows, cols) = if slice.len() >= 8 {
             let r4 = read_u16_le(slice, 4)? as usize;
             let c6 = read_u16_le(slice, 6)? as usize;
@@ -523,12 +523,12 @@ impl Hwp5Codec {
                 read_u16_le(slice, 2)? as usize,
             )
         } else {
-            return Err(EasyOfficeError::CorruptedContainer(
+            return Err(ConsorsOfficeError::CorruptedContainer(
                 "HWP 5.0 HWPTAG_TABLE 헤더가 너무 짧습니다.".to_string(),
             ));
         };
         if rows > crate::MAX_HWP_TABLE_ROWS || cols > crate::MAX_HWP_TABLE_COLS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "HWP 5.0 표 행·열 개수가 보안 상한을 초과했습니다.".to_string(),
             ));
         }
@@ -552,10 +552,10 @@ impl Hwp5Codec {
 
     /// Counts one record against the per-document record budget.
     #[inline]
-    fn charge_record(total_records: &mut usize) -> Result<(), EasyOfficeError> {
+    fn charge_record(total_records: &mut usize) -> Result<(), ConsorsOfficeError> {
         *total_records += 1;
         if *total_records > Self::MAX_HWP5_RECORDS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "HWP 5.0 레코드 개수 초과".to_string(),
             ));
         }
@@ -622,10 +622,10 @@ impl Hwp5Codec {
         table_level: u16,
         row_lengths: &[usize],
         total_table_cells: &mut usize,
-    ) -> Result<Vec<Vec<String>>, EasyOfficeError> {
+    ) -> Result<Vec<Vec<String>>, ConsorsOfficeError> {
         let expected_cells: usize = row_lengths.iter().copied().sum();
         if total_table_cells.saturating_add(expected_cells) > Self::MAX_TOTAL_HWP5_TABLE_CELLS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "HWP 5.0 누적 표 셀 개수가 보안 상한({})을 초과했습니다.",
                 Self::MAX_TOTAL_HWP5_TABLE_CELLS
             )));
@@ -641,10 +641,10 @@ impl Hwp5Codec {
                 Self::decode_record_header(section_bytes, *offset)?;
             let start = *offset + hdr_len;
             let end = start.checked_add(size).ok_or_else(|| {
-                EasyOfficeError::CorruptedContainer("HWP 표 셀 레코드 오버플로".to_string())
+                ConsorsOfficeError::CorruptedContainer("HWP 표 셀 레코드 오버플로".to_string())
             })?;
             if end > section_bytes.len() {
-                return Err(EasyOfficeError::CorruptedContainer(
+                return Err(ConsorsOfficeError::CorruptedContainer(
                     "HWP 표 셀 레코드 경계 초과".to_string(),
                 ));
             }
@@ -708,7 +708,7 @@ impl Hwp5Codec {
         Ok(rows)
     }
 
-    pub fn decode_hwp5_para_text(bytes: &[u8]) -> Result<String, EasyOfficeError> {
+    pub fn decode_hwp5_para_text(bytes: &[u8]) -> Result<String, ConsorsOfficeError> {
         crate::hwp_eqedit::decode_hwp5_para_text_bytes(bytes)
     }
 
@@ -723,7 +723,7 @@ impl Hwp5Codec {
         end: usize,
         agency_name: &mut String,
         document_number: &mut String,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let mut cursor = start;
         if let Ok(s1) = read_len_prefixed_utf16le(data, &mut cursor, end) {
             if Self::is_printable_text(&s1) {
@@ -777,7 +777,7 @@ impl Hwp5Codec {
         data: &[u8],
         start: usize,
         end: usize,
-    ) -> Result<(String, bool), EasyOfficeError> {
+    ) -> Result<(String, bool), ConsorsOfficeError> {
         if end - start == 4 {
             return Ok(("본문".to_string(), data[start + 1] != 0));
         }
@@ -807,7 +807,7 @@ impl Hwp5Codec {
         start: usize,
         end: usize,
         total_table_cells: &mut usize,
-    ) -> Result<Option<Vec<Vec<String>>>, EasyOfficeError> {
+    ) -> Result<Option<Vec<Vec<String>>>, ConsorsOfficeError> {
         if start + 4 > end {
             return Ok(None);
         }
@@ -828,7 +828,7 @@ impl Hwp5Codec {
             || first_col > crate::MAX_HWP_TABLE_COLS
             || row_count.saturating_mul(first_col) > Self::MAX_TOTAL_HWP5_TABLE_CELLS
         {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "HWP 5.0 표 행·열·셀 개수가 보안 상한을 초과했습니다.".to_string(),
             ));
         }
@@ -847,7 +847,7 @@ impl Hwp5Codec {
                 return Ok(None);
             }
             if col_count > crate::MAX_HWP_TABLE_COLS {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "HWP 5.0 표 열 개수가 보안 상한(256)을 초과했습니다.".to_string(),
                 ));
             }
@@ -856,7 +856,7 @@ impl Hwp5Codec {
             }
             local_cells = local_cells.saturating_add(col_count);
             if total_table_cells.saturating_add(local_cells) > Self::MAX_TOTAL_HWP5_TABLE_CELLS {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "HWP 5.0 누적 표 셀 개수가 보안 상한({})을 초과했습니다.",
                     Self::MAX_TOTAL_HWP5_TABLE_CELLS
                 )));
@@ -883,7 +883,7 @@ impl Hwp5Codec {
         start: usize,
         end: usize,
         total_table_cells: &mut usize,
-    ) -> Result<Vec<Vec<String>>, EasyOfficeError> {
+    ) -> Result<Vec<Vec<String>>, ConsorsOfficeError> {
         if let Some(rows) = Self::try_parse_u16_rows(data, start, end, total_table_cells)? {
             return Ok(rows);
         }
@@ -907,7 +907,7 @@ impl Hwp5Codec {
                     || total_table_cells.saturating_add(table_cells)
                         > Self::MAX_TOTAL_HWP5_TABLE_CELLS
                 {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                         "HWP 5.0 표 행·열 개수가 보안 상한을 초과했습니다.".to_string(),
                     ));
                 }
@@ -937,12 +937,12 @@ impl Hwp5Codec {
         if start + 4 <= end && (end - (start + 4)).is_multiple_of(2) {
             let payload_slice = &data[start + 4..end];
             if payload_slice.len() > 65_536 {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "HWP 5.0 표 텍스트 페이로드가 보안 상한을 초과했습니다.".to_string(),
                 ));
             }
             if payload_slice.as_chunks::<2>().0.contains(&[0, 0]) {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "HWP 5.0 표 레코드 셀 한도 초과 또는 비정상 바이너리 구조입니다.".to_string(),
                 ));
             }
@@ -951,14 +951,14 @@ impl Hwp5Codec {
             let mut local_cells = 0usize;
             for r in txt.split('\n') {
                 if rows.len() >= crate::MAX_HWP_TABLE_ROWS {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                         "HWP 5.0 표 행 개수가 보안 상한(4096)을 초과했습니다.".to_string(),
                     ));
                 }
                 let mut row = Vec::new();
                 for c in r.split('\t') {
                     if row.len() >= crate::MAX_HWP_TABLE_COLS {
-                        return Err(EasyOfficeError::ResourceBudgetExceeded(
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                             "HWP 5.0 표 열 개수가 보안 상한(256)을 초과했습니다.".to_string(),
                         ));
                     }
@@ -966,7 +966,7 @@ impl Hwp5Codec {
                     if total_table_cells.saturating_add(local_cells)
                         > Self::MAX_TOTAL_HWP5_TABLE_CELLS
                     {
-                        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                             "HWP 5.0 누적 표 셀 개수가 보안 상한({})을 초과했습니다.",
                             Self::MAX_TOTAL_HWP5_TABLE_CELLS
                         )));
@@ -978,7 +978,7 @@ impl Hwp5Codec {
             *total_table_cells += local_cells;
             return Ok(rows);
         }
-        Err(EasyOfficeError::CorruptedContainer(
+        Err(ConsorsOfficeError::CorruptedContainer(
             "HWP 5.0 표 레코드(HWPTAG_TABLE) 구조가 손상되었습니다.".to_string(),
         ))
     }

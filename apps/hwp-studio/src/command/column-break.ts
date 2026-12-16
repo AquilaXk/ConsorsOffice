@@ -1,4 +1,4 @@
-// EasyOffice: 쪽 > 다단 설정 나누기 (Ctrl+Alt+Enter, PD-459). The official command starts a new column definition at the caret that is
+// ConsorsOffice: 쪽 > 다단 설정 나누기 (Ctrl+Alt+Enter, PD-459). The official command starts a new column definition at the caret that is
 // independent of the one before it (help page 다단 설정 나누기, no dialog). The engine call is the local rhwp patch `insertColumnDefBreak`
 // (the paragraph that follows the caret starts with a new column definition of the shape in use; the paragraph header carries the
 // multi-column break bit of the HWP format). Not in a table, a header, a footer or a footnote (a caret space of its own), and not where a

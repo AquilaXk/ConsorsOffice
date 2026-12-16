@@ -1,35 +1,35 @@
 //! IPC side of the BASE/BOARD edit packages (PD-265): `convert_document_format` opens a `.eobase`
 //! or `.eoboard` file (`action: "decode"`, the model and the pictures come back as data) and builds
-//! one (`action: "encode_package"`). The container rules live in `easyoffice_formats::native_package`;
+//! one (`action: "encode_package"`). The container rules live in `consorsoffice_formats::native_package`;
 //! the page checks the model itself (`hydrateBaseState`, `replaceState`) before it takes it over.
 
-use easyoffice_formats::native_package::{
+use consorsoffice_formats::native_package::{
     read_package, write_package, NativePackage, PackageKind, PackageMedia,
 };
-use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
+use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
 
-use crate::EasyOfficeIpcRouter;
+use crate::ConsorsOfficeIpcRouter;
 
 type JsonEntries = [(String, StrictJsonValue)];
 
-fn invalid(detail: &str) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(detail.to_string())
+fn invalid(detail: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(detail.to_string())
 }
 
 fn push_str_field(out: &mut String, key: &str, value: &str) {
     out.push('"');
     out.push_str(key);
     out.push_str("\":\"");
-    EasyOfficeIpcRouter::escape_json_into(out, value);
+    ConsorsOfficeIpcRouter::escape_json_into(out, value);
     out.push('"');
 }
 
-impl EasyOfficeIpcRouter {
+impl ConsorsOfficeIpcRouter {
     /// The reply to opening a package file: the model as JSON text and the pictures as Base64.
     pub(crate) fn decode_native_package(
         kind: PackageKind,
         bytes: &[u8],
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         let package = read_package(kind, bytes)?;
         let module = match kind {
             PackageKind::Base => "BASE",
@@ -63,7 +63,9 @@ impl EasyOfficeIpcRouter {
 
     /// Builds a package from `{kind, model, media: [{path, base64}]}`. The bytes are returned only
     /// when the same reader that opens them accepts them.
-    pub(crate) fn encode_native_package(entries: &JsonEntries) -> Result<String, EasyOfficeError> {
+    pub(crate) fn encode_native_package(
+        entries: &JsonEntries,
+    ) -> Result<String, ConsorsOfficeError> {
         let kind = Self::optional_json_str(entries, "kind")?
             .and_then(PackageKind::from_id)
             .ok_or_else(|| invalid("kind는 base 또는 board여야 합니다."))?;

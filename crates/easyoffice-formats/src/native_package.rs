@@ -6,7 +6,7 @@
 //! Container: a ZIP archive (PKWARE APPNOTE, the container of OOXML and ODF) with these parts, no others:
 //!
 //! * `mimetype`: first part, stored, the media type of the package (ODF convention).
-//! * `manifest.json`: `{"format":"easyoffice-base"|"easyoffice-board","formatVersion":1,"media":[...]}`;
+//! * `manifest.json`: `{"format":"consorsoffice-base"|"consorsoffice-board","formatVersion":1,"media":[...]}`;
 //!   each media item is `{"path","mediaType","bytes"}` and must match a `media/` part exactly.
 //! * `model.json`: the module model, a JSON object (RFC 8259).
 //! * `media/<name>.png|jpg`: pictures of a BOARD, referenced from the model by path.
@@ -17,8 +17,8 @@
 //! package that the next open would refuse is never handed out.
 
 use crate::{
-    EasyOfficeError, RichImage, RichImageFormat, StrictJsonValue, ZipArchiveCodec, ZipArchiveEntry,
-    ZipSecurityPolicy,
+    ConsorsOfficeError, RichImage, RichImageFormat, StrictJsonValue, ZipArchiveCodec,
+    ZipArchiveEntry, ZipSecurityPolicy,
 };
 use std::collections::HashSet;
 
@@ -87,15 +87,15 @@ impl PackageKind {
 
     pub fn mime(self) -> &'static str {
         match self {
-            Self::Base => "application/vnd.easyoffice.base+zip",
-            Self::Board => "application/vnd.easyoffice.board+zip",
+            Self::Base => "application/vnd.consorsoffice.base+zip",
+            Self::Board => "application/vnd.consorsoffice.board+zip",
         }
     }
 
     fn format_id(self) -> &'static str {
         match self {
-            Self::Base => "easyoffice-base",
-            Self::Board => "easyoffice-board",
+            Self::Base => "consorsoffice-base",
+            Self::Board => "consorsoffice-board",
         }
     }
 
@@ -129,8 +129,8 @@ impl PackageMedia {
     }
 }
 
-fn refuse(detail: impl Into<String>) -> EasyOfficeError {
-    EasyOfficeError::CorruptedContainer(detail.into())
+fn refuse(detail: impl Into<String>) -> ConsorsOfficeError {
+    ConsorsOfficeError::CorruptedContainer(detail.into())
 }
 
 /// The reader's policy: the part count and the sizes of this format. No ratio rule (a model of
@@ -170,7 +170,7 @@ fn is_media_path(path: &str) -> bool {
 
 /// A sound PNG or JPEG whose kind is the one the part name says (the engine's picture checks:
 /// structure, CRC, and the pixel-count limit).
-fn checked_picture(path: &str, bytes: &[u8]) -> Result<RichImageFormat, EasyOfficeError> {
+fn checked_picture(path: &str, bytes: &[u8]) -> Result<RichImageFormat, ConsorsOfficeError> {
     let image = RichImage::new(bytes.to_vec(), "")?;
     if Some(image.format()) != image_format_of(path) {
         return Err(refuse(format!("그림 형식이 파트 이름과 다릅니다: {path}")));
@@ -178,9 +178,9 @@ fn checked_picture(path: &str, bytes: &[u8]) -> Result<RichImageFormat, EasyOffi
     Ok(image.format())
 }
 
-fn check_media(kind: PackageKind, media: &[PackageMedia]) -> Result<(), EasyOfficeError> {
+fn check_media(kind: PackageKind, media: &[PackageMedia]) -> Result<(), ConsorsOfficeError> {
     if media.len() > kind.max_media() {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "그림 수({})가 한도({})를 넘었습니다.",
             media.len(),
             kind.max_media()
@@ -199,9 +199,9 @@ fn check_media(kind: PackageKind, media: &[PackageMedia]) -> Result<(), EasyOffi
     Ok(())
 }
 
-fn check_model(model: &str) -> Result<(), EasyOfficeError> {
+fn check_model(model: &str) -> Result<(), ConsorsOfficeError> {
     if model.len() > MAX_MODEL_BYTES {
-        return Err(EasyOfficeError::PayloadTooLarge {
+        return Err(ConsorsOfficeError::PayloadTooLarge {
             actual: model.len(),
             max: MAX_MODEL_BYTES,
         });
@@ -233,7 +233,7 @@ fn manifest_json(kind: PackageKind, media: &[PackageMedia]) -> String {
 }
 
 /// Writes `package` and re-reads the result: the bytes are returned only when this reader accepts them.
-pub fn write_package(package: &NativePackage) -> Result<Vec<u8>, EasyOfficeError> {
+pub fn write_package(package: &NativePackage) -> Result<Vec<u8>, ConsorsOfficeError> {
     check_model(&package.model)?;
     check_media(package.kind, &package.media)?;
     let mut parts = vec![
@@ -252,7 +252,7 @@ pub fn write_package(package: &NativePackage) -> Result<Vec<u8>, EasyOfficeError
     );
     let bytes = ZipArchiveCodec::pack_compressed(&parts)?;
     if bytes.len() > MAX_PACKAGE_BYTES {
-        return Err(EasyOfficeError::PayloadTooLarge {
+        return Err(ConsorsOfficeError::PayloadTooLarge {
             actual: bytes.len(),
             max: MAX_PACKAGE_BYTES,
         });
@@ -261,7 +261,7 @@ pub fn write_package(package: &NativePackage) -> Result<Vec<u8>, EasyOfficeError
     Ok(bytes)
 }
 
-fn utf8_part<'a>(parts: &'a [ZipArchiveEntry], path: &str) -> Result<&'a str, EasyOfficeError> {
+fn utf8_part<'a>(parts: &'a [ZipArchiveEntry], path: &str) -> Result<&'a str, ConsorsOfficeError> {
     let part = parts
         .iter()
         .find(|part| part.path == path)
@@ -274,7 +274,7 @@ fn check_manifest(
     kind: PackageKind,
     manifest: &str,
     media: &[PackageMedia],
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let StrictJsonValue::Object(fields) = StrictJsonValue::parse(manifest)? else {
         return Err(refuse("manifest.json의 루트는 객체여야 합니다."));
     };
@@ -324,9 +324,9 @@ fn check_manifest(
 }
 
 /// Reads a package of `kind`, refusing it whole when anything is outside the format.
-pub fn read_package(kind: PackageKind, bytes: &[u8]) -> Result<NativePackage, EasyOfficeError> {
+pub fn read_package(kind: PackageKind, bytes: &[u8]) -> Result<NativePackage, ConsorsOfficeError> {
     if bytes.len() > MAX_PACKAGE_BYTES {
-        return Err(EasyOfficeError::PayloadTooLarge {
+        return Err(ConsorsOfficeError::PayloadTooLarge {
             actual: bytes.len(),
             max: MAX_PACKAGE_BYTES,
         });

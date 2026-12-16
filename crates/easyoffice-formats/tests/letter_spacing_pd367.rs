@@ -1,7 +1,7 @@
 //! PD-367: the letter spacing of a run survives DOCX, ODT, RTF, HWPX and Pages, in the unit each
 //! format keeps it in, and hostile values stay inside the model's bounds.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DecodedContent, DocumentFormat, RichBlock, RichDocument, RichField, RichPageFrame,
     RichParagraph, RichRun, UniversalFormatConverter, ZipArchiveCodec, ZipSecurityPolicy,
     MAX_LETTER_SPACING_TWIPS,
@@ -209,7 +209,7 @@ fn pages_keeps_the_space_before_and_after_a_paragraph() {
         spaces,
         vec![(Some(240), Some(120)), (None, Some(8000)), (None, None)]
     );
-    assert!(easyoffice_formats::pages_write_loss(&doc)
+    assert!(consorsoffice_formats::pages_write_loss(&doc)
         .warnings()
         .is_empty());
 }

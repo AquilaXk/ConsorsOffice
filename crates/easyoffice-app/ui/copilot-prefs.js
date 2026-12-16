@@ -1,9 +1,9 @@
-// EasyOffice 코파일럿 창 간 공유 상태 동기화(데스크톱 셸 RAM/파일) 및 브라우저 비비밀 설정 폴백 저장소 (PD-253, PD-495).
+// ConsorsOffice 코파일럿 창 간 공유 상태 동기화(데스크톱 셸 RAM/파일) 및 브라우저 비비밀 설정 폴백 저장소 (PD-253, PD-495).
 
 (function (host) {
   "use strict";
 
-  const FALLBACK_PREFS_KEY = "easyoffice.copilot.prefs.v1";
+  const FALLBACK_PREFS_KEY = "consorsoffice.copilot.prefs.v1";
   const MAX_PREFS_STORAGE_BYTES = 64 * 1024;
   const MAX_PROVIDERS = 16;
   const MAX_PROVIDER_ID_BYTES = 64;

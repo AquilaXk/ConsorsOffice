@@ -13,9 +13,9 @@
 //!
 //! Every string is literal content; nothing in it is parsed as markup.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     char_kerning, char_position, char_scale, check_document_images, font_face, frame_paragraph,
-    letter_spacing, normalize_hex_color, safe_link_target, CharAdvanced, EasyOfficeError,
+    letter_spacing, normalize_hex_color, safe_link_target, CharAdvanced, ConsorsOfficeError,
     ImageBudget, OdsUnpacked, OpenType, PdfWriteOptions, RichAlignment, RichBlock, RichColumns,
     RichDocument, RichField, RichListKind, RichListNumber, RichPageFrame, RichParagraph, RichRun,
     RichScript, RichSlideDeck, RichToc, SheetStyling, SlidePdfOptions, StrictJsonValue, TextFx,
@@ -68,8 +68,8 @@ pub(crate) enum StructuredContent {
     SlideDeck(RichSlideDeck, SlidePdfOptions),
 }
 
-pub(crate) fn invalid(msg: impl Into<String>) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(msg.into())
+pub(crate) fn invalid(msg: impl Into<String>) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(msg.into())
 }
 
 pub(crate) type JsonObject = [(String, StrictJsonValue)];
@@ -84,7 +84,7 @@ pub(crate) fn field<'a>(obj: &'a JsonObject, key: &str) -> Option<&'a StrictJson
 pub(crate) fn opt_str<'a>(
     obj: &'a JsonObject,
     key: &str,
-) -> Result<Option<&'a str>, EasyOfficeError> {
+) -> Result<Option<&'a str>, ConsorsOfficeError> {
     field(obj, key)
         .map(|v| {
             v.as_str()
@@ -93,14 +93,14 @@ pub(crate) fn opt_str<'a>(
         .transpose()
 }
 
-pub(crate) fn opt_bool(obj: &JsonObject, key: &str) -> Result<bool, EasyOfficeError> {
+pub(crate) fn opt_bool(obj: &JsonObject, key: &str) -> Result<bool, ConsorsOfficeError> {
     field(obj, key).map_or(Ok(false), |v| {
         v.as_bool()
             .ok_or_else(|| invalid(format!("구조화 저장: '{key}'는 true/false여야 합니다.")))
     })
 }
 
-fn opt_frame_copy(obj: &JsonObject) -> Result<Option<String>, EasyOfficeError> {
+fn opt_frame_copy(obj: &JsonObject) -> Result<Option<String>, ConsorsOfficeError> {
     match field(obj, "frameCopy") {
         None => Ok(None),
         Some(v) => {
@@ -109,7 +109,7 @@ fn opt_frame_copy(obj: &JsonObject) -> Result<Option<String>, EasyOfficeError> {
             }
             if let Some(s) = v.as_str() {
                 if s.len() > MAX_FRAME_COPY_BYTES {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                         "구조화 저장: 'frameCopy' 원문 길이가 한도를 넘었습니다.".to_string(),
                     ));
                 }
@@ -123,7 +123,7 @@ fn opt_frame_copy(obj: &JsonObject) -> Result<Option<String>, EasyOfficeError> {
 }
 
 /// Run size in half-points (`w:sz` unit): an integer from 2 (1 pt) to 1638 (819 pt).
-fn opt_size_half_pt(obj: &JsonObject) -> Result<Option<u16>, EasyOfficeError> {
+fn opt_size_half_pt(obj: &JsonObject) -> Result<Option<u16>, ConsorsOfficeError> {
     field(obj, "sizeHalfPt")
         .map(|v| {
             v.as_u64()
@@ -136,7 +136,7 @@ fn opt_size_half_pt(obj: &JsonObject) -> Result<Option<u16>, EasyOfficeError> {
 
 /// Hyperlink address of a run: an `http`, `https` or `mailto` target or a `#_Toc<number>` bookmark (`safe_link_target`); anything else
 /// rejects the save instead of being written.
-fn opt_link(obj: &JsonObject) -> Result<Option<String>, EasyOfficeError> {
+fn opt_link(obj: &JsonObject) -> Result<Option<String>, ConsorsOfficeError> {
     match opt_str(obj, "link")?.filter(|l| !l.is_empty()) {
         None => Ok(None),
         Some(raw) => safe_link_target(raw)
@@ -146,7 +146,7 @@ fn opt_link(obj: &JsonObject) -> Result<Option<String>, EasyOfficeError> {
 }
 
 /// Font family name: 1-64 characters without control characters.
-fn opt_font(obj: &JsonObject, key: &str) -> Result<Option<String>, EasyOfficeError> {
+fn opt_font(obj: &JsonObject, key: &str) -> Result<Option<String>, ConsorsOfficeError> {
     match opt_str(obj, key)?.map(str::trim).filter(|f| !f.is_empty()) {
         None => Ok(None),
         Some(f) if f.chars().count() <= 64 && !f.chars().any(char::is_control) => {
@@ -159,7 +159,7 @@ fn opt_font(obj: &JsonObject, key: &str) -> Result<Option<String>, EasyOfficeErr
 }
 
 /// `#RRGGBB` or `RRGGBB` color, stored as upper-case `RRGGBB`.
-fn opt_color(obj: &JsonObject, key: &str) -> Result<Option<String>, EasyOfficeError> {
+fn opt_color(obj: &JsonObject, key: &str) -> Result<Option<String>, ConsorsOfficeError> {
     match opt_str(obj, key)?.map(str::trim).filter(|c| !c.is_empty()) {
         None => Ok(None),
         Some(c) => normalize_hex_color(c)
@@ -171,7 +171,7 @@ fn opt_color(obj: &JsonObject, key: &str) -> Result<Option<String>, EasyOfficeEr
 pub(crate) fn as_array<'a>(
     v: &'a StrictJsonValue,
     what: &str,
-) -> Result<&'a [StrictJsonValue], EasyOfficeError> {
+) -> Result<&'a [StrictJsonValue], ConsorsOfficeError> {
     v.as_array()
         .ok_or_else(|| invalid(format!("구조화 저장: '{what}'는 배열이어야 합니다.")))
 }
@@ -179,7 +179,7 @@ pub(crate) fn as_array<'a>(
 pub(crate) fn as_object<'a>(
     v: &'a StrictJsonValue,
     what: &str,
-) -> Result<&'a JsonObject, EasyOfficeError> {
+) -> Result<&'a JsonObject, ConsorsOfficeError> {
     v.as_object()
         .ok_or_else(|| invalid(format!("구조화 저장: '{what}' 항목은 객체여야 합니다.")))
 }
@@ -196,10 +196,10 @@ pub(crate) struct Budget {
 }
 
 impl Budget {
-    pub(crate) fn take(&mut self, n: usize) -> Result<(), EasyOfficeError> {
+    pub(crate) fn take(&mut self, n: usize) -> Result<(), ConsorsOfficeError> {
         self.items = self.items.saturating_add(n);
         if self.items > MAX_STRUCTURED_ITEMS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "구조화 저장 항목 수가 한도({MAX_STRUCTURED_ITEMS})를 초과했습니다."
             )));
         }
@@ -214,7 +214,7 @@ pub(crate) type ParsedStructured = (StructuredContent, Vec<String>);
 /// `slides`.
 pub(crate) fn parse_structured_content(
     entries: &JsonObject,
-) -> Result<Option<ParsedStructured>, EasyOfficeError> {
+) -> Result<Option<ParsedStructured>, ConsorsOfficeError> {
     let mut budget = Budget::default();
     if let Some(v) = field(entries, "blocks") {
         let mut warnings = Vec::new();
@@ -330,8 +330,8 @@ pub(crate) fn parse_structured_content(
 fn parse_page_frame(
     entries: &JsonObject,
     budget: &mut Budget,
-) -> Result<RichPageFrame, EasyOfficeError> {
-    let mut parse = |key: &str| -> Result<Vec<RichParagraph>, EasyOfficeError> {
+) -> Result<RichPageFrame, ConsorsOfficeError> {
+    let mut parse = |key: &str| -> Result<Vec<RichParagraph>, ConsorsOfficeError> {
         let Some(value) = field(entries, key) else {
             return Ok(Vec::new());
         };
@@ -388,7 +388,7 @@ fn parse_page_frame(
 }
 
 /// Run field: `"page"` (the page number), `"pages"` (the page count), `"filename"` or absent.
-fn opt_run_field(run: &JsonObject) -> Result<Option<RichField>, EasyOfficeError> {
+fn opt_run_field(run: &JsonObject) -> Result<Option<RichField>, ConsorsOfficeError> {
     match opt_str(run, "field")? {
         None | Some("") => Ok(None),
         Some("page") => Ok(Some(RichField::PageNumber)),
@@ -401,7 +401,7 @@ fn opt_run_field(run: &JsonObject) -> Result<Option<RichField>, EasyOfficeError>
 pub(crate) fn parse_runs(
     obj: &JsonObject,
     budget: &mut Budget,
-) -> Result<Vec<RichRun>, EasyOfficeError> {
+) -> Result<Vec<RichRun>, ConsorsOfficeError> {
     let mut runs = Vec::new();
     if let Some(v) = field(obj, "runs") {
         for item in as_array(v, "runs")? {
@@ -454,7 +454,9 @@ pub(crate) fn parse_runs(
     Ok(runs)
 }
 
-pub(crate) fn parse_alignment(obj: &JsonObject) -> Result<Option<RichAlignment>, EasyOfficeError> {
+pub(crate) fn parse_alignment(
+    obj: &JsonObject,
+) -> Result<Option<RichAlignment>, ConsorsOfficeError> {
     opt_str(obj, "align")?
         .filter(|a| !a.trim().is_empty())
         .map(|a| {
@@ -467,7 +469,7 @@ pub(crate) fn parse_alignment(obj: &JsonObject) -> Result<Option<RichAlignment>,
 fn parse_paragraph(
     obj: &JsonObject,
     budget: &mut Budget,
-) -> Result<RichParagraph, EasyOfficeError> {
+) -> Result<RichParagraph, ConsorsOfficeError> {
     let runs = parse_runs(obj, budget)?;
     let alignment = parse_alignment(obj)?;
     let heading_level = match field(obj, "heading") {
@@ -575,7 +577,7 @@ fn parse_paragraph(
     })
 }
 
-fn parse_doc_columns(v: &StrictJsonValue) -> Result<Option<RichColumns>, EasyOfficeError> {
+fn parse_doc_columns(v: &StrictJsonValue) -> Result<Option<RichColumns>, ConsorsOfficeError> {
     let obj = as_object(v, "columns")?;
     let count = opt_bounded(obj, "count", 1, 16)?
         .ok_or_else(|| invalid("구조화 저장: 'columns.count'는 1~16 정수여야 합니다."))?
@@ -598,7 +600,7 @@ pub(crate) fn opt_bounded(
     key: &str,
     min: i64,
     max: i64,
-) -> Result<Option<i64>, EasyOfficeError> {
+) -> Result<Option<i64>, ConsorsOfficeError> {
     field(obj, key)
         .map(|v| match v {
             StrictJsonValue::Number(text) => text
@@ -618,7 +620,7 @@ pub(crate) fn opt_bounded(
 /// Width scale, raised or lowered position and kerning threshold of a run (PD-372), its packed OpenType
 /// features and its line-grid switch (PD-376). Each number is an integer inside the model's bounds or absent,
 /// `snapToGrid` is a boolean (`false` turns the grid off); a value outside them rejects the save.
-fn opt_advanced(run: &JsonObject) -> Result<CharAdvanced, EasyOfficeError> {
+fn opt_advanced(run: &JsonObject) -> Result<CharAdvanced, ConsorsOfficeError> {
     let max_position = i64::from(MAX_POSITION_HALF_PT);
     let open_type = match opt_bounded(run, "openType", 1, i64::from(MAX_PACKED_OPEN_TYPE))? {
         None => OpenType::default(),
@@ -627,7 +629,7 @@ fn opt_advanced(run: &JsonObject) -> Result<CharAdvanced, EasyOfficeError> {
             .and_then(OpenType::unpack)
             .ok_or_else(|| invalid("구조화 저장: 'openType'의 칸 값이 범위를 벗어났습니다."))?,
     };
-    let opt_hex_u32 = |key: &str| -> Result<Option<u32>, EasyOfficeError> {
+    let opt_hex_u32 = |key: &str| -> Result<Option<u32>, ConsorsOfficeError> {
         match opt_str(run, key)?.filter(|c| !c.is_empty()) {
             None => Ok(None),
             Some(hex) => Ok(Some(
@@ -653,7 +655,7 @@ fn opt_advanced(run: &JsonObject) -> Result<CharAdvanced, EasyOfficeError> {
         run,
         "textOutlineWidthQpt",
         1,
-        i64::from(easyoffice_formats::MAX_TEXT_OUTLINE_QPT),
+        i64::from(consorsoffice_formats::MAX_TEXT_OUTLINE_QPT),
     )?
     .map(|v| v as u16);
     fx.text_shadow = opt_bool(run, "textShadow")?;
@@ -679,7 +681,7 @@ fn opt_advanced(run: &JsonObject) -> Result<CharAdvanced, EasyOfficeError> {
 }
 
 /// Run position: `"superscript"`, `"subscript"` or absent.
-fn opt_script(run: &JsonObject) -> Result<RichScript, EasyOfficeError> {
+fn opt_script(run: &JsonObject) -> Result<RichScript, ConsorsOfficeError> {
     match opt_str(run, "script")? {
         None | Some("") | Some("normal") => Ok(RichScript::Normal),
         Some("superscript") => Ok(RichScript::Superscript),
@@ -692,7 +694,7 @@ fn parse_blocks(
     items: &[StrictJsonValue],
     budget: &mut Budget,
     warnings: &mut Vec<String>,
-) -> Result<Vec<RichBlock>, EasyOfficeError> {
+) -> Result<Vec<RichBlock>, ConsorsOfficeError> {
     let mut blocks = Vec::with_capacity(items.len());
     let mut img_budget = ImageBudget::default();
     let mut chart_count = 0usize;

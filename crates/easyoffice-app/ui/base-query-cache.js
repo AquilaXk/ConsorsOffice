@@ -1,4 +1,4 @@
-// EasyOffice BASE 증분 쿼리 캐시 — 선택적 행 재평가, 이진 위치 갱신 및 관계 의존 무효화 (PD-317).
+// ConsorsOffice BASE 증분 쿼리 캐시 — 선택적 행 재평가, 이진 위치 갱신 및 관계 의존 무효화 (PD-317).
 
 (function (host) {
   "use strict";

@@ -23,7 +23,7 @@ use crate::pdf_fonts::shared_font_db;
 use crate::preview::extract_thumbnail;
 use crate::save_thumbnail::{render_png_sized, with_first_page};
 use crate::save_verify::verify_document_bytes;
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DecodedContent, DocumentFormat, PdfWriteOptions, RichDocument, UniversalFormatConverter,
 };
 use rhwp::DocumentCore;
@@ -72,7 +72,7 @@ fn rhwp_pdf(pages: &[String]) -> Vec<u8> {
 /// The reference app writes the PDF through a temporary file in the target folder.
 fn write_beside(input: &Path, pdf: &[u8]) -> f64 {
     let t = Instant::now();
-    let dir = std::env::temp_dir().join(format!("easyoffice-bench-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("consorsoffice-bench-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("dir");
     std::fs::write(dir.join(input.file_name().unwrap()), pdf).expect("write");
     std::fs::remove_dir_all(&dir).expect("cleanup");

@@ -2,8 +2,8 @@
 //! multi-column layouts (`columns` / `docColumns`), first/even page header & footer variants,
 //! table cell hyperlinks (`links`), and Markdown inline links/formatting, plus Fail-Closed bounds.
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{base64_codec, RichListNumber, StrictJsonValue};
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{base64_codec, RichListNumber, StrictJsonValue};
 
 fn json_str_field<'a>(json: &'a str, key: &str) -> &'a str {
     let marker = format!("\"{key}\":\"");
@@ -13,7 +13,7 @@ fn json_str_field<'a>(json: &'a str, key: &str) -> &'a str {
 }
 
 fn save_to_bytes(payload: &str) -> Vec<u8> {
-    let json = EasyOfficeIpcRouter::dispatch("convert_document_format", payload)
+    let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload)
         .unwrap_or_else(|e| panic!("save failed: {e:?}"));
     base64_codec::decode(json_str_field(&json, "convertedBase64")).expect("base64")
 }
@@ -23,7 +23,7 @@ fn decode_bytes(file_name: &str, bytes: &[u8]) -> StrictJsonValue {
         r#"{{"action":"decode","fileName":"{file_name}","sourceBase64":"{}"}}"#,
         base64_codec::encode(bytes)
     );
-    let resp = EasyOfficeIpcRouter::dispatch("convert_document_format", &req)
+    let resp = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &req)
         .unwrap_or_else(|e| panic!("decode {file_name} failed: {e:?}"));
     StrictJsonValue::parse(&resp).expect("valid decode JSON")
 }
@@ -316,10 +316,13 @@ fn hostile_save_payloads_fail_closed_or_drop_invalid_utf8_table_link_offsets() {
         r#"{"sourceFormat":"docx","targetFormat":"docx","firstPageDifferent":"yes","blocks":[{"type":"paragraph","runs":[{"text":"x"}]}]}"#,
         r#"{"sourceFormat":"docx","targetFormat":"docx","blocks":[{"type":"table","rows":[[{"text":"안전"}]],"links":[{"row":0,"col":0,"start":0,"end":6,"url":"javascript:alert(1)"}]}]}"#,
     ] {
-        let err = EasyOfficeIpcRouter::dispatch("convert_document_format", bad)
+        let err = ConsorsOfficeIpcRouter::dispatch("convert_document_format", bad)
             .expect_err(&format!("must reject hostile payload: {bad}"));
         assert!(
-            matches!(err, easyoffice_formats::EasyOfficeError::InvalidArgument(_)),
+            matches!(
+                err,
+                consorsoffice_formats::ConsorsOfficeError::InvalidArgument(_)
+            ),
             "expected InvalidArgument for {bad}, got {err:?}"
         );
     }
@@ -335,7 +338,7 @@ fn hostile_save_payloads_fail_closed_or_drop_invalid_utf8_table_link_offsets() {
         "links":[{"row":0,"col":0,"start":0,"end":1,"url":"https://example.org"}]
       }]
     }"#;
-    let resp = EasyOfficeIpcRouter::dispatch("convert_document_format", mid_char).unwrap();
+    let resp = ConsorsOfficeIpcRouter::dispatch("convert_document_format", mid_char).unwrap();
     assert!(resp.contains("셀 링크 1곳"), "{resp}");
 
     // Every 18 RichListNumber combinations roundtrip through static wire codes without heap allocation.
@@ -389,9 +392,9 @@ fn bench_pd243_doc_roundtrip_release() {
     let iterations = 200u32;
     let start = std::time::Instant::now();
     for _ in 0..iterations {
-        let out = EasyOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap();
+        let out = ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap();
         std::hint::black_box(&out);
-        let dec = EasyOfficeIpcRouter::dispatch("convert_document_format", &decode_req).unwrap();
+        let dec = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &decode_req).unwrap();
         std::hint::black_box(&dec);
     }
     let avg_us = start.elapsed().as_secs_f64() * 1_000_000.0 / f64::from(iterations);

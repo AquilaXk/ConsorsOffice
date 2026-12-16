@@ -2,7 +2,7 @@
 //! the function, and nothing for a formula that is not such a call.
 #![allow(clippy::unwrap_used, reason = "integration tests assert via unwrap")]
 
-use easyoffice_sheet::{FormulaError, WorkbookEngine};
+use consorsoffice_sheet::{FormulaError, WorkbookEngine};
 
 fn book() -> WorkbookEngine {
     let mut wb = WorkbookEngine::new();
@@ -121,14 +121,14 @@ fn a_formula_that_is_not_a_hyperlink_call_has_no_address() {
 fn wrapped_hyperlink_and_defined_names_keep_the_selected_address() {
     let mut wb = book();
     wb.set_names(&[
-        easyoffice_formats::DefinedName {
+        consorsoffice_formats::DefinedName {
             name: "GoLink".into(),
             scope: None,
             refers_to: "=HYPERLINK(S!A1,\"바로가기\")".into(),
             comment: String::new(),
             hidden: false,
         },
-        easyoffice_formats::DefinedName {
+        consorsoffice_formats::DefinedName {
             name: "WrapLink".into(),
             scope: None,
             refers_to: "=LAMBDA(u, HYPERLINK(u, \"람다\"))".into(),
@@ -177,7 +177,9 @@ fn wrapped_hyperlink_and_defined_names_keep_the_selected_address() {
 
 #[test]
 fn array_argument_hyperlink_spills_and_toggles_link_flags_per_cell() {
-    use easyoffice_sheet::{CellChange, EvaluatedCellValue, PackedCellCoordinate, RecalcSession};
+    use consorsoffice_sheet::{
+        CellChange, EvaluatedCellValue, PackedCellCoordinate, RecalcSession,
+    };
 
     let mut wb = WorkbookEngine::new();
     wb.add_sheet("S");
@@ -204,7 +206,7 @@ fn array_argument_hyperlink_spills_and_toggles_link_flags_per_cell() {
     let d4 = PackedCellCoordinate::parse_a1("D4").unwrap();
 
     fn flag_of(
-        out: &easyoffice_sheet::RecalcOutcome,
+        out: &consorsoffice_sheet::RecalcOutcome,
         coord: PackedCellCoordinate,
     ) -> Option<(EvaluatedCellValue, bool)> {
         out.changed
@@ -265,7 +267,7 @@ fn array_argument_hyperlink_spills_and_toggles_link_flags_per_cell() {
 #[test]
 #[ignore = "measurement"]
 fn bench_hyperlink_spill_10k() {
-    use easyoffice_sheet::{PackedCellCoordinate, RecalcSession};
+    use consorsoffice_sheet::{PackedCellCoordinate, RecalcSession};
     use std::time::Instant;
 
     let mut recalc_us = Vec::new();
@@ -297,6 +299,6 @@ fn bench_hyperlink_spill_10k() {
         "hyperlink_10k_recalc_p50_us={} click_p50_us={} changed_cell_bytes={}",
         recalc_us[3],
         click_us[3],
-        std::mem::size_of::<easyoffice_sheet::ChangedCell>()
+        std::mem::size_of::<consorsoffice_sheet::ChangedCell>()
     );
 }

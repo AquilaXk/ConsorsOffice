@@ -11,10 +11,10 @@ fn editor_json_font_face_reaches_the_pages_font_field_and_hostile_names_are_drop
         let payload = format!(
             "{{\"targetFormat\":\"pages\",\"blocks\":[{{\"type\":\"paragraph\",\"runs\":[{{\"text\":\"x\",{run}}}]}}]}}"
         );
-        let saved = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap();
+        let saved = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap();
         let bytes =
-            EasyOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64")).unwrap();
-        let opened = EasyOfficeIpcRouter::dispatch(
+            ConsorsOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64")).unwrap();
+        let opened = ConsorsOfficeIpcRouter::dispatch(
             "convert_document_format",
             &request(Some("decode"), "f.pages", &bytes, ""),
         )
@@ -38,7 +38,7 @@ fn editor_json_font_face_reaches_the_pages_font_field_and_hostile_names_are_drop
     }
     let payload = "{\"targetFormat\":\"docx\",\"blocks\":[{\"type\":\"paragraph\",\"runs\":[{\"text\":\"x\",\"fontFace\":7}]}]}";
     assert!(
-        EasyOfficeIpcRouter::dispatch("convert_document_format", payload).is_err(),
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload).is_err(),
         "a face that is not a string is malformed"
     );
 }

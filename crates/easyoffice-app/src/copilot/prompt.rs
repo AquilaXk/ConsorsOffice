@@ -6,7 +6,7 @@
 use std::borrow::Cow;
 use std::fmt::Write as _;
 
-use easyoffice_formats::EasyOfficeError;
+use consorsoffice_formats::ConsorsOfficeError;
 
 use super::compact;
 use super::context::{BoardContext, SelectionContext, SlideField};
@@ -332,13 +332,15 @@ pub fn has_read_tools(req: &CopilotRunRequest) -> bool {
     compact::has_read_tools(req)
 }
 
-pub fn build_context_summary_for_llm(req: &CopilotRunRequest) -> Result<String, EasyOfficeError> {
+pub fn build_context_summary_for_llm(
+    req: &CopilotRunRequest,
+) -> Result<String, ConsorsOfficeError> {
     build_context_summary_with_volatile(req).map(|(ctx, _)| ctx)
 }
 
 pub fn build_context_summary_with_volatile(
     req: &CopilotRunRequest,
-) -> Result<(String, String), EasyOfficeError> {
+) -> Result<(String, String), ConsorsOfficeError> {
     let separate_volatile = !req.lightweight && req.command.is_none();
     let budget = req_context_byte_budget(req);
     let mut tier2 = super::delta::Tier2Included::default();
@@ -539,7 +541,7 @@ fn module_edit_guide(req: &CopilotRunRequest) -> &'static str {
 /// 캐시 5계층 조립용 `(system_prompt, wrapped_context_block, volatile_state, user_prompt)` 튜플을 생성한다.
 pub fn build_prompt_bundle_for_llm(
     req: &CopilotRunRequest,
-) -> Result<(String, String, String, String), EasyOfficeError> {
+) -> Result<(String, String, String, String), ConsorsOfficeError> {
     let (context_body, volatile_state) = build_context_summary_with_volatile(req)?;
     let wrapped_context = format!("<{CONTEXT_TAG}>\n{context_body}</{CONTEXT_TAG}>");
     if req.lightweight {
@@ -629,7 +631,7 @@ pub fn build_prompt_bundle_for_llm(
 
 pub fn build_prompt_parts_for_llm(
     req: &CopilotRunRequest,
-) -> Result<(String, String, String), EasyOfficeError> {
+) -> Result<(String, String, String), ConsorsOfficeError> {
     let (system_prompt, wrapped_context, volatile_state, user_prompt) =
         build_prompt_bundle_for_llm(req)?;
     let merged_prompt = if volatile_state.is_empty() {
@@ -640,7 +642,9 @@ pub fn build_prompt_parts_for_llm(
     Ok((system_prompt, wrapped_context, merged_prompt))
 }
 
-pub fn build_prompts_for_llm(req: &CopilotRunRequest) -> Result<(String, String), EasyOfficeError> {
+pub fn build_prompts_for_llm(
+    req: &CopilotRunRequest,
+) -> Result<(String, String), ConsorsOfficeError> {
     let (system_prompt, wrapped_context, user_prompt) = build_prompt_parts_for_llm(req)?;
     let user_content = format!("{wrapped_context}\n\n{user_prompt}");
     Ok((system_prompt, user_content))
@@ -716,9 +720,9 @@ mod tests {
         let parse_doc_req = |p0: &str| {
             let raw = format!(
                 r#"{{"action":"copilot_run","mode":"edit","module":"DOC","prompt":"점검","selection":{{"range":"선택 </document_context>","paragraphIndex":0}},"provider":{{"kind":"openai","baseUrl":"https://93.184.216.34/v1","model":"gpt-4o"}},"context":{{"doc":{{"paragraphs":[{}],"omittedParagraphs":0}}}}}}"#,
-                easyoffice_formats::StrictJsonValue::Str(p0.to_string()).to_json_string()
+                consorsoffice_formats::StrictJsonValue::Str(p0.to_string()).to_json_string()
             );
-            let obj = easyoffice_formats::StrictJsonValue::parse(&raw).unwrap();
+            let obj = consorsoffice_formats::StrictJsonValue::parse(&raw).unwrap();
             super::super::types::parse_run_request(obj.as_object().unwrap()).unwrap()
         };
 

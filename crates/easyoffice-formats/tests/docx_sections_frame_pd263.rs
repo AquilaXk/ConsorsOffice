@@ -1,7 +1,7 @@
 //! PD-263: a DOCX with column sections writes the header and footer references and `titlePg` on the first section's `sectPr`
 //! (the later sections inherit them), and the document reads back with its frame.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DecodedContent, DocumentFormat, RichBlock, RichColumns, RichDocument, RichPageFrame,
     RichParagraph, RichRun, UniversalFormatConverter, ZipArchiveCodec, ZipSecurityPolicy,
 };

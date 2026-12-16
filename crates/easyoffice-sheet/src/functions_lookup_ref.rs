@@ -14,7 +14,7 @@ use crate::range_refs::StreamingRangeSpec;
 use crate::{
     EvalContext, EvaluatedCellValue, Expr, FormulaError, PackedCellCoordinate, SheetEngine,
 };
-use easyoffice_formats::rich_document::{safe_link_target, MAX_LINK_CHARS};
+use consorsoffice_formats::rich_document::{safe_link_target, MAX_LINK_CHARS};
 use std::borrow::Cow;
 
 type CellResult = Result<EvaluatedCellValue, FormulaError>;

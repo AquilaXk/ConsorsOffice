@@ -8,8 +8,8 @@ import { typeIntoDocParagraph, createMemoryStorage } from "./test-support/module
 import { createRunHarness, rangeOf, p, textNodeOf, click } from "./test-support/doc-run-harness.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const RECOVERY_INDEX_KEY = "easyoffice.workspace.recovery.index.v1";
-const AUTOSAVE_PREFIX = "easyoffice.workspace.autosave.v1.";
+const RECOVERY_INDEX_KEY = "consorsoffice.workspace.recovery.index.v1";
+const AUTOSAVE_PREFIX = "consorsoffice.workspace.autosave.v1.";
 
 function recoveryShell(storeMap) {
   const calls = [];

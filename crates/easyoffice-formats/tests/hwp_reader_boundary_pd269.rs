@@ -6,10 +6,10 @@
 //! structures, a record flood, and shapes that pass the ZIP and inflate limits but make a reader slow.
 //! The files are built here, nothing is read from disk.
 
-use easyoffice_formats::deflate::deflate_raw;
-use easyoffice_formats::{
-    EasyOfficeError, Hwp5Codec, Hwp5DocumentPayload, Hwp5ParagraphRecord, HwpxCodec, HwpxPayload,
-    Ole2ContainerCodec, UniversalFormatConverter, ZipArchiveCodec,
+use consorsoffice_formats::deflate::deflate_raw;
+use consorsoffice_formats::{
+    ConsorsOfficeError, Hwp5Codec, Hwp5DocumentPayload, Hwp5ParagraphRecord, HwpxCodec,
+    HwpxPayload, Ole2ContainerCodec, UniversalFormatConverter, ZipArchiveCodec,
 };
 use std::time::{Duration, Instant};
 
@@ -88,13 +88,13 @@ fn big_hwp() -> Vec<u8> {
     bytes
 }
 
-fn assert_refused<T: std::fmt::Debug>(result: Result<T, EasyOfficeError>, what: &str) {
+fn assert_refused<T: std::fmt::Debug>(result: Result<T, ConsorsOfficeError>, what: &str) {
     assert!(
         matches!(
             result,
-            Err(EasyOfficeError::SecurityViolation(_)
-                | EasyOfficeError::CorruptedContainer(_)
-                | EasyOfficeError::ResourceBudgetExceeded(_))
+            Err(ConsorsOfficeError::SecurityViolation(_)
+                | ConsorsOfficeError::CorruptedContainer(_)
+                | ConsorsOfficeError::ResourceBudgetExceeded(_))
         ),
         "{what}: {result:?}"
     );
@@ -219,7 +219,7 @@ fn a_flood_of_empty_records_hits_the_record_budget() {
     }
     let start = Instant::now();
     match Hwp5Codec::unpack(&hwp_with_section(&section)) {
-        Err(EasyOfficeError::ResourceBudgetExceeded(_)) => {}
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_)) => {}
         other => panic!("record flood: {other:?}"),
     }
     assert!(start.elapsed() < TIME_LIMIT);

@@ -3,7 +3,7 @@
 //! the same name and a row or column edit leave it as written.
 #![allow(clippy::unwrap_used, reason = "integration tests assert via unwrap")]
 
-use easyoffice_sheet::axis::{
+use consorsoffice_sheet::axis::{
     rewrite_formula_refs, rewrite_sheet_names, Axis, AxisEdit, EditKind, SheetChange,
 };
 

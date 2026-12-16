@@ -10,7 +10,7 @@
 use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasher, Hasher};
 
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 
 /// Maximum protobuf nesting depth.
 pub const MAX_PROTO_DEPTH: u8 = 32;
@@ -21,12 +21,12 @@ pub const MAX_MESSAGE_INFOS: usize = 8;
 /// Maximum elements read from one packed varint field.
 pub const MAX_PACKED_ELEMENTS: usize = 1_000_000;
 
-fn bad(detail: &str) -> EasyOfficeError {
-    EasyOfficeError::CorruptedContainer(format!("Pages protobuf: {detail}"))
+fn bad(detail: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::CorruptedContainer(format!("Pages protobuf: {detail}"))
 }
 
 /// Decodes one varint at `*pos` (advancing it). At most 10 bytes; overflow bits are rejected.
-pub fn read_varint(buf: &[u8], pos: &mut usize) -> Result<u64, EasyOfficeError> {
+pub fn read_varint(buf: &[u8], pos: &mut usize) -> Result<u64, ConsorsOfficeError> {
     let b0 = *buf.get(*pos).ok_or_else(|| bad("varint truncated"))?;
     *pos = pos.checked_add(1).ok_or_else(|| bad("offset overflow"))?;
     if b0 < 0x80 {
@@ -78,13 +78,13 @@ pub struct Message<'a> {
 
 impl<'a> Message<'a> {
     /// Decodes a top-level message.
-    pub fn parse(buf: &'a [u8]) -> Result<Self, EasyOfficeError> {
+    pub fn parse(buf: &'a [u8]) -> Result<Self, ConsorsOfficeError> {
         Self::parse_at(buf, 0)
     }
 
-    fn parse_at(buf: &'a [u8], depth: u8) -> Result<Self, EasyOfficeError> {
+    fn parse_at(buf: &'a [u8], depth: u8) -> Result<Self, ConsorsOfficeError> {
         if depth > MAX_PROTO_DEPTH {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "Pages protobuf 중첩 깊이 한도 초과".to_string(),
             ));
         }
@@ -92,7 +92,7 @@ impl<'a> Message<'a> {
         let mut pos = 0usize;
         while pos < buf.len() {
             if fields.len() >= MAX_PROTO_FIELDS {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "Pages protobuf 필드 수 한도 초과".to_string(),
                 ));
             }
@@ -184,7 +184,7 @@ impl<'a> Message<'a> {
     }
 
     /// Parses raw submessage bytes at one level deeper than `self` (enforces [`MAX_PROTO_DEPTH`]).
-    pub fn parse_sub(&self, buf: &'a [u8]) -> Result<Self, EasyOfficeError> {
+    pub fn parse_sub(&self, buf: &'a [u8]) -> Result<Self, ConsorsOfficeError> {
         Self::parse_at(buf, self.depth.saturating_add(1))
     }
 
@@ -208,7 +208,7 @@ impl<'a> Message<'a> {
     }
 
     /// Every varint of repeated field `number`, accepting both unpacked and packed encodings.
-    pub fn repeated_varints(&self, number: u32) -> Result<Vec<u64>, EasyOfficeError> {
+    pub fn repeated_varints(&self, number: u32) -> Result<Vec<u64>, ConsorsOfficeError> {
         let mut out = Vec::new();
         for f in self.fields.iter().filter(|f| f.number == number) {
             match f.value {
@@ -217,7 +217,7 @@ impl<'a> Message<'a> {
                     let mut pos = 0usize;
                     while pos < b.len() {
                         if out.len() >= MAX_PACKED_ELEMENTS {
-                            return Err(EasyOfficeError::ResourceBudgetExceeded(
+                            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                                 "Pages protobuf packed 요소 수 한도 초과".to_string(),
                             ));
                         }
@@ -231,24 +231,24 @@ impl<'a> Message<'a> {
     }
 
     /// UTF-8 string of field `number`.
-    pub fn string(&self, number: u32) -> Result<Option<String>, EasyOfficeError> {
+    pub fn string(&self, number: u32) -> Result<Option<String>, ConsorsOfficeError> {
         self.bytes(number)
             .map(|b| {
-                std::str::from_utf8(b)
-                    .map(str::to_string)
-                    .map_err(|_| EasyOfficeError::InvalidUtf8("Pages protobuf 문자열".to_string()))
+                std::str::from_utf8(b).map(str::to_string).map_err(|_| {
+                    ConsorsOfficeError::InvalidUtf8("Pages protobuf 문자열".to_string())
+                })
             })
             .transpose()
     }
 
     /// Concatenation of every UTF-8 string value of field `number`.
-    pub fn text(&self, number: u32) -> Result<String, EasyOfficeError> {
+    pub fn text(&self, number: u32) -> Result<String, ConsorsOfficeError> {
         let mut out = String::new();
         for part in self.fields.iter().filter(|f| f.number == number) {
             if let WireValue::Bytes(b) = part.value {
                 out.push_str(
                     std::str::from_utf8(b)
-                        .map_err(|_| EasyOfficeError::InvalidUtf8("Pages 텍스트".to_string()))?,
+                        .map_err(|_| ConsorsOfficeError::InvalidUtf8("Pages 텍스트".to_string()))?,
                 );
             }
         }
@@ -256,14 +256,14 @@ impl<'a> Message<'a> {
     }
 
     /// Decodes the first length-delimited value of `number` as a nested message.
-    pub fn sub(&self, number: u32) -> Result<Option<Message<'a>>, EasyOfficeError> {
+    pub fn sub(&self, number: u32) -> Result<Option<Message<'a>>, ConsorsOfficeError> {
         self.bytes(number)
             .map(|b| Message::parse_at(b, self.depth.saturating_add(1)))
             .transpose()
     }
 
     /// Decodes every length-delimited value of `number` as nested messages.
-    pub fn subs(&self, number: u32) -> Result<Vec<Message<'a>>, EasyOfficeError> {
+    pub fn subs(&self, number: u32) -> Result<Vec<Message<'a>>, ConsorsOfficeError> {
         let mut out = Vec::new();
         self.for_each_sub(number, |m| {
             out.push(m);
@@ -276,8 +276,8 @@ impl<'a> Message<'a> {
     pub fn for_each_sub(
         &self,
         number: u32,
-        mut f: impl FnMut(Message<'a>) -> Result<(), EasyOfficeError>,
-    ) -> Result<(), EasyOfficeError> {
+        mut f: impl FnMut(Message<'a>) -> Result<(), ConsorsOfficeError>,
+    ) -> Result<(), ConsorsOfficeError> {
         let next_depth = self.depth.saturating_add(1);
         for field in &self.fields {
             if field.number == number {
@@ -350,14 +350,14 @@ pub struct ArchiveInfo {
 }
 
 /// Parses an `ArchiveInfo` (`identifier = 1`, repeated `MessageInfo = 2`).
-pub fn parse_archive_info(buf: &[u8]) -> Result<ArchiveInfo, EasyOfficeError> {
+pub fn parse_archive_info(buf: &[u8]) -> Result<ArchiveInfo, ConsorsOfficeError> {
     let m = Message::parse(buf)?;
     let identifier = m
         .varint(1)
         .ok_or_else(|| bad("ArchiveInfo without identifier"))?;
     let infos = m.subs(2)?;
     if infos.len() > MAX_MESSAGE_INFOS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "ArchiveInfo의 MessageInfo 수 한도 초과".to_string(),
         ));
     }
@@ -384,7 +384,7 @@ pub fn parse_archive_info(buf: &[u8]) -> Result<ArchiveInfo, EasyOfficeError> {
     })
 }
 
-fn skip_wire_field(buf: &[u8], pos: &mut usize, wire_type: u64) -> Result<(), EasyOfficeError> {
+fn skip_wire_field(buf: &[u8], pos: &mut usize, wire_type: u64) -> Result<(), ConsorsOfficeError> {
     match wire_type {
         0 => {
             read_varint(buf, pos)?;
@@ -413,14 +413,14 @@ fn skip_wire_field(buf: &[u8], pos: &mut usize, wire_type: u64) -> Result<(), Ea
     Ok(())
 }
 
-fn parse_message_info_fast(buf: &[u8]) -> Result<(u32, usize), EasyOfficeError> {
+fn parse_message_info_fast(buf: &[u8]) -> Result<(u32, usize), ConsorsOfficeError> {
     let mut pos = 0usize;
     let mut fields = 0usize;
     let mut type_id: Option<u32> = None;
     let mut length: Option<usize> = None;
     while pos < buf.len() {
         if fields >= MAX_PROTO_FIELDS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "Pages protobuf 필드 수 한도 초과".to_string(),
             ));
         }
@@ -460,7 +460,7 @@ pub struct ArchiveHeader {
 }
 
 /// Zero-allocation parser for `ArchiveInfo`: returns `ArchiveHeader` on the stack.
-pub fn parse_archive_header(buf: &[u8]) -> Result<ArchiveHeader, EasyOfficeError> {
+pub fn parse_archive_header(buf: &[u8]) -> Result<ArchiveHeader, ConsorsOfficeError> {
     let mut pos = 0usize;
     let mut fields = 0usize;
     let mut identifier: Option<u64> = None;
@@ -468,7 +468,7 @@ pub fn parse_archive_header(buf: &[u8]) -> Result<ArchiveHeader, EasyOfficeError
     let mut count = 0usize;
     while pos < buf.len() {
         if fields >= MAX_PROTO_FIELDS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "Pages protobuf 필드 수 한도 초과".to_string(),
             ));
         }
@@ -491,7 +491,7 @@ pub fn parse_archive_header(buf: &[u8]) -> Result<ArchiveHeader, EasyOfficeError
                     .ok_or_else(|| bad("length-delimited truncated"))?;
                 pos = end;
                 if count >= MAX_MESSAGE_INFOS {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                         "ArchiveInfo의 MessageInfo 수 한도 초과".to_string(),
                     ));
                 }

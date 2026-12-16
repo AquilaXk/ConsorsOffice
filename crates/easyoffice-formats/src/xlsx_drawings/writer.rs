@@ -19,7 +19,7 @@ use crate::sheet_styling::sheet_shapes::{
 };
 use crate::sheet_styling::xlsx_charts::{build_chart_xml, CHART_CONTENT_TYPE, CHART_REL_TYPE};
 use crate::sheet_styling::SheetStyling;
-use crate::{EasyOfficeError, OdsUnpacked, XlsxFormulaCache, XmlSanitizer};
+use crate::{ConsorsOfficeError, OdsUnpacked, XlsxFormulaCache, XmlSanitizer};
 
 pub(super) type CellPoint = (u32, u32, u32, u32);
 
@@ -48,7 +48,7 @@ impl<'a> DrawingWriter<'a> {
         sheets: &'a [OdsUnpacked],
         caches: &'a [XlsxFormulaCache],
         stylings: &[SheetStyling],
-    ) -> Result<Self, EasyOfficeError> {
+    ) -> Result<Self, ConsorsOfficeError> {
         validate_workbook_charts(stylings)?;
         validate_workbook_sheet_images(stylings)?;
         validate_workbook_sheet_shapes(stylings)?;
@@ -78,7 +78,7 @@ impl<'a> DrawingWriter<'a> {
         &mut self,
         sheet_name: &str,
         styling: Option<&SheetStyling>,
-    ) -> Result<SheetDrawingPart, EasyOfficeError> {
+    ) -> Result<SheetDrawingPart, ConsorsOfficeError> {
         let charts = styling.map_or(&[][..], |st| &st.charts[..]);
         let images = styling.map_or(&[][..], |st| &st.images[..]);
         let shapes = styling.map_or(&[][..], |st| &st.shapes[..]);

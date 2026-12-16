@@ -251,7 +251,7 @@ mod tests {
 
     #[test]
     fn state_round_trips_through_the_data_directory() {
-        let dir = std::env::temp_dir().join(format!("easyoffice-wstate-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("consorsoffice-wstate-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         assert_eq!(WindowGeometry::load(&dir), None, "no file yet");
         SAMPLE.save(&dir).unwrap();

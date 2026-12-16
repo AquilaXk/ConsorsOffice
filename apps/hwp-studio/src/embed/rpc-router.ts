@@ -1,4 +1,4 @@
-// EasyOffice fork of rhwp-studio/src/embed/rpc-router.ts: plugin.* methods are removed and
+// ConsorsOffice fork of rhwp-studio/src/embed/rpc-router.ts: plugin.* methods are removed and
 // createBlankDocument, verifyBytes, setShellContext, getPrintPages, getSaveProtection, clearSaveProtection, exportHwpProtected, exportHwpxProtected, verifyProtectedBytes, enableHostFonts, hostFontsReply, setDragOver, readParagraphRange and applyCopilotEdits are added. See config/rhwp-studio-overrides.json.
 import { parsePrintBatchRange, type PrintBatchResult } from './print-batch.ts';
 import {
@@ -54,36 +54,36 @@ export interface EmbedRpcHandlers {
     skipUnsavedGuard: boolean,
     suppressDialogs: boolean,
   ): Promise<{ pageCount: number }>;
-  /** EasyOffice extension (blank-document-v1): replace the current document with a new blank one. */
+  /** ConsorsOffice extension (blank-document-v1): replace the current document with a new blank one. */
   createBlankDocument(skipUnsavedGuard: boolean): Promise<{ pageCount: number }>;
-  /** EasyOffice extension (verify-bytes-v1): parse bytes in a throw-away document; rejects when unreadable. */
+  /** ConsorsOffice extension (verify-bytes-v1): parse bytes in a throw-away document; rejects when unreadable. */
   verifyBytes(data: Uint8Array): Promise<{ ok: true; pageCount: number; format: string }>;
-  /** EasyOffice extension (shell-context-v1): the shell's theme and recent documents. */
+  /** ConsorsOffice extension (shell-context-v1): the shell's theme and recent documents. */
   setShellContext(context: unknown): Promise<{ applied: true }>;
-  /** EasyOffice extension (print-pages-v1): a batch of print-profile page SVGs with paper sizes. */
+  /** ConsorsOffice extension (print-pages-v1): a batch of print-profile page SVGs with paper sizes. */
   getPrintPages(from: number, count: number): Promise<PrintBatchResult>;
-  /** EasyOffice extension (save-protection-v1): whether the document was opened with a password. Never the password itself. */
+  /** ConsorsOffice extension (save-protection-v1): whether the document was opened with a password. Never the password itself. */
   getSaveProtection(): Promise<{ passwordProtected: boolean; passwordSet: boolean }>;
-  /** EasyOffice extension (save-password-v1): the bytes with the password set by 문서 암호 설정. The password never crosses the port. */
+  /** ConsorsOffice extension (save-password-v1): the bytes with the password set by 문서 암호 설정. The password never crosses the port. */
   exportHwpProtected(): Promise<Uint8Array>;
   exportHwpxProtected(): Promise<Uint8Array>;
-  /** EasyOffice extension (save-password-v1): read bytes back with that password; rejects when they cannot be read. */
+  /** ConsorsOffice extension (save-password-v1): read bytes back with that password; rejects when they cannot be read. */
   verifyProtectedBytes(data: Uint8Array): Promise<{ ok: true; pageCount: number; format: string }>;
-  /** EasyOffice extension (save-protection-v1): the shell wrote an unprotected copy, so the flag no longer applies. */
+  /** ConsorsOffice extension (save-protection-v1): the shell wrote an unprotected copy, so the flag no longer applies. */
   clearSaveProtection(): Promise<{ cleared: true }>;
-  /** EasyOffice extension (host-fonts-v1): use the fonts the shell lists as the host font catalog. */
+  /** ConsorsOffice extension (host-fonts-v1): use the fonts the shell lists as the host font catalog. */
   enableHostFonts(): Promise<{ enabled: true }>;
-  /** EasyOffice extension (host-fonts-v1): the shell's answer to a `shell_fonts` event. */
+  /** ConsorsOffice extension (host-fonts-v1): the shell's answer to a `shell_fonts` event. */
   hostFontsReply(params: Record<string, unknown>): Promise<{ accepted: boolean }>;
-  /** EasyOffice extension (drag-over-v1): show or hide the drop highlight (`drag-over` class) on the scroll container. */
+  /** ConsorsOffice extension (drag-over-v1): show or hide the drop highlight (`drag-over` class) on the scroll container. */
   setDragOver(active: boolean): Promise<{ applied: true }>;
-  /** EasyOffice extension (copilot-v1): bounded plain-text paragraph range read for Copilot context and tools. */
+  /** ConsorsOffice extension (copilot-v1): bounded plain-text paragraph range read for Copilot context and tools. */
   readParagraphRange(params: ReadParagraphRangeParams): Promise<ReadParagraphRangeResult>;
-  /** EasyOffice extension (copilot-v1): single-snapshot batch paragraph replacement/append for Copilot. */
+  /** ConsorsOffice extension (copilot-v1): single-snapshot batch paragraph replacement/append for Copilot. */
   applyCopilotEdits(params: ApplyCopilotEditsParams): Promise<ApplyCopilotEditsResult>;
-  /** EasyOffice extension (copilot-v1): ephemeral single-paragraph typing preview with caret rect (no undo snapshot). */
+  /** ConsorsOffice extension (copilot-v1): ephemeral single-paragraph typing preview with caret rect (no undo snapshot). */
   previewCopilotText(params: PreviewCopilotTextParams): Promise<PreviewCopilotTextResult & { caret: CaretRect }>;
-  /** EasyOffice extension (caret-rect-v1): the caret box in the editor's own viewport coordinates, read only (the shell adds the frame offset). */
+  /** ConsorsOffice extension (caret-rect-v1): the caret box in the editor's own viewport coordinates, read only (the shell adds the frame offset). */
   getCaretRect(): Promise<CaretRect>;
   pageCount(): Promise<number>;
   getRendererDiagnostics(page: number): Promise<EmbedRendererDiagnosticsV1>;
@@ -96,7 +96,7 @@ export interface EmbedRpcHandlers {
   getHmlSaveState(): Promise<HmlSaveState>;
   exportHwpVerify(): Promise<unknown>;
   notifySaved(fileName?: string): Promise<EmbedNotifySavedResult>;
-  /** EasyOffice extension (refresh-filename-fields-v1): update `%pat $F` file-name code fields to `fileName`. */
+  /** ConsorsOffice extension (refresh-filename-fields-v1): update `%pat $F` file-name code fields to `fileName`. */
   refreshFileNameFields(fileName: string): Promise<{ changed: number }>;
   getDocumentState(): Promise<RhwpDocumentStateV1>;
   getSelectionContext(): Promise<RhwpSelectionContextV1>;

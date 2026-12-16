@@ -2,28 +2,28 @@
 //! is opened, the rules the page sends to a sheet session and when it saves, and the packed
 //! appearance of formatted cells.
 //!
-//! Every limit of `easyoffice_formats::sheet_rules` is enforced on input; an input over a limit is
+//! Every limit of `consorsoffice_formats::sheet_rules` is enforced on input; an input over a limit is
 //! refused, not trimmed.
 
 use crate::sheet_look_json::{parse_borders, write_borders};
-use crate::EasyOfficeIpcRouter;
-use easyoffice_formats::base64_codec;
-use easyoffice_formats::{
+use crate::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::base64_codec;
+use consorsoffice_formats::{
     format_sqref, icon_set_index, parse_sqref, CellBorders, CfBarAxis, CfBarDirection, CfKind,
-    CfRule, CfStyle, CfValue, Cmp, DataValidation, DvAlert, DvKind, EasyOfficeError, SheetRules,
+    CfRule, CfStyle, CfValue, Cmp, ConsorsOfficeError, DataValidation, DvAlert, DvKind, SheetRules,
     StrictJsonValue, TextOp, TimePeriod, ValueKind, DEFAULT_BAR_AXIS_COLOR, DEFAULT_BAR_NEGATIVE,
     DEFAULT_BAR_POSITIVE, ICON_SETS, MAX_RULES_PER_SHEET, MAX_RULE_STOPS, MAX_RULE_TEXT_CHARS,
 };
-use easyoffice_sheet::{encode_visuals, CellVisual};
+use consorsoffice_sheet::{encode_visuals, CellVisual};
 use std::fmt::Write;
 
 type Fields = [(String, StrictJsonValue)];
 
-fn bad(what: &str) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(format!("규칙 JSON이 올바르지 않습니다: {what}"))
+fn bad(what: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(format!("규칙 JSON이 올바르지 않습니다: {what}"))
 }
 
-fn text<'a>(f: &'a Fields, key: &str) -> Result<&'a str, EasyOfficeError> {
+fn text<'a>(f: &'a Fields, key: &str) -> Result<&'a str, ConsorsOfficeError> {
     match StrictJsonValue::get_field(f, key) {
         None | Some(StrictJsonValue::Null) => Ok(""),
         Some(StrictJsonValue::Str(s)) if s.chars().count() <= MAX_RULE_TEXT_CHARS => Ok(s),
@@ -37,7 +37,7 @@ fn flag(f: &Fields, key: &str, default: bool) -> bool {
         .unwrap_or(default)
 }
 
-fn flag_strict(f: &Fields, key: &str, default: bool) -> Result<bool, EasyOfficeError> {
+fn flag_strict(f: &Fields, key: &str, default: bool) -> Result<bool, ConsorsOfficeError> {
     match StrictJsonValue::get_field(f, key) {
         None | Some(StrictJsonValue::Null) => Ok(default),
         Some(StrictJsonValue::Bool(b)) => Ok(*b),
@@ -45,7 +45,7 @@ fn flag_strict(f: &Fields, key: &str, default: bool) -> Result<bool, EasyOfficeE
     }
 }
 
-fn bar_direction(f: &Fields) -> Result<CfBarDirection, EasyOfficeError> {
+fn bar_direction(f: &Fields) -> Result<CfBarDirection, ConsorsOfficeError> {
     match StrictJsonValue::get_field(f, "dir") {
         None | Some(StrictJsonValue::Null) => Ok(CfBarDirection::Context),
         Some(StrictJsonValue::Str(s)) => CfBarDirection::from_name(s).ok_or_else(|| bad("dir")),
@@ -53,7 +53,7 @@ fn bar_direction(f: &Fields) -> Result<CfBarDirection, EasyOfficeError> {
     }
 }
 
-fn bar_axis(f: &Fields) -> Result<CfBarAxis, EasyOfficeError> {
+fn bar_axis(f: &Fields) -> Result<CfBarAxis, ConsorsOfficeError> {
     match StrictJsonValue::get_field(f, "axis") {
         None | Some(StrictJsonValue::Null) => Ok(CfBarAxis::Automatic),
         Some(StrictJsonValue::Str(s)) => CfBarAxis::from_name(s).ok_or_else(|| bad("axis")),
@@ -61,7 +61,7 @@ fn bar_axis(f: &Fields) -> Result<CfBarAxis, EasyOfficeError> {
     }
 }
 
-fn count(f: &Fields, key: &str, default: u32) -> Result<u32, EasyOfficeError> {
+fn count(f: &Fields, key: &str, default: u32) -> Result<u32, ConsorsOfficeError> {
     match StrictJsonValue::get_field(f, key) {
         None | Some(StrictJsonValue::Null) => Ok(default),
         Some(v) => v
@@ -71,7 +71,7 @@ fn count(f: &Fields, key: &str, default: u32) -> Result<u32, EasyOfficeError> {
     }
 }
 
-fn color(f: &Fields, key: &str) -> Result<Option<u32>, EasyOfficeError> {
+fn color(f: &Fields, key: &str) -> Result<Option<u32>, ConsorsOfficeError> {
     let t = text(f, key)?;
     if t.is_empty() {
         return Ok(None);
@@ -83,11 +83,11 @@ fn color(f: &Fields, key: &str) -> Result<Option<u32>, EasyOfficeError> {
     u32::from_str_radix(hex, 16).map(Some).map_err(|_| bad(key))
 }
 
-fn object<'a>(v: &'a StrictJsonValue, what: &str) -> Result<&'a Fields, EasyOfficeError> {
+fn object<'a>(v: &'a StrictJsonValue, what: &str) -> Result<&'a Fields, ConsorsOfficeError> {
     v.as_object().ok_or_else(|| bad(what))
 }
 
-fn value(v: &StrictJsonValue) -> Result<CfValue, EasyOfficeError> {
+fn value(v: &StrictJsonValue) -> Result<CfValue, ConsorsOfficeError> {
     let f = object(v, "threshold")?;
     let kind = ValueKind::from_name(text(f, "k")?).ok_or_else(|| bad("k"))?;
     let mut out = CfValue::new(kind, text(f, "v")?);
@@ -95,7 +95,7 @@ fn value(v: &StrictJsonValue) -> Result<CfValue, EasyOfficeError> {
     Ok(out)
 }
 
-fn values(f: &Fields, key: &str) -> Result<Vec<StrictJsonValue>, EasyOfficeError> {
+fn values(f: &Fields, key: &str) -> Result<Vec<StrictJsonValue>, ConsorsOfficeError> {
     match StrictJsonValue::get_field(f, key) {
         None => Ok(Vec::new()),
         Some(v) => {
@@ -108,7 +108,7 @@ fn values(f: &Fields, key: &str) -> Result<Vec<StrictJsonValue>, EasyOfficeError
     }
 }
 
-fn ranges(f: &Fields) -> Result<Vec<easyoffice_formats::CellBox>, EasyOfficeError> {
+fn ranges(f: &Fields) -> Result<Vec<consorsoffice_formats::CellBox>, ConsorsOfficeError> {
     let r = parse_sqref(text(f, "r")?);
     if r.is_empty() {
         return Err(bad("r"));
@@ -116,7 +116,7 @@ fn ranges(f: &Fields) -> Result<Vec<easyoffice_formats::CellBox>, EasyOfficeErro
     Ok(r)
 }
 
-fn kind(f: &Fields) -> Result<CfKind, EasyOfficeError> {
+fn kind(f: &Fields) -> Result<CfKind, ConsorsOfficeError> {
     let t = text(f, "t")?;
     Ok(match t {
         "cellIs" => CfKind::CellIs {
@@ -206,7 +206,7 @@ fn kind(f: &Fields) -> Result<CfKind, EasyOfficeError> {
     })
 }
 
-fn cf_rule(v: &StrictJsonValue) -> Result<CfRule, EasyOfficeError> {
+fn cf_rule(v: &StrictJsonValue) -> Result<CfRule, ConsorsOfficeError> {
     let f = object(v, "cf")?;
     Ok(CfRule {
         ranges: ranges(f)?,
@@ -223,14 +223,14 @@ fn cf_rule(v: &StrictJsonValue) -> Result<CfRule, EasyOfficeError> {
 }
 
 /// The `bd` of a rule: `{"t":"thin:ff0000", ...}`, the edge format of a cell's border (`sheet_look_json`).
-fn borders(f: &Fields) -> Result<CellBorders, EasyOfficeError> {
+fn borders(f: &Fields) -> Result<CellBorders, ConsorsOfficeError> {
     match StrictJsonValue::get_field(f, "bd") {
         None | Some(StrictJsonValue::Null) => Ok(CellBorders::NONE),
         Some(v) => parse_borders(v).map_err(|_| bad("bd")),
     }
 }
 
-fn validation(v: &StrictJsonValue) -> Result<DataValidation, EasyOfficeError> {
+fn validation(v: &StrictJsonValue) -> Result<DataValidation, ConsorsOfficeError> {
     let f = object(v, "dv")?;
     let kind = DvKind::from_name(text(f, "t")?).ok_or_else(|| bad("t"))?;
     let mut dv = DataValidation::new(ranges(f)?, kind);
@@ -250,9 +250,9 @@ fn validation(v: &StrictJsonValue) -> Result<DataValidation, EasyOfficeError> {
 }
 
 /// Parses `{cf:[..], dv:[..]}`.
-pub(crate) fn parse_rules(v: &StrictJsonValue) -> Result<SheetRules, EasyOfficeError> {
+pub(crate) fn parse_rules(v: &StrictJsonValue) -> Result<SheetRules, ConsorsOfficeError> {
     let f = object(v, "rules")?;
-    let list = |key: &str| -> Result<&[StrictJsonValue], EasyOfficeError> {
+    let list = |key: &str| -> Result<&[StrictJsonValue], ConsorsOfficeError> {
         match StrictJsonValue::get_field(f, key) {
             None | Some(StrictJsonValue::Null) => Ok(&[]),
             Some(v) => v.as_array().ok_or_else(|| bad(key)),
@@ -260,7 +260,7 @@ pub(crate) fn parse_rules(v: &StrictJsonValue) -> Result<SheetRules, EasyOfficeE
     };
     let (cf, dv) = (list("cf")?, list("dv")?);
     if cf.len() + dv.len() > MAX_RULES_PER_SHEET {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "시트 하나의 규칙은 최대 {MAX_RULES_PER_SHEET}개입니다."
         )));
     }
@@ -273,7 +273,7 @@ pub(crate) fn parse_rules(v: &StrictJsonValue) -> Result<SheetRules, EasyOfficeE
 }
 
 /// The `today` of the page (a spreadsheet serial, 1 to 2,958,465), if it sent one.
-fn today(f: &Fields) -> Result<Option<i64>, EasyOfficeError> {
+fn today(f: &Fields) -> Result<Option<i64>, ConsorsOfficeError> {
     match StrictJsonValue::get_field(f, "today") {
         None | Some(StrictJsonValue::Null) => Ok(None),
         Some(v) => v
@@ -286,7 +286,7 @@ fn today(f: &Fields) -> Result<Option<i64>, EasyOfficeError> {
 
 fn q(out: &mut String, s: &str) {
     out.push('"');
-    out.push_str(&EasyOfficeIpcRouter::escape_json_str(s));
+    out.push_str(&ConsorsOfficeIpcRouter::escape_json_str(s));
     out.push('"');
 }
 
@@ -477,7 +477,7 @@ pub(crate) fn rules_json(rules: &SheetRules) -> String {
     out
 }
 
-/// `{"pal":[rgb..],"w":"<base64 of little-endian u32 words>"}` (layout in `easyoffice_sheet`'s
+/// `{"pal":[rgb..],"w":"<base64 of little-endian u32 words>"}` (layout in `consorsoffice_sheet`'s
 /// packed visuals).
 pub(crate) fn visuals_json(visuals: &[CellVisual]) -> String {
     let packed = encode_visuals(visuals);
@@ -563,12 +563,12 @@ mod tests {
         }
     }
 
-    /// Sizes the rule border adds (PD-284): `cargo test -p easyoffice-app --release border_size_report -- --ignored --nocapture`.
+    /// Sizes the rule border adds (PD-284): `cargo test -p consorsoffice-app --release border_size_report -- --ignored --nocapture`.
     #[test]
     #[ignore = "measurement harness"]
     fn border_size_report() {
-        use easyoffice_formats::{BorderEdge, BorderLine};
-        use easyoffice_sheet::PackedCellCoordinate;
+        use consorsoffice_formats::{BorderEdge, BorderLine};
+        use consorsoffice_sheet::PackedCellCoordinate;
         // The model before the border: the fields it had.
         #[expect(dead_code, reason = "baseline struct kept for size_of regression test")]
         struct OldStyle(Option<u32>, Option<u32>, u8);

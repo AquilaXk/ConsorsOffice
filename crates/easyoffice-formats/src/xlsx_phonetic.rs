@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 
 use crate::xml_stream::{unescape_cow, Attrs, XmlEvent, XmlReader};
-use crate::{EasyOfficeError, XmlSanitizer};
+use crate::{ConsorsOfficeError, XmlSanitizer};
 
 pub const MAX_PHONETIC_RUNS_PER_CELL: usize = 256;
 pub const MAX_PHONETIC_TEXT_BYTES: usize = 32_767 * 4;
@@ -286,10 +286,10 @@ impl PhoneticScan {
         self.align = PhoneticAlign::NoControl;
     }
 
-    pub(crate) fn start_rph(&mut self, attrs: &Attrs<'_>) -> Result<(), EasyOfficeError> {
+    pub(crate) fn start_rph(&mut self, attrs: &Attrs<'_>) -> Result<(), ConsorsOfficeError> {
         self.seen_rph += 1;
         if self.seen_rph > MAX_PHONETIC_RUNS_PER_CELL {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "XLSX 셀당 후리가나(rPh) 실행 구간 수가 허용 상한을 초과했습니다.".to_string(),
             ));
         }
@@ -311,13 +311,13 @@ impl PhoneticScan {
         self.in_t = true;
     }
 
-    pub(crate) fn push_text(&mut self, text: &str) -> Result<(), EasyOfficeError> {
+    pub(crate) fn push_text(&mut self, text: &str) -> Result<(), ConsorsOfficeError> {
         if !self.in_t {
             return Ok(());
         }
         let next = self.total_bytes.saturating_add(text.len());
         if next > MAX_PHONETIC_TEXT_BYTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "XLSX 셀 후리가나(rPh) 누적 바이트가 허용 상한을 초과했습니다.".to_string(),
             ));
         }
@@ -706,7 +706,7 @@ impl SharedStrings {
 }
 
 /// Streams `xl/sharedStrings.xml` `<si>` entries into [`SharedStrings`], enforcing bounded counts and bytes.
-pub(crate) fn read_shared_strings(xml: &str) -> Result<SharedStrings, EasyOfficeError> {
+pub(crate) fn read_shared_strings(xml: &str) -> Result<SharedStrings, ConsorsOfficeError> {
     let mut table = SharedStrings::default();
     let mut reader = XmlReader::unbounded(xml);
     let mut item_start: Option<usize> = None;
@@ -719,7 +719,7 @@ pub(crate) fn read_shared_strings(xml: &str) -> Result<SharedStrings, EasyOffice
         match event {
             XmlEvent::Start { name: "si", .. } => {
                 if table.ends.len() >= MAX_SST_ITEMS {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                         "XLSX 공유 문자열(SST) 항목 수가 상한을 초과했습니다.".to_string(),
                     ));
                 }
@@ -767,7 +767,7 @@ pub(crate) fn read_shared_strings(xml: &str) -> Result<SharedStrings, EasyOffice
             }
             XmlEvent::Text(text) if in_text => {
                 if table.text.len().saturating_add(text.len()) > MAX_SST_TOTAL_BYTES {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                         "XLSX 공유 문자열(SST) 누적 바이트가 상한(128 MiB)을 초과했습니다."
                             .to_string(),
                     ));
@@ -777,7 +777,7 @@ pub(crate) fn read_shared_strings(xml: &str) -> Result<SharedStrings, EasyOffice
             XmlEvent::Text(text) if item_start.is_some() && phonetic_depth == 1 => {
                 sst_ph_bytes = sst_ph_bytes.saturating_add(text.len());
                 if table.text.len().saturating_add(sst_ph_bytes) > MAX_SST_TOTAL_BYTES {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                         "XLSX 공유 문자열(SST) 누적 바이트가 상한(128 MiB)을 초과했습니다."
                             .to_string(),
                     ));

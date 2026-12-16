@@ -4,7 +4,7 @@
 use std::fmt::Write;
 
 use crate::xml_stream::{attr, XmlEvent};
-use crate::{EasyOfficeError, RichDocument, XmlSanitizer, ZipArchiveCodec};
+use crate::{ConsorsOfficeError, RichDocument, XmlSanitizer, ZipArchiveCodec};
 
 pub const MAX_FORM_CONTROLS_PER_DOC: usize = 256;
 pub const MAX_FORM_DROPDOWN_OPTIONS: usize = 64;
@@ -326,7 +326,7 @@ impl DocxFormReaderState {
 }
 
 /// Converts an already-packed DOCX archive into a `.dotx` WordprocessingML template archive.
-pub fn docx_bytes_to_dotx(docx: &[u8]) -> Result<Vec<u8>, EasyOfficeError> {
+pub fn docx_bytes_to_dotx(docx: &[u8]) -> Result<Vec<u8>, ConsorsOfficeError> {
     let entries = ZipArchiveCodec::unpack(docx, &crate::ZipSecurityPolicy::default())?;
     let packed: Vec<(String, Vec<u8>)> = entries
         .into_iter()
@@ -347,7 +347,7 @@ pub fn docx_bytes_to_dotx(docx: &[u8]) -> Result<Vec<u8>, EasyOfficeError> {
 
 /// Packs a [`RichDocument`] as a WordprocessingML template (`.dotx`), setting the main part
 /// content type to `wordprocessingml.template.main+xml` (`PD-426`).
-pub fn pack_dotx_rich(doc: &RichDocument) -> Result<Vec<u8>, EasyOfficeError> {
+pub fn pack_dotx_rich(doc: &RichDocument) -> Result<Vec<u8>, ConsorsOfficeError> {
     let mut entries = crate::rich_writers::docx_rich_entries(doc)?;
     for (name, bytes) in &mut entries {
         if name == "[Content_Types].xml" {

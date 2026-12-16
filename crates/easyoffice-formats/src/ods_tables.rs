@@ -26,7 +26,7 @@ use crate::sheet_styling::ods_filter;
 use crate::sheet_styling::ods_names::{quote, split_address};
 use crate::sheet_styling::xlsx_layout::{add_run, intersect_runs, subtract_runs};
 use crate::sheet_table::{unique_table_names, SheetTable, TableRegistry};
-use crate::{CellBox, EasyOfficeError, SheetStyling, XmlSanitizer};
+use crate::{CellBox, ConsorsOfficeError, SheetStyling, XmlSanitizer};
 
 const ANONYMOUS_PREFIX: &str = "__Anonymous_";
 const SHEET_FILTER_PREFIX: &str = "__Anonymous_Sheet_DB__";
@@ -149,7 +149,7 @@ pub(crate) fn database_ranges_xml(stylings: &[SheetStyling], sheets: &[&str]) ->
 pub(crate) fn read_tables(
     content: &str,
     stylings: &mut [(String, SheetStyling)],
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     if !content.contains("table:database-range") {
         stylings
             .iter_mut()
@@ -391,7 +391,7 @@ mod tests {
         xml.push_str("</table:database-ranges>");
         assert!(matches!(
             read_tables(&xml, &mut [sheet("Data")]),
-            Err(EasyOfficeError::ResourceBudgetExceeded(_))
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
         ));
     }
 

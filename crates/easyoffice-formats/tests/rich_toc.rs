@@ -2,7 +2,7 @@
 //! Contents" and the ODT writer in `text:table-of-content`; both readers give the title and the entry
 //! levels back, and a heading is never mistaken for a TOC paragraph.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DecodedContent, DocumentFormat, RichBlock, RichDocument, RichParagraph, RichRun, RichToc,
     UniversalFormatConverter, ZipArchiveCodec, ZipSecurityPolicy,
 };
@@ -236,7 +236,7 @@ fn hwpx_leaves_a_bookmark_link_as_plain_text() {
 
 #[test]
 fn only_a_canonical_toc_bookmark_is_an_in_document_target() {
-    use easyoffice_formats::safe_link_target;
+    use consorsoffice_formats::safe_link_target;
     assert_eq!(safe_link_target("#_Toc12"), Some("#_Toc12"));
     assert_eq!(safe_link_target("#_Toc4294967295"), Some("#_Toc4294967295"));
     for bad in [

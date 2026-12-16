@@ -4,8 +4,8 @@
 
 use std::time::Instant;
 
-use easyoffice_formats::{
-    deflate_zlib, encode_slide_pdf, ChartKind, ChartLegendPos, EasyOfficeError, IeeeCrc32,
+use consorsoffice_formats::{
+    deflate_zlib, encode_slide_pdf, ChartKind, ChartLegendPos, ConsorsOfficeError, IeeeCrc32,
     OdfCodec, OoxmlCodec, PdfSerializer, RichImage, RichSlide, RichSlideDeck, SlideAspect,
     SlideBox, SlideChartSeries, SlideElement, SlideMasterLayout, SlideOrientation,
     SlidePlaceholderRole, SlideShapeType, SlideTextAlign, SlideTransition, ZipArchiveCodec,
@@ -687,7 +687,7 @@ fn hostile_slide_inputs_fail_closed() {
     });
     assert!(matches!(
         OoxmlCodec::pack_pptx_rich(&bad, false),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // Exceed MAX_ELEMENTS_PER_SLIDE (256)
@@ -720,7 +720,7 @@ fn hostile_slide_inputs_fail_closed() {
     });
     assert!(matches!(
         flood.validate(),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // PPTX path traversal in slide relationships fails closed
@@ -731,7 +731,7 @@ fn hostile_slide_inputs_fail_closed() {
     ]).unwrap();
     assert!(matches!(
         OoxmlCodec::unpack_pptx_rich(&trav),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
 
     // ODP xlink:href traversal fails closed
@@ -741,7 +741,7 @@ fn hostile_slide_inputs_fail_closed() {
     ]).unwrap();
     assert!(matches!(
         OdfCodec::unpack_odp_rich(&odp_trav),
-        Err(EasyOfficeError::SecurityViolation(_))
+        Err(ConsorsOfficeError::SecurityViolation(_))
     ));
 }
 

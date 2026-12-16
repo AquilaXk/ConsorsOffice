@@ -271,7 +271,7 @@ fn zip_documents_give_their_stored_or_deflated_thumbnail() {
         ("Preview/PrvImage.png", 0, png.clone(), png.len()),
     ]);
     assert_eq!(extract(stored).unwrap().bytes, png);
-    let packed = easyoffice_formats::deflate_raw(&png);
+    let packed = consorsoffice_formats::deflate_raw(&png);
     let deflated = zip(&[("docProps/thumbnail.jpeg", 8, packed, png.len())]);
     let found = extract(deflated).unwrap();
     assert_eq!(
@@ -377,7 +377,7 @@ fn zip_thumbnails_with_other_names_types_or_limits_are_ignored() {
         .is_none(),
         "over the limit"
     );
-    let bomb = easyoffice_formats::deflate_raw(&vec![0x42_u8; MAX_THUMBNAIL_BYTES * 8]);
+    let bomb = consorsoffice_formats::deflate_raw(&vec![0x42_u8; MAX_THUMBNAIL_BYTES * 8]);
     assert!(
         extract(zip(&[(
             "docProps/thumbnail.png",
@@ -450,7 +450,7 @@ fn the_page_gets_base64_and_the_type() {
     });
     assert_eq!(view.mime, "image/gif");
     assert_eq!(
-        easyoffice_formats::base64_codec::decode(&view.base64).unwrap(),
+        consorsoffice_formats::base64_codec::decode(&view.base64).unwrap(),
         GIF
     );
 }

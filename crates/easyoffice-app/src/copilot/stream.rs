@@ -4,7 +4,7 @@
 //!
 //! OpenAI·Anthropic·Google Gemini 공식 스트리밍 명세 기반 SSE/JSON 배열 증분 파서 및 도구 호출 조립기.
 
-use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
+use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
 
 use super::providers::{extract_provider_completion_full, CompletionExtract};
 use super::schema::{synthesize_completion_from_tools, NativeToolInvocation};
@@ -41,13 +41,13 @@ pub enum StreamFinishError {
     /// 종료 신호 없이 스트림이 끊겼거나 JSON 배열이 닫히지 않았다(`seq == 0`이면 재시도 가능).
     Interrupted(String),
     /// 거부(`refusal`/`content_filter`), 인자 JSON 손상, 프로토콜/상한 위반 등 재시도 불가 오류.
-    Fatal(EasyOfficeError),
+    Fatal(ConsorsOfficeError),
 }
 
 impl StreamFinishError {
-    pub fn into_easyoffice_error(self) -> EasyOfficeError {
+    pub fn into_consorsoffice_error(self) -> ConsorsOfficeError {
         match self {
-            Self::Interrupted(msg) => EasyOfficeError::InvalidArgument(msg),
+            Self::Interrupted(msg) => ConsorsOfficeError::InvalidArgument(msg),
             Self::Fatal(err) => err,
         }
     }
@@ -774,33 +774,35 @@ impl StreamAssembler {
         self.refusal.as_deref()
     }
 
-    pub fn finish(self, raw_body: &str) -> Result<(String, String), EasyOfficeError> {
+    pub fn finish(self, raw_body: &str) -> Result<(String, String), ConsorsOfficeError> {
         let out = self
             .finish_outcome(raw_body)
-            .map_err(StreamFinishError::into_easyoffice_error)?;
+            .map_err(StreamFinishError::into_consorsoffice_error)?;
         Ok((out.content, out.reasoning))
     }
 
     pub fn finish_with_usage(
         self,
         raw_body: &str,
-    ) -> Result<(String, String, Option<TokenUsage>), EasyOfficeError> {
+    ) -> Result<(String, String, Option<TokenUsage>), ConsorsOfficeError> {
         let out = self
             .finish_outcome(raw_body)
-            .map_err(StreamFinishError::into_easyoffice_error)?;
+            .map_err(StreamFinishError::into_consorsoffice_error)?;
         Ok((out.content, out.reasoning, out.usage))
     }
 
     pub fn finish_outcome(self, raw_body: &str) -> Result<StreamOutcome, StreamFinishError> {
         if let Some(reason) = self.refusal {
-            return Err(StreamFinishError::Fatal(EasyOfficeError::InvalidArgument(
-                format!("안전 정책으로 모델 응답이 거부되었습니다 ({reason})."),
-            )));
+            return Err(StreamFinishError::Fatal(
+                ConsorsOfficeError::InvalidArgument(format!(
+                    "안전 정책으로 모델 응답이 거부되었습니다 ({reason})."
+                )),
+            ));
         }
         if let Some(message) = self.failure {
-            return Err(StreamFinishError::Fatal(EasyOfficeError::InvalidArgument(
-                message,
-            )));
+            return Err(StreamFinishError::Fatal(
+                ConsorsOfficeError::InvalidArgument(message),
+            ));
         }
         match &self.wire {
             Wire::PlainJson(_) => {
@@ -850,9 +852,11 @@ impl StreamAssembler {
             })
             .collect();
         if self.text.is_empty() && invocations.is_empty() {
-            return Err(StreamFinishError::Fatal(EasyOfficeError::InvalidArgument(
-                "모델 응답에서 메시지 본문을 찾을 수 없습니다.".to_string(),
-            )));
+            return Err(StreamFinishError::Fatal(
+                ConsorsOfficeError::InvalidArgument(
+                    "모델 응답에서 메시지 본문을 찾을 수 없습니다.".to_string(),
+                ),
+            ));
         }
         let content = synthesize_completion_from_tools(self.text, &invocations)
             .map_err(StreamFinishError::Fatal)?;

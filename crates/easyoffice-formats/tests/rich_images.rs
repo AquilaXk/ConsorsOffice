@@ -1,7 +1,7 @@
 //! Picture blocks: validation limits, writer output (media parts, references, byte identity),
 //! DOCX round trip and the fallback text of formats without picture support.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     deflate_zlib, DecodedContent, DocumentFormat, RichBlock, RichDocument, RichImage,
     RichImageFormat, RichParagraph, RichRun, UniversalFormatConverter, ZipArchiveCodec,
     ZipSecurityPolicy, MAX_IMAGES_PER_DOCUMENT, MAX_IMAGE_BYTES,

@@ -1,5 +1,5 @@
 pub use crate::parser::normalize_open_formula_references;
-use easyoffice_formats::EasyOfficeError;
+use consorsoffice_formats::ConsorsOfficeError;
 use std::fmt;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -10,9 +10,9 @@ impl PackedCellCoordinate {
     pub const MAX_COLS: u32 = 16_384;
 
     #[inline]
-    pub fn new(row: u32, col: u32) -> Result<Self, EasyOfficeError> {
+    pub fn new(row: u32, col: u32) -> Result<Self, ConsorsOfficeError> {
         if row >= Self::MAX_ROWS || col >= Self::MAX_COLS {
-            return Err(EasyOfficeError::InvalidArgument(format!(
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
                 "셀 좌표가 허용 범위(row < {}, col < {})를 초과했습니다: ({row}, {col})",
                 Self::MAX_ROWS,
                 Self::MAX_COLS
@@ -31,7 +31,7 @@ impl PackedCellCoordinate {
         (self.0 & 0xFFFF_FFFF) as u32
     }
 
-    pub fn parse_col_only(input: &str) -> Result<u32, EasyOfficeError> {
+    pub fn parse_col_only(input: &str) -> Result<u32, ConsorsOfficeError> {
         let trimmed = input.trim();
         let bytes = trimmed.as_bytes();
         let i = if bytes.first() == Some(&b'$') { 1 } else { 0 };
@@ -40,7 +40,7 @@ impl PackedCellCoordinate {
             || letter_slice.len() > 3
             || !letter_slice.iter().all(u8::is_ascii_alphabetic)
         {
-            return Err(EasyOfficeError::InvalidArgument(format!(
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
                 "유효하지 않은 열 주소: {input}"
             )));
         }
@@ -50,14 +50,14 @@ impl PackedCellCoordinate {
         }
         let col = col_acc - 1;
         if col >= Self::MAX_COLS {
-            return Err(EasyOfficeError::InvalidArgument(format!(
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
                 "열 범위 초과: {input}"
             )));
         }
         Ok(col)
     }
 
-    pub fn parse_row_only(input: &str) -> Result<u32, EasyOfficeError> {
+    pub fn parse_row_only(input: &str) -> Result<u32, ConsorsOfficeError> {
         let trimmed = input.trim();
         let bytes = trimmed.as_bytes();
         let i = if bytes.first() == Some(&b'$') { 1 } else { 0 };
@@ -66,7 +66,7 @@ impl PackedCellCoordinate {
             || row_digits[0] == b'0'
             || !row_digits.iter().all(u8::is_ascii_digit)
         {
-            return Err(EasyOfficeError::InvalidArgument(format!(
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
                 "유효하지 않은 행 주소: {input}"
             )));
         }
@@ -76,22 +76,22 @@ impl PackedCellCoordinate {
                 .checked_mul(10)
                 .and_then(|v| v.checked_add((b - b'0') as u32))
                 .ok_or_else(|| {
-                    EasyOfficeError::InvalidArgument(format!("셀 행 번호 오버플로: {input}"))
+                    ConsorsOfficeError::InvalidArgument(format!("셀 행 번호 오버플로: {input}"))
                 })?;
         }
         let row = row_acc - 1;
         if row >= Self::MAX_ROWS {
-            return Err(EasyOfficeError::InvalidArgument(format!(
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
                 "행 범위 초과: {input}"
             )));
         }
         Ok(row)
     }
 
-    pub fn parse_a1(input: &str) -> Result<Self, EasyOfficeError> {
+    pub fn parse_a1(input: &str) -> Result<Self, ConsorsOfficeError> {
         let trimmed = input.trim();
         if trimmed.is_empty() {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "빈 셀 주소입니다.".to_string(),
             ));
         }
@@ -103,7 +103,7 @@ impl PackedCellCoordinate {
 
         while i < bytes.len() && bytes[i].is_ascii_alphabetic() {
             if letter_count >= 3 {
-                return Err(EasyOfficeError::InvalidArgument(format!(
+                return Err(ConsorsOfficeError::InvalidArgument(format!(
                     "유효하지 않은 A1 셀 주소: {input}"
                 )));
             }
@@ -113,7 +113,7 @@ impl PackedCellCoordinate {
             i += 1;
         }
         if letter_count == 0 {
-            return Err(EasyOfficeError::InvalidArgument(format!(
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
                 "유효하지 않은 A1 셀 주소: {input}"
             )));
         }
@@ -125,7 +125,7 @@ impl PackedCellCoordinate {
             || row_digits[0] == b'0'
             || !row_digits.iter().all(u8::is_ascii_digit)
         {
-            return Err(EasyOfficeError::InvalidArgument(format!(
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
                 "유효하지 않은 A1 셀 주소: {input}"
             )));
         }
@@ -135,7 +135,7 @@ impl PackedCellCoordinate {
                 .checked_mul(10)
                 .and_then(|v| v.checked_add((b - b'0') as u32))
                 .ok_or_else(|| {
-                    EasyOfficeError::InvalidArgument(format!("셀 행 번호 오버플로: {input}"))
+                    ConsorsOfficeError::InvalidArgument(format!("셀 행 번호 오버플로: {input}"))
                 })?;
         }
 
@@ -212,7 +212,7 @@ impl CellRange {
     pub fn new(
         start: PackedCellCoordinate,
         end: PackedCellCoordinate,
-    ) -> Result<Self, EasyOfficeError> {
+    ) -> Result<Self, ConsorsOfficeError> {
         // Range references up to the full 1,048,576 x 16,384 grid are valid references.
         // Aggregates stream only populated cells; materialization is bounded by `expand()`
         // (`MAX_EXPANDED_CELL_COUNT`) and dense walks by the evaluation step budget.
@@ -221,14 +221,14 @@ impl CellRange {
             || start.col() >= PackedCellCoordinate::MAX_COLS
             || end.col() >= PackedCellCoordinate::MAX_COLS
         {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "셀 범위가 시트 경계를 벗어났습니다.".to_string(),
             ));
         }
         Ok(Self { start, end })
     }
 
-    pub fn parse_endpoints(lhs: &str, rhs: &str) -> Result<Self, EasyOfficeError> {
+    pub fn parse_endpoints(lhs: &str, rhs: &str) -> Result<Self, ConsorsOfficeError> {
         if let (Ok(start), Ok(end)) = (
             PackedCellCoordinate::parse_a1(lhs),
             PackedCellCoordinate::parse_a1(rhs),
@@ -251,12 +251,12 @@ impl CellRange {
             let end = PackedCellCoordinate::new(r1.max(r2), PackedCellCoordinate::MAX_COLS - 1)?;
             return Self::new(start, end);
         }
-        Err(EasyOfficeError::InvalidArgument(format!(
+        Err(ConsorsOfficeError::InvalidArgument(format!(
             "유효하지 않은 셀 범위: {lhs}:{rhs}"
         )))
     }
 
-    pub fn parse(notation: &str) -> Result<Self, EasyOfficeError> {
+    pub fn parse(notation: &str) -> Result<Self, ConsorsOfficeError> {
         if let Some((lhs, rhs)) = notation.split_once(':') {
             Self::parse_endpoints(lhs, rhs)
         } else {
@@ -265,7 +265,7 @@ impl CellRange {
         }
     }
 
-    pub fn expand(&self) -> Result<Vec<PackedCellCoordinate>, EasyOfficeError> {
+    pub fn expand(&self) -> Result<Vec<PackedCellCoordinate>, ConsorsOfficeError> {
         let min_r = self.start.row().min(self.end.row());
         let max_r = self.start.row().max(self.end.row());
         let min_c = self.start.col().min(self.end.col());
@@ -274,7 +274,7 @@ impl CellRange {
         let cols = (max_c - min_c + 1) as usize;
         let total = rows.saturating_mul(cols);
         if total > Self::MAX_EXPANDED_CELL_COUNT {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "셀 범위 확장 한도 초과".to_string(),
             ));
         }

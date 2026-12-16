@@ -21,7 +21,7 @@ use crate::pdf_stream_parser::{
     step_pdf_non_code_token, unescape_pdf_text, validate_balanced_pdf_literals, ParenJumpTable,
     PdfNonCodeKind, PdfNonCodeStep,
 };
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 pub(super) use pdf_damaged_encrypt::fail_corrupted_or_encrypted;
 use pdf_damaged_encrypt::step_closed_unspliced_single;
 pub(super) use pdf_splice_classifier::{
@@ -40,7 +40,7 @@ pub(super) const MAX_PDF_INDIRECT_OBJECTS: usize = 65_536;
 pub(super) const MAX_PDF_OBJSTM_ENTRIES: usize = 4_096;
 pub(super) const MAX_PDF_COLLECTION_LEN: usize = 16_384;
 pub(super) const MAX_PDF_STRING_BYTES: usize = 1024 * 1024;
-const MODEL_B64_COMMENT_PREFIX: &[u8] = b"%EasyOfficePDFModelBase64:";
+const MODEL_B64_COMMENT_PREFIX: &[u8] = b"%ConsorsOfficePDFModelBase64:";
 
 #[derive(Debug, Clone)]
 pub(super) enum PdfObjValue {
@@ -84,7 +84,7 @@ pub(super) fn dict_name_eq(entries: &[(String, PdfObjValue)], key: &str, expecte
 
 pub(super) fn is_studio_metadata_dict(entries: &[(String, PdfObjValue)]) -> bool {
     dict_name_eq(entries, "/Type", "/Metadata")
-        && dict_name_eq(entries, "/Subtype", "/EasyOfficeStudio")
+        && dict_name_eq(entries, "/Subtype", "/ConsorsOfficeStudio")
 }
 
 pub(super) fn resolve_value<'a>(
@@ -524,14 +524,14 @@ pub(super) fn decode_and_validate_pdf_streams(
     remaining_budget: &mut usize,
     trailer_b64: &mut Option<String>,
     trailer_b64_count: &mut usize,
-) -> Result<HashMap<(u32, u16), Vec<u8>>, EasyOfficeError> {
+) -> Result<HashMap<(u32, u16), Vec<u8>>, ConsorsOfficeError> {
     let mut flate_cache: HashMap<(u32, u16), Vec<u8>> = HashMap::new();
     for &(obj_id, obj) in ordered_objs {
         let Some((s_start, s_end)) = obj.stream_range else {
             continue;
         };
         let PdfObjValue::Dict(ref entries) = obj.val else {
-            return Err(EasyOfficeError::CorruptedContainer(
+            return Err(ConsorsOfficeError::CorruptedContainer(
                 "PDF 스트림 객체 헤더가 딕셔너리가 아닙니다.".to_string(),
             ));
         };
@@ -539,8 +539,8 @@ pub(super) fn decode_and_validate_pdf_streams(
         if is_opaque_binary_stream(entries) {
             validate_opaque_stream_declaration(entries, objects, raw_stream.len())?;
             if contains_subslice(raw_stream, MODEL_B64_COMMENT_PREFIX) {
-                return Err(EasyOfficeError::SecurityViolation(
-                    "PDF 비메타데이터 스트림 내부에 허용되지 않는 %EasyOfficePDFModelBase64 주석이 발견되었습니다."
+                return Err(ConsorsOfficeError::SecurityViolation(
+                    "PDF 비메타데이터 스트림 내부에 허용되지 않는 %ConsorsOfficePDFModelBase64 주석이 발견되었습니다."
                         .to_string(),
                 ));
             }
@@ -553,14 +553,15 @@ pub(super) fn decode_and_validate_pdf_streams(
             if is_meta {
                 let meta_text = String::from_utf8_lossy(&decoded);
                 for s_line in meta_text.split(['\r', '\n']) {
-                    if let Some(rest) = s_line.trim().strip_prefix("%EasyOfficePDFModelBase64:") {
+                    if let Some(rest) = s_line.trim().strip_prefix("%ConsorsOfficePDFModelBase64:")
+                    {
                         *trailer_b64_count += 1;
                         *trailer_b64 = Some(rest.trim().to_string());
                     }
                 }
             } else if stream_contains_forbidden_b64_comment(&decoded) {
-                return Err(EasyOfficeError::SecurityViolation(
-                    "PDF 압축 비메타데이터 스트림 내부에 허용되지 않는 %EasyOfficePDFModelBase64 주석이 발견되었습니다."
+                return Err(ConsorsOfficeError::SecurityViolation(
+                    "PDF 압축 비메타데이터 스트림 내부에 허용되지 않는 %ConsorsOfficePDFModelBase64 주석이 발견되었습니다."
                         .to_string(),
                 ));
             }
@@ -568,21 +569,21 @@ pub(super) fn decode_and_validate_pdf_streams(
         } else if is_meta {
             let cap = MAX_PDF_STREAM_DECODE_BYTES.min(*remaining_budget);
             if raw_stream.len() > cap {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "PDF 메타데이터 스트림 바이트 예산을 초과했습니다.".to_string(),
                 ));
             }
             *remaining_budget = remaining_budget.saturating_sub(raw_stream.len());
             let meta_text = String::from_utf8_lossy(raw_stream);
             for s_line in meta_text.split(['\r', '\n']) {
-                if let Some(rest) = s_line.trim().strip_prefix("%EasyOfficePDFModelBase64:") {
+                if let Some(rest) = s_line.trim().strip_prefix("%ConsorsOfficePDFModelBase64:") {
                     *trailer_b64_count += 1;
                     *trailer_b64 = Some(rest.trim().to_string());
                 }
             }
         } else if stream_contains_forbidden_b64_comment(raw_stream) {
-            return Err(EasyOfficeError::SecurityViolation(
-                "PDF 비메타데이터 스트림 내부에 허용되지 않는 %EasyOfficePDFModelBase64 주석이 발견되었습니다."
+            return Err(ConsorsOfficeError::SecurityViolation(
+                "PDF 비메타데이터 스트림 내부에 허용되지 않는 %ConsorsOfficePDFModelBase64 주석이 발견되었습니다."
                     .to_string(),
             ));
         }

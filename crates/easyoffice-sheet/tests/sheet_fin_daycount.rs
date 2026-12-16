@@ -1,7 +1,7 @@
 //! Precision, 1900-epoch boundary, round-trip yield solver, and fail-closed budget tests for
 //! financial day-count and coupon schedule parity (PD-323).
 
-use easyoffice_sheet::{EvaluatedCellValue, FormulaError, SheetEngine};
+use consorsoffice_sheet::{EvaluatedCellValue, FormulaError, SheetEngine};
 
 fn eval_num(formula: &str) -> f64 {
     let s = SheetEngine::new("S");

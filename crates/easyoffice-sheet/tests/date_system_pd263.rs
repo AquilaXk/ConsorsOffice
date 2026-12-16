@@ -2,7 +2,7 @@
 //! period rules follow it, and the 1900 system is untouched (including its day 60 and day 0).
 #![allow(clippy::unwrap_used, reason = "integration tests assert via unwrap")]
 
-use easyoffice_sheet::{enter_date_system, EvaluatedCellValue, SheetEngine};
+use consorsoffice_sheet::{enter_date_system, EvaluatedCellValue, SheetEngine};
 
 fn eval(engine: &SheetEngine, formula: &str) -> EvaluatedCellValue {
     engine.evaluate_formula_str(formula)

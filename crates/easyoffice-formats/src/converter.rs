@@ -1,6 +1,6 @@
 use crate::text_decode::decode_text;
 use crate::{
-    CommonMarkCodec, CsvCodec, DocumentFormat, EasyOfficeError, FormatDetector, Hwp5Codec,
+    CommonMarkCodec, ConsorsOfficeError, CsvCodec, DocumentFormat, FormatDetector, Hwp5Codec,
     Hwp5DocumentPayload, Hwp5ParagraphRecord, HwpxCodec, HwpxPayload, LegacyDocPayload,
     LegacyOle2Codec, LegacyPptPayload, LegacyPptSlide, LegacyXlsPayload, MarkdownBlock, OdfCodec,
     OoxmlCodec, OoxmlDocxPayload, OoxmlPptxPayload, PdfDocumentModel, PdfPageModel, PdfSerializer,
@@ -107,7 +107,7 @@ impl UniversalFormatConverter {
     pub fn encode(
         model: &UniversalDocumentModel,
         format: DocumentFormat,
-    ) -> Result<Vec<u8>, EasyOfficeError> {
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
         Self::encode_with_formula_cache(model, format, None)
     }
 
@@ -118,9 +118,9 @@ impl UniversalFormatConverter {
         model: &UniversalDocumentModel,
         format: DocumentFormat,
         formula_cache: Option<&XlsxFormulaCache>,
-    ) -> Result<Vec<u8>, EasyOfficeError> {
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
         if format == DocumentFormat::Pages {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "Pages(.pages) 저장은 본문·제목·기본 서식을 가진 문서 내용(블록)만 지원합니다. 시트·슬라이드·단순 본문은 쓸 수 없습니다.".to_string(),
             ));
         }
@@ -289,7 +289,7 @@ impl UniversalFormatConverter {
     pub fn encode_rich_slides(
         deck: &crate::RichSlideDeck,
         format: DocumentFormat,
-    ) -> Result<Vec<u8>, EasyOfficeError> {
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
         match format {
             DocumentFormat::Pptx | DocumentFormat::Ppsx => {
                 crate::pptx_rich::pack_pptx_rich(deck, format == DocumentFormat::Ppsx)
@@ -319,7 +319,7 @@ impl UniversalFormatConverter {
     pub fn encode_rich_slides_with_warnings(
         deck: &crate::RichSlideDeck,
         format: DocumentFormat,
-    ) -> Result<(Vec<u8>, Vec<String>), EasyOfficeError> {
+    ) -> Result<(Vec<u8>, Vec<String>), ConsorsOfficeError> {
         let bytes = Self::encode_rich_slides(deck, format)?;
         let warnings = match format {
             DocumentFormat::Ppt => crate::ppt_save_loss(deck).warnings(),
@@ -333,7 +333,7 @@ impl UniversalFormatConverter {
     pub fn decode(
         bytes: &[u8],
         format_hint: Option<&str>,
-    ) -> Result<(DocumentFormat, UniversalDocumentModel), EasyOfficeError> {
+    ) -> Result<(DocumentFormat, UniversalDocumentModel), ConsorsOfficeError> {
         let format = FormatDetector::detect(bytes, format_hint)?;
         let model = Self::decode_with_format(bytes, format)?;
         Ok((format, model))
@@ -342,7 +342,7 @@ impl UniversalFormatConverter {
     fn decode_with_format(
         bytes: &[u8],
         format: DocumentFormat,
-    ) -> Result<UniversalDocumentModel, EasyOfficeError> {
+    ) -> Result<UniversalDocumentModel, ConsorsOfficeError> {
         let model = match format {
             DocumentFormat::Pages => Self::decode_pages(bytes)?,
             DocumentFormat::Docx => {
@@ -415,17 +415,17 @@ impl UniversalFormatConverter {
         Ok(model)
     }
 
-    fn decode_pages(bytes: &[u8]) -> Result<UniversalDocumentModel, EasyOfficeError> {
+    fn decode_pages(bytes: &[u8]) -> Result<UniversalDocumentModel, ConsorsOfficeError> {
         let doc = Self::decode_rich(bytes, Some("pages"))?;
         match doc.content {
             crate::DecodedContent::Document(rich) => Ok(rich.to_universal_model()),
-            _ => Err(EasyOfficeError::CorruptedContainer(
+            _ => Err(ConsorsOfficeError::CorruptedContainer(
                 "Pages 문서 본문을 읽지 못했습니다.".to_string(),
             )),
         }
     }
 
-    fn decode_markdown(bytes: &[u8]) -> Result<UniversalDocumentModel, EasyOfficeError> {
+    fn decode_markdown(bytes: &[u8]) -> Result<UniversalDocumentModel, ConsorsOfficeError> {
         let text = decode_text(bytes, "Markdown")?;
         let blocks = CommonMarkCodec::parse(&text)?;
         let mut title = "Markdown 문서".to_string();
@@ -451,7 +451,7 @@ impl UniversalFormatConverter {
         Ok(Self::from_doc(title, paragraphs, tables, None))
     }
 
-    fn decode_txt(bytes: &[u8]) -> Result<UniversalDocumentModel, EasyOfficeError> {
+    fn decode_txt(bytes: &[u8]) -> Result<UniversalDocumentModel, ConsorsOfficeError> {
         let text = decode_text(bytes, "TXT")?;
         let mut lines: Vec<String> = text.lines().map(ToString::to_string).collect();
         let title = if lines.is_empty() {
@@ -468,7 +468,7 @@ impl UniversalFormatConverter {
     fn decode_delimited(
         bytes: &[u8],
         format: DocumentFormat,
-    ) -> Result<UniversalDocumentModel, EasyOfficeError> {
+    ) -> Result<UniversalDocumentModel, ConsorsOfficeError> {
         let delim = if format == DocumentFormat::Csv {
             ','
         } else {
@@ -492,7 +492,7 @@ impl UniversalFormatConverter {
         Ok(Self::from_sheet(title, cells))
     }
 
-    fn decode_pdf(bytes: &[u8]) -> Result<UniversalDocumentModel, EasyOfficeError> {
+    fn decode_pdf(bytes: &[u8]) -> Result<UniversalDocumentModel, ConsorsOfficeError> {
         let doc = PdfSerializer::parse(bytes)?;
         let mut paragraphs = Vec::new();
         let mut agency = None;
@@ -518,7 +518,7 @@ impl UniversalFormatConverter {
         bytes: &[u8],
         source_hint: Option<&str>,
         target: DocumentFormat,
-    ) -> Result<Vec<u8>, EasyOfficeError> {
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
         let source_format = FormatDetector::detect(bytes, source_hint)?;
         let is_rich_doc_source = matches!(
             source_format,
@@ -675,7 +675,7 @@ fn doc_to_sheet_cells(
 fn cells_to_grid(
     cells: &[(u32, u32, String)],
     fallback_title: &str,
-) -> Result<Vec<Vec<String>>, EasyOfficeError> {
+) -> Result<Vec<Vec<String>>, ConsorsOfficeError> {
     if cells.is_empty() {
         return Ok(vec![vec![fallback_title.to_string(), String::new()]]);
     }
@@ -683,14 +683,14 @@ fn cells_to_grid(
     let max_c = cells.iter().map(|(_, c, _)| *c).max().unwrap_or(0).max(1) as usize;
     let (rows, cols) = (max_r + 1, max_c + 1);
     if rows > CsvCodec::MAX_ROWS || cols > CsvCodec::MAX_COLS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "CSV/TSV는 {}행 x {}열까지 저장할 수 있어 이 시트({rows}행 x {cols}열)는 저장할 수 없습니다.",
             CsvCodec::MAX_ROWS,
             CsvCodec::MAX_COLS
         )));
     }
     if rows.saturating_mul(cols) > CsvCodec::MAX_GRID_CELLS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "시트 값 표가 너무 커서 CSV/TSV로 저장할 수 없습니다.".to_string(),
         ));
     }

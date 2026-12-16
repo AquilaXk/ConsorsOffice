@@ -5,8 +5,8 @@
 
 use std::fmt::Write;
 
-use easyoffice_formats::{
-    base64_codec, clean_face, normalize_hex_color, EasyOfficeError, HandoutFooter,
+use consorsoffice_formats::{
+    base64_codec, clean_face, normalize_hex_color, ConsorsOfficeError, HandoutFooter,
     MasterTextDefaults, MediaPlaybackOpts, RichImage, SlideAnimSound, SlideBullet, SlideDate,
     SlideElementFill, SlideNumberStyle, SlideParaFmt, SlideRichParagraph, SlideTextAlign,
     SlideTextRun, StrictJsonValue, TextEffects, ThemeFontScheme, DEFAULT_MASTER_BODY_PT,
@@ -19,7 +19,7 @@ use crate::slide_image_table::{image_by_ref, ImageRefs, ImageTable};
 
 /// `spc` of an element or a run: whole hundredths of a point within the `ST_TextPoint` range. A run keeps a zero (no spacing
 /// where its element has some); an element has none for zero.
-pub(crate) fn parse_spc(obj: &JsonObject) -> Result<Option<i32>, EasyOfficeError> {
+pub(crate) fn parse_spc(obj: &JsonObject) -> Result<Option<i32>, ConsorsOfficeError> {
     match num(obj, "spc")? {
         None => Ok(None),
         Some(v) if v.fract() == 0.0 && v.abs() <= f64::from(MAX_SPACING_CPT) => Ok(Some(v as i32)),
@@ -39,7 +39,7 @@ pub(crate) fn write_char_fields(out: &mut String, strike: Option<bool>, spacing_
     }
 }
 
-pub(crate) fn num(obj: &JsonObject, key: &str) -> Result<Option<f64>, EasyOfficeError> {
+pub(crate) fn num(obj: &JsonObject, key: &str) -> Result<Option<f64>, ConsorsOfficeError> {
     let Some(v) = field(obj, key) else {
         return Ok(None);
     };
@@ -53,7 +53,7 @@ pub(crate) fn num(obj: &JsonObject, key: &str) -> Result<Option<f64>, EasyOffice
         .ok_or_else(|| invalid(format!("슬라이드 '{key}' 숫자가 올바르지 않습니다.")))
 }
 
-fn flag_def(obj: &JsonObject, key: &str, def: bool) -> Result<bool, EasyOfficeError> {
+fn flag_def(obj: &JsonObject, key: &str, def: bool) -> Result<bool, ConsorsOfficeError> {
     match field(obj, key) {
         None => Ok(def),
         Some(v) => v
@@ -62,7 +62,7 @@ fn flag_def(obj: &JsonObject, key: &str, def: bool) -> Result<bool, EasyOfficeEr
     }
 }
 
-fn opt_hex(obj: &JsonObject, key: &str) -> Result<Option<String>, EasyOfficeError> {
+fn opt_hex(obj: &JsonObject, key: &str) -> Result<Option<String>, ConsorsOfficeError> {
     let Some(raw) = opt_str(obj, key)? else {
         return Ok(None);
     };
@@ -81,7 +81,7 @@ fn push_f64(out: &mut String, v: f64) {
 
 pub(crate) fn parse_font_scheme(
     obj: &JsonObject,
-) -> Result<Option<ThemeFontScheme>, EasyOfficeError> {
+) -> Result<Option<ThemeFontScheme>, ConsorsOfficeError> {
     let Some(v) = field(obj, "fontScheme") else {
         return Ok(None);
     };
@@ -119,7 +119,7 @@ pub(crate) fn write_font_scheme(
 
 pub(crate) fn parse_master_defaults(
     obj: &JsonObject,
-) -> Result<Option<MasterTextDefaults>, EasyOfficeError> {
+) -> Result<Option<MasterTextDefaults>, ConsorsOfficeError> {
     let Some(v) = field(obj, "masterDefaults") else {
         return Ok(None);
     };
@@ -158,7 +158,7 @@ pub(crate) fn parse_fill_ext(
     v: &StrictJsonValue,
     images: &ImageRefs,
     total_img_bytes: &mut usize,
-) -> Result<SlideElementFill, EasyOfficeError> {
+) -> Result<SlideElementFill, ConsorsOfficeError> {
     let o = as_object(v, "fillExt")?;
     match opt_str(o, "kind")? {
         Some("gradient") => {
@@ -189,7 +189,7 @@ pub(crate) fn parse_fill_ext(
                 .ok_or_else(|| invalid("그림 채우기 Base64 디코딩에 실패했습니다."))?;
             *total_img_bytes = total_img_bytes.saturating_add(bytes.len());
             if *total_img_bytes > MAX_SLIDE_TOTAL_IMAGE_BYTES {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "슬라이드 전체 이미지 크기가 상한(128 MiB)을 초과했습니다.".to_string(),
                 ));
             }
@@ -228,7 +228,7 @@ pub(crate) fn write_fill_ext(
     }
 }
 
-pub(crate) fn parse_extrusion(obj: &JsonObject) -> Result<Option<f64>, EasyOfficeError> {
+pub(crate) fn parse_extrusion(obj: &JsonObject) -> Result<Option<f64>, ConsorsOfficeError> {
     let Some(v) = num(obj, "extrusionPt")? else {
         return Ok(None);
     };
@@ -242,10 +242,10 @@ pub(crate) fn parse_extrusion(obj: &JsonObject) -> Result<Option<f64>, EasyOffic
 
 pub(crate) fn parse_rich_paragraphs(
     v: &StrictJsonValue,
-) -> Result<Vec<SlideRichParagraph>, EasyOfficeError> {
+) -> Result<Vec<SlideRichParagraph>, ConsorsOfficeError> {
     let arr = as_array(v, "paragraphs")?;
     if arr.len() > MAX_SLIDE_RICH_PARAS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "슬라이드 문단 수가 상한({MAX_SLIDE_RICH_PARAS})을 초과했습니다."
         )));
     }
@@ -267,14 +267,14 @@ pub(crate) fn parse_rich_paragraphs(
             field(o, "runs").ok_or_else(|| invalid("서식 문단에 'runs' 배열이 필요합니다."))?;
         let run_arr = as_array(raw_runs, "runs")?;
         if run_arr.len() > MAX_SLIDE_RUNS_PER_PARA {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "슬라이드 문단 런 수가 상한({MAX_SLIDE_RUNS_PER_PARA})을 초과했습니다."
             )));
         }
         let mut runs = Vec::with_capacity(run_arr.len());
         for rv in run_arr {
             let ro = as_object(rv, "runs[]")?;
-            let opt_b = |k: &str| -> Result<Option<bool>, EasyOfficeError> {
+            let opt_b = |k: &str| -> Result<Option<bool>, ConsorsOfficeError> {
                 match field(ro, k) {
                     None => Ok(None),
                     Some(v) => v
@@ -283,7 +283,7 @@ pub(crate) fn parse_rich_paragraphs(
                         .ok_or_else(|| invalid(format!("런 '{k}'는 true/false여야 합니다."))),
                 }
             };
-            let face_opt = |k: &str| -> Result<Option<String>, EasyOfficeError> {
+            let face_opt = |k: &str| -> Result<Option<String>, ConsorsOfficeError> {
                 match opt_str(ro, k)? {
                     None | Some("") => Ok(None),
                     Some(s) if clean_face(s).as_deref() == Some(s) => Ok(Some(s.to_string())),
@@ -317,7 +317,7 @@ pub(crate) fn parse_rich_paragraphs(
     Ok(out)
 }
 
-fn parse_para_mini(v: &StrictJsonValue) -> Result<SlideParaFmt, EasyOfficeError> {
+fn parse_para_mini(v: &StrictJsonValue) -> Result<SlideParaFmt, ConsorsOfficeError> {
     let o = as_object(v, "para")?;
     let bullet = match field(o, "bullet") {
         None => SlideBullet::None,
@@ -438,7 +438,9 @@ pub(crate) fn write_rich_paragraphs(
     out.push(']');
 }
 
-pub(crate) fn parse_media_opts(v: &StrictJsonValue) -> Result<MediaPlaybackOpts, EasyOfficeError> {
+pub(crate) fn parse_media_opts(
+    v: &StrictJsonValue,
+) -> Result<MediaPlaybackOpts, ConsorsOfficeError> {
     let o = as_object(v, "mediaOpts")?;
     let vol = num(o, "volumePct")?.unwrap_or(80.0);
     if !(0.0..=100.0).contains(&vol) {
@@ -482,7 +484,7 @@ pub(crate) fn write_media_opts(out: &mut String, o: &MediaPlaybackOpts) {
 
 pub(crate) fn parse_anim_sound_json(
     obj: &JsonObject,
-) -> Result<Option<SlideAnimSound>, EasyOfficeError> {
+) -> Result<Option<SlideAnimSound>, ConsorsOfficeError> {
     let Some(raw) = opt_str(obj, "sound")? else {
         return Ok(None);
     };
@@ -566,13 +568,13 @@ pub(crate) fn write_text_fx(
     out.push('}');
 }
 
-pub(crate) fn parse_bullet_levels(obj: &JsonObject) -> Result<Vec<u8>, EasyOfficeError> {
+pub(crate) fn parse_bullet_levels(obj: &JsonObject) -> Result<Vec<u8>, ConsorsOfficeError> {
     let Some(v) = field(obj, "bulletLevels") else {
         return Ok(Vec::new());
     };
     let arr = as_array(v, "bulletLevels")?;
     if arr.len() > MAX_SLIDE_RICH_PARAS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "슬라이드 개요 수준 수가 상한({MAX_SLIDE_RICH_PARAS})을 초과했습니다."
         )));
     }
@@ -592,7 +594,7 @@ pub(crate) fn parse_bullet_levels(obj: &JsonObject) -> Result<Vec<u8>, EasyOffic
 }
 
 /// Parses `handoutFooter` from deck JSON (Fail-Closed on invalid types or oversized strings).
-pub(crate) fn parse_handout_footer(obj: &JsonObject) -> Result<HandoutFooter, EasyOfficeError> {
+pub(crate) fn parse_handout_footer(obj: &JsonObject) -> Result<HandoutFooter, ConsorsOfficeError> {
     let Some(v) = field(obj, "handoutFooter") else {
         return Ok(HandoutFooter::default());
     };
@@ -701,7 +703,7 @@ mod tests {
         let obj = vec![("bulletLevels".to_string(), StrictJsonValue::Array(items))];
         assert!(matches!(
             parse_bullet_levels(&obj),
-            Err(EasyOfficeError::ResourceBudgetExceeded(_))
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
         ));
     }
 }

@@ -6,7 +6,7 @@
 //! does not exist.
 #![allow(clippy::unwrap_used, reason = "integration tests assert via unwrap")]
 
-use easyoffice_sheet::{
+use consorsoffice_sheet::{
     CellRange, EvaluatedCellValue as V, PivotAggregation, PivotFieldFilter, PivotTableDef,
     PivotValueDef, WorkbookEngine,
 };
@@ -145,7 +145,7 @@ fn getpivotdata_is_ref_error_where_the_documentation_says() {
     ] {
         assert_eq!(
             eval(formula),
-            V::Error(easyoffice_sheet::FormulaError::Ref),
+            V::Error(consorsoffice_sheet::FormulaError::Ref),
             "{formula}"
         );
     }
@@ -156,13 +156,13 @@ fn getpivotdata_is_ref_error_where_the_documentation_says() {
     ] {
         assert_eq!(
             eval(formula),
-            V::Error(easyoffice_sheet::FormulaError::Value),
+            V::Error(consorsoffice_sheet::FormulaError::Value),
             "{formula}"
         );
     }
     assert_eq!(
         eval("=GETPIVOTDATA(#N/A,A3)"),
-        V::Error(easyoffice_sheet::FormulaError::Na)
+        V::Error(consorsoffice_sheet::FormulaError::Na)
     );
 }
 
@@ -176,7 +176,7 @@ fn getpivotdata_without_registered_tables_is_ref_error() {
         .unwrap();
     assert_eq!(
         wb.evaluate_cell("S", "C1"),
-        V::Error(easyoffice_sheet::FormulaError::Ref)
+        V::Error(consorsoffice_sheet::FormulaError::Ref)
     );
 }
 
@@ -237,7 +237,7 @@ fn set_pivot_tables_bounds_the_text_the_registrations_hold_and_keeps_the_earlier
     assert!(
         matches!(
             err,
-            easyoffice_formats::EasyOfficeError::ResourceBudgetExceeded(_)
+            consorsoffice_formats::ConsorsOfficeError::ResourceBudgetExceeded(_)
         ),
         "{err}"
     );
@@ -268,7 +268,7 @@ fn a_filter_on_a_column_the_source_does_not_have_is_ref_error_and_not_a_panic() 
     wb.set_pivot_tables("Report", vec![table]).unwrap();
     assert_eq!(
         wb.evaluate_cell("Report", "F1"),
-        V::Error(easyoffice_sheet::FormulaError::Ref)
+        V::Error(consorsoffice_sheet::FormulaError::Ref)
     );
 }
 
@@ -279,7 +279,7 @@ fn getpivotdata_spoils_like_the_pivot_engine_and_fails_closed_on_a_cycle() {
     // an error value in the data spoils a sum, as in the pivot (PD-263)
     assert_eq!(
         wb.evaluate_cell("Report", "F1"),
-        V::Error(easyoffice_sheet::FormulaError::DivByZero)
+        V::Error(consorsoffice_sheet::FormulaError::DivByZero)
     );
     // a source that reads the formula's own cell is a cycle, not a hang
     let mut cyc = workbook(&[]);

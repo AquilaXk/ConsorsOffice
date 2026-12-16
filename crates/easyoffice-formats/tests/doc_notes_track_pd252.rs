@@ -1,7 +1,7 @@
 use std::time::Instant;
 
-use easyoffice_formats::{
-    pages_write_loss, DecodedContent, DocumentFormat, EasyOfficeError, PdfSerializer, RichBlock,
+use consorsoffice_formats::{
+    pages_write_loss, ConsorsOfficeError, DecodedContent, DocumentFormat, PdfSerializer, RichBlock,
     RichComment, RichDocument, RichNote, RichNoteKind, RichParagraph, RichRevision,
     RichRevisionKind, RichRun, RichScript, UniversalFormatConverter, ZipArchiveCodec,
     ZipSecurityPolicy, MAX_ACTIVE_COMMENT_RANGES, MAX_COMMENTS_PER_DOCUMENT,
@@ -438,8 +438,8 @@ fn validation_helpers_deduplicate_and_coalescing_never_merges_distinct_notes_com
     let comments = doc.validated_comments();
     assert_eq!(comments.len(), 1);
     assert_eq!(comments[0].text, "유지");
-    assert!(comments[0].author.len() <= easyoffice_formats::MAX_AUTHOR_BYTES);
-    assert!(comments[0].date.len() <= easyoffice_formats::MAX_DATE_BYTES);
+    assert!(comments[0].author.len() <= consorsoffice_formats::MAX_AUTHOR_BYTES);
+    assert!(comments[0].date.len() <= consorsoffice_formats::MAX_DATE_BYTES);
 
     let docx = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Docx, None).unwrap();
     let (back, _) = decode_doc(&docx, "coalesce.docx");
@@ -494,7 +494,7 @@ fn hostile_docx_and_odt_bounds_fail_closed() {
     let hostile = replace_zip_entry(&base_docx, "word/footnotes.xml", many_fn);
     assert!(matches!(
         UniversalFormatConverter::decode_rich(&hostile, Some("fn.docx")),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 2. DOCX > MAX_COMMENTS_PER_DOCUMENT
@@ -510,7 +510,7 @@ fn hostile_docx_and_odt_bounds_fail_closed() {
     let hostile = replace_zip_entry(&base_docx, "word/comments.xml", many_cmt);
     assert!(matches!(
         UniversalFormatConverter::decode_rich(&hostile, Some("cmt.docx")),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 3. DOCX > MAX_REVISIONS_PER_DOCUMENT
@@ -526,7 +526,7 @@ fn hostile_docx_and_odt_bounds_fail_closed() {
     let hostile = replace_zip_entry(&base_docx, "word/document.xml", many_ins);
     assert!(matches!(
         UniversalFormatConverter::decode_rich(&hostile, Some("rev.docx")),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 4. DOCX > MAX_ACTIVE_COMMENT_RANGES
@@ -540,7 +540,7 @@ fn hostile_docx_and_odt_bounds_fail_closed() {
     let hostile = replace_zip_entry(&base_docx, "word/document.xml", deep_cmt);
     assert!(matches!(
         UniversalFormatConverter::decode_rich(&hostile, Some("depth.docx")),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 5. ODT > MAX_NOTES_PER_DOCUMENT
@@ -556,7 +556,7 @@ fn hostile_docx_and_odt_bounds_fail_closed() {
     let hostile = replace_zip_entry(&base_odt, "content.xml", odt_notes);
     assert!(matches!(
         UniversalFormatConverter::decode_rich(&hostile, Some("fn.odt")),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 6. ODT > MAX_REVISIONS_PER_DOCUMENT
@@ -572,7 +572,7 @@ fn hostile_docx_and_odt_bounds_fail_closed() {
     let hostile = replace_zip_entry(&base_odt, "content.xml", odt_revs);
     assert!(matches!(
         UniversalFormatConverter::decode_rich(&hostile, Some("rev.odt")),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 
     // 7. ODT > MAX_ACTIVE_COMMENT_RANGES
@@ -592,7 +592,7 @@ fn hostile_docx_and_odt_bounds_fail_closed() {
     let hostile = replace_zip_entry(&base_odt, "content.xml", odt_deep_cmt);
     assert!(matches!(
         UniversalFormatConverter::decode_rich(&hostile, Some("depth.odt")),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 

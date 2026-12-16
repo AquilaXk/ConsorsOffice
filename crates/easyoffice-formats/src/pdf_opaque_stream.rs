@@ -5,7 +5,7 @@ use super::{
     dict_get, dict_has_non_null_key, dict_name_eq, resolve_int, resolve_value, PdfIndirectObject,
     PdfObjValue,
 };
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 use std::collections::HashMap;
 
 /// Declared pixel count above which an image is refused (about 32768 x 32768).
@@ -32,7 +32,7 @@ pub(in crate::text_pdf_codecs) fn validate_opaque_stream_declaration(
     entries: &[(String, PdfObjValue)],
     objects: &HashMap<(u32, u16), PdfIndirectObject>,
     raw_len: usize,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     if !dict_name_eq(entries, "/Subtype", "/Image") {
         return Ok(());
     }
@@ -44,7 +44,7 @@ pub(in crate::text_pdf_codecs) fn validate_opaque_stream_declaration(
     };
     let pixels = dim("/Width").saturating_mul(dim("/Height"));
     if pixels > MAX_PDF_IMAGE_PIXELS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "PDF 이미지가 선언한 픽셀 수가 상한(2^30)을 초과했습니다.".to_string(),
         ));
     }
@@ -55,7 +55,7 @@ pub(in crate::text_pdf_codecs) fn validate_opaque_stream_declaration(
     let min_decoded = pixels.div_ceil(8);
     let max_reachable = (raw_len as u64 + 1).saturating_mul(MAX_DEFLATE_EXPANSION);
     if lone_flate && min_decoded > max_reachable {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "PDF 이미지 압축 데이터가 선언한 크기에 비해 지나치게 짧습니다.".to_string(),
         ));
     }

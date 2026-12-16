@@ -5,7 +5,9 @@ mod image_fixture;
 mod pages_fixture;
 mod pages_picture_fixture;
 
-use easyoffice_formats::{EasyOfficeError, RichBlock, MAX_IMAGES_PER_DOCUMENT, MAX_IMAGE_BYTES};
+use consorsoffice_formats::{
+    ConsorsOfficeError, RichBlock, MAX_IMAGES_PER_DOCUMENT, MAX_IMAGE_BYTES,
+};
 use image_fixture::{make_jpeg, make_png, png_chunk, PNG_SIGNATURE};
 use pages_fixture::*;
 use pages_picture_fixture::*;
@@ -186,7 +188,7 @@ fn too_many_pictures_fail_closed() {
     let zip = repeated_picture_zip(make_png(2, 2, 2, 3), MAX_IMAGES_PER_DOCUMENT + 1);
     assert!(matches!(
         open(&zip),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
     // Exactly the limit still opens.
     let ok = repeated_picture_zip(make_png(2, 2, 2, 3), MAX_IMAGES_PER_DOCUMENT);
@@ -201,7 +203,7 @@ fn total_picture_bytes_over_the_budget_fail_closed() {
     let zip = repeated_picture_zip(bulky_png(31 * 1024 * 1024), 5);
     assert!(matches!(
         open(&zip),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 

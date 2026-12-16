@@ -10,7 +10,7 @@ use crate::date_locale_parse::parse_date_serial_locale;
 use crate::{
     EvalContext, EvaluatedCellValue, FormulaError, MemoTable, PackedCellCoordinate, WorkbookEngine,
 };
-use easyoffice_formats::{numeric_cell_value, CellBox, Cmp, DataValidation, DvAlert, DvKind};
+use consorsoffice_formats::{numeric_cell_value, CellBox, Cmp, DataValidation, DvAlert, DvKind};
 use std::time::Duration;
 
 const MAX_VALIDATION_TIME: Duration = Duration::from_secs(2);

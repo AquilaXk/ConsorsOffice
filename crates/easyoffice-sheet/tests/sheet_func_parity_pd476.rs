@@ -5,7 +5,7 @@
 //! - `#BLOCKED!` error literal, `ERROR.TYPE`, `ISERROR`/`ISERR`, and propagation
 //! - Statistical and aggregate blank vs omitted positional argument handling (`Expr::Missing` vs `Expr::Blank` / empty cells)
 
-use easyoffice_sheet::{EvaluatedCellValue as V, FormulaError as E, SheetEngine};
+use consorsoffice_sheet::{EvaluatedCellValue as V, FormulaError as E, SheetEngine};
 
 fn eval_num(sheet: &SheetEngine, formula: &str) -> f64 {
     match sheet.evaluate_formula_str(formula) {

@@ -6,7 +6,7 @@
     reason = "shared test fixture module; each integration test uses a subset"
 )]
 
-use easyoffice_formats::ZipArchiveCodec;
+use consorsoffice_formats::ZipArchiveCodec;
 
 pub fn varint(mut v: u64, out: &mut Vec<u8>) {
     loop {

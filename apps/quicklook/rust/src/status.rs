@@ -1,4 +1,4 @@
-//! Status codes and the C structs of the extension boundary (`EasyOfficeQuickLookFFI.h` mirrors them).
+//! Status codes and the C structs of the extension boundary (`ConsorsOfficeQuickLookFFI.h` mirrors them).
 
 use std::ptr;
 

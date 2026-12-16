@@ -1,5 +1,5 @@
 /**
- * EasyOffice overlay build of rhwp-studio (PD-081), following the reference app's studio-host pattern:
+ * ConsorsOffice overlay build of rhwp-studio (PD-081), following the reference app's studio-host pattern:
  * upstream modules are aliased to third_party/rhwp/rhwp-studio/src, the modules listed in
  * config/rhwp-studio-overrides.json are replaced by the files in ./src, and the vendored
  * WASM package (vendor/rhwp-core) is used instead of a local wasm-pack build.
@@ -45,13 +45,13 @@ const bundledFontFiles = listFiles(fontsDir, '.woff2').map((name) => `fonts/${na
  * (`@/core/font-loader`, `./font-loader.ts`, `../core/font-loader`). Resolving first and
  * mapping the resolved file keeps relative imports inside upstream sources covered.
  */
-function easyOfficeOverrides(): Plugin {
+function consorsOfficeOverrides(): Plugin {
   const replacements = new Map<string, string>();
   for (const { id } of manifest.overrides as Array<{ id: string }>) {
     replacements.set(normalizePath(resolve(upstreamSrc, `${id}.ts`)), normalizePath(resolve(overlaySrc, `${id}.ts`)));
   }
   return {
-    name: 'easyoffice-overrides',
+    name: 'consorsoffice-overrides',
     enforce: 'pre',
     async resolveId(source, importer, options) {
       if (!importer) return null;
@@ -71,7 +71,7 @@ function easyOfficeOverrides(): Plugin {
  */
 function neutralizeExternalFontUrls(): Plugin {
   return {
-    name: 'easyoffice-neutralize-external-font-urls',
+    name: 'consorsoffice-neutralize-external-font-urls',
     enforce: 'pre',
     transform(code, id) {
       if (!normalizePath(id).includes('/core/generated/font-rule-projections/')) return null;
@@ -85,7 +85,7 @@ function neutralizeExternalFontUrls(): Plugin {
 function koLocaleOverrides(): Plugin {
   const overrides = readKoOverrides(repoRoot);
   return {
-    name: 'easyoffice-ko-locale-overrides',
+    name: 'consorsoffice-ko-locale-overrides',
     enforce: 'pre',
     transform(code, id) {
       if (!normalizePath(id.split('?')[0]).endsWith('/i18n/locales/ko.ts')) return null;
@@ -95,12 +95,12 @@ function koLocaleOverrides(): Plugin {
 }
 
 /** Emits the non-bundled static files: init scripts, print surface and the shipped fonts. */
-function easyOfficeStaticAssets(): Plugin {
+function consorsOfficeStaticAssets(): Plugin {
   const emit = (ctx: { emitFile: (file: { type: 'asset'; fileName: string; source: Buffer }) => string }, fileName: string, file: string) => {
     ctx.emitFile({ type: 'asset', fileName, source: readFileSync(file) });
   };
   return {
-    name: 'easyoffice-static-assets',
+    name: 'consorsoffice-static-assets',
     generateBundle(_options, bundle) {
       // The upstream stylesheet points the toolbar icon sprite at the site root (`/images/...`); the
       // bundle is hosted below /hwp-studio/, so the stylesheet (assets/*.css) reaches it as ../images/.
@@ -129,7 +129,7 @@ export default defineConfig({
   publicDir: false,
   // Keep Vite's cache out of the read-only upstream checkout.
   cacheDir: resolve(here, 'node_modules/.vite'),
-  plugins: [easyOfficeOverrides(), neutralizeExternalFontUrls(), koLocaleOverrides(), easyOfficeStaticAssets()],
+  plugins: [consorsOfficeOverrides(), neutralizeExternalFontUrls(), koLocaleOverrides(), consorsOfficeStaticAssets()],
   define: {
     __APP_VERSION__: JSON.stringify(upstreamConfig.version),
     __RHWP_DISABLE_EXTERNAL_WEBFONTS__: JSON.stringify(true),

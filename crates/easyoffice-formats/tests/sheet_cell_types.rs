@@ -2,7 +2,7 @@
 //! typed as text must not become numbers (a number loses the leading zero and the digits beyond the
 //! 15 an IEEE double keeps), while real numbers stay numbers.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     LegacyOle2Codec, LegacyXlsPayload, OdfCodec, Ole2ContainerCodec, OoxmlCodec, ZipArchiveCodec,
     ZipSecurityPolicy,
 };
@@ -119,7 +119,7 @@ fn xls_numbers_are_number_records_and_numeric_looking_text_is_a_label() {
 
 #[test]
 fn explicit_cell_kinds_round_trip_across_xlsx_ods_and_xls_and_stay_sparse() {
-    use easyoffice_formats::{CellValueKind, SheetStyling, MAX_STYLED_CELLS};
+    use consorsoffice_formats::{CellValueKind, SheetStyling, MAX_STYLED_CELLS};
 
     // Row 0: '123 (explicit Text)
     // Row 1: '=1+1 (explicit Text, NOT a formula!)
@@ -280,7 +280,7 @@ fn explicit_cell_kinds_round_trip_across_xlsx_ods_and_xls_and_stay_sparse() {
 
 #[test]
 fn modern_blocked_and_connect_errors_roundtrip_across_xlsx_ods_xls_and_xlfn_formulas() {
-    use easyoffice_formats::{CellValueKind, SheetStyling};
+    use consorsoffice_formats::{CellValueKind, SheetStyling};
 
     let raw_cells = vec![
         (0, 0, "#CONNECT!".to_string()),

@@ -13,7 +13,7 @@ use crate::rich_list_writers::LIST_LEVELS;
 use crate::rich_page_look::{odt_read_page_look, parse_odt_line, parse_rgb, OdtSide};
 use crate::xml_stream::{attr, Attrs, XmlEvent, XmlReader};
 use crate::{
-    EasyOfficeError, RichBinding, RichBindingKind, RichBlock, RichDocument, RichListKind,
+    ConsorsOfficeError, RichBinding, RichBindingKind, RichBlock, RichDocument, RichListKind,
     RichPageFrame, RichPageMargins, RichPaper, RichParagraph, XmlSanitizer, MAX_PAGE_MARGIN_TWIPS,
 };
 
@@ -175,7 +175,7 @@ fn read_border_sides(attrs: &Attrs<'_>, margins: [Option<i32>; 4]) -> [OdtSide; 
 }
 
 /// The page layouts of `styles.xml` by name.
-fn read_odt_layouts(xml: &str) -> Result<HashMap<String, OdtLayout>, EasyOfficeError> {
+fn read_odt_layouts(xml: &str) -> Result<HashMap<String, OdtLayout>, ConsorsOfficeError> {
     let mut layouts = HashMap::new();
     let mut open: Option<(String, OdtLayout)> = None;
     // 1 inside `style:header-style`, 2 inside `style:footer-style`.
@@ -391,7 +391,7 @@ pub(super) fn read_page_frame(
     styles: &HashMap<String, StyleProps>,
     list_styles: &HashMap<String, OdtListStyle>,
     warnings: &mut Vec<String>,
-) -> Result<OdtPageFrameResult, EasyOfficeError> {
+) -> Result<OdtPageFrameResult, ConsorsOfficeError> {
     let mut frame = RichPageFrame::default();
     let empty_table_styles = OdtTableStylesMap::default();
     let mut reader = XmlReader::new(xml);
@@ -686,7 +686,7 @@ pub(super) fn finalize_odt_document(
     walker: OdtWalker<'_>,
     styles_xml: Option<&str>,
     meta_xml: Option<&[u8]>,
-) -> Result<(RichDocument, Vec<String>), EasyOfficeError> {
+) -> Result<(RichDocument, Vec<String>), ConsorsOfficeError> {
     let styles = walker.styles;
     let list_styles = walker.list_styles;
     let mut title = walker.title;

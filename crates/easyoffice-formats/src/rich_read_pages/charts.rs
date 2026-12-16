@@ -8,7 +8,7 @@ use super::{reference, Reader};
 use crate::pages_proto::{read_reference, ArchiveObject, Message};
 use crate::pages_schema::{chart, drawable, shape, storage, ty};
 use crate::pages_table::{format_iso_date, MAX_TABLE_CELLS, MAX_TABLE_COLS, MAX_TABLE_ROWS};
-use crate::{EasyOfficeError, RichBlock, RichParagraph, RichRun, RichTable};
+use crate::{ConsorsOfficeError, RichBlock, RichParagraph, RichRun, RichTable};
 
 const MAX_SUPER_DEPTH: usize = 6;
 const CELL_OVERHEAD: usize = 16;
@@ -63,7 +63,7 @@ fn format_chart_number(v: f64) -> String {
     }
 }
 
-fn decode_grid_value(parent: &Message<'_>, raw: &[u8]) -> Result<String, EasyOfficeError> {
+fn decode_grid_value(parent: &Message<'_>, raw: &[u8]) -> Result<String, ConsorsOfficeError> {
     // A zero-length GridValue submessage is an explicit blank cell: never coerce to 0 or drop!
     if raw.is_empty() {
         return Ok(String::new());
@@ -168,7 +168,7 @@ impl Reader<'_> {
         &mut self,
         obj: &ArchiveObject,
         floating: bool,
-    ) -> Result<Vec<RichBlock>, EasyOfficeError> {
+    ) -> Result<Vec<RichBlock>, ConsorsOfficeError> {
         let drawable_msg = Message::parse(&obj.payload)?;
         let chart_msg = match drawable_msg.sub(chart::EXTENSION)? {
             Some(ext) => ext,
@@ -210,12 +210,12 @@ impl Reader<'_> {
 
         let data_rows = raw_rows.len().max(raw_row_names.len());
         if data_rows > MAX_TABLE_ROWS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "Pages 차트 격자 행 수 한도 초과".to_string(),
             ));
         }
         if raw_col_names.len() > MAX_TABLE_COLS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "Pages 차트 격자 열 수 한도 초과".to_string(),
             ));
         }
@@ -230,7 +230,7 @@ impl Reader<'_> {
             let row_msg = grid_msg.parse_sub(row_bytes)?;
             let cells = row_msg.all_bytes(chart::ROW_VALUES);
             if cells.len() > MAX_TABLE_COLS {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "Pages 차트 격자 열 수 한도 초과".to_string(),
                 ));
             }
@@ -251,7 +251,7 @@ impl Reader<'_> {
             .checked_mul(out_cols)
             .filter(|n| *n <= MAX_TABLE_CELLS)
             .ok_or_else(|| {
-                EasyOfficeError::ResourceBudgetExceeded(
+                ConsorsOfficeError::ResourceBudgetExceeded(
                     "Pages 차트 격자 셀 수 한도 초과".to_string(),
                 )
             })?;

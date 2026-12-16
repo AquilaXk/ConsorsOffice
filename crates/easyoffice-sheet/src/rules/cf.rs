@@ -12,7 +12,7 @@ use super::data::{Cells, RangeData};
 use super::period::period_days;
 use super::{Bar, Icon};
 use crate::{EvaluatedCellValue, FormulaError};
-use easyoffice_formats::{
+use consorsoffice_formats::{
     CfBarAxis, CfBarDirection, CfKind, CfRule, CfValue, Cmp, TextOp, ValueKind,
 };
 use std::collections::HashMap;

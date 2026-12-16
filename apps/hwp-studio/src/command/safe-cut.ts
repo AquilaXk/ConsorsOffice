@@ -1,4 +1,4 @@
-// EasyOffice-only module (참조 앱 port, see clipboard-cut.ts): the `edit:cut` and `edit:copy` commands
+// ConsorsOffice-only module (참조 앱 port, see clipboard-cut.ts): the `edit:cut` and `edit:copy` commands
 // for text selections. `edit:cut` deletes a text selection only after the system clipboard accepted it,
 // and `edit:copy` writes both WASM and system clipboards without relying on `document.execCommand('copy')`.
 // Object, header/footer, footnote, cell-block and form-mode selections keep the editor's own commands.

@@ -5,7 +5,7 @@ const FORBIDDEN = [
   { pattern: /cli-serve/i, label: "cli-serve artifact name" },
   { pattern: /serve-preview/i, label: "serve-preview artifact name" },
   { pattern: /--serve\b/, label: "--serve invocation" },
-  { pattern: /easyoffice-app\.exe/i, label: "easyoffice-app CLI binary" },
+  { pattern: /consorsoffice-app\.exe/i, label: "consorsoffice-app CLI binary" },
 ];
 
 export function stripYamlComments(text) {

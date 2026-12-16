@@ -2,8 +2,8 @@
 //! slicers (ODS, XLS, CSV, TSV), or to XLSX with pivot fields the cache rebuild drops, says how many
 //! were left out.
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{base64_codec, deflate_zlib, IeeeCrc32};
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{base64_codec, deflate_zlib, IeeeCrc32};
 
 fn png_chunk(kind: &[u8; 4], data: &[u8]) -> Vec<u8> {
     let mut out = (data.len() as u32).to_be_bytes().to_vec();
@@ -50,7 +50,7 @@ fn payload(target: &str) -> String {
 }
 
 fn warnings_of(target: &str) -> String {
-    let json = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload(target))
+    let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload(target))
         .unwrap_or_else(|e| panic!("{target}: {e:?}"));
     let start = json.find("\"warnings\":[").expect("warnings") + 12;
     let end = json[start..].find(']').unwrap() + start;
@@ -96,7 +96,7 @@ fn a_pivot_answer_over_an_error_value_is_sent_as_the_error_literal() {
         {"cell":"A2","value":"a"},{"cell":"B2","value":"10"},
         {"cell":"A3","value":"a"},{"cell":"B3","value":"=1/0"},
         {"cell":"A4","value":"b"},{"cell":"B4","value":"5"}]"#;
-    let json = EasyOfficeIpcRouter::dispatch(
+    let json = ConsorsOfficeIpcRouter::dispatch(
         "evaluate_sheet",
         &format!(
             r#"{{"sessionAction":"pivot","sheet":"S","cells":{cells},"range":"A1:B4","row":0,"value":1,"agg":"sum"}}"#
@@ -122,7 +122,7 @@ fn xls_warns_about_dropped_merges_rules_freeze_and_cell_styles() {
             }
         }]
     }"#;
-    let json = EasyOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap();
+    let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap();
     for want in [
         "병합 영역 1개는 XLS에 저장하지 않아 병합이 해제됩니다.",
         "조건부 서식 1개는 XLS에 저장하지 않았습니다.",

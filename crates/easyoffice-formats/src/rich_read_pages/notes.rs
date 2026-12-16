@@ -5,7 +5,7 @@
 use super::{reference, Flow, Reader, MAX_PARAGRAPHS, MAX_RUNS};
 use crate::pages_proto::{ArchiveObject, Message};
 use crate::pages_schema::{footnote, header_footer, shape, storage};
-use crate::{EasyOfficeError, RichBlock, RichParagraph, RichRun};
+use crate::{ConsorsOfficeError, RichBlock, RichParagraph, RichRun};
 
 /// Appendix headings (heading level 2 paragraphs).
 const FOOTNOTE_HEADING: &str = "각주";
@@ -59,7 +59,7 @@ impl Reader<'_> {
         &mut self,
         payload: &Message<'_>,
         field: u32,
-    ) -> Result<Vec<RichBlock>, EasyOfficeError> {
+    ) -> Result<Vec<RichBlock>, ConsorsOfficeError> {
         let Some(storage_id) = reference(payload, field) else {
             return Ok(Vec::new());
         };
@@ -100,16 +100,16 @@ impl Reader<'_> {
     }
 
     /// Hands out a kept reading, charging the counters the conversion would have charged.
-    fn replay_nested(&mut self, read: NestedRead) -> Result<Vec<RichBlock>, EasyOfficeError> {
+    fn replay_nested(&mut self, read: NestedRead) -> Result<Vec<RichBlock>, ConsorsOfficeError> {
         self.paragraphs += read.paragraphs;
         if self.paragraphs > MAX_PARAGRAPHS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "Pages 문단 수 한도 초과".to_string(),
             ));
         }
         self.runs += read.runs;
         if self.runs > MAX_RUNS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "Pages 글자 구간 수 한도 초과".to_string(),
             ));
         }
@@ -125,14 +125,17 @@ impl Reader<'_> {
     pub(super) fn shape_blocks(
         &mut self,
         obj: &ArchiveObject,
-    ) -> Result<Vec<RichBlock>, EasyOfficeError> {
+    ) -> Result<Vec<RichBlock>, ConsorsOfficeError> {
         let payload = Message::parse(&obj.payload)?;
         self.nested_text(&payload, shape::TEXT_STORAGE)
     }
 
     /// Footnote text in mark order, each led by its superscript number (the one shown at the
     /// mark in the body).
-    fn footnote_blocks(&mut self, body: &Message<'_>) -> Result<Vec<RichBlock>, EasyOfficeError> {
+    fn footnote_blocks(
+        &mut self,
+        body: &Message<'_>,
+    ) -> Result<Vec<RichBlock>, ConsorsOfficeError> {
         let mut out = Vec::new();
         let body_text = body.text(storage::TEXT)?;
         let deleted = self.deleted_ranges(body, &body_text)?;
@@ -166,7 +169,7 @@ impl Reader<'_> {
     pub(super) fn appendix_blocks(
         &mut self,
         body: &Message<'_>,
-    ) -> Result<Vec<RichBlock>, EasyOfficeError> {
+    ) -> Result<Vec<RichBlock>, ConsorsOfficeError> {
         let note_heading = if self.settings.notes.endnotes {
             ENDNOTE_HEADING
         } else {

@@ -11,7 +11,7 @@ use crate::rich_read_pages::equations::{
     image_equation_text, is_image_equation, standalone_equation_text,
 };
 use crate::rich_read_pages_image::PageImages;
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 
 pub(crate) const MAX_CELL_MARK_ENTRIES: usize = 50_000;
 
@@ -32,14 +32,14 @@ fn parse_entry_table(
     st: &Message<'_>,
     field: u32,
     budget_label: &str,
-) -> Result<Vec<(u64, Option<u64>)>, EasyOfficeError> {
+) -> Result<Vec<(u64, Option<u64>)>, ConsorsOfficeError> {
     let Some(tbl) = st.sub(field)? else {
         return Ok(Vec::new());
     };
     let mut entries = Vec::new();
     tbl.for_each_sub(storage::TABLE_ENTRIES, |e| {
         if entries.len() >= MAX_CELL_MARK_ENTRIES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "Pages {budget_label} 항목 수 한도 초과"
             )));
         }
@@ -76,7 +76,7 @@ type CellLinkCut = (u64, Option<String>);
 fn cell_link_runs(
     objects: &ObjectTable,
     st: &Message<'_>,
-) -> Result<(Vec<CellLinkCut>, usize), EasyOfficeError> {
+) -> Result<(Vec<CellLinkCut>, usize), ConsorsOfficeError> {
     let mut chosen: Vec<(u64, Option<u64>)> = Vec::new();
     for field in [storage::SMARTFIELD_TABLE, storage::LANGUAGE_OR_FIELD_TABLE] {
         let entries = parse_entry_table(st, field, "표 셀 하이퍼링크 표")?;
@@ -123,7 +123,7 @@ fn resolve_cell_attachment(
     out: &mut String,
     cell_images: &mut Vec<(u64, Option<String>)>,
     cell_objects: &mut usize,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let drawable_id = match objects.get(att_id) {
         Some(o) if o.type_id == ty::EQUATION => Some(att_id),
         Some(o) if o.type_id == ty::ATTACHMENT => Message::parse(&o.payload)
@@ -174,7 +174,7 @@ pub(crate) fn decode_rich_cell_storage(
     objects: &ObjectTable,
     images: &mut PageImages<'_>,
     st: &Message<'_>,
-) -> Result<RichCellDecoded, EasyOfficeError> {
+) -> Result<RichCellDecoded, ConsorsOfficeError> {
     let raw = st.text(storage::TEXT)?;
     let attachments = parse_entry_table(st, storage::ATTACHMENT_TABLE, "표 셀 첨부 표")?;
     let (link_runs, unsafe_links) = cell_link_runs(objects, st)?;

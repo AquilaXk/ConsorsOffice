@@ -10,7 +10,7 @@ mod image_fixture;
 mod pages_fixture;
 mod pages_picture_fixture;
 
-use easyoffice_formats::{EasyOfficeError, RichBlock, RichScript};
+use consorsoffice_formats::{ConsorsOfficeError, RichBlock, RichScript};
 use image_fixture::make_png;
 use pages_fixture::*;
 use pages_picture_fixture::*;
@@ -64,7 +64,7 @@ fn header_list(headers: &[u64], footers: &[u64]) -> Vec<u8> {
     cat(&parts)
 }
 
-fn image_count(doc: &easyoffice_formats::RichDocument) -> usize {
+fn image_count(doc: &consorsoffice_formats::RichDocument) -> usize {
     images(doc).len()
 }
 
@@ -231,7 +231,7 @@ fn a_flood_of_footnote_entries_fails_closed() {
     let body = body_with_footnotes(&mut b, "본문", &marks);
     assert!(matches!(
         open(&pages_zip(b.finish(body))),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 
@@ -263,6 +263,6 @@ fn one_large_footnote_named_by_many_marks_is_refused_by_its_copied_bytes() {
     let body = body_with_footnotes(&mut b, "본문", &marks);
     assert!(matches!(
         open(&pages_zip(b.finish(body))),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }

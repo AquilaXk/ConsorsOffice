@@ -1,6 +1,6 @@
 //! Integration tests for sheet PDF conditional formatting icon sets (`PD-342`).
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     encode_sheet_pdf, BorderEdge, BorderLine, CellBorders, CellRule, CellShown, CellStyle, CfBar,
     CfIcon, DefaultFont, OdsUnpacked, PageScale, RowHeight, SheetShown, SheetStyling, ICON_SETS,
 };

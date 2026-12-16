@@ -30,7 +30,7 @@ use usvg::fontdb::{Database, FaceInfo, Stretch, Style};
 pub const MAX_STYLES_PER_FAMILY: usize = 64;
 /// Most faces one request looks at (the font catalog of the Hangul editor accepts the same number).
 pub const MAX_FACES_SCANNED: usize = 25_000;
-/// Longest request name, style name and PostScript name, in bytes (`easyoffice_formats::MAX_FONT_FACE_BYTES`).
+/// Longest request name, style name and PostScript name, in bytes (`consorsoffice_formats::MAX_FONT_FACE_BYTES`).
 pub const MAX_NAME_BYTES: usize = 128;
 /// Longest full name in characters: the font-name limit of the editor and the document model.
 const MAX_FULL_NAME_CHARS: usize = 64;

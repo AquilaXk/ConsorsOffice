@@ -11,9 +11,10 @@ fn a_table_of_contents_survives_odt_save_and_reopen_and_a_bad_level_rejects_the_
         "{\"type\":\"paragraph\",\"toc\":2,\"runs\":[{\"text\":\"세부\"}]},",
         "{\"type\":\"paragraph\",\"heading\":2,\"runs\":[{\"text\":\"세부\"}]}]}"
     );
-    let saved = EasyOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap();
-    let bytes = EasyOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64")).unwrap();
-    let json = EasyOfficeIpcRouter::dispatch(
+    let saved = ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap();
+    let bytes =
+        ConsorsOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64")).unwrap();
+    let json = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &request(Some("decode"), "목차.odt", &bytes, ""),
     )
@@ -22,7 +23,7 @@ fn a_table_of_contents_survives_odt_save_and_reopen_and_a_bad_level_rejects_the_
     assert!(json.contains("\"toc\":2"), "{json}");
     assert!(json.contains("\"heading\":2"), "{json}");
     let bad = payload.replace("\"toc\":2", "\"toc\":11");
-    assert!(EasyOfficeIpcRouter::dispatch("convert_document_format", &bad).is_err());
+    assert!(ConsorsOfficeIpcRouter::dispatch("convert_document_format", &bad).is_err());
 }
 
 #[test]
@@ -32,9 +33,10 @@ fn a_toc_bookmark_and_its_links_survive_docx_save_and_reopen_and_bad_ones_reject
         "{\"type\":\"paragraph\",\"toc\":1,\"runs\":[{\"text\":\"개요\",\"link\":\"#_Toc7\"}]},",
         "{\"type\":\"paragraph\",\"heading\":1,\"bookmark\":7,\"runs\":[{\"text\":\"개요\"}]}]}"
     );
-    let saved = EasyOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap();
-    let bytes = EasyOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64")).unwrap();
-    let json = EasyOfficeIpcRouter::dispatch(
+    let saved = ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap();
+    let bytes =
+        ConsorsOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64")).unwrap();
+    let json = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &request(Some("decode"), "목차.docx", &bytes, ""),
     )
@@ -49,7 +51,7 @@ fn a_toc_bookmark_and_its_links_survive_docx_save_and_reopen_and_bad_ones_reject
     ] {
         let bad = payload.replacen(from, to, 1);
         assert!(
-            EasyOfficeIpcRouter::dispatch("convert_document_format", &bad).is_err(),
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &bad).is_err(),
             "{to}"
         );
     }
@@ -62,9 +64,10 @@ fn a_toc_page_and_its_fill_survive_docx_save_and_reopen_and_bad_pages_reject_the
         "{\"type\":\"paragraph\",\"toc\":1,\"tocPage\":4,\"tocDots\":true,\"runs\":[{\"text\":\"개요\",\"link\":\"#_Toc7\"}]},",
         "{\"type\":\"paragraph\",\"heading\":1,\"bookmark\":7,\"runs\":[{\"text\":\"개요\"}]}]}"
     );
-    let saved = EasyOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap();
-    let bytes = EasyOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64")).unwrap();
-    let json = EasyOfficeIpcRouter::dispatch(
+    let saved = ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap();
+    let bytes =
+        ConsorsOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64")).unwrap();
+    let json = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &request(Some("decode"), "목차.docx", &bytes, ""),
     )
@@ -82,7 +85,7 @@ fn a_toc_page_and_its_fill_survive_docx_save_and_reopen_and_bad_pages_reject_the
     ] {
         let bad = payload.replacen(from, to, 1);
         assert!(
-            EasyOfficeIpcRouter::dispatch("convert_document_format", &bad).is_err(),
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &bad).is_err(),
             "{to}"
         );
     }

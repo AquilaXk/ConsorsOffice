@@ -63,7 +63,7 @@ test("a 1904 workbook is saved with date1904 and a 1900 workbook opened after it
   assert.equal((await save(h, converts)).date1904, undefined);
 });
 
-const AUTOSAVE_KEY = "easyoffice.workspace.autosave.v1";
+const AUTOSAVE_KEY = "consorsoffice.workspace.autosave.v1";
 
 test("the autosave record and the undo snapshot keep the date system, so a restored workbook saves in 1904 again (PD-264)", async () => {
   const { createMemoryStorage } = await import("./test-support/modules.mjs");

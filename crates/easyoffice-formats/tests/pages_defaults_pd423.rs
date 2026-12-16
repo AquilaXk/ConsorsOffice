@@ -1,6 +1,6 @@
 //! Pages `RichDefaults` Body paragraph style preservation and bounds tests (`PD-423`).
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DecodedContent, DocumentFormat, RichAlignment, RichBlock, RichDefaults, RichDocument,
     RichLineSpacing, RichParagraph, RichRun, UniversalFormatConverter, MAX_PARA_SPACING_TWIPS,
 };

@@ -4,7 +4,7 @@
 use crate::table_index::TableIndex;
 use crate::workbook::NamesPlan;
 use crate::{PackedCellCoordinate, WorkbookEngine};
-use easyoffice_formats::{CellBox, EasyOfficeError, SheetTable};
+use consorsoffice_formats::{CellBox, ConsorsOfficeError, SheetTable};
 use std::sync::Arc;
 
 /// A change of the tables worked out but not applied: the new index and the formulas (sheet index, cell)
@@ -34,12 +34,12 @@ impl WorkbookEngine {
         &self,
         sheet: &str,
         tables: Vec<SheetTable>,
-    ) -> Result<TablesPlan, EasyOfficeError> {
+    ) -> Result<TablesPlan, ConsorsOfficeError> {
         let target = self.find_sheet_index(sheet).ok_or_else(|| {
-            EasyOfficeError::InvalidArgument(format!("시트를 찾을 수 없습니다: {sheet}"))
+            ConsorsOfficeError::InvalidArgument(format!("시트를 찾을 수 없습니다: {sheet}"))
         })?;
         if !TableIndex::within_bounds(&tables) {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "표 개수·열 개수·범위가 한도를 넘었습니다.".to_string(),
             ));
         }
@@ -99,7 +99,7 @@ impl WorkbookEngine {
         &mut self,
         sheet: &str,
         tables: Vec<SheetTable>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let boxes: Vec<CellBox> = tables.iter().map(|t| t.range).collect();
         let plan = self.plan_tables(sheet, tables)?;
         self.commit_tables(plan);

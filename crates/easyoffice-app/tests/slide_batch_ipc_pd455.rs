@@ -2,8 +2,8 @@
 //! save wire and come back from PPTX; ODP says what it leaves out; a name, an option or a jump outside the lists, or a jump to a
 //! slide the deck does not have, refuses the save.
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::StrictJsonValue;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::StrictJsonValue;
 
 type Obj = Vec<(String, StrictJsonValue)>;
 
@@ -31,7 +31,7 @@ fn save_req(target: &str, element: &str, anims: &str) -> String {
 }
 
 fn saved(req: &str) -> Obj {
-    let save = EasyOfficeIpcRouter::dispatch("convert_document_format", req).unwrap();
+    let save = ConsorsOfficeIpcRouter::dispatch("convert_document_format", req).unwrap();
     StrictJsonValue::parse(&save)
         .unwrap()
         .as_object()
@@ -44,7 +44,7 @@ fn decoded(target: &str, req: &str) -> Obj {
         .as_str()
         .unwrap()
         .to_string();
-    let dec = EasyOfficeIpcRouter::dispatch(
+    let dec = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(r#"{{"action":"decode","fileName":"m.{target}","sourceBase64":"{b64}"}}"#),
     )
@@ -64,7 +64,7 @@ fn slide0(deck: &Obj) -> Obj {
 }
 
 fn refused(req: &str) -> bool {
-    EasyOfficeIpcRouter::dispatch("convert_document_format", req).is_err()
+    ConsorsOfficeIpcRouter::dispatch("convert_document_format", req).is_err()
 }
 
 #[test]

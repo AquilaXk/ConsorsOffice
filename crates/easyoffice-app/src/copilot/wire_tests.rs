@@ -295,7 +295,7 @@ fn wire_entry_points_validate_crlf_headers_and_request_size_before_io() {
         exchange_http_over_stream(
             &mut s4,
             &sample_req(false),
-            Some("EasyOffice/1\r\nX: y"),
+            Some("ConsorsOffice/1\r\nX: y"),
             None
         ),
         Err(WireTransportError::Security(_))

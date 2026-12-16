@@ -128,7 +128,7 @@ v1 | v2\r\n\
 }
 
 #[test]
-fn inline_emphasis_rule_of_3_nesting_and_easyoffice_extensions() {
+fn inline_emphasis_rule_of_3_nesting_and_consorsoffice_extensions() {
     let runs: Vec<RichRun> = parse_md_inline(
         "**굵게** *기울임* ***둘다*** ***기울먼저* 그다음굵게** _밑줄별_ foo_bar_baz ~~취소~~ H~2~O x^2^ ==형광== <u>밑줄</u> <foo>",
     );
@@ -204,7 +204,7 @@ fn hostile_deep_blockquotes_fail_closed_past_max_depth() {
 
     let bad_500 = format!("{} boom", ">".repeat(500));
     let err = read_markdown(&bad_500).unwrap_err();
-    assert!(matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)));
+    assert!(matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)));
 }
 
 #[test]
@@ -217,7 +217,7 @@ fn hostile_100k_column_pipe_table_fails_closed_fast() {
 
     let start = Instant::now();
     let err = read_markdown(&doc).unwrap_err();
-    assert!(matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)));
+    assert!(matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)));
     assert!(
         start.elapsed().as_millis() < 200,
         "100k table bomb took {:?}",
@@ -230,7 +230,7 @@ fn hostile_delimiter_and_backtick_and_bracket_bombs_fail_closed_or_run_linear() 
     // Unclosed delimiter bomb exceeding MAX_INLINE_DELIM_CHARS fails closed immediately.
     let over_delim = format!("a{}", "***".repeat(12_000));
     let err = try_parse_md_inline(&over_delim).unwrap_err();
-    assert!(matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)));
+    assert!(matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)));
 
     // Large unclosed emphasis bomb just below cap completes cleanly in O(N) time.
     let star_bomb = format!("a {}", "*b ".repeat(5_000));
@@ -282,14 +282,14 @@ fn hostile_excessive_lines_and_links_fail_closed() {
     let line_err = read_markdown(&over_lines).unwrap_err();
     assert!(matches!(
         line_err,
-        EasyOfficeError::ResourceBudgetExceeded(_)
+        ConsorsOfficeError::ResourceBudgetExceeded(_)
     ));
 
     let over_links = "[x](https://a.example) ".repeat(MAX_LINKS_PER_DOC + 2);
     let link_err = read_markdown(&over_links).unwrap_err();
     assert!(matches!(
         link_err,
-        EasyOfficeError::ResourceBudgetExceeded(_)
+        ConsorsOfficeError::ResourceBudgetExceeded(_)
     ));
 }
 
@@ -364,7 +364,7 @@ fn non_table_pipe_lines_blockquote_fence_exit_and_tab_after_quote_follow_commonm
     let ind_err = read_markdown(&huge_indented).unwrap_err();
     assert!(matches!(
         ind_err,
-        EasyOfficeError::ResourceBudgetExceeded(_)
+        ConsorsOfficeError::ResourceBudgetExceeded(_)
     ));
 
     // Literal '>' inside a fenced code block (top-level and inside blockquote) stays verbatim.

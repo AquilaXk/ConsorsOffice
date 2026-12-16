@@ -6,21 +6,21 @@ use std::time::Instant;
 
 use crate::sheet_rules_json::visuals_json;
 use crate::sheet_session::{applied_json, registry, REFUSED};
-use crate::EasyOfficeIpcRouter;
-use easyoffice_formats::{
-    parse_strict_json_borrowed, CellValueKind, EasyOfficeError, StrictJsonBorrow,
+use crate::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{
+    parse_strict_json_borrowed, CellValueKind, ConsorsOfficeError, StrictJsonBorrow,
 };
-use easyoffice_sheet::{
+use consorsoffice_sheet::{
     ChangedCell, EvaluatedCellValue, PackedCellCoordinate, RecalcOutcome, RecalcSession,
     TypedCellChange,
 };
 
 pub(crate) fn parse_cell_kind_tag(
     tag: Option<&str>,
-) -> Result<Option<CellValueKind>, EasyOfficeError> {
+) -> Result<Option<CellValueKind>, ConsorsOfficeError> {
     tag.map(|t| {
         CellValueKind::from_tag(t).ok_or_else(|| {
-            EasyOfficeError::InvalidArgument(format!("알 수 없는 셀 타입 태그입니다: '{t}'"))
+            ConsorsOfficeError::InvalidArgument(format!("알 수 없는 셀 타입 태그입니다: '{t}'"))
         })
     })
     .transpose()
@@ -29,11 +29,11 @@ pub(crate) fn parse_cell_kind_tag(
 fn borrow_opt_str<'a, 'b>(
     entries: &'b [(Cow<'a, str>, StrictJsonBorrow<'a>)],
     key: &str,
-) -> Result<Option<&'b str>, EasyOfficeError> {
+) -> Result<Option<&'b str>, ConsorsOfficeError> {
     match StrictJsonBorrow::get_field(entries, key) {
         None | Some(StrictJsonBorrow::Null) => Ok(None),
         Some(StrictJsonBorrow::Str(s)) => Ok(Some(s.as_ref())),
-        Some(_) => Err(EasyOfficeError::InvalidArgument(format!(
+        Some(_) => Err(ConsorsOfficeError::InvalidArgument(format!(
             "JSON 필드 '{key}'는 문자열이어야 합니다."
         ))),
     }
@@ -41,17 +41,17 @@ fn borrow_opt_str<'a, 'b>(
 
 fn borrow_session_id<'a, 'b>(
     entries: &'b [(Cow<'a, str>, StrictJsonBorrow<'a>)],
-) -> Result<&'b str, EasyOfficeError> {
+) -> Result<&'b str, ConsorsOfficeError> {
     borrow_opt_str(entries, "session")?
         .filter(|id| !id.is_empty())
         .ok_or_else(|| {
-            EasyOfficeError::InvalidArgument("JSON 'session' 필드가 필요합니다.".to_string())
+            ConsorsOfficeError::InvalidArgument("JSON 'session' 필드가 필요합니다.".to_string())
         })
 }
 
 fn parse_borrowed_changes<'a>(
     entries: Vec<(Cow<'a, str>, StrictJsonBorrow<'a>)>,
-) -> Result<(String, bool, Vec<TypedCellChange>), EasyOfficeError> {
+) -> Result<(String, bool, Vec<TypedCellChange>), ConsorsOfficeError> {
     let mut session = None;
     let mut recalc = true;
     let mut changes_val = None;
@@ -61,7 +61,7 @@ fn parse_borrowed_changes<'a>(
                 StrictJsonBorrow::Str(s) if !s.is_empty() => session = Some(s.into_owned()),
                 StrictJsonBorrow::Null | StrictJsonBorrow::Str(_) => {}
                 _ => {
-                    return Err(EasyOfficeError::InvalidArgument(
+                    return Err(ConsorsOfficeError::InvalidArgument(
                         "JSON 필드 'session'는 문자열이어야 합니다.".to_string(),
                     ))
                 }
@@ -76,20 +76,20 @@ fn parse_borrowed_changes<'a>(
         }
     }
     let id = session.ok_or_else(|| {
-        EasyOfficeError::InvalidArgument("JSON 'session' 필드가 필요합니다.".to_string())
+        ConsorsOfficeError::InvalidArgument("JSON 'session' 필드가 필요합니다.".to_string())
     })?;
     let Some(items_val) = changes_val else {
         return Ok((id, recalc, Vec::new()));
     };
     let StrictJsonBorrow::Array(items) = items_val else {
-        return Err(EasyOfficeError::InvalidArgument(
+        return Err(ConsorsOfficeError::InvalidArgument(
             "JSON 'changes' 필드는 배열이어야 합니다.".to_string(),
         ));
     };
     let mut out = Vec::with_capacity(items.len());
     for item in items {
         let StrictJsonBorrow::Object(fields) = item else {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "JSON 'changes' 항목은 객체여야 합니다.".to_string(),
             ));
         };
@@ -104,7 +104,7 @@ fn parse_borrowed_changes<'a>(
                     StrictJsonBorrow::Null => {}
                     StrictJsonBorrow::Str(s) => sheet = Some(s),
                     _ => {
-                        return Err(EasyOfficeError::InvalidArgument(
+                        return Err(ConsorsOfficeError::InvalidArgument(
                             "JSON 필드 'sheet'는 문자열이어야 합니다.".to_string(),
                         ))
                     }
@@ -113,14 +113,14 @@ fn parse_borrowed_changes<'a>(
                     StrictJsonBorrow::Null => {}
                     StrictJsonBorrow::Str(s) => cell = Some(s),
                     _ => {
-                        return Err(EasyOfficeError::InvalidArgument(
+                        return Err(ConsorsOfficeError::InvalidArgument(
                             "JSON 필드 'cell'는 문자열이어야 합니다.".to_string(),
                         ))
                     }
                 },
                 "value" => {
                     raw = fv.into_scalar_string().ok_or_else(|| {
-                        EasyOfficeError::InvalidArgument(
+                        ConsorsOfficeError::InvalidArgument(
                             "JSON 셀 'value'는 문자열·숫자·불리언·null 스칼라여야 합니다."
                                 .to_string(),
                         )
@@ -130,7 +130,7 @@ fn parse_borrowed_changes<'a>(
                     StrictJsonBorrow::Null => {}
                     StrictJsonBorrow::Str(s) => kind = parse_cell_kind_tag(Some(s.as_ref()))?,
                     _ => {
-                        return Err(EasyOfficeError::InvalidArgument(
+                        return Err(ConsorsOfficeError::InvalidArgument(
                             "JSON 필드 't'는 문자열이어야 합니다.".to_string(),
                         ))
                     }
@@ -139,7 +139,7 @@ fn parse_borrowed_changes<'a>(
                     StrictJsonBorrow::Null => {}
                     StrictJsonBorrow::Str(s) => ph_raw = Some(s),
                     _ => {
-                        return Err(EasyOfficeError::InvalidArgument(
+                        return Err(ConsorsOfficeError::InvalidArgument(
                             "JSON 필드 'ph'는 문자열이어야 합니다.".to_string(),
                         ))
                     }
@@ -168,13 +168,13 @@ fn parse_borrowed_changes<'a>(
 pub(crate) fn try_fast_sheet_session_borrowed(
     payload: &str,
     owner: &str,
-) -> Result<Option<String>, EasyOfficeError> {
+) -> Result<Option<String>, ConsorsOfficeError> {
     if !payload.contains("\"sessionAction\"") {
         return Ok(None);
     }
     let root = parse_strict_json_borrowed(payload)?;
     let StrictJsonBorrow::Object(entries) = root else {
-        return Err(EasyOfficeError::InvalidArgument(
+        return Err(ConsorsOfficeError::InvalidArgument(
             "RPC JSON 페이로드 루트는 객체여야 합니다.".to_string(),
         ));
     };
@@ -182,7 +182,7 @@ pub(crate) fn try_fast_sheet_session_borrowed(
         return Ok(None);
     };
     // The request calculates in the workbook's date system (PD-264).
-    let _date_system = easyoffice_sheet::enter_date_system(matches!(
+    let _date_system = consorsoffice_sheet::enter_date_system(matches!(
         StrictJsonBorrow::get_field(&entries, "date1904"),
         Some(StrictJsonBorrow::Bool(true))
     ));
@@ -192,7 +192,7 @@ pub(crate) fn try_fast_sheet_session_borrowed(
             let items = StrictJsonBorrow::get_field(&entries, "sheets")
                 .and_then(StrictJsonBorrow::as_array)
                 .ok_or_else(|| {
-                    EasyOfficeError::InvalidArgument(
+                    ConsorsOfficeError::InvalidArgument(
                         "JSON 'sheets' 필드는 문자열 배열이어야 합니다.".to_string(),
                     )
                 })?;
@@ -203,7 +203,7 @@ pub(crate) fn try_fast_sheet_session_borrowed(
                         .filter(|n| !n.trim().is_empty())
                         .map(ToString::to_string)
                         .ok_or_else(|| {
-                            EasyOfficeError::InvalidArgument(
+                            ConsorsOfficeError::InvalidArgument(
                                 "JSON 'sheets' 항목은 비어 있지 않은 문자열이어야 합니다."
                                     .to_string(),
                             )
@@ -212,7 +212,7 @@ pub(crate) fn try_fast_sheet_session_borrowed(
                 .collect::<Result<Vec<_>, _>>()?;
             match registry().open(&sheets, owner, Instant::now()) {
                 Ok(id) => Ok(Some(format!("{{\"session\":\"{id}\"}}"))),
-                Err(EasyOfficeError::ResourceBudgetExceeded(_)) => Ok(Some(REFUSED.to_string())),
+                Err(ConsorsOfficeError::ResourceBudgetExceeded(_)) => Ok(Some(REFUSED.to_string())),
                 Err(err) => Err(err),
             }
         }
@@ -220,7 +220,7 @@ pub(crate) fn try_fast_sheet_session_borrowed(
             let (id, recalc, changes) = parse_borrowed_changes(entries)?;
             match registry().apply_typed(&id, owner, &changes, recalc, Instant::now()) {
                 Ok(applied) => Ok(Some(applied_json(applied))),
-                Err(EasyOfficeError::ResourceBudgetExceeded(_)) => Ok(Some(REFUSED.to_string())),
+                Err(ConsorsOfficeError::ResourceBudgetExceeded(_)) => Ok(Some(REFUSED.to_string())),
                 Err(err) => Err(err),
             }
         }
@@ -239,7 +239,7 @@ pub(crate) fn write_changed(out: &mut String, session: &RecalcSession, changed: 
     if !changed.is_empty() {
         let escaped_sheets: Vec<String> = session
             .sheet_names()
-            .map(EasyOfficeIpcRouter::escape_json_str)
+            .map(ConsorsOfficeIpcRouter::escape_json_str)
             .collect();
         for (i, c) in changed.iter().enumerate() {
             if i > 0 {
@@ -256,7 +256,7 @@ pub(crate) fn write_changed(out: &mut String, session: &RecalcSession, changed: 
                 EvaluatedCellValue::Empty => {}
                 EvaluatedCellValue::Boolean(b) => out.push_str(if *b { "TRUE" } else { "FALSE" }),
                 EvaluatedCellValue::Error(e) => out.push_str(e.code()),
-                EvaluatedCellValue::Text(s) => EasyOfficeIpcRouter::escape_json_into(out, s),
+                EvaluatedCellValue::Text(s) => ConsorsOfficeIpcRouter::escape_json_into(out, s),
                 EvaluatedCellValue::Number(_) => {
                     let num_str = c.value.to_display_string();
                     out.push_str(&num_str);
@@ -280,7 +280,7 @@ pub(crate) fn spills_field(session: &RecalcSession, outcome: &RecalcOutcome) -> 
     }
     let escaped_sheets: Vec<String> = session
         .sheet_names()
-        .map(EasyOfficeIpcRouter::escape_json_str)
+        .map(ConsorsOfficeIpcRouter::escape_json_str)
         .collect();
     let mut out = String::with_capacity(16 + outcome.spills.len() * 56);
     out.push_str(",\"spills\":[");
@@ -338,7 +338,7 @@ pub(crate) fn recalc_answer(
             if i > 0 {
                 out.push(',');
             }
-            let name = EasyOfficeIpcRouter::escape_json_str(
+            let name = ConsorsOfficeIpcRouter::escape_json_str(
                 session.sheet_name(*sheet).unwrap_or_default(),
             );
             let packed = visuals_json(visuals);
@@ -353,7 +353,9 @@ pub(crate) fn recalc_answer(
             .map(|&i| {
                 format!(
                     "\"{}\"",
-                    EasyOfficeIpcRouter::escape_json_str(session.sheet_name(i).unwrap_or_default())
+                    ConsorsOfficeIpcRouter::escape_json_str(
+                        session.sheet_name(i).unwrap_or_default()
+                    )
                 )
             })
             .collect();

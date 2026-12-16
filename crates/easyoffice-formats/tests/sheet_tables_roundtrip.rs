@@ -1,8 +1,8 @@
 //! Tables survive XLSX and ODS round trips and a hostile table part or database range is read to a bound or
 //! turned away (PD-224).
 
-use easyoffice_formats::{
-    CellBox, DefinedName, EasyOfficeError, OdfCodec, OoxmlCodec, SheetStyling, SheetTable,
+use consorsoffice_formats::{
+    CellBox, ConsorsOfficeError, DefinedName, OdfCodec, OoxmlCodec, SheetStyling, SheetTable,
     ZipArchiveCodec, ZipSecurityPolicy, MAX_TABLES,
 };
 
@@ -164,7 +164,7 @@ fn hostile_names_are_escaped_in_the_package() {
     };
     assert!(matches!(
         OoxmlCodec::pack_xlsx_multi_styled(&cells, &[], &[styling]),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 
@@ -210,7 +210,7 @@ fn a_sheet_that_lists_a_hundred_thousand_table_parts_is_refused() {
     let flooded = with_table_parts(&bytes, 100_000);
     assert!(matches!(
         OoxmlCodec::unpack_xlsx_with_styling(&flooded),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 
@@ -312,7 +312,7 @@ fn five_tables_of_sixteen_thousand_columns_exceed_the_workbook_budget() {
     );
     assert!(matches!(
         OoxmlCodec::unpack_xlsx_with_styling(&extra(5)),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 
@@ -356,13 +356,13 @@ fn tables_round_trip_through_ods_and_cross_to_xlsx() {
 
 #[test]
 fn a_header_formula_is_written_as_the_text_it_computed() {
-    use easyoffice_formats::XlsxCachedValue;
+    use consorsoffice_formats::XlsxCachedValue;
     let cells = vec![
         (0, 0, "=\"Reg\"&\"ion\"".to_string()),
         (0, 1, "=1+1".to_string()),
         (1, 0, "x".to_string()),
     ];
-    let mut cache = easyoffice_formats::XlsxFormulaCache::new();
+    let mut cache = consorsoffice_formats::XlsxFormulaCache::new();
     cache.insert((0, 0), XlsxCachedValue::Text("Region".into()));
     cache.insert((0, 1), XlsxCachedValue::Number(2.0));
     let styling = SheetStyling {
@@ -537,7 +537,7 @@ fn calculated_columns_and_hidden_buttons_round_trip_through_xlsx_and_refuse_over
 
 #[test]
 fn workbook_theme_and_table_slicers_round_trip_and_import_excel_slicer_caches() {
-    use easyoffice_formats::{TableSlicer, ZipArchiveCodec, ZipSecurityPolicy};
+    use consorsoffice_formats::{TableSlicer, ZipArchiveCodec, ZipSecurityPolicy};
 
     let custom_theme: [u32; 12] = [
         0xFFFFFF, 0x111827, 0xF3F4F6, 0x1F2937, 0x0F766E, 0xD97706, 0x4F46E5, 0xDC2626, 0x0284C7,
@@ -621,7 +621,7 @@ fn workbook_theme_and_table_slicers_round_trip_and_import_excel_slicer_caches() 
             let s = xml.find("<eo:slicers").unwrap();
             let e = xml.find("</eo:slicers>").unwrap() + "</eo:slicers>".len();
             format!(
-                "{}<eo:slicers xmlns:eo=\"urn:easyoffice:spreadsheet:slicers:1.0\">{flood_slicers}</eo:slicers>{}",
+                "{}<eo:slicers xmlns:eo=\"urn:consorsoffice:spreadsheet:slicers:1.0\">{flood_slicers}</eo:slicers>{}",
                 &xml[..s],
                 &xml[e..]
             )
@@ -637,7 +637,7 @@ fn workbook_theme_and_table_slicers_round_trip_and_import_excel_slicer_caches() 
 #[test]
 #[ignore]
 fn bench_pd242_theme_and_slicers_xlsx_roundtrip_release() {
-    use easyoffice_formats::TableSlicer;
+    use consorsoffice_formats::TableSlicer;
     use std::time::Instant;
 
     let mut table = SheetTable::new("영업표", CellBox::parse("A1:D201").unwrap());

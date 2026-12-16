@@ -22,7 +22,8 @@ use crate::rich_writers::{
     odt_para_style_xml, push_odt_paragraph, push_odt_paragraph_with_master, OdtParaKey, StyleTable,
 };
 use crate::{
-    EasyOfficeError, OdfCodec, RichBlock, RichColumns, RichDocument, XmlSanitizer, ZipArchiveCodec,
+    ConsorsOfficeError, OdfCodec, RichBlock, RichColumns, RichDocument, XmlSanitizer,
+    ZipArchiveCodec,
 };
 
 const ODT_MEDIA_DIR: &str = "Pictures";
@@ -32,14 +33,14 @@ const ODT_TABLE_CELL_P_STYLE: &str = concat!(
     "</style:style>",
 );
 
-pub(crate) fn pack_odt_rich(doc: &RichDocument) -> Result<Vec<u8>, EasyOfficeError> {
+pub(crate) fn pack_odt_rich(doc: &RichDocument) -> Result<Vec<u8>, ConsorsOfficeError> {
     let entries = odt_rich_entries(doc)?;
     ZipArchiveCodec::pack_compressed(&entries)
 }
 
 pub(crate) fn odt_rich_entries(
     doc: &RichDocument,
-) -> Result<Vec<(String, Vec<u8>)>, EasyOfficeError> {
+) -> Result<Vec<(String, Vec<u8>)>, ConsorsOfficeError> {
     check_document_images(doc)?;
     let mut media = MediaParts::new();
     let mut para_styles: StyleTable<OdtParaKey> = StyleTable::new();

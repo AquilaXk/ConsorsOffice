@@ -2,10 +2,10 @@
 //! change rewrites and leaves itself alone; hostile requests change nothing.
 
 use super::*;
-use easyoffice_formats::StrictJsonValue;
+use consorsoffice_formats::StrictJsonValue;
 
 fn call(body: &str) -> StrictJsonValue {
-    let res = EasyOfficeIpcRouter::dispatch("evaluate_sheet", body).unwrap();
+    let res = ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", body).unwrap();
     StrictJsonValue::parse(&res).unwrap()
 }
 
@@ -171,7 +171,7 @@ fn hostile_requests_change_nothing() {
             &format!("\"op\":\"rename\",\"sheet\":\"S\",\"newName\":\"{name}\""),
         );
         assert!(
-            EasyOfficeIpcRouter::dispatch("evaluate_sheet", &body).is_err(),
+            ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", &body).is_err(),
             "{name:?}"
         );
     }
@@ -187,7 +187,7 @@ fn hostile_requests_change_nothing() {
         refs(&id, "\"op\":\"delete\",\"sheet\":\"S\",\"rules\":[]"),
     ] {
         assert!(
-            EasyOfficeIpcRouter::dispatch("evaluate_sheet", &body).is_err(),
+            ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", &body).is_err(),
             "{body}"
         );
     }
@@ -205,7 +205,7 @@ fn hostile_requests_change_nothing() {
 fn the_last_sheet_cannot_be_deleted() {
     let id = open_with(&["Only"], &[("Only!A1", "1")]);
     let body = refs(&id, "\"op\":\"delete\",\"sheet\":\"Only\"");
-    assert!(EasyOfficeIpcRouter::dispatch("evaluate_sheet", &body).is_err());
+    assert!(ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", &body).is_err());
 }
 
 #[test]
@@ -227,7 +227,7 @@ fn a_session_of_many_sheets_renames_within_its_limits() {
         "{{\"sessionAction\":\"open\",\"sheets\":[{}]}}",
         many.join(",")
     );
-    assert!(EasyOfficeIpcRouter::dispatch("evaluate_sheet", &body).is_err());
+    assert!(ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", &body).is_err());
 }
 
 #[test]
@@ -321,7 +321,7 @@ fn a_move_answers_the_rules_that_name_a_span_end() {
 }
 
 fn refusal(body: &str) -> String {
-    EasyOfficeIpcRouter::dispatch("evaluate_sheet", body)
+    ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", body)
         .unwrap_err()
         .to_string()
 }
@@ -392,7 +392,7 @@ fn a_move_order_that_is_not_the_sessions_sheets_is_refused_before_anything_is_re
 
 /// `fmt` saved from the structured `sheets` (a JSON array) and decoded again: the JSON the file opens as.
 fn saved_and_reopened(fmt: &str, sheets: &str) -> String {
-    let save = EasyOfficeIpcRouter::dispatch(
+    let save = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(
             r#"{{"sourceFormat":"xlsx","targetFormat":"{fmt}","forSave":true,"sheets":{sheets}}}"#
@@ -402,7 +402,7 @@ fn saved_and_reopened(fmt: &str, sheets: &str) -> String {
     let marker = "\"convertedBase64\":\"";
     let start = save.find(marker).unwrap() + marker.len();
     let b64 = &save[start..start + save[start..].find('"').unwrap()];
-    EasyOfficeIpcRouter::dispatch(
+    ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(r#"{{"action":"decode","fileName":"book.{fmt}","sourceBase64":"{b64}"}}"#),
     )
@@ -509,7 +509,7 @@ fn hostile_move_requests_change_nothing() {
         ),
     ] {
         assert!(
-            EasyOfficeIpcRouter::dispatch("evaluate_sheet", &body).is_err(),
+            ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", &body).is_err(),
             "{body}"
         );
     }

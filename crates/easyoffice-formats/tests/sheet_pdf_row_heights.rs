@@ -1,7 +1,7 @@
 //! The PDF of a sheet draws each row at its height: the height of the row (`row_heights`), else the default row height a
 //! user set, else the grid's 22 px; a floating image is placed by the rows it spans (PD-287).
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     deflate_zlib, encode_sheet_pdf, CellStyle, ChartAnchor, IeeeCrc32, OdsUnpacked, RichImage,
     RowHeight, SheetFloatingImage, SheetStyling,
 };

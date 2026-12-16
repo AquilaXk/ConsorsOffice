@@ -2,8 +2,8 @@
 //! Each one is a deliberately plain version of an optimised path, kept so the A/B rounds in
 //! `benchmark.rs` have something to compare and cross-check.
 
-use easyoffice_formats::{inflate_raw, EasyOfficeError};
-use easyoffice_sheet::{
+use consorsoffice_formats::{inflate_raw, ConsorsOfficeError};
+use consorsoffice_sheet::{
     compile_formula_expr, BinaryOp, CellRange, EvaluatedCellValue, Expr, FormulaError,
     PackedCellCoordinate, SheetEngine,
 };
@@ -227,9 +227,9 @@ pub(crate) fn deflate_zlib_scalar_baseline(input: &[u8]) -> Vec<u8> {
 pub(crate) fn inflate_zlib_scalar_baseline(
     input: &[u8],
     max_output_bytes: usize,
-) -> Result<Vec<u8>, EasyOfficeError> {
+) -> Result<Vec<u8>, ConsorsOfficeError> {
     if input.len() < 6 {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "zlib 스트림 길이 부족".to_string(),
         ));
     }
@@ -237,7 +237,7 @@ pub(crate) fn inflate_zlib_scalar_baseline(
     let expected = u32::from_be_bytes(input[input.len() - 4..].try_into().unwrap());
     let actual = adler32_byte_by_byte_baseline(&decoded);
     if expected != actual {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "Adler-32 불일치".to_string(),
         ));
     }

@@ -10,7 +10,7 @@
     ["column", "세로 막대형", "chart-column"], ["bar", "가로 막대형", "chart-bar"], ["stock", "주식형", "chart-stock"], ["radar", "표면형", "chart-radar"],
     ["radar", "방사형", "chart-radar"], ["line", "꺾은선형", "chart-line"], ["line", "영역형", "chart-area"], ["pie", "원형 또는 도넛형", "chart-pie"], ["scatter", "분산형 또는 거품형", "chart-scatter"],
   ]);
-  const RULER_KEY = "easyoffice.doc.rulerShown"; let current = { module: "", tab: "home" };
+  const RULER_KEY = "consorsoffice.doc.rulerShown"; let current = { module: "", tab: "home" };
   let rulerVisible = false, bound = false, syncScheduled = false;
 
   function el(tag, className, text) {

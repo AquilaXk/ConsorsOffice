@@ -4,7 +4,7 @@
 (function (host) {
   "use strict";
 
-  const STORAGE_KEY = "easyoffice.copilot.ghost.v1";
+  const STORAGE_KEY = "consorsoffice.copilot.ghost.v1";
   const DEBOUNCE_MS = 950;
   const MAX_GHOST_CHARS = 160;
   const CONTEXT_TAIL_CHARS = 600;

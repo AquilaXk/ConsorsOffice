@@ -14,7 +14,7 @@ use crate::sheet_styling::sheet_chart::ChartAnchor;
 use crate::sheet_styling::sheet_equation_omml::validate_sheet_omml;
 use crate::sheet_styling::sheet_media_notes::image_anchor_within_bounds;
 use crate::sheet_styling::sheet_object_arrange::SheetShapeGradient;
-use crate::{EasyOfficeError, SheetStyling};
+use crate::{ConsorsOfficeError, SheetStyling};
 
 pub const MAX_SHEET_SHAPES_PER_SHEET: usize = 64;
 pub const MAX_WORKBOOK_SHAPES: usize = 256;
@@ -202,24 +202,24 @@ impl SheetFloatingShape {
 }
 
 /// Validates workbook and per-sheet floating shape budgets fail-closed.
-pub fn validate_workbook_sheet_shapes(stylings: &[SheetStyling]) -> Result<(), EasyOfficeError> {
+pub fn validate_workbook_sheet_shapes(stylings: &[SheetStyling]) -> Result<(), ConsorsOfficeError> {
     let mut total = 0usize;
     for st in stylings {
         if st.shapes.len() > MAX_SHEET_SHAPES_PER_SHEET {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "시트 도형 수({})가 허용 상한({MAX_SHEET_SHAPES_PER_SHEET})을 초과했습니다.",
                 st.shapes.len()
             )));
         }
         total = total.saturating_add(st.shapes.len());
         if total > MAX_WORKBOOK_SHAPES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "통합 문서 전체 도형 수({total})가 허용 상한({MAX_WORKBOOK_SHAPES})을 초과했습니다."
             )));
         }
         for shape in &st.shapes {
             if !shape.within_bounds() {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "시트 도형 '{}'의 크기 또는 속성 예산이 허용 상한을 초과했습니다.",
                     shape.id
                 )));

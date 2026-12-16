@@ -548,9 +548,9 @@ impl HwpxNumberingReader {
         }
     }
 
-    pub(crate) fn check_budget(&self) -> Result<(), crate::EasyOfficeError> {
+    pub(crate) fn check_budget(&self) -> Result<(), crate::ConsorsOfficeError> {
         if self.overflowed {
-            return Err(crate::EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(crate::ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "HWPX 번호·글머리표 머리글 개수가 한도({MAX_HWPX_NUMBERING_HEADS}개)를 넘었습니다."
             )));
         }

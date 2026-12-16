@@ -1,14 +1,14 @@
 //! PD-262: 작은 입력이 수백 MB 메모리·수십 초 CPU로 증폭되는 경로(피벗 필드 이름, 반복 참조 파트,
 //! 각주 본문 복제, 중첩 문단, 표 수식, 쪽 나눔, 템플릿 토큰 스캔)는 상한에서 Fail-Closed로 끝나야 한다.
 
-use easyoffice_formats::{
-    DocumentFormat, EasyOfficeError, OoxmlCodec, RichBlock, RichComment, RichDocument, RichNote,
+use consorsoffice_formats::{
+    ConsorsOfficeError, DocumentFormat, OoxmlCodec, RichBlock, RichComment, RichDocument, RichNote,
     RichNoteKind, RichParagraph, RichRun, UniversalFormatConverter, ZipArchiveCodec,
 };
 
-fn assert_budget_error<T>(result: Result<T, EasyOfficeError>, what: &str) {
+fn assert_budget_error<T>(result: Result<T, ConsorsOfficeError>, what: &str) {
     match result {
-        Err(EasyOfficeError::ResourceBudgetExceeded(_)) => {}
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_)) => {}
         Err(other) => panic!("{what}: expected ResourceBudgetExceeded, got {other:?}"),
         Ok(_) => panic!("{what}: expected ResourceBudgetExceeded, the input was accepted"),
     }
@@ -371,7 +371,7 @@ fn docx_page_breaks_after_blank_runs_decode_in_linear_time() {
 
 #[test]
 fn template_token_scan_is_linear_on_unclosed_openers() {
-    use easyoffice_formats::layout_lint::contains_template_token;
+    use consorsoffice_formats::layout_lint::contains_template_token;
     // 닫는 표지 하나 앞에 여는 표지 80만 개(160만 자): 옛 구현은 여는 표지마다 끝까지 다시 훑었다.
     let text = format!("{}}}}}", "{{".repeat(800_000));
     assert_finishes_fast("template token scan", || {
@@ -398,7 +398,7 @@ fn template_token_scan_is_linear_on_unclosed_openers() {
 
 #[test]
 fn table_formulas_over_tens_of_thousands_of_rows_stay_within_the_operand_budget() {
-    use easyoffice_formats::evaluate_table_formulas;
+    use consorsoffice_formats::evaluate_table_formulas;
     // 6만 행 모두 `=COUNT(ABOVE)`: 행마다 위쪽 전체를 훑는 옛 구현은 제곱 시간이었다.
     let rows_len = 60_000usize;
     let mut rows: Vec<Vec<String>> = (0..rows_len)
@@ -577,7 +577,7 @@ fn three_paragraph_comment_doc() -> RichDocument {
 
 fn decode_document(bytes: &[u8], hint: &str) -> RichDocument {
     let out = UniversalFormatConverter::decode_rich(bytes, Some(hint)).expect("decode");
-    let easyoffice_formats::DecodedContent::Document(doc) = out.content else {
+    let consorsoffice_formats::DecodedContent::Document(doc) = out.content else {
         panic!("document expected");
     };
     doc

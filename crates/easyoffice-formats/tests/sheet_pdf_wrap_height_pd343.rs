@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     deflate_zlib, encode_sheet_pdf, AnchorEdit, CellBox, CellRule, CellShown, CellStyle, CfIcon,
     ChartAnchor, ChartKind, ChartLegendPos, ChartSeriesRef, DefaultFont, HAlign, IeeeCrc32,
     OdsUnpacked, PageScale, RichImage, RowHeight, SheetChart, SheetFloatingImage, SheetShown,

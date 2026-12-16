@@ -2,13 +2,13 @@
 
 use super::*;
 
-fn save(payload: &str) -> Result<Vec<u8>, EasyOfficeError> {
-    let saved = EasyOfficeIpcRouter::dispatch("convert_document_format", payload)?;
-    Ok(EasyOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64")).unwrap())
+fn save(payload: &str) -> Result<Vec<u8>, ConsorsOfficeError> {
+    let saved = ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload)?;
+    Ok(ConsorsOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64")).unwrap())
 }
 
 fn reopen(bytes: &[u8]) -> String {
-    EasyOfficeIpcRouter::dispatch(
+    ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &request(Some("decode"), "속성.docx", bytes, ""),
     )

@@ -2,7 +2,7 @@
 //! and cached recalculation plan. The same assertions hold on the pre-optimization engine,
 //! so they pin "semantics identical" rather than the new internals.
 
-use easyoffice_sheet::{
+use consorsoffice_sheet::{
     EvaluatedCellValue as V, FormulaError, PackedCellCoordinate, SheetEngine, WorkbookEngine,
 };
 

@@ -2,7 +2,7 @@
 //! the groups are collected, and the pass stops at its deadline.
 #![allow(clippy::unwrap_used, reason = "integration tests assert via unwrap")]
 
-use easyoffice_sheet::{
+use consorsoffice_sheet::{
     CellRange, PivotAggregation, PivotError, PivotSpec, SheetEngine, WorkbookEngine,
 };
 use std::time::Duration;

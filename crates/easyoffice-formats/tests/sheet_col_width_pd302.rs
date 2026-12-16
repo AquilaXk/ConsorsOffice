@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     col_left_px, read_sheet_styling, ChartAnchor, DocumentFormat, OdfCodec, OdsUnpacked,
     OoxmlCodec, SheetGrid, SheetStyling, ZipArchiveCodec, ZipSecurityPolicy, DEFAULT_COL_PX,
     MAX_COLUMN_PX, MIN_COLUMN_PX,

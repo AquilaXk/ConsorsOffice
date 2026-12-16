@@ -1,6 +1,6 @@
 //! `[MS-XLSX]` `_xleta.` eta-reduced built-in round-trip tests.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     from_file_formula, to_file_formula, OoxmlCodec, SheetStyling, ZipArchiveCodec,
     ZipSecurityPolicy,
 };

@@ -5,7 +5,7 @@
 //! iteration and `clear()` visit only populated blocks and non-zero words via
 //! `trailing_zeros()`, performing zero per-query heap allocations.
 
-use easyoffice_formats::EasyOfficeError;
+use consorsoffice_formats::ConsorsOfficeError;
 
 /// Fail-Closed upper bound on a single vertex identifier (`1 << 22` = 4,194,304).
 pub(crate) const MAX_VERTEX_ID: u32 = 1 << 22;
@@ -71,9 +71,9 @@ impl IdSet {
 
     /// Inserts `id`, failing closed if `id >= MAX_VERTEX_ID`.
     #[inline]
-    pub(crate) fn try_insert(&mut self, id: u32) -> Result<bool, EasyOfficeError> {
+    pub(crate) fn try_insert(&mut self, id: u32) -> Result<bool, ConsorsOfficeError> {
         if id >= MAX_VERTEX_ID {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "정점 ID({id})가 허용 상한({MAX_VERTEX_ID})을 초과했습니다."
             )));
         }
@@ -248,7 +248,7 @@ mod tests {
         assert!(set.contains(MAX_VERTEX_ID - 1));
 
         let err = set.try_insert(MAX_VERTEX_ID).unwrap_err();
-        assert!(matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)));
+        assert!(matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)));
         assert!(!set.contains(MAX_VERTEX_ID));
         assert!(!set.insert(u32::MAX));
         assert_eq!(set.len(), 1);

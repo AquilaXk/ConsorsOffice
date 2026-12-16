@@ -19,7 +19,7 @@ mod docx_notes_writer;
 pub mod embedded_thumbnail;
 pub mod encrypted_container;
 mod error;
-pub use error::EasyOfficeError;
+pub use error::ConsorsOfficeError;
 pub mod hwp5_codec;
 pub mod hwp_eqedit;
 mod hwp_eqedit_tokens;
@@ -300,7 +300,7 @@ pub const MAX_HWP_TABLE_ROWS: usize = 4_096;
 pub const MAX_HWP_TABLE_COLS: usize = 256;
 pub const MAX_OLE2_DIR_ENTRIES: usize = 4_096;
 
-pub type FormatError = EasyOfficeError;
+pub type FormatError = ConsorsOfficeError;
 
 /// Container technology family for supported document formats.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -328,7 +328,7 @@ impl ContainerFamily {
     }
 }
 
-/// 20 standard read/write document formats supported by EasyOffice across macOS and Windows,
+/// 20 standard read/write document formats supported by ConsorsOffice across macOS and Windows,
 /// plus [DocumentFormat::Pages], which is read in full and written experimentally (listed in
 /// [DocumentFormat::EXPERIMENTAL_WRITE], outside [DocumentFormat::ALL]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -604,12 +604,12 @@ impl FormatDetector {
     pub fn detect(
         bytes: &[u8],
         extension_hint: Option<&str>,
-    ) -> Result<DocumentFormat, EasyOfficeError> {
+    ) -> Result<DocumentFormat, ConsorsOfficeError> {
         if bytes.is_empty() {
-            return Err(EasyOfficeError::EmptyPayload);
+            return Err(ConsorsOfficeError::EmptyPayload);
         }
         if bytes.len() > Self::MAX_PAYLOAD_BYTES {
-            return Err(EasyOfficeError::PayloadTooLarge {
+            return Err(ConsorsOfficeError::PayloadTooLarge {
                 actual: bytes.len(),
                 max: Self::MAX_PAYLOAD_BYTES,
             });
@@ -619,7 +619,7 @@ impl FormatDetector {
             let trimmed = hint_raw.trim();
             if !trimmed.is_empty() {
                 let format = DocumentFormat::from_extension(trimmed)
-                    .ok_or_else(|| EasyOfficeError::UnsupportedExtension(trimmed.to_string()))?;
+                    .ok_or_else(|| ConsorsOfficeError::UnsupportedExtension(trimmed.to_string()))?;
                 Self::verify_magic_for_format(bytes, format)?;
                 return Ok(format);
             }
@@ -630,7 +630,7 @@ impl FormatDetector {
         }
         if bytes.starts_with(&Self::OLE2_MAGIC) {
             if encrypted_container::is_ole2_offcrypto_encrypted(bytes) {
-                return Err(EasyOfficeError::EncryptedOoxmlUnknownKind);
+                return Err(ConsorsOfficeError::EncryptedOoxmlUnknownKind);
             }
             return Ok(Self::detect_ole2_family(bytes));
         }
@@ -663,7 +663,7 @@ impl FormatDetector {
     fn verify_magic_for_format(
         bytes: &[u8],
         format: DocumentFormat,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let family = format.container_family();
         match family {
             ContainerFamily::ZipOoxml
@@ -675,9 +675,9 @@ impl FormatDetector {
                         && bytes.starts_with(&Self::OLE2_MAGIC)
                         && encrypted_container::is_ole2_offcrypto_encrypted(bytes)
                     {
-                        return Err(EasyOfficeError::EncryptedDocumentUnsupported(format));
+                        return Err(ConsorsOfficeError::EncryptedDocumentUnsupported(format));
                     }
-                    return Err(EasyOfficeError::SignatureMismatch {
+                    return Err(ConsorsOfficeError::SignatureMismatch {
                         expected: family,
                         detail: format!(
                             "파일 확장자 .{}에 ZIP(PK\\x03\\x04) 헤더가 없습니다.",
@@ -688,7 +688,7 @@ impl FormatDetector {
             }
             ContainerFamily::Ole2Cfbf => {
                 if !bytes.starts_with(&Self::OLE2_MAGIC) {
-                    return Err(EasyOfficeError::SignatureMismatch {
+                    return Err(ConsorsOfficeError::SignatureMismatch {
                         expected: family,
                         detail: format!(
                             "파일 확장자 .{}에 OLE2 CFBF 헤더가 없습니다.",
@@ -699,7 +699,7 @@ impl FormatDetector {
             }
             ContainerFamily::PdfIso32000 => {
                 if !bytes.starts_with(&Self::PDF_MAGIC) {
-                    return Err(EasyOfficeError::SignatureMismatch {
+                    return Err(ConsorsOfficeError::SignatureMismatch {
                         expected: family,
                         detail: "PDF(%PDF-) 매직 시그니처가 없습니다.".to_string(),
                     });
@@ -708,7 +708,7 @@ impl FormatDetector {
             ContainerFamily::PlainTextUtf8 => {
                 if format == DocumentFormat::Rtf {
                     if !bytes.starts_with(&Self::RTF_MAGIC) {
-                        return Err(EasyOfficeError::SignatureMismatch {
+                        return Err(ConsorsOfficeError::SignatureMismatch {
                             expected: family,
                             detail: "RTF({\\rtf) 매직 시그니처가 없습니다.".to_string(),
                         });
@@ -719,7 +719,7 @@ impl FormatDetector {
                         || bytes.starts_with(&Self::OLE2_MAGIC)
                         || bytes.starts_with(&Self::PDF_MAGIC)
                     {
-                        return Err(EasyOfficeError::SignatureMismatch {
+                        return Err(ConsorsOfficeError::SignatureMismatch {
                             expected: family,
                             detail:
                                 "텍스트 확장자에 바이너리 컨테이너 시그니처가 포함되어 있습니다."
@@ -733,9 +733,9 @@ impl FormatDetector {
         Ok(())
     }
 
-    fn validate_without_nul(bytes: &[u8], label: &str) -> Result<(), EasyOfficeError> {
+    fn validate_without_nul(bytes: &[u8], label: &str) -> Result<(), ConsorsOfficeError> {
         if XmlSanitizer::find_byte_swar(bytes, 0, 0x00).is_some() {
-            return Err(EasyOfficeError::InvalidUtf8(format!(
+            return Err(ConsorsOfficeError::InvalidUtf8(format!(
                 "{label} 스트림에 NUL(0x00) 바이트가 포함되어 있습니다."
             )));
         }
@@ -744,7 +744,7 @@ impl FormatDetector {
 
     /// Text inputs may be UTF-8, UTF-16 with a BOM or CP949 (see `text_decode`); the decoded text
     /// must not contain NUL.
-    fn validate_text_without_nul(bytes: &[u8], label: &str) -> Result<(), EasyOfficeError> {
+    fn validate_text_without_nul(bytes: &[u8], label: &str) -> Result<(), ConsorsOfficeError> {
         let text = crate::text_decode::decode_text(bytes, label)?;
         Self::validate_without_nul(text.as_bytes(), label)
     }
@@ -969,6 +969,6 @@ pub fn encode_sheet_pdf(
     sheets: &[crate::OdsUnpacked],
     stylings: &[SheetStyling],
     shown: &[SheetShown],
-) -> Result<Vec<u8>, EasyOfficeError> {
+) -> Result<Vec<u8>, ConsorsOfficeError> {
     pdf_laid::encode_sheet_pdf(title, sheets, stylings, shown)
 }

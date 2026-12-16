@@ -6,7 +6,7 @@
 //! All untrusted values are bounded and validated Fail-Closed.
 
 use crate::xml_stream::{attr, Attrs, XmlEvent, XmlReader};
-use crate::{normalize_hex_color, EasyOfficeError, XmlSanitizer};
+use crate::{normalize_hex_color, ConsorsOfficeError, XmlSanitizer};
 
 pub const MAX_DOC_IMAGE_Z_INDEX: i32 = 10_000;
 pub const MAX_DOC_OBJECT_GROUP_ID: u16 = 256;
@@ -202,7 +202,7 @@ impl RichDocTheme {
                 attrs.push_str(&format!(" effect=\"{}\"", XmlSanitizer::escape(s)));
             }
             format!(
-                "<a:extLst><a:ext uri=\"urn:easyoffice:doc-design:1\"><eoDocDesign xmlns=\"urn:easyoffice:doc-design:1\"{attrs}/></a:ext></a:extLst>"
+                "<a:extLst><a:ext uri=\"urn:consorsoffice:doc-design:1\"><eoDocDesign xmlns=\"urn:consorsoffice:doc-design:1\"{attrs}/></a:ext></a:extLst>"
             )
         } else {
             String::new()
@@ -256,7 +256,7 @@ pub(crate) fn register_docx_theme(
 }
 
 /// Reads color and font scheme from `word/theme/theme1.xml` when all 12 slots are present.
-pub fn read_docx_theme(xml: &str) -> Result<Option<RichDocTheme>, EasyOfficeError> {
+pub fn read_docx_theme(xml: &str) -> Result<Option<RichDocTheme>, ConsorsOfficeError> {
     read_theme_xml(xml, false)
 }
 
@@ -273,7 +273,7 @@ fn sanitize_label(raw: &str, max_chars: usize) -> String {
 pub(crate) fn read_theme_xml(
     xml: &str,
     strip_controls: bool,
-) -> Result<Option<RichDocTheme>, EasyOfficeError> {
+) -> Result<Option<RichDocTheme>, ConsorsOfficeError> {
     use crate::xml_stream::local_name as loc;
     const LOCAL_SLOTS: [&str; 12] = [
         "dk1", "lt1", "dk2", "lt2", "accent1", "accent2", "accent3", "accent4", "accent5",

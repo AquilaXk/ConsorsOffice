@@ -8,7 +8,7 @@ use crate::rich_defaults::RichDefaults;
 use crate::rich_document::{RichAlignment, MAX_PARA_SPACING_TWIPS};
 use crate::rich_word_features::{RichHyphenation, MAX_HYPHEN_LIMIT};
 use crate::xml_stream::{attr, Attrs, XmlEvent, XmlReader};
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 
 const MAX_TAB_STOP_TWIPS: u32 = 31_680;
 /// Largest body size, in half-points, a default may carry (1638 pt), as in the DOCX and RTF readers.
@@ -129,7 +129,7 @@ enum Scope {
 /// The defaults and document hyphenation of `styles.xml`.
 pub(super) fn read_odt_defaults_and_hyphenation(
     styles_xml: Option<&str>,
-) -> Result<(RichDefaults, Option<RichHyphenation>), EasyOfficeError> {
+) -> Result<(RichDefaults, Option<RichHyphenation>), ConsorsOfficeError> {
     let mut faces: HashMap<String, String> = HashMap::new();
     let mut default_style = Layer::default();
     let mut standard = Layer::default();
@@ -210,7 +210,9 @@ pub(super) fn read_odt_defaults_and_hyphenation(
 
 /// The defaults of `styles.xml` (`None` when the part is missing).
 #[cfg(test)]
-pub(super) fn read_odt_defaults(styles_xml: Option<&str>) -> Result<RichDefaults, EasyOfficeError> {
+pub(super) fn read_odt_defaults(
+    styles_xml: Option<&str>,
+) -> Result<RichDefaults, ConsorsOfficeError> {
     read_odt_defaults_and_hyphenation(styles_xml).map(|(d, _)| d)
 }
 

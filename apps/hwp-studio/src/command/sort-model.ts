@@ -1,4 +1,4 @@
-// EasyOffice: 도구 > 정렬 (PD-447). The model of the official 정렬 dialog (help page 도구-정렬): up to three 정렬 기준 (위치: 문단
+// ConsorsOffice: 도구 > 정렬 (PD-447). The model of the official 정렬 dialog (help page 도구-정렬): up to three 정렬 기준 (위치: 문단
 // or 필드 n, 형식: 글자(가나다) or 코드), 필드 구분 (빈칸, 탭, 쉼표, 기호) and 정렬 설정 (뒤에서 앞으로 비교, 종성/중성/초성 순으로
 // 비교). The sorted unit is a paragraph of the block; a block of cells of one table column sorts the paragraph groups of its cells
 // (the help page: the 위치 cannot be set there). Only the order is computed here; the engine moves the paragraphs

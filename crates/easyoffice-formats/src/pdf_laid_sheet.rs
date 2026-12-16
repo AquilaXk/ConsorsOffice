@@ -18,7 +18,7 @@ pub(crate) fn encode_sheet_pdf(
     sheets: &[crate::OdsUnpacked],
     stylings: &[SheetStyling],
     shown: &[SheetShown],
-) -> Result<Vec<u8>, EasyOfficeError> {
+) -> Result<Vec<u8>, ConsorsOfficeError> {
     // A height the file formats cannot hold would make a row (or a page of them) of any size.
     if !stylings.iter().all(|s| {
         crate::row_heights_within_bounds(
@@ -27,7 +27,7 @@ pub(crate) fn encode_sheet_pdf(
             crate::OoxmlCodec::MAX_XLSX_ROWS,
         )
     }) {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "PDF 행 높이가 허용 범위를 초과하여 저장할 수 없습니다.".to_string(),
         ));
     }
@@ -98,7 +98,7 @@ pub(crate) fn encode_sheet_pdf(
                 area.r2.checked_sub(area.r1).and_then(|d| d.checked_add(1)),
                 area.c2.checked_sub(area.c1).and_then(|d| d.checked_add(1)),
             ) else {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "인쇄 범위가 올바르지 않아 PDF로 저장할 수 없습니다.".to_string(),
                 ));
             };
@@ -106,13 +106,13 @@ pub(crate) fn encode_sheet_pdf(
                 .checked_mul(u64::from(cols))
                 .and_then(|n| printed_cells.checked_add(n))
             else {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "인쇄 범위가 너무 커서 PDF로 저장할 수 없습니다.".to_string(),
                 ));
             };
             printed_cells = next_cells;
             if printed_cells > MAX_SHEET_CELLS {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "인쇄 범위가 너무 커서 PDF로 저장할 수 없습니다.".to_string(),
                 ));
             }
@@ -158,7 +158,7 @@ fn sheet_area_pages(
     (styling, shown): (Option<&SheetStyling>, Option<&SheetShown>),
     cells: &HashMap<(u32, u32), &str>,
     unset: bool,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let (pw, ph) = page.paper_mm();
     let (paper_w, paper_h) = if page.landscape { (ph, pw) } else { (pw, ph) };
     let (paper_w, paper_h) = (paper_w * PT_PER_MM, paper_h * PT_PER_MM);
@@ -177,7 +177,7 @@ fn sheet_area_pages(
     let box_w = paper_w - m_left - m_right;
     let box_h = paper_h - m_top - m_bottom;
     if !box_w.is_finite() || box_w <= 0.0 || !box_h.is_finite() || box_h <= 0.0 {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "PDF 여백이 용지 크기를 초과하여 저장할 수 없습니다.".to_string(),
         ));
     }
@@ -211,7 +211,7 @@ fn sheet_area_pages(
     let total_h = row_sizes.iter().sum::<f64>() + head_h;
     let scale = match page.scale {
         PageScale::Percent(0) => {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "PDF 인쇄 배율은 0보다 커야 합니다.".to_string(),
             ));
         }
@@ -239,7 +239,7 @@ fn sheet_area_pages(
     let avail_w = box_w / scale - head_w;
     let avail_h = box_h / scale - head_h;
     if !avail_w.is_finite() || avail_w <= 0.0 || !avail_h.is_finite() || avail_h <= 0.0 {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "PDF 인쇄 영역이 너무 좁아 저장할 수 없습니다.".to_string(),
         ));
     }
@@ -268,12 +268,12 @@ fn sheet_area_pages(
         .checked_mul(row_groups.len())
         .and_then(|n| entries.len().checked_add(n))
     else {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "인쇄 범위가 너무 커서 PDF로 저장할 수 없습니다.".to_string(),
         ));
     };
     if total_pages > MAX_SHEET_PAGES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "인쇄 범위가 너무 커서 PDF로 저장할 수 없습니다.".to_string(),
         ));
     }

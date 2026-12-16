@@ -28,7 +28,7 @@
 .eo-doc-style-bar .sb-select { color: var(--ui-text); background: var(--ui-surface); border-color: var(--color-border-input); }
 .eo-doc-style-bar .sb-size-input { color: var(--ui-text); background: transparent; border: 0; }
 .icon-btn.secondary-btn { width: var(--control-height-sm); height: var(--control-height-sm); padding: 0; }
-/* The embedded HWP editor brings its own complete toolbar: no second EasyOffice toolbar above it. */
+/* The embedded HWP editor brings its own complete toolbar: no second ConsorsOffice toolbar above it. */
 .app-shell[data-hwp-embed="true"] #icon-toolbar,
 .app-shell[data-hwp-embed="true"] #doc-style-bar,
 /* One window, one menu row, one theme, one status bar: the embedded editor brings its own
@@ -306,7 +306,7 @@
 .tool-dialog .dialog-input:focus, .tool-dialog .dialog-text-input:focus, .sheet-filter-panel .dialog-text-input:focus, .sheet-tab-edit:focus { border-color: var(--color-focus-border); box-shadow: 0 0 0 2px var(--ui-focus-soft); }
 /* Combo boxes in dialogs size to their content, like the reference's `.dialog-select` (no width, `custom-select.css`: inline-flex, the trigger fills the root). */
 .tool-dialog .custom-select.dialog-select { height: var(--control-height-sm); padding: 0; font-size: var(--control-font-size); border: 0; background: transparent; outline: none; }
-/* Combo boxes use EasyOffice's compact picker padding (`--control-padding-x`, `--picker-padding-end`, `--picker-text-gap` in tokens.css/toolbar.css). Their width fits the longest choice (the hidden sizer shares the text's cell), so no choice is cut and the box keeps its width when the choice changes. */
+/* Combo boxes use ConsorsOffice's compact picker padding (`--control-padding-x`, `--picker-padding-end`, `--picker-text-gap` in tokens.css/toolbar.css). Their width fits the longest choice (the hidden sizer shares the text's cell), so no choice is cut and the box keeps its width when the choice changes. */
 .tool-dialog .custom-select-value, .tool-dialog .custom-select-sizer { grid-area: 1 / 1; }
 .tool-dialog .custom-select-trigger .custom-select-arrow { grid-area: 1 / 2; }
 .tool-dialog .custom-select-sizer { display: grid; height: 0; overflow: hidden; visibility: hidden; white-space: nowrap; }
@@ -398,7 +398,7 @@
 .tool-dialog .dialog-inline-cell { display: flex; align-items: center; gap: var(--dialog-gap); grid-column: 2 / -1; }
 /* The 글꼴 tab: font, style and size share one row of labels over their fields (list boxes), then the label/field pairs, then the 효과 group in two columns. */
 #doc-font-dialog .dialog-font-top { display: grid; grid-template-columns: minmax(0, 1fr) 128px 68px; grid-template-areas: "fl sl zl" "ff sf zf" "el . ." "ef . ."; align-items: start; gap: var(--label-bottom-to-text) var(--dialog-gap); margin-bottom: var(--dialog-row-gap); }
-/* A label placed above its field uses EasyOffice's compact vertical label spacing: 4px above (`--label-top-to-text`) and 5px below (`--label-bottom-to-text`); the next label pair sits one row gap (`--dialog-row-gap`) below the field. */
+/* A label placed above its field uses ConsorsOffice's compact vertical label spacing: 4px above (`--label-top-to-text`) and 5px below (`--label-bottom-to-text`); the next label pair sits one row gap (`--dialog-row-gap`) below the field. */
 #doc-font-dialog .dialog-font-top > .dialog-label, #doc-font-dialog .dialog-font-colors > .dialog-label { padding-top: var(--label-top-to-text); }
 #doc-font-dialog .dialog-font-top label[for="doc-font-latin"], #doc-font-dialog .dialog-font-colors label[for="doc-font-emphasis"] { margin-top: calc(var(--dialog-row-gap) - var(--label-bottom-to-text)); }
 #doc-font-dialog .dialog-font-top > .dialog-label { text-align: left; }
@@ -1290,7 +1290,7 @@
 .slide-layout-thumb[data-thumb="twoColumn"] .slt-b { right: 6px; width: 24px; top: 12px; bottom: 5px; }
 .slide-layout-thumb[data-thumb="blank"] .slt-a,
 .slide-layout-thumb[data-thumb="blank"] .slt-b { display: none; }
-/* EasyOffice compact number stepper (PD-377, PD-477): CSS Grid two-track layout pairing the numeric input with a
+/* ConsorsOffice compact number stepper (PD-377, PD-477): CSS Grid two-track layout pairing the numeric input with a
    20px stacked increment/decrement column (`number-stepper.js`). Placed after generic field rules so equal-weight
    selectors resolve here. Border colors inherit from the outer frame so hover and focus states recolor the column
    divider together with the field frame; focus outline uses `--focus-ring-width` without box shadow. */
@@ -1388,8 +1388,8 @@
 .eo-stepper-button:hover:not(:disabled) { background: var(--stepper-fill-bg-hover); color: var(--color-text); }
 .eo-stepper-button:active:not(:disabled) { background: var(--stepper-fill-bg-hover); }
 .eo-stepper-button:disabled { color: var(--ui-text-muted); background: var(--stepper-fill-bg-disabled); cursor: not-allowed; }
-/* EasyOffice compact checkboxes and radio buttons (PD-378, PD-477): 12px indicator box, 2px border, 2px checkbox
-   radius (circular radio), centered 4px radio dot via accent ring thickness, and EasyOffice SVG check/dash masks. */
+/* ConsorsOffice compact checkboxes and radio buttons (PD-378, PD-477): 12px indicator box, 2px border, 2px checkbox
+   radius (circular radio), centered 4px radio dot via accent ring thickness, and ConsorsOffice SVG check/dash masks. */
 :root {
   --check-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='3.5 5.5 17 13' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.25L9.75 17L19 7'/%3E%3C/svg%3E");
   --dash-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='4.5 11 15 2' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12H18'/%3E%3C/svg%3E");

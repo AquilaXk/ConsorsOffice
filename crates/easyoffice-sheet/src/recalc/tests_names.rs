@@ -4,7 +4,7 @@
 use super::*;
 use crate::axis::{Axis, AxisBudget, AxisEdit, EditKind};
 use crate::WorkbookEvalTarget;
-use easyoffice_formats::DefinedName;
+use consorsoffice_formats::DefinedName;
 
 fn at(a1: &str) -> PackedCellCoordinate {
     PackedCellCoordinate::parse_a1(a1).unwrap()

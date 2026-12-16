@@ -1,5 +1,5 @@
-use easyoffice_app::{
-    serve_http_on_listener, serve_http_on_listener_with_handler, EasyOfficeIpcRouter,
+use consorsoffice_app::{
+    serve_http_on_listener, serve_http_on_listener_with_handler, ConsorsOfficeIpcRouter,
     MAX_CONCURRENT_HTTP_THREADS, MAX_CONNECTION_DURATION,
 };
 use std::io::{Read, Write};
@@ -41,7 +41,7 @@ fn test_http_ipc_rejects_unpaired_surrogate_with_400_and_csp() {
 
     let body = br#"{"command":"scrub_pii","payload":"\ud83d"}"#;
     let req = format!(
-        "POST /api/ipc HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{port}\r\nX-EasyOffice-Ipc: 1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        "POST /api/ipc HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{port}\r\nX-ConsorsOffice-Ipc: 1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
         body.len()
     );
     let mut raw = req.into_bytes();
@@ -76,7 +76,7 @@ fn test_http_panic_recovery_releases_all_32_slots_and_serves_subsequent_get() {
         if cmd == "simulate_panic" {
             panic!("simulated handler panic for slot guard test");
         }
-        EasyOfficeIpcRouter::dispatch(cmd, payload)
+        ConsorsOfficeIpcRouter::dispatch(cmd, payload)
     });
 
     let server_handle = thread::spawn(move || {
@@ -86,7 +86,7 @@ fn test_http_panic_recovery_releases_all_32_slots_and_serves_subsequent_get() {
     let panic_body = br#"{"command":"simulate_panic","payload":""}"#;
     for i in 0..MAX_CONCURRENT_HTTP_THREADS {
         let req = format!(
-            "POST /api/ipc HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{port}\r\nX-EasyOffice-Ipc: 1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            "POST /api/ipc HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{port}\r\nX-ConsorsOffice-Ipc: 1\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
             panic_body.len()
         );
         let mut raw = req.into_bytes();
@@ -385,7 +385,8 @@ fn test_main_page_loads_the_hwp_host_script() {
 
 /// The editor document's policy as the page at `http://127.0.0.1:{port}` must receive it.
 fn editor_csp(port: u16) -> String {
-    easyoffice_app::hwp_bundle::studio_csp_for_origin(&format!("http://127.0.0.1:{port}")).unwrap()
+    consorsoffice_app::hwp_bundle::studio_csp_for_origin(&format!("http://127.0.0.1:{port}"))
+        .unwrap()
 }
 
 fn get_with_host(port: u16, path: &str, host: &str) -> String {
@@ -399,9 +400,10 @@ fn get_with_host(port: u16, path: &str, host: &str) -> String {
 fn test_only_the_equation_page_may_style_inline() {
     let (port, stop, handle) = start_server();
     let host = format!("127.0.0.1:{port}");
-    let expected =
-        easyoffice_app::hwp_bundle::math_editor_csp_for_origin(&format!("http://127.0.0.1:{port}"))
-            .unwrap();
+    let expected = consorsoffice_app::hwp_bundle::math_editor_csp_for_origin(&format!(
+        "http://127.0.0.1:{port}"
+    ))
+    .unwrap();
     let page = get_with_host(port, "/math-editor.html?origin=x", &host);
     assert!(page.starts_with("HTTP/1.1 200 OK\r\n"), "{page}");
     assert!(
@@ -562,20 +564,20 @@ fn test_ipc_needs_the_page_marker_header_with_or_without_an_origin() {
     assert_status(
         &post_ipc(
             port,
-            &format!("Origin: http://evil.example\r\nX-EasyOffice-Ipc: 1\r\n{len}"),
+            &format!("Origin: http://evil.example\r\nX-ConsorsOffice-Ipc: 1\r\n{len}"),
             BOOTSTRAP,
         ),
         "403 Forbidden",
     );
     // A marker with another value is no marker.
     for value in ["0", "", "true", "11"] {
-        let headers = format!("X-EasyOffice-Ipc: {value}\r\n{len}");
+        let headers = format!("X-ConsorsOffice-Ipc: {value}\r\n{len}");
         assert_status(&post_ipc(port, &headers, BOOTSTRAP), "403 Forbidden");
     }
     for headers in [
-        format!("X-EasyOffice-Ipc: 1\r\n{len}"),
-        format!("{origin}x-easyoffice-ipc: 1\r\n{len}"),
-        format!("{origin}X-EASYOFFICE-IPC:   1  \r\n{len}"),
+        format!("X-ConsorsOffice-Ipc: 1\r\n{len}"),
+        format!("{origin}x-consorsoffice-ipc: 1\r\n{len}"),
+        format!("{origin}X-CONSORSOFFICE-IPC:   1  \r\n{len}"),
     ] {
         assert_status(&post_ipc(port, &headers, BOOTSTRAP), "200 OK");
     }
@@ -595,7 +597,7 @@ fn test_ipc_needs_the_page_marker_header_with_or_without_an_origin() {
 fn test_content_length_must_be_one_plain_number() {
     let (port, stop, handle) = start_server();
     let n = BOOTSTRAP.len();
-    let marker = "X-EasyOffice-Ipc: 1\r\n";
+    let marker = "X-ConsorsOffice-Ipc: 1\r\n";
     let send = |lengths: &str| post_ipc(port, &format!("{marker}{lengths}"), BOOTSTRAP);
     assert_status(&send(&format!("Content-Length: {n}\r\n")), "200 OK");
     // A repeated header is refused whether the values differ (the smaller one would cut the body
@@ -655,7 +657,7 @@ fn test_one_host_and_one_origin_and_no_transfer_encoding() {
         "400 Bad Request",
     );
     let len = format!(
-        "Content-Length: {}\r\nX-EasyOffice-Ipc: 1\r\n",
+        "Content-Length: {}\r\nX-ConsorsOffice-Ipc: 1\r\n",
         BOOTSTRAP.len()
     );
     let origin = format!("Origin: http://{local}\r\n");

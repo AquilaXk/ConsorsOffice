@@ -1,7 +1,7 @@
 //! PD-402: the crop of a slide picture (`a:srcRect`) survives a PPTX round trip, is drawn clipped in the PDF, and an
 //! invalid crop (past 99%, or leaving under 1% of the picture, or negative padding) never reaches the model.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     deflate_zlib, encode_slide_pdf, ElementFx, IeeeCrc32, OoxmlCodec, RichImage, RichImageCrop,
     RichSlide, RichSlideDeck, SlideBox, SlideElement, SlideExt, SlideMasterLayout, ZipArchiveCodec,
     ZipSecurityPolicy,

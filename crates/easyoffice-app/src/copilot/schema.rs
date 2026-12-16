@@ -4,7 +4,7 @@
 //!
 //! 모듈별 코파일럿 연산·읽기 도구의 JSON 스키마 정의 및 OpenAI·Anthropic·Google 네이티브 도구 호출 변환기.
 
-use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
+use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
 use std::fmt::Write as _;
 
 use super::cache::{is_official_anthropic_host, is_openrouter_anthropic_cache, uses_native_tools};
@@ -288,7 +288,7 @@ pub fn write_provider_tools_field(out: &mut String, req: &CopilotRunRequest, str
 pub fn synthesize_completion_from_tools(
     text_out: String,
     invocations: &[NativeToolInvocation],
-) -> Result<String, EasyOfficeError> {
+) -> Result<String, ConsorsOfficeError> {
     if invocations.is_empty() {
         return Ok(text_out);
     }
@@ -304,7 +304,7 @@ pub fn synthesize_completion_from_tools(
             Err(_) => {
                 let repaired = sanitize_unpaired_surrogate_escapes(&inv.arguments_json);
                 StrictJsonValue::parse(&repaired).map_err(|_| {
-                    EasyOfficeError::InvalidArgument(format!(
+                    ConsorsOfficeError::InvalidArgument(format!(
                         "도구 호출('{}')의 인자 JSON이 손상되었거나 불완전합니다.",
                         inv.name
                     ))
@@ -312,7 +312,7 @@ pub fn synthesize_completion_from_tools(
             }
         };
         let Some(obj) = parsed.as_object() else {
-            return Err(EasyOfficeError::InvalidArgument(format!(
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
                 "도구 호출('{}')의 인자는 JSON 객체여야 합니다.",
                 inv.name
             )));

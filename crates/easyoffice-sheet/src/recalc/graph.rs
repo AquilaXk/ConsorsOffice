@@ -10,7 +10,7 @@ use super::range_index::{DepBucket, EpochSet, RangeIndex, RangeKey};
 use crate::{
     CellRange, Expr, FastMap, PackedCellCoordinate, PackedWorkbookCoord, SharedExpr, WorkbookEngine,
 };
-use easyoffice_formats::EasyOfficeError;
+use consorsoffice_formats::ConsorsOfficeError;
 
 /// Fail-Closed upper bound on vertices stored in one dependency graph.
 pub(crate) const MAX_GRAPH_VERTICES: usize = MAX_VERTEX_ID as usize;
@@ -300,7 +300,7 @@ impl DepGraph {
         &mut self,
         sheet: u16,
         coord: PackedCellCoordinate,
-    ) -> Result<u32, EasyOfficeError> {
+    ) -> Result<u32, ConsorsOfficeError> {
         let key = cell_key(sheet, coord);
         if let Some(&existing) = self.vertex_of.get(&key) {
             return Ok(existing);
@@ -315,7 +315,7 @@ impl DepGraph {
             return Ok(free);
         }
         if self.vertices.len() >= MAX_GRAPH_VERTICES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "의존성 그래프 정점 한도({MAX_GRAPH_VERTICES})를 초과했습니다."
             )));
         }
@@ -381,9 +381,9 @@ impl DepGraph {
         &mut self,
         vertex: u32,
         refs: &[Ref],
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         if vertex >= MAX_VERTEX_ID {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "정점 ID({vertex})가 허용 상한({MAX_VERTEX_ID})을 초과했습니다."
             )));
         }
@@ -392,7 +392,7 @@ impl DepGraph {
         }
         for &r in refs {
             if self.edge_count() >= MAX_GRAPH_EDGES {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "의존성 그래프 간선 한도({MAX_GRAPH_EDGES})를 초과했습니다."
                 )));
             }
@@ -485,7 +485,7 @@ impl DepGraph {
     pub(crate) fn try_register_batch(
         &mut self,
         pairs: &mut [(Ref, u32)],
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         if pairs.is_empty() {
             return Ok(());
         }
@@ -517,7 +517,7 @@ impl DepGraph {
                             if empty {
                                 cell_deps.remove(&key);
                             }
-                            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                                 "정점 ID({v})가 허용 상한({MAX_VERTEX_ID})을 초과했습니다."
                             )));
                         }
@@ -533,7 +533,7 @@ impl DepGraph {
                             if empty {
                                 cell_deps.remove(&key);
                             }
-                            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                                 "의존성 그래프 간선 한도({MAX_GRAPH_EDGES})를 초과했습니다."
                             )));
                         }
@@ -565,7 +565,7 @@ impl DepGraph {
                     let mut prev_v: Option<u32> = None;
                     for &(_, v) in &pairs[start..idx] {
                         if v >= MAX_VERTEX_ID {
-                            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                                 "정점 ID({v})가 허용 상한({MAX_VERTEX_ID})을 초과했습니다."
                             )));
                         }
@@ -575,7 +575,7 @@ impl DepGraph {
                         }
                         prev_v = Some(v);
                         if self.cell_edge_count + self.ranges.edge_count() >= MAX_GRAPH_EDGES {
-                            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                                 "의존성 그래프 간선 한도({MAX_GRAPH_EDGES})를 초과했습니다."
                             )));
                         }
@@ -696,7 +696,7 @@ impl DepGraph {
         seeds: &[(u16, PackedCellCoordinate)],
         dirty: &mut IdSet,
         scratch: &mut Vec<u32>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         scratch.clear();
         if seeds.is_empty() && dirty.is_empty() {
             return Ok(());
@@ -744,7 +744,7 @@ impl DepGraph {
             steps += 1;
             if steps > MAX_PROPAGATION_STEPS {
                 scratch.clear();
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "더티 전파 단계가 상한({MAX_PROPAGATION_STEPS})을 초과했습니다."
                 )));
             }
@@ -788,7 +788,7 @@ impl DepGraph {
 
     /// Iterative explicit-stack 3-color DFS cycle detector across live graph vertices.
     #[cfg(test)]
-    pub(crate) fn detect_cycle(&mut self) -> Result<bool, EasyOfficeError> {
+    pub(crate) fn detect_cycle(&mut self) -> Result<bool, ConsorsOfficeError> {
         if self.live_vertices == 0 || self.edge_count() == 0 {
             return Ok(false);
         }
@@ -813,7 +813,7 @@ impl DepGraph {
             while let Some((cur, exiting)) = stack.pop() {
                 steps += 1;
                 if steps > MAX_PROPAGATION_STEPS {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "순환 검사 단계가 상한({MAX_PROPAGATION_STEPS})을 초과했습니다."
                     )));
                 }

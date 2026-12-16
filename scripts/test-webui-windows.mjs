@@ -9,7 +9,7 @@ import { readText } from "./test-support/read-text.mjs";
 // start screen, chosen by its launch parameters. There is no module tab strip and no module switcher.
 
 const WINDOW_BRIDGE_JS = new URL("../crates/easyoffice-app/ui/window-bridge.js", import.meta.url);
-const STORAGE_PREFIX = "easyoffice.workspace.autosave.v1";
+const STORAGE_PREFIX = "consorsoffice.workspace.autosave.v1";
 
 function recordingShell(overrides = {}) {
   const calls = [];

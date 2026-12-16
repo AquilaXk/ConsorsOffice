@@ -347,7 +347,7 @@ test("without the shell the --serve preview keeps the HTTP transport and Blob do
   const { document, userClick, downloads } = await createWebUiDom({
     httpFetch: async (url, init) => {
       const { command, payload } = JSON.parse(init.body);
-      fetched.push({ url, command, marker: init.headers["X-EasyOffice-Ipc"] });
+      fetched.push({ url, command, marker: init.headers["X-ConsorsOffice-Ipc"] });
       const body = await offline[command](payload);
       return { ok: true, status: 200, json: async () => structuredClone(body) };
     },

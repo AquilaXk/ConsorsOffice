@@ -11,9 +11,9 @@
 //! own) (PD-226). Input over a bound is refused, not trimmed.
 
 use crate::sheet_layout_json::{parse_runs_limited, runs_json};
-use crate::EasyOfficeIpcRouter;
-use easyoffice_formats::{
-    CellBox, CustomCondition, CustomOp, DateGroup, DateUnit, DynamicDate, EasyOfficeError,
+use crate::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{
+    CellBox, ConsorsOfficeError, CustomCondition, CustomOp, DateGroup, DateUnit, DynamicDate,
     FilterColumn, FilterCriteria, SheetFilter, StrictJsonValue, MAX_FILTER_COLUMNS,
     MAX_FILTER_DATE_GROUPS, MAX_FILTER_ROWS, MAX_FILTER_TEXT_CHARS, MAX_FILTER_VALUES,
     MAX_TOP_ITEMS, MAX_TOP_PERCENT,
@@ -22,15 +22,15 @@ use std::fmt::Write;
 
 const LAST_ROW: u32 = 1_048_575;
 
-fn bad(what: &str) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(format!("필터 JSON이 올바르지 않습니다: {what}"))
+fn bad(what: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(format!("필터 JSON이 올바르지 않습니다: {what}"))
 }
 
-fn over(what: &str) -> EasyOfficeError {
-    EasyOfficeError::ResourceBudgetExceeded(format!("필터 {what}이(가) 한도를 넘었습니다."))
+fn over(what: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::ResourceBudgetExceeded(format!("필터 {what}이(가) 한도를 넘었습니다."))
 }
 
-fn text_of(v: &StrictJsonValue, what: &str) -> Result<String, EasyOfficeError> {
+fn text_of(v: &StrictJsonValue, what: &str) -> Result<String, ConsorsOfficeError> {
     let text = v.as_str().ok_or_else(|| bad(what))?;
     if text.chars().count() > MAX_FILTER_TEXT_CHARS {
         return Err(over("문자열"));
@@ -38,7 +38,7 @@ fn text_of(v: &StrictJsonValue, what: &str) -> Result<String, EasyOfficeError> {
     Ok(text.to_string())
 }
 
-fn parse_condition(v: &StrictJsonValue) -> Result<CustomCondition, EasyOfficeError> {
+fn parse_condition(v: &StrictJsonValue) -> Result<CustomCondition, ConsorsOfficeError> {
     let obj = v.as_object().ok_or_else(|| bad("conditions"))?;
     let op = match StrictJsonValue::get_field(obj, "op") {
         None | Some(StrictJsonValue::Null) => None,
@@ -55,13 +55,13 @@ fn parse_condition(v: &StrictJsonValue) -> Result<CustomCondition, EasyOfficeErr
     })
 }
 
-fn parse_date_group(v: &StrictJsonValue) -> Result<DateGroup, EasyOfficeError> {
+fn parse_date_group(v: &StrictJsonValue) -> Result<DateGroup, ConsorsOfficeError> {
     let obj = v.as_object().ok_or_else(|| bad("dates"))?;
     let unit = StrictJsonValue::get_field(obj, "unit")
         .and_then(StrictJsonValue::as_str)
         .and_then(DateUnit::from_name)
         .ok_or_else(|| bad("unit"))?;
-    let field = |name: &str, needed: bool| -> Result<u16, EasyOfficeError> {
+    let field = |name: &str, needed: bool| -> Result<u16, ConsorsOfficeError> {
         match StrictJsonValue::get_field(obj, name) {
             Some(v) if needed => v
                 .as_u64()
@@ -90,7 +90,7 @@ fn parse_date_group(v: &StrictJsonValue) -> Result<DateGroup, EasyOfficeError> {
     }
 }
 
-fn parse_top(v: &StrictJsonValue) -> Result<FilterCriteria, EasyOfficeError> {
+fn parse_top(v: &StrictJsonValue) -> Result<FilterCriteria, ConsorsOfficeError> {
     let obj = v.as_object().ok_or_else(|| bad("top"))?;
     let flag = |key: &str| {
         matches!(
@@ -116,7 +116,7 @@ fn parse_top(v: &StrictJsonValue) -> Result<FilterCriteria, EasyOfficeError> {
     })
 }
 
-fn parse_color(v: &StrictJsonValue) -> Result<FilterCriteria, EasyOfficeError> {
+fn parse_color(v: &StrictJsonValue) -> Result<FilterCriteria, ConsorsOfficeError> {
     let obj = v.as_object().ok_or_else(|| bad("color"))?;
     let font = matches!(
         StrictJsonValue::get_field(obj, "font"),
@@ -134,7 +134,7 @@ fn parse_color(v: &StrictJsonValue) -> Result<FilterCriteria, EasyOfficeError> {
     Ok(FilterCriteria::Color { font, color })
 }
 
-fn parse_column(v: &StrictJsonValue, range: &CellBox) -> Result<FilterColumn, EasyOfficeError> {
+fn parse_column(v: &StrictJsonValue, range: &CellBox) -> Result<FilterColumn, ConsorsOfficeError> {
     let obj = v.as_object().ok_or_else(|| bad("columns"))?;
     let col = StrictJsonValue::get_field(obj, "col")
         .and_then(StrictJsonValue::as_u64)
@@ -148,7 +148,7 @@ fn parse_column(v: &StrictJsonValue, range: &CellBox) -> Result<FilterColumn, Ea
             Some(StrictJsonValue::Bool(true))
         )
     };
-    let list_of = |key: &str, most: usize| -> Result<&[StrictJsonValue], EasyOfficeError> {
+    let list_of = |key: &str, most: usize| -> Result<&[StrictJsonValue], ConsorsOfficeError> {
         match StrictJsonValue::get_field(obj, key) {
             None => Ok(&[]),
             Some(list) => {
@@ -213,7 +213,7 @@ fn parse_column(v: &StrictJsonValue, range: &CellBox) -> Result<FilterColumn, Ea
 pub(crate) fn parse_columns(
     v: &StrictJsonValue,
     range: &CellBox,
-) -> Result<Vec<FilterColumn>, EasyOfficeError> {
+) -> Result<Vec<FilterColumn>, ConsorsOfficeError> {
     let items = v.as_array().ok_or_else(|| bad("columns"))?;
     if items.len() > MAX_FILTER_COLUMNS {
         return Err(over("조건 열 수"));
@@ -233,7 +233,7 @@ pub(crate) fn parse_columns(
 pub(crate) fn parse_hidden_buttons(
     v: &StrictJsonValue,
     range: &CellBox,
-) -> Result<Vec<u32>, EasyOfficeError> {
+) -> Result<Vec<u32>, ConsorsOfficeError> {
     let items = v.as_array().ok_or_else(|| bad("hiddenButtons"))?;
     if items.len() > MAX_FILTER_COLUMNS {
         return Err(over("숨김 단추 열 수"));
@@ -269,7 +269,7 @@ pub(crate) fn write_hidden_buttons(out: &mut String, cols: &[u32]) {
 }
 
 /// A filter from its JSON object.
-pub(crate) fn parse_filter(v: &StrictJsonValue) -> Result<SheetFilter, EasyOfficeError> {
+pub(crate) fn parse_filter(v: &StrictJsonValue) -> Result<SheetFilter, ConsorsOfficeError> {
     let obj = v.as_object().ok_or_else(|| bad("filter"))?;
     let range = StrictJsonValue::get_field(obj, "range")
         .and_then(StrictJsonValue::as_str)
@@ -309,7 +309,7 @@ pub(crate) fn parse_filter(v: &StrictJsonValue) -> Result<SheetFilter, EasyOffic
 
 fn push_text(out: &mut String, text: &str) {
     out.push('"');
-    EasyOfficeIpcRouter::escape_json_into(out, text);
+    ConsorsOfficeIpcRouter::escape_json_into(out, text);
     out.push('"');
 }
 
@@ -443,7 +443,7 @@ pub(crate) fn filter_json(filter: &SheetFilter) -> String {
 mod tests {
     use super::*;
 
-    fn parse(text: &str) -> Result<SheetFilter, EasyOfficeError> {
+    fn parse(text: &str) -> Result<SheetFilter, ConsorsOfficeError> {
         parse_filter(&StrictJsonValue::parse(text).unwrap())
     }
 

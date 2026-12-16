@@ -9,17 +9,17 @@ use std::borrow::Cow;
 
 use crate::cp949::decode_cp949_strict;
 use crate::utf16_swar::{decode_utf16be_swar, decode_utf16le_swar};
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 
 const UTF8_BOM: [u8; 3] = [0xEF, 0xBB, 0xBF];
 const UTF16LE_BOM: [u8; 2] = [0xFF, 0xFE];
 const UTF16BE_BOM: [u8; 2] = [0xFE, 0xFF];
 
-fn invalid(label: &str, detail: &str) -> EasyOfficeError {
-    EasyOfficeError::InvalidUtf8(format!("{label} {detail}"))
+fn invalid(label: &str, detail: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidUtf8(format!("{label} {detail}"))
 }
 
-fn decode_utf16be(bytes: &[u8], label: &str) -> Result<String, EasyOfficeError> {
+fn decode_utf16be(bytes: &[u8], label: &str) -> Result<String, ConsorsOfficeError> {
     if !bytes.len().is_multiple_of(2) {
         return Err(invalid(label, "UTF-16BE 바이트 길이가 짝수가 아닙니다."));
     }
@@ -27,7 +27,7 @@ fn decode_utf16be(bytes: &[u8], label: &str) -> Result<String, EasyOfficeError> 
         .map_err(|_| invalid(label, "UTF-16BE에 짝이 없는 서러게이트가 있습니다."))
 }
 
-fn decode_utf16le(bytes: &[u8], label: &str) -> Result<String, EasyOfficeError> {
+fn decode_utf16le(bytes: &[u8], label: &str) -> Result<String, ConsorsOfficeError> {
     if !bytes.len().is_multiple_of(2) {
         return Err(invalid(label, "UTF-16LE 바이트 길이가 짝수가 아닙니다."));
     }
@@ -40,7 +40,7 @@ fn decode_utf16le(bytes: &[u8], label: &str) -> Result<String, EasyOfficeError> 
 pub(crate) fn decode_text<'a>(
     bytes: &'a [u8],
     label: &str,
-) -> Result<Cow<'a, str>, EasyOfficeError> {
+) -> Result<Cow<'a, str>, ConsorsOfficeError> {
     if let Some(rest) = bytes.strip_prefix(&UTF8_BOM) {
         return std::str::from_utf8(rest)
             .map(Cow::Borrowed)
@@ -67,7 +67,7 @@ pub(crate) fn decode_text<'a>(
 mod tests {
     use super::*;
 
-    fn text(bytes: &[u8]) -> Result<String, EasyOfficeError> {
+    fn text(bytes: &[u8]) -> Result<String, ConsorsOfficeError> {
         decode_text(bytes, "CSV").map(Cow::into_owned)
     }
 

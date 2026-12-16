@@ -1,8 +1,8 @@
 //! PD-402: table merges (`merges`) cross the structured save wire and come back from PPTX and ODP; a merge outside the
 //! grid or over another merge refuses the save.
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::StrictJsonValue;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::StrictJsonValue;
 
 fn field<'a>(obj: &'a [(String, StrictJsonValue)], key: &str) -> &'a StrictJsonValue {
     StrictJsonValue::get_field(obj, key).unwrap_or_else(|| panic!("missing JSON field '{key}'"))
@@ -15,14 +15,15 @@ fn save_req(target: &str, merges: &str) -> String {
 }
 
 fn round_trip(target: &str, merges: &str) -> Vec<(String, StrictJsonValue)> {
-    let save = EasyOfficeIpcRouter::dispatch("convert_document_format", &save_req(target, merges))
-        .unwrap();
+    let save =
+        ConsorsOfficeIpcRouter::dispatch("convert_document_format", &save_req(target, merges))
+            .unwrap();
     let parsed = StrictJsonValue::parse(&save).unwrap();
     let b64 = field(parsed.as_object().unwrap(), "convertedBase64")
         .as_str()
         .unwrap()
         .to_string();
-    let dec = EasyOfficeIpcRouter::dispatch(
+    let dec = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(r#"{{"action":"decode","fileName":"t.{target}","sourceBase64":"{b64}"}}"#),
     )
@@ -72,7 +73,7 @@ fn hostile_merges_refuse_the_save() {
         r#""all""#,
     ] {
         let resp =
-            EasyOfficeIpcRouter::dispatch("convert_document_format", &save_req("pptx", merges));
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &save_req("pptx", merges));
         assert!(resp.is_err(), "{merges} must be refused");
     }
 }

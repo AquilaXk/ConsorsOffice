@@ -1,7 +1,7 @@
 //! ZIP-based writers must emit DEFLATE entries (except the ones that must stay stored) and the
 //! compressed containers must round-trip through the repo decoders.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DocumentFormat, UniversalDocumentModel, UniversalFormatConverter, ZipArchiveCodec,
     ZipSecurityPolicy,
 };
@@ -92,7 +92,7 @@ fn big_text_model(paragraphs: usize) -> UniversalDocumentModel {
 
 fn small_model() -> UniversalDocumentModel {
     let paragraphs: Vec<String> = (0..60)
-        .map(|i| format!("문단 {i}: 압축 왕복 검증용 반복 문장입니다. EasyOffice round trip."))
+        .map(|i| format!("문단 {i}: 압축 왕복 검증용 반복 문장입니다. ConsorsOffice round trip."))
         .collect();
     UniversalDocumentModel {
         title: "왕복".to_string(),

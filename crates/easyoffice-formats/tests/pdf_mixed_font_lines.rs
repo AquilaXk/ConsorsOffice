@@ -1,7 +1,7 @@
 //! A line with Latin-1 signs outside ASCII (the middle dot, accented letters) is written as several text
 //! objects in two fonts and read back as the one line it was (external review M-15).
 
-use easyoffice_formats::{PdfDocumentModel, PdfPageModel, PdfSerializer};
+use consorsoffice_formats::{PdfDocumentModel, PdfPageModel, PdfSerializer};
 
 fn round_trip(body: &str) -> String {
     let model = PdfDocumentModel {

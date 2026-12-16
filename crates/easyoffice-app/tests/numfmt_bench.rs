@@ -1,9 +1,9 @@
 //! Measurement only: save and open of a 100,000-cell sheet with and without number formats, and
-//! the engine's display text for them (`cargo test --release -p easyoffice-app --test numfmt_bench
+//! the engine's display text for them (`cargo test --release -p consorsoffice-app --test numfmt_bench
 //! -- --ignored --nocapture`). It talks to the engine through JSON only, so the same file runs on a
 //! checkout that has no number formats (the formats are then ignored and the sheet is plain).
 
-use easyoffice_app::EasyOfficeIpcRouter;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
 use std::fmt::Write;
 use std::time::Instant;
 
@@ -80,7 +80,7 @@ fn save_open_and_display_of_100k_cells() {
         let body = payload(formatted);
         let mut xlsx = String::new();
         let save_ms = run(5, || {
-            let json = EasyOfficeIpcRouter::dispatch("convert_document_format", &body).unwrap();
+            let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &body).unwrap();
             xlsx = field(&json, "convertedBase64").to_string();
         });
         let bytes = xlsx.len() * 3 / 4;
@@ -88,7 +88,7 @@ fn save_open_and_display_of_100k_cells() {
             format!(r#"{{"action":"decode","fileName":"b.xlsx","sourceBase64":"{xlsx}"}}"#);
         let mut opened = 0usize;
         let open_ms = run(5, || {
-            opened = EasyOfficeIpcRouter::dispatch("convert_document_format", &open_body)
+            opened = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &open_body)
                 .unwrap()
                 .len();
         });
@@ -104,12 +104,12 @@ fn save_open_and_display_of_100k_cells() {
             r##"{{"sessionAction":"format","items":[{{"code":"#,##0.00","values":[{}]}}]}}"##,
             values.join(",")
         );
-        if EasyOfficeIpcRouter::dispatch("evaluate_sheet", &request).is_err() {
+        if ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", &request).is_err() {
             println!("display {name:<12} not available (no format action)");
             continue;
         }
         let ms = run(5, || {
-            EasyOfficeIpcRouter::dispatch("evaluate_sheet", &request).unwrap();
+            ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", &request).unwrap();
         });
         println!("display {name:<12} {ms:>8.1} ms ({count} values)");
     }

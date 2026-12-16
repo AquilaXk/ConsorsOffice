@@ -1,7 +1,7 @@
 //! Focused OASIS OpenFormula 1.3 date and time conformance cases (`75` tests).
 
 use super::{assert_err, assert_num, assert_rel};
-use easyoffice_sheet::{enter_date_system, EvaluatedCellValue, FormulaError, SheetEngine};
+use consorsoffice_sheet::{enter_date_system, EvaluatedCellValue, FormulaError, SheetEngine};
 
 fn n(formula: &str, expected: f64) {
     let mut eng = SheetEngine::new("S");

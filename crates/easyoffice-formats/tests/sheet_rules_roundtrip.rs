@@ -1,13 +1,13 @@
 //! Conditional formatting and data validation survive XLSX writing and reading (PD-171).
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     CellBorders, CellBox, CfBarAxis, CfBarDirection, CfKind, CfRule, CfStyle, CfValue, Cmp,
     DataValidation, DvAlert, DvKind, OdfCodec, OoxmlCodec, SheetRules, SheetStyling, TextOp,
     TimePeriod, ValueKind, FLAG_BOLD, FLAG_ITALIC,
 };
 
 fn boxes(text: &str) -> Vec<CellBox> {
-    easyoffice_formats::parse_sqref(text)
+    consorsoffice_formats::parse_sqref(text)
 }
 
 fn red() -> CfStyle {
@@ -194,9 +194,9 @@ fn xlsx_reader_names_rules_it_cannot_hold() {
     };
     let sheets = vec![("Sheet1".to_string(), vec![(0, 0, "1".to_string())])];
     let bytes = OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[styling(rules)]).unwrap();
-    let mut entries = easyoffice_formats::ZipArchiveCodec::unpack(
+    let mut entries = consorsoffice_formats::ZipArchiveCodec::unpack(
         &bytes,
-        &easyoffice_formats::ZipSecurityPolicy::default(),
+        &consorsoffice_formats::ZipSecurityPolicy::default(),
     )
     .unwrap();
     for e in &mut entries {
@@ -208,7 +208,7 @@ fn xlsx_reader_names_rules_it_cannot_hold() {
             e.data = xml.into_bytes();
         }
     }
-    let repacked = easyoffice_formats::ZipArchiveCodec::pack_compressed(
+    let repacked = consorsoffice_formats::ZipArchiveCodec::pack_compressed(
         &entries
             .into_iter()
             .map(|e| (e.path, e.data))
@@ -238,9 +238,9 @@ fn rules_count_is_bounded_on_read() {
     }
     let sheets = vec![("Sheet1".to_string(), vec![(0, 0, "1".to_string())])];
     let bytes = OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[]).unwrap();
-    let mut entries = easyoffice_formats::ZipArchiveCodec::unpack(
+    let mut entries = consorsoffice_formats::ZipArchiveCodec::unpack(
         &bytes,
-        &easyoffice_formats::ZipSecurityPolicy::default(),
+        &consorsoffice_formats::ZipSecurityPolicy::default(),
     )
     .unwrap();
     for e in &mut entries {
@@ -251,7 +251,7 @@ fn rules_count_is_bounded_on_read() {
                 .into_bytes();
         }
     }
-    let repacked = easyoffice_formats::ZipArchiveCodec::pack_compressed(
+    let repacked = consorsoffice_formats::ZipArchiveCodec::pack_compressed(
         &entries
             .into_iter()
             .map(|e| (e.path, e.data))
@@ -261,7 +261,7 @@ fn rules_count_is_bounded_on_read() {
     let (_, back) = OoxmlCodec::unpack_xlsx_with_styling(&repacked).unwrap();
     assert_eq!(
         back[0].1.rules.cf.len(),
-        easyoffice_formats::MAX_RULES_PER_SHEET
+        consorsoffice_formats::MAX_RULES_PER_SHEET
     );
 }
 
@@ -305,9 +305,11 @@ fn ods_rules_round_trip_through_calc_extension_elements() {
         vec![(0, 0, "1".to_string()), (3, 1, "5".to_string())],
     )];
     let bytes = OdfCodec::pack_ods_multi_styled(&sheets, &[styling(rules.clone())]).unwrap();
-    let back =
-        easyoffice_formats::read_sheet_styling(&bytes, easyoffice_formats::DocumentFormat::Ods)
-            .unwrap();
+    let back = consorsoffice_formats::read_sheet_styling(
+        &bytes,
+        consorsoffice_formats::DocumentFormat::Ods,
+    )
+    .unwrap();
     let mut got = back[0].1.rules.clone();
     for r in &mut got.cf {
         if let CfKind::DataBar {
@@ -351,9 +353,9 @@ fn ods_names_conditions_it_cannot_read() {
         ..SheetRules::default()
     };
     let bytes = OdfCodec::pack_ods_multi_styled(&sheets, &[styling(rules)]).unwrap();
-    let mut entries = easyoffice_formats::ZipArchiveCodec::unpack(
+    let mut entries = consorsoffice_formats::ZipArchiveCodec::unpack(
         &bytes,
-        &easyoffice_formats::ZipSecurityPolicy::default(),
+        &consorsoffice_formats::ZipSecurityPolicy::default(),
     )
     .unwrap();
     for e in &mut entries {
@@ -367,16 +369,18 @@ fn ods_names_conditions_it_cannot_read() {
                 .into_bytes();
         }
     }
-    let repacked = easyoffice_formats::ZipArchiveCodec::pack_compressed(
+    let repacked = consorsoffice_formats::ZipArchiveCodec::pack_compressed(
         &entries
             .into_iter()
             .map(|e| (e.path, e.data))
             .collect::<Vec<_>>(),
     )
     .unwrap();
-    let back =
-        easyoffice_formats::read_sheet_styling(&repacked, easyoffice_formats::DocumentFormat::Ods)
-            .unwrap();
+    let back = consorsoffice_formats::read_sheet_styling(
+        &repacked,
+        consorsoffice_formats::DocumentFormat::Ods,
+    )
+    .unwrap();
     assert!(back[0].1.rules.cf.is_empty());
     assert_eq!(
         back[0].1.rules.unsupported,
@@ -391,9 +395,9 @@ fn ods_rules_after_editing_content(edit: impl Fn(&str) -> String) -> SheetRules 
         vec![(0, 0, "1".to_string()), (3, 1, "5".to_string())],
     )];
     let bytes = OdfCodec::pack_ods_multi_styled(&sheets, &[styling(ods_sample())]).unwrap();
-    let mut entries = easyoffice_formats::ZipArchiveCodec::unpack(
+    let mut entries = consorsoffice_formats::ZipArchiveCodec::unpack(
         &bytes,
-        &easyoffice_formats::ZipSecurityPolicy::default(),
+        &consorsoffice_formats::ZipSecurityPolicy::default(),
     )
     .unwrap();
     for e in &mut entries {
@@ -401,14 +405,14 @@ fn ods_rules_after_editing_content(edit: impl Fn(&str) -> String) -> SheetRules 
             e.data = edit(&String::from_utf8(e.data.clone()).unwrap()).into_bytes();
         }
     }
-    let repacked = easyoffice_formats::ZipArchiveCodec::pack_compressed(
+    let repacked = consorsoffice_formats::ZipArchiveCodec::pack_compressed(
         &entries
             .into_iter()
             .map(|e| (e.path, e.data))
             .collect::<Vec<_>>(),
     )
     .unwrap();
-    easyoffice_formats::read_sheet_styling(&repacked, easyoffice_formats::DocumentFormat::Ods)
+    consorsoffice_formats::read_sheet_styling(&repacked, consorsoffice_formats::DocumentFormat::Ods)
         .unwrap()
         .remove(0)
         .1
@@ -445,18 +449,20 @@ fn ods_cells_pointing_at_a_missing_validation_are_skipped() {
 fn ods_is_untouched_by_empty_rules() {
     let sheets = vec![("Sheet1".to_string(), vec![(0, 0, "1".to_string())])];
     let bytes = OdfCodec::pack_ods_multi_styled(&sheets, &[SheetStyling::default()]).unwrap();
-    let back =
-        easyoffice_formats::read_sheet_styling(&bytes, easyoffice_formats::DocumentFormat::Ods)
-            .unwrap();
+    let back = consorsoffice_formats::read_sheet_styling(
+        &bytes,
+        consorsoffice_formats::DocumentFormat::Ods,
+    )
+    .unwrap();
     assert!(back[0].1.rules.is_empty());
 }
 
 fn written_sheet_xml(rules: SheetRules) -> (String, Vec<u8>) {
     let sheets = vec![("Sheet1".to_string(), vec![(0, 0, "1".to_string())])];
     let bytes = OoxmlCodec::pack_xlsx_multi_styled(&sheets, &[], &[styling(rules)]).unwrap();
-    let entries = easyoffice_formats::ZipArchiveCodec::unpack(
+    let entries = consorsoffice_formats::ZipArchiveCodec::unpack(
         &bytes,
-        &easyoffice_formats::ZipSecurityPolicy::default(),
+        &consorsoffice_formats::ZipSecurityPolicy::default(),
     )
     .unwrap();
     let xml = entries
@@ -539,9 +545,9 @@ fn xlsx_does_not_read_a_kind_the_format_does_not_have() {
         ..SheetRules::default()
     };
     let (_, bytes) = written_sheet_xml(rules);
-    let mut entries = easyoffice_formats::ZipArchiveCodec::unpack(
+    let mut entries = consorsoffice_formats::ZipArchiveCodec::unpack(
         &bytes,
-        &easyoffice_formats::ZipSecurityPolicy::default(),
+        &consorsoffice_formats::ZipSecurityPolicy::default(),
     )
     .unwrap();
     for e in &mut entries {
@@ -552,7 +558,7 @@ fn xlsx_does_not_read_a_kind_the_format_does_not_have() {
                 .into_bytes();
         }
     }
-    let repacked = easyoffice_formats::ZipArchiveCodec::pack_compressed(
+    let repacked = consorsoffice_formats::ZipArchiveCodec::pack_compressed(
         &entries
             .into_iter()
             .map(|e| (e.path, e.data))
@@ -584,9 +590,11 @@ fn ods_writes_period_rules_as_formula_rules_and_check_boxes_as_lists() {
         vec![(1, 1, "예".to_string()), (2, 1, "".to_string())],
     )];
     let bytes = OdfCodec::pack_ods_multi_styled(&sheets, &[styling(rules)]).unwrap();
-    let back =
-        easyoffice_formats::read_sheet_styling(&bytes, easyoffice_formats::DocumentFormat::Ods)
-            .unwrap();
+    let back = consorsoffice_formats::read_sheet_styling(
+        &bytes,
+        consorsoffice_formats::DocumentFormat::Ods,
+    )
+    .unwrap();
     let got = &back[0].1.rules;
     assert!(
         matches!(&got.cf[0].kind, CfKind::Expression(f) if f.contains("TODAY()") && f.contains("D2")),
@@ -645,9 +653,9 @@ fn xlsx_x14_databars_round_trip_directions_borders_axes_and_standalone_x14() {
     assert_eq!(back[0].1.rules.cf, rules.cf);
 
     // Standalone <x14:cfRule type="dataBar"> (no base <cfRule> link) also decodes and rejects hostile IDs/tokens fail-closed.
-    let mut entries = easyoffice_formats::ZipArchiveCodec::unpack(
+    let mut entries = consorsoffice_formats::ZipArchiveCodec::unpack(
         &bytes,
-        &easyoffice_formats::ZipSecurityPolicy::default(),
+        &consorsoffice_formats::ZipSecurityPolicy::default(),
     )
     .unwrap();
     for e in &mut entries {
@@ -666,7 +674,7 @@ fn xlsx_x14_databars_round_trip_directions_borders_axes_and_standalone_x14() {
             e.data = standalone.as_bytes().to_vec();
         }
     }
-    let repacked = easyoffice_formats::ZipArchiveCodec::pack_compressed(
+    let repacked = consorsoffice_formats::ZipArchiveCodec::pack_compressed(
         &entries
             .into_iter()
             .map(|e| (e.path, e.data))
@@ -725,14 +733,16 @@ fn ods_databar_round_trips_axis_none_left_to_right_and_rejects_bad_tokens() {
     };
     let sheets = vec![("Sheet1".to_string(), vec![(0, 0, "1".to_string())])];
     let bytes = OdfCodec::pack_ods_multi_styled(&sheets, &[styling(rules.clone())]).unwrap();
-    let back =
-        easyoffice_formats::read_sheet_styling(&bytes, easyoffice_formats::DocumentFormat::Ods)
-            .unwrap();
+    let back = consorsoffice_formats::read_sheet_styling(
+        &bytes,
+        consorsoffice_formats::DocumentFormat::Ods,
+    )
+    .unwrap();
     assert_eq!(back[0].1.rules.cf, rules.cf);
 
-    let mut entries = easyoffice_formats::ZipArchiveCodec::unpack(
+    let mut entries = consorsoffice_formats::ZipArchiveCodec::unpack(
         &bytes,
-        &easyoffice_formats::ZipSecurityPolicy::default(),
+        &consorsoffice_formats::ZipSecurityPolicy::default(),
     )
     .unwrap();
     for e in &mut entries {
@@ -744,16 +754,18 @@ fn ods_databar_round_trips_axis_none_left_to_right_and_rejects_bad_tokens() {
             e.data = xml.into_bytes();
         }
     }
-    let repacked = easyoffice_formats::ZipArchiveCodec::pack_compressed(
+    let repacked = consorsoffice_formats::ZipArchiveCodec::pack_compressed(
         &entries
             .into_iter()
             .map(|e| (e.path, e.data))
             .collect::<Vec<_>>(),
     )
     .unwrap();
-    let back2 =
-        easyoffice_formats::read_sheet_styling(&repacked, easyoffice_formats::DocumentFormat::Ods)
-            .unwrap();
+    let back2 = consorsoffice_formats::read_sheet_styling(
+        &repacked,
+        consorsoffice_formats::DocumentFormat::Ods,
+    )
+    .unwrap();
     assert!(back2[0].1.rules.cf.is_empty());
     assert!(back2[0]
         .1
@@ -773,9 +785,9 @@ fn ods_databar_round_trips_axis_none_left_to_right_and_rejects_bad_tokens() {
             "eo:bar-direction=\"diagonal\"",
         ),
     ] {
-        let mut bad_entries = easyoffice_formats::ZipArchiveCodec::unpack(
+        let mut bad_entries = consorsoffice_formats::ZipArchiveCodec::unpack(
             &bytes,
-            &easyoffice_formats::ZipSecurityPolicy::default(),
+            &consorsoffice_formats::ZipSecurityPolicy::default(),
         )
         .unwrap();
         for e in &mut bad_entries {
@@ -784,16 +796,16 @@ fn ods_databar_round_trips_axis_none_left_to_right_and_rejects_bad_tokens() {
                 e.data = xml.into_bytes();
             }
         }
-        let bad_bytes = easyoffice_formats::ZipArchiveCodec::pack_compressed(
+        let bad_bytes = consorsoffice_formats::ZipArchiveCodec::pack_compressed(
             &bad_entries
                 .into_iter()
                 .map(|e| (e.path, e.data))
                 .collect::<Vec<_>>(),
         )
         .unwrap();
-        let bad_back = easyoffice_formats::read_sheet_styling(
+        let bad_back = consorsoffice_formats::read_sheet_styling(
             &bad_bytes,
-            easyoffice_formats::DocumentFormat::Ods,
+            consorsoffice_formats::DocumentFormat::Ods,
         )
         .unwrap();
         assert!(bad_back[0].1.rules.cf.is_empty(), "{to}");

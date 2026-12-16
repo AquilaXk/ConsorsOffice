@@ -689,13 +689,13 @@ impl SheetEngine {
     }
 
     /// Sets the merged ranges of the sheet, which an array may not cross; an empty list for a sheet with none.
-    pub fn set_spill_merges(&mut self, merges: Vec<easyoffice_formats::CellBox>) {
+    pub fn set_spill_merges(&mut self, merges: Vec<consorsoffice_formats::CellBox>) {
         self.spill_merges =
             (!merges.is_empty()).then(|| Arc::new(crate::spill_merges::SpillMerges::new(merges)));
     }
 
     /// Sets the tables of the sheet, which an array may not be placed in or cross; an empty list for a sheet with none.
-    pub fn set_spill_tables(&mut self, tables: Vec<easyoffice_formats::CellBox>) {
+    pub fn set_spill_tables(&mut self, tables: Vec<consorsoffice_formats::CellBox>) {
         self.spill_tables =
             (!tables.is_empty()).then(|| Arc::new(crate::spill_merges::SpillMerges::new(tables)));
     }

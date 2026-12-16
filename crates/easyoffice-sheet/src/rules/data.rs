@@ -10,7 +10,7 @@ use super::expr_shift::{eval_compiled_sanitized, RuleExprTemplate};
 use crate::{
     EvalContext, EvaluatedCellValue, Expr, PackedCellCoordinate, SheetEngine, WorkbookEngine,
 };
-use easyoffice_formats::CellBox;
+use consorsoffice_formats::CellBox;
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 

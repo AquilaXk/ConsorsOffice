@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     encode_sheet_pdf, CellRule, CellShown, CellStyle, DefaultFont, OdsUnpacked, PageScale,
     RowHeight, SheetShown, SheetStyling, FLAG_ITALIC, FLAG_STRIKE, MAX_SIZE_PT, MIN_SIZE_PT,
 };

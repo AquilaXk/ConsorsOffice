@@ -29,7 +29,7 @@ use crate::rich_slide_ext::{
 };
 use crate::rich_slide_media::{ClipParts, MediaClip, MediaFormat, MediaKind};
 use crate::xml_stream::{attr, XmlEvent};
-use crate::{EasyOfficeError, RichImage, XmlSanitizer};
+use crate::{ConsorsOfficeError, RichImage, XmlSanitizer};
 
 const ANGLE_UNIT: f64 = 60_000.0;
 const P14_MEDIA_EXT_URI: &str = "{DAA4B4D4-6D71-4841-9C94-3DE7FCFB9230}";
@@ -455,7 +455,7 @@ fn load_image_rel(
     rid: &str,
     ctx: &mut SlideCtx<'_>,
     total_img_b: &mut usize,
-) -> Result<Option<RichImage>, EasyOfficeError> {
+) -> Result<Option<RichImage>, ConsorsOfficeError> {
     let Ok((path, entry)) = resolve_rel_entry(rid, "그림 채우기", ctx) else {
         return Ok(None);
     };
@@ -465,7 +465,7 @@ fn load_image_rel(
     ctx.budget.charge(entry.data.len(), "PPTX 그림 채우기")?;
     *total_img_b = total_img_b.saturating_add(entry.data.len());
     if *total_img_b > MAX_SLIDE_TOTAL_IMAGE_BYTES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "슬라이드 전체 이미지 크기가 상한(128 MiB)을 초과했습니다.".to_string(),
         ));
     }
@@ -479,7 +479,7 @@ fn scan_fill_in_scope(
     scope_parent: &str,
     ctx: &mut SlideCtx<'_>,
     total_img_b: &mut usize,
-) -> Result<Option<SlideElementFill>, EasyOfficeError> {
+) -> Result<Option<SlideElementFill>, ConsorsOfficeError> {
     let mut stack: Vec<&str> = Vec::new();
     let mut in_scope = false;
     let (mut stops, mut angle, mut rid) = (Vec::<String>::new(), 0u16, None::<String>);
@@ -545,7 +545,7 @@ pub(crate) fn scan_sp_fill_ext(
     events: &[XmlEvent<'_>],
     ctx: &mut SlideCtx<'_>,
     total_img_b: &mut usize,
-) -> Result<Option<SlideElementFill>, EasyOfficeError> {
+) -> Result<Option<SlideElementFill>, ConsorsOfficeError> {
     scan_fill_in_scope(events, "spPr", ctx, total_img_b)
 }
 
@@ -555,7 +555,7 @@ pub(crate) fn scan_wordart_parity(
     ctx: &mut SlideCtx<'_>,
     total_img_b: &mut usize,
     text_fx: &mut Option<TextEffects>,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let run_fill = scan_fill_in_scope(events, "rPr", ctx, total_img_b)?;
     let mut extrusion_pt = None::<f64>;
     let mut in_body_pr = false;

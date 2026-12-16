@@ -1,5 +1,5 @@
 use super::{assert_bool, assert_err, assert_num, assert_rel, eval};
-use easyoffice_sheet::{EvaluatedCellValue, FormulaError, SheetEngine};
+use consorsoffice_sheet::{EvaluatedCellValue, FormulaError, SheetEngine};
 
 #[test]
 fn tvm_identities_and_amortization() {

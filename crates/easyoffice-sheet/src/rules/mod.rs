@@ -20,21 +20,21 @@ mod validate;
 
 use crate::{CellMap, EvalContext, PackedCellCoordinate, WorkbookEngine};
 use cf::{apply_plan, locality, make_plan, truthy, Hit, Locality, Plan};
+use consorsoffice_formats::{CellBorders, CellBox, CfKind, CfRule, SheetRules};
 use data::{prepare_formulas, StatsCache, BLANK_SCAN_CELLS};
 pub(crate) use data::{Cells, SheetCells};
-use easyoffice_formats::{CellBorders, CellBox, CfKind, CfRule, SheetRules};
 
 pub use axis_shift::shift_rules;
 pub use pack::{decode_visuals, encode_visuals, PackedVisuals};
 pub use sheet_ref::follow_sheet_change;
 pub use validate::{validate_input, Verdict};
 
-pub use easyoffice_formats::DataValidation;
+pub use consorsoffice_formats::DataValidation;
 
 // A data bar (`CfBar`): the page and the PDF draw it from the same fields.
-pub use easyoffice_formats::CfBar as Bar;
+pub use consorsoffice_formats::CfBar as Bar;
 
-/// An icon of an icon set (`easyoffice_formats::ICON_SETS` order); `index` 0 is the lowest.
+/// An icon of an icon set (`consorsoffice_formats::ICON_SETS` order); `index` 0 is the lowest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Icon {
     pub set: u8,

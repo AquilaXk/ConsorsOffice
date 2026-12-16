@@ -5,12 +5,12 @@
 //! P1: lightweight 경량 예측 경로·읽기 전용 평문 실시간 스트리밍·edit 스키마 경량화·emit_copilot_turn reply 스트리밍.
 //! P2: 단독 선택 명령 reasoning_effort 상한·doc.replace_span 검증/PII 복원·악의적 상한 Fail-Closed 거부.
 
-use easyoffice_app::copilot::HttpMethod;
-use easyoffice_app::{
-    ChunkSink, ChunkSinkAction, CopilotLlmRequest, CopilotStreamEvent, EasyOfficeIpcRouter,
+use consorsoffice_app::copilot::HttpMethod;
+use consorsoffice_app::{
+    ChunkSink, ChunkSinkAction, ConsorsOfficeIpcRouter, CopilotLlmRequest, CopilotStreamEvent,
     ShellWriters, WireTransportError,
 };
-use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
+use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
 use std::sync::Mutex;
 
 fn parse_obj(raw: &str) -> Vec<(String, StrictJsonValue)> {
@@ -37,7 +37,7 @@ fn openai_text_reply(content: &str) -> String {
 fn dispatch_raw_llm(
     payload: &str,
     raw_llm_response: &str,
-) -> (Result<String, EasyOfficeError>, Vec<CopilotLlmRequest>) {
+) -> (Result<String, ConsorsOfficeError>, Vec<CopilotLlmRequest>) {
     let seen_reqs = Mutex::new(Vec::new());
     let resp = raw_llm_response.to_string();
     let callback = |req: &CopilotLlmRequest| -> Result<String, WireTransportError> {
@@ -48,7 +48,7 @@ fn dispatch_raw_llm(
         llm: Some(&callback),
         ..ShellWriters::default()
     };
-    let result = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let result = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         payload,
         "",
@@ -61,7 +61,7 @@ fn dispatch_stream_chunks(
     payload: &str,
     chunks: &[&str],
 ) -> (
-    Result<String, EasyOfficeError>,
+    Result<String, ConsorsOfficeError>,
     Vec<CopilotLlmRequest>,
     Vec<String>,
 ) {
@@ -89,7 +89,7 @@ fn dispatch_stream_chunks(
         copilot_events: Some(&event_cb),
         ..ShellWriters::default()
     };
-    let result = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let result = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         payload,
         "",
@@ -285,7 +285,7 @@ fn free_models_endpoint_checked_before_chat_ping_and_fallback_uses_max_tokens_1(
             ))
         }
     };
-    let res_ok = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let res_ok = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         r#"{"action":"copilot_test_provider","provider":{"kind":"openai","baseUrl":"https://api.openai.com/v1","model":"gpt-4o","apiKey":"sk-test"}}"#,
         "",
@@ -312,7 +312,7 @@ fn free_models_endpoint_checked_before_chat_ping_and_fallback_uses_max_tokens_1(
             Ok(openai_text_reply("ok"))
         }
     };
-    let res_fb = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let res_fb = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         r#"{"action":"copilot_test_provider","provider":{"kind":"remote_https","baseUrl":"https://93.184.216.34/v1","model":"custom-model","apiKey":"sk-test"}}"#,
         "",
@@ -608,16 +608,16 @@ fn doc_replace_span_validation_pii_and_malicious_inputs_fail_closed() {
     // 2. Hostile / oversized inputs fail closed
     let bad_para = r#"{"action":"copilot_run","mode":"ask","module":"DOC","prompt":"x","context":{"doc":{"paragraphs":[123]}},"provider":{"kind":"ollama"}}"#;
     assert!(matches!(
-        EasyOfficeIpcRouter::dispatch("run_smart_assistant", bad_para),
-        Err(EasyOfficeError::InvalidArgument(_))
+        ConsorsOfficeIpcRouter::dispatch("run_smart_assistant", bad_para),
+        Err(ConsorsOfficeError::InvalidArgument(_))
     ));
     let big_key = format!(
         r#"{{"action":"copilot_run","mode":"ask","module":"DOC","prompt":"x","promptCacheKey":"{}","context":{{"doc":{{"paragraphs":["a"]}}}},"provider":{{"kind":"ollama"}}}}"#,
         "k".repeat(600)
     );
     assert!(matches!(
-        EasyOfficeIpcRouter::dispatch("run_smart_assistant", &big_key),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        ConsorsOfficeIpcRouter::dispatch("run_smart_assistant", &big_key),
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
     let lw_cmd = r#"{"action":"copilot_run","mode":"ask","module":"DOC","lightweight":true,"prompt":"x","context":{"doc":{"paragraphs":["a"]}},"provider":{"kind":"openai","baseUrl":"https://api.openai.com/v1","model":"gpt-5","apiKey":"sk-test","reasoningEffort":"high"}}"#;
     let (_, lw_reqs) = dispatch_raw_llm(lw_cmd, &openai_text_reply("b"));

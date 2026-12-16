@@ -210,7 +210,7 @@ fn fail_closed_on_vertex_and_edge_graph_limits() {
             }],
         )
         .unwrap_err();
-    assert!(matches!(err, EasyOfficeError::ResourceBudgetExceeded(_)));
+    assert!(matches!(err, ConsorsOfficeError::ResourceBudgetExceeded(_)));
 
     let mut full_slots = DepGraph::default();
     full_slots.vertices.resize(
@@ -222,7 +222,10 @@ fn fail_closed_on_vertex_and_edge_graph_limits() {
         },
     );
     let verr = full_slots.try_add_vertex(1, pcc(0, 0)).unwrap_err();
-    assert!(matches!(verr, EasyOfficeError::ResourceBudgetExceeded(_)));
+    assert!(matches!(
+        verr,
+        ConsorsOfficeError::ResourceBudgetExceeded(_)
+    ));
 }
 
 #[test]
@@ -324,7 +327,7 @@ fn dep_graph_heap_bytes_estimate_matches_exact_traversal_across_random_edits_and
     )];
     assert!(matches!(
         g.try_register_batch(&mut bad_batch),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
     assert_eq!(g.cell_deps.len(), before_cells);
     assert_eq!(g.heap_bytes_estimate(), g.exact_heap_bytes_estimate());

@@ -6,14 +6,14 @@
 //! (`rrggbb`), `b`/`i` (1), the stripe size `sz` (2..=9) and the border edges `bd` by `EDGE_KEYS`, each
 //! `weight:rrggbb`. The page draws the built-in styles from the same shape.
 
-use easyoffice_formats::{
-    EasyOfficeError, StrictJsonValue, StyleElement, StyleFormat, TableEdge, TableLine,
+use consorsoffice_formats::{
+    ConsorsOfficeError, StrictJsonValue, StyleElement, StyleFormat, TableEdge, TableLine,
     TableStyleDef, EDGE_KEYS, MAX_STRIPE,
 };
 use std::fmt::Write;
 
-fn bad(what: &str) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(format!("표 스타일 JSON이 올바르지 않습니다: {what}"))
+fn bad(what: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(format!("표 스타일 JSON이 올바르지 않습니다: {what}"))
 }
 
 fn rgb(text: &str) -> Option<u32> {
@@ -30,7 +30,7 @@ fn parse_edge(text: &str) -> Option<TableEdge> {
     })
 }
 
-fn parse_format(v: &StrictJsonValue) -> Result<StyleFormat, EasyOfficeError> {
+fn parse_format(v: &StrictJsonValue) -> Result<StyleFormat, ConsorsOfficeError> {
     let obj = v.as_object().ok_or_else(|| bad("element"))?;
     let color = |key: &str| match StrictJsonValue::get_field(obj, key) {
         None | Some(StrictJsonValue::Null) => Ok(None),
@@ -77,7 +77,7 @@ fn parse_format(v: &StrictJsonValue) -> Result<StyleFormat, EasyOfficeError> {
 }
 
 /// The definition of a table's `"styleDef"`; refused when it is not the shape above or names an element twice.
-pub(crate) fn parse_style_def(v: &StrictJsonValue) -> Result<TableStyleDef, EasyOfficeError> {
+pub(crate) fn parse_style_def(v: &StrictJsonValue) -> Result<TableStyleDef, ConsorsOfficeError> {
     let obj = v.as_object().ok_or_else(|| bad("styleDef"))?;
     let mut def = TableStyleDef::default();
     for (key, value) in obj {

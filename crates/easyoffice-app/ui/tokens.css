@@ -2,7 +2,7 @@
  *
  * Adapted from rhwp-studio `src/styles/base.css` (MIT, Copyright (c) 2025-2026 Edward Kim; see
  * THIRD_PARTY_NOTICES.md). The values are unchanged; only the icon-sprite filter token is left out
- * because EasyOffice draws its icons with `ui/icons.js`. The sprite tokens point at the editor bundle's
+ * because ConsorsOffice draws its icons with `ui/icons.js`. The sprite tokens point at the editor bundle's
  * own sprite files (`/hwp-studio/images/`), which the toolbars draw their icons from. Light is the default, dark applies under
  * `:root[data-theme-effective="dark"]` (set by `ui/theme.js`). Every colour in `styles.css` and
  * `shell.css` comes from these tokens; fixed document colours live in `content.css`. */
@@ -333,7 +333,7 @@
   --radius-lg: 4px;
   --radius-pill: 999px;
 
-  /* EasyOffice 콤팩트 데스크톱 컨트롤 규격 (PD-378, PD-477): 높이 24px, 본문 12px, 테두리 1px, 모서리 2px 기준.
+  /* ConsorsOffice 콤팩트 데스크톱 컨트롤 규격 (PD-378, PD-477): 높이 24px, 본문 12px, 테두리 1px, 모서리 2px 기준.
      대화상자·스타일 바·도구줄 컨트롤의 높이와 글꼴 크기는 `scripts/webkit-dom/dialog-layout.mjs`가 이 토큰으로 검증한다. */
   --control-height-sm: 24px;
   --control-font-size: 12px;

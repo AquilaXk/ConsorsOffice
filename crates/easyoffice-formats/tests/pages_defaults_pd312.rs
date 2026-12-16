@@ -2,9 +2,9 @@
 
 mod pages_fixture;
 
-use easyoffice_formats::pages_iwa::{decompress_iwa, split_records, IwaRecord};
-use easyoffice_formats::pages_proto::Message;
-use easyoffice_formats::{
+use consorsoffice_formats::pages_iwa::{decompress_iwa, split_records, IwaRecord};
+use consorsoffice_formats::pages_proto::Message;
+use consorsoffice_formats::{
     pages_write_loss, DecodedContent, DocumentFormat, PagesWriteLoss, RichBlock, RichDocument,
     RichPageMargins, RichParagraph, RichRun, UniversalFormatConverter, ZipArchiveCodec,
     ZipSecurityPolicy,

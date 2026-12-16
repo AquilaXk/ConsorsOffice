@@ -3,8 +3,8 @@
 
 use std::time::Instant;
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::{base64_codec, ZipArchiveCodec, ZipSecurityPolicy};
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{base64_codec, ZipArchiveCodec, ZipSecurityPolicy};
 
 fn json_str_field<'a>(json: &'a str, key: &str) -> &'a str {
     let marker = format!("\"{key}\":\"");
@@ -47,7 +47,7 @@ fn structured_sheet_fonts_and_slicers_round_trip_through_ipc_xlsx_and_ods() {
         }]
     }"##;
 
-    let saved = EasyOfficeIpcRouter::dispatch("convert_document_format", save_req)
+    let saved = ConsorsOfficeIpcRouter::dispatch("convert_document_format", save_req)
         .expect("xlsx structured save");
     let b64 = json_str_field(&saved, "convertedBase64");
     let xlsx_bytes = base64_codec::decode(b64).unwrap();
@@ -64,8 +64,8 @@ fn structured_sheet_fonts_and_slicers_round_trip_through_ipc_xlsx_and_ods() {
     // Decode back via IPC
     let decode_req =
         format!(r#"{{"action":"decode","fileName":"report.xlsx","sourceBase64":"{b64}"}}"#);
-    let decoded =
-        EasyOfficeIpcRouter::dispatch("convert_document_format", &decode_req).expect("xlsx decode");
+    let decoded = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &decode_req)
+        .expect("xlsx decode");
     assert!(
         decoded.contains("\"fonts\":[\"Malgun Gothic\",\"D2Coding\"]"),
         "{decoded}"
@@ -82,10 +82,10 @@ fn structured_sheet_fonts_and_slicers_round_trip_through_ipc_xlsx_and_ods() {
 
     // Also round-trip per-cell fonts through ODS
     let ods_req = save_req.replace("\"targetFormat\": \"xlsx\"", "\"targetFormat\": \"ods\"");
-    let ods_saved = EasyOfficeIpcRouter::dispatch("convert_document_format", &ods_req)
+    let ods_saved = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &ods_req)
         .expect("ods structured save");
     let ods_b64 = json_str_field(&ods_saved, "convertedBase64");
-    let ods_decoded = EasyOfficeIpcRouter::dispatch(
+    let ods_decoded = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(r#"{{"action":"decode","fileName":"report.ods","sourceBase64":"{ods_b64}"}}"#),
     )
@@ -107,7 +107,7 @@ fn structured_save_rejects_invalid_or_out_of_range_sheet_fonts() {
             "cells": [{"ref": "A1", "raw": "x", "style": {"fn": 2}}]
         }]
     }"#;
-    assert!(EasyOfficeIpcRouter::dispatch("convert_document_format", bad_fn).is_err());
+    assert!(ConsorsOfficeIpcRouter::dispatch("convert_document_format", bad_fn).is_err());
 
     let bad_face = r#"{
         "targetFormat": "xlsx",
@@ -117,11 +117,11 @@ fn structured_save_rejects_invalid_or_out_of_range_sheet_fonts() {
             "cells": [{"ref": "A1", "raw": "x", "style": {"fn": 1}}]
         }]
     }"#;
-    assert!(EasyOfficeIpcRouter::dispatch("convert_document_format", bad_face).is_err());
+    assert!(ConsorsOfficeIpcRouter::dispatch("convert_document_format", bad_face).is_err());
 }
 
 #[test]
-#[ignore = "benchmark: cargo test --release -p easyoffice-app --test sheet_slicers_font_ipc_pd244 -- --ignored --nocapture"]
+#[ignore = "benchmark: cargo test --release -p consorsoffice-app --test sheet_slicers_font_ipc_pd244 -- --ignored --nocapture"]
 fn bench_pd244_sheet_slicers_font_release() {
     let mut cells_json = String::from(
         r#"{"ref":"A1","raw":"지역","style":{"bold":true,"fn":1}},{"ref":"B1","raw":"수치","style":{"bold":true,"fn":1}}"#,
@@ -166,10 +166,10 @@ fn bench_pd244_sheet_slicers_font_release() {
     let t0 = Instant::now();
     let mut artifact_len = 0usize;
     for _ in 0..iters {
-        let saved = EasyOfficeIpcRouter::dispatch("convert_document_format", &req).unwrap();
+        let saved = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &req).unwrap();
         let b64 = json_str_field(&saved, "convertedBase64");
         artifact_len = base64_codec::decode(b64).unwrap().len();
-        let dec = EasyOfficeIpcRouter::dispatch(
+        let dec = ConsorsOfficeIpcRouter::dispatch(
             "convert_document_format",
             &format!(r#"{{"action":"decode","fileName":"bench.xlsx","sourceBase64":"{b64}"}}"#),
         )

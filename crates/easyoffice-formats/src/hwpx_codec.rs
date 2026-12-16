@@ -37,7 +37,7 @@ use crate::rich_table_writers::slice_cell_links;
 use crate::rtf_xml_helpers::{
     extract_attr, extract_attr_from_fragment, extract_tag_bodies, extract_tags_with_attrs,
 };
-use crate::{EasyOfficeError, XmlSanitizer, ZipArchiveCodec};
+use crate::{ConsorsOfficeError, XmlSanitizer, ZipArchiveCodec};
 
 /// OPF metadata entry marking a document as a template (`.hwtx`).
 pub const HWPX_TEMPLATE_META_MARKER: &str =
@@ -147,7 +147,7 @@ impl ShapeTables {
         &mut self,
         fill: CellFill,
         borders: TableCellBorders,
-    ) -> Result<u32, EasyOfficeError> {
+    ) -> Result<u32, ConsorsOfficeError> {
         if fill.is_none() && borders.is_unspecified() {
             return Ok(2);
         }
@@ -155,7 +155,7 @@ impl ShapeTables {
             return Ok(id);
         }
         if self.border_fills.len() + 2 >= MAX_HWPX_BORDER_FILLS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "HWPX 테두리·배경 정의 수가 한도({MAX_HWPX_BORDER_FILLS})를 초과했습니다."
             )));
         }
@@ -584,7 +584,7 @@ impl SectionWriter {
         table: &RichTable,
         shapes: &mut ShapeTables,
         media: &mut MediaParts,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let spans = table.span_map();
         let links = table.validated_links();
         let styles = table.validated_cell_styles();
@@ -719,7 +719,7 @@ fn opf_meta_values(hpf_xml: &str) -> Vec<(&str, String)> {
 impl HwpxCodec {
     pub const MIMETYPE_HWPX: &str = "application/hwp+zip";
 
-    pub fn pack(payload: &HwpxPayload) -> Result<Vec<u8>, EasyOfficeError> {
+    pub fn pack(payload: &HwpxPayload) -> Result<Vec<u8>, ConsorsOfficeError> {
         let mut sec = SectionWriter::new();
         let mut shapes = ShapeTables::new();
         let mut media = MediaParts::new();
@@ -736,7 +736,7 @@ impl HwpxCodec {
     /// Writes a [`RichDocument`] in block order: each distinct run format becomes a `charPr`,
     /// each distinct alignment/indent a `paraPr`, and heading levels use "개요 N" styles. The header and
     /// footer are controls of the first paragraph.
-    pub fn pack_rich(doc: &RichDocument, is_template: bool) -> Result<Vec<u8>, EasyOfficeError> {
+    pub fn pack_rich(doc: &RichDocument, is_template: bool) -> Result<Vec<u8>, ConsorsOfficeError> {
         let entries = Self::pack_rich_entries(doc, is_template)?;
         ZipArchiveCodec::pack_compressed(&entries)
     }
@@ -744,7 +744,7 @@ impl HwpxCodec {
     pub(crate) fn pack_rich_entries(
         doc: &RichDocument,
         is_template: bool,
-    ) -> Result<Vec<(String, Vec<u8>)>, EasyOfficeError> {
+    ) -> Result<Vec<(String, Vec<u8>)>, ConsorsOfficeError> {
         check_document_images(doc)?;
         let mut media = MediaParts::new();
         let mut sec = SectionWriter::new();
@@ -852,7 +852,7 @@ impl HwpxCodec {
         header: String,
         section: String,
         media: MediaParts,
-    ) -> Result<Vec<u8>, EasyOfficeError> {
+    ) -> Result<Vec<u8>, ConsorsOfficeError> {
         let entries = Self::package_entries(payload, header, section, media)?;
         ZipArchiveCodec::pack_compressed(&entries)
     }
@@ -862,7 +862,7 @@ impl HwpxCodec {
         header: String,
         section: String,
         media: MediaParts,
-    ) -> Result<Vec<(String, Vec<u8>)>, EasyOfficeError> {
+    ) -> Result<Vec<(String, Vec<u8>)>, ConsorsOfficeError> {
         let mut metadata = format!(
             "<opf:title>{}</opf:title><opf:language>ko</opf:language><opf:meta name=\"creator\" content=\"text\">ConsorsOffice</opf:meta>",
             XmlSanitizer::escape(&payload.title)
@@ -939,9 +939,9 @@ impl HwpxCodec {
     )]
     pub(crate) fn extract_header_and_metadata<'a>(
         parts: &[(&str, &'a str)],
-    ) -> Result<(&'a str, String, bool, Option<String>, Vec<String>), EasyOfficeError> {
+    ) -> Result<(&'a str, String, bool, Option<String>, Vec<String>), ConsorsOfficeError> {
         let header_xml = checked_part(parts, "Contents/header.xml").ok_or_else(|| {
-            EasyOfficeError::CorruptedContainer(
+            ConsorsOfficeError::CorruptedContainer(
                 "HWPX 필수 엔트리 'Contents/header.xml'이 누락되었습니다.".to_string(),
             )
         })?;
@@ -959,7 +959,7 @@ impl HwpxCodec {
                 .map(|(_, value)| value.clone())
                 .filter(|s| !s.is_empty())
         };
-        // Legacy EasyOffice output stored metadata as attributes on `hh:head`; still read it.
+        // Legacy ConsorsOffice output stored metadata as attributes on `hh:head`; still read it.
         let legacy = |attr: &str| {
             extract_attr(header_xml, "<hh:head", attr)
                 .map(XmlSanitizer::unescape)
@@ -986,7 +986,7 @@ impl HwpxCodec {
         ))
     }
 
-    pub fn unpack(bytes: &[u8]) -> Result<HwpxPayload, EasyOfficeError> {
+    pub fn unpack(bytes: &[u8]) -> Result<HwpxPayload, ConsorsOfficeError> {
         crate::hwpx_unpack::unpack_hwpx_bytes(bytes)
     }
 }

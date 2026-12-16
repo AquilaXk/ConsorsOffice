@@ -16,7 +16,7 @@ use crate::rich_image_layout::{
     degrees_of_drawing_angle, RichImageCrop, RichImageLayout, RichImageWrap,
 };
 use crate::xml_stream::{attr, XmlEvent, XmlReader};
-use crate::{EasyOfficeError, RichImage, XmlSanitizer, ZipArchiveEntry};
+use crate::{ConsorsOfficeError, RichImage, XmlSanitizer, ZipArchiveEntry};
 
 const DOCUMENT_RELS_PATH: &str = "word/_rels/document.xml.rels";
 const WORD_DIR: &str = "word/";
@@ -34,7 +34,7 @@ pub(crate) struct DocxRelationships<'a> {
 }
 
 impl<'a> DocxRelationships<'a> {
-    pub(crate) fn load(entries: &'a [ZipArchiveEntry]) -> Result<Self, EasyOfficeError> {
+    pub(crate) fn load(entries: &'a [ZipArchiveEntry]) -> Result<Self, ConsorsOfficeError> {
         let mut links = HashMap::new();
         let mut frame_targets = HashMap::new();
         let mut by_rel = HashMap::new();
@@ -45,7 +45,7 @@ impl<'a> DocxRelationships<'a> {
 
         if let Some(&rels) = entry_by_path.get(DOCUMENT_RELS_PATH) {
             let xml = std::str::from_utf8(&rels.data).map_err(|_| {
-                EasyOfficeError::InvalidUtf8(format!("{DOCUMENT_RELS_PATH} UTF-8 오류"))
+                ConsorsOfficeError::InvalidUtf8(format!("{DOCUMENT_RELS_PATH} UTF-8 오류"))
             })?;
             XmlSanitizer::validate_safe_xml(xml)?;
             for event in XmlReader::new(xml) {
@@ -105,14 +105,14 @@ impl<'a> DocxRelationships<'a> {
 )]
 pub(crate) fn load_docx_hyperlinks(
     entries: &[ZipArchiveEntry],
-) -> Result<HashMap<String, String>, EasyOfficeError> {
+) -> Result<HashMap<String, String>, ConsorsOfficeError> {
     Ok(DocxRelationships::load(entries)?.links)
 }
 
 /// Relationship id -> part path of the header and footer parts of `word/document.xml`.
 pub(crate) fn load_docx_frame_targets(
     entries: &[ZipArchiveEntry],
-) -> Result<HashMap<String, String>, EasyOfficeError> {
+) -> Result<HashMap<String, String>, ConsorsOfficeError> {
     Ok(DocxRelationships::load(entries)?.frame_targets)
 }
 
@@ -129,7 +129,7 @@ pub(crate) struct DocxMedia<'a> {
     charts_by_rel: HashMap<String, &'a ZipArchiveEntry>,
     /// The picture of each media entry read so far, so one referenced again is neither checked
     /// (PNG CRC) nor copied again. Its alternative text is set per reference.
-    pictures: RefCell<HashMap<&'a str, Result<RichImage, EasyOfficeError>>>,
+    pictures: RefCell<HashMap<&'a str, Result<RichImage, ConsorsOfficeError>>>,
 }
 
 /// Part path a relationship `target` refers to, or `None` when it could leave the package.
@@ -144,7 +144,7 @@ fn resolve_target(target: &str) -> Option<String> {
 
 impl<'a> DocxMedia<'a> {
     #[allow(dead_code, reason = "exercised by rich_read_ooxml unit tests")]
-    pub(crate) fn load(entries: &'a [ZipArchiveEntry]) -> Result<Self, EasyOfficeError> {
+    pub(crate) fn load(entries: &'a [ZipArchiveEntry]) -> Result<Self, ConsorsOfficeError> {
         Ok(DocxRelationships::load(entries)?.media)
     }
 
@@ -160,18 +160,22 @@ impl<'a> DocxMedia<'a> {
     }
 
     /// Validated UTF-8 XML of a `word/charts/chart*.xml` part referenced by `rel_id`.
-    pub(crate) fn chart_xml(&self, rel_id: &str) -> Result<Option<&'a str>, EasyOfficeError> {
+    pub(crate) fn chart_xml(&self, rel_id: &str) -> Result<Option<&'a str>, ConsorsOfficeError> {
         let Some(entry) = self.charts_by_rel.get(rel_id).copied() else {
             return Ok(None);
         };
         let xml = std::str::from_utf8(&entry.data)
-            .map_err(|_| EasyOfficeError::InvalidUtf8(format!("{} UTF-8 오류", entry.path)))?;
+            .map_err(|_| ConsorsOfficeError::InvalidUtf8(format!("{} UTF-8 오류", entry.path)))?;
         XmlSanitizer::validate_safe_xml(xml)?;
         Ok(Some(xml))
     }
 
     /// The picture stored in `entry`, validated on its first use only.
-    fn picture(&self, entry: &'a ZipArchiveEntry, alt: &str) -> Result<RichImage, EasyOfficeError> {
+    fn picture(
+        &self,
+        entry: &'a ZipArchiveEntry,
+        alt: &str,
+    ) -> Result<RichImage, ConsorsOfficeError> {
         self.pictures
             .borrow_mut()
             .entry(entry.path.as_str())

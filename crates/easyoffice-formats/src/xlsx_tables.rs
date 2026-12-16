@@ -26,7 +26,7 @@ use crate::sheet_table::xlsx_table_totals::{
 };
 use crate::sheet_table::{SheetTable, TableRegistry, MAX_TABLES, MAX_TABLE_TEXT_CHARS};
 use crate::xml_stream::{unescape_cow, Attrs, XmlEvent, XmlReader};
-use crate::{CellBox, EasyOfficeError, XlsxCachedValue, XlsxFormulaCache, XmlSanitizer};
+use crate::{CellBox, ConsorsOfficeError, XlsxCachedValue, XlsxFormulaCache, XmlSanitizer};
 
 const TABLE_RELATIONSHIP: &str =
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/table";
@@ -202,7 +202,7 @@ fn resolve_target(dir: &str, target: &str) -> Option<String> {
 
 /// The ids of the `tablePart` elements of a worksheet part; an error when it lists more than the
 /// workbook's budget.
-fn table_part_ids(sheet_xml: &str) -> Result<Vec<String>, EasyOfficeError> {
+fn table_part_ids(sheet_xml: &str) -> Result<Vec<String>, ConsorsOfficeError> {
     let Some(start) = sheet_xml.rfind("<tableParts") else {
         return Ok(Vec::new());
     };
@@ -219,7 +219,7 @@ fn table_part_ids(sheet_xml: &str) -> Result<Vec<String>, EasyOfficeError> {
             continue;
         };
         if ids.len() >= MAX_TABLES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "시트가 나열한 표 수가 허용 상한({MAX_TABLES})을 초과했습니다."
             )));
         }
@@ -289,7 +289,7 @@ pub(crate) fn read_sheet_tables(
     tables: &mut Vec<SheetTable>,
     dxfs: &[DxfColors],
     styles: &HashMap<String, TableStyleDef>,
-) -> Result<u32, EasyOfficeError> {
+) -> Result<u32, ConsorsOfficeError> {
     let ids = table_part_ids(sheet_xml)?;
     if ids.is_empty() {
         return Ok(0);

@@ -7,7 +7,7 @@
 
 use crate::date_system::{from_1900, to_1900};
 use crate::functions_date_fin::{civil_from_serial, serial_from_civil};
-use easyoffice_formats::TimePeriod;
+use consorsoffice_formats::TimePeriod;
 
 /// Days between workbook 1900 serial 0 (`1899-12-30`) and `1970-01-01` (`std::time` epoch).
 const UNIX_EPOCH_SERIAL: i64 = 25_569;

@@ -11,13 +11,13 @@
 
 use crate::sheet_names_json::{names_field, names_json};
 use crate::sheet_table_json::tables_by_sheet;
-use crate::EasyOfficeIpcRouter;
-use easyoffice_formats::{
+use crate::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::{
     convert_table_refs, may_hold_structured_ref, rename_column_refs, rename_table_refs,
-    rename_tables_refs, DefinedName, EasyOfficeError, SheetTable, StrictJsonValue, TableLookup,
+    rename_tables_refs, ConsorsOfficeError, DefinedName, SheetTable, StrictJsonValue, TableLookup,
     MAX_TABLES, MAX_TABLE_TEXT_CHARS,
 };
-use easyoffice_sheet::PackedCellCoordinate;
+use consorsoffice_sheet::PackedCellCoordinate;
 use std::collections::HashMap;
 
 type Entries = [(String, StrictJsonValue)];
@@ -25,11 +25,11 @@ type Entries = [(String, StrictJsonValue)];
 /// Formulas one request may carry.
 const MAX_FORMULAS: usize = 1_000_000;
 
-fn bad(what: &str) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(format!("표 열 이름 요청이 올바르지 않습니다: {what}"))
+fn bad(what: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(format!("표 열 이름 요청이 올바르지 않습니다: {what}"))
 }
 
-fn text_field<'a>(entries: &'a Entries, key: &str) -> Result<&'a str, EasyOfficeError> {
+fn text_field<'a>(entries: &'a Entries, key: &str) -> Result<&'a str, ConsorsOfficeError> {
     StrictJsonValue::get_field(entries, key)
         .and_then(StrictJsonValue::as_str)
         .filter(|t| !t.is_empty() && t.chars().count() <= MAX_TABLE_TEXT_CHARS)
@@ -121,9 +121,9 @@ impl Edit<'_> {
     }
 }
 
-impl EasyOfficeIpcRouter {
+impl ConsorsOfficeIpcRouter {
     /// See the module header.
-    pub(crate) fn table_column_rewrites(entries: &Entries) -> Result<String, EasyOfficeError> {
+    pub(crate) fn table_column_rewrites(entries: &Entries) -> Result<String, ConsorsOfficeError> {
         // The tables of each sheet by its name without case: one lookup per formula.
         let by_sheet: Vec<(String, Vec<SheetTable>)> = tables_by_sheet(entries)?
             .into_iter()
@@ -220,11 +220,11 @@ impl EasyOfficeIpcRouter {
             }
             first = false;
             out.push_str("{\"sheet\":\"");
-            EasyOfficeIpcRouter::escape_json_into(&mut out, sheet);
+            ConsorsOfficeIpcRouter::escape_json_into(&mut out, sheet);
             out.push_str("\",\"cell\":\"");
-            EasyOfficeIpcRouter::escape_json_into(&mut out, cell);
+            ConsorsOfficeIpcRouter::escape_json_into(&mut out, cell);
             out.push_str("\",\"text\":\"=");
-            EasyOfficeIpcRouter::escape_json_into(&mut out, &new);
+            ConsorsOfficeIpcRouter::escape_json_into(&mut out, &new);
             out.push_str("\"}");
         }
         out.push_str("],\"names\":");
@@ -259,7 +259,7 @@ impl EasyOfficeIpcRouter {
                 first_t = false;
                 let prefix = if text.starts_with('=') { "=" } else { "" };
                 out.push_str(&format!("[{idx},\"{prefix}"));
-                EasyOfficeIpcRouter::escape_json_into(&mut out, &new);
+                ConsorsOfficeIpcRouter::escape_json_into(&mut out, &new);
                 out.push_str("\"]");
             }
             out.push(']');

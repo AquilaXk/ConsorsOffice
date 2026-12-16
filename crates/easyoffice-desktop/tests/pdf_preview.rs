@@ -1,5 +1,5 @@
 //! The first page of a PDF for a start window card, drawn by the PDF worker process (PD-179), end
-//! to end: the shell binary as `EasyOffice --pdf-edit-worker`, the supervisor that watches it and
+//! to end: the shell binary as `ConsorsOffice --pdf-edit-worker`, the supervisor that watches it and
 //! files that a renderer inside the shell would not survive. A hostile file must end with a
 //! sentence and no picture, inside the deadline, and the process standing in for the shell must
 //! go on with the next card.
@@ -492,7 +492,7 @@ fn an_answer_larger_than_a_card_picture_ends_the_request_without_reading_it() {
 fn a_worker_that_is_not_there_gives_a_sentence() {
     let jobs: &'static Jobs = Box::leak(Box::new(Jobs::new(1)));
     let missing = Supervisor::with_limits(
-        PathBuf::from("/nonexistent/easyoffice-worker"),
+        PathBuf::from("/nonexistent/consorsoffice-worker"),
         jobs,
         Duration::from_secs(5),
         1024 * MIB,

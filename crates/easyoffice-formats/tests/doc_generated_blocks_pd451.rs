@@ -2,7 +2,7 @@
 //! (`TOC \c "label"`, `INDEX`) and the reader gives the source back; a field instruction of a file that is not one of
 //! those, or past a bound, never makes a block, and a flood of entry marks cannot grow the document without a bound.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DecodedContent, DocumentFormat, RichBlock, RichDocument, RichParagraph, RichRun, RichToc,
     RichTocSource, UniversalFormatConverter, ZipArchiveCodec, ZipSecurityPolicy,
 };
@@ -151,7 +151,7 @@ fn a_flood_of_entry_marks_in_a_file_is_bounded_by_the_text_budget() {
     });
     // The reader keeps the first MAX_INDEX_MARKS marks, drops the rest and says so in the warnings of the open.
     let decoded = UniversalFormatConverter::decode_rich(&flood, Some("flood.docx")).unwrap();
-    let dropped = 200_000 - easyoffice_formats::rich_word_features::MAX_INDEX_MARKS;
+    let dropped = 200_000 - consorsoffice_formats::rich_word_features::MAX_INDEX_MARKS;
     assert!(
         decoded
             .warnings
@@ -173,7 +173,7 @@ fn a_flood_of_entry_marks_in_a_file_is_bounded_by_the_text_budget() {
         .sum();
     assert_eq!(
         marks,
-        easyoffice_formats::rich_word_features::MAX_INDEX_MARKS
+        consorsoffice_formats::rich_word_features::MAX_INDEX_MARKS
     );
 }
 

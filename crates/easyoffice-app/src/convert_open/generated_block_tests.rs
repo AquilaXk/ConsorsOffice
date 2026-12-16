@@ -5,12 +5,12 @@ use super::tests::{json_field, request};
 use super::*;
 
 fn save_docx(payload: &str) -> Option<Vec<u8>> {
-    let saved = EasyOfficeIpcRouter::dispatch("convert_document_format", payload).ok()?;
-    EasyOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64"))
+    let saved = ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload).ok()?;
+    ConsorsOfficeIpcRouter::decode_base64(json_field(&saved, "convertedBase64"))
 }
 
 fn reopen(bytes: &[u8]) -> String {
-    EasyOfficeIpcRouter::dispatch(
+    ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &request(Some("decode"), "문서.docx", bytes, ""),
     )
@@ -18,9 +18,9 @@ fn reopen(bytes: &[u8]) -> String {
 }
 
 fn document_xml(bytes: &[u8]) -> String {
-    let entries = easyoffice_formats::ZipArchiveCodec::unpack(
+    let entries = consorsoffice_formats::ZipArchiveCodec::unpack(
         bytes,
-        &easyoffice_formats::ZipSecurityPolicy::default(),
+        &consorsoffice_formats::ZipSecurityPolicy::default(),
     )
     .unwrap();
     let entry = entries
@@ -152,7 +152,7 @@ fn a_foreign_toc_field_is_not_a_block_source() {
     ];
     for instruction in hostile {
         assert!(
-            easyoffice_formats::rich_toc_source::parse_block_instruction(instruction).is_none(),
+            consorsoffice_formats::rich_toc_source::parse_block_instruction(instruction).is_none(),
             "{instruction}"
         );
     }
@@ -220,7 +220,7 @@ fn a_tab_in_a_paragraph_is_a_tab_in_every_text_save_format() {
             "{{\"targetFormat\":\"{format}\",\"blocks\":[{{\"type\":\"paragraph\",\"runs\":[{{\"text\":\"가\\t나\"}}]}}]}}"
         );
         let bytes = save_docx(&payload).unwrap_or_else(|| panic!("{format} save"));
-        let json = EasyOfficeIpcRouter::dispatch(
+        let json = ConsorsOfficeIpcRouter::dispatch(
             "convert_document_format",
             &request(Some("decode"), file, &bytes, ""),
         )

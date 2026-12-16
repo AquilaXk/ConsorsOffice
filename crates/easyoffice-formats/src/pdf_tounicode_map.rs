@@ -2,7 +2,7 @@
 
 use super::{decode_hex_bytes_single_pass, decode_pdf_hex_string};
 use crate::decode_budget::DecodeBudget;
-use crate::EasyOfficeError;
+use crate::ConsorsOfficeError;
 use std::collections::HashMap;
 
 /// Most UTF-16 code units one code may map to. Ligatures and emoji sequences need a handful; a longer
@@ -75,7 +75,7 @@ impl PdfToUnicodeMap {
         code: u16,
         dst: String,
         budget: &mut DecodeBudget,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let mut chars = dst.chars();
         if let (Some(ch), None) = (chars.next(), chars.next()) {
             budget.charge(ENTRY_BYTES, MAP_WHAT)?;
@@ -93,7 +93,7 @@ impl PdfToUnicodeMap {
         cmap_text: &str,
         out: &mut Self,
         budget: &mut DecodeBudget,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let mut rest = cmap_text;
         while let Some(pos) = rest.find("beginbfchar") {
             let after = &rest[pos + "beginbfchar".len()..];
@@ -133,7 +133,7 @@ impl PdfToUnicodeMap {
         block: &str,
         out: &mut PdfToUnicodeMap,
         budget: &mut DecodeBudget,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let bytes = block.as_bytes();
         let mut i = 0usize;
         while i < bytes.len() {
@@ -174,7 +174,7 @@ impl PdfToUnicodeMap {
         (lo, hi): (u16, u16),
         out: &mut PdfToUnicodeMap,
         budget: &mut DecodeBudget,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let bytes = block.as_bytes();
         let mut code = lo;
         while *i < bytes.len() {
@@ -212,7 +212,7 @@ impl PdfToUnicodeMap {
         (lo, hi): (u16, u16),
         out: &mut PdfToUnicodeMap,
         budget: &mut DecodeBudget,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let entries = usize::from(hi - lo) + 1;
         if let Some((dst_base, _)) = Self::parse_code_hex(dst_hex) {
             if lo == 0x0000 && hi == 0xFFFF && dst_base == 0x0000 {

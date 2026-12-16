@@ -4,7 +4,7 @@
 
 use super::axis_shift::{cf_formulas, dv_formulas};
 use crate::axis::{rewrite_sheet_names, SheetChange};
-use easyoffice_formats::SheetRules;
+use consorsoffice_formats::SheetRules;
 
 fn follow(text: &mut String, change: SheetChange<'_>) {
     if let Some(next) = rewrite_sheet_names(text, change) {
@@ -29,7 +29,7 @@ pub fn follow_sheet_change(rules: &mut SheetRules, change: SheetChange<'_>) -> b
 #[cfg(test)]
 mod tests {
     use super::*;
-    use easyoffice_formats::{CellBox, CfKind, CfRule, CfStyle, Cmp, DataValidation, DvKind};
+    use consorsoffice_formats::{CellBox, CfKind, CfRule, CfStyle, Cmp, DataValidation, DvKind};
 
     fn range() -> CellBox {
         CellBox {

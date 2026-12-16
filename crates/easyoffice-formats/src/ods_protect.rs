@@ -23,7 +23,7 @@ use crate::sheet_protect::{
     DELETE_COLUMNS, DELETE_ROWS, FLAG_NAMES, INSERT_COLUMNS, INSERT_ROWS, OBJECTS, PIVOT_TABLES,
     SCENARIOS, SELECT_LOCKED_CELLS, SELECT_UNLOCKED_CELLS,
 };
-use crate::{EasyOfficeError, SheetStyling, XmlSanitizer};
+use crate::{ConsorsOfficeError, SheetStyling, XmlSanitizer};
 
 /// The flags `loext:table-protection` can carry, with their attribute names (the attribute says allowed).
 const ALLOW_ATTRS: [(&str, u16); 8] = [
@@ -48,14 +48,14 @@ const ODS_LOCKED: u16 = {
     deny
 };
 
-fn too_long() -> EasyOfficeError {
-    EasyOfficeError::ResourceBudgetExceeded(
+fn too_long() -> ConsorsOfficeError {
+    ConsorsOfficeError::ResourceBudgetExceeded(
         "ODS 보호 정보의 문자열이 허용 길이를 초과했습니다.".to_string(),
     )
 }
 
 /// The key the attributes of a start tag describe.
-fn read_key(tag: &str) -> Result<Credential, EasyOfficeError> {
+fn read_key(tag: &str) -> Result<Credential, ConsorsOfficeError> {
     let Some(key) = extract_attr_from_fragment(tag, "table:protection-key") else {
         return Ok(Credential::None);
     };
@@ -152,7 +152,7 @@ fn start_tag<'a>(xml: &'a str, name: &str) -> Option<&'a str> {
 pub(crate) fn read_protection(
     content_xml: &str,
     stylings: &mut [(String, SheetStyling)],
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     if !content_xml.contains("protected=") {
         return Ok(());
     }

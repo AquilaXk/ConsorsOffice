@@ -23,7 +23,7 @@ use crate::pages_proto::{read_reference, ArchiveObject, FastU64Map, Message, Obj
 use crate::pages_schema::{cell, table, ty};
 use crate::rich_read_pages_image::PageImages;
 use crate::rich_table_style::{CellFill, TableCellStyleEntry, MAX_STYLED_TABLE_CELLS};
-use crate::{CellMerge, EasyOfficeError, TableCellLink};
+use crate::{CellMerge, ConsorsOfficeError, TableCellLink};
 
 const MAX_TABLES: usize = 2_000;
 pub(crate) const MAX_TABLE_ROWS: usize = 10_000;
@@ -59,99 +59,99 @@ pub(crate) struct TableBudget {
 }
 
 impl TableBudget {
-    pub(crate) fn charge_table(&mut self) -> Result<(), EasyOfficeError> {
+    pub(crate) fn charge_table(&mut self) -> Result<(), ConsorsOfficeError> {
         self.tables = self.tables.saturating_add(1);
         if self.tables > MAX_TABLES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "Pages 표 수 한도 초과".to_string(),
             ));
         }
         Ok(())
     }
 
-    pub(crate) fn charge_cells(&mut self, cells: usize) -> Result<(), EasyOfficeError> {
+    pub(crate) fn charge_cells(&mut self, cells: usize) -> Result<(), ConsorsOfficeError> {
         self.total_cells = self
             .total_cells
             .checked_add(cells)
             .filter(|total| *total <= MAX_TOTAL_CELLS)
             .ok_or_else(|| {
-                EasyOfficeError::ResourceBudgetExceeded("Pages 표 셀 총수 한도 초과".to_string())
+                ConsorsOfficeError::ResourceBudgetExceeded("Pages 표 셀 총수 한도 초과".to_string())
             })?;
         Ok(())
     }
 
-    fn charge_list_entry(&mut self) -> Result<(), EasyOfficeError> {
+    fn charge_list_entry(&mut self) -> Result<(), ConsorsOfficeError> {
         self.total_list_entries = self
             .total_list_entries
             .checked_add(1)
             .filter(|total| *total <= MAX_TOTAL_LIST_ENTRIES)
             .ok_or_else(|| {
-                EasyOfficeError::ResourceBudgetExceeded(
+                ConsorsOfficeError::ResourceBudgetExceeded(
                     "Pages 표 목록 항목 수 한도 초과".to_string(),
                 )
             })?;
         Ok(())
     }
 
-    pub(super) fn charge_stroke_layer(&mut self) -> Result<(), EasyOfficeError> {
+    pub(super) fn charge_stroke_layer(&mut self) -> Result<(), ConsorsOfficeError> {
         self.total_stroke_layers = self
             .total_stroke_layers
             .checked_add(1)
             .filter(|total| *total <= MAX_TOTAL_STROKE_LAYERS)
             .ok_or_else(|| {
-                EasyOfficeError::ResourceBudgetExceeded(
+                ConsorsOfficeError::ResourceBudgetExceeded(
                     "Pages 표 테두리 레이어 총수 한도 초과".to_string(),
                 )
             })?;
         Ok(())
     }
 
-    pub(super) fn charge_stroke_run(&mut self) -> Result<(), EasyOfficeError> {
+    pub(super) fn charge_stroke_run(&mut self) -> Result<(), ConsorsOfficeError> {
         self.total_stroke_runs = self
             .total_stroke_runs
             .checked_add(1)
             .filter(|total| *total <= MAX_TOTAL_STROKE_RUNS)
             .ok_or_else(|| {
-                EasyOfficeError::ResourceBudgetExceeded(
+                ConsorsOfficeError::ResourceBudgetExceeded(
                     "Pages 표 테두리 런 총수 한도 초과".to_string(),
                 )
             })?;
         Ok(())
     }
 
-    pub(super) fn charge_stroke_cells(&mut self, cells: usize) -> Result<(), EasyOfficeError> {
+    pub(super) fn charge_stroke_cells(&mut self, cells: usize) -> Result<(), ConsorsOfficeError> {
         self.total_stroke_cells = self
             .total_stroke_cells
             .checked_add(cells)
             .filter(|total| *total <= MAX_TOTAL_STROKE_CELLS)
             .ok_or_else(|| {
-                EasyOfficeError::ResourceBudgetExceeded(
+                ConsorsOfficeError::ResourceBudgetExceeded(
                     "Pages 표 테두리 확장 셀 총수 한도 초과".to_string(),
                 )
             })?;
         Ok(())
     }
 
-    pub(super) fn charge_styled_cells(&mut self, cells: usize) -> Result<(), EasyOfficeError> {
+    pub(super) fn charge_styled_cells(&mut self, cells: usize) -> Result<(), ConsorsOfficeError> {
         self.total_styled_cells = self
             .total_styled_cells
             .checked_add(cells)
             .filter(|total| *total <= MAX_TOTAL_STYLED_CELLS)
             .ok_or_else(|| {
-                EasyOfficeError::ResourceBudgetExceeded(
+                ConsorsOfficeError::ResourceBudgetExceeded(
                     "Pages 표 셀 스타일 총수 한도 초과".to_string(),
                 )
             })?;
         Ok(())
     }
 
-    fn charge_tile_row(&mut self, cells: usize) -> Result<(), EasyOfficeError> {
+    fn charge_tile_row(&mut self, cells: usize) -> Result<(), ConsorsOfficeError> {
         self.total_tile_rows = self
             .total_tile_rows
             .checked_add(1)
             .filter(|total| *total <= MAX_TOTAL_TILE_ROWS)
             .ok_or_else(|| {
-                EasyOfficeError::ResourceBudgetExceeded(
+                ConsorsOfficeError::ResourceBudgetExceeded(
                     "Pages 표 타일 행 총수 한도 초과".to_string(),
                 )
             })?;
@@ -160,7 +160,7 @@ impl TableBudget {
             .checked_add(cells)
             .filter(|total| *total <= MAX_TOTAL_TILE_CELLS)
             .ok_or_else(|| {
-                EasyOfficeError::ResourceBudgetExceeded(
+                ConsorsOfficeError::ResourceBudgetExceeded(
                     "Pages 표 타일 셀 총수 한도 초과".to_string(),
                 )
             })?;
@@ -217,7 +217,7 @@ fn data_list<'a, T>(
     entry_field: u32,
     budget: &mut TableBudget,
     convert: impl Fn(&Message<'a>) -> Option<T>,
-) -> Result<KeyedList<T>, EasyOfficeError> {
+) -> Result<KeyedList<T>, ConsorsOfficeError> {
     let mut out = KeyedList::new();
     let Some(obj) = objects
         .get(list_id)
@@ -231,7 +231,7 @@ fn data_list<'a, T>(
     let mut seen = 0usize;
     let res = list.for_each_sub(table::LIST_ENTRIES, |e| {
         if seen >= MAX_LIST_ENTRIES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "Pages 표 목록 항목 수 한도 초과".to_string(),
             ));
         }
@@ -244,7 +244,7 @@ fn data_list<'a, T>(
         }
         Ok(())
     });
-    if let Err(err @ EasyOfficeError::ResourceBudgetExceeded(_)) = res {
+    if let Err(err @ ConsorsOfficeError::ResourceBudgetExceeded(_)) = res {
         return Err(err);
     }
     out.sort_by_key(|(k, _)| *k);
@@ -256,7 +256,7 @@ fn string_list<'a>(
     objects: &'a ObjectTable,
     list_id: u64,
     budget: &mut TableBudget,
-) -> Result<KeyedList<&'a str>, EasyOfficeError> {
+) -> Result<KeyedList<&'a str>, ConsorsOfficeError> {
     let mut out = KeyedList::new();
     let Some(obj) = objects
         .get(list_id)
@@ -270,7 +270,7 @@ fn string_list<'a>(
     let mut seen = 0usize;
     let res = list.for_each_sub(table::LIST_ENTRIES, |e| {
         if seen >= MAX_LIST_ENTRIES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "Pages 표 문자열 목록 한도 초과".to_string(),
             ));
         }
@@ -284,7 +284,7 @@ fn string_list<'a>(
         }
         Ok(())
     });
-    if let Err(err @ EasyOfficeError::ResourceBudgetExceeded(_)) = res {
+    if let Err(err @ ConsorsOfficeError::ResourceBudgetExceeded(_)) = res {
         return Err(err);
     }
     out.sort_by_key(|(k, _)| *k);
@@ -316,7 +316,7 @@ impl<'a> CellContext<'a> {
         objects: &'a ObjectTable,
         store: &Message<'a>,
         budget: &mut TableBudget,
-    ) -> Result<Self, EasyOfficeError> {
+    ) -> Result<Self, ConsorsOfficeError> {
         let list_of = |field: u32| reference(store, field);
         let rich_text = match list_of(table::STORE_RICH_TEXT_LIST) {
             Some(id) => data_list(objects, id, table::ENTRY_RICH_TEXT, budget, |m| m.varint(1))?,
@@ -352,7 +352,7 @@ impl<'a> CellContext<'a> {
         &mut self,
         payload_id: u64,
         images: &mut PageImages<'_>,
-    ) -> Result<Rc<RichCellDecoded>, EasyOfficeError> {
+    ) -> Result<Rc<RichCellDecoded>, ConsorsOfficeError> {
         if let Some(cached) = self.payload_cache.get(&payload_id) {
             return Ok(Rc::clone(cached));
         }
@@ -383,7 +383,7 @@ impl<'a> CellContext<'a> {
         packed: &PackedCell,
         images: &mut PageImages<'_>,
         text_budget: &mut DecodeBudget,
-    ) -> Result<Rendered, EasyOfficeError> {
+    ) -> Result<Rendered, ConsorsOfficeError> {
         if packed.kind == cell::TYPE_EMPTY {
             return Ok(Rendered::Text(String::new()));
         }
@@ -396,7 +396,7 @@ impl<'a> CellContext<'a> {
             self.unsafe_links = self.unsafe_links.saturating_add(decoded.unsafe_links);
             for (start, end, url) in &decoded.links {
                 if self.links.len() >= MAX_CELL_MARK_ENTRIES {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                         "Pages 표 셀 하이퍼링크 총수 한도 초과".to_string(),
                     ));
                 }
@@ -495,7 +495,7 @@ fn fill_row(
     cells: &mut [String],
     images: &mut PageImages<'_>,
     text_budget: &mut DecodeBudget,
-) -> Result<usize, EasyOfficeError> {
+) -> Result<usize, ConsorsOfficeError> {
     let buf = row.bytes(table::ROW_CELL_BUFFER).unwrap_or(&[]);
     let offsets = row.bytes(table::ROW_CELL_OFFSETS).unwrap_or(&[]);
     let mut unsupported = 0usize;
@@ -544,7 +544,7 @@ fn fill_tiles<'a>(
     budget: &mut TableBudget,
     images: &mut PageImages<'_>,
     text_budget: &mut DecodeBudget,
-) -> Result<usize, EasyOfficeError> {
+) -> Result<usize, ConsorsOfficeError> {
     let tile_rows = tiles
         .varint(table::TILES_SIZE)
         .filter(|v| *v > 0 && *v <= MAX_TILE_ROWS)
@@ -556,7 +556,7 @@ fn fill_tiles<'a>(
     let mut parsed_tiles = ParsedObjects::default();
     tiles.for_each_sub(table::TILES_ENTRIES, |entry| {
         if tile_entries_seen >= MAX_TILE_ROWS_PER_TABLE {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "Pages 표 타일 항목 수 한도 초과".to_string(),
             ));
         }
@@ -573,13 +573,13 @@ fn fill_tiles<'a>(
         };
         let Some(tile) = parsed_tiles.get(tile_ref, tile_obj, text_budget, "Pages 표 타일")?
         else {
-            return Err(EasyOfficeError::CorruptedContainer(
+            return Err(ConsorsOfficeError::CorruptedContainer(
                 "Pages 표 타일을 읽을 수 없습니다".to_string(),
             ));
         };
         tile.for_each_sub(table::TILE_ROWS, |row| {
             if tile_rows_seen >= MAX_TILE_ROWS_PER_TABLE {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "Pages 표 타일 행 수 한도 초과".to_string(),
                 ));
             }
@@ -593,7 +593,7 @@ fn fill_tiles<'a>(
                 .checked_add(row_cells)
                 .filter(|total| *total <= MAX_TILE_CELLS_PER_TABLE)
                 .ok_or_else(|| {
-                    EasyOfficeError::ResourceBudgetExceeded(
+                    ConsorsOfficeError::ResourceBudgetExceeded(
                         "Pages 표 타일 셀 수 한도 초과".to_string(),
                     )
                 })?;
@@ -616,7 +616,7 @@ pub(crate) fn read_table(
     budget: &mut TableBudget,
     images: &mut PageImages<'_>,
     text_budget: &mut DecodeBudget,
-) -> Result<TableOutcome, EasyOfficeError> {
+) -> Result<TableOutcome, ConsorsOfficeError> {
     budget.charge_table()?;
     let info_msg = Message::parse(&info.payload)?;
     let Some(model) = reference(&info_msg, table::INFO_MODEL)
@@ -632,7 +632,7 @@ pub(crate) fn read_table(
         Err(TableDimErr::Skipped(reason)) => return Ok(TableOutcome::Skipped(reason)),
     };
     budget.charge_cells(rows.checked_mul(cols).ok_or_else(|| {
-        EasyOfficeError::ResourceBudgetExceeded("Pages 표 셀 수 계산 오버플로".to_string())
+        ConsorsOfficeError::ResourceBudgetExceeded("Pages 표 셀 수 계산 오버플로".to_string())
     })?)?;
     let Some(store) = model_msg.sub(table::MODEL_DATA_STORE)? else {
         return Ok(TableOutcome::Skipped("읽을 수 없는 표"));
@@ -793,7 +793,7 @@ mod tests {
         let mut text_budget = DecodeBudget::with_limit(8 * 1024);
         assert!(matches!(
             read_table(&objects, &info, &mut budget, &mut images, &mut text_budget),
-            Err(EasyOfficeError::ResourceBudgetExceeded(_))
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
         ));
     }
 
@@ -894,7 +894,7 @@ mod tests {
                 &mut imgs2,
                 &mut dbudget2
             ),
-            Err(EasyOfficeError::ResourceBudgetExceeded(_))
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
         ));
     }
 }

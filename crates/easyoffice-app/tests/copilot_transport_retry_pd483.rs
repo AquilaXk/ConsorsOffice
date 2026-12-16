@@ -1,11 +1,11 @@
 //! PD-483 배치 1: 구조화 전송 오류(`WireTransportError`), 단일 재시도 상태 머신,
 //! 비스트리밍 단일 JSON `"error"` 검사, 스트림 종료/거부/절단 전파 통합 검증.
 
-use easyoffice_app::{
-    ChunkSink, ChunkSinkAction, CopilotLlmRequest, CopilotStreamEvent, EasyOfficeIpcRouter,
+use consorsoffice_app::{
+    ChunkSink, ChunkSinkAction, ConsorsOfficeIpcRouter, CopilotLlmRequest, CopilotStreamEvent,
     ShellWriters, WireTransportError,
 };
-use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
+use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -24,7 +24,7 @@ fn non_streaming_single_json_error_object_and_safety_refusal_fail_closed() {
         Ok(r#"{"error":{"message":"Quota exceeded for Bearer sk-secret-1234567890","code":"insufficient_quota"}}"#.to_string())
     };
     let payload = r#"{"action":"copilot_run","mode":"ask","module":"DOC","prompt":"요약","provider":{"kind":"openai","baseUrl":"https://api.openai.com/v1","model":"gpt-4o","apiKey":"sk-test"}}"#;
-    let err = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let err = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         payload,
         "",
@@ -42,7 +42,7 @@ fn non_streaming_single_json_error_object_and_safety_refusal_fail_closed() {
     let refusal_cb = |_req: &CopilotLlmRequest| -> Result<String, WireTransportError> {
         Ok(r#"{"choices":[{"message":{"content":"부분 내용","refusal":"정책 위반"},"finish_reason":"content_filter"}]}"#.to_string())
     };
-    let r_err = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let r_err = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         payload,
         "",
@@ -80,7 +80,7 @@ fn retry_machine_retries_stream_at_seq_zero_only_and_fast_aborts_loopback_refuse
         seen.lock().unwrap().push(ev.text.to_string());
     };
     let req = r#"{"action":"copilot_run","requestId":"retry-seq0","stream":true,"mode":"ask","module":"DOC","prompt":"요약","provider":{"kind":"openai","baseUrl":"https://api.openai.com/v1","model":"gpt-4o","apiKey":"sk-test"}}"#;
-    let raw = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let raw = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         req,
         "",
@@ -112,7 +112,7 @@ fn retry_machine_retries_stream_at_seq_zero_only_and_fast_aborts_loopback_refuse
     };
     let events2 = |_ev: &CopilotStreamEvent<'_>| {};
     let req2 = r#"{"action":"copilot_run","requestId":"retry-seq1","stream":true,"mode":"ask","module":"DOC","prompt":"요약","provider":{"kind":"openai","baseUrl":"https://api.openai.com/v1","model":"gpt-4o","apiKey":"sk-test"}}"#;
-    let err2 = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let err2 = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         req2,
         "",
@@ -128,7 +128,7 @@ fn retry_machine_retries_stream_at_seq_zero_only_and_fast_aborts_loopback_refuse
         1,
         "must not retry after seq > 0"
     );
-    assert!(matches!(err2, EasyOfficeError::InvalidArgument(_)));
+    assert!(matches!(err2, ConsorsOfficeError::InvalidArgument(_)));
 
     // 3. Loopback ConnectionRefused fast-aborts on attempt 1
     let local_attempts = AtomicU32::new(0);
@@ -139,7 +139,7 @@ fn retry_machine_retries_stream_at_seq_zero_only_and_fast_aborts_loopback_refuse
         })
     };
     let local_req = r#"{"action":"copilot_run","mode":"ask","module":"DOC","prompt":"요약","provider":{"kind":"ollama","baseUrl":"http://127.0.0.1:11434/v1","model":"qwen3"}}"#;
-    let local_err = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let local_err = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         local_req,
         "",
@@ -164,7 +164,7 @@ fn retry_machine_retries_stream_at_seq_zero_only_and_fast_aborts_loopback_refuse
         })
     };
     let remote_req = r#"{"action":"copilot_run","mode":"ask","module":"DOC","prompt":"요약","provider":{"kind":"openai","baseUrl":"https://api.openai.com/v1","model":"gpt-4o","apiKey":"sk-test"}}"#;
-    let q_err = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let q_err = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         remote_req,
         "",

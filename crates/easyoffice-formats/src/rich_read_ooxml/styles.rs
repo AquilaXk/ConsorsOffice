@@ -12,7 +12,7 @@ use crate::rich_xml::{
 };
 use crate::xml_stream::{attr, Attrs, XmlEvent, XmlReader};
 use crate::{
-    EasyOfficeError, RichAlignment, RichImage, RichListKind, RichParagraph, RichRun, RichScript,
+    ConsorsOfficeError, RichAlignment, RichImage, RichListKind, RichParagraph, RichRun, RichScript,
 };
 
 pub(crate) const MAX_STYLE_INHERIT_DEPTH: usize = 16;
@@ -348,7 +348,7 @@ pub(crate) struct DocxStyle {
 /// Maps OOXML `w:style/@w:styleId` to its metadata (`w:name`, `w:basedOn`, `w:outlineLvl`, custom style)
 /// per ECMA-376 Part 1 §17.7.4.17.
 #[cfg(test)]
-pub(crate) fn read_styles(xml: &str) -> Result<HashMap<String, DocxStyle>, EasyOfficeError> {
+pub(crate) fn read_styles(xml: &str) -> Result<HashMap<String, DocxStyle>, ConsorsOfficeError> {
     read_styles_with_notes(xml).map(|(styles, _)| styles)
 }
 
@@ -363,7 +363,7 @@ pub(super) struct StyleNotes {
 /// [`read_styles`] with what it left out.
 pub(super) fn read_styles_with_notes(
     xml: &str,
-) -> Result<(HashMap<String, DocxStyle>, StyleNotes), EasyOfficeError> {
+) -> Result<(HashMap<String, DocxStyle>, StyleNotes), ConsorsOfficeError> {
     let mut styles: HashMap<String, DocxStyle> = HashMap::new();
     let mut notes = StyleNotes::default();
     let mut active: Option<(String, DocxStyle)> = None;

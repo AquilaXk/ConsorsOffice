@@ -1,4 +1,4 @@
-// EasyOffice BASE 데이터시트 키 의도 해석(WAI-ARIA 1.2 Grid) 및 RFC 4180 경계 제한 TSV 클립보드 코덱 (PD-294).
+// ConsorsOffice BASE 데이터시트 키 의도 해석(WAI-ARIA 1.2 Grid) 및 RFC 4180 경계 제한 TSV 클립보드 코덱 (PD-294).
 
 (function (host) {
   "use strict";

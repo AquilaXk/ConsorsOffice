@@ -1,7 +1,7 @@
 //! Arrays that spill save and reopen (PD-217): XLSX and ODS keep the formula and its area, the other
 //! formats hold the values, and a conversion from one format to another keeps the cells the array filled.
 
-use easyoffice_app::EasyOfficeIpcRouter;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
 
 fn json_str_field<'a>(json: &'a str, key: &str) -> &'a str {
     let marker = format!("\"{key}\":\"");
@@ -19,16 +19,16 @@ fn save(format: &str) -> Vec<u8> {
     let payload = format!(
         r#"{{"sourceFormat":"xlsx","targetFormat":"{format}","title":"스필","sheets":[{SHEET}]}}"#
     );
-    let json = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap();
-    EasyOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap()
+    let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap();
+    ConsorsOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap()
 }
 
 fn open(bytes: &[u8], name: &str) -> String {
     let payload = format!(
         r#"{{"action":"decode","fileName":"{name}","sourceBase64":"{}"}}"#,
-        EasyOfficeIpcRouter::encode_base64(bytes)
+        ConsorsOfficeIpcRouter::encode_base64(bytes)
     );
-    EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap()
+    ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap()
 }
 
 #[test]
@@ -62,11 +62,11 @@ fn a_conversion_between_formats_keeps_the_cells_the_array_filled() {
     let xlsx = save("xlsx");
     let payload = format!(
         r#"{{"sourceFormat":"xlsx","targetFormat":"csv","title":"스필","sourceBase64":"{}"}}"#,
-        EasyOfficeIpcRouter::encode_base64(&xlsx)
+        ConsorsOfficeIpcRouter::encode_base64(&xlsx)
     );
-    let json = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap();
+    let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap();
     let csv = String::from_utf8(
-        EasyOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap(),
+        ConsorsOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap(),
     )
     .unwrap();
     let lines: Vec<&str> = csv.trim_start_matches('\u{feff}').lines().collect();
@@ -81,9 +81,9 @@ fn a_filled_cell_whose_text_starts_with_an_equals_sign_stays_text() {
         let payload = format!(
             r#"{{"sourceFormat":"xlsx","targetFormat":"{format}","title":"t","sheets":[{sheet}]}}"#
         );
-        let json = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap();
-        let bytes =
-            EasyOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap();
+        let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap();
+        let bytes = ConsorsOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64"))
+            .unwrap();
         match format {
             "csv" => {
                 let csv = String::from_utf8(bytes).unwrap();

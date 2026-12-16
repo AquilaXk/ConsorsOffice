@@ -1,8 +1,8 @@
 //! Sheet chart axis formatting & data-label XLSX round-trip, PDF vector, and adversarial tests (`PD-419`).
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     encode_sheet_pdf, inflate_zlib, ChartAnchor, ChartAxisBound, ChartFormatOptions, ChartKind,
-    ChartLegendPos, ChartSeriesRef, EasyOfficeError, OdsUnpacked, OoxmlCodec, SheetChart,
+    ChartLegendPos, ChartSeriesRef, ConsorsOfficeError, OdsUnpacked, OoxmlCodec, SheetChart,
     SheetStyling, ZipArchiveCodec, ZipSecurityPolicy,
 };
 
@@ -515,7 +515,7 @@ fn pdf_chart_extreme_bounds_and_cell_values_emit_no_nan_or_inf() {
     assert!(
         matches!(
             encode_sheet_pdf("오버플로", &normal_sheets, &[overflow_styling], &[]),
-            Err(EasyOfficeError::ResourceBudgetExceeded(_))
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
         ),
         "encode_sheet_pdf must fail closed on overflowing yMin/yMax pair"
     );

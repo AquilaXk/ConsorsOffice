@@ -1,12 +1,12 @@
 //! `XmlSanitizer::validate_safe_xml` rejects real `<!DOCTYPE`/`<!ENTITY` declarations and lets the
 //! same words through inside comments, CDATA sections and processing instructions.
 
-use easyoffice_formats::{EasyOfficeError, XmlSanitizer};
+use consorsoffice_formats::{ConsorsOfficeError, XmlSanitizer};
 
 fn rejected(xml: &str) {
     assert_eq!(
         XmlSanitizer::validate_safe_xml(xml),
-        Err(EasyOfficeError::XxeOrExternalEntityDetected),
+        Err(ConsorsOfficeError::XxeOrExternalEntityDetected),
         "{:.80}",
         xml
     );
@@ -20,7 +20,7 @@ fn corrupted(xml: &str) {
     assert!(
         matches!(
             XmlSanitizer::validate_safe_xml(xml),
-            Err(EasyOfficeError::CorruptedContainer(_))
+            Err(ConsorsOfficeError::CorruptedContainer(_))
         ),
         "{:.80}",
         xml

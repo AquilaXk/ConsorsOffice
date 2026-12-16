@@ -1,5 +1,5 @@
 use super::*;
-use easyoffice_sheet::{Axis, EditKind};
+use consorsoffice_sheet::{Axis, EditKind};
 
 fn json(text: &str) -> StrictJsonValue {
     StrictJsonValue::parse(text).unwrap()
@@ -97,14 +97,14 @@ fn the_counts_stop_at_their_limits() {
     );
     assert!(matches!(
         parse_sparklines(&json(&many_groups)),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
     let items = vec![r#"["A1:C1","D1"]"#; MAX_SPARKLINES_PER_SHEET / 2 + 1].join(",");
     let big = format!(r#"{{"kind":"line","items":[{items}]}}"#);
     let two = format!(r#"{{"groups":[{big},{big}]}}"#);
     assert!(matches!(
         parse_sparklines(&json(&two)),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
 }
 
@@ -122,7 +122,7 @@ fn a_group_reads_at_most_two_million_cells_over_its_sparklines() {
     assert!(parse_sparklines(&json(&group(122))).is_ok());
     assert!(matches!(
         parse_sparklines(&json(&group(123))),
-        Err(EasyOfficeError::ResourceBudgetExceeded(_))
+        Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
     ));
     // A sheet name that reads as a cell has to come quoted.
     let named =

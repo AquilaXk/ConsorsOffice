@@ -2,7 +2,7 @@
   "use strict";
 
   // Bounded CSV / TSV / XLSX table import for BASE: delegates container/delimiter parsing to the
-  // existing Rust `convert_document_format` (`action: "decode"`) IPC codec (`easyoffice-formats`)
+  // existing Rust `convert_document_format` (`action: "decode"`) IPC codec (`consorsoffice-formats`)
   // and enforces strict byte/row/col/character bounds and CSV formula neutralization.
 
   const MAX_IMPORT_BYTES = 10 * 1024 * 1024;

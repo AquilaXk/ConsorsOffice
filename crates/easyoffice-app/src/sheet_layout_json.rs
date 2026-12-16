@@ -4,9 +4,9 @@
 //! `merges`: `["A1:B2", ...]`; `hiddenRows`, `hiddenCols`: `[[first, last], ...]`, 1-based and
 //! inclusive. Input over a limit is refused, not trimmed.
 
-use easyoffice_formats::{
-    default_col_px, normalize_runs, normalize_spills, run_total, CellBox, DefaultColWidth,
-    EasyOfficeError, RowHeight, RowHeights, RowOffsets, SheetFilter, SheetGrid, SheetStyling,
+use consorsoffice_formats::{
+    default_col_px, normalize_runs, normalize_spills, run_total, CellBox, ConsorsOfficeError,
+    DefaultColWidth, RowHeight, RowHeights, RowOffsets, SheetFilter, SheetGrid, SheetStyling,
     SheetTable, SpillRef, StrictJsonValue, MAX_HIDDEN_ROWS, MAX_MERGES, MAX_ROW_HEIGHTS,
     MAX_SPILL_REFS,
 };
@@ -15,14 +15,14 @@ use std::fmt::Write;
 const LAST_ROW: u32 = 1_048_575;
 const LAST_COL: u32 = 16_383;
 
-fn bad(what: &str) -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(format!("레이아웃 JSON이 올바르지 않습니다: {what}"))
+fn bad(what: &str) -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(format!("레이아웃 JSON이 올바르지 않습니다: {what}"))
 }
 
-pub(crate) fn parse_merges(v: &StrictJsonValue) -> Result<Vec<CellBox>, EasyOfficeError> {
+pub(crate) fn parse_merges(v: &StrictJsonValue) -> Result<Vec<CellBox>, ConsorsOfficeError> {
     let items = v.as_array().ok_or_else(|| bad("merges"))?;
     if items.len() > MAX_MERGES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "병합 범위 수가 한도({MAX_MERGES})를 초과했습니다."
         )));
     }
@@ -41,7 +41,7 @@ pub(crate) fn parse_merges(v: &StrictJsonValue) -> Result<Vec<CellBox>, EasyOffi
 /// The `merges` field of a request without a session: `{"Sheet1": ["A1:B2", ...], ...}` (PD-222); none when absent.
 pub(crate) fn merges_by_sheet(
     entries: &[(String, StrictJsonValue)],
-) -> Result<Vec<(String, Vec<CellBox>)>, EasyOfficeError> {
+) -> Result<Vec<(String, Vec<CellBox>)>, ConsorsOfficeError> {
     let Some(field) = StrictJsonValue::get_field(entries, "merges") else {
         return Ok(Vec::new());
     };
@@ -58,7 +58,7 @@ pub(crate) type HiddenRowRuns = (Vec<(u32, u32)>, Vec<(u32, u32)>);
 
 pub(crate) fn parse_engine_hidden_rows(
     v: &StrictJsonValue,
-) -> Result<HiddenRowRuns, EasyOfficeError> {
+) -> Result<HiddenRowRuns, ConsorsOfficeError> {
     let obj = v.as_object().ok_or_else(|| bad("hiddenRows"))?;
     let runs = |key: &str| match StrictJsonValue::get_field(obj, key) {
         None | Some(StrictJsonValue::Null) => Ok(Vec::new()),
@@ -70,7 +70,7 @@ pub(crate) fn parse_engine_hidden_rows(
 /// The `hiddenRows` field of a request without a session: `{"Sheet1": {"hidden": [...], "filtered": [...]}, ...}`; none when absent.
 pub(crate) fn hidden_rows_by_sheet(
     entries: &[(String, StrictJsonValue)],
-) -> Result<Vec<(String, HiddenRowRuns)>, EasyOfficeError> {
+) -> Result<Vec<(String, HiddenRowRuns)>, ConsorsOfficeError> {
     let Some(field) = StrictJsonValue::get_field(entries, "hiddenRows") else {
         return Ok(Vec::new());
     };
@@ -86,7 +86,7 @@ pub(crate) fn parse_runs(
     v: &StrictJsonValue,
     last_index: u32,
     what: &str,
-) -> Result<Vec<(u32, u32)>, EasyOfficeError> {
+) -> Result<Vec<(u32, u32)>, ConsorsOfficeError> {
     parse_runs_limited(
         v,
         last_index,
@@ -101,10 +101,10 @@ pub(crate) fn parse_runs_limited(
     last_index: u32,
     what: &str,
     max_total: u64,
-) -> Result<Vec<(u32, u32)>, EasyOfficeError> {
+) -> Result<Vec<(u32, u32)>, ConsorsOfficeError> {
     let items = v.as_array().ok_or_else(|| bad(what))?;
     if items.len() > max_total as usize {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "숨김 구간 수가 한도({MAX_HIDDEN_ROWS})를 초과했습니다."
         )));
     }
@@ -127,33 +127,37 @@ pub(crate) fn parse_runs_limited(
     }
     normalize_runs(&mut runs);
     if run_total(&runs) > max_total {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "숨김 행·열 수가 한도({max_total})를 초과했습니다."
         )));
     }
     Ok(runs)
 }
 
-pub(crate) fn parse_hidden_rows(v: &StrictJsonValue) -> Result<Vec<(u32, u32)>, EasyOfficeError> {
+pub(crate) fn parse_hidden_rows(
+    v: &StrictJsonValue,
+) -> Result<Vec<(u32, u32)>, ConsorsOfficeError> {
     let runs = parse_runs(v, LAST_ROW, "hiddenRows")?;
     if run_total(&runs) > MAX_HIDDEN_ROWS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "숨김 행 수가 한도({MAX_HIDDEN_ROWS})를 초과했습니다."
         )));
     }
     Ok(runs)
 }
 
-pub(crate) fn parse_hidden_cols(v: &StrictJsonValue) -> Result<Vec<(u32, u32)>, EasyOfficeError> {
+pub(crate) fn parse_hidden_cols(
+    v: &StrictJsonValue,
+) -> Result<Vec<(u32, u32)>, ConsorsOfficeError> {
     parse_runs(v, LAST_COL, "hiddenCols")
 }
 
 /// `rowHeights`: `[[row, points], ...]` or `[row, points, 0]` for a height that follows the content, rows 1-based
 /// (PD-278). Input over a limit or with a height that is not a finite number of points in 0..=409 is refused.
-pub(crate) fn parse_row_heights(v: &StrictJsonValue) -> Result<RowHeights, EasyOfficeError> {
+pub(crate) fn parse_row_heights(v: &StrictJsonValue) -> Result<RowHeights, ConsorsOfficeError> {
     let items = v.as_array().ok_or_else(|| bad("rowHeights"))?;
     if items.len() > MAX_ROW_HEIGHTS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "행 높이 수가 한도({MAX_ROW_HEIGHTS})를 초과했습니다."
         )));
     }
@@ -186,7 +190,9 @@ pub(crate) fn parse_row_heights(v: &StrictJsonValue) -> Result<RowHeights, EasyO
 
 /// `defaultRowHeight`: `[points]` for a default a user set or `[points, 0]` for one that follows the font (PD-286). A
 /// value that is not a finite number of points in 0..=409 is refused, as in `rowHeights`.
-pub(crate) fn parse_default_row_height(v: &StrictJsonValue) -> Result<RowHeight, EasyOfficeError> {
+pub(crate) fn parse_default_row_height(
+    v: &StrictJsonValue,
+) -> Result<RowHeight, ConsorsOfficeError> {
     let entry = v
         .as_array()
         .filter(|p| (1..=2).contains(&p.len()))
@@ -216,7 +222,7 @@ pub(crate) fn default_row_height_json(height: RowHeight) -> String {
 /// column width and an object with neither are refused.
 pub(crate) fn parse_default_col_width(
     v: &StrictJsonValue,
-) -> Result<DefaultColWidth, EasyOfficeError> {
+) -> Result<DefaultColWidth, ConsorsOfficeError> {
     let obj = v
         .as_object()
         .filter(|o| o.iter().all(|(key, _)| key == "width" || key == "base"))
@@ -249,7 +255,7 @@ pub(crate) fn parse_default_col_width(
 pub(crate) fn parse_default_col_px(
     v: Option<&StrictJsonValue>,
     digit_px: u32,
-) -> Result<u32, EasyOfficeError> {
+) -> Result<u32, ConsorsOfficeError> {
     let widths = match v.filter(|v| !matches!(v, StrictJsonValue::Null)) {
         Some(v) => Some(parse_default_col_width(v)?),
         None => None,
@@ -285,7 +291,7 @@ pub(crate) fn row_heights_json(heights: &RowHeights) -> String {
 pub(crate) fn parse_layout(
     obj: &[(String, StrictJsonValue)],
     styling: &mut SheetStyling,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     if let Some(v) = StrictJsonValue::get_field(obj, "merges") {
         styling.merges = parse_merges(v)?;
     }
@@ -355,7 +361,7 @@ pub(crate) fn parse_layout(
 fn parse_floating_objects(
     obj: &[(String, StrictJsonValue)],
     styling: &mut SheetStyling,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let present = |key: &str| {
         StrictJsonValue::get_field(obj, key).filter(|v| !matches!(v, StrictJsonValue::Null))
     };
@@ -381,10 +387,10 @@ fn parse_floating_objects(
 }
 
 /// `spills`: `["A1:A3", ...]`, the area of each array that spills, its first cell the formula's (PD-217).
-pub(crate) fn parse_spills(v: &StrictJsonValue) -> Result<Vec<SpillRef>, EasyOfficeError> {
+pub(crate) fn parse_spills(v: &StrictJsonValue) -> Result<Vec<SpillRef>, ConsorsOfficeError> {
     let items = v.as_array().ok_or_else(|| bad("spills"))?;
     if items.len() > MAX_SPILL_REFS {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "스필 영역 수가 한도({MAX_SPILL_REFS})를 초과했습니다."
         )));
     }
@@ -405,7 +411,7 @@ pub(crate) fn parse_spills(v: &StrictJsonValue) -> Result<Vec<SpillRef>, EasyOff
     }
     let kept = normalize_spills(&refs, LAST_ROW + 1, LAST_COL + 1);
     if kept.len() != refs.len() {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "스필 영역이 한도를 넘었습니다.".to_string(),
         ));
     }
@@ -593,10 +599,10 @@ mod tests {
             ),
             (9525, 19050, 28575, 38100)
         );
-        assert_eq!(first.edit_as, easyoffice_formats::AnchorEdit::OneCell);
+        assert_eq!(first.edit_as, consorsoffice_formats::AnchorEdit::OneCell);
         assert_eq!(
             styling.charts[1].anchor.edit_as,
-            easyoffice_formats::AnchorEdit::TwoCell,
+            consorsoffice_formats::AnchorEdit::TwoCell,
             "a kind that is not one of the three is the default"
         );
         let mut out = String::new();

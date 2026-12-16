@@ -5,7 +5,7 @@
 use super::graph::Ref;
 use super::{collect_refs, is_formula, RecalcError, RecalcSession};
 use crate::NameIssue;
-use easyoffice_formats::{DefinedName, EasyOfficeError, MAX_NAMES};
+use consorsoffice_formats::{ConsorsOfficeError, DefinedName, MAX_NAMES};
 
 impl RecalcSession {
     /// Replaces the defined names (see [`WorkbookEngine::set_names`](crate::WorkbookEngine::set_names)).
@@ -18,13 +18,13 @@ impl RecalcSession {
     /// [`set_names`](Self::set_names) for the list a page holds, which may keep names it got from a
     /// file: a name that cannot be used is left out or reads as an error, and the answer lists the
     /// definitions with a problem (position and kind). Fails, changing nothing, past
-    /// [`MAX_NAMES`](easyoffice_formats::MAX_NAMES) names.
+    /// [`MAX_NAMES`](consorsoffice_formats::MAX_NAMES) names.
     pub fn set_names_lenient(
         &mut self,
         defs: &[DefinedName],
     ) -> Result<Vec<(usize, NameIssue)>, RecalcError> {
         if defs.len() > MAX_NAMES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "이름은 최대 {MAX_NAMES}개까지 정의할 수 있습니다."
             ))
             .into());

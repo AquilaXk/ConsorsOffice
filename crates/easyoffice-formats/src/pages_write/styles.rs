@@ -16,7 +16,7 @@
 use super::package::{Blueprint, ComponentId, ROOT};
 use super::wire::{bytes, float, msg, reference, string, varint, Fld};
 use crate::{
-    EasyOfficeError, RichAlignment, RichColumns, RichDefaults, RichLineSpacing, RichListNumber,
+    ConsorsOfficeError, RichAlignment, RichColumns, RichDefaults, RichLineSpacing, RichListNumber,
     RichNumberEnclosure, RichNumberFormat, RichScript, MAX_PARA_SPACING_TWIPS,
 };
 use std::collections::BTreeMap;
@@ -406,7 +406,7 @@ impl Styles {
     pub(super) fn define(
         bp: &mut Blueprint,
         defaults: Option<&RichDefaults>,
-    ) -> Result<Self, EasyOfficeError> {
+    ) -> Result<Self, ConsorsOfficeError> {
         let (component, stylesheet) = bp.component("DocumentStylesheet");
         let list = bp.add(component, TYPE_LIST_STYLE, &list_style(stylesheet))?;
         let mut named = vec![(LIST_IDENTIFIER.to_string(), list)];
@@ -536,7 +536,7 @@ impl Styles {
         bp: &mut Blueprint,
         parent: u64,
         look: ParaLook,
-    ) -> Result<u64, EasyOfficeError> {
+    ) -> Result<u64, ConsorsOfficeError> {
         if look.is_plain() {
             return Ok(parent);
         }
@@ -588,7 +588,7 @@ impl Styles {
         &mut self,
         bp: &mut Blueprint,
         look: CharLook,
-    ) -> Result<u64, EasyOfficeError> {
+    ) -> Result<u64, ConsorsOfficeError> {
         if let Some(id) = self.character_variations.get(&look) {
             return Ok(*id);
         }
@@ -651,7 +651,7 @@ impl Styles {
         &mut self,
         bp: &mut Blueprint,
         look: ListLook,
-    ) -> Result<u64, EasyOfficeError> {
+    ) -> Result<u64, ConsorsOfficeError> {
         if let Some(id) = self.list_variations.get(&look) {
             return Ok(*id);
         }
@@ -681,7 +681,7 @@ impl Styles {
         bp: &mut Blueprint,
         cols: RichColumns,
         body_width_pt: f32,
-    ) -> Result<u64, EasyOfficeError> {
+    ) -> Result<u64, ConsorsOfficeError> {
         let count = cols.count.clamp(2, 16);
         let body_w_twips = (body_width_pt * 20.0).max(1.0);
         let gap_frac = (f32::from(cols.gap_twips) / body_w_twips).clamp(0.0, 0.9);
@@ -737,7 +737,7 @@ impl Styles {
     }
 
     /// Writes the stylesheet itself, last, once every variation is known.
-    pub(super) fn finish(self, bp: &mut Blueprint) -> Result<(), EasyOfficeError> {
+    pub(super) fn finish(self, bp: &mut Blueprint) -> Result<(), ConsorsOfficeError> {
         let mut fields: Vec<Fld> = Vec::new();
         for (_, children) in self.families.iter().filter(|(p, _)| *p != self.column) {
             fields.extend(children.iter().map(|id| reference(1, *id)));
@@ -770,7 +770,7 @@ impl Styles {
         &mut self,
         bp: &mut Blueprint,
         fill_rgb: [u8; 3],
-    ) -> Result<u64, EasyOfficeError> {
+    ) -> Result<u64, ConsorsOfficeError> {
         if let Some(id) = self.cell_variations.get(&fill_rgb) {
             return Ok(*id);
         }

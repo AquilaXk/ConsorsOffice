@@ -1,7 +1,7 @@
 //! PD-404: the workbook's `cellStyles` list and a cell's `cs` cross the structured save wire into XLSX and come back from a file;
 //! a list or reference that is out of bounds refuses the whole save.
 
-use easyoffice_app::EasyOfficeIpcRouter;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
 
 const STYLES: &str = r##""cellStyles":[{"name":"강조 숫자","parts":63,"style":{"bold":true,"sizePt":14,"nf":"#,##0.0","font":"Georgia","fill":"ffeb9c","fc":"9c6500","ha":"center"}},{"name":"좋음","builtin":26,"parts":20,"style":{"fill":"c6efce","fc":"006100"}}],"##;
 
@@ -16,17 +16,17 @@ fn save(styles: &str, cell_style: &str, dst: &str) -> Result<Vec<u8>, String> {
     let payload = format!(
         r#"{{"sourceFormat":"xlsx","targetFormat":"{dst}","title":"t",{styles}"sheets":[{{"name":"시트","cells":[{{"ref":"A1","raw":"1","style":{cell_style}}},{{"ref":"B1","raw":"2","style":{{"cs":2,"fill":"c6efce","fc":"006100"}}}}]}}]}}"#
     );
-    let json = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload)
+    let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload)
         .map_err(|e| e.to_string())?;
-    Ok(EasyOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap())
+    Ok(ConsorsOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap())
 }
 
 fn open(bytes: &[u8]) -> String {
     let payload = format!(
         r#"{{"action":"decode","fileName":"s.xlsx","sourceBase64":"{}"}}"#,
-        EasyOfficeIpcRouter::encode_base64(bytes)
+        ConsorsOfficeIpcRouter::encode_base64(bytes)
     );
-    EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap()
+    ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap()
 }
 
 #[test]
@@ -68,9 +68,9 @@ fn a_workbook_without_styles_has_no_list_and_no_cs() {
     // `B1` points at style 2 of an empty list: refused.
     assert!(bytes.is_none());
     let payload = r#"{"sourceFormat":"xlsx","targetFormat":"xlsx","title":"t","sheets":[{"name":"시트","cells":[{"ref":"A1","raw":"1","style":{"bold":true}}]}]}"#;
-    let json = EasyOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap();
+    let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap();
     let opened = open(
-        &EasyOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap(),
+        &ConsorsOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap(),
     );
     assert!(!opened.contains("cellStyles") && !opened.contains(r#""cs":"#));
 }

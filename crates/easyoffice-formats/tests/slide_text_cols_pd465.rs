@@ -2,7 +2,7 @@
 //! to PPTX and read back; a value a file carries outside the limits leaves one column; a deck with a value outside them is
 //! refused on save; an ODP save warns that the columns are not kept.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     odp_unsaved_extras_warnings, OoxmlCodec, RichSlide, RichSlideDeck, SlideBox, SlideElement,
     SlideExt, SlideShapeType, SlideTextAlign, TextColumns, ZipArchiveCodec, ZipSecurityPolicy,
     MAX_COLUMN_SPACING_CPT, MAX_TEXT_COLUMNS,
@@ -208,8 +208,8 @@ fn an_odp_save_keeps_the_columns_without_loss_warnings() {
     let d = deck(ext_with(Some(cols(2, 3_600))));
     let with = odp_unsaved_extras_warnings(&d);
     assert!(with.is_empty(), "{with:?}");
-    let bytes = easyoffice_formats::OdfCodec::pack_odp_rich(&d).expect("odp pack");
-    let back = easyoffice_formats::OdfCodec::unpack_odp_rich(&bytes).expect("odp unpack");
+    let bytes = consorsoffice_formats::OdfCodec::pack_odp_rich(&d).expect("odp pack");
+    let back = consorsoffice_formats::OdfCodec::unpack_odp_rich(&bytes).expect("odp unpack");
     assert_eq!(
         back.slides[0].ext.fx_of("t1").and_then(|f| f.text_cols),
         Some(cols(2, 3_600))

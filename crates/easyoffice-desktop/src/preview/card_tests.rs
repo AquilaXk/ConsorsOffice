@@ -8,7 +8,7 @@ use super::render_tests::{drawn, patient_state};
 use super::source::{whole_lines, Source, TEXT_PREFIX_BYTES};
 use super::tests::zip;
 use super::*;
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DocumentFormat, OdfCodec, OdsUnpacked, OoxmlCodec, OoxmlPptxPayload, RichBlock, RichDocument,
     RichListKind, RichParagraph, RichRun, UniversalFormatConverter,
 };
@@ -462,7 +462,7 @@ fn a_package_that_declares_a_huge_inflation_is_refused_before_it_is_read() {
 
 #[test]
 fn a_compression_bomb_is_refused_by_the_engine_without_inflating_it() {
-    let zeros = easyoffice_formats::deflate_raw(&vec![0_u8; 120 << 20]);
+    let zeros = consorsoffice_formats::deflate_raw(&vec![0_u8; 120 << 20]);
     let bomb = zip(&[("xl/worksheets/sheet1.xml", 8, zeros.clone(), 120 << 20)]);
     let started = Instant::now();
     assert!(zeros.len() < 400 * 1024, "{} bytes", zeros.len());
@@ -634,7 +634,7 @@ fn a_pdf_goes_to_the_worker_step_and_its_png_is_checked_like_any_other() {
 /// The cards of the files in `EASYOFFICE_PREVIEW_SAMPLES` (a folder), as the start window asks
 /// for them: one after the other, the first one with the font database cold. PDFs are timed by
 /// `tests/pdf_preview.rs` (they need the worker binary). Run with
-/// `cargo test -p easyoffice-desktop --release measure_cards -- --ignored --nocapture`; set
+/// `cargo test -p consorsoffice-desktop --release measure_cards -- --ignored --nocapture`; set
 /// `EASYOFFICE_PREVIEW_DUMP` to a folder to keep the pictures.
 #[test]
 #[ignore = "timing measurement, not a check"]
@@ -681,7 +681,8 @@ fn measure_cards() {
 #[cfg(unix)]
 #[test]
 fn a_named_pipe_has_no_preview_and_is_not_waited_for() {
-    let dir = std::env::temp_dir().join(format!("easyoffice-preview-pipe-{}", std::process::id()));
+    let dir =
+        std::env::temp_dir().join(format!("consorsoffice-preview-pipe-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
     let pipe = dir.join("report.docx");
@@ -700,7 +701,7 @@ fn a_named_pipe_has_no_preview_and_is_not_waited_for() {
 #[test]
 fn pages_directory_bundle_extracts_thumbnail_and_renders_nested_index_zip() {
     let dir = std::env::temp_dir().join(format!(
-        "easyoffice-preview-pages-dir-{}",
+        "consorsoffice-preview-pages-dir-{}",
         std::process::id()
     ));
     let _ = fs::remove_dir_all(&dir);
@@ -720,9 +721,9 @@ fn pages_directory_bundle_extracts_thumbnail_and_renders_nested_index_zip() {
 
     // 2. Folder bundle without thumbnail, using nested Index.zip, draws the first-page card.
     let pages_zip = encode(DocumentFormat::Pages);
-    let entries = easyoffice_formats::ZipArchiveCodec::unpack(
+    let entries = consorsoffice_formats::ZipArchiveCodec::unpack(
         &pages_zip,
-        &easyoffice_formats::ZipSecurityPolicy::default(),
+        &consorsoffice_formats::ZipSecurityPolicy::default(),
     )
     .unwrap();
     let doc_iwa = entries
@@ -731,7 +732,7 @@ fn pages_directory_bundle_extracts_thumbnail_and_renders_nested_index_zip() {
         .expect("Index/Document.iwa")
         .data;
     let nested_index_zip =
-        easyoffice_formats::ZipArchiveCodec::pack(&[("Document.iwa".to_string(), doc_iwa)])
+        consorsoffice_formats::ZipArchiveCodec::pack(&[("Document.iwa".to_string(), doc_iwa)])
             .unwrap();
     let render_bundle = dir.join("nested.pages");
     fs::create_dir_all(&render_bundle).unwrap();
@@ -763,7 +764,7 @@ fn pages_directory_bundle_with_fifo_or_symlink_fails_without_blocking() {
     use std::os::unix::fs::symlink;
 
     let dir = std::env::temp_dir().join(format!(
-        "easyoffice-preview-pages-unsafe-{}",
+        "consorsoffice-preview-pages-unsafe-{}",
         std::process::id()
     ));
     let _ = fs::remove_dir_all(&dir);

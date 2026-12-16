@@ -6,8 +6,8 @@
 //! texts, six numbers, a per-row formula (`=C+D`) and a per-row `SUM` over the numbers, plus one
 //! `SUM` over the whole formula column in the last row.
 
-use crate::EasyOfficeIpcRouter;
-use easyoffice_sheet::{SortKey, WorkbookEngine};
+use crate::ConsorsOfficeIpcRouter;
+use consorsoffice_sheet::{SortKey, WorkbookEngine};
 use std::time::Instant;
 
 const CHUNK_CHANGES: usize = 20_000;
@@ -19,7 +19,7 @@ fn ms(started: Instant) -> f64 {
 }
 
 fn call(body: &str) -> String {
-    EasyOfficeIpcRouter::dispatch("evaluate_sheet", body).expect("evaluate_sheet")
+    ConsorsOfficeIpcRouter::dispatch("evaluate_sheet", body).expect("evaluate_sheet")
 }
 
 /// `(a1, raw)` of every cell, row by row.

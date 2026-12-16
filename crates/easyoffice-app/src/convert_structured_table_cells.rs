@@ -2,8 +2,8 @@
 
 use std::fmt::Write;
 
-use easyoffice_formats::{
-    EasyOfficeError, RichAlignment, RichCellParagraph, RichTable, TableCellParagraphs,
+use consorsoffice_formats::{
+    ConsorsOfficeError, RichAlignment, RichCellParagraph, RichTable, TableCellParagraphs,
     MAX_CELL_PARAGRAPH_ENTRIES, MAX_PARAGRAPHS_PER_CELL, MAX_RUNS_PER_CELL_PARA,
 };
 
@@ -59,13 +59,13 @@ pub(crate) fn parse_cell_paragraphs(
     formula_cells: &[(u32, u32)],
     budget: &mut Budget,
     warnings: &mut Vec<String>,
-) -> Result<Vec<TableCellParagraphs>, EasyOfficeError> {
+) -> Result<Vec<TableCellParagraphs>, ConsorsOfficeError> {
     let Some(v) = field(obj, "cellParagraphs") else {
         return Ok(Vec::new());
     };
     let arr = as_array(v, "cellParagraphs")?;
     if arr.len() > MAX_CELL_PARAGRAPH_ENTRIES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "표 셀 문단 서식 수가 한도({MAX_CELL_PARAGRAPH_ENTRIES})를 초과했습니다."
         )));
     }
@@ -82,7 +82,7 @@ pub(crate) fn parse_cell_paragraphs(
             "paragraphs",
         )?;
         if para_arr.len() > MAX_PARAGRAPHS_PER_CELL {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "표 셀 내 문단 수가 한도({MAX_PARAGRAPHS_PER_CELL})를 초과했습니다."
             )));
         }
@@ -92,7 +92,7 @@ pub(crate) fn parse_cell_paragraphs(
             let p_obj = as_object(p_val, "paragraphs[]")?;
             let runs = parse_runs(p_obj, budget)?;
             if runs.len() > MAX_RUNS_PER_CELL_PARA {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "표 셀 내 런 수가 한도({MAX_RUNS_PER_CELL_PARA})를 초과했습니다."
                 )));
             }

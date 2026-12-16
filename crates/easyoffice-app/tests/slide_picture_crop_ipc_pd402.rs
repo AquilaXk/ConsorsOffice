@@ -1,8 +1,8 @@
 //! PD-402: the `crop` of a slide picture crosses the structured save wire and comes back from PPTX; a crop past the
 //! limits refuses the save, and a text box ignores one.
 
-use easyoffice_app::EasyOfficeIpcRouter;
-use easyoffice_formats::StrictJsonValue;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
+use consorsoffice_formats::StrictJsonValue;
 
 const PNG_B64: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
@@ -23,13 +23,13 @@ fn image(crop: &str) -> String {
 }
 
 fn element_after_round_trip(req: &str) -> Vec<(String, StrictJsonValue)> {
-    let save = EasyOfficeIpcRouter::dispatch("convert_document_format", req).unwrap();
+    let save = ConsorsOfficeIpcRouter::dispatch("convert_document_format", req).unwrap();
     let parsed = StrictJsonValue::parse(&save).unwrap();
     let b64 = field(parsed.as_object().unwrap(), "convertedBase64")
         .as_str()
         .unwrap()
         .to_string();
-    let dec = EasyOfficeIpcRouter::dispatch(
+    let dec = ConsorsOfficeIpcRouter::dispatch(
         "convert_document_format",
         &format!(r#"{{"action":"decode","fileName":"c.pptx","sourceBase64":"{b64}"}}"#),
     )
@@ -76,7 +76,7 @@ fn a_crop_past_the_limits_refuses_the_save() {
         r#","crop":"all""#,
         r#","crop":{"left":"5"}"#,
     ] {
-        let resp = EasyOfficeIpcRouter::dispatch("convert_document_format", &image(crop));
+        let resp = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &image(crop));
         assert!(resp.is_err(), "{crop} must be refused");
     }
 }

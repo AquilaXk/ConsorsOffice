@@ -1,7 +1,7 @@
-use easyoffice_formats::pages_package::{load_package, LEGACY_MESSAGE};
-use easyoffice_formats::{
-    DocumentFormat, EasyOfficeError, FormatDetector, HwpxCodec, LegacyDocPayload, LegacyOle2Codec,
-    OdfCodec, Ole2ContainerCodec, UniversalFormatConverter, ZipArchiveCodec,
+use consorsoffice_formats::pages_package::{load_package, LEGACY_MESSAGE};
+use consorsoffice_formats::{
+    ConsorsOfficeError, DocumentFormat, FormatDetector, HwpxCodec, LegacyDocPayload,
+    LegacyOle2Codec, OdfCodec, Ole2ContainerCodec, UniversalFormatConverter, ZipArchiveCodec,
 };
 
 fn offcrypto_ole2_bytes() -> Vec<u8> {
@@ -141,7 +141,7 @@ fn an_encrypted_ooxml_object_inside_a_doc_does_not_make_the_doc_encrypted() {
     .unwrap();
     assert_eq!(
         FormatDetector::detect(&mixed, None),
-        Err(EasyOfficeError::EncryptedOoxmlUnknownKind)
+        Err(ConsorsOfficeError::EncryptedOoxmlUnknownKind)
     );
 }
 
@@ -156,12 +156,12 @@ fn offcrypto_ooxml_containers_are_reported_as_encrypted_and_plain_doc_keeps_sign
     ] {
         assert_eq!(
             FormatDetector::detect(&offcrypto, Some(ext)),
-            Err(EasyOfficeError::EncryptedDocumentUnsupported(expected)),
+            Err(ConsorsOfficeError::EncryptedDocumentUnsupported(expected)),
             "hint {ext}"
         );
     }
     let unknown_err = FormatDetector::detect(&offcrypto, None).unwrap_err();
-    assert_eq!(unknown_err, EasyOfficeError::EncryptedOoxmlUnknownKind);
+    assert_eq!(unknown_err, ConsorsOfficeError::EncryptedOoxmlUnknownKind);
     assert!(
         unknown_err.to_string().contains("OOXML") && unknown_err.to_string().contains("종류 미상"),
         "expected neutral unknown-kind message, got: {unknown_err}"
@@ -175,7 +175,7 @@ fn offcrypto_ooxml_containers_are_reported_as_encrypted_and_plain_doc_keeps_sign
     .unwrap();
     assert!(matches!(
         FormatDetector::detect(&plain_doc, Some("wrong.docx")),
-        Err(EasyOfficeError::SignatureMismatch { .. })
+        Err(ConsorsOfficeError::SignatureMismatch { .. })
     ));
     assert_eq!(
         FormatDetector::detect(&plain_doc, None).unwrap(),
@@ -190,51 +190,51 @@ fn encrypted_odf_and_hwpx_manifests_fail_with_format_specific_encrypted_error() 
     let odt = encrypted_odf_zip(OdfCodec::MIMETYPE_ODT, non_utf8_cipher.clone());
     assert_eq!(
         UniversalFormatConverter::decode(&odt, Some("enc.odt")).unwrap_err(),
-        EasyOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Odt)
+        ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Odt)
     );
     assert_eq!(
         UniversalFormatConverter::decode_rich(&odt, Some("enc.odt")).unwrap_err(),
-        EasyOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Odt)
+        ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Odt)
     );
 
     let ods = encrypted_odf_zip(OdfCodec::MIMETYPE_ODS, non_utf8_cipher.clone());
     assert_eq!(
         UniversalFormatConverter::decode(&ods, Some("enc.ods")).unwrap_err(),
-        EasyOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Ods)
+        ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Ods)
     );
     assert_eq!(
         OdfCodec::unpack_ods(&ods).unwrap_err(),
-        EasyOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Ods)
+        ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Ods)
     );
 
     let odp = encrypted_odf_zip(OdfCodec::MIMETYPE_ODP, non_utf8_cipher);
     assert_eq!(
         UniversalFormatConverter::decode(&odp, Some("enc.odp")).unwrap_err(),
-        EasyOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Odp)
+        ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Odp)
     );
     assert_eq!(
         OdfCodec::unpack_odp_rich(&odp).unwrap_err(),
-        EasyOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Odp)
+        ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Odp)
     );
 
     let hwpx = encrypted_hwpx_zip(false);
     assert_eq!(
         HwpxCodec::unpack(&hwpx).unwrap_err(),
-        EasyOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Hwpx)
+        ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Hwpx)
     );
     assert_eq!(
         UniversalFormatConverter::decode_rich(&hwpx, Some("enc.hwpx")).unwrap_err(),
-        EasyOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Hwpx)
+        ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Hwpx)
     );
 
     let hwtx = encrypted_hwpx_zip(true);
     assert_eq!(
         HwpxCodec::unpack(&hwtx).unwrap_err(),
-        EasyOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Hwtx)
+        ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Hwtx)
     );
     assert_eq!(
         UniversalFormatConverter::decode_rich(&hwtx, Some("enc.hwtx")).unwrap_err(),
-        EasyOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Hwtx)
+        ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Hwtx)
     );
 }
 
@@ -248,7 +248,7 @@ fn pages_encrypted_variants_and_valid_non_encrypted_plist_work_accurately() {
     );
     assert_eq!(
         load_package(&iwph_only).unwrap_err(),
-        EasyOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pages)
+        ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pages)
     );
 
     let iwpv2_zip = ZipArchiveCodec::pack(&[
@@ -262,7 +262,7 @@ fn pages_encrypted_variants_and_valid_non_encrypted_plist_work_accurately() {
     );
     assert_eq!(
         load_package(&iwpv2_zip).unwrap_err(),
-        EasyOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pages)
+        ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pages)
     );
 
     let xml_true_pkg = ZipArchiveCodec::pack(&[
@@ -279,7 +279,7 @@ fn pages_encrypted_variants_and_valid_non_encrypted_plist_work_accurately() {
     );
     assert_eq!(
         load_package(&xml_true_pkg).unwrap_err(),
-        EasyOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pages)
+        ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pages)
     );
 
     let bplist_true_pkg = ZipArchiveCodec::pack(&[
@@ -292,15 +292,15 @@ fn pages_encrypted_variants_and_valid_non_encrypted_plist_work_accurately() {
     .unwrap();
     assert_eq!(
         load_package(&bplist_true_pkg).unwrap_err(),
-        EasyOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pages)
+        ConsorsOfficeError::EncryptedDocumentUnsupported(DocumentFormat::Pages)
     );
 
     // Valid Pages document with explicit false flags in XML and binary plists must decode normally.
-    let valid_model = easyoffice_formats::RichDocument {
+    let valid_model = consorsoffice_formats::RichDocument {
         title: "Normal".to_string(),
-        blocks: vec![easyoffice_formats::RichBlock::Paragraph(
-            easyoffice_formats::RichParagraph {
-                runs: vec![easyoffice_formats::RichRun::plain("Body text")],
+        blocks: vec![consorsoffice_formats::RichBlock::Paragraph(
+            consorsoffice_formats::RichParagraph {
+                runs: vec![consorsoffice_formats::RichRun::plain("Body text")],
                 ..Default::default()
             },
         )],
@@ -310,7 +310,7 @@ fn pages_encrypted_variants_and_valid_non_encrypted_plist_work_accurately() {
         UniversalFormatConverter::encode_rich(&valid_model, DocumentFormat::Pages, None).unwrap();
     let base_entries = ZipArchiveCodec::unpack(
         &valid_pages,
-        &easyoffice_formats::ZipSecurityPolicy::default(),
+        &consorsoffice_formats::ZipSecurityPolicy::default(),
     )
     .unwrap();
     for false_plist in [
@@ -334,6 +334,6 @@ fn pages_encrypted_variants_and_valid_non_encrypted_plist_work_accurately() {
     .unwrap();
     assert_eq!(
         load_package(&legacy_wrapped).unwrap_err(),
-        EasyOfficeError::InvalidArgument(LEGACY_MESSAGE.to_string())
+        ConsorsOfficeError::InvalidArgument(LEGACY_MESSAGE.to_string())
     );
 }

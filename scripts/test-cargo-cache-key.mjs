@@ -20,7 +20,7 @@ test("neutralCargoManifest blanks only [workspace.package] version", () => {
 test("neutralCargoLock blanks workspace crate versions while keeping external dependency versions", () => {
   const lockA = [
     "[[package]]",
-    'name = "easyoffice-app"',
+    'name = "consorsoffice-app"',
     'version = "0.3.0"',
     'dependencies = ["serde"]',
     "",

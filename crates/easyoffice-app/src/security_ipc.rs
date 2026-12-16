@@ -1,10 +1,10 @@
-use easyoffice_formats::{
-    ContainerFamily, DocumentFormat, EasyOfficeError, FormatDetector, Hwp5Codec,
+use consorsoffice_formats::{
+    ConsorsOfficeError, ContainerFamily, DocumentFormat, FormatDetector, Hwp5Codec,
     Ole2ContainerCodec, PdfSerializer, RtfCodec, StrictJsonValue, UniversalFormatConverter,
     XmlSanitizer, ZipArchiveCodec, ZipEntryDescriptor, ZipSecurityGuard, ZipSecurityPolicy,
 };
 
-use crate::{DocumentSecurityAuditor, EasyOfficeIpcRouter, PiiAuditResult};
+use crate::{ConsorsOfficeIpcRouter, DocumentSecurityAuditor, PiiAuditResult};
 use std::fmt::Write as _;
 
 #[cfg(test)]
@@ -133,7 +133,9 @@ fn parse_metadata_pairs(entries: &[(String, StrictJsonValue)]) -> Vec<(String, S
 
 fn push_scrub_audit_json(out: &mut String, audit: &PiiAuditResult) {
     out.push_str("{\"scrubbedText\":\"");
-    out.push_str(&EasyOfficeIpcRouter::escape_json_str(&audit.scrubbed_text));
+    out.push_str(&ConsorsOfficeIpcRouter::escape_json_str(
+        &audit.scrubbed_text,
+    ));
     let _ = write!(
         out,
         "\",\"maskedResidentIds\":{},\"maskedPhoneNumbers\":{},\"maskedEmails\":{},\"maskedIdentifierNumbers\":{},\"totalMasked\":{},\"spans\":[",
@@ -152,7 +154,7 @@ fn push_scrub_audit_json(out: &mut String, audit: &PiiAuditResult) {
             "{{\"start\":{},\"end\":{},\"replacement\":\"{}\"}}",
             sp.start_utf16,
             sp.end_utf16,
-            EasyOfficeIpcRouter::escape_json_str(&sp.replacement)
+            ConsorsOfficeIpcRouter::escape_json_str(&sp.replacement)
         );
     }
     out.push_str("],\"strippedMetadataFields\":[");
@@ -161,14 +163,14 @@ fn push_scrub_audit_json(out: &mut String, audit: &PiiAuditResult) {
             out.push(',');
         }
         out.push('"');
-        out.push_str(&EasyOfficeIpcRouter::escape_json_str(k));
+        out.push_str(&ConsorsOfficeIpcRouter::escape_json_str(k));
         out.push('"');
     }
     out.push_str("]}");
 }
 
-impl EasyOfficeIpcRouter {
-    pub(crate) fn handle_detect_format(payload: &str) -> Result<String, EasyOfficeError> {
+impl ConsorsOfficeIpcRouter {
+    pub(crate) fn handle_detect_format(payload: &str) -> Result<String, ConsorsOfficeError> {
         let trimmed = payload.strip_prefix('\u{FEFF}').unwrap_or(payload).trim();
         let (hint_owned, bytes) = if trimmed.starts_with('{') {
             let entries = Self::parse_rpc_json_object(trimmed)?;
@@ -182,7 +184,7 @@ impl EasyOfficeIpcRouter {
             let raw_bytes = if let Some(b64) = Self::optional_json_str(&entries, "containerBase64")?
             {
                 Self::decode_base64(b64.trim()).ok_or_else(|| {
-                    EasyOfficeError::InvalidArgument(
+                    ConsorsOfficeError::InvalidArgument(
                         "유효하지 않은 Base64 데이터입니다.".to_string(),
                     )
                 })?
@@ -229,15 +231,15 @@ impl EasyOfficeIpcRouter {
         ))
     }
 
-    fn empty_audit_error() -> EasyOfficeError {
-        EasyOfficeError::InvalidArgument("보안 감사 대상 엔트리가 비어 있습니다.".to_string())
+    fn empty_audit_error() -> ConsorsOfficeError {
+        ConsorsOfficeError::InvalidArgument("보안 감사 대상 엔트리가 비어 있습니다.".to_string())
     }
 
-    fn invalid_audit_arg(message: &str) -> EasyOfficeError {
-        EasyOfficeError::InvalidArgument(message.to_string())
+    fn invalid_audit_arg(message: &str) -> ConsorsOfficeError {
+        ConsorsOfficeError::InvalidArgument(message.to_string())
     }
 
-    pub(crate) fn handle_audit_security(payload: &str) -> Result<String, EasyOfficeError> {
+    pub(crate) fn handle_audit_security(payload: &str) -> Result<String, ConsorsOfficeError> {
         let policy = ZipSecurityPolicy::default();
         let trimmed = payload.strip_prefix('\u{FEFF}').unwrap_or(payload).trim();
         if trimmed.is_empty() {
@@ -260,7 +262,7 @@ impl EasyOfficeIpcRouter {
     fn verdict_for_entries(
         parsed_entries: &[ZipEntryDescriptor],
         policy: &ZipSecurityPolicy,
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         if parsed_entries.is_empty() {
             return Err(Self::empty_audit_error());
         }
@@ -272,10 +274,10 @@ impl EasyOfficeIpcRouter {
     }
 
     /// Parses one `name:compressed:uncompressed[:encrypted]` segment.
-    fn parse_text_audit_entry(seg: &str) -> Result<ZipEntryDescriptor, EasyOfficeError> {
+    fn parse_text_audit_entry(seg: &str) -> Result<ZipEntryDescriptor, ConsorsOfficeError> {
         let parts: Vec<&str> = seg.split(':').collect();
         if parts.len() != 3 && parts.len() != 4 {
-            return Err(EasyOfficeError::InvalidArgument(format!(
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
                 "유효하지 않은 보안 감사 엔트리 형식입니다: {seg}"
             )));
         }
@@ -302,7 +304,7 @@ impl EasyOfficeIpcRouter {
     fn audit_json_payload(
         trimmed: &str,
         policy: &ZipSecurityPolicy,
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         let entries = Self::parse_rpc_json_object(trimmed)?;
         if let Some(xml_str) = Self::optional_json_str(&entries, "xml")? {
             if !xml_str.trim().is_empty() {
@@ -345,7 +347,7 @@ impl EasyOfficeIpcRouter {
         obj: &[(String, StrictJsonValue)],
         keys: [&str; 2],
         error: &str,
-    ) -> Result<u64, EasyOfficeError> {
+    ) -> Result<u64, ConsorsOfficeError> {
         StrictJsonValue::get_field(obj, keys[0])
             .or_else(|| StrictJsonValue::get_field(obj, keys[1]))
             .and_then(StrictJsonValue::as_u64)
@@ -354,7 +356,7 @@ impl EasyOfficeIpcRouter {
 
     fn parse_json_audit_entry(
         obj: &[(String, StrictJsonValue)],
-    ) -> Result<ZipEntryDescriptor, EasyOfficeError> {
+    ) -> Result<ZipEntryDescriptor, ConsorsOfficeError> {
         let name = match Self::optional_json_str(obj, "name")? {
             Some(n) => n,
             None => Self::optional_json_str(obj, "path")?.unwrap_or(""),
@@ -392,7 +394,7 @@ impl EasyOfficeIpcRouter {
         bytes: &[u8],
         file_name: Option<&str>,
         policy: &ZipSecurityPolicy,
-    ) -> Result<String, EasyOfficeError> {
+    ) -> Result<String, ConsorsOfficeError> {
         if bytes.is_empty() {
             return Err(Self::empty_audit_error());
         }
@@ -417,7 +419,7 @@ impl EasyOfficeIpcRouter {
     fn audit_zip_container(
         bytes: &[u8],
         policy: &ZipSecurityPolicy,
-    ) -> Result<usize, EasyOfficeError> {
+    ) -> Result<usize, ConsorsOfficeError> {
         let unpacked = ZipArchiveCodec::unpack(bytes, policy)?;
         if unpacked.is_empty() {
             return Err(Self::empty_audit_error());
@@ -426,7 +428,7 @@ impl EasyOfficeIpcRouter {
             let lower = entry.path.to_ascii_lowercase();
             if lower.ends_with(".xml") || lower.ends_with(".rels") || lower.ends_with(".hpf") {
                 let xml_text = std::str::from_utf8(&entry.data).map_err(|_| {
-                    EasyOfficeError::CorruptedContainer(format!(
+                    ConsorsOfficeError::CorruptedContainer(format!(
                         "유효하지 않은 UTF-8 XML 엔트리: {}",
                         entry.path
                     ))
@@ -437,7 +439,10 @@ impl EasyOfficeIpcRouter {
         Ok(unpacked.len())
     }
 
-    fn audit_ole2_container(bytes: &[u8], fmt: DocumentFormat) -> Result<usize, EasyOfficeError> {
+    fn audit_ole2_container(
+        bytes: &[u8],
+        fmt: DocumentFormat,
+    ) -> Result<usize, ConsorsOfficeError> {
         let streams = Ole2ContainerCodec::unpack(bytes)?;
         if streams.is_empty() {
             return Err(Self::empty_audit_error());
@@ -448,7 +453,7 @@ impl EasyOfficeIpcRouter {
                 || st.name.eq_ignore_ascii_case("\u{0006}DataSpaces")
         });
         if encrypted {
-            return Err(EasyOfficeError::SecurityViolation(
+            return Err(ConsorsOfficeError::SecurityViolation(
                 "암호화된 OLE2 컨테이너는 보안 정책상 거부됩니다.".to_string(),
             ));
         }
@@ -460,11 +465,11 @@ impl EasyOfficeIpcRouter {
         Ok(streams.len())
     }
 
-    fn audit_pdf_container(bytes: &[u8]) -> Result<usize, EasyOfficeError> {
+    fn audit_pdf_container(bytes: &[u8]) -> Result<usize, ConsorsOfficeError> {
         let pdf = match PdfSerializer::parse(bytes) {
             Ok(pdf) => pdf,
-            Err(EasyOfficeError::EncryptedDocumentUnsupported(_)) => {
-                return Err(EasyOfficeError::SecurityViolation(
+            Err(ConsorsOfficeError::EncryptedDocumentUnsupported(_)) => {
+                return Err(ConsorsOfficeError::SecurityViolation(
                     "암호화된 PDF 문서는 보안 정책상 거부됩니다.".to_string(),
                 ));
             }
@@ -476,14 +481,17 @@ impl EasyOfficeIpcRouter {
         Ok(pdf.pages.len())
     }
 
-    fn audit_text_container(bytes: &[u8], fmt: DocumentFormat) -> Result<usize, EasyOfficeError> {
+    fn audit_text_container(
+        bytes: &[u8],
+        fmt: DocumentFormat,
+    ) -> Result<usize, ConsorsOfficeError> {
         if bytes.contains(&0u8) {
-            return Err(EasyOfficeError::SecurityViolation(
+            return Err(ConsorsOfficeError::SecurityViolation(
                 "텍스트 컨테이너에 허용되지 않는 NUL 바이트가 포함되어 있습니다.".to_string(),
             ));
         }
         std::str::from_utf8(bytes).map_err(|_| {
-            EasyOfficeError::CorruptedContainer(
+            ConsorsOfficeError::CorruptedContainer(
                 "유효하지 않은 UTF-8 텍스트 컨테이너입니다.".to_string(),
             )
         })?;
@@ -493,7 +501,7 @@ impl EasyOfficeIpcRouter {
         Ok(1)
     }
 
-    pub(crate) fn handle_scrub_pii(payload: &str) -> Result<String, EasyOfficeError> {
+    pub(crate) fn handle_scrub_pii(payload: &str) -> Result<String, ConsorsOfficeError> {
         let trimmed = payload
             .strip_prefix('\u{FEFF}')
             .unwrap_or(payload)
@@ -502,12 +510,12 @@ impl EasyOfficeIpcRouter {
             if let Ok(entries) = Self::parse_rpc_json_object(trimmed) {
                 if let Some(texts_val) = StrictJsonValue::get_field(&entries, "texts") {
                     let items = texts_val.as_array().ok_or_else(|| {
-                        EasyOfficeError::InvalidArgument(
+                        ConsorsOfficeError::InvalidArgument(
                             "JSON 'texts' 필드는 문자열 배열이어야 합니다.".to_string(),
                         )
                     })?;
                     if items.len() > MAX_SCRUB_BATCH_ITEMS {
-                        return Err(EasyOfficeError::InvalidArgument(format!(
+                        return Err(ConsorsOfficeError::InvalidArgument(format!(
                             "개인정보 마스킹 배치는 최대 {MAX_SCRUB_BATCH_ITEMS}개까지 지원합니다."
                         )));
                     }
@@ -515,13 +523,13 @@ impl EasyOfficeIpcRouter {
                     let mut inputs = Vec::with_capacity(items.len());
                     for item in items {
                         let text = item.as_str().ok_or_else(|| {
-                            EasyOfficeError::InvalidArgument(
+                            ConsorsOfficeError::InvalidArgument(
                                 "JSON 'texts' 항목은 문자열이어야 합니다.".to_string(),
                             )
                         })?;
                         total_bytes = total_bytes.saturating_add(text.len());
                         if total_bytes > MAX_SCRUB_BATCH_BYTES {
-                            return Err(EasyOfficeError::PayloadTooLarge {
+                            return Err(ConsorsOfficeError::PayloadTooLarge {
                                 actual: total_bytes,
                                 max: MAX_SCRUB_BATCH_BYTES,
                             });
@@ -578,7 +586,7 @@ mod tests {
 
     #[test]
     fn scrub_pii_batch_masks_items_within_bounds_and_rejects_bad_batches() {
-        let out = EasyOfficeIpcRouter::handle_scrub_pii(
+        let out = ConsorsOfficeIpcRouter::handle_scrub_pii(
             r#"{"texts":["연락처 010-1234-5678","홍길동","a@b.kr"],"metadata":{"Author":"홍길동"}}"#,
         )
         .unwrap();
@@ -603,7 +611,7 @@ mod tests {
             Some(2)
         );
 
-        let empty = EasyOfficeIpcRouter::handle_scrub_pii(r#"{"texts":[]}"#).unwrap();
+        let empty = ConsorsOfficeIpcRouter::handle_scrub_pii(r#"{"texts":[]}"#).unwrap();
         let empty_obj = StrictJsonValue::parse(&empty).unwrap();
         let empty_results = StrictJsonValue::get_field(empty_obj.as_object().unwrap(), "results")
             .and_then(StrictJsonValue::as_array)
@@ -611,19 +619,20 @@ mod tests {
         assert!(empty_results.is_empty());
 
         // Single text & plain string backward compatibility.
-        let single = EasyOfficeIpcRouter::handle_scrub_pii(r#"{"text":"010-1234-5678"}"#).unwrap();
+        let single =
+            ConsorsOfficeIpcRouter::handle_scrub_pii(r#"{"text":"010-1234-5678"}"#).unwrap();
         assert!(single.contains("\"scrubbedText\":\"010-****-****\""));
-        let plain = EasyOfficeIpcRouter::handle_scrub_pii("a@b.kr").unwrap();
+        let plain = ConsorsOfficeIpcRouter::handle_scrub_pii("a@b.kr").unwrap();
         assert!(plain.contains("\"scrubbedText\":\"***@***\""));
 
         // Fail closed on non-array, non-string element, or item count above limit (4096).
-        assert!(EasyOfficeIpcRouter::handle_scrub_pii(r#"{"texts":"bad"}"#).is_err());
-        assert!(EasyOfficeIpcRouter::handle_scrub_pii(r#"{"texts":["ok",123]}"#).is_err());
+        assert!(ConsorsOfficeIpcRouter::handle_scrub_pii(r#"{"texts":"bad"}"#).is_err());
+        assert!(ConsorsOfficeIpcRouter::handle_scrub_pii(r#"{"texts":["ok",123]}"#).is_err());
         let too_many = format!("{{\"texts\":[{}]}}", vec!["\"x\""; 4_097].join(","));
-        assert!(EasyOfficeIpcRouter::handle_scrub_pii(&too_many).is_err());
+        assert!(ConsorsOfficeIpcRouter::handle_scrub_pii(&too_many).is_err());
         let huge_item = "a".repeat(2 * 1_048_576 + 1);
         let too_many_bytes = format!("{{\"texts\":[\"{huge_item}\",\"{huge_item}\"]}}");
-        assert!(EasyOfficeIpcRouter::handle_scrub_pii(&too_many_bytes).is_err());
+        assert!(ConsorsOfficeIpcRouter::handle_scrub_pii(&too_many_bytes).is_err());
     }
 
     #[test]

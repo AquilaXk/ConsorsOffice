@@ -3,16 +3,16 @@
 //! request with an address the policy refuses is not saved.
 
 use super::*;
-use easyoffice_formats::StrictJsonValue;
+use consorsoffice_formats::StrictJsonValue;
 
 fn dispatch(payload: &str) -> String {
-    EasyOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap()
+    ConsorsOfficeIpcRouter::dispatch("convert_document_format", payload).unwrap()
 }
 
 fn base64_field(saved: &str) -> Vec<u8> {
     let start = saved.find("\"convertedBase64\":\"").unwrap() + 19;
     let end = start + saved[start..].find('"').unwrap();
-    EasyOfficeIpcRouter::decode_base64(&saved[start..end]).unwrap()
+    ConsorsOfficeIpcRouter::decode_base64(&saved[start..end]).unwrap()
 }
 
 const SHEETS: &str = concat!(
@@ -33,7 +33,7 @@ fn saved(format: &str) -> Vec<u8> {
 fn opened(file: &str, bytes: &[u8]) -> StrictJsonValue {
     let json = dispatch(&format!(
         "{{\"action\":\"decode\",\"fileName\":\"{file}\",\"sourceBase64\":\"{}\"}}",
-        EasyOfficeIpcRouter::encode_base64(bytes)
+        ConsorsOfficeIpcRouter::encode_base64(bytes)
     ));
     StrictJsonValue::parse(&json).unwrap()
 }
@@ -64,12 +64,12 @@ fn links_cross_from_xlsx_to_ods_and_back() {
     let xlsx = saved("xlsx");
     let ods = base64_field(&dispatch(&format!(
         "{{\"fileName\":\"l.xlsx\",\"sourceBase64\":\"{}\",\"targetFormat\":\"ods\"}}",
-        EasyOfficeIpcRouter::encode_base64(&xlsx)
+        ConsorsOfficeIpcRouter::encode_base64(&xlsx)
     )));
     assert_eq!(links_of(&opened("l.ods", &ods), 0), EXPECTED);
     let again = base64_field(&dispatch(&format!(
         "{{\"fileName\":\"l.ods\",\"sourceBase64\":\"{}\",\"targetFormat\":\"xlsx\"}}",
-        EasyOfficeIpcRouter::encode_base64(&ods)
+        ConsorsOfficeIpcRouter::encode_base64(&ods)
     )));
     assert_eq!(links_of(&opened("l.xlsx", &again), 0), EXPECTED);
 }
@@ -90,7 +90,7 @@ fn links_cross_through_xls_in_both_directions() {
     let convert = |file: &str, bytes: &[u8], target: &str| {
         base64_field(&dispatch(&format!(
             "{{\"fileName\":\"{file}\",\"sourceBase64\":\"{}\",\"targetFormat\":\"{target}\"}}",
-            EasyOfficeIpcRouter::encode_base64(bytes)
+            ConsorsOfficeIpcRouter::encode_base64(bytes)
         )))
     };
     let xls = convert("l.xlsx", &saved("xlsx"), "xls");
@@ -143,7 +143,7 @@ fn a_save_with_an_unsafe_address_is_refused() {
             "{{\"targetFormat\":\"xlsx\",\"sheets\":[{{\"name\":\"S\",\"cells\":[{{\"ref\":\"A1\",\"raw\":\"x\"}}],\"links\":[{bad}]}}]}}"
         );
         assert!(
-            EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).is_err(),
+            ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).is_err(),
             "{bad}"
         );
     }
@@ -152,9 +152,9 @@ fn a_save_with_an_unsafe_address_is_refused() {
 #[test]
 fn links_a_file_could_not_keep_open_with_a_warning() {
     let xlsx = saved("xlsx");
-    let mut entries = easyoffice_formats::ZipArchiveCodec::unpack(
+    let mut entries = consorsoffice_formats::ZipArchiveCodec::unpack(
         &xlsx,
-        &easyoffice_formats::ZipSecurityPolicy::default(),
+        &consorsoffice_formats::ZipSecurityPolicy::default(),
     )
     .unwrap();
     for e in &mut entries {
@@ -165,7 +165,7 @@ fn links_a_file_could_not_keep_open_with_a_warning() {
                 .into_bytes();
         }
     }
-    let hostile = easyoffice_formats::ZipArchiveCodec::pack_compressed(
+    let hostile = consorsoffice_formats::ZipArchiveCodec::pack_compressed(
         &entries
             .into_iter()
             .map(|e| (e.path, e.data))

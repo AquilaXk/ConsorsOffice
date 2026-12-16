@@ -1,4 +1,4 @@
-// EasyOffice extension: the shell's edit menu (macOS binds ⌘Z, ⇧⌘Z, ⌘X, ⌘C to menu items, so those keys
+// ConsorsOffice extension: the shell's edit menu (macOS binds ⌘Z, ⇧⌘Z, ⌘X, ⌘C to menu items, so those keys
 // never reach this frame) sends `edit:undo`, `edit:redo`, `edit:cut` and `edit:copy` over the embed port.
 // When a text field of a dialog has the focus, the command belongs to that field: running it on the
 // document would cut or copy the document's selection while the user edits a field.

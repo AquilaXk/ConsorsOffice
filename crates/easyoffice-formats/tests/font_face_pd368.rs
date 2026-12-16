@@ -1,7 +1,7 @@
 //! PD-368: the font variant of a run (`font_face`, a PostScript name) is written into a `.pages` file's font field
 //! in place of the family, DOCX/ODT/RTF/HWPX keep writing the run's font name, and hostile names are bounded.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     font_face, DecodedContent, DocumentFormat, RichBlock, RichDocument, RichParagraph, RichRun,
     UniversalFormatConverter, MAX_FONT_FACE_BYTES,
 };

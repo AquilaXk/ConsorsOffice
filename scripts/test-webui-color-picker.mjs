@@ -8,7 +8,7 @@ import { readText } from "./test-support/read-text.mjs";
 
 const UI_DIR = new URL("../crates/easyoffice-app/ui/", import.meta.url);
 const read = (name) => readText(fileURLToPath(new URL(name, UI_DIR)));
-const RECENT_KEY = "easyoffice.recent-text-colors";
+const RECENT_KEY = "consorsoffice.recent-text-colors";
 
 function memoryStorage(initial = {}) {
   const map = new Map(Object.entries(initial));

@@ -1,7 +1,7 @@
 //! Number format codes beyond the basic table: colors, conditions, fractions, locales,
 //! Korean date names, `DBNum`, width spacing and fill, plus section selection edge cases.
 
-use easyoffice_sheet::{
+use consorsoffice_sheet::{
     compiled_format, format_number_styled, format_number_with_code, format_text_value_with_code,
     FormatColor, FormulaError,
 };
@@ -149,7 +149,7 @@ fn section_edges() {
 }
 
 mod cell_display {
-    use easyoffice_sheet::format_cell_value;
+    use consorsoffice_sheet::format_cell_value;
 
     fn shown(code: &str, raw: &str) -> Option<String> {
         format_cell_value(code, raw).map(|f| f.text)
@@ -191,7 +191,7 @@ mod cell_display {
 /// The codes the sheet window's menu and dialog offer (`ui/sheet-numfmt.js`): every one must be
 /// something the engine renders, with the text a user expects.
 mod window_codes {
-    use easyoffice_sheet::format_cell_value;
+    use consorsoffice_sheet::format_cell_value;
 
     fn shown(code: &str, raw: &str) -> String {
         format_cell_value(code, raw)

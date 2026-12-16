@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use crate::rich_slide::SlideElement;
 use crate::rich_slide_ext::SlideExt;
-use crate::{deflate_zlib, EasyOfficeError, IeeeCrc32, RichImage};
+use crate::{deflate_zlib, ConsorsOfficeError, IeeeCrc32, RichImage};
 
 const MIB: usize = 1024 * 1024;
 /// Largest clip a slide keeps.
@@ -157,15 +157,15 @@ impl fmt::Debug for MediaClip {
 
 impl MediaClip {
     /// A clip of `format`; refuses a file over [`MAX_MEDIA_CLIP_BYTES`] or whose first bytes are not that format's.
-    pub fn new(bytes: Vec<u8>, format: MediaFormat) -> Result<Self, EasyOfficeError> {
+    pub fn new(bytes: Vec<u8>, format: MediaFormat) -> Result<Self, ConsorsOfficeError> {
         if bytes.len() > MAX_MEDIA_CLIP_BYTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "슬라이드 미디어 파일이 상한({}MiB)을 초과했습니다.",
                 MAX_MEDIA_CLIP_BYTES / MIB
             )));
         }
         if !format.matches(&bytes) {
-            return Err(EasyOfficeError::InvalidArgument(format!(
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
                 "슬라이드 미디어 파일이 {} 형식이 아닙니다.",
                 format.extension()
             )));
@@ -299,14 +299,14 @@ pub(crate) fn check_slide_media(
     ext: &SlideExt,
     seen: &mut HashSet<usize>,
     total: &mut usize,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     for fx in &ext.fx {
         let Some(clip) = &fx.media else { continue };
         let on_picture = elements
             .iter()
             .any(|e| e.id() == fx.id && matches!(e, SlideElement::Image { .. }));
         if !on_picture || !clip.format.matches(&clip.bytes) {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "슬라이드 미디어는 그림 개체에만 붙고 허용 형식이어야 합니다.".to_string(),
             ));
         }
@@ -321,7 +321,7 @@ pub(crate) fn check_slide_media(
         }
     }
     if *total > MAX_SLIDE_TOTAL_MEDIA_BYTES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
             "슬라이드 전체 미디어 크기가 상한({}MiB)을 초과했습니다.",
             MAX_SLIDE_TOTAL_MEDIA_BYTES / MIB
         )));
@@ -412,7 +412,7 @@ mod tests {
         huge.resize(MAX_MEDIA_CLIP_BYTES + 1, 0);
         assert!(matches!(
             MediaClip::new(huge, MediaFormat::Mp4),
-            Err(EasyOfficeError::ResourceBudgetExceeded(_))
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
         ));
         let mut short_box = mp4();
         short_box[3] = 200;

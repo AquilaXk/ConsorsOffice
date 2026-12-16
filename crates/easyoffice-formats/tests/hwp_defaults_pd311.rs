@@ -6,7 +6,7 @@
 //! - Outline headings (`OUTLINE` level 0-based), `\t`/`\n` inline control elements, reference A4 height
 //!   `84186` tolerance, and fail-closed rejection when margins exceed the paper bounds.
 
-use easyoffice_formats::{
+use consorsoffice_formats::{
     DecodedContent, DocumentFormat, HwpxCodec, RichAlignment, RichBlock, RichDocument,
     RichPageMargins, RichPaper, RichParagraph, RichRun, UniversalFormatConverter, ZipArchiveCodec,
     ZipSecurityPolicy,

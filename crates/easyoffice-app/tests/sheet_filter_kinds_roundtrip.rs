@@ -2,7 +2,7 @@
 //! survive a save and reopen in XLSX and ODS, in each format and across them, with the rows each
 //! filter hides kept apart from the user's (PD-226).
 
-use easyoffice_app::EasyOfficeIpcRouter;
+use consorsoffice_app::ConsorsOfficeIpcRouter;
 
 fn json_str_field<'a>(json: &'a str, key: &str) -> &'a str {
     let marker = format!("\"{key}\":\"");
@@ -15,16 +15,16 @@ fn save(sheet: &str, target: &str) -> Vec<u8> {
     let payload = format!(
         r#"{{"sourceFormat":"xlsx","targetFormat":"{target}","title":"필터","sheets":[{sheet}]}}"#
     );
-    let json = EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap();
-    EasyOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap()
+    let json = ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap();
+    ConsorsOfficeIpcRouter::decode_base64(json_str_field(&json, "convertedBase64")).unwrap()
 }
 
 fn open(bytes: &[u8], file: &str) -> String {
     let payload = format!(
         r#"{{"action":"decode","fileName":"{file}","sourceBase64":"{}"}}"#,
-        EasyOfficeIpcRouter::encode_base64(bytes)
+        ConsorsOfficeIpcRouter::encode_base64(bytes)
     );
-    EasyOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap()
+    ConsorsOfficeIpcRouter::dispatch("convert_document_format", &payload).unwrap()
 }
 
 /// 30 data rows: dept, sales, a date serial (2023-03-15 plus the row), a text.

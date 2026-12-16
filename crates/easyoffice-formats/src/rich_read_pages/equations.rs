@@ -8,13 +8,13 @@ use super::{reference, Reader};
 use crate::pages_proto::{read_varint, ArchiveObject, Message, WireValue};
 use crate::pages_schema::{attachment, drawable, equation, ty};
 use crate::rich_read_pages_image::{PageImage, CROPPED};
-use crate::{EasyOfficeError, RichBlock, RichParagraph, RichRun, XmlSanitizer};
+use crate::{ConsorsOfficeError, RichBlock, RichParagraph, RichRun, XmlSanitizer};
 
 const MAX_SUPER_DEPTH: usize = 6;
 
-fn check_equation_cap(len: usize) -> Result<(), EasyOfficeError> {
+fn check_equation_cap(len: usize) -> Result<(), ConsorsOfficeError> {
     if len > equation::MAX_EQUATION_BYTES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "Pages 방정식 문자열 크기 한도(64KiB) 초과".to_string(),
         ));
     }
@@ -45,7 +45,10 @@ fn looks_like_nested_proto(raw: &[u8]) -> bool {
     false
 }
 
-fn extract_candidate(parent: &Message<'_>, raw: &[u8]) -> Result<Option<String>, EasyOfficeError> {
+fn extract_candidate(
+    parent: &Message<'_>,
+    raw: &[u8],
+) -> Result<Option<String>, ConsorsOfficeError> {
     check_equation_cap(raw.len())?;
     if raw.is_empty() {
         return Ok(None);
@@ -150,7 +153,7 @@ pub(crate) fn is_image_equation(msg: &Message<'_>) -> bool {
 }
 
 /// Equation source string of a `TSD.ImageArchive` (3005), enforcing the 64 KiB cap.
-pub(crate) fn image_equation_text(msg: &Message<'_>) -> Result<Option<String>, EasyOfficeError> {
+pub(crate) fn image_equation_text(msg: &Message<'_>) -> Result<Option<String>, ConsorsOfficeError> {
     for field in &msg.fields {
         if !(equation::IMAGE_EXT_FIRST..=equation::IMAGE_EXT_LAST).contains(&field.number) {
             continue;
@@ -167,7 +170,7 @@ pub(crate) fn image_equation_text(msg: &Message<'_>) -> Result<Option<String>, E
 /// Equation source string of a standalone `TSWP.EquationInfoArchive` (2015), enforcing the 64 KiB cap.
 pub(crate) fn standalone_equation_text(
     msg: &Message<'_>,
-) -> Result<Option<String>, EasyOfficeError> {
+) -> Result<Option<String>, ConsorsOfficeError> {
     for field_no in equation::INFO_FIELDS {
         for raw in msg.all_bytes(field_no) {
             if let Some(found) = extract_candidate(msg, raw)? {
@@ -201,7 +204,7 @@ impl Reader<'_> {
     pub(super) fn inline_equation_at_attachment(
         &mut self,
         att_id: u64,
-    ) -> Result<Option<String>, EasyOfficeError> {
+    ) -> Result<Option<String>, ConsorsOfficeError> {
         let target_id = match self.objects.get(att_id) {
             Some(o) if o.type_id == ty::EQUATION => att_id,
             Some(o) if o.type_id == ty::ATTACHMENT => {
@@ -252,7 +255,7 @@ impl Reader<'_> {
         &mut self,
         obj: &ArchiveObject,
         floating: bool,
-    ) -> Result<Vec<RichBlock>, EasyOfficeError> {
+    ) -> Result<Vec<RichBlock>, ConsorsOfficeError> {
         if let Ok(msg) = Message::parse(&obj.payload) {
             if is_image_equation(&msg) {
                 let eq = image_equation_text(&msg)?;
@@ -290,7 +293,7 @@ impl Reader<'_> {
         &mut self,
         obj: &ArchiveObject,
         floating: bool,
-    ) -> Result<Vec<RichBlock>, EasyOfficeError> {
+    ) -> Result<Vec<RichBlock>, ConsorsOfficeError> {
         let msg = Message::parse(&obj.payload)?;
         if let Some(text) = standalone_equation_text(&msg)? {
             self.text_budget.charge(text.len(), "Pages 방정식 텍스트")?;

@@ -1,18 +1,18 @@
 //! The bounds an XLSX writer checks before it writes (ECMA-376 limits of the grid and the budgets of the
 //! styling it carries).
 
-use crate::{EasyOfficeError, OdsUnpacked, OoxmlCodec, SheetStyling};
+use crate::{ConsorsOfficeError, OdsUnpacked, OoxmlCodec, SheetStyling};
 
 impl OoxmlCodec {
     /// Rejects cell / style coordinates outside the ECMA-376 limits.
     pub(crate) fn validate_xlsx_bounds(
         active_sheets: &[OdsUnpacked],
         stylings: &[SheetStyling],
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         for (_, cells) in active_sheets {
             for &(row, col, _) in cells {
                 if row >= Self::MAX_XLSX_ROWS || col >= Self::MAX_XLSX_COLS {
-                    return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                         "XLSX 셀 좌표({row}, {col})가 ECMA-376 허용 범위({}x{})를 초과했습니다.",
                         Self::MAX_XLSX_ROWS,
                         Self::MAX_XLSX_COLS
@@ -21,7 +21,7 @@ impl OoxmlCodec {
             }
         }
         if !crate::workbook_tables_within_bounds(stylings) {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "XLSX 표 개수·열 개수·범위가 허용 범위를 초과했습니다.".to_string(),
             ));
         }
@@ -70,13 +70,13 @@ impl OoxmlCodec {
                         || f.range.col1 >= Self::MAX_XLSX_COLS
                 });
             if layout {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "XLSX 병합·숨김·행 높이·기본 열 너비 범위가 허용 범위를 초과했습니다."
                         .to_string(),
                 ));
             }
             if !styling.view_within_bounds(Self::MAX_XLSX_ROWS, Self::MAX_XLSX_COLS) {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "XLSX 틀 고정·탭 색·그룹·페이지 설정 값이 허용 범위를 초과했습니다."
                         .to_string(),
                 ));
@@ -85,12 +85,12 @@ impl OoxmlCodec {
                 .sparklines
                 .within_bounds(Self::MAX_XLSX_ROWS, Self::MAX_XLSX_COLS)
             {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                     "XLSX 스파크라인 수·참조·위치가 허용 범위를 초과했습니다.".to_string(),
                 ));
             }
             if let Some((row, col)) = cell.or(column).or(link) {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "XLSX 서식 좌표({row}, {col})가 ECMA-376 허용 범위({}x{})를 초과했습니다.",
                     Self::MAX_XLSX_ROWS,
                     Self::MAX_XLSX_COLS

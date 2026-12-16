@@ -1,4 +1,4 @@
-// EasyOffice: 서식 > 개요 적용/해제 (PD-452), Ctrl+Insert. The official command (help page 개요 적용/해제) switches the paragraph between
+// ConsorsOffice: 서식 > 개요 적용/해제 (PD-452), Ctrl+Insert. The official command (help page 개요 적용/해제) switches the paragraph between
 // two states each time it runs: with the outline attribute the number of the first level shows and the style is `개요 1`;
 // without it the number is gone and the style is the one before, 바탕글. The editor makes an outline paragraph with the styles
 // 개요 1 to 개요 7 (their paragraph shape is the outline one), so the command applies one of two styles through the editor's own

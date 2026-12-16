@@ -7,8 +7,8 @@ use crate::benchmark_baselines::{
     crc32_byte_by_byte_baseline, recalculate_all_uncompiled_baseline,
 };
 use crate::benchmark_real::RELEASE_GATING;
-use easyoffice_formats::IeeeCrc32;
-use easyoffice_sheet::{EvaluatedCellValue, PackedCellCoordinate, SheetEngine};
+use consorsoffice_formats::IeeeCrc32;
+use consorsoffice_sheet::{EvaluatedCellValue, PackedCellCoordinate, SheetEngine};
 use std::collections::HashMap;
 use std::hint::black_box;
 use std::time::Instant;

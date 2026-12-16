@@ -1,5 +1,5 @@
-//! EasyOffice desktop shell for Windows (WebView2) and macOS (WKWebView): a Tauri v2 window that
-//! loads the WebUI from assets embedded in the executable and routes every UI request to `EasyOfficeIpcRouter::dispatch`
+//! ConsorsOffice desktop shell for Windows (WebView2) and macOS (WKWebView): a Tauri v2 window that
+//! loads the WebUI from assets embedded in the executable and routes every UI request to `ConsorsOfficeIpcRouter::dispatch`
 //! in-process. No HTTP server, browser, or remote content is involved.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -116,8 +116,8 @@ mod menu_state {
     pub fn forget(_app: &AppHandle, _label: &str) {}
 }
 
-use easyoffice_app::{EasyOfficeIpcRouter, ShellWriters};
-use easyoffice_formats::PdfWriteOptions;
+use consorsoffice_app::{ConsorsOfficeIpcRouter, ShellWriters};
+use consorsoffice_formats::PdfWriteOptions;
 use save_error::SaveError;
 use save_file::{save_in_place, write_document_bytes, InPlaceResult, SaveOutcome, SaveRequest};
 use serde::Serialize;
@@ -179,7 +179,7 @@ async fn ipc_dispatch(
                 &pdf_fonts::shared_font_db(&font_dirs_thumb),
             )
         };
-        let emit = |event: &easyoffice_app::CopilotStreamEvent<'_>| {
+        let emit = |event: &consorsoffice_app::CopilotStreamEvent<'_>| {
             if let Some(channel) = &stream_channel {
                 copilot_http::send_stream_piece(channel, event);
             }
@@ -192,7 +192,7 @@ async fn ipc_dispatch(
             llm_stream: Some(&copilot_http::complete_stream),
             copilot_events: stream_channel.is_some().then_some(&emit as _),
         };
-        EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+        ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
             &command, &payload, &owner, writers,
         )
     })
@@ -815,13 +815,13 @@ mod tests {
 
     #[test]
     fn dispatch_reaches_the_shared_router() {
-        let boot = EasyOfficeIpcRouter::dispatch("get_workspace_bootstrap", "").unwrap();
+        let boot = ConsorsOfficeIpcRouter::dispatch("get_workspace_bootstrap", "").unwrap();
         assert!(boot.contains("shortcutModifier"));
         assert!(
             !boot.contains("#5C6BC0") && !boot.contains("ribbonCategories"),
             "the boot JSON carries neither a palette nor ribbon categories"
         );
-        assert!(EasyOfficeIpcRouter::dispatch("not_a_command", "").is_err());
+        assert!(ConsorsOfficeIpcRouter::dispatch("not_a_command", "").is_err());
     }
 }
 

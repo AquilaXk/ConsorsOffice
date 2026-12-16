@@ -1,6 +1,6 @@
 use super::{assert_err, assert_num, assert_rel, eval};
-use easyoffice_sheet::functions_complex::parse_complex;
-use easyoffice_sheet::{EvaluatedCellValue, FormulaError, SheetEngine};
+use consorsoffice_sheet::functions_complex::parse_complex;
+use consorsoffice_sheet::{EvaluatedCellValue, FormulaError, SheetEngine};
 use std::f64::consts::FRAC_2_PI;
 
 fn assert_complex_close(eng: &mut SheetEngine, formula: &str, re: f64, im: f64, tol: f64) {

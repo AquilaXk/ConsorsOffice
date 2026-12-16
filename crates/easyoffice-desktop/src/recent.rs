@@ -147,7 +147,7 @@ mod tests {
 
     fn scratch(tag: &str) -> PathBuf {
         let dir =
-            std::env::temp_dir().join(format!("easyoffice-recent-{tag}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("consorsoffice-recent-{tag}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
@@ -217,7 +217,7 @@ mod tests {
         assert_eq!(with_pages[1].kind, "PAGES");
         assert_eq!(with_pages[2].kind, "PAGES");
         assert!(
-            !json.contains("easyoffice-recent"),
+            !json.contains("consorsoffice-recent"),
             "directories never leave Rust: {json}"
         );
         assert_eq!(list.path_for(&views[1].id), Some(doc));

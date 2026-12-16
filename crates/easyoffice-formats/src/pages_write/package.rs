@@ -12,7 +12,7 @@ use super::identity::{properties, uuid};
 use super::refs::classify;
 use super::wire::{bytes, encode, is_ascending, msg, string, varint, Fld};
 use crate::pages_iwa::{MAX_DOCUMENT_BYTES, MAX_IWA_FILE_BYTES};
-use crate::{EasyOfficeError, ZipArchiveCodec};
+use crate::{ConsorsOfficeError, ZipArchiveCodec};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The document archive, always object 1 and the root of the `Document` component.
@@ -60,8 +60,8 @@ pub(super) struct Blueprint {
     next: u64,
 }
 
-fn corrupt(detail: String) -> EasyOfficeError {
-    EasyOfficeError::CorruptedContainer(format!("Pages 쓰기: {detail}"))
+fn corrupt(detail: String) -> ConsorsOfficeError {
+    ConsorsOfficeError::CorruptedContainer(format!("Pages 쓰기: {detail}"))
 }
 
 impl Blueprint {
@@ -113,7 +113,7 @@ impl Blueprint {
         id: u64,
         type_id: u32,
         fields: &[Fld],
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         if !is_ascending(fields) {
             return Err(corrupt(format!(
                 "객체 {id}(형식 {type_id})의 필드 순서가 올바르지 않습니다"
@@ -139,7 +139,7 @@ impl Blueprint {
         component: ComponentId,
         type_id: u32,
         fields: &[Fld],
-    ) -> Result<u64, EasyOfficeError> {
+    ) -> Result<u64, ConsorsOfficeError> {
         let id = self.allocate();
         self.put(component, id, type_id, fields)?;
         Ok(id)
@@ -153,7 +153,7 @@ impl Blueprint {
     }
 
     /// The ZIP entries of the package: object streams, the component index, data files and the identity.
-    pub(super) fn finish(mut self) -> Result<Vec<u8>, EasyOfficeError> {
+    pub(super) fn finish(mut self) -> Result<Vec<u8>, ConsorsOfficeError> {
         let metadata = self
             .components
             .iter()
@@ -201,14 +201,14 @@ impl Blueprint {
                 .checked_add(data.len())
                 .filter(|sum| *sum <= MAX_DOCUMENT_BYTES)
                 .ok_or_else(|| {
-                    EasyOfficeError::ResourceBudgetExceeded(
+                    ConsorsOfficeError::ResourceBudgetExceeded(
                         "Pages 쓰기: 문서 전체 크기 한도 초과".to_string(),
                     )
                 })?;
             zip_entries.push((format!("Data/{name}"), data));
         }
         if total > MAX_DOCUMENT_BYTES {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                 "Pages 쓰기: 문서 전체 크기 한도 초과".to_string(),
             ));
         }
@@ -220,7 +220,7 @@ impl Blueprint {
     }
 
     /// `TSP.PackageMetadata`: every component and every reference that leaves its component.
-    fn component_index(&self, home: &BTreeMap<u64, u64>) -> Result<Record, EasyOfficeError> {
+    fn component_index(&self, home: &BTreeMap<u64, u64>) -> Result<Record, ConsorsOfficeError> {
         let highest = home
             .keys()
             .copied()
@@ -298,10 +298,10 @@ fn add_stream(
     out: &mut Vec<(String, Vec<u8>)>,
     name: &str,
     records: &[&Record],
-) -> Result<usize, EasyOfficeError> {
+) -> Result<usize, ConsorsOfficeError> {
     let bytes = stream(records.iter().copied());
     if bytes.len() > MAX_IWA_FILE_BYTES {
-        return Err(EasyOfficeError::ResourceBudgetExceeded(
+        return Err(ConsorsOfficeError::ResourceBudgetExceeded(
             "Pages 쓰기: .iwa 파일 크기 한도 초과".to_string(),
         ));
     }

@@ -8,7 +8,7 @@ use crate::cell_type::pack_cell_pos;
 use crate::pages_proto::FastU64Map;
 use crate::rtf_xml_helpers::format_col_letters;
 use crate::{
-    CellBox, EasyOfficeError, OdsUnpacked, SheetStyling, XlsxCachedValue, XlsxFormulaCache,
+    CellBox, ConsorsOfficeError, OdsUnpacked, SheetStyling, XlsxCachedValue, XlsxFormulaCache,
 };
 
 use super::{ChartSeriesRef, MAX_CHARTS_PER_SHEET, MAX_POINTS_PER_SERIES, MAX_WORKBOOK_CHARTS};
@@ -160,24 +160,24 @@ pub fn format_sheet_range_ref(sheet_name: &str, range: CellBox) -> String {
 }
 
 /// Fail-closed validation of workbook and per-sheet chart limits.
-pub fn validate_workbook_charts(stylings: &[SheetStyling]) -> Result<(), EasyOfficeError> {
+pub fn validate_workbook_charts(stylings: &[SheetStyling]) -> Result<(), ConsorsOfficeError> {
     let mut total = 0usize;
     for st in stylings {
         if st.charts.len() > MAX_CHARTS_PER_SHEET {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "시트 차트 수({})가 허용 상한({MAX_CHARTS_PER_SHEET})을 초과했습니다.",
                 st.charts.len()
             )));
         }
         total = total.saturating_add(st.charts.len());
         if total > MAX_WORKBOOK_CHARTS {
-            return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                 "통합 문서 전체 차트 수({total})가 허용 상한({MAX_WORKBOOK_CHARTS})을 초과했습니다."
             )));
         }
         for chart in &st.charts {
             if !chart.within_bounds() {
-                return Err(EasyOfficeError::ResourceBudgetExceeded(format!(
+                return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
                     "차트 '{}'의 계열·포인트·텍스트 또는 크기 예산이 허용 상한을 초과했습니다.",
                     chart.id
                 )));
@@ -388,7 +388,7 @@ mod tests {
         };
         assert!(matches!(
             validate_workbook_charts(&[st]),
-            Err(EasyOfficeError::ResourceBudgetExceeded(_))
+            Err(ConsorsOfficeError::ResourceBudgetExceeded(_))
         ));
     }
 }

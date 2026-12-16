@@ -24,7 +24,8 @@ use crate::rich_slide_media::{ClipReads, MediaKind};
 use crate::rtf_xml_helpers::{extract_attr, extract_attr_from_fragment, extract_balanced_elements};
 use crate::xml_stream::{XmlEvent, XmlReader};
 use crate::{
-    EasyOfficeError, OoxmlCodec, XmlSanitizer, ZipArchiveCodec, ZipArchiveEntry, ZipSecurityPolicy,
+    ConsorsOfficeError, OoxmlCodec, XmlSanitizer, ZipArchiveCodec, ZipArchiveEntry,
+    ZipSecurityPolicy,
 };
 
 const MAX_SLIDE_XML_EVENTS: usize = 512_000;
@@ -37,13 +38,13 @@ pub(crate) use elements::{parse_cnvpr, parse_xfrm, resolve_rel_entry, GroupFrame
 pub(crate) use crate::xml_stream::local_name as loc;
 
 /// Unpacks a `.pptx` or `.ppsx` OOXML package into a [`RichSlideDeck`].
-pub fn unpack_pptx_rich(bytes: &[u8]) -> Result<RichSlideDeck, EasyOfficeError> {
+pub fn unpack_pptx_rich(bytes: &[u8]) -> Result<RichSlideDeck, ConsorsOfficeError> {
     let entries = ZipArchiveCodec::unpack(bytes, &ZipSecurityPolicy::default())?;
     validate_zip_xml_entries(&entries)?;
     let entry_map: HashMap<&str, &ZipArchiveEntry> =
         entries.iter().map(|e| (e.path.as_str(), e)).collect();
     let &pres_entry = entry_map.get("ppt/presentation.xml").ok_or_else(|| {
-        EasyOfficeError::CorruptedContainer(
+        ConsorsOfficeError::CorruptedContainer(
             "PPTX 필수 엔트리 'ppt/presentation.xml'이 누락되었습니다.".to_string(),
         )
     })?;

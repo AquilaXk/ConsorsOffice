@@ -1,4 +1,4 @@
-//! `EasyOffice.exe --smoke`: opens the real window and passes only when every step of
+//! `ConsorsOffice.exe --smoke`: opens the real window and passes only when every step of
 //! [`smoke_steps::required_steps`] has reported success (PD-088 item 12).
 //!
 //! Each step reports once, and the run prints one line per report: `EASYOFFICE_SMOKE_STEP_OK <name>

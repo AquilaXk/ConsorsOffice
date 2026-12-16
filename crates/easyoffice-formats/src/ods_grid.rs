@@ -15,7 +15,7 @@ use crate::sheet_styling::ods_styles::{parse_automatic_styles_with_named, with_r
 use crate::sheet_styling::sheet_rules::ods_rules_read::ValidationSink;
 use crate::sheet_styling::SheetStyling;
 use crate::xml_stream::{unescape_cow, Attrs, XmlEvent, XmlReader};
-use crate::{EasyOfficeError, OdfCodec, XmlSanitizer};
+use crate::{ConsorsOfficeError, OdfCodec, XmlSanitizer};
 
 const MAX_TEXT_SPACES: usize = 4096;
 pub(crate) const MAX_ODS_SHEETS: usize = 1_024;
@@ -44,7 +44,7 @@ pub(crate) trait OdsSink {
     fn group(&mut self, _columns: bool, _display: bool, _open: bool) {}
     fn row_filtered(&mut self, _filtered: bool) {}
     fn row_style(&mut self, _style: Option<&str>) {}
-    fn row(&mut self, repeat: u32, cells: &[OdsCell<'_>]) -> Result<(), EasyOfficeError>;
+    fn row(&mut self, repeat: u32, cells: &[OdsCell<'_>]) -> Result<(), ConsorsOfficeError>;
     fn table_end(&mut self);
 }
 
@@ -73,7 +73,7 @@ impl<A: OdsSink, B: OdsSink> OdsSink for (A, B) {
         self.0.row_style(style);
         self.1.row_style(style);
     }
-    fn row(&mut self, repeat: u32, cells: &[OdsCell<'_>]) -> Result<(), EasyOfficeError> {
+    fn row(&mut self, repeat: u32, cells: &[OdsCell<'_>]) -> Result<(), ConsorsOfficeError> {
         self.0.row(repeat, cells)?;
         self.1.row(repeat, cells)
     }
@@ -186,7 +186,7 @@ impl<'a> CellAccumulator<'a> {
         event: &XmlEvent<'a>,
         empty_start: bool,
         budget: &mut DecodeBudget,
-    ) -> Result<bool, EasyOfficeError> {
+    ) -> Result<bool, ConsorsOfficeError> {
         match event {
             XmlEvent::Start { name, attrs } => {
                 self.depth += 1;
@@ -217,7 +217,7 @@ impl<'a> CellAccumulator<'a> {
         attrs: &Attrs<'a>,
         empty_start: bool,
         budget: &mut DecodeBudget,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         match name {
             "text:p" => {
                 if self.paragraph_depth == 0 {
@@ -336,7 +336,7 @@ pub(crate) fn walk_ods<S: OdsSink>(
     date1904: bool,
     sink: &mut S,
     budget: &mut DecodeBudget,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let mut reader = XmlReader::unbounded(xml);
     let mut table_nesting = 0usize;
     let mut table_count = 0usize;
@@ -507,7 +507,7 @@ impl GridTextSink {
         cells: &[OdsCell<'_>],
         last_populated: usize,
         target_row: u32,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let mut current_col: u32 = 0;
         for (index, cell) in cells.iter().enumerate() {
             let next_col = current_col
@@ -625,7 +625,7 @@ impl OdsSink for GridTextSink {
         }
     }
 
-    fn row(&mut self, repeat: u32, cells: &[OdsCell<'_>]) -> Result<(), EasyOfficeError> {
+    fn row(&mut self, repeat: u32, cells: &[OdsCell<'_>]) -> Result<(), ConsorsOfficeError> {
         if repeat > OdfCodec::MAX_ROWS + 1 {
             return Err(ods_budget_error(
                 "ODS 행 반복 횟수가 허용 범위를 초과했습니다.",
@@ -696,7 +696,7 @@ impl OdsSink for GridTextSink {
 }
 
 /// Reads every worksheet table in `content_xml`.
-pub(crate) fn read_ods_sheets(content_xml: &str) -> Result<OdsMultiUnpacked, EasyOfficeError> {
+pub(crate) fn read_ods_sheets(content_xml: &str) -> Result<OdsMultiUnpacked, ConsorsOfficeError> {
     let mut sink = GridTextSink::new(false);
     let mut budget = DecodeBudget::new();
     let date1904 = crate::sheet_styling::ods_date_system::is_date1904(content_xml);
@@ -707,7 +707,7 @@ pub(crate) fn read_ods_sheets(content_xml: &str) -> Result<OdsMultiUnpacked, Eas
 #[cfg(test)]
 pub(crate) fn read_ods_sheets_with_styling(
     content_xml: &str,
-) -> Result<(OdsMultiUnpacked, Vec<(String, SheetStyling)>), EasyOfficeError> {
+) -> Result<(OdsMultiUnpacked, Vec<(String, SheetStyling)>), ConsorsOfficeError> {
     let defaults = crate::sheet_styling::ods_default_style::read_default_styles(None, content_xml)?;
     read_ods_sheets_with_named(content_xml, &defaults, None)
 }
@@ -717,7 +717,7 @@ pub(crate) fn read_ods_sheets_with_named(
     content_xml: &str,
     defaults: &OdsDefaultStyles,
     named: Option<&OdsNamedStyles>,
-) -> Result<(OdsMultiUnpacked, Vec<(String, SheetStyling)>), EasyOfficeError> {
+) -> Result<(OdsMultiUnpacked, Vec<(String, SheetStyling)>), ConsorsOfficeError> {
     let styles = parse_automatic_styles_with_named(content_xml, named);
     let mut sinks = (
         GridTextSink::new(true),

@@ -1,8 +1,8 @@
 //! PD-267: BASE·BOARD 질문, 버린 작업 수, 출력 상한, 쓰기 상한, 문맥 생략 표시와 태그 이스케이프,
 //! 시트 차트 연산, 선택 영역 명령, 요청 취소.
 
-use easyoffice_app::{EasyOfficeIpcRouter, ShellWriters};
-use easyoffice_formats::{EasyOfficeError, StrictJsonValue};
+use consorsoffice_app::{ConsorsOfficeIpcRouter, ShellWriters};
+use consorsoffice_formats::{ConsorsOfficeError, StrictJsonValue};
 use std::io::Read;
 use std::net::TcpListener;
 use std::sync::{mpsc, Mutex};
@@ -26,10 +26,10 @@ fn completion_json(content: &str) -> String {
 }
 
 /// 모델 응답으로 `content`를 돌려주는 호스트 전송으로 요청을 실행하고, 모델에 간 요청 본문을 함께 돌려준다.
-fn run(payload: &str, content: &str) -> (Result<String, EasyOfficeError>, Vec<String>) {
+fn run(payload: &str, content: &str) -> (Result<String, ConsorsOfficeError>, Vec<String>) {
     let bodies = Mutex::new(Vec::new());
     let reply = completion_json(content);
-    let callback = |req: &easyoffice_app::CopilotLlmRequest| -> Result<String, easyoffice_app::WireTransportError> {
+    let callback = |req: &consorsoffice_app::CopilotLlmRequest| -> Result<String, consorsoffice_app::WireTransportError> {
         bodies.lock().unwrap().push(req.body_json.clone());
         Ok(reply.clone())
     };
@@ -37,7 +37,7 @@ fn run(payload: &str, content: &str) -> (Result<String, EasyOfficeError>, Vec<St
         llm: Some(&callback),
         ..ShellWriters::default()
     };
-    let result = EasyOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
+    let result = ConsorsOfficeIpcRouter::dispatch_for_owner_with_shell_writers(
         "run_smart_assistant",
         payload,
         "",
@@ -180,7 +180,7 @@ fn base_and_board_context_limits_fail_closed() {
     ] {
         let (res, bodies) = run(&payload("ask", module, &ctx), r#"{"reply":"x"}"#);
         assert!(
-            matches!(res, Err(EasyOfficeError::ResourceBudgetExceeded(_))),
+            matches!(res, Err(ConsorsOfficeError::ResourceBudgetExceeded(_))),
             "{module}: {res:?}"
         );
         assert!(
@@ -495,7 +495,7 @@ fn selection_command_rejects_unusable_requests_before_calling_the_model() {
     for case in &cases {
         let (res, bodies) = run(case, r#"{"reply":"x"}"#);
         assert!(
-            matches!(res, Err(EasyOfficeError::InvalidArgument(_))),
+            matches!(res, Err(ConsorsOfficeError::InvalidArgument(_))),
             "{case}: {res:?}"
         );
         assert!(bodies.is_empty());
@@ -517,7 +517,7 @@ fn selection_command_refuses_a_selection_the_context_cannot_hold() {
     // 선택 전체가 24 KiB를 넘는다, 문단 하나가 24 KiB를 넘는다. 앞 문단이 예산을 쓰는 것은 거부 사유가 아니다(PD-268).
     let selection = r#"{"paragraphIndex":0,"paragraphEnd":3}"#;
     let (res, bodies) = run(&big_doc_command("edit", selection), reply);
-    let Err(EasyOfficeError::InvalidArgument(msg)) = res else {
+    let Err(ConsorsOfficeError::InvalidArgument(msg)) = res else {
         panic!("{selection}: {res:?}");
     };
     assert_eq!(msg, "선택한 범위가 너무 커서 처리할 수 없습니다.");
@@ -530,7 +530,7 @@ fn selection_command_refuses_a_selection_the_context_cannot_hold() {
     );
     let (res, bodies) = run(&one_huge, reply);
     assert!(
-        matches!(res, Err(EasyOfficeError::InvalidArgument(_))),
+        matches!(res, Err(ConsorsOfficeError::InvalidArgument(_))),
         "{res:?}"
     );
     assert!(bodies.is_empty());
@@ -625,7 +625,7 @@ fn spawn_silent_server() -> (u16, mpsc::Receiver<()>, thread::JoinHandle<bool>) 
 fn cancel_ends_a_running_request_and_closes_its_connection() {
     let (port, accepted, server) = spawn_silent_server();
     let run_thread = thread::spawn(move || {
-        EasyOfficeIpcRouter::dispatch(
+        ConsorsOfficeIpcRouter::dispatch(
             "run_smart_assistant",
             &local_run_payload(port, "gaps-cancel-1"),
         )
@@ -634,7 +634,7 @@ fn cancel_ends_a_running_request_and_closes_its_connection() {
         .recv_timeout(Duration::from_secs(5))
         .expect("the request reached the server");
     let started = Instant::now();
-    let reply = EasyOfficeIpcRouter::dispatch(
+    let reply = ConsorsOfficeIpcRouter::dispatch(
         "run_smart_assistant",
         r#"{"action":"copilot_cancel","requestId":"gaps-cancel-1"}"#,
     )
@@ -646,7 +646,7 @@ fn cancel_ends_a_running_request_and_closes_its_connection() {
         "cancel did not wait for the 90 second read timeout"
     );
     match result {
-        Err(EasyOfficeError::InvalidArgument(msg)) => assert!(msg.contains("취소"), "{msg}"),
+        Err(ConsorsOfficeError::InvalidArgument(msg)) => assert!(msg.contains("취소"), "{msg}"),
         other => panic!("expected a cancel error, got {other:?}"),
     }
     assert!(
@@ -657,7 +657,7 @@ fn cancel_ends_a_running_request_and_closes_its_connection() {
 
 #[test]
 fn cancel_that_arrives_before_the_request_still_applies() {
-    let early = EasyOfficeIpcRouter::dispatch(
+    let early = ConsorsOfficeIpcRouter::dispatch(
         "run_smart_assistant",
         r#"{"action":"copilot_cancel","requestId":"gaps-early-1"}"#,
     )
@@ -665,13 +665,13 @@ fn cancel_that_arrives_before_the_request_still_applies() {
     assert!(early.contains("\"cancelled\":false"));
     let (port, _accepted, _server) = spawn_silent_server();
     let started = Instant::now();
-    let result = EasyOfficeIpcRouter::dispatch(
+    let result = ConsorsOfficeIpcRouter::dispatch(
         "run_smart_assistant",
         &local_run_payload(port, "gaps-early-1"),
     );
     assert!(started.elapsed() < Duration::from_secs(5));
     assert!(
-        matches!(result, Err(EasyOfficeError::InvalidArgument(ref m)) if m.contains("취소")),
+        matches!(result, Err(ConsorsOfficeError::InvalidArgument(ref m)) if m.contains("취소")),
         "{result:?}"
     );
 }
@@ -690,8 +690,8 @@ fn cancel_rejects_missing_or_malformed_request_ids() {
     ] {
         assert!(
             matches!(
-                EasyOfficeIpcRouter::dispatch("run_smart_assistant", &bad),
-                Err(EasyOfficeError::InvalidArgument(_))
+                ConsorsOfficeIpcRouter::dispatch("run_smart_assistant", &bad),
+                Err(ConsorsOfficeError::InvalidArgument(_))
             ),
             "{bad}"
         );

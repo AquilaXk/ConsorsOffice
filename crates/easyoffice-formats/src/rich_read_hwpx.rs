@@ -28,7 +28,7 @@ use crate::rich_xml::{
 };
 use crate::xml_stream::{attr, Attrs, XmlEvent, XmlReader};
 use crate::{
-    DocumentFormat, EasyOfficeError, HwpxCodec, RichAlignment, RichBinding, RichBlock,
+    ConsorsOfficeError, DocumentFormat, HwpxCodec, RichAlignment, RichBinding, RichBlock,
     RichDocument, RichImage, RichListKind, RichPageFrame, RichPageMargins, RichPaper,
     RichParagraph, RichRun, ZipArchiveCodec, ZipSecurityPolicy,
 };
@@ -267,7 +267,7 @@ impl SectionWalker {
         attrs: &Attrs<'_>,
         header: &Header,
         blocks: &mut Vec<RichBlock>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         match name {
             "hp:p" => {
                 check_paragraph_depth(self.paras.len())?;
@@ -356,7 +356,7 @@ impl SectionWalker {
         Ok(())
     }
 
-    fn on_text(&mut self, text: &str) -> Result<(), EasyOfficeError> {
+    fn on_text(&mut self, text: &str) -> Result<(), ConsorsOfficeError> {
         if self.t_depth > 0 {
             push_text(&mut self.runs, text, &mut self.text_budget)?;
         }
@@ -368,7 +368,7 @@ impl SectionWalker {
         name: &str,
         header: &Header,
         blocks: &mut Vec<RichBlock>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         match name {
             "hp:t" => self.t_depth = self.t_depth.saturating_sub(1),
             "hp:run" => {
@@ -451,7 +451,7 @@ impl SectionWalker {
     }
 
     /// Moves the text of the open run into the paragraph, as a run of the open hyperlink if there is one.
-    pub(super) fn flush_run(&mut self, header: &Header) -> Result<(), EasyOfficeError> {
+    pub(super) fn flush_run(&mut self, header: &Header) -> Result<(), ConsorsOfficeError> {
         let (Some(run), Some(top)) = (self.runs.last_mut(), self.paras.last_mut()) else {
             return Ok(());
         };
@@ -481,7 +481,7 @@ impl SectionWalker {
         &mut self,
         header: &Header,
         blocks: &mut Vec<RichBlock>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let Some(p) = self.paras.pop() else {
             return Ok(());
         };
@@ -500,7 +500,7 @@ impl SectionWalker {
         &mut self,
         header: &Header,
         blocks: &mut Vec<RichBlock>,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         self.flush_run(header)?;
         let Some(top) = self.paras.last_mut() else {
             return Ok(());
@@ -523,7 +523,7 @@ fn push_paragraph_blocks(
     mut p: ParaState,
     blocks: &mut Vec<RichBlock>,
     text_budget: &mut DecodeBudget,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let images = std::mem::take(&mut p.images);
     let after_blocks = std::mem::take(&mut p.after_blocks);
     if p.runs.iter().any(|r| {
@@ -548,7 +548,7 @@ fn read_section(
     walker: &mut SectionWalker,
     blocks: &mut Vec<RichBlock>,
     warnings: &mut Vec<String>,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     let mut reader = XmlReader::new(xml);
     while let Some(event) = reader.next_event()? {
         match event {
@@ -622,7 +622,7 @@ fn push_text(
     runs: &mut [RunState],
     text: &str,
     budget: &mut DecodeBudget,
-) -> Result<(), EasyOfficeError> {
+) -> Result<(), ConsorsOfficeError> {
     if let Some(run) = runs.last_mut() {
         budget.charge(text.len(), "HWPX 텍스트")?;
         run.text.push_str(text);
@@ -631,7 +631,7 @@ fn push_text(
 }
 
 /// Decodes every `Contents/section*.xml` of a HWPX/HWTX package in order.
-pub(crate) fn read_hwpx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), EasyOfficeError> {
+pub(crate) fn read_hwpx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), ConsorsOfficeError> {
     let entries = ZipArchiveCodec::unpack(bytes, &ZipSecurityPolicy::default())?;
     let parts = checked_zip_xml_entries_for(&entries, Some(DocumentFormat::Hwpx))?;
     let (header_xml, title, _is_template, official_agency, _approval_lines) =
@@ -650,7 +650,7 @@ pub(crate) fn read_hwpx(bytes: &[u8]) -> Result<(RichDocument, Vec<String>), Eas
         .collect();
     sections.sort_by_key(|(idx, _)| *idx);
     if sections.is_empty() {
-        return Err(EasyOfficeError::CorruptedContainer(
+        return Err(ConsorsOfficeError::CorruptedContainer(
             "HWPX 필수 엔트리 'Contents/section0.xml'이 누락되었습니다.".to_string(),
         ));
     }

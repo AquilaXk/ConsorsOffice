@@ -6,13 +6,14 @@
 //! Input over a bound is refused, not trimmed: a name is a font name (`clean_font_name`: 64 characters, no control or markup
 //! characters) and a size is a number above 0 up to 409 pt.
 
-use easyoffice_formats::json_out::push_json_string;
-use easyoffice_formats::{
-    default_col_px, DefaultFont, EasyOfficeError, SheetStyling, StrictJsonValue, STANDARD_DIGIT_PX,
+use consorsoffice_formats::json_out::push_json_string;
+use consorsoffice_formats::{
+    default_col_px, ConsorsOfficeError, DefaultFont, SheetStyling, StrictJsonValue,
+    STANDARD_DIGIT_PX,
 };
 
-fn bad() -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument(
+fn bad() -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument(
         "defaultFont는 {name, size} 형태의 한도 안의 글꼴이어야 합니다.".into(),
     )
 }
@@ -21,7 +22,7 @@ fn bad() -> EasyOfficeError {
 /// size out of bounds is refused. A font that is the standard one is stored as none.
 pub(crate) fn parse_default_font(
     v: &StrictJsonValue,
-) -> Result<Option<DefaultFont>, EasyOfficeError> {
+) -> Result<Option<DefaultFont>, ConsorsOfficeError> {
     if matches!(v, StrictJsonValue::Null) {
         return Ok(None);
     }
@@ -63,7 +64,7 @@ pub(crate) fn digit_of(font: Option<&DefaultFont>) -> u32 {
 mod tests {
     use super::*;
 
-    fn parse(text: &str) -> Result<Option<DefaultFont>, EasyOfficeError> {
+    fn parse(text: &str) -> Result<Option<DefaultFont>, ConsorsOfficeError> {
         parse_default_font(&StrictJsonValue::parse(text).unwrap())
     }
 

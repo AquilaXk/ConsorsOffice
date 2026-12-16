@@ -1,8 +1,8 @@
 //! OLE2 CFBF container writer (directory tree, mini stream, FAT / DIFAT layout).
 
 use super::{
-    write_u16_le, write_u32_le, EasyOfficeError, FormatDetector, Ole2ContainerCodec, Ole2DirNode,
-    Ole2SecurityGuard,
+    write_u16_le, write_u32_le, ConsorsOfficeError, FormatDetector, Ole2ContainerCodec,
+    Ole2DirNode, Ole2SecurityGuard,
 };
 
 const HEADER_MINOR_VERSION: u16 = 0x003E;
@@ -12,19 +12,19 @@ const HEADER_SECTOR_SHIFT: u16 = 0x0009;
 const HEADER_MINI_SECTOR_SHIFT: u16 = 0x0006;
 const HEADER_DIFAT_OFFSET: usize = 76;
 
-fn sector_overflow() -> EasyOfficeError {
-    EasyOfficeError::CorruptedContainer("OLE2 섹터 인덱스 오버플로".to_string())
+fn sector_overflow() -> ConsorsOfficeError {
+    ConsorsOfficeError::CorruptedContainer("OLE2 섹터 인덱스 오버플로".to_string())
 }
 
-fn dir_entry_budget_error() -> EasyOfficeError {
-    EasyOfficeError::ResourceBudgetExceeded(format!(
+fn dir_entry_budget_error() -> ConsorsOfficeError {
+    ConsorsOfficeError::ResourceBudgetExceeded(format!(
         "OLE2 디렉터리 엔트리 개수가 보안 상한({})을 초과했습니다.",
         crate::MAX_OLE2_DIR_ENTRIES
     ))
 }
 
-fn empty_stream_name_error() -> EasyOfficeError {
-    EasyOfficeError::InvalidArgument("OLE2 스트림 이름은 비어 있을 수 없습니다.".to_string())
+fn empty_stream_name_error() -> ConsorsOfficeError {
+    ConsorsOfficeError::InvalidArgument("OLE2 스트림 이름은 비어 있을 수 없습니다.".to_string())
 }
 
 /// Pads `buf` with zeros up to the next multiple of `unit`.
@@ -70,9 +70,9 @@ impl FatPlan {
 }
 
 impl Ole2ContainerCodec {
-    pub fn pack(streams: &[(String, Vec<u8>)]) -> Result<Vec<u8>, EasyOfficeError> {
+    pub fn pack(streams: &[(String, Vec<u8>)]) -> Result<Vec<u8>, ConsorsOfficeError> {
         if streams.is_empty() {
-            return Err(EasyOfficeError::EmptyPayload);
+            return Err(ConsorsOfficeError::EmptyPayload);
         }
         let mut nodes = Self::build_dir_nodes(streams)?;
         Self::link_dir_siblings(&mut nodes);
@@ -124,7 +124,7 @@ impl Ole2ContainerCodec {
     /// Creates the directory node list (root, storages and streams) from slash-separated names.
     fn build_dir_nodes(
         streams: &[(String, Vec<u8>)],
-    ) -> Result<Vec<Ole2DirNode<'_>>, EasyOfficeError> {
+    ) -> Result<Vec<Ole2DirNode<'_>>, ConsorsOfficeError> {
         let mut nodes: Vec<Ole2DirNode<'_>> = Vec::with_capacity(1 + streams.len() * 2);
         nodes.push(Ole2DirNode::new(
             "Root Entry".to_string(),
@@ -152,9 +152,9 @@ impl Ole2ContainerCodec {
         nodes: &mut Vec<Ole2DirNode<'_>>,
         parent_idx: usize,
         part: &str,
-    ) -> Result<usize, EasyOfficeError> {
+    ) -> Result<usize, ConsorsOfficeError> {
         if part.is_empty() {
-            return Err(EasyOfficeError::InvalidArgument(
+            return Err(ConsorsOfficeError::InvalidArgument(
                 "OLE2 스토리지 이름은 비어 있을 수 없습니다.".to_string(),
             ));
         }
@@ -167,7 +167,7 @@ impl Ole2ContainerCodec {
                 continue;
             }
             if nodes[c_idx].obj_type != Self::OBJ_TYPE_STORAGE {
-                return Err(EasyOfficeError::SecurityViolation(format!(
+                return Err(ConsorsOfficeError::SecurityViolation(format!(
                     "OLE2 디렉터리 내 대소문자 구분 없는 이름 충돌이 감지되었습니다: {part}"
                 )));
             }
@@ -188,7 +188,7 @@ impl Ole2ContainerCodec {
         parent_idx: usize,
         leaf_name: &str,
         data: &'a [u8],
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         if leaf_name.is_empty() {
             return Err(empty_stream_name_error());
         }
@@ -197,7 +197,7 @@ impl Ole2ContainerCodec {
             Self::cmp_cfb_dir_names(&nodes[c_idx].name, leaf_name) == std::cmp::Ordering::Equal
         });
         if duplicate {
-            return Err(EasyOfficeError::SecurityViolation(format!(
+            return Err(ConsorsOfficeError::SecurityViolation(format!(
                 "OLE2 동일 스토리지 내 중복 스트림 이름(대소문자 무시)이 감지되었습니다: {leaf_name}"
             )));
         }
@@ -217,7 +217,7 @@ impl Ole2ContainerCodec {
         nodes: &mut Vec<Ole2DirNode<'a>>,
         parent_idx: usize,
         node: Ole2DirNode<'a>,
-    ) -> Result<usize, EasyOfficeError> {
+    ) -> Result<usize, ConsorsOfficeError> {
         if nodes.len() >= crate::MAX_OLE2_DIR_ENTRIES {
             return Err(dir_entry_budget_error());
         }
@@ -245,7 +245,7 @@ impl Ole2ContainerCodec {
     fn assign_sectors<'a>(
         nodes: &mut [Ole2DirNode<'a>],
         dir_sector_count: usize,
-    ) -> Result<PackLayout<'a>, EasyOfficeError> {
+    ) -> Result<PackLayout<'a>, ConsorsOfficeError> {
         let mut layout = PackLayout {
             next_sector_idx: dir_sector_count as u32,
             regular_chains: Vec::new(),
@@ -293,7 +293,7 @@ impl Ole2ContainerCodec {
     fn append_regular_stream<'a>(
         layout: &mut PackLayout<'a>,
         data: &'a [u8],
-    ) -> Result<u32, EasyOfficeError> {
+    ) -> Result<u32, ConsorsOfficeError> {
         let count = data.len().div_ceil(Self::SECTOR_SIZE);
         let start = layout.next_sector_idx;
         layout.regular_chains.push((start, count));
@@ -308,7 +308,7 @@ impl Ole2ContainerCodec {
     fn plan_mini_structures(
         nodes: &mut [Ole2DirNode<'_>],
         layout: &mut PackLayout<'_>,
-    ) -> Result<(u32, u32, Vec<u8>), EasyOfficeError> {
+    ) -> Result<(u32, u32, Vec<u8>), ConsorsOfficeError> {
         if layout.mini_stream_bytes.is_empty() {
             nodes[0].start_sector = Self::END_OF_CHAIN;
             nodes[0].stream_size = 0;

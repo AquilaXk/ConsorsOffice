@@ -20,7 +20,7 @@ use crate::rich_word_codec::hwpx_field_code_from_begin;
 use crate::rich_word_features::{safe_bookmark_name, MAX_BOOKMARKS};
 use crate::xml_stream::{attr, XmlEvent};
 use crate::{
-    EasyOfficeError, RichBinding, RichBindingKind, RichBlock, RichField, RichPaper, RichRun,
+    ConsorsOfficeError, RichBinding, RichBindingKind, RichBlock, RichField, RichPaper, RichRun,
 };
 
 /// Header and footer controls that are not kept.
@@ -203,7 +203,7 @@ impl SectionWalker {
         &mut self,
         header: &Header,
         field: RichField,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         self.flush_run(header)?;
         let fmt = self
             .runs
@@ -239,7 +239,7 @@ impl SectionWalker {
         &mut self,
         events: &[XmlEvent<'_>],
         header: &Header,
-    ) -> Result<bool, EasyOfficeError> {
+    ) -> Result<bool, ConsorsOfficeError> {
         let Some((at, is_header, apply)) = events.iter().enumerate().find_map(|(i, e)| match e {
             XmlEvent::Start {
                 name: name @ ("hp:header" | "hp:footer"),
@@ -352,7 +352,7 @@ impl SectionWalker {
         &mut self,
         events: &[XmlEvent<'_>],
         header: &Header,
-    ) -> Result<(), EasyOfficeError> {
+    ) -> Result<(), ConsorsOfficeError> {
         let mut begin: Option<(String, String, String)> = None;
         let (mut in_command, mut command) = (false, String::new());
         for event in events {

@@ -449,7 +449,7 @@ fn the_lock_of_columns_follows_a_column_edit_and_a_lock_of_another_sheet_stays()
 #[test]
 fn data_validations_survive_an_edit_and_follow_the_cells() {
     use crate::rules::Verdict;
-    use easyoffice_formats::{CellBox, Cmp, DataValidation, DvKind, SheetRules};
+    use consorsoffice_formats::{CellBox, Cmp, DataValidation, DvKind, SheetRules};
     let mut s = session(&["S"], &[("S", "A1", "1")]);
     let mut dv = DataValidation::new(
         vec![CellBox {

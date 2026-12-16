@@ -1,24 +1,28 @@
-//! 창 간 코파일럿 공유 상태(프로세스 RAM 전용 API 키·발견 모델) 및 비비밀 설정 영속화(PD-495).
+//! 창 간 코파일럿 공유 상태(프로세스 RAM API 키·발견 모델) 및 비비밀 설정 영속화(PD-253, PD-495, PD-498).
 //!
-//! 보안·설계 불변식 (`PD-253` 무디스크 키 유지):
+//! 보안·설계 불변식 (`PD-253` 디스크 키 금지, `PD-498` OS 키체인 opt-in):
 //! - API 키(`keysByProvider`, `keyUrlsByProvider`)와 실시간 모델 목록(`discoveredByProvider`)은
 //!   프로세스 전역 `Mutex` RAM에만 보관하며 디스크·로그·DOM·웹 스토리지에 절대 기록하지 않는다.
+//!   사용자가 opt-in을 켠 경우에만 공급자별 API 키를 OS 키체인에 복사하고, 끄면 키체인 항목을
+//!   지운다. 키체인 실패 시 평문 파일로 떨어뜨리지 않고 RAM 전용으로 폴백한다.
 //! - `<app_data_dir>/copilot-prefs.json`에는 비비밀 설정(`activeProvider`, `activeModel`,
-//!   `reasoningEffort`, `urlsByProvider`, `modelsByProvider`, `fastModelsByProvider`)만
+//!   `reasoningEffort`, `urlsByProvider`, `modelsByProvider`, `fastModelsByProvider`,
+//!   `keychainEnabled`, 비밀 없는 키체인 공급자 인덱스 `keychainProviders`)만
 //!   원자적 형제 임시 파일 교체(`write_document_bytes`)로 저장한다.
 //! - `CopilotPrefsDisk`에는 `apiKey` 필드를 두지 않으며 `deny_unknown_fields`·심볼릭 링크 거부·
 //!   경로 순회 거부·바이트/개수 상한 검증으로 비정상 입력을 Fail-Closed로 거부한다.
 
+use crate::copilot_keychain::{KeychainBackend, KeychainError, OsKeychainBackend};
 use crate::save_file::write_document_bytes;
 use crate::sensitive_path::ensure_safe_symlink_target;
 use crate::shell_caller::ShellCaller;
 use crate::IpcError;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use tauri::{AppHandle, Manager};
 
 pub const PREFS_FILE_NAME: &str = "copilot-prefs.json";
@@ -31,6 +35,14 @@ pub const MAX_MODEL_ID_BYTES: usize = 256;
 pub const MAX_MODEL_NAME_BYTES: usize = 256;
 pub const MAX_DISCOVERED_MODELS_PER_PROVIDER: usize = 200;
 pub const MAX_API_KEY_BYTES: usize = 4_096;
+pub const KEYCHAIN_NOTICE_UNAVAILABLE: &str =
+    "시스템 키체인을 사용할 수 없어 이번 실행에만 키를 유지합니다.";
+pub const KEYCHAIN_NOTICE_WRITE_FAILED: &str =
+    "시스템 키체인에 저장하지 못해 이번 실행에만 키를 유지합니다.";
+pub const KEYCHAIN_NOTICE_READ_FAILED: &str = "시스템 키체인에서 API 키를 불러오지 못했습니다.";
+pub const KEYCHAIN_NOTICE_ENDPOINT_MISSING: &str =
+    "시스템 키체인에 저장된 API 키에 연결할 엔드포인트 주소가 없어 불러오지 않았습니다.";
+pub const KEYCHAIN_NOTICE_DELETE_FAILED: &str = "시스템 키체인에서 API 키를 삭제하지 못했습니다.";
 
 static SHARED_STORE: OnceLock<CopilotSharedStore> = OnceLock::new();
 
@@ -43,6 +55,8 @@ pub struct CopilotPrefsDisk {
     pub urls_by_provider: BTreeMap<String, String>,
     pub models_by_provider: BTreeMap<String, String>,
     pub fast_models_by_provider: BTreeMap<String, String>,
+    pub keychain_enabled: bool,
+    pub keychain_providers: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -71,6 +85,7 @@ pub struct CopilotSharedInput {
     pub urls_by_provider: Option<BTreeMap<String, String>>,
     pub models_by_provider: Option<BTreeMap<String, String>>,
     pub fast_models_by_provider: Option<BTreeMap<String, String>>,
+    pub keychain_enabled: Option<bool>,
     pub key_updates: Option<BTreeMap<String, KeyPatchEntry>>,
     pub discovered_updates: Option<BTreeMap<String, Vec<SharedDiscoveredModel>>>,
     pub keys_by_provider: Option<BTreeMap<String, String>>,
@@ -87,6 +102,8 @@ pub struct CopilotSharedSnapshot {
     pub urls_by_provider: BTreeMap<String, String>,
     pub models_by_provider: BTreeMap<String, String>,
     pub fast_models_by_provider: BTreeMap<String, String>,
+    pub keychain_enabled: bool,
+    pub keychain_notice: String,
     pub keys_by_provider: BTreeMap<String, String>,
     pub key_urls_by_provider: BTreeMap<String, String>,
     pub discovered_by_provider: BTreeMap<String, Vec<SharedDiscoveredModel>>,
@@ -100,6 +117,8 @@ struct CopilotSharedState {
     keys_by_provider: BTreeMap<String, String>,
     key_urls_by_provider: BTreeMap<String, String>,
     discovered_by_provider: BTreeMap<String, Vec<SharedDiscoveredModel>>,
+    unrestored_keychain_providers: BTreeSet<String>,
+    keychain_notice: String,
     version: u64,
 }
 
@@ -112,6 +131,8 @@ impl CopilotSharedState {
             urls_by_provider: self.prefs.urls_by_provider.clone(),
             models_by_provider: self.prefs.models_by_provider.clone(),
             fast_models_by_provider: self.prefs.fast_models_by_provider.clone(),
+            keychain_enabled: self.prefs.keychain_enabled,
+            keychain_notice: self.keychain_notice.clone(),
             keys_by_provider: self.keys_by_provider.clone(),
             key_urls_by_provider: self.key_urls_by_provider.clone(),
             discovered_by_provider: self.discovered_by_provider.clone(),
@@ -120,9 +141,15 @@ impl CopilotSharedState {
     }
 }
 
-#[derive(Default)]
 pub struct CopilotSharedStore {
     inner: Mutex<CopilotSharedState>,
+    keychain: Arc<dyn KeychainBackend>,
+}
+
+impl Default for CopilotSharedStore {
+    fn default() -> Self {
+        Self::with_keychain(Arc::new(OsKeychainBackend))
+    }
 }
 
 fn validate_provider_id(raw: &str) -> Result<String, String> {
@@ -360,6 +387,22 @@ impl CopilotPrefsDisk {
         let fast_models_by_provider = validate_provider_map(&self.fast_models_by_provider, |v| {
             validate_text_field(v, MAX_MODEL_ID_BYTES, "고속 모델")
         })?;
+        if self.keychain_providers.len() > MAX_SHARED_PROVIDERS {
+            return Err(format!(
+                "키체인 공급자 목록이 허용 상한({MAX_SHARED_PROVIDERS}개)을 초과했습니다."
+            ));
+        }
+        let mut keychain_providers = Vec::with_capacity(self.keychain_providers.len());
+        for raw in &self.keychain_providers {
+            let provider = validate_provider_id(raw)?;
+            if !keychain_providers.contains(&provider) {
+                keychain_providers.push(provider);
+            }
+        }
+        keychain_providers.sort();
+        if !self.keychain_enabled {
+            keychain_providers.clear();
+        }
         Ok(Self {
             active_provider,
             active_model,
@@ -367,6 +410,8 @@ impl CopilotPrefsDisk {
             urls_by_provider,
             models_by_provider,
             fast_models_by_provider,
+            keychain_enabled: self.keychain_enabled,
+            keychain_providers,
         })
     }
 }
@@ -467,6 +512,7 @@ struct PreparedPatch {
     urls_patch: Option<Vec<(String, Option<String>)>>,
     models_patch: Option<Vec<(String, Option<String>)>>,
     fast_models_patch: Option<Vec<(String, Option<String>)>>,
+    keychain_enabled: Option<bool>,
     key_patches: Option<Vec<KeyUpdateOp>>,
     discovered_patches: Option<Vec<(String, Vec<SharedDiscoveredModel>)>>,
     full_keys: Option<BTreeMap<String, String>>,
@@ -508,6 +554,7 @@ fn prepare_patch(input: &CopilotSharedInput) -> Result<PreparedPatch, String> {
             .as_ref()
             .map(|m| validate_provider_map_patch(m, fast_text))
             .transpose()?,
+        keychain_enabled: input.keychain_enabled,
         key_patches: input
             .key_updates
             .as_ref()
@@ -539,18 +586,66 @@ fn prepare_patch(input: &CopilotSharedInput) -> Result<PreparedPatch, String> {
     })
 }
 
-fn ensure_disk_loaded(state: &mut CopilotSharedState, base_data_dir: &Path) {
+fn ensure_disk_loaded(
+    keychain: &dyn KeychainBackend,
+    state: &mut CopilotSharedState,
+    base_data_dir: &Path,
+) {
     if state.disk_loaded {
         return;
     }
-    match load_prefs_strict_at_dir(base_data_dir) {
-        Ok(prefs) => state.prefs = prefs,
+    let prefs = match load_prefs_strict_at_dir(base_data_dir) {
+        Ok(prefs) => prefs,
         Err(_) => {
             // Fail-Closed: symlink/traversal checks above already fail; corrupted or secret-injected JSON yields clean empty defaults.
             eprintln!("copilot-prefs: ignoring invalid disk prefs");
-            state.prefs = CopilotPrefsDisk::default();
+            CopilotPrefsDisk::default()
         }
+    };
+    let mut notice = String::new();
+    let mut unrestored = BTreeSet::new();
+    if prefs.keychain_enabled {
+        let mut restored_keys = BTreeMap::new();
+        let mut restored_urls = BTreeMap::new();
+        for provider in &prefs.keychain_providers {
+            match keychain.get(provider) {
+                Ok(Some(raw)) => match validate_api_key(&raw) {
+                    Ok(clean) if !clean.is_empty() => {
+                        match prefs
+                            .urls_by_provider
+                            .get(provider)
+                            .filter(|url| !url.is_empty())
+                        {
+                            Some(url) => {
+                                restored_keys.insert(provider.clone(), clean);
+                                restored_urls.insert(provider.clone(), url.clone());
+                            }
+                            None => {
+                                if notice.is_empty() {
+                                    notice = KEYCHAIN_NOTICE_ENDPOINT_MISSING.to_string();
+                                }
+                                unrestored.insert(provider.clone());
+                            }
+                        }
+                    }
+                    _ => {
+                        notice = KEYCHAIN_NOTICE_READ_FAILED.to_string();
+                        unrestored.insert(provider.clone());
+                    }
+                },
+                Ok(None) => {}
+                Err(_) => {
+                    notice = KEYCHAIN_NOTICE_READ_FAILED.to_string();
+                    unrestored.insert(provider.clone());
+                }
+            }
+        }
+        state.keys_by_provider = restored_keys;
+        state.key_urls_by_provider = restored_urls;
+        state.unrestored_keychain_providers = unrestored;
     }
+    state.prefs = prefs;
+    state.keychain_notice = notice;
     state.disk_loaded = true;
 }
 
@@ -563,12 +658,27 @@ fn check_provider_cap(len: usize) -> Result<(), String> {
     Ok(())
 }
 
+fn keychain_write_notice(err: KeychainError) -> &'static str {
+    match err {
+        KeychainError::Unavailable => KEYCHAIN_NOTICE_UNAVAILABLE,
+        KeychainError::Failed => KEYCHAIN_NOTICE_WRITE_FAILED,
+    }
+}
+
 impl CopilotSharedStore {
+    pub fn with_keychain(keychain: Arc<dyn KeychainBackend>) -> Self {
+        Self {
+            inner: Mutex::new(CopilotSharedState::default()),
+            keychain,
+        }
+    }
+
     pub fn get_at_dir(&self, base_data_dir: &Path) -> Result<CopilotSharedSnapshot, String> {
         validate_safe_base_dir(base_data_dir)?;
         refuse_symlink(&base_data_dir.join(PREFS_FILE_NAME))?;
+        let keychain = Arc::clone(&self.keychain);
         let mut guard = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
-        ensure_disk_loaded(&mut guard, base_data_dir);
+        ensure_disk_loaded(keychain.as_ref(), &mut guard, base_data_dir);
         Ok(guard.snapshot())
     }
 
@@ -581,17 +691,20 @@ impl CopilotSharedStore {
         let prefs_path = base_data_dir.join(PREFS_FILE_NAME);
         refuse_symlink(&prefs_path)?;
         let patch = prepare_patch(input)?;
+        let requested_keychain = patch.keychain_enabled;
+        let keychain = Arc::clone(&self.keychain);
 
         let mut guard = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         let state = &mut *guard;
-        ensure_disk_loaded(state, base_data_dir);
+        ensure_disk_loaded(keychain.as_ref(), state, base_data_dir);
 
         let has_prefs_patch = patch.active_provider.is_some()
             || patch.active_model.is_some()
             || patch.reasoning_effort.is_some()
             || patch.urls_patch.is_some()
             || patch.models_patch.is_some()
-            || patch.fast_models_patch.is_some();
+            || patch.fast_models_patch.is_some()
+            || requested_keychain.is_some();
 
         let mut next_prefs = state.prefs.clone();
         if let Some(p) = patch.active_provider {
@@ -613,9 +726,26 @@ impl CopilotSharedStore {
             apply_string_patch(&mut next_prefs.fast_models_by_provider, ops)?;
         }
 
-        let mut next_keys = patch
-            .full_keys
-            .unwrap_or_else(|| state.keys_by_provider.clone());
+        let prev_keychain_enabled = state.prefs.keychain_enabled;
+        let prev_keychain_providers = state.prefs.keychain_providers.clone();
+        let mut explicit_deletes = BTreeSet::new();
+        let mut next_unrestored = state.unrestored_keychain_providers.clone();
+        let mut next_keys = match patch.full_keys {
+            Some(full_keys) => {
+                for provider in state
+                    .keys_by_provider
+                    .keys()
+                    .chain(prev_keychain_providers.iter())
+                {
+                    if !full_keys.contains_key(provider) {
+                        explicit_deletes.insert(provider.clone());
+                    }
+                }
+                next_unrestored.clear();
+                full_keys
+            }
+            None => state.keys_by_provider.clone(),
+        };
         let mut next_key_urls = patch
             .full_key_urls
             .unwrap_or_else(|| state.key_urls_by_provider.clone());
@@ -625,15 +755,19 @@ impl CopilotSharedStore {
                 match maybe_entry {
                     Some((secret, Some(url))) => {
                         next_keys.insert(provider.clone(), secret);
+                        next_unrestored.remove(&provider);
                         next_key_urls.insert(provider, url);
                     }
                     Some((secret, None)) => {
                         next_keys.insert(provider.clone(), secret);
                         next_key_urls.remove(&provider);
+                        next_unrestored.remove(&provider);
                     }
                     None => {
                         next_keys.remove(&provider);
                         next_key_urls.remove(&provider);
+                        next_unrestored.remove(&provider);
+                        explicit_deletes.insert(provider);
                     }
                 }
             }
@@ -654,13 +788,120 @@ impl CopilotSharedStore {
             check_provider_cap(next_discovered.len())?;
         }
 
-        if has_prefs_patch && (next_prefs != state.prefs || !prefs_path.exists()) {
+        let next_keychain_enabled: bool;
+        let mut next_keychain_providers = prev_keychain_providers.clone();
+        let want_enabled = requested_keychain.unwrap_or(prev_keychain_enabled);
+        if !want_enabled {
+            next_unrestored.clear();
+        }
+        let mut keychain_notice = if next_unrestored.is_empty() {
+            String::new()
+        } else {
+            state.keychain_notice.clone()
+        };
+
+        if !want_enabled {
+            next_keychain_enabled = false;
+            next_keychain_providers.clear();
+            if prev_keychain_enabled {
+                let mut delete_targets: BTreeSet<String> =
+                    prev_keychain_providers.iter().cloned().collect();
+                if requested_keychain == Some(false) {
+                    for provider in state.keys_by_provider.keys() {
+                        if !next_keys.contains_key(provider) {
+                            delete_targets.insert(provider.clone());
+                        }
+                    }
+                }
+                for provider in delete_targets {
+                    if keychain.delete(&provider).is_err() {
+                        keychain_notice = KEYCHAIN_NOTICE_DELETE_FAILED.to_string();
+                    }
+                }
+            }
+        } else if !prev_keychain_enabled && requested_keychain == Some(true) {
+            if !keychain.is_available() {
+                next_keychain_enabled = false;
+                next_keychain_providers.clear();
+                keychain_notice = KEYCHAIN_NOTICE_UNAVAILABLE.to_string();
+            } else {
+                let mut written = BTreeSet::new();
+                let mut failed = false;
+                for (provider, key) in &next_keys {
+                    match keychain.set(provider, key) {
+                        Ok(()) => {
+                            written.insert(provider.clone());
+                        }
+                        Err(err) => {
+                            keychain_notice = keychain_write_notice(err).to_string();
+                            failed = true;
+                            break;
+                        }
+                    }
+                }
+                if failed {
+                    for provider in &written {
+                        let _ = keychain.delete(provider);
+                    }
+                    next_keychain_enabled = false;
+                    next_keychain_providers.clear();
+                } else {
+                    for provider in &prev_keychain_providers {
+                        if !next_keys.contains_key(provider) && keychain.delete(provider).is_err() {
+                            keychain_notice = KEYCHAIN_NOTICE_DELETE_FAILED.to_string();
+                        }
+                    }
+                    next_keychain_enabled = true;
+                    next_keychain_providers = next_keys.keys().cloned().collect();
+                    next_keychain_providers.sort();
+                }
+            }
+        } else {
+            let mut next_set: BTreeSet<String> = prev_keychain_providers
+                .iter()
+                .filter(|provider| {
+                    next_keys.contains_key(*provider) || next_unrestored.contains(*provider)
+                })
+                .cloned()
+                .collect();
+            for provider in &explicit_deletes {
+                next_set.remove(provider);
+                if keychain.delete(provider).is_err() {
+                    keychain_notice = KEYCHAIN_NOTICE_DELETE_FAILED.to_string();
+                }
+            }
+            for (provider, key) in &next_keys {
+                let changed = state.keys_by_provider.get(provider) != Some(key)
+                    || !prev_keychain_providers.contains(provider);
+                if !changed {
+                    continue;
+                }
+                match keychain.set(provider, key) {
+                    Ok(()) => {
+                        next_set.insert(provider.clone());
+                    }
+                    Err(err) => {
+                        keychain_notice = keychain_write_notice(err).to_string();
+                        next_set.remove(provider);
+                        let _ = keychain.delete(provider);
+                    }
+                }
+            }
+            next_keychain_enabled = true;
+            next_keychain_providers = next_set.into_iter().collect();
+        }
+        next_prefs.keychain_enabled = next_keychain_enabled;
+        next_prefs.keychain_providers = next_keychain_providers;
+
+        if next_prefs != state.prefs || (has_prefs_patch && !prefs_path.exists()) {
             save_prefs_atomic_at_dir(base_data_dir, &next_prefs)?;
         }
         state.prefs = next_prefs;
         state.keys_by_provider = next_keys;
         state.key_urls_by_provider = next_key_urls;
         state.discovered_by_provider = next_discovered;
+        state.unrestored_keychain_providers = next_unrestored;
+        state.keychain_notice = keychain_notice;
         state.version = state.version.saturating_add(1);
         Ok(state.snapshot())
     }

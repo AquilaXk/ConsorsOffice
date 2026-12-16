@@ -388,6 +388,11 @@ pub(super) const WEBUI_ASSET_MARKERS: &[(&str, &str)] = &[
     ),
     (include_str!("../ui/index.html"), "./copilot-prefs.js"),
     (
+        include_str!("../ui/copilot-keychain-ui.js"),
+        "__EASYOFFICE_COPILOT_KEYCHAIN_UI__",
+    ),
+    (include_str!("../ui/index.html"), "./copilot-keychain-ui.js"),
+    (
         include_str!("../ui/copilot-threads.js"),
         "__EASYOFFICE_COPILOT_THREADS__",
     ),

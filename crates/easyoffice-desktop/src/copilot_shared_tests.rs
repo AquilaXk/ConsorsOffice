@@ -1,5 +1,7 @@
 use super::*;
+use crate::copilot_keychain::{KeychainBackend, KeychainError, KeychainResult};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 
 static TEST_SEQ: AtomicU64 = AtomicU64::new(1);
 
@@ -391,3 +393,484 @@ fn hostile_inputs_unknown_secret_fields_oversize_traversal_and_symlinks_fail_clo
             .is_err());
     }
 }
+
+#[derive(Default)]
+struct FakeKeychainState {
+    available: bool,
+    fail_get: bool,
+    fail_set: bool,
+    fail_delete: bool,
+    entries: BTreeMap<String, String>,
+    get_calls: Vec<String>,
+    set_calls: Vec<String>,
+    delete_calls: Vec<String>,
+    probe_calls: u32,
+}
+
+struct FakeKeychain {
+    inner: Mutex<FakeKeychainState>,
+}
+
+impl FakeKeychain {
+    fn available() -> Arc<Self> {
+        Arc::new(Self {
+            inner: Mutex::new(FakeKeychainState {
+                available: true,
+                ..FakeKeychainState::default()
+            }),
+        })
+    }
+
+    fn unavailable() -> Arc<Self> {
+        Arc::new(Self {
+            inner: Mutex::new(FakeKeychainState::default()),
+        })
+    }
+
+    fn set_flag(&self, mutate: impl FnOnce(&mut FakeKeychainState)) {
+        let mut guard = self.inner.lock().unwrap();
+        mutate(&mut guard);
+    }
+
+    fn entries(&self) -> BTreeMap<String, String> {
+        self.inner.lock().unwrap().entries.clone()
+    }
+
+    fn calls(&self) -> (Vec<String>, Vec<String>, Vec<String>) {
+        let guard = self.inner.lock().unwrap();
+        (
+            guard.get_calls.clone(),
+            guard.set_calls.clone(),
+            guard.delete_calls.clone(),
+        )
+    }
+}
+
+impl KeychainBackend for FakeKeychain {
+    fn is_available(&self) -> bool {
+        let mut guard = self.inner.lock().unwrap();
+        guard.probe_calls += 1;
+        guard.available
+    }
+
+    fn get(&self, provider: &str) -> KeychainResult<Option<String>> {
+        let mut guard = self.inner.lock().unwrap();
+        guard.get_calls.push(provider.to_string());
+        if !guard.available {
+            return Err(KeychainError::Unavailable);
+        }
+        if guard.fail_get {
+            return Err(KeychainError::Failed);
+        }
+        Ok(guard.entries.get(provider).cloned())
+    }
+
+    fn set(&self, provider: &str, key: &str) -> KeychainResult<()> {
+        let mut guard = self.inner.lock().unwrap();
+        guard.set_calls.push(provider.to_string());
+        if !guard.available {
+            return Err(KeychainError::Unavailable);
+        }
+        if guard.fail_set {
+            return Err(KeychainError::Failed);
+        }
+        guard.entries.insert(provider.to_string(), key.to_string());
+        Ok(())
+    }
+
+    fn delete(&self, provider: &str) -> KeychainResult<()> {
+        let mut guard = self.inner.lock().unwrap();
+        guard.delete_calls.push(provider.to_string());
+        if !guard.available {
+            return Err(KeychainError::Unavailable);
+        }
+        if guard.fail_delete {
+            return Err(KeychainError::Failed);
+        }
+        guard.entries.remove(provider);
+        Ok(())
+    }
+}
+
+fn store_with_keychain(fake: &Arc<FakeKeychain>) -> CopilotSharedStore {
+    CopilotSharedStore::with_keychain(fake.clone())
+}
+
+fn assert_dir_has_no_secret(dir: &Path, secret: &str) {
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_file() {
+            let bytes = fs::read(&path).unwrap();
+            let text = String::from_utf8_lossy(&bytes);
+            assert!(!text.contains(secret), "{} contains secret", path.display());
+        }
+    }
+}
+
+#[test]
+fn keychain_opt_in_defaults_off_and_disabled_flow_never_calls_keychain() {
+    let dir = TempDirGuard::new("keychain-off");
+    let fake = FakeKeychain::available();
+    let store = store_with_keychain(&fake);
+
+    let saved = store
+        .set_at_dir(
+            &dir.0,
+            &CopilotSharedInput {
+                active_provider: Some("openai".to_string()),
+                active_model: Some("gpt-4o".to_string()),
+                urls_by_provider: Some(map_of(&[("openai", "https://api.openai.com/v1")])),
+                key_updates: Some(key_patch(&[(
+                    "openai",
+                    Some("sk-chain-off-secret"),
+                    Some("https://api.openai.com/v1"),
+                )])),
+                ..CopilotSharedInput::default()
+            },
+        )
+        .unwrap();
+    assert!(!saved.keychain_enabled);
+    assert!(saved.keychain_notice.is_empty());
+    assert_eq!(
+        saved.keys_by_provider.get("openai").map(String::as_str),
+        Some("sk-chain-off-secret")
+    );
+    assert!(fake.entries().is_empty());
+    let (gets, sets, deletes) = fake.calls();
+    assert!(gets.is_empty());
+    assert!(sets.is_empty());
+    assert!(deletes.is_empty());
+
+    let disk_raw = fs::read_to_string(dir.0.join(PREFS_FILE_NAME)).unwrap();
+    assert!(!disk_raw.contains("sk-chain-off-secret"), "{disk_raw}");
+    assert!(!disk_raw.contains("apiKey"), "{disk_raw}");
+    assert!(!disk_raw.contains("keysByProvider"), "{disk_raw}");
+    assert!(disk_raw.contains("\"keychainEnabled\":false"), "{disk_raw}");
+
+    store
+        .set_at_dir(
+            &dir.0,
+            &CopilotSharedInput {
+                key_updates: Some(key_patch(&[("openai", None, None)])),
+                ..CopilotSharedInput::default()
+            },
+        )
+        .unwrap();
+    let (gets, sets, deletes) = fake.calls();
+    assert!(gets.is_empty());
+    assert!(sets.is_empty());
+    assert!(deletes.is_empty());
+
+    let restarted = store_with_keychain(&fake);
+    let after_restart = restarted.get_at_dir(&dir.0).unwrap();
+    assert!(!after_restart.keychain_enabled);
+    assert!(after_restart.keys_by_provider.is_empty());
+    let (gets, sets, deletes) = fake.calls();
+    assert!(gets.is_empty());
+    assert!(sets.is_empty());
+    assert!(deletes.is_empty());
+}
+
+#[test]
+fn keychain_opt_in_toggle_stores_restores_updates_and_deletes_provider_keys() {
+    let dir = TempDirGuard::new("keychain-toggle");
+    let fake = FakeKeychain::available();
+    let store = store_with_keychain(&fake);
+
+    store
+        .set_at_dir(
+            &dir.0,
+            &CopilotSharedInput {
+                active_provider: Some("openai".to_string()),
+                active_model: Some("gpt-4o".to_string()),
+                urls_by_provider: Some(map_of(&[("openai", "https://api.openai.com/v1")])),
+                key_updates: Some(key_patch(&[(
+                    "openai",
+                    Some("sk-first-secret"),
+                    Some("https://api.openai.com/v1"),
+                )])),
+                ..CopilotSharedInput::default()
+            },
+        )
+        .unwrap();
+
+    let enabled = store
+        .set_at_dir(
+            &dir.0,
+            &CopilotSharedInput {
+                keychain_enabled: Some(true),
+                ..CopilotSharedInput::default()
+            },
+        )
+        .unwrap();
+    assert!(enabled.keychain_enabled);
+    assert!(enabled.keychain_notice.is_empty());
+    assert_eq!(
+        fake.entries().get("openai").map(String::as_str),
+        Some("sk-first-secret")
+    );
+
+    let disk_raw = fs::read_to_string(dir.0.join(PREFS_FILE_NAME)).unwrap();
+    assert!(!disk_raw.contains("sk-first-secret"), "{disk_raw}");
+    assert!(!disk_raw.contains("apiKey"), "{disk_raw}");
+    assert!(disk_raw.contains("\"keychainEnabled\":true"), "{disk_raw}");
+    assert!(
+        disk_raw.contains("\"keychainProviders\":[\"openai\"]"),
+        "{disk_raw}"
+    );
+
+    let updated = store
+        .set_at_dir(
+            &dir.0,
+            &CopilotSharedInput {
+                urls_by_provider: Some(map_of(&[("openai", "https://api.openai.com/v1")])),
+                key_updates: Some(key_patch(&[(
+                    "openai",
+                    Some("sk-second-secret"),
+                    Some("https://api.openai.com/v1"),
+                )])),
+                ..CopilotSharedInput::default()
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        updated.keys_by_provider.get("openai").map(String::as_str),
+        Some("sk-second-secret")
+    );
+    assert_eq!(
+        fake.entries().get("openai").map(String::as_str),
+        Some("sk-second-secret")
+    );
+
+    store
+        .set_at_dir(
+            &dir.0,
+            &CopilotSharedInput {
+                urls_by_provider: Some(map_of(&[("anthropic", "https://api.anthropic.com/v1")])),
+                key_updates: Some(key_patch(&[(
+                    "anthropic",
+                    Some("sk-ant-secret"),
+                    Some("https://api.anthropic.com/v1"),
+                )])),
+                ..CopilotSharedInput::default()
+            },
+        )
+        .unwrap();
+
+    let restarted = store_with_keychain(&fake);
+    let restored = restarted.get_at_dir(&dir.0).unwrap();
+    assert!(restored.keychain_enabled);
+    assert_eq!(
+        restored.keys_by_provider.get("openai").map(String::as_str),
+        Some("sk-second-secret")
+    );
+    assert_eq!(
+        restored
+            .keys_by_provider
+            .get("anthropic")
+            .map(String::as_str),
+        Some("sk-ant-secret")
+    );
+    assert_eq!(
+        restored
+            .key_urls_by_provider
+            .get("openai")
+            .map(String::as_str),
+        Some("https://api.openai.com/v1")
+    );
+    assert_eq!(
+        restored
+            .key_urls_by_provider
+            .get("anthropic")
+            .map(String::as_str),
+        Some("https://api.anthropic.com/v1")
+    );
+
+    let cleared = store
+        .set_at_dir(
+            &dir.0,
+            &CopilotSharedInput {
+                key_updates: Some(key_patch(&[("openai", None, None)])),
+                ..CopilotSharedInput::default()
+            },
+        )
+        .unwrap();
+    assert!(!cleared.keys_by_provider.contains_key("openai"));
+    assert!(!cleared.key_urls_by_provider.contains_key("openai"));
+    assert_eq!(
+        cleared
+            .keys_by_provider
+            .get("anthropic")
+            .map(String::as_str),
+        Some("sk-ant-secret")
+    );
+    let entries = fake.entries();
+    assert!(!entries.contains_key("openai"));
+    assert_eq!(
+        entries.get("anthropic").map(String::as_str),
+        Some("sk-ant-secret")
+    );
+    let disk_raw = fs::read_to_string(dir.0.join(PREFS_FILE_NAME)).unwrap();
+    assert!(
+        disk_raw.contains("\"keychainProviders\":[\"anthropic\"]"),
+        "{disk_raw}"
+    );
+
+    let off = store
+        .set_at_dir(
+            &dir.0,
+            &CopilotSharedInput {
+                keychain_enabled: Some(false),
+                ..CopilotSharedInput::default()
+            },
+        )
+        .unwrap();
+    assert!(!off.keychain_enabled);
+    assert_eq!(
+        off.keys_by_provider.get("anthropic").map(String::as_str),
+        Some("sk-ant-secret")
+    );
+    assert!(fake.entries().is_empty());
+    let disk_raw = fs::read_to_string(dir.0.join(PREFS_FILE_NAME)).unwrap();
+    assert!(!disk_raw.contains("sk-ant-secret"), "{disk_raw}");
+    assert!(disk_raw.contains("\"keychainEnabled\":false"), "{disk_raw}");
+    assert!(disk_raw.contains("\"keychainProviders\":[]"), "{disk_raw}");
+
+    let restarted_after_off = store_with_keychain(&fake);
+    let after_off = restarted_after_off.get_at_dir(&dir.0).unwrap();
+    assert!(!after_off.keychain_enabled);
+    assert!(after_off.keys_by_provider.is_empty());
+}
+
+#[test]
+fn keychain_full_key_map_reconciles_adds_and_removals() {
+    let dir = TempDirGuard::new("keychain-full");
+    let fake = FakeKeychain::available();
+    let store = store_with_keychain(&fake);
+
+    store
+        .set_at_dir(
+            &dir.0,
+            &CopilotSharedInput {
+                urls_by_provider: Some(map_of(&[
+                    ("openai", "https://api.openai.com/v1"),
+                    ("anthropic", "https://api.anthropic.com/v1"),
+                ])),
+                keys_by_provider: Some(map_of(&[
+                    ("openai", "sk-full-a"),
+                    ("anthropic", "sk-full-b"),
+                ])),
+                keychain_enabled: Some(true),
+                ..CopilotSharedInput::default()
+            },
+        )
+        .unwrap();
+    let entries = fake.entries();
+    assert_eq!(entries.get("openai").map(String::as_str), Some("sk-full-a"));
+    assert_eq!(
+        entries.get("anthropic").map(String::as_str),
+        Some("sk-full-b")
+    );
+
+    store
+        .set_at_dir(
+            &dir.0,
+            &CopilotSharedInput {
+                keys_by_provider: Some(map_of(&[("anthropic", "sk-full-b2")])),
+                ..CopilotSharedInput::default()
+            },
+        )
+        .unwrap();
+    let entries = fake.entries();
+    assert!(!entries.contains_key("openai"));
+    assert_eq!(
+        entries.get("anthropic").map(String::as_str),
+        Some("sk-full-b2")
+    );
+}
+
+#[test]
+fn keychain_unavailable_or_write_failure_falls_back_to_ram_with_notice_and_no_plaintext() {
+    let dir_unavailable = TempDirGuard::new("keychain-unavailable");
+    let fake_unavailable = FakeKeychain::unavailable();
+    let store_unavailable = store_with_keychain(&fake_unavailable);
+    let snap = store_unavailable
+        .set_at_dir(
+            &dir_unavailable.0,
+            &CopilotSharedInput {
+                keychain_enabled: Some(true),
+                urls_by_provider: Some(map_of(&[("openai", "https://api.openai.com/v1")])),
+                key_updates: Some(key_patch(&[(
+                    "openai",
+                    Some("sk-unavailable-ram"),
+                    Some("https://api.openai.com/v1"),
+                )])),
+                ..CopilotSharedInput::default()
+            },
+        )
+        .unwrap();
+    assert!(!snap.keychain_enabled);
+    assert!(!snap.keychain_notice.is_empty());
+    assert_eq!(
+        snap.keys_by_provider.get("openai").map(String::as_str),
+        Some("sk-unavailable-ram")
+    );
+    assert!(fake_unavailable.entries().is_empty());
+    assert_dir_has_no_secret(&dir_unavailable.0, "sk-unavailable-ram");
+    let disk_raw = fs::read_to_string(dir_unavailable.0.join(PREFS_FILE_NAME)).unwrap();
+    assert!(!disk_raw.contains("sk-unavailable-ram"), "{disk_raw}");
+    assert!(!disk_raw.contains("\"keychainEnabled\":true"), "{disk_raw}");
+    let restarted = store_with_keychain(&fake_unavailable);
+    let after_restart = restarted.get_at_dir(&dir_unavailable.0).unwrap();
+    assert!(after_restart.keys_by_provider.is_empty());
+
+    let dir_probe = TempDirGuard::new("keychain-probe");
+    let fake_probe = FakeKeychain::unavailable();
+    let store_probe = store_with_keychain(&fake_probe);
+    let probe_snap = store_probe
+        .set_at_dir(
+            &dir_probe.0,
+            &CopilotSharedInput {
+                keychain_enabled: Some(true),
+                ..CopilotSharedInput::default()
+            },
+        )
+        .unwrap();
+    assert!(!probe_snap.keychain_enabled);
+    assert!(!probe_snap.keychain_notice.is_empty());
+    let (_, sets, _) = fake_probe.calls();
+    assert!(sets.is_empty());
+    let disk_raw = fs::read_to_string(dir_probe.0.join(PREFS_FILE_NAME)).unwrap();
+    assert!(!disk_raw.contains("\"keychainEnabled\":true"), "{disk_raw}");
+
+    let dir_fail_set = TempDirGuard::new("keychain-fail-set");
+    let fake_fail_set = FakeKeychain::available();
+    fake_fail_set.set_flag(|s| s.fail_set = true);
+    let store_fail_set = store_with_keychain(&fake_fail_set);
+    let fail_snap = store_fail_set
+        .set_at_dir(
+            &dir_fail_set.0,
+            &CopilotSharedInput {
+                keychain_enabled: Some(true),
+                urls_by_provider: Some(map_of(&[("openai", "https://api.openai.com/v1")])),
+                key_updates: Some(key_patch(&[(
+                    "openai",
+                    Some("sk-fail-set-ram"),
+                    Some("https://api.openai.com/v1"),
+                )])),
+                ..CopilotSharedInput::default()
+            },
+        )
+        .unwrap();
+    assert!(!fail_snap.keychain_enabled);
+    assert!(!fail_snap.keychain_notice.is_empty());
+    assert_eq!(
+        fail_snap.keys_by_provider.get("openai").map(String::as_str),
+        Some("sk-fail-set-ram")
+    );
+    assert!(fake_fail_set.entries().is_empty());
+    assert_dir_has_no_secret(&dir_fail_set.0, "sk-fail-set-ram");
+}
+
+#[path = "copilot_keychain_tests.rs"]
+mod keychain;

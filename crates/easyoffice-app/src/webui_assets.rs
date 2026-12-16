@@ -93,6 +93,7 @@ const JS_ASSETS: &[(&str, &str, &str)] = ui_js_table![
     "copilot-ext-ops.js",
     "copilot-feedback.js",
     "copilot-ghost.js",
+    "copilot-keychain-ui.js",
     "copilot-markdown.js",
     "copilot-model-ui.js",
     "copilot-perform-cite.js",

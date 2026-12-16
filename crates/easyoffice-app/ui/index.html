@@ -4589,6 +4589,7 @@
             </select>
           </div>
           <div class="dialog-row"><label class="dialog-label" for="copilot-provider-key">API 키</label><input id="copilot-provider-key" class="dialog-text-input" type="password" maxlength="4096" autocomplete="off" spellcheck="false" /><button id="btn-copilot-clear-key" type="button" class="dialog-btn" hidden>키 삭제</button></div>
+          <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="copilot-keychain-toggle" type="checkbox" /><span>시스템 키체인에 API 키 저장</span></label></div>
           <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="copilot-next-question-toggle" type="checkbox" /><span>다음 질문 예측</span></label></div>
           <div class="dialog-status-row"><span id="copilot-model-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
@@ -7673,6 +7674,7 @@
     <script src="./copilot-agent-loop.js"></script>
     <script src="./copilot-ghost.js"></script>
     <script src="./copilot-prefs.js"></script>
+    <script src="./copilot-keychain-ui.js"></script>
     <script src="./copilot-model-ui.js"></script>
     <script src="./copilot-composer-input.js"></script>
     <script src="./copilot-feedback.js"></script>

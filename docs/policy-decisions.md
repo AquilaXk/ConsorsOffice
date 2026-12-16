@@ -8668,3 +8668,20 @@
   - `node scripts/check-repo-hygiene.mjs`, `node --test scripts/test-*.mjs`(Node 22.24.0: 3672 tests, 3671 pass, 1 skipped), Rust 1.93.1(`cargo fmt --all -- --check`, workspace clippy `-D warnings`, workspace test, desktop clippy/test, `cargo run -p easyoffice-app -- --self-test`), 실 WebKit `EO_ONLY=pd492`·`EO_ONLY=pd493`·`EO_ONLY=zoom` 0 실패.
 - **Revisit when**
   - 실제 `/AcroForm` 표본으로 체크박스·선택 필드와 새 위젯 추가까지 확장하거나 Node 26 환경에서 전체 스위트를 다시 잠글 때.
+
+## PD-498: 코파일럿 API 키 OS 키체인 opt-in 저장 및 `PD-253` 비밀 저장 정책 후속 (2026-12-16)
+
+- **Status** Implemented (QA 승인 2026-12-16, P0). 데스크톱·UI: `crates/easyoffice-desktop/{Cargo.toml,src/{main,copilot_keychain,copilot_shared}.rs,src/copilot_shared_tests.rs,src/copilot_keychain_tests.rs}`, `crates/easyoffice-app/ui/{copilot-keychain-ui.js,copilot-prefs.js,copilot-model-ui.js,index.html}`, `scripts/{test-webui-copilot-pd498.mjs,webui-dom-harness.mjs}`, `THIRD_PARTY_NOTICES.md`, `docs/policy-decisions.md`.
+- **Context** 기존 `PD-253`·`PD-495` 정책은 코파일럿 API 키를 프로세스 RAM에만 두고 앱을 다시 시작하면 제공자별로 다시 입력하게 했다. QA가 P0 키체인 opt-in 저장을 승인해 기본값 꺼짐을 지키면서 사용자가 켠 경우에만 공급자별 API 키를 OS 키체인에 보관하도록 비밀 저장 정책을 확장한다.
+- **3단계 OSS 구현 판단**
+  1. 허용 라이선스 외부 패키지: `keyring` 3.6.3(`MIT OR Apache-2.0`, `THIRD_PARTY_NOTICES.md` 등재)을 `apple-native`·`windows-native`·`async-secret-service`·`async-io`·`crypto-rust` feature로 단일 크레이트 의존성에 추가했다. 4.x는 `keyring-core`와 플랫폼 저장소 크레이트를 여러 개 묶어야 하고 `sync-secret-service`는 Linux에서 `libdbus` 동적 링크를 만든다. 크레이트 코드는 복사·이식하지 않았다.
+  2. 기존 코드 재사용: `CopilotSharedStore`·`CopilotPrefsDisk`의 원자 저장·경로/심볼릭 링크 검증·입력 상한·`CopilotSharedInput`/스냅샷 계약과 2개 Tauri 명령을 그대로 확장했고, UI는 1,000줄 상한을 지키기 위해 키체인 제어기를 `copilot-keychain-ui.js`로 분리했다.
+  3. 참조 구현 조사: 오픈소스 Tauri AI 데스크톱 앱은 `Entry::new("<앱>-providers", provider)` 서비스·계정 규칙, 비밀이 없는 공급자 인덱스, `NoEntry`를 정상으로 보는 삭제 경로를 쓴다. 편집기 앱은 비밀 저장소 항목을 기능별 서비스 ID로 구분한다. EasyOffice는 같은 서비스/계정 축과 공급자 인덱스를 따르고, 키체인 실패 시 암호화 파일로 폴백하는 대신 `PD-253` 원칙에 따라 RAM 전용으로 폴백한다.
+- **Decision (`PD-498`)**
+  1. **opt-in 기본값 꺼짐**: `copilot-prefs.json`에 비비밀 불리언 `keychainEnabled`(기본 `false`)를 추가하고, 사용자가 모델 설정 대화상자에서 켤 때만 키체인에 저장한다. `apiKey`·키 값·`keysByProvider`는 계속 디스크 JSON과 웹 스토리지에 없다. 켤 때는 모든 현재 RAM 키를 저장하고, 끄면 키체인 항목을 모두 지운다(현재 세션 RAM 키는 유지).
+  2. **저장 범위·플랫폼**: 서비스 `com.aquilaxk.consorsoffice.copilot`, 계정 공급자 ID(`[a-z0-9_-]{1,64}`, 최대 16개)로 공급자별 API 키만 저장한다. macOS Keychain·Windows Credential Manager·Linux Secret Service를 `keyring` 3.6.3 단일 크레이트로 쓰고, 비밀 없는 `keychainProviders` 인덱스로 macOS 항목별 ACL 프롬프트 반복을 피한다. Linux Secret Service가 없으면 가용성 확인이 실패해 opt-in을 거절하고 RAM 전용으로 둔다.
+  3. **삭제·복원·폴백**: UI 키 삭제와 엔드포인트 변경으로 키가 사라질 때 RAM과 키체인을 함께 지운다. 재시작 시 opt-in이 켜져 있고 저장 키가 있으면 불러와 검증한 뒤 `urlsByProvider`의 기존 엔드포인트 주소에만 다시 묶고, 꺼져 있거나 키·주소가 없으면 RAM에 올리지 않고 다시 입력받는다. 읽기·쓰기·삭제 실패나 과길이·제어 문자 저장 값은 Fail-Closed로 거부하고 평문 파일로 떨어뜨리지 않으며 RAM 전용으로 폴백해 스냅샷 `keychainNotice`로 알린다. 읽기에 실패한 공급자나 주소가 없는 공급자는 `keychainProviders` 인덱스에 남겨 비밀과 무관한 설정 저장이 그 키체인 항목을 지우지 않게 하고 다음 재시작에 다시 읽으며 알림을 유지한다. opt-in이 꺼져 있으면 키체인 호출은 0회이고, 꺼진 디스크의 비어 있지 않은 `keychainProviders`는 빈 목록으로 정규화한다. 기존 상한(`apiKey <= 4,096 B`, URL 2,048 B, 공급자 16개)을 유지한다.
+- **Trade-offs** opt-in을 끄거나 키체인이 잠김·거부되면 재시작 뒤 키를 다시 입력한다. macOS는 항목 ACL·잠금 키체인 상태에 따라, Windows는 자격 증명 저장소 잠금·정책에 따라 쓰기가 실패할 수 있고, Linux는 세션 D-Bus와 잠금 해제된 키체인 데몬이 없으면 영속 저장을 못 한다. opt-in을 끈 뒤 삭제가 실패한 키체인 항목은 인덱스에서 빠져 다시 읽히지 않지만 사용자 알림만 남는다.
+- **Alternatives rejected** `localStorage`나 별도 평문 JSON에 키를 두는 방식(비밀 정책 위반), 키체인 실패 시 암호화 파일 폴백(잠금 해제 키가 같은 기기에 남아 `PD-253` 무디스크 원칙 약화), 전용 Tauri 명령 추가(기존 `set_copilot_shared_state` 스냅샷 계약으로 충분), 공급자 목록 파일 없이 부팅 때마다 모든 공급자 키체인 조회(macOS ACL 프롬프트 반복).
+- **Verified by** `node scripts/check-repo-hygiene.mjs`, `node --test scripts/test-*.mjs`, Rust 1.93.1(`cargo fmt --all -- --check`, workspace clippy `-D warnings`, workspace test, desktop clippy/test, `cargo run -p easyoffice-app -- --self-test`), 실 WebKit `EO_ONLY=pd495`·`EO_ONLY=pd498`.
+- **Revisit when** keyring 4.x 단일 의존성 정리, Linux keyutils 저장소 병행, 또는 키체인 항목 일괄 삭제·조회 UX를 확장할 때.

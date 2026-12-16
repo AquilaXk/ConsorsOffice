@@ -250,11 +250,14 @@
         if (!Object.hasOwn(keysByProvider, k)) delete keyUrlsByProvider[k];
       }
       const discoveredByProvider = sanitizeDiscovered(raw.discoveredByProvider);
+      const keychainNotice = cleanBoundedStr(raw.keychainNotice, 512);
       return {
         ...prefs,
         keysByProvider,
         keyUrlsByProvider,
         discoveredByProvider,
+        keychainEnabled: Boolean(raw.keychainEnabled),
+        keychainNotice,
         includeSecrets: true,
       };
     }
@@ -272,6 +275,9 @@
       }
       if (Object.hasOwn(src, "reasoningEffort") && src.reasoningEffort !== undefined) {
         out.reasoningEffort = cleanEffort(src.reasoningEffort, catalog?.DEFAULT_REASONING_EFFORT || "medium");
+      }
+      if (Object.hasOwn(src, "keychainEnabled") && typeof src.keychainEnabled === "boolean") {
+        out.keychainEnabled = src.keychainEnabled;
       }
       if (src.urlsByProvider && typeof src.urlsByProvider === "object") {
         const urls = src.urlsByProvider instanceof Map

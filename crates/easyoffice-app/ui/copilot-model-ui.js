@@ -30,6 +30,12 @@
     let dialogDirty = false;
     let dialogOverrideKind = "";
     let suppressingDialogDirty = false;
+    const keychainUi = host.__EASYOFFICE_COPILOT_KEYCHAIN_UI__?.createKeychainUiController?.({
+      document,
+      isDesktopMode: () => Boolean(prefsStore?.isDesktopMode?.()),
+      isDialogDirty: () => dialogDirty,
+      onDirty: () => { dialogDirty = true; },
+    }) || null;
 
     const withSuppressedDirty = (fn) => {
       const prev = suppressingDialogDirty;
@@ -142,6 +148,7 @@
         replaceMap(keyUrlsByProvider, snap.keyUrlsByProvider);
         replaceMap(discoveredByProvider, snap.discoveredByProvider);
       }
+      keychainUi?.applySnapshot(snap);
       const prov = catalog.getProvider(providerKind);
       providerBaseUrl = providerKind ? (urlsByProvider.get(providerKind) || prov?.defaultBaseUrl || "") : "";
       if (isMenuOpen) {
@@ -579,6 +586,7 @@
         if (keyInput) keyInput.placeholder = keysByProvider.get(kind) ? "저장됨" : "";
         const clearBtn = byId("btn-copilot-clear-key");
         if (clearBtn) clearBtn.hidden = !keysByProvider.get(kind);
+        keychainUi?.syncDialog();
       });
     }
 
@@ -778,11 +786,18 @@
         keyUrlsByProvider.delete(draft.kind);
         patch.keyUpdates = { [draft.kind]: { apiKey: null } };
       }
+      keychainUi?.applyToPatch(patch);
 
+      const res = await persistSharedPatch(patch);
+      const outcome = keychainUi?.handleCommitResult?.(res, statusEl) || { keepOpen: false };
+      if (outcome.keepOpen) {
+        syncModelButton();
+        onChanged?.();
+        return;
+      }
       closeDialog();
       syncModelButton();
       onChanged?.();
-      await persistSharedPatch(patch);
     }
 
     function bindMenuKeyboard() {
@@ -833,7 +848,7 @@
       });
     }
 
-    function clearStoredKeyForDialogKind() {
+    async function clearStoredKeyForDialogKind() {
       const kind = byId("copilot-provider-kind")?.value || "openai";
       keysByProvider.delete(kind);
       keyUrlsByProvider.delete(kind);
@@ -843,7 +858,8 @@
       if (statusEl) statusEl.textContent = "API 키를 삭제했습니다.";
       syncModelButton();
       onChanged?.();
-      void persistSharedPatch({ keyUpdates: { [kind]: { apiKey: null } } });
+      const res = await persistSharedPatch({ keyUpdates: { [kind]: { apiKey: null } } });
+      keychainUi?.handleDeleteResult?.(res, statusEl, "API 키를 삭제했습니다.");
     }
 
     function bind() {
@@ -908,6 +924,7 @@
         dialogOverrideKind = "";
         clearKeyField();
       });
+      keychainUi?.bind?.();
       bindMenuKeyboard();
       host.addEventListener?.("focus", () => { void syncSharedState(); });
       void syncSharedState();

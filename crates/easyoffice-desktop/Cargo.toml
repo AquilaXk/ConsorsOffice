@@ -73,6 +73,9 @@ roxmltree = "0.20"
 
 # PD-103: update check and copilot HTTPS over the OS TLS stack (no bundled TLS library).
 native-tls = "0.2"
+# PD-498: copilot API key opt-in OS keychain (macOS Keychain, Windows Credential Manager,
+# Linux Secret Service through pure-Rust zbus with no libdbus link).
+keyring = { version = "3.6.3", features = ["apple-native", "windows-native", "async-secret-service", "async-io", "crypto-rust"] }
 # Signed in-app update (PD-103): download, minisign verification and install run in Rust only; the
 # plugin is registered but its JS commands are never granted to a window. OS TLS like the check above
 # (no bundled rustls); the `zip` feature (legacy zip updater packages) is not needed.

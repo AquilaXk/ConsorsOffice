@@ -8,6 +8,7 @@ mod app_commands;
 mod app_quit;
 mod confirm_dialog;
 mod copilot_http;
+mod copilot_keychain;
 mod copilot_shared;
 mod dialog_safe;
 mod doc_hwp;

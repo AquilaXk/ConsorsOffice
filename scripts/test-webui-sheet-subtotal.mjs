@@ -200,10 +200,21 @@ test("a whole-sheet selection is cut to the data and a SUBTOTAL row the user bui
     await flushAsyncTurns(10);
   };
   await select("A1:XFD1048576");
-  const started = Date.now();
-  h.userClick(h.document.querySelector('.md-item[data-sheet-act="subtotal"]'));
-  await flushAsyncTurns(10);
-  assert.ok(Date.now() - started < 3000, "Ctrl+A reads the used range, not 17 billion cells");
+  // The whole-sheet selection is cut to the used range: refOf is called for the used cells, not for 17 billion coordinates.
+  const refs = h.host.__EASYOFFICE_SHEET_REFS__;
+  const originalRefOf = refs.refOf;
+  let refOfCalls = 0;
+  refs.refOf = (row, col) => {
+    refOfCalls += 1;
+    return originalRefOf(row, col);
+  };
+  try {
+    h.userClick(h.document.querySelector('.md-item[data-sheet-act="subtotal"]'));
+    await flushAsyncTurns(10);
+  } finally {
+    refs.refOf = originalRefOf;
+  }
+  assert.ok(refOfCalls > 0 && refOfCalls < 10000, `Ctrl+A read ${refOfCalls} references, not the whole sheet grid`);
   const feedback = get("status-command-feedback").textContent;
   assert.ok(get("sheet-subtotal-dialog").open || feedback !== "", "it opened or said why not: " + feedback);
   if (get("sheet-subtotal-dialog").open) get("sheet-subtotal-dialog").close();

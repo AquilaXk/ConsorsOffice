@@ -187,10 +187,11 @@ test("an RTF over the length bound is not read (fail-closed)", async () => {
 test("an <img start without an end, repeated, is read in one pass", async () => {
   const html = "<img ".repeat(400000);
   const rtf = `{\\rtf1 ${pict("\\pngblip", PNG)}}`;
-  const start = process.hrtime.bigint();
-  assert.equal(images.needsRtfImageInlining(html, rtf), false);
-  assert.equal(await images.inlineOfficeClipboardImages(html, rtf, {}), html);
-  assert.ok(Number(process.hrtime.bigint() - start) / 1e6 < 1500);
+  const { result: needs, scanned: needsScanned } = scannedChars(() => images.needsRtfImageInlining(html, rtf));
+  assert.equal(needs, false);
+  const inline = scannedChars(() => images.inlineOfficeClipboardImages(html, rtf, {}));
+  assert.equal(await inline.result, html);
+  assert.ok(needsScanned + inline.scanned <= 16 * html.length, `scanned ${needsScanned + inline.scanned} characters of ${html.length}`);
 });
 
 // ---- EMF -----------------------------------------------------------------------------------------------------

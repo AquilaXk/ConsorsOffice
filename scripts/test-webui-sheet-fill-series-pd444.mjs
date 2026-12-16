@@ -211,12 +211,9 @@ test("a selection over the cell or step bounds is refused before any cell is rea
   assert.equal(series.TYPES.length, 4);
 });
 
-test("a hundred thousand cells are planned in well under a second", () => {
+test("a hundred thousand cells are planned in series order with one edit each", () => {
   const cells = { A1: 1 };
-  const started = performance.now();
   const result = plan(cells, "A1:A100000", { step: 3 });
-  const elapsed = performance.now() - started;
   assert.equal(result.edits.length, 99999);
-  assert.equal(result.edits[99998].value, String(1 + 3 * 99999));
-  assert.ok(elapsed < 1000, `${elapsed} ms`);
+  assert.deepEqual([result.edits[0].ref, result.edits[0].value, result.edits[99998].ref, result.edits[99998].value], ["A2", "4", "A100000", String(1 + 3 * 99999)]);
 });

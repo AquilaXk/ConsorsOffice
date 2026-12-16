@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { open, answer } from "./test-support/copilot-open.mjs";
+import { scannedWork } from "./test-support/scanned-work.mjs";
 
 // The HTML table a copilot answer carries as text is read in one pass over the text. The first version used lazy regular
 // expressions that scan to the end of the text from every `<tr>` and `<td>` that has no end tag, which is quadratic.
@@ -75,9 +76,8 @@ test("many rows and cells without an end tag are read in linear time", async () 
     `<table>${"<tr><td>a</td>".repeat(40_000)}</table>`,
   ];
   for (const input of unclosed) {
-    const started = Date.now();
-    parse(input);
-    const took = Date.now() - started;
-    assert.ok(took < 1000, `${input.length} characters took ${took} ms`);
+    const { result, scanned } = scannedWork(() => parse(input));
+    assert.ok(result === null || result.rows.length <= MAX_TABLE_ROWS, "the table reader stops at its row bound");
+    assert.ok(scanned <= 8 * input.length, `scanned ${scanned} characters of ${input.length}`);
   }
 });

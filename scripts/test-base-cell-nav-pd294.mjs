@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { loadUiModule } from "./test-support/load-ui-module.mjs";
+import { scannedWork } from "./test-support/scanned-work.mjs";
 
 // PD-294 the pure parts of the cell selection of the BASE datasheet: item scroll offset (`base-virtual.js`),
 // the keys and moves (`base-cell-nav.js`, on the movement rules of `sheet-nav.js`), and clipboard text.
@@ -225,9 +226,21 @@ test("updateCells with nothing that can be written is a failure with the first r
 
 test("updateCells checks a relation without building the index again for each cell: 10,000 edits of a table of 10,000 records", () => {
   const state = twoTables(10000), edits = Array.from({ length: 10000 }, (_, i) => ({ recordId: "r" + i, fieldId: "f4", value: ["c" + (i % 50)] }));
+  // The two tables hold 10,000 + 50 records: one index build reads each record once, then every edit looks it up in the map.
+  // A fresh index per cell (or a linear scan of the records) reads the record arrays far more than twice.
+  let recordReads = 0;
+  for (const table of state.tables) {
+    table.records = new Proxy(table.records, {
+      get(target, prop, receiver) {
+        if (typeof prop === "string" && /^\d+$/.test(prop)) recordReads += 1;
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+  }
   const started = performance.now(), res = M.updateCells(state, "t1", edits), took = performance.now() - started;
   assert.deepEqual([res.applied, res.failed], [10000, 0]);
-  assert.ok(took < 1500, `${took.toFixed(0)} ms`);
+  assert.ok(recordReads <= 2 * (10000 + 50), `read ${recordReads} record slots`);
+  console.log(`PD-294 updateCells (10,000 edits): ${took.toFixed(0)} ms, ${recordReads} record reads`);
 });
 
 // ---- the text of the clipboard ----
@@ -264,11 +277,13 @@ test("a paste over the limits is refused whole: too long, too many rows, too man
 });
 
 test("hostile clipboard text is read in one pass: quotes, no end, a million cells of one character", () => {
-  const started = performance.now();
-  assert.equal(N.parseTsv('"'.repeat(2_000_000)).length, 1);
-  assert.equal(N.parseTsv('""'.repeat(1_000_000)).length, 1);
-  assert.deepEqual(N.parseTsv('"' + "a\t".repeat(1_000_000)).map((row) => row.length), [1], "an open quote swallows the tabs: one cell");
-  const lines = N.parseTsv("x\ty\n".repeat(5000));
+  const inputs = ['"'.repeat(2_000_000), '""'.repeat(1_000_000), '"' + "a\t".repeat(1_000_000), "x\ty\n".repeat(5000)];
+  const totalChars = inputs.reduce((sum, text) => sum + text.length, 0);
+  const { result: [quotes, pairs, open, lines], scanned } = scannedWork(() => inputs.map((text) => N.parseTsv(text)));
+  assert.equal(quotes.length, 1);
+  assert.equal(pairs.length, 1);
+  assert.deepEqual(open.map((row) => row.length), [1], "an open quote swallows the tabs: one cell");
   assert.equal(lines.length, 5000);
-  assert.ok(performance.now() - started < 3000, `parsed in ${(performance.now() - started).toFixed(0)} ms`);
+  // One length check and one pass over each input: a rescan per delimiter or quote grows past the input length.
+  assert.ok(scanned <= 8 * totalChars, `scanned ${scanned} characters of ${totalChars}`);
 });

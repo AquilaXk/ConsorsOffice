@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { loadUiModule } from "./test-support/load-ui-module.mjs";
+import { scannedWork } from "./test-support/scanned-work.mjs";
 
 // PD-268: the stream channel (ordered pieces), the partial JSON reader, the Markdown joiner and one request's stream session.
 
@@ -152,11 +153,13 @@ test("a plain-text answer streams as it is and a rewritten reply starts the join
 });
 
 test("a hostile stream cannot make the live reader throw or spin: deep nesting, an endless string, a gap of garbage", () => {
-  const started = performance.now();
-  assert.equal(extractReply("{" + "[".repeat(MAX_LIVE_PARSE_CHARS - 2)), "", "a deep nesting is read as no reply, not as a crash");
-  assert.equal(extractReply('{"reply":"' + "가".repeat(MAX_LIVE_PARSE_CHARS - 20)).length, MAX_LIVE_PARSE_CHARS - 20);
-  assert.equal(extractReply('{"reply" "x"} }}} {{{'), "");
-  assert.ok(performance.now() - started < 2000, "bounded work for the largest live text");
+  const inputs = ["{" + "[".repeat(MAX_LIVE_PARSE_CHARS - 2), '{"reply":"' + "가".repeat(MAX_LIVE_PARSE_CHARS - 20), '{"reply" "x"} }}} {{{'];
+  const totalChars = inputs.reduce((sum, text) => sum + text.length, 0);
+  const { result: [deep, endless, gap], scanned } = scannedWork(() => inputs.map((raw) => extractReply(raw)));
+  assert.equal(deep, "", "a deep nesting is read as no reply, not as a crash");
+  assert.equal(endless.length, MAX_LIVE_PARSE_CHARS - 20);
+  assert.equal(gap, "");
+  assert.ok(scanned <= 8 * totalChars, `scanned ${scanned} characters of ${totalChars}`);
   const session = createStreamSession({ requestId: "h", onText: () => {} });
   // 평범한 글은 상한 안에서만 보이고, 넘으면 그 뒤 조각은 받지 않는다(최종 응답이 온전한 글을 갖고 있다).
   let taken = 0;

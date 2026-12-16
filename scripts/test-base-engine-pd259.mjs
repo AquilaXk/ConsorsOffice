@@ -211,6 +211,15 @@ test("PD-259 단일 패스 필터(AND/OR)·다중 정렬·그룹화 집계 및 5
   ];
   tbl.groupByFieldId = "fld-2";
 
+  // One index build reads the 5,000 records once, then the projection loop reads them once: a repeated scan per
+  // filter or sort (or a fresh index per record) reads the record array many more times than two passes.
+  let recordReads = 0;
+  tbl.records = new Proxy(tbl.records, {
+    get(target, prop, receiver) {
+      if (typeof prop === "string" && /^\d+$/.test(prop)) recordReads += 1;
+      return Reflect.get(target, prop, receiver);
+    },
+  });
   const t0 = performance.now();
   const q = M.queryTableView(state, tbl.id);
   const elapsedMs = performance.now() - t0;
@@ -222,8 +231,8 @@ test("PD-259 단일 패스 필터(AND/OR)·다중 정렬·그룹화 집계 및 5
   assert.equal(q.rows[0].values[fCalc.id], Math.round(q.rows[0].values["fld-4"] * 0.9));
   const groupSum = q.groups.reduce((acc, g) => acc + g.numericSums["fld-4"], 0);
   assert.equal(groupSum, q.numericSums["fld-4"]);
-  assert.ok(elapsedMs < 1500, `5,000-record single-pass query took ${elapsedMs.toFixed(2)} ms`);
-  console.log(`PD-259 bench (5,000 records formula+filter+sort+group): ${elapsedMs.toFixed(2)} ms`);
+  assert.ok(recordReads <= 3 * 5000, `the single-pass query read ${recordReads} record slots`);
+  console.log(`PD-259 bench (5,000 records formula+filter+sort+group): ${elapsedMs.toFixed(2)} ms, ${recordReads} record reads`);
 
   // OR conjunction test
   tbl.filterConjunction = "or";

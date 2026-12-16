@@ -3,18 +3,16 @@ import assert from "node:assert/strict";
 import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
 import { makeFixtureFile, pickFile } from "./test-support/fixture-files.mjs";
 import { switchModule } from "./test-support/modules.mjs";
+import { scannedWork } from "./test-support/scanned-work.mjs";
 
 // The HTML on the clipboard is untrusted: every pattern that reads it finishes in linear time on hostile input, every size is
 // bounded and a block over a bound is refused whole with the reason, never cut. The merges and the cells one paste writes are
 // bounded too, and the layout takes a pasted block's merges in one pass.
 
-const BUDGET_MS = 200;
-const within = (label, fn) => {
-  const t0 = performance.now();
-  const out = fn();
-  const ms = performance.now() - t0;
-  assert.ok(ms < BUDGET_MS, `${label} took ${ms.toFixed(0)} ms (limit ${BUDGET_MS})`);
-  return out;
+const assertScanned = (label, units, run, factor = 8) => {
+  const { result, scanned } = scannedWork(run);
+  assert.ok(scanned <= factor * units, `${label} scanned ${scanned} characters of ${units}`);
+  return result;
 };
 
 async function open() {
@@ -24,14 +22,16 @@ async function open() {
   await pickFile(h.document, makeFixtureFile("한도.xlsx", { sheets: [{ name: "한도", cells: [{ ref: "A1", raw: "가" }] }] }));
   await flushAsyncTurns(12);
   const win = h.document.defaultView;
+  let domParses = 0;
   win.DOMParser = class {
     parseFromString(html) {
+      domParses += 1;
       const root = h.document.createElement("div");
       root.innerHTML = html;
       return { documentElement: root };
     }
   };
-  return { h, win, api: win.__EASYOFFICE_SHEET_CLIP_HTML__, codec: win.__EASYOFFICE_SHEET_STYLE_CODEC__ };
+  return { h, win, parses: () => domParses, api: win.__EASYOFFICE_SHEET_CLIP_HTML__, codec: win.__EASYOFFICE_SHEET_STYLE_CODEC__ };
 }
 
 const parseWith = (ctx, html) => ctx.api.parseClipboardHtml(html, { styleFromPayload: ctx.codec.styleFromPayload });
@@ -40,14 +40,21 @@ test("the size bound is 8 MiB and is checked before anything reads the HTML", as
   const ctx = await open();
   assert.equal(ctx.api.LIMITS.HTML_CHARS, 8 * 1024 * 1024);
   const huge = "<td ".repeat(Math.ceil(ctx.api.LIMITS.HTML_CHARS / 4) + 1);
-  assert.deepEqual(within("an over-size HTML", () => parseWith(ctx, huge)), { refused: "size" });
+  const before = ctx.parses();
+  const { result, scanned } = scannedWork(() => parseWith(ctx, huge));
+  assert.deepEqual(result, { refused: "size" });
+  assert.equal(scanned, 0, "the size check reads none of the HTML");
+  assert.equal(ctx.parses(), before, "the DOM parser is not called for an over-size HTML");
 });
 
 test("the markers of a spreadsheet program are looked for in the first 64 KiB only, without an open-ended pattern", async () => {
   const { api } = await open();
-  const hostile = "<td ".repeat(2_000_000);
-  assert.equal(within("the marker scan of 8 MB of open tags", () => api.htmlIsFromSpreadsheet(hostile)), false);
-  assert.equal(within("the marker scan of 8 MB of class words", () => api.htmlIsFromSpreadsheet("<td class ".repeat(800_000))), false);
+  for (const [label, hostile] of [["8 MB of open tags", "<td ".repeat(2_000_000)], ["8 MB of class words", "<td class ".repeat(800_000)]]) {
+    const slices = [];
+    const limited = { slice: (start, end) => (slices.push([start, end]), hostile.slice(start, end)) };
+    assert.equal(api.htmlIsFromSpreadsheet(limited), false, label);
+    assert.deepEqual(slices, [[0, api.LIMITS.MARKER_CHARS]], `${label}: only the first 64 KiB is read`);
+  }
   const late = "x".repeat(70_000) + "<td class=xl65>";
   assert.equal(api.htmlIsFromSpreadsheet(late), false, "a marker past the first 64 KiB is not looked for");
   assert.equal(api.htmlIsFromSpreadsheet("<td class=xl65>"), true);
@@ -55,11 +62,15 @@ test("the markers of a spreadsheet program are looked for in the first 64 KiB on
 
 test("the rule scanner and the comment remover are single passes", async () => {
   const { api } = await open();
-  within("a selector with no end", () => api.readStyleRules(["a".repeat(150_000) + "{" + "b".repeat(150_000)]));
-  within("comment openers with no end", () => api.readStyleRules(["/*".repeat(250_000)]));
-  within("braces", () => api.readStyleRules(["{".repeat(200_000)]));
-  within("closing braces", () => api.readStyleRules(["}".repeat(200_000)]));
-  within("an at-rule that never closes", () => api.readStyleRules(["@media x {" + "a{b:c}".repeat(50_000)]));
+  for (const [label, sheets] of [
+    ["a selector with no end", ["a".repeat(150_000) + "{" + "b".repeat(150_000)]],
+    ["comment openers with no end", ["/*".repeat(250_000)]],
+    ["braces", ["{".repeat(200_000)]],
+    ["closing braces", ["}".repeat(200_000)]],
+    ["an at-rule that never closes", ["@media x {" + "a{b:c}".repeat(50_000)]],
+  ]) {
+    assertScanned(label, sheets.reduce((sum, text) => sum + text.length, 0), () => api.readStyleRules(sheets));
+  }
   const rules = api.readStyleRules(["/* a */ .x { color: #ff0000 } /* open"]);
   assert.deepEqual([...rules.keys()], [".x"], "an unterminated comment ends the text");
 });
@@ -72,21 +83,29 @@ test("a declaration value longer than 256 characters is dropped, the others of i
 
 test("a number and a border value are read in linear time whatever their length", async () => {
   const { api } = await open();
-  assert.equal(within("pxOf on a long digit run", () => api.pxOf("1".repeat(200_000) + "x")), null);
-  assert.equal(within("pxOf on a long fraction", () => api.pxOf("1." + "1".repeat(200_000) + "x")), null);
+  const digits = "1".repeat(200_000) + "x";
+  assert.equal(assertScanned("pxOf on a long digit run", digits.length, () => api.pxOf(digits)), null);
+  const fraction = "1." + "1".repeat(200_000) + "x";
+  assert.equal(assertScanned("pxOf on a long fraction", fraction.length, () => api.pxOf(fraction)), null);
   assert.equal(api.pxOf(".5pt"), 0.5 * (4 / 3));
   assert.equal(api.pxOf("12px"), 12);
-  assert.equal(within("edgeOf on blanks", () => api.edgeOf(" ".repeat(200_000) + "(")), "thin:000000");
-  assert.equal(within("edgeOf on open parentheses", () => api.edgeOf("(".repeat(100_000) + " solid")), "thin:000000");
+  const blanks = " ".repeat(200_000) + "(";
+  assert.equal(assertScanned("edgeOf on blanks", blanks.length, () => api.edgeOf(blanks)), "thin:000000");
+  const opens = "(".repeat(100_000) + " solid";
+  assert.equal(assertScanned("edgeOf on open parentheses", opens.length, () => api.edgeOf(opens)), "thin:000000");
   assert.equal(api.edgeOf("1.5pt double rgb(255, 0, 0)"), "double:ff0000");
   assert.equal(api.edgeOf(".5pt dashed windowtext"), "dashed:000000");
 });
 
-test("a style attribute and a whole table of hostile styles are read in time", async () => {
+test("a style attribute and a whole table of hostile styles are read in one pass", async () => {
   const ctx = await open();
   const long = " ".repeat(100_000);
-  within("blanks in a style attribute", () => parseWith(ctx, `<table><tr><td style="color:${long}red;font-weight:${long}">a</td></tr></table>`));
-  within("many declarations", () => parseWith(ctx, `<table><tr><td style="${"a:b;".repeat(40_000)}">a</td></tr></table>`));
+  const blanksHtml = `<table><tr><td style="color:${long}red;font-weight:${long}">a</td></tr></table>`;
+  const blanks = assertScanned("blanks in a style attribute", blanksHtml.length, () => parseWith(ctx, blanksHtml));
+  assert.ok(blanks.block, "the table within the bounds is read");
+  const manyHtml = `<table><tr><td style="${"a:b;".repeat(40_000)}">a</td></tr></table>`;
+  const many = assertScanned("many declarations", manyHtml.length, () => parseWith(ctx, manyHtml));
+  assert.ok(many.block, "a repeated declaration is one property, within the declaration bound");
 });
 
 test("style sheets over the bounds are refused whole, with the reason", async () => {
@@ -119,12 +138,12 @@ test("a paste of a block that would write more merges or cells than the bound is
   const grid = { MAX_ROWS: 1048576, MAX_COLS: 16384, DEFAULT_COL_W: 96, refOf: (r, c) => r + ":" + c };
   const one = { rows: null, rich: true, c1: 0, cols: 2, cells: [[{ value: "a", formula: "" }, null]], widths: [], merges: [{ r1: 0, c1: 0, r2: 0, c2: 1 }] };
   const target = { r1: 1, c1: 1, r2: max + 1, c2: 2 };
-  assert.deepEqual(within("the merge plan", () => core.planMerges({ snap: one, mode: "all", transpose: false, target, grid })), { refused: "merges" });
+  assert.deepEqual(core.planMerges({ snap: one, mode: "all", transpose: false, target, grid }), { refused: "merges" });
   assert.equal(core.refusalOf({ snap: one, mode: "all", transpose: false, target }), "merges");
   const cell = { rows: null, c1: 0, cols: 1, cells: [[{ value: "a", formula: "" }]], widths: [] };
   assert.equal(core.refusalOf({ snap: cell, mode: "all", transpose: false, target: { r1: 1, c1: 1, r2: 2_000_001, c2: 1 } }), "cells");
   assert.equal(core.refusalOf({ snap: cell, mode: "all", transpose: false, target: { r1: 1, c1: 1, r2: 2_000_000, c2: 1 } }), null);
-  assert.equal(within("a whole-sheet target", () => core.refusalOf({ snap: cell, mode: "all", transpose: false, target: { r1: 1, c1: 1, r2: 1048576, c2: 16384 } })), "cells");
+  assert.equal(core.refusalOf({ snap: cell, mode: "all", transpose: false, target: { r1: 1, c1: 1, r2: 1048576, c2: 16384 } }), "cells");
   assert.equal(core.refusalOf({ snap: one, mode: "values", transpose: false, target: { r1: 1, c1: 1, r2: max + 1, c2: 2 } }), null, "merges only count for the modes that write them");
 });
 
@@ -133,7 +152,7 @@ test("the layout takes the merges of a block in one pass and one version step", 
   const layout = win.__EASYOFFICE_SHEET_LAYOUT__;
   const list = Array.from({ length: 60000 }, (_, i) => ({ r1: i * 2 + 1, c1: 1, r2: i * 2 + 1, c2: 2 }));
   const before = layout.version();
-  within("60,000 merges", () => layout.addMerges("한도", list));
+  layout.addMerges("한도", list);
   assert.equal(layout.version(), before + 1, "one touch");
   assert.equal(layout.mergesIn("한도", 1, 1, 10, 2).length, 5);
   layout.addMerges("한도", [{ r1: 5, c1: 5, r2: 5, c2: 5 }, { r1: 9, c1: 6, r2: 8, c2: 6 }]);
@@ -153,15 +172,16 @@ const paste = async (d, html, text, target = d.activeElement) => {
 };
 
 test("a 12 MB HTML on the clipboard pastes the text at once and says why the format was left", async () => {
-  const { h } = await open();
+  const ctx = await open();
+  const { h } = ctx;
   const d = h.document;
   const start = cell(d, "C3");
   start.dispatchEvent({ type: "mousedown", target: start, button: 0, bubbles: true });
   start.dispatchEvent({ type: "mouseup", target: start, bubbles: true });
   await flushAsyncTurns(2);
-  const t0 = performance.now();
+  const before = ctx.parses();
   await paste(d, "<td ".repeat(3_000_000), "글자");
-  assert.ok(performance.now() - t0 < 3000, "no pattern runs over the HTML before the size check");
+  assert.equal(ctx.parses(), before, "the DOM parser is not called for an over-size HTML");
   assert.equal(cell(d, "C3").textContent, "글자");
   assert.match(feedback(d), /서식 없이 글자만/);
 });

@@ -103,11 +103,9 @@ test("the shown cells of a whole-sheet selection stop at the used range and refu
   const view = { ...viewOf(cells), rowHidden: (row) => hiddenRows.has(row), colHidden: (col) => hiddenCols.has(col) };
   let walked = 0;
   const counting = { ...view, rowHidden: (row) => (walked += 1, view.rowHidden(row)), colHidden: (col) => (walked += 1, view.colHidden(col)) };
-  const started = Date.now();
   const found = special.findSpecial(counting, { kind: "visible", scope: [{ r1: 1, c1: 1, r2: MAX_ROWS, c2: MAX_COLS }] });
   assert.equal(found.error, "ranges");
   assert.ok(walked <= 4100, "only the used lines were looked at, not a million: " + walked);
-  assert.ok(Date.now() - started < 1000);
   // a few runs are fine: nothing hidden is one rectangle of the used range
   assert.deepEqual(special.findSpecial(viewOf(SHEET), { kind: "visible", scope: [{ r1: 1, c1: 1, r2: MAX_ROWS, c2: MAX_COLS }] }).ranges, [{ r1: 1, c1: 1, r2: 5, c2: 2 }]);
 });

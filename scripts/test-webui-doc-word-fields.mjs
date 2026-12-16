@@ -243,11 +243,9 @@ test("nested references do not grow with the depth, and a result is cut at 4,096
     next.appendChild(marker(h, "end", "b" + i));
     h.editor.appendChild(next);
   }
-  const started = Date.now();
   api(h).updateFields(h.editor);
   const last = h.editor.lastChild.querySelectorAll("[data-eo-field-code]")[1];
   assert.equal(last.textContent, "", "a reference does not carry the result of the references inside the text it names");
-  assert.ok(Date.now() - started < 1000);
   const long = h.document.createElement("p");
   long.appendChild(marker(h, "start", "긴글"));
   long.appendChild(h.document.createTextNode("가".repeat(10000)));
@@ -291,8 +289,19 @@ test("many references are resolved from one pass over the document", async () =>
     refs.push(refField(h, "m" + i));
     para.appendChild(refs[i]);
   }
-  const started = Date.now();
-  assert.equal(api(h).updateFields(h.editor), 400);
-  assert.ok(Date.now() - started < 1000);
+  const original = h.editor.querySelectorAll.bind(h.editor);
+  let queries = 0;
+  h.editor.querySelectorAll = (...args) => {
+    queries += 1;
+    return original(...args);
+  };
+  let changed;
+  try {
+    changed = api(h).updateFields(h.editor);
+  } finally {
+    h.editor.querySelectorAll = original;
+  }
+  assert.equal(changed, 400);
+  assert.ok(queries > 0 && queries <= 2, `the field update queried the document ${queries} times instead of one pass`);
   assert.deepEqual([refs[0].textContent, refs[399].textContent], ["글0", "글399"]);
 });

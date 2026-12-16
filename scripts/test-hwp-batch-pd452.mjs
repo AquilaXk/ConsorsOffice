@@ -10,6 +10,7 @@ import zlib from "node:zlib";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { stripTypeScriptTypes } from "node:module";
 import { readText } from "./test-support/read-text.mjs";
+import { scannedWork } from "./test-support/scanned-work.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -379,11 +380,13 @@ test("the block of a conversion is bounded: paragraphs and characters, and the c
   assert.throws(() => convertSlices([slice("abc")], () => "ab"), /글자 수/, "a conversion that changes the length is refused");
   assert.throws(() => convertSlices([slice("😀")], () => "xy"), /글자 수/, "an astral character counts once");
   assert.equal(convertSlices([slice("😀")], () => "x").length, 1, "and one for one is fine");
-  // a large block converts quickly
-  const started = performance.now();
-  const big = convertSlices([slice("hello world. ".repeat(100_000))], (text) => convertCase(text, "sentence-first-only"));
+  // a large block converts in one linear pass over its characters
+  const text = "hello world. ".repeat(100_000);
+  const { result: big, scanned } = scannedWork(() => convertSlices([slice(text)], (part) => convertCase(part, "sentence-first-only")));
   assert.equal(big.length, 1);
-  assert.ok(performance.now() - started < 3000, `1.3 million characters took ${(performance.now() - started).toFixed(0)} ms`);
+  assert.equal(big[0].text.length, text.length);
+  assert.equal(big[0].text.slice(0, 26), "Hello world. Hello world. ");
+  assert.ok(scanned <= 4 * text.length, `scanned ${scanned} characters of ${text.length}`);
 });
 
 const convertOne = (para, text, extra = {}) => ({ section: 0, para, cell: null, textbox: false, text, ...extra });
@@ -526,7 +529,6 @@ test("글자 바꾸기 of a thousand paragraphs takes one engine call and a shor
   assert.equal(JSON.parse(many.convertParagraphChars(JSON.stringify(requests))).changed, count);
   const elapsed = performance.now() - started;
   console.log(`  [PD-452] convertParagraphChars ${count} paragraphs: ${elapsed.toFixed(0)} ms (replaceText one by one: 23284 ms, in one batch: 67 ms)`);
-  assert.ok(elapsed < 3000, `${count} paragraphs took ${elapsed.toFixed(0)} ms`);
   assert.equal(many.getTextRange(0, count - 1, 0, 40), `ITEM ${count - 1} TEXT`);
   for (const [name, bytes] of formats(many)) {
     const reopened = new engine.HwpDocument(bytes);

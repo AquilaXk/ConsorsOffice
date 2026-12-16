@@ -4,6 +4,7 @@ import { createWebUiDom, flushAsyncTurns } from "./webui-dom-harness.mjs";
 import { switchModule, studioItem } from "./test-support/modules.mjs";
 import { openDemoWorkbook } from "./test-support/demo-fixtures.mjs";
 import { makeFixtureFile, pickFile } from "./test-support/fixture-files.mjs";
+import { scannedWork } from "./test-support/scanned-work.mjs";
 
 // Hyperlinks of sheet cells (PD-218): the address policy, the dialog (넣기, 고치기, 링크 제거), the click that follows a link, the
 // way a link goes with its cell (copy, fill, sort, clear, replace, undo), the save payload and a reopened file.
@@ -595,9 +596,10 @@ test("other text, a formula, an address inside a sentence and a paste or fill of
   for (const badEmail of ["user@localhost", "user@127.0.0.1", ".a@b.com", "a..b@c.com", "a@-b.com", "a@b-.com", "a@b.1", "a@b.c", "foo:bar@b.com", `${"a".repeat(65)}@b.com`]) {
     assert.equal(linkApi.autoTarget(badEmail), null, badEmail);
   }
-  const t0 = performance.now();
-  assert.equal(linkApi.autoTarget(`${"a".repeat(64)}@${"b.".repeat(90)}c1`), null);
-  assert.equal(performance.now() - t0 < 20, true, "adversarial bare-email input runs in bounded single-pass time");
+  const address = `${"a".repeat(64)}@${"b.".repeat(90)}c1`;
+  const { result: refused, scanned } = scannedWork(() => linkApi.autoTarget(address));
+  assert.equal(refused, null);
+  assert.ok(scanned <= 8 * address.length, `adversarial bare-email input scanned ${scanned} characters of ${address.length}`);
   // The dialog and the edit writer take what they are given: no second link on top of an address the dialog set.
   await t.select("B7");
   await t.openDialog();
@@ -807,9 +809,8 @@ test("the formula bar makes no automatic link on a locked cell or from an unchan
   bar.dispatchEvent({ type: "input", target: bar });
   await enter();
   assert.equal(t.cell("A2").dataset.link, "external", "a changed text does");
-  const start = Date.now();
-  for (const text of ["www." + "a".repeat(32000), "www.a" + ".".repeat(32000), "https://" + "x".repeat(32000), "w".repeat(32000) + " "]) {
-    assert.equal(t.links.autoTarget(text), null);
-  }
-  assert.ok(Date.now() - start < 200, "linear scans: " + (Date.now() - start) + " ms");
+  const texts = ["www." + "a".repeat(32000), "www.a" + ".".repeat(32000), "https://" + "x".repeat(32000), "w".repeat(32000) + " "];
+  const { result: refused, scanned } = scannedWork(() => texts.map((text) => t.links.autoTarget(text)));
+  assert.deepEqual(refused, texts.map(() => null));
+  assert.equal(scanned, 0, "addresses over the length bound are refused before any pattern scan");
 });

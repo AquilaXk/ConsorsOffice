@@ -36,9 +36,18 @@ const change = (kind, label, before, after) => ({ kind, label, before, after });
 test("a preview range past the end of the document is held inside it and answers at once", async () => {
   const { ops } = await openExtOps();
   const entries = [];
-  const started = Date.now();
-  ops.hwpEntries({ kind: "doc.replace_paragraphs", startIndex: 0, endIndex: 2e9, blocks: [{ text: "새 글" }] }, entries, change);
-  assert.ok(Date.now() - started < 1000, "no loop over two billion paragraphs");
+  const originalGet = Map.prototype.get;
+  let mapReads = 0;
+  Map.prototype.get = function (key) {
+    mapReads += 1;
+    return originalGet.call(this, key);
+  };
+  try {
+    ops.hwpEntries({ kind: "doc.replace_paragraphs", startIndex: 0, endIndex: 2e9, blocks: [{ text: "새 글" }] }, entries, change);
+  } finally {
+    Map.prototype.get = originalGet;
+  }
+  assert.ok(mapReads <= PARAGRAPHS.length, `read ${mapReads} paragraph slots for a range of two billion`);
   assert.equal(entries.length, 1);
   assert.equal(entries[0].label, "문단 1~3");
   assert.equal(entries[0].before, PARAGRAPHS.join("\n"));

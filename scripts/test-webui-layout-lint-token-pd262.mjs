@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createWorkspaceHarness } from "./webui-dom-harness.mjs";
+import { scannedWork } from "./test-support/scanned-work.mjs";
 
 // PD-262: the page's template-token check walks the text once, like the engine's
 // `contains_template_token`, so a text of many unclosed "{{" openers does not cost O(n^2).
@@ -20,8 +21,7 @@ test("containsTemplateToken keeps its meaning and scans unclosed openers in line
   assert.equal(has(null), false);
 
   const hostile = "{{".repeat(800_000) + "}}";
-  const start = process.hrtime.bigint();
-  assert.equal(has(hostile), false);
-  const ms = Number(process.hrtime.bigint() - start) / 1e6;
-  assert.ok(ms < 2000, `1.6M characters of openers took ${ms} ms`);
+  const { result, scanned } = scannedWork(() => has(hostile));
+  assert.equal(result, false);
+  assert.ok(scanned <= 4 * hostile.length, `scanned ${scanned} characters of ${hostile.length}`);
 });

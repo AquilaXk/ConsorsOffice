@@ -280,12 +280,10 @@ test("a failed element insert or a reset mid-insert leaks neither clips nor blob
   };
   const raceCanvas = { stageSize: () => canvas.stageSize(), addElement: () => { addedAfterReset += 1; return {}; } };
   const raceTool = h.host.__EASYOFFICE_CREATE_SLIDE_MEDIA__({ document: h.document, slideDeckState: [canvas.currentSlide()] }, raceCanvas);
-  const startedAt = Date.now();
   const pending = raceTool.insertFile("video", file("race.mp4", mp4()));
   await flushAsyncTurns(4);
   media.reset();
-  await pending;
-  assert.ok(Date.now() - startedAt < 1000, "reset cancels pending videoFrame decode immediately instead of waiting 4s");
+  assert.equal(await Promise.race([pending.then(() => true), flushAsyncTurns(6).then(() => false)]), true, "reset cancels pending videoFrame decode instead of waiting for the 4s timer");
   assert.ok(videoLoadCalls >= 1, "cancelled video element releases decoder resources via load()");
   fireLateError?.();
   assert.equal(addedAfterReset, 0, "a deck reset while decoding the poster aborts without inserting a dangling clip");

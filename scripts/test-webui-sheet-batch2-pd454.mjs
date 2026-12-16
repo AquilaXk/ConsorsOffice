@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
 import { makeFixtureFile, pickFile } from "./test-support/fixture-files.mjs";
 import { switchModule } from "./test-support/modules.mjs";
+import { scannedWork } from "./test-support/scanned-work.mjs";
 
 // 수식 계산, 오류 검사, 조사식 창 and the 병합하고 가운데 맞춤 gallery (PD-454).
 
@@ -168,14 +169,13 @@ test("an evaluation stops at the step limit and when the engine cannot answer", 
   assert.deepEqual(await thrown.evaluateNext(), { failed: true });
 });
 
-test("the long formula of a cell is parsed in bounded time", async () => {
+test("the long formula of a cell is parsed in one pass", async () => {
   const h = await open();
   const text = Array.from({ length: S(h).MAX_NODES / 2 - 1 }, (_, i) => "A" + ((i % 99) + 1)).join("+");
-  const t0 = performance.now();
-  for (let i = 0; i < 20; i += 1) assert.ok(S(h).parse(text).root);
-  const per = (performance.now() - t0) / 20;
-  console.log(`parse of ${text.length} chars: ${per.toFixed(2)} ms`);
-  assert.ok(per < 50);
+  const { scanned } = scannedWork(() => {
+    for (let i = 0; i < 20; i += 1) assert.ok(S(h).parse(text).root);
+  });
+  assert.ok(scanned <= 20 * 8 * text.length, `scanned ${scanned} characters over 20 parses of ${text.length}`);
 });
 
 test("오류 검사 lists the formula cells that come to an error by row and column, without the ignored", async () => {
@@ -203,18 +203,28 @@ test("오류 검사 lists the formula cells that come to an error by row and col
   for (const kind of ["#DIV/0!", "#N/A", "#NAME?", "#NULL!", "#NUM!", "#REF!", "#VALUE!"]) assert.ok(api.EXPLAIN[kind], kind + " has an explanation");
 });
 
-test("one pass of 오류 검사 over the largest sheet it accepts stays fast", async () => {
+test("one pass of 오류 검사 over the largest sheet it accepts reads each cell once", async () => {
   const h = await open();
   const api = h.host.__EASYOFFICE_SHEET_ERROR_CHECK__;
   const parseRef = h.host.__EASYOFFICE_SHEET_GRID_UTILS__.parseRef;
   const map = {};
   for (let i = 1; i <= api.MAX_SCANNED_CELLS; i += 1) map["A" + i] = { value: i % 1000 === 0 ? "#N/A" : String(i), formula: "=" + i };
+  let reads = 0;
+  const counted = new Proxy(map, {
+    get(target, prop, receiver) {
+      if (typeof prop === "string" && Object.prototype.hasOwnProperty.call(target, prop)) reads += 1;
+      return Reflect.get(target, prop, receiver);
+    },
+  });
+  const refChars = Object.keys(map).reduce((sum, ref) => sum + ref.length, 0);
   const t0 = performance.now();
-  const found = api.scan(map, parseRef, new Set());
+  const { result: found, scanned } = scannedWork(() => api.scan(counted, parseRef, new Set()));
   const ms = performance.now() - t0;
   console.log(`error scan of ${api.MAX_SCANNED_CELLS} cells, ${found.errors.length} errors: ${ms.toFixed(1)} ms`);
   assert.equal(found.errors.length, 400);
-  assert.ok(ms < 1500);
+  assert.equal(found.errors.at(-1).ref, "A" + api.MAX_SCANNED_CELLS);
+  assert.equal(reads, api.MAX_SCANNED_CELLS, "every accepted cell is read once");
+  assert.ok(scanned <= 8 * refChars, `scanned ${scanned} characters over ${refChars} reference characters`);
 });
 
 test("조사식 cells are counted before they are built", async () => {

@@ -196,22 +196,33 @@ export const slideParitySteps = [
 
   ["a rehearsal keeps the time of each slide shown and 예 sets the waits of the slides", async (page) => {
     await page.evaluate(() => document.getElementById("btn-slide-duplicate")?.click());
-    await act(page, "rehearse");
-    await page.waitForSelector("#slide-rehearse-bar:not([hidden])");
-    await page.waitForTimeout(700);
-    await page.keyboard.press("Space");
-    await page.waitForTimeout(400);
-    await page.keyboard.press("Escape");
-    await page.waitForSelector("#slide-rehearse-dialog[open]");
-    assert.match(await page.textContent("#slide-rehearse-message"), /슬라이드 쇼 총 시간은 0:00:0[0-9]입니다\. 새 슬라이드 시간을 저장하시겠습니까\?/);
-    await page.click("#btn-slide-rehearse-yes");
-    const waits = [];
-    for (const i of [0, 1]) {
-      await page.click(`#slide-thumb-list [data-slide-idx="${i}"]`);
-      waits.push(await page.evaluate(() => window.__EASYOFFICE_SLIDE_CANVAS__.currentSlide().advanceAfterMs));
+    // The stopwatch reads Date.now(); move that clock by hand so the recorded waits are exact on any runner load.
+    await page.evaluate(() => {
+      window.__eoRehearseNow = { real: Date.now, current: Date.now() };
+      Date.now = () => window.__eoRehearseNow.current;
+    });
+    try {
+      await act(page, "rehearse");
+      await page.waitForSelector("#slide-rehearse-bar:not([hidden])");
+      await page.evaluate(() => { window.__eoRehearseNow.current += 700; });
+      await page.keyboard.press("Space");
+      await page.evaluate(() => { window.__eoRehearseNow.current += 400; });
+      await page.keyboard.press("Escape");
+      await page.waitForSelector("#slide-rehearse-dialog[open]");
+      assert.match(await page.textContent("#slide-rehearse-message"), /슬라이드 쇼 총 시간은 0:00:01입니다\. 새 슬라이드 시간을 저장하시겠습니까\?/);
+      await page.click("#btn-slide-rehearse-yes");
+      const waits = [];
+      for (const i of [0, 1]) {
+        await page.click(`#slide-thumb-list [data-slide-idx="${i}"]`);
+        waits.push(await page.evaluate(() => window.__EASYOFFICE_SLIDE_CANVAS__.currentSlide().advanceAfterMs));
+      }
+      assert.deepEqual(waits, [700, 400], "the slides keep the times they were shown");
+    } finally {
+      await page.evaluate(() => {
+        Date.now = window.__eoRehearseNow.real;
+        delete window.__eoRehearseNow;
+      });
     }
-    assert.ok(waits[0] >= 600 && waits[0] < 3000, `the first slide waited as long as it was shown: ${waits}`);
-    assert.ok(waits[1] >= 300 && waits[1] < 3000, `the second slide too: ${waits}`);
   }],
 
   ["a rehearsal answered 아니요 leaves the waits of the slides as they were", async (page) => {

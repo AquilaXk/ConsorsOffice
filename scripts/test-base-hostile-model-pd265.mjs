@@ -58,9 +58,10 @@ test("a chain of 14 tables that each point at two records of the next finishes w
   }
   const loaded = M.hydrateBaseState({ tables });
   assert.equal(loaded.ok, true);
-  const started = performance.now();
-  const row = M.queryTableView(loaded.state, "T0").rows[0];
-  assert.ok(performance.now() - started < 3000, "the query ends within seconds, not after 2^14 branches of 14 levels");
+  const q = M.queryTableView(loaded.state, "T0");
+  const row = q.rows[0];
+  const work = q.index.relationWork;
+  assert.ok(work && Number.isInteger(work.left) && work.left >= 0 && work.left < 100000, `relation reads finish within the evaluation budget (${JSON.stringify(work)})`);
   assert.ok(typeof row.displays["T0-ref"] === "string");
 });
 
@@ -106,11 +107,12 @@ test("a chain of thousands of records, each pointing at the next through a title
     tables: [{ id: "A", name: "A", fields: [{ id: "t", name: "제목", type: "formula", formula: "{참조}" }, relation("ref", "A")], records }],
   });
   assert.equal(loaded.ok, true);
-  const started = performance.now();
-  let rows;
-  assert.doesNotThrow(() => { rows = M.queryTableView(loaded.state, "A").rows; });
-  assert.ok(performance.now() - started < 5000, "the render ends within seconds");
-  assert.match(rows[0].displays.ref, /#CYCLE!/, "the chain is cut at the nesting limit");
+  let q;
+  assert.doesNotThrow(() => { q = M.queryTableView(loaded.state, "A"); });
+  assert.equal(q.rows.length, count);
+  const work = q.index.relationWork;
+  assert.ok(work && Number.isInteger(work.left) && work.left >= 0 && work.left < 100000, `the chain stops within the evaluation budget (${JSON.stringify(work)})`);
+  assert.match(q.rows[0].displays.ref, /#CYCLE!/, "the chain is cut at the nesting limit");
 });
 
 test("the relation reads of a plain field are counted against the evaluation budget too", () => {

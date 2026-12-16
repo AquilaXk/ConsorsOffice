@@ -35,10 +35,6 @@
     return String(slide?.title || "").trim() || EMPTY_TITLE_LABEL;
   }
 
-  function slideSnippet(slide) {
-    return String(slide?.lower || "").replace(/\s+/g, " ").trim();
-  }
-
   function formatElapsed(totalSeconds) {
     const mm = String(Math.floor(totalSeconds / 60)).padStart(2, "0");
     const ss = String(totalSeconds % 60).padStart(2, "0");
@@ -50,24 +46,20 @@
     return btn ? Number(btn.dataset.slideIdx) : -1;
   }
 
-  // Writes a thumbnail's text and state; a thumbnail whose slide, position and state are unchanged is left alone.
+  // Writes a thumbnail's state; the preview frame itself is drawn by `slide-thumb-view.js` in the visible window.
   function fillThumb(btn, slide, idx, isActive) {
     const label = slideLabel(slide);
-    const snippet = slideSnippet(slide);
     const hidden = Boolean(slide?.hidden);
-    const key = idx + (isActive ? "\u0001" : "\u0000") + (hidden ? "\u0001" : "\u0000") + label + "\u0000" + snippet;
-    if (btn.thumbKey === key) return;
+    const key = idx + (isActive ? "\u0001" : "\u0000") + (hidden ? "\u0001" : "\u0000") + label;
+    if (btn.thumbKey === key && btn._slide === slide) return;
     btn.thumbKey = key;
+    btn._slide = slide;
     btn.className = "slide-thumb" + (isActive ? " active" : "") + (hidden ? " is-hidden-slide" : "");
     btn.dataset.slideIdx = String(idx);
     btn.setAttribute("title", idx + 1 + ". " + label + (hidden ? " (숨김)" : ""));
     btn.setAttribute("aria-label", idx + 1 + "번 슬라이드" + (hidden ? "(숨김)" : "") + ": " + label);
     if (isActive) btn.setAttribute("aria-current", "true");
     else btn.removeAttribute("aria-current");
-    const titleEl = btn.querySelector(".slide-thumb-title");
-    titleEl.textContent = label;
-    titleEl.classList.toggle("is-empty", label === EMPTY_TITLE_LABEL);
-    btn.querySelector(".slide-thumb-snippet").textContent = snippet;
     btn.querySelector(".slide-thumb-num").textContent = String(idx + 1);
   }
 
@@ -86,6 +78,14 @@
     } = deps;
     const { restoreDomChildren } = host.__EASYOFFICE_SHEET_UTILS__;
     const byId = (id) => document.getElementById(id);
+    const thumbView = host.__EASYOFFICE_CREATE_SLIDE_THUMB_VIEW__?.({
+      document,
+      list: byId("slide-thumb-list"),
+      deck,
+      getAspect: () => deckAspect(),
+      getOrientation: () => deckOrientation(),
+      buildFrame: (slide, idx) => buildSlideFrame(slide, idx),
+    });
 
     let dragFrom = -1;
     let thumbTimer = null;
@@ -323,16 +323,11 @@
       btn.setAttribute("draggable", "true");
       const num = document.createElement("span");
       num.className = "slide-thumb-num";
-      const text = document.createElement("span");
-      text.className = "slide-thumb-text";
-      const title = document.createElement("span");
-      title.className = "slide-thumb-title";
-      const snippet = document.createElement("span");
-      snippet.className = "slide-thumb-snippet";
-      text.appendChild(title);
-      text.appendChild(snippet);
+      const preview = document.createElement("span");
+      preview.className = "slide-thumb-preview";
+      preview.setAttribute("aria-hidden", "true");
       btn.appendChild(num);
-      btn.appendChild(text);
+      btn.appendChild(preview);
       fillThumb(btn, slide, idx, isActive);
       return btn;
     }
@@ -342,13 +337,16 @@
       const list = byId("slide-thumb-list");
       if (!list) return;
       // A deck with sections has header rows among the buttons (PD-445).
-      if (host.__EASYOFFICE_SLIDE_SECTION__?.renderThumbs(list, deck, activeIdx, buildThumb, fillThumb)) return;
-      const items = list.children;
-      if (items.length !== deck.length) {
-        list.replaceChildren(...deck.map((s, i) => buildThumb(s, i, i === activeIdx)));
-        return;
+      const sectioned = host.__EASYOFFICE_SLIDE_SECTION__?.renderThumbs(list, deck, activeIdx, buildThumb, fillThumb);
+      if (!sectioned) {
+        const items = list.children;
+        if (items.length !== deck.length) {
+          list.replaceChildren(...deck.map((s, i) => buildThumb(s, i, i === activeIdx)));
+        } else {
+          for (let i = 0; i < items.length; i += 1) fillThumb(items[i], deck[i], i, i === activeIdx);
+        }
       }
-      for (let i = 0; i < items.length; i += 1) fillThumb(items[i], deck[i], i, i === activeIdx);
+      thumbView?.update(activeIdx);
     }
 
     function refreshThumbText() {
@@ -894,6 +892,7 @@
     function bind() {
       bindToolbar();
       bindThumbList();
+      thumbView?.bind();
       bindMenu();
       bindShow();
       bindEditing();

@@ -105,6 +105,8 @@ test("popups, menus and slide selection route element boxes through screenRect a
   const styles = fs.readFileSync(path.join(uiDir, "styles.css"), "utf8");
   const content = fs.readFileSync(path.join(uiDir, "content.css"), "utf8");
   assert.match(styles, /\.slide-sorter\b[^\n]*var\(--window-height, 100vh\)/);
-  assert.match(styles, /\.slide-thumb-list\s*\{[^}]*var\(--window-height, 100vh\)/s);
+  assert.match(styles, /\.slide-workspace\s*\{[^}]*flex:\s*1 1 auto[^}]*min-height:\s*0/s);
+  assert.match(styles, /\.slide-thumb-list\s*\{[^}]*height:\s*100%/s);
+  assert.doesNotMatch(styles, /\.slide-thumb-list\s*\{[^}]*100vh/s);
   assert.match(content, /\.slide-outline\b[^\n]*var\(--window-height, 100vh\)/);
 });

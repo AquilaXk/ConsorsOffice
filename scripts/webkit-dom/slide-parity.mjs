@@ -144,7 +144,7 @@ export const slideParitySteps = [
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Shift+Tab");
     assert.deepEqual(await rows(), ["0:첫째", "1:둘째", "0:가", "1:나"]);
-    const deck = await page.evaluate(() => [...document.querySelectorAll("#slide-thumb-list .slide-thumb-title")].map((t) => t.textContent));
+    const deck = await page.evaluate(() => [...document.querySelectorAll("#slide-thumb-list .slide-thumb")].map((t) => (t.getAttribute("aria-label") || "").replace(/^\d+번 슬라이드(?:\(숨김\))?: /, "")));
     assert.deepEqual(deck, ["첫째", "가"]);
     await act(page, "view-normal");
     await page.waitForSelector("#slide-outline[hidden]", { state: "attached" });

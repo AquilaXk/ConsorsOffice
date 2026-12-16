@@ -218,13 +218,10 @@
           thumb.className = "slide-thumb active";
           thumb.dataset.slideIdx = String(target.index);
           thumb.removeAttribute("aria-current");
-          const label = (selector, text) => {
-            const node = thumb.querySelector(selector);
-            if (node) node.textContent = text;
-          };
-          label(".slide-thumb-num", String(target.index + 1));
-          label(".slide-thumb-title", "");
-          label(".slide-thumb-snippet", "");
+          thumb.removeAttribute("data-preview-mounted");
+          const num = thumb.querySelector(".slide-thumb-num");
+          if (num) num.textContent = String(target.index + 1);
+          thumb.querySelector(".slide-thumb-preview")?.replaceChildren();
           if (active) session.toggleClass(active, "active", false);
           list.appendChild(thumb);
           session.addTemp(thumb);

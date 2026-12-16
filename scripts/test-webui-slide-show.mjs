@@ -34,7 +34,7 @@ async function openSlideModule(options = {}) {
 const $ = (document, id) => document.getElementById(id);
 const thumbs = (document) => Array.from(document.querySelectorAll("#slide-thumb-list .slide-thumb"));
 const thumbTitles = (document) =>
-  thumbs(document).map((t) => t.querySelector(".slide-thumb-title").textContent);
+  thumbs(document).map((t) => (t.getAttribute("aria-label") || "").replace(/^\d+번 슬라이드(?:\(숨김\))?: /, ""));
 const isShowing = (document) => !$(document, "slide-show-overlay").hidden;
 
 function typeTitle(document, text) {
@@ -363,7 +363,7 @@ test("drag and drop reorders thumbnails and the right-click menu offers every op
   assert.equal(menu.hidden, true);
 });
 
-test("thumbnails follow title and body edits (debounced), keep full titles in a tooltip and ellipsize in CSS", async () => {
+test("thumbnails follow title and body edits (debounced), keep full titles in a tooltip and draw the slide content without a text summary", async () => {
   const { document, advanceTimers } = await openSlideModule();
   const long = "아주 긴 슬라이드 제목입니다 그래서 목록에서는 말줄임표로 잘려야 합니다";
   typeTitle(document, long);
@@ -371,10 +371,14 @@ test("thumbnails follow title and body edits (debounced), keep full titles in a 
   advanceTimers(400);
   await flushAsyncTurns();
   const t0 = thumbs(document)[0];
-  assert.equal(t0.querySelector(".slide-thumb-title").textContent, long, "JS never hard-truncates the title");
   assert.match(t0.getAttribute("title"), /아주 긴 슬라이드 제목/);
-  assert.match(STYLES_CSS, /\.slide-thumb-title\s*\{[^}]*text-overflow:\s*ellipsis/);
-  assert.match(STYLES_CSS, /\.slide-thumb-title\s*\{[^}]*white-space:\s*nowrap/);
+  assert.equal(t0.querySelector(".slide-thumb-title"), null, "no text summary");
+  assert.equal(t0.querySelector(".slide-thumb-snippet"), null, "no text summary");
+  const preview = t0.querySelector(".slide-thumb-preview");
+  assert.ok(preview, "the preview draws the slide");
+  assert.equal(preview.querySelector(".slide-show-frame h2")?.textContent, long, "the preview frame shows the full title");
+  assert.match(STYLES_CSS, /\.slide-thumb-preview\s*\{[^}]*overflow:\s*hidden/);
+  assert.match(STYLES_CSS, /\.slide-thumb-preview\s*\{[^}]*aspect-ratio:\s*16 \/ 9/);
   assert.equal(t0.classList.contains("active"), true);
 
   const lower = $(document, "slide-lower-zone");
@@ -384,7 +388,7 @@ test("thumbnails follow title and body edits (debounced), keep full titles in a 
   p.textContent = "본문 미리보기 텍스트";
   lower.dispatchEvent({ type: "input", target: p });
   advanceTimers(400);
-  assert.match(thumbs(document)[0].textContent, /본문 미리보기 텍스트/);
+  assert.match(thumbs(document)[0].querySelector(".slide-thumb-preview").textContent, /본문 미리보기 텍스트/);
   assert.equal(thumbs(document).length, 3);
 });
 

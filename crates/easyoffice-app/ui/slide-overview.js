@@ -259,6 +259,6 @@
     return { bind, run, closeAll: close, isActive, render, onRender: () => { if (isActive()) render(!selectionOnly); } };
   }
 
-  host.__EASYOFFICE_SLIDE_OVERVIEW_MATH__ = { thumbWidth, columnsFor, stepTarget };
+  host.__EASYOFFICE_SLIDE_OVERVIEW_MATH__ = { thumbWidth, columnsFor, stepTarget, sigOf };
   host.__EASYOFFICE_CREATE_SLIDE_OVERVIEW__ = createSlideOverview;
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

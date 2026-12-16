@@ -9,7 +9,10 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  # Main pushes share one group instead of a group per SHA: two pushes minutes apart used to start twelve macOS
+  # jobs at once and GitHub cancelled the late ones before a runner was acquired (runs 49767521451, 49768629163).
+  # A newer main push waits for the run in flight (and replaces an older pending one); pull requests cancel the old run.
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:

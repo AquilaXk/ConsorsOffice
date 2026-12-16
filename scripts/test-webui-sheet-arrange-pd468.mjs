@@ -5,10 +5,10 @@ import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs
 const byId = (h, id) => h.document.getElementById(id);
 
 function makeShape(id, leftPx, topPx, w = 120, h = 60, extra = {}) {
-  const fromCol = Math.floor(leftPx / 72);
-  const fromRow = Math.floor(topPx / 22);
-  const toCol = Math.floor((leftPx + w) / 72);
-  const toRow = Math.floor((topPx + h) / 22);
+  const fromCol = Math.floor(leftPx / 68);
+  const fromRow = Math.floor(topPx / 16);
+  const toCol = Math.floor((leftPx + w) / 68);
+  const toRow = Math.floor((topPx + h) / 16);
   return {
     id,
     name: "도형 " + id,
@@ -24,12 +24,12 @@ function makeShape(id, leftPx, topPx, w = 120, h = 60, extra = {}) {
     anchor: {
       fromCol,
       fromRow,
-      colOffEmu: (leftPx - fromCol * 72) * 9525,
-      rowOffEmu: (topPx - fromRow * 22) * 9525,
+      colOffEmu: (leftPx - fromCol * 68) * 9525,
+      rowOffEmu: (topPx - fromRow * 16) * 9525,
       toCol,
       toRow,
-      toColOffEmu: (leftPx + w - toCol * 72) * 9525,
-      toRowOffEmu: (topPx + h - toRow * 22) * 9525,
+      toColOffEmu: (leftPx + w - toCol * 68) * 9525,
+      toRowOffEmu: (topPx + h - toRow * 16) * 9525,
       leftPx,
       topPx,
       widthPx: w,

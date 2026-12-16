@@ -58,14 +58,14 @@ test("frozen rows and columns stay in the window and pin with sticky offsets", a
   assert.deepEqual(layout().freezeOf("Sheet1"), { rows: 1, cols: 0 });
   const row1 = document.querySelector('#pane-sheet tr[data-row="1"]');
   assert.equal(row1.children[1].classList.contains("frozen-row"), true);
-  assert.equal(row1.children[1].style.top, "26px");
+  assert.equal(row1.children[1].style.top, "19px");
   assert.equal(row1.children[1].classList.contains("frozen-edge-row"), true);
 
   await act("freeze-first-col");
   assert.deepEqual(layout().freezeOf("Sheet1"), { rows: 0, cols: 1 }, "a first-column freeze replaces the first-row freeze");
   const a2 = document.querySelector('#pane-sheet td[data-cell="A2"]');
   assert.equal(a2.classList.contains("frozen-col"), true);
-  assert.equal(a2.style.left, "56px");
+  assert.equal(a2.style.left, "28px");
   assert.equal(document.querySelector('#pane-sheet th[data-col="A"]').classList.contains("frozen-edge-col"), true);
   assert.equal(document.querySelector('#pane-sheet td[data-cell="B2"]').classList.contains("frozen-col"), false);
   assert.equal(row1.children[1].classList.contains("frozen-row"), false, "the old pins are cleared");
@@ -173,8 +173,8 @@ test("grouping rows draws a bar and a button, folding hides them, a level button
   assert.equal(toggle().dataset.first, "3");
   assert.equal(toggle().getAttribute("aria-label"), "행 3~5 세부 정보 숨기기");
   assert.equal(toggle().getAttribute("aria-expanded"), "true");
-  // The button sits on the summary row 6: 26px of the header and five rows of 22px, centred.
-  assert.equal(toggle().style.top, 6 * 22 - 22 + 11 - 5.5 + "px");
+  // The button sits on the summary row 6: five rows of 16px, centred.
+  assert.equal(toggle().style.top, 6 * 16 - 16 + 8 - 5.5 + "px");
   assert.equal(side.querySelectorAll(".outline-bar").length, 1);
 
   userClick(toggle());

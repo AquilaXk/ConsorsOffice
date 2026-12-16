@@ -47,6 +47,9 @@
     "arrow-up": ["M12 19.5V4.5", "M6 11L12 4.5L18 11"],
     "arrow-down": ["M12 4.5V19.5", "M6 13L12 19.5L18 13"],
     ellipsis: [circle(5.5, 12, 1.25), circle(12, 12, 1.25), circle(18.5, 12, 1.25)],
+    "ellipsis-vertical": [circle(12, 5.5, 1.25), circle(12, 12, 1.25), circle(12, 18.5, 1.25)],
+    "chevrons-left": ["M12.5 5.5L6 12L12.5 18.5", "M18 5.5L11.5 12L18 18.5"],
+    "chevrons-right": ["M11.5 5.5L18 12L11.5 18.5", "M6 5.5L12.5 12L6 18.5"],
     settings: [
       circle(12, 12, 3),
       circle(12, 12, 6.5),

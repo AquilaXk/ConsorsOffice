@@ -140,7 +140,7 @@ test("tokens.css keeps the rhwp-studio values: light default, dark under data-th
   assert.match(css, /Adapted from rhwp-studio/);
 });
 
-const PAPER_SELECTORS = ["#doc-editor", ".slide-stage", ".pdf-page-card"];
+const PAPER_SELECTORS = ["#doc-editor", ".slide-stage", ".slide-thumb-preview", ".pdf-page-card"];
 const PAPER_COLOUR_TOKEN = /^--(accent$|ui-(?!align-icon-filter)|color-|accent-|doc-|border-primary$|focus-ring$|selection-fill$)/;
 
 function lightTokens() {

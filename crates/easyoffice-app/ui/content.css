@@ -12,6 +12,7 @@
    checks each value against the light tokens and that every light colour token is covered. */
 #doc-editor,
 .slide-stage,
+.slide-thumb-preview,
 .pdf-page-card {
   --ui-bg: #f0f0f0;
   --ui-bg-light: #f5f5f5;
@@ -66,6 +67,13 @@
   --accent-light: #4a90d9;
   --accent-hover: #a0b0d8;
   --accent-subtle: #748bc9;
+  --accent-sheet: #2f7d1a;
+  --accent-sheet-strong: #235f10;
+  --accent-sheet-soft: #dff2d2;
+  --accent-sheet-line: #3f8b2a;
+  --accent-slide: #9a4c00;
+  --accent-slide-strong: #7d3c00;
+  --accent-slide-soft: #fbead6;
   --accent: var(--accent-primary);
   --accent-ink: var(--accent-strong);
   --ui-chrome: var(--ui-surface-raised);

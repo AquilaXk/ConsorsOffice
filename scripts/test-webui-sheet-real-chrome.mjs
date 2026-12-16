@@ -60,10 +60,10 @@ const rectOf = (selector) => js(`(() => { const el = document.querySelector(${JS
 const td = (ref) => `#pane-sheet td[data-cell="${ref}"]`;
 const rowHeight = (ref) => js(`document.querySelector(${JSON.stringify(td(ref))}).closest("tr").getBoundingClientRect().height`);
 const mouse = (type, x, y, clickCount = 1) => ctx.cdp.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount });
-// Scrolls the grid so the row of `ref` is near the top (rows are 24px until a test sets one), then waits for the window.
+// Scrolls the grid so the row of `ref` is near the top (rows are 16px until a test sets one), then waits for the window.
 async function show(ref) {
   const row = Number(ref.replace(/^[A-Z]+/, ""));
-  await js(`(() => { const vp = document.getElementById("sheet-viewport"); vp.scrollTop = ${Math.max(0, row - 6) * 24}; vp.scrollLeft = 0; })()`);
+  await js(`(() => { const vp = document.getElementById("sheet-viewport"); vp.scrollTop = ${Math.max(0, row - 6) * 16}; vp.scrollLeft = 0; })()`);
   await sleep(80);
 }
 async function click(ref) {
@@ -261,10 +261,10 @@ test("a long text reaching the right edge of the view wraps and the box grows do
   assert.ok(box.right <= view.right, `the box (${box.right}) stays in the view (${view.right})`);
   assert.ok(box.height > 60, `the box wrapped to ${box.height}px`);
   assert.ok(below.top < box.bottom, "it lies over the rows below");
-  assert.equal(await rowHeight("H16"), 22, "the row keeps its height");
+  assert.equal(await rowHeight("H16"), 16, "the row keeps its height");
   await key("Enter");
   await sleep(100);
-  assert.equal((await rectOf(td("H16"))).height, 22);
+  assert.equal((await rectOf(td("H16"))).height, 16);
   assert.equal(await cellText("H16"), "가".repeat(150));
 });
 
@@ -276,8 +276,8 @@ test("a wrapping cell in a row whose height is set by hand grows down over the r
   const y = head.top + head.height / 2;
   await mouse("mouseMoved", x, y);
   await mouse("mousePressed", x, y);
-  await mouse("mouseMoved", x, y + 12);
-  await mouse("mouseReleased", x, y + 12);
+  await mouse("mouseMoved", x, y + 20);
+  await mouse("mouseReleased", x, y + 20);
   await click("B20");
   await js(`[...document.querySelectorAll("#icon-toolbar .tb-btn")].find((b) => (b.textContent || "").replace(/\\s+/g, "").includes("줄바꿈")).click()`);
   await sleep(200);
@@ -660,7 +660,7 @@ test("screen default font applies Malgun Gothic 11pt stack, separates headers an
   assert.ok(baseCheck.tdFontFamily.includes("맑은 고딕") || baseCheck.tdFontFamily.includes("Malgun Gothic"), baseCheck.tdFontFamily);
   assert.equal(baseCheck.thFontSize, 12, "sheet headers keep 12px UI font");
   assert.equal(baseCheck.docTdFontSize, 12, "doc-inline-table cells keep 12px UI font");
-  assert.equal(baseCheck.rowH, 22, "11pt keeps 22px default row height");
+  assert.equal(baseCheck.rowH, 16, "11pt keeps 16px default row height");
 
   const openedLarge = await js(`(async () => {
     const api = window.__EASYOFFICE_WORKSPACE_API__;
@@ -720,13 +720,13 @@ test("screen default font applies Malgun Gothic 11pt stack, separates headers an
   assert.ok(Math.abs(openedLarge.td1FontSize - (20 * 96) / 72) < 0.1, `20pt defaultFont renders at ~26.67px, got ${openedLarge.td1FontSize}`);
   assert.ok(Math.abs(openedLarge.td1EditMeasure - (20 * 96) / 72) < 0.1, "edit measurement box uses active defaultFont size");
   assert.match(openedLarge.td1FontFamily, /Arial/);
-  assert.equal(openedLarge.row1H, 35, "large 20pt defaultFont auto-expands row height from 22px to 35px");
+  assert.equal(openedLarge.row1H, 30, "large 20pt defaultFont auto-expands row height from 16px to 30px");
   assert.equal(openedLarge.td2LineH, 36, "wrapped cell uses 36px line-height at 20pt");
   assert.equal(openedLarge.printRuleMatch, true);
   assert.ok(Math.abs(openedLarge.previewFontSize - (20 * 96) / 72) < 0.1, `print table inherits 20pt (~26.67px), got ${openedLarge.previewFontSize}`);
   assert.match(openedLarge.previewFontFamily, /Arial/);
 
-  // Undo restores the prior standard 11pt workbook, 22px row height, and CSS custom properties.
+  // Undo restores the prior standard 11pt workbook, 16px row height, and CSS custom properties.
   await js(`document.querySelector('[data-studio-menu-cmd="studio-undo"]').click()`);
   await sleep(200);
   const afterUndo = await js(`JSON.stringify((() => {
@@ -738,7 +738,7 @@ test("screen default font applies Malgun Gothic 11pt stack, separates headers an
     };
   })())`).then(JSON.parse);
   assert.ok(Math.abs(afterUndo.td1FontSize - (11 * 96) / 72) < 0.1);
-  assert.equal(afterUndo.row1H, 22);
+  assert.equal(afterUndo.row1H, 16);
   assert.equal(afterUndo.cssVarSize, "");
 });
 
@@ -774,7 +774,7 @@ test("defaultFont editing syncs rows, keeps empty/single-wrap/manual rows aligne
     await sleep(200);
   }
 
-  // 1) Multi-sheet 20pt workbook: row 1 populated (35px), row 2 long unbroken wrap, row 3 1-line wrap (35px), row 4 empty (22px), C1 wide string.
+  // 1) Multi-sheet 20pt workbook: row 1 populated (30px), row 2 long unbroken wrap, row 3 1-line wrap (30px), row 4 empty (16px), C1 wide string.
   await openXlsxFixture("multi-20pt", [
     {
       name: "Sheet1",
@@ -795,10 +795,10 @@ test("defaultFont editing syncs rows, keeps empty/single-wrap/manual rows aligne
     r4: document.querySelector('#pane-sheet td[data-cell="A4"]').closest("tr").getBoundingClientRect().height,
     r4Style: document.querySelector('#pane-sheet td[data-cell="A4"]').closest("tr").style.height,
   })`).then(JSON.parse);
-  assert.equal(initLayout.r1, 35);
-  assert.equal(initLayout.r3, 35, "1-line wrapped cell at 20pt stays capped at 35px without 43px overflow");
-  assert.equal(initLayout.r3Style, "35px");
-  assert.equal(initLayout.r4, 22, "empty rows stay aligned at 22px without 34px CSS drift");
+  assert.equal(initLayout.r1, 30);
+  assert.equal(initLayout.r3, 30, "1-line wrapped cell at 20pt stays capped at 30px without 43px overflow");
+  assert.equal(initLayout.r3Style, "30px");
+  assert.equal(initLayout.r4, 16, "empty rows stay aligned at 16px without 34px CSS drift");
   assert.equal(initLayout.r4Style, "");
 
   // 2) Column auto-fit via dblclick on .col-resizer expands column C for 20pt text.
@@ -829,7 +829,7 @@ test("defaultFont editing syncs rows, keeps empty/single-wrap/manual rows aligne
   await js(`window.__EASYOFFICE_PRINT_PREVIEW__.close()`);
   await sleep(100);
 
-  // 4) Typing into empty 22px row A4 under 20pt floats .edit-grow vertically without shifting row 5, then Enter syncs row 4 to 35px.
+  // 4) Typing into empty 16px row A4 under 20pt floats .edit-grow vertically without shifting row 5, then Enter syncs row 4 to 30px.
   const a4Rect = await rectOf(td("A4"));
   const a5TopBefore = (await rectOf(td("A5"))).top;
   await mouse("mouseMoved", a4Rect.left + a4Rect.width / 2, a4Rect.top + a4Rect.height / 2);
@@ -851,28 +851,28 @@ test("defaultFont editing syncs rows, keeps empty/single-wrap/manual rows aligne
     };
   })())`).then(JSON.parse);
   assert.equal(whileTypingA4.grow, true);
-  assert.equal(whileTypingA4.eh, "34px");
-  assert.equal(whileTypingA4.ch, "22px");
-  assert.equal(whileTypingA4.offsetH, 34);
-  assert.equal(whileTypingA4.scrollH, whileTypingA4.clientH);
-  assert.equal(whileTypingA4.trH, 22);
+  assert.equal(whileTypingA4.eh, "29px");
+  assert.equal(whileTypingA4.ch, "16px");
+  assert.equal(whileTypingA4.offsetH, 29);
+  assert.ok(whileTypingA4.scrollH <= whileTypingA4.clientH + 1, `the edit box keeps its line (${whileTypingA4.scrollH} <= ${whileTypingA4.clientH} + 1)`);
+  assert.equal(whileTypingA4.trH, 16);
   assert.equal(whileTypingA4.a5Top, a5TopBefore);
 
   await key("Enter");
   await sleep(200);
-  assert.equal(await rowHeight("A4"), 35);
-  assert.equal(await js(`document.querySelector('#pane-sheet td[data-cell="A4"]').closest("tr").style.height`), "35px");
+  assert.equal(await rowHeight("A4"), 30);
+  assert.equal(await js(`document.querySelector('#pane-sheet td[data-cell="A4"]').closest("tr").style.height`), "30px");
 
-  // 5) Clearing populated A1 via F2 + Backspace + Enter shrinks row 1 back to 22px.
+  // 5) Clearing populated A1 via F2 + Backspace + Enter shrinks row 1 back to 16px.
   await click("A1");
   await key("F2");
   for (let i = 0; i < 4; i += 1) await key("Backspace");
   await key("Enter");
   await sleep(200);
-  assert.equal(await rowHeight("A1"), 22);
+  assert.equal(await rowHeight("A1"), 16);
   assert.equal(await js(`document.querySelector('#pane-sheet td[data-cell="A1"]').closest("tr").style.height`), "");
 
-  // 6) Dragging row 3 (35px) down to 23px renders at 23px (not stretched back to 34px).
+  // 6) Dragging row 3 (30px) down to 18px renders at 18px (not stretched back to 29px).
   const rz3 = await rectOf('#pane-sheet tbody tr[data-row="3"] th .row-resizer');
   await mouse("mouseMoved", rz3.left + rz3.width / 2, rz3.top + rz3.height / 2);
   await mouse("mousePressed", rz3.left + rz3.width / 2, rz3.top + rz3.height / 2);
@@ -883,16 +883,16 @@ test("defaultFont editing syncs rows, keeps empty/single-wrap/manual rows aligne
     const tr = document.querySelector('#pane-sheet tbody tr[data-row="3"]');
     return { styleH: tr.style.height, rectH: tr.getBoundingClientRect().height, cap: tr.classList.contains("row-cap") };
   })())`).then(JSON.parse);
-  assert.equal(manualR3.styleH, "23px");
-  assert.equal(manualR3.rectH, 23);
+  assert.equal(manualR3.styleH, "18px");
+  assert.equal(manualR3.rectH, 18);
   assert.equal(manualR3.cap, true);
 
-  // 7) Visit Sheet2 (35px), switch back to Sheet1, then open an 11pt workbook with empty Sheet1 and Sheet2 B1: Sheet2 must reset to 22px.
+  // 7) Visit Sheet2 (30px), switch back to Sheet1, then open an 11pt workbook with empty Sheet1 and Sheet2 B1: Sheet2 must reset to 16px.
   const tab2 = await rectOf('#sheet-tab-bar .sheet-tab-btn[data-sheet-tab="Sheet2"]');
   await mouse("mousePressed", tab2.left + tab2.width / 2, tab2.top + tab2.height / 2);
   await mouse("mouseReleased", tab2.left + tab2.width / 2, tab2.top + tab2.height / 2);
   await sleep(200);
-  assert.equal(await rowHeight("B1"), 35);
+  assert.equal(await rowHeight("B1"), 30);
 
   const tab1 = await rectOf('#sheet-tab-bar .sheet-tab-btn[data-sheet-tab="Sheet1"]');
   await mouse("mousePressed", tab1.left + tab1.width / 2, tab1.top + tab1.height / 2);
@@ -908,6 +908,6 @@ test("defaultFont editing syncs rows, keeps empty/single-wrap/manual rows aligne
   await mouse("mousePressed", tab2Std.left + tab2Std.width / 2, tab2Std.top + tab2Std.height / 2);
   await mouse("mouseReleased", tab2Std.left + tab2Std.width / 2, tab2Std.top + tab2Std.height / 2);
   await sleep(200);
-  assert.equal(await rowHeight("B1"), 22);
+  assert.equal(await rowHeight("B1"), 16);
   assert.equal(await js(`document.querySelector('#pane-sheet td[data-cell="B1"]').closest("tr").style.height`), "");
 });

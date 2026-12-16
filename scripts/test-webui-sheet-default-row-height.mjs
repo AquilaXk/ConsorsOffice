@@ -92,8 +92,8 @@ test("a large font asks for a taller row than a short default has, and not for o
   const base = { px: 20 };
   const f = fit(map, base);
   f.sync();
-  assert.equal(f.heightOf(1), Math.ceil(18 * 1.275), "23 px does not fit a 20 px row");
-  assert.equal(f.heightOf(2), Math.ceil(40 * 1.275));
+  assert.equal(f.heightOf(1), Math.ceil(18 * 1.09), "20 px does not fit a 20 px row at the compact ratio");
+  assert.equal(f.heightOf(2), Math.ceil(40 * 1.09));
   base.px = 60;
   assert.equal(f.sync(), true, "a new default is a change even when no row has an own height");
   assert.equal(f.any(), false, "both fonts fit 60 px");
@@ -209,12 +209,12 @@ test("a file's default row height draws every row at it, and the window and the 
 });
 
 test("a short default and a row of a user beside it", async () => {
-  const h = await open({ defaultRowHeight: [15], rowHeights: [[2, 30]] });
+  const h = await open({ defaultRowHeight: [10], rowHeights: [[2, 30]] });
   const d = h.document;
-  assert.equal(tr(d, 1).style.height, "20px");
+  assert.equal(tr(d, 1).style.height, "13px");
   assert.equal(tr(d, 1).classList.contains("row-short"), true);
   assert.equal(tr(d, 2).style.height, "40px");
-  assert.equal(tr(d, 3).style.height, "20px");
+  assert.equal(tr(d, 3).style.height, "13px");
 });
 
 test("a default that follows the font and values that are not heights leave the grid's row height", async () => {
@@ -232,10 +232,10 @@ test("a drag on an edge with every row selected sets the default and replaces th
   h.press("a", { ctrlKey: true });
   await flushAsyncTurns(3);
   await dragEdge(d, 1, 100, 116);
-  assert.deepEqual(saved(h), { defaultRowHeight: [28.5] }, "22 px and 16 px of move: 38 px, which is 28.5 pt, and no row of its own");
-  assert.equal(tr(d, 1).style.height, "38px");
-  assert.equal(tr(d, 2).style.height, "38px", "the row that had 15 pt takes the default too");
-  assert.equal(tr(d, 4).style.height, "38px");
+  assert.deepEqual(saved(h), { defaultRowHeight: [24] }, "16 px and 16 px of move: 32 px, which is 24 pt, and no row of its own");
+  assert.equal(tr(d, 1).style.height, "32px");
+  assert.equal(tr(d, 2).style.height, "32px", "the row that had 15 pt takes the default too");
+  assert.equal(tr(d, 4).style.height, "32px");
   await undo(h);
   assert.deepEqual(saved(h), { rowHeights: [[2, 15], [4, 60]] });
   assert.equal(tr(d, 1).style.height, "");
@@ -261,8 +261,8 @@ test("a row selection from the first row to the last is every row too", async ()
   box.dispatchEvent({ type: "keydown", key: "Enter", target: box });
   await flushAsyncTurns(30);
   await dragEdge(d, 2, 100, 90);
-  assert.deepEqual(saved(h), { defaultRowHeight: [9] }, "22 px less 10: 12 px");
-  assert.equal(tr(d, 4).style.height, "12px");
+  assert.deepEqual(saved(h), { defaultRowHeight: [4.5] }, "16 px less 10: 6 px");
+  assert.equal(tr(d, 4).style.height, "6px");
 });
 
 test("a double click on an edge with every row selected gives every row back to its content and drops the default", async () => {

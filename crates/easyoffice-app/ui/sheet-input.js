@@ -977,6 +977,7 @@
       pasteFormats: (snap, range) => clip.pasteFormats(snap, range),
       selectAxis, selectRange, selectRanges, restoreSelection, runClipboardCommand, shiftFormula: clip.shiftFormula, getSelection: () => ({ ...sel }),
       handleBarKey: (ev) => { if (!shortcuts?.handleBarKey(ev)) point.barKey(ev); },
+      restoreFormulaBar: () => restoreBar(),
       holdsTabPress: point.holdsTabPress, detachForSwitch: point.detach, afterSheetSwitch: point.afterSwitch, insertFormulaName: point.insertName,
       hasFormulaEditSurface: point.hasInsertSurface, holdsFormulaMenu: point.holdsFormulaMenu, isEditingFormula: point.isEditingFormula,
       originSheet: point.originSheet, beginFormulaInsertHold: point.beginInsertHold, endFormulaInsertHold: point.endInsertHold,

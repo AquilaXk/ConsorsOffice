@@ -19,11 +19,14 @@ test("the formula bar is a separate row built from rhwp style-bar and toolbar cl
   assert.ok(bar.querySelector(".sb-field-grid"), "rhwp .sb-* field group");
   assert.ok(document.getElementById("formula-input").classList.contains("sb-select"));
   const evalBtn = document.getElementById("btn-eval-formula");
-  assert.ok(evalBtn.classList.contains("tb-btn"));
-  assert.ok(evalBtn.parentElement.classList.contains("tb-group"));
-  for (const id of ["active-cell-ref", "formula-input", "btn-eval-formula", "sheet-eval-result"]) {
+  assert.ok(evalBtn.classList.contains("sheet-formula-icon-btn"));
+  assert.equal(evalBtn.dataset.icon, "check");
+  assert.equal(evalBtn.getAttribute("aria-label"), "확인");
+  for (const id of ["active-cell-ref", "formula-input", "btn-eval-formula", "sheet-eval-result", "btn-formula-cancel", "btn-name-box-menu"]) {
     assert.ok(document.getElementById(id), `${id} keeps its id`);
   }
+  assert.equal(document.getElementById("btn-formula-cancel").dataset.icon, "close");
+  assert.equal(document.getElementById("btn-name-box-menu").dataset.icon, "ellipsis-vertical");
 });
 
 test("the sheet tabs are a tablist directly above the status bar, inside the sheet pane", async () => {

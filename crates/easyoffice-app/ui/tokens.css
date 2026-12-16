@@ -151,6 +151,32 @@
   --icon-size-toolbar: 18px;
   --icon-size-statusbar: 18px;
   --ribbon-icon-scale: 1.3333;
+  /* 작업 영역(3단계 C17~C21): 참조 보고서 실측 치수는 CSS px 기준이다. */
+  --sheet-row-height: 16px;
+  --sheet-head-height: 19px;
+  --sheet-row-head-width: 28px;
+  --sheet-col-width: 68px;
+  --sheet-formula-bar-height: 35px;
+  --sheet-formula-icon-btn-size: 22px;
+  --sheet-name-box-width: 64px;
+  --sheet-tab-bar-height: 30px;
+  --sheet-tab-min-width: 68px;
+  --sheet-tab-nav-btn-size: 22px;
+  --slide-rail-width: 258px;
+  --slide-thumb-width: 204px;
+  --slide-thumb-height: 115px;
+  --slide-workspace-padding-left: 35px;
+  --slide-workspace-padding-right: 24px;
+  /* SHEET 초록·SLIDE 주황: 3모드에서 대비 기준을 지키는 의미 토큰. */
+  --accent-sheet: #2f7d1a;
+  --accent-sheet-strong: #235f10;
+  --accent-sheet-soft: #dff2d2;
+  --accent-sheet-line: #3f8b2a;
+  --accent-slide: #9a4c00;
+  --accent-slide-strong: #7d3c00;
+  --accent-slide-soft: #fbead6;
+  --sheet-selection-fill: rgba(63, 139, 42, 0.22);
+  --sheet-selection-stroke: #3f8b2a;
 
   /* 브랜드/강조 */
   --accent-primary: #6182d6;
@@ -482,6 +508,15 @@
   --accent-light: #8bb8ff;
   --accent-hover: #5f78a8;
   --accent-subtle: #6f8ed6;
+  --accent-sheet: #8fd66a;
+  --accent-sheet-strong: #a9e58a;
+  --accent-sheet-soft: #2b4324;
+  --accent-sheet-line: #8fd66a;
+  --accent-slide: #ffad5c;
+  --accent-slide-strong: #ffc58a;
+  --accent-slide-soft: #453321;
+  --sheet-selection-fill: rgba(143, 214, 106, 0.24);
+  --sheet-selection-stroke: #8fd66a;
 
   --shadow-dropdown: 2px 2px 12px rgba(0, 0, 0, 0.45);
   --shadow-dialog: 4px 4px 16px rgba(0, 0, 0, 0.55);

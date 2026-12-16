@@ -464,6 +464,7 @@ const JS_ASSETS: &[(&str, &str, &str)] = ui_js_table![
     "slide-textwarp-data.js",
     "slide-textwarp.js",
     "slide-themes.js",
+    "slide-thumb-view.js",
     "slide-view-color.js",
     "slide-wordart.js",
     "split-compare.js",

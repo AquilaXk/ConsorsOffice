@@ -222,11 +222,13 @@
         closeList();
         refreshNameBox();
       });
-      byId("btn-name-box-list")?.addEventListener("mousedown", (ev) => {
+      const toggleList = (ev) => {
         ev.preventDefault();
         if (popup()?.hidden === false) closeList();
         else openList("");
-      });
+      };
+      byId("btn-name-box-list")?.addEventListener("mousedown", toggleList);
+      byId("btn-name-box-menu")?.addEventListener("mousedown", toggleList);
       popup()?.addEventListener("mousedown", (ev) => {
         ev.preventDefault();
         const li = ev.target.closest?.("li");
@@ -247,7 +249,7 @@
       document.addEventListener("mousedown", (ev) => {
         const box = popup();
         if (!box || box.hidden) return;
-        if (ev.target?.closest?.("#active-cell-ref, #btn-name-box-list, #sheet-name-box-list")) return;
+        if (ev.target?.closest?.("#active-cell-ref, #btn-name-box-list, #btn-name-box-menu, #sheet-name-box-list")) return;
         closeList();
       });
       document.addEventListener("keydown", (ev) => {

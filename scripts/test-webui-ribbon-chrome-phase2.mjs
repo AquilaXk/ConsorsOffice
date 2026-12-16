@@ -29,7 +29,7 @@ test("상단 크롬 치수 토큰과 3단 골격 CSS가 참조 실측(38+32+80, 
   assert.match(shell, /#app\[data-eo-ribbon-chrome="true"\] > #menu-bar \{[^}]*grid-template-rows: var\(--ribbon-titlebar-height\) var\(--ribbon-tabs-height\);/);
   assert.match(shell, /\.eo-ribbon-tab-mark \{[^}]*width: var\(--ribbon-tab-mark-width\);[^}]*height: var\(--ribbon-tab-mark-height\);/);
   assert.match(shell, /\.eo-ribbon-tab\[aria-selected="true"\] \.eo-ribbon-tab-mark \{ display: block; \}/);
-  assert.ok(!shell.includes("--accent-doc") && !shell.includes("--accent-slide") && !shell.includes("--accent-sheet"), "모듈별 강조색 토큰을 넣지 않는다");
+  assert.ok(!/--accent-doc\s*:/.test(shell) && !/--accent-slide\s*:/.test(shell) && !/--accent-sheet\s*:/.test(shell), "모듈별 강조색 토큰을 shell.css에 정의하지 않는다");
 });
 
 test("DOC·SHEET·SLIDE 탭 목록과 개수가 정확하고 HWP·PDF에는 리본 크롬이 켜지지 않는다", async () => {

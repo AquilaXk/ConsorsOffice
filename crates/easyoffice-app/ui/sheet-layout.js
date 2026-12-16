@@ -28,7 +28,7 @@
   const MAX_NOTES_PER_SHEET = OBJ?.MAX_NOTES_PER_SHEET ?? 4096, MAX_NOTES_WORKBOOK = OBJ?.MAX_NOTES_WORKBOOK ?? 16384, MAX_NOTE_AUTHOR_BYTES = OBJ?.MAX_NOTE_AUTHOR_BYTES ?? 256, MAX_NOTE_TEXT_BYTES = OBJ?.MAX_NOTE_TEXT_BYTES ?? 32768, EMU_PER_PX = OBJ?.EMU_PER_PX ?? 9525;
   const CHART_TYPES = OBJ?.CHART_TYPES ?? Object.freeze(["column", "bar", "line", "pie", "scatter", "doughnut", "radar", "bubble", "stock", "combo"]);
   const CHART_LEGENDS = OBJ?.CHART_LEGENDS ?? Object.freeze(["right", "bottom", "top", "none", "left"]);
-  const BLOCK = 64, TALL_BLOCKS = 4096, DEFAULT_COL_PX = OBJ?.DEFAULT_COL_PX ?? 72, MIN_COL_PX = 8, MAX_DEFAULT_COL_PX = 2000; // the last three: PD-305, PD-306, `default_col_px`
+  const BLOCK = 64, TALL_BLOCKS = 4096, DEFAULT_COL_PX = OBJ?.DEFAULT_COL_PX ?? 68, MIN_COL_PX = 8, MAX_DEFAULT_COL_PX = 2000; // the last three: PD-305, PD-306, `default_col_px`
 
   const bySheet = Object.create(null), listeners = [];
   let version = 0;

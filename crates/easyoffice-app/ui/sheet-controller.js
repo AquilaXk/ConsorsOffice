@@ -891,6 +891,7 @@
       flushFocusedSheetCellBeforeSwitch,
       commitPendingFocusedSheetCell,
       handleFormulaBarKey: (ev) => input.handleBarKey(ev),
+      cancelFormulaBarEdit: () => input.restoreFormulaBar(),
       bindSheetCellEvents,
       runSheetClipboardCommand,
       runSheetStructure: structure.run,

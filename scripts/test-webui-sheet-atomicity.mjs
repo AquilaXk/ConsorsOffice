@@ -861,12 +861,12 @@ test("JSON-only real-backend IPC syncs state, toggles per-cell inline styles ind
   b2.textContent = "2000";
   b2.dispatchEvent({ type: "input", target: b2 });
 
-  const addBtn = document.getElementById("btn-add-sheet-tab");
+  const tabList = document.getElementById("sheet-tab-list");
   const paddedTab = document.createElement("button");
   paddedTab.className = "sheet-tab-btn";
   paddedTab.dataset.sheetTab = " 요약 ";
   paddedTab.textContent = " 요약 ";
-  addBtn.before(paddedTab);
+  tabList.appendChild(paddedTab);
 
   paddedTab.click();
   await flushAsyncTurns(4);

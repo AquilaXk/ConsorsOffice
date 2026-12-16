@@ -387,6 +387,7 @@ const PROD_APP_SCRIPTS = [
   "../crates/easyoffice-app/ui/file-open.js",
   "../crates/easyoffice-app/ui/pdf-edit.js",
   "../crates/easyoffice-app/ui/slide-style-bar.js",
+  "../crates/easyoffice-app/ui/slide-thumb-view.js",
   "../crates/easyoffice-app/ui/slide-studio.js",
   "../crates/easyoffice-app/ui/hwp-host.js",
   "../crates/easyoffice-app/ui/hwp-print.js",

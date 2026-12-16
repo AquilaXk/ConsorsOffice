@@ -696,8 +696,8 @@ test("manually typed structured references draw grid boxes in cell, formula bar 
   typeText(document, "=SUM(표1[1분기])+표1[[#Headers],[2분기]]+[@3분기]");
   assert.deepEqual(boxes(document).map((b) => b.dataset.color), ["0", "1", "2"]);
   const [colBox, hdrBox, rowBox] = boxes(document);
-  assert.equal(hdrBox.style.top, "26px");
-  assert.equal(colBox.style.left, "128px");
+  assert.equal(hdrBox.style.top, "19px");
+  assert.equal(colBox.style.left, "96px");
   assert.ok(parseFloat(colBox.style.height) > parseFloat(hdrBox.style.height) * 4);
   assert.ok(parseFloat(rowBox.style.top) > parseFloat(hdrBox.style.top));
   assert.ok(parseFloat(rowBox.style.left) > parseFloat(hdrBox.style.left));

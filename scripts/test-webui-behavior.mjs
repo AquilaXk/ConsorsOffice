@@ -278,7 +278,7 @@ test("trailing backslashes, special-character sheet names, and unblurred save wo
   const labelSpan = document.createElement("span");
   labelSpan.textContent = "예산(안), Q1";
   customTab.appendChild(labelSpan);
-  addSheetBtn.before(customTab);
+  sheetTabBar.querySelector("#sheet-tab-list").appendChild(customTab);
 
   assert.equal(customTab.matches(":scope"), true);
   assert.equal(
@@ -290,7 +290,7 @@ test("trailing backslashes, special-character sheet names, and unblurred save wo
   apostropheTab.className = "sheet-tab-btn";
   apostropheTab.dataset.sheetTab = "'특수시트'";
   apostropheTab.textContent = "'특수시트'";
-  addSheetBtn.before(apostropheTab);
+  sheetTabBar.querySelector("#sheet-tab-list").appendChild(apostropheTab);
 
   userClick(apostropheTab);
   await flushAsyncTurns();

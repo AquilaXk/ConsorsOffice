@@ -496,6 +496,25 @@
           rawAttr !== undefined && rawAttr.trim().length > 0 ? rawAttr : "Sheet1";
         void sheetController.clickSheetTab(targetSheet, { shiftKey: Boolean(e.shiftKey), ctrlKey: Boolean(e.ctrlKey || e.metaKey) }).catch(() => {});
       });
+      const nav = (kind) => {
+        const buttons = [...sheetTabBar.querySelectorAll(".sheet-tab-btn[data-sheet-tab]")].filter((b) => !b.hidden);
+        const at = buttons.findIndex((b) => b.classList.contains("active"));
+        if (at < 0) return;
+        const next = kind === "first" ? 0 : kind === "last" ? buttons.length - 1 : Math.max(0, Math.min(buttons.length - 1, at + (kind === "prev" ? -1 : 1)));
+        if (next === at) return;
+        const rawAttr = buttons[next].dataset.sheetTab;
+        const targetSheet = rawAttr !== undefined && rawAttr.trim().length > 0 ? rawAttr : "Sheet1";
+        void sheetController.clickSheetTab(targetSheet, {}).catch(() => {});
+      };
+      const navButtons = {
+        "btn-sheet-first-tab": "first",
+        "btn-sheet-prev-tab": "prev",
+        "btn-sheet-next-tab": "next",
+        "btn-sheet-last-tab": "last",
+      };
+      for (const [id, kind] of Object.entries(navButtons)) {
+        document.getElementById(id)?.addEventListener("click", () => nav(kind));
+      }
     }
     // The add button puts a new sheet after the last one (the tab menu's insert puts it before a tab).
     addSheetBtn?.addEventListener("click", () => void sheetController.runSheetStructure("tab-add").catch(() => {}));
@@ -553,6 +572,7 @@
       });
     }
     if (evalBtn) evalBtn.addEventListener("click", () => { void sheetController.evaluateActiveSheetFormulaBar(true).catch(() => {}); });
+    document.getElementById("btn-formula-cancel")?.addEventListener("click", () => sheetController.cancelFormulaBarEdit?.());
   }
 
   function setupSlideAndPdfHandlers() {

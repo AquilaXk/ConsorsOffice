@@ -201,7 +201,8 @@
   function render({ document, keys, active }) {
     const bar = document.getElementById("sheet-tab-bar");
     const add = document.getElementById("btn-add-sheet-tab");
-    if (!bar || !add) return;
+    const list = document.getElementById("sheet-tab-list") || bar;
+    if (!bar || !add || !list) return;
     const shown = shownOf(keys, active);
     reconcileGroup(shown, active);
     const existing = new Map();
@@ -217,9 +218,9 @@
       return btn;
     });
     applyTabSelection(buttons, active);
-    const placed = [...bar.querySelectorAll(".sheet-tab-btn[data-sheet-tab]")];
+    const placed = [...list.querySelectorAll(".sheet-tab-btn[data-sheet-tab]")];
     if (placed.length !== buttons.length || buttons.some((btn, i) => btn !== placed[i])) {
-      buttons.forEach((btn) => bar.insertBefore(btn, add));
+      buttons.forEach((btn) => list.appendChild(btn));
     }
     // A strip longer than the window scrolls; the active tab stays in view.
     buttons.find((btn) => btn.dataset.sheetTab === active)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });

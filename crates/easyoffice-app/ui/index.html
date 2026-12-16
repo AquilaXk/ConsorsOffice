@@ -2428,19 +2428,21 @@
                   <button type="button" id="btn-name-box-list" class="sheet-name-arrow" aria-label="이름 목록" tabindex="-1"><span class="eo-chevron" aria-hidden="true"></span></button>
                   <ul id="sheet-name-box-list" class="sheet-name-box-list" role="listbox" aria-label="이름 목록" hidden></ul>
                 </span>
+                <button type="button" id="btn-name-box-menu" class="sheet-formula-icon-btn" data-icon="ellipsis-vertical" aria-label="이름 상자 메뉴" title="이름 상자 메뉴"></button>
+                <button type="button" id="btn-formula-cancel" class="sheet-formula-icon-btn" data-icon="close" aria-label="취소" title="취소"></button>
+                <button id="btn-eval-formula" type="button" class="sheet-formula-icon-btn" data-icon="check" aria-label="확인" title="수식 계산"></button>
+                <span class="sheet-formula-fx" aria-hidden="true">fx</span>
                 <span class="sb-formula-wrap">
                   <input
                     id="formula-input"
                     class="sb-select sb-formula-input"
                     type="text"
                     value=""
+                    placeholder="텍스트 또는 함수"
                     aria-label="수식 입력줄"
                   />
                   <span id="sheet-formula-colors" class="sb-formula-colors" aria-hidden="true" hidden></span>
                 </span>
-              </div>
-              <div class="tb-group">
-                <button id="btn-eval-formula" type="button" class="tb-btn">수식 계산</button>
               </div>
               <span id="sheet-eval-result" class="formula-result"></span>
             </div>
@@ -2468,7 +2470,7 @@
               <table id="sheet-grid" class="sheet-table sheet-grid" aria-label="스프레드시트 그리드">
                 <thead>
                   <tr>
-                    <th class="sheet-corner">#</th>
+                    <th class="sheet-corner"></th>
                     <th data-col="A" class="active-axis">A</th>
                     <th data-col="B">B</th>
                     <th data-col="C">C</th>
@@ -2629,8 +2631,16 @@
               <input id="sheet-pl-ftr-right" class="sheet-pl-hf-input" type="text" maxlength="255" placeholder="오른쪽 바닥글" aria-label="오른쪽 바닥글" />
             </div>
             <div id="sheet-tab-bar" class="sheet-tab-bar" role="tablist" aria-label="시트 탭 전환">
-              <button class="sheet-tab-btn active" role="tab" aria-selected="true" data-sheet-tab="Sheet1">Sheet1</button>
-              <button id="btn-add-sheet-tab" class="sheet-tab-btn">+ 시트 추가</button>
+              <div class="sheet-tab-controls" role="group" aria-label="시트 이동">
+                <button type="button" id="btn-sheet-first-tab" class="sheet-tab-nav-btn" data-icon="chevrons-left" aria-label="첫 시트" title="첫 시트"></button>
+                <button type="button" id="btn-sheet-prev-tab" class="sheet-tab-nav-btn" data-icon="chevron-left" aria-label="이전 시트" title="이전 시트"></button>
+                <button type="button" id="btn-sheet-next-tab" class="sheet-tab-nav-btn" data-icon="chevron-right" aria-label="다음 시트" title="다음 시트"></button>
+                <button type="button" id="btn-sheet-last-tab" class="sheet-tab-nav-btn" data-icon="chevrons-right" aria-label="마지막 시트" title="마지막 시트"></button>
+              </div>
+              <button id="btn-add-sheet-tab" class="sheet-tab-add" type="button" aria-label="시트 추가" title="시트 추가"><span class="sheet-tab-add-icon" data-icon="plus" aria-hidden="true"></span></button>
+              <div id="sheet-tab-list" class="sheet-tab-list" role="presentation">
+                <button class="sheet-tab-btn active" role="tab" aria-selected="true" data-sheet-tab="Sheet1">Sheet1</button>
+              </div>
             </div>
           </div>
 
@@ -7650,6 +7660,7 @@
     <script src="./file-open.js"></script>
     <script src="./pdf-edit.js"></script>
     <script src="./slide-style-bar.js"></script>
+    <script src="./slide-thumb-view.js"></script>
     <script src="./slide-studio.js"></script>
     <script src="./hwp-host.js"></script>
     <script src="./hwp-print.js"></script>

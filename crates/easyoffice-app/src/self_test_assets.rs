@@ -327,6 +327,11 @@ pub(super) const WEBUI_ASSET_MARKERS: &[(&str, &str)] = &[
         "__EASYOFFICE_CREATE_SLIDE_STUDIO__",
     ),
     (
+        include_str!("../ui/slide-thumb-view.js"),
+        "__EASYOFFICE_CREATE_SLIDE_THUMB_VIEW__",
+    ),
+    (include_str!("../ui/index.html"), "./slide-thumb-view.js"),
+    (
         include_str!("../ui/slide-master-views.js"),
         "__EASYOFFICE_CREATE_SLIDE_MASTER_VIEWS__",
     ),

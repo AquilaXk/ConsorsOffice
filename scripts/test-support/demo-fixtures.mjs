@@ -53,8 +53,8 @@ export function demoSheetHtml(html) {
   }
   return out
     .replace(
-      '<button id="btn-add-sheet-tab"',
-      '<button class="sheet-tab-btn" role="tab" aria-selected="false" data-sheet-tab="Sheet2">시트 2</button>\n              <button id="btn-add-sheet-tab"',
+      '<button class="sheet-tab-btn active" role="tab" aria-selected="true" data-sheet-tab="Sheet1">Sheet1</button>',
+      '<button class="sheet-tab-btn active" role="tab" aria-selected="true" data-sheet-tab="Sheet1">Sheet1</button>\n                <button class="sheet-tab-btn" role="tab" aria-selected="false" data-sheet-tab="Sheet2">시트 2</button>',
     )
     .replace('id="active-cell-ref">A1<', 'id="active-cell-ref">F2<')
     .replace('data-cell="F2" data-formula="=SUM(B2:E2)"', 'data-cell="F2" class="selected-cell" data-formula="=SUM(B2:E2)"');

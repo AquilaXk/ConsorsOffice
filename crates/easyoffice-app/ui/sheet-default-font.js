@@ -3,13 +3,14 @@
 // and sends it back with every save and every row or column edit; it works out no width itself.
 //
 // A new workbook, a CSV, a TSV and an ODS without a font of its own have the standard font of the Korean edition of the
-// spreadsheet program (Malgun Gothic 11 pt, 72 px columns), which is no value here (`null`): the engine says the standard font
-// without being told. An XLSX with another Normal font (Calibri 11, Arial 12, ...) gives `{name, size}` and `colPx`, the width of
-// a column in a sheet that says nothing, which the page needs for the sheets it adds itself.
+// spreadsheet program (Malgun Gothic 11 pt), which is no value here (`null`): the engine says the standard font without being
+// told. An XLSX with another Normal font (Calibri 11, Arial 12, ...) gives `{name, size}` and `colPx`, the width of a column in
+// a sheet that says nothing, which the page needs for the sheets it adds itself. A column with no width of its own is drawn at
+// the reference workspace density (68 px) unless the file carries its own width (PD-502).
 (function (host) {
   "use strict";
 
-  const STANDARD_COL_PX = 72; // `DEFAULT_COL_PX` of the engine: 8 characters of the 8 px digit of Malgun Gothic 11 pt
+  const STANDARD_COL_PX = 68; // 참조 작업 영역 실측 기본 열 폭(3단계 C17, PD-502)
   const MIN_COL_PX = 8, MAX_COL_PX = 2000; // `MIN_COLUMN_PX`, `MAX_COLUMN_PX`
   const MAX_NAME_CHARS = 64, MIN_SIZE_PT = 1, MAX_SIZE_PT = 409; // the bounds of every font name and size (`sheet_fonts.rs`)
   const STANDARD_FONT_NAME = "맑은 고딕";

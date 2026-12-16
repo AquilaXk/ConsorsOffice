@@ -30,9 +30,9 @@
     const rLimit = Math.min(maxRow, 5000);
     const cLimit = Math.min(maxCol, 256);
     const rowSizes = new Float64Array(rLimit);
-    for (let r = 1; r <= rLimit; r += 1) rowSizes[r - 1] = rowHeight ? rowHeight(r) : 22;
+    for (let r = 1; r <= rLimit; r += 1) rowSizes[r - 1] = rowHeight ? rowHeight(r) : 16;
     const colSizes = new Float64Array(cLimit);
-    for (let c = 1; c <= cLimit; c += 1) colSizes[c - 1] = colWidth ? colWidth(c) : 72;
+    for (let c = 1; c <= cLimit; c += 1) colSizes[c - 1] = colWidth ? colWidth(c) : 68;
     const totalW = colSizes.reduce((a, b) => a + b, 0);
     const totalH = rowSizes.reduce((a, b) => a + b, 0);
     const scale = print.scaleOf ? print.scaleOf(page, totalW, totalH, boxW, boxH) : 1;

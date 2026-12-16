@@ -145,15 +145,16 @@ select:focus-visible,
   font-size: 12px;
 }
 .sheet-table th, .doc-inline-table th { background: var(--ui-bg-light); color: var(--ui-text-muted); text-align: center; }
-.sheet-table th.active-axis { background: var(--ui-accent-bg-light); color: var(--accent-strong); font-weight: 700; }
+.sheet-table th.active-axis { background: var(--accent-sheet-soft); color: var(--accent-sheet-strong); font-weight: 700; }
 .sheet-table td.selected-cell {
-  outline: 2px solid var(--accent-strong);
+  outline: 2px solid var(--accent-sheet-line);
   outline-offset: -2px;
-  background: var(--ui-accent-bg-light);
+  background: var(--accent-sheet-soft);
 }
 #slide-toolbar { margin: 0; padding: 0 8px; flex-wrap: nowrap; }
 #slide-style-bar { margin: 0 0 12px; padding: 0 8px; flex-wrap: nowrap; }
-.slide-workspace { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 12px; align-items: start; }
+#pane-slide:not([hidden]) { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.slide-workspace { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: var(--slide-rail-width) minmax(0, 1fr); gap: 0; align-items: stretch; background: var(--doc-workspace); }
 .slide-workspace[hidden], .slide-sorter[hidden] { display: none; }
 /* 슬라이드 정렬: the cells wrap into responsive CSS Grid rows; cell width comes from `slide-overview.js`. */
 .slide-sorter { display: flex; flex-wrap: wrap; align-content: flex-start; gap: var(--space-8); padding: var(--space-5); max-height: calc(var(--window-height, 100vh) - 200px); overflow-y: auto; }
@@ -166,28 +167,34 @@ select:focus-visible,
 .slide-thumb-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  background: var(--ui-bg-light);
-  border-right: 1px solid var(--ui-border);
-  padding-right: 8px;
-  max-height: calc(var(--window-height, 100vh) - 240px);
-  overflow-y: auto;
+  gap: 0;
+  height: 100%;
   min-width: 0;
+  padding: var(--space-2) 0;
+  background: var(--ui-bg-light);
+  border-right: none;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
 }
 /* 보기 > 컬러/회색조: the slide and the sorter are shown in gray or black and white; the deck keeps its colors (PD-449). */
 #pane-slide[data-color-view="grayscale"] :is(.slide-stage, .slide-sorter), .slide-stage[data-color-view="grayscale"] { filter: grayscale(1); }
 #pane-slide[data-color-view="bw"] :is(.slide-stage, .slide-sorter), .slide-stage[data-color-view="bw"] { filter: grayscale(1) contrast(1000%); }
-.slide-thumb { display: flex; gap: 8px; align-items: flex-start; min-width: 0; padding: 8px 10px; color: var(--ui-text-secondary); font-size: 12px; text-align: left; border-left: 2px solid transparent; cursor: grab; }
-.slide-thumb:hover { color: var(--ui-text); background: var(--ui-hover); }
-.slide-thumb-num { flex: 0 0 auto; min-width: 1.4em; font-variant-numeric: tabular-nums; }
-.slide-thumb-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
-.slide-thumb-title { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.slide-thumb-title.is-empty { font-style: italic; color: var(--ui-text-muted); }
-.slide-thumb-snippet { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--ui-text-muted); font-weight: 400; }
+/* Slide thumbnail rail (3단계 C20, PD-502): number at the left, a 204×115 16:9 preview of the slide at the right. */
+.slide-thumb { display: grid; grid-template-columns: var(--space-12) var(--slide-thumb-width); column-gap: 11px; align-items: start; width: 100%; min-width: 0; padding: var(--space-4) 14px var(--space-4) var(--space-2); color: var(--ui-text-secondary); font-size: var(--font-size-sm); text-align: left; border-style: none; background: transparent; cursor: grab; }
+.slide-thumb:hover { color: var(--ui-text); background: transparent; }
+.slide-thumb-num { display: flex; justify-content: center; min-width: 0; padding-top: var(--space-1); font-size: var(--font-size-sm); line-height: var(--control-height-sm); font-variant-numeric: tabular-nums; }
+.slide-thumb-preview { display: block; width: var(--slide-thumb-width); animation: none; box-sizing: border-box; container-type: inline-size; aspect-ratio: 16 / 9; overflow: hidden; pointer-events: none; text-align: left; background: var(--doc-paper); color: var(--ui-text); }
+.slide-thumb-preview[data-aspect="4:3"] { aspect-ratio: 4 / 3; }
+.slide-thumb-preview[data-aspect="A4"] { aspect-ratio: 297 / 210; }
+.slide-thumb-preview[data-orientation="portrait"] { aspect-ratio: 9 / 16; }
+.slide-thumb-preview[data-aspect="4:3"][data-orientation="portrait"] { aspect-ratio: 3 / 4; }
+.slide-thumb-preview[data-aspect="A4"][data-orientation="portrait"] { aspect-ratio: 210 / 297; }
+.slide-thumb .slide-thumb-preview > .slide-show-frame { width: 100%; height: 100%; }
 .slide-thumb.dragging { opacity: 0.4; }
 .slide-thumb.drop-above { box-shadow: inset 0 2px 0 var(--accent-strong); }
 .slide-thumb.drop-below { box-shadow: inset 0 -2px 0 var(--accent-strong); }
-.slide-thumb:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: -2px; }
+.slide-thumb:focus-visible { outline: var(--focus-ring-width) solid var(--color-focus-border); outline-offset: -2px; }
 .slide-context-menu button { display: flex; align-items: center; width: 100%; padding: var(--menu-item-padding); cursor: pointer; font-size: var(--font-size-base); color: var(--color-text); background: transparent; text-align: left; white-space: nowrap; line-height: var(--menu-item-line-height); border-radius: 0; }
 .slide-context-menu button:hover:not([disabled]), .slide-context-menu button:focus-visible { background: var(--ui-selected); color: var(--color-primary-dark); outline: none; }
 .slide-context-menu button[disabled] { color: var(--ui-text-muted); cursor: default; }
@@ -245,13 +252,10 @@ select:focus-visible,
 /* 전환·애니메이션 미리 보기 (PD-443): the slide of the show drawn over the stage, once. */
 .slide-preview-layer { position: absolute; inset: 0; z-index: 30; overflow: hidden; background: var(--doc-paper); cursor: default; }
 .slide-preview-layer > .slide-show-frame { position: absolute; inset: 0; background: var(--doc-paper); }
-.slide-thumb.active {
-  border-left-color: var(--accent-strong);
-  background: var(--ui-selected);
-  color: var(--ui-text);
-  font-weight: 700;
-}
-.slide-main-col { display: flex; flex-direction: column; gap: 10px; }
+.slide-thumb.active { border-left-color: transparent; background: transparent; color: var(--ui-text); font-weight: 600; }
+.slide-thumb.active .slide-thumb-num { color: var(--accent-slide); font-weight: 700; }
+.slide-thumb.active .slide-thumb-preview { outline: 3px solid var(--accent-slide); outline-offset: 0; }
+.slide-main-col { display: flex; flex-direction: column; justify-content: center; gap: var(--space-5); min-width: 0; min-height: 0; padding: var(--space-6) var(--slide-workspace-padding-right) var(--space-6) var(--slide-workspace-padding-left); overflow-y: auto; }
 .pdf-page-card {
   position: relative;
   width: 100%;
@@ -301,7 +305,7 @@ select:focus-visible,
 .slide-lower-zone p { margin: 0; white-space: pre-line; }
 #pane-pdf[data-empty="true"] .pdf-page-card, .pdf-page-card[hidden] { display: none; }
 .pdf-page-card[data-rotated-quarter="true"] { margin: 110px auto; }
-.slide-notes-box { padding-top: 8px; border-top: 1px solid var(--ui-border-light); font-size: 12px; }
+.slide-notes-box { display: flex; flex-direction: column; gap: var(--space-1); padding-top: var(--space-4); border-top: 1px solid var(--ui-border-light); font-size: 12px; }
 .pdf-stamp {
   align-self: flex-end;
   padding: 4px 12px;
@@ -553,10 +557,19 @@ select:focus-visible,
 .conv-source-row { gap: 8px; flex-wrap: wrap; }
 /* Sheet editor: virtualized grid with fixed column widths, frozen headers and range selection */
 #pane-sheet:not([hidden]) { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-#pane-sheet #sheet-formula-bar { margin: 0; padding: 0 8px; flex-wrap: nowrap; }
+#pane-sheet { --table-selection-fill: var(--sheet-selection-fill); --table-selection-stroke: var(--sheet-selection-stroke); }
+#pane-sheet #sheet-formula-bar { margin: 0; padding: 0 var(--space-4); flex-wrap: nowrap; gap: var(--space-2); height: var(--sheet-formula-bar-height); background: var(--ui-bg-light); border-bottom: var(--control-border-width) solid var(--ui-border); }
 .sb-formula-field { flex: 1 1 auto; min-width: 0; }
+#pane-sheet #sheet-formula-bar .sb-formula-field { align-items: center; gap: var(--space-2); flex-wrap: nowrap; }
+#pane-sheet #formula-input { flex: 1 1 auto; width: 100%; min-width: 120px; }
 .sb-formula-wrap { position: relative; display: flex; flex: 1 1 auto; min-width: 120px; }
 .sb-formula-input { flex: 1 1 auto; min-width: 120px; }
+#pane-sheet .sheet-formula-icon-btn { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: var(--sheet-formula-icon-btn-size); height: var(--sheet-formula-icon-btn-size); padding: 0; border-style: none; background: transparent; color: var(--ui-text-secondary); }
+#pane-sheet .sheet-formula-icon-btn:hover { background: var(--ui-hover); color: var(--ui-text); }
+#pane-sheet .sheet-formula-icon-btn:focus-visible { outline: var(--focus-ring-width) solid var(--color-focus-border); outline-offset: -2px; }
+#pane-sheet .sheet-formula-icon-btn .eo-icon { width: var(--space-8); height: var(--space-8); }
+#pane-sheet .sheet-formula-fx { flex: 0 0 auto; padding: 0 var(--space-1); font-family: Georgia, "Times New Roman", serif; font-style: italic; font-weight: 600; font-size: var(--control-font-size); line-height: var(--control-height-sm); color: var(--accent-sheet-strong); user-select: none; }
+#pane-sheet #sheet-formula-bar .sheet-name-box { flex: 0 0 auto; min-width: var(--sheet-name-box-width); }
 /* The text of the formula bar in the colours of its references: a copy laid over the input, whose own text lets go while it shows. */
 .sb-formula-colors { position: absolute; inset: 0; box-sizing: border-box; display: flex; align-items: center; padding: 0 calc(var(--control-padding-x) + var(--control-border-width)); overflow: hidden; pointer-events: none; white-space: pre; font: inherit; color: var(--ui-text); }
 .eo-doc-style-bar .sb-formula-input.colored { color: transparent; caret-color: var(--ui-text); }
@@ -564,24 +577,24 @@ select:focus-visible,
 #pane-sheet .sheet-surface { flex: 1 1 auto; min-height: 0; max-width: none; margin: 0; padding: 0 12px 10px; display: flex; flex-direction: column; border-width: 0; }
 .sheet-viewport { flex: 1 1 auto; min-height: 220px; overflow: auto; position: relative; background: var(--ui-surface); border-width: 1px; border-style: solid; border-color: var(--ui-border-light); outline: none; }
 .sheet-table.sheet-grid { width: auto; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
-.sheet-grid th, .sheet-grid td { box-sizing: border-box; height: 22px; padding: 0 6px; border-width: 0 1px 1px 0; line-height: 21px; vertical-align: bottom; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.sheet-grid thead th { position: sticky; top: 0; z-index: 3; height: 26px; line-height: 25px; user-select: none; }
-.sheet-grid tbody th { position: sticky; left: 0; z-index: 2; width: 56px; user-select: none; }
-.sheet-grid thead th.sheet-corner { left: 0; z-index: 5; width: 56px; }
+.sheet-grid th, .sheet-grid td { box-sizing: border-box; height: var(--sheet-row-height); padding: 0 4px; border-width: 0 1px 1px 0; line-height: calc(var(--sheet-row-height) - var(--control-border-width)); vertical-align: middle; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sheet-grid thead th { position: sticky; top: 0; z-index: 3; height: var(--sheet-head-height); line-height: calc(var(--sheet-head-height) - var(--control-border-width)); user-select: none; }
+.sheet-grid tbody th { position: sticky; left: 0; z-index: 2; width: var(--sheet-row-head-width); user-select: none; }
+.sheet-grid thead th.sheet-corner { left: 0; z-index: 5; width: var(--sheet-row-head-width); }
 .sheet-grid[data-headings="off"] thead, .sheet-grid[data-headings="off"] tbody th { display: none; }
 /* 보기 > 눈금선 off (PD-444): the lines between cells go; a border the user drew is a shadow (`lk-shadow`) and stays. */
 .sheet-grid[data-gridlines="off"] td { border-color: transparent; }
-.sheet-grid td { line-height: max(21px, calc(1.275em - 1px)); caret-color: transparent; cursor: cell; user-select: none; }
+.sheet-grid td { line-height: calc(var(--sheet-row-height) - var(--control-border-width)); caret-color: transparent; cursor: cell; user-select: none; }
 .sheet-grid td:focus { outline: none; }
 .sheet-grid td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .sheet-grid td.in-range { background: var(--table-selection-fill); }
-.sheet-grid td.selected-cell { outline: 2px solid var(--table-selection-stroke); outline-offset: -2px; background: var(--ui-surface); }
-.sheet-grid td.in-range.selected-cell { background: var(--ui-surface); }
+.sheet-grid td.selected-cell { outline: 2px solid var(--table-selection-stroke); outline-offset: -2px; background: var(--accent-sheet-soft); }
+.sheet-grid td.in-range.selected-cell { background: var(--accent-sheet-soft); }
 .sheet-grid td.editing { caret-color: auto; cursor: text; user-select: text; text-overflow: clip; text-align: left; }
 /* Edit box (PD-280): sheet-edit-box.js sets `--ew`, `--eh` and `--ch` (the cell's own height). The cell being edited becomes a block that lies over the cells to its right and below; its bottom margin gives back the height it takes, so the row keeps its height. */
-.sheet-grid td.edit-grow { --ew: 72px; --eh: auto; --ch: 22px; display: block; position: relative; z-index: 1; width: var(--ew); height: var(--eh, auto); margin-bottom: calc(var(--ch) - var(--eh)); line-height: max(21px, calc(1.275em - 1px)); overflow: hidden; }
+.sheet-grid td.edit-grow { --ew: var(--sheet-col-width); --eh: auto; --ch: var(--sheet-row-height); display: block; position: relative; z-index: 1; width: var(--ew); height: var(--eh, auto); margin-bottom: calc(var(--ch) - var(--eh)); line-height: max(calc(var(--sheet-row-height) - var(--control-border-width)), calc(1.09em - var(--control-border-width))); overflow: hidden; }
 .sheet-grid td.edit-measure { display: block; width: max-content; }
-.sheet-grid td.edit-grow.edit-wrap { white-space: pre-wrap; overflow-wrap: anywhere; line-height: max(21px, 1.35em); }
+.sheet-grid td.edit-grow.edit-wrap { white-space: pre-wrap; overflow-wrap: anywhere; line-height: max(var(--sheet-row-height), 1.35em); }
 /* Table style (PD-231): sheet-table-style.js sets `--ts-fill`, `--ts-fg` and `--ts-shadow`. It lies under the cell's own fill and colour (the block below) and under conditional formats; a table cell has no border of its own width: its grid line and the table's lines are shadows, so a line runs unbroken across the cell edges. */
 .sheet-grid td[data-ts] { border-width: 0; padding: 0 7px 1px 6px; }
 .sheet-grid td[data-ts-f] { background-color: var(--ts-fill, transparent); }
@@ -623,18 +636,18 @@ select:focus-visible,
 .sheet-grid .col-resizer { position: absolute; top: 0; right: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 6; }
 .sheet-grid .col-resizer:hover { background: var(--accent-strong); opacity: 0.45; }
 /* `--rh` is set on a row that is under the grid's height (`sheet-grid.js`). */
-.sheet-grid { --rh: 22px; --rh-cap: 22px; }
+.sheet-grid { --rh: var(--sheet-row-height); --rh-cap: var(--sheet-row-height); }
 .sheet-grid .row-resizer { position: absolute; left: 0; right: 0; bottom: 0; height: 8px; cursor: row-resize; z-index: 6; }
 .sheet-grid .row-resizer:hover { background: var(--accent-strong); opacity: 0.45; }
 /* Row heights (PD-278): a row under the grid's height takes its own (`--rh`), and a row whose height cuts its cells off keeps them on one line. */
 .sheet-grid tr.row-short > th, .sheet-grid tr.row-short > td:not(.edit-grow) { height: var(--rh); line-height: calc(var(--rh) - 1px) !important; padding-top: 0 !important; padding-bottom: 0 !important; }
-.sheet-grid tr:not(.sheet-spacer):not([style*="height"]) > td:not(.editing) { padding-top: 0 !important; padding-bottom: 0 !important; line-height: 21px !important; }
-.sheet-grid tr.row-cap > td:not(.editing) { height: var(--rh-cap); padding-top: 0 !important; padding-bottom: 0 !important; line-height: min(calc(var(--rh-cap) - 1px), max(21px, calc(1.275em - 1px))) !important; }
+.sheet-grid tr:not(.sheet-spacer):not([style*="height"]) > td:not(.editing) { padding-top: 0 !important; padding-bottom: 0 !important; line-height: calc(var(--sheet-row-height) - var(--control-border-width)) !important; }
+.sheet-grid tr.row-cap > td:not(.editing) { height: var(--rh-cap); padding-top: 0 !important; padding-bottom: 0 !important; line-height: min(calc(var(--rh-cap) - var(--control-border-width)), max(var(--sheet-row-height), calc(1.09em - var(--control-border-width)))) !important; }
 .sheet-grid tr.row-clip > td { white-space: nowrap !important; }
 .sheet-grid tr.sheet-spacer td, .sheet-grid td.sheet-spacer-y { padding: 0; border-width: 0; line-height: 0; }
 .sheet-grid td.sheet-spacer-x, .sheet-grid th.sheet-spacer-head { padding: 0; }
 #icon-toolbar [hidden] { display: none; }
-.sheet-grid th.active-axis { background-color: var(--ui-hover); background-image: linear-gradient(var(--ui-accent-bg-light), var(--ui-accent-bg-light)); }
+.sheet-grid th.active-axis { background-color: var(--accent-sheet-soft); background-image: none; color: var(--accent-sheet-strong); }
 .sheet-grid .sheet-hidden { display: none; }
 .sheet-grid th.hidden-edge-row { box-shadow: inset 0 3px 0 var(--accent-strong); }
 .sheet-grid th.hidden-edge-col { box-shadow: inset 3px 0 0 var(--accent-strong); }
@@ -664,11 +677,11 @@ select:focus-visible,
 .sheet-grid td.filter-head.filter-on::before { background-color: var(--ui-surface); }
 /* Row numbers of a filtered range take the accent color, not a fill (a fill reads as a row selection). */
 .sheet-grid th.filter-row { color: var(--accent-strong); font-weight: 700; }
-.sheet-grid td.merge-anchor { --mw: 72px; --mh: 22px; position: relative; z-index: 1; overflow: visible; text-overflow: clip; }
+.sheet-grid td.merge-anchor { --mw: var(--sheet-col-width); --mh: var(--sheet-row-height); position: relative; z-index: 1; overflow: visible; text-overflow: clip; }
 .sheet-grid td.merge-anchor::after { content: ""; position: absolute; z-index: -1; left: 0; top: 0; width: calc(var(--mw) - 1px); height: calc(var(--mh) - 1px); background: var(--ui-surface); border: 0 solid var(--ui-border-light); border-width: 0 1px 1px 0; }
 .sheet-grid td.merge-anchor.in-range::after { background: var(--ui-surface) linear-gradient(var(--table-selection-fill), var(--table-selection-fill)); }
 .sheet-grid td.merge-anchor.selected-cell { outline: none; }
-.sheet-grid td.merge-anchor.selected-cell::after { outline: 2px solid var(--table-selection-stroke); outline-offset: -2px; background: var(--ui-surface); }
+.sheet-grid td.merge-anchor.selected-cell::after { outline: 2px solid var(--table-selection-stroke); outline-offset: -2px; background: var(--accent-sheet-soft); }
 /* Fill handle (sheet-fill-ui.js): the reference editor's table object handle (`table-selection.css` .table-object-handle: the selection stroke colour, a 1px paper-colour edge; 8px, `table-object-renderer.ts:80`), and the outline of the cells a drag would fill (`.table-object-border`: 2px, the selection stroke). */
 .sheet-viewport .sheet-fill-handle { position: absolute; z-index: 4; box-sizing: border-box; width: 8px; height: 8px; background: var(--table-selection-stroke); border: 1px solid var(--doc-paper); cursor: crosshair; }
 .sheet-viewport .sheet-ref-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }

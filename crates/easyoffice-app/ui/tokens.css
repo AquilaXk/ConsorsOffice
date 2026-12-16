@@ -91,6 +91,47 @@
   --zoom-slider-glyph: #242424;
   --zoom-slider-button-size: 20px;
 
+  /* 상단 리본 골격(2단계 1단계): 타이틀바 38 + 리본 탭 줄 32 + 리본 80 = 150. 기준 실측은 참조 보고서 1-1 표. */
+  --ribbon-titlebar-height: 38px;
+  --ribbon-tabs-height: 32px;
+  --ribbon-body-height: 80px;
+  --ribbon-doc-toolbar-height: 48px;
+  --ribbon-doc-style-height: 32px;
+  --ribbon-compact-height: 34px;
+  --ribbon-tab-mark-width: 25px;
+  --ribbon-tab-mark-height: 3px;
+  --ribbon-tab-font-size: var(--control-font-size);
+  --ribbon-tab-line-height: var(--control-height-sm);
+  --ribbon-tab-padding-x: var(--space-5);
+  --ribbon-tab-gap: var(--space-2);
+  --ribbon-tab-list-padding-x: var(--space-4);
+  --ribbon-title-font-size: var(--font-size-sm);
+  --ribbon-title-line-height: var(--control-height-sm);
+  --ribbon-quick-size: var(--control-height-sm);
+  --ribbon-quick-gap: var(--space-1);
+  --ribbon-quick-padding-x: var(--space-4);
+  --ribbon-btn-min-width: 44px;
+  --ribbon-toolbar-btn-min-width: 36px;
+  --ribbon-btn-gap: var(--space-1);
+  --ribbon-btn-padding-y: var(--space-1);
+  --ribbon-btn-padding-x: var(--space-2);
+  --ribbon-toolbar-btn-padding-x: var(--space-1);
+  --ribbon-label-size: var(--font-size-xs);
+  --ribbon-label-line-height: 12px;
+  --ribbon-group-label-size: var(--font-size-xs);
+  --ribbon-group-label-height: 12px;
+  --ribbon-group-padding-x: var(--space-3);
+  --ribbon-group-gap: var(--space-2);
+  --ribbon-tab-body-padding-x: var(--space-4);
+  --ribbon-tab-body-gap: var(--space-2);
+  --ribbon-caret-size: var(--space-3);
+  /* 아이콘 크기 단계(2단계 1단계 C24): 리본 24~28, 도구줄 16~18, 상태바 16~18. */
+  --icon-size-ribbon: 24px;
+  --icon-size-ribbon-wide: 28px;
+  --icon-size-toolbar: 18px;
+  --icon-size-statusbar: 18px;
+  --ribbon-icon-scale: 1.3333;
+
   /* 브랜드/강조 */
   --accent-primary: #6182d6;
   --accent-strong: #335095;

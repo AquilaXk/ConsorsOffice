@@ -616,8 +616,8 @@
       if (!canvas || typeof canvas.getContext !== "function") return;
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
-      const width = Math.max(1, cfg.width);
-      const height = Math.max(1, cfg.height);
+      const width = Math.max(1, canvas.clientWidth || cfg.width);
+      const height = Math.max(1, canvas.clientHeight || cfg.height);
       const ratio = (Number(host.devicePixelRatio) || 1) * (cfg.zoomRatio > 0 ? cfg.zoomRatio : 1);
       const backingW = Math.max(1, Math.round(width * ratio));
       const backingH = Math.max(1, Math.round(height * ratio));

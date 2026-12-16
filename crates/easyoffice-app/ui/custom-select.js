@@ -263,7 +263,13 @@
       const spaceBelow = Math.max(80, vh - rect.bottom - 8);
       const spaceAbove = Math.max(80, rect.top - 8);
       const placeAbove = spaceBelow < 160 && spaceAbove > spaceBelow;
-      const maxH = Math.min(240, placeAbove ? spaceAbove : spaceBelow);
+      // The menu keeps the sheet rule's own max-height (260px by default, the home 형식 list 300px).
+      let cap = 240;
+      try {
+        const declared = Number.parseFloat(win.getComputedStyle?.(menu)?.maxHeight || "");
+        if (Number.isFinite(declared) && declared > 0) cap = Math.min(480, declared);
+      } catch { /* keep the default cap */ }
+      const maxH = Math.min(cap, placeAbove ? spaceAbove : spaceBelow);
       menu.style.maxHeight = maxH + "px";
       const mr = menu.getBoundingClientRect ? screenRect(menu) : undefined;
       const mw = mr?.width || rect.width;

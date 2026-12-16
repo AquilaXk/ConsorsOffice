@@ -37,6 +37,11 @@
     underline: "btn-stylebar-underline",
     strike: "btn-stylebar-strike",
   };
+  const HOME_BUTTON_IDS = {
+    bold: "btn-sheet-home-bold",
+    italic: "btn-sheet-home-italic",
+    underline: "btn-sheet-home-underline",
+  };
 
   const FLAG_BITS = { bold: 1, italic: 2, underline: 4, strike: 8 };
 
@@ -482,6 +487,41 @@
         const kind = FLAG_KINDS[i];
         setPressed(document.getElementById(BUTTON_IDS[kind]), flagStateFromMasks(orMask, andMask, kind));
       }
+      for (const kind of Object.keys(HOME_BUTTON_IDS)) {
+        setPressed(document.getElementById(HOME_BUTTON_IDS[kind]), flagStateFromMasks(orMask, andMask, kind));
+      }
+      // 홈 리본 글꼴·크기 콤보를 선택 칸의 서식에 맞춘다(홈 컨트롤이 있을 때만 추가로 읽는다).
+      const homeFont = document.getElementById("sheet-font-select");
+      const homeSize = document.getElementById("sheet-font-size-input");
+      if (!homeFont && !homeSize) return;
+      const sel = getSelection();
+      const anchorStyle = map[gridUtils.refOf(sel.ar, sel.ac)]?.style || {};
+      const fontSel = homeFont;
+      if (fontSel) {
+        const face = anchorStyle.fontFamily || "맑은 고딕";
+        const has = Array.from(fontSel.options || []).some((o) => o.value === face);
+        if (!has) {
+          const opt = document.createElement("option");
+          opt.value = face;
+          opt.textContent = face;
+          fontSel.appendChild(opt);
+        }
+        if (fontSel.value !== face) {
+          fontSel.value = face;
+          host.__EASYOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(fontSel);
+        }
+      }
+      const sizeSel = homeSize;
+      if (sizeSel) {
+        const px = /^(\d+(?:\.\d+)?)px$/.exec(String(anchorStyle.fontSize || "").trim());
+        const pt = px ? Math.round(Number(px[1]) * 0.75 * 10) / 10 : 11;
+        const value = String(pt);
+        const has = Array.from(sizeSel.options || sizeSel.querySelectorAll?.("option") || []).some((o) => o.value === value);
+        if (has && sizeSel.value !== value) {
+          sizeSel.value = value;
+          host.__EASYOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(sizeSel);
+        }
+      }
     }
 
     // Selection moves while navigating: small ranges update at once, huge ones after a short delay.
@@ -535,10 +575,12 @@
         refreshFocusedSheetCellPendingSnapshot?.();
         const fb = document.getElementById("status-command-feedback");
         if (fb) fb.textContent = "글꼴: " + count + "칸";
+        syncToolbar();
         return { count };
       });
     }
 
+    host.__EASYOFFICE_SHEET_FONT_API__ = { setFontFamily, formatRange };
     return { applyCommand, formatRange, formatNumbers, setFontFamily, editStyles, effectiveRange, effectiveRanges, anchorCell, syncToolbar, scheduleToolbarSync, rangeFlagState: (kind) => rangeFlagState(sheetDataStore[getActiveSheetName()] || {}, typeof getRanges === "function" ? getRanges() : [getRange()], kind) };
   }
 

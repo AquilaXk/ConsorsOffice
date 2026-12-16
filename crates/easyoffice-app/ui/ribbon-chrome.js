@@ -405,6 +405,7 @@
       tab.tabIndex = selected ? 0 : -1;
     }
     renderTabBody(module, key);
+    host.__EASYOFFICE_RIBBON_HOME__?.apply?.(module, key);
     if (options?.focusTab) list?.querySelector(`.eo-ribbon-tab[data-ribbon-tab="${key}"]`)?.focus?.();
   }
 
@@ -455,6 +456,7 @@
         groupEl.appendChild(labelEl);
         body.appendChild(groupEl);
       }
+      host.__EASYOFFICE_RIBBON_HOME__?.decorateTab?.(module, key, body);
       host.__EASYOFFICE_ICONS__?.applyIcons?.(document, body);
     }
     const isHome = key === "home";
@@ -623,6 +625,7 @@
       const openFile = document.querySelector(".studio-menubar .menu-item.open");
       if (openFile) host.__EASYOFFICE_CLOSE_MENUS__?.(document);
       currentModule = null;
+      host.__EASYOFFICE_RIBBON_HOME__?.apply?.(null, null);
       return;
     }
     const changed = currentModule !== module;

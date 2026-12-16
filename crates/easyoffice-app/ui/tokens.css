@@ -125,6 +125,26 @@
   --ribbon-tab-body-padding-x: var(--space-4);
   --ribbon-tab-body-gap: var(--space-2);
   --ribbon-caret-size: var(--space-3);
+  /* 홈 탭 서식 리본(2단계 C05·C07): 참조 보고서 1-1·C05 실측. 글꼴 157×24, 크기 48×24, 표시 형식 114×24. */
+  --ribbon-home-control-height: var(--control-height-sm);
+  --ribbon-home-font-width: 157px;
+  --ribbon-home-size-width: 48px;
+  --ribbon-home-size-input-width: 26px;
+  --ribbon-home-format-width: 114px;
+  --ribbon-home-spacing-width: 64px;
+  --ribbon-home-gallery-tile-width: 78px;
+  --ribbon-home-gallery-tile-height: 42px;
+  --ribbon-home-shape-tile-width: 26px;
+  --ribbon-home-shape-tile-height: 22px;
+  --ribbon-home-shape-icon-size: 16px;
+  --ribbon-home-menu-max-height: 300px;
+  --ribbon-home-menu-row-height: 18px;
+  --ribbon-home-sheet-btn-min-width: 30px;
+  --ribbon-home-section-gap: var(--space-2);
+  --ribbon-gallery-tile-width: 62px;
+  --ribbon-gallery-tile-height: 52px;
+  --ribbon-gallery-icon-size: 20px;
+  --ribbon-time-input-width: 54px;
   /* 아이콘 크기 단계(2단계 1단계 C24): 리본 24~28, 도구줄 16~18, 상태바 16~18. */
   --icon-size-ribbon: 24px;
   --icon-size-ribbon-wide: 28px;

@@ -86,6 +86,11 @@ pub(super) const WEBUI_ASSET_MARKERS: &[(&str, &str)] = &[
         "__EASYOFFICE_RIBBON_CHROME__",
     ),
     (
+        include_str!("../ui/ribbon-home.js"),
+        "__EASYOFFICE_RIBBON_HOME__",
+    ),
+    (include_str!("../ui/index.html"), "./ribbon-home.js"),
+    (
         include_str!("../ui/save-payload.js"),
         "__EASYOFFICE_SAVE_PAYLOAD__",
     ),

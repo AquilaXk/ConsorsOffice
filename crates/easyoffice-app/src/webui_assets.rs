@@ -253,6 +253,7 @@ const JS_ASSETS: &[(&str, &str, &str)] = ui_js_table![
     "ribbon-chrome.js",
     "ribbon-doc-effects.js",
     "ribbon-history.js",
+    "ribbon-home.js",
     "save-payload-doc-meta.js",
     "save-payload-table.js",
     "save-payload.js",

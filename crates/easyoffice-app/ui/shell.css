@@ -895,8 +895,8 @@
 
 /* Docked live print preview pane and document layout inspector dialog (PD-258). */
 .print-preview-pane { display: flex; flex-direction: column; width: min(460px, 44vw); min-width: 320px; flex-shrink: 0; border-left: 1px solid var(--ui-border-light); background: var(--doc-workspace); color: var(--ui-text); overflow: hidden; }
-.workspace-stage-row:has(#eo-copilot-shell:not([hidden])) .print-preview-pane { width: min(380px, 32vw); min-width: 260px; }
-.workspace-stage-row:has(#print-preview-pane:not([hidden])) .eo-copilot-shell { width: min(var(--copilot-width, 320px), 30vw); min-width: 240px; }
+.workspace-stage-row:has(> #eo-copilot-shell:not([hidden])) .print-preview-pane { width: min(380px, 32vw); min-width: 260px; }
+.workspace-stage-row:has(> #print-preview-pane:not([hidden])) .eo-copilot-shell { width: min(var(--copilot-width, 320px), 30vw); min-width: 240px; }
 .print-preview-pane[hidden] { display: none; }
 .print-preview-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 5px 8px; background: var(--ui-bg-light); border-bottom: 1px solid var(--ui-border-light); flex-shrink: 0; }
 .print-preview-title { font-size: var(--font-size-base); font-weight: 700; color: var(--color-primary-dark); margin-right: 4px; white-space: nowrap; }

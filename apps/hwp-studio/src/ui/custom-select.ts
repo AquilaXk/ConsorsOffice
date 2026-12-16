@@ -80,7 +80,6 @@ function enhanceCustomSelect(select: HTMLSelectElement): void {
 
   const arrow = document.createElement('span');
   arrow.className = 'custom-select-arrow';
-  arrow.textContent = '▾';
   arrow.setAttribute('aria-hidden', 'true');
 
   const menu = document.createElement('div');

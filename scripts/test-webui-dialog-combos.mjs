@@ -49,14 +49,16 @@ test("every combo box in a dialog lists all its choices in the width-giving cell
   assert.ok(sizes.includes("Letter") && sizes.includes("사용자 정의") && sizes.includes("A4"));
 });
 
-test("hwp-studio overlay dialog combo boxes carry right padding and sizer width so labels never touch the arrow divider", () => {
+test("hwp-studio overlay dialog combo boxes keep the shared text gap and sizer width", () => {
   const studioCss = readText(fileURLToPath(new URL("../apps/hwp-studio/src/styles/custom-select.css", import.meta.url)));
   const studioTs = readText(fileURLToPath(new URL("../apps/hwp-studio/src/ui/custom-select.ts", import.meta.url)));
   const bodyOf = (sel) => rulesFor(studioCss, [sel]).filter((r) => r.selector.split(",").some((p) => p.trim() === sel)).map((r) => r.body).join(";");
-  const valBody = bodyOf(".custom-select-value");
+  const triggerBody = bodyOf(".custom-select-trigger");
   const sizerBody = bodyOf(".dialog-wrap .custom-select-sizer");
-  assert.ok(valBody && sizerBody, "hwp-studio value and sizer rules exist");
-  assert.ok(px(valBody, "padding-right")[0] >= MIN_TEXT_GAP_PX, "hwp-studio value right gap >= 4px");
+  assert.ok(triggerBody && sizerBody, "hwp-studio trigger and sizer rules exist");
+  const gap = px(triggerBody, "column-gap");
+  assert.ok(gap && gap[0] >= MIN_TEXT_GAP_PX, "hwp-studio text-to-chevron gap >= 4px");
   assert.ok(px(sizerBody, "padding-right")[0] >= MIN_TEXT_GAP_PX, "hwp-studio sizer right gap >= 4px");
+  assert.match(triggerBody, /grid-template-columns:\s*minmax\(0,\s*1fr\)\s+10px/, "the chevron cell is the shared 10px icon cell");
   assert.ok(studioTs.includes("custom-select-sizer"), "hwp-studio custom-select builds hidden sizer");
 });

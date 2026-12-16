@@ -72,6 +72,8 @@
   box-shadow: var(--shadow-dropdown);
   z-index: 1000;
   padding: var(--space-2) 0;
+  max-height: calc(100vh - 28px - var(--space-4));
+  overflow-y: auto;
 }
 
 .menu-item.open > .menu-dropdown {
@@ -240,6 +242,8 @@
   box-shadow: var(--shadow-dropdown);
   padding: var(--space-2) 0;
   z-index: 1001;
+  max-height: calc(100vh - 28px - var(--space-4));
+  overflow-y: auto;
 }
 
 .md-sub:not(.disabled):not([aria-disabled="true"]):hover > .md-sub-panel,

@@ -742,6 +742,19 @@ test("the 표 menu has the two row/column dialogs, not the six direct commands, 
   assert.match(html, /data-shell-format="hwp">.*?<span class="md-shortcut">Ctrl\+Shift\+S<\/span>/);
 });
 
+test("the line-spacing combo hides its tiny arrow cell and keeps the value area as the trigger", () => {
+  const css = readText(path.join(REPO, "apps/hwp-studio/src/styles/custom-select.css"));
+  const block = (selector) => {
+    const start = css.indexOf(selector);
+    assert.ok(start >= 0, `${selector} exists`);
+    const open = css.indexOf("{", start);
+    return css.slice(open + 1, css.indexOf("}", open));
+  };
+  assert.match(block('#style-bar .custom-select[data-select-id="linespacing-select"] .custom-select-trigger'), /grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+  assert.match(block('#style-bar .custom-select[data-select-id="linespacing-select"] .custom-select-arrow'), /display:\s*none/);
+  assert.match(block("\n.custom-select-arrow {"), /display:\s*inline-flex/, "other combo boxes keep their arrow cell");
+});
+
 test("official keys: 문자표 is Ctrl+F10, 줄/칸 추가하기 is Alt+Insert, and the chords read Ctrl+K,H and Ctrl+K,E (PD-396)", async () => {
   const { applyOfficialShortcuts, OFFICIAL_SHORTCUT_LABELS } = await import("../apps/hwp-studio/src/command/official-shortcuts.ts");
   const shortcuts = [

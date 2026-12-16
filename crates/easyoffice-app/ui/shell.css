@@ -111,7 +111,8 @@
 .statusbar-slide-fit-btn .eo-icon { width: var(--space-8); height: var(--space-8); stroke-width: 1.5; }
 #status-studio-pos, #status-zoom-label { cursor: pointer; border-radius: var(--radius-xs); padding: 1px 6px; }
 #status-studio-pos:hover, #status-zoom-label:hover { background: var(--ui-hover); color: var(--color-text); }
-#status-zoom-label { min-width: 38px; text-align: center; font-variant-numeric: tabular-nums; }
+/* Fixed width keeps the 3-digit "100%"-"400%" text from moving the status bar zoom group and slider under the pointer as the value crosses 100%. */
+#status-zoom-label { width: 46px; min-width: 46px; text-align: center; font-variant-numeric: tabular-nums; }
 .statusbar .stb-zoom-slider { width: 88px; flex-shrink: 1; }
 /* ---- About dialog and toasts -------------------------------------------------------------------- */
 /* Product information in the reference dialog frame (`dialogs.css` 435-512): 460px, centred, product name and version first. */

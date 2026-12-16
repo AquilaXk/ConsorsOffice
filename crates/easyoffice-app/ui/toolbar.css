@@ -824,6 +824,12 @@ input.sb-ls-select {
   background: var(--ui-surface);
 }
 
+.stb-zoom-range-wrap[data-zooming] > .statusbar-zoom-slider::-webkit-slider-thumb {
+  border-color: var(--accent-strong);
+  background: var(--accent-strong);
+  box-shadow: var(--shadow-xs);
+}
+
 .statusbar-zoom-slider::-moz-range-track {
   height: 2px;
   border-radius: 1px;
@@ -843,6 +849,12 @@ input.sb-ls-select {
 .statusbar-zoom-slider:hover::-moz-range-thumb {
   border-color: var(--accent-strong);
   background: var(--ui-surface);
+}
+
+.stb-zoom-range-wrap[data-zooming] > .statusbar-zoom-slider::-moz-range-thumb {
+  border-color: var(--accent-strong);
+  background: var(--accent-strong);
+  box-shadow: var(--shadow-xs);
 }
 
 .statusbar-zoom-btn:hover:not(:disabled) {

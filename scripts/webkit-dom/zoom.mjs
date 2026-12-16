@@ -62,6 +62,69 @@ async function insertPicture(page, width, height) {
   await page.click(`${EDITOR} img.doc-inline-image`);
 }
 
+// The status bar zoom slider measured from its 100% thumb position: the track box, the x that maps to 100%,
+// and a left drag in 1px steps that records the preview label, slider box and canvas zoom after each move.
+async function dragStatusZoomLeft(page, steps, prepare) {
+  await page.evaluate(() => document.getElementById("status-zoom-label").click());
+  await page.waitForFunction(() => document.getElementById("status-zoom-label").textContent === "100%");
+  const geom = await page.evaluate(() => {
+    const slider = document.getElementById("status-zoom-slider");
+    const label = document.getElementById("status-zoom-label");
+    const group = document.querySelector(".statusbar-zoom-group");
+    const s = slider.getBoundingClientRect();
+    const l = label.getBoundingClientRect();
+    const g = group.getBoundingClientRect();
+    return { x: s.x, y: s.y, width: s.width, height: s.height, min: Number(slider.min), max: Number(slider.max), labelWidth: l.width, groupX: g.x };
+  });
+  const startX = geom.x + 6 + ((100 - geom.min) / (geom.max - geom.min)) * (geom.width - 12);
+  const y = geom.y + geom.height / 2;
+  if (prepare) await page.evaluate(prepare);
+  await page.mouse.move(startX, y);
+  await page.mouse.down();
+  const trace = [];
+  for (let dx = 1; dx <= steps; dx += 1) {
+    await page.mouse.move(startX - dx, y);
+    await page.waitForTimeout(10);
+    trace.push(await page.evaluate(() => {
+      const slider = document.getElementById("status-zoom-slider");
+      const label = document.getElementById("status-zoom-label");
+      const s = slider.getBoundingClientRect();
+      return {
+        value: Number(slider.value),
+        label: label.textContent,
+        labelWidth: Number(label.getBoundingClientRect().width.toFixed(2)),
+        sliderX: Number(s.x.toFixed(2)),
+        groupX: Number(document.querySelector(".statusbar-zoom-group").getBoundingClientRect().x.toFixed(2)),
+        zoom: document.querySelector(".canvas-stage")?.style.zoom || "",
+      };
+    }));
+  }
+  const mid = await page.evaluate(() => window.__ZOOM_DRAG__ ? { inputs: window.__ZOOM_DRAG__.inputs, commits: window.__ZOOM_DRAG__.commits } : null);
+  await page.mouse.up();
+  await page.waitForTimeout(80);
+  const after = await page.evaluate(() => {
+    const slider = document.getElementById("status-zoom-slider");
+    const label = document.getElementById("status-zoom-label");
+    return {
+      value: Number(slider.value),
+      label: label.textContent,
+      zoom: document.querySelector(".canvas-stage")?.style.zoom || "",
+      commits: window.__ZOOM_DRAG__?.commits ?? null,
+      inputs: window.__ZOOM_DRAG__?.inputs ?? null,
+    };
+  });
+  return { geom, trace, mid, after };
+}
+
+const watchZoomSliderCommits = () => {
+  window.__ZOOM_DRAG__ = { inputs: 0, commits: 0 };
+  const slider = document.getElementById("status-zoom-slider");
+  const stage = document.querySelector(".canvas-stage");
+  slider.addEventListener("input", () => { window.__ZOOM_DRAG__.inputs += 1; });
+  const observer = new MutationObserver(() => { window.__ZOOM_DRAG__.commits += 1; });
+  observer.observe(stage, { attributes: true, attributeFilter: ["style"] });
+};
+
 export const zoomSteps = {
   doc: [
     ["screen zoom 100% to 150%: the page is drawn 1.5 times as wide and high, and a click on a paragraph puts the caret in it", async (page) => {
@@ -120,6 +183,27 @@ export const zoomSteps = {
       const after = await boxOf(page, picture);
       near(after.width - on.width, 30, 3, "the picture grew by the 30 screen px the pointer moved");
     }],
+
+    ["status bar zoom slider drag: value label previews at once, canvas commits are throttled, release flushes, and the slider stays under the pointer across 100%", async (page) => {
+      const { geom, trace, mid, after } = await dragStatusZoomLeft(page, 12, watchZoomSliderCommits);
+      assert.equal(trace.length, 12);
+      for (const [i, t] of trace.entries()) {
+        assert.equal(t.label, `${t.value}%`, `preview label follows the dragged value at step ${i + 1}`);
+        near(t.sliderX, geom.x, 0.5, `slider x at step ${i + 1}`);
+        near(t.groupX, geom.groupX, 0.5, `zoom group x at step ${i + 1}`);
+        near(t.labelWidth, geom.labelWidth, 0.5, `label width at step ${i + 1}`);
+      }
+      for (let i = 1; i < trace.length; i += 1) assert.ok(trace[i].value <= trace[i - 1].value, `values descend while dragging left: ${trace.map((t) => t.value).join(",")}`);
+      assert.ok(trace[trace.length - 1].value < 100, `the drag crossed 100% (${trace.map((t) => t.value).join(",")})`);
+      assert.ok(mid && mid.inputs >= 4, `the drag sent input events (${JSON.stringify(mid)})`);
+      assert.ok(mid.commits >= 1 && mid.commits < mid.inputs, `canvas commits were throttled (${JSON.stringify(mid)})`);
+      assert.equal(after.label, `${after.value}%`);
+      assert.equal(after.zoom, `${after.value}%`, "release flushed the last dragged value to the canvas");
+      const settledCommits = after.commits;
+      await page.waitForTimeout(80);
+      assert.equal(await page.evaluate(() => window.__ZOOM_DRAG__.commits), settledCommits, "no delayed commit follows the release");
+      console.log(`     engine: doc zoom drag inputs=${mid.inputs}, canvas commits while dragging=${mid.commits}, final=${after.value}%`);
+    }],
   ],
 
   sheet: [
@@ -172,6 +256,24 @@ export const zoomSteps = {
       near(menu.x, cell.x + 8, 6, "cell menu opens horizontally aligned with zoomed B3");
       near(menu.y, cell.y + cell.height, 6, "cell menu opens directly below zoomed B3");
       await page.keyboard.press("Escape");
+    }],
+
+    ["status bar zoom slider drag left in SHEET across 100%: the slider and percent label stay put and the value descends without a jump", async (page) => {
+      const { geom, trace, after } = await dragStatusZoomLeft(page, 10, null);
+      assert.equal(trace.length, 10);
+      for (const [i, t] of trace.entries()) {
+        assert.equal(t.label, `${t.value}%`, `preview label follows the dragged value at step ${i + 1}`);
+        near(t.sliderX, geom.x, 0.5, `slider x at step ${i + 1}`);
+        near(t.groupX, geom.groupX, 0.5, `zoom group x at step ${i + 1}`);
+        near(t.labelWidth, geom.labelWidth, 0.5, `label width at step ${i + 1}`);
+      }
+      for (let i = 1; i < trace.length; i += 1) {
+        const drop = trace[i - 1].value - trace[i].value;
+        assert.ok(drop >= 0 && drop <= 15, `no jump while crossing 100% at step ${i + 1} (${trace.map((t) => t.value).join(",")})`);
+      }
+      assert.ok(trace[trace.length - 1].value < 100, `the drag crossed 100% (${trace.map((t) => t.value).join(",")})`);
+      assert.equal(after.zoom, `${after.value}%`);
+      console.log(`     engine: sheet zoom drag left ${trace.map((t) => t.value).join(",")}, slider x ${geom.x.toFixed(2)}`);
     }],
   ],
 

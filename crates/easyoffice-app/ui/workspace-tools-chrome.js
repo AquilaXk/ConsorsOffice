@@ -1,3 +1,6 @@
+// 드래그 커밋 스로틀: 오픈소스 슬라이더 패턴을 각색 (출처는 THIRD_PARTY_NOTICES.md 참조).
+// The status bar zoom slider previews the dragged value at once, commits the zoom at most every
+// 50 ms while dragging, and flushes the last value when the drag ends; the rest is EasyOffice's.
 (function (host) {
   "use strict";
 
@@ -424,11 +427,81 @@
         openToolDialog("outline-dialog");
       });
       const applyZoom = (pct, mode) => { applyZoomPercent?.(pct, mode); getDocRuns()?.syncRuler?.((Number(pct) || 100) / 100); };
-      document.getElementById("status-zoom-label")?.addEventListener("click", () => applyZoom(100));
+      const zoomLabel = document.getElementById("status-zoom-label");
+      zoomLabel?.addEventListener("click", () => applyZoom(100));
       const zoomSlider = document.getElementById("status-zoom-slider");
       if (zoomSlider && typeof applyZoomPercent === "function") {
-        const onSlide = () => applyZoom(Number(zoomSlider.value) || 100);
-        for (const evt of ["input", "change"]) zoomSlider.addEventListener(evt, onSlide);
+        // Adapted from the slider commit throttle named in the file header (Apache-2.0, see
+        // THIRD_PARTY_NOTICES.md): the dragged value is shown at once and the expensive canvas zoom is
+        // committed at most every 50 ms, then flushed on release.
+        const DRAG_COMMIT_INTERVAL_MS = 50;
+        const zoomWrap = zoomSlider.parentElement?.classList?.contains("stb-zoom-range-wrap") ? zoomSlider.parentElement : null;
+        const setTimer = typeof host.setTimeout === "function" ? host.setTimeout.bind(host) : setTimeout;
+        const clearTimer = typeof host.clearTimeout === "function" ? host.clearTimeout.bind(host) : clearTimeout;
+        let dragCommitTimer = null;
+        let dragging = false;
+        let pendingDragValue = null;
+        const readSliderValue = () => {
+          const pct = Math.round(Number(zoomSlider.value));
+          return Number.isFinite(pct) && pct > 0 ? pct : 100;
+        };
+        const previewZoom = (pct) => {
+          if (zoomLabel) zoomLabel.textContent = `${pct}%`;
+        };
+        const clearDragCommitTimer = () => {
+          if (dragCommitTimer !== null) {
+            clearTimer(dragCommitTimer);
+            dragCommitTimer = null;
+          }
+        };
+        const commitDragValue = (pct) => {
+          const current = Number(host.__EASYOFFICE_ZOOM__?.current?.());
+          if (Number.isFinite(current) && current === pct) return;
+          applyZoom(pct);
+        };
+        const flushDragCommit = () => {
+          clearDragCommitTimer();
+          const next = pendingDragValue;
+          pendingDragValue = null;
+          if (next !== null) commitDragValue(next);
+        };
+        const scheduleDragCommit = (pct) => {
+          pendingDragValue = pct;
+          if (dragCommitTimer !== null) return;
+          dragCommitTimer = setTimer(() => {
+            dragCommitTimer = null;
+            const pending = pendingDragValue;
+            pendingDragValue = null;
+            if (pending !== null) commitDragValue(pending);
+          }, DRAG_COMMIT_INTERVAL_MS);
+        };
+        const beginDrag = () => {
+          if (dragging) return;
+          dragging = true;
+          zoomWrap?.setAttribute?.("data-zooming", "1");
+        };
+        const endDrag = () => {
+          if (!dragging) return;
+          dragging = false;
+          zoomWrap?.removeAttribute?.("data-zooming");
+          flushDragCommit();
+        };
+        zoomSlider.addEventListener("pointerdown", beginDrag);
+        zoomSlider.addEventListener("input", () => {
+          const pct = readSliderValue();
+          if (!dragging) {
+            applyZoom(pct);
+            return;
+          }
+          previewZoom(pct);
+          scheduleDragCommit(pct);
+        });
+        zoomSlider.addEventListener("change", () => { if (dragging) endDrag(); });
+        zoomSlider.addEventListener("pointerup", endDrag);
+        zoomSlider.addEventListener("pointercancel", endDrag);
+        zoomSlider.addEventListener("lostpointercapture", endDrag);
+        host.addEventListener?.("pointerup", endDrag);
+        host.addEventListener?.("pointercancel", endDrag);
         zoomSlider.addEventListener("keydown", (ev) => {
           const cur = Number(zoomSlider.value) || 100;
           const next = { PageUp: cur + 10, PageDown: cur - 10, Home: -1e9, End: 1e9, ArrowUp: cur + 5, ArrowRight: cur + 5, ArrowDown: cur - 5, ArrowLeft: cur - 5 }[ev.key];

@@ -11167,4 +11167,25 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
+## Univer status bar zoom slider drag throttle (Apache-2.0)
+
+Source: https://github.com/dream-num/univer (commit `0c5f50a13627651ad51cf71a2f7a31c9ab7074eb`, `packages/ui/src/views/slider/Slider.tsx` lines 173-216 and 225-263, and `packages/ui/src/views/slider/ZoomInput.tsx` line 134; Copyright (c) 2023-present DreamNum Co., Ltd.).
+The status bar zoom slider in `crates/easyoffice-app/ui/workspace-tools-chrome.js` adapts the reference slider's 50 ms drag commit throttle (`DRAG_COMMIT_INTERVAL_MS`, `scheduleDragCommit`, `flushDragCommit`, the pending-value flush, and the dragging state of lines 173-216 and 225-263) into vanilla JavaScript for the native range input and the status bar percent label. The fixed-width percent label rule in `crates/easyoffice-app/ui/shell.css` follows the fixed-width zoom input of the same product (`ZoomInput.tsx` line 134, `univer-w-[68px] univer-flex-shrink-0`), with no code copied from that component.
+
+```text
+Copyright (c) 2023-present DreamNum Co., Ltd.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+```
+
 

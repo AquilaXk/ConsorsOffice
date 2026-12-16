@@ -172,7 +172,7 @@ test("동작: only the listed jumps are kept and the number of the slide is boun
   for (const kind of ["textbox", "shape", "image", "table", "chart"]) assert.equal(fx.normalize({ actionHover: "first" }, kind).actionHover, "first", kind);
   const actions = h.host.__EASYOFFICE_SLIDE_ACTIONS__;
   assert.deepEqual(["next", "previous", "first", "last", "slide:2"].map((w) => actions.jumpTarget(w, 1, 3)), [2, 0, 0, 2, 1]);
-  assert.deepEqual([["next", 2], ["previous", 0], ["slide:4", 0], ["slide:0", 0], ["bogus", 0], [7, 0], [null, 0]].map(([w, from]) => actions.jumpTarget(w, from, from === 2 ? 3 : 3)), [-1, -1, -1, -1, -1, -1, -1]);
+  assert.deepEqual([["next", 2], ["previous", 0], ["slide:4", 0], ["slide:0", 0], ["bogus", 0], [7, 0], [null, 0]].map(([w, from]) => actions.jumpTarget(w, from, 3)), [-1, -1, -1, -1, -1, -1, -1]);
 });
 
 test("동작: in the show a click or the pointer coming over the object takes the show to the slide", async () => {

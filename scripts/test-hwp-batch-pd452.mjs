@@ -228,7 +228,7 @@ test("개요 적용/해제 plans the first outline style and the plain style, an
   assert.deepEqual([off.on, styles.find((s) => s.id === off.styleId).name], [false, "바탕글"]);
   assert.match(planOutlineToggle([{ id: 0, name: "바탕글" }], false).error, /개요 1 스타일이 없어/);
   assert.equal(planOutlineToggle([{ id: 7, name: "본문" }], true).styleId, 0, "no 바탕글: style 0");
-  assert.deepEqual(["개요 1", "개요1", "개요 7", "개요 10", "본문"].map(isOutlineStyleName), [true, true, true, false, false]);
+  assert.deepEqual(["개요 1", "개요1", "개요 7", "개요 10", "본문"].map((name) => isOutlineStyleName(name)), [true, true, true, false, false]);
 
   assert.equal(svgText(doc.renderPageSvg(0)), "제목");
   assert.equal(JSON.parse(doc.applyStyle(0, 0, on.styleId)).ok, true);

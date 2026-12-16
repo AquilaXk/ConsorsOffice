@@ -88,7 +88,13 @@ test("a setup that leaves less than 10 mm of body is refused with the reference 
   h.type("right", 105);
   h.document.getElementById("btn-doc-ps-apply").click();
   assert.equal(h.dialog.open, true);
-  assert.match(h.document.getElementById("doc-ps-status").textContent, /^좌우 여백이 너무 커서 본문이 남지 않습니다 \(본문 너비 0\.0mm, 최소 10mm\)/);
+  const status = h.document.getElementById("doc-page-setup-status");
+  assert.ok(status, "the page setup dialog has its own status element");
+  assert.equal(h.dialog.contains(status), true);
+  assert.equal(status.hidden, false);
+  assert.equal(status.closest("[hidden]"), null);
+  assert.match(status.textContent, /^좌우 여백이 너무 커서 본문이 남지 않습니다 \(본문 너비 0\.0mm, 최소 10mm\)/);
+  assert.equal(h.document.getElementById("doc-ps-status").textContent, "", "the paste dialog status is not touched");
   assert.equal(h.editor.dataset.eoPage ?? "", "");
   h.type("left", 15);
   h.type("right", 15);
@@ -96,12 +102,12 @@ test("a setup that leaves less than 10 mm of body is refused with the reference 
   h.type("header", 20);
   h.document.getElementById("btn-doc-ps-apply").click();
   assert.equal(h.dialog.open, true);
-  assert.equal(h.document.getElementById("doc-ps-status").textContent, "머리글·바닥글 여백은 위쪽·아래쪽 여백보다 클 수 없습니다.");
+  assert.equal(status.textContent, "머리글·바닥글 여백은 위쪽·아래쪽 여백보다 클 수 없습니다.");
   assert.equal(h.editor.dataset.eoPage ?? "", "");
   h.type("top", 145);
   h.type("bottom", 145);
   h.document.getElementById("btn-doc-ps-apply").click();
-  assert.match(h.document.getElementById("doc-ps-status").textContent, /^위아래 여백이 너무 커서/);
+  assert.match(status.textContent, /^위아래 여백이 너무 커서/);
 });
 
 test("a value over the engine's bound is clamped by the field and refused by the check", async () => {

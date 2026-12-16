@@ -187,7 +187,7 @@ test("a date code is a %dte field with its format as the command, in the body an
 test("the engine refuses a date field with a long or control-character format or text, and rewriting a field that is not a date code", async () => {
   const engine = await loadEngine();
   const doc = paragraphsDocument(engine, ["본문"]);
-  doc.insertClickHereField ? doc.insertClickHereField(0, 0, 0, "안내", "", "", true) : null;
+  if (doc.insertClickHereField) doc.insertClickHereField(0, 0, 0, "안내", "", "", true);
   assert.throws(() => doc.insertDateField(0, 0, 0, "y".repeat(129), "x"));
   assert.throws(() => doc.insertDateField(0, 0, 0, "yyyy", "x".repeat(257)));
   assert.throws(() => doc.insertDateField(0, 0, 0, "yyyy\u0007", "x"));

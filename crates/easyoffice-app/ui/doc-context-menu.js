@@ -334,11 +334,11 @@
     function buildMenuEntries() {
       const isPages = isPagesFlavor();
       const readOnly = isReadingMode() || Boolean(ctx?.nonEditable);
-      if (readOnly) return buildCommonEntries(isPages, true);
+      if (readOnly) return buildCommonEntries(isPages);
       if (ctx?.image) return buildImageEntries(isPages, ctx.image);
-      if (ctx?.link) return [...buildLinkEntries(ctx.link, isPages), { sep: true }, ...buildCommonEntries(isPages, false)];
-      if (ctx?.cell) return [...buildTableEntries(isPages), { sep: true }, ...buildCommonEntries(isPages, false)];
-      return buildCommonEntries(isPages, false);
+      if (ctx?.link) return [...buildLinkEntries(ctx.link, isPages), { sep: true }, ...buildCommonEntries(isPages)];
+      if (ctx?.cell) return [...buildTableEntries(isPages), { sep: true }, ...buildCommonEntries(isPages)];
+      return buildCommonEntries(isPages);
     }
 
     function renderMenu() {

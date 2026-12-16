@@ -435,7 +435,7 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
     const hasUnsavedChanges = () => dirty || externalDirty || pendingEdit;
 
     function handleBeforeUnload(ev) {
-      flushAutosaveNow();
+      void flushAutosaveNow();
       if (!hasUnsavedChanges()) return undefined;
       ev.preventDefault?.();
       ev.returnValue = "";

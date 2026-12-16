@@ -433,7 +433,7 @@
       kit.setSelect("doc-ps-apply-to", !isHwp() && !isPages() && (activeSectionIndex > 0 || hasSectionOverride) ? "section" : "whole");
       original = sectionSetupOf(editor, activeSectionIndex);
       populate(original);
-      kit.note("doc-ps-status", "");
+      kit.note("doc-page-setup-status", "");
       kit.openDialog("doc-page-setup-dialog");
       byId("doc-ps-paper")?.focus?.();
       return true;
@@ -457,7 +457,7 @@
       }
       const refused = violation(setup, mod, pages);
       if (refused) {
-        kit.note("doc-ps-status", refused);
+        kit.note("doc-page-setup-status", refused);
         return false;
       }
       const scope = !isHwp() && !pages && kit.val("doc-ps-apply-to") === "section" ? "section" : "whole";

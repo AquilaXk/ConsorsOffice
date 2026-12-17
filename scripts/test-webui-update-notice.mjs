@@ -34,7 +34,13 @@ async function openWithNotice(handlers) {
   const harness = await createWorkspaceHarness({ search: "?module=DOC&win=w-update", shellCommands: commands });
   harness.advanceTimers(FIRST_LOOK_MS);
   await flushAsyncTurns(10);
-  return { ...harness, calls, state, card: harness.document.querySelector(".update-notice") };
+  return {
+    ...harness,
+    calls,
+    state,
+    card: harness.document.querySelector(".update-notice"),
+    pill: harness.document.querySelector(".update-pill"),
+  };
 }
 
 test("a newer release shows the reference app's card with the version and three actions", async () => {
@@ -59,6 +65,56 @@ test("without a newer release there is no card, and outside the desktop app noth
   const web = await createWorkspaceHarness({ search: "?module=DOC&win=w-web" });
   web.advanceTimers(20000);
   assert.equal(web.document.querySelector(".update-notice"), null);
+});
+
+test("a newer release shows the update button at the right end of the title bar and starts the same install flow", async () => {
+  const { pill, card, calls, userClick, state, document } = await openWithNotice({
+    install: (st) => { st.view = INSTALLING({ status: "downloading", downloadedBytes: 0, totalBytes: null }); return st.view; },
+  });
+  assert.ok(pill, "the title bar button exists");
+  assert.equal(pill.tagName, "BUTTON");
+  assert.equal(pill.type, "button");
+  assert.equal(pill.hidden, false);
+  const titlebarActions = document.querySelector(".topbar-actions");
+  assert.equal(pill.parentElement, titlebarActions);
+  assert.equal(titlebarActions.children.at(-1), pill, "it is the rightmost title bar control");
+  assert.equal(pill.textContent, "설치하고 다시 시작");
+  assert.equal(pill.title, "새 버전 1.2.0 사용 가능");
+  userClick(pill);
+  await flushAsyncTurns(10);
+  assert.deepEqual(calls.filter((c) => c[0] === "install_update"), [["install_update", {}]]);
+  assert.equal(state.view.status, "downloading");
+  assert.equal(card.dataset.state, "downloading", "the card keeps showing the progress");
+  assert.equal(pill.hidden, true, "the button gives way once the install starts");
+});
+
+test("the title bar button shares the card's visibility condition: latest, later and non-desktop hide it", async () => {
+  const first = await openWithNotice();
+  assert.equal(first.pill.hidden, false);
+  first.userClick(first.card.querySelectorAll(".update-notice__button")[2]);
+  assert.equal(first.pill.hidden, true, "'나중에' hides both surfaces for this version");
+  first.state.view = VIEW("1.3.0");
+  first.sandbox.dispatchWindowEvent("focus");
+  await flushAsyncTurns(10);
+  assert.equal(first.pill.hidden, false, "a newer version shows the button again");
+  first.state.view = VIEW(null);
+  first.sandbox.dispatchWindowEvent("focus");
+  await flushAsyncTurns(10);
+  assert.equal(first.pill.hidden, true, "the latest release hides it");
+  const web = await createWorkspaceHarness({ search: "?module=DOC&win=w-web-pill" });
+  web.advanceTimers(20000);
+  assert.equal(web.document.querySelector(".update-pill"), null, "the preview creates no button");
+});
+
+test("the title bar button goes through the card's unsaved-changes refusal and stays available", async () => {
+  const refusal = "저장하지 않은 변경 사항이 있는 창이 있어 지금은 설치할 수 없습니다. 저장한 뒤 다시 시도하세요.";
+  const { pill, card, userClick } = await openWithNotice({ install: () => { throw Object.assign(new Error(refusal), { status: "error" }); } });
+  userClick(pill);
+  await flushAsyncTurns(10);
+  assert.equal(card.querySelector(".update-notice__error").textContent, refusal);
+  assert.equal(card.dataset.state, "available");
+  assert.equal(pill.hidden, false, "the button can be tried again");
+  assert.equal(pill.disabled, false);
 });
 
 test("opening the release page asks the shell without passing any address", async () => {
@@ -108,9 +164,18 @@ test("the help menu switch turns the check off in the shell and reflects the ans
 });
 
 test("the card is built from tokens only, the reference app's module names its source, and the shell grants exactly the four commands", () => {
-  const rules = rulesFor(read("crates/easyoffice-app/ui/home.css"), [".update-notice"]);
+  const css = read("crates/easyoffice-app/ui/home.css");
+  const rules = rulesFor(css, [".update-notice"]);
   assert.ok(rules.length >= 8, "the card rules were found");
   for (const { selector, body } of rules) assert.equal(hasColorLiteral(body), false, `${selector} has a literal colour`);
+  const pillRules = rulesFor(css, [".update-pill"]);
+  assert.ok(pillRules.length >= 4, "the title bar button rules were found");
+  for (const { selector, body } of pillRules) assert.equal(hasColorLiteral(body), false, `${selector} has a literal colour`);
+  const pillBase = pillRules.find(({ selector }) => selector === ".update-pill");
+  assert.match(pillBase.body, /background:\s*var\(--accent-strong\)/);
+  assert.match(pillBase.body, /color:\s*var\(--ui-text-on-accent\)/);
+  const pillDark = pillRules.find(({ selector }) => selector === ':root[data-theme-effective="dark"] .update-pill');
+  assert.match(pillDark.body, /color:\s*var\(--ui-bg\)/);
   const js = read("crates/easyoffice-app/ui/update-notice.js");
   assert.match(js, /Adapted from the reference app/);
   assert.ok(js.includes("Edward Kim"));

@@ -611,6 +611,46 @@
   border-color: var(--ui-border-strong);
 }
 
+/* Title bar update button (PD-504): rightmost title bar control while a newer release is offered.
+   It shares the update notice state and install action; colours follow the primary button tokens. */
+.update-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--control-height-sm);
+  padding: 0 var(--space-5);
+  border: var(--control-border-width) solid var(--accent-strong);
+  border-radius: var(--radius-pill);
+  background: var(--accent-strong);
+  color: var(--ui-text-on-accent);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+:root[data-theme-effective="dark"] .update-pill {
+  color: var(--ui-bg);
+}
+
+.update-pill:hover:not(:disabled) {
+  border-color: var(--ui-primary-hover);
+  background: var(--ui-primary-hover);
+}
+
+.update-pill:disabled {
+  border-color: var(--ui-border-strong);
+  background: var(--ui-surface-muted);
+  color: var(--ui-text-muted);
+  cursor: default;
+}
+
+.update-pill[hidden] {
+  display: none;
+}
+
 .home-recovery {
   margin-bottom: var(--space-8);
 }

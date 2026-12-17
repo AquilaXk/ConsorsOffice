@@ -13,8 +13,10 @@
   // error), the progress text and the "dismissed per version" rule. TypeScript rewritten as
   // JavaScript; the page polls the shell instead of receiving an event; the install and the restart
   // are one action ("설치하고 다시 시작"), so there is no separate ready state; added: the release
-  // page button (installations the signed install does not cover) and an "installed" state for a
-  // restart held back by unsaved changes.
+  // page button (installations the signed install does not cover), an "installed" state for a
+  // restart held back by unsaved changes, and the title bar button at the right end (PD-504). The
+  // title bar button reads the same view and calls the same install action; it adds no timer or
+  // update state of its own.
 
   // The first look waits until the window has finished starting; the shell checks in the background
   // right after start, so it looks again once more when the network answer has had time to arrive.
@@ -47,6 +49,11 @@
     error.hidden = true;
     const actions = el(document, "div", "update-notice__actions");
     for (const child of [title, body, meta, error, actions]) root.appendChild(child);
+    const pill = el(document, "button", "update-pill");
+    pill.type = "button";
+    pill.textContent = "설치하고 다시 시작";
+    pill.hidden = true;
+    pill.addEventListener("click", () => void installUpdate());
 
     let view = { status: "idle", version: null, enabled: true, supported: false, downloadedBytes: null, totalBytes: null, message: null };
     let dismissedKey = null;
@@ -67,7 +74,7 @@
     function dismiss() {
       if (!DISMISSIBLE.includes(view.status)) return;
       dismissedKey = noticeKey();
-      root.hidden = true;
+      render();
     }
 
     function showError(err) {
@@ -136,6 +143,12 @@
       renderToggles();
       const key = noticeKey();
       const shown = view.status !== "idle" && (key === null || key !== dismissedKey);
+      const showPill = shown && view.status === "available";
+      pill.hidden = !showPill;
+      if (showPill) {
+        pill.disabled = pending;
+        pill.title = "새 버전 " + view.version + " 사용 가능";
+      }
       if (!shown) {
         root.hidden = true;
         return;
@@ -214,6 +227,8 @@
     }
 
     function bind() {
+      const titlebarActions = document.querySelector(".topbar-actions");
+      if (titlebarActions) titlebarActions.appendChild(pill);
       document.body.appendChild(root);
       root.addEventListener("keydown", (event) => {
         if (event.key === ESCAPE_KEY) dismiss();

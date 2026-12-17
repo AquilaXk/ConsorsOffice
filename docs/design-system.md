@@ -120,6 +120,14 @@ ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창�
 - **SHEET**: 행 높이 16px(`--sheet-row-height`), 행 머리글 28px(`--sheet-row-head-width`), 열 머리글 19px(`--sheet-head-height`), 기본 열 폭 68px(`--sheet-col-width`), 머리글 모서리 칸은 비웁니다. 활성 행·열 머리글과 선택 칸은 SHEET 초록 토큰, `#pane-sheet`의 `--table-selection-*` 오버라이드는 `--sheet-selection-*`입니다. 수식 입력줄은 35px(`--sheet-formula-bar-height`)이며 이름 상자·세로 점 3개 목록(`#btn-name-box-menu`)·취소(`#btn-formula-cancel`)·확인(`#btn-eval-formula`, 22px 아이콘 단추)·`fx`·입력 칸 순서입니다. 탭 바는 30px(`--sheet-tab-bar-height`)으로 왼쪽 `|◀ ◀ ▶ ▶|` 이동 단추 4개(`--sheet-tab-nav-btn-size`)와 `+` 단추를 두고, 활성 탭은 진한 배경과 `--accent-sheet-strong` 글자입니다. 새 탭 바 규칙은 `.sheet-tab-bar:not(.base-sheet-tab-bar)`로 한정해 BASE·HWP·Pages 탭 바를 건드리지 않습니다.
 - **SLIDE**: 왼쪽 썸네일 레일 258px(`--slide-rail-width`), 미리보기 204×115px 16:9(`--slide-thumb-width`/`--slide-thumb-height`), 선택 테두리 3px와 번호는 `--accent-slide`, 미리보기 바탕은 `content.css` 종이 팔레트입니다. `slide-thumb-view.js`가 실제 슬라이드 쇼 프레임(`buildSlideFrame`)을 미리보기에 마운트하고 보이는 창과 활성 슬라이드만 최대 16개 유지합니다. 작업 영역은 가운데 정렬 16:9 스테이지(`--slide-workspace-padding-left` 35px·`--slide-workspace-padding-right` 24px)와 기본 표시 노트 상자로 구성합니다.
 
+## 4-5. 4단계 나머지 리본 탭과 눈금자 (PD-503)
+
+4단계는 삽입·레이아웃·참조·검토·수식·데이터·디자인·화면 전환·애니메이션·슬라이드 쇼·보기 탭의 상태형 컨트롤과 DOC·SLIDE 눈금자를 기존 3모드 토큰 위에서 맞춥니다(PD-503). 색은 새로 만들지 않고 SHEET 초록·SLIDE 주황 토큰과 공통 크롬 토큰만 씁니다.
+
+- **리본 상태형 컨트롤**: 선택 콤보 `--ribbon-select-width` 108px, 체크 열 `--ribbon-check-column-width` 156px, 체크 줄 높이 `--ribbon-check-row-height` 20px. `ribbon-tabs.js`가 그룹 끝에 체크 격자·콤보·액션 단추를 붙이고, 값 변경은 기존 메뉴·상태바·설정 저장소와 같은 상태를 씁니다. SHEET 함수 삽입 대화상자(`#sheet-fn-dialog`)는 `.tool-dialog` 키트와 `.dialog-list` 목록·미리 보기 칸만 쓰며, 범주→함수 목록→수식 입력줄 `=NAME(` 삽입 순서입니다.
+- **DOC 눈금자(C15)**: 세로 눈금자 폭 24px(`--ruler-v-size`), 모서리 탭 선택 상자 17×16px(`--ruler-tab-width`/`--ruler-tab-height`), 가로 눈금자 20px(`--ruler-size`). `#ruler-corner` 안에 단위 표시 `#ruler-corner-unit`과 `.ruler-tab-selector`를 두고, 보기 탭 `눈금자` 체크박스는 `#app[data-doc-ruler="hidden"]`으로 눈금자와 단위 칸을 숨기며 `localStorage["easyoffice.doc.rulerShown"]`에 기억합니다. 기본값은 표시입니다(참조 앱 기본 숨김 전환은 사용자 판단 항목).
+- **SLIDE 눈금자(C16)**: 가로 20px(`--slide-ruler-h-height`), 세로 25px(`--slide-ruler-v-width`), 세로 눈금자와 스테이지 사이 10px(`--slide-ruler-v-gap`). 눈금자는 스테이지 안쪽이 아니라 `#slide-stage-frame` 바깥의 가로 막대와 왼쪽 세로 막대에 그리고, 기본 표시(`ruler: true`)이며 슬라이드 중심을 0으로 양쪽에 같은 간격의 눈금·숫자를 그립니다. 스테이지 비율(`data-aspect`·`data-orientation`)은 프레임과 스테이지에 함께 반영합니다.
+
 ## 5. 새 화면을 만들 때
 
 1. 색은 위 토큰만, 간격·반경은 `--space-*`·`--radius-*`.

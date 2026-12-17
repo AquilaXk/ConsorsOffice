@@ -128,7 +128,7 @@
 | 보기 ▸ 마스터 보기 | 슬라이드 마스터 | 슬라이드 마스터 | 같음 | ui/slide-parity-ui.js, PD-428 | 기본 글자 서식과 개체 추가·삭제 |
 | 보기 ▸ 마스터 보기 | 유인물 마스터 | 보기 ▸ 유인물 마스터 | 같음 | ui/slide-master-views.js, ui/slide-handout.js, pptx_deck_settings.rs, odp_parity_ext.rs, PD-434, PD-488 | `보기 ▸ 유인물 마스터` 편집 화면에서 페이지당 슬라이드(1·2·3·4·6·9)·방향(세로/가로)·배경 색·자리표시자 4종(머리글·날짜·바닥글·페이지 번호) 토글과 실시간 A4 레이아웃 미리 보기를 제공하며(Esc 닫기), PPTX `handoutMaster1.xml`·ODP 마스터 설정과 유인물 인쇄에 왕복 반영한다 |
 | 보기 ▸ 마스터 보기 | 노트 마스터 | 보기 ▸ 노트 마스터 | 같음 | ui/slide-master-views.js, ui/slide-handout.js, pptx_deck_settings.rs, odp_parity_ext.rs, PD-455, PD-488 | `보기 ▸ 노트 마스터` 편집 화면에서 방향(세로/가로)·배경 색·메모 글꼴/크기/색·자리표시자 4종(머리글·날짜·바닥글·페이지 번호) 토글과 실시간 A4 노트 페이지 미리 보기를 제공하며(Esc 닫기), PPTX `notesMaster1.xml`·ODP 마스터 설정과 `메모 페이지` 인쇄에 왕복 반영한다 |
-| 보기 ▸ 표시 | 눈금자 | 눈금자 | 같음 | ui/slide-guides.js | |
+| 보기 ▸ 표시 | 눈금자 | 눈금자 | 같음 | ui/slide-guides.js, ui/ribbon-tabs.js, PD-503 | 기본 표시. 스테이지 바깥 가로 20pt·세로 25pt 눈금자, 슬라이드 중심 0 기준 |
 | 보기 ▸ 표시 | 눈금선 | 눈금선 | 같음 | ui/slide-guides.js | |
 | 보기 ▸ 표시 | 안내선 | 안내선 | 같음 | ui/slide-guides.js | |
 | 보기 ▸ 표시 | 스마트 가이드 | 스마트 가이드 | 같음 | ui/slide-snap.js | |

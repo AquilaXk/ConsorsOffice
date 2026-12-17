@@ -388,6 +388,18 @@
     return false;
   }
 
+  // A ribbon tooltip carries the same platform shortcut the menu item or toolbar button advertises (C09).
+  function shortcutForTarget(selector) {
+    if (!selector || String(selector).startsWith("eo-action:")) return "";
+    const target = findTarget(selector);
+    if (!target) return "";
+    const menuShortcut = target.querySelector?.(".md-shortcut")?.textContent?.trim();
+    if (menuShortcut) return menuShortcut;
+    const title = target.getAttribute?.("title") || "";
+    const match = /\(([^()]+)\)\s*$/.exec(title);
+    return match && /(?:⌘|⇧|⌥|⌃|Ctrl|Alt|Shift|F\d|\+)/.test(match[1]) ? match[1] : "";
+  }
+
   function ribbonEligible(module) {
     if (!Object.prototype.hasOwnProperty.call(TABS, module)) return false;
     const menuKind = host.__EASYOFFICE_MENU_KINDS__?.menuKindOf?.(module, document);
@@ -520,7 +532,8 @@
           btn.type = "button";
           const ariaLabel = item.label.replace(/\s+/g, " ").trim();
           btn.setAttribute("aria-label", ariaLabel);
-          btn.title = ariaLabel;
+          const shortcut = shortcutForTarget(item.target);
+          btn.title = shortcut ? `${ariaLabel} (${shortcut})` : ariaLabel;
           btn.dataset.eoRibbonTarget = item.target;
           btn.dataset.eoRibbonCommand = item.label;
           const icon = el("span", "eo-ribbon-btn-icon");

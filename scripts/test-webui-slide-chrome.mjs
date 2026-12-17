@@ -46,6 +46,28 @@ test("the slide window's icon toolbar lists only the commands that work on a sli
   assert.deepEqual(shown.map((btn) => btn.dataset.studioCmd), ["clip-paste", "clip-cut", "clip-copy", "insert-table", "insert-shape", "mod-symbol", "insert-link", "palette"]);
 });
 
+test("SLIDE home clipboard keeps only paste, cut, copy and format painter; the animation tab carries animation copy", async () => {
+  const { document, userClick } = await openSlide();
+  const clip = document.querySelector("#slide-toolbar .eo-home-clipboard");
+  assert.ok(clip, "SLIDE home clipboard group");
+  const labels = [...clip.querySelectorAll("button")]
+    .filter((btn) => !btn.hidden && !btn.closest("[hidden]"))
+    .map((btn) => btn.getAttribute("aria-label"));
+  assert.deepEqual(labels, ["붙여넣기", "잘라내기", "복사", "서식 복사"]);
+  assert.equal(clip.querySelector("#btn-slide-anim-painter"), null, "animation copy is not in the home clipboard");
+  userClick(document.querySelector('.eo-ribbon-tab[data-ribbon-tab="animation"]'));
+  await flushAsyncTurns(6);
+  const row = document.querySelector("#eo-ribbon-tab-body .eo-ribbon-tab-group .eo-ribbon-tab-group-row");
+  assert.deepEqual(
+    [...row.querySelectorAll("button")].map((btn) => btn.getAttribute("aria-label")),
+    ["미리 보기", "애니메이션 추가", "애니메이션 복사", "옵션", "창"],
+  );
+  const animCopy = document.getElementById("btn-slide-anim-painter");
+  assert.equal(row.contains(animCopy), true, "animation copy button moved into the animation group");
+  assert.equal(animCopy.querySelector(".eo-ribbon-btn-icon svg.eo-icon") !== null, true, "animation copy draws its SVG icon");
+  assert.equal(animCopy.querySelector("[data-icon]").getAttribute("data-icon"), "paintbrush");
+});
+
 test("aspect and transition selects are custom selects over the native state holders", async () => {
   const { document, userClick } = await openSlide();
   for (const [id, label] of [["slide-aspect-select", "16:9"], ["slide-layout-select", "제목 슬라이드"], ["slide-transition-select", "없음"]]) {

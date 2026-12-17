@@ -101,10 +101,9 @@ function assertClipboard(metrics, module) {
   assert.match(metrics.paste.label, /붙여넣기/, `${module}: paste label`);
   assert.ok(metrics.paste.w >= 36 && metrics.paste.h >= 38, `${module}: paste is the large left button ${JSON.stringify({ paste: metrics.paste, clip: metrics.clip })}`);
   assert.ok(metrics.side && metrics.paste.right <= metrics.side.x + 1, `${module}: paste sits left of the command column`);
-  const expected = module === "SLIDE" ? ["잘라내기", "복사", "서식 복사"] : ["잘라내기", "복사", "서식 복사"];
-  for (const label of expected) {
-    assert.ok(metrics.commands.some((c) => c.label === label), `${module}: small command ${label}`);
-  }
+  const expected = ["잘라내기", "복사", "서식 복사"];
+  assert.deepEqual(metrics.commands.map((c) => c.label), expected, `${module}: clipboard commands are cut, copy and format painter only`);
+  assert.equal(metrics.commands.some((c) => c.label === "애니메이션 복사"), false, `${module}: animation copy is not in the home clipboard group`);
   const cut = metrics.commands.find((c) => c.label === "잘라내기");
   const copy = metrics.commands.find((c) => c.label === "복사");
   const painter = metrics.commands.find((c) => c.label === "서식 복사");
@@ -304,6 +303,33 @@ export const slideOfficialUxFixSteps = [
     await page.waitForFunction(() => document.getElementById("status-command-feedback")?.textContent?.includes("붙여넣을 슬라이드 개체"));
     await page.click("#slide-toolbar .eo-home-clipboard [aria-label='잘라내기']");
     await page.waitForFunction(() => document.getElementById("status-command-feedback")?.textContent?.includes("잘라낼 슬라이드 개체"));
+    assert.equal(await page.evaluate(() => Boolean(document.getElementById("btn-slide-anim-painter")?.closest("[hidden]"))), true, "SLIDE animation copy button stays off the home toolbar");
+
+    await openTab(page, "animation");
+    const animCopy = await page.evaluate(() => {
+      const btn = document.getElementById("btn-slide-anim-painter");
+      const body = document.getElementById("eo-ribbon-tab-body");
+      const group = btn?.closest(".eo-ribbon-tab-group");
+      const r = btn?.getBoundingClientRect();
+      return {
+        exists: Boolean(btn),
+        visible: Boolean(btn && !btn.hidden && !btn.closest("[hidden]") && r.width > 0 && r.height > 0),
+        inTabBody: Boolean(btn && body?.contains(btn)),
+        groupLabel: group?.getAttribute("aria-label") || null,
+        label: btn?.getAttribute("aria-label") || null,
+        hasIcon: Boolean(btn?.querySelector(".eo-ribbon-btn-icon svg.eo-icon")),
+      };
+    });
+    assert.equal(animCopy.exists, true, "SLIDE animation tab has the animation copy button");
+    assert.equal(animCopy.visible, true, "SLIDE animation copy button is visible in the animation tab");
+    assert.equal(animCopy.inTabBody, true, "SLIDE animation copy button lives in the ribbon tab body");
+    assert.equal(animCopy.groupLabel, "애니메이션", "SLIDE animation copy sits in the animation ribbon group");
+    assert.equal(animCopy.label, "애니메이션 복사");
+    assert.equal(animCopy.hasIcon, true, "SLIDE animation copy button draws its SVG icon");
+    await page.click("#eo-ribbon-tab-body #btn-slide-anim-painter");
+    await page.waitForFunction(() => document.getElementById("status-command-feedback")?.textContent?.includes("애니메이션을 복사할 개체"));
+    await openTab(page, "home");
+    assertClipboard(await clipboardMetrics(page, "slide-toolbar", "SLIDE"), "SLIDE");
 
     await openTab(page, "view");
     const notesBtn = page.locator('#eo-ribbon-tab-body .eo-ribbon-btn[aria-label="슬라이드 노트"]');

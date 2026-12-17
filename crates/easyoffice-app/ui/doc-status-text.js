@@ -27,22 +27,38 @@
     };
   }
 
-  // Writes the position, the zone indicator and the word count button. `caretLineCol` is only asked outside the Word window.
+  // Writes the position, the zone indicator, the word/character counts and the track-changes state.
+  // `caretLineCol` is only asked outside the Word window.
   function render({ document, module, current, total, caretLineCol, insertMode }) {
     const editor = document.getElementById("doc-editor");
     const pages = module === "DOC" && editor?.dataset?.eoDocFlavor === "pages";
     const word = module === "DOC" && !pages;
     const { line, col } = (!word && caretLineCol?.(editor)) || { line: 1, col: 1 };
-    const words = word ? host.__EASYOFFICE_DOC_WORD_COUNT__.count(editor, { lines: false }).words : 0;
+    const stats = word ? host.__EASYOFFICE_DOC_WORD_COUNT__.count(editor, { lines: false }) : { words: 0, charsWithoutSpaces: 0 };
     const cols = Number.parseInt(editor?.style?.columnCount || "1", 10) || 1;
-    const text = statusTexts({ word, pages, current, total, cols, line, col, words, insertMode });
-    for (const [id, value] of [["status-studio-pos", text.pos], ["doc-page-zone-indicator", text.zone], ["status-word-count", text.wordCount]]) {
+    const text = statusTexts({ word, pages, current, total, cols, line, col, words: stats.words, insertMode });
+    for (const [id, value] of [
+      ["status-studio-pos", text.pos],
+      ["doc-page-zone-indicator", text.zone],
+      ["status-word-count", text.wordCount],
+      ["status-char-count", stats.charsWithoutSpaces + "자"],
+    ]) {
       const el = document.getElementById(id);
       if (!el) continue;
       el.textContent = value;
       if (id === "status-word-count") el.hidden = !word;
     }
+    const lang = document.getElementById("status-doc-language");
+    if (lang) lang.textContent = "한국어";
+    syncTrackState(document);
   }
 
-  host.__EASYOFFICE_DOC_STATUS_TEXT__ = { statusTexts, render };
+  function syncTrackState(document) {
+    const el = document.getElementById("status-track-changes");
+    if (!el) return;
+    const editor = document.getElementById("doc-editor");
+    el.textContent = "변경 내용 추적:" + (editor?.dataset?.eoTrackChanges === "true" ? "켜짐" : "해제");
+  }
+
+  host.__EASYOFFICE_DOC_STATUS_TEXT__ = { statusTexts, render, syncTrackState };
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

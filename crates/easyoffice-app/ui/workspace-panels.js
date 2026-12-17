@@ -329,6 +329,8 @@
         metaStatus.textContent =
           "슬라이드 " + (idx + 1) + " / " + slideDeckState.length + " · 전환: " + transitionLabel;
       }
+      const statusSlidePos = document.getElementById("status-slide-pos");
+      if (statusSlidePos) statusSlidePos.textContent = "슬라이드 " + (idx + 1) + "/" + slideDeckState.length;
 
       onSlideRendered?.(idx);
       host.__EASYOFFICE_SLIDE_HANDOUT__?.setHandoutHeaderFooter?.(slideDeckState[0]?.handoutFooter ?? null);

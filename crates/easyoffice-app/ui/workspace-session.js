@@ -447,6 +447,13 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       const shell = document.getElementById("app");
       const unsaved = hasUnsavedChanges();
       if (shell) shell.dataset.dirty = unsaved ? "true" : "false";
+      const saveState = dirty || externalDirty ? "unsaved" : pendingActivity || pendingEdit ? "saving" : "saved";
+      const saveEl = document.getElementById("status-save-state");
+      if (saveEl) {
+        saveEl.textContent = saveState === "unsaved" ? "저장 안 됨" : saveState === "saving" ? "저장 중" : "저장됨";
+        saveEl.dataset.saveState = saveState;
+      }
+      if (shell) shell.dataset.saveState = saveState;
       if (lastReportedDirty !== unsaved) {
         lastReportedDirty = unsaved;
         if (typeof deps.onDirtyChange === "function") deps.onDirtyChange(unsaved);

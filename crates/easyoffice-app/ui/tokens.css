@@ -94,6 +94,16 @@
   --zoom-slider-glyph: #242424;
   --zoom-slider-button-size: 20px;
 
+  /* 상태 표시줄(5단계 C13): 참조 앱 실측 높이 23px, 위 경계선, 보기 버튼 32×20px, 100% 버튼 44×18px, ± 20×20px. */
+  --statusbar-height: 23px;
+  --statusbar-padding-x: var(--space-4);
+  --statusbar-gap: var(--space-5);
+  --statusbar-font-size: var(--font-size-xs);
+  --statusbar-zoom-label-width: 44px;
+  --statusbar-zoom-label-height: 18px;
+  --statusbar-view-btn-width: 32px;
+  --statusbar-view-btn-height: 20px;
+
   /* 상단 리본 골격(2단계 1단계): 타이틀바 38 + 리본 탭 줄 32 + 리본 80 = 150. 기준 실측은 참조 보고서 1-1 표. */
   --ribbon-titlebar-height: 38px;
   --ribbon-tabs-height: 32px;

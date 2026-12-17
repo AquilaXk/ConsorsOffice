@@ -420,7 +420,19 @@
     }
   }
 
+  function syncStatusBar() {
+    const setPressed = (id, on) => {
+      const btn = document.getElementById(id);
+      if (btn && btn.getAttribute("aria-pressed") !== String(on)) btn.setAttribute("aria-pressed", String(on));
+    };
+    setPressed("btn-doc-status-ruler", rulerShown());
+    setPressed("btn-doc-status-grid", document.getElementById("btn-toggle-doc-grid")?.getAttribute("aria-pressed") === "true");
+    setPressed("btn-slide-status-ruler", menuChecked('#menu-bar .md-item[data-slide-act="view-ruler"]'));
+    setPressed("btn-slide-status-grid", menuChecked('#menu-bar .md-item[data-slide-act="view-grid"]'));
+  }
+
   function sync() {
+    syncStatusBar();
     const body = document.getElementById("eo-ribbon-tab-body");
     if (!body || body.hidden) return;
     syncDocOptions();
@@ -462,6 +474,22 @@
     });
     document.addEventListener("eo-doc-options-change", scheduleSync);
     document.addEventListener("selectionchange", scheduleSync);
+    document.getElementById("btn-doc-status-ruler")?.addEventListener("click", () => {
+      setRulerShown(!rulerShown());
+      scheduleSync();
+    });
+    document.getElementById("btn-doc-status-grid")?.addEventListener("click", () => {
+      document.getElementById("btn-toggle-doc-grid")?.click();
+      scheduleSync();
+    });
+    document.getElementById("btn-slide-status-ruler")?.addEventListener("click", () => {
+      clickMenu('#menu-bar .md-item[data-slide-act="view-ruler"]');
+      scheduleSync();
+    });
+    document.getElementById("btn-slide-status-grid")?.addEventListener("click", () => {
+      clickMenu('#menu-bar .md-item[data-slide-act="view-grid"]');
+      scheduleSync();
+    });
   }
 
   bindGlobal();

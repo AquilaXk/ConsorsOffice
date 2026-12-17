@@ -14,8 +14,8 @@ const SHELL_CSS = readText(fileURLToPath(new URL("shell.css", UI_DIR)));
 const TOOLBAR_CSS = readText(fileURLToPath(new URL("toolbar.css", UI_DIR)));
 
 test("the zoom percent label has a fixed width and the dragging thumb has a pressed style", () => {
-  assert.match(SHELL_CSS, /#status-zoom-label\s*\{[^}]*\bwidth:\s*46px\b/);
-  assert.match(SHELL_CSS, /#status-zoom-label\s*\{[^}]*\bmin-width:\s*46px\b/);
+  assert.match(SHELL_CSS, /#status-zoom-label\s*\{[^}]*;\s*width:\s*var\(--statusbar-zoom-label-width\)/);
+  assert.match(SHELL_CSS, /#status-zoom-label\s*\{[^}]*;\s*min-width:\s*var\(--statusbar-zoom-label-width\)/);
   assert.match(TOOLBAR_CSS, /\.stb-zoom-range-wrap\[data-zooming\]\s*>\s*\.statusbar-zoom-slider::-webkit-slider-thumb\s*\{[^}]*background:\s*var\(--accent-strong\)/);
 });
 

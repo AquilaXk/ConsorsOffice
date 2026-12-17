@@ -74,6 +74,7 @@
       for (const el of document.querySelectorAll('.md-item[data-studio-menu-cmd="review-track"]')) {
         el.setAttribute("aria-checked", on ? "true" : "false");
       }
+      host.__EASYOFFICE_DOC_STATUS_TEXT__?.syncTrackState?.(document);
     }
 
     function syncCommentShowMenu(visible) {

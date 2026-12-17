@@ -402,6 +402,19 @@
       document.addEventListener?.("selectionchange", () => {
         if (getActiveModule() === "DOC" || getActiveModule() === "HWP") renderPageStatus();
       });
+      let statusRefreshQueued = false;
+      const scheduleStatusRefresh = () => {
+        if (statusRefreshQueued) return;
+        statusRefreshQueued = true;
+        const run = () => {
+          statusRefreshQueued = false;
+          if (getActiveModule() === "DOC" || getActiveModule() === "HWP") renderPageStatus();
+        };
+        if (typeof host.queueMicrotask === "function") host.queueMicrotask(run);
+        else if (typeof host.Promise === "function") host.Promise.resolve().then(run);
+        else host.setTimeout(run, 0);
+      };
+      editor?.addEventListener?.("input", scheduleStatusRefresh);
       for (const closer of document.querySelectorAll("[data-dialog-close]")) closer.addEventListener("click", () => closer.closest("dialog")?.close?.());
       bindStudioMenuBar(editor, onStudioCmd);
       for (const btn of document.querySelectorAll("#icon-toolbar [data-studio-cmd]")) btn.addEventListener("click", () => { if (!btn.disabled) dispatchStudioIconCmd(btn.dataset.studioCmd, editor, onStudioCmd); });

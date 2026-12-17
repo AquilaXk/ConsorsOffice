@@ -203,6 +203,7 @@
     "layers-front": ["M8 4h12v12H8z", "M4 12h4v8h8v-4"],
     "layers-back": ["M4 8h11v11H4z", "M9 8V4h11v11h-5"],
     grid: ["M4 4h16v16H4z", "M4 9.33h16", "M4 14.67h16", "M9.33 4v16", "M14.67 4v16"],
+    ruler: ["M3 8h18v8H3z", "M7 8v4", "M11 8v3", "M15 8v4", "M19 8v3"],
     bookmark: ["M7 4h10v16l-5-3.5L7 20z"],
     calendar: ["M5 5h14v15H5z", "M5 9.5h14", "M9 3.5v3", "M15 3.5v3"],
     watermark: ["M12 3.5c3.5 4 5.5 6.6 5.5 9.5a5.5 5.5 0 0 1-11 0c0-2.9 2-5.5 5.5-9.5z"],

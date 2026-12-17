@@ -3094,9 +3094,17 @@
           <span id="doc-page-zone-indicator" class="eo-style-zone" hidden>1 / 1 페이지 · 삽입</span>
           <span id="status-studio-pos" class="statusbar-pos-metrics">1/1 페이지</span>
           <button id="status-word-count" class="statusbar-mode-btn" type="button" title="단어 수" hidden>0개 단어</button>
+          <span id="status-char-count" class="statusbar-info">0자</span>
           <button id="status-insert-mode" class="statusbar-mode-btn" type="button" title="입력 모드 전환 (Insert)">삽입</button>
+          <span id="status-doc-language" class="statusbar-info">한국어</span>
+          <span id="status-track-changes" class="statusbar-info">변경 내용 추적:해제</span>
           <span class="eo-style-sep stb-divider" aria-hidden="true"></span>
           <span id="status-doc-filename" class="statusbar-doc-path">제목 없음 — 1페이지</span>
+        </span>
+        <span class="statusbar-module-left">
+          <span id="status-sheet-ready" class="statusbar-info">준비</span>
+          <span id="status-slide-pos" class="statusbar-pos-metrics">슬라이드 1/1</span>
+          <span id="status-slide-language" class="statusbar-info">한국어</span>
         </span>
         <span class="statusbar-diag-group">
           <span id="status-sheet-mode" class="statusbar-sheet-mode" hidden></span>
@@ -3107,10 +3115,11 @@
             <button id="btn-status-reading-menu" class="statusbar-mode-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="status-reading-menu">메뉴</button>
           </span>
           <span id="status-doc-protection" class="statusbar-sheet-mode" hidden></span>
-          <span id="status-command-feedback">준비 완료</span>
+          <span id="status-command-feedback"></span>
           <span id="status-sheet-agg"></span>
         </span>
         <span class="statusbar-zoom-group" aria-label="화면 배율 조절">
+          <span id="status-save-state" class="statusbar-save-state">저장됨</span>
           <span id="status-sheet-views" class="statusbar-view-group statusbar-sheet-views" role="group" aria-label="통합 문서 보기">
             <button id="btn-sheet-view-normal" class="statusbar-zoom-btn statusbar-view-btn" type="button" data-sheet-view-btn="view-normal" data-icon="view-normal" title="기본" aria-label="기본" aria-pressed="true"></button>
             <button id="btn-sheet-view-page-layout" class="statusbar-zoom-btn statusbar-view-btn" type="button" data-sheet-view-btn="view-page-layout" data-icon="view-page-layout" title="페이지 레이아웃" aria-label="페이지 레이아웃" aria-pressed="false"></button>
@@ -3119,19 +3128,23 @@
           <span id="status-doc-views" class="statusbar-view-group statusbar-doc-views" role="group" aria-label="문서 보기">
             <button id="btn-doc-view-reading" class="statusbar-zoom-btn statusbar-view-btn" type="button" data-icon="view-reading" title="읽기 모드" aria-label="읽기 모드" aria-pressed="false"></button>
             <button id="btn-doc-view-print" class="statusbar-zoom-btn statusbar-view-btn" type="button" data-icon="view-print" title="인쇄 모양" aria-label="인쇄 모양" aria-pressed="true"></button>
+            <button id="btn-doc-status-ruler" class="statusbar-zoom-btn statusbar-view-btn" type="button" data-icon="ruler" title="눈금자" aria-label="눈금자" aria-pressed="true"></button>
+            <button id="btn-doc-status-grid" class="statusbar-zoom-btn statusbar-view-btn" type="button" data-icon="grid" title="눈금선" aria-label="눈금선" aria-pressed="false"></button>
           </span>
           <span id="status-slide-views" class="statusbar-view-group statusbar-slide-views" role="group" aria-label="프레젠테이션 보기">
             <button id="btn-slide-view-normal" class="statusbar-zoom-btn statusbar-view-btn" type="button" data-icon="view-slide-normal" title="기본" aria-label="기본" aria-pressed="true"></button>
             <button id="btn-slide-view-reading" class="statusbar-zoom-btn statusbar-view-btn" type="button" data-icon="view-reading" title="읽기용 보기" aria-label="읽기용 보기" aria-pressed="false"></button>
             <button id="btn-slide-view-show" class="statusbar-zoom-btn statusbar-view-btn" type="button" data-icon="view-slide-show" title="슬라이드 쇼" aria-label="슬라이드 쇼"></button>
+            <button id="btn-slide-status-ruler" class="statusbar-zoom-btn statusbar-view-btn" type="button" data-icon="ruler" title="눈금자" aria-label="눈금자" aria-pressed="true"></button>
+            <button id="btn-slide-status-grid" class="statusbar-zoom-btn statusbar-view-btn" type="button" data-icon="grid" title="눈금선" aria-label="눈금선" aria-pressed="false"></button>
           </span>
           <button id="btn-zoom-fit-width" class="statusbar-zoom-btn" type="button" data-icon="fit-width" title="페이지 너비" aria-label="페이지 너비"></button>
           <button id="btn-zoom-fit-page" class="statusbar-zoom-btn" type="button" data-icon="fit-page" title="한 페이지" aria-label="한 페이지"></button>
           <span class="stb-divider statusbar-view-sep" aria-hidden="true"></span>
+          <button id="status-zoom-label" class="statusbar-zoom-label" type="button" title="배율 100%로 설정" aria-label="화면 배율 100%로 설정">100%</button>
           <button id="btn-zoom-out" class="statusbar-zoom-btn" type="button" data-icon="zoom-step-out" title="배율 축소" aria-label="배율 축소"></button>
           <span class="stb-zoom-range-wrap"><span class="stb-zoom-neutral-mark" aria-hidden="true"></span><input id="status-zoom-slider" class="stb-zoom-slider statusbar-zoom-slider" type="range" min="50" max="200" step="5" value="100" aria-label="화면 배율 슬라이더" /></span>
           <button id="btn-zoom-in" class="statusbar-zoom-btn" type="button" data-icon="zoom-step-in" title="배율 확대" aria-label="배율 확대"></button>
-          <span id="status-zoom-label">100%</span>
           <button id="btn-slide-fit-window" class="statusbar-zoom-btn statusbar-slide-fit-btn" type="button" data-icon="fit-window" title="현재 창에 슬라이드 맞춤" aria-label="현재 창에 슬라이드 맞춤"></button>
         </span>
       </footer>

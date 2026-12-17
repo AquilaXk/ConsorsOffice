@@ -42,18 +42,30 @@
 .converter-surface p { font-size: 13px; color: var(--ui-text-muted); }
 #conv-source-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--ui-text-muted); }
 /* ---- status bar ------------------------------------------------------------------------------- */
-.statusbar { height: 24px; gap: 12px; padding: 0 10px; color: var(--ui-text-secondary); overflow: hidden; }
-/* Page, position, input mode, file name, transient message and zoom; the file name and the message
-   give way first (ellipsis), the position, mode and zoom never shrink. */
+.statusbar { height: var(--statusbar-height); gap: var(--statusbar-gap); padding: 0 var(--statusbar-padding-x); color: var(--ui-text-secondary); overflow: hidden; background: var(--ui-bg-light); border-top: 1px solid var(--ui-border-subtle); }
+/* Page, position, word/character count, language, track changes, transient message, saved state and zoom;
+   the file name and the message give way first (ellipsis), the position, mode and zoom never shrink. */
 .statusbar-left-group { flex: 1 1 auto; min-width: 0; gap: 10px; }
+.statusbar-module-left { display: none; align-items: center; gap: var(--statusbar-gap); min-width: 0; flex: 1 1 auto; }
 .statusbar-diag-group { flex: 0 1 auto; justify-content: flex-end; min-width: 0; overflow: hidden; gap: 10px; }
 .statusbar-zoom-group { flex-shrink: 0; gap: 2px; }
 .statusbar-doc-path { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-text); }
-.statusbar-pos-metrics, .statusbar-mode-btn, .eo-style-sep { flex-shrink: 0; white-space: nowrap; }
+.statusbar-pos-metrics, .statusbar-mode-btn, .statusbar-info, .statusbar-save-state, .eo-style-sep { flex-shrink: 0; white-space: nowrap; }
+.statusbar-info { font-size: var(--statusbar-font-size); }
+.statusbar-save-state { font-size: var(--statusbar-font-size); color: var(--ui-text-muted); padding: 0 var(--space-2); }
 .statusbar-diag-group > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #status-command-feedback { flex: 0 1 auto; min-width: 0; max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
 .statusbar-mode-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: var(--control-height-sm); padding: 0 var(--space-3); font-size: var(--font-size-sm); font-weight: 600; color: var(--ui-text-secondary); border-radius: 3px; }
 .statusbar-mode-btn:hover { background: var(--ui-hover); color: var(--ui-text); }
+/* 5단계 C13: DOC의 새 상태 항목은 리본 크롬 문서 창에서만 보이고, 크롬에 겹치는 입력 모드·파일명은 숨긴다. */
+#status-char-count, #status-doc-language, #status-track-changes { display: none; }
+#app[data-eo-ribbon-chrome="true"][data-module="DOC"]:not([data-doc-flavor="pages"]) :is(#status-char-count, #status-doc-language, #status-track-changes) { display: inline-flex; align-items: center; }
+#app[data-eo-ribbon-chrome="true"] :is(#status-insert-mode, #status-doc-filename) { display: none; }
+.app-shell[data-module="SHEET"] .statusbar-module-left,
+.app-shell[data-module="SLIDE"] .statusbar-module-left { display: inline-flex; }
+.app-shell:not([data-module="SHEET"]) #status-sheet-ready,
+.app-shell:not([data-module="SLIDE"]) #status-slide-pos,
+.app-shell:not([data-module="SLIDE"]) #status-slide-language { display: none; }
 /* 읽기 모드 (PD-465, doc-reading-mode.js): the editor itself, read only, with the editing tools hidden. The columns layout turns the editor
    into a block of columns the height of the window that is turned a window at a time; the paper layout keeps the pages as the print layout. */
 .doc-reading-bar { display: flex; flex: 0 0 auto; align-items: center; gap: var(--space-4); height: 32px; padding: 0 10px; background: var(--ui-surface); border-bottom: 1px solid var(--ui-border-light); }
@@ -118,10 +130,14 @@
 #btn-zoom-in .eo-icon { transform: translateX(-3px); }
 .statusbar-view-btn .eo-icon,
 .statusbar-slide-fit-btn .eo-icon { width: var(--space-8); height: var(--space-8); stroke-width: 1.5; }
+.statusbar-view-btn { width: var(--statusbar-view-btn-width); height: var(--statusbar-view-btn-height); }
+#status-save-state { display: none; }
+#app[data-eo-ribbon-chrome="true"] #status-save-state { display: inline-flex; align-items: center; }
 #status-studio-pos, #status-zoom-label { cursor: pointer; border-radius: var(--radius-xs); padding: 1px 6px; }
 #status-studio-pos:hover, #status-zoom-label:hover { background: var(--ui-hover); color: var(--color-text); }
 /* Fixed width keeps the 3-digit "100%"-"400%" text from moving the status bar zoom group and slider under the pointer as the value crosses 100%. */
-#status-zoom-label { width: 46px; min-width: 46px; text-align: center; font-variant-numeric: tabular-nums; }
+#status-zoom-label { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: var(--statusbar-zoom-label-width); min-width: var(--statusbar-zoom-label-width); height: var(--statusbar-zoom-label-height); padding: 0; border: 0; background: transparent; color: var(--ui-text-secondary); font-size: var(--statusbar-font-size); line-height: 1; text-align: center; font-variant-numeric: tabular-nums; }
+#status-zoom-label:hover { background: var(--ui-hover); color: var(--color-text); }
 .statusbar .stb-zoom-slider { width: 100px; flex-shrink: 1; }
 /* ---- About dialog and toasts -------------------------------------------------------------------- */
 /* Product information in the reference dialog frame (`dialogs.css` 435-512): 460px, centred, product name and version first. */

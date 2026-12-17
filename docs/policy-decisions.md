@@ -8860,13 +8860,13 @@
 ## PD-508: 업데이트 버튼 위치·호버 라벨 수정
 
 - **Status** Implemented (QA 요청 2026-12-17). UI: `crates/easyoffice-app/ui/{update-notice.js,home.css}`, `scripts/test-webui-update-notice.mjs`, `docs/{policy-decisions.md,design-system.md,architecture.md,DEVELOPMENT.md}`, `THIRD_PARTY_NOTICES.md`.
-- **Context** PD-507의 업데이트 버튼이 타이틀바 맨 오른쪽에 있어 다른 창 도구와 떨어져 있었고, 평소 글자가 실제 클릭 동작(설치 후 재시작)을 알려 주지 못했다. QA 피드백(2026-12-17)에 따라 버튼을 코파일럿 왼쪽으로 옮기고 평소 라벨을 "업데이트 하기", 호버·키보드 포커스 라벨을 "설치하고 다시 시작"으로 나눈다.
+- **Context** PD-507의 업데이트 버튼이 타이틀바 맨 오른쪽에 있어 다른 창 도구와 떨어져 있었고, 평소 글자가 실제 클릭 동작(설치 후 재시작)을 알려 주지 못했다. QA 피드백(2026-12-17)에 따라 버튼을 코파일럿 왼쪽으로 옮기고 평소 라벨을 "업데이트 설치", 호버·키보드 포커스 라벨을 "설치하고 다시 시작"으로 나눈다.
 - **Decision (`PD-508`)**
   1. **위치**: `update-notice.js`가 `button.update-pill`을 `.topbar-actions`의 첫 자식, 즉 `#btn-copilot-toggle` 바로 왼쪽에 넣는다. 오른쪽 묶음 순서는 업데이트 버튼·코파일럿·명령 검색·테마 토글이다. 표시 조건·숨김 조건·설치 흐름·HWP 임베드 창 제한은 PD-507 그대로다.
-  2. **라벨**: 버튼은 두 `<span class="update-pill__label">`("업데이트 하기"·"설치하고 다시 시작")을 함께 두고 `data-label`로 보이는 쪽만 바꾼다. 평소에는 "업데이트 하기", `mouseenter`·`focus`에는 "설치하고 다시 시작", `mouseleave`·`blur`와 버튼이 숨겨질 때는 "업데이트 하기"로 돌아온다. 보이는 글자가 접근 가능한 이름이 되어 스크린리더도 같은 동작을 읽는다.
+  2. **라벨**: 버튼은 두 `<span class="update-pill__label">`("업데이트 설치"·"설치하고 다시 시작")을 함께 두고 `data-label`로 보이는 쪽만 바꾼다. 평소에는 "업데이트 설치", `mouseenter`·`focus`에는 "설치하고 다시 시작", `mouseleave`·`blur`와 버튼이 숨겨질 때는 "업데이트 설치"로 돌아온다. 보이는 글자가 접근 가능한 이름이 되어 스크린리더도 같은 동작을 읽는다.
   3. **폭 고정**: 두 라벨을 같은 CSS 그리드 칸(`grid-area: 1 / 1`)에 겹쳐 더 긴 라벨("설치하고 다시 시작")의 폭을 항상 확보하고 `visibility`만 바꾼다. 라벨 전환 때도 버튼과 타이틀바 오른쪽 묶음 폭이 변하지 않는다.
   4. **문서**: 설계·구조·개발 문서와 고지의 설명을 새 위치·라벨로 맞춘다.
-- **Trade-offs** 평소 버튼 폭은 짧은 라벨보다 넓은 "설치하고 다시 시작" 폭을 유지해 타이틀바 자리를 조금 더 쓴다. 대신 호버·포커스 전환에서 레이아웃이 튀지 않는다. 스크린리더는 포커스 때 "설치하고 다시 시작"을 읽고 평소 탐색에서는 보이는 "업데이트 하기"를 읽는다.
+- **Trade-offs** 평소 버튼 폭은 짧은 라벨보다 넓은 "설치하고 다시 시작" 폭을 유지해 타이틀바 자리를 조금 더 쓴다. 대신 호버·포커스 전환에서 레이아웃이 튀지 않는다. 스크린리더는 포커스 때 "설치하고 다시 시작"을 읽고 평소 탐색에서는 보이는 "업데이트 설치"를 읽는다.
 - **Alternatives rejected** 호버 때만 `textContent`를 바꿔 폭이 변하게 두기(타이틀바 레이아웃 이동), 스타일 없는 픽셀 고정 `min-width`(글꼴·배율에 따라 잘리거나 남음), CSS `:hover`만 쓰기(하네스에서 이벤트 기반 결정적 시험 불가), 코파일럿 오른쪽 유지(QA 요청과 다름), `aria-label` 하나로 덮어쓰기(보이는 라벨과 접근 가능한 이름 불일치).
 - **Verified by** `node scripts/check-repo-hygiene.mjs`, `node --test scripts/test-webui-update-notice.mjs`(17/17), 전체 Node 시험·Semgrep·Rust 1.93.1 빌드 결과는 `.scratch/report-app-update-pill-fix.md`에 적는다. 실 WebKit 캡처 `.scratch/shots-app-update-pill/`에서 위치·호버·포커스 라벨·폭 고정을 측정했다.
 - **Revisit when** 타이틀바 오른쪽 묶음에 버튼을 더하거나, 라벨 문구·업데이트 버튼 표시 상태를 바꿀 때.

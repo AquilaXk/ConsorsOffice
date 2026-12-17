@@ -52,14 +52,23 @@
   // The stage element of an aspect. The presets size it from the `data-aspect` rules of the style sheets; a custom size has no
   // rule, so its ratio goes inline (and leaves again when the deck returns to a preset).
   function applyStageSize(el, aspect, orientation = "landscape") {
-    el.dataset.aspect = aspect;
-    el.dataset.orientation = orientation;
+    const targets = [el];
+    const frame = el?.closest?.(".slide-stage-frame");
+    if (frame) targets.push(frame);
+    for (const node of targets) {
+      node.dataset.aspect = aspect;
+      node.dataset.orientation = orientation;
+      if (customSizeOf(aspect)) {
+        const { w, h } = stageSizeOf(aspect, orientation);
+        node.style.setProperty("--slide-ratio", String(Math.round((w / h) * 10000) / 10000));
+      } else {
+        node.style.removeProperty("--slide-ratio");
+      }
+    }
     if (customSizeOf(aspect)) {
       const { w, h } = stageSizeOf(aspect, orientation);
-      el.style.setProperty("--slide-ratio", String(Math.round((w / h) * 10000) / 10000));
       el.style.aspectRatio = w + " / " + h;
     } else {
-      el.style.removeProperty("--slide-ratio");
       el.style.removeProperty("aspect-ratio");
     }
   }

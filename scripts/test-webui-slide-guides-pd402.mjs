@@ -50,13 +50,22 @@ test("a moved object snaps to a guide and 눈금자 and 눈금선 only draw", as
   assert.equal(moved.vLine, 123);
   assert.equal(snap.computeSmartSnap({ x: 432, y: 60, w: 100, h: 50 }, [], { w: 960, h: 540 }, true, "move", "", { v: [], h: [] }).vLine, 480, "a guide-free move still snaps to the center");
   assert.deepEqual(targets(), { v: [480], h: [270] });
+  const rulerH = h.document.getElementById("slide-ruler-h");
+  const rulerV = h.document.getElementById("slide-ruler-v");
+  assert.ok(rulerH && rulerV, "the slide rulers stand outside the stage");
+  assert.equal(rulerH.hidden, false, "the ruler is shown by default");
+  assert.equal(rulerV.hidden, false);
+  assert.equal(h.document.getElementById("slide-stage-box").contains(rulerH), false);
+  assert.equal(h.document.getElementById("slide-stage-box").contains(rulerV), false);
+  assert.ok(rulerH.querySelector(".ruler-canvas") && rulerV.querySelector(".ruler-canvas"));
   h.host.__EASYOFFICE_SLIDE_RUN_ACT__("view-ruler");
+  assert.equal(rulerH.hidden, true, "toggling hides the rulers");
+  h.host.__EASYOFFICE_SLIDE_RUN_ACT__("view-ruler");
+  assert.equal(rulerH.hidden, false);
   h.host.__EASYOFFICE_SLIDE_RUN_ACT__("view-grid");
   const layer = h.document.getElementById("slide-guide-layer");
-  assert.equal(layer.querySelectorAll(".slide-ruler").length, 2);
-  assert.equal(layer.querySelectorAll(".slide-ruler .ruler-canvas").length, 2, "each slide ruler draws on a canvas");
-  assert.equal(layer.querySelector(".slide-ruler-corner")?.textContent, "cm", "the slide ruler corner shows its unit");
   assert.equal(layer.querySelectorAll(".slide-grid").length, 1);
+  assert.equal(layer.querySelectorAll(".slide-ruler").length, 0, "rulers are outside the stage layer");
   assert.equal(canvas.getElements().length, 0, "nothing in the slide changes");
 });
 

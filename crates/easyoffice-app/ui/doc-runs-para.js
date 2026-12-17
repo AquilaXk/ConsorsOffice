@@ -693,7 +693,7 @@
       const isHwp = docFlavorOf() === "hwp";
       const requestedUnit = isHwp ? "mm" : (host.__EASYOFFICE_DOC_OPTIONS__?.rulerUnit?.() || "cm");
       const ticks = resolveRulerTicks(requestedUnit, zoomRatio);
-      const unitEl = byId("ruler-corner");
+      const unitEl = byId("ruler-corner-unit") || byId("ruler-corner");
       if (unitEl) unitEl.textContent = ticks.unit;
       const hRuler = byId("h-ruler");
       const vRuler = byId("v-ruler");

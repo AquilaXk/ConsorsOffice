@@ -223,7 +223,7 @@
     }
 
     function syncProductLabels(mod, isPages) {
-      const corner = byId("ruler-corner");
+      const corner = byId("ruler-corner-unit") || byId("ruler-corner");
       if (corner) corner.textContent = mod === "HWP" ? "mm" : (host.__EASYOFFICE_DOC_OPTIONS__?.rulerUnit?.() || "cm");
       const hwp = mod === "HWP";
       const setTitle = (id, text) => {

@@ -64,18 +64,23 @@
     const shortLen = 3;
     const thickness = axis === "h" ? height : width;
     const lengthLimit = axis === "h" ? width : height;
-    const tickCount = Math.floor(widthCm / tickStepCm);
+    // 0 sits at the centre of the slide, with the same distance either side (16 … 0 … 16).
+    const centrePx = lengthLimit / 2;
+    const halfCm = widthCm / 2;
+    const steps = Math.max(0, Math.floor(halfCm / tickStepCm + 1e-9));
     ctx.font = "8px sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = axis === "h" ? "top" : "middle";
-    for (let index = 0; index <= tickCount; index += 1) {
+    for (let index = -steps; index <= steps; index += 1) {
       const cm = index * tickStepCm;
-      const pos = cm * pixelsPerCm;
-      const isLabel = index % labelEvery === 0;
-      const isMid = !isLabel && index % midEvery === 0;
+      const pos = centrePx + cm * pixelsPerCm;
+      if (pos < -1 || pos > lengthLimit + 1) continue;
+      const isZero = Math.abs(cm) < 1e-9;
+      const isLabel = isZero || Math.abs(Math.round(cm / labelStepCm) * labelStepCm - cm) < 1e-6;
+      const isMid = !isLabel && Math.abs(Math.round((Math.abs(cm) / tickStepCm) / 1) % midEvery) === 0;
       const len = isLabel ? longLen : isMid ? midLen : shortLen;
-      if (isLabel && cm > 0) {
-        const text = String(Math.round(cm * 10) / 10);
+      if (isLabel) {
+        const text = String(Math.round(Math.abs(cm) * 10) / 10);
         const textW = ctx.measureText(text).width;
         if (pos - textW / 2 >= 1 && pos + textW / 2 <= lengthLimit - 1) {
           ctx.fillStyle = textColor;
@@ -122,7 +127,7 @@
   function createSlideGuides(deps, canvas) {
     const { document, slideDeckState: deck, getActiveSlideIndex, getPanels, pushUndoSnapshot, noteActivity } = deps;
     const $ = (id) => document.getElementById(id);
-    const state = { ruler: false, grid: false };
+    const state = { ruler: true, grid: false };
     const first = () => deck[0];
     const guides = () => normalizeGuides(first()?.guides);
     const shown = () => first()?.showGuides === true;
@@ -152,11 +157,21 @@
       return el;
     }
 
-    // Draws the ruler, the grid and the guides of the current stage.
+    // Draws the rulers outside the stage, and the grid and guides over it.
     function paint() {
-      const el = layer();
-      if (!el) return;
       const stage = stageSize();
+      const zoomRatio = currentZoomRatio();
+      for (const [id, axis] of [["slide-ruler-h", "h"], ["slide-ruler-v", "v"]]) {
+        const bar = $(id);
+        if (!bar) continue;
+        bar.hidden = !state.ruler;
+        if (state.ruler) drawSlideRuler(bar, axis, stage, zoomRatio);
+      }
+      const el = layer();
+      if (!el) {
+        syncMenu();
+        return;
+      }
       el.replaceChildren();
       const step = { x: round2(((PT_PER_CM / stage.w) * 100)), y: round2(((PT_PER_CM / stage.h) * 100)) };
       if (state.grid) {
@@ -164,29 +179,6 @@
         grid.className = "slide-grid";
         grid.style.backgroundSize = step.x + "% " + step.y + "%";
         el.appendChild(grid);
-      }
-      if (state.ruler) {
-        const cor = document.createElement("div");
-        cor.className = "slide-ruler-corner";
-        cor.setAttribute("aria-hidden", "true");
-        cor.textContent = "cm";
-        el.appendChild(cor);
-        const zoomRatio = currentZoomRatio();
-        const stageBox = $("slide-stage-box");
-        for (const axis of ["h", "v"]) {
-          const bar = document.createElement("div");
-          bar.className = "slide-ruler slide-ruler-" + axis;
-          const canvas = document.createElement("canvas");
-          canvas.className = "ruler-canvas";
-          canvas.setAttribute("aria-hidden", "true");
-          bar.appendChild(canvas);
-          el.appendChild(bar);
-          drawSlideRuler(bar, axis, stage, zoomRatio);
-        }
-        if (stageBox) {
-          el.dataset.rulerStageWidth = String(stageBox.clientWidth || 0);
-          el.dataset.rulerStageHeight = String(stageBox.clientHeight || 0);
-        }
       }
       if (shown()) {
         guides().forEach((g, i) => {
@@ -267,6 +259,11 @@
         if (!line || ev.button !== 0) return;
         dragGuide(ev, Number(line.dataset.guideIdx));
       }, true);
+      syncMenu();
+      paint();
+      const repaint = () => paint();
+      if (typeof host.requestAnimationFrame === "function") host.requestAnimationFrame(repaint);
+      host.addEventListener?.("resize", repaint);
     }
 
     const api = { bind, run, closeAll: () => {}, onRender: paint, targets: () => (shown() ? targetsOf(guides()) : { v: [], h: [] }) };

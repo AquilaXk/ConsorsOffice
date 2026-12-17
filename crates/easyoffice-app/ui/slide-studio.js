@@ -15,11 +15,16 @@
   const NEXT_KEYS = new Set(["ArrowRight", "ArrowDown", " ", "PageDown", "Enter", "n", "N"]);
   const PREV_KEYS = new Set(["ArrowLeft", "ArrowUp", "PageUp", "Backspace"]);
   const MENU_ACTIONS = {
+    cut: "cut",
+    copy: "copy",
+    paste: "paste",
     new: "add",
     duplicate: "duplicate",
     delete: "remove",
     up: "moveUp",
     down: "moveDown",
+    "section-add": "sectionAdd",
+    background: "background",
     hide: "toggleHidden",
     layout: "openLayout",
   };
@@ -90,6 +95,7 @@
     let dragFrom = -1;
     let thumbTimer = null;
     let menuIdx = -1;
+    let slideClip = null;
     let showIdx = 0;
     let showStartIdx = 0;
     let showSeq = null;
@@ -247,7 +253,47 @@
       if (idx !== getActiveSlideIndex()) getPanels().switchToSlideIndex(idx);
       slideDialogs?.openLayoutDialog?.();
     };
-    const operations = { add: addSlide, duplicate: duplicateSlide, remove: removeSlide, moveUp, moveDown, toggleHidden, openLayout };
+    function copySlide(idx = getActiveSlideIndex()) {
+      if (!deck[idx]) return;
+      slideClip = structuredClone(deck[idx]);
+      setFeedback("슬라이드 복사");
+    }
+    function cutSlide(idx = getActiveSlideIndex()) {
+      if (!deck[idx]) return;
+      if (deck.length <= 1) {
+        setFeedback("마지막 슬라이드는 삭제할 수 없습니다. 새 슬라이드를 추가한 뒤 삭제하세요");
+        return;
+      }
+      slideClip = structuredClone(deck[idx]);
+      removeSlide(idx);
+      setFeedback("슬라이드 잘라내기");
+    }
+    function pasteSlide(idx = getActiveSlideIndex()) {
+      if (!slideClip) {
+        setFeedback("붙여넣을 슬라이드가 없습니다");
+        return;
+      }
+      applyDeckChange(() => {
+        const copy = structuredClone(slideClip);
+        copy.uid = host.__EASYOFFICE_SLIDE_LISTS__.newUid();
+        delete copy.section;
+        deck.splice(idx + 1, 0, copy);
+        return idx + 1;
+      });
+      setFeedback("슬라이드 붙여넣기");
+    }
+    function addSectionAt(idx = getActiveSlideIndex()) {
+      if (idx !== getActiveSlideIndex()) getPanels().switchToSlideIndex(idx);
+      document.querySelector('#menu-bar [data-slide-act="section-add"]')?.click();
+    }
+    function openBackgroundAt(idx = getActiveSlideIndex()) {
+      if (idx !== getActiveSlideIndex()) getPanels().switchToSlideIndex(idx);
+      document.querySelector('#menu-bar [data-slide-act="format-background"]')?.click();
+    }
+    const operations = {
+      add: addSlide, duplicate: duplicateSlide, remove: removeSlide, moveUp, moveDown, toggleHidden, openLayout,
+      cut: cutSlide, copy: copySlide, paste: pasteSlide, sectionAdd: addSectionAt, background: openBackgroundAt,
+    };
 
     function setDeckAspect(value, options = {}) {
       if (!pageSize.isKnownAspect(value) || value === deckAspect()) return;
@@ -485,7 +531,8 @@
       menuIdx = idx;
       menu.style.left = Math.max(0, ev.clientX || 0) + "px";
       menu.style.top = Math.max(0, ev.clientY || 0) + "px";
-      const off = { delete: deck.length <= 1, up: idx <= 0, down: idx >= deck.length - 1 };
+      const off = { cut: deck.length <= 1, delete: deck.length <= 1, up: idx <= 0, down: idx >= deck.length - 1 };
+      host.__EASYOFFICE_ICONS__?.applyIcons?.(document, menu);
       menu.querySelectorAll("[data-slide-action]").forEach((b) => {
         b.disabled = Boolean(off[b.dataset.slideAction]);
       });

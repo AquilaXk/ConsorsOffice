@@ -7269,17 +7269,28 @@
       <div class="md-item" data-sheet-act="note-toggle" data-axis="note link-note" role="menuitem" tabindex="-1"><span class="md-label">메모 표시/숨기기</span></div>
     </div>
     <div id="sheet-cell-menu" class="context-menu" role="menu" aria-label="셀 메뉴" hidden>
-      <div class="md-item" data-sheet-ctx="clip-cut" role="menuitem" tabindex="-1"><span class="md-label">잘라내기</span></div>
-      <div class="md-item" data-sheet-ctx="clip-copy" role="menuitem" tabindex="-1"><span class="md-label">복사</span></div>
-      <div class="md-item" data-sheet-ctx="clip-paste" role="menuitem" tabindex="-1"><span class="md-label">붙여넣기</span></div>
-      <div class="md-item" data-sheet-ctx="paste-special" role="menuitem" tabindex="-1"><span class="md-label">선택하여 붙여넣기…</span></div>
+      <div class="md-item" data-sheet-ctx="clip-cut" role="menuitem" tabindex="-1"><span class="md-icon" data-icon="cut" aria-hidden="true"></span><span class="md-label">잘라내기</span><span class="md-shortcut">Ctrl+X</span></div>
+      <div class="md-item" data-sheet-ctx="clip-copy" role="menuitem" tabindex="-1"><span class="md-icon" data-icon="copy" aria-hidden="true"></span><span class="md-label">복사</span><span class="md-shortcut">Ctrl+C</span></div>
+      <div class="md-item" data-sheet-ctx="clip-paste" role="menuitem" tabindex="-1"><span class="md-icon" data-icon="paste" aria-hidden="true"></span><span class="md-label">붙여넣기</span><span class="md-shortcut">Ctrl+V</span></div>
+      <div class="md-item" data-sheet-ctx="paste-special" role="menuitem" tabindex="-1"><span class="md-icon" data-icon="paste" aria-hidden="true"></span><span class="md-label">선택하여 붙여넣기…</span><span class="md-shortcut">Ctrl+Alt+V</span></div>
       <div class="md-sep"></div>
-      <div class="md-item" data-sheet-ctx="cell-insert" role="menuitem" tabindex="-1"><span class="md-label">삽입…</span></div>
-      <div class="md-item" data-sheet-ctx="cell-delete" role="menuitem" tabindex="-1"><span class="md-label">삭제…</span></div>
-      <div class="md-item" data-sheet-ctx="clear-contents" role="menuitem" tabindex="-1"><span class="md-label">내용 지우기</span></div>
+      <div class="md-item" data-sheet-ctx="cell-insert" role="menuitem" tabindex="-1"><span class="md-icon" data-icon="file-plus" aria-hidden="true"></span><span class="md-label">삽입…</span></div>
+      <div class="md-item" data-sheet-ctx="cell-delete" role="menuitem" tabindex="-1"><span class="md-icon" data-icon="trash" aria-hidden="true"></span><span class="md-label">삭제…</span></div>
+      <div class="md-item" data-sheet-ctx="clear-contents" role="menuitem" tabindex="-1"><span class="md-icon" data-icon="trash" aria-hidden="true"></span><span class="md-label">내용 지우기</span></div>
       <div class="md-sep"></div>
       <div class="md-sub" role="menuitem" aria-haspopup="menu" tabindex="-1">
-        <span class="md-label">필터</span><span class="md-arrow md-caret" data-icon="chevron-right"></span>
+        <span class="md-icon" data-icon="arrow-down" aria-hidden="true"></span><span class="md-label">정렬</span><span class="md-arrow md-caret" data-icon="chevron-right"></span>
+        <div class="md-sub-panel menu-dropdown md-submenu" role="menu" aria-label="정렬">
+          <div class="md-item" data-sheet-ctx="sort-asc" role="menuitem" tabindex="-1"><span id="sheet-ctx-sort-asc" class="md-label">텍스트 오름차순 정렬</span></div>
+          <div class="md-item" data-sheet-ctx="sort-desc" role="menuitem" tabindex="-1"><span id="sheet-ctx-sort-desc" class="md-label">텍스트 내림차순 정렬</span></div>
+          <div class="md-item" data-sheet-ctx="sort-fill-top" role="menuitem" tabindex="-1"><span class="md-label">선택한 셀 색을 맨 위에 놓기</span></div>
+          <div class="md-item" data-sheet-ctx="sort-font-top" role="menuitem" tabindex="-1"><span class="md-label">선택한 글꼴 색을 맨 위에 놓기</span></div>
+          <div class="md-sep"></div>
+          <div class="md-item" data-sheet-ctx="sort-custom" role="menuitem" tabindex="-1"><span class="md-label">사용자 지정 정렬…</span></div>
+        </div>
+      </div>
+      <div class="md-sub" role="menuitem" aria-haspopup="menu" tabindex="-1">
+        <span class="md-icon" data-icon="filter" aria-hidden="true"></span><span class="md-label">필터</span><span class="md-arrow md-caret" data-icon="chevron-right"></span>
         <div class="md-sub-panel menu-dropdown md-submenu" role="menu" aria-label="필터">
           <div class="md-item" data-sheet-ctx="filter-clear" role="menuitem" tabindex="-1"><span class="md-label">필터 지우기</span></div>
           <div class="md-item" data-sheet-ctx="filter-reapply" role="menuitem" tabindex="-1"><span class="md-label">다시 적용</span></div>
@@ -7290,22 +7301,16 @@
           <div class="md-item" data-sheet-ctx="filter-by-icon" role="menuitem" tabindex="-1"><span class="md-label">선택한 셀의 서식 아이콘으로 필터링</span></div>
         </div>
       </div>
+      <div class="md-sep"></div>
+      <div class="md-item" data-sheet-ctx="note-insert" role="menuitem" tabindex="-1"><span class="md-icon" data-icon="message-square" aria-hidden="true"></span><span class="md-label">메모 삽입</span></div>
+      <div class="md-item" data-sheet-ctx="cell-format" role="menuitem" tabindex="-1"><span class="md-icon" data-icon="pencil" aria-hidden="true"></span><span class="md-label">셀 서식…</span><span class="md-shortcut">Ctrl+1</span></div>
+      <div class="md-item" data-sheet-ctx="link-edit" role="menuitem" tabindex="-1"><span class="md-icon" data-icon="link" aria-hidden="true"></span><span class="md-label">하이퍼링크</span><span class="md-shortcut">Ctrl+K</span></div>
       <div class="md-sub" role="menuitem" aria-haspopup="menu" tabindex="-1">
-        <span class="md-label">정렬</span><span class="md-arrow md-caret" data-icon="chevron-right"></span>
-        <div class="md-sub-panel menu-dropdown md-submenu" role="menu" aria-label="정렬">
-          <div class="md-item" data-sheet-ctx="sort-asc" role="menuitem" tabindex="-1"><span id="sheet-ctx-sort-asc" class="md-label">텍스트 오름차순 정렬</span></div>
-          <div class="md-item" data-sheet-ctx="sort-desc" role="menuitem" tabindex="-1"><span id="sheet-ctx-sort-desc" class="md-label">텍스트 내림차순 정렬</span></div>
-          <div class="md-item" data-sheet-ctx="sort-fill-top" role="menuitem" tabindex="-1"><span class="md-label">선택한 셀 색을 맨 위에 놓기</span></div>
-          <div class="md-item" data-sheet-ctx="sort-font-top" role="menuitem" tabindex="-1"><span class="md-label">선택한 글꼴 색을 맨 위에 놓기</span></div>
-          <div class="md-sep"></div>
-          <div class="md-item" data-sheet-ctx="sort-custom" role="menuitem" tabindex="-1"><span class="md-label">사용자 지정 정렬…</span></div>
+        <span class="md-icon" data-icon="autocomplete" aria-hidden="true"></span><span class="md-label">자동 완성</span><span class="md-arrow md-caret" data-icon="chevron-right"></span>
+        <div class="md-sub-panel menu-dropdown md-submenu" role="menu" aria-label="자동 완성">
+          <div class="md-item" data-sheet-ctx="pick-list" role="menuitem" tabindex="-1"><span class="md-label">드롭다운 목록에서 선택…</span></div>
         </div>
       </div>
-      <div class="md-sep"></div>
-      <div class="md-item" data-sheet-ctx="note-insert" role="menuitem" tabindex="-1"><span class="md-label">메모 삽입</span></div>
-      <div class="md-item" data-sheet-ctx="cell-format" role="menuitem" tabindex="-1"><span class="md-label">셀 서식…</span></div>
-      <div class="md-item" data-sheet-ctx="pick-list" role="menuitem" tabindex="-1"><span class="md-label">드롭다운 목록에서 선택…</span></div>
-      <div class="md-item" data-sheet-ctx="link-edit" role="menuitem" tabindex="-1"><span class="md-label">하이퍼링크…</span></div>
     </div>
     <div id="sheet-pick-menu" class="context-menu" role="listbox" aria-label="드롭다운 목록" hidden></div>
     <div id="sheet-totals-menu" class="context-menu" role="menu" aria-label="요약 행 함수" hidden></div>
@@ -7331,13 +7336,21 @@
     <div id="doc-context-menu" class="context-menu" role="menu" aria-label="문서 메뉴" hidden></div>
     <div id="slide-context-menu" class="slide-context-menu context-menu" role="menu" aria-label="슬라이드 메뉴" hidden>
       <div id="slide-ctx-thumb-group">
-        <button type="button" role="menuitem" data-slide-action="new">새 슬라이드</button>
-        <button type="button" role="menuitem" data-slide-action="duplicate">슬라이드 복제</button>
-        <button type="button" role="menuitem" data-slide-action="delete">슬라이드 삭제</button>
-        <button type="button" role="menuitem" data-slide-action="up">위로 이동</button>
-        <button type="button" role="menuitem" data-slide-action="down">아래로 이동</button>
-        <button type="button" role="menuitem" data-slide-action="hide">슬라이드 숨기기</button>
-        <button type="button" role="menuitem" data-slide-action="layout">레이아웃…</button>
+        <button type="button" class="md-item" role="menuitem" tabindex="-1" data-slide-action="cut"><span class="md-icon" data-icon="cut" aria-hidden="true"></span><span class="md-label">잘라내기</span><span class="md-shortcut">Ctrl+X</span></button>
+        <button type="button" class="md-item" role="menuitem" tabindex="-1" data-slide-action="copy"><span class="md-icon" data-icon="copy" aria-hidden="true"></span><span class="md-label">복사</span><span class="md-shortcut">Ctrl+C</span></button>
+        <button type="button" class="md-item" role="menuitem" tabindex="-1" data-slide-action="paste"><span class="md-icon" data-icon="paste" aria-hidden="true"></span><span class="md-label">붙여넣기</span><span class="md-shortcut">Ctrl+V</span></button>
+        <div class="md-sep"></div>
+        <button type="button" class="md-item" role="menuitem" tabindex="-1" data-slide-action="new"><span class="md-icon" data-icon="file-plus" aria-hidden="true"></span><span class="md-label">새 슬라이드</span></button>
+        <button type="button" class="md-item" role="menuitem" tabindex="-1" data-slide-action="duplicate"><span class="md-icon" data-icon="copy" aria-hidden="true"></span><span class="md-label">슬라이드 복제</span></button>
+        <button type="button" class="md-item" role="menuitem" tabindex="-1" data-slide-action="delete"><span class="md-icon" data-icon="trash" aria-hidden="true"></span><span class="md-label">슬라이드 삭제</span></button>
+        <button type="button" class="md-item" role="menuitem" tabindex="-1" data-slide-action="up"><span class="md-icon" data-icon="arrow-up" aria-hidden="true"></span><span class="md-label">위로 이동</span></button>
+        <button type="button" class="md-item" role="menuitem" tabindex="-1" data-slide-action="down"><span class="md-icon" data-icon="arrow-down" aria-hidden="true"></span><span class="md-label">아래로 이동</span></button>
+        <div class="md-sep"></div>
+        <button type="button" class="md-item" role="menuitem" tabindex="-1" data-slide-action="section-add"><span class="md-icon" data-icon="list-ordered" aria-hidden="true"></span><span class="md-label">구역 추가</span></button>
+        <button type="button" class="md-item" role="menuitem" tabindex="-1" data-slide-action="background"><span class="md-icon" data-icon="image" aria-hidden="true"></span><span class="md-label">배경 서식</span></button>
+        <button type="button" class="md-item" role="menuitem" tabindex="-1" data-slide-action="layout"><span class="md-icon" data-icon="view-slide-normal" aria-hidden="true"></span><span class="md-label">레이아웃…</span></button>
+        <div class="md-sep"></div>
+        <button type="button" class="md-item" role="menuitem" tabindex="-1" data-slide-action="hide"><span class="md-icon" data-icon="eye-off" aria-hidden="true"></span><span class="md-label">슬라이드 숨기기</span></button>
       </div>
       <div id="slide-ctx-canvas-group" hidden>
         <div class="md-item" data-slide-canvas-act="edit-object" role="menuitem" tabindex="-1"><span class="md-label">개체 편집…</span></div>

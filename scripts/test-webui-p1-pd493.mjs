@@ -84,7 +84,7 @@ test("PD-493-1: DOC/Pages context menu shows context items, executes commands wi
   assert.equal(menu.hidden, false);
   assert.deepEqual(
     menuLabels(menu).map((x) => x.label),
-    ["잘라내기", "복사", "붙여넣기", "글꼴…", "단락…", "하이퍼링크…", "새 메모"],
+    ["잘라내기", "복사", "붙여넣기", "붙여넣기 옵션", "글꼴…", "단락…", "텍스트 방향…", "기호 삽입…", "하이퍼링크", "새 메모…", "자동 완성…"],
   );
 
   // Viewport clamp must keep left/top finite non-negative numbers.
@@ -188,7 +188,7 @@ test("PD-493-1: DOC/Pages context menu shows context items, executes commands wi
   editor.dataset.eoProtection = "readOnly";
   assert.equal(dispatchContextMenu(editor.firstChild), true);
   for (const entry of menuLabels(menu)) {
-    if (entry.label === "잘라내기" || entry.label === "붙여넣기" || entry.label === "글꼴…" || entry.label === "단락…" || entry.label === "새 메모") {
+    if (entry.label === "잘라내기" || entry.label === "붙여넣기" || entry.label === "글꼴…" || entry.label === "단락…" || entry.label === "새 메모…") {
       assert.equal(entry.disabled, true, `protected mode must disable ${entry.label}`);
     } else if (entry.label === "복사") {
       assert.equal(entry.disabled, false);

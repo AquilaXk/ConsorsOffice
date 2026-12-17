@@ -264,6 +264,7 @@
   min-width: 200px;
   background: var(--color-surface);
   border: 1px solid var(--ui-border);
+  border-radius: var(--radius-lg);
   box-shadow: var(--shadow-dropdown);
   z-index: 20000;
   padding: var(--space-2) 0;

@@ -70,6 +70,7 @@
       if (!el) return false;
       host.__EASYOFFICE_CLOSE_MENUS__?.(document);
       syncSortLabels();
+      host.__EASYOFFICE_ICONS__?.applyIcons?.(document, el);
       el.hidden = false;
       place(el, x, y);
       visibleItems()[0]?.focus();

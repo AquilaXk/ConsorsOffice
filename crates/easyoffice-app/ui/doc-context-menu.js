@@ -31,6 +31,12 @@
     const isPagesFlavor = () => editorEl()?.dataset?.eoDocFlavor === "pages";
     const isDocRestricted = () => Boolean(host.__EASYOFFICE_DOC_REVIEW_PANE__?.isEditingBlocked?.(editorEl()));
 
+    function shortcutLabel(raw) {
+      const format = host.__EASYOFFICE_RIBBON_CATALOG__?.formatPlatformShortcut;
+      const modifier = host.__EASYOFFICE_WORKSPACE_SESSION_UTILS__?.guessClientPlatform?.().shortcutModifier || "Ctrl";
+      return format ? format(raw, modifier) : raw;
+    }
+
     function isNonEditableTarget(editor, target) {
       if (!editor) return true;
       if (editor.getAttribute?.("contenteditable") === "false" || editor.isContentEditable === false) return true;
@@ -141,6 +147,23 @@
       return false;
     }
 
+    function appendIcon(row, icon) {
+      if (!icon) return;
+      const slot = document.createElement("span");
+      slot.className = "md-icon";
+      slot.dataset.icon = icon;
+      slot.setAttribute("aria-hidden", "true");
+      row.appendChild(slot);
+    }
+
+    function appendShortcut(row, raw) {
+      if (!raw) return;
+      const span = document.createElement("span");
+      span.className = "md-shortcut";
+      span.textContent = shortcutLabel(raw);
+      row.appendChild(span);
+    }
+
     function makeItem(spec, editBlocked) {
       const row = document.createElement("div");
       row.className = "md-item";
@@ -148,10 +171,12 @@
       row.tabIndex = -1;
       const disabled = Boolean(spec.disabled) || (editBlocked && spec.edits !== false);
       if (disabled) row.setAttribute("aria-disabled", "true");
+      appendIcon(row, spec.icon);
       const label = document.createElement("span");
       label.className = "md-label";
       label.textContent = spec.label;
       row.appendChild(label);
+      appendShortcut(row, spec.shortcut);
       row.addEventListener("mousedown", (ev) => ev.preventDefault?.());
       row.addEventListener("click", (ev) => {
         ev.stopPropagation?.();
@@ -172,6 +197,7 @@
       sub.tabIndex = -1;
       const disabled = Boolean(spec.disabled) || (editBlocked && spec.edits !== false);
       if (disabled) sub.setAttribute("aria-disabled", "true");
+      appendIcon(sub, spec.icon);
       const label = document.createElement("span");
       label.className = "md-label";
       label.textContent = spec.label;
@@ -211,15 +237,65 @@
     }
 
     function buildCommonEntries(isPages) {
+      if (isPages) {
+        return [
+          { label: "오려두기", icon: "cut", edits: true, run: () => { if (!refuseEditIfBlocked()) runClipboardCommand?.("clip-cut", runWithUndo); } },
+          { label: "복사", icon: "copy", edits: false, run: () => runClipboardCommand?.("clip-copy", runWithUndo) },
+          { label: "붙여넣기", icon: "paste", edits: true, run: () => { if (!refuseEditIfBlocked()) runClipboardCommand?.("clip-paste", runWithUndo); } },
+          { sep: true },
+          { label: "글꼴…", icon: "font", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_FONT_DIALOG__?.open(getDocRuns?.(), document); } },
+          { label: "단락…", icon: "paragraph", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_LINE_SPACING__?.openParagraphDialog(document, getDocRuns?.()); } },
+          { label: "링크 추가…", icon: "link", edits: true, run: () => { if (!refuseEditIfBlocked()) getDocLink?.()?.open?.(); } },
+          { label: "주석 추가", icon: "message-square", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_NOTES_API__?.openNewCommentDialog?.(); } },
+        ];
+      }
+      const runPasteOption = (cmd) => {
+        if (refuseEditIfBlocked()) return;
+        const item = document.querySelector(`.studio-menubar .md-item[data-studio-menu-cmd="${cmd}"]`);
+        if (item && item.getAttribute("aria-disabled") !== "true") item.click();
+      };
+      const toggleTextDirection = () => {
+        if (refuseEditIfBlocked()) return;
+        const root = editorEl();
+        const sel = env.getSelection?.();
+        let node = sel?.anchorNode || ctx?.range?.startContainer || null;
+        let block = node?.nodeType === 1 ? node : node?.parentElement;
+        while (block && block !== root && !/^(P|H[1-6]|LI|TD|TH|BLOCKQUOTE|DIV)$/.test(block.tagName)) block = block.parentElement;
+        if (!block || block === root) block = root?.querySelector("p");
+        if (!block) return;
+        runWithUndo(() => {
+          if (block.getAttribute("dir") === "rtl") block.removeAttribute("dir");
+          else block.setAttribute("dir", "rtl");
+        });
+        setFeedback?.("텍스트 방향");
+      };
+      const openSymbol = () => {
+        if (refuseEditIfBlocked()) return;
+        const trigger = document.querySelector('#icon-toolbar [data-studio-cmd="mod-symbol"], [data-studio-cmd="mod-symbol"]');
+        if (trigger && !trigger.disabled && trigger.getAttribute("aria-disabled") !== "true") trigger.click();
+      };
       return [
-        { label: isPages ? "오려두기" : "잘라내기", edits: true, run: () => { if (!refuseEditIfBlocked()) runClipboardCommand?.("clip-cut", runWithUndo); } },
-        { label: "복사", edits: false, run: () => runClipboardCommand?.("clip-copy", runWithUndo) },
-        { label: "붙여넣기", edits: true, run: () => { if (!refuseEditIfBlocked()) runClipboardCommand?.("clip-paste", runWithUndo); } },
+        { label: "잘라내기", icon: "cut", shortcut: "Ctrl+X", edits: true, run: () => { if (!refuseEditIfBlocked()) runClipboardCommand?.("clip-cut", runWithUndo); } },
+        { label: "복사", icon: "copy", shortcut: "Ctrl+C", edits: false, run: () => runClipboardCommand?.("clip-copy", runWithUndo) },
+        { label: "붙여넣기", icon: "paste", shortcut: "Ctrl+V", edits: true, run: () => { if (!refuseEditIfBlocked()) runClipboardCommand?.("clip-paste", runWithUndo); } },
+        {
+          label: "붙여넣기 옵션", icon: "paste", edits: true,
+          sub: [
+            { label: "원본 서식 유지", edits: true, run: () => runPasteOption("paste-keep-source") },
+            { label: "서식 병합", edits: true, run: () => runPasteOption("paste-merge") },
+            { label: "그림", edits: true, run: () => runPasteOption("paste-picture") },
+            { label: "텍스트만 유지", edits: true, run: () => runPasteOption("paste-text-only") },
+          ],
+        },
         { sep: true },
-        { label: "글꼴…", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_FONT_DIALOG__?.open(getDocRuns?.(), document); } },
-        { label: "단락…", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_LINE_SPACING__?.openParagraphDialog(document, getDocRuns?.()); } },
-        { label: isPages ? "링크 추가…" : "하이퍼링크…", edits: true, run: () => { if (!refuseEditIfBlocked()) getDocLink?.()?.open?.(); } },
-        { label: isPages ? "주석 추가" : "새 메모", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_NOTES_API__?.openNewCommentDialog?.(); } },
+        { label: "글꼴…", icon: "font", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_FONT_DIALOG__?.open(getDocRuns?.(), document); } },
+        { label: "단락…", icon: "paragraph", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_LINE_SPACING__?.openParagraphDialog(document, getDocRuns?.()); } },
+        { label: "텍스트 방향…", icon: "text-cursor", edits: true, run: toggleTextDirection },
+        { label: "기호 삽입…", icon: "symbols", edits: true, run: openSymbol },
+        { sep: true },
+        { label: "하이퍼링크", icon: "link", shortcut: "Ctrl+K", edits: true, run: () => { if (!refuseEditIfBlocked()) getDocLink?.()?.open?.(); } },
+        { label: "새 메모…", icon: "message-square", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_NOTES_API__?.openNewCommentDialog?.(); } },
+        { label: "자동 완성…", icon: "autocomplete", edits: true, run: () => { if (refuseEditIfBlocked()) return; document.getElementById("btn-copilot-ghost")?.click(); } },
       ];
     }
 

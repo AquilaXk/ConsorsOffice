@@ -36,8 +36,8 @@ test("the cell menu follows the spreadsheet program: 필터 and 정렬 are subme
   assert.deepEqual(labels(menu), [
     "잘라내기", "복사", "붙여넣기", "선택하여 붙여넣기…",
     "삽입…", "삭제…", "내용 지우기",
-    "필터", "정렬",
-    "메모 삽입", "셀 서식…", "드롭다운 목록에서 선택…", "하이퍼링크…",
+    "정렬", "필터",
+    "메모 삽입", "셀 서식…", "하이퍼링크", "자동 완성",
   ]);
   const sub = (title) => [...menu.querySelectorAll(":scope > .md-sub")].find((el) => el.querySelector(":scope > .md-label").textContent === title).querySelector(":scope > .md-sub-panel");
   assert.deepEqual(labels(sub("필터")), ["필터 지우기", "다시 적용", "선택한 셀의 값으로 필터링", "선택한 셀의 색으로 필터링", "선택한 셀의 글꼴 색으로 필터링", "선택한 셀의 서식 아이콘으로 필터링"]);
@@ -57,7 +57,8 @@ test("the sort lines read as text or as numbers by the cell, and a quick sort or
 test("the keys open a submenu and walk its items", async () => {
   const h = await openSheet();
   const menu = openMenu(h, "B3");
-  const line = [...menu.querySelectorAll(":scope > .md-sub")][0];
+  const line = [...menu.querySelectorAll(":scope > .md-sub")].find((el) => el.querySelector(":scope > .md-label").textContent === "필터");
+  assert.ok(line, "필터 submenu line");
   line.focus();
   menu.dispatchEvent({ type: "keydown", key: "ArrowRight", target: line });
   assert.equal(line.classList.contains("open"), true);

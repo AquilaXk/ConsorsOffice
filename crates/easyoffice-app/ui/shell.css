@@ -1612,6 +1612,15 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
   border-bottom: 1px solid var(--ui-border);
   background: var(--ui-bg);
 }
+/* 스크롤 단추(«/», 24px, 안쪽 4px)가 첫 그룹과 겹치지 않게 좌우 패딩을 toolbar.css의 스크롤 패딩과 같게 둔다. */
+#app[data-eo-ribbon-chrome="true"] > #icon-toolbar.tb-scrollable:has(> .tb-scroll-nav-prev:not([hidden])),
+#app[data-eo-ribbon-chrome="true"][data-module="SLIDE"][data-eo-ribbon-tab="home"] #slide-toolbar.tb-scrollable:has(> .tb-scroll-nav-prev:not([hidden])) {
+  padding-left: calc(var(--control-height-sm) + var(--space-3));
+}
+#app[data-eo-ribbon-chrome="true"] > #icon-toolbar.tb-scrollable:has(> .tb-scroll-nav-next:not([hidden])),
+#app[data-eo-ribbon-chrome="true"][data-module="SLIDE"][data-eo-ribbon-tab="home"] #slide-toolbar.tb-scrollable:has(> .tb-scroll-nav-next:not([hidden])) {
+  padding-right: calc(var(--control-height-sm) + var(--space-3));
+}
 #app[data-eo-ribbon-chrome="true"][data-module="SLIDE"]:not([data-eo-ribbon-tab="home"]) #slide-toolbar,
 #app[data-eo-ribbon-chrome="true"][data-module="SLIDE"]:not([data-eo-ribbon-tab="home"]) #slide-style-bar { display: none; }
 #app[data-eo-ribbon-chrome="true"] > #eo-ribbon-tab-body:not([hidden]) {

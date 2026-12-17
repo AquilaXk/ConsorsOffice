@@ -643,7 +643,10 @@
     if (slideBar) {
       const groups = [...slideBar.querySelectorAll(".tb-group")];
       groups.forEach((g, index) => {
-        setGroupLabel(g, index === 0 ? GROUP_LABELS.format : index === 1 ? GROUP_LABELS.slide : GROUP_LABELS.mode);
+        const label = g.querySelector('[data-studio-cmd^="clip-"]')
+          ? GROUP_LABELS.clipboard
+          : index === 0 ? GROUP_LABELS.format : index === 1 ? GROUP_LABELS.slide : GROUP_LABELS.mode;
+        setGroupLabel(g, label);
       });
       setGroupLabel(slideBar.querySelector(".sb-field-grid"), GROUP_LABELS.slide);
     }

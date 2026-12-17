@@ -235,9 +235,11 @@
       return docState;
     }
     const styleBar = byId("doc-style-bar");
-    const track = trackOf(byId("icon-toolbar"));
+    const iconBar = byId("icon-toolbar");
+    const track = trackOf(iconBar);
     const fieldGrid = styleBar?.querySelector(".sb-field-grid");
     if (!track || !fieldGrid) return null;
+    host.__EASYOFFICE_RIBBON_TABS__?.ensureClipboard?.(iconBar, "DOC");
 
     const fontGroup = groupEl("eo-home-doc-font", "글꼴");
     const orig = { parent: fieldGrid.parentNode, next: fieldGrid.nextSibling };
@@ -361,8 +363,10 @@
 
   function ensureSheet() {
     if (sheetState) return sheetState;
-    const track = trackOf(byId("icon-toolbar"));
+    const iconBar = byId("icon-toolbar");
+    const track = trackOf(iconBar);
     if (!track) return null;
+    host.__EASYOFFICE_RIBBON_TABS__?.ensureClipboard?.(iconBar, "SHEET");
 
     const fontSize = el("select", "sb-combo eo-home-size-combo");
     fontSize.id = "sheet-font-size-input";
@@ -516,6 +520,7 @@
     const styleBar = byId("slide-style-bar");
     const styleTrack = trackOf(styleBar);
     if (!toolbarTrack || !styleTrack) return null;
+    host.__EASYOFFICE_RIBBON_TABS__?.ensureClipboard?.(toolbar, "SLIDE");
 
     const styleGroup = groupEl("eo-home-slide-type", "글꼴");
     const strike = makeInsetButton("eo-home-format-btn", "취소선", "strikethrough", "취소선");
@@ -898,7 +903,10 @@
       ensureSlide();
       attachSizeMenu(byId("slide-font-size-input"));
     }
-    if (eligible) syncSheetFormatButtons();
+    if (eligible) {
+      syncSheetFormatButtons();
+      if (home) host.__EASYOFFICE_RIBBON_TABS__?.syncClipboardLabels?.();
+    }
     for (const id of ["doc-textcolor-host", "doc-highlight-host", "sheet-fill-host", "sheet-font-color-host", "slide-textcolor-host"]) {
       byId(id)?.classList.add("tb-split");
     }

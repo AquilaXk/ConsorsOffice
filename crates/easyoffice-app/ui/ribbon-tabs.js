@@ -455,6 +455,113 @@
     else host.setTimeout(run, 0);
   }
 
+  // ---- 공통 클립보드 그룹(DOC·SHEET·SLIDE): 큰 붙여넣기 + 오른쪽 두 줄 작은 명령 -------------------
+  function syncClipboardButtonLabel(btn) {
+    const label = btn?.querySelector?.(".tb-label");
+    const text = btn?.getAttribute?.("aria-label");
+    if (label && text && label.textContent !== text) label.textContent = text;
+  }
+
+  function syncClipboardLabels() {
+    for (const clip of document.querySelectorAll(".eo-home-clipboard")) {
+      for (const btn of clip.querySelectorAll(".eo-home-clipboard-paste, .eo-home-clipboard-command")) syncClipboardButtonLabel(btn);
+    }
+  }
+
+  function makeClipboardButton(cmd, label, sprite, shortcut) {
+    const btn = el("button", "tb-btn eo-home-clipboard-command");
+    btn.type = "button";
+    btn.dataset.studioCmd = cmd;
+    btn.setAttribute("aria-label", label);
+    btn.title = shortcut ? label + " (" + shortcut + ")" : label;
+    const icon = el("span", "tb-sprite icon-" + sprite);
+    icon.setAttribute("aria-hidden", "true");
+    btn.appendChild(icon);
+    btn.appendChild(el("span", "tb-label", label));
+    return btn;
+  }
+
+  function wireSlideClipboardButton(btn, cmd) {
+    if (!btn || btn.dataset.eoClipWired === "1") return;
+    btn.dataset.eoClipWired = "1";
+    btn.addEventListener("click", () => clickMenu(`.md-item[data-kinds~="SLIDE"][data-studio-menu-cmd="${cmd}"]`));
+  }
+
+  function assembleClipboard(group, paste, cut, copy, formatPainters) {
+    paste.classList.add("eo-home-clipboard-paste");
+    for (const btn of [paste, cut, copy, ...formatPainters]) {
+      if (!btn) continue;
+      if (btn !== paste) btn.classList.add("eo-home-clipboard-command");
+      syncClipboardButtonLabel(btn);
+    }
+    let side = group.querySelector(".eo-home-clipboard-side");
+    if (!side) {
+      side = el("div", "eo-home-clipboard-side");
+      group.appendChild(side);
+    }
+    const rows = [...side.querySelectorAll(".eo-home-clipboard-row")];
+    const row1 = rows[0] || el("div", "eo-home-clipboard-row");
+    const row2 = rows[1] || el("div", "eo-home-clipboard-row");
+    if (!row1.parentNode) side.appendChild(row1);
+    if (!row2.parentNode) side.appendChild(row2);
+    for (const extra of rows.slice(2)) extra.remove();
+    row1.replaceChildren(cut, copy);
+    row2.replaceChildren(...formatPainters.filter(Boolean));
+    group.replaceChildren(paste, side);
+    return group;
+  }
+
+  function ensureClipboard(bar, kind) {
+    if (!bar) return null;
+    const track = bar.querySelector(".tb-scroll-track") || bar;
+    let group = track.querySelector(".eo-home-clipboard");
+    if (!group) {
+      const existing = [...track.querySelectorAll(":scope > .tb-group")].find((g) =>
+        g.querySelector('[data-studio-cmd="clip-cut"]') || g.querySelector("#btn-slide-format-painter"));
+      if (existing) {
+        existing.classList.add("eo-home-clipboard");
+        group = existing;
+      } else {
+        group = el("div", "tb-group eo-home-clipboard");
+        track.insertBefore(group, track.firstChild);
+      }
+    }
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-label", "클립보드");
+    group.title = "클립보드";
+    let paste;
+    let cut;
+    let copy;
+    if (kind === "SLIDE") {
+      paste = group.querySelector(".eo-home-clipboard-paste") || makeClipboardButton("clip-paste", "붙여넣기", "paste", "Ctrl+V");
+      cut = group.querySelector('[data-studio-cmd="clip-cut"]') || makeClipboardButton("clip-cut", "잘라내기", "cut", "Ctrl+X");
+      copy = group.querySelector('[data-studio-cmd="clip-copy"]') || makeClipboardButton("clip-copy", "복사", "copy", "Ctrl+C");
+      paste.classList.add("tb-paste");
+      wireSlideClipboardButton(paste, "clip-paste");
+      wireSlideClipboardButton(cut, "clip-cut");
+      wireSlideClipboardButton(copy, "clip-copy");
+      const painters = [bar.querySelector("#btn-slide-format-painter"), bar.querySelector("#btn-slide-anim-painter")].filter(Boolean);
+      return assembleClipboard(group, paste, cut, copy, painters);
+    }
+    paste = group.querySelector(".tb-paste") || group.querySelector('[data-studio-cmd="clip-paste"]');
+    cut = group.querySelector('[data-studio-cmd="clip-cut"]');
+    copy = group.querySelector('[data-studio-cmd="clip-copy"]');
+    if (!paste || !cut || !copy) return group;
+    const painters = [bar.querySelector('.tb-btn[data-kinds~="DOC"][data-studio-cmd="format-painter"]')].filter(Boolean);
+    const sheetPainter = bar.querySelector('.tb-btn[data-sheet-act="format-painter"]');
+    let oldGroup = null;
+    if (sheetPainter) {
+      if (!sheetPainter.dataset.kinds) sheetPainter.dataset.kinds = "SHEET";
+      oldGroup = sheetPainter.parentElement;
+      const mod = document.getElementById("app")?.dataset?.module || current.module;
+      sheetPainter.hidden = mod !== "SHEET";
+      painters.push(sheetPainter);
+    }
+    assembleClipboard(group, paste, cut, copy, painters);
+    if (oldGroup && oldGroup !== group && oldGroup.classList?.contains?.("tb-group") && oldGroup.querySelectorAll("button").length === 0) oldGroup.remove();
+    return group;
+  }
+
   function apply(module, tab) {
     current = { module, tab: tab || "home" };
     sync();
@@ -497,5 +604,5 @@
 
   bindGlobal();
 
-  host.__EASYOFFICE_RIBBON_TABS__ = { apply, sync, scheduleSync, decorateTab, runAction, CHART_TYPES };
+  host.__EASYOFFICE_RIBBON_TABS__ = { apply, sync, scheduleSync, decorateTab, runAction, CHART_TYPES, ensureClipboard, syncClipboardLabels };
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

@@ -50,7 +50,8 @@
 .statusbar-diag-group { flex: 0 1 auto; justify-content: flex-end; min-width: 0; overflow: hidden; gap: 10px; }
 .statusbar-zoom-group { flex-shrink: 0; gap: 2px; }
 .statusbar-doc-path { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-text); }
-.statusbar-pos-metrics, .statusbar-mode-btn, .statusbar-info, .statusbar-save-state, .eo-style-sep { flex-shrink: 0; white-space: nowrap; }
+.statusbar-pos-metrics, .statusbar-mode-btn, .eo-style-sep { flex-shrink: 0; white-space: nowrap; }
+.statusbar-info, .statusbar-save-state { flex-shrink: 0; white-space: nowrap; }
 .statusbar-info { font-size: var(--statusbar-font-size); }
 .statusbar-save-state { font-size: var(--statusbar-font-size); color: var(--ui-text-muted); padding: 0 var(--space-2); }
 .statusbar-diag-group > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

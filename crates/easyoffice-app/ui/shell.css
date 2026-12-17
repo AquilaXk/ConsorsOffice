@@ -54,6 +54,7 @@
 .statusbar-info, .statusbar-save-state { flex-shrink: 0; white-space: nowrap; }
 .statusbar-info { font-size: var(--statusbar-font-size); }
 .statusbar-save-state { font-size: var(--statusbar-font-size); color: var(--ui-text-muted); padding: 0 var(--space-2); }
+.statusbar-save-time { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--statusbar-font-size); color: var(--ui-text-muted); }
 .statusbar-diag-group > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #status-command-feedback { flex: 0 1 auto; min-width: 0; max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
 .statusbar-mode-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: var(--control-height-sm); padding: 0 var(--space-3); font-size: var(--font-size-sm); font-weight: 600; color: var(--ui-text-secondary); border-radius: 3px; }
@@ -132,8 +133,9 @@
 .statusbar-view-btn .eo-icon,
 .statusbar-slide-fit-btn .eo-icon { width: var(--space-8); height: var(--space-8); stroke-width: 1.5; }
 .statusbar-view-btn { width: var(--statusbar-view-btn-width); height: var(--statusbar-view-btn-height); }
-#status-save-state { display: none; }
-#app[data-eo-ribbon-chrome="true"] #status-save-state { display: inline-flex; align-items: center; }
+#status-save-state, #status-save-time { display: none; }
+#app[data-eo-ribbon-chrome="true"] #status-save-state,
+#app[data-eo-ribbon-chrome="true"] #status-save-time:not([hidden]) { display: inline-flex; align-items: center; }
 #status-studio-pos, #status-zoom-label { cursor: pointer; border-radius: var(--radius-xs); padding: 1px 6px; }
 #status-studio-pos:hover, #status-zoom-label:hover { background: var(--ui-hover); color: var(--color-text); }
 /* Fixed width keeps the 3-digit "100%"-"400%" text from moving the status bar zoom group and slider under the pointer as the value crosses 100%. */
@@ -1509,6 +1511,7 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
 }
 .eo-titlebar-file-icon { display: inline-flex; align-items: center; justify-content: center; color: var(--ui-text-secondary); flex-shrink: 0; }
 .eo-titlebar-filename { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eo-titlebar-save-state { flex-shrink: 0; white-space: nowrap; color: var(--ui-text-muted); }
 #app[data-eo-ribbon-chrome="true"] > #menu-bar > .topbar-actions {
   grid-column: 1 / -1;
   grid-row: 1;

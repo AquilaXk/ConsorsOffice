@@ -320,6 +320,15 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
     return parts.join("+");
   }
 
+  // Local save time in the reference status bar's wording: `2026.12.16. 오후 11:14에 마지막으로 저장되었습니다.`
+  function formatSavedAt(ms) {
+    const date = new Date(Number(ms) || 0);
+    const hours = date.getHours();
+    const hour12 = hours % 12 || 12;
+    const minutes = String(date.getMinutes()).padStart(2, "0");
+    return `${date.getFullYear()}.${date.getMonth() + 1}.${date.getDate()}. ${hours < 12 ? "오전" : "오후"} ${hour12}:${minutes}`;
+  }
+
   function guessClientPlatform() {
     const nav = host.navigator || {};
     const raw = String(nav.userAgentData?.platform || nav.platform || "");
@@ -409,6 +418,7 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
     const recoveryMod = () => host.__EASYOFFICE_WORKSPACE_RECOVERY__ || null;
     let discarded = false;
     let lastReportedDirty = null;
+    let lastSavedAt = 0;
     let baselineHash = null;
     let dirty = false;
     let externalDirty = false; // unsaved changes owned by another editor (the embedded HWP editor)
@@ -442,16 +452,34 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       return "";
     }
 
+    function saveStateLabel(state) {
+      return state === "unsaved" ? "저장 안 됨" : state === "saving" ? "저장 중" : "저장됨";
+    }
+
     function syncUnloadGuard() {
       const want = dirty || pendingActivity || externalDirty;
       const shell = document.getElementById("app");
       const unsaved = hasUnsavedChanges();
       if (shell) shell.dataset.dirty = unsaved ? "true" : "false";
       const saveState = dirty || externalDirty ? "unsaved" : pendingActivity || pendingEdit ? "saving" : "saved";
+      const label = saveStateLabel(saveState);
       const saveEl = document.getElementById("status-save-state");
       if (saveEl) {
-        saveEl.textContent = saveState === "unsaved" ? "저장 안 됨" : saveState === "saving" ? "저장 중" : "저장됨";
+        saveEl.textContent = label;
         saveEl.dataset.saveState = saveState;
+      }
+      const titleEl = document.getElementById("eo-titlebar-save-state");
+      if (titleEl) {
+        titleEl.textContent = "- " + label;
+        titleEl.dataset.saveState = saveState;
+      }
+      const timeEl = document.getElementById("status-save-time");
+      if (timeEl) {
+        const showTime = saveState === "saved" && lastSavedAt > 0;
+        timeEl.hidden = !showTime;
+        timeEl.textContent = showTime ? `${formatSavedAt(lastSavedAt)}에 마지막으로 저장되었습니다.` : "";
+        if (showTime) timeEl.dataset.savedAt = String(lastSavedAt);
+        else delete timeEl.dataset.savedAt;
       }
       if (shell) shell.dataset.saveState = saveState;
       if (lastReportedDirty !== unsaved) {
@@ -658,6 +686,7 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
       dirty = hash !== baselineHash;
       // The content was just compared: what happened before is part of the comparison.
       pendingEdit = false;
+      lastSavedAt = Date.now();
       syncUnloadGuard();
     }
 
@@ -673,6 +702,7 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
         dirty = false;
         pendingActivity = false;
         pendingEdit = false;
+        lastSavedAt = Date.now();
         const cleaned = persistRecord(snap);
         syncUnloadGuard();
         clearAutoRecoverTimer();
@@ -917,6 +947,6 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
   host.__EASYOFFICE_CREATE_WORKSPACE_SESSION__ = createWorkspaceSession;
   host.__EASYOFFICE_WORKSPACE_SESSION_UTILS__ = {
     AUTOSAVE_STORAGE_KEY, studioCommandApplies, latinKeyOf, shortcutComboFromEvent,
-    guessClientPlatform, isRestorableSnapshot, contentFingerprint, moduleFingerprint, execTextFieldEdit,
+    guessClientPlatform, isRestorableSnapshot, contentFingerprint, moduleFingerprint, execTextFieldEdit, formatSavedAt,
   };
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

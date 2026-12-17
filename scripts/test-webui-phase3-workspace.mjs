@@ -194,7 +194,7 @@ test("C19: 탭 바 좌우 이동 버튼과 + 버튼, 구분선·활성 표시가
   assert.equal(active(), "Sheet2");
 });
 
-test("C20/C21: 썸네일은 실제 슬라이드 프레임을 그리되 텍스트 요약이 없고, 선택 테두리·번호·노트 기본 표시를 지킨다", async () => {
+test("C20/C21: 썸네일은 실제 슬라이드 프레임을 그리되 텍스트 요약이 없고, 선택 테두리·번호·노트 기본 숨김을 지킨다", async () => {
   const h = await openSlide({ slides: [{ title: "첫 슬라이드", bullets: ["본문"], notes: "" }] });
   const { document, userClick } = h;
   const thumb = document.querySelector("#slide-thumb-list .slide-thumb");
@@ -207,7 +207,7 @@ test("C20/C21: 썸네일은 실제 슬라이드 프레임을 그리되 텍스트
   assert.match(thumb.getAttribute("aria-label"), /^1번 슬라이드: /);
   const notes = document.querySelector(".slide-notes-box");
   assert.equal(notes.querySelector("textarea")?.id, "slide-presenter-notes");
-  assert.equal(notes.hidden, false);
+  assert.equal(notes.hidden, true, "노트 상자는 기본 숨김(PD-512)");
   assert.equal(document.getElementById("slide-stage-box").dataset.aspect, "16:9");
 
   userClick(document.getElementById("btn-add-slide"));

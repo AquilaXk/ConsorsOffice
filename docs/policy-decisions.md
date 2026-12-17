@@ -8882,3 +8882,16 @@
 - **Alternatives rejected** 참조 앱처럼 `pt`를 숨기고 값만 보이기(공식 한국어판 단위 표시 기준과 충돌), 단위를 별도 칸으로 분리(한 입력 상자 기준과 충돌), 48px 안에 억지로 넣기(12px 글자로 `10.0`+`pt`+20px 스테퍼가 겹치거나 잘림), 공용 `--ribbon-home-size-width`를 키워 SHEET 크기 콤보까지 넓히기(값만 쓰는 SHEET 기준 폭 훼손).
 - **Verified by** `node --test scripts/test-webui-font-size-pt-box.mjs scripts/test-webui-ribbon-home-phase2.mjs`, 실 WebKit `.scratch/shots-fix/` 전후 캡처와 측정값, 전체 검증 결과는 `.scratch/report-official-ux-defects-fix.md`에 적는다.
 - **Revisit when** 참조 앱 홈 리본이 값+단위를 한 상자에 표시하거나, 홈 리본 글자 크기 상자 폭을 다시 조정할 때.
+
+## PD-512: SLIDE 노트 상자 기본 숨김과 스테이지 세로 가운데 정렬
+
+- **Status** Implemented (QA 요청 2026-12-17). UI: `crates/easyoffice-app/ui/index.html`, 시험: `scripts/{test-webui-phase3-workspace.mjs,test-webui-ribbon-tabs-phase4.mjs,webkit-dom/phase3-area.mjs,webkit-dom/official-ux-fix.mjs}`, 문서: `docs/{design-system.md,policy-decisions.md}`.
+- **Context** 3단계 SLIDE 작업 영역은 기본 표시 노트 상자(`.slide-notes-box`) 때문에 1302×945에서 스테이지 top이 201.88px였고, 노트 상자가 없는 참조 기본 화면의 스테이지 위치(top 263px 부근, 세로 가운데)보다 61px 위에 놓였다. 설계 문서 4-4는 기본 표시 노트 상자를 적었으나 참조 기본 화면은 숨김이었다.
+- **Decision (`PD-512`)**
+  1. **기본값 변경**: `.slide-notes-box`에 `hidden`을 두어 SLIDE 기본 화면에서 노트 상자를 숨긴다. 보기 탭의 `슬라이드 노트` 단추(`eo-action:slide-notes`)는 그대로 두어 사용자가 언제든 켜고 끌 수 있게 한다.
+  2. **스테이지 위치**: 노트 상자가 숨겨진 기본 상태에서 `.slide-main-col`의 세로 가운데 정렬이 스테이지를 열 가운데에 놓는다. 1302×945 실측에서 스테이지 중심과 작업 영역 중심의 차이는 2px 이내다.
+  3. **문서**: `docs/design-system.md` 4-4는 기본 숨김과 보기 탭 토글을 적는다.
+- **Trade-offs** 기본 화면에서 노트 입력 칸이 보이지 않아 참조 앱처럼 슬라이드 편집 영역에 집중된다. 노트를 편집하려면 보기 탭에서 한 번 더 켜야 한다. 이 항목은 시각 변경이라 QA가 거부할 수 있으며, 되돌리기 쉽도록 다른 결함 수정과 분리한 커밋으로 기록한다.
+- **Alternatives rejected** 노트 상자를 기본 표시로 두고 설계 문서만 현재 배치로 고치기(참조 기본 화면과 61px 차이 유지), 노트 상자를 접는 단추로만 두고 기본 표시 유지(참조 기본 화면과 불일치), 노트 상자 자체 삭제(노트 편집 경로 제거).
+- **Verified by** 실 WebKit `.scratch/shots-fix/` 전후 캡처와 스테이지·노트 측정값, `node --test scripts/test-webui-phase3-workspace.mjs scripts/test-webui-ribbon-tabs-phase4.mjs`, 전체 검증 결과는 `.scratch/report-official-ux-defects-fix.md`에 적는다.
+- **Revisit when** QA가 SLIDE 기본 노트 상자 표시를 다시 결정하거나 참조 앱 기본 화면이 바뀔 때. 되돌리려면 `index.html`의 `hidden`을 지우고 4-4 문장을 되돌린다.

@@ -296,7 +296,9 @@ test("C28 SLIDE 슬라이드 쇼 탭과 C29 SLIDE 보기 탭이 발표자 도구
   await toggleCheck(smart);
   assert.equal(host.__EASYOFFICE_SLIDE_CANVAS__.isSnapEnabled(), false);
   const notes = document.querySelector(".slide-notes-box");
-  assert.equal(notes.hidden, false);
+  assert.equal(notes.hidden, true, "노트 상자는 기본 숨김");
+  userClick(ribbonButton(document, "슬라이드 노트"));
+  assert.equal(notes.hidden, false, "보기 탭 단추로 노트 상자를 켠다");
   userClick(ribbonButton(document, "슬라이드 노트"));
   assert.equal(notes.hidden, true);
 });

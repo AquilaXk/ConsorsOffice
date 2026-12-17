@@ -97,7 +97,7 @@ export const sheetPhase3Steps = [
 ];
 
 export const slidePhase3Steps = [
-  ["Phase3 SLIDE: 레일 258·썸네일 204×115·선택 테두리 3px, 스테이지 16:9 985×554와 노트 기본 표시", async (page) => {
+  ["Phase3 SLIDE: 레일 258·썸네일 204×115·선택 테두리 3px, 스테이지 16:9 985×554와 노트 기본 숨김", async (page) => {
     await page.setViewportSize({ width: 1302, height: 945 });
     const errors = [];
     page.on("pageerror", (e) => errors.push(e?.message || String(e)));
@@ -132,7 +132,9 @@ export const slidePhase3Steps = [
     assert.equal(stage.x, 293, "stage left 293");
     assert.equal(stage.w, 985, "stage width 985");
     assert.ok(Math.abs(stage.w / stage.h - 16 / 9) < 0.01, `stage ratio ${stage.w / stage.h}`);
-    assert.equal(await page.$eval(".slide-notes-box", (el) => el.hidden), false, "notes box is visible by default");
+    assert.equal(await page.$eval(".slide-notes-box", (el) => el.hidden), true, "notes box is hidden by default");
+    const slideCol = await rect(page, ".slide-main-col");
+    assert.ok(Math.abs((stage.y + stage.h / 2) - (slideCol.y + slideCol.h / 2)) <= 2, `stage is vertically centered (${stage.y + stage.h / 2} vs ${slideCol.y + slideCol.h / 2})`);
     assert.equal(await page.$eval("#slide-stage-box", (el) => el.dataset.aspect), "16:9");
 
     await page.click("#btn-add-slide");

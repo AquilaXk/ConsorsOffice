@@ -611,7 +611,7 @@
   border-color: var(--ui-border-strong);
 }
 
-/* Title bar update button (PD-508, PD-509): sits left of Copilot while a newer release is offered.
+/* Title bar update button (PD-509, PD-510): sits left of Copilot while a newer release is offered.
    It shares the update notice state and install action; colours follow the primary button tokens.
    Both labels share one grid cell so the button keeps the wider label's width and the title bar
    does not shift when hover or keyboard focus swaps the text. */

@@ -8779,11 +8779,11 @@
 - **Verified by** `node scripts/check-repo-hygiene.mjs`(통과), 전체 Node 시험, Semgrep CI 인자 0건, 실 WebKit 4 shard·`EO_ONLY=zoom` 전체 통과, PD-299·PD-302 엔진 기본값 재확인 통과 — 수치는 `.scratch/report-ci-c17-fix.md`에 적는다.
 - **Revisit when** S3 서브행 픽셀 오프셋 보존, 엔진 기본 22/72px와 화면 16/68px 정책 통일, 4단계 리본·눈금자와의 병합 충돌 정리, 또는 SLIDE 확대 시 접근성·키보드 포커스 앵커를 다룰 때.
 
-## PD-508: 타이틀바 오른쪽 업데이트 알림 버튼
+## PD-509: 타이틀바 오른쪽 업데이트 알림 버튼
 
 - **Status** Implemented (QA 요청 2026-12-17). UI: `crates/easyoffice-app/ui/{update-notice.js,home.css}`, `scripts/test-webui-update-notice.mjs`, `docs/{policy-decisions.md,design-system.md,architecture.md,DEVELOPMENT.md}`, `THIRD_PARTY_NOTICES.md`.
 - **Context** 업데이트 확인·상태·알림 카드·서명된 설치·재시작 흐름(PD-103)은 이미 있었다. 새 릴리스를 알릴 때 참조 앱처럼 타이틀바 맨 오른쪽에 설치·재시작 버튼을 한 표면 더 두되, 확인 주기·상태·설치 절차는 기존 구현을 그대로 재사용한다. 이번 범위는 표면 추가뿐이며 확인·다운로드·설치·재시작 로직과 카드 동작은 바꾸지 않는다.
-- **Decision (`PD-508`)**
+- **Decision (`PD-509`)**
   1. **표면**: `update-notice.js`가 데스크톱 셸에서만 `button.update-pill`을 만들어 `.topbar-actions`의 맨 끝(타이틀바 오른쪽 끝)에 붙입니다. 기본은 숨김이며 글자는 "설치하고 다시 시작", 툴팁은 "새 버전 x.y.z 사용 가능"입니다.
   2. **같은 상태·조건**: 표시 여부는 카드와 같은 `shown` 조건(`status !== "idle"`이고 그 버전을 숨기지 않음)에 더해 현재 상태가 `available`일 때만 켭니다. 최신이면 숨기고, "나중에"·Esc로 카드를 숨기면 버튼도 함께 숨기며, 더 새 버전이 오면 다시 보입니다. 다운로드·설치·오류·재시작 보류 상태에서는 기존 카드가 진행·재시도·안내를 맡습니다.
   3. **같은 설치 흐름**: 클릭하면 카드의 기본 버튼과 같은 `installUpdate()`·`install_update` 명령을 호출하고 같은 `pending` 잠금·저장 안 된 창 거부·오류 표시를 탑니다. 별도 확인 타이머·두 번째 업데이트 상태·새 셸 명령·capability를 만들지 않았고 기존 카드 동작은 그대로입니다.
@@ -8857,12 +8857,12 @@
 - **Verified by** 수치는 보고서 `.scratch/report-polaris-phase2-c27-c30.md`에 적는다.
 - **Revisit when** macOS 네이티브 메뉴의 데스크톱 전용 키를 실 GUI로 다시 점검할 때, 참조 앱 `⇧⌘F` 바꾸기 키 채택 여부를 재결정할 때, 또는 저장 상태에 파일 수정 시각·자동 복구 시각 표시를 더할 때.
 
-## PD-509: 업데이트 버튼 위치·호버 라벨 수정
+## PD-510: 업데이트 버튼 위치·호버 라벨 수정
 
 - **Status** Implemented (QA 요청 2026-12-17). UI: `crates/easyoffice-app/ui/{update-notice.js,home.css}`, `scripts/test-webui-update-notice.mjs`, `docs/{policy-decisions.md,design-system.md,architecture.md,DEVELOPMENT.md}`, `THIRD_PARTY_NOTICES.md`.
-- **Context** PD-508의 업데이트 버튼이 타이틀바 맨 오른쪽에 있어 다른 창 도구와 떨어져 있었고, 평소 글자가 실제 클릭 동작(설치 후 재시작)을 알려 주지 못했다. QA 피드백(2026-12-17)에 따라 버튼을 코파일럿 왼쪽으로 옮기고 평소 라벨을 "업데이트 설치", 호버·키보드 포커스 라벨을 "설치하고 다시 시작"으로 나눈다.
-- **Decision (`PD-509`)**
-  1. **위치**: `update-notice.js`가 `button.update-pill`을 `.topbar-actions`의 첫 자식, 즉 `#btn-copilot-toggle` 바로 왼쪽에 넣는다. 오른쪽 묶음 순서는 업데이트 버튼·코파일럿·명령 검색·테마 토글이다. 표시 조건·숨김 조건·설치 흐름·HWP 임베드 창 제한은 PD-508 그대로다.
+- **Context** PD-509의 업데이트 버튼이 타이틀바 맨 오른쪽에 있어 다른 창 도구와 떨어져 있었고, 평소 글자가 실제 클릭 동작(설치 후 재시작)을 알려 주지 못했다. QA 피드백(2026-12-17)에 따라 버튼을 코파일럿 왼쪽으로 옮기고 평소 라벨을 "업데이트 설치", 호버·키보드 포커스 라벨을 "설치하고 다시 시작"으로 나눈다.
+- **Decision (`PD-510`)**
+  1. **위치**: `update-notice.js`가 `button.update-pill`을 `.topbar-actions`의 첫 자식, 즉 `#btn-copilot-toggle` 바로 왼쪽에 넣는다. 오른쪽 묶음 순서는 업데이트 버튼·코파일럿·명령 검색·테마 토글이다. 표시 조건·숨김 조건·설치 흐름·HWP 임베드 창 제한은 PD-509 그대로다.
   2. **라벨**: 버튼은 두 `<span class="update-pill__label">`("업데이트 설치"·"설치하고 다시 시작")을 함께 두고 `data-label`로 보이는 쪽만 바꾼다. 평소에는 "업데이트 설치", `mouseenter`·`focus`에는 "설치하고 다시 시작", `mouseleave`·`blur`와 버튼이 숨겨질 때는 "업데이트 설치"로 돌아온다. 보이는 글자가 접근 가능한 이름이 되어 스크린리더도 같은 동작을 읽는다.
   3. **폭 고정**: 두 라벨을 같은 CSS 그리드 칸(`grid-area: 1 / 1`)에 겹쳐 더 긴 라벨("설치하고 다시 시작")의 폭을 항상 확보하고 `visibility`만 바꾼다. 라벨 전환 때도 버튼과 타이틀바 오른쪽 묶음 폭이 변하지 않는다.
   4. **문서**: 설계·구조·개발 문서와 고지의 설명을 새 위치·라벨로 맞춘다.

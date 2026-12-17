@@ -611,12 +611,13 @@
   border-color: var(--ui-border-strong);
 }
 
-/* Title bar update button (PD-504): rightmost title bar control while a newer release is offered.
-   It shares the update notice state and install action; colours follow the primary button tokens. */
+/* Title bar update button (PD-504, PD-506): sits left of Copilot while a newer release is offered.
+   It shares the update notice state and install action; colours follow the primary button tokens.
+   Both labels share one grid cell so the button keeps the wider label's width and the title bar
+   does not shift when hover or keyboard focus swaps the text. */
 .update-pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  display: inline-grid;
+  place-items: center;
   height: var(--control-height-sm);
   padding: 0 var(--space-5);
   border: var(--control-border-width) solid var(--accent-strong);
@@ -629,6 +630,22 @@
   white-space: nowrap;
   flex-shrink: 0;
   cursor: pointer;
+}
+
+.update-pill__label {
+  grid-area: 1 / 1;
+}
+
+.update-pill__label--action {
+  visibility: hidden;
+}
+
+.update-pill[data-label="action"] .update-pill__label--idle {
+  visibility: hidden;
+}
+
+.update-pill[data-label="action"] .update-pill__label--action {
+  visibility: visible;
 }
 
 :root[data-theme-effective="dark"] .update-pill {

@@ -14,9 +14,10 @@
   // JavaScript; the page polls the shell instead of receiving an event; the install and the restart
   // are one action ("설치하고 다시 시작"), so there is no separate ready state; added: the release
   // page button (installations the signed install does not cover), an "installed" state for a
-  // restart held back by unsaved changes, and the title bar button at the right end (PD-504). The
-  // title bar button reads the same view and calls the same install action; it adds no timer or
-  // update state of its own.
+  // restart held back by unsaved changes, and the title bar button left of Copilot (PD-504, PD-506).
+  // The title bar button shows "업데이트 하기" and swaps to "설치하고 다시 시작" on hover or keyboard
+  // focus; it reads the same view and calls the same install action, with no timer or update state of
+  // its own.
 
   // The first look waits until the window has finished starting; the shell checks in the background
   // right after start, so it looks again once more when the network answer has had time to arrive.
@@ -49,10 +50,24 @@
     error.hidden = true;
     const actions = el(document, "div", "update-notice__actions");
     for (const child of [title, body, meta, error, actions]) root.appendChild(child);
+    const pillLabel = (modifier, text) => {
+      const node = el(document, "span", "update-pill__label update-pill__label--" + modifier);
+      node.textContent = text;
+      return node;
+    };
     const pill = el(document, "button", "update-pill");
     pill.type = "button";
-    pill.textContent = "설치하고 다시 시작";
+    pill.dataset.label = "idle";
+    pill.appendChild(pillLabel("idle", "업데이트 하기"));
+    pill.appendChild(pillLabel("action", "설치하고 다시 시작"));
     pill.hidden = true;
+    const showPillLabel = (on) => {
+      pill.dataset.label = on ? "action" : "idle";
+    };
+    pill.addEventListener("mouseenter", () => showPillLabel(true));
+    pill.addEventListener("mouseleave", () => showPillLabel(false));
+    pill.addEventListener("focus", () => showPillLabel(true));
+    pill.addEventListener("blur", () => showPillLabel(false));
     pill.addEventListener("click", () => void installUpdate());
 
     let view = { status: "idle", version: null, enabled: true, supported: false, downloadedBytes: null, totalBytes: null, message: null };
@@ -145,6 +160,7 @@
       const shown = view.status !== "idle" && (key === null || key !== dismissedKey);
       const showPill = shown && view.status === "available";
       pill.hidden = !showPill;
+      if (!showPill) showPillLabel(false);
       if (showPill) {
         pill.disabled = pending;
         pill.title = "새 버전 " + view.version + " 사용 가능";
@@ -228,7 +244,10 @@
 
     function bind() {
       const titlebarActions = document.querySelector(".topbar-actions");
-      if (titlebarActions) titlebarActions.appendChild(pill);
+      if (titlebarActions) {
+        const copilot = titlebarActions.querySelector("#btn-copilot-toggle");
+        titlebarActions.insertBefore(pill, copilot || titlebarActions.firstChild);
+      }
       document.body.appendChild(root);
       root.addEventListener("keydown", (event) => {
         if (event.key === ESCAPE_KEY) dismiss();

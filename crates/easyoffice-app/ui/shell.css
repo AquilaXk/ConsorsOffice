@@ -2013,6 +2013,11 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
   line-height: var(--ribbon-label-line-height);
   white-space: nowrap;
 }
+#app[data-eo-ribbon-chrome="true"] #icon-toolbar .eo-home-clipboard [data-studio-cmd="format-painter"],
+#app[data-eo-ribbon-chrome="true"] #icon-toolbar .eo-home-clipboard [data-sheet-act="format-painter"],
+#app[data-eo-ribbon-chrome="true"] #slide-toolbar .eo-home-clipboard #btn-slide-format-painter {
+  flex: 1 1 auto;
+}
 .eo-size-menu {
   position: absolute;
   top: calc(100% + 1px);

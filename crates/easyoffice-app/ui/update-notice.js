@@ -15,7 +15,7 @@
   // are one action ("설치하고 다시 시작"), so there is no separate ready state; added: the release
   // page button (installations the signed install does not cover), an "installed" state for a
   // restart held back by unsaved changes, and the title bar button left of Copilot (PD-507, PD-506).
-  // The title bar button shows "업데이트 하기" and swaps to "설치하고 다시 시작" on hover or keyboard
+  // The title bar button shows "업데이트 설치" and swaps to "설치하고 다시 시작" on hover or keyboard
   // focus; it reads the same view and calls the same install action, with no timer or update state of
   // its own.
 
@@ -58,7 +58,7 @@
     const pill = el(document, "button", "update-pill");
     pill.type = "button";
     pill.dataset.label = "idle";
-    pill.appendChild(pillLabel("idle", "업데이트 하기"));
+    pill.appendChild(pillLabel("idle", "업데이트 설치"));
     pill.appendChild(pillLabel("action", "설치하고 다시 시작"));
     pill.hidden = true;
     const showPillLabel = (on) => {

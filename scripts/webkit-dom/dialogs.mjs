@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { analyzeDialog, measureDialog } from "./dialog-layout.mjs";
 import { paste } from "./support.mjs";
 import { KNOWN_DIALOG_VIOLATIONS } from "./dialog-known.mjs";
@@ -560,8 +561,31 @@ const BOARD_DIALOGS = [
   })]],
 ];
 
-export const sheetDialogSteps = SHEET_DIALOGS.map(layoutStep);
-export const docDialogSteps = DOC_DIALOGS.map(layoutStep);
+export const sheetDialogSteps = [
+  ...SHEET_DIALOGS.map(layoutStep),
+  ["대화상자 키: 셀 서식 입력칸 Enter가 확인을 실행한다", async (page) => {
+    await page.waitForSelector("#pane-sheet td[data-cell]");
+    await page.click('#pane-sheet td[data-cell="B2"]');
+    await page.evaluate(() => document.querySelector('[data-sheet-numfmt="dialog"]').click());
+    await page.waitForSelector("#sheet-numfmt-dialog[open]");
+    await page.focus("#sheet-numfmt-code");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => !document.getElementById("sheet-numfmt-dialog").open);
+  }],
+];
+export const docDialogSteps = [
+  ...DOC_DIALOGS.map(layoutStep),
+  ["대화상자 키: 페이지 설정 입력칸 Enter가 확인을 실행한다", async (page) => {
+    await page.waitForSelector("#doc-editor");
+    await page.waitForFunction(() => Boolean(window.__EASYOFFICE_DOC_RUNS_UI__));
+    await page.evaluate(() => document.querySelector('.md-item[data-studio-menu-cmd="layout-paper"]').click());
+    await page.waitForSelector("#doc-page-setup-dialog[open]");
+    await page.focus("#doc-ps-top");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() => !document.getElementById("doc-page-setup-dialog").open);
+    assert.equal(await page.evaluate(() => document.activeElement?.id === "doc-editor"), true, "페이지 설정 확인 뒤 포커스가 편집기로 돌아온다");
+  }],
+];
 export const slideDialogSteps = SLIDE_DIALOGS.map(layoutStep);
 export const pdfDialogSteps = PDF_DIALOGS.map(layoutStep);
 export const baseDialogSteps = BASE_DIALOGS.map(layoutStep);

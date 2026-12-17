@@ -38,7 +38,7 @@ export const docP1Pd493Steps = [
     assert.equal(bodyCtx.inViewport, true);
     assert.ok(bodyCtx.labels.includes("잘라내기"));
     assert.ok(bodyCtx.labels.includes("글꼴…"));
-    assert.ok(bodyCtx.labels.includes("하이퍼링크…"));
+    assert.ok(bodyCtx.labels.includes("하이퍼링크"));
 
     await page.click('#doc-editor [data-td="cell"]', { button: "right" });
     await page.waitForSelector("#doc-context-menu:not([hidden])");

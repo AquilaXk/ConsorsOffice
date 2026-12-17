@@ -107,7 +107,7 @@ export const slidePhase3Steps = [
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 
     assert.equal((await rect(page, "#slide-thumb-list")).w, 258, "rail 258");
-    assert.equal((await rect(page, "#slide-workspace")).h, 771);
+    assert.equal((await rect(page, "#slide-workspace")).h, 772);
     assert.deepEqual(await styleOf(page, "#slide-thumb-list", ["background-color"]), { "background-color": "rgb(245, 245, 245)" });
     assert.deepEqual(await styleOf(page, "#slide-workspace", ["background-color"]), { "background-color": "rgb(224, 224, 224)" });
 

@@ -614,21 +614,41 @@
 
     function captureWorkspaceViewState() {
       const stage = document.querySelector(".canvas-stage");
+      const slideStage = document.getElementById("slide-stage-box");
+      const slideScale = Number.parseFloat(slideStage?.style?.getPropertyValue?.("--slide-scale") || "");
+      const canvasZoom = getActiveModule() === "SLIDE"
+        ? (slideScale > 0 ? Math.round(slideScale * 100) + "%" : "")
+        : (stage?.style?.zoom || "");
       return {
-        canvasZoom: stage?.style?.zoom || "",
+        canvasZoom,
         canvasSplit: stage?.dataset?.splitView || "",
       };
     }
 
-    function restoreWorkspaceViewState(viewState) {
+    function restoreWorkspaceViewState(viewState, mod = getActiveModule()) {
       if (!viewState) return;
       const stage = document.querySelector(".canvas-stage");
+      const slideStage = document.getElementById("slide-stage-box");
       if (stage) {
-        stage.style.zoom = viewState.canvasZoom || "";
+        stage.style.zoom = "";
         syncDatasetFlag(stage, "splitView", viewState.canvasSplit || "");
         syncSplitComparePane(stage);
       }
+      if (slideStage) {
+        slideStage.style.zoom = "";
+        slideStage.style.removeProperty("--slide-scale");
+        slideStage.style.transform = "";
+      }
       const zoomText = viewState.canvasZoom || "100%";
+      if (mod === "SLIDE") {
+        const factor = Number.parseInt(zoomText, 10) / 100;
+        if (slideStage && factor > 0 && factor !== 1) {
+          slideStage.style.setProperty("--slide-scale", String(factor));
+          slideStage.style.transform = `scale(${factor})`;
+        }
+      } else if (stage) {
+        stage.style.zoom = viewState.canvasZoom || "";
+      }
       const zoomLabel = document.getElementById("status-zoom-label");
       if (zoomLabel) zoomLabel.textContent = zoomText;
       const zoomSlider = document.getElementById("status-zoom-slider");

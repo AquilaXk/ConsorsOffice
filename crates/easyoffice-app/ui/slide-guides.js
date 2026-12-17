@@ -102,6 +102,11 @@
   }
 
   function currentZoomRatio() {
+    const api = host.__EASYOFFICE_ZOOM__;
+    if (typeof api?.scale === "function") {
+      const factor = api.scale();
+      if (Number.isFinite(factor) && factor > 0) return factor;
+    }
     const zoom = Number.parseFloat(host.document?.querySelector(".canvas-stage")?.style?.zoom || "100");
     return Number.isFinite(zoom) && zoom > 0 ? zoom / 100 : 1;
   }

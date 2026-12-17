@@ -22,13 +22,21 @@ test("design tokens, ARIA tab roles, zoom controls, split compare pane, and form
 
   const zoomLabel = document.getElementById("status-zoom-label");
   const stage = document.querySelector(".canvas-stage");
+  const slideStage = document.getElementById("slide-stage-box");
   assert.equal(zoomLabel.textContent, "100%");
-  userClick(document.getElementById("btn-zoom-in"));
-  assert.equal(zoomLabel.textContent, "125%");
-  assert.equal(stage.style.zoom, "125%");
-  userClick(document.getElementById("btn-zoom-out"));
-  assert.equal(zoomLabel.textContent, "100%");
-  assert.equal(stage.style.zoom, "100%");
+  for (const mod of ["HWP", "SLIDE", "PDF", "DOC"]) {
+    switchModule(document, mod);
+    await flushAsyncTurns(4);
+    const target = mod === "SLIDE" ? slideStage : stage;
+    const zoomOf = () => (mod === "SLIDE" ? target.style.getPropertyValue("--slide-scale") : target.style.zoom);
+    userClick(document.getElementById("btn-zoom-in"));
+    assert.equal(zoomLabel.textContent, "125%", `${mod} zoom label in`);
+    assert.equal(zoomOf(), mod === "SLIDE" ? "1.25" : "125%", `${mod} zoom target`);
+    if (mod === "SLIDE") assert.equal(stage.style.zoom, "", "SLIDE scales the slide stage only");
+    userClick(document.getElementById("btn-zoom-out"));
+    assert.equal(zoomLabel.textContent, "100%");
+    assert.equal(zoomOf(), mod === "SLIDE" ? "" : "100%");
+  }
 
   const splitBtn = commandItem(document, "document-view-split");
   userClick(splitBtn);

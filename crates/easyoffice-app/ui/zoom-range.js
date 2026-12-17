@@ -65,9 +65,13 @@
     return rectInScreenUnits;
   }
 
-  // The zoom of the stage as a factor (150% is 1.5); 1 without a stage or a zoom.
+  // The zoom of the stage as a factor (150% is 1.5); 1 without a stage or a zoom. A slide window scales its slide stage
+  // alone (a transform) and leaves the canvas (and the rail and notes around it) at 100%.
   function scale() {
-    const percent = Number.parseFloat(host.document?.querySelector(STAGE)?.style?.zoom);
+    const slide = host.document?.getElementById?.("slide-stage-box");
+    const slideScale = Number.parseFloat(slide?.style?.getPropertyValue?.("--slide-scale") || "");
+    if (slideScale > 0) return slideScale;
+    const percent = Number.parseFloat(slide?.style?.zoom || host.document?.querySelector?.(STAGE)?.style?.zoom);
     return percent > 0 ? percent / 100 : 1;
   }
 
@@ -77,7 +81,9 @@
   // that box times the zoom of the stage where it does not.
   function screenRect(el) {
     const rect = el.getBoundingClientRect();
-    const k = el.closest?.(STAGE) && !reportsScreenUnits() ? scale() : 1;
+    // A transformed slide stage already reports its drawn box in screen px; CSS zoom inside the canvas does not before the standard.
+    const transformedSlide = el.closest?.("#slide-stage-box")?.style?.getPropertyValue?.("--slide-scale");
+    const k = !transformedSlide && el.closest?.(STAGE) && !reportsScreenUnits() ? scale() : 1;
     if (k === 1) return rect;
     const [left, top, width, height] = [rect.left * k, rect.top * k, rect.width * k, rect.height * k];
     return { left, top, width, height, x: left, y: top, right: left + width, bottom: top + height };

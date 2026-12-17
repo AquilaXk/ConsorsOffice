@@ -77,6 +77,38 @@ test("the height of the window is a px custom property for the slide stage", () 
   assert.equal(load({ probeWidth: 20, innerHeight: 700 }).properties["--window-height"], "700px");
 });
 
+test("a slide window reads the scale of its slide stage, not of the canvas around it", () => {
+  const props = { "--slide-scale": "1.5" };
+  const slideStyle = { zoom: "", getPropertyValue: (name) => props[name] || "" };
+  const slideStage = { style: slideStyle };
+  const canvas = { style: { zoom: "" } };
+  const host = {
+    innerHeight: 700,
+    addEventListener() {},
+    document: {
+      createElement: () => ({ style: {}, getBoundingClientRect: () => ({ width: 10 }), remove() {} }),
+      body: { appendChild() {} },
+      documentElement: { style: { setProperty() {} } },
+      getElementById: (id) => (id === "slide-stage-box" ? slideStage : null),
+      querySelector: (selector) => (selector === ".canvas-stage" ? canvas : null),
+    },
+  };
+  globalThis.__EASYOFFICE_HOST_ENV__ = host;
+  try {
+    vm.runInThisContext(SOURCE);
+  } finally {
+    delete globalThis.__EASYOFFICE_HOST_ENV__;
+  }
+  const api = host.__EASYOFFICE_ZOOM__;
+  assert.equal(api.scale(), 1.5);
+  props["--slide-scale"] = "";
+  assert.equal(api.scale(), 1, "without a slide stage scale the empty canvas is 100%");
+  canvas.style.zoom = "125%";
+  assert.equal(api.scale(), 1.25, "other modules still read the canvas zoom");
+  const transformed = { getBoundingClientRect: () => RECT, closest: (selector) => (selector === "#slide-stage-box" ? slideStage : selector === ".canvas-stage" ? canvas : null) };
+  props["--slide-scale"] = "1.5";
+  assert.strictEqual(api.screenRect(transformed), transformed.getBoundingClientRect(), "a transformed slide reports its screen box as it is");
+});
 test("popups, menus and slide selection route element boxes through screenRect and slide views avoid raw 100vh (PD-456)", () => {
   const uiDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "../crates/easyoffice-app/ui");
   for (const file of [

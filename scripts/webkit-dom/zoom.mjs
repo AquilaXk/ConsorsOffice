@@ -15,7 +15,15 @@ const td = (ref) => `#pane-sheet td[data-cell="${ref}"]`;
 const th = (col) => `#pane-sheet th[data-col="${col}"]`;
 const setZoom = async (page, percent) => {
   await page.evaluate((p) => window.__EASYOFFICE_ZOOM__.apply(p), percent);
-  await page.waitForFunction((p) => document.querySelector(".canvas-stage").style.zoom === `${p}%`, percent);
+  // SLIDE scales its stage alone (the rail and notes stay at 100%); DOC and SHEET zoom the canvas stage.
+  await page.waitForFunction((p) => {
+    const app = document.getElementById("app");
+    if (app?.dataset.module === "SLIDE") {
+      const slide = document.getElementById("slide-stage-box");
+      return p === 100 ? !slide.style.getPropertyValue("--slide-scale") : slide.style.getPropertyValue("--slide-scale") === String(p / 100);
+    }
+    return document.querySelector(".canvas-stage")?.style.zoom === `${p}%`;
+  }, percent);
   // ResizeObserver redraws the virtualized sheet grid on the animation frame after zoom changes; wait two frames so
   // any rebuilt header/cell nodes have finished layout before querying protocol bounding boxes.
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -281,12 +289,35 @@ export const zoomSteps = {
   slide: [
     ["screen zoom 100% to 150%: the slide is not drawn smaller and keeps its ratio", async (page) => {
       const before = await boxOf(page, SLIDE);
+      const railBefore = await boxOf(page, "#slide-thumb-list");
+      const scrollBefore = await page.$eval(".slide-main-col", (el) => ({ left: el.scrollLeft, top: el.scrollTop }));
       await setZoom(page, 150);
       await page.waitForTimeout(200);
       const after = await boxOf(page, SLIDE);
+      const railAfter = await boxOf(page, "#slide-thumb-list");
+      const scrollAfter = await page.$eval(".slide-main-col", (el) => ({ left: el.scrollLeft, top: el.scrollTop }));
+      const zoomed = await page.evaluate(() => {
+        const slide = document.getElementById("slide-stage-box");
+        return {
+          scale: slide.style.getPropertyValue("--slide-scale"),
+          transform: slide.style.transform,
+          canvas: document.querySelector(".canvas-stage").style.zoom,
+          railWidth: document.querySelector("#slide-thumb-list").getBoundingClientRect().width,
+        };
+      });
       console.log(`     engine: slide ${Math.round(before.width)}x${Math.round(before.height)} at 100%, ${Math.round(after.width)}x${Math.round(after.height)} at 150%, ${await said(page, SLIDE)}`);
       assert.ok(after.width >= before.width - 1, `the slide at 150% (${Math.round(after.width)}) is narrower than at 100% (${Math.round(before.width)})`);
+      near(after.width / before.width, 1.5, 0.05, "the slide stage is drawn at the applied zoom");
+      near(after.height / before.height, 1.5, 0.05, "the slide height follows the applied zoom");
       near(after.width / after.height, before.width / before.height, 0.02, "the ratio of the slide");
+      assert.equal(zoomed.scale, "1.5", "the slide stage alone takes the zoom");
+      assert.equal(zoomed.transform, "scale(1.5)", "the slide stage is scaled around its corner");
+      assert.equal(zoomed.canvas, "", "the canvas outside the stage is not zoomed");
+      near(railAfter.width, railBefore.width, 0.5, "the slide rail width stays 258 px");
+      near(railAfter.width, 258, 0.5, "the slide rail keeps its token width");
+      near(after.x, before.x, 1, "the zoomed stage starts at the place the view showed");
+      near(after.y, before.y, 1, "the zoomed stage stays at the top it had");
+      assert.deepEqual(scrollAfter, scrollBefore, "the scroll anchor of the slide column is kept");
     }],
 
     ["screen zoom 150%: an object follows a drag of the pointer by the same screen distance", async (page) => {

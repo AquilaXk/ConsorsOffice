@@ -701,27 +701,32 @@ test("workspace snapshot SSOT restores doc layout styles, slide title styles, an
 
   await flushAsyncTurns();
   const stage = document.querySelector(".canvas-stage");
+  const slideStage = document.getElementById("slide-stage-box");
 
   userClick(document.getElementById("btn-zoom-in"));
   await flushAsyncTurns();
   runPaletteCommand(document, userClick, "slide-view-split");
   await flushAsyncTurns();
 
-  assert.equal(stage.style.zoom, "125%");
+  assert.equal(slideStage.style.getPropertyValue("--slide-scale"), "1.25");
+  assert.equal(slideStage.style.transform, "scale(1.25)");
+  assert.equal(stage.style.zoom, "");
   assert.equal(stage.dataset.splitView, "true");
 
   for (let i = 0; i < 2; i += 1) {
     sandbox.dispatchWindowKeydown({ key: "z", ctrlKey: true });
     await flushAsyncTurns();
   }
-  assert.equal(stage.style.zoom, "");
+  assert.equal(slideStage.style.getPropertyValue("--slide-scale"), "");
+  assert.equal(slideStage.style.transform, "");
   assert.equal(stage.dataset.splitView, undefined);
 
   for (let i = 0; i < 2; i += 1) {
     sandbox.dispatchWindowKeydown({ key: "y", ctrlKey: true });
     await flushAsyncTurns();
   }
-  assert.equal(stage.style.zoom, "125%");
+  assert.equal(slideStage.style.getPropertyValue("--slide-scale"), "1.25");
+  assert.equal(slideStage.style.transform, "scale(1.25)");
   assert.equal(stage.dataset.splitView, "true");
 });
 

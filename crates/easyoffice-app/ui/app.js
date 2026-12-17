@@ -93,7 +93,7 @@
     setPdfRotationDeg: (next) => { pdfRotationDeg = next; },
     getPdfEdit: () => pdfEdit,
     enqueueWorkspaceHistoryOp,
-    onModuleApplied: (mod) => { docIme?.abandon(); workspaceSession?.applyModuleContext(mod); copilotUi?.onModuleChanged(); },
+    onModuleApplied: (mod) => { docIme?.abandon(); workspaceSession?.applyModuleContext(mod); copilotUi?.onModuleChanged(); syncZoomTargetForModule(mod); },
   });
 
   docIme = host.__EASYOFFICE_CREATE_DOC_IME__({
@@ -335,15 +335,96 @@
     return nextZoom;
   }
 
+  // The width the slide column has for its stage, in px. CSS lengths in a zoomed element are divided by the zoom, so the
+  // fit width is measured outside the stage and handed in as a px variable; the column stays the same however the stage zooms.
+  function syncSlideStageMaxWidth() {
+    const main = document.querySelector(".slide-main-col");
+    if (!main || !(main.clientWidth > 0)) return;
+    const cs = host.getComputedStyle?.(main);
+    const padding = (Number.parseFloat(cs?.paddingLeft) || 0) + (Number.parseFloat(cs?.paddingRight) || 0);
+    const available = Math.max(320, Math.floor(main.clientWidth - padding)) + "px";
+    if (main.style.getPropertyValue("--slide-stage-max-width") !== available) main.style.setProperty("--slide-stage-max-width", available);
+  }
+
+  function clearSlideScale(slideStage) {
+    if (!slideStage) return;
+    slideStage.style.zoom = "";
+    slideStage.style.removeProperty("--slide-scale");
+    slideStage.style.transform = "";
+    delete slideStage.dataset.zoomFit;
+  }
+
+  function applySlideScale(nextZoom, fitMode) {
+    const slideStage = document.getElementById("slide-stage-box");
+    if (!slideStage) return;
+    slideStage.style.zoom = "";
+    if (nextZoom === 100) {
+      slideStage.style.removeProperty("--slide-scale");
+      slideStage.style.transform = "";
+    } else {
+      const factor = nextZoom / 100;
+      slideStage.style.setProperty("--slide-scale", String(factor));
+      slideStage.style.transform = `scale(${factor})`;
+    }
+    if (fitMode) slideStage.dataset.zoomFit = fitMode;
+    else delete slideStage.dataset.zoomFit;
+  }
+
+  // The stage that takes the zoom of a module: the canvas for DOC/SHEET, the slide stage alone for SLIDE so the rail, padding
+  // and notes stay at their size. The slide stage is scaled around its top-left corner, so it stays where it is visible and
+  // the scroll offsets of its column keep their values.
+  function applyZoomTarget(nextZoom, fitMode, mod = activeModule) {
+    const canvas = document.querySelector(".canvas-stage");
+    const slideStage = document.getElementById("slide-stage-box");
+    if (mod === "SLIDE") {
+      if (canvas) { canvas.style.zoom = ""; delete canvas.dataset.zoomFit; }
+      if (!slideStage) return;
+      syncSlideStageMaxWidth();
+      applySlideScale(nextZoom, fitMode);
+      return;
+    }
+    clearSlideScale(slideStage);
+    if (canvas) {
+      canvas.style.zoom = nextZoom + "%";
+      if (fitMode) canvas.dataset.zoomFit = fitMode;
+      else delete canvas.dataset.zoomFit;
+    }
+  }
+
+  function syncZoomTargetForModule(mod) {
+    const canvas = document.querySelector(".canvas-stage");
+    const slideStage = document.getElementById("slide-stage-box");
+    if (!canvas || !slideStage) return;
+    if (mod === "SLIDE") {
+      const canvasZoom = canvas.style.zoom;
+      canvas.style.zoom = "";
+      delete canvas.dataset.zoomFit;
+      syncSlideStageMaxWidth();
+      const slideScale = Number.parseFloat(slideStage.style.getPropertyValue("--slide-scale") || "");
+      if (!(slideScale > 0) && canvasZoom) {
+        const pct = Number.parseFloat(canvasZoom);
+        if (Number.isFinite(pct) && pct > 0) applySlideScale(pct, null);
+      }
+    } else {
+      const slideScale = Number.parseFloat(slideStage.style.getPropertyValue("--slide-scale") || "");
+      clearSlideScale(slideStage);
+      if (slideScale > 0) {
+        const pct = Math.round(slideScale * 100);
+        if (pct !== 100) canvas.style.zoom = pct + "%";
+      }
+    }
+  }
+
   function applyZoomPercent(pct, fitMode) {
     const nextZoom = syncExternalZoom(pct);
-    const stage = document.querySelector(".canvas-stage");
     if (activeModule === "BOARD") {
-      if (stage) { stage.style.zoom = ""; delete stage.dataset.zoomFit; }
+      const canvas = document.querySelector(".canvas-stage");
+      if (canvas) { canvas.style.zoom = ""; delete canvas.dataset.zoomFit; }
+      clearSlideScale(document.getElementById("slide-stage-box"));
       host.__EASYOFFICE_BASE_BOARD_HOST__?.getBoardStudio?.()?.setZoom?.(nextZoom, { syncHost: false });
       return;
     }
-    if (stage) { stage.style.zoom = nextZoom + "%"; if (fitMode) stage.dataset.zoomFit = fitMode; }
+    applyZoomTarget(nextZoom, fitMode);
     docRunsUi?.syncRuler?.(nextZoom / 100); host.__EASYOFFICE_DOC_READING_MODE__?.sync?.();
   }
 
@@ -351,7 +432,7 @@
     applyZoomPercent(host.__EASYOFFICE_ZOOM_RANGE__.step(activeModule, Number(localRibbonState.zoomPercent || 100), delta));
   }
   // The sheet's view restores a sheet's own zoom through this (`sheet-view-live.js`) and BOARD shares it too; `zoom-range.js` adds `scale`, `toLayout`, `screenRect`.
-  host.__EASYOFFICE_ZOOM__ = Object.assign(host.__EASYOFFICE_ZOOM__ || {}, { apply: applyZoomPercent, syncExternal: syncExternalZoom, current: () => Number(localRibbonState.zoomPercent || 100) });
+  host.__EASYOFFICE_ZOOM__ = Object.assign(host.__EASYOFFICE_ZOOM__ || {}, { apply: applyZoomPercent, syncExternal: syncExternalZoom, current: () => Number(localRibbonState.zoomPercent || 100), syncTarget: syncZoomTargetForModule });
 
   function setupStaticNavigationHandlers() {
     const zoomOutBtn = document.getElementById("btn-zoom-out");
@@ -844,6 +925,12 @@
     setupSlideAndPdfHandlers();
     setupSmartAndSecurityHandlers();
     setupCommandPaletteHandlers();
+    syncSlideStageMaxWidth();
+    host.addEventListener?.("resize", syncSlideStageMaxWidth);
+    if (typeof host.ResizeObserver === "function") {
+      const slideMain = document.querySelector(".slide-main-col");
+      if (slideMain) new host.ResizeObserver(syncSlideStageMaxWidth).observe(slideMain);
+    }
     workspacePanels.renderModuleOutline("DOC");
     sheetController.updateSheetSelectionAndAggregates("A1");
     slideStudio.bind();

@@ -120,15 +120,10 @@
       createCursor: () => cursorApi.createCopilotCursor({ document, win: host }),
       applyOperations: (...args) => applyOperations(...args),
       commit: (beforeSnap, turnId, mod) => {
-        if (mod === "HWP" && extOps.getEmbedHwpHost()) {
-          // The embedded editor owns its undo stack: one turn is one editor undo from the generation after the edit.
-          lastUndoEntry = { turnId, hwpEmbed: true, afterGeneration: extOps.getHwpSnapshot?.()?.documentGeneration };
-          noteActivity?.();
-          return;
-        }
-        commitDeferredUndoSnapshot(beforeSnap);
+        // 내장 HWP 편집기는 편집기 실행 취소가 한 턴이다.
+        if (mod === "HWP" && extOps.getEmbedHwpHost()) lastUndoEntry = { turnId, hwpEmbed: true, afterGeneration: extOps.getHwpSnapshot?.()?.documentGeneration };
+        else { commitDeferredUndoSnapshot(beforeSnap); lastUndoEntry = { turnId, snapshot: beforeSnap, epoch: getHistoryMutationEpoch?.() }; }
         noteActivity?.();
-        lastUndoEntry = { turnId, snapshot: beforeSnap, epoch: getHistoryMutationEpoch?.() };
       },
       setActiveRun: (run) => {
         activeRun = run;

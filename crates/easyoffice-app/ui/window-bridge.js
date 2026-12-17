@@ -641,7 +641,7 @@
     return {
       launch, module, isStart, isManaged: () => managed, canSpawnWindows, desktopAvailable,
       start, bindUi, refresh, setDocumentName, setDirty, getDocumentName, getTitles, applyTitles,
-      newDocument, openFile, openRecent, spawnWithFile, takePendingOpen, refreshRecents, refreshRecoveries, discardRecoveryEntry,
+      newDocument, openFile, openRecent, spawnWithFile, takePendingOpen, refreshRecents, getRecents: () => recentEntries.slice(), refreshRecoveries, discardRecoveryEntry,
       requestClose, requestQuit, closeWindow, requestOpenFile, chooseRecent, clearRecents, routeFile, applyLaunch, loadPending, bindStatusTooltips, runSmoke,
     };
   }

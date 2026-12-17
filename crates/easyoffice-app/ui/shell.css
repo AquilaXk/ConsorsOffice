@@ -139,6 +139,129 @@
 #status-zoom-label { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: var(--statusbar-zoom-label-width); min-width: var(--statusbar-zoom-label-width); height: var(--statusbar-zoom-label-height); padding: 0; border: 0; background: transparent; color: var(--ui-text-secondary); font-size: var(--statusbar-font-size); line-height: 1; text-align: center; font-variant-numeric: tabular-nums; }
 #status-zoom-label:hover { background: var(--ui-hover); color: var(--color-text); }
 .statusbar .stb-zoom-slider { width: 100px; flex-shrink: 1; }
+/* ---- file backstage (5단계 C08) --------------------------------------------------------------- */
+.file-backstage {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  display: grid;
+  grid-template-columns: var(--backstage-side-width) minmax(0, 1fr);
+  background: var(--ui-bg);
+  color: var(--ui-text);
+}
+.file-backstage[hidden] { display: none; }
+.file-backstage-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-height: 0;
+  padding: var(--backstage-side-padding-top) 0;
+  background: var(--ui-bg-light);
+  border-right: 1px solid var(--ui-border-light);
+  overflow-y: auto;
+}
+.file-backstage-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  width: var(--backstage-back-size);
+  height: var(--backstage-back-size);
+  margin-left: var(--space-6);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ui-text);
+  cursor: pointer;
+}
+.file-backstage-back:hover { background: var(--ui-hover); }
+.file-backstage-back .eo-icon { width: var(--space-8); height: var(--space-8); }
+.file-backstage-nav { display: flex; flex-direction: column; }
+.file-backstage-nav-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: var(--backstage-nav-item-height);
+  padding: 0 var(--backstage-nav-item-padding-x);
+  border: 0;
+  background: transparent;
+  color: var(--ui-text);
+  font-size: var(--backstage-nav-font-size);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.file-backstage-nav-item:hover { background: var(--ui-hover); }
+.file-backstage-nav-item[aria-current="page"] { background: var(--ui-hover); font-weight: 600; }
+.file-backstage-main {
+  min-width: 0;
+  min-height: 0;
+  padding: var(--backstage-main-padding-top) var(--backstage-main-padding-x) var(--space-10) var(--backstage-main-padding-left);
+  overflow: auto;
+}
+.file-backstage-title { margin: 0 0 var(--backstage-title-gap); font-size: var(--backstage-title-size); font-weight: 600; color: var(--ui-text); }
+.file-backstage-open { display: grid; grid-template-columns: var(--backstage-center-width) minmax(0, 1fr); gap: var(--backstage-content-gap); align-items: start; }
+.file-backstage-center { display: flex; flex-direction: column; gap: var(--space-2); }
+.file-backstage-center-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  height: var(--backstage-center-item-height);
+  padding: 0 var(--space-5);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ui-text);
+  font-size: var(--backstage-nav-font-size);
+  text-align: left;
+  cursor: pointer;
+}
+.file-backstage-center-item:hover { background: var(--ui-hover); }
+.file-backstage-center-item[aria-current="page"] { background: var(--ui-hover); border-color: var(--ui-border-light); }
+.file-backstage-center-item .eo-icon { width: var(--backstage-recent-icon-size); height: var(--backstage-recent-icon-size); color: var(--ui-text-secondary); }
+.file-backstage-recent-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-5); }
+.file-backstage-recent-title { margin: 0; font-size: var(--font-size-sm); font-weight: 400; color: var(--ui-text-muted); }
+.file-backstage-filter { display: inline-flex; align-items: center; gap: var(--checkbox-label-gap); font-size: var(--font-size-sm); color: var(--ui-text); white-space: nowrap; cursor: pointer; }
+.file-backstage-filter input[type="checkbox"] { margin: 0; }
+.file-backstage-recent-list { display: flex; flex-direction: column; gap: var(--backstage-recent-row-gap); }
+.file-backstage-recent-item {
+  display: grid;
+  grid-template-columns: var(--backstage-recent-icon-size) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--backstage-recent-gap);
+  width: 100%;
+  padding: var(--backstage-recent-row-padding-y) var(--backstage-recent-row-padding-x);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ui-text);
+  text-align: left;
+  cursor: pointer;
+}
+.file-backstage-recent-item:hover { background: var(--ui-hover); }
+.file-backstage-recent-icon { display: inline-flex; align-items: center; justify-content: center; width: var(--backstage-recent-icon-size); height: var(--backstage-recent-icon-size); color: var(--ui-text-secondary); }
+.file-backstage-recent-icon .eo-icon { width: var(--backstage-recent-icon-size); height: var(--backstage-recent-icon-size); }
+.file-backstage-recent-text { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.file-backstage-recent-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--backstage-recent-font-size); }
+.file-backstage-recent-meta, .file-backstage-recent-time { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ui-text-muted); font-size: var(--backstage-recent-meta-size); }
+.file-backstage-panel-list { display: flex; flex-direction: column; gap: var(--space-2); max-width: 520px; }
+.file-backstage-panel-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: var(--backstage-nav-item-height);
+  padding: 0 var(--space-5);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ui-text);
+  font-size: var(--backstage-nav-font-size);
+  text-align: left;
+  cursor: pointer;
+}
+.file-backstage-panel-item:hover { background: var(--ui-hover); }
+.file-backstage-empty { padding: var(--space-4) 0; color: var(--ui-text-muted); font-size: var(--font-size-sm); }
 /* ---- About dialog and toasts -------------------------------------------------------------------- */
 /* Product information in the reference dialog frame (`dialogs.css` 435-512): 460px, centred, product name and version first. */
 #about-dialog .dialog-wrap { max-height: calc(100vh - 48px); overflow-y: auto; }

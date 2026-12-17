@@ -208,6 +208,7 @@ const JS_ASSETS: &[(&str, &str, &str)] = ui_js_table![
     "doc-word-tabs.js",
     "doc-wordart.js",
     "export-dialog.js",
+    "file-backstage.js",
     "file-open-doc.js",
     "file-open.js",
     "find-base.js",

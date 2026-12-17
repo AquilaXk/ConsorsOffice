@@ -466,6 +466,11 @@
   }
 
   function openFileMenu() {
+    const backstage = host.__EASYOFFICE_FILE_BACKSTAGE__;
+    if (backstage) {
+      backstage.toggle();
+      return;
+    }
     const item = document.querySelector('.studio-menubar .menu-item[data-menu="file"]');
     const title = item?.querySelector(":scope > .menu-title");
     if (!item || !title) return;

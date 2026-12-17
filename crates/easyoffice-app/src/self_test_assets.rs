@@ -82,6 +82,11 @@ pub(super) const WEBUI_ASSET_MARKERS: &[(&str, &str)] = &[
         "__EASYOFFICE_RIBBON_CATALOG__",
     ),
     (
+        include_str!("../ui/file-backstage.js"),
+        "__EASYOFFICE_FILE_BACKSTAGE__",
+    ),
+    (include_str!("../ui/index.html"), "./file-backstage.js"),
+    (
         include_str!("../ui/ribbon-chrome.js"),
         "__EASYOFFICE_RIBBON_CHROME__",
     ),

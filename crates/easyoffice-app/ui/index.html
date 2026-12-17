@@ -3150,6 +3150,26 @@
       </footer>
     </div>
 
+    <section id="eo-file-backstage" class="file-backstage" role="dialog" aria-modal="true" aria-label="파일" hidden>
+      <aside class="file-backstage-side">
+        <button type="button" id="eo-backstage-back" class="file-backstage-back" aria-label="뒤로" title="뒤로"><span data-icon="arrow-left" aria-hidden="true"></span></button>
+        <nav class="file-backstage-nav" aria-label="파일 메뉴">
+          <button type="button" class="file-backstage-nav-item" data-backstage-action="new">새 문서</button>
+          <button type="button" class="file-backstage-nav-item" data-backstage-action="open" aria-current="page">열기</button>
+          <button type="button" class="file-backstage-nav-item" data-backstage-action="save">저장</button>
+          <button type="button" class="file-backstage-nav-item" data-backstage-action="save-as">다른 이름으로 저장</button>
+          <button type="button" class="file-backstage-nav-item" data-backstage-action="export">내보내기</button>
+          <button type="button" class="file-backstage-nav-item" data-backstage-action="print">인쇄</button>
+          <button type="button" class="file-backstage-nav-item" data-backstage-action="properties">문서 정보</button>
+          <button type="button" class="file-backstage-nav-item" data-backstage-action="options">옵션</button>
+        </nav>
+      </aside>
+      <div class="file-backstage-main">
+        <h2 id="eo-backstage-title" class="file-backstage-title">열기</h2>
+        <div id="eo-backstage-content" class="file-backstage-content"></div>
+      </div>
+    </section>
+
     <dialog id="cmd-palette-modal" class="cmd-modal cp-overlay" aria-label="명령 팔레트">
       <div class="cmd-modal-inner cp-panel">
         <div class="cp-input-wrap">
@@ -7777,6 +7797,7 @@
     <script src="./ribbon-chrome.js"></script>
     <script src="./ribbon-home.js"></script>
     <script src="./ribbon-tabs.js"></script>
+    <script src="./file-backstage.js"></script>
     <script src="./pages-inspector-extras.js"></script>
     <script src="./pages-object-tabs.js"></script>
     <script src="./pages-ui.js"></script>

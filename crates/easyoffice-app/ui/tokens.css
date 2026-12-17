@@ -104,6 +104,29 @@
   --statusbar-view-btn-width: 32px;
   --statusbar-view-btn-height: 20px;
 
+  /* 파일 백스테이지(5단계 C08): 좌측 215px, 본문 좌 64px·우 48px·위 36px, 항목 32px. */
+  --backstage-side-width: 215px;
+  --backstage-main-padding-top: 36px;
+  --backstage-main-padding-x: 48px;
+  --backstage-main-padding-left: 64px;
+  --backstage-title-size: var(--font-size-xl);
+  --backstage-title-gap: var(--space-10);
+  --backstage-side-padding-top: var(--space-6);
+  --backstage-nav-item-height: 32px;
+  --backstage-nav-item-padding-x: var(--space-8);
+  --backstage-nav-font-size: var(--font-size-md);
+  --backstage-center-width: 336px;
+  --backstage-center-item-height: 48px;
+  --backstage-content-gap: var(--space-12);
+  --backstage-back-size: 28px;
+  --backstage-recent-gap: var(--space-4);
+  --backstage-recent-row-gap: var(--space-2);
+  --backstage-recent-row-padding-y: var(--space-3);
+  --backstage-recent-row-padding-x: var(--space-4);
+  --backstage-recent-icon-size: 24px;
+  --backstage-recent-font-size: var(--font-size-md);
+  --backstage-recent-meta-size: var(--font-size-xs);
+
   /* 상단 리본 골격(2단계 1단계): 타이틀바 38 + 리본 탭 줄 32 + 리본 80 = 150. 기준 실측은 참조 보고서 1-1 표. */
   --ribbon-titlebar-height: 38px;
   --ribbon-tabs-height: 32px;

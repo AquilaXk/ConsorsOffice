@@ -97,15 +97,16 @@ test("탭 전환은 활성 표시·본문을 바꾸고 탭 본문 버튼은 기�
   assert.equal(document.getElementById("app").dataset.eoRibbonTab, "home");
 });
 
-test("파일 탭은 기존 파일 메뉴 드롭다운을 열고 다시 누르면 닫는다", async () => {
+test("파일 탭은 백스테이지를 열고 다시 누르면 닫는다", async () => {
   const { document, userClick } = await openModule("DOC");
   const fileTab = document.querySelector('.eo-ribbon-tab[data-ribbon-tab="file"]');
-  const fileItem = document.querySelector('.studio-menubar .menu-item[data-menu="file"]');
+  const backstage = document.getElementById("eo-file-backstage");
+  assert.ok(backstage, "backstage markup exists");
+  assert.equal(backstage.hidden, true);
   userClick(fileTab);
-  assert.equal(fileItem.classList.contains("open"), true);
-  assert.equal(fileItem.querySelector(".menu-title").getAttribute("aria-expanded"), "true");
+  assert.equal(backstage.hidden, false, "the file tab opens the full-window backstage");
   userClick(fileTab);
-  assert.equal(fileItem.classList.contains("open"), false);
+  assert.equal(backstage.hidden, true, "a second click closes it");
 });
 
 test("빠른 실행 버튼은 현재 모듈의 새 문서·열기·저장·실행 취소·다시 실행·인쇄 명령을 호출한다", async () => {

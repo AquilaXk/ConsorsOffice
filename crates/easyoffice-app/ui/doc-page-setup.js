@@ -436,7 +436,8 @@
       populate(original);
       kit.note("doc-page-setup-status", "");
       kit.openDialog("doc-page-setup-dialog");
-      byId("doc-ps-paper")?.focus?.();
+      const paperSelect = byId("doc-ps-paper");
+      (paperSelect?.closest?.(".custom-select")?.querySelector?.(".custom-select-trigger") || paperSelect)?.focus?.();
       return true;
     }
 

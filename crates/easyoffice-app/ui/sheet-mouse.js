@@ -120,7 +120,12 @@
       drag = null;
       point.release();
       resize = null;
-      if (wasResize) document.documentElement?.dispatchEvent?.({ type: "eo-doc-mutated" });
+      if (wasResize) {
+        const EventCtor = host.Event;
+        document.documentElement?.dispatchEvent?.(
+          typeof EventCtor === "function" ? new EventCtor("eo-doc-mutated") : { type: "eo-doc-mutated" },
+        );
+      }
     }
 
     function onDblClick(ev) {

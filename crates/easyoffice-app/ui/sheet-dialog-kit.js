@@ -189,10 +189,43 @@
       fireChange(el);
     }
 
+    function restoreDialogFocus(dlg) {
+      const returnTo = dlg._eoFocusReturn || null;
+      delete dlg._eoFocusReturn;
+      const active = document.activeElement;
+      const lost = !active
+        || active === document.body
+        || active === document.documentElement
+        || dlg.contains(active)
+        || Boolean(active.closest?.("dialog:not([open])"));
+      if (!lost) return;
+      const usable = returnTo
+        && returnTo.isConnected !== false
+        && returnTo.hidden !== true
+        && typeof returnTo.focus === "function"
+        && !returnTo.closest?.("dialog:not([open])");
+      if (usable) {
+        returnTo.focus();
+        return;
+      }
+      if (active && active !== document.body && typeof active.blur === "function") active.blur();
+    }
+
     function openDialog(id) {
       host.__EASYOFFICE_CLOSE_MENUS__?.(document);
       const dlg = $(id);
       if (!dlg) return null;
+      const focused = document.activeElement;
+      const opener = focused && (focused === document.body || focused === document.documentElement)
+        ? document.querySelector("#eo-ribbon-tab-body .eo-ribbon-btn:focus, #eo-ribbon-tabs .eo-ribbon-tab[aria-selected='true']")
+        : focused;
+      if (opener && opener !== document.body && opener !== document.documentElement && !dlg.contains(opener)) {
+        dlg._eoFocusReturn = opener;
+      }
+      if (!dlg._eoFocusReturnBound) {
+        dlg._eoFocusReturnBound = true;
+        dlg.addEventListener?.("close", () => restoreDialogFocus(dlg));
+      }
       if (typeof dlg.showModal === "function") {
         if (!dlg.open) dlg.showModal();
       } else {
@@ -206,6 +239,7 @@
       if (!dlg) return;
       if (typeof dlg.close === "function") dlg.close();
       else dlg.removeAttribute("open");
+      restoreDialogFocus(dlg);
     }
 
     // Opens `#<id>` and resolves what `valueOf` answers when the button `okId` is pressed, or null when

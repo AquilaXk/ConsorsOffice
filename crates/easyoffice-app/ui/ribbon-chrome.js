@@ -715,6 +715,12 @@
     bindQuickButtons();
     bindTabs();
     host.__EASYOFFICE_COMMAND_REGISTRY__?.onChange?.(() => syncRibbonCommands());
+    // WebKit on macOS does not focus a button clicked with a pointer: move focus to the pressed ribbon control
+    // before its click handler runs so a dialog opened from it returns focus to that control when it closes.
+    document.addEventListener?.("click", (ev) => {
+      const btn = ev.target?.closest?.("#eo-ribbon-tabs .eo-ribbon-tab, #eo-ribbon-tab-body button, #eo-titlebar button, #icon-toolbar button, #doc-style-bar button, #slide-toolbar button, #slide-style-bar button");
+      if (btn && !btn.disabled) btn.focus?.();
+    }, true);
     syncTitle();
     const titleEl = document.querySelector("title");
     if (typeof host.MutationObserver === "function" && titleEl) {

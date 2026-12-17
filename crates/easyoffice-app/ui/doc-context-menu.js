@@ -112,6 +112,28 @@
       if (pre && typeof commitDeferredUndoSnapshot === "function") commitDeferredUndoSnapshot(pre);
     }
 
+    // 텍스트 방향: the paragraph of the caret toggles left-to-right and right-to-left. Shared by the
+    // context menu and the layout ribbon command (`doc.text-direction`).
+    function toggleTextDirection(rangeOverride = null) {
+      const root = editorEl();
+      if (!root || isReadingMode()) return false;
+      const sel = env.getSelection?.();
+      const liveNode = sel?.anchorNode && (!root.contains || root.contains(sel.anchorNode)) ? sel.anchorNode : null;
+      const node = rangeOverride?.startContainer || liveNode || ctx?.range?.startContainer || null;
+      if (isNonEditableTarget(root, node)) return false;
+      if (host.__EASYOFFICE_DOC_REVIEW_PANE__?.guardEditing?.(document, root)) return false;
+      let block = node?.nodeType === 1 ? node : node?.parentElement;
+      while (block && block !== root && !/^(P|H[1-6]|LI|TD|TH|BLOCKQUOTE|DIV)$/.test(block.tagName)) block = block.parentElement;
+      if (!block || block === root) block = root.querySelector("p");
+      if (!block) return false;
+      runWithUndo(() => {
+        if (block.getAttribute("dir") === "rtl") block.removeAttribute("dir");
+        else block.setAttribute("dir", "rtl");
+      });
+      setFeedback?.("텍스트 방향");
+      return true;
+    }
+
     function close(refocus) {
       const menu = menuEl();
       if (!menu || menu.hidden) return;
@@ -245,7 +267,9 @@
           { sep: true },
           { label: "글꼴…", icon: "font", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_FONT_DIALOG__?.open(getDocRuns?.(), document); } },
           { label: "단락…", icon: "paragraph", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_LINE_SPACING__?.openParagraphDialog(document, getDocRuns?.()); } },
+          { sep: true },
           { label: "링크 추가…", icon: "link", edits: true, run: () => { if (!refuseEditIfBlocked()) getDocLink?.()?.open?.(); } },
+          { sep: true },
           { label: "주석 추가", icon: "message-square", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_NOTES_API__?.openNewCommentDialog?.(); } },
         ];
       }
@@ -253,21 +277,6 @@
         if (refuseEditIfBlocked()) return;
         const item = document.querySelector(`.studio-menubar .md-item[data-studio-menu-cmd="${cmd}"]`);
         if (item && item.getAttribute("aria-disabled") !== "true") item.click();
-      };
-      const toggleTextDirection = () => {
-        if (refuseEditIfBlocked()) return;
-        const root = editorEl();
-        const sel = env.getSelection?.();
-        let node = sel?.anchorNode || ctx?.range?.startContainer || null;
-        let block = node?.nodeType === 1 ? node : node?.parentElement;
-        while (block && block !== root && !/^(P|H[1-6]|LI|TD|TH|BLOCKQUOTE|DIV)$/.test(block.tagName)) block = block.parentElement;
-        if (!block || block === root) block = root?.querySelector("p");
-        if (!block) return;
-        runWithUndo(() => {
-          if (block.getAttribute("dir") === "rtl") block.removeAttribute("dir");
-          else block.setAttribute("dir", "rtl");
-        });
-        setFeedback?.("텍스트 방향");
       };
       const openSymbol = () => {
         if (refuseEditIfBlocked()) return;
@@ -290,11 +299,13 @@
         { sep: true },
         { label: "글꼴…", icon: "font", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_FONT_DIALOG__?.open(getDocRuns?.(), document); } },
         { label: "단락…", icon: "paragraph", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_LINE_SPACING__?.openParagraphDialog(document, getDocRuns?.()); } },
-        { label: "텍스트 방향…", icon: "text-cursor", edits: true, run: toggleTextDirection },
+        { label: "텍스트 방향…", icon: "text-cursor", edits: true, run: () => toggleTextDirection() },
         { label: "기호 삽입…", icon: "symbols", edits: true, run: openSymbol },
         { sep: true },
         { label: "하이퍼링크", icon: "link", shortcut: "Ctrl+K", edits: true, run: () => { if (!refuseEditIfBlocked()) getDocLink?.()?.open?.(); } },
+        { sep: true },
         { label: "새 메모…", icon: "message-square", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_NOTES_API__?.openNewCommentDialog?.(); } },
+        { sep: true },
         { label: "자동 완성…", icon: "autocomplete", edits: true, run: () => { if (refuseEditIfBlocked()) return; document.getElementById("btn-copilot-ghost")?.click(); } },
       ];
     }
@@ -590,7 +601,7 @@
       host.__EASYOFFICE_ON_MENUS_CLOSED__?.(() => close(false));
     }
 
-    return { bind, close, onContextMenu };
+    return { bind, close, onContextMenu, toggleTextDirection };
   }
 
   host.__EASYOFFICE_CREATE_DOC_CONTEXT_MENU__ = createDocContextMenu;

@@ -49,7 +49,7 @@ test("C06 DOC 삽입·레이아웃·참조·검토 탭에 명령 그룹이 재�
     chart.click = orig;
   }
   await openTab(document, userClick, "layout");
-  for (const label of ["여백", "용지 방향", "크기", "단", "나누기", "페이지 설정", "텍스트 줄 바꿈", "앞으로", "뒤로", "맞춤", "그룹", "회전", "선택 창", "줄 번호"]) {
+  for (const label of ["여백", "용지 방향", "크기", "단", "텍스트 방향", "나누기", "페이지 설정", "텍스트 줄 바꿈", "앞으로", "뒤로", "맞춤", "그룹", "회전", "선택 창", "줄 번호"]) {
     assert.ok(ribbonButton(document, label), `DOC 레이아웃: ${label}`);
   }
   await openTab(document, userClick, "reference");

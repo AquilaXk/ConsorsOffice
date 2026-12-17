@@ -922,6 +922,7 @@
       setFeedback: (text) => setStatusFeedback(text),
     });
     docContextMenu?.bind?.();
+    host.__EASYOFFICE_COMMAND_REGISTRY__?.register?.("doc.text-direction", () => docContextMenu?.toggleTextDirection?.(), { label: "텍스트 방향" });
     docPages.attach(document.getElementById("doc-editor")); docPageFrame.attach(document.getElementById("doc-editor"), docPages);
     setupSheetAndConverterHandlers();
     setupSlideAndPdfHandlers();

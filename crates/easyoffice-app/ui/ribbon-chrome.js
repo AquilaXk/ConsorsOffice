@@ -89,6 +89,7 @@
           cmd("용지\n방향", "file-doc", MENU("layout-orientation"), { dropdown: true }),
           cmd("크기", "settings", MENU("layout-paper")),
           cmd("단", "columns-3", MENU("layout-columns"), { dropdown: true }),
+          cmd("텍스트\n방향", "text-cursor", COMMAND("doc.text-direction")),
           cmd("나누기", "file-plus", MENU("doc-mod-page-break"), { dropdown: true }),
           cmd("페이지\n설정", "settings", MENU("layout-paper")),
         ]),

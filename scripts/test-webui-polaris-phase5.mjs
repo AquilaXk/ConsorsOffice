@@ -236,7 +236,25 @@ test("C10: DOC/SHEET/SLIDE context menus have icons, shortcuts, sections and wor
   assert.equal(docMenu.hidden, false);
   const docLabels = [...docMenu.querySelectorAll(":scope > .md-item, :scope > .md-sub")].map((el) => el.querySelector(":scope > .md-label").textContent);
   assert.deepEqual(docLabels, ["잘라내기", "복사", "붙여넣기", "붙여넣기 옵션", "글꼴…", "단락…", "텍스트 방향…", "기호 삽입…", "하이퍼링크", "새 메모…", "자동 완성…"]);
-  assert.ok(docMenu.querySelectorAll(":scope > .md-sep").length >= 2, "section separators");
+  assert.equal(docMenu.querySelectorAll(":scope > .md-sep").length, 4, "four section separators make five sections");
+  const docSections = [];
+  let section = [];
+  for (const child of docMenu.children) {
+    if (child.classList.contains("md-sep")) {
+      docSections.push(section);
+      section = [];
+    } else {
+      section.push(child.querySelector(":scope > .md-label")?.textContent);
+    }
+  }
+  docSections.push(section);
+  assert.deepEqual(docSections, [
+    ["잘라내기", "복사", "붙여넣기", "붙여넣기 옵션"],
+    ["글꼴…", "단락…", "텍스트 방향…", "기호 삽입…"],
+    ["하이퍼링크"],
+    ["새 메모…"],
+    ["자동 완성…"],
+  ], "context menu sections: edit / format / link / note / autocomplete");
   assert.ok(docMenu.querySelector('[data-icon] svg'), "left icons render");
   assert.equal(docMenu.querySelector(".md-item .md-shortcut")?.textContent, "⌘X");
   assert.equal(docMenu.querySelector('[data-icon="link"]')?.closest(".md-item")?.querySelector(".md-shortcut")?.textContent, "⌘K");

@@ -8895,3 +8895,18 @@
 - **Alternatives rejected** 노트 상자를 기본 표시로 두고 설계 문서만 현재 배치로 고치기(참조 기본 화면과 61px 차이 유지), 노트 상자를 접는 단추로만 두고 기본 표시 유지(참조 기본 화면과 불일치), 노트 상자 자체 삭제(노트 편집 경로 제거).
 - **Verified by** 실 WebKit `.scratch/shots-fix/` 전후 캡처와 스테이지·노트 측정값, `node --test scripts/test-webui-phase3-workspace.mjs scripts/test-webui-ribbon-tabs-phase4.mjs`, 전체 검증 결과는 `.scratch/report-official-ux-defects-fix.md`에 적는다.
 - **Revisit when** QA가 SLIDE 기본 노트 상자 표시를 다시 결정하거나 참조 앱 기본 화면이 바뀔 때. 되돌리려면 `index.html`의 `hidden`을 지우고 4-4 문장을 되돌린다.
+
+## PD-513: 클립보드·효과 갤러리 다색 픽토그램 아이콘 (초안)
+
+- **Status** Proposed (번호는 리드가 rebase 직전에 확정). UI: `crates/easyoffice-app/ui/{icons.js,ribbon-tabs.js,ribbon-home.js,ribbon-chrome.js,shell.css,index.html}`, 시험: `scripts/{test-webui-slide-chrome.mjs,test-webui-ribbon-tabs-phase4.mjs,test-webui-doc-format-tools.mjs,test-webui-shell-chrome.mjs,webkit-dom/official-ux-fix.mjs}`, 문서: `docs/{design-system.md,policy-decisions.md}`.
+- **Context** PD-088의 `ui/icons.js`는 24x24 `currentColor` 단선 아이콘 한 벌만 허용한다. 참조 앱 홈 클립보드의 붙여넣기·잘라내기·복사·서식복사와 SLIDE 애니메이션 갤러리 타일은 주황·갈색·회색·녹색이 들어간 그림 아이콘이라 단선 강조색으로는 한눈에 구분되지 않는다. 아이콘은 기능 글자가 아닌 그림이므로 테마 토큰으로 색을 바꾸지 않는다.
+- **Decision (`PD-513`)**
+  1. **예외 범위**: 다색 픽토그램은 클립보드 네 아이콘(`paste`, `cut`, `copy`, `paintbrush`)과 SLIDE 애니메이션 효과 갤러리 타일 아이콘(`anim-fx-*`)에만 적용한다. 나머지 UI 아이콘은 PD-088의 `currentColor` 선 아이콘을 유지한다.
+  2. **색 위치**: 새 색 토큰을 도입하지 않는다. 참조 스크린샷에서 읽은 값(주황 `#f3852c`, 갈색 `#41320b`·`#6d4930`, 따뜻한 흰색 `#e5e5eb`, 회색 `#6f6f6f`·`#8a8a8a`, 짙은 판 `#1a1a1b`, 꺾은 녹색 `#535a39`, 없음 청회색 `#4d5d6a`)을 해당 SVG 레이어의 `fill`/`stroke`로만 둔다. 라이트·다크 테마 모두 같은 채움을 쓰며, 라이트 테마에서도 짙은 판과 테두리·주황·녹색이 보이도록 설계한다.
+  3. **재사용·클린룸**: 기존 아이콘·의존성에 같은 그림이 있는지 먼저 확인했다. 붓은 기존 `paintbrush` 경로를 다색 레이어로 다시 채우고, 가위·겹친 종이·클립보드는 이전 라운드의 클린룸 비율을 다색 레이어로 다시 그렸다. 효과 타일은 16종 모두 참조 화면의 원형 배치와 기호를 참고해 직접 그렸으며 외부 에셋·번들 파일을 열지 않았다.
+  4. **가정**: 참조 스크린샷은 다크 테마뿐이므로 라이트 테마의 다색 채움은 위 고정 팔레트를 그대로 쓴다는 가정이다. 전/후 스크린샷으로 두 테마 가시성을 확인한다.
+- **Why** 참조 화면의 클립보드·효과 갤러리는 색과 실루엣으로 명령을 바로 알아보게 한다. 픽토그램 색을 토큰화하면 테마마다 형태 인식이 흔들리고 토큰 표면 규칙(PD-098)도 넓어진다. SVG 안에 색을 가두면 기존 테마·대비 가드를 유지하면서 그림을 그대로 재현할 수 있다.
+- **Trade-offs** 다색 픽토그램은 테마 대비 자동 보정 밖에 있으므로 두 테마 스크린샷과 `pixelsAt`류 측정으로 가시성을 확인해야 한다. 라이트 테마에서는 참조 다크 화면과 같은 어두운 판·밝은 선 조합이 다소 무거워 보일 수 있다. 아이콘 레지스트리 값이 경로 문자열 배열과 색 레이어 객체 두 형태가 되어 시험·문서가 두 형태를 모두 검사한다.
+- **Alternatives rejected** 단선 `currentColor` 강조색 유지(참조 화면과 색·형태 차이 큼), 색 토큰 신설(색 정책 범위 확대·참조 색을 토큰으로 고정), 테마별 두 벌 아이콘(유지보수·검증 중복), 외부 스프라이트·에셋 추가(클린룸·번들 정책 위반).
+- **Verified by** `node --test scripts/test-webui-slide-chrome.mjs scripts/test-webui-sheet-chrome.mjs scripts/test-webui-ribbon-home-phase2.mjs scripts/test-webui-ribbon-tabs-phase4.mjs scripts/test-webui-doc-format-tools.mjs scripts/test-webui-shell-chrome.mjs scripts/test-webui-theme.mjs scripts/test-design-guard.mjs`, 실 WebKit `.scratch/run-uxfix.mjs`·`EO_ONLY=ribbonhome2`, `.scratch/shots-fix-compare/` 전/후 스크린샷과 `.scratch/report-official-ux-compare-fix.md`.
+- **Revisit when** QA가 다색 아이콘 채택을 승인·거절하거나, 라이트 테마에서 짙은 판 팔레트를 별도로 조정하거나, 다른 리본 아이콘까지 다색 범위를 넓힐 때.

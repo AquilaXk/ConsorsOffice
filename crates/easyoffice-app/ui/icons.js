@@ -10,26 +10,13 @@
   const circle = (cx, cy, r) =>
     "M" + (cx - r) + " " + cy + "a" + r + " " + r + " 0 1 0 " + 2 * r + " 0a" + r + " " + r + " 0 1 0 " + -2 * r + " 0";
 
-  const ICONS = Object.freeze({
+  const STROKE_ICONS = Object.freeze({
     save: ["M5 4h11l3 3v13H5z", "M8 4v5h7V4", "M8 20v-6h8v6"],
     undo: ["M9 14L4 9l5-5", "M4 9h10a6 6 0 0 1 0 12h-3"],
     redo: ["M15 14l5-5-5-5", "M20 9H10a6 6 0 0 0 0 12h3"],
     // Clean-room redraws of the clipboard, format painter and text direction commands, measured from the
     // reference window's rendered icons (screenshots only); the strokes keep the 24px drawing at full size.
-    cut: ["M7 1.7L15 16.5", "M17 1.7L9 16.5", circle(7.67, 19, 2.8), circle(16.33, 19, 2.8)],
-    copy: [
-      "M2 22V7.4H14V22Z",
-      "M10 5.7V2.8Q10 2 10.8 2H21.2Q22 2 22 2.8V15.7Q22 16.7 21 16.7H16.5",
-      "M5.8 12.7H10.6",
-      "M5.8 16.7H10.6",
-    ],
-    paste: [
-      "M7 8.2V4.5Q7 3.7 7.8 3.7H11.8L12.4 1.9Q12.65 1.15 13.45 1.15H14.75Q15.55 1.15 15.8 1.9L16.4 3.7H20.4Q21.2 3.7 21.2 4.5V19.5Q21.2 20.3 20.4 20.3H15",
-      "M2.8 9.5H13.7V22.6H2.8Z",
-      "M5.1 13.7H11.4",
-      "M5.1 16.2H11.4",
-      "M5.1 18.7H11.4",
-    ],
+    // The clipboard and brush commands are multi-colour pictograms in COLOR_ICONS below.
     table: ["M4 5h16v14H4z", "M4 10h16", "M4 15h16", "M10 5v14"],
     link: ["M10 14a4 4 0 0 0 5.7 0l3.3-3.3a4 4 0 0 0-5.7-5.7L12 6.3", "M14 10a4 4 0 0 0-5.7 0L5 13.3a4 4 0 0 0 5.7 5.7l1.3-1.3"],
     header: ["M4 4h16v16H4z", "M4 9h16"],
@@ -40,11 +27,7 @@
     "chevron-up": ["M5.5 15L12 8.5L18.5 15"],
     "chevron-right": ["M9 5.5L15.5 12L9 18.5"],
     "arrow-right": ["M4.5 12H19.5", "M13 6L19.5 12L13 18"],
-    // Clean-room 24x24 stroke icons for the format painter (PD-395) and copilot panel (PD-388, PD-475).
-    paintbrush: [
-      "M8.7 7L3 11L6 13.3L9.7 12L6.3 14.7L12.3 20.7L18 16.3",
-      "M12.7 3.5C11.3 3.5 10.2 4.4 9.8 5.5C9.5 6.2 9.4 6.5 9.7 6.8L18.4 14.8C19.4 14.8 20.5 14 20.9 13C21.2 12.2 20.4 11.2 19.4 10.5C18.4 9.8 18.2 9.2 19 8.3C20 7.2 21 6.2 21.3 5.3C21.5 4.5 21.2 3.8 20.4 3.5C19.6 3.2 18.8 3.5 18.2 4.1C17.4 4.9 16.4 6 15.3 6C14.3 6 13.4 4.9 12.7 3.5Z",
-    ],
+    // Concept: format painter (PD-395) and copilot panel (PD-388, PD-475). The brush is a colour pictogram below.
     "thumbs-up": [
       "M3.5 10.5H7.5V20.5H3.5Z",
       "M7.5 10.5L11 3.5C12.5 3.5 13.5 4.8 13.5 6.5V9.5H18.5C19.8 9.5 20.7 10.7 20.4 12L18.9 18.8C18.6 19.8 17.7 20.5 16.6 20.5H7.5",
@@ -256,10 +239,156 @@
       "M9.88 9.88A3 3 0 0 0 14.12 14.12",
       "M3.5 3.5L20.5 20.5",
     ],
+    // Clean-room slide animation tab controls: circular play, boxed list, overlapping circles with a plus, window.
+    "anim-preview": [circle(12, 12, 8.5), "M10 8.2L15.8 12L10 15.8Z"],
+    "anim-effect-options": [
+      "M4 5h16v14H4z",
+      circle(8, 9, 0.9),
+      "M11 9h6",
+      circle(8, 12, 0.9),
+      "M11 12h6",
+      circle(8, 15, 0.9),
+      "M11 15h6",
+    ],
+    "anim-add": [
+      circle(9.5, 11, 5.5),
+      "M13.8 6.4A5.5 5.5 0 0 1 13.8 15.6",
+      "M18.5 13.5V19.5",
+      "M15.5 16.5H21.5",
+    ],
+    "anim-window": [
+      "M4 4h16v16H4z",
+      circle(10.2, 11.2, 3.4),
+      "M13.9 8.1A4.2 4.2 0 0 1 13.9 14.3",
+    ],
   });
 
+  // Colour pictograms: clipboard/format painter and effect-gallery tile drawings. Their colours live only in
+  // the SVG layers (not in theme tokens) because they are pictures rather than theme-tinted glyphs (PD-513 draft).
+  const FX_GREEN = "#535a39";
+  const FX_LIGHT = "#c7ccb2";
+  const fxBase = { d: circle(12, 12, 10.5), fill: FX_GREEN, stroke: "none" };
+  const fxLine = (d, extra) => ({ d, fill: "none", stroke: FX_LIGHT, width: 1.8, cap: "round", join: "round", ...extra });
+  const fxFill = (d, fill = FX_LIGHT) => ({ d, fill, stroke: "none" });
+
+  const COLOR_ICONS = Object.freeze({
+    // Clipboard and brush redraws measured from the reference screenshots (orange #f3852c, brown #41320b,
+    // warm white #e5e5eb, grey #6f6f6f, dark board fill #1a1a1b). The same drawing paints in both themes.
+    paste: {
+      layers: [
+        { d: "M7.2 5.4H20.4Q21.2 5.4 21.2 6.2V19.6Q21.2 20.4 20.4 20.4H7.2Q6.4 20.4 6.4 19.6V6.2Q6.4 5.4 7.2 5.4Z", fill: "#1a1a1b", stroke: "#f3852c", width: 1.35, join: "round" },
+        { d: "M7.7 6.5H19.9Q20.1 6.5 20.1 6.7V19.1Q20.1 19.3 19.4 19.3H7.7Q7.5 19.3 7.5 19.1V6.7Q7.5 6.5 7.7 6.5Z", fill: "none", stroke: "#e5e5eb", width: 0.75, join: "round" },
+        { d: "M11.4 5.7V4.3H12.2L12.6 2.8Q12.75 2.1 13.45 2.1H14.75Q15.45 2.1 15.6 2.8L16 4.3H16.8V5.7Z", fill: "#41320b", stroke: "#f3852c", width: 1.25, join: "round" },
+        { d: "M3 10H13.6V21.8H3Z", fill: "#1a1a1b", stroke: "#e5e5eb", width: 1.15, join: "round" },
+        { d: "M5.4 13.6H11.2", fill: "none", stroke: "#989898", width: 1.1, cap: "round" },
+        { d: "M5.4 15.9H11.2", fill: "none", stroke: "#989898", width: 1.1, cap: "round" },
+        { d: "M5.4 18.2H11.2", fill: "none", stroke: "#989898", width: 1.1, cap: "round" },
+      ],
+    },
+    cut: {
+      layers: [
+        { d: "M7 1.7L15 16.5", fill: "none", stroke: "#b4b4b4", width: 1.8, cap: "round" },
+        { d: "M17 1.7L9 16.5", fill: "none", stroke: "#909090", width: 1.8, cap: "round" },
+        { d: circle(7.67, 19, 2.8), fill: "none", stroke: "#6f6f6f", width: 1.9 },
+        { d: circle(16.33, 19, 2.8), fill: "none", stroke: "#6f6f6f", width: 1.9 },
+        { d: "M5.5 17.6A2.5 2.5 0 0 1 7.8 16.9", fill: "none", stroke: "#aeb0ae", width: 0.7, cap: "round" },
+        { d: "M14.1 17A2.5 2.5 0 0 1 16.5 17.6", fill: "none", stroke: "#aeb0ae", width: 0.7, cap: "round" },
+      ],
+    },
+    copy: {
+      layers: [
+        { d: "M10.8 2.8H21.2Q22 2.8 22 3.6V15.2Q22 16.2 21 16.2H10.8Q10 16.2 10 15.2V3.6Q10 2.8 10.8 2.8Z", fill: "#c9c9c9", stroke: "#747474", width: 1.15, join: "round" },
+        { d: "M2 22V7.4H14V22Z", fill: "#ffffff", stroke: "#777777", width: 1.2, join: "round" },
+        { d: "M5.8 12.7H10.6", fill: "none", stroke: "#8a8a8a", width: 1.15, cap: "round" },
+        { d: "M5.8 16.7H10.6", fill: "none", stroke: "#8a8a8a", width: 1.15, cap: "round" },
+      ],
+    },
+    paintbrush: {
+      layers: [
+        { d: "M8.7 7L3 11L6 13.3L9.7 12L6.3 14.7L12.3 20.7L18 16.3Z", fill: "#6d4930", stroke: "#f3852c", width: 1.4, join: "round" },
+        { d: "M12.7 3.5C11.3 3.5 10.2 4.4 9.8 5.5C9.5 6.2 9.4 6.5 9.7 6.8L18.4 14.8C19.4 14.8 20.5 14 20.9 13C21.2 12.2 20.4 11.2 19.4 10.5C18.4 9.8 18.2 9.2 19 8.3C20 7.2 21 6.2 21.3 5.3C21.5 4.5 21.2 3.8 20.4 3.5C19.6 3.2 18.8 3.5 18.2 4.1C17.4 4.9 16.4 6 15.3 6C14.3 6 13.4 4.9 12.7 3.5Z", fill: "#b56f28", stroke: "#ffb666", width: 1.2, join: "round" },
+      ],
+    },
+    // Effect-gallery tiles: muted olive-green disc with a light symbol (none uses the blue-grey disc).
+    "anim-fx-none": { layers: [{ d: circle(12, 12, 10.5), fill: "#4d5d6a", stroke: "none" }] },
+    "anim-fx-appear": {
+      layers: [fxBase, fxFill(circle(12, 12, 2.1)), fxLine("M12 6.2V8.5"), fxLine("M12 15.5V17.8"), fxLine("M6.2 12H8.5"), fxLine("M15.5 12H17.8"), fxLine("M7.9 7.9L9.5 9.5"), fxLine("M14.5 14.5L16.1 16.1"), fxLine("M16.1 7.9L14.5 9.5"), fxLine("M9.5 14.5L7.9 16.1")],
+    },
+    "anim-fx-fade": {
+      layers: [fxBase, fxFill("M12 2.4A9.6 9.6 0 0 0 12 21.6Z", "#8d9663"), fxLine("M12 4.6V19.4", { width: 1.2, stroke: FX_GREEN })],
+    },
+    "anim-fx-fly": {
+      layers: [fxBase, fxLine("M12 16.5V7.4"), fxLine("M9 10.4L12 7.4L15 10.4"), fxFill("M8 18.2H8.8V20H8Z"), fxFill("M11.6 18.2H12.4V20H11.6Z"), fxFill("M15.2 18.2H16V20H15.2Z")],
+    },
+    "anim-fx-float": {
+      layers: [fxBase, fxLine("M12 17.5V7.4", { width: 2 }), fxLine("M8.6 10.8L12 7.4L15.4 10.8", { width: 2 }), fxLine("M8.5 17.5H15.5", { width: 1.5 })],
+    },
+    "anim-fx-split": {
+      layers: [fxBase, fxFill("M11 2.2H13V21.8H11Z", FX_LIGHT)],
+    },
+    "anim-fx-wipe": {
+      layers: [fxBase, fxFill("M5.3 12L12 5.3V18.7Z", "#98a16d"), fxLine("M5.2 12H7.4", { width: 1.2, stroke: FX_GREEN })],
+    },
+    "anim-fx-shape": {
+      layers: [fxBase, fxLine("M8.6 8.6H15.4V15.4H8.6Z", { width: 1.7 })],
+    },
+    "anim-fx-wheel": {
+      layers: [fxBase, fxLine("M12 6.8V12L15.5 14", { width: 1.8 }), fxLine("M9.8 7.6L8.6 5.9", { width: 1.2 }), fxLine("M14.2 7.6L15.4 5.9", { width: 1.2 })],
+    },
+    "anim-fx-blinds": {
+      layers: [fxBase, fxLine("M6.8 9H17.2"), fxLine("M6.8 12H17.2"), fxLine("M6.8 15H17.2")],
+    },
+    "anim-fx-swivel": {
+      layers: [fxBase, fxLine("M8.2 12A3.8 6.2 0 1 0 15.8 12A3.8 6.2 0 1 0 8.2 12"), fxLine("M8.1 8.1L8.4 10.1L10.4 9.8", { width: 1.3 })],
+    },
+    "anim-fx-zoom": {
+      layers: [fxBase, fxLine(circle(10.2, 10.2, 3.4)), fxLine("M13 13L16.6 16.6"), fxLine("M10.2 8.5V11.9"), fxLine("M8.5 10.2H11.9")],
+    },
+    "anim-fx-spin": {
+      layers: [fxBase, fxLine("M7.8 14.6A5.2 5.2 0 1 0 9.8 8.1"), fxLine("M7.4 11.1L9.9 8.1L12.1 11.2", { width: 1.3 })],
+    },
+    "anim-fx-checkerboard": {
+      layers: [fxBase, fxFill("M8 8H11.5V11.5H8Z"), fxFill("M12.5 12.5H16V16H12.5Z")],
+    },
+    "anim-fx-wedge": {
+      layers: [fxBase, fxFill("M12 12L12 4.8A7.2 7.2 0 0 1 18.2 15.2Z", FX_LIGHT)],
+    },
+    "anim-fx-bounce": {
+      layers: [fxBase, fxFill(circle(12, 8.2, 2.2)), fxLine("M7.2 14.6Q12 19.4 16.8 14.6", { width: 1.8 })],
+    },
+  });
+
+  const ICONS = Object.freeze({ ...STROKE_ICONS, ...COLOR_ICONS });
+
   function createIcon(document, name) {
-    const paths = ICONS[name];
+    const colorSpec = COLOR_ICONS[name];
+    if (colorSpec) {
+      const make = typeof document.createElementNS === "function"
+        ? (tag) => document.createElementNS(SVG_NS, tag)
+        : (tag) => document.createElement(tag);
+      const svg = make("svg");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("width", "16");
+      svg.setAttribute("height", "16");
+      svg.setAttribute("fill", "none");
+      svg.setAttribute("stroke", "none");
+      svg.setAttribute("aria-hidden", "true");
+      svg.setAttribute("focusable", "false");
+      svg.setAttribute("class", "eo-icon");
+      for (const layer of colorSpec.layers) {
+        const path = make("path");
+        path.setAttribute("d", layer.d);
+        if (layer.fill) path.setAttribute("fill", layer.fill);
+        if (layer.stroke) path.setAttribute("stroke", layer.stroke);
+        if (layer.width != null) path.setAttribute("stroke-width", String(layer.width));
+        if (layer.cap) path.setAttribute("stroke-linecap", layer.cap);
+        if (layer.join) path.setAttribute("stroke-linejoin", layer.join);
+        if (layer.opacity != null) path.setAttribute("opacity", String(layer.opacity));
+        svg.appendChild(path);
+      }
+      return svg;
+    }
+    const paths = STROKE_ICONS[name];
     if (!paths) throw new Error("알 수 없는 아이콘입니다: " + name);
     const make = typeof document.createElementNS === "function"
       ? (tag) => document.createElementNS(SVG_NS, tag)

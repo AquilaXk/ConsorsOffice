@@ -286,14 +286,6 @@
           cmd("미리 보기", "view-slide-show", SLIDE("transition-preview")),
         ]),
       ],
-      animation: [
-        group("애니메이션", [
-          cmd("미리 보기", "view-slide-show", SLIDE("anim-preview")),
-          cmd("애니메이션\n추가", "plus", SLIDE("anim:entrance:fade")),
-          cmd("옵션", "settings", SLIDE("anim-pane")),
-          cmd("창", "sidebar", SLIDE("anim-pane")),
-        ]),
-      ],
       slideshow: [
         group("슬라이드 쇼", [
           cmd("처음부터", "view-slide-show", "#btn-slide-show"),
@@ -355,7 +347,6 @@
   });
 
   const DROPDOWN_TARGETS = [
-    "#icon-toolbar .tb-paste",
     "#icon-toolbar [data-studio-cmd=\"insert-table\"]",
     "#icon-toolbar [data-studio-cmd=\"insert-shape\"]",
     "#icon-toolbar [data-studio-cmd=\"mod-symbol\"]",

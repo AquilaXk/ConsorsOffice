@@ -31,7 +31,7 @@ ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창�
 ## 3. 글꼴·아이콘
 
 - UI 글꼴은 `--font-family-ui`(`-apple-system, BlinkMacSystemFont, '맑은 고딕', 'Malgun Gothic', 'Segoe UI', sans-serif`). 문서용 글꼴은 OFL 번들(PD-081, PD-092)입니다.
-- 아이콘은 `ui/icons.js`의 24x24 선 아이콘 한 벌(`currentColor`)만 씁니다. 이모지·화살표·도형 문자를 아이콘 대용으로 쓰지 않고, 아이콘만 있는 컨트롤은 `aria-label`을 갖습니다.
+- 아이콘은 `ui/icons.js`의 24x24 선 아이콘 한 벌(`currentColor`)을 기본으로 씁니다. 예외로 클립보드·서식복사와 SLIDE 애니메이션 효과 갤러리 타일은 참조 화면의 그림 아이콘을 클린룸 다색 픽토그램으로 그리며, 색은 해당 SVG 안에만 둡니다(PD-513 초안). 이모지·화살표·도형 문자를 아이콘 대용으로 쓰지 않고, 아이콘만 있는 컨트롤은 `aria-label`을 갖습니다.
 - 드롭다운 화살표(콤보, 색 선택 단추, 이름 상자, 필터 단추)는 글자가 아니라 자체 24x24 선형 `chevron-down` SVG 마스크입니다(`.eo-chevron`, `toolbar.css`, PD-377, PD-475). 숫자 칸의 위·아래 단추는 `chevron-up`/`chevron-down`입니다. 글자 화살표(`▸ ▾ → ‹ ›` 등)는 `▾`도 예외 없이 `scripts/test-design-guard.mjs`가 막고(`SANCTIONED_CARETS`는 비어 있습니다), CSS `content`의 `"\25BE"` 같은 이스케이프도 같이 봅니다. 체크·라디오 메뉴 항목은 글리프 없이 참조 앱처럼 `aria-checked="true"`에 `.md-item.active`와 같은 바탕·글자색(`--ui-selected`, `--color-primary-dark`)을 씁니다.
 - 포커스는 어디서나 `--color-focus-border` 1px 윤곽을 안쪽에 그립니다(`styles.css`의 `:focus-visible`, rhwp-studio `.sb-btn:focus-visible`). 컨트롤마다 따로 링을 만들지 않습니다(메뉴 항목·홈 화면처럼 참조 앱이 따로 정한 곳 제외).
 - 색 선택은 `ui/color-picker.js`(팔레트 + 최근 색 + 숨긴 네이티브 입력)를 씁니다. 대화상자나 `#board-style-bar`(`board-style-bar.js`, `.sb-color-host.dialog-color-host` + `.dialog-swatch`)에서도 보이는 `<input type="color">`는 두지 않습니다.

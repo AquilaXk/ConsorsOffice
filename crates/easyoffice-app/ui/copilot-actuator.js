@@ -268,6 +268,16 @@
     }
 
     // ---- 화면 위치: 요소 안에서 실제로 그 요소가 맞는 지점(다른 것이 가리면 다른 지점을 찾는다). 없으면 `null`.
+    // The hit-tested node can be a child with a smaller box (a ribbon label next to its icon); require the point to sit
+    // inside that node's own rectangle as well, so the press coordinates match the node the event is sent to.
+    function pointHitsInside(el, x, y) {
+      const hit = hitAt(x, y);
+      if (!hit || (hit !== el && !el.contains(hit))) return null;
+      const hr = hit.getBoundingClientRect?.();
+      if (hr && (x < hr.left || x > hr.right || y < hr.top || y > hr.bottom)) return null;
+      return hit;
+    }
+
     function pointIn(el, hint) {
       const r = el.getBoundingClientRect();
       const W = view();
@@ -282,8 +292,8 @@
       for (const [fx, fy] of spots) {
         const x = left + w * fx;
         const y = top + h * fy;
-        const hit = hitAt(x, y);
-        if (hit && (hit === el || el.contains(hit))) return { x, y, hit };
+        const hit = pointHitsInside(el, x, y);
+        if (hit) return { x, y, hit };
       }
       return null;
     }

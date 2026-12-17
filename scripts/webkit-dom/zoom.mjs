@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { slideStagePoint } from "./support.mjs";
 
 // The screen zoom (`stage.style.zoom` of the canvas, `card.style.zoom` of the print preview) in a real browser engine.
 //
@@ -289,11 +290,13 @@ export const zoomSteps = {
   slide: [
     ["screen zoom 100% to 150%: the slide is not drawn smaller and keeps its ratio", async (page) => {
       const before = await boxOf(page, SLIDE);
+      const mainBefore = await boxOf(page, ".slide-main-col");
       const railBefore = await boxOf(page, "#slide-thumb-list");
       const scrollBefore = await page.$eval(".slide-main-col", (el) => ({ left: el.scrollLeft, top: el.scrollTop }));
       await setZoom(page, 150);
       await page.waitForTimeout(200);
       const after = await boxOf(page, SLIDE);
+      const mainAfter = await boxOf(page, ".slide-main-col");
       const railAfter = await boxOf(page, "#slide-thumb-list");
       const scrollAfter = await page.$eval(".slide-main-col", (el) => ({ left: el.scrollLeft, top: el.scrollTop }));
       const zoomed = await page.evaluate(() => {
@@ -317,6 +320,8 @@ export const zoomSteps = {
       near(railAfter.width, 258, 0.5, "the slide rail keeps its token width");
       near(after.x, before.x, 1, "the zoomed stage starts at the place the view showed");
       near(after.y, before.y, 1, "the zoomed stage stays at the top it had");
+      assert.ok(before.y >= mainBefore.y - 0.5, `the stage starts inside its column at 100% (${before.y} >= ${mainBefore.y})`);
+      assert.ok(after.y >= mainAfter.y - 0.5, `the stage stays inside its column at 150% (${after.y} >= ${mainAfter.y})`);
       assert.deepEqual(scrollAfter, scrollBefore, "the scroll anchor of the slide column is kept");
     }],
 
@@ -367,7 +372,13 @@ export const zoomSteps = {
       });
       const firstBox = await boxOf(page, `#slide-canvas-layer [data-element-id="${a}"]`);
       const stageBox = await boxOf(page, SLIDE);
-      await page.mouse.move(stageBox.x + 2, stageBox.y + 2);
+      const mainBox = await boxOf(page, ".slide-main-col");
+      assert.ok(stageBox.y >= mainBox.y - 0.5, `the zoomed stage top is not clipped by the slide column (${stageBox.y} >= ${mainBox.y})`);
+      // Start from the stage model's own corner (10,10), checked against the visible clip instead of the stage box origin.
+      const start = await slideStagePoint(page, 10, 10);
+      assert.ok(start.inside, `marquee start (${start.x.toFixed(1)}, ${start.y.toFixed(1)}) is inside the visible stage ${JSON.stringify(start.visible)}`);
+      assert.equal(start.hitInsideStage, true, "the marquee starts on the stage itself, not on a toolbar covering it");
+      await page.mouse.move(start.x, start.y);
       await page.mouse.down();
       await page.mouse.move(firstBox.x + firstBox.width + 6, firstBox.y + firstBox.height + 6, { steps: 4 });
       await page.mouse.up();

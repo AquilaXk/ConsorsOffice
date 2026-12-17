@@ -232,3 +232,33 @@ export const sheetGridMetrics = (page) => page.evaluate(() => {
   if (!metrics) throw new Error("sheet grid metrics are not exposed");
   return { rowH: metrics.ROW_H, headH: metrics.HEAD_H, rowHeadW: metrics.ROW_HEAD_W, colW: metrics.DEFAULT_COL_W };
 });
+
+/**
+ * A screen point for the stage's own model coordinates (960x540 by default), measured against the visible box of the
+ * slide column and the viewport. The result says whether that point is visible and hits the stage itself, so a test
+ * starts a pointer gesture inside the part the user can actually see instead of a fixed px offset from the stage box.
+ */
+export const slideStagePoint = (page, modelX, modelY) => page.evaluate(([mx, my]) => {
+  const stage = document.getElementById("slide-stage-box");
+  const clip = document.querySelector(".slide-main-col");
+  if (!stage || !clip) throw new Error("slide stage or column is missing");
+  const size = window.__EASYOFFICE_SLIDE_CANVAS__?.stageSize?.() || { w: 960, h: 540 };
+  const sr = stage.getBoundingClientRect();
+  const cr = clip.getBoundingClientRect();
+  const visible = {
+    left: Math.max(sr.left, cr.left, 0),
+    top: Math.max(sr.top, cr.top, 0),
+    right: Math.min(sr.right, cr.right, window.innerWidth),
+    bottom: Math.min(sr.bottom, cr.bottom, window.innerHeight),
+  };
+  const x = sr.left + (mx / size.w) * sr.width;
+  const y = sr.top + (my / size.h) * sr.height;
+  const hit = document.elementFromPoint(x, y);
+  return {
+    x, y, model: { w: size.w, h: size.h }, visible,
+    inside: x >= visible.left && x <= visible.right && y >= visible.top && y <= visible.bottom,
+    hitInsideStage: Boolean(hit && (hit === stage || stage.contains(hit))),
+    stage: { left: sr.left, top: sr.top, right: sr.right, bottom: sr.bottom },
+    clip: { left: cr.left, top: cr.top, right: cr.right, bottom: cr.bottom },
+  };
+}, [modelX, modelY]);

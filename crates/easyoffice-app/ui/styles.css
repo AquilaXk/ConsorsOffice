@@ -259,7 +259,7 @@ select:focus-visible,
 .slide-thumb.active { border-left-color: transparent; background: transparent; color: var(--ui-text); font-weight: 600; }
 .slide-thumb.active .slide-thumb-num { color: var(--accent-slide); font-weight: 700; }
 .slide-thumb.active .slide-thumb-preview { outline: 3px solid var(--accent-slide); outline-offset: 0; }
-.slide-main-col { position: relative; display: flex; flex-direction: column; justify-content: center; gap: var(--space-5); min-width: 0; min-height: 0; padding: var(--space-6) var(--slide-workspace-padding-right) var(--space-6) var(--slide-workspace-padding-left); overflow: auto; }
+.slide-main-col { position: relative; display: flex; flex-direction: column; justify-content: safe center; gap: var(--space-5); min-width: 0; min-height: 0; padding: var(--space-6) var(--slide-workspace-padding-right) var(--space-6) var(--slide-workspace-padding-left); overflow: auto; }
 .pdf-page-card {
   position: relative;
   width: 100%;

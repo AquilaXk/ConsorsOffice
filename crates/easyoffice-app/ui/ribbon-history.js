@@ -152,7 +152,7 @@
       pushRawUndoSnapshot(captureWorkspaceSnapshot(isRibbon));
     }
 
-    function applyModuleAccent(mod) {
+    function applyModuleAccent(mod, notifyModuleChange = true) {
       setActiveModule(mod);
       localRibbonState.activeModule = mod;
       const shell = document.getElementById("app") || document.querySelector(".app-shell");
@@ -164,10 +164,10 @@
         hwpNotice.hidden =
           mod !== "HWP" || !docEditorEl?.classList.contains("manuscript-grid");
       }
-      if (typeof onModuleApplied === "function") onModuleApplied(mod);
+      if (notifyModuleChange && typeof onModuleApplied === "function") onModuleApplied(mod);
     }
 
-    async function activatePaneInternal(mod, skipTabBufferSync) {
+    async function activatePaneInternal(mod, skipTabBufferSync, { notifyModuleChange = true } = {}) {
       workspaceHistory.bumpEpoch();
       const sheetController = getSheetController();
       const workspacePanels = getWorkspacePanels();
@@ -187,7 +187,7 @@
         host.__EASYOFFICE_SLIDE_CANVAS__?.onLeaveModule?.();
       }
       if (!skipTabBufferSync && (curMod === "DOC" || curMod === "HWP") && mod !== curMod) workspacePanels.saveActiveDocTabState();
-      applyModuleAccent(mod);
+      applyModuleAccent(mod, notifyModuleChange);
       const panes = {
         DOC: document.getElementById("pane-doc"),
         HWP: getHwpHost?.()?.paneForModule() || document.getElementById("pane-doc"),
@@ -212,6 +212,13 @@
           stage.style.zoom = "";
           delete stage.dataset.zoomFit;
         }
+        const slideStage = document.getElementById("slide-stage-box");
+        if (slideStage) {
+          slideStage.style.zoom = "";
+          slideStage.style.removeProperty("--slide-scale");
+          slideStage.style.transform = "";
+          delete slideStage.dataset.zoomFit;
+        }
         const bZoom = host.__EASYOFFICE_BASE_BOARD_HOST__?.getBoardStudio?.()?.getState?.().viewport?.zoom ?? 100;
         host.__EASYOFFICE_ZOOM__?.syncExternal?.(bZoom);
       } else if (curMod === "BOARD") {
@@ -228,7 +235,7 @@
       }
       if (!skipTabBufferSync && (mod === "DOC" || mod === "HWP") && mod !== curMod) {
         workspacePanels.restoreDocTabState(mod);
-        if (typeof onModuleApplied === "function") onModuleApplied(mod);
+        if (notifyModuleChange && typeof onModuleApplied === "function") onModuleApplied(mod);
       }
       const splitStage = document.querySelector(".canvas-stage");
       if (splitStage?.dataset?.splitView === "true") workspacePanels.syncSplitComparePane(splitStage);
@@ -313,14 +320,14 @@
       const workspacePanels = getWorkspacePanels();
       applyPdfRotationDom(typeof snap.pdfRotationDeg === "number" ? snap.pdfRotationDeg : 0);
       workspacePanels.restorePdfStudioState(snap.pdfStudio);
-      workspacePanels.restoreWorkspaceViewState(snap.viewState);
+      workspacePanels.restoreWorkspaceViewState(snap.viewState, snap.activeModule || getActiveModule());
       if (snap.theme) host.__EASYOFFICE_THEME__.setMode(snap.theme);
       localRibbonState.darkThemeEnabled = host.__EASYOFFICE_THEME__.getEffective() === "dark";
       applyTabTitles(snap.tabTitles);
     }
 
     // `adopt`: the snapshot's per-sheet maps become the model's own (the caller built them and keeps no copy).
-    async function restoreWorkspaceSnapshot(snap, backendSyncRes, { keepProtections = false, adopt = false } = {}) {
+    async function restoreWorkspaceSnapshot(snap, backendSyncRes, { keepProtections = false, adopt = false, notifyModuleChange = true } = {}) {
       if (!snap) return;
       host.__EASYOFFICE_DOC_READING_MODE__?.close?.(true);
       const sheetController = getSheetController();
@@ -355,7 +362,7 @@
       if (typeof snap.activeSlideIndex === "number" && slideDeckState.length > 0) {
         workspacePanels.renderSlideDeck(Math.min(snap.activeSlideIndex, slideDeckState.length - 1));
       }
-      await activatePaneInternal(targetMod, true);
+      await activatePaneInternal(targetMod, true, { notifyModuleChange });
       sheetController.refreshFocusedSheetCellPendingSnapshot();
     }
 

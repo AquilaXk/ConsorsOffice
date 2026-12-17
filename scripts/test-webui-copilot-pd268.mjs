@@ -155,10 +155,10 @@ test("stopping a live draft keeps what was typed and one undo still takes everyt
   assert.equal(document.getElementById("eo-copilot-cursor-layer"), null);
   assert.equal(document.getElementById("status-command-feedback").textContent, "코파일럿 편집을 중지했습니다");
   const keepBtn = reviewButton(document, "keep");
-  if (keepBtn) {
-    userClick(keepBtn);
-    await flushAsyncTurns(4);
-  }
+  assert.ok(keepBtn, "after a stop the draft keeps its 유지 button");
+  assert.ok(reviewButton(document, "discard"), "after a stop the draft keeps its 되돌리기 button");
+  userClick(keepBtn);
+  await flushAsyncTurns(4);
   userClick(assistants()[0].querySelector(".eo-copilot-undo-btn"));
   await flushAsyncTurns(12);
   assert.deepEqual(docParagraphs(editor).map((n) => n.textContent), ["기존 문단"]);
@@ -177,8 +177,34 @@ test("a keystroke in the document stops the draft pointer where it is", async ()
   const kept = docParagraphs(editor).at(-1).textContent;
   assert.ok(kept.length >= 3 && kept.length < full.length && full.startsWith(kept), "the typed part is kept: " + kept);
   assert.equal(document.getElementById("eo-copilot-cursor-layer"), null);
+  assert.ok(reviewButton(document, "keep"), "after a hand on the page the draft keeps its 유지 button");
+  assert.ok(reviewButton(document, "discard"), "after a hand on the page the draft keeps its 되돌리기 button");
   await play(2000);
   assert.equal(docParagraphs(editor).at(-1).textContent, kept, "nothing more is typed after the hand was laid on");
+});
+
+test("a same-module notification keeps the draft open while a real module switch settles the draft", async () => {
+  const h = await open({
+    run: (req) => answer(req.prompt.startsWith("초안") ? [{ op: "doc.append", blocks: [{ text: "초안 문단" }] }] : []),
+  });
+  const { document, host, userClick } = h;
+  firstParagraph(h.editor, "기존 문단");
+  await h.send("초안 1");
+  assert.ok(reviewButton(document, "keep") && reviewButton(document, "discard"));
+  await host.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+  await flushAsyncTurns(8);
+  assert.ok(reviewButton(document, "keep"), "same-module notification is not a user module switch");
+  assert.ok(reviewButton(document, "discard"));
+  userClick(reviewButton(document, "keep"));
+  await flushAsyncTurns(4);
+  assert.ok(!reviewButton(document, "keep"), "the same-module notification left the draft open, so keeping it commits it");
+
+  await h.send("초안 2");
+  assert.ok(reviewButton(document, "keep"));
+  await host.__EASYOFFICE_ACTIVATE_MODULE__("SHEET");
+  await flushAsyncTurns(8);
+  await h.send("질문");
+  assert.ok(!reviewButton(document, "keep"), "a real module switch settles the old draft");
 });
 
 test("an appended paragraph is typed into a new block that is replaced by the real one at the end", async () => {

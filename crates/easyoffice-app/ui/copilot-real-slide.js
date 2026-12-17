@@ -82,11 +82,24 @@
       const near = (a, b) => Math.abs(Number(a) - Number(b)) <= SLACK;
       const card = () => layerCards().at(-1);
       const editor = () => card()?.querySelector(".slide-el-textbox");
-      const item = () => document.querySelector('[data-menu="insert-object"] [data-slide-act="insert-textbox"]');
+      // The ribbon chrome hides the legacy menus: use its visible insert tab and command first, and the menu only without it.
+      const ribbonMode = () => document.getElementById("app")?.dataset.eoRibbonChrome === "true";
+      const ribbonTab = () => document.querySelector('.eo-ribbon-tab[data-ribbon-tab="insert"]');
+      const ribbonItem = () => document.querySelector('#eo-ribbon-tab-body .eo-ribbon-btn[aria-label="텍스트 상자"]');
+      const menuTitle = () => document.querySelector('[data-menu="insert-object"] > .menu-title');
+      const menuItem = () => document.querySelector('[data-menu="insert-object"] [data-slide-act="insert-textbox"]');
+      const insertSteps = ribbonMode()
+        ? [
+            { act: "click", label: "삽입 탭", find: ribbonTab, expect: () => { const body = document.getElementById("eo-ribbon-tab-body"); const item = ribbonItem(); return Boolean(body && !body.hidden && item && item.getBoundingClientRect().height > 0); } },
+            { act: "click", label: "텍스트 상자", find: ribbonItem, expect: () => layerCards().length === before + 1 },
+          ]
+        : [
+            { act: "click", label: "삽입 메뉴", find: menuTitle, expect: () => (menuItem()?.getBoundingClientRect().height || 0) > 0 },
+            { act: "click", label: "텍스트 상자", find: menuItem, expect: () => layerCards().length === before + 1 },
+          ];
       return {
         steps: [
-          { act: "click", label: "삽입 메뉴", find: () => document.querySelector('[data-menu="insert-object"] > .menu-title'), expect: () => (item()?.getBoundingClientRect().height || 0) > 0 },
-          { act: "click", label: "텍스트 상자", find: item, expect: () => layerCards().length === before + 1 },
+          ...insertSteps,
           {
             act: "drag",
             label: "상자 옮기기",

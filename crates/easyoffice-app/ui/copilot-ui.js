@@ -53,6 +53,7 @@
     let activeRequestId = "";
     let activeSmoother = null;
     let regenerating = false;
+    let lastModuleForChange = getActiveModule();
     const isReducedMotion = () => Boolean(document.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
     const streamApi = host.__EASYOFFICE_COPILOT_STREAM__;
     let turnCounter = 0;
@@ -918,6 +919,7 @@
       toggle,
       setOpen,
       onDocumentOpened: () => {
+        lastModuleForChange = getActiveModule();
         dismissPreview();
         copilotGhost?.dismiss?.();
         sessionAnchor?.resetSession(true);
@@ -926,12 +928,19 @@
         syncPanelChrome();
       },
       onModuleChanged: () => {
-        dismissPreview();
-        copilotGhost?.dismiss?.();
-        sessionAnchor?.syncActiveModule(getActiveModule());
-        resetSessionExtras();
+        // An internal snapshot rollback calls the module refresh while the active module is unchanged: that is not a user
+        // module switch, so it must not settle the draft under review.
+        const mod = getActiveModule();
+        const moduleChanged = mod !== lastModuleForChange;
+        lastModuleForChange = mod;
+        if (moduleChanged) {
+          dismissPreview();
+          copilotGhost?.dismiss?.();
+          resetSessionExtras();
+        }
+        sessionAnchor?.syncActiveModule(mod);
         threadCtrl?.syncUsageMeter();
-        if (getActiveModule() === "HWP") void copilotActions.refreshHwpSnapshot?.().then(() => syncSelectionBadge()).catch(() => {});
+        if (mod === "HWP") void copilotActions.refreshHwpSnapshot?.().then(() => syncSelectionBadge()).catch(() => {});
         syncPanelChrome();
       },
       syncSelection: () => syncSelectionBadge(),

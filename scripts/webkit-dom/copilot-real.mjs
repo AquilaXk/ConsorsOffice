@@ -50,7 +50,7 @@ export const probe = (page) => page.evaluate(() => {
       // The text of an editable area comes in through the browser's own insert command, whose events are trusted: those two are kept too.
       if (event.isTrusted && type !== "beforeinput" && type !== "input") return;
       const r = event.target?.getBoundingClientRect?.();
-      log.push({ type, x: event.clientX, y: event.clientY, key: event.key ?? null, data: event.data ?? null, tag: event.target?.tagName, cmd: event.target?.closest?.("[data-studio-menu-cmd]")?.dataset.studioMenuCmd || "", act: event.target?.closest?.("[data-sheet-act]")?.dataset.sheetAct || "", numFmt: event.target?.closest?.("[data-sheet-numfmt]")?.dataset.sheetNumfmt || "", id: event.target?.closest?.("[id]")?.id || "", rect: r ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null });
+      log.push({ type, x: event.clientX, y: event.clientY, key: event.key ?? null, data: event.data ?? null, tag: event.target?.tagName, cmd: event.target?.closest?.("[data-studio-menu-cmd]")?.dataset.studioMenuCmd || "", act: event.target?.closest?.("[data-sheet-act]")?.dataset.sheetAct || "", numFmt: event.target?.closest?.("[data-sheet-numfmt]")?.dataset.sheetNumfmt || "", ribbon: event.target?.closest?.(".eo-ribbon-btn")?.getAttribute("aria-label") || "", id: event.target?.closest?.("[id]")?.id || "", rect: r ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null });
     }, true);
   }
 });
@@ -265,6 +265,8 @@ export const copilotRealDocSteps = [
     await askCopilot(page, "문단을 추가해 주세요", [[op]]);
     await acceptChange(page);
     await finishPlay(page);
+    assert.equal(await page.isVisible('#copilot-thread button[data-copilot-action="keep"]'), true, "a failed draft rollback keeps 유지");
+    assert.equal(await page.isVisible('#copilot-thread button[data-copilot-action="discard"]'), true, "a failed draft rollback keeps 되돌리기");
     assert.deepEqual(await paragraphs(page), [...PARAGRAPHS, "중간 실패 복구 테스트 문단입니다"]);
     const internal = await internalResult(page, { seed: seedParagraphs, prompt: "문단을 추가해 주세요", answers: [[op]], read: editorHtml, settle: docSettled([...PARAGRAPHS, "중간 실패 복구 테스트 문단입니다"]) });
     assert.equal(await editorHtml(page), internal);
@@ -280,6 +282,8 @@ export const copilotRealDocSteps = [
     await page.waitForFunction(() => (document.querySelectorAll("#doc-editor > p")[3]?.textContent || "").length > 1, undefined, TICK);
     await page.mouse.click(5, 5);
     await finishPlay(page);
+    assert.equal(await page.isVisible('#copilot-thread button[data-copilot-action="keep"]'), true, "a hand on the page keeps 유지");
+    assert.equal(await page.isVisible('#copilot-thread button[data-copilot-action="discard"]'), true, "a hand on the page keeps 되돌리기");
     await docSettled([...PARAGRAPHS, "손을 대면 내부 경로가 마무리하는 새 문단입니다"])(page);
     await undoLast(page);
     await docSettled(PARAGRAPHS)(page);
@@ -530,10 +534,12 @@ export const copilotRealSlideSteps = [
     }, BOX.text);
     await finishPlay(page);
     const log = await eventLog(page);
-    const item = log.find((e) => e.type === "click" && e.tag === "SPAN" || e.type === "click" && e.tag === "DIV");
+    const item = log.find((e) => e.type === "click" && (e.ribbon === "텍스트 상자" || e.tag === "SPAN" || e.tag === "DIV"));
     assert.ok(item, "a menu item was pressed: " + JSON.stringify(await why(page)));
+    assert.ok(log.some((e) => e.type === "click" && e.ribbon === "텍스트 상자"), "the visible insert ribbon command was pressed");
     assertPressesInside(log, 3);
     assert.equal((await why(page)).failure, null, "the pointer finished the whole answer by hand");
+    assert.equal(await page.isVisible('#copilot-thread button[data-copilot-action="keep"]'), true, "the draft keeps 유지 after the pointer finishes");
     const state = await slideState(page);
     assert.equal(state.cards.length, 1);
     const internal = await internalResult(page, { seed: async () => {}, prompt: "글상자를 넣어 주세요", answers: [[op]], read: slideState, settle: (other) => other.waitForSelector("#slide-canvas-layer .slide-el") });
@@ -577,6 +583,8 @@ export const copilotRealSlideSteps = [
     await acceptChange(page);
     await finishPlay(page);
     assert.ok((await why(page))?.failure, "the real run failed: " + JSON.stringify(await why(page)));
+    assert.equal(await page.isVisible('#copilot-thread button[data-copilot-action="keep"]'), true, "a failed slide draft keeps 유지");
+    assert.equal(await page.isVisible('#copilot-thread button[data-copilot-action="discard"]'), true, "a failed slide draft keeps 되돌리기");
     const state = await slideState(page);
     assert.equal(state.cards.length, 1);
     assert.equal(state.cards[0].text, BOX.text);

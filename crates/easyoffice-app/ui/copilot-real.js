@@ -580,7 +580,7 @@
           filterPanel.dispatchEvent?.(esc);
           filterPanel.hidden = true;
         }
-        await restoreSnapshot(snap, undefined, { keepProtections: true });
+        await restoreSnapshot(snap, undefined, { keepProtections: true, notifyModuleChange: false });
       }
 
       const done = (async () => {

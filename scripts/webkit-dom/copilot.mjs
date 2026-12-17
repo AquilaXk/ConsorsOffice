@@ -12,6 +12,7 @@ const KEEP = '#copilot-thread button[data-copilot-action="keep"]';
 const REVIEW_BUTTONS = `${ACCEPT}, ${KEEP}`;
 const CURSOR = "#eo-copilot-cursor-layer";
 const FULL_RUN_MS = 25000;
+const TICK = { timeout: 20000 };
 
 /** Answers the copilot's requests from `answers` (one per `copilot_run`, in order). */
 async function fakeProvider(page, answers) {
@@ -41,7 +42,10 @@ export async function askCopilot(page, prompt, answers) {
   await page.waitForSelector(REVIEW_BUTTONS);
 }
 
-/** 바꾸기 for a previewed edit (commits immediately in-place, udecode/plate acceptAIChat); a draft is typed in live with the pointer. */
+/** The visible preview overlays of every module (the cursor layer is a different element). */
+export const PREVIEW_SELECTOR = ".eo-copilot-diff-block, .eo-copilot-cell-diff, .eo-copilot-range-diff, .eo-copilot-stage-diff";
+
+/** 바꾸기 for a previewed edit (replayed by the pointer, then committed); a draft is typed in live with the pointer. */
 export async function acceptChange(page) {
   if (await page.$(ACCEPT)) {
     await page.click(ACCEPT);
@@ -49,6 +53,67 @@ export async function acceptChange(page) {
     return;
   }
   await page.waitForSelector(`${CURSOR}:not([hidden]) .eo-copilot-label`);
+}
+
+/** Clicks 수락 for a previewed edit and waits until the replayed pointer is on screen with the preview still shown. */
+export async function beginAcceptPlayback(page, preview = PREVIEW_SELECTOR) {
+  assert.ok(await page.$(ACCEPT), "a previewed change is waiting for 수락");
+  await page.click(ACCEPT);
+  await page.waitForSelector(`${CURSOR}:not([hidden]) .eo-copilot-label`, { timeout: FULL_RUN_MS });
+  assert.equal(await page.textContent(`${CURSOR} .eo-copilot-label`), "코파일럿");
+  if (preview) assert.ok((await page.locator(preview).count()) > 0, "the preview stays on screen while the replay runs");
+}
+
+/** Waits for the replayed accept to finish: pointer removed, preview cleared, 수락 settled. */
+export async function finishAcceptPlayback(page, preview = PREVIEW_SELECTOR) {
+  await page.waitForSelector(CURSOR, { state: "detached", timeout: FULL_RUN_MS });
+  await page.waitForSelector(ACCEPT, { state: "detached", timeout: FULL_RUN_MS });
+  if (preview) assert.equal(await page.locator(preview).count(), 0, "the preview clears after the replay commits");
+}
+
+/** Accepts a previewed edit with the pointer replay and checks layer, label, kept preview and final cleanup. */
+export async function acceptChangeAnimated(page, preview = PREVIEW_SELECTOR) {
+  await beginAcceptPlayback(page, preview);
+  await finishAcceptPlayback(page, preview);
+}
+
+/** Accepts a previewed edit that may leave the legacy fallback at once, recording the pointer layer with a page observer. */
+export async function acceptChangeReplayed(page) {
+  await page.evaluate(() => {
+    const seen = { attached: false, visible: false, label: "" };
+    window.__copilotCursorSeen = seen;
+    const scan = (node) => {
+      const layer = node?.id === "eo-copilot-cursor-layer" ? node : node?.querySelector?.("#eo-copilot-cursor-layer");
+      if (!layer) return;
+      seen.attached = true;
+      if (!layer.hidden) seen.visible = true;
+      const label = layer.querySelector(".eo-copilot-label")?.textContent;
+      if (label) seen.label = label;
+    };
+    const observer = new MutationObserver((records) => {
+      for (const record of records) {
+        if (record.type === "childList") for (const node of record.addedNodes) if (node.nodeType === 1) scan(node);
+        if (record.type === "attributes" && record.target?.id === "eo-copilot-cursor-layer" && !record.target.hidden) {
+          seen.attached = true;
+          seen.visible = true;
+          const label = record.target.querySelector(".eo-copilot-label")?.textContent;
+          if (label) seen.label = label;
+        }
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+    window.__copilotCursorObserver = observer;
+  });
+  await page.click(ACCEPT);
+  await page.waitForSelector(ACCEPT, { state: "detached", timeout: FULL_RUN_MS });
+  const seen = await page.evaluate(() => {
+    window.__copilotCursorObserver?.disconnect();
+    return window.__copilotCursorSeen;
+  });
+  assert.equal(seen?.visible, true, "the copilot pointer layer was shown during the accept replay");
+  assert.equal(seen.label, "코파일럿");
+  assert.equal(await page.locator(CURSOR).count(), 0, "the pointer layer is gone after the replay");
+  assert.equal(await page.locator(PREVIEW_SELECTOR).count(), 0, "the preview clears after commit");
 }
 
 export async function finishPlay(page) {
@@ -100,19 +165,24 @@ export const copilotSlideSteps = [
     await page.waitForFunction(() => document.querySelectorAll("#slide-canvas-layer .slide-el").length === 0);
   }],
 
-  ["accepting a previewed object move commits immediately in-place and one undo restores it", async (page) => {
-    const answers = [
-      [{ op: "slide.add_element", element: textbox("옮길 글상자", { x: 60, y: 80 }) }],
-      [{ op: "slide.update", elements: [{ id: "el-1", ...textbox("옮길 글상자", { x: 520, y: 340 }) }] }],
-    ];
-    await askCopilot(page, "넣어 주세요", answers);
-    await acceptChange(page);
-    await finishPlay(page);
-    await page.click(KEEP);
+  ["accepting a previewed object move replays the pointer over the box, keeps the preview and one undo restores it", async (page) => {
+    const add = { op: "slide.update", elements: [{ id: "el-1", ...textbox("옮길 글상자", { x: 60, y: 80 }) }] };
+    const move = { op: "slide.update", elements: [{ id: "el-1", ...textbox("옮길 글상자", { x: 520, y: 340 }) }] };
+    await askCopilot(page, "넣어 주세요", [[add], [move]]);
+    await acceptChangeAnimated(page);
+    await page.waitForSelector("#slide-canvas-layer .slide-el");
     await askCopilot(page, "오른쪽 아래로 옮겨 주세요");
     const before = await boxOf(page, "#slide-canvas-layer .slide-el");
-    await acceptChange(page);
-    assert.equal(await page.locator(CURSOR).count(), 0, "previewed move commits atomically without cursor re-play");
+    await beginAcceptPlayback(page);
+    assert.equal(await page.getAttribute(CURSOR, "aria-hidden"), "true", "the pointer layer stays hidden from assistive tech");
+    assert.equal(await page.$eval(CURSOR, (el) => getComputedStyle(el).pointerEvents), "none", "the pointer layer accepts no pointer events");
+    // The pointer grabs the old box first: its selection box sits on the old rectangle.
+    await page.waitForFunction((rect) => Array.from(document.querySelectorAll("#eo-copilot-cursor-layer .eo-copilot-selection")).some((node) => {
+      const r = node.getBoundingClientRect();
+      return Math.abs(r.left - rect.left) < 3 && Math.abs(r.top - rect.top) < 3 && Math.abs(r.width - rect.width) < 3;
+    }), before, TICK);
+    await finishAcceptPlayback(page);
+    assert.equal(await page.locator(CURSOR).count(), 0, "the pointer layer is gone after the move replay");
     const after = await boxOf(page, "#slide-canvas-layer .slide-el");
     assert.ok(after.left > before.left + 100 && after.top > before.top + 100, "the box is at its new place");
     await undoLast(page);
@@ -203,7 +273,7 @@ export const copilotDocSteps = [
     await shot(page, "draft-discarded");
   }],
 
-  ["a previewed range replacement renders an opaque inline diff and commits atomically on 바꾸기 without cursor re-typing", async (page) => {
+  ["a previewed range replacement renders an opaque inline diff, replays the pointer while keeping it and commits on 바꾸기", async (page) => {
     await page.evaluate((texts) => {
       document.getElementById("doc-editor").innerHTML = texts.map((t) => `<p>${t}</p>`).join("");
     }, PARAGRAPHS);
@@ -211,9 +281,23 @@ export const copilotDocSteps = [
     await askCopilot(page, "둘째와 셋째 문단을 바꿔 주세요", [[op]]);
     assert.deepEqual(await paragraphTexts(page), PARAGRAPHS, "the document is untouched before 바꾸기");
     await page.waitForSelector(".eo-copilot-diff-block");
-    await acceptChange(page);
-    assert.equal(await page.locator(CURSOR).count(), 0, "no synthetic cursor re-types already-previewed range");
-    assert.equal(await page.locator(".eo-copilot-diff-block").count(), 0, "preview overlay clears atomically with commit");
+    await beginAcceptPlayback(page, ".eo-copilot-diff-block");
+    // The pointer drags over the replaced paragraphs: a selection box or the typing caret is inside the document.
+    await page.waitForFunction(() => {
+      const editor = document.getElementById("doc-editor")?.getBoundingClientRect();
+      if (!editor) return false;
+      const marks = [
+        ...document.querySelectorAll("#eo-copilot-cursor-layer .eo-copilot-selection"),
+        ...Array.from(document.querySelectorAll("#eo-copilot-cursor-layer .eo-copilot-text-caret")).filter((el) => !el.hidden),
+      ];
+      return marks.some((node) => {
+        const r = node.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && r.left >= editor.left - 2 && r.right <= editor.right + 2 && r.top >= editor.top - 30 && r.bottom <= editor.bottom + 30;
+      });
+    }, undefined, TICK);
+    await finishAcceptPlayback(page, ".eo-copilot-diff-block");
+    assert.equal(await page.locator(CURSOR).count(), 0, "the pointer layer is gone after the replacement replay");
+    assert.equal(await page.locator(".eo-copilot-diff-block").count(), 0, "preview overlay clears after the replay commits");
     assert.deepEqual(await paragraphTexts(page), [PARAGRAPHS[0], "새로 쓴 둘째 문단", "새로 쓴 셋째 문단", PARAGRAPHS[3]]);
     await undoLast(page);
     await page.waitForFunction((texts) => Array.from(document.querySelectorAll("#doc-editor > p:not(.manuscript-notice)")).map((p) => p.textContent).join("|") === texts.join("|"), PARAGRAPHS);

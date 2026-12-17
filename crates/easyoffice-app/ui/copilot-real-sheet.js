@@ -302,40 +302,49 @@
       const formatMenu = () => document.querySelector('[data-menu="format"] > .menu-title');
       const sheetFormatItem = (cmd) => () =>
         Array.from(document.querySelectorAll(`[data-menu="format"] [data-studio-menu-cmd="${cmd}"]`)).find((el) => (el.dataset.kinds || "").split(" ").includes("SHEET"));
+      // 리본 홈의 보이는 서식 단추·표시 형식 콤보를 먼저 쓴다. 레거시 메뉴는 숨겨진 리본이 아닌 창에서만 연다.
+      const visible = (el) => {
+        const rect = el?.getBoundingClientRect?.();
+        return Boolean(rect && rect.width > 0 && rect.height > 0);
+      };
+      const homeFormatButton = (kind) => () => {
+        const el = document.getElementById("btn-sheet-home-" + kind);
+        return visible(el) ? el : null;
+      };
+      const addFormatToggle = (kind, cmd, label, applied) => {
+        const home = document.getElementById("btn-sheet-home-" + kind);
+        if (visible(home)) {
+          steps.push({ act: "click", label, find: homeFormatButton(kind), expect: applied });
+          return;
+        }
+        const item = sheetFormatItem(cmd);
+        steps.push(
+          { act: "click", label: "서식 메뉴", find: formatMenu, expect: () => (item()?.getBoundingClientRect().height || 0) > 0 },
+          { act: "click", label, find: item, expect: applied },
+        );
+      };
 
       if (op.bold === true) {
-        const item = sheetFormatItem("home-bold");
-        steps.push(
-          { act: "click", label: "서식 메뉴", find: formatMenu, expect: () => (item()?.getBoundingClientRect().height || 0) > 0 },
-          { act: "click", label: "굵게", find: item, expect: () => { const now = store(); return coords.every((c) => BOLD.test(String(now[c]?.style?.fontWeight ?? ""))); } },
-        );
+        addFormatToggle("bold", "home-bold", "굵게", () => { const now = store(); return coords.every((c) => BOLD.test(String(now[c]?.style?.fontWeight ?? ""))); });
       }
       if (op.italic === true) {
-        const item = sheetFormatItem("home-italic");
-        steps.push(
-          { act: "click", label: "서식 메뉴", find: formatMenu, expect: () => (item()?.getBoundingClientRect().height || 0) > 0 },
-          { act: "click", label: "기울임꼴", find: item, expect: () => { const now = store(); return coords.every((c) => String(now[c]?.style?.fontStyle ?? "") === "italic"); } },
-        );
+        addFormatToggle("italic", "home-italic", "기울임꼴", () => { const now = store(); return coords.every((c) => String(now[c]?.style?.fontStyle ?? "") === "italic"); });
       }
       if (op.underline === true) {
-        const item = sheetFormatItem("home-underline");
-        steps.push(
-          { act: "click", label: "서식 메뉴", find: formatMenu, expect: () => (item()?.getBoundingClientRect().height || 0) > 0 },
-          { act: "click", label: "밑줄", find: item, expect: () => { const now = store(); return coords.every((c) => String(now[c]?.style?.textDecoration ?? "").includes("underline")); } },
-        );
+        addFormatToggle("underline", "home-underline", "밑줄", () => { const now = store(); return coords.every((c) => String(now[c]?.style?.textDecoration ?? "").includes("underline")); });
       }
       const fillHex = op.fill !== undefined ? normalizeHex(op.fill) : null;
       if (fillHex) {
         steps.push(
           { act: "setValue", label: "채우기 색 선택", find: () => document.getElementById("sheet-fill-input"), value: fillHex },
-          { act: "click", label: "채우기 색 적용", find: () => document.getElementById("btn-sheet-fill"), expect: () => { const now = store(); return coords.every((c) => Boolean(now[c]?.style?.backgroundColor)); } },
+          { act: "click", label: "채우기 색 적용", find: () => document.getElementById("btn-sheet-fill"), expect: () => { const now = store(); return coords.every((c) => Boolean(now[c]?.style?.fill)); } },
         );
       }
       const colorHex = op.color !== undefined ? normalizeHex(op.color) : null;
       if (colorHex) {
         steps.push(
           { act: "setValue", label: "글꼴 색 선택", find: () => document.getElementById("sheet-font-color-input"), value: colorHex },
-          { act: "click", label: "글꼴 색 적용", find: () => document.getElementById("btn-sheet-font-color"), expect: () => { const now = store(); return coords.every((c) => Boolean(now[c]?.style?.color)); } },
+          { act: "click", label: "글꼴 색 적용", find: () => document.getElementById("btn-sheet-font-color"), expect: () => { const now = store(); return coords.every((c) => Boolean(now[c]?.style?.fontColor)); } },
         );
       }
       const fmtSpec = op.numFmt !== undefined ? numFmtPlanFor(op.numFmt) : null;
@@ -365,11 +374,20 @@
           const now = store();
           return fmtBtn === "general" ? true : coords.every((c) => Boolean(now[c]?.style?.numFmt));
         };
+        const homeCombo = document.getElementById("sheet-numfmt-combo");
         if (toolbarEl) {
           steps.push({
             act: "click",
             label: `표시 형식 (${fmtBtn})`,
             find: () => document.querySelector(toolbarSel),
+            expect: expectNumFmt,
+          });
+        } else if (visible(homeCombo) && Array.from(homeCombo.options || []).some((option) => option.value === fmtBtn)) {
+          steps.push({
+            act: "setValue",
+            label: `표시 형식 (${fmtBtn})`,
+            find: () => document.getElementById("sheet-numfmt-combo"),
+            value: fmtBtn,
             expect: expectNumFmt,
           });
         } else {

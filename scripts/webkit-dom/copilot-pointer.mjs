@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
-import { acceptChange, askCopilot, finishPlay } from "./copilot.mjs";
+import { acceptChange, askCopilot, beginAcceptPlayback, finishAcceptPlayback, finishPlay } from "./copilot.mjs";
 
 // The copilot's pointer on a sheet's format, chart and row change, on the datasheet and on the board (PD-387), in a real WebKit with
 // real layout. What is measured is where the pointer's selection boxes really are: over the cells, the header, the button and the
@@ -48,26 +48,36 @@ const cellRect = (page, coord) => rectOf(page, `#pane-sheet td[data-cell="${coor
 const DATA = { op: "sheet.write", cells: [{ coord: "A1", raw: "항목" }, { coord: "B1", raw: "값" }, { coord: "A2", raw: "가" }, { coord: "B2", raw: "10" }, { coord: "A3", raw: "나" }, { coord: "B3", raw: "20" }] };
 
 export const copilotSheetPointerSteps = [
-  ["accepting a previewed sheet format commits atomically without cursor re-play", async (page) => {
+  ["accepting a previewed sheet format replays the pointer over the range and commits it", async (page) => {
     await askCopilot(page, "머리글에 서식을 주세요", [[DATA, { op: "sheet.format", range: "A1:B1", bold: true, fill: "#ffff00" }]]);
-    await acceptChange(page);
-    assert.equal(await page.locator("#eo-copilot-cursor-layer").count(), 0);
+    const a1 = await cellRect(page, "A1");
+    const b1 = await cellRect(page, "B1");
+    await beginAcceptPlayback(page);
+    await waitForSelection(page, "across", { left: a1.left, right: b1.right });
+    await finishAcceptPlayback(page);
+    assert.equal(await page.locator("#eo-copilot-cursor-layer").count(), 0, "the pointer layer is gone after the replay");
     await shot(page, "sheet-format");
     assert.match(await page.$eval('#pane-sheet td[data-cell="A1"]', (el) => el.getAttribute("style") || ""), /font-weight:\s*(600|bold)/);
   }],
 
-  ["accepting a previewed sheet chart commits atomically without cursor re-play", async (page) => {
+  ["accepting a previewed sheet chart replays the pointer over the range and commits it", async (page) => {
     await askCopilot(page, "차트를 넣어 주세요", [[DATA, { op: "sheet.chart", range: "A1:B3", chartType: "column", title: "값" }]]);
-    await acceptChange(page);
-    assert.equal(await page.locator("#eo-copilot-cursor-layer").count(), 0);
+    const a1 = await cellRect(page, "A1");
+    await beginAcceptPlayback(page);
+    await waitForSelection(page, "at", a1);
+    await finishAcceptPlayback(page);
+    assert.equal(await page.locator("#eo-copilot-cursor-layer").count(), 0, "the pointer layer is gone after the replay");
     await shot(page, "sheet-chart");
     assert.equal(await page.locator("#sheet-chart-layer > *").count(), 1);
   }],
 
-  ["accepting a previewed row insert commits atomically without cursor re-play", async (page) => {
+  ["accepting a previewed row insert replays the pointer over the header and commits it", async (page) => {
     await askCopilot(page, "둘째 줄 앞에 줄을 넣어 주세요", [[DATA, { op: "sheet.structure", action: "insert_rows", at: 2, count: 1 }]]);
-    await acceptChange(page);
-    assert.equal(await page.locator("#eo-copilot-cursor-layer").count(), 0);
+    const header = await rectOf(page, '#pane-sheet th[data-row="2"]');
+    await beginAcceptPlayback(page);
+    await waitForSelection(page, "header", header);
+    await finishAcceptPlayback(page);
+    assert.equal(await page.locator("#eo-copilot-cursor-layer").count(), 0, "the pointer layer is gone after the replay");
     await shot(page, "sheet-row-insert");
     assert.equal(await page.$eval('#pane-sheet td[data-cell="A3"]', (el) => el.textContent), "가", "the row moved down");
   }],
@@ -90,12 +100,15 @@ export const copilotBasePointerSteps = [
     assert.equal(await recordCount(page), 3);
   }],
 
-  ["accepting a previewed BASE record edit commits atomically without cursor re-play", async (page) => {
+  ["accepting a previewed BASE record edit replays the pointer over the cell and commits it", async (page) => {
     await seedBase(page);
     await askCopilot(page, "둘째 수량을 고쳐 주세요", [[{ op: "base.update_records", updates: [{ rowIndex: 1, values: { 수량: 20 } }] }]]);
-    // An edit of what is there is previewed first, then committed atomically on 바꾸기.
-    await acceptChange(page);
-    assert.equal(await page.locator("#eo-copilot-cursor-layer").count(), 0);
+    // An edit of what is there is previewed first, then replayed and committed on 바꾸기.
+    const cell = await rectOf(page, '#pane-base tr.base-grid-row[data-record-id="r2"] td[data-field-id="f2"]');
+    await beginAcceptPlayback(page);
+    await waitForSelection(page, "at", cell);
+    await finishAcceptPlayback(page);
+    assert.equal(await page.locator("#eo-copilot-cursor-layer").count(), 0, "the pointer layer is gone after the replay");
     await shot(page, "base-row");
     assert.equal(await page.evaluate(() => window.__EASYOFFICE_BASE_STUDIO__.getState().tables[0].records[1].values.f2), 20);
   }],

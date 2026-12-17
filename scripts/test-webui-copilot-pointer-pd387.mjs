@@ -37,11 +37,11 @@ const cases = [
 ];
 
 for (const [name, operations] of cases) {
-  test(`${name} preview commits atomically on 바꾸기 with the same result regardless of motion setting`, async () => {
+  test(`${name} preview replays the pointer on 바꾸기 with the same result regardless of motion setting`, async () => {
     const plain = await runSheet(operations, false);
     const shown = await runSheet(operations, true);
     assert.equal(plain.during, false, "reduced motion draws no pointer");
-    assert.equal(shown.during, false, "previewed review edits commit atomically without cursor re-play");
+    assert.equal(shown.during, true, "accepting a previewed review edit replays the copilot pointer");
     assert.equal(layerOf(shown.h.document), null, "no cursor layer left behind");
     assert.equal(shown.state, plain.state);
     assert.notEqual(shown.state, sheetState((await open({ module: "SHEET", run: () => answer([]) })).document), "the change did land");

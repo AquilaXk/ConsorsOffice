@@ -146,7 +146,7 @@ test("a chart is drawn as a frame and appears whole", async () => {
   assert.equal(layerOf(h.document), null);
 });
 
-test("accepting a previewed object move commits immediately in-place and one undo puts it back", async () => {
+test("accepting a previewed object move replays the pointer and one undo puts it back", async () => {
   let call = 0;
   const h = await slides(() => {
     call += 1;
@@ -160,7 +160,11 @@ test("accepting a previewed object move commits immediately in-place and one und
   const original = left();
   await h.send("오른쪽 아래로 옮겨 주세요");
   await h.begin();
-  assert.equal(layerOf(h.document), null, "previewed slide.update commits immediately without cursor re-play");
+  assert.ok(layerOf(h.document), "accepting a previewed slide.update replays with the copilot pointer");
+  assert.ok(h.document.querySelector(".eo-copilot-slide-stage-diff"), "the preview stays on screen while the move replays");
+  await h.play(4000);
+  assert.equal(layerOf(h.document), null, "the pointer layer is removed when the replay ends");
+  assert.equal(h.document.querySelector(".eo-copilot-slide-stage-diff"), null, "the preview clears after the replay commits");
   assert.equal(cards(h.document).length, 1);
   assert.notEqual(left(), original);
   assert.equal(cards(h.document)[0].classList.contains("eo-copilot-ghost"), false);
@@ -168,7 +172,7 @@ test("accepting a previewed object move commits immediately in-place and one und
   assert.equal(left(), original, "one undo puts it back");
 });
 
-test("accepting a previewed object removal deletes it immediately in one undo step", async () => {
+test("accepting a previewed object removal replays the pointer and deletes it in one undo step", async () => {
   let call = 0;
   const h = await slides(() => {
     call += 1;
@@ -180,6 +184,8 @@ test("accepting a previewed object removal deletes it immediately in one undo st
   assert.equal(cards(h.document).length, 1);
   await h.send("글상자를 지워 주세요");
   await h.begin();
+  assert.ok(layerOf(h.document), "accepting a previewed removal replays with the copilot pointer");
+  await h.play(4000);
   assert.equal(layerOf(h.document), null);
   assert.equal(cards(h.document).length, 0);
   await h.undo(1);
@@ -238,13 +244,17 @@ test("the layout is picked with the pointer, shown on the stage, and written at 
   assert.equal(stage.dataset.layout, before);
 });
 
-test("accepting previewed speaker notes commits immediately in one undo step", async () => {
+test("accepting previewed speaker notes replays the pointer and commits in one undo step", async () => {
   const h = await slides(() => answer([{ op: "slide.update", notes: "발표할 때 강조할 요점입니다" }]));
   const notes = h.document.getElementById("slide-presenter-notes");
   await h.send("노트를 써 주세요");
   await h.begin();
+  assert.ok(layerOf(h.document), "accepting previewed notes replays with the copilot pointer");
+  assert.ok(h.document.querySelector(".eo-copilot-slide-stage-diff"), "the preview stays while the notes replay");
+  await h.play(4000);
   assert.equal(notes.value, "발표할 때 강조할 요점입니다");
   assert.equal(layerOf(h.document), null);
+  assert.equal(h.document.querySelector(".eo-copilot-slide-stage-diff"), null);
   await h.undo(0);
   assert.equal(notes.value, "");
 });
@@ -305,12 +315,15 @@ async function range(op, motion = true) {
   return h;
 }
 
-test("accepting a previewed range replacement commits atomically in-place without erasing and re-typing", async () => {
+test("accepting a previewed range replacement replays the pointer while keeping the preview, then commits", async () => {
   const h = await range(rangeOp({ startIndex: 1, endIndex: 2 }, "새로 쓴 둘째 문단", "새로 쓴 셋째 문단"));
   assert.ok(h.document.querySelector(".eo-copilot-diff-block"), "diff overlay is visible before 바꾸기");
   await h.begin();
-  assert.equal(layerOf(h.document), null, "no cursor re-types already-previewed range");
-  assert.equal(h.document.querySelector(".eo-copilot-diff-block"), null, "diff overlay clears with commit");
+  assert.ok(layerOf(h.document), "accepting a previewed range shows the copilot pointer");
+  assert.ok(h.document.querySelector(".eo-copilot-diff-block"), "diff overlay stays while the replay runs");
+  await h.play(6000);
+  assert.equal(layerOf(h.document), null, "the pointer layer is removed when the replay ends");
+  assert.equal(h.document.querySelector(".eo-copilot-diff-block"), null, "diff overlay clears after the replay commits");
   assert.deepEqual(paragraphs(h.editor), ["첫째 문단", "새로 쓴 둘째 문단", "새로 쓴 셋째 문단", "넷째 문단"]);
   assert.equal(h.editor.querySelectorAll(".eo-copilot-ghost").length, 0);
   await h.undo(0);

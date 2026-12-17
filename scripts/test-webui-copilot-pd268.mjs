@@ -107,18 +107,27 @@ test("with reduced motion no pointer is drawn and the change is applied at once"
   assert.equal(editor.querySelector("p").textContent, "바뀐 문장");
 });
 
-test("accepting a previewed edit (바꾸기) commits immediately in-place without spawning a cursor to re-type", async () => {
-  const { document, userClick, send, assistants, editor } = await open({ motion: true, run: () => answer([replaceOp(0, "새로 쓴 문장입니다")]) });
-  const p = firstParagraph(editor, "옛 문장");
+test("accepting a previewed edit (바꾸기) replays the pointer and typing while keeping the preview, then commits", async () => {
+  const { document, userClick, send, play, assistants, editor } = await open({ motion: true, run: () => answer([replaceOp(0, "새로 쓴 문장입니다")]) });
+  firstParagraph(editor, "옛 문장");
   await send("고쳐 주세요");
   assert.ok(document.querySelector(".eo-copilot-diff-block"), "the inline diff preview is shown before 바꾸기");
   assert.equal(document.getElementById("eo-copilot-cursor-layer"), null);
-  await acceptProposal(document, userClick);
-  assert.equal(p.textContent, "새로 쓴 문장입니다", "바꾸기 commits in-place immediately");
-  assert.equal(document.querySelector(".eo-copilot-diff-block"), null, "preview overlay clears atomically with commit");
-  assert.equal(document.getElementById("eo-copilot-cursor-layer"), null, "no synthetic cursor re-types already-previewed text");
+  userClick(reviewButton(document, "accept"));
+  await flushAsyncTurns(6);
+  const layer = document.getElementById("eo-copilot-cursor-layer");
+  assert.ok(layer && layer.hidden === false, "accepting a previewed edit shows the copilot pointer");
+  assert.equal(layer.querySelector(".eo-copilot-label").textContent, "코파일럿");
+  assert.ok(document.querySelector(".eo-copilot-diff-block"), "the preview stays on screen while the replay runs");
+  for (let t = 0; t < 8000 && document.getElementById("eo-copilot-cursor-layer"); t += 16) await play(16);
+  await play(200);
+  assert.equal(editor.querySelector("p").textContent, "새로 쓴 문장입니다", "the accepted text is applied after the replay");
+  assert.equal(document.querySelector(".eo-copilot-diff-block"), null, "preview overlay clears after the replay commits");
+  assert.equal(document.getElementById("eo-copilot-cursor-layer"), null, "the pointer layer is removed when the replay ends");
+  assert.equal(reviewButton(document, "accept"), undefined, "the review is settled as accepted");
   assert.equal(document.getElementById("btn-copilot-send").getAttribute("aria-label"), "보내기");
   const undo = assistants()[0].querySelector(".eo-copilot-undo-btn");
+  assert.ok(undo);
   userClick(undo);
   await flushAsyncTurns(12);
   assert.equal(editor.querySelector("p").textContent, "옛 문장", "the whole turn is one undo");
@@ -511,6 +520,8 @@ test("acceptChange ignores concurrent double-click and handles async fingerprint
   let resolveVerify;
   let verifyCalls = 0;
   let applyCalls = 0;
+  let atomicApplyCalls = 0;
+  let clearPreviewCalls = 0;
   let shouldReject = false;
   const fakeActions = {
     getSelectionLabel: () => "",
@@ -529,12 +540,15 @@ test("acceptChange ignores concurrent double-click and handles async fingerprint
     },
     renderChangeList: () => h.document.createElement("div"),
     showDocPreview: () => {},
-    clearPreview: () => {},
+    clearPreview: () => { clearPreviewCalls += 1; },
     applyOperations: async () => {
+      atomicApplyCalls += 1;
+      return { applied: true, locations: [{ module: "HWP", label: "문단 1", paragraphIndex: 0 }] };
+    },
+    applyOperationsAnimated: async () => {
       applyCalls += 1;
       return { applied: true, locations: [{ module: "HWP", label: "문단 1", paragraphIndex: 0 }] };
     },
-    applyOperationsAnimated: async () => ({ applied: true, locations: [] }),
     pointAtPdfPages: async () => {},
     dryRunVerifyOperations: async () => ({ ok: true, issues: [] }),
     canUndoTurn: () => false,
@@ -582,6 +596,7 @@ test("acceptChange ignores concurrent double-click and handles async fingerprint
   const acceptBtn = reviewButton(h.document, "accept");
   const rejectBtn = reviewButton(h.document, "reject");
   assert.ok(acceptBtn && rejectBtn);
+  clearPreviewCalls = 0;
 
   // Double-click accept AND click reject while verifyFingerprintAsync is in flight.
   h.userClick(acceptBtn);
@@ -590,7 +605,9 @@ test("acceptChange ignores concurrent double-click and handles async fingerprint
   assert.equal(verifyCalls, 1, "concurrent clicks while verifyFingerprintAsync is in flight must be locked out");
   resolveVerify(true);
   await flushAsyncTurns(8);
-  assert.equal(applyCalls, 1, "applyOperations must execute exactly once");
+  assert.equal(applyCalls, 1, "applyOperationsAnimated must execute exactly once");
+  assert.equal(atomicApplyCalls, 0, "review acceptance goes through the animated path, not the atomic apply");
+  assert.equal(clearPreviewCalls, 1, "the preview clears after the animated accept settles");
   assert.equal(freshSend.getAttribute("aria-label"), "보내기");
 
   // Now test rejection of verifyFingerprintAsync: must be caught cleanly and reset running=false.

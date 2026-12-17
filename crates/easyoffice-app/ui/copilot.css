@@ -1896,7 +1896,15 @@ del.eo-copilot-del + ins.eo-copilot-ins {
   border: 1px solid var(--accent-strong);
   border-radius: var(--radius-sm);
   white-space: nowrap;
+  pointer-events: none;
+}
+.eo-copilot-range-diff-badge > .eo-copilot-overlay-actions {
   pointer-events: auto;
+}
+/* While a replay is running, the kept preview must not capture the pointer the copilot is driving. */
+.eo-copilot-preview-busy,
+.eo-copilot-preview-busy * {
+  pointer-events: none !important;
 }
 .eo-copilot-range-diff-badge--inside {
   top: 2px;

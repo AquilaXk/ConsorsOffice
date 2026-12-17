@@ -344,7 +344,7 @@
           panelExtras?.clearQueue?.();
           return;
         }
-        copilotActions.clearPreview();
+        // 미리보기는 재생 동안 남겨 두고, 적용이 끝난 뒤 각 수락 경로가 정리한다.
         shouldDrain = Boolean(await applyWork(change, curOps, token));
       } catch (err) {
         if (token !== getActiveRunToken()) return;
@@ -366,7 +366,8 @@
     async function accept(msg, { below = false } = {}) {
       await runVerifiedReview(msg, async (change, ops, token) => {
         const opsToApply = below ? copilotActions.insertBelowOperations(change.mod, ops) : ops;
-        const appliedRes = await copilotActions.applyOperations(change.mod, "edit", opsToApply, msg.id);
+        const appliedRes = await copilotActions.applyOperationsAnimated(change.mod, "edit", opsToApply, msg.id);
+        copilotActions.clearPreview();
         if (token !== getActiveRunToken()) return false;
         for (const entry of change.changes?.entries || []) {
           if (entryStatus(entry) === "pending") entry.status = "accepted";
@@ -385,7 +386,8 @@
     async function acceptItem(msg, entry) {
       if (!entry?.op || entryStatus(entry) !== "pending") return;
       await runVerifiedReview(msg, async (change, _curOps, token) => {
-        const appliedRes = await copilotActions.applyOperations(change.mod, "edit", [entry.op], msg.id);
+        const appliedRes = await copilotActions.applyOperationsAnimated(change.mod, "edit", [entry.op], msg.id);
+        copilotActions.clearPreview();
         if (token !== getActiveRunToken()) return false;
         if (!appliedRes.applied) {
           showPendingPreview(msg);

@@ -593,6 +593,7 @@
     function setBusy(busy) {
       const disabled = Boolean(busy);
       for (const box of overlays) {
+        box.classList.toggle("eo-copilot-preview-busy", disabled);
         if (typeof box.querySelectorAll !== "function") continue;
         for (const btn of box.querySelectorAll("button[data-copilot-item-action]")) {
           btn.disabled = disabled;

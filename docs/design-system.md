@@ -128,6 +128,15 @@ ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창�
 - **DOC 눈금자(C15)**: 세로 눈금자 폭 24px(`--ruler-v-size`), 모서리 탭 선택 상자 17×16px(`--ruler-tab-width`/`--ruler-tab-height`), 가로 눈금자 20px(`--ruler-size`). `#ruler-corner` 안에 단위 표시 `#ruler-corner-unit`과 `.ruler-tab-selector`를 두고, 보기 탭 `눈금자` 체크박스는 `#app[data-doc-ruler="hidden"]`으로 눈금자와 단위 칸을 숨기며 `localStorage["easyoffice.doc.rulerShown"]`에 기억합니다. 기본값은 표시입니다(참조 앱 기본 숨김 전환은 사용자 판단 항목).
 - **SLIDE 눈금자(C16)**: 가로 20px(`--slide-ruler-h-height`), 세로 25px(`--slide-ruler-v-width`), 세로 눈금자와 스테이지 사이 10px(`--slide-ruler-v-gap`). 눈금자는 스테이지 안쪽이 아니라 `#slide-stage-frame` 바깥의 가로 막대와 왼쪽 세로 막대에 그리고, 기본 표시(`ruler: true`)이며 슬라이드 중심을 0으로 양쪽에 같은 간격의 눈금·숫자를 그립니다. 스테이지 비율(`data-aspect`·`data-orientation`)은 프레임과 스테이지에 함께 반영합니다.
 
+## 4-6. 5단계 상태바·백스테이지·상황 메뉴·대화상자 (PD-504)
+
+5단계는 상태 표시줄, 로컬 파일 백스테이지, 리본 단축키 툴팁, 상황 메뉴 섹션, 셀 서식·페이지 설정 대화상자의 배치·치수를 기존 3모드 토큰 위에서 맞춥니다. 색은 새로 만들지 않습니다.
+
+- **상태 표시줄(C13)**: 높이 23px(`--statusbar-height`), 위 경계선, 글자 11px(`--statusbar-font-size`). 보기 아이콘 단추 32×20px(`--statusbar-view-btn-width`·`--statusbar-view-btn-height`), 100% 버튼 44×18px(`--statusbar-zoom-label-width`·`--statusbar-zoom-label-height`), ± 20px(`--zoom-slider-button-size`)를 유지합니다. 로컬 저장 상태는 `#status-save-state`와 `#app[data-save-state="saved|saving|unsaved"]`로 공유합니다.
+- **파일 백스테이지(C08)**: `#eo-file-backstage`가 화면 전체를 덮고 왼쪽 215px(`--backstage-side-width`), 본문 위 36px·좌 64px·우 48px 여백, 항목 32px(`--backstage-nav-item-height`)를 씁니다. 로컬 항목과 최근 문서·내 컴퓨터만 두며, 최근 목록은 `.file-backstage-recent-item` 한 줄에 아이콘·이름·종류/경로·시각을 둡니다.
+- **상황 메뉴(C10)**: `.context-menu`는 둥근 모서리(`--radius-lg`)와 왼쪽 `.md-icon`·오른쪽 `.md-shortcut`·`.md-sep` 구분선을 쓰고, 기존 `.md-item` 행과 키보드 이동을 유지합니다.
+- **대화상자(C11·C12·C23)**: `#sheet-numfmt-dialog` 570×560px(`--numfmt-dialog-width`·`--numfmt-dialog-height`), `#doc-page-setup-dialog` 550×640px(`--page-setup-dialog-width`·`--page-setup-dialog-height`), 화면 여백 32px(`--dialog-viewport-inset`). 두 대화상자는 제목·탭을 가운데 정렬하고 하단 단추를 `취소`(보조, 왼쪽)·`확인`(주, 오른쪽) 순서로 둡니다. 24px 컨트롤·12px 글자·12px 단추 간격·포커스 윤곽과 체크·라디오·스텝퍼 치수(`--checkbox-*`, `--radio-dot-size`, `--stepper-*`)는 그대로 유지합니다.
+
 ## 5. 새 화면을 만들 때
 
 1. 색은 위 토큰만, 간격·반경은 `--space-*`·`--radius-*`.

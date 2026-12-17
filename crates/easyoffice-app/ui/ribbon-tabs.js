@@ -468,13 +468,14 @@
     }
   }
 
-  function makeClipboardButton(cmd, label, sprite, shortcut) {
+  function makeClipboardButton(cmd, label, iconName, shortcut) {
     const btn = el("button", "tb-btn eo-home-clipboard-command");
     btn.type = "button";
     btn.dataset.studioCmd = cmd;
     btn.setAttribute("aria-label", label);
     btn.title = shortcut ? label + " (" + shortcut + ")" : label;
-    const icon = el("span", "tb-sprite icon-" + sprite);
+    const icon = el("span", "tb-icon-svg");
+    icon.dataset.icon = iconName;
     icon.setAttribute("aria-hidden", "true");
     btn.appendChild(icon);
     btn.appendChild(el("span", "tb-label", label));
@@ -509,6 +510,7 @@
     row1.replaceChildren(cut, copy);
     row2.replaceChildren(...formatPainters.filter(Boolean));
     group.replaceChildren(paste, side);
+    host.__EASYOFFICE_ICONS__?.applyIcons?.(document, group);
     return group;
   }
 
@@ -541,7 +543,7 @@
       wireSlideClipboardButton(paste, "clip-paste");
       wireSlideClipboardButton(cut, "clip-cut");
       wireSlideClipboardButton(copy, "clip-copy");
-      const painters = [bar.querySelector("#btn-slide-format-painter"), bar.querySelector("#btn-slide-anim-painter")].filter(Boolean);
+      const painters = [bar.querySelector("#btn-slide-format-painter")].filter(Boolean);
       return assembleClipboard(group, paste, cut, copy, painters);
     }
     paste = group.querySelector(".tb-paste") || group.querySelector('[data-studio-cmd="clip-paste"]');

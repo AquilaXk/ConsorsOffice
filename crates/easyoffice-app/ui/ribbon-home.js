@@ -568,7 +568,7 @@
       host.__EASYOFFICE_SLIDE_RUN_ACT__?.("text-anchor:" + next);
     });
     paraGroup.appendChild(anchorBtn);
-    const dirBtn = makeInsetButton("eo-home-icon-btn", "텍스트 방향", "text-cursor", "텍스트 방향");
+    const dirBtn = makeInsetButton("eo-home-icon-btn", "텍스트 방향", "text-direction", "텍스트 방향");
     addCaret(dirBtn);
     dirBtn.addEventListener("click", () => {
       const canvas = host.__EASYOFFICE_SLIDE_CANVAS__;
@@ -884,11 +884,26 @@
     return g;
   }
 
+  function attachAnimationCopy(body) {
+    const btn = byId("btn-slide-anim-painter");
+    if (!btn) return;
+    const row = body.querySelector(".eo-ribbon-tab-group .eo-ribbon-tab-group-row");
+    if (!row) return;
+    const label = btn.querySelector(".eo-ribbon-btn-label");
+    if (label) label.textContent = "애니메이션\n복사";
+    const optionBtn = [...row.querySelectorAll(".eo-ribbon-btn")].find((b) => b.getAttribute("aria-label") === "옵션");
+    row.insertBefore(btn, optionBtn || null);
+    host.__EASYOFFICE_ICONS__?.applyIcons?.(document, btn);
+  }
+
   function decorateTab(module, key, body) {
     if (module !== "SLIDE" || !body) return;
     if (key === "design") body.appendChild(buildThemeGallery());
     else if (key === "transition") body.appendChild(buildTransitionGroup());
-    else if (key === "animation") body.appendChild(buildAnimationGroup());
+    else if (key === "animation") {
+      body.appendChild(buildAnimationGroup());
+      attachAnimationCopy(body);
+    }
   }
 
   function apply(module, tab) {

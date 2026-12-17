@@ -89,7 +89,7 @@
           cmd("용지\n방향", "file-doc", MENU("layout-orientation"), { dropdown: true }),
           cmd("크기", "settings", MENU("layout-paper")),
           cmd("단", "columns-3", MENU("layout-columns"), { dropdown: true }),
-          cmd("텍스트\n방향", "text-cursor", COMMAND("doc.text-direction")),
+          cmd("텍스트\n방향", "text-direction", COMMAND("doc.text-direction")),
           cmd("나누기", "file-plus", MENU("doc-mod-page-break"), { dropdown: true }),
           cmd("페이지\n설정", "settings", MENU("layout-paper")),
         ]),
@@ -523,6 +523,9 @@
     if (!body) return;
     const signature = `${module}:${key}`;
     if (renderedTab !== signature) {
+      const parked = document.getElementById("btn-slide-anim-painter");
+      const slot = document.getElementById("eo-slide-anim-copy-slot");
+      if (parked && slot && body.contains(parked)) slot.appendChild(parked);
       renderedTab = signature;
       while (body.firstChild) body.firstChild.remove();
       body.setAttribute("aria-labelledby", `eo-ribbon-tab-${module.toLowerCase()}-${key}`);

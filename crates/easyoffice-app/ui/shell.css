@@ -1863,30 +1863,37 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
   align-self: stretch;
   min-width: var(--ribbon-btn-min-width);
   height: auto;
-  padding: var(--ribbon-btn-padding-y) var(--ribbon-toolbar-btn-padding-x);
+  padding: 0 var(--ribbon-toolbar-btn-padding-x);
+}
+#app[data-eo-ribbon-chrome="true"] #icon-toolbar .eo-home-clipboard .eo-home-clipboard-paste .tb-icon-svg,
+#app[data-eo-ribbon-chrome="true"] #slide-toolbar .eo-home-clipboard .eo-home-clipboard-paste .tb-icon-svg,
+#app[data-eo-ribbon-chrome="true"] #icon-toolbar .eo-home-clipboard .eo-home-clipboard-paste .tb-icon-svg .eo-icon,
+#app[data-eo-ribbon-chrome="true"] #slide-toolbar .eo-home-clipboard .eo-home-clipboard-paste .tb-icon-svg .eo-icon {
+  width: var(--icon-size-ribbon-wide);
+  height: var(--icon-size-ribbon-wide);
 }
 #app[data-eo-ribbon-chrome="true"] #icon-toolbar .eo-home-clipboard .eo-home-clipboard-command,
 #app[data-eo-ribbon-chrome="true"] #slide-toolbar .eo-home-clipboard .eo-home-clipboard-command {
   flex-direction: row;
   align-items: center;
   justify-content: flex-start;
-  gap: 0;
+  gap: var(--space-1);
   min-width: 0;
   height: var(--space-10);
   padding: 0;
 }
 #app[data-eo-ribbon-chrome="true"] #icon-toolbar .eo-home-clipboard .eo-home-clipboard-command .tb-sprite,
 #app[data-eo-ribbon-chrome="true"] #slide-toolbar .eo-home-clipboard .eo-home-clipboard-command .tb-sprite {
-  width: var(--space-8);
-  height: var(--space-8);
+  width: var(--icon-size-toolbar);
+  height: var(--icon-size-toolbar);
   transform: none;
 }
 #app[data-eo-ribbon-chrome="true"] #icon-toolbar .eo-home-clipboard .eo-home-clipboard-command .tb-icon-svg,
 #app[data-eo-ribbon-chrome="true"] #slide-toolbar .eo-home-clipboard .eo-home-clipboard-command .tb-icon-svg,
 #app[data-eo-ribbon-chrome="true"] #icon-toolbar .eo-home-clipboard .eo-home-clipboard-command .tb-icon-svg .eo-icon,
 #app[data-eo-ribbon-chrome="true"] #slide-toolbar .eo-home-clipboard .eo-home-clipboard-command .tb-icon-svg .eo-icon {
-  width: var(--space-8);
-  height: var(--space-8);
+  width: var(--icon-size-toolbar);
+  height: var(--icon-size-toolbar);
 }
 #app[data-eo-ribbon-chrome="true"] #icon-toolbar .eo-home-clipboard .tb-label,
 #app[data-eo-ribbon-chrome="true"] #slide-toolbar .eo-home-clipboard .tb-label {

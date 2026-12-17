@@ -299,7 +299,7 @@
         { sep: true },
         { label: "글꼴…", icon: "font", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_FONT_DIALOG__?.open(getDocRuns?.(), document); } },
         { label: "단락…", icon: "paragraph", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_LINE_SPACING__?.openParagraphDialog(document, getDocRuns?.()); } },
-        { label: "텍스트 방향…", icon: "text-cursor", edits: true, run: () => toggleTextDirection() },
+        { label: "텍스트 방향…", icon: "text-direction", edits: true, run: () => toggleTextDirection() },
         { label: "기호 삽입…", icon: "symbols", edits: true, run: openSymbol },
         { sep: true },
         { label: "하이퍼링크", icon: "link", shortcut: "Ctrl+K", edits: true, run: () => { if (!refuseEditIfBlocked()) getDocLink?.()?.open?.(); } },

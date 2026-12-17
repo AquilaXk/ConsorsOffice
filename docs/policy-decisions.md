@@ -8779,6 +8779,20 @@
 - **Verified by** `node scripts/check-repo-hygiene.mjs`(통과), 전체 Node 시험, Semgrep CI 인자 0건, 실 WebKit 4 shard·`EO_ONLY=zoom` 전체 통과, PD-299·PD-302 엔진 기본값 재확인 통과 — 수치는 `.scratch/report-ci-c17-fix.md`에 적는다.
 - **Revisit when** S3 서브행 픽셀 오프셋 보존, 엔진 기본 22/72px와 화면 16/68px 정책 통일, 4단계 리본·눈금자와의 병합 충돌 정리, 또는 SLIDE 확대 시 접근성·키보드 포커스 앵커를 다룰 때.
 
+## PD-504: 타이틀바 오른쪽 업데이트 알림 버튼
+
+- **Status** Implemented (QA 요청 2026-12-17). UI: `crates/easyoffice-app/ui/{update-notice.js,home.css}`, `scripts/test-webui-update-notice.mjs`, `docs/{policy-decisions.md,design-system.md,architecture.md,DEVELOPMENT.md}`, `THIRD_PARTY_NOTICES.md`.
+- **Context** 업데이트 확인·상태·알림 카드·서명된 설치·재시작 흐름(PD-103)은 이미 있었다. 새 릴리스를 알릴 때 참조 앱처럼 타이틀바 맨 오른쪽에 설치·재시작 버튼을 한 표면 더 두되, 확인 주기·상태·설치 절차는 기존 구현을 그대로 재사용한다. 이번 범위는 표면 추가뿐이며 확인·다운로드·설치·재시작 로직과 카드 동작은 바꾸지 않는다.
+- **Decision (`PD-504`)**
+  1. **표면**: `update-notice.js`가 데스크톱 셸에서만 `button.update-pill`을 만들어 `.topbar-actions`의 맨 끝(타이틀바 오른쪽 끝)에 붙입니다. 기본은 숨김이며 글자는 "설치하고 다시 시작", 툴팁은 "새 버전 x.y.z 사용 가능"입니다.
+  2. **같은 상태·조건**: 표시 여부는 카드와 같은 `shown` 조건(`status !== "idle"`이고 그 버전을 숨기지 않음)에 더해 현재 상태가 `available`일 때만 켭니다. 최신이면 숨기고, "나중에"·Esc로 카드를 숨기면 버튼도 함께 숨기며, 더 새 버전이 오면 다시 보입니다. 다운로드·설치·오류·재시작 보류 상태에서는 기존 카드가 진행·재시도·안내를 맡습니다.
+  3. **같은 설치 흐름**: 클릭하면 카드의 기본 버튼과 같은 `installUpdate()`·`install_update` 명령을 호출하고 같은 `pending` 잠금·저장 안 된 창 거부·오류 표시를 탑니다. 별도 확인 타이머·두 번째 업데이트 상태·새 셸 명령·capability를 만들지 않았고 기존 카드 동작은 그대로입니다.
+  4. **스타일**: `home.css`의 `.update-pill`은 기본 버튼 토큰(`--accent-strong`, `--ui-text-on-accent`, 다크 `--ui-bg`, 호버 `--ui-primary-hover`, 비활성 `--ui-surface-muted`/`--ui-text-muted`/`--ui-border-strong`)과 `--control-height-sm`·`--radius-pill`·`--space-*`·`--font-size-sm`만 씁니다. 참조 앱 색상은 가져오지 않았습니다.
+- **오픈소스 구현 판단** (1) 허용 라이선스 외부 패키지·런타임은 새로 넣지 않았다. (2) 기존 의존성·자체 모듈 재사용: `update-notice.js`의 같은 `view`·`pending`·`installUpdate()`와 Rust 셸의 기존 `get_update_notice`·`install_update`·`update_check.rs`를 그대로 쓴다. (3) 후보 4곳(Tauri 업데이트 플러그인 공식 예제 Apache-2.0 1.8k별, React 데스크톱 클라이언트 Apache-2.0 271별, 헤더 업데이트 배지 React 앱 MIT 41별, Tauri 업데이트 알림 컴포넌트 MIT 1별)의 원본 소스를 읽어 버튼 표시 조건·진행 중 비활성·"설치하고 다시 시작" 동작만 대조했다. 모두 React·Svelte 런타임이나 자체 확인 타이머·상태를 전제로 해 기존 바닐라 상태와 중복되므로 코드를 복사하지 않았다. 이식한 외부 코드 0줄이며 `update-notice.js` 18줄 추가·3줄 수정, `home.css` 40줄 추가, `test-webui-update-notice.mjs` 69줄 추가·2줄 수정은 직접 작성했다.
+- **Trade-offs** 버튼은 `available` 상태에서만 보이고 나머지 진행·오류·재시작 보류는 카드가 맡는다. "나중에"·Esc는 카드와 버튼을 함께 이번 실행 동안 숨긴다. HWP 임베드 창은 `#menu-bar`를 숨기므로 버튼도 보이지 않고 카드만 남는다. 버튼 폭만큼 타이틀바 오른쪽 영역이 넓어져 좁은 창에서는 가운데 파일명이 먼저 줄어든다.
+- **Alternatives rejected** 타이틀바 밖 고정 오버레이(오른쪽 끝 요구와 어긋남), 두 번째 업데이트 확인 타이머·상태(확인·상태 중복), 버튼 안 진행률 표시(카드와 중복, 기존 카드 동작 변경), 참조 앱 색상 복제(토큰 체계 위반), 카드의 "나중에"를 무시하고 버튼만 계속 표시(두 표면의 표시 조건 불일치).
+- **Verified by** `node scripts/check-repo-hygiene.mjs`, `node --test scripts/test-webui-update-notice.mjs`(16/16), `node --test scripts/test-*.mjs`(Node 26.15.0, 3722건 중 3707 통과·15 실패: `test-hwp-studio-ko-overrides`는 main과 같은 기존 실패, real-chrome 2파일 14건은 부하 중 기동 실패라 재실행 15/15 통과), 실 WebKit 전체 게이트(467단계 중 436 통과·31 실패, 실패는 모두 업데이트 알림과 무관한 기존 시트·문서·한글·슬라이드 단계), Semgrep 로컬 0건(1.189.0), `.scratch/shots-app-update-pill/` 라이트·다크·업데이트 있음/없음 전/후 캡처. Rust 파일은 바꾸지 않았고 `cargo build -p easyoffice-app`는 실 WebKit 게이트용으로 실행했다.
+- **Revisit when** 업데이트 버튼을 진행률 표시나 호버 안내로 확장할 때, HWP 임베드 창에도 타이틀바 표면을 둘 때, 5단계 상단 크롬·상태바 배치를 바꿀 때.
 ## PD-505: 코파일럿 검토(review) 수락에도 가상 커서 재생
 
 - **Status** Implemented (QA 요청 2026-12-17). UI: `crates/easyoffice-app/ui/{copilot-edit-mode.js,copilot-preview.js,copilot-real-sheet.js,copilot.css}`, `scripts/webkit-dom/{copilot.mjs,copilot-pointer.mjs,copilot-real.mjs}`, `scripts/test-webui-copilot-{pd268,pd304,pointer-pd387}.mjs`.

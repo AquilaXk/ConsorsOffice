@@ -488,6 +488,7 @@
   }
 
   function assembleClipboard(group, paste, cut, copy, formatPainters) {
+    paste.classList.remove("eo-home-clipboard-command");
     paste.classList.add("eo-home-clipboard-paste");
     for (const btn of [paste, cut, copy, ...formatPainters]) {
       if (!btn) continue;

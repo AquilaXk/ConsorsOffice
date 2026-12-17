@@ -118,7 +118,19 @@
     });
 
     if (typeof host.ResizeObserver === "function") {
-      const ro = new host.ResizeObserver(refresh);
+      // Changing the scroll padding on the toolbar from inside a ResizeObserver callback gives the observer
+      // new sizes for the same frame; refresh in the next animation frame instead.
+      let refreshQueued = false;
+      const ro = new host.ResizeObserver(() => {
+        if (refreshQueued) return;
+        refreshQueued = true;
+        const run = () => {
+          refreshQueued = false;
+          refresh();
+        };
+        if (typeof host.requestAnimationFrame === "function") host.requestAnimationFrame(run);
+        else host.setTimeout(run, 0);
+      });
       ro.observe(toolbar);
       ro.observe(track);
     }

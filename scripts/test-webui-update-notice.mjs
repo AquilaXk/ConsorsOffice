@@ -86,8 +86,8 @@ test("a newer release shows the update button left of Copilot and starts the sam
   assert.equal(pill.dataset.label, "idle");
   assert.deepEqual(
     [...pill.querySelectorAll(".update-pill__label")].map((node) => [node.className, node.textContent]),
-    [["update-pill__label update-pill__label--idle", "업데이트 하기"], ["update-pill__label update-pill__label--action", "설치하고 다시 시작"]],
-    "the resting label is '업데이트 하기' and the hover label is '설치하고 다시 시작'",
+    [["update-pill__label update-pill__label--idle", "업데이트 설치"], ["update-pill__label update-pill__label--action", "설치하고 다시 시작"]],
+    "the resting label is '업데이트 설치' and the hover label is '설치하고 다시 시작'",
   );
   assert.equal(pill.title, "새 버전 1.2.0 사용 가능");
   userClick(pill);
@@ -100,15 +100,15 @@ test("a newer release shows the update button left of Copilot and starts the sam
 
 test("the update button swaps its label on hover and keyboard focus and returns when left", async () => {
   const { pill } = await openWithNotice();
-  assert.equal(pill.dataset.label, "idle", "resting state shows '업데이트 하기'");
+  assert.equal(pill.dataset.label, "idle", "resting state shows '업데이트 설치'");
   pill.dispatchEvent({ type: "mouseenter" });
   assert.equal(pill.dataset.label, "action", "hover shows '설치하고 다시 시작'");
   pill.dispatchEvent({ type: "mouseleave" });
-  assert.equal(pill.dataset.label, "idle", "leaving the button returns to '업데이트 하기'");
+  assert.equal(pill.dataset.label, "idle", "leaving the button returns to '업데이트 설치'");
   pill.focus();
   assert.equal(pill.dataset.label, "action", "keyboard focus shows '설치하고 다시 시작'");
   pill.blur();
-  assert.equal(pill.dataset.label, "idle", "blur returns to '업데이트 하기'");
+  assert.equal(pill.dataset.label, "idle", "blur returns to '업데이트 설치'");
 });
 
 test("the title bar button shares the card's visibility condition: latest, later and non-desktop hide it", async () => {

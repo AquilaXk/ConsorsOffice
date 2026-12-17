@@ -168,10 +168,10 @@
   --ribbon-tab-body-padding-x: var(--space-4);
   --ribbon-tab-body-gap: var(--space-2);
   --ribbon-caret-size: var(--space-3);
-  /* 홈 탭 서식 리본(2단계 C05·C07): 참조 보고서 1-1·C05 실측. 글꼴 157×24, 크기 68×24(값+pt+스테퍼), SHEET 크기 콤보 48×24, 표시 형식 114×24. */
+  /* 홈 탭 서식 리본(2단계 C05·C07): 참조 보고서 1-1·C05 실측. 글꼴 157×24, 크기 70×24(값+pt+20px 스테퍼), SHEET 크기 콤보 48×24, 표시 형식 114×24. */
   --ribbon-home-control-height: var(--control-height-sm);
   --ribbon-home-font-width: 157px;
-  --ribbon-home-size-width: 68px;
+  --ribbon-home-size-width: 70px;
   --ribbon-home-size-input-width: 28px;
   --ribbon-home-size-select-width: 48px;
   --ribbon-home-format-width: 114px;

@@ -128,7 +128,7 @@ test("SLIDE size box keeps 18 with its pt suffix in one box, parses a value with
 
 test("DOC·SLIDE 홈 리본 크기 상자도 값과 pt를 한 상자에 두고 숨김 규칙과 폭 토큰이 이를 수용한다", () => {
   const tokens = new Map([...tokensCss.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/gi)].map((m) => [m[1], m[2].trim()]));
-  assert.equal(tokens.get("--ribbon-home-size-width"), "68px");
+  assert.equal(tokens.get("--ribbon-home-size-width"), "70px");
   assert.equal(tokens.get("--ribbon-home-size-input-width"), "28px");
   assert.equal(tokens.get("--ribbon-home-size-select-width"), "48px");
   const rules = styleRules(shellCss);

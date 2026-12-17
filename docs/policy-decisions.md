@@ -8877,8 +8877,8 @@
 - **Context** DOC·SLIDE 홈 리본의 글자 크기 상자는 6af0e24c에서 만든 `.sb-size-unit` 인라인 접미사를 `shell.css`의 홈 전용 숨김 규칙(`width: 0; font-size: 0; flex: 0 0 0`)이 다시 가려 값(`10.0`, `18`)만 보였다. 같은 앱의 문서 도구줄·한글 창·Pages 창은 값과 `pt`를 함께 보여 홈 리본만 단위가 빠졌다.
 - **Decision (`PD-511`)**
   1. **값+단위 한 상자**: 기능·문구·단위 표시가 참조 앱과 충돌하면 공식 한국어판 기준을 따른다. 참조 앱 홈 화면은 값만 보이지만, 공식 한국어판의 "값과 단위를 한 입력 상자에" 규칙에 따라 DOC·SLIDE 홈 리본 글자 크기 칸은 `10.0`·`pt`·스테퍼를 한 `.sb-size-group` 안에 둔다. `shell.css`의 단위 숨김 규칙을 지우고 입력 글자 크기를 컨트롤 기준 12px(`--control-font-size`)로 맞춘다.
-  2. **폭 토큰**: DOC·SLIDE 홈 크기 상자 폭 `--ribbon-home-size-width`를 48px에서 68px로, 입력칸 폭 `--ribbon-home-size-input-width`를 26px에서 28px로 넓혀 `10.0`+`pt`+20px 스테퍼가 잘리지 않게 한다. 단위 없이 값만 쓰는 SHEET 홈 크기 콤보는 별도 토큰 `--ribbon-home-size-select-width` 48px를 써서 기존 48×24px 폭을 유지한다.
-- **Trade-offs** 참조 앱 실측 폭(48px)보다 DOC·SLIDE 크기 상자가 20px 넓어져 글꼴 콤보 뒤 그룹 폭이 그만큼 늘어난다(1302px 홈 폭에서는 넘침 없음). 대신 값과 단위를 한 상자에 보이며 1000px 좁은 창에서는 도구줄 스크롤로 처리한다. SHEET 콤보 폭은 바꾸지 않는다.
+  2. **폭 토큰**: DOC·SLIDE 홈 크기 상자 폭 `--ribbon-home-size-width`를 48px에서 70px로, 입력칸 폭 `--ribbon-home-size-input-width`를 26px에서 28px로 넓혀 `10.0`+`pt`+20px 스테퍼가 잘리지 않게 한다. 단위 없이 값만 쓰는 SHEET 홈 크기 콤보는 별도 토큰 `--ribbon-home-size-select-width` 48px를 써서 기존 48×24px 폭을 유지한다.
+- **Trade-offs** 참조 앱 실측 폭(48px)보다 DOC·SLIDE 크기 상자가 22px 넓어져 글꼴 콤보 뒤 그룹 폭이 그만큼 늘어난다(1302px 홈 폭에서는 넘침 없음). 대신 값과 단위를 한 상자에 보이며 1000px 좁은 창에서는 도구줄 스크롤로 처리한다. SHEET 콤보 폭은 바꾸지 않는다.
 - **Alternatives rejected** 참조 앱처럼 `pt`를 숨기고 값만 보이기(공식 한국어판 단위 표시 기준과 충돌), 단위를 별도 칸으로 분리(한 입력 상자 기준과 충돌), 48px 안에 억지로 넣기(12px 글자로 `10.0`+`pt`+20px 스테퍼가 겹치거나 잘림), 공용 `--ribbon-home-size-width`를 키워 SHEET 크기 콤보까지 넓히기(값만 쓰는 SHEET 기준 폭 훼손).
 - **Verified by** `node --test scripts/test-webui-font-size-pt-box.mjs scripts/test-webui-ribbon-home-phase2.mjs`, 실 WebKit `.scratch/shots-fix/` 전후 캡처와 측정값, 전체 검증 결과는 `.scratch/report-official-ux-defects-fix.md`에 적는다.
 - **Revisit when** 참조 앱 홈 리본이 값+단위를 한 상자에 표시하거나, 홈 리본 글자 크기 상자 폭을 다시 조정할 때.

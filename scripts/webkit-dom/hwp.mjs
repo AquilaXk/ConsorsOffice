@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import path from "node:path";
-import { acceptChange, askCopilot, undoLast } from "./copilot.mjs";
+import { acceptChange, askCopilot, beginAcceptPlayback, finishAcceptPlayback, undoLast } from "./copilot.mjs";
 import { REPO } from "./support.mjs";
 
 // The embedded Hangul editor (the real hwp-studio bundle, a real HWP document) under the Copilot's two editor-side features, in a real
@@ -167,13 +167,18 @@ export const hwpPointerSteps = [
     }
   }],
 
-  ["accepting a previewed HWP replacement commits atomically without cursor re-play and one undo restores it", async (page) => {
+  ["accepting a previewed HWP replacement replays the pointer over the paragraph while keeping the preview and one undo restores it", async (page) => {
     const doc = await openSampleWithPanel(page);
     const at = plainParagraph(doc);
     await askCopilot(page, "다듬어 주세요", [[{ op: "doc.replace_paragraphs", replacements: [{ index: at, text: "즉시 반영된 문단" }] }]]);
-    await acceptChange(page);
+    await beginAcceptPlayback(page);
+    await page.waitForFunction(() => Array.from(document.querySelectorAll("#eo-copilot-cursor-layer .eo-copilot-selection")).some((node) => {
+      const r = node.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    }), undefined, { timeout: 20000 });
+    await finishAcceptPlayback(page);
     await page.waitForSelector(UNDO_CHIP);
-    assert.equal(await page.locator("#eo-copilot-cursor-layer").count(), 0, "previewed HWP replace commits atomically without cursor re-play");
+    assert.equal(await page.locator("#eo-copilot-cursor-layer").count(), 0, "the pointer layer is gone after the HWP replacement replay");
     assert.equal((await documentOf(page)).paragraphs[at].text, "즉시 반영된 문단");
     await undoLast(page);
     await page.waitForFunction(async ({ idx, expected }) => {

@@ -37,7 +37,7 @@ function actions({ restore, epoch }) {
     activatePane: async () => {},
     captureWorkspaceSnapshot: () => ({ snapshot: true }),
     restoreWorkspaceSnapshot: async (...args) => {
-      calls.push(args[0]);
+      calls.push({ snap: args[0], options: args[2] });
       return restore();
     },
     commitDeferredUndoSnapshot: () => {},
@@ -55,6 +55,7 @@ test("a failed operation list restores the snapshot and throws the original erro
   const { instance, calls } = actions({ restore: async () => {}, epoch: () => 1 });
   await assert.rejects(instance.applyOperations("SHEET", "edit", failing, "t"), /지원하지 않는 코파일럿 작업/);
   assert.equal(calls.length, 1);
+  assert.equal(calls[0].options?.source, "internal-rollback", "a failed apply restores silently as an internal rollback");
 });
 
 test("a restore that fails is reported with the original error", async () => {

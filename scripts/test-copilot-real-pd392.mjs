@@ -66,7 +66,7 @@ function turnOf({ realRuns = [], performed = [] } = {}) {
       calls.push(["internal", ops.map((o) => o.id), options.noCommit === true]);
       return { applied: true, locations: [{ label: "내부 " + ops.map((o) => o.id).join("") }] };
     },
-    restoreSnapshot: async () => calls.push(["restore"]),
+    restoreSnapshot: async (_snap, _res, options) => calls.push(["restore", options?.source]),
     beginGroup: () => calls.push(["begin"]),
     endGroup: () => calls.push(["end"]),
     commit: (snap, id) => calls.push(["commit", snap, id]),
@@ -107,7 +107,11 @@ test("a stop ends the turn where it is, and a discard puts the turn's snapshot b
   const discarded = turnOf({ realRuns: [() => ({ completed: 1, locations: [], rest: ops("b"), aborted: "discard" })] });
   const b = await discarded.turn.apply("DOC", "edit", ops("a", "b"), "t1", [{ real: true, ops: ops("a", "b") }], "snap");
   assert.equal(b.discarded, true);
-  assert.deepEqual(discarded.calls.filter((c) => c[0] === "restore" || c[0] === "commit").map((c) => c[0]), ["restore"]);
+  assert.deepEqual(
+    discarded.calls.filter((c) => c[0] === "restore" || c[0] === "commit"),
+    [["restore", "internal-rollback"]],
+    "discarding a turn restores silently as an internal rollback",
+  );
 });
 
 test("the segments that the pointer cannot do are performed as before and applied without a commit", async () => {

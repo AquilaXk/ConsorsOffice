@@ -259,7 +259,7 @@ select:focus-visible,
 .slide-thumb.active { border-left-color: transparent; background: transparent; color: var(--ui-text); font-weight: 600; }
 .slide-thumb.active .slide-thumb-num { color: var(--accent-slide); font-weight: 700; }
 .slide-thumb.active .slide-thumb-preview { outline: 3px solid var(--accent-slide); outline-offset: 0; }
-.slide-main-col { position: relative; display: flex; flex-direction: column; justify-content: center; gap: var(--space-5); min-width: 0; min-height: 0; padding: var(--space-6) var(--slide-workspace-padding-right) var(--space-6) var(--slide-workspace-padding-left); overflow-y: auto; }
+.slide-main-col { position: relative; display: flex; flex-direction: column; justify-content: center; gap: var(--space-5); min-width: 0; min-height: 0; padding: var(--space-6) var(--slide-workspace-padding-right) var(--space-6) var(--slide-workspace-padding-left); overflow: auto; }
 .pdf-page-card {
   position: relative;
   width: 100%;
@@ -283,7 +283,7 @@ select:focus-visible,
 .slide-stage-frame {
   --slide-ratio: 1.7778;
   position: relative;
-  width: min(100%, max(320px, calc((var(--window-height, 100vh) - var(--slide-chrome-height, 330px)) * var(--slide-ratio))));
+  width: min(var(--slide-stage-max-width, 100vw), max(320px, calc((var(--window-height, 100vh) - var(--slide-chrome-height, 330px)) * var(--slide-ratio))));
   margin-inline: auto;
   flex: 0 0 auto;
 }
@@ -298,6 +298,7 @@ select:focus-visible,
   container-type: inline-size;
   width: 100%;
   aspect-ratio: 16 / 9;
+  transform-origin: top left;
   margin-inline: 0;
   padding: 0;
   overflow: hidden;
@@ -654,7 +655,7 @@ select:focus-visible,
 .sheet-grid .col-resizer:hover { background: var(--accent-strong); opacity: 0.45; }
 /* `--rh` is set on a row that is under the grid's height (`sheet-grid.js`). */
 .sheet-grid { --rh: var(--sheet-row-height); --rh-cap: var(--sheet-row-height); }
-.sheet-grid .row-resizer { position: absolute; left: 0; right: 0; bottom: 0; height: 8px; cursor: row-resize; z-index: 6; }
+.sheet-grid .row-resizer { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; cursor: row-resize; z-index: 6; }
 .sheet-grid .row-resizer:hover { background: var(--accent-strong); opacity: 0.45; }
 /* Row heights (PD-278): a row under the grid's height takes its own (`--rh`), and a row whose height cuts its cells off keeps them on one line. */
 .sheet-grid tr.row-short > th, .sheet-grid tr.row-short > td:not(.edit-grow) { height: var(--rh); line-height: calc(var(--rh) - 1px) !important; padding-top: 0 !important; padding-bottom: 0 !important; }

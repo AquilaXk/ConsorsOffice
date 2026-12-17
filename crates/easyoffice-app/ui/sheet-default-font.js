@@ -10,7 +10,7 @@
 (function (host) {
   "use strict";
 
-  const STANDARD_COL_PX = 68; // 참조 작업 영역 실측 기본 열 폭(3단계 C17, PD-502)
+  const STANDARD_COL_PX = host.__EASYOFFICE_SHEET_UTILS__?.GRID_METRICS?.DEFAULT_COL_W ?? 68; // 참조 작업 영역 실측 기본 열 폭(3단계 C17, PD-502)
   const MIN_COL_PX = 8, MAX_COL_PX = 2000; // `MIN_COLUMN_PX`, `MAX_COLUMN_PX`
   const MAX_NAME_CHARS = 64, MIN_SIZE_PT = 1, MAX_SIZE_PT = 409; // the bounds of every font name and size (`sheet_fonts.rs`)
   const STANDARD_FONT_NAME = "맑은 고딕";

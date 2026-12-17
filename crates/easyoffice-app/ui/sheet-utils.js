@@ -3,6 +3,9 @@
 
   const MAX_ROWS = 1048576;
   const MAX_COLS = 16384;
+  // The grid density of the reference workspace (3단계 C17, PD-502): the stylesheet's tokens and the grid, layout and
+  // default-font constants read this one object, so a density change is one edit.
+  const GRID_METRICS = Object.freeze({ ROW_H: 16, HEAD_H: 19, ROW_HEAD_W: 28, DEFAULT_COL_W: 68 });
   const SAFE_SERIALIZED_ATTRS = ["id", "class", "contenteditable", "href", "target", "rel", "colspan", "rowspan", "title", "role", "aria-label"];
 
   function asciiUpperJs(str) {
@@ -511,6 +514,7 @@
   let workbookDate1904 = false;
 
   host.__EASYOFFICE_SHEET_UTILS__ = {
+    GRID_METRICS,
     getDate1904: () => workbookDate1904,
     setDate1904: (on) => {
       workbookDate1904 = on === true;

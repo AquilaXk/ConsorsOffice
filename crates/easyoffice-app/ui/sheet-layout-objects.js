@@ -24,7 +24,7 @@
   const MAX_NOTE_AUTHOR_BYTES = 256;
   const MAX_NOTE_TEXT_BYTES = 32768;
   const EMU_PER_PX = 9525;
-  const DEFAULT_COL_PX = 68;
+  const DEFAULT_COL_PX = host.__EASYOFFICE_SHEET_UTILS__?.GRID_METRICS?.DEFAULT_COL_W ?? 68;
 
   const CHART_TYPES = Object.freeze(["column", "bar", "line", "pie", "scatter", "doughnut", "radar", "bubble", "stock", "combo"]);
   const CHART_LEGENDS = Object.freeze(["right", "bottom", "top", "none", "left"]);

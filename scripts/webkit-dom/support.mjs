@@ -225,3 +225,10 @@ export async function pixelsAt(page, points) {
 }
 
 export const tempCaptureDir =() => fs.mkdtempSync(path.join(os.tmpdir(), "eo-webkit-dom-"));
+
+/** The grid density the page draws with (`sheet-grid.js` exposes the constants it shares with the stylesheet tokens). */
+export const sheetGridMetrics = (page) => page.evaluate(() => {
+  const metrics = window.__EASYOFFICE_SHEET_GRID_METRICS__;
+  if (!metrics) throw new Error("sheet grid metrics are not exposed");
+  return { rowH: metrics.ROW_H, headH: metrics.HEAD_H, rowHeadW: metrics.ROW_HEAD_W, colW: metrics.DEFAULT_COL_W };
+});

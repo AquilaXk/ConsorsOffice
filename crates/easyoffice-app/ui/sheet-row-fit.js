@@ -26,7 +26,7 @@
     const baseFontPx = () => (typeof deps.baseFontPx === "function" ? deps.baseFontPx() : dfApi?.baseFontPx?.() ?? FALLBACK_FONT_PX);
     const baseFontFamily = () => (typeof deps.baseFontFamily === "function" ? deps.baseFontFamily() : dfApi?.baseFontFamily?.() ?? "");
     const fontVersion = () => (typeof deps.fontVersion === "function" ? deps.fontVersion() : dfApi?.version?.() ?? 0);
-    const gridRowH = () => (typeof deps.gridRowH === "function" ? deps.gridRowH() : 16);
+    const gridRowH = () => (typeof deps.gridRowH === "function" ? deps.gridRowH() : (host.__EASYOFFICE_SHEET_UTILS__?.GRID_METRICS?.ROW_H ?? 16));
     const isDefaultFontTall = (base) => Math.ceil(baseFontPx() * SINGLE_LINE_RATIO) > Math.max(base, gridRowH());
     // The rows' own height may already fill the scrolled box (a tall default row height): the taller rows still get this much.
     const extraBudgetOf = (base) => Math.max(MAX_TOTAL_PX - maxRows * base, MIN_EXTRA_BUDGET);

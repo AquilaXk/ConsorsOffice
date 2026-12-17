@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { paste, pixelsAt } from "./support.mjs";
+import { paste, pixelsAt, sheetGridMetrics } from "./support.mjs";
+
+const pxToPt = (page, px) => page.evaluate((v) => window.__EASYOFFICE_SHEET_ROW_HEIGHT__.pxToPt(v), px);
 
 // The sheet steps of the WebKit suite: what a real browser does that the test doubles of `scripts/test-*.mjs` do not
 // (a NodeList without array methods, real focus, real key and mouse input, layout measured by the engine).
@@ -164,25 +166,41 @@ export const sheetSteps = [
   }],
 
   ["a drag over the column or row headers while a formula is typed writes the columns or the rows (PD-296)", async (page) => {
-    const center = async (selector) => {
+    const { rowH } = await sheetGridMetrics(page);
+    // A press in the body of a header (not on its edge resizer).
+    const point = async (selector, yFraction = 0.5) => {
       const box = await page.locator(selector).boundingBox();
-      return [box.x + box.width / 2, box.y + box.height / 2];
+      return [box.x + box.width / 2, box.y + box.height * yFraction];
     };
-    const dragBetween = async (from, to) => {
-      const [x, y] = await center(from);
-      const [x2, y2] = await center(to);
+    const dragBetween = async (from, to, yFraction = 0.5) => {
+      const [x, y] = await point(from, yFraction);
+      const [x2, y2] = await point(to, yFraction);
       await page.mouse.move(x, y);
       await page.mouse.down();
       await page.mouse.move(x2, y2, { steps: 6 });
       await page.mouse.up();
     };
+    const rowHeight = (row) => page.$eval(`#pane-sheet th[data-row="${row}"]`, (el) => el.getBoundingClientRect().height);
     await page.click(td("E5"));
     await page.keyboard.type("=SUM(");
     await dragBetween('#pane-sheet th[data-col="B"]', '#pane-sheet th[data-col="D"]');
     assert.equal(await cellText(page, "E5"), "=SUM(B:D");
-    await dragBetween('#pane-sheet th[data-row="2"]', '#pane-sheet th[data-row="4"]');
+    const beforeRow = await rowHeight(2);
+    await dragBetween('#pane-sheet th[data-row="2"]', '#pane-sheet th[data-row="4"]', 0.25);
     assert.equal(await cellText(page, "E5"), "=SUM(2:4", "a second drag replaces the reference");
     assert.equal(await page.textContent("#status-sheet-mode"), "참조");
+    assert.equal(await rowHeight(2), beforeRow, "the middle of a row header points, it does not resize");
+    assert.equal(await page.evaluate(() => window.__EASYOFFICE_SHEET_LAYOUT__.rowHeightsOf("Sheet1")?.size || 0), 0, "no row height was set");
+    await page.keyboard.press("Escape");
+    // The narrow band on the bottom edge still resizes the row.
+    const edge = await page.locator('#pane-sheet tbody tr[data-row="2"] .row-resizer').boundingBox();
+    assert.ok(edge.height <= 4.5, `the row resizer band is 4 px (${edge.height})`);
+    await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2 + 8, { steps: 4 });
+    await page.mouse.up();
+    await page.waitForFunction((want) => window.__EASYOFFICE_SHEET_LAYOUT__.rowHeightsOf("Sheet1")?.get(2) === want, await pxToPt(page, rowH + 8));
+    assert.ok((await rowHeight(2)) > beforeRow, "the edge drag makes the row taller");
   }],
 
   ["a click on a merged cell while a formula is typed writes the whole merged range (PD-296)", async (page) => {
@@ -317,10 +335,11 @@ export const sheetSteps = [
   }],
 
   ["the default row height sets the height of every row in the real layout, and a drag with every row selected changes it (PD-286)", async (page) => {
+    const { rowH } = await sheetGridMetrics(page);
     const height = (ref) => page.$eval(td(ref), (el) => el.getBoundingClientRect().height);
     const top = (ref) => page.$eval(td(ref), (el) => el.getBoundingClientRect().top);
-    assert.deepEqual([await height("B3"), await height("B9")], [22, 22]);
-    // Ctrl+A, then the edge of row 3 dragged 18 px down with the real mouse (22 + 18 = 40 px = 30 pt).
+    assert.deepEqual([await height("B3"), await height("B9")], [rowH, rowH]);
+    // Ctrl+A, then the edge of row 3 dragged `dragAll` px down with the real mouse.
     const drag = async (dy) => {
       const edge = await page.locator('#pane-sheet tbody tr[data-row="3"] .row-resizer').boundingBox();
       const [x, y] = [edge.x + edge.width / 2, edge.y + edge.height / 2];
@@ -329,21 +348,25 @@ export const sheetSteps = [
       await page.mouse.move(x, y + dy, { steps: 4 });
       await page.mouse.up();
     };
+    const dragAll = 18;
+    const defaultPx = rowH + dragAll;
+    const defaultPt = await pxToPt(page, defaultPx);
     await page.click(td("B2"));
     await page.keyboard.press(process.platform === "darwin" ? "Meta+A" : "Control+A");
-    await drag(18);
-    await page.waitForFunction(() => window.__EASYOFFICE_SHEET_LAYOUT__.defaultRowHeightOf("Sheet1") === 30);
-    assert.equal(await height("B3"), 40);
-    assert.equal(await height("B9"), 40, "every row, not the pressed one only");
-    assert.equal((await top("B9")) - (await top("B3")), 6 * 40, "the rows are stacked at the default height");
-    assert.deepEqual(await page.evaluate(() => window.__EASYOFFICE_SHEET_LAYOUT__.getAll().Sheet1), { defaultRowHeight: [30] });
+    await drag(dragAll);
+    await page.waitForFunction((want) => window.__EASYOFFICE_SHEET_LAYOUT__.defaultRowHeightOf("Sheet1") === want, defaultPt);
+    assert.equal(await height("B3"), defaultPx);
+    assert.equal(await height("B9"), defaultPx, "every row, not the pressed one only");
+    assert.equal((await top("B9")) - (await top("B3")), 6 * defaultPx, "the rows are stacked at the default height");
+    assert.deepEqual(await page.evaluate(() => window.__EASYOFFICE_SHEET_LAYOUT__.getAll().Sheet1), { defaultRowHeight: [defaultPt] });
     // Without every row selected the same drag sets that row only.
+    const rowDrag = 20;
     await page.click(td("B2"));
-    await drag(20);
+    await drag(rowDrag);
     await page.waitForFunction(() => window.__EASYOFFICE_SHEET_LAYOUT__.rowHeightsOf("Sheet1")?.has(3));
-    assert.equal(await height("B3"), 60);
-    assert.equal(await height("B4"), 40);
-    assert.equal(await page.evaluate(() => window.__EASYOFFICE_SHEET_LAYOUT__.defaultRowHeightOf("Sheet1")), 30);
+    assert.equal(await height("B3"), defaultPx + rowDrag);
+    assert.equal(await height("B4"), defaultPx);
+    assert.equal(await page.evaluate(() => window.__EASYOFFICE_SHEET_LAYOUT__.defaultRowHeightOf("Sheet1")), defaultPt);
   }],
 
   ["Ctrl+PageUp and Ctrl+PageDown move between the sheets with the real keyboard, Option+Arrow does on a Mac (PD-291)", async (page) => {
@@ -462,25 +485,29 @@ export const sheetSteps = [
       await page.mouse.move(x, y + dy, { steps: 4 });
       await page.mouse.up();
     };
-    // Row 2 from 22 to 80 px (60 pt): the picture's row is 58 px lower and the picture is with it.
+    const { rowH } = await sheetGridMetrics(page);
+    // Row 2 dragged 58 px taller: the picture's row is 58 px lower and the picture is with it.
+    const rowDrag = 58;
     await page.click(td("B2"));
-    await drag(2, 58);
-    await page.waitForFunction(() => window.__EASYOFFICE_SHEET_LAYOUT__.rowHeightsOf("Sheet1")?.get(2) === 60);
+    await drag(2, rowDrag);
+    await page.waitForFunction((want) => window.__EASYOFFICE_SHEET_LAYOUT__.rowHeightsOf("Sheet1")?.get(2) === want, await pxToPt(page, rowH + rowDrag));
     const taller = await edges();
-    assert.equal(taller.cellTop - before.cellTop, 58);
+    assert.equal(taller.cellTop - before.cellTop, rowDrag);
     assert.deepEqual([taller.dx, taller.dy], [before.dx, before.dy], "and stays on it");
-    // Every row at 30 pt (40 px): the three rows above the cell are 120 px instead of 66.
+    // Every row default changes by 18 px: the three rows above the cell move by 3 x 18.
+    const defaultDrag = 18;
     await page.click(td("B2"));
     await page.keyboard.press(process.platform === "darwin" ? "Meta+A" : "Control+A");
-    await drag(3, 18);
-    await page.waitForFunction(() => window.__EASYOFFICE_SHEET_LAYOUT__.defaultRowHeightOf("Sheet1") === 30);
+    await drag(3, defaultDrag);
+    await page.waitForFunction((want) => window.__EASYOFFICE_SHEET_LAYOUT__.defaultRowHeightOf("Sheet1") === want, await pxToPt(page, rowH + defaultDrag));
     const tallest = await edges();
-    assert.equal(tallest.cellTop - before.cellTop, 54);
+    assert.equal(tallest.cellTop - before.cellTop, 3 * defaultDrag);
     assert.deepEqual([tallest.dx, tallest.dy], [before.dx, before.dy], "the default row height moves it as well");
   }],
 
   ["a picture and a chart on two cells grow with the rows they span, and the chart sits on its cell and scrolls with it (PD-299)", async (page) => {
-    // A picture of 120 x 60 px put on C4 and a chart over F4:J12 (nine rows of 22 px).
+    const { rowH } = await sheetGridMetrics(page);
+    // A picture of 120 x 60 px put on C4 and a chart over F4:J12 (nine rows).
     await page.click(td("C4"));
     await page.evaluate(async () => {
       const canvas = document.createElement("canvas");
@@ -503,7 +530,7 @@ export const sheetSteps = [
     });
     const first = await sizes();
     assert.equal(first.picture.height, 60);
-    assert.equal(first.chart.height, 198, "the chart is as tall as the nine rows it spans");
+    assert.equal(first.chart.height, 9 * rowH, "the chart is as tall as the nine rows it spans");
     assert.ok(Math.abs(first.chart.top - first.cell) <= 1, `the chart starts on F4 (${first.chart.top} and ${first.cell})`);
     const drag = async (row, dy) => {
       const edge = await page.locator(`#pane-sheet tbody tr[data-row="${row}"] .row-resizer`).boundingBox();
@@ -513,13 +540,14 @@ export const sheetSteps = [
       await page.mouse.move(x, y + dy, { steps: 4 });
       await page.mouse.up();
     };
-    // Row 5 lies inside both (the picture ends in row 6, 16 px down): 16 px taller, so both are 16 px taller.
+    // Row 5 lies inside both (the picture ends in row 6): 16 px taller, so both are 16 px taller.
+    const grow = 16;
     await page.click(td("A1"));
-    await drag(5, 16);
+    await drag(5, grow);
     await page.waitForFunction(() => window.__EASYOFFICE_SHEET_LAYOUT__.rowHeightsOf("Sheet1")?.has(5));
     const taller = await sizes();
-    assert.equal(taller.picture.height, 76, "the picture grows with the row");
-    assert.equal(taller.chart.height, 214, "and so does the chart");
+    assert.equal(taller.picture.height, 60 + grow, "the picture grows with the row");
+    assert.equal(taller.chart.height, 9 * rowH + grow, "and so does the chart");
     // The chart scrolls with its cell.
     await page.evaluate(() => { document.getElementById("sheet-viewport").scrollTop = 44; });
     await page.waitForFunction((cell) => Math.round(document.querySelector('#pane-sheet td[data-cell="F4"]').getBoundingClientRect().top) === cell - 44, taller.cell);
@@ -530,7 +558,8 @@ export const sheetSteps = [
   }],
 
   ["inserting a row or a column moves the charts with their cells in the real layout and one undo brings them back (PD-302)", async (page) => {
-    // A two-cell chart over F4:J13 (288 x 198 px on 72 px columns and 22 px rows, PD-305, PD-306, PD-308) and a one-cell chart of the same width on F16.
+    const { rowH, colW } = await sheetGridMetrics(page);
+    // A two-cell chart over F4:J13 (four default columns by nine default rows, PD-305, PD-306, PD-308) and a one-cell chart of the stored size on F16.
     await page.evaluate(() => {
       const emu = { colOffEmu: 0, rowOffEmu: 0, toColOffEmu: 0, toRowOffEmu: 0 };
       const base = { chartType: "column", title: "", dataRange: "A1:B3", switchRowCol: false, legend: "right" };
@@ -570,8 +599,8 @@ export const sheetSteps = [
     assert.deepEqual([start.two.cell, start.one.cell], ["F4", "F16"]);
     // The card starts on the border of its cell, which is 1 px off at most.
     for (const chart of [start.two, start.one]) assert.ok(Math.abs(chart.dx) <= 1 && Math.abs(chart.dy) <= 1, `${chart.cell}: ${chart.dx}, ${chart.dy}`);
-    assert.deepEqual([start.two.width, start.two.height], [288, 198], "the chart sits on F4 and is nine rows tall");
-    assert.deepEqual([start.one.width, start.one.height], [288, 132]);
+    assert.deepEqual([start.two.width, start.two.height], [4 * colW, 9 * rowH], "the chart sits on F4 and is four columns by nine rows");
+    assert.deepEqual([start.one.width, start.one.height], [288, 132], "a one-cell chart keeps its stored size");
     const moved = (cells) => ({ two: { ...start.two, cell: cells[0] }, one: { ...start.one, cell: cells[1] } });
 
     // A row above both charts: both start one row down, each keeps its size.
@@ -586,7 +615,7 @@ export const sheetSteps = [
     await settled("F4", "F16");
     assert.deepEqual(await place(), start);
 
-    // A column before both: the 72 px columns of the window and of the engine agree, so the sizes do not change.
+    // A column before both: the widths the layout draws with are the ones the undo snapshots keep, so the sizes do not change.
     await page.click(td("B1"));
     await act("col-insert-left");
     await settled("G4", "G16");
@@ -636,6 +665,8 @@ export const sheetSteps = [
   }],
 
   ["a whole column picked by its header leaves each sheet at the scroll it had when the tab changes (PD-299)", async (page) => {
+    const { rowH } = await sheetGridMetrics(page);
+    const targetTop = rowH * 30;
     const view = () => page.evaluate(() => {
       const viewport = document.getElementById("sheet-viewport");
       const rows = [...document.querySelectorAll("#pane-sheet tbody tr[data-row]")].map((tr) => Number(tr.dataset.row));
@@ -648,15 +679,15 @@ export const sheetSteps = [
     await page.click("#btn-add-sheet-tab");
     await page.waitForFunction(() => document.querySelector("#sheet-tab-bar .sheet-tab-btn.active")?.dataset.sheetTab === "Sheet2");
     await go("Sheet1");
-    await page.evaluate(() => { document.getElementById("sheet-viewport").scrollTop = 22 * 30; });
+    await page.evaluate((top) => { document.getElementById("sheet-viewport").scrollTop = top; }, targetTop);
     await page.click('#pane-sheet th[data-col="C"]');
     await page.waitForFunction(() => document.getElementById("active-cell-ref").textContent === "C1");
-    for (const [name, top] of [["Sheet2", 0], ["Sheet1", 22 * 30], ["Sheet2", 0], ["Sheet1", 22 * 30]]) {
+    for (const [name, top] of [["Sheet2", 0], ["Sheet1", targetTop], ["Sheet2", 0], ["Sheet1", targetTop]]) {
       await go(name);
       await page.waitForFunction((want) => document.getElementById("sheet-viewport").scrollTop === want, top);
       const seen = await view();
       assert.equal(seen.top, top, `${name} is at its own scroll`);
-      assert.ok(seen.last < top / 22 + 100, `${name} shows the rows round its scroll, not the end of the sheet (rows ${seen.first}..${seen.last})`);
+      assert.ok(seen.last < top / rowH + 100, `${name} shows the rows round its scroll, not the end of the sheet (rows ${seen.first}..${seen.last})`);
     }
     assert.equal(await page.textContent("#active-cell-ref"), "C1", "the column is still the pick of the first sheet");
   }],

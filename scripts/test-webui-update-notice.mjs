@@ -67,7 +67,7 @@ test("without a newer release there is no card, and outside the desktop app noth
   assert.equal(web.document.querySelector(".update-notice"), null);
 });
 
-test("a newer release shows the update button at the right end of the title bar and starts the same install flow", async () => {
+test("a newer release shows the update button left of Copilot and starts the same install flow", async () => {
   const { pill, card, calls, userClick, state, document } = await openWithNotice({
     install: (st) => { st.view = INSTALLING({ status: "downloading", downloadedBytes: 0, totalBytes: null }); return st.view; },
   });
@@ -77,8 +77,18 @@ test("a newer release shows the update button at the right end of the title bar 
   assert.equal(pill.hidden, false);
   const titlebarActions = document.querySelector(".topbar-actions");
   assert.equal(pill.parentElement, titlebarActions);
-  assert.equal(titlebarActions.children.at(-1), pill, "it is the rightmost title bar control");
-  assert.equal(pill.textContent, "설치하고 다시 시작");
+  assert.equal(titlebarActions.children[0], pill, "it is the first control in the right-hand title bar group");
+  assert.deepEqual(
+    [...titlebarActions.children].map((node) => node.id || node.className),
+    ["update-pill", "btn-copilot-toggle", "btn-command-palette", "btn-theme-toggle"],
+    "right-hand title bar order",
+  );
+  assert.equal(pill.dataset.label, "idle");
+  assert.deepEqual(
+    [...pill.querySelectorAll(".update-pill__label")].map((node) => [node.className, node.textContent]),
+    [["update-pill__label update-pill__label--idle", "업데이트 하기"], ["update-pill__label update-pill__label--action", "설치하고 다시 시작"]],
+    "the resting label is '업데이트 하기' and the hover label is '설치하고 다시 시작'",
+  );
   assert.equal(pill.title, "새 버전 1.2.0 사용 가능");
   userClick(pill);
   await flushAsyncTurns(10);
@@ -86,6 +96,19 @@ test("a newer release shows the update button at the right end of the title bar 
   assert.equal(state.view.status, "downloading");
   assert.equal(card.dataset.state, "downloading", "the card keeps showing the progress");
   assert.equal(pill.hidden, true, "the button gives way once the install starts");
+});
+
+test("the update button swaps its label on hover and keyboard focus and returns when left", async () => {
+  const { pill } = await openWithNotice();
+  assert.equal(pill.dataset.label, "idle", "resting state shows '업데이트 하기'");
+  pill.dispatchEvent({ type: "mouseenter" });
+  assert.equal(pill.dataset.label, "action", "hover shows '설치하고 다시 시작'");
+  pill.dispatchEvent({ type: "mouseleave" });
+  assert.equal(pill.dataset.label, "idle", "leaving the button returns to '업데이트 하기'");
+  pill.focus();
+  assert.equal(pill.dataset.label, "action", "keyboard focus shows '설치하고 다시 시작'");
+  pill.blur();
+  assert.equal(pill.dataset.label, "idle", "blur returns to '업데이트 하기'");
 });
 
 test("the title bar button shares the card's visibility condition: latest, later and non-desktop hide it", async () => {
@@ -176,6 +199,11 @@ test("the card is built from tokens only, the reference app's module names its s
   assert.match(pillBase.body, /color:\s*var\(--ui-text-on-accent\)/);
   const pillDark = pillRules.find(({ selector }) => selector === ':root[data-theme-effective="dark"] .update-pill');
   assert.match(pillDark.body, /color:\s*var\(--ui-bg\)/);
+  const labelBase = pillRules.find(({ selector }) => selector === ".update-pill__label");
+  assert.match(labelBase.body, /grid-area:\s*1\s*\/\s*1/, "both labels share one cell so the button width never jumps");
+  assert.match(pillRules.find(({ selector }) => selector === ".update-pill__label--action").body, /visibility:\s*hidden/);
+  assert.match(pillRules.find(({ selector }) => selector === '.update-pill[data-label="action"] .update-pill__label--idle').body, /visibility:\s*hidden/);
+  assert.match(pillRules.find(({ selector }) => selector === '.update-pill[data-label="action"] .update-pill__label--action').body, /visibility:\s*visible/);
   const js = read("crates/easyoffice-app/ui/update-notice.js");
   assert.match(js, /Adapted from the reference app/);
   assert.ok(js.includes("Edward Kim"));

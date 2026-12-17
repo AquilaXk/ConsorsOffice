@@ -104,7 +104,7 @@ test("서식 복사 has a 홈 toolbar button with the paintbrush icon, and Ctrl+
   const button = h.document.querySelector('.tb-btn[data-studio-cmd="format-painter"]');
   assert.ok(button, "the toolbar button");
   assert.equal(button.querySelector("[data-icon]").getAttribute("data-icon"), "paintbrush");
-  assert.match(button.getAttribute("title"), /서식 복사/);
+  assert.match(button.getAttribute("title"), /서식복사/);
   format(h, h.blocks[0], { bold: true, color: "FF0000" });
   await selectAll(h, h.blocks[0]);
   const press = async (key, extra = {}) => {

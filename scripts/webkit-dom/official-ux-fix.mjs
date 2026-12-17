@@ -78,6 +78,7 @@ const clipboardMetrics = (page, rootId, currentModule) => page.evaluate(([id, mo
     };
   });
   const pasteRect = paste?.getBoundingClientRect();
+  const arrow = clip.querySelector(".eo-home-clipboard-arrow");
   return {
     exists: true,
     module: mod,
@@ -86,6 +87,14 @@ const clipboardMetrics = (page, rootId, currentModule) => page.evaluate(([id, mo
       label: paste.querySelector(".tb-label")?.textContent?.trim(),
       x: +pasteRect.x.toFixed(2), y: +pasteRect.y.toFixed(2), w: +pasteRect.width.toFixed(2), h: +pasteRect.height.toFixed(2),
       right: +pasteRect.right.toFixed(2),
+      caret: Boolean(paste.querySelector(".eo-ribbon-caret")),
+    } : null,
+    pasteArrow: arrow && visible(arrow) ? {
+      label: arrow.getAttribute("aria-label"),
+      haspopup: arrow.getAttribute("aria-haspopup"),
+      expanded: arrow.getAttribute("aria-expanded"),
+      x: +arrow.getBoundingClientRect().x.toFixed(2), y: +arrow.getBoundingClientRect().y.toFixed(2),
+      w: +arrow.getBoundingClientRect().width.toFixed(2), h: +arrow.getBoundingClientRect().height.toFixed(2),
     } : null,
     side: side ? (() => { const r = side.getBoundingClientRect(); return { x: +r.x.toFixed(2), y: +r.y.toFixed(2), w: +r.width.toFixed(2), h: +r.height.toFixed(2) }; })() : null,
     rows: rows.length,
@@ -101,18 +110,28 @@ function assertClipboard(metrics, module) {
   assert.match(metrics.paste.label, /붙여넣기/, `${module}: paste label`);
   assert.ok(metrics.paste.w >= 36 && metrics.paste.h >= 38, `${module}: paste is the large left button ${JSON.stringify({ paste: metrics.paste, clip: metrics.clip })}`);
   assert.ok(metrics.side && metrics.paste.right <= metrics.side.x + 1, `${module}: paste sits left of the command column`);
-  const expected = ["잘라내기", "복사", "서식 복사"];
+  const expected = ["잘라내기", "복사", "서식복사"];
   assert.deepEqual(metrics.commands.map((c) => c.label), expected, `${module}: clipboard commands are cut, copy and format painter only`);
   assert.equal(metrics.commands.some((c) => c.label === "애니메이션 복사"), false, `${module}: animation copy is not in the home clipboard group`);
   const cut = metrics.commands.find((c) => c.label === "잘라내기");
   const copy = metrics.commands.find((c) => c.label === "복사");
-  const painter = metrics.commands.find((c) => c.label === "서식 복사");
+  const painter = metrics.commands.find((c) => c.label === "서식복사");
   assert.ok(cut && copy && painter, `${module}: cut/copy/format painter present`);
   assert.ok(Math.abs(cut.y - copy.y) <= 1 && copy.x > cut.x, `${module}: cut and copy share the first row`);
   assert.ok(painter.y > cut.y + 4, `${module}: format painter is on the second row`);
   assert.ok(metrics.rows >= 2, `${module}: side column has two rows`);
   assert.equal(metrics.formatPainterInside, true, `${module}: format painter sits in the clipboard group`);
   assert.equal(metrics.separateSheetPainter, false, `${module}: no separate format painter group`);
+  // 붙여넣기 옵션 메뉴가 있는 DOC·SHEET만 분할 화살표를 둔다. SLIDE는 메뉴가 없어 죽은 화살표를 달지 않는다.
+  if (module === "SLIDE") {
+    assert.equal(metrics.pasteArrow, null, "SLIDE: no paste options menu, so no dropdown arrow");
+    assert.equal(metrics.paste.caret, false, "SLIDE: paste has no dead caret");
+  } else {
+    assert.ok(metrics.pasteArrow, `${module}: paste options dropdown arrow exists`);
+    assert.equal(metrics.pasteArrow.label, "붙여넣기 옵션");
+    assert.equal(metrics.pasteArrow.haspopup, "menu");
+    assert.equal(metrics.pasteArrow.expanded, "false");
+  }
 }
 
 async function narrowMetrics(page, module) {
@@ -162,7 +181,12 @@ export const docOfficialUxFixSteps = [
     const clip = await clipboardMetrics(page, "icon-toolbar", "DOC");
     assertClipboard(clip, "DOC");
     // The shared DOCS/SHEET group keeps the DOC painter visible and hides the SHEET one.
-    assert.equal(clip.commands.some((c) => c.aria === "서식 복사"), true);
+    assert.equal(clip.commands.some((c) => c.aria === "서식복사"), true);
+    await page.click("#icon-toolbar .eo-home-clipboard-arrow");
+    await page.waitForSelector(".eo-ribbon-clipboard-menu:not([hidden])");
+    assert.deepEqual(await page.$$eval(".eo-ribbon-clipboard-menu .md-item .md-label", (els) => els.map((el) => el.textContent.trim())), ["원본 서식 유지", "서식 병합", "그림", "텍스트만 유지"], "DOC paste options menu is connected to the existing edit submenu");
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => document.querySelector(".eo-ribbon-clipboard-menu")?.hidden === true);
 
     await setTheme(page, "dark");
     const darkFont = await fontMetrics(page, "DOC");
@@ -271,6 +295,11 @@ export const sheetOfficialUxFixSteps = [
 
     const clip = await clipboardMetrics(page, "icon-toolbar", "SHEET");
     assertClipboard(clip, "SHEET");
+    await page.click("#icon-toolbar .eo-home-clipboard-arrow");
+    await page.waitForSelector(".eo-ribbon-clipboard-menu:not([hidden])");
+    assert.deepEqual(await page.$$eval(".eo-ribbon-clipboard-menu .md-item .md-label", (els) => els.map((el) => el.textContent.trim())), ["붙여넣기", "수식", "값", "서식", "행/열 바꿈", "열 너비 유지"], "SHEET paste options menu is connected to the existing edit submenu");
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => document.querySelector(".eo-ribbon-clipboard-menu")?.hidden === true);
     await setTheme(page, "dark");
     assert.equal((await clipboardMetrics(page, "icon-toolbar", "SHEET")).exists, true, "SHEET dark: clipboard group exists");
     assertNarrow(await narrowMetrics(page, "SHEET"), "SHEET");
@@ -306,26 +335,135 @@ export const slideOfficialUxFixSteps = [
     assert.equal(await page.evaluate(() => Boolean(document.getElementById("btn-slide-anim-painter")?.closest("[hidden]"))), true, "SLIDE animation copy button stays off the home toolbar");
 
     await openTab(page, "animation");
-    const animCopy = await page.evaluate(() => {
-      const btn = document.getElementById("btn-slide-anim-painter");
+    await page.waitForSelector(".eo-ribbon-animation-gallery .eo-ribbon-gallery-tile");
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const animationLabels = ["없음", "나타내기", "밝기 변화", "날아오기", "올라오기", "나누기", "닦아내기", "도형", "시계 방향", "실선 무늬", "회전하며", "확대/축소", "회전", "체커보드", "쐐기", "바운스"];
+    const anim = await page.evaluate(() => {
       const body = document.getElementById("eo-ribbon-tab-body");
-      const group = btn?.closest(".eo-ribbon-tab-group");
-      const r = btn?.getBoundingClientRect();
+      const r = (el) => {
+        if (!el) return null;
+        const b = el.getBoundingClientRect();
+        return { x: +b.x.toFixed(2), y: +b.y.toFixed(2), w: +b.width.toFixed(2), h: +b.height.toFixed(2), right: +b.right.toFixed(2), bottom: +b.bottom.toFixed(2) };
+      };
+      const visible = (el) => Boolean(el && !el.hidden && !el.closest("[hidden]") && el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0);
+      const preview = body.querySelector(".eo-ribbon-animation-preview button");
+      const tiles = [...body.querySelectorAll(".eo-ribbon-animation-gallery .eo-ribbon-gallery-tile")];
+      const actions = [...body.querySelectorAll(".eo-ribbon-animation-actions button")].filter(visible);
+      const painter = document.getElementById("btn-slide-anim-painter");
+      const add = actions.find((btn) => btn.getAttribute("aria-label") === "애니메이션 추가");
+      const timing = body.querySelector(".eo-ribbon-animation-timing");
+      const gallery = body.querySelector(".eo-ribbon-animation-gallery .eo-ribbon-gallery");
+      const scroll = body.querySelector(".eo-ribbon-gallery-scroll");
+      const fields = timing ? [...timing.querySelectorAll(".eo-ribbon-timing-field")].map((field) => ({
+        label: field.querySelector(".eo-ribbon-field-label")?.textContent || null,
+        id: field.querySelector("input, select")?.id || null,
+        rect: r(field),
+      })) : [];
       return {
-        exists: Boolean(btn),
-        visible: Boolean(btn && !btn.hidden && !btn.closest("[hidden]") && r.width > 0 && r.height > 0),
-        inTabBody: Boolean(btn && body?.contains(btn)),
-        groupLabel: group?.getAttribute("aria-label") || null,
-        label: btn?.getAttribute("aria-label") || null,
-        hasIcon: Boolean(btn?.querySelector(".eo-ribbon-btn-icon svg.eo-icon")),
+        groupLabels: body.querySelectorAll(".eo-ribbon-tab-group-label").length,
+        childClasses: [...body.children].map((child) => child.className),
+        preview: preview ? {
+          label: preview.getAttribute("aria-label"),
+          visible: visible(preview),
+          icon: preview.querySelector("[data-icon]")?.dataset?.icon || null,
+          rect: r(preview),
+        } : null,
+        actions: actions.map((btn) => ({
+          label: btn.getAttribute("aria-label"),
+          icon: btn.querySelector("[data-icon]")?.dataset?.icon || null,
+          rect: r(btn),
+        })),
+        painter: painter ? {
+          visible: visible(painter),
+          inActions: Boolean(painter.closest(".eo-ribbon-animation-actions")),
+          inTabBody: body.contains(painter),
+          label: painter.getAttribute("aria-label"),
+          hasIcon: Boolean(painter.querySelector("svg.eo-icon")),
+          rect: r(painter),
+          previousLabel: painter.previousElementSibling?.getAttribute("aria-label") || null,
+          nextLabel: painter.nextElementSibling?.getAttribute("aria-label") || null,
+          addRight: add ? r(add).right : null,
+        } : null,
+        tiles: tiles.map((tile) => ({
+          effect: tile.dataset.effect,
+          label: tile.getAttribute("aria-label"),
+          caption: tile.querySelector(".eo-ribbon-gallery-caption")?.textContent || null,
+          icon: tile.querySelector("[data-icon]")?.dataset?.icon || null,
+          svg: Boolean(tile.querySelector("svg.eo-icon")),
+          fill: tile.querySelector("svg.eo-icon path")?.getAttribute("fill") || null,
+          rect: r(tile),
+          iconRect: r(tile.querySelector("svg.eo-icon")),
+        })),
+        timing: timing ? {
+          rect: r(timing),
+          fields,
+          rightGap: +(body.getBoundingClientRect().right - timing.getBoundingClientRect().right).toFixed(2),
+        } : null,
+        gallery: {
+          rect: r(gallery),
+          scrollWidth: gallery?.scrollWidth ?? null,
+          clientWidth: gallery?.clientWidth ?? null,
+          overflow: Boolean(gallery && gallery.scrollWidth > gallery.clientWidth + 1),
+        },
+        scroll: scroll ? {
+          hidden: scroll.hidden,
+          visible: visible(scroll),
+          buttons: [...scroll.querySelectorAll("button")].map((btn) => ({
+            label: btn.getAttribute("aria-label"),
+            icon: btn.querySelector("[data-icon]")?.dataset?.icon || null,
+            disabled: Boolean(btn.disabled),
+            rect: r(btn),
+          })),
+        } : null,
+        body: { scrollWidth: body.scrollWidth, clientWidth: body.clientWidth },
       };
     });
-    assert.equal(animCopy.exists, true, "SLIDE animation tab has the animation copy button");
-    assert.equal(animCopy.visible, true, "SLIDE animation copy button is visible in the animation tab");
-    assert.equal(animCopy.inTabBody, true, "SLIDE animation copy button lives in the ribbon tab body");
-    assert.equal(animCopy.groupLabel, "애니메이션", "SLIDE animation copy sits in the animation ribbon group");
-    assert.equal(animCopy.label, "애니메이션 복사");
-    assert.equal(animCopy.hasIcon, true, "SLIDE animation copy button draws its SVG icon");
+    assert.equal(anim.groupLabels, 0, "SLIDE animation tab has no ribbon group labels");
+    assert.deepEqual(anim.childClasses, ["eo-ribbon-animation-preview", "eo-ribbon-animation-gallery", "eo-ribbon-animation-actions", "eo-ribbon-animation-timing eo-ribbon-timing"]);
+    assert.ok(anim.preview && anim.preview.visible, "미리보기 stands alone at the left");
+    assert.equal(anim.preview.label, "미리보기");
+    assert.equal(anim.preview.icon, "anim-preview");
+    assert.ok(anim.preview.rect.right <= anim.gallery.rect.x + 1, "preview sits left of the effect gallery");
+    assert.deepEqual(anim.actions.map((btn) => btn.label), ["효과 옵션", "애니메이션 추가", "애니메이션 복사", "애니메이션 창"]);
+    assert.deepEqual(anim.actions.map((btn) => btn.icon), ["anim-effect-options", "anim-add", "paintbrush", "anim-window"]);
+    assert.ok(anim.painter, "SLIDE animation tab has the animation copy button");
+    assert.equal(anim.painter.visible, true, "SLIDE animation copy button is visible in the animation tab");
+    assert.equal(anim.painter.inTabBody && anim.painter.inActions, true, "SLIDE animation copy button lives in the animation actions");
+    assert.equal(anim.painter.label, "애니메이션 복사");
+    assert.equal(anim.painter.hasIcon, true, "SLIDE animation copy button draws its SVG icon");
+    assert.equal(anim.painter.previousLabel, "애니메이션 추가", "animation copy sits right next to animation add");
+    assert.equal(anim.painter.nextLabel, "애니메이션 창");
+    assert.ok(Math.abs(anim.painter.rect.x - anim.painter.addRight) <= 8, "animation copy is adjacent to animation add");
+    assert.deepEqual(anim.tiles.map((tile) => tile.label), animationLabels);
+    assert.equal(new Set(anim.tiles.map((tile) => tile.icon)).size, anim.tiles.length, "every effect tile has a distinct icon");
+    for (const tile of anim.tiles) {
+      assert.equal(tile.svg, true, `${tile.effect}: effect tile draws an SVG icon`);
+      assert.ok(tile.iconRect.w >= 24 && tile.iconRect.h >= 24, `${tile.effect}: effect disc is drawn at the gallery icon size`);
+    }
+    assert.equal(anim.tiles.find((tile) => tile.effect === "appear").fill, "#535a39", "effect tiles use the muted green disc");
+    assert.equal(anim.tiles.find((tile) => tile.effect === "none").fill, "#4d5d6a", "없음 uses the blue-grey disc");
+    assert.deepEqual(anim.timing.fields.map((field) => field.label), ["시작", "재생 시간", "지연 시간"]);
+    assert.deepEqual(anim.timing.fields.map((field) => field.id), ["slide-ribbon-anim-start", "slide-ribbon-anim-duration", "slide-ribbon-anim-delay"]);
+    assert.ok(anim.timing.fields.every((field, index) => index === 0 || field.rect.x > anim.timing.fields[index - 1].rect.x), "timing fields sit in visual order");
+    assert.ok(anim.timing.rightGap >= 0 && anim.timing.rightGap <= 24, `timing controls sit at the right end (gap ${anim.timing.rightGap})`);
+    assert.ok(anim.gallery.overflow, "effect gallery overflows at 1302px and scrolls");
+    assert.equal(anim.scroll.visible, true, "overflow arrows are shown only while the gallery overflows");
+    assert.deepEqual(anim.scroll.buttons.map((btn) => btn.label), ["이전 애니메이션 효과", "다음 애니메이션 효과", "애니메이션 효과 목록"]);
+    assert.equal(anim.scroll.buttons[0].disabled, true, "previous arrow starts disabled");
+    assert.equal(anim.scroll.buttons[1].disabled, false, "next arrow starts enabled");
+    assert.ok(anim.body.scrollWidth <= anim.body.clientWidth + 1, "the animation tab body itself does not overflow");
+    await page.click(".eo-ribbon-gallery-scroll-down");
+    assert.ok(await page.$eval(".eo-ribbon-animation-gallery .eo-ribbon-gallery", (el) => el.scrollLeft > 0), "next arrow scrolls the effect gallery");
+    await page.click(".eo-ribbon-gallery-scroll-menu");
+    await page.waitForSelector(".eo-ribbon-gallery-menu:not([hidden])");
+    assert.equal(await page.$$eval(".eo-ribbon-gallery-menu .md-item", (els) => els.length), 16, "gallery dropdown lists all effects");
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => document.querySelector(".eo-ribbon-gallery-menu")?.hidden === true);
+    await page.setViewportSize({ width: 2200, height: 945 });
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    assert.equal(await page.$eval(".eo-ribbon-gallery-scroll", (el) => el.hidden), true, "scroll arrows are omitted when the gallery fits");
+    await page.setViewportSize({ width: 1302, height: 945 });
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     await page.click("#eo-ribbon-tab-body #btn-slide-anim-painter");
     await page.waitForFunction(() => document.getElementById("status-command-feedback")?.textContent?.includes("애니메이션을 복사할 개체"));
     await openTab(page, "home");

@@ -237,7 +237,7 @@ test("C28 SLIDE 화면 전환·애니메이션 탭과 모두 적용·시작 입�
   const tiles = [...document.querySelectorAll(".eo-ribbon-animation-gallery .eo-ribbon-gallery-tile")];
   assert.ok(tiles.length >= 14);
   assert.equal(tiles[0].dataset.effect, "none");
-  for (const label of ["미리 보기", "애니메이션 추가", "옵션", "창"]) assert.ok(ribbonButton(document, label), label);
+  for (const label of ["미리보기", "효과 옵션", "애니메이션 추가", "애니메이션 창"]) assert.ok(ribbonButton(document, label), label);
   canvas.addElement({ kind: "textbox", x: 40, y: 40, w: 200, h: 60, text: "테스트" });
   await flushAsyncTurns(4);
   userClick(tiles.find((t) => t.dataset.effect === "fade"));

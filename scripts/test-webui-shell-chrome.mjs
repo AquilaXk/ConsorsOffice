@@ -92,9 +92,19 @@ test("icon registry: one frozen set of safe 24px stroke icons", () => {
   assert.ok(api && Object.isFrozen(api.ICONS));
   const names = Object.keys(api.ICONS);
   assert.ok(names.length >= 40, `enough icons (${names.length})`);
-  for (const [name, paths] of Object.entries(api.ICONS)) {
+  for (const [name, spec] of Object.entries(api.ICONS)) {
     assert.ok(/^[a-z0-9-]+$/.test(name), name);
-    for (const d of [paths].flat()) assert.match(d, /^[MmLlHhVvCcSsQqTtAaZz0-9\s.,-]+$/, `${name} path data is plain`);
+    if (Array.isArray(spec)) {
+      for (const d of spec) assert.match(d, /^[MmLlHhVvCcSsQqTtAaZz0-9\s.,-]+$/, `${name} path data is plain`);
+    } else {
+      assert.ok(Array.isArray(spec.layers) && spec.layers.length > 0, `${name} has colour layers`);
+      for (const layer of spec.layers) {
+        assert.match(layer.d, /^[MmLlHhVvCcSsQqTtAaZz0-9\s.,-]+$/, `${name} colour path data is plain`);
+        for (const paint of [layer.fill, layer.stroke]) {
+          if (paint) assert.match(paint, /^(?:#[0-9a-fA-F]{6}|none)$/, `${name} paints safely`);
+        }
+      }
+    }
   }
   for (const needed of ["save", "undo", "redo", "search", "sun", "moon", "chevron-down", "bold", "italic", "underline", "zoom-in", "zoom-out", "plus", "close"]) {
     assert.ok(names.includes(needed), needed);

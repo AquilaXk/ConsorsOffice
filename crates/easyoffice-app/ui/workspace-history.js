@@ -130,7 +130,7 @@
       commit(inverse);
       sheetHistory.restoreRowCounts(record);
       for (const [name, change] of notes.extent) controller.noteCellsRestored(name, change);
-      await restoreWorkspaceSnapshot(sheetHistory.snapshotOf(record, notes), backendSyncRes, { keepProtections: true });
+      await restoreWorkspaceSnapshot(sheetHistory.snapshotOf(record, notes), backendSyncRes, { keepProtections: true, source: "undo" });
       const watchRenames = {};
       for (const entry of record.sheets) {
         if (!entry.absent && entry.alias) watchRenames[entry.alias] = entry.name;
@@ -173,7 +173,7 @@
       }
       current.bytes = snapshotBytes(current);
       commit(current);
-      await restoreWorkspaceSnapshot(evaluatedSheets ? { ...target, sheets: evaluatedSheets } : target, backendSyncRes, { keepProtections: true });
+      await restoreWorkspaceSnapshot(evaluatedSheets ? { ...target, sheets: evaluatedSheets } : target, backendSyncRes, { keepProtections: true, source: "undo" });
       return true;
     }
 

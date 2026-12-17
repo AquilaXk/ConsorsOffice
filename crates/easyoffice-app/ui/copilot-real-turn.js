@@ -72,11 +72,11 @@
       endGroup();
       try {
         if (state.discarded && applied) {
-          await restoreSnapshot(beforeSnap, undefined, { keepProtections: true });
+          await restoreSnapshot(beforeSnap, undefined, { keepProtections: true, source: "internal-rollback" });
           return { applied: false, locations: [], interrupted: true, discarded: true };
         }
         if (state.discarded) return { applied: false, locations: [], interrupted: true, discarded: true };
-        if (applied) commit(beforeSnap, turnId);
+        if (applied) commit(beforeSnap, turnId, mod);
         return { applied, locations, interrupted };
       } finally {
         endRun();

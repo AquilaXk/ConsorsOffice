@@ -207,6 +207,29 @@ test("a same-module notification keeps the draft open while a real module switch
   assert.ok(!reviewButton(document, "keep"), "a real module switch settles the old draft");
 });
 
+test("an internal-rollback snapshot restore leaves the draft decision buttons while a bad source is rejected", async () => {
+  const h = await open({
+    run: (req) => answer(req.prompt.startsWith("초안") ? [{ op: "doc.append", blocks: [{ text: "초안 문단" }] }] : []),
+  });
+  const { document, host, userClick } = h;
+  firstParagraph(h.editor, "기존 문단");
+  await h.send("초안 1");
+  assert.ok(reviewButton(document, "keep") && reviewButton(document, "discard"));
+  const snap = host.__EASYOFFICE_CAPTURE_SNAPSHOT__();
+  await host.__EASYOFFICE_RESTORE_SNAPSHOT__(snap, null, { keepProtections: true, source: "internal-rollback" });
+  await flushAsyncTurns(8);
+  assert.ok(reviewButton(document, "keep"), "an internal rollback keeps 유지");
+  assert.ok(reviewButton(document, "discard"), "an internal rollback keeps 되돌리기");
+  assert.equal(document.getElementById("app").dataset.module, "DOC");
+  await assert.rejects(
+    () => host.__EASYOFFICE_RESTORE_SNAPSHOT__(snap, null, { keepProtections: true, source: "bogus" }),
+    /unknown snapshot source/,
+  );
+  userClick(reviewButton(document, "keep"));
+  await flushAsyncTurns(4);
+  assert.ok(!reviewButton(document, "keep"), "keeping the draft after the rollback commits it");
+});
+
 test("an appended paragraph is typed into a new block that is replaced by the real one at the end", async () => {
   const doc = await open({ motion: true, run: () => answer([{ op: "doc.append", blocks: [{ text: "추가한 문단" }] }]) });
   await doc.send("문단을 추가해 주세요");

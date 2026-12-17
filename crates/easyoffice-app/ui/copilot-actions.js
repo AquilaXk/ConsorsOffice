@@ -119,7 +119,13 @@
       boardApi: { existing: extOps.boardExistingFrames, frames: extOps.boardNewFrames },
       createCursor: () => cursorApi.createCopilotCursor({ document, win: host }),
       applyOperations: (...args) => applyOperations(...args),
-      commit: (beforeSnap, turnId) => {
+      commit: (beforeSnap, turnId, mod) => {
+        if (mod === "HWP" && extOps.getEmbedHwpHost()) {
+          // The embedded editor owns its undo stack: one turn is one editor undo from the generation after the edit.
+          lastUndoEntry = { turnId, hwpEmbed: true, afterGeneration: extOps.getHwpSnapshot?.()?.documentGeneration };
+          noteActivity?.();
+          return;
+        }
         commitDeferredUndoSnapshot(beforeSnap);
         noteActivity?.();
         lastUndoEntry = { turnId, snapshot: beforeSnap, epoch: getHistoryMutationEpoch?.() };
@@ -814,7 +820,7 @@
           throw new Error(reason + " (그 사이 다른 편집이 있어 앞서 적용한 변경을 되돌리지 않았습니다)");
         }
         try {
-          await restoreWorkspaceSnapshot(beforeSnap, undefined, { keepProtections: true });
+          await restoreWorkspaceSnapshot(beforeSnap, undefined, { keepProtections: true, source: "internal-rollback" });
         } catch (restoreErr) {
           throw new Error(reason + " (앞서 적용한 변경을 되돌리지 못했습니다: " + String(restoreErr?.message || restoreErr) + ")");
         }
@@ -933,7 +939,7 @@
       if (getHistoryMutationEpoch?.() !== lastUndoEntry.epoch) return false;
       const snap = lastUndoEntry.snapshot;
       lastUndoEntry = null;
-      await restoreWorkspaceSnapshot(snap, undefined, { keepProtections: true });
+      await restoreWorkspaceSnapshot(snap, undefined, { keepProtections: true, source: "undo" });
       host.__EASYOFFICE_DOC_NOTES_API__?.syncAll?.();
       noteActivity?.();
       return true;

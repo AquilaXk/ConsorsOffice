@@ -152,7 +152,16 @@
       pushRawUndoSnapshot(captureWorkspaceSnapshot(isRibbon));
     }
 
-    function applyModuleAccent(mod, notifyModuleChange = true) {
+    // A snapshot restore says who asked for it: a user action, an undo/redo step, or an internal rollback of a failed
+    // attempt. An internal rollback restores the model without emitting user module-change notifications, so a draft
+    // under review keeps its 유지/되돌리기 decision.
+    const SNAPSHOT_SOURCES = new Set(["user", "undo", "internal-rollback"]);
+    function snapshotSourceOf(source) {
+      if (!SNAPSHOT_SOURCES.has(source)) throw new Error("unknown snapshot source: " + String(source));
+      return source;
+    }
+
+    function applyModuleAccent(mod, notifyModuleChange = true, source = "user") {
       setActiveModule(mod);
       localRibbonState.activeModule = mod;
       const shell = document.getElementById("app") || document.querySelector(".app-shell");
@@ -164,10 +173,12 @@
         hwpNotice.hidden =
           mod !== "HWP" || !docEditorEl?.classList.contains("manuscript-grid");
       }
-      if (notifyModuleChange && typeof onModuleApplied === "function") onModuleApplied(mod);
+      if (notifyModuleChange && typeof onModuleApplied === "function") onModuleApplied(mod, source);
     }
 
-    async function activatePaneInternal(mod, skipTabBufferSync, { notifyModuleChange = true } = {}) {
+    async function activatePaneInternal(mod, skipTabBufferSync, { source = "user" } = {}) {
+      snapshotSourceOf(source);
+      const notifyModuleChange = source !== "internal-rollback";
       workspaceHistory.bumpEpoch();
       const sheetController = getSheetController();
       const workspacePanels = getWorkspacePanels();
@@ -187,7 +198,7 @@
         host.__EASYOFFICE_SLIDE_CANVAS__?.onLeaveModule?.();
       }
       if (!skipTabBufferSync && (curMod === "DOC" || curMod === "HWP") && mod !== curMod) workspacePanels.saveActiveDocTabState();
-      applyModuleAccent(mod, notifyModuleChange);
+      applyModuleAccent(mod, notifyModuleChange, source);
       const panes = {
         DOC: document.getElementById("pane-doc"),
         HWP: getHwpHost?.()?.paneForModule() || document.getElementById("pane-doc"),
@@ -235,7 +246,7 @@
       }
       if (!skipTabBufferSync && (mod === "DOC" || mod === "HWP") && mod !== curMod) {
         workspacePanels.restoreDocTabState(mod);
-        if (notifyModuleChange && typeof onModuleApplied === "function") onModuleApplied(mod);
+        if (notifyModuleChange && typeof onModuleApplied === "function") onModuleApplied(mod, source);
       }
       const splitStage = document.querySelector(".canvas-stage");
       if (splitStage?.dataset?.splitView === "true") workspacePanels.syncSplitComparePane(splitStage);
@@ -327,7 +338,8 @@
     }
 
     // `adopt`: the snapshot's per-sheet maps become the model's own (the caller built them and keeps no copy).
-    async function restoreWorkspaceSnapshot(snap, backendSyncRes, { keepProtections = false, adopt = false, notifyModuleChange = true } = {}) {
+    async function restoreWorkspaceSnapshot(snap, backendSyncRes, { keepProtections = false, adopt = false, source = "user" } = {}) {
+      snapshotSourceOf(source);
       if (!snap) return;
       host.__EASYOFFICE_DOC_READING_MODE__?.close?.(true);
       const sheetController = getSheetController();
@@ -362,7 +374,7 @@
       if (typeof snap.activeSlideIndex === "number" && slideDeckState.length > 0) {
         workspacePanels.renderSlideDeck(Math.min(snap.activeSlideIndex, slideDeckState.length - 1));
       }
-      await activatePaneInternal(targetMod, true, { notifyModuleChange });
+      await activatePaneInternal(targetMod, true, { source });
       sheetController.refreshFocusedSheetCellPendingSnapshot();
     }
 

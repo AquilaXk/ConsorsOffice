@@ -93,7 +93,7 @@
     setPdfRotationDeg: (next) => { pdfRotationDeg = next; },
     getPdfEdit: () => pdfEdit,
     enqueueWorkspaceHistoryOp,
-    onModuleApplied: (mod) => { docIme?.abandon(); workspaceSession?.applyModuleContext(mod); copilotUi?.onModuleChanged(); syncZoomTargetForModule(mod); },
+    onModuleApplied: (mod, source = "user") => { docIme?.abandon(); workspaceSession?.applyModuleContext(mod); copilotUi?.onModuleChanged(source); syncZoomTargetForModule(mod); },
   });
 
   docIme = host.__EASYOFFICE_CREATE_DOC_IME__({
@@ -877,6 +877,8 @@
   }
 
   host.__EASYOFFICE_ACTIVATE_MODULE__ = (mod) => ribbonHistory.activatePane(mod);
+  host.__EASYOFFICE_CAPTURE_SNAPSHOT__ = (isRibbon = false) => ribbonHistory.captureWorkspaceSnapshot(isRibbon);
+  host.__EASYOFFICE_RESTORE_SNAPSHOT__ = (snap, backendSyncRes, options) => ribbonHistory.restoreWorkspaceSnapshot(snap, backendSyncRes, options);
 
   host.__EASYOFFICE_OFFICE_OPTIONS__?.registerRuntime?.({
     getActiveModule: () => activeModule,

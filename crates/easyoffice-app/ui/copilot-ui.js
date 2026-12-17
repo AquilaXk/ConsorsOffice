@@ -927,9 +927,9 @@
         threadCtrl?.syncUsageMeter();
         syncPanelChrome();
       },
-      onModuleChanged: () => {
-        // An internal snapshot rollback calls the module refresh while the active module is unchanged: that is not a user
-        // module switch, so it must not settle the draft under review.
+      onModuleChanged: (source = "user") => {
+        // An internal snapshot rollback is not a user module switch, so it must not settle the draft under review.
+        if (source === "internal-rollback") return;
         const mod = getActiveModule();
         const moduleChanged = mod !== lastModuleForChange;
         lastModuleForChange = mod;

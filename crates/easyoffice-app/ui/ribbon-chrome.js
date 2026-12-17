@@ -42,11 +42,12 @@
   });
   const group = (label, items) => ({ label, items });
 
-  // 기존 명령을 변형하지 않고 호출한다. 대상은 기존 도구줄 버튼이거나 메뉴 항목이다.
+  // 기존 명령을 변형하지 않고 호출한다. 대상은 기존 도구줄 버튼이거나 메뉴 항목, 또는 명령 레지스트리의 ID다.
   const TOOLBAR = (attr, value) => `#icon-toolbar [${attr}="${value}"]`;
   const MENU = (cmdName) => `.md-item[data-studio-menu-cmd="${cmdName}"]`;
   const SHEET = (act) => `.md-item[data-sheet-act="${act}"]`;
   const SLIDE = (act) => `.md-item[data-slide-act="${act}"]`;
+  const COMMAND = (id) => `command:${id}`;
 
   const TAB_GROUPS = {
     DOC: {
@@ -77,8 +78,8 @@
           cmd("페이지\n번호", "hash", MENU("mod-footer")),
         ]),
         group("기호", [
-          cmd("수식", "equation", TOOLBAR("data-studio-cmd", "insert-equation"), { dropdown: true }),
-          cmd("수식\n갤러리", "equation", "#btn-doc-equation-gallery"),
+          cmd("수식", "equation", COMMAND("doc.insert-equation"), { dropdown: true }),
+          cmd("수식\n갤러리", "equation", COMMAND("doc.equation-gallery")),
           cmd("기호", "symbols", TOOLBAR("data-studio-cmd", "mod-symbol"), { dropdown: true }),
         ]),
       ],
@@ -104,7 +105,7 @@
           cmd("줄 번호", "list-ordered", MENU("layout-linenumbers"), { dropdown: true }),
         ]),
         group("단락", [
-          cmd("단락…", "pilcrow", MENU("para-dialog")),
+          cmd("단락…", "pilcrow", COMMAND("doc.paragraph-dialog")),
         ]),
       ],
       reference: [
@@ -256,7 +257,7 @@
           cmd("표", "table", TOOLBAR("data-studio-cmd", "insert-table"), { dropdown: true }),
           cmd("도형", "shape", TOOLBAR("data-studio-cmd", "insert-shape"), { dropdown: true }),
           cmd("그림", "image", SLIDE("insert-picture")),
-          cmd("텍스트\n상자", "text-box", SLIDE("insert-textbox")),
+          cmd("텍스트\n상자", "text-box", COMMAND("slide.insert-textbox")),
         ]),
         group("텍스트", [
           cmd("머리글 및\n바닥글", "header", SLIDE("header-footer"), { dropdown: true }),
@@ -540,6 +541,7 @@
           btn.title = shortcut ? `${ariaLabel} (${shortcut})` : ariaLabel;
           btn.dataset.eoRibbonTarget = item.target;
           btn.dataset.eoRibbonCommand = item.label;
+          if (String(item.target || "").startsWith("command:")) btn.dataset.eoCommand = item.target.slice(8);
           const icon = el("span", "eo-ribbon-btn-icon");
           icon.dataset.icon = item.icon;
           icon.setAttribute("aria-hidden", "true");
@@ -556,6 +558,10 @@
             const targetSelector = btn.dataset.eoRibbonTarget;
             if (String(targetSelector || "").startsWith("eo-action:")) {
               host.__EASYOFFICE_RIBBON_TABS__?.runAction?.(targetSelector.slice(10), btn);
+              return;
+            }
+            if (String(targetSelector || "").startsWith("command:")) {
+              host.__EASYOFFICE_COMMAND_REGISTRY__?.tryRun?.(targetSelector.slice(8), { button: btn });
               return;
             }
             const target = findTarget(targetSelector);
@@ -582,6 +588,11 @@
     for (const btn of document.querySelectorAll("#eo-ribbon-tab-body .eo-ribbon-btn")) {
       const targetSelector = btn.dataset.eoRibbonTarget;
       if (String(targetSelector || "").startsWith("eo-action:")) continue;
+      if (String(targetSelector || "").startsWith("command:")) {
+        const disabled = !host.__EASYOFFICE_COMMAND_REGISTRY__?.has?.(targetSelector.slice(8));
+        if (btn.disabled !== disabled) btn.disabled = disabled;
+        continue;
+      }
       const target = findTarget(targetSelector);
       const disabled = targetUnavailable(target);
       if (btn.disabled !== disabled) btn.disabled = disabled;
@@ -703,6 +714,7 @@
     icons?.applyIcons?.(document);
     bindQuickButtons();
     bindTabs();
+    host.__EASYOFFICE_COMMAND_REGISTRY__?.onChange?.(() => syncRibbonCommands());
     syncTitle();
     const titleEl = document.querySelector("title");
     if (typeof host.MutationObserver === "function" && titleEl) {

@@ -833,16 +833,16 @@
     const galMenu = document?.getElementById?.("doc-math-gallery");
     // The gallery is fixed-position: keep it outside the toolbar group the ribbon hides, so the ribbon command can open it.
     if (galMenu && document?.body && galMenu.parentElement !== document.body) document.body.appendChild(galMenu);
-    galBtn?.addEventListener("click", (ev) => {
-      ev.stopPropagation();
-      if (!galMenu) return;
+    const toggleGallery = (triggerEl) => {
+      if (!galMenu) return false;
       const open = galMenu.hidden;
       if (open) {
         const split = document.getElementById("doc-equation-split") || galBtn;
         let rect = screenRect(split);
         if (!rect || !(rect.height > 0)) {
-          const trigger = document.activeElement?.closest?.(".eo-ribbon-btn")
-            || document.querySelector('.eo-ribbon-btn[data-eo-ribbon-target="#btn-doc-equation-gallery"]');
+          const trigger = triggerEl?.closest?.(".eo-ribbon-btn")
+            || document.activeElement?.closest?.(".eo-ribbon-btn")
+            || document.querySelector('.eo-ribbon-btn[data-eo-command="doc.equation-gallery"]');
           rect = screenRect(trigger || galBtn);
         }
         if (rect && rect.height > 0) {
@@ -852,8 +852,19 @@
         }
       }
       galMenu.hidden = !open;
-      galBtn.setAttribute("aria-expanded", String(open));
+      galBtn?.setAttribute("aria-expanded", String(open));
+      return true;
+    };
+    galBtn?.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      toggleGallery(galBtn);
     });
+    const registry = host.__EASYOFFICE_COMMAND_REGISTRY__;
+    registry?.register?.("doc.equation-gallery", (arg) => toggleGallery(arg?.button), { label: "수식 갤러리" });
+    registry?.register?.("doc.insert-equation", () => {
+      const env = docEnv();
+      return env ? openEquation(env, selectedEquation(env)) : false;
+    }, { label: "수식" });
     galMenu?.addEventListener("click", (ev) => {
       const item = ev.target?.closest?.(".md-item");
       if (!item) return;
@@ -866,7 +877,7 @@
     });
     document?.addEventListener?.("click", (ev) => {
       if (!galMenu || galMenu.hidden) return;
-      if (!ev.target?.closest?.("#doc-equation-split, [data-eo-ribbon-target='#btn-doc-equation-gallery']")) closeGallery(document);
+      if (!ev.target?.closest?.("#doc-equation-split, [data-eo-command='doc.equation-gallery']")) closeGallery(document);
     });
     document?.addEventListener?.("keydown", (ev) => {
       if (ev.key === "Escape" && galMenu && !galMenu.hidden) closeGallery(document);

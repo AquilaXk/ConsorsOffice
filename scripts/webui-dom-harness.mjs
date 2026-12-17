@@ -62,6 +62,7 @@ const PROD_APP_SCRIPTS = [
   "../crates/easyoffice-app/ui/sheet-store-scrub.js",
   "../crates/easyoffice-app/ui/sheet-store.js",
   "../crates/easyoffice-app/ui/ribbon-catalog.js",
+  "../crates/easyoffice-app/ui/command-registry.js",
   "../crates/easyoffice-app/ui/save-payload-doc-meta.js",
   "../crates/easyoffice-app/ui/save-payload-table.js",
   "../crates/easyoffice-app/ui/save-payload.js",

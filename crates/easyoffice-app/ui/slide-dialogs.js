@@ -435,9 +435,17 @@
       });
 
       document.querySelectorAll("#menu-bar [data-slide-act]").forEach((item) => {
-        item.addEventListener("click", () => runSlideMenuAction(item.dataset.slideAct));
+        item.addEventListener("click", () => {
+          const command = item.dataset.eoCommand;
+          if (command && host.__EASYOFFICE_COMMAND_REGISTRY__?.tryRun?.(command, { item })) return;
+          runSlideMenuAction(item.dataset.slideAct);
+        });
       });
     }
+
+    host.__EASYOFFICE_COMMAND_REGISTRY__?.register?.("slide.insert-textbox", () => {
+      runSlideMenuAction("insert-textbox");
+    }, { label: "텍스트 상자" });
 
     return {
       bind,

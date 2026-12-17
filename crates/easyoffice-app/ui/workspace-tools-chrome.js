@@ -235,6 +235,10 @@
       if (typeof onStudioCmd === "function") onStudioCmd(cmd);
     }
 
+    host.__EASYOFFICE_COMMAND_REGISTRY__?.register?.("doc.paragraph-dialog", () => {
+      dispatchStudioIconCmd("para-dialog", document.getElementById("doc-editor"), null);
+    }, { label: "단락" });
+
     const applyStudioLineSpacing = (pct) => { if (!docBlocked()) getDocRuns().setLineSpacing(pct); };
 
     // Font, size, color, highlight and strikethrough act on the selection only (run model).
@@ -348,6 +352,8 @@
           ev.stopPropagation?.();
           menuKeyboard.closeAll();
           if (item.getAttribute("aria-disabled") === "true") return;
+          const command = item.dataset.eoCommand;
+          if (command && host.__EASYOFFICE_COMMAND_REGISTRY__?.tryRun?.(command, { item, editor })) return;
           dispatchStudioIconCmd(item.dataset.studioMenuCmd, editor, onStudioCmd);
         });
       }

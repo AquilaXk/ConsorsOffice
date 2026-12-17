@@ -43,6 +43,7 @@ const REQUIRED_TRACKED_CONTRACTS = [
   "crates/easyoffice-app/ui/sheet-store.js",
   "crates/easyoffice-app/ui/ribbon-catalog.js",
   "crates/easyoffice-app/ui/file-backstage.js",
+  "crates/easyoffice-app/ui/command-registry.js",
   "crates/easyoffice-app/ui/save-payload-doc-meta.js",
   "crates/easyoffice-app/ui/save-payload-table.js",
   "crates/easyoffice-app/ui/save-payload.js",

@@ -97,21 +97,36 @@ test("탭 전환은 활성 표시·본문을 바꾸고 탭 본문 버튼은 기�
   assert.equal(document.getElementById("app").dataset.eoRibbonTab, "home");
 });
 
-test("DOC 레이아웃 리본의 단락 명령이 단락 대화상자 명령을 호출한다", async () => {
-  const { document, userClick } = await openModule("DOC");
+test("DOC 레이아웃 리본의 단락 명령은 숨은 메뉴를 거치지 않고 명령 레지스트리로 단락 대화상자를 연다", async () => {
+  const { document, userClick, host } = await openModule("DOC");
   userClick(document.querySelector('.eo-ribbon-tab[data-ribbon-tab="layout"]'));
   const button = document.querySelector('#eo-ribbon-tab-body .eo-ribbon-btn[aria-label="단락…"]');
   assert.ok(button, "DOC 레이아웃 탭에 단락 명령이 있다");
+  assert.equal(button.dataset.eoCommand, "doc.paragraph-dialog");
+  assert.equal(host.__EASYOFFICE_COMMAND_REGISTRY__.has("doc.paragraph-dialog"), true);
   const target = document.querySelector('.md-item[data-studio-menu-cmd="para-dialog"]');
-  let calls = 0;
+  let proxyCalls = 0;
   const orig = target.click;
-  target.click = () => { calls += 1; };
+  target.click = () => { proxyCalls += 1; };
   try {
     userClick(button);
-    assert.equal(calls, 1);
   } finally {
     target.click = orig;
   }
+  assert.equal(proxyCalls, 0, "the ribbon runs the registered command instead of clicking the hidden menu item");
+  assert.equal(document.getElementById("doc-paragraph-dialog").open, true);
+});
+
+test("명령 레지스트리는 리본·메뉴·포인터가 같은 명령 ID를 찾게 한다", async () => {
+  const { document, userClick, host } = await openModule("SLIDE");
+  const registry = host.__EASYOFFICE_COMMAND_REGISTRY__;
+  userClick(document.querySelector('.eo-ribbon-tab[data-ribbon-tab="insert"]'));
+  const button = document.querySelector('#eo-ribbon-tab-body .eo-ribbon-btn[aria-label="텍스트 상자"]');
+  assert.equal(button.dataset.eoCommand, "slide.insert-textbox");
+  assert.equal(registry.has("slide.insert-textbox"), true);
+  assert.equal(registry.elementFor("slide.insert-textbox"), button, "the pointer finds the visible ribbon element by command id");
+  const legacy = document.querySelector('.md-item[data-slide-act="insert-textbox"]');
+  assert.equal(legacy.dataset.eoCommand, "slide.insert-textbox", "the legacy menu item carries the same command id");
 });
 
 test("파일 탭은 백스테이지를 열고 다시 누르면 닫는다", async () => {

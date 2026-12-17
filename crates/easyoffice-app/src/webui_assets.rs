@@ -80,6 +80,7 @@ const JS_ASSETS: &[(&str, &str, &str)] = ui_js_table![
     "chart-kind-stock.js",
     "color-picker.js",
     "command-history.js",
+    "command-registry.js",
     "copilot-actions.js",
     "copilot-actuator.js",
     "copilot-agent-loop.js",

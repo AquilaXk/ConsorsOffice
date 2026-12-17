@@ -85,7 +85,8 @@
       // The ribbon chrome hides the legacy menus: use its visible insert tab and command first, and the menu only without it.
       const ribbonMode = () => document.getElementById("app")?.dataset.eoRibbonChrome === "true";
       const ribbonTab = () => document.querySelector('.eo-ribbon-tab[data-ribbon-tab="insert"]');
-      const ribbonItem = () => document.querySelector('#eo-ribbon-tab-body .eo-ribbon-btn[aria-label="텍스트 상자"]');
+      const ribbonItem = () => host.__EASYOFFICE_COMMAND_REGISTRY__?.elementFor?.("slide.insert-textbox")
+        || document.querySelector('#eo-ribbon-tab-body .eo-ribbon-btn[aria-label="텍스트 상자"]');
       const menuTitle = () => document.querySelector('[data-menu="insert-object"] > .menu-title');
       const menuItem = () => document.querySelector('[data-menu="insert-object"] [data-slide-act="insert-textbox"]');
       const insertSteps = ribbonMode()

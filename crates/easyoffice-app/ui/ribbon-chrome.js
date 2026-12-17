@@ -728,7 +728,10 @@
     }
     if (typeof host.MutationObserver === "function" && document.body) {
       let scheduled = false;
-      const observer = new host.MutationObserver(() => {
+      const observer = new host.MutationObserver((records) => {
+        // Status bar state changes (save-time visibility, view toggles) must not resync the ribbon while a ribbon
+        // checkbox click is still before its change event, or syncDocOptions puts the old checked value back.
+        if (Array.isArray(records) && records.length > 0 && records.every((rec) => rec.target?.closest?.("#status-bar"))) return;
         if (scheduled) return;
         scheduled = true;
         const schedule = typeof host.queueMicrotask === "function"

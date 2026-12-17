@@ -96,6 +96,8 @@
   }
 
   function rulerShown() {
+    const app = document.getElementById("app");
+    if (app?.dataset?.docRuler === "hidden") return false;
     try {
       return host.localStorage?.getItem(RULER_KEY) !== "0";
     } catch {

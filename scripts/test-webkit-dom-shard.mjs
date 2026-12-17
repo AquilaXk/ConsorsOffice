@@ -69,6 +69,7 @@ test("parseOnlyMode accepts unset/empty, zoom, pd489, pd490, pd492, pd493, pd494
   assert.equal(parseOnlyMode("pd498"), "pd498");
   assert.equal(parseOnlyMode("ribbonhome2"), "ribbonhome2");
   assert.equal(parseOnlyMode("phase3"), "phase3");
+  assert.equal(parseOnlyMode("phase4"), "phase4");
   for (const raw of [" ", "ZOOM", " zoom", "zoom ", "PD489", "sheet", "all", 42]) {
     assert.throws(() => parseOnlyMode(raw), /EO_ONLY/, `expected rejection for ${JSON.stringify(raw)}`);
   }

@@ -122,7 +122,7 @@
       });
     }
 
-    function openChartDialog(chartId = null) {
+    function openChartDialog(chartId = null, presetType = null) {
       ensureBound();
       const sheet = getActiveSheetName();
       if (isProtected(sheet, true)) return false;
@@ -135,7 +135,8 @@
       const deleteBtn = $("btn-sheet-chart-delete");
       if (deleteBtn) deleteBtn.hidden = !existing;
 
-      kit.setSelect("sheet-chart-type", existing ? existing.chartType : "column");
+      const fallbackType = ["column", "bar", "line", "pie", "scatter", "doughnut", "radar", "bubble", "stock", "combo"].includes(presetType) ? presetType : "column";
+      kit.setSelect("sheet-chart-type", existing ? existing.chartType : fallbackType);
       kit.setVal("sheet-chart-range", existing ? existing.dataRange : detectDefaultRange(sheet));
       kit.setVal("sheet-chart-heading", existing ? existing.title : "");
       const legendVal = existing && DIALOG_LEGENDS.has(existing.legend) ? existing.legend : "right";

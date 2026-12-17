@@ -682,6 +682,12 @@
     return g;
   }
 
+  function sidePanel(...rows) {
+    const side = el("div", "eo-ribbon-gallery-side");
+    for (const row of rows) if (row) side.appendChild(row);
+    return side;
+  }
+
   function buildTransitionGroup() {
     const select = byId("slide-transition-select");
     const g = galleryGroup("eo-ribbon-transition-gallery", "화면 전환");
@@ -744,9 +750,18 @@
     const detail = makeInsetButton("eo-ribbon-text-btn", "효과 옵션", null, "효과 옵션…");
     detail.textContent = "효과 옵션…";
     detail.addEventListener("click", () => clickMenu('.md-item[data-kinds="SLIDE"][data-slide-act="transition-dialog"]'));
+    const applyAll = makeInsetButton("eo-ribbon-text-btn", "모두 적용", null, "모두 적용");
+    applyAll.textContent = "모두 적용";
+    applyAll.addEventListener("click", () => {
+      const effect = select?.value || "none";
+      const seconds = Math.max(0, Math.min(60, Number(input.value) || 0));
+      host.__EASYOFFICE_SLIDE_TRANSITION_API__?.applyAll?.(effect, Math.round(seconds * 1000));
+    });
+    const actions = el("div", "eo-ribbon-gallery-actions");
+    actions.appendChild(detail);
+    actions.appendChild(applyAll);
     g.appendChild(strip);
-    g.appendChild(timing);
-    g.appendChild(detail);
+    g.appendChild(sidePanel(timing, actions));
     enhance(strip);
     enhance(timing);
     mark();
@@ -759,8 +774,9 @@
     strip.setAttribute("role", "group");
     strip.setAttribute("aria-label", "애니메이션 효과");
     const effects = [
-      ["appear", "나타내기"], ["fade", "페이드"], ["fly", "날아오기"], ["wipe", "닦아내기"],
+      ["none", "없음"], ["appear", "나타내기"], ["fade", "페이드"], ["fly", "날아오기"], ["wipe", "닦아내기"],
       ["zoom", "확대"], ["shape", "도형"], ["wheel", "바퀴"], ["split", "분할"], ["float", "올라오기"],
+      ["blinds", "블라인드"], ["checkerboard", "체커보드"], ["wedge", "쐐기"], ["swivel", "회전 축"], ["bounce", "바운스"],
     ];
     for (const [effect, label] of effects) {
       const tile = el("button", "eo-ribbon-gallery-tile");
@@ -771,6 +787,16 @@
       tile.appendChild(iconSlot("view-slide-show"));
       tile.appendChild(el("span", "eo-ribbon-gallery-caption", label));
       tile.addEventListener("click", () => {
+        if (effect === "none") {
+          const canvas = host.__EASYOFFICE_SLIDE_CANVAS__;
+          canvas?.mutateWithUndo?.(() => {
+            const slide = canvas.currentSlide?.();
+            if (!slide || !Array.isArray(slide.anims) || slide.anims.length === 0) return false;
+            slide.anims = [];
+            return true;
+          });
+          return;
+        }
         host.__EASYOFFICE_SLIDE_RUN_ACT__?.("anim:entrance:" + effect);
       });
       strip.appendChild(tile);
@@ -817,14 +843,37 @@
     };
     dur.input.addEventListener("change", applyTime);
     delay.input.addEventListener("change", applyTime);
+    const startWrap = el("span", "eo-ribbon-timing-field");
+    startWrap.appendChild(el("span", "eo-ribbon-field-label", "시작"));
+    const startSelect = el("select", "sb-combo eo-ribbon-select");
+    startSelect.id = "slide-ribbon-anim-start";
+    startSelect.setAttribute("aria-label", "애니메이션 시작");
+    fillSelect(startSelect, [["onClick", "클릭할 때"], ["withPrevious", "이전 효과와 함께"], ["afterPrevious", "이전 효과 다음에"]], "onClick");
+    startSelect.addEventListener("change", () => {
+      const canvas = host.__EASYOFFICE_SLIDE_CANVAS__;
+      const next = startSelect.value || "onClick";
+      canvas?.mutateWithUndo?.(() => {
+        const anims = canvas.currentSlide?.()?.anims || [];
+        const last = anims[anims.length - 1];
+        if (!last) return false;
+        last.start = next;
+        return true;
+      });
+      if (!canvas?.currentSlide?.()?.anims?.length) {
+        const fb = byId("status-command-feedback");
+        if (fb) fb.textContent = "애니메이션을 먼저 추가하세요";
+      }
+    });
+    startWrap.appendChild(startSelect);
     timing.appendChild(dur.wrap);
     timing.appendChild(delay.wrap);
+    timing.appendChild(startWrap);
     const detail = makeInsetButton("eo-ribbon-text-btn", "애니메이션 창", null, "애니메이션 창…");
     detail.textContent = "애니메이션 창…";
     detail.addEventListener("click", () => clickMenu('.md-item[data-kinds="SLIDE"][data-slide-act="anim-pane"]'));
     g.appendChild(strip);
-    g.appendChild(timing);
-    g.appendChild(detail);
+    g.appendChild(sidePanel(timing, detail));
+    enhance(startWrap);
     enhance(strip);
     enhance(timing);
     return g;
@@ -854,6 +903,7 @@
       byId(id)?.classList.add("tb-split");
     }
     host.__EASYOFFICE_TOOLBAR_SCROLL__?.refreshAll?.(document);
+    host.__EASYOFFICE_RIBBON_TABS__?.apply?.(eligible ? module : null, currentTab);
   }
 
   host.__EASYOFFICE_RIBBON_HOME__ = { apply, decorateTab, syncSheetFormatButtons, attachSizeMenu, SIZE_LIST };

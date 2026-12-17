@@ -903,7 +903,7 @@
       openDataValidationDialog: () => rulesUi.openDataValidationDialog(),
       openHyperlinkDialog: structure.openHyperlink,
       openPivotDialog: () => rulesUi.openPivotDialog(),
-      openChartDialog: (id) => chartUi?.openChartDialog(id),
+      openChartDialog: (id, type) => chartUi?.openChartDialog(id, type),
       syncChartLayer: () => syncObjectLayers(),
       getSheetRules: () => sheetRules.getAll(),
       getColumnWidths: grid.getAllWidths,

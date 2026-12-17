@@ -138,6 +138,7 @@
     onSheetSwitchedOutline: () => workspacePanels.renderModuleOutline("SHEET"),
     onClearMenuStateChanged: () => shellChrome?.pushMenuState?.(),
   });
+  host.__EASYOFFICE_SHEET_CONTROLLER__ = sheetController;
 
   workspacePanels = host.__EASYOFFICE_CREATE_WORKSPACE_PANELS__({
     document, URL, invokeIpc, docTabStore, sheetDataStore, slideDeckState, localRibbonState,

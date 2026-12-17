@@ -35,6 +35,7 @@
     endWithBlackSlide: false,
     maxUndoSteps: 100,
     snapToGuides: true,
+    skipTransitionOnBack: false,
   });
 
   function inRangeInt(val, min, max, fallback) {
@@ -77,6 +78,7 @@
       endWithBlackSlide: typeof src.endWithBlackSlide === "boolean" ? src.endWithBlackSlide : SLIDE_DEFAULTS.endWithBlackSlide,
       maxUndoSteps: inRangeInt(src.maxUndoSteps, 10, 150, SLIDE_DEFAULTS.maxUndoSteps),
       snapToGuides: typeof src.snapToGuides === "boolean" ? src.snapToGuides : SLIDE_DEFAULTS.snapToGuides,
+      skipTransitionOnBack: typeof src.skipTransitionOnBack === "boolean" ? src.skipTransitionOnBack : SLIDE_DEFAULTS.skipTransitionOnBack,
     };
   }
 
@@ -340,6 +342,23 @@
     return false;
   }
 
+  function setSheetShowZeros(shown, document = host.document) {
+    const next = normalizeSheetOptions({ ...getSheetOptions(), showZeros: Boolean(shown) });
+    sheetCached = next;
+    persistJson(SHEET_STORAGE_KEY, next);
+    runtime.getSheetController?.()?.refreshDisplayOptions?.();
+    emitChange(document);
+    return next.showZeros;
+  }
+
+  function setSlideSkipTransitionOnBack(skip, document = host.document) {
+    const next = normalizeSlideOptions({ ...getSlideOptions(), skipTransitionOnBack: Boolean(skip) });
+    slideCached = next;
+    persistJson(SLIDE_STORAGE_KEY, next);
+    emitChange(document);
+    return next.skipTransitionOnBack;
+  }
+
   function initBootDefaults(restoredRecord) {
     const doc = host.document;
     if (restoredRecord || !doc) return;
@@ -392,5 +411,8 @@
     slideEndWithBlackSlide: () => getSlideOptions().endWithBlackSlide,
     slideMaxUndoSteps: () => getSlideOptions().maxUndoSteps,
     slideSnapToGuides: () => getSlideOptions().snapToGuides,
+    slideSkipTransitionOnBack: () => getSlideOptions().skipTransitionOnBack,
+    setSheetShowZeros,
+    setSlideSkipTransitionOnBack,
   });
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

@@ -206,6 +206,13 @@
   load();
   applyDomOptions();
 
+  function setTabMarks(shown) {
+    options = { ...options, tabMarks: Boolean(shown) };
+    save();
+    applyDomOptions();
+    return options.tabMarks;
+  }
+
   let open = null;
   host.__EASYOFFICE_DOC_WORD_COMMANDS__?.register("doc-options", (env) => {
     open ??= install(env);
@@ -224,6 +231,8 @@
     rulerUnit: () => options.rulerUnit,
     dragDropEdit: () => options.dragDropEdit,
     defaultPasteMode: () => options.defaultPasteMode,
+    tabMarks: () => options.tabMarks,
+    setTabMarks,
     autoCorrectText,
     autoCorrectAtCaret,
   };

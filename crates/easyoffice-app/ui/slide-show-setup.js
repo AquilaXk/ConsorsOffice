@@ -192,6 +192,23 @@
       }
     }
 
+    function applyTransitionToAll(effect, durationMs) {
+      const normalized = codec.normalizeTransition(String(effect || "none"));
+      const ms = Number.isFinite(durationMs) ? Math.max(0, Math.min(MAX_TRANSITION_MS, Math.round(durationMs))) : undefined;
+      pushUndoSnapshot(false);
+      for (const s of deck) {
+        if (!s) continue;
+        s.transition = normalized;
+        if (NO_DIRECTION.has(normalized)) delete s.transitionDir;
+        else if (!s.transitionDir) s.transitionDir = "left";
+        if (ms === undefined) delete s.transitionMs;
+        else s.transitionMs = ms;
+      }
+      getPanels().renderSlideDeck(getActiveSlideIndex());
+      noteActivity();
+      return true;
+    }
+    host.__EASYOFFICE_SLIDE_TRANSITION_API__ = { applyAll: applyTransitionToAll };
     return { bind, run, closeAll: () => [SHOW_DIALOG, TRANS_DIALOG].forEach((id) => kit.closeDialog(id)), canvas };
   }
 

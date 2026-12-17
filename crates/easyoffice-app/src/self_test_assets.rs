@@ -91,6 +91,16 @@ pub(super) const WEBUI_ASSET_MARKERS: &[(&str, &str)] = &[
     ),
     (include_str!("../ui/index.html"), "./ribbon-home.js"),
     (
+        include_str!("../ui/ribbon-tabs.js"),
+        "__EASYOFFICE_RIBBON_TABS__",
+    ),
+    (include_str!("../ui/index.html"), "./ribbon-tabs.js"),
+    (
+        include_str!("../ui/sheet-fn-dialog.js"),
+        "__EASYOFFICE_SHEET_FN_DIALOG__",
+    ),
+    (include_str!("../ui/index.html"), "./sheet-fn-dialog.js"),
+    (
         include_str!("../ui/save-payload.js"),
         "__EASYOFFICE_SAVE_PAYLOAD__",
     ),

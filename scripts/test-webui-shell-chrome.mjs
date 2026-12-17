@@ -398,7 +398,7 @@ test("reference chrome tokens, grid resize ratchet fix, and status bar bevel/zoo
   assert.ok(hasDecl(vhRule, "position", "absolute") && hasDecl(vhRule, "clip", "rect(0, 0, 0, 0)"));
 
   const gridRule = cssRule(".doc-studio-grid", CSS);
-  assert.ok(hasDecl(gridRule, "grid-template-columns", "var(--ruler-size) minmax(0, 1fr)"));
+  assert.ok(hasDecl(gridRule, "grid-template-columns", "var(--ruler-v-size) minmax(0, 1fr)"));
   assert.ok(hasDecl(gridRule, "grid-template-rows", "var(--ruler-size) minmax(0, 1fr)"));
   const cornerRule = cssRule(".ruler-corner", CSS);
   assert.ok(hasDecl(cornerRule, "background", "var(--ruler-bg)") && hasDecl(cornerRule, "font-size", "var(--ruler-unit-size)") && hasDecl(cornerRule, "line-height", "1"));

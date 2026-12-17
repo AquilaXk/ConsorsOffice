@@ -915,11 +915,29 @@
 .slide-stage[data-select-mode="objects"], .sheet-viewport[data-select-mode="objects"] { cursor: crosshair; }
 .slide-guide-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 5; }
 .slide-grid { position: absolute; inset: 0; background-image: linear-gradient(to right, var(--ui-border) 1px, transparent 1px), linear-gradient(to bottom, var(--ui-border) 1px, transparent 1px); }
-.slide-ruler { position: absolute; overflow: hidden; background-color: var(--ruler-bg); }
-.slide-ruler-h { top: 0; left: 0; right: 0; height: 18px; border-bottom: 1px solid var(--ui-border); }
-.slide-ruler-v { top: 0; left: 0; bottom: 0; width: 18px; border-right: 1px solid var(--ui-border); }
+.slide-ruler { position: absolute; z-index: 2; overflow: hidden; background-color: var(--ruler-bg); pointer-events: none; }
+.slide-ruler[hidden] { display: none; }
+.slide-ruler-h { top: 0; left: var(--slide-workspace-padding-left); right: var(--slide-workspace-padding-right); height: var(--slide-ruler-h-height); border-bottom: 1px solid var(--ui-border); }
+.slide-ruler-v { top: 0; bottom: 0; right: calc(100% + var(--slide-ruler-v-gap)); width: var(--slide-ruler-v-width); border-right: 1px solid var(--ui-border); }
 .slide-ruler .ruler-canvas { display: block; width: 100%; height: 100%; }
-.slide-ruler-corner { position: absolute; top: 0; left: 0; z-index: 1; display: flex; align-items: center; justify-content: center; width: 18px; height: 18px; box-sizing: border-box; background: var(--ruler-bg); border-right: 1px solid var(--ui-border); border-bottom: 1px solid var(--ui-border); color: var(--ruler-text); font-size: 8px; font-weight: 500; line-height: 1; }
+/* 4단계 나머지 리본 탭(C06·C28·C29): 체크 열·선택 콤보·함수 갤러리. 색은 3모드 토큰만 쓴다. */
+.eo-ribbon-check-grid { display: flex; flex-direction: column; justify-content: center; gap: var(--space-1); }
+.eo-ribbon-check-cols { display: grid; grid-template-columns: repeat(2, max-content); column-gap: var(--space-5); row-gap: var(--space-1); align-content: center; }
+.eo-ribbon-check { display: inline-flex; align-items: center; gap: var(--checkbox-label-gap); min-width: 0; color: var(--ui-text); font-size: var(--ribbon-label-size); line-height: var(--ribbon-check-row-height); white-space: nowrap; cursor: pointer; }
+.eo-ribbon-check input[type="checkbox"] { margin: 0; flex: 0 0 auto; }
+.eo-ribbon-check span { white-space: nowrap; }
+.eo-ribbon-select { width: var(--ribbon-select-width); height: var(--control-height-sm); }
+.eo-ribbon-tab-group .custom-select { height: var(--control-height-sm); }
+.eo-ribbon-check-footer { display: inline-flex; align-items: center; gap: var(--space-2); }
+.eo-ribbon-fn-categories { display: flex; align-items: center; gap: var(--ribbon-btn-gap); }
+.eo-ribbon-action-row { display: flex; align-items: center; gap: var(--ribbon-btn-gap); }
+.eo-ribbon-slideshow-row { display: flex; align-items: center; gap: var(--space-4); }
+.eo-ribbon-btn[aria-disabled="true"] { pointer-events: none; }
+#sheet-fn-dialog .dialog-list { flex: 1 1 0; min-width: 0; min-height: calc(var(--control-height-sm) * 5.5); max-height: 180px; overflow-y: auto; margin: 0; }
+#sheet-fn-dialog .dialog-list button { display: block; width: 100%; padding: var(--list-row-padding-y) var(--list-row-padding-x); border: 0; background: transparent; color: var(--ui-text); font-size: var(--font-size-sm); text-align: left; cursor: pointer; }
+#sheet-fn-dialog .dialog-list button:hover,
+#sheet-fn-dialog .dialog-list button[aria-selected="true"] { background: var(--ui-selected); }
+#sheet-fn-dialog #sheet-fn-preview { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--list-row-padding-y) var(--list-row-padding-x); font-size: var(--font-size-sm); color: var(--ui-text-secondary); }
 .slide-guide { position: absolute; pointer-events: auto; border: 0 dashed var(--accent-primary); }
 .slide-guide-v { top: 0; bottom: 0; width: 7px; margin-left: -3px; border-left-width: 1px; border-left-style: dashed; background-clip: padding-box; cursor: col-resize; }
 .slide-guide-h { left: 0; right: 0; height: 7px; margin-top: -3px; border-top-width: 1px; border-top-style: dashed; cursor: row-resize; }
@@ -1542,7 +1560,12 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
 #app[data-eo-ribbon-chrome="true"] #slide-toolbar .tb-scroll-nav { height: auto; }
 /* 홈 탭 서식 리본(2단계 C05·C07): 모듈별 홈 그룹과 실측 폭·치수. 3모드 토큰만 쓴다. */
 .eo-home-group { display: none; }
-.eo-ribbon-tab-body .eo-ribbon-gallery-group { display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: var(--space-1); padding: 0 var(--ribbon-group-padding-x); border-right: 1px solid var(--ui-border-subtle); }
+.eo-ribbon-tab-body .eo-ribbon-gallery-group { display: flex; flex: 1 1 auto; flex-direction: row; align-items: center; justify-content: flex-start; min-width: 0; gap: var(--space-2); padding: 0 var(--ribbon-group-padding-x); border-right: 1px solid var(--ui-border-subtle); }
+.eo-ribbon-gallery-group .eo-ribbon-gallery { flex: 1 1 auto; min-width: 0; }
+.eo-ribbon-gallery-side { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: var(--space-1); flex: 0 0 auto; min-width: max-content; }
+.eo-ribbon-gallery-side .eo-ribbon-timing { flex-wrap: nowrap; }
+.eo-ribbon-gallery-side .eo-ribbon-field-label { flex: 0 0 auto; }
+.eo-ribbon-gallery-actions { display: flex; align-items: center; gap: var(--space-1); }
 .eo-ribbon-tab-body .eo-ribbon-gallery-group:last-child { border-right: 0; }
 .eo-ribbon-gallery { display: flex; align-items: center; gap: var(--space-2); overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; padding-bottom: 1px; }
 .eo-ribbon-gallery-tile {

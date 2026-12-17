@@ -52,31 +52,55 @@
     DOC: {
       insert: [
         group("페이지", [
-          cmd("페이지\n나누기", "file-plus", MENU("doc-mod-page-break")),
+          cmd("새 페이지", "file-plus", MENU("doc-mod-page-break")),
+          cmd("페이지\n나누기", "file-doc", MENU("doc-mod-page-break")),
         ]),
         group("표", [
           cmd("표", "table", TOOLBAR("data-studio-cmd", "insert-table")),
-          cmd("도형", "shape", TOOLBAR("data-studio-cmd", "insert-shape"), { dropdown: true }),
           cmd("그림", "image", TOOLBAR("data-studio-cmd", "insert-image")),
+          cmd("도형", "shape", TOOLBAR("data-studio-cmd", "insert-shape"), { dropdown: true }),
+          cmd("차트", "chart-bar", MENU("insert-chart"), { dropdown: true }),
         ]),
-        group("기호", [
-          cmd("기호", "symbols", TOOLBAR("data-studio-cmd", "mod-symbol")),
-          cmd("수식", "equation", TOOLBAR("data-studio-cmd", "insert-equation")),
+        group("텍스트", [
+          cmd("텍스트\n상자", "text-box", MENU("insert-textbox")),
+          cmd("첫 문자\n장식", "pilcrow", MENU("insert-dropcap-options"), { dropdown: true }),
+          cmd("날짜 및\n시간", "calendar", MENU("insert-datetime")),
+          cmd("워터마크", "watermark", MENU("layout-watermark")),
+        ]),
+        group("링크", [
           cmd("하이퍼\n링크", "link", TOOLBAR("data-studio-cmd", "insert-link")),
+          cmd("책갈피", "bookmark", MENU("insert-bookmark")),
         ]),
         group("머리글과 바닥글", [
           cmd("머리글", "header", TOOLBAR("data-studio-cmd", "mod-header")),
           cmd("바닥글", "footer", TOOLBAR("data-studio-cmd", "mod-footer")),
-          cmd("각주", "footnote", TOOLBAR("data-studio-cmd", "mod-footnote")),
-          cmd("미주", "endnote", TOOLBAR("data-studio-cmd", "mod-endnote")),
+          cmd("페이지\n번호", "hash", MENU("mod-footer")),
+        ]),
+        group("기호", [
+          cmd("수식", "equation", TOOLBAR("data-studio-cmd", "insert-equation"), { dropdown: true }),
+          cmd("기호", "symbols", TOOLBAR("data-studio-cmd", "mod-symbol"), { dropdown: true }),
         ]),
       ],
       layout: [
         group("페이지 설정", [
-          cmd("페이지\n설정", "settings", MENU("layout-paper")),
-          cmd("용지 방향", "file-doc", MENU("layout-orientation"), { dropdown: true }),
           cmd("여백", "fit-page", MENU("layout-margins"), { dropdown: true }),
+          cmd("용지\n방향", "file-doc", MENU("layout-orientation"), { dropdown: true }),
+          cmd("크기", "settings", MENU("layout-paper")),
           cmd("단", "columns-3", MENU("layout-columns"), { dropdown: true }),
+          cmd("나누기", "file-plus", MENU("doc-mod-page-break"), { dropdown: true }),
+          cmd("페이지\n설정", "settings", MENU("layout-paper")),
+        ]),
+        group("정렬", [
+          cmd("텍스트\n줄 바꿈", "text-wrap", MENU("image-wrap-square"), { dropdown: true }),
+          cmd("앞으로", "layers-front", MENU("doc-obj-forward"), { dropdown: true }),
+          cmd("뒤로", "layers-back", MENU("doc-obj-backward"), { dropdown: true }),
+          cmd("맞춤", "align-left", MENU("doc-obj-align-left"), { dropdown: true }),
+          cmd("그룹", "layers-front", MENU("doc-obj-group"), { dropdown: true }),
+          cmd("회전", "rotate-cw", MENU("image-rotate-right"), { dropdown: true }),
+          cmd("선택 창", "sidebar", MENU("doc-obj-select-pane")),
+        ]),
+        group("줄 번호", [
+          cmd("줄 번호", "list-ordered", MENU("layout-linenumbers"), { dropdown: true }),
         ]),
       ],
       reference: [
@@ -87,48 +111,82 @@
         group("각주", [
           cmd("각주", "footnote", TOOLBAR("data-studio-cmd", "mod-footnote")),
           cmd("미주", "endnote", TOOLBAR("data-studio-cmd", "mod-endnote")),
+          cmd("각주\n표시", "eye", MENU("note-show")),
+          cmd("이전\n각주", "chevron-left", MENU("note-prev-footnote")),
+          cmd("다음\n각주", "chevron-right", MENU("note-next-footnote")),
+        ]),
+        group("캡션", [
+          cmd("캡션\n삽입", "caption", MENU("insert-caption")),
         ]),
       ],
       review: [
         group("검토", [
           cmd("단어 수", "activity", MENU("review-stats")),
-          cmd("새 메모", "message-square", MENU("review-comment")),
           cmd("변경 내용\n추적", "history", MENU("review-track")),
+          cmd("수락", "check", MENU("review-accept")),
+          cmd("거부", "close", MENU("review-reject")),
           cmd("이전", "chevron-left", MENU("review-prev")),
           cmd("다음", "chevron-right", MENU("review-next")),
         ]),
+        group("메모", [
+          cmd("새 메모", "message-square", MENU("review-comment")),
+          cmd("삭제", "trash", MENU("comment-delete")),
+          cmd("메모\n표시", "eye", MENU("comment-show")),
+          cmd("이전", "chevron-left", MENU("comment-prev")),
+          cmd("다음", "chevron-right", MENU("comment-next")),
+        ]),
       ],
       view: [
-        group("보기 표시", [
-          cmd("서식\n기호", "pilcrow", "#btn-toggle-ctrl-marks"),
-          cmd("편집\n기호", "return-down", "#btn-toggle-para-marks"),
-          cmd("눈금선", "grid", "#btn-toggle-doc-grid"),
+        group("보기 모드", [
+          cmd("인쇄\n모양", "view-print", "#btn-doc-view-print"),
+          cmd("텍스트\n재정렬", "text-wrap", "eo-action:doc-reading"),
+          cmd("여백없이\n보기", "fit-width", "eo-action:doc-reading"),
+          cmd("읽기\n모드", "view-reading", MENU("view-reading")),
+          cmd("발표\n모드", "view-slide-show", MENU("view-fullscreen")),
         ]),
-        group("보기", [
-          cmd("읽기 모드", "view-reading", MENU("view-reading")),
+        group("확대/축소", [
+          cmd("확대/축소", "zoom-in", MENU("zoom-in"), { dropdown: true }),
           cmd("100%", "percent", MENU("view-zoom")),
+          cmd("한\n페이지", "fit-page", MENU("zoom-fit-page")),
+          cmd("두\n페이지", "file-doc", MENU("view-multipage")),
+          cmd("페이지\n너비", "fit-width", MENU("zoom-fit-width")),
+        ]),
+        group("표시", [
+          cmd("눈금선", "grid", "#btn-toggle-doc-grid"),
+          cmd("편안하게\n화면보기", "view-reading", MENU("view-reading")),
         ]),
       ],
     },
     SHEET: {
       insert: [
         group("표", [
+          cmd("피벗\n테이블", "table", MENU("sheet-mod-pivot")),
           cmd("표", "table", TOOLBAR("data-studio-cmd", "insert-table"), { dropdown: true }),
+          cmd("그림", "image", SHEET("insert-picture")),
           cmd("도형", "shape", TOOLBAR("data-studio-cmd", "insert-shape"), { dropdown: true }),
-          cmd("기호", "symbols", TOOLBAR("data-studio-cmd", "mod-symbol")),
         ]),
         group("삽입", [
-          cmd("그림", "image", SHEET("insert-picture")),
-          cmd("텍스트 상자", "text-box", SHEET("insert-textbox")),
+          cmd("텍스트\n상자", "text-box", SHEET("insert-textbox")),
           cmd("하이퍼\n링크", "link", TOOLBAR("data-studio-cmd", "insert-link")),
+          cmd("기호", "symbols", TOOLBAR("data-studio-cmd", "mod-symbol")),
         ]),
       ],
       layout: [
         group("페이지 설정", [
+          cmd("여백", "fit-page", SHEET("page-setup")),
+          cmd("용지\n방향", "file-doc", SHEET("page-setup")),
+          cmd("크기", "settings", SHEET("page-setup")),
+          cmd("인쇄\n영역", "fit-width", SHEET("print-area-set")),
           cmd("페이지\n설정", "settings", SHEET("page-setup")),
-          cmd("배경", "image", SHEET("page-background")),
-          cmd("인쇄 영역\n설정", "fit-page", SHEET("print-area-set")),
-          cmd("페이지\n나누기", "file-plus", SHEET("break-insert")),
+          cmd("머리글", "header", SHEET("page-setup")),
+        ]),
+        group("정렬", [
+          cmd("앞으로", "layers-front", SHEET("obj-bring-forward"), { dropdown: true }),
+          cmd("뒤로", "layers-back", SHEET("obj-send-backward"), { dropdown: true }),
+          cmd("맞춤", "align-left", SHEET("obj-align-left"), { dropdown: true }),
+          cmd("그룹", "layers-front", SHEET("obj-group"), { dropdown: true }),
+          cmd("회전", "rotate-cw", SHEET("obj-rotate-right"), { dropdown: true }),
+          cmd("선택 창", "sidebar", SHEET("arrange-select-pane")),
         ]),
         group("틀 고정", [
           cmd("첫 행\n고정", "grid", SHEET("freeze-first-row")),
@@ -136,26 +194,26 @@
         ]),
       ],
       formula: [
-        group("함수", [
-          cmd("자동 합계", "autosum", "#btn-sheet-autosum"),
-          cmd("함수 삽입", "equation", MENU("data-fn-browser")),
-        ]),
         group("계산", [
-          cmd("자동 계산", "history", SHEET("calc-auto")),
           cmd("지금 계산", "percent", SHEET("calc-now")),
           cmd("시트 계산", "grid", SHEET("calc-sheet")),
         ]),
       ],
       data: [
         group("정렬 및 필터", [
-          cmd("정렬", "arrow-down", MENU("data-sort"), { dropdown: true }),
-          cmd("필터", "filter-clear", SHEET("filter-toggle")),
-          cmd("데이터\n유효성 검사", "list-checks", MENU("data-validation")),
+          cmd("오름차순\n정렬", "arrow-up", "eo-action:sheet-sort-asc"),
+          cmd("내림차순\n정렬", "arrow-down", "eo-action:sheet-sort-desc"),
+          cmd("정렬", "list-ordered", MENU("data-sort")),
+          cmd("필터", "filter", SHEET("filter-toggle")),
+          cmd("지우기", "filter-clear", SHEET("filter-clear")),
+          cmd("다시\n적용", "history", SHEET("filter-reapply")),
         ]),
         group("데이터 도구", [
+          cmd("데이터\n유효성", "list-checks", MENU("data-validation")),
           cmd("그룹", "layers-front", SHEET("group")),
-          cmd("그룹 해제", "layers-back", SHEET("ungroup")),
-          cmd("중복된 항목\n제거", "trash", SHEET("dedupe-dialog")),
+          cmd("그룹\n해제", "layers-back", SHEET("ungroup")),
+          cmd("하위 수준\n표시", "file-plus", SHEET("show-detail")),
+          cmd("하위 수준\n숨기기", "file-doc", SHEET("hide-detail")),
         ]),
       ],
       review: [
@@ -167,63 +225,84 @@
         ]),
       ],
       view: [
-        group("보기", [
+        group("보기 모드", [
           cmd("기본", "view-normal", "#btn-sheet-view-normal"),
-          cmd("페이지\n레이아웃", "view-page-layout", "#btn-sheet-view-page-layout"),
           cmd("페이지 나누기\n미리 보기", "view-page-break", "#btn-sheet-view-page-break"),
+          cmd("읽기\n모드", "view-reading", "eo-action:sheet-reading"),
+          cmd("발표\n모드", "view-slide-show", "eo-action:sheet-present"),
         ]),
-        group("보기 표시", [
-          cmd("눈금선", "grid", SHEET("view-gridlines")),
-          cmd("수식 입력줄", "equation", SHEET("view-formula-bar")),
-          cmd("머리글", "header", SHEET("view-headings")),
+        group("확대/축소", [
+          cmd("확대/축소", "zoom-in", MENU("zoom-in"), { dropdown: true }),
+          cmd("100%", "percent", MENU("view-zoom")),
+          cmd("선택 영역\n확대/축소", "zoom-in", SHEET("zoom-selection")),
+          cmd("편안하게\n화면보기", "view-reading", "eo-action:sheet-comfort"),
+        ]),
+        group("틀 고정", [
+          cmd("틀 고정", "grid", SHEET("freeze-first-row"), { dropdown: true }),
         ]),
       ],
     },
     SLIDE: {
       insert: [
+        group("미디어", [
+          cmd("비디오", "file-slide", SLIDE("insert-video")),
+          cmd("오디오", "file-slide", SLIDE("insert-audio")),
+        ]),
         group("표와 개체", [
           cmd("표", "table", TOOLBAR("data-studio-cmd", "insert-table"), { dropdown: true }),
           cmd("도형", "shape", TOOLBAR("data-studio-cmd", "insert-shape"), { dropdown: true }),
           cmd("그림", "image", SLIDE("insert-picture")),
-          cmd("텍스트 상자", "text-box", SLIDE("insert-textbox")),
+          cmd("텍스트\n상자", "text-box", SLIDE("insert-textbox")),
+        ]),
+        group("텍스트", [
+          cmd("머리글 및\n바닥글", "header", SLIDE("header-footer"), { dropdown: true }),
+          cmd("날짜 및\n시간", "calendar", SLIDE("header-footer")),
+          cmd("슬라이드\n번호", "hash", SLIDE("header-footer")),
         ]),
         group("기호와 링크", [
-          cmd("기호", "symbols", TOOLBAR("data-studio-cmd", "mod-symbol")),
-          cmd("수식", "equation", SLIDE("insert-equation")),
           cmd("하이퍼\n링크", "link", TOOLBAR("data-studio-cmd", "insert-link")),
+          cmd("실행", "cursor", SLIDE("action-dialog")),
+          cmd("수식", "equation", SLIDE("insert-equation")),
+          cmd("기호", "symbols", TOOLBAR("data-studio-cmd", "mod-symbol")),
         ]),
       ],
       design: [
         group("디자인", [
           cmd("슬라이드\n크기", "fit-window", SLIDE("slide-size")),
           cmd("배경 서식", "image", SLIDE("format-background")),
-          cmd("색 구성표", "styles", SLIDE("color-scheme")),
+          cmd("색", "styles", SLIDE("color-scheme")),
+          cmd("배경\n스타일", "image", SLIDE("theme-gallery")),
+          cmd("효과", "styles", SLIDE("theme-gallery")),
         ]),
       ],
       transition: [
         group("화면 전환", [
-          cmd("화면 전환", "view-slide-normal", SLIDE("transition-dialog")),
           cmd("미리 보기", "view-slide-show", SLIDE("transition-preview")),
         ]),
       ],
       animation: [
         group("애니메이션", [
-          cmd("애니메이션", "view-slide-normal", SLIDE("anim-pane")),
           cmd("미리 보기", "view-slide-show", SLIDE("anim-preview")),
+          cmd("애니메이션\n추가", "plus", SLIDE("anim:entrance:fade")),
+          cmd("옵션", "settings", SLIDE("anim-pane")),
+          cmd("창", "sidebar", SLIDE("anim-pane")),
         ]),
       ],
       slideshow: [
         group("슬라이드 쇼", [
           cmd("처음부터", "view-slide-show", "#btn-slide-show"),
           cmd("현재\n슬라이드부터", "view-slide-show", "#btn-slide-show-current"),
-          cmd("레이저\n포인터", "cursor", "#btn-slide-laser"),
+          cmd("발표자\n도구", "view-slide-normal", MENU("slide-mod-presenter")),
+          cmd("현재 슬라이드\n숨기기", "eye-off", SLIDE("hide-slide")),
           cmd("슬라이드 쇼\n설정", "settings", SLIDE("show-setup")),
+          cmd("레이저\n포인터", "cursor", "#btn-slide-laser"),
         ]),
       ],
       review: [
         group("검토", [
           cmd("새 메모", "message-square", MENU("review-comment")),
-          cmd("메모 표시", "message-square", SLIDE("comments-show")),
+          cmd("삭제", "trash", SLIDE("comment-delete")),
+          cmd("메모 표시", "eye", SLIDE("comments-show")),
           cmd("이전", "chevron-left", SLIDE("comment-prev")),
           cmd("다음", "chevron-right", SLIDE("comment-next")),
         ]),
@@ -231,14 +310,20 @@
       view: [
         group("보기 모드", [
           cmd("기본", "view-slide-normal", SLIDE("view-normal")),
-          cmd("개요 보기", "list-ordered", SLIDE("view-outline")),
-          cmd("슬라이드\n정렬", "view-normal", SLIDE("view-sorter")),
-          cmd("읽기용 보기", "view-reading", SLIDE("view-reading")),
+          cmd("개요\n모드", "list-ordered", SLIDE("view-outline")),
+          cmd("여러\n슬라이드", "view-normal", SLIDE("view-sorter")),
+          cmd("읽기\n모드", "view-reading", SLIDE("view-reading")),
         ]),
-        group("표시", [
-          cmd("눈금자", "fit-width", SLIDE("view-ruler")),
-          cmd("눈금선", "grid", SLIDE("view-grid")),
-          cmd("안내선", "columns-3", SLIDE("view-guides")),
+        group("확대/축소", [
+          cmd("확대/축소", "zoom-in", MENU("zoom-in"), { dropdown: true }),
+          cmd("100%", "percent", MENU("view-zoom")),
+          cmd("창에\n맞춤", "fit-window", "#btn-slide-fit-window"),
+        ]),
+        group("마스터 보기", [
+          cmd("슬라이드\n마스터", "styles", MENU("slide-mod-master")),
+          cmd("유인물\n마스터", "file-doc", SLIDE("handout-master")),
+          cmd("슬라이드\n노트 마스터", "file-doc", SLIDE("notes-master")),
+          cmd("슬라이드\n노트", "sidebar", "eo-action:slide-notes"),
         ]),
       ],
     },
@@ -406,6 +491,7 @@
     }
     renderTabBody(module, key);
     host.__EASYOFFICE_RIBBON_HOME__?.apply?.(module, key);
+    host.__EASYOFFICE_RIBBON_TABS__?.sync?.(module, key);
     if (options?.focusTab) list?.querySelector(`.eo-ribbon-tab[data-ribbon-tab="${key}"]`)?.focus?.();
   }
 
@@ -445,7 +531,12 @@
             btn.appendChild(caret);
           }
           btn.addEventListener("click", () => {
-            const target = findTarget(btn.dataset.eoRibbonTarget);
+            const targetSelector = btn.dataset.eoRibbonTarget;
+            if (String(targetSelector || "").startsWith("eo-action:")) {
+              host.__EASYOFFICE_RIBBON_TABS__?.runAction?.(targetSelector.slice(10), btn);
+              return;
+            }
+            const target = findTarget(targetSelector);
             if (!targetUnavailable(target)) target.click();
           });
           row.appendChild(btn);
@@ -457,6 +548,7 @@
         body.appendChild(groupEl);
       }
       host.__EASYOFFICE_RIBBON_HOME__?.decorateTab?.(module, key, body);
+      host.__EASYOFFICE_RIBBON_TABS__?.decorateTab?.(module, key, body);
       host.__EASYOFFICE_ICONS__?.applyIcons?.(document, body);
     }
     const isHome = key === "home";
@@ -466,16 +558,19 @@
 
   function syncRibbonCommands() {
     for (const btn of document.querySelectorAll("#eo-ribbon-tab-body .eo-ribbon-btn")) {
-      const target = findTarget(btn.dataset.eoRibbonTarget);
+      const targetSelector = btn.dataset.eoRibbonTarget;
+      if (String(targetSelector || "").startsWith("eo-action:")) continue;
+      const target = findTarget(targetSelector);
       const disabled = targetUnavailable(target);
       if (btn.disabled !== disabled) btn.disabled = disabled;
       if (target && target.getAttribute) {
-        const pressed = target.getAttribute("aria-pressed");
+        const pressed = target.getAttribute("aria-pressed") ?? target.getAttribute("aria-checked");
         if (pressed === "true" || pressed === "false") {
           if (btn.getAttribute("aria-pressed") !== pressed) btn.setAttribute("aria-pressed", pressed);
         }
       }
     }
+    host.__EASYOFFICE_RIBBON_TABS__?.sync?.();
   }
 
   function setGroupLabel(container, label) {

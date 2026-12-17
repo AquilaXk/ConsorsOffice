@@ -392,8 +392,11 @@
       if (sheetController.applySheetFormatCommand(cmdId)) return;
       switch (cmdId) {
         case "sheet-data-autosum":
+          sheetController.commitPreparedFormulaBarEvaluation(preparedEffect?.formulaPrep, null);
+          break;
         case "sheet-data-fn-browser":
           sheetController.commitPreparedFormulaBarEvaluation(preparedEffect?.formulaPrep, null);
+          host.__EASYOFFICE_SHEET_FN_DIALOG__?.open?.();
           break;
         case "sheet-data-sort":
           void sheetController.sortActiveSheetRange();
@@ -614,7 +617,7 @@
 
     // 대화상자를 여는 명령은 상태 줄을 바꾸지 않는다.
     const SHEET_PAGE_COMMANDS = new Set(["sheet-layout-paper", "sheet-layout-orientation", "sheet-layout-margins"]);
-    const DIALOG_COMMANDS = new Set(["sheet-insert-table", "sheet-mod-pivot", "sheet-mod-condfmt", "sheet-insert-link", "sheet-mod-freeze", "sheet-review-comment", "pdf-mod-highlight", "doc-mod-toc", "document-review-comment", "slide-mod-master"]);
+    const DIALOG_COMMANDS = new Set(["sheet-insert-table", "sheet-mod-pivot", "sheet-mod-condfmt", "sheet-insert-link", "sheet-mod-freeze", "sheet-review-comment", "sheet-data-fn-browser", "pdf-mod-highlight", "doc-mod-toc", "document-review-comment", "slide-mod-master"]);
 
     function isDocRestrictedRibbonBlocked(cmdId, mod) {
       if (mod !== "DOC") return false;

@@ -69,8 +69,12 @@ select:focus-visible,
 .eo-glyph-btn:hover, .eo-glyph-btn.active { background: var(--ui-hover-strong); outline: 1px solid var(--ui-border-strong); color: var(--accent-strong); font-weight: 700; }
 .eo-glyph-btn[aria-pressed="mixed"] { background: repeating-linear-gradient(45deg, var(--ui-surface-muted), var(--ui-surface-muted) 3px, var(--ui-bg-light) 3px, var(--ui-bg-light) 6px); }
 .eo-style-zone { font-size: 11px; color: var(--ui-text); white-space: nowrap; }
-.doc-studio-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--ruler-size) minmax(0, 1fr); grid-template-rows: var(--ruler-size) minmax(0, 1fr); max-width: none; width: 100%; margin: 0; overflow: hidden; }
-.ruler-corner { display: flex; align-items: center; justify-content: center; line-height: 1; font-size: var(--ruler-unit-size); font-weight: 500; color: var(--ruler-text); background: var(--ruler-bg); border-right: 1px solid var(--ui-border); border-bottom: 1px solid var(--ui-border); overflow: hidden; }
+.doc-studio-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--ruler-v-size) minmax(0, 1fr); grid-template-rows: var(--ruler-size) minmax(0, 1fr); max-width: none; width: 100%; margin: 0; overflow: hidden; }
+.ruler-corner { position: relative; display: flex; align-items: center; justify-content: center; line-height: 1; font-size: var(--ruler-unit-size); font-weight: 500; color: var(--ruler-text); background: var(--ruler-bg); border-right: 1px solid var(--ui-border); border-bottom: 1px solid var(--ui-border); overflow: hidden; }
+.ruler-tab-selector { position: absolute; left: 50%; top: 50%; width: var(--ruler-tab-width); height: var(--ruler-tab-height); box-sizing: border-box; transform: translate(-50%, -50%); border: 1px solid var(--ui-border); background: var(--ruler-body); opacity: 0.9; pointer-events: none; }
+.ruler-corner .ruler-tab-selector::after { content: ""; position: absolute; left: 4px; bottom: 3px; width: var(--space-3); height: var(--space-3); border-left: 1px solid var(--ruler-tick); border-bottom: 1px solid var(--ruler-tick); }
+#app[data-doc-ruler="hidden"] .doc-studio-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+#app[data-doc-ruler="hidden"] :is(#h-ruler, #v-ruler, #ruler-corner) { display: none; }
 .page-ruler { position: relative; display: block; padding: 0; color: var(--ruler-text); background: var(--ruler-bg); border-bottom: 1px solid var(--ui-border); overflow: hidden; white-space: nowrap; }
 .ruler-canvas { display: block; width: 100%; height: 100%; }
 .ruler-pin { position: absolute; z-index: 1; display: inline-flex; align-items: center; justify-content: center; width: 10px; height: 10px; margin-left: -5px; font-size: var(--ruler-label-size); color: var(--ruler-marker); user-select: none; cursor: ew-resize; }
@@ -255,7 +259,7 @@ select:focus-visible,
 .slide-thumb.active { border-left-color: transparent; background: transparent; color: var(--ui-text); font-weight: 600; }
 .slide-thumb.active .slide-thumb-num { color: var(--accent-slide); font-weight: 700; }
 .slide-thumb.active .slide-thumb-preview { outline: 3px solid var(--accent-slide); outline-offset: 0; }
-.slide-main-col { display: flex; flex-direction: column; justify-content: center; gap: var(--space-5); min-width: 0; min-height: 0; padding: var(--space-6) var(--slide-workspace-padding-right) var(--space-6) var(--slide-workspace-padding-left); overflow-y: auto; }
+.slide-main-col { position: relative; display: flex; flex-direction: column; justify-content: center; gap: var(--space-5); min-width: 0; min-height: 0; padding: var(--space-6) var(--slide-workspace-padding-right) var(--space-6) var(--slide-workspace-padding-left); overflow-y: auto; }
 .pdf-page-card {
   position: relative;
   width: 100%;
@@ -276,13 +280,25 @@ select:focus-visible,
    so the deck ratio (16:9 / 4:3 / A4 landscape) holds from 1024x680 up; text uses container units.
    The stage sits in the zoomed canvas: `100vh` is zoomed there by the engines that follow the standardized `zoom` and not by the
    ones before it, while a px length is zoomed by both. `--window-height` (`zoom-range.js`) is the height of the window in px (PD-456). */
+.slide-stage-frame {
+  --slide-ratio: 1.7778;
+  position: relative;
+  width: min(100%, max(320px, calc((var(--window-height, 100vh) - var(--slide-chrome-height, 330px)) * var(--slide-ratio))));
+  margin-inline: auto;
+  flex: 0 0 auto;
+}
+.slide-stage-frame[data-aspect="4:3"] { --slide-ratio: 1.3333; }
+.slide-stage-frame[data-aspect="A4"] { --slide-ratio: 1.4142; }
+.slide-stage-frame[data-orientation="portrait"] { --slide-ratio: 0.5625; }
+.slide-stage-frame[data-aspect="4:3"][data-orientation="portrait"] { --slide-ratio: 0.75; }
+.slide-stage-frame[data-aspect="A4"][data-orientation="portrait"] { --slide-ratio: 0.7071; }
 .slide-stage {
   --slide-ratio: 1.7778;
   position: relative;
   container-type: inline-size;
-  width: min(100%, max(320px, calc((var(--window-height, 100vh) - var(--slide-chrome-height, 330px)) * var(--slide-ratio))));
+  width: 100%;
   aspect-ratio: 16 / 9;
-  margin-inline: auto;
+  margin-inline: 0;
   padding: 0;
   overflow: hidden;
   font-family: "맑은 고딕", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
@@ -306,6 +322,7 @@ select:focus-visible,
 #pane-pdf[data-empty="true"] .pdf-page-card, .pdf-page-card[hidden] { display: none; }
 .pdf-page-card[data-rotated-quarter="true"] { margin: 110px auto; }
 .slide-notes-box { display: flex; flex-direction: column; gap: var(--space-1); padding-top: var(--space-4); border-top: 1px solid var(--ui-border-light); font-size: 12px; }
+.slide-notes-box[hidden] { display: none; }
 .pdf-stamp {
   align-self: flex-end;
   padding: 4px 12px;
@@ -648,6 +665,7 @@ select:focus-visible,
 .sheet-grid td.sheet-spacer-x, .sheet-grid th.sheet-spacer-head { padding: 0; }
 #icon-toolbar [hidden] { display: none; }
 .sheet-grid th.active-axis { background-color: var(--accent-sheet-soft); background-image: none; color: var(--accent-sheet-strong); }
+#pane-sheet[data-axis-highlight="off"] .sheet-grid th.active-axis { background-color: var(--ui-bg-light); color: var(--ui-text); font-weight: 400; }
 .sheet-grid .sheet-hidden { display: none; }
 .sheet-grid th.hidden-edge-row { box-shadow: inset 0 3px 0 var(--accent-strong); }
 .sheet-grid th.hidden-edge-col { box-shadow: inset 3px 0 0 var(--accent-strong); }

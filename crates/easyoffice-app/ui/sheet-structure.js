@@ -686,6 +686,8 @@
       "tab-color": () => Promise.resolve(tabMenu.openColor(getActiveSheetName())),
       ...tabs.actions,
       "sort-dialog": () => Promise.resolve(sortUi.open()),
+      "sort-quick-asc": () => sortUi.quick(true),
+      "sort-quick-desc": () => sortUi.quick(false),
       "filter-toggle": () => filter.run("filter-toggle"),
       "filter-reapply": () => filter.run("filter-reapply"),
       "filter-clear": () => filter.run("filter-clear"),

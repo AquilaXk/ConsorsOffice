@@ -78,6 +78,9 @@
   --ruler-text: #333333;
   --ruler-marker: #4080c0;
   --ruler-size: 20px;
+  --ruler-v-size: 24px;
+  --ruler-tab-width: 17px;
+  --ruler-tab-height: 16px;
   --ruler-label-size: 9px;
   --ruler-unit-size: 10px;
   --ruler-tick-long: 10px;
@@ -145,6 +148,12 @@
   --ribbon-gallery-tile-height: 52px;
   --ribbon-gallery-icon-size: 20px;
   --ribbon-time-input-width: 54px;
+  --ribbon-select-width: 108px;
+  --ribbon-check-column-width: 156px;
+  --ribbon-check-row-height: 20px;
+  --slide-ruler-h-height: 20px;
+  --slide-ruler-v-width: 25px;
+  --slide-ruler-v-gap: 10px;
   /* 아이콘 크기 단계(2단계 1단계 C24): 리본 24~28, 도구줄 16~18, 상태바 16~18. */
   --icon-size-ribbon: 24px;
   --icon-size-ribbon-wide: 28px;

@@ -320,6 +320,7 @@ const SHEET_DIALOGS = [
   ["시트 옵션 수식", "sheet-options-dialog", [click('#menu-bar .md-item[data-kinds~="SHEET"][data-studio-menu-cmd="doc-options"]'), click('[data-sheet-opt-tab="formulas"]')]],
   ["시트 옵션 고급", "sheet-options-dialog", [click('#menu-bar .md-item[data-kinds~="SHEET"][data-studio-menu-cmd="doc-options"]'), click('[data-sheet-opt-tab="advanced"]')]],
   ["시트 옵션 저장", "sheet-options-dialog", [click('#menu-bar .md-item[data-kinds~="SHEET"][data-studio-menu-cmd="doc-options"]'), click('[data-sheet-opt-tab="save"]')]],
+  ["함수 삽입", "sheet-fn-dialog", [click('#menu-bar .md-item[data-kinds~="SHEET"][data-studio-menu-cmd="data-fn-browser"]')]],
 ];
 
 /** Some text with a selection in the document, so the font dialog opens on a run. */

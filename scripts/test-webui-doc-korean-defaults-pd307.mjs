@@ -23,7 +23,7 @@ test("document editor CSS matches Korean word processor defaults and full-width 
   assert.match(paraRule, /margin:\s*0 0 8pt;/);
 
   assert.match(CONTENT_CSS, /white-space:\s*pre-wrap;\s*\n\s*tab-size:\s*53\.33px;/);
-  assert.match(STYLES_CSS, /\.doc-studio-grid\s*\{[^}]*grid-template-columns:\s*var\(--ruler-size\)\s+minmax\(0, 1fr\);/);
+  assert.match(STYLES_CSS, /\.doc-studio-grid\s*\{[^}]*grid-template-columns:\s*var\(--ruler-v-size\)\s+minmax\(0, 1fr\);/);
   assert.match(STYLES_CSS, /\.ruler-corner\s*\{[^}]*font-size:\s*var\(--ruler-unit-size\);/);
 });
 

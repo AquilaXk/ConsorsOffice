@@ -605,7 +605,8 @@
     // The transition of `slide` on a show frame: its effect, the side and the run time (`--slide-trans-dur`, PD-443). `effect: false`
     // is a frame that only appears (the animation preview).
     function paintTransition(frame, slide, { effect = true } = {}) {
-      frame.dataset.transition = effect ? slide.transition || "none" : "none";
+      const skipBack = arrivedBack && host.__EASYOFFICE_OFFICE_OPTIONS__?.slideSkipTransitionOnBack?.() === true;
+      frame.dataset.transition = effect && !skipBack ? slide.transition || "none" : "none";
       frame.dataset.dir = DIR_CODE[slide.transitionDir] || "l";
       if (Number.isFinite(slide.transitionMs)) frame.style.setProperty("--slide-trans-dur", slide.transitionMs + "ms");
     }

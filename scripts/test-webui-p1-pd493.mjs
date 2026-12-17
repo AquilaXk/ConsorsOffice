@@ -470,6 +470,7 @@ test("PD-493-4b: SLIDE 파일 ▸ 옵션 persists localStorage, validates fail-c
     endWithBlackSlide: true,
     maxUndoSteps: 15,
     snapToGuides: false,
+    skipTransitionOnBack: false,
   });
 
   // Live effects on blank deck ratio, snap, maxUndo, and end-black screen.

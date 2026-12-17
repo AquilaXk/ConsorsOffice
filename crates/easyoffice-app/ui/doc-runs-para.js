@@ -792,6 +792,8 @@
       pin.addEventListener("pointercancel", finish);
     }
 
+    host.__EASYOFFICE_THEME__?.subscribe?.(() => syncRuler());
+
     return {
       RULER_PINS,
       paragraphTargets,

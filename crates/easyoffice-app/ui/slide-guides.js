@@ -269,6 +269,7 @@
       const repaint = () => paint();
       if (typeof host.requestAnimationFrame === "function") host.requestAnimationFrame(repaint);
       host.addEventListener?.("resize", repaint);
+      host.__EASYOFFICE_THEME__?.subscribe?.(repaint);
     }
 
     const api = { bind, run, closeAll: () => {}, onRender: paint, targets: () => (shown() ? targetsOf(guides()) : { v: [], h: [] }) };

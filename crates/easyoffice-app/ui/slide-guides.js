@@ -13,6 +13,9 @@
   const MAX_POS_PT = 4000;
   const PT_PER_CM = 72 / 2.54;
   const round2 = (v) => Math.round(v * 100) / 100;
+  // Ruler tick spacing ladder in cm; the first step that leaves at least MIN_TICK_GAP_PX between ticks wins.
+  const TICK_STEPS_CM = Object.freeze([0.1, 0.5, 1]);
+  const MIN_TICK_GAP_PX = 3.5;
 
   function niceStep(value) {
     const safe = Number.isFinite(value) && value > 0 ? value : 1;
@@ -51,10 +54,7 @@
     const textColor = cssVar(doc, "--ruler-text", "#333333");
     const widthCm = axis === "h" ? stage.w / PT_PER_CM : stage.h / PT_PER_CM;
     const pixelsPerCm = (axis === "h" ? width : height) / widthCm;
-    let tickStepCm = 0.1;
-    while (pixelsPerCm * tickStepCm < 3.5 && tickStepCm < 1) {
-      tickStepCm = tickStepCm === 0.1 ? 0.5 : 1;
-    }
+    const tickStepCm = TICK_STEPS_CM.find((step) => pixelsPerCm * step >= MIN_TICK_GAP_PX) ?? TICK_STEPS_CM[TICK_STEPS_CM.length - 1];
     let labelStepCm = 1;
     if (pixelsPerCm * labelStepCm < 18) labelStepCm = niceStep(18 / pixelsPerCm);
     const labelEvery = Math.max(1, Math.round(labelStepCm / tickStepCm));

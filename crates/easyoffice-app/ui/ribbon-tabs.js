@@ -13,7 +13,8 @@
     ["radar", "방사형"], ["line", "꺾은선형"], ["line", "영역형"], ["pie", "원형 또는 도넛형"], ["scatter", "분산형 또는 거품형"],
   ]);
   const RULER_KEY = "easyoffice.doc.rulerShown";
-  let current = { module: null, tab: null };
+  // `module` is the module id ("DOC", "SHEET", "SLIDE", …) set by `apply`; "" until the first call.
+  let current = { module: "", tab: "home" };
   let bound = false;
   let syncScheduled = false;
 

@@ -106,7 +106,7 @@ export const docPhase6Steps = [
     assert.equal(await page.evaluate(() => document.getElementById("find-replace-row").hidden), true, "⌘F opens find only");
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => !document.getElementById("find-dialog").open);
-    await page.keyboard.press(process.platform === "darwin" ? "Control+h" : "Control+h");
+    await page.keyboard.press("Control+h");
     await page.waitForSelector("#find-dialog[open]");
     assert.equal(await page.evaluate(() => document.getElementById("find-replace-row").hidden), false, "⌃H opens find and replace");
     await page.keyboard.press("Escape");

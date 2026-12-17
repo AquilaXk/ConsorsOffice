@@ -873,10 +873,16 @@
           return;
         }
         if (ev.key === "Enter" && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !hasOpenNestedPopup()) {
+          const target = ev.target;
+          const tag = String(target?.tagName || "").toUpperCase();
           if (
-            isTextInputTarget(ev.target)
-            || isButtonLikeTarget(ev.target)
-            || ev.target?.closest?.(".custom-select, select, [role='listbox'], [role='option'], [role='button'], button, a[href]")
+            tag === "SELECT"
+            || tag === "TEXTAREA"
+            || tag === "BUTTON"
+            || isButtonLikeTarget(target)
+            || target?.isContentEditable
+            || target?.getAttribute?.("contenteditable") === "true"
+            || target?.closest?.(".custom-select, select, textarea, [role='combobox'], [role='listbox'], [role='option'], [role='button'], button, a[href]")
           ) {
             return;
           }

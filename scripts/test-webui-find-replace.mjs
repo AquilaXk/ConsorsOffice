@@ -369,9 +369,15 @@ test("a tool dialog takes Esc and Enter like the reference, lets child listeners
   body.appendChild(field);
   assert.equal(field.dispatchEvent({ type: "keydown", key: "a", target: field }), true, "typing in a field is not prevented");
   assert.equal(fieldKeySeen, "a", "child keydown listener receives key in dialog");
-  assert.equal(field.dispatchEvent({ type: "keydown", key: "Enter", target: field }), true, "Enter in a text field lets field handle it");
+  assert.equal(field.dispatchEvent({ type: "keydown", key: "Enter", target: field }), false, "Enter in a text field presses the primary button");
   assert.equal(fieldEnterSeen, 1, "child input Enter listener receives Enter");
-  assert.equal(pressed, 1, "Enter in a text field does not press the primary button");
+  assert.equal(pressed, 2, "Enter in a text field presses the primary button");
+  for (const tag of ["select", "textarea", "button"]) {
+    const own = h.document.createElement(tag);
+    body.appendChild(own);
+    own.dispatchEvent({ type: "keydown", key: "Enter", target: own });
+    assert.equal(pressed, 2, `Enter on ${tag} keeps its own behavior`);
+  }
 
   const arrow = keyEvent(body, "ArrowDown");
   body.dispatchEvent(arrow);

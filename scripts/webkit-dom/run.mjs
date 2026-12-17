@@ -28,6 +28,7 @@ import { docP1Pd493Steps, sheetP1Pd493Steps, slideP1Pd493Steps } from "./p1-pd49
 import { docRibbonHomePhase2Steps, sheetRibbonHomePhase2Steps, slideRibbonHomePhase2Steps } from "./ribbon-home-phase2.mjs";
 import { sheetPhase3Steps, slidePhase3Steps } from "./phase3-area.mjs";
 import { docPhase4Steps, sheetPhase4Steps, slidePhase4Steps } from "./phase4-tabs.mjs";
+import { docPhase5Steps, sheetPhase5Steps, slidePhase5Steps } from "./phase5-surfaces.mjs";
 import { docPd494Steps, pdfPd494Steps, startPd494Steps } from "./ga-p0-pd494.mjs";
 import { slideBatchSteps } from "./slide-batch.mjs";
 import { slideParitySteps } from "./slide-parity.mjs";
@@ -52,10 +53,10 @@ const onlyMode = parseOnlyMode(process.env.EO_ONLY);
 const shard = parseShardSpec(process.env.EO_SHARD);
 const everything = [
   { module: "START", steps: startPd494Steps },
-  { module: "SHEET", steps: [...sheetSteps, ...sheetPd448Steps, ...sheetPd454Steps, ...sheetPd468Steps, ...sheetPd470Steps, ...sheetPd489Steps, ...sheetP1Pd492Steps, ...sheetP1Pd493Steps, ...sheetRibbonHomePhase2Steps, ...sheetPhase3Steps, ...sheetPhase4Steps, ...sheetA11yPd463Steps, ...zoomSteps.sheet, ...sheetDialogSteps, ...copilotSheetPointerSteps, ...copilotRealSheetSteps] },
-  { module: "DOC", steps: [...docSteps, ...docPd451Steps, ...docPd457Steps, ...docPagesPd471Steps, ...docPd489Steps, ...docP0Pd490Steps, ...docP1Pd492Steps, ...docP1Pd493Steps, ...docRibbonHomePhase2Steps, ...docPhase4Steps, ...docPd494Steps, ...docA11yPd463Steps, ...docReadingPd465Steps, ...pagesPd453Steps, ...zoomSteps.doc, ...copilotDocSteps, ...copilotRealDocSteps, ...copilotPd495Steps, ...copilotPd498Steps, ...docDialogSteps] },
+  { module: "SHEET", steps: [...sheetSteps, ...sheetPd448Steps, ...sheetPd454Steps, ...sheetPd468Steps, ...sheetPd470Steps, ...sheetPd489Steps, ...sheetP1Pd492Steps, ...sheetP1Pd493Steps, ...sheetRibbonHomePhase2Steps, ...sheetPhase3Steps, ...sheetPhase4Steps, ...sheetPhase5Steps, ...sheetA11yPd463Steps, ...zoomSteps.sheet, ...sheetDialogSteps, ...copilotSheetPointerSteps, ...copilotRealSheetSteps] },
+  { module: "DOC", steps: [...docSteps, ...docPd451Steps, ...docPd457Steps, ...docPagesPd471Steps, ...docPd489Steps, ...docP0Pd490Steps, ...docP1Pd492Steps, ...docP1Pd493Steps, ...docRibbonHomePhase2Steps, ...docPhase4Steps, ...docPhase5Steps, ...docPd494Steps, ...docA11yPd463Steps, ...docReadingPd465Steps, ...pagesPd453Steps, ...zoomSteps.doc, ...copilotDocSteps, ...copilotRealDocSteps, ...copilotPd495Steps, ...copilotPd498Steps, ...docDialogSteps] },
   { module: "HWP", steps: [...hwpMenuSteps, ...hwpInsertBelowSteps, ...hwpPointerSteps] },
-  { module: "SLIDE", steps: [...slideParitySteps, ...slideBatchSteps, ...slidePd449Steps, ...slidePd455Steps, ...slideA11yPd463Steps, ...slidePd465Steps, ...slidePd467Steps, ...slidePd489Steps, ...slideP0Pd490Steps, ...slideP1Pd492Steps, ...slideP1Pd493Steps, ...slideRibbonHomePhase2Steps, ...slidePhase3Steps, ...slidePhase4Steps, ...zoomSteps.slide, ...copilotSlideSteps, ...copilotRealSlideSteps, ...slideDialogSteps] },
+  { module: "SLIDE", steps: [...slideParitySteps, ...slideBatchSteps, ...slidePd449Steps, ...slidePd455Steps, ...slideA11yPd463Steps, ...slidePd465Steps, ...slidePd467Steps, ...slidePd489Steps, ...slideP0Pd490Steps, ...slideP1Pd492Steps, ...slideP1Pd493Steps, ...slideRibbonHomePhase2Steps, ...slidePhase3Steps, ...slidePhase4Steps, ...slidePhase5Steps, ...zoomSteps.slide, ...copilotSlideSteps, ...copilotRealSlideSteps, ...slideDialogSteps] },
   { module: "BASE", steps: [...baseSteps, ...copilotBasePointerSteps, ...copilotRealBaseSteps, ...baseDialogSteps] },
   { module: "BOARD", steps: [...copilotBoardPointerSteps, ...copilotRealBoardSteps, ...boardDialogSteps] },
   { module: "PDF", steps: [...pdfDialogSteps, ...pdfPd494Steps] },
@@ -84,7 +85,9 @@ const onlyNames =
                       ? new Set([...sheetPhase3Steps, ...slidePhase3Steps].map(([name]) => name))
                       : onlyMode === "phase4"
                         ? new Set([...docPhase4Steps, ...sheetPhase4Steps, ...slidePhase4Steps].map(([name]) => name))
-                        : null;
+                        : onlyMode === "phase5"
+                          ? new Set([...docPhase5Steps, ...sheetPhase5Steps, ...slidePhase5Steps].map(([name]) => name))
+                          : null;
 const filtered = onlyNames
   ? everything.map((g) => ({ ...g, steps: g.steps.filter(([name]) => onlyNames.has(name)) })).filter((g) => g.steps.length)
   : everything;

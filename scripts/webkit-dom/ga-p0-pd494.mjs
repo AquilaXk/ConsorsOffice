@@ -20,8 +20,11 @@ export const docPd494Steps = [
     await page.keyboard.type("PD-494 단락 검사");
     await page.keyboard.press("Shift+Home");
 
-    await page.click('.menu-item[data-menu="format"] > .menu-title');
-    await page.click('.md-item[data-studio-menu-cmd="para-dialog"]');
+    // The visible DOC ribbon command (the legacy 서식 menu is hidden while ribbon chrome is on).
+    await page.click('.eo-ribbon-tab[data-ribbon-tab="layout"]');
+    const paragraphCommand = '#eo-ribbon-tab-body .eo-ribbon-btn[aria-label="단락…"]';
+    await page.waitForSelector(paragraphCommand, { state: "visible" });
+    await page.click(paragraphCommand);
     await page.waitForSelector("#doc-paragraph-dialog[open]");
 
     const selectsCount = await page.evaluate(() => document.querySelectorAll("#doc-paragraph-dialog .custom-select").length);

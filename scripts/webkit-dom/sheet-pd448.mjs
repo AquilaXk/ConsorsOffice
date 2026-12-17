@@ -114,15 +114,18 @@ export const sheetPd448Steps = [
     await page.click(td("A1"));
     await page.keyboard.press("Shift+ArrowDown");
     await page.keyboard.press("Shift+ArrowDown");
-    await page.click('[data-sheet-numfmt="comma"]');
+    // The visible Home ribbon controls: the comma style command and the A+/A- buttons.
+    const comma = '#icon-toolbar [data-sheet-numfmt="comma"]';
+    assert.equal(await page.isVisible(comma), true, "쉼표 스타일 is a visible Home ribbon command");
+    await page.click(comma);
     await page.waitForFunction(() => /1,234\.50/.test(document.querySelector('#pane-sheet td[data-cell="A1"]').textContent));
     assert.match(await cellText(page, "A2"), /\(7\.00\)/, "a negative number in parentheses");
     assert.match((await cellText(page, "A3")).trim(), /^-$/, "zero as a dash");
-    await page.click('[data-sheet-look="font-size-up"]');
+    await page.click("#btn-sheet-home-size-up");
     await page.waitForFunction(() => getComputedStyle(document.querySelector('#pane-sheet td[data-cell="A1"]')).fontSize === "16px");
-    await page.click('[data-sheet-look="font-size-down"]');
+    await page.click("#btn-sheet-home-size-down");
     await page.waitForFunction(() => Math.abs(parseFloat(getComputedStyle(document.querySelector('#pane-sheet td[data-cell="A1"]')).fontSize) - 14.67) < 0.05);
-    await page.click('[data-sheet-look="font-size-down"]');
+    await page.click("#btn-sheet-home-size-down");
     await page.waitForFunction(() => Math.abs(parseFloat(getComputedStyle(document.querySelector('#pane-sheet td[data-cell="A1"]')).fontSize) - 13.33) < 0.05);
   }],
 ];

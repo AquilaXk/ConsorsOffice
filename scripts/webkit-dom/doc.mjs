@@ -600,8 +600,11 @@ export const docSteps = [
     assert.equal(await frame.evaluate(() => document.querySelector("math-field").value), "\\frac{a+1}{2}+\\sqrt[3]{x}");
     await page.click("#btn-doc-math-inline-cancel");
     await page.waitForSelector("#doc-math-inline-panel[hidden]", { state: "attached" });
-    // Equation gallery preset inserts cleanly in place
-    await page.click("#btn-doc-equation-gallery");
+    // Equation gallery preset inserts cleanly in place through the visible ribbon command
+    await page.click('.eo-ribbon-tab[data-ribbon-tab="insert"]');
+    const galleryCommand = '#eo-ribbon-tab-body .eo-ribbon-btn[aria-label="수식 갤러리"]';
+    await page.waitForSelector(galleryCommand, { state: "visible" });
+    await page.click(galleryCommand);
     await page.waitForSelector("#doc-math-gallery:not([hidden])");
     await page.click('#doc-math-gallery [data-eq-preset="quadratic"]');
     await page.waitForFunction(() => document.querySelectorAll("#doc-editor .eo-math").length === 2);

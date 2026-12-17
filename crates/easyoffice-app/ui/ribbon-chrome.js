@@ -78,6 +78,7 @@
         ]),
         group("기호", [
           cmd("수식", "equation", TOOLBAR("data-studio-cmd", "insert-equation"), { dropdown: true }),
+          cmd("수식\n갤러리", "equation", "#btn-doc-equation-gallery"),
           cmd("기호", "symbols", TOOLBAR("data-studio-cmd", "mod-symbol"), { dropdown: true }),
         ]),
       ],
@@ -101,6 +102,9 @@
         ]),
         group("줄 번호", [
           cmd("줄 번호", "list-ordered", MENU("layout-linenumbers"), { dropdown: true }),
+        ]),
+        group("단락", [
+          cmd("단락…", "pilcrow", MENU("para-dialog")),
         ]),
       ],
       reference: [

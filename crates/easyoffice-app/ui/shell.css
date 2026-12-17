@@ -1945,7 +1945,6 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
 #app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar [data-sheet-numfmt="currency"],
 #app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar [data-sheet-numfmt="accounting"],
 #app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar [data-sheet-numfmt="percent"],
-#app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar [data-sheet-numfmt="comma"],
 #app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar [data-sheet-look="indent-dec"],
 #app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar [data-sheet-look="indent-inc"] { display: none; }
 .eo-home-slide-shapes { align-items: center; padding: 0 var(--ribbon-group-padding-x); border-left: 1px solid var(--ui-border-subtle); border-right: 1px solid var(--ui-border-subtle); }

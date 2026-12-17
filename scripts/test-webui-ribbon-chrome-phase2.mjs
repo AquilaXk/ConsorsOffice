@@ -97,6 +97,23 @@ test("탭 전환은 활성 표시·본문을 바꾸고 탭 본문 버튼은 기�
   assert.equal(document.getElementById("app").dataset.eoRibbonTab, "home");
 });
 
+test("DOC 레이아웃 리본의 단락 명령이 단락 대화상자 명령을 호출한다", async () => {
+  const { document, userClick } = await openModule("DOC");
+  userClick(document.querySelector('.eo-ribbon-tab[data-ribbon-tab="layout"]'));
+  const button = document.querySelector('#eo-ribbon-tab-body .eo-ribbon-btn[aria-label="단락…"]');
+  assert.ok(button, "DOC 레이아웃 탭에 단락 명령이 있다");
+  const target = document.querySelector('.md-item[data-studio-menu-cmd="para-dialog"]');
+  let calls = 0;
+  const orig = target.click;
+  target.click = () => { calls += 1; };
+  try {
+    userClick(button);
+    assert.equal(calls, 1);
+  } finally {
+    target.click = orig;
+  }
+});
+
 test("파일 탭은 백스테이지를 열고 다시 누르면 닫는다", async () => {
   const { document, userClick } = await openModule("DOC");
   const fileTab = document.querySelector('.eo-ribbon-tab[data-ribbon-tab="file"]');

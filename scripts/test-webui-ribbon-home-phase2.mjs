@@ -18,11 +18,13 @@ async function openModule(module) {
   return harness;
 }
 
-test("홈 서식 리본 치수 토큰(글꼴 157·크기 48·표시 형식 114·높이 24)과 갤러리·분할 단추 CSS가 있다", () => {
+test("홈 서식 리본 치수 토큰(글꼴 157·크기 68·SHEET 크기 48·표시 형식 114·높이 24)과 갤러리·분할 단추 CSS가 있다", () => {
   const tokens = new Map(cssDeclarations(readUi("tokens.css")));
   assert.equal(tokens.get("--ribbon-home-control-height"), "var(--control-height-sm)");
   assert.equal(tokens.get("--ribbon-home-font-width"), "157px");
-  assert.equal(tokens.get("--ribbon-home-size-width"), "48px");
+  assert.equal(tokens.get("--ribbon-home-size-width"), "68px");
+  assert.equal(tokens.get("--ribbon-home-size-input-width"), "28px");
+  assert.equal(tokens.get("--ribbon-home-size-select-width"), "48px");
   assert.equal(tokens.get("--ribbon-home-format-width"), "114px");
   const shell = readUi("shell.css");
   assert.match(shell, /\.eo-home-doc-font \.sb-size-group/);

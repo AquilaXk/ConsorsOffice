@@ -12,6 +12,8 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const UI = (name) => path.join(REPO, "crates/easyoffice-app/ui", name);
 const toolbarCss = readText(UI("toolbar.css"));
 const stylesCss = readText(UI("styles.css"));
+const shellCss = readText(UI("shell.css"));
+const tokensCss = readText(UI("tokens.css"));
 const indexHtml = readText(UI("index.html"));
 
 const declarationsOf = (css, selector) => {
@@ -122,4 +124,22 @@ test("SLIDE size box keeps 18 with its pt suffix in one box, parses a value with
   await flushAsyncTurns(4);
   const docGroup = doc.getElementById("doc-font-size-input").parentElement;
   assert.ok(docGroup.querySelector(".sb-size-unit"));
+});
+
+test("DOC·SLIDE 홈 리본 크기 상자도 값과 pt를 한 상자에 두고 숨김 규칙과 폭 토큰이 이를 수용한다", () => {
+  const tokens = new Map([...tokensCss.matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/gi)].map((m) => [m[1], m[2].trim()]));
+  assert.equal(tokens.get("--ribbon-home-size-width"), "68px");
+  assert.equal(tokens.get("--ribbon-home-size-input-width"), "28px");
+  assert.equal(tokens.get("--ribbon-home-size-select-width"), "48px");
+  const rules = styleRules(shellCss);
+  const hiddenUnitRule = rules.find((rule) =>
+    rule.selector.includes(".eo-home-doc-font") && rule.selector.includes(".sb-size-unit")
+    && rule.declarations.some(([name, value]) => (name === "width" || name === "font-size" || name === "flex") && /\b0(?:px)?\b/.test(value)));
+  assert.equal(hiddenUnitRule, undefined, "홈 리본 크기 상자의 단위 숨김 규칙이 없다");
+  const inputRule = rules.find((rule) => rule.selector.includes(".eo-home-doc-font .sb-size-group .sb-size-input"));
+  assert.ok(inputRule, "홈 리본 크기 입력 규칙이 있다");
+  assert.equal(new Map(inputRule.declarations).get("font-size"), "var(--control-font-size)");
+  const selectWidth = rules.find((rule) => rule.selector === ".eo-home-size-combo");
+  assert.ok(selectWidth, "SHEET 홈 크기 콤보 폭 규칙이 있다");
+  assert.equal(new Map(selectWidth.declarations).get("width"), "var(--ribbon-home-size-select-width)");
 });

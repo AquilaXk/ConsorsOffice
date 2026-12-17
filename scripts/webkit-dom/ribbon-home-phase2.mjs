@@ -8,7 +8,7 @@ const trackPageErrors = (page) => {
 };
 
 export const docRibbonHomePhase2Steps = [
-  ["Phase2 DOC 홈: 글꼴 157×24·크기 48×24·스타일 갤러리·크기 목록 8~72", async (page) => {
+  ["Phase2 DOC 홈: 글꼴 157×24·크기 68×24·스타일 갤러리·크기 목록 8~72", async (page) => {
     const errs = trackPageErrors(page);
     const metrics = await page.evaluate(() => {
       const rect = (el) => {
@@ -26,7 +26,7 @@ export const docRibbonHomePhase2Steps = [
       };
     });
     assert.deepEqual(metrics.font, { w: 157, h: 24 }, "글꼴 상자 157×24");
-    assert.deepEqual(metrics.size, { w: 48, h: 24 }, "크기 상자 48×24");
+    assert.deepEqual(metrics.size, { w: 68, h: 24 }, "크기 상자 68×24(값+pt+스테퍼)");
     assert.deepEqual(metrics.tiles, ["표준", "간격 없음", "제목 1", "제목 2", "제목 3", "제목 4"]);
     assert.equal(metrics.iconRow.h + metrics.styleRow.h, 80, "홈 리본 80pt");
 

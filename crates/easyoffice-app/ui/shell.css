@@ -445,7 +445,14 @@
 #sheet-pivot-dialog { width: min(460px, calc(100vw - 32px)); overflow: visible; }
 #sheet-pivot-dialog .dialog-label { min-width: 68px; flex-shrink: 0; }
 #sheet-dv-alert-dialog { width: min(360px, calc(100vw - 32px)); }
-#sheet-numfmt-dialog { width: min(520px, calc(100vw - 32px)); }
+#sheet-numfmt-dialog { width: min(var(--numfmt-dialog-width), calc(100vw - var(--dialog-viewport-inset))); min-height: min(var(--numfmt-dialog-height), calc(100vh - var(--dialog-viewport-inset))); }
+#sheet-numfmt-dialog .dialog-wrap { display: flex; flex-direction: column; max-height: calc(100vh - var(--dialog-viewport-inset)); }
+#sheet-numfmt-dialog .dialog-title, #doc-page-setup-dialog .dialog-title { position: relative; justify-content: center; }
+#sheet-numfmt-dialog .dialog-title .dialog-close, #doc-page-setup-dialog .dialog-title .dialog-close { position: absolute; right: var(--space-2); top: 50%; transform: translateY(-50%); }
+#sheet-numfmt-dialog .dialog-tabs, #doc-page-setup-dialog .dialog-tabs { justify-content: center; }
+#sheet-numfmt-dialog .dialog-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+#sheet-numfmt-dialog > .dialog-wrap > .dialog-pdf-note { padding: 0 var(--dialog-padding) var(--space-4); }
+#sheet-numfmt-dialog .dialog-footer, #doc-page-setup-dialog .dialog-footer { gap: var(--dialog-button-gap); flex-shrink: 0; }
 #sheet-paste-dialog { width: min(360px, calc(100vw - 32px)); overflow: visible; } /* the open list of five choices reaches below the short dialog */
 /* One label column (the find dialog's 70px, right-aligned: `find-dialog.css` 36-38), and every value control fills the rest of the row like the reference's `.formula-input` and `.formula-select` (`dialogs.css` 1049-1052, `flex: 1`); the decimal field keeps `.dialog-input`'s 72px. */
 #sheet-numfmt-dialog .dialog-label, #sheet-paste-dialog .dialog-label { width: 70px; min-width: 70px; flex-shrink: 0; }
@@ -842,7 +849,11 @@
 .orient-icon-portrait { width: 28px; height: 36px; }
 .orient-icon-landscape { width: 40px; height: 28px; }
 .icon-radio-text { font-size: var(--font-size-xs); color: var(--color-text); }
-#doc-page-setup-dialog { width: min(440px, calc(100vw - 32px)); overflow: visible; }
+#doc-page-setup-dialog { width: min(var(--page-setup-dialog-width), calc(100vw - var(--dialog-viewport-inset))); min-height: min(var(--page-setup-dialog-height), calc(100vh - var(--dialog-viewport-inset))); overflow: visible; }
+#doc-page-setup-dialog .dialog-wrap { display: flex; flex-direction: column; max-height: calc(100vh - var(--dialog-viewport-inset)); }
+#doc-page-setup-dialog .dialog-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.doc-ps-preview { display: flex; align-items: center; justify-content: center; padding: var(--space-4) 0; background: var(--ui-bg-light); border: 1px solid var(--ui-border-subtle); border-radius: var(--radius-sm); }
+.doc-ps-preview svg { display: block; }
 #doc-page-setup-dialog .dialog-status-row:has(> :empty) { display: none; }
 #doc-page-setup-dialog .dialog-body .dialog-row .dialog-label { min-width: 40px; }
 #sheet-page-dialog { width: min(440px, calc(100vw - 32px)); overflow: visible; }

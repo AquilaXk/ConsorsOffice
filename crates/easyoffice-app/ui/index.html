@@ -4472,12 +4472,11 @@
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="doc-page-setup-title">페이지 설정</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div id="doc-ps-tabs" class="dialog-tabs" role="tablist" aria-label="페이지 설정" hidden>
-          <button type="button" class="dialog-tab active" role="tab" id="doc-ps-tab-margin" aria-selected="true" data-ps-tab="margin">여백</button>
-          <button type="button" class="dialog-tab" role="tab" id="doc-ps-tab-paper" aria-selected="false" tabindex="-1" data-ps-tab="paper">용지</button>
+          <button type="button" class="dialog-tab active" role="tab" id="doc-ps-tab-page" aria-selected="true" data-ps-tab="page">페이지</button>
           <button type="button" class="dialog-tab" role="tab" id="doc-ps-tab-layout" aria-selected="false" tabindex="-1" data-ps-tab="layout">레이아웃</button>
         </div>
         <div class="dialog-body">
-          <div class="dialog-section" data-ps-pane="paper">
+          <div class="dialog-section" data-ps-pane="page">
             <div id="doc-ps-paper-title" class="dialog-section-title">용지 종류</div>
             <div class="dialog-row"><select id="doc-ps-paper" class="sb-combo dialog-select" aria-label="용지 종류"><option value="A4">A4</option><option value="A3">A3</option><option value="B4">B4</option><option value="B5">B5</option><option value="Letter">Letter</option><option value="Legal">Legal</option><option value="custom">사용자 정의</option></select></div>
             <div class="dialog-row">
@@ -4485,7 +4484,7 @@
               <label id="doc-ps-height-label" class="dialog-label" for="doc-ps-height">길이</label><input id="doc-ps-height" class="dialog-input" type="number" step="0.1" min="0" /><span class="dialog-unit">mm</span>
             </div>
           </div>
-          <div class="page-setup-sections" data-ps-pane="margin">
+          <div class="page-setup-sections" data-ps-pane="page">
             <div class="dialog-section">
               <div class="dialog-section-title">용지 방향</div>
               <div class="dialog-icon-radio-group">
@@ -4506,7 +4505,7 @@
             </div>
           </div>
           </div>
-          <div class="dialog-section" data-ps-pane="margin">
+          <div class="dialog-section" data-ps-pane="page">
             <div id="doc-ps-margin-title" class="dialog-section-title">용지 여백</div>
             <div class="dialog-grid dialog-margins">
               <label id="doc-ps-margin-top-label" class="dialog-label" for="doc-ps-top">위쪽</label><input id="doc-ps-top" class="dialog-input" type="number" step="0.1" min="0" /><span class="dialog-unit">mm</span>
@@ -4524,15 +4523,22 @@
               <label id="doc-ps-footer-label" class="dialog-label" for="doc-ps-footer">바닥글</label><input id="doc-ps-footer" class="dialog-input" type="number" step="0.1" min="0" /><span class="dialog-unit">mm</span>
             </div>
           </div>
+          <div class="dialog-section" id="doc-ps-preview-section" data-ps-pane="page">
+            <div class="dialog-section-title">미리보기</div>
+            <div class="doc-ps-preview" aria-hidden="true">
+              <svg xmlns="http://www.w3.org/2000/svg" width="64" height="84" viewBox="0 0 64 84" focusable="false"><rect x="1" y="1" width="62" height="82" rx="1" fill="var(--ui-surface)" stroke="var(--ui-border-strong)" stroke-width="1.5" /><line x1="14" y1="15" x2="50" y2="15" stroke="var(--ui-border-strong)" stroke-width="1.2" /><line x1="14" y1="23" x2="50" y2="23" stroke="var(--ui-border-strong)" stroke-width="1.2" /><line x1="14" y1="31" x2="50" y2="31" stroke="var(--ui-border-light)" stroke-width="1.2" /><line x1="14" y1="39" x2="50" y2="39" stroke="var(--ui-border-light)" stroke-width="1.2" /><line x1="14" y1="47" x2="50" y2="47" stroke="var(--ui-border-light)" stroke-width="1.2" /><line x1="14" y1="55" x2="38" y2="55" stroke="var(--ui-border-light)" stroke-width="1.2" /></svg>
+            </div>
+          </div>
           <div id="doc-ps-apply-row" class="dialog-row" hidden>
             <label class="dialog-label" for="doc-ps-apply-to">적용 대상</label>
             <select id="doc-ps-apply-to" class="sb-combo dialog-select"><option value="whole">문서 전체</option><option value="section">이 구역</option></select>
+            <button id="btn-doc-ps-view-options" type="button" class="dialog-btn">보기 옵션…</button>
           </div>
           <div class="dialog-status-row"><span id="doc-page-setup-status" class="dialog-status" role="status" aria-live="polite"></span></div>
         </div>
         <div class="dialog-footer">
-          <button id="btn-doc-ps-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-doc-ps-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </dialog>
@@ -5007,8 +5013,7 @@
           <button type="button" class="dialog-tab active" role="tab" id="sheet-fmt-tab-numfmt" aria-selected="true" aria-controls="sheet-fmt-pane-numfmt" data-fmt-tab="numfmt">표시 형식</button>
           <button type="button" class="dialog-tab" role="tab" id="sheet-fmt-tab-align" aria-selected="false" aria-controls="sheet-fmt-pane-align" tabindex="-1" data-fmt-tab="align">맞춤</button>
           <button type="button" class="dialog-tab" role="tab" id="sheet-fmt-tab-font" aria-selected="false" aria-controls="sheet-fmt-pane-font" tabindex="-1" data-fmt-tab="font">글꼴</button>
-          <button type="button" class="dialog-tab" role="tab" id="sheet-fmt-tab-border" aria-selected="false" aria-controls="sheet-fmt-pane-border" tabindex="-1" data-fmt-tab="border">테두리</button>
-          <button type="button" class="dialog-tab" role="tab" id="sheet-fmt-tab-fill" aria-selected="false" aria-controls="sheet-fmt-pane-fill" tabindex="-1" data-fmt-tab="fill">채우기</button>
+          <button type="button" class="dialog-tab" role="tab" id="sheet-fmt-tab-border" aria-selected="false" aria-controls="sheet-fmt-pane-border sheet-fmt-pane-fill" tabindex="-1" data-fmt-tab="border">테두리 및 채우기</button>
           <button type="button" class="dialog-tab" role="tab" id="sheet-fmt-tab-protect" aria-selected="false" aria-controls="sheet-fmt-pane-protect" tabindex="-1" data-fmt-tab="protect">보호</button>
         </div>
         <div class="dialog-body" id="sheet-fmt-pane-numfmt" role="tabpanel" aria-labelledby="sheet-fmt-tab-numfmt" data-fmt-pane="numfmt">
@@ -5050,8 +5055,8 @@
         </div>
         <p id="sheet-numfmt-status" class="dialog-pdf-note" role="status"></p>
         <div class="dialog-footer">
-          <button id="btn-sheet-numfmt-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-sheet-numfmt-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
         </div>
       </div>
     </dialog>

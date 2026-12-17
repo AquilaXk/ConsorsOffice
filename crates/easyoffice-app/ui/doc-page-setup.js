@@ -368,7 +368,8 @@
       // Word's page setup has the three tabs 여백, 용지 and 레이아웃; the other products show every section at once.
       show("doc-ps-tabs", !hwp && !pages);
       show("doc-ps-apply-row", !hwp && !pages);
-      showPane(!hwp && !pages ? "margin" : null);
+      show("doc-ps-preview-section", !hwp && !pages);
+      showPane(!hwp && !pages ? "page" : null);
     }
 
     // One pane at a time under the tabs (`name` null: no tabs, every pane shows).
@@ -608,6 +609,10 @@
       for (const id of [...BINDING_IDS, "doc-ps-gutter-pos", "doc-ps-facing"]) byId(id)?.addEventListener("change", markBinding);
       byId("doc-ps-multi")?.addEventListener("change", onMultiChange);
       for (const tab of byId("doc-page-setup-dialog")?.querySelectorAll("[data-ps-tab]") ?? []) tab.addEventListener("click", () => showPane(tab.dataset.psTab));
+      byId("btn-doc-ps-view-options")?.addEventListener("click", () => {
+        kit.closeDialog("doc-page-setup-dialog");
+        document.querySelector('.studio-menubar .md-item[data-studio-menu-cmd="doc-options"]')?.click();
+      });
       // A field cannot go below zero or past the engine's bound (the reference clamps the minimum on `change`).
       const max = round1(MAX_TWIPS / TWIPS_PER_MM);
       for (const id of Object.values(FIELD_IDS)) {

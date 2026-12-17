@@ -208,8 +208,9 @@ test("the 글꼴 and 채우기 panes write the colors in one undo step with the 
   await selectRange(h.document, "A1", [["ArrowRight", 1]]);
   h.userClick(h.document.querySelector('[data-sheet-numfmt="dialog"]'));
   await flushAsyncTurns(6);
-  assert.deepEqual([...h.document.querySelectorAll("#sheet-numfmt-dialog [data-fmt-tab]")].map((t) => t.textContent), ["표시 형식", "맞춤", "글꼴", "테두리", "채우기", "보호"]);
-  h.document.querySelector('[data-fmt-tab="fill"]').click();
+  assert.deepEqual([...h.document.querySelectorAll("#sheet-numfmt-dialog [data-fmt-tab]")].map((t) => t.textContent), ["표시 형식", "맞춤", "글꼴", "테두리 및 채우기", "보호"]);
+  h.document.querySelector('[data-fmt-tab="border"]').click();
+  assert.equal(h.document.querySelector('[data-fmt-pane="border"]').hidden, false);
   assert.equal(h.document.querySelector('[data-fmt-pane="fill"]').hidden, false);
   await click(h, swatch(h, "sheet-bgcolor-palette", "#ff9999"));
   assert.equal($(h, "sheet-fill-sample").style.getPropertyValue("--sample-fill"), "#ff9999");

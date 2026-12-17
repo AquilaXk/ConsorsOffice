@@ -127,6 +127,13 @@
   --backstage-recent-font-size: var(--font-size-md);
   --backstage-recent-meta-size: var(--font-size-xs);
 
+  /* 도구 대화상자(5단계 C11): 참조 앱 실측 폭·높이와 가운데 제목·탭. */
+  --numfmt-dialog-width: 570px;
+  --numfmt-dialog-height: 560px;
+  --page-setup-dialog-width: 550px;
+  --page-setup-dialog-height: 640px;
+  --dialog-viewport-inset: 32px;
+
   /* 상단 리본 골격(2단계 1단계): 타이틀바 38 + 리본 탭 줄 32 + 리본 80 = 150. 기준 실측은 참조 보고서 1-1 표. */
   --ribbon-titlebar-height: 38px;
   --ribbon-tabs-height: 32px;

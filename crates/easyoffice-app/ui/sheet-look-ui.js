@@ -61,13 +61,17 @@
     const panes = () => [...document.querySelectorAll("#sheet-numfmt-dialog [data-fmt-pane]")];
 
     function showPane(name) {
+      const shown = name === "fill" ? "border" : name;
       for (const tab of tabs()) {
-        const on = tab.dataset.fmtTab === name;
+        const on = tab.dataset.fmtTab === shown;
         tab.setAttribute("aria-selected", String(on));
         tab.classList.toggle("active", on);
         tab.tabIndex = on ? 0 : -1;
       }
-      for (const pane of panes()) pane.hidden = pane.dataset.fmtPane !== name;
+      for (const pane of panes()) {
+        const paneName = pane.dataset.fmtPane;
+        pane.hidden = shown === "border" ? paneName !== "border" && paneName !== "fill" : paneName !== shown;
+      }
       if (name === "font") updateFontSample();
     }
 

@@ -28,14 +28,38 @@ test("the slide toolbar is an rhwp toolbar: icon-above-label buttons with access
   assert.equal(bar.getAttribute("role"), "toolbar");
   assert.ok(bar.classList.contains("eo-doc-style-bar"));
   assert.ok(bar.querySelectorAll(".tb-group").length >= 2);
+  const expectedIcons = {
+    "btn-add-slide": "slide-new",
+    "btn-slide-duplicate": "slide-duplicate",
+    "btn-slide-delete": "slide-delete",
+    "btn-slide-move-up": "slide-move-up",
+    "btn-slide-move-down": "slide-move-down",
+    "btn-slide-show": "slideshow-start",
+    "btn-slide-show-current": "slideshow-current",
+    "btn-slide-laser": "laser-pointer",
+  };
+  const iconNames = [];
   for (const id of TOOL_BUTTONS) {
     const btn = document.getElementById(id);
     assert.ok(btn.classList.contains("tb-btn"), `${id} is a .tb-btn`);
     assert.ok(btn.getAttribute("aria-label"), `${id} has an accessible name`);
-    assert.ok(btn.querySelector(".tb-sprite"), `${id} shows a cell of the reference sprite`);
+    const host = btn.querySelector("[data-icon]");
+    assert.equal(host?.dataset.icon, expectedIcons[id], `${id} shows its reference icon`);
+    iconNames.push(host.dataset.icon);
+    assert.ok(btn.querySelector("svg.eo-icon"), `${id} draws the icons.js SVG`);
     assert.ok(btn.querySelector(".tb-label")?.textContent.trim(), `${id} has its label under the icon`);
-    assert.equal(btn.querySelector("svg"), null, `${id} draws no icon of its own`);
   }
+  assert.equal(new Set(iconNames).size, iconNames.length, "each slide toolbar command has its own drawing");
+  const icons = document.defaultView.__EASYOFFICE_ICONS__.ICONS;
+  const slidePaints = [];
+  for (const name of iconNames) {
+    const spec = icons[name];
+    assert.ok(spec?.layers?.length >= 2, `${name} uses colour layers`);
+    const paints = spec.layers.flatMap((layer) => [layer.fill, layer.stroke]).filter((paint) => paint && paint !== "none");
+    assert.ok(paints.includes("var(--ui-text)"), `${name} uses the theme text token so light and dark stay readable`);
+    slidePaints.push(...paints);
+  }
+  assert.ok(slidePaints.some((paint) => /^#[0-9a-fA-F]{6}$/.test(paint)), "slide toolbar colour icons keep their reference accent fills inside the SVG");
   assert.equal(bar.querySelector(".secondary-btn"), null);
 });
 

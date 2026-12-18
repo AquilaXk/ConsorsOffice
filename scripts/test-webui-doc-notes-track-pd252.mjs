@@ -35,12 +35,13 @@ test("verbatim Korean labels, sprite cell, native menu parity, and zero fake pla
   assert.equal(enBtn.getAttribute("title"), "미주 삽입");
   assert.equal(enBtn.getAttribute("aria-label"), "미주 삽입");
   assert.equal(enBtn.querySelector(".tb-label")?.textContent.trim(), "미주\n삽입");
-  assert.ok(enBtn.querySelector(".tb-sprite.icon-endnote"), "uses .icon-endnote sprite");
+  assert.ok(enBtn.querySelector('.tb-icon-svg[data-icon="endnote"]'), "uses the shared colour endnote icon");
+  assert.ok(fnBtn.querySelector('.tb-icon-svg[data-icon="footnote"]'), "uses the shared colour footnote icon");
   const groupKids = fnBtn.parentElement.children;
   assert.ok(groupKids[groupKids.indexOf(fnBtn) + 1] === enBtn, "미주 sits right next to 각주 in #icon-toolbar");
 
-  const toolbarCss = read("crates/easyoffice-app/ui/toolbar.css");
-  assert.match(toolbarCss, /\.icon-endnote\s*\{\s*background-position:\s*calc\(-40px \* 5\)\s*calc\(-40px \* 4\);\s*\}/);
+  const icons = document.defaultView.__EASYOFFICE_ICONS__.ICONS;
+  assert.ok(icons.footnote.layers.length >= 3 && icons.endnote.layers.length >= 3, "footnote and endnote are multi-layer colour icons");
 
   assert.equal(studioItem(document, "mod-footnote")?.querySelector(".md-label")?.textContent, "각주 삽입");
   const enMenu = studioItem(document, "mod-endnote");

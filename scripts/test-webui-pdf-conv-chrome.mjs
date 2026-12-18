@@ -22,7 +22,7 @@ test("the PDF toolbar is an rhwp toolbar: icon-above-label buttons, sb-* fields,
   assert.ok(rotate.querySelector(".tb-icon-svg svg.eo-icon") && rotate.querySelector(".tb-label")?.textContent.trim(), "the rotate button shows a 24x24 icons.js SVG over its label");
   const apply = document.getElementById("btn-pdf-apply");
   assert.ok(apply.classList.contains("tb-btn"));
-  assert.ok(apply.querySelector(".tb-sprite") && apply.querySelector(".tb-label")?.textContent.trim(), "the apply button is a sprite cell over its label");
+  assert.ok(apply.querySelector('.tb-icon-svg[data-icon="stamp"] svg.eo-icon') && apply.querySelector(".tb-label")?.textContent.trim(), "the apply button shows the shared stamp SVG over its label");
   assert.ok(apply.getAttribute("aria-label"));
   assert.ok(bar.querySelector(".sb-field-grid"));
   for (const id of ["pdf-watermark-input", "pdf-form-applicant", "pdf-form-dept"]) {

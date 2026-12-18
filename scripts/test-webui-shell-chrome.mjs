@@ -101,7 +101,7 @@ test("icon registry: one frozen set of safe 24px stroke icons", () => {
       for (const layer of spec.layers) {
         assert.match(layer.d, /^[MmLlHhVvCcSsQqTtAaZz0-9\s.,-]+$/, `${name} colour path data is plain`);
         for (const paint of [layer.fill, layer.stroke]) {
-          if (paint) assert.match(paint, /^(?:#[0-9a-fA-F]{6}|none)$/, `${name} paints safely`);
+          if (paint) assert.match(paint, /^(?:#[0-9a-fA-F]{6}|none|var\(--ui-text(?:-muted)?\)|var\(--ui-surface\))$/, `${name} paints safely`);
         }
       }
     }

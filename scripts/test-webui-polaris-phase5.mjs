@@ -258,6 +258,19 @@ test("C10: DOC/SHEET/SLIDE context menus have icons, shortcuts, sections and wor
   assert.ok(docMenu.querySelector('[data-icon] svg'), "left icons render");
   assert.equal(docMenu.querySelector(".md-item .md-shortcut")?.textContent, "⌘X");
   assert.equal(docMenu.querySelector('[data-icon="link"]')?.closest(".md-item")?.querySelector(".md-shortcut")?.textContent, "⌘K");
+  const rowByLabel = (menu, text) => [...menu.querySelectorAll(".md-item, .md-sub")].find((row) => row.querySelector(":scope > .md-label")?.textContent === text);
+  for (const label of ["글꼴…", "단락…"]) {
+    const slot = rowByLabel(docMenu, label).querySelector(":scope > .md-icon");
+    assert.equal(slot?.querySelector?.("svg") ?? null, null, `DOC context ${label} keeps the reference blank icon column`);
+    assert.equal(slot?.dataset?.icon, undefined, `DOC context ${label} has no icon name`);
+  }
+  assert.equal(rowByLabel(docMenu, "붙여넣기 옵션").querySelector(":scope > .md-icon")?.querySelector("svg") ?? null, null, "paste options follows the reference with no icon");
+  assert.equal(rowByLabel(docMenu, "새 메모…").querySelector(":scope > .md-icon").dataset.icon, "new-note", "새 메모 uses the reference sticky-note icon");
+  assert.equal(rowByLabel(docMenu, "기호 삽입…").querySelector(":scope > .md-icon").dataset.icon, "symbols", "기호 uses the Omega icon");
+  assert.equal(rowByLabel(docMenu, "자동 완성…").querySelector(":scope > .md-icon").dataset.icon, "autocomplete", "자동 완성 uses the reference text-box pencil icon");
+  const docIcons = doc.defaultView.__EASYOFFICE_ICONS__.ICONS;
+  assert.ok(docIcons.symbols.length >= 3, "symbols draws the Omega glyph");
+  assert.ok(docIcons["new-note"].layers.length >= 2 && docIcons["new-note"].layers.some((l) => l.stroke === "#e87a1f"), "note icon carries the orange border");
   const pasteOpt = [...docMenu.querySelectorAll(":scope > .md-sub")].find((el) => el.querySelector(":scope > .md-label").textContent === "붙여넣기 옵션");
   assert.equal(pasteOpt.querySelectorAll(".md-sub-panel .md-item").length, 4);
   const dirItem = [...docMenu.querySelectorAll(".md-item")].find((el) => el.querySelector(":scope > .md-label")?.textContent === "텍스트 방향…");
@@ -277,6 +290,12 @@ test("C10: DOC/SHEET/SLIDE context menus have icons, shortcuts, sections and wor
   assert.equal(sheetMenu.querySelector('[data-sheet-ctx="cell-format"] .md-shortcut').textContent, "⌘1");
   assert.equal(sheetMenu.querySelector('[data-sheet-ctx="link-edit"] .md-shortcut').textContent, "⌘K");
   assert.ok(sheetMenu.querySelector('[data-sheet-ctx="clip-cut"] .md-icon svg'), "sheet context icon");
+  for (const act of ["cell-insert", "cell-delete", "clear-contents", "cell-format"]) {
+    assert.ok(sheetMenu.querySelector(`[data-sheet-ctx="${act}"] .md-icon svg`), `SHEET context ${act} icon`);
+  }
+  assert.equal(sheetMenu.querySelector('[data-sheet-ctx="paste-special"] .md-icon').querySelector("svg"), null, "SHEET paste options row has no icon");
+  assert.equal(sheetMenu.querySelectorAll(".md-icon svg").length, 10, "SHEET menu paints only the reference icon rows (sort/filter stay blank)");
+  assert.equal(sheetMenu.querySelector('[data-sheet-ctx="note-insert"] .md-icon').dataset.icon, "new-note", "SHEET note insert uses the sticky-note icon");
 
   const slideH = await createWorkspaceHarness({ search: "?module=SLIDE&win=w-phase5-ctx-slide", platform: "MacIntel" });
   await flushAsyncTurns(10);
@@ -285,6 +304,7 @@ test("C10: DOC/SHEET/SLIDE context menus have icons, shortcuts, sections and wor
   thumb.dispatchEvent({ type: "contextmenu", target: thumb, clientX: 40, clientY: 60, bubbles: true, cancelable: true });
   const slideMenu = sl.getElementById("slide-context-menu");
   assert.equal(slideMenu.hidden, false);
+  assert.equal(slideMenu.querySelectorAll("#slide-ctx-thumb-group .md-icon").length, 0, "SLIDE context thumbnail menu matches the reference with no icons");
   const actions = [...slideMenu.querySelectorAll("#slide-ctx-thumb-group [data-slide-action]")].map((b) => b.dataset.slideAction);
   for (const act of ["cut", "copy", "paste", "new", "duplicate", "delete", "section-add", "background", "hide"]) assert.ok(actions.includes(act), act);
   slideH.userClick(slideMenu.querySelector('[data-slide-action="copy"]'));

@@ -64,7 +64,7 @@ test("toolbar, menus, native menu and dialogs expose verbatim Hangul terms for �
   assert.equal(tbBtn.getAttribute("title"), "그림");
   assert.equal(tbBtn.getAttribute("aria-label"), "그림");
   assert.equal(tbBtn.querySelector(".tb-label")?.textContent.trim(), "그림");
-  assert.ok(tbBtn.querySelector(".tb-sprite.icon-image"), "uses .icon-image sprite");
+  assert.ok(tbBtn.querySelector('.tb-icon-svg[data-icon="image"]'), "uses the shared colour image icon");
 
   const insertItem = studioItem(document, "insert-image");
   assert.ok(insertItem, "입력 > 그림 menu item exists");

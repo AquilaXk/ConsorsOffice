@@ -9,16 +9,16 @@
 
   const CATEGORIES = Object.freeze([
     { id: "auto", label: "자동 합계", icon: "autosum", functions: ["SUM", "AVERAGE", "COUNT", "COUNTA", "MAX", "MIN"] },
-    { id: "recent", label: "최근 항목", icon: "history", functions: [] },
-    { id: "financial", label: "재무", icon: "currency", functions: ["PMT", "PV", "FV", "RATE", "NPER", "NPV", "IRR", "IPMT", "PPMT"] },
-    { id: "logical", label: "논리", icon: "circle-help", functions: ["IF", "AND", "OR", "NOT", "XOR", "IFERROR", "IFNA", "IFS", "SWITCH"] },
-    { id: "datetime", label: "날짜 및 시간", icon: "calendar", functions: ["TODAY", "NOW", "DATE", "TIME", "YEAR", "MONTH", "DAY", "HOUR", "MINUTE", "WEEKDAY", "NETWORKDAYS", "EDATE"] },
-    { id: "lookup", label: "찾기/참조", icon: "search", functions: ["VLOOKUP", "HLOOKUP", "XLOOKUP", "INDEX", "MATCH", "CHOOSE", "OFFSET", "INDIRECT", "ROW", "COLUMN", "TRANSPOSE"] },
-    { id: "math", label: "수학/삼각", icon: "percent", functions: ["SUM", "SUMIF", "SUMIFS", "SUMPRODUCT", "ROUND", "ROUNDUP", "ROUNDDOWN", "INT", "ABS", "MOD", "SQRT", "POWER", "SIN", "COS", "TAN", "LOG", "LN", "EXP", "PI"] },
-    { id: "statistical", label: "통계", icon: "chart-bar", functions: ["AVERAGE", "AVERAGEIF", "COUNTIF", "COUNTIFS", "MAX", "MIN", "MEDIAN", "STDEV.P", "VAR.P", "PERCENTILE.INC", "RANK.EQ"] },
-    { id: "compatibility", label: "호환성", icon: "file-doc", functions: ["CONCATENATE", "DAYS360", "NETWORKDAYS.INTL", "RANK", "STDEV", "VAR", "PERCENTILE", "MODE"] },
-    { id: "engineering", label: "공학", icon: "settings", functions: ["DEC2BIN", "BIN2DEC", "HEX2DEC", "DEC2HEX", "COMPLEX", "IMREAL", "IMAGINARY", "BITAND", "BITOR", "CONVERT"] },
-    { id: "information", label: "정보", icon: "circle-help", functions: ["ISBLANK", "ISERROR", "ISNUMBER", "ISTEXT", "TYPE", "CELL", "INFO", "NA", "ERROR.TYPE", "N"] },
+    { id: "recent", label: "최근 항목", icon: "fn-recent", functions: [] },
+    { id: "financial", label: "재무", icon: "fn-financial", functions: ["PMT", "PV", "FV", "RATE", "NPER", "NPV", "IRR", "IPMT", "PPMT"] },
+    { id: "logical", label: "논리", icon: "fn-logical", functions: ["IF", "AND", "OR", "NOT", "XOR", "IFERROR", "IFNA", "IFS", "SWITCH"] },
+    { id: "datetime", label: "날짜 및 시간", icon: "fn-datetime", functions: ["TODAY", "NOW", "DATE", "TIME", "YEAR", "MONTH", "DAY", "HOUR", "MINUTE", "WEEKDAY", "NETWORKDAYS", "EDATE"] },
+    { id: "lookup", label: "찾기/참조", icon: "fn-lookup", functions: ["VLOOKUP", "HLOOKUP", "XLOOKUP", "INDEX", "MATCH", "CHOOSE", "OFFSET", "INDIRECT", "ROW", "COLUMN", "TRANSPOSE"] },
+    { id: "math", label: "수학/삼각", icon: "fn-math", functions: ["SUM", "SUMIF", "SUMIFS", "SUMPRODUCT", "ROUND", "ROUNDUP", "ROUNDDOWN", "INT", "ABS", "MOD", "SQRT", "POWER", "SIN", "COS", "TAN", "LOG", "LN", "EXP", "PI"] },
+    { id: "statistical", label: "통계", icon: "fn-stat", functions: ["AVERAGE", "AVERAGEIF", "COUNTIF", "COUNTIFS", "MAX", "MIN", "MEDIAN", "STDEV.P", "VAR.P", "PERCENTILE.INC", "RANK.EQ"] },
+    { id: "compatibility", label: "호환성", icon: "fn-compat", functions: ["CONCATENATE", "DAYS360", "NETWORKDAYS.INTL", "RANK", "STDEV", "VAR", "PERCENTILE", "MODE"] },
+    { id: "engineering", label: "공학", icon: "fn-engineering", functions: ["DEC2BIN", "BIN2DEC", "HEX2DEC", "DEC2HEX", "COMPLEX", "IMREAL", "IMAGINARY", "BITAND", "BITOR", "CONVERT"] },
+    { id: "information", label: "정보", icon: "fn-info", functions: ["ISBLANK", "ISERROR", "ISNUMBER", "ISTEXT", "TYPE", "CELL", "INFO", "NA", "ERROR.TYPE", "N"] },
   ]);
   const CATEGORY_BY_ID = new Map(CATEGORIES.map((c) => [c.id, c]));
   const RECENT_KEY = "easyoffice.sheet.recentFunctions";

@@ -8910,3 +8910,18 @@
 - **Alternatives rejected** 단선 `currentColor` 강조색 유지(참조 화면과 색·형태 차이 큼), 색 토큰 신설(색 정책 범위 확대·참조 색을 토큰으로 고정), 테마별 두 벌 아이콘(유지보수·검증 중복), 외부 스프라이트·에셋 추가(클린룸·번들 정책 위반).
 - **Verified by** `node --test scripts/test-webui-slide-chrome.mjs scripts/test-webui-sheet-chrome.mjs scripts/test-webui-ribbon-home-phase2.mjs scripts/test-webui-ribbon-tabs-phase4.mjs scripts/test-webui-doc-format-tools.mjs scripts/test-webui-shell-chrome.mjs scripts/test-webui-theme.mjs scripts/test-design-guard.mjs`, 실 WebKit `.scratch/run-uxfix.mjs`·`EO_ONLY=ribbonhome2`, `.scratch/shots-fix-compare/` 전/후 스크린샷과 `.scratch/report-official-ux-compare-fix.md`.
 - **Revisit when** QA가 다색 아이콘 채택을 승인·거절하거나, 라이트 테마에서 짙은 판 팔레트를 별도로 조정하거나, 다른 리본 아이콘까지 다색 범위를 넓힐 때.
+
+## PD-514: 참조 화면 기준 리본·도구줄·상황 메뉴 아이콘 2차 매칭 (초안)
+
+- **Status** Proposed (번호는 리드가 rebase 직전에 확정). UI: `crates/easyoffice-app/ui/{icons.js,index.html,ribbon-chrome.js,ribbon-home.js,ribbon-tabs.js,sheet-fn-dialog.js,doc-context-menu.js}`, 시험: `scripts/{test-webui-slide-chrome.mjs,test-webui-ribbon-tabs-phase4.mjs,test-webui-polaris-phase5.mjs,test-webui-shell-chrome.mjs,test-webui-doc-image-table-pd251.mjs,test-webui-doc-notes-track-pd252.mjs,test-webui-pdf-conv-chrome.mjs}`, 문서: `docs/{design-system.md,policy-decisions.md}`.
+- **Context** PD-513 초안은 다색 픽토그램 범위를 클립보드 네 아이콘과 SLIDE 애니메이션 효과 타일로만 한정했다. 그러나 SLIDE 홈·도구줄, DOC 레이아웃 탭, 상황 메뉴, 공용 도구줄 스프라이트와 다른 리본 탭 아이콘은 참조 화면의 세부 묘사·강조색과 달라 단선 `currentColor` 아이콘으로는 같은 명령을 한눈에 알아보기 어렵다.
+- **Decision (`PD-514`)**
+  1. **범위**: 이번 2차 패스에서 참조 화면 스크린샷과 1:1 대조한 리본·도구줄·상황 메뉴 아이콘을 `ui/icons.js`의 `COLOR_ICONS` 레이어로 다시 그린다. 클립보드 4종(`paste`, `cut`, `copy`, `paintbrush`)과 애니메이션 탭(`anim-*`, `anim-fx-*`)은 PD-513 초안 그대로 유지한다.
+  2. **색 위치**: 새 색 토큰을 만들지 않는다. 참조 스크린샷에서 읽은 강조 채움(파랑 `#357bff`·`#5490ff`·`#3d7be0`, 남색 `#2b4c7e`, 초록 `#3f9a48`·`#4aa653`, 빨강 `#e5483f`, 주황 `#e87a1f`, 노랑 `#f6e04c`, 메모 판 `#3a2f08` 등)은 해당 SVG 레이어의 `fill`/`stroke`로만 둔다. 중립 선·면은 기존 `--ui-text`·`--ui-text-muted`·`--ui-surface` 토큰을 SVG 레이어 값으로 참조해 라이트·다크 양쪽에서 같은 그림이 읽히게 한다.
+  3. **유무 기준**: 상황 메뉴는 참조 스크린샷에 아이콘이 있는 항목만 아이콘을 두고, 없는 항목(`글꼴…`, `단락…`, `붙여넣기 옵션`, 정렬/필터 하위 줄, SLIDE 썸네일 메뉴 전체)은 아이콘을 두지 않는다.
+  4. **가정**: 참조 스크린샷은 다크 테마뿐이므로 강조 채움은 라이트·다크 같은 고정 팔레트를 쓴다는 가정이다(PD-513 초안과 같은 처리). 중립 선은 기존 테마 토큰으로 바뀐다.
+- **Why** 참조 화면과 같은 실루엣·강조색으로 명령을 구분하고, 스프라이트 셀 대신 `icons.js` SVG로 모아 테마·가드 검사를 한 곳에서 유지한다. 중립 선을 기존 토큰으로 두면 라이트 테마에서도 어두운 판 없이 읽힌다.
+- **Trade-offs** `COLOR_ICONS` 레이어 값이 hex·`none` 외에 두 UI 토큰(`var(--ui-text)`, `var(--ui-text-muted)`)과 `var(--ui-surface)`을 쓰므로 `test-webui-shell-chrome.mjs`의 안전 값 검사가 이 세 토큰만 허용하도록 넓어졌다. 참조 화면에 없는 버튼(위치, 레이아웃 설정 등)은 새로 만들지 않고 보고서에 남긴다.
+- **Alternatives rejected** 모든 아이콘을 단선 `currentColor`로 유지(참조 화면과 강조색·형태 차이 큼), 라이트·다크 아이콘 두 벌(유지보수 중복), 다크 배경 판을 모든 아이콘에 깔기(라이트 테마에서 어두운 타일처럼 보이고 인접 선 아이콘과 무게가 달라짐), 외부 스프라이트 유지(클린룸·번들 정책 위반).
+- **Verified by** `node --test` 수정 영역 14개 묶음, 실 WebKit `.scratch/run-uxfix.mjs`·`EO_ONLY=ribbonhome2`·`EO_ONLY=phase4`, `.scratch/shots-icon-pass-74/{before,after}/` 라이트·다크 캡처와 `.scratch/report-icon-pass-74.md`.
+- **Revisit when** QA가 참조 매칭 아이콘 색·범위를 조정하거나, 참조 화면에 없는 버튼을 새로 만들거나 라이트 테마 전용 채움을 따로 결정할 때.

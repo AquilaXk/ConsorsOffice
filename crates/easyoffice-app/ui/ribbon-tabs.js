@@ -9,8 +9,8 @@
   if (!document) return;
 
   const CHART_TYPES = Object.freeze([
-    ["column", "세로 막대형"], ["bar", "가로 막대형"], ["stock", "주식형"], ["radar", "표면형"],
-    ["radar", "방사형"], ["line", "꺾은선형"], ["line", "영역형"], ["pie", "원형 또는 도넛형"], ["scatter", "분산형 또는 거품형"],
+    ["column", "세로 막대형", "chart-column"], ["bar", "가로 막대형", "chart-bar"], ["stock", "주식형", "chart-stock"], ["radar", "표면형", "chart-radar"],
+    ["radar", "방사형", "chart-radar"], ["line", "꺾은선형", "chart-line"], ["line", "영역형", "chart-area"], ["pie", "원형 또는 도넛형", "chart-pie"], ["scatter", "분산형 또는 거품형", "chart-scatter"],
   ]);
   const RULER_KEY = "easyoffice.doc.rulerShown";
   // `module` is the module id ("DOC", "SHEET", "SLIDE", …) set by `apply`; "" until the first call.
@@ -151,13 +151,13 @@
     const strip = el("div", "eo-ribbon-gallery");
     strip.setAttribute("role", "group");
     strip.setAttribute("aria-label", "차트 갤러리");
-    for (const [type, label] of CHART_TYPES) {
+    for (const [type, label, icon] of CHART_TYPES) {
       const tile = el("button", "eo-ribbon-gallery-tile eo-ribbon-chart-tile");
       tile.type = "button";
       tile.dataset.chartType = type;
       tile.title = label;
       tile.setAttribute("aria-label", label);
-      tile.appendChild(iconSlot("chart-bar"));
+      tile.appendChild(iconSlot(icon));
       tile.appendChild(el("span", "eo-ribbon-gallery-caption", label));
       tile.addEventListener("click", () => {
         host.__EASYOFFICE_SHEET_CONTROLLER__?.openChartDialog?.(null, type);

@@ -2121,7 +2121,17 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
 .eo-home-sheet-font .tb-color-host { align-items: stretch; }
 .eo-home-sheet-font .tb-color-host .tb-btn { min-width: var(--control-height-sm); height: var(--control-height-sm); padding: 0 var(--space-1); }
 .eo-home-sheet-font .tb-color-host .tb-label { display: none; }
-.eo-home-sheet-font .tb-color-host .tb-sprite { height: var(--icon-size-toolbar); border-bottom-width: var(--space-1); }
+.eo-home-sheet-font .tb-color-host .tb-sprite,
+.eo-home-sheet-font .tb-color-host .tb-icon-svg {
+  width: var(--icon-size-toolbar);
+  height: var(--icon-size-toolbar);
+  border-bottom: var(--space-1) solid var(--bar-color, transparent);
+}
+#app[data-eo-ribbon-chrome="true"] #icon-toolbar .eo-home-sheet-font .tb-color-host .tb-icon-svg,
+#app[data-eo-ribbon-chrome="true"] #icon-toolbar .eo-home-sheet-font .tb-color-host .tb-icon-svg .eo-icon {
+  width: var(--icon-size-toolbar);
+  height: var(--icon-size-toolbar);
+}
 #app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .tb-btn {
   min-width: var(--ribbon-home-sheet-btn-min-width);
   padding: var(--ribbon-btn-padding-y) var(--space-1);

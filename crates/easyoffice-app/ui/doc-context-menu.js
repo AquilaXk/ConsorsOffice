@@ -265,12 +265,12 @@
           { label: "복사", icon: "copy", edits: false, run: () => runClipboardCommand?.("clip-copy", runWithUndo) },
           { label: "붙여넣기", icon: "paste", edits: true, run: () => { if (!refuseEditIfBlocked()) runClipboardCommand?.("clip-paste", runWithUndo); } },
           { sep: true },
-          { label: "글꼴…", icon: "font", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_FONT_DIALOG__?.open(getDocRuns?.(), document); } },
-          { label: "단락…", icon: "paragraph", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_LINE_SPACING__?.openParagraphDialog(document, getDocRuns?.()); } },
+          { label: "글꼴…", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_FONT_DIALOG__?.open(getDocRuns?.(), document); } },
+          { label: "단락…", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_LINE_SPACING__?.openParagraphDialog(document, getDocRuns?.()); } },
           { sep: true },
           { label: "링크 추가…", icon: "link", edits: true, run: () => { if (!refuseEditIfBlocked()) getDocLink?.()?.open?.(); } },
           { sep: true },
-          { label: "주석 추가", icon: "message-square", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_NOTES_API__?.openNewCommentDialog?.(); } },
+          { label: "주석 추가", icon: "new-note", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_NOTES_API__?.openNewCommentDialog?.(); } },
         ];
       }
       const runPasteOption = (cmd) => {
@@ -288,7 +288,7 @@
         { label: "복사", icon: "copy", shortcut: "Ctrl+C", edits: false, run: () => runClipboardCommand?.("clip-copy", runWithUndo) },
         { label: "붙여넣기", icon: "paste", shortcut: "Ctrl+V", edits: true, run: () => { if (!refuseEditIfBlocked()) runClipboardCommand?.("clip-paste", runWithUndo); } },
         {
-          label: "붙여넣기 옵션", icon: "paste", edits: true,
+          label: "붙여넣기 옵션", edits: true,
           sub: [
             { label: "원본 서식 유지", edits: true, run: () => runPasteOption("paste-keep-source") },
             { label: "서식 병합", edits: true, run: () => runPasteOption("paste-merge") },
@@ -297,14 +297,14 @@
           ],
         },
         { sep: true },
-        { label: "글꼴…", icon: "font", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_FONT_DIALOG__?.open(getDocRuns?.(), document); } },
-        { label: "단락…", icon: "paragraph", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_LINE_SPACING__?.openParagraphDialog(document, getDocRuns?.()); } },
+        { label: "글꼴…", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_FONT_DIALOG__?.open(getDocRuns?.(), document); } },
+        { label: "단락…", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_LINE_SPACING__?.openParagraphDialog(document, getDocRuns?.()); } },
         { label: "텍스트 방향…", icon: "text-direction", edits: true, run: () => toggleTextDirection() },
         { label: "기호 삽입…", icon: "symbols", edits: true, run: openSymbol },
         { sep: true },
         { label: "하이퍼링크", icon: "link", shortcut: "Ctrl+K", edits: true, run: () => { if (!refuseEditIfBlocked()) getDocLink?.()?.open?.(); } },
         { sep: true },
-        { label: "새 메모…", icon: "message-square", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_NOTES_API__?.openNewCommentDialog?.(); } },
+        { label: "새 메모…", icon: "new-note", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_NOTES_API__?.openNewCommentDialog?.(); } },
         { sep: true },
         { label: "자동 완성…", icon: "autocomplete", edits: true, run: () => { if (refuseEditIfBlocked()) return; document.getElementById("btn-copilot-ghost")?.click(); } },
       ];

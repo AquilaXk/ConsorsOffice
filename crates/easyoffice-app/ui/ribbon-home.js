@@ -26,7 +26,7 @@
   const SLIDE_SHAPES = Object.freeze([
     ["ellipse", "원", "shape-circle"], ["triangle", "삼각형", "shape-triangle"],
     ["line", "선", "shape-line"], ["rightArrow", "화살표", "shape-arrow"],
-    ["star5", "별", "shape-star"], ["callout", "설명 상자", "shape"],
+    ["star5", "별", "shape-star"], ["callout", "설명 상자", "shape-callout"],
     ["rect", "직사각형", "shape-rect"], ["roundRect", "둥근 사각형", "shape-round"],
     ["diamond", "마름모", "shape-diamond"], ["textbox", "텍스트 상자", "text-box"],
     ["image", "그림", "image"], ["table", "표", "table"],
@@ -409,7 +409,7 @@
     fontGroup.appendChild(fontBottom);
 
     const cellsGroup = groupEl("eo-home-sheet-cells", "셀");
-    for (const [label, icon, act] of [["삽입", "file-plus", "cell-insert"], ["삭제", "trash", "cell-delete"], ["서식", "settings", "dialog"]]) {
+    for (const [label, icon, act] of [["삽입", "cell-insert", "cell-insert"], ["삭제", "cell-delete", "cell-delete"], ["서식", "cell-format-home", "dialog"]]) {
       const btn = makeButton("eo-home-btn", label, icon, label);
       btn.addEventListener("click", () => {
         if (act === "dialog") clickMenu('.md-item[data-sheet-numfmt="dialog"]');
@@ -440,7 +440,7 @@
 
     const alignGroup = [...track.querySelectorAll(":scope > .tb-group")].find((g) => g.querySelector('[data-sheet-look="align-left"]'));
     if (alignGroup) {
-      const merge = makeButton("eo-home-btn eo-home-btn-compact", "셀 병합", "table", "셀 병합");
+      const merge = makeButton("eo-home-btn eo-home-btn-compact", "셀 병합", "merge-cells", "셀 병합");
       merge.id = "btn-sheet-home-merge";
       merge.addEventListener("click", () => clickMenu('.md-item[data-kinds="SHEET"][data-sheet-act="merge"]'));
       alignGroup.insertBefore(merge, alignGroup.querySelector('[data-sheet-look="wrap"]') || null);
@@ -448,11 +448,11 @@
 
     const autosumGroup = [...track.querySelectorAll(":scope > .tb-group")].find((g) => g.querySelector("#btn-sheet-autosum"));
     if (autosumGroup) {
-      const cf = makeButton("eo-home-btn eo-home-btn-compact", "조건부 서식", "styles", "조건부 서식");
+      const cf = makeButton("eo-home-btn eo-home-btn-compact", "조건부 서식", "conditional-format", "조건부 서식");
       cf.id = "btn-sheet-home-cf";
       addCaret(cf);
       cf.addEventListener("click", () => clickMenu('.md-item[data-sheet-cf="new"]'));
-      const sort = makeButton("eo-home-btn eo-home-btn-compact", "정렬", "arrow-down", "정렬");
+      const sort = makeButton("eo-home-btn eo-home-btn-compact", "정렬", "sort-az", "정렬");
       sort.id = "btn-sheet-home-sort";
       addCaret(sort);
       sort.addEventListener("click", () => clickMenu('.md-item[data-studio-menu-cmd="data-sort"]'));
@@ -577,9 +577,9 @@
       host.__EASYOFFICE_SLIDE_RUN_ACT__?.("text-dir:" + next);
     });
     paraGroup.appendChild(dirBtn);
-    const orderBack = makeInsetButton("eo-home-icon-btn", "뒤로 보내기", "layers-back", "뒤로 보내기");
+    const orderBack = makeInsetButton("eo-home-icon-btn", "뒤로 보내기", "layout-backward", "뒤로 보내기");
     orderBack.addEventListener("click", () => host.__EASYOFFICE_SLIDE_CONTEXT_MENU__?.runCanvasAction?.("send-backward"));
-    const orderFront = makeInsetButton("eo-home-icon-btn", "앞으로 가져오기", "layers-front", "앞으로 가져오기");
+    const orderFront = makeInsetButton("eo-home-icon-btn", "앞으로 가져오기", "layout-forward", "앞으로 가져오기");
     orderFront.addEventListener("click", () => host.__EASYOFFICE_SLIDE_CONTEXT_MENU__?.runCanvasAction?.("bring-forward"));
     paraGroup.appendChild(orderBack);
     paraGroup.appendChild(orderFront);

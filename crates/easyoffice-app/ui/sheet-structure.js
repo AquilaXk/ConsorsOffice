@@ -76,6 +76,7 @@
     const outlineUi = host.__EASYOFFICE_CREATE_SHEET_OUTLINE_UI__({ document, grid, view, getActiveSheetName });
     // Page setup and print area (PD-213).
     const pageUi = host.__EASYOFFICE_CREATE_SHEET_PAGE__(deps);
+    host.__EASYOFFICE_SHEET_PAGE_UI__ = pageUi;
 
     // The name box and the defined names dialogs (PD-214).
     const namesUi = host.__EASYOFFICE_CREATE_SHEET_NAMES_UI__({ ...deps, kit: host.__EASYOFFICE_CREATE_SHEET_DIALOG_KIT__(document) });

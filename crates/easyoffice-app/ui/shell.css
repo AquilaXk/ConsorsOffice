@@ -1871,6 +1871,11 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
 #app[data-eo-ribbon-chrome="true"][data-module="DOC"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-doc-styles,
 #app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-sheet-font,
 #app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-sheet-cells,
+#app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-sheet-align,
+#app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-sheet-numfmt,
+#app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-sheet-cfgroup,
+#app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-sheet-calc,
+#app[data-eo-ribbon-chrome="true"][data-module="SHEET"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-sheet-quick,
 #app[data-eo-ribbon-chrome="true"][data-module="SLIDE"][data-eo-ribbon-tab="home"] #slide-toolbar .eo-home-slide-shapes,
 #app[data-eo-ribbon-chrome="true"][data-module="SLIDE"][data-eo-ribbon-tab="home"] #slide-style-bar .eo-home-slide-type,
 #app[data-eo-ribbon-chrome="true"][data-module="SLIDE"][data-eo-ribbon-tab="home"] #slide-style-bar .eo-home-slide-para { display: inline-flex; align-items: center; }
@@ -2106,8 +2111,61 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
 .eo-home-btn-compact { min-width: var(--ribbon-home-sheet-btn-min-width); padding: var(--ribbon-btn-padding-y) var(--space-1); }
 .eo-home-btn-compact .eo-home-btn-icon .eo-icon { width: var(--icon-size-toolbar); height: var(--icon-size-toolbar); }
 .eo-home-btn-compact .eo-home-btn-label { font-size: var(--font-size-xs); }
-.eo-home-sheet-font { flex-direction: column; justify-content: center; gap: var(--space-2); }
-.eo-home-sheet-cells { align-items: center; }
+.eo-home-sheet-font { flex-direction: column; justify-content: center; gap: var(--space-1); }
+.eo-home-sheet-cells { align-items: center; gap: var(--space-1); }
+.eo-home-sheet-align,
+.eo-home-sheet-numfmt,
+.eo-home-sheet-calc { flex-direction: column; justify-content: center; gap: var(--space-1); padding: 0 var(--ribbon-group-padding-x); border-right: 1px solid var(--ui-border-subtle); }
+.eo-home-sheet-align .eo-home-group-row,
+.eo-home-sheet-numfmt .eo-home-group-row,
+.eo-home-sheet-calc .eo-home-group-row { gap: 2px; }
+.eo-home-sheet-cfgroup,
+.eo-home-sheet-quick { flex-direction: column; justify-content: center; align-items: center; gap: var(--space-1); padding: 0 var(--ribbon-group-padding-x); border-right: 1px solid var(--ui-border-subtle); }
+.eo-home-sheet-quick { border-right: 0; }
+.eo-home-sheet-icon-btn,
+.eo-home-sheet-text-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: var(--control-height-sm);
+  height: var(--control-height-sm);
+  padding: 0 var(--space-1);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ui-text);
+  font-size: var(--font-size-xs);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.eo-home-sheet-icon-btn:hover,
+.eo-home-sheet-text-btn:hover { background: var(--ui-hover-strong); border-color: var(--ui-border-light); }
+.eo-home-sheet-icon-btn[aria-pressed="true"] { background: var(--ui-active); border-color: var(--ui-border-strong); }
+.eo-home-sheet-icon-btn:disabled,
+.eo-home-sheet-icon-btn[aria-disabled="true"] { opacity: 0.45; color: var(--ui-text-disabled); cursor: default; }
+.eo-home-sheet-icon-btn .eo-ribbon-btn-icon .eo-icon,
+.eo-home-sheet-text-btn > .eo-ribbon-btn-icon .eo-icon { width: var(--icon-size-toolbar); height: var(--icon-size-toolbar); }
+.eo-home-sheet-text-btn { padding-right: var(--space-4); }
+.eo-home-sheet-text-btn .eo-ribbon-caret { position: static; margin-left: calc(var(--space-1) * -1); }
+.eo-home-sheet-inline-label { font-size: var(--font-size-xs); line-height: 1; }
+.eo-home-sheet-icon-btn .eo-ribbon-caret { position: absolute; right: -3px; bottom: -1px; transform: scale(0.75); }
+.eo-home-sheet-cfgroup .eo-home-btn { position: relative; min-width: 44px; max-width: 48px; padding: var(--ribbon-btn-padding-y) var(--space-1); }
+.eo-home-sheet-cfgroup .eo-home-btn-label { white-space: pre-line; line-height: 1.1; }
+.eo-home-sheet-cfgroup .eo-home-btn .eo-ribbon-caret { right: 50%; transform: translateX(50%); bottom: auto; top: 100%; }
+.eo-home-sheet-font-top,
+.eo-home-sheet-font-bottom { gap: 4px; }
+.eo-home-sheet-font .eo-home-sheet-icon-btn,
+.eo-home-sheet-font .eo-home-format-btn { min-width: var(--icon-size-ribbon); width: var(--icon-size-ribbon); height: var(--icon-size-ribbon); padding: 0; gap: 0; }
+.eo-home-sheet-font .eo-home-format-btn .eo-ribbon-caret { position: static; margin-left: -4px; }
+.eo-home-inline-caret { display: inline-flex; align-items: center; justify-content: center; width: 8px; height: 10px; color: var(--ui-text-muted); pointer-events: none; }
+.eo-home-inline-caret .eo-chevron { width: 8px; height: 8px; }
+.eo-home-inline-caret-right .eo-chevron { transform: rotate(-90deg); }
+.eo-home-sheet-quick .eo-home-sheet-icon-btn { width: 26px; min-width: 26px; padding: 0; }
+.eo-home-sheet-quick .eo-home-sheet-icon-btn .eo-ribbon-btn-icon .eo-icon { width: var(--icon-size-toolbar); height: var(--icon-size-toolbar); }
+.eo-home-sheet-quick .eo-home-inline-caret { position: absolute; right: -2px; top: 50%; transform: translateY(-50%); }
 .eo-home-sheet-font .custom-select { height: var(--ribbon-home-control-height); }
 .eo-home-font-combo { width: var(--ribbon-home-font-width); }
 .eo-home-size-combo { width: var(--ribbon-home-size-select-width); }
@@ -2167,6 +2225,59 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
   height: var(--ribbon-compact-height);
   min-height: var(--ribbon-compact-height);
 }
+/* SHEET 참조 동일화: 레이아웃 맞춤·셀 서식 대화상자·펜 잉크 레이어·보기 모드·메모 그룹. */
+.eo-layout-fit-grid { display: grid; grid-template-columns: max-content max-content; gap: var(--space-1) var(--space-4); align-items: center; }
+.eo-layout-fit-field { display: inline-flex; align-items: center; gap: var(--space-1); }
+.eo-layout-fit-field > [data-icon] { display: inline-flex; align-items: center; justify-content: center; width: var(--icon-size-toolbar); height: var(--icon-size-toolbar); }
+.eo-layout-fit-field > [data-icon] .eo-icon { width: var(--icon-size-toolbar); height: var(--icon-size-toolbar); }
+.eo-layout-fit-field .custom-select { width: 78px; height: var(--control-height-sm); }
+.eo-layout-fit-field .eo-ribbon-select { width: 78px; height: var(--control-height-sm); }
+.eo-layout-scale-field { grid-column: 1; }
+.eo-layout-scale-input { width: 58px; height: var(--control-height-sm); }
+.eo-layout-scale-unit { font-size: var(--font-size-xs); color: var(--ui-text); }
+.eo-ribbon-tab-group[aria-label="메모 표시"] .eo-ribbon-tab-group-row { flex-direction: column; align-items: flex-start; justify-content: center; gap: var(--space-1); }
+.eo-ribbon-tab-group[aria-label="메모 표시"] .eo-ribbon-btn { flex-direction: row; align-items: center; height: var(--control-height-sm); padding: 0 var(--space-1); gap: var(--space-1); }
+.eo-ribbon-tab-group[aria-label="메모 표시"] .eo-ribbon-btn-icon .eo-icon { width: var(--icon-size-toolbar); height: var(--icon-size-toolbar); }
+.eo-ribbon-tab-group[aria-label="메모 표시"] .eo-ribbon-btn-label { font-size: var(--font-size-xs); line-height: 1; white-space: nowrap; text-align: left; }
+.eo-ribbon-tab-group[aria-label="메모 표시"] .eo-ribbon-btn-caret { display: none; }
+#app[data-sheet-view-mode="reading"] > #menu-bar,
+#app[data-sheet-view-mode="reading"] > #icon-toolbar,
+#app[data-sheet-view-mode="reading"] > #eo-ribbon-tab-body,
+#app[data-sheet-view-mode="present"] > #menu-bar,
+#app[data-sheet-view-mode="present"] > #icon-toolbar,
+#app[data-sheet-view-mode="present"] > #eo-ribbon-tab-body { display: none !important; }
+#app[data-sheet-comfort="on"] > #menu-bar,
+#app[data-sheet-comfort="on"] > #icon-toolbar,
+#app[data-sheet-comfort="on"] > #eo-ribbon-tab-body { display: none !important; }
+.sheet-ink-layer { position: absolute; left: 0; top: 0; z-index: 30; pointer-events: none; overflow: hidden; }
+#app[data-eo-pen-active="true"] .sheet-ink-layer { pointer-events: auto; cursor: crosshair; }
+.sheet-ink-layer path[data-eo-ink-id] { pointer-events: stroke; }
+.sheet-ink-layer path[data-eo-ink-selected="true"] { filter: drop-shadow(0 0 2px var(--accent-strong)); }
+.sheet-fmt-numfmt-pane { display: flex; flex-direction: column; gap: var(--space-4); }
+
+.sheet-fmt-columns { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: var(--space-6); align-items: start; }
+.sheet-fmt-col { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.sheet-fmt-col-title { font-size: var(--font-size-sm); color: var(--ui-text); }
+.sheet-fmt-kind-list { height: 232px; overflow-y: auto; border: var(--control-border-width) solid var(--ui-border, var(--color-border)); border-radius: var(--control-radius); background: var(--ui-surface); padding: var(--space-1) 0; }
+.sheet-fmt-kind-item { display: block; width: 100%; min-height: 18px; line-height: 18px; padding: 0 var(--space-4); border: 0; background: transparent; color: var(--ui-text); font-size: var(--control-font-size); text-align: left; cursor: pointer; }
+.sheet-fmt-kind-item:hover { background: var(--ui-hover); }
+.sheet-fmt-kind-item.selected { background: var(--ui-selected); color: var(--color-text); }
+.sheet-fmt-view-box { height: 232px; overflow: auto; border: var(--control-border-width) solid var(--ui-border, var(--color-border)); border-radius: var(--control-radius); background: var(--ui-surface); padding: var(--space-2); display: flex; }
+.sheet-fmt-format-list { width: 100%; height: 100%; border: 0; background: transparent; color: var(--ui-text); font-size: var(--font-size-sm); outline: none; }
+.sheet-fmt-format-list option { padding: var(--space-1) var(--space-2); }
+#sheet-numfmt-sample { flex: 1 1 auto; width: 100%; height: auto; border: 0; background: transparent; padding: var(--space-1); display: flex; align-items: center; }
+#sheet-numfmt-sample[hidden],
+#sheet-numfmt-list-select[hidden] { display: none; }
+.sheet-fmt-advanced { display: flex; flex-direction: column; gap: var(--space-2); }
+.sheet-fmt-advanced[hidden] { display: none; }
+.sheet-fmt-desc { min-height: var(--space-5); font-size: var(--font-size-sm); color: var(--ui-text); }
+.sheet-fmt-align-pane { display: flex; flex-direction: column; gap: var(--space-5); }
+.sheet-fmt-align-pane .dialog-section { border: 0; background: transparent; padding: 0; }
+.sheet-fmt-section .dialog-section-title { padding-bottom: var(--space-2); border-bottom: 1px solid var(--ui-border-subtle); margin-bottom: var(--space-4); }
+.sheet-fmt-align-grid { display: grid; grid-template-columns: max-content minmax(150px, 230px) max-content minmax(100px, 150px); gap: var(--space-3) var(--space-4); align-items: center; }
+.sheet-fmt-align-label { text-align: left; min-width: max-content; }
+.sheet-fmt-align-checks { display: flex; flex-direction: column; gap: var(--space-3); padding-left: var(--space-1); }
+.sheet-fmt-rot-row[hidden] { display: none; }
 /* DOC 참조 동일화: 위치·펜 메뉴, 클립아트 갤러리, 잉크 레이어, 변경 내용 표시 콤보. */
 #doc-ribbon-markup-wrap { flex: 0 0 auto; width: 200px; }
 #doc-ribbon-markup-wrap .custom-select { width: 100%; }

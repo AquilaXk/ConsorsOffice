@@ -283,7 +283,7 @@ export const sheetPhase6Steps = [
       };
     });
     assert.equal(ctx.focusInside, true, "cell menu takes focus");
-    assert.deepEqual([ctx.format, ctx.link, ctx.cut, ctx.copy, ctx.paste], ["⌘1", "⌘K", "⌘X", "⌘C", "⌘V"]);
+    assert.deepEqual([ctx.format, ctx.link, ctx.cut, ctx.copy, ctx.paste], ["⌘1", "⌘H", "⌘X", "⌘C", "⌘V"]);
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => document.getElementById("sheet-cell-menu").hidden);
     await page.waitForFunction(() => document.activeElement?.dataset?.cell === "B2");

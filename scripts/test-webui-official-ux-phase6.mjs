@@ -163,7 +163,7 @@ test("C27: SHEET and SLIDE shortcut actions and context-menu shortcut labels fol
   const menu = document.getElementById("sheet-cell-menu");
   assert.equal(menu.hidden, false);
   assert.equal(menu.querySelector('[data-sheet-ctx="cell-format"] .md-shortcut').textContent, "⌘1");
-  assert.equal(menu.querySelector('[data-sheet-ctx="link-edit"] .md-shortcut').textContent, "⌘K");
+  assert.equal(menu.querySelector('[data-sheet-ctx="link-edit"] .md-shortcut').textContent, "⌘H");
   assert.equal(menu.querySelector('[data-sheet-ctx="clip-cut"] .md-shortcut').textContent, "⌘X");
   assert.equal(menu.querySelector('[data-sheet-ctx="clip-copy"] .md-shortcut').textContent, "⌘C");
   assert.equal(menu.querySelector('[data-sheet-ctx="clip-paste"] .md-shortcut').textContent, "⌘V");

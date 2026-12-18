@@ -327,6 +327,11 @@
       td.style.textDecoration = st?.textDecoration || "";
       td.style.fontSize = st?.fontSize || "";
       td.style.fontFamily = st?.fontFamily || "";
+      if (st?.baseline) td.dataset.baseline = st.baseline;
+      else if (td.dataset.baseline !== undefined) delete td.dataset.baseline;
+      td.classList.toggle("eo-cell-shrink", Boolean(st?.shrinkToFit));
+      td.classList.toggle("eo-cell-sub", st?.baseline === "sub");
+      td.classList.toggle("eo-cell-sup", st?.baseline === "sup");
       td._st = st;
       // A locked cell of a protected sheet cannot be typed into (PD-216).
       const guard = host.__EASYOFFICE_SHEET_PROTECT__;

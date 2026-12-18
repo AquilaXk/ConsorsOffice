@@ -70,6 +70,9 @@ ConsorsOffice는 자체 디자인 시스템을 두지 않습니다. 모든 창�
 | `.slide-select-row` `.slide-select-name` `.slide-select-eye` | 선택 창의 개체 줄(눈 단추와 이름) | 간격 `--space-3`, 눈 단추 안쪽 `--space-1`, 글자는 `.dialog-list`의 `--font-size-sm` | 없음(참조 앱의 선택 창은 옆 창) | 해당 없음 | PD-445 |
 | `.cp-input-wrap` `.cmd-input` `.cp-input` `.cp-list` | 명령 팔레트 오버레이 입력 칸과 명령 목록 | 높이 `--control-height-sm`, 글자 `--font-size-sm`, 입력 래퍼 안쪽 `--space-5` `--space-6` | 명령 팔레트(참조 앱 셸 오버레이) | 높이 24px, 글자 12px | PD-098, PD-378, PD-383 |
 | `.dialog-status-row` `.dialog-status` `.dialog-pdf-note` | 상태·주석 줄 | 최소 높이 `--dialog-status-height`, 글자 `--font-size-sm` | find-dialog.css 59-68, dialogs.css 249-275 | 글자 12px | PD-098, PD-378 |
+| `.sheet-fmt-kind-list` `.sheet-fmt-kind-item` | 셀 서식 표시 형식의 범주 목록 상자와 항목 | 높이 232px, 글자 `--control-font-size`, 선택 바탕 `--ui-selected` | 없음(참조 셀 서식 대화상자 그림) | 글자 12px | PD-516 |
+| `.sheet-fmt-format-list` | 셀 서식 표시 형식의 보기 안 형식 목록 | 높이 100%, 글자 `--font-size-sm`, 테두리 없음 | 없음(참조 셀 서식 대화상자 그림) | 글자 12px | PD-516 |
+| `.sheet-fmt-align-grid` | 셀 서식 맞춤 탭의 가로·들여쓰기·세로 열 격자 | 열 간격 `--space-4`, 줄 간격 `--space-3` | 없음(참조 셀 서식 맞춤 탭 그림) | 컨트롤 높이 24px | PD-516 |
 
 한 줄(`.dialog-row`, `.dialog-footer`, `.dialog-btn-group`) 안의 컨트롤은 높이와 위쪽 위치가 같고, 높이는 `--control-height-*`(24px 하나), 글자 크기는 `--control-font-size*`(12px 하나)입니다(라벨은 제외). 열린 대화상자의 어떤 상자도 내용이 넘쳐 잘리지 않습니다.
 

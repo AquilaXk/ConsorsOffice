@@ -293,15 +293,19 @@ test("C10: DOC/SHEET/SLIDE context menus have icons, shortcuts, sections and wor
   const sheetMenu = sd.getElementById("sheet-cell-menu");
   assert.equal(sheetMenu.hidden, false);
   const sheetLabels = [...sheetMenu.children].filter((c) => !c.classList.contains("md-sep")).map((c) => c.querySelector(":scope > .md-label").textContent);
-  assert.deepEqual(sheetLabels, ["잘라내기", "복사", "붙여넣기", "선택하여 붙여넣기…", "삽입…", "삭제…", "내용 지우기", "정렬", "필터", "메모 삽입", "셀 서식…", "하이퍼링크", "자동 완성"]);
+  assert.deepEqual(sheetLabels, ["잘라내기", "복사하기", "붙여넣기", "붙여넣기 옵션", "삽입…", "삭제…", "내용 지우기", "정렬", "메모 삽입", "셀 서식…", "하이퍼링크", "자동 완성"]);
   assert.equal(sheetMenu.querySelector('[data-sheet-ctx="cell-format"] .md-shortcut').textContent, "⌘1");
-  assert.equal(sheetMenu.querySelector('[data-sheet-ctx="link-edit"] .md-shortcut').textContent, "⌘K");
+  assert.equal(sheetMenu.querySelector('[data-sheet-ctx="link-edit"] .md-shortcut').textContent, "⌘H");
+  assert.equal(sheetMenu.querySelector('[data-sheet-ctx="cell-insert"] .md-shortcut').textContent, "⌘I");
+  assert.equal(sheetMenu.querySelector('[data-sheet-ctx="cell-delete"] .md-shortcut').textContent, "⌘D");
+  assert.equal(sheetMenu.querySelector('[data-sheet-ctx="clear-contents"] .md-shortcut').textContent, "⌘N");
   assert.ok(sheetMenu.querySelector('[data-sheet-ctx="clip-cut"] .md-icon svg'), "sheet context icon");
   for (const act of ["cell-insert", "cell-delete", "clear-contents", "cell-format"]) {
     assert.ok(sheetMenu.querySelector(`[data-sheet-ctx="${act}"] .md-icon svg`), `SHEET context ${act} icon`);
   }
-  assert.equal(sheetMenu.querySelector('[data-sheet-ctx="paste-special"] .md-icon').querySelector("svg"), null, "SHEET paste options row has no icon");
-  assert.equal(sheetMenu.querySelectorAll(".md-icon svg").length, 10, "SHEET menu paints only the reference icon rows (sort/filter stay blank)");
+  const pasteOptions = [...sheetMenu.querySelectorAll(":scope > .md-sub")].find((sub) => sub.querySelector(":scope > .md-label").textContent === "붙여넣기 옵션");
+  assert.equal(pasteOptions.querySelector(":scope > .md-icon").querySelector("svg"), null, "SHEET paste options row has no icon");
+  assert.equal(sheetMenu.querySelectorAll(".md-icon svg").length, 10, "SHEET menu paints only the reference icon rows (paste options/sort stay blank)");
   assert.equal(sheetMenu.querySelector('[data-sheet-ctx="note-insert"] .md-icon').dataset.icon, "new-note", "SHEET note insert uses the sticky-note icon");
 
   const slideH = await createWorkspaceHarness({ search: "?module=SLIDE&win=w-phase5-ctx-slide", platform: "MacIntel" });

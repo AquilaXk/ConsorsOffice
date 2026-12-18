@@ -8,12 +8,13 @@
   if (!document) return;
 
   const CATEGORIES = Object.freeze([
-    { id: "auto", label: "자동 합계", icon: "autosum", functions: ["SUM", "AVERAGE", "COUNT", "COUNTA", "MAX", "MIN"] },
+    { id: "auto", label: "자동 합계", icon: "sheet-autosum", functions: ["SUM", "AVERAGE", "COUNT", "COUNTA", "MAX", "MIN"] },
     { id: "recent", label: "최근 항목", icon: "fn-recent", functions: [] },
     { id: "financial", label: "재무", icon: "fn-financial", functions: ["PMT", "PV", "FV", "RATE", "NPER", "NPV", "IRR", "IPMT", "PPMT"] },
     { id: "logical", label: "논리", icon: "fn-logical", functions: ["IF", "AND", "OR", "NOT", "XOR", "IFERROR", "IFNA", "IFS", "SWITCH"] },
+    { id: "text", label: "텍스트", icon: "fn-text", functions: ["LEN", "LEFT", "RIGHT", "MID", "TRIM", "TEXT", "VALUE", "CONCAT", "SUBSTITUTE", "UPPER", "LOWER", "FIND"] },
     { id: "datetime", label: "날짜 및 시간", icon: "fn-datetime", functions: ["TODAY", "NOW", "DATE", "TIME", "YEAR", "MONTH", "DAY", "HOUR", "MINUTE", "WEEKDAY", "NETWORKDAYS", "EDATE"] },
-    { id: "lookup", label: "찾기/참조", icon: "fn-lookup", functions: ["VLOOKUP", "HLOOKUP", "XLOOKUP", "INDEX", "MATCH", "CHOOSE", "OFFSET", "INDIRECT", "ROW", "COLUMN", "TRANSPOSE"] },
+    { id: "lookup", label: "찾기/참조 영역", icon: "fn-lookup", functions: ["VLOOKUP", "HLOOKUP", "XLOOKUP", "INDEX", "MATCH", "CHOOSE", "OFFSET", "INDIRECT", "ROW", "COLUMN", "TRANSPOSE"] },
     { id: "math", label: "수학/삼각", icon: "fn-math", functions: ["SUM", "SUMIF", "SUMIFS", "SUMPRODUCT", "ROUND", "ROUNDUP", "ROUNDDOWN", "INT", "ABS", "MOD", "SQRT", "POWER", "SIN", "COS", "TAN", "LOG", "LN", "EXP", "PI"] },
     { id: "statistical", label: "통계", icon: "fn-stat", functions: ["AVERAGE", "AVERAGEIF", "COUNTIF", "COUNTIFS", "MAX", "MIN", "MEDIAN", "STDEV.P", "VAR.P", "PERCENTILE.INC", "RANK.EQ"] },
     { id: "compatibility", label: "호환성", icon: "fn-compat", functions: ["CONCATENATE", "DAYS360", "NETWORKDAYS.INTL", "RANK", "STDEV", "VAR", "PERCENTILE", "MODE"] },

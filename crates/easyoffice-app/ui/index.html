@@ -5058,22 +5058,52 @@
           <button type="button" class="dialog-tab" role="tab" id="sheet-fmt-tab-border" aria-selected="false" aria-controls="sheet-fmt-pane-border sheet-fmt-pane-fill" tabindex="-1" data-fmt-tab="border">테두리 및 채우기</button>
           <button type="button" class="dialog-tab" role="tab" id="sheet-fmt-tab-protect" aria-selected="false" aria-controls="sheet-fmt-pane-protect" tabindex="-1" data-fmt-tab="protect">보호</button>
         </div>
-        <div class="dialog-body" id="sheet-fmt-pane-numfmt" role="tabpanel" aria-labelledby="sheet-fmt-tab-numfmt" data-fmt-pane="numfmt">
-          <div class="dialog-row"><label class="dialog-label" for="sheet-numfmt-kind-select">분류</label><select id="sheet-numfmt-kind-select" class="sb-combo dialog-select"></select></div>
-          <div class="dialog-row" data-numfmt-field="decimals" hidden><label class="dialog-label" for="sheet-numfmt-decimals">소수 자릿수</label><input id="sheet-numfmt-decimals" type="number" min="0" max="30" step="1" class="dialog-input" /></div>
-          <div class="dialog-row" data-numfmt-field="thousands" hidden><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="sheet-numfmt-thousands" type="checkbox" /> 천 단위 구분 기호 사용</label></div>
-          <div class="dialog-row" data-numfmt-field="symbol" hidden><label class="dialog-label" for="sheet-numfmt-symbol-select">통화 기호</label><select id="sheet-numfmt-symbol-select" class="sb-combo dialog-select"></select></div>
-          <div class="dialog-row" data-numfmt-field="negative" hidden><label class="dialog-label" for="sheet-numfmt-negative-select">음수</label><select id="sheet-numfmt-negative-select" class="sb-combo dialog-select"></select></div>
-          <div class="dialog-row" data-numfmt-field="list" hidden><label class="dialog-label" for="sheet-numfmt-list-select">형식</label><select id="sheet-numfmt-list-select" class="sb-combo dialog-select"></select></div>
-          <div class="dialog-row"><label class="dialog-label" for="sheet-numfmt-code">서식 코드</label><input id="sheet-numfmt-code" type="text" class="dialog-text-input" maxlength="255" autocomplete="off" spellcheck="false" /></div>
-          <div class="dialog-row"><span class="dialog-label">보기</span><output id="sheet-numfmt-sample" class="sheet-numfmt-sample"></output></div>
+        <div class="dialog-body sheet-fmt-numfmt-pane" id="sheet-fmt-pane-numfmt" role="tabpanel" aria-labelledby="sheet-fmt-tab-numfmt" data-fmt-pane="numfmt">
+          <div class="sheet-fmt-columns">
+            <div class="sheet-fmt-col">
+              <div class="sheet-fmt-col-title">범주</div>
+              <div class="sheet-fmt-kind-list" id="sheet-numfmt-kind-list" role="listbox" aria-label="범주"></div>
+              <select id="sheet-numfmt-kind-select" hidden aria-label="분류"></select>
+            </div>
+            <div class="sheet-fmt-col">
+              <div class="sheet-fmt-col-title">보기</div>
+              <div class="sheet-fmt-view-box">
+                <select id="sheet-numfmt-list-select" class="sheet-fmt-format-list" aria-label="형식" hidden></select>
+                <output id="sheet-numfmt-sample" class="sheet-numfmt-sample" aria-label="보기"></output>
+              </div>
+            </div>
+          </div>
+          <div class="sheet-fmt-advanced" id="sheet-fmt-numfmt-advanced" hidden>
+            <div class="dialog-row" data-numfmt-field="decimals" hidden><label class="dialog-label" for="sheet-numfmt-decimals">소수 자릿수</label><input id="sheet-numfmt-decimals" type="number" min="0" max="30" step="1" class="dialog-input" /></div>
+            <div class="dialog-row" data-numfmt-field="thousands" hidden><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="sheet-numfmt-thousands" type="checkbox" /> 천 단위 구분 기호 사용</label></div>
+            <div class="dialog-row" data-numfmt-field="symbol" hidden><label class="dialog-label" for="sheet-numfmt-symbol-select">통화 기호</label><select id="sheet-numfmt-symbol-select" class="sb-combo dialog-select"></select></div>
+            <div class="dialog-row" data-numfmt-field="negative" hidden><label class="dialog-label" for="sheet-numfmt-negative-select">음수</label><select id="sheet-numfmt-negative-select" class="sb-combo dialog-select"></select></div>
+            <div class="dialog-row" data-numfmt-field="list" hidden><label class="dialog-label" for="sheet-numfmt-list-select-hidden">형식</label><select id="sheet-numfmt-list-select-hidden" class="sb-combo dialog-select" aria-hidden="true" tabindex="-1"></select></div>
+            <div class="dialog-row" data-numfmt-field="code"><label class="dialog-label" for="sheet-numfmt-code">서식 코드</label><input id="sheet-numfmt-code" type="text" class="dialog-text-input" maxlength="255" autocomplete="off" spellcheck="false" /></div>
+          </div>
+          <div class="sheet-fmt-desc" id="sheet-numfmt-desc"></div>
         </div>
-        <div class="dialog-body" id="sheet-fmt-pane-align" role="tabpanel" aria-labelledby="sheet-fmt-tab-align" data-fmt-pane="align" hidden>
-          <div class="dialog-row"><label class="dialog-label" for="sheet-align-h-select">가로</label><select id="sheet-align-h-select" class="sb-combo dialog-select"></select></div>
-          <div class="dialog-row"><label class="dialog-label" for="sheet-align-v-select">세로</label><select id="sheet-align-v-select" class="sb-combo dialog-select"></select></div>
-          <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="sheet-align-wrap" type="checkbox" /> 자동 줄 바꿈</label></div>
-          <div class="dialog-row"><span class="dialog-label" aria-hidden="true"></span><label class="dialog-checkbox"><input id="sheet-align-merge" type="checkbox" /> 셀 병합</label></div>
-          <div class="dialog-row"><label class="dialog-label" for="sheet-align-rotation">방향</label><input id="sheet-align-rotation" type="number" min="-90" max="90" step="1" class="dialog-input" /><span class="dialog-unit">°</span><div class="dialog-btn-group sheet-rot-presets" role="group" aria-label="방향 각도"><button type="button" data-rot-preset="0" aria-pressed="false">0°</button><button type="button" data-rot-preset="45" aria-pressed="false">45°</button><button type="button" data-rot-preset="90" aria-pressed="false">90°</button><button type="button" data-rot-preset="-45" aria-pressed="false">-45°</button><button type="button" data-rot-preset="-90" aria-pressed="false">-90°</button></div><span class="sheet-rot-stage"><output id="sheet-align-rotation-preview" class="sheet-rot-preview">가나다</output></span></div>
+        <div class="dialog-body sheet-fmt-align-pane" id="sheet-fmt-pane-align" role="tabpanel" aria-labelledby="sheet-fmt-tab-align" data-fmt-pane="align" hidden>
+          <div class="dialog-section sheet-fmt-section">
+            <div class="dialog-section-title">텍스트 맞춤</div>
+            <div class="sheet-fmt-align-grid">
+              <label class="dialog-label sheet-fmt-align-label" for="sheet-align-h-select">가로:</label>
+              <select id="sheet-align-h-select" class="sb-combo dialog-select"></select>
+              <label class="dialog-label sheet-fmt-align-label" for="sheet-align-indent">들여쓰기:</label>
+              <input id="sheet-align-indent" type="number" min="0" max="15" step="1" class="dialog-input" aria-label="들여쓰기" />
+              <label class="dialog-label sheet-fmt-align-label" for="sheet-align-v-select">세로:</label>
+              <select id="sheet-align-v-select" class="sb-combo dialog-select"></select>
+            </div>
+          </div>
+          <div class="dialog-section sheet-fmt-section">
+            <div class="dialog-section-title">텍스트 조정</div>
+            <div class="sheet-fmt-align-checks">
+              <label class="dialog-checkbox"><input id="sheet-align-fit" type="checkbox" /> 셀에 맞춤</label>
+              <label class="dialog-checkbox"><input id="sheet-align-wrap" type="checkbox" /> 텍스트 줄 바꿈</label>
+              <label class="dialog-checkbox"><input id="sheet-align-merge" type="checkbox" /> 셀 병합</label>
+            </div>
+            <div class="dialog-row sheet-fmt-rot-row" hidden><label class="dialog-label" for="sheet-align-rotation">방향</label><input id="sheet-align-rotation" type="number" min="-90" max="90" step="1" class="dialog-input" /><span class="dialog-unit">°</span><div class="dialog-btn-group sheet-rot-presets" role="group" aria-label="방향 각도"><button type="button" data-rot-preset="0" aria-pressed="false">0°</button><button type="button" data-rot-preset="45" aria-pressed="false">45°</button><button type="button" data-rot-preset="90" aria-pressed="false">90°</button><button type="button" data-rot-preset="-45" aria-pressed="false">-45°</button><button type="button" data-rot-preset="-90" aria-pressed="false">-90°</button></div><span class="sheet-rot-stage"><output id="sheet-align-rotation-preview" class="sheet-rot-preview">가나다</output></span></div>
+          </div>
         </div>
         <div class="dialog-body" id="sheet-fmt-pane-font" role="tabpanel" aria-labelledby="sheet-fmt-tab-font" data-fmt-pane="font" hidden>
           <div class="dialog-row"><label class="dialog-label" for="sheet-font-family-select">글꼴</label><select id="sheet-font-family-select" class="sb-combo dialog-select"></select></div>
@@ -7317,13 +7347,25 @@
     </div>
     <div id="sheet-cell-menu" class="context-menu" role="menu" aria-label="셀 메뉴" hidden>
       <div class="md-item" data-sheet-ctx="clip-cut" role="menuitem" tabindex="-1"><span class="md-icon" data-icon="cut" aria-hidden="true"></span><span class="md-label">잘라내기</span><span class="md-shortcut">Ctrl+X</span></div>
-      <div class="md-item" data-sheet-ctx="clip-copy" role="menuitem" tabindex="-1"><span class="md-icon" data-icon="copy" aria-hidden="true"></span><span class="md-label">복사</span><span class="md-shortcut">Ctrl+C</span></div>
+      <div class="md-item" data-sheet-ctx="clip-copy" role="menuitem" tabindex="-1"><span class="md-icon" data-icon="copy" aria-hidden="true"></span><span class="md-label">복사하기</span><span class="md-shortcut">Ctrl+C</span></div>
       <div class="md-item" data-sheet-ctx="clip-paste" role="menuitem" tabindex="-1"><span class="md-icon" data-icon="paste" aria-hidden="true"></span><span class="md-label">붙여넣기</span><span class="md-shortcut">Ctrl+V</span></div>
-      <div class="md-item" data-sheet-ctx="paste-special" role="menuitem" tabindex="-1"><span class="md-icon"></span><span class="md-label">선택하여 붙여넣기…</span><span class="md-shortcut">Ctrl+Alt+V</span></div>
+      <div class="md-sub" role="menuitem" aria-haspopup="menu" tabindex="-1">
+        <span class="md-icon"></span><span class="md-label">붙여넣기 옵션</span><span class="md-arrow md-caret" data-icon="chevron-right"></span>
+        <div class="md-sub-panel menu-dropdown md-submenu" role="menu" aria-label="붙여넣기 옵션">
+          <button type="button" class="md-item" role="menuitem" data-sheet-paste="all" tabindex="-1"><span class="md-label">붙여넣기</span></button>
+          <button type="button" class="md-item" role="menuitem" data-sheet-paste="formulas" tabindex="-1"><span class="md-label">수식</span></button>
+          <button type="button" class="md-item" role="menuitem" data-sheet-paste="values" tabindex="-1"><span class="md-label">값</span></button>
+          <button type="button" class="md-item" role="menuitem" data-sheet-paste="formats" tabindex="-1"><span class="md-label">서식</span></button>
+          <button type="button" class="md-item" role="menuitem" data-sheet-paste="transpose" tabindex="-1"><span class="md-label">행/열 바꿈</span></button>
+          <button type="button" class="md-item" role="menuitem" data-sheet-paste="widths" tabindex="-1"><span class="md-label">열 너비 유지</span></button>
+          <div class="md-sep"></div>
+          <button type="button" class="md-item" role="menuitem" data-sheet-ctx="paste-special" tabindex="-1"><span class="md-label">선택하여 붙여넣기…</span><span class="md-shortcut">Ctrl+Alt+V</span></button>
+        </div>
+      </div>
       <div class="md-sep"></div>
-      <div class="md-item" data-sheet-ctx="cell-insert" role="menuitem" tabindex="-1"><span class="md-icon" data-icon="cell-insert" aria-hidden="true"></span><span class="md-label">삽입…</span></div>
-      <div class="md-item" data-sheet-ctx="cell-delete" role="menuitem" tabindex="-1"><span class="md-icon" data-icon="cell-delete" aria-hidden="true"></span><span class="md-label">삭제…</span></div>
-      <div class="md-item" data-sheet-ctx="clear-contents" role="menuitem" tabindex="-1"><span class="md-icon" data-icon="clear-contents" aria-hidden="true"></span><span class="md-label">내용 지우기</span></div>
+      <div class="md-item" data-sheet-ctx="cell-insert" role="menuitem" tabindex="-1"><span class="md-icon" data-icon="cell-insert" aria-hidden="true"></span><span class="md-label">삽입…</span><span class="md-shortcut">Ctrl+I</span></div>
+      <div class="md-item" data-sheet-ctx="cell-delete" role="menuitem" tabindex="-1"><span class="md-icon" data-icon="cell-delete" aria-hidden="true"></span><span class="md-label">삭제…</span><span class="md-shortcut">Ctrl+D</span></div>
+      <div class="md-item" data-sheet-ctx="clear-contents" role="menuitem" tabindex="-1"><span class="md-icon" data-icon="clear-contents" aria-hidden="true"></span><span class="md-label">내용 지우기</span><span class="md-shortcut">Ctrl+N</span></div>
       <div class="md-sep"></div>
       <div class="md-sub" role="menuitem" aria-haspopup="menu" tabindex="-1">
         <span class="md-icon"></span><span class="md-label">정렬</span><span class="md-arrow md-caret" data-icon="chevron-right"></span>
@@ -7336,22 +7378,12 @@
           <div class="md-item" data-sheet-ctx="sort-custom" role="menuitem" tabindex="-1"><span class="md-label">사용자 지정 정렬…</span></div>
         </div>
       </div>
-      <div class="md-sub" role="menuitem" aria-haspopup="menu" tabindex="-1">
-        <span class="md-icon"></span><span class="md-label">필터</span><span class="md-arrow md-caret" data-icon="chevron-right"></span>
-        <div class="md-sub-panel menu-dropdown md-submenu" role="menu" aria-label="필터">
-          <div class="md-item" data-sheet-ctx="filter-clear" role="menuitem" tabindex="-1"><span class="md-label">필터 지우기</span></div>
-          <div class="md-item" data-sheet-ctx="filter-reapply" role="menuitem" tabindex="-1"><span class="md-label">다시 적용</span></div>
-          <div class="md-sep"></div>
-          <div class="md-item" data-sheet-ctx="filter-by-value" role="menuitem" tabindex="-1"><span class="md-label">선택한 셀의 값으로 필터링</span></div>
-          <div class="md-item" data-sheet-ctx="filter-by-fill" role="menuitem" tabindex="-1"><span class="md-label">선택한 셀의 색으로 필터링</span></div>
-          <div class="md-item" data-sheet-ctx="filter-by-font" role="menuitem" tabindex="-1"><span class="md-label">선택한 셀의 글꼴 색으로 필터링</span></div>
-          <div class="md-item" data-sheet-ctx="filter-by-icon" role="menuitem" tabindex="-1"><span class="md-label">선택한 셀의 서식 아이콘으로 필터링</span></div>
-        </div>
-      </div>
       <div class="md-sep"></div>
       <div class="md-item" data-sheet-ctx="note-insert" role="menuitem" tabindex="-1"><span class="md-icon" data-icon="new-note" aria-hidden="true"></span><span class="md-label">메모 삽입</span></div>
+      <div class="md-sep"></div>
       <div class="md-item" data-sheet-ctx="cell-format" role="menuitem" tabindex="-1"><span class="md-icon" data-icon="cell-format" aria-hidden="true"></span><span class="md-label">셀 서식…</span><span class="md-shortcut">Ctrl+1</span></div>
-      <div class="md-item" data-sheet-ctx="link-edit" role="menuitem" tabindex="-1"><span class="md-icon" data-icon="link" aria-hidden="true"></span><span class="md-label">하이퍼링크</span><span class="md-shortcut">Ctrl+K</span></div>
+      <div class="md-item" data-sheet-ctx="link-edit" role="menuitem" tabindex="-1"><span class="md-icon" data-icon="link" aria-hidden="true"></span><span class="md-label">하이퍼링크</span><span class="md-shortcut">Ctrl+H</span></div>
+      <div class="md-sep"></div>
       <div class="md-sub" role="menuitem" aria-haspopup="menu" tabindex="-1">
         <span class="md-icon" data-icon="autocomplete" aria-hidden="true"></span><span class="md-label">자동 완성</span><span class="md-arrow md-caret" data-icon="chevron-right"></span>
         <div class="md-sub-panel menu-dropdown md-submenu" role="menu" aria-label="자동 완성">
@@ -7858,6 +7890,8 @@
     <script src="./doc-clipart.js"></script>
     <script src="./doc-ribbon-identical.js"></script>
     <script src="./doc-pen.js"></script>
+    <script src="./sheet-ribbon-identical.js"></script>
+    <script src="./sheet-pen.js"></script>
     <script src="./ribbon-chrome.js"></script>
     <script src="./ribbon-home-extras.js"></script>
     <script src="./ribbon-home.js"></script>

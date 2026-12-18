@@ -7,7 +7,7 @@
   // (`cell-border-bg-dialog.ts`): a grid of line kinds, a color, preset buttons and the positions around a
   // preview of the cell.
 
-  const H_OPTIONS = [["", "일반"], ["left", "왼쪽"], ["center", "가운데"], ["right", "오른쪽"]];
+  const H_OPTIONS = [["", "일반"], ["left", "왼쪽"], ["center", "가운데"], ["right", "오른쪽"], ["justify", "양쪽 맞춤"]];
   const V_OPTIONS = [["top", "위쪽"], ["middle", "가운데"], ["bottom", "아래쪽"]];
   const FONT_FAMILIES = [
     ["", "기본 글꼴 (맑은 고딕)"], ["맑은 고딕", "맑은 고딕"], ["함초롬돋움", "함초롬돋움"],
@@ -251,14 +251,27 @@
     }
 
     function loadAlign(ranges) {
-      const { textAlign: h, verticalAlign: v, wrap, textRotation } = ops.states(ranges);
-      loaded = { h, v: v === "" ? "bottom" : v, wrap, rot: textRotation || "" };
+      const states = ops.states(ranges);
+      const { textAlign: h, verticalAlign: v, wrap, textRotation } = states;
+      const indent = states.indent || "";
+      const shrink = states.shrinkToFit || "";
+      loaded = { h, v: v === "" ? "bottom" : v, wrap, rot: textRotation || "", indent, shrink };
       rotTouched = false;
       setOptions("sheet-align-h-select", h === "mixed" ? [...MIXED, ...H_OPTIONS] : H_OPTIONS, h);
       setOptions("sheet-align-v-select", v === "mixed" ? [...MIXED, ...V_OPTIONS] : V_OPTIONS, loaded.v);
       const box = $("sheet-align-wrap");
       if (box) box.indeterminate = wrap === "mixed";
       setChecked("sheet-align-wrap", wrap === "1");
+      const indentInput = $("sheet-align-indent");
+      if (indentInput) {
+        indentInput.value = indent === "mixed" ? "" : String(Number(indent) || 0);
+        indentInput.placeholder = indent === "mixed" ? "혼합" : "0";
+      }
+      const fitBox = $("sheet-align-fit");
+      if (fitBox) {
+        fitBox.indeterminate = shrink === "mixed";
+        fitBox.checked = shrink === "1";
+      }
       const mInfo = mergeStateOf(ranges);
       loadedMerge = mInfo.state;
       const mBox = $("sheet-align-merge");
@@ -359,13 +372,26 @@
       const v = st.verticalAlign || "bottom";
       const wrap = st.wrap ? "1" : "";
       const rot = st.textRotation ? String(st.textRotation) : "";
-      loaded = { h, v, wrap, rot };
+      const indent = st.indent ? String(st.indent) : "";
+      const shrink = st.shrinkToFit ? "1" : "";
+      loaded = { h, v, wrap, rot, indent, shrink };
       rotTouched = false;
       setOptions("sheet-align-h-select", H_OPTIONS, h);
       setOptions("sheet-align-v-select", V_OPTIONS, v);
       const wrapBox = $("sheet-align-wrap");
       if (wrapBox) wrapBox.indeterminate = false;
       setChecked("sheet-align-wrap", wrap === "1");
+      const indentInput = $("sheet-align-indent");
+      if (indentInput) {
+        indentInput.value = String(Number(indent) || 0);
+        indentInput.placeholder = "0";
+      }
+      const fitBox = $("sheet-align-fit");
+      if (fitBox) {
+        fitBox.disabled = false;
+        fitBox.indeterminate = false;
+        fitBox.checked = shrink === "1";
+      }
       loadedMerge = "";
       const mBox = $("sheet-align-merge");
       if (mBox) {
@@ -470,6 +496,22 @@
       const box = $("sheet-align-wrap");
       const wrap = checked("sheet-align-wrap");
       if (box && (wrap !== (loaded.wrap === "1") || (loaded.wrap === "mixed" && !box.indeterminate))) values.wrap = wrap ? true : "";
+      const indentInput = $("sheet-align-indent");
+      if (indentInput) {
+        const rawIndent = indentInput.value.trim();
+        if (rawIndent !== "") {
+          const n = Number(rawIndent);
+          const cur = loaded.indent === "mixed" ? NaN : Number(loaded.indent || 0);
+          if (Number.isInteger(n) && n >= 0 && n <= 15 && n !== cur) values.indent = n;
+        } else if (loaded.indent && loaded.indent !== "0") {
+          values.indent = 0;
+        }
+      }
+      const fitBox = $("sheet-align-fit");
+      if (fitBox && !fitBox.disabled) {
+        const shrink = fitBox.checked;
+        if (shrink !== (loaded.shrink === "1") || (loaded.shrink === "mixed" && !fitBox.indeterminate)) values.shrinkToFit = shrink ? true : false;
+      }
       const rotInput = $("sheet-align-rotation");
       if (rotInput) {
         const raw = rotInput.value.trim();

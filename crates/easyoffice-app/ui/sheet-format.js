@@ -14,7 +14,7 @@
   const DIRECT_AREA_CELLS = 4096;
   // Alignment, wrapping and borders (PD-207) are keys of the same style object.
   const look = host.__EASYOFFICE_SHEET_LOOK__;
-  const STYLE_KEYS = ["fontWeight", "fontStyle", "textDecoration", "fontSize", "fontFamily", "numFmt", ...look.LOOK_KEYS];
+  const STYLE_KEYS = ["fontWeight", "fontStyle", "textDecoration", "fontSize", "fontFamily", "numFmt", "baseline", "shrinkToFit", ...look.LOOK_KEYS];
   const MAX_FONTS = 512;
   const FONT_NAME_RE = /^[^\u0000-\u001f"'\\;{}<>`]{1,64}$/u;
 
@@ -345,6 +345,19 @@
         const size = value || nextSize(map);
         mutate = (st) => {
           st.fontSize = size;
+        };
+      } else if (kind === "baseline") {
+        const target = value === "sup" ? "sup" : "sub";
+        const anchor = map[gridUtils.refOf(ranges[0].r1, ranges[0].c1)];
+        const next = anchor?.style?.baseline === target ? "" : target;
+        mutate = (st) => {
+          st.baseline = next;
+        };
+      } else if (kind === "shrinkToFit") {
+        const anchor = map[gridUtils.refOf(ranges[0].r1, ranges[0].c1)];
+        const next = !anchor?.style?.shrinkToFit;
+        mutate = (st) => {
+          st.shrinkToFit = next;
         };
       } else {
         const on = rangeFlagState(map, ranges, kind) !== "true";

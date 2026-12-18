@@ -12,7 +12,7 @@
 
   const AREA_LIMIT = 500000; // styled cells one sheet may hold (the file writers' limit)
   const STATE_SCAN_CELLS = 20000;
-  const H_ACTIONS = { "align-left": "left", "align-center": "center", "align-right": "right" };
+  const H_ACTIONS = { "align-left": "left", "align-center": "center", "align-right": "right", "align-justify": "justify" };
   const V_ACTIONS = { "valign-top": "top", "valign-middle": "middle", "valign-bottom": "" };
   const ROT_ACTIONS = { "rot-ccw": 45, "rot-cw": -45, "rot-vertical": 255, "rot-up": 90, "rot-down": -90 };
   const BORDER_KINDS = { "border-all": "all", "border-outer": "outer", "border-inner": "inner", "border-top": "top", "border-bottom": "bottom", "border-left": "left", "border-right": "right", "border-none": "none" };
@@ -77,6 +77,8 @@
       fontSize: (e) => e?.style?.fontSize || "",
       fill: (e) => e?.style?.fill || "",
       fontColor: (e) => e?.style?.fontColor || "",
+      indent: (e) => (e?.style?.indent ? String(e.style.indent) : ""),
+      shrinkToFit: (e) => (e?.style?.shrinkToFit ? "1" : ""),
     };
     const KEYS = Object.keys(readers);
     const activeRanges = (rgOrList) => {

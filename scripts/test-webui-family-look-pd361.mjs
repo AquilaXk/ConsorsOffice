@@ -442,11 +442,11 @@ test("Official Korean terminology separation holds across DOC, PAGES, SHEET, SLI
   await flushAsyncTurns(8);
   assert.equal(doc.querySelector('[data-sheet-act="freeze-clear"] .md-label').textContent, "틀 고정 취소");
   assert.equal(doc.querySelector('label[for="sheet-align-rotation"]').textContent, "방향");
-  assert.match(doc.querySelector('input#sheet-align-wrap').parentElement.textContent, /자동 줄 바꿈/);
+  assert.match(doc.querySelector('input#sheet-align-wrap').parentElement.textContent, /텍스트 줄 바꿈/);
   assert.match(doc.querySelector('input#sheet-numfmt-thousands').parentElement.textContent, /천 단위 구분 기호 사용/);
   h.userClick(doc.querySelector('[data-sheet-numfmt="dialog"]'));
   await flushAsyncTurns(4);
-  assert.deepEqual([...doc.querySelectorAll("#sheet-align-h-select option")].map((o) => o.textContent), ["일반", "왼쪽", "가운데", "오른쪽"]);
+  assert.deepEqual([...doc.querySelectorAll("#sheet-align-h-select option")].map((o) => o.textContent), ["일반", "왼쪽", "가운데", "오른쪽", "양쪽 맞춤"]);
   assert.equal(doc.querySelector("#sheet-font-size-select option").textContent, "자동");
   doc.getElementById("sheet-numfmt-dialog").close();
 

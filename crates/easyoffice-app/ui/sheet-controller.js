@@ -893,6 +893,7 @@
       handleFormulaBarKey: (ev) => input.handleBarKey(ev),
       cancelFormulaBarEdit: () => input.restoreFormulaBar(),
       bindSheetCellEvents,
+      applyCellEdits,
       runSheetClipboardCommand,
       runSheetStructure: structure.run,
       sortActiveSheetRange: ops.sortActiveSheetRange,

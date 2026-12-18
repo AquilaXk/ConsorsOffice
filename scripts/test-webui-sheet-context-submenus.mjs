@@ -29,18 +29,18 @@ function openMenu(h, ref) {
   return byId(h, "sheet-cell-menu");
 }
 
-test("the cell menu follows the spreadsheet program: 필터 and 정렬 are submenus and the list pick has its own line", async () => {
+test("the cell menu follows the spreadsheet program: 붙여넣기 옵션 and 정렬 are submenus and the list pick has its own line", async () => {
   const h = await openSheet();
   const menu = openMenu(h, "B3");
   assert.equal(menu.hidden, false);
   assert.deepEqual(labels(menu), [
-    "잘라내기", "복사", "붙여넣기", "선택하여 붙여넣기…",
+    "잘라내기", "복사하기", "붙여넣기", "붙여넣기 옵션",
     "삽입…", "삭제…", "내용 지우기",
-    "정렬", "필터",
+    "정렬",
     "메모 삽입", "셀 서식…", "하이퍼링크", "자동 완성",
   ]);
   const sub = (title) => [...menu.querySelectorAll(":scope > .md-sub")].find((el) => el.querySelector(":scope > .md-label").textContent === title).querySelector(":scope > .md-sub-panel");
-  assert.deepEqual(labels(sub("필터")), ["필터 지우기", "다시 적용", "선택한 셀의 값으로 필터링", "선택한 셀의 색으로 필터링", "선택한 셀의 글꼴 색으로 필터링", "선택한 셀의 서식 아이콘으로 필터링"]);
+  assert.deepEqual(labels(sub("붙여넣기 옵션")), ["붙여넣기", "수식", "값", "서식", "행/열 바꿈", "열 너비 유지", "선택하여 붙여넣기…"]);
   assert.deepEqual(labels(sub("정렬")).slice(-1), ["사용자 지정 정렬…"]);
 });
 
@@ -57,15 +57,15 @@ test("the sort lines read as text or as numbers by the cell, and a quick sort or
 test("the keys open a submenu and walk its items", async () => {
   const h = await openSheet();
   const menu = openMenu(h, "B3");
-  const line = [...menu.querySelectorAll(":scope > .md-sub")].find((el) => el.querySelector(":scope > .md-label").textContent === "필터");
-  assert.ok(line, "필터 submenu line");
+  const line = [...menu.querySelectorAll(":scope > .md-sub")].find((el) => el.querySelector(":scope > .md-label").textContent === "붙여넣기 옵션");
+  assert.ok(line, "붙여넣기 옵션 submenu line");
   line.focus();
   menu.dispatchEvent({ type: "keydown", key: "ArrowRight", target: line });
   assert.equal(line.classList.contains("open"), true);
   const first = line.querySelector(".md-sub-panel .md-item");
   assert.equal(h.document.activeElement, first);
   first.dispatchEvent({ type: "keydown", key: "ArrowDown", target: first, bubbles: true });
-  assert.equal(h.document.activeElement.querySelector(".md-label").textContent, "다시 적용");
+  assert.equal(h.document.activeElement.querySelector(".md-label").textContent, "수식");
   h.document.activeElement.dispatchEvent({ type: "keydown", key: "ArrowLeft", target: h.document.activeElement, bubbles: true });
   assert.equal(line.classList.contains("open"), false);
   assert.equal(h.document.activeElement, line);

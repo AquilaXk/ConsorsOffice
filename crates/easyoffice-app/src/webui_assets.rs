@@ -339,6 +339,8 @@ const JS_ASSETS: &[(&str, &str, &str)] = ui_js_table![
     "sheet-note-ui.js",
     "sheet-numfmt-display.js",
     "sheet-numfmt-ui.js",
+    "sheet-pen.js",
+    "sheet-ribbon-identical.js",
     "sheet-numfmt.js",
     "sheet-object-arrange.js",
     "sheet-ops.js",

@@ -334,6 +334,9 @@
           ACTIONS[item.dataset.sheetCtx]?.();
         });
       }
+      for (const item of el?.querySelectorAll(".md-item[data-sheet-paste]") || []) {
+        item.addEventListener("click", () => close(false));
+      }
       document.addEventListener("mousedown", (ev) => {
         const cur = menuEl();
         if (cur && !cur.hidden && !cur.contains(ev.target)) close(false);

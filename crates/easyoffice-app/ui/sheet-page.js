@@ -377,6 +377,35 @@
       for (const id of ["sp-scale-percent", "sp-scale-fit"]) byId(id)?.addEventListener("change", syncScale);
     }
 
+    // The layout ribbon's fit-width / fit-height combos and scale box set the same page.scale field as the
+    // page setup dialog, in one undo step.
+    function setScale(scale) {
+      return step((name) => {
+        const page = { ...(layoutApi.pageOf(name) ?? {}) };
+        if (scale?.fit) {
+          const width = Math.max(0, Math.min(MAX_FIT_PAGES, Number.parseInt(scale.fitWidth ?? 0, 10) || 0));
+          const height = Math.max(0, Math.min(MAX_FIT_PAGES, Number.parseInt(scale.fitHeight ?? 0, 10) || 0));
+          if (width === 0 && height === 0) {
+            delete page.scale;
+            layoutApi.setPage(name, page);
+            return "페이지 맞춤: 자동";
+          }
+          page.scale = { fitWidth: width, fitHeight: height };
+          layoutApi.setPage(name, page);
+          return "페이지 맞춤: " + (width > 0 ? width + "페이지 너비" : "자동 너비") + " · " + (height > 0 ? height + "페이지 높이" : "자동 높이");
+        }
+        const percent = Number.parseInt(scale?.percent ?? 100, 10);
+        if (!Number.isInteger(percent) || percent < MIN_PERCENT || percent > MAX_PERCENT) {
+          say(MSG_SCALE);
+          return null;
+        }
+        if (percent === 100) delete page.scale;
+        else page.scale = { percent };
+        layoutApi.setPage(name, page);
+        return "배율: " + percent + "%";
+      });
+    }
+
     const actions = {
       "page-setup": () => Promise.resolve(open()),
       "print-area-set": setPrintArea,
@@ -385,7 +414,7 @@
       "break-remove": removePageBreak,
       "break-reset": resetPageBreaks,
     };
-    return { actions, open, apply, bind, setPrintArea, clearPrintArea };
+    return { actions, open, apply, bind, setPrintArea, clearPrintArea, setScale };
   }
 
   host.__EASYOFFICE_SHEET_PAGE_CORE__ = { PAPERS, NORMAL_MARGINS, MARGIN_KEYS, milsToMm, mmToMils, parseRanges, parseLines, linesText, toFields, fromFields, areaBoxes, paperMm, MAX_FIT_PAGES, MAX_PERCENT, MIN_PERCENT };

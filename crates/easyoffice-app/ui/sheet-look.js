@@ -13,7 +13,7 @@
   // uses the same text). Edges are kept on both cells that share them, so an edit of a range also
   // writes the facing side of the ring around it; where two cells disagree the cell after wins.
 
-  const H_ALIGNS = ["left", "center", "right"];
+  const H_ALIGNS = ["left", "center", "right", "justify"];
   const V_ALIGNS = ["top", "middle"];
   const LINES = ["thin", "thick", "dashed", "dotted", "double"];
   const SIDES = ["t", "r", "b", "l"];
@@ -26,7 +26,7 @@
   // The protection flags of a cell (PD-216) travel as style keys too: `unlocked`, `locked` (kept locked inside an
   // unlocked row or column) and `hideFormula`, all `true` or absent.
   // `cellStyle` is the name of the named cell style the cell is made from (PD-404, `sheet-cell-style-list.js`): it travels with the look.
-  const LOOK_KEYS = ["textAlign", "verticalAlign", "wrap", "textRotation", "indent", "border", "unlocked", "locked", "hideFormula", "fill", "fontColor", "cellStyle"];
+  const LOOK_KEYS = ["textAlign", "verticalAlign", "wrap", "textRotation", "indent", "border", "unlocked", "locked", "hideFormula", "fill", "fontColor", "cellStyle", "shrinkToFit"];
   // Text with no color of its own is white on a dark fill (a luminance of 62 of 255 or less), black on
   // any other fill, and the theme's text color on a cell without a fill.
   const DARK_FILL_LUMINANCE = 62;
@@ -74,7 +74,7 @@
   const protectKey = (st) => (st.unlocked ? "u" : "") + (st.locked ? "l" : "") + (st.hideFormula ? "h" : "");
   const normRot = (v) => (v === 255 || (Number.isInteger(v) && v >= -90 && v <= 90) ? v : 0);
   const normIndent = (v) => (Number.isInteger(v) && v >= 0 && v <= 15 ? v : 0);
-  const lookKey = (st) => (st ? (st.textAlign || "") + "|" + (st.verticalAlign || "") + "|" + (st.wrap ? 1 : 0) + "|" + normRot(st.textRotation) + "|" + normIndent(st.indent) + "|" + borderKey(st.border) + "|" + protectKey(st) + "|" + (st.fill || "") + "|" + (st.fontColor || "") : "|||0|0|0||||");
+  const lookKey = (st) => (st ? (st.textAlign || "") + "|" + (st.verticalAlign || "") + "|" + (st.wrap ? 1 : 0) + "|" + normRot(st.textRotation) + "|" + normIndent(st.indent) + "|" + borderKey(st.border) + "|" + protectKey(st) + "|" + (st.fill || "") + "|" + (st.fontColor || "") + "|" + (st.shrinkToFit ? 1 : 0) : "|||0|0|0|||||");
 
   // Whether a wrapped cell was ever made in this page: a sheet is scanned for wrapped rows only then (every
   // wrapped style comes from `internStyle`, a clone of the model, or a file open, and each of them notes it).
@@ -89,7 +89,7 @@
     if (st.wrap || Number.parseFloat(st.fontSize) >= TALL_FONT_PX) wrapSeen = true;
   };
 
-  const hasLook = (st) => Boolean(st) && Boolean(st.textAlign || st.verticalAlign || st.wrap || normRot(st.textRotation) || normIndent(st.indent) || st.border || st.unlocked || st.locked || st.hideFormula || st.fill || st.fontColor || st.cellStyle);
+  const hasLook = (st) => Boolean(st) && Boolean(st.textAlign || st.verticalAlign || st.wrap || normRot(st.textRotation) || normIndent(st.indent) || st.border || st.unlocked || st.locked || st.hideFormula || st.fill || st.fontColor || st.cellStyle || st.shrinkToFit);
 
   // The text color a cell shows as `rrggbb`, "" for the theme's own.
   function autoTextColor(fill) {
@@ -373,6 +373,7 @@
     paintColors(td, st);
     paintRotation(td, st);
     paintIndent(td, st);
+    td.classList.toggle("eo-cell-shrink", Boolean(st?.shrinkToFit));
     if (st?.wrap) {
       s.whiteSpace = "pre-wrap";
       s.overflowWrap = "anywhere";

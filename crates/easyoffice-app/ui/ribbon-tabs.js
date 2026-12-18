@@ -157,70 +157,6 @@
   function buildSheetFormulaExtras(body) {
     const categories = buildFunctionCategories();
     body.insertBefore(categories, body.firstChild);
-    const select = makeSelect("sheet-ribbon-calc-mode", "계산 옵션", [
-      ["auto", "자동"], ["autoNoTable", "데이터 테이블 제외 자동"], ["manual", "수동"],
-    ], (value) => {
-      const act = value === "manual" ? "calc-manual" : value === "autoNoTable" ? "calc-auto-no-table" : "calc-auto";
-      clickMenu(`#menu-bar .md-item[data-sheet-act="${act}"]`);
-      scheduleSync();
-    });
-    const wrap = makeGroup("계산 옵션", select);
-    body.appendChild(wrap);
-    enhance(wrap);
-  }
-
-  function buildSheetDataExtras(body) {
-    const row = el("div", "eo-ribbon-action-row");
-    for (const [label, icon, disabled] of [
-      ["기존 연결", "link", true], ["모두 새로 고침", "history", false], ["연결", "link", true], ["속성", "settings", true],
-    ]) {
-      const btn = el("button", "eo-ribbon-btn");
-      btn.type = "button";
-      btn.dataset.eoRibbonTarget = "eo-action:" + (disabled ? "none" : "sheet-refresh");
-      btn.setAttribute("aria-label", label);
-      btn.title = label;
-      if (disabled) btn.setAttribute("aria-disabled", "true");
-      if (disabled) btn.disabled = true;
-      btn.appendChild(iconSlot(icon));
-      btn.appendChild(el("span", "eo-ribbon-btn-label", label));
-      if (!disabled) {
-        btn.addEventListener("click", () => {
-          clickMenu('#menu-bar .md-item[data-sheet-act="calc-now"]');
-        });
-      }
-      row.appendChild(btn);
-    }
-    const g = makeGroup("연결", row);
-    body.insertBefore(g, body.firstChild);
-    enhance(g);
-  }
-
-  function buildSheetViewChecks(body) {
-    const checks = [
-      makeCheck("눈금선", "sheet-gridlines", () => {
-        clickMenu('#menu-bar .md-item[data-sheet-act="view-gridlines"]');
-        scheduleSync();
-      }),
-      makeCheck("머리글", "sheet-headings", () => {
-        clickMenu('#menu-bar .md-item[data-sheet-act="view-headings"]');
-        scheduleSync();
-      }),
-      makeCheck("선택 셀 행/열 표시", "sheet-axis", (on) => {
-        const pane = document.getElementById("pane-sheet");
-        if (pane) pane.dataset.axisHighlight = on ? "on" : "off";
-        scheduleSync();
-      }),
-      makeCheck("페이지 나누기", "sheet-page-breaks", (on) => {
-        clickMenu(`#menu-bar .md-item[data-sheet-act="${on ? "view-page-break-preview" : "view-normal"}"]`);
-        scheduleSync();
-      }),
-      makeCheck("0 값이 있는 셀에 0 표시", "sheet-zeros", (on) => {
-        host.__EASYOFFICE_OFFICE_OPTIONS__?.setSheetShowZeros?.(on);
-        scheduleSync();
-      }),
-    ];
-    const g = makeGroup("보기 표시", checkGrid(checks, true));
-    body.appendChild(g);
   }
 
   function buildDocViewChecks(body) {
@@ -550,10 +486,7 @@
     body.dataset.eoTabsDecorated = sig;
     if (module === "DOC" && key === "view") buildDocViewChecks(body);
     else if (module === "SHEET") {
-      if (key === "insert") body.insertBefore(buildChartGallery(), body.firstChild);
-      else if (key === "formula") buildSheetFormulaExtras(body);
-      else if (key === "data") buildSheetDataExtras(body);
-      else if (key === "view") buildSheetViewChecks(body);
+      if (key === "formula") buildSheetFormulaExtras(body);
     } else if (module === "SLIDE") {
       if (key === "animation") buildSlideAnimationTab(body);
       else if (key === "slideshow") buildSlideSlideshowExtras(body);
@@ -578,6 +511,14 @@
     }
     if (action === "sheet-sort-asc" || action === "sheet-sort-desc") {
       host.__EASYOFFICE_SHEET_CONTROLLER__?.runSheetStructure?.(action === "sheet-sort-asc" ? "sort-quick-asc" : "sort-quick-desc");
+      return;
+    }
+    if (action.startsWith("sheet-chart:")) {
+      host.__EASYOFFICE_SHEET_CONTROLLER__?.openChartDialog?.(null, action.slice(12));
+      return;
+    }
+    if (action === "sheet-reading" || action === "sheet-present" || action === "sheet-comfort" || action === "sheet-page-order" || action === "fn-category") {
+      host.__EASYOFFICE_SHEET_IDENTICAL__?.runAction?.(action, btn);
       return;
     }
     if (action === "slide-notes") {
@@ -614,15 +555,6 @@
       else if (key === "sheet-page-breaks") on = pane?.dataset.pageBreakPreview === "on" || pane?.dataset.pageLayout === "on";
       else if (key === "sheet-zeros") on = host.__EASYOFFICE_OFFICE_OPTIONS__?.sheetShowZeros?.() !== false;
       if (input.checked !== on) input.checked = on;
-    }
-    const calcSelect = document.getElementById("sheet-ribbon-calc-mode");
-    if (calcSelect) {
-      const mode = menuChecked('#menu-bar .md-item[data-sheet-act="calc-manual"]') ? "manual"
-        : menuChecked('#menu-bar .md-item[data-sheet-act="calc-auto-no-table"]') ? "autoNoTable" : "auto";
-      if (calcSelect.value !== mode) {
-        calcSelect.value = mode;
-        host.__EASYOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(calcSelect);
-      }
     }
   }
 
@@ -670,10 +602,6 @@
       const pressed = String(!document.querySelector(".slide-notes-box")?.hidden);
       if (notesBtn.getAttribute("aria-pressed") !== pressed) notesBtn.setAttribute("aria-pressed", pressed);
     }
-    for (const btn of document.querySelectorAll('#eo-ribbon-tab-body .eo-ribbon-btn[data-eo-ribbon-target^="eo-action:"]')) {
-      const action = btn.dataset.eoRibbonTarget.slice(10);
-      if ((action === "sheet-reading" || action === "sheet-present" || action === "sheet-comfort") && !btn.disabled) btn.disabled = true;
-    }
   }
 
   function syncStatusBar() {
@@ -697,12 +625,14 @@
     const body = document.getElementById("eo-ribbon-tab-body");
     if (!body || body.hidden) {
       host.__EASYOFFICE_DOC_IDENTICAL__?.sync?.(current.module, current.tab);
+      host.__EASYOFFICE_SHEET_IDENTICAL__?.sync?.(current.module, current.tab);
       return;
     }
     syncDocOptions();
     syncSheetOptions();
     syncSlideOptions();
     host.__EASYOFFICE_DOC_IDENTICAL__?.sync?.(current.module, current.tab);
+    host.__EASYOFFICE_SHEET_IDENTICAL__?.sync?.(current.module, current.tab);
   }
 
   function scheduleSync() {

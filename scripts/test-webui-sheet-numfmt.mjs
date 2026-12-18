@@ -388,7 +388,7 @@ test("the fraction and 기타 lists carry names, and the 기타 codes are sorted
   const special = await pick("special");
   assert.deepEqual(special.map(([, label]) => label), ["우편 번호", "주민 등록 번호", "숫자(한자)", "숫자(갖은 한자)", "숫자(전각)", "숫자(한글)"]);
   assert.equal($("sheet-numfmt-code").value, "00000", "the first entry of the list is the code");
-  assert.equal(h.document.querySelector('[data-numfmt-field="list"]').hidden, false);
+  assert.equal($("sheet-numfmt-list-select").hidden, false, "형식 목록이 보기 상자에 보인다");
   assert.equal(h.document.querySelector('[data-numfmt-field="decimals"]').hidden, true);
   for (const [code] of special) assert.equal(N.patternKind(code), "special", code);
   for (const code of N.FRACTION_CODES) assert.equal(N.patternKind(code), "fraction", code);

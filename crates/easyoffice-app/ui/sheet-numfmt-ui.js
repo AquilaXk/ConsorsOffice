@@ -22,6 +22,20 @@
   ];
   // The categories that choose their code from a list.
   const LIST_KINDS = new Set(["date", "time", "fraction", "special"]);
+  const KIND_DESCRIPTIONS = Object.freeze({
+    general: "일반 셀 서식에서는 특정 서식을 지원하지 않습니다.",
+    number: "숫자 셀 서식은 소수 자릿수, 천 단위 구분 기호와 음수 표시를 정합니다.",
+    currency: "통화 셀 서식은 통화 기호와 소수 자릿수를 표시합니다.",
+    accounting: "회계 셀 서식은 통화 기호를 왼쪽에 맞추고 소수 자릿수를 표시합니다.",
+    date: "날짜 셀 서식은 날짜를 선택한 형식으로 표시합니다.",
+    time: "시간 셀 서식은 시간과 분을 선택한 형식으로 표시합니다.",
+    percent: "백분율 셀 서식은 값을 100배로 표시하고 백분율 기호를 붙입니다.",
+    fraction: "분수 셀 서식은 값을 분수로 표시합니다.",
+    scientific: "지수 셀 서식은 값을 지수 표기로 표시합니다.",
+    text: "텍스트 셀 서식은 입력한 값을 그대로 표시합니다.",
+    special: "기타 셀 서식은 우편 번호나 전화 번호 같은 형식을 표시합니다.",
+    custom: "사용자 지정 셀 서식은 직접 입력한 서식 코드를 적용합니다.",
+  });
   // The fields each category shows.
   const FIELDS = {
     number: ["decimals", "thousands", "negative"],
@@ -128,11 +142,16 @@
     function fillList(kind, selected) {
       const codes = listCodes(kind);
       setOptions("sheet-numfmt-list-select", codes.map((code) => [code, N.LIST_LABELS[code] || code]), selected);
+      const select = $("sheet-numfmt-list-select");
+      if (select) {
+        select.size = Math.max(4, Math.min(10, codes.length));
+        select.hidden = false;
+      }
       const raw = LIST_SAMPLES[kind] || N.DATE_SAMPLE;
       void Promise.all(codes.map((code) => D.preview(code, [raw]))).then((shown) => {
-        const select = $("sheet-numfmt-list-select");
-        if (!select || kindOfSelect() !== kind) return;
-        kit.optionsOf(select).forEach((opt, at) => {
+        const list = $("sheet-numfmt-list-select");
+        if (!list || kindOfSelect() !== kind) return;
+        kit.optionsOf(list).forEach((opt, at) => {
           const text = shown[at]?.[0]?.t;
           if (text && !N.LIST_LABELS[codes[at]]) opt.textContent = text;
         });
@@ -173,9 +192,34 @@
       note("sheet-numfmt-status", D.isBad(code) ? "서식 코드를 해석할 수 없음" : "");
     }
 
+    function syncKindList(kind = kindOfSelect()) {
+      const list = $("sheet-numfmt-kind-list");
+      if (list) {
+        for (const item of list.querySelectorAll("[data-kind]")) {
+          const on = item.dataset.kind === kind;
+          item.setAttribute("aria-selected", String(on));
+          item.classList.toggle("selected", on);
+        }
+      }
+      const desc = $("sheet-numfmt-desc");
+      if (desc) desc.textContent = KIND_DESCRIPTIONS[kind] || "";
+    }
+
     function syncFieldRows(kind) {
       const shown = new Set(FIELDS[kind] || []);
-      for (const row of fieldRows()) row.hidden = !shown.has(row.dataset.numfmtField);
+      const advanced = $("sheet-fmt-numfmt-advanced");
+      if (advanced) advanced.hidden = kind === "general";
+      for (const row of fieldRows()) {
+        const field = row.dataset.numfmtField;
+        if (field === "list") { row.hidden = true; continue; }
+        if (field === "code") { row.hidden = kind === "general"; continue; }
+        row.hidden = !shown.has(field);
+      }
+      const listSelect = $("sheet-numfmt-list-select");
+      if (listSelect) listSelect.hidden = !LIST_KINDS.has(kind);
+      const sample = $("sheet-numfmt-sample");
+      if (sample) sample.hidden = kind === "general" || LIST_KINDS.has(kind);
+      syncKindList(kind);
     }
 
     // A change of the category or one of its fields rebuilds the code.
@@ -197,6 +241,7 @@
       const kind = kindOfSelect();
       if (LIST_KINDS.has(kind)) fillList(kind, "");
       rebuild();
+      syncKindList(kind);
     }
 
     function onCodeInput() {
@@ -238,6 +283,30 @@
       fillOptions("sheet-numfmt-kind-select", KINDS);
       fillOptions("sheet-numfmt-symbol-select", N.CURRENCY_SYMBOLS.map((s) => [s, s]));
       fillOptions("sheet-numfmt-negative-select", N.NEGATIVES.map((n) => [n.id, n.label]));
+      const kindList = $("sheet-numfmt-kind-list");
+      if (kindList) {
+        kindList.replaceChildren();
+        for (const [value, label] of KINDS) {
+          const item = document.createElement("button");
+          item.type = "button";
+          item.className = "sheet-fmt-kind-item";
+          item.setAttribute("role", "option");
+          item.setAttribute("aria-selected", "false");
+          item.dataset.kind = value;
+          item.textContent = label;
+          item.addEventListener("click", () => {
+            if (building) return;
+            building = true;
+            setSelect("sheet-numfmt-kind-select", value);
+            building = false;
+            const kind = kindOfSelect();
+            if (LIST_KINDS.has(kind)) fillList(kind, "");
+            rebuild();
+            syncKindList(kind);
+          });
+          kindList.appendChild(item);
+        }
+      }
       $("sheet-numfmt-kind-select")?.addEventListener("change", onKindChange);
       for (const id of ["sheet-numfmt-decimals", "sheet-numfmt-thousands", "sheet-numfmt-symbol-select", "sheet-numfmt-negative-select"]) {
         $(id)?.addEventListener("change", rebuild);

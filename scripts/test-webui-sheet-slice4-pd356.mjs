@@ -245,9 +245,9 @@ test("general cell and header right-click context menus open, dismiss cleanly, a
   assert.equal(cellMenu.hidden, false);
   assert.equal(hdrMenu.hidden, true);
   const labels = [...cellMenu.querySelectorAll(":scope > .md-item")].map((el) => el.querySelector(":scope > .md-label").textContent);
-  assert.deepEqual(labels, ["잘라내기", "복사", "붙여넣기", "선택하여 붙여넣기…", "삽입…", "삭제…", "내용 지우기", "메모 삽입", "셀 서식…", "하이퍼링크"]);
+  assert.deepEqual(labels, ["잘라내기", "복사하기", "붙여넣기", "삽입…", "삭제…", "내용 지우기", "메모 삽입", "셀 서식…", "하이퍼링크"]);
   const submenus = [...cellMenu.querySelectorAll(":scope > .md-sub")].map((el) => el.querySelector(":scope > .md-label").textContent);
-  assert.deepEqual(submenus, ["정렬", "필터", "자동 완성"]);
+  assert.deepEqual(submenus, ["붙여넣기 옵션", "정렬", "자동 완성"]);
   assert.ok(cellMenu.querySelector('[data-sheet-ctx="pick-list"]'), "dropdown list stays available under 자동 완성");
 
   // Escape dismisses menu

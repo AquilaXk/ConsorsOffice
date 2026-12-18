@@ -87,11 +87,11 @@ test("C06 DOC 삽입·레이아웃·참조·검토 탭에 명령 그룹이 재�
   }
 });
 
-test("C28 SHEET 수식 탭은 함수 범주 11개를 함수 삽입 대화상자와 연결하고 계산 옵션을 제공한다", async () => {
+test("C28 SHEET 수식 탭은 함수 범주 12개를 함수 삽입 대화상자와 연결하고 계산 옵션을 제공한다", async () => {
   const { document, userClick, host } = await openModule("SHEET");
   await openTab(document, userClick, "formula");
   const labels = [...document.querySelectorAll(".eo-ribbon-fn-group .eo-ribbon-btn")].map((btn) => btn.getAttribute("aria-label"));
-  assert.deepEqual(labels, ["자동 합계", "최근 항목", "재무", "논리", "날짜 및 시간", "찾기/참조", "수학/삼각", "통계", "호환성", "공학", "정보"]);
+  assert.deepEqual(labels, ["자동 합계", "최근 항목", "재무", "논리", "텍스트", "날짜 및 시간", "찾기/참조 영역", "수학/삼각", "통계", "호환성", "공학", "정보"]);
   assert.ok(document.querySelector(".eo-ribbon-fn-group .eo-ribbon-btn .eo-icon"), "범주 아이콘은 선 SVG다");
   userClick(ribbonButton(document, "재무"));
   await flushAsyncTurns(4);
@@ -105,12 +105,14 @@ test("C28 SHEET 수식 탭은 함수 범주 11개를 함수 삽입 대화상자�
   assert.equal(document.getElementById("sheet-fn-dialog").open, false);
   assert.equal(document.getElementById("formula-input").value, "=PMT(");
   assert.equal(document.getElementById("status-command-feedback").textContent, "함수 삽입: PMT");
-  const calc = document.getElementById("sheet-ribbon-calc-mode");
-  assert.deepEqual([...calc.querySelectorAll("option")].map((o) => o.value), ["auto", "autoNoTable", "manual"]);
-  calc.value = "manual";
-  calc.dispatchEvent(new Event("change", { bubbles: true }));
+  userClick(ribbonButton(document, "계산 옵션"));
+  await flushAsyncTurns(2);
+  const calcMenu = document.getElementById("sheet-calc-options-menu");
+  assert.ok(calcMenu && !calcMenu.hidden, "계산 옵션 메뉴가 열린다");
+  assert.deepEqual([...calcMenu.querySelectorAll(".md-item")].map((o) => o.dataset.calcOption), ["auto", "autoNoTable", "manual"]);
+  userClick(calcMenu.querySelector('[data-calc-option="manual"]'));
   await flushAsyncTurns(8);
-  assert.equal(host.__EASYOFFICE_SHEET_CALC_OPTIONS__.mode(), "manual", "계산 옵션 콤보가 수동 계산으로 바꾼다");
+  assert.equal(host.__EASYOFFICE_SHEET_CALC_OPTIONS__.mode(), "manual", "계산 옵션 메뉴가 수동 계산으로 바꾼다");
   assert.equal(document.querySelector('.md-item[data-sheet-act="calc-manual"]').getAttribute("aria-checked"), "true");
   const insertMenu = document.querySelector('[data-studio-menu-cmd="data-fn-browser"]');
   assert.ok(insertMenu, "함수 삽입 메뉴도 남아 있다");
@@ -146,12 +148,13 @@ test("C28·C06 SHEET 데이터 탭은 정렬·필터·유효성·그룹/하위 �
   }
 });
 
-test("C06 SHEET 삽입 탭은 차트 9종 갤러리와 피벗·표·그림·도형·텍스트·링크·기호를 둔다", async () => {
+test("C06 SHEET 삽입 탭은 차트 9종과 피벗·표·선택 영역 그림·그림·클립아트·도형·텍스트·링크·기호를 둔다", async () => {
   const { document, userClick, host } = await openModule("SHEET");
   await openTab(document, userClick, "insert");
-  const chartTiles = [...document.querySelectorAll(".eo-ribbon-chart-tile")];
-  assert.equal(chartTiles.length, 9);
-  assert.deepEqual(chartTiles.map((tile) => tile.getAttribute("aria-label")), [
+  const chartButtons = [...document.querySelectorAll("#eo-ribbon-tab-body .eo-ribbon-btn")]
+    .filter((btn) => String(btn.dataset.eoRibbonTarget || "").startsWith("eo-action:sheet-chart:"));
+  assert.equal(chartButtons.length, 9);
+  assert.deepEqual(chartButtons.map((tile) => tile.getAttribute("aria-label")), [
     "세로 막대형", "가로 막대형", "주식형", "표면형", "방사형", "꺾은선형", "영역형", "원형 또는 도넛형", "분산형 또는 거품형",
   ]);
   const calls = [];
@@ -159,12 +162,12 @@ test("C06 SHEET 삽입 탭은 차트 9종 갤러리와 피벗·표·그림·도�
   const orig = controller.openChartDialog;
   controller.openChartDialog = (id, type) => { calls.push([id, type]); };
   try {
-    userClick(chartTiles[0]);
+    userClick(chartButtons[0]);
     assert.deepEqual(calls, [[null, "column"]]);
   } finally {
     controller.openChartDialog = orig;
   }
-  for (const label of ["피벗 테이블", "표", "그림", "도형", "텍스트 상자", "하이퍼 링크", "기호"]) {
+  for (const label of ["피벗 테이블", "표", "선택 영역 그림 삽입", "그림", "클립아트", "도형", "텍스트 상자", "하이퍼 링크", "기호"]) {
     assert.ok(ribbonButton(document, label), `SHEET 삽입: ${label}`);
   }
 });
@@ -175,7 +178,7 @@ test("C29 SHEET 보기 탭은 보기 모드·확대와 체크박스를 상태바
   for (const label of ["기본", "페이지 나누기 미리 보기", "읽기 모드", "발표 모드", "확대/축소", "100%", "선택 영역 확대/축소", "편안하게 화면보기", "틀 고정"]) {
     assert.ok(ribbonButton(document, label), `SHEET 보기: ${label}`);
   }
-  for (const label of ["읽기 모드", "발표 모드", "편안하게 화면보기"]) assert.equal(ribbonButton(document, label).disabled, true, `${label}: 구현 없음`);
+  for (const label of ["읽기 모드", "발표 모드", "편안하게 화면보기"]) assert.equal(ribbonButton(document, label).disabled, false, `${label}: 구현`);
   const grid = document.getElementById("sheet-grid");
   const gridlines = document.querySelector('#eo-ribbon-tab-body input[data-eo-ribbon-setting="sheet-gridlines"]');
   const headings = document.querySelector('#eo-ribbon-tab-body input[data-eo-ribbon-setting="sheet-headings"]');
@@ -203,6 +206,19 @@ test("C29 SHEET 보기 탭은 보기 모드·확대와 체크박스를 상태바
   await toggleCheck(zeros);
   assert.equal(host.__EASYOFFICE_OFFICE_OPTIONS__.sheetShowZeros(), false);
   assert.ok(document.querySelector("#btn-sheet-view-normal").getAttribute("aria-pressed") === "true");
+  const app = document.getElementById("app");
+  userClick(ribbonButton(document, "읽기 모드"));
+  assert.equal(app.dataset.sheetViewMode, "reading");
+  userClick(ribbonButton(document, "읽기 모드"));
+  assert.equal(app.dataset.sheetViewMode, undefined);
+  userClick(ribbonButton(document, "발표 모드"));
+  assert.equal(app.dataset.sheetViewMode, "present");
+  userClick(ribbonButton(document, "발표 모드"));
+  assert.equal(app.dataset.sheetViewMode, undefined);
+  userClick(ribbonButton(document, "편안하게 화면보기"));
+  assert.equal(app.dataset.sheetComfort, "on");
+  userClick(ribbonButton(document, "편안하게 화면보기"));
+  assert.equal(app.dataset.sheetComfort, undefined);
 });
 
 test("C29·C15 DOC 보기 탭과 눈금자 토글, 탭·단락 표시 체크박스가 있다", async () => {

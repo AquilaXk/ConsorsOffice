@@ -198,7 +198,8 @@ function readActivePortFile(profileDir) {
 function launchChrome(profileDir) {
   const child = spawn(
     findChrome(),
-    ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profileDir}`, "--no-first-run", "--disable-gpu", "--window-size=1280,800", "about:blank"],
+    // --password-store=basic and --use-mock-keychain keep headless Chrome off the login keychain (no keychain dialog).
+    ["--headless=new", "--password-store=basic", "--use-mock-keychain", "--remote-debugging-port=0", `--user-data-dir=${profileDir}`, "--no-first-run", "--disable-gpu", "--window-size=1280,800", "about:blank"],
     { stdio: ["ignore", "ignore", "pipe"] },
   );
   // The endpoint is taken from stderr or from the DevToolsActivePort file, whichever appears

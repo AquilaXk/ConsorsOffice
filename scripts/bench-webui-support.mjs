@@ -78,7 +78,8 @@ async function connect(wsUrl) {
 /** Starts the headless browser with its own profile; returns `{ cdp, stop }` (only this PID is ended). */
 export async function startBrowser({ chrome, debugPort, url, preload, width = 1440, height = 900 }) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "eo-bench-profile-"));
-  const proc = spawn(chrome, ["--headless=new", `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`, "--no-first-run", "--disable-extensions", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--disable-background-timer-throttling", "--enable-precise-memory-info", "--js-flags=--expose-gc", `--window-size=${width},${height}`, "about:blank"], { stdio: "ignore" });
+  // --password-store=basic and --use-mock-keychain keep headless Chrome off the login keychain (no keychain dialog).
+  const proc = spawn(chrome, ["--headless=new", "--password-store=basic", "--use-mock-keychain", `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profile}`, "--no-first-run", "--disable-extensions", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", "--disable-background-timer-throttling", "--enable-precise-memory-info", "--js-flags=--expose-gc", `--window-size=${width},${height}`, "about:blank"], { stdio: "ignore" });
   let target = null;
   for (let i = 0; i < 100 && !target; i += 1) {
     await sleep(200);

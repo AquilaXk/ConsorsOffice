@@ -269,7 +269,8 @@ async function startProcesses() {
   fs.mkdirSync(DOWNLOADS, { recursive: true });
   const server = spawn(APP, ["--serve", String(PORT)], { stdio: "ignore" });
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "eo-chrome-"));
-  const chrome = spawn(CHROME, ["--headless=new", `--remote-debugging-port=${DEBUG_PORT}`, `--user-data-dir=${profile}`, "--no-first-run", "--window-size=1440,900", "about:blank"], { stdio: "ignore" });
+  // --password-store=basic and --use-mock-keychain keep headless Chrome off the login keychain (no keychain dialog).
+  const chrome = spawn(CHROME, ["--headless=new", "--password-store=basic", "--use-mock-keychain", `--remote-debugging-port=${DEBUG_PORT}`, `--user-data-dir=${profile}`, "--no-first-run", "--window-size=1440,900", "about:blank"], { stdio: "ignore" });
   let target = null;
   for (let i = 0; i < 100 && !target; i += 1) {
     await sleep(200);

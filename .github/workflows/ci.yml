@@ -228,6 +228,10 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Assert the WebView2 runtime is present and log its version
+        shell: pwsh
+        run: ./scripts/check-windows-webview2.ps1
+
       - name: Setup Node.js for the editor bundle and the rhwp checkout script
         uses: ./.github/actions/setup-node-ci
         with:
@@ -1034,6 +1038,10 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Assert the WebView2 runtime is present and log its version
+        shell: pwsh
+        run: ./scripts/check-windows-webview2.ps1
+
       - name: Setup Node.js for the hwp-studio bundle build
         uses: ./.github/actions/setup-node-ci
         with:
@@ -1187,6 +1195,32 @@ jobs:
           if ($listing | Select-String -SimpleMatch "NotoSansKR-Regular.ttf") {
             throw "NotoSansKR-Regular.ttf must not ship in the NSIS installer (PD-397)"
           }
+
+      - name: Assert the expected Authenticode signing state (unsigned until signing is enabled)
+        shell: pwsh
+        run: |
+          $installer = @(Get-ChildItem -Path "target/release/bundle/nsis" -Filter "ConsorsOffice_*_x64-setup.exe")
+          if ($installer.Count -ne 1) {
+            throw "Expected exactly one ConsorsOffice NSIS installer, found $($installer.Count)"
+          }
+          & ./scripts/verify-windows-signing.ps1 -Paths @("target/release/ConsorsOffice.exe", $installer[0].FullName)
+          $ok = $?
+          if (-not $ok -or $LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Audit the desktop executable's PE imports
+        run: node scripts/audit-windows-pe-imports.mjs target/release/ConsorsOffice.exe
+
+      - name: Smoke test the NSIS installer lifecycle (silent install, launch, associations, silent uninstall)
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          $installer = @(Get-ChildItem -Path "target/release/bundle/nsis" -Filter "ConsorsOffice_*_x64-setup.exe")
+          if ($installer.Count -ne 1) {
+            throw "Expected exactly one ConsorsOffice NSIS installer, found $($installer.Count)"
+          }
+          & ./scripts/smoke-windows-installer.ps1 -Installer $installer[0].FullName -ConfigPath "crates/easyoffice-desktop/tauri.conf.json"
+          $ok = $?
+          if (-not $ok -or $LASTEXITCODE -ne 0) { exit 1 }
 
       # Same switch as MACOS_SMOKE: set the repository variable WINDOWS_SMOKE=off to skip the GUI smoke test
       # and the editor harness if a runner image stops providing a desktop session.

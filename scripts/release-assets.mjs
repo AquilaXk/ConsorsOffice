@@ -9,7 +9,7 @@
  * Usage:
  *   node scripts/release-assets.mjs bundles <platform>            bundle types to pass to `tauri build --bundles`
  *   node scripts/release-assets.mjs stage <platform> <out-dir>    copy the built bundles and their signatures to <out-dir> under their fixed names
- *   node scripts/release-assets.mjs manifest <dir> <version>      write <dir>/latest.json from the staged signatures
+ *   node scripts/release-assets.mjs manifest <dir> <version> <tag>  verify every .sig, write <dir>/latest.json
  *   node scripts/release-assets.mjs checksums <dir>               check <dir> holds exactly the release files, write SHA256SUMS.txt
  * `stage` reads the bundles from the current directory (the repository root, where Cargo's `target/` is).
  *
@@ -18,14 +18,21 @@
  * is copied to a stable asset name, its `.sig` is copied next to it, an entry per updater platform key
  * (`url`, `signature`) goes into `latest.json` and one checksum file lists the files. Here it is a script
  * with a unit test instead of shell in the workflow; a missing or ambiguous bundle or signature fails the
- * build; the URLs name the release tag, and each signature must have been made for the release version
- * (the trusted comment `version:`), which the app's updater requires too.
+ * build; every signature is verified with the shipped updater public key before the manifest is written;
+ * the URLs name the release tag, each signature must have been made for the release version (the trusted
+ * comment `version:`), and the Windows entry must name the NSIS installer.
  */
 
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import {
+  decodeUpdaterPublicKey,
+  readUpdaterPublicKey,
+  verifyMinisignSignature,
+  versionOfTrustedComment,
+} from "./updater-signatures.mjs";
 
 export const SUMS_FILE = "SHA256SUMS.txt";
 export const MANIFEST_FILE = "latest.json";
@@ -195,25 +202,68 @@ export function signedVersion(signature) {
   return field?.slice("version:".length) ?? null;
 }
 
+const WINDOWS_NSIS_ASSET = PLATFORMS["windows-x64"].assets.find((asset) => asset.dir === "nsis")?.name;
+const WINDOWS_UPDATER_KEYS = ["windows-x86_64", "windows-x86_64-nsis"];
+
+/** The `[workspace.package]` version of `Cargo.toml`, the version the app is built with by default. */
+export function workspaceVersion(cargoPath = "Cargo.toml") {
+  const cargo = fs.readFileSync(cargoPath, "utf8");
+  const section = cargo.match(/^\[workspace\.package\]\r?\n([\s\S]*?)(?=\r?\n\[|$)/m)?.[1];
+  const version = section?.match(/^version\s*=\s*"([^"]+)"/m)?.[1];
+  if (!version) throw new Error(`no [workspace.package] version in ${cargoPath}`);
+  return version;
+}
+
+/**
+ * The tag, the app version and the manifest version are one release version: the tag is `v<version>`, the
+ * app was built with `<version>` (a manual run overrides the workspace version through `--config`), and
+ * `latest.json` declares `<version>`.
+ */
+export function verifyReleaseVersions({ version, tag, appVersion, allowVersionOverride = false }) {
+  if (!tag) throw new Error("the release tag is missing (expected v<version>)");
+  if (tag !== `v${version}`) throw new Error(`release tag ${tag} does not match version ${version} (expected v${version})`);
+  if (!allowVersionOverride && appVersion !== version) {
+    throw new Error(`app version ${appVersion} does not match release version ${version}`);
+  }
+  return { version, tag, appVersion: allowVersionOverride ? version : appVersion };
+}
+
 /**
  * The `latest.json` content for the signatures staged in `dir`: every updater platform key with the URL of
- * its asset in the release `v<version>` and the signature text. Every signed asset must be present, and each
- * signature must carry the release version (an older package cannot be listed under a newer number).
+ * its asset in the release `v<version>` and the signature text. Every signed asset must be present, each
+ * signature is verified against the updater public key and must carry the release version (an older
+ * package cannot be listed under a newer number). The Windows keys must point at the NSIS installer, not
+ * an MSI.
  */
-export function buildManifest(dir, version, pubDate = new Date()) {
+export function buildManifest(dir, version, pubDate = new Date(), { publicKey = readUpdaterPublicKey(), tag } = {}) {
   if (!VERSION_PATTERN.test(version)) throw new Error(`'${version}' is not a release version like 1.2.3`);
+  if (tag !== undefined) verifyReleaseVersions({ version, tag, appVersion: version });
+  const key = typeof publicKey === "string" ? decodeUpdaterPublicKey(publicKey) : publicKey;
   const platforms = {};
   for (const asset of everyAsset().filter((candidate) => candidate.signed)) {
     const file = path.join(dir, asset.name + SIGNATURE_SUFFIX);
     if (!fs.existsSync(file)) throw new Error(`the signature of ${asset.name} is missing in ${dir}`);
     const signature = fs.readFileSync(file, "utf8").replace(/[\r\n]/g, "");
     if (!SIGNATURE_PATTERN.test(signature)) throw new Error(`${path.basename(file)} is not a base64 signature`);
-    const signed = signedVersion(signature);
+    const trustedComment = verifyMinisignSignature({
+      message: fs.readFileSync(path.join(dir, asset.name)),
+      signature,
+      publicKey: key,
+    });
+    const signed = versionOfTrustedComment(trustedComment);
     if (signed !== version) {
       throw new Error(`${path.basename(file)} was made for version ${signed ?? "(none)"}, not ${version}`);
     }
-    for (const key of asset.updater) {
-      platforms[key] = { url: `${RELEASE_DOWNLOAD_BASE_URL}/v${version}/${asset.name}`, signature };
+    for (const keyName of asset.updater) {
+      platforms[keyName] = { url: `${RELEASE_DOWNLOAD_BASE_URL}/v${version}/${asset.name}`, signature };
+    }
+  }
+  for (const keyName of WINDOWS_UPDATER_KEYS) {
+    const entry = platforms[keyName];
+    if (!entry) throw new Error(`latest.json has no ${keyName} updater entry`);
+    const expected = `${RELEASE_DOWNLOAD_BASE_URL}/v${version}/${WINDOWS_NSIS_ASSET}`;
+    if (entry.url !== expected || !entry.url.endsWith(".exe")) {
+      throw new Error(`${keyName} must point at the NSIS installer ${WINDOWS_NSIS_ASSET}, found ${entry.url}`);
     }
   }
   return {
@@ -225,8 +275,8 @@ export function buildManifest(dir, version, pubDate = new Date()) {
 }
 
 /** Writes `latest.json` into `dir`; returns its content. */
-export function writeManifest(dir, version, pubDate) {
-  const manifest = buildManifest(dir, version, pubDate);
+export function writeManifest(dir, version, pubDate, options = {}) {
+  const manifest = buildManifest(dir, version, pubDate, options);
   fs.writeFileSync(path.join(dir, MANIFEST_FILE), `${JSON.stringify(manifest, null, 2)}\n`);
   return manifest;
 }
@@ -257,13 +307,22 @@ function main(argv) {
     console.log(bundleArguments(first));
   } else if (command === "stage" && first && second) {
     for (const name of stageAssets(first, process.cwd(), second)) console.log(`staged ${name}`);
-  } else if (command === "manifest" && first && second) {
-    const manifest = writeManifest(first, second);
-    console.log(`wrote ${MANIFEST_FILE} for ${manifest.version}: ${Object.keys(manifest.platforms).join(", ")}`);
+  } else if (command === "manifest" && first && second && argv[2]) {
+    const version = second;
+    const tag = argv[2];
+    const appVersion = workspaceVersion("Cargo.toml");
+    verifyReleaseVersions({
+      version,
+      tag,
+      appVersion,
+      allowVersionOverride: process.env.GITHUB_EVENT_NAME === "workflow_dispatch",
+    });
+    const manifest = writeManifest(first, version, undefined, { tag });
+    console.log(`wrote ${MANIFEST_FILE} for ${manifest.version} (${tag}): ${Object.keys(manifest.platforms).join(", ")}`);
   } else if (command === "checksums" && first) {
     for (const line of writeChecksums(first)) console.log(line);
   } else {
-    console.error("usage: release-assets.mjs bundles <platform> | stage <platform> <out-dir> | manifest <dir> <version> | checksums <dir>");
+    console.error("usage: release-assets.mjs bundles <platform> | stage <platform> <out-dir> | manifest <dir> <version> <tag> | checksums <dir>");
     process.exit(2);
   }
 }

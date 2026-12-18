@@ -313,6 +313,10 @@ jobs:
     if: needs.prepare.outputs.skip != 'true'
     runs-on: windows-latest
     timeout-minutes: 90
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -324,6 +328,10 @@ jobs:
         uses: ./.github/actions/assert-sha
         with:
           expected-sha: ${{ github.sha }}
+
+      - name: Assert the WebView2 runtime is present and log its version
+        shell: pwsh
+        run: ./scripts/check-windows-webview2.ps1
 
       - name: Run the shared release gates and prepare the editor bundle
         uses: ./.github/actions/prepare-desktop-build
@@ -357,6 +365,20 @@ jobs:
             throw "Desktop shell smoke test failed with exit code $($proc.ExitCode)"
           }
 
+      - name: Assert the expected Authenticode signing state (unsigned until signing is enabled)
+        shell: pwsh
+        run: |
+          $installer = @(Get-ChildItem -Path "target/release/bundle/nsis" -Filter "ConsorsOffice_*_x64-setup.exe")
+          if ($installer.Count -ne 1) {
+            throw "Expected exactly one ConsorsOffice NSIS installer, found $($installer.Count)"
+          }
+          & ./scripts/verify-windows-signing.ps1 -Paths @("target/release/ConsorsOffice.exe", $installer[0].FullName)
+          $ok = $?
+          if (-not $ok -or $LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Audit the desktop executable's PE imports
+        run: node scripts/audit-windows-pe-imports.mjs target/release/ConsorsOffice.exe
+
       # 7-Zip lists the files inside an NSIS installer without running it.
       - name: Verify the third-party notices and the PDF export font's license are inside the installer
         shell: bash
@@ -377,6 +399,23 @@ jobs:
       - name: Stage the Windows installer and its signature under their fixed names
         shell: bash
         run: node scripts/release-assets.mjs stage windows-x64 dist
+
+      - name: Smoke test the NSIS installer lifecycle (silent install, launch, associations, silent uninstall)
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          $installer = @(Get-ChildItem -Path "target/release/bundle/nsis" -Filter "ConsorsOffice_*_x64-setup.exe")
+          if ($installer.Count -ne 1) {
+            throw "Expected exactly one ConsorsOffice NSIS installer, found $($installer.Count)"
+          }
+          & ./scripts/smoke-windows-installer.ps1 -Installer $installer[0].FullName -ConfigPath "crates/easyoffice-desktop/tauri.conf.json"
+          $ok = $?
+          if (-not $ok -or $LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Attest the Windows NSIS installer build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/ConsorsOffice-windows-x64-setup.exe
 
       - name: Upload Windows x64 release artifacts
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
@@ -494,13 +533,15 @@ jobs:
           merge-multiple: true
 
       # latest.json is what the app's updater reads (releases/latest/download/latest.json): one entry per
-      # platform key with the URL of this release's package and its signature. It fails unless every
-      # package has a signature made for exactly this version, so an app that updated to this release
-      # finds nothing newer.
-      - name: Write latest.json from the signatures
+      # platform key with the URL of this release's package and its signature. Every signature is
+      # verified against the updater public key from the desktop configuration before the manifest is
+      # written, the Windows entries must name the NSIS installer, and the tag, app version and manifest
+      # version must agree, so an app that updated to this release finds nothing newer.
+      - name: Verify the updater signatures and write latest.json
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
-        run: node scripts/release-assets.mjs manifest release-assets "$VERSION"
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: node scripts/release-assets.mjs manifest release-assets "$VERSION" "$TAG"
 
       # Fails unless release-assets holds exactly the release files (the assets, the macOS updater
       # archive, the signatures and latest.json); then writes the one combined SHA256SUMS.txt.

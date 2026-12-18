@@ -16,12 +16,27 @@ import {
   signedVersion,
   stageAssets,
   SUMS_FILE,
+  verifyReleaseVersions,
+  workspaceVersion,
   writeChecksums,
   writeManifest,
 } from "./release-assets.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
 const read = (rel) => readText(new URL(`../${rel}`, import.meta.url));
+
+const TEST_KEYS = crypto.generateKeyPairSync("ed25519");
+const TEST_KEY_ID = Buffer.from("0102030405060708", "hex");
+const TEST_PUBLIC_KEY = (() => {
+  const raw = TEST_KEYS.publicKey.export({ format: "der", type: "spki" }).subarray(-32);
+  const packet = Buffer.concat([Buffer.from("Ed"), TEST_KEY_ID, raw]);
+  const text = [
+    "untrusted comment: minisign public key: 0102030405060708",
+    packet.toString("base64"),
+    "",
+  ].join("\n");
+  return Buffer.from(text).toString("base64");
+})();
 
 /** A target directory laid out the way the Tauri CLI leaves it, with one file per asset. */
 function fakeBundles(root, platformId, overrides = {}, { signedFor } = {}) {
@@ -30,23 +45,33 @@ function fakeBundles(root, platformId, overrides = {}, { signedFor } = {}) {
     const dir = path.join(root, platform.bundleRoot, asset.dir);
     fs.mkdirSync(dir, { recursive: true });
     for (const file of overrides[asset.dir] ?? [`ConsorsOffice_0.1.0_x${asset.extension}`]) {
-      fs.writeFileSync(path.join(dir, file), `${platformId}:${asset.dir}:${file}`);
-      if (signedFor !== undefined && asset.signed) fs.writeFileSync(path.join(dir, `${file}.sig`), fakeSignature(signedFor, file));
+      const content = Buffer.from(`${platformId}:${asset.dir}:${file}`);
+      fs.writeFileSync(path.join(dir, file), content);
+      if (signedFor !== undefined && asset.signed) {
+        fs.writeFileSync(path.join(dir, `${file}.sig`), fakeSignature(signedFor, file, content));
+      }
     }
   }
 }
 
-/** The text of a Tauri `.sig` file: base64 of a minisign signature whose trusted comment names the version. */
-function fakeSignature(version, file = "x") {
+/** A real prehashed minisign `.sig` (base64 text) over `message`, with the trusted comment version. */
+function fakeSignature(version, file = "x", message = Buffer.from("x"), { privateKey = TEST_KEYS.privateKey, keyId = TEST_KEY_ID } = {}) {
+  const digest = crypto.createHash("blake2b512").update(message).digest();
+  const signature = crypto.sign(null, digest, privateKey);
+  const packet = Buffer.concat([Buffer.from("ED"), keyId, signature]);
+  const trustedComment = `timestamp:1700000000\tfile:${file}${version === null ? "" : `\tversion:${version}`}`;
+  const globalSignature = crypto.sign(null, Buffer.concat([signature, Buffer.from(trustedComment, "utf8")]), privateKey);
   const text = [
     "untrusted comment: signature from tauri secret key",
-    "RUQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
-    `trusted comment: timestamp:1700000000\tfile:${file}${version === null ? "" : `\tversion:${version}`}`,
-    "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+    packet.toString("base64"),
+    `trusted comment: ${trustedComment}`,
+    globalSignature.toString("base64"),
     "",
   ].join("\n");
   return Buffer.from(text).toString("base64");
 }
+
+const manifestOptions = { publicKey: TEST_PUBLIC_KEY };
 
 /** A directory holding every platform's staged, signed files, like the publish job's download. */
 function stagedRelease(version = "1.2.3") {
@@ -198,7 +223,7 @@ test("the README links every asset through releases/latest/download", () => {
 test("latest.json lists every updater platform key with the release's own URL and the signature text", () => {
   const dir = stagedRelease("1.2.3");
   const date = new Date("2026-11-08T01:02:03.456Z");
-  const manifest = writeManifest(dir, "1.2.3", date);
+  const manifest = writeManifest(dir, "1.2.3", date, manifestOptions);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, MANIFEST_FILE), "utf8")), manifest);
   assert.deepEqual(Object.keys(manifest), ["version", "notes", "pub_date", "platforms"]);
   assert.equal(manifest.version, "1.2.3");
@@ -234,6 +259,10 @@ test("latest.json lists every updater platform key with the release's own URL an
     assert.equal(entry.signature, fs.readFileSync(path.join(dir, `${file}.sig`), "utf8"), key);
     assert.equal(signedVersion(entry.signature), "1.2.3");
   }
+  for (const key of ["windows-x86_64", "windows-x86_64-nsis"]) {
+    assert.match(manifest.platforms[key].url, /\/ConsorsOffice-windows-x64-setup\.exe$/, `${key} points at the NSIS installer`);
+    assert.doesNotMatch(manifest.platforms[key].url, /\.msi$/, `${key} never points at an MSI`);
+  }
   assert.ok(RELEASE_DOWNLOAD_BASE_URL.startsWith("https://github.com/AquilaXk/ConsorsOffice/releases/download"));
   assert.doesNotThrow(() => Date.parse(manifest.pub_date), "an RFC 3339 time the updater parses");
 });
@@ -255,7 +284,7 @@ test("an installed universal app finds the archive of its own architecture, with
     fakeBundles(bundles, `macos-${arch}`, { macos: [`built-for-${arch}.app.tar.gz`] }, { signedFor: "1.2.3" });
     stageAssets(`macos-${arch}`, bundles, dist);
   }
-  const { platforms } = buildManifest(dist, "1.2.3");
+  const { platforms } = buildManifest(dist, "1.2.3", undefined, manifestOptions);
   const lookup = (arch) => {
     const key = [`darwin-${arch}-app`, `darwin-${arch}`].find((candidate) => platforms[candidate]);
     return platforms[key];
@@ -276,7 +305,7 @@ test("an installed universal app finds the archive of its own architecture, with
 
 test("the manifest and the checksums complete the release the publish job uploads", () => {
   const dir = stagedRelease("1.2.3");
-  writeManifest(dir, "1.2.3");
+  writeManifest(dir, "1.2.3", undefined, manifestOptions);
   assert.equal(writeChecksums(dir).length, 17);
   const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
   assert.deepEqual(fs.readdirSync(dir).sort(byName), [...releaseFileNames(), SUMS_FILE].sort(byName));
@@ -284,27 +313,102 @@ test("the manifest and the checksums complete the release the publish job upload
 
 test("latest.json is refused for a version the signatures were not made for (no update loop, no old package under a new number)", () => {
   const dir = stagedRelease("1.2.3");
-  assert.throws(() => buildManifest(dir, "1.2.4"), /was made for version 1\.2\.3, not 1\.2\.4/);
-  assert.throws(() => buildManifest(dir, "v1.2.3"), /not a release version/);
-  assert.throws(() => buildManifest(dir, "1.2"), /not a release version/);
+  assert.throws(() => buildManifest(dir, "1.2.4", undefined, manifestOptions), /was made for version 1\.2\.3, not 1\.2\.4/);
+  assert.throws(() => buildManifest(dir, "v1.2.3", undefined, manifestOptions), /not a release version/);
+  assert.throws(() => buildManifest(dir, "1.2", undefined, manifestOptions), /not a release version/);
   const unversioned = stagedRelease(null);
-  assert.throws(() => buildManifest(unversioned, "1.2.3"), /\(none\)/);
+  assert.throws(() => buildManifest(unversioned, "1.2.3", undefined, manifestOptions), /\(none\)/);
 });
 
 test("latest.json is refused when a signature is missing or not a base64 signature", () => {
   const missing = stagedRelease("1.2.3");
   fs.rmSync(path.join(missing, "ConsorsOffice-linux-x64.rpm.sig"));
-  assert.throws(() => buildManifest(missing, "1.2.3"), /signature of ConsorsOffice-linux-x64\.rpm is missing/);
+  assert.throws(() => buildManifest(missing, "1.2.3", undefined, manifestOptions), /signature of ConsorsOffice-linux-x64\.rpm is missing/);
   const broken = stagedRelease("1.2.3");
   fs.writeFileSync(path.join(broken, "ConsorsOffice-linux-x64.deb.sig"), "not base64!\n");
-  assert.throws(() => buildManifest(broken, "1.2.3"), /not a base64 signature/);
+  assert.throws(() => buildManifest(broken, "1.2.3", undefined, manifestOptions), /not a base64 signature/);
+});
+
+test("latest.json is refused when a package changes, the key differs, or the trusted comment is edited", () => {
+  const changed = stagedRelease("1.2.3");
+  fs.appendFileSync(path.join(changed, "ConsorsOffice-linux-x64.rpm"), "tampered");
+  assert.throws(
+    () => buildManifest(changed, "1.2.3", undefined, manifestOptions),
+    /signature verification failed/,
+    "a package that no longer matches its signature is rejected",
+  );
+
+  const otherKeys = crypto.generateKeyPairSync("ed25519");
+  const wrongKey = stagedRelease("1.2.3");
+  const rpm = "ConsorsOffice-linux-x64.rpm";
+  fs.writeFileSync(
+    path.join(wrongKey, `${rpm}.sig`),
+    fakeSignature("1.2.3", "x", fs.readFileSync(path.join(wrongKey, rpm)), {
+      privateKey: otherKeys.privateKey,
+      keyId: TEST_KEY_ID,
+    }),
+  );
+  assert.throws(
+    () => buildManifest(wrongKey, "1.2.3", undefined, manifestOptions),
+    /signature verification failed/,
+    "a signature from another key with the same key id is rejected",
+  );
+
+  const wrongKeyId = stagedRelease("1.2.3");
+  fs.writeFileSync(
+    path.join(wrongKeyId, `${rpm}.sig`),
+    fakeSignature("1.2.3", "x", fs.readFileSync(path.join(wrongKeyId, rpm)), {
+      privateKey: otherKeys.privateKey,
+      keyId: Buffer.from("1112131415161718", "hex"),
+    }),
+  );
+  assert.throws(
+    () => buildManifest(wrongKeyId, "1.2.3", undefined, manifestOptions),
+    /does not match updater public key/,
+  );
+
+  const editedComment = stagedRelease("1.2.3");
+  const sigPath = path.join(editedComment, `${rpm}.sig`);
+  const text = Buffer.from(fs.readFileSync(sigPath, "utf8"), "base64").toString("utf8");
+  const tamperedText = text.replace("version:1.2.3", "version:1.2.4");
+  fs.writeFileSync(sigPath, Buffer.from(tamperedText).toString("base64"));
+  assert.throws(
+    () => buildManifest(editedComment, "1.2.3", undefined, manifestOptions),
+    /trusted comment signature verification failed/,
+    "editing the trusted comment breaks the global signature",
+  );
+});
+
+test("the tag, the workspace app version and the manifest version agree", () => {
+  const dir = stagedRelease("1.2.3");
+  assert.doesNotThrow(() => buildManifest(dir, "1.2.3", undefined, { ...manifestOptions, tag: "v1.2.3" }));
+  assert.throws(
+    () => buildManifest(dir, "1.2.3", undefined, { ...manifestOptions, tag: "v1.2.4" }),
+    /release tag v1\.2\.4 does not match version 1\.2\.3/,
+  );
+  assert.deepEqual(verifyReleaseVersions({ version: "1.2.3", tag: "v1.2.3", appVersion: "1.2.3" }), {
+    version: "1.2.3",
+    tag: "v1.2.3",
+    appVersion: "1.2.3",
+  });
+  assert.throws(
+    () => verifyReleaseVersions({ version: "1.2.3", tag: "v1.2.3", appVersion: "1.2.2" }),
+    /app version 1\.2\.2 does not match release version 1\.2\.3/,
+  );
+  assert.throws(() => verifyReleaseVersions({ version: "1.2.3", tag: "v1.2.3", appVersion: "" }), /the release tag is missing|app version/);
+  assert.deepEqual(
+    verifyReleaseVersions({ version: "0.1.0", tag: "v0.1.0", appVersion: "0.3.0", allowVersionOverride: true }),
+    { version: "0.1.0", tag: "v0.1.0", appVersion: "0.1.0" },
+    "a manual build overrides the workspace version through the build config",
+  );
+  assert.match(workspaceVersion(), /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
 });
 
 test("a signature with a trailing newline is stored without it", () => {
   const dir = stagedRelease("1.2.3");
   const file = path.join(dir, "ConsorsOffice-linux-x64.deb.sig");
   fs.writeFileSync(file, `${fs.readFileSync(file, "utf8")}\r\n`);
-  assert.equal(buildManifest(dir, "1.2.3").platforms["linux-x86_64-deb"].signature.includes("\n"), false);
+  assert.equal(buildManifest(dir, "1.2.3", undefined, manifestOptions).platforms["linux-x86_64-deb"].signature.includes("\n"), false);
 });
 
 const workflow = read(".github/workflows/release.yml");

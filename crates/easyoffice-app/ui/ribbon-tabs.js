@@ -1,9 +1,7 @@
 (function (host) {
   "use strict";
 
-  // 4단계 나머지 리본 탭(C06·C28·C29): 삽입·레이아웃·참조·검토·수식·데이터·디자인·화면 전환·애니메이션·
-  // 슬라이드 쇼·보기 탭의 상태형 컨트롤(체크박스·함수 범주·차트 갤러리·모니터·시간 입력)을 붙이고,
-  // 메뉴·상태바·리본의 기존 명령과 같은 상태를 공유한다. 명령 자체는 기존 구현을 호출한다.
+  // 리본 탭 상태형 컨트롤(체크박스·함수 범주·차트 갤러리·모니터·시간 입력)과 상태 동기화.
 
   const document = host.document;
   if (!document) return;
@@ -12,11 +10,8 @@
     ["column", "세로 막대형", "chart-column"], ["bar", "가로 막대형", "chart-bar"], ["stock", "주식형", "chart-stock"], ["radar", "표면형", "chart-radar"],
     ["radar", "방사형", "chart-radar"], ["line", "꺾은선형", "chart-line"], ["line", "영역형", "chart-area"], ["pie", "원형 또는 도넛형", "chart-pie"], ["scatter", "분산형 또는 거품형", "chart-scatter"],
   ]);
-  const RULER_KEY = "easyoffice.doc.rulerShown";
-  // `module` is the module id ("DOC", "SHEET", "SLIDE", …) set by `apply`; "" until the first call.
-  let current = { module: "", tab: "home" };
-  let bound = false;
-  let syncScheduled = false;
+  const RULER_KEY = "easyoffice.doc.rulerShown"; let current = { module: "", tab: "home" };
+  let rulerVisible = false, bound = false, syncScheduled = false;
 
   function el(tag, className, text) {
     const node = document.createElement(tag);
@@ -59,9 +54,6 @@
     const row = el("div", "eo-ribbon-tab-group-row");
     row.appendChild(content);
     g.appendChild(row);
-    const labelEl = el("span", "eo-ribbon-tab-group-label", label);
-    labelEl.setAttribute("aria-hidden", "true");
-    g.appendChild(labelEl);
     return g;
   }
 
@@ -99,24 +91,18 @@
   function rulerShown() {
     const app = document.getElementById("app");
     if (app?.dataset?.docRuler === "hidden") return false;
-    try {
-      return host.localStorage?.getItem(RULER_KEY) !== "0";
-    } catch {
-      return true;
-    }
+    return rulerVisible;
   }
 
   function setRulerShown(shown) {
+    rulerVisible = Boolean(shown);
     const app = document.getElementById("app");
     if (app) {
       if (shown) delete app.dataset.docRuler;
       else app.dataset.docRuler = "hidden";
     }
-    try {
-      host.localStorage?.setItem(RULER_KEY, shown ? "1" : "0");
-    } catch {
-      // 저장소가 막히면 이번 창에서만 유지한다.
-    }
+    // 저장소가 막히면 이번 창에서만 유지한다.
+    try { host.localStorage?.setItem(RULER_KEY, shown ? "1" : "0"); } catch { /* ignore */ }
     host.__EASYOFFICE_DOC_RUNS_CONTROLLER__?.syncRuler?.();
   }
 
@@ -239,7 +225,6 @@
 
   function buildDocViewChecks(body) {
     const checks = [
-      makeCheck("눈금자", "doc-ruler", (on) => setRulerShown(on)),
       makeCheck("탭 문자", "doc-tab-marks", (on) => {
         host.__EASYOFFICE_DOC_OPTIONS__?.setTabMarks?.(on);
         scheduleSync();
@@ -253,12 +238,13 @@
         scheduleSync();
       }),
       makeCheck("개체의 기준 위치", "doc-anchor-marks", (on) => {
-        toggleButton("#btn-toggle-ctrl-marks", on);
+        const editor = document.getElementById("doc-editor");
+        if (editor) editor.dataset.showAnchorMarks = on ? "true" : "false";
         scheduleSync();
       }),
     ];
     const g = makeGroup("보기 표시", checkGrid(checks, true));
-    body.appendChild(g);
+    body.insertBefore(g, body.children[1] || null);
   }
 
   function buildSlideSlideshowExtras(body) {
@@ -429,21 +415,7 @@
       menu.querySelector(".md-item")?.focus?.();
     }
     menuBtn.addEventListener("click", () => (menuOpen ? closeMenu(true) : openMenu()));
-    menu.addEventListener("keydown", (ev) => {
-      const items = [...menu.querySelectorAll(".md-item")];
-      const index = items.indexOf(document.activeElement);
-      if (ev.key === "Escape") {
-        ev.preventDefault?.();
-        closeMenu(true);
-      } else if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
-        ev.preventDefault?.();
-        const step = ev.key === "ArrowDown" ? 1 : -1;
-        items[(index + step + items.length) % items.length]?.focus?.();
-      } else if (ev.key === "Home" || ev.key === "End") {
-        ev.preventDefault?.();
-        (ev.key === "Home" ? items[0] : items[items.length - 1])?.focus?.();
-      }
-    });
+    wireMenuKeys(menu, closeMenu);
     menu.addEventListener("click", (ev) => {
       const item = ev.target?.closest?.(".md-item");
       if (!item) return;
@@ -594,6 +566,16 @@
       clickMenu('#menu-bar .md-item[data-studio-menu-cmd="view-reading"]');
       return;
     }
+    if (action === "doc-ruler") {
+      setRulerShown(!rulerShown());
+      const shown = String(rulerShown());
+      if (btn) btn.setAttribute("aria-pressed", shown);
+      for (const node of document.querySelectorAll("#eo-ribbon-tab-body .eo-ribbon-btn")) {
+        if (node.dataset.eoRibbonTarget === "eo-action:doc-ruler") node.setAttribute("aria-pressed", shown);
+      }
+      scheduleSync();
+      return;
+    }
     if (action === "sheet-sort-asc" || action === "sheet-sort-desc") {
       host.__EASYOFFICE_SHEET_CONTROLLER__?.runSheetStructure?.(action === "sheet-sort-asc" ? "sort-quick-asc" : "sort-quick-desc");
       return;
@@ -614,6 +596,7 @@
       if (key === "doc-ruler") on = rulerShown();
       else if (key === "doc-tab-marks") on = host.__EASYOFFICE_DOC_OPTIONS__?.tabMarks?.() ?? document.documentElement.dataset.eoShowTabMarks === "true";
       else if (key === "doc-para-marks") on = editor?.dataset.showParaMarks === "true";
+      else if (key === "doc-anchor-marks") on = editor?.dataset.showAnchorMarks !== "false";
       else on = editor?.dataset.showCtrlMarks === "true";
       if (input.checked !== on) input.checked = on;
     }
@@ -702,15 +685,24 @@
     setPressed("btn-doc-status-grid", document.getElementById("btn-toggle-doc-grid")?.getAttribute("aria-pressed") === "true");
     setPressed("btn-slide-status-ruler", menuChecked('#menu-bar .md-item[data-slide-act="view-ruler"]'));
     setPressed("btn-slide-status-grid", menuChecked('#menu-bar .md-item[data-slide-act="view-grid"]'));
+    const viewRuler = document.querySelector('#eo-ribbon-tab-body .eo-ribbon-btn[data-eo-ribbon-target="eo-action:doc-ruler"]');
+    if (viewRuler) {
+      const pressed = String(rulerShown());
+      if (viewRuler.getAttribute("aria-pressed") !== pressed) viewRuler.setAttribute("aria-pressed", pressed);
+    }
   }
 
   function sync() {
     syncStatusBar();
     const body = document.getElementById("eo-ribbon-tab-body");
-    if (!body || body.hidden) return;
+    if (!body || body.hidden) {
+      host.__EASYOFFICE_DOC_IDENTICAL__?.sync?.(current.module, current.tab);
+      return;
+    }
     syncDocOptions();
     syncSheetOptions();
     syncSlideOptions();
+    host.__EASYOFFICE_DOC_IDENTICAL__?.sync?.(current.module, current.tab);
   }
 
   function scheduleSync() {
@@ -725,7 +717,25 @@
     else host.setTimeout(run, 0);
   }
 
-  // ---- 공통 클립보드 그룹(DOC·SHEET·SLIDE): 큰 붙여넣기 + 오른쪽 두 줄 작은 명령 -------------------
+  function wireMenuKeys(menu, close) {
+    menu.addEventListener("keydown", (ev) => {
+      const items = [...menu.querySelectorAll(".md-item")];
+      const index = items.indexOf(document.activeElement);
+      if (ev.key === "Escape") {
+        ev.preventDefault?.();
+        close(true);
+      } else if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
+        ev.preventDefault?.();
+        const step = ev.key === "ArrowDown" ? 1 : -1;
+        items[(index + step + items.length) % items.length]?.focus?.();
+      } else if (ev.key === "Home" || ev.key === "End") {
+        ev.preventDefault?.();
+        (ev.key === "Home" ? items[0] : items[items.length - 1])?.focus?.();
+      }
+    });
+  }
+
+  // 공통 클립보드 그룹(DOC·SHEET·SLIDE): 큰 붙여넣기 + 오른쪽 두 줄 작은 명령
   function syncClipboardButtonLabel(btn) {
     const label = btn?.querySelector?.(".tb-label");
     const text = btn?.getAttribute?.("aria-label");
@@ -883,21 +893,7 @@
         closeMenu(true);
       }
     });
-    menu.addEventListener("keydown", (ev) => {
-      const items = [...menu.querySelectorAll(".md-item")];
-      const index = items.indexOf(document.activeElement);
-      if (ev.key === "Escape") {
-        ev.preventDefault?.();
-        closeMenu(true);
-      } else if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
-        ev.preventDefault?.();
-        const step = ev.key === "ArrowDown" ? 1 : -1;
-        items[(index + step + items.length) % items.length]?.focus?.();
-      } else if (ev.key === "Home" || ev.key === "End") {
-        ev.preventDefault?.();
-        (ev.key === "Home" ? items[0] : items[items.length - 1])?.focus?.();
-      }
-    });
+    wireMenuKeys(menu, closeMenu);
     return paste;
   }
 
@@ -961,9 +957,11 @@
   function bindGlobal() {
     if (bound) return;
     bound = true;
-    if (rulerShown()) {
-      const app = document.getElementById("app");
-      if (app) delete app.dataset.docRuler;
+    try { rulerVisible = host.localStorage?.getItem(RULER_KEY) === "1"; } catch { rulerVisible = false; }
+    const app = document.getElementById("app");
+    if (app) {
+      if (rulerVisible) delete app.dataset.docRuler;
+      else app.dataset.docRuler = "hidden";
     }
     document.addEventListener("click", (ev) => {
       if (ev.target?.closest?.("#eo-ribbon-tab-body")) return;
@@ -973,7 +971,9 @@
       if (ev.target?.closest?.("#eo-ribbon-tab-body")) return;
       scheduleSync();
     });
+
     document.addEventListener("eo-doc-options-change", scheduleSync);
+    document.addEventListener("eo-doc-mutated", scheduleSync);
     document.addEventListener("selectionchange", scheduleSync);
     document.getElementById("btn-doc-status-ruler")?.addEventListener("click", () => {
       setRulerShown(!rulerShown());

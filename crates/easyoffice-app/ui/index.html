@@ -4481,36 +4481,33 @@
         </div>
         <div class="dialog-body">
           <div class="dialog-section" data-ps-pane="page">
-            <div id="doc-ps-paper-title" class="dialog-section-title">용지 종류</div>
-            <div class="dialog-row"><select id="doc-ps-paper" class="sb-combo dialog-select" aria-label="용지 종류"><option value="A4">A4</option><option value="A3">A3</option><option value="B4">B4</option><option value="B5">B5</option><option value="Letter">Letter</option><option value="Legal">Legal</option><option value="custom">사용자 정의</option></select></div>
-            <div class="dialog-row">
-              <label id="doc-ps-width-label" class="dialog-label" for="doc-ps-width">폭</label><input id="doc-ps-width" class="dialog-input" type="number" step="0.1" min="0" /><span class="dialog-unit">mm</span>
-              <label id="doc-ps-height-label" class="dialog-label" for="doc-ps-height">길이</label><input id="doc-ps-height" class="dialog-input" type="number" step="0.1" min="0" /><span class="dialog-unit">mm</span>
-            </div>
-          </div>
-          <div class="page-setup-sections" data-ps-pane="page">
-            <div class="dialog-section">
-              <div class="dialog-section-title">용지 방향</div>
-              <div class="dialog-icon-radio-group">
+            <div class="dialog-section-title">페이지</div>
+            <div class="page-setup-sections">
+              <div class="dialog-section">
+                <div class="dialog-section-title">용지 방향</div>
+                <div class="dialog-icon-radio-group">
                 <label class="icon-radio-card"><input class="icon-radio-input" type="radio" name="doc-ps-orient" value="portrait" id="doc-ps-portrait" /><span class="icon-radio-icon"><svg xmlns="http://www.w3.org/2000/svg" class="orient-icon orient-icon-portrait" width="28" height="36" viewBox="0 0 28 36" aria-hidden="true" focusable="false"><path d="M3 3H25V28L20 33H3Z" fill="var(--ui-surface)" stroke="var(--accent-subtle)" stroke-width="1.5" stroke-linejoin="round" /><path d="M25 28H20V33" fill="none" stroke="var(--accent-subtle)" stroke-width="1.2" stroke-linejoin="round" /><path d="M8.6 26.5L14 12.8L19.4 26.5M10.8 22H17.2" fill="none" stroke="var(--ui-text)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg></span><span class="icon-radio-text">세로</span></label>
                 <label class="icon-radio-card"><input class="icon-radio-input" type="radio" name="doc-ps-orient" value="landscape" id="doc-ps-landscape" /><span class="icon-radio-icon"><svg xmlns="http://www.w3.org/2000/svg" class="orient-icon orient-icon-landscape" width="40" height="28" viewBox="0 0 40 28" aria-hidden="true" focusable="false"><path d="M5 3H35V20L30 25H5Z" fill="var(--ui-surface)" stroke="var(--accent-subtle)" stroke-width="1.5" stroke-linejoin="round" /><path d="M35 20H30V25" fill="none" stroke="var(--accent-subtle)" stroke-width="1.2" stroke-linejoin="round" /><path d="M14.8 21.4L20 10.2L25.2 21.4M17.1 17.2H22.9" fill="none" stroke="var(--ui-text)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg></span><span class="icon-radio-text">가로</span></label>
+                </div>
+              </div>
+              <div class="dialog-section">
+                <div id="doc-ps-paper-title" class="dialog-label">용지 크기</div>
+                <div class="dialog-row"><select id="doc-ps-paper" class="sb-combo dialog-select" aria-label="용지 크기"><option value="A4">A4</option><option value="A3">A3</option><option value="B4">B4</option><option value="B5">B5</option><option value="Letter">Letter</option><option value="Legal">Legal</option><option value="custom">사용자 정의</option></select></div>
+                <div class="dialog-row"><label id="doc-ps-width-label" class="dialog-label" for="doc-ps-width">폭</label><input id="doc-ps-width" class="dialog-input" type="number" step="0.1" min="0" /><span class="dialog-unit">mm</span></div>
+                <div class="dialog-row"><label id="doc-ps-height-label" class="dialog-label" for="doc-ps-height">길이</label><input id="doc-ps-height" class="dialog-input" type="number" step="0.1" min="0" /><span class="dialog-unit">mm</span></div>
               </div>
             </div>
-          <div id="doc-ps-binding-section" class="dialog-section">
+          <div id="doc-ps-binding-section" class="dialog-section" hidden>
             <div id="doc-ps-binding-title" class="dialog-section-title">제본</div>
             <div id="doc-ps-binding-cards" class="dialog-icon-radio-group">
               <label class="icon-radio-card"><input class="icon-radio-input" type="radio" name="doc-ps-binding" value="0" id="doc-ps-single" /><span class="icon-radio-icon"><svg width="24" height="32" viewBox="0 0 24 32" aria-hidden="true" focusable="false"><rect x="1" y="1" width="22" height="30" rx="1.5" fill="var(--ui-surface)" stroke="var(--accent-subtle)" stroke-width="1.2" /><line x1="5" y1="7" x2="19" y2="7" stroke="var(--ui-border-strong)" stroke-width="1" /><line x1="5" y1="10" x2="19" y2="10" stroke="var(--ui-border-strong)" stroke-width="1" /><line x1="5" y1="13" x2="15" y2="13" stroke="var(--ui-border-strong)" stroke-width="1" /></svg></span><span id="doc-ps-single-label" class="icon-radio-text">한쪽</span></label>
               <label class="icon-radio-card"><input class="icon-radio-input" type="radio" name="doc-ps-binding" value="1" id="doc-ps-duplex" /><span class="icon-radio-icon"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect x="1" y="1" width="13" height="30" rx="1.5" fill="var(--ui-surface)" stroke="var(--accent-subtle)" stroke-width="1.2" /><rect x="18" y="1" width="13" height="30" rx="1.5" fill="var(--ui-surface)" stroke="var(--accent-subtle)" stroke-width="1.2" /><line x1="14" y1="4" x2="14" y2="28" stroke="var(--accent-strong)" stroke-width="1.5" stroke-dasharray="2,2" /></svg></span><span id="doc-ps-facing-label" class="icon-radio-text">맞쪽</span></label>
               <label class="icon-radio-card"><input class="icon-radio-input" type="radio" name="doc-ps-binding" value="2" id="doc-ps-top-binding" /><span class="icon-radio-icon"><svg width="24" height="32" viewBox="0 0 24 32" aria-hidden="true" focusable="false"><rect x="1" y="1" width="22" height="13" rx="1.5" fill="var(--ui-surface)" stroke="var(--accent-subtle)" stroke-width="1.2" /><rect x="1" y="18" width="22" height="13" rx="1.5" fill="var(--ui-surface)" stroke="var(--accent-subtle)" stroke-width="1.2" /><line x1="4" y1="15" x2="20" y2="15" stroke="var(--accent-strong)" stroke-width="1.5" stroke-dasharray="2,2" /></svg></span><span id="doc-ps-top-label" class="icon-radio-text">위로</span></label>
             </div>
-            <div id="doc-ps-binding-word" hidden>
-              <div class="dialog-row"><label class="dialog-label" for="doc-ps-multi">여러 페이지</label><select id="doc-ps-multi" class="sb-combo dialog-select"><option value="0">보통</option><option value="1">대칭 여백</option><option value="3">책 접기</option></select></div>
-              <div class="dialog-row"><label class="dialog-label" for="doc-ps-gutter-pos">제본용 여백 위치</label><select id="doc-ps-gutter-pos" class="sb-combo dialog-select"><option value="0">왼쪽</option><option value="2">위쪽</option></select></div>
-            </div>
           </div>
           </div>
           <div class="dialog-section" data-ps-pane="page">
-            <div id="doc-ps-margin-title" class="dialog-section-title">용지 여백</div>
+            <div id="doc-ps-margin-title" class="dialog-section-title">여백</div>
             <div class="dialog-grid dialog-margins">
               <label id="doc-ps-margin-top-label" class="dialog-label" for="doc-ps-top">위쪽</label><input id="doc-ps-top" class="dialog-input" type="number" step="0.1" min="0" /><span class="dialog-unit">mm</span>
               <label id="doc-ps-margin-bottom-label" class="dialog-label" for="doc-ps-bottom">아래쪽</label><input id="doc-ps-bottom" class="dialog-input" type="number" step="0.1" min="0" /><span class="dialog-unit">mm</span>
@@ -4518,6 +4515,7 @@
               <label id="doc-ps-right-label" class="dialog-label" for="doc-ps-right">오른쪽</label><input id="doc-ps-right" class="dialog-input" type="number" step="0.1" min="0" /><span class="dialog-unit">mm</span>
               <label id="doc-ps-gutter-label" class="dialog-label" for="doc-ps-gutter">제본</label><input id="doc-ps-gutter" class="dialog-input" type="number" step="0.1" min="0" /><span id="doc-ps-gutter-unit" class="dialog-unit">mm</span>
             </div>
+            <div id="doc-ps-gutter-pos-row" class="dialog-row" hidden><label id="doc-ps-gutter-pos-label" class="dialog-label" for="doc-ps-gutter-pos">제본용 여백 위치</label><select id="doc-ps-gutter-pos" class="sb-combo dialog-select"><option value="0">왼쪽</option><option value="2">위쪽</option></select></div>
             <div id="doc-ps-facing-row" class="dialog-row" hidden><label class="dialog-checkbox"><input id="doc-ps-facing" type="checkbox" /> 페이지 마주보기</label></div>
           </div>
           <div class="dialog-section" data-ps-pane="layout">
@@ -4525,6 +4523,9 @@
             <div class="dialog-grid dialog-margins">
               <label id="doc-ps-header-label" class="dialog-label" for="doc-ps-header">머리글</label><input id="doc-ps-header" class="dialog-input" type="number" step="0.1" min="0" /><span class="dialog-unit">mm</span>
               <label id="doc-ps-footer-label" class="dialog-label" for="doc-ps-footer">바닥글</label><input id="doc-ps-footer" class="dialog-input" type="number" step="0.1" min="0" /><span class="dialog-unit">mm</span>
+            </div>
+            <div id="doc-ps-binding-word" hidden>
+              <div class="dialog-row"><label class="dialog-label" for="doc-ps-multi">여러 페이지</label><select id="doc-ps-multi" class="sb-combo dialog-select"><option value="0">보통</option><option value="1">대칭 여백</option><option value="3">책 접기</option></select></div>
             </div>
           </div>
           <div class="dialog-section" id="doc-ps-preview-section" data-ps-pane="page">
@@ -4543,6 +4544,43 @@
         <div class="dialog-footer">
           <button type="button" class="dialog-btn" data-dialog-close>취소</button>
           <button id="btn-doc-ps-apply" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="doc-layout-settings-dialog" class="tool-dialog" aria-labelledby="doc-layout-settings-title">
+      <div class="dialog-wrap">
+        <div class="dialog-title"><span id="doc-layout-settings-title">레이아웃 설정</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-body">
+          <div class="dialog-row"><label class="dialog-label" for="doc-ls-orientation">용지 방향</label><select id="doc-ls-orientation" class="sb-combo dialog-select"><option value="portrait">세로</option><option value="landscape">가로</option></select></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-ls-paper">용지 크기</label><select id="doc-ls-paper" class="sb-combo dialog-select"><option value="A4">A4</option><option value="A3">A3</option><option value="B4">B4</option><option value="B5">B5</option><option value="Letter">Letter</option><option value="Legal">Legal</option><option value="custom">사용자 정의</option></select></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-ls-width">너비</label><input id="doc-ls-width" class="dialog-input" type="number" min="1" max="558.8" step="0.1" /><span class="dialog-unit">mm</span></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-ls-height">높이</label><input id="doc-ls-height" class="dialog-input" type="number" min="1" max="558.8" step="0.1" /><span class="dialog-unit">mm</span></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-ls-top">위쪽 여백</label><input id="doc-ls-top" class="dialog-input" type="number" min="0" max="558.8" step="0.1" /><span class="dialog-unit">mm</span></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-ls-bottom">아래쪽 여백</label><input id="doc-ls-bottom" class="dialog-input" type="number" min="0" max="558.8" step="0.1" /><span class="dialog-unit">mm</span></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-ls-left">왼쪽 여백</label><input id="doc-ls-left" class="dialog-input" type="number" min="0" max="558.8" step="0.1" /><span class="dialog-unit">mm</span></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-ls-right">오른쪽 여백</label><input id="doc-ls-right" class="dialog-input" type="number" min="0" max="558.8" step="0.1" /><span class="dialog-unit">mm</span></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-ls-columns">단</label><select id="doc-ls-columns" class="sb-combo dialog-select"><option value="1">하나</option><option value="2">둘</option><option value="3">셋</option></select></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-ls-line-numbers">줄 번호</label><select id="doc-ls-line-numbers" class="sb-combo dialog-select"><option value="">없음</option><option value="continuous">연속</option><option value="newPage">페이지마다 다시 시작</option><option value="newSection">구역마다 다시 시작</option></select></div>
+          <div class="dialog-row"><label class="dialog-label" for="doc-ls-text-direction">텍스트 방향</label><select id="doc-ls-text-direction" class="sb-combo dialog-select"><option value="ltr">왼쪽에서 오른쪽</option><option value="rtl">오른쪽에서 왼쪽</option></select></div>
+          <div class="dialog-status-row"><span id="doc-layout-settings-status" class="dialog-status" role="status" aria-live="polite"></span></div>
+        </div>
+        <div class="dialog-footer">
+          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
+          <button id="btn-doc-layout-settings-ok" type="button" class="dialog-btn dialog-btn-primary">확인</button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="doc-clipart-dialog" class="tool-dialog" aria-labelledby="doc-clipart-title">
+      <div class="dialog-wrap">
+        <div class="dialog-title"><span id="doc-clipart-title">클립아트</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
+        <div class="dialog-body">
+          <div id="doc-clipart-grid" class="slide-wa-grid" role="group" aria-label="클립아트"></div>
+          <div class="dialog-status-row"><span id="doc-clipart-status" class="dialog-status" role="status" aria-live="polite"></span></div>
+        </div>
+        <div class="dialog-footer">
+          <button type="button" class="dialog-btn" data-dialog-close>취소</button>
         </div>
       </div>
     </dialog>
@@ -7817,6 +7855,9 @@
     <script src="./export-dialog.js"></script>
     <script src="./toolbar-scroll.js"></script>
     <script src="./sheet-fn-dialog.js"></script>
+    <script src="./doc-clipart.js"></script>
+    <script src="./doc-ribbon-identical.js"></script>
+    <script src="./doc-pen.js"></script>
     <script src="./ribbon-chrome.js"></script>
     <script src="./ribbon-home.js"></script>
     <script src="./ribbon-tabs.js"></script>

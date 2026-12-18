@@ -358,10 +358,11 @@
       setTxt("doc-ps-header-label", hwp || pages ? "머리말" : "머리글");
       setTxt("doc-ps-footer-label", hwp || pages ? "꼬리말" : "바닥글");
       setTxt("doc-ps-gutter-label", hwp ? "제본" : "제본용 여백");
-      show("doc-ps-binding-section", !pages);
+      show("doc-ps-binding-section", hwp);
       show("doc-ps-binding-title", hwp);
       show("doc-ps-binding-cards", hwp);
       show("doc-ps-binding-word", !hwp && !pages);
+      show("doc-ps-gutter-pos-row", !hwp && !pages);
       for (const id of ["doc-ps-gutter-label", "doc-ps-gutter", "doc-ps-gutter-unit"]) show(id, !pages);
       show("doc-ps-facing-row", pages);
       setTxt("doc-ps-layout-title", hwp || pages ? "머리말·꼬리말" : "머리글 및 바닥글");

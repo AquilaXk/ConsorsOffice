@@ -251,12 +251,10 @@
 
     attachSizeMenu(byId("doc-font-size-input"));
 
-    const up = makeInsetButton("eo-home-text-btn", "글자 크기 크게", null, "글자 크기 크게");
-    up.textContent = "A+";
+    const up = makeInsetButton("eo-home-icon-btn", "글꼴 크기 크게", "font-size-up", "글꼴 크기 크게");
     up.id = "btn-doc-home-size-up";
     up.addEventListener("click", () => byId("btn-size-up")?.click());
-    const down = makeInsetButton("eo-home-text-btn", "글자 크기 작게", null, "글자 크기 작게");
-    down.textContent = "A-";
+    const down = makeInsetButton("eo-home-icon-btn", "글꼴 크기 작게", "font-size-down", "글꼴 크기 작게");
     down.id = "btn-doc-home-size-down";
     down.addEventListener("click", () => byId("btn-size-down")?.click());
     const fontDialog = makeInsetButton("eo-home-icon-btn", "글꼴", "text-cursor", "글꼴…");

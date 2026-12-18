@@ -1657,18 +1657,9 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
   display: flex;
   align-items: center;
   gap: var(--ribbon-btn-gap);
-  height: calc(var(--ribbon-body-height) - var(--ribbon-group-label-height));
+  height: var(--ribbon-body-height);
 }
-.eo-ribbon-tab-group-label {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: var(--ribbon-group-label-height);
-  font-size: var(--ribbon-group-label-size);
-  line-height: var(--ribbon-group-label-height);
-  color: var(--ui-text-muted);
-  white-space: nowrap;
-}
+.eo-ribbon-tab-group-label { display: none; }
 .eo-ribbon-btn {
   position: relative;
   display: inline-flex;
@@ -2171,4 +2162,45 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
   height: var(--ribbon-compact-height);
   min-height: var(--ribbon-compact-height);
 }
+/* DOC 참조 동일화: 위치·펜 메뉴, 클립아트 갤러리, 잉크 레이어, 변경 내용 표시 콤보. */
+#doc-ribbon-markup-wrap { flex: 0 0 auto; width: 200px; }
+#doc-ribbon-markup-wrap .custom-select { width: 100%; }
+.doc-position-menu, .doc-pen-menu {
+  position: fixed;
+  z-index: 12000;
+  min-width: var(--space-12);
+  max-width: calc(var(--space-12) * 10);
+  max-height: calc(var(--space-12) * 16);
+  overflow-y: auto;
+}
+.doc-position-menu[hidden], .doc-pen-menu[hidden] { display: none; }
+.doc-position-menu .md-item, .doc-pen-menu .md-item { min-height: var(--ribbon-home-menu-row-height); padding: var(--space-1) var(--space-8); }
+#eo-ribbon-tab-body .eo-ribbon-btn[aria-expanded="true"] { background: var(--ui-active); }
+#doc-layout-settings-dialog { width: min(460px, calc(100vw - 32px)); }
+#doc-layout-settings-dialog .dialog-body { padding: var(--space-4) var(--space-6); }
+#doc-layout-settings-dialog .dialog-row { margin-bottom: var(--space-3); }
+#doc-layout-settings-dialog .dialog-label { min-width: 84px; }
+#doc-layout-settings-dialog .dialog-input { width: 104px; box-sizing: border-box; }
+#doc-clipart-dialog { width: min(560px, calc(100vw - 32px)); }
+#doc-clipart-dialog .dialog-body { max-height: calc(100vh - 200px); overflow-y: auto; }
+#doc-clipart-dialog .slide-wa-grid .dialog-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: auto;
+  min-height: var(--space-12);
+  padding: var(--space-2);
+  gap: var(--space-1);
+  font-size: var(--font-size-xs);
+}
+#doc-clipart-dialog .eo-clipart-svg { width: var(--icon-size-ribbon); height: var(--icon-size-ribbon); }
+.eo-clipart-caption { font-size: var(--font-size-xs); line-height: 1; white-space: nowrap; }
+#doc-editor .eo-doc-clipart svg { width: 96px; height: 96px; display: block; }
+#doc-editor .eo-doc-clipart { display: inline-block; margin: 6px 0; }
+.doc-scroll-container { position: relative; }
+.doc-ink-layer { position: absolute; z-index: 5; pointer-events: none; overflow: visible; }
+#app[data-eo-pen-active="true"] .doc-ink-layer { pointer-events: auto; touch-action: none; }
+#app[data-eo-pen-active="true"] .doc-ink-layer path { pointer-events: stroke; }
+.doc-ink-layer path[data-eo-ink-selected="true"] { stroke-dasharray: 5 3; }
 

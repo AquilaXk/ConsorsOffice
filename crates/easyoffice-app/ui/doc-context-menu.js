@@ -285,7 +285,7 @@
       };
       return [
         { label: "잘라내기", icon: "cut", shortcut: "Ctrl+X", edits: true, run: () => { if (!refuseEditIfBlocked()) runClipboardCommand?.("clip-cut", runWithUndo); } },
-        { label: "복사", icon: "copy", shortcut: "Ctrl+C", edits: false, run: () => runClipboardCommand?.("clip-copy", runWithUndo) },
+        { label: "복사하기", icon: "copy", shortcut: "Ctrl+C", edits: false, run: () => runClipboardCommand?.("clip-copy", runWithUndo) },
         { label: "붙여넣기", icon: "paste", shortcut: "Ctrl+V", edits: true, run: () => { if (!refuseEditIfBlocked()) runClipboardCommand?.("clip-paste", runWithUndo); } },
         {
           label: "붙여넣기 옵션", edits: true,
@@ -299,14 +299,21 @@
         { sep: true },
         { label: "글꼴…", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_FONT_DIALOG__?.open(getDocRuns?.(), document); } },
         { label: "단락…", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_LINE_SPACING__?.openParagraphDialog(document, getDocRuns?.()); } },
+        { sep: true },
         { label: "텍스트 방향…", icon: "text-direction", edits: true, run: () => toggleTextDirection() },
+        { sep: true },
         { label: "기호 삽입…", icon: "symbols", edits: true, run: openSymbol },
         { sep: true },
         { label: "하이퍼링크", icon: "link", shortcut: "Ctrl+K", edits: true, run: () => { if (!refuseEditIfBlocked()) getDocLink?.()?.open?.(); } },
         { sep: true },
         { label: "새 메모…", icon: "new-note", edits: true, run: () => { if (!refuseEditIfBlocked()) host.__EASYOFFICE_DOC_NOTES_API__?.openNewCommentDialog?.(); } },
         { sep: true },
-        { label: "자동 완성…", icon: "autocomplete", edits: true, run: () => { if (refuseEditIfBlocked()) return; document.getElementById("btn-copilot-ghost")?.click(); } },
+        {
+          label: "자동 완성", icon: "autocomplete", edits: true,
+          sub: [
+            { label: "텍스트 예측", edits: true, run: () => { if (refuseEditIfBlocked()) return; document.getElementById("btn-copilot-ghost")?.click(); } },
+          ],
+        },
       ];
     }
 
@@ -446,7 +453,7 @@
         }
         if (entry.sub) {
           hasSub = true;
-          nodes.push(makeSubmenu({ label: entry.label, edits: entry.edits, items: entry.sub }, editBlocked));
+          nodes.push(makeSubmenu({ label: entry.label, icon: entry.icon, edits: entry.edits, items: entry.sub }, editBlocked));
         } else {
           nodes.push(makeItem(entry, editBlocked));
         }

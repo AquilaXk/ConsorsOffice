@@ -22,6 +22,9 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_PROFILE_DEV_DEBUG: "0"
   CARGO_PROFILE_TEST_DEBUG: "0"
+  # Retry transient registry/network failures instead of failing the gate on a single dropped connection.
+  CARGO_NET_RETRY: "10"
+  npm_config_fetch_retries: "10"
 
 # The desktop shell crate (crates/easyoffice-desktop, Tauri v2: WebView2 on Windows, WKWebView on
 # macOS, WebKitGTK on Linux) is excluded from the cross-platform engine gates and verified on its own in
@@ -172,6 +175,90 @@ jobs:
 
       - name: Run Rust engine self-test
         run: cargo run -p easyoffice-app -- --self-test
+
+  # Platform-specific Rust gates keep engine compilation, lint and tests covered on each supported OS.
+  # The desktop shell crate is excluded here as in `checks-rust`; its OS-specific build, lint and tests
+  # run in the Linux and Windows packaging jobs with the platform toolchain and webview packages.
+  rust-linux:
+    name: rust-linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js for the rhwp checkout script
+        uses: ./.github/actions/setup-node-ci
+        with:
+          node-version: "22"
+
+      # Cargo reads the manifest of every workspace dependency, including the desktop shell's rhwp path (PD-142).
+      - name: Check out the pinned rhwp upstream (sparse, shallow)
+        run: node scripts/checkout-rhwp.mjs
+
+      - name: Set up the pinned Rust toolchain (PD-147)
+        id: rust
+        uses: ./.github/actions/setup-rust
+
+      - name: Cache Rust dependencies and build artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: rust-${{ steps.rust.outputs.version }}
+          save-if: ${{ github.event_name != 'pull_request' }}
+
+      - name: Check Rust toolchain version
+        run: cargo --version && rustc --version
+
+      - name: Run Rust Clippy lint gate across workspace
+        run: cargo clippy --workspace --exclude easyoffice-desktop --all-targets -- -D warnings
+
+      - name: Run Rust workspace test suite
+        run: cargo test --workspace --exclude easyoffice-desktop
+
+  rust-windows:
+    name: rust-windows
+    runs-on: windows-latest
+    # Cold workspace check plus engine tests; the Rust cache saves only on success, so allow a cold run to finish.
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js for the editor bundle and the rhwp checkout script
+        uses: ./.github/actions/setup-node-ci
+        with:
+          node-version: "22"
+          cache: "true"
+
+      - name: Check out the pinned rhwp upstream (sparse, shallow)
+        run: node scripts/checkout-rhwp.mjs
+
+      # The desktop shell embeds the editor bundle, so the workspace check needs it built first.
+      - name: Build the hwp-studio editor bundle (npm ci --ignore-scripts, vite build, static checks)
+        run: node scripts/build-hwp-studio.mjs
+
+      - name: Set up the pinned Rust toolchain (PD-147)
+        id: rust
+        uses: ./.github/actions/setup-rust
+
+      - name: Cache Rust dependencies and build artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: rust-${{ steps.rust.outputs.version }}
+          save-if: ${{ github.event_name != 'pull_request' }}
+
+      - name: Check Rust toolchain version
+        run: cargo --version && rustc --version
+
+      - name: Check the Rust workspace and all targets (Windows)
+        run: cargo check --workspace --all-targets
+
+      - name: Run Rust workspace test suite (Windows)
+        run: cargo test --workspace
 
   # Static analysis runs in parallel with the OS jobs, after the coverage reports exist. A missing
   # token (fork pull requests) skips the scan; an analysis failure fails the run.
@@ -454,16 +541,17 @@ jobs:
             [[ "$archs" == *"arm64"* && "$archs" == *"x86_64"* ]] || { echo "missing universal slice in $ext"; exit 1; }
           done
 
-  # The WebUI in a real WebKit, the engine of the macOS web view (PD-281). The Node suites run the page in a test
-  # double whose NodeList is an array; this job drives the page served by `easyoffice-app --serve` with real focus, key,
-  # mouse and clipboard events. The `verify` job builds the desktop shell, not the engine binary, so there is no build
-  # to reuse: a debug build of `easyoffice-app` alone. `playwright-core` is not a repository dependency; the pinned
-  # version is installed into a temporary directory here, and a missing browser or binary fails the job.
-  # As the suite grew to ~400 steps (~58 min single-runner, hitting the 60 min ceiling), `EO_SHARD=i/4` splits steps
-  # round-robin across 4 macOS shards (~14-15 min of steps + ~2 min setup per shard; PD-469).
+  # The WebUI in a real WebKit (PD-281). The Node suites run the page in a test double whose NodeList is an array;
+  # this job drives the page served by `easyoffice-app --serve` with real focus, key, mouse and clipboard events.
+  # The `verify` job builds the desktop shell, not the engine binary, so there is no build to reuse: a debug build of
+  # `easyoffice-app` alone. The browser driver is not a repository dependency; the pinned version is installed into a
+  # temporary directory here, and a missing browser or binary fails the job. The browser build is the same on every OS,
+  # so the shards run on Linux runners where runner acquisition is reliable. As the suite grew to ~400 steps
+  # (~58 min single-runner, hitting the 60 min ceiling), `EO_SHARD=i/4` splits steps round-robin across 4 shards
+  # (~14-15 min of steps + ~2 min setup per shard; PD-469).
   webkit-dom:
     name: webkit-dom (${{ matrix.shard }}/4)
-    runs-on: macos-15
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -532,6 +620,21 @@ jobs:
             ${{ runner.temp }}/pw-browsers
           key: webkit-${{ runner.os }}-${{ runner.arch }}-pw-${{ env.PLAYWRIGHT_VERSION }}
 
+      - name: Install the system libraries of the WebKit build
+        run: |
+          set -euo pipefail
+          printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::Timeout "30";' 'Acquire::https::Timeout "30";' \
+            | sudo tee /etc/apt/apt.conf.d/80-ci-network > /dev/null
+          sudo rm -f /var/lib/man-db/auto-update
+          for attempt in 1 2 3; do
+            if sudo timeout -k 10 120 apt-get update -qq && timeout -k 10 480 node "$RUNNER_TEMP/pw/node_modules/playwright-core/cli.js" install-deps webkit; then
+              exit 0
+            fi
+            echo "playwright install-deps attempt ${attempt}/3 failed; retrying..." >&2
+            sleep $((attempt * 5))
+          done
+          exit 1
+
       - name: Run the WebKit DOM suite (shard ${{ matrix.shard }}/4)
         env:
           EO_APP: ${{ github.workspace }}/target/debug/easyoffice-app
@@ -549,10 +652,10 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-  # The screen zoom steps of the WebKit suite (`scripts/webkit-dom/zoom.mjs`) on Linux. The macOS job above runs the whole suite
-  # in the WebKit of the macOS image; the Linux build of the same engine is where CSS `zoom` is least certain, so only those
-  # steps run here (EO_ONLY=zoom), against the same debug build of the engine. The browser is the Playwright WebKit for Ubuntu
-  # 22.04, a WebKitGTK-family build; the system libraries it needs come from `install-deps`.
+  # The screen zoom steps of the WebKit suite (`scripts/webkit-dom/zoom.mjs`) as a focused check on the older Ubuntu
+  # baseline the release packages build on. The sharded job above already runs the whole suite on Linux, and CSS `zoom` is
+  # where that engine is least certain, so those steps also run alone here (EO_ONLY=zoom), against the same debug build of
+  # the engine. The system libraries the browser build needs come from `install-deps`.
   webkit-dom-linux:
     name: webkit-dom-linux
     runs-on: ubuntu-22.04

@@ -8987,3 +8987,17 @@
 - **Alternatives rejected** 레거시 메뉴 DOM의 숨은 갤러리 항목을 시험에서 직접 누르기(보이는 경로 없음), `수식` 단추 전체를 갤러리 전용으로 바꾸기(Alt+=와 같은 제자리 수식 진입 동작을 클릭에서 잃음), 숨긴 눈금자의 빈 열을 그대로 두기(썸네일 열 옆 20px 여백).
 - **Verified by** 로컬 재현 5건과 수정 뒤 해당 단계 5건 통과, `node --test scripts/test-webui-doc-identical-pd515.mjs`, 전체 검증은 `.scratch/report-ci-webkit-dom-1218.md`에 적는다.
 - **Revisit when** 참조 화면의 `수식` 단추가 갤러리만 여는 드롭다운으로 바뀌거나, Pages 창에서 눈금자 기본 표시를 다시 결정할 때.
+
+## PD-520: 크로스플랫폼 CI 시험 매트릭스
+
+- **Status** Accepted. 워크플로: `.github/workflows/ci.yml`, 문서: `docs/policy-decisions.md`.
+- **Context** 기존 CI는 macOS 러너에서 WebKit DOM 시험 4샤드를 돌렸는데, 러너 확보 실패로 취소되는 일이 반복됐다. 또한 엔진 크레이트의 Rust lint·시험은 Linux 작업에만, 데스크톱 셸은 OS별 패키징 작업에만 묶여 있어 Windows·Linux의 Rust 회귀를 빠르게 드러내는 전용 작업이 없었다.
+- **Decision (`PD-520`)**
+  1. `rust-linux`와 `rust-windows` 작업을 추가한다. Linux는 고정 툴체인으로 워크스페이스 Clippy(`-D warnings`, 데스크톱 셸 제외)와 워크스페이스 시험을 실행하고, Windows는 에디터 번들을 준비한 뒤 `cargo check --workspace --all-targets`와 워크스페이스 시험을 실행한다. 데스크톱 셸의 OS별 빌드·lint·시험은 기존 Linux·Windows 패키징 작업이 계속 맡는다.
+  2. WebKit DOM 시험 4샤드는 macOS 대신 Linux 러너에서 실행하고, 브라우저 빌드에 필요한 시스템 라이브러리는 작업 안에서 설치한다. 브라우저 빌드는 플랫폼 웹뷰가 아니라 어느 OS에서나 같은 빌드이므로 시험 충실도 손실이 없다. 샤드 수 4, 실패 캡처 업로드, 캐시 저장 정책은 유지한다. Linux의 좁은 zoom 전용 작업은 유지한다.
+  3. 모든 매트릭스는 `fail-fast: false`로 두고, 같은 ref의 이전 실행은 PR에서만 취소하며 main 실행은 취소하지 않는다. 모든 작업에 명시적 `timeout-minutes`를 두고, Cargo·npm 네트워크 재시도를 환경 변수로 올린다.
+- **Why** Linux·Windows에서 Rust와 브라우저 시험을 빠르고 안정적으로 돌리면 플랫폼별 회귀를 패키징 전에 잡고, 러너 확보 실패로 인한 취소를 줄인다.
+- **Trade-offs** 새 Rust 작업은 기존 Linux 엔진 검사 및 Windows 패키징 작업과 일부 범위가 겹친다. Windows 작업은 에디터 번들을 먼저 빌드해야 하므로 몇 분이 더 든다. Linux 브라우저 시험은 시스템 라이브러리 설치 단계가 필요하다.
+- **Alternatives rejected** macOS 샤드를 유지(러너 확보 실패 반복), macOS 소규모 부분 작업 유지(하네스에 macOS 전용 동작 없음), Windows 데스크톱 셸을 새 작업에서 다시 빌드(기존 패키징 작업과 중복), 실패한 샤드가 형제 샤드를 취소하게 두기(결과 은폐).
+- **Verified by** 워크플로 YAML 구문 검사, 관련 워크플로·툴체인·샤드 단위 시험, 저장소 위생·커밋 메시지 가드. 호스팅 Windows·Linux 러너의 실제 작업 통과는 push CI에서 확인한다.
+- **Revisit when** Linux 러너의 브라우저 시험 시간이 샤드 수 조정을 요구하거나, Windows에서 데스크톱 셸 전용 Rust 작업을 분리할 필요가 생길 때.

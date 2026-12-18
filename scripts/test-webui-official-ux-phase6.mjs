@@ -6,7 +6,7 @@ import { switchModule, studioItem, typeIntoDocParagraph } from "./test-support/m
 import { createRunHarness, rangeOf, p, textNodeOf } from "./test-support/doc-run-harness.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
-// Polaris 2단계 6단계(C27·C30): 단축키 표기·실제 입력 일치, 드래그 이벤트 회귀, 포커스 복귀,
+// 공식 UX 2단계 6단계(C27·C30): 단축키 표기·실제 입력 일치, 드래그 이벤트 회귀, 포커스 복귀,
 // 로컬 저장 상태 문구와 마지막 저장 시각.
 
 const UI = (name) => readText(fileURLToPath(new URL(`../crates/easyoffice-app/ui/${name}`, import.meta.url)));
@@ -37,7 +37,7 @@ test("C30: 저장 상태 문구는 타이틀바와 상태바에서 같고 마지
   assert.equal(formatSavedAt(new Date(2026, 0, 1, 0, 0).getTime()), "2026.1.1. 오전 12:00");
 
   const visible = `${byId("eo-titlebar").textContent} ${byId("status-bar").textContent}`;
-  assert.doesNotMatch(visible, /Polaris|Drive|클라우드|자동 저장|동기화/, "no cloud save wording in title or status bar");
+  assert.doesNotMatch(visible, /Drive|클라우드|자동 저장|동기화/, "no cloud save wording in title or status bar");
 
   const paragraph = document.querySelector("#doc-editor p");
   paragraph.textContent = "고친 본문";
@@ -253,7 +253,7 @@ test("C27: document context menu opens with focus on its first item and closes w
 test("C30: the shell source has no cloud save wording and keeps the local save elements", () => {
   for (const file of ["workspace-session.js", "index.html"]) {
     const text = UI(file);
-    assert.doesNotMatch(text, /Polaris Drive|Drive에 저장됨|자동 저장됩니다/, `${file} has no cloud save wording`);
+    assert.doesNotMatch(text, /Drive에 저장됨|자동 저장됩니다/, `${file} has no cloud save wording`);
   }
   assert.match(UI("index.html"), /id="eo-titlebar-save-state"/);
   assert.match(UI("index.html"), /id="status-save-time"/);

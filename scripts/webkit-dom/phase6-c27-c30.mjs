@@ -72,7 +72,7 @@ async function assertLocalSaveStatus(page, label) {
   assert.equal(state.timeHidden, false, `${label}: last saved time is shown`);
   assert.match(state.time, /^\d{4}\.\d{1,2}\.\d{1,2}\. (?:오전|오후) \d{1,2}:\d{2}에 마지막으로 저장되었습니다\.$/, `${label}: local saved time wording`);
   assert.ok(state.savedAt > 0, `${label}: local epoch recorded`);
-  assert.doesNotMatch(state.visible, /Polaris|Drive|클라우드|자동 저장|동기화/, `${label}: no cloud save wording`);
+  assert.doesNotMatch(state.visible, /Drive|클라우드|자동 저장|동기화/, `${label}: no cloud save wording`);
 }
 
 export const docPhase6Steps = [

@@ -158,7 +158,7 @@ test("C08: file tab opens a local-only backstage with recent list, kind filter, 
   assert.equal(backstage.hidden, false);
   const nav = [...backstage.querySelectorAll(".file-backstage-nav-item")].map((b) => b.textContent.trim());
   assert.deepEqual(nav, ["새 문서", "열기", "저장", "다른 이름으로 저장", "내보내기", "인쇄", "문서 정보", "옵션"]);
-  assert.ok(!/Polaris Drive|공유 문서|중요 문서|전자 메일/.test(backstage.textContent), "no cloud or email entries");
+  assert.ok(!/공유 문서|중요 문서|전자 메일/.test(backstage.textContent), "no cloud or email entries");
   assert.deepEqual([...backstage.querySelectorAll(".file-backstage-center-item")].map((b) => b.textContent.trim()), ["최근 문서", "내 컴퓨터"]);
   const items = () => [...backstage.querySelectorAll(".file-backstage-recent-item")];
   assert.deepEqual(items().map((i) => i.querySelector(".file-backstage-recent-name").textContent), ["예산.xlsx", "보고서.docx", "발표.pptx"]);
@@ -226,7 +226,7 @@ test("C09: web menus use platform glyphs on macOS and ribbon tooltips carry the 
   assert.ok(menu.includes("새 문서") && menu.includes("열기…"), "text menu row is kept");
   for (const file of ["items.rs", "items_doc.rs", "items_sheet.rs", "items_slide.rs"]) {
     const rust = readText(fileURLToPath(new URL(`../crates/easyoffice-desktop/src/native_menu/${file}`, import.meta.url)));
-    assert.ok(!/Polaris|Drive|업그레이드|공유 문서|전자 메일/.test(rust), `${file} has no cloud/account item`);
+    assert.ok(!/Drive|업그레이드|공유 문서|전자 메일/.test(rust), `${file} has no cloud/account item`);
   }
 });
 

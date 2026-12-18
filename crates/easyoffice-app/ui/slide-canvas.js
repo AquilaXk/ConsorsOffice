@@ -14,8 +14,16 @@
   });
   const SHAPE_LABELS = Object.freeze({
     rect: "직사각형", roundRect: "모서리가 둥근 직사각형", ellipse: "타원",
-    rightArrow: "오른쪽 화살표", callout: "설명선", diamond: "마름모",
-    triangle: "삼각형", line: "선", star5: "별",
+    rightArrow: "오른쪽 화살표", leftArrow: "왼쪽 화살표", callout: "사각형 설명선",
+    roundCallout: "둥근 설명선", cloudCallout: "구름 설명선", diamond: "마름모",
+    triangle: "삼각형", line: "선", lineArrow: "화살표", diagonalLine: "대각선",
+    diagonalArrow: "대각선 화살표", doubleArrow: "양방향 화살표", elbowConnector: "꺾인 연결선",
+    elbowArrow: "꺾인 화살표", curvedArrow: "곡선 화살표", uTurnArrow: "U턴 화살표",
+    curvedConnector: "곡선 연결선", arc: "호", wave: "물결", cloud: "구름",
+    parallelogram: "평행 사변형", trapezoid: "사다리꼴", pentagon: "오각형",
+    hexagon: "육각형", heptagon: "칠각형", octagon: "팔각형", star4: "별 4개",
+    star5: "별 5개", star6: "별 6개", star8: "별 8개", cross: "십자형",
+    plus: "더하기", chevron: "갈매기형", plaque: "명패",
   });
   const CHART_LABELS = Object.freeze({
     column: "묶은 세로 막대형", bar: "묶은 가로 막대형", line: "꺾은선형", pie: "원형", scatter: "분산형",
@@ -23,9 +31,10 @@
   });
   // The slide transitions by their file name, with the names of the Korean presentation program's 화면 전환 list.
   const TRANSITION_LABELS = Object.freeze({
-    none: "없음", fade: "페이드", push: "밀기", wipe: "닦아내기", split: "분할", cover: "덮기", pull: "벗기기", zoom: "확대/축소", randomBar: "무작위 선",
-    blinds: "블라인드", checker: "체커보드", comb: "빗", clock: "시계", wedge: "쐐기", shape: "도형", dissolve: "디졸브", newsflash: "속보",
-    cube: "상자", rotate: "회전", flip: "뒤집기", gallery: "갤러리", doors: "문", window: "창", vortex: "소용돌이", ripple: "물결", honeycomb: "벌집", flash: "밝기 변화",
+    none: "없음", dissolve: "자르기", fade: "밝기 변화", push: "밀어내기", wipe: "닦아내기", split: "나누기", zoom: "나타내기",
+    blinds: "실선 무늬", shape: "도형", pull: "당기기", cover: "덮기", newsflash: "깜빡이기", flip: "넘어지기", gallery: "늘어뜨리기", doors: "커튼",
+    randomBar: "무작위 선", checker: "체커보드", comb: "빗", clock: "시계", wedge: "쐐기", cube: "상자", rotate: "회전",
+    window: "창", vortex: "소용돌이", ripple: "물결", honeycomb: "벌집", flash: "밝기 변화",
   });
   const TRANSITIONS = new Set(Object.keys(TRANSITION_LABELS));
   const ELEMENT_KINDS = new Set(["textbox", "shape", "image", "table", "chart"]);

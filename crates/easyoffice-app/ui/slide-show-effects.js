@@ -105,22 +105,10 @@
         const axis = a.direction === "top" || a.direction === "bottom" ? "to bottom" : "to right";
         return steps((t) => ({ maskImage: `repeating-linear-gradient(${axis}, #000 0, #000 ${pct(t * 20)}, transparent ${pct(t * 20)}, transparent 20%)` }), base, entering);
       }
-      case "checkerboard":
-        return steps((t) => ({ maskImage: `repeating-conic-gradient(#000 0% ${pct(t * 25)}, transparent ${pct(t * 25)} 50%)` }), base, entering);
-      case "wedge":
-        return steps((t) => ({ maskImage: `conic-gradient(from 0deg at 50% 50%, #000 0deg ${Math.round(t * 180)}deg, transparent ${Math.round(t * 180)}deg ${Math.round(360 - t * 180)}deg, #000 ${Math.round(360 - t * 180)}deg 360deg)` }), base, entering);
       case "swivel": {
         const flat = { transform: `${base} scaleX(0)`, opacity: 0.2, visibility: "visible" };
         const full = { transform: base, opacity: 1, visibility: "visible" };
         return entering ? [flat, full] : leaving([full, flat]);
-      }
-      case "bounce": {
-        const drop = Math.round((cr.height || 60) * 0.3);
-        const start = { transform: `translateY(${-drop}px) ${base}`, opacity: 0, visibility: "visible" };
-        const mid1 = { transform: `${base}`, opacity: 1, visibility: "visible" };
-        const mid2 = { transform: `translateY(${Math.round(-drop * 0.35)}px) ${base}`, opacity: 1, visibility: "visible" };
-        const end = { transform: base, opacity: 1, visibility: "visible" };
-        return entering ? [start, mid1, mid2, end] : leaving([end, mid2, start]);
       }
       case "pulse":
         return [{ transform: base }, { transform: `${base} scale(1.05)` }, { transform: base }];

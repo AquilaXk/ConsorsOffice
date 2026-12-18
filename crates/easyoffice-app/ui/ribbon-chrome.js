@@ -349,40 +349,48 @@
     },
     SLIDE: {
       insert: [
-        group("미디어", [
-          cmd("비디오", "video", SLIDE("insert-video")),
-          cmd("오디오", "audio", SLIDE("insert-audio")),
+        group("슬라이드", [
+          cmd("새\n슬라이드", "slide-new", "#btn-add-slide", { dropdown: true, dropdownCommand: "slide.new-slide-menu" }),
+          cmd("레이아웃", "slide-layout", COMMAND("slide.layout-menu"), { dropdown: true }),
+          cmd("다시\n설정", "slide-reset", SLIDE("slide-reset")),
         ]),
-        group("표와 개체", [
+        group("삽입", [
           cmd("표", "table", TOOLBAR("data-studio-cmd", "insert-table"), { dropdown: true }),
+          cmd("그림", "image", SLIDE("insert-picture"), { dropdown: true, dropdownCommand: "slide.picture-menu" }),
+          cmd("클립아트", "clipart", COMMAND("slide.clipart-gallery")),
           cmd("도형", "shape", TOOLBAR("data-studio-cmd", "insert-shape"), { dropdown: true }),
-          cmd("그림", "image", SLIDE("insert-picture")),
-          cmd("텍스트\n상자", "text-box", COMMAND("slide.insert-textbox")),
+          cmd("차트", "chart-bar", COMMAND("slide.insert-chart"), { dropdown: true, dropdownCommand: "slide.chart-menu" }),
+          cmd("비디오", "video", SLIDE("insert-video"), { dropdown: true, dropdownCommand: "slide.video-menu" }),
+          cmd("오디오", "audio", SLIDE("insert-audio"), { dropdown: true, dropdownCommand: "slide.audio-menu" }),
+        ]),
+        group("링크", [
+          cmd("하이퍼\n링크", "link", TOOLBAR("data-studio-cmd", "insert-link"), { needs: "slide-object" }),
+          cmd("실행", "action-run", SLIDE("action-dialog"), { needs: "slide-object" }),
         ]),
         group("텍스트", [
-          cmd("머리글 및\n바닥글", "header", SLIDE("header-footer"), { dropdown: true }),
+          cmd("머리글/바닥글", "header", SLIDE("header-footer")),
+          cmd("텍스트\n상자", "text-box", COMMAND("slide.insert-textbox"), { dropdown: true, dropdownCommand: "slide.textbox-menu" }),
           cmd("날짜 및\n시간", "datetime", SLIDE("header-footer")),
           cmd("슬라이드\n번호", "hash", SLIDE("header-footer")),
         ]),
-        group("기호와 링크", [
-          cmd("하이퍼\n링크", "link", TOOLBAR("data-studio-cmd", "insert-link")),
-          cmd("실행", "action-run", SLIDE("action-dialog")),
-          cmd("수식", "equation", SLIDE("insert-equation")),
-          cmd("기호", "symbols", TOOLBAR("data-studio-cmd", "mod-symbol")),
+        group("기호", [
+          cmd("기호", "symbols", TOOLBAR("data-studio-cmd", "mod-symbol"), { dropdown: true, needs: "slide-text" }),
         ]),
       ],
       design: [
         group("디자인", [
-          cmd("슬라이드\n크기", "slide-size", SLIDE("slide-size")),
+          cmd("슬라이드\n크기", "slide-size", SLIDE("slide-size"), { dropdown: true, dropdownCommand: "slide.size-menu" }),
           cmd("배경 서식", "slide-background", SLIDE("format-background")),
-          cmd("색", "slide-colors", SLIDE("color-scheme")),
-          cmd("배경\n스타일", "image", SLIDE("theme-gallery")),
-          cmd("효과", "slide-effects", SLIDE("theme-gallery")),
+        ]),
+        group("테마", [
+          cmd("색", "slide-colors", SLIDE("color-scheme"), { dropdown: true, dropdownCommand: "slide.colors-menu" }),
+          cmd("배경\n스타일", "slide-background-style", SLIDE("theme-gallery"), { dropdown: true, dropdownCommand: "slide.bgstyle-menu" }),
+          cmd("효과", "slide-effects", COMMAND("slide.effects-menu"), { dropdown: true, dropdownCommand: "slide.effects-menu" }),
         ]),
       ],
       transition: [
         group("화면 전환", [
-          cmd("미리 보기", "slideshow-start", SLIDE("transition-preview")),
+          cmd("미리보기", "slideshow-start", SLIDE("transition-preview")),
         ]),
       ],
       slideshow: [
@@ -391,24 +399,23 @@
           cmd("현재\n슬라이드부터", "slideshow-current", "#btn-slide-show-current"),
           cmd("발표자\n도구", "presenter-tools", MENU("slide-mod-presenter")),
           cmd("현재 슬라이드\n숨기기", "hide-slide", SLIDE("hide-slide")),
-          cmd("슬라이드 쇼\n설정", "settings", SLIDE("show-setup")),
-          cmd("레이저\n포인터", "laser-pointer", "#btn-slide-laser"),
         ]),
       ],
       review: [
         group("검토", [
+          cmd("번역", "translate", COMMAND("slide.translate"), { dropdown: true, dropdownCommand: "slide.translate-menu" }),
           cmd("새 메모", "new-note", MENU("review-comment")),
-          cmd("삭제", "note-delete", SLIDE("comment-delete")),
-          cmd("메모 표시", "note-show", SLIDE("comments-show")),
+          cmd("삭제", "note-delete", SLIDE("comment-delete"), { dropdown: true, dropdownCommand: "slide.comment-delete-menu" }),
           cmd("이전", "chevron-left", SLIDE("comment-prev")),
           cmd("다음", "chevron-right", SLIDE("comment-next")),
+          cmd("메모\n표시", "note-show", SLIDE("comments-show"), { dropdown: true, dropdownCommand: "slide.comments-menu" }),
         ]),
       ],
       view: [
         group("보기 모드", [
           cmd("기본", "view-slide-normal", SLIDE("view-normal")),
-          cmd("개요\n모드", "list-ordered", SLIDE("view-outline")),
-          cmd("여러\n슬라이드", "view-normal", SLIDE("view-sorter")),
+          cmd("개요\n모드", "view-outline", SLIDE("view-outline")),
+          cmd("여러\n슬라이드", "view-sorter", SLIDE("view-sorter")),
           cmd("읽기\n모드", "view-reading", SLIDE("view-reading")),
         ]),
         group("확대/축소", [
@@ -421,6 +428,39 @@
           cmd("유인물\n마스터", "file-doc", SLIDE("handout-master")),
           cmd("슬라이드\n노트 마스터", "file-doc", SLIDE("notes-master")),
           cmd("슬라이드\n노트", "sidebar", "eo-action:slide-notes"),
+        ]),
+      ],
+      pen: [
+        group("펜", [
+          cmd("형광펜", "pen-highlighter", COMMAND("slide.pen.tool:highlighter")),
+          cmd("펜", "pen-felt", COMMAND("slide.pen.tool:felt")),
+          cmd("자펜", "pen-ball", COMMAND("slide.pen.tool:ball")),
+          cmd("지우개", "pen-eraser", COMMAND("slide.pen.tool:eraser")),
+          cmd("모두\n지우기", "pen-clear", COMMAND("slide.pen.clear"), { needs: "slide-ink" }),
+        ]),
+        group("잉크", [
+          cmd("색", "pen-color", COMMAND("slide.pen.color"), { dropdown: true }),
+          cmd("두께", "pen-width", COMMAND("slide.pen.width"), { dropdown: true }),
+          cmd("잉크\n표시", "pen-ink-show", COMMAND("slide.pen.show")),
+        ]),
+        group("선택", [
+          cmd("올가미", "pen-lasso", COMMAND("slide.pen.lasso")),
+        ]),
+      ],
+      ai: [
+        group("AI 도구", [
+          cmd("번역", "translate", COMMAND("slide.translate")),
+        ]),
+      ],
+      artspace: [
+        group("아트 스페이스", [
+          cmd("디자인\n라이브러리", "artspace-library", COMMAND("slide.artspace.library")),
+          cmd("클래스모피즘", "artspace-glass", COMMAND("slide.artspace.glass"), { dropdown: true }),
+          cmd("뉴모피즘", "artspace-neu", COMMAND("slide.artspace.neu"), { dropdown: true }),
+          cmd("디자인\n리소스", "artspace-resources", COMMAND("slide.artspace.resources")),
+        ]),
+        group("도움말", [
+          cmd("아트 스페이스\n사용자 가이드", "artspace-guide", COMMAND("slide.artspace.guide")),
         ]),
       ],
     },
@@ -681,6 +721,7 @@
       host.__EASYOFFICE_RIBBON_TABS__?.decorateTab?.(module, key, body);
       host.__EASYOFFICE_DOC_IDENTICAL__?.decorateTab?.(module, key, body);
       host.__EASYOFFICE_SHEET_IDENTICAL__?.decorateTab?.(module, key, body);
+      host.__EASYOFFICE_SLIDE_IDENTICAL__?.decorateTab?.(module, key, body);
       host.__EASYOFFICE_ICONS__?.applyIcons?.(document, body);
     }
     const isHome = key === "home";
@@ -690,7 +731,10 @@
 
   function syncRibbonCommands() {
     for (const btn of document.querySelectorAll("#eo-ribbon-tab-body .eo-ribbon-btn")) {
-      if (btn.dataset.eoRibbonNeeds) continue;
+      if (btn.dataset.eoRibbonNeeds) {
+        host.__EASYOFFICE_SLIDE_IDENTICAL__?.updateNeeds?.(btn);
+        continue;
+      }
       const targetSelector = btn.dataset.eoRibbonTarget;
       if (String(targetSelector || "").startsWith("eo-action:")) continue;
       if (String(targetSelector || "").startsWith("command:")) {
@@ -710,6 +754,7 @@
     }
     host.__EASYOFFICE_DOC_IDENTICAL__?.sync?.(currentModule, activeTab);
     host.__EASYOFFICE_SHEET_IDENTICAL__?.sync?.(currentModule, activeTab);
+    host.__EASYOFFICE_SLIDE_IDENTICAL__?.sync?.(currentModule, activeTab);
     host.__EASYOFFICE_RIBBON_TABS__?.sync?.();
   }
 

@@ -1225,10 +1225,7 @@
                   <button type="button" class="md-item" data-slide-act="anim:entrance:split" role="menuitem" tabindex="-1"><span class="md-label">분할</span></button>
                   <button type="button" class="md-item" data-slide-act="anim:entrance:float" role="menuitem" tabindex="-1"><span class="md-label">올라오기</span></button>
                   <button type="button" class="md-item" data-slide-act="anim:entrance:blinds" role="menuitem" tabindex="-1"><span class="md-label">블라인드</span></button>
-                  <button type="button" class="md-item" data-slide-act="anim:entrance:checkerboard" role="menuitem" tabindex="-1"><span class="md-label">체커보드</span></button>
-                  <button type="button" class="md-item" data-slide-act="anim:entrance:wedge" role="menuitem" tabindex="-1"><span class="md-label">쐐기</span></button>
                   <button type="button" class="md-item" data-slide-act="anim:entrance:swivel" role="menuitem" tabindex="-1"><span class="md-label">회전 축</span></button>
-                  <button type="button" class="md-item" data-slide-act="anim:entrance:bounce" role="menuitem" tabindex="-1"><span class="md-label">바운스</span></button>
                 </div>
               </div>
               <div class="md-sub" role="menuitem" aria-haspopup="menu" tabindex="-1">
@@ -1259,10 +1256,7 @@
                   <button type="button" class="md-item" data-slide-act="anim:exit:split" role="menuitem" tabindex="-1"><span class="md-label">분할</span></button>
                   <button type="button" class="md-item" data-slide-act="anim:exit:float" role="menuitem" tabindex="-1"><span class="md-label">올라가기</span></button>
                   <button type="button" class="md-item" data-slide-act="anim:exit:blinds" role="menuitem" tabindex="-1"><span class="md-label">블라인드</span></button>
-                  <button type="button" class="md-item" data-slide-act="anim:exit:checkerboard" role="menuitem" tabindex="-1"><span class="md-label">체커보드</span></button>
-                  <button type="button" class="md-item" data-slide-act="anim:exit:wedge" role="menuitem" tabindex="-1"><span class="md-label">쐐기</span></button>
                   <button type="button" class="md-item" data-slide-act="anim:exit:swivel" role="menuitem" tabindex="-1"><span class="md-label">회전 축</span></button>
-                  <button type="button" class="md-item" data-slide-act="anim:exit:bounce" role="menuitem" tabindex="-1"><span class="md-label">바운스</span></button>
                 </div>
               </div>
               <div class="md-sub" role="menuitem" aria-haspopup="menu" tabindex="-1">
@@ -2684,33 +2678,21 @@
                 </select>
                 <label for="slide-transition-select" class="sb-size-unit">전환</label>
                 <select id="slide-transition-select" class="sb-combo slide-transition-select">
-                  <option value="none" selected>없음</option>
-                  <option value="fade">페이드</option>
-                  <option value="push">밀기</option>
+<option value="none" selected>없음</option>
+                  <option value="dissolve">자르기</option>
+                  <option value="fade">밝기 변화</option>
+                  <option value="push">밀어내기</option>
                   <option value="wipe">닦아내기</option>
-                  <option value="split">분할</option>
-                  <option value="cover">덮기</option>
-                  <option value="pull">벗기기</option>
-                  <option value="zoom">확대/축소</option>
-                  <option value="randomBar">무작위 선</option>
-                  <option value="blinds">블라인드</option>
-                  <option value="checker">체커보드</option>
-                  <option value="comb">빗</option>
-                  <option value="clock">시계</option>
-                  <option value="wedge">쐐기</option>
+                  <option value="split">나누기</option>
+                  <option value="zoom">나타내기</option>
+                  <option value="blinds">실선 무늬</option>
                   <option value="shape">도형</option>
-                  <option value="dissolve">디졸브</option>
-                  <option value="newsflash">속보</option>
-                  <option value="cube">상자</option>
-                  <option value="rotate">회전</option>
-                  <option value="flip">뒤집기</option>
-                  <option value="gallery">갤러리</option>
-                  <option value="doors">문</option>
-                  <option value="window">창</option>
-                  <option value="vortex">소용돌이</option>
-                  <option value="ripple">물결</option>
-                  <option value="honeycomb">벌집</option>
-                  <option value="flash">밝기 변화</option>
+                  <option value="pull">당기기</option>
+                  <option value="cover">덮기</option>
+                  <option value="newsflash">깜빡이기</option>
+                  <option value="flip">넘어지기</option>
+                  <option value="gallery">늘어뜨리기</option>
+                  <option value="doors">커튼</option>
                 </select>
               </div>
               <span class="tb-sep" aria-hidden="true"></span>
@@ -7028,7 +7010,7 @@
       <div class="dialog-wrap">
         <div class="dialog-title"><span id="slide-trans-dialog-title">화면 전환</span><button type="button" class="dialog-close" data-dialog-close aria-label="닫기">&times;</button></div>
         <div class="dialog-body">
-          <div class="dialog-row"><label class="dialog-label" for="slide-trans-effect">효과</label><select id="slide-trans-effect" class="sb-combo dialog-select"><option value="none">없음</option><option value="fade">페이드</option><option value="push">밀기</option><option value="wipe">닦아내기</option><option value="split">분할</option><option value="cover">덮기</option><option value="pull">벗기기</option><option value="zoom">확대/축소</option><option value="randomBar">무작위 선</option><option value="blinds">블라인드</option><option value="checker">체커보드</option><option value="comb">빗</option><option value="clock">시계</option><option value="wedge">쐐기</option><option value="shape">도형</option><option value="dissolve">디졸브</option><option value="newsflash">속보</option><option value="cube">상자</option><option value="rotate">회전</option><option value="flip">뒤집기</option><option value="gallery">갤러리</option><option value="doors">문</option><option value="window">창</option><option value="vortex">소용돌이</option><option value="ripple">물결</option><option value="honeycomb">벌집</option><option value="flash">밝기 변화</option></select></div>
+          <div class="dialog-row"><label class="dialog-label" for="slide-trans-effect">효과</label><select id="slide-trans-effect" class="sb-combo dialog-select"><option value="none" selected>없음</option><option value="dissolve">자르기</option><option value="fade">밝기 변화</option><option value="push">밀어내기</option><option value="wipe">닦아내기</option><option value="split">나누기</option><option value="zoom">나타내기</option><option value="blinds">실선 무늬</option><option value="shape">도형</option><option value="pull">당기기</option><option value="cover">덮기</option><option value="newsflash">깜빡이기</option><option value="flip">넘어지기</option><option value="gallery">늘어뜨리기</option><option value="doors">커튼</option></select></div>
           <div class="dialog-row"><label class="dialog-label" for="slide-trans-dir">효과 옵션</label><select id="slide-trans-dir" class="sb-combo dialog-select"><option value="left">오른쪽에서</option><option value="right">왼쪽에서</option><option value="top">아래에서</option><option value="bottom">위에서</option></select><select id="slide-trans-axis" class="sb-combo dialog-select" aria-label="효과 옵션" hidden><option value="left">세로</option><option value="top">가로</option></select></div>
           <fieldset class="dialog-group">
             <legend>타이밍</legend>
@@ -7159,7 +7141,7 @@
         <div class="dialog-body">
           <ul id="slide-anim-list" class="dialog-list" role="listbox" aria-label="애니메이션 목록"></ul>
           <div class="dialog-row"><button id="btn-slide-anim-up" type="button" class="dialog-btn">위로</button><button id="btn-slide-anim-down" type="button" class="dialog-btn">아래로</button><button id="btn-slide-anim-remove" type="button" class="dialog-btn">제거</button></div>
-          <div class="dialog-row"><label class="dialog-label" for="slide-anim-effect">효과</label><select id="slide-anim-effect" class="sb-combo dialog-select"><optgroup label="나타내기"><option value="entrance:appear">나타내기</option><option value="entrance:fade">페이드</option><option value="entrance:fly">날아오기</option><option value="entrance:wipe">닦아내기</option><option value="entrance:zoom">확대</option><option value="entrance:shape">도형</option><option value="entrance:wheel">바퀴</option><option value="entrance:split">분할</option><option value="entrance:float">올라오기</option><option value="entrance:blinds">블라인드</option><option value="entrance:checkerboard">체커보드</option><option value="entrance:wedge">쐐기</option><option value="entrance:swivel">회전 축</option><option value="entrance:bounce">바운스</option></optgroup><optgroup label="강조"><option value="emphasis:spin">회전</option><option value="emphasis:growShrink">확대/축소</option><option value="emphasis:pulse">펄스</option><option value="emphasis:lineColor">색 윤곽선</option><option value="emphasis:fillColor">채우기 색</option><option value="emphasis:fontColor">글꼴 색</option><option value="emphasis:teeter">흔들기</option><option value="emphasis:transparency">투명도</option><option value="emphasis:lighten">밝게</option><option value="emphasis:darken">어둡게</option></optgroup><optgroup label="끝내기"><option value="exit:appear">사라지기</option><option value="exit:fade">페이드</option><option value="exit:fly">날아가기</option><option value="exit:wipe">닦아내기</option><option value="exit:zoom">축소</option><option value="exit:shape">도형</option><option value="exit:wheel">바퀴</option><option value="exit:split">분할</option><option value="exit:float">올라가기</option><option value="exit:blinds">블라인드</option><option value="exit:checkerboard">체커보드</option><option value="exit:wedge">쐐기</option><option value="exit:swivel">회전 축</option><option value="exit:bounce">바운스</option></optgroup><optgroup label="이동 경로"><option value="path:motionPath">사용자 지정 경로</option></optgroup></select></div>
+          <div class="dialog-row"><label class="dialog-label" for="slide-anim-effect">효과</label><select id="slide-anim-effect" class="sb-combo dialog-select"><optgroup label="나타내기"><option value="entrance:appear">나타내기</option><option value="entrance:fade">페이드</option><option value="entrance:fly">날아오기</option><option value="entrance:wipe">닦아내기</option><option value="entrance:zoom">확대</option><option value="entrance:shape">도형</option><option value="entrance:wheel">바퀴</option><option value="entrance:split">분할</option><option value="entrance:float">올라오기</option><option value="entrance:blinds">블라인드</option><option value="entrance:swivel">회전 축</option></optgroup><optgroup label="강조"><option value="emphasis:spin">회전</option><option value="emphasis:growShrink">확대/축소</option><option value="emphasis:pulse">펄스</option><option value="emphasis:lineColor">색 윤곽선</option><option value="emphasis:fillColor">채우기 색</option><option value="emphasis:fontColor">글꼴 색</option><option value="emphasis:teeter">흔들기</option><option value="emphasis:transparency">투명도</option><option value="emphasis:lighten">밝게</option><option value="emphasis:darken">어둡게</option></optgroup><optgroup label="끝내기"><option value="exit:appear">사라지기</option><option value="exit:fade">페이드</option><option value="exit:fly">날아가기</option><option value="exit:wipe">닦아내기</option><option value="exit:zoom">축소</option><option value="exit:shape">도형</option><option value="exit:wheel">바퀴</option><option value="exit:split">분할</option><option value="exit:float">올라가기</option><option value="exit:blinds">블라인드</option><option value="exit:swivel">회전 축</option></optgroup><optgroup label="이동 경로"><option value="path:motionPath">사용자 지정 경로</option></optgroup></select></div>
           <div class="dialog-row"><label class="dialog-label" for="slide-anim-trigger">트리거</label><select id="slide-anim-trigger" class="sb-combo dialog-select"></select></div>
           <div class="dialog-row"><label class="dialog-label" for="slide-anim-start">시작</label><select id="slide-anim-start" class="sb-combo dialog-select"><option value="onClick">클릭할 때</option><option value="withPrevious">이전 효과와 함께</option><option value="afterPrevious">이전 효과 다음에</option></select></div>
           <div class="dialog-row"><label class="dialog-label" for="slide-anim-direction">방향</label><select id="slide-anim-direction" class="sb-combo dialog-select"><option value="left">왼쪽에서</option><option value="right">오른쪽에서</option><option value="top">위에서</option><option value="bottom">아래에서</option></select></div>
@@ -7892,6 +7874,8 @@
     <script src="./doc-pen.js"></script>
     <script src="./sheet-ribbon-identical.js"></script>
     <script src="./sheet-pen.js"></script>
+    <script src="./slide-pen.js"></script>
+    <script src="./slide-ribbon-identical.js"></script>
     <script src="./ribbon-chrome.js"></script>
     <script src="./ribbon-home-extras.js"></script>
     <script src="./ribbon-home-sheet.js"></script>

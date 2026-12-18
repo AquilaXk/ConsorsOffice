@@ -348,6 +348,7 @@
   "test-webui-slide-defaults-pd310.mjs": 12,
   "test-webui-slide-format-pd443.mjs": 110,
   "test-webui-slide-guides-pd402.mjs": 32,
+  "test-webui-slide-identical.mjs": 5,
   "test-webui-slide-layout-pd422.mjs": 12,
   "test-webui-slide-media-pd404.mjs": 67,
   "test-webui-slide-parity-pd394.mjs": 26,

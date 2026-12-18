@@ -98,7 +98,7 @@ test("build() emits envelope glyph groups with gradient fills for multi-boundary
   assert.equal(svgPath.querySelectorAll("textPath").length, 1);
 });
 
-test("all 10 extended p14:* slide transitions work in dialog, codec, and undo/redo", async () => {
+test("all 15 visible transitions and 10 extended p14:* codec transitions work with undo/redo", async () => {
   const h = await createWorkspaceHarness({ search: "?module=SLIDE&win=w-slide-pd473-trans" });
   await flushAsyncTurns(10);
   switchModule(h.document, "SLIDE");
@@ -117,9 +117,10 @@ test("all 10 extended p14:* slide transitions work in dialog, codec, and undo/re
   const optionValues = [...effectSel.children].map((o) => o.value);
   const ribbonValues = [...ribbonSel.children].map((o) => o.value);
   assert.deepEqual(ribbonValues, optionValues, "ribbon #slide-transition-select matches dialog #slide-trans-effect");
-  for (const name of P14_TRANSITIONS) {
-    assert.ok(optionValues.includes(name), `option ${name} present in #slide-trans-effect`);
-  }
+  assert.deepEqual(optionValues, [
+    "none", "dissolve", "fade", "push", "wipe", "split", "zoom", "blinds",
+    "shape", "pull", "cover", "newsflash", "flip", "gallery", "doors",
+  ]);
 
   // CSS 3D transition keyframes must not use invalid `perspective(...) none` syntax.
   const stylesCss = readFileSync(UI("styles.css"), "utf8");
@@ -132,7 +133,7 @@ test("all 10 extended p14:* slide transitions work in dialog, codec, and undo/re
     effectSel.dispatchEvent({ type: "change", target: effectSel });
   };
 
-  setEffect("cube");
+  setEffect("push");
   assert.equal(dirSel.hidden, false);
   assert.equal(dirSel.disabled, false);
   assert.equal(axisSel.hidden, true);
@@ -149,23 +150,23 @@ test("all 10 extended p14:* slide transitions work in dialog, codec, and undo/re
   assert.equal(axisSel.disabled, false);
   assert.equal(dirSel.hidden, true);
 
-  setEffect("honeycomb");
+  setEffect("shape");
   assert.equal(dirSel.disabled, true);
 
-  // Apply cube transition with direction bottom and verify ribbon select + undo/redo.
-  setEffect("cube");
+  // Apply push transition with direction bottom and verify ribbon select + undo/redo.
+  setEffect("push");
   dirSel.value = "bottom";
   h.document.getElementById("btn-slide-trans-ok").click();
   const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
-  assert.equal(canvas.currentSlide().transition, "cube");
+  assert.equal(canvas.currentSlide().transition, "push");
   assert.equal(canvas.currentSlide().transitionDir, "bottom");
-  assert.equal(ribbonSel.value, "cube", "ribbon select reflects applied p14 transition");
+  assert.equal(ribbonSel.value, "push", "ribbon select reflects applied transition");
 
-  // Undo restores previous transition ("none"), redo restores "cube".
+  // Undo restores previous transition ("none"), redo restores "push".
   h.document.querySelector('[data-studio-menu-cmd="studio-undo"]').click();
   await flushAsyncTurns(4);
   assert.equal(canvas.currentSlide().transition, "none");
   h.document.querySelector('[data-studio-menu-cmd="studio-redo"]').click();
   await flushAsyncTurns(4);
-  assert.equal(canvas.currentSlide().transition, "cube");
+  assert.equal(canvas.currentSlide().transition, "push");
 });

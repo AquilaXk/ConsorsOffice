@@ -349,12 +349,12 @@ test("PD-257: 마스터 레이아웃·화면비·전환 효과·발표자 도구
   await flushAsyncTurns(4);
   const transSel = $(document, "slide-transition-select");
   assert.equal(transSel.value, "fade");
-  assert.equal(transSel.parentElement.querySelector(".custom-select-value").textContent, "페이드");
+  assert.equal(transSel.parentElement.querySelector(".custom-select-value").textContent, "밝기 변화");
 
   runPaletteCommand(document, userClick, "slide-mod-transition");
   await flushAsyncTurns(4);
   assert.equal(transSel.value, "push");
-  assert.equal(transSel.parentElement.querySelector(".custom-select-value").textContent, "밀기");
+  assert.equal(transSel.parentElement.querySelector(".custom-select-value").textContent, "밀어내기");
 
   // Presenter tool command starts slideshow with presenter panel immediately visible
   userClick(commandItem(document, "slide-mod-presenter"));

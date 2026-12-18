@@ -225,259 +225,9 @@
   }
 
   // ---- SLIDE 애니메이션 탭(참조 화면 구조): 단독 미리보기·효과 갤러리·동작 막대·타이밍 --------------------
-  const SLIDE_ANIM_EFFECTS = Object.freeze([
-    ["none", "없음", "anim-fx-none"],
-    ["appear", "나타내기", "anim-fx-appear"],
-    ["fade", "밝기 변화", "anim-fx-fade"],
-    ["fly", "날아오기", "anim-fx-fly"],
-    ["float", "올라오기", "anim-fx-float"],
-    ["split", "나누기", "anim-fx-split"],
-    ["wipe", "닦아내기", "anim-fx-wipe"],
-    ["shape", "도형", "anim-fx-shape"],
-    ["wheel", "시계 방향", "anim-fx-wheel"],
-    ["blinds", "실선 무늬", "anim-fx-blinds"],
-    ["swivel", "회전하며", "anim-fx-swivel"],
-    ["zoom", "확대/축소", "anim-fx-zoom"],
-    ["spin", "회전", "anim-fx-spin", "emphasis"],
-    ["checkerboard", "체커보드", "anim-fx-checkerboard"],
-    ["wedge", "쐐기", "anim-fx-wedge"],
-    ["bounce", "바운스", "anim-fx-bounce"],
-  ]);
-
-  function makeAnimButton(label, display, icon, target) {
-    const btn = el("button", "eo-ribbon-btn");
-    btn.type = "button";
-    btn.setAttribute("aria-label", label);
-    btn.title = label;
-    btn.dataset.eoRibbonTarget = target;
-    btn.appendChild(iconSlot(icon));
-    btn.appendChild(el("span", "eo-ribbon-btn-label", display));
-    btn.addEventListener("click", () => clickMenu(target));
-    return btn;
-  }
-  function buildSlideAnimationTab(body) {
-    const preview = el("div", "eo-ribbon-animation-preview");
-    preview.appendChild(makeAnimButton("미리보기", "미리보기", "anim-preview", '.md-item[data-slide-act="anim-preview"]'));
-    body.appendChild(preview);
-    const area = el("div", "eo-ribbon-animation-gallery");
-    const strip = el("div", "eo-ribbon-gallery");
-    strip.setAttribute("role", "group"); strip.setAttribute("aria-label", "애니메이션 효과");
-    const tiles = [];
-    for (const [effect, label, icon, cls] of SLIDE_ANIM_EFFECTS) {
-      const tile = el("button", "eo-ribbon-gallery-tile");
-      tile.type = "button";
-      tile.dataset.effect = effect;
-      tile.title = label;
-      tile.setAttribute("aria-label", label);
-      tile.appendChild(iconSlot(icon));
-      tile.appendChild(el("span", "eo-ribbon-gallery-caption", label));
-      tile.addEventListener("click", () => {
-        if (effect === "none") {
-          const canvas = host.__EASYOFFICE_SLIDE_CANVAS__;
-          canvas?.mutateWithUndo?.(() => {
-            const slide = canvas.currentSlide?.();
-            if (!slide || !Array.isArray(slide.anims) || slide.anims.length === 0) return false;
-            slide.anims = [];
-            return true;
-          });
-          return;
-        }
-        host.__EASYOFFICE_SLIDE_RUN_ACT__?.("anim:" + (cls || "entrance") + ":" + effect);
-      });
-      tiles.push(tile);
-      strip.appendChild(tile);
-    }
-    area.appendChild(strip);
-    const scroll = el("div", "eo-ribbon-gallery-scroll");
-    scroll.hidden = true;
-    scroll.setAttribute("role", "group"); scroll.setAttribute("aria-label", "애니메이션 효과 스크롤");
-    const scrollButton = (className, label) => {
-      const btn = el("button", className);
-      btn.type = "button";
-      btn.setAttribute("aria-label", label);
-      btn.title = label;
-      return btn;
-    };
-    const chevron = (className) => {
-      const span = el("span", className);
-      span.setAttribute("aria-hidden", "true");
-      return span;
-    };
-    const scrollUp = scrollButton("eo-ribbon-gallery-scroll-up", "이전 애니메이션 효과");
-    scrollUp.appendChild(chevron("eo-chevron eo-chevron-up"));
-    const scrollDown = scrollButton("eo-ribbon-gallery-scroll-down", "다음 애니메이션 효과");
-    scrollDown.appendChild(chevron("eo-chevron"));
-    const menuBtn = scrollButton("eo-ribbon-gallery-scroll-menu", "애니메이션 효과 목록");
-    menuBtn.setAttribute("aria-haspopup", "menu");
-    menuBtn.setAttribute("aria-expanded", "false");
-    menuBtn.appendChild(iconSlot("list-bullet"));
-    const menu = el("div", "menu-dropdown eo-ribbon-gallery-menu");
-    menu.hidden = true;
-    menu.setAttribute("role", "menu"); menu.setAttribute("aria-label", "애니메이션 효과");
-    tiles.forEach((tile, index) => {
-      const item = el("button", "md-item");
-      item.type = "button";
-      item.setAttribute("role", "menuitem");
-      item.tabIndex = -1;
-      item.dataset.tileIndex = String(index);
-      item.appendChild(el("span", "md-label", tile.getAttribute("aria-label")));
-      menu.appendChild(item);
-    });
-    for (const node of [scrollUp, scrollDown, menuBtn]) scroll.appendChild(node);
-    area.appendChild(scroll);
-    area.appendChild(menu);
-    body.appendChild(area);
-    let menuOpen = false;
-    const outsideMenu = (ev) => {
-      if (menu.contains(ev.target) || menuBtn.contains(ev.target)) return;
-      closeMenu(false);
-    };
-    function closeMenu(refocus) {
-      if (!menuOpen) return;
-      menuOpen = false;
-      menu.hidden = true; menuBtn.setAttribute("aria-expanded", "false");
-      document.removeEventListener("mousedown", outsideMenu, true);
-      if (refocus) menuBtn.focus?.();
-    }
-    function openMenu() {
-      if (menuOpen) return;
-      menuOpen = true;
-      menu.hidden = false;
-      menuBtn.setAttribute("aria-expanded", "true");
-      const rect = menuBtn.getBoundingClientRect();
-      menu.style.left = Math.round(rect.left) + "px";
-      menu.style.top = Math.round(rect.bottom + 2) + "px";
-      document.addEventListener("mousedown", outsideMenu, true);
-      menu.querySelector(".md-item")?.focus?.();
-    }
-    menuBtn.addEventListener("click", () => (menuOpen ? closeMenu(true) : openMenu()));
-    wireMenuKeys(menu, closeMenu);
-    menu.addEventListener("click", (ev) => {
-      const item = ev.target?.closest?.(".md-item");
-      if (!item) return;
-      closeMenu(false);
-      tiles[Number(item.dataset.tileIndex)]?.click();
-    });
-    const scrollStep = (dir) => {
-      const max = Math.max(0, strip.scrollWidth - strip.clientWidth);
-      const step = Math.max(120, Math.round(strip.clientWidth * 0.7));
-      strip.scrollLeft = Math.max(0, Math.min(max, strip.scrollLeft + dir * step));
-      syncScroll();
-    };
-    scrollUp.addEventListener("click", () => scrollStep(-1));
-    scrollDown.addEventListener("click", () => scrollStep(1));
-    let resizeObserver = null;
-    let scrollScheduled = false;
-    function syncScroll() {
-      if (!strip.isConnected) {
-        resizeObserver?.disconnect?.();
-        return;
-      }
-      const overflow = strip.scrollWidth > strip.clientWidth + 1;
-      if (scroll.hidden !== !overflow) scroll.hidden = !overflow;
-      if (!overflow) {
-        closeMenu(false);
-        return;
-      }
-      const max = Math.max(0, strip.scrollWidth - strip.clientWidth);
-      scrollUp.disabled = strip.scrollLeft <= 1;
-      scrollDown.disabled = strip.scrollLeft >= max - 1;
-    }
-    const scheduleScroll = () => {
-      if (scrollScheduled) return;
-      scrollScheduled = true;
-      const run = () => { scrollScheduled = false; syncScroll(); };
-      if (typeof host.requestAnimationFrame === "function") host.requestAnimationFrame(run);
-      else host.setTimeout?.(run, 0);
-    };
-    strip.addEventListener("scroll", syncScroll);
-    if (typeof host.ResizeObserver === "function") {
-      resizeObserver = new host.ResizeObserver(scheduleScroll);
-      resizeObserver.observe(strip);
-    }
-    syncScroll();
-    scheduleScroll();
-    const actions = el("div", "eo-ribbon-animation-actions");
-    actions.appendChild(makeAnimButton("효과 옵션", "효과\n옵션", "anim-effect-options", '.md-item[data-slide-act="anim-pane"]'));
-    actions.appendChild(makeAnimButton("애니메이션 추가", "애니메이션\n추가", "anim-add", '.md-item[data-slide-act="anim:entrance:fade"]'));
-    const windowBtn = makeAnimButton("애니메이션 창", "애니메이션\n창", "anim-window", '.md-item[data-slide-act="anim-pane"]');
-    const painter = document.getElementById("btn-slide-anim-painter");
-    if (painter) {
-      const painterLabel = painter.querySelector(".eo-ribbon-btn-label");
-      if (painterLabel) painterLabel.textContent = "애니메이션\n복사";
-      actions.appendChild(painter);
-    }
-    actions.appendChild(windowBtn);
-    body.appendChild(actions);
-    const timing = el("div", "eo-ribbon-animation-timing eo-ribbon-timing");
-    const startWrap = el("span", "eo-ribbon-timing-field");
-    startWrap.appendChild(el("span", "eo-ribbon-field-label", "시작"));
-    const startSelect = makeSelect("slide-ribbon-anim-start", "애니메이션 시작", [
-      ["onClick", "클릭할 때"], ["withPrevious", "이전 효과와 함께"], ["afterPrevious", "이전 효과 다음에"],
-    ], (next) => {
-      const canvas = host.__EASYOFFICE_SLIDE_CANVAS__;
-      canvas?.mutateWithUndo?.(() => {
-        const anims = canvas.currentSlide?.()?.anims || [];
-        const last = anims[anims.length - 1];
-        if (!last) return false;
-        last.start = next || "onClick";
-        return true;
-      });
-      if (!canvas?.currentSlide?.()?.anims?.length) {
-        const fb = document.getElementById("status-command-feedback");
-        if (fb) fb.textContent = "애니메이션을 먼저 추가하세요";
-      }
-    });
-    startSelect.value = "onClick";
-    startWrap.appendChild(startSelect);
-    timing.appendChild(startWrap);
-    const makeTime = (id, label) => {
-      const wrap = el("span", "eo-ribbon-timing-field");
-      wrap.appendChild(el("span", "eo-ribbon-field-label", label));
-      const input = el("input", "eo-ribbon-time-input");
-      input.type = "number";
-      input.id = id;
-      input.min = "0";
-      input.max = "60";
-      input.step = "0.25";
-      input.setAttribute("aria-label", label + " (초)");
-      wrap.appendChild(input);
-      return { wrap, input };
-    };
-    const dur = makeTime("slide-ribbon-anim-duration", "재생 시간");
-    dur.input.value = "0.50";
-    const delay = makeTime("slide-ribbon-anim-delay", "지연 시간");
-    delay.input.value = "0.00";
-    timing.appendChild(dur.wrap);
-    timing.appendChild(delay.wrap);
-    const applyTime = () => {
-      const canvas = host.__EASYOFFICE_SLIDE_CANVAS__;
-      const ms = (input) => Math.round(Math.max(0, Math.min(60, Number(input.value) || 0)) * 1000);
-      const durationMs = ms(dur.input);
-      const delayMs = ms(delay.input);
-      dur.input.value = (durationMs / 1000).toFixed(2);
-      delay.input.value = (delayMs / 1000).toFixed(2);
-      if (!canvas) return;
-      const ok = canvas.mutateWithUndo?.(() => {
-        const slide = canvas.currentSlide?.();
-        const anims = slide?.anims || [];
-        const last = anims[anims.length - 1];
-        if (!last) return false;
-        last.durationMs = durationMs;
-        last.delayMs = delayMs;
-        return true;
-      });
-      if (!ok) {
-        const fb = document.getElementById("status-command-feedback");
-        if (fb) fb.textContent = "애니메이션을 먼저 추가하세요";
-      }
-    };
-    dur.input.addEventListener("change", applyTime);
-    delay.input.addEventListener("change", applyTime);
-    body.appendChild(timing);
-    enhance(body);
-    syncScroll();
-  }
+  const tabsExtras = host.__EASYOFFICE_RIBBON_TABS_EXTRAS__?.({ document, host, el, iconSlot, clickMenu, makeSelect, enhance, wireMenuKeys });
+  const SLIDE_ANIM_EFFECTS = tabsExtras?.SLIDE_ANIM_EFFECTS || [];
+  const buildSlideAnimationTab = tabsExtras?.buildSlideAnimationTab || (() => {});
 
   function decorateTab(module, key, body) {
     if (!body) return;
@@ -827,6 +577,86 @@
     return paste;
   }
 
+  function ensureSplitDropdown(btn, opts) {
+    if (!btn || btn.dataset.eoSplitMenu === "1") return;
+    btn.dataset.eoSplitMenu = "1";
+    const wrap = el("span", opts.wrapClass);
+    btn.parentNode.insertBefore(wrap, btn);
+    wrap.appendChild(btn);
+    const arrow = el("button", opts.arrowClass);
+    arrow.type = "button";
+    arrow.setAttribute("aria-label", opts.arrowLabel);
+    arrow.title = opts.arrowLabel;
+    arrow.setAttribute("aria-haspopup", "menu");
+    arrow.setAttribute("aria-expanded", "false");
+    const chevron = el("span", "eo-chevron");
+    chevron.setAttribute("aria-hidden", "true");
+    arrow.appendChild(chevron);
+    const menu = el("div", "menu-dropdown eo-ribbon-clipboard-menu eo-home-split-menu");
+    menu.hidden = true;
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", opts.menuLabel);
+    wrap.appendChild(arrow);
+    wrap.appendChild(menu);
+    let open = false;
+    const outside = (ev) => { if (!wrap.contains(ev.target)) closeMenu(false); };
+    function closeMenu(refocus) {
+      if (!open) return;
+      open = false;
+      try { menu.hidePopover?.(); } catch { /* hidden already */ }
+      if (menu.hasAttribute("popover")) menu.removeAttribute("popover");
+      menu.hidden = true;
+      arrow.setAttribute("aria-expanded", "false");
+      document.removeEventListener("mousedown", outside, true);
+      if (refocus) arrow.focus?.();
+    }
+    function openMenu() {
+      if (open) return;
+      const items = opts.items();
+      if (!items.length) return;
+      menu.replaceChildren(...items.map((entry) => {
+        const item = el("button", "md-item");
+        item.type = "button";
+        item.setAttribute("role", "menuitem");
+        item.tabIndex = -1;
+        item.appendChild(el("span", "md-label", entry.label));
+        item.addEventListener("click", (ev) => {
+          ev.preventDefault?.();
+          closeMenu(false);
+          entry.run?.();
+          btn.focus?.();
+        });
+        return item;
+      }));
+      open = true;
+      menu.hidden = false;
+      arrow.setAttribute("aria-expanded", "true");
+      const screenRect = (node) => host.__EASYOFFICE_ZOOM__?.screenRect?.(node) ?? node.getBoundingClientRect?.();
+      const rect = screenRect(arrow);
+      if (rect && rect.width > 0) {
+        menu.style.left = Math.round(rect.left) + "px";
+        menu.style.top = Math.round(rect.bottom + 2) + "px";
+      }
+      if (typeof menu.showPopover === "function") {
+        menu.setAttribute("popover", "manual");
+        try { menu.showPopover(); } catch { /* fixed box fallback */ }
+      }
+      document.addEventListener("mousedown", outside, true);
+      menu.querySelector(".md-item")?.focus?.();
+    }
+    arrow.addEventListener("click", () => (open ? closeMenu(true) : openMenu()));
+    arrow.addEventListener("keydown", (ev) => {
+      if (ev.key === "ArrowDown" || ev.key === "Enter" || ev.key === " ") {
+        ev.preventDefault?.();
+        openMenu();
+      } else if (ev.key === "Escape" && open) {
+        ev.preventDefault?.();
+        closeMenu(true);
+      }
+    });
+    wireMenuKeys(menu, closeMenu);
+  }
+
   function ensureClipboard(bar, kind) {
     if (!bar) return null;
     const track = bar.querySelector(".tb-scroll-track") || bar;
@@ -856,8 +686,42 @@
       wireSlideClipboardButton(paste, "clip-paste");
       wireSlideClipboardButton(cut, "clip-cut");
       wireSlideClipboardButton(copy, "clip-copy");
-      const painters = [bar.querySelector("#btn-slide-format-painter")].filter(Boolean);
-      return assembleClipboard(group, paste, cut, copy, painters);
+      const painter = bar.querySelector("#btn-slide-format-painter");
+      const painters = [painter].filter(Boolean);
+      assembleClipboard(group, paste, cut, copy, painters);
+      const clipApi = () => host.__EASYOFFICE_SLIDE_CLIPBOARD__;
+      ensureSplitDropdown(paste, {
+        wrapClass: "eo-home-clipboard-paste-wrap tb-split",
+        arrowClass: "eo-home-clipboard-arrow",
+        arrowLabel: "붙여넣기 옵션",
+        menuLabel: "붙여넣기 옵션",
+        items: () => [
+          { label: "원본 서식 유지", run: () => clipApi()?.pasteClipboard?.() },
+          { label: "텍스트만 유지", run: () => clipApi()?.pasteTextOnly?.() },
+        ],
+      });
+      ensureSplitDropdown(copy, {
+        wrapClass: "tb-split eo-home-split-wrap",
+        arrowClass: "eo-home-split-arrow",
+        arrowLabel: "복사 옵션",
+        menuLabel: "복사 옵션",
+        items: () => [
+          { label: "복사", run: () => clipApi()?.copySelected?.() },
+          { label: "잘라내기", run: () => clipApi()?.cutSelected?.() },
+        ],
+      });
+      ensureSplitDropdown(painter, {
+        wrapClass: "tb-split eo-home-split-wrap",
+        arrowClass: "eo-home-split-arrow",
+        arrowLabel: "서식복사 옵션",
+        menuLabel: "서식복사 옵션",
+        items: () => [
+          { label: "서식복사", run: () => painter?.click?.() },
+          { label: "서식 붙여넣기", run: () => clickMenu('.md-item[data-kinds="SLIDE"][data-slide-act="format-paste"]') },
+          { label: "모든 서식 지우기", run: () => clickMenu('.md-item[data-kinds="SLIDE"][data-slide-act="format-clear"]') },
+        ],
+      });
+      return group;
     }
     paste = group.querySelector(".tb-paste") || group.querySelector('[data-studio-cmd="clip-paste"]');
     cut = group.querySelector('[data-studio-cmd="clip-cut"]');

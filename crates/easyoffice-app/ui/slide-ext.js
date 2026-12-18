@@ -7,9 +7,9 @@
   // This module normalizes and prunes them, turns them to and from the wire form and paints the
   // background and footer fields onto a stage or a show frame.
   const CLASS_EFFECTS = Object.freeze({
-    entrance: ["appear", "fade", "fly", "wipe", "zoom", "shape", "wheel", "split", "float", "blinds", "checkerboard", "wedge", "swivel", "bounce"],
+    entrance: ["appear", "fade", "fly", "wipe", "zoom", "shape", "wheel", "split", "float", "blinds", "swivel"],
     emphasis: ["spin", "growShrink", "pulse", "lineColor", "teeter", "transparency", "fillColor", "fontColor", "lighten", "darken"],
-    exit: ["appear", "fade", "fly", "wipe", "zoom", "shape", "wheel", "split", "float", "blinds", "checkerboard", "wedge", "swivel", "bounce"],
+    exit: ["appear", "fade", "fly", "wipe", "zoom", "shape", "wheel", "split", "float", "blinds", "swivel"],
     path: ["motionPath"],
   });
   const COLOR_EFFECTS = new Set(["lineColor", "fillColor", "fontColor"]);

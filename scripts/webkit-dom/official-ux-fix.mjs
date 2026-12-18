@@ -127,16 +127,10 @@ function assertClipboard(metrics, module) {
   }
   assert.equal(metrics.formatPainterInside, true, `${module}: format painter sits in the clipboard group`);
   assert.equal(metrics.separateSheetPainter, false, `${module}: no separate format painter group`);
-  // 붙여넣기 옵션 메뉴가 있는 DOC·SHEET만 분할 화살표를 둔다. SLIDE는 메뉴가 없어 죽은 화살표를 달지 않는다.
-  if (module === "SLIDE") {
-    assert.equal(metrics.pasteArrow, null, "SLIDE: no paste options menu, so no dropdown arrow");
-    assert.equal(metrics.paste.caret, false, "SLIDE: paste has no dead caret");
-  } else {
-    assert.ok(metrics.pasteArrow, `${module}: paste options dropdown arrow exists`);
-    assert.equal(metrics.pasteArrow.label, "붙여넣기 옵션");
-    assert.equal(metrics.pasteArrow.haspopup, "menu");
-    assert.equal(metrics.pasteArrow.expanded, "false");
-  }
+  assert.ok(metrics.pasteArrow, `${module}: paste options dropdown arrow exists`);
+  assert.equal(metrics.pasteArrow.label, "붙여넣기 옵션");
+  assert.equal(metrics.pasteArrow.haspopup, "menu");
+  assert.equal(metrics.pasteArrow.expanded, "false");
 }
 
 async function narrowMetrics(page, module) {
@@ -344,7 +338,7 @@ export const slideOfficialUxFixSteps = [
     await openTab(page, "animation");
     await page.waitForSelector(".eo-ribbon-animation-gallery .eo-ribbon-gallery-tile");
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-    const animationLabels = ["없음", "나타내기", "밝기 변화", "날아오기", "올라오기", "나누기", "닦아내기", "도형", "시계 방향", "실선 무늬", "회전하며", "확대/축소", "회전", "체커보드", "쐐기", "바운스"];
+    const animationLabels = ["없음", "나타내기", "밝기 변화", "날아오기", "올라오기", "나누기", "닦아내기", "도형", "시계 방향", "실선 무늬", "회전하며", "확대/축소", "회전"];
     const anim = await page.evaluate(() => {
       const body = document.getElementById("eo-ribbon-tab-body");
       const r = (el) => {
@@ -449,8 +443,8 @@ export const slideOfficialUxFixSteps = [
     }
     assert.equal(anim.tiles.find((tile) => tile.effect === "appear").fill, "#535a39", "effect tiles use the muted green disc");
     assert.equal(anim.tiles.find((tile) => tile.effect === "none").fill, "#4d5d6a", "없음 uses the blue-grey disc");
-    assert.deepEqual(anim.timing.fields.map((field) => field.label), ["시작", "재생 시간", "지연 시간"]);
-    assert.deepEqual(anim.timing.fields.map((field) => field.id), ["slide-ribbon-anim-start", "slide-ribbon-anim-duration", "slide-ribbon-anim-delay"]);
+    assert.deepEqual(anim.timing.fields.map((field) => field.label), ["재생 시간:", "시작:", "지연 시간:"]);
+    assert.deepEqual(anim.timing.fields.map((field) => field.id), ["slide-ribbon-anim-duration", "slide-ribbon-anim-start", "slide-ribbon-anim-delay"]);
     assert.ok(anim.timing.fields.every((field, index) => index === 0 || field.rect.x > anim.timing.fields[index - 1].rect.x), "timing fields sit in visual order");
     assert.ok(anim.timing.rightGap >= 0 && anim.timing.rightGap <= 24, `timing controls sit at the right end (gap ${anim.timing.rightGap})`);
     assert.ok(anim.gallery.overflow, "effect gallery overflows at 1302px and scrolls");
@@ -463,7 +457,7 @@ export const slideOfficialUxFixSteps = [
     assert.ok(await page.$eval(".eo-ribbon-animation-gallery .eo-ribbon-gallery", (el) => el.scrollLeft > 0), "next arrow scrolls the effect gallery");
     await page.click(".eo-ribbon-gallery-scroll-menu");
     await page.waitForSelector(".eo-ribbon-gallery-menu:not([hidden])");
-    assert.equal(await page.$$eval(".eo-ribbon-gallery-menu .md-item", (els) => els.length), 16, "gallery dropdown lists all effects");
+    assert.equal(await page.$$eval(".eo-ribbon-gallery-menu .md-item", (els) => els.length), 13, "gallery dropdown lists all effects");
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => document.querySelector(".eo-ribbon-gallery-menu")?.hidden === true);
     await page.setViewportSize({ width: 2200, height: 945 });

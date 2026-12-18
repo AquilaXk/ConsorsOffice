@@ -36,7 +36,7 @@ const visibleMenuLabels = (doc, cat) => {
   return out;
 };
 
-test("P0-1/P0-4: SLIDE web menu exposes all 15 extended animations, deduplicates transition, and blocks DOC leaks", async () => {
+test("P0-1/P0-4: SLIDE web menu exposes all 9 extended animations, deduplicates transition, and blocks DOC leaks", async () => {
   const h = await createWorkspaceHarness({ search: "?module=SLIDE&win=w-p0-slide" });
   await flushAsyncTurns(10);
   const { document } = h;
@@ -72,20 +72,14 @@ test("P0-1/P0-4: SLIDE web menu exposes all 15 extended animations, deduplicates
 
   const animActs = [
     "anim:entrance:blinds",
-    "anim:entrance:checkerboard",
-    "anim:entrance:wedge",
     "anim:entrance:swivel",
-    "anim:entrance:bounce",
     "anim:emphasis:fillColor",
     "anim:emphasis:fontColor",
     "anim:emphasis:transparency",
     "anim:emphasis:lighten",
     "anim:emphasis:darken",
     "anim:exit:blinds",
-    "anim:exit:checkerboard",
-    "anim:exit:wedge",
     "anim:exit:swivel",
-    "anim:exit:bounce",
   ];
   for (const act of animActs) {
     const btn = document.querySelector(`#menu-bar [data-slide-act="${act}"]`);
@@ -94,10 +88,10 @@ test("P0-1/P0-4: SLIDE web menu exposes all 15 extended animations, deduplicates
 
   h.userClick(document.querySelector('#menu-bar [data-slide-act="insert-textbox"]'));
   await flushAsyncTurns(4);
-  h.userClick(document.querySelector('#menu-bar [data-slide-act="anim:entrance:bounce"]'));
+  h.userClick(document.querySelector('#menu-bar [data-slide-act="anim:entrance:swivel"]'));
   await flushAsyncTurns(4);
   const items = h.host.__EASYOFFICE_SLIDE_CANVAS__.currentSlide().anims || [];
-  assert.equal(items.some((a) => a.effect === "bounce" && a.class === "entrance"), true);
+  assert.equal(items.some((a) => a.effect === "swivel" && a.class === "entrance"), true);
 });
 
 test("P0-2/P0-5: Pages web menus expose bullet/numbering, insert fields/comment, align/rotate/flip, and ban HWP terms", async () => {
@@ -514,7 +508,7 @@ test("PD-490 review fixes 3-6: clampInt(boolean), autoRecover .finally reschedul
   const menuTable = host.__EASYOFFICE_NATIVE_MENU_TABLE__;
   const openModal = { open: true };
   for (const [id, mod] of [
-    ["slide:anim-ent-bounce", "SLIDE"],
+    ["slide:anim-ent-swivel", "SLIDE"],
     ["slide:layout-blank", "SLIDE"],
     ["page:slide-master", "SLIDE"],
     ["page:doc-obj-align-top", "DOC"],

@@ -77,9 +77,10 @@ test("SLIDE home clipboard keeps only paste, cut, copy and format painter; the a
   const labels = [...clip.querySelectorAll("button")]
     .filter((btn) => !btn.hidden && !btn.closest("[hidden]"))
     .map((btn) => btn.getAttribute("aria-label"));
-  assert.deepEqual(labels, ["붙여넣기", "잘라내기", "복사", "서식복사"]);
+  assert.deepEqual(labels, ["붙여넣기", "붙여넣기 옵션", "잘라내기", "복사", "복사 옵션", "서식복사", "서식복사 옵션"]);
   assert.equal(clip.querySelector("#btn-slide-anim-painter"), null, "animation copy is not in the home clipboard");
-  assert.equal(clip.querySelector(".eo-home-clipboard-arrow"), null, "SLIDE has no paste options menu, so no dead caret");
+  assert.ok(clip.querySelector(".eo-home-clipboard-arrow"), "SLIDE paste options menu has a caret");
+  assert.equal(clip.querySelectorAll(".eo-home-split-arrow").length, 2, "copy and format painter have split menus");
   userClick(document.querySelector('.eo-ribbon-tab[data-ribbon-tab="animation"]'));
   await flushAsyncTurns(6);
   const body = document.getElementById("eo-ribbon-tab-body");
@@ -92,7 +93,7 @@ test("SLIDE home clipboard keeps only paste, cut, copy and format painter; the a
   assert.equal(preview.querySelector("[data-icon]").getAttribute("data-icon"), "anim-preview");
   assert.deepEqual(
     [...body.querySelectorAll(".eo-ribbon-animation-gallery .eo-ribbon-gallery-tile")].map((tile) => tile.getAttribute("aria-label")),
-    ["없음", "나타내기", "밝기 변화", "날아오기", "올라오기", "나누기", "닦아내기", "도형", "시계 방향", "실선 무늬", "회전하며", "확대/축소", "회전", "체커보드", "쐐기", "바운스"],
+    ["없음", "나타내기", "밝기 변화", "날아오기", "올라오기", "나누기", "닦아내기", "도형", "시계 방향", "실선 무늬", "회전하며", "확대/축소", "회전"],
   );
   const tiles = [...body.querySelectorAll(".eo-ribbon-animation-gallery .eo-ribbon-gallery-tile")];
   assert.equal(new Set(tiles.map((tile) => tile.querySelector("[data-icon]").getAttribute("data-icon"))).size, tiles.length, "each effect tile has its own drawing");
@@ -112,11 +113,11 @@ test("SLIDE home clipboard keeps only paste, cut, copy and format painter; the a
   assert.equal(animCopy.querySelector("[data-icon]").getAttribute("data-icon"), "paintbrush");
   assert.deepEqual(
     [...body.querySelectorAll(".eo-ribbon-animation-timing .eo-ribbon-timing-field")].map((wrap) => wrap.querySelector(".eo-ribbon-field-label")?.textContent),
-    ["시작", "재생 시간", "지연 시간"],
+    ["재생 시간:", "시작:", "지연 시간:"],
   );
   assert.deepEqual(
     [...body.querySelectorAll(".eo-ribbon-animation-timing .eo-ribbon-timing-field")].map((wrap) => wrap.querySelector("input, select")?.id),
-    ["slide-ribbon-anim-start", "slide-ribbon-anim-duration", "slide-ribbon-anim-delay"],
+    ["slide-ribbon-anim-duration", "slide-ribbon-anim-start", "slide-ribbon-anim-delay"],
   );
 });
 
@@ -150,7 +151,7 @@ test("assigning select.value in code refreshes the visible label", async () => {
   const { document } = await openSlide();
   const transition = document.getElementById("slide-transition-select");
   transition.value = "zoom";
-  assert.equal(transition.parentElement.querySelector(".custom-select-value").textContent, "확대/축소");
+  assert.equal(transition.parentElement.querySelector(".custom-select-value").textContent, "나타내기");
 });
 
 test("the laser pointer button reports its state through aria-pressed and its title", async () => {

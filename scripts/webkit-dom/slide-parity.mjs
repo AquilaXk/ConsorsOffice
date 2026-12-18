@@ -528,7 +528,7 @@ export const slideParitySteps = [
 
     await act(page, "transition-dialog");
     await page.waitForSelector("#slide-trans-dialog[open]");
-    await page.selectOption("#slide-trans-effect", "cube");
+    await page.selectOption("#slide-trans-effect", "flip");
     await page.fill("#slide-trans-duration", "1.2");
     await page.click("#btn-slide-trans-ok");
     await act(page, "transition-preview");
@@ -537,7 +537,7 @@ export const slideParitySteps = [
       const frame = document.querySelector("#slide-stage-box .slide-preview-layer .slide-show-frame");
       return { transition: frame.dataset.transition, name: getComputedStyle(frame).animationName };
     });
-    assert.deepEqual(anim, { transition: "cube", name: "slide-show-cube" });
+    assert.deepEqual(anim, { transition: "flip", name: "slide-show-flip" });
     await page.waitForSelector("#slide-stage-box .slide-preview-layer", { state: "detached", timeout: 6000 });
   }],
 ];

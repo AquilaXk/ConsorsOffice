@@ -247,7 +247,7 @@ export const docP0Pd490Steps = [
 ];
 
 export const slideP0Pd490Steps = [
-  ["PD-490 슬라이드: 타 앱 누출 7종 차단, 전환 중복 제거, 확장 애니메이션 15종 메뉴·네이티브 브리지 실행", async (page) => {
+  ["PD-490 슬라이드: 타 앱 누출 7종 차단, 전환 중복 제거, 확장 애니메이션 9종 메뉴·네이티브 브리지 실행", async (page) => {
     const errs = trackPageErrors(page);
 
     const check = await page.evaluate(() => {
@@ -267,9 +267,9 @@ export const slideP0Pd490Steps = [
         '#icon-toolbar [data-studio-cmd="para-shape"]',
       ].filter((sel) => shown(document.querySelector(sel)));
       const extAnims = [
-        "anim:entrance:blinds", "anim:entrance:checkerboard", "anim:entrance:wedge", "anim:entrance:swivel", "anim:entrance:bounce",
+        "anim:entrance:blinds", "anim:entrance:swivel",
         "anim:emphasis:fillColor", "anim:emphasis:fontColor", "anim:emphasis:transparency", "anim:emphasis:lighten", "anim:emphasis:darken",
-        "anim:exit:blinds", "anim:exit:checkerboard", "anim:exit:wedge", "anim:exit:swivel", "anim:exit:bounce",
+        "anim:exit:blinds", "anim:exit:swivel",
       ].filter((act) => shown(document.querySelector(`#menu-bar [data-slide-act="${act}"]`)));
       return { cmds, showLabels, docToolbarVisible, extAnimsCount: extAnims.length };
     });
@@ -280,18 +280,18 @@ export const slideP0Pd490Steps = [
     assert.deepEqual(check.docToolbarVisible, []);
     assert.equal(check.showLabels.includes("화면 전환…"), true);
     assert.equal(check.showLabels.includes("전환 효과"), false);
-    assert.equal(check.extAnimsCount, 15);
+    assert.equal(check.extAnimsCount, 9);
 
     // Apply extended animation via web menu item + via macOS native menu dispatch
     await page.evaluate(() => {
       document.querySelector('#menu-bar [data-slide-act="insert-textbox"]').click();
     });
     await page.evaluate(() => {
-      document.querySelector('#menu-bar [data-slide-act="anim:entrance:bounce"]').click();
+      document.querySelector('#menu-bar [data-slide-act="anim:entrance:swivel"]').click();
     });
     assert.equal(await page.evaluate(() => window.__EASYOFFICE_NATIVE_MENU__("slide:anim-emp-fill-color")), true);
     const anims = await page.evaluate(() => window.__EASYOFFICE_SLIDE_CANVAS__.currentSlide().anims || []);
-    assert.equal(anims.some((a) => a.class === "entrance" && a.effect === "bounce"), true);
+    assert.equal(anims.some((a) => a.class === "entrance" && a.effect === "swivel"), true);
     assert.equal(anims.some((a) => a.class === "emphasis" && a.effect === "fillColor"), true);
 
     assert.deepEqual(errs, [], `pageerror count must be 0: ${errs.join("; ")}`);

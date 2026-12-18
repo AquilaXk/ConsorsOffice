@@ -4,7 +4,7 @@
   "use strict";
 
   host.__EASYOFFICE_RIBBON_HOME_EXTRAS__ = function (u) {
-    const { SIZE_LIST, document, el, byId, fire, iconSlot, clickMenu, enhance, groupEl, makeInsetButton } = u;
+    const { SIZE_LIST, document, el, byId, fire, trackOf, iconSlot, clickMenu, enhance, groupEl, makeInsetButton, addCaret, fillSelect } = u;
 
     // ---- 크기 콤보: 값 상자 전체가 콤보(클릭·Alt+↓로 8~72 목록) --------------------------------
     function attachSizeMenu(input) {
@@ -136,13 +136,20 @@
         tile.title = theme.name;
         tile.setAttribute("aria-label", theme.name);
         tile.setAttribute("aria-pressed", "false");
+        const card = el("span", "eo-ribbon-theme-card");
+        const bg = theme.background?.kind === "gradient" ? theme.background.from : theme.background?.color || "FFFFFF";
+        card.style.background = "#" + bg;
+        const sample = el("span", "eo-theme-sample", "가가");
+        sample.style.color = "#" + (theme.masterDefaults?.titleColor || theme.colors?.[2] || "1F2937");
+        card.appendChild(sample);
         const swatches = el("span", "eo-theme-swatches");
         for (const hex of (theme.colors || []).slice(4, 8)) {
           const chip = el("span", "eo-theme-swatch");
           chip.style.setProperty("--theme-chip", "#" + hex);
           swatches.appendChild(chip);
         }
-        tile.appendChild(swatches);
+        card.appendChild(swatches);
+        tile.appendChild(card);
         tile.appendChild(el("span", "eo-ribbon-gallery-caption", theme.name));
         tile.addEventListener("click", () => {
           void Promise.resolve(host.__EASYOFFICE_SLIDE_THEMES_UI__?.applyThemeWithUndo?.(theme, { applyBackground: true })).then(mark);
@@ -174,6 +181,12 @@
       strip.setAttribute("aria-label", "화면 전환 효과");
       const tiles = [];
       const options = select ? Array.from(select.querySelectorAll?.("option") || select.options || []) : [];
+      const TRANSITION_ICONS = {
+        none: "transition-none", dissolve: "transition-cut", fade: "transition-fade", push: "transition-push",
+        wipe: "transition-wipe", split: "transition-split", zoom: "transition-uncover", blinds: "transition-stripes",
+        shape: "transition-shape", pull: "transition-pull", cover: "transition-cover", newsflash: "transition-blink",
+        flip: "transition-fall", gallery: "transition-drape", doors: "transition-curtain",
+      };
       function mark() {
         const value = select?.value || "none";
         for (const tile of tiles) {
@@ -181,6 +194,7 @@
           tile.classList.toggle("selected", on);
           tile.setAttribute("aria-pressed", String(on));
         }
+        if (detail) detail.disabled = value === "none";
       }
       for (const opt of options) {
         const tile = el("button", "eo-ribbon-gallery-tile");
@@ -189,7 +203,7 @@
         tile.title = opt.textContent.trim();
         tile.setAttribute("aria-label", opt.textContent.trim());
         tile.setAttribute("aria-pressed", "false");
-        tile.appendChild(iconSlot("view-slide-show"));
+        tile.appendChild(iconSlot(TRANSITION_ICONS[opt.value] || "transition-none"));
         tile.appendChild(el("span", "eo-ribbon-gallery-caption", opt.textContent.trim()));
         tile.addEventListener("click", () => {
           if (!select) return;
@@ -203,7 +217,6 @@
       }
       select?.addEventListener("change", mark);
       const timing = el("div", "eo-ribbon-timing");
-      const label = el("span", "eo-ribbon-field-label", "지속 시간");
       const input = el("input", "eo-ribbon-time-input");
       input.type = "number";
       input.id = "slide-ribbon-transition-duration";
@@ -221,31 +234,603 @@
         slide.transitionMs = Math.round(seconds * 1000);
         canvas.render?.();
       });
-      const unit = el("span", "eo-ribbon-field-label", "초");
-      timing.appendChild(label);
+      const unit = el("span", "eo-ribbon-field-label", "sec");
       timing.appendChild(input);
       timing.appendChild(unit);
-      const detail = makeInsetButton("eo-ribbon-text-btn", "효과 옵션", null, "효과 옵션…");
-      detail.textContent = "효과 옵션…";
+      const clickLabel = el("label", "eo-ribbon-check");
+      const clickInput = el("input");
+      clickInput.type = "checkbox";
+      clickInput.id = "slide-ribbon-transition-click";
+      clickInput.checked = true;
+      clickLabel.appendChild(clickInput);
+      clickLabel.appendChild(el("span", "", "마우스를 클릭할 때"));
+      clickInput.addEventListener("change", () => {
+        const canvas = host.__EASYOFFICE_SLIDE_CANVAS__;
+        const slide = canvas?.currentSlide?.();
+        if (!slide) return;
+        canvas.mutateWithUndo?.(() => { slide.noClickAdvance = clickInput.checked ? undefined : true; return true; });
+      });
+      const makeAction = (label, icon) => {
+        const btn = el("button", "eo-ribbon-text-btn eo-ribbon-transition-action");
+        btn.type = "button";
+        btn.setAttribute("aria-label", label);
+        btn.title = label;
+        btn.appendChild(iconSlot(icon));
+        btn.appendChild(el("span", "eo-ribbon-gallery-caption", label));
+        return btn;
+      };
+      const detail = makeAction("효과 옵션", "anim-effect-options");
+      detail.disabled = true;
       detail.addEventListener("click", () => clickMenu('.md-item[data-kinds="SLIDE"][data-slide-act="transition-dialog"]'));
-      const applyAll = makeInsetButton("eo-ribbon-text-btn", "모두 적용", null, "모두 적용");
-      applyAll.textContent = "모두 적용";
+      const applyAll = makeAction("모두 적용", "slideshow-current");
       applyAll.addEventListener("click", () => {
         const effect = select?.value || "none";
         const seconds = Math.max(0, Math.min(60, Number(input.value) || 0));
         host.__EASYOFFICE_SLIDE_TRANSITION_API__?.applyAll?.(effect, Math.round(seconds * 1000));
       });
-      const actions = el("div", "eo-ribbon-gallery-actions");
+      const actions = el("div", "eo-ribbon-gallery-actions eo-ribbon-transition-actions");
       actions.appendChild(detail);
       actions.appendChild(applyAll);
+      const timingStack = el("div", "eo-ribbon-transition-timing");
+      timingStack.appendChild(timing);
+      timingStack.appendChild(clickLabel);
+      const side = el("div", "eo-ribbon-gallery-side eo-ribbon-transition-side");
+      side.appendChild(actions);
+      side.appendChild(timingStack);
       g.appendChild(strip);
-      g.appendChild(sidePanel(timing, actions));
+      g.appendChild(side);
       enhance(strip);
       enhance(timing);
       mark();
       return g;
     }
 
-    return { attachSizeMenu, buildThemeGallery, buildTransitionGroup };
+    let slideState = null;
+    const SLIDE_SHAPES = Object.freeze([
+      ["textbox", "텍스트 상자", "text-box"], ["vtextbox", "세로 텍스트 상자", "text-vertical"],
+      ["ellipse", "타원", "shape-circle"], ["triangle", "삼각형", "shape-triangle"],
+      ["line", "선", "shape-line"], ["lineArrow", "화살표", "shape-arrow"],
+      ["rect", "직사각형", "shape-rect"], ["roundRect", "모서리가 둥근 직사각형", "shape-round"],
+      ["rightArrow", "오른쪽 화살표", "shape-right-arrow"], ["leftArrow", "왼쪽 화살표", "shape-left-arrow"],
+      ["callout", "사각형 설명선", "shape-callout"], ["roundCallout", "둥근 설명선", "shape-round-callout"],
+      ["cloudCallout", "구름 설명선", "shape-cloud-callout"],
+      ["diagonalLine", "대각선", "shape-diagonal-line"], ["diagonalArrow", "대각선 화살표", "shape-diagonal-arrow"],
+      ["doubleArrow", "양방향 화살표", "shape-double-arrow"], ["elbowConnector", "꺾인 연결선", "shape-elbow-connector"],
+      ["elbowArrow", "꺾인 화살표", "shape-elbow-arrow"], ["curvedArrow", "곡선 화살표", "shape-curved-arrow"],
+      ["uTurnArrow", "U턴 화살표", "shape-uturn-arrow"], ["curvedConnector", "곡선 연결선", "shape-curved-connector"],
+      ["arc", "호", "shape-arc"], ["wave", "물결", "shape-wave"], ["cloud", "구름", "shape-cloud"],
+      ["diamond", "마름모", "shape-diamond"], ["parallelogram", "평행 사변형", "shape-parallelogram"],
+      ["trapezoid", "사다리꼴", "shape-trapezoid"], ["pentagon", "오각형", "shape-pentagon"],
+      ["hexagon", "육각형", "shape-hexagon"], ["heptagon", "칠각형", "shape-heptagon"],
+      ["octagon", "팔각형", "shape-octagon"], ["star4", "별 4개", "shape-star4"],
+      ["star5", "별 5개", "shape-star"], ["star6", "별 6개", "shape-star6"],
+      ["star8", "별 8개", "shape-star8"], ["cross", "십자형", "shape-cross"],
+      ["plus", "더하기", "shape-plus"], ["chevron", "갈매기형", "shape-chevron"],
+      ["plaque", "명패", "shape-plaque"],
+    ]);
+    const LINE_SPACINGS = Object.freeze([["100", "1.0"], ["115", "1.15"], ["150", "1.5"], ["200", "2.0"]]);
+
+    function selectedTextElements() {
+      const canvas = host.__EASYOFFICE_SLIDE_CANVAS__;
+      if (!canvas) return { canvas, els: [] };
+      const ids = canvas.getSelectedIds?.() || [];
+      const els = (canvas.getElements?.() || []).filter((e) => ids.includes(e.id) && (e.kind === "textbox" || e.kind === "shape"));
+      return { canvas, els };
+    }
+
+    function applySlideBaseline(kind) {
+      const { canvas, els } = selectedTextElements();
+      if (!canvas || els.length === 0) return;
+      canvas.mutateWithUndo(() => {
+        for (const el of els) {
+          const next = el.baseline === kind ? "" : kind;
+          canvas.updateElement(el.id, { baseline: next }, { recordUndo: false });
+        }
+        return true;
+      });
+    }
+
+    function ensureSlide() {
+      if (slideState) return slideState;
+      const toolbar = byId("slide-toolbar");
+      const toolbarTrack = trackOf(toolbar);
+      const styleBar = byId("slide-style-bar");
+      const styleTrack = trackOf(styleBar);
+      if (!toolbarTrack || !styleTrack) return null;
+      host.__EASYOFFICE_RIBBON_TABS__?.ensureClipboard?.(toolbar, "SLIDE");
+      const addSlideBtn = byId("btn-add-slide");
+      if (addSlideBtn && addSlideBtn.dataset.eoSplitMenu !== "1") {
+        addSlideBtn.dataset.eoSplitMenu = "1";
+        const wrap = el("span", "tb-split eo-home-add-slide-wrap");
+        addSlideBtn.parentNode.insertBefore(wrap, addSlideBtn);
+        wrap.appendChild(addSlideBtn);
+        const arrow = el("button", "eo-home-add-slide-arrow");
+        arrow.type = "button";
+        arrow.setAttribute("aria-label", "새 슬라이드 옵션");
+        arrow.title = "새 슬라이드 옵션";
+        arrow.setAttribute("aria-haspopup", "menu");
+        arrow.setAttribute("aria-expanded", "false");
+        const chevron = el("span", "eo-chevron");
+        chevron.setAttribute("aria-hidden", "true");
+        arrow.appendChild(chevron);
+        const menu = el("div", "menu-dropdown eo-home-add-slide-menu");
+        menu.hidden = true;
+        menu.setAttribute("role", "menu");
+        const layouts = [["titleSlide", "제목 슬라이드"], ["titleAndContent", "제목 및 내용"], ["sectionHeader", "구역 머리글"], ["twoColumn", "콘텐츠 2개"], ["comparison", "비교"], ["titleOnly", "제목만"], ["blank", "빈 화면"], ["contentWithCaption", "캡션 있는 콘텐츠"], ["pictureWithCaption", "캡션 있는 그림"]];
+        for (const [value, text] of layouts) {
+          const item = el("button", "md-item");
+          item.type = "button";
+          item.setAttribute("role", "menuitem");
+          item.appendChild(el("span", "md-label", text));
+          item.addEventListener("click", () => {
+            menu.hidden = true;
+            arrow.setAttribute("aria-expanded", "false");
+            addSlideBtn.click();
+            const sel = byId("slide-layout-select");
+            if (sel) { sel.value = value; sel.dispatchEvent(new Event("change", { bubbles: true })); }
+          });
+          menu.appendChild(item);
+        }
+        arrow.addEventListener("click", () => {
+          menu.hidden = !menu.hidden;
+          arrow.setAttribute("aria-expanded", String(!menu.hidden));
+        });
+        wrap.appendChild(arrow);
+        wrap.appendChild(menu);
+      }
+
+      const styleGroup = groupEl("eo-home-slide-type", "글꼴");
+      const strike = makeInsetButton("eo-home-format-btn", "취소선", "strikethrough", "취소선");
+      strike.id = "btn-slide-home-strike";
+      strike.addEventListener("click", () => host.__EASYOFFICE_SLIDE_RUN_ACT__?.("font-strike"));
+      const sup = makeInsetButton("eo-home-format-btn", "위 첨자", "superscript", "위 첨자");
+      sup.id = "btn-slide-home-sup";
+      sup.addEventListener("click", () => applySlideBaseline("super"));
+      const sub = makeInsetButton("eo-home-format-btn", "아래 첨자", "subscript", "아래 첨자");
+      sub.id = "btn-slide-home-sub";
+      sub.addEventListener("click", () => applySlideBaseline("sub"));
+      styleGroup.appendChild(strike);
+      styleGroup.appendChild(sup);
+      styleGroup.appendChild(sub);
+      const colorHost = byId("slide-textcolor-host");
+      const charGroup = colorHost?.closest(".sb-group") || colorHost?.parentElement;
+      if (charGroup) charGroup.insertBefore(styleGroup, colorHost || null);
+      else styleTrack.appendChild(styleGroup);
+
+      const paraGroup = groupEl("eo-home-slide-para", "단락");
+      const spacing = el("select", "sb-combo eo-home-spacing-combo");
+      spacing.id = "slide-linespacing-select";
+      spacing.setAttribute("aria-label", "줄 간격");
+      fillSelect(spacing, LINE_SPACINGS, "100");
+      spacing.addEventListener("change", () => {
+        const { canvas, els } = selectedTextElements();
+        if (!canvas || els.length === 0) return;
+        const pct = Number.parseInt(spacing.value, 10) || 100;
+        canvas.mutateWithUndo(() => {
+          for (const el of els) {
+            const para = { ...(el.para || {}), lineSpacingPct: pct };
+            if (pct === 100) delete para.lineSpacingPct;
+            canvas.updateElement(el.id, { para: Object.keys(para).length ? para : undefined }, { recordUndo: false });
+          }
+          return true;
+        });
+      });
+      const alignRow = el("div", "eo-home-para-row");
+      const anchorBtn = makeInsetButton("eo-home-icon-btn eo-home-labeled-btn", "텍스트 맞춤", "valign-middle", "텍스트 맞춤");
+      anchorBtn.appendChild(el("span", "eo-home-btn-label", "텍스트 맞춤"));
+      addCaret(anchorBtn);
+      const anchorMenu = el("div", "menu-dropdown eo-home-inline-menu");
+      anchorMenu.hidden = true;
+      anchorMenu.setAttribute("role", "menu");
+      for (const [value, text] of [["top", "위쪽"], ["middle", "가운데"], ["bottom", "아래쪽"]]) {
+        const item = el("button", "md-item");
+        item.type = "button";
+        item.setAttribute("role", "menuitem");
+        item.appendChild(el("span", "md-label", text));
+        item.addEventListener("click", () => { anchorMenu.hidden = true; host.__EASYOFFICE_SLIDE_RUN_ACT__?.("text-anchor:" + value); });
+        anchorMenu.appendChild(item);
+      }
+      anchorBtn.addEventListener("click", () => { anchorMenu.hidden = !anchorMenu.hidden; });
+      alignRow.appendChild(anchorBtn);
+      alignRow.appendChild(anchorMenu);
+      paraGroup.appendChild(alignRow);
+      const spacingRow = el("div", "eo-home-para-row eo-home-spacing-row");
+      const spacingIcon = iconSlot("line-spacing");
+      spacingRow.appendChild(spacingIcon);
+      spacingRow.appendChild(el("span", "eo-home-btn-label", "선 및 단락 간격"));
+      spacingRow.appendChild(spacing);
+      paraGroup.appendChild(spacingRow);
+      const dirRow = el("div", "eo-home-para-row");
+      const dirBtn = makeInsetButton("eo-home-icon-btn eo-home-labeled-btn", "텍스트 방향", "text-direction", "텍스트 방향");
+      dirBtn.appendChild(el("span", "eo-home-btn-label", "텍스트 방향"));
+      addCaret(dirBtn);
+      const dirMenu = el("div", "menu-dropdown eo-home-inline-menu");
+      dirMenu.hidden = true;
+      dirMenu.setAttribute("role", "menu");
+      for (const [value, text] of [["horz", "가로"], ["rotate90", "세로"], ["stacked", "세로 쌓기"]]) {
+        const item = el("button", "md-item");
+        item.type = "button";
+        item.setAttribute("role", "menuitem");
+        item.appendChild(el("span", "md-label", text));
+        item.addEventListener("click", () => { dirMenu.hidden = true; host.__EASYOFFICE_SLIDE_RUN_ACT__?.("text-dir:" + value); });
+        dirMenu.appendChild(item);
+      }
+      dirBtn.addEventListener("click", () => { dirMenu.hidden = !dirMenu.hidden; });
+      dirRow.appendChild(dirBtn);
+      dirRow.appendChild(dirMenu);
+      const orderBack = makeInsetButton("eo-home-icon-btn", "뒤로 보내기", "layout-backward", "뒤로 보내기");
+      orderBack.addEventListener("click", () => host.__EASYOFFICE_SLIDE_CONTEXT_MENU__?.runCanvasAction?.("send-backward"));
+      const orderFront = makeInsetButton("eo-home-icon-btn", "앞으로 가져오기", "layout-forward", "앞으로 가져오기");
+      orderFront.addEventListener("click", () => host.__EASYOFFICE_SLIDE_CONTEXT_MENU__?.runCanvasAction?.("bring-forward"));
+      dirRow.appendChild(orderBack);
+      dirRow.appendChild(orderFront);
+      paraGroup.appendChild(dirRow);
+      styleTrack.appendChild(paraGroup);
+
+      const shapeGroup = groupEl("eo-home-slide-shapes", "도형");
+      const grid = el("div", "eo-shape-gallery");
+      grid.setAttribute("role", "group");
+      grid.setAttribute("aria-label", "도형 갤러리");
+      const lineShapes = new Set(["line", "lineArrow", "diagonalLine", "diagonalArrow", "doubleArrow", "elbowConnector", "elbowArrow", "curvedArrow", "uTurnArrow", "curvedConnector", "arc", "wave"]);
+      const insertShape = (shape) => {
+        const canvas = host.__EASYOFFICE_SLIDE_CANVAS__;
+        if (!canvas) return;
+        const stage = canvas.stageSize?.() || { w: 960, h: 540 };
+        const n = canvas.getElements?.().length || 0;
+        const offset = (n % 6) * 16;
+        if (shape === "textbox") {
+          canvas.addElement({
+            kind: "textbox", x: Math.round(stage.w * 0.25) + offset, y: Math.round(stage.h * 0.25) + offset,
+            w: 200, h: 70, text: "텍스트", fontSizePt: 18,
+          });
+          return;
+        }
+        if (shape === "vtextbox") {
+          canvas.addElement({
+            kind: "textbox", x: Math.round(stage.w * 0.25) + offset, y: Math.round(stage.h * 0.25) + offset,
+            w: 70, h: 180, text: "세로 텍스트", fontSizePt: 18, textDir: "rotate90",
+          });
+          return;
+        }
+        const thin = lineShapes.has(shape);
+        const w = thin ? 150 : 140;
+        const h = thin ? 20 : 90;
+        const text = shape === "callout" || shape === "roundCallout" || shape === "cloudCallout" ? "설명" : "";
+        canvas.addElement({
+          kind: "shape", shapeType: shape, x: Math.round(stage.w * 0.25) + offset, y: Math.round(stage.h * 0.25) + offset,
+          w, h, text, fill: thin ? "" : "4472C4", stroke: "1D4ED8", strokeWidthPt: 1.5,
+        });
+      };
+      for (const [shape, label, icon] of SLIDE_SHAPES) {
+        const btn = makeInsetButton("eo-shape-tile", label, icon, label);
+        btn.dataset.shape = shape;
+        btn.addEventListener("click", () => insertShape(shape));
+        grid.appendChild(btn);
+      }
+      const scrollCol = el("div", "eo-shape-scroll");
+      const scrollBtn = (cls, label, icon) => {
+        const b = el("button", "eo-shape-scroll-btn " + cls);
+        b.type = "button";
+        b.setAttribute("aria-label", label);
+        b.title = label;
+        b.appendChild(iconSlot(icon));
+        return b;
+      };
+      const prev = scrollBtn("eo-shape-scroll-prev", "이전 도형", "chevron-up");
+      const next = scrollBtn("eo-shape-scroll-next", "다음 도형", "chevron-down");
+      const all = scrollBtn("eo-shape-scroll-all", "다른 도형", "chevron-down");
+      all.setAttribute("aria-haspopup", "menu");
+      all.setAttribute("aria-expanded", "false");
+      const page = (dir) => {
+        const tiles = [...grid.querySelectorAll(".eo-shape-tile")];
+        const active = tiles.indexOf(grid.ownerDocument.activeElement);
+        const step = 13;
+        const idx = active < 0 ? (dir > 0 ? 0 : tiles.length - 1) : (active + dir * step + tiles.length) % tiles.length;
+        tiles[idx]?.focus?.();
+        tiles[idx]?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      };
+      prev.addEventListener("click", () => page(-1));
+      next.addEventListener("click", () => page(1));
+      const galleryMenu = el("div", "eo-shape-gallery-menu");
+      galleryMenu.id = "eo-shape-gallery-menu";
+      galleryMenu.hidden = true;
+      galleryMenu.setAttribute("role", "menu");
+      for (const [shape, label, icon] of SLIDE_SHAPES) {
+        const item = el("button", "eo-shape-menu-item");
+        item.type = "button";
+        item.setAttribute("role", "menuitem");
+        item.dataset.shape = shape;
+        item.appendChild(iconSlot(icon));
+        item.appendChild(el("span", "eo-shape-menu-label", label));
+        item.addEventListener("click", () => { insertShape(shape); galleryMenu.hidden = true; all.setAttribute("aria-expanded", "false"); });
+        galleryMenu.appendChild(item);
+      }
+      all.addEventListener("click", () => {
+        galleryMenu.hidden = !galleryMenu.hidden;
+        all.setAttribute("aria-expanded", String(!galleryMenu.hidden));
+      });
+      scrollCol.appendChild(prev);
+      scrollCol.appendChild(next);
+      scrollCol.appendChild(all);
+      scrollCol.appendChild(galleryMenu);
+      shapeGroup.appendChild(grid);
+      shapeGroup.appendChild(scrollCol);
+      const showGroup = [...toolbarTrack.querySelectorAll(":scope > .tb-group")].find((g) => g.querySelector("#btn-slide-show"));
+      if (showGroup && showGroup.parentNode) showGroup.parentNode.insertBefore(shapeGroup, showGroup);
+      else toolbarTrack.appendChild(shapeGroup);
+
+      enhance(styleGroup);
+      enhance(paraGroup);
+      enhance(shapeGroup);
+      slideState = { styleGroup, paraGroup, shapeGroup };
+      return slideState;
+    }
+
+
+    return { attachSizeMenu, buildThemeGallery, buildTransitionGroup, ensureSlide };
   };
+
+host.__EASYOFFICE_RIBBON_TABS_EXTRAS__ = function (u) {
+  const { document, host, el, iconSlot, clickMenu, makeSelect, enhance, wireMenuKeys } = u;
+    const SLIDE_ANIM_EFFECTS = Object.freeze([
+      ["none", "없음", "anim-fx-none"],
+      ["appear", "나타내기", "anim-fx-appear"],
+      ["fade", "밝기 변화", "anim-fx-fade"],
+      ["fly", "날아오기", "anim-fx-fly"],
+      ["float", "올라오기", "anim-fx-float"],
+      ["split", "나누기", "anim-fx-split"],
+      ["wipe", "닦아내기", "anim-fx-wipe"],
+      ["shape", "도형", "anim-fx-shape"],
+      ["wheel", "시계 방향", "anim-fx-wheel"],
+      ["blinds", "실선 무늬", "anim-fx-blinds"],
+      ["swivel", "회전하며", "anim-fx-swivel"],
+      ["zoom", "확대/축소", "anim-fx-zoom"],
+      ["spin", "회전", "anim-fx-spin", "emphasis"],
+    ]);
+
+    function makeAnimButton(label, display, icon, target) {
+      const btn = el("button", "eo-ribbon-btn");
+      btn.type = "button";
+      btn.setAttribute("aria-label", label);
+      btn.title = label;
+      btn.dataset.eoRibbonTarget = target;
+      btn.appendChild(iconSlot(icon));
+      btn.appendChild(el("span", "eo-ribbon-btn-label", display));
+      btn.addEventListener("click", () => clickMenu(target));
+      return btn;
+    }
+    function buildSlideAnimationTab(body) {
+      const preview = el("div", "eo-ribbon-animation-preview");
+      preview.appendChild(makeAnimButton("미리보기", "미리보기", "anim-preview", '.md-item[data-slide-act="anim-preview"]'));
+      body.appendChild(preview);
+      const area = el("div", "eo-ribbon-animation-gallery");
+      const strip = el("div", "eo-ribbon-gallery");
+      strip.setAttribute("role", "group"); strip.setAttribute("aria-label", "애니메이션 효과");
+      const tiles = [];
+      for (const [effect, label, icon, cls] of SLIDE_ANIM_EFFECTS) {
+        const tile = el("button", "eo-ribbon-gallery-tile");
+        tile.type = "button";
+        tile.dataset.effect = effect;
+        tile.title = label;
+        tile.setAttribute("aria-label", label);
+        tile.appendChild(iconSlot(icon));
+        tile.appendChild(el("span", "eo-ribbon-gallery-caption", label));
+        tile.addEventListener("click", () => {
+          if (effect === "none") {
+            const canvas = host.__EASYOFFICE_SLIDE_CANVAS__;
+            canvas?.mutateWithUndo?.(() => {
+              const slide = canvas.currentSlide?.();
+              if (!slide || !Array.isArray(slide.anims) || slide.anims.length === 0) return false;
+              slide.anims = [];
+              return true;
+            });
+            return;
+          }
+          host.__EASYOFFICE_SLIDE_RUN_ACT__?.("anim:" + (cls || "entrance") + ":" + effect);
+        });
+        tiles.push(tile);
+        strip.appendChild(tile);
+      }
+      area.appendChild(strip);
+      const scroll = el("div", "eo-ribbon-gallery-scroll");
+      scroll.hidden = true;
+      scroll.setAttribute("role", "group"); scroll.setAttribute("aria-label", "애니메이션 효과 스크롤");
+      const scrollButton = (className, label) => {
+        const btn = el("button", className);
+        btn.type = "button";
+        btn.setAttribute("aria-label", label);
+        btn.title = label;
+        return btn;
+      };
+      const chevron = (className) => {
+        const span = el("span", className);
+        span.setAttribute("aria-hidden", "true");
+        return span;
+      };
+      const scrollUp = scrollButton("eo-ribbon-gallery-scroll-up", "이전 애니메이션 효과");
+      scrollUp.appendChild(chevron("eo-chevron eo-chevron-up"));
+      const scrollDown = scrollButton("eo-ribbon-gallery-scroll-down", "다음 애니메이션 효과");
+      scrollDown.appendChild(chevron("eo-chevron"));
+      const menuBtn = scrollButton("eo-ribbon-gallery-scroll-menu", "애니메이션 효과 목록");
+      menuBtn.setAttribute("aria-haspopup", "menu");
+      menuBtn.setAttribute("aria-expanded", "false");
+      menuBtn.appendChild(iconSlot("list-bullet"));
+      const menu = el("div", "menu-dropdown eo-ribbon-gallery-menu");
+      menu.hidden = true;
+      menu.setAttribute("role", "menu"); menu.setAttribute("aria-label", "애니메이션 효과");
+      tiles.forEach((tile, index) => {
+        const item = el("button", "md-item");
+        item.type = "button";
+        item.setAttribute("role", "menuitem");
+        item.tabIndex = -1;
+        item.dataset.tileIndex = String(index);
+        item.appendChild(el("span", "md-label", tile.getAttribute("aria-label")));
+        menu.appendChild(item);
+      });
+      for (const node of [scrollUp, scrollDown, menuBtn]) scroll.appendChild(node);
+      area.appendChild(scroll);
+      area.appendChild(menu);
+      body.appendChild(area);
+      let menuOpen = false;
+      const outsideMenu = (ev) => {
+        if (menu.contains(ev.target) || menuBtn.contains(ev.target)) return;
+        closeMenu(false);
+      };
+      function closeMenu(refocus) {
+        if (!menuOpen) return;
+        menuOpen = false;
+        menu.hidden = true; menuBtn.setAttribute("aria-expanded", "false");
+        document.removeEventListener("mousedown", outsideMenu, true);
+        if (refocus) menuBtn.focus?.();
+      }
+      function openMenu() {
+        if (menuOpen) return;
+        menuOpen = true;
+        menu.hidden = false;
+        menuBtn.setAttribute("aria-expanded", "true");
+        const rect = menuBtn.getBoundingClientRect();
+        menu.style.left = Math.round(rect.left) + "px";
+        menu.style.top = Math.round(rect.bottom + 2) + "px";
+        document.addEventListener("mousedown", outsideMenu, true);
+        menu.querySelector(".md-item")?.focus?.();
+      }
+      menuBtn.addEventListener("click", () => (menuOpen ? closeMenu(true) : openMenu()));
+      wireMenuKeys(menu, closeMenu);
+      menu.addEventListener("click", (ev) => {
+        const item = ev.target?.closest?.(".md-item");
+        if (!item) return;
+        closeMenu(false);
+        tiles[Number(item.dataset.tileIndex)]?.click();
+      });
+      const scrollStep = (dir) => {
+        const max = Math.max(0, strip.scrollWidth - strip.clientWidth);
+        const step = Math.max(120, Math.round(strip.clientWidth * 0.7));
+        strip.scrollLeft = Math.max(0, Math.min(max, strip.scrollLeft + dir * step));
+        syncScroll();
+      };
+      scrollUp.addEventListener("click", () => scrollStep(-1));
+      scrollDown.addEventListener("click", () => scrollStep(1));
+      let resizeObserver = null;
+      let scrollScheduled = false;
+      function syncScroll() {
+        if (!strip.isConnected) {
+          resizeObserver?.disconnect?.();
+          return;
+        }
+        const overflow = strip.scrollWidth > strip.clientWidth + 1;
+        if (scroll.hidden !== !overflow) scroll.hidden = !overflow;
+        if (!overflow) {
+          closeMenu(false);
+          return;
+        }
+        const max = Math.max(0, strip.scrollWidth - strip.clientWidth);
+        scrollUp.disabled = strip.scrollLeft <= 1;
+        scrollDown.disabled = strip.scrollLeft >= max - 1;
+      }
+      const scheduleScroll = () => {
+        if (scrollScheduled) return;
+        scrollScheduled = true;
+        const run = () => { scrollScheduled = false; syncScroll(); };
+        if (typeof host.requestAnimationFrame === "function") host.requestAnimationFrame(run);
+        else host.setTimeout?.(run, 0);
+      };
+      strip.addEventListener("scroll", syncScroll);
+      if (typeof host.ResizeObserver === "function") {
+        resizeObserver = new host.ResizeObserver(scheduleScroll);
+        resizeObserver.observe(strip);
+      }
+      syncScroll();
+      scheduleScroll();
+      const actions = el("div", "eo-ribbon-animation-actions");
+      actions.appendChild(makeAnimButton("효과 옵션", "효과\n옵션", "anim-effect-options", '.md-item[data-slide-act="anim-pane"]'));
+      actions.appendChild(makeAnimButton("애니메이션 추가", "애니메이션\n추가", "anim-add", '.md-item[data-slide-act="anim:entrance:fade"]'));
+      const windowBtn = makeAnimButton("애니메이션 창", "애니메이션\n창", "anim-window", '.md-item[data-slide-act="anim-pane"]');
+      const painter = document.getElementById("btn-slide-anim-painter");
+      if (painter) {
+        const painterLabel = painter.querySelector(".eo-ribbon-btn-label");
+        if (painterLabel) painterLabel.textContent = "애니메이션\n복사";
+        actions.appendChild(painter);
+      }
+      actions.appendChild(windowBtn);
+      body.appendChild(actions);
+      const timing = el("div", "eo-ribbon-animation-timing eo-ribbon-timing");
+      const play = el("button", "eo-ribbon-anim-play");
+      play.type = "button";
+      play.setAttribute("aria-label", "애니메이션 미리보기");
+      play.title = "애니메이션 미리보기";
+      play.appendChild(iconSlot("anim-play"));
+      play.addEventListener("click", () => clickMenu('.md-item[data-slide-act="anim-preview"]'));
+      timing.appendChild(play);
+      const makeTime = (id, label) => {
+        const wrap = el("span", "eo-ribbon-timing-field");
+        const cap = el("span", "eo-ribbon-field-label", label + ":");
+        wrap.appendChild(cap);
+        const input = el("input", "eo-ribbon-time-input");
+        input.type = "number";
+        input.id = id;
+        input.min = "0";
+        input.max = "60";
+        input.step = "0.25";
+        input.setAttribute("aria-label", label + " (초)");
+        wrap.appendChild(input);
+        return { wrap, input };
+      };
+      const dur = makeTime("slide-ribbon-anim-duration", "재생 시간");
+      dur.input.value = "0.50";
+      timing.appendChild(dur.wrap);
+      const startWrap = el("span", "eo-ribbon-timing-field");
+      startWrap.appendChild(el("span", "eo-ribbon-field-label", "시작:"));
+      const startSelect = makeSelect("slide-ribbon-anim-start", "애니메이션 시작", [
+        ["onClick", "클릭할 때"], ["withPrevious", "이전 효과와 함께"], ["afterPrevious", "이전 효과 다음에"],
+      ], (next) => {
+        const canvas = host.__EASYOFFICE_SLIDE_CANVAS__;
+        canvas?.mutateWithUndo?.(() => {
+          const anims = canvas.currentSlide?.()?.anims || [];
+          const last = anims[anims.length - 1];
+          if (!last) return false;
+          last.start = next || "onClick";
+          return true;
+        });
+        if (!canvas?.currentSlide?.()?.anims?.length) {
+          const fb = document.getElementById("status-command-feedback");
+          if (fb) fb.textContent = "애니메이션을 먼저 추가하세요";
+        }
+      });
+      startSelect.value = "onClick";
+      startWrap.appendChild(startSelect);
+      timing.appendChild(startWrap);
+      const delay = makeTime("slide-ribbon-anim-delay", "지연 시간");
+      delay.input.value = "0.00";
+      timing.appendChild(delay.wrap);
+      const applyTime = () => {
+        const canvas = host.__EASYOFFICE_SLIDE_CANVAS__;
+        const ms = (input) => Math.round(Math.max(0, Math.min(60, Number(input.value) || 0)) * 1000);
+        const durationMs = ms(dur.input);
+        const delayMs = ms(delay.input);
+        dur.input.value = (durationMs / 1000).toFixed(2);
+        delay.input.value = (delayMs / 1000).toFixed(2);
+        if (!canvas) return;
+        const ok = canvas.mutateWithUndo?.(() => {
+          const slide = canvas.currentSlide?.();
+          const anims = slide?.anims || [];
+          const last = anims[anims.length - 1];
+          if (!last) return false;
+          last.durationMs = durationMs;
+          last.delayMs = delayMs;
+          return true;
+        });
+        if (!ok) {
+          const fb = document.getElementById("status-command-feedback");
+          if (fb) fb.textContent = "애니메이션을 먼저 추가하세요";
+        }
+      };
+      dur.input.addEventListener("change", applyTime);
+      delay.input.addEventListener("change", applyTime);
+      body.appendChild(timing);
+      enhance(body);
+      syncScroll();
+    }
+
+  return { SLIDE_ANIM_EFFECTS, buildSlideAnimationTab };
+};
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

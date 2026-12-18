@@ -18,18 +18,7 @@
     { name: "제목 3", label: "제목 3" },
     { name: "제목 4", label: "제목 4" },
   ]);
-  const SLIDE_SHAPES = Object.freeze([
-    ["ellipse", "원", "shape-circle"], ["triangle", "삼각형", "shape-triangle"],
-    ["line", "선", "shape-line"], ["rightArrow", "화살표", "shape-arrow"],
-    ["star5", "별", "shape-star"], ["callout", "설명 상자", "shape-callout"],
-    ["rect", "직사각형", "shape-rect"], ["roundRect", "둥근 사각형", "shape-round"],
-    ["diamond", "마름모", "shape-diamond"], ["textbox", "텍스트 상자", "text-box"],
-    ["image", "그림", "image"], ["table", "표", "table"],
-  ]);
-  const LINE_SPACINGS = Object.freeze([["100", "1.0"], ["115", "1.15"], ["150", "1.5"], ["200", "2.0"]]);
-
   let docState = null;
-  let slideState = null;
   let currentModule = null;
   let currentTab = "home";
 
@@ -195,6 +184,7 @@
 
   const homeExtras = host.__EASYOFFICE_RIBBON_HOME_EXTRAS__?.({
     SIZE_LIST, document, el, byId, fire, iconSlot, clickMenu, enhance, groupEl, makeInsetButton,
+    trackOf, addCaret, fillSelect,
   });
   const attachSizeMenu = homeExtras?.attachSizeMenu || (() => {});
   const buildThemeGallery = homeExtras?.buildThemeGallery || (() => null);
@@ -656,144 +646,7 @@
   }
 
   // ---- SLIDE 홈 ----------------------------------------------------------------------------------
-  function selectedTextElements() {
-    const canvas = host.__EASYOFFICE_SLIDE_CANVAS__;
-    if (!canvas) return { canvas, els: [] };
-    const ids = canvas.getSelectedIds?.() || [];
-    const els = (canvas.getElements?.() || []).filter((e) => ids.includes(e.id) && (e.kind === "textbox" || e.kind === "shape"));
-    return { canvas, els };
-  }
-
-  function applySlideBaseline(kind) {
-    const { canvas, els } = selectedTextElements();
-    if (!canvas || els.length === 0) return;
-    canvas.mutateWithUndo(() => {
-      for (const el of els) {
-        const next = el.baseline === kind ? "" : kind;
-        canvas.updateElement(el.id, { baseline: next }, { recordUndo: false });
-      }
-      return true;
-    });
-  }
-
-  function ensureSlide() {
-    if (slideState) return slideState;
-    const toolbar = byId("slide-toolbar");
-    const toolbarTrack = trackOf(toolbar);
-    const styleBar = byId("slide-style-bar");
-    const styleTrack = trackOf(styleBar);
-    if (!toolbarTrack || !styleTrack) return null;
-    host.__EASYOFFICE_RIBBON_TABS__?.ensureClipboard?.(toolbar, "SLIDE");
-
-    const styleGroup = groupEl("eo-home-slide-type", "글꼴");
-    const strike = makeInsetButton("eo-home-format-btn", "취소선", "strikethrough", "취소선");
-    strike.id = "btn-slide-home-strike";
-    strike.addEventListener("click", () => host.__EASYOFFICE_SLIDE_RUN_ACT__?.("font-strike"));
-    const sup = makeInsetButton("eo-home-format-btn", "위 첨자", "superscript", "위 첨자");
-    sup.id = "btn-slide-home-sup";
-    sup.addEventListener("click", () => applySlideBaseline("super"));
-    const sub = makeInsetButton("eo-home-format-btn", "아래 첨자", "subscript", "아래 첨자");
-    sub.id = "btn-slide-home-sub";
-    sub.addEventListener("click", () => applySlideBaseline("sub"));
-    styleGroup.appendChild(strike);
-    styleGroup.appendChild(sup);
-    styleGroup.appendChild(sub);
-    const colorHost = byId("slide-textcolor-host");
-    const charGroup = colorHost?.closest(".sb-group") || colorHost?.parentElement;
-    if (charGroup) charGroup.insertBefore(styleGroup, colorHost || null);
-    else styleTrack.appendChild(styleGroup);
-
-    const paraGroup = groupEl("eo-home-slide-para", "단락");
-    const spacing = el("select", "sb-combo eo-home-spacing-combo");
-    spacing.id = "slide-linespacing-select";
-    spacing.setAttribute("aria-label", "줄 간격");
-    fillSelect(spacing, LINE_SPACINGS, "100");
-    spacing.addEventListener("change", () => {
-      const { canvas, els } = selectedTextElements();
-      if (!canvas || els.length === 0) return;
-      const pct = Number.parseInt(spacing.value, 10) || 100;
-      canvas.mutateWithUndo(() => {
-        for (const el of els) {
-          const para = { ...(el.para || {}), lineSpacingPct: pct };
-          if (pct === 100) delete para.lineSpacingPct;
-          canvas.updateElement(el.id, { para: Object.keys(para).length ? para : undefined }, { recordUndo: false });
-        }
-        return true;
-      });
-    });
-    paraGroup.appendChild(spacing);
-    const anchorBtn = makeInsetButton("eo-home-icon-btn", "텍스트 맞춤", "valign-middle", "텍스트 맞춤");
-    addCaret(anchorBtn);
-    anchorBtn.addEventListener("click", () => {
-      const canvas = host.__EASYOFFICE_SLIDE_CANVAS__;
-      const current = canvas?.getSelectedElement?.()?.textAnchor || "middle";
-      const next = current === "top" ? "middle" : current === "middle" ? "bottom" : "top";
-      host.__EASYOFFICE_SLIDE_RUN_ACT__?.("text-anchor:" + next);
-    });
-    paraGroup.appendChild(anchorBtn);
-    const dirBtn = makeInsetButton("eo-home-icon-btn", "텍스트 방향", "text-direction", "텍스트 방향");
-    addCaret(dirBtn);
-    dirBtn.addEventListener("click", () => {
-      const canvas = host.__EASYOFFICE_SLIDE_CANVAS__;
-      const current = canvas?.getSelectedElement?.()?.textDir || "horz";
-      const next = current === "horz" ? "rotate90" : current === "rotate90" ? "rotate270" : current === "rotate270" ? "stacked" : "horz";
-      host.__EASYOFFICE_SLIDE_RUN_ACT__?.("text-dir:" + next);
-    });
-    paraGroup.appendChild(dirBtn);
-    const orderBack = makeInsetButton("eo-home-icon-btn", "뒤로 보내기", "layout-backward", "뒤로 보내기");
-    orderBack.addEventListener("click", () => host.__EASYOFFICE_SLIDE_CONTEXT_MENU__?.runCanvasAction?.("send-backward"));
-    const orderFront = makeInsetButton("eo-home-icon-btn", "앞으로 가져오기", "layout-forward", "앞으로 가져오기");
-    orderFront.addEventListener("click", () => host.__EASYOFFICE_SLIDE_CONTEXT_MENU__?.runCanvasAction?.("bring-forward"));
-    paraGroup.appendChild(orderBack);
-    paraGroup.appendChild(orderFront);
-    styleTrack.appendChild(paraGroup);
-
-    const shapeGroup = groupEl("eo-home-slide-shapes", "도형");
-    const grid = el("div", "eo-shape-gallery");
-    grid.setAttribute("role", "group");
-    grid.setAttribute("aria-label", "도형 갤러리");
-    for (const [shape, label, icon] of SLIDE_SHAPES) {
-      const btn = makeInsetButton("eo-shape-tile", label, icon, label);
-      btn.dataset.shape = shape;
-      btn.addEventListener("click", () => {
-        if (shape === "image") {
-          clickMenu('.md-item[data-kinds="SLIDE"][data-slide-act="insert-picture"]');
-          return;
-        }
-        if (shape === "textbox") {
-          clickMenu('.md-item[data-kinds="SLIDE"][data-slide-act="insert-textbox"]');
-          return;
-        }
-        if (shape === "table") {
-          clickMenu('.md-item[data-studio-menu-cmd="insert-table"]');
-          return;
-        }
-        const canvas = host.__EASYOFFICE_SLIDE_CANVAS__;
-        if (!canvas) return;
-        const stage = canvas.stageSize?.() || { w: 960, h: 540 };
-        const n = canvas.getElements?.().length || 0;
-        const offset = (n % 6) * 16;
-        const thin = shape === "line";
-        const w = thin ? 150 : 140;
-        const h = thin ? 20 : 90;
-        canvas.addElement({
-          kind: "shape", shapeType: shape, x: Math.round(stage.w * 0.25) + offset, y: Math.round(stage.h * 0.25) + offset,
-          w, h, text: shape === "callout" ? "설명" : "", fill: thin ? "" : "4472C4", stroke: "1D4ED8", strokeWidthPt: 1.5,
-        });
-      });
-      grid.appendChild(btn);
-    }
-    shapeGroup.appendChild(grid);
-    const showGroup = [...toolbarTrack.querySelectorAll(":scope > .tb-group")].find((g) => g.querySelector("#btn-slide-show"));
-    if (showGroup && showGroup.parentNode) showGroup.parentNode.insertBefore(shapeGroup, showGroup);
-    else toolbarTrack.appendChild(shapeGroup);
-
-    enhance(styleGroup);
-    enhance(paraGroup);
-    enhance(shapeGroup);
-    slideState = { styleGroup, paraGroup, shapeGroup };
-    return slideState;
-  }
+  const ensureSlide = homeExtras?.ensureSlide || (() => null);
 
   // ---- C06·C28 탭 껍데기: 테마·화면 전환 리본 갤러리는 ribbon-home-extras.js가 만든다 ------------
   function decorateTab(module, key, body) {

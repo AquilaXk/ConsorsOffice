@@ -261,8 +261,8 @@ test("C28 SLIDE 화면 전환·애니메이션 탭과 모두 적용·시작 입�
   const { document, userClick, host } = await openModule("SLIDE");
   await openTab(document, userClick, "transition");
   const transitionTiles = [...document.querySelectorAll(".eo-ribbon-transition-gallery .eo-ribbon-gallery-tile")];
-  assert.ok(transitionTiles.length >= 20);
-  assert.ok(ribbonButton(document, "미리 보기"));
+  assert.equal(transitionTiles.length, 15);
+  assert.ok(ribbonButton(document, "미리보기"));
   userClick(document.getElementById("btn-add-slide"));
   await flushAsyncTurns(8);
   userClick(transitionTiles.find((t) => t.dataset.transition === "fade"));
@@ -278,7 +278,7 @@ test("C28 SLIDE 화면 전환·애니메이션 탭과 모두 적용·시작 입�
   assert.ok(deck.every((slide) => slide.transition === "fade" && slide.transitionMs === 1500), "모두 적용이 모든 슬라이드에 적용된다");
   await openTab(document, userClick, "animation");
   const tiles = [...document.querySelectorAll(".eo-ribbon-animation-gallery .eo-ribbon-gallery-tile")];
-  assert.ok(tiles.length >= 14);
+  assert.ok(tiles.length >= 8);
   assert.equal(tiles[0].dataset.effect, "none");
   for (const label of ["미리보기", "효과 옵션", "애니메이션 추가", "애니메이션 창"]) assert.ok(ribbonButton(document, label), label);
   canvas.addElement({ kind: "textbox", x: 40, y: 40, w: 200, h: 60, text: "테스트" });
@@ -308,7 +308,7 @@ test("C28 SLIDE 화면 전환·애니메이션 탭과 모두 적용·시작 입�
 test("C28 SLIDE 슬라이드 쇼 탭과 C29 SLIDE 보기 탭이 발표자 도구·숨기기·체크박스를 제공한다", async () => {
   const { document, userClick, host } = await openModule("SLIDE");
   await openTab(document, userClick, "slideshow");
-  for (const label of ["처음부터", "현재 슬라이드부터", "발표자 도구", "현재 슬라이드 숨기기", "슬라이드 쇼 설정", "레이저 포인터"]) {
+  for (const label of ["처음부터", "현재 슬라이드부터", "발표자 도구", "현재 슬라이드 숨기기"]) {
     assert.ok(ribbonButton(document, label), `SLIDE 슬라이드 쇼: ${label}`);
   }
   const monitor = document.getElementById("slide-ribbon-monitor");

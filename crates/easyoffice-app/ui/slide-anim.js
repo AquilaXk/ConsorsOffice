@@ -10,12 +10,12 @@
     "path:motionPath": "사용자 지정 경로",
     "entrance:appear": "나타내기", "entrance:fade": "페이드", "entrance:fly": "날아오기", "entrance:wipe": "닦아내기", "entrance:zoom": "확대",
     "entrance:shape": "도형", "entrance:wheel": "바퀴", "entrance:split": "분할", "entrance:float": "올라오기",
-    "entrance:blinds": "블라인드", "entrance:checkerboard": "체커보드", "entrance:wedge": "쐐기", "entrance:swivel": "회전 축", "entrance:bounce": "바운스",
+    "entrance:blinds": "블라인드", "entrance:swivel": "회전 축",
     "emphasis:spin": "회전", "emphasis:growShrink": "확대/축소", "emphasis:pulse": "펄스", "emphasis:lineColor": "색 윤곽선", "emphasis:teeter": "흔들기",
     "emphasis:transparency": "투명도", "emphasis:fillColor": "채우기 색", "emphasis:fontColor": "글꼴 색", "emphasis:lighten": "밝게", "emphasis:darken": "어둡게",
     "exit:appear": "사라지기", "exit:fade": "페이드", "exit:fly": "날아가기", "exit:wipe": "닦아내기", "exit:zoom": "축소",
     "exit:shape": "도형", "exit:wheel": "바퀴", "exit:split": "분할", "exit:float": "올라가기",
-    "exit:blinds": "블라인드", "exit:checkerboard": "체커보드", "exit:wedge": "쐐기", "exit:swivel": "회전 축", "exit:bounce": "바운스",
+    "exit:blinds": "블라인드", "exit:swivel": "회전 축",
   });
   const COLOR_EFFECTS = new Set(["lineColor", "fillColor", "fontColor"]);
   // 효과 옵션 of the effects that have one (PD-455): the choices by the value of `option`, as the file engine counts them.
@@ -26,7 +26,7 @@
   });
   const KIND_LABELS = Object.freeze({ textbox: "텍스트 상자", shape: "도형", image: "그림", table: "표", chart: "차트" });
   const START_LABELS = Object.freeze({ onClick: "클릭", withPrevious: "함께", afterPrevious: "다음" });
-  const DIRECTED = new Set(["fly", "wipe", "shape", "blinds", "checkerboard"]);
+  const DIRECTED = new Set(["fly", "wipe", "shape", "blinds"]);
   const SIDE_DIRS = Object.freeze([["bottom", "아래에서"], ["top", "위에서"], ["left", "왼쪽에서"], ["right", "오른쪽에서"]]);
   const SHAPE_DIRS = Object.freeze([["in", "안쪽"], ["out", "바깥쪽"]]);
   const DEFAULT_MS = 500;

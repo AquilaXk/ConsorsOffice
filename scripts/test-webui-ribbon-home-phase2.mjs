@@ -173,8 +173,9 @@ test("SLIDE 홈: 도형 갤러리 2줄, 글자 서식·줄 간격·방향·순�
   const gallery = document.querySelector(".eo-shape-gallery");
   assert.ok(gallery, "도형 갤러리");
   const shapeButtons = [...gallery.querySelectorAll(".eo-shape-tile")];
-  assert.ok(shapeButtons.length >= 12);
-  assert.match(readUi("shell.css"), /\.eo-shape-gallery \{[^}]*display: grid;[^}]*grid-template-columns: repeat\(6, auto\);/);
+  assert.ok(shapeButtons.length >= 39, "도형 갤러리 39종");
+  assert.match(readUi("shell.css"), /\.eo-home-slide-shapes \.eo-shape-gallery \{[^}]*display: grid;[^}]*grid-template-columns: repeat\(13, auto\);/);
+  assert.ok(document.querySelector(".eo-shape-scroll-prev") && document.querySelector(".eo-shape-scroll-next") && document.querySelector(".eo-shape-scroll-all"), "도형 갤러리 스크롤·더보기 단추");
   const canvas = host.__EASYOFFICE_SLIDE_CANVAS__;
   const before = canvas.getElements().length;
   userClick(shapeButtons.find((b) => b.dataset.shape === "ellipse"));
@@ -214,7 +215,7 @@ test("SLIDE 디자인·화면 전환·애니메이션 탭에 리본 갤러리와
   userClick(document.querySelector('.eo-ribbon-tab[data-ribbon-tab="transition"]'));
   await flushAsyncTurns(6);
   const transitionTiles = [...document.querySelectorAll(".eo-ribbon-transition-gallery .eo-ribbon-gallery-tile")];
-  assert.ok(transitionTiles.length >= 20, "화면 전환 효과 갤러리");
+  assert.equal(transitionTiles.length, 15, "화면 전환 효과 갤러리");
   userClick(transitionTiles.find((t) => t.dataset.transition === "fade"));
   await flushAsyncTurns(4);
   assert.equal(document.getElementById("slide-transition-select").value, "fade");

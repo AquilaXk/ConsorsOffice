@@ -8988,6 +8988,23 @@
 - **Verified by** 로컬 재현 5건과 수정 뒤 해당 단계 5건 통과, `node --test scripts/test-webui-doc-identical-pd515.mjs`, 전체 검증은 `.scratch/report-ci-webkit-dom-1218.md`에 적는다.
 - **Revisit when** 참조 화면의 `수식` 단추가 갤러리만 여는 드롭다운으로 바뀌거나, Pages 창에서 눈금자 기본 표시를 다시 결정할 때.
 
+## PD-519: SLIDE 리본·탭·대화상자 참조 1:1 동일화 (초안)
+
+- **Status** Proposed (QA 시각 승인 대기). UI: `crates/easyoffice-app/ui/{index.html,shell.css,icons.js,ribbon-chrome.js,ribbon-tabs.js,ribbon-home.js,ribbon-home-extras.js,slide-ribbon-identical.js,slide-pen.js,slide-canvas.js,slide-svg.js,slide-anim.js,slide-ext.js,slide-clipboard.js,slide-show-effects.js,slide-preview.js,native-menu-slide.js}`, 데스크톱: `crates/easyoffice-desktop/src/native_menu/items_slide.rs`, 시험: `scripts/{test-webui-slide-identical.mjs,test-webui-slide-chrome.mjs,test-webui-ribbon-home-phase2.mjs,test-webui-ribbon-tabs-phase4.mjs,test-webui-slide-canvas-pd257.mjs,test-webui-p0-pd490.mjs,webkit-dom/ribbon-home-phase2.mjs,webkit-dom/p0-pd490.mjs,webkit-dom/official-ux-fix.mjs}`, 문서: `docs/policy-decisions.md`.
+- **Context** DOC(PD-515/517)·SHEET(PD-516) 라운드 뒤 SLIDE 전 탭은 참조 화면과 클립보드 드롭다운, 도형 39종, 전환 15종, 애니메이션 13종, 검토·보기·펜·아트 스페이스·AI 도구 탭 구성, 대화상자에서 차이가 있었다. 참조 전환·애니메이션 화면에 없는 체커보드·쐐기·바운스 효과도 남아 있었다.
+- **Decision (`PD-519`)**
+  1. **홈·탭 구조**: 홈 클립보드에 붙여넣기 옵션·복사 옵션·서식복사 옵션 드롭다운을 실제 메뉴로 붙이고, 홈 도형 갤러리를 3행 39종 텍스트 상자·도형(선·화살표·설명선·연결선·기본 도형·별·십자·갈매기형·명패 포함)으로 늘려 각 타일이 캔버스에 실제 개체를 삽입·선택·이동·크기 조절하게 한다. 삽입·디자인 탭의 그룹·라벨·순서·드롭다운 화살표를 참조대로 맞추고, 디자인 탭은 디자인 그룹·테마 갤러리·테마 그룹 순으로 배치한다. 슬라이드 쇼 탭은 `처음부터`·`현재 슬라이드부터`·`발표자 도구`·`현재 슬라이드 숨기기` 네 명령만 둔다.
+  2. **전환 탭**: 참조 15타일(없음·자르기·밝기 변화·밀어내기·닦아내기·나누기·나타내기·실선 무늬·도형·당기기·덮기·깜빡이기·넘어지기·늘어뜨리기·커튼)로 맞추고 각 타일에 전용 아이콘을 그린다. 타일을 고르면 실제 전환·지속 시간(`sec` 입력)이 적용되고, 효과 옵션은 선택 전 비활성이며 선택 후 기존 전환 대화상자를 연다. 모두 적용은 모든 슬라이드에 전환과 시간을 적용하고, `마우스를 클릭할 때` 체크박스는 `slide.noClickAdvance`를 한 단계 실행 취소로 뒤집는다. 미리보기 라벨은 `미리보기`로 통일한다.
+  3. **애니메이션 탭**: 참조 13타일(없음·나타내기·밝기 변화·날아오기·올라오기·나누기·닦아내기·도형·시계 방향·실선 무늬·회전하며·확대/축소·회전)로 맞추고 체커보드·쐐기·바운스는 웹·네이티브 메뉴에서 뺀다. 사용자 지시로 애니메이션 복사 단추는 유지한다. 미리보기 재생 단추와 재생 시간·시작·지연 시간 입력 순서를 참조대로 둔다.
+  4. **디자인·삽입·검토·보기·펜·아트 스페이스·AI 도구 탭**: 디자인 탭 테마 타일은 샘플 `가가`와 색 스와치가 있는 카드로 그리고, 색·배경 스타일·효과·슬라이드 크기 드롭다운 메뉴와 번역·클립아트·디자인 라이브러리·아트 스페이스 안내 대화상자를 로컬 동작으로 연결한다. 보기 탭은 `개요 모드`·`여러 슬라이드` 아이콘을 새로 그리고, 펜 탭은 기존 잉크 레이어 패턴으로 형광펜·펜·자펜·지우개·색·두께·표시·올가미·모두 지우기를 실제로 연결한다. AI 도구 탭은 로컬 사전으로 동작하는 `번역`만 둔다. 새 아이콘은 PD-513/514 고정 팔레트와 기존 중립 토큰으로 클린룸에서 직접 그린다.
+  5. **문구·네이티브 메뉴·시험**: 바뀐 라벨과 뺀 효과를 데스크톱 네이티브 메뉴에 같은 문구로 반영하고 관련 웹·실 WebKit 시험을 새 구성에 맞춘다. 기존 동작(붙여넣기 옵션, 글꼴·단락 서식, 도형 삽입, 전환·애니메이션 적용, 슬라이드 추가·레이아웃·다시 설정)은 유지한다.
+  6. **예외**: 기능 자체가 없는 생성형 AI·이미지 생성 계열 단추는 만들지 않고 보고서에 근거를 적는다. 새 색 토큰은 만들지 않는다.
+- **Why** SLIDE 전 화면을 참조 구성·라벨·비활성 조건으로 맞추면 사용자가 명령 위치와 결과를 예측할 수 있고, 39종 도형·15종 전환·13종 애니메이션·펜·번역·대화상자가 모두 실제 동작으로 남는다.
+- **Trade-offs** 39종 도형 갤러리와 전환·애니메이션 전용 아이콘으로 클린룸 SVG와 리본 코드가 늘었다. AI 도구 탭은 번역 하나만 있어 참조보다 단추 수가 적다. 펜 잉크는 화면 레이어에 남고 저장 파일 형식에는 넣지 않는다.
+- **Alternatives rejected** 체커보드·쐐기·바운스를 남기기(참조 전환·애니메이션 화면에 없음), 생성형 AI 단추를 비활성 자리표시로 두기(죽은 단추 금지), 도형 타일을 그림만 있는 죽은 타일로 두기(삽입 동작 필수), 전환 타일을 20종 이상으로 유지하기(참조 15종과 불일치), 애니메이션 복사 단추 제거(사용자 지시 위반).
+- **Verified by** `node --test` 전체, `scripts/check-repo-hygiene.mjs`, Rust 1.93.1 fmt·clippy·test, 전체 WebKit webkit-dom 게이트, `.scratch/shots-identical-slide/{before,after}/` 라이트·다크 캡처·측정값과 `.scratch/report-identical-slide.md`.
+- **Revisit when** QA가 AI 도구 탭 예외 범위·펜 잉크 저장 형식을 조정하거나, 참조 앱이 전환·애니메이션 목록이나 리본 구성을 바꿀 때.
+
 ## PD-520: 크로스플랫폼 CI 시험 매트릭스
 
 - **Status** Accepted. 워크플로: `.github/workflows/ci.yml`, 문서: `docs/policy-decisions.md`.

@@ -144,6 +144,32 @@
       return insertOffsetBatch(clipItems, pasteSeq, "붙여넣기");
     }
 
+    function pasteTextOnly() {
+      if (clipItems.length === 0) {
+        setFeedback?.("붙여넣을 슬라이드 개체가 없습니다.");
+        return false;
+      }
+      const texts = clipItems.filter((item) => typeof item.text === "string" && item.text.length > 0);
+      if (texts.length === 0) {
+        setFeedback?.("붙여넣을 텍스트가 없습니다.");
+        return false;
+      }
+      pasteSeq += 1;
+      const stage = getCanvas?.()?.stageSize?.() || { w: 960, h: 540 };
+      const delta = OFFSET_PT * pasteSeq;
+      const items = texts.map((item) => ({
+        kind: "textbox",
+        x: round2(clamp((Number(item.x) || 0) + delta, 0, Math.max(0, stage.w - (Number(item.w) || 160)))),
+        y: round2(clamp((Number(item.y) || 0) + delta, 0, Math.max(0, stage.h - (Number(item.h) || 60)))),
+        w: Math.max(80, Number(item.w) || 160),
+        h: Math.max(30, Number(item.h) || 60),
+        text: item.text,
+        fontSizePt: 18,
+        color: "111827",
+      }));
+      return insertOffsetBatch(items, 0, "텍스트만 붙여넣기");
+    }
+
     function duplicateSelected() {
       const canvas = getCanvas?.();
       if (!canvas) return false;
@@ -214,6 +240,7 @@
       if (cmd === "clip-cut") return cutSelected();
       if (cmd === "clip-copy") return copySelected();
       if (cmd === "clip-paste") return pasteClipboard();
+      if (cmd === "paste-text-only") return pasteTextOnly();
       return false;
     }
 
@@ -221,6 +248,7 @@
       copySelected,
       cutSelected,
       pasteClipboard,
+      pasteTextOnly,
       duplicateSelected,
       runMenuClipboard,
       handleKeydown,

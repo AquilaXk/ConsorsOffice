@@ -97,7 +97,7 @@ export const sheetRibbonHomePhase2Steps = [
 ];
 
 export const slideRibbonHomePhase2Steps = [
-  ["Phase2 SLIDE 홈: 글꼴 157·크기 70·도형 갤러리 12종 2줄·전환/애니메이션/테마 갤러리", async (page) => {
+  ["Phase2 SLIDE 홈: 글꼴 157·크기 70·도형 갤러리 39종 3줄·전환/애니메이션/테마 갤러리", async (page) => {
     const errs = trackPageErrors(page);
     const metrics = await page.evaluate(() => {
       const rect = (el) => {
@@ -116,8 +116,8 @@ export const slideRibbonHomePhase2Steps = [
     });
     assert.deepEqual(metrics.font, { w: 157, h: 24 });
     assert.deepEqual(metrics.size, { w: 70, h: 24 }, "크기 상자 70×24(값+pt+스테퍼)");
-    assert.equal(metrics.count, 12);
-    assert.equal(metrics.rows, 2, "도형 갤러리는 두 줄");
+    assert.equal(metrics.count, 39);
+    assert.equal(metrics.rows, 3, "도형 갤러리는 세 줄");
     assert.equal(metrics.top, true);
     assert.equal(metrics.name, "맑은 고딕");
 
@@ -126,7 +126,7 @@ export const slideRibbonHomePhase2Steps = [
     assert.equal(await page.evaluate(() => window.__EASYOFFICE_SLIDE_CANVAS__.getElements()[0].shapeType), "ellipse");
     await page.click('.eo-ribbon-tab[data-ribbon-tab="transition"]');
     await page.waitForSelector(".eo-ribbon-transition-gallery .eo-ribbon-gallery-tile");
-    assert.ok((await page.evaluate(() => document.querySelectorAll(".eo-ribbon-transition-gallery .eo-ribbon-gallery-tile").length)) >= 20);
+    assert.equal(await page.evaluate(() => document.querySelectorAll(".eo-ribbon-transition-gallery .eo-ribbon-gallery-tile").length), 15);
     await page.evaluate(() => {
       const tile = [...document.querySelectorAll(".eo-ribbon-transition-gallery .eo-ribbon-gallery-tile")].find((t) => t.dataset.transition === "fade");
       tile.click();

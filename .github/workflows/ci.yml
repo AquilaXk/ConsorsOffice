@@ -311,24 +311,63 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
+          fetch-depth: 0
           persist-credentials: false
 
+      # Fail-open path gate: only documentation-only diffs skip the expensive steps; an unknown base,
+      # a missing commit or an empty diff keeps the job running. The job itself still reports so a
+      # required check never waits on a skipped job.
+      - name: Decide whether macOS verification is needed
+        id: paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          run=true
+          base=""
+          case "${{ github.event_name }}" in
+            pull_request) base="${{ github.event.pull_request.base.sha }}" ;;
+            push) base="${{ github.event.before }}" ;;
+          esac
+          head="${{ github.sha }}"
+          if [ -n "$base" ] && [ "$base" != "0000000000000000000000000000000000000000" ] \
+            && git cat-file -e "${base}^{commit}" 2>/dev/null \
+            && git merge-base --is-ancestor "$base" "$head" 2>/dev/null; then
+            if changed="$(git diff --name-only "$base" "$head" 2>/dev/null)"; then
+              if [ -n "$changed" ]; then
+                run=false
+                while IFS= read -r changed_path; do
+                  [ -n "$changed_path" ] || continue
+                  case "$changed_path" in
+                    docs/*|docs-site/*|*.md) ;;
+                    *) run=true ;;
+                  esac
+                done <<< "$changed"
+              fi
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "macOS verification needed: $run"
+
       - name: Setup Node.js for the hwp-studio bundle build and the Tauri CLI
+        if: steps.paths.outputs.run == 'true'
         uses: ./.github/actions/setup-node-ci
         with:
           node-version: "22"
           cache: "true"
 
       - name: Set up the pinned Rust toolchain (PD-147)
+        if: steps.paths.outputs.run == 'true'
         id: rust
         uses: ./.github/actions/setup-rust
         with:
           targets: aarch64-apple-darwin
 
       - name: Install pinned cargo-nextest for parallel desktop shell tests
+        if: steps.paths.outputs.run == 'true'
         uses: ./.github/actions/install-nextest
 
       - name: Resolve version-neutral Cargo fallback cache key
+        if: steps.paths.outputs.run == 'true'
         id: cargo-key
         shell: bash
         run: |
@@ -339,6 +378,7 @@ jobs:
 
       # The Quick Look extensions (PD-140) are their own Cargo workspace with their own target directory.
       - name: Cache Rust dependencies and build artifacts
+        if: steps.paths.outputs.run == 'true'
         id: macos-rust-cache
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -351,7 +391,7 @@ jobs:
       # Keep a failure-only fallback cache so an interrupted run does not force a cold macOS build next push.
       - name: Restore macOS Rust fallback cache on miss
         id: macos-rust-fallback
-        if: steps.macos-rust-cache.outputs.cache-hit != 'true'
+        if: steps.paths.outputs.run == 'true' && steps.macos-rust-cache.outputs.cache-hit != 'true'
         uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
         with:
           path: |
@@ -368,23 +408,29 @@ jobs:
 
       # The desktop shell embeds the generated editor bundle (frontendDist) and fails to build without it.
       - name: Check out the pinned rhwp upstream (sparse, shallow)
+        if: steps.paths.outputs.run == 'true'
         run: node scripts/checkout-rhwp.mjs
 
       - name: Build the hwp-studio editor bundle (npm ci --ignore-scripts, vite build, static checks)
+        if: steps.paths.outputs.run == 'true'
         run: node scripts/build-hwp-studio.mjs
 
       - name: Check Rust toolchain version
+        if: steps.paths.outputs.run == 'true'
         run: cargo --version && rustc --version
 
       - name: Run Rust Clippy lint gate for the desktop shell (macOS)
+        if: steps.paths.outputs.run == 'true'
         run: cargo clippy -p easyoffice-desktop --all-targets -- -D warnings
 
       - name: Run desktop shell unit tests (macOS)
+        if: steps.paths.outputs.run == 'true'
         run: cargo nextest run -p easyoffice-desktop
 
       # Host architecture only here (matches the arm64 ConsorsOffice.app built below); universal Quick Look
       # tests and dual-architecture slice builds run in parallel in `verify-quicklook` (PD-466).
       - name: Build the Quick Look preview and thumbnail extensions (host architecture, ad-hoc signed)
+        if: steps.paths.outputs.run == 'true'
         env:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY || '-' }}
           CARGO_PROFILE_RELEASE_LTO: "off"
@@ -398,6 +444,7 @@ jobs:
       # secret (plus the notarization variables); nothing else changes. CI turns off thin-LTO / single-CGU
       # to avoid the 80 min runner timeout; release.yml keeps the full Cargo.toml release profile (PD-466).
       - name: Build desktop shell .app and .dmg (ad-hoc signed, not notarized)
+        if: steps.paths.outputs.run == 'true'
         working-directory: crates/easyoffice-desktop
         env:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY || '-' }}
@@ -406,6 +453,7 @@ jobs:
         run: node "$GITHUB_WORKSPACE/scripts/retry-on-download-failure.mjs" -- npx --yes --ignore-scripts @tauri-apps/cli@2.12.4 build --ci --bundles app,dmg
 
       - name: Verify .app and .dmg output
+        if: steps.paths.outputs.run == 'true'
         run: |
           set -euo pipefail
           APP="target/release/bundle/macos/ConsorsOffice.app"
@@ -432,6 +480,7 @@ jobs:
           DMG_BYTES=$(stat -f%z "${DMGS[0]}")
           echo "${DMGS[0]}: ${DMG_BYTES} bytes"
           test "$DMG_BYTES" -ge 1048576 || { echo ".dmg is unexpectedly small"; exit 1; }
+          node scripts/verify-macos-bundle.mjs "$APP" --arch arm64 --dmg "${DMGS[0]}"
           {
             echo "### macOS CI Bundle"
             echo ""
@@ -440,13 +489,21 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify the Quick Look extensions are inside the app (identity, types, sandbox, host architecture)
+        if: steps.paths.outputs.run == 'true'
         run: node scripts/verify-quicklook-bundle.mjs target/release/bundle/macos/ConsorsOffice.app --archs arm64
+
+      - name: Verify Quick Look extensions register and render fixtures
+        if: steps.paths.outputs.run == 'true'
+        run: |
+          node scripts/verify-quicklook-runtime.mjs target/release/bundle/macos/ConsorsOffice.app \
+            third_party/rhwp/rhwp-studio/public/samples/field-01.hwp \
+            third_party/rhwp/rhwp-studio/public/samples/form-002.hwpx
 
       # The hosted macOS runner has a logged-in GUI session, so WKWebView can open a window. If a
       # runner image ever changes that, set the repository variable MACOS_SMOKE=off to skip this
       # step without editing the workflow (the build and bundle checks above still gate).
       - name: Smoke test desktop shell window (embedded WebUI, IPC round trip and HWP editor round trip)
-        if: vars.MACOS_SMOKE != 'off'
+        if: steps.paths.outputs.run == 'true' && vars.MACOS_SMOKE != 'off'
         run: |
           set -u
           target/release/bundle/macos/ConsorsOffice.app/Contents/MacOS/ConsorsOffice --smoke &
@@ -467,6 +524,7 @@ jobs:
           fi
 
       - name: Upload .dmg for review
+        if: steps.paths.outputs.run == 'true'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: consorsoffice-macos-dmg-ci
@@ -475,7 +533,7 @@ jobs:
           if-no-files-found: error
 
       - name: Save macOS Rust fallback cache on failure
-        if: failure() && github.event_name != 'pull_request' && steps.macos-rust-cache.outputs.cache-hit != 'true' && steps.macos-rust-fallback.outputs.cache-hit != 'true'
+        if: steps.paths.outputs.run == 'true' && failure() && github.event_name != 'pull_request' && steps.macos-rust-cache.outputs.cache-hit != 'true' && steps.macos-rust-fallback.outputs.cache-hit != 'true'
         uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
         with:
           path: |
@@ -503,20 +561,58 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
+          fetch-depth: 0
           persist-credentials: false
 
+      # Fail-open path gate: only documentation-only diffs skip the expensive steps; an unknown base,
+      # a missing commit or an empty diff keeps the job running. The job itself still reports so a
+      # required check never waits on a skipped job.
+      - name: Decide whether macOS verification is needed
+        id: paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          run=true
+          base=""
+          case "${{ github.event_name }}" in
+            pull_request) base="${{ github.event.pull_request.base.sha }}" ;;
+            push) base="${{ github.event.before }}" ;;
+          esac
+          head="${{ github.sha }}"
+          if [ -n "$base" ] && [ "$base" != "0000000000000000000000000000000000000000" ] \
+            && git cat-file -e "${base}^{commit}" 2>/dev/null \
+            && git merge-base --is-ancestor "$base" "$head" 2>/dev/null; then
+            if changed="$(git diff --name-only "$base" "$head" 2>/dev/null)"; then
+              if [ -n "$changed" ]; then
+                run=false
+                while IFS= read -r changed_path; do
+                  [ -n "$changed_path" ] || continue
+                  case "$changed_path" in
+                    docs/*|docs-site/*|*.md) ;;
+                    *) run=true ;;
+                  esac
+                done <<< "$changed"
+              fi
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "macOS verification needed: $run"
+
       - name: Setup Node.js for Quick Look scripts
+        if: steps.paths.outputs.run == 'true'
         uses: ./.github/actions/setup-node-ci
         with:
           node-version: "22"
 
       - name: Set up the pinned Rust toolchain (PD-147)
+        if: steps.paths.outputs.run == 'true'
         id: rust
         uses: ./.github/actions/setup-rust
         with:
           targets: aarch64-apple-darwin x86_64-apple-darwin
 
       - name: Cache Quick Look Rust dependencies and build artifacts
+        if: steps.paths.outputs.run == 'true'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: rust-${{ steps.rust.outputs.version }}-quicklook
@@ -525,20 +621,32 @@ jobs:
           save-if: ${{ github.event_name != 'pull_request' }}
 
       - name: Check out the pinned rhwp upstream (sparse, shallow)
+        if: steps.paths.outputs.run == 'true'
         run: node scripts/checkout-rhwp.mjs
 
       - name: Run the Quick Look crate checks (format, Clippy, tests with hostile files)
+        if: steps.paths.outputs.run == 'true'
         run: node scripts/run-quicklook-tests.mjs
 
       - name: Build the Quick Look preview and thumbnail extensions (universal, ad-hoc signed)
+        if: steps.paths.outputs.run == 'true'
         env:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY || '-' }}
         run: |
+          set -euo pipefail
           node scripts/build-quicklook-macos.mjs --universal
-          for ext in target/quicklook/PlugIns/*.appex/Contents/MacOS/*; do
-            archs="$(lipo -archs "$ext")"
-            echo "$ext: $archs"
-            [[ "$archs" == *"arm64"* && "$archs" == *"x86_64"* ]] || { echo "missing universal slice in $ext"; exit 1; }
+          set -- target/quicklook/PlugIns/*.appex
+          test "$#" -eq 2 || { echo "expected two Quick Look extensions, found $#"; exit 1; }
+          for appex in "$@"; do
+            codesign --verify --strict "$appex"
+            for ext in "$appex"/Contents/MacOS/*; do
+              test -f "$ext" || continue
+              archs="$(lipo -archs "$ext")"
+              echo "$ext: $archs"
+              lipo -verify_arch arm64 "$ext"
+              lipo -verify_arch x86_64 "$ext"
+              [[ "$archs" == *"arm64"* && "$archs" == *"x86_64"* ]] || { echo "missing universal slice in $ext"; exit 1; }
+            done
           done
 
   # The WebUI in a real WebKit (PD-281). The Node suites run the page in a test double whose NodeList is an array;

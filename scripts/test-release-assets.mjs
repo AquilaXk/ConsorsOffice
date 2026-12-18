@@ -356,6 +356,7 @@ test("the macOS job builds one architecture per matrix entry on a runner of that
   assert.match(job, /tauri\.js" build --ci --target "\$TARGET" --bundles/);
   assert.match(job, /build-quicklook-macos\.mjs --arch "\$ARCHS"/, "the extensions get only this architecture");
   assert.match(job, /verify-quicklook-bundle\.mjs "target\/\$TARGET\/release\/bundle\/macos\/ConsorsOffice\.app" --archs "\$ARCHS"/);
+  assert.match(job, /verify-macos-bundle\.mjs "\$APP" --arch "\$ARCHS" --dmg "\$\{DMGS\[0\]\}"/, "the release checks signature, entitlements, architecture and the dmg");
   assert.match(job, /release-assets\.mjs stage "\$PLATFORM" dist/);
   assert.match(job, /name: release-\$\{\{ matrix\.platform \}\}/, "the publish job's release-* pattern collects both");
   assert.doesNotMatch(job, /universal-apple-darwin|--universal|macos-universal/, "no universal build is left in the release");

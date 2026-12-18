@@ -9001,3 +9001,17 @@
 - **Alternatives rejected** macOS 샤드를 유지(러너 확보 실패 반복), macOS 소규모 부분 작업 유지(하네스에 macOS 전용 동작 없음), Windows 데스크톱 셸을 새 작업에서 다시 빌드(기존 패키징 작업과 중복), 실패한 샤드가 형제 샤드를 취소하게 두기(결과 은폐).
 - **Verified by** 워크플로 YAML 구문 검사, 관련 워크플로·툴체인·샤드 단위 시험, 저장소 위생·커밋 메시지 가드. 호스팅 Windows·Linux 러너의 실제 작업 통과는 push CI에서 확인한다.
 - **Revisit when** Linux 러너의 브라우저 시험 시간이 샤드 수 조정을 요구하거나, Windows에서 데스크톱 셸 전용 Rust 작업을 분리할 필요가 생길 때.
+
+## PD-521: macOS CI 번들·Quick Look 검증 강화
+
+- **Status** Accepted. 워크플로: `.github/workflows/{ci,release}.yml`, 스크립트: `scripts/{verify-macos-bundle,verify-quicklook-runtime}.mjs`, 시험: `scripts/{test-workflow-refs,test-macos-verification,test-release-assets}.mjs`, 문서: `docs/policy-decisions.md`.
+- **Context** 기존 macOS CI는 `.app`·`.dmg`의 존재와 크기, Info.plist, 확장 번들의 정적 정보를 확인했지만 서명·권한·아키텍처·dmg 마운트와 Quick Look 확장의 실제 등록·썸네일 렌더를 한 번에 강제하는 관문이 없었다. 또한 문서만 바뀐 변경에도 macOS 작업이 매번 모든 단계를 실행했고, 두 macOS 작업의 러너 라벨과 시간 한도가 암묵적이었다.
+- **Decision (`PD-521`)**
+  1. **번들 관문**: `scripts/verify-macos-bundle.mjs`가 `.app`에 `codesign --verify --deep --strict`, `codesign -d --entitlements -`, `lipo -verify_arch`와 아키텍처 일치 검사를 수행한다. 저장소의 유일한 권한 파일인 `apps/quicklook/Resources/Extension.entitlements`의 `com.apple.security.app-sandbox`·`com.apple.security.files.user-selected.read-only`를 두 Quick Look 확장에 강제하고, 앱 자체에는 네트워크·전체 파일·디버그 권한(`com.apple.security.network.client`, `.network.server`, `.files.all`, `.get-task-allow`)이 없음을 확인한다. `.dmg`는 읽기 전용으로 마운트해 안의 `.app`과 실행 파일을 확인한 뒤 분리한다. `verify`와 `release-macos`가 이 관문을 호출한다.
+  2. **Quick Look 런타임 관문**: `verify`가 앱을 만든 뒤 `scripts/verify-quicklook-runtime.mjs`로 두 `.appex`의 존재와 `codesign --verify --strict`, `pluginkit -a` 등록, `pluginkit -m -v`의 번들 식별자 포함, 기존 샘플 `field-01.hwp`·`form-002.hwpx`에 대한 `qlmanage -t -s 256 -o` 실행과 비어 있지 않은 PNG 서명 확인을 강제한다. `qlmanage -p`는 쓰지 않고, `timeout`/`gtimeout`이 있으면 90초 제한을 걸고 없으면 작업 시간 한도에 맡긴다. `verify-quicklook`은 유니버설 확장 두 개의 서명과 두 아키텍처 슬라이스를 계속 검증한다.
+  3. **러너·시간·경로**: macOS 작업은 `macos-15`(x64 릴리스 행은 `macos-15-intel`)로 명시 고정하고 모든 macOS 작업에 `timeout-minutes: 60`을 유지한다. 두 macOS 작업은 서로 다른 빌드 범위와 시간 예산으로 나뉘어 있어 합치지 않는다. 대신 문서 전용 변경(`docs/`, `docs-site/`, `*.md`)만 모든 경로가 문서일 때 건너뛰는 Fail-Open 경로 관문을 작업 안에 두고 이후 단계에 `if:`를 건다. 기준 커밋을 알 수 없거나 `git diff --name-only`가 비었거나 실패하면 실행한다. 작업 자체는 항상 보고되므로 필수 상태 검사가 건너뛴 작업을 기다리지 않는다.
+- **Why** 서명·권한·아키텍처·패키징과 Quick Look 등록·렌더를 빌드 직후 강제하면 ad-hoc 서명 상태에서도 배포에 가까운 결함을 러너 한 번으로 잡는다. 문서 전용 변경에서 비싼 macOS 단계를 건너뛰되 불확실하면 실행해 거짓 통과를 막는다.
+- **Trade-offs** macOS 작업은 여전히 두 개이며, 각각 체크아웃 이력을 조금 더 받는다. `release-macos`도 앱·dmg 관문을 실행하므로 릴리스마다 서명·마운트 확인 시간이 조금 늘어난다. `qlmanage -t`는 썸네일 경로를 렌더하므로 미리보기 확장은 등록·서명·정적 정보로 검증한다.
+- **Alternatives rejected** 두 macOS 작업 합치기(직렬 시간이 60분 한도에 근접하고 작업별 실패 원인을 잃음), 작업 전체를 `if:`로 건너뛰어 미보고 상태 만들기(필수 검사 대기 위험), `qlmanage -p`로 미리보기 렌더(헤드리스에서 멈춤), 권한 검사를 확장에만 두기(앱의 과도한 권한 회귀를 놓침), 외부 경로 필터 의존성 추가(이미 검증된 저장소 도구만 사용).
+- **Verified by** 워크플로 YAML 구문 검사, `node --test scripts/test-workflow-refs.mjs scripts/test-quicklook-config.mjs scripts/test-release-assets.mjs scripts/test-macos-verification.mjs`, 저장소 위생·커밋 메시지 가드. 실제 호스팅 macOS 러너의 `pluginkit`·`qlmanage`·`codesign`·`hdiutil` 동작은 push CI에서 확인한다.
+- **Revisit when** ad-hoc 서명 확장이 등록·렌더를 거부하거나, macOS 작업 시간이 60분에 근접하거나, 문서 외 경로도 안전하게 건너뛸 근거가 생길 때.

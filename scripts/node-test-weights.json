@@ -54,6 +54,7 @@
   "test-post-release-check.mjs": 1,
   "test-pretendard-variable-pd298.mjs": 1,
   "test-quicklook-config.mjs": 1,
+  "test-macos-verification.mjs": 1,
   "test-release-assets.mjs": 1,
   "test-release-notes-file.mjs": 1,
   "test-release-public-guard.mjs": 1,

@@ -252,13 +252,13 @@ jobs:
           BUNDLES="$(node "$GITHUB_WORKSPACE/scripts/release-assets.mjs" bundles "$PLATFORM")"
           node "$GITHUB_WORKSPACE/scripts/retry-on-download-failure.mjs" -- node "$GITHUB_WORKSPACE/scripts/tauri-cli/node_modules/@tauri-apps/cli/tauri.js" build --ci --target "$TARGET" --bundles "$BUNDLES" --config "{\"version\":\"${VERSION}\",\"bundle\":{\"createUpdaterArtifacts\":true}}" -- --locked
 
-      - name: Verify the app holds only this job's architecture
+      - name: Verify macOS bundle signature, entitlements, architecture and dmg
         run: |
-          FOUND="$(lipo -archs "target/$TARGET/release/bundle/macos/ConsorsOffice.app/Contents/MacOS/ConsorsOffice")"
-          if [ "$FOUND" != "$ARCHS" ]; then
-            echo "::error::ConsorsOffice is built for [$FOUND], expected [$ARCHS]"
-            exit 1
-          fi
+          set -euo pipefail
+          APP="target/$TARGET/release/bundle/macos/ConsorsOffice.app"
+          DMGS=(target/$TARGET/release/bundle/dmg/ConsorsOffice_*.dmg)
+          test "${#DMGS[@]}" -eq 1 && test -f "${DMGS[0]}" || { echo "expected exactly one ConsorsOffice .dmg"; exit 1; }
+          node scripts/verify-macos-bundle.mjs "$APP" --arch "$ARCHS" --dmg "${DMGS[0]}"
 
       - name: Verify the Quick Look extensions are inside the app (identity, types, sandbox, architecture)
         run: node scripts/verify-quicklook-bundle.mjs "target/$TARGET/release/bundle/macos/ConsorsOffice.app" --archs "$ARCHS"

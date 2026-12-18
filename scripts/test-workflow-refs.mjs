@@ -373,3 +373,44 @@ test("macOS verify splits Quick Look checks into verify-quicklook and keeps rele
     assert.match(block, /test -n "\$key"/);
   }
 });
+
+test("macOS jobs pin explicit runner labels, fail-open gate documentation-only diffs and run bundle gates", () => {
+  const ci = readText(path.join(REPO, ".github/workflows/ci.yml"));
+  const release = readText(path.join(REPO, ".github/workflows/release.yml"));
+  assert.doesNotMatch(ci, /macos-latest/, "ci.yml must pin explicit macOS runner labels");
+  assert.doesNotMatch(release, /macos-latest/, "release.yml must pin explicit macOS runner labels");
+
+  const jobs = ci.slice(ci.indexOf("\njobs:\n") + 1).split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);
+  const jobText = (name) => jobs.find((job) => job.startsWith(`  ${name}:`));
+  for (const name of ["verify", "verify-quicklook"]) {
+    const job = jobText(name);
+    assert.ok(job, `ci.yml defines ${name}`);
+    assert.match(job, /^ {4}runs-on:\s*macos-15\s*$/m, `${name} pins the macOS runner label`);
+    assert.match(job, /^ {4}timeout-minutes:\s+\d+/m, `${name} sets an explicit timeout`);
+    assert.match(job, /id:\s*paths/, `${name} computes a path-gated decision`);
+    assert.match(job, /git diff --name-only/, `${name} uses a git diff for path gating`);
+    assert.match(job, /0000000000000000000000000000000000000000/, `${name} treats an unknown base as needing the job`);
+    assert.match(job, /docs\/\*\|docs-site\/\*\|/, `${name} skips only documentation-only diffs`);
+    const gated = job.slice(job.indexOf("name: Decide whether macOS verification is needed"));
+    const stepCount = (gated.match(/^\s{6}- name:/gm) ?? []).length;
+    const conditional = (gated.match(/^\s{8}if: steps\.paths\.outputs\.run == 'true'/gm) ?? []).length;
+    assert.ok(stepCount > 1, `${name} has steps after the path gate`);
+    assert.ok(conditional >= stepCount - 1, `${name}: every step after the path gate is conditional, not skipped as a job`);
+  }
+
+  const verify = jobText("verify");
+  const verifyQl = jobText("verify-quicklook");
+  assert.match(verify, /verify-macos-bundle\.mjs "\$APP" --arch arm64 --dmg "\$\{DMGS\[0\]\}"/, "verify checks the app and dmg bundle");
+  assert.match(verify, /verify-quicklook-runtime\.mjs target\/release\/bundle\/macos\/ConsorsOffice\.app/, "verify registers and renders the extensions");
+  assert.match(verify, /field-01\.hwp/);
+  assert.match(verify, /form-002\.hwpx/);
+  assert.match(verify, /if: steps\.paths\.outputs\.run == 'true' && vars\.MACOS_SMOKE != 'off'/, "the smoke skip variable composes with the path gate");
+  assert.match(verifyQl, /codesign --verify --strict "\$appex"/, "verify-quicklook verifies each staged extension signature");
+  assert.match(verifyQl, /lipo -verify_arch arm64/);
+  assert.match(verifyQl, /lipo -verify_arch x86_64/);
+
+  assert.match(release, /runner: macos-15\n/);
+  assert.match(release, /runner: macos-15-intel\n/);
+  const releaseMacos = release.slice(release.indexOf("  release-macos:"), release.indexOf("  build-windows-release:"));
+  assert.match(releaseMacos, /verify-macos-bundle\.mjs "\$APP" --arch "\$ARCHS" --dmg "\$\{DMGS\[0\]\}"/, "release checks the app and dmg bundle");
+});

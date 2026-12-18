@@ -2249,8 +2249,7 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
   gap: var(--space-1);
   height: var(--ribbon-home-doc-control-height);
 }
-#app[data-eo-ribbon-chrome="true"][data-module="DOC"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-icon-btn,
-#app[data-eo-ribbon-chrome="true"][data-module="DOC"][data-eo-ribbon-tab="home"] #icon-toolbar .sb-step-btn {
+#app[data-eo-ribbon-chrome="true"][data-module="DOC"][data-eo-ribbon-tab="home"] #icon-toolbar .eo-home-icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;

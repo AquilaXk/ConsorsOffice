@@ -829,10 +829,13 @@
     const range = host.__EASYOFFICE_DOC_RUNS_CONTROLLER__?.currentRange?.();
     let paragraphHasText = false;
     if (editor) {
-      const block = currentBlock(editor, range);
-      paragraphHasText = Boolean(String(block?.textContent || "").replace(/[\s\u00a0]+/g, ""));
+      // 숨김 안내 문단(#hwp-manuscript-preview)과 바탕쪽·머리글/바닥글·각주/미주/메모는 본문 문단이 아니다.
+      const isBodyParagraph = (el) => Boolean(el) && !el.hidden
+        && !el.closest?.("#hwp-manuscript-preview, footer, .doc-page-layer, [hidden], [aria-hidden='true'], section[data-eo-hf], section[data-eo-notes], section[data-eo-comments]");
+      const hasText = (el) => isBodyParagraph(el) && Boolean(String(el.textContent || "").replace(/[\s\u00a0]+/g, ""));
+      paragraphHasText = hasText(currentBlock(editor, range));
       if (!paragraphHasText) {
-        paragraphHasText = Array.from(editor.querySelectorAll?.("p, h1, h2, h3, h4, h5, h6") || []).some((p) => Boolean(String(p.textContent || "").replace(/[\s\u00a0]+/g, "")));
+        paragraphHasText = Array.from(editor.querySelectorAll?.("p, h1, h2, h3, h4, h5, h6") || []).some(hasText);
       }
     }
     return {

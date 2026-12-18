@@ -39,6 +39,25 @@ test("DOC 삽입 탭: 클립아트·단락의 첫 문자 장식·날짜 및 시�
   assert.equal(ribbon(h.document, "클립아트").querySelector(".eo-ribbon-btn-caret"), null);
 });
 
+test("DOC 삽입 탭: 초기 빈 문서에서도 단락의 첫 문자 장식이 비활성이고 문단 텍스트에 따라 바뀐다", async () => {
+  const h = await openDoc("w-identical-insert-initial");
+  const editor = h.document.getElementById("doc-editor");
+  assert.ok(editor.querySelector("#hwp-manuscript-preview"), "숨김 원고지 안내 문단이 있는 초기 문서");
+  await openTab(h, "insert");
+  const dropCap = () => ribbon(h.document, "단락의 첫 문자 장식");
+  assert.equal(dropCap().disabled, true, "초기 빈 문서에서 비활성");
+  assert.equal(dropCap().getAttribute("aria-disabled"), "true");
+  const p = editor.querySelector("p:not(#hwp-manuscript-preview)");
+  p.textContent = "본문";
+  editor.dispatchEvent({ type: "input", target: editor });
+  await flushAsyncTurns(8);
+  assert.equal(dropCap().disabled, false, "본문 문단에 텍스트가 생기면 활성");
+  p.textContent = "";
+  editor.dispatchEvent({ type: "input", target: editor });
+  await flushAsyncTurns(8);
+  assert.equal(dropCap().disabled, true, "텍스트를 지우면 다시 비활성");
+});
+
 test("DOC 클립아트 갤러리: 24종 벡터를 보여 주고 고르면 문서에 삽입한다", async () => {
   const h = await openDoc("w-identical-clipart", "<p>본문</p>");
   await openTab(h, "insert");

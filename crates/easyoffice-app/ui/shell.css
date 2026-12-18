@@ -2282,6 +2282,7 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
 #doc-ribbon-markup-wrap { flex: 0 0 auto; width: 200px; }
 #doc-ribbon-markup-wrap .custom-select { width: 100%; }
 .doc-position-menu, .doc-pen-menu {
+  display: block;
   position: fixed;
   z-index: 12000;
   min-width: var(--space-12);

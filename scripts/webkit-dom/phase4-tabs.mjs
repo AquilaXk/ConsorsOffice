@@ -64,7 +64,7 @@ export const docPhase4Steps = [
 ];
 
 export const sheetPhase4Steps = [
-  ["Phase4 SHEET: 함수 범주 11·함수 삽입·계산 옵션·정렬·보기 체크박스", async (page) => {
+  ["Phase4 SHEET: 함수 범주 12·함수 삽입·계산 옵션·정렬·보기 체크박스", async (page) => {
     await page.setViewportSize({ width: 1302, height: 945 });
     const errors = [];
     page.on("pageerror", (e) => errors.push(e?.message || String(e)));
@@ -72,7 +72,7 @@ export const sheetPhase4Steps = [
     await lightMode(page);
     await openTab(page, "SHEET", "formula");
     const categories = await page.evaluate(() => [...document.querySelectorAll(".eo-ribbon-fn-group .eo-ribbon-btn")].map((b) => b.getAttribute("aria-label")));
-    assert.deepEqual(categories, ["자동 합계", "최근 항목", "재무", "논리", "날짜 및 시간", "찾기/참조", "수학/삼각", "통계", "호환성", "공학", "정보"]);
+    assert.deepEqual(categories, ["자동 합계", "최근 항목", "재무", "논리", "텍스트", "날짜 및 시간", "찾기/참조 영역", "수학/삼각", "통계", "호환성", "공학", "정보"]);
     await page.click('.eo-ribbon-fn-group .eo-ribbon-btn[aria-label="재무"]');
     await page.waitForSelector("#sheet-fn-dialog[open]");
     const dialogWidth = await page.$eval("#sheet-fn-dialog", (el) => {
@@ -85,11 +85,9 @@ export const sheetPhase4Steps = [
     await page.click("#btn-sheet-fn-ok");
     await page.waitForFunction(() => !document.getElementById("sheet-fn-dialog").open);
     assert.equal(await page.inputValue("#formula-input"), "=PMT(");
-    await page.evaluate(() => {
-      const sel = document.getElementById("sheet-ribbon-calc-mode");
-      sel.value = "manual";
-      sel.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+    await page.click('#eo-ribbon-tab-body .eo-ribbon-btn[aria-label="계산 옵션"]');
+    await page.waitForSelector("#sheet-calc-options-menu:not([hidden])");
+    await page.click('#sheet-calc-options-menu .md-item[data-calc-option="manual"]');
     await page.waitForFunction(() => document.querySelector('.md-item[data-sheet-act="calc-manual"]')?.getAttribute("aria-checked") === "true");
     assert.equal(await page.evaluate(() => window.__EASYOFFICE_SHEET_CALC_OPTIONS__.mode()), "manual");
 

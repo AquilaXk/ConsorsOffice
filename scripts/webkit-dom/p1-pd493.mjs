@@ -79,6 +79,22 @@ export const docP1Pd493Steps = [
       document.getElementById("doc-editor").dataset.eoDocFlavor = "pages";
       window.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
     });
+    await page.waitForSelector("#pages-inspector:not([hidden])");
+    const pagesLayout = await page.evaluate(() => {
+      const scroll = document.querySelector(".doc-scroll-container").getBoundingClientRect();
+      const editor = document.getElementById("doc-editor").getBoundingClientRect();
+      const cell = document.querySelector('#doc-editor [data-td="cell"]');
+      const cellBox = cell.getBoundingClientRect();
+      return {
+        scrollWidth: scroll.width,
+        editorWidth: editor.width,
+        editorInside: editor.left >= scroll.left - 1 && editor.right <= scroll.right + 1,
+        hitCell: document.elementFromPoint(cellBox.left + cellBox.width / 2, cellBox.top + cellBox.height / 2) === cell,
+      };
+    });
+    assert.ok(pagesLayout.scrollWidth >= pagesLayout.editorWidth - 1, `the Pages scroll area keeps the page's width (${pagesLayout.scrollWidth} vs ${pagesLayout.editorWidth})`);
+    assert.equal(pagesLayout.editorInside, true, "the page stays inside the Pages scroll area");
+    assert.equal(pagesLayout.hitCell, true, "the table cell is hit-testable in the Pages window");
     await page.click('#doc-editor [data-td="cell"]', { button: "right" });
     await page.waitForSelector("#doc-context-menu:not([hidden])");
     const pagesTd = await ctxLabels();

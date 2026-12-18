@@ -1,8 +1,8 @@
 (function (host) {
   "use strict";
 
-  // 서식 복사 and 서식 붙여넣기 of the slide editor (PD-398): Ctrl+Shift+C (⌘⇧C) takes the look of the selected text box,
-  // shape or picture, Ctrl+Shift+V (⌘⇧V) puts it on the selected objects, and the 서식 복사 brush button keeps it until the
+  // 서식복사 and 서식 붙여넣기 of the slide editor (PD-398): Ctrl+Shift+C (⌘⇧C) takes the look of the selected text box,
+  // shape or picture, Ctrl+Shift+V (⌘⇧V) puts it on the selected objects, and the 서식복사 brush button keeps it until the
   // next object is clicked (Esc drops it), as in the word processor window (`doc-format-tools.js`, PD-395).
   // Reuse (구현 원칙 3단계): (1) a library for it would bring a schema the slide model does not have; (2) the canvas's
   // `updateElement` patch and the undo snapshot do the writing; (3) only the choice of properties is new: what a text box
@@ -69,7 +69,7 @@
       if (!copied || targets.length === 0) return say(copied ? MSG_NOTHING : "복사한 서식이 없습니다");
       pushUndoSnapshot(false);
       for (const el of targets) canvas.updateElement(el.id, patchFor(copied, el), { recordUndo: false });
-      return say("서식 복사 적용 완료");
+      return say("서식복사 적용 완료");
     }
 
     function disarm() {
@@ -93,15 +93,15 @@
       if (!armed || ev.key !== "Escape") return false;
       ev.preventDefault?.();
       disarm();
-      say("서식 복사를 취소했습니다");
+      say("서식복사를 취소했습니다");
       return true;
     }
 
-    // 서식 복사: copies the look and waits for the next object (or Esc); a second use drops it.
+    // 서식복사: copies the look and waits for the next object (or Esc); a second use drops it.
     function painter() {
       if (armed) {
         disarm();
-        return say("서식 복사를 취소했습니다");
+        return say("서식복사를 취소했습니다");
       }
       if (!copy()) return null;
       armed = true;

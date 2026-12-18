@@ -1,7 +1,7 @@
 (function (host) {
   "use strict";
 
-  // 서식 지우기 and 서식 복사 of the word processor window (the Word program's 모든 서식 지우기 and 서식 복사). Both work on
+  // 서식 지우기 and 서식복사 of the word processor window (the Word program's 모든 서식 지우기 and 서식복사). Both work on
   // the character runs (`doc-runs.js`: `applyFormat` with a patch, `null` clears a property) and on the paragraph look
   // (alignment, indents, spacing and line spacing: the inline style and the exact twips the editor keeps next to it).
   // The format painter takes the format at the start of the selection (or the caret) and applies it to the next selection
@@ -68,7 +68,7 @@
     feedback(env, "서식 지우기 완료");
   }
 
-  // ---- 서식 복사
+  // ---- 서식복사
 
   let copied = null;
   let armed = null;
@@ -110,7 +110,7 @@
       }
       return { changed };
     });
-    feedback(env, "서식 복사 적용 완료");
+    feedback(env, "서식복사 적용 완료");
   }
 
   function disarm() {
@@ -120,11 +120,11 @@
     armed = null;
   }
 
-  // 서식 복사: copies the format and waits for the next selection (or Esc).
+  // 서식복사: copies the format and waits for the next selection (or Esc).
   function painter(env) {
     if (armed) {
       disarm();
-      return feedback(env, "서식 복사를 취소했습니다");
+      return feedback(env, "서식복사를 취소했습니다");
     }
     if (!copyFormat(env)) return feedback(env, "서식을 복사할 글을 먼저 선택하세요");
     const onMouseUp = () => {
@@ -136,7 +136,7 @@
     const onKey = (ev) => {
       if (ev.key === "Escape") {
         disarm();
-        feedback(env, "서식 복사를 취소했습니다");
+        feedback(env, "서식복사를 취소했습니다");
       }
     };
     armed = { editor: env.editor, onMouseUp, onKey };

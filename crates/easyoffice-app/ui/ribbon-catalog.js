@@ -383,7 +383,7 @@
     // The page break is made by the document editor itself (doc-pages.js); the menu item and the palette run the same command.
     { keys: "Ctrl+Enter", action: "doc-page-break", module: "DOC", external: true },
     { keys: "Ctrl+Shift+=", action: "home-superscript", module: "DOC", external: true },
-    // 서식 복사 and 서식 붙여넣기 of the document window are made by doc-format-tools.js (a keydown on the editor). Ctrl+Shift+C
+    // 서식복사 and 서식 붙여넣기 of the document window are made by doc-format-tools.js (a keydown on the editor). Ctrl+Shift+C
     // is a browser key (the element picker), so it is listed as a desktop shell key like Ctrl+N.
     { keys: "Ctrl+Shift+C", action: "format-painter", module: "DOC", desktopOnly: true, external: true },
     { keys: "Ctrl+Shift+V", action: "format-paste", module: "DOC", external: true },
@@ -404,7 +404,7 @@
     { keys: "Ctrl+1", action: "sheet-cell-format", module: "SHEET", external: true },
     { keys: "Ctrl+Shift+L", action: "sheet-filter-toggle", module: "SHEET", external: true },
     { keys: "Alt+=", action: "data-autosum", module: "SHEET", external: true },
-    // 서식 복사 and 서식 붙여넣기 of the sheet window (sheet-shortcuts.js, PD-400); Ctrl+Shift+C is a browser key, so the desktop shell only.
+    // 서식복사 and 서식 붙여넣기 of the sheet window (sheet-shortcuts.js, PD-400); Ctrl+Shift+C is a browser key, so the desktop shell only.
     { keys: "Ctrl+Shift+C", action: "sheet-format-painter", module: "SHEET", desktopOnly: true, external: true },
     { keys: "Ctrl+Shift+V", action: "sheet-format-paste", module: "SHEET", external: true },
     // 편집 > 채우기 > 아래쪽 and 오른쪽 (PD-444): sheet-shortcuts.js takes the keys inside the sheet pane. Ctrl+D and Ctrl+R are browser keys, so the desktop shell only.
@@ -436,7 +436,7 @@
     { keys: "Ctrl+Alt+Shift+V", action: "pages-paste-match", module: "DOC", flavor: "pages" },
     { keys: "Ctrl+Shift+W", action: "pages-word-count", module: "DOC", flavor: "pages", desktopOnly: true, notInField: true },
     { keys: "Ctrl+Shift+I", action: "pages-marks", module: "DOC", flavor: "pages", desktopOnly: true, notInField: true },
-    // 서식 복사 and 서식 붙여넣기 of the slide objects (PD-398), the keys of the word processor window. Ctrl+Shift+C is a browser key.
+    // 서식복사 and 서식 붙여넣기 of the slide objects (PD-398), the keys of the word processor window. Ctrl+Shift+C is a browser key.
     { keys: "Ctrl+Shift+C", action: "slide-format-copy", module: "SLIDE", desktopOnly: true, bareKey: true },
     { keys: "Ctrl+Shift+V", action: "slide-format-paste", module: "SLIDE", bareKey: true },
     // 글꼴 크기 크게·작게 of the slide text (PD-443): the keys of the office programs. They also work in the text being edited.

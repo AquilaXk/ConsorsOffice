@@ -1,7 +1,7 @@
 (function (host) {
   "use strict";
 
-  // 서식 복사 of the sheet window (PD-400): the brush of the toolbar, 서식 > 서식 복사 / 서식 붙여넣기, and Ctrl+Shift+C / Ctrl+Shift+V
+  // 서식복사 of the sheet window (PD-400): the brush of the toolbar, 서식 > 서식복사 / 서식 붙여넣기, and Ctrl+Shift+C / Ctrl+Shift+V
   // (⌘⇧C / ⌘⇧V). It has the structure of the document window's `doc-format-tools.js` (copy the format at the selection, apply it to
   // the next selection, Esc or a second press drops it) and takes the cells' side from the 선택하여 붙여넣기 > 서식 path: the
   // copied range is a block of the clipboard module (`copyFormats`) and the paste writes formats only (`pasteFormats`, which
@@ -14,7 +14,7 @@
     several: "여러 영역에서는 서식을 복사할 수 없습니다",
     none: "붙여넣을 서식이 없습니다",
     armed: "서식을 적용할 셀을 선택하세요",
-    cancelled: "서식 복사를 취소했습니다",
+    cancelled: "서식복사를 취소했습니다",
     pasted: "서식 붙여넣기 완료",
   };
 

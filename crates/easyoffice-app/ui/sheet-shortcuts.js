@@ -214,7 +214,7 @@
         runStructureAct?.("view-formulas");
         return true;
       }
-      // 서식 복사 and 서식 붙여넣기: Ctrl+Shift+C and Ctrl+Shift+V, ⌘⇧C and ⌘⇧V on a Mac (PD-400).
+      // 서식복사 and 서식 붙여넣기: Ctrl+Shift+C and Ctrl+Shift+V, ⌘⇧C and ⌘⇧V on a Mac (PD-400).
       if (mod && ev.shiftKey && (code === "KeyC" || code === "KeyV")) {
         ev.preventDefault();
         ev.stopPropagation?.();

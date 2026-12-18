@@ -50,7 +50,7 @@ ConsorsOffice의 단축키 목록이다. macOS는 ⌘(Command), Windows와 Linux
 | 동작 | macOS | Windows / Linux | 비고 |
 | --- | --- | --- | --- |
 | 페이지 나누기 | ⌘Enter | Ctrl+Enter | |
-| 서식 복사 | ⇧⌘C | Ctrl+Shift+C | 데스크톱 앱만 |
+| 서식복사 | ⇧⌘C | Ctrl+Shift+C | 데스크톱 앱만 |
 | 서식 붙여넣기 | ⇧⌘V | Ctrl+Shift+V | |
 | 선택하여 붙여넣기… | ⌥⌘V | Ctrl+Alt+V | 편집 메뉴(`paste-special`). 에디터 안에서만 잡는다(`doc-paste-special.js`, `PD-446`) |
 | 대/소문자 바꾸기 순환 | Shift+F3 | Shift+F3 | 문서 창 전용(Pages 창 제외, `PD-400`) |
@@ -105,7 +105,7 @@ ConsorsOffice의 단축키 목록이다. macOS는 ⌘(Command), Windows와 Linux
 | 현재 시간 삽입 | ⇧⌘; | Ctrl+Shift+; | |
 | 자동 합계 (`Σ`) | ⌥= | Alt+= | 시트 막대 메뉴(`MenuKind::Sheet`) 포함 |
 | 선택하여 붙여넣기… | ⌥⌘V | Ctrl+Alt+V | 편집 메뉴(`edit:paste-special`) 포함(`sheet-input.js`) |
-| 서식 복사 | ⇧⌘C | Ctrl+Shift+C | 데스크톱 앱만(`PD-400`) |
+| 서식복사 | ⇧⌘C | Ctrl+Shift+C | 데스크톱 앱만(`PD-400`) |
 | 서식 붙여넣기 | ⇧⌘V | Ctrl+Shift+V | `PD-400` |
 | 수식 표시 전환 | ⌃\` | Ctrl+\` | macOS도 Control 키(`PD-400`) |
 | 메모 삽입 | Shift+F2 | Shift+F2 | 시트 막대 메뉴(`MenuKind::Sheet`) 포함 |
@@ -123,7 +123,7 @@ ConsorsOffice의 단축키 목록이다. macOS는 ⌘(Command), Windows와 Linux
 
 ## 슬라이드
 
-슬라이드 모듈에서만 동작한다. 첫째·둘째 줄과 캔버스 개체 클립보드(`slide-clipboard.js`, `PD-357`)·그룹(`PD-394`)·서식 복사(`PD-398`)는 입력란·`#slide-presenter-notes`·인라인 편집(`contenteditable`) 밖에서만 잡는다.
+슬라이드 모듈에서만 동작한다. 첫째·둘째 줄과 캔버스 개체 클립보드(`slide-clipboard.js`, `PD-357`)·그룹(`PD-394`)·서식복사(`PD-398`)는 입력란·`#slide-presenter-notes`·인라인 편집(`contenteditable`) 밖에서만 잡는다.
 
 | 동작 | 키 |
 | --- | --- |
@@ -135,7 +135,7 @@ ConsorsOffice의 단축키 목록이다. macOS는 ⌘(Command), Windows와 Linux
 | 캔버스 개체 잘라내기 / 복사 / 붙여넣기 / 복제 | ⌘X / ⌘C / ⌘V / ⌘D (Ctrl+X / Ctrl+C / Ctrl+V / Ctrl+D) |
 | 개체 그룹 / 그룹 해제 | ⌥⌘G / ⇧⌥⌘G (Windows·Linux는 Ctrl+G / Ctrl+Shift+G, `PD-394`) |
 | 글꼴 크기 크게 / 작게(선택한 글자 또는 선택한 개체 전체, 인라인 편집 중에도 동작, `PD-443`) | ⇧⌘> / ⇧⌘< (Ctrl+Shift+> / Ctrl+Shift+<) |
-| 개체 서식 복사 / 서식 붙여넣기 | ⇧⌘C / ⇧⌘V (Ctrl+Shift+C / Ctrl+Shift+V, 복사는 데스크톱 앱만, `PD-398`) |
+| 개체 서식복사 / 서식 붙여넣기 | ⇧⌘C / ⇧⌘V (Ctrl+Shift+C / Ctrl+Shift+V, 복사는 데스크톱 앱만, `PD-398`) |
 | 애니메이션 복사 끝내기(도구줄 단추를 두 번 눌러 계속 붙이는 중) | Esc (`PD-445`. 애니메이션 복사·선택 창·사용자 지정 슬라이드 쇼·구역·대/소문자 바꾸기·모든 서식 지우기·다시 설정은 메뉴 항목이고 키는 없다) |
 | 사용자 지정 슬라이드 쇼 재생 중 | 슬라이드 쇼와 같은 키(→·↓·Space 다음, ←·↑ 이전, Home·End 쇼의 처음·끝, Esc 끝, `PD-445`) |
 

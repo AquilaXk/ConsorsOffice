@@ -44,7 +44,7 @@ macOS는 ⌘(Command), Windows와 Linux는 Ctrl을 씁니다. 표의 "Windows / 
 | 동작 | macOS | Windows / Linux | 비고 |
 | --- | --- | --- | --- |
 | 페이지 나누기 | ⌘Enter | Ctrl+Enter | |
-| 서식 복사 | ⇧⌘C | Ctrl+Shift+C | 데스크톱 앱만 |
+| 서식복사 | ⇧⌘C | Ctrl+Shift+C | 데스크톱 앱만 |
 | 서식 붙여넣기 | ⇧⌘V | Ctrl+Shift+V | |
 | 선택하여 붙여넣기 | ⌥⌘V | Ctrl+Alt+V | |
 | 대/소문자 바꾸기 순환 | Shift+F3 | Shift+F3 | `.pages` 창 제외 |
@@ -97,7 +97,7 @@ PDF 나누기·병합, 형광펜, 보안 검사, 문서 개요, 제품 정보 �
 | 현재 시간 삽입 | ⇧⌘; | Ctrl+Shift+; |
 | 자동 합계 (Σ) | ⌥= | Alt+= |
 | 선택하여 붙여넣기 | ⌥⌘V | Ctrl+Alt+V |
-| 서식 복사 (데스크톱 앱만) | ⇧⌘C | Ctrl+Shift+C |
+| 서식복사 (데스크톱 앱만) | ⇧⌘C | Ctrl+Shift+C |
 | 서식 붙여넣기 | ⇧⌘V | Ctrl+Shift+V |
 | 수식 표시 전환 | ⌃\` | Ctrl+\` |
 | 메모 삽입 | Shift+F2 | Shift+F2 |
@@ -125,7 +125,7 @@ PDF 나누기·병합, 형광펜, 보안 검사, 문서 개요, 제품 정보 �
 | 슬라이드 지우기(썸네일 목록 안) | Delete |
 | 개체 잘라내기 / 복사 / 붙여넣기 / 복제 | ⌘X / ⌘C / ⌘V / ⌘D (Ctrl+X / Ctrl+C / Ctrl+V / Ctrl+D) |
 | 개체 그룹 / 그룹 해제 | ⌥⌘G / ⇧⌥⌘G (Windows·Linux는 Ctrl+G / Ctrl+Shift+G) |
-| 개체 서식 복사 / 서식 붙여넣기 | ⇧⌘C / ⇧⌘V (Ctrl+Shift+C / Ctrl+Shift+V) |
+| 개체 서식복사 / 서식 붙여넣기 | ⇧⌘C / ⇧⌘V (Ctrl+Shift+C / Ctrl+Shift+V) |
 
 슬라이드 쇼 중의 키는 [슬라이드](/features/slide/#쇼와-발표자-보기)에 있습니다.
 

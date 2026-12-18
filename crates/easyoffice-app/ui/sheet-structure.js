@@ -124,7 +124,7 @@
     const textColumnsUi = host.__EASYOFFICE_CREATE_SHEET_TEXT_COLUMNS__?.({ ...deps, kit, say }) ?? null;
     // 데이터 > 개요 > 부분합 (PD-391).
     const subtotalUi = host.__EASYOFFICE_CREATE_SHEET_SUBTOTAL_UI__?.({ ...deps, kit, say, editAxis: (...args) => editAxis(...args) }) ?? null;
-    // 서식 복사: the brush, 서식 > 서식 복사 and 서식 붙여넣기, Ctrl+Shift+C and Ctrl+Shift+V (PD-400).
+    // 서식복사: the brush, 서식 > 서식복사 and 서식 붙여넣기, Ctrl+Shift+C and Ctrl+Shift+V (PD-400).
     const painter = host.__EASYOFFICE_CREATE_SHEET_FORMAT_PAINTER__?.({ ...deps, say }) ?? null;
     // 데이터 > 고급 필터 and 데이터 > 가상 분석 > 목표값 찾기 (PD-400).
     const advFilter = host.__EASYOFFICE_CREATE_SHEET_ADV_FILTER__?.({ ...deps, kit, say, getFilter: () => filter }) ?? null;

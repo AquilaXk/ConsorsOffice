@@ -48,6 +48,11 @@ function outputOf(result) {
   return `${result.stdout}${result.stderr}`.trim();
 }
 
+/** `lipo -verify_arch` takes the input file first and exactly one architecture per invocation. */
+export function lipoVerifyArchArgs(executable, arch) {
+  return [executable, "-verify_arch", arch];
+}
+
 function checkApp(app, arch) {
   const problems = [];
   const executable = join(app, "Contents/MacOS/ConsorsOffice");
@@ -85,9 +90,9 @@ function checkApp(app, arch) {
     }
   }
 
-  const lipoVerify = capture("lipo", ["-verify_arch", arch, executable]);
+  const lipoVerify = capture("lipo", lipoVerifyArchArgs(executable, arch));
   if (lipoVerify.status !== 0) problems.push(`main binary does not contain ${arch}: ${outputOf(lipoVerify)}`);
-  const lipoArchs = capture("lipo", ["-archs", executable]);
+  const lipoArchs = capture("lipo", [executable, "-archs"]);
   if (lipoArchs.status !== 0) {
     problems.push(`lipo -archs failed: ${outputOf(lipoArchs)}`);
   } else {

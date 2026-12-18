@@ -123,6 +123,31 @@ test("a dpkg -c listing yields the packaged paths, including symlink lines", () 
   ]);
 });
 
+test("a Tauri deb listing stores paths without a ./ prefix and still passes the payload check", () => {
+  const listing = [
+    "drwxr-xr-x root/root         0 2026-12-18 19:54 usr/",
+    "-rwxr-xr-x root/root   1234567 2026-12-18 19:54 usr/bin/ConsorsOffice",
+    "-rw-r--r-- root/root       300 2026-12-18 19:54 usr/share/applications/ConsorsOffice.desktop",
+    "-rw-r--r-- root/root       300 2026-12-18 19:54 usr/share/icons/hicolor/32x32/apps/ConsorsOffice.png",
+    "-rw-r--r-- root/root       300 2026-12-18 19:54 usr/lib/ConsorsOffice/THIRD_PARTY_NOTICES.md",
+    "-rw-r--r-- root/root       300 2026-12-18 19:54 usr/lib/ConsorsOffice/pdf-fonts/NotoSansKR-OFL.txt",
+    "lrwxrwxrwx root/root         0 2026-12-18 19:54 usr/lib/ConsorsOffice/libfoo.so -> libfoo.so.1",
+  ].join("\n");
+  const paths = parseDpkgContents(listing);
+  assert.deepEqual(paths, [
+    "usr/",
+    "usr/bin/ConsorsOffice",
+    "usr/share/applications/ConsorsOffice.desktop",
+    "usr/share/icons/hicolor/32x32/apps/ConsorsOffice.png",
+    "usr/lib/ConsorsOffice/THIRD_PARTY_NOTICES.md",
+    "usr/lib/ConsorsOffice/pdf-fonts/NotoSansKR-OFL.txt",
+    "usr/lib/ConsorsOffice/libfoo.so",
+  ]);
+  assert.deepEqual(checkPayload(paths), []);
+  const missing = parseDpkgContents(listing.replace("usr/bin/ConsorsOffice", "usr/bin/Other"));
+  assert.match(checkPayload(missing).join("\n"), /must contain usr\/bin\/ConsorsOffice/);
+});
+
 test("ldd must resolve every shared library and cannot pass with empty or failed output", () => {
   const good = "linux-vdso.so.1 (0x00007ffd)\nlibgtk-3.so.0 => /lib/x86_64-linux-gnu/libgtk-3.so.0 (0x00007f)\n/lib64/ld-linux-x86-64.so.2 (0x00007f)\n";
   assert.deepEqual(lddProblems(good), []);

@@ -645,10 +645,10 @@ jobs:
             codesign --verify --strict "$appex"
             for ext in "$appex"/Contents/MacOS/*; do
               test -f "$ext" || continue
-              archs="$(lipo -archs "$ext")"
+              archs="$(lipo "$ext" -archs)"
               echo "$ext: $archs"
-              lipo -verify_arch arm64 "$ext"
-              lipo -verify_arch x86_64 "$ext"
+              lipo "$ext" -verify_arch arm64
+              lipo "$ext" -verify_arch x86_64
               [[ "$archs" == *"arm64"* && "$archs" == *"x86_64"* ]] || { echo "missing universal slice in $ext"; exit 1; }
             done
           done

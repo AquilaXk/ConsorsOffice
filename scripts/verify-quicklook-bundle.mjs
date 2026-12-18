@@ -53,6 +53,11 @@ function plistJson(path) {
   return JSON.parse(result.stdout);
 }
 
+/** `lipo` takes the input file before its command. */
+export function lipoArchsArgs(executable) {
+  return [executable, "-archs"];
+}
+
 function verifyApp(app, archs) {
   const problems = [];
   const appInfo = plistJson(join(app, "Contents/Info.plist"));
@@ -64,7 +69,7 @@ function verifyApp(app, archs) {
       continue;
     }
     problems.push(...checkExtensionInfo(plistJson(join(appex, "Contents/Info.plist")), ext, appInfo));
-    const found = capture("lipo", ["-archs", executable]).stdout.trim().split(/\s+/).sort(byCodeUnits);
+    const found = capture("lipo", lipoArchsArgs(executable)).stdout.trim().split(/\s+/).sort(byCodeUnits);
     if (found.join(" ") !== [...archs].sort(byCodeUnits).join(" ")) {
       problems.push(`${ext.appexName}: architectures are [${found}], expected [${archs}]`);
     }

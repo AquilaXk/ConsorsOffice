@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { byCodeUnits, entitlements } from "./quicklook-config.mjs";
-import { trueEntitlementKeys } from "./verify-macos-bundle.mjs";
+import { lipoVerifyArchArgs, trueEntitlementKeys } from "./verify-macos-bundle.mjs";
+import { lipoArchsArgs } from "./verify-quicklook-bundle.mjs";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const sorted = (values) => [...values].sort(byCodeUnits);
@@ -24,6 +25,13 @@ test("entitlement parsing reads the plist file and the codesign text form", () =
     "\t\t[Bool] false",
   ].join("\n");
   assert.deepEqual(sorted(trueEntitlementKeys(text)), sorted(expected));
+});
+
+test("lipo checks take the input file first and verify one architecture per invocation", () => {
+  const executable = "/Applications/ConsorsOffice.app/Contents/MacOS/ConsorsOffice";
+  assert.deepEqual(lipoVerifyArchArgs(executable, "arm64"), [executable, "-verify_arch", "arm64"]);
+  assert.deepEqual(lipoVerifyArchArgs(executable, "x86_64"), [executable, "-verify_arch", "x86_64"]);
+  assert.deepEqual(lipoArchsArgs(executable), [executable, "-archs"]);
 });
 
 test("the Quick Look runtime check uses qlmanage thumbnails, never the hanging preview mode", () => {

@@ -437,8 +437,10 @@ test("macOS jobs pin explicit runner labels, fail-open gate documentation-only d
   assert.match(verify, /form-002\.hwpx/);
   assert.match(verify, /if: steps\.paths\.outputs\.run == 'true' && vars\.MACOS_SMOKE != 'off'/, "the smoke skip variable composes with the path gate");
   assert.match(verifyQl, /codesign --verify --strict "\$appex"/, "verify-quicklook verifies each staged extension signature");
-  assert.match(verifyQl, /lipo -verify_arch arm64/);
-  assert.match(verifyQl, /lipo -verify_arch x86_64/);
+  assert.match(verifyQl, /lipo "\$ext" -archs/);
+  assert.match(verifyQl, /lipo "\$ext" -verify_arch arm64/);
+  assert.match(verifyQl, /lipo "\$ext" -verify_arch x86_64/);
+  assert.doesNotMatch(verifyQl, /lipo -verify_arch/);
 
   assert.match(release, /runner: macos-15\n/);
   assert.match(release, /runner: macos-15-intel\n/);

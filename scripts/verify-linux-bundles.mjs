@@ -126,14 +126,19 @@ export function checkDesktopEntry(text) {
   return problems;
 }
 
-/** File paths of a `dpkg -c` / `dpkg-deb --contents` listing, with any `./` prefix and symlink suffix removed. */
+/**
+ * File paths of a `dpkg -c` / `dpkg-deb --contents` listing, with an optional `./` or `/` prefix and
+ * symlink suffix removed. The deb tar Tauri writes stores paths without a leading `./`, so the path
+ * cannot be assumed to start with `./`.
+ */
 export function parseDpkgContents(text) {
   return text
     .split(/\r?\n/)
+    .map((line) => line.trim())
     .filter(Boolean)
     .map((line) => {
-      const match = /(\.\/[^\s]+)(?:\s+->\s+.*)?$/.exec(line);
-      return match ? match[1].replace(/^\.\//, "") : line.trim();
+      const match = /(\S+)(?:\s+->\s+.*)?$/.exec(line);
+      return match[1].replace(/^\.?\//, "");
     });
 }
 

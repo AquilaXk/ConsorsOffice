@@ -414,3 +414,31 @@ test("macOS jobs pin explicit runner labels, fail-open gate documentation-only d
   const releaseMacos = release.slice(release.indexOf("  release-macos:"), release.indexOf("  build-windows-release:"));
   assert.match(releaseMacos, /verify-macos-bundle\.mjs "\$APP" --arch "\$ARCHS" --dmg "\$\{DMGS\[0\]\}"/, "release checks the app and dmg bundle");
 });
+
+test("Linux artifact jobs pin the oldest runner and verify package contents, GLIBC ceiling and the AppImage smoke (PD-522)", () => {
+  const ci = readText(path.join(REPO, ".github/workflows/ci.yml"));
+  const jobs = ci.slice(ci.indexOf("\njobs:\n") + 1).split(/\n(?= {2}[a-z][\w-]*:\s*(?:#.*)?\n)/).slice(1);
+  const jobText = (name) => jobs.find((job) => job.startsWith(`  ${name}:`));
+  const verifyLinux = jobText("verify-linux");
+  assert.ok(verifyLinux, "ci.yml defines verify-linux");
+  assert.match(verifyLinux, /^\s{4}runs-on:\s*ubuntu-22\.04\s*$/m, "verify-linux builds shipped packages on the glibc 2.35 baseline");
+  assert.match(verifyLinux, /node scripts\/verify-linux-bundles\.mjs linux-x64/);
+  assert.match(verifyLinux, /node scripts\/check-linux-glibc\.mjs target\/release\/ConsorsOffice/);
+  assert.match(verifyLinux, /expected exactly one \$\{pattern\}/, "verify-linux fails when any artifact type is missing or duplicated");
+  assert.match(verifyLinux, /target\/release\/bundle\/appimage\/\*\.AppImage/);
+  assert.match(verifyLinux, /target\/release\/bundle\/deb\/\*\.deb/);
+  assert.match(verifyLinux, /target\/release\/bundle\/rpm\/\*\.rpm/);
+  assert.match(verifyLinux, /APPIMAGE_EXTRACT_AND_RUN=1 timeout -k 5 \d+ xvfb-run -a/);
+  assert.match(verifyLinux, /"\$APPIMAGE" --smoke/, "the AppImage smoke runs the headless smoke steps");
+  assert.match(verifyLinux, /id:\s*appimage-smoke\s*\n/);
+  assert.match(verifyLinux, /name:\s*consorsoffice-linux-appimage-smoke-logs/);
+  assert.match(verifyLinux, /if:\s*failure\(\)\s*&&\s*steps\.appimage-smoke\.outcome\s*==\s*'failure'/);
+
+  const apt = readText(path.join(REPO, ".github/actions/install-linux-deps/action.yml"));
+  assert.match(apt, /^\s+desktop-file-utils\s*$/m, "install-linux-deps provides desktop-file-validate");
+
+  const release = readText(path.join(REPO, ".github/workflows/release.yml"));
+  assert.match(release, /- platform: linux-x64\n\s+runner: ubuntu-22\.04\n/, "linux-x64 release builds on ubuntu-22.04");
+  assert.match(release, /- platform: linux-arm64\n\s+runner: ubuntu-22\.04-arm\n/, "linux-arm64 release builds on the arm64 22.04 image");
+  assert.doesNotMatch(release, /platform: linux-(?:x64|arm64)\n\s+runner: ubuntu-latest/);
+});

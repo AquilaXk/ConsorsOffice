@@ -4,14 +4,25 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { LINUX_DEB_DEPENDS, LINUX_DESKTOP_TEMPLATE, LINUX_RPM_DEPENDS, PDF_FONT_FILES, REQUIRED_MIME_TYPES } from "./desktop-file-associations.mjs";
+import {
+  LINUX_DEB_DEPENDS,
+  LINUX_DESKTOP_TEMPLATE,
+  LINUX_ICON_NAME,
+  LINUX_RPM_DEPENDS,
+  LINUX_STARTUP_WM_CLASS,
+  PDF_FONT_FILES,
+  REQUIRED_MIME_TYPES,
+} from "./desktop-file-associations.mjs";
 import {
   checkDebControl,
   checkDesktopEntry,
   checkPayload,
   checkRpmDesktopMatchesDeb,
   checkRpmPackage,
+  desktopValidationProblems,
+  lddProblems,
   parseControl,
+  parseDpkgContents,
   parseRpmDump,
   signatureProblems,
 } from "./verify-linux-bundles.mjs";
@@ -23,7 +34,8 @@ const desktop = (overrides = {}) => {
     Type: "Application",
     Name: "ConsorsOffice",
     Exec: "ConsorsOffice %U",
-    Icon: "ConsorsOffice",
+    Icon: LINUX_ICON_NAME,
+    StartupWMClass: LINUX_STARTUP_WM_CLASS,
     Categories: "Office;",
     MimeType: mimeLine,
     ...overrides,
@@ -61,25 +73,72 @@ test("a deb with another architecture, or missing or version-qualified dependenc
   assert.doesNotMatch(problems, /libxdo3/);
 });
 
-test("the desktop entry must carry the category, the file field code and every MIME type", () => {
+test("the desktop entry must carry the category, window class, icon, file field code and every MIME type", () => {
   assert.deepEqual(checkDesktopEntry(desktop()), []);
-  const problems = checkDesktopEntry(desktop({ Categories: "Utility;", Exec: "ConsorsOffice", MimeType: "application/pdf;" })).join("\n");
+  const problems = checkDesktopEntry(
+    desktop({ Categories: "Utility;", Exec: "ConsorsOffice", MimeType: "application/pdf;", StartupWMClass: "other", Icon: "other" })
+  ).join("\n");
   assert.match(problems, /Categories must include Office/);
   assert.match(problems, /Exec must pass the opened files/);
+  assert.match(problems, /StartupWMClass must be ConsorsOffice/);
+  assert.match(problems, /Icon must be ConsorsOffice/);
   assert.match(problems, /MimeType must list application\/x-hwp/);
   assert.doesNotMatch(problems, /MimeType must list application\/pdf/);
   assert.match(checkDesktopEntry("Name=ConsorsOffice\n").join("\n"), /\[Desktop Entry\]/);
+  assert.match(checkDesktopEntry(desktop({ StartupWMClass: null })).join("\n"), /StartupWMClass must be ConsorsOffice/);
+  assert.match(checkDesktopEntry(desktop({ Icon: null })).join("\n"), /Icon must be ConsorsOffice/);
 });
 
-test("the payload must hold the binary, a desktop file, the third-party notices and the PDF export font's license", () => {
+test("the payload must hold the binary, desktop file, icons, third-party notices and the PDF export font's license", () => {
   const fonts = PDF_FONT_FILES.map((font) => `./usr/lib/ConsorsOffice/${font}`);
-  const good = ["./usr/bin/ConsorsOffice", "./usr/lib/ConsorsOffice/THIRD_PARTY_NOTICES.md", "./usr/share/applications/ConsorsOffice.desktop", ...fonts];
+  const good = [
+    "./usr/bin/ConsorsOffice",
+    "./usr/lib/ConsorsOffice/THIRD_PARTY_NOTICES.md",
+    "./usr/share/applications/ConsorsOffice.desktop",
+    "./usr/share/icons/hicolor/32x32/apps/ConsorsOffice.png",
+    ...fonts,
+  ];
   assert.deepEqual(checkPayload(good), []);
   const problems = checkPayload(["./usr/bin/ConsorsOffice"]).join("\n");
   assert.match(problems, /THIRD_PARTY_NOTICES\.md/);
   assert.match(problems, /\.desktop/);
+  assert.match(problems, /usr\/share\/icons\/hicolor/);
   assert.match(problems, /pdf-fonts\/NotoSansKR-OFL\.txt/);
-  assert.match(checkPayload(good.slice(0, 3)).join("\n"), /pdf-fonts\/NotoSansKR-OFL\.txt/);
+  assert.match(checkPayload(good.slice(0, 4)).join("\n"), /pdf-fonts\/NotoSansKR-OFL\.txt/);
+  assert.match(checkPayload(good.filter((file) => !file.includes("/icons/"))).join("\n"), /usr\/share\/icons\/hicolor/);
+});
+
+test("a dpkg -c listing yields the packaged paths, including symlink lines", () => {
+  const listing = [
+    "drwxr-xr-x root/root         0 2024-01-01 00:00 ./usr/",
+    "-rwxr-xr-x root/root   1234567 2024-01-01 00:00 ./usr/bin/ConsorsOffice",
+    "-rw-r--r-- root/root       300 2024-01-01 00:00 ./usr/share/applications/ConsorsOffice.desktop",
+    "lrwxrwxrwx root/root         0 2024-01-01 00:00 ./usr/lib/ConsorsOffice/libfoo.so -> libfoo.so.1",
+  ].join("\n");
+  assert.deepEqual(parseDpkgContents(listing), [
+    "usr/",
+    "usr/bin/ConsorsOffice",
+    "usr/share/applications/ConsorsOffice.desktop",
+    "usr/lib/ConsorsOffice/libfoo.so",
+  ]);
+});
+
+test("ldd must resolve every shared library and cannot pass with empty or failed output", () => {
+  const good = "linux-vdso.so.1 (0x00007ffd)\nlibgtk-3.so.0 => /lib/x86_64-linux-gnu/libgtk-3.so.0 (0x00007f)\n/lib64/ld-linux-x86-64.so.2 (0x00007f)\n";
+  assert.deepEqual(lddProblems(good), []);
+  const missing = lddProblems("libgtk-3.so.0 => not found\n", 1).join("\n");
+  assert.match(missing, /missing shared library: libgtk-3\.so\.0 => not found/);
+  assert.match(lddProblems("", 0).join("\n"), /no output/);
+  assert.match(lddProblems("not a dynamic executable\n", 1).join("\n"), /no dynamic dependencies/);
+  assert.match(lddProblems("libc.so.6 => /lib/libc.so.6 (0x00007f)\n", 1).join("\n"), /exited with status 1/);
+});
+
+test("desktop-file-validate failures and a missing tool are reported as problems", () => {
+  assert.deepEqual(desktopValidationProblems({ status: 0, stdout: "", stderr: "" }), []);
+  const failed = desktopValidationProblems({ status: 1, stdout: "", stderr: "ConsorsOffice.desktop: error: value missing\n" }).join("\n");
+  assert.match(failed, /desktop-file-validate: .*value missing/);
+  assert.match(desktopValidationProblems({ status: 1, stdout: "", stderr: "" }).join("\n"), /exited with status 1/);
+  assert.match(desktopValidationProblems({ error: new Error("spawnSync desktop-file-validate ENOENT") }).join("\n"), /could not run/);
 });
 
 test("an rpm must be built for the architecture and require the runtime libraries", () => {

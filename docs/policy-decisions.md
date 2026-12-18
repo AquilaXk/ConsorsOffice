@@ -9015,3 +9015,18 @@
 - **Alternatives rejected** 두 macOS 작업 합치기(직렬 시간이 60분 한도에 근접하고 작업별 실패 원인을 잃음), 작업 전체를 `if:`로 건너뛰어 미보고 상태 만들기(필수 검사 대기 위험), `qlmanage -p`로 미리보기 렌더(헤드리스에서 멈춤), 권한 검사를 확장에만 두기(앱의 과도한 권한 회귀를 놓침), 외부 경로 필터 의존성 추가(이미 검증된 저장소 도구만 사용).
 - **Verified by** 워크플로 YAML 구문 검사, `node --test scripts/test-workflow-refs.mjs scripts/test-quicklook-config.mjs scripts/test-release-assets.mjs scripts/test-macos-verification.mjs`, 저장소 위생·커밋 메시지 가드. 실제 호스팅 macOS 러너의 `pluginkit`·`qlmanage`·`codesign`·`hdiutil` 동작은 push CI에서 확인한다.
 - **Revisit when** ad-hoc 서명 확장이 등록·렌더를 거부하거나, macOS 작업 시간이 60분에 근접하거나, 문서 외 경로도 안전하게 건너뛸 근거가 생길 때.
+## PD-522: Linux CI 패키지 검증 강화와 glibc 상한
+
+- **Status** Accepted. 워크플로: `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `.github/actions/install-linux-deps/action.yml`, 스크립트: `scripts/{check-linux-glibc.mjs,verify-linux-bundles.mjs,desktop-file-associations.mjs,test-check-linux-glibc.mjs,test-verify-linux-bundles.mjs,test-workflow-refs.mjs}`, 문서: `docs/policy-decisions.md`.
+- **Context** Linux 패키지(AppImage·deb·rpm)는 빌드만 하고 내용과 메타데이터를 거의 확인하지 않았다. 패키지의 최소 glibc 버전은 빌드 러너 이미지가 정하는데, 이 스택은 웹뷰 라이브러리 버전 제약 때문에 Ubuntu 22.04(runner label, glibc 2.35)를 기준선으로 삼는다. 러너가 새 이미지로 옮겨 가면 배포물이 기준선에서 실행되지 않을 수 있다.
+- **Decision (`PD-522`)**
+  1. 배포용 Linux 패키지를 만드는 작업은 `ubuntu-22.04`(arm64는 `ubuntu-22.04-arm`)를 명시적으로 유지한다. `verify-linux`는 이미 이 이미지에 고정되어 있으므로 그대로 두고, 릴리스의 x64·arm64 작업도 같은 기준선을 고정한 상태를 시험으로 확인한다.
+  2. 빌드한 실행 파일의 `GLIBC_x.y` 심볼 버전(`readelf --version-info`, 없으면 `objdump -T`)을 읽어 2.35를 넘으면 실패하는 `scripts/check-linux-glibc.mjs`를 추가한다. 버전을 하나도 찾지 못하거나 도구가 없으면 조용히 통과하지 않고 실패한다. rpm의 `Requires`에 GLIBC 버전이 들어 있으면 같은 상한을 적용한다. 이 검사는 `verify-linux-bundles.mjs`가 AppImage와 deb에서 꺼낸 실행 파일에도 적용되어 CI와 릴리스가 함께 쓴다.
+  3. `verify-linux`에서 AppImage·deb·rpm이 각각 정확히 하나인지 확인하고, deb는 `dpkg -c` 목록, rpm은 `rpm -qpl` 목록으로 본문 실행 파일·`.desktop`·hicolor 아이콘 경로를 확인한다. 꺼낸 실행 파일에는 `ldd`로 `not found`가 없는지 검사한다. 실행 파일에는 헤드리스 `--version` 플래그가 없어 버전 실행 대신 `ldd`와 심볼 버전 검사를 쓴다.
+  4. `.desktop`에 `desktop-file-validate`를 적용하고 `StartupWMClass`, `Icon`, `MimeType` 값이 템플릿·번들 설정과 같은지 확인한다. AppStream 메타인포 파일은 저장소에 없으므로 `appstreamcli` 검증은 건너뛴다.
+  5. AppImage를 FUSE 없이 `APPIMAGE_EXTRACT_AND_RUN=1`로 `xvfb-run` 아래에서 제한 시간과 함께 실행해 기존 `--smoke` 단계를 통과하는지 확인하고, 실패하면 로그를 실패 전용 산출물로 올린다.
+- **Why** 패키지 내용·메타데이터·최소 glibc·실제 AppImage 실행을 CI에서 직접 확인하면 러너 이미지 변경이나 번들 누락이 배포 전에 드러나고, 기준선 배포판에서 시작하지 않는 패키지가 나가지 않는다.
+- **Trade-offs** `verify-linux`가 AppImage를 한 번 더 실행하므로 작업 시간이 늘고, 패키지 검사가 `ldd`, `readelf`/`objdump`, `desktop-file-validate`, `dpkg`, `rpm` 도구에 의존한다. `appstreamcli` 검증은 메타인포 파일을 추가할 때까지 빠져 있다.
+- **Alternatives rejected** 러너 이미지 고정만 하고 산출물 상한을 검사하지 않기(이미지가 바뀌어도 조용히 통과), 패키지 없이 소스 빌드 실행 파일만 검사하기(AppImage 번들 차이를 놓침), 헤드리스용 `--version` 플래그를 새로 만들기(CLI 계약 변경), AppImage를 실제 FUSE 마운트로 실행하기(러너 환경에 따라 불안정).
+- **Verified by** `node --test scripts/test-check-linux-glibc.mjs scripts/test-verify-linux-bundles.mjs scripts/test-workflow-refs.mjs`, 워크플로 YAML 구문 검사, `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`. 호스팅 Linux 러너의 `verify-linux` 실제 통과와 패키지 검사 도구·AppImage 스모크 동작은 push CI에서 확인한다.
+- **Revisit when** AppStream 메타인포를 추가하거나, 기준 glibc를 올리거나, 실행 파일에 헤드리스 버전 플래그가 생길 때.

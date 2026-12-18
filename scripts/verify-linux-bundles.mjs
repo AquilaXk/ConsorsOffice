@@ -1,40 +1,40 @@
 #!/usr/bin/env node
 /**
- * Structure check of the built Linux packages (PD-086), run in CI and in the release after
+ * Structure check of the built Linux packages (PD-086, PD-521), run in CI and in the release after
  * `tauri build`. Nothing is installed and the app is never started:
- *   - AppImage: `--appimage-extract` unpacks it (the runtime's own option, the app does not run) and the
- *     extracted tree is inspected.
- *   - deb: control fields (architecture, runtime dependencies) and the unpacked payload.
- *   - rpm: architecture, requirements, the file list and the `.desktop` file's SHA-256 from the rpm's own
- *     file digests: the deb is built from the same template, so its already checked entry must hash the same.
+ *   - AppImage: `--appimage-extract` unpacks it and the extracted tree is inspected.
+ *   - deb: control fields (architecture, runtime dependencies), the `dpkg -c` listing and the unpacked payload.
+ *   - rpm: architecture, requirements, the `rpm -qpl` file list and the `.desktop` file's SHA-256 from the rpm's
+ *     own file digests: the deb is built from the same template, so its already checked entry must hash the same.
  *     (The payload is not unpacked: `rpm2cpio` exits without a message on the Tauri-built rpm on the runner.)
- * Every package must carry the binary, a `.desktop` file, THIRD_PARTY_NOTICES.md (MIT notice condition) and
- * the license of the PDF export font (`pdf-fonts/`, PD-114; the face is the editor's woff2, PD-397);
- * the `.desktop` file must be in the Office menu category, pass the opened files to the app and list the
- * MIME type of every document format the app registers.
+ * Every package must carry the main binary, a `.desktop` file, icons under `usr/share/icons/hicolor/`,
+ * THIRD_PARTY_NOTICES.md (MIT notice condition) and the license of the PDF export font (`pdf-fonts/`,
+ * PD-114; the face is the editor's woff2, PD-397); the `.desktop` file must be in the Office menu category,
+ * pass the opened files to the app, pass `desktop-file-validate` and declare the expected window class, icon
+ * and the MIME type of every document format the app registers.
+ * The extracted binary is checked with `ldd` (no missing shared library) and its required GLIBC symbol
+ * versions (ceiling 2.35, scripts/check-linux-glibc.mjs); the rpm requirements carrying GLIBC versions are
+ * held to the same ceiling.
  *
  * With `--signed` (the release build, which makes updater signatures) every package must also have a
  * non-empty `.sig` file next to it, so a build that lost its signing key fails here, before staging.
  *
  * Usage: node scripts/verify-linux-bundles.mjs <linux-x64|linux-arm64> [--signed]   (run from the repository root)
- *
- * Reference implementation (MIT, Copyright (c) 2025-2026 Edward Kim) of the reference app's desktop release
- * workflow (.github/workflows, "Verify Linux ABI baseline"): the AppImage is only extracted, never run.
- * Here the check is a script with a unit test, it also reads the deb and rpm metadata, and it checks the
- * desktop entry and the license notices. The glibc baseline scan of the reference is not taken over: both
- * runners build on Ubuntu 22.04, which fixes the baseline.
  */
 
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { binaryGlibcProblems, glibcCeilingProblems, MAX_GLIBC, parseGlibcVersions } from "./check-linux-glibc.mjs";
 import {
   LINUX_DEB_DEPENDS,
   LINUX_DESKTOP_CATEGORY,
+  LINUX_ICON_NAME,
   LINUX_RPM_DEPENDS,
+  LINUX_STARTUP_WM_CLASS,
   NOTICES_FILE,
   PDF_FONT_FILES,
   REQUIRED_MIME_TYPES,
@@ -42,6 +42,8 @@ import {
 import { locateBundles } from "./release-assets.mjs";
 
 const MAIN_BINARY = "usr/bin/ConsorsOffice";
+const DESKTOP_FILE = "usr/share/applications/ConsorsOffice.desktop";
+const ICON_PATH = /^usr\/share\/icons\/hicolor\/\d+x\d+\/apps\/[^/]+\.(png|svg)$/;
 const SHA256_HEX_LENGTH = 64;
 const FILE_FIELD_CODE = /%[fFuU](\s|$)/;
 const ARCHITECTURES = {
@@ -110,6 +112,10 @@ export function checkDesktopEntry(text) {
   if (!FILE_FIELD_CODE.test(entry.get("Exec") ?? "")) {
     problems.push("Exec must pass the opened files to the app (%U, %u, %F or %f)");
   }
+  if (entry.get("StartupWMClass") !== LINUX_STARTUP_WM_CLASS) {
+    problems.push(`StartupWMClass must be ${LINUX_STARTUP_WM_CLASS}`);
+  }
+  if (entry.get("Icon") !== LINUX_ICON_NAME) problems.push(`Icon must be ${LINUX_ICON_NAME}`);
   if (!(entry.get("Categories") ?? "").split(";").includes(LINUX_DESKTOP_CATEGORY)) {
     problems.push(`Categories must include ${LINUX_DESKTOP_CATEGORY}`);
   }
@@ -118,6 +124,17 @@ export function checkDesktopEntry(text) {
     if (!mimeTypes.includes(mime)) problems.push(`MimeType must list ${mime}`);
   }
   return problems;
+}
+
+/** File paths of a `dpkg -c` / `dpkg-deb --contents` listing, with any `./` prefix and symlink suffix removed. */
+export function parseDpkgContents(text) {
+  return text
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .map((line) => {
+      const match = /(\.\/[^\s]+)(?:\s+->\s+.*)?$/.exec(line);
+      return match ? match[1].replace(/^\.\//, "") : line.trim();
+    });
 }
 
 /** Entries of `rpm --dump`: `path size mtime digest mode owner group isconfig isdoc rdev symlink` per line. */
@@ -149,7 +166,10 @@ export function checkPayload(paths) {
   const problems = [];
   if (!files.includes(MAIN_BINARY)) problems.push(`the package must contain ${MAIN_BINARY}`);
   if (!files.some((file) => file.endsWith(`/${NOTICES_FILE}`))) problems.push(`the package must contain ${NOTICES_FILE}`);
-  if (!files.some((file) => file.endsWith(".desktop"))) problems.push("the package must contain a .desktop file");
+  if (!files.includes(DESKTOP_FILE)) problems.push(`the package must contain ${DESKTOP_FILE}`);
+  if (!files.some((file) => ICON_PATH.test(file))) {
+    problems.push("the package must contain an icon under usr/share/icons/hicolor/<size>/apps/");
+  }
   for (const font of PDF_FONT_FILES) {
     if (!files.some((file) => file.endsWith(`/${font}`))) problems.push(`the package must contain ${font} (PDF export font license)`);
   }
@@ -157,6 +177,32 @@ export function checkPayload(paths) {
     problems.push("the package must not contain pdf-fonts/NotoSansKR-Regular.ttf (the face is the editor's woff2, PD-397)");
   }
   return problems;
+}
+
+/** Problems of an `ldd` run: every `not found` line fails, and an empty or failed run cannot pass silently. */
+export function lddProblems(output, status = 0) {
+  const lines = String(output)
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const problems = lines.filter((line) => /\bnot found\b/.test(line)).map((line) => `missing shared library: ${line}`);
+  if (lines.length === 0) return ["ldd produced no output"];
+  if (!lines.some((line) => /=>|statically linked|linux-vdso/.test(line))) {
+    problems.push(`ldd reported no dynamic dependencies: ${lines[0]}`);
+  }
+  if (status !== 0 && problems.length === 0) problems.push(`ldd exited with status ${status}`);
+  return problems;
+}
+
+/** Problems reported by `desktop-file-validate`; a missing tool or non-zero status is a failure. */
+export function desktopValidationProblems(result) {
+  if (result.error) return [`desktop-file-validate could not run: ${result.error.message}`];
+  const output = `${result.stdout ?? ""}\n${result.stderr ?? ""}`.trim();
+  if (result.status !== 0) {
+    if (!output) return [`desktop-file-validate exited with status ${result.status}`];
+    return output.split(/\r?\n/).map((line) => `desktop-file-validate: ${line.trim()}`);
+  }
+  return [];
 }
 
 function walk(root, dir = root) {
@@ -168,8 +214,12 @@ function walk(root, dir = root) {
 
 const run = (command, args, options = {}) => execFileSync(command, args, { encoding: "utf8", ...options });
 
+function desktopRelative(files) {
+  return files.includes(DESKTOP_FILE) ? DESKTOP_FILE : files.find((file) => file.endsWith(".desktop"));
+}
+
 function desktopFile(root, files) {
-  const relative = files.find((file) => file.endsWith(".desktop"));
+  const relative = desktopRelative(files);
   return relative ? fs.readFileSync(path.join(root, relative), "utf8") : undefined;
 }
 
@@ -178,26 +228,53 @@ function desktopProblems(root, files) {
   return text === undefined ? [] : checkDesktopEntry(text);
 }
 
+function desktopValidation(root, files) {
+  const relative = desktopRelative(files);
+  if (!relative) return [];
+  return desktopValidationProblems(spawnSync("desktop-file-validate", [path.join(root, relative)], { encoding: "utf8" }));
+}
+
+function lddCheck(binary) {
+  const result = spawnSync("ldd", [binary], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+  if (result.error) return [`ldd could not run on ${binary}: ${result.error.message}`];
+  return lddProblems(`${result.stdout ?? ""}\n${result.stderr ?? ""}`, result.status).map(
+    (problem) => `${path.basename(binary)}: ${problem}`
+  );
+}
+
+function rpmGlibcProblems(requires) {
+  return glibcCeilingProblems(parseGlibcVersions(requires), MAX_GLIBC, { label: "rpm requirements", allowEmpty: true });
+}
+
 function inspectDeb(file, scratch, arch, context) {
   const root = path.join(scratch, "deb");
   fs.mkdirSync(root);
   run("dpkg-deb", ["--extract", file, root]);
   const files = walk(root);
+  const listing = parseDpkgContents(run("dpkg-deb", ["--contents", file]));
+  const binary = path.join(root, MAIN_BINARY);
   context.debDesktop = desktopFile(root, files);
   return [
     ...checkDebControl(parseControl(run("dpkg-deb", ["--field", file])), arch.deb),
     ...checkPayload(files),
+    ...checkPayload(listing),
     ...desktopProblems(root, files),
+    ...desktopValidation(root, files),
+    ...lddCheck(binary),
+    ...binaryGlibcProblems(binary),
   ];
 }
 
 function inspectRpm(file, arch, context) {
   const query = (...args) => run("rpm", ["--query", "--package", ...args, file]);
   const entries = parseRpmDump(query("--dump"));
+  const requires = query("--requires");
   return [
-    ...checkRpmPackage({ arch: query("--queryformat", "%{ARCH}").trim(), requires: query("--requires") }, arch.rpm),
+    ...checkRpmPackage({ arch: query("--queryformat", "%{ARCH}").trim(), requires }, arch.rpm),
     ...checkPayload(entries.map((entry) => entry.path)),
+    ...checkPayload(query("--list").split(/\r?\n/).filter(Boolean)),
     ...checkRpmDesktopMatchesDeb(entries, context.debDesktop),
+    ...rpmGlibcProblems(requires),
   ];
 }
 
@@ -208,7 +285,14 @@ function inspectAppImage(file, scratch) {
   run(path.resolve(file), ["--appimage-extract"], { cwd: root, stdio: "pipe" });
   const extracted = path.join(root, "squashfs-root");
   const files = walk(extracted);
-  return [...checkPayload(files), ...desktopProblems(extracted, files)];
+  const binary = path.join(extracted, MAIN_BINARY);
+  return [
+    ...checkPayload(files),
+    ...desktopProblems(extracted, files),
+    ...desktopValidation(extracted, files),
+    ...lddCheck(binary),
+    ...binaryGlibcProblems(binary),
+  ];
 }
 
 const INSPECTORS = {

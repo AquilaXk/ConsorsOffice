@@ -79,6 +79,13 @@ export const LINUX_RPM_DEPENDS = [
  */
 export const LINUX_DESKTOP_TEMPLATE = "./linux/consorsoffice.desktop";
 
+/**
+ * The values the desktop template renders for the window class and the icon name (`{{exec}}` and `{{icon}}`).
+ * The installed icons are named after the product and the desktop entry must point at that name.
+ */
+export const LINUX_STARTUP_WM_CLASS = "ConsorsOffice";
+export const LINUX_ICON_NAME = "ConsorsOffice";
+
 /** The license and NOTICE files every package must carry (Apache-2.0 section 4(a) and 4(d)). */
 export const LICENSE_FILES = ["LICENSE", "NOTICE"];
 

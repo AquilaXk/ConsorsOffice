@@ -861,10 +861,12 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
-  # The Linux desktop shell builds on Ubuntu 22.04, the baseline the release packages are built on. The
-  # fast `checks` job stays free of the WebKitGTK packages. The x64 packages are built and their
-  # structure is checked as in the release; the arm64 deb is built only by the release. The release
-  # binary then runs the same `--smoke` GUI test as macOS and Windows, on a virtual X display.
+  # The Linux desktop shell builds on Ubuntu 22.04, the baseline the release packages are built on (PD-521).
+  # The fast `checks` job stays free of the WebKitGTK packages. The x64 packages are built, exactly one of
+  # each is asserted, and their contents, GLIBC ceiling, desktop metadata and shared libraries are checked
+  # as in the release; the arm64 deb is built only by the release. The release binary then runs the same
+  # `--smoke` GUI test as macOS and Windows on a virtual X display, followed by the AppImage itself unpacked
+  # and run without FUSE.
   verify-linux:
     name: verify-linux
     runs-on: ubuntu-22.04
@@ -927,7 +929,21 @@ jobs:
           BUNDLES="$(node "$GITHUB_WORKSPACE/scripts/release-assets.mjs" bundles linux-x64)"
           node "$GITHUB_WORKSPACE/scripts/retry-on-download-failure.mjs" -- npx --yes --ignore-scripts @tauri-apps/cli@2.12.4 build --ci --bundles "$BUNDLES"
 
-      - name: Verify the package structure (AppImage extraction, deb and rpm metadata, desktop entry, notices)
+      - name: Assert exactly one AppImage, deb and rpm were built
+        shell: bash
+        run: |
+          set -euo pipefail
+          for pattern in "target/release/bundle/appimage/*.AppImage" "target/release/bundle/deb/*.deb" "target/release/bundle/rpm/*.rpm"; do
+            shopt -s nullglob
+            matches=($pattern)
+            shopt -u nullglob
+            if [ "${#matches[@]}" -ne 1 ]; then
+              echo "::error::expected exactly one ${pattern}, found ${#matches[@]}"
+              exit 1
+            fi
+          done
+
+      - name: Verify the package contents, GLIBC ceiling and desktop metadata (AppImage extraction, deb and rpm listings, desktop-file-validate, notices)
         run: |
           node scripts/verify-linux-bundles.mjs linux-x64
           {
@@ -937,6 +953,9 @@ jobs:
               echo "- \`$(basename "$f")\`: $(du -sh "$f" | cut -f1)"
             done
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Assert the Linux binary requires no GLIBC version above 2.35
+        run: node scripts/check-linux-glibc.mjs target/release/ConsorsOffice
 
       # WebKitGTK needs a display: Xvfb provides one. The binary prints one EASYOFFICE_SMOKE_STEP_OK or
       # _FAIL line per step; `timeout` ends a hang (the app's own watchdog is 75 s).
@@ -953,6 +972,45 @@ jobs:
             echo "Desktop shell smoke test failed with exit code $CODE"
             exit 1
           fi
+
+      # The bundled runtime unpacks and runs the AppImage without FUSE; the same --smoke steps run under Xvfb.
+      # Logs go to files so a failure uploads them with the same failure-only artifact pattern as Windows.
+      - name: Smoke test the AppImage without FUSE (extract-and-run under Xvfb)
+        id: appimage-smoke
+        run: |
+          set +e
+          shopt -s nullglob
+          IMAGES=(target/release/bundle/appimage/*.AppImage)
+          shopt -u nullglob
+          if [ "${#IMAGES[@]}" -ne 1 ]; then
+            echo "expected exactly one AppImage, found ${#IMAGES[@]}"
+            exit 1
+          fi
+          APPIMAGE="${IMAGES[0]}"
+          chmod +x "$APPIMAGE"
+          APPIMAGE_EXTRACT_AND_RUN=1 timeout -k 5 150 xvfb-run -a -s "-screen 0 1280x1024x24" "$APPIMAGE" --smoke > appimage-smoke-stdout.txt 2> appimage-smoke-stderr.txt
+          CODE=$?
+          cat appimage-smoke-stdout.txt
+          cat appimage-smoke-stderr.txt >&2
+          if [ "$CODE" -eq 124 ]; then
+            echo "AppImage smoke test timed out"
+            exit 1
+          fi
+          if [ "$CODE" -ne 0 ]; then
+            echo "AppImage smoke test failed with exit code $CODE"
+            exit 1
+          fi
+
+      - name: Upload the AppImage smoke logs on failure
+        if: failure() && steps.appimage-smoke.outcome == 'failure'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: consorsoffice-linux-appimage-smoke-logs
+          path: |
+            appimage-smoke-stdout.txt
+            appimage-smoke-stderr.txt
+          retention-days: 7
+          if-no-files-found: warn
 
       - name: Upload Linux packages for review
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0

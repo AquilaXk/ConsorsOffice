@@ -271,6 +271,8 @@ const REQUIRED_TRACKED_CONTRACTS = [
   "scripts/workflow-command.mjs",
   "scripts/test-workflow-command.mjs",
   "scripts/test-workflow-refs.mjs",
+  "scripts/check-linux-glibc.mjs",
+  "scripts/test-check-linux-glibc.mjs",
   "scripts/verify-linux-bundles.mjs",
   "scripts/test-verify-linux-bundles.mjs",
   "scripts/test-support/offline-formula-ast.js",

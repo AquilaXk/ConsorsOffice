@@ -78,7 +78,7 @@ try {
   Assert-True (-not (Test-Path -LiteralPath $shortcutPath)) "Refusing to install: Start menu shortcut already exists ($shortcutPath)"
   Assert-True (-not (Test-Path -LiteralPath $desktopShortcutPath)) "Refusing to install: desktop shortcut already exists ($desktopShortcutPath)"
 
-  Write-Output "Silent installing $installerLeaf"
+  Write-Host "Silent installing $installerLeaf"
   $installerProcess = Start-Process -FilePath $installerPath -ArgumentList @("/S") -Wait -PassThru
   Assert-True ($installerProcess.ExitCode -eq 0) "Silent installer exited with code $($installerProcess.ExitCode)"
 
@@ -128,11 +128,11 @@ try {
     }
   }
   Assert-True ($associationCount -gt 0) "No file associations were found in $ConfigPath"
-  Write-Output "Verified $associationCount file associations from $ConfigPath"
+  Write-Host "Verified $associationCount file associations from $ConfigPath"
 
   $smokeStdout = Join-Path $env:TEMP ("consorsoffice-installed-smoke-{0}.out" -f [guid]::NewGuid())
   $smokeStderr = Join-Path $env:TEMP ("consorsoffice-installed-smoke-{0}.err" -f [guid]::NewGuid())
-  Write-Output "Launching installed executable with --smoke (timeout ${LaunchTimeoutSeconds}s)"
+  Write-Host "Launching installed executable with --smoke (timeout ${LaunchTimeoutSeconds}s)"
   $appProcess = Start-Process -FilePath $exePath -ArgumentList @("--smoke") -PassThru -RedirectStandardOutput $smokeStdout -RedirectStandardError $smokeStderr
   $null = $appProcess.Handle
   $smokeExitCode = $null
@@ -149,15 +149,15 @@ try {
   }
   foreach ($log in @($smokeStdout, $smokeStderr)) {
     if (Test-Path -LiteralPath $log) {
-      Write-Output "::group::$(Split-Path -Leaf $log)"
+      Write-Host "::group::$(Split-Path -Leaf $log)"
       Get-Content -LiteralPath $log -ErrorAction SilentlyContinue
-      Write-Output "::endgroup::"
+      Write-Host "::endgroup::"
       Remove-Item -LiteralPath $log -Force -ErrorAction SilentlyContinue
     }
   }
   Assert-True ($smokeExitCode -eq 0) "Installed executable --smoke exited with code $smokeExitCode"
 
-  Write-Output "Silent uninstalling"
+  Write-Host "Silent uninstalling"
   $uninstallerProcess = Start-Process -FilePath $uninstallerPath -ArgumentList @("/S") -Wait -PassThru
   Assert-True ($uninstallerProcess.ExitCode -eq 0) "Silent uninstaller exited with code $($uninstallerProcess.ExitCode)"
 
@@ -194,18 +194,19 @@ try {
     if (Test-Path -LiteralPath $candidate) { $userDataLeftovers += $candidate }
   }
   if ($userDataLeftovers.Count -gt 0) {
-    Write-Output "User-data leftovers kept after uninstall (expected): $($userDataLeftovers -join ', ')"
+    Write-Host "User-data leftovers kept after uninstall (expected): $($userDataLeftovers -join ', ')"
   } else {
-    Write-Output "No user-data leftovers after uninstall"
+    Write-Host "No user-data leftovers after uninstall"
   }
 
   $summary = "Verified silent install, launch (--smoke), $associationCount file associations, and silent uninstall for $productName $displayVersion"
-  Write-Output $summary
+  Write-Host $summary
   if ($env:GITHUB_STEP_SUMMARY) {
     Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value "- $summary"
   }
+  return $true
 } catch {
   $message = "Windows installer lifecycle smoke failed: $($_.Exception.Message)"
   Write-Host "::error::$message"
-  exit 1
+  return $false
 }

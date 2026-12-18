@@ -27,6 +27,15 @@ function jobNamed(workflow, name) {
   return next < 0 ? rest : rest.slice(0, next + 1);
 }
 
+function stepContaining(job, marker) {
+  const markerIndex = job.indexOf(marker);
+  assert.ok(markerIndex >= 0, `step containing ${marker} exists`);
+  const start = job.lastIndexOf("\n", markerIndex) + 1;
+  const rest = job.slice(start);
+  const next = rest.slice(1).search(/\n      - name: /);
+  return next < 0 ? rest : rest.slice(0, next + 1);
+}
+
 function buildPe({ machine = 0x8664, imports = [], delayImports = [] } = {}) {
   const peOffset = 0x40;
   const optionalSize = 240;
@@ -178,12 +187,54 @@ test("the installer lifecycle smoke covers install, launch, associations and uni
   }
 });
 
-test("the Authenticode gate has a one-line expectation and checks both the exe and the installer", () => {
+test("the Authenticode gate has a one-line expectation and reports every checked file", () => {
+  assert.match(signing, /^\$ErrorActionPreference = "Stop"$/m);
   assert.match(signing, /^\$ExpectedStatus = "NotSigned"$/m);
   assert.match(signing, /Get-AuthenticodeSignature/);
   assert.match(signing, /Expected Authenticode status/);
+  assert.match(signing, /Write-Host "Checking Authenticode signing state \(expected \$ExpectedStatus\) for \$\(\$Paths\.Count\) file\(s\)"/);
+  assert.match(signing, /Write-Host "Authenticode: \$path -> \$status, signer \$signer/);
+  assert.match(signing, /return \$true/);
+  assert.match(signing, /return \$false/);
+  assert.doesNotMatch(signing, /\bexit\s+\d/);
+  assert.doesNotMatch(signing, /Write-Output/, "the script returns only its boolean result");
+});
+
+test("the Windows signing and lifecycle steps report failures and use explicit returned status", () => {
+  for (const [label, job] of [
+    ["ci verify-windows", jobNamed(ci, "verify-windows")],
+    ["release build-windows-release", jobNamed(release, "build-windows-release")],
+  ]) {
+    const signingStep = stepContaining(job, "Assert the expected Authenticode signing state");
+    assert.match(signingStep, /^\s*\$ErrorActionPreference = 'Stop'$/m, `${label} stops on PowerShell errors`);
+    assert.match(signingStep, /Test-Path -LiteralPath \$installerDir -PathType Container/, `${label} checks the NSIS bundle directory`);
+    assert.match(signingStep, /Get-ChildItem -Path \$installerDir -Filter "ConsorsOffice_\*_x64-setup\.exe" -ErrorAction Stop/);
+    assert.match(signingStep, /Write-Host "NSIS installer count: \$\(\$installer\.Count\)"/, `${label} logs the installer count`);
+    assert.match(signingStep, /Write-Host "Checking Authenticode status of: \$path \(exists: \$exists\)"/, `${label} logs every path`);
+    assert.match(signingStep, /\$verified = & \.\/scripts\/verify-windows-signing\.ps1 -Paths \$paths/, `${label} captures the script result`);
+    assert.match(signingStep, /if \(-not \$verified\)[\s\S]*?Write-Host "::error::/);
+    assert.doesNotMatch(signingStep, /\$LASTEXITCODE/, `${label} does not trust stale LASTEXITCODE`);
+
+    const smokeStep = stepContaining(job, "Smoke test the NSIS installer lifecycle");
+    assert.match(smokeStep, /\$smokeOk = & \.\/scripts\/smoke-windows-installer\.ps1 -Installer \$installer\[0\]\.FullName -ConfigPath "crates\/easyoffice-desktop\/tauri\.conf\.json"/);
+    assert.match(smokeStep, /if \(-not \$smokeOk\)[\s\S]*?Write-Host "::error::/);
+    assert.doesNotMatch(smokeStep, /\$LASTEXITCODE/, `${label} lifecycle smoke does not trust stale LASTEXITCODE`);
+  }
+  assert.match(lifecycle, /return \$true/);
+  assert.match(lifecycle, /return \$false/);
+  assert.doesNotMatch(lifecycle, /\bexit\s+\d/);
+  assert.doesNotMatch(lifecycle, /Write-Output/, "the lifecycle script returns only its boolean result");
+});
+
+test("the Windows signing step uses the artifact names from the desktop bundle configuration", () => {
+  const config = JSON.parse(read("crates/easyoffice-desktop/tauri.conf.json"));
+  assert.equal(config.productName, "ConsorsOffice");
+  assert.equal(config.mainBinaryName, "ConsorsOffice");
   for (const job of [jobNamed(ci, "verify-windows"), jobNamed(release, "build-windows-release")]) {
-    assert.match(job, /verify-windows-signing\.ps1 -Paths @\("target\/release\/ConsorsOffice\.exe", \$installer\[0\]\.FullName\)/);
+    const signingStep = stepContaining(job, "Assert the expected Authenticode signing state");
+    assert.match(signingStep, /target\/release\/bundle\/nsis/);
+    assert.match(signingStep, new RegExp(`\\$appExe = "target/release/${config.mainBinaryName}\\.exe"`));
+    assert.match(signingStep, new RegExp(`-Filter "${config.productName}_\\*_x64-setup\\.exe"`));
   }
 });
 

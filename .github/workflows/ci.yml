@@ -1214,13 +1214,32 @@ jobs:
       - name: Assert the expected Authenticode signing state (unsigned until signing is enabled)
         shell: pwsh
         run: |
-          $installer = @(Get-ChildItem -Path "target/release/bundle/nsis" -Filter "ConsorsOffice_*_x64-setup.exe")
-          if ($installer.Count -ne 1) {
-            throw "Expected exactly one ConsorsOffice NSIS installer, found $($installer.Count)"
+          $ErrorActionPreference = 'Stop'
+          $installerDir = "target/release/bundle/nsis"
+          $appExe = "target/release/ConsorsOffice.exe"
+          if (-not (Test-Path -LiteralPath $installerDir -PathType Container)) {
+            Write-Host "::error::NSIS installer directory not found: $installerDir"
+            exit 1
           }
-          & ./scripts/verify-windows-signing.ps1 -Paths @("target/release/ConsorsOffice.exe", $installer[0].FullName)
-          $ok = $?
-          if (-not $ok -or $LASTEXITCODE -ne 0) { exit 1 }
+          $installer = @(Get-ChildItem -Path $installerDir -Filter "ConsorsOffice_*_x64-setup.exe" -ErrorAction Stop)
+          Write-Host "NSIS installer count: $($installer.Count)"
+          if ($installer.Count -ne 1) {
+            $found = if ($installer.Count -eq 0) { "(none)" } else { ($installer | ForEach-Object { $_.FullName }) -join ", " }
+            Write-Host "::error::Expected exactly one ConsorsOffice NSIS installer in $installerDir, found $($installer.Count): $found"
+            exit 1
+          }
+          Write-Host "NSIS installer: $($installer[0].FullName)"
+          $paths = @($appExe, $installer[0].FullName)
+          foreach ($path in $paths) {
+            $exists = Test-Path -LiteralPath $path -PathType Leaf
+            Write-Host "Checking Authenticode status of: $path (exists: $exists)"
+          }
+          $verified = & ./scripts/verify-windows-signing.ps1 -Paths $paths
+          if (-not $verified) {
+            Write-Host "::error::Windows Authenticode signing assertion failed; see the Authenticode lines above."
+            exit 1
+          }
+          Write-Host "Windows Authenticode signing assertion passed for $($paths.Count) file(s)."
 
       - name: Audit the desktop executable's PE imports
         run: node scripts/audit-windows-pe-imports.mjs target/release/ConsorsOffice.exe
@@ -1229,13 +1248,17 @@ jobs:
         timeout-minutes: 8
         shell: pwsh
         run: |
-          $installer = @(Get-ChildItem -Path "target/release/bundle/nsis" -Filter "ConsorsOffice_*_x64-setup.exe")
+          $ErrorActionPreference = 'Stop'
+          $installer = @(Get-ChildItem -Path "target/release/bundle/nsis" -Filter "ConsorsOffice_*_x64-setup.exe" -ErrorAction Stop)
+          Write-Host "NSIS installer count: $($installer.Count)"
           if ($installer.Count -ne 1) {
             throw "Expected exactly one ConsorsOffice NSIS installer, found $($installer.Count)"
           }
-          & ./scripts/smoke-windows-installer.ps1 -Installer $installer[0].FullName -ConfigPath "crates/easyoffice-desktop/tauri.conf.json"
-          $ok = $?
-          if (-not $ok -or $LASTEXITCODE -ne 0) { exit 1 }
+          $smokeOk = & ./scripts/smoke-windows-installer.ps1 -Installer $installer[0].FullName -ConfigPath "crates/easyoffice-desktop/tauri.conf.json"
+          if (-not $smokeOk) {
+            Write-Host "::error::Windows installer lifecycle smoke failed; see the error line above."
+            exit 1
+          }
 
       # Same switch as MACOS_SMOKE: set the repository variable WINDOWS_SMOKE=off to skip the GUI smoke test
       # and the editor harness if a runner image stops providing a desktop session.

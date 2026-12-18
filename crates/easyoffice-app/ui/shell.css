@@ -550,7 +550,7 @@
 #sheet-evalformula-box { flex: 1; min-width: 0; min-height: 3em; white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; }
 #sheet-errcheck-dialog { width: min(560px, calc(100vw - 32px)); }
 /* 오류 검사 (sheet-error-check.js): the cell and its error on the left, the buttons in a column on the right, as the hyperlink dialog lays them out. */
-#sheet-errcheck-dialog .dialog-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 150px; }
+#sheet-errcheck-dialog .dialog-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 176px; }
 #sheet-errcheck-dialog .dialog-wrap > .dialog-title { grid-column: 1 / -1; }
 #sheet-errcheck-dialog .dialog-wrap > .dialog-body { padding: var(--space-10) var(--space-6) var(--space-8) var(--space-10); min-width: 0; }
 #sheet-errcheck-dialog .dialog-wrap > .dialog-footer { padding: var(--space-10) var(--space-6) var(--space-8) 0; display: flex; flex-direction: column; justify-content: flex-start; gap: var(--space-4); border: 0; background: transparent; }
@@ -796,7 +796,7 @@
 .sheet-tab-bar:not(.base-sheet-tab-bar) .sheet-tab-add-icon .eo-icon { width: var(--space-8); height: var(--space-8); }
 .sheet-tab-bar:not(.base-sheet-tab-bar) .sheet-tab-add { margin-right: var(--space-2); }
 .sheet-tab-bar:not(.base-sheet-tab-bar) .sheet-tab-list { display: flex; align-items: stretch; flex: 1 1 auto; min-width: 0; height: var(--sheet-tab-bar-height); overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
-.sheet-tab-bar:not(.base-sheet-tab-bar) .sheet-tab-btn { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; min-width: var(--sheet-tab-min-width); max-width: 220px; height: var(--sheet-tab-bar-height); margin: 0; padding: 0 var(--space-6); border-style: none; border-right: var(--control-border-width) solid var(--ui-border); background: transparent; color: var(--ui-text-secondary); font-family: var(--font-family-ui); font-size: var(--control-font-size); font-weight: 400; line-height: calc(var(--sheet-tab-bar-height) - var(--control-border-width)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-tab-bar:not(.base-sheet-tab-bar) .sheet-tab-btn { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; min-width: var(--sheet-tab-min-width); max-width: 220px; height: var(--sheet-tab-bar-height); margin: 0; padding: 0 var(--space-4); border-style: none; border-right: var(--control-border-width) solid var(--ui-border); background: transparent; color: var(--ui-text-secondary); font-family: var(--font-family-ui); font-size: var(--control-font-size); font-weight: 400; line-height: calc(var(--sheet-tab-bar-height) - var(--control-border-width)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sheet-tab-bar:not(.base-sheet-tab-bar) .sheet-tab-btn:hover { background: var(--ui-hover); color: var(--ui-text); }
 .sheet-tab-bar:not(.base-sheet-tab-bar) .sheet-tab-btn.active { background: var(--ui-active); color: var(--accent-sheet-strong); border-color: transparent; border-right-color: var(--ui-border); border-bottom-style: none; font-weight: 600; box-shadow: none; }
 .sheet-tab-bar:not(.base-sheet-tab-bar) .sheet-tab-btn[data-tab-color]:not(.active),
@@ -1301,7 +1301,7 @@
 }
 .eo-stepper > input[type="number"].eo-stepper-input.eo-stepper-input {
   grid-area: 1 / 1;
-  inline-size: auto;
+  inline-size: 100%;
   min-inline-size: 0;
   block-size: auto;
   margin: 0;

@@ -420,6 +420,7 @@
   color-scheme: inherit;
   font-size: var(--control-font-size);
   line-height: 1;
+  white-space: nowrap;
   cursor: pointer;
   padding: 0 var(--button-padding-x);
 }

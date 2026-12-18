@@ -7,6 +7,7 @@ const rectOf = (page, selector) => page.$eval(selector, (el) => {
   return { x: +r.x.toFixed(2), y: +r.y.toFixed(2), w: +r.width.toFixed(2), h: +r.height.toFixed(2) };
 });
 const centerX = (box) => box.x + box.w / 2;
+const shortcut = (key) => (process.platform === "darwin" ? `⌘${key}` : `Ctrl+${key}`);
 
 async function lightMode(page) {
   await page.evaluate(() => window.__EASYOFFICE_THEME__.setMode("light"));
@@ -52,7 +53,7 @@ export const docPhase5Steps = [
     await page.click("#doc-editor p", { button: "right" });
     await page.waitForSelector("#doc-context-menu:not([hidden])");
     assert.ok(await page.evaluate(() => document.querySelectorAll("#doc-context-menu .md-icon svg").length >= 8), "DOC context icons");
-    assert.equal(await page.evaluate(() => document.querySelector('#doc-context-menu .md-item[data-icon]')?.parentElement?.querySelector(".md-shortcut")?.textContent || document.querySelector("#doc-context-menu .md-shortcut")?.textContent), "⌘X");
+    assert.equal(await page.evaluate(() => document.querySelector('#doc-context-menu .md-item[data-icon]')?.parentElement?.querySelector(".md-shortcut")?.textContent || document.querySelector("#doc-context-menu .md-shortcut")?.textContent), shortcut("X"));
     await page.keyboard.press("Escape");
     assert.equal(await page.evaluate(() => document.getElementById("doc-context-menu").hidden), true);
 
@@ -90,8 +91,8 @@ export const sheetPhase5Steps = [
 
     await page.click('#pane-sheet td[data-cell="B2"]', { button: "right" });
     await page.waitForSelector("#sheet-cell-menu:not([hidden])");
-    assert.equal(await page.evaluate(() => document.querySelector('#sheet-cell-menu [data-sheet-ctx="cell-format"] .md-shortcut').textContent), "⌘1");
-    assert.equal(await page.evaluate(() => document.querySelector('#sheet-cell-menu [data-sheet-ctx="link-edit"] .md-shortcut').textContent), "⌘H");
+    assert.equal(await page.evaluate(() => document.querySelector('#sheet-cell-menu [data-sheet-ctx="cell-format"] .md-shortcut').textContent), shortcut("1"));
+    assert.equal(await page.evaluate(() => document.querySelector('#sheet-cell-menu [data-sheet-ctx="link-edit"] .md-shortcut').textContent), shortcut("H"));
     assert.ok(await page.evaluate(() => document.querySelectorAll("#sheet-cell-menu .md-icon svg").length >= 8), "SHEET context icons");
     await page.keyboard.press("Escape");
 
@@ -138,7 +139,7 @@ export const slidePhase5Steps = [
     await page.waitForSelector("#slide-context-menu:not([hidden])");
     const actions = await page.evaluate(() => [...document.querySelectorAll("#slide-context-menu #slide-ctx-thumb-group [data-slide-action]")].map((b) => b.dataset.slideAction));
     for (const act of ["cut", "copy", "paste", "new", "duplicate", "delete", "section-add", "background", "hide"]) assert.ok(actions.includes(act), act);
-    assert.equal(await page.evaluate(() => document.querySelector('#slide-context-menu [data-slide-action="copy"] .md-shortcut').textContent), "⌘C");
+    assert.equal(await page.evaluate(() => document.querySelector('#slide-context-menu [data-slide-action="copy"] .md-shortcut').textContent), shortcut("C"));
     assert.equal(await page.evaluate(() => document.querySelectorAll("#slide-context-menu #slide-ctx-thumb-group .md-icon, #slide-context-menu #slide-ctx-thumb-group .md-icon svg").length), 0, "SLIDE context icons: the reference thumbnail menu has none");
     await page.keyboard.press("Escape");
     assert.equal(await page.evaluate(() => document.getElementById("slide-context-menu").hidden), true);

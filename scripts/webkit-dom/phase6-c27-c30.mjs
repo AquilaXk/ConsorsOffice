@@ -9,6 +9,7 @@ const rectOf = (page, selector) => page.$eval(selector, (el) => {
 });
 
 const center = (box) => [box.x + box.w / 2, box.y + box.h / 2];
+const shortcut = (key) => (process.platform === "darwin" ? `⌘${key}` : `Ctrl+${key}`);
 
 const near = (actual, expected, tolerance, what) =>
   assert.ok(Math.abs(actual - expected) <= tolerance, `${what}: ${actual} is not within ${tolerance} of ${expected}`);
@@ -139,7 +140,7 @@ export const docPhase6Steps = [
       };
     });
     assert.equal(menu.focusInside, true, "context menu takes focus");
-    for (const label of ["⌘X", "⌘C", "⌘V", "⌘K"]) assert.ok(menu.labels.includes(label), `DOC context ${label}`);
+    for (const label of ["X", "C", "V", "K"].map(shortcut)) assert.ok(menu.labels.includes(label), `DOC context ${label}`);
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => document.getElementById("doc-context-menu").hidden);
     assert.equal(await page.evaluate(() => document.getElementById("doc-context-menu").contains(document.activeElement)), false, "focus leaves the closed menu");
@@ -283,7 +284,7 @@ export const sheetPhase6Steps = [
       };
     });
     assert.equal(ctx.focusInside, true, "cell menu takes focus");
-    assert.deepEqual([ctx.format, ctx.link, ctx.cut, ctx.copy, ctx.paste], ["⌘1", "⌘H", "⌘X", "⌘C", "⌘V"]);
+    assert.deepEqual([ctx.format, ctx.link, ctx.cut, ctx.copy, ctx.paste], ["1", "H", "X", "C", "V"].map(shortcut));
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => document.getElementById("sheet-cell-menu").hidden);
     await page.waitForFunction(() => document.activeElement?.dataset?.cell === "B2");

@@ -375,11 +375,31 @@
       }
     }
 
+    // WebKitGTK does not dispatch the native copy/cut event for a non-editable grid when Ctrl+C/Ctrl+X arrives,
+    // so the focused grid cell selection is serialized through a synthetic clipboard event on the table.
+    function dispatchClipboardKey(ev, command) {
+      if (typeof host.DataTransfer !== "function" || typeof host.Event !== "function") return false;
+      ev.preventDefault();
+      const data = new host.DataTransfer();
+      const synthetic = new host.Event(command, { bubbles: true, cancelable: true });
+      Object.defineProperty(synthetic, "clipboardData", { value: data });
+      ctx.tbl.dispatchEvent(synthetic);
+      const text = data.getData("text/plain");
+      if (text) Promise.resolve(host.navigator?.clipboard?.writeText?.(text)).catch(() => {});
+      return true;
+    }
+
     function onKeyDown(ev) {
       if (!ctx || !sel) return;
       if (ev.isComposing || ev.key === "Process" || ev.keyCode === 229) {
         if (!editing && ev.key === "Process") startEdit("");
         return;
+      }
+      if (!editing && ev.ctrlKey && !ev.metaKey && !ev.altKey && !ev.shiftKey && /Linux/.test(host.navigator?.platform || host.navigator?.userAgent || "")) {
+        const key = String(ev.key).toLowerCase();
+        if (key === "c" || key === "x") {
+          if (dispatchClipboardKey(ev, key === "x" ? "cut" : "copy")) return;
+        }
       }
       const intent = N.intentOf(ev, Boolean(editing));
       if (!intent || (editing && !editing.text && ev.key === "Enter")) return;

@@ -151,10 +151,13 @@
     const document = host.document;
     const editor = document?.getElementById?.("doc-editor");
     if (!editor) return;
-    document.addEventListener("pointerup", () => {
+    const commit = () => {
       const runs = host.__EASYOFFICE_DOC_RUNS_UI__;
       if (runs && editor.querySelector(".eo-textbox")) commitSizes(editor, runs);
-    });
+    };
+    for (const target of [host, document]) {
+      for (const type of ["pointerup", "mouseup"]) target?.addEventListener?.(type, commit, true);
+    }
   };
   if (host.document?.readyState === "loading") host.document.addEventListener("DOMContentLoaded", start);
   else start();

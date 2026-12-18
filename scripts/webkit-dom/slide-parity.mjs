@@ -14,7 +14,7 @@ const nextFrames = (page, n = 3) => page.evaluate(async (count) => { for (let i 
 
 export const slideParitySteps = [
   ["WordArt sets the text along the curve of its warp: an arch rises in the middle, the glyphs are painted and the real text is hidden", async (page) => {
-    await addBox(page, { text: "ABCDEFGHIJKLMNOPQRST", fontSizePt: 36, wordArt: { warp: { preset: "textArchUp", adj: {} }, outline: { color: "C00000", widthPt: 1 } } });
+    await addBox(page, { w: 600, text: "ABCDEFGHIJKLMNOPQRST", fontSizePt: 36, wordArt: { warp: { preset: "textArchUp", adj: {} }, outline: { color: "C00000", widthPt: 1 } } });
     await page.waitForSelector("#slide-canvas-layer .slide-warp textPath");
     const m = await page.evaluate(() => {
       const t = document.querySelector("#slide-canvas-layer .slide-warp text");

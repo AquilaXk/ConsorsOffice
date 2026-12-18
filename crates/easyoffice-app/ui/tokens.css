@@ -564,7 +564,7 @@
   --ruler-bg: #2d333b;
   --ruler-body: var(--ui-surface-raised);
   --ruler-tick: #c2cad6;
-  --ruler-text: #e3e7ed;
+  --ruler-text: #ffffff;
   --ruler-marker: #8bb8ff;
   --zoom-slider-track: #b6c0cc;
   --zoom-slider-thumb: #b6c0cc;

@@ -759,8 +759,15 @@ export const docSteps = [
       Object.defineProperty(navigator, "clipboard", { configurable: true, value: { read: async () => [item], readText: async () => "굵게 초록" } });
     });
     await page.click(`${EDITOR} p`);
-    await page.keyboard.press("Home");
-    await page.keyboard.press("ArrowRight");
+    await page.evaluate(() => {
+      const p = document.querySelector("#doc-editor p");
+      const range = document.createRange();
+      range.selectNodeContents(p);
+      range.collapse(false);
+      const sel = getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+    });
     await page.evaluate(() => document.querySelector('[data-studio-menu-cmd="paste-merge"]').click());
     await page.waitForFunction(() => document.querySelector("#doc-editor").textContent.includes("굵게"));
     const merged = await page.$eval(EDITOR, (el) => ({ text: el.textContent, bold: Boolean(el.querySelector('[data-eo-bold="true"]')), colored: Boolean(el.querySelector("[data-eo-color], [data-eo-size]")), img: el.querySelectorAll("img, script").length, pwned: window.__eoPwned ?? 0 }));

@@ -438,6 +438,8 @@
   grid-template-rows: repeat(2, minmax(0, 1fr));
   box-sizing: border-box;
   block-size: 100%;
+  flex: 0 0 var(--stepper-width);
+  inline-size: var(--stepper-width);
   border-inline-start: var(--control-border-width) solid var(--color-border-input);
   background: var(--stepper-fill-bg);
 }
@@ -688,6 +690,7 @@ input.sb-ls-select {
   background: transparent;
   color: var(--color-text);
   font: inherit;
+  line-height: calc(var(--control-height-sm) - 2 * var(--space-2));
   text-align: left;
   white-space: nowrap;
   cursor: default;

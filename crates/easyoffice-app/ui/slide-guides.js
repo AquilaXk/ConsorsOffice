@@ -68,7 +68,7 @@
     const centrePx = lengthLimit / 2;
     const halfCm = widthCm / 2;
     const steps = Math.max(0, Math.floor(halfCm / tickStepCm + 1e-9));
-    ctx.font = "8px sans-serif";
+    ctx.font = "bold 8px sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = axis === "h" ? "top" : "middle";
     for (let index = -steps; index <= steps; index += 1) {

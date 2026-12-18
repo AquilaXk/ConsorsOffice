@@ -32,6 +32,7 @@ test("홈 서식 리본 치수 토큰(글꼴 157·크기 70·SHEET 크기 48·�
   assert.match(shell, /\.eo-style-gallery \{/);
   assert.match(shell, /\.eo-ribbon-gallery \{/);
   assert.match(shell, /\.tb-split \{/);
+  assert.match(shell, /\[data-eo-ribbon-tab="home"\] > #doc-style-bar \{ display: none; \}/, "DOC 홈 둘째 도구줄 밴드를 숨긴다");
 });
 
 test("DOC 홈: 글꼴 157·크기 48 콤보, A+/A-, 스타일 갤러리 6타일, 크기 목록 8~72가 적용된다", async () => {
@@ -45,6 +46,9 @@ test("DOC 홈: 글꼴 157·크기 48 콤보, A+/A-, 스타일 갤러리 6타일,
   assert.ok(document.getElementById("btn-doc-home-size-down"));
   const tiles = [...document.querySelectorAll(".eo-style-tile")];
   assert.deepEqual(tiles.map((t) => t.dataset.style), ["표준", "간격 없음", "제목 1", "제목 2", "제목 3", "제목 4"]);
+  assert.equal(document.querySelectorAll("#icon-toolbar .eo-style-gallery-scroll").length, 3, "스타일 갤러리 스크롤 화살표");
+  assert.equal(document.querySelectorAll("#icon-toolbar .eo-home-doc-para button").length >= 5, true, "단락 아이콘 단추가 홈 리본에 있다");
+  assert.equal(document.getElementById("doc-style-bar").closest("#icon-toolbar"), null, "둘째 도구줄 밴드를 쓰지 않는다");
 
   const first = blocks[0];
   selection.addRange(rangeOf(textNodeOf(first), 0, textNodeOf(first), 2));
@@ -70,6 +74,51 @@ test("DOC 홈: 글꼴 157·크기 48 콤보, A+/A-, 스타일 갤러리 6타일,
   assert.equal(Number(input.value), 14);
   assert.equal(editor.querySelector(".eo-run")?.dataset.eoSize, "28", "14pt가 28 half-point로 적용된다");
   assert.equal(menu.hidden, true, "선택하면 목록이 닫힌다");
+});
+
+test("DOC 홈: 빈 문서 클립보드 비활성·그룹 이름·2행 구조·오른쪽 빠른 실행과 리본 접기", async () => {
+  const h = await openModule("DOC");
+  const { document } = h;
+  const cut = document.querySelector('#icon-toolbar [data-studio-cmd="clip-cut"]');
+  const copy = document.querySelector('#icon-toolbar [data-studio-cmd="clip-copy"]');
+  assert.equal(cut.disabled, true, "빈 문서에서 잘라내기 비활성");
+  assert.equal(copy.disabled, true, "빈 문서에서 복사 비활성");
+  const fontGroup = document.querySelector(".eo-home-doc-font");
+  const paraGroup = document.querySelector(".eo-home-doc-para");
+  const styleGroup = document.querySelector(".eo-home-doc-styles");
+  assert.equal(fontGroup.getAttribute("aria-label"), "글꼴", "글꼴 그룹 이름이 덮어쓰이지 않는다");
+  assert.equal(paraGroup.getAttribute("aria-label"), "단락");
+  assert.equal(styleGroup.getAttribute("aria-label"), "스타일");
+  assert.equal(fontGroup.querySelectorAll(".eo-home-group-row").length, 2, "글꼴 그룹은 두 행");
+  assert.equal(paraGroup.querySelectorAll(".eo-home-group-row").length, 2, "단락 그룹은 두 행");
+  assert.ok(fontGroup.querySelector('[aria-label="글꼴"]'), "글꼴 대화상자 단추");
+  assert.ok(fontGroup.querySelector('[aria-label="원문자"]'), "원문자 단추");
+  assert.ok(fontGroup.querySelector('[aria-label="대/소문자 바꾸기"]'), "대/소문자 단추");
+  assert.ok(paraGroup.querySelector('[aria-label="단락 음영"]'), "단락 음영 단추");
+  assert.ok(paraGroup.querySelector('[aria-label="단락 테두리"]'), "단락 테두리 단추");
+  assert.ok(paraGroup.querySelector('[aria-label="텍스트 방향"]'), "텍스트 방향 단추");
+  for (const btn of [...fontGroup.querySelectorAll(".eo-home-icon-btn"), ...paraGroup.querySelectorAll(".eo-home-icon-btn")]) {
+    assert.equal(btn.querySelector(".tb-label"), null, `${btn.getAttribute("aria-label")}: 글자 라벨 없는 아이콘 단추`);
+    assert.equal(btn.textContent.trim(), "", `${btn.getAttribute("aria-label")}: 보이는 글자 없음`);
+  }
+  assert.ok(paraGroup.querySelector('[aria-label="다단계 목록"]'), "다단계 목록 단추");
+  assert.equal(paraGroup.querySelector('[data-studio-cmd="para-checklist"]'), null, "체크리스트는 홈 단락 그룹에 두지 않는다");
+  assert.equal(document.querySelectorAll(".eo-home-doc-styles .eo-style-gallery-scroll").length, 3, "스타일 갤러리 스크롤 화살표");
+  const strip = document.querySelector(".eo-home-doc-strip");
+  assert.ok(strip, "오른쪽 빠른 실행 열");
+  for (const id of ["btn-doc-home-proof", "btn-doc-home-translate", "btn-doc-home-ribbon-collapse"]) {
+    assert.ok(strip.querySelector(`#${id}`), id);
+  }
+  const app = document.getElementById("app");
+  strip.querySelector("#btn-doc-home-ribbon-collapse").click();
+  await flushAsyncTurns(16);
+  assert.equal(app.dataset.eoRibbonCollapsed, "true", "리본 접기 명령이 접힘 상태를 반영한다");
+  const expand = document.getElementById("btn-ribbon-expand");
+  assert.equal(expand.hidden, false, "접히면 펼치기 단추가 보인다");
+  expand.click();
+  await flushAsyncTurns(16);
+  assert.equal(app.dataset.eoRibbonCollapsed, undefined, "펼치기 명령이 접힘 상태를 푼다");
+  assert.equal(expand.hidden, true);
 });
 
 test("SHEET 홈: 글꼴·크기 11·B/I/U·표시 형식 콤보(12종)·셀 병합·조건부 서식·정렬이 있다", async () => {

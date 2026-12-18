@@ -8942,6 +8942,23 @@
 - **Verified by** `node --test` 전체, 고정 Rust 1.93.1 fmt·clippy·test, 실 WebKit `.scratch/run-uxfix.mjs`·`EO_ONLY=ribbonhome2`·`EO_ONLY=phase4`, `.scratch/shots-identical-doc/{before,after}/` 라이트·다크 캡처와 `.scratch/report-identical-doc.md`.
 - **Revisit when** QA가 AI 도구 탭의 예외 범위·클립아트 종류·펜 저장 형식을 조정하거나, 참조 앱이 눈금자 기본 표시·페이지 설정 구성을 바꿀 때.
 
+## PD-517: DOC 홈 탭 한 밴드 2행 리본 동일화 (초안)
+
+- **Status** Proposed (QA 시각 승인 대기). UI: `crates/easyoffice-app/ui/{app.js,doc-para-border.js,icons.js,index.html,ribbon-chrome.js,ribbon-doc-effects.js,ribbon-home.js,ribbon-home-extras.js,shell.css,tokens.css}`, 시험: `scripts/{test-webui-ribbon-home-phase2.mjs,webkit-dom/official-ux-fix.mjs,webkit-dom/ribbon-home-phase2.mjs,webui-dom-harness.mjs}`, 문서: `docs/{design-system.md,policy-decisions.md}`.
+- **Context** PD-515는 DOC 홈 탭 골격을 기존 두 도구줄 밴드로 유지한 채 캡션 제거·드롭다운·비활성만 맞췄다. 참조 화면은 한 개의 압축 리본 밴드 안에 그룹마다 2행으로 배치하고, 클립보드 왼쪽에 붙여넣기 큰 단추, 오른쪽에 잘라내기·복사·서식복사 세로 3행, 글꼴·단락은 라벨 없는 아이콘 2행, 오른쪽에 테두리 있는 스타일 갤러리와 우측 스트립 3아이콘을 둔다. 기존 화면은 둘째 밴드가 따로 있어 세로 공간을 두 배로 쓰고 단락 그룹이 글자 라벨로 눌려 있었다.
+- **Decision (`PD-517`)**
+  1. **한 밴드로 통합**: DOC 홈의 `#doc-style-bar` 둘째 밴드를 숨기고 `#icon-toolbar`를 80pt 한 밴드로 만든다. 클립보드·글꼴·단락·스타일을 한 스크롤 트랙에 두고, 스크롤 내비게이션 단추는 숨기되 좁은 창에서는 기존 스크롤 패딩을 유지한다. 지난 PD-515의 "홈 골격 유지" 표기는 이 결정으로 대체한다.
+  2. **클립보드**: 붙여넣기 큰 단추(라벨·옵션 화살표) 옆에 잘라내기·복사·서식복사를 각각 한 행으로 쌓는다. 빈 문서에서는 잘라내기·복사를 실제 렌더에서 비활성으로 두고, 공유 클립보드 그룹에서 SHEET의 서식복사와 숨김 상태가 서로 지워지지 않게 행을 재구성할 때 숨긴 명령도 같은 그룹 안에 보존한다.
+  3. **글꼴·단락 2행 아이콘**: 글꼴 윗줄에 글꼴·크기(값+`pt`, PD-511 유지)·A+/A−·글꼴 대화상자·원문자·대/소문자, 아랫줄에 B/I/U·취소선·첨자·색·형광펜·강조점·텍스트 효과·서식 지우기를 라벨 없이 둔다. 단락 윗줄에 글머리 기호·번호 매기기·다단계 목록·들여쓰기·음영·테두리·텍스트 방향, 아랫줄에 정렬 5종·문자 간격·줄 간격·단락 앞/뒤 간격을 아이콘 드롭다운으로 둔다. 참조 홈에 없는 체크 리스트는 홈에서 빼고 기존 메뉴 경로를 남긴다.
+  4. **스타일 갤러리·우측 스트립**: 갤러리는 테두리·모서리 프레임 안 65×62px 타일 6개와 오른쪽 18px 스크롤 열(위로·아래로·펼침)로 구성하고 선택 타일은 안쪽 테두리로 표시한다. 오른쪽 끝 30px 스트립에 맞춤법 및 문법 검사·번역·리본 접기를 두고, 리본을 접으면 `app.dataset.eoRibbonCollapsed`로 모든 리본 밴드를 숨기고 펼치기 단추를 띄운다. 세 단추는 기존 명령(`doc.spell-check`·`doc.translate`·`doc.view-ribbon`)을 호출한다.
+  5. **아이콘·문구·메뉴**: `list-multilevel`·`ribbon-collapse` 선 아이콘을 클린룸으로 그리고, 다단계 목록은 이미 있는 네이티브 메뉴 `다단계 목록…`과 같은 문구를 쓴다. 새 색 토큰은 만들지 않는다.
+  6. **기능 부재 예외**: 문자 테두리·문자 음영·윗주·한자 변환은 문서 모델·명령·사전 데이터가 없어 이번 라운드에서 아이콘만 두지 않는다. 해당 자리는 비워 두고 보고서에 근거를 적는다. 글꼴 대화상자는 기존 `font-dialog` 명령에 연결하고, 문자 간격·줄 간격·단락 앞/뒤 간격은 기존 컨트롤러·콤보·입력에 연결한 실제 동작 드롭다운으로 둔다.
+- **Why** 참조 홈 화면과 같은 한 밴드 2행 배치로 세로 공간을 줄이고, 아이콘 전용 단추와 드롭다운으로 명령 밀도를 맞추며, 갤러리·우측 스트립·접기 동작을 기존 명령에 연결해 새 죽은 단추를 만들지 않는다.
+- **Trade-offs** 한 밴드에 클립보드·글꼴·단락·스타일을 모두 넣어 1302px에서 폭이 꽉 차고 좁은 창에서는 가로 스크롤이 필요하다. 우측 스트립의 맞춤법·번역 단추는 대화상자를 여는 기존 검토 탭 명령을 그대로 쓰며, 아이콘만으로는 기능을 알기 어려울 수 있어 `aria-label`과 툴팁을 둔다.
+- **Alternatives rejected** 두 도구줄 밴드 유지(참조와 세로 공간·그룹 구조 차이), 라벨 있는 아이콘 단추 유지(참조와 밀도 차이), 체크 리스트를 홈에 남기기(참조 홈에 없음), 한자 변환 단추를 빈 아이콘으로 두기(죽은 단추 금지), 리본 접기를 별도 대화상자로 대체(기존 `doc.view-ribbon` 명령과 단축키가 이미 있음).
+- **Verified by** `node --test` 전체, 실 WebKit `.scratch/run-uxfix.mjs`·`EO_ONLY=ribbonhome2`·`EO_ONLY=phase4`, `.scratch/shots-identical-doc-home/{before,after}/` 라이트·다크 캡처와 `.scratch/report-identical-doc-home.md`. Rust 1.93.1 고정 툴체인이 없는 환경에서는 Homebrew Rust 1.100.1로 같은 검증을 대신하고 보고서에 적는다. 게이트 9종의 실제 실행 결과는 보고서에 적는다.
+- **Revisit when** QA가 한 밴드 배치·우측 스트립 버튼 구성을 조정하거나, 한자 변환 등 기능 부재 항목의 구현 근거가 생길 때.
+
 ## PD-518: DOC 수식 갤러리 드롭다운 화살표와 숨긴 눈금자의 썸네일 배치
 
 - **Status** Proposed (QA 시각 승인 대기). UI: `crates/easyoffice-app/ui/{ribbon-chrome.js,shell.css,doc-math-edit.js,content.css}`, 시험: `scripts/{test-webui-doc-identical-pd515.mjs,webkit-dom/doc.mjs,webkit-dom/pages-pd453.mjs,webkit-dom/ga-p0-pd494.mjs,webkit-dom/p1-pd493.mjs,webkit-dom/phase5-surfaces.mjs}`, 문서: `docs/policy-decisions.md`.

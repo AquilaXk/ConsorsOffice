@@ -117,9 +117,14 @@ function assertClipboard(metrics, module) {
   const copy = metrics.commands.find((c) => c.label === "복사");
   const painter = metrics.commands.find((c) => c.label === "서식복사");
   assert.ok(cut && copy && painter, `${module}: cut/copy/format painter present`);
-  assert.ok(Math.abs(cut.y - copy.y) <= 1 && copy.x > cut.x, `${module}: cut and copy share the first row`);
-  assert.ok(painter.y > cut.y + 4, `${module}: format painter is on the second row`);
-  assert.ok(metrics.rows >= 2, `${module}: side column has two rows`);
+  if (module === "DOC") {
+    assert.ok(copy.y > cut.y + 4 && painter.y > copy.y + 4, `${module}: cut, copy and format painter stack in three rows`);
+    assert.equal(metrics.rows, 3, `${module}: side column has three rows`);
+  } else {
+    assert.ok(Math.abs(cut.y - copy.y) <= 1 && copy.x > cut.x, `${module}: cut and copy share the first row`);
+    assert.ok(painter.y > cut.y + 4, `${module}: format painter is on the second row`);
+    assert.ok(metrics.rows >= 2, `${module}: side column has two rows`);
+  }
   assert.equal(metrics.formatPainterInside, true, `${module}: format painter sits in the clipboard group`);
   assert.equal(metrics.separateSheetPainter, false, `${module}: no separate format painter group`);
   // 붙여넣기 옵션 메뉴가 있는 DOC·SHEET만 분할 화살표를 둔다. SLIDE는 메뉴가 없어 죽은 화살표를 달지 않는다.

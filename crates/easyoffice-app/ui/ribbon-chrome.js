@@ -661,6 +661,10 @@
     const iconBar = document.getElementById("icon-toolbar");
     if (iconBar) {
       for (const g of iconBar.querySelectorAll(".tb-group")) {
+        if (g.classList.contains("eo-home-group")) {
+          if (g.getAttribute("aria-label")) setGroupLabel(g, g.getAttribute("aria-label"));
+          continue;
+        }
         let label = GROUP_LABELS.insert;
         if (g.querySelector('[data-studio-cmd="clip-cut"], [data-studio-cmd="clip-copy"], [data-studio-cmd="clip-paste"]')) label = GROUP_LABELS.clipboard;
         else if (g.querySelector("#btn-toggle-ctrl-marks, #btn-toggle-para-marks, #btn-toggle-doc-grid")) label = GROUP_LABELS.marks;

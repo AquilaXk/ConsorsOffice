@@ -162,5 +162,27 @@
       commands.run(cmd, env);
     });
   }
-  host.__EASYOFFICE_DOC_PARA_BORDER__ = { WIDTHS };
+  function applyLook(env, look) {
+    const range = env.runs?.currentRange?.();
+    const targets = range
+      ? host.__EASYOFFICE_DOC_RUNS__.blocksInRange(env.editor, range).filter((b) => /^(P|H[1-6]|LI)$/.test(b.tagName))
+      : [];
+    if (targets.length === 0) return feedback(env, "서식을 적용할 문단 안에 커서를 놓으세요"), false;
+    env.runs.withUndo(() => {
+      for (const p of targets) {
+        const oldBorders = blocks().decodeBorders(p.dataset.eoBorder);
+        const oldShade = /^[0-9A-F]{6}$/.test(p.dataset.eoShade ?? "") ? p.dataset.eoShade : "";
+        blocks().showLook(p.style, p.dataset, {
+          borders: look.borders !== undefined ? look.borders : oldBorders,
+          shade: look.shade !== undefined ? look.shade : oldShade,
+          tabs: blocks().decodeTabs(p.dataset.eoTabs),
+        });
+      }
+      return { changed: true };
+    });
+    feedback(env, "단락 서식 적용 완료");
+    return true;
+  }
+
+  host.__EASYOFFICE_DOC_PARA_BORDER__ = { WIDTHS, applyLook };
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

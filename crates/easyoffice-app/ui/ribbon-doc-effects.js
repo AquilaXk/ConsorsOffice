@@ -187,6 +187,20 @@
     function viewEffectRibbon(_cmdId, execRes) {
       localRibbonState.ribbonCollapsed =
         execRes?.ribbonCollapsed !== undefined ? Boolean(execRes.ribbonCollapsed) : !localRibbonState.ribbonCollapsed;
+      const app = document.getElementById("app");
+      if (app) {
+        if (localRibbonState.ribbonCollapsed) app.dataset.eoRibbonCollapsed = "true";
+        else delete app.dataset.eoRibbonCollapsed;
+      }
+      const collapse = document.getElementById("btn-doc-home-ribbon-collapse");
+      if (collapse) {
+        const label = localRibbonState.ribbonCollapsed ? "리본 펼치기" : "리본 접기";
+        collapse.setAttribute("aria-label", label);
+        collapse.title = label;
+        collapse.setAttribute("aria-pressed", String(localRibbonState.ribbonCollapsed));
+      }
+      const expand = document.getElementById("btn-ribbon-expand");
+      if (expand) expand.hidden = !localRibbonState.ribbonCollapsed;
     }
 
     function viewEffectSplit(_cmdId, execRes) {

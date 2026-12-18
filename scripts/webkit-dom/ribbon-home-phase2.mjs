@@ -28,7 +28,8 @@ export const docRibbonHomePhase2Steps = [
     assert.deepEqual(metrics.font, { w: 157, h: 24 }, "글꼴 상자 157×24");
     assert.deepEqual(metrics.size, { w: 70, h: 24 }, "크기 상자 70×24(값+pt+스테퍼)");
     assert.deepEqual(metrics.tiles, ["표준", "간격 없음", "제목 1", "제목 2", "제목 3", "제목 4"]);
-    assert.equal(metrics.iconRow.h + metrics.styleRow.h, 80, "홈 리본 80pt");
+    assert.equal(metrics.iconRow.h, 80, "홈 리본 한 밴드 80pt");
+    assert.equal(metrics.styleRow.h, 0, "둘째 도구줄 밴드가 없다");
 
     await page.click("#doc-font-size-input");
     await page.waitForSelector(".eo-size-menu:not([hidden])");

@@ -923,6 +923,7 @@
     });
     docContextMenu?.bind?.();
     host.__EASYOFFICE_COMMAND_REGISTRY__?.register?.("doc.text-direction", () => docContextMenu?.toggleTextDirection?.(), { label: "텍스트 방향" });
+    host.__EASYOFFICE_COMMAND_REGISTRY__?.register?.("doc.view-ribbon", () => ribbonHistory.executeTrackedRibbonCommand("document-view-ribbon"), { label: "리본 접기·펼치기" });
     docPages.attach(document.getElementById("doc-editor")); docPageFrame.attach(document.getElementById("doc-editor"), docPages);
     setupSheetAndConverterHandlers();
     setupSlideAndPdfHandlers();

@@ -73,20 +73,23 @@ jobs:
           node scripts/verify-fonts.mjs
 
   # Every scripts/test-*.mjs suite (guards, hwp-studio and the WebUI behavioral and security suites) runs
-  # once, split over eight runners: `--test-shard=i/8` takes every eighth file of the sorted list, so each
-  # shard gets the same mix of heavy WebUI files. Each shard writes its own lcov report over the WebUI
-  # scripts, the editor overlay sources and the guard scripts; the `sonar` job merges the eight (PD-370).
-  # With three shards the slowest took 8, 10, 14, 12, 20 (cancelled), 16 and 19 min as the suites grew,
-  # and the three differed by up to 8 min on the same commit (PD-450). Eight shards cut the slowest to
-  # about 8 min (measured file times, 39% of the old slowest), so 20m is two and a half times that.
+  # once, split over ten runners. `scripts/shard-node-tests.mjs i/10` assigns files by their measured
+  # cost from `scripts/node-test-weights.json` with a deterministic longest-first greedy plan, so heavy
+  # WebUI suites spread evenly instead of landing on whichever shard gets their sorted index. Each shard
+  # writes its own lcov report over the WebUI scripts, the editor overlay sources and the guard scripts;
+  # the `sonar` job merges the ten (PD-370).
+  # With modulo sharding over eight runners the weighted cost of a shard ranged from 22 to 47 minutes on
+  # the same tree, and the slowest jobs reached 18-20 min under runner variance (two shard 2 runs were
+  # cancelled at the 20m ceiling). The ten-shard plan puts every shard at about 27 min of measured test
+  # work (roughly 13 min at the slowest observed runner speed), so 25m leaves about twice that.
   node-tests:
-    name: node-tests (${{ matrix.shard }}/8)
+    name: node-tests (${{ matrix.shard }}/10)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - name: Checkout repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -99,18 +102,18 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Run Node test suites with coverage (shard ${{ matrix.shard }}/8)
+      - name: Run Node test suites with coverage (shard ${{ matrix.shard }}/10)
         run: |
           mkdir -p coverage
+          files="$(node scripts/shard-node-tests.mjs "${{ matrix.shard }}/10")"
           node --test --experimental-test-coverage \
-            --test-shard=${{ matrix.shard }}/8 \
             --test-coverage-include="crates/easyoffice-app/ui/*.js" \
             --test-coverage-include="apps/hwp-studio/src/**/*.ts" \
             --test-coverage-include="scripts/*.mjs" \
             --test-coverage-exclude="scripts/test-*.mjs" \
             --test-reporter=spec --test-reporter-destination=stdout \
             --test-reporter=lcov --test-reporter-destination=coverage/js-${{ matrix.shard }}.lcov \
-            "scripts/test-*.mjs"
+            $files
 
       - name: Upload the JavaScript coverage report of the shard
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
@@ -193,7 +196,7 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Download the JavaScript coverage reports of the eight Node shards
+      - name: Download the JavaScript coverage reports of the ten Node shards
         if: env.SONAR_TOKEN != ''
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
@@ -204,7 +207,7 @@ jobs:
       # sonar-project.properties reads the single coverage/js.lcov.
       - name: Merge the shard reports into coverage/js.lcov
         if: env.SONAR_TOKEN != ''
-        run: node scripts/merge-lcov.mjs coverage/js.lcov coverage/js-1.lcov coverage/js-2.lcov coverage/js-3.lcov coverage/js-4.lcov coverage/js-5.lcov coverage/js-6.lcov coverage/js-7.lcov coverage/js-8.lcov
+        run: node scripts/merge-lcov.mjs coverage/js.lcov coverage/js-1.lcov coverage/js-2.lcov coverage/js-3.lcov coverage/js-4.lcov coverage/js-5.lcov coverage/js-6.lcov coverage/js-7.lcov coverage/js-8.lcov coverage/js-9.lcov coverage/js-10.lcov
 
       - name: Run the static analysis scan
         if: env.SONAR_TOKEN != ''

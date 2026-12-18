@@ -257,12 +257,18 @@ test("the Node suites run as shards of the whole test glob and reach sonar as on
   assert.match(nodeTests, /^\s{6}fail-fast:\s*false/m, "one failing shard does not hide the result of the others");
 
   // The shard and its total, the lcov file and the artifact name all follow the matrix value.
-  assert.match(nodeTests, new RegExp(`--test-shard=\\$\\{\\{ matrix\\.shard \\}\\}/${count}\\b`), "the total of --test-shard is the matrix size");
+  assert.ok(
+    nodeTests.includes(`files="$(node scripts/shard-node-tests.mjs "\${{ matrix.shard }}/${count}")"`),
+    "each shard asks the weighted shard script for its files with the matrix size",
+  );
+  assert.match(nodeTests, /^\s+\$files$/m, "the shard file list is passed to node --test");
+  assert.doesNotMatch(nodeTests, /--test-shard=/, "the built-in modulo sharding is replaced by the weighted plan");
   assert.match(nodeTests, /name: node-tests \(\$\{\{ matrix\.shard \}\}\/\d+\)/);
   assert.ok(nodeTests.includes(`name: node-tests (\${{ matrix.shard }}/${count})`), "the job name shows the total");
   assert.match(nodeTests, /--test-reporter=lcov --test-reporter-destination=coverage\/js-\$\{\{ matrix\.shard \}\}\.lcov/);
   assert.match(nodeTests, /name: js-coverage-lcov-\$\{\{ matrix\.shard \}\}\n\s+path: coverage\/js-\$\{\{ matrix\.shard \}\}\.lcov/);
-  assert.match(nodeTests, /"scripts\/test-\*\.mjs"/, "every test file is offered to the sharding");
+  assert.ok(fs.existsSync(path.join(REPO, "scripts/shard-node-tests.mjs")), "the weighted shard script exists");
+  assert.ok(fs.existsSync(path.join(REPO, "scripts/node-test-weights.json")), "the weight manifest exists");
 
   // The job that merges reads one file per shard and nothing else.
   const sonar = jobText("sonar");
@@ -276,9 +282,10 @@ test("the Node suites run as shards of the whole test glob and reach sonar as on
   assert.match(sonar, /pattern:\s*js-coverage-lcov-\*\n\s+merge-multiple:\s*true/);
   assert.match(readText(path.join(REPO, "sonar-project.properties")), /^sonar\.javascript\.lcov\.reportPaths=coverage\/js\.lcov$/m);
 
-  // The limit stays at least 1.5 times the expected shard time (about 8 min, PD-370).
+  // The ten-shard weighted plan projects about 13 min on the slowest observed runner; 25m leaves margin
+  // without making the ceiling unbounded.
   const limit = Number(nodeTests.match(/^\s{4}timeout-minutes:\s+(\d+)/m)[1]);
-  assert.ok(limit >= 1.5 * 8 && limit <= 30, `node-tests timeout ${limit}m`);
+  assert.ok(limit >= 25 && limit <= 30, `node-tests timeout ${limit}m`);
 });
 
 test("webkit-dom runs as balanced shards with distinct failure capture artifacts (PD-469)", () => {

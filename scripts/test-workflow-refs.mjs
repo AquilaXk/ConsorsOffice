@@ -327,6 +327,37 @@ test("webkit-dom runs as balanced shards with distinct failure capture artifacts
   assert.ok(webkitLinux, "ci.yml defines webkit-dom-linux");
   assert.match(webkitLinux, /^\s+EO_ONLY:\s*zoom\s*$/m, "webkit-dom-linux keeps EO_ONLY: zoom");
   assert.doesNotMatch(webkitLinux, /\bEO_SHARD\b/, "webkit-dom-linux runs the small zoom subset without sharding");
+
+  const linuxJobs = [
+    ["webkit-dom", webkitDom],
+    ["webkit-dom-linux", webkitLinux],
+  ];
+  for (const [name, job] of linuxJobs) {
+    const runner = job.match(/^\s{4}runs-on:\s*(ubuntu-[\d.]+)\s*$/m);
+    assert.ok(runner, `${name} pins an explicit Ubuntu runner image`);
+    assert.equal(runner[1], "ubuntu-22.04", `${name} runs on the Ubuntu image the pinned Playwright supports`);
+    const cacheKeys = [...job.matchAll(/^\s+key:\s*(webkit-.+?)\s*$/gm)].map((match) => match[1]);
+    assert.equal(cacheKeys.length, 2, `${name} restores and saves one WebKit cache key`);
+    for (const key of cacheKeys) {
+      assert.ok(key.includes("ubuntu-22.04"), `${name} WebKit cache key includes the runner image to avoid cross-distro browsers`);
+    }
+
+    const lines = job.split("\n");
+    const installLine = lines.findIndex((line) => /-\s+name:\s*Install the system libraries of the WebKit build/.test(line));
+    assert.ok(installLine >= 0, `${name} installs the system libraries of the WebKit build`);
+    const installStep = extractStepBlock(lines, installLine);
+    assert.doesNotMatch(installStep, /^\s+if:/m, `${name} installs system libraries even when the browser cache hits`);
+    assert.doesNotMatch(installStep, /continue-on-error/, `${name} install-deps step must not swallow failures`);
+    assert.match(
+      installStep,
+      /node "\$RUNNER_TEMP\/pw\/node_modules\/playwright-core\/cli\.js" install-deps webkit/,
+      `${name} install-deps uses the pinned Playwright CLI that provisioned the browser`,
+    );
+    assert.match(installStep, /for attempt in 1 2 3; do/, `${name} bounds apt and install-deps retries`);
+    assert.match(installStep, /Installing dependencies/, `${name} rejects a silent install-deps no-op`);
+    assert.match(installStep, /Cannot install dependencies for/, `${name} rejects an unsupported host platform`);
+    assert.match(installStep, /exit 1/, `${name} fails the step when every attempt fails`);
+  }
 });
 
 test("macOS verify splits Quick Look checks into verify-quicklook and keeps release LTO intact (PD-466)", () => {

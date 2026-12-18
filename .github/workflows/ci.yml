@@ -658,12 +658,13 @@ jobs:
   # The `verify` job builds the desktop shell, not the engine binary, so there is no build to reuse: a debug build of
   # `easyoffice-app` alone. The browser driver is not a repository dependency; the pinned version is installed into a
   # temporary directory here, and a missing browser or binary fails the job. The browser build is the same on every OS,
-  # so the shards run on Linux runners where runner acquisition is reliable. As the suite grew to ~400 steps
-  # (~58 min single-runner, hitting the 60 min ceiling), `EO_SHARD=i/4` splits steps round-robin across 4 shards
-  # (~14-15 min of steps + ~2 min setup per shard; PD-469).
+  # so the shards run on Linux runners where runner acquisition is reliable. Both Linux jobs stay on Ubuntu 22.04:
+  # the pinned browser's dependency list covers it, and newer images make `install-deps` exit 0 without installing.
+  # As the suite grew to ~400 steps (~58 min single-runner, hitting the 60 min ceiling), `EO_SHARD=i/4` splits steps
+  # round-robin across 4 shards (~14-15 min of steps + ~2 min setup per shard; PD-469).
   webkit-dom:
     name: webkit-dom (${{ matrix.shard }}/4)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -711,7 +712,7 @@ jobs:
           path: |
             ${{ runner.temp }}/pw
             ${{ runner.temp }}/pw-browsers
-          key: webkit-${{ runner.os }}-${{ runner.arch }}-pw-${{ env.PLAYWRIGHT_VERSION }}
+          key: webkit-${{ runner.os }}-ubuntu-22.04-${{ runner.arch }}-pw-${{ env.PLAYWRIGHT_VERSION }}
 
       - name: Install the pinned browser driver and WebKit
         if: steps.webkit-cache.outputs.cache-hit != 'true'
@@ -730,18 +731,25 @@ jobs:
           path: |
             ${{ runner.temp }}/pw
             ${{ runner.temp }}/pw-browsers
-          key: webkit-${{ runner.os }}-${{ runner.arch }}-pw-${{ env.PLAYWRIGHT_VERSION }}
+          key: webkit-${{ runner.os }}-ubuntu-22.04-${{ runner.arch }}-pw-${{ env.PLAYWRIGHT_VERSION }}
 
       - name: Install the system libraries of the WebKit build
         run: |
           set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
           printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::Timeout "30";' 'Acquire::https::Timeout "30";' \
             | sudo tee /etc/apt/apt.conf.d/80-ci-network > /dev/null
           sudo rm -f /var/lib/man-db/auto-update
           for attempt in 1 2 3; do
-            if sudo timeout -k 10 120 apt-get update -qq && timeout -k 10 480 node "$RUNNER_TEMP/pw/node_modules/playwright-core/cli.js" install-deps webkit; then
+            output=""
+            if sudo timeout -k 10 120 apt-get update -qq \
+              && output="$(timeout -k 10 480 node "$RUNNER_TEMP/pw/node_modules/playwright-core/cli.js" install-deps webkit 2>&1)" \
+              && printf '%s\n' "$output" \
+              && grep -q '^Installing dependencies\.\.\.$' <<<"$output" \
+              && ! grep -q 'Cannot install dependencies for\|BEWARE: your OS is not officially supported' <<<"$output"; then
               exit 0
             fi
+            printf '%s\n' "$output" >&2
             echo "playwright install-deps attempt ${attempt}/3 failed; retrying..." >&2
             sleep $((attempt * 5))
           done
@@ -812,7 +820,7 @@ jobs:
           path: |
             ${{ runner.temp }}/pw
             ${{ runner.temp }}/pw-browsers
-          key: webkit-${{ runner.os }}-${{ runner.arch }}-pw-${{ env.PLAYWRIGHT_VERSION }}
+          key: webkit-${{ runner.os }}-ubuntu-22.04-${{ runner.arch }}-pw-${{ env.PLAYWRIGHT_VERSION }}
 
       - name: Install the pinned browser driver and WebKit
         if: steps.webkit-cache.outputs.cache-hit != 'true'
@@ -831,18 +839,25 @@ jobs:
           path: |
             ${{ runner.temp }}/pw
             ${{ runner.temp }}/pw-browsers
-          key: webkit-${{ runner.os }}-${{ runner.arch }}-pw-${{ env.PLAYWRIGHT_VERSION }}
+          key: webkit-${{ runner.os }}-ubuntu-22.04-${{ runner.arch }}-pw-${{ env.PLAYWRIGHT_VERSION }}
 
       - name: Install the system libraries of the WebKit build
         run: |
           set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
           printf '%s\n' 'Acquire::Retries "3";' 'Acquire::http::Timeout "30";' 'Acquire::https::Timeout "30";' \
             | sudo tee /etc/apt/apt.conf.d/80-ci-network > /dev/null
           sudo rm -f /var/lib/man-db/auto-update
           for attempt in 1 2 3; do
-            if sudo timeout -k 10 120 apt-get update -qq && timeout -k 10 480 node "$RUNNER_TEMP/pw/node_modules/playwright-core/cli.js" install-deps webkit; then
+            output=""
+            if sudo timeout -k 10 120 apt-get update -qq \
+              && output="$(timeout -k 10 480 node "$RUNNER_TEMP/pw/node_modules/playwright-core/cli.js" install-deps webkit 2>&1)" \
+              && printf '%s\n' "$output" \
+              && grep -q '^Installing dependencies\.\.\.$' <<<"$output" \
+              && ! grep -q 'Cannot install dependencies for\|BEWARE: your OS is not officially supported' <<<"$output"; then
               exit 0
             fi
+            printf '%s\n' "$output" >&2
             echo "playwright install-deps attempt ${attempt}/3 failed; retrying..." >&2
             sleep $((attempt * 5))
           done

@@ -92,7 +92,7 @@ pub const SLIDE_ITEMS: &[MenuItemSpec] = &[
         "기타 간격…",
         "char-spacing-dialog"
     ),
-    sl!("slide:format-painter", "서식 복사", "format-painter"),
+    sl!("slide:format-painter", "서식복사", "format-painter"),
     sl!("slide:format-paste", "서식 붙여넣기", "format-paste"),
     sl!("slide:format-clear", "모든 서식 지우기", "format-clear"),
     slm!("slide:text-case-sentence", "문장 대/소문자"),

@@ -144,7 +144,7 @@ pub const DOC_ITEMS: &[MenuItemSpec] = &[
     sc!("format:doc-borders", "테두리 및 음영…", "format-borders"),
     sc!("format:doc-styles", "스타일…", "format-styles"),
     sc!("format:doc-textbox", "도형 서식…", "format-textbox"),
-    sc!("format:doc-painter", "서식 복사", "format-painter"),
+    sc!("format:doc-painter", "서식복사", "format-painter"),
     sc!("format:doc-paste", "서식 붙여넣기", "format-paste"),
     sc!("format:doc-clear", "모든 서식 지우기", "format-clear"),
     sc!(

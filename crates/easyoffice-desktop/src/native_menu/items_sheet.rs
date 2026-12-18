@@ -221,7 +221,7 @@ pub const SHEET_ITEMS: &[MenuItemSpec] = &[
     sa!("sheet:clear-contents", "내용 지우기", "clear-contents"),
     sa!("sheet:clear-notes", "메모 지우기", "clear-notes"),
     sa!("sheet:clear-links", "하이퍼링크 지우기", "clear-links"),
-    sa!("sheet:format-painter", "서식 복사", "format-painter"),
+    sa!("sheet:format-painter", "서식복사", "format-painter"),
     sa!("sheet:format-paste", "서식 붙여넣기", "format-paste"),
     sa!("sheet:view-formulas", "수식 표시", "view-formulas"),
     sa!("sheet:adv-filter", "고급 필터…", "adv-filter"),

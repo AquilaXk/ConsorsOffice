@@ -913,3 +913,18 @@ fn the_shared_items_take_the_official_names_of_each_program() {
         assert_eq!(label_for(MenuKind::Hwp, spec(id)), hwp, "{id} hwp");
     }
 }
+
+/// The format painter label of the DOC, SHEET and SLIDE native bars is written without a space, the same as
+/// the page menus and toolbar buttons.
+#[test]
+fn the_format_painter_label_has_no_space_in_every_window() {
+    for (kind, id) in [
+        (MenuKind::Doc, "format:doc-painter"),
+        (MenuKind::Sheet, "sheet:format-painter"),
+        (MenuKind::Slide, "slide:format-painter"),
+    ] {
+        let item = spec(id);
+        assert_eq!(item.label, "서식복사", "{id}");
+        assert_eq!(label_for(kind, item), "서식복사", "{kind:?} {id}");
+    }
+}

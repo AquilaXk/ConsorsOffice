@@ -178,6 +178,12 @@ test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/sea
   // 2. SLIDE: multiline notes isolating Ctrl+D, context menu duplicate/bring-forward, align, and Ctrl+F cross-slide jump
   await openModule("SLIDE");
   await waitFor(`Boolean(window.__EASYOFFICE_SLIDE_CANVAS__ && document.getElementById("slide-presenter-notes"))`);
+  await waitFor(`Boolean(document.querySelector('#eo-ribbon-tabs .eo-ribbon-tab[data-ribbon-tab="view"]'))`);
+  await mouseClick('#eo-ribbon-tabs .eo-ribbon-tab[data-ribbon-tab="view"]');
+  await waitFor(`Boolean(document.querySelector('#eo-ribbon-tab-body .eo-ribbon-btn[data-eo-ribbon-target="eo-action:slide-notes"]'))`);
+  await mouseClick('#eo-ribbon-tab-body .eo-ribbon-btn[data-eo-ribbon-target="eo-action:slide-notes"]');
+  await mouseClick('#eo-ribbon-tabs .eo-ribbon-tab[data-ribbon-tab="home"]');
+  await sleep(80);
   await mouseClick("#slide-presenter-notes");
   await ctx.cdp.send("Input.insertText", { text: "첫 줄\n둘째 줄" });
   await sleep(60);

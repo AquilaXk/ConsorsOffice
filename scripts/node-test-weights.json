@@ -271,6 +271,7 @@
   "test-webui-sheet-getpivotdata.mjs": 57,
   "test-webui-sheet-goto.mjs": 22,
   "test-webui-sheet-hidden-rows.mjs": 27,
+  "test-webui-sheet-identical-pd516.mjs": 60,
   "test-webui-sheet-link-follow.mjs": 37,
   "test-webui-sheet-link.mjs": 262,
   "test-webui-sheet-look.mjs": 166,

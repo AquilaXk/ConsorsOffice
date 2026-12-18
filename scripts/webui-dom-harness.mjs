@@ -467,6 +467,7 @@ const PROD_APP_SCRIPTS = [
   "../crates/easyoffice-app/ui/sheet-pen.js",
   "../crates/easyoffice-app/ui/ribbon-chrome.js",
   "../crates/easyoffice-app/ui/ribbon-home-extras.js",
+  "../crates/easyoffice-app/ui/ribbon-home-sheet.js",
   "../crates/easyoffice-app/ui/ribbon-home.js",
   "../crates/easyoffice-app/ui/ribbon-tabs.js",
   "../crates/easyoffice-app/ui/file-backstage.js",

@@ -1,5 +1,6 @@
 {
   "test-about-notice.mjs": 1,
+  "test-audit-windows-pe-imports.mjs": 1,
   "test-base-cell-nav-pd294.mjs": 1,
   "test-base-csv-injection-pd263.mjs": 1,
   "test-base-engine-pd259.mjs": 5,

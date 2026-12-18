@@ -1,10 +1,7 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { auditWindowsPeImports, bundledRuntimeDlls, parsePeImports } from "./audit-windows-pe-imports.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -15,7 +12,6 @@ const sizeProbe = read(".github/workflows/size-probe.yml");
 const lifecycle = read("scripts/smoke-windows-installer.ps1");
 const signing = read("scripts/verify-windows-signing.ps1");
 const webview2 = read("scripts/check-windows-webview2.ps1");
-const peAudit = read("scripts/audit-windows-pe-imports.mjs");
 const updaterSignatures = read("scripts/updater-signatures.mjs");
 const releaseAssets = read("scripts/release-assets.mjs");
 
@@ -35,117 +31,6 @@ function stepContaining(job, marker) {
   const next = rest.slice(1).search(/\n      - name: /);
   return next < 0 ? rest : rest.slice(0, next + 1);
 }
-
-function buildPe({ machine = 0x8664, imports = [], delayImports = [] } = {}) {
-  const peOffset = 0x40;
-  const optionalSize = 240;
-  const optionalOffset = peOffset + 24;
-  const sectionTable = optionalOffset + optionalSize;
-  const rawOffset = 0x400;
-  const rawSize = 0x400;
-  const sectionRva = 0x1000;
-  const buffer = Buffer.alloc(rawOffset + rawSize);
-  buffer.write("MZ", 0, "latin1");
-  buffer.writeUInt32LE(peOffset, 0x3c);
-  buffer.write("PE\0\0", peOffset, "latin1");
-  buffer.writeUInt16LE(machine, peOffset + 4);
-  buffer.writeUInt16LE(1, peOffset + 6);
-  buffer.writeUInt16LE(optionalSize, peOffset + 20);
-  buffer.writeUInt16LE(0x20b, optionalOffset);
-  buffer.writeUInt32LE(0x200, optionalOffset + 60);
-  buffer.writeUInt32LE(16, optionalOffset + 108);
-
-  const sectionHeader = sectionTable;
-  buffer.write(".rdata\0\0", sectionHeader, "latin1");
-  buffer.writeUInt32LE(rawSize, sectionHeader + 8);
-  buffer.writeUInt32LE(sectionRva, sectionHeader + 12);
-  buffer.writeUInt32LE(rawSize, sectionHeader + 16);
-  buffer.writeUInt32LE(rawOffset, sectionHeader + 20);
-
-  const toRva = (offset) => sectionRva + (offset - rawOffset);
-  let cursor = rawOffset;
-  const importTableOffset = cursor;
-  cursor += (imports.length + 1) * 20;
-  const importNames = [];
-  for (const name of imports) {
-    buffer.write(`${name}\0`, cursor, "latin1");
-    importNames.push({ offset: cursor, rva: toRva(cursor) });
-    cursor += Buffer.byteLength(name) + 1;
-  }
-  cursor = rawOffset + 0x200;
-  const delayTableOffset = cursor;
-  cursor += (delayImports.length + 1) * 32;
-  const delayNames = [];
-  for (const name of delayImports) {
-    buffer.write(`${name}\0`, cursor, "latin1");
-    delayNames.push({ offset: cursor, rva: toRva(cursor) });
-    cursor += Buffer.byteLength(name) + 1;
-  }
-  assert.ok(cursor <= rawOffset + rawSize, "synthetic PE fits in its section");
-
-  for (let index = 0; index < imports.length; index += 1) {
-    const entry = importTableOffset + index * 20;
-    buffer.writeUInt32LE(importNames[index].rva, entry + 12);
-    buffer.writeUInt32LE(1, entry + 16);
-  }
-  for (let index = 0; index < delayImports.length; index += 1) {
-    const entry = delayTableOffset + index * 32;
-    buffer.writeUInt32LE(1, entry);
-    buffer.writeUInt32LE(delayNames[index].rva, entry + 4);
-  }
-
-  const directoryOffset = optionalOffset + 112;
-  if (imports.length > 0) {
-    buffer.writeUInt32LE(toRva(importTableOffset), directoryOffset + 1 * 16);
-    buffer.writeUInt32LE((imports.length + 1) * 20, directoryOffset + 1 * 16 + 4);
-  }
-  if (delayImports.length > 0) {
-    buffer.writeUInt32LE(toRva(delayTableOffset), directoryOffset + 13 * 16);
-    buffer.writeUInt32LE((delayImports.length + 1) * 32, directoryOffset + 13 * 16 + 4);
-  }
-  return buffer;
-}
-
-test("the PE import parser lists imported and delay-loaded DLLs", () => {
-  const parsed = parsePeImports(
-    buildPe({ imports: ["KERNEL32.dll", "ADVAPI32.dll"], delayImports: ["VCRUNTIME140.dll", "MSVCP140.dll"] }),
-  );
-  assert.equal(parsed.machine, "AMD64");
-  assert.deepEqual(parsed.imports, ["ADVAPI32.dll", "KERNEL32.dll"]);
-  assert.deepEqual(parsed.delayImports, ["MSVCP140.dll", "VCRUNTIME140.dll"]);
-  assert.throws(() => parsePeImports(Buffer.from("not a PE")), /not a PE file/);
-});
-
-test("the PE import audit fails on VC runtime imports unless the installer configuration bundles them", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pe-audit-"));
-  const exe = path.join(dir, "app.exe");
-  fs.writeFileSync(exe, buildPe({ imports: ["KERNEL32.dll", "MSVCP140.dll"], delayImports: ["VCRUNTIME140.dll"] }));
-  const configPath = path.join(dir, "tauri.conf.json");
-  fs.writeFileSync(configPath, JSON.stringify({ bundle: { resources: {} } }));
-
-  const unbundled = auditWindowsPeImports(exe, configPath);
-  assert.deepEqual(unbundled.offending, ["MSVCP140.dll", "VCRUNTIME140.dll"]);
-  assert.deepEqual(unbundled.unhandled, ["MSVCP140.dll", "VCRUNTIME140.dll"]);
-  assert.deepEqual(unbundled.bundled, []);
-
-  fs.writeFileSync(
-    configPath,
-    JSON.stringify({
-      bundle: {
-        resources: {
-          "runtime/vcruntime140.dll": "VCRUNTIME140.dll",
-          "MSVCP140.dll": "redist/MSVCP140.dll",
-        },
-      },
-    }),
-  );
-  const bundled = auditWindowsPeImports(exe, configPath);
-  assert.deepEqual(bundled.unhandled, []);
-  assert.deepEqual(bundled.bundled, ["msvcp140.dll", "vcruntime140.dll"]);
-  assert.deepEqual([...bundledRuntimeDlls({ bundle: { resources: { "other.dll": "other/OTHER.dll" } } })], []);
-  assert.match(peAudit, /VC_RUNTIME_DLL = \/\^\(\?:vcruntime140\|msvcp140/);
-  assert.match(peAudit, /bundle\?\.resources/);
-});
 
 test("every Windows job has an explicit timeout and the app-runtime jobs check WebView2", () => {
   const windowsJobs = [

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Windows PE import audit: prints every DLL the executable imports, including delay-loaded DLLs, and
+ * Windows PE import audit: prints every DLL the executable imports, including bound and delay-loaded DLLs, and
  * fails when a Visual C++ redistributable runtime DLL is imported unless the installer configuration
  * bundles that DLL (a matching file in `bundle.resources`). The audit is read-only and does not change
  * the linkage; it records the dependencies the built executable actually has.
@@ -17,6 +17,11 @@ const DEFAULT_CONFIG_PATH = path.resolve(
   "../crates/easyoffice-desktop/tauri.conf.json",
 );
 const VC_RUNTIME_DLL = /^(?:vcruntime140|msvcp140|concrt140|vccorlib140|mfc140|vcomp140).*\.dll$/i;
+const DATA_DIRECTORY_SIZE = 8;
+const IMPORT_DESCRIPTOR_SIZE = 20;
+const DELAY_DESCRIPTOR_SIZE = 32;
+const BOUND_DESCRIPTOR_SIZE = 8;
+const MAX_DESCRIPTORS = 4096;
 const MACHINES = new Map([
   [0x014c, "I386"],
   [0x8664, "AMD64"],
@@ -53,7 +58,79 @@ function asciiZ(buffer, offset, label) {
   return buffer.subarray(offset, end).toString("latin1");
 }
 
-/** Parses the import directory (and delay import directory, when present) of a PE32/PE32+ buffer. */
+function descriptorEntries(directory, entrySize, label) {
+  if (directory.rva === 0) return 0;
+  if (directory.size === 0) throw new Error(`${label} directory has an RVA but zero size`);
+  if (directory.size % entrySize !== 0) {
+    throw new Error(`${label} directory size ${directory.size} is not a multiple of ${entrySize}`);
+  }
+  const entries = directory.size / entrySize;
+  if (entries > MAX_DESCRIPTORS) throw new Error(`${label} directory has too many descriptors (${entries})`);
+  return entries;
+}
+
+function parseImportDescriptors(buffer, directory, rvaToOffset) {
+  const entries = descriptorEntries(directory, IMPORT_DESCRIPTOR_SIZE, "import");
+  if (entries === 0) return [];
+  const start = rvaToOffset(directory.rva, directory.size, "import directory");
+  const names = [];
+  for (let index = 0; index < entries; index += 1) {
+    const entry = start + index * IMPORT_DESCRIPTOR_SIZE;
+    const originalFirstThunk = u32(buffer, entry, "import descriptor");
+    const timestamp = u32(buffer, entry + 4, "import descriptor timestamp");
+    const forwarder = u32(buffer, entry + 8, "import descriptor forwarder chain");
+    const nameRva = u32(buffer, entry + 12, "import descriptor name");
+    const firstThunk = u32(buffer, entry + 16, "import descriptor first thunk");
+    if (originalFirstThunk === 0 && timestamp === 0 && forwarder === 0 && nameRva === 0 && firstThunk === 0) break;
+    if (nameRva === 0) throw new Error(`import descriptor ${index} has no DLL name`);
+    names.push(asciiZ(buffer, rvaToOffset(nameRva, 1, "import DLL name"), "import DLL name"));
+  }
+  return names;
+}
+
+function parseDelayImportDescriptors(buffer, directory, rvaToOffset, imageBase) {
+  const entries = descriptorEntries(directory, DELAY_DESCRIPTOR_SIZE, "delay import");
+  if (entries === 0) return [];
+  const start = rvaToOffset(directory.rva, directory.size, "delay import directory");
+  const names = [];
+  for (let index = 0; index < entries; index += 1) {
+    const entry = start + index * DELAY_DESCRIPTOR_SIZE;
+    const fields = [];
+    for (let field = 0; field < 8; field += 1) fields.push(u32(buffer, entry + field * 4, "delay import descriptor"));
+    if (fields.every((value) => value === 0)) break;
+    const attributes = fields[0];
+    const nameValue = fields[1];
+    if (nameValue === 0) throw new Error(`delay import descriptor ${index} has no DLL name`);
+    const nameRva = (attributes & 1) === 1 ? nameValue : nameValue - imageBase;
+    if (!Number.isSafeInteger(nameRva) || nameRva <= 0 || nameRva > 0xffffffff) {
+      throw new Error(`delay import descriptor ${index} has an invalid DLL name address 0x${nameValue.toString(16)}`);
+    }
+    names.push(asciiZ(buffer, rvaToOffset(nameRva, 1, "delay import DLL name"), "delay import DLL name"));
+  }
+  return names;
+}
+
+function parseBoundImportDescriptors(buffer, directory, rvaToOffset) {
+  if (directory.rva === 0) return [];
+  if (directory.size === 0) throw new Error("bound import directory has an RVA but zero size");
+  const start = rvaToOffset(directory.rva, directory.size, "bound import directory");
+  const entries = Math.min(MAX_DESCRIPTORS, Math.floor(directory.size / BOUND_DESCRIPTOR_SIZE));
+  const names = [];
+  for (let index = 0; index < entries; index += 1) {
+    const entry = start + index * BOUND_DESCRIPTOR_SIZE;
+    const timestamp = u32(buffer, entry, "bound import descriptor timestamp");
+    const nameOffset = u16(buffer, entry + 4, "bound import descriptor name offset");
+    const forwarders = u16(buffer, entry + 6, "bound import descriptor forwarder count");
+    if (timestamp === 0 && nameOffset === 0 && forwarders === 0) break;
+    if (nameOffset === 0) throw new Error(`bound import descriptor ${index} has no DLL name`);
+    if (nameOffset >= directory.size) throw new Error(`bound import descriptor ${index} name offset is outside the directory`);
+    names.push(asciiZ(buffer, start + nameOffset, "bound import DLL name"));
+    index += forwarders;
+  }
+  return names;
+}
+
+/** Parses the import, bound import and delay import directories of a PE32/PE32+ buffer. */
 export function parsePeImports(buffer) {
   if (buffer.length < 64 || buffer.toString("latin1", 0, 2) !== "MZ") {
     throw new Error("not a PE file (missing MZ header)");
@@ -72,16 +149,22 @@ export function parsePeImports(buffer) {
   let dataDirectoryOffset;
   let sizeOfHeadersOffset;
   let imageBase;
+  let fixedOptionalSize;
   if (magic === 0x10b) {
     dataDirectoryOffset = optionalOffset + 96;
     sizeOfHeadersOffset = optionalOffset + 60;
     imageBase = u32(buffer, optionalOffset + 28, "ImageBase");
+    fixedOptionalSize = 96;
   } else if (magic === 0x20b) {
     dataDirectoryOffset = optionalOffset + 112;
     sizeOfHeadersOffset = optionalOffset + 60;
     imageBase = u64(buffer, optionalOffset + 24, "ImageBase");
+    fixedOptionalSize = 112;
   } else {
     throw new Error(`unsupported PE optional header magic 0x${magic.toString(16)}`);
+  }
+  if (optionalSize < fixedOptionalSize) {
+    throw new Error(`optional header is too small for its data directories (${optionalSize} < ${fixedOptionalSize})`);
   }
   const sizeOfHeaders = u32(buffer, sizeOfHeadersOffset, "SizeOfHeaders");
   const directoryCount = u32(buffer, optionalOffset + (magic === 0x20b ? 108 : 92), "NumberOfRvaAndSizes");
@@ -102,7 +185,7 @@ export function parsePeImports(buffer) {
 
   const rvaToOffset = (rva, size, label) => {
     if (rva === 0) throw new Error(`null RVA for ${label}`);
-    if (rva < sizeOfHeaders && rva + size <= buffer.length) return rva;
+    if (rva < sizeOfHeaders && rva + size <= sizeOfHeaders && rva + size <= buffer.length) return rva;
     for (const section of sections) {
       const span = Math.max(section.virtualSize, section.rawSize);
       if (rva >= section.virtualAddress && rva < section.virtualAddress + span) {
@@ -116,43 +199,16 @@ export function parsePeImports(buffer) {
     throw new Error(`${label} RVA 0x${rva.toString(16)} does not belong to any section`);
   };
 
+  const directoryCapacity = Math.min(16, Math.floor((optionalSize - fixedOptionalSize) / DATA_DIRECTORY_SIZE));
   const directory = (index) => {
-    if (index >= directoryCount) return { rva: 0, size: 0 };
-    const entry = dataDirectoryOffset + index * 16;
+    if (index >= directoryCount || index >= directoryCapacity) return { rva: 0, size: 0 };
+    const entry = dataDirectoryOffset + index * DATA_DIRECTORY_SIZE;
     return { rva: u32(buffer, entry, "data directory RVA"), size: u32(buffer, entry + 4, "data directory size") };
   };
 
-  const imports = [];
-  const descriptors = directory(1);
-  if (descriptors.rva !== 0) {
-    const start = rvaToOffset(descriptors.rva, 20, "import directory");
-    for (let index = 0; index < 4096; index += 1) {
-      const entry = start + index * 20;
-      const originalFirstThunk = u32(buffer, entry, "import descriptor");
-      const timestamp = u32(buffer, entry + 4, "import descriptor timestamp");
-      const forwarder = u32(buffer, entry + 8, "import descriptor forwarder chain");
-      const nameRva = u32(buffer, entry + 12, "import descriptor name");
-      const firstThunk = u32(buffer, entry + 16, "import descriptor first thunk");
-      if (originalFirstThunk === 0 && timestamp === 0 && forwarder === 0 && nameRva === 0 && firstThunk === 0) break;
-      if (nameRva === 0) throw new Error(`import descriptor ${index} has no DLL name`);
-      imports.push(asciiZ(buffer, rvaToOffset(nameRva, 1, "import DLL name"), "import DLL name"));
-    }
-  }
-
-  const delayImports = [];
-  const delayDescriptors = directory(13);
-  if (delayDescriptors.rva !== 0) {
-    const start = rvaToOffset(delayDescriptors.rva, 32, "delay import directory");
-    for (let index = 0; index < 4096; index += 1) {
-      const entry = start + index * 32;
-      const attributes = u32(buffer, entry, "delay import attributes");
-      const nameValue = u32(buffer, entry + 4, "delay import name");
-      if (attributes === 0 && u32(buffer, entry + 8, "delay import module") === 0 && nameValue === 0) break;
-      if (nameValue === 0) throw new Error(`delay import descriptor ${index} has no DLL name`);
-      const nameRva = (attributes & 1) === 1 ? nameValue : nameValue - imageBase;
-      delayImports.push(asciiZ(buffer, rvaToOffset(nameRva, 1, "delay import DLL name"), "delay import DLL name"));
-    }
-  }
+  const imports = parseImportDescriptors(buffer, directory(1), rvaToOffset);
+  const boundImports = parseBoundImportDescriptors(buffer, directory(11), rvaToOffset);
+  const delayImports = parseDelayImportDescriptors(buffer, directory(13), rvaToOffset, imageBase);
 
   const normalize = (names) => [...new Set(names.map((name) => name.trim()).filter(Boolean))].sort((a, b) =>
     a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : a < b ? -1 : a > b ? 1 : 0,
@@ -160,6 +216,7 @@ export function parsePeImports(buffer) {
   return {
     machine: MACHINES.get(machine) ?? `0x${machine.toString(16)}`,
     imports: normalize(imports),
+    boundImports: normalize(boundImports),
     delayImports: normalize(delayImports),
   };
 }
@@ -192,7 +249,7 @@ export function auditWindowsPeImports(exePath, configPath = DEFAULT_CONFIG_PATH)
   const parsed = parsePeImports(fs.readFileSync(exePath));
   const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
   const bundled = bundledRuntimeDlls(config);
-  const combined = [...new Set([...parsed.imports, ...parsed.delayImports])];
+  const combined = [...new Set([...parsed.imports, ...parsed.boundImports, ...parsed.delayImports])];
   const offending = combined.filter((name) => VC_RUNTIME_DLL.test(name));
   const unhandled = offending.filter((name) => !bundled.has(name.toLowerCase()));
   return { ...parsed, bundled: [...bundled].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)), offending, unhandled };
@@ -218,6 +275,10 @@ function main(argv) {
   console.log(`PE machine: ${result.machine}`);
   console.log(`Imported DLLs (${result.imports.length}):`);
   for (const name of result.imports) console.log(`  ${name}`);
+  if (result.boundImports.length > 0) {
+    console.log(`Bound DLLs (${result.boundImports.length}):`);
+    for (const name of result.boundImports) console.log(`  ${name}`);
+  }
   if (result.delayImports.length > 0) {
     console.log(`Delay-loaded DLLs (${result.delayImports.length}):`);
     for (const name of result.delayImports) console.log(`  ${name}`);

@@ -9048,3 +9048,17 @@
 - **Alternatives rejected** 업데이터 서명을 신뢰 주석 버전 검사만으로 통과시키기(패키지 변조를 놓침), 공개 키를 스크립트에 복사하기(설정과 불일치 가능), 서명 기대 상태를 검사하지 않기(서명 활성화 시 조용한 회귀), 설치기 설정을 무시하고 PE 감사를 경고로만 남기기(재배포 의존을 놓침), 웹뷰 런타임 확인 없이 스모크만 실행하기(원인 불명 실패), Windows 작업에 러너 라벨 고정(도구·보안 패치 수동 갱신 부담).
 - **Verified by** 워크플로 YAML 구문 검사, `node --test scripts/test-release-assets.mjs scripts/test-windows-ci.mjs scripts/test-workflow-refs.mjs scripts/test-desktop-file-associations.mjs scripts/test-commit-messages.mjs`, 저장소 위생 가드, 합성 PE 시험. 로컬에 PowerShell이 없어 `.ps1` 문법과 실제 설치·제거·레지스트리·서명 검사는 push CI에서 확인한다.
 - **Revisit when** Authenticode 서명을 활성화하거나, PE 감사가 재배포 런타임 의존을 드러내 CRT 링키지를 결정할 때, 호스팅 러너 이미지의 도구·웹뷰 버전이 고정 라벨을 요구하거나 빌드 출처 증명 권한이 제공되지 않을 때.
+
+## PD-524: Quick Look 런타임 관문의 명령별 제한 시간과 호스팅 러너 보고 모드
+
+- **Status** Accepted. 워크플로: `.github/workflows/ci.yml`, 스크립트: `scripts/verify-quicklook-runtime.mjs`, 시험: `scripts/{test-macos-verification,test-workflow-refs}.mjs`, 문서: `docs/policy-decisions.md`.
+- **Context** PD-521의 Quick Look 런타임 관문은 `timeout`/`gtimeout`이 있을 때만 `qlmanage -t`를 90초로 제한하고 없으면 작업 시간 한도에 맡겼다. 호스팅 macOS 15 러너에는 둘 다 없었고, `qlmanage -t`가 19~27분 넘게 끝나지 않아 `verify` 작업이 두 번 연속 60분 제한에 걸려 취소됐다. 같은 시기의 `verify-quicklook` 작업은 확장 빌드와 서명·아키텍처 검사만 하고 런타임 관문을 실행하지 않아 성공했다.
+- **Decision (`PD-524`)**
+  1. `verify-quicklook-runtime.mjs`의 모든 외부 명령(`codesign`, `pluginkit`, `qlmanage`)에 Node `spawnSync`의 자체 제한 시간을 둔다(`codesign`·`pluginkit` 20초, `qlmanage` 45초). 제한 시간 초과는 하위 프로세스를 `SIGKILL`로 종료하고 명령 이름·제한 시간이 들어간 명확한 오류로 즉시 실패한다. `timeout`/`gtimeout` 의존은 없앤다.
+  2. 각 명령의 결과(종료 코드·등록 목록 포함 여부·시간 초과)를 실행 즉시 로그에 남긴다. 기본 실행은 기존처럼 누락·서명 실패·등록 실패·렌더 실패를 모두 실패로 처리한다.
+  3. 호스팅 `verify` 작업은 `--allow-runtime-unavailable`으로 실행해 `.appex` 존재와 `codesign --verify --strict`를 강제 실패로 유지하고, `pluginkit -a`·`pluginkit -m -v` 시도 결과와 `qlmanage -t`의 제한 시간 내 결과를 경고와 로그로 보고한다. 렌더나 등록이 호스팅 러너에서 끝나지 않아도 정적 검사를 대체하지 않으며, 결과를 조용히 숨기지 않는다.
+- **Why** 제한 시간이 없는 외부 명령은 60분 작업 제한까지 멈춰 다른 macOS 검증 결과까지 잃게 한다. Node 안에서 명령별로 제한하고 시도 결과를 보고하면 호스팅 러너에서 확인 가능한 것(확장 존재·서명)은 계속 강제하면서 멈춤은 몇 분 안에 드러난다.
+- **Trade-offs** 호스팅 CI는 `qlmanage` 렌더 성공을 더 이상 강제하지 못하므로, 실제 렌더 동작은 로컬 GUI 환경에서 기본 모드로 확인해야 한다. 등록·렌더 실패가 로그 경고로 남으므로 로그를 봐야 한다.
+- **Alternatives rejected** 작업 제한만 믿기(60분 멈춤 반복), 런타임 관문 전체 삭제(확장 존재·서명 회귀 놓침), `qlmanage -t`를 무기한 백그라운드로 두기(고아 프로세스와 자원 누수), `timeout`/`gtimeout` 설치에 의존하기(호스팅 러너 이미지에 없는 도구를 가정).
+- **Verified by** `node --test scripts/test-macos-verification.mjs scripts/test-workflow-refs.mjs`, 명령 제한 시간 단위 시험(멈춘 자식 프로세스 종료와 오류 문구), 저장소 위생·커밋 메시지 가드. 실제 호스팅 macOS 러너의 `pluginkit`·`qlmanage` 결과는 push CI에서 확인한다.
+- **Revisit when** 호스팅 macOS 러너에서 `qlmanage -t`가 제한 시간 안에 안정적으로 끝나 렌더를 다시 강제할 수 있거나, 로컬·CI 모두에서 렌더를 검증할 다른 헤드리스 경로가 생길 때.

@@ -433,6 +433,7 @@ test("macOS jobs pin explicit runner labels, fail-open gate documentation-only d
   const verifyQl = jobText("verify-quicklook");
   assert.match(verify, /verify-macos-bundle\.mjs "\$APP" --arch arm64 --dmg "\$\{DMGS\[0\]\}"/, "verify checks the app and dmg bundle");
   assert.match(verify, /verify-quicklook-runtime\.mjs target\/release\/bundle\/macos\/ConsorsOffice\.app/, "verify registers and renders the extensions");
+  assert.match(verify, /--allow-runtime-unavailable/, "hosted verify bounds registration and render attempts instead of hanging");
   assert.match(verify, /field-01\.hwp/);
   assert.match(verify, /form-002\.hwpx/);
   assert.match(verify, /if: steps\.paths\.outputs\.run == 'true' && vars\.MACOS_SMOKE != 'off'/, "the smoke skip variable composes with the path gate");

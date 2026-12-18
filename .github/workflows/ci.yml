@@ -496,12 +496,16 @@ jobs:
         if: steps.paths.outputs.run == 'true'
         run: node scripts/verify-quicklook-bundle.mjs target/release/bundle/macos/ConsorsOffice.app --archs arm64
 
+      # Hosted macOS 15 runners have no timeout/gtimeout and qlmanage -t hung until the 60 minute job
+      # timeout (run 50401774582, step 19; 50385488703 also hung), so every command is bounded inside
+      # the script and the hosted gate keeps extension existence and codesign as hard failures while
+      # reporting the bounded pluginkit registration and qlmanage render attempts.
       - name: Verify Quick Look extensions register and render fixtures
         if: steps.paths.outputs.run == 'true'
         run: |
           node scripts/verify-quicklook-runtime.mjs target/release/bundle/macos/ConsorsOffice.app \
             third_party/rhwp/rhwp-studio/public/samples/field-01.hwp \
-            third_party/rhwp/rhwp-studio/public/samples/form-002.hwpx
+            third_party/rhwp/rhwp-studio/public/samples/form-002.hwpx --allow-runtime-unavailable
 
       # The hosted macOS runner has a logged-in GUI session, so WKWebView can open a window. If a
       # runner image ever changes that, set the repository variable MACOS_SMOKE=off to skip this

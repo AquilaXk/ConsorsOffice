@@ -4,6 +4,7 @@ import test from "node:test";
 import { byCodeUnits, entitlements } from "./quicklook-config.mjs";
 import { lipoVerifyArchArgs, trueEntitlementKeys } from "./verify-macos-bundle.mjs";
 import { lipoArchsArgs } from "./verify-quicklook-bundle.mjs";
+import { COMMAND_TIMEOUTS, capture, failureOf } from "./verify-quicklook-runtime.mjs";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const sorted = (values) => [...values].sort(byCodeUnits);
@@ -38,7 +39,29 @@ test("the Quick Look runtime check uses qlmanage thumbnails, never the hanging p
   const script = read("scripts/verify-quicklook-runtime.mjs");
   assert.match(script, /qlArgs = \["-t", "-s", "256", "-o", outdir/);
   assert.doesNotMatch(script, /"qlmanage"[^\n]*"-p"|qlArgs[^\n]*-p/);
-  assert.match(script, /\["timeout", "gtimeout"\]/);
-  assert.match(script, /"pluginkit", \["-a", appex\]/);
-  assert.match(script, /"pluginkit", \["-m", "-v"\]/);
+  assert.doesNotMatch(script, /commandExists|timeoutCommand|\["timeout", "gtimeout"\]/, "command bounds live inside Node, not external timeout tools");
+  assert.match(script, /timeout: timeoutMs/);
+  assert.match(script, /killSignal: "SIGKILL"/);
+  assert.match(script, /timed out after \$\{result\.timeoutMs\}ms/);
+  assert.match(script, /"pluginkit", \["-a", appex\], COMMAND_TIMEOUTS\.pluginkit/);
+  assert.match(script, /"pluginkit", \["-m", "-v"\], COMMAND_TIMEOUTS\.pluginkit/);
+  assert.match(script, /capture\("codesign", \["--verify", "--strict", appex\], COMMAND_TIMEOUTS\.codesign\)/);
+  assert.match(script, /capture\("qlmanage", qlArgs, COMMAND_TIMEOUTS\.qlmanage\)/);
+  assert.match(script, /--allow-runtime-unavailable/);
+  for (const [name, ms] of Object.entries(COMMAND_TIMEOUTS)) {
+    assert.ok(Number.isInteger(ms) && ms > 0, `${name} timeout is a positive integer`);
+  }
+});
+
+test("bounded command capture kills a hanging child and reports a clear timeout", () => {
+  const timedOut = capture(process.execPath, ["-e", "setTimeout(() => {}, 10000)"], 100);
+  assert.equal(timedOut.timedOut, true);
+  assert.equal(timedOut.status, null);
+  assert.equal(failureOf("sample command", timedOut), "sample command timed out after 100ms");
+
+  const ok = capture(process.execPath, ["-e", "process.stdout.write('ok')"], COMMAND_TIMEOUTS.codesign);
+  assert.equal(ok.timedOut, false);
+  assert.equal(ok.status, 0);
+  assert.equal(ok.stdout, "ok");
+  assert.equal(ok.error, null);
 });

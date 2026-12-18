@@ -12,12 +12,57 @@ test("clean commits and title pass", () => {
   assert.deepEqual(checkPullRequest({ commits, title: "[Feat] 기능" }), []);
 });
 
+test("Conventional Commits subjects pass with and without scope and breaking marker", () => {
+  const messages = [
+    "feat: add sheet pivot",
+    "fix(webui): keep sheet tab order",
+    "feat(sheet)!: remove legacy cache",
+    "fix!: drop old document format",
+    "chore(data): refresh fixture index",
+  ];
+  const commits = messages.map((message, i) => ({ sha: String(i + 1).repeat(40), message: `${message}\n\n- body` }));
+  assert.deepEqual(checkPullRequest({ commits, title: "ci: accept conventional commit subjects" }), []);
+});
+
+test("legacy bracketed Korean subjects remain accepted during the transition", () => {
+  const prefixes = ["Feat", "Fix", "Test", "Chore", "Docs", "Refactor", "Perf", "Data"];
+  const commits = prefixes.map((prefix, i) => ({
+    sha: String(i + 1).repeat(40),
+    message: `[${prefix}] 한국어 제목 그대로 유지한다`,
+  }));
+  assert.deepEqual(checkPullRequest({ commits, title: "[Fix] 한국어 제목" }), []);
+});
+
+test("merge commits are skipped by the subject check", () => {
+  const commits = [{ sha: "a".repeat(40), message: "[Chore] 기존 병합" }, { sha: "b".repeat(40), message: "Merge branch 'main' into topic" }];
+  assert.deepEqual(checkPullRequest({ commits }), []);
+});
+
+test("subject violations identify the commit and the reason", () => {
+  const cases = [
+    ["add feature without type", "must match"],
+    ["Feat: uppercase type", "must be lowercase"],
+    ["fix: end with a period.", "must not end with a period"],
+    [`docs: ${"a".repeat(73)}`, "max 72"],
+    ["feat: 한국어 제목", "English ASCII"],
+  ];
+  for (const [index, [message, reason]] of cases.entries()) {
+    const sha = String(index + 1).repeat(40);
+    const problems = checkPullRequest({ commits: [{ sha, message }] });
+    assert.ok(problems.length >= 1, message);
+    assert.ok(problems.every((p) => p.startsWith(`commit ${sha.slice(0, 8)}: `)), message);
+    assert.ok(problems.some((p) => p.includes(reason)), `${message}: ${problems.join(" | ")}`);
+  }
+  const titleProblems = checkPullRequest({ commits: [], title: "Feat: uppercase type" });
+  assert.ok(titleProblems.some((p) => p.startsWith("PR title: ")));
+});
+
 test("attribution trailers in any commit or the title are reported", () => {
   const commits = [
     { sha: "b".repeat(40), message: `[Fix] 수정\n\n${TRAILER}` },
     { sha: "c".repeat(40), message: `[Fix] 수정\n\n${SESSION}` },
   ];
-  const problems = checkPullRequest({ commits, title: `제목 ${TRAILER}` });
+  const problems = checkPullRequest({ commits, title: `[Fix] 제목 ${TRAILER}` });
   assert.equal(problems.length, 3);
   assert.ok(problems[0].startsWith("commit bbbbbbbb"));
   assert.ok(problems[1].startsWith("commit cccccccc"));

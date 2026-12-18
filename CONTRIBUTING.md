@@ -10,3 +10,11 @@ ConsorsOffice는 개인 프로젝트입니다.
 - 보안 문제는 이슈로 올리지 말고 [SECURITY.md](SECURITY.md)의 비공개 신고를 이용해 주세요.
 
 This is a personal project. Issues are accepted only through the two issue forms, bug report and feature request; blank issues are not accepted. Feature requests are judged against the project's completeness criteria, and out-of-scope ones are closed with a reason. Questions, usage help and idea discussions go to [Discussions](https://github.com/AquilaXk/ConsorsOffice/discussions): Q&A for questions, Announcements for news, Ideas for idea discussions (turn a concrete idea into a feature request issue), Show and tell for use cases and General for everything else. Pull requests are not accepted. Report security problems privately as described in [SECURITY.md](SECURITY.md).
+
+## 커밋 컨벤션
+
+커밋 제목은 Conventional Commits 1.0.0 형식인 `type(scope): subject`를 따릅니다. `scope`는 선택이며 소문자 모듈·영역으로 적고, 데이터 갱신은 `chore(data)`를 씁니다. `subject`는 영어 명령형으로 소문자로 시작하고 마침표 없이 72자 이내로 씁니다. 호환성 깨짐은 type/scope 뒤에 `!`를 붙입니다.
+
+- type: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`
+- 예: `feat(sheet): add pivot table refresh`, `fix: keep tab order after rename`
+- 전환 기간에는 기존 `[Feat]`·`[Fix]`·`[Test]`·`[Chore]`·`[Docs]`·`[Refactor]`·`[Perf]`·`[Data]` 접두사의 한국어 제목도 허용합니다.

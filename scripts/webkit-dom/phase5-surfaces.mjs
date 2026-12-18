@@ -91,7 +91,7 @@ export const sheetPhase5Steps = [
     await page.click('#pane-sheet td[data-cell="B2"]', { button: "right" });
     await page.waitForSelector("#sheet-cell-menu:not([hidden])");
     assert.equal(await page.evaluate(() => document.querySelector('#sheet-cell-menu [data-sheet-ctx="cell-format"] .md-shortcut').textContent), "⌘1");
-    assert.equal(await page.evaluate(() => document.querySelector('#sheet-cell-menu [data-sheet-ctx="link-edit"] .md-shortcut').textContent), "⌘K");
+    assert.equal(await page.evaluate(() => document.querySelector('#sheet-cell-menu [data-sheet-ctx="link-edit"] .md-shortcut').textContent), "⌘H");
     assert.ok(await page.evaluate(() => document.querySelectorAll("#sheet-cell-menu .md-icon svg").length >= 8), "SHEET context icons");
     await page.keyboard.press("Escape");
 
@@ -111,11 +111,11 @@ export const sheetPhase5Steps = [
     await page.click('#sheet-numfmt-dialog [data-fmt-tab="border"]');
     assert.equal(await page.evaluate(() => document.getElementById("sheet-fmt-pane-fill").hidden), false, "border and fill share one tab");
     await page.click('#sheet-numfmt-dialog [data-fmt-tab="align"]');
-    const stepper = await page.$eval("#sheet-align-rotation", (el) => {
+    const control = await page.$eval("#sheet-align-indent", (el) => {
       const r = el.closest(".eo-stepper").getBoundingClientRect();
       return +r.height.toFixed(2);
     });
-    assert.equal(stepper, 24, "dialog control height stays 24px");
+    assert.equal(control, 24, "dialog control height stays 24px");
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => !document.getElementById("sheet-numfmt-dialog").open);
     assert.deepEqual(errors, [], `pageerror: ${errors.join("; ")}`);

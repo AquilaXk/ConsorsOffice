@@ -115,7 +115,7 @@ export const sheetPd448Steps = [
     await page.keyboard.press("Shift+ArrowDown");
     await page.keyboard.press("Shift+ArrowDown");
     // The visible Home ribbon controls: the comma style command and the A+/A- buttons.
-    const comma = '#icon-toolbar [data-sheet-numfmt="comma"]';
+    const comma = '#icon-toolbar .eo-home-sheet-numfmt [data-sheet-numfmt-action="comma"]';
     assert.equal(await page.isVisible(comma), true, "쉼표 스타일 is a visible Home ribbon command");
     await page.click(comma);
     await page.waitForFunction(() => /1,234\.50/.test(document.querySelector('#pane-sheet td[data-cell="A1"]').textContent));

@@ -698,7 +698,11 @@
     const oldLook = (id) => document.querySelector(`#icon-toolbar [data-sheet-look="${id}"]`);
     const oldMenu = (act) => clickMenu(`.md-item[data-sheet-act="${act}"]`);
     const menuLook = (look) => clickMenu(`.md-item[data-sheet-look="${look}"]`);
-    const menuNumfmt = (act) => clickMenu(`.md-item[data-sheet-numfmt="${act}"]`);
+    const menuNumfmt = (act) => {
+      const selector = `.md-item[data-sheet-numfmt="${act}"]`;
+      if (menuItem(selector)) return clickMenu(selector);
+      return Boolean(host.__EASYOFFICE_SHEET_NUMFMT_DIALOG__?.run(act));
+    };
 
     // ---- 셀: 삽입 · 삭제 · 서식 ---------------------------------------------------------------
     const cellsGroup = groupEl("eo-home-sheet-cells", "셀");

@@ -279,13 +279,15 @@ export const docOfficialUxFixSteps = [
 
     await openTab(page, "review");
     const reviewLabels = await page.evaluate(() => [...document.querySelectorAll("#eo-ribbon-tab-body .eo-ribbon-btn")].map((b) => b.getAttribute("aria-label")));
-    assert.equal(reviewLabels.includes("맞춤법 및 문법 검사"), false, "no empty spelling button when that feature is out of scope");
+    assert.ok(reviewLabels.includes("맞춤법 및 문법 검사"), "review has the working spell and grammar check");
+    assert.ok(reviewLabels.includes("번역"), "review has the working local translate tool");
+    assert.ok(reviewLabels.includes("변경내용 표시"), "review has the markup display control");
     assert.deepEqual(errors, [], `pageerror: ${errors.join("; ")}`);
   }],
 ];
 
 export const sheetOfficialUxFixSteps = [
-  ["공식 UX SHEET 홈: 공통 클립보드 그룹(큰 붙여넣기+두 줄)·서식 복사 통합·좁은 창 스크롤 여백", async (page) => {
+  ["공식 UX SHEET 홈: 공통 클립보드 그룹(큰 붙여넣기+두 줄)·서식복사 통합·좁은 창 스크롤 여백", async (page) => {
     await page.setViewportSize({ width: 1302, height: 945 });
     const errors = [];
     page.on("pageerror", (e) => errors.push(e?.message ?? String(e)));

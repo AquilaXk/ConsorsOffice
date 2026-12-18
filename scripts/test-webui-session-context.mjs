@@ -357,7 +357,7 @@ test("document toolbars and menus are disabled outside DOC/HWP and the status ba
 
   assert.equal(styleBar.hidden, false);
   assert.equal(paraNumBtn.disabled, false);
-  assert.equal(cutBtn.disabled, false);
+  assert.equal(cutBtn.disabled, true, "DOC cut needs a text selection");
   assert.equal(sheetAgg.hidden, true);
 
   switchModule(document, "SHEET");

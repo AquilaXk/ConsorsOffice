@@ -132,7 +132,7 @@ test("수식 표시 draws the formula in place of the value, keeps the value for
   assert.equal(h.host.__EASYOFFICE_RIBBON_CATALOG__.WORKSPACE_SHORTCUT_BINDINGS.find((b) => b.action === "sheet-view-formulas").keys, "Ctrl+`");
 });
 
-test("서식 복사 copies the format of the selection to the next one and keeps the text there; Esc drops it; Ctrl+Shift+V pastes", async () => {
+test("서식복사 copies the format of the selection to the next one and keeps the text there; Esc drops it; Ctrl+Shift+V pastes", async () => {
   const h = await openSheet();
   await type(h, "A1", "src");
   await type(h, "C3", "keep");
@@ -164,7 +164,7 @@ test("서식 복사 copies the format of the selection to the next one and keeps
   h.document.dispatchEvent({ type: "keydown", key: "Escape", target: h.document.body });
   await flushAsyncTurns(5);
   assert.equal(brush.getAttribute("aria-pressed"), "false");
-  assert.equal(get(h, "status-command-feedback").textContent, "서식 복사를 취소했습니다");
+  assert.equal(get(h, "status-command-feedback").textContent, "서식복사를 취소했습니다");
 
   // Ctrl+Shift+V pastes the copied format on the selection without the brush.
   await select(h, "A1");

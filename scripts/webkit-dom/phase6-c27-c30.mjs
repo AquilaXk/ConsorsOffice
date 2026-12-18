@@ -165,6 +165,10 @@ export const docPhase6Steps = [
       s.addRange(r);
     });
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await page.click('.eo-ribbon-tab[data-ribbon-tab="view"]');
+    await page.waitForFunction(() => document.getElementById("app").dataset.eoRibbonTab === "view");
+    await page.click('#eo-ribbon-tab-body .eo-ribbon-btn[aria-label="눈금자"]');
+    await page.waitForFunction(() => !document.getElementById("app").dataset.docRuler);
     const pin = await rectOf(page, "#ruler-pin-left-margin");
     await dragBy(page, center(pin), 40, 0, 5);
     await page.waitForFunction(() => Number.parseFloat(document.querySelector("#doc-editor p").style.paddingLeft) > 0);

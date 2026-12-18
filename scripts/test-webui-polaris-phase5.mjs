@@ -97,12 +97,16 @@ test("C13: module status bars show page/word/char/language/track, sheet ready, s
   await flushAsyncTurns(4);
   assert.equal(byId("status-track-changes").textContent, "변경 내용 추적:켜짐");
 
-  h.userClick(byId("btn-doc-status-ruler"));
-  await flushAsyncTurns(2);
-  assert.equal(byId("app").dataset.docRuler, "hidden");
+  assert.equal(byId("app").dataset.docRuler, "hidden", "DOC 눈금자는 기본 숨김");
   assert.equal(byId("btn-doc-status-ruler").getAttribute("aria-pressed"), "false");
   h.userClick(byId("btn-doc-status-ruler"));
+  await flushAsyncTurns(4);
   assert.equal(byId("app").dataset.docRuler, undefined);
+  assert.equal(byId("btn-doc-status-ruler").getAttribute("aria-pressed"), "true");
+  h.userClick(byId("btn-doc-status-ruler"));
+  await flushAsyncTurns(4);
+  assert.equal(byId("app").dataset.docRuler, "hidden");
+  assert.equal(byId("btn-doc-status-ruler").getAttribute("aria-pressed"), "false");
   h.userClick(byId("btn-doc-status-grid"));
   await flushAsyncTurns(2);
   assert.equal(byId("btn-doc-status-grid").getAttribute("aria-pressed"), "true");
@@ -235,8 +239,8 @@ test("C10: DOC/SHEET/SLIDE context menus have icons, shortcuts, sections and wor
   const docMenu = doc.getElementById("doc-context-menu");
   assert.equal(docMenu.hidden, false);
   const docLabels = [...docMenu.querySelectorAll(":scope > .md-item, :scope > .md-sub")].map((el) => el.querySelector(":scope > .md-label").textContent);
-  assert.deepEqual(docLabels, ["잘라내기", "복사", "붙여넣기", "붙여넣기 옵션", "글꼴…", "단락…", "텍스트 방향…", "기호 삽입…", "하이퍼링크", "새 메모…", "자동 완성…"]);
-  assert.equal(docMenu.querySelectorAll(":scope > .md-sep").length, 4, "four section separators make five sections");
+  assert.deepEqual(docLabels, ["잘라내기", "복사하기", "붙여넣기", "붙여넣기 옵션", "글꼴…", "단락…", "텍스트 방향…", "기호 삽입…", "하이퍼링크", "새 메모…", "자동 완성"]);
+  assert.equal(docMenu.querySelectorAll(":scope > .md-sep").length, 6, "six section separators make seven sections");
   const docSections = [];
   let section = [];
   for (const child of docMenu.children) {
@@ -249,12 +253,14 @@ test("C10: DOC/SHEET/SLIDE context menus have icons, shortcuts, sections and wor
   }
   docSections.push(section);
   assert.deepEqual(docSections, [
-    ["잘라내기", "복사", "붙여넣기", "붙여넣기 옵션"],
-    ["글꼴…", "단락…", "텍스트 방향…", "기호 삽입…"],
+    ["잘라내기", "복사하기", "붙여넣기", "붙여넣기 옵션"],
+    ["글꼴…", "단락…"],
+    ["텍스트 방향…"],
+    ["기호 삽입…"],
     ["하이퍼링크"],
     ["새 메모…"],
-    ["자동 완성…"],
-  ], "context menu sections: edit / format / link / note / autocomplete");
+    ["자동 완성"],
+  ], "context menu sections: edit / format / direction / symbol / link / note / autocomplete");
   assert.ok(docMenu.querySelector('[data-icon] svg'), "left icons render");
   assert.equal(docMenu.querySelector(".md-item .md-shortcut")?.textContent, "⌘X");
   assert.equal(docMenu.querySelector('[data-icon="link"]')?.closest(".md-item")?.querySelector(".md-shortcut")?.textContent, "⌘K");
@@ -267,7 +273,8 @@ test("C10: DOC/SHEET/SLIDE context menus have icons, shortcuts, sections and wor
   assert.equal(rowByLabel(docMenu, "붙여넣기 옵션").querySelector(":scope > .md-icon")?.querySelector("svg") ?? null, null, "paste options follows the reference with no icon");
   assert.equal(rowByLabel(docMenu, "새 메모…").querySelector(":scope > .md-icon").dataset.icon, "new-note", "새 메모 uses the reference sticky-note icon");
   assert.equal(rowByLabel(docMenu, "기호 삽입…").querySelector(":scope > .md-icon").dataset.icon, "symbols", "기호 uses the Omega icon");
-  assert.equal(rowByLabel(docMenu, "자동 완성…").querySelector(":scope > .md-icon").dataset.icon, "autocomplete", "자동 완성 uses the reference text-box pencil icon");
+  assert.equal(rowByLabel(docMenu, "자동 완성").querySelector(":scope > .md-icon").dataset.icon, "autocomplete", "자동 완성 uses the reference text-box pencil icon");
+  assert.ok(rowByLabel(docMenu, "자동 완성").querySelector(":scope > .md-arrow"), "자동 완성 opens a submenu");
   const docIcons = doc.defaultView.__EASYOFFICE_ICONS__.ICONS;
   assert.ok(docIcons.symbols.length >= 3, "symbols draws the Omega glyph");
   assert.ok(docIcons["new-note"].layers.length >= 2 && docIcons["new-note"].layers.some((l) => l.stroke === "#e87a1f"), "note icon carries the orange border");
@@ -340,6 +347,8 @@ test("C11/C12/C23: dialog tabs, footer hierarchy, merged fill pane, page setup t
   const docFooter = [...dd.querySelectorAll("#doc-page-setup-dialog .dialog-footer .dialog-btn")].map((b) => b.textContent.trim());
   assert.deepEqual(docFooter, ["취소", "확인"]);
   assert.equal(dd.querySelector("#doc-page-setup-dialog .dialog-footer .dialog-btn-primary").textContent.trim(), "확인");
-  const pagePaneLabels = [...dd.querySelectorAll('#doc-page-setup-dialog [data-ps-pane="page"] .dialog-section-title')].map((el) => el.textContent);
-  assert.ok(pagePaneLabels.includes("용지 방향") && pagePaneLabels.includes("용지 크기"), "orientation and paper size on the page tab");
+  const pagePaneLabels = [...dd.querySelectorAll('#doc-page-setup-dialog [data-ps-pane="page"] .dialog-section-title')].filter((el) => !el.closest("[hidden]")).map((el) => el.textContent);
+  assert.deepEqual(pagePaneLabels, ["페이지", "용지 방향", "여백", "미리보기"], "page tab sections match the reference");
+  assert.equal(dd.getElementById("doc-ps-paper-title").textContent, "용지 크기");
+  assert.equal(dd.getElementById("doc-ps-orient-label")?.textContent || "용지 방향", "용지 방향");
 });

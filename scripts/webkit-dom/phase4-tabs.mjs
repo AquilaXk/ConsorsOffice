@@ -35,11 +35,17 @@ export const docPhase4Steps = [
       const checks = [...bodyEl.querySelectorAll("input[data-eo-ribbon-setting]")].map((i) => i.getAttribute("aria-label"));
       return { labels, checks, overflow: bodyEl.scrollWidth - bodyEl.clientWidth };
     });
-    for (const label of ["인쇄 모양", "텍스트 재정렬", "여백없이 보기", "읽기 모드", "발표 모드", "확대/축소", "100%", "한 페이지", "두 페이지", "페이지 너비", "눈금선", "편안하게 화면보기"]) {
+    for (const label of ["인쇄 모양", "텍스트 재정렬", "여백없이 보기", "읽기 모드", "발표 모드", "확대/축소", "100%", "한 페이지", "두 페이지", "페이지 너비", "눈금자", "눈금선", "편안하게 화면보기"]) {
       assert.ok(layout.labels.includes(label), `DOC 보기 버튼 ${label}`);
     }
-    assert.deepEqual(layout.checks, ["눈금자", "탭 문자", "공백", "단락 기호", "개체의 기준 위치"]);
+    assert.deepEqual(layout.checks, ["탭 문자", "공백", "단락 기호", "개체의 기준 위치"]);
     assert.ok(layout.overflow <= 1, `리본 내용이 넘치지 않는다 (${layout.overflow})`);
+    assert.equal(await page.evaluate(() => document.getElementById("app").dataset.docRuler), "hidden", "DOC 눈금자는 기본 숨김");
+    assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById("h-ruler")).display), "none");
+    const rulerBtn = '#eo-ribbon-tab-body .eo-ribbon-btn[aria-label="눈금자"]';
+    await page.click(rulerBtn);
+    await page.waitForFunction(() => !document.getElementById("app").dataset.docRuler);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById("h-ruler")).display), "block");
     const tabBox = await rectOf(page, "#ruler-corner .ruler-tab-selector");
     assert.deepEqual(tabBox.w, 17, "탭 선택 상자 17pt");
     assert.deepEqual(tabBox.h, 16, "탭 선택 상자 16pt");
@@ -47,12 +53,9 @@ export const docPhase4Steps = [
     assert.equal(vRuler.w, 24, "DOC 세로 눈금자 24pt");
     const hRuler = await rectOf(page, "#h-ruler");
     assert.equal(hRuler.h, 20, "DOC 가로 눈금자 20pt");
-    await page.click('#eo-ribbon-tab-body input[aria-label="눈금자"]');
+    await page.click(rulerBtn);
     await page.waitForFunction(() => document.getElementById("app").dataset.docRuler === "hidden");
     assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById("h-ruler")).display), "none");
-    await page.click('#eo-ribbon-tab-body input[aria-label="눈금자"]');
-    await page.waitForFunction(() => !document.getElementById("app").dataset.docRuler);
-    assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById("h-ruler")).display), "block");
     await page.click('#eo-ribbon-tab-body input[aria-label="탭 문자"]');
     await page.waitForFunction(() => document.documentElement.dataset.eoShowTabMarks === "true");
     await page.click("#eo-ribbon-tab-body .eo-ribbon-btn[aria-label='인쇄 모양']");

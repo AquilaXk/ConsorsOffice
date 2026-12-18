@@ -382,6 +382,8 @@ const DOC_DIALOGS = [
   ["글꼴 글꼴 탭", "doc-font-dialog", [selectDocText, FONT_DIALOG]],
   ["글꼴 고급 탭", "doc-font-dialog", [selectDocText, FONT_DIALOG, click("#doc-font-tab-advanced")]],
   ["용지 설정", "doc-page-setup-dialog", [click('[data-studio-menu-cmd="layout-paper"]')]],
+  ["레이아웃 설정", "doc-layout-settings-dialog", [click('.eo-ribbon-tab[data-ribbon-tab="layout"]'), click('.eo-ribbon-btn[aria-label="레이아웃 설정"]')]],
+  ["클립아트", "doc-clipart-dialog", [click('.eo-ribbon-tab[data-ribbon-tab="insert"]'), click('.eo-ribbon-btn[aria-label="클립아트"]')]],
   ["찾기 및 바꾸기", "find-dialog", [click('[data-studio-menu-cmd="replace"]')]],
   ["목차", "doc-toc-dialog", [click('[data-studio-menu-cmd="doc-mod-toc"]')]],
   ["문서 통계", "doc-stats-dialog", [click('[data-studio-menu-cmd="review-stats"]')]],

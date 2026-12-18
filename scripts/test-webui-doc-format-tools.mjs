@@ -5,7 +5,7 @@ import { studioItem } from "./test-support/modules.mjs";
 import { createRunHarness, rangeOf, p } from "./test-support/doc-run-harness.mjs";
 import { openPasteEditor } from "./test-support/paste-harness.mjs";
 
-// 서식 복사, 모든 서식 지우기 and 붙여넣기 옵션 > 텍스트만 유지 of the word processor window.
+// 서식복사, 모든 서식 지우기 and 붙여넣기 옵션 > 텍스트만 유지 of the word processor window.
 
 const saved = (h) => h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
 const select = async (h, range) => {
@@ -68,7 +68,7 @@ test("모든 서식 지우기 with a caret clears the paragraph the caret is in"
   assert.equal(saved(h)[0].runs[0].underline, undefined);
 });
 
-test("서식 복사 copies the format at the selection start and applies it to the next selection", async () => {
+test("서식복사 copies the format at the selection start and applies it to the next selection", async () => {
   const h = await createRunHarness([p("원본"), p("대상")]);
   const [source, target] = h.blocks;
   format(h, source, { bold: true, color: "00AA00", size: 30 });
@@ -86,20 +86,20 @@ test("서식 복사 copies the format at the selection start and applies it to t
   assert.equal(tools(h).isArmed(), false, "one use per copy");
 });
 
-test("서식 복사 is dropped by a second use of the command and by Esc", async () => {
+test("서식복사 is dropped by a second use of the command and by Esc", async () => {
   const h = await createRunHarness([p("원본")]);
   await selectAll(h, h.blocks[0]);
   await run(h, "format-painter");
   await run(h, "format-painter");
   assert.equal(tools(h).isArmed(), false);
-  assert.equal(feedback(h), "서식 복사를 취소했습니다");
+  assert.equal(feedback(h), "서식복사를 취소했습니다");
   await run(h, "format-painter");
   assert.equal(tools(h).isArmed(), true);
   h.editor.dispatchEvent({ type: "keydown", key: "Escape", target: h.editor });
   assert.equal(tools(h).isArmed(), false);
 });
 
-test("서식 복사 has a 홈 toolbar button with the paintbrush icon, and Ctrl+Shift+C and Ctrl+Shift+V copy and paste a format", async () => {
+test("서식복사 has a 홈 toolbar button with the paintbrush icon, and Ctrl+Shift+C and Ctrl+Shift+V copy and paste a format", async () => {
   const h = await createRunHarness([p("가나다"), p("라마바")]);
   const button = h.document.querySelector('.tb-btn[data-studio-cmd="format-painter"]');
   assert.ok(button, "the toolbar button");

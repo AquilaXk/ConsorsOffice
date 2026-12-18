@@ -35,7 +35,7 @@ async function openTab(document, userClick, tab) {
 test("C06 DOC 삽입·레이아웃·참조·검토 탭에 명령 그룹이 재배치되고 기존 명령을 호출한다", async () => {
   const { document, userClick } = await openModule("DOC");
   await openTab(document, userClick, "insert");
-  for (const label of ["새 페이지", "페이지 나누기", "표", "그림", "도형", "차트", "텍스트 상자", "첫 문자 장식", "날짜 및 시간", "워터마크", "하이퍼 링크", "책갈피", "머리글", "바닥글", "페이지 번호", "수식", "기호"]) {
+  for (const label of ["새 페이지", "페이지 나누기", "표", "그림", "클립아트", "도형", "차트", "텍스트 상자", "단락의 첫 문자 장식", "날짜 및 시간", "워터마크", "하이퍼 링크", "책갈피", "머리글", "바닥글", "페이지 번호", "수식", "기호"]) {
     assert.ok(ribbonButton(document, label), `DOC 삽입: ${label}`);
   }
   let calls = 0;
@@ -49,13 +49,15 @@ test("C06 DOC 삽입·레이아웃·참조·검토 탭에 명령 그룹이 재�
     chart.click = orig;
   }
   await openTab(document, userClick, "layout");
-  for (const label of ["여백", "용지 방향", "크기", "단", "텍스트 방향", "나누기", "페이지 설정", "텍스트 줄 바꿈", "앞으로", "뒤로", "맞춤", "그룹", "회전", "선택 창", "줄 번호"]) {
+  for (const label of ["여백", "용지 방향", "크기", "단", "텍스트 방향", "나누기", "줄 번호", "페이지 설정", "레이아웃 설정", "위치", "텍스트 줄 바꿈", "앞으로 가져오기", "뒤로 보내기", "맞춤", "그룹", "회전", "선택 창"]) {
     assert.ok(ribbonButton(document, label), `DOC 레이아웃: ${label}`);
   }
+  assert.equal(ribbonButton(document, "단락…"), null, "DOC 레이아웃 탭에는 단락 단추가 없다");
   const layoutIcons = {
     "여백": "layout-margins", "용지 방향": "layout-orientation", "크기": "layout-size", "단": "layout-columns",
-    "나누기": "layout-breaks", "페이지 설정": "layout-page-setup", "텍스트 줄 바꿈": "layout-wrap",
-    "앞으로": "layout-forward", "뒤로": "layout-backward", "맞춤": "layout-align", "그룹": "layout-group",
+    "나누기": "layout-breaks", "페이지 설정": "layout-page-setup", "레이아웃 설정": "layout-settings",
+    "위치": "layout-position", "텍스트 줄 바꿈": "layout-wrap",
+    "앞으로 가져오기": "layout-forward", "뒤로 보내기": "layout-backward", "맞춤": "layout-align", "그룹": "layout-group",
     "회전": "layout-rotate", "선택 창": "layout-select-pane", "줄 번호": "layout-line-numbers",
   };
   const icons = document.defaultView.__EASYOFFICE_ICONS__.ICONS;
@@ -76,11 +78,11 @@ test("C06 DOC 삽입·레이아웃·참조·검토 탭에 명령 그룹이 재�
   assert.ok(layoutPaints.includes("#357bff") && layoutPaints.some((paint) => paint === "#3f9a48" || paint === "#e5483f"), "파랑·초록/빨강 강조색 레이어가 있다");
   assert.equal(new Set(used).size, used.length, "DOC 레이아웃 명령마다 고유한 아이콘을 쓴다");
   await openTab(document, userClick, "reference");
-  for (const label of ["목차", "목차 업데이트", "각주", "미주", "각주 표시", "이전 각주", "다음 각주", "캡션 삽입"]) {
+  for (const label of ["목차", "목차 업데이트", "각주 표시", "미주 표시", "각주 삽입", "이전 각주", "다음 각주", "미주 삽입", "이전 미주", "다음 미주", "캡션 삽입"]) {
     assert.ok(ribbonButton(document, label), `DOC 참조: ${label}`);
   }
   await openTab(document, userClick, "review");
-  for (const label of ["단어 수", "변경 내용 추적", "수락", "거부", "새 메모", "삭제", "메모 표시", "이전", "다음"]) {
+  for (const label of ["단어 수", "맞춤법 및 문법 검사", "번역", "새 메모", "삭제", "메모 표시", "변경내용 추적", "변경내용 표시", "적용", "취소", "이전", "다음"]) {
     assert.ok(ribbonButton(document, label), `DOC 검토: ${label}`);
   }
 });
@@ -206,22 +208,24 @@ test("C29 SHEET 보기 탭은 보기 모드·확대와 체크박스를 상태바
 test("C29·C15 DOC 보기 탭과 눈금자 토글, 탭·단락 표시 체크박스가 있다", async () => {
   const { document, userClick, host } = await openModule("DOC");
   await openTab(document, userClick, "view");
-  for (const label of ["인쇄 모양", "텍스트 재정렬", "여백없이 보기", "읽기 모드", "발표 모드", "확대/축소", "100%", "한 페이지", "두 페이지", "페이지 너비", "눈금선", "편안하게 화면보기"]) {
+  for (const label of ["인쇄 모양", "텍스트 재정렬", "여백없이 보기", "읽기 모드", "발표 모드", "확대/축소", "100%", "한 페이지", "두 페이지", "페이지 너비", "눈금자", "눈금선", "편안하게 화면보기"]) {
     assert.ok(ribbonButton(document, label), `DOC 보기: ${label}`);
   }
-  for (const label of ["눈금자", "탭 문자", "공백", "단락 기호", "개체의 기준 위치"]) {
+  for (const label of ["탭 문자", "공백", "단락 기호", "개체의 기준 위치"]) {
     assert.ok(document.querySelector(`#eo-ribbon-tab-body input[aria-label="${label}"]`), `DOC 보기 체크: ${label}`);
   }
-  const ruler = document.querySelector('#eo-ribbon-tab-body input[data-eo-ribbon-setting="doc-ruler"]');
+  assert.equal(document.querySelector('#eo-ribbon-tab-body input[aria-label="눈금자"]'), null, "눈금자는 체크박스가 아니라 표시 그룹 단추다");
+  const ruler = ribbonButton(document, "눈금자");
   const tabMarks = document.querySelector('#eo-ribbon-tab-body input[data-eo-ribbon-setting="doc-tab-marks"]');
   const paraMarks = document.querySelector('#eo-ribbon-tab-body input[data-eo-ribbon-setting="doc-para-marks"]');
-  assert.equal(ruler.checked, true, "눈금자는 기본 표시(현행 유지)");
+  assert.equal(document.getElementById("app").dataset.docRuler, "hidden", "눈금자는 기본 숨김");
+  assert.equal(ruler.getAttribute("aria-pressed"), "false");
   assert.equal(tabMarks.checked, false);
   assert.equal(paraMarks.checked, true);
-  await toggleCheck(ruler);
-  assert.equal(document.getElementById("app").dataset.docRuler, "hidden");
-  await toggleCheck(ruler);
+  userClick(ruler);
   assert.equal(document.getElementById("app").dataset.docRuler, undefined);
+  userClick(ruler);
+  assert.equal(document.getElementById("app").dataset.docRuler, "hidden");
   await toggleCheck(tabMarks);
   assert.equal(host.__EASYOFFICE_DOC_OPTIONS__.tabMarks(), true);
   assert.equal(document.documentElement.dataset.eoShowTabMarks, "true");

@@ -84,7 +84,7 @@ test("PD-493-1: DOC/Pages context menu shows context items, executes commands wi
   assert.equal(menu.hidden, false);
   assert.deepEqual(
     menuLabels(menu).map((x) => x.label),
-    ["잘라내기", "복사", "붙여넣기", "붙여넣기 옵션", "글꼴…", "단락…", "텍스트 방향…", "기호 삽입…", "하이퍼링크", "새 메모…", "자동 완성…"],
+    ["잘라내기", "복사하기", "붙여넣기", "붙여넣기 옵션", "글꼴…", "단락…", "텍스트 방향…", "기호 삽입…", "하이퍼링크", "새 메모…", "자동 완성"],
   );
 
   // Viewport clamp must keep left/top finite non-negative numbers.
@@ -177,9 +177,9 @@ test("PD-493-1: DOC/Pages context menu shows context items, executes commands wi
   byId(doc, "app").dataset.docReading = "scroll";
   assert.equal(dispatchContextMenu(editor.firstChild), true);
   const readEntries = menuLabels(menu);
-  assert.ok(readEntries.some((x) => x.label === "복사" && !x.disabled));
+  assert.ok(readEntries.some((x) => x.label === "복사하기" && !x.disabled));
   for (const entry of readEntries) {
-    if (entry.label !== "복사") assert.equal(entry.disabled, true, `reading mode must disable ${entry.label}`);
+    if (entry.label !== "복사하기") assert.equal(entry.disabled, true, `reading mode must disable ${entry.label}`);
   }
   delete byId(doc, "app").dataset.docReading;
   menu.hidden = true;
@@ -190,7 +190,7 @@ test("PD-493-1: DOC/Pages context menu shows context items, executes commands wi
   for (const entry of menuLabels(menu)) {
     if (entry.label === "잘라내기" || entry.label === "붙여넣기" || entry.label === "글꼴…" || entry.label === "단락…" || entry.label === "새 메모…") {
       assert.equal(entry.disabled, true, `protected mode must disable ${entry.label}`);
-    } else if (entry.label === "복사") {
+    } else if (entry.label === "복사하기") {
       assert.equal(entry.disabled, false);
     }
   }
@@ -714,9 +714,9 @@ test("PD-493-rev-5 & 9: context menu protects TOC/non-editable/HWP preview, gate
   assert.equal(dispatchContextMenu(tocLink), true);
   const tocItems = menuLabels(menu);
   assert.equal(tocItems.some((x) => x.label.includes("하이퍼링크 제거")), false, "TOC internal anchor must not trigger link-remove menu");
-  assert.ok(tocItems.some((x) => x.label === "복사" && !x.disabled));
+  assert.ok(tocItems.some((x) => x.label === "복사하기" && !x.disabled));
   for (const item of tocItems) {
-    if (item.label !== "복사") assert.equal(item.disabled, true, `TOC read-only disables ${item.label}`);
+    if (item.label !== "복사하기") assert.equal(item.disabled, true, `TOC read-only disables ${item.label}`);
   }
   assert.ok(toc.querySelector("a[href='#eo-h-0']"), "TOC link preserved");
   menu.hidden = true;

@@ -97,24 +97,13 @@ test("탭 전환은 활성 표시·본문을 바꾸고 탭 본문 버튼은 기�
   assert.equal(document.getElementById("app").dataset.eoRibbonTab, "home");
 });
 
-test("DOC 레이아웃 리본의 단락 명령은 숨은 메뉴를 거치지 않고 명령 레지스트리로 단락 대화상자를 연다", async () => {
+test("DOC 레이아웃 리본에는 단락 단추가 없고 명령 레지스트리의 단락 명령은 그대로 동작한다", async () => {
   const { document, userClick, host } = await openModule("DOC");
   userClick(document.querySelector('.eo-ribbon-tab[data-ribbon-tab="layout"]'));
-  const button = document.querySelector('#eo-ribbon-tab-body .eo-ribbon-btn[aria-label="단락…"]');
-  assert.ok(button, "DOC 레이아웃 탭에 단락 명령이 있다");
-  assert.equal(button.dataset.eoCommand, "doc.paragraph-dialog");
+  assert.equal(document.querySelector('#eo-ribbon-tab-body .eo-ribbon-btn[aria-label="단락…"]'), null, "DOC 레이아웃 탭에서 단락 단추를 뺀다");
   assert.equal(host.__EASYOFFICE_COMMAND_REGISTRY__.has("doc.paragraph-dialog"), true);
-  const target = document.querySelector('.md-item[data-studio-menu-cmd="para-dialog"]');
-  let proxyCalls = 0;
-  const orig = target.click;
-  target.click = () => { proxyCalls += 1; };
-  try {
-    userClick(button);
-  } finally {
-    target.click = orig;
-  }
-  assert.equal(proxyCalls, 0, "the ribbon runs the registered command instead of clicking the hidden menu item");
-  assert.equal(document.getElementById("doc-paragraph-dialog").open, true);
+  userClick(document.querySelector('#eo-ribbon-tab-body .eo-ribbon-btn[aria-label="레이아웃 설정"]'));
+  assert.equal(document.getElementById("doc-layout-settings-dialog").open, true);
 });
 
 test("명령 레지스트리는 리본·메뉴·포인터가 같은 명령 ID를 찾게 한다", async () => {

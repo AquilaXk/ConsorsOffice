@@ -61,7 +61,7 @@ const act = (document, name) => {
   return item;
 };
 
-test("서식 복사 takes the look of an object and puts it on another one (Ctrl+Shift+C, Ctrl+Shift+V)", async () => {
+test("서식복사 takes the look of an object and puts it on another one (Ctrl+Shift+C, Ctrl+Shift+V)", async () => {
   const h = await openSlide();
   const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
   canvas.addElement({ kind: "textbox", x: 40, y: 40, w: 200, h: 60, text: "원본", bold: true, italic: true, fontSizePt: 30, color: "FF0000", fill: "FFFF00", font: "Arial", dash: "dash", shadow: { color: "000000", alphaPct: 50, blurPt: 3, distPt: 2, angleDeg: 45 } });
@@ -80,7 +80,7 @@ test("서식 복사 takes the look of an object and puts it on another one (Ctrl
   assert.deepEqual(canvas.getElements().find((e) => e.id === src).fontSizePt, 30, "the source is unchanged");
 });
 
-test("the 서식 복사 brush waits for the next click and Esc drops it", async () => {
+test("the 서식복사 brush waits for the next click and Esc drops it", async () => {
   const h = await openSlide();
   const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
   canvas.addElement({ kind: "textbox", x: 40, y: 40, w: 200, h: 60, text: "원본", underline: true, color: "00AA00" });

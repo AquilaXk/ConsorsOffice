@@ -44,9 +44,8 @@ fn aes_ecb_decrypt_in_place(key: &[u8], data: &mut [u8]) -> Result<(), EasyOffic
             let cipher = Aes128::new_from_slice(key).map_err(|_| {
                 EasyOfficeError::CorruptedContainer("AES-128 키 초기화 실패".to_string())
             })?;
-            for chunk in data.chunks_exact_mut(AES_BLOCK_SIZE) {
-                let arr: &mut [u8; 16] = chunk.try_into().expect("16-byte AES block");
-                let blk: &mut Block<Aes128> = arr.into();
+            for chunk in data.as_chunks_mut::<AES_BLOCK_SIZE>().0 {
+                let blk: &mut Block<Aes128> = chunk.into();
                 cipher.decrypt_block(blk);
             }
         }
@@ -54,9 +53,8 @@ fn aes_ecb_decrypt_in_place(key: &[u8], data: &mut [u8]) -> Result<(), EasyOffic
             let cipher = Aes192::new_from_slice(key).map_err(|_| {
                 EasyOfficeError::CorruptedContainer("AES-192 키 초기화 실패".to_string())
             })?;
-            for chunk in data.chunks_exact_mut(AES_BLOCK_SIZE) {
-                let arr: &mut [u8; 16] = chunk.try_into().expect("16-byte AES block");
-                let blk: &mut Block<Aes192> = arr.into();
+            for chunk in data.as_chunks_mut::<AES_BLOCK_SIZE>().0 {
+                let blk: &mut Block<Aes192> = chunk.into();
                 cipher.decrypt_block(blk);
             }
         }
@@ -64,9 +62,8 @@ fn aes_ecb_decrypt_in_place(key: &[u8], data: &mut [u8]) -> Result<(), EasyOffic
             let cipher = Aes256::new_from_slice(key).map_err(|_| {
                 EasyOfficeError::CorruptedContainer("AES-256 키 초기화 실패".to_string())
             })?;
-            for chunk in data.chunks_exact_mut(AES_BLOCK_SIZE) {
-                let arr: &mut [u8; 16] = chunk.try_into().expect("16-byte AES block");
-                let blk: &mut Block<Aes256> = arr.into();
+            for chunk in data.as_chunks_mut::<AES_BLOCK_SIZE>().0 {
+                let blk: &mut Block<Aes256> = chunk.into();
                 cipher.decrypt_block(blk);
             }
         }
@@ -89,25 +86,22 @@ pub(crate) fn aes_ecb_encrypt_in_place(key: &[u8], data: &mut [u8]) -> Result<()
     match key.len() {
         16 => {
             let cipher = Aes128::new_from_slice(key).expect("AES-128 key");
-            for chunk in data.chunks_exact_mut(AES_BLOCK_SIZE) {
-                let arr: &mut [u8; 16] = chunk.try_into().expect("16-byte block");
-                let blk: &mut Block<Aes128> = arr.into();
+            for chunk in data.as_chunks_mut::<AES_BLOCK_SIZE>().0 {
+                let blk: &mut Block<Aes128> = chunk.into();
                 cipher.encrypt_block(blk);
             }
         }
         24 => {
             let cipher = Aes192::new_from_slice(key).expect("AES-192 key");
-            for chunk in data.chunks_exact_mut(AES_BLOCK_SIZE) {
-                let arr: &mut [u8; 16] = chunk.try_into().expect("16-byte block");
-                let blk: &mut Block<Aes192> = arr.into();
+            for chunk in data.as_chunks_mut::<AES_BLOCK_SIZE>().0 {
+                let blk: &mut Block<Aes192> = chunk.into();
                 cipher.encrypt_block(blk);
             }
         }
         32 => {
             let cipher = Aes256::new_from_slice(key).expect("AES-256 key");
-            for chunk in data.chunks_exact_mut(AES_BLOCK_SIZE) {
-                let arr: &mut [u8; 16] = chunk.try_into().expect("16-byte block");
-                let blk: &mut Block<Aes256> = arr.into();
+            for chunk in data.as_chunks_mut::<AES_BLOCK_SIZE>().0 {
+                let blk: &mut Block<Aes256> = chunk.into();
                 cipher.encrypt_block(blk);
             }
         }

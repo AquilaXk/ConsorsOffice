@@ -385,7 +385,7 @@ impl SheetEngine {
         }
         let mut cfs = Vec::with_capacity(cf_vals.len());
         let mut dates = Vec::with_capacity(dt_vals.len());
-        for (cv, dv) in cf_vals.into_iter().zip(dt_vals.into_iter()) {
+        for (cv, dv) in cf_vals.into_iter().zip(dt_vals) {
             match (cv, dv) {
                 (EvaluatedCellValue::Error(e), _) | (_, EvaluatedCellValue::Error(e)) => {
                     return Err(e);

@@ -313,7 +313,7 @@ impl SheetEngine {
         }
         let mut cond_grids: Vec<Arc<Grid>> = Vec::with_capacity(args.len() / 2);
         let mut val_exprs: Vec<&Expr> = Vec::with_capacity(args.len() / 2);
-        for pair in args.chunks_exact(2) {
+        for pair in args.as_chunks::<2>().0 {
             let cg = self.eval_val(&pair[0], env, ctx, depth + 1)?.into_grid()?;
             if cond_grids.is_empty() && cg.is_scalar() {
                 match scalar_truthy(&cg.top_left()) {

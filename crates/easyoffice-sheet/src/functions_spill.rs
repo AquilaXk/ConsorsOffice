@@ -433,8 +433,8 @@ impl SheetEngine {
         };
 
         let mut picks = Vec::with_capacity(count);
-        for idx in 0..count {
-            let keep = match &inc.data[idx] {
+        for (idx, cell) in inc.data.iter().enumerate().take(count) {
+            let keep = match cell {
                 V::Error(e) => return Err(*e),
                 V::Boolean(b) => *b,
                 V::Number(n) => *n != 0.0,

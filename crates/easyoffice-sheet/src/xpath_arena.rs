@@ -346,9 +346,9 @@ impl<'doc> XmlArena<'doc> {
                 let span = (end - idx).max(1);
                 budget.charge(span, ctx)?;
                 let mut acc = String::new();
-                for sub in (idx + 1)..=end {
-                    if self.nodes[sub].kind == NodeKind::Text {
-                        acc.push_str(self.nodes[sub].leaf_text);
+                for node in &self.nodes[(idx + 1)..=end] {
+                    if node.kind == NodeKind::Text {
+                        acc.push_str(node.leaf_text);
                         if acc.len() > MAX_XML_BYTES {
                             return Err(FormulaError::Value);
                         }

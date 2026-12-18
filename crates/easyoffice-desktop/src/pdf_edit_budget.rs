@@ -173,12 +173,23 @@ impl Jobs {
 
     /// A place, or `None` when all are taken. The place is given back when the claim is dropped.
     pub fn claim(&'static self) -> Option<Slot> {
-        self.active
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
-                (n < self.max).then_some(n + 1)
-            })
-            .ok()
-            .map(|_| Slot(self))
+        // compare-exchange loop rather than `fetch_update`/`try_update`: the latter was renamed
+        // between toolchains, and this form compiles warning-free on the MSRV and on current stable.
+        let mut active = self.active.load(Ordering::Acquire);
+        loop {
+            if active >= self.max {
+                return None;
+            }
+            match self.active.compare_exchange_weak(
+                active,
+                active + 1,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            ) {
+                Ok(_) => return Some(Slot(self)),
+                Err(current) => active = current,
+            }
+        }
     }
 
     #[cfg(test)]

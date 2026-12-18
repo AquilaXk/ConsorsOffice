@@ -514,7 +514,7 @@ impl SheetEngine {
             for (ri, re) in groups.row_entries.iter().enumerate() {
                 let row_labels = (kr > 0).then(|| groups.row_tree.labels(re));
                 let repeat_labels = req.table && re.kind == Kind::Leaf;
-                for f in 0..f_len {
+                for (f, func) in req.plan.funcs.iter().enumerate() {
                     let line = (shape.top + ri * f_len + f) * shape.out_cols;
                     if let Some(labels) = &row_labels {
                         if f == 0 || repeat_labels {
@@ -523,7 +523,7 @@ impl SheetEngine {
                             }
                         }
                     }
-                    out[line + kr] = req.plan.funcs[f].header_value();
+                    out[line + kr] = func.header_value();
                 }
                 for (ci, ce) in groups.col_entries.iter().enumerate() {
                     let members = &groups.cells[ri * col_count + ci];

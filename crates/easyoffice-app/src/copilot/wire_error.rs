@@ -144,10 +144,7 @@ impl WireTransportError {
                         return false;
                     }
                 }
-                if is_context_overflow_text(detail) {
-                    return false;
-                }
-                true
+                !is_context_overflow_text(detail)
             }
             Self::ConnectionRefused { .. } => !is_loopback,
             Self::Timeout {

@@ -582,10 +582,10 @@ pub(crate) fn scan_odp_rich_paragraphs(
                             cur_span_text.push('\t');
                         }
                     }
-                    "line-break" if cur_p.is_some() => {
-                        if cur_span_text.len() < MAX_SLIDE_TEXT_BYTES {
-                            cur_span_text.push('\n');
-                        }
+                    "line-break"
+                        if cur_p.is_some() && cur_span_text.len() < MAX_SLIDE_TEXT_BYTES =>
+                    {
+                        cur_span_text.push('\n');
                     }
                     _ => {}
                 }

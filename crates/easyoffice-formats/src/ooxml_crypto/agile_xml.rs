@@ -276,11 +276,9 @@ pub(crate) fn parse_agile_xml(xml: &str) -> Result<AgileDescriptor, EasyOfficeEr
                     _ => {}
                 }
             }
-            XmlEvent::End(name) => {
-                if local_name(name) == "keyEncryptor" {
-                    in_key_encryptor = false;
-                    in_password_encryptor = false;
-                }
+            XmlEvent::End(name) if local_name(name) == "keyEncryptor" => {
+                in_key_encryptor = false;
+                in_password_encryptor = false;
             }
             _ => {}
         }

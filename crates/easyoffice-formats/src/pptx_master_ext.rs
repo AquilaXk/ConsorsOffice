@@ -423,12 +423,10 @@ fn parse_master_pic(
         if let XmlEvent::Start { name, attrs } = ev {
             match loc(name) {
                 "cNvPr" => parse_cnvpr(attrs, &mut id, Some(&mut alt)),
-                "blip" => {
-                    if rid.is_none() {
-                        rid = attr(attrs, "r:embed")
-                            .or_else(|| attr(attrs, "embed"))
-                            .map(|s| s.into_owned());
-                    }
+                "blip" if rid.is_none() => {
+                    rid = attr(attrs, "r:embed")
+                        .or_else(|| attr(attrs, "embed"))
+                        .map(|s| s.into_owned());
                 }
                 _ => {}
             }

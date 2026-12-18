@@ -89,7 +89,7 @@ impl SheetEngine {
             return Err(FormulaError::Value);
         }
         let mut scope = env.clone();
-        for pair in args[..args.len() - 1].chunks_exact(2) {
+        for pair in args[..args.len() - 1].as_chunks::<2>().0 {
             let Expr::Var(name) = &pair[0] else {
                 return Err(FormulaError::Value);
             };

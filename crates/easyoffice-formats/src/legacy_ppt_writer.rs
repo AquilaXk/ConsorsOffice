@@ -629,7 +629,7 @@ mod tests {
         // OPT starts after SpContainer hdr (8) + FSP hdr (8) + FSP body (8) = 24; OPT header is 8 -> props at 32.
         let mut found_fill = false;
         let mut found_bg_flag = false;
-        for chunk in bg[32..].chunks_exact(6) {
+        for chunk in bg[32..].as_chunks::<6>().0 {
             let pid = u16::from_le_bytes([chunk[0], chunk[1]]);
             let val = u32::from_le_bytes([chunk[2], chunk[3], chunk[4], chunk[5]]);
             if pid == 0x01BF {

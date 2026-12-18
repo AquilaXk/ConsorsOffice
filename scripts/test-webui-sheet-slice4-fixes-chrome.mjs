@@ -162,7 +162,7 @@ test("real Chrome: multi-range autofitRows, column width dialog + autofit, Ctrl+
   await sleep(180);
   await mouseClick("#sheet-fmt-tab-align");
   await sleep(80);
-  await mouseClick('[data-rot-preset="45"]');
+  await js(`(() => { const el = document.getElementById("sheet-align-rotation"); el.value = "45"; el.dispatchEvent(new Event("input", { bubbles: true })); })()`);
   await mouseClick("#btn-sheet-numfmt-apply");
   await sleep(220);
   assert.equal(await js(`Boolean(document.querySelector('#pane-sheet td[data-cell="D1"] .cell-rot'))`), true);

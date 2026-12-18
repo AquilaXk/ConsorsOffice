@@ -77,7 +77,7 @@ test("real Chrome: shortcuts, toolbar Σ, multi-range status aggregate, right-cl
   // Toolbar Σ AutoSum button on A3
   await mouseClick(td("A3"));
   await sleep(50);
-  await mouseClick("#btn-sheet-autosum");
+  await mouseClick("#btn-sheet-home-autosum");
   await sleep(200);
   assert.equal(await cellText("A3"), "30");
 

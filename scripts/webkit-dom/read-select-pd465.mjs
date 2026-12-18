@@ -25,7 +25,7 @@ export const docReadingPd465Steps = [
       };
     });
     const before = await state();
-    assert.equal(before.menu && before.toolbar && before.style, true);
+    assert.equal(before.menu && before.toolbar && !before.style, true, "the one-band home shows the menu bar and the icon toolbar while the hidden style bar stays out of layout");
     await page.evaluate(() => document.querySelector('[data-studio-menu-cmd="view-reading"]').click());
     await page.waitForFunction(() => document.getElementById("app").dataset.docReading === "columns");
     const open = await state();
@@ -49,7 +49,7 @@ export const docReadingPd465Steps = [
     assert.equal(await page.evaluate(() => document.getElementById("doc-editor").innerHTML), html);
     await page.keyboard.press("Escape");
     const after = await state();
-    assert.deepEqual([after.menu, after.toolbar, after.style, after.bar], [true, true, true, false]);
+    assert.deepEqual([after.menu, after.toolbar, after.style, after.bar], [true, true, false, false], "the one-band home returns with the hidden style bar still out of layout");
     assert.equal(after.editable, "true");
     assert.equal(after.scrollLeft, 0);
   }],

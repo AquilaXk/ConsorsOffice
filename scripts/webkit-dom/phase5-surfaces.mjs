@@ -139,7 +139,7 @@ export const slidePhase5Steps = [
     const actions = await page.evaluate(() => [...document.querySelectorAll("#slide-context-menu #slide-ctx-thumb-group [data-slide-action]")].map((b) => b.dataset.slideAction));
     for (const act of ["cut", "copy", "paste", "new", "duplicate", "delete", "section-add", "background", "hide"]) assert.ok(actions.includes(act), act);
     assert.equal(await page.evaluate(() => document.querySelector('#slide-context-menu [data-slide-action="copy"] .md-shortcut').textContent), "⌘C");
-    assert.ok(await page.evaluate(() => document.querySelectorAll("#slide-context-menu #slide-ctx-thumb-group .md-icon svg").length >= 8), "SLIDE context icons");
+    assert.equal(await page.evaluate(() => document.querySelectorAll("#slide-context-menu #slide-ctx-thumb-group .md-icon, #slide-context-menu #slide-ctx-thumb-group .md-icon svg").length), 0, "SLIDE context icons: the reference thumbnail menu has none");
     await page.keyboard.press("Escape");
     assert.equal(await page.evaluate(() => document.getElementById("slide-context-menu").hidden), true);
     assert.deepEqual(errors, [], `pageerror: ${errors.join("; ")}`);

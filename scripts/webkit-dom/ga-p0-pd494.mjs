@@ -20,11 +20,10 @@ export const docPd494Steps = [
     await page.keyboard.type("PD-494 단락 검사");
     await page.keyboard.press("Shift+Home");
 
-    // The visible DOC ribbon command (the legacy 서식 menu is hidden while ribbon chrome is on).
-    await page.click('.eo-ribbon-tab[data-ribbon-tab="layout"]');
-    const paragraphCommand = '#eo-ribbon-tab-body .eo-ribbon-btn[aria-label="단락…"]';
-    await page.waitForSelector(paragraphCommand, { state: "visible" });
-    await page.click(paragraphCommand);
+    // PD-515: the layout tab has no 단락… command; the visible paragraph context menu opens the dialog.
+    await page.click("#doc-editor p", { button: "right" });
+    await page.waitForSelector("#doc-context-menu:not([hidden])");
+    await page.locator("#doc-context-menu > .md-item").filter({ hasText: /^단락…$/ }).click();
     await page.waitForSelector("#doc-paragraph-dialog[open]");
 
     const selectsCount = await page.evaluate(() => document.querySelectorAll("#doc-paragraph-dialog .custom-select").length);

@@ -75,13 +75,39 @@ export const pagesPd453Steps = [
     assert.ok(sheet.width > 90 && sheet.width < 130 && sheet.height > sheet.width, `a page shrunk to the column, taller than wide (${sheet.width}x${sheet.height})`);
     assert.ok(Math.abs(paper.width - 112) < 2 && Math.abs(paper.height - 112 * (1123 / 794)) < 3, `the render itself is scaled to the box (${paper.width}x${paper.height})`);
     assert.equal(await page.$eval("#pages-thumbs-list .eo-print-doc-page", (el) => el.hasAttribute("inert")), true);
-    const boxes = await page.evaluate(() => {
-      const box = (selector) => document.querySelector(selector).getBoundingClientRect().toJSON();
-      return { pane: box("#pages-thumbs"), editor: box("#doc-editor"), ruler: box("#h-ruler") };
-    });
-    assert.ok(boxes.pane.width > 100 && boxes.pane.width < 200, `the column is about 148 px wide (${boxes.pane.width})`);
-    assert.ok(boxes.editor.left >= boxes.pane.right - 1, "the page starts right of the column");
-    assert.ok(boxes.ruler.left >= boxes.pane.right - 1, "the ruler starts right of the column");
+    const boxes = () =>
+      page.evaluate(() => {
+        const box = (selector) => {
+          const el = document.querySelector(selector);
+          const r = el.getBoundingClientRect().toJSON();
+          return { ...r, display: getComputedStyle(el).display };
+        };
+        return {
+          rulerShown: document.getElementById("app").dataset.docRuler !== "hidden",
+          pane: box("#pages-thumbs"),
+          editor: box("#doc-editor"),
+          scroll: box(".doc-scroll-container"),
+          ruler: box("#h-ruler"),
+        };
+      });
+    // PD-515: the ruler starts hidden, so the hidden state is about the thumbnails column and the page beside it.
+    const hidden = await boxes();
+    assert.equal(hidden.rulerShown, false, "the DOC ruler starts hidden");
+    assert.equal(hidden.ruler.display, "none", "a hidden ruler has no layout box");
+    assert.ok(hidden.pane.width > 100 && hidden.pane.width < 200, `the column is about 148 px wide (${hidden.pane.width})`);
+    assert.ok(Math.abs(hidden.scroll.left - hidden.pane.right) <= 1, `the page column starts right beside the thumbnails (${hidden.scroll.left} vs ${hidden.pane.right})`);
+    assert.ok(hidden.editor.left >= hidden.pane.right - 1, "the page starts right of the column");
+    // Turning the ruler on keeps it right of the thumbnails column, aligned with the page column.
+    await page.evaluate(() => document.getElementById("btn-doc-status-ruler").click());
+    await page.waitForFunction(() => document.getElementById("app").dataset.docRuler !== "hidden");
+    await page.waitForFunction(() => getComputedStyle(document.getElementById("h-ruler")).display !== "none");
+    const shown = await boxes();
+    assert.equal(shown.rulerShown, true, "the ruler appears when toggled on");
+    assert.equal(shown.ruler.display, "block", "the ruler is laid out");
+    assert.ok(shown.ruler.left >= shown.pane.right - 1, "the ruler starts right of the column");
+    assert.ok(Math.abs(shown.ruler.left - shown.scroll.left) <= 1, `the ruler shares the page column's left edge (${shown.ruler.left} vs ${shown.scroll.left})`);
+    assert.ok(shown.scroll.top >= shown.ruler.bottom - 1, "the page starts below the ruler");
+    assert.ok(shown.editor.left >= shown.pane.right - 1, "the page stays right of the column");
     await page.click("#pages-thumbs-list .pages-thumb:nth-child(3)");
     await page.waitForFunction(() => document.querySelector('#pages-thumbs-list .pages-thumb[aria-current="page"]')?.dataset.page);
     await page.click("#btn-pages-thumbs-close");

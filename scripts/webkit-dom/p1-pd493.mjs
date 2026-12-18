@@ -68,7 +68,7 @@ export const docP1Pd493Steps = [
     await page.waitForSelector("#doc-context-menu:not([hidden])");
     const tocCtx = await ctxLabels();
     assert.equal(tocCtx.labels.includes("하이퍼링크 제거"), false);
-    assert.ok(tocCtx.labels.includes("복사"));
+    assert.ok(tocCtx.labels.includes("복사하기"), "the reference DOC context menu labels copy as 복사하기");
 
     await page.keyboard.press("Escape");
     assert.equal(await page.evaluate(() => document.getElementById("doc-context-menu").hidden), true);

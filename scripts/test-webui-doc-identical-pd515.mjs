@@ -37,6 +37,18 @@ test("DOC 삽입 탭: 클립아트·단락의 첫 문자 장식·날짜 및 시�
   assert.equal(ribbon(h.document, "단락의 첫 문자 장식").disabled, true, "빈 문단에서는 단락 첫 문자 장식이 비활성");
   assert.equal(ribbon(h.document, "표").querySelector(".eo-ribbon-btn-caret") !== null, true);
   assert.equal(ribbon(h.document, "클립아트").querySelector(".eo-ribbon-btn-caret"), null);
+  const equation = ribbon(h.document, "수식");
+  assert.equal(equation.dataset.eoRibbonMenu, "doc.equation-gallery", "수식 caret opens the merged gallery");
+  assert.equal(equation.getAttribute("aria-haspopup"), "menu");
+  assert.equal(equation.getAttribute("aria-expanded"), "false");
+  h.userClick(equation.querySelector(".eo-ribbon-btn-caret"));
+  await flushAsyncTurns(4);
+  assert.equal(h.document.getElementById("doc-math-gallery").hidden, false);
+  assert.equal(ribbon(h.document, "수식").getAttribute("aria-expanded"), "true");
+  h.userClick(ribbon(h.document, "수식").querySelector(".eo-ribbon-btn-caret"));
+  await flushAsyncTurns(4);
+  assert.equal(h.document.getElementById("doc-math-gallery").hidden, true);
+  assert.equal(ribbon(h.document, "수식").getAttribute("aria-expanded"), "false");
 });
 
 test("DOC 삽입 탭: 초기 빈 문서에서도 단락의 첫 문자 장식이 비활성이고 문단 텍스트에 따라 바뀐다", async () => {

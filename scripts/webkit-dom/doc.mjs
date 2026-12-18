@@ -600,14 +600,17 @@ export const docSteps = [
     assert.equal(await frame.evaluate(() => document.querySelector("math-field").value), "\\frac{a+1}{2}+\\sqrt[3]{x}");
     await page.click("#btn-doc-math-inline-cancel");
     await page.waitForSelector("#doc-math-inline-panel[hidden]", { state: "attached" });
-    // Equation gallery preset inserts cleanly in place through the visible ribbon command
+    // Equation gallery preset inserts cleanly in place through the visible 수식 dropdown caret (PD-515: one button).
     await page.click('.eo-ribbon-tab[data-ribbon-tab="insert"]');
-    const galleryCommand = '#eo-ribbon-tab-body .eo-ribbon-btn[aria-label="수식 갤러리"]';
-    await page.waitForSelector(galleryCommand, { state: "visible" });
-    await page.click(galleryCommand);
+    const equationCommand = '#eo-ribbon-tab-body .eo-ribbon-btn[aria-label="수식"]';
+    await page.waitForSelector(equationCommand, { state: "visible" });
+    assert.equal(await page.$('#eo-ribbon-tab-body .eo-ribbon-btn[aria-label="수식 갤러리"]'), null, "the separate gallery button is merged into the equation dropdown");
+    await page.click(`${equationCommand} .eo-ribbon-btn-caret`);
     await page.waitForSelector("#doc-math-gallery:not([hidden])");
+    assert.equal(await page.getAttribute(equationCommand, "aria-expanded"), "true");
     await page.click('#doc-math-gallery [data-eq-preset="quadratic"]');
     await page.waitForFunction(() => document.querySelectorAll("#doc-editor .eo-math").length === 2);
+    assert.equal(await page.getAttribute(equationCommand, "aria-expanded"), "false");
     assert.deepEqual(await page.evaluate(() => window.__violations), [], "the shell page has no policy violation");
   }],
 

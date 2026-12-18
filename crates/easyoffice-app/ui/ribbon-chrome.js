@@ -40,6 +40,7 @@
     target,
     dropdown: Boolean(options && options.dropdown),
     needs: (options && options.needs) || "",
+    dropdownCommand: (options && options.dropdownCommand) || "",
   });
   const group = (label, items) => ({ label, items });
 
@@ -79,7 +80,7 @@
           cmd("날짜 및\n시간", "datetime", MENU("insert-datetime"), { dropdown: true }),
         ]),
         group("기호", [
-          cmd("수식", "equation", COMMAND("doc.insert-equation"), { dropdown: true }),
+          cmd("수식", "equation", COMMAND("doc.insert-equation"), { dropdown: true, dropdownCommand: "doc.equation-gallery" }),
           cmd("기호", "symbols", TOOLBAR("data-studio-cmd", "mod-symbol"), { dropdown: true }),
         ]),
         group("배경", [
@@ -586,9 +587,19 @@
             caret.setAttribute("aria-hidden", "true");
             caret.appendChild(el("span", "eo-chevron"));
             btn.appendChild(caret);
+            if (item.dropdownCommand) {
+              btn.dataset.eoRibbonMenu = item.dropdownCommand;
+              btn.setAttribute("aria-haspopup", "menu");
+              btn.setAttribute("aria-expanded", "false");
+            }
           }
-          btn.addEventListener("click", () => {
+          btn.addEventListener("click", (ev) => {
             const targetSelector = btn.dataset.eoRibbonTarget;
+            const menuCommand = btn.dataset.eoRibbonMenu;
+            if (menuCommand && ev.target?.closest?.(".eo-ribbon-btn-caret")) {
+              host.__EASYOFFICE_COMMAND_REGISTRY__?.tryRun?.(menuCommand, { button: btn });
+              return;
+            }
             if (String(targetSelector || "").startsWith("eo-action:")) {
               host.__EASYOFFICE_RIBBON_TABS__?.runAction?.(targetSelector.slice(10), btn);
               return;

@@ -932,6 +932,21 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
 .doc-studio-grid:has(> #pages-thumbs:not([hidden])) > #pages-inspector {
   grid-column: 4;
 }
+/* PD-515: with the ruler hidden by default the thumbnails column takes the first track and the page the second. */
+#app[data-doc-ruler="hidden"] .doc-studio-grid:has(> #pages-thumbs:not([hidden])) {
+  grid-template-columns: 148px minmax(0, 1fr);
+}
+#app[data-doc-ruler="hidden"] .doc-studio-grid:has(> #pages-thumbs:not([hidden])):has(> #doc-review-pane:not([hidden])),
+#app[data-doc-ruler="hidden"] .doc-studio-grid:has(> #pages-thumbs:not([hidden])):has(> #pages-inspector:not([hidden])) {
+  grid-template-columns: 148px minmax(0, 1fr) 260px;
+}
+#app[data-doc-ruler="hidden"] .doc-studio-grid:has(> #pages-thumbs:not([hidden])) > .doc-scroll-container {
+  grid-column: 2;
+}
+#app[data-doc-ruler="hidden"] .doc-studio-grid:has(> #pages-thumbs:not([hidden])) > #doc-review-pane,
+#app[data-doc-ruler="hidden"] .doc-studio-grid:has(> #pages-thumbs:not([hidden])) > #pages-inspector {
+  grid-column: 3;
+}
 .pages-thumbs {
   grid-column: 1;
   grid-row: 1 / -1;

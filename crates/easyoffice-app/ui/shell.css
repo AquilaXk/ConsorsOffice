@@ -1691,6 +1691,7 @@ input[type="radio"]:disabled:checked { background: var(--ui-surface-muted); }
 }
 .eo-ribbon-btn-caret,
 .eo-ribbon-caret { display: inline-flex; align-items: center; justify-content: center; color: var(--ui-text-muted); pointer-events: none; }
+.eo-ribbon-btn[data-eo-ribbon-menu] .eo-ribbon-btn-caret { pointer-events: auto; }
 .eo-ribbon-btn-caret,
 .eo-ribbon-caret { position: absolute; right: var(--space-1); bottom: 0; }
 .eo-ribbon-btn-caret .eo-chevron,

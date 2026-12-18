@@ -691,6 +691,9 @@
     const btn = document?.getElementById("btn-doc-equation-gallery");
     if (menu) menu.hidden = true;
     btn?.setAttribute("aria-expanded", "false");
+    for (const trigger of document?.querySelectorAll?.('.eo-ribbon-btn[data-eo-ribbon-menu="doc.equation-gallery"]') || []) {
+      trigger.setAttribute("aria-expanded", "false");
+    }
   }
 
   function install(env0) {
@@ -836,14 +839,13 @@
     const toggleGallery = (triggerEl) => {
       if (!galMenu) return false;
       const open = galMenu.hidden;
+      const ribbonTrigger = triggerEl?.closest?.(".eo-ribbon-btn")
+        || document.querySelector('.eo-ribbon-btn[data-eo-ribbon-menu="doc.equation-gallery"]');
       if (open) {
         const split = document.getElementById("doc-equation-split") || galBtn;
         let rect = screenRect(split);
         if (!rect || !(rect.height > 0)) {
-          const trigger = triggerEl?.closest?.(".eo-ribbon-btn")
-            || document.activeElement?.closest?.(".eo-ribbon-btn")
-            || document.querySelector('.eo-ribbon-btn[data-eo-command="doc.equation-gallery"]');
-          rect = screenRect(trigger || galBtn);
+          rect = screenRect(ribbonTrigger || document.activeElement?.closest?.(".eo-ribbon-btn") || galBtn);
         }
         if (rect && rect.height > 0) {
           const vw = host.innerWidth || 1280;
@@ -853,6 +855,7 @@
       }
       galMenu.hidden = !open;
       galBtn?.setAttribute("aria-expanded", String(open));
+      ribbonTrigger?.setAttribute("aria-expanded", String(open));
       return true;
     };
     galBtn?.addEventListener("click", (ev) => {
@@ -877,7 +880,7 @@
     });
     document?.addEventListener?.("click", (ev) => {
       if (!galMenu || galMenu.hidden) return;
-      if (!ev.target?.closest?.("#doc-equation-split, [data-eo-command='doc.equation-gallery']")) closeGallery(document);
+      if (!ev.target?.closest?.("#doc-equation-split, [data-eo-command='doc.equation-gallery'], [data-eo-ribbon-menu='doc.equation-gallery']")) closeGallery(document);
     });
     document?.addEventListener?.("keydown", (ev) => {
       if (ev.key === "Escape" && galMenu && !galMenu.hidden) closeGallery(document);

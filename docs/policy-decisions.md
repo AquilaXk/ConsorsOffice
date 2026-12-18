@@ -8941,3 +8941,16 @@
 - **Alternatives rejected** 참조에 없는 단추를 더 두지 않기(PD-514 보고서의 남은 항목을 다시 QA에 넘김), 클립아트를 외부 에셋으로 채우기(클린룸·번들 정책 위반), 맞춤법·번역을 빈 단추로 두기(죽은 단추 금지), AI 도구 탭을 비운 채 두기(번역 기능은 이미 동작), 눈금자 기본 표시 유지(참조 기본 화면과 불일치).
 - **Verified by** `node --test` 전체, 고정 Rust 1.93.1 fmt·clippy·test, 실 WebKit `.scratch/run-uxfix.mjs`·`EO_ONLY=ribbonhome2`·`EO_ONLY=phase4`, `.scratch/shots-identical-doc/{before,after}/` 라이트·다크 캡처와 `.scratch/report-identical-doc.md`.
 - **Revisit when** QA가 AI 도구 탭의 예외 범위·클립아트 종류·펜 저장 형식을 조정하거나, 참조 앱이 눈금자 기본 표시·페이지 설정 구성을 바꿀 때.
+
+## PD-518: DOC 수식 갤러리 드롭다운 화살표와 숨긴 눈금자의 썸네일 배치
+
+- **Status** Proposed (QA 시각 승인 대기). UI: `crates/easyoffice-app/ui/{ribbon-chrome.js,shell.css,doc-math-edit.js,content.css}`, 시험: `scripts/{test-webui-doc-identical-pd515.mjs,webkit-dom/doc.mjs,webkit-dom/pages-pd453.mjs,webkit-dom/ga-p0-pd494.mjs,webkit-dom/p1-pd493.mjs,webkit-dom/phase5-surfaces.mjs}`, 문서: `docs/policy-decisions.md`.
+- **Context** PD-515 구현은 DOC 삽입 탭에서 `수식 갤러리` 단추를 빼고 `수식` 단추에만 드롭다운 표식을 남겼지만, 아래 화살표와 갤러리 메뉴를 연결하지 않아 보이는 리본에서 수식 갤러리를 열 수 없었다. 또 눈금자를 기본 숨김으로 바꾼 Pages 창에서 페이지 썸네일 열 옆에 숨은 눈금자 폭 20px이 빈 채로 남았다.
+- **Decision (`PD-518`)**
+  1. **수식 드롭다운**: DOC 삽입 탭 `수식` 단추의 아래 화살표(`.eo-ribbon-btn-caret`)는 기존 `#doc-math-gallery`를 열고 닫는다. 단추 본문은 기존처럼 제자리 수식 편집(`doc.insert-equation`)을 연다. 리본 단추의 드롭다운 명령은 `data-eo-ribbon-menu="doc.equation-gallery"`와 `aria-haspopup="menu"`·`aria-expanded`로 표시하고, 메뉴를 닫을 때 `aria-expanded`를 되돌린다.
+  2. **숨긴 눈금자와 썸네일 열**: Pages 창에서 페이지 썸네일을 열었고 눈금자가 숨겨져 있으면 본문 열은 썸네일 열 바로 오른쪽(2번째 열)에서 시작한다. 오른쪽 검토 창·포맷 속성 창이 있으면 그 창은 3번째 열에 둔다. 눈금자를 켜면 PD-515의 기존 열 배치(썸네일 148px, 눈금자 20px, 본문, 오른쪽 창 260px)로 돌아간다.
+- **Why** 참조 화면의 DOC 삽입 탭에는 `수식` 드롭다운 하나만 있고 갤러리를 다시 쓸 수 있어야 한다. 숨긴 눈금자는 아무것도 그리지 않으므로 폭을 차지하면 본문이 썸네일 열에서 20px 떨어진다.
+- **Trade-offs** 리본 `수식` 단추는 본문 클릭과 화살표 클릭이 서로 다른 명령을 실행한다. 화살표는 시각 표식만 있던 기존 `shell.css`의 `pointer-events: none`을 드롭다운 단추에 한해서 푼다.
+- **Alternatives rejected** 레거시 메뉴 DOM의 숨은 갤러리 항목을 시험에서 직접 누르기(보이는 경로 없음), `수식` 단추 전체를 갤러리 전용으로 바꾸기(Alt+=와 같은 제자리 수식 진입 동작을 클릭에서 잃음), 숨긴 눈금자의 빈 열을 그대로 두기(썸네일 열 옆 20px 여백).
+- **Verified by** 로컬 재현 5건과 수정 뒤 해당 단계 5건 통과, `node --test scripts/test-webui-doc-identical-pd515.mjs`, 전체 검증은 `.scratch/report-ci-webkit-dom-1218.md`에 적는다.
+- **Revisit when** 참조 화면의 `수식` 단추가 갤러리만 여는 드롭다운으로 바뀌거나, Pages 창에서 눈금자 기본 표시를 다시 결정할 때.

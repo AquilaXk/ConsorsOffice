@@ -85,13 +85,14 @@
       // The ribbon chrome hides the legacy menus: use its visible home shape gallery tile first, and the menu only without it.
       const ribbonMode = () => document.getElementById("app")?.dataset.eoRibbonChrome === "true";
       const ribbonTab = () => document.querySelector('.eo-ribbon-tab[data-ribbon-tab="home"]');
-      const ribbonItem = () => document.querySelector('#eo-ribbon-tab-body .eo-shape-tile[data-shape="textbox"]')
+      const homeToolbar = () => document.getElementById("slide-toolbar");
+      const ribbonItem = () => document.querySelector('#slide-toolbar .eo-shape-tile[data-shape="textbox"]')
         || document.querySelector('.eo-shape-tile[data-shape="textbox"]');
       const menuTitle = () => document.querySelector('[data-menu="insert-object"] > .menu-title');
       const menuItem = () => document.querySelector('[data-menu="insert-object"] [data-slide-act="insert-textbox"]');
       const insertSteps = ribbonMode()
         ? [
-            { act: "click", label: "홈 탭", find: ribbonTab, expect: () => { const body = document.getElementById("eo-ribbon-tab-body"); const item = ribbonItem(); return Boolean(body && !body.hidden && item && item.getBoundingClientRect().height > 0); } },
+            { act: "click", label: "홈 탭", find: ribbonTab, expect: () => { const app = document.getElementById("app"); const toolbar = homeToolbar(); const item = ribbonItem(); return Boolean(app?.dataset.eoRibbonTab === "home" && toolbar && toolbar.getBoundingClientRect().height > 0 && item && toolbar.contains(item) && item.getBoundingClientRect().height > 0); } },
             { act: "click", label: "텍스트 상자", find: ribbonItem, expect: () => layerCards().length === before + 1 },
           ]
         : [

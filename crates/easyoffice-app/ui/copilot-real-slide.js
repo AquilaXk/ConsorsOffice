@@ -1,7 +1,7 @@
 // 직접 썼다(PD-392): 슬라이드(SLIDE)의 연산을 실제 화면 조작 단계로 바꾸는 표다. 실행은 `copilot-real.js`가 맡는다. 메뉴 항목은 data 속성으로 찾는다.
 //
 //   slide.add(title[, body])     : 새 슬라이드 단추를 누르고(click) → 제목 칸을 눌러 글을 치고(type) → 본문 칸을 눌러 친다 → 무대를 눌러 확정   기대: 슬라이드 제목·본문 = 쓴 글
-//   slide.add_element(textbox)   : 삽입 메뉴의 텍스트 상자 항목을 눌러 상자를 만들고 → 상자를 끌어 옮기고(drag) → 모서리를 끌어 키우고
+//   slide.add_element(textbox)   : 홈 리본 도형 갤러리의 텍스트 상자 타일을 눌러 상자를 만들고 → 상자를 끌어 옮기고(drag) → 모서리를 끌어 키우고
 //                                  → 두 번 눌러 글 편집으로 들어가 전체 선택 후 글을 친다                                             기대: 상자의 자리·크기·글 = 연산의 값
 //
 // 다른 개체(도형·그림·표·차트), 레이아웃·전환·노트·개체 목록 교체, 서식이 붙은 글상자, 현재 슬라이드가 아닌 슬라이드의 변경은 내부 경로로 적용한다. 상자의 자리와 크기는 끈
@@ -82,16 +82,16 @@
       const near = (a, b) => Math.abs(Number(a) - Number(b)) <= SLACK;
       const card = () => layerCards().at(-1);
       const editor = () => card()?.querySelector(".slide-el-textbox");
-      // The ribbon chrome hides the legacy menus: use its visible insert tab and command first, and the menu only without it.
+      // The ribbon chrome hides the legacy menus: use its visible home shape gallery tile first, and the menu only without it.
       const ribbonMode = () => document.getElementById("app")?.dataset.eoRibbonChrome === "true";
-      const ribbonTab = () => document.querySelector('.eo-ribbon-tab[data-ribbon-tab="insert"]');
-      const ribbonItem = () => host.__EASYOFFICE_COMMAND_REGISTRY__?.elementFor?.("slide.insert-textbox")
-        || document.querySelector('#eo-ribbon-tab-body .eo-ribbon-btn[aria-label="텍스트 상자"]');
+      const ribbonTab = () => document.querySelector('.eo-ribbon-tab[data-ribbon-tab="home"]');
+      const ribbonItem = () => document.querySelector('#eo-ribbon-tab-body .eo-shape-tile[data-shape="textbox"]')
+        || document.querySelector('.eo-shape-tile[data-shape="textbox"]');
       const menuTitle = () => document.querySelector('[data-menu="insert-object"] > .menu-title');
       const menuItem = () => document.querySelector('[data-menu="insert-object"] [data-slide-act="insert-textbox"]');
       const insertSteps = ribbonMode()
         ? [
-            { act: "click", label: "삽입 탭", find: ribbonTab, expect: () => { const body = document.getElementById("eo-ribbon-tab-body"); const item = ribbonItem(); return Boolean(body && !body.hidden && item && item.getBoundingClientRect().height > 0); } },
+            { act: "click", label: "홈 탭", find: ribbonTab, expect: () => { const body = document.getElementById("eo-ribbon-tab-body"); const item = ribbonItem(); return Boolean(body && !body.hidden && item && item.getBoundingClientRect().height > 0); } },
             { act: "click", label: "텍스트 상자", find: ribbonItem, expect: () => layerCards().length === before + 1 },
           ]
         : [

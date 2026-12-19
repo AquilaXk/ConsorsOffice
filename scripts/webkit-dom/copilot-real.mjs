@@ -50,7 +50,7 @@ export const probe = (page) => page.evaluate(() => {
       // The text of an editable area comes in through the browser's own insert command, whose events are trusted: those two are kept too.
       if (event.isTrusted && type !== "beforeinput" && type !== "input") return;
       const r = event.target?.getBoundingClientRect?.();
-      log.push({ type, x: event.clientX, y: event.clientY, key: event.key ?? null, data: event.data ?? null, tag: event.target?.tagName, cmd: event.target?.closest?.("[data-studio-menu-cmd]")?.dataset.studioMenuCmd || "", act: event.target?.closest?.("[data-sheet-act]")?.dataset.sheetAct || "", numFmt: event.target?.closest?.("[data-sheet-numfmt]")?.dataset.sheetNumfmt || "", ribbon: event.target?.closest?.(".eo-ribbon-btn")?.getAttribute("aria-label") || "", id: event.target?.closest?.("[id]")?.id || "", rect: r ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null });
+      log.push({ type, x: event.clientX, y: event.clientY, key: event.key ?? null, data: event.data ?? null, tag: event.target?.tagName, cmd: event.target?.closest?.("[data-studio-menu-cmd]")?.dataset.studioMenuCmd || "", act: event.target?.closest?.("[data-sheet-act]")?.dataset.sheetAct || "", numFmt: event.target?.closest?.("[data-sheet-numfmt]")?.dataset.sheetNumfmt || "", ribbon: event.target?.closest?.(".eo-ribbon-btn, .eo-shape-tile")?.getAttribute("aria-label") || "", id: event.target?.closest?.("[id]")?.id || "", rect: r ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null });
     }, true);
   }
 });
@@ -522,12 +522,12 @@ function closeEnough(a, b) {
 const BOX = { kind: "textbox", x: 120, y: 160, w: 360, h: 90, text: "포인터가 만든 글상자" };
 
 export const copilotRealSlideSteps = [
-  ["SLIDE: the pointer opens the insert menu, presses 텍스트 상자, drags the box and its corner to the place and types into it, and one undo removes it", async (page) => {
+  ["SLIDE: the pointer presses the home ribbon shape gallery's 텍스트 상자, drags the box and its corner to the place and types into it, and one undo removes it", async (page) => {
     await probe(page);
     const op = { op: "slide.add_element", element: BOX };
     await askCopilot(page, "글상자를 넣어 주세요", [[op]]);
     await acceptChange(page);
-    // (3) the box's text arrives in pieces (the menu item put "텍스트 상자" there first, the typing replaces it)
+    // (3) the box's text arrives in pieces (the shape tile put "텍스트" there first, the typing replaces it)
     await waitPartial(page, (full) => {
       const t = document.querySelector("#slide-canvas-layer .slide-el-textbox")?.textContent || "";
       return t.length > 0 && t.length < full.length && full.startsWith(t);
@@ -536,7 +536,7 @@ export const copilotRealSlideSteps = [
     const log = await eventLog(page);
     const item = log.find((e) => e.type === "click" && (e.ribbon === "텍스트 상자" || e.tag === "SPAN" || e.tag === "DIV"));
     assert.ok(item, "a menu item was pressed: " + JSON.stringify(await why(page)));
-    assert.ok(log.some((e) => e.type === "click" && e.ribbon === "텍스트 상자"), "the visible insert ribbon command was pressed");
+    assert.ok(log.some((e) => e.type === "click" && e.ribbon === "텍스트 상자"), "the visible home ribbon shape tile was pressed");
     assertPressesInside(log, 3);
     assert.equal((await why(page)).failure, null, "the pointer finished the whole answer by hand");
     assert.equal(await page.isVisible('#copilot-thread button[data-copilot-action="keep"]'), true, "the draft keeps 유지 after the pointer finishes");

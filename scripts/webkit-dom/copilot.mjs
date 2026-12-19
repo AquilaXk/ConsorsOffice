@@ -144,7 +144,7 @@ export const copilotSlideSteps = [
     await acceptChange(page);
     assert.equal(await page.textContent(`${CURSOR} .eo-copilot-label`), "코파일럿");
     // The box stands where the answer says, as a share of the stage, and the selection is drawn over exactly that box.
-    // (The box the insert menu makes holds a default text first: wait for a part of the answer's own text.)
+    // (The box the home shape tile makes holds a default text first: wait for a part of the answer's own text.)
     await page.waitForFunction((full) => {
       const t = document.querySelector("#slide-canvas-layer .slide-el-textbox")?.textContent || "";
       return t.length > 0 && t.length < full.length && full.startsWith(t);

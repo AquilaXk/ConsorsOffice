@@ -22,6 +22,8 @@ import { withBusyCursor } from '@/view/busy-cursor';
 import { showHmlImportWarning } from '@/ui/hml-import-warning';
 import { showToast } from '@/ui/toast';
 import { isDocumentOpenCancelled, loadDocumentForOpen } from './password-open.ts';
+import { isWasmTrap } from './wasm-guard.ts';
+import { dropTrappedDocument } from '../core/wasm-bridge-recovery.ts';
 import { refreshCodeFields, type CodeFieldEngine } from '../command/date-time-model.ts';
 import { t } from '@/i18n/index.ts';
 
@@ -307,6 +309,13 @@ export function createOpenPipeline(deps: OpenPipelineDeps): OpenPipeline {
         await initializeDocument(docInfo, t('ui.sbMessage.newDocPages', { p1: docInfo.pageCount }));
       });
     } catch (error) {
+      if (isWasmTrap(error)) {
+        // The bridge published the half-built handle before the trap; drop it so the RPC guard's
+        // recovery and later calls reach a fresh document instead of the trapped one, and let the
+        // failing request reject with the engine's own error.
+        dropTrappedDocument(wasm);
+        throw error;
+      }
       msg.textContent = `새 문서 생성 실패: ${error}`;
       console.error('[main] 새 문서 생성 실패:', error);
     }

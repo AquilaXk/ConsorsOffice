@@ -1152,7 +1152,11 @@ test("wasm guard: a trap restores the last opened document and still rejects the
   globalThis.window = { dispatchEvent: (event) => { events.push(event.type); return true; } };
   try {
     const wasm = {
-      releaseDocument: () => calls.push("release"),
+      doc: { free: () => calls.push("free") },
+      releaseDocument: () => {
+        if (wasm.doc) throw new Error("recursive use of an object detected which would lead to unsafe aliasing in rust");
+        calls.push("release");
+      },
       loadDocument: (bytes, fileName) => calls.push(["load", [...bytes], fileName]),
       createNewDocument: () => calls.push("blank"),
     };
@@ -1164,7 +1168,7 @@ test("wasm guard: a trap restores the last opened document and still rejects the
     }, { wasm, refreshDocument: () => { refreshes += 1; } });
     await guarded.loadFile(new Uint8Array([1, 2, 3]), "sample.hwp");
     await assert.rejects(guarded.pageCount(), /RuntimeError: unreachable/);
-    assert.deepEqual(calls, ["release", ["load", [1, 2, 3], "sample.hwp"]]);
+    assert.deepEqual(calls, ["free", "release", ["load", [1, 2, 3], "sample.hwp"]], "the trapped handle is detached before releaseDocument runs");
     assert.equal(refreshes, 1);
     assert.deepEqual(events, ["eo-wasm-recovery"]);
     const recorded = globalThis.window.__eoWasmRecoveries;
@@ -1176,6 +1180,82 @@ test("wasm guard: a trap restores the last opened document and still rejects the
     if (previousWindow === undefined) delete globalThis.window;
     else globalThis.window = previousWindow;
   }
+});
+
+test("wasm guard: a retry after a failed reload drops the half-built handle, and a failed blank drops it too", async () => {
+  const { guardEmbedRpcHandlers } = await import("../apps/hwp-studio/src/embed/wasm-guard.ts");
+  const previousWindow = globalThis.window;
+  globalThis.window = { dispatchEvent: () => true };
+  try {
+    const calls = [];
+    const wasm = {
+      releaseDocument: () => calls.push("release"),
+      loadDocument: () => { calls.push("load"); throw new Error("RuntimeError: Out of bounds memory access"); },
+      createNewDocument: () => { calls.push("blank"); throw new Error("RuntimeError: unreachable"); },
+    };
+    const guarded = guardEmbedRpcHandlers({
+      loadFile: async () => ({ pageCount: 1 }),
+      pageCount: async () => { throw new Error("RuntimeError: unreachable"); },
+      ready: async () => true,
+    }, { wasm, refreshDocument: () => calls.push("refresh") });
+    await guarded.loadFile(new Uint8Array([1, 2, 3]), "sample.hwp");
+    await assert.rejects(guarded.pageCount(), /RuntimeError: unreachable/);
+    assert.deepEqual(calls, ["release", "load", "release", "blank", "release"], "every failed attempt releases its handle");
+    const recorded = globalThis.window.__eoWasmRecoveries.at(-1);
+    assert.equal(recorded.restored, "failed");
+    assert.equal(await guarded.ready(), true, "the next call is not stuck on a trapped handle");
+
+    const second = [];
+    const healthyBlank = {
+      releaseDocument: () => second.push("release"),
+      loadDocument: () => { second.push("load"); throw new Error("RuntimeError: unreachable"); },
+      createNewDocument: () => second.push("blank"),
+    };
+    const retried = guardEmbedRpcHandlers({
+      loadFile: async () => ({ pageCount: 1 }),
+      pageCount: async () => { throw new Error("RuntimeError: unreachable"); },
+    }, { wasm: healthyBlank, refreshDocument: () => second.push("refresh") });
+    await retried.loadFile(new Uint8Array([1]), "sample.hwp");
+    await assert.rejects(retried.pageCount(), /RuntimeError: unreachable/);
+    assert.deepEqual(second, ["release", "load", "release", "blank", "refresh"]);
+    assert.equal(globalThis.window.__eoWasmRecoveries.at(-1).restored, "blank");
+  } finally {
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+  }
+});
+
+test("wasm guard: a new-document trap rejects the RPC and drops the published handle", () => {
+  const pipeline = readText(path.join(REPO, "apps/hwp-studio/src/embed/open-pipeline.ts"));
+  assert.match(pipeline, /if \(isWasmTrap\(error\)\) \{[\s\S]*?dropTrappedDocument\(wasm\);[\s\S]*?throw error;/);
+  assert.match(pipeline, /import \{ isWasmTrap \} from '\.\/wasm-guard\.ts';/);
+  assert.match(pipeline, /import \{ dropTrappedDocument \} from '\.\.\/core\/wasm-bridge-recovery\.ts';/);
+});
+
+test("wasm recovery: a trapped document handle is detached before releaseDocument touches it", async () => {
+  const { dropTrappedDocument } = await import("../apps/hwp-studio/src/core/wasm-bridge-recovery.ts");
+  const calls = [];
+  const wasm = {
+    doc: {
+      free: () => {
+        calls.push("free");
+        throw new Error("recursive use of an object detected which would lead to unsafe aliasing in rust");
+      },
+    },
+    releaseDocument: () => {
+      calls.push(["release", wasm.doc]);
+      if (wasm.doc) throw new Error("recursive use of an object detected which would lead to unsafe aliasing in rust");
+    },
+  };
+  dropTrappedDocument(wasm);
+  assert.deepEqual(calls, ["free", ["release", null]], "the handle is gone before resources are released");
+  assert.equal(wasm.doc, null);
+});
+
+test("the editor installs the engine panic hook after the WASM module is initialised", () => {
+  const main = readText(path.join(REPO, "apps/hwp-studio/src/main.ts"));
+  assert.match(main, /import \{ HwpDocument, init_panic_hook \} from '@wasm\/rhwp\.js';/);
+  assert.match(main, /await wasm\.initialize\(\);[\s\S]{0,400}?init_panic_hook\(\);/);
 });
 
 test("host fonts: a request ends on abort and on timeout, and leaves nothing waiting", async () => {

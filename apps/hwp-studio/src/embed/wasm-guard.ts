@@ -5,6 +5,7 @@
 // request still rejects and the event is recorded so no test can pass over a recovery.
 import type { EmbedRpcHandlers } from './rpc-router.ts';
 import type { WasmBridge } from '@/core/wasm-bridge';
+import { dropTrappedDocument } from '../core/wasm-bridge-recovery.ts';
 
 export interface WasmRecoveryEvent {
   at: string;
@@ -43,6 +44,10 @@ export function isWasmTrap(error: unknown): boolean {
   return TRAP_PATTERNS.some((pattern) => text.includes(pattern));
 }
 
+function releaseQuietly(wasm: WasmBridge): void {
+  dropTrappedDocument(wasm);
+}
+
 let queueTail: Promise<unknown> = Promise.resolve();
 
 function serialize<T>(operation: () => Promise<T> | T): Promise<T> {
@@ -74,7 +79,10 @@ export function guardEmbedRpcHandlers(
     if (recovering) return;
     recovering = true;
     try {
-      options.wasm.releaseDocument();
+      // Detach the trapped handle before releaseDocument touches it: releasing font resources calls
+      // back into the document, and a trapped handle throws "recursive use of an object" there,
+      // leaving the poisoned handle parked for every later call.
+      releaseQuietly(options.wasm);
       try {
         if (lastDocument) {
           options.wasm.loadDocument(lastDocument.bytes.slice(), lastDocument.fileName);
@@ -85,8 +93,16 @@ export function guardEmbedRpcHandlers(
         }
       } catch (reopenError) {
         console.error('[hwp-wasm-recovery] reopening the last document failed', reopenError);
-        options.wasm.createNewDocument();
-        event.restored = 'blank';
+        // A trap inside createNewDocument leaves its half-built handle in the bridge, and a trapped
+        // handle answers every later call with "recursive use of an object". Drop it before retrying.
+        releaseQuietly(options.wasm);
+        try {
+          options.wasm.createNewDocument();
+          event.restored = 'blank';
+        } catch (blankError) {
+          releaseQuietly(options.wasm);
+          throw blankError;
+        }
       }
       await options.refreshDocument();
     } catch (restoreError) {

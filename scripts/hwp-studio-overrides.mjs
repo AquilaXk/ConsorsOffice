@@ -94,6 +94,9 @@ const OVERLAY_NON_OVERRIDE = new Set([
   "src/core/font-authoring-policy.ts",
   // ConsorsOffice-only module: the nine static Pretendard catalog names served by the one variable file (PD-298).
   "src/core/pretendard-variable.ts",
+  // ConsorsOffice-only module (PD-529): detaches a trapped WASM document handle before the upstream
+  // releaseDocument touches it, so the poisoned handle cannot stay parked in the bridge.
+  "src/core/wasm-bridge-recovery.ts",
   "src/ui/toolbar-popup.ts",
   "src/ui/custom-select.ts",
   "src/ui/color-picker.ts",

@@ -148,7 +148,14 @@ async function runStep(browser, { baseUrl, captureDir, module, name, body }) {
   const page = await context.newPage();
   page.setDefaultTimeout(STEP_TIMEOUT_MS);
   const log = [];
-  page.on("console", (msg) => log.push(`[${msg.type()}] ${msg.text()}`));
+  page.on("console", (msg) => {
+    const line = `[${msg.type()}] ${msg.text()}`;
+    log.push(line);
+    // Engine panics and recovery events must reach the job log, not only the failure capture.
+    if (msg.type() === "error" && (line.includes("panicked at") || line.includes("[hwp-wasm-recovery]"))) {
+      console.log(`     ${module.toLowerCase()}: ${line}`);
+    }
+  });
   page.on("pageerror", (err) => log.push(`[pageerror] ${err.message}`));
   const started = Date.now();
   try {

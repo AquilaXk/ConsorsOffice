@@ -9079,3 +9079,16 @@
 - **Alternatives rejected** 작업 제한만 믿기(60분 멈춤 반복), 런타임 관문 전체 삭제(확장 존재·서명 회귀 놓침), `qlmanage -t`를 무기한 백그라운드로 두기(고아 프로세스와 자원 누수), `timeout`/`gtimeout` 설치에 의존하기(호스팅 러너 이미지에 없는 도구를 가정).
 - **Verified by** `node --test scripts/test-macos-verification.mjs scripts/test-workflow-refs.mjs`, 명령 제한 시간 단위 시험(멈춘 자식 프로세스 종료와 오류 문구), 저장소 위생·커밋 메시지 가드. 실제 호스팅 macOS 러너의 `pluginkit`·`qlmanage` 결과는 push CI에서 확인한다.
 - **Revisit when** 호스팅 macOS 러너에서 `qlmanage -t`가 제한 시간 안에 안정적으로 끝나 렌더를 다시 강제할 수 있거나, 로컬·CI 모두에서 렌더를 검증할 다른 헤드리스 경로가 생길 때.
+
+## PD-525: 글꼴 고급 탭 공통 라벨 열과 텍스트 상자 크기 손잡이의 앱 소유 드래그
+
+- **Status** Accepted. UI: `crates/easyoffice-app/ui/{shell.css,doc-font-dialog.js,content.css,doc-text-box-format.js}`, 시험: `scripts/webkit-dom/doc.mjs`, 문서: `docs/policy-decisions.md`.
+- **Context** WebKitGTK Linux CI에서 글꼴 대화상자 고급 탭의 입력 상자 왼쪽이 `434.09375px`와 `427.59375px`로 6.5px 갈렸다. 또한 텍스트 상자 모서리 손잡이를 실제 마우스로 끌어도 크기가 `225px`에 머물렀다.
+- **Decision (`PD-525`)**
+  1. **글꼴 고급 탭 공통 라벨 열**: `#doc-font-pane-advanced`의 두 `.dialog-grid`가 `--doc-font-label-width` 하나를 공유한다. `doc-font-dialog.js`는 고급 탭을 보일 때 두 그리드의 첫 열 항목(일반 라벨은 Range 폭, 체크 상자는 입력 상자·간격·글자 폭의 합) 중 가장 넓은 폭과 `7.3em` 가운데 큰 값을 재어 그 변수에 넣는다. 두 그리드는 그 폭을 첫 열로 쓴다.
+  2. **텍스트 상자 크기 손잡이**: 브라우저의 `resize: both` 대신 앱이 `.eo-textbox::after` 끝 모서리 손잡이를 그리고 `doc-text-box-format.js`가 포인터 드래그로 `style.width`·`style.height`를 바꾼다. 세로쓰기 `vertical-rl`에서는 끝 모서리가 왼쪽 아래다. 최소 24px을 지키고, 손을 놓으면 `commitSizes`가 파일 한도(0.1cm~22in)로 맞춰 상자 데이터와 실행 취소 한 단계에 넣는다. 편집 제한 중에는 드래그도 막는다.
+- **Why** 두 그리드가 각자 `minmax(7.3em, auto)` 첫 열을 계산하면 글꼴 계량에 따라 열 폭이 달라진다. Linux WebKitGTK에서는 체크 상자 라벨이 기준 `87.6px`보다 6.5px 넓은 `94.1px`이 되어 두 그룹이 갈렸다. 네이티브 리사이즈 손잡이는 WebKitGTK에서 합성되지 않은 실제 포인터 드래그에도 상자 크기를 바꾸지 않았다. 플랫폼의 네이티브 위젯 동작에 기대지 않고 앱이 폭과 드래그를 소유하면 두 문제가 모두 사라진다.
+- **Trade-offs** 앱이 그린 손잡이는 네이티브 손잡이와 모양이 미세하게 다를 수 있고, 상자 끝 모서리 10px 안의 클릭은 텍스트 선택 대신 크기 조절로 동작한다.
+- **Alternatives rejected** 라벨 열을 고정 폭으로 박기(다른 글꼴에서 긴 라벨이 잘림), 플랫폼별 폭을 추측해 넣기(글꼴 교체 때 다시 어긋남), 네이티브 `resize`를 유지하고 WebKitGTK만 분기하기(다른 웹뷰의 동작 차이에 계속 기댐), 시험을 합성 이벤트로 바꿔 통과시키기(실제 드래그 회귀를 숨김).
+- **Verified by** `node --test scripts/test-webui-doc-parity-pd405.mjs scripts/test-webui-doc-pages-stage4-pd471.mjs`, 저장소 위생·디자인 가드, 전체 Node 스위트, WebKit DOM 4샤드의 글꼴 대화상자·텍스트 상자 서식 단계, `.scratch/report-webkit-linux-3.md`.
+- **Revisit when** 글꼴 대화상자 라벨이 여러 줄로 바뀌거나, 텍스트 상자에 회전·다중 모서리 손잡이가 생길 때.

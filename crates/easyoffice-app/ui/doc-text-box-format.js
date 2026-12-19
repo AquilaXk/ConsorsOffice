@@ -4,8 +4,8 @@
   // 서식 > 도형 서식… for the text box of the word processor window (PD-405): the fill, the outline (none, solid, dashed, dotted,
   // color, width) and the direction of the text, and the size the box is dragged to. The dialog is the 도형 서식 dialog of the slide
   // editor (`slide-format.js`, PD-394), reused as it is: its 채우기 and 선 sections are shown, its 그림자 and 회전 sections are
-  // hidden, and a 텍스트 방향 section is shown (the dialog marks which window opened it, `data-eo-owner`). The size is the browser's
-  // own grip at the corner of the box (`resize: both`, `content.css`); when the pointer is released the new size goes into
+  // hidden, and a 텍스트 방향 section is shown (the dialog marks which window opened it, `data-eo-owner`). The size is dragged
+  // with the app's corner grip at the end corner of the box (`content.css`); when the pointer is released the new size goes into
   // the box's data and into one undo step. What the box keeps (`doc-word-blocks.js` `boxLook`, `boxData`, `boxStyle`) is saved
   // as DOCX `v:shape` (`fillcolor`, `strokecolor`, `strokeweight`, `v:stroke dashstyle`, `layout-flow`) and read from there and from
   // `wps:spPr` (`a:solidFill`, `a:ln`, `a:prstDash`, `wps:bodyPr vert`). Reuse (구현 원칙 3단계): (1) no library edits a box on the
@@ -152,9 +152,10 @@
     const editor = document?.getElementById?.("doc-editor");
     if (!editor) return;
     let settling = null;
+    let dragging = false;
     const commit = () => {
       const runs = host.__EASYOFFICE_DOC_RUNS_UI__;
-      if (runs && editor.querySelector(".eo-textbox")) commitSizes(editor, runs);
+      if (!dragging && runs && editor.querySelector(".eo-textbox")) commitSizes(editor, runs);
     };
     const settle = () => {
       commit();
@@ -163,6 +164,51 @@
       Promise.resolve().then(commit);
       (host.requestAnimationFrame ?? ((fn) => host.setTimeout(fn, 16)))(commit);
     };
+    const GRIP_PX = 10;
+    const MIN_PX = 24;
+    editor.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== undefined && ev.button !== 0) return;
+      const box = ev.target?.closest?.(".eo-textbox");
+      if (!box || !editor.contains(box)) return;
+      const rect = box.getBoundingClientRect?.();
+      if (!rect || !(rect.width > 0) || !(rect.height > 0)) return;
+      const x = Number(ev.clientX) || 0;
+      const y = Number(ev.clientY) || 0;
+      const cornerLeft = box.style.writingMode === "vertical-rl";
+      const onCornerX = cornerLeft
+        ? x >= rect.left - GRIP_PX && x - rect.left <= GRIP_PX
+        : x <= rect.right + GRIP_PX && rect.right - x <= GRIP_PX;
+      if (!onCornerX || y < rect.bottom - GRIP_PX || y > rect.bottom + GRIP_PX) return;
+      if (host.__EASYOFFICE_DOC_REVIEW_PANE__?.isEditingBlocked?.(editor)) return;
+      ev.preventDefault?.();
+      ev.stopPropagation?.();
+      dragging = true;
+      const startW = Number.parseFloat(box.style.width) || rect.width;
+      const startH = Number.parseFloat(box.style.height) || rect.height;
+      const startX = x;
+      const startY = y;
+      let moved = false;
+      const onMove = (moveEv) => {
+        const dx = (Number(moveEv.clientX) || 0) - startX;
+        const dy = (Number(moveEv.clientY) || 0) - startY;
+        const w = Math.max(MIN_PX, Math.round(startW + (cornerLeft ? -dx : dx)));
+        const h = Math.max(MIN_PX, Math.round(startH + dy));
+        if (w === Math.round(Number.parseFloat(box.style.width)) && h === Math.round(Number.parseFloat(box.style.height))) return;
+        moved = true;
+        box.style.width = w + "px";
+        box.style.height = h + "px";
+      };
+      const onUp = () => {
+        document.removeEventListener("pointermove", onMove, true);
+        document.removeEventListener("pointerup", onUp, true);
+        document.removeEventListener("pointercancel", onUp, true);
+        dragging = false;
+        if (moved) commit();
+      };
+      document.addEventListener("pointermove", onMove, true);
+      document.addEventListener("pointerup", onUp, true);
+      document.addEventListener("pointercancel", onUp, true);
+    }, true);
     if (typeof host.MutationObserver === "function") {
       new host.MutationObserver(() => {
         if (settling !== null) commit();

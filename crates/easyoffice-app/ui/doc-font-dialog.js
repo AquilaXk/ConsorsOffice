@@ -245,6 +245,35 @@
     // The packed text effects of the controls on top of what the selection had (`null`: mixed, nothing known).
     const fxNow = () => composeFx(els, initial.textfx, touched);
 
+    // The two grids of the 고급 tab share the widest first-column label, measured in the real font, so both groups start their boxes on one line.
+    const fitAdvancedGrid = () => {
+      const pane = document.getElementById("doc-font-pane-advanced");
+      const computed = host.getComputedStyle;
+      if (!pane || pane.hidden || typeof computed !== "function") return;
+      let widest = 0;
+      for (const grid of pane.querySelectorAll(".dialog-grid")) {
+        for (const cell of grid.children) {
+          if (!cell.matches?.(".dialog-label, .dialog-checkbox")) continue;
+          let width = 0;
+          if (cell.matches(".dialog-checkbox")) {
+            const input = cell.querySelector("input");
+            const text = cell.querySelector("span");
+            const gap = Number.parseFloat(computed(cell).columnGap) || 0;
+            width = (input?.getBoundingClientRect?.().width || 0) + gap + (text?.getBoundingClientRect?.().width || 0);
+          } else {
+            const range = document.createRange?.();
+            if (typeof range?.selectNodeContents !== "function" || typeof range?.getBoundingClientRect !== "function") return;
+            range.selectNodeContents(cell);
+            width = range.getBoundingClientRect().width;
+          }
+          widest = Math.max(widest, width);
+        }
+      }
+      const base = (Number.parseFloat(computed(pane).fontSize) || 0) * 7.3;
+      const width = Math.max(base, widest);
+      if (width > 0) els.dialog.style.setProperty("--doc-font-label-width", `${width}px`);
+    };
+
     // Tabs: one pane shows at a time.
     const showPane = (name) => {
       for (const tab of document.querySelectorAll("#doc-font-dialog [data-font-tab]")) {
@@ -254,6 +283,7 @@
         tab.tabIndex = on ? 0 : -1;
       }
       for (const pane of document.querySelectorAll("#doc-font-dialog [data-font-pane]")) pane.hidden = pane.dataset.fontPane !== name;
+      if (name === "advanced") fitAdvancedGrid();
     };
 
     // A 값 box takes a number only while its kind (or the 글꼴 커닝 box) is on, and starts at the kind's default.

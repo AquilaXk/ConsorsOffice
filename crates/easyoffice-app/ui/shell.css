@@ -390,6 +390,9 @@
 .tool-dialog .dialog-grid .custom-select-trigger { width: 100%; box-sizing: border-box; }
 .tool-dialog .dialog-grid > .dialog-field { width: 100%; }
 .tool-dialog .dialog-grid-wide { grid-template-columns: minmax(7.3em, auto) 150px; }
+/* The font dialog's two 고급 grids share one measured label column (`doc-font-dialog.js`), so every box starts at the same left edge in every font. */
+#doc-font-dialog .dialog-grid { grid-template-columns: var(--doc-font-label-width, 7.3em) 150px auto 96px auto; }
+#doc-font-dialog .dialog-grid-wide { grid-template-columns: var(--doc-font-label-width, 7.3em) 150px; }
 .tool-dialog .dialog-inline-row .dialog-field, .tool-dialog .dialog-inline-cell .dialog-field { width: 96px; flex: none; }
 /* A box and the label after it in one grid cell that spans the columns to its right (the 글꼴 커닝 box starts where the other boxes of its column start). */
 .tool-dialog .dialog-inline-cell { display: flex; align-items: center; gap: var(--dialog-gap); grid-column: 2 / -1; }

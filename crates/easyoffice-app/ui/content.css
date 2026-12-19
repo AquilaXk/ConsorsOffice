@@ -191,8 +191,8 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
 #doc-editor .eo-textbox[data-eo-tb-wrap="behind"] { float: left; opacity: 0.55; }
 #doc-editor .eo-textbox[data-eo-tb-wrap="topBottom"] { float: none; clear: both; display: block; }
 #doc-editor .eo-textbox > p { margin: 0; }
-/* PD-405: the corner grip of the browser sizes a text box (doc-text-box-format.js keeps the size); the slide shape dialog it shares
-   hides its shadow and rotation sections for a text box and shows the text direction only for one. */
+/* PD-405: the corner grip of a text box is drawn and dragged by the app (doc-text-box-format.js keeps the size); the slide shape
+   dialog it shares hides its shadow and rotation sections for a text box and shows the text direction only for one. */
 @font-face {
   font-family: "KaTeX_Main";
   src: url("./vendor/mathlive/fonts/KaTeX_Main-Regular.woff2") format("woff2");
@@ -228,7 +228,9 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
 .doc-math-gallery[hidden] { display: none; }
 #doc-math-ink-dialog { width: min(540px, calc(100vw - 32px)); }
 .doc-math-ink-canvas { display: block; width: 100%; height: 180px; box-sizing: border-box; border: var(--button-border-width) solid var(--color-border); border-radius: var(--radius-sm); background: var(--doc-paper); cursor: crosshair; touch-action: none; }
-#doc-editor .eo-textbox { resize: both; min-width: 24px; min-height: 24px; }
+#doc-editor .eo-textbox { position: relative; min-width: 24px; min-height: 24px; }
+#doc-editor .eo-textbox::after { content: ""; position: absolute; inset-block-end: 0; inset-inline-end: 0; width: 10px; height: 10px; pointer-events: auto; cursor: nwse-resize; background: linear-gradient(135deg, transparent 45%, var(--ui-border) 45% 55%, transparent 55%) 0 0 / 6px 6px no-repeat, linear-gradient(135deg, transparent 45%, var(--ui-border) 45% 55%, transparent 55%) 3px 3px / 6px 6px no-repeat; }
+#doc-editor .eo-textbox[style*="writing-mode: vertical-rl"]::after { cursor: nesw-resize; }
 #slide-fmt-dialog[data-eo-owner="doc"] #slide-fmt-shadow-section, #slide-fmt-dialog[data-eo-owner="doc"] #slide-fmt-fx-section, #slide-fmt-dialog[data-eo-owner="doc"] #slide-fmt-rot-section { display: none; }
 #slide-fmt-dialog:not([data-eo-owner="doc"]) #slide-fmt-dir-section { display: none; }
 #doc-editor .eo-math { display: inline-block; vertical-align: middle; }

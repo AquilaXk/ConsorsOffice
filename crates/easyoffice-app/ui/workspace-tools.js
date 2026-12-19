@@ -200,6 +200,8 @@
       if (getActiveModule() !== "CONV" && name) getWindowBridge?.()?.setDocumentName(name);
     }
 
+    const DOWNLOAD_URL_LIFETIME_MS = 60000;
+
     function triggerBase64Download(base64Data, baseFilename, ext) {
       if (!base64Data) return false;
       try {
@@ -211,8 +213,10 @@
         a.download = baseFilename + "." + ext.toLowerCase();
         document.body.appendChild(a);
         a.click();
-        a.remove();
-        host.setTimeout(() => URL.revokeObjectURL(url), 1500);
+        host.setTimeout(() => {
+          a.remove();
+          URL.revokeObjectURL(url);
+        }, DOWNLOAD_URL_LIFETIME_MS);
         return true;
       } catch {
         return false;

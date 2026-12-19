@@ -151,12 +151,25 @@
     const document = host.document;
     const editor = document?.getElementById?.("doc-editor");
     if (!editor) return;
+    let settling = null;
     const commit = () => {
       const runs = host.__EASYOFFICE_DOC_RUNS_UI__;
       if (runs && editor.querySelector(".eo-textbox")) commitSizes(editor, runs);
     };
+    const settle = () => {
+      commit();
+      if (settling !== null || !editor.querySelector(".eo-textbox")) return;
+      settling = host.setTimeout(() => { settling = null; }, 500);
+      Promise.resolve().then(commit);
+      (host.requestAnimationFrame ?? ((fn) => host.setTimeout(fn, 16)))(commit);
+    };
+    if (typeof host.MutationObserver === "function") {
+      new host.MutationObserver(() => {
+        if (settling !== null) commit();
+      }).observe(editor, { attributes: true, attributeFilter: ["style"], subtree: true });
+    }
     for (const target of [host, document]) {
-      for (const type of ["pointerup", "mouseup"]) target?.addEventListener?.(type, commit, true);
+      for (const type of ["pointerup", "mouseup", "pointercancel", "lostpointercapture"]) target?.addEventListener?.(type, settle, true);
     }
   };
   if (host.document?.readyState === "loading") host.document.addEventListener("DOMContentLoaded", start);

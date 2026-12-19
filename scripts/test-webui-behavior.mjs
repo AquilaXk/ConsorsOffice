@@ -354,6 +354,8 @@ test("trailing backslashes, special-character sheet names, and unblurred save wo
   assert.equal(downloads.length, 1);
   assert.equal(revokedUrls.length, 0);
   advanceTimers(1500);
+  assert.equal(revokedUrls.length, 0, "the blob URL outlives a slow download start");
+  advanceTimers(58500);
   assert.equal(revokedUrls.length, 1);
 
   d9.blur();

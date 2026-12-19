@@ -1326,6 +1326,14 @@
   margin: 0;
   padding: 0;
 }
+.eo-stepper-input::-webkit-list-button {
+  display: none;
+  -webkit-appearance: none;
+  appearance: none;
+  inline-size: 0;
+  margin: 0;
+  padding: 0;
+}
 .eo-stepper:hover:not(.disabled) { border-color: var(--color-border); }
 .eo-stepper:focus-within { border-color: var(--color-focus-border); box-shadow: none; }
 .eo-stepper:has(.eo-stepper-input:focus-visible) {

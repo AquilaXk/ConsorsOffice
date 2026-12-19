@@ -352,6 +352,7 @@ test("PD-361: SHEET font preview caps oversized pt, fits narrow containers, and 
   assert.match(shellCss, /\.pages-insp-size\s*\{[^}]*padding:\s*0 var\(--control-padding-x\);/);
   // PD-377: our own number fields have no native spin button; the stepper cell is its own box, so the text keeps its inner padding clear of it.
   assert.match(shellCss, /\.eo-stepper-input::-webkit-inner-spin-button[^{]*\{[^}]*appearance:\s*none/);
+  assert.match(shellCss, /\.eo-stepper-input::-webkit-list-button\s*\{[^}]*display:\s*none/);
   assert.match(shellCss, /\.eo-stepper-input\.eo-stepper-input\s*\{[^}]*padding:\s*0 var\(--control-padding-x\)/);
   assert.match(toolbarCss, /\.custom-select-trigger\s*\{[^}]*column-gap:\s*var\(--picker-text-gap\);/);
   assert.match(hwpCss, /\.dialog-wrap input\[type="number"\]::-webkit-inner-spin-button[\s\S]*?margin-inline-start:\s*4px/);

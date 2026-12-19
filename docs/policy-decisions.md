@@ -9105,3 +9105,16 @@
 - **Verified by** `node scripts/check-repo-hygiene.mjs`, `node scripts/check-commit-messages.mjs`, `node --test scripts/test-*.mjs`, Rust 1.93.1(`cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo run -p consorsoffice-app -- --self-test`), 실 WebKit 4샤드, Semgrep.
 - **Revisit when** 기존 저장소 키·파일 부가 정보의 마이그레이션이 필요해지거나 내부 JS 전역(`__EASYOFFICE_*`)·환경 변수 접두사까지 정리할 때.
 
+
+## PD-527: Pages 검토 창·포맷 속성·인쇄 미리 보기 동시 도킹과 플랫폼 단축키 문구
+
+- **Status** Implemented (2026-12-19).
+- **Context** Pages 창에서 검토 창(`#doc-review-pane`)과 포맷 속성(`#pages-inspector`)이 같은 그리드 칸(`grid-column: 3`)을 써서 겹쳤고, 둘 다 열면 문서 영역이 794px 페이지를 담지 못했다. 인쇄 미리 보기·코파일럿까지 함께 열 때도 우측 패널 폭이 뷰포트를 압박했다. 또한 HWP 자동 저장 건너뜀 안내와 SHEET 조건부 서식 계획 단계가 `저장(Ctrl+S)`·`글자 색`을 플랫폼·제품과 무관하게 고정했다.
+- **Decision (`PD-527`)**
+  1. **검토 창·포맷 속성 공존**: 두 패널이 모두 열리면 `.doc-studio-grid`가 각 패널에 별도 트랙을 주고(썸네일·눈금자 숨김 변형 포함), `sheet-dialog-kit.js`가 `--doc-side-width`를 그리드 폭과 794px 페이지 폭에 맞춰 80–220px 범위로 줄인다. 두 패널과 인쇄 미리 보기·코파일럿이 겹칠 때는 `[data-eo-right-dock-dense]`로 외부 패널 폭도 줄인다. `#doc-review-pane`도 우측 도킹 폭 합산에 넣되 가로 방향 검토 창은 제외한다.
+  2. **제품별 색 이름**: HWP 서식 도구는 참조 앱의 `글자 색`을 유지하고, DOC·SHEET·SLIDE는 `글꼴 색`, Pages는 `텍스트 색상`을 쓴다. 정적 HTML 기본값도 `글꼴 색`으로 맞췄다.
+  3. **플랫폼 단축키**: HWP 자동 저장 크기 초과 안내의 저장 단축키는 `guessClientPlatform`(또는 navigator)로 `⌘S`/`Ctrl+S`를 고른다. 컨텍스트 메뉴는 기존 `shortcutLabel` 경로로 같은 변환을 유지한다.
+- **Trade-offs** 좁은 창에서 두 패널이 동시에 열리면 각 사이드 패널이 80px대까지 좁아질 수 있다. 대신 페이지를 자르지 않고 양쪽 패널의 조작 영역을 모두 남긴다.
+- **Alternatives rejected** 한 패널을 자동으로 닫기(사용자가 연 패널을 임의로 숨김), 패널을 같은 칸에 겹쳐 두기(원래 결함), 페이지를 무조건 축소(편집 좌표·인쇄 레이아웃 변형), HWP에도 `글꼴 색` 적용(참조 앱 공식 용어와 불일치).
+- **Verified by** `node --test scripts/test-webui-p1-pd492.mjs scripts/test-webui-hwp-session.mjs scripts/test-webui-copilot-pointer-pd432.mjs`, WebKit DOM `EO_ONLY=pd493`의 Pages 두 패널 배치, 저장소 위생·디자인 가드, 전체 Node 스위트, 전체 WebKit DOM 4샤드.
+- **Revisit when** Pages 창에 세 번째 상시 우측 패널이 생기거나, 1100px보다 좁은 창을 공식 지원하게 될 때.

@@ -21,10 +21,15 @@
     ["eo-copilot-shell", 320],
     ["print-preview-pane", 420],
     ["pages-inspector", 240],
+    ["doc-review-pane", 240],
   ]);
 
+  function isHorizontalReviewPane(el) {
+    return el?.id === "doc-review-pane" && el.dataset?.eoReviewOrient === "horizontal";
+  }
+
   function measureRightPaneWidth(el, fallbackWidth) {
-    if (!el || el.hidden || el.closest?.("[hidden]")) return 0;
+    if (!el || el.hidden || el.closest?.("[hidden]") || isHorizontalReviewPane(el)) return 0;
     const rectW = typeof el.getBoundingClientRect === "function" ? Number(el.getBoundingClientRect()?.width) || 0 : 0;
     if (rectW > 0) return rectW;
     const offsetW = Number(el.offsetWidth) || 0;
@@ -37,10 +42,29 @@
   function syncRightDockOffset(doc = host.document) {
     const root = doc?.documentElement;
     if (!root?.style?.setProperty) return 0;
-    let total = 0;
+    const shown = [];
     for (const [id, fallback] of RIGHT_FLEX_PANES) {
-      total += measureRightPaneWidth(doc.getElementById?.(id), fallback);
+      const el = doc.getElementById?.(id);
+      if (!el || el.hidden || el.closest?.("[hidden]") || isHorizontalReviewPane(el)) continue;
+      shown.push([el, fallback]);
     }
+    const inspectorOpen = shown.some(([el]) => el.id === "pages-inspector");
+    const dense = inspectorOpen && shown.length > 1;
+    let sideWidth = 260;
+    if (dense) {
+      const grid = doc.querySelector?.(".doc-studio-grid");
+      const gridWidth = Number(grid?.clientWidth) || 0;
+      const thumbsOpen = Boolean(doc.querySelector?.("#pages-thumbs:not([hidden])"));
+      const rulerHidden = doc.getElementById?.("app")?.dataset?.docRuler === "hidden";
+      const overhead = (thumbsOpen ? 148 : 0) + (rulerHidden ? 0 : 20);
+      const fit = gridWidth > 0 ? Math.floor((gridWidth - overhead - 794) / 2) : 220;
+      sideWidth = Math.max(80, Math.min(220, fit));
+    }
+    root.style.setProperty("--doc-side-width", `${sideWidth}px`);
+    if (dense) root.setAttribute?.("data-eo-right-dock-dense", "true");
+    else root.removeAttribute?.("data-eo-right-dock-dense");
+    let total = 0;
+    for (const [el, fallback] of shown) total += measureRightPaneWidth(el, fallback);
     const px = Math.max(0, Math.round(total));
     root.style.setProperty("--right-dock-offset", `${px}px`);
     return px;

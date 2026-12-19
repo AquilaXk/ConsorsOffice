@@ -51,6 +51,14 @@ test("PD-432: sheet real planner supports extended formatting (italic, underline
     }
   }
 
+  // Conditional formatting labels the font color field with the style bar's 글꼴 색 wording.
+  const cfPlan = planner.plan({ op: "sheet.cond_format", range: "A1:A3", ruleType: "cellIs", value1: "10", fill: "#ffc7ce", color: "#9c0006" });
+  assert.ok(cfPlan, "planCondFormat produced step sequence");
+  const cfSteps = cfPlan.steps.map((s) => `${s.act}:${s.label}`);
+  assert.ok(cfSteps.includes("setValue:글꼴 색"), `conditional format step uses 글꼴 색: ${cfSteps.join(", ")}`);
+  assert.ok(!cfSteps.includes("setValue:글자 색"), "conditional format no longer says 글자 색");
+  assert.ok(cfPlan.steps.find((s) => s.label === "글꼴 색")?.find?.() === document.getElementById("sheet-cf-fg"));
+
   // Chart creation support
   assert.equal(planner.supports({ op: "sheet.chart", range: "A1:B4", chartType: "column", title: "매출" }), 2);
   assert.equal(planner.supports({ op: "sheet.chart", range: "A1:B4", chartType: "invalid-kind" }), 0);

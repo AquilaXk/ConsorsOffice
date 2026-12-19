@@ -95,6 +95,37 @@ export const docP1Pd493Steps = [
     assert.ok(pagesLayout.scrollWidth >= pagesLayout.editorWidth - 1, `the Pages scroll area keeps the page's width (${pagesLayout.scrollWidth} vs ${pagesLayout.editorWidth})`);
     assert.equal(pagesLayout.editorInside, true, "the page stays inside the Pages scroll area");
     assert.equal(pagesLayout.hitCell, true, "the table cell is hit-testable in the Pages window");
+
+    // The Pages inspector and the review pane share the right side without overlapping, and the page stays inside the scroll area.
+    await page.evaluate(() => {
+      document.getElementById("doc-editor").dataset.eoTrackChanges = "true";
+      window.__EASYOFFICE_DOC_NOTES_API__?.syncAll?.();
+    });
+    await page.waitForSelector("#doc-review-pane:not([hidden])");
+    const bothPanes = await page.evaluate(() => {
+      const review = document.getElementById("doc-review-pane").getBoundingClientRect();
+      const inspector = document.getElementById("pages-inspector").getBoundingClientRect();
+      const scroll = document.querySelector(".doc-scroll-container").getBoundingClientRect();
+      const editor = document.getElementById("doc-editor").getBoundingClientRect();
+      return {
+        reviewLeft: review.left, reviewRight: review.right, reviewWidth: review.width,
+        inspectorLeft: inspector.left, inspectorRight: inspector.right, inspectorWidth: inspector.width,
+        scrollWidth: scroll.width, scrollLeft: scroll.left, editorWidth: editor.width, editorLeft: editor.left, editorRight: editor.right,
+        dense: document.documentElement.getAttribute("data-eo-right-dock-dense"),
+        sideWidth: getComputedStyle(document.documentElement).getPropertyValue("--doc-side-width").trim(),
+        overlap: !(review.right <= inspector.left + 1 || inspector.right <= review.left + 1),
+      };
+    });
+    assert.equal(bothPanes.overlap, false, `review pane and inspector must not overlap: ${JSON.stringify(bothPanes)}`);
+    assert.ok(bothPanes.reviewWidth >= 80 && bothPanes.inspectorWidth >= 80, `both side panes keep a usable width: ${JSON.stringify(bothPanes)}`);
+    assert.equal(bothPanes.dense, "true");
+    assert.ok(parseFloat(bothPanes.sideWidth) >= 80 && parseFloat(bothPanes.sideWidth) <= 220, `side panes shrink to fit the stage: ${bothPanes.sideWidth}`);
+    assert.ok(bothPanes.scrollWidth >= bothPanes.editorWidth - 1, `the page keeps its width with both panes open (${bothPanes.scrollWidth} vs ${bothPanes.editorWidth})`);
+    assert.ok(bothPanes.editorLeft >= bothPanes.scrollLeft - 1 && bothPanes.editorRight <= bothPanes.scrollLeft + bothPanes.scrollWidth + 1, `the page stays inside the scroll area with both panes open: ${JSON.stringify(bothPanes)}`);
+    await page.click("#btn-doc-review-close");
+    await page.waitForSelector("#doc-review-pane[hidden]", { state: "attached" });
+    assert.equal(await page.evaluate(() => document.documentElement.getAttribute("data-eo-right-dock-dense")), null);
+    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--doc-side-width").trim()), "260px");
     await page.click('#doc-editor [data-td="cell"]', { button: "right" });
     await page.waitForSelector("#doc-context-menu:not([hidden])");
     const pagesTd = await ctxLabels();

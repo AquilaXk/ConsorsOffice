@@ -28,6 +28,7 @@
     const editor = () => document.getElementById("doc-editor");
     const isDocOnly = () => getActiveModule?.() === "DOC";
     const isCommentDocSurface = () => isDocOnly() || (getActiveModule?.() === "HWP" && !deps.isHwpEmbedActive?.());
+    const syncDock = () => host.__EASYOFFICE_DOCKED_PANELS__?.syncRightDockOffset?.(document);
 
     function setSelectionPoint(node, offset, focusBody = false) {
       if (!node) return;
@@ -123,10 +124,12 @@
         pane.hidden = true;
         list.replaceChildren();
         syncCommentShowMenu(false);
+        syncDock();
         return;
       }
       pane.hidden = false;
       syncCommentShowMenu(true);
+      syncDock();
       if (title) {
         if (comments.length > 0 && (revisions.length > 0 || trackOn)) title.textContent = "메모 · 변경 내용";
         else if (revisions.length > 0 || trackOn) title.textContent = "변경 내용";
@@ -439,6 +442,7 @@
         delete pane.dataset.eoReviewPinned;
         pane.hidden = true;
         syncCommentShowMenu(false);
+        syncDock();
         for (const item of document.querySelectorAll('.md-item[data-studio-menu-cmd="doc-review-pane-toggle"]')) {
           item.setAttribute("aria-checked", "false");
         }
@@ -447,6 +451,7 @@
         paneDismissed = false;
         pane.dataset.eoReviewPinned = "1";
         syncAll();
+        syncDock();
         setFeedback?.("메모 표시");
       }
       return { changed: false };
@@ -642,6 +647,7 @@
           delete pane.dataset.eoReviewPinned;
           pane.hidden = true;
         }
+        syncDock();
         for (const item of document.querySelectorAll('.md-item[data-studio-menu-cmd="doc-review-pane-toggle"]')) {
           item.setAttribute("aria-checked", "false");
         }

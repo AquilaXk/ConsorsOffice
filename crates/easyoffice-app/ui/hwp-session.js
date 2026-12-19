@@ -27,6 +27,12 @@
   const TAB_ID_KEY = "consorsoffice.hwp.tabId";
   const PREFIX_BYTES = 16;
   const MSG_TEXT_ONLY = "한글 편집기로 열지 못해 텍스트만 불러왔습니다. 서식·표·그림은 유지되지 않으며 이 상태로 저장하면 서식이 사라집니다.";
+  function saveShortcut() {
+    const platform = host.__EASYOFFICE_WORKSPACE_SESSION_UTILS__?.guessClientPlatform?.()?.platform;
+    if (platform) return platform === "macOS" ? "⌘S" : "Ctrl+S";
+    const nav = host.navigator;
+    return /mac|iphone|ipad/i.test(String(nav?.userAgentData?.platform || nav?.platform || "")) ? "⌘S" : "Ctrl+S";
+  }
   const REFUSED = /DRM|지원하지 않는 암호화|암호화된 문서를 열 수 없습니다/;
   const CANCELLED = /취소/;
   // A document opened with a password is exported without it (PD-120). The editor says so over the
@@ -297,7 +303,7 @@
         const bytes = await hwpHost.exportBytes(format);
         if (bytes.length > MAX_HWP_BYTES) {
           await store.remove(tabId).catch(() => null);
-          feedback("자동 저장 건너뜀: 문서가 " + MAX_HWP_LABEL + "를 넘습니다. 저장(Ctrl+S)으로 보관하세요");
+          feedback("자동 저장 건너뜀: 문서가 " + MAX_HWP_LABEL + "를 넘습니다. 저장(" + saveShortcut() + ")으로 보관하세요");
           return;
         }
         if (!dirty || epoch !== protectionEpoch) return;

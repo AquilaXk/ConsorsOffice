@@ -130,7 +130,7 @@
       const chips = [
         ["채우기", preset.fillExt?.kind === "gradient" ? preset.fillExt.from : preset.fill],
         ["윤곽선", preset.stroke],
-        ["글자 색", preset.color],
+        ["글꼴 색", preset.color],
       ];
       box.replaceChildren(...chips.map(([title, hex]) => {
         const chip = document.createElement("span");

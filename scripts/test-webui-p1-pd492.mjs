@@ -425,10 +425,69 @@ test("PD-492 P1-4/P1-5/P1-6: SHEET, DOC, Pages, HWP confirmed wording & duplicat
   assert.equal(byId(docH.document, "doc-font-size-input").getAttribute("aria-label"), "글자 크기");
   assert.equal(byId(docH.document, "btn-size-up").getAttribute("title"), "글자 크기 크게");
 
+  // The style bar color word follows the active product: HWP keeps 글자 색, the others use 글꼴 색 (Pages: 텍스트 색상).
+  const sheetColorH = await openModule("SHEET");
+  const scDoc = sheetColorH.document;
+  const scBtn = byId(scDoc, "btn-stylebar-textcolor");
+  assert.equal(scBtn.getAttribute("title"), "글꼴 색");
+  assert.equal(scBtn.getAttribute("aria-label"), "글꼴 색 적용");
+  assert.equal(byId(scDoc, "doc-textcolor-input").getAttribute("aria-label"), "글꼴 색 선택");
+  switchModule(scDoc, "HWP");
+  await flushAsyncTurns(6);
+  assert.equal(scBtn.getAttribute("title"), "글자 색");
+  assert.equal(scBtn.getAttribute("aria-label"), "글자 색 적용");
+  assert.equal(byId(scDoc, "doc-textcolor-input").getAttribute("aria-label"), "글자 색 선택");
+  switchModule(scDoc, "DOC");
+  await flushAsyncTurns(6);
+  assert.equal(scBtn.getAttribute("title"), "글꼴 색");
+  const pagesColorH = await openPages([p("색상 본문")]);
+  assert.equal(byId(pagesColorH.document, "btn-stylebar-textcolor").getAttribute("title"), "텍스트 색상");
+  assert.equal(byId(pagesColorH.document, "doc-textcolor-input").getAttribute("aria-label"), "텍스트 색상 선택");
+
   // Parity docs & Rust native menu & PD-492 checks
   assert.match(read("docs/parity/sheet.md"), /세로 쓰기/);
   assert.match(read("docs/parity/doc.md"), /텍스트 효과 및 타이포그래피/);
   assert.match(read("docs/parity/pages.md"), /구분점 및 목록/);
   assert.match(read("docs/parity/pages.md"), /단락 스타일/);
   assert.match(read("docs/policy-decisions.md"), /^## PD-492/m);
+});
+
+test("PD-526: the Pages inspector and the review pane dock in separate tracks without covering each other", async () => {
+  const h = await openPages([p("양쪽 패널 본문")]);
+  const { document } = h;
+  const pane = byId(document, "doc-review-pane");
+  const inspector = byId(document, "pages-inspector");
+  assert.equal(inspector.hidden, false, "the Pages inspector is open in the Pages window");
+  assert.equal(pane.hidden, true, "the review pane starts closed");
+  assert.equal(document.documentElement.getAttribute("data-eo-right-dock-dense"), null);
+  assert.equal(document.documentElement.style.getPropertyValue("--doc-side-width"), "260px");
+
+  h.editor.dataset.eoTrackChanges = "true";
+  h.host.__EASYOFFICE_DOC_NOTES_API__.syncAll();
+  await flushAsyncTurns(8);
+  assert.equal(pane.hidden, false, "the review pane opens beside the inspector when tracking is on");
+  assert.equal(inspector.hidden, false);
+  assert.equal(document.documentElement.getAttribute("data-eo-right-dock-dense"), "true");
+  assert.equal(document.documentElement.style.getPropertyValue("--doc-side-width"), "220px");
+
+  const css = read("crates/easyoffice-app/ui/content.css");
+  assert.match(
+    css,
+    /\.doc-studio-grid:has\(> #doc-review-pane:not\(\[hidden\]\)\):has\(> #pages-inspector:not\(\[hidden\]\)\)\s*\{[^}]*var\(--doc-side-width, 260px\) var\(--doc-side-width, 260px\);/,
+    "the combined grid gives each side pane its own track",
+  );
+  assert.match(
+    css,
+    /\.doc-studio-grid:has\(> #doc-review-pane:not\(\[hidden\]\)\):has\(> #pages-inspector:not\(\[hidden\]\)\) > #doc-review-pane \{ grid-column: 3; \}/,
+  );
+  assert.match(
+    css,
+    /\.doc-studio-grid:has\(> #doc-review-pane:not\(\[hidden\]\)\):has\(> #pages-inspector:not\(\[hidden\]\)\) > #pages-inspector \{ grid-column: 4; \}/,
+  );
+
+  h.userClick(byId(document, "btn-doc-review-close"));
+  await flushAsyncTurns(4);
+  assert.equal(pane.hidden, true);
+  assert.equal(document.documentElement.getAttribute("data-eo-right-dock-dense"), null);
+  assert.equal(document.documentElement.style.getPropertyValue("--doc-side-width"), "260px");
 });

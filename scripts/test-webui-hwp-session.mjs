@@ -103,6 +103,7 @@ function load(options = {}) {
     indexedDB: options.noIndexedDb ? null : fakeIndexedDb(),
     sessionStorage: { getItem: () => "tab-A", setItem: () => {} },
   };
+  if (options.navigator) env.navigator = options.navigator;
   loadUiModule(SHEET_UTILS_JS, env);
   loadUiModule(SESSION_JS, env);
   const fake = createFakeHost(options.host);
@@ -808,6 +809,33 @@ test("autosave: not dirty means no record; a size above the cap is skipped and t
   await delay(100);
   assert.equal(big.env.indexedDB.stores.records.size, 0);
   assert.match(feedbackOf(big), /자동 저장 건너뜀/);
+  assert.match(feedbackOf(big), /저장\(Ctrl\+S\)으로 보관하세요/);
+});
+
+test("autosave: the save shortcut in the size notice follows the client platform", async () => {
+  const macNav = load({ navigator: { platform: "MacIntel" } });
+  macNav.fake.emit({ reason: "dirty_changed", dirty: true });
+  macNav.fake.state.handlers.exportBytes = async () => new Uint8Array(64 * 1024 * 1024 + 1);
+  macNav.fake.emit({ reason: "edited" });
+  await delay(100);
+  assert.match(feedbackOf(macNav), /저장\(⌘S\)으로 보관하세요/);
+  assert.doesNotMatch(feedbackOf(macNav), /Ctrl\+S/);
+
+  const macUtil = load();
+  macUtil.env.__EASYOFFICE_WORKSPACE_SESSION_UTILS__ = { guessClientPlatform: () => ({ platform: "macOS" }) };
+  macUtil.fake.emit({ reason: "dirty_changed", dirty: true });
+  macUtil.fake.state.handlers.exportBytes = async () => new Uint8Array(64 * 1024 * 1024 + 1);
+  macUtil.fake.emit({ reason: "edited" });
+  await delay(100);
+  assert.match(feedbackOf(macUtil), /저장\(⌘S\)으로 보관하세요/);
+
+  const win = load();
+  win.env.__EASYOFFICE_WORKSPACE_SESSION_UTILS__ = { guessClientPlatform: () => ({ platform: "Windows" }) };
+  win.fake.emit({ reason: "dirty_changed", dirty: true });
+  win.fake.state.handlers.exportBytes = async () => new Uint8Array(64 * 1024 * 1024 + 1);
+  win.fake.emit({ reason: "edited" });
+  await delay(100);
+  assert.match(feedbackOf(win), /저장\(Ctrl\+S\)으로 보관하세요/);
 });
 
 test("autosave: a successful save clears the record", async () => {

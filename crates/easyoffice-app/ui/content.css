@@ -891,7 +891,7 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
 
 .doc-studio-grid:has(> #doc-review-pane:not([hidden])),
 .doc-studio-grid:has(> #pages-inspector:not([hidden])) {
-  grid-template-columns: 20px minmax(0, 1fr) 260px;
+  grid-template-columns: 20px minmax(0, 1fr) var(--doc-side-width, 260px);
 }
 .doc-review-pane[hidden],
 .pages-inspector[hidden] {
@@ -920,7 +920,7 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
 }
 .doc-studio-grid:has(> #pages-thumbs:not([hidden])):has(> #doc-review-pane:not([hidden])),
 .doc-studio-grid:has(> #pages-thumbs:not([hidden])):has(> #pages-inspector:not([hidden])) {
-  grid-template-columns: 148px var(--ruler-size) minmax(0, 1fr) 260px;
+  grid-template-columns: 148px var(--ruler-size) minmax(0, 1fr) var(--doc-side-width, 260px);
 }
 .doc-studio-grid:has(> #pages-thumbs:not([hidden])) > #ruler-corner,
 .doc-studio-grid:has(> #pages-thumbs:not([hidden])) > #v-ruler {
@@ -937,7 +937,7 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
 /* A hidden ruler leaves no ruler track: the page takes the first track and a right side pane the second. */
 #app[data-doc-ruler="hidden"] .doc-studio-grid:has(> #doc-review-pane:not([hidden])),
 #app[data-doc-ruler="hidden"] .doc-studio-grid:has(> #pages-inspector:not([hidden])) {
-  grid-template-columns: minmax(0, 1fr) 260px;
+  grid-template-columns: minmax(0, 1fr) var(--doc-side-width, 260px);
 }
 #app[data-doc-ruler="hidden"] .doc-studio-grid:has(> #doc-review-pane:not([hidden])) > .doc-scroll-container,
 #app[data-doc-ruler="hidden"] .doc-studio-grid:has(> #pages-inspector:not([hidden])) > .doc-scroll-container {
@@ -953,7 +953,7 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
 }
 #app[data-doc-ruler="hidden"] .doc-studio-grid:has(> #pages-thumbs:not([hidden])):has(> #doc-review-pane:not([hidden])),
 #app[data-doc-ruler="hidden"] .doc-studio-grid:has(> #pages-thumbs:not([hidden])):has(> #pages-inspector:not([hidden])) {
-  grid-template-columns: 148px minmax(0, 1fr) 260px;
+  grid-template-columns: 148px minmax(0, 1fr) var(--doc-side-width, 260px);
 }
 #app[data-doc-ruler="hidden"] .doc-studio-grid:has(> #pages-thumbs:not([hidden])) > .doc-scroll-container {
   grid-column: 2;
@@ -962,6 +962,27 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
 #app[data-doc-ruler="hidden"] .doc-studio-grid:has(> #pages-thumbs:not([hidden])) > #pages-inspector {
   grid-column: 3;
 }
+/* The review pane and the Pages inspector can be open together; give each its own track so neither covers the other. */
+.doc-studio-grid:has(> #doc-review-pane:not([hidden])):has(> #pages-inspector:not([hidden])) {
+  grid-template-columns: 20px minmax(0, 1fr) var(--doc-side-width, 260px) var(--doc-side-width, 260px);
+}
+.doc-studio-grid:has(> #doc-review-pane:not([hidden])):has(> #pages-inspector:not([hidden])) > #doc-review-pane { grid-column: 3; }
+.doc-studio-grid:has(> #doc-review-pane:not([hidden])):has(> #pages-inspector:not([hidden])) > #pages-inspector { grid-column: 4; }
+.doc-studio-grid:has(> #pages-thumbs:not([hidden])):has(> #doc-review-pane:not([hidden])):has(> #pages-inspector:not([hidden])) {
+  grid-template-columns: 148px var(--ruler-size) minmax(0, 1fr) var(--doc-side-width, 260px) var(--doc-side-width, 260px);
+}
+.doc-studio-grid:has(> #pages-thumbs:not([hidden])):has(> #doc-review-pane:not([hidden])):has(> #pages-inspector:not([hidden])) > #doc-review-pane { grid-column: 4; }
+.doc-studio-grid:has(> #pages-thumbs:not([hidden])):has(> #doc-review-pane:not([hidden])):has(> #pages-inspector:not([hidden])) > #pages-inspector { grid-column: 5; }
+#app[data-doc-ruler="hidden"] .doc-studio-grid:has(> #doc-review-pane:not([hidden])):has(> #pages-inspector:not([hidden])) {
+  grid-template-columns: minmax(0, 1fr) var(--doc-side-width, 260px) var(--doc-side-width, 260px);
+}
+#app[data-doc-ruler="hidden"] .doc-studio-grid:has(> #doc-review-pane:not([hidden])):has(> #pages-inspector:not([hidden])) > #doc-review-pane { grid-column: 2; }
+#app[data-doc-ruler="hidden"] .doc-studio-grid:has(> #doc-review-pane:not([hidden])):has(> #pages-inspector:not([hidden])) > #pages-inspector { grid-column: 3; }
+#app[data-doc-ruler="hidden"] .doc-studio-grid:has(> #pages-thumbs:not([hidden])):has(> #doc-review-pane:not([hidden])):has(> #pages-inspector:not([hidden])) {
+  grid-template-columns: 148px minmax(0, 1fr) var(--doc-side-width, 260px) var(--doc-side-width, 260px);
+}
+#app[data-doc-ruler="hidden"] .doc-studio-grid:has(> #pages-thumbs:not([hidden])):has(> #doc-review-pane:not([hidden])):has(> #pages-inspector:not([hidden])) > #doc-review-pane { grid-column: 3; }
+#app[data-doc-ruler="hidden"] .doc-studio-grid:has(> #pages-thumbs:not([hidden])):has(> #doc-review-pane:not([hidden])):has(> #pages-inspector:not([hidden])) > #pages-inspector { grid-column: 4; }
 .pages-thumbs {
   grid-column: 1;
   grid-row: 1 / -1;

@@ -575,7 +575,7 @@
           { act: "setValue", label: "채우기 사용", mark: false, find: () => document.getElementById("sheet-cf-bg-on"), checked: true },
           { act: "setValue", label: "배경 색", mark: false, find: () => document.getElementById("sheet-cf-bg"), value: bg },
           { act: "setValue", label: "글꼴 색 사용", mark: false, find: () => document.getElementById("sheet-cf-fg-on"), checked: true },
-          { act: "setValue", label: "글자 색", mark: false, find: () => document.getElementById("sheet-cf-fg"), value: fg },
+          { act: "setValue", label: "글꼴 색", mark: false, find: () => document.getElementById("sheet-cf-fg"), value: fg },
         );
       }
 

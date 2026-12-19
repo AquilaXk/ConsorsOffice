@@ -335,7 +335,7 @@
     // Word terms of the style bar, the zoom buttons and the header/footer tools (DOC only); the other products keep the base words.
     // The Pages window takes the reference app's words for the colors, the highlight, the size and the page number fields.
     function syncWordTerms(word, hwp, pages = false) {
-      const colorWord = word ? "글꼴 색" : pages ? "텍스트 색상" : "글자 색";
+      const colorWord = pages ? "텍스트 색상" : hwp ? "글자 색" : "글꼴 색";
       const highlightWord = word ? "텍스트 강조 색" : pages ? "하이라이트" : "형광펜";
       const sizeWord = hwp ? "글자 크기" : word ? "글꼴 크기" : pages ? "서체 크기" : "글자 크기";
       const isMac = /mac|iphone|ipad/i.test(String(doc.defaultView?.navigator?.userAgentData?.platform || doc.defaultView?.navigator?.platform || host.navigator?.platform || ""));

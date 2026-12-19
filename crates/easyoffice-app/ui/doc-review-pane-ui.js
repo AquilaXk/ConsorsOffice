@@ -93,6 +93,7 @@
     for (const item of document.querySelectorAll('.md-item[data-studio-menu-cmd="doc-review-pane-toggle"]')) {
       item.setAttribute("aria-checked", nextOpen ? "true" : "false");
     }
+    host.__EASYOFFICE_DOCKED_PANELS__?.syncRightDockOffset?.(document);
     feedback(document, nextOpen ? (nextOrient === "horizontal" ? "검토 창(가로)" : "검토 창(세로)") : "검토 창 닫기");
   }
 

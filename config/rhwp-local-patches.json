@@ -1,6 +1,28 @@
 {
   "schemaVersion": 1,
   "files": {
+    "src/document_core/canvas_metric_requests.rs": {
+      "base": "31124f94815829ebdc0dc646c33e4e6d09571c9b",
+      "patched": "dd70b86bef06444980d80cf56c3825da8b4a9646",
+      "patches": [
+        {
+          "id": "PD-530",
+          "file": "patches/rhwp/canvas-metric-ticket.patch",
+          "summary": "canvas metric tickets: the request number is kept on the document instead of the metrics session, survives a font generation change, blank document or file reopen, and is refused above the JavaScript safe integer limit, so old metric replies cannot match a new request"
+        }
+      ]
+    },
+    "src/document_core/canvas_metrics.rs": {
+      "base": "a4aea097c32e80e774662250963a99ebee9db58f",
+      "patched": "6c5273a47d0d5328e59ba05a605be6f703d79de7",
+      "patches": [
+        {
+          "id": "PD-530",
+          "file": "patches/rhwp/canvas-metric-ticket.patch",
+          "summary": "canvas metric tickets: the per-session request counter is removed; the document keeps the last issued ticket"
+        }
+      ]
+    },
     "src/document_core/commands/compose_controls.rs": {
       "base": "7262bf15fe0c24e8cd7aeb81c0ed420bd4b5d516",
       "patched": "7f9c18ee0bc45cfcbec049eb02004d3782c7ffb9",
@@ -9,6 +31,17 @@
           "id": "PD-459",
           "file": "patches/rhwp/char-overlap-size-steps.patch",
           "summary": "char overlap size: insert and set take the inner size from -8 to +5 steps of 10% (was +2), so the official 50% to 150% of 글자 겹치기 can be put in; anything else is still refused"
+        }
+      ]
+    },
+    "src/document_core/commands/document.rs": {
+      "base": "dd3e6cc5e9677d1fa6bdaba9f1941562326d40c3",
+      "patched": "07a6f47e92a35c3f4d54140a6e2de3e7b6cf5acd",
+      "patches": [
+        {
+          "id": "PD-530",
+          "file": "patches/rhwp/canvas-metric-ticket.patch",
+          "summary": "canvas metric tickets: load_bytes carries the document's last ticket into the replacement document and a fresh document starts at zero"
         }
       ]
     },
@@ -31,6 +64,17 @@
           "id": "PD-447",
           "file": "patches/rhwp/block-sort-permute.patch",
           "summary": "block sort: permuteParagraphs puts a run of body paragraphs in a new order and permuteCellParagraphs puts the paragraph groups of one unmerged table column in a new order (permutation checked, at most 20000 items, section and column definition paragraphs refused)"
+        }
+      ]
+    },
+    "src/document_core/mod.rs": {
+      "base": "d47217e2d551430b224074c00903d2fc5d467cf8",
+      "patched": "d50b7ac661f6808e31d3a436370ffd1614709710",
+      "patches": [
+        {
+          "id": "PD-530",
+          "file": "patches/rhwp/canvas-metric-ticket.patch",
+          "summary": "canvas metric tickets: DocumentCore stores the last issued canvas metric ticket outside the replaceable metrics session"
         }
       ]
     },
@@ -58,12 +102,12 @@
     },
     "src/renderer/height_measurer.rs": {
       "base": "603613e7b167c5002812366cc01287030fcb2c4e",
-      "patched": "193b6f86aa4b81b3d59e90386392fba0e0585cee",
+      "patched": "6a4acd0fab99ef2ff013c19222df1345e6e6766b",
       "patches": [
         {
           "id": "PD-528",
           "file": "patches/rhwp/height-measurer-frame-bounds.patch",
-          "summary": "table measurement: the frame paragraph ledger updates a paragraph only when the indexed slot exists (extra paragraphs are appended, a missing cell entry is skipped) and the nested-table cell lookup skips a cell without a matching source instead of unwrapping, so a reflowed cell can neither index past its frame ledger nor panic on a missing match"
+          "summary": "table measurement: every frame paragraph ledger updates a paragraph only when the indexed slot exists (extra paragraphs are appended, a missing cell entry is skipped) and the nested-table cell lookup skips a cell without a matching source instead of unwrapping, so a reflowed cell can neither index past its frame ledger nor panic on a missing match"
         }
       ]
     },

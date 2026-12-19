@@ -6,14 +6,35 @@
   "rustToolchain": "1.93.1",
   "wasmPackVersion": "0.14.0",
   "wasmOptVersion": "117 (version_117)",
-  "rustflags": "--remap-path-prefix=/Volumes/MACSSD/Projects/GitProjects/easyoffice/.worktrees/fix-hwp-flake/third_party/rhwp=/build/rhwp --remap-path-prefix=/Users/aquila/.cargo=/build/cargo --remap-path-prefix=/Users/aquila/.rustup=/build/rustup --remap-path-prefix=/Volumes/MACSSD/Projects/GitProjects/easyoffice/.worktrees/fix-hwp-flake/target/rhwp-wasm=/build/target",
+  "rustflags": "--remap-path-prefix=/Volumes/MACSSD/Projects/GitProjects/easyoffice/.worktrees/fix-hwp-flake3/third_party/rhwp=/build/rhwp --remap-path-prefix=/Users/aquila/.cargo=/build/cargo --remap-path-prefix=/Users/aquila/.rustup=/build/rustup --remap-path-prefix=/Volumes/MACSSD/Projects/GitProjects/easyoffice/.worktrees/fix-hwp-flake3/target/rhwp-wasm=/build/target",
   "buildCommand": "CARGO_PROFILE_RELEASE_OPT_LEVEL=s RUSTFLAGS=<rustflags> wasm-pack build --target web --release -- --no-default-features --features console_error_panic_hook,wasm-api (cwd: third_party/rhwp)",
   "localPatches": [
+    {
+      "file": "src/document_core/canvas_metric_requests.rs",
+      "patched": "dd70b86bef06444980d80cf56c3825da8b4a9646",
+      "patches": [
+        "PD-530"
+      ]
+    },
+    {
+      "file": "src/document_core/canvas_metrics.rs",
+      "patched": "6c5273a47d0d5328e59ba05a605be6f703d79de7",
+      "patches": [
+        "PD-530"
+      ]
+    },
     {
       "file": "src/document_core/commands/compose_controls.rs",
       "patched": "7f9c18ee0bc45cfcbec049eb02004d3782c7ffb9",
       "patches": [
         "PD-459"
+      ]
+    },
+    {
+      "file": "src/document_core/commands/document.rs",
+      "patched": "07a6f47e92a35c3f4d54140a6e2de3e7b6cf5acd",
+      "patches": [
+        "PD-530"
       ]
     },
     {
@@ -28,6 +49,13 @@
       "patched": "ea935bdd8d194121bb46d35c559176b4b0d825a9",
       "patches": [
         "PD-447"
+      ]
+    },
+    {
+      "file": "src/document_core/mod.rs",
+      "patched": "d50b7ac661f6808e31d3a436370ffd1614709710",
+      "patches": [
+        "PD-530"
       ]
     },
     {
@@ -46,7 +74,7 @@
     },
     {
       "file": "src/renderer/height_measurer.rs",
-      "patched": "193b6f86aa4b81b3d59e90386392fba0e0585cee",
+      "patched": "6a4acd0fab99ef2ff013c19222df1345e6e6766b",
       "patches": [
         "PD-528"
       ]
@@ -76,8 +104,8 @@
   "buildHost": "darwin-arm64",
   "artifacts": {
     "rhwp_bg.wasm": {
-      "bytes": 15722804,
-      "sha256": "470c97160a18e41aa421f0a8fd526ba5ecc9ad171b762ee16f25e6055c221ccd"
+      "bytes": 15723020,
+      "sha256": "e928c19bd41a2c8789d6cacf253f6df5e2ac531139def856fa5f78ed607b046c"
     },
     "rhwp.js": {
       "bytes": 591391,

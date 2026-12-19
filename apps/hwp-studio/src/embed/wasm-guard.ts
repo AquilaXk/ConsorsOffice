@@ -33,6 +33,7 @@ const TRAP_PATTERNS = [
   'unreachable executed',
   'memory access out of bounds',
   'null function or function signature mismatch',
+  'null reference',
   'index out of bounds: the len is',
 ];
 
@@ -74,9 +75,11 @@ export function guardEmbedRpcHandlers(
     };
     const list = ((window as RecoveryWindow).__eoWasmRecoveries ??= []);
     list.push(event);
-    console.error('[hwp-wasm-recovery]', JSON.stringify(event));
-    window.dispatchEvent(new CustomEvent('eo-wasm-recovery', { detail: event }));
-    if (recovering) return;
+    if (recovering) {
+      console.error('[hwp-wasm-recovery]', JSON.stringify(event));
+      window.dispatchEvent(new CustomEvent('eo-wasm-recovery', { detail: event }));
+      return;
+    }
     recovering = true;
     try {
       // Detach the trapped handle before releaseDocument touches it: releasing font resources calls
@@ -104,13 +107,23 @@ export function guardEmbedRpcHandlers(
           throw blankError;
         }
       }
-      await options.refreshDocument();
     } catch (restoreError) {
       event.restored = 'failed';
       console.error('[hwp-wasm-recovery] restore failed', restoreError);
     } finally {
       recovering = false;
     }
+    // The restored document is the recovery result; a view refresh can fail on its own without
+    // making the document disappear. Report that separately instead of overwriting `restored`.
+    if (event.restored !== 'failed') {
+      try {
+        await options.refreshDocument();
+      } catch (refreshError) {
+        console.error('[hwp-wasm-recovery] refreshing the restored document failed', refreshError);
+      }
+    }
+    console.error('[hwp-wasm-recovery]', JSON.stringify(event));
+    window.dispatchEvent(new CustomEvent('eo-wasm-recovery', { detail: event }));
   };
 
   const guarded: Record<string, unknown> = {};

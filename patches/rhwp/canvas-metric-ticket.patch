@@ -1,0 +1,86 @@
+diff --git a/src/document_core/canvas_metric_requests.rs b/src/document_core/canvas_metric_requests.rs
+index 31124f94..dd70b86b 100644
+--- a/src/document_core/canvas_metric_requests.rs
++++ b/src/document_core/canvas_metric_requests.rs
+@@ -206,12 +206,14 @@ impl DocumentCore {
+         let entries = collector.entries;
+         let requests = entries.values().map(|(r, _)| r.clone()).collect();
+         let source = self.canvas_metric_source_revision();
+-        let session = self.canvas_metrics.as_mut().unwrap();
+-        session.next_request = session
+-            .next_request
++        // Ticket numbers cross the WASM boundary as JavaScript numbers.
++        const MAX_SAFE_TICKET: u64 = (1 << 53) - 1;
++        let revision = self
++            .last_canvas_metric_ticket
+             .checked_add(1)
++            .filter(|ticket| *ticket <= MAX_SAFE_TICKET)
+             .ok_or(MetricError::LimitExceeded)?;
+-        let revision = session.next_request;
++        self.last_canvas_metric_ticket = revision;
+         self.canvas_metrics.as_mut().unwrap().pending = Some(PendingCanvasRequests {
+             context,
+             revision,
+diff --git a/src/document_core/canvas_metrics.rs b/src/document_core/canvas_metrics.rs
+index a4aea097..6c5273a4 100644
+--- a/src/document_core/canvas_metrics.rs
++++ b/src/document_core/canvas_metrics.rs
+@@ -15,7 +15,6 @@ pub(crate) struct CanvasMetricSession {
+     store: SupplementalMetricStore,
+     enabled: bool,
+     pub(super) pending: Option<super::canvas_metric_requests::PendingCanvasRequests>,
+-    pub(super) next_request: u64,
+ }
+ 
+ impl CanvasMetricSession {
+@@ -50,7 +49,6 @@ impl DocumentCore {
+             store: SupplementalMetricStore::new(context),
+             enabled: false,
+             pending: None,
+-            next_request: 0,
+         }); // dropping the old owner invalidates retained TextStyles too
+         self.styles.supplemental_metrics = None;
+         if was_active {
+diff --git a/src/document_core/commands/document.rs b/src/document_core/commands/document.rs
+index dd3e6cc5..07a6f47e 100644
+--- a/src/document_core/commands/document.rs
++++ b/src/document_core/commands/document.rs
+@@ -179,7 +179,8 @@ impl DocumentCore {
+     /// 성공 뒤 기존 조회 API로 완성된 문서를 사용한다. 인증·파싱에 실패하면 현재
+     /// 문서와 편집 상태를 그대로 유지한다. 성공하면 새 문서의 초기 상태로 교체한다.
+     pub fn load_bytes(&mut self, data: &[u8], password: Option<&[u8]>) -> Result<(), HwpError> {
+-        let replacement = Self::from_bytes_inner(data, password)?;
++        let mut replacement = Self::from_bytes_inner(data, password)?;
++        replacement.last_canvas_metric_ticket = self.last_canvas_metric_ticket;
+         *self = replacement;
+         Ok(())
+     }
+@@ -431,6 +432,7 @@ impl DocumentCore {
+             pagination: Vec::new(),
+             styles,
+             canvas_metrics: None,
++            last_canvas_metric_ticket: 0,
+             hft_outline_fonts: Default::default(),
+             metafile_fonts: Default::default(),
+             font_environment: None,
+diff --git a/src/document_core/mod.rs b/src/document_core/mod.rs
+index d47217e2..d50b7ac6 100644
+--- a/src/document_core/mod.rs
++++ b/src/document_core/mod.rs
+@@ -229,6 +229,8 @@ pub struct DocumentCore {
+     pub(crate) styles: ResolvedStyleSet,
+     native_pua_fonts: std::sync::Arc<crate::renderer::native_pua_fonts::NativePuaFonts>,
+     pub(crate) canvas_metrics: Option<canvas_metrics::CanvasMetricSession>,
++    // Preserve request identity across document and font-session replacement.
++    last_canvas_metric_ticket: u64,
+     pub(crate) hft_outline_fonts: crate::renderer::hft_outline::HftOutlineFonts,
+     pub(crate) metafile_fonts: crate::paint::metafile_fonts::MetafileFonts,
+     pub(crate) font_environment: Option<crate::renderer::font_environment::FontEnvironment>,
+@@ -609,6 +611,7 @@ impl DocumentCore {
+             styles: ResolvedStyleSet::default(),
+             native_pua_fonts: Default::default(),
+             canvas_metrics: None,
++            last_canvas_metric_ticket: 0,
+             hft_outline_fonts: Default::default(),
+             metafile_fonts: Default::default(),
+             font_environment: None,

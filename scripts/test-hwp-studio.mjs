@@ -1115,6 +1115,7 @@ test("wasm guard: traps are recognised only for WASM failures", async () => {
   assert.equal(isWasmTrap(new Error("recursive use of an object detected which would lead to unsafe aliasing in rust")), true);
   assert.equal(isWasmTrap(new Error("RuntimeError: unreachable")), true);
   assert.equal(isWasmTrap(new Error("index out of bounds: the len is 12 but the index is 317")), true);
+  assert.equal(isWasmTrap(new Error("RuntimeError: null reference")), true);
   assert.equal(isWasmTrap(new Error("document open cancelled")), false);
   assert.equal(isWasmTrap("plain"), false);
 });
@@ -1177,6 +1178,76 @@ test("wasm guard: a trap restores the last opened document and still rejects the
     assert.equal(recorded[0].restored, "bytes");
     assert.equal(await guarded.ready(), true);
   } finally {
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+  }
+});
+
+test("wasm guard: a loadFile trap restores a blank document and reports the final status only once", async () => {
+  const { guardEmbedRpcHandlers } = await import("../apps/hwp-studio/src/embed/wasm-guard.ts");
+  const previousWindow = globalThis.window;
+  const previousError = console.error;
+  const logs = [];
+  globalThis.window = { dispatchEvent: () => true };
+  console.error = (...parts) => logs.push(parts);
+  try {
+    const calls = [];
+    const wasm = {
+      releaseDocument: () => calls.push("release"),
+      createNewDocument: () => calls.push("blank"),
+    };
+    let refreshes = 0;
+    const guarded = guardEmbedRpcHandlers({
+      loadFile: async () => { throw new Error("RuntimeError: call_indirect to a null table entry"); },
+      ready: async () => true,
+    }, { wasm, refreshDocument: () => { refreshes += 1; calls.push("refresh"); } });
+    await assert.rejects(guarded.loadFile(new Uint8Array([1, 2, 3]), "sample.hwp"), /null table entry/);
+    assert.deepEqual(calls, ["release", "blank", "refresh"], "the failed open falls back to a blank document and refreshes the view");
+    assert.equal(refreshes, 1);
+    const recorded = globalThis.window.__eoWasmRecoveries;
+    assert.equal(recorded.length, 1);
+    assert.equal(recorded[0].method, "loadFile");
+    assert.equal(recorded[0].restored, "blank");
+    const events = logs.filter((parts) => parts[0] === "[hwp-wasm-recovery]" && typeof parts[1] === "string").map((parts) => JSON.parse(parts[1]));
+    assert.equal(events.length, 1, "the recovery event is logged once");
+    assert.equal(events[0].restored, "blank", "the log carries the status after recovery, not a placeholder");
+  } finally {
+    console.error = previousError;
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+  }
+});
+
+test("wasm guard: a failed view refresh does not turn a restored document into a failed recovery", async () => {
+  const { guardEmbedRpcHandlers } = await import("../apps/hwp-studio/src/embed/wasm-guard.ts");
+  const previousWindow = globalThis.window;
+  const previousError = console.error;
+  const logs = [];
+  globalThis.window = { dispatchEvent: () => true };
+  console.error = (...parts) => logs.push(parts);
+  try {
+    const calls = [];
+    const wasm = {
+      releaseDocument: () => calls.push("release"),
+      loadDocument: (bytes, fileName) => calls.push(["load", [...bytes], fileName]),
+      createNewDocument: () => calls.push("blank"),
+    };
+    const guarded = guardEmbedRpcHandlers({
+      loadFile: async () => ({ pageCount: 1 }),
+      pageCount: async () => { throw new Error("RuntimeError: unreachable"); },
+      ready: async () => true,
+    }, { wasm, refreshDocument: () => { throw new Error("first screen was not drawn"); } });
+    await guarded.loadFile(new Uint8Array([4, 5, 6]), "sample.hwp");
+    await assert.rejects(guarded.pageCount(), /RuntimeError: unreachable/);
+    assert.deepEqual(calls, ["release", ["load", [4, 5, 6], "sample.hwp"]], "the document itself is restored");
+    const recorded = globalThis.window.__eoWasmRecoveries.at(-1);
+    assert.equal(recorded.restored, "bytes");
+    assert.equal(logs.filter((parts) => parts[0] === "[hwp-wasm-recovery] refreshing the restored document failed").length, 1);
+    const events = logs.filter((parts) => parts[0] === "[hwp-wasm-recovery]" && typeof parts[1] === "string").map((parts) => JSON.parse(parts[1]));
+    assert.equal(events.at(-1).restored, "bytes");
+    assert.equal(await guarded.ready(), true);
+  } finally {
+    console.error = previousError;
     if (previousWindow === undefined) delete globalThis.window;
     else globalThis.window = previousWindow;
   }

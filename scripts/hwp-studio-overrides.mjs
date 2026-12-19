@@ -42,6 +42,9 @@ const OVERLAY_NON_OVERRIDE = new Set([
   "src/embed/copilot-bridge.ts",
   // ConsorsOffice-only module: the installed fonts as the editor's host-font provider, asked over the embed port (PD-128).
   "src/embed/host-fonts.ts",
+  // ConsorsOffice-only module (PD-528): serialises embed RPC entry points and replaces the WASM document handle
+  // after a trap, recording the recovery so the failing step stays failed.
+  "src/embed/wasm-guard.ts",
   // ConsorsOffice-only module (참조 앱 port): the 보기 menu toggle for the toolbar labels.
   "src/ui/toolbar-labels.ts",
   // ConsorsOffice-only module (참조 앱 menu event id): the 표 menu's 셀 선택 command.

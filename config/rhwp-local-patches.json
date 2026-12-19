@@ -56,6 +56,17 @@
         }
       ]
     },
+    "src/renderer/height_measurer.rs": {
+      "base": "603613e7b167c5002812366cc01287030fcb2c4e",
+      "patched": "193b6f86aa4b81b3d59e90386392fba0e0585cee",
+      "patches": [
+        {
+          "id": "PD-528",
+          "file": "patches/rhwp/height-measurer-frame-bounds.patch",
+          "summary": "table measurement: the frame paragraph ledger updates a paragraph only when the indexed slot exists (extra paragraphs are appended, a missing cell entry is skipped) and the nested-table cell lookup skips a cell without a matching source instead of unwrapping, so a reflowed cell can neither index past its frame ledger nor panic on a missing match"
+        }
+      ]
+    },
     "src/renderer/style_resolver.rs": {
       "base": "1adeae1a9eaf05ff0090c9312d325dbb7cf8926a",
       "patched": "8211ec1a756dbfa1365f40ceb0f4fb6435029a57",

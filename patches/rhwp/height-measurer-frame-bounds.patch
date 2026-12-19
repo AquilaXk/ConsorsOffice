@@ -1,0 +1,48 @@
+diff --git a/src/renderer/height_measurer.rs b/src/renderer/height_measurer.rs
+index 603613e7b..193b6f86a 100644
+--- a/src/renderer/height_measurer.rs
++++ b/src/renderer/height_measurer.rs
+@@ -6221,10 +6221,19 @@ let body_height=match nested_body_heights
+                         }
+                         let frame_paragraph = comp.paragraph_with_frame_geometry_with_storage(p, storage)?;
+                         if let std::borrow::Cow::Owned(ref paragraph) = frame_paragraph {
+-                            if !measured_frame_paragraphs.contains_key(&cell_index){
+- storage.reserve_map(&mut measured_frame_paragraphs,1)?;
+- let copied=crate::storage::try_clone(&cell.paragraphs,storage)?;measured_frame_paragraphs.insert(cell_index,copied);}
+- measured_frame_paragraphs.get_mut(&cell_index).unwrap()[pi]=storage.clone_paragraph(paragraph)?;
++                            if !measured_frame_paragraphs.contains_key(&cell_index) {
++                                storage.reserve_map(&mut measured_frame_paragraphs, 1)?;
++                                let copied = crate::storage::try_clone(&cell.paragraphs, storage)?;
++                                measured_frame_paragraphs.insert(cell_index, copied);
++                            }
++                            if let Some(paragraphs) = measured_frame_paragraphs.get_mut(&cell_index) {
++                                let replacement = storage.clone_paragraph(paragraph)?;
++                                if let Some(slot) = paragraphs.get_mut(pi) {
++                                    *slot = replacement;
++                                } else {
++                                    storage.push(paragraphs, replacement)?;
++                                }
++                            }
+                         }
+                         let p = frame_paragraph.as_ref();
+                         let para_style = styles.para_styles.get(p.para_shape_id as usize);
+@@ -6391,12 +6400,13 @@ let mut tables=p.controls.iter().filter_map(|c| match c{Control::Table(t)=>Some(
+         // 중첩 표 셀: 실제 중첩 표 높이를 재귀 측정하여 total_content_height 보정
+         for mc in &mut measured_cells {
+             if mc.has_nested_table {
+-                let (cell_index, cell) = table
+-                    .cells
+-                    .iter()
+-                    .enumerate()
+-                    .find(|(_, cell)| cell.row as usize == mc.row && cell.col as usize == mc.col)
+-                    .unwrap();
++                let Some((cell_index, cell)) =
++                    table.cells.iter().enumerate().find(|(_, cell)| {
++                        cell.row as usize == mc.row && cell.col as usize == mc.col
++                    })
++                else {
++                    continue;
++                };
+                 let mc_cell_w = measured_cell_width_px(cell_index, cell);
+                 let frame_paragraphs = measured_frame_paragraphs
+                     .get(&cell_index)

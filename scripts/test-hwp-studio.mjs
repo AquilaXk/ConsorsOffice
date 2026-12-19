@@ -1110,6 +1110,74 @@ test("host fonts: the provider asks the shell over the port and takes only well-
   await assert.rejects(bridge.provider.getSnapshot(signal), /not listening/);
 });
 
+test("wasm guard: traps are recognised only for WASM failures", async () => {
+  const { isWasmTrap } = await import("../apps/hwp-studio/src/embed/wasm-guard.ts");
+  assert.equal(isWasmTrap(new Error("recursive use of an object detected which would lead to unsafe aliasing in rust")), true);
+  assert.equal(isWasmTrap(new Error("RuntimeError: unreachable")), true);
+  assert.equal(isWasmTrap(new Error("index out of bounds: the len is 12 but the index is 317")), true);
+  assert.equal(isWasmTrap(new Error("document open cancelled")), false);
+  assert.equal(isWasmTrap("plain"), false);
+});
+
+test("wasm guard: RPC entry points are serialised, hostFontsReply still answers an in-flight request", async () => {
+  const { guardEmbedRpcHandlers } = await import("../apps/hwp-studio/src/embed/wasm-guard.ts");
+  const order = [];
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const guarded = guardEmbedRpcHandlers({
+    pageCount: async () => { order.push("page:start"); await gate; order.push("page:end"); return 1; },
+    hostFontsReply: async () => { order.push("fonts"); return { accepted: true }; },
+    ready: async () => { order.push("ready"); return true; },
+  }, { wasm: {}, refreshDocument: () => {} });
+  const first = guarded.pageCount();
+  await Promise.resolve();
+  await Promise.resolve();
+  const reply = guarded.hostFontsReply();
+  const second = guarded.ready();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepEqual(order, ["page:start", "fonts"], "the font reply must not wait behind the queued RPC");
+  release();
+  assert.equal(await first, 1);
+  assert.deepEqual(await reply, { accepted: true });
+  assert.equal(await second, true);
+  assert.deepEqual(order, ["page:start", "fonts", "page:end", "ready"]);
+});
+
+test("wasm guard: a trap restores the last opened document and still rejects the request", async () => {
+  const { guardEmbedRpcHandlers } = await import("../apps/hwp-studio/src/embed/wasm-guard.ts");
+  const calls = [];
+  const events = [];
+  const previousWindow = globalThis.window;
+  globalThis.window = { dispatchEvent: (event) => { events.push(event.type); return true; } };
+  try {
+    const wasm = {
+      releaseDocument: () => calls.push("release"),
+      loadDocument: (bytes, fileName) => calls.push(["load", [...bytes], fileName]),
+      createNewDocument: () => calls.push("blank"),
+    };
+    let refreshes = 0;
+    const guarded = guardEmbedRpcHandlers({
+      loadFile: async () => ({ pageCount: 1 }),
+      pageCount: async () => { throw new Error("RuntimeError: unreachable"); },
+      ready: async () => true,
+    }, { wasm, refreshDocument: () => { refreshes += 1; } });
+    await guarded.loadFile(new Uint8Array([1, 2, 3]), "sample.hwp");
+    await assert.rejects(guarded.pageCount(), /RuntimeError: unreachable/);
+    assert.deepEqual(calls, ["release", ["load", [1, 2, 3], "sample.hwp"]]);
+    assert.equal(refreshes, 1);
+    assert.deepEqual(events, ["eo-wasm-recovery"]);
+    const recorded = globalThis.window.__eoWasmRecoveries;
+    assert.equal(recorded.length, 1);
+    assert.equal(recorded[0].method, "pageCount");
+    assert.equal(recorded[0].restored, "bytes");
+    assert.equal(await guarded.ready(), true);
+  } finally {
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+  }
+});
+
 test("host fonts: a request ends on abort and on timeout, and leaves nothing waiting", async () => {
   const { createShellFontBridge } = await import("../apps/hwp-studio/src/embed/host-fonts.ts");
   const bridge = createShellFontBridge(20);

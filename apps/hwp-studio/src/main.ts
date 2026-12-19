@@ -108,6 +108,7 @@ import { applyMacShortcutPresentation, installNonEditorContextMenuGuards } from 
 import { setupGlobalShortcuts } from './embed/global-shortcuts.ts';
 import { setupFileInput } from './embed/file-drop.ts';
 import { createOpenPipeline, type OpenViewState } from './embed/open-pipeline.ts';
+import { guardEmbedRpcHandlers } from './embed/wasm-guard.ts';
 import { setupZoomControls } from './ui/zoom-controls.ts';
 import { wireToolbars } from './ui/toolbar-wiring.ts';
 import { wireContextToolbarGroups } from './ui/context-toolbar-groups.ts';
@@ -751,7 +752,7 @@ installEmbedRuntime({
     ];
     return () => offs.forEach((off) => off());
   },
-  handlers: {
+  handlers: guardEmbedRpcHandlers({
     async ready() {
       await initPromise;
       return true;
@@ -990,5 +991,5 @@ installEmbedRuntime({
     },
     async chromeGet() { return getChromeVisibility(); },
     async chromeSet(next) { return setChromeVisibility(next as Partial<ChromeVisibility>); },
-  },
+  }, { wasm, refreshDocument: () => canvasView?.loadDocument() }),
 });

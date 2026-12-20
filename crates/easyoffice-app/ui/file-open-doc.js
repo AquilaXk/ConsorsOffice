@@ -39,7 +39,7 @@
     }
     const lengthRule = host.__EASYOFFICE_DOC_LINE_SPACING__?.fromJson(block);
     if (lengthRule) host.__EASYOFFICE_DOC_LINE_SPACING__.applyToSpec(spec, lengthRule);
-    else if (Number.isFinite(spacing) && spacing > 0 && spacing !== 100) {
+    else if (Number.isFinite(spacing) && spacing > 0) {
       spec.style.lineHeight = String(spacing / 100);
       spec.data.eoLineSpacing = String(spacing);
     }

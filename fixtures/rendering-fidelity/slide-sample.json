@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "module": "SLIDE",
+  "name": "slide-fidelity-sample.pptx",
+  "aspect": "16:9",
+  "orientation": "landscape",
+  "slides": [
+    {
+      "title": "슬라이드 렌더링 충실도 표본",
+      "bullets": ["16:9 와이드스크린(960×540pt) 기준 개체 배치"],
+      "layout": "blank",
+      "transition": "none",
+      "elements": [
+        {
+          "id": "tb-sample",
+          "kind": "textbox",
+          "x": 48,
+          "y": 48,
+          "w": 420,
+          "h": 110,
+          "text": "18pt 본문 텍스트 상자\n둘째 줄 줄간격(1.2)과 여백(0.1in/0.05in) 측정",
+          "fontSizePt": 18,
+          "align": "left",
+          "color": "1F2937"
+        },
+        {
+          "id": "sh-sample",
+          "kind": "shape",
+          "shapeType": "roundRect",
+          "x": 520,
+          "y": 48,
+          "w": 360,
+          "h": 110,
+          "text": "도형 16pt 중앙 텍스트",
+          "fontSizePt": 16,
+          "fill": "2563EB",
+          "stroke": "1D4ED8",
+          "strokeWidthPt": 2,
+          "color": "FFFFFF",
+          "align": "center"
+        },
+        {
+          "id": "tbl-sample",
+          "kind": "table",
+          "x": 48,
+          "y": 210,
+          "w": 520,
+          "h": 220,
+          "headerRow": true,
+          "fill": "DBEAFE",
+          "rows": [
+            ["구분", "기준값", "비고"],
+            ["텍스트 여백", "0.1in / 0.05in", "a:bodyPr 기본"],
+            ["표 셀 여백", "0.1in / 0.05in", "a:tcPr 기본"]
+          ]
+        },
+        {
+          "id": "img-sample",
+          "kind": "image",
+          "x": 620,
+          "y": 210,
+          "w": 260,
+          "h": 160,
+          "mime": "image/png",
+          "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPj/HwADBwIAMCbHYQAAAABJRU5ErkJggg==",
+          "alt": "슬라이드 표본 그림"
+        }
+      ]
+    }
+  ]
+}

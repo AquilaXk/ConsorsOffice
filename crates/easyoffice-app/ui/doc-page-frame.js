@@ -13,6 +13,7 @@
   const FIELDS = { page: "쪽 번호", pages: "총 쪽수", filename: "파일 이름" };
   const DEFAULT_MARGINS = { top: 1701, bottom: 1440, header: 851, footer: 992 };
   const HWP_DEFAULT_MARGINS = { top: 1984, bottom: 1701, header: 1134, footer: 850 };
+  const PAGES_DEFAULT_MARGINS = { top: 1134, bottom: 1134, header: 709, footer: 850 };
   const PX_PER_TWIP = 1 / 15;
   const GROWN_GAP_PX = 6;
   const PAGE_MARGIN_AT = { top: 4, bottom: 5, header: 6, footer: 7 };
@@ -56,7 +57,7 @@
     const isHwp = () => (deps.getActiveModule?.() ?? document?.getElementById?.("app")?.dataset?.module) === "HWP";
     const isPages = () => !isHwp() && editor?.dataset?.eoDocFlavor === "pages";
     const bandLabel = (band) => (isHwp() || isPages() ? (band === "header" ? "머리말" : "꼬리말") : band === "header" ? "머리글" : "바닥글");
-    const defaultMargins = () => (isHwp() ? HWP_DEFAULT_MARGINS : DEFAULT_MARGINS);
+    const defaultMargins = () => (isHwp() ? HWP_DEFAULT_MARGINS : isPages() ? PAGES_DEFAULT_MARGINS : DEFAULT_MARGINS);
     let editor = null;
     let pages = null;
     let observer = null;

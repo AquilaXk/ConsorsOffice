@@ -9119,6 +9119,20 @@
 - **Verified by** `node --test scripts/test-webui-p1-pd492.mjs scripts/test-webui-hwp-session.mjs scripts/test-webui-copilot-pointer-pd432.mjs`, WebKit DOM `EO_ONLY=pd493`의 Pages 두 패널 배치, 저장소 위생·디자인 가드, 전체 Node 스위트, 전체 WebKit DOM 4샤드.
 - **Revisit when** Pages 창에 세 번째 상시 우측 패널이 생기거나, 1100px보다 좁은 창을 공식 지원하게 될 때.
 
+## PD-528: DOC·Pages·SHEET·SLIDE 공식 규격 기반 렌더링 충실도 측정 하네스와 1차 튜닝
+
+- **Status** Implemented (2026-12-20).
+- **Context** DOC·SHEET·SLIDE는 ECMA-376(WordprocessingML·SpreadsheetML·PresentationML/DrawingML) 공식 수치 규칙, Pages 모드는 Pages ISO A4 빈 문서 공식 규칙과 실제 화면 렌더링 사이에 측정 가능한 어긋남이 있었다(버전 관리 표본 세트 `fixtures/rendering-fidelity/` 기준 초기 40개 항목 중 15/40 통과·25개 어긋남).
+- **Decision (`PD-528`)**
+  1. **버전 관리 표본·측정 하네스·회귀 가드**: `fixtures/rendering-fidelity/{manifest,doc-sample,pages-sample,sheet-sample,slide-sample}.json`(v1)과 실 WebKit DOM 측정·캡처 하네스 `scripts/measure-rendering-fidelity.mjs`, Node 회귀 시험 `scripts/test-webui-rendering-fidelity-pd528.mjs`를 추가해 40개 항목을 허용 오차 이내로 고정한다.
+  2. **DOC (ECMA-376-1 WordprocessingML)**: `file-open-doc.js`가 명시적 `lineSpacingPercent: 100`(1줄, `w:line="240"`)을 버리지 않고 유지한다. `#doc-editor .doc-inline-table`·인쇄 표 셀은 본문 글꼴·크기를 상속하고 `TableNormal` 기본 안쪽 여백(`0 7.2px`, 상하 0 / 좌우 108 dxa, §17.4.42)과 `vertical-align: top`(§17.4.84)을 적용한다. 각주 구분선은 2인치(`192px`, §17.11.23)·본문 `10pt`로 맞춘다. `doc-pages.js`는 `data-eo-keep-next`·`data-eo-keep-lines`를 실제 페이지 나눔 계산에 반영한다.
+  3. **Pages 모드 (ISO A4 빈 문서 기준)**: `content.css`에 `#doc-editor[data-eo-doc-flavor="pages"]` 규칙을 추가해 사방 여백 `20mm`(`75.6px`), 머리말 `12.5mm`(`47.27px`), 꼬리말 `15mm`(`56.67px`), 본문 `11pt`(줄 간격 `1.2`, 단락 뒤 간격 `0`), 표 셀 안쪽 여백 `4pt`(`5.33px`)를 적용하고, `doc-page-setup.js`·`doc-page-frame.js`의 Pages 기본 여백도 `RichPageMargins::PAGES_DEFAULT`로 맞춘다.
+  4. **SHEET (ECMA-376-1 SpreadsheetML)**: 셀 좌우 안쪽 여백(`padding: 0 2px` + 경계선 `1px` = `5px`)과 `sheet-utils.js` `CELL_INSET_PX`·`sheet-grid-text.js` `fitToCell` 계산을 §18.3.1.81 기준 `5px`로 맞추고, 표 스타일 셀(`td[data-ts]`)도 `padding: 0 3px 1px 2px`로 맞춰 수평 어긋남과 8자리 숫자의 거짓 `#######` 표시를 없앤다. 일반 데이터 셀 기본 세로 맞춤은 §18.8.1과 `sheet-look.js`에 맞춰 `vertical-align: bottom`으로 둔다(행·열 머리글은 `middle` 유지). `sheet-col-fit.js`·`sheet-row-fit.js`의 `13px` 계약은 기존 PD-207/PD-348 단위 시험과 연동되어 이번 라운드에서는 유지하고 후속 과제로 남긴다.
+  5. **SLIDE (ECMA-376-1 PresentationML/DrawingML)**: 텍스트 상자·도형 기본 여백을 `a:bodyPr` 기본값(`0.375cqw 0.75cqw`, 0.05"/0.1", §21.1.2.1.2), 기본 줄 간격을 `1.2`(`slide-fx.js` `LINE_FACTOR` 일치), 표 셀 여백을 `0.375cqw 0.75cqw`와 비례 글꼴 크기 `1.875cqw`(18pt/960pt, §21.1.3.17), 그림을 `object-fit: fill`(§20.1.8.56)로 맞춘다. 정적 레이어(썸네일·슬라이드 쇼·정렬·인쇄)는 테두리 없는 텍스트 상자의 회색 외곽선을 숨기고 글꼴 크기를 스테이지 폭 비례 `cqw`로 스케일한다.
+- **Trade-offs** SHEET 빈 새 문서의 작업 영역 밀도(`ROW_H=16px`, `DEFAULT_COL_W=68px`, PD-502)와 DOC 기본 본문 CSS `line-height: 1.08`(PD-307)·편집 스테이지 `slide-el-textbox`의 리터럴 `pt` 글꼴 크기(기존 회귀 시험 계약)는 유지한다. 파일이 `defaultColWidth`/`defaultRowHeight`를 실어 오면 엔진 계산값(`72px`/`22px` 등)이 적용된다.
+- **Verified by** `scripts/measure-rendering-fidelity.mjs --strict`(40/40 통과), `node scripts/check-repo-hygiene.mjs`, `node --test scripts/test-design-guard.mjs`, 전체 Node 시험, 실 WebKit DOM 4샤드, `.scratch/shots/{before,after}-*.png` 전/후 캡처.
+- **Revisit when** DOC 폰트 메트릭(WinAscent/WinDescent) 기반 자동 줄 높이 엔진, 편집 스테이지 슬라이드 `cqw` 비례 글꼴 통일, 또는 빈 시트 기본 밀도(PD-502)와 엔진 기본값(`22px`/`72px`) 정책 통일을 다룰 때.
+
 ## PD-531: 코파일럿·포맷 패널 공존 배치 개선과 최근 창 디자인 토큰 통일
 
 - **Status** Accepted (2026-12-20). UI: `crates/easyoffice-app/ui/{sheet-dialog-kit.js,copilot-thread-view.js,tokens.css,copilot.css,shell.css,content.css,styles.css,home.css}`, 시험: `scripts/{test-webui-design-consistency-pd531.mjs,node-test-weights.json,webkit-dom/p1-pd493.mjs}`, 문서: `docs/policy-decisions.md`.

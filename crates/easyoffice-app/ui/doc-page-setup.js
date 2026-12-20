@@ -38,9 +38,10 @@
   const TOP_BINDING = 2;
   // 책 접기 (DOCX `w:bookFoldPrinting`): the pages are a folded booklet; Word turns the page to landscape for it.
   const BOOKFOLD_BINDING = 3;
-  // The new-document margins of a page without a setup (`RichPageMargins::DOC_DEFAULT` / `HWP_DEFAULT`).
+  // The new-document margins of a page without a setup (`RichPageMargins::DOC_DEFAULT` / `HWP_DEFAULT` / `PAGES_DEFAULT`).
   const DEFAULT_SIDE = { top: 1701, bottom: 1440, left: 1440, right: 1440, header: 851, footer: 992 };
   const HWP_DEFAULT_SIDE = { top: 1984, bottom: 1701, left: 1701, right: 1701, header: 1134, footer: 850 };
+  const PAGES_DEFAULT_SIDE = { top: 1134, bottom: 1134, left: 1134, right: 1134, header: 709, footer: 850 };
   // The margin sets 여백 전환 goes through, in order: the new-document margins (`RichPageMargins::DOC_DEFAULT`),
   // then narrow and wide ones (twips, the engine's form).
   const MARGIN_KEYS = ["top", "bottom", "header", "footer", "left", "right"];
@@ -215,7 +216,8 @@
 
     const isHwp = () => (deps.getActiveModule?.() ?? byId("app")?.dataset?.module) === "HWP";
     const activeMod = () => (isHwp() ? "HWP" : "DOC");
-    const defaultSide = () => (isHwp() ? HWP_DEFAULT_SIDE : DEFAULT_SIDE);
+    const isPages = () => !isHwp() && byId("doc-editor")?.dataset?.eoDocFlavor === "pages";
+    const defaultSide = () => (isHwp() ? HWP_DEFAULT_SIDE : isPages() ? PAGES_DEFAULT_SIDE : DEFAULT_SIDE);
 
     // The setup the document has now: its own, else what the page layout shows (the paper, the padding and the
     // header and footer distances the page frame uses).
@@ -232,7 +234,7 @@
       const { paper: name, landscape: turned } = core.paperOf(editor);
       const [short, long] = PAPER_TWIPS[name] ?? PAPER_TWIPS.A4;
       const topPx = Number.parseFloat(cs?.paddingTop);
-      const defTopPx = isHwp() ? 132.27 : 113.4;
+      const defTopPx = isHwp() ? 132.27 : isPages() ? 75.6 : 113.4;
       const isDefaultPad = !Number.isFinite(topPx) || Math.abs(topPx - defTopPx) <= 0.2;
       const setup = {
         width: turned ? long : short, height: turned ? short : long,
@@ -246,8 +248,6 @@
       Object.assign(setup, frame ? { top: frame.top, bottom: frame.bottom, header: frame.header, footer: frame.footer } : isDefaultPad ? {} : { header: setup.top, footer: setup.bottom });
       return setup;
     }
-
-    const isPages = () => !isHwp() && byId("doc-editor")?.dataset?.eoDocFlavor === "pages";
 
     // The binding kind the dialog shows. Each product has its own controls over the engine's one `RichBindingKind`: the
     // reference editor's 한쪽·맞쪽·위로 cards (HWP), 여러 페이지 (기본 · 여백 미러) with 제본용 여백 위치 (왼쪽 · 위쪽) (Word) and

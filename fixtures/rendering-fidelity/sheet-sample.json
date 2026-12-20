@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "module": "SHEET",
+  "name": "sheet-fidelity-sample.xlsx",
+  "defaultFont": { "name": "맑은 고딕", "size": 11 },
+  "defaultColPx": 72,
+  "defaultRowHeightPt": 16.5,
+  "sheets": [
+    {
+      "name": "표본",
+      "defaultColWidth": { "base": 8 },
+      "rowHeights": [[1, 16.5], [2, 30], [3, 16.5]],
+      "cells": [
+        { "ref": "A1", "raw": "항목", "style": { "fontWeight": "700" } },
+        { "ref": "B1", "raw": "수량", "style": { "fontWeight": "700" } },
+        { "ref": "C1", "raw": "메모", "style": { "fontWeight": "700" } },
+        { "ref": "A2", "raw": "아래쪽 맞춤 확인" },
+        { "ref": "B2", "raw": "12345678", "style": { "numFmt": "0" } },
+        { "ref": "C2", "raw": "자동 줄바꿈이 적용된 셀 내용입니다", "style": { "wrap": true } },
+        { "ref": "A3", "raw": "표 셀", "tableStyle": true },
+        { "ref": "B3", "raw": "98765432", "style": { "numFmt": "#,##0" } }
+      ]
+    }
+  ]
+}

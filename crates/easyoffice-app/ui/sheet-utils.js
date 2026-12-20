@@ -6,6 +6,8 @@
   // The grid density of the reference workspace (3단계 C17, PD-502): the stylesheet's tokens and the grid, layout and
   // default-font constants read this one object, so a density change is one edit.
   const GRID_METRICS = Object.freeze({ ROW_H: 16, HEAD_H: 19, ROW_HEAD_W: 28, DEFAULT_COL_W: 68 });
+  // Horizontal cell inset (2px left + 2px right + 1px gridline = 5px, ECMA-376-1 §18.3.1.81 baseColWidth, PD-528).
+  const CELL_INSET_PX = 5;
   const SAFE_SERIALIZED_ATTRS = ["id", "class", "contenteditable", "href", "target", "rel", "colspan", "rowspan", "title", "role", "aria-label"];
 
   function asciiUpperJs(str) {
@@ -515,6 +517,7 @@
 
   host.__EASYOFFICE_SHEET_UTILS__ = {
     GRID_METRICS,
+    CELL_INSET_PX,
     getDate1904: () => workbookDate1904,
     setDate1904: (on) => {
       workbookDate1904 = on === true;

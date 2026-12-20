@@ -149,6 +149,37 @@
 .app-shell[data-module="HWP"] #doc-editor > p:not(.manuscript-notice) {
   margin: 0;
 }
+/* Pages ISO A4 Blank defaults (20mm margins, 12.5mm header, 15mm footer, 11pt Helvetica Neue / Apple SD Gothic Neo, 1.2 line-height, 0pt after spacing, PD-528). */
+#doc-editor[data-eo-doc-flavor="pages"] {
+  --pg-def-t: 75.6px;
+  --pg-def-x: 75.6px;
+  --pg-def-b: 75.6px;
+  --hf-hd: 47.27px;
+  --hf-band-h: 28.33px;
+  --hf-ft: 56.67px;
+  --hf-fband-h: 18.93px;
+  padding: 75.6px;
+  font-family: 'Helvetica Neue', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+  font-size: 11pt;
+  line-height: 1.2;
+}
+#doc-editor[data-eo-doc-flavor="pages"] > p:not(.manuscript-notice) {
+  margin: 0;
+}
+/* WordprocessingML TableNormal defaults (ECMA-376-1 §17.4.42 tblCellMar 0/108 dxa, §17.4.84 vAlign top) and Pages 4pt cell inset (PD-528). */
+#doc-editor .doc-inline-table th,
+#doc-editor .doc-inline-table td,
+#eo-print-root .eo-print-doc-page .doc-inline-table th,
+#eo-print-root .eo-print-doc-page .doc-inline-table td {
+  font-family: inherit;
+  font-size: inherit;
+  padding: 0 7.2px;
+  vertical-align: top;
+}
+#doc-editor[data-eo-doc-flavor="pages"] .doc-inline-table th,
+#doc-editor[data-eo-doc-flavor="pages"] .doc-inline-table td {
+  padding: 5.33px;
+}
 #doc-editor :is(p:not([data-eo-toc]), li, h1, h2, h3, h4, h5, h6),
 #eo-print-root .eo-print-doc-page :is(p:not([data-eo-toc]), li) {
   white-space: pre-wrap;
@@ -828,8 +859,8 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
   padding: 8px 0 0;
   border: 0;
   background: transparent;
-  font-size: 9.5pt;
-  line-height: 1.5;
+  font-size: 10pt;
+  line-height: 1.2;
   color: var(--ui-text-secondary);
 }
 #doc-editor section.eo-doc-notes:hover {
@@ -838,7 +869,7 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
 #doc-editor section.eo-doc-notes::before {
   content: "";
   display: block;
-  width: 140px;
+  width: 192px;
   border-top: 1px solid var(--ui-border-strong);
   margin-bottom: 6px;
 }
@@ -847,7 +878,7 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
   align-items: baseline;
   gap: 6px;
   margin: 2px 0;
-  font-size: 9.5pt;
+  font-size: 10pt;
 }
 #doc-editor .eo-doc-note-num {
   flex-shrink: 0;
@@ -863,7 +894,7 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
   flex: 1;
   min-width: 0;
   margin: 0;
-  font-size: 9.5pt;
+  font-size: 10pt;
 }
 
 #doc-editor span.eo-comment-range {

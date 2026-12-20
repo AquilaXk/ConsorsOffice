@@ -602,14 +602,14 @@ select:focus-visible,
 #pane-sheet .sheet-surface { flex: 1 1 auto; min-height: 0; max-width: none; margin: 0; padding: 0 12px 10px; display: flex; flex-direction: column; border-width: 0; }
 .sheet-viewport { flex: 1 1 auto; min-height: 220px; overflow: auto; position: relative; background: var(--ui-surface); border-width: 1px; border-style: solid; border-color: var(--ui-border-light); outline: none; }
 .sheet-table.sheet-grid { width: auto; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
-.sheet-grid th, .sheet-grid td { box-sizing: border-box; height: var(--sheet-row-height); padding: 0 4px; border-width: 0 1px 1px 0; line-height: calc(var(--sheet-row-height) - var(--control-border-width)); vertical-align: middle; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sheet-grid th, .sheet-grid td { box-sizing: border-box; height: var(--sheet-row-height); padding: 0 2px; border-width: 0 1px 1px 0; line-height: calc(var(--sheet-row-height) - var(--control-border-width)); vertical-align: middle; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .sheet-grid thead th { position: sticky; top: 0; z-index: 3; height: var(--sheet-head-height); line-height: calc(var(--sheet-head-height) - var(--control-border-width)); user-select: none; }
 .sheet-grid tbody th { position: sticky; left: 0; z-index: 2; width: var(--sheet-row-head-width); user-select: none; }
 .sheet-grid thead th.sheet-corner { left: 0; z-index: 5; width: var(--sheet-row-head-width); }
 .sheet-grid[data-headings="off"] thead, .sheet-grid[data-headings="off"] tbody th { display: none; }
 /* 보기 > 눈금선 off (PD-444): the lines between cells go; a border the user drew is a shadow (`lk-shadow`) and stays. */
 .sheet-grid[data-gridlines="off"] td { border-color: transparent; }
-.sheet-grid td { line-height: calc(var(--sheet-row-height) - var(--control-border-width)); caret-color: transparent; cursor: cell; user-select: none; }
+.sheet-grid td { line-height: calc(var(--sheet-row-height) - var(--control-border-width)); vertical-align: bottom; caret-color: transparent; cursor: cell; user-select: none; }
 .sheet-grid td:focus { outline: none; }
 .sheet-grid td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .sheet-grid td.in-range { background: var(--table-selection-fill); }
@@ -621,7 +621,7 @@ select:focus-visible,
 .sheet-grid td.edit-measure { display: block; width: max-content; }
 .sheet-grid td.edit-grow.edit-wrap { white-space: pre-wrap; overflow-wrap: anywhere; line-height: max(var(--sheet-row-height), 1.35em); }
 /* Table style (PD-231): sheet-table-style.js sets `--ts-fill`, `--ts-fg` and `--ts-shadow`. It lies under the cell's own fill and colour (the block below) and under conditional formats; a table cell has no border of its own width: its grid line and the table's lines are shadows, so a line runs unbroken across the cell edges. */
-.sheet-grid td[data-ts] { border-width: 0; padding: 0 7px 1px 6px; }
+.sheet-grid td[data-ts] { border-width: 0; padding: 0 3px 1px 2px; }
 .sheet-grid td[data-ts-f] { background-color: var(--ts-fill, transparent); }
 .sheet-grid td[data-ts-f].in-range { background: linear-gradient(var(--table-selection-fill), var(--table-selection-fill)) var(--ts-fill, transparent); }
 .sheet-grid td[data-ts-f].selected-cell, .sheet-grid td[data-ts-f].in-range.selected-cell { background: var(--ts-fill, transparent); }

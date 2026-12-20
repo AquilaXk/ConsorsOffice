@@ -1,0 +1,440 @@
+#!/usr/bin/env node
+/**
+ * Automated rendering fidelity measurement & screenshot harness in real WebKit.
+ *
+ * Loads the versioned fixture suite (`fixtures/rendering-fidelity/`) into ConsorsOffice's real
+ * WebUI served by `consorsoffice-app --serve`, measures layout/typography/table/image/pagination
+ * metrics directly from WebKit DOM/CSSOM/Range APIs, compares against official specification
+ * baselines in `fixtures/rendering-fidelity/manifest.json`, and captures PNG screenshots.
+ *
+ * Usage:
+ *   EO_PW_DIR=... PLAYWRIGHT_BROWSERS_PATH=... node scripts/measure-rendering-fidelity.mjs \
+ *     [--phase before|after] [--shots-dir .scratch/shots] [--out .scratch/fidelity-before.json] [--strict]
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { findEngine, loadPlaywright, REPO, sleep, startEngine } from "./webkit-dom/support.mjs";
+
+const FIXTURE_DIR = path.join(REPO, "fixtures/rendering-fidelity");
+
+function parseArgs(argv) {
+  const opts = { phase: "", shotsDir: "", out: "", strict: false };
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = argv[i];
+    if (a === "--phase") opts.phase = argv[++i] || "";
+    else if (a === "--shots-dir") opts.shotsDir = argv[++i] || "";
+    else if (a === "--out") opts.out = argv[++i] || "";
+    else if (a === "--strict") opts.strict = true;
+  }
+  return opts;
+}
+
+const readJson = (rel) => JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, rel), "utf8"));
+const round2 = (v) => (typeof v === "number" && Number.isFinite(v) ? Math.round(v * 100) / 100 : v);
+
+function evaluateMetric(spec, actual) {
+  if (spec.unit === "enum" || spec.unit === "bool") {
+    const pass = actual === spec.target;
+    return { ...spec, actual, error: pass ? 0 : 1, pass };
+  }
+  const num = Number(actual);
+  if (!Number.isFinite(num)) return { ...spec, actual, error: null, pass: false };
+  const err = round2(num - spec.target);
+  const pass = Math.abs(err) <= spec.tolerance + 1e-9;
+  return { ...spec, actual: round2(num), error: err, pass };
+}
+
+async function measureDocAndPages(page, baseUrl, docFix, pagesFix, shotPath) {
+  const results = {};
+
+  // ---- DOC ----
+  await page.goto(`${baseUrl}/?module=DOC&win=fidelity-doc`);
+  await page.waitForSelector("#doc-editor");
+  await sleep(250);
+
+  const docData = await page.evaluate((fix) => {
+    const editor = document.getElementById("doc-editor");
+    const fod = window.__EASYOFFICE_FILE_OPEN_DOC__;
+    const utils = window.__EASYOFFICE_SHEET_UTILS__;
+    const notesWire = window.__EASYOFFICE_DOC_NOTES_WIRE__;
+    const colsApi = window.__EASYOFFICE_DOC_WORD_COLUMNS__;
+    const pagesCore = window.__EASYOFFICE_DOC_PAGES_CORE__;
+
+    const specs = [
+      ...fod.buildEditorNodes(fix.blocks),
+      ...(notesWire?.annotationSectionSpecs ? notesWire.annotationSectionSpecs(fix) : []),
+      ...fod.pageFrameNodes(fix),
+    ];
+    utils.restoreDomChildren(editor, specs, document);
+
+    // Build footnote section if notesWire was not populated directly
+    if (!editor.querySelector("section.eo-doc-notes") && Array.isArray(fix.footnotes) && fix.footnotes.length > 0) {
+      const sec = document.createElement("section");
+      sec.className = "eo-doc-notes eo-doc-footnote";
+      sec.dataset.eoNotes = "footnote";
+      for (const fn of fix.footnotes) {
+        const item = document.createElement("div");
+        item.className = "eo-doc-note-item";
+        const num = document.createElement("span");
+        num.className = "eo-doc-note-num";
+        num.textContent = fn.id + ")";
+        const body = document.createElement("p");
+        body.className = "eo-doc-note-body";
+        body.textContent = fn.text;
+        item.append(num, body);
+        sec.appendChild(item);
+      }
+      editor.appendChild(sec);
+    }
+
+    // Apply 2-column preview to the column paragraph or measure via doc-word-columns
+    const colPara = editor.querySelector("[data-eo-cols]");
+    const savedColCount = editor.style.columnCount;
+    editor.style.columnCount = "2";
+    colsApi?.sync?.(editor);
+    const colGapPx = Number.parseFloat(getComputedStyle(editor).columnGap) || 0;
+    editor.style.columnCount = savedColCount;
+    colsApi?.sync?.(editor);
+
+    const edCs = getComputedStyle(editor);
+    const edRect = editor.getBoundingClientRect();
+    const paras = Array.from(editor.querySelectorAll(":scope > p"));
+    const pDefault = paras[0];
+    const pSingle = paras[1];
+    const pExact = paras[2];
+    const tbl = editor.querySelector("table.doc-inline-table");
+    const firstTd = tbl?.querySelector("td");
+    const img = editor.querySelector("img.doc-inline-image");
+    const fnSec = editor.querySelector("section.eo-doc-notes");
+    const fnBody = fnSec?.querySelector(".eo-doc-note-body");
+
+    const pDefCs = pDefault ? getComputedStyle(pDefault) : null;
+    const pSingleCs = pSingle ? getComputedStyle(pSingle) : null;
+    const pExactCs = pExact ? getComputedStyle(pExact) : null;
+    const tdCs = firstTd ? getComputedStyle(firstTd) : null;
+    const fnBeforeCs = fnSec ? getComputedStyle(fnSec, "::before") : null;
+    const fnBodyCs = fnBody ? getComputedStyle(fnBody) : null;
+
+    // Test pagination keepNext / keepLines through doc-pages-core + doc-pages style extraction
+    // Place two blocks near page bottom: block A (keepNext=true, h=20) + block B (h=60) in room=40px.
+    const geo = pagesCore.pageGeometry({ paper: "A4", padding: { top: 113.4, right: 96, bottom: 96, left: 96 } });
+    // Also verify whether real doc-pages reads data-eo-keep-next / data-eo-keep-lines
+    const testKeepNext = document.createElement("p");
+    testKeepNext.dataset.eoKeepNext = "1";
+    testKeepNext.textContent = "keepNext test";
+    const testKeepLines = document.createElement("p");
+    testKeepLines.dataset.eoKeepLines = "1";
+    testKeepLines.textContent = "keepLines line 1\nkeepLines line 2\nkeepLines line 3\nkeepLines line 4";
+    // Check live doc-pages engine by creating a synthetic page-bottom situation on a scratch check
+    const docPagesApi = window.__EASYOFFICE_DOC_PAGES__;
+    let keepNextMoved = false;
+    let keepLinesUnsplit = false;
+    if (docPagesApi) {
+      // Measure real pagination with a temporary spacer block pushing keepNext & keepLines across bottom of page 1
+      const probe = document.createElement("div");
+      probe.style.height = Math.round(geo.contentHeight - 30) + "px";
+      const kn = document.createElement("p");
+      kn.dataset.eoKeepNext = "1";
+      kn.textContent = "KeepWithNext paragraph";
+      const knFollow = document.createElement("div");
+      knFollow.style.height = "60px";
+      knFollow.textContent = "Following tall block";
+
+      const origNodes = Array.from(editor.childNodes);
+      const keepLayer = editor.querySelector(":scope > footer.doc-page-layer");
+      for (const n of origNodes) if (n !== keepLayer) n.remove();
+      editor.insertBefore(probe, keepLayer || null);
+      editor.insertBefore(kn, keepLayer || null);
+      editor.insertBefore(knFollow, keepLayer || null);
+      docPagesApi.layoutNow?.();
+      keepNextMoved = docPagesApi.pageOf(kn) === 2 && docPagesApi.pageOf(knFollow) === 2;
+
+      // Now test keepLines: 5 lines (100px) starting with 60px room left on page 1 (3+2 split would satisfy orphan/widow, so only keepLines prevents split)
+      probe.style.height = Math.round(geo.contentHeight - 60) + "px";
+      kn.remove();
+      knFollow.remove();
+      const kl = document.createElement("p");
+      kl.dataset.eoKeepLines = "1";
+      kl.style.lineHeight = "20px";
+      kl.textContent = "Line 1\nLine 2\nLine 3\nLine 4\nLine 5";
+      editor.insertBefore(kl, keepLayer || null);
+      docPagesApi.layoutNow?.();
+      keepLinesUnsplit = docPagesApi.pageOf(kl) === 2 && !kl.style.getPropertyValue("--pg-shape");
+
+      // Restore fixture DOM for visual capture
+      probe.remove();
+      kl.remove();
+      for (const n of origNodes) if (n !== keepLayer) editor.insertBefore(n, keepLayer || null);
+      docPagesApi.layoutNow?.();
+    }
+
+    return {
+      "doc.paper.width": edRect.width,
+      "doc.margin.top": Number.parseFloat(edCs.paddingTop),
+      "doc.margin.left": Number.parseFloat(edCs.paddingLeft),
+      "doc.body.fontSize": Number.parseFloat(edCs.fontSize),
+      "doc.para.spaceAfter": pDefCs ? Number.parseFloat(pDefCs.marginBottom) : NaN,
+      "doc.para.exactLineHeight": pExactCs ? Number.parseFloat(pExactCs.lineHeight) : NaN,
+      "doc.para.singleLineHeight": pSingleCs ? Number.parseFloat(pSingleCs.lineHeight) : NaN,
+      "doc.table.cellPaddingY": tdCs ? Number.parseFloat(tdCs.paddingTop) : NaN,
+      "doc.table.cellPaddingX": tdCs ? Number.parseFloat(tdCs.paddingLeft) : NaN,
+      "doc.table.cellFontSize": tdCs ? Number.parseFloat(tdCs.fontSize) : NaN,
+      "doc.table.cellVerticalAlign": tdCs ? tdCs.verticalAlign : "",
+      "doc.table.col0Width": firstTd ? firstTd.getBoundingClientRect().width : NaN,
+      "doc.image.width": img ? img.getBoundingClientRect().width : NaN,
+      "doc.columns.gap": colGapPx,
+      "doc.footnote.separatorWidth": fnBeforeCs ? Number.parseFloat(fnBeforeCs.width) : NaN,
+      "doc.footnote.fontSize": fnBodyCs ? Number.parseFloat(fnBodyCs.fontSize) : NaN,
+      "doc.pagination.keepNextMoved": keepNextMoved,
+      "doc.pagination.keepLinesUnsplit": keepLinesUnsplit,
+      hasColPara: Boolean(colPara),
+    };
+  }, docFix);
+  Object.assign(results, docData);
+  if (shotPath) await page.screenshot({ path: shotPath("doc") });
+
+  // ---- Pages ----
+  await page.goto(`${baseUrl}/?module=DOC&win=fidelity-pages`);
+  await page.waitForSelector("#doc-editor");
+  await sleep(250);
+
+  const pagesData = await page.evaluate((fix) => {
+    const app = document.getElementById("app");
+    const editor = document.getElementById("doc-editor");
+    const fod = window.__EASYOFFICE_FILE_OPEN_DOC__;
+    const utils = window.__EASYOFFICE_SHEET_UTILS__;
+
+    editor.dataset.eoDocFlavor = "pages";
+    if (app) app.dataset.docFlavor = "pages";
+    // Clear any inline overrides so Pages CSS defaults are measured faithfully
+    editor.style.padding = "";
+    editor.style.fontSize = "";
+    editor.style.fontFamily = "";
+    delete editor.dataset.eoPage;
+
+    const specs = [
+      ...fod.buildEditorNodes(fix.blocks),
+      ...fod.pageFrameNodes(fix),
+    ];
+    utils.restoreDomChildren(editor, specs, document);
+    window.__EASYOFFICE_DOC_PAGES__?.layoutNow?.();
+
+    const edCs = getComputedStyle(editor);
+    const firstP = editor.querySelector(":scope > p");
+    const pCs = firstP ? getComputedStyle(firstP) : null;
+    const td = editor.querySelector("table.doc-inline-table td");
+    const tdCs = td ? getComputedStyle(td) : null;
+
+    return {
+      "pages.margin.top": Number.parseFloat(edCs.paddingTop),
+      "pages.margin.left": Number.parseFloat(edCs.paddingLeft),
+      "pages.body.fontSize": Number.parseFloat(edCs.fontSize),
+      "pages.body.lineHeight": pCs ? Number.parseFloat(pCs.lineHeight) : NaN,
+      "pages.para.spaceAfter": pCs ? Number.parseFloat(pCs.marginBottom) : NaN,
+      "pages.table.cellPadding": tdCs ? Number.parseFloat(tdCs.paddingTop) : NaN,
+      "pages.table.cellFontSize": tdCs ? Number.parseFloat(tdCs.fontSize) : NaN,
+    };
+  }, pagesFix);
+  Object.assign(results, pagesData);
+  if (shotPath) await page.screenshot({ path: shotPath("pages") });
+
+  return results;
+}
+
+async function measureSheet(page, baseUrl, sheetFix, shotPath) {
+  await page.goto(`${baseUrl}/?module=SHEET&win=fidelity-sheet`);
+  await page.waitForSelector("#pane-sheet td[data-cell]");
+  await sleep(250);
+
+  const sheetData = await page.evaluate(async (fix) => {
+    const api = window.__EASYOFFICE_WORKSPACE_API__;
+    const colFit = window.__EASYOFFICE_SHEET_COL_FIT__;
+    const gridText = window.__EASYOFFICE_SHEET_GRID_TEXT__;
+
+    // Open a real XLSX produced by the Rust engine with explicit defaultRowHeight, rowHeights, defaultFont, cells
+    const resp = await fetch("/api/ipc", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-ConsorsOffice-Ipc": "1" },
+      body: JSON.stringify({
+        command: "convert_document_format",
+        payload: JSON.stringify({
+          sourceFormat: "xlsx",
+          targetFormat: "xlsx",
+          title: "sheet-fidelity-sample",
+          forSave: true,
+          defaultFont: fix.defaultFont,
+          sheets: fix.sheets.map((s) => ({
+            name: s.name,
+            ...(s.defaultColWidth ? { defaultColWidth: s.defaultColWidth } : {}),
+            defaultRowHeight: [fix.defaultRowHeightPt],
+            rowHeights: s.rowHeights,
+            cells: s.cells.map(({ ref, raw, style }) => ({ ref, raw, ...(style ? { style } : {}) })),
+          })),
+        }),
+      }),
+    });
+    const res = await resp.json();
+    if (!res.convertedBase64) throw new Error("xlsx convert failed: " + JSON.stringify(res));
+    const bin = Uint8Array.from(atob(res.convertedBase64), (c) => c.charCodeAt(0));
+    const origConfirm = window.confirm;
+    window.confirm = () => true;
+    try {
+      await api.openDocumentFromBytes(fix.name, bin);
+    } finally {
+      window.confirm = origConfirm;
+    }
+    await new Promise((r) => setTimeout(r, 350));
+
+    const tdA2 = document.querySelector('#pane-sheet td[data-cell="A2"]');
+    const tdB2 = document.querySelector('#pane-sheet td[data-cell="B2"]');
+    const tdA3 = document.querySelector('#pane-sheet td[data-cell="A3"]');
+
+    if (tdA3) tdA3.dataset.ts = "1";
+
+    const csA2 = tdA2 ? getComputedStyle(tdA2) : null;
+    const csA3 = tdA3 ? getComputedStyle(tdA3) : null;
+    const cssInset = csA2
+      ? Number.parseFloat(csA2.paddingLeft) + Number.parseFloat(csA2.paddingRight) + Number.parseFloat(csA2.borderRightWidth)
+      : NaN;
+    const tsPadDelta = csA2 && csA3 ? Number.parseFloat(csA3.paddingLeft) - Number.parseFloat(csA2.paddingLeft) : NaN;
+    const row2H = tdA2 ? tdA2.closest("tr").getBoundingClientRect().height : NaN;
+    const colBWidth = tdB2 ? tdB2.getBoundingClientRect().width : NaN;
+    const noFalseHash = tdB2 ? tdB2.textContent === "12345678" : false;
+
+    return {
+      "sheet.cell.paddingInset": cssInset,
+      "sheet.tableCell.paddingMatch": Math.abs(tsPadDelta),
+      "sheet.cell.verticalAlign": csA2 ? csA2.verticalAlign : "",
+      "sheet.row.explicitHeight30pt": row2H,
+      "sheet.col.defaultWidthOpened": colBWidth,
+      "sheet.numfmt.noFalseHash": noFalseHash,
+    };
+  }, sheetFix);
+
+  if (shotPath) await page.screenshot({ path: shotPath("sheet") });
+  return sheetData;
+}
+
+async function measureSlide(page, baseUrl, slideFix, shotPath) {
+  await page.goto(`${baseUrl}/?module=SLIDE&win=fidelity-slide`);
+  await page.waitForSelector("#slide-thumb-list .slide-thumb");
+  await sleep(250);
+
+  const slideData = await page.evaluate((fix) => {
+    const canvas = window.__EASYOFFICE_SLIDE_CANVAS__;
+    const codec = window.__EASYOFFICE_SLIDE_CANVAS_CODEC__;
+    const stage = document.querySelector(".slide-stage");
+
+    // Clear existing elements and populate fixture elements on slide 1
+    for (const el of [...(canvas?.getElements?.() || [])]) canvas.deleteElement?.(el.id);
+    const slide = fix.slides[0];
+    for (const el of slide.elements) canvas?.addElement?.(el, { recordUndo: false });
+    canvas?.clearSelection?.();
+
+    const stageRect = stage.getBoundingClientRect();
+    const tbCard = document.querySelector('#slide-canvas-layer .slide-el[data-kind="textbox"]');
+    const tbNode = tbCard?.querySelector(".slide-el-textbox");
+    const tblCell = document.querySelector('#slide-canvas-layer .slide-el-table td');
+    const imgNode = document.querySelector('#slide-canvas-layer .slide-el-image');
+
+    const tbCardCs = tbCard ? getComputedStyle(tbCard) : null;
+    const tbNodeCs = tbNode ? getComputedStyle(tbNode) : null;
+    const tblCellCs = tblCell ? getComputedStyle(tblCell) : null;
+    const imgCs = imgNode ? getComputedStyle(imgNode) : null;
+
+    const tbLhRatio = tbNodeCs
+      ? Number.parseFloat(tbNodeCs.lineHeight) / Number.parseFloat(tbNodeCs.fontSize)
+      : NaN;
+
+    // Also render static layer inside a 204px thumbnail preview to measure proportional static scaling
+    const thumbHost = document.createElement("div");
+    thumbHost.className = "slide-thumb-preview";
+    thumbHost.style.position = "fixed";
+    thumbHost.style.left = "-9999px";
+    thumbHost.style.top = "0";
+    thumbHost.style.width = "204px";
+    const staticLayer = codec.renderStaticElementsLayer(document, { elements: canvas.getElements() }, fix.aspect, { orientation: fix.orientation });
+    thumbHost.appendChild(staticLayer);
+    document.body.appendChild(thumbHost);
+
+    const staticTbCard = staticLayer.querySelector('.slide-el[data-kind="textbox"]');
+    const staticTbNode = staticTbCard?.querySelector(".slide-el-textbox");
+    const staticTbCardCs = staticTbCard ? getComputedStyle(staticTbCard) : null;
+    const staticTbNodeCs = staticTbNode ? getComputedStyle(staticTbNode) : null;
+    const thumbWidth = thumbHost.getBoundingClientRect().width;
+    const staticFontPct = staticTbNodeCs && thumbWidth > 0
+      ? (Number.parseFloat(staticTbNodeCs.fontSize) / thumbWidth) * 100
+      : NaN;
+    const staticBorderColor = staticTbCardCs ? staticTbCardCs.borderTopColor : "";
+    const staticBorderless = staticBorderColor === "rgba(0, 0, 0, 0)" || staticBorderColor === "transparent";
+    thumbHost.remove();
+
+    return {
+      "slide.stage.ratio16x9": stageRect.width / stageRect.height,
+      "slide.textbox.lineHeight": tbLhRatio,
+      "slide.textbox.insetX": tbCardCs && stageRect.width > 0 ? (Number.parseFloat(tbCardCs.paddingLeft) / stageRect.width) * 100 : NaN,
+      "slide.textbox.insetY": tbCardCs && stageRect.width > 0 ? (Number.parseFloat(tbCardCs.paddingTop) / stageRect.width) * 100 : NaN,
+      "slide.static.textboxFontScale": staticFontPct,
+      "slide.static.textboxBorderless": staticBorderless,
+      "slide.table.cellInsetX": tblCellCs && stageRect.width > 0 ? (Number.parseFloat(tblCellCs.paddingLeft) / stageRect.width) * 100 : NaN,
+      "slide.table.cellInsetY": tblCellCs && stageRect.width > 0 ? (Number.parseFloat(tblCellCs.paddingTop) / stageRect.width) * 100 : NaN,
+      "slide.image.objectFit": imgCs ? imgCs.objectFit : "",
+    };
+  }, slideFix);
+
+  if (shotPath) await page.screenshot({ path: shotPath("slide") });
+  return slideData;
+}
+
+async function main() {
+  const opts = parseArgs(process.argv.slice(2));
+  const manifest = readJson("manifest.json");
+  const docFix = readJson(manifest.fixtures.doc);
+  const pagesFix = readJson(manifest.fixtures.pages);
+  const sheetFix = readJson(manifest.fixtures.sheet);
+  const slideFix = readJson(manifest.fixtures.slide);
+
+  if (opts.shotsDir) fs.mkdirSync(opts.shotsDir, { recursive: true });
+  const shotPath = opts.shotsDir
+    ? (mod) => path.join(opts.shotsDir, `${opts.phase ? opts.phase + "-" : ""}${mod}.png`)
+    : null;
+
+  const playwright = loadPlaywright();
+  const engine = await startEngine(findEngine());
+  const baseUrl = `http://127.0.0.1:${engine.port}`;
+  let browser;
+  try {
+    browser = await playwright.webkit.launch();
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await context.newPage();
+
+    const measured = {
+      ...(await measureDocAndPages(page, baseUrl, docFix, pagesFix, shotPath)),
+      ...(await measureSheet(page, baseUrl, sheetFix, shotPath)),
+      ...(await measureSlide(page, baseUrl, slideFix, shotPath)),
+    };
+
+    const rows = manifest.metrics.map((m) => evaluateMetric(m, measured[m.id]));
+    const passed = rows.filter((r) => r.pass).length;
+    const failed = rows.length - passed;
+
+    console.log(`\nRendering Fidelity Measurement (fixture v${manifest.version}, phase=${opts.phase || "run"}): ${passed}/${rows.length} within tolerance (${failed} drifted)\n`);
+    console.log("| Module | Metric ID | Basis | Target | Actual | Error | Tol | Pass |");
+    console.log("| :--- | :--- | :--- | ---: | ---: | ---: | ---: | :---: |");
+    for (const r of rows) {
+      console.log(`| ${r.module} | ${r.id} | ${r.basis} | ${r.target} ${r.unit} | ${r.actual} ${r.unit} | ${r.error} | ±${r.tolerance} | ${r.pass ? "PASS" : "FAIL"} |`);
+    }
+
+    if (opts.out) {
+      fs.mkdirSync(path.dirname(opts.out), { recursive: true });
+      fs.writeFileSync(opts.out, JSON.stringify({ version: manifest.version, phase: opts.phase, passed, failed, total: rows.length, rows }, null, 2) + "\n");
+    }
+
+    if (opts.strict && failed > 0) process.exitCode = 1;
+  } finally {
+    await browser?.close();
+    await engine.stop();
+  }
+}
+
+await main();

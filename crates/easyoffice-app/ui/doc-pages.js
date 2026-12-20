@@ -24,7 +24,7 @@
   const SPLIT_DISPLAYS = new Set(["block", "list-item", "flow-root"]);
   const MAX_VERIFY_ROUNDS = 3;
   const VERIFY_TOLERANCE_PX = 0.5;
-  const WATCHED_ATTRS = ["style", "class", "data-eo-break", "data-eo-section-break", "hidden", "data-paper-size", "data-eo-page", "data-eo-word-meta", "data-eo-watermark-text", "data-eo-hyphenation"];
+  const WATCHED_ATTRS = ["style", "class", "data-eo-break", "data-eo-section-break", "data-eo-keep-next", "data-eo-keep-lines", "data-eo-widow", "hidden", "data-paper-size", "data-eo-page", "data-eo-word-meta", "data-eo-watermark-text", "data-eo-hyphenation"];
   // A block that follows a section break which starts a page (the continuous one starts none) begins a page, as after a page break.
   const startsPage = (el) => el.dataset.eoBreak === "page" || ["nextPage", "evenPage", "oddPage"].includes(el.previousElementSibling?.dataset?.eoSectionBreak);
   const DEFAULT_LINE_FACTOR = 1.2;
@@ -88,14 +88,16 @@
     }
 
     function styleInfo(el) {
-      const key = el.tagName + "|" + el.className + "|" + (el.getAttribute("style") || "");
+      const keepNext = el.dataset?.eoKeepNext === "1";
+      const keepLines = el.dataset?.eoKeepLines === "1";
+      const key = el.tagName + "|" + el.className + "|" + (el.getAttribute("style") || "") + "|" + (keepNext ? "1" : "0") + (keepLines ? "1" : "0");
       let info = styleCache.get(key);
       if (!info) {
         const cs = env.getComputedStyle(el);
         const size = Number.parseFloat(cs.fontSize) || 16;
         const lh = Number.parseFloat(cs.lineHeight) || size * DEFAULT_LINE_FACTOR;
-        const lines = canSplit && !WHOLE_TAGS.has(el.tagName) && SPLIT_DISPLAYS.has(cs.display);
-        info = { lines, lh, keep: HEADING_RE.test(el.tagName) };
+        const lines = canSplit && !keepLines && !WHOLE_TAGS.has(el.tagName) && SPLIT_DISPLAYS.has(cs.display);
+        info = { lines, lh, keep: HEADING_RE.test(el.tagName) || keepNext };
         styleCache.set(key, info);
       }
       return info;
@@ -350,7 +352,10 @@
     function plan(list) {
       const recList = list.map((el) => recs.get(el));
       for (let i = 0; i < recList.length; i += 1) {
-        recList[i].keepMin = recList[i + 1]?.lh || 0;
+        const next = recList[i + 1];
+        recList[i].keepMin = next
+          ? Math.max(0, next.gap) + (next.lines ? Math.min(next.h, next.lh || next.h) : next.h)
+          : 0;
         recList[i].index = i;
       }
       const ed = editor.getBoundingClientRect();

@@ -117,9 +117,10 @@
     columnWidthOf = lookup;
   };
 
-  // A formatted number wider than its cell shows as hash marks (padding 6px each side, 1px border).
+  // A formatted number wider than its cell shows as hash marks (2px padding each side + 1px gridline, ECMA-376-1 §18.3.1.81).
+  const CELL_INSET_PX = host.__EASYOFFICE_SHEET_UTILS__?.CELL_INSET_PX ?? 5;
   function fitToCell(td, text) {
-    const room = td._col > 0 && columnWidthOf ? columnWidthOf(td._col) - 13 : NaN;
+    const room = td._col > 0 && columnWidthOf ? columnWidthOf(td._col) - CELL_INSET_PX : NaN;
     if (!(room > 0)) return text;
     const fit = host.__EASYOFFICE_SHEET_NUMFMT__?.fitNumber;
     return fit ? fit(text, room, (t) => textWidth(td, t)) : text;

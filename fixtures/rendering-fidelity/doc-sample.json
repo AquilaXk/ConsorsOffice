@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "module": "DOC",
+  "flavor": "",
+  "name": "doc-fidelity-sample.docx",
+  "header": [
+    { "type": "paragraph", "runs": [{ "text": "머리글 표본 — 분기 보고서" }] }
+  ],
+  "footer": [
+    { "type": "paragraph", "runs": [{ "text": "바닥글 표본 — " }, { "field": "page" }] }
+  ],
+  "blocks": [
+    {
+      "type": "paragraph",
+      "heading": 1,
+      "runs": [{ "text": "1. 렌더링 충실도 검증 표본 문서" }]
+    },
+    {
+      "type": "paragraph",
+      "runs": [{ "text": "기본 본문 단락입니다. 맑은 고딕 10pt, 단락 뒤 간격 8pt, 기본 탭 간격 40pt 기준으로 글자 간격과 줄바꿈 위치를 측정합니다." }]
+    },
+    {
+      "type": "paragraph",
+      "lineSpacingPercent": 100,
+      "runs": [{ "text": "명시적 1줄 간격(100%, w:line=240) 단락입니다. 기본 줄 간격 1.08에 덮어쓰이지 않아야 합니다." }]
+    },
+    {
+      "type": "paragraph",
+      "lineSpacingKind": "exact",
+      "lineSpacingTwips": 360,
+      "runs": [{ "text": "고정 18pt(360 twips = 24px) 줄 간격 단락입니다.\n둘째 줄도 정확히 24px 간격을 유지합니다." }]
+    },
+    {
+      "type": "paragraph",
+      "runs": [
+        { "text": "각주 참조가 포함된 본문 문장입니다" },
+        { "text": "", "noteRef": { "kind": "footnote", "id": 1 } },
+        { "text": ". 아래 표와 그림, 다단 구역과 함께 레이아웃을 검증합니다." }
+      ]
+    },
+    {
+      "type": "table",
+      "colWidthsTwips": [2400, 3000, 3600],
+      "rows": [
+        ["항목", "기준 규격", "측정 설명"],
+        ["표 셀 여백", "상하 0 / 좌우 108 dxa", "TableNormal 기본 안쪽 여백 검증"],
+        ["본문 상속", "10pt / 위쪽 맞춤", "문서 본문 글꼴과 크기 상속 검증"]
+      ]
+    },
+    {
+      "type": "image",
+      "format": "png",
+      "base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPj/HwADBwIAMCbHYQAAAABJRU5ErkJggg==",
+      "widthEmu": 1905000,
+      "heightEmu": 952500,
+      "widthPx": 200,
+      "heightPx": 100,
+      "alt": "표본 도표"
+    },
+    {
+      "type": "paragraph",
+      "columns": { "count": 2, "equal": true, "gapTwips": 720 },
+      "runs": [{ "text": "2단 구역 표본 문단입니다. 기본 단 간격은 720 twips(0.5인치 = 48px)이며 좌우 두 단으로 고르게 배치됩니다." }]
+    }
+  ],
+  "footnotes": [
+    { "id": 1, "text": "각주 표본: 2인치(192px) 구분선 아래 10pt 본문 크기로 표시됩니다." }
+  ]
+}

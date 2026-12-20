@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "module": "DOC",
+  "flavor": "pages",
+  "name": "pages-fidelity-sample.pages",
+  "header": [
+    { "type": "paragraph", "runs": [{ "text": "Pages 머리말 표본" }] }
+  ],
+  "footer": [
+    { "type": "paragraph", "runs": [{ "text": "Pages 꼬리말 표본" }] }
+  ],
+  "blocks": [
+    {
+      "type": "paragraph",
+      "heading": 1,
+      "runs": [{ "text": "Pages 모드 렌더링 충실도 표본" }]
+    },
+    {
+      "type": "paragraph",
+      "runs": [{ "text": "Pages 빈 문서 ISO A4 기본값은 사방 여백 20mm(75.6px), 본문 11pt(14.67px), 단락 뒤 간격 0pt, 줄 간격 1.2배입니다." }]
+    },
+    {
+      "type": "table",
+      "colWidthsTwips": [2600, 3200, 3200],
+      "rows": [
+        ["항목", "Pages 기준", "비고"],
+        ["셀 여백", "4pt(5.33px)", "사방 균일 셀 여백"],
+        ["글꼴 크기", "11pt(14.67px)", "본문 글꼴 상속"]
+      ]
+    },
+    {
+      "type": "image",
+      "format": "png",
+      "base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPj/HwADBwIAMCbHYQAAAABJRU5ErkJggg==",
+      "widthEmu": 1905000,
+      "heightEmu": 952500,
+      "widthPx": 200,
+      "heightPx": 100,
+      "alt": "Pages 표본 그림"
+    }
+  ],
+  "footnotes": [
+    { "id": 1, "text": "Pages 각주 표본 문장입니다." }
+  ]
+}

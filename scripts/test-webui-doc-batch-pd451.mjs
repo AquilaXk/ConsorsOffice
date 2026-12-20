@@ -140,6 +140,27 @@ test("항목 표시 puts an XE field after the selection and the entry is saved 
   assert.ok(runs.some((r) => r.fieldCode === 'XE "사과"' && r.text === ""), JSON.stringify(runs));
 });
 
+test("항목 표시 preserves the live selection when a modal dialog steals focus before selectionchange fires", async () => {
+  const h = await createRunHarness([p("사과와 배와 가지"), p("끝")]);
+  const text = h.blocks[0].firstChild;
+  // Set selection without firing selectionchange (WebKit coalesces selectionchange asynchronously).
+  h.selection.removeAllRanges();
+  h.selection.addRange(rangeOf(text, 7, text, 9));
+  await run(h, "index-mark");
+  assert.equal(byId(h, "doc-xe-dialog").open, true);
+  assert.equal(byId(h, "doc-xe-main").value, "가지");
+  // Simulate dialog.showModal() moving focus into the dialog input and clearing the editor selection
+  // before the coalesced selectionchange event is delivered.
+  h.selection.removeAllRanges();
+  h.document.dispatchEvent({ type: "selectionchange" });
+  await flushAsyncTurns(4);
+  await click(h, "btn-doc-xe-mark");
+  assert.equal(byId(h, "doc-xe-dialog").open, false, "dialog must close instead of reporting missing caret");
+  assert.equal(byId(h, "doc-xe-status").textContent, "");
+  const field = h.editor.querySelector('[data-eo-field-code^="XE"]');
+  assert.equal(field?.dataset.eoFieldCode, 'XE "가지"');
+});
+
 test("항목 표시 refuses an empty entry, a colon in a level and one the engine would refuse for its length", async () => {
   const h = await createRunHarness([p("가나다")]);
   await caretAt(h, h.blocks[0].firstChild, 1);

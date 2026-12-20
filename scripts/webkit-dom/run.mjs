@@ -49,6 +49,7 @@ import {
   selectShardGroups,
   startEngine,
   tempCaptureDir,
+  webkitLaunchOptions,
 } from "./support.mjs";
 
 // Validate EO_ONLY and EO_SHARD and partition steps before spawning the engine or loading Playwright (PD-469).
@@ -58,7 +59,7 @@ const everything = [
   { module: "START", steps: startPd494Steps },
   { module: "SHEET", steps: [...sheetSteps, ...sheetPd448Steps, ...sheetPd454Steps, ...sheetPd468Steps, ...sheetPd470Steps, ...sheetPd489Steps, ...sheetP1Pd492Steps, ...sheetP1Pd493Steps, ...sheetRibbonHomePhase2Steps, ...sheetPhase3Steps, ...sheetPhase4Steps, ...sheetPhase5Steps, ...sheetPhase6Steps, ...sheetOfficialUxFixSteps, ...sheetA11yPd463Steps, ...zoomSteps.sheet, ...sheetDialogSteps, ...copilotSheetPointerSteps, ...copilotRealSheetSteps] },
   { module: "DOC", steps: [...docSteps, ...docPd451Steps, ...docPd457Steps, ...docPagesPd471Steps, ...docPd489Steps, ...docP0Pd490Steps, ...docP1Pd492Steps, ...docP1Pd493Steps, ...docRibbonHomePhase2Steps, ...docPhase4Steps, ...docPhase5Steps, ...docPhase6Steps, ...docOfficialUxFixSteps, ...docPd494Steps, ...docA11yPd463Steps, ...docReadingPd465Steps, ...pagesPd453Steps, ...zoomSteps.doc, ...copilotDocSteps, ...copilotRealDocSteps, ...copilotPd495Steps, ...copilotPd498Steps, ...copilotPd528Steps, ...docDialogSteps] },
-  { module: "HWP", initScript: keepEditorPort, steps: [...hwpMenuSteps, ...hwpInsertBelowSteps, ...hwpPointerSteps] },
+  { module: "HWP", initScript: keepEditorPort, recycleWeight: 10, steps: [...hwpMenuSteps, ...hwpInsertBelowSteps, ...hwpPointerSteps] },
   { module: "SLIDE", steps: [...slideParitySteps, ...slideBatchSteps, ...slidePd449Steps, ...slidePd455Steps, ...slideA11yPd463Steps, ...slidePd465Steps, ...slidePd467Steps, ...slidePd489Steps, ...slideP0Pd490Steps, ...slideP1Pd492Steps, ...slideP1Pd493Steps, ...slideRibbonHomePhase2Steps, ...slidePhase3Steps, ...slidePhase4Steps, ...slidePhase5Steps, ...slidePhase6Steps, ...slideOfficialUxFixSteps, ...zoomSteps.slide, ...copilotSlideSteps, ...copilotRealSlideSteps, ...slideDialogSteps] },
   { module: "BASE", steps: [...baseSteps, ...copilotBasePointerSteps, ...copilotRealBaseSteps, ...baseDialogSteps] },
   { module: "BOARD", steps: [...copilotBoardPointerSteps, ...copilotRealBoardSteps, ...boardDialogSteps] },
@@ -111,7 +112,7 @@ try {
   // EO_BROWSER=chromium runs the same steps in Chromium (EO_CHROMIUM: the binary, when the cached build is not the one of the package).
   const launch = () => process.env.EO_BROWSER === "chromium"
     ? playwright.chromium.launch(process.env.EO_CHROMIUM ? { executablePath: process.env.EO_CHROMIUM } : {})
-    : playwright.webkit.launch();
+    : playwright.webkit.launch(webkitLaunchOptions());
   failed = await runSteps({ launch, baseUrl: `http://127.0.0.1:${engine.port}`, captureDir, groups });
   if (failed) console.log(`${failed} step(s) failed, captures in ${captureDir}`);
 } finally {

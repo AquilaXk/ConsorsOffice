@@ -112,6 +112,18 @@
       return insideEditor(lastRange) ? lastRange : null;
     }
 
+    function rememberRange() {
+      const sel = typeof host.getSelection === "function" ? host.getSelection() : null;
+      if (sel?.rangeCount > 0) {
+        const live = plainRange(sel.getRangeAt(0));
+        if (insideEditor(live)) {
+          lastRange = live;
+          return live;
+        }
+      }
+      return insideEditor(lastRange) ? lastRange : null;
+    }
+
     function setSelection(range) {
       const sel = typeof host.getSelection === "function" ? host.getSelection() : null;
       if (!sel || typeof document.createRange !== "function" || !range) return;
@@ -652,6 +664,7 @@
       handleBeforeInput,
       handleSelectionChange,
       currentRange,
+      rememberRange,
       withUndo,
       onMutated,
       getPending: () => pending,

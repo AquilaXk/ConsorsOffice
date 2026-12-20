@@ -1303,6 +1303,11 @@ test("wasm guard: a new-document trap rejects the RPC and drops the published ha
   assert.match(pipeline, /import \{ dropTrappedDocument \} from '\.\.\/core\/wasm-bridge-recovery\.ts';/);
 });
 
+test("open pipeline: non-persisted pagehide disposes CanvasView and releases WASM document", () => {
+  const pipeline = readText(path.join(REPO, "apps/hwp-studio/src/embed/open-pipeline.ts"));
+  assert.match(pipeline, /addEventListener\('pagehide',[\s\S]*?if \(event\?\.persisted\) return;[\s\S]*?getCanvasView\(\)\?\.dispose\(\);[\s\S]*?wasm\.releaseDocument\(\);/);
+});
+
 test("wasm recovery: a trapped document handle is detached before releaseDocument touches it", async () => {
   const { dropTrappedDocument } = await import("../apps/hwp-studio/src/core/wasm-bridge-recovery.ts");
   const calls = [];

@@ -8,10 +8,12 @@ import { fileURLToPath } from "node:url";
 import { keepEditorPort } from "./webkit-dom/hwp.mjs";
 import {
   MAX_SHARDS,
+  WEBKIT_WASM_JSC_ENV,
   parseOnlyMode,
   parseShardSpec,
   runSteps,
   selectShardGroups,
+  webkitLaunchOptions,
 } from "./webkit-dom/support.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -273,5 +275,66 @@ test("keepEditorPort wraps MessageChannel only in the top window and skips child
   } finally {
     if (prevWindow === undefined) delete globalThis.window;
     else globalThis.window = prevWindow;
+  }
+});
+
+test("webkitLaunchOptions applies deterministic JSC Wasm defaults and preserves explicit overrides", () => {
+  const defaults = webkitLaunchOptions({ PATH: "/usr/bin" });
+  assert.equal(defaults.env.PATH, "/usr/bin");
+  for (const [key, value] of Object.entries(WEBKIT_WASM_JSC_ENV)) {
+    assert.equal(defaults.env[key], value, `default ${key} must be ${value}`);
+  }
+  const overridden = webkitLaunchOptions({ JSC_useOMGJIT: "true", JSC_useWasmIPInt: "true" });
+  assert.equal(overridden.env.JSC_useOMGJIT, "true");
+  assert.equal(overridden.env.JSC_useWasmIPInt, "true");
+  assert.equal(overridden.env.JSC_useConcurrentJIT, "false");
+  assert.equal(overridden.env.JSC_useWasmFastMemory, "false");
+});
+
+test("selectShardGroups preserves recycleWeight and runSteps recycles browser by step weight budget", async () => {
+  const groups = selectShardGroups(
+    [{
+      module: "HWP",
+      recycleWeight: 10,
+      steps: [
+        ["s1", async () => {}],
+        ["s2", async () => {}],
+        ["s3", async () => {}],
+        ["s4", async () => {}],
+        ["s5", async () => {}],
+      ],
+    }],
+    { index: 1, total: 1 },
+  );
+  assert.equal(groups[0].recycleWeight, 10);
+
+  const captureDir = fs.mkdtempSync(path.join(os.tmpdir(), "eo-webkit-dom-recycle-"));
+  let launches = 0;
+  let closes = 0;
+  const fakeLaunch = async () => {
+    launches += 1;
+    return {
+      async newContext() {
+        const page = {
+          setDefaultTimeout() {},
+          on() {},
+          async addInitScript() {},
+          async goto() {},
+          async waitForSelector() {},
+          frames() { return []; },
+        };
+        return { async newPage() { return page; }, async close() {} };
+      },
+      async close() { closes += 1; },
+    };
+  };
+  try {
+    const failed = await runSteps({ launch: fakeLaunch, baseUrl: "http://127.0.0.1:9999", captureDir, groups });
+    assert.equal(failed, 0);
+    // Budget 20 with weight 10: s1(10), s2(20), recycle before s3(10), s4(20), recycle before s5(10) -> 3 launches.
+    assert.equal(launches, 3);
+    assert.equal(closes, 3);
+  } finally {
+    fs.rmSync(captureDir, { recursive: true, force: true });
   }
 });

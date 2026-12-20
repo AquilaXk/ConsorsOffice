@@ -249,6 +249,9 @@
       host.__EASYOFFICE_CLOSE_MENUS__?.(document);
       const dlg = $(id);
       if (!dlg) return null;
+      // Snapshot the live #doc-editor selection before showModal() shifts focus into the dialog
+      // ahead of coalesced async selectionchange delivery.
+      host.__EASYOFFICE_DOC_RUNS_CONTROLLER__?.rememberRange?.();
       const focused = document.activeElement;
       const opener = focused && (focused === document.body || focused === document.documentElement)
         ? document.querySelector("#eo-ribbon-tab-body .eo-ribbon-btn:focus, #eo-ribbon-tabs .eo-ribbon-tab[aria-selected='true']")

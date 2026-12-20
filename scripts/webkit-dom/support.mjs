@@ -142,6 +142,30 @@ export async function startEngine(app) {
  */
 const RECYCLE_EVERY = 20;
 
+/**
+ * Deterministic JavaScriptCore Wasm runtime defaults for WebKit DOM verification:
+ * - Disables Wasm IPInt, OMG tier-up, concurrent JIT threads, and signal-based FastMemory so
+ *   WebKit runs the 15.7 MB HWP WASM module on synchronous BBQ JIT with explicit bounds checks.
+ *   On Linux x86_64 WebKit r2215, IPInt/OMG/concurrent tier-up corrupts linear memory and
+ *   registers non-deterministically inside pure-safe-Rust `HwpDocument::new` (dlmalloc metadata
+ *   panics, capacity overflows, null-reference/OOB traps, and unhandled SIGSEGV renderer crashes).
+ * - Explicit caller overrides in `baseEnv` are preserved.
+ */
+export const WEBKIT_WASM_JSC_ENV = Object.freeze({
+  JSC_useWasmIPInt: "false",
+  JSC_useOMGJIT: "false",
+  JSC_useConcurrentJIT: "false",
+  JSC_useWasmFastMemory: "false",
+});
+
+export function webkitLaunchOptions(baseEnv = process.env) {
+  const env = { ...baseEnv };
+  for (const [key, value] of Object.entries(WEBKIT_WASM_JSC_ENV)) {
+    if (env[key] === undefined) env[key] = value;
+  }
+  return { env };
+}
+
 /** One step on a fresh page of its module; true when it passed. */
 async function runStep(browser, { baseUrl, captureDir, module, initScript, name, body }) {
   const context = await browser.newContext({ viewport: { width: 1100, height: 700 } });
@@ -211,16 +235,18 @@ export async function runSteps({ launch, baseUrl, captureDir, groups }) {
   if (totalSteps === 0) throw new Error("webkit-dom: no steps to run");
   fs.mkdirSync(captureDir, { recursive: true });
   let failed = 0;
-  let ran = 0;
+  let budgetUsed = 0;
   let browser = await launch();
   try {
-    for (const { module, initScript, steps } of groups) {
+    for (const { module, initScript, recycleWeight, steps } of groups) {
+      const weight = Number.isInteger(recycleWeight) && recycleWeight > 0 ? recycleWeight : 1;
       for (const [name, body] of steps) {
-        if (ran > 0 && ran % RECYCLE_EVERY === 0) {
+        if (budgetUsed >= RECYCLE_EVERY) {
           await browser.close();
           browser = await launch();
+          budgetUsed = 0;
         }
-        ran += 1;
+        budgetUsed += weight;
         if (!(await runStep(browser, { baseUrl, captureDir, module, initScript, name, body }))) failed += 1;
       }
     }

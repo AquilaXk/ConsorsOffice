@@ -388,5 +388,21 @@ export function createOpenPipeline(deps: OpenPipelineDeps): OpenPipeline {
     });
   }
 
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('pagehide', (event) => {
+      if (event?.persisted) return;
+      try {
+        getCanvasView()?.dispose();
+      } catch {
+        /* teardown best effort */
+      }
+      try {
+        wasm.releaseDocument();
+      } catch {
+        /* teardown best effort */
+      }
+    });
+  }
+
   return { loadFile, loadBytes, createNewDocument, canReplaceCurrentDocument };
 }

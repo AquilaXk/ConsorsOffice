@@ -34,13 +34,15 @@
     const revisionsApi = host.__CONSORSOFFICE_COPILOT_REVISIONS__;
     let revisionsPanel = null;
     const revisionStore = revisionsApi?.createRevisionStore?.({
-      captureSnapshot: deps.captureWorkspaceSnapshot, restoreSnapshot: deps.restoreWorkspaceSnapshot,
-      commitDeferredUndoSnapshot: deps.commitDeferredUndoSnapshot, getHistoryMutationEpoch: deps.getHistoryMutationEpoch,
-      getActiveModule, syncAfterRestore: () => { host.__CONSORSOFFICE_DOC_NOTES_API__?.syncAll?.(); deps.noteActivity?.(); },
+      document, sheetDataStore: deps.sheetDataStore, captureSnapshot: deps.captureWorkspaceSnapshot,
+      restoreSnapshot: deps.restoreWorkspaceSnapshot, commitDeferredUndoSnapshot: deps.commitDeferredUndoSnapshot,
+      getHistoryMutationEpoch: deps.getHistoryMutationEpoch, getActiveModule,
+      syncAfterRestore: (mod) => { host.__CONSORSOFFICE_DOC_NOTES_API__?.syncAll?.(); if (mod === "SHEET" || getActiveModule() === "SHEET") void deps.getSheetController?.()?.recalculateActiveSheetFormulas?.({ updateFocusedDisplay: true }); deps.noteActivity?.(); },
       onChange: () => revisionsPanel?.render(),
     }) || null;
     const onAiEditCommitted = (info) => revisionStore?.recordAiEdit(info);
-    const copilotActions = deps.copilotActions || host.__CONSORSOFFICE_CREATE_COPILOT_ACTIONS__({ ...deps, onAiEditCommitted });
+    const onAiTurnUndone = (info) => revisionStore?.recordExternalAiRevert(info);
+    const copilotActions = deps.copilotActions || host.__CONSORSOFFICE_CREATE_COPILOT_ACTIONS__({ ...deps, onAiEditCommitted, onAiTurnUndone });
     const mcpUi = host.__CONSORSOFFICE_COPILOT_MCP_UI__?.createCopilotMcpUi?.({ document, invokeIpc, onNotify: (msg) => setStatusFeedback?.(msg) }) || null;
     const editMode = host.__CONSORSOFFICE_COPILOT_EDIT_MODE__;
     const icons = host.__CONSORSOFFICE_ICONS__;
@@ -934,10 +936,10 @@
         onNotify: (msg) => setStatusFeedback?.(msg),
       }) || null;
       revisionsPanel?.bind();
-      deps.setOnHistoryRecordCommitted?.((record, meta, epochAfter) => {
-        if (meta?.actor === "ai" || meta?.actor === "revert") return;
-        revisionStore?.recordHumanEdit({ module: getActiveModule(), record, epochAfter });
-      });
+      deps.setOnHistoryRecordCommitted?.(
+        (record, meta, epochAfter) => { if (meta?.actor !== "ai" && meta?.actor !== "revert") revisionStore?.recordHumanEdit({ module: getActiveModule(), record, epochAfter }); },
+        (record, epochAfter) => { revisionStore?.retractHumanEdit?.(record, epochAfter); },
+      );
       mcpUi?.bind();
       copilotGhost?.bind?.();
       const ghostBtn = byId("btn-copilot-ghost");

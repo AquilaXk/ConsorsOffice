@@ -80,16 +80,54 @@ fn resolve_local_ref<'a>(root: &'a Value, reference: &str) -> Option<&'a Value> 
     Some(cur)
 }
 
+/// Maximum exact IEEE-754 integer magnitude (`2^53 - 1`) accepted when an integer is encoded as f64.
+pub const MAX_SAFE_JSON_INT_F64: f64 = 9_007_199_254_740_991.0;
+
 fn is_json_integer(v: &Value) -> bool {
     match v {
         Value::Number(n) => {
             if n.is_i64() || n.is_u64() {
                 return true;
             }
-            n.as_f64()
-                .is_some_and(|f| f.is_finite() && f.fract() == 0.0)
+            n.as_f64().is_some_and(|f| {
+                f.is_finite() && f.fract() == 0.0 && f.abs() <= MAX_SAFE_JSON_INT_F64
+            })
         }
         _ => false,
+    }
+}
+
+fn json_values_equal(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(na), Value::Number(nb)) => {
+            if na == nb {
+                return true;
+            }
+            if let (Some(ia), Some(ib)) = (na.as_i64(), nb.as_i64()) {
+                return ia == ib;
+            }
+            if let (Some(ua), Some(ub)) = (na.as_u64(), nb.as_u64()) {
+                return ua == ub;
+            }
+            match (na.as_f64(), nb.as_f64()) {
+                (Some(fa), Some(fb)) => fa == fb,
+                _ => false,
+            }
+        }
+        (Value::Array(aa), Value::Array(ab)) => {
+            aa.len() == ab.len()
+                && aa
+                    .iter()
+                    .zip(ab.iter())
+                    .all(|(x, y)| json_values_equal(x, y))
+        }
+        (Value::Object(oa), Value::Object(ob)) => {
+            oa.len() == ob.len()
+                && oa
+                    .iter()
+                    .all(|(k, va)| ob.get(k).is_some_and(|vb| json_values_equal(va, vb)))
+        }
+        _ => a == b,
     }
 }
 
@@ -170,7 +208,10 @@ fn validate_node(
     }
 
     if let Some(Value::Array(allowed)) = obj.get("enum") {
-        if !allowed.iter().any(|candidate| candidate == value) {
+        if !allowed
+            .iter()
+            .any(|candidate| json_values_equal(candidate, value))
+        {
             push_err(errors, path, "허용된 열거값(enum) 목록에 없는 값입니다.");
         }
     }
@@ -362,5 +403,24 @@ mod tests {
         });
         let err = validate(&cyclic, &json!({})).unwrap_err();
         assert!(err[0].message.contains("깊이 상한"));
+    }
+
+    #[test]
+    fn enforces_exact_safe_integer_floats_and_numeric_enum_equality() {
+        let schema = json!({
+            "type": "object",
+            "properties": {
+                "start": { "type": "integer", "minimum": 0 },
+                "level": { "type": "integer", "enum": [1, 2, 3] }
+            },
+            "required": ["start"],
+            "additionalProperties": false
+        });
+        // Exact integral float within safe IEEE-754 range is accepted
+        assert!(validate(&schema, &json!({ "start": 2.0, "level": 2.0 })).is_ok());
+        // Astronomical float loses integer precision -> rejected
+        assert!(validate(&schema, &json!({ "start": 1e30 })).is_err());
+        // Fractional float -> rejected
+        assert!(validate(&schema, &json!({ "start": 2.25 })).is_err());
     }
 }

@@ -375,3 +375,108 @@ test("WebUI '바뀐 곳 N' drawer, manual-edit confirm flow, and MCP one-click r
   assert.equal(copied.length, 1);
   assert.match(copied[0], /"consorsoffice"/);
 });
+
+test("retracted sheet delta edits, consecutive sheet deltas, older AI revert, external undo sync, and protection guard", async () => {
+  const env = {};
+  loadUiModule(REV_FILE, env);
+  let sheetVal = "초기셀";
+  let epoch = 1;
+  let protectedMode = false;
+
+  const captureSnapshot = () => ({ activeModule: "SHEET", sheets: { Sheet1: { A1: { value: sheetVal } } } });
+  const restoreSnapshot = async (snap) => {
+    sheetVal = snap.sheets.Sheet1.A1.value;
+  };
+  const store = env.__CONSORSOFFICE_COPILOT_REVISIONS__.createRevisionStore({
+    captureSnapshot,
+    restoreSnapshot,
+    canRestoreSnapshot: () => (protectedMode ? { ok: false, reason: "보호된 시트" } : { ok: true }),
+    commitDeferredUndoSnapshot: () => { epoch += 1; },
+    getHistoryMutationEpoch: () => epoch,
+    getActiveModule: () => "SHEET",
+  });
+
+  // 1. AI edit #1 + cancelled (Esc-retracted) sheet delta edit must NOT block immediate AI revert
+  const beforeAi1 = captureSnapshot();
+  sheetVal = "AI1";
+  const ai1 = store.recordAiEdit({
+    module: "SHEET",
+    turnId: "t-1",
+    beforeSnapshot: beforeAi1,
+    afterSnapshot: captureSnapshot(),
+    epochAfter: (epoch += 1),
+  });
+  const cancelledDelta = { kind: "delta", sheets: [{ name: "Sheet1" }] };
+  store.recordHumanEdit({ module: "SHEET", record: cancelledDelta, epochAfter: (epoch += 1) });
+  assert.equal(store.size(), 2);
+  assert.equal(store.retractHumanEdit(cancelledDelta, (epoch += 1)), true);
+  assert.equal(store.size(), 1, "retracted edit removed cleanly");
+  const inspectAfterRetract = store.inspectRevertAi(ai1.id);
+  assert.equal(inspectAfterRetract.ok, true);
+  assert.equal(inspectAfterRetract.hasSubsequentHumanEdits, false, "retraction epoch bump must not trigger false manual-edit warning");
+
+  // 2. AI edit #2 on top of AI edit #1; reverting older AI #1 MUST also mark AI #2 reverted
+  const beforeAi2 = captureSnapshot();
+  sheetVal = "AI2";
+  const ai2 = store.recordAiEdit({
+    module: "SHEET",
+    turnId: "t-2",
+    beforeSnapshot: beforeAi2,
+    afterSnapshot: captureSnapshot(),
+    epochAfter: (epoch += 1),
+  });
+  const revOlder = await store.revertAiRevision(ai1.id);
+  assert.equal(revOlder.ok, true);
+  assert.equal(sheetVal, "초기셀");
+  assert.equal(store.latestRevertibleAiRevision(), null, "superseded AI #2 must not stay revertible and re-apply AI #1");
+  const listAfterOlder = store.list();
+  assert.equal(listAfterOlder[0].revertedById, revOlder.revision.id);
+  assert.equal(listAfterOlder[1].revertedById, revOlder.revision.id);
+  // Double-reverting already-reverted AI edit fails closed
+  const doubleRev = await store.revertAiRevision(ai1.id);
+  assert.equal(doubleRev.ok, false);
+
+  // 3. Consecutive sheet delta human edits capture afterSnapshot on earlier edits for non-destructive restore
+  sheetVal = "수동1";
+  const delta1 = { kind: "delta", sheets: [{ name: "Sheet1" }] };
+  const h1 = store.recordHumanEdit({ module: "SHEET", record: delta1, epochAfter: (epoch += 1) });
+  sheetVal = "수동2";
+  const delta2 = { kind: "delta", sheets: [{ name: "Sheet1" }] };
+  store.recordHumanEdit({ module: "SHEET", record: delta2, epochAfter: (epoch += 1) });
+  const h1View = store.list().find((r) => r.id === h1.id);
+  assert.equal(h1View.hasAfterSnapshot, true, "earlier sheet delta edit gets afterSnapshot backfilled");
+
+  // 4. Protection guard blocks restore fail-closed without mutating state or appending a revision
+  protectedMode = true;
+  const sizeBeforeGuard = store.size();
+  const blockedRestore = await store.restoreRevision(h1.id);
+  assert.equal(blockedRestore.ok, false);
+  assert.equal(sheetVal, "수동2");
+  assert.equal(store.size(), sizeBeforeGuard);
+  protectedMode = false;
+
+  const restoredH1 = await store.restoreRevision(h1.id);
+  assert.equal(restoredH1.ok, true);
+  assert.equal(sheetVal, "수동1");
+
+  // 5. External AI turn undo (reply-card undoLastTurn) stays synced with append-only revisions
+  const beforeAi3 = captureSnapshot();
+  sheetVal = "AI3";
+  const ai3 = store.recordAiEdit({
+    module: "SHEET",
+    turnId: "t-3",
+    beforeSnapshot: beforeAi3,
+    afterSnapshot: captureSnapshot(),
+    epochAfter: (epoch += 1),
+  });
+  assert.equal(store.latestRevertibleAiRevision()?.id, ai3.id);
+  const extRev = store.recordExternalAiRevert({
+    turnId: "t-3",
+    beforeSnapshot: captureSnapshot(),
+    afterSnapshot: beforeAi3,
+    epochAfter: (epoch += 1),
+  });
+  assert.ok(extRev);
+  assert.equal(extRev.kind, "revert");
+  assert.equal(store.latestRevertibleAiRevision(), null);
+});

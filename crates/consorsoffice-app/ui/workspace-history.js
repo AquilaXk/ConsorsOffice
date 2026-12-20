@@ -89,6 +89,7 @@
     // its own step; one turn of the copilot is one step (PD-392).
     let grouped = false;
     let onRecordCommitted = null;
+    let onRecordRetracted = null;
     const beginGroup = () => {
       grouped = true;
     };
@@ -107,7 +108,10 @@
 
     // A step that was recorded for a change that did not happen (a cell entry cancelled with Esc).
     function retractRecord(record) {
-      if (record && stacks.retract(record)) bumpEpoch();
+      if (record && stacks.retract(record)) {
+        bumpEpoch();
+        if (typeof onRecordRetracted === "function") onRecordRetracted(record, getEpoch());
+      }
     }
 
     // Protecting or lifting a protection cannot be undone: the record of steps ends there (PD-216).
@@ -217,7 +221,10 @@
       sizes: stacks.sizes,
       setMaxSteps: (limit) => stacks.setMaxSteps?.(limit),
       enforceStepCaps: () => stacks.enforceStepLimits?.(),
-      setOnRecordCommitted: (fn) => { onRecordCommitted = typeof fn === "function" ? fn : null; },
+      setOnRecordCommitted: (fn, onRetract) => {
+        onRecordCommitted = typeof fn === "function" ? fn : null;
+        onRecordRetracted = typeof onRetract === "function" ? onRetract : null;
+      },
     };
   }
 

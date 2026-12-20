@@ -63,6 +63,7 @@
       extractEditableDocumentText,
       localScrubPii,
       onAiEditCommitted,
+      onAiTurnUndone,
     } = deps;
 
     const { colName, parseRef, refOf } = host.__CONSORSOFFICE_SHEET_REFS__;
@@ -930,9 +931,12 @@
         return ok;
       }
       if (getHistoryMutationEpoch?.() !== lastUndoEntry.epoch) return false;
+      const entryTurnId = lastUndoEntry.turnId;
       const snap = lastUndoEntry.snapshot;
+      const currentSnap = captureWorkspaceSnapshot(false);
       lastUndoEntry = null;
       await restoreWorkspaceSnapshot(snap, undefined, { keepProtections: true, source: "undo" });
+      onAiTurnUndone?.({ turnId: entryTurnId, beforeSnapshot: currentSnap, afterSnapshot: snap, epochAfter: getHistoryMutationEpoch?.() });
       host.__CONSORSOFFICE_DOC_NOTES_API__?.syncAll?.();
       host.__CONSORSOFFICE_COPILOT_INLINE__?.markPagesLossDirty?.(document);
       noteActivity?.();

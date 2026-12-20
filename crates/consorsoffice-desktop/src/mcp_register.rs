@@ -212,11 +212,30 @@ pub fn apply_registration_at_path(
                 return Err("심볼릭 링크 디렉터리에는 MCP 설정을 기록할 수 없습니다.".to_string());
             }
         }
-        fs::create_dir_all(parent)
-            .map_err(|err| format!("MCP 설정 디렉터리를 만들지 못했습니다: {err}"))?;
     }
 
-    let mut root_val = read_existing_config(path)?.unwrap_or_else(|| json!({}));
+    let existing = read_existing_config(path)?;
+    if !register && existing.is_none() {
+        return Ok(false);
+    }
+
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|err| format!("MCP 설정 디렉터리를 만들지 못했습니다: {err}"))?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "internal ancestor symlink boundary audit via ensure_safe_symlink_target"
+        )]
+        let canon_parent = fs::canonicalize(parent)
+            .map_err(|err| format!("MCP 설정 디렉터리 경로를 확인할 수 없습니다: {err}"))?;
+        let file_name = path
+            .file_name()
+            .ok_or_else(|| "MCP 설정 파일 이름이 비어 있습니다.".to_string())?;
+        ensure_safe_symlink_target(&canon_parent.join(file_name))
+            .map_err(|err| format!("MCP 설정 경로 검증에 실패했습니다: {err}"))?;
+    }
+
+    let mut root_val = existing.unwrap_or_else(|| json!({}));
     let root_obj = root_val
         .as_object_mut()
         .ok_or_else(|| "MCP 설정 최상위는 JSON 객체여야 합니다.".to_string())?;
@@ -381,6 +400,32 @@ mod tests {
         fs::write(&real, "{}").unwrap();
         symlink(&real, &link).unwrap();
         let err = apply_registration_at_path(&link, "register", "consorsoffice-app").unwrap_err();
+        assert!(err.contains("심볼릭 링크"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn unregister_on_missing_config_is_noop_without_creating_files() {
+        let dir = temp_dir("missing-unreg");
+        let nested_parent = dir.join("not-created-yet");
+        let cfg = nested_parent.join("servers.json");
+        assert!(!apply_registration_at_path(&cfg, "unregister", "consorsoffice-app").unwrap());
+        assert!(!nested_parent.exists());
+        assert!(!cfg.exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn refuses_symlink_parent_directory() {
+        use std::os::unix::fs::symlink;
+        let dir = temp_dir("symlink-parent");
+        let real_dir = dir.join("real");
+        let link_dir = dir.join("mcp");
+        fs::create_dir_all(&real_dir).unwrap();
+        symlink(&real_dir, &link_dir).unwrap();
+        let cfg = link_dir.join("servers.json");
+        let err = apply_registration_at_path(&cfg, "register", "consorsoffice-app").unwrap_err();
         assert!(err.contains("심볼릭 링크"));
         let _ = fs::remove_dir_all(&dir);
     }

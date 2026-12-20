@@ -104,13 +104,15 @@
 
     // `layoutOnly` leaves the cells out: a change that touches no cell (the auto filter's) does not
     // pay for copying them, and its undo keeps the cells as they are then.
-    function captureWorkspaceSnapshot(isRibbon = false, layoutOnly = false) {
+    function captureWorkspaceSnapshot(isRibbon = false, layoutOnly = false, { syncDom = true } = {}) {
       const sheetController = getSheetController();
       const workspacePanels = getWorkspacePanels();
-      workspacePanels.saveActiveDocTabState();
-      workspacePanels.syncActiveSlideDomStylesToDeck();
+      if (syncDom) {
+        workspacePanels.saveActiveDocTabState();
+        workspacePanels.syncActiveSlideDomStylesToDeck();
+      }
       const curSheet = getActiveSheetName();
-      sheetDataStore[curSheet] = sheetController.snapshotDomSheetCells();
+      if (syncDom) sheetDataStore[curSheet] = sheetController.snapshotDomSheetCells();
       if (!sheetRowCounts[curSheet]) {
         sheetRowCounts[curSheet] = sheetController.getSheetRowCount(curSheet);
       }
@@ -786,7 +788,7 @@
       bindPdfHighlightDialog,
       setMaxSteps: (limit) => workspaceHistory?.setMaxSteps?.(limit),
       enforceStepCaps: () => workspaceHistory?.enforceStepCaps?.(),
-      setOnHistoryRecordCommitted: (fn) => workspaceHistory?.setOnRecordCommitted?.(fn),
+      setOnHistoryRecordCommitted: (fn, onRetract) => workspaceHistory?.setOnRecordCommitted?.(fn, onRetract),
     };
   }
 

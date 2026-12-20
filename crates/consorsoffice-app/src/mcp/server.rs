@@ -67,6 +67,16 @@ impl McpServer {
         let id = obj.get("id").cloned();
         let is_notification = id.is_none();
 
+        if let Some(ref raw_id) = id {
+            if !(raw_id.is_string() || raw_id.is_number() || raw_id.is_null()) {
+                return Some(error_response(
+                    Value::Null,
+                    ERR_INVALID_REQUEST,
+                    "JSON-RPC id는 문자열, 숫자 또는 null이어야 합니다.",
+                ));
+            }
+        }
+
         if obj.get("jsonrpc").and_then(Value::as_str) != Some("2.0") {
             if is_notification {
                 return None;
@@ -260,7 +270,11 @@ fn read_bounded_line<R: BufRead>(
 ) -> std::io::Result<LineStatus> {
     let mut overflowed = false;
     loop {
-        let available = reader.fill_buf()?;
+        let available = match reader.fill_buf() {
+            Ok(buf) => buf,
+            Err(err) if err.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(err) => return Err(err),
+        };
         if available.is_empty() {
             return if out.is_empty() && !overflowed {
                 Ok(LineStatus::Eof)
@@ -522,6 +536,149 @@ mod tests {
         assert_eq!(resp["error"]["code"], ERR_INVALID_REQUEST);
 
         let _ = std::fs::remove_dir_all(&root);
+        let _ = std::fs::remove_dir_all(&outside);
+    }
+
+    #[test]
+    fn mcp_enforces_pinned_document_even_with_allowed_root_and_handles_integral_floats() {
+        let dir = temp_dir("pin-and-float");
+        let pinned = dir.join("pinned.md");
+        let sibling = dir.join("sibling.md");
+        let outside = temp_dir("pin-outside");
+        let outside_doc = outside.join("outside.md");
+        std::fs::write(&pinned, "# 제목\n\n문단 1\n\n문단 2\n\n문단 3\n").unwrap();
+        std::fs::write(&sibling, "비밀 형제 문서").unwrap();
+        std::fs::write(&outside_doc, "루트 밖 문서").unwrap();
+
+        let mut server = McpServer::new(McpAccessPolicy {
+            pinned_document: Some(pinned.clone()),
+            allowed_root: Some(dir.clone()),
+        });
+        assert!(server
+            .handle_line(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#)
+            .unwrap()
+            .get("result")
+            .is_some());
+
+        // Sibling file inside same allowed_root MUST still be refused when --document pins another file
+        let sibling_res = server
+            .handle_message(&json!({
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "tools/call",
+                "params": { "name": "inspect_document", "arguments": { "path": sibling.to_str().unwrap() } }
+            }))
+            .unwrap();
+        assert_eq!(sibling_res["result"]["isError"], true);
+        assert!(sibling_res["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("--document"));
+
+        // Explicit whitespace path must be rejected as InvalidParams, not silently defaulted
+        let ws_res = server
+            .handle_message(&json!({
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "tools/call",
+                "params": { "name": "inspect_document", "arguments": { "path": "   " } }
+            }))
+            .unwrap();
+        assert_eq!(ws_res["error"]["code"], ERR_INVALID_PARAMS);
+
+        // Exact integral float (2.0..=3.0) MUST read blocks 2..=3, NOT silently zero to 0..=0
+        let float_res = server
+            .handle_message(&json!({
+                "jsonrpc": "2.0",
+                "id": 4,
+                "method": "tools/call",
+                "params": {
+                    "name": "read_doc_blocks",
+                    "arguments": { "startIndex": 2.0, "endIndex": 3.0 }
+                }
+            }))
+            .unwrap();
+        assert_eq!(float_res["result"]["isError"], false);
+        let payload: Value =
+            serde_json::from_str(float_res["result"]["content"][0]["text"].as_str().unwrap())
+                .unwrap();
+        assert_eq!(payload["startIndex"], json!(2));
+        assert_eq!(payload["endIndex"], json!(3));
+        assert_eq!(payload["blocks"][0]["index"], json!(2));
+        assert!(payload["blocks"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("문단 2"));
+
+        // Out-of-range startIndex returns empty blocks and endIndex: null (never endIndex < startIndex)
+        let oob_res = server
+            .handle_message(&json!({
+                "jsonrpc": "2.0",
+                "id": 5,
+                "method": "tools/call",
+                "params": {
+                    "name": "read_doc_blocks",
+                    "arguments": { "startIndex": 10, "endIndex": 15 }
+                }
+            }))
+            .unwrap();
+        assert_eq!(oob_res["result"]["isError"], false);
+        let oob_payload: Value =
+            serde_json::from_str(oob_res["result"]["content"][0]["text"].as_str().unwrap())
+                .unwrap();
+        assert_eq!(oob_payload["blocks"], json!([]));
+        assert_eq!(oob_payload["endIndex"], Value::Null);
+
+        // read_sheet_range on a Markdown document must fail with isError: true
+        let bad_sheet = server
+            .handle_message(&json!({
+                "jsonrpc": "2.0",
+                "id": 6,
+                "method": "tools/call",
+                "params": {
+                    "name": "read_sheet_range",
+                    "arguments": { "range": "A1:B2" }
+                }
+            }))
+            .unwrap();
+        assert_eq!(bad_sheet["result"]["isError"], true);
+        assert!(bad_sheet["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("스프레드시트"));
+
+        // Invalid JSON-RPC id type (object/bool) rejected with -32600
+        let bad_id = server
+            .handle_message(&json!({
+                "jsonrpc": "2.0",
+                "id": { "bad": true },
+                "method": "ping"
+            }))
+            .unwrap();
+        assert_eq!(bad_id["error"]["code"], ERR_INVALID_REQUEST);
+
+        // Pinned document outside allowed_root MUST fail closed
+        let mut outside_server = McpServer::new(McpAccessPolicy {
+            pinned_document: Some(outside_doc.clone()),
+            allowed_root: Some(dir.clone()),
+        });
+        let _ = outside_server
+            .handle_line(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#);
+        let out_res = outside_server
+            .handle_message(&json!({
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "tools/call",
+                "params": { "name": "inspect_document", "arguments": {} }
+            }))
+            .unwrap();
+        assert_eq!(out_res["result"]["isError"], true);
+        assert!(out_res["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("allowed-root"));
+
+        let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&outside);
     }
 }

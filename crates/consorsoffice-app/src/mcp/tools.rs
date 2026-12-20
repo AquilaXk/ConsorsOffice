@@ -141,23 +141,83 @@ pub fn mcp_registry_info_json() -> String {
     .to_string()
 }
 
+fn parse_non_neg_usize_value(val: &Value, field: &str) -> Result<usize, McpToolError> {
+    let raw_u64 = if let Some(u) = val.as_u64() {
+        Some(u)
+    } else if let Some(i) = val.as_i64() {
+        u64::try_from(i).ok()
+    } else if let Some(f) = val.as_f64() {
+        if f.is_finite()
+            && f >= 0.0
+            && f.fract() == 0.0
+            && f <= schema_validate::MAX_SAFE_JSON_INT_F64
+        {
+            Some(f as u64)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    let Some(u) = raw_u64 else {
+        return Err(McpToolError::InvalidParams(format!(
+            "'{field}' 필드는 0 이상의 정확한 정수여야 합니다."
+        )));
+    };
+    usize::try_from(u).map_err(|_| {
+        McpToolError::InvalidParams(format!("'{field}' 정수 값이 지원 범위를 초과했습니다."))
+    })
+}
+
+fn parse_required_non_neg_usize(
+    args: &Map<String, Value>,
+    field: &str,
+) -> Result<usize, McpToolError> {
+    let Some(val) = args.get(field) else {
+        return Err(McpToolError::InvalidParams(format!(
+            "필수 정수 필드 '{field}'가 누락되었습니다."
+        )));
+    };
+    parse_non_neg_usize_value(val, field)
+}
+
+fn parse_optional_non_neg_usize(
+    args: &Map<String, Value>,
+    field: &str,
+) -> Result<Option<usize>, McpToolError> {
+    match args.get(field) {
+        Some(val) => parse_non_neg_usize_value(val, field).map(Some),
+        None => Ok(None),
+    }
+}
+
 fn resolve_target_path(
     args: &Map<String, Value>,
     policy: &McpAccessPolicy,
 ) -> Result<PathBuf, McpToolError> {
-    let requested = args
-        .get("path")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
-
-    let candidate = match (requested, &policy.pinned_document) {
-        (Some(raw), Some(pinned)) if policy.allowed_root.is_none() => {
-            if raw.contains('\0') {
+    let requested = match args.get("path") {
+        Some(val) => {
+            let raw = val.as_str().ok_or_else(|| {
+                McpToolError::InvalidParams("'path' 인수는 문자열이어야 합니다.".to_string())
+            })?;
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                return Err(McpToolError::InvalidParams(
+                    "'path' 인수는 공백일 수 없습니다.".to_string(),
+                ));
+            }
+            if trimmed.contains('\0') {
                 return Err(McpToolError::InvalidParams(
                     "파일 경로에 NUL 문자를 포함할 수 없습니다.".to_string(),
                 ));
             }
+            Some(trimmed)
+        }
+        None => None,
+    };
+
+    let candidate = match (requested, &policy.pinned_document) {
+        (Some(raw), Some(pinned)) => {
             #[expect(
                 clippy::disallowed_methods,
                 reason = "internal access boundary comparison between requested path and --document pin"
@@ -179,14 +239,7 @@ fn resolve_target_path(
             }
             pinned.clone()
         }
-        (Some(raw), _) => {
-            if raw.contains('\0') {
-                return Err(McpToolError::InvalidParams(
-                    "파일 경로에 NUL 문자를 포함할 수 없습니다.".to_string(),
-                ));
-            }
-            PathBuf::from(raw)
-        }
+        (Some(raw), None) => PathBuf::from(raw),
         (None, Some(pinned)) => pinned.clone(),
         (None, None) => {
             return Err(McpToolError::InvalidParams(
@@ -219,7 +272,7 @@ fn resolve_target_path(
         }
     }
 
-    Ok(candidate)
+    Ok(canonical)
 }
 
 fn read_target_bytes(path: &Path) -> Result<(Vec<u8>, Option<String>), McpToolError> {
@@ -277,10 +330,7 @@ fn exec_inspect_document(
     let (bytes, file_name) = read_target_bytes(&path)?;
     let sheet = args.get("sheet").and_then(Value::as_str);
     let range = args.get("range").and_then(Value::as_str);
-    let max_items = args
-        .get("maxItems")
-        .and_then(Value::as_u64)
-        .map(|n| n as usize);
+    let max_items = parse_optional_non_neg_usize(args, "maxItems")?;
     let query = ReadbackQuery::from_cli(sheet, range, max_items)
         .map_err(|err| McpToolError::InvalidParams(err.to_string()))?;
     let json = inspect_source_bytes(&bytes, file_name.as_deref(), None, &query)
@@ -292,8 +342,8 @@ fn exec_read_doc_blocks(
     args: &Map<String, Value>,
     policy: &McpAccessPolicy,
 ) -> Result<String, McpToolError> {
-    let start = args["startIndex"].as_u64().unwrap_or(0) as usize;
-    let end = args["endIndex"].as_u64().unwrap_or(0) as usize;
+    let start = parse_required_non_neg_usize(args, "startIndex")?;
+    let end = parse_required_non_neg_usize(args, "endIndex")?;
     if end < start {
         return Err(McpToolError::InvalidParams(
             "endIndex는 startIndex 이상이어야 합니다.".to_string(),
@@ -320,11 +370,16 @@ fn exec_read_doc_blocks(
             "text": block_plain_text(block),
         }));
     }
+    let reported_end = if items.is_empty() {
+        Value::Null
+    } else {
+        json!(start + items.len() - 1)
+    };
     clamp_output(
         json!({
             "totalBlocks": total,
             "startIndex": start,
-            "endIndex": capped_end.min(total.saturating_sub(1)),
+            "endIndex": reported_end,
             "blocks": items,
         })
         .to_string(),
@@ -337,6 +392,13 @@ fn exec_read_sheet_range(
 ) -> Result<String, McpToolError> {
     let path = resolve_target_path(args, policy)?;
     let (bytes, file_name) = read_target_bytes(&path)?;
+    let fmt = FormatDetector::detect(&bytes, file_name.as_deref())
+        .map_err(|err| McpToolError::Execution(err.to_string()))?;
+    if fmt.editor_module() != "SHEET" {
+        return Err(McpToolError::Execution(
+            "스프레드시트 형식이 아닙니다(XLSX/XLS/ODS/CSV/TSV 필요).".to_string(),
+        ));
+    }
     let sheet = args.get("sheet").and_then(Value::as_str);
     let range = args.get("range").and_then(Value::as_str);
     let query = ReadbackQuery::from_cli(sheet, range, Some(1000))
@@ -459,8 +521,8 @@ fn exec_read_slides(
     args: &Map<String, Value>,
     policy: &McpAccessPolicy,
 ) -> Result<String, McpToolError> {
-    let start = args["start"].as_u64().unwrap_or(0) as usize;
-    let count = (args["count"].as_u64().unwrap_or(5) as usize).min(MAX_SLIDE_COUNT);
+    let start = parse_required_non_neg_usize(args, "start")?;
+    let count = parse_required_non_neg_usize(args, "count")?.min(MAX_SLIDE_COUNT);
     let path = resolve_target_path(args, policy)?;
     let (bytes, file_name) = read_target_bytes(&path)?;
     let (decoded, _, deck_opt) =
@@ -501,8 +563,8 @@ fn exec_read_base_records(
     args: &Map<String, Value>,
     policy: &McpAccessPolicy,
 ) -> Result<String, McpToolError> {
-    let offset = args["offset"].as_u64().unwrap_or(0) as usize;
-    let limit = (args["limit"].as_u64().unwrap_or(20) as usize).min(MAX_BASE_LIMIT);
+    let offset = parse_required_non_neg_usize(args, "offset")?;
+    let limit = parse_required_non_neg_usize(args, "limit")?.min(MAX_BASE_LIMIT);
     let query_lower = args
         .get("query")
         .and_then(Value::as_str)

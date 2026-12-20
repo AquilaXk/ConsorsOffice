@@ -95,8 +95,11 @@
    */
   function createRevisionStore(deps = {}) {
     const {
+      document: hostDoc,
+      sheetDataStore,
       captureSnapshot,
       restoreSnapshot,
+      canRestoreSnapshot,
       commitDeferredUndoSnapshot,
       getHistoryMutationEpoch,
       getActiveModule,
@@ -173,7 +176,11 @@
       if (rawBefore) backfillTailAfter(rawBefore);
       const locs = normalizeLocations(locations, mod);
       const clonedBefore = cloneSnapshot(rawBefore);
-      const clonedAfter = cloneSnapshot(afterSnapshot);
+      const resolvedAfter = afterSnapshot
+        || (!rawBefore && (record?.kind === "delta" || record?.kind === "base-cells") && typeof captureSnapshot === "function"
+          ? captureSnapshot(false, false, { syncDom: false })
+          : null);
+      const clonedAfter = cloneSnapshot(resolvedAfter);
       const seq = nextSeq++;
       const bytes = estimateSnapshotBytes(clonedBefore) + estimateSnapshotBytes(clonedAfter);
       const epoch = Number.isInteger(epochAfter)
@@ -197,8 +204,26 @@
         clonedFromRevisionId: null,
         revertedById: null,
         includedHumanIds: [],
+        sourceRecord: record || null,
         bytes,
       });
+    }
+
+    function retractHumanEdit(record, epochAfter) {
+      if (!record) return false;
+      const tail = entries.at(-1);
+      if (!tail || tail.actor !== "human" || tail.kind !== "edit" || tail.sourceRecord !== record) {
+        return false;
+      }
+      entries.pop();
+      totalBytes = Math.max(0, totalBytes - (tail.bytes || 0));
+      if (Number.isInteger(epochAfter)) {
+        lastRecordedEpoch = epochAfter;
+      } else if (typeof getHistoryMutationEpoch === "function") {
+        lastRecordedEpoch = getHistoryMutationEpoch();
+      }
+      onChange?.();
+      return true;
     }
 
     function recordAiEdit({ module, label, turnId, locations, beforeSnapshot, afterSnapshot, epochAfter } = {}) {
@@ -246,6 +271,9 @@
       if (rev.actor !== "ai" || rev.kind !== "edit") {
         return { ok: false, reason: "AI 편집 리비전만 이 방식으로 되돌릴 수 있습니다." };
       }
+      if (rev.revertedById) {
+        return { ok: false, reason: "이미 되돌린 AI 편집입니다." };
+      }
       if (!rev.beforeSnapshot) {
         return { ok: false, reason: "되돌릴 이전 스냅숏이 없습니다." };
       }
@@ -272,6 +300,19 @@
       const currentSnap = captureSnapshot(false);
       const clonedTarget = cloneSnapshot(targetSnapshot);
       if (!clonedTarget) return { ok: false, reason: "복제할 스냅숏이 없습니다." };
+      if (typeof canRestoreSnapshot === "function") {
+        const guard = canRestoreSnapshot(clonedTarget);
+        if (guard && guard.ok === false) {
+          return { ok: false, reason: guard.reason || "보호된 문서는 복원할 수 없습니다." };
+        }
+      }
+      if (sheetDataStore && host.__CONSORSOFFICE_SHEET_PROTECT__?.restoreWouldChange?.(clonedTarget, sheetDataStore)) {
+        host.__CONSORSOFFICE_SHEET_PROTECT__.alertBlocked?.();
+        return { ok: false, reason: "보호된 시트는 복원할 수 없습니다." };
+      }
+      if (hostDoc && host.__CONSORSOFFICE_DOC_REVIEW_PANE__?.isUndoBlocked?.(hostDoc, clonedTarget)) {
+        return { ok: false, reason: "편집 제한이 적용된 문서입니다" };
+      }
       await restoreSnapshot(clonedTarget, undefined, { keepProtections: true, source: "undo" });
       syncAfterRestore?.(module);
       commitDeferredUndoSnapshot?.(currentSnap, { actor: "revert", clonedFromRevisionId });
@@ -313,7 +354,8 @@
           needsConfirmation: true,
         };
       }
-      const rev = entries[findIndexById(revisionId)];
+      const idx = findIndexById(revisionId);
+      const rev = entries[idx];
       const res = await applyClonedSnapshot({
         targetSnapshot: rev.beforeSnapshot,
         module: rev.module,
@@ -325,7 +367,15 @@
         includedHumanIds: info.subsequentHumanIds,
       });
       if (res.ok) {
-        rev.revertedById = res.revision.id;
+        const revertId = res.revision.id;
+        rev.revertedById = revertId;
+        for (let j = idx + 1; j < entries.length; j += 1) {
+          const later = entries[j];
+          if (later.id === revertId) break;
+          if (later.actor === "ai" && later.kind === "edit" && !later.revertedById) {
+            later.revertedById = revertId;
+          }
+        }
         onChange?.();
         return {
           ...res,
@@ -334,6 +384,56 @@
         };
       }
       return res;
+    }
+
+    function recordExternalAiRevert({ turnId, beforeSnapshot, afterSnapshot, epochAfter } = {}) {
+      let targetIdx = -1;
+      for (let i = entries.length - 1; i >= 0; i -= 1) {
+        const e = entries[i];
+        if (e.actor === "ai" && e.kind === "edit" && !e.revertedById && (!turnId || e.turnId === String(turnId))) {
+          targetIdx = i;
+          break;
+        }
+      }
+      if (targetIdx < 0) return null;
+      const rev = entries[targetIdx];
+      const storedBefore = cloneSnapshot(beforeSnapshot);
+      const storedAfter = cloneSnapshot(afterSnapshot || rev.beforeSnapshot);
+      const seq = nextSeq++;
+      const bytes = estimateSnapshotBytes(storedBefore) + estimateSnapshotBytes(storedAfter);
+      const epoch = Number.isInteger(epochAfter)
+        ? epochAfter
+        : (typeof getHistoryMutationEpoch === "function" ? getHistoryMutationEpoch() : lastRecordedEpoch);
+      const appended = appendEntry({
+        id: "rev-" + seq,
+        seq,
+        actor: "human",
+        kind: "revert",
+        module: rev.module,
+        label: `AI 편집 되돌리기 (#${rev.seq})`,
+        turnId: rev.turnId,
+        locations: normalizeLocations(rev.locations, rev.module),
+        changeCount: Math.max(1, rev.locations.length),
+        at: Date.now(),
+        epochAfter: epoch,
+        beforeSnapshot: storedBefore,
+        afterSnapshot: storedAfter,
+        revertedRevisionId: rev.id,
+        clonedFromRevisionId: rev.id,
+        revertedById: null,
+        includedHumanIds: [],
+        bytes,
+      });
+      rev.revertedById = appended.id;
+      for (let j = targetIdx + 1; j < entries.length; j += 1) {
+        const later = entries[j];
+        if (later.id === appended.id) break;
+        if (later.actor === "ai" && later.kind === "edit" && !later.revertedById) {
+          later.revertedById = appended.id;
+        }
+      }
+      onChange?.();
+      return appended;
     }
 
     async function restoreRevision(revisionId) {
@@ -383,7 +483,9 @@
       MAX_REVISIONS,
       MAX_REVISION_BYTES,
       recordHumanEdit,
+      retractHumanEdit,
       recordAiEdit,
+      recordExternalAiRevert,
       inspectRevertAi,
       revertAiRevision,
       restoreRevision,

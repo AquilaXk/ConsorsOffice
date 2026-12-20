@@ -47,3 +47,110 @@ test("the table goes after the block the caret is in, and a second one is a seco
   const blocks = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor);
   assert.equal(blocks.filter((b) => b.type === "table").length, 2);
 });
+
+test("R2-P0-03: doc-table selectionchange/input avoid review card rebuilds and pointermove avoids layoutOf churn", async () => {
+  const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-r2-p0-03" });
+  const { document, host } = h;
+  const editor = document.getElementById("doc-editor");
+
+  // Populate a 10x4 table plus comments and revisions.
+  const table = document.createElement("table");
+  table.className = "doc-inline-table";
+  const tbody = document.createElement("tbody");
+  let middleCell = null;
+  let firstColCell = null;
+  for (let r = 0; r < 10; r += 1) {
+    const tr = document.createElement("tr");
+    for (let c = 0; c < 4; c += 1) {
+      const td = document.createElement("td");
+      td.textContent = `R${r}C${c}`;
+      td.getBoundingClientRect = () => ({ left: 100 + c * 80, right: 180 + c * 80, top: 100 + r * 24, bottom: 124 + r * 24, width: 80, height: 24 });
+      if (r === 5 && c === 2) middleCell = td;
+      if (r === 5 && c === 0) firstColCell = td;
+      tr.appendChild(td);
+    }
+    tbody.appendChild(tr);
+  }
+  table.appendChild(tbody);
+  editor.appendChild(table);
+
+  const pBody = document.createElement("p");
+  pBody.textContent = "본문";
+  const ins = document.createElement("ins");
+  ins.dataset.eoRevId = "1";
+  ins.textContent = "추가";
+  pBody.appendChild(ins);
+  editor.appendChild(pBody);
+
+  const commentsSec = document.createElement("section");
+  commentsSec.dataset.eoComments = "";
+  const art = document.createElement("article");
+  art.dataset.eoCommentId = "1";
+  art.textContent = "검토 메모";
+  commentsSec.appendChild(art);
+  editor.appendChild(commentsSec);
+  host.__CONSORSOFFICE_DOC_NOTES_API__.syncAll();
+
+  const reviewList = document.getElementById("doc-review-list");
+  const initialFirstCard = reviewList.firstChild;
+  assert.ok(initialFirstCard, "review cards rendered");
+
+  // Instrument reviewList.replaceChildren and grid.layoutOf.
+  const origReplaceChildren = reviewList.replaceChildren.bind(reviewList);
+  let reviewRebuilds = 0;
+  reviewList.replaceChildren = function (...args) {
+    reviewRebuilds += 1;
+    return origReplaceChildren(...args);
+  };
+  const grid = host.__CONSORSOFFICE_DOC_TABLE_GRID__;
+  const origLayoutOf = grid.layoutOf;
+  let layoutCalls = 0;
+  grid.layoutOf = function (...args) {
+    layoutCalls += 1;
+    return origLayoutOf.apply(this, args);
+  };
+
+  // selectionchange in DOC must not destroy/rebuild review cards.
+  for (let i = 0; i < 15; i += 1) {
+    document.dispatchEvent({ type: "selectionchange" });
+  }
+  assert.equal(reviewRebuilds, 0, "selectionchange must not rebuild review pane cards");
+  assert.equal(reviewList.firstChild, initialFirstCard, "review card DOM node stays stable across selectionchange");
+
+  // Unchanged body input must keep review cards stable via fingerprint.
+  for (let i = 0; i < 10; i += 1) {
+    editor.dispatchEvent({ type: "input", target: pBody });
+  }
+  assert.equal(reviewRebuilds, 0, "unchanged comments/revisions input must not rebuild review pane cards");
+  assert.equal(reviewList.firstChild, initialFirstCard);
+
+  // Modifying a revision text invalidates the fingerprint and updates the review pane once.
+  ins.textContent = "수정됨";
+  editor.dispatchEvent({ type: "input", target: pBody });
+  assert.equal(reviewRebuilds, 1, "changed revision text updates review pane once");
+
+  // pointermove across interior and right/left interior borders must avoid layoutOf while still toggling col-resize cursor.
+  layoutCalls = 0;
+  editor.dispatchEvent({ type: "pointermove", target: middleCell, clientX: 300, clientY: 225 });
+  assert.equal(editor.style.cursor, "");
+  editor.dispatchEvent({ type: "pointermove", target: middleCell, clientX: 338, clientY: 225 });
+  assert.equal(editor.style.cursor, "col-resize", "right edge sets col-resize cursor");
+  editor.dispatchEvent({ type: "pointermove", target: middleCell, clientX: 262, clientY: 225 });
+  assert.equal(editor.style.cursor, "col-resize", "left edge of col>0 cell sets col-resize cursor");
+  assert.equal(layoutCalls, 0, "pointermove over interior and non-first-col borders must not call grid.layoutOf");
+
+  // Left outer border of column 0 stays non-resizable.
+  editor.dispatchEvent({ type: "pointermove", target: firstColCell, clientX: 101, clientY: 225 });
+  assert.equal(editor.style.cursor, "", "outer left border of col 0 is not resizable");
+
+  // Switching to SHEET skips doc-table selectionchange menu scans.
+  await switchModule(document, "SHEET");
+  let qsaCalls = 0;
+  const origQsa = document.querySelectorAll.bind(document);
+  document.querySelectorAll = function (sel) {
+    if (String(sel).includes("data-studio-menu-cmd")) qsaCalls += 1;
+    return origQsa(sel);
+  };
+  document.dispatchEvent({ type: "selectionchange" });
+  assert.equal(qsaCalls, 0, "selectionchange outside DOC/HWP skips doc-table menu scan");
+});

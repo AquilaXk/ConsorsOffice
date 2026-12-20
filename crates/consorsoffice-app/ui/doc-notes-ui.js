@@ -69,18 +69,40 @@
       if (typeof env.Event !== "function") root.dispatchEvent?.({ type: "eo-doc-mutated", target: root });
     }
 
+    let cachedTrackMenuItems = null;
+    let lastTrackChecked = null;
+    let cachedCommentShowItems = null;
+    let lastCommentShowChecked = null;
+    let lastReviewFingerprint = "";
+    let inputSyncFrame = 0;
+
     function syncTrackMenu() {
       const root = editor();
       const on = isDocOnly() && root?.dataset?.eoTrackChanges === "true";
-      for (const el of document.querySelectorAll('.md-item[data-studio-menu-cmd="review-track"]')) {
-        el.setAttribute("aria-checked", on ? "true" : "false");
+      if (!cachedTrackMenuItems) {
+        cachedTrackMenuItems = Array.from(document.querySelectorAll('.md-item[data-studio-menu-cmd="review-track"]'));
+      }
+      if (on !== lastTrackChecked) {
+        lastTrackChecked = on;
+        const val = on ? "true" : "false";
+        for (let i = 0; i < cachedTrackMenuItems.length; i += 1) {
+          cachedTrackMenuItems[i].setAttribute("aria-checked", val);
+        }
       }
       host.__CONSORSOFFICE_DOC_STATUS_TEXT__?.syncTrackState?.(document);
     }
 
     function syncCommentShowMenu(visible) {
-      for (const el of document.querySelectorAll('.md-item[data-studio-menu-cmd="comment-show"]')) {
-        el.setAttribute("aria-checked", visible ? "true" : "false");
+      const on = Boolean(visible);
+      if (!cachedCommentShowItems) {
+        cachedCommentShowItems = Array.from(document.querySelectorAll('.md-item[data-studio-menu-cmd="comment-show"]'));
+      }
+      if (on !== lastCommentShowChecked) {
+        lastCommentShowChecked = on;
+        const val = on ? "true" : "false";
+        for (let i = 0; i < cachedCommentShowItems.length; i += 1) {
+          cachedCommentShowItems[i].setAttribute("aria-checked", val);
+        }
       }
     }
 
@@ -109,6 +131,20 @@
       return btn;
     }
 
+    function reviewPaneFingerprint(visible, titleText, pinned, comments, revisions) {
+      if (!visible) return "hidden";
+      const parts = ["v", titleText, pinned ? "1" : "0", String(activeCommentId ?? ""), String(comments.length), String(revisions.length)];
+      for (let i = 0; i < comments.length; i += 1) {
+        const c = comments[i];
+        parts.push("c", String(c.id), c.author || "", c.date || "", c.initials || "", c.quote || "", c.text || "");
+      }
+      for (let i = 0; i < revisions.length; i += 1) {
+        const r = revisions[i];
+        parts.push("r", r.kind || "", String(r.id), r.author || "", r.date || "", r.initials || "", r.text || "");
+      }
+      return parts.join("\x1f");
+    }
+
     function renderReviewPane(comments, revisions) {
       const pane = document.getElementById("doc-review-pane");
       const list = document.getElementById("doc-review-list");
@@ -120,23 +156,35 @@
       const hasAny = comments.length > 0 || revisions.length > 0 || trackOn;
       if (pinned) paneDismissed = false;
       else if (!hasAny) paneDismissed = false;
-      if (!isDocOnly() || (!hasAny && !pinned) || paneDismissed) {
-        pane.hidden = true;
-        list.replaceChildren();
+      const visible = isDocOnly() && (hasAny || pinned) && !paneDismissed;
+      const titleText = !visible
+        ? ""
+        : comments.length > 0 && (revisions.length > 0 || trackOn)
+          ? "메모 · 변경 내용"
+          : (revisions.length > 0 || trackOn)
+            ? "변경 내용"
+            : comments.length > 0
+              ? "메모"
+              : "검토 창";
+      const nextFp = reviewPaneFingerprint(visible, titleText, pinned, comments, revisions);
+      if (!visible) {
+        if (pane.hidden !== true) pane.hidden = true;
         syncCommentShowMenu(false);
-        syncDock();
+        if (nextFp !== lastReviewFingerprint) {
+          lastReviewFingerprint = nextFp;
+          if (list.firstChild) list.replaceChildren();
+          syncDock();
+        }
         return;
       }
-      pane.hidden = false;
+      const wasHidden = pane.hidden !== false;
+      if (wasHidden) pane.hidden = false;
       syncCommentShowMenu(true);
-      syncDock();
-      if (title) {
-        if (comments.length > 0 && (revisions.length > 0 || trackOn)) title.textContent = "메모 · 변경 내용";
-        else if (revisions.length > 0 || trackOn) title.textContent = "변경 내용";
-        else if (comments.length > 0) title.textContent = "메모";
-        else title.textContent = "검토 창";
-      }
+      if (title && title.textContent !== titleText) title.textContent = titleText;
       host.__CONSORSOFFICE_DOC_REVIEW_PANE__?.updateReviewPaneSummary?.(document, root);
+      if (nextFp === lastReviewFingerprint && !wasHidden) return;
+      lastReviewFingerprint = nextFp;
+      syncDock();
       const cards = [];
       for (const c of comments) {
         const card = document.createElement("div");
@@ -631,10 +679,23 @@
       return { changed: false };
     }
 
+    function scheduleInputSync() {
+      if (!isDocOnly()) return;
+      if (typeof env.requestAnimationFrame !== "function") {
+        syncAll();
+        return;
+      }
+      if (inputSyncFrame) return;
+      inputSyncFrame = env.requestAnimationFrame(() => {
+        inputSyncFrame = 0;
+        if (isDocOnly()) syncAll();
+      });
+    }
+
     function bind() {
       const root = editor();
       root?.addEventListener("beforeinput", onBeforeInput);
-      root?.addEventListener("input", () => { if (isDocOnly()) syncAll(); });
+      root?.addEventListener("input", scheduleInputSync);
       root?.addEventListener("click", onEditorClick);
       document.getElementById("btn-doc-comment-ok")?.addEventListener("click", submitCommentDialog);
       document.getElementById("doc-comment-input")?.addEventListener("keydown", (ev) => {
@@ -642,6 +703,7 @@
       });
       document.getElementById("btn-doc-review-close")?.addEventListener("click", () => {
         paneDismissed = true;
+        lastReviewFingerprint = "";
         const pane = document.getElementById("doc-review-pane");
         if (pane) {
           delete pane.dataset.eoReviewPinned;

@@ -415,12 +415,33 @@
       tableTab.handleTab(sel, ev.shiftKey);
     }
 
-    function syncMenu() {
+    let cachedTableMenuItems = null;
+    let lastInTable = null;
+
+    function isDocSurface() {
+      const mod = deps.getActiveModule?.() ?? document.getElementById("app")?.dataset?.module;
+      return !mod || mod === "DOC" || mod === "HWP";
+    }
+
+    function syncTableMenuState() {
+      if (!isDocSurface()) return;
+      if (!cachedTableMenuItems) {
+        cachedTableMenuItems = Array.from(document.querySelectorAll(".md-item[data-studio-menu-cmd]"))
+          .filter((item) => TABLE_ONLY_COMMANDS.has(item.dataset.studioMenuCmd));
+      }
       const inTable = selectionAt() !== null;
-      for (const item of document.querySelectorAll(".md-item[data-studio-menu-cmd]")) {
-        if (TABLE_ONLY_COMMANDS.has(item.dataset.studioMenuCmd)) item.setAttribute("aria-disabled", inTable ? "false" : "true");
+      if (inTable !== lastInTable) {
+        lastInTable = inTable;
+        const val = inTable ? "false" : "true";
+        for (let i = 0; i < cachedTableMenuItems.length; i += 1) {
+          cachedTableMenuItems[i].setAttribute("aria-disabled", val);
+        }
       }
       docImage?.syncResizer?.();
+    }
+
+    function syncMenu() {
+      syncTableMenuState();
       docNotes?.syncAll?.();
     }
 
@@ -481,9 +502,9 @@
 
     function bind() {
       editor()?.addEventListener("keydown", onKeydown);
-      document.addEventListener?.("selectionchange", syncMenu);
+      document.addEventListener?.("selectionchange", syncTableMenuState);
       for (const menu of document.querySelectorAll('.menu-item[data-menu="table"], .menu-item[data-menu="table-pages"]')) {
-        for (const type of ["mouseenter", "focusin", "click"]) menu.addEventListener(type, syncMenu);
+        for (const type of ["mouseenter", "focusin", "click"]) menu.addEventListener(type, syncTableMenuState);
       }
       for (const item of document.querySelectorAll(".md-item[data-hwp-web-cmd]")) {
         item.addEventListener("click", () => {

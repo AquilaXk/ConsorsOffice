@@ -307,18 +307,49 @@
       setFeedback?.(commandLabel(document, "table-cell-props") + " 완료");
     }
 
-    function hitColumnBorder(ev, root) {
+    function cellBorderProximity(ev, root) {
       const cell = ev.target?.closest?.("td, th");
-      const table = cell?.closest?.("table.doc-inline-table");
-      if (!table || !root.contains(table)) return null;
-      const layout = grid.layoutOf(table);
-      const pos = layout.at.get(cell);
-      const rect = cell.getBoundingClientRect ? screenRect(cell) : undefined;
+      if (!cell || !cell.getBoundingClientRect) return null;
       const x = Number(ev.clientX);
-      if (!pos || !rect || !(rect.width > 0) || !Number.isFinite(x)) return null;
+      if (!Number.isFinite(x)) return null;
+      const rect = screenRect(cell);
+      if (!rect || !(rect.width > 0)) return null;
       const rightEdge = rect.right !== undefined ? rect.right : rect.left + rect.width;
-      if (Math.abs(x - rightEdge) <= BORDER_HIT_PX) return { table, layout, col: pos.col + pos.colSpan - 1 };
-      return pos.col > 0 && Math.abs(x - rect.left) <= BORDER_HIT_PX ? { table, layout, col: pos.col - 1 } : null;
+      const nearRight = Math.abs(x - rightEdge) <= BORDER_HIT_PX;
+      const nearLeft = !nearRight && Math.abs(x - rect.left) <= BORDER_HIT_PX;
+      if (!nearRight && !nearLeft) return null;
+      const table = cell.closest?.("table.doc-inline-table");
+      if (!table || !root.contains(table)) return null;
+      return { cell, table, nearRight, nearLeft };
+    }
+
+    function hasPrevCellSibling(cell) {
+      if (cell.previousElementSibling) return true;
+      let prev = cell.previousSibling;
+      while (prev) {
+        if (prev.nodeType === 1) return true;
+        prev = prev.previousSibling;
+      }
+      return false;
+    }
+
+    function isOverColumnBorder(ev, root) {
+      const prox = cellBorderProximity(ev, root);
+      if (!prox) return false;
+      if (prox.nearRight) return true;
+      if (hasPrevCellSibling(prox.cell)) return true;
+      const pos = grid.layoutOf(prox.table).at.get(prox.cell);
+      return Boolean(pos && pos.col > 0);
+    }
+
+    function hitColumnBorder(ev, root) {
+      const prox = cellBorderProximity(ev, root);
+      if (!prox) return null;
+      const layout = grid.layoutOf(prox.table);
+      const pos = layout.at.get(prox.cell);
+      if (!pos) return null;
+      if (prox.nearRight) return { table: prox.table, layout, col: pos.col + pos.colSpan - 1 };
+      return pos.col > 0 ? { table: prox.table, layout, col: pos.col - 1 } : null;
     }
 
     function onEditorPointerDown(ev) {
@@ -430,8 +461,14 @@
       ensureControls();
       const root = editor();
       root?.addEventListener("pointerdown", onEditorPointerDown);
+      let lastCursor = "";
       root?.addEventListener("pointermove", (ev) => {
-        if (root.style) root.style.cursor = !host.__CONSORSOFFICE_DOC_REVIEW_PANE__?.isEditingBlocked?.(root) && hitColumnBorder(ev, root) ? "col-resize" : "";
+        if (!root.style) return;
+        const nextCursor = !host.__CONSORSOFFICE_DOC_REVIEW_PANE__?.isEditingBlocked?.(root) && isOverColumnBorder(ev, root) ? "col-resize" : "";
+        if (nextCursor !== lastCursor) {
+          lastCursor = nextCursor;
+          root.style.cursor = nextCursor;
+        }
       });
     }
 

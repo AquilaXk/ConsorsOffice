@@ -1,3 +1,5 @@
+#![cfg(feature = "embed-webui")]
+
 use consorsoffice_app::{
     serve_http_on_listener, serve_http_on_listener_with_handler, ConsorsOfficeIpcRouter,
     MAX_CONCURRENT_HTTP_THREADS, MAX_CONNECTION_DURATION,

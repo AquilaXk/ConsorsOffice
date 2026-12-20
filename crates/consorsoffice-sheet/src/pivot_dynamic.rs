@@ -227,6 +227,32 @@ fn build_compiled_filters(
     (compiled, filter_idx_by_col)
 }
 
+/// Distinct populated row indices inside `[min_r..=max_r]` across the given column indices,
+/// returned in ascending row order.
+fn populated_rows_in_cols(
+    cell_index: &crate::dag::CellIndex,
+    min_r: u32,
+    max_r: u32,
+    cols: &[u32],
+) -> Vec<u32> {
+    if min_r > max_r || cols.is_empty() || cell_index.sorted_coords.is_empty() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for &col in cols {
+        if let Some(rows) = cell_index.by_col.get(&col) {
+            let lo = rows.partition_point(|&r| r < min_r);
+            let hi = rows.partition_point(|&r| r <= max_r);
+            out.extend_from_slice(&rows[lo..hi]);
+        }
+    }
+    if cols.len() > 1 && out.len() > 1 {
+        out.sort_unstable();
+        out.dedup();
+    }
+    out
+}
+
 fn tally_dynamic(
     spec: &DynamicPivotSpec,
     max_cells: usize,
@@ -265,7 +291,7 @@ fn tally_dynamic(
         .iter()
         .filter_map(|&off| min_c.checked_add(off as u32))
         .collect();
-    let populated_rows = cell_index.populated_rows_in_cols(first_row_idx, max_r, &abs_needed_cols);
+    let populated_rows = populated_rows_in_cols(cell_index, first_row_idx, max_r, &abs_needed_cols);
 
     let (compiled_filters, filter_idx_by_col) = build_compiled_filters(&spec.filters, &slot_of);
 

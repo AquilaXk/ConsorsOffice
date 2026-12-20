@@ -1,4 +1,4 @@
-// ConsorsOffice SLIDE·BOARD 공간 캔버스 커서 좌표 변환 및 요소 위치 화면 이동 헬퍼 (PD-528).
+// ConsorsOffice SLIDE·BOARD 공간 캔버스 커서 좌표 변환 및 요소 위치 화면 이동 헬퍼 (PD-534).
 // 도형 배치·이동 시 대상 요소가 뷰포트 밖에 있거나 가장자리에 걸쳐 있으면 화면을 부드럽게 이동하고,
 // 움직임 줄이기(prefers-reduced-motion)가 켜져 있으면 즉시 맞춘다.
 

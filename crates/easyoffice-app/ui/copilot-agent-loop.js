@@ -782,7 +782,7 @@
           continue;
         }
 
-        // 3. Pre-apply self-review stage (PD-528): action-unit schema & domain verification before presenting edits.
+        // 3. Pre-apply self-review stage (PD-534): action-unit schema & domain verification before presenting edits.
         if (
           baseReq.mode === "edit"
           && ops.length > 0

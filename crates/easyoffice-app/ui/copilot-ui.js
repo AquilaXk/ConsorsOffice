@@ -76,33 +76,18 @@
     });
 
     const modelUi = host.__EASYOFFICE_CREATE_COPILOT_MODEL_UI__({
-      document,
-      invokeIpc,
-      isRunning: () => running,
-      onChanged: () => {
-        syncComposerControls();
-        threadCtrl?.syncUsageMeter();
-      },
+      document, invokeIpc, isRunning: () => running,
+      onChanged: () => { syncComposerControls(); threadCtrl?.syncUsageMeter(); },
     });
-    const agentLoop = host.__EASYOFFICE_CREATE_COPILOT_AGENT_LOOP__({
-      invokeIpc,
-      canStreamIpc,
-      streamApi,
-      copilotActions,
-    });
+    const agentLoop = host.__EASYOFFICE_CREATE_COPILOT_AGENT_LOOP__({ invokeIpc, canStreamIpc, streamApi, copilotActions });
     const copilotGhost = host.__EASYOFFICE_CREATE_COPILOT_GHOST__?.({
-      document,
-      invokeIpc,
-      getActiveModule,
+      document, invokeIpc, getActiveModule,
       isModelConfigured: () => modelUi.isConfigured(),
       getProviderPayload: () => modelUi.currentProviderPayload(),
       getFastProviderPayload: () => modelUi.getFastProviderPayload(),
-      isPanelBusy: () => running || regenerating,
-      isImeComposing,
-      captureWorkspaceSnapshot: deps.captureWorkspaceSnapshot,
-      commitDeferredUndoSnapshot: deps.commitDeferredUndoSnapshot,
-      noteActivity: deps.noteActivity,
-      getWorkspacePanels: deps.getWorkspacePanels,
+      isPanelBusy: () => running || regenerating, isImeComposing,
+      captureWorkspaceSnapshot: deps.captureWorkspaceSnapshot, commitDeferredUndoSnapshot: deps.commitDeferredUndoSnapshot,
+      noteActivity: deps.noteActivity, getWorkspacePanels: deps.getWorkspacePanels,
     }) || null;
 
     function renderReplyContent(replyEl, text, isError, isStreaming = false) {
@@ -962,6 +947,13 @@
       syncPanelChrome();
     }
 
+    function dismissTransientUi() {
+      dismissPreview();
+      copilotGhost?.dismiss?.();
+      inlineCtrl?.dismissAll?.();
+      mentionsCtrl?.clear?.();
+    }
+
     return {
       bind,
       toggle,
@@ -969,10 +961,7 @@
       openInlineEdit: (opts) => inlineCtrl?.openInline?.(opts) || false,
       onDocumentOpened: () => {
         lastModuleForChange = getActiveModule();
-        dismissPreview();
-        copilotGhost?.dismiss?.();
-        inlineCtrl?.dismissAll?.();
-        mentionsCtrl?.clear?.();
+        dismissTransientUi();
         sessionAnchor?.resetSession(true);
         resetSessionExtras();
         threadCtrl?.syncUsageMeter();
@@ -985,10 +974,7 @@
         const moduleChanged = mod !== lastModuleForChange;
         lastModuleForChange = mod;
         if (moduleChanged) {
-          dismissPreview();
-          copilotGhost?.dismiss?.();
-          inlineCtrl?.dismissAll?.();
-          mentionsCtrl?.clear?.();
+          dismissTransientUi();
           resetSessionExtras();
         }
         sessionAnchor?.syncActiveModule(mod);

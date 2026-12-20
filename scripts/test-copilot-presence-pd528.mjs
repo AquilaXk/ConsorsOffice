@@ -6,7 +6,7 @@ import { createFakeClock, settle } from "./test-support/fake-clock.mjs";
 import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
 import { REDUCED_MOTION } from "./test-support/copilot-accept.mjs";
 
-// PD-528: 3-stage edit playback, AI agent Presence (non-human identity, states, exit animation),
+// PD-534: 3-stage edit playback, AI agent Presence (non-human identity, states, exit animation),
 // action-unit MCP-compatible tool registry + pre-apply self-review, and SLIDE/BOARD spatial cursor & camera panning.
 
 const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));

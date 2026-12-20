@@ -1,4 +1,4 @@
-// ConsorsOffice 코파일럿 액션 단위 도구 레지스트리 및 적용 전 자기 검토(Review) 파이프라인 (PD-528).
+// ConsorsOffice 코파일럿 액션 단위 도구 레지스트리 및 적용 전 자기 검토(Review) 파이프라인 (PD-534).
 // MCP tools/list · tools/call 계약과 호환되는 순수 JSON Schema 기반 정의를 공유해 코파일럿과 외부 MCP 서버가 같은 도구 목록을 쓸 수 있게 한다.
 
 (function (host) {

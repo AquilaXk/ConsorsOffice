@@ -361,7 +361,7 @@ pub(crate) fn parse_paragraph_blocks(
     })
 }
 
-/// Parses a blocked externally linked picture block (`type: "externalImage"`, PD-529).
+/// Parses a blocked externally linked picture block (`type: "externalImage"`, PD-538).
 pub(crate) fn parse_external_image(
     obj: &JsonObject,
     budget: &mut Budget,

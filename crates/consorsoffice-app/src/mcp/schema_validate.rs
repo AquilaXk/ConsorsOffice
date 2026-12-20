@@ -1,4 +1,4 @@
-//! Clean-room JSON Schema validator for MCP tool inputs (PD-528).
+//! Clean-room JSON Schema validator for MCP tool inputs (PD-537).
 //!
 //! Validates incoming `serde_json::Value` arguments against the JSON Schema subset used by the
 //! shared Copilot/MCP tool registry (`type`, `required`, `properties`, `additionalProperties`,

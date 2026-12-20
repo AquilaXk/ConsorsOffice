@@ -16,7 +16,7 @@ pub struct NativeToolInvocation {
     pub arguments_json: String,
 }
 
-/// 코파일럿과 내장 MCP 서버가 함께 공유하는 읽기 도구 명세 (PD-528).
+/// 코파일럿과 내장 MCP 서버가 함께 공유하는 읽기 도구 명세 (PD-537).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CopilotToolSpec {
     pub name: &'static str,

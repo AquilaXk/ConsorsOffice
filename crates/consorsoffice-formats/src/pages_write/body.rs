@@ -475,28 +475,8 @@ pub(super) fn write_body<'a>(
                 })?;
             }
             RichBlock::ExternalImage(ext) => {
-                lines += 1;
-                if lines > MAX_PARAGRAPHS {
-                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
-                        "Pages 쓰기: 문단 수가 열기 한도를 넘었습니다".to_string(),
-                    ));
-                }
-                if lines > 1 {
-                    close_link(&mut active_link, &mut smartfield_entries, offset);
-                    text.push('\n');
-                    offset += 1;
-                }
-                paragraph_entries.push(entry(offset, Some(styles.body)));
-                push_run_change(&mut list_levels, offset, 0);
-                push_run_change(&mut list_styles, offset, styles.list);
-                push_run_change(&mut layout_styles, offset, styles.body_column);
-                if current_char.is_some() {
-                    character_entries.push((offset, None));
-                    current_char = None;
-                }
-                let ext_text = clean(&ext.fallback_text());
-                text.push_str(&ext_text);
-                offset += ext_text.encode_utf16().count() as u64;
+                let fallback = clean(&ext.fallback_text());
+                flow.emit_plain_body_paragraph(styles, &fallback, MAX_PARAGRAPHS)?;
             }
             RichBlock::Chart(chart) => {
                 if chart.is_valid() {

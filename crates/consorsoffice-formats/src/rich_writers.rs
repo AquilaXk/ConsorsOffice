@@ -174,7 +174,7 @@ fn push_docx_paragraph(
     sect_pr: Option<&str>,
     styles: &[RichStyleDef],
 ) {
-    // Lossless preservation (PD-529): when the paragraph originated from DOCX, no semantic field
+    // Lossless preservation (PD-538): when the paragraph originated from DOCX, no semantic field
     // changed since read, and no structural wrapper (list numbering, section break, TOC, bookmark,
     // text box) overrides it, re-emit the validated verbatim `<w:p>...</w:p>` bytes.
     if run.is_none()

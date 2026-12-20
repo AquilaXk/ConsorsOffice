@@ -1,4 +1,4 @@
-//! Engine-layer document structural invariant checker (PD-529).
+//! Engine-layer document structural invariant checker (PD-538).
 //!
 //! Enforces structural, referential, security, and resource invariants on [`RichDocument`] and
 //! [`DecodedDocument`] right after decoding and right before encoding so corrupted, hostile, or

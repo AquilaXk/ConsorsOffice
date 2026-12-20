@@ -117,6 +117,74 @@ fn docx_lossless_preserves_untouched_paragraph_xml_verbatim_and_regenerates_edit
 }
 
 #[test]
+fn docx_lossless_falls_back_cleanly_for_custom_styled_paragraphs() {
+    let custom_styles = concat!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+        "<w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">",
+        "<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/></w:style>",
+        "<w:style w:type=\"paragraph\" w:customStyle=\"1\" w:styleId=\"LegacyCustomStyle\"><w:name w:val=\"회사 본문\"/><w:rPr><w:b/></w:rPr></w:style>",
+        "</w:styles>"
+    );
+    let doc_xml = concat!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+        "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" ",
+        "xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\">",
+        "<w:body><w:p w14:paraId=\"AABBCCDD\"><w:pPr><w:pStyle w:val=\"LegacyCustomStyle\"/></w:pPr>",
+        "<w:r><w:t>커스텀 스타일 문단</w:t></w:r></w:p><w:sectPr/></w:body></w:document>"
+    );
+    let ct = concat!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+        "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">",
+        "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>",
+        "<Default Extension=\"xml\" ContentType=\"application/xml\"/>",
+        "<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>",
+        "<Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/>",
+        "</Types>"
+    );
+    let root_rels = concat!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+        "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">",
+        "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/>",
+        "</Relationships>"
+    );
+    let doc_rels = concat!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
+        "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">",
+        "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>",
+        "</Relationships>"
+    );
+    let src = ZipArchiveCodec::pack_compressed(&[
+        ("[Content_Types].xml".to_string(), ct.as_bytes().to_vec()),
+        ("_rels/.rels".to_string(), root_rels.as_bytes().to_vec()),
+        ("word/document.xml".to_string(), doc_xml.as_bytes().to_vec()),
+        (
+            "word/_rels/document.xml.rels".to_string(),
+            doc_rels.as_bytes().to_vec(),
+        ),
+        (
+            "word/styles.xml".to_string(),
+            custom_styles.as_bytes().to_vec(),
+        ),
+    ])
+    .unwrap();
+    let decoded = UniversalFormatConverter::decode_rich(&src, Some("custom-style.docx")).unwrap();
+    let DecodedContent::Document(doc) = decoded.content else {
+        panic!("expected document");
+    };
+    let saved = UniversalFormatConverter::encode_rich(&doc, DocumentFormat::Docx, None).unwrap();
+    let out_doc_xml = entry_utf8(&saved, "word/document.xml");
+    let out_styles_xml = entry_utf8(&saved, "word/styles.xml");
+    assert!(
+        !out_doc_xml.contains("LegacyCustomStyle"),
+        "must not emit orphaned original custom styleId; got:\n{out_doc_xml}"
+    );
+    assert!(
+        out_doc_xml.contains("EoStyle1") && out_styles_xml.contains("EoStyle1"),
+        "custom-styled paragraph must bind to regenerated EoStyle1"
+    );
+}
+
+#[test]
 fn docx_external_linked_image_is_blocked_and_relationship_preserved_on_save() {
     let target_url = "https://tracker.invalid/pixel.png?id=42&amp;src=doc";
     let decoded_url = "https://tracker.invalid/pixel.png?id=42&src=doc";

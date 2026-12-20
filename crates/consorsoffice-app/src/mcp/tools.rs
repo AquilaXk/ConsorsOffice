@@ -1,4 +1,4 @@
-//! Shared Copilot <-> MCP tool catalog, JSON Schema enforcement, and local document execution (PD-528).
+//! Shared Copilot <-> MCP tool catalog, JSON Schema enforcement, and local document execution (PD-537).
 //!
 //! Consumes `crate::copilot::schema::shared_read_tool_registry()` as the single source of truth so
 //! external MCP clients see the exact same read tools and parameter contracts as the built-in

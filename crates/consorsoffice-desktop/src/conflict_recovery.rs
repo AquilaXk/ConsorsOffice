@@ -1,4 +1,4 @@
-//! Conflict recovery document writer (PD-529).
+//! Conflict recovery document writer (PD-538).
 //!
 //! When an in-place save detects that the tracked file on disk was modified or removed externally
 //! (`DiskState::Changed` / `DiskState::Missing`), unsynced local edits can be preserved in a

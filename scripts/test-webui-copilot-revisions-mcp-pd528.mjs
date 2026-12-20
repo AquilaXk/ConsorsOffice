@@ -6,11 +6,11 @@ import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs
 import { REDUCED_MOTION } from "./test-support/copilot-accept.mjs";
 import { typeIntoDocParagraph } from "./test-support/modules.mjs";
 
-// PD-528: Copilot append-only edit revisions (human/AI actor separation, "바뀐 곳 N" UI,
+// PD-537: Copilot append-only edit revisions (human/AI actor separation, "바뀐 곳 N" UI,
 // one-click AI revert with subsequent manual-edit confirmation, clone-on-revert) and
 // embedded MCP server registration UI.
 
-const REV_FILE = fileURLToPath(new URL("../crates/easyoffice-app/ui/copilot-revisions.js", import.meta.url));
+const REV_FILE = fileURLToPath(new URL("../crates/consorsoffice-app/ui/copilot-revisions.js", import.meta.url));
 
 function createStoreFixture() {
   const env = {};

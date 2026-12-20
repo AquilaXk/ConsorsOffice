@@ -6,28 +6,19 @@
   const SUPPORTED_MODULES = new Set(["DOC", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"]);
   // Only PDF is ask-only (the engine strips write operations there).
   const ASK_ONLY_MODULES = new Set(["PDF"]);
-  const MIN_WIDTH = 280;
-  const MAX_WIDTH = 520;
-  const DEFAULT_WIDTH = 320;
-  const MAX_MESSAGES = 64;
-  const MAX_HISTORY_ITEMS = 16;
+  const MIN_WIDTH = 280, MAX_WIDTH = 520, DEFAULT_WIDTH = 320, MAX_MESSAGES = 64, MAX_HISTORY_ITEMS = 16;
   // 엔진이 받는 질문의 상한(UTF-8 바이트). 글자 수가 아니라 바이트로 맞춘다(`copilot-text.js` `clipUtf8Bytes`).
   const MAX_PROMPT_BYTES = 16384;
-
   // The selection commands (the engine writes the instruction for each id, `copilot/prompt.rs`).
   const SELECTION_COMMANDS = Object.freeze([
-    { id: "rewrite", label: "다시 쓰기" },
-    { id: "summarize", label: "요약" },
-    { id: "shorten", label: "더 짧게" },
-    { id: "lengthen", label: "더 길게" },
-    { id: "fix_spelling", label: "맞춤법 수정" },
-    { id: "translate", label: "번역" },
+    { id: "rewrite", label: "다시 쓰기" }, { id: "summarize", label: "요약" },
+    { id: "shorten", label: "더 짧게" }, { id: "lengthen", label: "더 길게" },
+    { id: "fix_spelling", label: "맞춤법 수정" }, { id: "translate", label: "번역" },
     { id: "visualize_table", label: "표로 시각화", docOnly: true },
   ]);
   const COMMAND_MODULES = new Set(["DOC", "HWP", "SLIDE"]);
   const FAST_SELECTION_COMMANDS = new Set(["fix_spelling", "shorten", "translate"]);
-  const TITLE_MAX_CHARS = 40;
-  const MAX_INPUT_ROWS = 5;
+  const TITLE_MAX_CHARS = 40, MAX_INPUT_ROWS = 5;
 
   function createCopilotUi(deps) {
     const { document, invokeIpc, canStreamIpc, getActiveModule, isImeComposing, setStatusFeedback } = deps;
@@ -44,20 +35,11 @@
     const onAiTurnUndone = (info) => revisionStore?.recordExternalAiRevert(info);
     const copilotActions = deps.copilotActions || host.__CONSORSOFFICE_CREATE_COPILOT_ACTIONS__({ ...deps, onAiEditCommitted, onAiTurnUndone });
     const mcpUi = host.__CONSORSOFFICE_COPILOT_MCP_UI__?.createCopilotMcpUi?.({ document, invokeIpc, onNotify: (msg) => setStatusFeedback?.(msg) }) || null;
-    const editMode = host.__CONSORSOFFICE_COPILOT_EDIT_MODE__;
-    const icons = host.__CONSORSOFFICE_ICONS__;
-    const compact = host.__CONSORSOFFICE_COPILOT_CONTEXT_COMPACT__;
-    const feedback = host.__CONSORSOFFICE_COPILOT_FEEDBACK__;
-    const threadsApi = host.__CONSORSOFFICE_COPILOT_THREADS__;
+    const editMode = host.__CONSORSOFFICE_COPILOT_EDIT_MODE__, icons = host.__CONSORSOFFICE_ICONS__;
+    const compact = host.__CONSORSOFFICE_COPILOT_CONTEXT_COMPACT__, feedback = host.__CONSORSOFFICE_COPILOT_FEEDBACK__, threadsApi = host.__CONSORSOFFICE_COPILOT_THREADS__;
 
     const byId = (id) => document.getElementById(id);
-    let isOpen = false;
-    let preferredMode = "edit";
-    let running = false;
-    let activeRunToken = 0;
-    let activeRequestId = "";
-    let activeSmoother = null;
-    let regenerating = false;
+    let isOpen = false, preferredMode = "edit", running = false, activeRunToken = 0, activeRequestId = "", activeSmoother = null, regenerating = false;
     let lastModuleForChange = getActiveModule();
     const isReducedMotion = () => Boolean(document.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
     const presenceApi = host.__CONSORSOFFICE_COPILOT_PRESENCE__;
@@ -67,13 +49,7 @@
       copilotActions.setPresenceCursorHook?.((cursor) => (cursor ? presence.attachCursor(cursor) : presence.detachCursor()));
     }
     const streamApi = host.__CONSORSOFFICE_COPILOT_STREAM__;
-    let turnCounter = 0;
-    let historyMenu = null;
-    let moreMenu = null;
-    let plusMenu = null;
-    let modeMenu = null;
-    let mentionsCtrl = null;
-    let inlineCtrl = null;
+    let turnCounter = 0, historyMenu = null, moreMenu = null, plusMenu = null, modeMenu = null, mentionsCtrl = null, inlineCtrl = null;
     const messages = [];
     const resizerControl = host.__CONSORSOFFICE_COPILOT_THREAD_VIEW__.createResizerControl({
       document, minWidth: MIN_WIDTH, maxWidth: MAX_WIDTH, defaultWidth: DEFAULT_WIDTH,
@@ -976,9 +952,7 @@
     }
 
     return {
-      bind,
-      toggle,
-      setOpen,
+      bind, toggle, setOpen,
       openInlineEdit: (opts) => inlineCtrl?.openInline?.(opts) || false,
       onDocumentOpened: () => {
         lastModuleForChange = getActiveModule();
@@ -996,10 +970,7 @@
         const mod = getActiveModule();
         const moduleChanged = mod !== lastModuleForChange;
         lastModuleForChange = mod;
-        if (moduleChanged) {
-          dismissTransientUi();
-          resetSessionExtras();
-        }
+        if (moduleChanged) { dismissTransientUi(); resetSessionExtras(); }
         sessionAnchor?.syncActiveModule(mod);
         threadCtrl?.syncUsageMeter();
         if (mod === "HWP") void copilotActions.refreshHwpSnapshot?.().then(() => syncSelectionBadge()).catch(() => {});
@@ -1011,9 +982,7 @@
       getPresenceState: () => presence?.getState?.() || "idle",
       getToolRegistry: () => copilotActions.getToolRegistry?.() || null,
       getSessionUsage: () => usageTracker?.snapshot?.() || null,
-      revisions: revisionStore,
-      mcp: mcpUi,
-      ghost: copilotGhost,
+      revisions: revisionStore, mcp: mcpUi, ghost: copilotGhost,
     };
   }
 

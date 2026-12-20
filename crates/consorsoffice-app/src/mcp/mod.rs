@@ -1,4 +1,4 @@
-//! Embedded Model Context Protocol (MCP) stdio server sharing the Copilot tool registry (PD-528).
+//! Embedded Model Context Protocol (MCP) stdio server sharing the Copilot tool registry (PD-537).
 
 pub mod schema_validate;
 pub mod server;

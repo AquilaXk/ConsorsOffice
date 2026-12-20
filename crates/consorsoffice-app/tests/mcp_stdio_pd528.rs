@@ -1,4 +1,4 @@
-//! End-to-end subprocess integration test for `consorsoffice-app --mcp` (PD-528).
+//! End-to-end subprocess integration test for `consorsoffice-app --mcp` (PD-537).
 //!
 //! Spawns the real compiled `consorsoffice-app` binary over OS stdin/stdout pipes and exercises
 //! all 7 shared MCP tools (`inspect_document`, `read_doc_blocks`, `read_sheet_range`,

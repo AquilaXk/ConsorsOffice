@@ -1349,3 +1349,54 @@ test("host fonts: a request ends on abort and on timeout, and leaves nothing wai
   await assert.rejects(bridge.provider.readFace("1:0", "r", new AbortController().signal), /timed out/);
   assert.deepEqual(bridge.reply({ requestId: sent[1].requestId }), { accepted: false });
 });
+
+test("R2-P0-07: open-pipeline time-sliced yield skips paint stalls under 50 ms and yields when elapsed >= 50 ms", async () => {
+  const pipelineSrc = readText(path.join(REPO, "apps/hwp-studio/src/embed/open-pipeline.ts"));
+  assert.match(pipelineSrc, /const progressYield = createTimeSlicedYield\(waitForNextPaint\);/);
+  assert.match(pipelineSrc, /await progressYield\.maybeYield\(\);/);
+  assert.doesNotMatch(pipelineSrc, /async function updateLoadProgress[\s\S]{0,200}?await waitForNextPaint\(\);/);
+
+  // Extract and run createTimeSlicedYield directly with a deterministic fake clock.
+  const fnMatch = pipelineSrc.match(/export const PROGRESS_YIELD_INTERVAL_MS = 50;[\s\S]*?export function createTimeSlicedYield[\s\S]*?\n\}/);
+  assert.ok(fnMatch, "createTimeSlicedYield definition exists");
+  const jsBody = stripTypeScriptTypes(fnMatch[0]).replaceAll("export ", "");
+  const modDir = tmp("eo-timeslice-");
+  try {
+    const modPath = path.join(modDir, "yield.mjs");
+    fs.writeFileSync(modPath, `${jsBody}\nexport { PROGRESS_YIELD_INTERVAL_MS, createTimeSlicedYield };\n`);
+    const { PROGRESS_YIELD_INTERVAL_MS, createTimeSlicedYield } = await import(pathToFileURL(modPath).href);
+    assert.equal(PROGRESS_YIELD_INTERVAL_MS, 50);
+
+    let now = 1000;
+    let yields = 0;
+    const y = createTimeSlicedYield(async () => {
+      yields += 1;
+      now += 16; // simulate 1 frame paint
+    }, 50, () => now);
+
+    // 10 fast progress updates over 12 ms total -> 0 yields.
+    y.reset();
+    for (let i = 0; i < 10; i += 1) {
+      now += 1;
+      assert.equal(await y.maybeYield(), false);
+    }
+    assert.equal(yields, 0, "fast load must not stall on waitForNextPaint");
+
+    // Heavy step taking 60 ms -> yields once and resets clock.
+    now += 60;
+    assert.equal(await y.maybeYield(), true);
+    assert.equal(yields, 1);
+
+    // Subsequent fast step (+10 ms) does not yield again yet.
+    now += 10;
+    assert.equal(await y.maybeYield(), false);
+    assert.equal(yields, 1);
+
+    // Another +45 ms (total 55 ms since last yield) -> yields a second time.
+    now += 45;
+    assert.equal(await y.maybeYield(), true);
+    assert.equal(yields, 2);
+  } finally {
+    cleanup(modDir);
+  }
+});

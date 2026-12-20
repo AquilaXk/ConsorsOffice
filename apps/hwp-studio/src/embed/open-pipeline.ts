@@ -65,6 +65,30 @@ export interface OpenPipeline {
   canReplaceCurrentDocument: (skipUnsavedGuard?: boolean) => Promise<boolean>;
 }
 
+/** Minimum elapsed milliseconds between paint yields during document open (time-sliced progress). */
+export const PROGRESS_YIELD_INTERVAL_MS = 50;
+
+export function createTimeSlicedYield(
+  yieldFn: () => Promise<void>,
+  intervalMs = PROGRESS_YIELD_INTERVAL_MS,
+  nowFn: () => number = () => performance.now(),
+): { reset: () => void; maybeYield: () => Promise<boolean> } {
+  let lastYieldAt = nowFn();
+  return {
+    reset() {
+      lastYieldAt = nowFn();
+    },
+    async maybeYield() {
+      if (nowFn() - lastYieldAt >= intervalMs) {
+        await yieldFn();
+        lastYieldAt = nowFn();
+        return true;
+      }
+      return false;
+    },
+  };
+}
+
 export function createOpenPipeline(deps: OpenPipelineDeps): OpenPipeline {
   const {
     wasm, eventBus, documentState, commandServices, chromeMode, extensionViewerSettings,
@@ -84,10 +108,16 @@ export function createOpenPipeline(deps: OpenPipelineDeps): OpenPipeline {
     });
   }
 
+  const progressYield = createTimeSlicedYield(waitForNextPaint);
+
+  function resetLoadProgressClock(): void {
+    progressYield.reset();
+  }
+
   async function updateLoadProgress(percent: number, label: string): Promise<void> {
     const safePercent = Math.max(0, Math.min(100, Math.round(percent)));
     sbMessage().textContent = `파일 로딩 ${safePercent}% - ${label}`;
-    await waitForNextPaint();
+    await progressYield.maybeYield();
   }
 
   function describeError(error: unknown): string {
@@ -245,6 +275,7 @@ export function createOpenPipeline(deps: OpenPipelineDeps): OpenPipeline {
       // 대기 커서는 저장 여부 확인(모달) 다음부터 — 사용자가 답해야 하는 동안은 평소 커서다.
       return await withBusyCursor(document.documentElement, async () => {
         const startTime = performance.now();
+        resetLoadProgressClock();
         await updateLoadProgress(0, '파일 읽는 중…');
         const data = new Uint8Array(await file.arrayBuffer());
         await updateLoadProgress(15, '파일 읽기 완료');
@@ -275,6 +306,7 @@ export function createOpenPipeline(deps: OpenPipelineDeps): OpenPipeline {
       // 화면이 튀어 보인다. 파싱이 실패하면 아래 catch가 이전 문서 뷰를 되살린다.
       getCanvasView()?.showBlankPage();
       if (!options.dataReadProgressShown) {
+        resetLoadProgressClock();
         await updateLoadProgress(0, '문서 데이터 준비 중…');
       }
       await updateLoadProgress(25, '문서 파싱 및 쪽 계산 중…');
@@ -303,6 +335,7 @@ export function createOpenPipeline(deps: OpenPipelineDeps): OpenPipeline {
     const msg = sbMessage();
     try {
       await withBusyCursor(document.documentElement, async () => {
+        resetLoadProgressClock();
         msg.textContent = '새 문서 생성 중…';
         const docInfo = wasm.createNewDocument();
         prepareCanvasRendererDocument();

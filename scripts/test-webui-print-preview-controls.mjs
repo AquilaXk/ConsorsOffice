@@ -7,7 +7,7 @@ import { styleRules } from "./design-guard.mjs";
 // Regression guards for the print preview toolbar: a `[hidden]` layout group (DOC/HWP) stays hidden, and
 // the 24px icon controls win over home.css's `.dialog-btn` min-width and horizontal padding.
 
-const css = readText(fileURLToPath(new URL("../crates/easyoffice-app/ui/shell.css", import.meta.url)));
+const css = readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/shell.css", import.meta.url)));
 const declaration = (selector, property) => {
   const rules = styleRules(css).filter((rule) => rule.selector.split(",").map((part) => part.trim()).includes(selector));
   for (const rule of rules) {

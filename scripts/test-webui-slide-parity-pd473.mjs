@@ -8,7 +8,7 @@ import { switchModule } from "./test-support/modules.mjs";
 
 // PD-473: extended p14:* 3D slide transitions and per-glyph envelope deformation in WordArt text warp.
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 
 function load(...parts) {
   const env = {};
@@ -21,7 +21,7 @@ const FOLLOW_PATH_PRESETS = new Set(["textArchUp", "textArchDown", "textCircle",
 
 test("envelopeGlyphs deforms glyphs to match top and bottom boundaries across all envelope presets and stays finite", () => {
   const env = load("slide-textwarp-data.js", "slide-textwarp.js");
-  const warp = env.__EASYOFFICE_SLIDE_TEXTWARP__;
+  const warp = env.__CONSORSOFFICE_SLIDE_TEXTWARP__;
   assert.equal(warp.names().length, 40);
 
   for (const name of warp.names()) {
@@ -80,7 +80,7 @@ test("build() emits envelope glyph groups with gradient fills for multi-boundary
   switchModule(h.document, "SLIDE");
   await flushAsyncTurns(6);
 
-  const warp = h.host.__EASYOFFICE_SLIDE_TEXTWARP__;
+  const warp = h.host.__CONSORSOFFICE_SLIDE_TEXTWARP__;
   const svgEnv = warp.build(h.document, {
     preset: "textInflate", adj: {}, w: 400, h: 160, text: "HELLO", fontPt: 36,
     fill: { kind: "gradient", from: "2563EB", to: "7C3AED", angleDeg: 90 },
@@ -104,7 +104,7 @@ test("all 15 visible transitions and 10 extended p14:* codec transitions work wi
   switchModule(h.document, "SLIDE");
   await flushAsyncTurns(6);
 
-  const codec = h.host.__EASYOFFICE_SLIDE_CANVAS_CODEC__;
+  const codec = h.host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__;
   for (const name of P14_TRANSITIONS) {
     assert.equal(codec.normalizeTransition(name), name, `normalizeTransition(${name})`);
   }
@@ -127,7 +127,7 @@ test("all 15 visible transitions and 10 extended p14:* codec transitions work wi
   assert.doesNotMatch(stylesCss, /perspective\([^)]*\)\s+none\b/, "styles.css has no invalid perspective() none transform");
 
   // Open transition dialog and verify direction/axis/none/lr-only control states.
-  h.host.__EASYOFFICE_SLIDE_RUN_ACT__("transition-dialog");
+  h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__("transition-dialog");
   const setEffect = (val) => {
     effectSel.value = val;
     effectSel.dispatchEvent({ type: "change", target: effectSel });
@@ -157,7 +157,7 @@ test("all 15 visible transitions and 10 extended p14:* codec transitions work wi
   setEffect("push");
   dirSel.value = "bottom";
   h.document.getElementById("btn-slide-trans-ok").click();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   assert.equal(canvas.currentSlide().transition, "push");
   assert.equal(canvas.currentSlide().transitionDir, "bottom");
   assert.equal(ribbonSel.value, "push", "ribbon select reflects applied transition");

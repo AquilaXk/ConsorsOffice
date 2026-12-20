@@ -26,8 +26,8 @@ async function openSheet(answers = {}) {
   let testIpc;
   if (Object.keys(answers).length > 0) {
     const { sandbox } = await createWebUiDom();
-    const cat = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-    const offline = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+    const cat = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+    const offline = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
       getActiveModule: () => "DOC",
       ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
       ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -48,7 +48,7 @@ async function openSheet(answers = {}) {
   return h;
 }
 
-const tables = (h, sheet = "Sheet1") => h.host.__EASYOFFICE_SHEET_LAYOUT__.tablesOf(sheet);
+const tables = (h, sheet = "Sheet1") => h.host.__CONSORSOFFICE_SHEET_LAYOUT__.tablesOf(sheet);
 const undo = async (h) => {
   h.sandbox.dispatchWindowKeydown({ key: "z", ctrlKey: true });
   await flushAsyncTurns(14);
@@ -132,7 +132,7 @@ test("a range that overlaps a table stays in the dialog with the reason; another
 
 test("a protected sheet refuses the table command", async () => {
   const h = await openSheet();
-  h.host.__EASYOFFICE_SHEET_LAYOUT__.setProtect("Sheet1", { on: true, deny: [] });
+  h.host.__CONSORSOFFICE_SHEET_LAYOUT__.setProtect("Sheet1", { on: true, deny: [] });
   cell(h.document, "B3").focus();
   await flushAsyncTurns(2);
   h.userClick(commandItem(h.document, "sheet-insert-table"));
@@ -300,8 +300,8 @@ test("rows pasted under the table are taken in as a step of their own; a paste i
 test("a protected sheet's table does not grow", async () => {
   const h = await openSheet();
   await makeTable(h);
-  h.host.__EASYOFFICE_SHEET_LAYOUT__.setProtect("Sheet1", { on: true, deny: [], ranges: [] });
-  assert.equal(await h.host.__EASYOFFICE_SHEET_TABLE_BAR__.expandAfter("Sheet1", ["A9"]), false);
+  h.host.__CONSORSOFFICE_SHEET_LAYOUT__.setProtect("Sheet1", { on: true, deny: [], ranges: [] });
+  assert.equal(await h.host.__CONSORSOFFICE_SHEET_TABLE_BAR__.expandAfter("Sheet1", ["A9"]), false);
   assert.equal(tables(h)[0].range, "A1:H8");
 });
 
@@ -325,7 +325,7 @@ test("renaming the table writes the new name into the formulas and names, as one
   const { makeFixtureFile } = await import("./test-support/fixture-files.mjs");
   await pickFile(h.document, makeFixtureFile("s.xlsx", { sheets: SALES.map((s) => ({ ...s, tables: [{ name: "Sales", range: "A1:B3", header: true, totals: false, columns: ["Region", "Q1"], style: "TableStyleMedium2", firstColumn: false, lastColumn: false, rowStripes: true, columnStripes: false }] })) }));
   await flushAsyncTurns(8);
-  h.host.__EASYOFFICE_SHEET_NAMES__.replaceAll([{ name: "Qs", refersTo: "Sales[Q1]" }]);
+  h.host.__CONSORSOFFICE_SHEET_NAMES__.replaceAll([{ name: "Qs", refersTo: "Sales[Q1]" }]);
   cell(h.document, "A2").focus();
   await flushAsyncTurns(2);
   const input = $(h, "sheet-table-name");
@@ -334,13 +334,13 @@ test("renaming the table writes the new name into the formulas and names, as one
   key(input, "Enter");
   await flushAsyncTurns(16);
   assert.equal(tables(h)[0].name, "Orders");
-  assert.equal(h.host.__EASYOFFICE_SHEET_NAMES__.getAll()[0].refersTo, "Orders[Q1]");
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_NAMES__.getAll()[0].refersTo, "Orders[Q1]");
   assert.equal(requests.at(-1).op, "rename");
   assert.equal(requests.at(-1).table, "Sales");
   assert.equal(h.document.querySelector('#pane-sheet td[data-cell="D1"]').dataset.formula, "=SUM(Orders[Q1])");
   await undo(h);
   assert.equal(tables(h)[0].name, "Sales");
-  assert.equal(h.host.__EASYOFFICE_SHEET_NAMES__.getAll()[0].refersTo, "Sales[Q1]");
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_NAMES__.getAll()[0].refersTo, "Sales[Q1]");
   // A bad name keeps the old one and says why.
   input.value = "Bad Name";
   key(input, "Enter");
@@ -349,7 +349,7 @@ test("renaming the table writes the new name into the formulas and names, as one
   assert.equal($(h, "status-command-feedback").textContent, "표 이름이 올바르지 않음");
   assert.equal(input.value, "Sales");
   // A name another table has (without case) is refused before the engine is asked.
-  h.host.__EASYOFFICE_SHEET_LAYOUT__.setTables("Sheet2", [{ name: "Other", range: "A1:B2", header: true, totals: false, columns: ["a", "b"] }]);
+  h.host.__CONSORSOFFICE_SHEET_LAYOUT__.setTables("Sheet2", [{ name: "Other", range: "A1:B2", header: true, totals: false, columns: ["a", "b"] }]);
   input.value = "other";
   key(input, "Enter");
   await flushAsyncTurns(16);
@@ -406,7 +406,7 @@ test("the size of the table is changed in the dialog from the bar, in one undo s
 
 test("Ctrl+T is the sheet's table key in the desktop shell only: a browser keeps it for a new tab", async () => {
   const h = await openSheet();
-  const binding = h.host.__EASYOFFICE_RIBBON_CATALOG__.WORKSPACE_SHORTCUT_BINDINGS.find((b) => b.keys === "Ctrl+T");
+  const binding = h.host.__CONSORSOFFICE_RIBBON_CATALOG__.WORKSPACE_SHORTCUT_BINDINGS.find((b) => b.keys === "Ctrl+T");
   assert.deepEqual({ action: binding.action, module: binding.module, desktopOnly: binding.desktopOnly, ribbon: binding.ribbon }, { action: "insert-table", module: "SHEET", desktopOnly: true, ribbon: true });
   cell(h.document, "B3").focus();
   const ev = h.sandbox.dispatchWindowKeydown({ key: "t", ctrlKey: true });
@@ -422,7 +422,7 @@ test("a header cell beside the table that is empty is named Column<n> and writte
   const cells = [["A1", "a"], ["B1", "b"], ["C1", "c"], ["A2", "1"], ["B2", "2"], ["C2", "3"], ["A3", "4"], ["B3", "5"], ["C3", "6"], ["E1", "Notes"]].map(([ref, raw]) => ({ ref, raw }));
   await pickFile(h.document, makeFixtureFile("n.xlsx", { sheets: [{ name: "Sheet1", cells, tables: [table] }] }));
   await flushAsyncTurns(8);
-  const bar = h.host.__EASYOFFICE_SHEET_TABLE_BAR__;
+  const bar = h.host.__CONSORSOFFICE_SHEET_TABLE_BAR__;
   // D2 typed: D1 is empty, so the new column is Column4 and the cell D1 says it.
   const empty = bar.growth("Sheet1", [{ row: 2, col: 4 }]);
   assert.equal(empty, null, "D2 holds nothing yet: not content");
@@ -492,8 +492,8 @@ test("turning the header on does not use a row above that holds a formula in any
 
 test("opening the dialog records no undo step and a cancelled dialog leaves the redo steps; making the table is one step", async () => {
   const h = await openSheet();
-  const base = h.host.__EASYOFFICE_WORKSPACE_HISTORY__.sizes().undo; // the opened file is a step of its own
-  const sizes = () => ({ undo: h.host.__EASYOFFICE_WORKSPACE_HISTORY__.sizes().undo - base, redo: h.host.__EASYOFFICE_WORKSPACE_HISTORY__.sizes().redo });
+  const base = h.host.__CONSORSOFFICE_WORKSPACE_HISTORY__.sizes().undo; // the opened file is a step of its own
+  const sizes = () => ({ undo: h.host.__CONSORSOFFICE_WORKSPACE_HISTORY__.sizes().undo - base, redo: h.host.__CONSORSOFFICE_WORKSPACE_HISTORY__.sizes().redo });
   await makeTable(h);
   assert.deepEqual(sizes(), { undo: 1, redo: 0 }, "one step for the table");
   const box = h.document.querySelector('#sheet-table-bar [data-table-opt="firstColumn"]');
@@ -523,8 +523,8 @@ test("opening the dialog records no undo step and a cancelled dialog leaves the 
 test("creating a headerless table shifts only the table's columns and refuses straddling merges below (PD-237)", async () => {
   const seen = [];
   const { sandbox } = await createWebUiDom();
-  const cat = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "DOC",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -587,7 +587,7 @@ test("creating a headerless table shifts only the table's columns and refuses st
   await flushAsyncTurns(4);
 
   // Remove the straddling merge and create the headerless table on B2:C3 -> B2:C4.
-  h.host.__EASYOFFICE_SHEET_LAYOUT__.removeMerges("Sheet1", 6, 1, 6, 2);
+  h.host.__CONSORSOFFICE_SHEET_LAYOUT__.removeMerges("Sheet1", 6, 1, 6, 2);
   await makeTable(h, "B2:C3", false);
   assert.deepEqual(seen.at(-1)?.cols, [2, 3], "structure request restricts the row shift to columns B..C");
   assert.equal(tables(h)[0].range, "B2:C4");

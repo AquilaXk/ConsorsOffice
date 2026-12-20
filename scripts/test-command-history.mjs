@@ -7,7 +7,7 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 // The undo and redo stacks (command-history.js) follow the CommandHistory of the reference editor
 // (rhwp-studio `engine/history.ts`): what a step is, how many are kept, and which one leaves first.
 
-const UI = (name) => fileURLToPath(new URL(`../crates/easyoffice-app/ui/${name}`, import.meta.url));
+const UI = (name) => fileURLToPath(new URL(`../crates/consorsoffice-app/ui/${name}`, import.meta.url));
 const REF_CORE = fileURLToPath(new URL("../third_party/rhwp/src/document_core/commands/document.rs", import.meta.url));
 const MAX_STEPS = 5;
 const MAX_WEIGHT = 100;
@@ -15,7 +15,7 @@ const MAX_WEIGHT = 100;
 function makeHistory(options = {}) {
   const env = {};
   loadUiModule(UI("command-history.js"), env);
-  return env.__EASYOFFICE_CREATE_COMMAND_HISTORY__({ maxSteps: MAX_STEPS, maxWeight: MAX_WEIGHT, weightOf: (c) => c.w ?? 1, ...options });
+  return env.__CONSORSOFFICE_CREATE_COMMAND_HISTORY__({ maxSteps: MAX_STEPS, maxWeight: MAX_WEIGHT, weightOf: (c) => c.w ?? 1, ...options });
 }
 const step = (id, w = 1) => ({ id, bytes: w });
 // The apply callback of a step that moves to the other stack as `inverse`.
@@ -185,5 +185,5 @@ test("the workspace stacks keep as many steps as the reference core keeps snapsh
   loadUiModule(UI("workspace-history.js"), env);
   const declared = /pub const MAX_SNAPSHOTS: usize = (\d+);/.exec(fs.readFileSync(REF_CORE, "utf8"));
   assert.ok(declared, "MAX_SNAPSHOTS is declared in the pinned core");
-  assert.equal(env.__EASYOFFICE_HISTORY_LIMITS__.MAX_HISTORY_STEPS, Number(declared[1]));
+  assert.equal(env.__CONSORSOFFICE_HISTORY_LIMITS__.MAX_HISTORY_STEPS, Number(declared[1]));
 });

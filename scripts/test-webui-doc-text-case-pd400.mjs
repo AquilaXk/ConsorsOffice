@@ -20,7 +20,7 @@ const byId = (h, id) => h.document.getElementById(id);
 const openPages = async (content) => {
   const h = await createRunHarness(content);
   h.editor.dataset.eoDocFlavor = "pages";
-  h.document.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+  h.document.defaultView.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
   await flushAsyncTurns(10);
   return h;
 };
@@ -30,7 +30,7 @@ const textOf = (h) => h.editor.childNodes.map((b) => b.textContent);
 
 test("the conversions follow the Word program's sentence, word and toggle rules", async () => {
   const h = await createRunHarness([p("x")]);
-  const { convert, freshState } = h.host.__EASYOFFICE_DOC_TEXT_CASE__;
+  const { convert, freshState } = h.host.__CONSORSOFFICE_DOC_TEXT_CASE__;
   const as = (mode, text) => convert(mode, text, freshState(), "en");
   assert.equal(as("sentence", "hELLO wORLD. tHIS is NASA! ok? yes"), "Hello world. This is nasa! Ok? Yes");
   assert.equal(as("sentence", 'he said. "go away." now'), 'He said. "Go away." Now');
@@ -49,7 +49,7 @@ test("대/소문자 바꾸기 changes the characters of the selection, keeps the
   const [first] = h.blocks;
   h.runs.applyFormat(h.editor, rangeOf(first.firstChild, 6, first.firstChild, 9), { bold: true });
   await select(h, rangeOf(first.firstChild, 0, h.blocks[1].lastChild, h.blocks[1].lastChild.textContent.length));
-  const saved = () => h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
+  const saved = () => h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
   await run(h, "text-case-upper");
   assert.deepEqual(textOf(h), ["HELLO BIG WORLD. NEXT ONE", "SECOND PARAGRAPH"]);
   assert.ok(saved()[0].runs.some((r) => r.bold && r.text === "BIG"), "the bold run is still bold");
@@ -73,7 +73,7 @@ test("a caret without a selection converts the word at the caret, and nothing se
   await run(h, "text-case-upper");
   assert.deepEqual(textOf(h), ["alpha BETA gamma"]);
   const none = { currentRange: () => null, withUndo: () => assert.fail("no undo step without text") };
-  h.host.__EASYOFFICE_DOC_WORD_COMMANDS__.run("text-case-lower", { editor: h.editor, document: h.document, runs: none, module: "DOC" });
+  h.host.__CONSORSOFFICE_DOC_WORD_COMMANDS__.run("text-case-lower", { editor: h.editor, document: h.document, runs: none, module: "DOC" });
   assert.equal(byId(h, "status-command-feedback").textContent, "대/소문자를 바꿀 글을 먼저 선택하세요");
 });
 
@@ -139,7 +139,7 @@ test("⇧⌘K is 주석 추가 in the Pages window and the copilot in the other 
 
 test("no shortcut combination repeats within a window flow", async () => {
   const h = await createRunHarness([p("x")]);
-  const table = h.host.__EASYOFFICE_RIBBON_CATALOG__.WORKSPACE_SHORTCUT_BINDINGS;
+  const table = h.host.__CONSORSOFFICE_RIBBON_CATALOG__.WORKSPACE_SHORTCUT_BINDINGS;
   const flows = { word: (b) => !b.flavor, pages: (b) => (!b.flavor || b.flavor === "pages") && !b.notPages };
   for (const [flow, applies] of Object.entries(flows)) {
     const seen = new Map();

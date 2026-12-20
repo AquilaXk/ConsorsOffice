@@ -112,7 +112,7 @@ test("PD-431: HWP security commands file:clear-password and file:convert-editabl
 test("PD-431: HWP web fallback menu opens 글자 모양, 문단 모양, and splits tables cleanly", async () => {
   const h = await createRunHarness();
   const doc = h.document;
-  doc.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("HWP");
+  doc.defaultView.__CONSORSOFFICE_ACTIVATE_MODULE__("HWP");
   await flushAsyncTurns(10);
 
   // Insert 3-row table directly in doc-editor

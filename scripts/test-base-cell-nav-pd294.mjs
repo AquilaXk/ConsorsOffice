@@ -6,10 +6,10 @@ import { scannedWork } from "./test-support/scanned-work.mjs";
 // PD-294 the pure parts of the cell selection of the BASE datasheet: item scroll offset (`base-virtual.js`),
 // the keys and moves (`base-cell-nav.js`, on the movement rules of `sheet-nav.js`), and clipboard text.
 
-const UI = "../crates/easyoffice-app/ui/";
+const UI = "../crates/consorsoffice-app/ui/";
 const host = {};
 for (const name of ["sheet-nav.js", "base-model.js", "base-virtual.js", "base-cell-nav.js"]) loadUiModule(new URL(UI + name, import.meta.url), host);
-const V = host.__EASYOFFICE_BASE_VIRTUAL__, N = host.__EASYOFFICE_BASE_CELL_NAV__, M = host.__EASYOFFICE_BASE_MODEL__;
+const V = host.__CONSORSOFFICE_BASE_VIRTUAL__, N = host.__CONSORSOFFICE_BASE_CELL_NAV__, M = host.__CONSORSOFFICE_BASE_MODEL__;
 
 function lcg(seed) {
   let s = seed >>> 0;

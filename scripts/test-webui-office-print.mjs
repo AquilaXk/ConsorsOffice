@@ -28,7 +28,7 @@ async function setup(moduleCode) {
     await flushAsyncTurns();
   }
   const print = async () => {
-    h.document.defaultView.__EASYOFFICE_NATIVE_MENU__("file:print");
+    h.document.defaultView.__CONSORSOFFICE_NATIVE_MENU__("file:print");
     await flushAsyncTurns(8);
   };
   const root = () => h.document.getElementById("eo-print-root");
@@ -139,7 +139,7 @@ test("sheet: fills and text colors print, a filled empty cell is part of the ran
   assert.equal(tds[2].style.color, "#ffffff", "automatic text on a black fill prints white");
   assert.equal(tds[3].style.color, "#ff0000");
   assert.equal(tds[3].style.backgroundColor, "");
-  const css = (await import("node:fs")).readFileSync(new URL("../crates/easyoffice-app/ui/shell.css", import.meta.url), "utf8");
+  const css = (await import("node:fs")).readFileSync(new URL("../crates/consorsoffice-app/ui/shell.css", import.meta.url), "utf8");
   assert.match(css, /#eo-print-root \{[^}]*print-color-adjust: exact/);
 });
 
@@ -179,7 +179,7 @@ test("sheet: an engine that does not answer leaves the cells in their General di
     makeFixtureFile("답없음.xlsx", { sheets: [{ name: "Sheet1", numFmts: ["0.0%"], cells: [{ ref: "A1", raw: "0.256", style: { nf: 1 } }] }] })
   );
   await flushAsyncTurns(8);
-  t.h.host.__EASYOFFICE_SHEET_NUMFMT_DISPLAY__.attach({ call: async () => { throw new Error("엔진 없음"); } });
+  t.h.host.__CONSORSOFFICE_SHEET_NUMFMT_DISPLAY__.attach({ call: async () => { throw new Error("엔진 없음"); } });
   await t.print();
   assert.equal(t.printed[0].querySelector("td").textContent, "0.256", "the stored value shows when the engine does not answer");
 });
@@ -280,7 +280,7 @@ test("PDF multi-page print & preview paginate long documents without clipping an
   field.appendChild(fieldInput);
   extracted.appendChild(field);
 
-  const preview = await doc.defaultView.__EASYOFFICE_OFFICE_PRINT__.buildPreview();
+  const preview = await doc.defaultView.__CONSORSOFFICE_OFFICE_PRINT__.buildPreview();
   assert.ok(preview.pages.length >= 2, `expected multi-page PDF preview, got ${preview.pages.length}`);
   assert.equal(preview.pages[0].querySelector(".eo-print-pdf-stamp").textContent, "승인필");
   assert.equal(preview.pages.at(-1).querySelector(".eo-print-pdf-wm").textContent, "검토용");

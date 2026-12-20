@@ -10,8 +10,8 @@ import { switchModule } from "./test-support/modules.mjs";
 // The check box cell and the multiple list (PD-204): the values a click writes, how the cells
 // paint, the arrow menu with chosen items, and the dates the rules count from.
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
-const core = loadUiModule(UI("sheet-dv-widgets.js"), {}).__EASYOFFICE_SHEET_DV_CORE__;
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
+const core = loadUiModule(UI("sheet-dv-widgets.js"), {}).__CONSORSOFFICE_SHEET_DV_CORE__;
 
 test("a multiple list cell keeps its chosen items in list order and a check box flips between its values", () => {
   const items = ["가", "나", "다"];
@@ -57,7 +57,7 @@ async function createHarness(dv) {
   await flushAsyncTurns();
   await pickFile(harness.document, makeFixtureFile("체크.xlsx", MODEL));
   await flushAsyncTurns(8);
-  const rules = harness.host.__EASYOFFICE_SHEET_RULES__;
+  const rules = harness.host.__CONSORSOFFICE_SHEET_RULES__;
   rules.set("표", { cf: [], dv });
   await flushAsyncTurns(10);
   return { ...harness, rules };

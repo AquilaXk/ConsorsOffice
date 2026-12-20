@@ -69,8 +69,8 @@ async function open({ engine = false, localStorage, testIpc } = {}) {
     userClick(studioItem(document, "studio-undo"));
     await flushAsyncTurns(20);
   };
-  const layout = host.__EASYOFFICE_SHEET_LAYOUT__;
-  const guard = host.__EASYOFFICE_SHEET_PROTECT__;
+  const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
+  const guard = host.__CONSORSOFFICE_SHEET_PROTECT__;
   return { ...harness, requests, act, byId, click, fire, check, cell, status, key, undo, layout, guard };
 }
 
@@ -143,7 +143,7 @@ test("the password must be typed twice alike and is kept only as the digest the 
   assert.equal(t.byId("sheet-protect-password").value, "", "the field is cleared");
   assert.equal(t.byId("sheet-protect-confirm").value, "");
   // The password is nowhere the page keeps state: layout JSON, the undo snapshots, the status line.
-  const kept = JSON.stringify([t.layout.getAll(), t.host.__EASYOFFICE_SHEET_PROTECT__.getWorkbook()]);
+  const kept = JSON.stringify([t.layout.getAll(), t.host.__CONSORSOFFICE_SHEET_PROTECT__.getWorkbook()]);
   assert.equal(kept.includes(SECRET), false);
   assert.equal(t.status().includes(SECRET), false);
   // Lifting asks the password in a 암호 dialog and the engine checks it.
@@ -280,9 +280,9 @@ test("the 보호 pane of the cell format dialog sets 잠금 and 숨기기 and a 
   assert.deepEqual([...pane.querySelectorAll("label")].map((l) => l.textContent.trim()), ["잠금", "숨기기"]);
   t.cell("B4").focus();
   await t.act("dialog-protect").catch(() => {});
-  const look = t.host.__EASYOFFICE_SHEET_LOOK__;
+  const look = t.host.__CONSORSOFFICE_SHEET_LOOK__;
   assert.ok(look.LOOK_KEYS.includes("unlocked") && look.LOOK_KEYS.includes("hideFormula"));
-  const codec = t.host.__EASYOFFICE_SHEET_STYLE_CODEC__;
+  const codec = t.host.__CONSORSOFFICE_SHEET_STYLE_CODEC__;
   const style = codec.styleFromPayload({ unlocked: true, hideFormula: true });
   assert.equal(style.unlocked, true);
   assert.equal(style.hideFormula, true);
@@ -479,7 +479,7 @@ test("an undo or a redo does not change a locked cell of a sheet that stays prot
   const range = { name: "r", sqref: ["B2"], pwd: { kind: "both", alg: "SHA-512", hash: "OFFLINE-1-1", salt: "S", spin: 1, key: "K" } };
   t.layout.setProtect("Sheet1", { on: true, deny, ranges: [range] });
   t.guard.unlockRange("Sheet1", "r");
-  t.host.__EASYOFFICE_SHEET_GRID__?.refreshCells?.();
+  t.host.__CONSORSOFFICE_SHEET_GRID__?.refreshCells?.();
   const edit = t.cell("B2");
   edit.focus();
   typeText(t, "5");
@@ -641,11 +641,11 @@ test("a hidden formula does not leave through a fill, a search or the edit of an
   assert.equal(cellText(t, "G2"), "4950", "the value is filled");
   // Search: a search by formula does not match a hidden one.
   const blocks = [];
-  const source = t.host.__EASYOFFICE_CREATE_SHEET_FIND_SOURCE__({
+  const source = t.host.__CONSORSOFFICE_CREATE_SHEET_FIND_SOURCE__({
     sheetDataStore: { Sheet1: { F2: { value: "4950", formula: "=SUM(B2:E2)", style: { hideFormula: true } }, F3: { value: "4100", formula: "=SUM(B3:E3)" } } },
     getActiveSheetName: () => "Sheet1",
     sheetController: { snapshotDomSheetCells: () => ({ F2: { value: "4950", formula: "=SUM(B2:E2)", style: { hideFormula: true } }, F3: { value: "4100", formula: "=SUM(B3:E3)" } }) },
-    gridUtils: t.host.__EASYOFFICE_SHEET_GRID_UTILS__,
+    gridUtils: t.host.__CONSORSOFFICE_SHEET_GRID_UTILS__,
     isFormulaStr: (v) => String(v).startsWith("="),
   });
   source.sync({ setBlocks: (list) => blocks.push(...list) }, { formula: true });
@@ -934,14 +934,14 @@ test("checklist: conditional formatting and validation open only with 셀 서식
 
 test("checklist: the command search and the native bar reach the same guarded actions", async () => {
   const t = await scene();
-  const items = t.host.__EASYOFFICE_NATIVE_MENU_TABLE__.sheetMenuPaletteItems(t.document);
+  const items = t.host.__CONSORSOFFICE_NATIVE_MENU_TABLE__.sheetMenuPaletteItems(t.document);
   const titles = items.map((i) => i.title);
   for (const title of ["시트 보호 해제", "통합 문서 보호", "범위 편집 허용"]) assert.ok(titles.includes(title), title);
   press(t, "B2");
   items.find((i) => i.id === "sheet-menu:row-insert-above").run();
   await flushAsyncTurns(20);
   blocked(t);
-  assert.equal(t.document.defaultView.__EASYOFFICE_NATIVE_MENU__("sheet:protect"), true);
+  assert.equal(t.document.defaultView.__CONSORSOFFICE_NATIVE_MENU__("sheet:protect"), true);
   await flushAsyncTurns(20);
   assert.equal(t.layout.protectOf("Sheet1").on, false, "the native bar item lifts the protection like the menu item");
 });
@@ -1033,8 +1033,8 @@ test("the autosave record keeps the protection of the sheet and of the workbook,
 
   const next = await createWorkspaceHarness({ localStorage: storage });
   await flushAsyncTurns(15);
-  const restored = next.host.__EASYOFFICE_SHEET_PROTECT__;
-  assert.deepEqual(next.host.__EASYOFFICE_SHEET_LAYOUT__.protectOf("Sheet1"), sheet, "the sheet is still protected with its password");
+  const restored = next.host.__CONSORSOFFICE_SHEET_PROTECT__;
+  assert.deepEqual(next.host.__CONSORSOFFICE_SHEET_LAYOUT__.protectOf("Sheet1"), sheet, "the sheet is still protected with its password");
   assert.equal(restored.structureLocked(), true, "so is the workbook");
   assert.deepEqual(restored.getWorkbook(), book);
 });
@@ -1051,7 +1051,7 @@ test("a workbook that only has its structure protected is kept by the autosave t
   await flushAsyncTurns(10);
   const next = await createWorkspaceHarness({ localStorage: storage });
   await flushAsyncTurns(15);
-  assert.equal(next.host.__EASYOFFICE_SHEET_PROTECT__.structureLocked(), true);
+  assert.equal(next.host.__CONSORSOFFICE_SHEET_PROTECT__.structureLocked(), true);
 });
 
 test("an undo still keeps the protection a step lacks while the restore of an autosave brings the snapshot's own", async () => {
@@ -1146,8 +1146,8 @@ test("a restore of the step of a row edit puts the allowed ranges back where the
 // The engine's own answers to a conversion, as the page meets them: every request of `convert_document_format` is kept.
 async function openRecording(respond) {
   const { sandbox } = await createWebUiDom();
-  const cat = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "SHEET",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,

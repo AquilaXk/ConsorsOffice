@@ -14,8 +14,8 @@ const PDF_MODEL = { title: "계약서", blocks: [{ type: "paragraph", runs: [{ t
 
 async function createPdfShell({ open, save, splitMerge } = {}) {
   const { sandbox } = await createWebUiDom();
-  const cat = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "PDF",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,

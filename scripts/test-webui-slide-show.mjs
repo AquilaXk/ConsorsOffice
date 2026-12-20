@@ -6,7 +6,7 @@ import { switchModule, studioItem } from "./test-support/modules.mjs";
 import { openDemoDeck } from "./test-support/demo-fixtures.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
-const UI_DIR = new URL("../crates/easyoffice-app/ui/", import.meta.url);
+const UI_DIR = new URL("../crates/consorsoffice-app/ui/", import.meta.url);
 const STYLES_CSS = readText(fileURLToPath(new URL("styles.css", UI_DIR)));
 const AUTOSAVE_KEY = "consorsoffice.workspace.autosave.v1";
 
@@ -49,7 +49,7 @@ function typeTitle(document, text) {
 
 test("F5 / Shift+F5 are registered in the single shortcut table, scoped to the slide module and text-safe", async () => {
   const { sandbox } = await createWorkspaceHarness();
-  const table = sandbox.__EASYOFFICE_RIBBON_CATALOG__.WORKSPACE_SHORTCUT_BINDINGS;
+  const table = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__.WORKSPACE_SHORTCUT_BINDINGS;
   for (const keys of ["F5", "Shift+F5", "Alt+ArrowUp", "Alt+ArrowDown", "Delete"]) {
     const b = table.find((x) => x.keys === keys);
     assert.ok(b, keys + " must be in the table");
@@ -426,8 +426,8 @@ test("stage keeps the deck aspect ratio (16:9, 4:3, A4) and scales its text with
 test("autosave and save payload carry the managed slide order, titles, bullets and notes", async () => {
   const storage = createMemoryStorage();
   const { sandbox: base } = await createWebUiDom();
-  const cat = base.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = base.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = base.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = base.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "SLIDE",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,

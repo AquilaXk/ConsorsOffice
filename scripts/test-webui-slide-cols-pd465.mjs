@@ -14,7 +14,7 @@ async function openSlide() {
 }
 
 const $ = (document, id) => document.getElementById(id);
-const run = (h, name) => h.host.__EASYOFFICE_SLIDE_RUN_ACT__(name);
+const run = (h, name) => h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__(name);
 const status = (h) => $(h.document, "status-command-feedback").textContent;
 const item = (document, name) => {
   const found = document.querySelector(`#menu-bar [data-slide-act="${name}"]`);
@@ -38,7 +38,7 @@ test("the menu carries 열 추가 또는 제거 with its four items", async () =
 
 test("두 열 and 세 열 set the selected text boxes and shapes in one undo step and are drawn as columns", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   add(canvas);
   canvas.addElement({ kind: "shape", shapeType: "rect", x: 40, y: 260, w: 200, h: 80, text: "도형" });
   const [a, s] = canvas.getElements().map((e) => e.id);
@@ -69,7 +69,7 @@ test("두 열 and 세 열 set the selected text boxes and shapes in one undo ste
 test("기타 열… takes the number and the gap in centimetres and keeps the dialog open on a bad value", async () => {
   const h = await openSlide();
   const d = h.document;
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   add(canvas);
   canvas.selectElement(canvas.getElements()[0].id);
   assert.equal(run(h, "text-cols:more"), true);
@@ -95,7 +95,7 @@ test("기타 열… takes the number and the gap in centimetres and keeps the di
 test("기타 열… max spacing matches input[max=7.05] in validation message and dialog hydration", async () => {
   const h = await openSlide();
   const d = h.document;
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   add(canvas);
   const id = canvas.getElements()[0].id;
   canvas.selectElement(id);
@@ -125,7 +125,7 @@ test("기타 열… max spacing matches input[max=7.05] in validation message an
 
 test("the columns are what the file engine takes: bounded, whole and only for text", async () => {
   const h = await openSlide();
-  const fx = h.host.__EASYOFFICE_SLIDE_FX__;
+  const fx = h.host.__CONSORSOFFICE_SLIDE_FX__;
   for (const hostile of [null, 2, "2", [2], { count: 1 }, { count: 0 }, { count: 17 }, { count: 2.5 }, { count: -2 }, { count: "2" }, { count: 2, spacingCpt: 20001 }, { count: 2, spacingCpt: -1 }, { count: 2, spacingCpt: 1.5 }, { count: 2, spacingCpt: "5" }, { count: Infinity }, { count: NaN }, {}]) {
     assert.equal(fx.normalize({ textCols: hostile }, "textbox").textCols, undefined, JSON.stringify(hostile));
   }
@@ -136,7 +136,7 @@ test("the columns are what the file engine takes: bounded, whole and only for te
 
 test("a menu name outside the list changes nothing", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   add(canvas);
   canvas.selectElement(canvas.getElements()[0].id);
   for (const hostile of ["text-cols:", "text-cols:four", "text-cols:__proto__", "text-cols:constructor", "text-cols:One", "text-cols:2"]) {

@@ -2,7 +2,7 @@
 //!
 //! rhwp 0.9 links `ureq` (with `rustls` and `ring`) unconditionally for the native build, only to download
 //! web fonts when its SVG-to-PDF path meets a font that is not on disk (`src/renderer/native_webfonts.rs`).
-//! EasyOffice works offline and never asks rhwp for that download, so this crate replaces `ureq` through
+//! ConsorsOffice works offline and never asks rhwp for that download, so this crate replaces `ureq` through
 //! `[patch.crates-io]`: it has exactly the calls rhwp makes, and every request fails with an error. No HTTP
 //! client and no TLS library are compiled into the shell or the Quick Look extension.
 

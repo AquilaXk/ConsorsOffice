@@ -231,7 +231,7 @@ jobs:
       - name: Build the Quick Look preview and thumbnail extensions (this architecture)
         env:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY || '-' }}
-          EASYOFFICE_VERSION: ${{ needs.prepare.outputs.version }}
+          CONSORSOFFICE_VERSION: ${{ needs.prepare.outputs.version }}
         run: node scripts/build-quicklook-macos.mjs --arch "$ARCHS"
 
       # .dmg without a Developer ID (PD-094). The identity "-" is an ad-hoc signature (Apple
@@ -242,7 +242,7 @@ jobs:
       # createUpdaterArtifacts adds the signed .app.tar.gz the app's updater installs (the signing key
       # comes from the secrets, only here; local and CI builds have no key and do not switch it on).
       - name: Build ConsorsOffice desktop shell .dmg and the signed updater archive
-        working-directory: crates/easyoffice-desktop
+        working-directory: crates/consorsoffice-desktop
         env:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY || '-' }}
           VERSION: ${{ needs.prepare.outputs.version }}
@@ -338,11 +338,11 @@ jobs:
         with:
           cache-key: windows-x64-release
 
-      # Prebuilt Tauri CLI (major 2) installed from scripts/tauri-cli/package-lock.json; it builds crates/easyoffice-desktop in release mode
+      # Prebuilt Tauri CLI (major 2) installed from scripts/tauri-cli/package-lock.json; it builds crates/consorsoffice-desktop in release mode
       # with the WebUI embedded and packages it with NSIS. The release version overrides the
       # installer version so the installer metadata and the tag agree.
       - name: Build ConsorsOffice desktop shell and the signed NSIS installer
-        working-directory: crates/easyoffice-desktop
+        working-directory: crates/consorsoffice-desktop
         shell: bash
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
@@ -429,7 +429,7 @@ jobs:
           if ($installer.Count -ne 1) {
             throw "Expected exactly one ConsorsOffice NSIS installer, found $($installer.Count)"
           }
-          $smokeOk = & ./scripts/smoke-windows-installer.ps1 -Installer $installer[0].FullName -ConfigPath "crates/easyoffice-desktop/tauri.conf.json"
+          $smokeOk = & ./scripts/smoke-windows-installer.ps1 -Installer $installer[0].FullName -ConfigPath "crates/consorsoffice-desktop/tauri.conf.json"
           if (-not $smokeOk) {
             Write-Host "::error::Windows installer lifecycle smoke failed; see the error line above."
             exit 1
@@ -484,7 +484,7 @@ jobs:
           cache-key: ${{ matrix.platform }}-release
 
       - name: Build ConsorsOffice desktop shell signed Linux packages
-        working-directory: crates/easyoffice-desktop
+        working-directory: crates/consorsoffice-desktop
         env:
           PLATFORM: ${{ matrix.platform }}
           VERSION: ${{ needs.prepare.outputs.version }}

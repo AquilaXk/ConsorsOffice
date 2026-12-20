@@ -67,10 +67,10 @@ test("reports the line of each violation in order", () => {
 
 test("a parse that stays is named by its file", () => {
   const code = "new DOMParser().parseFromString(text, 'image/svg+xml');";
-  assert.equal(findHtmlSinkViolations(code, "crates/easyoffice-app/ui/other.js").length, 1);
-  assert.deepEqual(findHtmlSinkViolations(code, "crates/easyoffice-app/ui/hwp-print.js"), []);
+  assert.equal(findHtmlSinkViolations(code, "crates/consorsoffice-app/ui/other.js").length, 1);
+  assert.deepEqual(findHtmlSinkViolations(code, "crates/consorsoffice-app/ui/hwp-print.js"), []);
   assert.deepEqual(findHtmlSinkViolations(code, "apps/hwp-studio/src/command/print-pages.ts"), []);
-  assert.deepEqual(findHtmlSinkViolations(code, "crates/easyoffice-app/ui/doc-paste-model.js"), []);
+  assert.deepEqual(findHtmlSinkViolations(code, "crates/consorsoffice-app/ui/doc-paste-model.js"), []);
   assert.equal(findHtmlSinkViolations(code, "apps/hwp-studio/src/command/other.ts").length, 1);
   assert.equal(
     findHtmlSinkViolations("el.innerHTML = html;", "apps/hwp-studio/src/command/print-pages.ts").length,

@@ -59,7 +59,7 @@ test("a run's face is kept on open, drawn first in the font list and saved as fo
   assert.equal(run().dataset.eoFace, "HelveticaNeue-Light");
   assert.equal(run().dataset.eoFont, "Helvetica Neue Light");
   assert.equal(run().style.fontFamily, '"HelveticaNeue-Light", "Helvetica Neue Light"');
-  const saved = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor).flatMap((b) => b.runs || []);
+  const saved = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor).flatMap((b) => b.runs || []);
   assert.equal(saved[0].fontFace, "HelveticaNeue-Light");
   assert.equal(saved[0].font, "Helvetica Neue Light");
 });
@@ -74,7 +74,7 @@ test("a run with only a letter spacing or only a face is a run of its own on ope
 
 test("hostile face names are dropped", async () => {
   const { h } = await pagesHarness();
-  const R = h.host.__EASYOFFICE_DOC_RUNS__;
+  const R = h.host.__CONSORSOFFICE_DOC_RUNS__;
   for (const bad of ['a"b', "a b", "a;b", "a/b", "한글", "a\u0000b", "x".repeat(129), "<b>", "a{b}"]) {
     assert.deepEqual(R.fromModelRun({ fontFace: bad }), {}, JSON.stringify(bad));
   }
@@ -112,7 +112,7 @@ test("choosing a variant sets the font name and face, and the plain one is the f
   const run = editor.querySelector('[data-eo-face="HelveticaNeue-CondensedBold"]');
   assert.ok(run, "the variant is on the run");
   assert.equal(run.dataset.eoFont, "Helvetica Neue Condensed Bold");
-  const saved = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor).flatMap((b) => b.runs || []);
+  const saved = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor).flatMap((b) => b.runs || []);
   assert.deepEqual([saved[0].font, saved[0].fontFace], ["Helvetica Neue Condensed Bold", "HelveticaNeue-CondensedBold"]);
 
   await choose("HelveticaNeue");

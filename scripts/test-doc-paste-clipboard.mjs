@@ -6,14 +6,14 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 // The clean-up of pasted office HTML (doc-paste-sanitize.js) and the pictures of an RTF clipboard
 // (doc-clipboard-images.js): the cases of the reference code, and the hostile inputs it has no bound for.
 
-const UI = (name) => fileURLToPath(new URL(`../crates/easyoffice-app/ui/${name}`, import.meta.url));
+const UI = (name) => fileURLToPath(new URL(`../crates/consorsoffice-app/ui/${name}`, import.meta.url));
 const env = {
-  __EASYOFFICE_SHEET_UTILS__: { bytesToBase64: (bytes) => Buffer.from(bytes).toString("base64") },
+  __CONSORSOFFICE_SHEET_UTILS__: { bytesToBase64: (bytes) => Buffer.from(bytes).toString("base64") },
 };
 loadUiModule(UI("doc-paste-sanitize.js"), env);
 loadUiModule(UI("doc-clipboard-images.js"), env);
-const { sanitizeOfficeHtml } = env.__EASYOFFICE_DOC_PASTE_SANITIZE__;
-const images = env.__EASYOFFICE_DOC_CLIPBOARD_IMAGES__;
+const { sanitizeOfficeHtml } = env.__CONSORSOFFICE_DOC_PASTE_SANITIZE__;
+const images = env.__CONSORSOFFICE_DOC_CLIPBOARD_IMAGES__;
 
 function scannedChars(fn) {
   const { exec } = RegExp.prototype;

@@ -200,7 +200,7 @@ test("DOC and HWP module-specific ribbon tools build real DOM structures and dir
 
 test("SHEET supports keyboard arrow/Tab/Delete cell navigation, inline editing key pass-through, sort baseline/blank-row preservation, rule dialogs, freeze, and autosum actions", async () => {
   const { document, sandbox, userClick, host } = await createWorkspaceHarness();
-  const frozen = (name) => host.__EASYOFFICE_SHEET_LAYOUT__.freezeOf(name);
+  const frozen = (name) => host.__CONSORSOFFICE_SHEET_LAYOUT__.freezeOf(name);
   await openDemoWorkbook(document);
   switchModule(document, "SHEET");
   await flushAsyncTurns();
@@ -402,7 +402,7 @@ test("SLIDE object insertion, non-duplicating lower-zone typing, inserted-node P
   await flushAsyncTurns();
   assert.doesNotMatch(lowerZone.textContent, /\[.*\]/, "slide link and comment never append command bracket stubs");
   assert.doesNotMatch(document.getElementById("slide-presenter-notes").value, /발표 순서 확인/, "a comment is not a speaker note (PD-449)");
-  assert.equal(host.__EASYOFFICE_OFFICE_PRINT__.slideDeckState[0].comments?.[0]?.text, "발표 순서 확인");
+  assert.equal(host.__CONSORSOFFICE_OFFICE_PRINT__.slideDeckState[0].comments?.[0]?.text, "발표 순서 확인");
 
   userClick(commandItem(document, "slide-layout-orientation"));
   await flushAsyncTurns();
@@ -440,7 +440,7 @@ test("SLIDE object insertion, non-duplicating lower-zone typing, inserted-node P
   assert.ok(!pdfCard.querySelector(".pdf-splitmerge-badge"));
   assert.ok(pdfCard.querySelector(".pdf-highlight-badge"));
 
-  const utils = sandbox.__EASYOFFICE_SHEET_UTILS__;
+  const utils = sandbox.__CONSORSOFFICE_SHEET_UTILS__;
   const holder = document.createElement("div");
   const td = document.createElement("td");
   td.rowSpan = 2;
@@ -465,7 +465,7 @@ test("SLIDE object insertion, non-duplicating lower-zone typing, inserted-node P
   await flushAsyncTurns();
   assert.match(lowerZone.querySelector("p").textContent, /추진 배경·목적/);
 
-  const catalog = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
+  const catalog = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
   assert.equal(catalog.formatPlatformShortcut("⌘B", "Ctrl"), "Ctrl+B");
   assert.equal(catalog.formatPlatformShortcut("⌃⌘C", "Ctrl"), "Ctrl+Alt+C");
   assert.equal(catalog.formatPlatformShortcut("⌃⌘S", "Ctrl"), "Ctrl+Alt+S");
@@ -692,8 +692,8 @@ test("Slice 1: table sort/fn wizard, validation non-audit, rightIndentTwips roun
   const audited = [];
   const selection = createSelection();
   const h1 = await createWorkspaceHarness({ selection, transformHtml: demoHtml });
-  const origIpc = h1.host.__EASYOFFICE_TEST_IPC__;
-  h1.host.__EASYOFFICE_TEST_IPC__ = async (cmd, payload) => {
+  const origIpc = h1.host.__CONSORSOFFICE_TEST_IPC__;
+  h1.host.__CONSORSOFFICE_TEST_IPC__ = async (cmd, payload) => {
     if (cmd === "audit_security") audited.push(payload);
     return origIpc(cmd, payload);
   };
@@ -742,7 +742,7 @@ test("Slice 1: table sort/fn wizard, validation non-audit, rightIndentTwips roun
   pInd.style.paddingRight = "32px";
   pInd.dataset.eoRightTwips = "480";
   docEditor1.appendChild(pInd);
-  const blocksOut = h1.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(docEditor1);
+  const blocksOut = h1.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(docEditor1);
   assert.ok(blocksOut.some((b) => b.rightIndentTwips === 480), "save payload preserves rightIndentTwips");
 
   // Clean harness for file-open roundtrips, line/col, overwrite, SLIDE, PDF, SHEET outlines & active fit zoom
@@ -799,7 +799,7 @@ test("Slice 1: table sort/fn wizard, validation non-audit, rightIndentTwips roun
   const shapeTextEl = document.querySelector('#slide-canvas-layer .slide-el[data-kind="shape"] .slide-el-shape-text');
   assert.equal(shapeTextEl.style.fontStyle, "italic");
   assert.equal(shapeTextEl.style.textDecoration, "underline");
-  const shapeEl = host.__EASYOFFICE_SLIDE_CANVAS__.getElements().at(-1);
+  const shapeEl = host.__CONSORSOFFICE_SLIDE_CANVAS__.getElements().at(-1);
   assert.equal(shapeEl.italic, true);
   assert.equal(shapeEl.underline, true);
   userClick(commandItem(document, "slide-layout-paper"));
@@ -830,7 +830,7 @@ test("Slice 1: table sort/fn wizard, validation non-audit, rightIndentTwips roun
   await openDemoWorkbook(document);
   switchModule(document, "SHEET");
   await flushAsyncTurns(6);
-  host.__EASYOFFICE_SHEET_LAYOUT__.setHiddenSheet("Sheet2", true);
+  host.__CONSORSOFFICE_SHEET_LAYOUT__.setHiddenSheet("Sheet2", true);
   userClick(studioItem(document, "view-outline"));
   await flushAsyncTurns(4);
   assert.equal(document.getElementById("outline-dialog").open, true);
@@ -1033,13 +1033,13 @@ test("regression guards: single-pass mailmerge before footer, h4 stats, multi-ta
   userClick(document.getElementById("btn-slide-move-up"));
   await flushAsyncTurns(4);
   assert.equal(document.getElementById("slide-stage-box").dataset.orientation, "portrait", "added slide preserves portrait orientation");
-  const serialized = host.__EASYOFFICE_SLIDE_CANVAS_CODEC__.serializeDeckPayload(
+  const serialized = host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__.serializeDeckPayload(
     [{ aspect: "16:9", orientation: "portrait", title: "", lower: "", notes: "", elements: [] }],
     document,
   );
   assert.equal(serialized.orientation, "portrait");
 
-  const ppApi = host.__EASYOFFICE_PRINT_PREVIEW__;
+  const ppApi = host.__CONSORSOFFICE_PRINT_PREVIEW__;
   await ppApi.open();
   await flushAsyncTurns(6);
   const printSlidePage = document.querySelector("#print-preview-pane .eo-print-page[data-orientation='portrait']");

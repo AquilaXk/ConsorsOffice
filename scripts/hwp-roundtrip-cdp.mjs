@@ -191,7 +191,7 @@ const centerOf = (r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
 async function openInUi(cdp, name, bytes) {
   const b64 = Buffer.from(bytes).toString("base64");
   const started = Date.now();
-  const res = await cdp.evalJs(`(async () => { const bin = atob(${JSON.stringify(b64)}); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i += 1) u[i] = bin.charCodeAt(i); const r = await window.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes(${JSON.stringify(name)}, u); return JSON.stringify(r); })()`);
+  const res = await cdp.evalJs(`(async () => { const bin = atob(${JSON.stringify(b64)}); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i += 1) u[i] = bin.charCodeAt(i); const r = await window.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes(${JSON.stringify(name)}, u); return JSON.stringify(r); })()`);
   return { result: JSON.parse(res), ms: Date.now() - started };
 }
 
@@ -250,7 +250,7 @@ async function waitForDownload(name, since, cdp) {
     await sleep(100);
   }
   const files = fs.existsSync(downloadDir) ? fs.readdirSync(downloadDir) : [];
-  const uiState = cdp ? await cdp.evalJs('JSON.stringify({ dirty: document.getElementById("app")?.dataset.dirty, fb: document.getElementById("status-command-feedback")?.textContent, doc: window.__EASYOFFICE_WINDOW_BRIDGE__?.instance?.getDocumentName("HWP") })').catch((e) => String(e)) : "";
+  const uiState = cdp ? await cdp.evalJs('JSON.stringify({ dirty: document.getElementById("app")?.dataset.dirty, fb: document.getElementById("status-command-feedback")?.textContent, doc: window.__CONSORSOFFICE_WINDOW_BRIDGE__?.instance?.getDocumentName("HWP") })').catch((e) => String(e)) : "";
   throw new Error(`download did not arrive: ${name} (dirFiles=${JSON.stringify(files)}, cdpDownloads=${JSON.stringify(cdp?.downloads)}, ui=${uiState})`);
 }
 
@@ -361,12 +361,12 @@ async function autosaveReload(cdp, mod, bytes, name) {
   await cdp.send("Page.navigate", { url: `http://127.0.0.1:${PORT}/?module=HWP&win=cdp-roundtrip` });
   await sleep(1500);
   for (let i = 0; i < 60; i += 1) {
-    const ready = await cdp.evalJs(`document.getElementById("app")?.dataset.dirty === "true" && window.__EASYOFFICE_WINDOW_BRIDGE__?.instance?.getDocumentName("HWP") === ${JSON.stringify(name)}`).catch(() => false);
+    const ready = await cdp.evalJs(`document.getElementById("app")?.dataset.dirty === "true" && window.__CONSORSOFFICE_WINDOW_BRIDGE__?.instance?.getDocumentName("HWP") === ${JSON.stringify(name)}`).catch(() => false);
     if (ready) break;
     await sleep(300);
   }
   await sleep(300);
-  const state = JSON.parse(await cdp.evalJs(`JSON.stringify({ dirty: document.getElementById("app").dataset.dirty, feedback: document.getElementById("status-command-feedback").textContent, tab: window.__EASYOFFICE_WINDOW_BRIDGE__.instance.getDocumentName("HWP") })`));
+  const state = JSON.parse(await cdp.evalJs(`JSON.stringify({ dirty: document.getElementById("app").dataset.dirty, feedback: document.getElementById("status-command-feedback").textContent, tab: window.__CONSORSOFFICE_WINDOW_BRIDGE__.instance.getDocumentName("HWP") })`));
   const saved = await saveVia(cdp, '[data-studio-menu-cmd="studio-save"]', name);
   const sig = signature(mod, fs.readFileSync(path.join(dir, name)));
   const expected = expectedAfterEdit(signature(mod, bytes));

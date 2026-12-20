@@ -9,9 +9,9 @@ async function openSlideWindow(extra = {}) {
 }
 
 const byId = (h, id) => h.document.getElementById(id);
-const runAct = (h, act) => h.document.defaultView.__EASYOFFICE_SLIDE_RUN_ACT__(act);
-const canvas = (h) => h.document.defaultView.__EASYOFFICE_SLIDE_CANVAS__;
-const deckOf = (h) => h.document.defaultView.__EASYOFFICE_SLIDE_DECK__ || null;
+const runAct = (h, act) => h.document.defaultView.__CONSORSOFFICE_SLIDE_RUN_ACT__(act);
+const canvas = (h) => h.document.defaultView.__CONSORSOFFICE_SLIDE_CANVAS__;
+const deckOf = (h) => h.document.defaultView.__CONSORSOFFICE_SLIDE_DECK__ || null;
 
 function selectOption(el, value) {
   el.value = value;
@@ -21,7 +21,7 @@ function selectOption(el, value) {
 test("Slide Quick Styles (빠른 스타일): requires selection, builds 42 theme-driven presets, applies to shapes & textboxes with 1-step undo", async () => {
   const h = await openSlideWindow();
   const c = canvas(h);
-  const qs = h.document.defaultView.__EASYOFFICE_SLIDE_QUICK_STYLES__;
+  const qs = h.document.defaultView.__CONSORSOFFICE_SLIDE_QUICK_STYLES__;
   assert.ok(qs && typeof qs.buildPresets === "function", "slide-quick-styles helper is registered");
 
   // Without selection, refuses cleanly without opening dialog.
@@ -41,7 +41,7 @@ test("Slide Quick Styles (빠른 스타일): requires selection, builds 42 theme
   assert.equal(runAct(h, "quick-styles"), true);
   const dlg = byId(h, "slide-quick-styles-dialog");
   assert.equal(dlg.open, true);
-  const presets = qs.buildPresets(h.document.defaultView.__EASYOFFICE_SLIDE_COLORS_MATH__.SCHEMES[0].colors);
+  const presets = qs.buildPresets(h.document.defaultView.__CONSORSOFFICE_SLIDE_COLORS_MATH__.SCHEMES[0].colors);
   assert.equal(presets.length, 42);
 
   // Filter to 강한 효과 (intense) and pick Accent 2 preset.
@@ -72,7 +72,7 @@ test("Slide Quick Styles (빠른 스타일): requires selection, builds 42 theme
 test("Slide Theme Gallery (테마 갤러리): applies coordinated colors, fonts, master defaults, and background with 1-step undo while preserving picture bg", async () => {
   const h = await openSlideWindow();
   const c = canvas(h);
-  const themesApi = h.document.defaultView.__EASYOFFICE_SLIDE_THEMES__;
+  const themesApi = h.document.defaultView.__CONSORSOFFICE_SLIDE_THEMES__;
   assert.ok(themesApi && Array.isArray(themesApi.THEMES) && themesApi.THEMES.length >= 8, "theme gallery presets exist");
 
   // Create a shape using default ConsorsOffice Accent 1 (#4F5BD5) so recoloring is observable.
@@ -143,7 +143,7 @@ test("Slide Compare & Merge (비교·결합): diffs slides via engine decoder, f
       return null;
     },
   });
-  const cmp = h.document.defaultView.__EASYOFFICE_SLIDE_COMPARE__;
+  const cmp = h.document.defaultView.__CONSORSOFFICE_SLIDE_COMPARE__;
   assert.ok(cmp && typeof cmp.compareBytes === "function", "slide-compare API is registered");
 
   // Seed current deck with 2 slides: slide 0 will be modified, slide 1 will be removed (since target has different title/extra slide).
@@ -204,8 +204,8 @@ test("Slide Compare & Merge (비교·결합): diffs slides via engine decoder, f
 test("Quick Styles produces canonical slide-fx shadow schema, valid CSS drop-shadow, clears dash and per-run colors, and survives wire serialization", async () => {
   const h = await openSlideWindow();
   const c = canvas(h);
-  const fx = h.document.defaultView.__EASYOFFICE_SLIDE_FX__;
-  const codec = h.document.defaultView.__EASYOFFICE_SLIDE_CANVAS_CODEC__;
+  const fx = h.document.defaultView.__CONSORSOFFICE_SLIDE_FX__;
+  const codec = h.document.defaultView.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__;
 
   const shape = c.addElement({
     kind: "shape", shapeType: "rect", x: 60, y: 80, w: 180, h: 90, text: "도형", dash: "dash",
@@ -245,8 +245,8 @@ test("Quick Styles produces canonical slide-fx shadow schema, valid CSS drop-sha
 test("Theme Gallery defaults to ConsorsOffice on a fresh deck, preserves Ion dk1/lt1 readability and black shadows, and recolors gradient fillExt", async () => {
   const h = await openSlideWindow();
   const c = canvas(h);
-  const qs = h.document.defaultView.__EASYOFFICE_SLIDE_QUICK_STYLES__;
-  const themesApi = h.document.defaultView.__EASYOFFICE_SLIDE_THEMES__;
+  const qs = h.document.defaultView.__CONSORSOFFICE_SLIDE_QUICK_STYLES__;
+  const themesApi = h.document.defaultView.__CONSORSOFFICE_SLIDE_THEMES__;
 
   // Fresh deck (no explicit colorScheme) selects ConsorsOffice by default in Theme Gallery.
   assert.equal(runAct(h, "theme-gallery"), true);
@@ -310,7 +310,7 @@ test("Slide Compare detects table/chart/style/background diffs, cancels in-fligh
       return null;
     },
   });
-  const cmp = h.document.defaultView.__EASYOFFICE_SLIDE_COMPARE__;
+  const cmp = h.document.defaultView.__CONSORSOFFICE_SLIDE_COMPARE__;
   const c = canvas(h);
 
   // 1) Rich diff detection: table cells, chart series, shape fill/size, background, hidden, footer, comments.
@@ -349,7 +349,7 @@ test("Slide Compare detects table/chart/style/background diffs, cancels in-fligh
   const s0 = c.currentSlide();
   s0.title = "S1";
   s0.aspect = "16:9";
-  s0.colorScheme = { name: "Office", colors: h.document.defaultView.__EASYOFFICE_SLIDE_THEMES__.THEMES[0].colors };
+  s0.colorScheme = { name: "Office", colors: h.document.defaultView.__CONSORSOFFICE_SLIDE_THEMES__.THEMES[0].colors };
   const okDiff = await cmp.compareBytes("other.pptx", new Uint8Array([1, 2, 3, 4]));
   assert.ok(okDiff && okDiff.counts.added === 1);
   byId(h, "slide-compare-dialog").querySelector("[data-dialog-close]").click();
@@ -432,7 +432,7 @@ test("Slide Compare regression (blocking #1): remaps kept slide actionClick/acti
       return null;
     },
   });
-  const cmp = h.document.defaultView.__EASYOFFICE_SLIDE_COMPARE__;
+  const cmp = h.document.defaultView.__CONSORSOFFICE_SLIDE_COMPARE__;
   const c = canvas(h);
 
   // Seed 2 slides in current deck: S0 unchanged (with actionClick/actionHover), S1 will be modified.
@@ -461,7 +461,7 @@ test("Slide Compare regression (blocking #1): remaps kept slide actionClick/acti
   byId(h, "btn-slide-compare-merge").click();
   await flushAsyncTurns(4);
 
-  const deck = h.document.defaultView.__EASYOFFICE_OFFICE_PRINT__.slideDeckState;
+  const deck = h.document.defaultView.__CONSORSOFFICE_OFFICE_PRINT__.slideDeckState;
   assert.equal(deck.length, 3);
   assert.equal(deck[0].elements[0].actionClick, "slide:2", "kept slide actionClick preserved");
   assert.equal(deck[0].elements[0].actionHover, "slide:1", "kept slide actionHover preserved");
@@ -537,9 +537,9 @@ test("Slide Compare regression (blocking #2): compareBytes isolates clips/docIma
     },
   });
   const win = h.document.defaultView;
-  const utils = win.__EASYOFFICE_SHEET_UTILS__;
-  const media = win.__EASYOFFICE_SLIDE_MEDIA__;
-  const cmp = win.__EASYOFFICE_SLIDE_COMPARE__;
+  const utils = win.__CONSORSOFFICE_SHEET_UTILS__;
+  const media = win.__CONSORSOFFICE_SLIDE_MEDIA__;
+  const cmp = win.__CONSORSOFFICE_SLIDE_COMPARE__;
   const c = canvas(h);
   encB64 = (u8) => utils.bytesToBase64(u8);
 
@@ -584,7 +584,7 @@ test("Slide Compare regression (blocking #2): compareBytes isolates clips/docIma
   byId(h, "btn-slide-compare-merge").click();
   await flushAsyncTurns(4);
 
-  const deck = win.__EASYOFFICE_OFFICE_PRINT__.slideDeckState;
+  const deck = win.__CONSORSOFFICE_OFFICE_PRINT__.slideDeckState;
   assert.equal(deck.length, 1, "only modified slide 0 merged");
   assert.equal(deck[0].title, "미디어 수정");
   assert.ok(utils.getDocImage(deck[0].elements[0].imageId), "merged slide image registered in docImages");
@@ -639,8 +639,8 @@ test("Slide Compare regression (#3, #4, #5, #6): image content fingerprint, rich
     },
   });
   const win = h.document.defaultView;
-  const utils = win.__EASYOFFICE_SHEET_UTILS__;
-  const cmp = win.__EASYOFFICE_SLIDE_COMPARE__;
+  const utils = win.__CONSORSOFFICE_SHEET_UTILS__;
+  const cmp = win.__CONSORSOFFICE_SLIDE_COMPARE__;
   const c = canvas(h);
 
   // (#3) Identical picture bytes in background/fillExt/image must report unchanged (no false modified).
@@ -796,9 +796,9 @@ test("Slide Compare hardening: untrusted ID isolation, strict buffer conversion,
   });
 
   const win = h.document.defaultView;
-  const utils = win.__EASYOFFICE_SHEET_UTILS__;
-  const media = win.__EASYOFFICE_SLIDE_MEDIA__;
-  const cmp = win.__EASYOFFICE_SLIDE_COMPARE__;
+  const utils = win.__CONSORSOFFICE_SHEET_UTILS__;
+  const media = win.__CONSORSOFFICE_SLIDE_MEDIA__;
+  const cmp = win.__CONSORSOFFICE_SLIDE_COMPARE__;
   const c = canvas(h);
 
   // 1) Untrusted decode payloads cannot bind to current deck's internal docImages or slide-media IDs.
@@ -865,7 +865,7 @@ test("Slide Compare hardening: untrusted ID isolation, strict buffer conversion,
   if (cb0) { cb0.checked = false; cb0.dispatchEvent({ type: "change", target: cb0 }); }
   byId(h, "btn-slide-compare-merge").click();
   await flushAsyncTurns(4);
-  const mergedDeck = win.__EASYOFFICE_OFFICE_PRINT__.slideDeckState;
+  const mergedDeck = win.__CONSORSOFFICE_OFFICE_PRINT__.slideDeckState;
   assert.equal(mergedDeck.length, 2);
   assert.equal(mergedDeck[0].elements[0].mediaId, bigOrigId, "existing 6 MiB video preserved");
   assert.ok(media.clipOf(bigOrigId), "existing 6 MiB clip stays registered");
@@ -877,7 +877,7 @@ test("Slide Compare hardening: untrusted ID isolation, strict buffer conversion,
   // Undo restores original 1-slide deck with working 6 MiB video.
   h.document.querySelector('[data-studio-menu-cmd="studio-undo"]').click();
   await flushAsyncTurns(4);
-  assert.equal(win.__EASYOFFICE_OFFICE_PRINT__.slideDeckState.length, 1);
+  assert.equal(win.__CONSORSOFFICE_OFFICE_PRINT__.slideDeckState.length, 1);
   assert.ok(media.clipOf(bigOrigId));
 
   // 5) applyMergeWithStats edge cases: duplicate removed indices, UID collision on modified slide, non-canonical slide:N action.

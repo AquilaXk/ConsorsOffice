@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { loadUiModule } from "./test-support/load-ui-module.mjs";
 
-const ui = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const ui = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 const env = {};
 for (const name of ["sheet-paste-core.js"]) loadUiModule(ui(name), env);
-const paste = env.__EASYOFFICE_SHEET_PASTE_CORE__;
+const paste = env.__CONSORSOFFICE_SHEET_PASTE_CORE__;
 
 const cellOf = (v, extra = {}) => ({ value: v, formula: "", ...extra });
 const refOf = (r, c) => String.fromCodePoint(64 + c) + r;

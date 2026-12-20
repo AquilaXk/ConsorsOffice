@@ -29,11 +29,11 @@ async function openPages(width = 100, height = 50) {
   await flushAsyncTurns(10);
   const editor = h.document.getElementById("doc-editor");
   editor.dataset.eoDocFlavor = "pages";
-  h.document.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+  h.document.defaultView.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
   editor.replaceChildren();
   const para = build(h.document, editor, p("본문 글"));
   selection.addRange(rangeOf(para, 1, para, 1));
-  h.host.__EASYOFFICE_DOC_IMAGE_API__.insertImageBytes(pngBytes(width, height), "도표.png");
+  h.host.__CONSORSOFFICE_DOC_IMAGE_API__.insertImageBytes(pngBytes(width, height), "도표.png");
   const img = editor.querySelector("img.doc-inline-image");
   assert.ok(img, "a picture to work on");
   return { ...h, editor, img, para, selection };
@@ -45,11 +45,11 @@ const run = async (h, cmd) => {
   h.userClick(studioItem(h.document, cmd));
   await flushAsyncTurns(8);
 };
-const saved = (h) => h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor).find((b) => b.type === "image");
+const saved = (h) => h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor).find((b) => b.type === "image");
 const feedback = (h) => byId(h, "status-command-feedback").textContent;
 const setCrop = (h, img, crop) => {
-  const model = h.host.__EASYOFFICE_DOC_WORD_MODEL__;
-  h.host.__EASYOFFICE_DOC_WORD_IMAGE__.applyLayout(img, { ...model.imageLayoutOf(img), crop });
+  const model = h.host.__CONSORSOFFICE_DOC_WORD_MODEL__;
+  h.host.__CONSORSOFFICE_DOC_WORD_IMAGE__.applyLayout(img, { ...model.imageLayoutOf(img), crop });
 };
 
 test("마스크 편집 turns the edge handles on and off, as 자르기 does", async () => {
@@ -115,11 +115,11 @@ test("페이지 썸네일 and 템플릿으로 별도 저장 do nothing outside t
   const h = await openPages();
   h.editor.dataset.eoDocFlavor = "";
   let builds = 0;
-  h.host.__EASYOFFICE_OFFICE_PRINT__.buildPreview = async () => {
+  h.host.__CONSORSOFFICE_OFFICE_PRINT__.buildPreview = async () => {
     builds += 1;
     return { pages: [], pageSizesMm: [], paperMm: { width: 210, height: 297 } };
   };
-  const commands = h.host.__EASYOFFICE_DOC_WORD_COMMANDS__;
+  const commands = h.host.__CONSORSOFFICE_DOC_WORD_COMMANDS__;
   const env = { editor: h.editor, document: h.document, runs: h.runs, module: "DOC" };
   for (const cmd of ["view-page-thumbnails", "pages-template-save"]) {
     assert.equal(commands.run(cmd, env), true, cmd + " is a known command");
@@ -134,7 +134,7 @@ test("페이지 썸네일 and 템플릿으로 별도 저장 do nothing outside t
 test("페이지 썸네일 redraws once after the last edit: every edit restarts the wait", async () => {
   const h = await openPages();
   const { calls } = stubPreview(h, ["본문 글"]);
-  Object.assign(h.host.__EASYOFFICE_DOC_PAGES__, { pageCount: () => 1, currentPage: () => 1, blockPages: () => [] });
+  Object.assign(h.host.__CONSORSOFFICE_DOC_PAGES__, { pageCount: () => 1, currentPage: () => 1, blockPages: () => [] });
   await run(h, "view-page-thumbnails");
   assert.equal(calls.builds, 1, "opening draws at once");
   const timers = [];
@@ -154,11 +154,11 @@ test("페이지 썸네일 redraws once after the last edit: every edit restarts 
 test("섹션 나누기 ends the section at the caret and starts a new one", async () => {
   const h = await openPages();
   const asked = [];
-  h.host.__EASYOFFICE_DOC_PAGES__.insertSectionBreak = (kind) => (asked.push(kind), true);
+  h.host.__CONSORSOFFICE_DOC_PAGES__.insertSectionBreak = (kind) => (asked.push(kind), true);
   await run(h, "section-break-next-page");
   assert.deepEqual(asked, ["nextPage"], "the menu item starts the next section on the next page");
   assert.equal(feedback(h), "구역 나누기 삽입 완료");
-  h.host.__EASYOFFICE_DOC_PAGES__.insertSectionBreak = () => false;
+  h.host.__CONSORSOFFICE_DOC_PAGES__.insertSectionBreak = () => false;
   await run(h, "section-break-next-page");
   assert.equal(feedback(h), "구역 나누기를 넣을 문단 안에 커서를 놓으세요");
 });
@@ -172,7 +172,7 @@ function stubPreview(h, texts) {
     return page;
   });
   const calls = { builds: 0 };
-  h.host.__EASYOFFICE_OFFICE_PRINT__.buildPreview = async () => {
+  h.host.__CONSORSOFFICE_OFFICE_PRINT__.buildPreview = async () => {
     calls.builds += 1;
     return { pages: nodes, pageSizesMm: nodes.map(() => ({ width: 210, height: 297 })), paperMm: { width: 210, height: 297 } };
   };
@@ -189,7 +189,7 @@ test("페이지 썸네일 shows the render of every page, shrunk, marks the care
   const scrolled = [];
   second.scrollIntoView = (options) => scrolled.push(options);
   const { nodes } = stubPreview(h, ["본문 글", "둘째 쪽 글"]);
-  Object.assign(h.host.__EASYOFFICE_DOC_PAGES__, {
+  Object.assign(h.host.__CONSORSOFFICE_DOC_PAGES__, {
     pageCount: () => 2,
     currentPage: () => 2,
     blockPages: () => [
@@ -223,12 +223,12 @@ test("페이지 썸네일 draws at most 500 pages and says so, and tells why whe
   const h = await openPages();
   const many = Array.from({ length: 503 }, (_, i) => "쪽 " + (i + 1));
   stubPreview(h, many);
-  Object.assign(h.host.__EASYOFFICE_DOC_PAGES__, { pageCount: () => many.length, currentPage: () => 1, blockPages: () => [] });
+  Object.assign(h.host.__CONSORSOFFICE_DOC_PAGES__, { pageCount: () => many.length, currentPage: () => 1, blockPages: () => [] });
   await run(h, "view-page-thumbnails");
-  assert.equal(byId(h, "pages-thumbs-list").children.length, h.host.__EASYOFFICE_PAGES_THUMBS__.MAX_THUMBS);
+  assert.equal(byId(h, "pages-thumbs-list").children.length, h.host.__CONSORSOFFICE_PAGES_THUMBS__.MAX_THUMBS);
   assert.equal(byId(h, "pages-thumbs-note").textContent, "처음 500쪽만 표시합니다 (전체 503쪽)");
   h.userClick(byId(h, "btn-pages-thumbs-close"));
-  h.host.__EASYOFFICE_OFFICE_PRINT__.buildPreview = async () => {
+  h.host.__CONSORSOFFICE_OFFICE_PRINT__.buildPreview = async () => {
     throw new Error("인쇄 범위가 너무 커서 한 번에 인쇄할 수 없습니다.");
   };
   await run(h, "view-page-thumbnails");
@@ -241,7 +241,7 @@ test("템플릿으로 별도 저장 asks for a name and saves the whole document
   const stored = [];
   h.host.localStorage = { getItem: () => null, setItem: (...args) => stored.push(args) };
   const exported = [];
-  h.host.__EASYOFFICE_EXPORT_AS__ = async (ext, name) => exported.push([ext, name]);
+  h.host.__CONSORSOFFICE_EXPORT_AS__ = async (ext, name) => exported.push([ext, name]);
   await run(h, "pages-template-save");
   assert.equal(byId(h, "pages-template-dialog").open, true);
   assert.ok(h.document.getElementById("btn-pages-template-add"), "템플릿 선택 화면에 추가 button is available (PD-477)");
@@ -264,7 +264,7 @@ test("템플릿으로 별도 저장 asks for a name and saves the whole document
 
 test("the .template/.dotx save is not in the export dialog's list, and a hostile file name is cleaned", async () => {
   const h = await openPages();
-  const ui = h.host.__EASYOFFICE_EXPORT_UI__;
+  const ui = h.host.__CONSORSOFFICE_EXPORT_UI__;
   assert.ok(!ui.formatsForModule("DOC").some((item) => item.ext === "dotx" || item.ext === "template"), "the export dialog's list is unchanged");
   const clean = (raw) => ui.sanitizeBaseName(raw, "ConsorsOffice_문서");
   assert.equal(clean("../../etc/passwd"), "passwd");

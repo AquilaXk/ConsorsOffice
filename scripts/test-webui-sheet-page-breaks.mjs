@@ -8,9 +8,9 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 
 // 삽입 > 페이지 나누기 삽입, 제거 and 모든 페이지 나누기 원래대로 (PD-391): the breaks of the page setup, and the print cut that follows them.
 
-const ui = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
-const { __EASYOFFICE_SHEET_PAGE_PRINT__: pagePrint } = loadUiModule(ui("sheet-page-print.js"), {});
-const { __EASYOFFICE_SHEET_PAGE_CORE__: pageCore } = loadUiModule(ui("sheet-page.js"), { __EASYOFFICE_SHEET_REFS__: {} });
+const ui = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
+const { __CONSORSOFFICE_SHEET_PAGE_PRINT__: pagePrint } = loadUiModule(ui("sheet-page-print.js"), {});
+const { __CONSORSOFFICE_SHEET_PAGE_CORE__: pageCore } = loadUiModule(ui("sheet-page.js"), { __CONSORSOFFICE_SHEET_REFS__: {} });
 
 test("a manual break starts a page even when more lines would fit, and a break outside the range is none", () => {
   const sizes = new Float64Array([10, 10, 10, 10, 10, 10]);
@@ -46,7 +46,7 @@ async function openSheet() {
 
 test("the three commands set, take away and clear the breaks of the active sheet, each as one undo step", async () => {
   const h = await openSheet();
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   const act = async (name) => {
     h.userClick(h.document.querySelector(`.md-item[data-sheet-act="${name}"]`));
     await flushAsyncTurns(15);

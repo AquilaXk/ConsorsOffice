@@ -10,7 +10,7 @@ const locked = { unlocked: true };
 
 test("an array fills a cell that holds only a format and the cell keeps the format when the array goes", async () => {
   const { host } = await createWorkspaceHarness();
-  const spill = host.__EASYOFFICE_SHEET_SPILL__;
+  const spill = host.__CONSORSOFFICE_SHEET_SPILL__;
   const map = { A1: entry("", "=SEQUENCE(3)"), A2: { value: "", formula: "", style: locked }, A3: entry("typed") };
   const values = { A2: "2", A3: "3", A4: "4" };
   spill.applyInfo(map, { cell: "A1", rows: 4, cols: 1, blocked: false }, (ref) => values[ref]);
@@ -25,7 +25,7 @@ test("an array fills a cell that holds only a format and the cell keeps the form
 
 test("a hyperlink on an empty cell survives the array that fills it", async () => {
   const { host } = await createWorkspaceHarness();
-  const spill = host.__EASYOFFICE_SHEET_SPILL__;
+  const spill = host.__CONSORSOFFICE_SHEET_SPILL__;
   const link = { target: "https://example.com" };
   const map = { A1: entry("", "=SEQUENCE(2)"), A2: { value: "", formula: "", link } };
   spill.applyInfo(map, { cell: "A1", rows: 2, cols: 1, blocked: false }, () => "2");
@@ -36,7 +36,7 @@ test("a hyperlink on an empty cell survives the array that fills it", async () =
 
 test("a stateless answer keeps the format of the cells it fills and of the ones it frees", async () => {
   const { host } = await createWorkspaceHarness();
-  const spill = host.__EASYOFFICE_SHEET_SPILL__;
+  const spill = host.__CONSORSOFFICE_SHEET_SPILL__;
   const sheets = { S: { A1: entry("", "=SEQUENCE(2)"), A2: { value: "", formula: "", style: locked } } };
   spill.replaceAll(sheets, [{ sheet: "S", cell: "A1", rows: 2, cols: 1, blocked: false, values: ["1", "2"] }]);
   assert.deepEqual(sheets.S.A2, { value: "2", formula: "", spillOf: "A1", style: locked });
@@ -46,8 +46,8 @@ test("a stateless answer keeps the format of the cells it fills and of the ones 
 
 test("the merges of a sheet go to the engine as ranges, and only the sheets that have some are named", async () => {
   const { host } = await createWorkspaceHarness();
-  const spill = host.__EASYOFFICE_SHEET_SPILL__;
-  const layout = host.__EASYOFFICE_SHEET_LAYOUT__;
+  const spill = host.__CONSORSOFFICE_SHEET_SPILL__;
+  const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
   layout.addMerge("S", 2, 1, 3, 2);
   layout.addMerge("S", 7, 4, 7, 5);
   assert.deepEqual(spill.mergePayload("S", layout), ["A2:B3", "D7:E7"]);
@@ -67,7 +67,7 @@ function sessionStore(host, sandbox, answers) {
     if (body.sessionAction === "apply") return { session: "s1", changed: [], circular: false, recomputed: 0 };
     throw new Error("unexpected " + body.sessionAction);
   };
-  const store = sandbox.__EASYOFFICE_CREATE_SHEET_STORE__({
+  const store = sandbox.__CONSORSOFFICE_CREATE_SHEET_STORE__({
     invokeIpc,
     normalizeFormattedNumericCell: (v) => v,
     tokenizeFormulaStringLiterals: () => [],
@@ -78,7 +78,7 @@ function sessionStore(host, sandbox, answers) {
 
 test("a session is told the merges before the cells, once per change, and folds the blocked array into the model", async () => {
   const { host, sandbox } = await createWorkspaceHarness();
-  const layout = host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
   let blocked = false;
   const { store, calls } = sessionStore(host, sandbox, {
     merges: (body) => ({
@@ -118,9 +118,9 @@ test("a session is told the merges before the cells, once per change, and folds 
 });
 
 function clipboard(host, entries, feedback) {
-  const grid = host.__EASYOFFICE_SHEET_GRID_UTILS__;
+  const grid = host.__CONSORSOFFICE_SHEET_GRID_UTILS__;
   const edits = [];
-  const clip = host.__EASYOFFICE_CREATE_SHEET_CLIPBOARD__({
+  const clip = host.__CONSORSOFFICE_CREATE_SHEET_CLIPBOARD__({
     grid: { ...grid, colWidth: () => 80 },
     isFormulaStr: (s) => String(s).startsWith("="),
     getEntry: (ref) => entries[ref],

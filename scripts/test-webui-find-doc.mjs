@@ -17,9 +17,9 @@ async function setup(html, extraEnv = {}) {
     disconnect() { this.gone = true; }
   }
   const env = { MutationObserver: FakeObserver, ...extraEnv };
-  const core = h.host.__EASYOFFICE_FIND_CORE__;
+  const core = h.host.__CONSORSOFFICE_FIND_CORE__;
   const undoRuns = [];
-  const source = h.host.__EASYOFFICE_CREATE_DOC_FIND_SOURCE__({ root, document, env, withUndo: (fn) => { undoRuns.push(1); return fn(); } });
+  const source = h.host.__CONSORSOFFICE_CREATE_DOC_FIND_SOURCE__({ root, document, env, withUndo: (fn) => { undoRuns.push(1); return fn(); } });
   const index = core.createFindIndex();
   const matcher = (query) => core.buildMatcher({ query });
   return { h, root, source, index, core, matcher, observers, undoRuns, document };

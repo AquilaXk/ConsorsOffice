@@ -8,8 +8,8 @@ import { studioItem } from "./test-support/modules.mjs";
 import { createRunHarness, rangeOf, p, textNodeOf, flatRuns } from "./test-support/doc-run-harness.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const CONTENT_CSS = readText(path.join(REPO, "crates/easyoffice-app/ui/content.css"));
-const STYLES_CSS = readText(path.join(REPO, "crates/easyoffice-app/ui/styles.css"));
+const CONTENT_CSS = readText(path.join(REPO, "crates/consorsoffice-app/ui/content.css"));
+const STYLES_CSS = readText(path.join(REPO, "crates/consorsoffice-app/ui/styles.css"));
 
 test("document editor CSS matches Korean word processor defaults and full-width canvas ruler", () => {
   const editorRule = /#doc-editor\s*\{([^}]*padding:\s*113\.4px 96px 96px[^}]*)\}/.exec(CONTENT_CSS)?.[1] || "";

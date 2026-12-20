@@ -2,7 +2,7 @@
 /**
  * Standalone browser harness for the built hwp-studio bundle (PD-081).
  *
- * Serves crates/easyoffice-app/ui/hwp-studio under /hwp-studio/ with the CSP and the cross-origin
+ * Serves crates/consorsoffice-app/ui/hwp-studio under /hwp-studio/ with the CSP and the cross-origin
  * read grant planned for the embedded editor, hosts it in an <iframe> with the shell's sandbox
  * (`allow-scripts allow-modals`, opaque origin) of a tiny parent page that speaks the rhwp
  * embed protocol over a MessagePort, checks that the frame cannot reach the parent, and drives a
@@ -24,7 +24,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..");
-const BUNDLE = path.join(REPO, "crates/easyoffice-app/ui/hwp-studio");
+const BUNDLE = path.join(REPO, "crates/consorsoffice-app/ui/hwp-studio");
 const WASM_JS = path.join(REPO, "vendor/rhwp-core/rhwp.js");
 const WASM_BIN = path.join(REPO, "vendor/rhwp-core/rhwp_bg.wasm");
 

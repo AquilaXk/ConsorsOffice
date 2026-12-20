@@ -22,8 +22,8 @@ const change = (h, id, value) => {
   el.dispatchEvent({ type: "change", target: el, bubbles: true });
 };
 const click = (h, id) => h.userClick(byId(h, id));
-const payload = (h) => h.host.__EASYOFFICE_SAVE_DOC_META__.collectDocAnnotations(h.editor);
-const meta = (h) => h.host.__EASYOFFICE_SAVE_DOC_META__.readWordMeta(h.editor.dataset.eoWordMeta);
+const payload = (h) => h.host.__CONSORSOFFICE_SAVE_DOC_META__.collectDocAnnotations(h.editor);
+const meta = (h) => h.host.__CONSORSOFFICE_SAVE_DOC_META__.readWordMeta(h.editor.dataset.eoWordMeta);
 
 test("문서 속성 keeps the title, subject, author, keywords and comments in the save payload, as one undo step", async () => {
   const h = await createRunHarness([p("본문")]);
@@ -103,11 +103,11 @@ test("워터마크 shows behind the page and goes into the save payload; 제거 
 test("구역 나누기 asks the page layout to split the paragraph and mark where the next section begins", async () => {
   const h = await createRunHarness([p("앞뒤")]);
   const asked = [];
-  h.host.__EASYOFFICE_DOC_PAGES__.insertSectionBreak = (kind) => (asked.push(kind), true);
+  h.host.__CONSORSOFFICE_DOC_PAGES__.insertSectionBreak = (kind) => (asked.push(kind), true);
   for (const [cmd, kind] of [["section-break-next-page", "nextPage"], ["section-break-continuous", "continuous"], ["section-break-even-page", "evenPage"], ["section-break-odd-page", "oddPage"]]) await run(h, cmd);
   assert.deepEqual(asked, ["nextPage", "continuous", "evenPage", "oddPage"]);
   assert.deepEqual(Array.from(h.document.querySelectorAll('.md-item[data-studio-menu-cmd^="section-break-"] .md-label'), (el) => el.textContent), ["섹션 나누기", "다음 페이지", "연속", "짝수 페이지", "홀수 페이지"], "the first one is the Pages window's 삽입 ▸ 섹션 나누기");
-  h.host.__EASYOFFICE_DOC_PAGES__.insertSectionBreak = () => false;
+  h.host.__CONSORSOFFICE_DOC_PAGES__.insertSectionBreak = () => false;
   await run(h, "section-break-next-page");
   assert.equal(byId(h, "status-command-feedback").textContent, "구역 나누기를 넣을 문단 안에 커서를 놓으세요");
 });
@@ -116,7 +116,7 @@ test("a paragraph that ends a section saves its break, and an unknown break is n
   const h = await createRunHarness([p("가"), p("나"), p("다")]);
   h.blocks[0].dataset.eoSectionBreak = "oddPage";
   h.blocks[1].dataset.eoSectionBreak = "sideways";
-  const blocks = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
+  const blocks = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
   assert.deepEqual(blocks.map((b) => b.sectionBreak), ["oddPage", undefined, undefined]);
 });
 
@@ -133,11 +133,11 @@ test("머리글 행 반복 marks the rows from the top through the caret's row, 
   await select(h, rangeOf(cell.firstChild, 0, cell.firstChild, 0));
   await run(h, "table-header-repeat");
   assert.equal(table.dataset.eoHeaderRows, "2");
-  const blocks = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
+  const blocks = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
   assert.equal(blocks.find((b) => b.type === "table").headerRows, 2);
   await run(h, "table-header-repeat");
   assert.equal(table.dataset.eoHeaderRows, undefined);
-  assert.equal(h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor).find((b) => b.type === "table").headerRows, undefined);
+  assert.equal(h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor).find((b) => b.type === "table").headerRows, undefined);
 });
 
 test("텍스트를 표로 변환 turns the selected paragraphs into a table by paragraph, comma or tab", async () => {

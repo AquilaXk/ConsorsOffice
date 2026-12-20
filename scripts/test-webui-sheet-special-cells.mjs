@@ -5,8 +5,8 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 
 // 이동 옵션 (PD-391): which cells of a selection the kinds of the dialog find, in rectangles the multi-range selection takes.
 
-const ui = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
-const { __EASYOFFICE_SHEET_SPECIAL_CELLS__: special } = loadUiModule(ui("sheet-special-cells.js"), {});
+const ui = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
+const { __CONSORSOFFICE_SHEET_SPECIAL_CELLS__: special } = loadUiModule(ui("sheet-special-cells.js"), {});
 
 const MAX_ROWS = 1048576;
 const MAX_COLS = 16384;

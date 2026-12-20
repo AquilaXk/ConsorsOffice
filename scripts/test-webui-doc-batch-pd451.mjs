@@ -7,7 +7,7 @@ import { createRunHarness, rangeOf, p } from "./test-support/doc-run-harness.mjs
 // 그림 목차 삽입·표 업데이트, 항목 표시·색인 삽입·색인 업데이트, 텍스트 줄 바꿈, 현재 단락에서 사용 안 함 and the
 // 변경 내용 수락·거부·이전·다음 of the word processor window, with the payload they save (PD-451).
 
-const saved = (h) => h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
+const saved = (h) => h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
 const select = async (h, range) => {
   h.selection.addRange(range);
   h.document.dispatchEvent({ type: "selectionchange" });
@@ -102,7 +102,7 @@ test("그림 목차 삽입 keeps the dialog open when the label has no captions"
 
 test("an opened table of figures and index keep their blocks apart and show their source", async () => {
   const h = await createRunHarness([p("가")]);
-  const open = h.host.__EASYOFFICE_DOC_GEN_LIST__;
+  const open = h.host.__CONSORSOFFICE_DOC_GEN_LIST__;
   const spec = (tag, children, style, attrs) => ({ t: "el", tag, attrs: attrs || {}, data: {}, style: style || {}, children });
   const block = (toc, tocSource, text) => ({ type: "paragraph", toc, tocSource, runs: [{ text }] });
   const figs = open.navSpec(block(1, { kind: "captions", label: "표" }, "x"), spec);
@@ -272,19 +272,19 @@ test("a flood of entry marks is refused and nothing is built", async () => {
     span.dataset.eoFieldCode = `XE "항목${i}"`;
     h.editor.firstChild.appendChild(span);
   }
-  const result = h.host.__EASYOFFICE_DOC_INDEX__.collectMarks(h.editor);
+  const result = h.host.__CONSORSOFFICE_DOC_INDEX__.collectMarks(h.editor);
   assert.equal(result.error, "색인 항목 수 초과");
-  assert.equal(h.host.__EASYOFFICE_DOC_INDEX__.applyIndex(h.editor, { columns: 1, rightAlign: true }).error, "색인 항목 수 초과");
+  assert.equal(h.host.__CONSORSOFFICE_DOC_INDEX__.applyIndex(h.editor, { columns: 1, rightAlign: true }).error, "색인 항목 수 초과");
   assert.equal(h.editor.querySelector("nav"), null);
 });
 
 test("a mark text with a quote or a long Korean entry never makes a field code the engine refuses", async () => {
   const h = await createRunHarness([p("가")]);
-  const api = h.host.__EASYOFFICE_DOC_INDEX__;
+  const api = h.host.__CONSORSOFFICE_DOC_INDEX__;
   assert.equal(api.markCode('따옴표 "안"', "").code, "XE \"따옴표 '안'\"");
   assert.equal(api.markCode("가".repeat(80), "").code.length > 0, true);
   assert.equal(api.markCode("가".repeat(81), "").error, "항목이 너무 깁니다");
-  const model = h.host.__EASYOFFICE_DOC_WORD_MODEL__;
+  const model = h.host.__CONSORSOFFICE_DOC_WORD_MODEL__;
   assert.equal(model.isFieldCode(`XE "${"가".repeat(80)}"`), true);
   assert.equal(model.isFieldCode(`XE "${"가".repeat(90)}"`), false, "over 256 bytes the page does not send it");
 });
@@ -394,7 +394,7 @@ test("이전 and 다음 from a caret that is an element offset do not skip the c
 
 test("an entry mark with switches or an escaped quote is an entry and is saved as it is", async () => {
   const h = await createRunHarness([p("가")]);
-  const gen = h.host.__EASYOFFICE_DOC_GEN_LIST__;
+  const gen = h.host.__CONSORSOFFICE_DOC_GEN_LIST__;
   assert.equal(gen.markText('XE "사과" \\b \\i'), "사과");
   assert.equal(gen.markText('XE "a\\"b" \\f "x" \\r "책갈피"'), 'a"b');
   assert.equal(gen.markText('XE "a" garbage'), null);
@@ -404,18 +404,18 @@ test("an entry mark with switches or an escaped quote is an entry and is saved a
     span.dataset.eoFieldCode = code;
     h.editor.firstChild.appendChild(span);
   }
-  const marks = h.host.__EASYOFFICE_DOC_INDEX__.collectMarks(h.editor).marks;
+  const marks = h.host.__CONSORSOFFICE_DOC_INDEX__.collectMarks(h.editor).marks;
   assert.deepEqual(marks.map((m) => m.main), ["사과", 'a"b']);
   const runs = saved(h)[0].runs.filter((r) => r.fieldCode);
   assert.deepEqual(runs.map((r) => r.fieldCode), ['XE "사과" \\b \\i', 'XE "a\\"b" \\f "x"']);
-  assert.equal(h.host.__EASYOFFICE_DOC_INDEX__.markCode("a\\b", "").code, 'XE "a\\\\b"');
-  assert.equal(gen.markText(h.host.__EASYOFFICE_DOC_INDEX__.markCode("a\\b", "").code), "a\\b");
+  assert.equal(h.host.__CONSORSOFFICE_DOC_INDEX__.markCode("a\\b", "").code, 'XE "a\\\\b"');
+  assert.equal(gen.markText(h.host.__CONSORSOFFICE_DOC_INDEX__.markCode("a\\b", "").code), "a\\b");
 });
 
 test("the other switches of a block's field stay on its block through open, update and save", async () => {
   const h = await createRunHarness([p("그림"), p("끝")]);
   await addCaption(h, 0, "그림 1. 처음");
-  const gen = h.host.__EASYOFFICE_DOC_GEN_LIST__;
+  const gen = h.host.__CONSORSOFFICE_DOC_GEN_LIST__;
   const spec = (tag, children, style, attrs) => ({ t: "el", tag, attrs: attrs || {}, data: {}, style: style || {}, children });
   const nav = gen.navSpec({ toc: 1, tocSource: { kind: "captions", label: "그림", switches: '\\h \\z \\p " "' }, runs: [] }, spec);
   assert.equal(nav.attrs["data-eo-toc-switches"], '\\h \\z \\p " "');

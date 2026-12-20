@@ -92,9 +92,9 @@ test("PD-256: PNG/JPEG 부동 그림 삽입·드래그 이동·우하단 리사�
   switchModule(document, "SHEET");
   await flushAsyncTurns(4);
 
-  const mediaApi = host.__EASYOFFICE_SHEET_MEDIA__;
-  const layoutApi = host.__EASYOFFICE_SHEET_LAYOUT__;
-  assert.ok(mediaApi, "__EASYOFFICE_SHEET_MEDIA__ exported");
+  const mediaApi = host.__CONSORSOFFICE_SHEET_MEDIA__;
+  const layoutApi = host.__CONSORSOFFICE_SHEET_LAYOUT__;
+  assert.ok(mediaApi, "__CONSORSOFFICE_SHEET_MEDIA__ exported");
 
   selectCell(document, "B2");
   await flushAsyncTurns(2);
@@ -236,8 +236,8 @@ test("PD-256: 빈 바이트·손상된 이미지 Fail-Closed 거부, 시트당 6
   switchModule(document, "SHEET");
   await flushAsyncTurns(4);
 
-  const mediaApi = host.__EASYOFFICE_SHEET_MEDIA__;
-  const layoutApi = host.__EASYOFFICE_SHEET_LAYOUT__;
+  const mediaApi = host.__CONSORSOFFICE_SHEET_MEDIA__;
+  const layoutApi = host.__CONSORSOFFICE_SHEET_LAYOUT__;
 
   const emptyRes = await mediaApi.insertPictureFromBytes(new Uint8Array(0), "empty.png");
   assert.equal(emptyRes.ok, false, "빈 바이트 거부");
@@ -304,7 +304,7 @@ test("PD-256: 셀 메모(Shift+F2·새 메모·메모 삽입·호버/상시 카�
   switchModule(document, "SHEET");
   await flushAsyncTurns(4);
 
-  const layoutApi = host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layoutApi = host.__CONSORSOFFICE_SHEET_LAYOUT__;
   const noteLayer = document.getElementById("sheet-note-layer");
   const noteDlg = document.getElementById("sheet-note-dialog");
   assert.ok(noteLayer, "#sheet-note-layer 존재");
@@ -476,8 +476,8 @@ test("PD-256: 셀 메모(Shift+F2·새 메모·메모 삽입·호버/상시 카�
 
 test("PD-256: 행·열 삽입/삭제(structure) 시 부동 그림 anchor(imageId 보존)와 셀 메모 ref 이동·삭제 및 Undo 복원 검증", async () => {
   const { sandbox: bootSandbox } = await createWebUiDom();
-  const cat = bootSandbox.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = bootSandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = bootSandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = bootSandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "SHEET",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -503,8 +503,8 @@ test("PD-256: 행·열 삽입/삭제(structure) 시 부동 그림 anchor(imageId
   switchModule(document, "SHEET");
   await flushAsyncTurns(4);
 
-  const mediaApi = host.__EASYOFFICE_SHEET_MEDIA__;
-  const layoutApi = host.__EASYOFFICE_SHEET_LAYOUT__;
+  const mediaApi = host.__CONSORSOFFICE_SHEET_MEDIA__;
+  const layoutApi = host.__CONSORSOFFICE_SHEET_LAYOUT__;
 
   // C3(fromCol: 2, fromRow: 2)에 그림 삽입
   selectCell(document, "C3");
@@ -584,8 +584,8 @@ test("PD-256: office-print(.eo-print-image)·시트 복사·save-payload Base64 
   switchModule(document, "SHEET");
   await flushAsyncTurns(4);
 
-  const mediaApi = host.__EASYOFFICE_SHEET_MEDIA__;
-  const layoutApi = host.__EASYOFFICE_SHEET_LAYOUT__;
+  const mediaApi = host.__CONSORSOFFICE_SHEET_MEDIA__;
+  const layoutApi = host.__CONSORSOFFICE_SHEET_LAYOUT__;
 
   // 빈 셀만 있는 시트에 부동 그림만 넣고 인쇄 미리보기 실행
   selectCell(document, "B2");
@@ -593,7 +593,7 @@ test("PD-256: office-print(.eo-print-image)·시트 복사·save-payload Base64 
   await mediaApi.insertPictureFromBytes(pngBytes, "인쇄로고.png");
   await flushAsyncTurns(6);
 
-  document.defaultView.__EASYOFFICE_NATIVE_MENU__("file:print");
+  document.defaultView.__CONSORSOFFICE_NATIVE_MENU__("file:print");
   await flushAsyncTurns(10);
   assert.equal(printedRoots.length, 1, "셀 텍스트 없이 그림만 있는 시트도 인쇄 실행");
   const printImg = printedRoots[0].querySelector(".eo-print-sheet-box .eo-print-image");
@@ -623,7 +623,7 @@ test("PD-256: office-print(.eo-print-image)·시트 복사·save-payload Base64 
   assert.equal(layoutApi.notesOf("시트 1 (2)").length, 2, "시트 복사본에 메모 복제");
 
   // save-payload 직렬화 검증 (Base64 data 물질화 및 내부 전용 필드 제거)
-  const saveApi = host.__EASYOFFICE_SAVE_PAYLOAD__;
+  const saveApi = host.__CONSORSOFFICE_SAVE_PAYLOAD__;
   const sheetsPayload = saveApi.buildSheetsPayload(
     ["Sheet1"],
     { Sheet1: { A1: { value: "항목", formula: "" } } },
@@ -649,7 +649,7 @@ test("PD-256: office-print(.eo-print-image)·시트 복사·save-payload Base64 
   await flushAsyncTurns(8);
   await pickFile(reopened.document, makeFixtureFile("media-notes.xlsx", { sheets: sheetsPayload }), 30);
 
-  const reLayout = reopened.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const reLayout = reopened.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   assert.equal(reLayout.imagesOf("Sheet1").length, 1, "재적재 후 부동 그림 복원");
   assert.equal(reLayout.imagesOf("Sheet1")[0].alt, "인쇄로고");
   assert.ok(reLayout.imagesOf("Sheet1")[0].imageId, "재적재 시 imageId로 등록");
@@ -662,7 +662,7 @@ test("PD-256: office-print(.eo-print-image)·시트 복사·save-payload Base64 
     reopened.document.querySelector('#sheet-note-layer .sheet-note-card[data-note-ref="B2"]'),
     "재적재 직후 visible: true 메모 카드 즉시 렌더링"
   );
-  const built = reopened.host.__EASYOFFICE_FILE_OPEN_UTILS__.buildSheetStore(sheetsPayload);
+  const built = reopened.host.__CONSORSOFFICE_FILE_OPEN_UTILS__.buildSheetStore(sheetsPayload);
   assert.ok(built.rowCounts.Sheet1 >= 45, "값 없는 하단 셀(B45) 메모도 maxRow에 반영");
 });
 
@@ -671,8 +671,8 @@ test("PD-299: 그림의 칸 앵커는 행 높이와 기본 행 높이를 따라 
   await flushAsyncTurns(8);
   switchModule(document, "SHEET");
   await flushAsyncTurns(4);
-  const layoutApi = host.__EASYOFFICE_SHEET_LAYOUT__;
-  const media = host.__EASYOFFICE_SHEET_MEDIA__;
+  const layoutApi = host.__CONSORSOFFICE_SHEET_LAYOUT__;
+  const media = host.__CONSORSOFFICE_SHEET_MEDIA__;
   // 기본 행 30pt(40px)라 행 위쪽 끝은 0, 40, 80, 120, 160, 200. (행마다 정한 높이는 글자 폭을 재는 격자가 있어야 하므로
   // 실제 WebKit 단계 `scripts/webkit-dom/sheet.mjs`가 본다.)
   layoutApi.setDefaultRowHeight("Sheet1", 30);
@@ -693,7 +693,7 @@ test("PD-299: 그림의 칸 앵커는 행 높이와 기본 행 높이를 따라 
 test("PD-299: 엔진이 준 작은 차트의 크기를 페이지가 180x140으로 키우지 않는다", async () => {
   const { host } = await createWorkspaceHarness({ search: "?module=SHEET&win=w-sheet-small-chart" });
   await flushAsyncTurns(8);
-  const layoutApi = host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layoutApi = host.__CONSORSOFFICE_SHEET_LAYOUT__;
   const emu = { colOffEmu: 190500, rowOffEmu: 76200, toColOffEmu: 381000, toRowOffEmu: 152400 };
   layoutApi.setCharts("Sheet1", [{
     id: "c", chartType: "column", title: "", dataRange: "A1:B3", switchRowCol: false, legend: "right",
@@ -709,7 +709,7 @@ test("PD-299: 차트를 옮기기만 하면 180x140~1600x1200 밖의 크기도 �
   await flushAsyncTurns(8);
   switchModule(document, "SHEET");
   await flushAsyncTurns(4);
-  const layoutApi = host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layoutApi = host.__CONSORSOFFICE_SHEET_LAYOUT__;
   const base = { id: "", chartType: "column", title: "", dataRange: "A1:B3", switchRowCol: false, legend: "right" };
   const anchor = (width, height) => ({ fromCol: 1, fromRow: 1, toCol: 5, toRow: 6, colOffEmu: 4 * 9525, rowOffEmu: 6 * 9525, toColOffEmu: 0, toRowOffEmu: 0, left: 72, top: 22, width, height, editAs: "oneCell" });
   layoutApi.setCharts("Sheet1", [
@@ -743,8 +743,8 @@ test("PD-299: 두 칸 앵커 그림은 행 높이를 따라 크기가 변하고,
   await flushAsyncTurns(8);
   switchModule(document, "SHEET");
   await flushAsyncTurns(4);
-  const layoutApi = host.__EASYOFFICE_SHEET_LAYOUT__;
-  const media = host.__EASYOFFICE_SHEET_MEDIA__;
+  const layoutApi = host.__CONSORSOFFICE_SHEET_LAYOUT__;
+  const media = host.__CONSORSOFFICE_SHEET_MEDIA__;
   selectCell(document, "B2");
   await flushAsyncTurns(2);
   assert.equal((await media.insertPictureFromBytes(makeValidPngBytes(240, 160), "p.png")).ok, true);

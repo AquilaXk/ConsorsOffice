@@ -6,7 +6,7 @@ import { readText } from "./test-support/read-text.mjs";
 // PD-265: the BASE, BOARD and Copilot surfaces follow the reference app's rules (corners 0 where the reference has no
 // counterpart part, no gradients, no shadows outside its dropdown and dialog tokens) and the sheet's values for the shared parts.
 
-const UI = (name) => readText(fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url)));
+const UI = (name) => readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url)));
 const stripComments = (css) => css.replace(/\/\*[\s\S]*?\*\//g, "");
 // nosemgrep: detect-non-literal-regexp property는 시험이 넘기는 CSS 속성 이름 리터럴이다
 const declarations = (css, property) => [...stripComments(css).matchAll(new RegExp("(?:^|[;{\\s])" + property + "\\s*:\\s*([^;}]+)", "g"))].map((m) => m[1].trim());

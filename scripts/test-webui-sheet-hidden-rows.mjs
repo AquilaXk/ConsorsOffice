@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 // The rows a sheet hides, for the formulas that leave them out (PD-232): what the layout tells the engine, when the session is told,
 // the calculation after a hide, a filter and an undo, and the field of a request without a session.
 
-const layoutApi = async () => (await createWorkspaceHarness()).host.__EASYOFFICE_SHEET_LAYOUT__;
+const layoutApi = async () => (await createWorkspaceHarness()).host.__CONSORSOFFICE_SHEET_LAYOUT__;
 
 test("the engine is told the rows a user or a fold hid apart from the rows a filter hid, and the rows are compared by their runs", async () => {
   const layout = await layoutApi();
@@ -89,11 +89,11 @@ test("a hide, a filter and an undo tell the session the rows once each and nothi
   assert.equal(first.length, 1, JSON.stringify(first));
   assert.deepEqual(first[0].hiddenRows, { hidden: [[5, 5]], filtered: [] });
   // The same rows again: a layout change that hides nothing new is not sent.
-  t.host.__EASYOFFICE_SHEET_LAYOUT__.setTabColor(first[0].sheet, "336699");
+  t.host.__CONSORSOFFICE_SHEET_LAYOUT__.setTabColor(first[0].sheet, "336699");
   await flushAsyncTurns(20);
   assert.equal(told(t).length, 1);
   // The filter's rows are the other kind.
-  const layout = t.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = t.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   const name = first[0].sheet;
   layout.setFilter(name, { range: { r1: 1, c1: 1, r2: 8, c2: 2 }, columns: [], hidden: [[2, 3]] });
   await flushAsyncTurns(30);
@@ -120,8 +120,8 @@ test("the values the engine answers for the subtotals reach the cells", async ()
 
 test("a request without a session carries the hidden rows of the sheets that have some", async () => {
   const t = await open({ sessions: false });
-  const spill = t.host.__EASYOFFICE_SHEET_SPILL__;
-  const layout = t.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const spill = t.host.__CONSORSOFFICE_SHEET_SPILL__;
+  const layout = t.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   layout.replaceAll({ S: { hiddenRows: [[2, 3]], filter: { range: "A1:B9", columns: [], hidden: [[5, 5]] } }, T: {} });
   assert.deepEqual(spill.hiddenRowsField(["S", "T", "U"], layout), { hiddenRows: { S: { hidden: [[2, 3]], filtered: [[5, 5]] } } });
   assert.deepEqual(spill.hiddenRowsField(["T"], layout), {});

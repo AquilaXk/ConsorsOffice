@@ -9,7 +9,7 @@ import { readText } from "./test-support/read-text.mjs";
 // THIRD_PARTY_NOTICES.md), flushes the last value on release, and keeps the percent label's width
 // fixed so the slider does not move under the pointer when the value crosses 100%.
 
-const UI_DIR = new URL("../crates/easyoffice-app/ui/", import.meta.url);
+const UI_DIR = new URL("../crates/consorsoffice-app/ui/", import.meta.url);
 const SHELL_CSS = readText(fileURLToPath(new URL("shell.css", UI_DIR)));
 const TOOLBAR_CSS = readText(fileURLToPath(new URL("toolbar.css", UI_DIR)));
 
@@ -115,9 +115,9 @@ test("sheet and board slider ranges and step stay unchanged while dragging stays
     slider.value = next;
     slider.dispatchEvent({ type: "input" });
     assert.equal(label.textContent, `${next}%`);
-    assert.equal(host.__EASYOFFICE_ZOOM__.current(), 100, "the preview leaves the applied zoom at 100% until the commit interval");
+    assert.equal(host.__CONSORSOFFICE_ZOOM__.current(), 100, "the preview leaves the applied zoom at 100% until the commit interval");
     advanceTimers(50);
-    assert.equal(host.__EASYOFFICE_ZOOM__.current(), Number(next));
+    assert.equal(host.__CONSORSOFFICE_ZOOM__.current(), Number(next));
     sandbox.dispatchWindowEvent("pointerup");
   }
 });

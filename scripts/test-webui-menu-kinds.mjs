@@ -37,7 +37,7 @@ const open = async (mod) => {
   if (mod === "PAGES") {
     const h = await createWorkspaceHarness({ search: `?module=DOC&win=w-kind-${mod}` });
     h.document.getElementById("doc-editor").dataset.eoDocFlavor = "pages";
-    h.document.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+    h.document.defaultView.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
     return h;
   }
   if (mod === "START") return createWorkspaceHarness({ search: "?start=1&win=w-kind-START" });
@@ -144,7 +144,7 @@ test("the document window keeps its menus and the Hangul window's fallback edito
 });
 
 test("START and CONV keep clean minimal workspace menus, PAGES uses Pages flavor, and BASE and BOARD keep their own kind", async () => {
-  const { menuKindOf } = (await open("DOC")).document.defaultView.__EASYOFFICE_MENU_KINDS__;
+  const { menuKindOf } = (await open("DOC")).document.defaultView.__CONSORSOFFICE_MENU_KINDS__;
   for (const [moduleCode, kind] of [["START", "START"], ["CONV", "CONV"], ["HWP_EMBED", "HWP"], ["SHEET", "SHEET"], ["SLIDE", "SLIDE"], ["PDF", "PDF"], ["BASE", "BASE"], ["BOARD", "BOARD"], [undefined, "DOC"]]) {
     assert.equal(menuKindOf(moduleCode), kind, String(moduleCode));
   }
@@ -153,7 +153,7 @@ test("START and CONV keep clean minimal workspace menus, PAGES uses Pages flavor
 test("switching the kind of an open window swaps the menus and closes a menu that went away", async () => {
   const { document } = await open("DOC");
   await flushAsyncTurns(10);
-  const { applyMenuKind } = document.defaultView.__EASYOFFICE_MENU_KINDS__;
+  const { applyMenuKind } = document.defaultView.__CONSORSOFFICE_MENU_KINDS__;
   const table = document.querySelector('.menu-item[data-menu="table"]');
   table.classList.add("open");
   applyMenuKind(document, "PDF");
@@ -196,10 +196,10 @@ const TOKENS = {
 };
 
 function readRustLayoutSources() {
-  let src = read("crates/easyoffice-desktop/src/native_menu/layout.rs");
+  let src = read("crates/consorsoffice-desktop/src/native_menu/layout.rs");
   for (const part of ["bars.rs", "doc.rs", "hwp.rs", "pages.rs", "slide.rs"]) {
     try {
-      src += "\n" + read(`crates/easyoffice-desktop/src/native_menu/layout/${part}`);
+      src += "\n" + read(`crates/consorsoffice-desktop/src/native_menu/layout/${part}`);
     } catch {}
   }
   return src;
@@ -224,7 +224,7 @@ function rustLayout() {
 const ITEM_PATTERN = /item\(\s*"([^"]+)",\s*"([^"]+)",\s*(?:None|Some\("[^"]+"\)),\s*"([^"]+)",?\s*\)/g;
 
 function rustItemTable() {
-  return itemTable(read("crates/easyoffice-desktop/src/native_menu/items.rs"));
+  return itemTable(read("crates/consorsoffice-desktop/src/native_menu/items.rs"));
 }
 
 function rustItems() {
@@ -287,9 +287,9 @@ test("the Hangul window's native bar has every command of its page menus", async
 });
 
 test("the page reports the menu kind to the shell with its menu state", () => {
-  const chrome = read("crates/easyoffice-app/ui/shell-chrome.js");
-  assert.match(chrome, /kind: host\.__EASYOFFICE_MENU_KINDS__\.menuKindOf\(active, document\)/);
-  const kinds = read("crates/easyoffice-app/ui/menu-kinds.js");
+  const chrome = read("crates/consorsoffice-app/ui/shell-chrome.js");
+  assert.match(chrome, /kind: host\.__CONSORSOFFICE_MENU_KINDS__\.menuKindOf\(active, document\)/);
+  const kinds = read("crates/consorsoffice-app/ui/menu-kinds.js");
   assert.match(kinds, /const KINDS = Object\.freeze\(\["DOC", "PAGES", "HWP", "SHEET", "SLIDE", "PDF", "BASE", "BOARD", "START", "CONV"\]\)/);
   const rust = readRustLayoutSources();
   for (const kind of KINDS) assert.ok(rust.includes(`"${kind}" => Some(`), kind);

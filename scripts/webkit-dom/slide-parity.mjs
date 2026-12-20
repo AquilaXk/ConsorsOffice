@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 // the outline view, the rehearsal and the handout pages. What is measured is where the browser put the boxes and glyphs.
 
 const OMML = "<m:oMath><m:f><m:num><m:r><m:t>a</m:t></m:r></m:num><m:den><m:r><m:t>b</m:t></m:r></m:den></m:f></m:oMath>";
-const act = (page, name) => page.evaluate((a) => window.__EASYOFFICE_SLIDE_RUN_ACT__(a), name);
-const addBox = (page, spec) => page.evaluate((s) => window.__EASYOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 100, y: 100, w: 400, h: 120, text: "Warp", ...s })?.id, spec);
+const act = (page, name) => page.evaluate((a) => window.__CONSORSOFFICE_SLIDE_RUN_ACT__(a), name);
+const addBox = (page, spec) => page.evaluate((s) => window.__CONSORSOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 100, y: 100, w: 400, h: 120, text: "Warp", ...s })?.id, spec);
 const rect = (page, selector) => page.evaluate((s) => {
   const r = document.querySelector(s)?.getBoundingClientRect();
   return r ? { left: r.left, top: r.top, width: r.width, height: r.height } : null;
@@ -51,7 +51,7 @@ export const slideParitySteps = [
     await page.check("#slide-wa-glow");
     await page.click("#btn-slide-wa-ok");
     await page.waitForSelector("#slide-canvas-layer .slide-warp textPath");
-    const art = await page.evaluate(() => window.__EASYOFFICE_SLIDE_CANVAS__.getElements()[0].wordArt);
+    const art = await page.evaluate(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.getElements()[0].wordArt);
     assert.equal(art.warp.preset, "textWave1");
     assert.equal(art.glow.color, "FFC000");
   }],
@@ -61,7 +61,7 @@ export const slideParitySteps = [
     await page.waitForSelector("#slide-wa-gallery[open] .slide-wa-style");
     assert.equal(await page.locator("#slide-wa-grid .slide-wa-style").count(), 15);
     await page.click("#slide-wa-grid .slide-wa-style:nth-child(6)");
-    const el = await page.evaluate(() => window.__EASYOFFICE_SLIDE_CANVAS__.getElements()[0]);
+    const el = await page.evaluate(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.getElements()[0]);
     assert.equal(el.text, "여기에 텍스트 입력");
     assert.equal(el.wordArt.outline.color, "4472C4");
   }],
@@ -87,8 +87,8 @@ export const slideParitySteps = [
     await frame.waitForSelector("math-field");
     await frame.evaluate(() => { document.querySelector("math-field").value = "\\frac{x}{y}"; });
     await page.click("#btn-doc-math-ok");
-    await page.waitForFunction(() => window.__EASYOFFICE_SLIDE_CANVAS__.getElements().filter((e) => e.math).length === 2);
-    const made = await page.evaluate(() => window.__EASYOFFICE_SLIDE_CANVAS__.getElements().filter((e) => e.math).at(-1));
+    await page.waitForFunction(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.getElements().filter((e) => e.math).length === 2);
+    const made = await page.evaluate(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.getElements().filter((e) => e.math).at(-1));
     assert.match(made.math.omml, /^<m:oMath>.*<m:f>/);
     assert.equal(await page.locator("#slide-canvas-layer .slide-math math").count(), 2);
   }],
@@ -98,13 +98,13 @@ export const slideParitySteps = [
     const b = await addBox(page, { x: 100, y: 300, w: 200, h: 80, text: "단추" });
     const c = await addBox(page, { x: 500, y: 300, w: 200, h: 80, text: "나타남" });
     await page.evaluate(([a1, b1, c1]) => {
-      const slide = window.__EASYOFFICE_SLIDE_CANVAS__.currentSlide();
+      const slide = window.__CONSORSOFFICE_SLIDE_CANVAS__.currentSlide();
       slide.anims = [
         { target: a1, class: "path", effect: "motionPath", start: "onClick", durationMs: 100, delayMs: 0, direction: "bottom", path: "M 0 0 L 0.25 0 E" },
         { target: c1, class: "entrance", effect: "appear", start: "onClick", durationMs: 100, delayMs: 0, direction: "bottom", trigger: b1 },
       ];
     }, [a, b, c]);
-    await page.evaluate(() => window.__EASYOFFICE_SLIDE_CANVAS__.startPresenterShow());
+    await page.evaluate(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.startPresenterShow());
     await page.waitForSelector("#slide-show-viewport .slide-el");
     const card = (id) => `#slide-show-viewport [data-element-id="${id}"]`;
     assert.equal(await page.evaluate((s) => getComputedStyle(document.querySelector(s)).visibility, card(c)), "hidden", "the triggered effect's object starts hidden");
@@ -136,7 +136,7 @@ export const slideParitySteps = [
     await page.keyboard.press("Enter");
     await page.keyboard.type("둘째");
     assert.deepEqual(await rows(), ["0:첫째", "0:둘째", "1:가", "1:나"]);
-    assert.equal(await page.evaluate(() => window.__EASYOFFICE_SLIDE_CANVAS__.currentSlide().title), "첫째");
+    assert.equal(await page.evaluate(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.currentSlide().title), "첫째");
     assert.equal(await page.evaluate(() => document.querySelector('#slide-thumb-list').children.length), 2, "the new title is a slide");
     await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Tab");
@@ -153,12 +153,12 @@ export const slideParitySteps = [
 
   ["the outline never removes a slide that has objects", async (page) => {
     await page.evaluate(() => {
-      const canvas = window.__EASYOFFICE_SLIDE_CANVAS__;
+      const canvas = window.__CONSORSOFFICE_SLIDE_CANVAS__;
       canvas.currentSlide().title = "하나";
     });
     await addBox(page, {});
     await page.evaluate(() => document.getElementById("btn-slide-duplicate")?.click());
-    await page.evaluate(() => { window.__EASYOFFICE_SLIDE_CANVAS__.currentSlide().title = "둘"; });
+    await page.evaluate(() => { window.__CONSORSOFFICE_SLIDE_CANVAS__.currentSlide().title = "둘"; });
     await act(page, "view-outline");
     await page.waitForSelector("#slide-outline:not([hidden]) .slide-outline-row");
     const second = page.locator("#slide-outline .slide-outline-row").nth(1);
@@ -179,7 +179,7 @@ export const slideParitySteps = [
     assert.equal(await page.locator("#slide-outline .slide-outline-row").count(), 2, "Enter adds no row");
     assert.match(await page.textContent("#status-command-feedback"), /개요에서 편집할 수 없습니다|읽기만/);
     await act(page, "view-normal");
-    assert.equal(await page.evaluate(() => window.__EASYOFFICE_SLIDE_CANVAS__.currentSlide().lower.length), 5000);
+    assert.equal(await page.evaluate(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.currentSlide().lower.length), 5000);
   }],
 
   ["a row of the outline takes 4,096 characters and refuses the one past them", async (page) => {
@@ -191,7 +191,7 @@ export const slideParitySteps = [
     await page.keyboard.press("End");
     await page.keyboard.type("ab");
     assert.equal(await page.evaluate(() => document.querySelectorAll("#slide-outline .slide-outline-row")[1].textContent.length), 4096);
-    assert.equal(await page.evaluate(() => window.__EASYOFFICE_SLIDE_CANVAS__.currentSlide().lower.length), 4096, "the deck holds what the row holds");
+    assert.equal(await page.evaluate(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.currentSlide().lower.length), 4096, "the deck holds what the row holds");
   }],
 
   ["a rehearsal keeps the time of each slide shown and 예 sets the waits of the slides", async (page) => {
@@ -214,7 +214,7 @@ export const slideParitySteps = [
       const waits = [];
       for (const i of [0, 1]) {
         await page.click(`#slide-thumb-list [data-slide-idx="${i}"]`);
-        waits.push(await page.evaluate(() => window.__EASYOFFICE_SLIDE_CANVAS__.currentSlide().advanceAfterMs));
+        waits.push(await page.evaluate(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.currentSlide().advanceAfterMs));
       }
       assert.deepEqual(waits, [700, 400], "the slides keep the times they were shown");
     } finally {
@@ -234,7 +234,7 @@ export const slideParitySteps = [
     await page.waitForSelector("#slide-rehearse-dialog[open]");
     await page.click("#btn-slide-rehearse-no");
     await page.click('#slide-thumb-list [data-slide-idx="0"]');
-    assert.equal(await page.evaluate(() => window.__EASYOFFICE_SLIDE_CANVAS__.currentSlide().advanceAfterMs), undefined);
+    assert.equal(await page.evaluate(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.currentSlide().advanceAfterMs), undefined);
   }],
 
   ["the print preview of a deck puts 6 slides on an A4 page inside its margins, and a notes page holds the slide over its notes", async (page) => {
@@ -245,7 +245,7 @@ export const slideParitySteps = [
     await page.keyboard.press("Enter");
     await page.keyboard.type("세부 항목");
     await page.evaluate(() => {
-      window.__EASYOFFICE_SLIDE_CANVAS__.currentSlide().notes = "발표자 메모";
+      window.__CONSORSOFFICE_SLIDE_CANVAS__.currentSlide().notes = "발표자 메모";
       const dup = document.getElementById("btn-slide-duplicate");
       for (let i = 0; i < 6; i += 1) dup?.click();
     });
@@ -268,7 +268,7 @@ export const slideParitySteps = [
     await page.click("#btn-slide-footer-all");
     await page.waitForSelector("#slide-footer-dialog:not([open])", { state: "attached" });
 
-    await page.evaluate(() => window.__EASYOFFICE_PRINT_PREVIEW__.open());
+    await page.evaluate(() => window.__CONSORSOFFICE_PRINT_PREVIEW__.open());
     await page.waitForSelector("#print-preview-stage .print-preview-sheet");
     assert.equal(await page.evaluate(() => document.getElementById("pp-layout-group").hidden), false);
     await page.selectOption("#pp-layout", "handout6");
@@ -322,7 +322,7 @@ export const slideParitySteps = [
     assert.equal(outlineInfo.page, "1");
     await page.click("#btn-pp-close");
     await page.evaluate(() => document.querySelector('[data-studio-menu-cmd="studio-undo"]')?.click());
-    assert.equal(await page.evaluate(() => window.__EASYOFFICE_SLIDE_HANDOUT__.handoutHeaderFooter().header), "", "undo reverts handout header");
+    assert.equal(await page.evaluate(() => window.__CONSORSOFFICE_SLIDE_HANDOUT__.handoutHeaderFooter().header), "", "undo reverts handout header");
   }],
 
   ["slide media keeps its blob URL on pane leave and bfcache pagehide, and revokes it in WebKit on pagehide and reload", async (page) => {
@@ -336,7 +336,7 @@ export const slideParitySteps = [
       await page.setInputFiles("#slide-audio-file-input", { name, mimeType: "audio/wav", buffer: wavBytes });
       await page.waitForSelector('#slide-canvas-layer audio.slide-el-media[src^="blob:"]');
       return page.evaluate(() => {
-        const els = window.__EASYOFFICE_SLIDE_CANVAS__.getElements();
+        const els = window.__CONSORSOFFICE_SLIDE_CANVAS__.getElements();
         const el = els[els.length - 1];
         const players = document.querySelectorAll("#slide-canvas-layer audio.slide-el-media");
         const src = players[players.length - 1]?.getAttribute("src") || "";
@@ -359,15 +359,15 @@ export const slideParitySteps = [
 
     // Leaving the SLIDE pane (closeAll) and persisted bfcache pagehide keep the clip and blob URL alive.
     await page.evaluate(() => {
-      window.__EASYOFFICE_SLIDE_CANVAS__.onLeaveModule();
+      window.__CONSORSOFFICE_SLIDE_CANVAS__.onLeaveModule();
       window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
     });
-    assert.equal(await page.evaluate((id) => Boolean(window.__EASYOFFICE_SLIDE_MEDIA__.clipOf(id)), first.mediaId), true);
+    assert.equal(await page.evaluate((id) => Boolean(window.__CONSORSOFFICE_SLIDE_MEDIA__.clipOf(id)), first.mediaId), true);
     assert.equal(await probeAudioBlob(first.src), "loaded", "blob URL stays loadable after leave/bfcache");
 
     // Non-persisted pagehide clears the registry and WebKit refuses loading the revoked blob URL.
     await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: false })));
-    assert.equal(await page.evaluate((id) => window.__EASYOFFICE_SLIDE_MEDIA__.clipOf(id), first.mediaId), null);
+    assert.equal(await page.evaluate((id) => window.__CONSORSOFFICE_SLIDE_MEDIA__.clipOf(id), first.mediaId), null);
     assert.equal(await probeAudioBlob(first.src), "error", "revoked blob URL fails to load in WebKit");
 
     // Real WebKit page teardown (reload) fires pagehide and revokes active clip blob URLs automatically.
@@ -391,7 +391,7 @@ export const slideParitySteps = [
   // PD-443: 글꼴 크기 크게·작게, 취소선, 문자 간격, 전환 타이밍 and the previews, in real layout.
   ["글꼴 크기 크게 and 작게 resize the glyphs the browser lays out, with the keys and as one undo step", async (page) => {
     const id = await addBox(page, { text: "가나다라마바사", fontSizePt: 18 });
-    await page.evaluate((i) => window.__EASYOFFICE_SLIDE_CANVAS__.selectElement(i), id);
+    await page.evaluate((i) => window.__CONSORSOFFICE_SLIDE_CANVAS__.selectElement(i), id);
     const box = () => page.evaluate(() => {
       const node = document.querySelector("#slide-canvas-layer .slide-el-textbox");
       const range = document.createRange();
@@ -403,16 +403,16 @@ export const slideParitySteps = [
     const bigger = await box();
     assert.ok(parseFloat(bigger.size) > parseFloat(before.size), JSON.stringify([before, bigger]));
     assert.ok(bigger.width > before.width, "the text takes more room");
-    assert.equal(await page.evaluate(() => window.__EASYOFFICE_SLIDE_CANVAS__.getElements()[0].fontSizePt), 20);
+    assert.equal(await page.evaluate(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.getElements()[0].fontSizePt), 20);
     await act(page, "font-shrink");
     await act(page, "font-shrink");
-    assert.equal(await page.evaluate(() => window.__EASYOFFICE_SLIDE_CANVAS__.getElements()[0].fontSizePt), 16);
+    assert.equal(await page.evaluate(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.getElements()[0].fontSizePt), 16);
     assert.ok((await box()).width < before.width, "smaller than it began");
   }],
 
   ["취소선 draws a line through the text and 문자 간격 spreads and tightens the glyphs in real layout", async (page) => {
     const id = await addBox(page, { text: "ABCDEFGH", fontSizePt: 24 });
-    await page.evaluate((i) => window.__EASYOFFICE_SLIDE_CANVAS__.selectElement(i), id);
+    await page.evaluate((i) => window.__CONSORSOFFICE_SLIDE_CANVAS__.selectElement(i), id);
     const metrics = () => page.evaluate(() => {
       const node = document.querySelector("#slide-canvas-layer .slide-el-textbox");
       const range = document.createRange();
@@ -437,8 +437,8 @@ export const slideParitySteps = [
   ["기타 간격 and the selected text: only the selected glyphs are struck through and spread", async (page) => {
     const id = await addBox(page, { text: "ABCDEF", fontSizePt: 24 });
     await page.evaluate((i) => {
-      window.__EASYOFFICE_SLIDE_CANVAS__.selectElement(i);
-      window.__EASYOFFICE_SLIDE_CANVAS__.getElements()[0]._eoRunSelection = [1, 3];
+      window.__CONSORSOFFICE_SLIDE_CANVAS__.selectElement(i);
+      window.__CONSORSOFFICE_SLIDE_CANVAS__.getElements()[0]._eoRunSelection = [1, 3];
     }, id);
     await act(page, "font-strike");
     const runs = await page.evaluate(() => [...document.querySelectorAll("#slide-canvas-layer .slide-run")].map((r) => [r.textContent, getComputedStyle(r).textDecorationLine]));
@@ -448,14 +448,14 @@ export const slideParitySteps = [
     await page.selectOption("#slide-spacing-kind", "expanded");
     await page.fill("#slide-spacing-value", "4");
     await page.click("#btn-slide-spacing-ok");
-    const spacing = await page.evaluate(() => window.__EASYOFFICE_SLIDE_CANVAS__.getElements()[0].spc);
+    const spacing = await page.evaluate(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.getElements()[0].spc);
     assert.equal(spacing, 400, "no selection is left once the dialog took the focus, so the whole object takes it");
   }],
 
   ["전환 미리 보기 runs the slide's own CSS animation for its run time over the previous slide, then goes", async (page) => {
     await page.evaluate(() => document.getElementById("btn-add-slide")?.click());
     await page.evaluate(() => {
-      Object.assign(window.__EASYOFFICE_SLIDE_CANVAS__.currentSlide(), { transition: "wipe", transitionDir: "top", transitionMs: 1500 });
+      Object.assign(window.__CONSORSOFFICE_SLIDE_CANVAS__.currentSlide(), { transition: "wipe", transitionDir: "top", transitionMs: 1500 });
     });
     await act(page, "transition-preview");
     await page.waitForSelector("#slide-stage-box .slide-preview-layer");
@@ -469,13 +469,13 @@ export const slideParitySteps = [
     const layer = await rect(page, "#slide-stage-box .slide-preview-layer");
     assert.ok(Math.abs(layer.width - box.width) < 3 && Math.abs(layer.height - box.height) < 3, "the preview fills the stage");
     await page.waitForSelector("#slide-stage-box .slide-preview-layer", { state: "detached", timeout: 6000 });
-    assert.equal(await page.evaluate(() => window.__EASYOFFICE_SLIDE_CANVAS__.currentSlide().transitionMs), 1500, "nothing was written");
+    assert.equal(await page.evaluate(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.currentSlide().transitionMs), 1500, "nothing was written");
   }],
 
   ["애니메이션 미리 보기 plays the entrance effect with no click and takes the copy away", async (page) => {
     const id = await addBox(page, { text: "나타남" });
     await page.evaluate((i) => {
-      window.__EASYOFFICE_SLIDE_CANVAS__.currentSlide().anims = [{ target: i, class: "entrance", effect: "fade", start: "onClick", durationMs: 400, delayMs: 0, direction: "bottom" }];
+      window.__CONSORSOFFICE_SLIDE_CANVAS__.currentSlide().anims = [{ target: i, class: "entrance", effect: "fade", start: "onClick", durationMs: 400, delayMs: 0, direction: "bottom" }];
     }, id);
     await act(page, "anim-preview");
     await page.waitForSelector("#slide-stage-box .slide-preview-layer");
@@ -504,12 +504,12 @@ export const slideParitySteps = [
     assert.equal(await page.evaluate(() => document.getElementById("slide-trans-sound").value), "current");
     await page.click("#btn-slide-trans-ok");
     const slide = await page.evaluate(() => {
-      const s = window.__EASYOFFICE_SLIDE_CANVAS__.currentSlide();
-      const wire = window.__EASYOFFICE_SLIDE_CANVAS_CODEC__.serializeDeckPayload([s], document, (n) => n.textContent);
+      const s = window.__CONSORSOFFICE_SLIDE_CANVAS__.currentSlide();
+      const wire = window.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__.serializeDeckPayload([s], document, (n) => n.textContent);
       return { ms: s.transitionMs, name: s.transitionSound?.name, ref: wire.slides[0].transitionSound?.mediaRef, media: wire.media?.length };
     });
     assert.deepEqual(slide, { ms: 2250, name: "종소리", ref: "med-1", media: 1 });
-    await page.evaluate(() => window.__EASYOFFICE_SLIDE_RUN_ACT__("transition-dialog"));
+    await page.evaluate(() => window.__CONSORSOFFICE_SLIDE_RUN_ACT__("transition-dialog"));
     await page.fill("#slide-trans-duration", "61");
     await page.click("#btn-slide-trans-ok");
     assert.equal(await page.evaluate(() => document.getElementById("slide-trans-dialog").open), true, "61 seconds keeps the dialog open");

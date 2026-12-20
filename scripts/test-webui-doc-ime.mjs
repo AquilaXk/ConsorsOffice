@@ -19,7 +19,7 @@ async function open() {
   editor.appendChild(para);
   editor.focus();
   await flushAsyncTurns(10);
-  const history = () => h.host.__EASYOFFICE_WORKSPACE_HISTORY__;
+  const history = () => h.host.__CONSORSOFFICE_WORKSPACE_HISTORY__;
   const steps = () => history().sizes().undo;
   // The browser changes the text between `beforeinput` and `input`.
   const fire = (type, init = {}) => editor.dispatchEvent({ type, target: para, isComposing: false, ...init });
@@ -136,7 +136,7 @@ async function openWithSelection() {
   editor.focus();
   await flushAsyncTurns(10);
   const fire = (type, init = {}) => editor.dispatchEvent({ type, target: para, isComposing: false, ...init });
-  const steps = () => h.host.__EASYOFFICE_WORKSPACE_HISTORY__.sizes().undo;
+  const steps = () => h.host.__CONSORSOFFICE_WORKSPACE_HISTORY__.sizes().undo;
   return { ...h, editor, para, selection, fire, steps };
 }
 

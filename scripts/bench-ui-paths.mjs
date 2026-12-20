@@ -23,14 +23,14 @@ const MODULES = ["sheet-refs.js", "sheet-subtotal.js", "sheet-special-cells.js"]
 
 /** The three modules of the working tree, or of the git ref `ref` (written to a temporary directory and loaded from there). */
 function load(ref) {
-  const dir = ref ? fs.mkdtempSync(path.join(os.tmpdir(), "eo-bench-ui-")) : path.join(repo, "crates/easyoffice-app/ui");
+  const dir = ref ? fs.mkdtempSync(path.join(os.tmpdir(), "eo-bench-ui-")) : path.join(repo, "crates/consorsoffice-app/ui");
   const env = {};
   for (const name of MODULES) {
-    if (ref) fs.writeFileSync(path.join(dir, name), execFileSync("git", ["show", `${ref}:crates/easyoffice-app/ui/${name}`], { cwd: repo, maxBuffer: 1 << 26 }));
+    if (ref) fs.writeFileSync(path.join(dir, name), execFileSync("git", ["show", `${ref}:crates/consorsoffice-app/ui/${name}`], { cwd: repo, maxBuffer: 1 << 26 }));
     loadUiModule(path.join(dir, name), env);
   }
   if (ref) fs.rmSync(dir, { recursive: true, force: true });
-  return { refs: env.__EASYOFFICE_SHEET_REFS__, subtotal: env.__EASYOFFICE_SHEET_SUBTOTAL__, special: env.__EASYOFFICE_SHEET_SPECIAL_CELLS__ };
+  return { refs: env.__CONSORSOFFICE_SHEET_REFS__, subtotal: env.__CONSORSOFFICE_SHEET_SUBTOTAL__, special: env.__CONSORSOFFICE_SHEET_SPECIAL_CELLS__ };
 }
 
 const mine = load(null);

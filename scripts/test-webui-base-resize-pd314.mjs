@@ -6,7 +6,7 @@ import { createWorkspaceHarness } from "./webui-dom-harness.mjs";
 // PD-314: BASE datasheet row height, column width resize + best-fit, auto column width recalculation timing,
 // and scrollToItem / horizontal reveal padding for sticky chrome and oversized rows/columns.
 
-const UI = "../crates/easyoffice-app/ui/";
+const UI = "../crates/consorsoffice-app/ui/";
 const DEFAULT_ROW_PX = 24, HEAD_PX = 26, FOOT_PX = 24, CORNER_PX = 56;
 
 let curRowHeightPx = (_row) => DEFAULT_ROW_PX;
@@ -75,7 +75,7 @@ async function openBase() {
   root.hidden = false;
   root.__notifyResize = host.__notifyResize;
   const log = { undo: 0, feedback: [] };
-  const studio = host.__EASYOFFICE_CREATE_BASE_STUDIO__({
+  const studio = host.__CONSORSOFFICE_CREATE_BASE_STUDIO__({
     document, rootEl: root, invokeIpc: () => null, deliverExport: () => ({ ok: true }),
     setFeedback: (text) => log.feedback.push(text), recordUndo: () => { log.undo += 1; },
     captureUndo: () => ({}), commitUndo: () => { log.undo += 1; }, noteActivity: () => {},
@@ -113,7 +113,7 @@ const view = (root, h = 240, w = 640) => {
 
 test("model roundtrip & Fail-Closed bounds for field width (64..1200) and table rowHeight (20..400)", async () => {
   const { host } = await openBase();
-  const M = host.__EASYOFFICE_BASE_MODEL__;
+  const M = host.__CONSORSOFFICE_BASE_MODEL__;
   const st = M.createInitialBaseState();
   assert.equal(st.tables[0].rowHeight, undefined);
   assert.equal(st.tables[0].fields[0].width, undefined);

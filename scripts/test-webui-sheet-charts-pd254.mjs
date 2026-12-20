@@ -174,7 +174,7 @@ test("PD-254: 차트 삽입 대화상자에서 5종 벡터 SVG 차트(막대·�
     document.getElementById("sheet-chart-switch").checked = true;
   });
   assert.equal(switchedCard.querySelectorAll(".eo-chart-bar").length, 4);
-  assert.equal(host.__EASYOFFICE_SHEET_LAYOUT__.chartsOf("Sheet1")[0].switchRowCol, true);
+  assert.equal(host.__CONSORSOFFICE_SHEET_LAYOUT__.chartsOf("Sheet1")[0].switchRowCol, true);
 });
 
 test("PD-254: 원본 셀·수식 값 변경 시 차트 SVG가 실시간 갱신되고 다른 시트 참조도 반영한다", async () => {
@@ -206,7 +206,7 @@ test("PD-254: 원본 셀·수식 값 변경 시 차트 SVG가 실시간 갱신�
   assert.ok(after[0] > after[1], "B2(600) 변경 즉시 첫 막대가 B3(240)보다 커짐");
   assert.ok(after[3] > after[0], "수식 셀 B5(=600+240=840) 막대도 함께 갱신됨");
 
-  host.__EASYOFFICE_SHEET_LAYOUT__.setCharts("Sheet1", [
+  host.__CONSORSOFFICE_SHEET_LAYOUT__.setCharts("Sheet1", [
     {
       id: "chart-cross",
       chartType: "column",
@@ -243,7 +243,7 @@ test("PD-254: 부동 차트 카드 드래그 이동·리사이즈(anchor 동기�
   userClick(document.getElementById("btn-sheet-chart-ok"));
   await flushAsyncTurns(6);
 
-  const layoutApi = host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layoutApi = host.__CONSORSOFFICE_SHEET_LAYOUT__;
   const layer = document.getElementById("sheet-chart-layer");
   let card = layer.querySelector(".sheet-chart-card");
   const initialAnchor = structuredClone(layoutApi.chartsOf("Sheet1")[0].anchor);
@@ -343,8 +343,8 @@ test("PD-254: save-payload 직렬화·file-open 재적재 복원 및 office-prin
   userClick(document.getElementById("btn-sheet-chart-ok"));
   await flushAsyncTurns(6);
 
-  const saveApi = host.__EASYOFFICE_SAVE_PAYLOAD__;
-  const layoutBySheet = host.__EASYOFFICE_SHEET_LAYOUT__.getAll();
+  const saveApi = host.__CONSORSOFFICE_SAVE_PAYLOAD__;
+  const layoutBySheet = host.__CONSORSOFFICE_SHEET_LAYOUT__.getAll();
   const sheetsPayload = saveApi.buildSheetsPayload(
     ["Sheet1"],
     { Sheet1: { A1: { value: "분기", formula: "" }, B1: { value: "매출", formula: "" }, A2: { value: "1분기", formula: "" }, B2: { value: "120", formula: "" } } },
@@ -357,7 +357,7 @@ test("PD-254: save-payload 직렬화·file-open 재적재 복원 및 office-prin
   assert.equal(sheetsPayload[0].charts[0].title, "인쇄·저장 차트");
   assert.equal(sheetsPayload[0].charts[0].chartType, "column");
 
-  document.defaultView.__EASYOFFICE_NATIVE_MENU__("file:print");
+  document.defaultView.__CONSORSOFFICE_NATIVE_MENU__("file:print");
   await flushAsyncTurns(10);
   assert.equal(printedRoots.length, 1, "인쇄 명령 실행됨");
   const printRoot = printedRoots[0];
@@ -370,7 +370,7 @@ test("PD-254: save-payload 직렬화·file-open 재적재 복원 및 office-prin
 
   const reopened = await createWorkspaceHarness();
   await pickFile(reopened.document, makeFixtureFile("sales.xlsx", { sheets: sheetsPayload }), 30);
-  assert.equal(reopened.host.__EASYOFFICE_SHEET_LAYOUT__.chartsOf("Sheet1").length, 1, "file-open 후 차트 복원");
+  assert.equal(reopened.host.__CONSORSOFFICE_SHEET_LAYOUT__.chartsOf("Sheet1").length, 1, "file-open 후 차트 복원");
   assert.equal(reopened.document.getElementById("sheet-chart-layer").hidden, false);
   assert.equal(
     reopened.document.querySelector("#sheet-chart-layer .eo-chart-title")?.textContent,
@@ -386,8 +386,8 @@ test("PD-254: 코파일럿 sheet.chart 연동, 시트 보호 편집 거부, 차�
   await flushAsyncTurns(4);
   await seedQuarterlySheet(document);
 
-  const layoutApi = host.__EASYOFFICE_SHEET_LAYOUT__;
-  const copilotActions = host.__EASYOFFICE_CREATE_COPILOT_ACTIONS__({
+  const layoutApi = host.__CONSORSOFFICE_SHEET_LAYOUT__;
+  const copilotActions = host.__CONSORSOFFICE_CREATE_COPILOT_ACTIONS__({
     document,
     sheetDataStore: { Sheet1: { A1: { value: "분기", formula: "" }, B1: { value: "매출", formula: "" }, A2: { value: "1분기", formula: "" }, B2: { value: "120", formula: "" } } },
     sheetRowCounts: { Sheet1: 12 },

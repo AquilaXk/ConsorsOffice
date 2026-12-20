@@ -13,10 +13,10 @@ import { readText } from "./test-support/read-text.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..");
-const SESSION_EDIT_JS = new URL("../crates/easyoffice-app/ui/workspace-session-edit.js", import.meta.url);
-const SESSION_JS = new URL("../crates/easyoffice-app/ui/workspace-session.js", import.meta.url);
-const SHEET_INPUT_JS = new URL("../crates/easyoffice-app/ui/sheet-input.js", import.meta.url);
-const SHEET_POINT_JS = new URL("../crates/easyoffice-app/ui/sheet-point-ui.js", import.meta.url);
+const SESSION_EDIT_JS = new URL("../crates/consorsoffice-app/ui/workspace-session-edit.js", import.meta.url);
+const SESSION_JS = new URL("../crates/consorsoffice-app/ui/workspace-session.js", import.meta.url);
+const SHEET_INPUT_JS = new URL("../crates/consorsoffice-app/ui/sheet-input.js", import.meta.url);
+const SHEET_POINT_JS = new URL("../crates/consorsoffice-app/ui/sheet-point-ui.js", import.meta.url);
 
 const ev = (init = {}) => ({
   key: "",
@@ -31,7 +31,7 @@ const ev = (init = {}) => ({
 
 test("workspace-session latinKeyOf and shortcutComboFromEvent normalize Korean 2-beolsik and non-composing Process/Unidentified", () => {
   const env = loadUiModule(SESSION_JS, { navigator: { platform: "Win32" } });
-  const { latinKeyOf, shortcutComboFromEvent } = env.__EASYOFFICE_WORKSPACE_SESSION_UTILS__;
+  const { latinKeyOf, shortcutComboFromEvent } = env.__CONSORSOFFICE_WORKSPACE_SESSION_UTILS__;
   assert.equal(typeof latinKeyOf, "function");
 
   for (const [init, wantKey, wantCombo] of [
@@ -98,7 +98,7 @@ test("workspace-session handleShortcutKeydown ignores active composition even on
   const env = { navigator: { platform: "Win32" }, document: doc };
   loadUiModule(SESSION_EDIT_JS, env);
   loadUiModule(SESSION_JS, env);
-  const session = env.__EASYOFFICE_CREATE_WORKSPACE_SESSION__({
+  const session = env.__CONSORSOFFICE_CREATE_WORKSPACE_SESSION__({
     document: doc,
     shortcutBindings: [{ keys: "Ctrl+S", action: "studio-save" }],
     getActiveModule: () => "DOC",
@@ -186,19 +186,19 @@ test("host sheet-input fallback handles keyCode 229 with modifiers without works
   };
   const env = loadUiModule(SHEET_INPUT_JS, {
     document: doc,
-    __EASYOFFICE_SHEET_NAV__: { sheetStep: () => 0 },
-    __EASYOFFICE_CREATE_SHEET_CLIPBOARD__: () => ({ shiftFormula: (f) => f, clearRange: async () => {} }),
-    __EASYOFFICE_CREATE_SHEET_DIALOG_KIT__: () => ({}),
-    __EASYOFFICE_CREATE_SHEET_PASTE_UI__: () => ({ open: () => { openedPaste += 1; } }),
-    __EASYOFFICE_CREATE_SHEET_FILL_UI__: () => ({ updateHandle() {} }),
-    __EASYOFFICE_CREATE_SHEET_FILL_MENU__: () => ({ fillDirection: async () => false, actions: {} }),
-    __EASYOFFICE_CREATE_SHEET_POINT_UI__: () => ({ bind() {}, key: () => false, barKey: () => false, refresh() {}, editEnded() {} }),
-    __EASYOFFICE_SHEET_EDIT_BOX__: { createEditBox: () => ({ clear() {}, sync() {} }) },
-    __EASYOFFICE_CREATE_SHEET_SELECTION_CHROME__: () => ({ paintSelection() {}, refreshChrome() {} }),
-    __EASYOFFICE_CREATE_SHEET_MOUSE__: () => ({ onMouseDown() {}, onMouseOver() {}, onMouseMove() {}, onMouseUp() {}, onDblClick() {} }),
+    __CONSORSOFFICE_SHEET_NAV__: { sheetStep: () => 0 },
+    __CONSORSOFFICE_CREATE_SHEET_CLIPBOARD__: () => ({ shiftFormula: (f) => f, clearRange: async () => {} }),
+    __CONSORSOFFICE_CREATE_SHEET_DIALOG_KIT__: () => ({}),
+    __CONSORSOFFICE_CREATE_SHEET_PASTE_UI__: () => ({ open: () => { openedPaste += 1; } }),
+    __CONSORSOFFICE_CREATE_SHEET_FILL_UI__: () => ({ updateHandle() {} }),
+    __CONSORSOFFICE_CREATE_SHEET_FILL_MENU__: () => ({ fillDirection: async () => false, actions: {} }),
+    __CONSORSOFFICE_CREATE_SHEET_POINT_UI__: () => ({ bind() {}, key: () => false, barKey: () => false, refresh() {}, editEnded() {} }),
+    __CONSORSOFFICE_SHEET_EDIT_BOX__: { createEditBox: () => ({ clear() {}, sync() {} }) },
+    __CONSORSOFFICE_CREATE_SHEET_SELECTION_CHROME__: () => ({ paintSelection() {}, refreshChrome() {} }),
+    __CONSORSOFFICE_CREATE_SHEET_MOUSE__: () => ({ onMouseDown() {}, onMouseOver() {}, onMouseMove() {}, onMouseUp() {}, onDblClick() {} }),
   });
   const stateMap = new WeakMap([[td, { mode: null, userEdited: false }]]);
-  const input = env.__EASYOFFICE_CREATE_SHEET_INPUT__({
+  const input = env.__CONSORSOFFICE_CREATE_SHEET_INPUT__({
     document: doc,
     grid: {
       getTdAt: () => td,
@@ -276,9 +276,9 @@ test("host sheet-point-ui cycles formula reference on Cmd+ㅅ (KeyT) in cell and
 
   // Standalone sheet-point-ui fallback without workspace-session utils
   const env = {};
-  loadUiModule(new URL("../crates/easyoffice-app/ui/sheet-ref-tokens.js", import.meta.url), env);
-  loadUiModule(new URL("../crates/easyoffice-app/ui/sheet-refs.js", import.meta.url), env);
-  loadUiModule(new URL("../crates/easyoffice-app/ui/sheet-formula-point.js", import.meta.url), env);
+  loadUiModule(new URL("../crates/consorsoffice-app/ui/sheet-ref-tokens.js", import.meta.url), env);
+  loadUiModule(new URL("../crates/consorsoffice-app/ui/sheet-refs.js", import.meta.url), env);
+  loadUiModule(new URL("../crates/consorsoffice-app/ui/sheet-formula-point.js", import.meta.url), env);
   loadUiModule(SHEET_POINT_JS, env);
   const barListeners = {};
   const bar = {
@@ -290,7 +290,7 @@ test("host sheet-point-ui cycles formula reference on Cmd+ㅅ (KeyT) in cell and
     addEventListener(type, fn) { (barListeners[type] ??= []).push(fn); },
   };
   const doc = { activeElement: bar, getElementById: (id) => (id === "formula-input" ? bar : null) };
-  const pointUi = env.__EASYOFFICE_CREATE_SHEET_POINT_UI__({
+  const pointUi = env.__CONSORSOFFICE_CREATE_SHEET_POINT_UI__({
     document: doc,
     grid: { ensureVisible() {}, tdAt: () => null },
     feedback() {},
@@ -445,7 +445,7 @@ test("hwp-studio shortcut-map and global-shortcuts normalize Korean 2-beolsik an
   }
 });
 
-const BUILT_ASSETS = path.join(REPO, "crates/easyoffice-app/ui/hwp-studio/assets");
+const BUILT_ASSETS = path.join(REPO, "crates/consorsoffice-app/ui/hwp-studio/assets");
 test("built hwp-studio bundle includes AltGraph and physicalLatinKey normalization", { skip: !fs.existsSync(BUILT_ASSETS) }, () => {
   const bundle = fs
     .readdirSync(BUILT_ASSETS)

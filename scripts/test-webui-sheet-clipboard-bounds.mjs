@@ -31,7 +31,7 @@ async function open() {
       return { documentElement: root };
     }
   };
-  return { h, win, parses: () => domParses, api: win.__EASYOFFICE_SHEET_CLIP_HTML__, codec: win.__EASYOFFICE_SHEET_STYLE_CODEC__ };
+  return { h, win, parses: () => domParses, api: win.__CONSORSOFFICE_SHEET_CLIP_HTML__, codec: win.__CONSORSOFFICE_SHEET_STYLE_CODEC__ };
 }
 
 const parseWith = (ctx, html) => ctx.api.parseClipboardHtml(html, { styleFromPayload: ctx.codec.styleFromPayload });
@@ -125,7 +125,7 @@ test("style sheets over the bounds are refused whole, with the reason", async ()
 
 test("more merges than a sheet holds are refused whole", async () => {
   const ctx = await open();
-  const max = ctx.win.__EASYOFFICE_SHEET_LAYOUT__.MAX_MERGES;
+  const max = ctx.win.__CONSORSOFFICE_SHEET_LAYOUT__.MAX_MERGES;
   const rows = "<tr><td colspan=2>x</td></tr>".repeat(max + 1);
   const out = parseWith(ctx, `<table>${rows}</table>`);
   assert.deepEqual(out, { refused: "merges" });
@@ -133,8 +133,8 @@ test("more merges than a sheet holds are refused whole", async () => {
 
 test("a paste of a block that would write more merges or cells than the bound is refused", async () => {
   const { win } = await open();
-  const core = win.__EASYOFFICE_SHEET_PASTE_CORE__;
-  const max = win.__EASYOFFICE_SHEET_LAYOUT__.MAX_MERGES;
+  const core = win.__CONSORSOFFICE_SHEET_PASTE_CORE__;
+  const max = win.__CONSORSOFFICE_SHEET_LAYOUT__.MAX_MERGES;
   const grid = { MAX_ROWS: 1048576, MAX_COLS: 16384, DEFAULT_COL_W: 96, refOf: (r, c) => r + ":" + c };
   const one = { rows: null, rich: true, c1: 0, cols: 2, cells: [[{ value: "a", formula: "" }, null]], widths: [], merges: [{ r1: 0, c1: 0, r2: 0, c2: 1 }] };
   const target = { r1: 1, c1: 1, r2: max + 1, c2: 2 };
@@ -149,7 +149,7 @@ test("a paste of a block that would write more merges or cells than the bound is
 
 test("the layout takes the merges of a block in one pass and one version step", async () => {
   const { win } = await open();
-  const layout = win.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = win.__CONSORSOFFICE_SHEET_LAYOUT__;
   const list = Array.from({ length: 60000 }, (_, i) => ({ r1: i * 2 + 1, c1: 1, r2: i * 2 + 1, c2: 2 }));
   const before = layout.version();
   layout.addMerges("한도", list);

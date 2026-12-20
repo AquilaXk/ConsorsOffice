@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { paste, pixelsAt, sheetGridMetrics } from "./support.mjs";
 
-const pxToPt = (page, px) => page.evaluate((v) => window.__EASYOFFICE_SHEET_ROW_HEIGHT__.pxToPt(v), px);
+const pxToPt = (page, px) => page.evaluate((v) => window.__CONSORSOFFICE_SHEET_ROW_HEIGHT__.pxToPt(v), px);
 
 // The sheet steps of the WebKit suite: what a real browser does that the test doubles of `scripts/test-*.mjs` do not
 // (a NodeList without array methods, real focus, real key and mouse input, layout measured by the engine).
@@ -51,7 +51,7 @@ async function drawOutlines(page) {
     await page.keyboard.type(value);
     await page.keyboard.press("Enter");
   }
-  await page.evaluate((edge) => window.__EASYOFFICE_SHEET_RULES__.set("Sheet1", {
+  await page.evaluate((edge) => window.__CONSORSOFFICE_SHEET_RULES__.set("Sheet1", {
     cf: [{ r: "B8:B9", t: "cellIs", op: "greaterThan", a: "3", b: "", stop: false, fl: 0, bd: { t: edge, r: edge, b: edge, l: edge } }],
     dv: [],
   }), RED_EDGE);
@@ -87,7 +87,7 @@ const edgePoints = (page, outline, scale) =>
 
 async function assertOutlinesPainted(page, scale, label) {
   for (const theme of ["light", "dark"]) {
-    await page.evaluate((mode) => window.__EASYOFFICE_THEME__.setMode(mode), theme);
+    await page.evaluate((mode) => window.__CONSORSOFFICE_THEME__.setMode(mode), theme);
     await page.waitForFunction((mode) => document.documentElement.dataset.themeEffective === mode, theme);
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     for (const outline of OUTLINES) {
@@ -190,7 +190,7 @@ export const sheetSteps = [
     assert.equal(await cellText(page, "E5"), "=SUM(2:4", "a second drag replaces the reference");
     assert.equal(await page.textContent("#status-sheet-mode"), "참조");
     assert.equal(await rowHeight(2), beforeRow, "the middle of a row header points, it does not resize");
-    assert.equal(await page.evaluate(() => window.__EASYOFFICE_SHEET_LAYOUT__.rowHeightsOf("Sheet1")?.size || 0), 0, "no row height was set");
+    assert.equal(await page.evaluate(() => window.__CONSORSOFFICE_SHEET_LAYOUT__.rowHeightsOf("Sheet1")?.size || 0), 0, "no row height was set");
     await page.keyboard.press("Escape");
     // The narrow band on the bottom edge still resizes the row.
     const edge = await page.locator('#pane-sheet tbody tr[data-row="2"] .row-resizer').boundingBox();
@@ -199,12 +199,12 @@ export const sheetSteps = [
     await page.mouse.down();
     await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2 + 8, { steps: 4 });
     await page.mouse.up();
-    await page.waitForFunction((want) => window.__EASYOFFICE_SHEET_LAYOUT__.rowHeightsOf("Sheet1")?.get(2) === want, await pxToPt(page, rowH + 8));
+    await page.waitForFunction((want) => window.__CONSORSOFFICE_SHEET_LAYOUT__.rowHeightsOf("Sheet1")?.get(2) === want, await pxToPt(page, rowH + 8));
     assert.ok((await rowHeight(2)) > beforeRow, "the edge drag makes the row taller");
   }],
 
   ["a click on a merged cell while a formula is typed writes the whole merged range (PD-296)", async (page) => {
-    await page.evaluate(() => window.__EASYOFFICE_SHEET_LAYOUT__.addMerge("Sheet1", 8, 3, 9, 4));
+    await page.evaluate(() => window.__CONSORSOFFICE_SHEET_LAYOUT__.addMerge("Sheet1", 8, 3, 9, 4));
     await page.click(td("B12"));
     await page.keyboard.type("=SUM(");
     await page.click(td("D9"));
@@ -219,7 +219,7 @@ export const sheetSteps = [
     await page.click(td("A1"));
     await paste(page, { "text/plain": asText(rows) });
     await page.waitForFunction(() => document.querySelector('#pane-sheet td[data-cell="D5"]')?.textContent === "4");
-    await page.evaluate(() => window.__EASYOFFICE_SHEET_LAYOUT__.setTables("Sheet1", [{ name: "표1", range: "A1:D5", header: true, totals: false, columns: ["지역", "분기", "매출", "배수"], style: "TableStyleMedium2", rowStripes: true }]));
+    await page.evaluate(() => window.__CONSORSOFFICE_SHEET_LAYOUT__.setTables("Sheet1", [{ name: "표1", range: "A1:D5", header: true, totals: false, columns: ["지역", "분기", "매출", "배수"], style: "TableStyleMedium2", rowStripes: true }]));
     const shows = (ref, text) => page.waitForFunction(([r, t]) => document.querySelector(`#pane-sheet td[data-cell="${r}"]`)?.textContent === t, [ref, text], { timeout: 5000 });
     const formulaOf = (ref) => page.$eval(td(ref), (el) => el.dataset.formula);
     // The whole data of a column, dragged with the real mouse from outside the table.
@@ -322,14 +322,14 @@ export const sheetSteps = [
       await page.keyboard.press("Enter");
     }
     const outline = { t: "thin:ff0000", r: "thin:ff0000", b: "thin:ff0000", l: "thin:ff0000" };
-    await page.evaluate((bd) => window.__EASYOFFICE_SHEET_RULES__.set("Sheet1", { cf: [{ r: "G10:G11", t: "cellIs", op: "greaterThan", a: "3", b: "", stop: false, fl: 0, bd }], dv: [] }), outline);
+    await page.evaluate((bd) => window.__CONSORSOFFICE_SHEET_RULES__.set("Sheet1", { cf: [{ r: "G10:G11", t: "cellIs", op: "greaterThan", a: "3", b: "", stop: false, fl: 0, bd }], dv: [] }), outline);
     const color = (ref, prop) => page.$eval(td(ref), (el, name) => getComputedStyle(el)[name], prop);
     await page.waitForFunction(() => getComputedStyle(document.querySelector('#pane-sheet td[data-cell="G11"]')).borderRightColor === "rgb(255, 0, 0)", null, { timeout: 5000 });
     assert.equal(await color("G10", "borderBottomColor"), RED, "the top edge of G11 sits in the slot of the cell above");
     assert.equal(await color("F11", "borderRightColor"), RED, "and its left edge in the slot of the cell before it");
     assert.equal(await color("G11", "borderBottomColor"), RED);
     assert.notEqual(await color("G10", "borderRightColor"), RED, "G10 is not greater than 3");
-    await page.evaluate(() => window.__EASYOFFICE_SHEET_RULES__.replaceAll({}));
+    await page.evaluate(() => window.__CONSORSOFFICE_SHEET_RULES__.replaceAll({}));
     await page.waitForFunction(() => getComputedStyle(document.querySelector('#pane-sheet td[data-cell="G11"]')).borderRightColor !== "rgb(255, 0, 0)", null, { timeout: 5000 });
     assert.notEqual(await color("G10", "borderBottomColor"), RED, "replacing the rules takes the edges off");
   }],
@@ -354,19 +354,19 @@ export const sheetSteps = [
     await page.click(td("B2"));
     await page.keyboard.press(process.platform === "darwin" ? "Meta+A" : "Control+A");
     await drag(dragAll);
-    await page.waitForFunction((want) => window.__EASYOFFICE_SHEET_LAYOUT__.defaultRowHeightOf("Sheet1") === want, defaultPt);
+    await page.waitForFunction((want) => window.__CONSORSOFFICE_SHEET_LAYOUT__.defaultRowHeightOf("Sheet1") === want, defaultPt);
     assert.equal(await height("B3"), defaultPx);
     assert.equal(await height("B9"), defaultPx, "every row, not the pressed one only");
     assert.equal((await top("B9")) - (await top("B3")), 6 * defaultPx, "the rows are stacked at the default height");
-    assert.deepEqual(await page.evaluate(() => window.__EASYOFFICE_SHEET_LAYOUT__.getAll().Sheet1), { defaultRowHeight: [defaultPt] });
+    assert.deepEqual(await page.evaluate(() => window.__CONSORSOFFICE_SHEET_LAYOUT__.getAll().Sheet1), { defaultRowHeight: [defaultPt] });
     // Without every row selected the same drag sets that row only.
     const rowDrag = 20;
     await page.click(td("B2"));
     await drag(rowDrag);
-    await page.waitForFunction(() => window.__EASYOFFICE_SHEET_LAYOUT__.rowHeightsOf("Sheet1")?.has(3));
+    await page.waitForFunction(() => window.__CONSORSOFFICE_SHEET_LAYOUT__.rowHeightsOf("Sheet1")?.has(3));
     assert.equal(await height("B3"), defaultPx + rowDrag);
     assert.equal(await height("B4"), defaultPx);
-    assert.equal(await page.evaluate(() => window.__EASYOFFICE_SHEET_LAYOUT__.defaultRowHeightOf("Sheet1")), defaultPt);
+    assert.equal(await page.evaluate(() => window.__CONSORSOFFICE_SHEET_LAYOUT__.defaultRowHeightOf("Sheet1")), defaultPt);
   }],
 
   ["Ctrl+PageUp and Ctrl+PageDown move between the sheets with the real keyboard, Option+Arrow does on a Mac (PD-291)", async (page) => {
@@ -465,7 +465,7 @@ export const sheetSteps = [
     await page.click(td("C4"));
     const inserted = await page.evaluate(async (base64) => {
       const bytes = Uint8Array.from(atob(base64), (ch) => ch.charCodeAt(0));
-      return (await window.__EASYOFFICE_SHEET_MEDIA__.insertPictureFromBytes(bytes, "점.png")).ok;
+      return (await window.__CONSORSOFFICE_SHEET_MEDIA__.insertPictureFromBytes(bytes, "점.png")).ok;
     }, ONE_PIXEL_PNG);
     assert.equal(inserted, true);
     await page.waitForSelector(".sheet-image-card");
@@ -490,7 +490,7 @@ export const sheetSteps = [
     const rowDrag = 58;
     await page.click(td("B2"));
     await drag(2, rowDrag);
-    await page.waitForFunction((want) => window.__EASYOFFICE_SHEET_LAYOUT__.rowHeightsOf("Sheet1")?.get(2) === want, await pxToPt(page, rowH + rowDrag));
+    await page.waitForFunction((want) => window.__CONSORSOFFICE_SHEET_LAYOUT__.rowHeightsOf("Sheet1")?.get(2) === want, await pxToPt(page, rowH + rowDrag));
     const taller = await edges();
     assert.equal(taller.cellTop - before.cellTop, rowDrag);
     assert.deepEqual([taller.dx, taller.dy], [before.dx, before.dy], "and stays on it");
@@ -499,7 +499,7 @@ export const sheetSteps = [
     await page.click(td("B2"));
     await page.keyboard.press(process.platform === "darwin" ? "Meta+A" : "Control+A");
     await drag(3, defaultDrag);
-    await page.waitForFunction((want) => window.__EASYOFFICE_SHEET_LAYOUT__.defaultRowHeightOf("Sheet1") === want, await pxToPt(page, rowH + defaultDrag));
+    await page.waitForFunction((want) => window.__CONSORSOFFICE_SHEET_LAYOUT__.defaultRowHeightOf("Sheet1") === want, await pxToPt(page, rowH + defaultDrag));
     const tallest = await edges();
     assert.equal(tallest.cellTop - before.cellTop, 3 * defaultDrag);
     assert.deepEqual([tallest.dx, tallest.dy], [before.dx, before.dy], "the default row height moves it as well");
@@ -515,9 +515,9 @@ export const sheetSteps = [
       canvas.height = 60;
       canvas.getContext("2d").fillRect(0, 0, 120, 60);
       const b64 = canvas.toDataURL("image/png").split(",")[1];
-      await window.__EASYOFFICE_SHEET_MEDIA__.insertPictureFromBytes(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), "면.png");
+      await window.__CONSORSOFFICE_SHEET_MEDIA__.insertPictureFromBytes(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), "면.png");
       const emu = { colOffEmu: 0, rowOffEmu: 0, toColOffEmu: 0, toRowOffEmu: 0 };
-      window.__EASYOFFICE_SHEET_LAYOUT__.setCharts("Sheet1", [{
+      window.__CONSORSOFFICE_SHEET_LAYOUT__.setCharts("Sheet1", [{
         id: "c1", chartType: "column", title: "합계", dataRange: "A1:B3", switchRowCol: false, legend: "right",
         anchor: { fromCol: 5, fromRow: 3, toCol: 9, toRow: 12, ...emu, left: 320, top: 66, width: 256, height: 198 },
       }]);
@@ -544,7 +544,7 @@ export const sheetSteps = [
     const grow = 16;
     await page.click(td("A1"));
     await drag(5, grow);
-    await page.waitForFunction(() => window.__EASYOFFICE_SHEET_LAYOUT__.rowHeightsOf("Sheet1")?.has(5));
+    await page.waitForFunction(() => window.__CONSORSOFFICE_SHEET_LAYOUT__.rowHeightsOf("Sheet1")?.has(5));
     const taller = await sizes();
     assert.equal(taller.picture.height, 60 + grow, "the picture grows with the row");
     assert.equal(taller.chart.height, 9 * rowH + grow, "and so does the chart");
@@ -563,7 +563,7 @@ export const sheetSteps = [
     await page.evaluate(() => {
       const emu = { colOffEmu: 0, rowOffEmu: 0, toColOffEmu: 0, toRowOffEmu: 0 };
       const base = { chartType: "column", title: "", dataRange: "A1:B3", switchRowCol: false, legend: "right" };
-      window.__EASYOFFICE_SHEET_LAYOUT__.setCharts("Sheet1", [
+      window.__CONSORSOFFICE_SHEET_LAYOUT__.setCharts("Sheet1", [
         { ...base, id: "two", anchor: { fromCol: 5, fromRow: 3, toCol: 9, toRow: 12, ...emu, left: 360, top: 66, width: 288, height: 198 } },
         { ...base, id: "one", anchor: { fromCol: 5, fromRow: 15, toCol: 9, toRow: 20, ...emu, left: 360, top: 330, width: 288, height: 132, editAs: "oneCell" } },
       ]);
@@ -573,7 +573,7 @@ export const sheetSteps = [
     const place = () => page.evaluate(() => {
       const startCell = (anchor) => `${String.fromCharCode(65 + anchor.fromCol)}${anchor.fromRow + 1}`;
       const measure = (id) => {
-        const anchor = window.__EASYOFFICE_SHEET_LAYOUT__.chartsOf("Sheet1").find((c) => c.id === id).anchor;
+        const anchor = window.__CONSORSOFFICE_SHEET_LAYOUT__.chartsOf("Sheet1").find((c) => c.id === id).anchor;
         const card = document.querySelector(`.sheet-chart-card[data-chart-id="${id}"]`).getBoundingClientRect();
         const cell = document.querySelector(`#pane-sheet td[data-cell="${startCell(anchor)}"]`).getBoundingClientRect();
         return { cell: startCell(anchor), dx: Math.round(card.left - cell.left), dy: Math.round(card.top - cell.top), width: Math.round(card.width), height: Math.round(card.height) };
@@ -584,7 +584,7 @@ export const sheetSteps = [
     // The engine's answer is in the layout and the page has drawn the cards on it.
     const settled = (two, one) => page.waitForFunction(([wantTwo, wantOne]) => {
       const startCell = (id) => {
-        const a = window.__EASYOFFICE_SHEET_LAYOUT__.chartsOf("Sheet1").find((c) => c.id === id).anchor;
+        const a = window.__CONSORSOFFICE_SHEET_LAYOUT__.chartsOf("Sheet1").find((c) => c.id === id).anchor;
         return `${String.fromCharCode(65 + a.fromCol)}${a.fromRow + 1}`;
       };
       const drawn = (id, cell) => {
@@ -633,14 +633,14 @@ export const sheetSteps = [
       const emu = { colOffEmu: 0, rowOffEmu: 0, toColOffEmu: 0, toRowOffEmu: 0 };
       const anchor = { fromCol: 1, fromRow: 1, toCol: 4, toRow: 6, ...emu, left: 72, top: 22, width: 216, height: 110 };
       const base = { chartType: "line", title: "", switchRowCol: false, legend: "right", anchor };
-      window.__EASYOFFICE_SHEET_LAYOUT__.setCharts(sheet, [
+      window.__CONSORSOFFICE_SHEET_LAYOUT__.setCharts(sheet, [
         { ...base, id: "far", dataRange: "Sheet1!$A$1:$B$5", series: [{ name: "x", nameRef: "Sheet1!$B$1", categoriesRef: "Sheet1!$A$2:$A$5", valuesRef: "Sheet1!$B$2:$B$5" }] },
         { ...base, id: "own", dataRange: "A1:B3", series: [{ name: "y", valuesRef: "B2:B3" }] },
       ]);
     }, far);
     await page.click(`#sheet-tab-bar .sheet-tab-btn[data-sheet-tab="Sheet1"]`);
     await page.waitForFunction(() => document.querySelector("#sheet-tab-bar .sheet-tab-btn.active")?.dataset.sheetTab === "Sheet1");
-    const refs = () => page.evaluate((sheet) => window.__EASYOFFICE_SHEET_LAYOUT__.chartsOf(sheet).map((c) => [c.dataRange, c.series[0].nameRef ?? "", c.series[0].categoriesRef ?? "", c.series[0].valuesRef]), far);
+    const refs = () => page.evaluate((sheet) => window.__CONSORSOFFICE_SHEET_LAYOUT__.chartsOf(sheet).map((c) => [c.dataRange, c.series[0].nameRef ?? "", c.series[0].categoriesRef ?? "", c.series[0].valuesRef]), far);
     const act = (name) => page.evaluate((a) => document.querySelector(`.md-item[data-sheet-act="${a}"]`).click(), name);
     const start = [["Sheet1!$A$1:$B$5", "Sheet1!$B$1", "Sheet1!$A$2:$A$5", "Sheet1!$B$2:$B$5"], ["A1:B3", "", "", "B2:B3"]];
     assert.deepEqual(await refs(), start);
@@ -648,19 +648,19 @@ export const sheetSteps = [
     // A row above row 3: the ranges that cross it grow by one, the one that sits above stays, the own ranges are the other sheet's.
     await page.click(td("A3"));
     await act("row-insert-above");
-    await page.waitForFunction((want) => JSON.stringify(window.__EASYOFFICE_SHEET_LAYOUT__.chartsOf(want.sheet)[0].series[0].valuesRef) === JSON.stringify(want.values), { sheet: far, values: "Sheet1!$B$2:$B$6" });
+    await page.waitForFunction((want) => JSON.stringify(window.__CONSORSOFFICE_SHEET_LAYOUT__.chartsOf(want.sheet)[0].series[0].valuesRef) === JSON.stringify(want.values), { sheet: far, values: "Sheet1!$B$2:$B$6" });
     assert.deepEqual(await refs(), [["Sheet1!$A$1:$B$6", "Sheet1!$B$1", "Sheet1!$A$2:$A$6", "Sheet1!$B$2:$B$6"], start[1]]);
 
     // One undo gives the cells and the ranges of the other sheet back at once.
     await page.click(td("A1"));
     await page.keyboard.press("Control+z");
-    await page.waitForFunction((want) => window.__EASYOFFICE_SHEET_LAYOUT__.chartsOf(want.sheet)[0].series[0].valuesRef === want.values, { sheet: far, values: "Sheet1!$B$2:$B$5" });
+    await page.waitForFunction((want) => window.__CONSORSOFFICE_SHEET_LAYOUT__.chartsOf(want.sheet)[0].series[0].valuesRef === want.values, { sheet: far, values: "Sheet1!$B$2:$B$5" });
     assert.deepEqual(await refs(), start);
 
     // A column before B: the ranges that start at B and after move right, whole.
     await page.click(td("B1"));
     await act("col-insert-left");
-    await page.waitForFunction((want) => window.__EASYOFFICE_SHEET_LAYOUT__.chartsOf(want.sheet)[0].dataRange === want.range, { sheet: far, range: "Sheet1!$A$1:$C$5" });
+    await page.waitForFunction((want) => window.__CONSORSOFFICE_SHEET_LAYOUT__.chartsOf(want.sheet)[0].dataRange === want.range, { sheet: far, range: "Sheet1!$A$1:$C$5" });
     assert.deepEqual(await refs(), [["Sheet1!$A$1:$C$5", "Sheet1!$C$1", "Sheet1!$A$2:$A$5", "Sheet1!$C$2:$C$5"], start[1]]);
   }],
 
@@ -705,11 +705,11 @@ export const sheetSteps = [
     };
     const shows = (ref, text) => page.waitForFunction(([r, t]) => document.querySelector(`#pane-sheet td[data-cell="${r}"]`)?.textContent === t, [ref, text], { timeout: 5000 });
     // The pivot table: region down, quarter across, the sum of the sales. It lands on a new sheet of its own.
-    await page.evaluate(() => window.__EASYOFFICE_SHEET_PIVOT__.openPivotDialog());
+    await page.evaluate(() => window.__CONSORSOFFICE_SHEET_PIVOT__.openPivotDialog());
     assert.equal(await page.inputValue("#sheet-pivot-range"), "A1:C5");
     await page.selectOption("#sheet-pivot-col-select", "1");
     await page.click("#btn-sheet-pivot-apply");
-    await page.waitForFunction(() => window.__EASYOFFICE_SHEET_LAYOUT__.pivotsOf(document.querySelector("#sheet-tab-bar .sheet-tab-btn.active")?.dataset.sheetTab).length === 1);
+    await page.waitForFunction(() => window.__CONSORSOFFICE_SHEET_LAYOUT__.pivotsOf(document.querySelector("#sheet-tab-bar .sheet-tab-btn.active")?.dataset.sheetTab).length === 1);
     const report = await tab();
     assert.notEqual(report, "Sheet1", "the pivot table is on its own sheet");
     // Formulas outside the table: the grand total, a region, a region and a quarter, and what is not in the table.
@@ -731,13 +731,13 @@ export const sheetSteps = [
     await enter("C2", "110");
     await page.click(`#sheet-tab-bar .sheet-tab-btn[data-sheet-tab="${report}"]`);
     await page.waitForFunction(() => document.querySelector('#pane-sheet td[data-cell="H2"]') !== null);
-    await page.evaluate(() => window.__EASYOFFICE_SHEET_PIVOT__.refreshAllPivots());
+    await page.evaluate(() => window.__CONSORSOFFICE_SHEET_PIVOT__.refreshAllPivots());
     await shows("H2", "142");
     await shows("H4", "130");
     assert.equal(await cellText(page, "H5"), "7");
     // The pivot table is deleted: the formulas have nothing to read.
     await page.click(td("A1"));
-    await page.evaluate(() => window.__EASYOFFICE_SHEET_PIVOT__.deletePivot());
+    await page.evaluate(() => window.__CONSORSOFFICE_SHEET_PIVOT__.deletePivot());
     await shows("H2", "#REF!");
     await shows("H4", "#REF!");
   }],
@@ -747,13 +747,13 @@ export const sheetSteps = [
     await page.click(td("A1"));
     await paste(page, { "text/plain": asText(rows) });
     await page.waitForFunction(() => document.querySelector('#pane-sheet td[data-cell="C5"]')?.textContent === "7");
-    await page.evaluate(() => window.__EASYOFFICE_SHEET_PIVOT__.openPivotDialog());
+    await page.evaluate(() => window.__CONSORSOFFICE_SHEET_PIVOT__.openPivotDialog());
     await page.click("#btn-sheet-pivot-apply");
-    await page.waitForFunction(() => window.__EASYOFFICE_SHEET_LAYOUT__.pivotsOf(document.querySelector("#sheet-tab-bar .sheet-tab-btn.active")?.dataset.sheetTab).length === 1);
+    await page.waitForFunction(() => window.__CONSORSOFFICE_SHEET_LAYOUT__.pivotsOf(document.querySelector("#sheet-tab-bar .sheet-tab-btn.active")?.dataset.sheetTab).length === 1);
     // A second pivot table with a name of 171 Korean letters (over 512 bytes) and a filter item of 300 letters, the way a long cell
     // reaches a filter. It lies where A20 is.
     const kept = await page.evaluate(() => {
-      const layout = window.__EASYOFFICE_SHEET_LAYOUT__;
+      const layout = window.__CONSORSOFFICE_SHEET_LAYOUT__;
       const sheet = document.querySelector("#sheet-tab-bar .sheet-tab-btn.active").dataset.sheetTab;
       const [first] = layout.pivotsOf(sheet);
       const long = { ...first, name: "가".repeat(171), location: "A20:D23", filters: [{ col: 0, values: ["East", "West", "가".repeat(300)], blank: false }] };
@@ -788,11 +788,11 @@ export const sheetSteps = [
       await page.keyboard.type(value);
       await page.keyboard.press("Enter");
     }
-    await page.evaluate(() => window.__EASYOFFICE_SHEET_RULES__.set("Sheet1", { cf: [{ r: "B2:B3", t: "cellIs", op: "greaterThan", a: "3", b: "", stop: false, fl: 1, bg: "#ffc7ce", fg: "#9c0006" }], dv: [] }));
+    await page.evaluate(() => window.__CONSORSOFFICE_SHEET_RULES__.set("Sheet1", { cf: [{ r: "B2:B3", t: "cellIs", op: "greaterThan", a: "3", b: "", stop: false, fl: 1, bg: "#ffc7ce", fg: "#9c0006" }], dv: [] }));
     await page.waitForFunction(() => document.querySelector('#pane-sheet td[data-cell="B3"]').style.getPropertyValue("--cf-bg") === "#ffc7ce", null, { timeout: 5000 });
     await page.evaluate(() => {
       window.print = () => {};
-      window.__EASYOFFICE_NATIVE_MENU__("file:print");
+      window.__CONSORSOFFICE_NATIVE_MENU__("file:print");
     });
     await page.waitForSelector("#eo-print-root td", { state: "attached" });
     const printed = await page.$$eval("#eo-print-root td", (cells) => cells.map((c) => ({ text: c.textContent, fill: getComputedStyle(c).backgroundColor, color: getComputedStyle(c).color, bold: c.classList.contains("eo-print-b") })));
@@ -809,7 +809,7 @@ export const sheetSteps = [
       await page.keyboard.type(value);
       await page.keyboard.press("Enter");
     }
-    await page.evaluate(() => window.__EASYOFFICE_SHEET_RULES__.set("Sheet1", {
+    await page.evaluate(() => window.__CONSORSOFFICE_SHEET_RULES__.set("Sheet1", {
       cf: [
         { r: "B2:B4", t: "bar", min: { k: "num", v: "0" }, max: { k: "max", v: "" }, pos: "#638ec6", neg: "#ff0000", grad: false, show: true, stop: false },
         { r: "D2:D4", t: "icons", set: "3Arrows", th: [{ k: "num", v: "0" }, { k: "num", v: "15" }, { k: "num", v: "30" }], rev: false, show: false, stop: false },
@@ -819,7 +819,7 @@ export const sheetSteps = [
     await page.waitForFunction(() => document.querySelector('#pane-sheet td[data-cell="D4"]').dataset.cfIcon !== undefined, null, { timeout: 5000 });
     await page.evaluate(() => {
       window.print = () => {};
-      window.__EASYOFFICE_NATIVE_MENU__("file:print");
+      window.__CONSORSOFFICE_NATIVE_MENU__("file:print");
     });
     await page.waitForSelector("#eo-print-root td", { state: "attached" });
     // The print rules (the icon box, the hidden value) apply to the print medium.
@@ -859,7 +859,7 @@ export const sheetSteps = [
     const overflowState = await page.evaluate(() => ({
       open: document.getElementById("sheet-chart-dialog").open,
       status: document.getElementById("sheet-chart-status").textContent,
-      count: window.__EASYOFFICE_SHEET_LAYOUT__.chartsOf("Sheet1").length,
+      count: window.__CONSORSOFFICE_SHEET_LAYOUT__.chartsOf("Sheet1").length,
     }));
     assert.equal(overflowState.open, true, "overflowing yMin/yMax must keep dialog open");
     assert.ok(overflowState.status.includes("범위"), `unexpected status: ${overflowState.status}`);
@@ -874,7 +874,7 @@ export const sheetSteps = [
     const badInputState = await page.evaluate(() => ({
       open: document.getElementById("sheet-chart-dialog").open,
       status: document.getElementById("sheet-chart-status").textContent,
-      count: window.__EASYOFFICE_SHEET_LAYOUT__.chartsOf("Sheet1").length,
+      count: window.__CONSORSOFFICE_SHEET_LAYOUT__.chartsOf("Sheet1").length,
     }));
     assert.equal(badInputState.open, true, "1e309 badInput must keep dialog open");
     assert.ok(badInputState.status.includes("유한한 숫자"), `unexpected badInput status: ${badInputState.status}`);

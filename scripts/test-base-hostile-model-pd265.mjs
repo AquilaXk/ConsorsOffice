@@ -5,12 +5,12 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 // PD-265: a BASE file is untrusted input. Relations and formulas that lead back to themselves, or fan out from
 // table to table, must show an error in the cell and finish quickly; they must not recurse without end.
 
-const MODEL = new URL("../crates/easyoffice-app/ui/base-model.js", import.meta.url);
+const MODEL = new URL("../crates/consorsoffice-app/ui/base-model.js", import.meta.url);
 
 function loadModel() {
   const host = {};
   loadUiModule(MODEL, host);
-  return host.__EASYOFFICE_BASE_MODEL__;
+  return host.__CONSORSOFFICE_BASE_MODEL__;
 }
 
 const titleFormulaTable = (id, next, records) => ({

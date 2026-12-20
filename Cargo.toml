@@ -1,19 +1,19 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/easyoffice-formats",
-    "crates/easyoffice-sheet",
-    "crates/easyoffice-layout",
-    "crates/easyoffice-app",
-    "crates/easyoffice-desktop",
+    "crates/consorsoffice-formats",
+    "crates/consorsoffice-sheet",
+    "crates/consorsoffice-layout",
+    "crates/consorsoffice-app",
+    "crates/consorsoffice-desktop",
 ]
 # Plain `cargo build`/`cargo test` cover the cross-platform engine crates. The Windows desktop shell
 # (Tauri v2 / WebView2) is built with `-p consorsoffice-desktop` or `--workspace` on the MSVC toolchain.
 default-members = [
-    "crates/easyoffice-formats",
-    "crates/easyoffice-sheet",
-    "crates/easyoffice-layout",
-    "crates/easyoffice-app",
+    "crates/consorsoffice-formats",
+    "crates/consorsoffice-sheet",
+    "crates/consorsoffice-layout",
+    "crates/consorsoffice-app",
 ]
 
 # PD-269: the engine crates use maintained crates under permissive licences instead of re-implementing

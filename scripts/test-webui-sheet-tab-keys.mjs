@@ -12,7 +12,7 @@ const SHEETS = ["가", "나", "다", "라"];
 async function open({ mac = false, hidden = [] } = {}) {
   const h = await createWorkspaceHarness();
   const d = h.document;
-  const utils = h.host.__EASYOFFICE_WORKSPACE_SESSION_UTILS__;
+  const utils = h.host.__CONSORSOFFICE_WORKSPACE_SESSION_UTILS__;
   utils.guessClientPlatform = () => ({ platform: mac ? "macOS" : "Windows", shortcutModifier: mac ? "⌘" : "Ctrl" });
   switchModule(d, "SHEET");
   await flushAsyncTurns();

@@ -6,7 +6,7 @@ import { loadPerformParts, loadUiModule } from "./test-support/load-ui-module.mj
 // The rollback of a failed operation list (PD-264): a failed restore is reported with the original error, and a restore that
 // would drop the user's own edits (the history moved while the operations ran) is not done.
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 
 function actions({ restore, epoch }) {
   const env = {};
@@ -23,7 +23,7 @@ function actions({ restore, epoch }) {
   loadUiModule(UI("copilot-slide-read.js"), env);
   loadUiModule(UI("copilot-actions.js"), env);
   const calls = [];
-  const instance = env.__EASYOFFICE_CREATE_COPILOT_ACTIONS__({
+  const instance = env.__CONSORSOFFICE_CREATE_COPILOT_ACTIONS__({
     document: {},
     sheetDataStore: {},
     sheetRowCounts: {},

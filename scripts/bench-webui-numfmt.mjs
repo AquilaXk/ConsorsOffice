@@ -56,7 +56,7 @@ export async function run(ctx) {
   await settle(cdp, frames);
   const present = await cdp.evalJs(`Boolean(document.querySelector('[data-sheet-numfmt="number"]'))`);
   if (present) {
-    m = await measure(cdp, async () => { await cdp.evalJs(`document.querySelector('[data-sheet-numfmt="number"]').click()`); await sleep(300); await settle(cdp, frames); await cdp.evalJs(`window.__EASYOFFICE_WORKSPACE_API__.whenSettled?.()`); });
+    m = await measure(cdp, async () => { await cdp.evalJs(`document.querySelector('[data-sheet-numfmt="number"]').click()`); await sleep(300); await settle(cdp, frames); await cdp.evalJs(`window.__CONSORSOFFICE_WORKSPACE_API__.whenSettled?.()`); });
     record("numfmt", `apply a preset to all ${ROWS * COLS} cells (model write + repaint)`, m);
     m = await measure(cdp, async () => { await cdp.evalJs(`document.querySelector('[data-sheet-numfmt="decimal-up"]').click()`); await sleep(300); await settle(cdp, frames); });
     record("numfmt", `add a decimal place to all ${ROWS * COLS} cells`, m);

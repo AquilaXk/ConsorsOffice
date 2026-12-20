@@ -521,7 +521,7 @@ pub struct Font {
     pub glyph_set: BTreeMap<u16, String>,
     pub glyph_remapper: GlyphRemapper,
     pub reference: Ref,
-    // easyoffice patch (PD-163): shares the database's font data instead of copying the file for
+    // consorsoffice patch (PD-163): shares the database's font data instead of copying the file for
     // every page.
     pub face_data: Arc<dyn AsRef<[u8]> + Send + Sync>,
     pub units_per_em: u16,

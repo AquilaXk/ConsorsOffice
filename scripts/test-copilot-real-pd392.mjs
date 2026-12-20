@@ -7,7 +7,7 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 // turn flow that splits a response between the real controls and the internal path. What the pointer does to real elements is measured in a
 // real WebKit (`scripts/webkit-dom/copilot-real.mjs`).
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 
 function historyOf() {
   const loaded = {};
@@ -15,7 +15,7 @@ function historyOf() {
   loadUiModule(UI("sheet-delta.js"), loaded);
   loadUiModule(UI("command-history.js"), loaded);
   loadUiModule(UI("workspace-history.js"), loaded);
-  return loaded.__EASYOFFICE_CREATE_WORKSPACE_HISTORY__({
+  return loaded.__CONSORSOFFICE_CREATE_WORKSPACE_HISTORY__({
     document: { getElementById: () => ({ textContent: "" }) },
     invokeIpc: async () => ({}),
     sheetDataStore: {},
@@ -48,7 +48,7 @@ function turnOf({ realRuns = [], performed = [] } = {}) {
   loadUiModule(UI("copilot-real-turn.js"), env);
   const calls = [];
   const slots = { active: null };
-  const turn = env.__EASYOFFICE_COPILOT_REAL_TURN__.createRealTurn({
+  const turn = env.__CONSORSOFFICE_COPILOT_REAL_TURN__.createRealTurn({
     real: {
       run: (mod, ops) => {
         calls.push(["real", ops.map((o) => o.id)]);
@@ -160,7 +160,7 @@ test("actuator pointIn converts unscaled zoomed rects to screen px for hit-testi
       return x >= 150 && x <= 270 && y >= 60 && y <= 90 ? cell : { tagName: "BUTTON", getBoundingClientRect: () => ({ left: 0, top: 0, right: 1100, bottom: 100 }) };
     },
   };
-  const actuator = env.__EASYOFFICE_COPILOT_ACTUATOR__.createActuator({ document: doc, win: env });
+  const actuator = env.__CONSORSOFFICE_COPILOT_ACTUATOR__.createActuator({ document: doc, win: env });
   const spot = actuator.pointIn(cell);
   actuator.dispose();
   assert.ok(spot, "pointIn must hit the zoomed cell in screen coordinates");
@@ -262,7 +262,7 @@ test("real runner uses screen rects for zoomed range selection, caret, and input
     type: async (text, onPrefix) => { onPrefix(text); return { typed: text.length }; },
     stop() {},
   });
-  const runner = env.__EASYOFFICE_COPILOT_REAL__.createRealRunner({
+  const runner = env.__CONSORSOFFICE_COPILOT_REAL__.createRealRunner({
     document: doc,
     win,
     createCursor: makeCursor,
@@ -298,7 +298,7 @@ test("real runner uses screen rects for zoomed range selection, caret, and input
 
   // 3. Trusted hands event and stop() both roll back with source: "internal-rollback".
   const asyncWin = { ...win, setTimeout: (fn, ms) => setTimeout(fn, ms) };
-  const asyncRunner = env.__EASYOFFICE_COPILOT_REAL__.createRealRunner({
+  const asyncRunner = env.__CONSORSOFFICE_COPILOT_REAL__.createRealRunner({
     document: doc,
     win: asyncWin,
     createCursor: makeCursor,
@@ -340,7 +340,7 @@ test("performer converts unscaled zoomed element and range rects to screen coord
   };
   const moved = [];
   const selections = [];
-  const perf = env.__EASYOFFICE_CREATE_COPILOT_PERFORMER__({
+  const perf = env.__CONSORSOFFICE_CREATE_COPILOT_PERFORMER__({
     document: {
       querySelector: (sel) => (sel === '#sheet-grid td[data-cell="A1"]' ? cell : null),
       getElementById: () => null,

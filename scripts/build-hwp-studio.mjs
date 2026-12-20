@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Builds the hwp-studio overlay (PD-081) into crates/easyoffice-app/ui/hwp-studio.
+ * Builds the hwp-studio overlay (PD-081) into crates/consorsoffice-app/ui/hwp-studio.
  *
  *   node scripts/build-hwp-studio.mjs [--skip-install] [--no-check]
  *

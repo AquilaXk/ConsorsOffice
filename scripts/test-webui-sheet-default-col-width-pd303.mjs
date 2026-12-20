@@ -7,7 +7,7 @@ import { createWorkspaceHarness } from "./webui-dom-harness.mjs";
 
 test("the width of a sheet comes in with the layout, goes out with it and keeps the sheet in the layout", async () => {
   const { host } = await createWorkspaceHarness();
-  const layout = host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
   layout.replaceAll({ S: { defaultColWidth: { width: 20.7109375, base: 10 } }, T: { defaultColWidth: { base: 12 } }, U: {} });
   assert.deepEqual(layout.getAll(), { S: { defaultColWidth: { width: 20.7109375, base: 10 } }, T: { defaultColWidth: { base: 12 } } }, "a sheet with only a width is not empty");
   // What the layout hands out is a copy.
@@ -17,14 +17,14 @@ test("the width of a sheet comes in with the layout, goes out with it and keeps 
 
 test("something that is not a width object is no width", async () => {
   const { host } = await createWorkspaceHarness();
-  const layout = host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
   layout.replaceAll({ A: { defaultColWidth: null }, B: { defaultColWidth: 20 }, C: { defaultColWidth: "20" }, D: { defaultColWidth: false } });
   assert.deepEqual(layout.getAll(), {});
 });
 
 test("the layout the engine answers for an edit does not take the width of the sheet away when the page keeps it", async () => {
   const { host } = await createWorkspaceHarness();
-  const layout = host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
   layout.replaceAll({ S: { defaultColWidth: { width: 15 }, tabColor: "336699" } });
   // The page puts back what the answer does not carry (`sheet-structure.js`).
   const kept = layout.getAll().S;

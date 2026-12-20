@@ -71,7 +71,7 @@ export const docP0Pd490Steps = [
     await page.waitForSelector("#doc-options-dialog[open]", { state: "hidden" });
 
     assert.equal(await page.evaluate(() => document.getElementById("ruler-corner")?.textContent?.trim()), "in");
-    assert.equal(await page.evaluate(() => window.__EASYOFFICE_WORKSPACE_SESSION_STATE__?.autoRecoverIntervalMs?.()), 15 * 60_000);
+    assert.equal(await page.evaluate(() => window.__CONSORSOFFICE_WORKSPACE_SESSION_STATE__?.autoRecoverIntervalMs?.()), 15 * 60_000);
 
     // miniToolbar opens on real text selection and executes bold
     await page.evaluate(() => {
@@ -132,7 +132,7 @@ export const docP0Pd490Steps = [
     assert.equal(guardCheck.hiddenWhenModal, true);
 
     // userInitials wired into comment metadata
-    await page.evaluate(() => window.__EASYOFFICE_DOC_NOTES_API__.addComment("옵션 이니셜 확인"));
+    await page.evaluate(() => window.__CONSORSOFFICE_DOC_NOTES_API__.addComment("옵션 이니셜 확인"));
     assert.equal(await page.evaluate(() => document.querySelector("#doc-editor article[data-eo-comment-id]")?.dataset?.eoInitials), "HK");
 
     // dragDropEdit=false cancels dragstart and beforeinput drag edits
@@ -193,7 +193,7 @@ export const docP0Pd490Steps = [
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.waitForSelector("#doc-editor");
     const restored = await page.evaluate(() => ({
-      opts: window.__EASYOFFICE_DOC_OPTIONS__?.getAll?.(),
+      opts: window.__CONSORSOFFICE_DOC_OPTIONS__?.getAll?.(),
       corner: document.getElementById("ruler-corner")?.textContent?.trim(),
     }));
     assert.equal(restored.opts?.userInitials, "HK");
@@ -214,7 +214,7 @@ export const docP0Pd490Steps = [
     await page.evaluate(() => {
       document.getElementById("app").dataset.docFlavor = "pages";
       document.getElementById("doc-editor").dataset.eoDocFlavor = "pages";
-      window.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+      window.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
     });
     const pagesCheck = await page.evaluate(() => {
       const visibleLabels = [...document.querySelectorAll("#menu-bar .md-item")]
@@ -289,8 +289,8 @@ export const slideP0Pd490Steps = [
     await page.evaluate(() => {
       document.querySelector('#menu-bar [data-slide-act="anim:entrance:swivel"]').click();
     });
-    assert.equal(await page.evaluate(() => window.__EASYOFFICE_NATIVE_MENU__("slide:anim-emp-fill-color")), true);
-    const anims = await page.evaluate(() => window.__EASYOFFICE_SLIDE_CANVAS__.currentSlide().anims || []);
+    assert.equal(await page.evaluate(() => window.__CONSORSOFFICE_NATIVE_MENU__("slide:anim-emp-fill-color")), true);
+    const anims = await page.evaluate(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.currentSlide().anims || []);
     assert.equal(anims.some((a) => a.class === "entrance" && a.effect === "swivel"), true);
     assert.equal(anims.some((a) => a.class === "emphasis" && a.effect === "fillColor"), true);
 

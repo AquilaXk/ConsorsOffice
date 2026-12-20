@@ -6,7 +6,7 @@ import { demoHtml } from "./test-support/demo-fixtures.mjs";
 
 async function layoutApi() {
   const { host } = await createWorkspaceHarness();
-  return host.__EASYOFFICE_SHEET_LAYOUT__;
+  return host.__CONSORSOFFICE_SHEET_LAYOUT__;
 }
 
 test("hidden row runs map between rows and visible positions", async () => {
@@ -104,7 +104,7 @@ function createFakeEngine() {
 test("an edit moves the session's mirror, so the next evaluation sends nothing", async () => {
   const { sandbox } = await createWorkspaceHarness();
   const engine = createFakeEngine();
-  const store = sandbox.__EASYOFFICE_CREATE_SHEET_STORE__({
+  const store = sandbox.__CONSORSOFFICE_CREATE_SHEET_STORE__({
     invokeIpc: engine.invokeIpc,
     normalizeFormattedNumericCell: (v) => v,
     tokenizeFormulaStringLiterals: () => [],
@@ -133,7 +133,7 @@ test("a refused or failing edit reports why and changes nothing", async () => {
     if (body.sessionAction === "structure") return { refused: "structure" };
     return {};
   };
-  const store = sandbox.__EASYOFFICE_CREATE_SHEET_STORE__({
+  const store = sandbox.__CONSORSOFFICE_CREATE_SHEET_STORE__({
     invokeIpc,
     normalizeFormattedNumericCell: (v) => v,
     tokenizeFormulaStringLiterals: () => [],
@@ -214,7 +214,7 @@ test("the 서식 menu's 행 and 열 submenus hide and unhide the axis they name,
     userClick(document.querySelector(`.md-item[data-sheet-act="${name}"]`));
     await flushAsyncTurns(20);
   };
-  const layout = host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
   const only = () => Object.values(layout.getAll())[0] || {};
   const menu = (title) => [...document.querySelectorAll('.menu-item[data-menu="format"] > .menu-dropdown > .md-sub')].find((el) => el.querySelector(":scope > .md-label").textContent === title).querySelector(":scope > .md-sub-panel");
   assert.deepEqual(
@@ -290,7 +290,7 @@ test("a row edit sends the tables of the sheet, takes the engine's moved ones, a
   });
   switchModule(harness.document, "SHEET");
   await flushAsyncTurns();
-  const layout = harness.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = harness.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   layout.replaceAll({ Sheet1: { tables: [table("A2:B5")] } });
   harness.document.querySelector('#pane-sheet td[data-cell="C2"]').focus();
   harness.userClick(harness.document.querySelector('.md-item[data-sheet-act="row-insert-above"]'));
@@ -307,7 +307,7 @@ test("a row edit sends the tables of the sheet, takes the engine's moved ones, a
 test("the merge command leaves the cells of a table alone and merges the cells beside it (PD-224)", async () => {
   const harness = await openWithEngine();
   const { document, userClick, host } = harness;
-  const layout = host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
   layout.replaceAll({ Sheet1: { tables: [{ name: "T", range: "B2:C5", header: true, totals: false, columns: ["a", "b"] }] } });
   const keyOn = (el, k) => el.dispatchEvent({ type: "keydown", key: k, target: el, shiftKey: true });
   const select = (ref, rights) => {
@@ -330,7 +330,7 @@ test("the merge command leaves the cells of a table alone and merges the cells b
 
 test("a formula typed into a table's header cell is fixed as the text of its result (PD-224)", async () => {
   const { host } = await createWorkspaceHarness();
-  const layout = host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
   layout.replaceAll({ S: { tables: [{ name: "T", range: "B2:C5", header: true, totals: false, columns: ["a", "b"] }] } });
   const map = {
     B2: { value: "Region", formula: "=\"Reg\"&\"ion\"" },
@@ -351,7 +351,7 @@ test("a formula typed into a table's header cell is fixed as the text of its res
 
 test("a copied table name that gets a suffix is cut to the 255 characters a file allows", async () => {
   const { host } = await createWorkspaceHarness();
-  const layout = host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
   const long = "n".repeat(255);
   const all = { A: { tables: [{ name: long, range: "A1:A2", columns: ["a"] }] } };
   const [copy] = layout.copiedTables(all.A.tables, all);

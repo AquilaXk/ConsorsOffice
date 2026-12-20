@@ -7,12 +7,12 @@ import { createWorkspaceHarness } from "./webui-dom-harness.mjs";
 
 async function ops() {
   const { host } = await createWorkspaceHarness();
-  const api = host.__EASYOFFICE_SHEET_TABLE_OPS__;
-  const refOf = host.__EASYOFFICE_SHEET_REFS__.refOf;
+  const api = host.__CONSORSOFFICE_SHEET_TABLE_OPS__;
+  const refOf = host.__CONSORSOFFICE_SHEET_REFS__.refOf;
   const box = (text) => api.parseRange(text, "Sheet1");
   const sheet = (cells = {}, extra = {}) => {
     const tables = extra.tables || [];
-    const parse = host.__EASYOFFICE_SHEET_GRID_UTILS__.parseRef;
+    const parse = host.__CONSORSOFFICE_SHEET_GRID_UTILS__.parseRef;
     return {
       tables,
       merges: extra.merges || [],

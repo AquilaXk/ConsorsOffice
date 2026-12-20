@@ -17,14 +17,14 @@ test("disconnected host refuses IPC fail-closed without mutating DOC, SHEET, or 
     disconnectedHost: true,
   });
 
-  assert.equal(sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__, undefined);
+  assert.equal(sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__, undefined);
   assert.match(
     document.getElementById("status-command-feedback").textContent,
     /연결할 수 없습니다\. 앱을 다시 시작해 주세요\./
   );
 
   await assert.rejects(
-    () => sandbox.__EASYOFFICE_INVOKE_BACKEND__("get_workspace_bootstrap", ""),
+    () => sandbox.__CONSORSOFFICE_INVOKE_BACKEND__("get_workspace_bootstrap", ""),
     /연결할 수 없습니다\. 앱을 다시 시작해 주세요\./
   );
 
@@ -262,13 +262,13 @@ test("PII scrub fails closed on HTTP 400 or empty scrubbedText, makes zero DOM w
 test("structured JSON IPC preserves ? and %3B in cross-sheet formulas, literals, and real container security audits", async () => {
   const capturedCalls = [];
   const { document, sandbox } = await createWebUiDom();
-  const origInvoke = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const origInvoke = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "SHEET",
-    ribbonCategoryTools: sandbox.__EASYOFFICE_RIBBON_CATALOG__.RIBBON_CATEGORY_TOOLS,
-    ribbonStyleLabels: sandbox.__EASYOFFICE_RIBBON_CATALOG__.RIBBON_STYLE_LABELS,
-    contextualToolBadges: sandbox.__EASYOFFICE_RIBBON_CATALOG__.CONTEXTUAL_TOOL_BADGES,
-    moduleSpecs: sandbox.__EASYOFFICE_RIBBON_CATALOG__.MODULE_SPECS,
-    localRibbonState: sandbox.__EASYOFFICE_RIBBON_CATALOG__.createDefaultRibbonState(),
+    ribbonCategoryTools: sandbox.__CONSORSOFFICE_RIBBON_CATALOG__.RIBBON_CATEGORY_TOOLS,
+    ribbonStyleLabels: sandbox.__CONSORSOFFICE_RIBBON_CATALOG__.RIBBON_STYLE_LABELS,
+    contextualToolBadges: sandbox.__CONSORSOFFICE_RIBBON_CATALOG__.CONTEXTUAL_TOOL_BADGES,
+    moduleSpecs: sandbox.__CONSORSOFFICE_RIBBON_CATALOG__.MODULE_SPECS,
+    localRibbonState: sandbox.__CONSORSOFFICE_RIBBON_CATALOG__.createDefaultRibbonState(),
   });
 
   const wrappedHarness = await createWebUiDom({
@@ -329,14 +329,14 @@ test("structured JSON IPC preserves ? and %3B in cross-sheet formulas, literals,
 test("shared PII vectors in fixtures/pii-scrub-vectors.json match JS sheet-utils and offline-rpc engines", async () => {
   const vectorsDoc = JSON.parse(readText(VECTORS_PATH));
   const { sandbox } = await createWebUiDom();
-  const localScrubPii = sandbox.__EASYOFFICE_SHEET_UTILS__.localScrubPii;
-  const offlineRpc = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const localScrubPii = sandbox.__CONSORSOFFICE_SHEET_UTILS__.localScrubPii;
+  const offlineRpc = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "DOC",
-    ribbonCategoryTools: sandbox.__EASYOFFICE_RIBBON_CATALOG__.RIBBON_CATEGORY_TOOLS,
-    ribbonStyleLabels: sandbox.__EASYOFFICE_RIBBON_CATALOG__.RIBBON_STYLE_LABELS,
-    contextualToolBadges: sandbox.__EASYOFFICE_RIBBON_CATALOG__.CONTEXTUAL_TOOL_BADGES,
-    moduleSpecs: sandbox.__EASYOFFICE_RIBBON_CATALOG__.MODULE_SPECS,
-    localRibbonState: sandbox.__EASYOFFICE_RIBBON_CATALOG__.createDefaultRibbonState(),
+    ribbonCategoryTools: sandbox.__CONSORSOFFICE_RIBBON_CATALOG__.RIBBON_CATEGORY_TOOLS,
+    ribbonStyleLabels: sandbox.__CONSORSOFFICE_RIBBON_CATALOG__.RIBBON_STYLE_LABELS,
+    contextualToolBadges: sandbox.__CONSORSOFFICE_RIBBON_CATALOG__.CONTEXTUAL_TOOL_BADGES,
+    moduleSpecs: sandbox.__CONSORSOFFICE_RIBBON_CATALOG__.MODULE_SPECS,
+    localRibbonState: sandbox.__CONSORSOFFICE_RIBBON_CATALOG__.createDefaultRibbonState(),
   });
 
   const vectors = Array.isArray(vectorsDoc) ? vectorsDoc : vectorsDoc.vectors;
@@ -373,8 +373,8 @@ const readRel = (rel) => readText(new URL(rel, ROOT));
 
 test("editor frame: the sandbox grants scripts and modals only, never the shell's origin", () => {
   const env = {};
-  loadUiModule(new URL("crates/easyoffice-app/ui/hwp-host.js", ROOT), env);
-  const { FRAME_SANDBOX } = env.__EASYOFFICE_HWP_HOST_CONSTANTS__;
+  loadUiModule(new URL("crates/consorsoffice-app/ui/hwp-host.js", ROOT), env);
+  const { FRAME_SANDBOX } = env.__CONSORSOFFICE_HWP_HOST_CONSTANTS__;
   assert.deepEqual(FRAME_SANDBOX.split(" "), ["allow-scripts", "allow-modals"]);
   for (const forbidden of ["allow-same-origin", "allow-top-navigation", "allow-popups", "allow-forms", "allow-downloads"]) {
     assert.ok(!FRAME_SANDBOX.includes(forbidden), forbidden);
@@ -382,22 +382,22 @@ test("editor frame: the sandbox grants scripts and modals only, never the shell'
 });
 
 test("editor frame: no code in the shell UI reaches into the frame or hands it Tauri objects", () => {
-  const uiDir = new URL("crates/easyoffice-app/ui/", ROOT);
+  const uiDir = new URL("crates/consorsoffice-app/ui/", ROOT);
   for (const name of fs.readdirSync(uiDir).filter((n) => n.endsWith(".js") || n.endsWith(".html"))) {
     const source = readText(new URL(name, uiDir));
     assert.doesNotMatch(source, /contentDocument|contentWindow\.(?!postMessage)/, `${name} reads the editor frame`);
   }
-  const bridge = readRel("crates/easyoffice-app/ui/desktop-bridge.js");
+  const bridge = readRel("crates/consorsoffice-app/ui/desktop-bridge.js");
   assert.doesNotMatch(bridge, /allow-same-origin/);
 });
 
 test("editor frame: the window capability is local-only, global Tauri stays off and the editor gets a strict CSP", () => {
-  const capability = JSON.parse(readRel("crates/easyoffice-desktop/capabilities/main-window.json"));
+  const capability = JSON.parse(readRel("crates/consorsoffice-desktop/capabilities/main-window.json"));
   assert.equal(capability.local, true);
   assert.equal(capability.remote, undefined, "no remote origin may call commands");
   assert.deepEqual(capability.windows, ["main", "doc-*"]);
   assert.equal(capability.webviews, undefined);
-  const conf = JSON.parse(readRel("crates/easyoffice-desktop/tauri.conf.json"));
+  const conf = JSON.parse(readRel("crates/consorsoffice-desktop/tauri.conf.json"));
   assert.equal(conf.app.withGlobalTauri, false);
   assert.equal(conf.app.security.csp["frame-src"], "'self'");
   // PD-405: the app policy has no inline style allowance; only the equation page's own policy has one (below).
@@ -407,37 +407,37 @@ test("editor frame: the window capability is local-only, global Tauri stays off 
   assert.equal(conf.app.security.csp["media-src"], "'self' blob:");
   assert.equal(conf.app.security.csp["base-uri"], "'none'");
   assert.equal(conf.app.security.csp["object-src"], "'none'");
-  const mainCsp = readRel("crates/easyoffice-app/src/http_server.rs").match(/MAIN_CSP:\s*&str\s*=\s*"([^"]+)"/)[1];
+  const mainCsp = readRel("crates/consorsoffice-app/src/http_server.rs").match(/MAIN_CSP:\s*&str\s*=\s*"([^"]+)"/)[1];
   const ciSmokeCsp = readRel(".github/workflows/ci.yml").match(/\$csp\s+-ne\s+"([^"]+)"/)[1];
   assert.equal(ciSmokeCsp, mainCsp, "Windows --serve CI smoke test CSP must match http_server.rs MAIN_CSP");
   // The editor document is answered with the --serve policy (no ipc: endpoints) by the app protocol hook.
-  const windows = readRel("crates/easyoffice-desktop/src/window_commands.rs");
+  const windows = readRel("crates/consorsoffice-desktop/src/window_commands.rs");
   assert.match(windows, /\.on_web_resource_request\([^)]*\|request, response\|/);
   assert.match(windows, /studio_frame::harden_studio_response\(&request, response\)/);
-  const studioCsp = readRel("crates/easyoffice-app/src/hwp_bundle.rs").match(/STUDIO_CSP: &str = "([^"]+)"/)[1];
+  const studioCsp = readRel("crates/consorsoffice-app/src/hwp_bundle.rs").match(/STUDIO_CSP: &str = "([^"]+)"/)[1];
   assert.match(studioCsp, /^default-src 'self';/);
   assert.doesNotMatch(studioCsp, /connect-src|ipc|'unsafe-/);
   // PD-405: the equation page's policy is the one place with an inline style allowance, and the desktop gives it to that page only.
-  const mathCsp = readRel("crates/easyoffice-app/src/hwp_bundle.rs").match(/MATH_EDITOR_CSP: &str = "([^"]+)"/)[1];
+  const mathCsp = readRel("crates/consorsoffice-app/src/hwp_bundle.rs").match(/MATH_EDITOR_CSP: &str = "([^"]+)"/)[1];
   assert.deepEqual(mathCsp.split("; ").filter((d) => d.includes("'unsafe-inline'")), ["style-src 'self' 'unsafe-inline'"]);
   assert.doesNotMatch(mathCsp, /connect-src|ipc|unsafe-eval|wasm|script-src[^;]*unsafe/);
-  assert.match(readRel("crates/easyoffice-desktop/src/studio_frame.rs"), /if is_math_editor_page\(request\.uri\(\)\.path\(\)\)/);
+  assert.match(readRel("crates/consorsoffice-desktop/src/studio_frame.rs"), /if is_math_editor_page\(request\.uri\(\)\.path\(\)\)/);
   assert.doesNotMatch(mainCsp, /unsafe-inline|style-src/);
   // WebKit (macOS) does not match 'self' for the opaque-origin frame and blocks all its subresources:
   // the desktop answers the editor document with the policy that spells the app origin out.
-  const studioFrame = readRel("crates/easyoffice-desktop/src/studio_frame.rs");
+  const studioFrame = readRel("crates/consorsoffice-desktop/src/studio_frame.rs");
   assert.match(studioFrame, /CONTENT_SECURITY_POLICY,\s+studio_csp_value\(app_origin\(cfg!\(windows\)\)\)/);
   // The origin is a platform constant, not the request URI: wry hands the hook `tauri://localhost/...`
   // even on Windows, where the document's origin is `http://tauri.localhost`.
   assert.match(studioFrame, /WINDOWS_APP_ORIGIN: &str = "http:\/\/tauri\.localhost"/);
   assert.match(studioFrame, /CUSTOM_SCHEME_APP_ORIGIN: &str = "tauri:\/\/localhost"/);
   assert.doesNotMatch(studioFrame.split("#[cfg(test)]")[0], /request\.uri\(\)\.(authority|scheme)|uri\.authority/);
-  assert.match(readRel("crates/easyoffice-app/src/hwp_bundle.rs"), /csp_for_origin\(STUDIO_CSP, origin\)/);
-  assert.match(readRel("crates/easyoffice-app/src/hwp_bundle.rs"), /policy\.replace\("'self'", origin\)/);
+  assert.match(readRel("crates/consorsoffice-app/src/hwp_bundle.rs"), /csp_for_origin\(STUDIO_CSP, origin\)/);
+  assert.match(readRel("crates/consorsoffice-app/src/hwp_bundle.rs"), /policy\.replace\("'self'", origin\)/);
 });
 
 test("shell commands: only the desktop bridge calls the Tauri IPC, and it always sends the window token", () => {
-  const uiDir = new URL("crates/easyoffice-app/ui/", ROOT);
+  const uiDir = new URL("crates/consorsoffice-app/ui/", ROOT);
   const callers = [];
   for (const name of fs.readdirSync(uiDir).filter((n) => n.endsWith(".js"))) {
     const code = readText(new URL(name, uiDir)).replace(/\/\/.*$/gm, "");
@@ -445,12 +445,12 @@ test("shell commands: only the desktop bridge calls the Tauri IPC, and it always
   }
   // frame-probe.js is the smoke probe that plays the part of a compromised editor frame.
   assert.deepEqual(callers.sort((a, b) => a.localeCompare(b)), ["desktop-bridge.js", "frame-probe.js"]);
-  const bridge = readRel("crates/easyoffice-app/ui/desktop-bridge.js");
+  const bridge = readRel("crates/consorsoffice-app/ui/desktop-bridge.js");
   assert.equal([...bridge.matchAll(/internals\.invoke\(/g)].length, 1, "one call site");
   assert.match(bridge, /internals\.invoke\(command, args, \{ headers: \{ \[TOKEN_HEADER\]: token \} \}\)/);
-  const rust = readRel("crates/easyoffice-desktop/src/shell_caller.rs");
+  const rust = readRel("crates/consorsoffice-desktop/src/shell_caller.rs");
   assert.ok(rust.includes(`TOKEN_HEADER: &str = "x-consorsoffice-shell"`));
   assert.match(bridge, /const TOKEN_HEADER = "x-consorsoffice-shell"/);
-  assert.match(rust, /TOKEN_GLOBAL: &str = "__EASYOFFICE_SHELL_TOKEN__"/);
-  assert.match(bridge, /const TOKEN_GLOBAL = "__EASYOFFICE_SHELL_TOKEN__"/);
+  assert.match(rust, /TOKEN_GLOBAL: &str = "__CONSORSOFFICE_SHELL_TOKEN__"/);
+  assert.match(bridge, /const TOKEN_GLOBAL = "__CONSORSOFFICE_SHELL_TOKEN__"/);
 });

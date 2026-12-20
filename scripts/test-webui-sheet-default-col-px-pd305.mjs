@@ -10,8 +10,8 @@ import { makeFixtureFile, pickFile } from "./test-support/fixture-files.mjs";
 
 async function open() {
   const { sandbox: boot } = await createWebUiDom();
-  const cat = boot.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = boot.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = boot.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = boot.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "SHEET",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -34,7 +34,7 @@ async function open() {
   await flushAsyncTurns(10);
   switchModule(harness.document, "SHEET");
   await flushAsyncTurns(4);
-  return { ...harness, layoutApi: harness.host.__EASYOFFICE_SHEET_LAYOUT__, calls };
+  return { ...harness, layoutApi: harness.host.__CONSORSOFFICE_SHEET_LAYOUT__, calls };
 }
 
 const headWidth = (document, col) => document.querySelector(`#pane-sheet th[data-col="${col}"]`).style.width;
@@ -49,7 +49,7 @@ test("a sheet that says nothing has 68 px columns, in the header and in the posi
 
 test("the layout carries the width the engine worked out and hands it back with the width in characters", async () => {
   const { host } = await createWorkspaceHarness();
-  const layout = host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
   layout.replaceAll({ S: { defaultColWidth: { width: 20.7109375 }, defaultColPx: 145 }, T: { defaultColWidth: { base: 10 }, defaultColPx: 80 } });
   assert.equal(layout.defaultColPxOf("S"), 145);
   assert.equal(layout.defaultColPxOf("T"), 80);
@@ -63,7 +63,7 @@ test("the layout carries the width the engine worked out and hands it back with 
 
 test("a width that is not one the engine can mean is not taken", async () => {
   const { host } = await createWorkspaceHarness();
-  const layout = host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
   const bad = [7, 2001, 0, -64, 64.5, "145", null, NaN, Infinity, 1e308, {}, [], true];
   layout.replaceAll(Object.fromEntries(bad.map((px, i) => [`S${i}`, { defaultColWidth: { width: 20 }, defaultColPx: px }])));
   for (let i = 0; i < bad.length; i += 1) assert.equal(layout.defaultColPxOf(`S${i}`), 68, String(bad[i]));
@@ -88,7 +88,7 @@ async function openFile(sheet) {
   Object.assign(viewport, { clientHeight: 520, clientWidth: 960, scrollTop: 0, scrollLeft: 0 });
   await pickFile(d, makeFixtureFile("기본.xlsx", { sheets: [{ name: "기본", cells: [{ ref: "A1", raw: "x" }], ...sheet }] }));
   await flushAsyncTurns(12);
-  return { ...h, viewport, layout: () => h.host.__EASYOFFICE_SHEET_LAYOUT__ };
+  return { ...h, viewport, layout: () => h.host.__CONSORSOFFICE_SHEET_LAYOUT__ };
 }
 
 test("the grid draws the columns of a sheet at the width of its sheet and keeps the widths written down", async () => {
@@ -138,7 +138,7 @@ test("a column or row edit sends the width of the sheet to the engine and keeps 
 // every request that has widths in characters, and is the standard font again for the next file.
 test("a file with another default font gives the sheets that say nothing the engine's width, and the request carries the font", async () => {
   const h = await openFile({});
-  const font = h.host.__EASYOFFICE_SHEET_DEFAULT_FONT__;
+  const font = h.host.__CONSORSOFFICE_SHEET_DEFAULT_FONT__;
   assert.equal(font.get(), null);
   assert.deepEqual(font.field(), {});
   const file = makeFixtureFile("글꼴.xlsx", { sheets: [{ name: "기본", cells: [{ ref: "A1", raw: "x" }] }], defaultFont: { name: "Arial", size: 12 }, defaultColPx: 80 });
@@ -156,7 +156,7 @@ test("a file with another default font gives the sheets that say nothing the eng
 
 test("the default font of a snapshot is taken back, and a font that is not a bounded font is the standard one", async () => {
   const { host } = await createWorkspaceHarness();
-  const font = host.__EASYOFFICE_SHEET_DEFAULT_FONT__;
+  const font = host.__CONSORSOFFICE_SHEET_DEFAULT_FONT__;
   font.set({ name: "Calibri", size: 11 }, 64);
   const snap = font.get();
   assert.deepEqual(snap, { name: "Calibri", size: 11, colPx: 64 });
@@ -164,7 +164,7 @@ test("the default font of a snapshot is taken back, and a font that is not a bou
   assert.equal(font.colPx(), 68);
   font.restore(snap);
   assert.deepEqual(font.get(), snap);
-  assert.equal(host.__EASYOFFICE_SHEET_LAYOUT__.defaultColPxOf("S"), 64);
+  assert.equal(host.__CONSORSOFFICE_SHEET_LAYOUT__.defaultColPxOf("S"), 64);
   font.restore(null);
   assert.equal(font.get(), null);
   const bad = [
@@ -203,7 +203,7 @@ test("the default font of a snapshot is taken back, and a font that is not a bou
 
 test("a column edit sends the default font of the file", async () => {
   const { document, userClick, layoutApi, calls, host } = await open();
-  host.__EASYOFFICE_SHEET_DEFAULT_FONT__.set({ name: "Arial", size: 12 }, 80);
+  host.__CONSORSOFFICE_SHEET_DEFAULT_FONT__.set({ name: "Arial", size: 12 }, 80);
   layoutApi.setSheet("Sheet1", { defaultColWidth: { width: 20 }, defaultColPx: 180 });
   await flushAsyncTurns(4);
   const td = document.querySelector('#pane-sheet td[data-cell="A1"]');

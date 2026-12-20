@@ -6,7 +6,7 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 // `toBase64` when present, a chunked / unrolled path otherwise. Round trips on both paths, and the
 // timings of 1 MiB and 10 MiB conversions are printed for the record.
 
-const SHEET_UTILS_JS = new URL("../crates/easyoffice-app/ui/sheet-utils.js", import.meta.url);
+const SHEET_UTILS_JS = new URL("../crates/consorsoffice-app/ui/sheet-utils.js", import.meta.url);
 const MIB = 1048576;
 
 const nodeAtob = (s) => Buffer.from(s, "base64").toString("latin1");
@@ -14,7 +14,7 @@ const nodeBtoa = (s) => Buffer.from(s, "latin1").toString("base64");
 
 function loadUtils(env) {
   loadUiModule(SHEET_UTILS_JS, env);
-  return env.__EASYOFFICE_SHEET_UTILS__;
+  return env.__CONSORSOFFICE_SHEET_UTILS__;
 }
 
 function sample(size) {
@@ -72,7 +72,7 @@ test("timings: old per-character loop vs shared converter", () => {
 
 test("the chunked Base64 conversion lives only in sheet-utils.js", async () => {
   const { readdirSync, readFileSync } = await import("node:fs");
-  const dir = new URL("../crates/easyoffice-app/ui/", import.meta.url);
+  const dir = new URL("../crates/consorsoffice-app/ui/", import.meta.url);
   const copies = readdirSync(dir)
     .filter((name) => name.endsWith(".js"))
     .filter((name) => /String\.fromCharCode\.apply\(null,[^)]*subarray\(/.test(readFileSync(new URL(name, dir), "utf8")));

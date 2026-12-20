@@ -10,7 +10,7 @@ import {
 import { checkExtensionInfo } from "./verify-quicklook-bundle.mjs";
 
 const read = (path) => fs.readFileSync(path, "utf8");
-const conf = () => JSON.parse(read(join(repoRoot, "crates/easyoffice-desktop/tauri.conf.json")));
+const conf = () => JSON.parse(read(join(repoRoot, "crates/consorsoffice-desktop/tauri.conf.json")));
 const ours = [...REQUIRED_UTIS.values()].map((uti) => uti.exported).sort(byCodeUnits);
 const supported = [...REQUIRED_UTIS.values()].flatMap((uti) => [uti.exported, uti.external]).sort(byCodeUnits);
 
@@ -136,7 +136,7 @@ test("the build covers one architecture by default and by --arch, two only on --
   assert.deepEqual(quicklookTargets(["--arch", "x86_64"], {}, "arm64"), [x86_64], "an arm64 host can build the Intel slice");
   assert.deepEqual(quicklookTargets(["--arch", "arm64"], {}, "x64"), [arm64]);
   assert.deepEqual(quicklookTargets(["--universal"], {}, "arm64"), [arm64, x86_64]);
-  assert.deepEqual(quicklookTargets(["--arch", "arm64"], { EASYOFFICE_QUICKLOOK_TARGETS: `${x86_64}` }, "arm64"), [x86_64], "the environment names targets outright");
+  assert.deepEqual(quicklookTargets(["--arch", "arm64"], { CONSORSOFFICE_QUICKLOOK_TARGETS: `${x86_64}` }, "arm64"), [x86_64], "the environment names targets outright");
   for (const bad of [["--arch"], ["--arch", "ppc64"], ["--arch", "x64"], ["--arch", ""]]) {
     assert.throws(() => quicklookTargets(bad, {}, "arm64"), /--arch/, JSON.stringify(bad));
   }

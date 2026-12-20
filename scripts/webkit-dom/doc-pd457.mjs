@@ -12,8 +12,8 @@ const settled = (page) => page.evaluate(() => new Promise((resolve) => requestAn
 const throughEngine = (page) =>
   page.evaluate(async () => {
     const editor = document.getElementById("doc-editor");
-    const blocks = window.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor);
-    const notes = window.__EASYOFFICE_SAVE_DOC_META__.collectDocAnnotations(editor);
+    const blocks = window.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor);
+    const notes = window.__CONSORSOFFICE_SAVE_DOC_META__.collectDocAnnotations(editor);
     const call = async (command, payload) => {
       const response = await fetch("/api/ipc", {
         method: "POST",

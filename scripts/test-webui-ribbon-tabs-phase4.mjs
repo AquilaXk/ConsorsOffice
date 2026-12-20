@@ -8,7 +8,7 @@ import { readText } from "./test-support/read-text.mjs";
 
 // 4단계 나머지 리본 탭(C06·C28·C29)과 눈금자 후속(C15·C16).
 
-const UI_DIR = new URL("../crates/easyoffice-app/ui/", import.meta.url);
+const UI_DIR = new URL("../crates/consorsoffice-app/ui/", import.meta.url);
 const readUi = (name) => readText(fileURLToPath(new URL(name, UI_DIR)));
 
 async function openModule(module) {
@@ -60,7 +60,7 @@ test("C06 DOC 삽입·레이아웃·참조·검토 탭에 명령 그룹이 재�
     "앞으로 가져오기": "layout-forward", "뒤로 보내기": "layout-backward", "맞춤": "layout-align", "그룹": "layout-group",
     "회전": "layout-rotate", "선택 창": "layout-select-pane", "줄 번호": "layout-line-numbers",
   };
-  const icons = document.defaultView.__EASYOFFICE_ICONS__.ICONS;
+  const icons = document.defaultView.__CONSORSOFFICE_ICONS__.ICONS;
   const used = [];
   const layoutPaints = [];
   for (const [label, name] of Object.entries(layoutIcons)) {
@@ -112,7 +112,7 @@ test("C28 SHEET 수식 탭은 함수 범주 12개를 함수 삽입 대화상자�
   assert.deepEqual([...calcMenu.querySelectorAll(".md-item")].map((o) => o.dataset.calcOption), ["auto", "autoNoTable", "manual"]);
   userClick(calcMenu.querySelector('[data-calc-option="manual"]'));
   await flushAsyncTurns(8);
-  assert.equal(host.__EASYOFFICE_SHEET_CALC_OPTIONS__.mode(), "manual", "계산 옵션 메뉴가 수동 계산으로 바꾼다");
+  assert.equal(host.__CONSORSOFFICE_SHEET_CALC_OPTIONS__.mode(), "manual", "계산 옵션 메뉴가 수동 계산으로 바꾼다");
   assert.equal(document.querySelector('.md-item[data-sheet-act="calc-manual"]').getAttribute("aria-checked"), "true");
   const insertMenu = document.querySelector('[data-studio-menu-cmd="data-fn-browser"]');
   assert.ok(insertMenu, "함수 삽입 메뉴도 남아 있다");
@@ -125,7 +125,7 @@ test("C28·C06 SHEET 데이터 탭은 정렬·필터·유효성·그룹/하위 �
     assert.ok(ribbonButton(document, label), `SHEET 데이터: ${label}`);
   }
   const calls = [];
-  const controller = host.__EASYOFFICE_SHEET_CONTROLLER__;
+  const controller = host.__CONSORSOFFICE_SHEET_CONTROLLER__;
   assert.ok(controller, "시트 컨트롤러 노출");
   const orig = controller.runSheetStructure;
   controller.runSheetStructure = (act) => { calls.push(act); return Promise.resolve(true); };
@@ -158,7 +158,7 @@ test("C06 SHEET 삽입 탭은 차트 9종과 피벗·표·선택 영역 그림·
     "세로 막대형", "가로 막대형", "주식형", "표면형", "방사형", "꺾은선형", "영역형", "원형 또는 도넛형", "분산형 또는 거품형",
   ]);
   const calls = [];
-  const controller = host.__EASYOFFICE_SHEET_CONTROLLER__;
+  const controller = host.__CONSORSOFFICE_SHEET_CONTROLLER__;
   const orig = controller.openChartDialog;
   controller.openChartDialog = (id, type) => { calls.push([id, type]); };
   try {
@@ -204,7 +204,7 @@ test("C29 SHEET 보기 탭은 보기 모드·확대와 체크박스를 상태바
   await toggleCheck(breaks);
   assert.equal(document.getElementById("pane-sheet").dataset.pageBreakPreview, "");
   await toggleCheck(zeros);
-  assert.equal(host.__EASYOFFICE_OFFICE_OPTIONS__.sheetShowZeros(), false);
+  assert.equal(host.__CONSORSOFFICE_OFFICE_OPTIONS__.sheetShowZeros(), false);
   assert.ok(document.querySelector("#btn-sheet-view-normal").getAttribute("aria-pressed") === "true");
   const app = document.getElementById("app");
   userClick(ribbonButton(document, "읽기 모드"));
@@ -243,7 +243,7 @@ test("C29·C15 DOC 보기 탭과 눈금자 토글, 탭·단락 표시 체크박�
   userClick(ruler);
   assert.equal(document.getElementById("app").dataset.docRuler, "hidden");
   await toggleCheck(tabMarks);
-  assert.equal(host.__EASYOFFICE_DOC_OPTIONS__.tabMarks(), true);
+  assert.equal(host.__CONSORSOFFICE_DOC_OPTIONS__.tabMarks(), true);
   assert.equal(document.documentElement.dataset.eoShowTabMarks, "true");
   await toggleCheck(paraMarks);
   assert.equal(document.getElementById("doc-editor").dataset.showParaMarks, "false");
@@ -272,8 +272,8 @@ test("C28 SLIDE 화면 전환·애니메이션 탭과 모두 적용·시작 입�
   duration.dispatchEvent(new Event("change", { bubbles: true }));
   userClick(ribbonButton(document, "모두 적용"));
   await flushAsyncTurns(6);
-  const canvas = host.__EASYOFFICE_SLIDE_CANVAS__;
-  const deck = host.__EASYOFFICE_OFFICE_PRINT__.slideDeckState;
+  const canvas = host.__CONSORSOFFICE_SLIDE_CANVAS__;
+  const deck = host.__CONSORSOFFICE_OFFICE_PRINT__.slideDeckState;
   assert.equal(deck.length, 2);
   assert.ok(deck.every((slide) => slide.transition === "fade" && slide.transitionMs === 1500), "모두 적용이 모든 슬라이드에 적용된다");
   await openTab(document, userClick, "animation");
@@ -316,11 +316,11 @@ test("C28 SLIDE 슬라이드 쇼 탭과 C29 SLIDE 보기 탭이 발표자 도구
   const skip = document.querySelector('#eo-ribbon-tab-body input[data-eo-ribbon-setting="slide-skip-back"]');
   assert.equal(skip.checked, false);
   await toggleCheck(skip);
-  assert.equal(host.__EASYOFFICE_OFFICE_OPTIONS__.slideSkipTransitionOnBack(), true);
-  assert.equal(host.__EASYOFFICE_OFFICE_OPTIONS__.getSlideOptions().skipTransitionOnBack, true);
+  assert.equal(host.__CONSORSOFFICE_OFFICE_OPTIONS__.slideSkipTransitionOnBack(), true);
+  assert.equal(host.__CONSORSOFFICE_OFFICE_OPTIONS__.getSlideOptions().skipTransitionOnBack, true);
   userClick(ribbonButton(document, "현재 슬라이드 숨기기"));
   await flushAsyncTurns(4);
-  assert.equal(host.__EASYOFFICE_SLIDE_CANVAS__.currentSlide().hidden, true);
+  assert.equal(host.__CONSORSOFFICE_SLIDE_CANVAS__.currentSlide().hidden, true);
   await openTab(document, userClick, "view");
   for (const label of ["기본", "개요 모드", "여러 슬라이드", "읽기 모드", "확대/축소", "100%", "창에 맞춤", "슬라이드 마스터", "유인물 마스터", "슬라이드 노트 마스터", "슬라이드 노트"]) {
     assert.ok(ribbonButton(document, label), `SLIDE 보기: ${label}`);
@@ -337,7 +337,7 @@ test("C28 SLIDE 슬라이드 쇼 탭과 C29 SLIDE 보기 탭이 발표자 도구
   await toggleCheck(ruler);
   assert.equal(document.getElementById("slide-ruler-h").hidden, false);
   await toggleCheck(smart);
-  assert.equal(host.__EASYOFFICE_SLIDE_CANVAS__.isSnapEnabled(), false);
+  assert.equal(host.__CONSORSOFFICE_SLIDE_CANVAS__.isSnapEnabled(), false);
   const notes = document.querySelector(".slide-notes-box");
   assert.equal(notes.hidden, true, "노트 상자는 기본 숨김");
   userClick(ribbonButton(document, "슬라이드 노트"));

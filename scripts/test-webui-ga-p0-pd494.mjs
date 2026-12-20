@@ -56,7 +56,7 @@ function recoveryShell(storeMap) {
 }
 
 test("P0-1: macOS EDIT_PDF exposes cut/copy/paste and PDF inputs/selections execute edit commands", async () => {
-  const bars = fs.readFileSync(path.join(REPO, "crates/easyoffice-desktop/src/native_menu/layout/bars.rs"), "utf8");
+  const bars = fs.readFileSync(path.join(REPO, "crates/consorsoffice-desktop/src/native_menu/layout/bars.rs"), "utf8");
   const editPdf = bars.match(/const EDIT_PDF: MenuSpec = menu\(\s*"편집",\s*&\[([\s\S]*?)\],?\s*\);/);
   assert.ok(editPdf);
   for (const id of ['"edit:cut"', '"edit:copy"', "PASTE", "SELECT_ALL"]) {
@@ -80,17 +80,17 @@ test("P0-1: macOS EDIT_PDF exposes cut/copy/paste and PDF inputs/selections exec
   h.document.execCommand = (cmd) => { ran.push(cmd); return true; };
   const copilot = h.document.getElementById("copilot-input");
   copilot.focus();
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("edit:cut"), true);
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("edit:copy"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("edit:cut"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("edit:copy"), true);
   assert.deepEqual(ran, ["cut", "copy"]);
 
   copilot.blur();
   h.document.execCommand = () => false;
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("edit:cut"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("edit:cut"), true);
   assert.match(h.document.getElementById("status-command-feedback").textContent, /잘라내기를 사용할 수 없습니다/);
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("edit:paste"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("edit:paste"), true);
   assert.match(h.document.getElementById("status-command-feedback").textContent, /붙여넣기를 사용할 수 없습니다/);
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("edit:copy"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("edit:copy"), true);
   assert.match(h.document.getElementById("status-command-feedback").textContent, /복사할 텍스트를 먼저 선택/);
 });
 
@@ -184,7 +184,7 @@ test("P0-2b: browser fallback tracks one fixed index key, enforces 16 LRU + 7d T
     protocol: "http:",
     open: (url, target) => { opened.push({ url, target }); return {}; },
   });
-  const recApi = recApiHarness.host.__EASYOFFICE_WORKSPACE_RECOVERY__;
+  const recApi = recApiHarness.host.__CONSORSOFFICE_WORKSPACE_RECOVERY__;
   const now = Date.now();
   const makePayload = (txt, ts, mod = "PAGES") => JSON.stringify({
     version: 1,
@@ -292,7 +292,7 @@ test("P0-2c: 32-cap handoff uses replaceId, preserves original on failure, and a
   assert.equal(saveArgs[0].replaceId, "doc-1-aaa");
 
   // Close window awaits delete_recovery_snapshot before close_current_window runs.
-  const closePromise = winB.host.__EASYOFFICE_CLOSE_REQUEST__();
+  const closePromise = winB.host.__CONSORSOFFICE_CLOSE_REQUEST__();
   await flushAsyncTurns(8);
   assert.equal(okShell.calls.filter((c) => c.name === "close_current_window").length, 0, "close waits for delete_recovery_snapshot");
   resolveCloseDelete();
@@ -319,7 +319,7 @@ test("P0-2d: tight-quota storage prunes BEFORE setItem and sweepLegacyKeys class
     protocol: "http:",
     open: () => ({}),
   });
-  const recApi = harness.host.__EASYOFFICE_WORKSPACE_RECOVERY__;
+  const recApi = harness.host.__CONSORSOFFICE_WORKSPACE_RECOVERY__;
   const now = Date.now();
   const legacyPages = JSON.stringify({
     version: 1,
@@ -378,7 +378,7 @@ test("P0-2e: save-then-close awaits delete before closing and >20k-cell autosave
   await flushAsyncTurns(10);
   assert.equal(fileStore.has("save-close-1"), true);
 
-  const closing = win.host.__EASYOFFICE_CLOSE_REQUEST__();
+  const closing = win.host.__CONSORSOFFICE_CLOSE_REQUEST__();
   await flushAsyncTurns(10);
   assert.equal(shell.calls.filter((c) => c.name === "close_current_window").length, 0, "save-then-close awaits delete before close_current_window");
   releaseDelete();
@@ -401,7 +401,7 @@ test("P0-2e: save-then-close awaits delete before closing and >20k-cell autosave
   await flushAsyncTurns(8);
   assert.equal(store2.has("big-sheet-1"), true);
   storage2.setItem(`${AUTOSAVE_PREFIX}big-sheet-1`, "stale-browser-copy");
-  bigWin.host.__EASYOFFICE_BASE_STUDIO__.cellCount = () => 20001;
+  bigWin.host.__CONSORSOFFICE_BASE_STUDIO__.cellCount = () => 20001;
   typeIntoDocParagraph(bigWin.document, "대형 시트 전환");
   bigWin.advanceTimers(3000);
   await flushAsyncTurns(10);
@@ -434,7 +434,7 @@ test("P0-3: #doc-paragraph-dialog roundtrips DOCX/ODT JSON fields and rejects ho
   h.userClick(h.document.getElementById("btn-doc-paragraph-apply"));
   await flushAsyncTurns(4);
 
-  const [out] = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
+  const [out] = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
   assert.equal(out.leftIndentTwips, 200);
   assert.equal(out.firstLineIndentTwips, 280);
   assert.equal(out.widowControl, true);
@@ -448,7 +448,7 @@ test("P0-3: #doc-paragraph-dialog roundtrips DOCX/ODT JSON fields and rejects ho
   h.document.getElementById("doc-paragraph-linevalue").value = "8";
   h.userClick(h.document.getElementById("btn-doc-paragraph-apply"));
   await flushAsyncTurns(4);
-  const [highLine] = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
+  const [highLine] = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
   assert.equal(highLine.lineSpacingPercent, 800);
 });
 
@@ -465,12 +465,12 @@ test("P0-4: launching PAGES flavor initializes Pages menus/sidebar immediately, 
   });
   await flushAsyncTurns(10);
   assert.equal(document.getElementById("doc-editor").dataset.eoDocFlavor, "pages");
-  assert.equal(host.__EASYOFFICE_MENU_KINDS__.menuKindOf("DOC", document), "PAGES");
+  assert.equal(host.__CONSORSOFFICE_MENU_KINDS__.menuKindOf("DOC", document), "PAGES");
   const titles = document.querySelectorAll(".studio-menubar > .menu-item")
     .filter((m) => !m.hidden)
     .map((m) => m.querySelector(".menu-title").textContent);
   assert.deepEqual(titles, ["파일", "편집", "삽입", "포맷", "정렬", "보기", "도구", "도움말"]);
-  assert.equal(host.__EASYOFFICE_NATIVE_MENU__("file:new"), true);
+  assert.equal(host.__CONSORSOFFICE_NATIVE_MENU__("file:new"), true);
   await flushAsyncTurns(6);
   assert.deepEqual(openedKinds, [{ kind: "PAGES" }], "Pages 창 Cmd+N opens a new PAGES window");
 
@@ -491,7 +491,7 @@ test("P0-4: launching PAGES flavor initializes Pages menus/sidebar immediately, 
   assert.equal(cards[0].dataset.kind, "DOC");
   assert.equal(cards[1].dataset.kind, "PAGES");
   assert.equal(cards[1].querySelector(".home-recent-path").textContent.trim(), "Pages 문서");
-  assert.equal(start.host.__EASYOFFICE_NATIVE_MENU__("file:new"), true);
+  assert.equal(start.host.__CONSORSOFFICE_NATIVE_MENU__("file:new"), true);
   await flushAsyncTurns(6);
   assert.deepEqual(startOpened, [{ kind: "DOC" }], "START window Cmd+N still opens DOC");
 });

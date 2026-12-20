@@ -27,8 +27,8 @@ function selectCell(document, coord) {
 
 async function open() {
   const { sandbox: boot } = await createWebUiDom();
-  const cat = boot.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = boot.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = boot.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = boot.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "SHEET",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -51,7 +51,7 @@ async function open() {
   await flushAsyncTurns(10);
   switchModule(harness.document, "SHEET");
   await flushAsyncTurns(4);
-  const layoutApi = harness.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layoutApi = harness.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   layoutApi.setCharts("Sheet1", [chart("two", "twoCell"), chart("one", "oneCell"), chart("abs", "absolute")]);
   await flushAsyncTurns(4);
   const rows = () => Object.fromEntries(layoutApi.chartsOf("Sheet1").map((c) => [c.id, [c.anchor.fromRow, c.anchor.toRow]]));

@@ -24,8 +24,8 @@ test("PD-258 SLIDE 문서 검사: 개체 넘침·개체 겹침·빈 자리표시
   assert.equal(inspectMenu.querySelector(".md-label")?.textContent, "문서 검사…");
   assert.equal(inspectMenu.dataset.kinds, "DOC PAGES SLIDE");
 
-  const canvasApi = host.__EASYOFFICE_SLIDE_CANVAS__;
-  const printApi = host.__EASYOFFICE_OFFICE_PRINT__;
+  const canvasApi = host.__CONSORSOFFICE_SLIDE_CANVAS__;
+  const printApi = host.__CONSORSOFFICE_OFFICE_PRINT__;
   assert.ok(canvasApi, "slide canvas API exists");
   assert.ok(printApi?.slideDeckState, "officePrint exposes live slideDeckState");
   const deck = printApi.slideDeckState;
@@ -118,7 +118,7 @@ test("PD-258 SLIDE 문서 검사: 개체 넘침·개체 겹침·빈 자리표시
   assert.equal(document.querySelector("#slide-thumb-list .slide-thumb.active")?.dataset.slideIdx, "0");
 
   // Open 문서 검사 via native menu parity action.
-  assert.equal(document.defaultView.__EASYOFFICE_NATIVE_MENU__("tool:doc-inspect"), true);
+  assert.equal(document.defaultView.__CONSORSOFFICE_NATIVE_MENU__("tool:doc-inspect"), true);
   await flushAsyncTurns(8);
 
   const dialog = $(document, "doc-inspect-dialog");
@@ -286,7 +286,7 @@ test("PD-258 DOC 문서 검사: 과폭 그림·표, 빈 제목·빈 표·미치�
   assert.equal(tokenPara.dataset.eoLintActive, "true");
 
   // Also check programmatic API.
-  const lintReport = await host.__EASYOFFICE_LAYOUT_LINT__.lintWorkspace();
+  const lintReport = await host.__CONSORSOFFICE_LAYOUT_LINT__.lintWorkspace();
   assert.ok(lintReport.issues.length >= 6);
 
   // Fix all DOC issues and rerun.
@@ -351,7 +351,7 @@ test("PD-258 창 내 실시간 인쇄 미리보기: 참조 앱 한국어 명칭,
   p1.textContent = "초기 문서 내용";
   editor.replaceChildren(p1);
 
-  assert.equal(document.defaultView.__EASYOFFICE_NATIVE_MENU__("file:print-preview"), true);
+  assert.equal(document.defaultView.__CONSORSOFFICE_NATIVE_MENU__("file:print-preview"), true);
   await flushAsyncTurns(8);
 
   assert.equal(pane.hidden, false);
@@ -378,7 +378,7 @@ test("PD-258 창 내 실시간 인쇄 미리보기: 참조 앱 한국어 명칭,
     })
   );
   await flushAsyncTurns(12);
-  await host.__EASYOFFICE_PRINT_PREVIEW__.refreshNow();
+  await host.__CONSORSOFFICE_PRINT_PREVIEW__.refreshNow();
 
   assert.equal(pane.hidden, false);
   assert.ok(stage.querySelector(".eo-print-sheet"), "sheet table rendered in preview");
@@ -392,13 +392,13 @@ test("PD-258 창 내 실시간 인쇄 미리보기: 참조 앱 한국어 명칭,
   cellC2.dispatchEvent({ type: "input", target: cellC2 });
   cellC2.dispatchEvent({ type: "keydown", key: "Enter", target: cellC2 });
   await flushAsyncTurns(4);
-  await host.__EASYOFFICE_PRINT_PREVIEW__.refreshNow();
+  await host.__CONSORSOFFICE_PRINT_PREVIEW__.refreshNow();
   assert.match(stage.textContent, /9,800|9800/);
 
   // 3. Switch to SLIDE, add second slide + coordinate element, verify 2 pages + controls.
   switchModule(document, "SLIDE");
   await flushAsyncTurns(8);
-  host.__EASYOFFICE_SLIDE_CANVAS__.addElement({
+  host.__CONSORSOFFICE_SLIDE_CANVAS__.addElement({
     kind: "shape",
     shapeType: "roundRect",
     x: 80,
@@ -409,7 +409,7 @@ test("PD-258 창 내 실시간 인쇄 미리보기: 참조 앱 한국어 명칭,
   });
   userClick($(document, "btn-add-slide"));
   await flushAsyncTurns(6);
-  await host.__EASYOFFICE_PRINT_PREVIEW__.refreshNow();
+  await host.__CONSORSOFFICE_PRINT_PREVIEW__.refreshNow();
 
   const sheets = stage.querySelectorAll(".print-preview-sheet");
   assert.equal(sheets.length, 2);

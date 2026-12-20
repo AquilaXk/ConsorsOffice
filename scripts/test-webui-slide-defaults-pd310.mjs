@@ -7,7 +7,7 @@ import { acceptProposal, reviewButton } from "./test-support/copilot-accept.mjs"
 import { open, answer } from "./test-support/copilot-open.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
-const UI_DIR = new URL("../crates/easyoffice-app/ui/", import.meta.url);
+const UI_DIR = new URL("../crates/consorsoffice-app/ui/", import.meta.url);
 const STYLES_CSS = readText(fileURLToPath(new URL("styles.css", UI_DIR)));
 const $ = (document, id) => document.getElementById(id);
 

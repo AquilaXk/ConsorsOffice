@@ -15,7 +15,7 @@ import {
   bundledContentTypes,
 } from "./desktop-file-associations.mjs";
 
-const confUrl = new URL("../crates/easyoffice-desktop/tauri.conf.json", import.meta.url);
+const confUrl = new URL("../crates/consorsoffice-desktop/tauri.conf.json", import.meta.url);
 const load = () => JSON.parse(fs.readFileSync(confUrl, "utf8"));
 
 test("the committed desktop bundle config satisfies the macOS, Windows and Linux contract", () => {

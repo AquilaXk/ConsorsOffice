@@ -70,7 +70,7 @@ test("Sheet chart dialog applies axis titles, min/max, gridlines toggle, data la
   await flushAsyncTurns(10);
   assert.equal(byId(h, "sheet-chart-dialog").open, false);
 
-  const charts = h.host.__EASYOFFICE_SHEET_LAYOUT__.chartsOf("Sheet1");
+  const charts = h.host.__CONSORSOFFICE_SHEET_LAYOUT__.chartsOf("Sheet1");
   assert.equal(charts.length, 1);
   assert.equal(charts[0].xAxisTitle, "분기");
   assert.equal(charts[0].yAxisTitle, "금액");
@@ -113,17 +113,17 @@ test("Sheet chart dialog applies axis titles, min/max, gridlines toggle, data la
   // Undo removes the chart in 1 step; redo brings back all format options.
   h.userClick(h.document.querySelector('.md-item[data-studio-menu-cmd="studio-undo"]'));
   await flushAsyncTurns(10);
-  assert.equal(h.host.__EASYOFFICE_SHEET_LAYOUT__.chartsOf("Sheet1").length, 0);
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_LAYOUT__.chartsOf("Sheet1").length, 0);
 
   h.userClick(h.document.querySelector('.md-item[data-studio-menu-cmd="studio-redo"]'));
   await flushAsyncTurns(10);
-  assert.equal(h.host.__EASYOFFICE_SHEET_LAYOUT__.chartsOf("Sheet1")[0]?.yAxisTitle, "금액");
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_LAYOUT__.chartsOf("Sheet1")[0]?.yAxisTitle, "금액");
 });
 
 test("Chart SVG clamps bars/axes to plot bounds, separates left legend from Y-axis title, supports extended kinds, and sheet-layout drops invalid bounds safely", async () => {
   const h = await createWorkspaceHarness({ search: "?module=SHEET&win=w-chart-clamp" });
   await flushAsyncTurns(6);
-  const svgApi = h.host.__EASYOFFICE_SHEET_CHART_SVG__;
+  const svgApi = h.host.__CONSORSOFFICE_SHEET_CHART_SVG__;
   const store = {
     Sheet1: {
       A1: { value: "항목" }, B1: { value: "S1" }, C1: { value: "S2" }, D1: { value: "S3" }, E1: { value: "S4" },
@@ -182,7 +182,7 @@ test("Chart SVG clamps bars/axes to plot bounds, separates left legend from Y-ax
   }
 
   // Forgiving normalization in sheet-layout.js drops inverted bounds instead of throwing.
-  const layoutApi = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layoutApi = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   assert.doesNotThrow(() => {
     layoutApi.setCharts("Sheet1", [{
       id: "chart-bad", chartType: "column", title: "T", dataRange: "A1:B4", legend: "right",
@@ -235,9 +235,9 @@ function assertSvgHasNoNonFinite(svg, ctx) {
 test("Chart format rejects overflowing f64 axis span fail-closed and guards SVG scale against NaN/Infinity", async () => {
   const h = await createWorkspaceHarness({ search: "?module=SHEET&win=w-chart-overflow" });
   await flushAsyncTurns(6);
-  const fmtApi = h.host.__EASYOFFICE_SHEET_CHART_FORMAT__;
-  const svgApi = h.host.__EASYOFFICE_SHEET_CHART_SVG__;
-  const layoutApi = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const fmtApi = h.host.__CONSORSOFFICE_SHEET_CHART_FORMAT__;
+  const svgApi = h.host.__CONSORSOFFICE_SHEET_CHART_SVG__;
+  const layoutApi = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
 
   // 1. copyFormat strict mode throws on overflowing yMax - yMin; forgiving mode drops both bounds.
   assert.throws(

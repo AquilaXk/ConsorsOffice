@@ -8,7 +8,7 @@ import { switchModule } from "./test-support/modules.mjs";
 // PD-394: groups, rotation and flips, shape and paragraph formatting, slide background, header and footer
 // fields, hidden slides and object animations in the slide editor.
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 
 function loadModules() {
   const env = {};
@@ -20,7 +20,7 @@ const el = (id, x, y, w = 100, h = 60, extra = {}) => ({ id, kind: "textbox", x,
 
 test("grouping ties the outermost groups, gathers their elements and expands a selection to the whole group", () => {
   const env = loadModules();
-  const g = env.__EASYOFFICE_SLIDE_GROUP__;
+  const g = env.__CONSORSOFFICE_SLIDE_GROUP__;
   const slide = { elements: [el("a", 0, 0), el("x", 300, 0), el("b", 100, 0), el("c", 200, 0)], groups: [] };
   const first = g.group(slide, ["a", "b"]);
   assert.equal(first, "grp-1");
@@ -39,7 +39,7 @@ test("grouping ties the outermost groups, gathers their elements and expands a s
 
 test("a quarter turn moves the elements about their common center and a flip mirrors them", () => {
   const env = loadModules();
-  const g = env.__EASYOFFICE_SLIDE_GROUP__;
+  const g = env.__CONSORSOFFICE_SLIDE_GROUP__;
   const a = el("a", 0, 0, 100, 40), b = el("b", 200, 0, 100, 40);
   g.transform([a, b], { angle: 90 });
   assert.equal(a.rot, 90);
@@ -59,7 +59,7 @@ test("a quarter turn moves the elements about their common center and a flip mir
 });
 
 test("effects are kept for text boxes, shapes and pictures, cleaned up and left off tables and charts", () => {
-  const { __EASYOFFICE_SLIDE_FX__: fx } = loadModules();
+  const { __CONSORSOFFICE_SLIDE_FX__: fx } = loadModules();
   const raw = { rot: 400, flipH: true, dash: "dash", outline: { color: "#f00", widthPt: 99 }, shadow: { color: "000", alphaPct: 140, blurPt: 4, distPt: 3, angleDeg: -45 }, para: { justify: true, bullet: { kind: "number", style: "bogus" }, lineSpacingPct: 150, spaceBeforePt: 6 } };
   const box = fx.normalize(raw, "textbox");
   assert.equal(box.rot, 40);
@@ -74,7 +74,7 @@ test("effects are kept for text boxes, shapes and pictures, cleaned up and left 
 });
 
 test("numbered paragraphs count from one in the chosen style", () => {
-  const { __EASYOFFICE_SLIDE_FX__: fx } = loadModules();
+  const { __CONSORSOFFICE_SLIDE_FX__: fx } = loadModules();
   const marks = (style, n) => Array.from({ length: n }, (_, i) => fx.markerFor({ kind: "number", style }, i));
   assert.deepEqual(marks("arabicPeriod", 3), ["1.", "2.", "3."]);
   assert.deepEqual(marks("arabicParenR", 2), ["1)", "2)"]);
@@ -84,7 +84,7 @@ test("numbered paragraphs count from one in the chosen style", () => {
 });
 
 test("slide state keeps what is valid and dissolves groups and animations that lost their targets", () => {
-  const { __EASYOFFICE_SLIDE_EXT__: ext } = loadModules();
+  const { __CONSORSOFFICE_SLIDE_EXT__: ext } = loadModules();
   const ids = new Set(["a", "b", "c"]);
   const out = ext.normalize({
     hidden: true,
@@ -110,7 +110,7 @@ test("slide state keeps what is valid and dissolves groups and animations that l
 
 test("group walkers stop on a cycle and a chain deeper than the model allows is opened", () => {
   const env = loadModules();
-  const g = env.__EASYOFFICE_SLIDE_GROUP__, ext = env.__EASYOFFICE_SLIDE_EXT__;
+  const g = env.__CONSORSOFFICE_SLIDE_GROUP__, ext = env.__CONSORSOFFICE_SLIDE_EXT__;
   const cyclic = { elements: [el("a", 0, 0)], groups: [{ id: "A", members: ["B", "a"] }, { id: "B", members: ["A", "a"] }] };
   assert.ok(typeof g.topOf(cyclic, "a") === "string");
   assert.ok(Array.isArray(g.leavesOf(cyclic, "A")));
@@ -132,21 +132,21 @@ test("group walkers stop on a cycle and a chain deeper than the model allows is 
 
 test("ids from a file are escaped in card selectors, footers are cut by UTF-8 bytes and the Mac group keys are the official ones", () => {
   const env = loadModules();
-  assert.equal(env.__EASYOFFICE_SLIDE_GROUP__.cardSelector('a"]x'), '[data-element-id="a\\"]x"]');
+  assert.equal(env.__CONSORSOFFICE_SLIDE_GROUP__.cardSelector('a"]x'), '[data-element-id="a\\"]x"]');
   const text = "가".repeat(600);
-  const clipped = env.__EASYOFFICE_SLIDE_EXT__.clipBytes(text, 1024);
+  const clipped = env.__CONSORSOFFICE_SLIDE_EXT__.clipBytes(text, 1024);
   assert.equal(new TextEncoder().encode(clipped).length, 1023);
-  const footer = env.__EASYOFFICE_SLIDE_EXT__.normalize({ footer: { text } }, new Set()).footer;
+  const footer = env.__CONSORSOFFICE_SLIDE_EXT__.normalize({ footer: { text } }, new Set()).footer;
   assert.ok(new TextEncoder().encode(footer.text).length <= 1024);
   const catalog = {};
   loadUiModule(UI("ribbon-catalog.js"), catalog);
-  assert.equal(catalog.__EASYOFFICE_RIBBON_CATALOG__.formatPlatformShortcut("Ctrl+Alt+G", "⌘"), "⌥⌘G");
-  const mac = catalog.__EASYOFFICE_RIBBON_CATALOG__.WORKSPACE_SHORTCUT_BINDINGS.filter((b) => b.action === "slide-group");
+  assert.equal(catalog.__CONSORSOFFICE_RIBBON_CATALOG__.formatPlatformShortcut("Ctrl+Alt+G", "⌘"), "⌥⌘G");
+  const mac = catalog.__CONSORSOFFICE_RIBBON_CATALOG__.WORKSPACE_SHORTCUT_BINDINGS.filter((b) => b.action === "slide-group");
   assert.deepEqual(mac.map((b) => [b.keys, Boolean(b.macOnly), Boolean(b.notMac)]), [["Ctrl+G", false, true], ["Ctrl+Alt+G", true, false]]);
 });
 
 test("animation clicks: each click starts a step, with-previous joins it and after-previous starts a later group", () => {
-  const { __EASYOFFICE_SHOW_CLICK_STEPS__: steps } = loadModules();
+  const { __CONSORSOFFICE_SHOW_CLICK_STEPS__: steps } = loadModules();
   const anim = (target, start) => ({ target, start });
   const clicks = steps([anim("a", "onClick"), anim("b", "withPrevious"), anim("c", "afterPrevious"), anim("d", "onClick")]);
   assert.equal(clicks.length, 2);
@@ -170,7 +170,7 @@ const act = (doc, name) => {
 
 test("the editor groups, turns and flips the selection and keeps it through the save payload", async () => {
   const { document, host, userClick } = await openSlide();
-  const canvas = host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = host.__CONSORSOFFICE_SLIDE_CANVAS__;
   canvas.addElement({ kind: "textbox", x: 100, y: 100, w: 200, h: 80, text: "하나" });
   canvas.addElement({ kind: "shape", x: 400, y: 100, w: 160, h: 80, shapeType: "ellipse", text: "둘" });
   canvas.setSelectedIds(canvas.getElements().map((e) => e.id));
@@ -189,7 +189,7 @@ test("the editor groups, turns and flips the selection and keeps it through the 
   userClick(act(document, "flip-h"));
   await flushAsyncTurns(4);
   assert.deepEqual(canvas.getElements().map((e) => Boolean(e.flipH)), [true, true]);
-  const codec = host.__EASYOFFICE_SLIDE_CANVAS_CODEC__;
+  const codec = host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__;
   const payload = codec.serializeDeckPayload([slide], document, null);
   assert.equal(payload.slides[0].elements[0].rot, 270);
   assert.equal(payload.slides[0].elements[0].flipH, true);
@@ -201,7 +201,7 @@ test("the editor groups, turns and flips the selection and keeps it through the 
 
 test("Ctrl+G groups the selected objects and Ctrl+Shift+G ungroups them, in the slide window only", async () => {
   const { host, sandbox } = await openSlide();
-  const canvas = host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = host.__CONSORSOFFICE_SLIDE_CANVAS__;
   canvas.addElement({ kind: "textbox", x: 100, y: 100, w: 200, h: 80, text: "하나" });
   canvas.addElement({ kind: "textbox", x: 400, y: 100, w: 200, h: 80, text: "둘" });
   canvas.setSelectedIds(canvas.getElements().map((e) => e.id));
@@ -209,7 +209,7 @@ test("Ctrl+G groups the selected objects and Ctrl+Shift+G ungroups them, in the 
   assert.equal(canvas.currentSlide().groups.length, 1);
   assert.equal(sandbox.dispatchWindowKeydown({ key: "G", ctrlKey: true, shiftKey: true }).defaultPrevented, true);
   assert.equal(canvas.currentSlide().groups.length, 0);
-  const table = host.__EASYOFFICE_RIBBON_CATALOG__.WORKSPACE_SHORTCUT_BINDINGS;
+  const table = host.__CONSORSOFFICE_RIBBON_CATALOG__.WORKSPACE_SHORTCUT_BINDINGS;
   assert.deepEqual(table.filter((b) => b.keys === "Ctrl+G").map((b) => [b.module, b.action]), [["SHEET", "sheet-goto"], ["SLIDE", "slide-group"]]);
 });
 
@@ -247,8 +247,8 @@ const PNG_B64 = (() => {
 
 test("the deck payload carries each picture once and the open result's table is shared by every slide and element", async () => {
   const { host, document } = await openSlide();
-  const utils = host.__EASYOFFICE_SHEET_UTILS__;
-  const codec = host.__EASYOFFICE_SLIDE_CANVAS_CODEC__;
+  const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
+  const codec = host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__;
   const imageId = utils.registerDocImage(PNG_B64, "png");
   const slide = (i) => ({
     title: "쪽 " + i, lower: "", notes: "", aspect: "16:9", orientation: "landscape", layout: "blank", transition: "none",
@@ -276,7 +276,7 @@ test("the deck payload carries each picture once and the open result's table is 
 
 test("a pasted picture still travels inline (clipboard and Copilot payloads)", async () => {
   const { host } = await openSlide();
-  const codec = host.__EASYOFFICE_SLIDE_CANVAS_CODEC__;
+  const codec = host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__;
   const norm = codec.normalizeSlideElement({ id: "p", kind: "image", x: 0, y: 0, w: 40, h: 40, mime: "image/png", data: PNG_B64 }, "16:9", "el-1", "landscape");
   assert.ok(norm?.imageId, "inline data is registered as before");
 });

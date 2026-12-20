@@ -80,7 +80,7 @@ test("PD-485 added open-source project and crate digests are enforced", () => {
   ];
   for (const name of globalNames) {
     assert.ok(NAME_HASHES.has(digest(name)), `missing NAME_HASHES digest ${digest(name).slice(0, 8)}`);
-    assert.equal(ossNameHits("crates/easyoffice-app/ui/a.js", `// ${name} style`).length, 1);
+    assert.equal(ossNameHits("crates/consorsoffice-app/ui/a.js", `// ${name} style`).length, 1);
     assert.equal(ossNameHits("patches/rhwp/a.patch", `+// ${name} note`).length, 1);
   }
   const mdOnlyNames = [
@@ -91,7 +91,7 @@ test("PD-485 added open-source project and crate digests are enforced", () => {
   for (const name of mdOnlyNames) {
     assert.ok(MARKDOWN_NAME_HASHES.has(digest(name)), `missing MARKDOWN_NAME_HASHES digest ${digest(name).slice(0, 8)}`);
     assert.equal(ossNameHits("docs/a.md", `${name} 사용`).length, 1);
-    assert.equal(ossNameHits("crates/easyoffice-app/src/a.rs", `use ${name};`).length, 0);
+    assert.equal(ossNameHits("crates/consorsoffice-app/src/a.rs", `use ${name};`).length, 0);
   }
 });
 
@@ -105,7 +105,7 @@ test("multiline CSS attribution header is exempt while body comments are still s
     `.box { color: inherit; }`,
     `/* 본문 주석의 ${uiName} 언급은 차단된다 */`,
   ].join("\n");
-  const hits = ossNameHits("crates/easyoffice-app/ui/copilot.css", css);
+  const hits = ossNameHits("crates/consorsoffice-app/ui/copilot.css", css);
   assert.deepEqual(hits, [{ line: 6, hash: digest(uiName).slice(0, 8) }]);
 });
 

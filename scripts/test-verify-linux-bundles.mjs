@@ -175,7 +175,7 @@ test("an rpm must be built for the architecture and require the runtime librarie
   assert.doesNotMatch(problems, /libgtk-3/);
 });
 
-const shellDir = new URL("../crates/easyoffice-desktop/", import.meta.url);
+const shellDir = new URL("../crates/consorsoffice-desktop/", import.meta.url);
 // A Windows checkout has CRLF line ends; the bundler is only ever run on Linux, where .gitattributes keeps LF.
 const template = readText(new URL(LINUX_DESKTOP_TEMPLATE, shellDir));
 

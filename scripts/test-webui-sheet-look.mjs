@@ -9,8 +9,8 @@ import { switchModule } from "./test-support/modules.mjs";
 // Cell alignment, wrapping and borders (PD-207): the edit plans, the commands of the 서식 menu, the dialog
 // panes, the paint of the grid, the save and open payloads, and the paste and fill that carry the look.
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
-const L = loadUiModule(UI("sheet-look.js"), {}).__EASYOFFICE_SHEET_LOOK__;
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
+const L = loadUiModule(UI("sheet-look.js"), {}).__CONSORSOFFICE_SHEET_LOOK__;
 
 const MAX = 1048576;
 const plan = (rg, kind, edge, grid = {}) => {
@@ -88,8 +88,8 @@ test("the cell after wins a shared edge and the first row and column draw their 
 
 async function createHarness() {
   const { sandbox } = await createWebUiDom();
-  const cat = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "DOC",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -246,7 +246,7 @@ test("an edge a rule draws is painted with the cell's look and wins over the cel
   const h = await createHarness();
   const model = { sheets: [{ name: "표", cells: [{ ref: "B2", raw: "x", style: { bd: { r: "thin:000000", b: "thin:000000" } } }, { ref: "C2", raw: "y" }, { ref: "B3", raw: "z" }] }] };
   await openModel(h, model);
-  const rules = h.document.defaultView.__EASYOFFICE_SHEET_RULES__;
+  const rules = h.document.defaultView.__CONSORSOFFICE_SHEET_RULES__;
   const prop = (ref, name) => cell(h.document, ref).style[name];
   assert.equal(prop("B2", "borderRightColor"), "var(--color-text)", "the cell's own edge");
 
@@ -274,7 +274,7 @@ test("an edge a rule draws is painted with the cell's look and wins over the cel
 test("replacing the rules of the sheet takes their edges off the cells", async () => {
   const h = await createHarness();
   await openModel(h);
-  const rules = h.document.defaultView.__EASYOFFICE_SHEET_RULES__;
+  const rules = h.document.defaultView.__CONSORSOFFICE_SHEET_RULES__;
   rules.applyPacked("표", borderAnswer(1, 1, [THIN_RED, THIN_RED, THIN_RED, THIN_RED]), true);
   assert.equal(cell(h.document, "B2").style.borderRightStyle, "solid");
   rules.clearFx("표");
@@ -437,21 +437,21 @@ test("the 서식 menu and the toolbar list the look commands, each with a label 
 
 // ---- wrapped text and row heights ---------------------------------------------------------------
 
-const RF = loadUiModule(UI("sheet-row-fit.js"), { __EASYOFFICE_SHEET_LOOK__: L });
+const RF = loadUiModule(UI("sheet-row-fit.js"), { __CONSORSOFFICE_SHEET_LOOK__: L });
 
 test("lines are counted by words, by characters in a wide word and by explicit breaks", () => {
   const w = (t) => t.length * 10;
-  assert.equal(RF.__EASYOFFICE_SHEET_LINE_COUNT__("short", 100, w), 1);
-  assert.equal(RF.__EASYOFFICE_SHEET_LINE_COUNT__("aaaa bbbb cccc", 90, w), 2, "two words fit a line");
-  assert.equal(RF.__EASYOFFICE_SHEET_LINE_COUNT__("a".repeat(25), 100, w), 3, "a word wider than the line breaks by characters");
-  assert.equal(RF.__EASYOFFICE_SHEET_LINE_COUNT__("가나다라마바사아자차", 50, w), 2, "other scripts break anywhere");
-  assert.equal(RF.__EASYOFFICE_SHEET_LINE_COUNT__("a\n\nb", 100, w), 3, "an empty line counts");
-  assert.equal(RF.__EASYOFFICE_SHEET_LINE_COUNT__("", 100, w), 1);
+  assert.equal(RF.__CONSORSOFFICE_SHEET_LINE_COUNT__("short", 100, w), 1);
+  assert.equal(RF.__CONSORSOFFICE_SHEET_LINE_COUNT__("aaaa bbbb cccc", 90, w), 2, "two words fit a line");
+  assert.equal(RF.__CONSORSOFFICE_SHEET_LINE_COUNT__("a".repeat(25), 100, w), 3, "a word wider than the line breaks by characters");
+  assert.equal(RF.__CONSORSOFFICE_SHEET_LINE_COUNT__("가나다라마바사아자차", 50, w), 2, "other scripts break anywhere");
+  assert.equal(RF.__CONSORSOFFICE_SHEET_LINE_COUNT__("a\n\nb", 100, w), 3, "an empty line counts");
+  assert.equal(RF.__CONSORSOFFICE_SHEET_LINE_COUNT__("", 100, w), 1);
 });
 
 function fit(map, measure = (text, width) => Math.ceil((text.length * 10) / width), widthOf = () => 113, maxRows = MAX) {
-  const refs = loadUiModule(UI("sheet-refs.js"), {}).__EASYOFFICE_SHEET_REFS__;
-  return RF.__EASYOFFICE_CREATE_ROW_FIT__({
+  const refs = loadUiModule(UI("sheet-refs.js"), {}).__CONSORSOFFICE_SHEET_REFS__;
+  return RF.__CONSORSOFFICE_CREATE_ROW_FIT__({
     rowH: () => 24,
     maxRows,
     getSheetName: () => "S",

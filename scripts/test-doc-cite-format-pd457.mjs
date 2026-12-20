@@ -6,12 +6,12 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 // The sources of the citations (PD-457): the list the document keeps is cleaned to the engine's bounds, an author text becomes people,
 // and each style writes a citation and an entry of the bibliography.
 
-const ui = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const ui = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 const env = {};
 loadUiModule(ui("doc-cite-model.js"), env);
 loadUiModule(ui("doc-cite-format.js"), env);
-const M = env.__EASYOFFICE_DOC_CITE_MODEL__;
-const F = env.__EASYOFFICE_DOC_CITE_FORMAT__;
+const M = env.__CONSORSOFFICE_DOC_CITE_MODEL__;
+const F = env.__CONSORSOFFICE_DOC_CITE_FORMAT__;
 
 const plain = (text) => text.replaceAll(F.ITALIC_ON, "").replaceAll(F.ITALIC_OFF, "");
 const person = (last, first = "", middle = "") => ({ last, first, middle });

@@ -63,7 +63,7 @@ export async function run(ctx) {
   await toTop();
   // Sort: no selection = every column below the header, keyed on B.
   await click(cdp, `#pane-sheet td[data-cell="A1"]`);
-  m = await measure(cdp, async () => { await runCommand(cdp, "SHEET", "sheet-data-sort"); await sleep(300); await settle(cdp, frames); await cdp.evalJs(`window.__EASYOFFICE_WORKSPACE_API__.whenSettled?.()`); });
+  m = await measure(cdp, async () => { await runCommand(cdp, "SHEET", "sheet-data-sort"); await sleep(300); await settle(cdp, frames); await cdp.evalJs(`window.__CONSORSOFFICE_WORKSPACE_API__.whenSettled?.()`); });
   record("sheet", "sort (descending, whole data range)", m);
   m = await measure(cdp, async () => { await runCommand(cdp, "SHEET", "sheet-data-sort"); await sleep(300); await settle(cdp, frames); });
   record("sheet", "sort (ascending, whole data range)", m);
@@ -73,7 +73,7 @@ export async function run(ctx) {
   const lastCol = String.fromCharCode(64 + Math.min(args.COLS, 26));
   const cf = JSON.stringify({ cf: [{ r: `A1:${lastCol}${args.ROWS}`, t: "cellIs", op: "greaterThan", a: "500000", bg: "#ffeeaa", fl: 1 }], dv: [] });
   await cdp.evalJs(probeReset);
-  m = await measure(cdp, async () => { await cdp.evalJs(`window.__EASYOFFICE_SHEET_RULES__.set("Sheet1", ${cf})`); await sleep(400); await settle(cdp, frames); return cdp.evalJs(probeRead); });
+  m = await measure(cdp, async () => { await cdp.evalJs(`window.__CONSORSOFFICE_SHEET_RULES__.set("Sheet1", ${cf})`); await sleep(400); await settle(cdp, frames); return cdp.evalJs(probeRead); });
   record("sheet", "conditional format rule over all cells (apply + repaint)", m, { note: m.value.slice(0, 80) });
   m = await measure(cdp, () => cdp.evalJs(`(async () => { const vp = document.getElementById("sheet-viewport"); for (let i = 0; i < 10; i += 1) { vp.scrollTop += 480; await ${frames(1)}; } return document.querySelectorAll("#pane-sheet td[style*=background]").length; })()`));
   record("sheet", "scroll 10 steps of 20 rows with the rule (per step below)", m, { note: `per step ${(m.wallMs / 10).toFixed(1)} ms, painted cells ${m.value}` });

@@ -11,8 +11,8 @@ import { readText } from "./test-support/read-text.mjs";
 
 async function createOfflineBackend() {
   const { sandbox } = await createWebUiDom();
-  const cat = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-  return sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  return sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "DOC",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -120,7 +120,7 @@ test("shell rejections surface exactly like the --serve HTTP 400 error body", as
 
 test("bridge accepts string and Error rejections and reports unparsable engine output", async () => {
   const shell = await createShellHarness();
-  const bridge = shell.sandbox.__EASYOFFICE_DESKTOP_BRIDGE__;
+  const bridge = shell.sandbox.__CONSORSOFFICE_DESKTOP_BRIDGE__;
   const describe = bridge?.describeShellError;
   assert.equal(typeof describe, "function");
   assert.equal(describe("plain text"), "plain text");
@@ -169,7 +169,7 @@ test("desktop save of a sheet whose password the format drops: the engine refuse
     switchModule(document, "SHEET");
     await flushAsyncTurns(6);
     // An ODS key is not an XLSX digest, and the sheet saves as XLSX.
-    host.__EASYOFFICE_SHEET_LAYOUT__.setProtect("Sheet1", { on: true, deny: [], pwd: { kind: "odf", key: "k" } });
+    host.__CONSORSOFFICE_SHEET_LAYOUT__.setProtect("Sheet1", { on: true, deny: [], pwd: { kind: "odf", key: "k" } });
     const mark = calls.length;
     userClick(studioItem(document, "studio-save"));
     await flushAsyncTurns(20);
@@ -193,7 +193,7 @@ test("save as never overwrites the opened file: the menu item, the shortcut and 
       },
     });
     switchModule(document, moduleName);
-    const run = document.defaultView.__EASYOFFICE_NATIVE_MENU__;
+    const run = document.defaultView.__CONSORSOFFICE_NATIVE_MENU__;
     userClick(studioItem(document, "studio-save-as"));
     await flushAsyncTurns(12);
     assert.equal(run("file:save-as"), true, moduleName);
@@ -213,7 +213,7 @@ test("a window whose document has no file name never saves in place: Save asks w
       return { status: "saved", name: args.fileName, bytes: 42 };
     },
   });
-  const bridge = document.defaultView.__EASYOFFICE_WINDOW_BRIDGE__.instance;
+  const bridge = document.defaultView.__CONSORSOFFICE_WINDOW_BRIDGE__.instance;
   for (const mod of ["DOC", "SHEET", "SLIDE"]) {
     saves.length = 0;
     switchModule(document, mod);
@@ -234,8 +234,8 @@ test("bidirectional opened formats preserve their extension on Save (inPlace: tr
       return { status: "saved", name: args.fileName, bytes: 42 };
     },
   });
-  const bridge = document.defaultView.__EASYOFFICE_WINDOW_BRIDGE__.instance;
-  const sessionUtils = document.defaultView.__EASYOFFICE_WORKSPACE_SESSION_UTILS__;
+  const bridge = document.defaultView.__CONSORSOFFICE_WINDOW_BRIDGE__.instance;
+  const sessionUtils = document.defaultView.__CONSORSOFFICE_WORKSPACE_SESSION_UTILS__;
   assert.equal(sessionUtils.studioCommandApplies("studio-save-as", "HWP_EMBED"), true);
 
   userClick(document.getElementById("btn-command-palette"));
@@ -285,7 +285,7 @@ test("the first page of a Hangul document is sent to the shell only when the pag
       return { status: "saved", name: args.fileName, bytes: 1 };
     },
   });
-  const bridge = shell.sandbox.__EASYOFFICE_DESKTOP_BRIDGE__;
+  const bridge = shell.sandbox.__CONSORSOFFICE_DESKTOP_BRIDGE__;
   const svg = '<svg xmlns="http://www.w3.org/2000/svg"/>';
   await bridge.saveFile("QQ==", "a.hwp", { inPlace: true, thumbnailSvg: svg });
   await bridge.saveFile("QQ==", "b.hwp", { inPlace: true });
@@ -379,7 +379,7 @@ test("a shell object without an invoke function is ignored", async () => {
 
 test("every shell command carries the window's command token as a header", async () => {
   const { calls, sandbox } = await createShellHarness();
-  const bridge = sandbox.__EASYOFFICE_DESKTOP_BRIDGE__;
+  const bridge = sandbox.__CONSORSOFFICE_DESKTOP_BRIDGE__;
   await bridge.getUpdateNotice().catch(() => null);
   await bridge.windowCommand("takePendingOpen", {}).catch(() => null);
   await bridge.saveFile("QQ==", "a.docx").catch(() => null);
@@ -395,7 +395,7 @@ test("without the token global the bridge refuses to call the shell at all", asy
     shellToken: null,
     tauriInternals: { invoke: async (command, args, options) => { calls.push({ command }); requireShellToken(options); return "{}"; } },
   });
-  const bridge = sandbox.__EASYOFFICE_DESKTOP_BRIDGE__;
+  const bridge = sandbox.__CONSORSOFFICE_DESKTOP_BRIDGE__;
   await assert.rejects(bridge.invokeIpc("get_workspace_bootstrap", ""), /연결할 수 없습니다/);
   await assert.rejects(bridge.getUpdateNotice(), /연결할 수 없습니다/);
   assert.equal(calls.length, 0, "nothing reaches the shell without a token");
@@ -424,7 +424,7 @@ function confirmHarnessOptions(answers, calls) {
 test("desktop confirm asks the shell by kind name only, with the command token, and only a true answer accepts", async () => {
   const calls = [];
   const { sandbox } = await createWebUiDom(confirmHarnessOptions([true, false, "yes", null, 1], calls));
-  const bridge = sandbox.__EASYOFFICE_DESKTOP_BRIDGE__;
+  const bridge = sandbox.__CONSORSOFFICE_DESKTOP_BRIDGE__;
   assert.equal(await bridge.confirm("password-free-save"), true);
   assert.equal(await bridge.confirm("replace-unsaved-hwp"), false);
   assert.equal(await bridge.confirm("hwpx-fallback-hwp"), false, "a truthy string is not an acceptance");
@@ -440,17 +440,17 @@ test("desktop confirm asks the shell by kind name only, with the command token, 
 test("desktop confirm rejects when the shell refuses, and without the token it never reaches the shell", async () => {
   const calls = [];
   const { sandbox } = await createWebUiDom(confirmHarnessOptions([new Error("확인 창을 열지 못했습니다")], calls));
-  await assert.rejects(sandbox.__EASYOFFICE_DESKTOP_BRIDGE__.confirm("password-free-save"), /확인 창을 열지 못했습니다/);
+  await assert.rejects(sandbox.__CONSORSOFFICE_DESKTOP_BRIDGE__.confirm("password-free-save"), /확인 창을 열지 못했습니다/);
   const none = [];
   const untokened = await createWebUiDom({ ...confirmHarnessOptions([true], none), shellToken: null });
-  await assert.rejects(untokened.sandbox.__EASYOFFICE_DESKTOP_BRIDGE__.confirm("password-free-save"), /연결할 수 없습니다/);
+  await assert.rejects(untokened.sandbox.__CONSORSOFFICE_DESKTOP_BRIDGE__.confirm("password-free-save"), /연결할 수 없습니다/);
   assert.equal(none.length, 0);
 });
 
 test("browser preview: confirm uses window.confirm with the kind's text; unknown kinds and a missing dialog answer no", async () => {
   const asked = [];
   const { sandbox } = await createWebUiDom({ confirm: (text) => { asked.push(text); return true; } });
-  const bridge = sandbox.__EASYOFFICE_DESKTOP_BRIDGE__;
+  const bridge = sandbox.__CONSORSOFFICE_DESKTOP_BRIDGE__;
   assert.equal(await bridge.confirm("password-free-save"), true);
   assert.equal(asked[0], "저장한 HWP 파일에는 암호가 적용되지 않습니다. 암호 없이 저장하시겠습니까?");
   assert.equal(await bridge.confirm("anything else"), false);
@@ -458,48 +458,48 @@ test("browser preview: confirm uses window.confirm with the kind's text; unknown
   assert.equal(asked.length, 1, "an unknown kind asks nothing");
   const silent = await createWebUiDom({});
   silent.sandbox.confirm = undefined;
-  assert.equal(await silent.sandbox.__EASYOFFICE_DESKTOP_BRIDGE__.confirm("password-free-save"), false);
+  assert.equal(await silent.sandbox.__CONSORSOFFICE_DESKTOP_BRIDGE__.confirm("password-free-save"), false);
 });
 
 test("the browser texts equal the shell's wording and the command is granted like the other app commands", async () => {
-  const rust = readText(new URL("../crates/easyoffice-desktop/src/confirm_dialog.rs", import.meta.url));
+  const rust = readText(new URL("../crates/consorsoffice-desktop/src/confirm_dialog.rs", import.meta.url));
   const production = rust.split("#[cfg(test)]")[0];
   const fromRust = {};
   for (const m of production.matchAll(/Self::(\w+) => ConfirmSpec \{\s*title: "[^"]*",\s*message: "([^"]*)",/g)) {
     fromRust[m[1].replace(/([a-z])([A-Z])/g, "$1-$2").toLowerCase()] = m[2].replaceAll("\\n", "\n");
   }
   const { sandbox } = await createWebUiDom({});
-  const browser = sandbox.__EASYOFFICE_DESKTOP_BRIDGE__.CONFIRM_BROWSER_TEXT;
+  const browser = sandbox.__CONSORSOFFICE_DESKTOP_BRIDGE__.CONFIRM_BROWSER_TEXT;
   assert.equal(Object.keys(fromRust).length, 7);
   assert.deepEqual({ ...browser }, fromRust);
-  const caps = JSON.parse(readText(new URL("../crates/easyoffice-desktop/capabilities/main-window.json", import.meta.url)));
+  const caps = JSON.parse(readText(new URL("../crates/consorsoffice-desktop/capabilities/main-window.json", import.meta.url)));
   assert.ok(caps.permissions.includes("allow-confirm-dialog"));
-  const commands = readText(new URL("../crates/easyoffice-desktop/src/app_commands.rs", import.meta.url));
+  const commands = readText(new URL("../crates/consorsoffice-desktop/src/app_commands.rs", import.meta.url));
   assert.ok(commands.includes('"confirm_dialog"'));
   assert.ok(caps.permissions.includes("allow-confirm-close"), "the close prompt is granted like the other app commands");
   assert.ok(commands.includes('"confirm_close"'));
-  assert.equal(sandbox.__EASYOFFICE_DESKTOP_BRIDGE__.WINDOW_COMMANDS.confirmClose, "confirm_close");
-  assert.equal(sandbox.__EASYOFFICE_DESKTOP_BRIDGE__.WINDOW_COMMANDS.printWebview, "print_webview");
+  assert.equal(sandbox.__CONSORSOFFICE_DESKTOP_BRIDGE__.WINDOW_COMMANDS.confirmClose, "confirm_close");
+  assert.equal(sandbox.__CONSORSOFFICE_DESKTOP_BRIDGE__.WINDOW_COMMANDS.printWebview, "print_webview");
 });
 
 test("the close prompt wording lives in the shell only: the page holds no text for it", () => {
-  const bridge = readText(new URL("../crates/easyoffice-app/ui/window-bridge.js", import.meta.url));
-  const html = readText(new URL("../crates/easyoffice-app/ui/index.html", import.meta.url));
+  const bridge = readText(new URL("../crates/consorsoffice-app/ui/window-bridge.js", import.meta.url));
+  const html = readText(new URL("../crates/consorsoffice-app/ui/index.html", import.meta.url));
   assert.ok(!html.includes("close-confirm-dialog") && !html.includes("btn-close-save"), "no page dialog for the save prompt");
   assert.ok(!bridge.includes("변경 내용을 저장할까요"), "the document name and wording come from the shell");
-  const rust = readText(new URL("../crates/easyoffice-desktop/src/confirm_dialog.rs", import.meta.url));
+  const rust = readText(new URL("../crates/consorsoffice-desktop/src/confirm_dialog.rs", import.meta.url));
   assert.ok(rust.includes('"변경 내용을 저장할까요?"') || rust.includes("의 변경 내용을 저장할까요?"));
 });
 
 test("the bridge opens a sheet link through the shell's open_link command with the window token and the address only", async () => {
   const { sandbox, calls } = await createShellHarness();
-  await sandbox.__EASYOFFICE_DESKTOP_BRIDGE__.openLink("https://example.com/a?b=1");
+  await sandbox.__CONSORSOFFICE_DESKTOP_BRIDGE__.openLink("https://example.com/a?b=1");
   const call = calls.find((c) => c.command === "open_link");
   assert.deepEqual(call.args, { url: "https://example.com/a?b=1" });
   requireShellToken(call.options);
-  const caps = JSON.parse(readText(new URL("../crates/easyoffice-desktop/capabilities/main-window.json", import.meta.url)));
+  const caps = JSON.parse(readText(new URL("../crates/consorsoffice-desktop/capabilities/main-window.json", import.meta.url)));
   assert.ok(caps.permissions.includes("allow-open-link"));
-  assert.ok(readText(new URL("../crates/easyoffice-desktop/src/app_commands.rs", import.meta.url)).includes('"open_link"'));
+  assert.ok(readText(new URL("../crates/consorsoffice-desktop/src/app_commands.rs", import.meta.url)).includes('"open_link"'));
 });
 
 test("saveFile forwards exportOnly for copy exports and rejects contradictory inPlace + exportOnly", async () => {
@@ -510,7 +510,7 @@ test("saveFile forwards exportOnly for copy exports and rejects contradictory in
       return { status: "saved", name: args.fileName, bytes: 10 };
     },
   });
-  const bridge = sandbox.__EASYOFFICE_DESKTOP_BRIDGE__;
+  const bridge = sandbox.__CONSORSOFFICE_DESKTOP_BRIDGE__;
   await bridge.saveFile("QQ==", "사본.docx", { inPlace: false, exportOnly: true });
   await bridge.saveFile("QQ==", "사본2.pdf", { trackSaved: false });
   assert.equal(saves.length, 2);

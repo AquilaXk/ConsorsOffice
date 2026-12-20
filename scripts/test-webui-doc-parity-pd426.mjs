@@ -9,7 +9,7 @@ test("PD-426: 서식 파일 갤러리, 도형·차트 재편집, 양식 컨트�
   await flushAsyncTurns(10);
 
   // 1. Template gallery via native menu file:doc-template-new
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("file:doc-template-new"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("file:doc-template-new"), true);
   const tplDlg = byId(h, "doc-template-dialog");
   assert.equal(tplDlg.open, true);
   h.userClick(tplDlg.querySelector('[data-template-id="minutes"]'));
@@ -18,7 +18,7 @@ test("PD-426: 서식 파일 갤러리, 도형·차트 재편집, 양식 컨트�
   assert.match(byId(h, "doc-editor").textContent, /회의록/);
 
   // 2. Insert shape, then double-click to re-edit format and text in-place
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("insert:shape"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("insert:shape"), true);
   await flushAsyncTurns(5);
   const shapeDlg = byId(h, "doc-shape-dialog");
   assert.equal(shapeDlg.open, true);
@@ -43,11 +43,11 @@ test("PD-426: 서식 파일 갤러리, 도형·차트 재편집, 양식 컨트�
   assert.equal(shapeFig.querySelector(".eo-doc-shape-text").textContent, "수정 도형");
 
   // Save payload maps shape to RichTextBox
-  const payloadWithShape = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(byId(h, "doc-editor"));
+  const payloadWithShape = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(byId(h, "doc-editor"));
   assert.ok(payloadWithShape.some((b) => Array.isArray(b.textBoxes) && b.textBoxes.length === 1));
 
   // 3. Insert chart, then double-click to edit title/type/legend in-place
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("insert:chart"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("insert:chart"), true);
   await flushAsyncTurns(5);
   const chartDlg = byId(h, "doc-chart-dialog");
   assert.equal(chartDlg.open, true);
@@ -69,7 +69,7 @@ test("PD-426: 서식 파일 갤러리, 도형·차트 재편집, 양식 컨트�
   assert.equal(chartFig.querySelector(".eo-doc-chart-title").textContent, "2차 수정 차트");
 
   // 4. Form controls via native menu insert:doc-form-control (checkbox toggle + dropdown cycle + save payload)
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("insert:doc-form-control"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("insert:doc-form-control"), true);
   const formDlg = byId(h, "doc-form-dialog");
   assert.equal(formDlg.open, true);
   byId(h, "doc-form-kind").value = "checkbox";
@@ -83,7 +83,7 @@ test("PD-426: 서식 파일 갤러리, 도형·차트 재편집, 양식 컨트�
   assert.equal(cb.dataset.eoFormChecked, "true");
   assert.match(cb.textContent, /☑ 승인 확인/);
 
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("insert:doc-form-control"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("insert:doc-form-control"), true);
   byId(h, "doc-form-kind").value = "dropdown";
   byId(h, "doc-form-options").value = "1안, 2안, 3안";
   h.userClick(byId(h, "btn-doc-form-ok"));
@@ -94,7 +94,7 @@ test("PD-426: 서식 파일 갤러리, 도형·차트 재편집, 양식 컨트�
   assert.equal(dd.dataset.eoFormSelected, "1");
   assert.match(dd.textContent, /2안/);
 
-  const blocks = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(byId(h, "doc-editor"));
+  const blocks = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(byId(h, "doc-editor"));
   const fcRuns = blocks.flatMap((b) => b.runs || []).filter((r) => r.formControl);
   assert.equal(fcRuns.length, 2);
   assert.equal(fcRuns[0].formControl.kind, "checkbox");
@@ -108,11 +108,11 @@ test("PD-426: 서식 파일 갤러리, 도형·차트 재편집, 양식 컨트�
   p.textContent = "수신: {{성명}} ({{부서}})";
   editor.replaceChildren(p);
 
-  const mmData = h.host.__EASYOFFICE_DOC_MAILMERGE_DATA__;
+  const mmData = h.host.__CONSORSOFFICE_DOC_MAILMERGE_DATA__;
   const parsed = mmData.parseDataSourceText("성명,부서\n김철수,기획팀\n이영희,개발팀\n", "list.csv");
   assert.equal(parsed.records.length, 2);
 
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("insert:mailmerge"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("insert:mailmerge"), true);
   await flushAsyncTurns(5);
   const mmDlg = byId(h, "doc-mailmerge-dialog");
   assert.equal(mmDlg.open, true);

@@ -7,9 +7,9 @@ import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs
 import { loadUiModule } from "./test-support/load-ui-module.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const ROUTER_JS = path.join(ROOT, "crates/easyoffice-app/ui/board-router.js");
-const STUDIO_JS = path.join(ROOT, "crates/easyoffice-app/ui/board-studio.js");
-const BOARD_CSS = path.join(ROOT, "crates/easyoffice-app/ui/board.css");
+const ROUTER_JS = path.join(ROOT, "crates/consorsoffice-app/ui/board-router.js");
+const STUDIO_JS = path.join(ROOT, "crates/consorsoffice-app/ui/board-studio.js");
+const BOARD_CSS = path.join(ROOT, "crates/consorsoffice-app/ui/board.css");
 
 // Minimal valid 2x3 PNG (signature + IHDR + IDAT + IEND).
 const VALID_PNG_BYTES = Uint8Array.from(
@@ -68,7 +68,7 @@ async function openBoardHarness() {
   pane.className = "editor-pane";
   const main = h.document.querySelector(".workspace") || h.document.body;
   main.appendChild(pane);
-  const studio = h.host.__EASYOFFICE_CREATE_BOARD_STUDIO__({
+  const studio = h.host.__CONSORSOFFICE_CREATE_BOARD_STUDIO__({
     document: h.document,
     env: h.host,
     rootEl: pane,
@@ -78,7 +78,7 @@ async function openBoardHarness() {
       if (fb) fb.textContent = msg;
     },
   });
-  return { ...h, pane, studio, router: h.host.__EASYOFFICE_BOARD_ROUTER__ };
+  return { ...h, pane, studio, router: h.host.__CONSORSOFFICE_BOARD_ROUTER__ };
 }
 
 test("PD-260: 빈 초기 상태·4종 노드(도형 6종/텍스트/PNG 그림 핸들/차트 5종)·Fail-Closed 검증", async () => {
@@ -150,7 +150,7 @@ test("PD-260: 빈 초기 상태·4종 노드(도형 6종/텍스트/PNG 그림 �
   assert.equal(okPic.ok, true);
   assert.ok(okPic.node.imageId, "image stored via handle id");
   assert.equal(okPic.node.data, undefined, "raw base64 not duplicated on board node");
-  assert.equal(host.__EASYOFFICE_SHEET_UTILS__.getDocImage(okPic.node.imageId) !== null, true);
+  assert.equal(host.__CONSORSOFFICE_SHEET_UTILS__.getDocImage(okPic.node.imageId) !== null, true);
 
   // Out-of-bounds coordinates fail-closed clamp or reject
   assert.throws(() => studio.addNode({ kind: "shape", x: 500000, y: 0, w: 120, h: 80 }), /좌표/);
@@ -430,7 +430,7 @@ test("PD-260: 줌/전체 맞춤·인쇄 페이지(buildPrintPage)·벡터 PDF �
   }
 
   // Cleanup host state check
-  assert.ok(host.__EASYOFFICE_BOARD_ROUTER__);
+  assert.ok(host.__CONSORSOFFICE_BOARD_ROUTER__);
 });
 
 test("PD-260: 동일 셀·동일 포트(startCell === goalCell, fromPort === toPort) 직각 경로 180도 역전 방지", async () => {

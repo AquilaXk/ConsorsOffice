@@ -17,7 +17,7 @@ export const sheetPhase3Steps = [
     const errors = [];
     page.on("pageerror", (e) => errors.push(e?.message || String(e)));
     await page.waitForSelector("#pane-sheet td[data-cell]");
-    await page.evaluate(() => window.__EASYOFFICE_THEME__.setMode("light"));
+    await page.evaluate(() => window.__CONSORSOFFICE_THEME__.setMode("light"));
     await page.waitForFunction(() => document.documentElement.dataset.themeEffective === "light");
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 
@@ -102,7 +102,7 @@ export const slidePhase3Steps = [
     const errors = [];
     page.on("pageerror", (e) => errors.push(e?.message || String(e)));
     await page.waitForSelector("#slide-thumb-list .slide-thumb");
-    await page.evaluate(() => window.__EASYOFFICE_THEME__.setMode("light"));
+    await page.evaluate(() => window.__CONSORSOFFICE_THEME__.setMode("light"));
     await page.waitForFunction(() => document.documentElement.dataset.themeEffective === "light");
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 

@@ -13,12 +13,12 @@ import { acceptChange, acceptChangeAnimated, acceptChangeReplayed, askCopilot, b
 export const TICK = { timeout: 20000 };
 
 const rectOfEl = (page, selector) => page.$eval(selector, (el) => {
-  const r = window.__EASYOFFICE_ZOOM__?.screenRect?.(el) ?? el.getBoundingClientRect();
+  const r = window.__CONSORSOFFICE_ZOOM__?.screenRect?.(el) ?? el.getBoundingClientRect();
   return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
 });
 
 async function setZoom(page, percent) {
-  await page.evaluate((p) => window.__EASYOFFICE_ZOOM__.apply(p), percent);
+  await page.evaluate((p) => window.__CONSORSOFFICE_ZOOM__.apply(p), percent);
   await page.waitForFunction((p) => {
     const app = document.getElementById("app");
     if (app?.dataset.module === "SLIDE") {
@@ -69,7 +69,7 @@ export const probe = (page) => page.evaluate(() => {
       // The text of an editable area comes in through the browser's own insert command, whose events are trusted: those two are kept too.
       if (event.isTrusted && type !== "beforeinput" && type !== "input") return;
       const r = typeof event.target?.getBoundingClientRect === "function"
-        ? (window.__EASYOFFICE_ZOOM__?.screenRect?.(event.target) ?? event.target.getBoundingClientRect())
+        ? (window.__CONSORSOFFICE_ZOOM__?.screenRect?.(event.target) ?? event.target.getBoundingClientRect())
         : null;
       log.push({ type, x: event.clientX, y: event.clientY, key: event.key ?? null, data: event.data ?? null, tag: event.target?.tagName, cmd: event.target?.closest?.("[data-studio-menu-cmd]")?.dataset.studioMenuCmd || "", act: event.target?.closest?.("[data-sheet-act]")?.dataset.sheetAct || "", numFmt: event.target?.closest?.("[data-sheet-numfmt]")?.dataset.sheetNumfmt || "", ribbon: event.target?.closest?.(".eo-ribbon-btn, .eo-shape-tile")?.getAttribute("aria-label") || "", id: event.target?.closest?.("[id]")?.id || "", rect: r ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null });
     }, true);
@@ -84,7 +84,7 @@ export const waitPartial = (page, fn, arg) => page.waitForFunction(fn, arg, TICK
 });
 
 /** Why the last real run ended as it did: `{ completed, aborted, failure }` (the failure of a step makes the internal path finish the answer). */
-export const why = (page) => page.evaluate(() => window.__EASYOFFICE_COPILOT_REAL_LAST__ || null);
+export const why = (page) => page.evaluate(() => window.__CONSORSOFFICE_COPILOT_REAL_LAST__ || null);
 
 /** Every mousedown the pointer sent landed inside the rectangle of the element it was sent to. */
 export function assertPressesInside(log, minimum = 1) {
@@ -560,19 +560,19 @@ export const copilotRealSheetSteps = [
 
     await askCopilot(page, "150 초과 조건부 서식");
     await acceptChangeReplayed(page);
-    assert.equal(await page.evaluate(() => window.__EASYOFFICE_SHEET_RULES__?.get?.("Sheet1")?.cf?.length || 0), 1);
+    assert.equal(await page.evaluate(() => window.__CONSORSOFFICE_SHEET_RULES__?.get?.("Sheet1")?.cf?.length || 0), 1);
 
     await askCopilot(page, "사과 필터");
     await acceptChangeReplayed(page);
-    assert.equal(await page.evaluate(() => window.__EASYOFFICE_SHEET_LAYOUT__?.filterOf?.("Sheet1")?.columns?.length || 0), 1);
+    assert.equal(await page.evaluate(() => window.__CONSORSOFFICE_SHEET_LAYOUT__?.filterOf?.("Sheet1")?.columns?.length || 0), 1);
 
     await askCopilot(page, "필터 해제");
     await acceptChangeReplayed(page);
-    assert.equal(await page.evaluate(() => window.__EASYOFFICE_SHEET_LAYOUT__?.filterOf?.("Sheet1")), null);
+    assert.equal(await page.evaluate(() => window.__CONSORSOFFICE_SHEET_LAYOUT__?.filterOf?.("Sheet1")), null);
 
     await askCopilot(page, "피벗 만들기");
     await acceptChangeReplayed(page);
-    assert.deepEqual(await page.evaluate(() => window.__EASYOFFICE_SHEET_LAYOUT__?.pivotsOf?.("Sheet1")?.[0]?.rowFields), [0, 1]);
+    assert.deepEqual(await page.evaluate(() => window.__CONSORSOFFICE_SHEET_LAYOUT__?.pivotsOf?.("Sheet1")?.[0]?.rowFields), [0, 1]);
   }],
 
   ["SHEET: at 150% zoom the pointer presses zoomed cells in screen coordinates, drags ranges, and completes by hand", async (page) => {
@@ -757,10 +757,10 @@ export const copilotRealSlideSteps = [
   }],
 ];
 const TABLE = { version: 1, activeTableId: "t1", tables: [{ id: "t1", name: "표", fields: [{ id: "f1", name: "이름", type: "text" }, { id: "f2", name: "수량", type: "number" }], records: [{ id: "r1", values: { f1: "첫째", f2: 1 } }, { id: "r2", values: { f1: "둘째", f2: 2 } }] }] };
-const seedBase = (page) => page.evaluate((state) => window.__EASYOFFICE_BASE_STUDIO__.setState(state).ok, TABLE).then((ok) => assert.equal(ok, true));
+const seedBase = (page) => page.evaluate((state) => window.__CONSORSOFFICE_BASE_STUDIO__.setState(state).ok, TABLE).then((ok) => assert.equal(ok, true));
 // The records' values by field name (their ids are the pages' own).
-const baseState = (page) => page.evaluate(() => window.__EASYOFFICE_BASE_STUDIO__.getState().tables[0].records.map((r) => [String(r.values.f1 ?? ""), String(r.values.f2 ?? "")]));
-const baseCount = (n) => (page) => page.waitForFunction((count) => window.__EASYOFFICE_BASE_STUDIO__.getState().tables[0].records.length === count, n, TICK);
+const baseState = (page) => page.evaluate(() => window.__CONSORSOFFICE_BASE_STUDIO__.getState().tables[0].records.map((r) => [String(r.values.f1 ?? ""), String(r.values.f2 ?? "")]));
+const baseCount = (n) => (page) => page.waitForFunction((count) => window.__CONSORSOFFICE_BASE_STUDIO__.getState().tables[0].records.length === count, n, TICK);
 
 export const copilotRealBaseSteps = [
   ["BASE: the pointer presses 새 레코드, then each cell of the new row, types into the cell's input a character at a time, and one undo removes the rows", async (page) => {
@@ -797,10 +797,10 @@ export const copilotRealBaseSteps = [
     assert.equal(await page.locator("#eo-copilot-cursor-layer").count(), 0, "the pointer layer is gone after the replay");
     const state = await baseState(page);
     assert.deepEqual(state, [["첫째", "1"], ["둘째를 고침", "20"]]);
-    const internal = await internalResult(page, { seed: seedBase, prompt: "둘째 레코드를 고쳐 주세요", answers: [[op]], read: baseState, settle: async (other) => other.waitForFunction(() => window.__EASYOFFICE_BASE_STUDIO__.getState().tables[0].records[1].values.f2 == 20, undefined, TICK) });
+    const internal = await internalResult(page, { seed: seedBase, prompt: "둘째 레코드를 고쳐 주세요", answers: [[op]], read: baseState, settle: async (other) => other.waitForFunction(() => window.__CONSORSOFFICE_BASE_STUDIO__.getState().tables[0].records[1].values.f2 == 20, undefined, TICK) });
     assert.deepEqual(state, internal);
     await undoLast(page);
-    await page.waitForFunction(() => window.__EASYOFFICE_BASE_STUDIO__.getState().tables[0].records[1].values.f1 === "둘째", undefined, TICK);
+    await page.waitForFunction(() => window.__CONSORSOFFICE_BASE_STUDIO__.getState().tables[0].records[1].values.f1 === "둘째", undefined, TICK);
   }],
 
   ["BASE: a failure while a cell is typed puts the table back and the internal path adds the rows with the same result", async (page) => {
@@ -823,7 +823,7 @@ export const copilotRealBaseSteps = [
     assert.deepEqual(state, internal);
   }],
 ];
-const boardNodes = (page) => page.evaluate(() => window.__EASYOFFICE_BOARD_STUDIO__.getState().nodes.map((n) => ({ kind: n.kind, shapeType: n.shapeType, x: n.x, y: n.y, w: n.w, h: n.h, text: n.text })));
+const boardNodes = (page) => page.evaluate(() => window.__CONSORSOFFICE_BOARD_STUDIO__.getState().nodes.map((n) => ({ kind: n.kind, shapeType: n.shapeType, x: n.x, y: n.y, w: n.w, h: n.h, text: n.text })));
 // Nodes the pointer dragged are within a screen pixel or two of the internal path's frames (world units); their kind, shape and text are exactly the same.
 function sameNodes(real, internal) {
   assert.deepEqual(real.map((n) => [n.kind, n.shapeType, n.text]), internal.map((n) => [n.kind, n.shapeType, n.text]));
@@ -848,10 +848,10 @@ export const copilotRealBoardSteps = [
     assertPressesInside(log, 4);
     const nodes = await boardNodes(page);
     assert.equal(nodes.length, 2);
-    const internal = await internalResult(page, { seed: async () => {}, prompt: "흐름도를 그려 주세요", answers: [[GRAPH]], read: boardNodes, settle: (other) => other.waitForFunction(() => window.__EASYOFFICE_BOARD_STUDIO__.getState().nodes.length === 2, undefined, TICK) });
+    const internal = await internalResult(page, { seed: async () => {}, prompt: "흐름도를 그려 주세요", answers: [[GRAPH]], read: boardNodes, settle: (other) => other.waitForFunction(() => window.__CONSORSOFFICE_BOARD_STUDIO__.getState().nodes.length === 2, undefined, TICK) });
     sameNodes(nodes, internal);
     await undoLast(page);
-    await page.waitForFunction(() => window.__EASYOFFICE_BOARD_STUDIO__.getState().nodes.length === 0, undefined, TICK);
+    await page.waitForFunction(() => window.__CONSORSOFFICE_BOARD_STUDIO__.getState().nodes.length === 0, undefined, TICK);
   }],
 
   ["BOARD: a failure while a node's label is typed puts the board back and the internal path draws the graph", async (page) => {
@@ -868,7 +868,7 @@ export const copilotRealBoardSteps = [
     assert.ok((await why(page))?.failure, "the real run failed: " + JSON.stringify(await why(page)));
     const nodes = await boardNodes(page);
     assert.equal(nodes.length, 2);
-    const internal = await internalResult(page, { seed: async () => {}, prompt: "흐름도를 그려 주세요", answers: [[GRAPH]], read: boardNodes, settle: (other) => other.waitForFunction(() => window.__EASYOFFICE_BOARD_STUDIO__.getState().nodes.length === 2, undefined, TICK) });
+    const internal = await internalResult(page, { seed: async () => {}, prompt: "흐름도를 그려 주세요", answers: [[GRAPH]], read: boardNodes, settle: (other) => other.waitForFunction(() => window.__CONSORSOFFICE_BOARD_STUDIO__.getState().nodes.length === 2, undefined, TICK) });
     sameNodes(nodes, internal);
   }],
 ];

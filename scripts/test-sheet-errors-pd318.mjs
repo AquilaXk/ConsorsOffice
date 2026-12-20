@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { loadUiModule } from "./test-support/load-ui-module.mjs";
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 const env = {};
 loadUiModule(UI("sheet-utils.js"), env);
 loadUiModule(UI("sheet-rules.js"), env);
@@ -11,9 +11,9 @@ loadUiModule(UI("sheet-refs.js"), env);
 loadUiModule(UI("sheet-table-ops.js"), env);
 loadUiModule(UI("sheet-pivot-model.js"), env);
 
-const cellType = env.__EASYOFFICE_SHEET_CELL_TYPE__;
-const tableOps = env.__EASYOFFICE_SHEET_TABLE_OPS__;
-const pivotModel = env.__EASYOFFICE_SHEET_PIVOT_MODEL__;
+const cellType = env.__CONSORSOFFICE_SHEET_CELL_TYPE__;
+const tableOps = env.__CONSORSOFFICE_SHEET_TABLE_OPS__;
+const pivotModel = env.__CONSORSOFFICE_SHEET_PIVOT_MODEL__;
 
 test("sheet-utils inferTag treats #CONNECT! and #BLOCKED! as error literals", () => {
   assert.equal(cellType.inferTag("#CONNECT!"), "e");

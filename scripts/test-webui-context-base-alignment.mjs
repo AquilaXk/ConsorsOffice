@@ -9,10 +9,10 @@ import { styleRules } from "./design-guard.mjs";
 // combo centers itself in its toolbar row.
 
 const read = (rel) => readText(fileURLToPath(new URL(rel, import.meta.url)));
-const styles = read("../crates/easyoffice-app/ui/styles.css");
-const toolbar = read("../crates/easyoffice-app/ui/toolbar.css");
-const menuBar = read("../crates/easyoffice-app/ui/menu-bar.css");
-const baseCss = read("../crates/easyoffice-app/ui/base.css");
+const styles = read("../crates/consorsoffice-app/ui/styles.css");
+const toolbar = read("../crates/consorsoffice-app/ui/toolbar.css");
+const menuBar = read("../crates/consorsoffice-app/ui/menu-bar.css");
+const baseCss = read("../crates/consorsoffice-app/ui/base.css");
 const declaration = (css, selector, property) => {
   const rules = styleRules(css).filter((rule) => rule.selector === selector);
   for (const rule of rules) {

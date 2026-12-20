@@ -16,8 +16,8 @@ const $ = (h, id) => h.document.getElementById(id);
 
 async function openSheet() {
   const { sandbox } = await createWebUiDom();
-  const cat = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "SHEET",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -48,7 +48,7 @@ async function openSheet() {
 
 async function loadFixture(h, model, fileName = "피벗원본.xlsx") {
   const bytes = new TextEncoder().encode("EOFIXTURE:" + JSON.stringify(model));
-  const res = await h.host.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes(fileName, bytes);
+  const res = await h.host.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes(fileName, bytes);
   await flushAsyncTurns(12);
   assert.equal(res.ok, true);
 }
@@ -78,8 +78,8 @@ async function typeCell(h, ref, text) {
   await flushAsyncTurns(12);
 }
 
-const pivots = (h, sheet) => h.host.__EASYOFFICE_SHEET_LAYOUT__.pivotsOf(sheet);
-const tables = (h, sheet = "Sheet1") => h.host.__EASYOFFICE_SHEET_LAYOUT__.tablesOf(sheet);
+const pivots = (h, sheet) => h.host.__CONSORSOFFICE_SHEET_LAYOUT__.pivotsOf(sheet);
+const tables = (h, sheet = "Sheet1") => h.host.__CONSORSOFFICE_SHEET_LAYOUT__.tablesOf(sheet);
 
 const undo = async (h) => {
   h.sandbox.dispatchWindowKeydown({ key: "z", ctrlKey: true });
@@ -596,7 +596,7 @@ test("Scenario 5: save-payload serializes sheets[i].pivots, file-open restores r
   assert.equal(cell(h2.document, "B3").textContent, "200");
 
   // Verify exact Rust `sheet_pivot_ipc` (`valuesMatrix` / `valueRowTotals` / `valueColumnTotals` / `valueGrandTotals`) contract
-  const model = h2.host.__EASYOFFICE_SHEET_PIVOT_MODEL__;
+  const model = h2.host.__CONSORSOFFICE_SHEET_PIVOT_MODEL__;
   const rustShaped = {
     rowKeys: ["서울 / 사과", "부산 / 배"],
     columnKeys: ["7월", "8월"],

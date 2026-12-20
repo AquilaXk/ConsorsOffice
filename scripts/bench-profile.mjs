@@ -95,7 +95,7 @@ async function main() {
   if (opts.from) return summarize(fs.readFileSync(opts.from, "utf8"), opts);
   const suite = SUITES[opts.suite];
   const binary = testBinary(suite.cargo);
-  const env = { ...process.env, EASYOFFICE_BENCH_CASE: opts.case, EASYOFFICE_BENCH_INPUT: opts.input, EASYOFFICE_BENCH_REPEAT: String(opts.repeat) };
+  const env = { ...process.env, CONSORSOFFICE_BENCH_CASE: opts.case, CONSORSOFFICE_BENCH_INPUT: opts.input, CONSORSOFFICE_BENCH_REPEAT: String(opts.repeat) };
   const child = spawn(binary, [suite.test, "--ignored", "--exact", "--nocapture"], { env, stdio: "ignore" });
   await new Promise((resolve) => setTimeout(resolve, 1500));
   const file = opts.keep ?? path.join(os.tmpdir(), `consorsoffice-sample-${child.pid}.txt`);

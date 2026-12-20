@@ -22,7 +22,7 @@ const REPLY_FIELD_SCHEMA = {
   description: "사용자에게 먼저 스트리밍될 간결한 마크다운 요약 답변. 반드시 operations보다 먼저 작성한다.",
 };
 
-// Mirrors ConsorsOffice's native SHEET schema (`crates/easyoffice-app/src/copilot/schema.rs`) so loopback-bridged
+// Mirrors ConsorsOffice's native SHEET schema (`crates/consorsoffice-app/src/copilot/schema.rs`) so loopback-bridged
 // Gemini requests receive the same structured output contract as the desktop Google provider (0 dropped ops, 1 turn).
 export const SHEET_TURN_RESPONSE_FORMAT = {
   type: "json_schema",

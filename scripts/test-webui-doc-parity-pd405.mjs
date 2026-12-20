@@ -25,7 +25,7 @@ const run = async (h, cmd) => {
 const openPages = async (content) => {
   const h = await createRunHarness(content);
   h.editor.dataset.eoDocFlavor = "pages";
-  h.document.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+  h.document.defaultView.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
   await flushAsyncTurns(10);
   return h;
 };
@@ -39,7 +39,7 @@ const subLabels = (h, title) => {
 const stubScreen = (h, { grant = true } = {}) => {
   const calls = [];
   let open = false;
-  h.host.__EASYOFFICE_PRINT_PREVIEW__ = {
+  h.host.__CONSORSOFFICE_PRINT_PREVIEW__ = {
     isOpen: () => open,
     setArrangement: (m) => calls.push("arrange:" + m),
     setZoomMode: (m) => calls.push("zoom:" + m),
@@ -73,7 +73,7 @@ test("보기 > 전체 화면 asks for the full screen in the click and opens the
 test("전체 화면 leaves a view that was open before open, and keeps the view when the full screen is refused", async () => {
   const h = await createRunHarness([p("a")]);
   const calls = stubScreen(h);
-  await h.host.__EASYOFFICE_PRINT_PREVIEW__.open();
+  await h.host.__CONSORSOFFICE_PRINT_PREVIEW__.open();
   await run(h, "view-fullscreen");
   await run(h, "view-fullscreen");
   assert.ok(!calls.includes("close"), "the view the user opened stays");
@@ -86,7 +86,7 @@ test("전체 화면 leaves a view that was open before open, and keeps the view 
 
 const byId = (h, id) => h.document.getElementById(id);
 const click = (h, id) => h.userClick(byId(h, id));
-const fieldsApi = (h) => h.host.__EASYOFFICE_DOC_WORD_FIELDS__;
+const fieldsApi = (h) => h.host.__CONSORSOFFICE_DOC_WORD_FIELDS__;
 const addBookmark = async (h, name, range) => {
   await select(h, range);
   await run(h, "insert-bookmark");
@@ -109,7 +109,7 @@ const openXref = async (h, kindLabel) => {
 test("상호 참조 has 페이지 번호 and 위/아래 for a bookmark, and they insert PAGEREF and REF \\p with the page of the layout", async () => {
   const h = await createRunHarness([p("앞 문단"), p("표적 글"), p("뒤 문단")]);
   // The page layout: the second paragraph is on page 4.
-  h.host.__EASYOFFICE_DOC_PAGES__ = { pageCount: () => 5, pageOf: (el) => (h.editor.childNodes[1].contains(el) ? 4 : 1) };
+  h.host.__CONSORSOFFICE_DOC_PAGES__ = { pageCount: () => 5, pageOf: (el) => (h.editor.childNodes[1].contains(el) ? 4 : 1) };
   const target = h.blocks[1].firstChild;
   await addBookmark(h, "표적", rangeOf(target, 0, target, 2));
   await select(h, rangeOf(h.blocks[2].firstChild, 1, h.blocks[2].firstChild, 1));
@@ -128,10 +128,10 @@ test("상호 참조 has 페이지 번호 and 위/아래 for a bookmark, and they
   await openXref(h, "위/아래");
   assert.deepEqual(placeFields().map((f) => f.textContent), ["아래", "위"]);
   // 필드 업데이트 follows the layout and the text moving.
-  h.host.__EASYOFFICE_DOC_PAGES__.pageOf = () => 7;
+  h.host.__CONSORSOFFICE_DOC_PAGES__.pageOf = () => 7;
   await run(h, "field-update");
   assert.equal(page.textContent, "7");
-  const saved = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
+  const saved = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
   assert.ok(JSON.stringify(saved).includes("PAGEREF 표적"), "the payload keeps the instruction");
   assert.equal(fieldsApi(h).updateFields(h.editor), 0, "nothing changes the second time");
 });
@@ -147,7 +147,7 @@ test("a page reference without a page layout keeps its result, and one to a miss
   };
   const page = make("PAGEREF 없음 \\h", "2");
   const bad = make("PAGEREF 없는책갈피 \\h", "2");
-  h.host.__EASYOFFICE_DOC_PAGES__ = { pageCount: () => 0, pageOf: () => 1 };
+  h.host.__CONSORSOFFICE_DOC_PAGES__ = { pageCount: () => 0, pageOf: () => 1 };
   const start = h.document.createElement("span");
   start.dataset.eoBookmarkStart = "없음";
   h.editor.firstChild.insertBefore(start, page);
@@ -156,8 +156,8 @@ test("a page reference without a page layout keeps its result, and one to a miss
   assert.equal(bad.textContent, "오류! 책갈피가 정의되어 있지 않습니다.");
 });
 
-const blocksOf = (h) => h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
-const blocksApi = (h) => h.host.__EASYOFFICE_DOC_WORD_BLOCKS__;
+const blocksOf = (h) => h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
+const blocksApi = (h) => h.host.__CONSORSOFFICE_DOC_WORD_BLOCKS__;
 const choose = (h, name, value) => {
   for (const input of h.document.querySelectorAll("input[name=\"" + name + "\"]")) input.checked = input.value === value;
 };
@@ -284,17 +284,17 @@ test("a text box opened from a file draws its outline and direction, and a hosti
 test("a size dragged with the corner grip is kept in the box and is one undo step; past the bounds it is cut", async () => {
   const h = await createRunHarness([p("본문")]);
   const box = await withBox(h);
-  const fmt = h.host.__EASYOFFICE_DOC_TEXT_BOX_FORMAT__;
+  const fmt = h.host.__CONSORSOFFICE_DOC_TEXT_BOX_FORMAT__;
   const before = [box.dataset.eoTbW, box.dataset.eoTbH, box.style.width];
   box.style.width = "300px";
   box.style.height = "120px";
-  fmt.commitSizes(h.editor, h.host.__EASYOFFICE_DOC_RUNS_UI__);
+  fmt.commitSizes(h.editor, h.host.__CONSORSOFFICE_DOC_RUNS_UI__);
   assert.deepEqual([box.dataset.eoTbW, box.dataset.eoTbH], [String(300 * 9525), String(120 * 9525)]);
   assert.deepEqual([blocksOf(h)[0].textBoxes[0].widthEmu, blocksOf(h)[0].textBoxes[0].heightEmu], [300 * 9525, 120 * 9525]);
-  fmt.commitSizes(h.editor, h.host.__EASYOFFICE_DOC_RUNS_UI__);
+  fmt.commitSizes(h.editor, h.host.__CONSORSOFFICE_DOC_RUNS_UI__);
   box.style.width = "99999px";
   box.style.height = "1px";
-  fmt.commitSizes(h.editor, h.host.__EASYOFFICE_DOC_RUNS_UI__);
+  fmt.commitSizes(h.editor, h.host.__CONSORSOFFICE_DOC_RUNS_UI__);
   assert.deepEqual([box.dataset.eoTbW, box.dataset.eoTbH], ["20116800", "36000"], "the bounds of the file");
   await run(h, "studio-undo");
   const undone = h.editor.querySelector(".eo-textbox");
@@ -320,7 +320,7 @@ const MATHML = {
   limit: "<mrow><munder><mo>lim</mo><mrow><mi>x</mi><mo>→</mo><mn>0</mn></mrow></munder><mi>f</mi><mo>&#x2061;</mo></mrow>",
   relation: "<mrow><mi>a</mi><mo>&lt;</mo><mi>b</mi><mo>≤</mo><mi>c</mi><mo>&#8290;</mo><mi>&#x03b1;</mi></mrow>",
 };
-const convertApi = (h) => h.host.__EASYOFFICE_DOC_MATH_CONVERT__;
+const convertApi = (h) => h.host.__CONSORSOFFICE_DOC_MATH_CONVERT__;
 const omml = (h, key) => convertApi(h).mathmlToOmml(MATHML[key]);
 const wrapped = (body) => `<m:oMath>${body}</m:oMath>`;
 
@@ -472,8 +472,8 @@ test("a double click on an equation opens it with its LaTeX and 적용 changes i
   await flushAsyncTurns(12);
   const span = h.editor.querySelector(".eo-math");
   const before = span.dataset.eoOmml;
-  const envOf = () => ({ module: "DOC", editor: h.editor, document: h.document, runs: h.host.__EASYOFFICE_DOC_RUNS_UI__ });
-  h.host.__EASYOFFICE_DOC_MATH_EDIT__.openEquation(envOf(), span);
+  const envOf = () => ({ module: "DOC", editor: h.editor, document: h.document, runs: h.host.__CONSORSOFFICE_DOC_RUNS_UI__ });
+  h.host.__CONSORSOFFICE_DOC_MATH_EDIT__.openEquation(envOf(), span);
   await flushAsyncTurns(12);
   assert.equal(page.value, "\\sqrt[3]{x}", "the field is given the LaTeX of the equation");
   assert.equal(page.handshakes.length, 1, "the frame is made once");
@@ -488,7 +488,7 @@ test("a double click on an equation opens it with its LaTeX and 적용 changes i
   // No LaTeX for a group character: the equation is not opened and stays as it is.
   const odd = h.editor.querySelector(".eo-math");
   odd.dataset.eoOmml = "<m:oMath><m:groupChr><m:e><m:r><m:t>x</m:t></m:r></m:e></m:groupChr></m:oMath>";
-  h.host.__EASYOFFICE_DOC_MATH_EDIT__.openEquation(envOf(), odd);
+  h.host.__CONSORSOFFICE_DOC_MATH_EDIT__.openEquation(envOf(), odd);
   await flushAsyncTurns(12);
   assert.equal(byId(h, "doc-math-inline-panel").hidden, true);
   assert.equal(byId(h, "status-command-feedback").textContent, "이 수식은 편집할 수 없습니다");
@@ -524,7 +524,7 @@ test("an equation is refused in a text box, when the page does not come up, and 
   await flushAsyncTurns(12);
   assert.match(byId(h3, "doc-math-inline-status").textContent, /너무 크거나 변환할 수 없습니다/);
   assert.equal(h3.editor.querySelector(".eo-math"), null);
-  const take = h3.host.__EASYOFFICE_DOC_MATH_EDIT__.onPortMessage;
+  const take = h3.host.__CONSORSOFFICE_DOC_MATH_EDIT__.onPortMessage;
   for (const bad of [{ type: "value", id: 1, latex: 5, mathml: "x" }, { type: "value", id: 1.5, latex: "x", mathml: "y" }, { type: "value", id: 1, latex: "x".repeat(262145), mathml: "y" }, { type: "eval", id: 1 }, null, "x"]) {
     assert.doesNotThrow(() => take(bad), JSON.stringify(bad)?.slice(0, 40));
   }
@@ -553,7 +553,7 @@ test("math-editor sets fontsDirectory to parentOrigin/vendor/mathlive/fonts and 
     setAttribute() {}
     addEventListener() {}
   }
-  const code = fs.readFileSync(fileURLToPath(new URL("../crates/easyoffice-app/ui/math-editor.js", import.meta.url)), "utf8");
+  const code = fs.readFileSync(fileURLToPath(new URL("../crates/consorsoffice-app/ui/math-editor.js", import.meta.url)), "utf8");
   const ctx = {
     MathLive: { MathfieldElement: StubMathfield },
     location: { search: "?origin=http%3A%2F%2F127.0.0.1%3A8787" },
@@ -570,7 +570,7 @@ test("math-editor sets fontsDirectory to parentOrigin/vendor/mathlive/fonts and 
 
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "eo-vendor-test-"));
   try {
-    const pkg = path.join(tmp, "crates/easyoffice-app/ui/vendor/demo");
+    const pkg = path.join(tmp, "crates/consorsoffice-app/ui/vendor/demo");
     fs.mkdirSync(path.join(pkg, "fonts"), { recursive: true });
     fs.writeFileSync(path.join(pkg, "LICENSE.txt"), "MIT");
     fs.writeFileSync(path.join(pkg, "fonts/extra.woff2"), "wOF2");
@@ -594,7 +594,7 @@ test("math-editor sets fontsDirectory to parentOrigin/vendor/mathlive/fonts and 
     assert.ok(withFontLicense({}).some((e) => e.includes("fonts/OFL.txt is missing")), "declared OFL needs the text file");
     fs.writeFileSync(path.join(pkg, "fonts/OFL.txt"), "no license here");
     assert.ok(withFontLicense({ "fonts/OFL.txt": {} }).some((e) => e.includes("needs a copyright line")), "OFL file needs copyright and license text");
-    const real = fs.readFileSync(path.join(process.cwd(), "crates/easyoffice-app/ui/vendor/mathlive/fonts/OFL.txt"), "utf8");
+    const real = fs.readFileSync(path.join(process.cwd(), "crates/consorsoffice-app/ui/vendor/mathlive/fonts/OFL.txt"), "utf8");
     fs.writeFileSync(path.join(pkg, "fonts/OFL.txt"), real);
     assert.deepEqual(withFontLicense({ "fonts/OFL.txt": {} }), [], "copyright line plus OFL text passes");
     assert.match(real, /Design Science, Inc\./);

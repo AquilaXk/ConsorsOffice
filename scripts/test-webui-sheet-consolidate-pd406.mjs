@@ -9,10 +9,10 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 // 데이터 > 통합 (PD-406): the plan of the result (by position, by the first row, the left column or both), the reference
 // text, the limits, and the dialog on a sheet whose engine answers the `SUBTOTAL` formulas of the result.
 
-const ui = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const ui = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 const env = {};
 for (const file of ["sheet-utils.js", "sheet-refs.js", "sheet-names.js", "sheet-consolidate.js"]) loadUiModule(ui(file), env);
-const { __EASYOFFICE_SHEET_CONSOLIDATE__: con, __EASYOFFICE_SHEET_NAMES__: names, __EASYOFFICE_SHEET_REFS__: refs } = env;
+const { __CONSORSOFFICE_SHEET_CONSOLIDATE__: con, __CONSORSOFFICE_SHEET_NAMES__: names, __CONSORSOFFICE_SHEET_REFS__: refs } = env;
 
 // Sheets as `{ name: [[row 1], [row 2], ...] }` of texts; "" is an empty cell.
 function world(sheets) {

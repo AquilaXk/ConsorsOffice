@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="crates/easyoffice-desktop/icons/icon.png" alt="ConsorsOffice 아이콘" width="88" height="88" />
+  <img src="crates/consorsoffice-desktop/icons/icon.png" alt="ConsorsOffice 아이콘" width="88" height="88" />
 </p>
 
 <h1 align="center">ConsorsOffice</h1>

@@ -10,7 +10,7 @@ import { demoHtml } from "./test-support/demo-fixtures.mjs";
 
 test("a view keeps what a sheet may carry and drops the rest", async () => {
   const { host } = await createWorkspaceHarness({ transformHtml: demoHtml });
-  const store = host.__EASYOFFICE_SHEET_VIEW_STATE__;
+  const store = host.__CONSORSOFFICE_SHEET_VIEW_STATE__;
   store.set("a", { active: [3, 4], range: [3, 4, 5, 6], zoom: 150, top: [10, 2] });
   assert.deepEqual(store.get("a"), { active: [3, 4], range: [3, 4, 5, 6], zoom: 150, top: [10, 2] });
   assert.deepEqual(store.toLive(store.get("a")), { selection: { ar: 3, ac: 4, cr: 5, cc: 6 }, zoom: 150, top: { row: 10, col: 2 } });
@@ -62,7 +62,7 @@ async function open(extra = {}) {
   const active = () => document.querySelector("#sheet-tab-bar .sheet-tab-btn.active")?.dataset.sheetTab;
   const openBook = async (sheets) => {
     model = { sheets: sheets.map(({ name, cells, ...rest }) => ({ name, cells: Object.entries(cells || {}).map(([ref, raw]) => ({ ref, raw })), ...rest })) };
-    const result = await harness.sandbox.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes("book.xlsx", new TextEncoder().encode("book"));
+    const result = await harness.sandbox.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes("book.xlsx", new TextEncoder().encode("book"));
     await flushAsyncTurns(40);
     assert.equal(result.ok, true);
     viewport.clientHeight = 520;
@@ -77,7 +77,7 @@ async function open(extra = {}) {
     await flushAsyncTurns(40);
     return Object.fromEntries(converts.at(-1).sheets.map((sheet) => [sheet.name, sheet]));
   };
-  const selection = () => harness.host.__EASYOFFICE_SHEET_VIEW_STATE__ && document.querySelector("#pane-sheet td.selected-cell")?.dataset.cell;
+  const selection = () => harness.host.__CONSORSOFFICE_SHEET_VIEW_STATE__ && document.querySelector("#pane-sheet td.selected-cell")?.dataset.cell;
   const zoomLabel = () => document.getElementById("status-zoom-label").textContent;
   return { ...harness, viewport, tabs, tab, active, openBook, go, saved, selection, zoomLabel, converts };
 }
@@ -115,7 +115,7 @@ test("each sheet comes back as it was left and a sheet with no view shows A1 uns
   td.dispatchEvent({ type: "mousedown", target: td, button: 0 });
   h.viewport.scrollTop = 16 * 10;
   h.viewport.dispatchEvent({ type: "scroll" });
-  h.host.__EASYOFFICE_ZOOM__.apply(80);
+  h.host.__CONSORSOFFICE_ZOOM__.apply(80);
   await h.go("C");
   assert.equal(h.zoomLabel(), "25%", "C is at its own zoom, below the 50 percent the other windows stop at");
   await h.go("A");
@@ -147,7 +147,7 @@ test("a whole column picked by its header leaves the scroll of each sheet as it 
     seen.push(h.viewport.scrollTop);
   }
   assert.deepEqual(seen, [0, 16 * 10, 39 * 16, 16 * 10]);
-  assert.deepEqual(h.host.__EASYOFFICE_SHEET_VIEW_STATE__.get("B").range, [1, 3, 1048576, 3]);
+  assert.deepEqual(h.host.__CONSORSOFFICE_SHEET_VIEW_STATE__.get("B").range, [1, 3, 1048576, 3]);
 });
 
 // A grid with no size (its pane is not on show) draws the rows round the cursor; the end of a whole column is its last row,
@@ -173,7 +173,7 @@ test("a save carries the view of every sheet, the one on screen included, and sa
   await h.openBook(BOOK);
   const td = h.document.querySelector('#pane-sheet td[data-cell="D42"]');
   td.dispatchEvent({ type: "mousedown", target: td, button: 0 });
-  h.host.__EASYOFFICE_ZOOM__.apply(200);
+  h.host.__CONSORSOFFICE_ZOOM__.apply(200);
   const book = await h.saved();
   assert.deepEqual(book.A.view, { active: [42, 4], zoom: 200, top: [40, 3] });
   assert.equal(book.B.view, undefined);
@@ -183,17 +183,17 @@ test("a save carries the view of every sheet, the one on screen included, and sa
 test("a view is no undo step: changing it neither marks the book edited nor is undone", async () => {
   const h = await open();
   await h.openBook(BOOK);
-  const before = JSON.stringify(h.host.__EASYOFFICE_SHEET_LAYOUT__.getAll());
+  const before = JSON.stringify(h.host.__CONSORSOFFICE_SHEET_LAYOUT__.getAll());
   await h.go("B");
   await h.go("A");
-  assert.equal(JSON.stringify(h.host.__EASYOFFICE_SHEET_LAYOUT__.getAll()), before, "the layout holds no view");
-  assert.equal(JSON.stringify(h.host.__EASYOFFICE_SHEET_VIEW_STATE__.getAll()).includes("zoom"), true);
+  assert.equal(JSON.stringify(h.host.__CONSORSOFFICE_SHEET_LAYOUT__.getAll()), before, "the layout holds no view");
+  assert.equal(JSON.stringify(h.host.__CONSORSOFFICE_SHEET_VIEW_STATE__.getAll()).includes("zoom"), true);
 });
 
 test("a renamed sheet keeps its view and a copy starts from its source's", async () => {
   const h = await open();
   await h.openBook(BOOK);
-  const store = h.host.__EASYOFFICE_SHEET_VIEW_STATE__;
+  const store = h.host.__CONSORSOFFICE_SHEET_VIEW_STATE__;
   const t = h.tab("A");
   t.dispatchEvent({ type: "contextmenu", target: t, clientX: 40, clientY: 700 });
   h.userClick(h.document.querySelector('#sheet-tab-menu [data-tab-act="move-copy"]'));
@@ -215,7 +215,7 @@ test("a renamed sheet keeps its view and a copy starts from its source's", async
 test("a renamed or deleted sheet leaves its view for the undo, and a new sheet takes none of it (PD-208)", async () => {
   const h = await open();
   await h.openBook(BOOK);
-  const store = h.host.__EASYOFFICE_SHEET_VIEW_STATE__;
+  const store = h.host.__CONSORSOFFICE_SHEET_VIEW_STATE__;
   const rename = async (from, to) => {
     const t = h.tab(from);
     t.dispatchEvent({ type: "dblclick", target: t });
@@ -242,7 +242,7 @@ test("a renamed or deleted sheet leaves its view for the undo, and a new sheet t
 
 test("a view keeps hidden gridlines as `grid: false` and nothing else of that key (PD-444)", async () => {
   const { host } = await createWorkspaceHarness({ transformHtml: demoHtml });
-  const store = host.__EASYOFFICE_SHEET_VIEW_STATE__;
+  const store = host.__CONSORSOFFICE_SHEET_VIEW_STATE__;
   store.set("g", { grid: false });
   assert.deepEqual(store.get("g"), { grid: false });
   for (const shown of [{ grid: true }, { grid: 0 }, { grid: "false" }, { grid: null }, { grid: [] }]) {

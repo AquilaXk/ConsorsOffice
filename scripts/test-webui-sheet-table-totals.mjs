@@ -9,8 +9,8 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 // The function list of the totals row (PD-232): the `SUBTOTAL` each choice writes, the function a cell stands for, the menu
 // that opens from the selected totals-row cell, and each choice as one undo step.
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
-const api = loadUiModule(UI("sheet-table-totals.js"), {}).__EASYOFFICE_SHEET_TABLE_TOTALS__;
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
+const api = loadUiModule(UI("sheet-table-totals.js"), {}).__CONSORSOFFICE_SHEET_TABLE_TOTALS__;
 const T = { name: "표1", columns: ["부문", "매출", "분기 합계", "a.b", "it's"] };
 
 test("each function writes the SUBTOTAL that skips filtered rows, and the cell reads back as that function", () => {
@@ -53,7 +53,7 @@ test("a new totals row sums a column of numbers and counts any other", () => {
 
 const cell = (d, ref) => d.querySelector(`#pane-sheet td[data-cell="${ref}"]`);
 const $ = (h, id) => h.document.getElementById(id);
-const tables = (h) => h.host.__EASYOFFICE_SHEET_LAYOUT__.tablesOf("Sheet1");
+const tables = (h) => h.host.__CONSORSOFFICE_SHEET_LAYOUT__.tablesOf("Sheet1");
 
 async function openSheet() {
   const h = await createWorkspaceHarness({ transformHtml: demoHtml });
@@ -168,7 +168,7 @@ test("Alt+Down on the totals-row cell opens the menu, Escape closes it, Enter pi
 
 test("a protected sheet keeps the menu shut", async () => {
   const h = await tableWithTotals();
-  h.host.__EASYOFFICE_SHEET_LAYOUT__.setProtect("Sheet1", { on: true, deny: [], ranges: [] });
+  h.host.__CONSORSOFFICE_SHEET_LAYOUT__.setProtect("Sheet1", { on: true, deny: [], ranges: [] });
   await flushAsyncTurns(2);
   await pressArrow(h, "C9");
   assert.equal($(h, "sheet-totals-menu").hidden, true);

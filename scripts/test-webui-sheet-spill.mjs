@@ -7,7 +7,7 @@ import { createWorkspaceHarness } from "./webui-dom-harness.mjs";
 
 async function spillApi() {
   const { host } = await createWorkspaceHarness();
-  return { spill: host.__EASYOFFICE_SHEET_SPILL__ };
+  return { spill: host.__CONSORSOFFICE_SHEET_SPILL__ };
 }
 
 const entry = (value, formula = "") => ({ value, formula });
@@ -97,7 +97,7 @@ test("the session sends no result, and folds the areas of its answer into the mo
     }
     throw new Error("unexpected " + command);
   };
-  const store = sandbox.__EASYOFFICE_CREATE_SHEET_STORE__({
+  const store = sandbox.__CONSORSOFFICE_CREATE_SHEET_STORE__({
     invokeIpc,
     normalizeFormattedNumericCell: (v) => v,
     tokenizeFormulaStringLiterals: () => [],
@@ -160,7 +160,7 @@ test("a names answer that shrinks an area removes the cells the area filled", as
     }
     throw new Error("unexpected " + command);
   };
-  const store = sandbox.__EASYOFFICE_CREATE_SHEET_STORE__({
+  const store = sandbox.__CONSORSOFFICE_CREATE_SHEET_STORE__({
     invokeIpc,
     normalizeFormattedNumericCell: (v) => v,
     tokenizeFormulaStringLiterals: () => [],
@@ -169,7 +169,7 @@ test("a names answer that shrinks an area removes the cells the area filled", as
   const sheets = { Sheet1: { A1: entry("5"), B1: entry("", "=SEQUENCE(N)") } };
   await store.evaluateLiveFormulaTargets(sheets, "Sheet1");
   assert.equal(sheets.Sheet1.B3.value, "3");
-  host.__EASYOFFICE_SHEET_NAMES__.replaceAll([{ name: "N", refersTo: "1" }], true);
+  host.__CONSORSOFFICE_SHEET_NAMES__.replaceAll([{ name: "N", refersTo: "1" }], true);
   await store.evaluateLiveFormulaTargets(sheets, "Sheet1");
   assert.equal(sheets.Sheet1.B2, undefined);
   assert.equal(sheets.Sheet1.B3, undefined);
@@ -184,7 +184,7 @@ test("masking personal data skips the cells an array filled and counts only what
     const hit = payload.includes("010-1234-5678");
     return { scrubbedText: payload.replaceAll("010-1234-5678", "010-****-****"), totalMasked: hit ? 1 : 0 };
   };
-  const store = sandbox.__EASYOFFICE_CREATE_SHEET_STORE__({
+  const store = sandbox.__CONSORSOFFICE_CREATE_SHEET_STORE__({
     invokeIpc,
     normalizeFormattedNumericCell: (v) => v,
     tokenizeFormulaStringLiterals: () => [],
@@ -204,13 +204,13 @@ test("masking personal data skips the cells an array filled and counts only what
 
 test("scrubSheetStoreMap batches more than 32 entries in 1024-item chunks and offlineRpc supports texts arrays", async () => {
   const { sandbox } = await createWorkspaceHarness();
-  const offlineRpc = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const offlineRpc = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "SHEET",
-    ribbonCategoryTools: sandbox.__EASYOFFICE_RIBBON_CATALOG__.RIBBON_CATEGORY_TOOLS,
-    ribbonStyleLabels: sandbox.__EASYOFFICE_RIBBON_CATALOG__.RIBBON_STYLE_LABELS,
-    contextualToolBadges: sandbox.__EASYOFFICE_RIBBON_CATALOG__.CONTEXTUAL_TOOL_BADGES,
-    moduleSpecs: sandbox.__EASYOFFICE_RIBBON_CATALOG__.MODULE_SPECS,
-    localRibbonState: sandbox.__EASYOFFICE_RIBBON_CATALOG__.createDefaultRibbonState(),
+    ribbonCategoryTools: sandbox.__CONSORSOFFICE_RIBBON_CATALOG__.RIBBON_CATEGORY_TOOLS,
+    ribbonStyleLabels: sandbox.__CONSORSOFFICE_RIBBON_CATALOG__.RIBBON_STYLE_LABELS,
+    contextualToolBadges: sandbox.__CONSORSOFFICE_RIBBON_CATALOG__.CONTEXTUAL_TOOL_BADGES,
+    moduleSpecs: sandbox.__CONSORSOFFICE_RIBBON_CATALOG__.MODULE_SPECS,
+    localRibbonState: sandbox.__CONSORSOFFICE_RIBBON_CATALOG__.createDefaultRibbonState(),
   });
 
   const directBatch = offlineRpc.scrub_pii(JSON.stringify({ texts: ["010-1234-5678", "홍길동", "a@b.kr"] }));
@@ -226,7 +226,7 @@ test("scrubSheetStoreMap batches more than 32 entries in 1024-item chunks and of
     payloads.push(payload);
     return offlineRpc.scrub_pii(payload);
   };
-  const store = sandbox.__EASYOFFICE_CREATE_SHEET_STORE__({
+  const store = sandbox.__CONSORSOFFICE_CREATE_SHEET_STORE__({
     invokeIpc,
     normalizeFormattedNumericCell: (v) => v,
     tokenizeFormulaStringLiterals: () => [],

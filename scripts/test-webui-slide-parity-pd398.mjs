@@ -25,7 +25,7 @@ const type = (h, id, value) => {
 
 test("바꾸기 replaces text in text boxes, table cells, notes and picture alt text as one undo step", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   canvas.addElement({ kind: "textbox", x: 80, y: 80, w: 300, h: 60, text: "사과 하나, 사과 둘" });
   canvas.addElement({ kind: "table", x: 80, y: 200, w: 400, h: 120, rows: [["사과", "배"], ["귤", "사과즙"]] });
   canvas.addElement({ kind: "chart", x: 500, y: 80, w: 300, h: 200, chartType: "column", title: "사과 판매" });
@@ -63,14 +63,14 @@ const act = (document, name) => {
 
 test("서식복사 takes the look of an object and puts it on another one (Ctrl+Shift+C, Ctrl+Shift+V)", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   canvas.addElement({ kind: "textbox", x: 40, y: 40, w: 200, h: 60, text: "원본", bold: true, italic: true, fontSizePt: 30, color: "FF0000", fill: "FFFF00", font: "Arial", dash: "dash", shadow: { color: "000000", alphaPct: 50, blurPt: 3, distPt: 2, angleDeg: 45 } });
   canvas.addElement({ kind: "textbox", x: 40, y: 200, w: 200, h: 60, text: "대상" });
   const [src, dst] = canvas.getElements().map((e) => e.id);
   canvas.selectElement(src);
   // Ctrl+Shift+C is a browser key, so only the desktop shell binds it; the menu item runs the same act.
-  assert.equal(h.host.__EASYOFFICE_RIBBON_CATALOG__.WORKSPACE_SHORTCUT_BINDINGS.find((b) => b.keys === "Ctrl+Shift+C" && b.module === "SLIDE").action, "slide-format-copy");
-  assert.equal(h.host.__EASYOFFICE_SLIDE_RUN_ACT__("format-copy"), true);
+  assert.equal(h.host.__CONSORSOFFICE_RIBBON_CATALOG__.WORKSPACE_SHORTCUT_BINDINGS.find((b) => b.keys === "Ctrl+Shift+C" && b.module === "SLIDE").action, "slide-format-copy");
+  assert.equal(h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__("format-copy"), true);
   canvas.selectElement(dst);
   assert.equal(h.sandbox.dispatchWindowKeydown({ key: "V", ctrlKey: true, shiftKey: true }).defaultPrevented, true);
   const target = canvas.getElements().find((e) => e.id === dst);
@@ -82,7 +82,7 @@ test("서식복사 takes the look of an object and puts it on another one (Ctrl+
 
 test("the 서식복사 brush waits for the next click and Esc drops it", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   canvas.addElement({ kind: "textbox", x: 40, y: 40, w: 200, h: 60, text: "원본", underline: true, color: "00AA00" });
   canvas.addElement({ kind: "textbox", x: 40, y: 200, w: 200, h: 60, text: "대상" });
   const [src, dst] = canvas.getElements().map((e) => e.id);
@@ -103,7 +103,7 @@ test("the 서식복사 brush waits for the next click and Esc drops it", async (
 
 test("서식 > 글꼴 opens the font dialog on the selected text and writes the face, size, color and style", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   canvas.addElement({ kind: "textbox", x: 40, y: 40, w: 200, h: 60, text: "글꼴" });
   canvas.selectElement(canvas.getElements()[0].id);
   h.userClick(act(h.document, "font-dialog"));
@@ -115,7 +115,7 @@ test("서식 > 글꼴 opens the font dialog on the selected text and writes the 
   assert.equal($(h.document, "doc-font-scale").disabled, true, "unsupported scale stays disabled on a slide");
   assert.equal($(h.document, "btn-doc-font-default").hidden, true);
   assert.equal($(h.document, "doc-font-underline-color-host").style.display, "none", "the underline color has no slide property and is not shown");
-  const fxNorm = h.host.__EASYOFFICE_SLIDE_FX__.normalize({ font: "Ar\u0085ial\u007f\u0000<b>", eastFont: "맑은\u009f 고딕" }, "textbox");
+  const fxNorm = h.host.__CONSORSOFFICE_SLIDE_FX__.normalize({ font: "Ar\u0085ial\u007f\u0000<b>", eastFont: "맑은\u009f 고딕" }, "textbox");
   assert.deepEqual([fxNorm.font, fxNorm.eastFont], ["Arialb", "맑은 고딕"], "control characters of C0 and C1 are dropped, as the file engine does");
   $(h.document, "doc-font-size").value = "40";
   $(h.document, "doc-font-style").value = "굵게 기울임꼴";
@@ -124,7 +124,7 @@ test("서식 > 글꼴 opens the font dialog on the selected text and writes the 
   const el = canvas.getElements()[0];
   assert.deepEqual([el.fontSizePt, el.bold, el.italic, el.font], [40, true, true, "Georgia"]);
   assert.equal(canvas.currentSlide().elements[0].font, "Georgia");
-  const wire = h.host.__EASYOFFICE_SLIDE_CANVAS_CODEC__.serializeDeckPayload([canvas.currentSlide()], h.document, null);
+  const wire = h.host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__.serializeDeckPayload([canvas.currentSlide()], h.document, null);
   assert.equal(wire.slides[0].elements[0].font, "Georgia", "the face goes to the file engine");
 });
 
@@ -168,14 +168,14 @@ test("화면 전환 sets the effect, its side and the advance on the slide, and 
   $(h.document, "slide-trans-timed").checked = true;
   $(h.document, "slide-trans-seconds").value = "2.5";
   h.userClick($(h.document, "btn-slide-trans-ok"));
-  const slide = h.host.__EASYOFFICE_SLIDE_CANVAS__.currentSlide();
+  const slide = h.host.__CONSORSOFFICE_SLIDE_CANVAS__.currentSlide();
   assert.deepEqual([slide.transition, slide.transitionDir, slide.noClickAdvance, slide.advanceAfterMs], ["wipe", "top", true, 2500]);
   assert.match($(h.document, "slide-meta-status").textContent, /전환: 닦아내기/);
-  const wire = h.host.__EASYOFFICE_SLIDE_CANVAS_CODEC__.serializeDeckPayload([slide], h.document, null).slides[0];
+  const wire = h.host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__.serializeDeckPayload([slide], h.document, null).slides[0];
   assert.deepEqual([wire.transition, wire.transitionDir, wire.noClickAdvance, wire.advanceAfterMs], ["wipe", "top", true, 2500]);
-  const hostile = h.host.__EASYOFFICE_SLIDE_EXT__.normalize({ transitionDir: "sideways", advanceAfterMs: 9e15, noClickAdvance: "yes" }, new Set());
+  const hostile = h.host.__CONSORSOFFICE_SLIDE_EXT__.normalize({ transitionDir: "sideways", advanceAfterMs: 9e15, noClickAdvance: "yes" }, new Set());
   assert.deepEqual(hostile, { advanceAfterMs: 86400000 }, "an unknown side and a flag that is not true are dropped, the wait is capped");
-  assert.equal(h.host.__EASYOFFICE_SLIDE_CANVAS_CODEC__.normalizeTransition("spin"), "none");
+  assert.equal(h.host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__.normalizeTransition("spin"), "none");
 });
 
 test("쇼 설정 sets the repeat flag and the manual advance on every slide and reads them back", async () => {
@@ -185,20 +185,20 @@ test("쇼 설정 sets the repeat flag and the manual advance on every slide and 
   $(h.document, "slide-show-loop").checked = true;
   $(h.document, "slide-show-manual").checked = true;
   h.userClick($(h.document, "btn-slide-show-ok"));
-  const codec = h.host.__EASYOFFICE_SLIDE_CANVAS_CODEC__;
-  const canvasSlide = h.host.__EASYOFFICE_SLIDE_CANVAS__.currentSlide();
+  const codec = h.host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__;
+  const canvasSlide = h.host.__CONSORSOFFICE_SLIDE_CANVAS__.currentSlide();
   const payload = codec.serializeDeckPayload([canvasSlide], h.document, null);
   assert.equal(payload.showLoop, true);
   assert.equal(payload.manualAdvance, true);
   const back = codec.hydrateDecodedDeck({ showLoop: true, manualAdvance: true, colorScheme: { name: "x", colors: Array(12).fill("123456") }, slides: [{ title: "a" }, { title: "b" }] }, () => ({}));
   assert.deepEqual(back.map((s) => [s.showLoop, s.manualAdvance, s.colorScheme.colors.length]), [[true, true, 12], [true, true, 12]]);
-  assert.equal(h.host.__EASYOFFICE_SLIDE_EXT__.deckFields({ colorScheme: { colors: ["zz"] } }).colorScheme, undefined, "a scheme without twelve colors is dropped");
+  assert.equal(h.host.__CONSORSOFFICE_SLIDE_EXT__.deckFields({ colorScheme: { colors: ["zz"] } }).colorScheme, undefined, "a scheme without twelve colors is dropped");
 });
 
 test("the auto advance cues the slide's own wait, stops at the last slide unless the show repeats, and a manual show has no timer", () => {
   const env = {};
-  loadUiModule(new URL("../crates/easyoffice-app/ui/slide-show-timing.js", import.meta.url), env);
-  const { waitFor, nextIndex } = env.__EASYOFFICE_SHOW_TIMING__;
+  loadUiModule(new URL("../crates/consorsoffice-app/ui/slide-show-timing.js", import.meta.url), env);
+  const { waitFor, nextIndex } = env.__CONSORSOFFICE_SHOW_TIMING__;
   const slide = { advanceAfterMs: 3000 };
   assert.equal(waitFor(slide, { manual: false, loop: false, isLast: false }), 3000);
   assert.equal(waitFor(slide, { manual: true, loop: true, isLast: false }), 0, "a show set to manual ignores the waits");
@@ -215,7 +215,7 @@ test("the auto advance cues the slide's own wait, stops at the last slide unless
   assert.equal(nextIndex(2, 3, true, shown), 0, "the show starts again after the last slide");
   const fired = [];
   const timers = [];
-  const clock = env.__EASYOFFICE_CREATE_SHOW_TIMING__({ setTimeout: (fn, ms) => (timers.push([fn, ms]), timers.length), clearTimeout: (id) => fired.push("clear" + id) });
+  const clock = env.__CONSORSOFFICE_CREATE_SHOW_TIMING__({ setTimeout: (fn, ms) => (timers.push([fn, ms]), timers.length), clearTimeout: (id) => fired.push("clear" + id) });
   assert.equal(clock.cue(slide, { manual: false, loop: false, isLast: false }, () => fired.push("fire")), true);
   assert.equal(timers[0][1], 3000);
   clock.cue({}, { manual: false, loop: false, isLast: false }, () => fired.push("fire"));
@@ -225,8 +225,8 @@ test("the auto advance cues the slide's own wait, stops at the last slide unless
 
 test("a color scheme moves the colors of the old scheme to the same slot of the new one", () => {
   const env = {};
-  loadUiModule(new URL("../crates/easyoffice-app/ui/slide-colors.js", import.meta.url), env);
-  const { SCHEMES, slotMap, recolorSlide } = env.__EASYOFFICE_SLIDE_COLORS_MATH__;
+  loadUiModule(new URL("../crates/consorsoffice-app/ui/slide-colors.js", import.meta.url), env);
+  const { SCHEMES, slotMap, recolorSlide } = env.__CONSORSOFFICE_SLIDE_COLORS_MATH__;
   const [base, office] = SCHEMES;
   const slide = {
     elements: [{ fill: base.colors[4], stroke: "#" + base.colors[5], color: "ABCDEF", outline: { color: base.colors[6], widthPt: 1 }, shadow: { color: base.colors[0] } }],
@@ -245,7 +245,7 @@ test("a color scheme moves the colors of the old scheme to the same slot of the 
 
 test("표 편집 inserts and deletes rows and columns next to the clicked cell and refuses past the limits", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   canvas.addElement({ kind: "table", x: 40, y: 40, w: 360, h: 150, rows: [["가", "나"], ["다", "라"]] });
   const id = canvas.getElements()[0].id;
   canvas.selectElement(id);
@@ -261,7 +261,7 @@ test("표 편집 inserts and deletes rows and columns next to the clicked cell a
   h.userClick(act(h.document, "table-row-delete"));
   h.userClick(act(h.document, "table-col-delete"));
   assert.ok(rowsNow().every((r) => r.length === 2));
-  const { edit, MAX_ROWS, MAX_COLS } = h.host.__EASYOFFICE_SLIDE_TABLE_MATH__;
+  const { edit, MAX_ROWS, MAX_COLS } = h.host.__CONSORSOFFICE_SLIDE_TABLE_MATH__;
   const full = Array.from({ length: MAX_ROWS }, () => Array(MAX_COLS).fill("x"));
   assert.equal(edit(full, { row: 0, col: 0 }, "row-above"), null);
   assert.equal(edit(full, { row: 0, col: 0 }, "col-right"), null);
@@ -274,7 +274,7 @@ test("표 편집 inserts and deletes rows and columns next to the clicked cell a
 
 test("the overview scale and grid follow the reference overview: a fifth of the window, at least 150 px", async () => {
   const h = await openSlide();
-  const m = h.host.__EASYOFFICE_SLIDE_OVERVIEW_MATH__;
+  const m = h.host.__CONSORSOFFICE_SLIDE_OVERVIEW_MATH__;
   assert.equal(m.thumbWidth(1000), 200);
   assert.equal(m.thumbWidth(600), 150);
   assert.equal(m.columnsFor(1000, 200), 4);
@@ -286,7 +286,7 @@ test("the overview scale and grid follow the reference overview: a fifth of the 
 
   let builds = 0;
   const deck = [{ title: "s", elements: [{ x: 100.0001, y: 1, w: 10, h: 10 }] }];
-  const overview = h.host.__EASYOFFICE_CREATE_SLIDE_OVERVIEW__(
+  const overview = h.host.__CONSORSOFFICE_CREATE_SLIDE_OVERVIEW__(
     { document: h.document, slideDeckState: deck, getActiveSlideIndex: () => 0, getPanels: () => [] },
     null,
     { deckAspect: () => "16:9", deckOrientation: () => "landscape", buildFrame: () => (builds += 1, h.document.createElement("div")), moveSlide() {} },

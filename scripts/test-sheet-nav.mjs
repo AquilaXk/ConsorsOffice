@@ -6,10 +6,10 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 // The movement rules of the sheet selection (`sheet-nav.js`, PD-280): Ctrl+Arrow over runs and gaps, Enter and Tab inside a
 // range, the Enter after a row of Tabs, Home, Ctrl+End and the page keys, with hidden rows and columns and merged ranges.
 
-const ui = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const ui = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 const env = {};
 loadUiModule(ui("sheet-nav.js"), env);
-const nav = env.__EASYOFFICE_SHEET_NAV__;
+const nav = env.__CONSORSOFFICE_SHEET_NAV__;
 
 const A = (ref) => ({ r: Number(ref.slice(1)), c: ref.charCodeAt(0) - 64 });
 const ref = ({ r, c }) => String.fromCharCode(64 + c) + r;

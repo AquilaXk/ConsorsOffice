@@ -60,7 +60,7 @@ test("Ctrl+F opens the find dialog (not the palette), Ctrl+H adds the replace ro
 
 test("the shortcut table has no repeated combination within a module and keeps print, find and replace to one action each", async () => {
   const h = await createWorkspaceHarness();
-  const { WORKSPACE_SHORTCUT_BINDINGS: table } = h.host.__EASYOFFICE_RIBBON_CATALOG__;
+  const { WORKSPACE_SHORTCUT_BINDINGS: table } = h.host.__CONSORSOFFICE_RIBBON_CATALOG__;
   // A combination may be bound once per module (Ctrl+G: the spreadsheet's 이동 and the slide's group); a binding without a module counts for all of them.
   const scopes = table.map((b) => `${b.keys}|${b.module || (b.modules || []).join(",")}`);
   assert.equal(new Set(scopes).size, scopes.length);
@@ -300,7 +300,7 @@ function specificity(selector) {
 test("the find dialog's hidden elements stay hidden under the stylesheet's display rules", async () => {
   const { matchesSelectorList } = await import("./webui-css-selector.mjs");
   const { readFileSync } = await import("node:fs");
-  const css = readFileSync(new URL("../crates/easyoffice-app/ui/shell.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const css = readFileSync(new URL("../crates/consorsoffice-app/ui/shell.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const rules = [...css.matchAll(/^([^@{}\n][^{}]*)\{([^}]*)\}/gm)]
     .map(([, selector, body], order) => ({ selector: selector.trim(), display: body.match(/(?:^|;)\s*display:\s*([^;]+)/)?.[1].trim(), order }))
     .filter((r) => r.display);
@@ -325,7 +325,7 @@ const keyEvent = (target, key, extra = {}) => ({
   ...extra,
 });
 const toolDialogs = (h) => h.document.querySelectorAll("dialog.tool-dialog").filter(
-  (d) => !d.classList.contains("find-dialog") && !h.host.__EASYOFFICE_DOCKED_PANELS__?.has?.(d.id),
+  (d) => !d.classList.contains("find-dialog") && !h.host.__CONSORSOFFICE_DOCKED_PANELS__?.has?.(d.id),
 );
 
 test("every tool dialog opens with the focus on its primary button or itself, never on the close button", async () => {
@@ -429,7 +429,7 @@ test("the dragged position of a dialog stays after it is closed; the find dialog
 
 test("combo boxes in dialogs have no fixed or stretched width anywhere, so they size to their content like the reference", async () => {
   const { readFileSync, readdirSync } = await import("node:fs");
-  const dir = new URL("../crates/easyoffice-app/ui/", import.meta.url);
+  const dir = new URL("../crates/consorsoffice-app/ui/", import.meta.url);
   const offenders = [];
   // Dialogs whose rows hold one column of equal-width fields (QA 2026-11-12): the cell format and sort dialogs stretch their combo boxes like the reference's `.formula-select` (`flex: 1`).
   const EQUAL_WIDTH_DIALOGS = ["#sheet-numfmt-dialog", "#sheet-sort-dialog"];

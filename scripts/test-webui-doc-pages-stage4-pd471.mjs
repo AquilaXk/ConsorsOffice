@@ -26,7 +26,7 @@ test("DOC/Pages object layer: z-order, selection pane, align, distribute, group,
   const a = addImage(h, "그림A");
   const b = addImage(h, "그림B");
   const c = addImage(h, "그림C");
-  const layer = h.host.__EASYOFFICE_DOC_OBJECT_LAYER__;
+  const layer = h.host.__CONSORSOFFICE_DOC_OBJECT_LAYER__;
 
   layer.setPrimarySelection(a);
   await run(h, "doc-obj-front");
@@ -91,12 +91,12 @@ test("DOC Design: theme, style set, spacing, default save and payload serializat
   byId(h, "doc-design-spacing").value = "relaxed";
   h.userClick(byId(h, "btn-doc-design-default"));
   await flushAsyncTurns(4);
-  assert.equal(h.host.__EASYOFFICE_DOC_DESIGN__.loadDefaultTheme()?.name, "패싯");
+  assert.equal(h.host.__CONSORSOFFICE_DOC_DESIGN__.loadDefaultTheme()?.name, "패싯");
 
   h.userClick(byId(h, "btn-doc-design-ok"));
   await flushAsyncTurns(6);
   assert.equal(dlg.open, false);
-  const meta = h.host.__EASYOFFICE_SAVE_DOC_META__.wordMetaPayload(h.editor.dataset.eoWordMeta);
+  const meta = h.host.__CONSORSOFFICE_SAVE_DOC_META__.wordMetaPayload(h.editor.dataset.eoWordMeta);
   assert.equal(meta.docTheme?.name, "패싯");
   assert.equal(meta.docTheme?.colors?.length, 12);
   assert.equal(meta.docTheme?.paraSpacing, "relaxed");
@@ -130,7 +130,7 @@ test("DOC Reviewing Pane, Markup Display modes, and Restrict Editing with passwo
 
   assert.equal(h.editor.getAttribute("contenteditable"), "false");
   assert.equal(h.editor.dataset.eoProtection, "readOnly");
-  const payload = h.host.__EASYOFFICE_SAVE_DOC_META__.wordMetaPayload(h.editor.dataset.eoWordMeta);
+  const payload = h.host.__CONSORSOFFICE_SAVE_DOC_META__.wordMetaPayload(h.editor.dataset.eoWordMeta);
   assert.equal(payload.docProtection?.edit, "readOnly");
   assert.equal(payload.docProtection?.enforcement, true);
   assert.ok(payload.docProtection?.passwordHash && !payload.docProtection.passwordHash.includes("secret42"));
@@ -189,7 +189,7 @@ test("DOC Mailings: envelopes, labels, address block, greeting line and rules ev
   h.userClick(byId(h, "btn-doc-mail-rule-ok"));
   await flushAsyncTurns(6);
 
-  const mm = h.host.__EASYOFFICE_DOC_MAILMERGE_DATA__;
+  const mm = h.host.__CONSORSOFFICE_DOC_MAILMERGE_DATA__;
   assert.equal(
     mm.evalMailRules("{{GREETING:친애하는|성명|님께,|고객님께,}} {{IF:등급|==|VIP|우선 초대|일반 안내}}", { 성명: "김철수", 등급: "VIP" }),
     "친애하는 김철수님께, 우선 초대",
@@ -213,7 +213,7 @@ test("DOC Options remaining tabs: general author, proofing auto-correct, save fo
   h.userClick(byId(h, "btn-doc-opt-ok"));
   await flushAsyncTurns(6);
 
-  const opt = h.host.__EASYOFFICE_DOC_OPTIONS__;
+  const opt = h.host.__CONSORSOFFICE_DOC_OPTIONS__;
   assert.equal(opt.userName(), "김영희");
   assert.equal(opt.defaultSaveFormat(), "odt");
   assert.equal(opt.rulerUnit(), "mm");
@@ -237,7 +237,7 @@ test("Pages window: textbox, mask with shape, mask with selection, and layout vi
 
   // 2. Mask with shape
   const img = addImage(h, "사진");
-  h.host.__EASYOFFICE_DOC_OBJECT_LAYER__.setPrimarySelection(img);
+  h.host.__CONSORSOFFICE_DOC_OBJECT_LAYER__.setPrimarySelection(img);
   await run(h, "image-mask-shape");
   assert.equal(byId(h, "doc-mask-shape-dialog").open, true);
   byId(h, "doc-mask-shape-select").value = "star5";
@@ -251,7 +251,7 @@ test("Pages window: textbox, mask with shape, mask with selection, and layout vi
   fig.className = "eo-doc-shape";
   fig.dataset.eoShape = "diamond";
   h.editor.appendChild(fig);
-  h.host.__EASYOFFICE_DOC_OBJECT_LAYER__.setMultiSelection([img, fig], h.editor);
+  h.host.__CONSORSOFFICE_DOC_OBJECT_LAYER__.setMultiSelection([img, fig], h.editor);
   await run(h, "image-mask-selection");
   assert.equal(img.dataset.eoImageMask, "diamond");
   assert.equal(h.editor.contains(fig), false, "masking shape is consumed into image mask");
@@ -279,7 +279,7 @@ test("Regression: selection pane selects image API, locked image refuses delete/
   assert.ok(imgRow, "image row present");
   h.userClick(imgRow.querySelectorAll("button")[0]);
   await flushAsyncTurns(4);
-  assert.equal(h.host.__EASYOFFICE_DOC_IMAGE_API__.selected(), a, "selection pane must select image in doc-image API");
+  assert.equal(h.host.__CONSORSOFFICE_DOC_IMAGE_API__.selected(), a, "selection pane must select image in doc-image API");
   assert.equal(a.classList.contains("eo-doc-obj-selected"), true);
 
   // Locking an image preserves eo-doc-obj-locked and refuses Backspace delete and shape mask
@@ -297,7 +297,7 @@ test("Regression: selection pane selects image API, locked image refuses delete/
 
   // Direct click on shape selects it into activeObjects
   fig.dispatchEvent({ type: "click", bubbles: true, target: fig });
-  assert.equal(h.host.__EASYOFFICE_DOC_OBJECT_LAYER__.activeObjects({ editor: h.editor }).includes(fig), true);
+  assert.equal(h.host.__CONSORSOFFICE_DOC_OBJECT_LAYER__.activeObjects({ editor: h.editor }).includes(fig), true);
 
   // Reviewing pane shows real revision cards AND summary counts together
   const ins = h.document.createElement("ins");
@@ -338,7 +338,7 @@ test("Regression: selection pane selects image API, locked image refuses delete/
   // Mutating command (doc-envelopes) is blocked
   await run(h, "doc-envelopes");
   assert.equal(byId(h, "doc-envelope-label-dialog").open, false, "readOnly blocks mutating commands");
-  assert.equal(h.host.__EASYOFFICE_DOC_REVIEW_PANE__.isUndoBlocked(h.document, { scope: "workspace" }), true);
+  assert.equal(h.host.__CONSORSOFFICE_DOC_REVIEW_PANE__.isUndoBlocked(h.document, { scope: "workspace" }), true);
 
   // Unlock and verify trackedChanges restriction refuses turning track changes OFF
   await run(h, "doc-restrict-editing");
@@ -354,17 +354,17 @@ test("Regression: selection pane selects image API, locked image refuses delete/
   h.userClick(byId(h, "btn-doc-restrict-start"));
   await flushAsyncTurns(10);
   assert.equal(h.editor.dataset.eoTrackChanges, "true");
-  const toggleRes = h.host.__EASYOFFICE_DOC_NOTES_API__?.toggleTrackChanges?.(false);
+  const toggleRes = h.host.__CONSORSOFFICE_DOC_NOTES_API__?.toggleTrackChanges?.(false);
   if (toggleRes) assert.equal(toggleRes.enabled, true, "trackedChanges protection refuses disabling tracking");
 });
 
 test("Regression: restrict editing blocks editable descendants, form/shape/chart/image handles, comments/reviews, select pane, toolbar/find-replace/table clicks, and preserves trackedChanges across undo without blocking other modules", async () => {
   const h = await createRunHarness([p("보호 문서 본문")]);
-  const reviewPane = h.host.__EASYOFFICE_DOC_REVIEW_PANE__;
-  const notesApi = h.host.__EASYOFFICE_DOC_NOTES_API__;
-  const formApi = h.host.__EASYOFFICE_DOC_FORM_CONTROLS__;
-  const wordImg = h.host.__EASYOFFICE_DOC_WORD_IMAGE__;
-  const imgApi = h.host.__EASYOFFICE_DOC_IMAGE_API__;
+  const reviewPane = h.host.__CONSORSOFFICE_DOC_REVIEW_PANE__;
+  const notesApi = h.host.__CONSORSOFFICE_DOC_NOTES_API__;
+  const formApi = h.host.__CONSORSOFFICE_DOC_FORM_CONTROLS__;
+  const wordImg = h.host.__CONSORSOFFICE_DOC_WORD_IMAGE__;
+  const imgApi = h.host.__CONSORSOFFICE_DOC_IMAGE_API__;
 
   // Insert editable descendants: textbox, shape with caption, text form control, checkbox form control, chart, image, table
   const tb = h.document.createElement("div");
@@ -513,8 +513,8 @@ test("Regression: restrict editing blocks editable descendants, form/shape/chart
   assert.equal(td1.colSpan || 1, 1, "table merge click blocked in readOnly");
 
   // find-doc replace blocked in readOnly
-  const docRuns = h.host.__EASYOFFICE_DOC_RUNS_UI__;
-  const findSrc = h.host.__EASYOFFICE_CREATE_DOC_FIND_SOURCE__({ root: h.editor, document: h.document, env: h.host, withUndo: docRuns.withUndo });
+  const docRuns = h.host.__CONSORSOFFICE_DOC_RUNS_UI__;
+  const findSrc = h.host.__CONSORSOFFICE_CREATE_DOC_FIND_SOURCE__({ root: h.editor, document: h.document, env: h.host, withUndo: docRuns.withUndo });
   const blocks = [];
   findSrc.sync({ setBlocks(b) { blocks.push(...b); }, updateBlock() {} });
   const hit = blocks.find((b) => b.text.includes("보호"));
@@ -537,7 +537,7 @@ test("Regression: restrict editing blocks editable descendants, form/shape/chart
   byId(h, "app").dataset.module = "DOC";
 
   // End-to-end SLIDE undo while DOC is readOnly must undo SLIDE and keep DOC readOnly intact
-  await h.host.__EASYOFFICE_ACTIVATE_MODULE__("SLIDE");
+  await h.host.__CONSORSOFFICE_ACTIVATE_MODULE__("SLIDE");
   await flushAsyncTurns(6);
   const slideTotal = () => Number(/\/\s*(\d+)/.exec(byId(h, "slide-meta-status")?.textContent || "")?.[1] || 0);
   const slidesBefore = slideTotal();
@@ -548,7 +548,7 @@ test("Regression: restrict editing blocks editable descendants, form/shape/chart
   await run(h, "studio-undo");
   await flushAsyncTurns(10);
   assert.equal(slideTotal(), slidesBefore, "SLIDE undo must succeed while DOC is readOnly");
-  await h.host.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+  await h.host.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
   await flushAsyncTurns(6);
   assert.equal(h.editor.dataset.eoProtection, "readOnly", "DOC readOnly protection must stay intact after SLIDE undo");
 
@@ -630,7 +630,7 @@ test("Regression: restrict editing blocks editable descendants, form/shape/chart
   await flushAsyncTurns(10);
   assert.equal(h.editor.dataset.eoProtection, "trackedChanges", "undo must not clear trackedChanges protection");
   assert.equal(h.editor.dataset.eoTrackChanges, "true", "undo must keep track changes enabled under trackedChanges protection");
-  const afterUndoMeta = h.host.__EASYOFFICE_SAVE_DOC_META__.wordMetaPayload(h.editor.dataset.eoWordMeta);
+  const afterUndoMeta = h.host.__CONSORSOFFICE_SAVE_DOC_META__.wordMetaPayload(h.editor.dataset.eoWordMeta);
   assert.equal(afterUndoMeta.docProtection?.edit, "trackedChanges", "undo must preserve docProtection in eoWordMeta");
   assert.ok(afterUndoMeta.docProtection?.passwordHash, "undo must preserve passwordHash in eoWordMeta");
 
@@ -663,13 +663,13 @@ test("Regression: restrict editing blocks editable descendants, form/shape/chart
 
 test("Regression: restrict editing blocks checklist click, keydown Tab/sub-sup/task, ruler drag, table Tab row-add & col-resize, textbox resize, header/footer edit, track-changes beforeinput, image dblclick/insert, PII scrub, and document-review-track", async () => {
   const h = await createRunHarness([p("보호 문서 010-1234-5678")]);
-  const reviewPane = h.host.__EASYOFFICE_DOC_REVIEW_PANE__;
-  const notesApi = h.host.__EASYOFFICE_DOC_NOTES_API__;
-  const formApi = h.host.__EASYOFFICE_DOC_FORM_CONTROLS__;
-  const imgApi = h.host.__EASYOFFICE_DOC_IMAGE_API__;
-  const pageFrame = h.host.__EASYOFFICE_DOC_PAGE_FRAME__;
-  const tbFmt = h.host.__EASYOFFICE_DOC_TEXT_BOX_FORMAT__;
-  const docRuns = h.host.__EASYOFFICE_DOC_RUNS_UI__;
+  const reviewPane = h.host.__CONSORSOFFICE_DOC_REVIEW_PANE__;
+  const notesApi = h.host.__CONSORSOFFICE_DOC_NOTES_API__;
+  const formApi = h.host.__CONSORSOFFICE_DOC_FORM_CONTROLS__;
+  const imgApi = h.host.__CONSORSOFFICE_DOC_IMAGE_API__;
+  const pageFrame = h.host.__CONSORSOFFICE_DOC_PAGE_FRAME__;
+  const tbFmt = h.host.__CONSORSOFFICE_DOC_TEXT_BOX_FORMAT__;
+  const docRuns = h.host.__CONSORSOFFICE_DOC_RUNS_UI__;
 
   // Checklist item
   const ul = h.document.createElement("ul");

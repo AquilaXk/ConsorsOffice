@@ -1,6 +1,6 @@
-// Loads one WebUI IIFE module (crates/easyoffice-app/ui/*.js) against an injected host environment,
+// Loads one WebUI IIFE module (crates/consorsoffice-app/ui/*.js) against an injected host environment,
 // the same way scripts/webui-dom-harness.mjs does: through Node's module loader, with the
-// environment exposed as `globalThis.__EASYOFFICE_HOST_ENV__` only while the module evaluates.
+// environment exposed as `globalThis.__CONSORSOFFICE_HOST_ENV__` only while the module evaluates.
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
@@ -26,11 +26,11 @@ export function loadUiModule(modulePath, env) {
     COMPILED.set(resolved, entry);
   }
   const modObj = { exports: {} };
-  globalThis.__EASYOFFICE_HOST_ENV__ = env;
+  globalThis.__CONSORSOFFICE_HOST_ENV__ = env;
   try {
     entry.fn(modObj.exports, entry.req, modObj, resolved, entry.dir);
   } finally {
-    delete globalThis.__EASYOFFICE_HOST_ENV__;
+    delete globalThis.__CONSORSOFFICE_HOST_ENV__;
   }
   return env;
 }
@@ -43,5 +43,5 @@ const PERFORM_PARTS = [
 
 /** The per-module parts the copilot performer (`copilot-perform.js`) reads when it is created, and the real-operation parts of the actions; load them before those. */
 export function loadPerformParts(env) {
-  for (const name of PERFORM_PARTS) loadUiModule(fileURLToPath(new URL("../../crates/easyoffice-app/ui/" + name, import.meta.url)), env);
+  for (const name of PERFORM_PARTS) loadUiModule(fileURLToPath(new URL("../../crates/consorsoffice-app/ui/" + name, import.meta.url)), env);
 }

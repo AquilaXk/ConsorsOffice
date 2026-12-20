@@ -96,7 +96,7 @@ async function mouseClick(sel, button = "left", modifiers = 0) {
 
 test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/search, PDF page-jump search, BASE import+undo, BOARD style+clipboard", { skip }, async () => {
   // 1. DOC: sup/sub buttons, Ctrl+= / Ctrl+Shift+=, spacing inputs, and real DOCX roundtrip via /api/ipc
-  await waitFor(`Boolean(document.getElementById("btn-stylebar-sup") && window.__EASYOFFICE_SAVE_PAYLOAD__)`);
+  await waitFor(`Boolean(document.getElementById("btn-stylebar-sup") && window.__CONSORSOFFICE_SAVE_PAYLOAD__)`);
   await js(`(() => {
     const ed = document.getElementById("doc-editor");
     ed.innerHTML = "<p>H2O and E=mc2</p>";
@@ -140,7 +140,7 @@ test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/sea
       '<td><p style="text-align:center;line-height:1.5" data-eo-line-spacing="150"><b>Bold</b> <sub>sub</sub> <span style="color:#b91c1c">Red</span></p></td>' +
       '<td>Plain</td>' +
       '</tr></tbody></table>';
-    const blocks = window.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(ed);
+    const blocks = window.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(ed);
     const resp = await fetch("/api/ipc", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -154,7 +154,7 @@ test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/sea
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
     window.confirm = () => true;
-    const opened = await window.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes("slice5-rt.docx", bytes);
+    const opened = await window.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes("slice5-rt.docx", bytes);
     const ps = ed.querySelectorAll("p");
     const td = ed.querySelector("table td");
     return {
@@ -177,7 +177,7 @@ test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/sea
 
   // 2. SLIDE: multiline notes isolating Ctrl+D, context menu duplicate/bring-forward, align, and Ctrl+F cross-slide jump
   await openModule("SLIDE");
-  await waitFor(`Boolean(window.__EASYOFFICE_SLIDE_CANVAS__ && document.getElementById("slide-presenter-notes"))`);
+  await waitFor(`Boolean(window.__CONSORSOFFICE_SLIDE_CANVAS__ && document.getElementById("slide-presenter-notes"))`);
   await waitFor(`Boolean(document.querySelector('#eo-ribbon-tabs .eo-ribbon-tab[data-ribbon-tab="view"]'))`);
   await mouseClick('#eo-ribbon-tabs .eo-ribbon-tab[data-ribbon-tab="view"]');
   await waitFor(`Boolean(document.querySelector('#eo-ribbon-tab-body .eo-ribbon-btn[data-eo-ribbon-target="eo-action:slide-notes"]'))`);
@@ -187,15 +187,15 @@ test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/sea
   await mouseClick("#slide-presenter-notes");
   await ctx.cdp.send("Input.insertText", { text: "첫 줄\n둘째 줄" });
   await sleep(60);
-  const preNotesCount = await js(`window.__EASYOFFICE_SLIDE_CANVAS__.getElements().length`);
+  const preNotesCount = await js(`window.__CONSORSOFFICE_SLIDE_CANVAS__.getElements().length`);
   await sendKey("d", "KeyD", 68, CTRL);
   await sleep(80);
-  assert.equal(await js(`window.__EASYOFFICE_SLIDE_CANVAS__.getElements().length`), preNotesCount, "textarea notes isolates Ctrl+D");
+  assert.equal(await js(`window.__CONSORSOFFICE_SLIDE_CANVAS__.getElements().length`), preNotesCount, "textarea notes isolates Ctrl+D");
   assert.equal(await js(`document.getElementById("slide-presenter-notes").value`), "첫 줄\n둘째 줄");
 
   // Add deterministic boxes on Slide 1, right-click box 1, duplicate via context menu
   await js(`(() => {
-    const c = window.__EASYOFFICE_SLIDE_CANVAS__;
+    const c = window.__CONSORSOFFICE_SLIDE_CANVAS__;
     while (c.getElements().length > 0) c.deleteElement(c.getElements()[0].id);
     c.addElement({ kind: "textbox", x: 50, y: 60, w: 120, h: 48, text: "상자A" });
     c.addElement({ kind: "textbox", x: 240, y: 120, w: 120, h: 48, text: "상자B" });
@@ -207,15 +207,15 @@ test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/sea
   assert.equal(await js(`document.getElementById("slide-context-menu").hidden`), false);
   await mouseClick('#slide-ctx-canvas-group [data-slide-canvas-act="duplicate"]');
   await sleep(100);
-  assert.equal(await js(`window.__EASYOFFICE_SLIDE_CANVAS__.getElements().length`), 3);
-  assert.equal(await js(`window.__EASYOFFICE_SLIDE_CANVAS__.getElements()[2].x`), 66);
+  assert.equal(await js(`window.__CONSORSOFFICE_SLIDE_CANVAS__.getElements().length`), 3);
+  assert.equal(await js(`window.__CONSORSOFFICE_SLIDE_CANVAS__.getElements()[2].x`), 66);
 
   // Add Slide 2 with searchable shape, switch back to Slide 1, press Ctrl+F -> find jumps to Slide 2 keeping #find-query focused
   await mouseClick("#btn-add-slide");
   await sleep(100);
   await js(`(() => {
-    window.__EASYOFFICE_SLIDE_CANVAS__.addElement({ kind: "shape", x: 100, y: 100, w: 180, h: 80, text: "분기핵심표적" });
-    window.__EASYOFFICE_MODULE_FIND_HOOKS__.switchSlide(0);
+    window.__CONSORSOFFICE_SLIDE_CANVAS__.addElement({ kind: "shape", x: 100, y: 100, w: 180, h: 80, text: "분기핵심표적" });
+    window.__CONSORSOFFICE_MODULE_FIND_HOOKS__.switchSlide(0);
   })()`);
   await sleep(100);
   await sendKey("f", "KeyF", 70, CTRL);
@@ -224,7 +224,7 @@ test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/sea
   await ctx.cdp.send("Input.insertText", { text: "분기핵심표적" });
   await sleep(150);
   assert.equal(await js(`document.getElementById("find-count").textContent`), "1 / 1");
-  assert.equal(await js(`window.__EASYOFFICE_MODULE_FIND_HOOKS__.getSlideIndex()`), 1);
+  assert.equal(await js(`window.__CONSORSOFFICE_MODULE_FIND_HOOKS__.getSlideIndex()`), 1);
   assert.equal(await js(`document.activeElement?.id`), "find-query");
   await sendKey("Escape", "Escape", 27);
   await sleep(60);
@@ -249,7 +249,7 @@ test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/sea
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
     window.confirm = () => true;
-    return window.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes("multipage.pdf", bytes);
+    return window.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes("multipage.pdf", bytes);
   })()`);
   assert.equal(pdfOpen.ok, true);
   await sleep(150);
@@ -270,9 +270,9 @@ test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/sea
   await sleep(60);
 
   const baseImp = await js(`(async () => {
-    const imp = window.__EASYOFFICE_BASE_IMPORT__;
-    const model = window.__EASYOFFICE_BASE_MODEL__;
-    const bs = window.__EASYOFFICE_BASE_BOARD_HOST__.getBaseStudio();
+    const imp = window.__CONSORSOFFICE_BASE_IMPORT__;
+    const model = window.__CONSORSOFFICE_BASE_MODEL__;
+    const bs = window.__CONSORSOFFICE_BASE_BOARD_HOST__.getBaseStudio();
     const beforeCount = bs.getState().tables.length;
     const csv = new TextEncoder().encode("이름,금액,완료\\n=CMD(),-42.5,true\\n홍길동,1500,false\\n");
     const res = await imp.controller().importBytes("sales.csv", csv, { mode: "new", tableName: "실제수입", hasHeader: true });
@@ -294,13 +294,13 @@ test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/sea
   assert.equal(baseImp.oversizeOk, false);
   await sendKey("z", "KeyZ", 90, CTRL);
   await sleep(200);
-  assert.equal(await js(`window.__EASYOFFICE_BASE_BOARD_HOST__.getBaseStudio().getState().tables.length`), baseImp.beforeCount);
+  assert.equal(await js(`window.__CONSORSOFFICE_BASE_BOARD_HOST__.getBaseStudio().getState().tables.length`), baseImp.beforeCount);
 
   // Also test real XLSX encode -> decode -> BASE import roundtrip against real IPC
   const xlsxImp = await js(`(async () => {
-    const imp = window.__EASYOFFICE_BASE_IMPORT__;
-    const model = window.__EASYOFFICE_BASE_MODEL__;
-    const bs = window.__EASYOFFICE_BASE_BOARD_HOST__.getBaseStudio();
+    const imp = window.__CONSORSOFFICE_BASE_IMPORT__;
+    const model = window.__CONSORSOFFICE_BASE_MODEL__;
+    const bs = window.__CONSORSOFFICE_BASE_BOARD_HOST__.getBaseStudio();
     const resp = await fetch("/api/ipc", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -336,9 +336,9 @@ test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/sea
 
   // 5. BOARD: style bar controls, Ctrl+D multi-node/connector clone + Ctrl+Z undo, Ctrl+F select + viewport pan
   await openModule("BOARD");
-  await waitFor(`Boolean(window.__EASYOFFICE_BASE_BOARD_HOST__?.getBoardStudio?.())`);
+  await waitFor(`Boolean(window.__CONSORSOFFICE_BASE_BOARD_HOST__?.getBoardStudio?.())`);
   const boardSetup = await js(`(() => {
-    const b = window.__EASYOFFICE_BASE_BOARD_HOST__.getBoardStudio();
+    const b = window.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio();
     b.selectNode(null);
     const barHidden = document.getElementById("board-style-bar").hidden;
     const n1 = b.addNode({ kind: "shape", x: 100, y: 100, w: 140, h: 70, text: "기준" });
@@ -360,33 +360,33 @@ test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/sea
 
   await mouseClick("#board-viewport");
   await js(`(() => {
-    const b = window.__EASYOFFICE_BASE_BOARD_HOST__.getBoardStudio();
+    const b = window.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio();
     b.selectNode(${JSON.stringify(boardSetup.n1Id)});
     b.selectNode(${JSON.stringify(boardSetup.n2Id)}, { toggle: true });
   })()`);
   await sleep(60);
   await sendKey("d", "KeyD", 68, CTRL);
   await sleep(120);
-  assert.equal(await js(`window.__EASYOFFICE_BASE_BOARD_HOST__.getBoardStudio().getState().nodes.length`), boardSetup.nodes + 2);
-  assert.equal(await js(`window.__EASYOFFICE_BASE_BOARD_HOST__.getBoardStudio().getState().connectors.length`), boardSetup.conns + 1);
+  assert.equal(await js(`window.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio().getState().nodes.length`), boardSetup.nodes + 2);
+  assert.equal(await js(`window.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio().getState().connectors.length`), boardSetup.conns + 1);
 
   await sendKey("z", "KeyZ", 90, CTRL);
   await sleep(200);
-  assert.equal(await js(`window.__EASYOFFICE_BASE_BOARD_HOST__.getBoardStudio().getState().nodes.length`), boardSetup.nodes);
+  assert.equal(await js(`window.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio().getState().nodes.length`), boardSetup.nodes);
 
   await sendKey("f", "KeyF", 70, CTRL);
   await sleep(80);
   await ctx.cdp.send("Input.insertText", { text: "보드타겟노드" });
   await sleep(150);
   assert.equal(await js(`document.getElementById("find-count").textContent`), "1 / 1");
-  assert.equal(await js(`window.__EASYOFFICE_BASE_BOARD_HOST__.getBoardStudio()._styleHooks.getSelection().node?.id`), boardSetup.n2Id);
-  assert.notEqual(await js(`window.__EASYOFFICE_BASE_BOARD_HOST__.getBoardStudio().getState().viewport.panX`), 0);
+  assert.equal(await js(`window.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio()._styleHooks.getSelection().node?.id`), boardSetup.n2Id);
+  assert.notEqual(await js(`window.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio().getState().viewport.panX`), 0);
   await sendKey("Escape", "Escape", 27);
   await sleep(60);
 
   // Real Chrome regression: BOARD custom-select trigger sync + SLIDE Shift-select multi-Delete + undo
   await js(`(() => {
-    const b = window.__EASYOFFICE_BASE_BOARD_HOST__.getBoardStudio();
+    const b = window.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio();
     const s = b.getState().nodes.find((n) => n.kind === "shape");
     if (s) { b.selectNode(s.id); document.getElementById("board-style-width").value = "3"; document.getElementById("board-style-width").dispatchEvent(new Event("change", { bubbles: true })); }
     const c = b.getState().connectors[0];
@@ -396,9 +396,9 @@ test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/sea
   assert.match(await js(`document.querySelector('[data-select-id="board-style-width"]')?.textContent || ""`), /1\.5pt/);
 
   await openModule("SLIDE");
-  await waitFor(`Boolean(window.__EASYOFFICE_SLIDE_CANVAS__)`);
+  await waitFor(`Boolean(window.__CONSORSOFFICE_SLIDE_CANVAS__)`);
   await js(`(() => {
-    const c = window.__EASYOFFICE_SLIDE_CANVAS__;
+    const c = window.__CONSORSOFFICE_SLIDE_CANVAS__;
     while (c.getElements().length > 0) c.deleteElement(c.getElements()[0].id);
     const x1 = c.addElement({ kind: "textbox", x: 40, y: 40, w: 90, h: 40, text: "R1" });
     const x2 = c.addElement({ kind: "textbox", x: 180, y: 40, w: 90, h: 40, text: "R2" });
@@ -409,16 +409,16 @@ test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/sea
   await sleep(60);
   await sendKey("Delete", "Delete", 46);
   await sleep(100);
-  assert.equal(await js(`window.__EASYOFFICE_SLIDE_CANVAS__.getElements().length`), 1, "real Chrome multi-select Delete deletes all selected shapes");
+  assert.equal(await js(`window.__CONSORSOFFICE_SLIDE_CANVAS__.getElements().length`), 1, "real Chrome multi-select Delete deletes all selected shapes");
   await sendKey("z", "KeyZ", 90, CTRL);
   await sleep(150);
-  assert.equal(await js(`window.__EASYOFFICE_SLIDE_CANVAS__.getElements().length`), 3, "1-step undo restores all multi-deleted shapes");
+  assert.equal(await js(`window.__CONSORSOFFICE_SLIDE_CANVAS__.getElements().length`), 3, "1-step undo restores all multi-deleted shapes");
 
   // Real Chrome regression: native edit:cut while editing BOARD node contenteditable cuts only text selection and preserves node + connector
   await openModule("BOARD");
-  await waitFor(`Boolean(window.__EASYOFFICE_BASE_BOARD_HOST__?.getBoardStudio?.())`);
+  await waitFor(`Boolean(window.__CONSORSOFFICE_BASE_BOARD_HOST__?.getBoardStudio?.())`);
   const boardCut = await js(`(() => {
-    const b = window.__EASYOFFICE_BASE_BOARD_HOST__.getBoardStudio();
+    const b = window.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio();
     const n1 = b.addNode({ kind: "text", x: 100, y: 100, w: 160, h: 70, text: "HelloWorld" });
     const n2 = b.addNode({ kind: "shape", x: 340, y: 100, w: 120, h: 70, text: "KeepMe" });
     b.addConnector({ fromId: n1.id, toId: n2.id, label: "edge" });
@@ -434,7 +434,7 @@ test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/sea
     sel.addRange(r);
     const beforeNodes = b.getState().nodes.length;
     const beforeConns = b.getState().connectors.length;
-    const ok = window.__EASYOFFICE_NATIVE_MENU__("edit:cut");
+    const ok = window.__CONSORSOFFICE_NATIVE_MENU__("edit:cut");
     const afterNode = b.getState().nodes.find((n) => n.id === n1.id);
     return {
       ready: true,
@@ -455,7 +455,7 @@ test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/sea
   assert.equal(boardCut.modelText, "Hello");
 
   const boardShapeCut = await js(`(() => {
-    const b = window.__EASYOFFICE_BASE_BOARD_HOST__.getBoardStudio();
+    const b = window.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio();
     const shape = b.getState().nodes.find((n) => n.kind === "shape" && n.text === "KeepMe");
     const card = document.querySelector('#board-node-layer .board-node[data-node-id="' + shape.id + '"]');
     card.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
@@ -468,7 +468,7 @@ test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/sea
     sel.removeAllRanges();
     sel.addRange(r);
     const beforeNodes = b.getState().nodes.length;
-    const ok = window.__EASYOFFICE_NATIVE_MENU__("edit:cut");
+    const ok = window.__CONSORSOFFICE_NATIVE_MENU__("edit:cut");
     return { ready: true, ok, beforeNodes, afterNodes: b.getState().nodes.length, text: b.getState().nodes.find((n) => n.id === shape.id)?.text };
   })()`);
   assert.equal(boardShapeCut.ready, true);
@@ -478,9 +478,9 @@ test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/sea
 
   // Real Chrome regression: native edit:cut while editing SLIDE textbox contenteditable cuts only text selection and preserves textbox
   await openModule("SLIDE");
-  await waitFor(`Boolean(window.__EASYOFFICE_SLIDE_CANVAS__)`);
+  await waitFor(`Boolean(window.__CONSORSOFFICE_SLIDE_CANVAS__)`);
   const slideCut = await js(`(() => {
-    const c = window.__EASYOFFICE_SLIDE_CANVAS__;
+    const c = window.__CONSORSOFFICE_SLIDE_CANVAS__;
     while (c.getElements().length > 0) c.deleteElement(c.getElements()[0].id);
     const tb = c.addElement({ kind: "textbox", x: 60, y: 60, w: 200, h: 70, text: "AlphaBeta" });
     const card = document.querySelector('#slide-canvas-layer .slide-el[data-element-id="' + tb.id + '"]');
@@ -493,7 +493,7 @@ test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/sea
     r.setEnd(editable.firstChild, 9);
     sel.removeAllRanges();
     sel.addRange(r);
-    const ok = window.__EASYOFFICE_NATIVE_MENU__("edit:cut");
+    const ok = window.__CONSORSOFFICE_NATIVE_MENU__("edit:cut");
     const afterEl = c.getElements().find((e) => e.id === tb.id);
     return {
       ready: true,
@@ -510,7 +510,7 @@ test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/sea
   assert.equal(slideCut.modelText, "Alpha");
 
   const slideTitleCut = await js(`(() => {
-    const c = window.__EASYOFFICE_SLIDE_CANVAS__;
+    const c = window.__CONSORSOFFICE_SLIDE_CANVAS__;
     const sh = c.addElement({ kind: "shape", x: 300, y: 120, w: 120, h: 60, text: "Shape" });
     c.selectElement(sh.id);
     const tz = document.getElementById("slide-title-zone");
@@ -524,7 +524,7 @@ test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/sea
     sel.removeAllRanges();
     sel.addRange(r);
     const beforeCount = c.getElements().length;
-    const ok = window.__EASYOFFICE_NATIVE_MENU__("edit:cut");
+    const ok = window.__CONSORSOFFICE_NATIVE_MENU__("edit:cut");
     return { ok, beforeCount, afterCount: c.getElements().length, titleText: tz.textContent };
   })()`);
   assert.equal(slideTitleCut.ok, true);
@@ -533,9 +533,9 @@ test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/sea
 
   // Collapsed caret edit:cut in BOARD contenteditable and <input> must NOT delete characters before caret; selection <input>/<textarea> cuts cleanly
   await openModule("BOARD");
-  await waitFor(`Boolean(window.__EASYOFFICE_BASE_BOARD_HOST__?.getBoardStudio?.())`);
+  await waitFor(`Boolean(window.__CONSORSOFFICE_BASE_BOARD_HOST__?.getBoardStudio?.())`);
   const collapsedAndInput = await js(`(() => {
-    const b = window.__EASYOFFICE_BASE_BOARD_HOST__.getBoardStudio();
+    const b = window.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio();
     const n1 = b.addNode({ kind: "text", x: 100, y: 100, w: 160, h: 70, text: "HelloWorld" });
     const card = document.querySelector('#board-node-layer .board-node[data-node-id="' + n1.id + '"]');
     card.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
@@ -546,18 +546,18 @@ test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/sea
     r.collapse(true);
     sel.removeAllRanges();
     sel.addRange(r);
-    window.__EASYOFFICE_NATIVE_MENU__("edit:cut");
+    window.__CONSORSOFFICE_NATIVE_MENU__("edit:cut");
     const afterCollapsedCe = b.getState().nodes.find((n) => n.id === n1.id)?.text;
 
     const inp = document.getElementById("board-style-label");
     inp.value = "LabelText";
     inp.focus();
     inp.setSelectionRange(5, 5);
-    window.__EASYOFFICE_NATIVE_MENU__("edit:cut");
+    window.__CONSORSOFFICE_NATIVE_MENU__("edit:cut");
     const afterCollapsedInp = inp.value;
 
     inp.setSelectionRange(5, 9);
-    window.__EASYOFFICE_NATIVE_MENU__("edit:cut");
+    window.__CONSORSOFFICE_NATIVE_MENU__("edit:cut");
     const afterSelectedInp = inp.value;
     return { afterCollapsedCe, afterCollapsedInp, afterSelectedInp };
   })()`);
@@ -567,20 +567,20 @@ test("real Chrome: DOC sub/sup/spacing & DOCX table-cell roundtrip, SLIDE UX/sea
 
   // Unstyled <td>Line1<br>Line2</td> full roundtrip (DOC -> DOCX -> reopen -> collectDocBlocks) preserves \n
   await openModule("DOC");
-  await waitFor(`Boolean(window.__EASYOFFICE_SAVE_PAYLOAD__ && window.__EASYOFFICE_WORKSPACE_API__)`);
+  await waitFor(`Boolean(window.__CONSORSOFFICE_SAVE_PAYLOAD__ && window.__CONSORSOFFICE_WORKSPACE_API__)`);
   const brRt = await js(`(async () => {
     const ed = document.getElementById("doc-editor");
     ed.innerHTML = '<table class="doc-inline-table"><tbody><tr><td>Line1<br>Line2</td></tr></tbody></table>';
-    const b1 = window.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(ed, {});
+    const b1 = window.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(ed, {});
     const saved = await fetch("/api/ipc", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ command: "convert_document_format", payload: JSON.stringify({ targetFormat: "docx", title: "brrt", blocks: b1 }) }),
     }).then((r) => r.json());
-    const bytes = window.__EASYOFFICE_SHEET_UTILS__.base64ToBytes(saved.convertedBase64);
-    await window.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes("brrt.docx", bytes);
+    const bytes = window.__CONSORSOFFICE_SHEET_UTILS__.base64ToBytes(saved.convertedBase64);
+    await window.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes("brrt.docx", bytes);
     const tdHtml = document.querySelector("#doc-editor td")?.innerHTML;
-    const b2 = window.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(ed, {});
+    const b2 = window.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(ed, {});
     return { tdHtml, t1: b1.find((b) => b.type === "table")?.rows?.[0]?.[0]?.text, t2: b2.find((b) => b.type === "table")?.rows?.[0]?.[0]?.text };
   })()`);
   assert.equal(brRt.t1, "Line1\nLine2");
@@ -632,7 +632,7 @@ test("real Chrome: command palette DOC formatting, BASE import icon/dialog UX, B
 
   // 1. DOC Command Palette: strike / superscript / subscript toggle real runs in #doc-editor
   await openModule("DOC");
-  await waitFor(`Boolean(document.getElementById("doc-editor") && window.__EASYOFFICE_NATIVE_MENU__)`);
+  await waitFor(`Boolean(document.getElementById("doc-editor") && window.__CONSORSOFFICE_NATIVE_MENU__)`);
   await js(`document.getElementById("doc-editor").innerHTML = "<p>Alpha Beta Gamma</p>";`);
   await selectWord("Alpha");
   await pickPalette("취소선", "취소선");
@@ -649,20 +649,20 @@ test("real Chrome: command palette DOC formatting, BASE import icon/dialog UX, B
   // 2. Native menu modal gates + tool:palette toggle + cross-module format:cell-format guard
   await js(`document.getElementById("symbol-picker-dialog").showModal();`);
   await waitFor(`document.getElementById("symbol-picker-dialog")?.open === true`);
-  assert.equal(await js(`window.__EASYOFFICE_NATIVE_MENU__("tool:palette")`), false, "tool:palette blocked while symbol dialog open");
+  assert.equal(await js(`window.__CONSORSOFFICE_NATIVE_MENU__("tool:palette")`), false, "tool:palette blocked while symbol dialog open");
   assert.equal(await js(`document.getElementById("cmd-palette-modal").open`), false, "cmd-palette-modal must not stack");
   await js(`document.getElementById("symbol-picker-dialog").close();`);
 
-  assert.equal(await js(`window.__EASYOFFICE_NATIVE_MENU__("tool:palette")`), true);
+  assert.equal(await js(`window.__CONSORSOFFICE_NATIVE_MENU__("tool:palette")`), true);
   await waitFor(`document.getElementById("cmd-palette-modal")?.open === true`);
-  assert.equal(await js(`window.__EASYOFFICE_NATIVE_MENU__("tool:palette")`), true, "tool:palette toggles closed");
+  assert.equal(await js(`window.__CONSORSOFFICE_NATIVE_MENU__("tool:palette")`), true, "tool:palette toggles closed");
   await waitFor(`document.getElementById("cmd-palette-modal")?.open === false`);
 
-  assert.equal(await js(`window.__EASYOFFICE_NATIVE_MENU__("format:cell-format")`), false, "format:cell-format rejected in DOC");
+  assert.equal(await js(`window.__CONSORSOFFICE_NATIVE_MENU__("format:cell-format")`), false, "format:cell-format rejected in DOC");
   assert.equal(await js(`Boolean(document.getElementById("sheet-numfmt-dialog")?.open)`), false, "#sheet-numfmt-dialog must not open in DOC");
 
   // 3. #export-dialog focus moves onto .custom-select-trigger
-  assert.equal(await js(`window.__EASYOFFICE_NATIVE_MENU__("file:exp-dlg")`), true);
+  assert.equal(await js(`window.__CONSORSOFFICE_NATIVE_MENU__("file:exp-dlg")`), true);
   await waitFor(`document.getElementById("export-dialog")?.open === true`);
   const exportFocus = await js(`({ activeMatch: document.activeElement === document.querySelector("#export-dialog .custom-select-trigger") })`);
   assert.equal(exportFocus.activeMatch, true, "#export-dialog opens with focus on .custom-select-trigger");
@@ -756,9 +756,9 @@ test("real Chrome: command palette DOC formatting, BASE import icon/dialog UX, B
 
   // 5. BOARD style bar color swatches hide raw <input type="color"> & sync/dismiss properly
   await openModule("BOARD");
-  await waitFor(`Boolean(window.__EASYOFFICE_BASE_BOARD_HOST__?.getBoardStudio?.())`);
+  await waitFor(`Boolean(window.__CONSORSOFFICE_BASE_BOARD_HOST__?.getBoardStudio?.())`);
   await js(`(() => {
-    const b = window.__EASYOFFICE_BASE_BOARD_HOST__.getBoardStudio();
+    const b = window.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio();
     const n1 = b.addNode({ kind: "shape", x: 80, y: 80, w: 140, h: 70, fill: "DBEAFE", stroke: "2563EB", text: "S1" });
     const n2 = b.addNode({ kind: "shape", x: 260, y: 80, w: 140, h: 70, fill: "FEE2E2", stroke: "DC2626", text: "S2" });
     b.selectNode(n1.id);
@@ -793,7 +793,7 @@ test("real Chrome: command palette DOC formatting, BASE import icon/dialog UX, B
   assert.equal(boardSwatches.btns[0].swatch.toUpperCase(), "#DBEAFE");
 
   // Selection switch updates swatch chip colors
-  await js(`window.__EASYOFFICE_BASE_BOARD_HOST__.getBoardStudio().selectNode(window.__AUDIT_BOARD_NODES__[1]);`);
+  await js(`window.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio().selectNode(window.__AUDIT_BOARD_NODES__[1]);`);
   assert.equal(await js(`document.querySelector("#board-style-fill-host .dialog-swatch-chip").style.getPropertyValue("--dialog-swatch").toUpperCase()`), "#FEE2E2");
 
   // Click swatch -> opens palette, Escape closes palette; click outside closes palette; click swatch picks color
@@ -812,7 +812,7 @@ test("real Chrome: command palette DOC formatting, BASE import icon/dialog UX, B
   await mouseClick("#board-style-fill-palette .sb-hl-swatch");
   await waitFor(`document.getElementById("board-style-fill-palette")?.hidden === true`);
   const pickedFill = await js(`(() => {
-    const b = window.__EASYOFFICE_BASE_BOARD_HOST__.getBoardStudio();
+    const b = window.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio();
     const n2 = b.getState().nodes.find((n) => n.id === window.__AUDIT_BOARD_NODES__[1]);
     return { modelFill: n2?.fill, swatch: document.querySelector("#board-style-fill-host .dialog-swatch-chip").style.getPropertyValue("--dialog-swatch").replace(/^#/, "").toUpperCase() };
   })()`);
@@ -820,7 +820,7 @@ test("real Chrome: command palette DOC formatting, BASE import icon/dialog UX, B
 
   // Connector hides fill field visually (.board-style-field[hidden]), and deselect hides style bar
   const connHiddenCheck = await js(`(() => {
-    const b = window.__EASYOFFICE_BASE_BOARD_HOST__.getBoardStudio();
+    const b = window.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio();
     const [n1Id, n2Id] = window.__AUDIT_BOARD_NODES__;
     const conn = b.addConnector({ fromId: n1Id, toId: n2Id });
     b.selectConnector(conn.id);

@@ -7,8 +7,8 @@
 //   node scripts/build-quicklook-macos.mjs --arch <arch>     one architecture, arm64 or x86_64 (release, PD-297)
 //   node scripts/build-quicklook-macos.mjs --universal       arm64 + x86_64 in one binary (CI)
 //
-// Environment: APPLE_SIGNING_IDENTITY (default "-", ad-hoc, PD-094), EASYOFFICE_VERSION (the release
-// version; default the workspace version), EASYOFFICE_QUICKLOOK_TARGETS (comma-separated Rust targets).
+// Environment: APPLE_SIGNING_IDENTITY (default "-", ad-hoc, PD-094), CONSORSOFFICE_VERSION (the release
+// version; default the workspace version), CONSORSOFFICE_QUICKLOOK_TARGETS (comma-separated Rust targets).
 // Structure after the reference app's `scripts/build-quicklook-macos.mjs` (MIT, see
 // THIRD_PARTY_NOTICES.md): Rust static library, then `swiftc` per extension, then `codesign` with the
 // sandbox entitlements.

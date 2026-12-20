@@ -9,7 +9,7 @@ import { readText } from "./test-support/read-text.mjs";
 // row and status bar, the editor's 파일 menu is a whitelist of shell commands forwarded over the embed
 // port, the shell theme reaches the editor, and the status bar keeps only what a reader needs.
 
-const UI_DIR = new URL("../crates/easyoffice-app/ui/", import.meta.url);
+const UI_DIR = new URL("../crates/consorsoffice-app/ui/", import.meta.url);
 const read = (rel, base = UI_DIR) => readText(fileURLToPath(new URL(rel, base)));
 const HOST_JS = new URL("hwp-host.js", UI_DIR);
 const CHROME_JS = new URL("shell-chrome.js", UI_DIR);
@@ -90,11 +90,11 @@ function loadHost(capabilities = ["blank-document-v1", "shell-context-v1"], extr
     ArrayBuffer,
   };
   loadUiModule(HOST_JS, env);
-  const api = env.__EASYOFFICE_CREATE_HWP_HOST__({
+  const api = env.__CONSORSOFFICE_CREATE_HWP_HOST__({
     document, env, getActiveModule: () => "HWP", invokeIpc: async () => ({}), ...extraDeps,
   });
   const sendEvent = (payload) => studio.port2.postMessage({ type: "rhwp-event", version: 1, payload });
-  return { api, frames, requests, sendEvent, constants: env.__EASYOFFICE_HWP_HOST_CONSTANTS__ };
+  return { api, frames, requests, sendEvent, constants: env.__CONSORSOFFICE_HWP_HOST_CONSTANTS__ };
 }
 
 const settle = async () => { for (let i = 0; i < 12; i += 1) await new Promise((r) => setImmediate(r)); };
@@ -155,7 +155,7 @@ test("forwarded commands run the matching shell action", () => {
   loadUiModule(HWP_MENU_JS, env);
   loadUiModule(CHROME_JS, env);
   let handler = null;
-  const chrome = env.__EASYOFFICE_CREATE_SHELL_CHROME__({
+  const chrome = env.__CONSORSOFFICE_CREATE_SHELL_CHROME__({
     document, env,
     hwpHost: { onCommand: (fn) => { handler = fn; }, setShellContext: () => Promise.resolve(true) },
     actions: Object.fromEntries(["newDocument", "openFile", "openRecent", "recentDialog", "save", "saveAs", "exportPdf", "close"].map((name) => [name, (...args) => { calls.push([name, ...args]); }])),
@@ -357,11 +357,11 @@ test("the desktop bridge's PDF export sends a file name, job numbers and page SV
   const calls = [];
   const answers = [];
   const env = {
-    __EASYOFFICE_SHELL_TOKEN__: "token",
+    __CONSORSOFFICE_SHELL_TOKEN__: "token",
     __TAURI_INTERNALS__: { invoke: async (command, args, options) => { calls.push({ command, args, options }); return answers.shift(); } },
   };
-  loadUiModule(new URL("../crates/easyoffice-app/ui/desktop-bridge.js", import.meta.url), env);
-  const { pdfExport } = env.__EASYOFFICE_DESKTOP_BRIDGE__;
+  loadUiModule(new URL("../crates/consorsoffice-app/ui/desktop-bridge.js", import.meta.url), env);
+  const { pdfExport } = env.__CONSORSOFFICE_DESKTOP_BRIDGE__;
   answers.push({ status: "started", jobId: 5 }, { pages: 2 }, { status: "saved", name: "a.pdf", bytes: 3, pages: 2, opened: true }, { status: "cancelled" });
   assert.deepEqual(await pdfExport.start("보고서.pdf"), { status: "started", jobId: 5 });
   assert.deepEqual(await pdfExport.pages(5, ["<svg/>", "<svg/>"]), { pages: 2 });
@@ -380,7 +380,7 @@ test("the desktop bridge's PDF export sends a file name, job numbers and page SV
   await assert.rejects(pdfExport.start("a.pdf"), /저장 위치 확인 결과를 받지 못했습니다/);
   await assert.rejects(pdfExport.pages(5, ["<svg/>"]), /쪽 변환 결과를 확인하지 못했습니다/);
   await assert.rejects(pdfExport.finish(5, true), /PDF 저장 결과를 확인하지 못했습니다/);
-  delete env.__EASYOFFICE_SHELL_TOKEN__;
+  delete env.__CONSORSOFFICE_SHELL_TOKEN__;
   await assert.rejects(pdfExport.start("a.pdf"), /연결할 수 없습니다/);
 });
 
@@ -388,11 +388,11 @@ test("the desktop bridge's PDF edit sends the opened bytes once, small ops after
   const calls = [];
   const answers = [];
   const env = {
-    __EASYOFFICE_SHELL_TOKEN__: "token",
+    __CONSORSOFFICE_SHELL_TOKEN__: "token",
     __TAURI_INTERNALS__: { invoke: async (command, args, options) => { calls.push({ command, args, options }); return answers.shift(); } },
   };
-  loadUiModule(new URL("../crates/easyoffice-app/ui/desktop-bridge.js", import.meta.url), env);
-  const { pdfEdit } = env.__EASYOFFICE_DESKTOP_BRIDGE__;
+  loadUiModule(new URL("../crates/consorsoffice-app/ui/desktop-bridge.js", import.meta.url), env);
+  const { pdfEdit } = env.__CONSORSOFFICE_DESKTOP_BRIDGE__;
   const state = { pages: 3, sources: 1, turn: 0, stamp: null, watermark: null };
   answers.push(state, state, { action: "merged", count: 1, ...state }, { status: "saved", name: "a.pdf", bytes: 3, pages: 3 }, { status: "cancelled" });
   assert.deepEqual(await pdfEdit.open("보고서.pdf", "QUJD"), state);
@@ -414,7 +414,7 @@ test("the desktop bridge's PDF edit sends the opened bytes once, small ops after
   await assert.rejects(pdfEdit.apply({ kind: "turn", degrees: 0 }), /PDF 편집 결과를 확인하지 못했습니다/);
   await assert.rejects(pdfEdit.splitMerge(), /분할·병합 결과를 확인하지 못했습니다/);
   await assert.rejects(pdfEdit.save(), /PDF 저장 결과를 확인하지 못했습니다/);
-  delete env.__EASYOFFICE_SHELL_TOKEN__;
+  delete env.__CONSORSOFFICE_SHELL_TOKEN__;
   await assert.rejects(pdfEdit.open("a.pdf", ""), /연결할 수 없습니다/);
 });
 

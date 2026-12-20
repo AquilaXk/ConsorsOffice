@@ -101,7 +101,7 @@ export const EXEMPT_PREFIXES = [
   "third_party/",
   "vendor/",
   "assets/fonts/",
-  "crates/easyoffice-app/ui/index.html",
+  "crates/consorsoffice-app/ui/index.html",
 ];
 
 // Standard identifiers (PDF character collection and CMap names, a PDF dictionary value, an OLE2 stream

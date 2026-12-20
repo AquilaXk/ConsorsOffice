@@ -11,7 +11,7 @@ test("PD-428 status bar aggregation right-click toggles metrics and persists sel
   };
   const { document, host } = await createWorkspaceHarness({ search: "?module=SHEET&win=w-pd428-agg", localStorage });
   await flushAsyncTurns(10);
-  const aggCfg = host.__EASYOFFICE_SHEET_AGG_CONFIG__;
+  const aggCfg = host.__CONSORSOFFICE_SHEET_AGG_CONFIG__;
   assert.ok(aggCfg, "agg config exposed");
   const full = aggCfg.formatAggregate({ nums: [10, 20, 30], filled: 3 });
   assert.match(full, /평균: 20/);
@@ -35,7 +35,7 @@ test("PD-428 status bar aggregation right-click toggles metrics and persists sel
 test("PD-428 Go To Special supports objects, rowDiff, colDiff, precedents, dependents, condFmt, validation", async () => {
   const { host } = await createWorkspaceHarness({ search: "?module=SHEET&win=w-pd428-special" });
   await flushAsyncTurns(8);
-  const special = host.__EASYOFFICE_SHEET_SPECIAL_CELLS__;
+  const special = host.__CONSORSOFFICE_SHEET_SPECIAL_CELLS__;
   const grid = {
     A1: { value: "10" }, B1: { value: "10" }, C1: { value: "99" },
     A2: { value: "10" }, B2: { value: "20" }, C2: { value: "10" },
@@ -101,7 +101,7 @@ test("PD-428 color sort, icon-set filter, subtotal page breaks, and page break p
   await flushAsyncTurns(10);
 
   // 1. sortByColor stable partition
-  const sortCore = host.__EASYOFFICE_SHEET_SORT_CORE__;
+  const sortCore = host.__CONSORSOFFICE_SHEET_SORT_CORE__;
   const map = {
     A2: { value: "a", style: { fill: "cccccc" } },
     A3: { value: "b", style: { fill: "ff0000" } },
@@ -113,13 +113,13 @@ test("PD-428 color sort, icon-set filter, subtotal page breaks, and page break p
   assert.equal(sorted.moved, 4);
 
   // 2. filterByIconSet hidden runs
-  const filterCore = host.__EASYOFFICE_SHEET_FILTER_CORE__;
+  const filterCore = host.__CONSORSOFFICE_SHEET_FILTER_CORE__;
   const icons = { 2: { set: 0, index: 2 }, 3: { set: 0, index: 0 }, 4: { set: 0, index: 0 }, 5: { set: 0, index: 2 } };
   const hidden = filterCore.filterByIconSet({ r1: 1, r2: 5, c1: 1, c2: 1 }, 1, (r) => icons[r] || null, { set: 0, index: 2 });
   assert.deepEqual(hidden, [[3, 4]], "non-matching rows 3..4 hidden as contiguous run");
 
   // 3. subtotal pageBreaks between groups
-  const subtotal = host.__EASYOFFICE_SHEET_SUBTOTAL__;
+  const subtotal = host.__CONSORSOFFICE_SHEET_SUBTOTAL__;
   const rows = [
     [{ value: "부서" }, { value: "금액" }],
     [{ value: "개발" }, { value: "10" }],
@@ -162,7 +162,7 @@ test("PD-428 consolidate link-to-source checkbox, sparkline axis-opts dialog, an
   assert.ok(document.querySelector('#sheet-spark-bar [data-spark-act="axis-opts"]'), "sparkline axis options button exists");
 
   // Cell style mergeEntries & undo registry
-  const list = host.__EASYOFFICE_SHEET_CELL_STYLE_LIST__;
+  const list = host.__CONSORSOFFICE_SHEET_CELL_STYLE_LIST__;
   const added = list.mergeEntries([
     { name: "병합스타일A", parts: 16, style: { fill: "d9ead3" } },
     { name: "병합스타일B", parts: 4, style: { bold: true } },

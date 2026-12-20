@@ -26,7 +26,7 @@ import { checkPatchedTree, loadRhwpPatches } from "./rhwp-local-patches.mjs";
 export const CONFIG_REL = "config/rhwp-upstream.json";
 export const SUBMODULE_PATH = "third_party/rhwp";
 export const PINNED_URL = "https://github.com/edwardkim/rhwp.git";
-export const SHELL_MANIFEST_REL = "crates/easyoffice-desktop/Cargo.toml";
+export const SHELL_MANIFEST_REL = "crates/consorsoffice-desktop/Cargo.toml";
 export const ROOT_MANIFEST_REL = "Cargo.toml";
 export const LOCK_REL = "Cargo.lock";
 const GITLINK_MODE = "160000";

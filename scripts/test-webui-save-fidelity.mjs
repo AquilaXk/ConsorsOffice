@@ -8,8 +8,8 @@ import { demoHtml } from "./test-support/demo-fixtures.mjs";
 // records every convert_document_format payload.
 async function createSaveHarness(overrides = {}, harnessOptions = {}) {
   const { sandbox } = await createWebUiDom();
-  const cat = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "DOC",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -192,17 +192,17 @@ async function loadHelpers() {
   const { createRequire } = await import("node:module");
   const require = createRequire(import.meta.url);
   const env = {};
-  globalThis.__EASYOFFICE_HOST_ENV__ = env;
+  globalThis.__CONSORSOFFICE_HOST_ENV__ = env;
   try {
-    for (const rel of ["../crates/easyoffice-app/ui/sheet-utils.js", "../crates/easyoffice-app/ui/save-payload-table.js", "../crates/easyoffice-app/ui/save-payload.js"]) {
+    for (const rel of ["../crates/consorsoffice-app/ui/sheet-utils.js", "../crates/consorsoffice-app/ui/save-payload-table.js", "../crates/consorsoffice-app/ui/save-payload.js"]) {
       const path = require.resolve(rel);
       delete require.cache[path];
       require(path);
     }
   } finally {
-    delete globalThis.__EASYOFFICE_HOST_ENV__;
+    delete globalThis.__CONSORSOFFICE_HOST_ENV__;
   }
-  return env.__EASYOFFICE_SAVE_PAYLOAD__;
+  return env.__CONSORSOFFICE_SAVE_PAYLOAD__;
 }
 
 test("DOC save keeps multiple ASIDE footnotes as separate paragraph blocks and falls back to editor lineHeight", async () => {

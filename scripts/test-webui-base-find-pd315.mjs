@@ -30,7 +30,7 @@ async function openBase(customState) {
   const h = await createWorkspaceHarness();
   switchModule(h.document, "BASE");
   await flushAsyncTurns(10);
-  const studio = h.host.__EASYOFFICE_BASE_BOARD_HOST__.getBaseStudio();
+  const studio = h.host.__CONSORSOFFICE_BASE_BOARD_HOST__.getBaseStudio();
   if (customState) {
     const res = studio.setState(customState);
     assert.equal(res.ok, true, res.error);

@@ -21,8 +21,8 @@ const table = (extra = {}) => ({
 
 async function setup(tables = [table()]) {
   const { host, document } = await createWorkspaceHarness();
-  host.__EASYOFFICE_SHEET_LAYOUT__.replaceAll({ S: { tables } });
-  return { style: host.__EASYOFFICE_SHEET_TABLE_STYLE__, layout: host.__EASYOFFICE_SHEET_LAYOUT__, document, host };
+  host.__CONSORSOFFICE_SHEET_LAYOUT__.replaceAll({ S: { tables } });
+  return { style: host.__CONSORSOFFICE_SHEET_TABLE_STYLE__, layout: host.__CONSORSOFFICE_SHEET_LAYOUT__, document, host };
 }
 
 // A color within two steps of each channel (the HLS shift is in floating point; the spreadsheet program's integer one differs by a step or two).
@@ -213,7 +213,7 @@ test("a table cell draws its edges and its grid line as shadows, so a line runs 
 
 test("the table style lies under the cell's own colors and the conditional format in the sheet's CSS", async () => {
   const fs = await import("node:fs");
-  const css = fs.readFileSync(new URL("../crates/easyoffice-app/ui/styles.css", import.meta.url), "utf8");
+  const css = fs.readFileSync(new URL("../crates/consorsoffice-app/ui/styles.css", import.meta.url), "utf8");
   const at = (text) => {
     const i = css.indexOf(text);
     assert.ok(i >= 0, text);

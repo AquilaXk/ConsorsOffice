@@ -10,7 +10,7 @@ const centerX = (box) => box.x + box.w / 2;
 const shortcut = (key) => (process.platform === "darwin" ? `⌘${key}` : `Ctrl+${key}`);
 
 async function lightMode(page) {
-  await page.evaluate(() => window.__EASYOFFICE_THEME__.setMode("light"));
+  await page.evaluate(() => window.__CONSORSOFFICE_THEME__.setMode("light"));
   await page.waitForFunction(() => document.documentElement.dataset.themeEffective === "light");
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 }

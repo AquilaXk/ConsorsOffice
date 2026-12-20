@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Vendored page script guard (PD-405): crates/easyoffice-app/ui/vendor/<name>/ holds a third-party browser build exactly as
+ * Vendored page script guard (PD-405): crates/consorsoffice-app/ui/vendor/<name>/ holds a third-party browser build exactly as
  * its package published it. It is not hand-written source (the content scans skip it), so it is pinned another way: each
  * directory has a PROVENANCE.json that names the version, the MIT-compatible license and the size and SHA-256 of every
  * file it lists, and the license text sits next to the script.
@@ -13,7 +13,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-export const VENDOR_DIR_REL = "crates/easyoffice-app/ui/vendor";
+export const VENDOR_DIR_REL = "crates/consorsoffice-app/ui/vendor";
 const ALLOWED_LICENSES = new Set(["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "Zlib", "ISC"]);
 const SHA256_RE = /^[0-9a-f]{64}$/;
 const SAFE_SEGMENT_RE = /^[A-Za-z0-9_.-]+$/;

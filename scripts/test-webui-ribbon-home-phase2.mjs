@@ -9,7 +9,7 @@ import { readText } from "./test-support/read-text.mjs";
 
 // 2단계 홈 탭 서식 리본(C05·C07)과 전환·애니메이션·테마 갤러리(C28·C07).
 
-const UI_DIR = new URL("../crates/easyoffice-app/ui/", import.meta.url);
+const UI_DIR = new URL("../crates/consorsoffice-app/ui/", import.meta.url);
 const readUi = (name) => readText(fileURLToPath(new URL(name, UI_DIR)));
 
 async function openModule(module) {
@@ -176,7 +176,7 @@ test("SLIDE 홈: 도형 갤러리 2줄, 글자 서식·줄 간격·방향·순�
   assert.ok(shapeButtons.length >= 39, "도형 갤러리 39종");
   assert.match(readUi("shell.css"), /\.eo-home-slide-shapes \.eo-shape-gallery \{[^}]*display: grid;[^}]*grid-template-columns: repeat\(13, auto\);/);
   assert.ok(document.querySelector(".eo-shape-scroll-prev") && document.querySelector(".eo-shape-scroll-next") && document.querySelector(".eo-shape-scroll-all"), "도형 갤러리 스크롤·더보기 단추");
-  const canvas = host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = host.__CONSORSOFFICE_SLIDE_CANVAS__;
   const before = canvas.getElements().length;
   userClick(shapeButtons.find((b) => b.dataset.shape === "ellipse"));
   userClick(shapeButtons.find((b) => b.dataset.shape === "triangle"));
@@ -206,7 +206,7 @@ test("SLIDE 홈: 도형 갤러리 2줄, 글자 서식·줄 간격·방향·순�
 test("SLIDE 디자인·화면 전환·애니메이션 탭에 리본 갤러리와 시간 입력이 있다", async () => {
   const h = await openModule("SLIDE");
   const { document, userClick, host, sandbox } = h;
-  const canvas = host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = host.__CONSORSOFFICE_SLIDE_CANVAS__;
   await flushAsyncTurns(4);
   userClick(document.querySelector('.eo-ribbon-tab[data-ribbon-tab="design"]'));
   await flushAsyncTurns(6);

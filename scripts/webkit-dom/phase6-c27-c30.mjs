@@ -15,7 +15,7 @@ const near = (actual, expected, tolerance, what) =>
   assert.ok(Math.abs(actual - expected) <= tolerance, `${what}: ${actual} is not within ${tolerance} of ${expected}`);
 
 async function lightMode(page) {
-  await page.evaluate(() => window.__EASYOFFICE_THEME__.setMode("light"));
+  await page.evaluate(() => window.__CONSORSOFFICE_THEME__.setMode("light"));
   await page.waitForFunction(() => document.documentElement.dataset.themeEffective === "light");
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 }
@@ -329,29 +329,29 @@ export const slidePhase6Steps = [
     await assertLocalSaveStatus(page, "SLIDE");
     const mod = process.platform === "darwin" ? "Meta" : "Control";
 
-    const id = await page.evaluate(() => window.__EASYOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 100, y: 100, w: 300, h: 120, text: "개체" })?.id);
+    const id = await page.evaluate(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 100, y: 100, w: 300, h: 120, text: "개체" })?.id);
     const card = `#slide-canvas-layer [data-element-id="${id}"]`;
     await page.waitForSelector(card);
     await page.click(card);
     await page.keyboard.press(`${mod}+b`);
-    await page.waitForFunction((elementId) => window.__EASYOFFICE_SLIDE_CANVAS__.getElements().find((e) => e.id === elementId)?.bold === true, id);
-    assert.equal(await page.evaluate(() => document.getElementById("btn-slide-style-bold")?.getAttribute("aria-pressed") === "true" || window.__EASYOFFICE_SLIDE_CANVAS__.getSelectedElement()?.bold === true), true, "⌘B bolds the selected slide object");
+    await page.waitForFunction((elementId) => window.__CONSORSOFFICE_SLIDE_CANVAS__.getElements().find((e) => e.id === elementId)?.bold === true, id);
+    assert.equal(await page.evaluate(() => document.getElementById("btn-slide-style-bold")?.getAttribute("aria-pressed") === "true" || window.__CONSORSOFFICE_SLIDE_CANVAS__.getSelectedElement()?.bold === true), true, "⌘B bolds the selected slide object");
 
-    await page.evaluate((elementId) => window.__EASYOFFICE_SLIDE_CANVAS__.selectElement(elementId), id);
+    await page.evaluate((elementId) => window.__CONSORSOFFICE_SLIDE_CANVAS__.selectElement(elementId), id);
     const cardBox = await rectOf(page, card);
     await page.mouse.move(cardBox.x + cardBox.w / 2, cardBox.y + cardBox.h / 2);
     await page.mouse.down();
     await page.mouse.move(cardBox.x + cardBox.w / 2 + 50, cardBox.y + cardBox.h / 2 + 20, { steps: 6 });
     await page.mouse.up();
     const moved = await page.evaluate((elementId) => {
-      const e = window.__EASYOFFICE_SLIDE_CANVAS__.getElements().find((x) => x.id === elementId);
+      const e = window.__CONSORSOFFICE_SLIDE_CANVAS__.getElements().find((x) => x.id === elementId);
       return { x: e.x, y: e.y, w: e.w, h: e.h };
     }, id);
     assert.ok(moved.x > 100 && moved.y > 100, `object moved with the pointer (${JSON.stringify(moved)})`);
     const handle = await rectOf(page, `${card} .slide-el-handle[data-dir="se"]`);
     await dragBy(page, center(handle), 40, 25, 6);
     const resized = await page.evaluate((elementId) => {
-      const e = window.__EASYOFFICE_SLIDE_CANVAS__.getElements().find((x) => x.id === elementId);
+      const e = window.__CONSORSOFFICE_SLIDE_CANVAS__.getElements().find((x) => x.id === elementId);
       return { x: e.x, y: e.y, w: e.w, h: e.h };
     }, id);
     assert.ok(resized.w > moved.w && resized.h > moved.h, `object resized with the pointer (${JSON.stringify(resized)})`);
@@ -363,7 +363,7 @@ export const slidePhase6Steps = [
 
     await page.click("#btn-add-slide");
     await page.waitForFunction(() => document.querySelectorAll("#slide-thumb-list .slide-thumb").length === 2);
-    const deckBefore = await page.evaluate(() => window.__EASYOFFICE_OFFICE_PRINT__.slideDeckState.map((s) => (s.elements || []).length));
+    const deckBefore = await page.evaluate(() => window.__CONSORSOFFICE_OFFICE_PRINT__.slideDeckState.map((s) => (s.elements || []).length));
     assert.deepEqual(deckBefore, [1, 0], "slide 1 holds the edited object and slide 2 is empty");
     const thumbBoxes = await page.$$eval("#slide-thumb-list .slide-thumb", (els) => els.map((el) => {
       const r = el.getBoundingClientRect();
@@ -375,10 +375,10 @@ export const slidePhase6Steps = [
     await page.mouse.move(thumbBoxes[1].x + thumbBoxes[1].w / 2, thumbBoxes[1].y + thumbBoxes[1].h - 5, { steps: 8 });
     await page.mouse.up();
     await page.waitForFunction(() => {
-      const deck = window.__EASYOFFICE_OFFICE_PRINT__.slideDeckState;
+      const deck = window.__CONSORSOFFICE_OFFICE_PRINT__.slideDeckState;
       return deck.length === 2 && (deck[0].elements || []).length === 0 && (deck[1].elements || []).length === 1;
     });
-    assert.deepEqual(await page.evaluate(() => window.__EASYOFFICE_OFFICE_PRINT__.slideDeckState.map((s) => (s.elements || []).length)), [0, 1], "thumbnail drag moves slide 1 below slide 2");
+    assert.deepEqual(await page.evaluate(() => window.__CONSORSOFFICE_OFFICE_PRINT__.slideDeckState.map((s) => (s.elements || []).length)), [0, 1], "thumbnail drag moves slide 1 below slide 2");
     assert.deepEqual(errors, [], `pageerror: ${errors.join("; ")}`);
   }],
 ];

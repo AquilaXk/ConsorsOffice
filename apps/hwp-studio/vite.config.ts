@@ -4,7 +4,7 @@
  * config/rhwp-studio-overrides.json are replaced by the files in ./src, and the vendored
  * WASM package (vendor/rhwp-core) is used instead of a local wasm-pack build.
  *
- * Output: crates/easyoffice-app/ui/hwp-studio (generated, not tracked).
+ * Output: crates/consorsoffice-app/ui/hwp-studio (generated, not tracked).
  */
 import { defineConfig, normalizePath } from 'vite';
 import type { Plugin } from 'vite';
@@ -22,7 +22,7 @@ const overlaySrc = resolve(here, 'src');
 const staticDir = resolve(here, 'static');
 const vendorWasm = resolve(repoRoot, 'vendor/rhwp-core/rhwp.js');
 const fontsDir = resolve(repoRoot, 'assets/fonts');
-const outDir = resolve(repoRoot, 'crates/easyoffice-app/ui/hwp-studio');
+const outDir = resolve(repoRoot, 'crates/consorsoffice-app/ui/hwp-studio');
 const upstreamConfig = JSON.parse(readFileSync(resolve(repoRoot, 'config/rhwp-upstream.json'), 'utf-8'));
 
 const manifestErrors = verifyOverrides(repoRoot, upstreamConfig);

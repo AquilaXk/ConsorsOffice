@@ -16,7 +16,7 @@ async function openSlide() {
 const layer = (h) => h.document.getElementById("slide-canvas-layer");
 const CATS = ["1", "2", "3", "4"];
 const add = (h, chartType, series, categories = CATS) => {
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   canvas.addElement({ kind: "chart", x: 40, y: 40, w: 480, h: 300, chartType, title: "차트", categories, series, legend: "bottom" });
   // The chart just added is the last one of the slide.
   const all = layer(h).querySelectorAll("svg.eo-chart-svg");
@@ -38,7 +38,7 @@ test("도넛형 draws one ring sector per positive value with angles of value * 
   const slices = svg.querySelectorAll(".eo-chart-doughnut");
   assert.equal(slices.length, 3, "the zero is no slice");
   assert.deepEqual(slices.map((p) => p.getAttribute("data-value")), ["10", "30", "60"]);
-  const { sliceRows, ringPath } = h.host.__EASYOFFICE_CHART_KINDS__.doughnut;
+  const { sliceRows, ringPath } = h.host.__CONSORSOFFICE_CHART_KINDS__.doughnut;
   assert.equal(sliceRows({ series: [s("a", [1, -2, NaN, 3])], categories: ["x", "y", "z", "w"] }).length, 2);
   assert.match(ringPath(100, 100, 40, 70, 0, Math.PI, (v) => Math.round(v * 100) / 100), /^M 170 100 A 70 70 0 0 1 30 100 L 60 100 A 40 40 0 0 0 140 100 Z$/);
 });
@@ -48,7 +48,7 @@ test("방사형 puts the axes counterclockwise from the top and one polygon per 
   const svg = add(h, "radar", [s("가", [5, 8, 3, 6]), s("나", [2, 4, 9, 1])]);
   assert.equal(svg.querySelectorAll(".eo-chart-radar-area").length, 2);
   assert.equal(svg.querySelectorAll(".eo-chart-axis").length, 4);
-  const { axisPoint } = h.host.__EASYOFFICE_CHART_KINDS__.radar;
+  const { axisPoint } = h.host.__CONSORSOFFICE_CHART_KINDS__.radar;
   const top = axisPoint(100, 100, 50, 0, 4);
   const left = axisPoint(100, 100, 50, 1, 4);
   assert.deepEqual([Math.round(top.x), Math.round(top.y)], [100, 50], "the first axis is on top");
@@ -65,7 +65,7 @@ test("거품형 sizes the bubbles with the square root of the size and keeps pai
   const r = (size) => Number(bubbles.find((b) => b.getAttribute("data-size") === String(size)).getAttribute("r"));
   assert.ok(Math.abs(r(100) / r(25) - 2) < 0.05, "four times the size is twice the radius");
   assert.equal(r(0), 3, "no size is the smallest bubble");
-  const { radiusOf } = h.host.__EASYOFFICE_CHART_KINDS__.bubble;
+  const { radiusOf } = h.host.__CONSORSOFFICE_CHART_KINDS__.bubble;
   assert.equal(radiusOf(50, 100, 40), 40 * Math.sqrt(0.5));
   assert.equal(radiusOf(NaN, 100, 40), 3);
 });
@@ -77,12 +77,12 @@ test("주식형 draws a body between open and close and a whisker from low to hi
   assert.equal(svg.querySelectorAll(".eo-chart-candle").length, 4);
   assert.equal(svg.querySelectorAll(".eo-chart-whisker").length, 4);
   const fills = svg.querySelectorAll(".eo-chart-candle").map((c) => c.getAttribute("fill"));
-  const { RISE, FALL } = h.host.__EASYOFFICE_CHART_KINDS__.stock;
+  const { RISE, FALL } = h.host.__CONSORSOFFICE_CHART_KINDS__.stock;
   assert.deepEqual(fills, [RISE, FALL, RISE, FALL], "close above open rises");
   const three = add(h, "stock", four.slice(1));
   assert.equal(three.querySelectorAll(".eo-chart-candle").length, 0);
   assert.equal(three.querySelectorAll(".eo-chart-close-tick").length, 4);
-  const { candleAt } = h.host.__EASYOFFICE_CHART_KINDS__.stock;
+  const { candleAt } = h.host.__CONSORSOFFICE_CHART_KINDS__.stock;
   assert.equal(candleAt(four.map((x) => ({ ...x, values: [null] })), 0), null, "a missing value leaves no candle");
 });
 
@@ -98,7 +98,7 @@ test("a kind with too little data says so and an unknown kind is not drawn by th
   const h = await openSlide();
   const empty = add(h, "doughnut", [s("a", [0, 0, 0, 0])]);
   assert.ok(empty.querySelector(".eo-chart-empty"), "no positive value, no ring");
-  const registry = h.host.__EASYOFFICE_CHART_KINDS__;
+  const registry = h.host.__CONSORSOFFICE_CHART_KINDS__;
   assert.deepEqual(Object.keys(registry).sort((a, b) => a.localeCompare(b)), ["bubble", "combo", "doughnut", "radar", "stock"]);
   assert.equal(Object.hasOwn(registry, "constructor"), false);
 });

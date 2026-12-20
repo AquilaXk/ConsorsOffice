@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
-const UI_DIR = new URL("../crates/easyoffice-app/ui/", import.meta.url);
+const UI_DIR = new URL("../crates/consorsoffice-app/ui/", import.meta.url);
 const readUi = (name) => readText(fileURLToPath(new URL(name, UI_DIR)));
 const stripComments = (css) => css.replaceAll(/\/\*[\s\S]*?\*\//g, "");
 
@@ -48,7 +48,7 @@ function makeMockDockDoc({ gridWidth, copilotOpen, inspectorOpen, reviewOpen, th
 test("PD-531: syncRightDockOffset keeps Pages format panel usable beside Copilot across viewports", async () => {
   const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-pd531-dock" });
   await flushAsyncTurns(8);
-  const { syncRightDockOffset } = h.host.__EASYOFFICE_DOCKED_PANELS__;
+  const { syncRightDockOffset } = h.host.__CONSORSOFFICE_DOCKED_PANELS__;
 
   // Format panel only: full 260px, not dense.
   const onlyFormat = makeMockDockDoc({ gridWidth: 1280, copilotOpen: false, inspectorOpen: true, reviewOpen: false });
@@ -87,7 +87,7 @@ test("PD-531: syncRightDockOffset keeps Pages format panel usable beside Copilot
   assert.equal(allThree.props.get("--doc-side-width"), "220px");
 
   // Dense-mode resizer clamps to 34vw (matching CSS) and keeps aria-valuenow synced.
-  const { createResizerControl } = h.host.__EASYOFFICE_COPILOT_THREAD_VIEW__;
+  const { createResizerControl } = h.host.__CONSORSOFFICE_COPILOT_THREAD_VIEW__;
   h.host.innerWidth = 1280;
   h.document.documentElement.setAttribute("data-eo-right-dock-dense", "true");
   const resizer = createResizerControl({ document: h.document, minWidth: 280, maxWidth: 520, defaultWidth: 320 });

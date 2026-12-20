@@ -7,7 +7,7 @@
 - 대상은 5개다. 문서(OOXML 워드프로세서), 시트, 슬라이드, 한글(HWP/HWPX 워드프로세서), Pages(`.pages`).
 - 기준은 참조 앱 한국어판의 메뉴 전체 구조다. 리본 탭 ▸ 그룹 ▸ 명령 순으로 적고, 대화상자는 주요 옵션까지 본다. 우리 창은 리본이 아니라 메뉴 줄과 도구줄이라 같은 명령의 자리가 다를 수 있다.
 - 목표 범위는 오픈소스 오피스 수준이다(QA 결정). 공식 앱의 100%가 아니다. 범위 안의 기능은 공식 한국어판과 같은 문구·동작이어야 하고, 뺀 기능은 이유를 적는다.
-- 앱별 표는 `docs/parity/`에 있다. 위치의 `ui/`는 `crates/easyoffice-app/ui/`다.
+- 앱별 표는 `docs/parity/`에 있다. 위치의 `ui/`는 `crates/consorsoffice-app/ui/`다.
   - [문서](parity/doc.md), [시트](parity/sheet.md), [슬라이드](parity/slide.md), [한글](parity/hwp.md), [Pages](parity/pages.md)
 
 ## 읽는 법

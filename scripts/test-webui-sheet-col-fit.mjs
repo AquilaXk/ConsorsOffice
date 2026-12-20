@@ -10,11 +10,11 @@ import { switchModule, studioItem } from "./test-support/modules.mjs";
 // pressed one is among them: hidden columns, hidden rows and merged cells are left out, a number counts as it is shown,
 // an empty column goes back to the default width, and the fit is one undo step.
 
-const ui = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const ui = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 const env = {};
 loadUiModule(ui("sheet-col-fit.js"), env);
-const { columnsToFit, PADDING_PX, BUTTON_PX } = env.__EASYOFFICE_SHEET_COL_FIT__;
-const create = env.__EASYOFFICE_CREATE_SHEET_COL_FIT__;
+const { columnsToFit, PADDING_PX, BUTTON_PX } = env.__CONSORSOFFICE_SHEET_COL_FIT__;
+const create = env.__CONSORSOFFICE_CREATE_SHEET_COL_FIT__;
 
 const packRef = (ref) => {
   const m = /^([A-Z]+)(\d+)$/.exec(ref);

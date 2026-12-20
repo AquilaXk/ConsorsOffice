@@ -54,11 +54,11 @@ async function measureDocAndPages(page, baseUrl, docFix, pagesFix, shotPath) {
 
   const docData = await page.evaluate((fix) => {
     const editor = document.getElementById("doc-editor");
-    const fod = window.__EASYOFFICE_FILE_OPEN_DOC__;
-    const utils = window.__EASYOFFICE_SHEET_UTILS__;
-    const notesWire = window.__EASYOFFICE_DOC_NOTES_WIRE__;
-    const colsApi = window.__EASYOFFICE_DOC_WORD_COLUMNS__;
-    const pagesCore = window.__EASYOFFICE_DOC_PAGES_CORE__;
+    const fod = window.__CONSORSOFFICE_FILE_OPEN_DOC__;
+    const utils = window.__CONSORSOFFICE_SHEET_UTILS__;
+    const notesWire = window.__CONSORSOFFICE_DOC_NOTES_WIRE__;
+    const colsApi = window.__CONSORSOFFICE_DOC_WORD_COLUMNS__;
+    const pagesCore = window.__CONSORSOFFICE_DOC_PAGES_CORE__;
 
     const specs = [
       ...fod.buildEditorNodes(fix.blocks),
@@ -124,7 +124,7 @@ async function measureDocAndPages(page, baseUrl, docFix, pagesFix, shotPath) {
     testKeepLines.dataset.eoKeepLines = "1";
     testKeepLines.textContent = "keepLines line 1\nkeepLines line 2\nkeepLines line 3\nkeepLines line 4";
     // Check live doc-pages engine by creating a synthetic page-bottom situation on a scratch check
-    const docPagesApi = window.__EASYOFFICE_DOC_PAGES__;
+    const docPagesApi = window.__CONSORSOFFICE_DOC_PAGES__;
     let keepNextMoved = false;
     let keepNextChainMoved = false;
     let keepLinesUnsplit = false;
@@ -225,8 +225,8 @@ async function measureDocAndPages(page, baseUrl, docFix, pagesFix, shotPath) {
   const pagesData = await page.evaluate((fix) => {
     const app = document.getElementById("app");
     const editor = document.getElementById("doc-editor");
-    const fod = window.__EASYOFFICE_FILE_OPEN_DOC__;
-    const utils = window.__EASYOFFICE_SHEET_UTILS__;
+    const fod = window.__CONSORSOFFICE_FILE_OPEN_DOC__;
+    const utils = window.__CONSORSOFFICE_SHEET_UTILS__;
 
     editor.dataset.eoDocFlavor = "pages";
     if (app) app.dataset.docFlavor = "pages";
@@ -236,7 +236,7 @@ async function measureDocAndPages(page, baseUrl, docFix, pagesFix, shotPath) {
     editor.style.fontFamily = "";
     delete editor.dataset.eoPage;
 
-    const notesWire = window.__EASYOFFICE_DOC_NOTES_WIRE__;
+    const notesWire = window.__CONSORSOFFICE_DOC_NOTES_WIRE__;
     const specs = [
       ...fod.buildEditorNodes(fix.blocks),
       ...(notesWire?.annotationSectionSpecs ? notesWire.annotationSectionSpecs(fix) : []),
@@ -244,7 +244,7 @@ async function measureDocAndPages(page, baseUrl, docFix, pagesFix, shotPath) {
     ];
     utils.restoreDomChildren(editor, specs, document);
     editor.dispatchEvent(new Event("input", { bubbles: true }));
-    window.__EASYOFFICE_DOC_PAGES__?.layoutNow?.();
+    window.__CONSORSOFFICE_DOC_PAGES__?.layoutNow?.();
 
     const edCs = getComputedStyle(editor);
     const firstP = editor.querySelector(":scope > p");
@@ -274,9 +274,9 @@ async function measureSheet(page, baseUrl, sheetFix, shotPath) {
   await sleep(250);
 
   const sheetData = await page.evaluate(async (fix) => {
-    const api = window.__EASYOFFICE_WORKSPACE_API__;
-    const colFit = window.__EASYOFFICE_SHEET_COL_FIT__;
-    const gridText = window.__EASYOFFICE_SHEET_GRID_TEXT__;
+    const api = window.__CONSORSOFFICE_WORKSPACE_API__;
+    const colFit = window.__CONSORSOFFICE_SHEET_COL_FIT__;
+    const gridText = window.__CONSORSOFFICE_SHEET_GRID_TEXT__;
 
     // Open a real XLSX produced by the Rust engine with explicit defaultRowHeight, rowHeights, defaultFont, cells
     const resp = await fetch("/api/ipc", {
@@ -354,8 +354,8 @@ async function measureSlide(page, baseUrl, slideFix, shotPath) {
   await sleep(250);
 
   const slideData = await page.evaluate(async (fix) => {
-    const canvas = window.__EASYOFFICE_SLIDE_CANVAS__;
-    const codec = window.__EASYOFFICE_SLIDE_CANVAS_CODEC__;
+    const canvas = window.__CONSORSOFFICE_SLIDE_CANVAS__;
+    const codec = window.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__;
     const stage = document.querySelector(".slide-stage");
 
     // Clear existing elements and populate fixture elements on slide 1 (triggering real thumbnail refresh)

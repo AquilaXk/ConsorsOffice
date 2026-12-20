@@ -12,7 +12,7 @@ async function setup() {
   await flushAsyncTurns(6);
   const editor = h.document.getElementById("doc-editor");
   editor.innerHTML = '<p id="a">첫째</p><p id="b">둘째가 두 쪽에 걸침</p><ol start="3"><li id="l1">하나</li><li id="l2">둘</li></ol><p id="c">마지막</p>';
-  const print = h.host.__EASYOFFICE_DOC_PAGE_PRINT__;
+  const print = h.host.__CONSORSOFFICE_DOC_PAGE_PRINT__;
   const [a, b, ol, c] = Array.from(editor.children);
   const unit = (el, top, page, endPage) => ({ el, top, page, endPage });
   const plan = {
@@ -76,10 +76,10 @@ test("the real page frame prints its fields as text: the number of the page, the
   footer.dataset.eoHf = "footer";
   footer.innerHTML = '<p>쪽 <span class="eo-page-field" data-eo-field="page"></span>/<span class="eo-page-field" data-eo-field="pages"></span></p>';
   editor.appendChild(footer);
-  const copy = h.host.__EASYOFFICE_DOC_PAGE_FRAME__.printCopy("footer", 2, 5);
+  const copy = h.host.__CONSORSOFFICE_DOC_PAGE_FRAME__.printCopy("footer", 2, 5);
   assert.equal(copy.textContent, "쪽 2/5");
   assert.equal(copy.querySelectorAll(".eo-page-field").length, 0);
-  assert.equal(h.host.__EASYOFFICE_DOC_PAGE_FRAME__.printCopy("header", 1, 1), null, "no header, no copy");
+  assert.equal(h.host.__CONSORSOFFICE_DOC_PAGE_FRAME__.printCopy("header", 1, 1), null, "no header, no copy");
 });
 
 test("a document past the page or clone limit is refused instead of built", async () => {

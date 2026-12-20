@@ -26,7 +26,7 @@ env:
   CARGO_NET_RETRY: "10"
   npm_config_fetch_retries: "10"
 
-# The desktop shell crate (crates/easyoffice-desktop, Tauri v2: WebView2 on Windows, WKWebView on
+# The desktop shell crate (crates/consorsoffice-desktop, Tauri v2: WebView2 on Windows, WKWebView on
 # macOS, WebKitGTK on Linux) is excluded from the cross-platform engine gates and verified on its own in
 # the macOS (`verify`), Windows and Linux (`verify-linux`) jobs: its build needs the platform toolchain
 # and webview (PD-074, PD-094).
@@ -110,7 +110,7 @@ jobs:
           mkdir -p coverage
           files="$(node scripts/shard-node-tests.mjs "${{ matrix.shard }}/10")"
           node --test --experimental-test-coverage \
-            --test-coverage-include="crates/easyoffice-app/ui/*.js" \
+            --test-coverage-include="crates/consorsoffice-app/ui/*.js" \
             --test-coverage-include="apps/hwp-studio/src/**/*.ts" \
             --test-coverage-include="scripts/*.mjs" \
             --test-coverage-exclude="scripts/test-*.mjs" \
@@ -449,7 +449,7 @@ jobs:
       # to avoid the 80 min runner timeout; release.yml keeps the full Cargo.toml release profile (PD-466).
       - name: Build desktop shell .app and .dmg (ad-hoc signed, not notarized)
         if: steps.paths.outputs.run == 'true'
-        working-directory: crates/easyoffice-desktop
+        working-directory: crates/consorsoffice-desktop
         env:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY || '-' }}
           CARGO_PROFILE_RELEASE_LTO: "off"
@@ -944,7 +944,7 @@ jobs:
 
       # The bundler downloads its tools from GitHub releases; a 5xx there is retried, anything else is not.
       - name: Build desktop shell Linux x64 packages
-        working-directory: crates/easyoffice-desktop
+        working-directory: crates/consorsoffice-desktop
         env:
           CARGO_PROFILE_RELEASE_LTO: "off"
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
@@ -980,7 +980,7 @@ jobs:
       - name: Assert the Linux binary requires no GLIBC version above 2.35
         run: node scripts/check-linux-glibc.mjs target/release/ConsorsOffice
 
-      # WebKitGTK needs a display: Xvfb provides one. The binary prints one EASYOFFICE_SMOKE_STEP_OK or
+      # WebKitGTK needs a display: Xvfb provides one. The binary prints one CONSORSOFFICE_SMOKE_STEP_OK or
       # _FAIL line per step; `timeout` ends a hang (the app's own watchdog is 75 s).
       - name: Smoke test desktop shell window (embedded WebUI, IPC round trip and HWP editor round trip)
         run: |
@@ -1182,7 +1182,7 @@ jobs:
           tauri-cli-version: 2.12.4
 
       - name: Build desktop shell release binary and NSIS installer
-        working-directory: crates/easyoffice-desktop
+        working-directory: crates/consorsoffice-desktop
         shell: bash
         env:
           CARGO_PROFILE_RELEASE_LTO: "off"
@@ -1258,7 +1258,7 @@ jobs:
           if ($installer.Count -ne 1) {
             throw "Expected exactly one ConsorsOffice NSIS installer, found $($installer.Count)"
           }
-          $smokeOk = & ./scripts/smoke-windows-installer.ps1 -Installer $installer[0].FullName -ConfigPath "crates/easyoffice-desktop/tauri.conf.json"
+          $smokeOk = & ./scripts/smoke-windows-installer.ps1 -Installer $installer[0].FullName -ConfigPath "crates/consorsoffice-desktop/tauri.conf.json"
           if (-not $smokeOk) {
             Write-Host "::error::Windows installer lifecycle smoke failed; see the error line above."
             exit 1
@@ -1273,7 +1273,7 @@ jobs:
         shell: pwsh
         run: |
           # The release binary has no console; redirected output files carry the per-step
-          # EASYOFFICE_SMOKE_STEP_OK / EASYOFFICE_SMOKE_STEP_FAIL lines into the job log.
+          # CONSORSOFFICE_SMOKE_STEP_OK / CONSORSOFFICE_SMOKE_STEP_FAIL lines into the job log.
           $proc = Start-Process -FilePath "target/release/ConsorsOffice.exe" -ArgumentList @("--smoke") -PassThru -RedirectStandardOutput smoke-stdout.txt -RedirectStandardError smoke-stderr.txt
           $null = $proc.Handle # cache the process handle so ExitCode stays readable after exit
           $finished = $proc.WaitForExit(90000)

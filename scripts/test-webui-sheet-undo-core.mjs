@@ -6,11 +6,11 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 // The cells an undo step keeps (`sheet-delta.js`), the record of a sheet change (`sheet-history.js`) and the bounded
 // stacks (`workspace-history.js`), apart from the page (PD-221).
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 const env = {};
 loadUiModule(UI("sheet-refs.js"), env);
 loadUiModule(UI("sheet-delta.js"), env);
-const D = env.__EASYOFFICE_SHEET_DELTA__;
+const D = env.__CONSORSOFFICE_SHEET_DELTA__;
 
 const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const e = (value, extra = {}) => ({ value, formula: "", ...extra });
@@ -115,15 +115,15 @@ function pageOf(sheets) {
   loadUiModule(UI("sheet-refs.js"), host);
   loadUiModule(UI("sheet-delta.js"), host);
   const layout = { value: {} };
-  host.__EASYOFFICE_SHEET_LAYOUT__ = { getAll: () => structuredClone(layout.value) };
-  host.__EASYOFFICE_SHEET_NAMES__ = { getAll: () => [] };
-  host.__EASYOFFICE_SHEET_TAB_STRIP__ = { reconcile: (keys) => keys };
+  host.__CONSORSOFFICE_SHEET_LAYOUT__ = { getAll: () => structuredClone(layout.value) };
+  host.__CONSORSOFFICE_SHEET_NAMES__ = { getAll: () => [] };
+  host.__CONSORSOFFICE_SHEET_TAB_STRIP__ = { reconcile: (keys) => keys };
   const protectedSheets = new Set();
-  host.__EASYOFFICE_SHEET_PROTECT__ = { isOn: (name) => protectedSheets.has(name), cellEditable: (_n, _r, _c, style) => !style?.locked };
+  host.__CONSORSOFFICE_SHEET_PROTECT__ = { isOn: (name) => protectedSheets.has(name), cellEditable: (_n, _r, _c, style) => !style?.locked };
   loadUiModule(UI("sheet-history.js"), host);
   const store = sheets;
   const counts = {};
-  const history = host.__EASYOFFICE_CREATE_SHEET_HISTORY__({
+  const history = host.__CONSORSOFFICE_CREATE_SHEET_HISTORY__({
     sheetDataStore: store,
     sheetRowCounts: counts,
     getActiveModule: () => "SHEET",
@@ -132,7 +132,7 @@ function pageOf(sheets) {
     getController: () => ({ snapshotDomSheetCells: () => store.S, getColumnWidths: () => ({}), getSheetRules: () => ({}) }),
     push: (record) => pushed.push(record),
   });
-  return { history, store, pushed, layout, protectedSheets, D: host.__EASYOFFICE_SHEET_DELTA__ };
+  return { history, store, pushed, layout, protectedSheets, D: host.__CONSORSOFFICE_SHEET_DELTA__ };
 }
 
 test("a record of cells undoes and redoes through the swap, the redo holding what the undo found", () => {
@@ -241,7 +241,7 @@ function stacksOf() {
   loadUiModule(UI("workspace-history.js"), loaded);
   const feedback = { textContent: "" };
   const document = { getElementById: (id) => (id === "status-command-feedback" ? feedback : null) };
-  const history = loaded.__EASYOFFICE_CREATE_WORKSPACE_HISTORY__({
+  const history = loaded.__CONSORSOFFICE_CREATE_WORKSPACE_HISTORY__({
     document,
     invokeIpc: async () => ({}),
     sheetDataStore: {},
@@ -254,7 +254,7 @@ function stacksOf() {
     restoreWorkspaceSnapshot: async () => {},
     enqueueWorkspaceHistoryOp: (fn) => fn(),
   });
-  return { history, feedback, limits: loaded.__EASYOFFICE_HISTORY_LIMITS__ };
+  return { history, feedback, limits: loaded.__CONSORSOFFICE_HISTORY_LIMITS__ };
 }
 
 test("the stack keeps the last 100 steps", () => {

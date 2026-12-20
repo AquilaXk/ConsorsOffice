@@ -35,7 +35,7 @@ async function shellPage(search = "?module=DOC&win=w-menu-state", platform = "Ma
 }
 
 function tableCommands(page) {
-  const { NATIVE_MENU_ACTIONS } = page.__EASYOFFICE_NATIVE_MENU_TABLE__;
+  const { NATIVE_MENU_ACTIONS } = page.__CONSORSOFFICE_NATIVE_MENU_TABLE__;
   return Object.entries(NATIVE_MENU_ACTIONS)
     .filter(([, action]) => action.startsWith("studio-cmd:"))
     .map(([id, action]) => [id, action.slice("studio-cmd:".length)]);
@@ -73,13 +73,13 @@ test("Windows and Linux have no native bar, so their windows report nothing", as
 test("the disabled ids are exactly the table items the page's own rule refuses in the window's module", async () => {
   const { document, reports } = await shellPage();
   const page = document.defaultView;
-  const rule = page.__EASYOFFICE_WORKSPACE_SESSION_UTILS__.studioCommandApplies;
+  const rule = page.__CONSORSOFFICE_WORKSPACE_SESSION_UTILS__.studioCommandApplies;
   const commands = tableCommands(page);
   assert.ok(commands.length >= 60);
   for (const mod of ["DOC", "SHEET", "SLIDE", "PDF", "HWP", "BASE", "BOARD"]) {
     await switchModule(document, mod);
     await flushAsyncTurns(10);
-    const editorOnly = Object.entries(page.__EASYOFFICE_NATIVE_MENU_TABLE__.NATIVE_MENU_ACTIONS)
+    const editorOnly = Object.entries(page.__CONSORSOFFICE_NATIVE_MENU_TABLE__.NATIVE_MENU_ACTIONS)
       .filter(([, action]) => action === "hwp-editor")
       .map(([id]) => id);
     // The Hangul editor's commands (`native-menu-hwp.js`): every one of them is grayed out outside the editor window.
@@ -89,8 +89,8 @@ test("the disabled ids are exactly the table items the page's own rule refuses i
     }
     // PDF export works on the editor's pages: gray in every window but the editor window. Print also runs in the
     // document, sheet and slide modules.
-    const { EMBED_ONLY_ACTIONS } = page.__EASYOFFICE_NATIVE_MENU_TABLE__;
-    const embedOnly = Object.entries(page.__EASYOFFICE_NATIVE_MENU_TABLE__.NATIVE_MENU_ACTIONS)
+    const { EMBED_ONLY_ACTIONS } = page.__CONSORSOFFICE_NATIVE_MENU_TABLE__;
+    const embedOnly = Object.entries(page.__CONSORSOFFICE_NATIVE_MENU_TABLE__.NATIVE_MENU_ACTIONS)
       .filter(([, action]) => EMBED_ONLY_ACTIONS.includes(action.split(":")[0]))
       .map(([id]) => id);
     assert.deepEqual(embedOnly.sort(byName), ["file:export-pdf", "file:hwp-import-pdf", "file:save-as-hwpx"]);
@@ -120,15 +120,15 @@ test("the same rule grays out different items per module: sheet-only items are o
 });
 
 test("the native bar and its state exist on macOS only; the other OSes keep no per-window menu state", () => {
-  const session = read("crates/easyoffice-app/ui/workspace-session.js");
+  const session = read("crates/consorsoffice-app/ui/workspace-session.js");
   assert.match(session, /deps\.onMenuContext\(commandModule\)/);
-  const app = read("crates/easyoffice-app/ui/app.js");
+  const app = read("crates/consorsoffice-app/ui/app.js");
   assert.match(app, /hasNativeMenu: \(\) => activeShortcutModifier === "⌘"/);
-  const main = read("crates/easyoffice-desktop/src/main.rs");
+  const main = read("crates/consorsoffice-desktop/src/main.rs");
   assert.match(main, /#\[cfg\(target_os = "macos"\)\]\nmod menu_state;/);
   assert.match(main, /#\[cfg\(target_os = "macos"\)\]\nmod native_menu;/);
   assert.match(main, /#\[cfg\(target_os = "macos"\)\]\s*menu_state::report_menu_state,/);
-  const rust = read("crates/easyoffice-desktop/src/menu_state.rs");
+  const rust = read("crates/consorsoffice-desktop/src/menu_state.rs");
   assert.ok(!/hide_menu|show_menu|embed/.test(rust), "no bar is hidden per window: the page's menu row is the menu elsewhere");
 });
 
@@ -152,15 +152,15 @@ test("without the desktop shell nothing is reported", async () => {
   const { document } = await createWorkspaceHarness({ search: "?module=DOC&win=w-plain" });
   await flushAsyncTurns(10);
   const page = document.defaultView;
-  assert.equal(page.__EASYOFFICE_DESKTOP_BRIDGE__.isAvailable(), false);
+  assert.equal(page.__CONSORSOFFICE_DESKTOP_BRIDGE__.isAvailable(), false);
 });
 
 test("a cancelled or failed close tells the shell to end a running quit; a close that goes through does not", async () => {
-  const bridge = read("crates/easyoffice-app/ui/window-bridge.js");
+  const bridge = read("crates/consorsoffice-app/ui/window-bridge.js");
   assert.match(bridge, /if \(choice === "cancel"\) return keepOpen\(\);/);
   assert.match(bridge, /feedback\("저장하지 못해 창을 닫지 않았습니다"\);\s*return keepOpen\(\);/);
   const { document, closes } = await shellPage();
-  const close = document.defaultView.__EASYOFFICE_CLOSE_REQUEST__;
+  const close = document.defaultView.__CONSORSOFFICE_CLOSE_REQUEST__;
   assert.equal(typeof close, "function");
   await close();
   await flushAsyncTurns(6);
@@ -190,12 +190,12 @@ test("a menu report that did not arrive is sent again", async () => {
 });
 
 test("the menu state and close prompt commands are window commands of the bridge, called with the shell token", () => {
-  const bridge = read("crates/easyoffice-app/ui/desktop-bridge.js");
+  const bridge = read("crates/consorsoffice-app/ui/desktop-bridge.js");
   assert.match(bridge, /reportMenuState: "report_menu_state"/);
   assert.match(bridge, /endClosePrompt: "end_close_prompt"/);
   assert.match(bridge, /ackClosePrompt: "ack_close_prompt"/);
-  const commands = read("crates/easyoffice-desktop/src/app_commands.rs");
-  const capability = JSON.parse(read("crates/easyoffice-desktop/capabilities/main-window.json"));
+  const commands = read("crates/consorsoffice-desktop/src/app_commands.rs");
+  const capability = JSON.parse(read("crates/consorsoffice-desktop/capabilities/main-window.json"));
   for (const command of ["report_menu_state", "end_close_prompt", "ack_close_prompt"]) {
     assert.ok(commands.includes(`"${command}"`), command);
     assert.ok(capability.permissions.includes(`allow-${command.replaceAll("_", "-")}`), command);
@@ -203,19 +203,19 @@ test("the menu state and close prompt commands are window commands of the bridge
 });
 
 test("the native quit item is Rust-only (it closes the macOS application menu and has no page action); elsewhere the page quits through quit_app", () => {
-  const menu = read("crates/easyoffice-desktop/src/native_menu.rs");
+  const menu = read("crates/consorsoffice-desktop/src/native_menu.rs");
   assert.match(menu, /const QUIT_LABEL: &str = "ConsorsOffice 끝내기";/);
   assert.ok(!menu.includes("QUIT_ID]"), "not in the 파일 menu");
-  const chrome = read("crates/easyoffice-app/ui/shell-chrome.js");
+  const chrome = read("crates/consorsoffice-app/ui/shell-chrome.js");
   assert.ok(!chrome.includes("app:quit") && !chrome.includes("file:quit"), "the native table has no page action for it");
-  assert.match(read("crates/easyoffice-app/ui/desktop-bridge.js"), /quitApp: "quit_app"/);
-  const commands = read("crates/easyoffice-desktop/src/app_commands.rs");
-  const capability = JSON.parse(read("crates/easyoffice-desktop/capabilities/main-window.json"));
+  assert.match(read("crates/consorsoffice-app/ui/desktop-bridge.js"), /quitApp: "quit_app"/);
+  const commands = read("crates/consorsoffice-desktop/src/app_commands.rs");
+  const capability = JSON.parse(read("crates/consorsoffice-desktop/capabilities/main-window.json"));
   assert.ok(commands.includes('"quit_app"') && capability.permissions.includes("allow-quit-app"));
 });
 
 test("the check items are the three themes, toolbar labels and the update switch", () => {
-  const menu = read("crates/easyoffice-desktop/src/native_menu.rs");
+  const menu = read("crates/consorsoffice-desktop/src/native_menu.rs");
   assert.match(menu, /CheckMenuItemBuilder::with_id\(spec\.id, label_for\(kind, spec\)\)/);
   for (const id of ["view:theme-system", "view:theme-light", "view:theme-dark", "TOOLBAR_LABELS_ID", "UPDATE_CHECK_ID"]) {
     assert.ok(menu.slice(menu.indexOf("pub const CHECK_IDS"), menu.indexOf("fn is_check_item")).includes(id), id);
@@ -225,7 +225,7 @@ test("the check items are the three themes, toolbar labels and the update switch
 test("in the Hangul editor window the zoom and cell items are enabled, and the editor-only ones are grayed out elsewhere", async () => {
   const { document, reports } = await shellPage();
   const page = document.defaultView;
-  const { EMBED_EDITOR_COMMANDS } = page.__EASYOFFICE_NATIVE_MENU_TABLE__;
+  const { EMBED_EDITOR_COMMANDS } = page.__CONSORSOFFICE_NATIVE_MENU_TABLE__;
   await switchModule(document, "DOC");
   await flushAsyncTurns(10);
   assert.ok(reports.at(-1).disabled.includes("table:cell-select") && reports.at(-1).disabled.includes("table:cell-split"));
@@ -234,7 +234,7 @@ test("in the Hangul editor window the zoom and cell items are enabled, and the e
   assert.ok(!reports.at(-1).disabled.includes("file:print"), "print works in a document window");
   assert.ok(!reports.at(-1).disabled.includes("edit:replace"), "replace works in a document window");
   const sent = [];
-  const shellChrome = page.__EASYOFFICE_CREATE_SHELL_CHROME__({
+  const shellChrome = page.__CONSORSOFFICE_CREATE_SHELL_CHROME__({
     document,
     hwpHost: { setShellContext: () => Promise.resolve() },
     hasNativeMenu: () => true,

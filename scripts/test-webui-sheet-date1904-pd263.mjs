@@ -9,8 +9,8 @@ import { demoHtml, openDemoWorkbook } from "./test-support/demo-fixtures.mjs";
 
 async function openSheet() {
   const { sandbox } = await createWebUiDom();
-  const cat = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "SHEET",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -35,7 +35,7 @@ async function openSheet() {
 
 async function load(h, model, name) {
   const bytes = new TextEncoder().encode("EOFIXTURE:" + JSON.stringify(model));
-  const res = await h.host.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes(name, bytes);
+  const res = await h.host.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes(name, bytes);
   await flushAsyncTurns(12);
   assert.equal(res.ok, true);
 }
@@ -55,11 +55,11 @@ const sheets = [{ name: "Sheet1", cells: [{ ref: "A1", raw: "43000" }] }];
 test("a 1904 workbook is saved with date1904 and a 1900 workbook opened after it is not", async () => {
   const { h, converts } = await openSheet();
   await load(h, { sheets, date1904: true }, "a.xlsx");
-  assert.equal(h.host.__EASYOFFICE_SHEET_UTILS__.getDate1904(), true);
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_UTILS__.getDate1904(), true);
   assert.equal((await save(h, converts)).date1904, true);
 
   await load(h, { sheets }, "b.xlsx");
-  assert.equal(h.host.__EASYOFFICE_SHEET_UTILS__.getDate1904(), false);
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_UTILS__.getDate1904(), false);
   assert.equal((await save(h, converts)).date1904, undefined);
 });
 
@@ -72,7 +72,7 @@ test("the autosave record and the undo snapshot keep the date system, so a resto
   await openDemoWorkbook(h.document);
   switchModule(h.document, "SHEET");
   await flushAsyncTurns(6);
-  h.host.__EASYOFFICE_SHEET_UTILS__.setDate1904(true);
+  h.host.__CONSORSOFFICE_SHEET_UTILS__.setDate1904(true);
   const td = h.document.querySelector('#pane-sheet td[data-cell="A1"]');
   td.focus();
   td.textContent = "43000";
@@ -86,7 +86,7 @@ test("the autosave record and the undo snapshot keep the date system, so a resto
 
   const next = await createWorkspaceHarness({ localStorage: storage });
   await flushAsyncTurns(15);
-  assert.equal(next.host.__EASYOFFICE_SHEET_UTILS__.getDate1904(), true, "the restored workbook counts from 1904");
+  assert.equal(next.host.__CONSORSOFFICE_SHEET_UTILS__.getDate1904(), true, "the restored workbook counts from 1904");
 });
 
 test("every evaluation request of a 1904 workbook names the date system, and a 1900 workbook sends none (PD-264)", async () => {

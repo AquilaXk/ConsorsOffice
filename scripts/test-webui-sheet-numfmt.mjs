@@ -9,8 +9,8 @@ import { switchModule, studioItem } from "./test-support/modules.mjs";
 // Cell number formats (PD-193): presets, decimal places, the cell format dialog, the display of
 // formatted cells, and the save and open payloads.
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
-const N = loadUiModule(UI("sheet-numfmt.js"), {}).__EASYOFFICE_SHEET_NUMFMT__;
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
+const N = loadUiModule(UI("sheet-numfmt.js"), {}).__CONSORSOFFICE_SHEET_NUMFMT__;
 
 test("the presets keep the reference menu order and codes", () => {
   assert.deepEqual(
@@ -66,8 +66,8 @@ test("a code is sorted into the dialog categories", () => {
 
 async function createHarness() {
   const { sandbox } = await createWebUiDom();
-  const cat = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "DOC",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -275,7 +275,7 @@ test("a cell is asked of the engine once per code and value", async () => {
   await click(h, action(h.document, "number"));
   const asked = () => h.formats.flatMap((body) => body.items.flatMap((item) => item.values.map((v) => item.code + "|" + v)));
   const before = asked().length;
-  h.document.defaultView.__EASYOFFICE_SHEET_NUMFMT_DISPLAY__.shown("0", "1234.5");
+  h.document.defaultView.__CONSORSOFFICE_SHEET_NUMFMT_DISPLAY__.shown("0", "1234.5");
   await flushAsyncTurns(4);
   assert.equal(asked().length, before, "a cached value is not asked again");
   assert.equal(new Set(asked()).size, asked().length, "no value is sent twice");
@@ -293,8 +293,8 @@ test("the number format items belong to the sheet window only", async () => {
 });
 
 test("the display cache never asks for a value that is already on its way", async () => {
-  const env = { __EASYOFFICE_SHEET_UTILS__: { normalizeFormattedNumericCell: (raw) => String(raw).trim().replaceAll(",", "") } };
-  const D = loadUiModule(UI("sheet-numfmt-display.js"), env).__EASYOFFICE_SHEET_NUMFMT_DISPLAY__;
+  const env = { __CONSORSOFFICE_SHEET_UTILS__: { normalizeFormattedNumericCell: (raw) => String(raw).trim().replaceAll(",", "") } };
+  const D = loadUiModule(UI("sheet-numfmt-display.js"), env).__CONSORSOFFICE_SHEET_NUMFMT_DISPLAY__;
   const requests = [];
   let release;
   const gate = new Promise((resolve) => { release = resolve; });
@@ -324,8 +324,8 @@ test("the display cache never asks for a value that is already on its way", asyn
 });
 
 test("a failing engine answer leaves the cells General and is not asked again", async () => {
-  const env = { __EASYOFFICE_SHEET_UTILS__: { normalizeFormattedNumericCell: (raw) => String(raw).trim() } };
-  const D = loadUiModule(UI("sheet-numfmt-display.js"), env).__EASYOFFICE_SHEET_NUMFMT_DISPLAY__;
+  const env = { __CONSORSOFFICE_SHEET_UTILS__: { normalizeFormattedNumericCell: (raw) => String(raw).trim() } };
+  const D = loadUiModule(UI("sheet-numfmt-display.js"), env).__CONSORSOFFICE_SHEET_NUMFMT_DISPLAY__;
   let asked = 0;
   let filled = 0;
   D.attach({

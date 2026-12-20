@@ -7,7 +7,7 @@ import { readText } from "./test-support/read-text.mjs";
 // About dialog notice and license table (PD-122) and the narrow hygiene exception that carries the notice.
 
 const read = (rel) => readText(fileURLToPath(new URL(`../${rel}`, import.meta.url)));
-const INDEX = "crates/easyoffice-app/ui/index.html";
+const INDEX = "crates/consorsoffice-app/ui/index.html";
 const [{ textB64, files }] = NOTICE_EXCEPTIONS;
 const NOTICE = Buffer.from(textB64, "base64").toString("utf8");
 const COMPANY = PROHIBITED_PATTERNS.at(-1).source;
@@ -51,7 +51,7 @@ test("the About dialog points to THIRD_PARTY_NOTICES.md as a label and carries n
 test("the exception is the exact sentence in the About page only", () => {
   assert.deepEqual(files, [INDEX]);
   assert.deepEqual(allowedNotices(INDEX), [NOTICE]);
-  assert.deepEqual(allowedNotices("crates/easyoffice-app/ui/app.js"), []);
+  assert.deepEqual(allowedNotices("crates/consorsoffice-app/ui/app.js"), []);
   assert.equal(prohibitedPatternsIn(INDEX, index).length, 0, "the shipped page passes");
 });
 

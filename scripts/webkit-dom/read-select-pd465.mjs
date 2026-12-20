@@ -7,7 +7,7 @@ const SEPIA_PAPER = "rgb(244, 236, 216)";
 const WORDS = Array.from({ length: 400 }, (_, i) => `단어${i}`).join(" ");
 const byText = (x, y) => x.localeCompare(y);
 const near = (a, b, what, tol = 2) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} is not near ${b}`);
-const slideAct = (page, name) => page.evaluate((a) => window.__EASYOFFICE_SLIDE_RUN_ACT__(a), name);
+const slideAct = (page, name) => page.evaluate((a) => window.__CONSORSOFFICE_SLIDE_RUN_ACT__(a), name);
 
 export const docReadingPd465Steps = [
   ["읽기 모드 hides the editing tools, flows the text into columns, turns a window at a time and Esc gives the editor back", async (page) => {
@@ -141,8 +141,8 @@ export const docReadingPd465Steps = [
   }],
 ];
 
-const addBox = (page, spec) => page.evaluate((s) => window.__EASYOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 40, y: 40, w: 300, h: 80, text: "글", fontSizePt: 18, ...s })?.id, spec);
-const select = (page, ids) => page.evaluate((list) => window.__EASYOFFICE_SLIDE_CANVAS__.setSelectedIds(list), ids);
+const addBox = (page, spec) => page.evaluate((s) => window.__CONSORSOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 40, y: 40, w: 300, h: 80, text: "글", fontSizePt: 18, ...s })?.id, spec);
+const select = (page, ids) => page.evaluate((list) => window.__CONSORSOFFICE_SLIDE_CANVAS__.setSelectedIds(list), ids);
 
 export const slidePd465Steps = [
   ["열 추가 또는 제거 flows the text of a box into a second column in the browser's layout, keeps column-fill: auto and box containment, and 한 열 takes it back", async (page) => {
@@ -184,7 +184,7 @@ export const slidePd465Steps = [
     // Short text with two columns stays in column 1 (`column-fill: auto`, never balanced across columns),
     // and overflowing text in a multi-column shape stays clipped inside the shape card vertically.
     const shortId = await addBox(page, { x: 40, y: 20, w: 300, h: 150, fontSizePt: 12, text: "첫줄\n둘째줄" });
-    const shapeId = await page.evaluate((text) => window.__EASYOFFICE_SLIDE_CANVAS__.addElement({ kind: "shape", shapeType: "rect", x: 400, y: 40, w: 220, h: 100, fontSizePt: 12, text })?.id, WORDS.slice(0, 260));
+    const shapeId = await page.evaluate((text) => window.__CONSORSOFFICE_SLIDE_CANVAS__.addElement({ kind: "shape", shapeType: "rect", x: 400, y: 40, w: 220, h: 100, fontSizePt: 12, text })?.id, WORDS.slice(0, 260));
     await select(page, [shortId, shapeId]);
     await slideAct(page, "text-cols:two");
     const shortBox = await geometry(shortId);
@@ -222,7 +222,7 @@ export const slidePd465Steps = [
   ["선택: 모두 선택 takes every object, and 개체 선택 draws a band that takes the objects it encloses", async (page) => {
     const a = await addBox(page, { x: 30, y: 20, w: 100, h: 40, text: "가" });
     const b = await addBox(page, { x: 300, y: 200, w: 100, h: 40, text: "나" });
-    const selected = () => page.evaluate(() => window.__EASYOFFICE_SLIDE_CANVAS__.getSelectedIds());
+    const selected = () => page.evaluate(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.getSelectedIds());
     await select(page, []);
     await slideAct(page, "select-all");
     const all = await selected();

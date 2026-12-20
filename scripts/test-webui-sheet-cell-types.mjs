@@ -82,7 +82,7 @@ test("PD-241: apostrophe-prefixed and explicit-text cells preserve type across g
   assert.equal(td("B1").textContent, "133", "Redo restores numeric kind and recomputes SUM");
 
   // 4. Auto-fill and paste core preserve explicit `t: "s"` while plain paste over text clears it.
-  const fillCore = host.__EASYOFFICE_SHEET_FILL_CORE__;
+  const fillCore = host.__CONSORSOFFICE_SHEET_FILL_CORE__;
   const filled = fillCore.planFill({
     source: { r1: 1, c1: 1, r2: 1, c2: 1 },
     direction: "down",
@@ -96,7 +96,7 @@ test("PD-241: apostrophe-prefixed and explicit-text cells preserve type across g
     [["002", "s"], ["003", "s"]]
   );
 
-  const pasteCore = host.__EASYOFFICE_SHEET_PASTE_CORE__;
+  const pasteCore = host.__CONSORSOFFICE_SHEET_PASTE_CORE__;
   const pasted = pasteCore.planPaste({
     snap: { rows: [1], c1: 1, cols: 1, cells: [[{ value: "123", formula: "", t: "s" }]], widths: [96] },
     mode: "values",
@@ -132,7 +132,7 @@ test("PD-241: apostrophe-prefixed and explicit-text cells preserve type across g
   assert.equal(td2("A2").textContent, "=9+9");
   assert.equal(td2("B1").textContent, "10");
 
-  const payload = host.__EASYOFFICE_SAVE_PAYLOAD__.buildSheetsPayload(
+  const payload = host.__CONSORSOFFICE_SAVE_PAYLOAD__.buildSheetsPayload(
     ["Sheet1"],
     {
       Sheet1: {

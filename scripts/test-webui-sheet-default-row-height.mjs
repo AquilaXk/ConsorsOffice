@@ -10,11 +10,11 @@ import { switchModule, studioItem } from "./test-support/modules.mjs";
 // (`sheetFormatPr customHeight`) draws the rows at it; setting a height with every row selected changes it and replaces the
 // heights of the rows; a default that follows the font stays at the grid's row height; a value that is not a height is no default.
 
-const ui = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
-const L = loadUiModule(ui("sheet-look.js"), {}).__EASYOFFICE_SHEET_LOOK__;
-const RH = loadUiModule(ui("sheet-row-height.js"), {}).__EASYOFFICE_SHEET_ROW_HEIGHT__;
-const RF = loadUiModule(ui("sheet-row-fit.js"), { __EASYOFFICE_SHEET_LOOK__: L });
-const refs = loadUiModule(ui("sheet-refs.js"), {}).__EASYOFFICE_SHEET_REFS__;
+const ui = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
+const L = loadUiModule(ui("sheet-look.js"), {}).__CONSORSOFFICE_SHEET_LOOK__;
+const RH = loadUiModule(ui("sheet-row-height.js"), {}).__CONSORSOFFICE_SHEET_ROW_HEIGHT__;
+const RF = loadUiModule(ui("sheet-row-fit.js"), { __CONSORSOFFICE_SHEET_LOOK__: L });
+const refs = loadUiModule(ui("sheet-refs.js"), {}).__CONSORSOFFICE_SHEET_REFS__;
 const MAX_ROWS = 1048576;
 
 // ---- the model ---------------------------------------------------------------------------------------
@@ -59,7 +59,7 @@ test("every row is selected by Ctrl+A or by a row selection from the first row t
 // ---- the heights of the rows ---------------------------------------------------------------------------
 
 function fit(map, base, extra = {}) {
-  return RF.__EASYOFFICE_CREATE_ROW_FIT__({
+  return RF.__CONSORSOFFICE_CREATE_ROW_FIT__({
     rowH: () => base.px,
     maxRows: MAX_ROWS,
     getSheetName: () => "S",
@@ -113,9 +113,9 @@ test("a default that already fills the scrolled box does not drop the taller row
 
 function layoutApi() {
   return loadUiModule(ui("sheet-layout.js"), {
-    __EASYOFFICE_SHEET_ROW_HEIGHT__: RH,
-    __EASYOFFICE_SHEET_GRID_UTILS__: refs,
-  }).__EASYOFFICE_SHEET_LAYOUT__;
+    __CONSORSOFFICE_SHEET_ROW_HEIGHT__: RH,
+    __CONSORSOFFICE_SHEET_GRID_UTILS__: refs,
+  }).__CONSORSOFFICE_SHEET_LAYOUT__;
 }
 
 test("the layout carries the default row height through its JSON, and a bad one is dropped", () => {
@@ -169,7 +169,7 @@ async function open(sheet = {}) {
     const td = d.activeElement;
     td.dispatchEvent({ type: "keydown", key, target: td, ...extra });
   };
-  return { ...h, viewport, layout: () => h.host.__EASYOFFICE_SHEET_LAYOUT__ };
+  return { ...h, viewport, layout: () => h.host.__CONSORSOFFICE_SHEET_LAYOUT__ };
 }
 
 const tr = (d, row) => d.querySelector(`#pane-sheet tbody tr[data-row="${row}"]`);

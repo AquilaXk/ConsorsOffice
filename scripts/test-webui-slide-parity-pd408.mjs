@@ -8,7 +8,7 @@ import { switchModule } from "./test-support/modules.mjs";
 // PD-408: the equation, WordArt (warp geometry and effects), animation motion paths and triggers, the outline view, the
 // rehearsal and the handout and notes pages of the slide editor.
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 
 function load(...parts) {
   const env = {};
@@ -20,7 +20,7 @@ const FRACTION = "<m:oMath><m:f><m:num><m:r><m:t>a</m:t></m:r></m:num><m:den><m:
 
 test("the text warp table has the 40 presets of the specification and every one gives finite baselines for any box", () => {
   const env = load("slide-textwarp-data.js", "slide-textwarp.js");
-  const warp = env.__EASYOFFICE_SLIDE_TEXTWARP__;
+  const warp = env.__CONSORSOFFICE_SLIDE_TEXTWARP__;
   assert.equal(warp.names().length, 40);
   for (const name of warp.names()) {
     for (const [w, h] of [[400, 200], [30, 500], [900, 20]]) {
@@ -34,7 +34,7 @@ test("the text warp table has the 40 presets of the specification and every one 
 
 test("the guide formulas are the specification's: pin, the ratio and angle operators, and an arch is a half ellipse", () => {
   const env = load("slide-textwarp-data.js", "slide-textwarp.js");
-  const warp = env.__EASYOFFICE_SLIDE_TEXTWARP__;
+  const warp = env.__CONSORSOFFICE_SLIDE_TEXTWARP__;
   const e = { a: 10, b: 4, c: 3 };
   assert.equal(warp.formula("*/ a b c", e), (10 * 4) / 3);
   assert.equal(warp.formula("+- a b c", e), 11);
@@ -56,7 +56,7 @@ test("the guide formulas are the specification's: pin, the ratio and angle opera
 
 test("a preset that is unknown, a box outside the bounds and an adjust value past the bound give no warp", () => {
   const env = load("slide-textwarp-data.js", "slide-textwarp.js");
-  const warp = env.__EASYOFFICE_SLIDE_TEXTWARP__;
+  const warp = env.__CONSORSOFFICE_SLIDE_TEXTWARP__;
   assert.equal(warp.evaluate("textEvil", 100, 100), null);
   assert.equal(warp.evaluate("textArchUp", 0, 100), null);
   assert.equal(warp.evaluate("textArchUp", 1e9, 100), null);
@@ -68,7 +68,7 @@ test("a preset that is unknown, a box outside the bounds and an adjust value pas
 
 test("WordArt keeps what is within its bounds: known presets, adjust values, limits of the outline, shadow, reflection and glow", () => {
   const env = load("slide-fx.js", "slide-textwarp-data.js", "slide-textwarp.js", "slide-wordart.js");
-  const art = env.__EASYOFFICE_SLIDE_WORDART__;
+  const art = env.__CONSORSOFFICE_SLIDE_WORDART__;
   assert.equal(art.normalize(null), null);
   assert.equal(art.normalize({ warp: { preset: "textEvil" } }), null);
   assert.equal(art.normalize({ warp: { preset: "textPlain" } }), null, "no warp is no WordArt");
@@ -89,7 +89,7 @@ test("WordArt keeps what is within its bounds: known presets, adjust values, lim
 
 test("a WordArt text effect goes through the element normalizer, and an equation only on a text box", () => {
   const env = load("slide-fx.js", "slide-textwarp-data.js", "slide-textwarp.js", "slide-wordart.js", "doc-math-convert.js", "slide-math.js");
-  const fx = env.__EASYOFFICE_SLIDE_FX__;
+  const fx = env.__CONSORSOFFICE_SLIDE_FX__;
   const raw = { wordArt: { outline: { color: "112233", widthPt: 2 } }, math: { omml: FRACTION, imageId: "img-9" } };
   assert.equal(fx.normalize(raw, "textbox").wordArt.outline.color, "112233");
   assert.equal(fx.normalize(raw, "textbox").math.omml, FRACTION);
@@ -103,7 +103,7 @@ test("a WordArt text effect goes through the element normalizer, and an equation
 
 test("a motion path is kept in the canonical text the engine keeps, and a hostile one is not kept", () => {
   const env = load("slide-fx.js", "slide-ext.js");
-  const ext = env.__EASYOFFICE_SLIDE_EXT__;
+  const ext = env.__CONSORSOFFICE_SLIDE_EXT__;
   assert.equal(ext.canonicalPath("M 0 0 L 0.25 -0.5 E"), "M 0 0 L 0.25 -0.5 E");
   assert.equal(ext.canonicalPath("M 0 0 C 0.1 0.1 0.2 0.2 0.3 0.3 Z"), "M 0 0 C 0.1 0.1 0.2 0.2 0.3 0.3 Z E");
   for (const bad of ["", "L 0 0 E", "M 0 E", "M 0 0 X 1 1 E", "M 0 0 L NaN 0 E", "M 0 0 L 99 0 E", "M 0 0 E M 1 1", "m 0 0 E", "M 0 0 L 1e5 0 E", "M 0 0 L 0x10 0 E"]) assert.equal(ext.canonicalPath(bad), null, bad);
@@ -128,10 +128,10 @@ test("a motion path is kept in the canonical text the engine keeps, and a hostil
 
 test("the menu paths are valid and sample to points, a curve into sixteen steps", () => {
   const env = load("slide-fx.js", "slide-ext.js", "slide-anim-path.js");
-  const paths = env.__EASYOFFICE_SLIDE_ANIM_PATH__;
+  const paths = env.__CONSORSOFFICE_SLIDE_ANIM_PATH__;
   for (const [name, path] of Object.entries(paths.PRESETS)) {
-    assert.equal(env.__EASYOFFICE_SLIDE_EXT__.canonicalPath(path), env.__EASYOFFICE_SLIDE_EXT__.canonicalPath(path), name);
-    assert.ok(env.__EASYOFFICE_SLIDE_EXT__.canonicalPath(path), name);
+    assert.equal(env.__CONSORSOFFICE_SLIDE_EXT__.canonicalPath(path), env.__CONSORSOFFICE_SLIDE_EXT__.canonicalPath(path), name);
+    assert.ok(env.__CONSORSOFFICE_SLIDE_EXT__.canonicalPath(path), name);
   }
   assert.deepEqual(paths.sample(paths.PRESETS.down), [[0, 0], [0, 0.25]]);
   assert.equal(paths.sample(paths.PRESETS.circle).length, 1 + 4 * 16 + 1);
@@ -142,7 +142,7 @@ test("the menu paths are valid and sample to points, a curve into sixteen steps"
 
 test("rehearsal times become the wait of the slides, bounded to the show timer's range", () => {
   const env = load("slide-rehearse.js");
-  const m = env.__EASYOFFICE_SLIDE_REHEARSE_MATH__;
+  const m = env.__CONSORSOFFICE_SLIDE_REHEARSE_MATH__;
   assert.equal(m.clock(0), "0:00:00");
   assert.equal(m.clock(83_000), "0:01:23");
   assert.equal(m.clock(3_725_900), "1:02:05");
@@ -153,7 +153,7 @@ test("rehearsal times become the wait of the slides, bounded to the show timer's
 
 test("handout pages: slides per page, outline, a column of lines with three, the notes of the page, and the paper", () => {
   const env = load("slide-handout.js");
-  const h = env.__EASYOFFICE_SLIDE_HANDOUT__;
+  const h = env.__CONSORSOFFICE_SLIDE_HANDOUT__;
   assert.deepEqual(h.LAYOUTS.map((l) => l.id), ["slides", "notes", "outline", "handout1", "handout2", "handout3", "handout4", "handout6", "handout9"]);
   assert.equal(h.layout(), "slides");
   assert.equal(h.setLayout("handout7"), false);
@@ -180,7 +180,7 @@ test("the WebUI document builds handout, notes, and outline pages with optional 
   await flushAsyncTurns(10);
   switchModule(h.document, "SLIDE");
   await flushAsyncTurns(6);
-  const handout = h.host.__EASYOFFICE_SLIDE_HANDOUT__;
+  const handout = h.host.__CONSORSOFFICE_SLIDE_HANDOUT__;
   const stages = [];
   const make = (document, name) => {
     const el = document.createElement("div");
@@ -235,7 +235,7 @@ test("the WebUI document builds handout, notes, and outline pages with optional 
 
   // `#slide-footer-dialog` keyboard tab nav (ArrowRight/ArrowLeft/Home/End), primary button toggle,
   // undo/redo, deck serialization, and deck-switch isolation.
-  h.host.__EASYOFFICE_SLIDE_RUN_ACT__("header-footer");
+  h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__("header-footer");
   const slideTab = h.document.getElementById("slide-footer-tab-slide");
   const handoutTab = h.document.getElementById("slide-footer-tab-handout");
   const okBtn = h.document.getElementById("btn-slide-footer-ok");
@@ -270,8 +270,8 @@ test("the WebUI document builds handout, notes, and outline pages with optional 
   assert.deepEqual(handout.handoutHeaderFooter().date, { kind: "fixed", text: "2026-12-03" });
 
   // Deck serialization & rehydration round-trip `handoutFooter`.
-  const codec = h.host.__EASYOFFICE_SLIDE_CANVAS_CODEC__;
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const codec = h.host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   const wire = codec.serializeDeckPayload([canvas.currentSlide()], h.document, null);
   assert.deepEqual(wire.handoutFooter, {
     date: { kind: "fixed", text: "2026-12-03" },

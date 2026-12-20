@@ -31,7 +31,7 @@ function slideMenuAction(doc, act) {
 
 test("PD-257: 글상자·6종 도형·PNG 그림·표·5종 벡터 차트 삽입 및 드래그·리사이즈·스마트 스냅 가이드 동작", async () => {
   const { document, sandbox, userClick, host } = await openSlideHarness();
-  const canvasApi = host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvasApi = host.__CONSORSOFFICE_SLIDE_CANVAS__;
   assert.ok(canvasApi, "slide canvas API is exposed");
 
   const stage = $(document, "slide-stage-box");
@@ -244,7 +244,7 @@ test("PD-257: 글상자·6종 도형·PNG 그림·표·5종 벡터 차트 삽입
 
 test("PD-257: Z-Order(맨 앞으로/맨 뒤로), 방향키 미세 이동, Delete 개체 삭제, 단일 Undo/Redo 복원", async () => {
   const { document, sandbox, userClick, host } = await openSlideHarness();
-  const canvasApi = host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvasApi = host.__CONSORSOFFICE_SLIDE_CANVAS__;
 
   userClick(slideMenuAction(document, "insert-textbox"));
   await flushAsyncTurns(4);
@@ -308,7 +308,7 @@ test("PD-257: 마스터 레이아웃·화면비·전환 효과·발표자 도구
     if (root) printedRoots.push(root.cloneNode(true));
   };
   document.adoptedStyleSheets = [];
-  const canvasApi = host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvasApi = host.__CONSORSOFFICE_SLIDE_CANVAS__;
 
   // Populate all 5 element kinds on slide 1
   canvasApi.addElement({ kind: "textbox", x: 60, y: 120, w: 240, h: 70, text: "발표 핵심 요약" });
@@ -388,8 +388,8 @@ test("PD-257: 마스터 레이아웃·화면비·전환 효과·발표자 도구
 test("PD-257: 저장 페이로드 직렬화(그림 Base64 물질화 포함) → 새 하니스 열기 100% 복원 및 손상된 그림 Fail-Closed 거부", async () => {
   const converts = [];
   const base = await openSlideHarness();
-  const cat = base.sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = base.sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = base.sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = base.sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "SLIDE",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -404,7 +404,7 @@ test("PD-257: 저장 페이로드 직렬화(그림 Base64 물질화 포함) → 
       return offline[command](payload);
     },
   });
-  const api1 = h1.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const api1 = h1.host.__CONSORSOFFICE_SLIDE_CANVAS__;
 
   // Corrupt / empty image bytes are rejected Fail-Closed
   const emptyRes = await api1.insertPictureFromBytes(new Uint8Array(0), "empty.png");
@@ -479,7 +479,7 @@ test("PD-257: 저장 페이로드 직렬화(그림 Base64 물질화 포함) → 
   assert.equal($(h2.document, "slide-transition-select").value, "zoom");
   assert.equal($(h2.document, "slide-title-zone").textContent, "분기 실적 발표");
 
-  const api2 = h2.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const api2 = h2.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   const restored = api2.getElements();
   assert.equal(restored.length, 5);
   assert.deepEqual(restored.map((e) => e.kind), ["textbox", "shape", "image", "table", "chart"]);
@@ -506,7 +506,7 @@ test("PD-257: 저장 페이로드 직렬화(그림 Base64 물질화 포함) → 
   await flushAsyncTurns(10);
   await pickFile(h3.document, makeFixtureFile("러스트디코드.pptx", { aspect: "4:3", images: saved.images, slides: rustDecodeSlides }));
   await flushAsyncTurns(12);
-  const restoredRust = h3.host.__EASYOFFICE_SLIDE_CANVAS__.getElements();
+  const restoredRust = h3.host.__CONSORSOFFICE_SLIDE_CANVAS__.getElements();
   assert.equal(restoredRust.length, 5);
   assert.deepEqual(restoredRust.map((e) => e.kind), ["textbox", "shape", "image", "table", "chart"]);
   assert.ok(restoredRust[2].imageId, "imageRef image from Rust decode registered into handle store");
@@ -515,8 +515,8 @@ test("PD-257: 저장 페이로드 직렬화(그림 Base64 물질화 포함) → 
 test("PD-257: 코파일럿 SLIDE 컨텍스트(레이아웃·개체 요약) 및 좌표 개체 편집·실행 취소 연동", async () => {
   const seenCopilotPayloads = [];
   const base = await openSlideHarness();
-  const cat = base.sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = base.sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = base.sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = base.sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "SLIDE",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -535,7 +535,7 @@ test("PD-257: 코파일럿 SLIDE 컨텍스트(레이아웃·개체 요약) 및 �
     },
   });
 
-  host.__EASYOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 60, y: 120, w: 260, h: 70, text: "기존 요약" });
+  host.__CONSORSOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 60, y: 120, w: 260, h: 70, text: "기존 요약" });
   userClick($(document, "btn-copilot-toggle"));
   const modelBtn = $(document, "btn-copilot-model");
   const modelMenu = $(document, "copilot-model-menu");

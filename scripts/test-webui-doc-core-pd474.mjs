@@ -18,9 +18,9 @@ async function caretIn(h, node, offset = 0) {
 test("F1: all 6 equation gallery presets insert valid OMML, and ink stroke recognizer + LaTeX insert works", async () => {
   const h = await createRunHarness([p("수식 테스트")]);
   await caretIn(h, h.editor.firstChild, 2);
-  const env = { module: "DOC", editor: h.editor, document: h.document, runs: h.host.__EASYOFFICE_DOC_RUNS_UI__ };
-  const api = h.host.__EASYOFFICE_DOC_MATH_EDIT__;
-  const convert = h.host.__EASYOFFICE_DOC_MATH_CONVERT__;
+  const env = { module: "DOC", editor: h.editor, document: h.document, runs: h.host.__CONSORSOFFICE_DOC_RUNS_UI__ };
+  const api = h.host.__CONSORSOFFICE_DOC_MATH_EDIT__;
+  const convert = h.host.__CONSORSOFFICE_DOC_MATH_CONVERT__;
 
   // Every built-in preset must convert cleanly to OMML and insert
   for (const id of Object.keys(api.EQUATION_PRESETS)) {
@@ -61,20 +61,20 @@ test("F2: per-section page setup and page border 이 구역 store sectionSetups,
     p("2구역 본문"),
   ]);
   h.editor.children[0].dataset.eoSectionBreak = "nextPage";
-  const meta = h.host.__EASYOFFICE_SAVE_DOC_META__;
+  const meta = h.host.__CONSORSOFFICE_SAVE_DOC_META__;
   assert.equal(meta.sectionCountOf(h.editor), 2);
   await caretIn(h, h.editor.children[1], 0);
   assert.equal(meta.sectionIndexOfCaret(h.editor), 1);
 
   // Apply section-1 specific page border (`이 구역`) while section 0 has no border
-  const env = { module: "DOC", editor: h.editor, document: h.document, runs: h.host.__EASYOFFICE_DOC_RUNS_UI__ };
+  const env = { module: "DOC", editor: h.editor, document: h.document, runs: h.host.__CONSORSOFFICE_DOC_RUNS_UI__ };
   const border1 = {
     top: { style: "single", eighths: 12, color: "C00000", space: 12 },
     bottom: { style: "single", eighths: 12, color: "C00000", space: 12 },
     fromText: false,
     effect: "none",
   };
-  h.host.__EASYOFFICE_DOC_PAGE_LOOK__.applyBorder(env, border1, "section", 1);
+  h.host.__CONSORSOFFICE_DOC_PAGE_LOOK__.applyBorder(env, border1, "section", 1);
   const payload = meta.collectDocAnnotations(h.editor);
   assert.equal(payload.sectionSetups.length, 2);
   assert.equal(payload.sectionSetups[0].pageBorder, null);
@@ -95,7 +95,7 @@ test("F2: per-section page setup and page border 이 구역 store sectionSetups,
       { el: h.editor.children[1], page: 1, endPage: 1, top: 1096, height: 24, lh: 24 },
     ],
   };
-  h.host.__EASYOFFICE_DOC_PAGE_OVERLAYS__.renderSheetOverlays(h.editor, layer, plan);
+  h.host.__CONSORSOFFICE_DOC_PAGE_OVERLAYS__.renderSheetOverlays(h.editor, layer, plan);
   assert.equal(sheet0.querySelector(".eo-page-border"), null, "section 0 page has no border");
   assert.ok(sheet1.querySelector(".eo-page-border"), "section 1 page draws its section border");
 
@@ -110,8 +110,8 @@ test("F2: per-section page setup and page border 이 구역 store sectionSetups,
 
 test("F4: DOC chart block round-trips through file-open chartSpec and save-payload walkDocChart", async () => {
   const h = await createRunHarness([p("본문")]);
-  const model = h.host.__EASYOFFICE_DOC_WORD_MODEL__;
-  const open = h.host.__EASYOFFICE_FILE_OPEN_UTILS__;
+  const model = h.host.__CONSORSOFFICE_DOC_WORD_MODEL__;
+  const open = h.host.__CONSORSOFFICE_FILE_OPEN_UTILS__;
   const chartBlock = {
     type: "chart",
     chartType: "line",
@@ -135,7 +135,7 @@ test("F4: DOC chart block round-trips through file-open chartSpec and save-paylo
   fig.className = "eo-doc-chart";
   Object.assign(fig.dataset, nodes[0].data);
   h.editor.appendChild(fig);
-  const blocks = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
+  const blocks = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
   const saved = blocks.find((b) => b.type === "chart");
   assert.ok(saved, "native chart block emitted");
   assert.equal(saved.chartType, "line");
@@ -151,7 +151,7 @@ test("F4: DOC chart block round-trips through file-open chartSpec and save-paylo
 
 test("F5: mail merge parses multi-sheet xlsx workbooks, switches sheets, and fails closed on overflow/corrupt inputs", async () => {
   const h = await createRunHarness([p("안녕하세요 {{이름}} ({{부서}})님")]);
-  const mmData = h.host.__EASYOFFICE_DOC_MAILMERGE_DATA__;
+  const mmData = h.host.__CONSORSOFFICE_DOC_MAILMERGE_DATA__;
   const sheets = [
     {
       name: "고객목록",
@@ -203,14 +203,14 @@ test("F5: mail merge parses multi-sheet xlsx workbooks, switches sheets, and fai
   assert.equal(errRes.error, "암호화된 파일");
 
   // Happy path IPC decode -> sheet select UI populates & switches cleanly
-  h.host.__EASYOFFICE_INVOKE_BACKEND__ = async (cmd, rawReq) => {
+  h.host.__CONSORSOFFICE_INVOKE_BACKEND__ = async (cmd, rawReq) => {
     assert.equal(cmd, "convert_document_format");
     const req = JSON.parse(rawReq);
     assert.equal(req.action, "decode");
     assert.equal(req.maxRows, mmData.MAX_RECORDS + 2);
     return { status: "OK", module: "SHEET", sheets };
   };
-  const ext = h.host.__EASYOFFICE_CREATE_DOC_DIALOGS_EXT__({
+  const ext = h.host.__CONSORSOFFICE_CREATE_DOC_DIALOGS_EXT__({
     document: h.document,
     closeDialog: () => {},
     openToolDialog: () => {},
@@ -218,7 +218,7 @@ test("F5: mail merge parses multi-sheet xlsx workbooks, switches sheets, and fai
     computeSmartStats: () => {},
     renderModuleOutline: () => {},
     getActiveModule: () => "DOC",
-    getDocRuns: () => h.host.__EASYOFFICE_DOC_RUNS_UI__,
+    getDocRuns: () => h.host.__CONSORSOFFICE_DOC_RUNS_UI__,
     setFeedback: () => {},
   });
   const ok = await ext.loadMergeXlsxBytes(new Uint8Array([80, 75, 3, 4]), "list.xlsx");
@@ -252,9 +252,9 @@ test("F5: mail merge parses multi-sheet xlsx workbooks, switches sheets, and fai
 test("PD-474 regressions: multi-exponent ink LaTeX, section-0 이 구역 isolation, and chart comma/colon/left-legend round-trip", async () => {
   const h = await createRunHarness([p("1구역 본문"), p("2구역 본문")]);
   h.editor.children[0].dataset.eoSectionBreak = "nextPage";
-  const env = { module: "DOC", editor: h.editor, document: h.document, runs: h.host.__EASYOFFICE_DOC_RUNS_UI__ };
-  const mathApi = h.host.__EASYOFFICE_DOC_MATH_EDIT__;
-  const convert = h.host.__EASYOFFICE_DOC_MATH_CONVERT__;
+  const env = { module: "DOC", editor: h.editor, document: h.document, runs: h.host.__CONSORSOFFICE_DOC_RUNS_UI__ };
+  const mathApi = h.host.__CONSORSOFFICE_DOC_MATH_EDIT__;
+  const convert = h.host.__CONSORSOFFICE_DOC_MATH_CONVERT__;
 
   // 1. Ink LaTeX parser must handle multiple exponents cleanly (including 3-stroke default "x^2 + y^2") and fail closed on deep nesting
   for (const expr of ["x^2 + y^2", "a^2 + b^2 = c^2", "a + b^2", "\\sqrt[3]{x} + \\alpha"]) {
@@ -273,8 +273,8 @@ test("PD-474 regressions: multi-exponent ink LaTeX, section-0 이 구역 isolati
     fromText: false,
     effect: "none",
   };
-  h.host.__EASYOFFICE_DOC_PAGE_LOOK__.applyBorder(env, border0, "section", 0);
-  const meta = h.host.__EASYOFFICE_SAVE_DOC_META__;
+  h.host.__CONSORSOFFICE_DOC_PAGE_LOOK__.applyBorder(env, border0, "section", 0);
+  const meta = h.host.__CONSORSOFFICE_SAVE_DOC_META__;
   const payload = meta.collectDocAnnotations(h.editor);
   assert.equal(payload.sectionSetups.length, 2);
   assert.equal(payload.sectionSetups[0].pageBorder.top.eighths, 8);
@@ -289,12 +289,12 @@ test("PD-474 regressions: multi-exponent ink LaTeX, section-0 이 구역 isolati
     categories: ["Q1, 2026", "Q2, 2026"],
     series: [{ name: "매출: 국내", values: [100, 150] }],
   };
-  const nodes = h.host.__EASYOFFICE_FILE_OPEN_UTILS__.buildEditorNodes([specialChart]);
+  const nodes = h.host.__CONSORSOFFICE_FILE_OPEN_UTILS__.buildEditorNodes([specialChart]);
   const fig = h.document.createElement("figure");
   fig.className = "eo-doc-chart";
   Object.assign(fig.dataset, nodes[0].data);
   h.editor.appendChild(fig);
-  const ext = h.host.__EASYOFFICE_CREATE_DOC_DIALOGS_EXT__({
+  const ext = h.host.__CONSORSOFFICE_CREATE_DOC_DIALOGS_EXT__({
     document: h.document,
     closeDialog: () => {},
     openToolDialog: () => {},
@@ -302,12 +302,12 @@ test("PD-474 regressions: multi-exponent ink LaTeX, section-0 이 구역 isolati
     computeSmartStats: () => {},
     renderModuleOutline: () => {},
     getActiveModule: () => "DOC",
-    getDocRuns: () => h.host.__EASYOFFICE_DOC_RUNS_UI__,
+    getDocRuns: () => h.host.__CONSORSOFFICE_DOC_RUNS_UI__,
     setFeedback: () => {},
   });
   ext.hydrateDocCharts(h.editor);
   assert.equal(fig.dataset.eoChartLegend, "left");
-  const saved = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor).find((b) => b.type === "chart");
+  const saved = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor).find((b) => b.type === "chart");
   assert.equal(saved.legend, "left");
   assert.deepEqual(saved.categories, ["Q1, 2026", "Q2, 2026"]);
   assert.deepEqual(saved.series, [{ name: "매출: 국내", values: [100, 150] }]);
@@ -316,9 +316,9 @@ test("PD-474 regressions: multi-exponent ink LaTeX, section-0 이 구역 isolati
 test("PD-474 reviewer fixes: section binding single/0 override, toolbar turn/nextMargins sectionSetups sync, 10-kind chart edit, mailmerge strict limits/race/clear, and math clamp/edit-block", async () => {
   const h = await createRunHarness([p("1구역 본문"), p("2구역 본문")]);
   h.editor.children[0].dataset.eoSectionBreak = "nextPage";
-  const meta = h.host.__EASYOFFICE_SAVE_DOC_META__;
-  const psCore = h.host.__EASYOFFICE_DOC_PAGE_SETUP_CORE__;
-  const psApi = h.host.__EASYOFFICE_CREATE_DOC_PAGE_SETUP__({
+  const meta = h.host.__CONSORSOFFICE_SAVE_DOC_META__;
+  const psCore = h.host.__CONSORSOFFICE_DOC_PAGE_SETUP_CORE__;
+  const psApi = h.host.__CONSORSOFFICE_CREATE_DOC_PAGE_SETUP__({
     document: h.document,
     activeMod: () => "DOC",
     withUndo: (fn) => fn(),
@@ -378,7 +378,7 @@ test("PD-474 reviewer fixes: section binding single/0 override, toolbar turn/nex
   for (const k of ["column", "bar", "line", "pie", "scatter", "doughnut", "radar", "bubble", "stock", "combo"]) {
     assert.ok(optValues.includes(k), `#doc-chart-type must include ${k}`);
   }
-  const ext = h.host.__EASYOFFICE_CREATE_DOC_DIALOGS_EXT__({
+  const ext = h.host.__CONSORSOFFICE_CREATE_DOC_DIALOGS_EXT__({
     document: h.document,
     closeDialog: () => {},
     openToolDialog: () => {},
@@ -386,7 +386,7 @@ test("PD-474 reviewer fixes: section binding single/0 override, toolbar turn/nex
     computeSmartStats: () => {},
     renderModuleOutline: () => {},
     getActiveModule: () => "DOC",
-    getDocRuns: () => h.host.__EASYOFFICE_DOC_RUNS_UI__,
+    getDocRuns: () => h.host.__CONSORSOFFICE_DOC_RUNS_UI__,
     setFeedback: () => {},
   });
   const comboBlock = {
@@ -400,7 +400,7 @@ test("PD-474 reviewer fixes: section binding single/0 override, toolbar turn/nex
       { name: "목표: 연간", values: [120, 180] },
     ],
   };
-  const comboNodes = h.host.__EASYOFFICE_FILE_OPEN_UTILS__.buildEditorNodes([comboBlock]);
+  const comboNodes = h.host.__CONSORSOFFICE_FILE_OPEN_UTILS__.buildEditorNodes([comboBlock]);
   const comboFig = h.document.createElement("figure");
   comboFig.className = "eo-doc-chart";
   Object.assign(comboFig.dataset, comboNodes[0].data);
@@ -409,7 +409,7 @@ test("PD-474 reviewer fixes: section binding single/0 override, toolbar turn/nex
   assert.equal(byId(h, "doc-chart-type").value, "combo");
   byId(h, "doc-chart-title-input").value = "복합 실적 (수정)";
   click(h, "btn-doc-chart-ok");
-  const savedCombo = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor).find((b) => b.type === "chart");
+  const savedCombo = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor).find((b) => b.type === "chart");
   assert.equal(savedCombo.chartType, "combo", "non-4-kind chartType must not collapse to column");
   assert.equal(savedCombo.title, "복합 실적 (수정)");
   assert.deepEqual(savedCombo.categories, ["Q1, 2026", "Q2, 2026"]);
@@ -422,14 +422,14 @@ test("PD-474 reviewer fixes: section binding single/0 override, toolbar turn/nex
   ext.openChartDialog(comboFig);
   byId(h, "doc-chart-series").value = "매출: 국내: 100, 150, \n빈계열: \n목표: 연간: 120, , 180";
   click(h, "btn-doc-chart-ok");
-  const savedAfterTrail = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor).find((b) => b.type === "chart");
+  const savedAfterTrail = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor).find((b) => b.type === "chart");
   assert.deepEqual(savedAfterTrail.series, [
     { name: "매출: 국내", values: [100, 150] },
     { name: "목표: 연간", values: [120, 180] },
   ], "trailing commas and blank value lines must not fabricate 0 values");
 
   // 6. Mail merge .xlsx strict limit & truncation warning fail-closed + 65-col overflow fail-closed
-  const mmData = h.host.__EASYOFFICE_DOC_MAILMERGE_DATA__;
+  const mmData = h.host.__CONSORSOFFICE_DOC_MAILMERGE_DATA__;
   let capturedReq = null;
   const truncRes = await mmData.decodeXlsxForMailMerge(
     new Uint8Array([80, 75, 3, 4]),
@@ -479,7 +479,7 @@ test("PD-474 reviewer fixes: section binding single/0 override, toolbar turn/nex
 
   // 7b. Async .xlsx load race: late response after CSV switch must NOT overwrite CSV records
   let resolveLateXlsx;
-  h.host.__EASYOFFICE_INVOKE_BACKEND__ = () => new Promise((r) => { resolveLateXlsx = r; });
+  h.host.__CONSORSOFFICE_INVOKE_BACKEND__ = () => new Promise((r) => { resolveLateXlsx = r; });
   const pendingXlsx = ext.loadMergeXlsxBytes(new Uint8Array([80, 75, 3, 4]), "slow.xlsx");
   assert.equal(ext.loadMergeDataText("이름,부서\n최수빈,인사팀", "fast.csv"), true);
   resolveLateXlsx({
@@ -494,7 +494,7 @@ test("PD-474 reviewer fixes: section binding single/0 override, toolbar turn/nex
 
   // 7c. Async .xlsx load race: late response after applyMailMergeDialog closes dialog must be discarded
   let resolveAfterApply;
-  h.host.__EASYOFFICE_INVOKE_BACKEND__ = () => new Promise((r) => { resolveAfterApply = r; });
+  h.host.__CONSORSOFFICE_INVOKE_BACKEND__ = () => new Promise((r) => { resolveAfterApply = r; });
   ext.openMailMergeDialog(() => {});
   const pendingAfterApply = ext.loadMergeXlsxBytes(new Uint8Array([80, 75, 3, 4]), "slow2.xlsx");
   click(h, "btn-doc-mailmerge-apply");
@@ -506,8 +506,8 @@ test("PD-474 reviewer fixes: section binding single/0 override, toolbar turn/nex
   assert.equal(await pendingAfterApply, false, "late xlsx load after apply close must be discarded");
 
   // 8a. Math insert clamps stale text offset so shortened text node does NOT throw IndexSizeError
-  const mathApi = h.host.__EASYOFFICE_DOC_MATH_EDIT__;
-  const mathEnv = { module: "DOC", editor: h.editor, document: h.document, runs: h.host.__EASYOFFICE_DOC_RUNS_UI__ };
+  const mathApi = h.host.__CONSORSOFFICE_DOC_MATH_EDIT__;
+  const mathEnv = { module: "DOC", editor: h.editor, document: h.document, runs: h.host.__CONSORSOFFICE_DOC_RUNS_UI__ };
   await caretIn(h, h.editor.children[0], 5);
   assert.equal(mathApi.openInkDialog(mathEnv), true);
   h.editor.children[0].firstChild.nodeValue = "가";
@@ -519,8 +519,8 @@ test("PD-474 reviewer fixes: section binding single/0 override, toolbar turn/nex
   // 8b. Math commit re-checks edit restriction (guardEditing) at commit time
   await caretIn(h, h.editor.children[0], 0);
   assert.equal(mathApi.openInkDialog(mathEnv), true);
-  const origReview = h.host.__EASYOFFICE_DOC_REVIEW_PANE__;
-  h.host.__EASYOFFICE_DOC_REVIEW_PANE__ = { guardEditing: () => true };
+  const origReview = h.host.__CONSORSOFFICE_DOC_REVIEW_PANE__;
+  h.host.__CONSORSOFFICE_DOC_REVIEW_PANE__ = { guardEditing: () => true };
   try {
     byId(h, "doc-math-ink-latex").value = "y^2";
     click(h, "btn-doc-ink-ok");
@@ -528,6 +528,6 @@ test("PD-474 reviewer fixes: section binding single/0 override, toolbar turn/nex
     assert.equal(h.editor.querySelectorAll(".eo-math").length, 1, "edit restriction must block commit");
     assert.match(byId(h, "doc-math-ink-status").textContent, /편집이 제한/);
   } finally {
-    h.host.__EASYOFFICE_DOC_REVIEW_PANE__ = origReview;
+    h.host.__CONSORSOFFICE_DOC_REVIEW_PANE__ = origReview;
   }
 });

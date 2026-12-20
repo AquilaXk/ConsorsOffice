@@ -6,7 +6,7 @@ import { acceptProposal } from "./test-support/copilot-accept.mjs";
 import { loadUiModule } from "./test-support/load-ui-module.mjs";
 import { open } from "./test-support/copilot-open.mjs";
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 
 test("PD-369 Phase 1: session anchor keeps <=25% delta, re-anchors >25% or new chat/PDF change, and isolates selection commands", async () => {
   const docH = await open({
@@ -97,12 +97,12 @@ test("PD-369 Phase 1: session anchor keeps <=25% delta, re-anchors >25% or new c
   // SLIDE navigation preserves anchorIndex while sending live activeIndex, and oversized doc delta triggers re-anchor.
   const anchorEnv = {};
   loadUiModule(UI("copilot-session-anchor.js"), anchorEnv);
-  const sa = anchorEnv.__EASYOFFICE_COPILOT_SESSION_ANCHOR__.createCopilotSessionAnchor();
+  const sa = anchorEnv.__CONSORSOFFICE_COPILOT_SESSION_ANCHOR__.createCopilotSessionAnchor();
   const pdfA = sa.resolveTurnPayload({ mod: "PDF", command: "", liveContext: { pdf: { text: "[1쪽] 문서 A 매출", pageCount: 3, activePage: 1 } } });
   const pdfB = sa.resolveTurnPayload({ mod: "PDF", command: "", liveContext: { pdf: { text: "[1쪽] 문서 B 계약", pageCount: 3, activePage: 1 } } });
   assert.notEqual(pdfA.promptCacheKey, pdfB.promptCacheKey, "different PDF with same pageCount rotates anchor");
 
-  const saPdfBig = anchorEnv.__EASYOFFICE_COPILOT_SESSION_ANCHOR__.createCopilotSessionAnchor();
+  const saPdfBig = anchorEnv.__CONSORSOFFICE_COPILOT_SESSION_ANCHOR__.createCopilotSessionAnchor();
   const bigP1 = saPdfBig.resolveTurnPayload({ mod: "PDF", command: "", liveContext: { pdf: { text: "[35쪽] 35페이지 본문", pageCount: 50, activePage: 45 } } });
   const bigP2 = saPdfBig.resolveTurnPayload({ mod: "PDF", command: "", liveContext: { pdf: { text: "[1쪽] 1페이지 본문", pageCount: 50, activePage: 1 } } });
   assert.equal(bigP2.promptCacheKey, bigP1.promptCacheKey, "large PDF without getPdfPages keeps session on scroll");
@@ -110,7 +110,7 @@ test("PD-369 Phase 1: session anchor keeps <=25% delta, re-anchors >25% or new c
   assert.equal(bigP2.context.pdf.activePage, 1);
   assert.match(bigP2.contextDelta?.summary || "", /\[1쪽\] 1페이지 본문/);
 
-  const saSheet = anchorEnv.__EASYOFFICE_COPILOT_SESSION_ANCHOR__.createCopilotSessionAnchor();
+  const saSheet = anchorEnv.__CONSORSOFFICE_COPILOT_SESSION_ANCHOR__.createCopilotSessionAnchor();
   const s1Cells = Array.from({ length: 300 }, (_, i) => ({ coord: `A${i + 1}`, raw: String(i + 1), value: String(i + 1) }));
   saSheet.resolveTurnPayload({ mod: "SHEET", command: "", liveContext: { sheet: { name: "S1", tabs: ["S1", "S2"], cells: s1Cells, totalCells: 500 } }, liveSelection: { range: "A1" } });
   const s2Cells = [{ coord: "Z250", raw: "999", value: "999" }, ...s1Cells.slice(0, 299)];
@@ -120,7 +120,7 @@ test("PD-369 Phase 1: session anchor keeps <=25% delta, re-anchors >25% or new c
   const sTabRes = saSheet.resolveTurnPayload({ mod: "SHEET", command: "", liveContext: { sheet: { name: "S1", tabs: ["S1", "S2", "S3"], cells: s1Cells, totalCells: 500 } }, liveSelection: { range: "A1" } });
   assert.equal(sTabRes.reanchored, true, "sheet.tabs change re-anchors");
 
-  const saSlide = anchorEnv.__EASYOFFICE_COPILOT_SESSION_ANCHOR__.createCopilotSessionAnchor();
+  const saSlide = anchorEnv.__CONSORSOFFICE_COPILOT_SESSION_ANCHOR__.createCopilotSessionAnchor();
   const sl1 = saSlide.resolveTurnPayload({ mod: "SLIDE", command: "", liveContext: { slide: { activeIndex: 0, slides: [{ title: "S0" }, { title: "S1" }, { title: "S2", notes: "메모2" }] } } });
   const sl2 = saSlide.resolveTurnPayload({ mod: "SLIDE", command: "", liveContext: { slide: { activeIndex: 2, slides: [{ title: "S0" }, { title: "S1" }, { title: "S2", notes: "메모2" }] } } });
   assert.equal(sl1.context.slide.anchorIndex, 0);
@@ -128,7 +128,7 @@ test("PD-369 Phase 1: session anchor keeps <=25% delta, re-anchors >25% or new c
   assert.equal(sl2.context.slide.activeIndex, 2, "SLIDE activeIndex reflects live slide");
 
   // Large doc with >8 KiB of updatedParagraphs text (<25% of 60 KiB doc) must re-anchor rather than exceeding MAX_DELTA_TEXT_BYTES
-  const saDocBig = anchorEnv.__EASYOFFICE_COPILOT_SESSION_ANCHOR__.createCopilotSessionAnchor();
+  const saDocBig = anchorEnv.__CONSORSOFFICE_COPILOT_SESSION_ANCHOR__.createCopilotSessionAnchor();
   const bigParas = Array.from({ length: 60 }, (_, i) => `P${i}_` + "A".repeat(1000));
   saDocBig.resolveTurnPayload({ mod: "DOC", command: "", liveContext: { doc: { paragraphs: bigParas, omittedParagraphs: 0 } } });
   const editedParas = bigParas.map((p, i) => (i < 10 ? `EDIT${i}_` + "B".repeat(900) : p));
@@ -213,7 +213,7 @@ test("PD-369 Phase 1 & 2: droppedReasons loop retry, HWP pre-validation, dense s
   loadUiModule(UI("copilot-agent-loop.js"), loopEnv);
   let subTurn = 0;
   const loopReqs = [];
-  const loop = loopEnv.__EASYOFFICE_CREATE_COPILOT_AGENT_LOOP__({
+  const loop = loopEnv.__CONSORSOFFICE_CREATE_COPILOT_AGENT_LOOP__({
     invokeIpc: async (_cmd, payload) => {
       const req = JSON.parse(payload);
       loopReqs.push(req);
@@ -238,7 +238,7 @@ test("PD-369 Phase 1 & 2: droppedReasons loop retry, HWP pre-validation, dense s
     canStreamIpc: () => false,
     copilotActions: {
       normalizeOperations: (_mod, ops) => ops,
-      dryRunVerifyOperations: async (mod, ops, ipc) => loopEnv.__EASYOFFICE_COPILOT_VERIFY_OPS__(mod, ops, {
+      dryRunVerifyOperations: async (mod, ops, ipc) => loopEnv.__CONSORSOFFICE_COPILOT_VERIFY_OPS__(mod, ops, {
         getHwpSnapshot: () => ({
           totalParagraphs: 1,
           byIndex: new Map([[0, { text: "원본문구입니다.", hasControls: false }]]),
@@ -260,7 +260,7 @@ test("PD-369 Phase 1 & 2: droppedReasons loop retry, HWP pre-validation, dense s
   // Preemptive 75% window eviction test on usageTracker: preserves UI messages and persists lowered limit
   const anchorEnv = {};
   loadUiModule(UI("copilot-session-anchor.js"), anchorEnv);
-  const tracker = anchorEnv.__EASYOFFICE_COPILOT_SESSION_ANCHOR__.createUsageTracker();
+  const tracker = anchorEnv.__CONSORSOFFICE_COPILOT_SESSION_ANCHOR__.createUsageTracker();
   tracker.record(loopRes.usage, loopRes.lastContextTokens);
   assert.equal(tracker.preemptForWindow(6, 64000, 16), 16, "sub-turn sum 3250 doesn't confuse 1730 window check");
   tracker.record({ inputTokens: 98000, outputTokens: 4000, cachedTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0 }, 51000);
@@ -339,7 +339,7 @@ test("PD-369 Phase 3: fast model routing with 1x primary fallback, ghost prefix 
 
   let useFastModel = true;
   let fastShouldFail = true;
-  const ghost2 = env.__EASYOFFICE_CREATE_COPILOT_GHOST__({
+  const ghost2 = env.__CONSORSOFFICE_CREATE_COPILOT_GHOST__({
     document: fakeDoc,
     win,
     invokeIpc: async (cmd, payload) => {
@@ -399,14 +399,14 @@ test("PD-369 Phase 3: fast model routing with 1x primary fallback, ghost prefix 
 
   // 3. Verify catalog.findFastSiblingModel maps only when live discovered models present
   const disc = new Map([["anthropic", [{ id: "claude-sonnet-4" }, { id: "claude-haiku-4-5" }]]]);
-  assert.equal(env.__EASYOFFICE_COPILOT_CATALOG__.findFastSiblingModel("anthropic", "claude-sonnet-4", disc), "claude-haiku-4-5");
-  assert.equal(env.__EASYOFFICE_COPILOT_CATALOG__.findFastSiblingModel("anthropic", "claude-sonnet-4", new Map()), null, "unqueried provider stays on primary model");
+  assert.equal(env.__CONSORSOFFICE_COPILOT_CATALOG__.findFastSiblingModel("anthropic", "claude-sonnet-4", disc), "claude-haiku-4-5");
+  assert.equal(env.__CONSORSOFFICE_COPILOT_CATALOG__.findFastSiblingModel("anthropic", "claude-sonnet-4", new Map()), null, "unqueried provider stays on primary model");
 
   // 4. Verify BASE 50-record initial cap & on-demand read_base_records(offset, limit, query)
   const baseH = await createWorkspaceHarness({ search: "?module=BASE&win=w-base-pd369" });
   await flushAsyncTurns(10);
-  const baseApi = baseH.host.__EASYOFFICE_BASE_BOARD_HOST__;
-  const baseModel = baseH.host.__EASYOFFICE_BASE_MODEL__;
+  const baseApi = baseH.host.__CONSORSOFFICE_BASE_BOARD_HOST__;
+  const baseModel = baseH.host.__CONSORSOFFICE_BASE_MODEL__;
   const bs = baseApi.getBaseStudio();
   const st = JSON.parse(JSON.stringify(bs.getState()));
   const tbl = baseModel.getTable(st, st.activeTableId);
@@ -451,8 +451,8 @@ test("PD-369 Phase 3: fast model routing with 1x primary fallback, ghost prefix 
           };
         }
       }
-      const cat = uiH.sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-      const offline = uiH.sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+      const cat = uiH.sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+      const offline = uiH.sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
         getActiveModule: () => "DOC",
         ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
         ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,

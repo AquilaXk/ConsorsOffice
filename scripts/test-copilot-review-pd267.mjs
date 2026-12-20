@@ -7,7 +7,7 @@ import { loadPerformParts, loadUiModule } from "./test-support/load-ui-module.mj
 // PD-267: the copilot page never sends a lone surrogate (the engine refuses the whole request for one), asks a command
 // again only for a target that did not change, and paints a selection on paper in a translucent blue in both themes.
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 const wellFormed = (text) => text.isWellFormed();
 
 function loadText() {
@@ -20,7 +20,7 @@ function loadText() {
   loadUiModule(UI("copilot-preview.js"), env);
   loadPerformParts(env);
   loadUiModule(UI("copilot-perform.js"), env);
-  return env.__EASYOFFICE_COPILOT_TEXT__.clipCodePoints;
+  return env.__CONSORSOFFICE_COPILOT_TEXT__.clipCodePoints;
 }
 
 test("clipCodePoints cuts at a code point and never leaves half a surrogate pair", () => {
@@ -64,7 +64,7 @@ function makeActions(texts, selectedText = "") {
   texts.forEach((textContent) => blocks.push({ nodeType: 1, textContent, hidden: false, classList: { contains: () => false }, parentElement: editor }));
   env.getSelection = () => ({ rangeCount: 1, isCollapsed: false, getRangeAt: () => ({ commonAncestorContainer: {}, toString: () => selectedText }) });
   const slides = [];
-  const actions = env.__EASYOFFICE_CREATE_COPILOT_ACTIONS__({
+  const actions = env.__CONSORSOFFICE_CREATE_COPILOT_ACTIONS__({
     document: { getElementById: (id) => (id === "doc-editor" ? editor : null) },
     sheetDataStore: {},
     sheetRowCounts: {},
@@ -149,7 +149,7 @@ test("snapshotTarget tells whether the blocks or the slide field a command was a
   loadUiModule(UI("sheet-refs.js"), hwpEnv);
   loadUiModule(UI("copilot-edit-mode.js"), hwpEnv);
   loadUiModule(UI("copilot-slide-read.js"), hwpEnv);
-  hwpEnv.__EASYOFFICE_CREATE_COPILOT_EXT_OPS__ = () => ({
+  hwpEnv.__CONSORSOFFICE_CREATE_COPILOT_EXT_OPS__ = () => ({
     getEmbedHwpHost: () => ({ usesLegacy: () => false, getStatus: () => "ready" }),
     getHwpSnapshot: () => hwpSnap,
     refreshHwpSnapshot: async () => hwpSnap,
@@ -160,7 +160,7 @@ test("snapshotTarget tells whether the blocks or the slide field a command was a
     extractPdfContext: () => ({ pageCount: 0, text: "" }),
   });
   loadUiModule(UI("copilot-actions.js"), hwpEnv);
-  const hwpActions = hwpEnv.__EASYOFFICE_CREATE_COPILOT_ACTIONS__({
+  const hwpActions = hwpEnv.__CONSORSOFFICE_CREATE_COPILOT_ACTIONS__({
     document: { getElementById: () => null },
     sheetDataStore: {},
     sheetRowCounts: {},
@@ -189,12 +189,12 @@ test("BASE and BOARD context cut every text at a code point", () => {
   const board = { nodes: [{ id: long, kind: "text", text: long }], connectors: [{ fromId: long, toId: long }] };
   const env = {
     document: {},
-    __EASYOFFICE_BASE_MODEL__: {
+    __CONSORSOFFICE_BASE_MODEL__: {
       getTable: (st) => st.tables[0],
       queryTableView: () => ({ fields: [{ id: "f", name: long, type: "text" }], rows: [{ displays: { f: long } }] }),
     },
-    __EASYOFFICE_CREATE_BASE_STUDIO__: () => ({ bind() {}, getState: () => base }),
-    __EASYOFFICE_CREATE_BOARD_STUDIO__: () => ({ getState: () => board, analyze: () => ({ totalNodes: 1, connectorCount: 1 }) }),
+    __CONSORSOFFICE_CREATE_BASE_STUDIO__: () => ({ bind() {}, getState: () => base }),
+    __CONSORSOFFICE_CREATE_BOARD_STUDIO__: () => ({ getState: () => board, analyze: () => ({ totalNodes: 1, connectorCount: 1 }) }),
   };
   loadUiModule(UI("copilot-text.js"), env);
   loadUiModule(UI("copilot-diff.js"), env);
@@ -205,10 +205,10 @@ test("BASE and BOARD context cut every text at a code point", () => {
   loadPerformParts(env);
   loadUiModule(UI("copilot-perform.js"), env);
   loadUiModule(UI("base-board-host.js"), env);
-  env.__EASYOFFICE_BASE_BOARD_HOST__.init({ document: { getElementById: () => null }, env: { addEventListener() {} }, invokeIpc: async () => ({}) });
+  env.__CONSORSOFFICE_BASE_BOARD_HOST__.init({ document: { getElementById: () => null }, env: { addEventListener() {} }, invokeIpc: async () => ({}) });
   const texts = (value) => JSON.stringify(value).match(/"[^"]*"/g).map((q) => JSON.parse(q));
   for (const mod of ["BASE", "BOARD"]) {
-    const { context } = env.__EASYOFFICE_BASE_BOARD_HOST__.extractCopilotContext(mod);
+    const { context } = env.__CONSORSOFFICE_BASE_BOARD_HOST__.extractCopilotContext(mod);
     const all = texts(context);
     assert.ok(all.length > 3);
     for (const text of all) assert.ok(wellFormed(text), mod + " " + text.slice(-4));

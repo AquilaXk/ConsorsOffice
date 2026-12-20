@@ -6,7 +6,7 @@ import { createRunHarness, rangeOf, p } from "./test-support/doc-run-harness.mjs
 // The word processor's 글꼴 dialog (서식 > 글꼴…): 고급 tab 문자 간격 (간격 표준·넓게·좁게, 값 in pt) writes the run's
 // spacing in twips, and 확인 applies only what the user changed.
 
-const saved = (h) => h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
+const saved = (h) => h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
 const byId = (h, id) => h.document.getElementById(id);
 const fire = (el, type = "change") => el.dispatchEvent({ type, target: el, bubbles: true });
 const spacingRuns = (h) => saved(h).flatMap((b) => b.runs || []).filter((r) => r.letterSpacingTwips);

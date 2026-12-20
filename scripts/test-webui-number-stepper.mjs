@@ -103,7 +103,7 @@ test("a disabled field switches its buttons off and a press does nothing", async
 
 test("the stepper exposes the same step as a function, and a field that is already boxed is left alone", async () => {
   const h = await open();
-  const api = h.host.__EASYOFFICE_NUMBER_STEPPER__;
+  const api = h.host.__CONSORSOFFICE_NUMBER_STEPPER__;
   const size = byId(h, "doc-font-size");
   size.value = "20";
   assert.equal(api.stepField(size, 1), true);

@@ -35,7 +35,7 @@ const MODEL = {
   ],
 };
 
-const S = (h) => h.host.__EASYOFFICE_SHEET_FORMULA_STEPS__;
+const S = (h) => h.host.__CONSORSOFFICE_SHEET_FORMULA_STEPS__;
 const cell = (h, ref) => h.document.querySelector(`#pane-sheet td[data-cell="${ref}"]`);
 const act = (h, name) => h.document.querySelector(`.md-item[data-sheet-act="${name}"]`);
 const byId = (h, id) => h.document.getElementById(id);
@@ -180,8 +180,8 @@ test("the long formula of a cell is parsed in one pass", async () => {
 
 test("오류 검사 lists the formula cells that come to an error by row and column, without the ignored", async () => {
   const h = await open();
-  const api = h.host.__EASYOFFICE_SHEET_ERROR_CHECK__;
-  const parseRef = h.host.__EASYOFFICE_SHEET_GRID_UTILS__.parseRef;
+  const api = h.host.__CONSORSOFFICE_SHEET_ERROR_CHECK__;
+  const parseRef = h.host.__CONSORSOFFICE_SHEET_GRID_UTILS__.parseRef;
   const map = {
     C2: { value: "#DIV/0!", formula: "=1/0" },
     A1: { value: "#N/A", formula: "=NA()" },
@@ -205,8 +205,8 @@ test("오류 검사 lists the formula cells that come to an error by row and col
 
 test("one pass of 오류 검사 over the largest sheet it accepts reads each cell once", async () => {
   const h = await open();
-  const api = h.host.__EASYOFFICE_SHEET_ERROR_CHECK__;
-  const parseRef = h.host.__EASYOFFICE_SHEET_GRID_UTILS__.parseRef;
+  const api = h.host.__CONSORSOFFICE_SHEET_ERROR_CHECK__;
+  const parseRef = h.host.__CONSORSOFFICE_SHEET_GRID_UTILS__.parseRef;
   const map = {};
   for (let i = 1; i <= api.MAX_SCANNED_CELLS; i += 1) map["A" + i] = { value: i % 1000 === 0 ? "#N/A" : String(i), formula: "=" + i };
   let reads = 0;
@@ -229,8 +229,8 @@ test("one pass of 오류 검사 over the largest sheet it accepts reads each cel
 
 test("조사식 cells are counted before they are built", async () => {
   const h = await open();
-  const watch = h.host.__EASYOFFICE_SHEET_WATCH__;
-  const refOf = h.host.__EASYOFFICE_SHEET_GRID_UTILS__.refOf;
+  const watch = h.host.__CONSORSOFFICE_SHEET_WATCH__;
+  const refOf = h.host.__CONSORSOFFICE_SHEET_GRID_UTILS__.refOf;
   assert.equal(watch.expand("S", { r1: 1, c1: 1, r2: 1048576, c2: 16384 }, new Set(), watch.MAX_WATCHES, refOf), null, "a whole sheet is refused at once");
   const known = new Set(["s!A1"]);
   assert.deepEqual(watch.expand("S", { r1: 1, c1: 1, r2: 1, c2: 3 }, known, 3, refOf).map((c) => c.ref), ["B1", "C1"], "a cell already watched is not added twice");
@@ -284,7 +284,7 @@ test("수식 계산 does not leave its scratch cell in the sheet", async () => {
   await flushAsyncTurns(8);
   assert.equal(cell(h, "C1").dataset.formula, "=B1+1");
   assert.equal(h.document.querySelector('#pane-sheet td[data-cell="XFD1000000"]'), null, "the cell the engine is asked about is not a cell of the sheet");
-  const sent = JSON.stringify(h.host.__EASYOFFICE_SHEET_LAYOUT__.getAll?.() ?? {});
+  const sent = JSON.stringify(h.host.__CONSORSOFFICE_SHEET_LAYOUT__.getAll?.() ?? {});
   assert.ok(!sent.includes("XFD1000000"), "and not of its layout");
 });
 
@@ -361,7 +361,7 @@ test("조사식 창 lists the watched cells with value and formula and deletes t
 
 test("the 병합하고 가운데 맞춤 gallery: 전체 병합 merges each row, 병합하고 가운데 맞춤 merges and centers, and toggles back", async () => {
   const h = await open();
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   layout.replaceAll({});
   const keyOn = (el, key) => el.dispatchEvent({ type: "keydown", key, target: el, shiftKey: true });
   const select = (ref, rights, downs) => {

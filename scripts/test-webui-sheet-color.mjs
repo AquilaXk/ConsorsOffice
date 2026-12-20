@@ -12,8 +12,8 @@ import { fakeSortEngine } from "./test-support/fake-sort-engine.mjs";
 // panes of the 셀 서식 dialog, the paint of the grid, the save and open payloads, and the commands that carry a
 // cell's format (undo, paste, fill, sort, row insert, sheet copy, find and replace, protection).
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
-const L = loadUiModule(UI("sheet-look.js"), {}).__EASYOFFICE_SHEET_LOOK__;
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
+const L = loadUiModule(UI("sheet-look.js"), {}).__CONSORSOFFICE_SHEET_LOOK__;
 
 test("a color is six lower case digits, and a style with only a color is a look", () => {
   assert.equal(L.normalizeColor("#FFCC00"), "ffcc00");
@@ -51,8 +51,8 @@ test("printing draws the fill and the text color of a cell", () => {
 
 async function createHarness() {
   const { sandbox } = await createWebUiDom();
-  const cat = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "DOC",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -185,8 +185,8 @@ test("black text on a cell with no fill is marked automatic for the dark theme a
 test("a protected sheet refuses a color unless it allows 셀 서식", async () => {
   const h = await createHarness();
   await openModel(h);
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
-  const guard = h.host.__EASYOFFICE_SHEET_PROTECT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
+  const guard = h.host.__CONSORSOFFICE_SHEET_PROTECT__;
   const base = guard.FLAG_NAMES.filter((f) => f !== "selectLockedCells" && f !== "selectUnlockedCells");
   layout.setProtect("표", { on: true, deny: base });
   cell(h.document, "A1").focus();
@@ -345,7 +345,7 @@ test("a color survives a typed edit of the cell and a find and replace of its te
 test("a sheet copy takes the colors of its source", async () => {
   const h = await createHarness();
   await openModel(h);
-  h.host.__EASYOFFICE_SHEET_TAB_STRIP__.render({ document: h.document, keys: ["표"], active: "표" });
+  h.host.__CONSORSOFFICE_SHEET_TAB_STRIP__.render({ document: h.document, keys: ["표"], active: "표" });
   cell(h.document, "A1").focus();
   await flushAsyncTurns(2);
   await click(h, $(h, "btn-sheet-fill"));
@@ -440,9 +440,9 @@ test("the first row has nothing before it, so a row inserted above it is plain",
 test("a sort moves the colors with their rows", async () => {
   const colName = (c) => String.fromCharCode(64 + c);
   const gridUtils = { refOf: (r, c) => colName(c) + r };
-  const sandbox = { __EASYOFFICE_SHEET_UTILS__: { normalizeFormattedNumericCell: (v) => String(v ?? "").trim() } };
+  const sandbox = { __CONSORSOFFICE_SHEET_UTILS__: { normalizeFormattedNumericCell: (v) => String(v ?? "").trim() } };
   const host = loadUiModule(UI("sheet-sort.js"), sandbox);
-  const run = host.__EASYOFFICE_CREATE_SHEET_SORT__({
+  const run = host.__CONSORSOFFICE_CREATE_SHEET_SORT__({
     gridUtils,
     call: async (body) => fakeSortEngine(body),
     layoutApi: { mergesIn: () => [], rowHidden: () => false },

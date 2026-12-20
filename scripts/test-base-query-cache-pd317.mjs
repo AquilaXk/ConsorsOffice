@@ -3,7 +3,7 @@ import test from "node:test";
 import { loadUiModule } from "./test-support/load-ui-module.mjs";
 import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
 
-const UI = "../crates/easyoffice-app/ui/";
+const UI = "../crates/consorsoffice-app/ui/";
 const MODULES = ["sheet-nav.js", "base-model.js", "base-query-cache.js", "base-virtual.js", "base-grid-window.js", "base-cell-nav.js", "base-clipboard.js", "base-cell-select.js", "base-studio.js"];
 
 function normalizeQuery(q) {
@@ -27,12 +27,12 @@ async function openBase() {
   root.className = "editor-pane base-pane";
   document.querySelector(".canvas-stage").appendChild(root);
   root.hidden = false;
-  const studio = host.__EASYOFFICE_CREATE_BASE_STUDIO__({
+  const studio = host.__CONSORSOFFICE_CREATE_BASE_STUDIO__({
     document, rootEl: root, invokeIpc: () => null, deliverExport: () => ({ ok: true }),
     setFeedback: () => {}, recordUndo: () => {}, captureUndo: () => JSON.stringify(studio.getState()), commitUndo: () => {}, noteActivity: () => {},
   });
   studio.bind();
-  return { M: host.__EASYOFFICE_BASE_MODEL__, C: host.__EASYOFFICE_CREATE_BASE_QUERY_CACHE__, studio, root };
+  return { M: host.__CONSORSOFFICE_BASE_MODEL__, C: host.__CONSORSOFFICE_CREATE_BASE_QUERY_CACHE__, studio, root };
 }
 
 test("PD-317 incremental query matches stateless queryTableView across edits, paste, sort, filter, group, relations, and floats", async () => {
@@ -213,8 +213,8 @@ test("PD-317 benchmark compares stateless queryTableView vs incremental cache on
 test("PD-317 workspace harness records O(1) base-cells undo delta and round-trips undo/redo on 10,000 rows", async () => {
   const h = await createWorkspaceHarness({ search: "?module=BASE&win=w-base-undo-pd317" });
   const { host, document } = h;
-  const studio = host.__EASYOFFICE_BASE_BOARD_HOST__.getBaseStudio();
-  const H = host.__EASYOFFICE_WORKSPACE_HISTORY__;
+  const studio = host.__CONSORSOFFICE_BASE_BOARD_HOST__.getBaseStudio();
+  const H = host.__CONSORSOFFICE_WORKSPACE_HISTORY__;
   studio.setState({
     version: 1,
     activeTableId: "t1",

@@ -328,7 +328,7 @@ test("GIF and SVG data images (base64 and utf8) rasterize to PNG and survive sav
     imgs.map((im) => [im.dataset.eoImageFormat, Number(im.dataset.eoImageNaturalWidthPx), Number(im.dataset.eoImageNaturalHeightPx)]),
     [["png", 14, 9], ["png", 24, 16], ["png", 30, 12]]
   );
-  const saved = t.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(t.editor, {});
+  const saved = t.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(t.editor, {});
   const savedImgs = saved.filter((b) => b.type === "image");
   assert.equal(savedImgs.length, 3);
   assert.ok(savedImgs.every((b) => b.format === "png"));
@@ -347,7 +347,7 @@ test("Word mso-list HTML maps bullets, Hangul/Latin/Roman numbering, and levels 
   ].join("");
   await t.paste(clipboard({ html, text: "plain" }));
   assert.equal(t.editor.textContent, "날개 불릿가나다 점가나다 괄호영소 괄호중첩 반괄호로마 대문자");
-  const saved = t.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(t.editor, {});
+  const saved = t.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(t.editor, {});
   assert.deepEqual(
     saved.map((b) => [b.list, b.listLevel ?? 0, b.listNumber ?? null, b.runs.map((r) => r.text).join("")]),
     [

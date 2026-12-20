@@ -6,8 +6,8 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 // verify-before-deliver, dirty / notifySaved rules and the IndexedDB autosave. The editor host and
 // IndexedDB are fakes; the bundle round trip runs in headless Chrome (scripts/hwp-roundtrip-cdp.mjs).
 
-const SESSION_JS = new URL("../crates/easyoffice-app/ui/hwp-session.js", import.meta.url);
-const SHEET_UTILS_JS = new URL("../crates/easyoffice-app/ui/sheet-utils.js", import.meta.url);
+const SESSION_JS = new URL("../crates/consorsoffice-app/ui/hwp-session.js", import.meta.url);
+const SHEET_UTILS_JS = new URL("../crates/consorsoffice-app/ui/sheet-utils.js", import.meta.url);
 const HWP_MAGIC = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
 const ZIP_MAGIC = [0x50, 0x4b, 0x03, 0x04];
 
@@ -112,7 +112,7 @@ function load(options = {}) {
   const dirtyLog = [];
   const confirms = [];
   const answers = options.confirmAnswers || [];
-  const session = env.__EASYOFFICE_CREATE_HWP_SESSION__({
+  const session = env.__CONSORSOFFICE_CREATE_HWP_SESSION__({
     document, hwpHost: fake.api, env,
     getActiveModule: () => "HWP",
     setDocumentName: (name) => { document.tab.textContent = name; },
@@ -136,7 +136,7 @@ function load(options = {}) {
     defaultNotice: "기본 안내",
     autosaveIdleMs: 20, autosaveMaxWaitMs: 50,
   });
-  return { session, fake, document, ipc, dirtyLog, confirms, env, utils: env.__EASYOFFICE_HWP_SESSION_UTILS__ };
+  return { session, fake, document, ipc, dirtyLog, confirms, env, utils: env.__CONSORSOFFICE_HWP_SESSION_UTILS__ };
 }
 
 const hwpBytes = (extra = 4) => new Uint8Array([...HWP_MAGIC, ...new Array(extra).fill(7)]);
@@ -822,7 +822,7 @@ test("autosave: the save shortcut in the size notice follows the client platform
   assert.doesNotMatch(feedbackOf(macNav), /Ctrl\+S/);
 
   const macUtil = load();
-  macUtil.env.__EASYOFFICE_WORKSPACE_SESSION_UTILS__ = { guessClientPlatform: () => ({ platform: "macOS" }) };
+  macUtil.env.__CONSORSOFFICE_WORKSPACE_SESSION_UTILS__ = { guessClientPlatform: () => ({ platform: "macOS" }) };
   macUtil.fake.emit({ reason: "dirty_changed", dirty: true });
   macUtil.fake.state.handlers.exportBytes = async () => new Uint8Array(64 * 1024 * 1024 + 1);
   macUtil.fake.emit({ reason: "edited" });
@@ -830,7 +830,7 @@ test("autosave: the save shortcut in the size notice follows the client platform
   assert.match(feedbackOf(macUtil), /저장\(⌘S\)으로 보관하세요/);
 
   const win = load();
-  win.env.__EASYOFFICE_WORKSPACE_SESSION_UTILS__ = { guessClientPlatform: () => ({ platform: "Windows" }) };
+  win.env.__CONSORSOFFICE_WORKSPACE_SESSION_UTILS__ = { guessClientPlatform: () => ({ platform: "Windows" }) };
   win.fake.emit({ reason: "dirty_changed", dirty: true });
   win.fake.state.handlers.exportBytes = async () => new Uint8Array(64 * 1024 * 1024 + 1);
   win.fake.emit({ reason: "edited" });

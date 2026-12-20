@@ -48,12 +48,12 @@ export const EXTENSIONS = [
 export const RUST_TARGETS = { arm64: "aarch64-apple-darwin", x86_64: "x86_64-apple-darwin" };
 
 /**
- * The Rust targets one Quick Look build covers (PD-297): `EASYOFFICE_QUICKLOOK_TARGETS` names them outright,
+ * The Rust targets one Quick Look build covers (PD-297): `CONSORSOFFICE_QUICKLOOK_TARGETS` names them outright,
  * `--universal` is both (CI), `--arch arm64|x86_64` is one (the release builds one architecture per job, and
  * an arm64 host can build the Intel slice), and the host's own architecture is the default.
  */
 export function quicklookTargets(argv, env = process.env, hostArch = process.arch) {
-  if (env.EASYOFFICE_QUICKLOOK_TARGETS) return env.EASYOFFICE_QUICKLOOK_TARGETS.split(",");
+  if (env.CONSORSOFFICE_QUICKLOOK_TARGETS) return env.CONSORSOFFICE_QUICKLOOK_TARGETS.split(",");
   if (argv.includes("--universal")) return [RUST_TARGETS.arm64, RUST_TARGETS.x86_64];
   const at = argv.indexOf("--arch");
   if (at < 0) return [hostArch === "arm64" ? RUST_TARGETS.arm64 : RUST_TARGETS.x86_64];
@@ -69,7 +69,7 @@ export function swiftTarget(rustTarget) {
 }
 
 /** The version of the Cargo workspace (the app's version), unless `override` names the release's. */
-export function appVersion(override = process.env.EASYOFFICE_VERSION) {
+export function appVersion(override = process.env.CONSORSOFFICE_VERSION) {
   if (override) return override;
   const cargo = readFileSync(join(repoRoot, "Cargo.toml"), "utf8");
   const section = cargo.split(/^\[workspace\.package\]\s*$/m)[1] ?? "";

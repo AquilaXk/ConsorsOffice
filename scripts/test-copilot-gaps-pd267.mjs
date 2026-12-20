@@ -6,7 +6,7 @@ import { loadPerformParts, loadUiModule } from "./test-support/load-ui-module.mj
 // PD-267: what the copilot page code sends and what it refuses. Context indexes, the omitted-paragraph count, the
 // selection command target, undo after the user edited, and a sheet name that does not exist.
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 
 function fakeDocument(texts) {
   const blocks = [];
@@ -63,7 +63,7 @@ function createActions({ texts = [], epoch = () => 1, selection = null, slides =
   const dom = fakeDocument(texts);
   env.getSelection = () => selection;
   const restored = [];
-  const instance = env.__EASYOFFICE_CREATE_COPILOT_ACTIONS__({
+  const instance = env.__CONSORSOFFICE_CREATE_COPILOT_ACTIONS__({
     document: dom.document,
     sheetDataStore: sheetStore,
     sheetRowCounts: {},

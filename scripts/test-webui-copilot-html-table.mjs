@@ -33,7 +33,7 @@ function oracle(rawHtml) {
 
 async function parser() {
   const h = await open({ module: "DOC", run: () => answer([]) });
-  return h.host.__EASYOFFICE_COPILOT_DOC_HTML__.parseHtmlTableString;
+  return h.host.__CONSORSOFFICE_COPILOT_DOC_HTML__.parseHtmlTableString;
 }
 
 const SAMPLES = [

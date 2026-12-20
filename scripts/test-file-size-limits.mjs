@@ -7,10 +7,10 @@ import { readText } from "./test-support/read-text.mjs";
 // checks what it receives. The two sides have to name the same numbers, so this reads both.
 
 const read = (relative) => readText(fileURLToPath(new URL(relative, import.meta.url)));
-const FILE_OPEN_JS = read("../crates/easyoffice-app/ui/file-open.js");
-const HWP_SESSION_JS = read("../crates/easyoffice-app/ui/hwp-session.js");
-const CONVERT_OPEN_RS = read("../crates/easyoffice-app/src/convert_open.rs");
-const WINDOWS_RS = read("../crates/easyoffice-desktop/src/windows.rs");
+const FILE_OPEN_JS = read("../crates/consorsoffice-app/ui/file-open.js");
+const HWP_SESSION_JS = read("../crates/consorsoffice-app/ui/hwp-session.js");
+const CONVERT_OPEN_RS = read("../crates/consorsoffice-app/src/convert_open.rs");
+const WINDOWS_RS = read("../crates/consorsoffice-desktop/src/windows.rs");
 const MIB = 1024 * 1024;
 
 const constant = (source, pattern, what) => {

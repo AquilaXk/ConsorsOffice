@@ -33,7 +33,7 @@
 
 ## 2. 모듈별 세부 기능 명세 (Core Module Capabilities)
 
-### 2.1 Document & HWP/HWPX (`OfficeDocumentModel`, `crates/easyoffice-*`)
+### 2.1 Document & HWP/HWPX (`OfficeDocumentModel`, `crates/consorsoffice-*`)
 - **문서 조판 및 다중 구역 레이아웃 (`DocumentSectionLayout`)**:
   - 용지 규격(`PaperSizePreset`: `a4`, `letter`, `b5`), 용지 방향(`PageOrientation`: `portrait`, `landscape`), 다단(`columnCount`: 1~4단), 상하좌우 여백(`marginTopPt`, `marginBottomPt`, `marginLeftPt`, `marginRightPt`) 조판.
   - 문단 블록(`ParagraphBlock`) 스타일 역할(`ParagraphStyleRole`: `title`, `heading1`, `heading2`, `heading3`, `body`, `quote`, `officialHeader`)과 문단 정렬(`TextAlignmentMode`: `leading`, `center`, `trailing`, `justified`), 글꼴 이름·크기·굵게·기울임·밑줄 제어.
@@ -47,7 +47,7 @@
   - 실시간 문서 통계(`DocumentStatistics`, `computeStatistics()`): 단어 수(`wordCount`), 글자 수(`characterCountWithSpaces`, `characterCountWithoutSpaces`), 문단 수(`paragraphCount`), 표 수(`tableCount`), 200자 원고지 매수(`manuscriptPages200`).
   - 우측 `코파일럿` 대화 사이드바 및 전 모듈 편집·검증 실행(`PD-253`, `PD-268`, `PD-304`, `PD-360`, `PD-364`, `PD-369`, `PD-386`~`PD-390`, `PD-392`): `DOC`·`HWP`·`SHEET`·`SLIDE`·`BASE`·`BOARD`·`PDF` 7종 모듈 공통 우측 리사이즈 채팅 패널(`280px..520px`), `편집`/`질문` 모드 분리(`PDF`만 읽기 전용 질문 및 `[1쪽]` 쪽 이동 칩), 네이티브 도구 호출·온디맨드 문서/시트/슬라이드(`read_slides`)/PDF 조회와 최대 6턴 WebView 검증 루프(`layout_lint`·신규 수식 오류 자동 보정), 4계층 프롬프트 캐시·고밀도 문맥 압축, 변경 미리보기(`바꾸기`/`아래에 삽입`/`버리기`, 신규 초안 `유지`/`버리기`)·실제 화면 요소를 조작하는 포인터 연출·단일 단계 `실행 취소`, 문서 인라인 서식·표 왕복과 선택 명령 `표로 시각화` 및 선택적 `텍스트 예측`(`Tab` 수락 / `Esc` 닫기), 시트 표·피벗·조건부 서식·정렬/필터·행열 구조·메모 편집, `HWP` 문단 일괄 편집(`applyCopilotEdits`), `BASE` 필드/레코드/보기 및 `BOARD` 직각 라우팅 그래프 생성, 안전 DOM 마크다운 채팅 렌더링, 클라우드·로컬 AI 제공자(추론 모델·프롬프트 캐싱·스트리밍 지원)와 원격 전송 전 로컬 개인정보(`PiiVault`) 자리표시자 치환·복원 및 SSRF 방어 메모리 전용 API 키 연동.
 
-### 2.2 Sheet (`WorksheetModel`, `crates/easyoffice-*`)
+### 2.2 Sheet (`WorksheetModel`, `crates/consorsoffice-*`)
 - **64비트 비트패킹 좌표 및 고성능 그리드 (`PackedCellCoordinate`)**:
   - 행(상위 32비트)과 열(하위 32비트)을 단일 `UInt64`에 패킹한 `PackedCellCoordinate`와 ECMA-376 경계(`maxZeroBasedColumn = 16,383`, `maxZeroBasedRow = 1,048,575`)를 검증하는 `CellAddress`, 범위 확장 상한(`maxExpandedCellCount = 100,000`)을 강제하는 `CellRange`를 제공합니다.
   - 범위 그리드 일괄 평가(`evaluateGrid(in:)`), 열 기준 정렬(`sortedRows(in:byColumnOffset:ascending:)`), 조건 필터링(`filteredRows(in:byColumnOffset:predicate:)`), 조건부 서식(`ConditionalFormatRule`: `greaterThan`, `lessThan`, `between`, `containsText`, `duplicateValues`), 데이터 유효성 검사(`DataValidationRule`: `numberRange`, `allowedList`, `nonEmptyText`, `maxTextLength`)를 지원합니다.
@@ -64,7 +64,7 @@
   - `DynamicPivotSpec`·`SheetPivotTable` 기반 다중 행·열·보고서 필터·다중 값 집계(`sum`·`average`·`count`·`min`·`max`), `pivotCache` 공유 및 제자리 `새로 고침`(`Alt+F5`)·`모두 새로 고침`, 피벗 슬라이서 교차 필터링, `XLSX` `xl/pivotCache/`·`xl/pivotTables/`·피벗 `slicerCaches` 양방향 왕복(`PD-255`).
   - `SheetChartBuilder` 및 UI 차트 렌더러(`chart-kind-*.js`)를 통한 10종 차트(세로 막대·가로 막대·꺾은선·원·분산·도넛·방사형·거품·주식·콤보, `PD-254`, `PD-402`, `PD-415`) 시각화 및 `XLSX` 왕복.
 
-### 2.3 Slide (`PresentationDeckModel`, `crates/easyoffice-*`)
+### 2.3 Slide (`PresentationDeckModel`, `crates/consorsoffice-*`)
 - **슬라이드 마스터 및 화면 비율**:
   - 화면 비율(`16:9`·`4:3`·`A4`·사용자 지정 크기 `1..56인치` 및 가로/세로 방향, `PD-402`)과 마스터 레이아웃 5종(`titleSlide`, `titleAndContent`, `sectionHeader`, `twoColumnComparison`, `blankCanvas`).
 - **스마트 정렬 가이드 및 캔버스 개체 제어 (`SnapGuideCalculator`)**:
@@ -72,7 +72,7 @@
 - **전환 효과 및 발표자 세션 (`PresenterSession`)**:
   - 슬라이드 전환 9종(`none`, `fade`, `push`, `wipe`, `split`, `cover`, `pull`, `zoom`, `randomBar`, `PD-398`)과 방향·자동 넘김·애니메이션(나타내기·강조·끝내기·이동 경로·트리거, `PD-394`, `PD-408`), 쇼 설정·예행 연습(`PD-398`, `PD-408`), 슬라이드 정렬·개요 보기, 유인물·메모 인쇄, 발표자 보기.
 
-### 2.4 PDF Studio (`PDFStudioDocumentModel`, `crates/easyoffice-*`)
+### 2.4 PDF Studio (`PDFStudioDocumentModel`, `crates/consorsoffice-*`)
 - **열람, 북마크 및 본문 검색**:
   - `PDFBinarySerializer` 기반 ISO 32000-1 `%PDF-1.7` 호환 바이너리 직렬화·파싱(`encode(_:)`, `decode(from:)`), 북마크 트리(`PDFOutlineNode`), 페이지별 텍스트 추출 및 대소문자 무시 본문 검색(`searchPages(containing:)`).
 - **5종 주석 및 서명 (`PDFAnnotationItem`)**:
@@ -89,7 +89,7 @@
   - 무한 팬·줌(`25%..400%`·`전체 맞춤`) 월드 좌표계 위 6종 벡터 도형(`직사각형`·`모서리가 둥근 직사각형`·`타원`·`마름모`·`오른쪽 화살표`·`설명선`), 텍스트, `registerDocImage` 핸들 기반 PNG/JPEG 그림, 5종 네이티브 벡터 차트(`묶은 세로 막대형`·`묶은 가로 막대형`·`꺾은선형`·`원형`·`분산형`), 선택 요소 스타일 막대(`#board-style-bar`: 채우기·선 색 팔레트 견본·선 두께·이름표)와 다중 노드·내부 연결선 복사/붙여넣기/복제(`Ctrl/⌘+C/V/D`, `PD-357`).
   - 4방향 포트 해석기 + Hanan 직교 격자 장애물 회피 A* `직각 연결선` 및 3차 베지어 `곡선 연결선` 실시간 재라우팅, 3-색 DFS $O(V + E)$ `요소 분석`(연결 그룹·시작/종점/고립 요소·순환 연결·최다 연결 요소·캔버스 범위), 가로 A4 인쇄·인쇄 미리보기. 저장은 노드·연결선·스타일·그림을 담는 편집 패키지 `.eoboard`(`PD-265`)이고, 순수 벡터 `PDF`(`encode_slide_pdf`)는 내보내기입니다.
 
-### 2.6 시작 화면·변환·오프라인 스마트 도구 (`crates/easyoffice-app`)
+### 2.6 시작 화면·변환·오프라인 스마트 도구 (`crates/consorsoffice-app`)
 - **시작 화면과 창 세션**: 인수 없이 실행하면 홈 화면(`ui/home-screen.js`: 새 문서 8종·열기·최근 문서 카드)이 뜨고, 문서 하나는 창 하나입니다(`PD-088`). 창별 편집 상태는 `ui/workspace-session.js`가 맡고 모듈별 편집기 패널은 WebUI `ui/`에 있습니다.
 - **포맷 변환, 구조화 리드백(`PD-248`), 레이아웃 린트·헤드리스 쪽 스크린샷·창 내 실시간 인쇄 미리보기(`PD-258`)**: IPC 명령 `convert_document_format`(`convert_ipc.rs`)이 20종 포맷과 Pages 사이를 변환하며 `"action": "inspect"`(`"readback"`)와 `evaluate_sheet` `"action"`·`"sessionAction": "inspect"` 및 `consorsoffice-app --inspect <FILE>`(`--sheet`·`--range`·`--max-items`) CLI가 시트 A1 범위·수식·표시 형식·동적 배열·오류 히스토그램·데이터 유효성 위반, 문서·Pages·한글 블록·개요·표 수식·내부 북마크·대체 텍스트 무결성, 문서·슬라이드 레이아웃 린트(`layoutLint`: 개체 넘침 `overflow`·개체 겹침 `overlap`·빈 자리표시자 `emptyPlaceholder`), 슬라이드 밀도, PDF 쪽 규격·북마크·링크·주석·대화형 양식 수를 단일 패스 JSON으로 점검합니다. 데스크톱 바이너리 `ConsorsOffice --render-pages <FILE> --out-dir <DIR> [--pages <SPEC>] [--dpi <36..=300>]`(별칭 `--screenshot`)는 창을 띄우지 않고 20종 포맷과 `.pages`의 다중 쪽 PNG 스크린샷을 생성하며, WebUI는 `도구 ▸ 문서 검사…` 대화상자와 `파일 ▸ 인쇄 미리보기`(우측 도킹형 실시간 페이지 미리보기: `한 쪽`/`두 쪽`·`폭 맞춤`/`쪽 맞춤`·쪽 이동·인쇄)를 제공합니다.
 - **100% 오프라인 스마트 보조 (`LocalSmartAssistant`, `smart_tools.rs`)**: 외부 서버 통신 없이 핵심 문장 요약(`summarize_document`), 문장 진단(`diagnose_writing`), 조치 항목 추출(`extract_action_items`), LCS 문서 비교(`diff_documents_lcs`)를 제공합니다.

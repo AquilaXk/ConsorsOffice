@@ -7,7 +7,7 @@ import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs
 // the sheet session, and the pivot dialog.
 
 const RUST_SETS = fs.readFileSync(
-  new URL("../crates/easyoffice-formats/src/sheet_rules.rs", import.meta.url),
+  new URL("../crates/consorsoffice-formats/src/sheet_rules.rs", import.meta.url),
   "utf8"
 );
 
@@ -57,7 +57,7 @@ async function load() {
   const harness = await createWorkspaceHarness();
   // The page's globals live on the window of the harness document.
   const win = harness.document.defaultView;
-  return { ...harness, win, rules: win.__EASYOFFICE_SHEET_RULES__ };
+  return { ...harness, win, rules: win.__CONSORSOFFICE_SHEET_RULES__ };
 }
 
 test("packed appearances decode into colors, flags, bars and icons", async () => {
@@ -243,13 +243,13 @@ function fakeEngine(onRules) {
 
 async function storeWith(engine) {
   const harness = await createWorkspaceHarness();
-  const store = harness.document.defaultView.__EASYOFFICE_CREATE_SHEET_STORE__({
+  const store = harness.document.defaultView.__CONSORSOFFICE_CREATE_SHEET_STORE__({
     invokeIpc: engine.invokeIpc,
     normalizeFormattedNumericCell: (v) => v,
     tokenizeFormulaStringLiterals: () => [],
   });
   store.enableSheetSessions(true);
-  return { ...harness, store, rules: harness.document.defaultView.__EASYOFFICE_SHEET_RULES__ };
+  return { ...harness, store, rules: harness.document.defaultView.__CONSORSOFFICE_SHEET_RULES__ };
 }
 
 test("a sheet with rules but no formulas still syncs the session and shows the engine's answer", async () => {
@@ -332,7 +332,7 @@ async function dialogHarness() {
   const { win: sandbox, document } = harness;
   const pushed = [];
   const stored = {};
-  const rulesUi = sandbox.__EASYOFFICE_CREATE_SHEET_RULES_UI__({
+  const rulesUi = sandbox.__CONSORSOFFICE_CREATE_SHEET_RULES_UI__({
     document,
     sheetDataStore: stored,
     sheetRowCounts: {},
@@ -556,7 +556,7 @@ test("the pivot dialog sends the workbook's cells and writes a new sheet with th
     },
   };
   const switched = [];
-  const ui = sandbox.__EASYOFFICE_CREATE_SHEET_RULES_UI__({
+  const ui = sandbox.__CONSORSOFFICE_CREATE_SHEET_RULES_UI__({
     document,
     sheetDataStore: stored,
     sheetRowCounts: {},
@@ -696,7 +696,7 @@ function specificity(selector) {
 }
 
 test("hidden rows of a tool dialog lose no cascade to the row layout rules", () => {
-  const css = fs.readFileSync(new URL("../crates/easyoffice-app/ui/shell.css", import.meta.url), "utf8");
+  const css = fs.readFileSync(new URL("../crates/consorsoffice-app/ui/shell.css", import.meta.url), "utf8");
   const rules = [...css.matchAll(/^([^{}\n@/][^{\n]*)\{([^}]*)\}/gm)].map((m, index) => ({
     selectors: m[1].split(",").map((s) => s.trim()),
     body: m[2],
@@ -722,7 +722,7 @@ test("a rule dialog takes the shell's common open path: the focus starts on the 
 });
 
 test("the alert dialog follows the reference confirm dialog: 360px, padded body, line breaks kept", () => {
-  const css = fs.readFileSync(new URL("../crates/easyoffice-app/ui/shell.css", import.meta.url), "utf8");
+  const css = fs.readFileSync(new URL("../crates/consorsoffice-app/ui/shell.css", import.meta.url), "utf8");
   assert.match(css, /#sheet-dv-alert-dialog \{ width: min\(360px/);
   assert.match(css, /#sheet-dv-alert-dialog \.dialog-body \{ padding: var\(--space-8\) var\(--space-10\); line-height: 1\.6; white-space: pre-line; \}/);
 });
@@ -755,7 +755,7 @@ test("the pivot combos have a placeholder option until a range names fields, and
 });
 
 test("the selection lies translucent over a rule's fill instead of hiding it", () => {
-  const css = fs.readFileSync(new URL("../crates/easyoffice-app/ui/shell.css", import.meta.url), "utf8");
+  const css = fs.readFileSync(new URL("../crates/consorsoffice-app/ui/shell.css", import.meta.url), "utf8");
   const body = (selector) => {
     const at = css.indexOf(selector + " {");
     assert.ok(at >= 0, selector);
@@ -768,7 +768,7 @@ test("the selection lies translucent over a rule's fill instead of hiding it", (
   // The active cell shows the rule's fill, and without one the plain cell surface as before.
   assert.match(body(".sheet-grid td[data-cf].selected-cell"), /background-color: var\(--cf-bg, var\(--ui-surface\)\)/);
   // shell.css loads after styles.css, so these win over the plain selection rules at equal specificity.
-  const html = fs.readFileSync(new URL("../crates/easyoffice-app/ui/index.html", import.meta.url), "utf8");
+  const html = fs.readFileSync(new URL("../crates/consorsoffice-app/ui/index.html", import.meta.url), "utf8");
   assert.ok(html.indexOf("shell.css") > html.indexOf("styles.css"));
 });
 
@@ -811,7 +811,7 @@ test("packed bar extras decode direction, border and axis settings and build scr
 
 test("data bar extended dialog fields and table/pivot manager scopes work end-to-end", async () => {
   const { win, rulesUi, rules, document, userClick } = await dialogHarness();
-  const layout = win.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = win.__CONSORSOFFICE_SHEET_LAYOUT__;
   layout.setTables("Sheet1", [{ name: "Table1", range: "B2:C5", columns: ["B", "C"] }]);
   layout.setPivots("Sheet1", [{ name: "Pivot1", sourceSheet: "Sheet1", sourceRange: "A1:B2", location: "E1:F4", fieldNames: ["A", "B"], rowFields: [0] }]);
 

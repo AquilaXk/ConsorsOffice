@@ -5,12 +5,12 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 // A saved BASE file may carry a record counter that is behind the `rec-N` ids it holds (an older writer, a hand edit, a
 // merge). Loading moves the counter past the largest id, so the next record never takes an id that is already there.
 
-const MODEL = new URL("../crates/easyoffice-app/ui/base-model.js", import.meta.url);
+const MODEL = new URL("../crates/consorsoffice-app/ui/base-model.js", import.meta.url);
 
 function loadModel() {
   const host = {};
   loadUiModule(MODEL, host);
-  return host.__EASYOFFICE_BASE_MODEL__;
+  return host.__CONSORSOFFICE_BASE_MODEL__;
 }
 
 const table = (id, records) => ({ id, name: id, fields: [{ id: id + "-f", name: "이름", type: "text" }], records });

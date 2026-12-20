@@ -144,7 +144,7 @@ async function open() {
   await flushAsyncTurns();
   const { document, userClick } = harness;
   // The demo page carries a second tab of its own; the app's page has one tab.
-  harness.host.__EASYOFFICE_SHEET_TAB_STRIP__.render({ document, keys: ["Sheet1"], active: "Sheet1" });
+  harness.host.__CONSORSOFFICE_SHEET_TAB_STRIP__.render({ document, keys: ["Sheet1"], active: "Sheet1" });
   const tabs = () => [...document.querySelectorAll("#sheet-tab-bar .sheet-tab-btn[data-sheet-tab]")];
   const names = () => tabs().map((t) => t.dataset.sheetTab);
   const labels = () => tabs().map((t) => t.textContent);
@@ -184,7 +184,7 @@ async function open() {
   const openBook = async (sheets) => {
     model = { sheets: sheets.map(({ name, cells, ...rest }) => ({ name, cells: Object.entries(cells || {}).map(([ref, raw]) => ({ ref, raw })), ...rest })) };
     const bytes = new TextEncoder().encode("book");
-    const result = await harness.sandbox.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes("book.xlsx", bytes);
+    const result = await harness.sandbox.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes("book.xlsx", bytes);
     await flushAsyncTurns(40);
     assert.equal(result.ok, true);
   };
@@ -275,7 +275,7 @@ test("deleting asks first, turns the references to the sheet into #REF!, and one
   let book = await h.book();
   assert.deepEqual(Object.keys(book), ["첫째"], "the sheet and every store of it are gone");
   assert.equal(book["첫째"].cells.B1, "=#REF!+1");
-  assert.equal(h.host.__EASYOFFICE_SHEET_LAYOUT__.tabColorOf("둘째"), null);
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_LAYOUT__.tabColorOf("둘째"), null);
   await h.history("studio-undo");
   assert.deepEqual(h.names(), ["첫째", "둘째"]);
   book = await h.book();
@@ -486,7 +486,7 @@ test("a copy goes right after its source, keeps formulas as written and takes th
   await h.history("studio-undo");
   await h.history("studio-undo");
   assert.deepEqual(h.names(), ["Sheet1", "Sheet2"]);
-  assert.equal(h.host.__EASYOFFICE_SHEET_LAYOUT__.get("시트 1 (2)"), null);
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_LAYOUT__.get("시트 1 (2)"), null);
 });
 
 test("a copy takes the tables of its source under names of their own and a save sends all of them (PD-224)", async () => {
@@ -504,7 +504,7 @@ test("a copy takes the tables of its source under names of their own and a save 
   assert.deepEqual(book["시트 1 (2)"].tables.map((t) => [t.name, t.range]), [["Sales_2", "A1:B4"]]);
   assert.deepEqual(book.Sheet1.tables.map((t) => t.name), ["Sales"], "the source keeps its name");
   await h.history("studio-undo");
-  assert.equal(h.host.__EASYOFFICE_SHEET_LAYOUT__.get("시트 1 (2)"), null);
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_LAYOUT__.get("시트 1 (2)"), null);
   assert.deepEqual((await h.book()).Sheet1.tables.map((t) => t.name), ["Sales"]);
   // Deleting a sheet takes its tables with it; undo brings them back.
   await h.tabMenu("Sheet2", "delete");
@@ -604,7 +604,7 @@ test("hiding takes the tab away and keeps the sheet; the list brings it back, an
   await h.openBook([{ name: "하나", cells: {} }, { name: "둘", cells: { A1: "hidden data" } }, { name: "셋", cells: {} }]);
   await h.tabMenu("둘", "hide");
   assert.deepEqual(h.names(), ["하나", "셋"]);
-  assert.equal(h.host.__EASYOFFICE_SHEET_LAYOUT__.hiddenOf("둘"), true);
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_LAYOUT__.hiddenOf("둘"), true);
   assert.match(h.status(), /시트 숨김: 둘/);
   // The order keeps the hidden sheet where it was, and the save request carries both.
   const sent = await h.saved();
@@ -621,7 +621,7 @@ test("hiding takes the tab away and keeps the sheet; the list brings it back, an
   h.userClick(dialog.querySelector(".dialog-btn-primary"));
   await flushAsyncTurns(30);
   assert.deepEqual(h.names(), ["하나", "둘", "셋"]);
-  assert.equal(h.host.__EASYOFFICE_SHEET_LAYOUT__.hiddenOf("둘"), false);
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_LAYOUT__.hiddenOf("둘"), false);
   assert.equal((await h.tabMenu("하나", "unhide")).getAttribute("aria-disabled"), "true", "nothing is hidden now");
   await h.history("studio-undo");
   assert.deepEqual(h.names(), ["하나", "셋"]);
@@ -742,7 +742,7 @@ test("a file opens in its own order on its first shown sheet, and the order and 
 test("renaming and deleting a protected sheet, then undo and redo, keep its protection, password digest and layout", async () => {
   const h = await open();
   await h.add();
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   const pwd = { kind: "both", alg: "SHA-512", hash: "OFFLINE-1-1", salt: "S", spin: 1, key: "K" };
   const protect = { on: true, deny: ["formatCells"], ranges: [{ name: "r", sqref: ["B2:B3"], pwd }], pwd };
   layout.setProtect("Sheet2", protect);
@@ -796,7 +796,7 @@ test("a very hidden sheet has no tab, is not offered by 숨기기 취소, and st
     { name: "깊은", cells: { A1: "v" }, hidden: true, veryHidden: true },
   ]);
   assert.deepEqual(h.names(), ["보임"]);
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   assert.equal(layout.veryHiddenOf("깊은"), true);
   assert.equal(layout.veryHiddenOf("숨김"), false);
   await h.tabMenu("보임", "unhide");
@@ -926,7 +926,7 @@ test("a copy brings the names scoped to its source and refers to itself, and the
     { name: "Sheet1", cells: { A1: "1", B1: "=Local" } },
     { name: "Sheet2", cells: { A1: "2" } },
   ]);
-  const namesApi = h.host.__EASYOFFICE_SHEET_NAMES__;
+  const namesApi = h.host.__CONSORSOFFICE_SHEET_NAMES__;
   namesApi.replaceAll([
     { name: "Local", scope: "Sheet1", refersTo: "Sheet1!$A$1:Sheet1!$B$2+Sheet2!$A$1+\"Sheet1!\"" },
     { name: "Global", refersTo: "Sheet1!$A$1" },
@@ -944,11 +944,11 @@ test("a copy brings the names scoped to its source and refers to itself, and the
   await h.history("studio-undo");
   assert.equal(namesApi.getAll().length, 3);
   // A protected structure refuses the dialog and the copy alike.
-  h.host.__EASYOFFICE_SHEET_PROTECT__.setWorkbook({ structure: true, windows: false });
+  h.host.__CONSORSOFFICE_SHEET_PROTECT__.setWorkbook({ structure: true, windows: false });
   const t = h.tab("Sheet1");
   t.dispatchEvent({ type: "contextmenu", target: t, clientX: 40, clientY: 700 });
   assert.equal(h.menu().querySelector('[data-tab-act="move-copy"]').getAttribute("aria-disabled"), "true");
-  h.host.__EASYOFFICE_SHEET_PROTECT__.setWorkbook(null);
+  h.host.__CONSORSOFFICE_SHEET_PROTECT__.setWorkbook(null);
 });
 
 test("the key held as the button goes up decides between a copy and a move, and a move to the same place is no step (PD-209)", async () => {
@@ -992,7 +992,7 @@ test("the key held as the button goes up decides between a copy and a move, and 
 test("a copy of a sheet takes its names with their references moved by the sheet name, never by a part of another name, and is refused when it cannot take them whole (PD-214)", async () => {
   const h = await open();
   await h.openBook([{ name: "시트1", cells: { A1: "1" } }, { name: "Sheet2", cells: { A1: "2" } }]);
-  const namesApi = h.host.__EASYOFFICE_SHEET_NAMES__;
+  const namesApi = h.host.__CONSORSOFFICE_SHEET_NAMES__;
   assert.equal(namesApi.retarget("내시트1!A1+[1]시트1!A1+시트1!A1+'시트1'!B2+\"시트1!x\"", "시트1", "시트1 (2)"), "내시트1!A1+[1]시트1!A1+'시트1 (2)'!A1+'시트1 (2)'!B2+\"시트1!x\"");
   assert.equal(namesApi.retarget("Xsheet1!A1+sheet1!A1+Sheet1_2!A1+Sheet1.x!A1", "Sheet1", "Z"), "Xsheet1!A1+Z!A1+Sheet1_2!A1+Sheet1.x!A1");
   // A definition that would pass its length is refused whole, and so is a list that would pass the limit.
@@ -1042,7 +1042,7 @@ test("the 탭 색 palette sets the colour of the tab it was opened on, 색 없�
   const red = swatches().find((s) => s.title === "#ff0000");
   userClick(red);
   await flushAsyncTurns(40);
-  assert.equal(h.host.__EASYOFFICE_SHEET_LAYOUT__.tabColorOf("Sheet2"), "ff0000");
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_LAYOUT__.tabColorOf("Sheet2"), "ff0000");
   assert.equal(h.tab("Sheet2").style.getPropertyValue("--tab-color"), "#ff0000");
   assert.equal(h.tab("Sheet1").dataset.tabColor, undefined, "only the tab it was opened on");
   assert.equal(document.getElementById("sheet-tab-menu").hidden, true, "the menu closes");
@@ -1054,12 +1054,12 @@ test("the 탭 색 palette sets the colour of the tab it was opened on, 색 없�
   input.value = "#123456";
   input.onchange();
   await flushAsyncTurns(40);
-  assert.equal(h.host.__EASYOFFICE_SHEET_LAYOUT__.tabColorOf("Sheet2"), "123456");
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_LAYOUT__.tabColorOf("Sheet2"), "123456");
   // 색 없음.
   openMenu("Sheet2");
   userClick([...document.querySelectorAll("#sheet-tab-color-panel .sb-hl-palette-actions button")][0]);
   await flushAsyncTurns(40);
-  assert.equal(h.host.__EASYOFFICE_SHEET_LAYOUT__.tabColorOf("Sheet2"), null);
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_LAYOUT__.tabColorOf("Sheet2"), null);
   assert.equal(h.tab("Sheet2").dataset.tabColor, undefined);
   // The same colour again is no step; each of the others is exactly one.
   openMenu("Sheet1");
@@ -1069,9 +1069,9 @@ test("the 탭 색 palette sets the colour of the tab it was opened on, 색 없�
   userClick(swatches().find((s) => s.title === "#00ff00"));
   await flushAsyncTurns(40);
   await h.history("studio-undo");
-  assert.equal(h.host.__EASYOFFICE_SHEET_LAYOUT__.tabColorOf("Sheet1"), null, "one undo takes the colour off, as the second press was no step");
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_LAYOUT__.tabColorOf("Sheet1"), null, "one undo takes the colour off, as the second press was no step");
   await h.history("studio-undo");
-  assert.equal(h.host.__EASYOFFICE_SHEET_LAYOUT__.tabColorOf("Sheet2"), "123456");
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_LAYOUT__.tabColorOf("Sheet2"), "123456");
   assert.equal(h.tab("Sheet2").dataset.tabColor, "123456", "the strip follows the undo");
 });
 
@@ -1086,13 +1086,13 @@ test("a protected workbook structure and a protected sheet keep the tab colour f
   };
   openMenu("Sheet2");
   assert.equal(sub().getAttribute("aria-disabled"), "true", "a protected sheet");
-  assert.equal(await h.host.__EASYOFFICE_SHEET_PROTECT__ && true, true);
+  assert.equal(await h.host.__CONSORSOFFICE_SHEET_PROTECT__ && true, true);
   openMenu("Sheet1");
   assert.equal(sub().getAttribute("aria-disabled"), null);
-  h.host.__EASYOFFICE_SHEET_PROTECT__.setWorkbook({ structure: true, windows: false });
+  h.host.__CONSORSOFFICE_SHEET_PROTECT__.setWorkbook({ structure: true, windows: false });
   openMenu("Sheet1");
   assert.equal(sub().getAttribute("aria-disabled"), "true", "a protected structure");
-  h.host.__EASYOFFICE_SHEET_PROTECT__.setWorkbook(null);
+  h.host.__CONSORSOFFICE_SHEET_PROTECT__.setWorkbook(null);
 });
 
 test("the keyboard reaches the 탭 색 palette: Right opens it, the arrows move in it, Left and Escape go back to the item (PD-229)", async () => {
@@ -1152,7 +1152,7 @@ test("copying a sheet rewrites structured references on the copy to the copied t
     },
     { name: "Sheet2", cells: { A1: "=SUM(Sheet1!A2:A3)+SUM(표1[단가])" } },
   ]);
-  h.host.__EASYOFFICE_SHEET_NAMES__.replaceAll([
+  h.host.__CONSORSOFFICE_SHEET_NAMES__.replaceAll([
     { name: "LocalTotal", scope: "Sheet1", refersTo: "=SUM(표1[단가])" },
     { name: "GlobalTotal", refersTo: "=SUM(표1[단가])" },
   ]);
@@ -1165,7 +1165,7 @@ test("copying a sheet rewrites structured references on the copy to the copied t
   // Source sheet, other sheet, and workbook-scoped name still point at 표1.
   assert.equal(book.Sheet1.cells.D1, "=SUM(표1[단가])+COUNTA(표1)");
   assert.equal(book.Sheet2.cells.A1, "=SUM(Sheet1!A2:A3)+SUM(표1[단가])");
-  const defs = h.host.__EASYOFFICE_SHEET_NAMES__.getAll();
+  const defs = h.host.__CONSORSOFFICE_SHEET_NAMES__.getAll();
   assert.equal(defs.find((d) => d.scope === "시트 1 (2)")?.refersTo, "=SUM(표1_2[단가])");
   assert.equal(defs.find((d) => !d.scope && d.name === "GlobalTotal")?.refersTo, "=SUM(표1[단가])");
   await h.history("studio-undo");
@@ -1311,7 +1311,7 @@ test("tab menu 모든 시트 선택 and 시트 그룹 해제, grouped 색/이동
   const red = [...h.document.querySelectorAll("#sheet-tab-color-panel .sb-hl-swatch")].find((s) => s.title === "#ff0000");
   h.userClick(red);
   await flushAsyncTurns(30);
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   assert.equal(layout.tabColorOf("S1"), "ff0000");
   assert.equal(layout.tabColorOf("S2"), "ff0000");
   assert.equal(layout.tabColorOf("S3"), null);
@@ -1377,11 +1377,11 @@ test("tab menu 모든 시트 선택 and 시트 그룹 해제, grouped 색/이동
   assert.deepEqual(groupedAttr(), [], "opening another file resets sheet group state");
   assert.deepEqual(selected(), ["N1"]);
   await h.tabMenu("N1", "select-all");
-  assert.equal(h.host.__EASYOFFICE_SHEET_TAB_STRIP__.isGrouped(), true);
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_TAB_STRIP__.isGrouped(), true);
   h.host.confirm = () => true;
   h.userClick(h.document.querySelector("[data-window-close]"));
   await flushAsyncTurns(30);
-  assert.equal(h.host.__EASYOFFICE_SHEET_TAB_STRIP__.isGrouped(), false, "closing window clears sheet group state");
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_TAB_STRIP__.isGrouped(), false, "closing window clears sheet group state");
 });
 
 test("grouped Ctrl+drag copy, tab menu focus restore, rename guard/preserve, and delete rollback/redo (PD-346)", async () => {
@@ -1451,7 +1451,7 @@ test("grouped Ctrl+drag copy, tab menu focus restore, rename guard/preserve, and
   assert.deepEqual(h.names(), ["S1", "S2", "S3"]);
 
   // 4. Multi-sheet delete with CF rules + Undo -> Redo -> Undo, and failure rollback preserves definedNames.
-  h.host.__EASYOFFICE_SHEET_NAMES__.replaceAll([{ name: "N_S1", refersTo: "S1!$A$1" }], true);
+  h.host.__CONSORSOFFICE_SHEET_NAMES__.replaceAll([{ name: "N_S1", refersTo: "S1!$A$1" }], true);
   h.userClick(h.tab("S1"));
   await flushAsyncTurns(20);
   shiftS2.dispatchEvent({ type: "mousedown", target: shiftS2, button: 0, bubbles: true, cancelable: true, shiftKey: true });
@@ -1464,7 +1464,7 @@ test("grouped Ctrl+drag copy, tab menu focus restore, rename guard/preserve, and
   userClickOk(h, "sheet-tab-delete-dialog");
   await flushAsyncTurns(30);
   assert.deepEqual(h.names(), ["S1", "S2", "S3"], "refused multi-sheet delete keeps all sheets");
-  assert.equal(h.host.__EASYOFFICE_SHEET_NAMES__.getAll()[0]?.refersTo, "S1!$A$1", "definedNames restored on refusal");
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_NAMES__.getAll()[0]?.refersTo, "S1!$A$1", "definedNames restored on refusal");
   h.engine.state.refuse = "";
 
   // Now allow deletion -> S3 survives with CF rule rewritten -> Undo -> Redo -> Undo.
@@ -1472,10 +1472,10 @@ test("grouped Ctrl+drag copy, tab menu focus restore, rename guard/preserve, and
   userClickOk(h, "sheet-tab-delete-dialog");
   await flushAsyncTurns(30);
   assert.deepEqual(h.names(), ["S3"]);
-  assert.equal(h.host.__EASYOFFICE_SHEET_RULES__.get("S3").cf[0].formula, "=#REF!+#REF!>0");
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_RULES__.get("S3").cf[0].formula, "=#REF!+#REF!>0");
   await h.history("studio-undo");
   assert.deepEqual(h.names(), ["S1", "S2", "S3"]);
-  assert.equal(h.host.__EASYOFFICE_SHEET_RULES__.get("S3").cf[0].formula, "=S1!A1+S2!A1>0");
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_RULES__.get("S3").cf[0].formula, "=S1!A1+S2!A1>0");
   await h.history("studio-redo");
   assert.deepEqual(h.names(), ["S3"]);
   await h.history("studio-undo");
@@ -1483,7 +1483,7 @@ test("grouped Ctrl+drag copy, tab menu focus restore, rename guard/preserve, and
 
   // 5. Direct createSheetTabs check: can(hidden).copy === false, and rename preserves active group via renameInGroup.
   let restored = null;
-  const localStrip = h.host.__EASYOFFICE_SHEET_TAB_STRIP__;
+  const localStrip = h.host.__CONSORSOFFICE_SHEET_TAB_STRIP__;
   const store = { S1: {}, S2: {}, S3: {} };
   let curActive = "S1";
   const fakeHistory = {
@@ -1491,7 +1491,7 @@ test("grouped Ctrl+drag copy, tab menu focus restore, rename guard/preserve, and
     current: () => ({ scope: "sheet", activeSheetName: curActive, activeSheetCellRef: "A1", sheetColumnWidths: {}, sheetRules: {}, sheetLayout: {}, sheetOrder: ["S1", "S2", "S3"], sheetRowCounts: {}, definedNames: [] }),
     commit: () => {},
   };
-  const tabsApi = h.host.__EASYOFFICE_CREATE_SHEET_TABS__({
+  const tabsApi = h.host.__CONSORSOFFICE_CREATE_SHEET_TABS__({
     document,
     sheetDataStore: store,
     sheetStoreHelpers: {

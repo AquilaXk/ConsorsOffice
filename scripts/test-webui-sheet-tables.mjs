@@ -22,7 +22,7 @@ const sales = (name = "Sales", range = "A1:C4") => ({
 
 test("the layout keeps the tables as the engine sent them and an empty one is no layout", async () => {
   const { host } = await createWorkspaceHarness();
-  const layout = host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
   layout.replaceAll({ S: { tables: [sales()] } });
   assert.deepEqual(layout.getAll(), { S: { tables: [sales()] } });
   assert.deepEqual(layout.tablesOf("S"), [sales()]);
@@ -37,7 +37,7 @@ test("the layout keeps the tables as the engine sent them and an empty one is no
 
 test("a copy of the tables gets the next free names and keeps the rest", async () => {
   const { host } = await createWorkspaceHarness();
-  const layout = host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
   const all = { A: { tables: [sales("Sales"), sales("sales_2", "E1:G4")] } };
   const copy = layout.copiedTables(all.A.tables, all);
   assert.deepEqual(copy.map((t) => t.name), ["Sales_3", "sales_2_2"]);
@@ -50,8 +50,8 @@ const payload = (name, range) => ({ name, range, header: true, totals: false, co
 
 test("the tables of a sheet go to the engine with their names and columns, next to the merges", async () => {
   const { host } = await createWorkspaceHarness();
-  const spill = host.__EASYOFFICE_SHEET_SPILL__;
-  const layout = host.__EASYOFFICE_SHEET_LAYOUT__;
+  const spill = host.__CONSORSOFFICE_SHEET_SPILL__;
+  const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
   layout.replaceAll({ S: { merges: ["E1:F1"], tables: [sales("A", "A1:C4"), sales("B", "H2:J5")] } });
   assert.deepEqual(spill.blockerPayload("tables", "S", layout), [payload("A", "A1:C4"), payload("B", "H2:J5")]);
   assert.deepEqual(spill.blockerPayload("merges", "S", layout), ["E1:F1"]);
@@ -74,7 +74,7 @@ function sessionStore(sandbox, answers) {
     if (body.sessionAction === "apply") return { session: "s1", changed: [], circular: false, recomputed: 0 };
     throw new Error("unexpected " + body.sessionAction);
   };
-  const store = sandbox.__EASYOFFICE_CREATE_SHEET_STORE__({
+  const store = sandbox.__CONSORSOFFICE_CREATE_SHEET_STORE__({
     invokeIpc,
     normalizeFormattedNumericCell: (v) => v,
     tokenizeFormulaStringLiterals: () => [],
@@ -85,7 +85,7 @@ function sessionStore(sandbox, answers) {
 
 test("a session is told the tables before the cells, once per change, and folds the blocked array into the model", async () => {
   const { host, sandbox } = await createWorkspaceHarness();
-  const layout = host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
   let blocked = false;
   const { store, calls } = sessionStore(sandbox, {
     tables: () => ({
@@ -131,7 +131,7 @@ const named = (columns) => ({ ...sales("Sales", "A1:C4"), columns });
 
 test("a header cell with new text renames its column once, after the first look", async () => {
   const { host } = await createWorkspaceHarness();
-  const layout = host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
   layout.replaceAll({ S: { tables: [named(["Region", "Q1", "Q2"])] } });
   const cells = { A1: entry("Region"), B1: entry("Q1"), C1: entry("Q2") };
   assert.deepEqual(layout.tableColumnRenames({ S: cells }), [], "the first look is the baseline");
@@ -156,7 +156,7 @@ test("a header cell with new text renames its column once, after the first look"
 
 test("a header that is empty, a formula, a taken name or too long is left to the engine", async () => {
   const { host } = await createWorkspaceHarness();
-  const layout = host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
   layout.replaceAll({ S: { tables: [named(["Region", "Q1", "Q2"])] } });
   const cells = { A1: entry("Region"), B1: entry("Q1"), C1: entry("Q2") };
   layout.tableColumnRenames({ S: cells });
@@ -174,12 +174,12 @@ test("a header that is empty, a formula, a taken name or too long is left to the
 
 test("the page takes the engine's rewrite of the formulas and then names the column", async () => {
   const { host, sandbox } = await createWorkspaceHarness();
-  const layout = host.__EASYOFFICE_SHEET_LAYOUT__;
-  const names = host.__EASYOFFICE_SHEET_NAMES__;
+  const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
+  const names = host.__CONSORSOFFICE_SHEET_NAMES__;
   layout.replaceAll({ S: { tables: [named(["Region", "Q1", "Q2"])] } });
   names.replaceAll([{ name: "Qs", refersTo: "Sales[Q1]" }]);
   const calls = [];
-  const store = sandbox.__EASYOFFICE_CREATE_SHEET_STORE__({
+  const store = sandbox.__CONSORSOFFICE_CREATE_SHEET_STORE__({
     invokeIpc: async (command, payload) => {
       calls.push(JSON.parse(payload));
       return { rewrites: [{ sheet: "S", cell: "E1", text: "=SUM(Sales[[Q 1]])" }], names: [{ name: "Qs", refersTo: "Sales[[Q 1]]" }] };
@@ -198,7 +198,7 @@ test("the page takes the engine's rewrite of the formulas and then names the col
   assert.deepEqual(layout.tablesOf("S")[0].columns, ["Region", "Q 1", "Q2"]);
   assert.equal(names.getAll()[0].refersTo, "Sales[[Q 1]]");
   // An answer the engine refused leaves the column and the formulas alone.
-  const failing = sandbox.__EASYOFFICE_CREATE_SHEET_STORE__({
+  const failing = sandbox.__CONSORSOFFICE_CREATE_SHEET_STORE__({
     invokeIpc: async () => {
       throw new Error("refused");
     },
@@ -213,10 +213,10 @@ test("the page takes the engine's rewrite of the formulas and then names the col
 
 test("one undo of a header edit gives back the header, the column name and the formulas, and redo does it again (PD-221, PD-225)", async () => {
   const { host, sandbox } = await createWorkspaceHarness();
-  const layout = host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
   layout.replaceAll({ S: { tables: [named(["Region", "Q1", "Q2"])] } });
   // The engine's rewrite, as the page asks for it: the old column name becomes the new one in the formulas.
-  const store = sandbox.__EASYOFFICE_CREATE_SHEET_STORE__({
+  const store = sandbox.__CONSORSOFFICE_CREATE_SHEET_STORE__({
     invokeIpc: async (command, payload) => {
       const body = JSON.parse(payload);
       const rewrites = body.formulas
@@ -229,7 +229,7 @@ test("one undo of a header edit gives back the header, the column name and the f
   });
   const sheets = { S: { A1: entry("Region"), B1: entry("Q1"), C1: entry("Q2"), E1: entry("6", "=SUM(Sales[Q1])") } };
   const steps = [];
-  const history = host.__EASYOFFICE_CREATE_SHEET_HISTORY__({
+  const history = host.__CONSORSOFFICE_CREATE_SHEET_HISTORY__({
     sheetDataStore: sheets,
     sheetRowCounts: {},
     getActiveModule: () => "SHEET",

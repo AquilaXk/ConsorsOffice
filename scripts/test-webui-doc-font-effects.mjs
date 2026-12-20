@@ -8,9 +8,9 @@ import { createRunHarness, rangeOf, p } from "./test-support/doc-run-harness.mjs
 
 const byId = (h, id) => h.document.getElementById(id);
 const fire = (el, type = "change") => el.dispatchEvent({ type, target: el, bubbles: true });
-const savedRuns = (h) => h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor).flatMap((b) => b.runs || []);
+const savedRuns = (h) => h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor).flatMap((b) => b.runs || []);
 const apply = (h) => h.userClick(byId(h, "btn-doc-font-apply"));
-const FX = (h) => h.host.__EASYOFFICE_DOC_TEXT_FX__;
+const FX = (h) => h.host.__CONSORSOFFICE_DOC_TEXT_FX__;
 
 async function openDialog(h, { whole = false } = {}) {
   const node = h.blocks[0].childNodes[0].nodeType === 3 ? h.blocks[0].childNodes[0] : h.blocks[0].childNodes[0].childNodes[0];

@@ -88,7 +88,7 @@ export const copilotPd528Steps = [
         ins.textContent = "수정";
         p.appendChild(ins);
       }
-      window.__EASYOFFICE_PAGES_UI__?.sync?.("DOC");
+      window.__CONSORSOFFICE_PAGES_UI__?.sync?.("DOC");
     });
     await page.waitForSelector("#copilot-pages-row:not([hidden])");
     const pagesBadge = await page.locator("#copilot-pages-badge").textContent();

@@ -29,14 +29,14 @@ tmp/
 *.local.md
 
 # Tauri build-time schema output
-crates/easyoffice-desktop/gen/
+crates/consorsoffice-desktop/gen/
 
 # Tauri build-time generated permission schemas
-crates/easyoffice-desktop/permissions/
+crates/consorsoffice-desktop/permissions/
 
 # hwp-studio overlay: npm dependencies and the generated editor bundle (PD-081)
 apps/hwp-studio/node_modules/
-crates/easyoffice-app/ui/hwp-studio/
+crates/consorsoffice-app/ui/hwp-studio/
 
 # Quick Look extension (PD-140): its own Cargo target directory
 apps/quicklook/rust/target/

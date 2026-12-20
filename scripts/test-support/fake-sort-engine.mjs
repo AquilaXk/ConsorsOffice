@@ -2,4 +2,4 @@
 import { fileURLToPath } from "node:url";
 import { loadUiModule } from "./load-ui-module.mjs";
 
-export const fakeSortEngine = loadUiModule(fileURLToPath(new URL("./offline-sort.js", import.meta.url)), {}).__EASYOFFICE_OFFLINE_SORT__;
+export const fakeSortEngine = loadUiModule(fileURLToPath(new URL("./offline-sort.js", import.meta.url)), {}).__CONSORSOFFICE_OFFLINE_SORT__;

@@ -15,7 +15,7 @@ const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 async function scrollRun(page, withSparklines) {
   return page.evaluate(
     async ({ rows, step, withSparklines: on }) => {
-      const spark = window.__EASYOFFICE_SHEET_SPARK__;
+      const spark = window.__CONSORSOFFICE_SHEET_SPARK__;
       const viewport = document.getElementById("sheet-viewport");
       viewport.scrollTop = 0;
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -90,7 +90,7 @@ try {
   await page.evaluate((rows) => {
     const items = Array.from({ length: rows }, (_, i) => [`Sheet1!A${i + 1}:H${i + 1}`, `J${i + 1}`]);
     const group = { kind: "line", weight: 0.75, empty: "zero", markers: true, high: true, colors: ["376092", "d00000", "000000", "d00000", "d00000", "d00000", "d00000", "d00000"], items };
-    window.__EASYOFFICE_SHEET_LAYOUT__.setSparklines("Sheet1", { groups: [group], kept: [], rejected: 0 });
+    window.__CONSORSOFFICE_SHEET_LAYOUT__.setSparklines("Sheet1", { groups: [group], kept: [], rejected: 0 });
     document.getElementById("sheet-viewport").scrollTop = 0;
   }, ROWS);
   await page.waitForTimeout(500);

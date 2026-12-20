@@ -6,11 +6,11 @@
 use consorsoffice_formats::checked_svg_text;
 use std::sync::Arc;
 
-#[path = "../../../../crates/easyoffice-desktop/src/raster_budget.rs"]
+#[path = "../../../../crates/consorsoffice-desktop/src/raster_budget.rs"]
 #[allow(dead_code)]
 mod budget;
 
-#[path = "../../../../crates/easyoffice-desktop/src/svg_budget.rs"]
+#[path = "../../../../crates/consorsoffice-desktop/src/svg_budget.rs"]
 #[allow(dead_code)]
 pub mod svg_budget;
 

@@ -9,7 +9,7 @@ import { createSelection, rangeOf } from "./test-support/doc-run-harness.mjs";
 import { makeFixtureFile, pickFile } from "./test-support/fixture-files.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const readUi = (rel) => fs.readFileSync(path.join(REPO, "crates/easyoffice-app/ui", rel), "utf8");
+const readUi = (rel) => fs.readFileSync(path.join(REPO, "crates/consorsoffice-app/ui", rel), "utf8");
 const readHwp = (rel) => fs.readFileSync(path.join(REPO, "apps/hwp-studio", rel), "utf8");
 
 function parseHexColor(hex) {
@@ -162,7 +162,7 @@ test("PD-361: START and CONV keep a minimal 5-menu chrome and clear docFlavor ac
 test("PD-361: SHEET uses spreadsheet labels, BOARD omits duplicate zoom chrome, and toolbar scroller wraps wide toolbars", async () => {
   const sheet = await createWorkspaceHarness({ search: "?module=SHEET&win=w-pd361-sheet" });
   await flushAsyncTurns(10);
-  const totalsMod = sheet.host.__EASYOFFICE_SHEET_TABLE_TOTALS__;
+  const totalsMod = sheet.host.__CONSORSOFFICE_SHEET_TABLE_TOTALS__;
   const fnLabels = Object.fromEntries(totalsMod.FUNCTIONS.map(([id, label]) => [id, label]));
   assert.equal(fnLabels.max, "최대");
   assert.equal(fnLabels.min, "최소");
@@ -250,12 +250,12 @@ test("PD-361: SHEET uses spreadsheet labels, BOARD omits duplicate zoom chrome, 
   await flushAsyncTurns(6);
   assert.equal(sheet.document.getElementById("status-command-feedback").textContent, "기호 삽입 완료 (※)");
 
-  const docSetup = doc.host.__EASYOFFICE_DOC_PAGE_SETUP_CORE__;
+  const docSetup = doc.host.__CONSORSOFFICE_DOC_PAGE_SETUP_CORE__;
   assert.match(docSetup.violation({ width: 11906, height: 16838, top: 8000, bottom: 9000, left: 1000, right: 1000, header: 500, footer: 500 }, "DOC", true), /머리말·꼬리말/);
   let pageSetupErr = "";
   editor.dataset.eoDocFlavor = "pages";
   editor.dataset.eoPage = "11906,16838,1000,1000,1000,11500,500,500";
-  const psApi = doc.host.__EASYOFFICE_CREATE_DOC_PAGE_SETUP__({
+  const psApi = doc.host.__CONSORSOFFICE_CREATE_DOC_PAGE_SETUP__({
     document: doc.document,
     activeMod: () => "DOC",
     setFeedback: (msg) => { pageSetupErr = String(msg || ""); },
@@ -328,9 +328,9 @@ test("PD-361: SHEET font preview caps oversized pt, fits narrow containers, and 
   let dlgOpen = false;
   sheet.host.getComputedStyle = () => ({ paddingLeft: "10px", paddingRight: "10px", paddingTop: "4px", paddingBottom: "4px" });
   try {
-    const numfmtUi = sheet.host.__EASYOFFICE_CREATE_SHEET_NUMFMT_UI__;
+    const numfmtUi = sheet.host.__CONSORSOFFICE_CREATE_SHEET_NUMFMT_UI__;
     assert.equal(typeof numfmtUi, "function");
-    const kit = sheet.host.__EASYOFFICE_CREATE_SHEET_DIALOG_KIT__(sheet.document);
+    const kit = sheet.host.__CONSORSOFFICE_CREATE_SHEET_DIALOG_KIT__(sheet.document);
     let refreshedAfterOpen = false;
     let wasOpenDuringRefresh = false;
     const api = numfmtUi({
@@ -615,7 +615,7 @@ test("The Pages format sidebar has the product's structure and its controls form
   const spaced = editor.querySelector('[data-eo-spacing="22"]');
   assert.ok(spaced, "문자 간격 10% of the 11 pt Pages default is 22 twips");
   assert.equal(spaced.style.letterSpacing, "1.467px");
-  const savedRun = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor).flatMap((b) => b.runs || []).find((r) => r.letterSpacingTwips);
+  const savedRun = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor).flatMap((b) => b.runs || []).find((r) => r.letterSpacingTwips);
   assert.equal(savedRun?.letterSpacingTwips, 22, "the run is saved with its spacing");
   select();
   charSpacing.value = "999999";
@@ -712,7 +712,7 @@ test("The page setup dialog shows each product's own items and words", async () 
   assert.deepEqual(sidePair(), ["안쪽", "바깥쪽"]);
   byId("btn-doc-ps-apply").click();
   await flushAsyncTurns(4);
-  const setup = h.host.__EASYOFFICE_DOC_PAGE_SETUP_CORE__.parse(byId("doc-editor").dataset.eoPage);
+  const setup = h.host.__CONSORSOFFICE_DOC_PAGE_SETUP_CORE__.parse(byId("doc-editor").dataset.eoPage);
   assert.deepEqual([setup.binding, setup.gutter], [1, 0], "facing pages is the duplex binding with no gutter");
   await openDialog();
   assert.equal(byId("doc-ps-facing").checked, true);

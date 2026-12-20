@@ -10,8 +10,8 @@ import { demoHtml, openDemoWorkbook } from "./test-support/demo-fixtures.mjs";
 
 async function openSheet() {
   const { sandbox } = await createWebUiDom();
-  const cat = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "SHEET",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -36,7 +36,7 @@ async function openSheet() {
 
 async function load(h, model, name) {
   const bytes = new TextEncoder().encode("EOFIXTURE:" + JSON.stringify(model));
-  const res = await h.host.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes(name, bytes);
+  const res = await h.host.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes(name, bytes);
   await flushAsyncTurns(12);
   assert.equal(res.ok, true);
 }
@@ -95,7 +95,7 @@ test("수식 > 계산 옵션 menu items, aria-checked state, and manual sheet/wo
   // Switch to 수동.
   h.userClick(doc.querySelector('.md-item[data-sheet-act="calc-manual"]'));
   await flushAsyncTurns(10);
-  assert.equal(h.host.__EASYOFFICE_SHEET_CALC_OPTIONS__.isManual(), true);
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_CALC_OPTIONS__.isManual(), true);
   assert.equal(checkedOf("calc-manual"), "true");
   assert.equal(checkedOf("calc-auto"), "false");
 
@@ -112,7 +112,7 @@ test("수식 > 계산 옵션 menu items, aria-checked state, and manual sheet/wo
   assert.equal(doc.querySelector('#pane-sheet td[data-cell="B1"]').textContent, "20");
 
   // Shift+F9 (시트 계산): active Sheet1 formulas update (B1=60, D1=Manual), Sheet2!A1 stays at 11.
-  const store = h.host.__EASYOFFICE_WORKSPACE_API__.sheetDataStore ?? null;
+  const store = h.host.__CONSORSOFFICE_WORKSPACE_API__.sheetDataStore ?? null;
   const vp = doc.getElementById("sheet-viewport");
   vp.dispatchEvent({ type: "keydown", key: "F9", shiftKey: true, ctrlKey: false, metaKey: false, altKey: false });
   await flushAsyncTurns(12);
@@ -132,11 +132,11 @@ test("수식 > 계산 옵션 menu items, aria-checked state, and manual sheet/wo
   h.userClick(doc.querySelector('.md-item[data-sheet-act="calc-auto"]'));
   await flushAsyncTurns(10);
   assert.equal(checkedOf("calc-auto"), "true");
-  assert.equal(h.host.__EASYOFFICE_SHEET_CALC_OPTIONS__.isManual(), false);
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_CALC_OPTIONS__.isManual(), false);
   // Undo back to 수동!
   h.userClick(doc.querySelector('.md-item[data-studio-menu-cmd="studio-undo"]'));
   await flushAsyncTurns(12);
-  assert.equal(h.host.__EASYOFFICE_SHEET_CALC_OPTIONS__.isManual(), true);
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_CALC_OPTIONS__.isManual(), true);
   assert.equal(checkedOf("calc-manual"), "true");
   void store;
 });
@@ -179,8 +179,8 @@ test("calcOptions round-trips through open, save, and iterative circular converg
 
   // Workbook without calcOptions resets state back to default automatic.
   await load(h, { sheets: [{ name: "Sheet1", cells: [{ ref: "A1", raw: "1" }] }] }, "plain.xlsx");
-  assert.equal(h.host.__EASYOFFICE_SHEET_CALC_OPTIONS__.get(), null);
-  assert.equal(h.host.__EASYOFFICE_SHEET_CALC_OPTIONS__.isManual(), false);
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_CALC_OPTIONS__.get(), null);
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_CALC_OPTIONS__.isManual(), false);
   const savedPlain = await save(h, converts);
   assert.equal(savedPlain.calcOptions, undefined);
 });

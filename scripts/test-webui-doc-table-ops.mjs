@@ -73,7 +73,7 @@ test("a selection of cells merges into one cell with colspan and rowspan that th
   assert.equal(merged.rowSpan, 2);
   assert.equal(merged.textContent, "abde");
   assert.deepEqual(rowsOf(t.table).map((tr) => tr.children.length), [2, 1, 3]);
-  const block = t.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(t.editor).find((b) => b.type === "table");
+  const block = t.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(t.editor).find((b) => b.type === "table");
   assert.deepEqual(block.merges, [{ row: 0, col: 0, rowSpan: 2, colSpan: 2 }]);
   t.caretIn(0, 0);
   await t.run("table-split");

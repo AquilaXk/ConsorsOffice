@@ -8,7 +8,7 @@ import { readText } from "./test-support/read-text.mjs";
 
 // PD-098 step 4c: the PDF studio and the converter wear rhwp-studio's classes and tokens.
 
-const UI_DIR = new URL("../crates/easyoffice-app/ui/", import.meta.url);
+const UI_DIR = new URL("../crates/consorsoffice-app/ui/", import.meta.url);
 const read = (name) => readText(fileURLToPath(new URL(name, UI_DIR)));
 
 test("the PDF toolbar is an rhwp toolbar: icon-above-label buttons, sb-* fields, no legacy button classes", async () => {

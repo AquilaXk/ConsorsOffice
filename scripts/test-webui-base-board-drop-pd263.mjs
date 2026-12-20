@@ -6,8 +6,8 @@ import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs
 // Board view (PD-263): the cards are grouped by a select or multi-select field only, so a drop never writes to the
 // title field; a drop on the card's own column changes nothing; a multi-select card keeps its other tags.
 
-const MODEL = new URL("../crates/easyoffice-app/ui/base-model.js", import.meta.url);
-const STUDIO = new URL("../crates/easyoffice-app/ui/base-studio.js", import.meta.url);
+const MODEL = new URL("../crates/consorsoffice-app/ui/base-model.js", import.meta.url);
+const STUDIO = new URL("../crates/consorsoffice-app/ui/base-studio.js", import.meta.url);
 
 async function openBoard() {
   const { document, host } = await createWorkspaceHarness();
@@ -20,7 +20,7 @@ async function openBoard() {
   stage.appendChild(root);
   root.hidden = false;
   const log = { undo: 0 };
-  const studio = host.__EASYOFFICE_CREATE_BASE_STUDIO__({
+  const studio = host.__CONSORSOFFICE_CREATE_BASE_STUDIO__({
     document,
     rootEl: root,
     invokeIpc: () => null,

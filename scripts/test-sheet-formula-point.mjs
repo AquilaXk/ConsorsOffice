@@ -7,10 +7,10 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 // the reference's own tests (`reference-absolute.spec.ts`, `formula-editor-helpers.spec.ts`), with the offsets counted in the
 // text with its `=`.
 
-const ui = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const ui = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 const env = {};
 for (const name of ["sheet-refs.js", "sheet-ref-tokens.js", "sheet-table-totals.js", "sheet-formula-point.js"]) loadUiModule(ui(name), env);
-const P = env.__EASYOFFICE_SHEET_FORMULA_POINT__;
+const P = env.__CONSORSOFFICE_SHEET_FORMULA_POINT__;
 
 const f4 = (text, caret = text.length) => P.cycleRef(text, caret);
 

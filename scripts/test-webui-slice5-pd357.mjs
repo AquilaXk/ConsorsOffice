@@ -131,7 +131,7 @@ test("DOC: sup/sub/strike style bar, Korean IME physical Equal shortcut, paragra
   await flushAsyncTurns(4);
 
   // 3. Paragraph spacing 0..400pt clamping + save-payload -> openDocumentFromBytes roundtrip
-  const helper = h.host.__EASYOFFICE_DOC_TABLE_RUNS__;
+  const helper = h.host.__CONSORSOFFICE_DOC_TABLE_RUNS__;
   assert.ok(helper);
   const beforeInput = $(h.document, "doc-space-before-input");
   const afterInput = $(h.document, "doc-space-after-input");
@@ -157,7 +157,7 @@ test("DOC: sup/sub/strike style bar, Korean IME physical Equal shortcut, paragra
     '<td>Plain <a href="https://example.org" data-eo-link="true">Link</a></td>' +
     "</tr></tbody></table>";
 
-  const blocks = h.host.__EASYOFFICE_SAVE_PAYLOAD__?.collectDocBlocks?.(editor);
+  const blocks = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__?.collectDocBlocks?.(editor);
   assert.ok(Array.isArray(blocks) && blocks.length >= 2);
   assert.equal(blocks[0].spaceBeforeTwips, 360);
   assert.equal(blocks[0].spaceAfterTwips, 480);
@@ -185,7 +185,7 @@ test("DOC: sup/sub/strike style bar, Korean IME physical Equal shortcut, paragra
     blocks,
     warnings: [],
   };
-  const openRes = await h.host.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes("slice5-doc.docx", new Uint8Array([80, 75, 3, 4]));
+  const openRes = await h.host.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes("slice5-doc.docx", new Uint8Array([80, 75, 3, 4]));
   assert.equal(openRes.ok, true);
   await flushAsyncTurns(6);
 
@@ -206,8 +206,8 @@ test("SLIDE: clipboard Cut/Copy/Paste/Duplicate + 1-step undo, editable isolatio
   switchModule(h.document, "SLIDE");
   await flushAsyncTurns(6);
 
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
-  const ctxMenu = h.host.__EASYOFFICE_SLIDE_CONTEXT_MENU__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
+  const ctxMenu = h.host.__CONSORSOFFICE_SLIDE_CONTEXT_MENU__;
   assert.ok(canvas && ctxMenu);
 
   // Multi-line presenter notes preserves newlines and ignores canvas Ctrl+D/X/C
@@ -320,8 +320,8 @@ test("Cross-module Ctrl+F search works in SLIDE, PDF (multi-page + AcroForm), an
   // 1. SLIDE search across title/canvas shape/notes
   switchModule(h.document, "SLIDE");
   await flushAsyncTurns(6);
-  const hooks = h.host.__EASYOFFICE_MODULE_FIND_HOOKS__;
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const hooks = h.host.__CONSORSOFFICE_MODULE_FIND_HOOKS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   h.userClick($(h.document, "btn-add-slide"));
   h.userClick($(h.document, "btn-add-slide"));
   hooks.switchSlide(0);
@@ -372,7 +372,7 @@ test("Cross-module Ctrl+F search works in SLIDE, PDF (multi-page + AcroForm), an
     pdfForm: { hasAcroForm: true, applicant: "홍길동", department: "법무팀", fieldCount: 1, fields: [{ name: "담당자", value: "김철수" }] },
     warnings: [],
   };
-  const pdfOpenRes = await h.host.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes("multi.pdf", new Uint8Array([37, 80, 68, 70, 45]));
+  const pdfOpenRes = await h.host.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes("multi.pdf", new Uint8Array([37, 80, 68, 70, 45]));
   assert.equal(pdfOpenRes.ok, true);
   await flushAsyncTurns(6);
 
@@ -393,7 +393,7 @@ test("Cross-module Ctrl+F search works in SLIDE, PDF (multi-page + AcroForm), an
   // 3. BOARD search selects node/connector and pans viewport to center
   switchModule(h.document, "BOARD");
   await flushAsyncTurns(6);
-  const board = h.host.__EASYOFFICE_BASE_BOARD_HOST__.getBoardStudio();
+  const board = h.host.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio();
   const nearNode = board.addNode({ kind: "shape", x: 100, y: 100, w: 140, h: 70, text: "기준 노드" });
   const offNode = board.addNode({ kind: "shape", x: 2400, y: 1600, w: 180, h: 90, text: "원거리 아키텍처 노드" });
   const addedConn = board.addConnector({ fromId: nearNode.id, toId: offNode.id, label: "데이터 흐름" });
@@ -419,9 +419,9 @@ test("BASE import: new/append/replace with 1-step undo, type inference, CSV form
   switchModule(h.document, "BASE");
   await flushAsyncTurns(6);
 
-  const imp = h.host.__EASYOFFICE_BASE_IMPORT__;
-  const model = h.host.__EASYOFFICE_BASE_MODEL__;
-  const baseStudio = h.host.__EASYOFFICE_BASE_BOARD_HOST__.getBaseStudio();
+  const imp = h.host.__CONSORSOFFICE_BASE_IMPORT__;
+  const model = h.host.__CONSORSOFFICE_BASE_MODEL__;
+  const baseStudio = h.host.__CONSORSOFFICE_BASE_BOARD_HOST__.getBaseStudio();
   assert.ok(imp && model && baseStudio);
 
   // Neutralization preserves strict negative numbers but prefixes formula-leading strings
@@ -535,8 +535,8 @@ test("BOARD: contextual selection style bar, multi-node/connector clipboard + of
   switchModule(h.document, "BOARD");
   await flushAsyncTurns(6);
 
-  const board = h.host.__EASYOFFICE_BASE_BOARD_HOST__.getBoardStudio();
-  const barApi = h.host.__EASYOFFICE_BOARD_STYLE_BAR__;
+  const board = h.host.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio();
+  const barApi = h.host.__CONSORSOFFICE_BOARD_STYLE_BAR__;
   assert.ok(board && barApi);
 
   const styleBar = $(h.document, "board-style-bar");
@@ -624,7 +624,7 @@ test("Regression: DOC multi-para table cell links, trailing <br>, and wrapper fo
     '<td><p><b>First</b></p><p><a href="https://example.org/p2" data-eo-link="1">Second</a></p></td>' +
     "</tr></tbody></table>";
 
-  const blocks = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor, {});
+  const blocks = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor, {});
   const tbl = blocks.find((b) => b.type === "table");
   assert.ok(tbl);
   assert.equal(tbl.rows[0][0].text, "WrapText");
@@ -639,7 +639,7 @@ test("Regression: DOC multi-para table cell links, trailing <br>, and wrapper fo
   assert.equal(cp0.paragraphs[0].runs[0].font, "NanumGothic");
 
   // Reopen with cellLinks while paragraphs omit run.link -> buildCellChildrenSpecs preserves link
-  const dtRuns = h.host.__EASYOFFICE_DOC_TABLE_RUNS__;
+  const dtRuns = h.host.__CONSORSOFFICE_DOC_TABLE_RUNS__;
   const built = dtRuns.buildCellChildrenSpecs("First\nSecond", [{ start: 6, end: 12, url: "https://example.org/p2" }], {
     paragraphs: [
       { runs: [{ text: "First", bold: true }] },
@@ -662,7 +662,7 @@ test("Regression: SLIDE modal dismissal, focus-scoped clipboard, and multi-objec
   await flushAsyncTurns(8);
   switchModule(h.document, "SLIDE");
   await flushAsyncTurns(6);
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   while (canvas.getElements().length > 0) canvas.deleteElement(canvas.getElements()[0].id);
 
   const a = canvas.addElement({ kind: "textbox", x: 30, y: 30, w: 90, h: 40, text: "M1" });
@@ -733,11 +733,11 @@ test("Regression: PDF repeated query jumps to Page 2 paragraph, Command Palette 
     search: "?module=PDF&win=w-pd357-pdf-reg",
     testIpc: async (cmd, payload) => {
       if (cmd === "convert_document_format" && JSON.parse(payload || "{}").action === "decode") return pdfDecoded;
-      return h.host.__EASYOFFICE_TEST_IPC__ ? h.host.__EASYOFFICE_TEST_IPC__(cmd, payload) : {};
+      return h.host.__CONSORSOFFICE_TEST_IPC__ ? h.host.__CONSORSOFFICE_TEST_IPC__(cmd, payload) : {};
     },
   });
   await flushAsyncTurns(8);
-  await hPdf.host.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes("multi2.pdf", new Uint8Array([37, 80, 68, 70, 45]));
+  await hPdf.host.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes("multi2.pdf", new Uint8Array([37, 80, 68, 70, 45]));
   await flushAsyncTurns(6);
   dispatchKey(hPdf, { key: "f", code: "KeyF", ctrlKey: true }, hPdf.document.body);
   const fq = $(hPdf.document, "find-query");
@@ -753,7 +753,7 @@ test("Regression: PDF repeated query jumps to Page 2 paragraph, Command Palette 
   $(hPdf.document, "find-dialog").close?.();
 
   // BASE benign XLSX warning does not trigger false overflow error; leading space formula is neutralized
-  const imp = h.host.__EASYOFFICE_BASE_IMPORT__;
+  const imp = h.host.__CONSORSOFFICE_BASE_IMPORT__;
   assert.equal(imp.neutralizeFormulaText(" =CMD()"), "' =CMD()");
   const benign = await imp.decodeImportFile("ok.xlsx", new Uint8Array([80, 75, 3, 4]), async () => ({
     warnings: ["Sheet1 시트의 조건부 서식 규칙은 지원하지 않아 가져오지 않았습니다."],
@@ -769,7 +769,7 @@ test("Regression: PDF repeated query jumps to Page 2 paragraph, Command Palette 
   // BOARD custom-select trigger label syncs across connector/shape + nested contenteditable isolation
   switchModule(h.document, "BOARD");
   await flushAsyncTurns(4);
-  const board = h.host.__EASYOFFICE_BASE_BOARD_HOST__.getBoardStudio();
+  const board = h.host.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio();
   const s1 = board.addNode({ kind: "shape", x: 40, y: 40, w: 100, h: 60, strokeWidthPt: 3, text: "S1" });
   const s2 = board.addNode({ kind: "shape", x: 240, y: 40, w: 100, h: 60, strokeWidthPt: 2, text: "S2" });
   const cn = board.addConnector({ fromId: s1.id, toId: s2.id, label: "연결" });
@@ -798,7 +798,7 @@ test("Regression: native menu edit:cut/copy and toolbar clip commands preserve B
   await flushAsyncTurns(4);
   const editor = $(h.document, "doc-editor");
   editor.innerHTML = '<table class="doc-inline-table"><tbody><tr><td>Line1<br>Line2</td><td>Single<br></td></tr></tbody></table>';
-  const docBlocks = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor, {});
+  const docBlocks = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor, {});
   const tblBlock = docBlocks.find((b) => b.type === "table");
   assert.equal(tblBlock.rows[0][0].text, "Line1\nLine2");
   assert.equal(tblBlock.rows[0][1].text, "Single");
@@ -806,8 +806,8 @@ test("Regression: native menu edit:cut/copy and toolbar clip commands preserve B
   // 2. BOARD contenteditable isolates native edit:cut/copy and boardStyleBar.runClipboardCommand
   switchModule(h.document, "BOARD");
   await flushAsyncTurns(4);
-  const board = h.host.__EASYOFFICE_BASE_BOARD_HOST__.getBoardStudio();
-  const barApi = h.host.__EASYOFFICE_BOARD_STYLE_BAR__;
+  const board = h.host.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio();
+  const barApi = h.host.__CONSORSOFFICE_BOARD_STYLE_BAR__;
   const bn1 = board.addNode({ kind: "text", x: 60, y: 60, w: 160, h: 70, text: "HelloWorld" });
   const bn2 = board.addNode({ kind: "shape", x: 300, y: 60, w: 120, h: 70, text: "Target" });
   board.addConnector({ fromId: bn1.id, toId: bn2.id, label: "link" });
@@ -824,8 +824,8 @@ test("Regression: native menu edit:cut/copy and toolbar clip commands preserve B
 
   const preNodes = board.getState().nodes.length;
   const preConns = board.getState().connectors.length;
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("edit:cut"), true);
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("edit:copy"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("edit:cut"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("edit:copy"), true);
   assert.equal(barApi.runClipboardCommand("clip-cut"), true);
   assert.equal(barApi.runClipboardCommand("clip-copy"), true);
   assert.equal(barApi.runClipboardCommand("clip-paste"), true);
@@ -837,8 +837,8 @@ test("Regression: native menu edit:cut/copy and toolbar clip commands preserve B
   // 3. SLIDE contenteditable (#slide-title-zone, #slide-lower-zone, .slide-el-textbox) isolates native edit:cut/copy and slideClipboard.runMenuClipboard
   switchModule(h.document, "SLIDE");
   await flushAsyncTurns(4);
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
-  const slideClip = h.host.__EASYOFFICE_SLIDE_CLIPBOARD__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
+  const slideClip = h.host.__CONSORSOFFICE_SLIDE_CLIPBOARD__;
   while (canvas.getElements().length > 0) canvas.deleteElement(canvas.getElements()[0].id);
   const sb = canvas.addElement({ kind: "textbox", x: 50, y: 50, w: 180, h: 60, text: "AlphaBeta" });
   canvas.selectElement(sb.id);
@@ -848,8 +848,8 @@ test("Regression: native menu edit:cut/copy and toolbar clip commands preserve B
   tbDiv.setAttribute("contenteditable", "plaintext-only");
   tbDiv.focus();
   execCalls.length = 0;
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("edit:cut"), true);
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("edit:copy"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("edit:cut"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("edit:copy"), true);
   assert.equal(slideClip.runMenuClipboard("clip-cut"), true);
   assert.equal(slideClip.runMenuClipboard("clip-copy"), true);
   assert.equal(slideClip.runMenuClipboard("clip-paste"), true);
@@ -860,13 +860,13 @@ test("Regression: native menu edit:cut/copy and toolbar clip commands preserve B
   const titleZone = $(h.document, "slide-title-zone");
   titleZone.focus();
   execCalls.length = 0;
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("edit:cut"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("edit:cut"), true);
   assert.equal(slideClip.runMenuClipboard("clip-copy"), true);
   assert.deepEqual(execCalls, ["cut", "copy"]);
   assert.equal(canvas.getElements().length, 1, "SLIDE object stays intact while #slide-title-zone is focused");
 
   // 4. execTextFieldEdit collapsed selection must NOT delete characters, and <input> setRangeText fallback fires input
-  const utils = h.host.__EASYOFFICE_WORKSPACE_SESSION_UTILS__;
+  const utils = h.host.__CONSORSOFFICE_WORKSPACE_SESSION_UTILS__;
   const origExec = h.document.execCommand;
   let deleteCalls = 0;
   h.document.execCommand = (name) => {
@@ -904,15 +904,15 @@ test("Regression: native menu edit:cut/copy and toolbar clip commands preserve B
   // 5. Full unstyled <br> table cell roundtrip via buildEditorNodes -> restoreDomChildren -> collectDocBlocks preserves \n and links
   switchModule(h.document, "DOC");
   await flushAsyncTurns(4);
-  const { buildEditorNodes } = h.host.__EASYOFFICE_FILE_OPEN_UTILS__;
-  const { restoreDomChildren } = h.host.__EASYOFFICE_SHEET_UTILS__;
+  const { buildEditorNodes } = h.host.__CONSORSOFFICE_FILE_OPEN_UTILS__;
+  const { restoreDomChildren } = h.host.__CONSORSOFFICE_SHEET_UTILS__;
   const specs = buildEditorNodes([{
     type: "table",
     rows: [[{ text: "Line1\nLine2" }, { text: "A\nB" }]],
     links: [{ row: 0, col: 1, start: 0, end: 3, url: "https://example.org" }],
   }]);
   restoreDomChildren(editor, specs, h.document);
-  const reopenedBlocks = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor, {});
+  const reopenedBlocks = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor, {});
   const reopenedTbl = reopenedBlocks.find((b) => b.type === "table");
   assert.equal(reopenedTbl.rows[0][0].text, "Line1\nLine2");
   assert.equal(reopenedTbl.rows[0][1].text, "A\nB");
@@ -922,36 +922,36 @@ test("Regression: native menu edit:cut/copy and toolbar clip commands preserve B
   ]);
 
   // 6. Post-audit fixes: DOC native menu cross-module & modal/field gates, tool:palette toggle, export focus, BASE icon/dialog, BOARD swatches
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("format:cell-format"), false, "sheet format:cell-format must fail closed in DOC");
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("format:cell-format"), false, "sheet format:cell-format must fail closed in DOC");
   assert.equal(Boolean($(h.document, "sheet-numfmt-dialog")?.open), false);
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("file:save-as-hwpx"), false, "hwp save-as-hwpx must fail closed in DOC");
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("table:cell-select"), false, "hwp editor-only command must fail closed in DOC");
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("file:save-as-hwpx"), false, "hwp save-as-hwpx must fail closed in DOC");
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("table:cell-select"), false, "hwp editor-only command must fail closed in DOC");
   switchModule(h.document, "SHEET");
   await flushAsyncTurns(4);
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("tool:doc-inspect"), false, "doc-inspect must fail closed in SHEET");
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("tool:doc-inspect"), false, "doc-inspect must fail closed in SHEET");
   switchModule(h.document, "HWP");
   await flushAsyncTurns(4);
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("file:print-preview"), false, "print-preview must fail closed in HWP");
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("file:print-preview"), false, "print-preview must fail closed in HWP");
   switchModule(h.document, "START");
   await flushAsyncTurns(4);
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("file:print-preview"), false, "print-preview must fail closed in START");
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("tool:doc-inspect"), false, "doc-inspect must fail closed in START");
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("file:print-preview"), false, "print-preview must fail closed in START");
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("tool:doc-inspect"), false, "doc-inspect must fail closed in START");
   switchModule(h.document, "DOC");
   await flushAsyncTurns(4);
 
   const symDlg = $(h.document, "symbol-picker-dialog");
   symDlg.showModal();
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("tool:palette"), false);
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("file:exp-dlg"), false, "modal-gated file:exp-dlg must fail closed over open modal");
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("format:strike"), false);
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("format:superscript"), false);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("tool:palette"), false);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("file:exp-dlg"), false, "modal-gated file:exp-dlg must fail closed over open modal");
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("format:strike"), false);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("format:superscript"), false);
   symDlg.close();
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("tool:palette"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("tool:palette"), true);
   assert.equal($(h.document, "cmd-palette-modal").open, true);
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("tool:palette"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("tool:palette"), true);
   assert.equal($(h.document, "cmd-palette-modal").open, false);
 
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("file:exp-dlg"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("file:exp-dlg"), true);
   assert.equal(h.document.activeElement, $(h.document, "export-dialog").querySelector(".custom-select-trigger"));
   $(h.document, "export-dialog").close();
 
@@ -960,7 +960,7 @@ test("Regression: native menu edit:cut/copy and toolbar clip commands preserve B
   assert.ok($(h.document, "btn-base-import")?.querySelector(".tb-icon-svg svg"), "#btn-base-import has SVG icon");
   switchModule(h.document, "BOARD");
   await flushAsyncTurns(6);
-  const bCtrl = h.host.__EASYOFFICE_BASE_BOARD_HOST__.getBoardStudio();
+  const bCtrl = h.host.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio();
   const bn = bCtrl.addNode({ kind: "shape", x: 40, y: 40, w: 120, h: 60, fill: "DBEAFE", stroke: "2563EB" });
   bCtrl.selectNode(bn.id);
   const fillHost = $(h.document, "board-style-fill-host");

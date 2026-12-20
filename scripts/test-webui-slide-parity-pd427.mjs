@@ -16,11 +16,11 @@ test("PD-427: slide master defaults/elements, theme fonts, fills, runs/paras, me
   switchModule(h.document, "SLIDE");
   await flushAsyncTurns(6);
 
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
-  const runAct = h.host.__EASYOFFICE_SLIDE_RUN_ACT__;
-  const codec = h.host.__EASYOFFICE_SLIDE_CANVAS_CODEC__;
-  const parity = h.host.__EASYOFFICE_SLIDE_PARITY__;
-  const tableSpan = h.host.__EASYOFFICE_SLIDE_TABLE_SPAN__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
+  const runAct = h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__;
+  const codec = h.host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__;
+  const parity = h.host.__CONSORSOFFICE_SLIDE_PARITY__;
+  const tableSpan = h.host.__CONSORSOFFICE_SLIDE_TABLE_SPAN__;
   const $ = (id) => h.document.getElementById(id);
 
   // 1. Master layout defaults + master elements + stage master layer
@@ -94,7 +94,7 @@ test("PD-427: slide master defaults/elements, theme fonts, fills, runs/paras, me
     kind: "chart", x: 400, y: 120, w: 320, h: 180, chartType: "column",
     title: "원래 차트", categories: ["A", "B"], series: [{ name: "S1", values: [10, 20] }],
   });
-  h.host.__EASYOFFICE_SLIDE_CONTEXT_MENU__.runCanvasAction("edit-object");
+  h.host.__CONSORSOFFICE_SLIDE_CONTEXT_MENU__.runCanvasAction("edit-object");
   assert.equal($("slide-chart-dialog").open, true, "edit-object must open chart dialog");
   $("slide-chart-heading").value = "수정된 차트";
   $("slide-chart-type").value = "line";
@@ -103,7 +103,7 @@ test("PD-427: slide master defaults/elements, theme fonts, fills, runs/paras, me
   assert.equal(chart.chartType, "line");
 
   // 6. Media playback options & trim
-  const mediaId = h.host.__EASYOFFICE_SLIDE_MEDIA__.register(WAV_44, "wav");
+  const mediaId = h.host.__CONSORSOFFICE_SLIDE_MEDIA__.register(WAV_44, "wav");
   assert.ok(mediaId);
   const mediaEl = canvas.addElement({
     kind: "image", x: 100, y: 300, w: 120, h: 100, mime: "image/png", data: PNG_1X1, mediaId,
@@ -175,7 +175,7 @@ test("PD-427: slide master defaults/elements, theme fonts, fills, runs/paras, me
   assert.ok(sh.w < prevW, "ensure fit must scale down elements when width shrinks from 16:9 to 4:3");
 
   // 11. Serialize & hydrate roundtrip (including picture fillExt & masterElements)
-  const imgId = h.host.__EASYOFFICE_SHEET_UTILS__.registerDocImage(PNG_1X1, "png");
+  const imgId = h.host.__CONSORSOFFICE_SHEET_UTILS__.registerDocImage(PNG_1X1, "png");
   sh.fillExt = { kind: "picture", imageId: imgId, mime: "image/png" };
   const payload = codec.serializeDeckPayload([slide0], h.document, () => "");
   assert.equal(payload.fontScheme?.majorEa, "Noto Sans KR");
@@ -185,7 +185,7 @@ test("PD-427: slide master defaults/elements, theme fonts, fills, runs/paras, me
   assert.equal(wireSh.fillExt?.kind, "picture");
   assert.ok(typeof wireSh.fillExt.imageRef === "string");
 
-  const rehydrated = codec.hydrateDecodedDeck(payload, h.host.__EASYOFFICE_RIBBON_CATALOG__.createEmptySlideStyleFields);
+  const rehydrated = codec.hydrateDecodedDeck(payload, h.host.__CONSORSOFFICE_RIBBON_CATALOG__.createEmptySlideStyleFields);
   assert.equal(rehydrated[0].fontScheme?.majorEa, "Noto Sans KR");
   assert.equal(rehydrated[0].masterElements?.length, 2);
   const reSh = rehydrated[0].elements.find((e) => e.id === sh.id);

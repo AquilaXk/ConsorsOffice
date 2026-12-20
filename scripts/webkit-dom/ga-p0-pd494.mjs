@@ -9,7 +9,7 @@ const trackErrors = (page) => {
 };
 
 async function setTheme(page, mode) {
-  await page.evaluate((m) => window.__EASYOFFICE_THEME__?.setMode?.(m), mode);
+  await page.evaluate((m) => window.__CONSORSOFFICE_THEME__?.setMode?.(m), mode);
   await page.waitForFunction((m) => document.documentElement.dataset.themeEffective === m, mode);
 }
 
@@ -129,7 +129,7 @@ export const pdfPd494Steps = [
     const okEdit = await page.evaluate(() => {
       const el = document.getElementById("copilot-input");
       el.select?.();
-      return Boolean(window.__EASYOFFICE_NATIVE_MENU__?.("edit:copy") && window.__EASYOFFICE_NATIVE_MENU__?.("edit:cut"));
+      return Boolean(window.__CONSORSOFFICE_NATIVE_MENU__?.("edit:copy") && window.__CONSORSOFFICE_NATIVE_MENU__?.("edit:cut"));
     });
     assert.equal(okEdit, true);
     assert.deepEqual(errors, [], `pageerror: ${errors.join("; ")}`);

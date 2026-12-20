@@ -8,7 +8,7 @@ import { readText } from "./test-support/read-text.mjs";
 // Per-document windows (PD-088): every window hosts exactly one document, the converter or the
 // start screen, chosen by its launch parameters. There is no module tab strip and no module switcher.
 
-const WINDOW_BRIDGE_JS = new URL("../crates/easyoffice-app/ui/window-bridge.js", import.meta.url);
+const WINDOW_BRIDGE_JS = new URL("../crates/consorsoffice-app/ui/window-bridge.js", import.meta.url);
 const STORAGE_PREFIX = "consorsoffice.workspace.autosave.v1";
 
 function recordingShell(overrides = {}) {
@@ -59,7 +59,7 @@ function openPrompt() {
 test("launch parameters are parsed strictly", () => {
   const env = {};
   loadUiModule(WINDOW_BRIDGE_JS, env);
-  const { parseLaunch, formatWindowTitle, kindForFileName } = env.__EASYOFFICE_WINDOW_BRIDGE__;
+  const { parseLaunch, formatWindowTitle, kindForFileName } = env.__CONSORSOFFICE_WINDOW_BRIDGE__;
   assert.deepEqual(parseLaunch("?module=hwp&win=doc-1-ab12"), { module: "HWP", windowId: "doc-1-ab12", handoff: "", flavor: "", recover: "" });
   assert.deepEqual(parseLaunch("?module=DOC&flavor=pages&win=doc-2&recover=doc-1"), { module: "DOC", windowId: "doc-2", handoff: "", flavor: "pages", recover: "doc-1" });
   assert.equal(parseLaunch("?module=START").module, "START");
@@ -98,7 +98,7 @@ test("the start window keeps the menu bar and status bar around the start screen
   for (const cmd of ["studio-save", "studio-undo", "clip-copy", "zoom-in", "layout-paper"]) assert.equal(grayed(cmd), "true", cmd);
   for (const cmd of ["palette", "view-theme"]) assert.equal(grayed(cmd), "false", cmd);
   assert.equal(document.getElementById("status-bar").querySelector(".statusbar-left-group").hidden, true);
-  const css = readText(new URL("../crates/easyoffice-app/ui/home.css", import.meta.url));
+  const css = readText(new URL("../crates/consorsoffice-app/ui/home.css", import.meta.url));
   assert.match(css, /\[data-window-kind="start"\] > :not\(#home-screen\):not\(#menu-bar\):not\(#status-bar\) \{ display: none; \}/);
 });
 
@@ -306,11 +306,11 @@ test("the shell's recents-changed signal reloads the recent lists without any ar
   const { document, host, shell } = await openWindow("?module=DOC&win=w-sync", {
     list_recent_documents: () => list,
   });
-  assert.equal(typeof host.__EASYOFFICE_RECENTS_CHANGED__, "function");
+  assert.equal(typeof host.__CONSORSOFFICE_RECENTS_CHANGED__, "function");
   assert.equal(document.querySelectorAll("#recent-menu-list [data-recent-id]").length, 0);
   const before = shell.named("list_recent_documents").length;
   list = [{ id: "r9", name: "다른 창.docx", kind: "DOC" }];
-  host.__EASYOFFICE_RECENTS_CHANGED__();
+  host.__CONSORSOFFICE_RECENTS_CHANGED__();
   await flushAsyncTurns();
   assert.ok(shell.named("list_recent_documents").length > before, "the list is asked from the shell again");
   assert.deepEqual(document.querySelectorAll("#recent-menu-list [data-recent-id]").map((b) => b.dataset.recentId), ["r9"]);
@@ -369,19 +369,19 @@ test("close request: 저장 안 함 closes, 취소 keeps the window, 저장 save
     closeAnswers(held.promise, "save", "discard"),
     { localStorage: createMemoryStorage() },
   );
-  assert.equal(typeof host.__EASYOFFICE_CLOSE_REQUEST__, "function");
+  assert.equal(typeof host.__CONSORSOFFICE_CLOSE_REQUEST__, "function");
   typeIntoDocParagraph(document, "편집 내용");
   advanceTimers(3000);
   await flushAsyncTurns(10);
 
-  const first = host.__EASYOFFICE_CLOSE_REQUEST__();
+  const first = host.__CONSORSOFFICE_CLOSE_REQUEST__();
   await flushAsyncTurns();
   assert.equal(shell.named("confirm_close").length, 1);
   assert.deepEqual(shell.named("confirm_close")[0].args, {}, "no wording and no file name travels to the shell: it names the document itself");
   assert.equal(shell.named("ack_close_prompt").length, 1, "the shell hears that the prompt is shown");
   const order = shell.calls.map((c) => c.name);
   assert.ok(order.indexOf("ack_close_prompt") < order.indexOf("confirm_close"), "the confirmation goes out right before the native window");
-  const secondWhileOpen = host.__EASYOFFICE_CLOSE_REQUEST__();
+  const secondWhileOpen = host.__CONSORSOFFICE_CLOSE_REQUEST__();
   await flushAsyncTurns();
   assert.equal(shell.named("ack_close_prompt").length, 2, "a repeated request joins the open prompt and confirms it again");
   assert.equal(shell.named("confirm_close").length, 1, "and does not open a second native window");
@@ -390,7 +390,7 @@ test("close request: 저장 안 함 closes, 취소 keeps the window, 저장 save
   assert.equal(shell.named("close_current_window").length, 0);
   assert.equal(shell.named("end_close_prompt").length, 1, "취소 ends the close prompt (and a quit from the menu)");
 
-  const second = host.__EASYOFFICE_CLOSE_REQUEST__();
+  const second = host.__CONSORSOFFICE_CLOSE_REQUEST__();
   await second;
   await flushAsyncTurns(10);
   assert.equal(shell.named("ack_close_prompt").length, 3, "the next prompt is confirmed again");
@@ -402,7 +402,7 @@ test("close request: 저장 안 함 closes, 취소 keeps the window, 저장 save
   typeIntoDocParagraph(document, "다시 편집");
   advanceTimers(3000);
   await flushAsyncTurns(10);
-  await host.__EASYOFFICE_CLOSE_REQUEST__();
+  await host.__CONSORSOFFICE_CLOSE_REQUEST__();
   assert.equal(shell.named("save_document_file").length, 1, "저장 안 함 does not save");
   assert.equal(shell.named("close_current_window").length, 2);
 });
@@ -414,7 +414,7 @@ test("anything but a clear save or discard keeps the window: unknown answers and
     typeIntoDocParagraph(document, "편집 내용");
     advanceTimers(3000);
     await flushAsyncTurns(10);
-    await host.__EASYOFFICE_CLOSE_REQUEST__();
+    await host.__CONSORSOFFICE_CLOSE_REQUEST__();
     await flushAsyncTurns(10);
     assert.equal(shell.named("close_current_window").length, 0, `${String(answer)} must not close`);
     assert.equal(shell.named("save_document_file").length, 0);
@@ -431,7 +431,7 @@ test("a save that throws keeps the window open and ends the close prompt", async
   typeIntoDocParagraph(document, "편집 내용");
   advanceTimers(3000);
   await flushAsyncTurns(10);
-  await host.__EASYOFFICE_CLOSE_REQUEST__();
+  await host.__CONSORSOFFICE_CLOSE_REQUEST__();
   await flushAsyncTurns(10);
   assert.equal(shell.named("close_current_window").length, 0);
   assert.equal(shell.named("end_close_prompt").length, 1);
@@ -446,7 +446,7 @@ test("a cancelled save dialog keeps the window open", async () => {
   typeIntoDocParagraph(document, "편집 내용");
   advanceTimers(3000);
   await flushAsyncTurns(10);
-  await host.__EASYOFFICE_CLOSE_REQUEST__();
+  await host.__CONSORSOFFICE_CLOSE_REQUEST__();
   await flushAsyncTurns(10);
   assert.equal(shell.named("close_current_window").length, 0);
   assert.equal(shell.named("end_close_prompt").length, 1, "a save that did not happen ends the close prompt");
@@ -465,7 +465,7 @@ test("a prompt the page opened itself is confirmed when the shell asks for a clo
   assert.equal(shell.named("confirm_close").length, 1);
   assert.equal(shell.named("ack_close_prompt").length, 1);
   // The shell asks as well (Cmd+Q, the window's close button): it has no record of this prompt yet.
-  const fromShell = host.__EASYOFFICE_CLOSE_REQUEST__();
+  const fromShell = host.__CONSORSOFFICE_CLOSE_REQUEST__();
   await flushAsyncTurns();
   assert.equal(shell.named("ack_close_prompt").length, 2, "the shell's request is answered with a confirmation");
   assert.equal(shell.named("confirm_close").length, 1, "still one prompt");
@@ -476,7 +476,7 @@ test("a prompt the page opened itself is confirmed when the shell asks for a clo
 
 test("a window without unsaved changes closes without a prompt or a confirmation", async () => {
   const { shell, host } = await openWindow("?module=DOC&win=w-clean-close", {}, { localStorage: createMemoryStorage() });
-  await host.__EASYOFFICE_CLOSE_REQUEST__();
+  await host.__CONSORSOFFICE_CLOSE_REQUEST__();
   assert.equal(shell.named("close_current_window").length, 1);
   assert.equal(shell.named("ack_close_prompt").length, 0);
   assert.equal(shell.named("end_close_prompt").length, 0);
@@ -510,7 +510,7 @@ test("closing right after an edit asks first, and a click alone does not make th
   await flushAsyncTurns(5);
   assert.equal(shell.named("report_window_state").at(-1).args.dirty, false, "a click is no edit");
   typeIntoDocParagraph(document, "방금 친 글");
-  await host.__EASYOFFICE_CLOSE_REQUEST__();
+  await host.__CONSORSOFFICE_CLOSE_REQUEST__();
   assert.equal(shell.named("confirm_close").length, 1);
   assert.equal(shell.named("close_current_window").length, 0);
 });
@@ -519,9 +519,9 @@ test("settling commits the cell being edited first and then compares the content
   const { host } = await openWindow("?module=SHEET&win=w-settle");
   const order = [];
   let content = "1";
-  const session = host.__EASYOFFICE_CREATE_WORKSPACE_SESSION__({
+  const session = host.__CONSORSOFFICE_CREATE_WORKSPACE_SESSION__({
     document: { getElementById: () => null, querySelectorAll: () => [], activeElement: null, addEventListener() {} },
-    shortcutBindings: host.__EASYOFFICE_RIBBON_CATALOG__.WORKSPACE_SHORTCUT_BINDINGS,
+    shortcutBindings: host.__CONSORSOFFICE_RIBBON_CATALOG__.WORKSPACE_SHORTCUT_BINDINGS,
     getActiveModule: () => "SHEET", getHwpHost: () => null,
     captureWorkspaceSnapshot: () => { order.push("capture"); return { sheets: { S: { A1: { value: content } } } }; },
     restoreWorkspaceSnapshot: async () => {},
@@ -560,7 +560,7 @@ test("a pending open decodes every byte value and every padding length through t
   const { host } = await openWindow("?module=DOC&win=w-bytes", {
     take_pending_open: () => ({ name: "바이트.docx", base64: Buffer.from(every).toString("base64") }),
   });
-  const taken = await host.__EASYOFFICE_WINDOW_BRIDGE__.instance.takePendingOpen();
+  const taken = await host.__CONSORSOFFICE_WINDOW_BRIDGE__.instance.takePendingOpen();
   assert.equal(taken.name, "바이트.docx");
   assert.deepEqual([...taken.bytes], [...every]);
 });
@@ -597,13 +597,13 @@ test("the shell lets go of the file after a cancelled password or a failed open,
   for (const [outcome, abandons, why] of outcomes) {
     const { shell, document } = await openWindow("?module=HWP&win=w-pw", pending);
     const before = shell.named("abandon_tracked_open").length;
-    await document.defaultView.__EASYOFFICE_WINDOW_BRIDGE__.instance.loadPending(async () => outcome);
+    await document.defaultView.__CONSORSOFFICE_WINDOW_BRIDGE__.instance.loadPending(async () => outcome);
     assert.equal(shell.named("abandon_tracked_open").length - before, abandons, why);
   }
   const { shell, document } = await openWindow("?module=HWP&win=w-throw", pending);
   const before = shell.named("abandon_tracked_open").length;
   await assert.rejects(
-    document.defaultView.__EASYOFFICE_WINDOW_BRIDGE__.instance.loadPending(async () => { throw new Error("멈춤"); }),
+    document.defaultView.__CONSORSOFFICE_WINDOW_BRIDGE__.instance.loadPending(async () => { throw new Error("멈춤"); }),
     /멈춤/
   );
   assert.equal(shell.named("abandon_tracked_open").length - before, 1, "a thrown open lets go too");
@@ -614,7 +614,7 @@ test("the shell lets go of the file after a cancelled password or a failed open,
 test("a failing step after a shown open does not make the shell let go of the file", async () => {
   const pending = { take_pending_open: () => ({ name: "문서.hwp", base64: Buffer.from("x").toString("base64") }) };
   const { shell, document } = await openWindow("?module=HWP&win=w-after", pending);
-  const instance = document.defaultView.__EASYOFFICE_WINDOW_BRIDGE__.instance;
+  const instance = document.defaultView.__CONSORSOFFICE_WINDOW_BRIDGE__.instance;
   const before = shell.named("abandon_tracked_open").length;
   let afterShown = 0;
   await assert.rejects(
@@ -671,7 +671,7 @@ test("a host without window support keeps the single-document behaviour", async 
 
 test("the shortcut table marks which combos the HWP editor forwards", async () => {
   const { host } = await openWindow("?module=DOC&win=w-keys");
-  const bindings = host.__EASYOFFICE_RIBBON_CATALOG__.WORKSPACE_SHORTCUT_BINDINGS;
+  const bindings = host.__CONSORSOFFICE_RIBBON_CATALOG__.WORKSPACE_SHORTCUT_BINDINGS;
   const forwarded = bindings.filter((b) => b.forwardFromEditor).map((b) => b.keys).sort((a, b) => a.localeCompare(b));
   assert.deepEqual(forwarded, ["Ctrl+Alt+O", "Ctrl+N", "Ctrl+O", "Ctrl+P", "Ctrl+Q", "Ctrl+S", "Ctrl+Shift+S", "Ctrl+W"]);
   for (const b of bindings.filter((x) => ["Ctrl+N", "Ctrl+W", "Ctrl+Q"].includes(x.keys))) assert.equal(b.desktopOnly, true);
@@ -680,9 +680,9 @@ test("the shortcut table marks which combos the HWP editor forwards", async () =
 
 test("a forwarded combo runs the same action as the keyboard; unknown or plain keys are ignored", async () => {
   const { host } = await openWindow("?module=HWP&win=w-fwd");
-  const catalog = host.__EASYOFFICE_RIBBON_CATALOG__;
+  const catalog = host.__CONSORSOFFICE_RIBBON_CATALOG__;
   const ran = [];
-  const session = host.__EASYOFFICE_CREATE_WORKSPACE_SESSION__({
+  const session = host.__CONSORSOFFICE_CREATE_WORKSPACE_SESSION__({
     document: { getElementById: () => null, querySelectorAll: () => [], activeElement: null, addEventListener() {} },
     shortcutBindings: catalog.WORKSPACE_SHORTCUT_BINDINGS,
     getActiveModule: () => "HWP",
@@ -712,13 +712,13 @@ test("a forwarded combo runs the same action as the keyboard; unknown or plain k
 
 // PDF export has no key: the official Ctrl+E is the editor's 지우기 on every OS, so the shell neither binds nor forwards it (PD-396).
 test("Ctrl+E is the editor's 지우기 everywhere: the shell does not bind or forward it for the PDF export", async () => {
-  const entry = (await openWindow("?module=DOC&win=w-e")).host.__EASYOFFICE_RIBBON_CATALOG__.WORKSPACE_SHORTCUT_BINDINGS.find((b) => b.keys === "Ctrl+E");
+  const entry = (await openWindow("?module=DOC&win=w-e")).host.__CONSORSOFFICE_RIBBON_CATALOG__.WORKSPACE_SHORTCUT_BINDINGS.find((b) => b.keys === "Ctrl+E");
   assert.equal(entry, undefined);
   for (const [platform, mac] of [["MacIntel", true], ["Win32", false], ["Linux x86_64", false]]) {
     const { host } = await openWindow("?module=HWP&win=w-e-" + platform.slice(0, 3), {}, { harness: { platform } });
-    const session = host.__EASYOFFICE_CREATE_WORKSPACE_SESSION__({
+    const session = host.__CONSORSOFFICE_CREATE_WORKSPACE_SESSION__({
       document: { getElementById: () => null, querySelectorAll: () => [], activeElement: null, addEventListener() {} },
-      shortcutBindings: host.__EASYOFFICE_RIBBON_CATALOG__.WORKSPACE_SHORTCUT_BINDINGS,
+      shortcutBindings: host.__CONSORSOFFICE_RIBBON_CATALOG__.WORKSPACE_SHORTCUT_BINDINGS,
       getActiveModule: () => "HWP", getHwpHost: () => null, captureWorkspaceSnapshot: () => ({}),
       restoreWorkspaceSnapshot: async () => {}, runExclusive: (fn) => Promise.resolve().then(fn),
       getWorkspacePanels: () => null, getSheetController: () => null, isDesktopShell: () => true,
@@ -737,8 +737,8 @@ test("Ctrl+E is the editor's 지우기 everywhere: the shell does not bind or fo
 
 test("desktop-only combos are not forwarded without the desktop shell", async () => {
   const { host } = await openWindow("?module=HWP&win=w-fwd2");
-  const catalog = host.__EASYOFFICE_RIBBON_CATALOG__;
-  const session = host.__EASYOFFICE_CREATE_WORKSPACE_SESSION__({
+  const catalog = host.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const session = host.__CONSORSOFFICE_CREATE_WORKSPACE_SESSION__({
     document: { getElementById: () => null, querySelectorAll: () => [], activeElement: null, addEventListener() {} },
     shortcutBindings: catalog.WORKSPACE_SHORTCUT_BINDINGS,
     getActiveModule: () => "HWP", getHwpHost: () => null, captureWorkspaceSnapshot: () => ({}),
@@ -780,10 +780,10 @@ test("Ctrl+Q starts the shell's quit queue, and the page menu has no 끝내기 i
 
 test("HWP autosave records are keyed by the window id", async () => {
   const env = { setTimeout, clearTimeout, btoa: (s) => Buffer.from(s, "binary").toString("base64") };
-  loadUiModule(new URL("../crates/easyoffice-app/ui/sheet-utils.js", import.meta.url), env);
-  loadUiModule(new URL("../crates/easyoffice-app/ui/hwp-session.js", import.meta.url), env);
+  loadUiModule(new URL("../crates/consorsoffice-app/ui/sheet-utils.js", import.meta.url), env);
+  loadUiModule(new URL("../crates/consorsoffice-app/ui/hwp-session.js", import.meta.url), env);
   const hwpHost = { onChange() {}, onStatus() {}, getStatus: () => "idle" };
-  const mk = (id) => env.__EASYOFFICE_CREATE_HWP_SESSION__({
+  const mk = (id) => env.__CONSORSOFFICE_CREATE_HWP_SESSION__({
     document: { getElementById: () => null, querySelectorAll: () => [] }, hwpHost, env,
     invokeIpc: async () => ({}), getActiveModule: () => "HWP", getDocumentId: () => id,
     store: { put: async () => {}, get: async () => null, remove: async () => {}, purgeStale: async () => 0 },
@@ -795,7 +795,7 @@ test("HWP autosave records are keyed by the window id", async () => {
 test("HWP save plumbing: a plain save overwrites the opened file, the close prompt's save marks the window as closing", async () => {
   const { host, document } = await openWindow("?module=HWP&win=w-save-plumbing");
   const saves = [];
-  const tools = host.__EASYOFFICE_CREATE_WORKSPACE_TOOLS__({
+  const tools = host.__CONSORSOFFICE_CREATE_WORKSPACE_TOOLS__({
     document, URL, invokeIpc: async () => ({}), getActiveModule: () => "HWP",
     getHwpHost: () => ({ isEmbedActive: () => true }),
     getHwpSession: () => ({ save: async (options) => { saves.push(options); return { ok: false, message: "x" }; } }),
@@ -805,15 +805,15 @@ test("HWP save plumbing: a plain save overwrites the opened file, the close prom
   await tools.saveActiveModuleDocument();
   await tools.saveActiveModuleDocument({ closing: true });
   assert.deepEqual(saves.map((o) => [o.inPlace, o.closing]), [[true, false], [true, true]]);
-  const app = readText(new URL("../crates/easyoffice-app/ui/app.js", import.meta.url));
+  const app = readText(new URL("../crates/consorsoffice-app/ui/app.js", import.meta.url));
   assert.match(app, /isDirty: \(\) => workspaceSession\.isDirty\(\),\s+save: \(\) => saveWorkspaceDocument\(\{ closing: true \}\),/, "the close prompt saves with closing");
   assert.match(app, /openRecent: \(id\) => windowBridge\.openRecent\(id\), recentDialog: \(\) => windowBridge\.chooseRecent\(\), save: \(\) => saveWorkspaceDocument\(\),/, "the 파일 menu saves in place");
 });
 
 test("macOS Command shortcuts map onto the Ctrl-based shortcut table and the platform hint shows the Command key", () => {
-  const SESSION_JS = new URL("../crates/easyoffice-app/ui/workspace-session.js", import.meta.url);
+  const SESSION_JS = new URL("../crates/consorsoffice-app/ui/workspace-session.js", import.meta.url);
   const env = loadUiModule(SESSION_JS, { navigator: { platform: "MacIntel" } });
-  const { shortcutComboFromEvent, guessClientPlatform } = env.__EASYOFFICE_WORKSPACE_SESSION_UTILS__;
+  const { shortcutComboFromEvent, guessClientPlatform } = env.__CONSORSOFFICE_WORKSPACE_SESSION_UTILS__;
   const ev = (init) => ({ key: "", code: "", ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...init });
   assert.equal(shortcutComboFromEvent(ev({ key: "s", metaKey: true })), "Ctrl+S");
   assert.equal(shortcutComboFromEvent(ev({ key: "z", metaKey: true, shiftKey: true })), "Ctrl+Shift+Z");
@@ -826,14 +826,14 @@ test("the about dialog shows the app version from the bootstrap and ignores a ma
   const version = document.getElementById("about-version");
   assert.equal(version.hidden, false);
   assert.equal(version.textContent, "Version 1.2.3");
-  const api = document.defaultView.__EASYOFFICE_CREATE_SHELL_CHROME__({ document, hwpHost: { setShellContext: async () => null, onCommand() {} } });
+  const api = document.defaultView.__CONSORSOFFICE_CREATE_SHELL_CHROME__({ document, hwpHost: { setShellContext: async () => null, onCommand() {} } });
   api.setAppVersion("<b>x</b>");
   assert.equal(version.textContent, "Version 1.2.3", "a version with markup is dropped");
 });
 
 test("home screen and dialog files carry their the reference app source header and are listed in the notices", async () => {
   const fs = await import("node:fs");
-  const read = (rel) => readText(new URL(`../crates/easyoffice-app/ui/${rel}`, import.meta.url));
+  const read = (rel) => readText(new URL(`../crates/consorsoffice-app/ui/${rel}`, import.meta.url));
   const notices = readText(new URL("../THIRD_PARTY_NOTICES.md", import.meta.url));
   for (const [file, source] of [
     ["home-screen.js", "apps/studio-host/src/ui/home-screen.ts"],
@@ -849,10 +849,10 @@ test("home screen and dialog files carry their the reference app source header a
 // ---- --smoke steps ---------------------------------------------------------------------------------
 
 function smokeBridge(role, shellOverrides = {}) {
-  const env = { location: { search: "?module=HWP&win=w-hwp", protocol: "tauri:" }, __EASYOFFICE_SMOKE__: role };
+  const env = { location: { search: "?module=HWP&win=w-hwp", protocol: "tauri:" }, __CONSORSOFFICE_SMOKE__: role };
   loadUiModule(WINDOW_BRIDGE_JS, env);
   const shellCalls = [];
-  const bridge = env.__EASYOFFICE_WINDOW_BRIDGE__.createWindowBridge({
+  const bridge = env.__CONSORSOFFICE_WINDOW_BRIDGE__.createWindowBridge({
     document: { title: "", querySelectorAll: () => [], getElementById: () => null },
     env,
     desktopBridge: {
@@ -880,9 +880,9 @@ test("smoke: the first window reports each step in order and then opens the seco
   await t.bridge.runSmoke({ invokeIpc: t.invokeIpc, steps });
   assert.deepEqual(ran, ["hwp", "pdf", "print"]);
   assert.deepEqual(t.reports, [
-    { command: "scrub_pii", payload: "EASYOFFICE_SMOKE_STEP_OK hwp bytes=512" },
-    { command: "scrub_pii", payload: "EASYOFFICE_SMOKE_STEP_OK pdf 7" },
-    { command: "scrub_pii", payload: "EASYOFFICE_SMOKE_STEP_OK print pages=1 rules=2" },
+    { command: "scrub_pii", payload: "CONSORSOFFICE_SMOKE_STEP_OK hwp bytes=512" },
+    { command: "scrub_pii", payload: "CONSORSOFFICE_SMOKE_STEP_OK pdf 7" },
+    { command: "scrub_pii", payload: "CONSORSOFFICE_SMOKE_STEP_OK print pages=1 rules=2" },
   ]);
   assert.deepEqual(t.shellCalls, [{ key: "openDocumentWindow", args: { kind: "DOC" } }]);
 });
@@ -897,26 +897,26 @@ test("smoke: the first failing step is reported, stops the run and opens no seco
   };
   await t.bridge.runSmoke({ invokeIpc: t.invokeIpc, steps });
   assert.deepEqual(t.reports.map((r) => r.payload), [
-    "EASYOFFICE_SMOKE_STEP_OK hwp ok",
-    "EASYOFFICE_SMOKE_STEP_FAIL pdf 쪽 수(0)가 범위를 벗어납니다",
+    "CONSORSOFFICE_SMOKE_STEP_OK hwp ok",
+    "CONSORSOFFICE_SMOKE_STEP_FAIL pdf 쪽 수(0)가 범위를 벗어납니다",
   ]);
   assert.deepEqual(ran, []);
   assert.deepEqual(t.shellCalls, []);
   const text = smokeBridge(true);
   await text.bridge.runSmoke({ invokeIpc: text.invokeIpc, steps: { hwp: () => Promise.reject("plain text") } });
-  assert.equal(text.reports[0].payload, "EASYOFFICE_SMOKE_STEP_FAIL hwp plain text");
+  assert.equal(text.reports[0].payload, "CONSORSOFFICE_SMOKE_STEP_FAIL hwp plain text");
 });
 
 test("smoke: a second window that cannot be opened fails the window_loaded step", async () => {
   const t = smokeBridge(true, { openDocumentWindow: new Error("창 만들기 실패") });
   await t.bridge.runSmoke({ invokeIpc: t.invokeIpc, steps: {} });
-  assert.deepEqual(t.reports.map((r) => r.payload), ["EASYOFFICE_SMOKE_STEP_FAIL window_loaded 두 번째 창: 창 만들기 실패"]);
+  assert.deepEqual(t.reports.map((r) => r.payload), ["CONSORSOFFICE_SMOKE_STEP_FAIL window_loaded 두 번째 창: 창 만들기 실패"]);
 });
 
 test("smoke: the second window reports that it loaded and closes itself; a normal run does nothing", async () => {
   const second = smokeBridge("secondary");
   await second.bridge.runSmoke({ invokeIpc: second.invokeIpc, steps: { hwp: () => assert.fail("a second window runs no steps") } });
-  assert.deepEqual(second.reports.map((r) => r.payload), ["EASYOFFICE_SMOKE_STEP_OK window_loaded HWP"]);
+  assert.deepEqual(second.reports.map((r) => r.payload), ["CONSORSOFFICE_SMOKE_STEP_OK window_loaded HWP"]);
   assert.deepEqual(second.shellCalls.map((c) => c.key), ["closeCurrentWindow"]);
   const normal = smokeBridge(undefined);
   await normal.bridge.runSmoke({ invokeIpc: normal.invokeIpc, steps: { hwp: () => assert.fail("not a smoke run") } });
@@ -924,7 +924,7 @@ test("smoke: the second window reports that it loaded and closes itself; a norma
 });
 
 test("smoke: the page wiring keeps the step order and app.js stays under the line ceiling", () => {
-  const app = readText(new URL("../crates/easyoffice-app/ui/app.js", import.meta.url));
+  const app = readText(new URL("../crates/consorsoffice-app/ui/app.js", import.meta.url));
   const wiring = /const smokeSteps = \{ (.*) \};/.exec(app);
   assert.ok(wiring, "app.js defines the smoke steps");
   assert.deepEqual([...wiring[1].matchAll(/(\w+): \(\) =>/g)].map((m) => m[1]), ["hwp", "pdf", "print", "frame_ipc"]);
@@ -933,26 +933,26 @@ test("smoke: the page wiring keeps the step order and app.js stays under the lin
 
 test("the shell's drag signals light the document area with the reference app's drag-over look and show the drop hint", async () => {
   const { document, host } = await openWindow("?module=DOC&win=w-drag", {}, { localStorage: createMemoryStorage() });
-  assert.equal(typeof host.__EASYOFFICE_DRAG_ON__, "function");
-  assert.equal(typeof host.__EASYOFFICE_DRAG_OFF__, "function");
+  assert.equal(typeof host.__CONSORSOFFICE_DRAG_ON__, "function");
+  assert.equal(typeof host.__CONSORSOFFICE_DRAG_OFF__, "function");
   const pane = document.getElementById("pane-doc");
-  host.__EASYOFFICE_DRAG_ON__();
+  host.__CONSORSOFFICE_DRAG_ON__();
   assert.equal(pane.classList.contains("drag-over"), true);
   assert.equal(document.getElementById("status-command-feedback").textContent, "파일을 놓으면 문서를 엽니다");
   assert.equal(document.getElementById("shell-toast").hidden, true, "no toast any more");
-  host.__EASYOFFICE_DRAG_OFF__();
+  host.__CONSORSOFFICE_DRAG_OFF__();
   assert.equal(pane.classList.contains("drag-over"), false);
-  const css = readText(new URL("../crates/easyoffice-app/ui/styles.css", import.meta.url));
+  const css = readText(new URL("../crates/consorsoffice-app/ui/styles.css", import.meta.url));
   assert.match(css, /\.editor-pane\.drag-over \{ background: var\(--ui-selected\); outline: 3px dashed var\(--focus-ring\); outline-offset: -3px; \}/);
 });
 
 test("the shell's notice (open failures) shows as the shared toast in every window", async () => {
   for (const search of ["?module=START&win=w-n1", "?module=DOC&win=w-n2"]) {
     const { document, host } = await openWindow(search, {}, { localStorage: createMemoryStorage() });
-    assert.equal(typeof host.__EASYOFFICE_NOTICE__, "function");
+    assert.equal(typeof host.__CONSORSOFFICE_NOTICE__, "function");
     const toast = document.getElementById("shell-toast");
     assert.equal(toast.hidden, true);
-    host.__EASYOFFICE_NOTICE__("지원하지 않는 형식입니다 (a.exe)");
+    host.__CONSORSOFFICE_NOTICE__("지원하지 않는 형식입니다 (a.exe)");
     assert.equal(toast.hidden, false, search);
     assert.equal(toast.textContent, "지원하지 않는 형식입니다 (a.exe)");
   }

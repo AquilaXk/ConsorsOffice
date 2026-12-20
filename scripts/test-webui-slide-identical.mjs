@@ -20,7 +20,7 @@ test("SLIDE identical chrome: home clipboard menus, 39 shapes and selection inse
   const gallery = document.querySelector(".eo-shape-gallery");
   const tiles = [...gallery.querySelectorAll(".eo-shape-tile")];
   assert.equal(tiles.length, 39, "39 shape tiles");
-  const canvas = host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = host.__CONSORSOFFICE_SLIDE_CANVAS__;
   const before = canvas.getElements().length;
   userClick(tiles.find((tile) => tile.dataset.shape === "chevron"));
   await flushAsyncTurns(8);
@@ -30,7 +30,7 @@ test("SLIDE identical chrome: home clipboard menus, 39 shapes and selection inse
 
 test("SLIDE identical chrome: transition gallery applies 15 effects, timing and click option", async () => {
   const { document, userClick, host } = await openSlide();
-  const canvas = host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = host.__CONSORSOFFICE_SLIDE_CANVAS__;
   tab(document, userClick, "transition");
   await flushAsyncTurns(6);
   const tiles = [...document.querySelectorAll(".eo-ribbon-transition-gallery .eo-ribbon-gallery-tile")];

@@ -6,8 +6,8 @@ import { createRunHarness, rangeOf, p } from "./test-support/doc-run-harness.mjs
 
 // 인용 삽입, 원본 관리, 인용 스타일, 참고 문헌 삽입·업데이트 and WordArt of the word processor window, with the payload they save (PD-457).
 
-const saved = (h) => h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
-const annotations = (h) => h.host.__EASYOFFICE_SAVE_DOC_META__.collectDocAnnotations(h.editor);
+const saved = (h) => h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
+const annotations = (h) => h.host.__CONSORSOFFICE_SAVE_DOC_META__.collectDocAnnotations(h.editor);
 const select = async (h, range) => {
   h.selection.addRange(range);
   h.document.dispatchEvent({ type: "selectionchange" });
@@ -156,7 +156,7 @@ test("원본 관리 edits a source (its citations follow a new tag), and a delet
 
 test("a citation field of a file reads as a field only with a safe tag", async () => {
   const h = await createRunHarness([p("가")]);
-  const model = h.host.__EASYOFFICE_DOC_WORD_MODEL__;
+  const model = h.host.__CONSORSOFFICE_DOC_WORD_MODEL__;
   assert.equal(model.isFieldCode("CITATION Smi20 \\l 1042"), true);
   for (const bad of ["CITATION", "CITATION a<b \\l 1042", 'CITATION "x"', "CITATION " + "k".repeat(300)]) assert.equal(model.isFieldCode(bad), false, bad);
 });
@@ -164,7 +164,7 @@ test("a citation field of a file reads as a field only with a safe tag", async (
 test("a flood of citations is written again in one pass over the fields and one lookup per field", async () => {
   const h = await createRunHarness([p("본문")]);
   const sources = Array.from({ length: 200 }, (_, i) => ({ tag: "S" + i, type: "Book", authors: [{ last: "Au" + i, first: "X", middle: "" }], fields: { Title: "T" + i, Year: "2020" } }));
-  h.editor.dataset.eoWordMeta = h.host.__EASYOFFICE_SAVE_DOC_META__.packWordMeta({ bibliography: { style: "APA", sources } });
+  h.editor.dataset.eoWordMeta = h.host.__CONSORSOFFICE_SAVE_DOC_META__.packWordMeta({ bibliography: { style: "APA", sources } });
   const block = h.blocks[0];
   block.replaceChildren(
     ...Array.from({ length: 1500 }, (_, i) => {
@@ -174,14 +174,14 @@ test("a flood of citations is written again in one pass over the fields and one 
       return span;
     })
   );
-  const format = h.host.__EASYOFFICE_DOC_CITE_FORMAT__;
+  const format = h.host.__CONSORSOFFICE_DOC_CITE_FORMAT__;
   let calls = 0;
   const original = format.citation;
   format.citation = (...args) => ((calls += 1), original(...args));
   let scans = 0;
   const query = h.editor.querySelectorAll.bind(h.editor);
   h.editor.querySelectorAll = (...args) => ((scans += 1), query(...args));
-  const result = h.host.__EASYOFFICE_DOC_CITE__.refresh(h.editor);
+  const result = h.host.__CONSORSOFFICE_DOC_CITE__.refresh(h.editor);
   assert.equal(result.citations, 1500);
   assert.equal(calls, 1500, "one formatting per field");
   assert.ok(scans <= 3, "scans of the document: " + scans);
@@ -195,7 +195,7 @@ test("WordArt puts a text box without outline whose run carries the style's effe
   await caretAt(h, h.blocks[0].firstChild, 2);
   await run(h, "insert-wordart");
   assert.equal(byId(h, "doc-wa-gallery").open, true);
-  const styles = h.host.__EASYOFFICE_SLIDE_WORDART__.STYLES;
+  const styles = h.host.__CONSORSOFFICE_SLIDE_WORDART__.STYLES;
   const buttons = byId(h, "doc-wa-grid").children;
   assert.equal(buttons.length, styles.length);
   // The first styles with an outline and a shadow.

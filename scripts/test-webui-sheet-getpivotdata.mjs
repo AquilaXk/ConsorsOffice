@@ -27,7 +27,7 @@ const PIVOT = {
 
 test("the engine is told what it reads of a pivot table and nothing the page keeps for itself", async () => {
   const h = await createWorkspaceHarness();
-  const { __EASYOFFICE_SHEET_SPILL__: spill, __EASYOFFICE_SHEET_LAYOUT__: layout } = h.host;
+  const { __CONSORSOFFICE_SHEET_SPILL__: spill, __CONSORSOFFICE_SHEET_LAYOUT__: layout } = h.host;
   layout.setPivots("S", [PIVOT]);
   const [sent] = spill.pivotPayload("S", layout);
   const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -40,7 +40,7 @@ test("the engine is told what it reads of a pivot table and nothing the page kee
 
 test("a long name and long filter items: the name is not sent, and a table with no value field is left out", async () => {
   const h = await createWorkspaceHarness();
-  const { __EASYOFFICE_SHEET_SPILL__: spill, __EASYOFFICE_SHEET_LAYOUT__: layout } = h.host;
+  const { __CONSORSOFFICE_SHEET_SPILL__: spill, __CONSORSOFFICE_SHEET_LAYOUT__: layout } = h.host;
   const long = "가".repeat(255);
   layout.setPivots("S", [
     { ...PIVOT, name: long, filters: [{ col: 0, values: [long.repeat(3)], blank: false }] },
@@ -69,7 +69,7 @@ test("a pivot table whose content the engine bounds does not stop the evaluation
   switchModule(harness.document, "SHEET");
   await flushAsyncTurns();
   const long = "가".repeat(255);
-  harness.host.__EASYOFFICE_SHEET_LAYOUT__.setPivots("Sheet1", [{ ...PIVOT, name: long, filters: [{ col: 0, values: [long.repeat(3)], blank: false }] }]);
+  harness.host.__CONSORSOFFICE_SHEET_LAYOUT__.setPivots("Sheet1", [{ ...PIVOT, name: long, filters: [{ col: 0, values: [long.repeat(3)], blank: false }] }]);
   await type({ ...harness, requests }, "H9", "=1+2");
   const sent = requests.filter((r) => !r.sessionAction && Array.isArray(r.targets)).at(-1);
   assert.ok(sent, "a request was sent");
@@ -79,7 +79,7 @@ test("a pivot table whose content the engine bounds does not stop the evaluation
 
 test("a request without a session carries the pivot tables of the sheets that have some", async () => {
   const h = await createWorkspaceHarness();
-  const { __EASYOFFICE_SHEET_SPILL__: spill, __EASYOFFICE_SHEET_LAYOUT__: layout } = h.host;
+  const { __CONSORSOFFICE_SHEET_SPILL__: spill, __CONSORSOFFICE_SHEET_LAYOUT__: layout } = h.host;
   layout.setPivots("S", [PIVOT]);
   const field = spill.mergesField(["S", "T"], layout);
   assert.deepEqual(Object.keys(field), ["pivots"], "no merge and no table, nothing of them");
@@ -142,7 +142,7 @@ const told = (t) => t.requests.filter((r) => r.sessionAction === "pivots");
 
 test("a create, an edit, a delete and an undo of a pivot table tell the session once each, and nothing else does", async () => {
   const t = await open({ sessions: true });
-  const layout = t.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = t.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   await type(t, "H9", '=GETPIVOTDATA("매출",$F$3)');
   assert.ok(t.requests.some((r) => r.sessionAction === "open"), "a session is open");
   assert.equal(told(t).length, 0, "no pivot table, nothing to say");
@@ -171,7 +171,7 @@ test("a create, an edit, a delete and an undo of a pivot table tell the session 
 
   // A delete through the page's own command, and its undo.
   const pivot = layout.pivotsOf(sheet)[0];
-  await t.host.__EASYOFFICE_SHEET_PIVOT__.deletePivot(pivot);
+  await t.host.__CONSORSOFFICE_SHEET_PIVOT__.deletePivot(pivot);
   await flushAsyncTurns(30);
   assert.equal(told(t).length, 3);
   assert.deepEqual(told(t)[2].pivots, []);
@@ -184,7 +184,7 @@ test("a create, an edit, a delete and an undo of a pivot table tell the session 
 
 test("a request without a session carries the pivot tables to the engine", async () => {
   const t = await open({ sessions: false });
-  const layout = t.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = t.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   layout.setPivots("Sheet1", [PIVOT]);
   await type(t, "H9", '=GETPIVOTDATA("매출",$F$3)');
   const request = t.requests.filter((r) => !r.sessionAction && Array.isArray(r.targets)).at(-1);
@@ -198,7 +198,7 @@ const WHY = "피벗 정의가 너무 커서 계산에서 제외됨";
 
 test("the reason shows for a #REF! GETPIVOTDATA whose pivot table reference lies in an omitted table, and for no other cell", async () => {
   const h = await createWorkspaceHarness();
-  const spill = h.host.__EASYOFFICE_SHEET_SPILL__;
+  const spill = h.host.__CONSORSOFFICE_SHEET_SPILL__;
   const ref = (formula, value = "#REF!") => ({ formula, value });
   spill.setOmittedPivots("Sheet1", ["F3:I6"]);
   assert.equal(spill.pivotOmittedNote("Sheet1", ref('=GETPIVOTDATA("매출",$F$3)')), WHY);
@@ -221,7 +221,7 @@ test("the reason shows for a #REF! GETPIVOTDATA whose pivot table reference lies
 
 test("the status bar names the reason of a #REF! that the omitted pivot table left, and takes it back when the table is readable", async () => {
   const t = await open({ sessions: true, omitted: ["F3:I6"] });
-  const layout = t.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = t.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   const status = () => t.document.getElementById("status-sheet-agg").textContent;
   await type(t, "H9", '=GETPIVOTDATA("매출",$F$3)');
   layout.setPivots("Sheet1", [PIVOT]);
@@ -235,7 +235,7 @@ test("the status bar names the reason of a #REF! that the omitted pivot table le
   await flushAsyncTurns(5);
   assert.notEqual(status(), WHY, "another cell has nothing to say about it");
   // The table is edited and the engine reads it now: the reason is gone.
-  t.host.__EASYOFFICE_SHEET_SPILL__.setOmittedPivots("Sheet1", []);
+  t.host.__CONSORSOFFICE_SHEET_SPILL__.setOmittedPivots("Sheet1", []);
   cell.focus();
   await flushAsyncTurns(5);
   assert.notEqual(status(), WHY);
@@ -243,8 +243,8 @@ test("the status bar names the reason of a #REF! that the omitted pivot table le
 
 test("pivotOmittedNote follows defined names (workbook, sheet-scoped, chained) and skips cycles or text literals", async () => {
   const h = await createWorkspaceHarness();
-  const spill = h.host.__EASYOFFICE_SHEET_SPILL__;
-  const names = h.host.__EASYOFFICE_SHEET_NAMES__;
+  const spill = h.host.__CONSORSOFFICE_SHEET_SPILL__;
+  const names = h.host.__CONSORSOFFICE_SHEET_NAMES__;
   names.replaceAll(
     [
       { name: "피벗시작", refersTo: "Sheet1!$F$3" },
@@ -278,8 +278,8 @@ test("pivotOmittedNote follows defined names (workbook, sheet-scoped, chained) a
 test("stateless evaluation carries omitted pivots for defined-name GETPIVOTDATA and clears when resolved", async () => {
   const omittedList = ["F3:I6"];
   const t = await open({ sessions: false, omitted: omittedList });
-  const layout = t.host.__EASYOFFICE_SHEET_LAYOUT__;
-  const names = t.host.__EASYOFFICE_SHEET_NAMES__;
+  const layout = t.host.__CONSORSOFFICE_SHEET_LAYOUT__;
+  const names = t.host.__CONSORSOFFICE_SHEET_NAMES__;
   names.replaceAll([{ name: "피벗영역", refersTo: "Sheet1!$F$3:$I$6" }], true);
   layout.setPivots("Sheet1", [PIVOT]);
   const status = () => t.document.getElementById("status-sheet-agg").textContent;

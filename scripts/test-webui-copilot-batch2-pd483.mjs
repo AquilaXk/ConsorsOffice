@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { loadUiModule } from "./test-support/load-ui-module.mjs";
 import { createWorkspaceHarness } from "./webui-dom-harness.mjs";
 
-const uiUrl = (name) => fileURLToPath(new URL(`../crates/easyoffice-app/ui/${name}`, import.meta.url));
+const uiUrl = (name) => fileURLToPath(new URL(`../crates/consorsoffice-app/ui/${name}`, import.meta.url));
 
 function loadCopilotEnv() {
   const env = {};
@@ -25,7 +25,7 @@ function loadCopilotEnv() {
 
 test("catalog recognizes Claude 5/fable/mythos/modern reasoning models and updated context windows", () => {
   const env = loadCopilotEnv();
-  const catalog = env.__EASYOFFICE_COPILOT_CATALOG__;
+  const catalog = env.__CONSORSOFFICE_COPILOT_CATALOG__;
 
   for (const id of [
     "claude-opus-5",
@@ -50,7 +50,7 @@ test("catalog recognizes Claude 5/fable/mythos/modern reasoning models and updat
 
 test("markdown pipe table splitter preserves backtick pipes and escaped pipes without broken columns", async () => {
   const { document, host } = await createWorkspaceHarness({ search: "?module=DOC&win=w-b2-md" });
-  const md = host.__EASYOFFICE_COPILOT_MARKDOWN__;
+  const md = host.__CONSORSOFFICE_COPILOT_MARKDOWN__;
   const container = document.createElement("div");
 
   const src = [
@@ -72,7 +72,7 @@ test("markdown pipe table splitter preserves backtick pipes and escaped pipes wi
 
 test("truncateMiddleUtf8 preserves Hangul/surrogate boundaries and overflow detection ignores rate limits", () => {
   const env = loadCopilotEnv();
-  const compact = env.__EASYOFFICE_COPILOT_CONTEXT_COMPACT__;
+  const compact = env.__CONSORSOFFICE_COPILOT_CONTEXT_COMPACT__;
 
   const long = "가나다라마바사😀".repeat(60);
   const cut = compact.truncateMiddleUtf8(long, 140);
@@ -127,10 +127,10 @@ test("agent loop recovers once from context overflow, retries empty replies unpo
     };
   };
 
-  const loop = env.__EASYOFFICE_CREATE_COPILOT_AGENT_LOOP__({
+  const loop = env.__CONSORSOFFICE_CREATE_COPILOT_AGENT_LOOP__({
     invokeIpc,
     canStreamIpc: () => false,
-    streamApi: env.__EASYOFFICE_COPILOT_STREAM__,
+    streamApi: env.__CONSORSOFFICE_COPILOT_STREAM__,
     copilotActions: {
       executeReadTool: async () => ({ blocks: [{ index: 0, text: "문단 내용" }], totalParagraphs: 2 }),
       normalizeOperations: (_m, ops) => ops,
@@ -171,7 +171,7 @@ test("agent loop recovers once from context overflow, retries empty replies unpo
   assert.match(lastStepUser, /\[예산: 단계 \d+\/6 · 누적 \d+KB\/384KB\]/);
 
   // Usage tracker accumulates costNanoUsd
-  const tracker = env.__EASYOFFICE_COPILOT_SESSION_ANCHOR__.createUsageTracker();
+  const tracker = env.__CONSORSOFFICE_COPILOT_SESSION_ANCHOR__.createUsageTracker();
   tracker.record(out.usage, out.lastContextTokens);
   const snap = tracker.snapshot();
   assert.equal(snap.costNanoUsd, 2000000);
@@ -214,10 +214,10 @@ test("overflow compaction with empty priorHistory compacts loopSteps instead of 
     };
   };
 
-  const loop = env.__EASYOFFICE_CREATE_COPILOT_AGENT_LOOP__({
+  const loop = env.__CONSORSOFFICE_CREATE_COPILOT_AGENT_LOOP__({
     invokeIpc,
     canStreamIpc: () => false,
-    streamApi: env.__EASYOFFICE_COPILOT_STREAM__,
+    streamApi: env.__CONSORSOFFICE_COPILOT_STREAM__,
     copilotActions: {
       executeReadTool: async () => ({
         blocks: Array.from({ length: 40 }, (_, i) => ({ index: i, text: "가나다라마바사".repeat(40) })),
@@ -256,7 +256,7 @@ test("runOverflowCompaction reports compaction requestId to onActiveRequestId fo
   const activeIds = [];
   let compactCalls = 0;
   let runCalls = 0;
-  const loop = env.__EASYOFFICE_CREATE_COPILOT_AGENT_LOOP__({
+  const loop = env.__CONSORSOFFICE_CREATE_COPILOT_AGENT_LOOP__({
     invokeIpc: async (_cmd, raw) => {
       const p = JSON.parse(raw);
       if (p.action === "copilot_compact_summary") {
@@ -268,7 +268,7 @@ test("runOverflowCompaction reports compaction requestId to onActiveRequestId fo
       return { status: "ok", mode: "ask", reply: "복구됨", operations: [], locations: [] };
     },
     canStreamIpc: () => false,
-    streamApi: env.__EASYOFFICE_COPILOT_STREAM__,
+    streamApi: env.__CONSORSOFFICE_COPILOT_STREAM__,
     copilotActions: {
       executeReadTool: async () => ({}),
       normalizeOperations: (_m, ops) => ops,

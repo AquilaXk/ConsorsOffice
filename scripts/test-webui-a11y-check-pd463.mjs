@@ -10,7 +10,7 @@ const byId = (h, id) => h.document.getElementById(id);
 const menuItem = (h) => h.document.querySelector('.md-item[data-verify-act="a11y-check"]');
 const rows = (h) => Array.from(h.document.querySelectorAll("#a11y-check-list .a11y-check-row"));
 const rowTexts = (h) => rows(h).map((r) => r.textContent);
-const core = (h) => h.host.__EASYOFFICE_A11Y_CORE__;
+const core = (h) => h.host.__CONSORSOFFICE_A11Y_CORE__;
 
 // The test DOM has no `append`: nodes the tests fill get one that adds the children one by one.
 const appendAll = (node) => {
@@ -145,7 +145,7 @@ test("an edit checks again after the debounce and a clean document says so", asy
   await openCheck(h);
   assert.equal(rows(h).length, 1);
   img.setAttribute("alt", "설명이 있는 그림");
-  h.host.__EASYOFFICE_A11Y_CHECK__.recheck();
+  h.host.__CONSORSOFFICE_A11Y_CHECK__.recheck();
   assert.equal(rows(h).length, 0);
   assert.equal(byId(h, "a11y-check-summary").textContent, "문제가 발견되지 않았습니다.");
 });
@@ -155,7 +155,7 @@ test("document: a long text without any heading is a tip, a short one is not", a
   await openCheck(h);
   assert.deepEqual(rowTexts(h).map((t) => t.includes(core(h).RULES.headingStyle.name)), [true]);
   h.editor.append(el(h, "h1", {}, "제목"));
-  h.host.__EASYOFFICE_A11Y_CHECK__.recheck();
+  h.host.__CONSORSOFFICE_A11Y_CHECK__.recheck();
   assert.equal(rows(h).length, 0);
 });
 
@@ -173,7 +173,7 @@ test("slide: missing and repeated titles, picture alt, table header and merges, 
   await flushAsyncTurns(10);
   switchModule(h.document, "SLIDE");
   await flushAsyncTurns(6);
-  const deck = h.host.__EASYOFFICE_OFFICE_PRINT__.slideDeckState;
+  const deck = h.host.__CONSORSOFFICE_OFFICE_PRINT__.slideDeckState;
   const base = { x: 0, y: 0, w: 100, h: 50 };
   deck.splice(0, deck.length,
     { title: "", elements: [
@@ -216,8 +216,8 @@ test("sheet: default names, picture alt, tables without a header row, merged cel
     tablesOf: (s) => (s === "Sheet1" ? [{ name: "표1", range: "A1:B3", header: false }] : []),
     get: (s) => (s === "Sheet1" ? { merges: [{ r1: 2, c1: 1, r2: 2, c2: 3 }] } : null),
   };
-  h.host.__EASYOFFICE_SHEET_LAYOUT__ = { ...h.host.__EASYOFFICE_SHEET_LAYOUT__, ...layout };
-  const api = h.host.__EASYOFFICE_CREATE_SHEET_A11Y__(
+  h.host.__CONSORSOFFICE_SHEET_LAYOUT__ = { ...h.host.__CONSORSOFFICE_SHEET_LAYOUT__, ...layout };
+  const api = h.host.__CONSORSOFFICE_CREATE_SHEET_A11Y__(
     { sheetDataStore: store, getActiveSheetName: () => "Sheet1", snapshotDomSheetCells: null, switchSheet: async () => {}, selectRange: () => {} },
     { openImageDialog: (id) => opened.push(id) },
   );
@@ -241,13 +241,13 @@ test("cost: the document is read with one selector pass and the cell scan stops 
   };
   for (let i = 0; i < 300; i += 1) h.editor.append(el(h, "img", { alt: "x" + i }));
   const collector = core(h).createCollector();
-  h.host.__EASYOFFICE_A11Y_DOC__.collect(collector, h.editor);
+  h.host.__CONSORSOFFICE_A11Y_DOC__.collect(collector, h.editor);
   assert.equal(selectors.length, 1, "one pass over the nodes, whatever the size");
 
   const { LIMITS } = core(h);
   const cells = {};
   for (let i = 0; i < LIMITS.cells + 50; i += 1) cells["A" + i] = { value: "x", style: { fontColor: "FFFFFF" } };
-  const api = h.host.__EASYOFFICE_CREATE_SHEET_A11Y__(
+  const api = h.host.__CONSORSOFFICE_CREATE_SHEET_A11Y__(
     { sheetDataStore: { 표: cells }, getActiveSheetName: () => "표", snapshotDomSheetCells: null, switchSheet: async () => {}, selectRange: () => {} },
     { openImageDialog: () => true },
   );

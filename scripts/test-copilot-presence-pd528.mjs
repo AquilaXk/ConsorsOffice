@@ -10,7 +10,7 @@ import { REDUCED_MOTION } from "./test-support/copilot-accept.mjs";
 // PD-534: 3-stage edit playback, AI agent Presence (non-human identity, states, exit animation),
 // action-unit MCP-compatible tool registry + pre-apply self-review, and SLIDE/BOARD spatial cursor & camera panning.
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 
 function instantTiming() {
   let t = 0;
@@ -60,7 +60,7 @@ function makeTextEl(initialText, tagName = "P") {
 test("splitFirstCodePoint and planThreeStageEdit handle surrogate pairs, empty text, and structural skips", () => {
   const env = {};
   loadUiModule(UI("copilot-typing.js"), env);
-  const { splitFirstCodePoint, planThreeStageEdit } = env.__EASYOFFICE_COPILOT_TYPING__;
+  const { splitFirstCodePoint, planThreeStageEdit } = env.__CONSORSOFFICE_COPILOT_TYPING__;
 
   assert.deepEqual(splitFirstCodePoint("😀안녕"), { first: "😀", firstLen: 2, rest: "안녕" });
   assert.deepEqual(splitFirstCodePoint("가"), { first: "가", firstLen: 1, rest: "" });
@@ -121,7 +121,7 @@ test("3-stage DOC replacement highlights target, replaces with first code point 
     createElement: (tag) => makeTextEl("", tag.toUpperCase()),
   };
 
-  const performer = env.__EASYOFFICE_CREATE_COPILOT_PERFORMER__({
+  const performer = env.__CONSORSOFFICE_CREATE_COPILOT_PERFORMER__({
     document: doc,
     docBlocksOf: () => [p0],
     getWorkspacePanels: () => null,
@@ -132,7 +132,7 @@ test("3-stage DOC replacement highlights target, replaces with first code point 
     blockText: (x) => String(x?.text ?? x),
     isReducedMotion: () => false,
     createCursor: () => cursor,
-    createTypist: (opts) => env.__EASYOFFICE_COPILOT_TYPING__.createTypist({
+    createTypist: (opts) => env.__CONSORSOFFICE_COPILOT_TYPING__.createTypist({
       setTimeout: (fn) => { setImmediate(fn); return 1; },
       clearTimeout() {},
       random: () => 0,
@@ -195,7 +195,7 @@ test("structural DOC change (heading/list/table) skips Stage 1 selection highlig
     createElement: (tag) => makeTextEl("", tag.toUpperCase()),
   };
 
-  const performer = env.__EASYOFFICE_CREATE_COPILOT_PERFORMER__({
+  const performer = env.__CONSORSOFFICE_CREATE_COPILOT_PERFORMER__({
     document: doc,
     docBlocksOf: () => [p0],
     getWorkspacePanels: () => null,
@@ -206,7 +206,7 @@ test("structural DOC change (heading/list/table) skips Stage 1 selection highlig
     blockText: (x) => String(x?.text ?? x),
     isReducedMotion: () => false,
     createCursor: () => cursor,
-    createTypist: (opts) => env.__EASYOFFICE_COPILOT_TYPING__.createTypist({
+    createTypist: (opts) => env.__CONSORSOFFICE_COPILOT_TYPING__.createTypist({
       setTimeout: (fn) => { setImmediate(fn); return 1; },
       clearTimeout() {},
       random: () => 0,
@@ -271,7 +271,7 @@ test("3-stage doc.replace_span replaces only the matched span without flashing b
   };
   let activeRun = null;
   let stepCount = 0;
-  const performer = env.__EASYOFFICE_CREATE_COPILOT_PERFORMER__({
+  const performer = env.__CONSORSOFFICE_CREATE_COPILOT_PERFORMER__({
     document: doc,
     docBlocksOf: () => [p0],
     getWorkspacePanels: () => null,
@@ -282,7 +282,7 @@ test("3-stage doc.replace_span replaces only the matched span without flashing b
     blockText: (x) => String(x?.text ?? x),
     isReducedMotion: () => false,
     createCursor: () => cursor,
-    createTypist: (opts) => env.__EASYOFFICE_COPILOT_TYPING__.createTypist({
+    createTypist: (opts) => env.__CONSORSOFFICE_COPILOT_TYPING__.createTypist({
       setTimeout: (fn) => {
         stepCount += 1;
         if (stepCount === 2) activeRun?.stop();
@@ -316,8 +316,8 @@ test("agent presence displays 코파일럿 identity, 3 states (읽는 중/고치
   const clock = createFakeClock();
   const win = { innerWidth: 1000, innerHeight: 700, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout };
 
-  const cursor = env.__EASYOFFICE_COPILOT_CURSOR__.createCopilotCursor({ document, win, now: clock.now, scheduler: clock });
-  const presence = env.__EASYOFFICE_COPILOT_PRESENCE__.createCopilotPresence({
+  const cursor = env.__CONSORSOFFICE_COPILOT_CURSOR__.createCopilotCursor({ document, win, now: clock.now, scheduler: clock });
+  const presence = env.__CONSORSOFFICE_COPILOT_PRESENCE__.createCopilotPresence({
     document,
     win,
     isReducedMotion: () => false,
@@ -378,7 +378,7 @@ test("agent presence and cursor exit respect prefers-reduced-motion immediately 
   const win = { innerWidth: 1000, innerHeight: 700, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout };
 
   // Reduced motion exits synchronously without scheduling exit frames/timers
-  const reducedPresence = env.__EASYOFFICE_COPILOT_PRESENCE__.createCopilotPresence({
+  const reducedPresence = env.__CONSORSOFFICE_COPILOT_PRESENCE__.createCopilotPresence({
     document,
     win,
     isReducedMotion: () => true,
@@ -391,14 +391,14 @@ test("agent presence and cursor exit respect prefers-reduced-motion immediately 
   assert.equal(reducedPresence.getState(), "idle");
   assert.equal(clock.pending, 0, "no exit timer scheduled under reduced motion");
 
-  const cursor = env.__EASYOFFICE_COPILOT_CURSOR__.createCopilotCursor({ document, win, now: clock.now, scheduler: clock });
+  const cursor = env.__CONSORSOFFICE_COPILOT_CURSOR__.createCopilotCursor({ document, win, now: clock.now, scheduler: clock });
   cursor.show();
   await cursor.exit({ duration: 200, reducedMotion: true });
   assert.equal(document.getElementById("eo-copilot-cursor-layer"), null);
   assert.equal(clock.pending, 0, "no cursor animation frames under reduced motion");
 
   // Re-entering an active state during exit cancels the pending exit
-  const activePresence = env.__EASYOFFICE_COPILOT_PRESENCE__.createCopilotPresence({
+  const activePresence = env.__CONSORSOFFICE_COPILOT_PRESENCE__.createCopilotPresence({
     document,
     win,
     isReducedMotion: () => false,
@@ -420,7 +420,7 @@ test("agent presence and cursor exit respect prefers-reduced-motion immediately 
 test("action-unit tool registry exports MCP tools/list, supports alias/canonical callTool, and fails closed on invalid input", async () => {
   const env = {};
   loadUiModule(UI("copilot-tool-registry.js"), env);
-  const api = env.__EASYOFFICE_COPILOT_TOOL_REGISTRY__;
+  const api = env.__CONSORSOFFICE_COPILOT_TOOL_REGISTRY__;
 
   const seen = [];
   const registry = api.createDefaultToolRegistry({
@@ -481,12 +481,12 @@ test("pre-apply Review stage runs inside agent loop, triggers self-correction on
   loadUiModule(UI("copilot-tool-registry.js"), env);
   loadUiModule(UI("copilot-agent-loop.js"), env);
 
-  const registry = env.__EASYOFFICE_COPILOT_TOOL_REGISTRY__.createDefaultToolRegistry();
+  const registry = env.__CONSORSOFFICE_COPILOT_TOOL_REGISTRY__.createDefaultToolRegistry();
   const presenceLog = [];
   const toolSteps = [];
   let attempt = 0;
 
-  const loop = env.__EASYOFFICE_CREATE_COPILOT_AGENT_LOOP__({
+  const loop = env.__CONSORSOFFICE_CREATE_COPILOT_AGENT_LOOP__({
     invokeIpc: async (_cmd, payload) => {
       attempt += 1;
       const req = JSON.parse(payload);
@@ -536,7 +536,7 @@ test("pre-apply Review stage runs inside agent loop, triggers self-correction on
 test("BOARD spatial viewport helper skips pan when visible and centers off-screen elements smoothly", async () => {
   const env = {};
   loadUiModule(UI("copilot-spatial.js"), env);
-  const spatial = env.__EASYOFFICE_COPILOT_SPATIAL__;
+  const spatial = env.__CONSORSOFFICE_COPILOT_SPATIAL__;
 
   // Already comfortably inside viewport -> no pan needed
   const inside = spatial.computeBoardFocusViewport(
@@ -602,7 +602,7 @@ test("BOARD spatial viewport helper skips pan when visible and centers off-scree
 test("SLIDE focusSlideArea scrolls scrollable stage container toward off-screen element bounds", async () => {
   const env = {};
   loadUiModule(UI("copilot-spatial.js"), env);
-  const spatial = env.__EASYOFFICE_COPILOT_SPATIAL__;
+  const spatial = env.__CONSORSOFFICE_COPILOT_SPATIAL__;
 
   const scrollContainer = {
     id: "pane-slide",
@@ -643,8 +643,8 @@ test("workspace integration: copilot presence transitions cleanly through draft 
           };
         }
       }
-      const cat = harness.sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-      const offline = harness.sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+      const cat = harness.sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+      const offline = harness.sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
         getActiveModule: () => "DOC",
         ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
         ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -682,7 +682,7 @@ test("workspace integration: copilot presence transitions cleanly through draft 
   assert.equal(pill.hidden, true, "presence stays idle after discard");
 
   // Bound edit tools execute end-to-end via MCP tools/call on the shared workspace tool registry
-  const registry = harness.host.__EASYOFFICE_COPILOT_TOOL_REGISTRY__?.getActiveRegistry?.();
+  const registry = harness.host.__CONSORSOFFICE_COPILOT_TOOL_REGISTRY__?.getActiveRegistry?.();
   assert.ok(registry, "workspace exposes shared MCP tool registry");
   const mcpEditRes = await registry.callTool("doc.append", { blocks: [{ text: "MCP 도구 직접 삽입" }] }, { mod: "DOC" });
   assert.equal(mcpEditRes.isError, false, "bound edit tool executes through callTool");
@@ -694,7 +694,7 @@ test("workspace integration: copilot presence transitions cleanly through draft 
 test("presence exits cleanly on stale, empty, and error review paths without getting stuck", async () => {
   const env = {};
   loadUiModule(UI("copilot-edit-mode.js"), env);
-  const editMode = env.__EASYOFFICE_COPILOT_EDIT_MODE__;
+  const editMode = env.__CONSORSOFFICE_COPILOT_EDIT_MODE__;
 
   const exitCalls = [];
   let running = false;
@@ -775,7 +775,7 @@ test("cursor hide resets status in sync and cancelling exit mid-tween via moveTo
   const clock = createFakeClock();
   const win = { innerWidth: 1000, innerHeight: 700, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout };
 
-  const cursor = env.__EASYOFFICE_COPILOT_CURSOR__.createCopilotCursor({ document, win, now: clock.now, scheduler: clock });
+  const cursor = env.__CONSORSOFFICE_COPILOT_CURSOR__.createCopilotCursor({ document, win, now: clock.now, scheduler: clock });
   cursor.show();
   cursor.setStatus("editing");
   assert.equal(cursor.status, "editing");
@@ -805,7 +805,7 @@ test("cursor hide resets status in sync and cancelling exit mid-tween via moveTo
 test("tool registry fails closed on excessive nesting depth, circular objects, and accepts sheet.note cell alias", async () => {
   const env = {};
   loadUiModule(UI("copilot-tool-registry.js"), env);
-  const registry = env.__EASYOFFICE_COPILOT_TOOL_REGISTRY__.createDefaultToolRegistry();
+  const registry = env.__CONSORSOFFICE_COPILOT_TOOL_REGISTRY__.createDefaultToolRegistry();
 
   // Deeply nested object exceeding MAX_SCHEMA_DEPTH (6) must fail closed
   let deep = { leaf: "x" };
@@ -868,11 +868,11 @@ test("embedded HWP real-mode typing replaces existing span directly with first c
     interrupt() {},
   };
 
-  const runner = env.__EASYOFFICE_COPILOT_REAL__.createRealRunner({
+  const runner = env.__CONSORSOFFICE_COPILOT_REAL__.createRealRunner({
     document: fakeDoc,
     win: fakeWin,
     createCursor: () => cursor,
-    createTypist: env.__EASYOFFICE_COPILOT_TYPING__.createTypist,
+    createTypist: env.__CONSORSOFFICE_COPILOT_TYPING__.createTypist,
     captureSnapshot: () => ({}),
     restoreSnapshot: async () => {},
     planners: {
@@ -927,7 +927,7 @@ test("doc-range skips selection when any block in the range is structural, and B
 
   const p0 = makeTextEl("첫 문단", "P");
   const p1 = makeTextEl("둘째 문단", "P");
-  const performer = env.__EASYOFFICE_CREATE_COPILOT_PERFORMER__({
+  const performer = env.__CONSORSOFFICE_CREATE_COPILOT_PERFORMER__({
     document: { getElementById: () => null },
     docBlocksOf: () => [p0, p1],
     getWorkspacePanels: () => null,
@@ -950,7 +950,7 @@ test("doc-range skips selection when any block in the range is structural, and B
   assert.equal(rangeTargets[0].structural, true, "entry 0 inherits range structural flag when a later block is a heading");
 
   // BOARD real-UI planner pans BEFORE move drag using unionBounds
-  const boardPlanner = env.__EASYOFFICE_COPILOT_REAL_EXT__.createBoardPlanner({
+  const boardPlanner = env.__CONSORSOFFICE_COPILOT_REAL_EXT__.createBoardPlanner({
     document: { querySelector: () => null, querySelectorAll: () => [] },
     boardApi: {
       existing: () => [],
@@ -963,7 +963,7 @@ test("doc-range skips selection when any block in the range is structural, and B
   assert.ok(firstPanIdx >= 0 && firstDragIdx > firstPanIdx, "BOARD real-UI plan pans into view before move drag");
 
   // Spatial helper edge cases: non-finite bounds rejected safely, scroll focus clamps to maxScroll
-  const spatial = env.__EASYOFFICE_COPILOT_SPATIAL__;
+  const spatial = env.__CONSORSOFFICE_COPILOT_SPATIAL__;
   assert.equal(spatial.computeBoardFocusViewport({ panX: 0, panY: 0, zoom: 100 }, { x: Number.NaN, y: 0, w: 100, h: 50 }, { width: 800, height: 600 }).needed, false);
   const clamped = spatial.computeScrollFocus(
     { left: 0, top: 0, width: 800, height: 600 },
@@ -1019,7 +1019,7 @@ test("SLIDE writeNotes and text-only object update perform 3-stage edit without 
     "slide-canvas-layer": canvasLayer,
     "slide-stage-box": stageBox,
   };
-  env.__EASYOFFICE_SLIDE_CANVAS_CODEC__ = {
+  env.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__ = {
     stageSizeOf: () => ({ w: 960, h: 540 }),
     normalizeLayout: (x) => String(x || "blank"),
     normalizeTransition: (x) => String(x || "none"),
@@ -1063,7 +1063,7 @@ test("SLIDE writeNotes and text-only object update perform 3-stage edit without 
     elements: [{ id: "el-1", kind: "textbox", x: 40, y: 40, w: 200, h: 80, text: "옛 글" }],
   }];
 
-  const performer = env.__EASYOFFICE_CREATE_COPILOT_PERFORMER__({
+  const performer = env.__CONSORSOFFICE_CREATE_COPILOT_PERFORMER__({
     document: {
       addEventListener() {},
       removeEventListener() {},
@@ -1081,7 +1081,7 @@ test("SLIDE writeNotes and text-only object update perform 3-stage edit without 
     blockText: (x) => String(x?.text ?? x),
     isReducedMotion: () => false,
     createCursor: () => cursor,
-    createTypist: (opts) => env.__EASYOFFICE_COPILOT_TYPING__.createTypist({
+    createTypist: (opts) => env.__CONSORSOFFICE_COPILOT_TYPING__.createTypist({
       setTimeout: (fn) => { setImmediate(fn); return 1; },
       clearTimeout() {},
       random: () => 0,
@@ -1138,7 +1138,7 @@ test("in-place heading text replacement preserves 3-stage selection, while doc-r
     insertBefore(el) { created.push(el); },
   };
   let blocks = [h2];
-  const performer = env.__EASYOFFICE_CREATE_COPILOT_PERFORMER__({
+  const performer = env.__CONSORSOFFICE_CREATE_COPILOT_PERFORMER__({
     document: {
       addEventListener() {},
       removeEventListener() {},
@@ -1164,7 +1164,7 @@ test("in-place heading text replacement preserves 3-stage selection, while doc-r
     blockText: (x) => String(x?.text ?? x),
     isReducedMotion: () => false,
     createCursor: () => cursor,
-    createTypist: (opts) => env.__EASYOFFICE_COPILOT_TYPING__.createTypist({
+    createTypist: (opts) => env.__CONSORSOFFICE_COPILOT_TYPING__.createTypist({
       setTimeout: (fn) => { setImmediate(fn); return 1; },
       clearTimeout() {},
       random: () => 0,
@@ -1226,7 +1226,7 @@ test("embedded HWP real-mode skips Stage 1 selection highlight for structural ed
     interrupt() {},
   };
 
-  const planner = env.__EASYOFFICE_COPILOT_REAL_TURN__.createEmbedHwpPlanner({
+  const planner = env.__CONSORSOFFICE_COPILOT_REAL_TURN__.createEmbedHwpPlanner({
     hwpApi: {
       frame: () => ({ getBoundingClientRect: () => ({ left: 0, top: 0, width: 600, height: 400, right: 600, bottom: 400 }) }),
       paragraphRect: async () => ({ left: 20, top: 20, width: 120, height: 20 }),
@@ -1236,11 +1236,11 @@ test("embedded HWP real-mode skips Stage 1 selection highlight for structural ed
     applyHwpOperations: async () => ({ applied: true }),
   });
 
-  const runner = env.__EASYOFFICE_COPILOT_REAL__.createRealRunner({
+  const runner = env.__CONSORSOFFICE_COPILOT_REAL__.createRealRunner({
     document: fakeDoc,
     win: fakeWin,
     createCursor: () => cursor,
-    createTypist: env.__EASYOFFICE_COPILOT_TYPING__.createTypist,
+    createTypist: env.__CONSORSOFFICE_COPILOT_TYPING__.createTypist,
     captureSnapshot: () => ({}),
     restoreSnapshot: async () => {},
     planners: { HWP: planner },
@@ -1268,7 +1268,7 @@ test("BOARD multi-node drawNode reprojects prior node labels when camera pans to
   loadUiModule(UI("copilot-perform.js"), env);
 
   const vp = { panX: 0, panY: 0, zoom: 100 };
-  env.__EASYOFFICE_BASE_BOARD_HOST__ = {
+  env.__CONSORSOFFICE_BASE_BOARD_HOST__ = {
     getBoardStudio: () => ({
       _styleHooks: {
         getMutableState: () => ({ viewport: vp }),
@@ -1297,7 +1297,7 @@ test("BOARD multi-node drawNode reprojects prior node labels when camera pans to
     interrupt() {},
   };
 
-  const performer = env.__EASYOFFICE_CREATE_COPILOT_PERFORMER__({
+  const performer = env.__CONSORSOFFICE_CREATE_COPILOT_PERFORMER__({
     document: {
       addEventListener() {},
       removeEventListener() {},
@@ -1315,7 +1315,7 @@ test("BOARD multi-node drawNode reprojects prior node labels when camera pans to
     blockText: (x) => String(x?.text ?? x),
     isReducedMotion: () => false,
     createCursor: () => cursor,
-    createTypist: (opts) => env.__EASYOFFICE_COPILOT_TYPING__.createTypist({
+    createTypist: (opts) => env.__CONSORSOFFICE_COPILOT_TYPING__.createTypist({
       setTimeout: (fn) => { setImmediate(fn); return 1; },
       clearTimeout() {},
       random: () => 0,
@@ -1351,7 +1351,7 @@ test("tool registry validates whitespace search, reversed range, empty slide.add
   loadUiModule(UI("copilot-agent-loop.js"), env);
 
   let domainCalled = 0;
-  const registry = env.__EASYOFFICE_COPILOT_TOOL_REGISTRY__.createDefaultToolRegistry(
+  const registry = env.__CONSORSOFFICE_COPILOT_TOOL_REGISTRY__.createDefaultToolRegistry(
     {},
     {
       verifyDomain: async () => {
@@ -1387,7 +1387,7 @@ test("tool registry validates whitespace search, reversed range, empty slide.add
   // Agent loop emits reading -> reviewing -> reading -> reviewing on self-review retry
   const presenceLog = [];
   let attempt = 0;
-  const loop = env.__EASYOFFICE_CREATE_COPILOT_AGENT_LOOP__({
+  const loop = env.__CONSORSOFFICE_CREATE_COPILOT_AGENT_LOOP__({
     invokeIpc: async () => {
       attempt += 1;
       if (attempt === 1) return { status: "ok", reply: "1차", operations: [{ op: "doc.replace_span", index: 0, search: "   ", replace: "x" }] };
@@ -1505,8 +1505,8 @@ test("PD-532 + PD-534: inline quick edit in Pages mode drives Presence lifecycle
           };
         }
       }
-      const cat = harness.sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-      const offline = harness.sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+      const cat = harness.sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+      const offline = harness.sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
         getActiveModule: () => "DOC",
         ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
         ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -1538,7 +1538,7 @@ test("PD-532 + PD-534: inline quick edit in Pages mode drives Presence lifecycle
   await flushAsyncTurns(4);
 
   // Trigger PD-532 inline quick edit bar and submit a prompt
-  const opened = host.__EASYOFFICE_COPILOT_INLINE_TRIGGER__?.({
+  const opened = host.__CONSORSOFFICE_COPILOT_INLINE_TRIGGER__?.({
     target: { selection: { range: "문단 1", paragraphIndex: 0, paragraphEnd: 0 } },
   });
   assert.equal(opened, true, "inline quick edit bar opens in Pages mode");
@@ -1567,7 +1567,7 @@ test("PD-532 + PD-534: inline quick edit in Pages mode drives Presence lifecycle
   assert.equal(pill.hidden, true, "Presence exits to idle after accepting inline edit");
 
   // Trigger a second pending proposal + open inline bar, then switch module -> dismissTransientUi clears both
-  host.__EASYOFFICE_COPILOT_INLINE_TRIGGER__?.({
+  host.__CONSORSOFFICE_COPILOT_INLINE_TRIGGER__?.({
     target: { selection: { range: "문단 1", paragraphIndex: 0, paragraphEnd: 0 } },
   });
   inlineInput.value = "한 번 더 다듬어 주세요";
@@ -1576,12 +1576,12 @@ test("PD-532 + PD-534: inline quick edit in Pages mode drives Presence lifecycle
   await flushAsyncTurns(20);
   assert.equal(pill.dataset.presenceState, "reviewing");
 
-  host.__EASYOFFICE_COPILOT_INLINE_TRIGGER__?.({
+  host.__CONSORSOFFICE_COPILOT_INLINE_TRIGGER__?.({
     target: { selection: { range: "문단 1", paragraphIndex: 0, paragraphEnd: 0 } },
   });
   assert.equal(document.getElementById("copilot-inline-bar").hidden, false);
 
-  host.__EASYOFFICE_ACTIVATE_MODULE__?.("SHEET");
+  host.__CONSORSOFFICE_ACTIVATE_MODULE__?.("SHEET");
   await flushAsyncTurns(8);
   assert.equal(document.getElementById("copilot-inline-bar").hidden, true, "dismissTransientUi closes inline bar on module switch");
   assert.equal(pill.hidden, true, "dismissTransientUi exits Presence immediately on module switch");

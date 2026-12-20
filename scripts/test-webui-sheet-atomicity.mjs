@@ -6,7 +6,7 @@ import { demoHtml, typeDemoSheet2 } from "./test-support/demo-fixtures.mjs";
 
 // 용지 방향 전환 turns the page and 여백 전환 goes to the narrow set (PD-213); 편집 용지 opens its dialog and changes nothing by itself.
 function assertTurnedNarrowPage(document, docEditor) {
-  const core = document.defaultView.__EASYOFFICE_DOC_PAGE_SETUP_CORE__;
+  const core = document.defaultView.__CONSORSOFFICE_DOC_PAGE_SETUP_CORE__;
   const setup = core.parse(docEditor.dataset.eoPage);
   assert.ok(setup, "the page has a setup");
   assert.equal(setup.width > setup.height, true, "the page is turned");
@@ -15,7 +15,7 @@ function assertTurnedNarrowPage(document, docEditor) {
 }
 
 function makeStandaloneOfflineRpc(sandbox) {
-  return sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  return sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "SHEET",
     getActiveSheetCellRef: () => "A1",
     ribbonCategoryTools: { DOC: { home: [] } },
@@ -203,7 +203,7 @@ test("offline RPC preserves literal sheet tab identity, single-layer formula unq
 test("offline AST parser and evaluator enforce lazy IF/IFERROR, strict A1 bounds, parser budgets, MAX_EXPANDED_CELL_COUNT, loop MIN/MAX, and OpenFormula/range semantics", async () => {
   const { sandbox } = await createWorkspaceHarness();
   const offlineRpc = makeStandaloneOfflineRpc(sandbox);
-  const astApi = sandbox.__EASYOFFICE_FORMULA_AST__;
+  const astApi = sandbox.__CONSORSOFFICE_FORMULA_AST__;
 
   assert.equal(astApi.MAX_FORMULA_LEN, 8192);
   assert.equal(astApi.MAX_TOKENS, 2048);

@@ -6,7 +6,7 @@ import { createRunHarness, rangeOf, p } from "./test-support/doc-run-harness.mjs
 const openPages = async (content = [p("첫 문단 본문"), p("둘째 문단 본문")]) => {
   const h = await createRunHarness(content);
   h.editor.dataset.eoDocFlavor = "pages";
-  h.document.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+  h.document.defaultView.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
   await flushAsyncTurns(10);
   return h;
 };
@@ -34,9 +34,9 @@ test("Pages ribbon renders 9 reference-style tabs, valid targets/icons, Pages qu
   const tabs = [...doc.querySelectorAll("#eo-ribbon-tabs .eo-ribbon-tab")].map((b) => b.dataset.ribbonTab);
   assert.deepEqual(tabs, ["file", "home", "insert", "layout", "reference", "review", "view", "pen", "ai"]);
 
-  const iconsApi = h.host.__EASYOFFICE_ICONS__;
-  const groupsByTab = h.host.__EASYOFFICE_PAGES_COMMANDS__.PAGES_TAB_GROUPS;
-  const commands = h.host.__EASYOFFICE_COMMAND_REGISTRY__;
+  const iconsApi = h.host.__CONSORSOFFICE_ICONS__;
+  const groupsByTab = h.host.__CONSORSOFFICE_PAGES_COMMANDS__.PAGES_TAB_GROUPS;
+  const commands = h.host.__CONSORSOFFICE_COMMAND_REGISTRY__;
   for (const tabKey of ["insert", "layout", "reference", "review", "view", "pen", "ai"]) {
     h.userClick(doc.querySelector(`.eo-ribbon-tab[data-ribbon-tab="${tabKey}"]`));
     await flushAsyncTurns(4);
@@ -106,7 +106,7 @@ test("Pages Document & Section sub-tabs wire facing pages, hyphenation, notes, h
   assert.equal(byId("pages-document-sidebar").hidden, false);
 
   // Facing pages -> binding = 1 in data-eo-page while preserving existing gutter
-  const core = h.host.__EASYOFFICE_DOC_PAGE_SETUP_CORE__;
+  const core = h.host.__CONSORSOFFICE_DOC_PAGE_SETUP_CORE__;
   const baseWithGutter = { width: 11906, height: 16838, top: 1134, bottom: 1134, left: 1134, right: 1134, header: 709, footer: 850, gutter: 284, binding: 0 };
   core.applyToEditor(h.editor, baseWithGutter);
   changeChecked(byId("pages-doc-facing-pages"), true);
@@ -118,7 +118,7 @@ test("Pages Document & Section sub-tabs wire facing pages, hyphenation, notes, h
   // Hyphenation -> eoWordMeta.hyphenation.auto + data-eo-hyphenation="auto"
   changeChecked(byId("pages-doc-hyphenation"), true);
   await flushAsyncTurns(4);
-  const metaApi = h.host.__EASYOFFICE_SAVE_DOC_META__;
+  const metaApi = h.host.__CONSORSOFFICE_SAVE_DOC_META__;
   assert.equal(h.editor.dataset.eoHyphenation, "auto");
   assert.equal(metaApi.readWordMeta(h.editor.dataset.eoWordMeta).hyphenation?.auto, true);
 
@@ -157,15 +157,15 @@ test("Pages Document & Section sub-tabs wire facing pages, hyphenation, notes, h
     pageStart: 5,
   });
   h.editor.dataset.eoWordMeta = reopenedMeta;
-  h.host.__EASYOFFICE_PAGES_UI__.syncInspectorValues();
+  h.host.__CONSORSOFFICE_PAGES_UI__.syncInspectorValues();
   assert.equal(byId("pages-doc-note-kind").value, "section-endnote");
   assert.equal(byId("pages-doc-note-format").value, "roman");
   assert.equal(byId("pages-doc-note-numbering").value, "section");
   assert.equal(byId("pages-doc-sec-page-start").value, "5");
-  const frame = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectPageFrame(h.editor);
+  const frame = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectPageFrame(h.editor);
   assert.equal(frame.firstPageDifferent, true);
   assert.equal(frame.evenOddDifferent, true);
-  const pf = h.host.__EASYOFFICE_CREATE_DOC_PAGE_FRAME__?.({ document: doc, env: h.host, getActiveModule: () => "DOC" });
+  const pf = h.host.__CONSORSOFFICE_CREATE_DOC_PAGE_FRAME__?.({ document: doc, env: h.host, getActiveModule: () => "DOC" });
   if (pf) {
     pf.attach(h.editor, null);
     const ftr = doc.createElement("section");
@@ -206,14 +206,14 @@ test("Pages Document & Section sub-tabs wire facing pages, hyphenation, notes, h
     assert.equal(metaApi.readWordMeta(h.editor.dataset.eoWordMeta).pageStart, undefined);
     assert.match(layer.style.getPropertyValue("counter-reset"), /eo-page 0\b/);
     // Edit-restricted document blocks Document/Section sidebar changes and reverts inputs
-    h.host.__EASYOFFICE_DOC_REVIEW_PANE__?.applyProtectionToEditor?.(doc, h.editor, { edit: "readOnly", enforcement: true });
+    h.host.__CONSORSOFFICE_DOC_REVIEW_PANE__?.applyProtectionToEditor?.(doc, h.editor, { edit: "readOnly", enforcement: true });
     changeVal(byId("pages-doc-sec-page-start"), "9");
     changeChecked(byId("pages-doc-sec-diff-first"), false);
     await flushAsyncTurns(4);
     assert.equal(metaApi.readWordMeta(h.editor.dataset.eoWordMeta).pageStart, undefined, "readOnly protection blocks pageStart edit");
     assert.equal(byId("pages-doc-sec-page-start").value, "0", "blocked pageStart input reverts to 0");
     assert.equal(h.editor.dataset.eoFirstPage, "true", "readOnly protection blocks diff-first toggle");
-    h.host.__EASYOFFICE_DOC_REVIEW_PANE__?.applyProtectionToEditor?.(doc, h.editor, null);
+    h.host.__CONSORSOFFICE_DOC_REVIEW_PANE__?.applyProtectionToEditor?.(doc, h.editor, null);
   }
 });
 
@@ -243,7 +243,7 @@ test("Pages Format sidebar style update propagates formatting and object tabs ed
   changeVal(byId("pages-insp-cols"), "2");
   changeChecked(byId("pages-insp-col-sep"), true);
   await flushAsyncTurns(4);
-  assert.equal(h.host.__EASYOFFICE_DOC_WORD_COLUMNS__.columnsOf(h.editor).sep, true);
+  assert.equal(h.host.__CONSORSOFFICE_DOC_WORD_COLUMNS__.columnsOf(h.editor).sep, true);
 
   // Image object tab adjustments + reset
   const img = doc.createElement("img");
@@ -328,8 +328,8 @@ test("Pages custom style update propagates color & cleared bold with single Undo
   const h = await openPages([p("첫 스타일 문단"), p("둘째 스타일 문단")]);
   const doc = h.document;
   const byId = (id) => doc.getElementById(id);
-  const metaApi = h.host.__EASYOFFICE_SAVE_DOC_META__;
-  const runs = h.host.__EASYOFFICE_DOC_RUNS_CONTROLLER__;
+  const metaApi = h.host.__CONSORSOFFICE_SAVE_DOC_META__;
+  const runs = h.host.__CONSORSOFFICE_DOC_RUNS_CONTROLLER__;
 
   // Seed a bold blue custom style applied to both paragraphs
   h.editor.dataset.eoWordMeta = metaApi.packWordMeta({
@@ -339,9 +339,9 @@ test("Pages custom style update propagates color & cleared bold with single Undo
   for (const para of [p1, p2]) {
     para.dataset.eoStyle = "강조 본문";
     const r = rangeOf(para.firstChild, 0, para.firstChild, para.textContent.length);
-    h.host.__EASYOFFICE_DOC_RUNS__.applyFormat(h.editor, r, { bold: true, color: "224488" });
+    h.host.__CONSORSOFFICE_DOC_RUNS__.applyFormat(h.editor, r, { bold: true, color: "224488" });
   }
-  h.host.__EASYOFFICE_PAGES_UI__.syncInspectorValues();
+  h.host.__CONSORSOFFICE_PAGES_UI__.syncInspectorValues();
   await flushAsyncTurns(4);
 
   // On p1, clear bold and change color to #CC0000, then click 업데이트

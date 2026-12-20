@@ -5,7 +5,7 @@ import { loadPerformParts, loadUiModule } from "./test-support/load-ui-module.mj
 
 // PD-268: where a stopped performance cuts the operations. A cell that reads as a value is written whole or not at all.
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 
 function performer(withSheetUtils) {
   const env = {};
@@ -15,7 +15,7 @@ function performer(withSheetUtils) {
   }
   loadPerformParts(env);
   loadUiModule(UI("copilot-perform.js"), env);
-  return env.__EASYOFFICE_CREATE_COPILOT_PERFORMER__({ document: {}, getActiveSlideIndex: () => 0, getActiveSheetName: () => "Sheet1", blockText: (x) => String(x?.text ?? x) });
+  return env.__CONSORSOFFICE_CREATE_COPILOT_PERFORMER__({ document: {}, getActiveSlideIndex: () => 0, getActiveSheetName: () => "Sheet1", blockText: (x) => String(x?.text ?? x) });
 }
 
 const write = (...raws) => [{ op: "sheet.write", cells: raws.map((raw, i) => ({ coord: "A" + (i + 1), raw })) }];

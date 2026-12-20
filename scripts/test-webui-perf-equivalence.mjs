@@ -5,7 +5,7 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 // The WebUI speed-ups keep their results: each case runs the previous algorithm (kept here as the
 // reference) and the shipped one on the same inputs.
 
-const UI = new URL("../crates/easyoffice-app/ui/", import.meta.url);
+const UI = new URL("../crates/consorsoffice-app/ui/", import.meta.url);
 
 // ---- sheet workbook fingerprint (file open's "was this edited" check) -------------------------
 
@@ -88,7 +88,7 @@ function perturbed(sheets, next) {
 test("the sheet fingerprint tells edited stores from untouched ones exactly as the canonical-copy version did", () => {
   const env = {};
   loadUiModule(new URL("workspace-session.js", UI), env);
-  const fingerprint = (sheets, extra = {}) => env.__EASYOFFICE_WORKSPACE_SESSION_UTILS__.moduleFingerprint({ sheets, sheetRowCounts: { Sheet1: 12 }, sheetColumnWidths: {}, sheetRules: {}, sheetFrozen: {}, ...extra }, "SHEET");
+  const fingerprint = (sheets, extra = {}) => env.__CONSORSOFFICE_WORKSPACE_SESSION_UTILS__.moduleFingerprint({ sheets, sheetRowCounts: { Sheet1: 12 }, sheetColumnWidths: {}, sheetRules: {}, sheetFrozen: {}, ...extra }, "SHEET");
   const reference = (sheets, extra = {}) => referenceFingerprint({ sheets, sheetRowCounts: { Sheet1: 12 }, sheetColumnWidths: {}, sheetRules: {}, sheetFrozen: {}, ...extra });
   const next = rng(20261112);
   let differing = 0;
@@ -108,7 +108,7 @@ test("the sheet fingerprint tells edited stores from untouched ones exactly as t
 test("contentFingerprint keeps exact equivalence with canonical serialization and skips JSON stringifying sheets", () => {
   const env = {};
   loadUiModule(new URL("workspace-session.js", UI), env);
-  const { contentFingerprint } = env.__EASYOFFICE_WORKSPACE_SESSION_UTILS__;
+  const { contentFingerprint } = env.__CONSORSOFFICE_WORKSPACE_SESSION_UTILS__;
   const baseSnap = (sheets, extra = {}) => ({
     docTabs: { DOC: { p: "본문" }, HWP: null },
     sheets,
@@ -163,7 +163,7 @@ function referenceNormalize(raw) {
 test("number normalization gives the same text as the three-pattern version on generated and fixed inputs", () => {
   const env = {};
   loadUiModule(new URL("sheet-utils.js", UI), env);
-  const normalize = env.__EASYOFFICE_SHEET_UTILS__.normalizeFormattedNumericCell;
+  const normalize = env.__CONSORSOFFICE_SHEET_UTILS__.normalizeFormattedNumericCell;
   const fixed = ["", "  ", "12", "-3.5", "1,234", "1,234,567.89", "₩1,000", "$ -2.50", "-€3", "45%", "1,000 %", "12abc", "1,23", ",", "%", "₩", "가나", "1e5", " 7 ", null, undefined, 0, 12];
   const pieces = ["0", "1", "9", "12", "345", ",", ".", "-", "+", "%", "$", "₩", "€", "£", "¥", " ", "a", "가"];
   const next = rng(77);

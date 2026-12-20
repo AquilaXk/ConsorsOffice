@@ -10,10 +10,10 @@ import { reviewButton } from "./test-support/copilot-accept.mjs";
 // per-item accept/reject across modules, non-DOC workspace diff overlays, HWP multi-paragraph progressive typing,
 // and SLIDE right-side default chart placement alongside body bullets.
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 const mdEnv = {};
 loadUiModule(UI("copilot-markdown.js"), mdEnv);
-const { remendMarkdown, renderMarkdownInto } = mdEnv.__EASYOFFICE_COPILOT_MARKDOWN__;
+const { remendMarkdown, renderMarkdownInto } = mdEnv.__CONSORSOFFICE_COPILOT_MARKDOWN__;
 
 const seedDoc = (editor, ...lines) => {
   editor.replaceChildren(...lines.map((text) => {
@@ -110,7 +110,7 @@ test("DOC inline overlay buttons are immediately enabled on initial propose with
 test("adjustRemainingDocIndices shifts HWP indices, adjusts omittedOps, and rejects overlapping ranges", () => {
   const editEnv = {};
   loadUiModule(UI("copilot-edit-mode.js"), editEnv);
-  const { adjustRemainingDocIndices } = editEnv.__EASYOFFICE_COPILOT_EDIT_MODE__;
+  const { adjustRemainingDocIndices } = editEnv.__CONSORSOFFICE_COPILOT_EDIT_MODE__;
 
   const applied = {
     id: "item-0",
@@ -251,7 +251,7 @@ test("SHEET, SLIDE, HWP, BASE, and BOARD render workspace diff overlays before a
   await shChart.send("연간 합계와 차트 추가");
   shChart.userClick(reviewButton(shChart.document, "accept"));
   await flushAsyncTurns(12);
-  const sheetLayout = shChart.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const sheetLayout = shChart.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   const activeSheet = Object.keys(sheetLayout.getAll())[0] || "Sheet1";
   const charts = sheetLayout.chartsOf(activeSheet);
   assert.equal(charts.length, 1);
@@ -261,7 +261,7 @@ test("SHEET, SLIDE, HWP, BASE, and BOARD render workspace diff overlays before a
 test("HWP multi-paragraph planner builds typingQueue for multi-paragraph replacements and appends, typing sequentially and restoring before atomic commit", async () => {
   const realTurnEnv = {};
   loadUiModule(UI("copilot-real-turn.js"), realTurnEnv);
-  const { createEmbedHwpPlanner } = realTurnEnv.__EASYOFFICE_COPILOT_REAL_TURN__;
+  const { createEmbedHwpPlanner } = realTurnEnv.__CONSORSOFFICE_COPILOT_REAL_TURN__;
 
   const paragraphs = new Map([
     [0, { index: 0, text: "표지 날짜 20XX. 1.", generation: 7 }],
@@ -301,9 +301,9 @@ test("HWP multi-paragraph planner builds typingQueue for multi-paragraph replace
 });
 
 test("SLIDE chart placement puts unpositioned or body-overlapping charts on the right beside bullets while keeping explicit right and blank-slide placements", async () => {
-  const slideReadEnv = { __EASYOFFICE_COPILOT_TEXT__: { clipCodePoints: (s) => String(s ?? "") } };
+  const slideReadEnv = { __CONSORSOFFICE_COPILOT_TEXT__: { clipCodePoints: (s) => String(s ?? "") } };
   loadUiModule(UI("copilot-slide-read.js"), slideReadEnv);
-  const { placeSlideChartBesideBody, normalizeSlideOperations } = slideReadEnv.__EASYOFFICE_COPILOT_SLIDE_READ__;
+  const { placeSlideChartBesideBody, normalizeSlideOperations } = slideReadEnv.__CONSORSOFFICE_COPILOT_SLIDE_READ__;
   assert.equal(typeof placeSlideChartBesideBody, "function", "placeSlideChartBesideBody exported");
   assert.equal(typeof normalizeSlideOperations, "function", "normalizeSlideOperations exported");
 

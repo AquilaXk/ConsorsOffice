@@ -9,7 +9,7 @@ import { readText } from "./test-support/read-text.mjs";
 // 상단 리본 크롬 골격(2단계 1단계): DOC/SHEET/SLIDE 공통 3단 구조, 모듈별 탭 목록, 빠른 실행, 파일 탭 연결,
 // 기존 명령을 호출하는 탭 본문, HWP/Pages 비침범.
 
-const UI_DIR = new URL("../crates/easyoffice-app/ui/", import.meta.url);
+const UI_DIR = new URL("../crates/consorsoffice-app/ui/", import.meta.url);
 const readUi = (name) => readText(fileURLToPath(new URL(name, UI_DIR)));
 
 async function openModule(module) {
@@ -103,14 +103,14 @@ test("DOC 레이아웃 리본에는 단락 단추가 없고 명령 레지스트�
   const { document, userClick, host } = await openModule("DOC");
   userClick(document.querySelector('.eo-ribbon-tab[data-ribbon-tab="layout"]'));
   assert.equal(document.querySelector('#eo-ribbon-tab-body .eo-ribbon-btn[aria-label="단락…"]'), null, "DOC 레이아웃 탭에서 단락 단추를 뺀다");
-  assert.equal(host.__EASYOFFICE_COMMAND_REGISTRY__.has("doc.paragraph-dialog"), true);
+  assert.equal(host.__CONSORSOFFICE_COMMAND_REGISTRY__.has("doc.paragraph-dialog"), true);
   userClick(document.querySelector('#eo-ribbon-tab-body .eo-ribbon-btn[aria-label="레이아웃 설정"]'));
   assert.equal(document.getElementById("doc-layout-settings-dialog").open, true);
 });
 
 test("명령 레지스트리는 리본·메뉴·포인터가 같은 명령 ID를 찾게 한다", async () => {
   const { document, userClick, host } = await openModule("SLIDE");
-  const registry = host.__EASYOFFICE_COMMAND_REGISTRY__;
+  const registry = host.__CONSORSOFFICE_COMMAND_REGISTRY__;
   userClick(document.querySelector('.eo-ribbon-tab[data-ribbon-tab="insert"]'));
   const button = document.querySelector('#eo-ribbon-tab-body .eo-ribbon-btn[aria-label="텍스트 상자"]');
   assert.equal(button.dataset.eoCommand, "slide.insert-textbox");

@@ -31,8 +31,8 @@ function selectCell(document, coord) {
 async function open({ answer = null } = {}) {
   let farName = null;
   const { sandbox: boot } = await createWebUiDom();
-  const cat = boot.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = boot.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = boot.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = boot.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "SHEET",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -65,7 +65,7 @@ async function open({ answer = null } = {}) {
   farName = far;
   harness.userClick(harness.document.querySelector('#sheet-tab-bar .sheet-tab-btn[data-sheet-tab="Sheet1"]'));
   await flushAsyncTurns(10);
-  const layoutApi = harness.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layoutApi = harness.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   layoutApi.setCharts(far, [sheet2Chart]);
   layoutApi.setCharts("Sheet1", [ownChart]);
   await flushAsyncTurns(4);

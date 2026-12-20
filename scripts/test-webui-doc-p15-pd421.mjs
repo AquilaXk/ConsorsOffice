@@ -13,7 +13,7 @@ test("DOC hyphenation menu, options dialog, undo, save payload, and bounds work 
   await flushAsyncTurns(10);
   const { document } = h;
   const editor = document.getElementById("doc-editor");
-  const metaApi = h.host.__EASYOFFICE_SAVE_DOC_META__;
+  const metaApi = h.host.__CONSORSOFFICE_SAVE_DOC_META__;
 
   // Auto hyphenation menu command
   clickMenu(document, "layout-hyphen-auto");
@@ -70,7 +70,7 @@ test("DOC hyphenation menu, options dialog, undo, save payload, and bounds work 
 
   // Pages flavor hides DOC hyphenation menu
   editor.dataset.eoDocFlavor = "pages";
-  h.document.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+  h.document.defaultView.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
   await flushAsyncTurns(4);
   const autoItem = document.querySelector('[data-studio-menu-cmd="layout-hyphen-auto"]');
   assert.ok(autoItem.closest("[hidden]"), "DOC hyphenation must be hidden in Pages mode");
@@ -81,8 +81,8 @@ test("multi-page screen sheets and printed pages render watermarks and margin li
   await flushAsyncTurns(10);
   const { document } = h;
   const editor = document.getElementById("doc-editor");
-  const overlays = h.host.__EASYOFFICE_DOC_PAGE_OVERLAYS__;
-  const metaApi = h.host.__EASYOFFICE_SAVE_DOC_META__;
+  const overlays = h.host.__CONSORSOFFICE_DOC_PAGE_OVERLAYS__;
+  const metaApi = h.host.__CONSORSOFFICE_SAVE_DOC_META__;
 
   // Build synthetic 2-page layout plan with 4 paragraphs (2 on page 0, 2 on page 1; section break after p1)
   const makeP = (text, secBreak) => {
@@ -130,7 +130,7 @@ test("multi-page screen sheets and printed pages render watermarks and margin li
     hyphenation: { auto: true, caps: true, limit: 2 },
   });
   editor.dataset.eoWatermarkText = "대외비";
-  h.host.__EASYOFFICE_DOC_HYPHENATION__.sync(editor);
+  h.host.__CONSORSOFFICE_DOC_HYPHENATION__.sync(editor);
 
   const layer = document.createElement("footer");
   layer.className = "doc-page-layer";

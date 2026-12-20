@@ -13,7 +13,7 @@ async function createSheetPlannerHarness(cells = {}) {
     snapshotDomSheetCells: () => cells,
     getSelectionRange: () => ({ r1: 1, c1: 1, r2: 4, c2: 2 }),
   };
-  const planner = h.host.__EASYOFFICE_COPILOT_REAL_SHEET__.createSheetPlanner({
+  const planner = h.host.__CONSORSOFFICE_COPILOT_REAL_SHEET__.createSheetPlanner({
     document: h.document,
     getActiveSheetName: () => "Sheet1",
     getSheetController: () => sc,
@@ -59,10 +59,10 @@ test("PD-477: sheet real planner actuates #sheet-cf-dialog for conditional forma
   }
 
   // Protected sheet refuses real UI path.
-  const prevProtect = host.__EASYOFFICE_SHEET_PROTECT__;
-  host.__EASYOFFICE_SHEET_PROTECT__ = { isOn: () => true };
+  const prevProtect = host.__CONSORSOFFICE_SHEET_PROTECT__;
+  host.__CONSORSOFFICE_SHEET_PROTECT__ = { isOn: () => true };
   assert.equal(planner.supports({ op: "sheet.cond_format", range: "B2:B5", preset: "greaterThan", value1: "10" }), 0);
-  host.__EASYOFFICE_SHEET_PROTECT__ = prevProtect;
+  host.__CONSORSOFFICE_SHEET_PROTECT__ = prevProtect;
 });
 
 test("PD-477: sheet real planner actuates #sheet-pivot-dialog and falls back for explicit destination or unresolvable fields", async () => {
@@ -132,7 +132,7 @@ test("PD-477: sheet real planner actuates filter toggle, custom filter dialog, a
 
   // clear_filter is supported only when a filter is active.
   assert.equal(planner.supports({ op: "sheet.sort_filter", action: "clear_filter", range: "A1:C5" }), 0);
-  host.__EASYOFFICE_SHEET_LAYOUT__.setFilter("Sheet1", { range: { r1: 1, c1: 1, r2: 5, c2: 3 }, columns: [{ col: 2, op: "contains", text: "서울" }], hidden: [] });
+  host.__CONSORSOFFICE_SHEET_LAYOUT__.setFilter("Sheet1", { range: { r1: 1, c1: 1, r2: 5, c2: 3 }, columns: [{ col: 2, op: "contains", text: "서울" }], hidden: [] });
   assert.equal(planner.supports({ op: "sheet.sort_filter", action: "clear_filter", range: "A1:C5" }), 2);
   const clearPlan = planner.plan({ op: "sheet.sort_filter", action: "clear_filter", range: "A1:C5" });
   assert.ok(clearPlan.steps.some((s) => s.label === "필터 지우기"));
@@ -164,7 +164,7 @@ test("PD-478 review fixes: cond_format rejects missing values, rollback closes o
   assert.equal(planner.supports({ op: "sheet.cond_format", range: "B2:B5", preset: "cellIs", operator: "equal", value1: "0" }), 3);
 
   // 2. Filter apply `expect` rejects stale criteria on the same column and passes only when the new query is applied.
-  const layout = host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
   layout.setFilter("Sheet1", {
     range: { r1: 1, c1: 1, r2: 5, c2: 3 },
     columns: [{ col: 2, conditions: [{ text: "*부산*" }] }],
@@ -193,7 +193,7 @@ test("PD-478 review fixes: cond_format rejects missing values, rollback closes o
     show() {}, hide() {}, destroy() {}, place() {}, moveTo: async () => {},
     press() {}, setSelection() {}, setCaret() {}, setIdle() {}, interrupt() {},
   };
-  const runner = host.__EASYOFFICE_COPILOT_REAL__.createRealRunner({
+  const runner = host.__CONSORSOFFICE_COPILOT_REAL__.createRealRunner({
     document,
     win: host,
     createCursor: () => fakeCursor,

@@ -11,7 +11,7 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 
 // 3단계 작업 영역(C17~C21): SHEET 격자 밀도·수식 입력줄·탭 바와 SLIDE 썸네일 레일·작업 영역.
 
-const UI_DIR = new URL("../crates/easyoffice-app/ui/", import.meta.url);
+const UI_DIR = new URL("../crates/consorsoffice-app/ui/", import.meta.url);
 const readUi = (name) => readText(fileURLToPath(new URL(name, UI_DIR)));
 
 async function openSheet() {
@@ -64,7 +64,7 @@ test("C17/C18/C19: 치수·색 토큰과 규칙이 참조 실측을 따른다", 
 
 test("S1: SHEET 격자 지표는 토큰과 sheet-grid·layout·default-font 상수가 같은 한 원천을 쓴다", () => {
   const tokens = new Map(cssDeclarations(readUi("tokens.css")));
-  const ui = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+  const ui = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
   const env = {};
   loadUiModule(ui("sheet-utils.js"), env);
   loadUiModule(ui("sheet-refs.js"), env);
@@ -74,16 +74,16 @@ test("S1: SHEET 격자 지표는 토큰과 sheet-grid·layout·default-font 상�
   loadUiModule(ui("sheet-layout.js"), env);
   loadUiModule(ui("sheet-default-font.js"), env);
   loadUiModule(ui("sheet-grid.js"), env);
-  const metrics = env.__EASYOFFICE_SHEET_GRID_METRICS__;
+  const metrics = env.__CONSORSOFFICE_SHEET_GRID_METRICS__;
   assert.deepEqual(metrics, { ROW_H: 16, HEAD_H: 19, ROW_HEAD_W: 28, DEFAULT_COL_W: 68 });
-  assert.equal(env.__EASYOFFICE_SHEET_UTILS__.GRID_METRICS, metrics, "sheet-utils holds the one object");
+  assert.equal(env.__CONSORSOFFICE_SHEET_UTILS__.GRID_METRICS, metrics, "sheet-utils holds the one object");
   assert.equal(tokens.get("--sheet-row-height"), `${metrics.ROW_H}px`);
   assert.equal(tokens.get("--sheet-head-height"), `${metrics.HEAD_H}px`);
   assert.equal(tokens.get("--sheet-row-head-width"), `${metrics.ROW_HEAD_W}px`);
   assert.equal(tokens.get("--sheet-col-width"), `${metrics.DEFAULT_COL_W}px`);
-  assert.equal(env.__EASYOFFICE_SHEET_LAYOUT__.DEFAULT_COL_PX, metrics.DEFAULT_COL_W);
-  assert.equal(env.__EASYOFFICE_SHEET_LAYOUT_OBJECTS__.DEFAULT_COL_PX, metrics.DEFAULT_COL_W);
-  assert.equal(env.__EASYOFFICE_SHEET_DEFAULT_FONT__.STANDARD_COL_PX, metrics.DEFAULT_COL_W);
+  assert.equal(env.__CONSORSOFFICE_SHEET_LAYOUT__.DEFAULT_COL_PX, metrics.DEFAULT_COL_W);
+  assert.equal(env.__CONSORSOFFICE_SHEET_LAYOUT_OBJECTS__.DEFAULT_COL_PX, metrics.DEFAULT_COL_W);
+  assert.equal(env.__CONSORSOFFICE_SHEET_DEFAULT_FONT__.STANDARD_COL_PX, metrics.DEFAULT_COL_W);
 });
 
 test("C17: 기본 열 폭 68px과 머리글 28/19px·선택 초록 클래스가 활성 칸에 붙는다", async () => {

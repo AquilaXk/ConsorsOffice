@@ -52,8 +52,8 @@ function filterEngine(body) {
 
 async function openSheet(extraRpc = {}) {
   const { sandbox } = await createWebUiDom();
-  const cat = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "SHEET",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -84,7 +84,7 @@ async function openSheet(extraRpc = {}) {
   return h;
 }
 
-const tables = (h, sheet = "Sheet1") => h.host.__EASYOFFICE_SHEET_LAYOUT__.tablesOf(sheet);
+const tables = (h, sheet = "Sheet1") => h.host.__CONSORSOFFICE_SHEET_LAYOUT__.tablesOf(sheet);
 const undo = async (h) => {
   h.sandbox.dispatchWindowKeydown({ key: "z", ctrlKey: true });
   await flushAsyncTurns(16);
@@ -138,10 +138,10 @@ test("workbookTheme from an opened workbook colors built-in table styles and rou
     ],
   };
   const bytes = new TextEncoder().encode("EOFIXTURE:" + JSON.stringify(fixtureModel));
-  const opened = await h.host.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes("테마표.xlsx", bytes);
+  const opened = await h.host.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes("테마표.xlsx", bytes);
   await flushAsyncTurns(12);
   assert.equal(opened.ok, true);
-  assert.deepEqual(h.host.__EASYOFFICE_SHEET_TABLE_STYLE__.getTheme(), customTheme);
+  assert.deepEqual(h.host.__CONSORSOFFICE_SHEET_TABLE_STYLE__.getTheme(), customTheme);
   assert.equal(cell(h.document, "A1").style.getPropertyValue("--ts-fill"), "#0f766e", "Medium2 header uses workbook accent1");
 
   // Saving emits workbookTheme on structured sheet conversion payload.
@@ -212,14 +212,14 @@ test("새 표 스타일 creates a custom style with element formatting, updates 
   // Undo restores TableStyleMedium2 and removes session custom style; Redo brings both back.
   await undo(h);
   assert.equal(tables(h)[0].style, "TableStyleMedium2");
-  assert.deepEqual(h.host.__EASYOFFICE_SHEET_TABLE_STYLE__.getCustomStyles(), {});
+  assert.deepEqual(h.host.__CONSORSOFFICE_SHEET_TABLE_STYLE__.getCustomStyles(), {});
   await redo(h);
   assert.equal(tables(h)[0].style, "영업 강조 표");
 });
 
 async function loadFixture(h, model, fileName = "데이터.xlsx") {
   const bytes = new TextEncoder().encode("EOFIXTURE:" + JSON.stringify(model));
-  const res = await h.host.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes(fileName, bytes);
+  const res = await h.host.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes(fileName, bytes);
   await flushAsyncTurns(12);
   assert.equal(res.ok, true);
 }

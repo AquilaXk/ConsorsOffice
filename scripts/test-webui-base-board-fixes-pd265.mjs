@@ -7,8 +7,8 @@ import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs
 // a view setting and a text edit are undo steps, a refused change leaves no step, numbers show 15 digits, links
 // open through the shell.
 
-const MODEL = new URL("../crates/easyoffice-app/ui/base-model.js", import.meta.url);
-const STUDIO = new URL("../crates/easyoffice-app/ui/base-studio.js", import.meta.url);
+const MODEL = new URL("../crates/consorsoffice-app/ui/base-model.js", import.meta.url);
+const STUDIO = new URL("../crates/consorsoffice-app/ui/base-studio.js", import.meta.url);
 
 async function openBase(extra = {}) {
   const { document, host } = await createWorkspaceHarness();
@@ -20,7 +20,7 @@ async function openBase(extra = {}) {
   document.querySelector(".canvas-stage").appendChild(root);
   root.hidden = false;
   const log = { undo: 0, activity: 0, feedback: [] };
-  const studio = host.__EASYOFFICE_CREATE_BASE_STUDIO__({
+  const studio = host.__CONSORSOFFICE_CREATE_BASE_STUDIO__({
     document, rootEl: root, invokeIpc: () => null, deliverExport: () => ({ ok: true }),
     setFeedback: (text) => log.feedback.push(text),
     recordUndo: () => { log.undo += 1; },
@@ -131,7 +131,7 @@ test("a web address opens through the shell when the shell is there, and through
   clicked();
 
   const opened = [];
-  const bridge = host.__EASYOFFICE_DESKTOP_BRIDGE__;
+  const bridge = host.__CONSORSOFFICE_DESKTOP_BRIDGE__;
   Object.defineProperties(bridge, { isAvailable: { value: () => true, configurable: true }, openLink: { value: async (url) => opened.push(url), configurable: true } });
   assert.deepEqual(opened, [], "outside the shell the anchor does the work");
   clicked();
@@ -140,7 +140,7 @@ test("a web address opens through the shell when the shell is there, and through
 
 test("the table list of the outline finds a table whose id has quotes in it", async () => {
   const { document, host } = await createWorkspaceHarness({ search: "?module=BASE&win=w-base-esc" });
-  const bridge = host.__EASYOFFICE_BASE_BOARD_HOST__;
+  const bridge = host.__CONSORSOFFICE_BASE_BOARD_HOST__;
   const studio = bridge.getBaseStudio();
   const state = studio.getState();
   state.tables[0].id = 'a"]b';
@@ -155,10 +155,10 @@ test("the table list of the outline finds a table whose id has quotes in it", as
 
 test("editing the text of a board element is one undo step for the whole session", async () => {
   const { document, host } = await createWorkspaceHarness({ search: "?module=BOARD&win=w-board-undo" });
-  const studio = host.__EASYOFFICE_BASE_BOARD_HOST__.getBoardStudio();
+  const studio = host.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio();
   studio.addNode({ kind: "text", x: 10, y: 10, text: "처음" });
   await flushAsyncTurns(5);
-  const steps = () => host.__EASYOFFICE_WORKSPACE_HISTORY__.sizes().undo;
+  const steps = () => host.__CONSORSOFFICE_WORKSPACE_HISTORY__.sizes().undo;
   const base = steps();
   const card = document.querySelector(".board-node--text");
   card.dispatchEvent({ type: "dblclick", target: card });
@@ -185,24 +185,24 @@ function hugePng() {
 
 test("a picture over the pixel limit is refused by the board, the document and the slides", async () => {
   const board = await createWorkspaceHarness({ search: "?module=BOARD&win=w-board-px" });
-  const boardResult = await board.host.__EASYOFFICE_BASE_BOARD_HOST__.getBoardStudio().insertPictureFromBytes(hugePng(), "큰.png");
+  const boardResult = await board.host.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio().insertPictureFromBytes(hugePng(), "큰.png");
   assert.equal(boardResult.ok, false);
   assert.match(boardResult.error, /화소 수/);
 
   const doc = await createWorkspaceHarness();
-  const docResult = doc.host.__EASYOFFICE_DOC_IMAGE_API__.insertImageBytes(hugePng(), "큰.png");
+  const docResult = doc.host.__CONSORSOFFICE_DOC_IMAGE_API__.insertImageBytes(hugePng(), "큰.png");
   assert.equal(docResult.changed, false);
   assert.match(docResult.error, /화소 수/);
 
   const slides = await createWorkspaceHarness({ search: "?module=SLIDE&win=w-slide-px" });
-  const slideResult = await slides.host.__EASYOFFICE_SLIDE_CANVAS__.insertPictureFromBytes(hugePng(), "큰.png");
+  const slideResult = await slides.host.__CONSORSOFFICE_SLIDE_CANVAS__.insertPictureFromBytes(hugePng(), "큰.png");
   assert.equal(slideResult.ok, false);
   assert.match(slideResult.error, /화소 수/);
 });
 
 test("a board file whose picture is over the pixel limit is refused whole", async () => {
   const { host } = await createWorkspaceHarness({ search: "?module=BOARD&win=w-board-px2" });
-  const codec = host.__EASYOFFICE_BOARD_CODEC__;
+  const codec = host.__CONSORSOFFICE_BOARD_CODEC__;
   const base64 = Buffer.from(hugePng()).toString("base64");
   assert.throws(() => codec.normalizeBoardNode({ kind: "image", data: base64 }, "bn-1"), /화소 수/);
 });

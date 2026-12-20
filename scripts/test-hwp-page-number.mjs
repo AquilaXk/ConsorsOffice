@@ -136,7 +136,7 @@ test("the editor wires both commands into its menu, the registry and the native 
   const main = readText(path.join(REPO, "apps/hwp-studio/src/main.ts"));
   assert.match(main, /registry\.register\(pageNumberCommand\)/);
   assert.match(main, /registry\.register\(sectionBreakCommand\)/);
-  const nativeJs = readText(path.join(REPO, "crates/easyoffice-app/ui/native-menu-hwp.js"));
+  const nativeJs = readText(path.join(REPO, "crates/consorsoffice-app/ui/native-menu-hwp.js"));
   assert.match(nativeJs, /"page:page-number": "page:page-number"/);
   assert.match(nativeJs, /"page:section-break": "page:section-break"/);
   const section = readText(path.join(COMMAND_DIR, "section-break.ts"));

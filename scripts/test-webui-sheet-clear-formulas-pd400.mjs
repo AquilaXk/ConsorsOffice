@@ -97,7 +97,7 @@ test("서식 지우기 takes the format and keeps the text, 내용 지우기 kee
 
 test("메모 지우기 and 하이퍼링크 지우기 take only the notes and the links of the selection", async () => {
   const h = await openSheet();
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   const sheet = h.document.querySelector(".sheet-tab.active, .sheet-tab[aria-selected='true']")?.textContent || "Sheet1";
   await type(h, "A1", "text");
   await type(h, "A2", "https://example.com/page");
@@ -125,11 +125,11 @@ test("수식 표시 draws the formula in place of the value, keeps the value for
   assert.equal(cellAt(h, "A1").textContent, "=1+2");
   assert.equal(item.getAttribute("aria-checked"), "true");
   assert.equal(cellAt(h, "A1").classList.contains("num"), false);
-  assert.equal(h.host.__EASYOFFICE_SHEET_GRID_TEXT__.readTdValue(cellAt(h, "A1")), td.dataset.raw ?? "", "the value is what the model reads");
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_GRID_TEXT__.readTdValue(cellAt(h, "A1")), td.dataset.raw ?? "", "the value is what the model reads");
   await act(h, "view-formulas");
   assert.notEqual(cellAt(h, "A1").textContent, "=1+2", "the value is back");
   assert.equal(item.getAttribute("aria-checked"), "false");
-  assert.equal(h.host.__EASYOFFICE_RIBBON_CATALOG__.WORKSPACE_SHORTCUT_BINDINGS.find((b) => b.action === "sheet-view-formulas").keys, "Ctrl+`");
+  assert.equal(h.host.__CONSORSOFFICE_RIBBON_CATALOG__.WORKSPACE_SHORTCUT_BINDINGS.find((b) => b.action === "sheet-view-formulas").keys, "Ctrl+`");
 });
 
 test("서식복사 copies the format of the selection to the next one and keeps the text there; Esc drops it; Ctrl+Shift+V pastes", async () => {

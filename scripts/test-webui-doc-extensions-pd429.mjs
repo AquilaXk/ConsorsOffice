@@ -6,7 +6,7 @@ test("PD-429 DOC text effects dialog, scaleX character scaling, and save-payload
   const { document, host } = await createWorkspaceHarness({ search: "?module=DOC&win=w-pd429-fx" });
   await flushAsyncTurns(10);
   const editor = document.getElementById("doc-editor");
-  const runs = host.__EASYOFFICE_DOC_RUNS__;
+  const runs = host.__CONSORSOFFICE_DOC_RUNS__;
   const p = document.createElement("p");
   const txt = document.createTextNode("효과문장");
   p.appendChild(txt);
@@ -30,7 +30,7 @@ test("PD-429 DOC text effects dialog, scaleX character scaling, and save-payload
   assert.equal(span.style.webkitTextStroke, "1.5pt #D32F2F");
   assert.match(span.style.textShadow, /#FFC107/);
 
-  const blocks = host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor);
+  const blocks = host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor);
   const runJson = blocks[0].runs[0];
   assert.equal(runJson.scalePercent, 150);
   assert.equal(runJson.textFillColor, "1E88E5");
@@ -74,8 +74,8 @@ test("PD-429 symbol dialog font and subset selectors switch glyphs dynamically",
 test("PD-429 floating image offsets, table-cell image layout save, and asymmetric/per-section columns", async () => {
   const { document, host } = await createWorkspaceHarness({ search: "?module=DOC&win=w-pd429-img-col" });
   await flushAsyncTurns(10);
-  const M = host.__EASYOFFICE_DOC_WORD_MODEL__;
-  const utils = host.__EASYOFFICE_SHEET_UTILS__;
+  const M = host.__CONSORSOFFICE_DOC_WORD_MODEL__;
+  const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
   const editor = document.getElementById("doc-editor");
 
   // 1. Table-cell image preserves wrap, crop, rotation, posXEmu/posYEmu in save-payload
@@ -87,7 +87,7 @@ test("PD-429 floating image offsets, table-cell image layout save, and asymmetri
   img.dataset.eoImageId = imgId;
   img.dataset.eoImageWidthEmu = "914400";
   img.dataset.eoImageHeightEmu = "914400";
-  host.__EASYOFFICE_DOC_WORD_IMAGE__.applyLayout(img, {
+  host.__CONSORSOFFICE_DOC_WORD_IMAGE__.applyLayout(img, {
     wrap: "square",
     crop: { left: 5000, top: 0, right: 5000, bottom: 0 },
     rotation: 90,
@@ -99,7 +99,7 @@ test("PD-429 floating image offsets, table-cell image layout save, and asymmetri
   tbl.appendChild(tr);
   editor.replaceChildren(tbl);
 
-  const blocks = host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor);
+  const blocks = host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor);
   const savedCellImg = blocks[0].cellImages[0];
   assert.equal(savedCellImg.wrap, "square");
   assert.equal(savedCellImg.rotation, 90);
@@ -139,7 +139,7 @@ test("PD-429 floating image offsets, table-cell image layout save, and asymmetri
   await flushAsyncTurns(4);
   assert.equal(p1.dataset.eoCols, "3,1,720");
   assert.equal(p2.dataset.eoCols, undefined);
-  const secBlocks = host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor);
+  const secBlocks = host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor);
   assert.deepEqual(secBlocks[0].columns, { count: 3, equal: true, gapTwips: 720 });
   assert.equal(secBlocks[1].columns, undefined);
   assert.ok(M.MAX_POS_EMU === 20000000);

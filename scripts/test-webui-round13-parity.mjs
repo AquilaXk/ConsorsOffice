@@ -7,7 +7,7 @@ import { addDemoTable, demoHtml, openDemoDeck, typeDemoSheet2 } from "./test-sup
 
 // 용지 방향 전환 turns the page and 여백 전환 goes to the narrow set (PD-213); 편집 용지 opens its dialog and changes nothing by itself.
 function assertTurnedNarrowPage(document, docEditor) {
-  const core = document.defaultView.__EASYOFFICE_DOC_PAGE_SETUP_CORE__;
+  const core = document.defaultView.__CONSORSOFFICE_DOC_PAGE_SETUP_CORE__;
   const setup = core.parse(docEditor.dataset.eoPage);
   assert.ok(setup, "the page has a setup");
   assert.equal(setup.width > setup.height, true, "the page is turned");
@@ -16,7 +16,7 @@ function assertTurnedNarrowPage(document, docEditor) {
 }
 
 function makeF2AnchoredOfflineRpc(sandbox) {
-  return sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  return sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "SHEET",
     getActiveSheetCellRef: () => "F2",
     ribbonCategoryTools: { DOC: { home: [] } },
@@ -514,14 +514,14 @@ test("concurrent switchSheetTab and performWorkspaceUndo serialize ahead of save
 
 test("evaluate_sheet batch targets anchor validation, Roman numeral sheet ident, and Undo sync", async () => {
   const { document, sandbox } = await createWorkspaceHarness();
-  const offlineRpc = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const offlineRpc = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "SHEET",
     getActiveSheetCellRef: () => "A1",
-    ribbonCategoryTools: sandbox.__EASYOFFICE_RIBBON_CATALOG__.RIBBON_CATEGORY_TOOLS,
-    ribbonStyleLabels: sandbox.__EASYOFFICE_RIBBON_CATALOG__.RIBBON_STYLE_LABELS,
-    contextualToolBadges: sandbox.__EASYOFFICE_RIBBON_CATALOG__.CONTEXTUAL_TOOL_BADGES,
-    moduleSpecs: sandbox.__EASYOFFICE_RIBBON_CATALOG__.MODULE_SPECS,
-    localRibbonState: sandbox.__EASYOFFICE_RIBBON_CATALOG__.createDefaultRibbonState(),
+    ribbonCategoryTools: sandbox.__CONSORSOFFICE_RIBBON_CATALOG__.RIBBON_CATEGORY_TOOLS,
+    ribbonStyleLabels: sandbox.__CONSORSOFFICE_RIBBON_CATALOG__.RIBBON_STYLE_LABELS,
+    contextualToolBadges: sandbox.__CONSORSOFFICE_RIBBON_CATALOG__.CONTEXTUAL_TOOL_BADGES,
+    moduleSpecs: sandbox.__CONSORSOFFICE_RIBBON_CATALOG__.MODULE_SPECS,
+    localRibbonState: sandbox.__CONSORSOFFICE_RIBBON_CATALOG__.createDefaultRibbonState(),
   });
 
   const batchAnchor = offlineRpc.evaluate_sheet(

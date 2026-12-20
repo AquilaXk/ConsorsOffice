@@ -9,15 +9,15 @@ import { findBareSorts } from "./sort-comparator-rule.mjs";
 import { prohibitedPatternsIn } from "./prohibited-terms.mjs";
 import { ossNameHits } from "./oss-names.mjs";
 
-const BASE_MODEL_URL = new URL("../crates/easyoffice-app/ui/base-model.js", import.meta.url);
-const BASE_STUDIO_URL = new URL("../crates/easyoffice-app/ui/base-studio.js", import.meta.url);
-const BASE_CSS_URL = new URL("../crates/easyoffice-app/ui/base.css", import.meta.url);
+const BASE_MODEL_URL = new URL("../crates/consorsoffice-app/ui/base-model.js", import.meta.url);
+const BASE_STUDIO_URL = new URL("../crates/consorsoffice-app/ui/base-studio.js", import.meta.url);
+const BASE_CSS_URL = new URL("../crates/consorsoffice-app/ui/base.css", import.meta.url);
 const THIS_TEST_URL = new URL("./test-base-engine-pd259.mjs", import.meta.url);
 
 function loadModelOnly() {
   const env = {};
   loadUiModule(BASE_MODEL_URL, env);
-  return env.__EASYOFFICE_BASE_MODEL__;
+  return env.__CONSORSOFFICE_BASE_MODEL__;
 }
 
 function accessibleName(el, document) {
@@ -307,10 +307,10 @@ test("PD-259 DOM 뷰 동기화(데이터시트 보기 ↔ 보드 드래그/선�
   let undoCount = 0;
   let activityCount = 0;
 
-  const studio = host.__EASYOFFICE_CREATE_BASE_STUDIO__({
+  const studio = host.__CONSORSOFFICE_CREATE_BASE_STUDIO__({
     document,
     rootEl: root,
-    invokeIpc: (cmd, payload) => host.__EASYOFFICE_INVOKE_BACKEND__(cmd, payload),
+    invokeIpc: (cmd, payload) => host.__CONSORSOFFICE_INVOKE_BACKEND__(cmd, payload),
     deliverExport: (base64, fileBase, format) => {
       exportsDelivered.push({ base64, fileBase, format });
       return { ok: true, name: `${fileBase}.${format}` };
@@ -403,18 +403,18 @@ test("PD-259 CSS 토큰 준수(리터럴 색상 0건) 및 저장소 위생·줄 
   assert.equal(/#[0-9a-fA-F]{3,8}\b|\brgba?\s*\(|\bhsla?\s*\(/i.test(cssWithoutComments), false, "base.css must use tokens.css vars only");
   assert.equal(/font-size\s*:\s*\d/i.test(cssWithoutComments), false, "base.css must use tokens.css --font-size-* hierarchy tokens only");
 
-  const BASE_SIZE_URL = new URL("../crates/easyoffice-app/ui/base-grid-size.js", import.meta.url);
-  const BASE_CLIP_URL = new URL("../crates/easyoffice-app/ui/base-clipboard.js", import.meta.url);
-  const BASE_QCACHE_URL = new URL("../crates/easyoffice-app/ui/base-query-cache.js", import.meta.url);
-  const FIND_BASE_URL = new URL("../crates/easyoffice-app/ui/find-base.js", import.meta.url);
+  const BASE_SIZE_URL = new URL("../crates/consorsoffice-app/ui/base-grid-size.js", import.meta.url);
+  const BASE_CLIP_URL = new URL("../crates/consorsoffice-app/ui/base-clipboard.js", import.meta.url);
+  const BASE_QCACHE_URL = new URL("../crates/consorsoffice-app/ui/base-query-cache.js", import.meta.url);
+  const FIND_BASE_URL = new URL("../crates/consorsoffice-app/ui/find-base.js", import.meta.url);
   const files = [
-    ["crates/easyoffice-app/ui/base-model.js", BASE_MODEL_URL, 990],
-    ["crates/easyoffice-app/ui/base-query-cache.js", BASE_QCACHE_URL, 320],
-    ["crates/easyoffice-app/ui/base-grid-size.js", BASE_SIZE_URL, 400],
-    ["crates/easyoffice-app/ui/base-clipboard.js", BASE_CLIP_URL, 280],
-    ["crates/easyoffice-app/ui/base-studio.js", BASE_STUDIO_URL, 990],
-    ["crates/easyoffice-app/ui/find-base.js", FIND_BASE_URL, 220],
-    ["crates/easyoffice-app/ui/base.css", BASE_CSS_URL, 500],
+    ["crates/consorsoffice-app/ui/base-model.js", BASE_MODEL_URL, 990],
+    ["crates/consorsoffice-app/ui/base-query-cache.js", BASE_QCACHE_URL, 320],
+    ["crates/consorsoffice-app/ui/base-grid-size.js", BASE_SIZE_URL, 400],
+    ["crates/consorsoffice-app/ui/base-clipboard.js", BASE_CLIP_URL, 280],
+    ["crates/consorsoffice-app/ui/base-studio.js", BASE_STUDIO_URL, 990],
+    ["crates/consorsoffice-app/ui/find-base.js", FIND_BASE_URL, 220],
+    ["crates/consorsoffice-app/ui/base.css", BASE_CSS_URL, 500],
     ["scripts/test-base-engine-pd259.mjs", THIS_TEST_URL, 500],
   ];
   for (const [rel, url, maxLines] of files) {

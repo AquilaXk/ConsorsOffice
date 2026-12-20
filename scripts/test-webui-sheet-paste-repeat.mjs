@@ -9,10 +9,10 @@ import { switchModule, studioItem } from "./test-support/modules.mjs";
 // A copied block repeats over a selection that is a whole multiple of it (rows and columns both),
 // otherwise it is pasted once at the top left, and the merges of the block travel with it.
 
-const ui = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const ui = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 const env = {};
 loadUiModule(ui("sheet-paste-core.js"), env);
-const paste = env.__EASYOFFICE_SHEET_PASTE_CORE__;
+const paste = env.__CONSORSOFFICE_SHEET_PASTE_CORE__;
 
 const refOf = (r, c) => String.fromCodePoint(64 + c) + r;
 const GRID = { MAX_ROWS: 1048576, MAX_COLS: 16384, DEFAULT_COL_W: 96, refOf };
@@ -121,7 +121,7 @@ test("Ctrl+V of a 2 x 2 copy into a 4 x 4 selection repeats it four times, one u
 test("a merged range copied from the sheet is merged where it is pasted; text from outside leaves a merge as it is", async () => {
   const h = await open();
   const d = h.document;
-  const layout = d.defaultView.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = d.defaultView.__CONSORSOFFICE_SHEET_LAYOUT__;
   layout.addMerge("되풀이", 1, 1, 1, 2);
   await select(d, "A1", [["ArrowRight", 1], ["ArrowDown", 1]]);
   const text = copy(d);

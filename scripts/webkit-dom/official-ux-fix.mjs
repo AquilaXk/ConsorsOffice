@@ -11,7 +11,7 @@ const rect = (page, selector) => page.$eval(selector, (el) => {
 });
 
 async function setTheme(page, mode) {
-  await page.evaluate((m) => window.__EASYOFFICE_THEME__.setMode(m), mode);
+  await page.evaluate((m) => window.__CONSORSOFFICE_THEME__.setMode(m), mode);
   await page.waitForFunction((m) => document.documentElement.dataset.themeEffective === m, mode);
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 }
@@ -19,7 +19,7 @@ async function setTheme(page, mode) {
 async function waitRibbon(page) {
   await page.waitForFunction(() => document.getElementById("app")?.dataset.eoRibbonChrome === "true"
     && document.querySelectorAll("#eo-ribbon-tabs .eo-ribbon-tab").length > 0
-    && Boolean(window.__EASYOFFICE_DOC_RUNS_UI__) && Boolean(window.__EASYOFFICE_PAGES_UI__));
+    && Boolean(window.__CONSORSOFFICE_DOC_RUNS_UI__) && Boolean(window.__CONSORSOFFICE_PAGES_UI__));
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done)))));
 }
 

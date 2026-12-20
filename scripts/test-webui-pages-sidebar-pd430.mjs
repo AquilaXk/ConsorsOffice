@@ -6,7 +6,7 @@ import { createRunHarness, rangeOf, p } from "./test-support/doc-run-harness.mjs
 const openPages = async (content = [p("가나다라 Hello")]) => {
   const h = await createRunHarness(content);
   h.editor.dataset.eoDocFlavor = "pages";
-  h.document.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+  h.document.defaultView.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
   await flushAsyncTurns(10);
   return h;
 };
@@ -47,7 +47,7 @@ test("Pages format sidebar 추가 tab wires ligatures, baseline shift, capitals,
   changeChecked(byId("pages-insp-shadow"), true);
   await flushAsyncTurns(6);
 
-  const runs = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor)[0].runs;
+  const runs = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor)[0].runs;
   assert.ok(runs.some((r) => (r.textFx & 4) !== 0), "allCaps set via 추가 tab");
   assert.ok(runs.some((r) => (r.openType & 15) === 3), "ligatures set via 추가 tab");
   assert.ok(runs.some((r) => r.positionHalfPt === 9), "baseline shift 4.5pt = 9 half-pt");
@@ -71,7 +71,7 @@ test("Pages format sidebar text fill supports gradient & validated image fill an
   const h = await openPages([p("색상 테스트")]);
   const doc = h.document;
   const byId = (id) => doc.getElementById(id);
-  const pagesUi = h.host.__EASYOFFICE_PAGES_UI__;
+  const pagesUi = h.host.__CONSORSOFFICE_PAGES_UI__;
 
   await selectWhole(h);
   changeVal(byId("pages-insp-fill-mode"), "gradient");
@@ -128,7 +128,7 @@ test("Pages layout tab wires right indent, columns and tab stops; document sideb
   changeVal(byId("pages-doc-margin-top"), "3.0");
   await flushAsyncTurns(6);
 
-  const core = h.host.__EASYOFFICE_DOC_PAGE_SETUP_CORE__;
+  const core = h.host.__CONSORSOFFICE_DOC_PAGE_SETUP_CORE__;
   const setup = core.parse(h.editor.dataset.eoPage);
   assert.ok(setup, "inline document sidebar wrote valid data-eo-page");
   assert.ok(setup.width > setup.height, "landscape orientation applied");

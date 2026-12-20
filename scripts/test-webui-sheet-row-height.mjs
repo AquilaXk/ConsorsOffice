@@ -11,11 +11,11 @@ import { demoHtml } from "./test-support/demo-fixtures.mjs";
 // text and large fonts), never under the grid's row height; a double click on the edge of a row header gives the rows back
 // to their content; a drag on the edge sets the height; each is one undo step; the grid draws rows of any height in place.
 
-const ui = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
-const L = loadUiModule(ui("sheet-look.js"), {}).__EASYOFFICE_SHEET_LOOK__;
-const RH = loadUiModule(ui("sheet-row-height.js"), {}).__EASYOFFICE_SHEET_ROW_HEIGHT__;
-const RF = loadUiModule(ui("sheet-row-fit.js"), { __EASYOFFICE_SHEET_LOOK__: L });
-const refs = loadUiModule(ui("sheet-refs.js"), {}).__EASYOFFICE_SHEET_REFS__;
+const ui = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
+const L = loadUiModule(ui("sheet-look.js"), {}).__CONSORSOFFICE_SHEET_LOOK__;
+const RH = loadUiModule(ui("sheet-row-height.js"), {}).__CONSORSOFFICE_SHEET_ROW_HEIGHT__;
+const RF = loadUiModule(ui("sheet-row-fit.js"), { __CONSORSOFFICE_SHEET_LOOK__: L });
+const refs = loadUiModule(ui("sheet-refs.js"), {}).__CONSORSOFFICE_SHEET_REFS__;
 const MAX_ROWS = 1048576;
 
 // ---- the model ---------------------------------------------------------------------------------------
@@ -60,7 +60,7 @@ test("a drag on the edge of a header sets the selected rows when the pressed one
 // ---- the heights of the rows ---------------------------------------------------------------------------
 
 function fit(map, extra = {}) {
-  return RF.__EASYOFFICE_CREATE_ROW_FIT__({
+  return RF.__CONSORSOFFICE_CREATE_ROW_FIT__({
     rowH: () => 22,
     maxRows: MAX_ROWS,
     getSheetName: () => "S",
@@ -196,7 +196,7 @@ async function open(model = MODEL) {
   viewport.scrollLeft = 0;
   await pickFile(d, makeFixtureFile("높이.xlsx", model));
   await flushAsyncTurns(12);
-  return { ...h, viewport, layout: () => h.host.__EASYOFFICE_SHEET_LAYOUT__ };
+  return { ...h, viewport, layout: () => h.host.__CONSORSOFFICE_SHEET_LAYOUT__ };
 }
 
 const tr = (d, row) => d.querySelector(`#pane-sheet tbody tr[data-row="${row}"]`);
@@ -319,7 +319,7 @@ test("a drag with no move makes no step, and the press on an edge does not selec
 test("rows of other heights are drawn where they are: the window, the top of a row and the click position agree", async () => {
   const h = await open();
   const d = h.document;
-  const grid = h.host.__EASYOFFICE_SHEET_GRID_UTILS__;
+  const grid = h.host.__CONSORSOFFICE_SHEET_GRID_UTILS__;
   assert.ok(grid);
   // Rows 2 (20 px) and 4 (80 px): row 5 starts after 16 + 20 + 16 + 80 px.
   const top = h.viewport.scrollTop;
@@ -371,7 +371,7 @@ async function openWithEngine() {
   viewport.clientHeight = 520;
   viewport.clientWidth = 960;
   viewport.scrollTop = 0;
-  return { ...harness, requests, layout: () => harness.host.__EASYOFFICE_SHEET_LAYOUT__ };
+  return { ...harness, requests, layout: () => harness.host.__CONSORSOFFICE_SHEET_LAYOUT__ };
 }
 
 test("a row edit sends the heights and takes the engine's moved ones, an inserted row copying the height above; undo gives them back", async () => {
@@ -420,8 +420,8 @@ test("wrapped text and large fonts make rows follow the text; a height of a user
 
 test("the heights are sent in the save payload, those of a user only, and a sheet without them keeps the old shape", async () => {
   const { sandbox } = await createWebUiDom();
-  const cat = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "DOC",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,

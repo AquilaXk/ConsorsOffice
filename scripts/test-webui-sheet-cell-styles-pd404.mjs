@@ -47,7 +47,7 @@ const click = async (h, id) => {
   await flushAsyncTurns(30);
 };
 const rowOf = (h, name) => get(h, "sheet-cellstyle-list").querySelector(`[data-cell-style="${name}"]`);
-const list = (h) => h.host.__EASYOFFICE_SHEET_CELL_STYLE_LIST__;
+const list = (h) => h.host.__CONSORSOFFICE_SHEET_CELL_STYLE_LIST__;
 
 test("the dialog has 새 셀 스타일…, 수정…, 삭제 and the 스타일 dialog has the name, 서식… and the six groups", async () => {
   const h = await openSheet();
@@ -62,7 +62,7 @@ test("the dialog has 새 셀 스타일…, 수정…, 삭제 and the 스타일 d
 test("a new style takes the format of the cell, is named, listed under 사용자 지정 and applied to the selection", async () => {
   const h = await openSheet();
   await start(h);
-  const store = h.host.__EASYOFFICE_SHEET_STYLE_CODEC__;
+  const store = h.host.__CONSORSOFFICE_SHEET_STYLE_CODEC__;
   // A bold, filled cell A1; the style is made from it.
   await select(h, "A1");
   await act(h, "cell-styles");
@@ -113,7 +113,7 @@ test("the save payload names a cell's style by cs and carries the list; an opene
   assert.deepEqual(L.payloadField().cellStyles.map((s) => s.name), ["강조"]);
   assert.equal(L.refOf("강조"), 1);
   assert.equal(L.refOf("없음"), 0);
-  const codec = h.host.__EASYOFFICE_SHEET_STYLE_CODEC__;
+  const codec = h.host.__CONSORSOFFICE_SHEET_STYLE_CODEC__;
   assert.deepEqual(codec.styleToPayload({ fontWeight: "600", cellStyle: "강조" }, null, null, L.refOf), { cs: 1, bold: true });
   assert.deepEqual(codec.styleToPayload({ fontWeight: "600", cellStyle: "지워진 스타일" }, null, null, L.refOf), { bold: true }, "a name the list lacks is not a reference");
   // An opened file: the list first, then the cells' `cs`.

@@ -80,13 +80,13 @@ async function open(appearances) {
   );
   await flushAsyncTurns(12);
   // Rows and columns of the packed answer count from 0.
-  h.host.__EASYOFFICE_SHEET_RULES__.applyPacked("Sheet1", pack(appearances), true);
+  h.host.__CONSORSOFFICE_SHEET_RULES__.applyPacked("Sheet1", pack(appearances), true);
   const print = async () => {
-    d.defaultView.__EASYOFFICE_NATIVE_MENU__("file:print");
+    d.defaultView.__CONSORSOFFICE_NATIVE_MENU__("file:print");
     await flushAsyncTurns(8);
     return printed[printed.length - 1];
   };
-  return { h, print, rules: h.host.__EASYOFFICE_SHEET_RULES__ };
+  return { h, print, rules: h.host.__CONSORSOFFICE_SHEET_RULES__ };
 }
 
 const cell = (root, row, col) => {

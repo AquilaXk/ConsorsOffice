@@ -312,7 +312,7 @@ test("vendored WASM check is wired for the real repository", () => {
 function makeGitRepo() {
   const dir = tmp("eo-hygiene-");
   execFileSync(resolveGitExecutable(), ["init", "-q"], { cwd: dir });
-  write(dir, ".gitignore", "/target*/\ncrates/easyoffice-desktop/gen/\ncrates/easyoffice-desktop/permissions/\napps/hwp-studio/node_modules/\ncrates/easyoffice-app/ui/hwp-studio/\n");
+  write(dir, ".gitignore", "/target*/\ncrates/consorsoffice-desktop/gen/\ncrates/consorsoffice-desktop/permissions/\napps/hwp-studio/node_modules/\ncrates/consorsoffice-app/ui/hwp-studio/\n");
   return dir;
 }
 
@@ -328,10 +328,10 @@ test("hygiene skips ignored build output but still scans other untracked files",
   try {
     for (const rel of [
       "target-wasm/debug/build.js",
-      "crates/easyoffice-desktop/permissions/schema.js",
-      "crates/easyoffice-desktop/gen/schemas/x.js",
+      "crates/consorsoffice-desktop/permissions/schema.js",
+      "crates/consorsoffice-desktop/gen/schemas/x.js",
       "apps/hwp-studio/node_modules/pkg/index.js",
-      "crates/easyoffice-app/ui/hwp-studio/assets/app.js",
+      "crates/consorsoffice-app/ui/hwp-studio/assets/app.js",
     ]) write(dir, rel, BROKEN_JS);
     write(dir, "tools-extra/broken.js", BROKEN_JS);
     const res = runHygiene(dir);
@@ -348,8 +348,8 @@ test("hygiene skips ignored build output but still scans other untracked files",
 test("hygiene rejects a tracked generated editor bundle", () => {
   const dir = makeGitRepo();
   try {
-    write(dir, "crates/easyoffice-app/ui/hwp-studio/index.html", "<html></html>");
-    execFileSync(resolveGitExecutable(), ["add", "-f", "crates/easyoffice-app/ui/hwp-studio/index.html"], { cwd: dir });
+    write(dir, "crates/consorsoffice-app/ui/hwp-studio/index.html", "<html></html>");
+    execFileSync(resolveGitExecutable(), ["add", "-f", "crates/consorsoffice-app/ui/hwp-studio/index.html"], { cwd: dir });
     const res = runHygiene(dir);
     assert.match(res.stderr, /ui\/hwp-studio is a build output and must not be tracked/);
   } finally {
@@ -564,9 +564,9 @@ test("the password stays inside the open flow: no storage, logs, embed port or s
     "apps/hwp-studio/src/embed/rpc-router.ts",
     "apps/hwp-studio/src/embed/shell-menu.ts",
     "apps/hwp-studio/src/embed/shell-shortcuts.ts",
-    "crates/easyoffice-app/ui/hwp-host.js",
-    "crates/easyoffice-app/ui/hwp-session.js",
-    "crates/easyoffice-desktop/src/main.rs",
+    "crates/consorsoffice-app/ui/hwp-host.js",
+    "crates/consorsoffice-app/ui/hwp-session.js",
+    "crates/consorsoffice-desktop/src/main.rs",
   ];
   for (const rel of outside) {
     assert.doesNotMatch(readText(path.join(REPO, rel)), /openWithPassword|loadDocumentWithPassword|hwp-password/, rel);
@@ -577,7 +577,7 @@ test("the pinned engine exports the password open", () => {
   assert.match(readText(path.join(REPO, "vendor/rhwp-core/rhwp.d.ts")), /static openWithPassword\(data: Uint8Array, password: string\): HwpDocument/);
 });
 
-const BUILT_ASSETS = path.join(REPO, "crates/easyoffice-app/ui/hwp-studio/assets");
+const BUILT_ASSETS = path.join(REPO, "crates/consorsoffice-app/ui/hwp-studio/assets");
 
 // The editor bundle is build output (not tracked); CI jobs that do not build it skip this check.
 test("the built bundle carries the password flow", { skip: !fs.existsSync(BUILT_ASSETS) }, () => {
@@ -921,7 +921,7 @@ test("문서 암호 설정: the source never logs, stores or sends the password,
   assert.ok(main.includes("reason: 'password_set'"), "the host is told the fact at once");
   assert.match(main, /\(bytes\) => new HwpDocument\(bytes\),/, "the check opens the bytes without the password too");
   assert.ok(main.includes("createSavePassword(showHwpSavePasswordDialog, "), "the reference editor's own dialog");
-  for (const rel of ["crates/easyoffice-app/ui/hwp-host.js", "crates/easyoffice-app/ui/hwp-session.js", "apps/hwp-studio/src/embed/protocol.ts"]) {
+  for (const rel of ["crates/consorsoffice-app/ui/hwp-host.js", "crates/consorsoffice-app/ui/hwp-session.js", "apps/hwp-studio/src/embed/protocol.ts"]) {
     assert.doesNotMatch(readText(path.join(REPO, rel)), /password\s*[:=]\s*["'`\w]|\.password\b/, rel);
   }
   const { EMBED_CAPABILITIES } = await import("../apps/hwp-studio/src/embed/protocol.ts");

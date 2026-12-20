@@ -96,7 +96,7 @@ async function type(h, ref, text) {
 test("PD-448 추적 화살표: 다른 시트 참조(점선+시트 아이콘), 오류 빨간 선(#BLOCKED! 포함), 편집 뒤 자동 갱신", async () => {
   const h = await openSheet();
   await clearDemo(h);
-  const trace = h.host.__EASYOFFICE_SHEET_TRACE__;
+  const trace = h.host.__CONSORSOFFICE_SHEET_TRACE__;
   assert.equal(trace.isErrorValue("#BLOCKED!"), true);
   assert.equal(trace.isErrorValue("#CONNECT!"), true);
   assert.equal(trace.isErrorValue("#DIV/0!"), true);
@@ -113,7 +113,7 @@ test("PD-448 추적 화살표: 다른 시트 참조(점선+시트 아이콘), �
       A1: { value: "20", formula: "" },
     },
   };
-  const refs = h.host.__EASYOFFICE_SHEET_REFS__;
+  const refs = h.host.__CONSORSOFFICE_SHEET_REFS__;
   const baseArgs = { extent: { rows: 20, cols: 10 }, parseRef: refs.parseRef, refOf: refs.refOf, sheets };
   const precC1 = trace.trace({ ...baseArgs, map: sheets.Sheet1, sheetName: "Sheet1", at: { row: 1, col: 3 }, direction: "precedents", levels: 1 });
   assert.equal(precC1.arrows.length, 2);
@@ -258,7 +258,7 @@ test("PD-464 데이터 테이블: {=TABLE(행,열)} 표시, 수식 표시, auto 
   assert.ok(undoBtn, "undo menu item exists");
   h.userClick(undoBtn);
   await flushAsyncTurns(20);
-  assert.equal(h.host.__EASYOFFICE_SHEET_CALC_OPTIONS__.mode(), "autoNoTable", "Undo reverted calc-manual directly without empty F9 data-table undo step");
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_CALC_OPTIONS__.mode(), "autoNoTable", "Undo reverted calc-manual directly without empty F9 data-table undo step");
 });
 
 test("PD-464 시나리오 병합(같은 통합 문서·외부 파일·Fail-Closed) 및 시나리오 피벗 테이블 보고서", async () => {
@@ -300,7 +300,7 @@ test("PD-464 시나리오 병합(같은 통합 문서·외부 파일·Fail-Close
     },
   });
   await clearDemo(h);
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   // Seed Sheet1 with "기준", insert Sheet2 with "기준" (name collision!) and "낙관"
   layout.setWhatIf("Sheet1", {
     scenarios: [{ name: "기준", user: "", comment: "", locked: false, hidden: false, cells: [{ ref: "A1", value: "50" }] }],
@@ -458,7 +458,7 @@ test("PD-464 해 찾기 옵션 대화상자(solver_pre/cvg/itr/tol/scl)와 응�
   });
 
   // Verify defined names saved solver_pre/cvg/itr/tol/scl
-  const defs = new Map(h.host.__EASYOFFICE_SHEET_NAMES__.getAll().map((d) => [d.name, d.refersTo]));
+  const defs = new Map(h.host.__CONSORSOFFICE_SHEET_NAMES__.getAll().map((d) => [d.name, d.refersTo]));
   assert.equal(defs.get("solver_pre"), "=0.00001");
   assert.equal(defs.get("solver_itr"), "=250");
   assert.equal(defs.get("solver_scl"), "=1");
@@ -509,7 +509,7 @@ test("PD-402/404 콤보 차트: 계열 전체 유형(세로 막대·영역·꺾�
   await type(h, "D3", "0.5");
 
   await select(h, "A1:D3");
-  h.host.__EASYOFFICE_SHEET_CHART_UI__.openChartDialog();
+  h.host.__CONSORSOFFICE_SHEET_CHART_UI__.openChartDialog();
   await flushAsyncTurns(10);
   const typeSel = get(h, "sheet-chart-type");
   typeSel.value = "combo";
@@ -528,7 +528,7 @@ test("PD-402/404 콤보 차트: 계열 전체 유형(세로 막대·영역·꺾�
 
   // Opening a combo custom-select and triggering re-render must close the detached custom-select cleanly
   const firstComboRoot = comboSelects[0].parentElement;
-  h.host.__EASYOFFICE_CUSTOM_SELECT__.openCustomSelect(comboSelects[0]);
+  h.host.__CONSORSOFFICE_CUSTOM_SELECT__.openCustomSelect(comboSelects[0]);
   assert.equal(firstComboRoot.classList.contains("open"), true, "combo custom-select opened");
   get(h, "sheet-chart-range").dispatchEvent({ type: "change", target: get(h, "sheet-chart-range") });
   await flushAsyncTurns(5);
@@ -541,7 +541,7 @@ test("PD-402/404 콤보 차트: 계열 전체 유형(세로 막대·영역·꺾�
   get(h, "sheet-chart-combo-sec-2").checked = true;
   await press(h, "btn-sheet-chart-ok");
 
-  const charts = h.host.__EASYOFFICE_SHEET_LAYOUT__.chartsOf("Sheet1");
+  const charts = h.host.__CONSORSOFFICE_SHEET_LAYOUT__.chartsOf("Sheet1");
   assert.equal(charts.length, 1);
   assert.deepEqual(charts[0].comboSeries, [
     { kind: "column", secondaryAxis: false },
@@ -556,7 +556,7 @@ test("PD-402/404 콤보 차트: 계열 전체 유형(세로 막대·영역·꺾�
   assert.ok(layer.querySelector(".eo-chart-tick-secondary"), "secondary Y ticks rendered");
 
   // Reopen edit dialog -> comboSeries restored
-  h.host.__EASYOFFICE_SHEET_CHART_UI__.openChartDialog(charts[0].id);
+  h.host.__CONSORSOFFICE_SHEET_CHART_UI__.openChartDialog(charts[0].id);
   await flushAsyncTurns(10);
   assert.equal(get(h, "sheet-chart-combo-kind-1").value, "area");
   assert.equal(get(h, "sheet-chart-combo-sec-2").checked, true);
@@ -598,7 +598,7 @@ test("PD-404 스타일 전용 서식 대화상자(활성 셀·실행 취소 비�
 
   // Now confirm 새 셀 스타일 -> style is defined with numFmt "#,##0" and applied to A1
   await press(h, "btn-sheet-newcellstyle-ok");
-  const styleList = h.host.__EASYOFFICE_SHEET_CELL_STYLE_LIST__;
+  const styleList = h.host.__CONSORSOFFICE_SHEET_CELL_STYLE_LIST__;
   const created = styleList.get("전용스타일");
   assert.ok(created, "custom style created");
   assert.equal(styleList.fromWire(created.style).numFmt, "#,##0");

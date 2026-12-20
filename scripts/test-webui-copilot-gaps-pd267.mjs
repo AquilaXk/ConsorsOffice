@@ -20,8 +20,8 @@ async function open({ run, module = "DOC", selection }) {
         if (parsed.action === "copilot_run") return run(parsed, seen);
         if (parsed.action === "copilot_cancel") return { status: "ok", cancelled: true };
       }
-      const cat = harness.sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-      const offline = harness.sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+      const cat = harness.sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+      const offline = harness.sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
         getActiveModule: () => module,
         ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
         ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,

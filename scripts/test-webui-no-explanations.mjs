@@ -9,7 +9,7 @@ import { openDemoWorkbook } from "./test-support/demo-fixtures.mjs";
 // QA rule (PD-176, docs/design-system.md): the screen carries function labels and status or error
 // messages, never sentences that explain or instruct. These guards keep such lines from coming back.
 
-const UI = (name) => readText(fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url)));
+const UI = (name) => readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url)));
 const INDEX_HTML = UI("index.html");
 
 // Paragraphs of the tool dialogs that show a result or a status, by id.
@@ -146,7 +146,7 @@ test("dynamically constructed dialogs carry no instructional prose or banned pla
 
   switchModule(document, "DOC");
   await flushAsyncTurns(6);
-  assert.equal(host.__EASYOFFICE_NATIVE_MENU__("file:exp-dlg"), true);
+  assert.equal(host.__CONSORSOFFICE_NATIVE_MENU__("file:exp-dlg"), true);
   await flushAsyncTurns(6);
   const exportDlg = document.getElementById("export-dialog");
   assert.ok(exportDlg && exportDlg.open, "export dialog opens");

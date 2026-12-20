@@ -10,10 +10,10 @@ import { applyCopilotEdits, parseApplyCopilotEditsParams } from "../apps/hwp-stu
 // PD-386: the copilot's edit way. An answer that edits what is there is previewed and ends in 바꾸기 / 아래에 삽입 / 버리기. An
 // answer that only adds new content goes into the document at once as a draft and ends in 유지 / 버리기.
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 const env = {};
 loadUiModule(UI("copilot-edit-mode.js"), env);
-const editMode = env.__EASYOFFICE_COPILOT_EDIT_MODE__;
+const editMode = env.__CONSORSOFFICE_COPILOT_EDIT_MODE__;
 
 const replaceOne = (index, text) => ({ op: "doc.replace_paragraphs", replacements: [{ index, text }] });
 const buttons = (document) => Array.from(document.querySelectorAll("#copilot-thread .eo-copilot-review-btn")).map((b) => b.textContent.trim());
@@ -320,7 +320,7 @@ async function openHwpOps(paragraphs) {
       };
     },
   };
-  const ops = h.host.__EASYOFFICE_CREATE_COPILOT_EXT_OPS__({ document: h.document, getHwpHost: () => hwpHost });
+  const ops = h.host.__CONSORSOFFICE_CREATE_COPILOT_EXT_OPS__({ document: h.document, getHwpHost: () => hwpHost });
   await ops.refreshHwpSnapshot();
   return { ops, calls };
 }

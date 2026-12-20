@@ -42,7 +42,7 @@ function makeJpegBytes(width, height) {
 }
 
 function rustItems() {
-  const source = read("crates/easyoffice-desktop/src/native_menu/items.rs");
+  const source = read("crates/consorsoffice-desktop/src/native_menu/items.rs");
   const table = itemTable(source);
   return [...table.matchAll(/item\(\s*"([^"]+)",\s*"([^"]+)",\s*(None|Some\("([^"]+)"\)),\s*"([^"]+)",?\s*\)/g)]
     .map((m) => ({ id: m[1], label: m[2], accelerator: m[4] ?? null, action: m[5] }));
@@ -141,7 +141,7 @@ test("image insert validates PNG/JPEG headers, scales oversized images, places i
   table.className = "doc-inline-table";
   build(document, editor, p("본문 끝 줄"));
 
-  const api = host.__EASYOFFICE_DOC_IMAGE_API__;
+  const api = host.__CONSORSOFFICE_DOC_IMAGE_API__;
   assert.equal(typeof api?.insertImageBytes, "function");
 
   // Corrupt / non-image bytes are rejected without mutating the DOM.
@@ -212,7 +212,7 @@ test("image insert validates PNG/JPEG headers, scales oversized images, places i
   assert.equal(editor.querySelector(":scope > img.doc-inline-image").dataset.eoImageHeightEmu, String(40 * 36000));
 
   // Verify savePayload.collectDocBlocks emits widthEmu/heightEmu on body image and cellImages on table.
-  const blocks = host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor);
+  const blocks = host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor);
   const savedImg = blocks.find((b) => b.type === "image");
   assert.equal(savedImg.widthEmu, 80 * 36000);
   assert.equal(savedImg.heightEmu, 40 * 36000);
@@ -275,7 +275,7 @@ test("table cell border/background, column width dialog, equal column widths,sav
   build(document, editor, p("끝"));
 
   // Plain table emits NO colWidthsTwips, cellStyles, or cellImages.
-  const plainTbl = host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor).find((b) => b.type === "table");
+  const plainTbl = host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor).find((b) => b.type === "table");
   assert.equal("colWidthsTwips" in plainTbl, false);
   assert.equal("cellStyles" in plainTbl, false);
   assert.equal("cellImages" in plainTbl, false);
@@ -364,9 +364,9 @@ test("table cell border/background, column width dialog, equal column widths,sav
 
   // Also insert an inline PNG into cell (1, 2).
   selection.addRange(rangeOf(liveCell(1, 2), 0, liveCell(1, 2), 0));
-  host.__EASYOFFICE_DOC_IMAGE_API__.insertImageBytes(makePngBytes(48, 24), "배지.png");
+  host.__CONSORSOFFICE_DOC_IMAGE_API__.insertImageBytes(makePngBytes(48, 24), "배지.png");
 
-  const savedBlocks = host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor);
+  const savedBlocks = host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor);
   const tblBlock = savedBlocks.find((b) => b.type === "table");
   assert.equal(tblBlock.colWidthsTwips.length, 3);
   assert.equal(tblBlock.colWidthsTwips[0], colsEqual[0]);
@@ -399,7 +399,7 @@ test("table cell border/background, column width dialog, equal column widths,sav
     itemCount: backendDecodedBlocks.length,
     blocks: backendDecodedBlocks,
   };
-  await host.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes("복원검증.docx", new Uint8Array([0x50, 0x4b, 0x03, 0x04]));
+  await host.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes("복원검증.docx", new Uint8Array([0x50, 0x4b, 0x03, 0x04]));
   await flushAsyncTurns(20);
 
   const reopenedTbl = editor.querySelector("table.doc-inline-table");
@@ -435,7 +435,7 @@ test("adversarial inputs, 원래 크기로, column border drag, all-column equal
   });
   table.className = "doc-inline-table";
 
-  const api = host.__EASYOFFICE_DOC_IMAGE_API__;
+  const api = host.__CONSORSOFFICE_DOC_IMAGE_API__;
 
   // Reject > 32 MiB image and truncated JPEG without mutating DOM.
   const before = editor.innerHTML;

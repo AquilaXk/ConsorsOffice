@@ -39,7 +39,7 @@ const SAMPLE_COLORS = [
 
 test("PD-489 parse_thmx offline RPC & fail-closed rejection", async () => {
   const h = await createWorkspaceHarness();
-  const rpc = h.host.__EASYOFFICE_CREATE_OFFLINE_RPC__({ getActiveModule: () => "DOC" });
+  const rpc = h.host.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({ getActiveModule: () => "DOC" });
   const { base64 } = makeThmxPayload("바다 테마", "나눔고딕", "본고딕", SAMPLE_COLORS);
   const ok = await rpc.convert_document_format(JSON.stringify({ action: "parse_thmx", sourceBase64: base64 }));
   assert.equal(ok.status, "ok");
@@ -65,27 +65,27 @@ test("PD-489 Sheet·Slide·Doc external .thmx import UI + swatch tiles + 1-step 
   await flushAsyncTurns(4);
   assert.ok(byId(h, "sheet-theme-tiles")?.children.length >= 8, "visual swatch tiles rendered");
   assert.ok(byId(h, "btn-sheet-theme-browse"), "sheet theme browse button exists");
-  await h.host.__EASYOFFICE_SHEET_THEME__.importThmxBytes(thmx.u8);
+  await h.host.__CONSORSOFFICE_SHEET_THEME__.importThmxBytes(thmx.u8);
   await flushAsyncTurns(4);
   assert.deepEqual(
-    h.host.__EASYOFFICE_SHEET_TABLE_STYLE__.getTheme(),
+    h.host.__CONSORSOFFICE_SHEET_TABLE_STYLE__.getTheme(),
     ["f9fafb", "111827", "e5e7eb", "1f2937", "2563eb", "dc2626", "059669", "d97706", "7c3aed", "0d9488", "0284c7", "9333ea"],
   );
-  assert.equal(h.host.__EASYOFFICE_SHEET_DEFAULT_FONT__.get()?.name, "바탕");
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_DEFAULT_FONT__.get()?.name, "바탕");
   h.document.querySelector('[data-studio-menu-cmd="studio-undo"]').click();
   await flushAsyncTurns(6);
-  assert.equal(h.host.__EASYOFFICE_SHEET_TABLE_STYLE__.getTheme(), null);
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_TABLE_STYLE__.getTheme(), null);
 
   // Slide theme dialog has swatch gallery & browse button and imports .thmx in 1 undo step
   switchModule(h.document, "SLIDE");
   await flushAsyncTurns(4);
-  const slideCanvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const slideCanvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   const box = slideCanvas.addElement({ kind: "shape", x: 50, y: 50, w: 120, h: 80, fill: "4F5BD5" });
-  h.host.__EASYOFFICE_SLIDE_RUN_ACT__("theme-gallery");
+  h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__("theme-gallery");
   await flushAsyncTurns(4);
   assert.ok(byId(h, "slide-theme-tiles")?.children.length >= 8, "slide visual swatch tiles rendered");
   assert.ok(byId(h, "btn-slide-theme-browse"), "slide theme browse button exists");
-  await h.host.__EASYOFFICE_SLIDE_THEMES_UI__.importThmxBytes(thmx.u8);
+  await h.host.__CONSORSOFFICE_SLIDE_THEMES_UI__.importThmxBytes(thmx.u8);
   await flushAsyncTurns(4);
   assert.equal(slideCanvas.currentSlide().colorScheme?.name, "외부테마");
   assert.equal(slideCanvas.currentSlide().fontScheme?.majorEa, "나눔고딕");
@@ -104,15 +104,15 @@ test("PD-489 Sheet·Slide·Doc external .thmx import UI + swatch tiles + 1-step 
   await flushAsyncTurns(4);
   assert.ok(byId(h, "doc-design-tiles")?.children.length >= 8, "doc visual swatch tiles rendered");
   assert.ok(byId(h, "btn-doc-design-browse"), "doc theme browse button exists");
-  await h.host.__EASYOFFICE_DOC_DESIGN__.importThmxBytes(thmx.u8);
+  await h.host.__CONSORSOFFICE_DOC_DESIGN__.importThmxBytes(thmx.u8);
   await flushAsyncTurns(4);
-  const wordMeta = h.host.__EASYOFFICE_SAVE_DOC_META__.wordMetaPayload(byId(h, "doc-editor").dataset.eoWordMeta);
+  const wordMeta = h.host.__CONSORSOFFICE_SAVE_DOC_META__.wordMetaPayload(byId(h, "doc-editor").dataset.eoWordMeta);
   assert.equal(wordMeta.docTheme?.name, "외부테마");
   assert.equal(wordMeta.docTheme?.majorFont, "나눔고딕");
   assert.equal(wordMeta.docTheme?.minorFont, "바탕");
   h.document.querySelector('[data-studio-menu-cmd="studio-undo"]').click();
   await flushAsyncTurns(6);
-  const afterUndo = h.host.__EASYOFFICE_SAVE_DOC_META__.wordMetaPayload(byId(h, "doc-editor").dataset.eoWordMeta);
+  const afterUndo = h.host.__CONSORSOFFICE_SAVE_DOC_META__.wordMetaPayload(byId(h, "doc-editor").dataset.eoWordMeta);
   assert.equal(afterUndo.docTheme, undefined);
 });
 
@@ -160,7 +160,7 @@ test("PD-489 Sheet Error Check 3 non-error rules + options persistence + save ro
 
   // Ignore current and verify layout retains ignoredErrors
   h.userClick(byId(h, "btn-sheet-errcheck-ignore"));
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__.getAll();
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__.getAll();
   assert.ok(Array.isArray(layout.Sheet1?.ignoredErrors) && layout.Sheet1.ignoredErrors.length >= 1);
 });
 
@@ -194,7 +194,7 @@ test("PD-489 Formula Eval underlines next part, italicizes previous result, summ
   assert.equal(byId(h, "sheet-evalformula-box").querySelector("em").textContent, "20");
 
   // Direct array formatting contract check (2x2 and >8 ellipsis)
-  const stepsApi = h.host.__EASYOFFICE_SHEET_FORMULA_STEPS__;
+  const stepsApi = h.host.__CONSORSOFFICE_SHEET_FORMULA_STEPS__;
   assert.equal(stepsApi.formatArraySummary(2, 2, ["1", "2", "3", "4"]), "{1,2;3,4}");
   assert.equal(
     stepsApi.formatArraySummary(1, 10, ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]),
@@ -216,7 +216,7 @@ test("PD-489 Watch Window right docking toggle, non-modal Ctrl+Z/Escape, persist
   const dlg = byId(h, "sheet-watch-dialog");
   assert.equal(dlg.open, true);
   assert.equal(byId(h, "sheet-watch-list").children.length, 1, "hydrated watchList from file");
-  assert.deepEqual(h.host.__EASYOFFICE_SHEET_WATCH_INSTANCE__.saveField(), { watchList: [{ sheet: "Sheet1", ref: "A1" }] });
+  assert.deepEqual(h.host.__CONSORSOFFICE_SHEET_WATCH_INSTANCE__.saveField(), { watchList: [{ sheet: "Sheet1", ref: "A1" }] });
 
   // Toggle right docking
   h.userClick(byId(h, "btn-sheet-watch-dock"));
@@ -230,7 +230,7 @@ test("PD-489 Watch Window right docking toggle, non-modal Ctrl+Z/Escape, persist
   byId(h, "sheet-watch-add-dialog").close();
 
   // Ctrl+Z & native menu unblocked while docked watch window is open
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("edit:undo"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("edit:undo"), true);
   h.sandbox.dispatchWindowKeydown({ key: "Escape" });
   assert.equal(dlg.open, false, "Escape closes non-modal docked watch window");
 });
@@ -261,7 +261,7 @@ test("PD-489 Solver UI exposes Evolutionary method and AllDifferent relation + S
     ],
   }));
   await flushAsyncTurns(6);
-  const sc = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const sc = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   const tgtSlide = {
     title: "1장",
     elements: [
@@ -271,8 +271,8 @@ test("PD-489 Solver UI exposes Evolutionary method and AllDifferent relation + S
     ],
   };
   const cmpBytes = new TextEncoder().encode("EOFIXTURE:" + JSON.stringify({ slides: [tgtSlide] }));
-  h.host.__EASYOFFICE_SLIDE_RUN_ACT__("slide-compare");
-  const cmp = h.host.__EASYOFFICE_SLIDE_COMPARE__;
+  h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__("slide-compare");
+  const cmp = h.host.__CONSORSOFFICE_SLIDE_COMPARE__;
   const diff = await cmp.compareBytes("other.pptx", cmpBytes);
   assert.equal(diff.entries[0].kind, "modified");
   assert.ok(diff.entries[0].objectDiffs.length >= 2);
@@ -308,7 +308,7 @@ test("PD-489 Solver UI exposes Evolutionary method and AllDifferent relation + S
   assert.equal(partialOnlyB[0].elements[1].text, "B2", "selected fallback-matched textbox merged");
 
   // Malicious / invalid .thmx rejected fail-closed in UI helper without mutating theme
-  await assert.rejects(() => h.host.__EASYOFFICE_DOC_DESIGN__.importThmxBytes(new Uint8Array([1, 2, 3])));
+  await assert.rejects(() => h.host.__CONSORSOFFICE_DOC_DESIGN__.importThmxBytes(new Uint8Array([1, 2, 3])));
 });
 
 test("PD-489 regressions: slide partial-merge Set identity, watch rename/delete/undo/escape/leave, ignoredErrors remap, sparse SUM, scientific notation, custom .thmx reopen", async () => {
@@ -327,8 +327,8 @@ test("PD-489 regressions: slide partial-merge Set identity, watch rename/delete/
     ],
   }));
   await flushAsyncTurns(6);
-  const sc = h1.host.__EASYOFFICE_SLIDE_CANVAS__;
-  const cmp = h1.host.__EASYOFFICE_SLIDE_COMPARE__;
+  const sc = h1.host.__CONSORSOFFICE_SLIDE_CANVAS__;
+  const cmp = h1.host.__CONSORSOFFICE_SLIDE_COMPARE__;
   const tgtBytes = new TextEncoder().encode("EOFIXTURE:" + JSON.stringify({
     slides: [{
       title: "1장",
@@ -338,7 +338,7 @@ test("PD-489 regressions: slide partial-merge Set identity, watch rename/delete/
       ],
     }],
   }));
-  h1.host.__EASYOFFICE_SLIDE_RUN_ACT__("slide-compare");
+  h1.host.__CONSORSOFFICE_SLIDE_RUN_ACT__("slide-compare");
   await cmp.compareBytes("tgt.pptx", tgtBytes);
   const slideCb1 = h1.document.querySelector('#slide-compare-list input[data-slide-merge-idx="0"]');
   assert.ok(slideCb1);
@@ -361,7 +361,7 @@ test("PD-489 regressions: slide partial-merge Set identity, watch rename/delete/
   assert.equal(sc.currentSlide().elements.length, 1);
 
   // Scenario (2): uncheck slide -> recheck slide -> uncheck ALL objects -> nothing merged
-  h1.host.__EASYOFFICE_SLIDE_RUN_ACT__("slide-compare");
+  h1.host.__CONSORSOFFICE_SLIDE_RUN_ACT__("slide-compare");
   await cmp.compareBytes("tgt.pptx", tgtBytes);
   const slideCb2 = h1.document.querySelector('#slide-compare-list input[data-slide-merge-idx="0"]');
   slideCb2.checked = false;
@@ -381,8 +381,8 @@ test("PD-489 regressions: slide partial-merge Set identity, watch rename/delete/
   // #3 & #4. Watch Window rename/undo/redo/delete save roundtrip + cell-edit Escape + module-leave timer cleanup
   const saves = [];
   const { sandbox: offlineBox } = await createWorkspaceHarness();
-  const cat = offlineBox.__EASYOFFICE_RIBBON_CATALOG__;
-  const offlineRpc = offlineBox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = offlineBox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offlineRpc = offlineBox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "SHEET",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -410,7 +410,7 @@ test("PD-489 regressions: slide partial-merge Set identity, watch rename/delete/
   }));
   await flushAsyncTurns(10);
 
-  const watchInst = h2.host.__EASYOFFICE_SHEET_WATCH_INSTANCE__;
+  const watchInst = h2.host.__CONSORSOFFICE_SHEET_WATCH_INSTANCE__;
   const tab1 = h2.document.querySelector('#sheet-tab-bar .sheet-tab-btn[data-sheet-tab="Sheet1"]');
   tab1.dispatchEvent({ type: "dblclick", target: tab1 });
   const tabInput = h2.document.querySelector("#sheet-tab-bar .sheet-tab-edit");
@@ -479,7 +479,7 @@ test("PD-489 regressions: slide partial-merge Set identity, watch rename/delete/
   h2.host.clearTimeout = origClear;
 
   // #5. sheet-layout applyEdit remaps and deletes ignoredErrors sqref cleanly
-  const layoutApi = h2.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layoutApi = h2.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   layoutApi.setIgnoredErrors("매출", [
     { sqref: "A2 B2:B4 D10", evalError: true, numberStoredAsText: true },
     { sqref: "A1", formula: true },
@@ -492,7 +492,7 @@ test("PD-489 regressions: slide partial-merge Set identity, watch rename/delete/
   assert.deepEqual(layoutApi.ignoredErrorsOf("매출").map((e) => e.sqref), ["A4:A5 C11"]);
 
   // #6. Sparse omittedNeighbor (=SUM(A1:A1000000)) & scientific notation consistency (1E5, 2.5e-3)
-  const errCheck = h2.host.__EASYOFFICE_SHEET_ERROR_CHECK__;
+  const errCheck = h2.host.__CONSORSOFFICE_SHEET_ERROR_CHECK__;
   const sparseScan = errCheck.scan(
     {
       A1: { value: "10" },
@@ -522,7 +522,7 @@ test("PD-489 regressions: slide partial-merge Set identity, watch rename/delete/
   await flushAsyncTurns(4);
   h2.userClick(studioItem(h2.document, "doc-design"));
   await flushAsyncTurns(4);
-  await h2.host.__EASYOFFICE_DOC_DESIGN__.importThmxBytes(thmx.u8);
+  await h2.host.__CONSORSOFFICE_DOC_DESIGN__.importThmxBytes(thmx.u8);
   await flushAsyncTurns(4);
   h2.userClick(studioItem(h2.document, "doc-design"));
   await flushAsyncTurns(4);
@@ -530,7 +530,7 @@ test("PD-489 regressions: slide partial-merge Set identity, watch rename/delete/
   assert.equal(byId(h2, "doc-design-colors").value, "custom");
   h2.userClick(byId(h2, "btn-doc-design-ok"));
   await flushAsyncTurns(4);
-  const wordAfterReopen = h2.host.__EASYOFFICE_SAVE_DOC_META__.wordMetaPayload(byId(h2, "doc-editor").dataset.eoWordMeta);
+  const wordAfterReopen = h2.host.__CONSORSOFFICE_SAVE_DOC_META__.wordMetaPayload(byId(h2, "doc-editor").dataset.eoWordMeta);
   assert.equal(wordAfterReopen.docTheme?.name, "커스텀테마");
   assert.equal(wordAfterReopen.docTheme?.colors?.[4], "2563EB");
 
@@ -538,7 +538,7 @@ test("PD-489 regressions: slide partial-merge Set identity, watch rename/delete/
   await flushAsyncTurns(4);
   h2.userClick(act(h2, "sheet-theme"));
   await flushAsyncTurns(4);
-  await h2.host.__EASYOFFICE_SHEET_THEME__.importThmxBytes(thmx.u8);
+  await h2.host.__CONSORSOFFICE_SHEET_THEME__.importThmxBytes(thmx.u8);
   await flushAsyncTurns(4);
   h2.userClick(act(h2, "sheet-theme"));
   await flushAsyncTurns(4);
@@ -546,5 +546,5 @@ test("PD-489 regressions: slide partial-merge Set identity, watch rename/delete/
   assert.equal(byId(h2, "sheet-theme-colors").value, "custom");
   h2.userClick(byId(h2, "btn-sheet-theme-ok"));
   await flushAsyncTurns(4);
-  assert.equal(h2.host.__EASYOFFICE_SHEET_TABLE_STYLE__.getTheme()?.[4], "2563eb");
+  assert.equal(h2.host.__CONSORSOFFICE_SHEET_TABLE_STYLE__.getTheme()?.[4], "2563eb");
 });

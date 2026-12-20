@@ -207,7 +207,7 @@ test("Ctrl+Home on frozen panes goes to the top-left shown cell of the unfrozen 
     await key("Home", CTRL | SHIFT);
     assert.deepEqual(await inRange(), ["B3", "B4", "C3", "C4", "D3", "D4"], "Ctrl+Shift+Home extends from D4 to B3");
 
-    await js(`window.__EASYOFFICE_SHEET_LAYOUT__.addMerge("Sheet1", 2, 1, 4, 3)`);
+    await js(`window.__CONSORSOFFICE_SHEET_LAYOUT__.addMerge("Sheet1", 2, 1, 4, 3)`);
     await click("G30");
     await js(`(() => {
       const vp = document.getElementById("sheet-viewport");
@@ -224,7 +224,7 @@ test("Ctrl+Home on frozen panes goes to the top-left shown cell of the unfrozen 
     })())`).then(JSON.parse);
     assert.deepEqual(mergeScroll, { top: 0, left: 0 }, "cross-freeze merge resets scrollable offsets on Ctrl+Home");
   } finally {
-    await js(`window.__EASYOFFICE_SHEET_LAYOUT__.removeMerges("Sheet1", 1, 1, 10, 10)`);
+    await js(`window.__CONSORSOFFICE_SHEET_LAYOUT__.removeMerges("Sheet1", 1, 1, 10, 10)`);
     await js(`document.querySelector('.md-item[data-sheet-act="freeze-clear"]').click()`);
     await sleep(120);
     await click("A1");
@@ -663,7 +663,7 @@ test("screen default font applies Malgun Gothic 11pt stack, separates headers an
   assert.equal(baseCheck.rowH, 16, "11pt keeps 16px default row height");
 
   const openedLarge = await js(`(async () => {
-    const api = window.__EASYOFFICE_WORKSPACE_API__;
+    const api = window.__CONSORSOFFICE_WORKSPACE_API__;
     const resp = await fetch("/api/ipc", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-ConsorsOffice-Ipc": "1" },
@@ -698,13 +698,13 @@ test("screen default font applies Malgun Gothic 11pt stack, separates headers an
       td1.classList.remove("edit-measure");
       return sz;
     })();
-    const preview = await window.__EASYOFFICE_OFFICE_PRINT__.buildPreview();
-    const { root } = window.__EASYOFFICE_OFFICE_PRINT__.prepare();
+    const preview = await window.__CONSORSOFFICE_OFFICE_PRINT__.buildPreview();
+    const { root } = window.__CONSORSOFFICE_OFFICE_PRINT__.prepare();
     const preparedTd = root.querySelector(".eo-print-sheet td");
     const preparedCs = getComputedStyle(preparedTd);
     const previewFontSize = parseFloat(preparedCs.fontSize);
     const previewFontFamily = preparedCs.fontFamily;
-    window.__EASYOFFICE_OFFICE_PRINT__.remove();
+    window.__CONSORSOFFICE_OFFICE_PRINT__.remove();
     return JSON.stringify({
       td1FontSize: parseFloat(getComputedStyle(td1).fontSize),
       td1EditMeasure,
@@ -766,7 +766,7 @@ test("defaultFont editing syncs rows, keeps empty/single-wrap/manual rows aligne
       const origConfirm = window.confirm;
       window.confirm = () => true;
       try {
-        await window.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes(${JSON.stringify(title + ".xlsx")}, bin);
+        await window.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes(${JSON.stringify(title + ".xlsx")}, bin);
       } finally {
         window.confirm = origConfirm;
       }
@@ -813,7 +813,7 @@ test("defaultFont editing syncs rows, keeps empty/single-wrap/manual rows aligne
   assert.ok(colCFit.scrollW <= colCFit.clientW + 1, "col auto-fit leaves no horizontal clip");
 
   // 3) Docked Print Preview (#print-preview-pane) wraps unbroken words with overflow-wrap: anywhere.
-  await js(`window.__EASYOFFICE_PRINT_PREVIEW__.open()`);
+  await js(`window.__CONSORSOFFICE_PRINT_PREVIEW__.open()`);
   await sleep(400);
   const previewWrap = await js(`JSON.stringify((() => {
     const cells = Array.from(document.querySelectorAll('#print-preview-pane .eo-print-sheet td:not(.eo-print-head)'));
@@ -826,7 +826,7 @@ test("defaultFont editing syncs rows, keeps empty/single-wrap/manual rows aligne
   assert.equal(previewWrap.ws, "pre-wrap");
   assert.equal(previewWrap.ovWrap, "anywhere");
   assert.ok(previewWrap.scrollW <= previewWrap.clientW + 1, `print preview unbroken word must wrap inside column (${previewWrap.scrollW} <= ${previewWrap.clientW})`);
-  await js(`window.__EASYOFFICE_PRINT_PREVIEW__.close()`);
+  await js(`window.__CONSORSOFFICE_PRINT_PREVIEW__.close()`);
   await sleep(100);
 
   // 4) Typing into empty 16px row A4 under 20pt floats .edit-grow vertically without shifting row 5, then Enter syncs row 4 to 30px.

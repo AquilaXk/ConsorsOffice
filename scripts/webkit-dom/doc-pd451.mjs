@@ -10,7 +10,7 @@ const menu = (page, cmd) => page.evaluate((name) => document.querySelector(`.md-
 // The payload of the editor through the engine: the saved docx and what the engine reads back from it, as the open JSON text.
 const throughEngine = (page) =>
   page.evaluate(async () => {
-    const blocks = window.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(document.getElementById("doc-editor"));
+    const blocks = window.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(document.getElementById("doc-editor"));
     const call = async (command, payload) => {
       const response = await fetch("/api/ipc", {
         method: "POST",

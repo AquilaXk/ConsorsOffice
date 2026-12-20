@@ -140,13 +140,13 @@ async function open() {
   const view = () =>
     structuredClone({
       cells: [...document.querySelectorAll("#pane-sheet td[data-cell]")].filter((td) => /^[A-H]\d+$/.test(td.dataset.cell)).map((td) => [td.dataset.cell, td.textContent, td.dataset.formula || "", td.style.cssText || "", JSON.stringify(td._st || null), td._nf || "", td.dataset.link || ""]),
-      layout: host.__EASYOFFICE_SHEET_LAYOUT__.getAll(),
-      names: host.__EASYOFFICE_SHEET_NAMES__.getAll(),
-      rules: host.__EASYOFFICE_SHEET_RULES__.getAll(),
-      order: host.__EASYOFFICE_SHEET_TAB_STRIP__.getOrder(),
+      layout: host.__CONSORSOFFICE_SHEET_LAYOUT__.getAll(),
+      names: host.__CONSORSOFFICE_SHEET_NAMES__.getAll(),
+      rules: host.__CONSORSOFFICE_SHEET_RULES__.getAll(),
+      order: host.__CONSORSOFFICE_SHEET_TAB_STRIP__.getOrder(),
     });
-  const sizes = () => host.__EASYOFFICE_WORKSPACE_HISTORY__.sizes();
-  return { ...harness, engine, cell, act, placeSheet, history, typeInto, press, view, sizes, layout: host.__EASYOFFICE_SHEET_LAYOUT__, names: host.__EASYOFFICE_SHEET_NAMES__ };
+  const sizes = () => host.__CONSORSOFFICE_WORKSPACE_HISTORY__.sizes();
+  return { ...harness, engine, cell, act, placeSheet, history, typeInto, press, view, sizes, layout: host.__CONSORSOFFICE_SHEET_LAYOUT__, names: host.__CONSORSOFFICE_SHEET_NAMES__ };
 }
 
 // Runs `edit`, then undoes and redoes it: the page shows the state before after the undo and the state after after the redo.
@@ -268,7 +268,7 @@ test("a protection change empties the record of steps", async () => {
   await t.typeInto("B2", "5");
   assert.equal(t.sizes().undo, 1);
   await t.act("sheet-protect");
-  for (const flag of t.host.__EASYOFFICE_SHEET_PROTECT__.FLAG_NAMES) t.document.getElementById("sheet-protect-allow-" + flag).checked = ["selectLockedCells", "selectUnlockedCells"].includes(flag);
+  for (const flag of t.host.__CONSORSOFFICE_SHEET_PROTECT__.FLAG_NAMES) t.document.getElementById("sheet-protect-allow-" + flag).checked = ["selectLockedCells", "selectUnlockedCells"].includes(flag);
   t.document.getElementById("btn-sheet-protect-apply").click();
   await flushAsyncTurns(20);
   assert.deepEqual([t.sizes().undo, t.sizes().redo], [0, 0], "the record of steps ends where the protection starts (PD-216)");
@@ -327,7 +327,7 @@ test("after an autosave restore the record of steps starts empty, and the next e
   await flushAsyncTurns(10);
   const cell = (ref) => second.document.querySelector(`#pane-sheet td[data-cell="${ref}"]`);
   assert.equal(cell("B2").textContent, "2000", "the restored value");
-  assert.deepEqual(second.host.__EASYOFFICE_WORKSPACE_HISTORY__.sizes(), { undo: 0, redo: 0, bytes: 0 });
+  assert.deepEqual(second.host.__CONSORSOFFICE_WORKSPACE_HISTORY__.sizes(), { undo: 0, redo: 0, bytes: 0 });
   await second.sandbox.dispatchWindowKeydown({ key: "z", ctrlKey: true });
   await flushAsyncTurns(10);
   assert.equal(second.document.getElementById("status-command-feedback").textContent, "실행 취소할 작업이 없습니다");
@@ -435,17 +435,17 @@ for (const [name, edit] of Object.entries(EDITS)) {
 
 test("the rules of a sheet move with a row insert, and the undo puts them back where they were", async () => {
   const t = await open();
-  t.host.__EASYOFFICE_SHEET_RULES__.set("Sheet1", { cf: [{ r: "B2:B6", t: "cellIs", op: "greaterThan", a: "1000", bg: "#ffeeaa", fl: 1 }], dv: [] });
+  t.host.__CONSORSOFFICE_SHEET_RULES__.set("Sheet1", { cf: [{ r: "B2:B6", t: "cellIs", op: "greaterThan", a: "1000", bg: "#ffeeaa", fl: 1 }], dv: [] });
   await flushAsyncTurns(10);
   const before = t.view();
   t.press("B3");
   await t.act("row-insert-above");
-  assert.equal(t.host.__EASYOFFICE_SHEET_RULES__.getAll().Sheet1.cf[0].r, "B2:B7", "the rule's range grew with the rows");
+  assert.equal(t.host.__CONSORSOFFICE_SHEET_RULES__.getAll().Sheet1.cf[0].r, "B2:B7", "the rule's range grew with the rows");
   await t.history("studio-undo");
   assert.deepEqual(t.view(), before);
-  assert.equal(t.host.__EASYOFFICE_SHEET_RULES__.getAll().Sheet1.cf[0].r, "B2:B6");
+  assert.equal(t.host.__CONSORSOFFICE_SHEET_RULES__.getAll().Sheet1.cf[0].r, "B2:B6");
   await t.history("studio-redo");
-  assert.equal(t.host.__EASYOFFICE_SHEET_RULES__.getAll().Sheet1.cf[0].r, "B2:B7");
+  assert.equal(t.host.__CONSORSOFFICE_SHEET_RULES__.getAll().Sheet1.cf[0].r, "B2:B7");
 });
 
 test("the window knows its unsaved state through an undo and a redo: an undo to the saved content is clean again", async () => {

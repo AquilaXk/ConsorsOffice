@@ -8,7 +8,7 @@ const rectOf = (page, selector) => page.$eval(selector, (el) => {
 });
 
 async function lightMode(page) {
-  await page.evaluate(() => window.__EASYOFFICE_THEME__.setMode("light"));
+  await page.evaluate(() => window.__CONSORSOFFICE_THEME__.setMode("light"));
   await page.waitForFunction(() => document.documentElement.dataset.themeEffective === "light");
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 }
@@ -89,7 +89,7 @@ export const sheetPhase4Steps = [
     await page.waitForSelector("#sheet-calc-options-menu:not([hidden])");
     await page.click('#sheet-calc-options-menu .md-item[data-calc-option="manual"]');
     await page.waitForFunction(() => document.querySelector('.md-item[data-sheet-act="calc-manual"]')?.getAttribute("aria-checked") === "true");
-    assert.equal(await page.evaluate(() => window.__EASYOFFICE_SHEET_CALC_OPTIONS__.mode()), "manual");
+    assert.equal(await page.evaluate(() => window.__CONSORSOFFICE_SHEET_CALC_OPTIONS__.mode()), "manual");
 
     // 정렬: A1:A3에 3,1,2를 넣고 오름차순 정렬 단추를 누른다.
     await page.click('#pane-sheet td[data-cell="A1"]');
@@ -130,7 +130,7 @@ export const sheetPhase4Steps = [
     await page.click('#eo-ribbon-tab-body input[aria-label="눈금선"]');
     await page.waitForFunction(() => document.getElementById("sheet-grid").dataset.gridlines === "on");
     await page.click('#eo-ribbon-tab-body input[aria-label="0 값이 있는 셀에 0 표시"]');
-    await page.waitForFunction(() => window.__EASYOFFICE_OFFICE_OPTIONS__.sheetShowZeros() === false);
+    await page.waitForFunction(() => window.__CONSORSOFFICE_OFFICE_OPTIONS__.sheetShowZeros() === false);
     assert.deepEqual(errors, [], `pageerror: ${errors.join("; ")}`);
   }],
 ];
@@ -180,7 +180,7 @@ export const slidePhase4Steps = [
     await page.click('#eo-ribbon-tab-body input[aria-label="눈금자"]');
     await page.waitForFunction(() => document.getElementById("slide-ruler-h").hidden === false);
     await page.click('#eo-ribbon-tab-body input[aria-label="도형 맞춤 시 스마트 가이드 표시"]');
-    await page.waitForFunction(() => window.__EASYOFFICE_SLIDE_CANVAS__.isSnapEnabled() === false);
+    await page.waitForFunction(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.isSnapEnabled() === false);
 
     await openTab(page, "SLIDE", "transition");
     await page.evaluate(() => document.getElementById("btn-add-slide").click());
@@ -190,17 +190,17 @@ export const slidePhase4Steps = [
     await page.evaluate(() => document.getElementById("slide-ribbon-transition-duration").dispatchEvent(new Event("change", { bubbles: true })));
     await page.click('.eo-ribbon-text-btn[aria-label="모두 적용"]');
     await page.waitForFunction(() => {
-      const deck = window.__EASYOFFICE_OFFICE_PRINT__?.slideDeckState || [];
+      const deck = window.__CONSORSOFFICE_OFFICE_PRINT__?.slideDeckState || [];
       return deck.length === 2 && deck.every((s) => s.transition === "fade" && s.transitionMs === 1500);
     });
     await page.click('.eo-ribbon-gallery-tile[data-transition="fade"]');
 
     await openTab(page, "SLIDE", "animation");
     await page.evaluate(() => {
-      window.__EASYOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 40, y: 40, w: 200, h: 60, text: "애니메이션" });
+      window.__CONSORSOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 40, y: 40, w: 200, h: 60, text: "애니메이션" });
     });
     await page.click('.eo-ribbon-animation-gallery .eo-ribbon-gallery-tile[data-effect="fade"]');
-    await page.waitForFunction(() => (window.__EASYOFFICE_SLIDE_CANVAS__.currentSlide().anims || []).length === 1);
+    await page.waitForFunction(() => (window.__CONSORSOFFICE_SLIDE_CANVAS__.currentSlide().anims || []).length === 1);
     await page.evaluate(() => {
       const sel = document.getElementById("slide-ribbon-anim-start");
       sel.value = "afterPrevious";
@@ -213,18 +213,18 @@ export const slidePhase4Steps = [
       del.dispatchEvent(new Event("change", { bubbles: true }));
     });
     await page.waitForFunction(() => {
-      const a = (window.__EASYOFFICE_SLIDE_CANVAS__.currentSlide().anims || []).at(-1);
+      const a = (window.__CONSORSOFFICE_SLIDE_CANVAS__.currentSlide().anims || []).at(-1);
       return a?.start === "afterPrevious" && a.durationMs === 1250 && a.delayMs === 500;
     });
     await page.click('.eo-ribbon-animation-gallery .eo-ribbon-gallery-tile[data-effect="none"]');
-    await page.waitForFunction(() => (window.__EASYOFFICE_SLIDE_CANVAS__.currentSlide().anims || []).length === 0);
+    await page.waitForFunction(() => (window.__CONSORSOFFICE_SLIDE_CANVAS__.currentSlide().anims || []).length === 0);
 
     await openTab(page, "SLIDE", "slideshow");
     assert.deepEqual(await page.evaluate(() => [...document.getElementById("slide-ribbon-monitor").querySelectorAll("option")].map((o) => o.textContent)), ["자동"]);
     await page.click('#eo-ribbon-tab-body input[aria-label="이전 슬라이드 이동 시 효과 생략"]');
-    await page.waitForFunction(() => window.__EASYOFFICE_OFFICE_OPTIONS__.slideSkipTransitionOnBack() === true);
+    await page.waitForFunction(() => window.__CONSORSOFFICE_OFFICE_OPTIONS__.slideSkipTransitionOnBack() === true);
     await page.click('.eo-ribbon-btn[aria-label="현재 슬라이드 숨기기"]');
-    await page.waitForFunction(() => window.__EASYOFFICE_SLIDE_CANVAS__.currentSlide().hidden === true);
+    await page.waitForFunction(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.currentSlide().hidden === true);
     assert.deepEqual(errors, [], `pageerror: ${errors.join("; ")}`);
   }],
 ];

@@ -7,7 +7,7 @@ import { readText } from "./test-support/read-text.mjs";
 
 // PD-098 step 4a: the sheet screen wears rhwp-studio's classes and tokens (no new components).
 
-const UI_DIR = new URL("../crates/easyoffice-app/ui/", import.meta.url);
+const UI_DIR = new URL("../crates/consorsoffice-app/ui/", import.meta.url);
 const read = (name) => readText(fileURLToPath(new URL(name, UI_DIR)));
 test("the formula bar is a separate row built from rhwp style-bar and toolbar classes", async () => {
   const { document } = await createWorkspaceHarness({ search: "?module=SHEET&win=w-sheet-chrome" });

@@ -130,7 +130,7 @@ test("a fill moves the column specifiers of a structured reference like a series
   const h = await open();
   const { document, host } = h;
   const table = (range) => ({ name: "Sales", range, header: true, totals: false, columns: ["Q0", "Q1", "Q2", "Q3"] });
-  host.__EASYOFFICE_SHEET_LAYOUT__.setSheet("채우기", { tables: [table("M1:P3")] });
+  host.__CONSORSOFFICE_SHEET_LAYOUT__.setSheet("채우기", { tables: [table("M1:P3")] });
   // Right: the column moves with the cell. Past the last column of the table the reference is #REF!.
   await select(document, "B4", []);
   await drag(document, "F4");
@@ -149,7 +149,7 @@ test("a fill moves the column specifiers of a structured reference like a series
   await select(document, "B4", []);
   await drag(document, "B6", { ctrlKey: true });
   assert.deepEqual(["B5", "B6"].map((ref) => cell(document, ref).dataset.formula), ["=SUM(Sales[Q2])", "=SUM(Sales[Q3])"]);
-  host.__EASYOFFICE_SHEET_LAYOUT__.replaceAll({});
+  host.__CONSORSOFFICE_SHEET_LAYOUT__.replaceAll({});
 });
 
 test("filling up continues away from the source: the cell above the first one gets the previous value", async () => {
@@ -199,7 +199,7 @@ test("a fill that is too long or crosses a merged range is refused and changes n
   await flushAsyncTurns(10);
   assert.equal(feedback(document), "채우기 범위 초과");
   assert.deepEqual(text(document, ["B1", "B2", "B3"]), ["1", "2", ""]);
-  const layout = document.defaultView.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = document.defaultView.__CONSORSOFFICE_SHEET_LAYOUT__;
   layout.addMerge("채우기", 5, 2, 6, 2);
   await select(document, "B1", [["ArrowDown", 1]]);
   await drag(document, "B6");

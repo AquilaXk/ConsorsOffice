@@ -10,7 +10,7 @@ import { readText } from "./test-support/read-text.mjs";
 
 // PD-348: 시트 화면·측정·줄바꿈·인쇄·행 높이 기준이 통합 문서의 Normal 글꼴(defaultFont, 없으면 맑은 고딕 11pt = 14.67px)을 함께 따른다.
 
-const UI_DIR = new URL("../crates/easyoffice-app/ui/", import.meta.url);
+const UI_DIR = new URL("../crates/consorsoffice-app/ui/", import.meta.url);
 const ui = (name) => fileURLToPath(new URL(name, UI_DIR));
 const readUi = (name) => readText(ui(name));
 
@@ -59,7 +59,7 @@ test("CSS tokens and rules separate sheet cells (Normal font vars) from UI heade
 
 test("sheet-default-font enforces [1pt, 409pt], CSS injection bounds, CSS string quoting, and root variable sync", async () => {
   const { host, document } = await createWorkspaceHarness();
-  const df = host.__EASYOFFICE_SHEET_DEFAULT_FONT__;
+  const df = host.__CONSORSOFFICE_SHEET_DEFAULT_FONT__;
   assert.equal(df.baseFontPt(), 11);
   assert.equal(df.baseFontPx(), 14.67);
   assert.equal(df.cssFontSize(), "11pt");
@@ -105,10 +105,10 @@ test("sheet-default-font enforces [1pt, 409pt], CSS injection bounds, CSS string
 test("col-fit and row-fit invalidate caches and recompute when defaultFont changes or resets", () => {
   const dfEnv = {};
   loadUiModule(ui("sheet-default-font.js"), dfEnv);
-  const df = dfEnv.__EASYOFFICE_SHEET_DEFAULT_FONT__;
+  const df = dfEnv.__CONSORSOFFICE_SHEET_DEFAULT_FONT__;
 
   const seenCol = [];
-  const fitCol = loadUiModule(ui("sheet-col-fit.js"), dfEnv).__EASYOFFICE_CREATE_SHEET_COL_FIT__({
+  const fitCol = loadUiModule(ui("sheet-col-fit.js"), dfEnv).__CONSORSOFFICE_CREATE_SHEET_COL_FIT__({
     getMap: () => ({ A1: { value: "가나다" }, A2: { value: "굵은글", style: Object.freeze({ fontWeight: "600" }) } }),
     packRef: (ref) => (ref === "A1" ? 32768 + 1 : 65536 + 1),
     measure: (font, family, text) => {
@@ -141,18 +141,18 @@ test("col-fit and row-fit invalidate caches and recompute when defaultFont chang
     const wBack = await fitCol.widthsFor([1]);
     assert.equal(wBack.widths[0].width, Math.ceil(3 * 14.67 * 0.6 + 13));
 
-    const lookEnv = { __EASYOFFICE_SHEET_DEFAULT_FONT__: df };
+    const lookEnv = { __CONSORSOFFICE_SHEET_DEFAULT_FONT__: df };
     loadUiModule(ui("sheet-look.js"), lookEnv);
-    const refs = loadUiModule(ui("sheet-refs.js"), {}).__EASYOFFICE_SHEET_REFS__;
+    const refs = loadUiModule(ui("sheet-refs.js"), {}).__CONSORSOFFICE_SHEET_REFS__;
     const seenRow = [];
     const map = {
       A1: { value: "기본 글꼴 칸" },
       A2: { value: "줄바꿈 긴 내용입니다", style: Object.freeze({ wrap: true }) },
     };
     const rowFit = loadUiModule(ui("sheet-row-fit.js"), {
-      __EASYOFFICE_SHEET_LOOK__: lookEnv.__EASYOFFICE_SHEET_LOOK__,
-      __EASYOFFICE_SHEET_DEFAULT_FONT__: df,
-    }).__EASYOFFICE_CREATE_ROW_FIT__({
+      __CONSORSOFFICE_SHEET_LOOK__: lookEnv.__CONSORSOFFICE_SHEET_LOOK__,
+      __CONSORSOFFICE_SHEET_DEFAULT_FONT__: df,
+    }).__CONSORSOFFICE_CREATE_ROW_FIT__({
       rowH: () => 22,
       gridRowH: () => 22,
       maxRows: 1048576,
@@ -253,9 +253,9 @@ test("opening a workbook with large defaultFont syncs grid row height, wrapped l
   assert.ok(seenFonts.some((f) => f.includes("Arial") && (f.includes("26.67px") || f.includes("20pt"))));
 
   // Print & preview rules carry Arial 20pt.
-  const preview = await h.host.__EASYOFFICE_OFFICE_PRINT__.buildPreview();
+  const preview = await h.host.__CONSORSOFFICE_OFFICE_PRINT__.buildPreview();
   assert.ok(preview.rulesCss.some((r) => r.includes("eo-print-sheet") && r.includes("font-size: 20pt;") && r.includes("Arial")));
-  d.defaultView.__EASYOFFICE_NATIVE_MENU__("file:print");
+  d.defaultView.__CONSORSOFFICE_NATIVE_MENU__("file:print");
   await flushAsyncTurns(8);
   assert.ok(printedRoots.at(-1));
   const adopted = d.adoptedStyleSheets.flatMap((s) => s.cssRules.map((r) => r.cssText));
@@ -283,7 +283,7 @@ test("opening a workbook with large defaultFont syncs grid row height, wrapped l
   assert.equal(row(1).style.height, "", "11pt keeps standard 16px row height");
   assert.equal(cell("A2").style.lineHeight, "20px", "11pt wrapped cell uses 20px line height");
 
-  const stdPreview = await h.host.__EASYOFFICE_OFFICE_PRINT__.buildPreview();
+  const stdPreview = await h.host.__CONSORSOFFICE_OFFICE_PRINT__.buildPreview();
   assert.ok(stdPreview.rulesCss.some((r) => r.includes("eo-print-sheet") && r.includes("font-size: 11pt;") && r.includes("맑은 고딕")));
 
   // 3) Undo restores the previous large-defaultFont workbook and its CSS/row heights/wrap line-height.
@@ -296,12 +296,12 @@ test("opening a workbook with large defaultFont syncs grid row height, wrapped l
 
 test("row-fit resets inactive sheets across font switch, printStyle sets overflowWrap, and plain/formula edits re-sync row heights", async () => {
   // 1) printStyle includes overflowWrap: anywhere on wrap cells.
-  const df = loadUiModule(ui("sheet-default-font.js"), {}).__EASYOFFICE_SHEET_DEFAULT_FONT__;
-  const refs = loadUiModule(ui("sheet-refs.js"), {}).__EASYOFFICE_SHEET_REFS__;
-  const lookEnv = { __EASYOFFICE_SHEET_DEFAULT_FONT__: df };
+  const df = loadUiModule(ui("sheet-default-font.js"), {}).__CONSORSOFFICE_SHEET_DEFAULT_FONT__;
+  const refs = loadUiModule(ui("sheet-refs.js"), {}).__CONSORSOFFICE_SHEET_REFS__;
+  const lookEnv = { __CONSORSOFFICE_SHEET_DEFAULT_FONT__: df };
   loadUiModule(ui("sheet-look.js"), lookEnv);
   const wrapTd = { style: {} };
-  lookEnv.__EASYOFFICE_SHEET_LOOK__.printStyle(wrapTd, { wrap: true });
+  lookEnv.__CONSORSOFFICE_SHEET_LOOK__.printStyle(wrapTd, { wrap: true });
   assert.equal(wrapTd.style.whiteSpace, "pre-wrap");
   assert.equal(wrapTd.style.overflowWrap, "anywhere");
 
@@ -313,9 +313,9 @@ test("row-fit resets inactive sheets across font switch, printStyle sets overflo
   };
   let custom = [];
   const rowFit = loadUiModule(ui("sheet-row-fit.js"), {
-    __EASYOFFICE_SHEET_LOOK__: lookEnv.__EASYOFFICE_SHEET_LOOK__,
-    __EASYOFFICE_SHEET_DEFAULT_FONT__: df,
-  }).__EASYOFFICE_CREATE_ROW_FIT__({
+    __CONSORSOFFICE_SHEET_LOOK__: lookEnv.__CONSORSOFFICE_SHEET_LOOK__,
+    __CONSORSOFFICE_SHEET_DEFAULT_FONT__: df,
+  }).__CONSORSOFFICE_CREATE_ROW_FIT__({
     rowH: () => 22,
     gridRowH: () => 22,
     maxRows: 1048576,

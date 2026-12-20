@@ -1,0 +1,80 @@
+(function (host) {
+  "use strict";
+
+  // The page size of a slide deck (`ECMA-376-1` §19.2.1.36 `p:sldSz`, `PD-402` / `PD-415`): presets travel by name
+  // ("16:9", "4:3", "A4"); custom sizes travel as `custom:<cx>x<cy>` in EMU with the long side first (`SlideAspect`).
+  // Range follows PresentationML limits: 1 in (914400 EMU) to 56 in (51206400 EMU); out-of-range inputs fail closed.
+  const STAGE_SIZES = Object.freeze({
+    "16:9": Object.freeze({ w: 960, h: 540 }),
+    "4:3": Object.freeze({ w: 720, h: 540 }),
+    A4: Object.freeze({ w: 841.89, h: 595.28 }),
+  });
+  const EMU_PER_PT = 12700;
+  const EMU_PER_CM = 360000;
+  const MIN_SIZE_EMU = 914400;
+  const MAX_SIZE_EMU = 51206400;
+
+  const customSizeOf = (aspect) => {
+    const m = /^custom:(\d{1,9})x(\d{1,9})$/.exec(typeof aspect === "string" ? aspect : "");
+    if (!m) return null;
+    const cx = Number(m[1]);
+    const cy = Number(m[2]);
+    const ok = (v) => v >= MIN_SIZE_EMU && v <= MAX_SIZE_EMU;
+    return ok(cx) && ok(cy) ? { w: cx / EMU_PER_PT, h: cy / EMU_PER_PT } : null;
+  };
+  const isKnownAspect = (aspect) => Object.hasOwn(STAGE_SIZES, aspect) || customSizeOf(aspect) !== null;
+  const stageSizeOf = (aspect, orientation = "landscape") => {
+    const base = (Object.hasOwn(STAGE_SIZES, aspect) ? STAGE_SIZES[aspect] : customSizeOf(aspect)) || STAGE_SIZES["16:9"];
+    return orientation === "portrait" ? { w: base.h, h: base.w } : base;
+  };
+
+  // The wire string of a page of `w` x `h` centimetres (what the size dialog asks), or null outside the range. The long side
+  // goes first as the engine keeps it; a portrait page is the same string with the orientation turned.
+  function customWire(wCm, hCm) {
+    const a = Math.round(Number(wCm) * EMU_PER_CM);
+    const b = Math.round(Number(hCm) * EMU_PER_CM);
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+    const wire = "custom:" + Math.max(a, b) + "x" + Math.min(a, b);
+    return customSizeOf(wire) ? wire : null;
+  }
+  // The preset a size equals (within 0.6 pt), else its custom wire; `null` outside the range.
+  function wireOfSize(wCm, hCm) {
+    const wPt = (Number(wCm) * EMU_PER_CM) / EMU_PER_PT;
+    const hPt = (Number(hCm) * EMU_PER_CM) / EMU_PER_PT;
+    const long = Math.max(wPt, hPt);
+    const short = Math.min(wPt, hPt);
+    for (const [name, s] of Object.entries(STAGE_SIZES)) {
+      if (Math.abs(long - s.w) < 0.6 && Math.abs(short - s.h) < 0.6) return name;
+    }
+    return customWire(wCm, hCm);
+  }
+
+  // The stage element of an aspect. The presets size it from the `data-aspect` rules of the style sheets; a custom size has no
+  // rule, so its ratio goes inline (and leaves again when the deck returns to a preset).
+  function applyStageSize(el, aspect, orientation = "landscape") {
+    const targets = [el];
+    const frame = el?.closest?.(".slide-stage-frame");
+    if (frame) targets.push(frame);
+    const { w, h } = stageSizeOf(aspect, orientation);
+    const stageW = String(Math.round(w * 100) / 100);
+    for (const node of targets) {
+      node.dataset.aspect = aspect;
+      node.dataset.orientation = orientation;
+      node.style.setProperty("--slide-stage-w", stageW);
+      if (customSizeOf(aspect)) {
+        node.style.setProperty("--slide-ratio", String(Math.round((w / h) * 10000) / 10000));
+      } else {
+        node.style.removeProperty("--slide-ratio");
+      }
+    }
+    if (customSizeOf(aspect)) {
+      el.style.aspectRatio = w + " / " + h;
+    } else {
+      el.style.removeProperty("aspect-ratio");
+    }
+  }
+
+  host.__CONSORSOFFICE_SLIDE_STAGE_SIZE__ = Object.freeze({
+    STAGE_SIZES, MIN_SIZE_EMU, MAX_SIZE_EMU, EMU_PER_CM, customSizeOf, isKnownAspect, stageSizeOf, customWire, wireOfSize, applyStageSize,
+  });
+})(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

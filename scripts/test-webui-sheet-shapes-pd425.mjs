@@ -9,7 +9,7 @@ test("PD-425: 시트 도형·텍스트 상자 삽입·서식 수정·실행 취�
   await flushAsyncTurns(10);
 
   // Open via 삽입 > 도형 (insert:shape)
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("insert:shape"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("insert:shape"), true);
   await flushAsyncTurns(5);
   const dlg = byId(h, "sheet-shape-dialog");
   assert.equal(dlg.open, true);
@@ -24,7 +24,7 @@ test("PD-425: 시트 도형·텍스트 상자 삽입·서식 수정·실행 취�
   await flushAsyncTurns(10);
   assert.equal(dlg.open, false);
 
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   let shapes = layout.shapesOf("Sheet1");
   assert.equal(shapes.length, 1);
   assert.equal(shapes[0].kind, "callout");
@@ -39,7 +39,7 @@ test("PD-425: 시트 도형·텍스트 상자 삽입·서식 수정·실행 취�
   assert.equal(cards[0].querySelector(".sheet-shape-label").textContent, "핵심 요약");
 
   // Insert text box via native menu sheet:insert-textbox
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("sheet:insert-textbox"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("sheet:insert-textbox"), true);
   await flushAsyncTurns(5);
   assert.equal(dlg.open, true);
   assert.equal(byId(h, "sheet-shape-kind").value, "textBox");
@@ -60,7 +60,7 @@ test("PD-425: 시트 도형·텍스트 상자 삽입·서식 수정·실행 취�
   assert.equal(layout.shapesOf("Sheet1")[0].text, "수정됨");
 
   // Undo restores previous text
-  h.host.__EASYOFFICE_NATIVE_MENU__("edit:undo");
+  h.host.__CONSORSOFFICE_NATIVE_MENU__("edit:undo");
   await flushAsyncTurns(10);
   assert.equal(layout.shapesOf("Sheet1")[0].text, "핵심 요약");
 

@@ -77,7 +77,7 @@ async function pasteHtml(d, html, text = "") {
 
 function parse(h, html) {
   const win = h.document.defaultView;
-  return win.__EASYOFFICE_SHEET_CLIP_HTML__.parseClipboardHtml(html, { styleFromPayload: win.__EASYOFFICE_SHEET_STYLE_CODEC__.styleFromPayload });
+  return win.__CONSORSOFFICE_SHEET_CLIP_HTML__.parseClipboardHtml(html, { styleFromPayload: win.__CONSORSOFFICE_SHEET_STYLE_CODEC__.styleFromPayload });
 }
 
 test("the table is read when childNodes is a NodeList without array methods (real browsers)", async () => {
@@ -105,7 +105,7 @@ test("the table is read when childNodes is a NodeList without array methods (rea
 
 test("the markers of a spreadsheet program's HTML are found, a plain table is not one", async () => {
   const h = await open();
-  const api = h.document.defaultView.__EASYOFFICE_SHEET_CLIP_HTML__;
+  const api = h.document.defaultView.__CONSORSOFFICE_SHEET_CLIP_HTML__;
   assert.equal(api.htmlIsFromSpreadsheet(SHEET_HTML), true);
   assert.equal(api.htmlIsFromSpreadsheet("<table><tr><td class=xl65>a</td></tr></table>"), true, "the class of a cell, unquoted");
   assert.equal(api.htmlIsFromSpreadsheet('<table><tr><td class="xl7">a</td></tr></table>'), true, "and quoted");
@@ -186,7 +186,7 @@ test("a border two neighbours share is kept once; thick, dashed and double lines
 
 test("the number format codes of the program are decoded; a named format maps to its code; a default one is none", async () => {
   const h = await open();
-  const api = h.document.defaultView.__EASYOFFICE_SHEET_CLIP_HTML__;
+  const api = h.document.defaultView.__CONSORSOFFICE_SHEET_CLIP_HTML__;
   assert.equal(api.decodeMsoNumberFormat('_\\(* \\#\\,\\#\\#0_\\)\\;_\\(* \\\\\\(\\#\\,\\#\\#0\\\\\\)\\;_\\(* \\0022-\\0022??_\\)'), '_(* #,##0_);_(* \\(#,##0\\);_(* "-"??_)');
   const html = `<style>.p{mso-number-format:Percent}.f{mso-number-format:Fixed}.g{mso-number-format:General}.t{mso-number-format:"\\@"}</style>
     <table><tr><td class=p x:num="0.5">50%</td><td class=f x:num="2">2.00</td><td class=g>1</td><td class=t>007</td></tr></table>`;
@@ -196,7 +196,7 @@ test("the number format codes of the program are decoded; a named format maps to
 
 test("a style sheet in comment marks, selector lists, at-rules and an id rule is read; the inline style wins", async () => {
   const h = await open();
-  const api = h.document.defaultView.__EASYOFFICE_SHEET_CLIP_HTML__;
+  const api = h.document.defaultView.__CONSORSOFFICE_SHEET_CLIP_HTML__;
   const rules = api.readStyleRules(["<!-- @page { margin:1in } td, th { color:#00ff00 } /* c */ .x { font-weight:700; } #y { background:#0000ff } -->"]);
   assert.deepEqual([...rules.keys()], ["td", "th", ".x", "#y"]);
   assert.equal(rules.get("th").color, "#00ff00");
@@ -233,7 +233,7 @@ test("hostile HTML: markup in a cell is text only, a prototype name is a key, an
 
 test("bounds: HTML over the size, a merge over the cell count, and far-apart cells whose rectangle is too big are refused whole", async () => {
   const h = await open();
-  const api = h.document.defaultView.__EASYOFFICE_SHEET_CLIP_HTML__;
+  const api = h.document.defaultView.__CONSORSOFFICE_SHEET_CLIP_HTML__;
   assert.deepEqual(parse(h, "<table><tr><td>" + "x".repeat(api.LIMITS.HTML_CHARS) + "</td></tr></table>"), { refused: "size" });
   assert.deepEqual(parse(h, "<table><tr><td rowspan=100000 colspan=100>a</td></tr></table>"), { refused: "cells" });
   assert.deepEqual(parse(h, "<table><tr><td colspan=16384>a</td></tr></table>" + "<table>" + "<tr><td>b</td></tr>".repeat(100) + "</table>").refused, "cells", "16384 columns by 101 rows is a dense 1.6 million cells");
@@ -265,7 +265,7 @@ test("Ctrl+V of a table writes values, formats and merges in one undo step and r
   assert.equal(cell(d, "C2").textContent, "12.5%");
   assert.equal(cell(d, "C3").textContent, "", "the empty cell of the source empties the cell it lands on");
   assert.equal(cell(d, "A4").textContent, "병합");
-  assert.deepEqual(d.defaultView.__EASYOFFICE_SHEET_LAYOUT__.mergesIn("표", 1, 1, 9, 3), [{ r1: 4, c1: 1, r2: 5, c2: 2 }]);
+  assert.deepEqual(d.defaultView.__CONSORSOFFICE_SHEET_LAYOUT__.mergesIn("표", 1, 1, 9, 3), [{ r1: 4, c1: 1, r2: 5, c2: 2 }]);
   assert.equal(cell(d, "A6").textContent, "=1+1", "text that reads like a formula stays text when the source marks it text");
   assert.equal(cell(d, "A6").dataset.formula ?? "", "");
   assert.equal(cell(d, "F1").textContent, "옛F", "cells outside the block are left alone");
@@ -274,7 +274,7 @@ test("Ctrl+V of a table writes values, formats and merges in one undo step and r
   await flushAsyncTurns(12);
   assert.equal(cell(d, "A1").textContent, "옛값");
   assert.equal(cell(d, "B1").style.fontWeight, "600", "the old format comes back");
-  assert.deepEqual(d.defaultView.__EASYOFFICE_SHEET_LAYOUT__.mergesIn("표", 1, 1, 9, 3), []);
+  assert.deepEqual(d.defaultView.__CONSORSOFFICE_SHEET_LAYOUT__.mergesIn("표", 1, 1, 9, 3), []);
 });
 
 test("the table is pasted at the selection and a program's HTML wins over a stale copy of the app that has the same text", async () => {
@@ -311,7 +311,7 @@ test("골라 붙이기 of a table: 값 leaves the formats, 서식 leaves the con
   const win = d.defaultView;
   await select(d, "E1");
   const rich = parse(h, SHEET_HTML).block;
-  const clip = win.__EASYOFFICE_SHEET_PASTE_CORE__;
+  const clip = win.__CONSORSOFFICE_SHEET_PASTE_CORE__;
   const plan = (mode) => clip.planPaste({ snap: rich, mode, transpose: false, target: { r1: 1, c1: 5, r2: 1, c2: 5 }, getEntry: () => ({ value: "그대로", formula: "" }), shiftFormula: (f) => f, isFormulaStr: () => false, grid: { MAX_ROWS: 1048576, MAX_COLS: 16384, DEFAULT_COL_W: 96, refOf: (r, c) => "R" + r + "C" + c } });
   assert.ok(plan("values").edits.every((e) => !("style" in e)));
   assert.ok(plan("formats").edits.every((e) => e.value === "그대로" && "style" in e));
@@ -335,7 +335,7 @@ test("the toolbar paste takes the table of the clipboard's HTML with its formats
   assert.equal(cell(d, "E1").textContent, "이름");
   assert.equal(cell(d, "E1").style.fontWeight, "600", "the bold of the table came with it");
   assert.equal(cell(d, "E4").textContent, "병합", "and the merged cell");
-  assert.ok(h.host.__EASYOFFICE_SHEET_LAYOUT__.mergeAt("표", 4, 5), "with its merge");
+  assert.ok(h.host.__CONSORSOFFICE_SHEET_LAYOUT__.mergeAt("표", 4, 5), "with its merge");
 });
 
 test("a clipboard that refuses the read, has no read, or holds no table pastes the text as before", async () => {

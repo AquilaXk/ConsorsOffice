@@ -6,11 +6,11 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 // A pivot value field that holds an error shows that error in Sum, Average, Min and Max, and Count counts it
 // (the same rule as the engine), and the page writes the error literal into the cell.
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 const env = {};
 loadUiModule(UI("sheet-rules.js"), env);
 loadUiModule(UI("sheet-pivot-model.js"), env);
-const model = env.__EASYOFFICE_SHEET_PIVOT_MODEL__;
+const model = env.__CONSORSOFFICE_SHEET_PIVOT_MODEL__;
 
 const rows = [
   ["a", { kind: "number", num: 10, display: "10" }],

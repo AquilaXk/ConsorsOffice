@@ -17,7 +17,7 @@
    - 참조 앱의 권한 모델(`fs:allow-write`·`fs:allow-remove`를 WebView에 주고 경로를 JS가 다루는 방식)은 ConsorsOffice PD-074의 fail-closed 경계와 맞지 않으므로 **가져오지 않는다**.
 4. **빌드: rhwp는 ConsorsOffice Cargo 워크스페이스에 넣지 않는다**(1단계~5단계).
    - WASM은 참조 앱처럼 `vendor/rhwp-core/`에 커밋하고 SHA-256으로 검증한다. 원본 빌드 기준은 1.93.1 + wasm-pack 0.14.0이다.
-   - 편집기 번들은 `apps/hwp-studio/`(Vite)에서 빌드해 `crates/easyoffice-app/ui/hwp-studio/`(gitignore 대상)로 출력한다.
+   - 편집기 번들은 `apps/hwp-studio/`(Vite)에서 빌드해 `crates/consorsoffice-app/ui/hwp-studio/`(gitignore 대상)로 출력한다.
    - 그러면 엔진 크레이트 MSRV 1.85와 데스크톱 1.90은 그대로 유지된다.
 5. **위생 가드의 최소 변경**: 파일 시스템 순회에서 `third_party/rhwp`(서브모듈 작업 트리)와 빌드 산출물 `ui/hwp-studio/`를 루트 기준 경로로 제외한다. 대신 "gitlink 고정 커밋·원격 URL·`.gitmodules` 허용 목록"을 새 검사로 추가한다.
    - ConsorsOffice가 추적하는 파일에 대한 금지 규칙(AI 도구 파일 금지 등)은 그대로 둔다.
@@ -124,7 +124,7 @@ index.html (ConsorsOffice 셸, CSP 엄격)
 
 iframe은 **HWP 모듈을 처음 활성화할 때 지연 생성**한다. 그래야 12 MB WASM 로드가 앱 시작을 막지 않는다.
 
-### 2.3 부모 ↔ iframe 프로토콜 (`crates/easyoffice-app/ui/hwp-host.js`, 신규 IIFE, 1,000줄 미만, `innerHTML` 미사용)
+### 2.3 부모 ↔ iframe 프로토콜 (`crates/consorsoffice-app/ui/hwp-host.js`, 신규 IIFE, 1,000줄 미만, `innerHTML` 미사용)
 
 - 연결: `iframe.contentWindow.postMessage({type:'rhwp-connect', version:1, sessionId, capabilities:['transferable-array-buffer', ...]}, location.origin, [port2])`.
   - 출처는 `location.origin`으로 고정하고 `'*'`은 쓰지 않는다.
@@ -219,8 +219,8 @@ vendor/rhwp-core/                   # rhwp.js, rhwp_bg.wasm(약 11.8 MB), rhwp.d
 apps/hwp-studio/                    # Vite 오버레이 (package.json, package-lock.json, vite.config.ts, index.html, src/**)
 assets/fonts/                       # OFL 글꼴만 (FONTS.md에 출처·라이선스)
 scripts/verify-rhwp-upstream.mjs    # Node 내장 모듈만 사용
-scripts/build-hwp-studio.mjs        # npm ci --ignore-scripts && vite build → crates/easyoffice-app/ui/hwp-studio/
-crates/easyoffice-app/ui/hwp-studio/  # 빌드 산출물 (.gitignore)
+scripts/build-hwp-studio.mjs        # npm ci --ignore-scripts && vite build → crates/consorsoffice-app/ui/hwp-studio/
+crates/consorsoffice-app/ui/hwp-studio/  # 빌드 산출물 (.gitignore)
 THIRD_PARTY_NOTICES.md              # rhwp, (참조 앱 코드 복사 시) 참조 앱, WASM 내 Rust 의존성, 글꼴 OFL
 ```
 
@@ -252,7 +252,7 @@ rhwp 저장소는 **추적 파일 41,624개, 약 5.3 GB**다 `[확인]`(`git ls-
 | 엔진 크레이트 4종 | MSRV 1.85(`rust-version.workspace = true`), CI는 러너 기본 stable | 변경 없음 |
 | `consorsoffice-desktop` | `rust-version = "1.90"` | 변경 없음(1~5단계) |
 | rhwp WASM | **1.93.1** + `wasm32-unknown-unknown` + wasm-pack 0.14.0 | `third_party/rhwp/rust-toolchain.toml` |
-| (선택) `crates/easyoffice-rhwp-adapter` | `rust-version = "1.93"`, `default-members` 제외 | 6단계 이후. 이 크레이트에 의존하는 순간 desktop도 1.93 이상이 됨 |
+| (선택) `crates/consorsoffice-rhwp-adapter` | `rust-version = "1.93"`, `default-members` 제외 | 6단계 이후. 이 크레이트에 의존하는 순간 desktop도 1.93 이상이 됨 |
 
 - **WASM은 커밋된 벤더 산출물을 쓴다(참조 앱 방식).** CI는 `vendor/rhwp-core/*` 크기와 SHA-256을 `PROVENANCE.json`과 대조할 뿐 다시 빌드하지 않는다. 이유는 다음과 같다:
   1. 매 CI에 1.93.1 + wasm-pack + rhwp 릴리스 빌드(의존성에 암호 크레이트 다수, `wasm_api.rs` 9천 줄)를 추가하면 Windows 작업 시간이 크게 는다(§3.5).
@@ -272,8 +272,8 @@ rhwp 저장소는 **추적 파일 41,624개, 약 5.3 GB**다 `[확인]`(`git ls-
   - `canvaskit-wasm`, `vite-plugin-pwa`, `puppeteer-core`는 제외한다. `renderer-session` 정책을 `canvas2d` 고정으로 두는 참조 앱 방식이다. canvaskit을 빼면 wasm 7 MB와 BSD 고지가 줄어든다 `[추정 크기]`.
   - 빌드 환경 변수: `RHWP_DISABLE_EXTERNAL_WEBFONTS=1`(jsDelivr CDN 글꼴 차단), `RHWP_WITHOUT_HWPCTRL=1`.
   - 패키지 관리자는 npm(`package-lock.json`, `npm ci --ignore-scripts`). ConsorsOffice는 이미 Node 22 + `npx`를 쓰므로 pnpm을 새로 도입하지 않는다.
-  - 출력: `base: './'`, `outDir: ../../crates/easyoffice-app/ui/hwp-studio`, `emptyOutDir: true`, 글꼴은 `hwp-studio/fonts/`로 복사.
-- **Tauri 셸**: `frontendDist`는 그대로 `../easyoffice-app/ui`다. 빌드 산출물이 그 아래 `hwp-studio/`에 있으므로 tauri-codegen이 함께 내장(brotli 압축)한다.
+  - 출력: `base: './'`, `outDir: ../../crates/consorsoffice-app/ui/hwp-studio`, `emptyOutDir: true`, 글꼴은 `hwp-studio/fonts/`로 복사.
+- **Tauri 셸**: `frontendDist`는 그대로 `../consorsoffice-app/ui`다. 빌드 산출물이 그 아래 `hwp-studio/`에 있으므로 tauri-codegen이 함께 내장(brotli 압축)한다.
   - `.wasm` MIME은 `application/wasm`이어야 `instantiateStreaming`이 동작한다. 아니면 wasm-bindgen이 경고 후 `arrayBuffer` 경로로 대체한다. 3단계 스모크에서 확인한다.
   - 산출물이 없으면 셸은 HWP 패널에 "HWP 편집기 자산이 포함되지 않은 빌드"를 표시한다(fail-closed, 평문 편집기로 조용히 대체하지 않음).
 - **`--serve`**: 현재 `http_server.rs`는 `include_str!` 고정 표와 `&str` 본문만 지원한다.
@@ -297,7 +297,7 @@ rhwp 저장소는 **추적 파일 41,624개, 약 5.3 GB**다 `[확인]`(`git ls-
 
 ## 4. 보안 (CSP · 글꼴 · 워커 · 권한)
 
-### 4.1 Tauri CSP (`crates/easyoffice-desktop/tauri.conf.json`)
+### 4.1 Tauri CSP (`crates/consorsoffice-desktop/tauri.conf.json`)
 
 Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음). 필요한 최소 추가는 다음과 같다.
 
@@ -369,7 +369,7 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
 ### 5.2 최소 정책 변경 (PD-076 제안)
 
 1. **루트 기준 제외 경로**를 추가한다. `IGNORED_DIRS`(이름 기준)가 아니라 별도 집합이다:
-   `IGNORED_ROOT_PATHS = new Set(["third_party/rhwp", "crates/easyoffice-app/ui/hwp-studio", "apps/hwp-studio/node_modules"])`. 순회 중 `relPath`가 이 경로이거나 그 하위이면 건너뛴다.
+   `IGNORED_ROOT_PATHS = new Set(["third_party/rhwp", "crates/consorsoffice-app/ui/hwp-studio", "apps/hwp-studio/node_modules"])`. 순회 중 `relPath`가 이 경로이거나 그 하위이면 건너뛴다.
    - 서드파티 내용은 ConsorsOffice가 작성하거나 수정하는 파일이 아니고, 다음 2·3항으로 무결성을 따로 고정하기 때문이다.
 2. **새 검사(fail-closed)**:
    - `.gitmodules`에는 허용 목록 항목만 있을 것: `third_party/rhwp` ↔ `https://github.com/edwardkim/rhwp.git`.
@@ -411,7 +411,7 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
 
 ### 6.2 ConsorsOffice 엔진의 비트·저수준 최적화 계획
 
-#### 6.2.1 `crc32_slicing_by_8` 0.85×의 원인 (`crates/easyoffice-formats/src/zip_codec.rs:6~85`, `crates/easyoffice-app/src/benchmark.rs:495~531`)
+#### 6.2.1 `crc32_slicing_by_8` 0.85×의 원인 (`crates/consorsoffice-formats/src/zip_codec.rs:6~85`, `crates/consorsoffice-app/src/benchmark.rs:495~531`)
 
 1. **`TABLES`가 `static`이 아니라 연관 `const`다.**
    - `Self::TABLES[7][idx]`처럼 런타임 인덱스로 const 배열을 읽으면, 최적화가 없는 debug 빌드에서는 사용 지점마다 8 KiB(`[[u32;256];8]`) 임시값을 스택에 복사(memcpy)한 뒤 인덱싱할 수 있다 `[추정]`(MIR 상수 승격은 `&CONST`에만 보장됨).
@@ -435,7 +435,7 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
 | 벤치 하니스 | 1) `cfg!(debug_assertions)`이면 보고서에 `"buildProfile":"debug"`를 넣고 속도 비율 판정 비활성<br>2) CI 성능 게이트는 `cargo run --release -p consorsoffice-app -- --self-test`로 분리<br>3) A/B 교대 순서를 라운드마다 뒤집어(ABBA) 캐시·클럭 편향 제거<br>4) 입력 크기 4 KiB / 64 KiB / 4 MiB 세 구간 |
 | 동등성 | 기존 `crc_eq` 검증 + 무작위 길이(0~4097) 속성 테스트로 경계 처리 고정 |
 
-#### 6.2.2 `sheet_dag_bitset_eval` 0.92×의 원인 (`crates/easyoffice-sheet/src/{lib.rs:248~260, coercion.rs:355~520, types.rs:506~}`)
+#### 6.2.2 `sheet_dag_bitset_eval` 0.92×의 원인 (`crates/consorsoffice-sheet/src/{lib.rs:248~260, coercion.rs:355~520, types.rs:506~}`)
 
 워크로드: 50행 × 4열 = 200셀. D열이 `=SUM(A1:C{r})`이므로 범위 크기가 행마다 커진다.
 
@@ -586,7 +586,7 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
   - `open_document_file`(Rust 대화상자)
   - 제자리 저장: 세션 ID ↔ 경로 매핑은 Rust에만 둔다. `source_fingerprint` 외부 변경 감지, 원자적 쓰기
   - NSIS `fileAssociations`(`hwp`, `hwpx`)와 위생 가드의 파일 연결 금지 조건(#111) 해제
-  - 선택(6b): `crates/easyoffice-rhwp-adapter`(1.93.1)로 저장 전 네이티브 재파싱 검증 + 검색 가능 PDF 내보내기(`svgs_to_pdf_with_options`, `[patch.crates-io] svg2pdf`)
+  - 선택(6b): `crates/consorsoffice-rhwp-adapter`(1.93.1)로 저장 전 네이티브 재파싱 검증 + 검색 가능 PDF 내보내기(`svgs_to_pdf_with_options`, `[patch.crates-io] svg2pdf`)
 - **의존**: 4
 - **위험**
   - 명령 수 증가에 따른 권한 표면 → 허용 목록 1:1 테스트.
@@ -665,6 +665,6 @@ Tauri CSP는 앱 전체에 하나만 적용된다(경로별로 나눌 수 없음
 
 ## 부록 A. 확인한 주요 파일
 
-- ConsorsOffice(`origin/main` 54edd83): `Cargo.toml`, `crates/easyoffice-desktop/{Cargo.toml,build.rs,tauri.conf.json,capabilities/main-window.json,src/main.rs}`, `crates/easyoffice-app/ui/{index.html,desktop-bridge.js,workspace-tools.js}`, `crates/easyoffice-app/src/{http_server.rs,benchmark.rs}`, `crates/easyoffice-formats/src/zip_codec.rs`, `crates/easyoffice-sheet/src/{lib.rs,coercion.rs,types.rs}`, `scripts/check-repo-hygiene.mjs`, `.github/workflows/{ci.yml,release.yml}`, `docs/{architecture.md,policy-decisions.md §44~49}`. #111: `9c0911c` `crates/easyoffice-app/ui/file-open.js`.
+- ConsorsOffice(`origin/main` 54edd83): `Cargo.toml`, `crates/consorsoffice-desktop/{Cargo.toml,build.rs,tauri.conf.json,capabilities/main-window.json,src/main.rs}`, `crates/consorsoffice-app/ui/{index.html,desktop-bridge.js,workspace-tools.js}`, `crates/consorsoffice-app/src/{http_server.rs,benchmark.rs}`, `crates/consorsoffice-formats/src/zip_codec.rs`, `crates/consorsoffice-sheet/src/{lib.rs,coercion.rs,types.rs}`, `scripts/check-repo-hygiene.mjs`, `.github/workflows/{ci.yml,release.yml}`, `docs/{architecture.md,policy-decisions.md §44~49}`. #111: `9c0911c` `crates/consorsoffice-app/ui/file-open.js`.
 - rhwp(1a76570e): `Cargo.toml`, `rust-toolchain.toml`, `src/wasm_api.rs`, `src/renderer/layout/text_measurement.rs`, `rhwp-studio/{package.json,vite.config.ts,index.html}`, `rhwp-studio/src/{main.ts,core/wasm-bridge.ts,core/font-loader.ts,command/print-pages.ts,embed/*,hwpctl/*}`, `npm/{editor,hwpctrl-ocx}/package.json`, `.github/workflows/npm-publish.yml`, `LICENSE`, `THIRD_PARTY_LICENSES.md`, `ttfs/`, `assets/fonts/`, `mydocs/tech/{benchmark_vs_alternatives.md,agent_roadmap/track_f_scale_perf.md}`.
 - the reference app(80888af): `.gitmodules`, `config/{rhwp-upstream.json,rhwp-studio-overrides.json}`, `scripts/verify-rhwp-upstream.mjs`, `docs/{DEVELOPMENT.md,architecture/UPSTREAM.md,operations/RHWP_UPDATE.md,operations/issue-85-table-input-rendering-1pager.md}`, `apps/studio-host/{vite.config.ts,the reference app-overrides.ts,package.json,index.html,vendor/rhwp-core/PROVENANCE.json,src/core/*,src/ui/print-dialog.ts}`, `apps/desktop/src-tauri/{Cargo.toml,tauri.conf.json,capabilities/default.json,src/{lib,state,commands,pdf_export,pending_open,windows,menu,font_catalog}.rs}`, `apps/desktop/rhwp-adapter`, `.github/workflows/{ci.yml,the reference app-desktop.yml}`, `assets/fonts/FONTS.md`, `LICENSE`.

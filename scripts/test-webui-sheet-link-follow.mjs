@@ -66,7 +66,7 @@ async function open(sheets) {
   });
   switchModule(harness.document, "SHEET");
   await flushAsyncTurns();
-  const result = await harness.sandbox.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes("book.xlsx", new TextEncoder().encode("book"));
+  const result = await harness.sandbox.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes("book.xlsx", new TextEncoder().encode("book"));
   await flushAsyncTurns(40);
   assert.equal(result.ok, true);
   const { document, userClick } = harness;

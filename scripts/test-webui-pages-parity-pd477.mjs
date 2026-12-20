@@ -15,7 +15,7 @@ async function openPages(blocks = [p("본문 글")]) {
   await flushAsyncTurns(10);
   const editor = h.document.getElementById("doc-editor");
   editor.dataset.eoDocFlavor = "pages";
-  h.document.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+  h.document.defaultView.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
   editor.replaceChildren();
   const built = blocks.map((spec) => build(h.document, editor, spec));
   if (built[0]?.firstChild) {
@@ -36,7 +36,7 @@ test("나의 템플릿 routes save/list/read/delete through desktop shell bridge
   const h = await openPages();
   const shellStore = new Map();
   let seq = 1;
-  h.host.__EASYOFFICE_DESKTOP_BRIDGE__ = {
+  h.host.__CONSORSOFFICE_DESKTOP_BRIDGE__ = {
     isAvailable: () => true,
     userTemplates: {
       save: async (name, format, base64) => {
@@ -56,7 +56,7 @@ test("나의 템플릿 routes save/list/read/delete through desktop shell bridge
   };
 
   // Encode mock returning a valid base64 ZIP signature (`PK\x03\x04`).
-  h.host.__EASYOFFICE_ENCODE_TEMPLATE__ = async (ext, name) => ({
+  h.host.__CONSORSOFFICE_ENCODE_TEMPLATE__ = async (ext, name) => ({
     ok: true,
     base64: Buffer.from("PK\x03\x04mock-template-" + name).toString("base64"),
     fileName: name + "." + ext,
@@ -83,7 +83,7 @@ test("나의 템플릿 routes save/list/read/delete through desktop shell bridge
   assert.match(feedback(h), /나의 템플릿에 추가됨: 분기 보고서/);
 
   // Oversized payload fails closed at client store ceiling before IPC.
-  const store = h.host.__EASYOFFICE_USER_TEMPLATE_STORE__;
+  const store = h.host.__CONSORSOFFICE_USER_TEMPLATE_STORE__;
   const tooBigB64 = "A".repeat(14_000_000);
   await assert.rejects(() => store.save("큰 템플릿", "template", tooBigB64), /10 MiB/);
   await assert.rejects(() => store.read("not-hex"), /식별자/);
@@ -154,7 +154,7 @@ test("삽입 ▸ 목차 ▸ 섹션 scopes headings to the caret section and side
   scopeSel.dispatchEvent({ type: "change" });
   await flushAsyncTurns(6);
   const updatedToc = h.editor.querySelector("nav.eo-doc-toc");
-  assert.equal(h.host.__EASYOFFICE_DOC_TOC__.optionsOf(updatedToc).scope, "document");
+  assert.equal(h.host.__CONSORSOFFICE_DOC_TOC__.optionsOf(updatedToc).scope, "document");
   assert.ok(updatedToc.textContent.includes("1장 도입"), "document scope includes section 0 heading");
 });
 
@@ -175,7 +175,7 @@ test("페이지 썸네일 reorders pages in one undo step, refuses multi-page sp
   secBg.value = "#d9edf7";
   secBg.dispatchEvent({ type: "change" });
   await flushAsyncTurns(4);
-  const meta = h.host.__EASYOFFICE_SAVE_DOC_META__.readWordMeta(h.editor.dataset.eoWordMeta);
+  const meta = h.host.__CONSORSOFFICE_SAVE_DOC_META__.readWordMeta(h.editor.dataset.eoWordMeta);
   assert.equal(meta.sectionSetups?.[1]?.backgroundColor, "D9EDF7");
 
   // Stub print preview & page layout for 3 pages.
@@ -185,7 +185,7 @@ test("페이지 썸네일 reorders pages in one undo step, refuses multi-page sp
     d.textContent = txt;
     return d;
   };
-  h.host.__EASYOFFICE_OFFICE_PRINT__.buildPreview = async () => ({
+  h.host.__CONSORSOFFICE_OFFICE_PRINT__.buildPreview = async () => ({
     pages: [makePageNode("첫째 쪽"), makePageNode("둘째 쪽"), makePageNode("셋째 쪽")],
     pageSizesMm: Array.from({ length: 3 }, () => ({ width: 210, height: 297 })),
     paperMm: { width: 210, height: 297 },
@@ -195,7 +195,7 @@ test("페이지 썸네일 reorders pages in one undo step, refuses multi-page sp
     { el: p2, page: 2, endPage: 2 },
     { el: p3, page: 3, endPage: 3 },
   ];
-  Object.assign(h.host.__EASYOFFICE_DOC_PAGES__, {
+  Object.assign(h.host.__CONSORSOFFICE_DOC_PAGES__, {
     pageCount: () => 3,
     currentPage: () => 2,
     blockPages: () => currentEntries,
@@ -209,8 +209,8 @@ test("페이지 썸네일 reorders pages in one undo step, refuses multi-page sp
   assert.equal(cards[1].dataset.sectionBg, "D9EDF7");
 
   // Move page 3 before page 2 (same section 1, no section break crossed) via reorderPageBlocks.
-  const thumbsApi = h.host.__EASYOFFICE_PAGES_THUMBS__;
-  const moved = thumbsApi.reorderPageBlocks(h.editor, h.host.__EASYOFFICE_DOC_PAGES__, h.host.__EASYOFFICE_DOC_RUNS_CONTROLLER__, 3, 2);
+  const thumbsApi = h.host.__CONSORSOFFICE_PAGES_THUMBS__;
+  const moved = thumbsApi.reorderPageBlocks(h.editor, h.host.__CONSORSOFFICE_DOC_PAGES__, h.host.__CONSORSOFFICE_DOC_RUNS_CONTROLLER__, 3, 2);
   assert.equal(moved.ok, true);
   assert.deepEqual([...h.editor.children].map((n) => n.textContent), ["첫째 쪽", "셋째 쪽", "둘째 쪽"]);
 
@@ -226,11 +226,11 @@ test("페이지 썸네일 reorders pages in one undo step, refuses multi-page sp
     { el: sb2, page: 2, endPage: 2 },
     { el: sb3, page: 3, endPage: 3 },
   ];
-  const refusedSecFrom = thumbsApi.reorderPageBlocks(h.editor, h.host.__EASYOFFICE_DOC_PAGES__, h.host.__EASYOFFICE_DOC_RUNS_CONTROLLER__, 1, 2);
+  const refusedSecFrom = thumbsApi.reorderPageBlocks(h.editor, h.host.__CONSORSOFFICE_DOC_PAGES__, h.host.__CONSORSOFFICE_DOC_RUNS_CONTROLLER__, 1, 2);
   assert.equal(refusedSecFrom.ok, false);
   assert.match(refusedSecFrom.error, /구역/);
   assert.deepEqual([...h.editor.children].map((n) => n.textContent), ["첫째 쪽", "둘째 쪽", "셋째 쪽"]);
-  const refusedSecCross = thumbsApi.reorderPageBlocks(h.editor, h.host.__EASYOFFICE_DOC_PAGES__, h.host.__EASYOFFICE_DOC_RUNS_CONTROLLER__, 3, 1);
+  const refusedSecCross = thumbsApi.reorderPageBlocks(h.editor, h.host.__CONSORSOFFICE_DOC_PAGES__, h.host.__CONSORSOFFICE_DOC_RUNS_CONTROLLER__, 3, 1);
   assert.equal(refusedSecCross.ok, false);
   assert.match(refusedSecCross.error, /구역/);
   assert.deepEqual([...h.editor.children].map((n) => n.textContent), ["첫째 쪽", "둘째 쪽", "셋째 쪽"]);
@@ -242,11 +242,11 @@ test("페이지 썸네일 reorders pages in one undo step, refuses multi-page sp
     { el: live2, page: 2, endPage: 2 },
     { el: live3, page: 3, endPage: 3 },
   ];
-  const refused = thumbsApi.reorderPageBlocks(h.editor, h.host.__EASYOFFICE_DOC_PAGES__, h.host.__EASYOFFICE_DOC_RUNS_CONTROLLER__, 1, 3);
+  const refused = thumbsApi.reorderPageBlocks(h.editor, h.host.__CONSORSOFFICE_DOC_PAGES__, h.host.__CONSORSOFFICE_DOC_RUNS_CONTROLLER__, 1, 3);
   assert.equal(refused.ok, false);
   assert.match(refused.error, /여러 쪽에 걸친/);
   assert.deepEqual([...h.editor.children].map((n) => n.textContent), ["첫째 쪽", "둘째 쪽", "셋째 쪽"]);
-  const refusedDest = thumbsApi.reorderPageBlocks(h.editor, h.host.__EASYOFFICE_DOC_PAGES__, h.host.__EASYOFFICE_DOC_RUNS_CONTROLLER__, 3, 1);
+  const refusedDest = thumbsApi.reorderPageBlocks(h.editor, h.host.__CONSORSOFFICE_DOC_PAGES__, h.host.__CONSORSOFFICE_DOC_RUNS_CONTROLLER__, 3, 1);
   assert.equal(refusedDest.ok, false);
   assert.match(refusedDest.error, /여러 쪽에 걸친/);
 });
@@ -266,8 +266,8 @@ test("PD-477 regression: page reorder preserves explicit page breaks across page
     blockPages: () => [...h.editor.children].map((el, i) => ({ el, page: i + 1, endPage: i + 1 })),
     layoutNow: () => {},
   };
-  const thumbsApi = h.host.__EASYOFFICE_PAGES_THUMBS__;
-  const runs = h.host.__EASYOFFICE_DOC_RUNS_CONTROLLER__;
+  const thumbsApi = h.host.__CONSORSOFFICE_PAGES_THUMBS__;
+  const runs = h.host.__CONSORSOFFICE_DOC_RUNS_CONTROLLER__;
 
   // Move page 2 to page 1: page 2 drops leading page break, old page 1 gains page break.
   assert.equal(thumbsApi.reorderPageBlocks(h.editor, layout, runs, 2, 1).ok, true);
@@ -295,7 +295,7 @@ test("PD-477 regression: page reorder preserves explicit page breaks across page
   s2p.textContent = "2구역 본문";
   h.editor.replaceChildren(s1h, s2h, s2p);
 
-  const tocApi = h.host.__EASYOFFICE_DOC_TOC__;
+  const tocApi = h.host.__CONSORSOFFICE_DOC_TOC__;
   const r1 = tocApi.applyToc(h.editor, 3, rangeOf(s1h.firstChild, 0, s1h.firstChild, 0), { scope: "section", replaceExisting: false });
   assert.equal(r1.changed, true);
   assert.equal(r1.count, 1, "heading carrying data-eo-section-break belongs to its own section");
@@ -313,7 +313,7 @@ test("PD-478 review fixes: template file input abandons tracked open, multi-sect
   // 1. Template dialog `파일 열기…` (#doc-template-file-input) abandons tracked open only when open succeeds.
   const h = await openPages();
   const abandoned = [];
-  h.host.__EASYOFFICE_DESKTOP_BRIDGE__ = {
+  h.host.__CONSORSOFFICE_DESKTOP_BRIDGE__ = {
     isAvailable: () => true,
     windowCommand: async (cmd) => {
       abandoned.push(cmd);
@@ -321,7 +321,7 @@ test("PD-478 review fixes: template file input abandons tracked open, multi-sect
     },
   };
   let nextOpenResult = { ok: true, isTemplate: false };
-  h.host.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes = async () => nextOpenResult;
+  h.host.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes = async () => nextOpenResult;
   await run(h, "doc-template-new");
   const fileInput = byId(h, "doc-template-file-input");
   const fakeFile = (name) => ({ name, size: 16, arrayBuffer: async () => new Uint8Array([80, 75, 3, 4]).buffer });
@@ -373,7 +373,7 @@ test("PD-478 review fixes: template file input abandons tracked open, multi-sect
   secBg.value = "#fff3cd";
   secBg.dispatchEvent({ type: "change" });
   await flushAsyncTurns(4);
-  const metaApi = h.host.__EASYOFFICE_SAVE_DOC_META__;
+  const metaApi = h.host.__CONSORSOFFICE_SAVE_DOC_META__;
   const meta0 = metaApi.readWordMeta(h.editor.dataset.eoWordMeta);
   assert.equal(meta0.sectionSetups?.length, 2, "sectionSetups must pad to sectionCountOf(editor)");
   assert.equal(meta0.sectionSetups[0].backgroundColor, "FFF3CD");
@@ -387,7 +387,7 @@ test("PD-478 review fixes: template file input abandons tracked open, multi-sect
   const reopenedMeta = metaApi.readWordMeta(h.editor.dataset.eoWordMeta);
   assert.equal(reopenedMeta.sectionSetups[0].backgroundColor, "FFF3CD");
   assert.equal(reopenedMeta.sectionSetups[1].backgroundColor, null);
-  const overlays = h.host.__EASYOFFICE_DOC_PAGE_OVERLAYS__;
+  const overlays = h.host.__CONSORSOFFICE_DOC_PAGE_OVERLAYS__;
   assert.equal(overlays.backgroundForPage("FFF3CD", reopenedMeta.sectionSetups, 0), "FFF3CD");
   assert.equal(overlays.backgroundForPage("FFF3CD", reopenedMeta.sectionSetups, 1), "");
   const layer = h.document.createElement("div");
@@ -405,7 +405,7 @@ test("PD-478 review fixes: template file input abandons tracked open, multi-sect
   assert.equal(sheet0.style.backgroundColor, "#FFF3CD");
   assert.equal(sheet1.style.backgroundColor, "var(--doc-paper)", "section 1 with explicit null must override inherited --doc-page-color");
 
-  const thumbSecInfo = h.host.__EASYOFFICE_PAGES_THUMBS__.sectionInfoByPage(h.editor, {
+  const thumbSecInfo = h.host.__CONSORSOFFICE_PAGES_THUMBS__.sectionInfoByPage(h.editor, {
     blockPages: () => [
       { el: s0, page: 1, endPage: 1 },
       { el: s1, page: 2, endPage: 2 },
@@ -427,12 +427,12 @@ test("PD-478 review fixes: template file input abandons tracked open, multi-sect
     d.textContent = txt;
     return d;
   };
-  h.host.__EASYOFFICE_OFFICE_PRINT__.buildPreview = async () => ({
+  h.host.__CONSORSOFFICE_OFFICE_PRINT__.buildPreview = async () => ({
     pages: [...h.editor.children].map((n) => makePageNode(n.textContent)),
     pageSizesMm: [{ width: 210, height: 297 }, { width: 210, height: 297 }],
     paperMm: { width: 210, height: 297 },
   });
-  Object.assign(h.host.__EASYOFFICE_DOC_PAGES__, {
+  Object.assign(h.host.__CONSORSOFFICE_DOC_PAGES__, {
     pageCount: () => h.editor.children.length,
     currentPage: () => 1,
     blockPages: () => [...h.editor.children].map((el, i) => ({ el, page: i + 1, endPage: i + 1 })),
@@ -463,8 +463,8 @@ test("PD-478 review fixes: template file input abandons tracked open, multi-sect
   sec2p2.textContent = "2구역 3쪽";
   sec2p2.dataset.eoBreak = "page";
   h.editor.replaceChildren(sec1p, sec2p1, sec2p2);
-  const thumbsApi = h.host.__EASYOFFICE_PAGES_THUMBS__;
-  const runs = h.host.__EASYOFFICE_DOC_RUNS_CONTROLLER__;
+  const thumbsApi = h.host.__CONSORSOFFICE_PAGES_THUMBS__;
+  const runs = h.host.__CONSORSOFFICE_DOC_RUNS_CONTROLLER__;
   const secLayout = {
     blockPages: () => [...h.editor.children].map((el, i) => ({ el, page: i + 1, endPage: i + 1 })),
     layoutNow: () => {},
@@ -513,7 +513,7 @@ test("PD-478 review fixes: template file input abandons tracked open, multi-sect
   h.editor.replaceChildren(hSec1, pBreak, existingToc, hSec2, pSec2);
   h.selection.removeAllRanges();
   h.selection.addRange(rangeOf(pSec2.firstChild, 0, pSec2.firstChild, 0));
-  h.host.__EASYOFFICE_PAGES_TOC_SIDEBAR__.syncFormatTocPane(h.document);
+  h.host.__CONSORSOFFICE_PAGES_TOC_SIDEBAR__.syncFormatTocPane(h.document);
   assert.equal(byId(h, "pages-toc-scope").value, "section");
   assert.equal(byId(h, "pages-toc-show-pages").checked, false);
   // Remove the existing TOC and click insert: must insert with synced scope="section" and pages=false.
@@ -522,7 +522,7 @@ test("PD-478 review fixes: template file input abandons tracked open, multi-sect
   await flushAsyncTurns(6);
   const insertedToc = h.editor.querySelector("nav.eo-doc-toc");
   assert.ok(insertedToc, "insert button must create a TOC");
-  const insertedOpts = h.host.__EASYOFFICE_DOC_TOC__.optionsOf(insertedToc);
+  const insertedOpts = h.host.__CONSORSOFFICE_DOC_TOC__.optionsOf(insertedToc);
   assert.equal(insertedOpts.scope, "section", "insert button must honor synced section scope");
   assert.equal(insertedOpts.pages, false, "insert button must honor synced pages=false option");
 });

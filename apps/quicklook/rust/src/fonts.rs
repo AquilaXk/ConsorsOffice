@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 use usvg::fontdb::Database;
 
-#[path = "../../../../crates/easyoffice-desktop/src/pdf_font_fallbacks.rs"]
+#[path = "../../../../crates/consorsoffice-desktop/src/pdf_font_fallbacks.rs"]
 #[allow(dead_code)]
 pub mod fallbacks;
 

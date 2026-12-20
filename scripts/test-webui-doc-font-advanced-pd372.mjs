@@ -6,7 +6,7 @@ import { createRunHarness, rangeOf, p } from "./test-support/doc-run-harness.mjs
 // 글꼴 dialog 고급 tab (PD-372): 배율, 위치 (표준·올림·내림) and 글꼴 커닝 (포인트 이상) write the run's scale (percent),
 // position and kerning (half-points); 확인 applies only what changed and refuses values out of range.
 
-const saved = (h) => h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
+const saved = (h) => h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
 const byId = (h, id) => h.document.getElementById(id);
 const fire = (el, type = "change") => el.dispatchEvent({ type, target: el, bubbles: true });
 const savedRuns = (h) => saved(h).flatMap((b) => b.runs || []);

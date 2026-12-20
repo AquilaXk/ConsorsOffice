@@ -1,6 +1,6 @@
 param(
   [Parameter(Mandatory = $true)][string]$Installer,
-  [string]$ConfigPath = "crates/easyoffice-desktop/tauri.conf.json",
+  [string]$ConfigPath = "crates/consorsoffice-desktop/tauri.conf.json",
   [int]$LaunchTimeoutSeconds = 90,
   [int]$UninstallTimeoutSeconds = 30
 )

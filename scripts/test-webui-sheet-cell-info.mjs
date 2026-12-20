@@ -26,7 +26,7 @@ function createRecordingEngine(onMeta) {
 test("plain sheets never send cellMeta RPC calls", async () => {
   const engine = createRecordingEngine();
   const { sandbox } = await createWorkspaceHarness();
-  const store = sandbox.__EASYOFFICE_CREATE_SHEET_STORE__({
+  const store = sandbox.__CONSORSOFFICE_CREATE_SHEET_STORE__({
     invokeIpc: engine.invokeIpc,
     normalizeFormattedNumericCell: (v) => v,
     tokenizeFormulaStringLiterals: () => [],
@@ -48,10 +48,10 @@ test("CELL and INFO formulas lazily sync fileName, cell styles, widths, locks, a
     circular: false,
   }));
   const { host, sandbox } = await createWorkspaceHarness();
-  host.__EASYOFFICE_SHEET_LAYOUT__.setUnlocked("Sheet1", "row", [[2, 2]]);
-  host.__EASYOFFICE_SHEET_VIEW_STATE__.set("Sheet1", { top: [5, 3] });
+  host.__CONSORSOFFICE_SHEET_LAYOUT__.setUnlocked("Sheet1", "row", [[2, 2]]);
+  host.__CONSORSOFFICE_SHEET_VIEW_STATE__.set("Sheet1", { top: [5, 3] });
 
-  const store = sandbox.__EASYOFFICE_CREATE_SHEET_STORE__({
+  const store = sandbox.__CONSORSOFFICE_CREATE_SHEET_STORE__({
     invokeIpc: engine.invokeIpc,
     normalizeFormattedNumericCell: (v) => v,
     tokenizeFormulaStringLiterals: () => [],

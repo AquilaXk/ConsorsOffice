@@ -6,7 +6,7 @@ import { switchModule, typeIntoDocParagraph, createMemoryStorage, studioItem, co
 import { readText } from "./test-support/read-text.mjs";
 import { demoHtml } from "./test-support/demo-fixtures.mjs";
 
-const UI_DIR = new URL("../crates/easyoffice-app/ui/", import.meta.url);
+const UI_DIR = new URL("../crates/consorsoffice-app/ui/", import.meta.url);
 const INDEX_HTML = readText(fileURLToPath(new URL("index.html", UI_DIR)));
 const STYLES_CSS = readText(fileURLToPath(new URL("styles.css", UI_DIR)));
 const AUTOSAVE_KEY = "consorsoffice.workspace.autosave.v1";
@@ -151,7 +151,7 @@ function collectIndexHtmlShortcutLabels() {
 
 test("index.html menu and tooltip shortcut labels map 1:1 onto registered handlers and never advertise browser-reserved keys", async () => {
   const { sandbox } = await createWorkspaceHarness();
-  const catalog = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
+  const catalog = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
   assert.ok(Array.isArray(catalog.WORKSPACE_SHORTCUT_BINDINGS), "shortcut registry must be exported");
   const bound = new Set(catalog.WORKSPACE_SHORTCUT_BINDINGS.map((b) => b.keys));
   for (const b of catalog.WORKSPACE_SHORTCUT_BINDINGS) {
@@ -177,7 +177,7 @@ test("index.html menu and tooltip shortcut labels map 1:1 onto registered handle
 
 test("command palette only displays shortcuts that the keydown handler really binds", async () => {
   const { document, sandbox, userClick } = await createWorkspaceHarness();
-  const catalog = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
+  const catalog = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
   const bound = new Set(catalog.WORKSPACE_SHORTCUT_BINDINGS.map((b) => b.keys));
   userClick(document.getElementById("btn-command-palette"));
   const input = document.getElementById("cmd-search-input");
@@ -499,14 +499,14 @@ test("bootstrap IPC failure shows an error with retry and never claims macOS on 
   assert.equal(banner.hidden, false);
   assert.match(document.getElementById("bootstrap-error-text").textContent, /서버 연결 거부/);
   assert.doesNotMatch(document.getElementById("shortcut-hint").textContent, /⌘/);
-  assert.equal(sandbox.__EASYOFFICE_RIBBON_CATALOG__ !== undefined, true);
+  assert.equal(sandbox.__CONSORSOFFICE_RIBBON_CATALOG__ !== undefined, true);
 
   failBootstrap = false;
   userClick(document.getElementById("btn-bootstrap-retry"));
   await flushAsyncTurns(10);
   assert.equal(banner.hidden, true);
-  assert.equal(document.title, "보고서.docx — ConsorsOffice".replace("보고서.docx", document.defaultView.__EASYOFFICE_WINDOW_BRIDGE__.instance.getDocumentName("DOC")));
-  assert.equal(document.defaultView.__EASYOFFICE_WINDOW_BRIDGE__.instance.getDocumentName("DOC"), "보고서.docx");
+  assert.equal(document.title, "보고서.docx — ConsorsOffice".replace("보고서.docx", document.defaultView.__CONSORSOFFICE_WINDOW_BRIDGE__.instance.getDocumentName("DOC")));
+  assert.equal(document.defaultView.__CONSORSOFFICE_WINDOW_BRIDGE__.instance.getDocumentName("DOC"), "보고서.docx");
   assert.ok(commandItem(document, "document-home-bold"), "menu item for the catalog command is present after retry");
   assert.equal(document.getElementById("shortcut-hint").textContent, "Ctrl+/");
 });
@@ -577,7 +577,7 @@ test("mod-symbol dialog cancels safely, inserts chosen glyphs in DOC, SHEET (for
   await flushAsyncTurns(6);
   assert.equal(b2.textContent, beforeB2, "Ctrl+Z undoes sheet symbol insertion cleanly");
 
-  host.__EASYOFFICE_SHEET_LAYOUT__.setProtect("Sheet1", { on: true, deny: host.__EASYOFFICE_SHEET_PROTECT__.FLAG_NAMES });
+  host.__CONSORSOFFICE_SHEET_LAYOUT__.setProtect("Sheet1", { on: true, deny: host.__CONSORSOFFICE_SHEET_PROTECT__.FLAG_NAMES });
   b2.focus();
   userClick(document.querySelector('.md-item[data-studio-menu-cmd="mod-symbol"]'));
   await flushAsyncTurns();

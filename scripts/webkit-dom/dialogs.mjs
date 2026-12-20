@@ -70,7 +70,7 @@ const MAKE_TABLE = [typeColumn, click('[data-studio-menu-cmd="insert-table"]'), 
 async function openPicture(page) {
   await page.evaluate(async () => {
     const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
-    const media = window.__EASYOFFICE_SHEET_MEDIA__;
+    const media = window.__CONSORSOFFICE_SHEET_MEDIA__;
     const res = await media.insertPictureFromBytes(png, "image/png");
     media.openImageDialog(res.id ?? res.image?.id ?? media.getSelectedImageId());
   });
@@ -97,7 +97,7 @@ async function openSolverResult(page) {
 /** Seeds a sample pivot entry on Sheet1 and opens the 피벗 차트 dialog. */
 async function openPivotChart(page) {
   await page.evaluate(() => {
-    window.__EASYOFFICE_SHEET_LAYOUT__?.setPivots?.("Sheet1", [
+    window.__CONSORSOFFICE_SHEET_LAYOUT__?.setPivots?.("Sheet1", [
       {
         name: "PivotTable1",
         cacheId: 1,
@@ -120,7 +120,7 @@ async function openPivotChart(page) {
 
 async function openPivotChartFilter(page) {
   await page.evaluate(() => {
-    window.__EASYOFFICE_SHEET_LAYOUT__?.setPivots?.("Sheet1", [
+    window.__CONSORSOFFICE_SHEET_LAYOUT__?.setPivots?.("Sheet1", [
       {
         name: "PivotTable1",
         cacheId: 1,
@@ -137,7 +137,7 @@ async function openPivotChartFilter(page) {
         slicers: [],
       },
     ]);
-    window.__EASYOFFICE_SHEET_PIVOT_CHART__?.openFieldFilterDialog?.("Sheet1", "PivotTable1", 0);
+    window.__CONSORSOFFICE_SHEET_PIVOT_CHART__?.openFieldFilterDialog?.("Sheet1", "PivotTable1", 0);
   });
 }
 
@@ -346,7 +346,7 @@ const DOC_MENU = (cmd) => click(`[data-studio-menu-cmd="${cmd}"]`);
 /** The document window as the Pages window (the flavor of an opened `.pages` file), for the commands only that window has. */
 const asPagesWindow = (page) => page.evaluate(() => {
   document.getElementById("doc-editor").dataset.eoDocFlavor = "pages";
-  window.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+  window.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
 });
 
 /** A two-by-two table with the caret in its first cell, so the table dialogs have a table to act on. */
@@ -437,7 +437,7 @@ const DOC_DIALOGS = [
   ["드롭 캡", "doc-dropcap-dialog", [selectDocText, DOC_MENU("insert-dropcap-options")]],
   ["스타일", "doc-styles-dialog", [selectDocText, DOC_MENU("format-styles")]],
   ["새 스타일 만들기", "doc-style-edit-dialog", [selectDocText, DOC_MENU("format-styles"), click("#btn-doc-styles-new")]],
-  ["수식", "doc-math-dialog", [(page) => page.evaluate(() => { void window.__EASYOFFICE_DOC_MATH_EDIT__.openFor(document, "", () => {}); })]],
+  ["수식", "doc-math-dialog", [(page) => page.evaluate(() => { void window.__CONSORSOFFICE_DOC_MATH_EDIT__.openFor(document, "", () => {}); })]],
   ["잉크 수식", "doc-math-ink-dialog", [selectDocText, DOC_MENU("insert-equation-ink")]],
   ["텍스트 상자 도형 서식", "slide-fmt-dialog", [selectDocText, DOC_MENU("insert-textbox"), DOC_MENU("format-textbox")]],
   ["문서 비교", "doc-compare-dialog", [DOC_MENU("doc-compare")]],
@@ -452,7 +452,7 @@ const DOC_DIALOGS = [
   ["문서 검사", "doc-inspect-dialog", [click('[data-verify-act="doc-inspect"]')]],
   ["접근성 검사", "a11y-check-dialog", [click('[data-verify-act="a11y-check"]')]],
   ["문서 암호화", "office-password-dialog", [DOC_MENU("doc-encrypt")]],
-  ["문서 암호 열기", "office-open-password-dialog", [(page) => page.evaluate(() => { void window.__EASYOFFICE_OFFICE_PASSWORD__.promptOpenPassword(document); })]],
+  ["문서 암호 열기", "office-open-password-dialog", [(page) => page.evaluate(() => { void window.__CONSORSOFFICE_OFFICE_PASSWORD__.promptOpenPassword(document); })]],
   ["다른 형식으로 내보내기", "export-dialog", [click('[data-export-dialog="true"]')]],
   ["함수 마법사", "doc-fn-dialog", [pasteTable, DOC_MENU("data-fn-browser")]],
   ["명령 팔레트", "cmd-palette-modal", [press("#btn-command-palette")]],
@@ -483,16 +483,16 @@ function layoutStep([name, dialogId, opens]) {
 
 /** A slide dialog through the opener the double click and the ribbon use (`slide-dialogs.js`), with the element it edits. */
 const slideDialog = (opener, element) => (page) => page.evaluate(([name, spec]) => {
-  const canvas = window.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = window.__CONSORSOFFICE_SLIDE_CANVAS__;
   canvas.dialogs[name](spec ? canvas.addElement(spec) : null);
 }, [opener, element]);
 const PNG_1X1 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
 /** A slide menu act (`slide-format.js`, `slide-page.js`, `slide-anim.js`), after an optional text box was added and selected. */
 const slideAct = (act, { withElement = false, before = [] } = {}) => (page) => page.evaluate(([name, add, first]) => {
-  if (add) window.__EASYOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 100, y: 100, w: 300, h: 80, text: "글상자" });
-  for (const prior of first) window.__EASYOFFICE_SLIDE_RUN_ACT__(prior);
-  window.__EASYOFFICE_SLIDE_RUN_ACT__(name);
+  if (add) window.__CONSORSOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 100, y: 100, w: 300, h: 80, text: "글상자" });
+  for (const prior of first) window.__CONSORSOFFICE_SLIDE_RUN_ACT__(prior);
+  window.__CONSORSOFFICE_SLIDE_RUN_ACT__(name);
 }, [act, withElement, before]);
 
 const SLIDE_DIALOGS = [
@@ -506,7 +506,7 @@ const SLIDE_DIALOGS = [
   // The question after a rehearsal opens only at the end of a show, so the step fills and opens it as the end does (`slide-rehearse.js`).
   ["예행 연습", "slide-rehearse-dialog", [(page) => page.evaluate(() => {
     document.getElementById("slide-rehearse-message").textContent = "슬라이드 쇼 총 시간은 0:01:23입니다. 새 슬라이드 시간을 저장하시겠습니까?";
-    window.__EASYOFFICE_CREATE_SHEET_DIALOG_KIT__(document).openDialog("slide-rehearse-dialog");
+    window.__CONSORSOFFICE_CREATE_SHEET_DIALOG_KIT__(document).openDialog("slide-rehearse-dialog");
   })]],
   ["텍스트 효과", "slide-wa-dialog", [slideAct("text-effects", { withElement: true })]],
   ["WordArt", "slide-wa-gallery", [slideAct("insert-wordart")]],
@@ -531,9 +531,9 @@ const SLIDE_DIALOGS = [
   ["미디어 재생 옵션", "slide-media-opts-dialog", [(page) => page.evaluate((png) => {
     const wav = new Uint8Array(44);
     wav.set([82, 73, 70, 70, 36, 0, 0, 0, 87, 65, 86, 69, 102, 109, 116, 32, 16, 0, 0, 0, 1, 0, 1, 0, 68, 172, 0, 0, 136, 88, 1, 0, 2, 0, 16, 0, 100, 97, 116, 97, 0, 0, 0, 0]);
-    const mediaId = window.__EASYOFFICE_SLIDE_MEDIA__.register(wav, "wav");
-    window.__EASYOFFICE_SLIDE_CANVAS__.addElement({ kind: "image", x: 100, y: 100, w: 120, h: 120, data: png, mime: "image/png", mediaId });
-    window.__EASYOFFICE_SLIDE_RUN_ACT__("media-opts");
+    const mediaId = window.__CONSORSOFFICE_SLIDE_MEDIA__.register(wav, "wav");
+    window.__CONSORSOFFICE_SLIDE_CANVAS__.addElement({ kind: "image", x: 100, y: 100, w: 120, h: 120, data: png, mime: "image/png", mediaId });
+    window.__CONSORSOFFICE_SLIDE_RUN_ACT__("media-opts");
   }, PNG_1X1)]],
   ["문서 속성", "doc-properties-dialog", [click('[data-studio-menu-cmd="doc-properties"]')]],
   ["슬라이드 옵션 일반", "slide-options-dialog", [click('#menu-bar .md-item[data-kinds~="SLIDE"][data-studio-menu-cmd="doc-options"]')]],
@@ -579,7 +579,7 @@ export const docDialogSteps = [
   ...DOC_DIALOGS.map(layoutStep),
   ["대화상자 키: 페이지 설정 입력칸 Enter가 확인을 실행한다", async (page) => {
     await page.waitForSelector("#doc-editor");
-    await page.waitForFunction(() => Boolean(window.__EASYOFFICE_DOC_RUNS_UI__));
+    await page.waitForFunction(() => Boolean(window.__CONSORSOFFICE_DOC_RUNS_UI__));
     await page.evaluate(() => document.querySelector('.md-item[data-studio-menu-cmd="layout-paper"]').click());
     await page.waitForSelector("#doc-page-setup-dialog[open]");
     await page.focus("#doc-ps-top");

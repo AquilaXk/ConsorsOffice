@@ -135,8 +135,8 @@ export function findBareSorts(src) {
   return lines;
 }
 
-const OWNED_PREFIXES = ["crates/easyoffice-app/ui/", "scripts/", "apps/hwp-studio/src/"];
-const OWNED_EXCLUDED_PREFIXES = ["third_party/", "vendor/", "crates/easyoffice-app/ui/hwp-studio/"];
+const OWNED_PREFIXES = ["crates/consorsoffice-app/ui/", "scripts/", "apps/hwp-studio/src/"];
+const OWNED_EXCLUDED_PREFIXES = ["third_party/", "vendor/", "crates/consorsoffice-app/ui/hwp-studio/"];
 
 /** True for hand-written JS/MJS/TS sources the rule applies to (root-relative, forward-slash path). */
 export function isSortRuleScoped(rel) {

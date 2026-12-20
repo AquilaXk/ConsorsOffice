@@ -3,7 +3,7 @@
 // Windows host exactly one module chosen at launch, so there is no on-screen module switcher;
 // tests use the same activation entry the launch code uses.
 export function switchModule(document, moduleName) {
-  return document.defaultView.__EASYOFFICE_ACTIVATE_MODULE__(moduleName);
+  return document.defaultView.__CONSORSOFFICE_ACTIVATE_MODULE__(moduleName);
 }
 
 export function typeIntoDocParagraph(document, text) {
@@ -47,7 +47,7 @@ export function studioItem(document, cmd) {
 
 /** Menu item that runs one catalog ribbon command id (the ribbon strip no longer exists). */
 export function commandItem(document, commandId) {
-  const catalog = document.defaultView.__EASYOFFICE_RIBBON_CATALOG__;
+  const catalog = document.defaultView.__CONSORSOFFICE_RIBBON_CATALOG__;
   const mod = COMMAND_PREFIX_MODULE[commandId.split("-")[0]];
   const items = Array.from(document.querySelectorAll(".md-item[data-studio-menu-cmd]"));
   return (

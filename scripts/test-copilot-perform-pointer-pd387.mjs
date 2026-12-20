@@ -7,7 +7,7 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 // HWP editor and of a PDF page the answer cites. What a step is, where a stopped performance cuts, and that the performance never
 // changes what is written.
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 const MODULES = ["sheet-refs.js", "copilot-timeline.js", "copilot-perform-slide.js", "copilot-perform-sheet.js", "copilot-perform-ext.js", "copilot-perform-hwp.js", "copilot-perform-cite.js", "copilot-perform.js"];
 
 const rectEl = (left, top, width, height, extra = {}) => ({
@@ -64,7 +64,7 @@ function build({ elements = {}, lists = {}, hwpApi = null, boardApi = null, goTo
     querySelector: (selector) => elements[selector] ?? null,
     querySelectorAll: (selector) => lists[selector] ?? [],
   };
-  const performer = env.__EASYOFFICE_CREATE_COPILOT_PERFORMER__({
+  const performer = env.__CONSORSOFFICE_CREATE_COPILOT_PERFORMER__({
     document,
     docBlocksOf: () => [],
     getWorkspacePanels: () => null,
@@ -367,7 +367,7 @@ test("board node typing clears the caret before moving to the next node and supp
     }),
   };
   const typedLabels = [];
-  const performer = env.__EASYOFFICE_CREATE_COPILOT_PERFORMER__({
+  const performer = env.__CONSORSOFFICE_CREATE_COPILOT_PERFORMER__({
     document,
     docBlocksOf: () => [],
     getWorkspacePanels: () => null,

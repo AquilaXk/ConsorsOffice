@@ -102,7 +102,7 @@ export const docSteps = [
       document.querySelector("#doc-editor").innerHTML = ["a", "b", "c", "d"].map((t) => `<p><span>${t}${"가".repeat(3)}<br>${t}${"나".repeat(3)}</span></p>`).join("");
     });
     const { heights, fontPx } = await page.evaluate(() => {
-      const kinds = window.__EASYOFFICE_DOC_LINE_SPACING__;
+      const kinds = window.__CONSORSOFFICE_DOC_LINE_SPACING__;
       const paras = [...document.querySelectorAll("#doc-editor > p")];
       kinds.writeSpecial(paras[0], "exact", 600); // 40px
       kinds.writeSpecial(paras[1], "atLeast", 90); // 6px, less than one line of the text
@@ -157,7 +157,7 @@ export const docSteps = [
     assert.ok(run.widthRatio > 1.35, `scaled run renders wider than plain neighbour: ratio=${run.widthRatio}`);
     assert.equal(run.kerning, "normal");
     assert.ok(run.raised > 4.5, `the run sits 4 pt (5.3 px) above its neighbour's baseline: ${run.raised}`);
-    const runs = await page.evaluate(() => window.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(document.querySelector("#doc-editor")).flatMap((b) => b.runs || []));
+    const runs = await page.evaluate(() => window.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(document.querySelector("#doc-editor")).flatMap((b) => b.runs || []));
     assert.deepEqual(runs.filter((r) => r.scalePercent).map((r) => [r.text, r.scalePercent, r.positionHalfPt, r.kerningHalfPt]), [["다라", 150, 8, 24]]);
   }],
 
@@ -187,7 +187,7 @@ export const docSteps = [
     assert.match(style.numeric, /lining-nums/);
     assert.match(style.numeric, /tabular-nums/);
     assert.match(style.features, /ss03/);
-    const runs = await page.evaluate(() => window.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(document.querySelector("#doc-editor")).flatMap((b) => b.runs || []));
+    const runs = await page.evaluate(() => window.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(document.querySelector("#doc-editor")).flatMap((b) => b.runs || []));
     const hit = runs.filter((r) => r.openType);
     assert.equal(hit.length, 1);
     assert.equal(hit[0].snapToGrid, false);
@@ -374,7 +374,7 @@ export const docSteps = [
     assert.equal(style.lineColor, "rgb(0, 0, 255)");
     assert.equal(style.transform, "uppercase");
     assert.match(style.mark, /circle/);
-    const runs = await page.evaluate(() => window.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(document.querySelector("#doc-editor")).flatMap((b) => b.runs || []));
+    const runs = await page.evaluate(() => window.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(document.querySelector("#doc-editor")).flatMap((b) => b.runs || []));
     const hit = runs.find((r) => r.textFx);
     assert.equal(hit.text, "abc");
     assert.equal(hit.underline, true);
@@ -406,7 +406,7 @@ export const docSteps = [
     await page.check("#doc-dt-update");
     await page.click("#btn-doc-dt-ok");
     await page.waitForSelector(`${EDITOR} [data-eo-field-code^="DATE"]`);
-    const blocks = await page.evaluate(() => window.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(document.getElementById("doc-editor")));
+    const blocks = await page.evaluate(() => window.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(document.getElementById("doc-editor")));
     assert.equal(blocks[0].sectionBreak, "oddPage");
     const runs = blocks.flatMap((b) => b.runs ?? []);
     assert.ok(runs.some((r) => r.bookmarkStart === "본문표시") && runs.some((r) => r.bookmarkEnd === "본문표시"), JSON.stringify(runs));
@@ -486,7 +486,7 @@ export const docSteps = [
     assert.equal(hit.ns, "http://www.w3.org/1998/Math/MathML");
     assert.ok(hit.width > 10 && hit.height > 10, JSON.stringify(hit));
     assert.deepEqual([hit.fraction, hit.sqrt], [2, true]);
-    const run = await page.evaluate(() => window.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(document.getElementById("doc-editor"))[0].runs.at(-1));
+    const run = await page.evaluate(() => window.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(document.getElementById("doc-editor"))[0].runs.at(-1));
     assert.equal(run.text, "1x=2");
     assert.ok(run.math.startsWith("<m:oMath><m:f>"));
   }],
@@ -508,7 +508,7 @@ export const docSteps = [
     await page.keyboard.type("상자 안");
     const box = await page.$eval(`${EDITOR} .eo-textbox`, (el) => ({ float: getComputedStyle(el).float, width: Math.round(el.getBoundingClientRect().width), text: el.textContent }));
     assert.deepEqual([box.float, box.width, box.text], ["left", 225, "상자 안"]);
-    const blocks = await page.evaluate(() => window.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(document.getElementById("doc-editor")));
+    const blocks = await page.evaluate(() => window.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(document.getElementById("doc-editor")));
     assert.deepEqual(blocks[0].dropCap, { lines: 3, margin: false });
     const boxes = blocks.flatMap((b) => b.textBoxes ?? []);
     assert.equal(boxes.length, 1);
@@ -591,7 +591,7 @@ export const docSteps = [
     await frame.waitForFunction(() => (document.querySelector("math-field")?.shadowRoot?.querySelector(".ML__content")?.textContent || "").includes("a+1"), null, { timeout: 10000 });
     await page.click("#btn-doc-math-inline-ok");
     await page.waitForSelector(`${EDITOR} .eo-math[data-eo-math-font="cambria"] math mfrac`);
-    const saved = await page.evaluate(() => window.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(document.getElementById("doc-editor"))[0].runs.find((r) => r.math));
+    const saved = await page.evaluate(() => window.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(document.getElementById("doc-editor"))[0].runs.find((r) => r.math));
     assert.match(saved.math, /^<m:oMath><m:f><m:num>.*<\/m:f><m:r><m:t>\+<\/m:t><\/m:r><m:rad><m:deg>/);
     await page.dblclick(`${EDITOR} .eo-math`);
     await page.waitForSelector("#doc-math-inline-panel:not([hidden])");
@@ -641,7 +641,7 @@ export const docSteps = [
     await page.mouse.down();
     await page.mouse.move(box.left - 80, box.bottom + 30, { steps: 6 });
     await page.mouse.up();
-    const grown = await page.evaluate(() => window.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(document.getElementById("doc-editor")).flatMap((b) => b.textBoxes ?? [])[0]);
+    const grown = await page.evaluate(() => window.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(document.getElementById("doc-editor")).flatMap((b) => b.textBoxes ?? [])[0]);
     assert.ok(grown.widthEmu > 225 * 9525 + 40 * 9525, `the width follows the grip: ${grown.widthEmu / 9525}px`);
     assert.deepEqual([grown.outlineDash, grown.direction, grown.border], ["dashed", "rotate90", true]);
   }],
@@ -652,7 +652,7 @@ export const docSteps = [
     await typeFirstParagraph(page, "가나다");
     await page.evaluate(() => {
       document.getElementById("doc-editor").dataset.eoDocFlavor = "pages";
-      window.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+      window.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
     });
     const menus = await page.$$eval(".studio-menubar > .menu-item", (items) =>
       items
@@ -670,7 +670,7 @@ export const docSteps = [
     assert.ok(tabs.every((t, i) => i === 0 || t.left > tabs[i - 1].left), "ribbon tabs left to right in that order");
     await page.evaluate(() => getSelection().selectAllChildren(document.querySelector("#doc-editor p")));
     await page.evaluate(() => document.querySelector('.md-item[data-kinds="PAGES"][data-studio-menu-cmd="home-highlight"]').click());
-    const runsOf = () => page.evaluate(() => window.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(document.getElementById("doc-editor"))[0].runs);
+    const runsOf = () => page.evaluate(() => window.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(document.getElementById("doc-editor"))[0].runs);
     assert.ok((await runsOf()).some((r) => r.highlight), "하이라이트");
     await page.evaluate(() => getSelection().selectAllChildren(document.querySelector("#doc-editor p")));
     await page.evaluate(() => document.querySelector('.md-item[data-studio-menu-cmd="text-case-small"]').click());
@@ -714,7 +714,7 @@ export const docSteps = [
       document.getElementById("doc-ln-on").checked = true;
       document.getElementById("btn-doc-ln-ok").click();
       document.querySelector('[data-studio-menu-cmd="layout-hyphen-auto"]').click();
-      window.__EASYOFFICE_DOC_PAGES__?.refresh?.();
+      window.__CONSORSOFFICE_DOC_PAGES__?.refresh?.();
     });
     await page.waitForSelector(".doc-page-sheet .eo-page-watermark .eo-page-watermark-text");
     await page.waitForSelector(".doc-page-sheet .eo-page-linenums .eo-line-num");
@@ -746,8 +746,8 @@ export const docSteps = [
       document.getElementById("doc-editor").innerHTML = "<p>첫 번째 문단</p><p>두 번째 문단</p>";
       const meta = { pageColor: "FFF2CC", pageBorder: { top: { style: "double", eighths: 12, color: "1F4E79", space: 12 }, right: { style: "double", eighths: 12, color: "1F4E79", space: 12 }, bottom: { style: "double", eighths: 12, color: "1F4E79", space: 12 }, left: { style: "double", eighths: 12, color: "1F4E79", space: 12 }, fromText: false, effect: "shadow" } };
       document.getElementById("doc-editor").dataset.eoWordMeta = JSON.stringify(meta);
-      window.__EASYOFFICE_DOC_PAGE_LOOK__.syncColor(document.getElementById("doc-editor"));
-      window.__EASYOFFICE_DOC_PAGES__?.refresh?.();
+      window.__CONSORSOFFICE_DOC_PAGE_LOOK__.syncColor(document.getElementById("doc-editor"));
+      window.__CONSORSOFFICE_DOC_PAGES__?.refresh?.();
     });
     await page.waitForSelector(".doc-page-sheet .eo-page-border");
     const look = () => page.evaluate(() => {
@@ -778,7 +778,7 @@ export const docSteps = [
       meta.pageBorder.fromText = true;
       meta.pageBorder.effect = "none";
       ed.dataset.eoWordMeta = JSON.stringify(meta);
-      window.__EASYOFFICE_DOC_PAGES__?.refresh?.();
+      window.__CONSORSOFFICE_DOC_PAGES__?.refresh?.();
     });
     await page.waitForFunction(() => getComputedStyle(document.querySelector(".doc-page-sheet .eo-page-border")).boxShadow === "none");
     const fromText = await look();
@@ -818,7 +818,7 @@ export const docSteps = [
     await page.evaluate(() => {
       const ed = document.getElementById("doc-editor");
       ed.innerHTML = "<p>첫 문단</p><p>둘째 문단</p>";
-      const api = window.__EASYOFFICE_DOC_NOTES_API__;
+      const api = window.__CONSORSOFFICE_DOC_NOTES_API__;
       const [p1, p2] = ed.querySelectorAll("p");
       const at = (p) => { const r = document.createRange(); r.setStart(p.firstChild, 2); r.collapse(true); getSelection().removeAllRanges(); getSelection().addRange(r); };
       at(p2);

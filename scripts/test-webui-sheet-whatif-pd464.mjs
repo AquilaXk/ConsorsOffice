@@ -92,7 +92,7 @@ test("데이터 테이블 sends the selected box and the input cells, writes the
   assert.deepEqual([sent.op, sent.top, sent.left, sent.bottom, sent.right, sent.colInput], ["dataTable", 0, 0, 2, 1, "A1"]);
   assert.equal(cellAt(h, "B2").textContent, "10");
   assert.equal(cellAt(h, "B3").textContent, "14");
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   const kept = layout.whatIfOf(Object.keys(layout.getAll())[0]);
   assert.deepEqual(kept.dataTables, [{ top: 0, left: 0, bottom: 2, right: 1, rowInput: "", colInput: "A1" }], "the table is kept with the sheet so a save writes it");
   const saved = layout.getAll();
@@ -126,7 +126,7 @@ test("시나리오 관리자 adds a scenario with its values, shows it on the sh
   assert.equal(get(h, "sheet-scenario-cells-note").textContent, "변경 셀: $A$1");
   await press(h, "btn-sheet-scenario-show");
   assert.equal(cellAt(h, "A1").textContent, "250", "표시 writes the scenario values");
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   const kept = layout.whatIfOf(Object.keys(layout.getAll())[0]);
   assert.equal(kept.scenarios[0].name, "높음", "the scenario is kept with the sheet so a save writes it");
   assert.deepEqual(kept.scenarios[0].cells, [{ ref: "A1", value: "250" }]);
@@ -168,7 +168,7 @@ test("해 찾기 sends the model, keeps the answer with 해 보존, saves the se
   await press(h, "btn-sheet-solver-result-ok");
   assert.equal(cellAt(h, "A1").textContent, "3");
   assert.equal(cellAt(h, "A2").textContent, "1");
-  const own = h.host.__EASYOFFICE_SHEET_NAMES__.getAll().filter((d) => d.name.startsWith("solver_"));
+  const own = h.host.__CONSORSOFFICE_SHEET_NAMES__.getAll().filter((d) => d.name.startsWith("solver_"));
   const byName = Object.fromEntries(own.map((d) => [d.name, d.refersTo]));
   assert.match(byName.solver_opt, /\$B\$1$/);
   assert.equal(byName.solver_typ, "=1");
@@ -260,7 +260,7 @@ test("해 찾기 closing the dialog while the engine works cancels the job and d
   await flushAsyncTurns(40);
   assert.equal(get(h, "sheet-solver-result-dialog").open, false, "no result dialog for a closed solver");
   assert.equal(cellAt(h, "A1").textContent, "");
-  assert.equal(h.host.__EASYOFFICE_SHEET_NAMES__.getAll().some((d) => d.name === "solver_opt"), false, "nothing is saved either");
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_NAMES__.getAll().some((d) => d.name === "solver_opt"), false, "nothing is saved either");
 });
 
 test("해 찾기 drops the answer when the sheet changed while the engine worked", async () => {
@@ -275,7 +275,7 @@ test("해 찾기 drops the answer when the sheet changed while the engine worked
 test("해 찾기 saves only the names it knows and leaves the solver names another program wrote", async () => {
   const h = await openSheet(() => ({ status: "optimal", values: [3], cells: ["A1"], objective: 3, points: 3 }));
   await clearDemo(h);
-  const names = h.host.__EASYOFFICE_SHEET_NAMES__;
+  const names = h.host.__CONSORSOFFICE_SHEET_NAMES__;
   await select(h, "B1");
   await act(h, "solver");
   get(h, "sheet-solver-vars").value = "A1";

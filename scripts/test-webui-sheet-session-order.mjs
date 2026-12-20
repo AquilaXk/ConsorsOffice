@@ -30,7 +30,7 @@ async function openBook(sheets) {
   });
   switchModule(harness.document, "SHEET");
   await flushAsyncTurns();
-  const result = await harness.sandbox.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes("book.xlsx", new TextEncoder().encode("book"));
+  const result = await harness.sandbox.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes("book.xlsx", new TextEncoder().encode("book"));
   await flushAsyncTurns(40);
   assert.equal(result.ok, true);
   return { harness, requests };
@@ -42,7 +42,7 @@ test("the session opens the sheets in tab order, not in the store's key order", 
     { name: "2024", cells: { A1: "2" } },
     { name: "Sheet3", cells: { A1: "3", B1: "=SUM(Sheet1:Sheet3!A1)" } },
   ]);
-  const key = Object.keys(harness.sandbox.__EASYOFFICE_SHEET_DATA_STORE__ ?? {});
+  const key = Object.keys(harness.sandbox.__CONSORSOFFICE_SHEET_DATA_STORE__ ?? {});
   const opened = requests.find((r) => r.sessionAction === "open");
   assert.ok(opened, "a workbook with a formula opens a session");
   assert.deepEqual(opened.sheets, ["Sheet1", "2024", "Sheet3"], `store keys were ${JSON.stringify(key)}`);

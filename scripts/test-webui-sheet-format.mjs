@@ -144,7 +144,7 @@ test("DOC module Ctrl+B is unaffected by the sheet range formatting", async () =
 
 test("sheetCellDataChanged detects style changes, and column widths + freeze panes update SHEET fingerprint and undo/redo", async () => {
   const { document, sandbox, advanceTimers } = await openModule("SHEET");
-  const storeApi = sandbox.__EASYOFFICE_CREATE_SHEET_STORE__({
+  const storeApi = sandbox.__CONSORSOFFICE_CREATE_SHEET_STORE__({
     invokeIpc: async () => ({}),
     normalizeFormattedNumericCell: (v) => v,
     tokenizeFormulaStringLiterals: () => [],
@@ -156,7 +156,7 @@ test("sheetCellDataChanged detects style changes, and column widths + freeze pan
   assert.equal(storeApi.sheetCellDataChanged(baseA, boldB), true, "bold style change detected");
   assert.equal(storeApi.sheetCellDataChanged(baseA, sizeB), true, "sizePt style change detected");
 
-  const sessionUtils = document.defaultView.__EASYOFFICE_WORKSPACE_SESSION_UTILS__;
+  const sessionUtils = document.defaultView.__CONSORSOFFICE_WORKSPACE_SESSION_UTILS__;
   const snap0 = { sheets: baseA, sheetRowCounts: { Sheet1: 12 }, sheetColumnWidths: {}, sheetFrozen: {} };
   const snapWidth = { sheets: baseA, sheetRowCounts: { Sheet1: 12 }, sheetColumnWidths: { Sheet1: { 2: 180 } }, sheetFrozen: {} };
   const snapFreeze = { sheets: baseA, sheetRowCounts: { Sheet1: 12 }, sheetColumnWidths: {}, sheetFrozen: { Sheet1: true } };

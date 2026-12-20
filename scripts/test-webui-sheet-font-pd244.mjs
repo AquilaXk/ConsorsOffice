@@ -7,8 +7,8 @@ import { createWebUiDom, createWorkspaceHarness, flushAsyncTurns } from "./webui
 
 test("opening a SHEET preserves per-cell fontFamily across DOM sync, CSSOM quotes, setFontFamily undo, print, and save payload", async () => {
   const { sandbox } = await createWebUiDom();
-  const cat = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "SHEET",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -54,7 +54,7 @@ test("opening a SHEET preserves per-cell fontFamily across DOM sync, CSSOM quote
   const h = await createWorkspaceHarness({ search: "?module=SHEET&win=w-pd244", testIpc });
   await flushAsyncTurns(6);
 
-  const openRes = await h.host.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes(
+  const openRes = await h.host.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes(
     "fonts.xlsx",
     new Uint8Array([80, 75, 3, 4]),
   );
@@ -73,7 +73,7 @@ test("opening a SHEET preserves per-cell fontFamily across DOM sync, CSSOM quote
 
   // Print style helper copies fontFamily and fontSize onto printed cells
   const printTd = h.document.createElement("td");
-  h.host.__EASYOFFICE_SHEET_LOOK__.printStyle(printTd, { fontFamily: "JetBrains Mono", fontSize: "14px" });
+  h.host.__CONSORSOFFICE_SHEET_LOOK__.printStyle(printTd, { fontFamily: "JetBrains Mono", fontSize: "14px" });
   assert.equal(printTd.style.fontFamily, "JetBrains Mono");
   assert.equal(printTd.style.fontSize, "14px");
 
@@ -82,8 +82,8 @@ test("opening a SHEET preserves per-cell fontFamily across DOM sync, CSSOM quote
   h.document.dispatchEvent({ type: "mouseup", button: 0, bubbles: true });
   await flushAsyncTurns(4);
 
-  const fmt = h.host.__EASYOFFICE_SHEET_FORMAT_INSTANCE__ || null;
-  const codec = h.host.__EASYOFFICE_SHEET_STYLE_CODEC__;
+  const fmt = h.host.__CONSORSOFFICE_SHEET_FORMAT_INSTANCE__ || null;
+  const codec = h.host.__CONSORSOFFICE_SHEET_STYLE_CODEC__;
   assert.equal(codec.normalizeFontFamily('"Malgun Gothic"'), "Malgun Gothic");
   assert.equal(codec.normalizeFontFamily("'Noto Sans KR'"), "Noto Sans KR");
   assert.equal(codec.normalizeFontFamily("Bad;Font{}"), "");
@@ -94,10 +94,10 @@ test("opening a SHEET preserves per-cell fontFamily across DOM sync, CSSOM quote
   }
 
   // Build structured save payload and confirm deduplicated `fonts` + `style.fn`
-  const sheetStore = h.host.__EASYOFFICE_WORKSPACE_API__?.snapshotSheetsForTest
-    ? h.host.__EASYOFFICE_WORKSPACE_API__.snapshotSheetsForTest()
+  const sheetStore = h.host.__CONSORSOFFICE_WORKSPACE_API__?.snapshotSheetsForTest
+    ? h.host.__CONSORSOFFICE_WORKSPACE_API__.snapshotSheetsForTest()
     : null;
-  const savePayloadApi = h.host.__EASYOFFICE_SAVE_PAYLOAD__;
+  const savePayloadApi = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__;
   const built = savePayloadApi.buildSheetsPayload(
     ["Sheet1"],
     sheetStore || {

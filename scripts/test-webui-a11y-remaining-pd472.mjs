@@ -11,7 +11,7 @@ const byId = (h, id) => h.document.getElementById(id);
 const menuItem = (h) => h.document.querySelector('.md-item[data-verify-act="a11y-check"]');
 const rows = (h) => Array.from(h.document.querySelectorAll("#a11y-check-list .a11y-check-row"));
 const rowTexts = (h) => rows(h).map((r) => r.textContent);
-const core = (h) => h.host.__EASYOFFICE_A11Y_CORE__;
+const core = (h) => h.host.__CONSORSOFFICE_A11Y_CORE__;
 
 const appendAll = (node) => {
   node.append = (...kids) => kids.forEach((k) => node.appendChild(k));
@@ -109,7 +109,7 @@ test("document: picture alt dialog quick fix, shape/chart alt text and content c
   assert.equal(img.dataset.eoImageAlt, "분기 매출 추이 그림");
 
   // Quick fix on content control opens #doc-form-dialog with 제목 추가.
-  h.host.__EASYOFFICE_A11Y_CHECK__.recheck();
+  h.host.__CONSORSOFFICE_A11Y_CHECK__.recheck();
   const ctrlRow = rows(h).find((r) => r.textContent.includes("콘텐츠 컨트롤 1"));
   h.userClick(ctrlRow);
   assert.equal(fixBtn.hidden, false);
@@ -124,7 +124,7 @@ test("slide: shape/chart alt text and section name / uniqueness rules with renam
   await flushAsyncTurns(10);
   switchModule(h.document, "SLIDE");
   await flushAsyncTurns(6);
-  const deck = h.host.__EASYOFFICE_OFFICE_PRINT__.slideDeckState;
+  const deck = h.host.__CONSORSOFFICE_OFFICE_PRINT__.slideDeckState;
   const base = { x: 20, y: 20, w: 120, h: 80 };
   deck.splice(0, deck.length,
     {
@@ -185,8 +185,8 @@ test("sheet: shape/chart alt text, negative red-only format and empty sheet rule
     pivotsOf: () => [],
     get: () => null,
   };
-  h.host.__EASYOFFICE_SHEET_LAYOUT__ = { ...h.host.__EASYOFFICE_SHEET_LAYOUT__, ...layout };
-  const api = h.host.__EASYOFFICE_CREATE_SHEET_A11Y__(
+  h.host.__CONSORSOFFICE_SHEET_LAYOUT__ = { ...h.host.__CONSORSOFFICE_SHEET_LAYOUT__, ...layout };
+  const api = h.host.__CONSORSOFFICE_CREATE_SHEET_A11Y__(
     { sheetDataStore: store, getActiveSheetName: () => "실적", snapshotDomSheetCells: null, switchSheet: async () => {}, selectRange: () => {} },
     { openImageDialog: () => false, openShapeDialog: (id) => opened.push("shape:" + id), openChartDialog: (id) => opened.push("chart:" + id) },
   );
@@ -203,7 +203,7 @@ test("sheet: shape/chart alt text, negative red-only format and empty sheet rule
   assert.deepEqual(opened, ["shape:sh-1", "chart:ch-1"]);
 
   // A sole empty sheet is NOT flagged as emptySheet (cannot delete the only sheet).
-  const single = h.host.__EASYOFFICE_CREATE_SHEET_A11Y__(
+  const single = h.host.__CONSORSOFFICE_CREATE_SHEET_A11Y__(
     { sheetDataStore: { 요약: {} }, getActiveSheetName: () => "요약", snapshotDomSheetCells: null, switchSheet: async () => {}, selectRange: () => {} },
     {},
   );
@@ -213,10 +213,10 @@ test("sheet: shape/chart alt text, negative red-only format and empty sheet rule
 
   // When cell scan hits LIMITS.cells on an earlier sheet, a later non-empty sheet is NOT falsely flagged as emptySheet.
   const origLimits = core(h).LIMITS;
-  const savedCore = h.host.__EASYOFFICE_A11Y_CORE__;
-  h.host.__EASYOFFICE_A11Y_CORE__ = Object.freeze({ ...savedCore, LIMITS: Object.freeze({ ...origLimits, cells: 2 }) });
+  const savedCore = h.host.__CONSORSOFFICE_A11Y_CORE__;
+  h.host.__CONSORSOFFICE_A11Y_CORE__ = Object.freeze({ ...savedCore, LIMITS: Object.freeze({ ...origLimits, cells: 2 }) });
   try {
-    const cappedApi = h.host.__EASYOFFICE_CREATE_SHEET_A11Y__(
+    const cappedApi = h.host.__CONSORSOFFICE_CREATE_SHEET_A11Y__(
       {
         sheetDataStore: {
           첫시트: { A1: { value: "1" }, A2: { value: "2" } },
@@ -229,10 +229,10 @@ test("sheet: shape/chart alt text, negative red-only format and empty sheet rule
       },
       {},
     );
-    const cappedCol = h.host.__EASYOFFICE_A11Y_CORE__.createCollector();
+    const cappedCol = h.host.__CONSORSOFFICE_A11Y_CORE__.createCollector();
     cappedApi.collect(cappedCol);
     assert.equal(cappedCol.findings.some((f) => f.rule === "emptySheet"), false, "budget-capped non-empty sheet must not report emptySheet");
   } finally {
-    h.host.__EASYOFFICE_A11Y_CORE__ = savedCore;
+    h.host.__CONSORSOFFICE_A11Y_CORE__ = savedCore;
   }
 });

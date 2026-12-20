@@ -5,8 +5,8 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 // PD-290 cleanroom virtual row range math (`base-virtual.js`), verified against a plain linear scan of the same layout.
 
 const host = {};
-loadUiModule(new URL("../crates/easyoffice-app/ui/base-virtual.js", import.meta.url), host);
-const V = host.__EASYOFFICE_BASE_VIRTUAL__;
+loadUiModule(new URL("../crates/consorsoffice-app/ui/base-virtual.js", import.meta.url), host);
+const V = host.__CONSORSOFFICE_BASE_VIRTUAL__;
 
 // A seeded generator, so a failure repeats.
 function lcg(seed) {

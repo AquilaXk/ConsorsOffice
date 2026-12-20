@@ -31,207 +31,208 @@ const REQUIRED_TRACKED_CONTRACTS = [
   "SECURITY.md",
   "LICENSE",
   "Cargo.toml",
-  "crates/easyoffice-formats/src/lib.rs",
-  "crates/easyoffice-sheet/src/lib.rs",
-  "crates/easyoffice-layout/src/lib.rs",
-  "crates/easyoffice-app/src/lib.rs",
-  "crates/easyoffice-app/src/http_server.rs",
-  "crates/easyoffice-app/src/security_ipc.rs",
-  "crates/easyoffice-app/ui/sheet-utils.js",
-  "crates/easyoffice-app/ui/pii-dom-scrubber.js",
-  "crates/easyoffice-app/ui/sheet-rules.js",
-  "crates/easyoffice-app/ui/sheet-store.js",
-  "crates/easyoffice-app/ui/ribbon-catalog.js",
-  "crates/easyoffice-app/ui/file-backstage.js",
-  "crates/easyoffice-app/ui/command-registry.js",
-  "crates/easyoffice-app/ui/save-payload-doc-meta.js",
-  "crates/easyoffice-app/ui/save-payload-table.js",
-  "crates/easyoffice-app/ui/save-payload.js",
-  "crates/easyoffice-app/ui/desktop-bridge.js",
-  "crates/easyoffice-app/ui/custom-select.js",
-  "crates/easyoffice-app/ui/number-stepper.js",
-  "crates/easyoffice-app/ui/color-picker.js",
-  "crates/easyoffice-app/ui/doc-symbol-dialog.js",
-  "crates/easyoffice-app/ui/doc-status-text.js",
-  "crates/easyoffice-app/ui/doc-word-count.js",
-  "crates/easyoffice-app/ui/doc-word-commands.js",
-  "crates/easyoffice-app/ui/doc-clipart.js",
-  "crates/easyoffice-app/ui/doc-pen.js",
-  "crates/easyoffice-app/ui/doc-ribbon-identical.js",
-  "crates/easyoffice-app/ui/sheet-ribbon-identical.js",
-  "crates/easyoffice-app/ui/sheet-pen.js",
-  "crates/easyoffice-app/ui/doc-format-tools.js",
-  "crates/easyoffice-app/ui/text-case-core.js",
-  "crates/easyoffice-app/ui/doc-text-case.js",
-  "crates/easyoffice-app/ui/doc-word-model.js",
-  "crates/easyoffice-app/ui/doc-word-fields.js",
-  "crates/easyoffice-app/ui/doc-word-layout.js",
-  "crates/easyoffice-app/ui/doc-page-look.js",
-  "crates/easyoffice-app/ui/doc-options.js",
-  "crates/easyoffice-app/ui/a11y-check-core.js",
-  "crates/easyoffice-app/ui/a11y-check-doc.js",
-  "crates/easyoffice-app/ui/a11y-check-slide.js",
-  "crates/easyoffice-app/ui/a11y-check-ui.js",
-  "crates/easyoffice-app/ui/sheet-a11y.js",
-  "crates/easyoffice-app/ui/doc-paste-special.js",
-  "crates/easyoffice-app/ui/doc-word-image.js",
-  "crates/easyoffice-app/ui/doc-word-blocks.js",
-  "crates/easyoffice-app/ui/doc-word-columns.js",
-  "crates/easyoffice-app/ui/doc-word-tabs.js",
-  "crates/easyoffice-app/ui/doc-para-border.js",
-  "crates/easyoffice-app/ui/doc-drop-cap.js",
-  "crates/easyoffice-app/ui/doc-text-box.js",
-  "crates/easyoffice-app/ui/doc-text-box-format.js",
-  "crates/easyoffice-app/ui/doc-word-math.js",
-  "crates/easyoffice-app/ui/doc-math-convert.js",
-  "crates/easyoffice-app/ui/doc-math-edit.js",
-  "crates/easyoffice-app/ui/math-editor.html",
-  "crates/easyoffice-app/ui/math-editor.js",
-  "crates/easyoffice-app/ui/math-editor.css",
-  "crates/easyoffice-app/ui/doc-styles.js",
-  "crates/easyoffice-app/ui/doc-view-pages.js",
-  "crates/easyoffice-app/ui/doc-dialogs-ext.js",
-  "crates/easyoffice-app/ui/split-compare.js",
-  "crates/easyoffice-app/ui/workspace-scrub.js",
-  "crates/easyoffice-app/ui/zoom-range.js",
-  "crates/easyoffice-app/ui/workspace-tools.js",
-  "crates/easyoffice-app/ui/workspace-panels.js",
-  "crates/easyoffice-app/ui/sheet-numfmt.js",
-  "crates/easyoffice-app/ui/sheet-numfmt-display.js",
-  "crates/easyoffice-app/ui/sheet-row-height.js",
-  "crates/easyoffice-app/ui/sheet-layout.js",
-  "crates/easyoffice-app/ui/sheet-table-presets.js",
-  "crates/easyoffice-app/ui/sheet-table-style.js",
-  "crates/easyoffice-app/ui/sheet-table-ops.js",
-  "crates/easyoffice-app/ui/sheet-table-gallery.js",
-  "crates/easyoffice-app/ui/sheet-hidden-rows.js",
-  "crates/easyoffice-app/ui/sheet-table-bake.js",
-  "crates/easyoffice-app/ui/sheet-table-totals.js",
-  "crates/easyoffice-app/ui/sheet-table-style-ui.js",
-  "crates/easyoffice-app/ui/sheet-table-dedupe.js",
-  "crates/easyoffice-app/ui/sheet-slicer.js",
-  "crates/easyoffice-app/ui/sheet-table-ui.js",
-  "crates/easyoffice-app/ui/sheet-view-state.js",
-  "crates/easyoffice-app/ui/sheet-outline.js",
-  "crates/easyoffice-app/ui/sheet-refs.js",
-  "crates/easyoffice-app/ui/sheet-ref-tokens.js",
-  "crates/easyoffice-app/ui/sheet-formula-point.js",
-  "crates/easyoffice-app/ui/sheet-point-ui.js",
-  "crates/easyoffice-app/ui/sheet-nav.js",
-  "crates/easyoffice-app/ui/sheet-edit-box.js",
-  "crates/easyoffice-app/ui/sheet-look.js",
-  "crates/easyoffice-app/ui/sheet-row-fit.js",
-  "crates/easyoffice-app/ui/sheet-freeze.js",
-  "crates/easyoffice-app/ui/sheet-grid-text.js",
-  "crates/easyoffice-app/ui/sheet-grid-selection.js",
-  "crates/easyoffice-app/ui/sheet-grid-layout-paint.js",
-  "crates/easyoffice-app/ui/sheet-grid.js",
-  "crates/easyoffice-app/ui/sheet-paste-core.js",
-  "crates/easyoffice-app/ui/sheet-fill-core.js",
-  "crates/easyoffice-app/ui/sheet-clip-html.js",
-  "crates/easyoffice-app/ui/sheet-clipboard.js",
-  "crates/easyoffice-app/ui/sheet-col-fit.js",
-  "crates/easyoffice-app/ui/sheet-fill-ui.js",
-  "crates/easyoffice-app/ui/sheet-fill-series.js",
-  "crates/easyoffice-app/ui/sheet-fill-menu.js",
-  "crates/easyoffice-app/ui/sheet-paste-ui.js",
-  "crates/easyoffice-app/ui/sheet-selection-chrome.js",
-  "crates/easyoffice-app/ui/sheet-mouse.js",
-  "crates/easyoffice-app/ui/sheet-input.js",
-  "crates/easyoffice-app/ui/sheet-sort.js",
-  "crates/easyoffice-app/ui/sheet-ops.js",
-  "crates/easyoffice-app/ui/sheet-dialog-kit.js",
-  "crates/easyoffice-app/ui/sheet-pivot-ops.js",
-  "crates/easyoffice-app/ui/sheet-pivot-ui.js",
-  "crates/easyoffice-app/ui/sheet-dv-widgets.js",
-  "crates/easyoffice-app/ui/sheet-cf-presets.js",
-  "crates/easyoffice-app/ui/sheet-cf-preview.js",
-  "crates/easyoffice-app/ui/sheet-cf-quick-ui.js",
-  "crates/easyoffice-app/ui/sheet-cf-bar-ui.js",
-  "crates/easyoffice-app/ui/sheet-rules-ui.js",
-  "crates/easyoffice-app/ui/sheet-format.js",
-  "crates/easyoffice-app/ui/sheet-numfmt-ui.js",
-  "crates/easyoffice-app/ui/sheet-look-ops.js",
-  "crates/easyoffice-app/ui/sheet-look-ui.js",
-  "crates/easyoffice-app/ui/sheet-filter.js",
-  "crates/easyoffice-app/ui/sheet-filter-ui.js",
-  "crates/easyoffice-app/ui/sheet-sort-ui.js",
-  "crates/easyoffice-app/ui/sheet-view-ui.js",
-  "crates/easyoffice-app/ui/sheet-outline-ui.js",
-  "crates/easyoffice-app/ui/sheet-tab-names.js",
-  "crates/easyoffice-app/ui/sheet-tab-strip.js",
-  "crates/easyoffice-app/ui/sheet-tabs.js",
-  "crates/easyoffice-app/ui/sheet-tab-ui.js",
-  "crates/easyoffice-app/ui/sheet-tab-menu.js",
-  "crates/easyoffice-app/ui/sheet-row-resize.js",
-  "crates/easyoffice-app/ui/sheet-structure.js",
-  "crates/easyoffice-app/ui/sheet-cell-write.js",
-  "crates/easyoffice-app/ui/sheet-view-live.js",
-  "crates/easyoffice-app/ui/sheet-cell-edit.js",
-  "crates/easyoffice-app/ui/sheet-formula-bar.js",
-  "crates/easyoffice-app/ui/sheet-controller.js",
-  "crates/easyoffice-app/ui/ribbon-history.js",
-  "crates/easyoffice-app/ui/workspace-session.js",
-  "crates/easyoffice-app/ui/export-dialog.js",
-  "crates/easyoffice-app/ui/file-open.js",
-  "crates/easyoffice-app/ui/pdf-edit.js",
-  "crates/easyoffice-app/ui/icons.js",
-  "crates/easyoffice-app/ui/window-bridge.js",
-  "crates/easyoffice-app/ui/ipc-transport.js",
-  "crates/easyoffice-app/ui/menu-keyboard.js",
-  "crates/easyoffice-app/ui/menu-kinds.js",
-  "crates/easyoffice-app/ui/native-menu-hwp.js",
-  "crates/easyoffice-app/ui/shell.css",
-  "crates/easyoffice-app/ui/tokens.css",
-  "crates/easyoffice-app/ui/content.css",
-  "crates/easyoffice-app/ui/theme.js",
-  "crates/easyoffice-app/ui/home.css",
-  "crates/easyoffice-app/ui/menu-bar.css",
-  "crates/easyoffice-app/ui/toolbar.css",
-  "crates/easyoffice-app/ui/home-screen.js",
-  "crates/easyoffice-app/ui/recent-documents-dialog.js",
-  "crates/easyoffice-app/ui/update-notice.js",
-  "crates/easyoffice-app/ui/slide-studio.js",
-  "crates/easyoffice-app/ui/slide-thumb-view.js",
-  "crates/easyoffice-app/ui/doc-open-type.js",
-  "crates/easyoffice-app/ui/doc-text-fx.js",
-  "crates/easyoffice-app/ui/doc-runs.js",
-  "crates/easyoffice-app/ui/doc-runs-para.js",
-  "crates/easyoffice-app/ui/doc-runs-ui.js",
-  "crates/easyoffice-app/ui/doc-line-spacing.js",
-  "crates/easyoffice-app/ui/doc-font-defaults.js",
-  "crates/easyoffice-app/ui/doc-font-dialog.js",
-  "crates/easyoffice-app/ui/doc-font-styles.js",
-  "crates/easyoffice-app/ui/doc-link.js",
-  "crates/easyoffice-app/ui/doc-toc.js",
-  "crates/easyoffice-app/ui/doc-table-grid.js",
-  "crates/easyoffice-app/ui/doc-table.js",
-  "crates/easyoffice-app/ui/doc-pages-core.js",
-  "crates/easyoffice-app/ui/doc-pages.js",
-  "crates/easyoffice-app/ui/hwp-host.js",
-  "crates/easyoffice-app/ui/hwp-print.js",
-  "crates/easyoffice-app/ui/office-print.js",
-  "crates/easyoffice-app/ui/find-core.js",
-  "crates/easyoffice-app/ui/find-doc.js",
-  "crates/easyoffice-app/ui/find-sheet.js",
-  "crates/easyoffice-app/ui/find-replace.js",
-  "crates/easyoffice-app/ui/hwp-session.js",
-  "crates/easyoffice-app/ui/shell-chrome.js",
-  "crates/easyoffice-app/ui/app.js",
-  "crates/easyoffice-app/src/hwp_bundle.rs",
-  "crates/easyoffice-app/build.rs",
-  "crates/easyoffice-desktop/Cargo.toml",
-  "crates/easyoffice-desktop/build.rs",
-  "crates/easyoffice-desktop/src/main.rs",
-  "crates/easyoffice-desktop/src/app_commands.rs",
-  "crates/easyoffice-desktop/src/windows.rs",
-  "crates/easyoffice-desktop/src/window_commands.rs",
-  "crates/easyoffice-desktop/src/recent.rs",
-  "crates/easyoffice-desktop/tauri.conf.json",
-  "crates/easyoffice-desktop/linux/consorsoffice.desktop",
-  "crates/easyoffice-desktop/capabilities/main-window.json",
-  "crates/easyoffice-desktop/icons/icon.ico",
-  "crates/easyoffice-desktop/icons/icon.icns",
+  "crates/consorsoffice-formats/src/lib.rs",
+  "crates/consorsoffice-sheet/src/lib.rs",
+  "crates/consorsoffice-layout/src/lib.rs",
+  "crates/consorsoffice-app/src/lib.rs",
+  "crates/consorsoffice-app/src/http_server.rs",
+  "crates/consorsoffice-app/src/security_ipc.rs",
+  "crates/consorsoffice-app/ui/sheet-utils.js",
+  "crates/consorsoffice-app/ui/pii-dom-scrubber.js",
+  "crates/consorsoffice-app/ui/sheet-rules.js",
+  "crates/consorsoffice-app/ui/sheet-store.js",
+  "crates/consorsoffice-app/ui/ribbon-catalog.js",
+  "crates/consorsoffice-app/ui/file-backstage.js",
+  "crates/consorsoffice-app/ui/command-registry.js",
+  "crates/consorsoffice-app/ui/save-payload-doc-meta.js",
+  "crates/consorsoffice-app/ui/save-payload-table.js",
+  "crates/consorsoffice-app/ui/save-payload.js",
+  "crates/consorsoffice-app/ui/desktop-bridge.js",
+  "crates/consorsoffice-app/ui/custom-select.js",
+  "crates/consorsoffice-app/ui/number-stepper.js",
+  "crates/consorsoffice-app/ui/color-picker.js",
+  "crates/consorsoffice-app/ui/doc-symbol-dialog.js",
+  "crates/consorsoffice-app/ui/doc-status-text.js",
+  "crates/consorsoffice-app/ui/doc-word-count.js",
+  "crates/consorsoffice-app/ui/doc-word-commands.js",
+  "crates/consorsoffice-app/ui/doc-clipart.js",
+  "crates/consorsoffice-app/ui/doc-pen.js",
+  "crates/consorsoffice-app/ui/doc-ribbon-identical.js",
+  "crates/consorsoffice-app/ui/sheet-ribbon-identical.js",
+  "crates/consorsoffice-app/ui/sheet-pen.js",
+  "crates/consorsoffice-app/ui/doc-format-tools.js",
+  "crates/consorsoffice-app/ui/text-case-core.js",
+  "crates/consorsoffice-app/ui/doc-text-case.js",
+  "crates/consorsoffice-app/ui/doc-word-model.js",
+  "crates/consorsoffice-app/ui/doc-word-fields.js",
+  "crates/consorsoffice-app/ui/doc-word-layout.js",
+  "crates/consorsoffice-app/ui/doc-page-look.js",
+  "crates/consorsoffice-app/ui/doc-options.js",
+  "crates/consorsoffice-app/ui/a11y-check-core.js",
+  "crates/consorsoffice-app/ui/a11y-check-doc.js",
+  "crates/consorsoffice-app/ui/a11y-check-slide.js",
+  "crates/consorsoffice-app/ui/a11y-check-ui.js",
+  "crates/consorsoffice-app/ui/sheet-a11y.js",
+  "crates/consorsoffice-app/ui/doc-paste-special.js",
+  "crates/consorsoffice-app/ui/doc-word-image.js",
+  "crates/consorsoffice-app/ui/doc-word-blocks.js",
+  "crates/consorsoffice-app/ui/doc-word-columns.js",
+  "crates/consorsoffice-app/ui/doc-word-tabs.js",
+  "crates/consorsoffice-app/ui/doc-para-border.js",
+  "crates/consorsoffice-app/ui/doc-drop-cap.js",
+  "crates/consorsoffice-app/ui/doc-text-box.js",
+  "crates/consorsoffice-app/ui/doc-text-box-format.js",
+  "crates/consorsoffice-app/ui/doc-word-math.js",
+  "crates/consorsoffice-app/ui/doc-math-convert.js",
+  "crates/consorsoffice-app/ui/doc-math-edit.js",
+  "crates/consorsoffice-app/ui/math-editor.html",
+  "crates/consorsoffice-app/ui/math-editor.js",
+  "crates/consorsoffice-app/ui/math-editor.css",
+  "crates/consorsoffice-app/ui/doc-styles.js",
+  "crates/consorsoffice-app/ui/doc-view-pages.js",
+  "crates/consorsoffice-app/ui/doc-dialogs-ext.js",
+  "crates/consorsoffice-app/ui/split-compare.js",
+  "crates/consorsoffice-app/ui/workspace-scrub.js",
+  "crates/consorsoffice-app/ui/zoom-range.js",
+  "crates/consorsoffice-app/ui/workspace-tools.js",
+  "crates/consorsoffice-app/ui/workspace-panels.js",
+  "crates/consorsoffice-app/ui/sheet-numfmt.js",
+  "crates/consorsoffice-app/ui/sheet-numfmt-display.js",
+  "crates/consorsoffice-app/ui/sheet-row-height.js",
+  "crates/consorsoffice-app/ui/sheet-layout.js",
+  "crates/consorsoffice-app/ui/sheet-table-presets.js",
+  "crates/consorsoffice-app/ui/sheet-table-style.js",
+  "crates/consorsoffice-app/ui/sheet-table-ops.js",
+  "crates/consorsoffice-app/ui/sheet-table-gallery.js",
+  "crates/consorsoffice-app/ui/sheet-hidden-rows.js",
+  "crates/consorsoffice-app/ui/sheet-table-bake.js",
+  "crates/consorsoffice-app/ui/sheet-table-totals.js",
+  "crates/consorsoffice-app/ui/sheet-table-style-ui.js",
+  "crates/consorsoffice-app/ui/sheet-table-dedupe.js",
+  "crates/consorsoffice-app/ui/sheet-slicer.js",
+  "crates/consorsoffice-app/ui/sheet-table-ui.js",
+  "crates/consorsoffice-app/ui/sheet-view-state.js",
+  "crates/consorsoffice-app/ui/sheet-outline.js",
+  "crates/consorsoffice-app/ui/sheet-refs.js",
+  "crates/consorsoffice-app/ui/sheet-ref-tokens.js",
+  "crates/consorsoffice-app/ui/sheet-formula-point.js",
+  "crates/consorsoffice-app/ui/sheet-point-ui.js",
+  "crates/consorsoffice-app/ui/sheet-nav.js",
+  "crates/consorsoffice-app/ui/sheet-edit-box.js",
+  "crates/consorsoffice-app/ui/sheet-look.js",
+  "crates/consorsoffice-app/ui/sheet-row-fit.js",
+  "crates/consorsoffice-app/ui/sheet-freeze.js",
+  "crates/consorsoffice-app/ui/sheet-grid-text.js",
+  "crates/consorsoffice-app/ui/sheet-grid-selection.js",
+  "crates/consorsoffice-app/ui/sheet-grid-layout-paint.js",
+  "crates/consorsoffice-app/ui/sheet-grid.js",
+  "crates/consorsoffice-app/ui/sheet-paste-core.js",
+  "crates/consorsoffice-app/ui/sheet-fill-core.js",
+  "crates/consorsoffice-app/ui/sheet-clip-html.js",
+  "crates/consorsoffice-app/ui/sheet-clipboard.js",
+  "crates/consorsoffice-app/ui/sheet-col-fit.js",
+  "crates/consorsoffice-app/ui/sheet-fill-ui.js",
+  "crates/consorsoffice-app/ui/sheet-fill-series.js",
+  "crates/consorsoffice-app/ui/sheet-fill-menu.js",
+  "crates/consorsoffice-app/ui/sheet-paste-ui.js",
+  "crates/consorsoffice-app/ui/sheet-selection-chrome.js",
+  "crates/consorsoffice-app/ui/sheet-mouse.js",
+  "crates/consorsoffice-app/ui/sheet-input.js",
+  "crates/consorsoffice-app/ui/sheet-sort.js",
+  "crates/consorsoffice-app/ui/sheet-ops.js",
+  "crates/consorsoffice-app/ui/sheet-dialog-kit.js",
+  "crates/consorsoffice-app/ui/sheet-pivot-ops.js",
+  "crates/consorsoffice-app/ui/sheet-pivot-ui.js",
+  "crates/consorsoffice-app/ui/sheet-dv-widgets.js",
+  "crates/consorsoffice-app/ui/sheet-cf-presets.js",
+  "crates/consorsoffice-app/ui/sheet-cf-preview.js",
+  "crates/consorsoffice-app/ui/sheet-cf-quick-ui.js",
+  "crates/consorsoffice-app/ui/sheet-cf-bar-ui.js",
+  "crates/consorsoffice-app/ui/sheet-rules-ui.js",
+  "crates/consorsoffice-app/ui/sheet-format.js",
+  "crates/consorsoffice-app/ui/sheet-numfmt-ui.js",
+  "crates/consorsoffice-app/ui/sheet-look-ops.js",
+  "crates/consorsoffice-app/ui/sheet-look-ui.js",
+  "crates/consorsoffice-app/ui/sheet-filter.js",
+  "crates/consorsoffice-app/ui/sheet-filter-ui.js",
+  "crates/consorsoffice-app/ui/sheet-sort-ui.js",
+  "crates/consorsoffice-app/ui/sheet-view-ui.js",
+  "crates/consorsoffice-app/ui/sheet-outline-ui.js",
+  "crates/consorsoffice-app/ui/sheet-tab-names.js",
+  "crates/consorsoffice-app/ui/sheet-tab-strip.js",
+  "crates/consorsoffice-app/ui/sheet-tabs.js",
+  "crates/consorsoffice-app/ui/sheet-tab-ui.js",
+  "crates/consorsoffice-app/ui/sheet-tab-menu.js",
+  "crates/consorsoffice-app/ui/sheet-row-resize.js",
+  "crates/consorsoffice-app/ui/sheet-structure.js",
+  "crates/consorsoffice-app/ui/sheet-cell-write.js",
+  "crates/consorsoffice-app/ui/sheet-view-live.js",
+  "crates/consorsoffice-app/ui/sheet-cell-edit.js",
+  "crates/consorsoffice-app/ui/sheet-formula-bar.js",
+  "crates/consorsoffice-app/ui/sheet-controller.js",
+  "crates/consorsoffice-app/ui/ribbon-history.js",
+  "crates/consorsoffice-app/ui/workspace-session.js",
+  "crates/consorsoffice-app/ui/export-dialog.js",
+  "crates/consorsoffice-app/ui/file-open.js",
+  "crates/consorsoffice-app/ui/pdf-edit.js",
+  "crates/consorsoffice-app/ui/icons.js",
+  "crates/consorsoffice-app/ui/window-bridge.js",
+  "crates/consorsoffice-app/ui/ipc-transport.js",
+  "crates/consorsoffice-app/ui/menu-keyboard.js",
+  "crates/consorsoffice-app/ui/menu-kinds.js",
+  "crates/consorsoffice-app/ui/native-menu-hwp.js",
+  "crates/consorsoffice-app/ui/shell.css",
+  "crates/consorsoffice-app/ui/tokens.css",
+  "crates/consorsoffice-app/ui/content.css",
+  "crates/consorsoffice-app/ui/storage-migration.js",
+  "crates/consorsoffice-app/ui/theme.js",
+  "crates/consorsoffice-app/ui/home.css",
+  "crates/consorsoffice-app/ui/menu-bar.css",
+  "crates/consorsoffice-app/ui/toolbar.css",
+  "crates/consorsoffice-app/ui/home-screen.js",
+  "crates/consorsoffice-app/ui/recent-documents-dialog.js",
+  "crates/consorsoffice-app/ui/update-notice.js",
+  "crates/consorsoffice-app/ui/slide-studio.js",
+  "crates/consorsoffice-app/ui/slide-thumb-view.js",
+  "crates/consorsoffice-app/ui/doc-open-type.js",
+  "crates/consorsoffice-app/ui/doc-text-fx.js",
+  "crates/consorsoffice-app/ui/doc-runs.js",
+  "crates/consorsoffice-app/ui/doc-runs-para.js",
+  "crates/consorsoffice-app/ui/doc-runs-ui.js",
+  "crates/consorsoffice-app/ui/doc-line-spacing.js",
+  "crates/consorsoffice-app/ui/doc-font-defaults.js",
+  "crates/consorsoffice-app/ui/doc-font-dialog.js",
+  "crates/consorsoffice-app/ui/doc-font-styles.js",
+  "crates/consorsoffice-app/ui/doc-link.js",
+  "crates/consorsoffice-app/ui/doc-toc.js",
+  "crates/consorsoffice-app/ui/doc-table-grid.js",
+  "crates/consorsoffice-app/ui/doc-table.js",
+  "crates/consorsoffice-app/ui/doc-pages-core.js",
+  "crates/consorsoffice-app/ui/doc-pages.js",
+  "crates/consorsoffice-app/ui/hwp-host.js",
+  "crates/consorsoffice-app/ui/hwp-print.js",
+  "crates/consorsoffice-app/ui/office-print.js",
+  "crates/consorsoffice-app/ui/find-core.js",
+  "crates/consorsoffice-app/ui/find-doc.js",
+  "crates/consorsoffice-app/ui/find-sheet.js",
+  "crates/consorsoffice-app/ui/find-replace.js",
+  "crates/consorsoffice-app/ui/hwp-session.js",
+  "crates/consorsoffice-app/ui/shell-chrome.js",
+  "crates/consorsoffice-app/ui/app.js",
+  "crates/consorsoffice-app/src/hwp_bundle.rs",
+  "crates/consorsoffice-app/build.rs",
+  "crates/consorsoffice-desktop/Cargo.toml",
+  "crates/consorsoffice-desktop/build.rs",
+  "crates/consorsoffice-desktop/src/main.rs",
+  "crates/consorsoffice-desktop/src/app_commands.rs",
+  "crates/consorsoffice-desktop/src/windows.rs",
+  "crates/consorsoffice-desktop/src/window_commands.rs",
+  "crates/consorsoffice-desktop/src/recent.rs",
+  "crates/consorsoffice-desktop/tauri.conf.json",
+  "crates/consorsoffice-desktop/linux/consorsoffice.desktop",
+  "crates/consorsoffice-desktop/capabilities/main-window.json",
+  "crates/consorsoffice-desktop/icons/icon.ico",
+  "crates/consorsoffice-desktop/icons/icon.icns",
   "assets/brand/consorsoffice-icon-source.png",
   "scripts/generate-desktop-icons.mjs",
   "fixtures/pii-scrub-vectors.json",
@@ -387,12 +388,12 @@ const IGNORED_ROOT_FILES = new Set(FORBIDDEN_GIT_PATHS);
 // hand-written ConsorsOffice source, and each is pinned another way instead:
 //  - third_party/rhwp: read-only upstream submodule (scripts/verify-rhwp-upstream.mjs),
 //  - vendor/rhwp-core: prebuilt WASM package, size and SHA-256 per file (scripts/verify-rhwp-core.mjs),
-//  - crates/easyoffice-app/ui/hwp-studio: generated editor bundle, never tracked (checked below) and
+//  - crates/consorsoffice-app/ui/hwp-studio: generated editor bundle, never tracked (checked below) and
 //    statically checked after every build (scripts/check-hwp-studio-bundle.mjs),
-//  - crates/easyoffice-app/ui/vendor: third-party browser builds as published, size and SHA-256 per file and an allowed
+//  - crates/consorsoffice-app/ui/vendor: third-party browser builds as published, size and SHA-256 per file and an allowed
 //    license (scripts/verify-ui-vendor.mjs, PD-405).
 // Forbidden local-only files are still rejected anywhere by the tracked-file check.
-const IGNORED_ROOT_PATHS = new Set(["third_party/rhwp", "vendor/rhwp-core", "crates/easyoffice-app/ui/hwp-studio", VENDOR_DIR_REL]);
+const IGNORED_ROOT_PATHS = new Set(["third_party/rhwp", "vendor/rhwp-core", "crates/consorsoffice-app/ui/hwp-studio", VENDOR_DIR_REL]);
 
 const TEXT_EXTENSIONS = new Set([
   ".md",
@@ -539,12 +540,12 @@ try {
 for (const fontError of checkFonts(ROOT)) errors.push(`bundled fonts: ${fontError}`);
 for (const vendorError of checkUiVendor(ROOT)) errors.push(`vendored page scripts: ${vendorError}`);
 try {
-  const generated = execFileSync(resolveGitExecutable(), ["ls-files", "--", "crates/easyoffice-app/ui/hwp-studio"], {
+  const generated = execFileSync(resolveGitExecutable(), ["ls-files", "--", "crates/consorsoffice-app/ui/hwp-studio"], {
     cwd: ROOT,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
   }).trim();
-  if (generated) errors.push("crates/easyoffice-app/ui/hwp-studio is a build output and must not be tracked by Git");
+  if (generated) errors.push("crates/consorsoffice-app/ui/hwp-studio is a build output and must not be tracked by Git");
 } catch {
   // not a git work tree
 }
@@ -600,7 +601,7 @@ const FORBIDDEN_UI_GATE_PHRASES = [
   "Stage Canvas & Vector PDF Studio",
 ];
 
-const webuiCssPath = path.join(ROOT, "crates/easyoffice-app/ui/styles.css");
+const webuiCssPath = path.join(ROOT, "crates/consorsoffice-app/ui/styles.css");
 if (fs.existsSync(webuiCssPath)) {
   const cssContent = fs.readFileSync(webuiCssPath, "utf8");
   const cssBoxMatches = cssContent.match(/border:|border-radius:|box-shadow:/g) || [];
@@ -611,16 +612,16 @@ if (fs.existsSync(webuiCssPath)) {
   }
 }
 
-const webuiDir = path.join(ROOT, "crates/easyoffice-app/ui");
+const webuiDir = path.join(ROOT, "crates/consorsoffice-app/ui");
 const webuiJsRels = fs.existsSync(webuiDir)
   ? fs
       .readdirSync(webuiDir)
       .filter((name) => name.endsWith(".js"))
       .sort()
-      .map((name) => `crates/easyoffice-app/ui/${name}`)
+      .map((name) => `crates/consorsoffice-app/ui/${name}`)
   : [];
 
-for (const uiRel of ["crates/easyoffice-app/ui/index.html", "crates/easyoffice-app/ui/math-editor.html", ...webuiJsRels]) {
+for (const uiRel of ["crates/consorsoffice-app/ui/index.html", "crates/consorsoffice-app/ui/math-editor.html", ...webuiJsRels]) {
   const uiFull = path.join(ROOT, uiRel);
   if (!fs.existsSync(uiFull)) continue;
   const uiText = fs.readFileSync(uiFull, "utf8");
@@ -653,11 +654,11 @@ for (const uiRel of ["crates/easyoffice-app/ui/index.html", "crates/easyoffice-a
 
 // Sources under these roots stay below the 1,000-line ceiling (Rust and the hwp-studio overlay TypeScript).
 const LINE_CEILING_ROOTS = [
-  "crates/easyoffice-sheet/src/",
-  "crates/easyoffice-formats/src/",
-  "crates/easyoffice-layout/src/",
-  "crates/easyoffice-app/src/",
-  "crates/easyoffice-desktop/src/",
+  "crates/consorsoffice-sheet/src/",
+  "crates/consorsoffice-formats/src/",
+  "crates/consorsoffice-layout/src/",
+  "crates/consorsoffice-app/src/",
+  "crates/consorsoffice-desktop/src/",
   "apps/hwp-studio/src/",
   "apps/quicklook/rust/src/",
 ];
@@ -689,9 +690,9 @@ const MATH_EDITOR_CSP =
   "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'self'";
 const readIfThere = (rel) => (fs.existsSync(path.join(ROOT, rel)) ? fs.readFileSync(path.join(ROOT, rel), "utf8") : null);
 {
-  const bundleText = readIfThere("crates/easyoffice-app/src/hwp_bundle.rs");
-  const serveText = readIfThere("crates/easyoffice-app/src/http_server.rs");
-  const page = readIfThere("crates/easyoffice-app/ui/math-editor.html");
+  const bundleText = readIfThere("crates/consorsoffice-app/src/hwp_bundle.rs");
+  const serveText = readIfThere("crates/consorsoffice-app/src/http_server.rs");
+  const page = readIfThere("crates/consorsoffice-app/ui/math-editor.html");
   // nosemgrep: detect-non-literal-regexp name은 바로 아래 호출의 "MATH_EDITOR_CSP"류 리터럴뿐이다
   const policyOf = (text, name) => new RegExp(`const ${name}: &str\\s*=\\s*"([^"]+)"`).exec(text)?.[1];
   if (bundleText !== null && policyOf(bundleText, "MATH_EDITOR_CSP") !== MATH_EDITOR_CSP) errors.push(`hwp_bundle.rs MATH_EDITOR_CSP must be exactly ${JSON.stringify(MATH_EDITOR_CSP)} (PD-405)`);
@@ -703,8 +704,8 @@ const readIfThere = (rel) => (fs.existsSync(path.join(ROOT, rel)) ? fs.readFileS
   if (page !== null && /(?:src|href)\s*=\s*"(?!\.\/)/i.test(page)) errors.push("math-editor.html may load only files next to it (PD-405)");
 }
 
-const DESKTOP_SHELL_MANIFEST = "crates/easyoffice-desktop/Cargo.toml";
-const DESKTOP_SHELL_CONFIG = "crates/easyoffice-desktop/tauri.conf.json";
+const DESKTOP_SHELL_MANIFEST = "crates/consorsoffice-desktop/Cargo.toml";
+const DESKTOP_SHELL_CONFIG = "crates/consorsoffice-desktop/tauri.conf.json";
 // PD-083: the embedded editor needs WebAssembly compilation (`wasm-unsafe-eval`, never `unsafe-eval`),
 // `data:`/`blob:` images and a same-origin frame; there is still no inline script/style allowance.
 const DESKTOP_SHELL_CSP = {
@@ -721,7 +722,7 @@ const DESKTOP_SHELL_CSP = {
 };
 // The app commands live in one Rust list (shared by build.rs and the crate); the capability file may
 // grant exactly those (PD-088: engine IPC, save, and the narrow window commands; none takes a path).
-const APP_COMMANDS_FILE = "crates/easyoffice-desktop/src/app_commands.rs";
+const APP_COMMANDS_FILE = "crates/consorsoffice-desktop/src/app_commands.rs";
 const appCommandsText = fs.existsSync(path.join(ROOT, APP_COMMANDS_FILE))
   ? fs.readFileSync(path.join(ROOT, APP_COMMANDS_FILE), "utf8")
   : "";
@@ -732,7 +733,7 @@ const DESKTOP_SHELL_PERMISSIONS = new Set(
 // Desktop shell guard (PD-074): embedded assets only, the WebUI CSP plus the shell IPC origin,
 // file associations limited to formats the window model opens, and capabilities limited to the
 // app commands (no core/shell/fs/http/dialog permissions reach the WebView).
-// Extensions `WindowKind::for_extension` opens (crates/easyoffice-desktop/src/windows.rs).
+// Extensions `WindowKind::for_extension` opens (crates/consorsoffice-desktop/src/windows.rs).
 const DESKTOP_OPENABLE_EXTENSIONS = [
   "docx", "dotx", "doc", "odt", "rtf", "md", "markdown", "txt", "pages", "hwp", "hwpx", "hwt", "hwtx",
   "xlsx", "xls", "ods", "csv", "tsv", "pptx", "ppt", "ppsx", "odp", "eobase", "eoboard", "pdf",
@@ -753,8 +754,8 @@ if (fs.existsSync(desktopConfigFull)) {
     if (security.dangerousDisableAssetCspModification || conf.app?.withGlobalTauri) {
       errors.push(`${DESKTOP_SHELL_CONFIG} must not disable CSP injection or expose the global shell API`);
     }
-    if (conf.build?.devUrl || conf.build?.frontendDist !== "../easyoffice-app/ui") {
-      errors.push(`${DESKTOP_SHELL_CONFIG} must load only the embedded ../easyoffice-app/ui assets (no devUrl)`);
+    if (conf.build?.devUrl || conf.build?.frontendDist !== "../consorsoffice-app/ui") {
+      errors.push(`${DESKTOP_SHELL_CONFIG} must load only the embedded ../consorsoffice-app/ui assets (no devUrl)`);
     }
     for (const problem of checkDesktopBundleConfig(conf)) {
       errors.push(`${DESKTOP_SHELL_CONFIG}: ${problem}`);
@@ -768,9 +769,9 @@ if (fs.existsSync(desktopConfigFull)) {
       }
     }
   }
-  const capDir = path.join(ROOT, "crates/easyoffice-desktop/capabilities");
+  const capDir = path.join(ROOT, "crates/consorsoffice-desktop/capabilities");
   for (const name of fs.existsSync(capDir) ? fs.readdirSync(capDir) : []) {
-    const capRel = `crates/easyoffice-desktop/capabilities/${name}`;
+    const capRel = `crates/consorsoffice-desktop/capabilities/${name}`;
     let cap = null;
     try {
       cap = JSON.parse(fs.readFileSync(path.join(capDir, name), "utf8"));
@@ -820,10 +821,10 @@ for (const file of files) {
   }
 }
 
-const formatsLibPath = path.join(ROOT, "crates/easyoffice-formats/src/lib.rs");
-const rustSheetFunctionsPath = path.join(ROOT, "crates/easyoffice-sheet/src/functions.rs");
-const ribbonCatalogJsPath = path.join(ROOT, "crates/easyoffice-app/ui/ribbon-catalog.js");
-const rustIpcLibPath = path.join(ROOT, "crates/easyoffice-app/src/lib.rs");
+const formatsLibPath = path.join(ROOT, "crates/consorsoffice-formats/src/lib.rs");
+const rustSheetFunctionsPath = path.join(ROOT, "crates/consorsoffice-sheet/src/functions.rs");
+const ribbonCatalogJsPath = path.join(ROOT, "crates/consorsoffice-app/ui/ribbon-catalog.js");
+const rustIpcLibPath = path.join(ROOT, "crates/consorsoffice-app/src/lib.rs");
 
 if (
   fs.existsSync(formatsLibPath) &&
@@ -859,16 +860,16 @@ if (
     .filter((line) => line.startsWith('"') && line.includes("=>")).length;
 
   if (formatCount !== 20) {
-    errors.push(`Expected 20 read/write DocumentFormat variants in crates/easyoffice-formats/src/lib.rs, found ${formatCount}`);
+    errors.push(`Expected 20 read/write DocumentFormat variants in crates/consorsoffice-formats/src/lib.rs, found ${formatCount}`);
   }
   if (functionCount !== 314) {
-    errors.push(`Expected 314 built-in functions in crates/easyoffice-sheet/src/functions.rs, found ${functionCount}`);
+    errors.push(`Expected 314 built-in functions in crates/consorsoffice-sheet/src/functions.rs, found ${functionCount}`);
   }
   if (ribbonCommandCount !== 140) {
     errors.push(`Expected 140 ribbon commands in ribbon-catalog.js, found ${ribbonCommandCount}`);
   }
   if (ipcCommandCount !== 15) {
-    errors.push(`Expected 15 IPC dispatch arms in crates/easyoffice-app/src/lib.rs, found ${ipcCommandCount}`);
+    errors.push(`Expected 15 IPC dispatch arms in crates/consorsoffice-app/src/lib.rs, found ${ipcCommandCount}`);
   }
 
   const STALE_DOC_TOKENS = [

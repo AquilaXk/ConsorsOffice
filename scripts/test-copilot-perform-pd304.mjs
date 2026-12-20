@@ -5,15 +5,15 @@ import { loadPerformParts, loadUiModule } from "./test-support/load-ui-module.mj
 
 // PD-304: which steps a slide change or a range replacement becomes, and where a stopped performance cuts the operations.
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 
 function performer({ elements = [], registered = [] } = {}) {
-  const env = { __EASYOFFICE_SHEET_UTILS__: { registerDocImage: (...args) => registered.push(args) } };
+  const env = { __CONSORSOFFICE_SHEET_UTILS__: { registerDocImage: (...args) => registered.push(args) } };
   for (const part of ["slide-svg.js", "slide-snap.js", "slide-fx.js", "slide-ext.js", "slide-group.js", "slide-stage-size.js", "slide-table-span.js", "slide-canvas.js"]) loadUiModule(UI(part), env);
   loadPerformParts(env);
   loadUiModule(UI("copilot-perform.js"), env);
   const deck = [{ aspect: "16:9", title: "첫 슬라이드", lower: "", elements }];
-  return env.__EASYOFFICE_CREATE_COPILOT_PERFORMER__({ document: {}, slideDeckState: deck, getActiveSlideIndex: () => 0, getActiveSheetName: () => "Sheet1", blockText: (x) => String(x?.text ?? x) });
+  return env.__CONSORSOFFICE_CREATE_COPILOT_PERFORMER__({ document: {}, slideDeckState: deck, getActiveSlideIndex: () => 0, getActiveSheetName: () => "Sheet1", blockText: (x) => String(x?.text ?? x) });
 }
 
 const box = (id, x, text) => ({ id, kind: "textbox", x, y: 100, w: 200, h: 60, text });

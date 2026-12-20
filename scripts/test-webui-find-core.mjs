@@ -5,7 +5,7 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 // Find / replace core (find-core.js): the matcher options, the offset table over text nodes, the
 // per-block match index (an edit searches one block), and the budgets that stop a runaway query.
 
-const core = loadUiModule(new URL("../crates/easyoffice-app/ui/find-core.js", import.meta.url), {}).__EASYOFFICE_FIND_CORE__;
+const core = loadUiModule(new URL("../crates/consorsoffice-app/ui/find-core.js", import.meta.url), {}).__CONSORSOFFICE_FIND_CORE__;
 const matcherOf = (query, options = {}) => {
   const m = core.buildMatcher({ query, ...options });
   assert.ok(m.ok, query);

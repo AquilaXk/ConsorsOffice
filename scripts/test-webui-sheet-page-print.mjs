@@ -27,9 +27,9 @@ async function setup(cells) {
   await flushAsyncTurns();
   await pickFile(h.document, makeFixtureFile("인쇄.xlsx", { sheets: [{ name: "Sheet1", cells }] }));
   await flushAsyncTurns(12);
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   const print = async () => {
-    h.document.defaultView.__EASYOFFICE_NATIVE_MENU__("file:print");
+    h.document.defaultView.__CONSORSOFFICE_NATIVE_MENU__("file:print");
     await flushAsyncTurns(8);
     return printed.at(-1);
   };
@@ -98,7 +98,7 @@ test("a percentage scales the table and fit-to-pages finds the scale: never abov
   t.layout.setPage("Sheet1", { scale: { fitWidth: 1, fitHeight: 0 } });
   const small = await t.print();
   assert.equal(small.querySelector("table").style.transform, "", "a range that fits across needs no scale");
-  const core = t.h.host.__EASYOFFICE_SHEET_PAGE_PRINT__;
+  const core = t.h.host.__CONSORSOFFICE_SHEET_PAGE_PRINT__;
   assert.equal(core.scaleOf({ scale: { fitWidth: 1, fitHeight: 0 } }, 2000, 100, 1000, 1000), 0.5);
   assert.equal(core.scaleOf({ scale: { fitWidth: 2, fitHeight: 2 } }, 100, 100, 1000, 1000), 1);
   assert.equal(core.scaleOf({ scale: { fitWidth: 1, fitHeight: 1 } }, 1e9, 1e9, 1, 1), 0.1, "never smaller than 10%");
@@ -141,7 +141,7 @@ test("hidden rows and columns are not printed, and a range or page count past th
 
 test("the pure cut: groups fill the budget, a line wider than it stands alone, repeated lines cost room after the first group", async () => {
   const { h } = await setup([{ ref: "A1", raw: "x" }]);
-  const { cut } = h.host.__EASYOFFICE_SHEET_PAGE_PRINT__;
+  const { cut } = h.host.__CONSORSOFFICE_SHEET_PAGE_PRINT__;
   const sizes = Float64Array.from([10, 10, 10, 10, 10, 10, 10, 10]);
   assert.deepEqual(cut(sizes, 30).groups.map((g) => [g.first, g.last]), [[0, 2], [3, 5], [6, 7]]);
   assert.deepEqual(cut(sizes, 30, [0, 0]).groups.map((g) => [g.first, g.last, g.title]), [[0, 2, false], [3, 4, true], [5, 6, true], [7, 7, true]]);

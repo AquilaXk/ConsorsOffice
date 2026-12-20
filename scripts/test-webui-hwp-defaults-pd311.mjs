@@ -7,8 +7,8 @@ import { readText } from "./test-support/read-text.mjs";
 import { studioItem, switchModule } from "./test-support/modules.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const CONTENT_CSS = readText(path.join(REPO, "crates/easyoffice-app/ui/content.css"));
-const HWPX_PARTS_RS = readText(path.join(REPO, "crates/easyoffice-formats/src/hwpx_parts.rs"));
+const CONTENT_CSS = readText(path.join(REPO, "crates/consorsoffice-app/ui/content.css"));
+const HWPX_PARTS_RS = readText(path.join(REPO, "crates/consorsoffice-formats/src/hwpx_parts.rs"));
 
 test("HWP mode CSS sets 함초롬바탕, 1.6 line-height, zero para margin, and 30/20/15mm padding while keeping DOC isolated", () => {
   const docRule = /#doc-editor\s*\{([^}]*padding:\s*113\.4px 96px 96px[^}]*)\}/.exec(CONTENT_CSS)?.[1] || "";
@@ -120,7 +120,7 @@ test("switching between DOC and HWP updates fallback font, line spacing, and 편
 test("HWP_DEFAULT_SIDE, fromDecoded, and HWPX engine constants match Korean HWP baseline", async () => {
   const h = await createWorkspaceHarness({ search: "?module=HWP&win=w-pd311-core" });
   await flushAsyncTurns(6);
-  const core = h.host.__EASYOFFICE_DOC_PAGE_SETUP_CORE__;
+  const core = h.host.__CONSORSOFFICE_DOC_PAGE_SETUP_CORE__;
 
   assert.deepEqual(core.HWP_DEFAULT_SIDE, {
     top: 1984,

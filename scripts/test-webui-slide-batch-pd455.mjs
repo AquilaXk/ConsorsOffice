@@ -7,7 +7,7 @@ import { studioItem, switchModule } from "./test-support/modules.mjs";
 
 // PD-455: the animation effects 도형·바퀴·분할·올라오기·펄스·색 윤곽선·흔들기 with their options, 삽입 > 동작 and 보기 > 노트 마스터.
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 
 async function openSlide() {
   const h = await createWorkspaceHarness({ search: "?module=SLIDE&win=w-slide-pd455" });
@@ -18,7 +18,7 @@ async function openSlide() {
 }
 
 const $ = (document, id) => document.getElementById(id);
-const run = (h, name) => h.host.__EASYOFFICE_SLIDE_RUN_ACT__(name);
+const run = (h, name) => h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__(name);
 const status = (h) => $(h.document, "status-command-feedback").textContent;
 const item = (document, name) => {
   const found = document.querySelector(`#menu-bar [data-slide-act="${name}"]`);
@@ -35,7 +35,7 @@ const addSlide = async (h) => {
   h.userClick($(h.document, "btn-add-slide"));
   await flushAsyncTurns(3);
 };
-const deckOf = (h) => h.host.__EASYOFFICE_OFFICE_PRINT__.slideDeckState;
+const deckOf = (h) => h.host.__CONSORSOFFICE_OFFICE_PRINT__.slideDeckState;
 
 test("the menus carry the new commands", async () => {
   const h = await openSlide();
@@ -51,7 +51,7 @@ test("the menus carry the new commands", async () => {
 
 test("a new effect is added with its default option and the 효과 옵션 list follows the effect", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   add(canvas);
   canvas.selectElement(canvas.getElements()[0].id);
   for (const act of ["anim:entrance:shape", "anim:entrance:wheel", "anim:entrance:split", "anim:exit:split", "anim:emphasis:pulse"]) assert.equal(run(h, act), true);
@@ -79,7 +79,7 @@ test("a new effect is added with its default option and the 효과 옵션 list f
 test("the animations of a file keep only the effects, classes and options the editor has", () => {
   const env = {};
   loadUiModule(UI("slide-ext.js"), env);
-  const ext = env.__EASYOFFICE_SLIDE_EXT__;
+  const ext = env.__CONSORSOFFICE_SLIDE_EXT__;
   const base = { target: "a", start: "onClick", durationMs: 500, delayMs: 0, direction: "bottom" };
   const keep = (over) => ext.normalize({ anims: [{ ...base, ...over }] }, new Set(["a"])).anims ?? [];
   assert.equal(keep({ class: "entrance", effect: "wheel", option: 8 })[0].option, 8);
@@ -96,7 +96,7 @@ test("the animations of a file keep only the effects, classes and options the ed
 test("the show's keyframes: a reveal is a run of steps, an exit plays it backwards, an option the editor does not have is the first", () => {
   const env = {};
   loadUiModule(UI("slide-show-effects.js"), env);
-  const { keyframes, STEPS } = env.__EASYOFFICE_SLIDE_SHOW_EFFECTS__;
+  const { keyframes, STEPS } = env.__CONSORSOFFICE_SLIDE_SHOW_EFFECTS__;
   const rect = { height: 200 };
   const entrance = (effect, option) => keyframes({ class: "entrance", effect, option }, "", rect);
   for (const [effect, option, needle] of [["shape", 0, "radial-gradient"], ["shape", 1, "polygon(evenodd"], ["shape", 2, "polygon(evenodd"], ["shape", 3, "polygon(evenodd"], ["wheel", 4, "repeating-conic-gradient"], ["split", 2, "to right"], ["split", 0, "to bottom"]]) {
@@ -128,7 +128,7 @@ test("the show's keyframes: a reveal is a run of steps, an exit plays it backwar
 
 test("동작: the dialog sets the click and the hover jump of the selected objects in one undo step", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   await addSlide(h);
   await addSlide(h);
   add(canvas);
@@ -163,21 +163,21 @@ test("동작: the dialog sets the click and the hover jump of the selected objec
 
 test("동작: only the listed jumps are kept and the number of the slide is bounded", async () => {
   const h = await openSlide();
-  const fx = h.host.__EASYOFFICE_SLIDE_FX__;
+  const fx = h.host.__CONSORSOFFICE_SLIDE_FX__;
   for (const wire of ["next", "previous", "first", "last", "slide:1", "slide:2000"]) assert.equal(fx.normalize({ actionClick: wire }, "textbox").actionClick, wire);
   for (const hostile of ["", "Next", "next ", "slide", "slide:", "slide:0", "slide:-1", "slide:2001", "slide:99999", "slide:1.5", "slide:１", "program", "ppaction://program", "https://example.test/", "javascript:alert(1)", "file:///etc/passwd", 7, null, {}, ["next"], { toString: () => "next" }]) {
     assert.equal(fx.normalize({ actionClick: hostile, actionHover: hostile }, "textbox").actionClick, undefined, String(hostile));
     assert.equal(fx.normalize({ actionHover: hostile }, "shape").actionHover, undefined, String(hostile));
   }
   for (const kind of ["textbox", "shape", "image", "table", "chart"]) assert.equal(fx.normalize({ actionHover: "first" }, kind).actionHover, "first", kind);
-  const actions = h.host.__EASYOFFICE_SLIDE_ACTIONS__;
+  const actions = h.host.__CONSORSOFFICE_SLIDE_ACTIONS__;
   assert.deepEqual(["next", "previous", "first", "last", "slide:2"].map((w) => actions.jumpTarget(w, 1, 3)), [2, 0, 0, 2, 1]);
   assert.deepEqual([["next", 2], ["previous", 0], ["slide:4", 0], ["slide:0", 0], ["bogus", 0], [7, 0], [null, 0]].map(([w, from]) => actions.jumpTarget(w, from, 3)), [-1, -1, -1, -1, -1, -1, -1]);
 });
 
 test("동작: in the show a click or the pointer coming over the object takes the show to the slide", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   await addSlide(h);
   await addSlide(h);
   h.userClick([...h.document.querySelectorAll("#slide-thumb-list .slide-thumb")][0]);
@@ -221,7 +221,7 @@ async function deckWithJumps(count, wires) {
   const thumb = (i) => h.document.querySelector(`#slide-thumb-list .slide-thumb[data-slide-idx="${i}"]`);
   h.userClick(thumb(0));
   await flushAsyncTurns(3);
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   for (const id of canvas.getElements().map((e) => e.id)) canvas.deleteElement(id);
   wires.forEach((wire, i) => add(canvas, { y: 40 + i * 70, actionClick: wire }));
   deckOf(h).forEach((s, i) => { s.title = `슬라이드 ${i + 1}`; });
@@ -263,7 +263,7 @@ test("동작: deleting the slides a jump names, one after the other, leaves a de
 
 test("동작: in a custom show a jump to a slide outside it keeps the place in the show", async () => {
   const { h, deck } = await deckWithJumps(4, ["slide:4"]);
-  const lists = h.host.__EASYOFFICE_SLIDE_LISTS__;
+  const lists = h.host.__CONSORSOFFICE_SLIDE_LISTS__;
   deck.forEach((s) => { s.uid = lists.newUid(); });
   deck[0].shows = [{ name: "둘만", uids: [deck[1].uid, deck[0].uid] }];
   const d = (id) => $(h.document, id);
@@ -281,7 +281,7 @@ test("동작: in a custom show a jump to a slide outside it keeps the place in t
 });
 
 test("동작: the remap finds each slide again by the slide itself, not by a number", async () => {
-  const actions = (await openSlide()).host.__EASYOFFICE_SLIDE_ACTIONS__;
+  const actions = (await openSlide()).host.__CONSORSOFFICE_SLIDE_ACTIONS__;
   const a = { elements: [{ id: "x", actionClick: "slide:3", actionHover: "slide:1" }] };
   const [b, c] = [{ elements: [] }, { elements: [] }];
   const before = [a, b, c];

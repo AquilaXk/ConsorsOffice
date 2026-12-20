@@ -3,7 +3,7 @@ import test from "node:test";
 import { loadUiModule } from "./test-support/load-ui-module.mjs";
 import { createWorkspaceHarness } from "./webui-dom-harness.mjs";
 
-const UI = "../crates/easyoffice-app/ui/";
+const UI = "../crates/consorsoffice-app/ui/";
 const SELECT_OPTIONS = ["대기", "진행", "완료"];
 const MODULES = ["sheet-nav.js", "base-model.js", "base-virtual.js", "base-grid-window.js", "base-cell-nav.js", "base-clipboard.js", "base-cell-select.js", "base-studio.js"];
 
@@ -37,7 +37,7 @@ async function openBase(count = 8) {
   document.querySelector(".canvas-stage").appendChild(root);
   root.hidden = false;
   const log = { undo: 0, feedback: [], states: [] };
-  const studio = host.__EASYOFFICE_CREATE_BASE_STUDIO__({
+  const studio = host.__CONSORSOFFICE_CREATE_BASE_STUDIO__({
     document, rootEl: root, invokeIpc: () => null, deliverExport: () => ({ ok: true }),
     setFeedback: (text) => log.feedback.push(text),
     recordUndo: () => { log.undo += 1; },
@@ -167,9 +167,9 @@ test("Cut (Ctrl+X & menu clipboard commands) copies TSV and clears source in 1 U
   // Also verify workspace-session.js enables BASE clipboard commands and forwards calls.
   const { document: sDoc, host: sHost } = await createWorkspaceHarness();
   const calls = [];
-  sHost.__EASYOFFICE_BASE_BOARD_HOST__ = { getBaseStudio: () => ({ runClipboardCommand: async (c) => (calls.push(c), true) }) };
+  sHost.__CONSORSOFFICE_BASE_BOARD_HOST__ = { getBaseStudio: () => ({ runClipboardCommand: async (c) => (calls.push(c), true) }) };
   const sFeedback = [];
-  const sess = sHost.__EASYOFFICE_CREATE_WORKSPACE_SESSION__({
+  const sess = sHost.__CONSORSOFFICE_CREATE_WORKSPACE_SESSION__({
     document: sDoc, storage: { getItem: () => null, setItem: () => {} }, getActiveModule: () => "BASE",
     getEditorEl: () => null, getWorkspacePanels: () => ({ computeSmartStats() {} }), setFeedback: (m) => sFeedback.push(m),
     noteActivity() {}, snapshotNow() { return {}; }, syncCurrentModeFromState() {}, updateModeHeader() {}, updateStatusBar() {},

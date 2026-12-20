@@ -6,7 +6,7 @@ import { readText } from "./test-support/read-text.mjs";
 
 // The style bar's colour pickers (PD-166): palette popup, recent colours, keyboard, outside press.
 
-const UI_DIR = new URL("../crates/easyoffice-app/ui/", import.meta.url);
+const UI_DIR = new URL("../crates/consorsoffice-app/ui/", import.meta.url);
 const read = (name) => readText(fileURLToPath(new URL(name, UI_DIR)));
 const RECENT_KEY = "consorsoffice.recent-text-colors";
 
@@ -219,7 +219,7 @@ test("color-picker.js names the reference app as its source and is in the notice
 
 test("placePanel: below the button, flipped above at the bottom edge, clamped to the window sides", async () => {
   const { host } = await openDoc();
-  const { placePanel } = host.__EASYOFFICE_COLOR_PICKER__;
+  const { placePanel } = host.__CONSORSOFFICE_COLOR_PICKER__;
   const size = { width: 140, height: 200 };
   const viewport = { width: 800, height: 600 };
   assert.deepEqual(placePanel({ left: 100, top: 50, bottom: 72 }, size, viewport), { left: 100, top: 74 });

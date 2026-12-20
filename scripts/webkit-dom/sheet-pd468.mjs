@@ -12,7 +12,7 @@ const sheetAct = (page, act) =>
 export const sheetPd468Steps = [
   ["개체 선택: marquee band draws above shapes with crosshair cursor, encloses shapes, and Esc leaves mode (PD-468)", async (page) => {
     await page.evaluate(() => {
-      const layout = window.__EASYOFFICE_SHEET_LAYOUT__;
+      const layout = window.__CONSORSOFFICE_SHEET_LAYOUT__;
       const mk = (id, leftPx, topPx) => ({
         id,
         name: "도형 " + id,
@@ -75,7 +75,7 @@ export const sheetPd468Steps = [
     await page.mouse.up();
 
     assert.deepEqual(
-      await page.evaluate(() => window.__EASYOFFICE_SHEET_OBJECT_ARRANGE__.getSelectedIds()),
+      await page.evaluate(() => window.__CONSORSOFFICE_SHEET_OBJECT_ARRANGE__.getSelectedIds()),
       ["s1"],
     );
 
@@ -85,7 +85,7 @@ export const sheetPd468Steps = [
     await page.mouse.move(second.r + 12, second.b + 12, { steps: 4 });
     await page.mouse.up();
     assert.deepEqual(
-      await page.evaluate(() => window.__EASYOFFICE_SHEET_OBJECT_ARRANGE__.getSelectedIds().sort((a, b) => a.localeCompare(b))),
+      await page.evaluate(() => window.__CONSORSOFFICE_SHEET_OBJECT_ARRANGE__.getSelectedIds().sort((a, b) => a.localeCompare(b))),
       ["s1", "s2"],
     );
 
@@ -96,7 +96,7 @@ export const sheetPd468Steps = [
 
   ["서식 ▸ 정렬 and 선택 창 (Alt+F10): align, group, rotate, hide/show and one-step undo in live layout (PD-468)", async (page) => {
     await page.evaluate(() => {
-      const layout = window.__EASYOFFICE_SHEET_LAYOUT__;
+      const layout = window.__CONSORSOFFICE_SHEET_LAYOUT__;
       const mk = (id, leftPx, topPx) => ({
         id,
         name: "도형 " + id,
@@ -126,18 +126,18 @@ export const sheetPd468Steps = [
         },
       });
       layout.setShapes("Sheet1", [mk("a1", 40, 22), mk("a2", 240, 110)]);
-      window.__EASYOFFICE_SHEET_OBJECT_ARRANGE__.setSelectedIds(["a1", "a2"]);
+      window.__CONSORSOFFICE_SHEET_OBJECT_ARRANGE__.setSelectedIds(["a1", "a2"]);
     });
     await page.waitForSelector('#sheet-shape-layer [data-shape-id="a2"]');
 
     await sheetAct(page, "obj-align-left");
     await page.waitForFunction(() => {
-      const sh = window.__EASYOFFICE_SHEET_LAYOUT__.shapesOf("Sheet1");
+      const sh = window.__CONSORSOFFICE_SHEET_LAYOUT__.shapesOf("Sheet1");
       return sh.length === 2 && sh[0].anchor.leftPx === sh[1].anchor.leftPx;
     });
 
     await sheetAct(page, "obj-group");
-    await page.waitForFunction(() => (window.__EASYOFFICE_SHEET_LAYOUT__.objectArrangeOf("Sheet1")?.groups || []).length === 1);
+    await page.waitForFunction(() => (window.__CONSORSOFFICE_SHEET_LAYOUT__.objectArrangeOf("Sheet1")?.groups || []).length === 1);
 
     await sheetAct(page, "obj-rotate-right");
     await page.waitForFunction(() => {
@@ -153,7 +153,7 @@ export const sheetPd468Steps = [
 
     await page.click('#sheet-select-dialog [data-dialog-close]');
     await page.waitForFunction(() => !document.getElementById("sheet-select-dialog").open);
-    await page.evaluate(() => window.__EASYOFFICE_NATIVE_MENU__("edit:undo"));
+    await page.evaluate(() => window.__CONSORSOFFICE_NATIVE_MENU__("edit:undo"));
     await page.waitForSelector('#sheet-shape-layer [data-shape-id="a2"]');
   }],
 ];

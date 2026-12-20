@@ -49,8 +49,8 @@ function makeMetadata({
   fromEngine = false,
 } = {}) {
   const packages = [
-    { id: "consorsoffice-app 0.2.3", name: "consorsoffice-app", version: "0.2.3", license: "Apache-2.0", source: null, manifest_path: "/ws/crates/easyoffice-app/Cargo.toml" },
-    { id: "consorsoffice-desktop 0.2.3", name: "consorsoffice-desktop", version: "0.2.3", license: "Apache-2.0", source: null, manifest_path: "/ws/crates/easyoffice-desktop/Cargo.toml" },
+    { id: "consorsoffice-app 0.2.3", name: "consorsoffice-app", version: "0.2.3", license: "Apache-2.0", source: null, manifest_path: "/ws/crates/consorsoffice-app/Cargo.toml" },
+    { id: "consorsoffice-desktop 0.2.3", name: "consorsoffice-desktop", version: "0.2.3", license: "Apache-2.0", source: null, manifest_path: "/ws/crates/consorsoffice-desktop/Cargo.toml" },
     ...(extraPkg ? [extraPkg] : []),
   ];
   const appDeps = fromEngine && extraPkg ? [{ pkg: extraPkg.id, dep_kinds: [{ kind: null }] }] : [];

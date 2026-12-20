@@ -15,7 +15,7 @@ async function openDoc(win) {
   await flushAsyncTurns(6);
   const editor = harness.document.getElementById("doc-editor");
   editor.innerHTML = "<p>첫 문단</p><p>둘째 문단</p>";
-  harness.host.__EASYOFFICE_DOC_PAGES__.layoutNow();
+  harness.host.__CONSORSOFFICE_DOC_PAGES__.layoutNow();
   return { ...harness, editor };
 }
 
@@ -35,7 +35,7 @@ test("the header button makes the header section once and edits it in place; the
 
 test("closing keeps a header with text and drops an empty one; the page layer draws the kept one on every sheet", async () => {
   const { document, editor, host, userClick } = await openDoc("w-hf-close");
-  const frame = host.__EASYOFFICE_DOC_PAGE_FRAME__;
+  const frame = host.__CONSORSOFFICE_DOC_PAGE_FRAME__;
   userClick(toolbarButton(document, "mod-header"));
   await flushAsyncTurns();
   document.querySelector('#icon-toolbar [data-hf-action="close"]').click();
@@ -69,7 +69,7 @@ test("the menu item runs the same command and one undo takes the header section 
   userClick(studioItem(document, "mod-footer"));
   await flushAsyncTurns();
   assert.ok(section(editor, "footer"));
-  host.__EASYOFFICE_DOC_PAGE_FRAME__.endEdit();
+  host.__CONSORSOFFICE_DOC_PAGE_FRAME__.endEdit();
   await flushAsyncTurns();
   sandbox.dispatchWindowKeydown({ key: "z", ctrlKey: true });
   await flushAsyncTurns();
@@ -85,8 +85,8 @@ test("a page-number field is inserted into the section being edited and saves as
   document.querySelector('#icon-toolbar [data-hf-action="page-number"]').click();
   await flushAsyncTurns();
   assert.equal(section(editor, "footer").querySelectorAll(".eo-page-field").length, 1);
-  host.__EASYOFFICE_DOC_PAGE_FRAME__.endEdit();
-  const payload = host.__EASYOFFICE_SAVE_PAYLOAD__;
+  host.__CONSORSOFFICE_DOC_PAGE_FRAME__.endEdit();
+  const payload = host.__CONSORSOFFICE_SAVE_PAYLOAD__;
   const blocks = payload.collectDocBlocks(editor);
   assert.deepEqual(blocks.map((b) => b.runs.map((r) => r.text).join("")), ["첫 문단", "둘째 문단"], "the footer is not body text");
   const frame = payload.collectPageFrame(editor);
@@ -102,7 +102,7 @@ test("deleting removes the section as one undo step", async () => {
   document.querySelector('#icon-toolbar [data-hf-action="delete"]').click();
   await flushAsyncTurns();
   assert.equal(section(editor, "header"), null);
-  assert.equal(host.__EASYOFFICE_DOC_PAGE_FRAME__.isEditing(), null);
+  assert.equal(host.__CONSORSOFFICE_DOC_PAGE_FRAME__.isEditing(), null);
   assert.equal(document.querySelector("#icon-toolbar .tb-headerfooter-group").hidden, true);
 });
 
@@ -123,7 +123,7 @@ test("the command palette lists 머리글 and 바닥글 in the document window a
 
 test("a document opened with a header and footer shows them as sections and no old fake block is added", async () => {
   const { editor, host } = await openDoc("w-hf-open");
-  const frame = host.__EASYOFFICE_DOC_PAGE_FRAME__;
+  const frame = host.__CONSORSOFFICE_DOC_PAGE_FRAME__;
   editor.innerHTML = '<p>본문</p><section class="eo-page-frame" data-eo-hf="header"><p>머리</p></section>';
   await flushAsyncTurns();
   assert.equal(frame.has("header"), true);
@@ -143,7 +143,7 @@ test("the footer command is a document command: the other windows have neither t
 
 test("the page setup places the areas and sets how far the body keeps away; without one the default margins apply", async () => {
   const { document, editor, host } = await openDoc("w-hf-geometry");
-  const frame = host.__EASYOFFICE_DOC_PAGE_FRAME__;
+  const frame = host.__CONSORSOFFICE_DOC_PAGE_FRAME__;
   const layer = document.createElement("footer");
   layer.className = "doc-page-layer";
   layer.appendChild(Object.assign(document.createElement("i"), { className: "doc-page-sheet" }));
@@ -189,8 +189,8 @@ test("the total-pages and file-name buttons insert their fields, which save as t
     document.querySelector(`#icon-toolbar [data-hf-action="${action}"]`).click();
     await flushAsyncTurns();
   }
-  host.__EASYOFFICE_DOC_PAGE_FRAME__.endEdit();
-  const frame = host.__EASYOFFICE_SAVE_PAYLOAD__.collectPageFrame(editor);
+  host.__CONSORSOFFICE_DOC_PAGE_FRAME__.endEdit();
+  const frame = host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectPageFrame(editor);
   assert.deepEqual(frame.footer[0].runs.map((r) => r.field), ["page", "pages", "filename"]);
   const labels = ["페이지 번호", "페이지 수", "파일명"];
   const shown = [...document.querySelectorAll("#icon-toolbar .tb-headerfooter-group .tb-label")].map((el) => el.textContent);
@@ -199,7 +199,7 @@ test("the total-pages and file-name buttons insert their fields, which save as t
 
 test("every sheet's footer copy holds exactly the section's fields, one element per field, from page 1 to the last", async () => {
   const { document, editor, host } = await openDoc("w-hf-copies");
-  const frame = host.__EASYOFFICE_DOC_PAGE_FRAME__;
+  const frame = host.__CONSORSOFFICE_DOC_PAGE_FRAME__;
   const layer = document.createElement("footer");
   layer.className = "doc-page-layer";
   for (let i = 0; i < 4; i += 1) layer.appendChild(Object.assign(document.createElement("i"), { className: "doc-page-sheet" }));
@@ -218,7 +218,7 @@ test("every sheet's footer copy holds exactly the section's fields, one element 
 
 test("PD-249: 3-zone toggle splits header into left/center/right compartments, navigates with Tab, inserts fields into the focused zone, and saves zone alignments", async () => {
   const { document, editor, host, userClick } = await openDoc("w-hf-zones-pd249");
-  const frame = host.__EASYOFFICE_DOC_PAGE_FRAME__;
+  const frame = host.__CONSORSOFFICE_DOC_PAGE_FRAME__;
   userClick(toolbarButton(document, "mod-header"));
   await flushAsyncTurns();
 
@@ -264,7 +264,7 @@ test("PD-249: 3-zone toggle splits header into left/center/right compartments, n
   assert.equal(frame.printCopy("header", 3, 5).dataset.hfZones, "true");
   assert.equal(frame.printCopy("header", 3, 5).querySelector('[data-eo-zone="right"]').textContent, "3");
 
-  const saved = host.__EASYOFFICE_SAVE_PAYLOAD__.collectPageFrame(editor);
+  const saved = host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectPageFrame(editor);
   assert.equal(saved.header.length, 3);
   assert.deepEqual(
     saved.header.map((p) => [p.align, p.runs.map((r) => r.field || r.text).join("")]),
@@ -274,7 +274,7 @@ test("PD-249: 3-zone toggle splits header into left/center/right compartments, n
 
 test("PD-249: first-page and even/odd toggles author distinct slots, step through prev/next/switch-band, render per sheet, and undo cleanly", async () => {
   const { document, editor, host, sandbox, userClick } = await openDoc("w-hf-variants-pd249");
-  const frame = host.__EASYOFFICE_DOC_PAGE_FRAME__;
+  const frame = host.__CONSORSOFFICE_DOC_PAGE_FRAME__;
   userClick(toolbarButton(document, "mod-header"));
   await flushAsyncTurns();
 
@@ -343,7 +343,7 @@ test("PD-249: first-page and even/odd toggles author distinct slots, step throug
   assert.equal(sheets[2].querySelector('.doc-page-hf[data-hf="header"]').textContent, "홀수 머리말");
   assert.equal(sheets[2].querySelector('.doc-page-hf[data-hf="footer"]').textContent, "홀수 꼬리말");
 
-  const saved = host.__EASYOFFICE_SAVE_PAYLOAD__.collectPageFrame(editor);
+  const saved = host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectPageFrame(editor);
   assert.equal(saved.firstPageDifferent, true);
   assert.equal(saved.evenOddDifferent, true);
   assert.equal(saved.firstHeader[0].runs[0].text, "표지 머리말");
@@ -360,8 +360,8 @@ test("PD-249: first-page and even/odd toggles author distinct slots, step throug
 
 test("PD-249: opening a decoded document with sparse 2-zone [center, right] header mounts 3-zone grid and roundtrips without empty left paragraph", async () => {
   const { sandbox } = await createWebUiDom();
-  const cat = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "DOC",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -394,7 +394,7 @@ test("PD-249: opening a decoded document with sparse 2-zone [center, right] head
   };
   const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-hf-open-zones", testIpc });
   await flushAsyncTurns(6);
-  const res = await h.host.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes("sparse-zones.docx", new Uint8Array([80, 75, 3, 4]));
+  const res = await h.host.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes("sparse-zones.docx", new Uint8Array([80, 75, 3, 4]));
   assert.equal(res.ok, true);
   await flushAsyncTurns(6);
 
@@ -407,7 +407,7 @@ test("PD-249: opening a decoded document with sparse 2-zone [center, right] head
   assert.equal(zones[1].textContent, "가운데 제목");
   assert.equal(zones[2].querySelectorAll('.eo-page-field[data-eo-field="page"]').length, 1);
 
-  const saved = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectPageFrame(editor);
+  const saved = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectPageFrame(editor);
   assert.equal(saved.header.length, 2, "blank left compartment omitted from saved paragraphs");
   assert.equal(saved.header[0].align, "center");
   assert.equal(saved.header[1].align, "right");

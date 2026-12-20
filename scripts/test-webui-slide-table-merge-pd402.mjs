@@ -28,7 +28,7 @@ const feedback = (h) => h.document.getElementById("status-command-feedback").tex
 
 test("셀 병합 joins the cells from the clicked cell to the Shift+clicked one and draws one cell with colSpan and rowSpan", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   canvas.addElement({ kind: "table", x: 40, y: 40, w: 400, h: 200, headerRow: false, rows: [["가", "나", "다"], ["라", "", "바"], ["사", "아", "자"]] });
   canvas.selectElement(canvas.getElements()[0].id);
   assert.deepEqual(["table-merge", "table-split"].map((n) => act(h.document, n).querySelector(".md-label").textContent), ["셀 병합", "셀 분할"]);
@@ -59,7 +59,7 @@ test("셀 병합 joins the cells from the clicked cell to the Shift+clicked one 
 
 test("a row or column inserted through a merge grows it and one before it moves it", async () => {
   const h = await openSlide();
-  const span = h.host.__EASYOFFICE_SLIDE_TABLE_SPAN__;
+  const span = h.host.__CONSORSOFFICE_SLIDE_TABLE_SPAN__;
   const m = [{ row: 1, col: 1, rowSpan: 2, colSpan: 2 }];
   assert.deepEqual(span.shiftMerges(m, "row", 1, 1), [{ row: 2, col: 1, rowSpan: 2, colSpan: 2 }]);
   assert.deepEqual(span.shiftMerges(m, "row", 2, 1), [{ row: 1, col: 1, rowSpan: 3, colSpan: 2 }]);
@@ -70,7 +70,7 @@ test("a row or column inserted through a merge grows it and one before it moves 
 
 test("a range that lies outside the table (after an undo shrank it) merges nothing and throws nothing", async () => {
   const h = await openSlide();
-  const { mergeRange } = h.host.__EASYOFFICE_SLIDE_TABLE_SPAN__;
+  const { mergeRange } = h.host.__CONSORSOFFICE_SLIDE_TABLE_SPAN__;
   const rows = [["a", "b"], ["c", "d"]];
   for (const range of [{ r0: 0, c0: 0, r1: 5, c1: 1 }, { r0: 3, c0: 0, r1: 4, c1: 1 }, { r0: -1, c0: 0, r1: 1, c1: 1 }, { r0: 0, c0: 0, r1: 1, c1: 9 }, { r0: 0.5, c0: 0, r1: 1, c1: 1 }, {}, null, undefined]) {
     assert.equal(mergeRange(rows, [], range), null, JSON.stringify(range));
@@ -78,7 +78,7 @@ test("a range that lies outside the table (after an undo shrank it) merges nothi
   assert.equal(mergeRange([], [], { r0: 0, c0: 0, r1: 0, c1: 1 }), null);
   assert.ok(mergeRange(rows, [], { r0: 0, c0: 0, r1: 1, c1: 1 }));
   // The menu command after the table shrank under the clicked cells says so and forgets them.
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   canvas.addElement({ kind: "table", x: 40, y: 40, w: 400, h: 200, headerRow: false, rows: [["가", "나", "다"], ["라", "마", "바"], ["사", "아", "자"]] });
   canvas.selectElement(canvas.getElements()[0].id);
   click(h, 2, 2);
@@ -91,7 +91,7 @@ test("a range that lies outside the table (after an undo shrank it) merges nothi
 
 test("a hostile merge list is cut down to merges that fit and do not overlap", async () => {
   const h = await openSlide();
-  const span = h.host.__EASYOFFICE_SLIDE_TABLE_SPAN__;
+  const span = h.host.__CONSORSOFFICE_SLIDE_TABLE_SPAN__;
   const hostile = [
     { row: 0, col: 0, rowSpan: 2, colSpan: 2 }, { row: 1, col: 1, rowSpan: 2, colSpan: 2 }, { row: 0, col: 2, rowSpan: 1, colSpan: 9 },
     { row: -1, col: 0, rowSpan: 2, colSpan: 2 }, { row: 0, col: 0, rowSpan: 0, colSpan: 5 }, { row: 1.5, col: 0, rowSpan: 2, colSpan: 2 },
@@ -104,7 +104,7 @@ test("a hostile merge list is cut down to merges that fit and do not overlap", a
     span.normalizeMerges([{ row: 0, col: 0, rowSpan: 1, colSpan: 32 }, { row: 0, col: 31, rowSpan: 2, colSpan: 1 }], 2, 32),
     [{ row: 0, col: 0, rowSpan: 1, colSpan: 32 }],
   );
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   canvas.addElement({ kind: "table", x: 40, y: 40, w: 300, h: 150, rows: [["a", "b"], ["c", "d"]], merges: hostile });
   assert.deepEqual(canvas.getElements()[0].merges, [{ row: 0, col: 0, rowSpan: 2, colSpan: 2 }]);
 });

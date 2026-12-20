@@ -44,7 +44,7 @@ test("PD-468: 시트 개체 선택 창(표시/숨기기·모두 표시/숨기기
   const h = await createWorkspaceHarness({ search: "?module=SHEET&win=w-sheet-arrange-pane" });
   await flushAsyncTurns(10);
 
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   layout.setShapes("Sheet1", [makeShape("s1", 40, 20), makeShape("s2", 200, 40)]);
   await flushAsyncTurns(5);
 
@@ -67,11 +67,11 @@ test("PD-468: 시트 개체 선택 창(표시/숨기기·모두 표시/숨기기
   // Close dialog, undo restores visibility in 1 step, then reopen pane
   dlg.close();
   await flushAsyncTurns(5);
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("edit:undo"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("edit:undo"), true);
   await flushAsyncTurns(10);
   assert.equal(layout.objectArrangeOf("Sheet1")?.hiddenIds?.length ?? 0, 0);
   assert.equal(byId(h, "sheet-shape-layer").querySelectorAll(".sheet-shape-card").length, 2);
-  h.host.__EASYOFFICE_SHEET_OBJECT_ARRANGE__.openSelectPane();
+  h.host.__CONSORSOFFICE_SHEET_OBJECT_ARRANGE__.openSelectPane();
   await flushAsyncTurns(5);
 
   // Hide all / Show all
@@ -105,8 +105,8 @@ test("PD-468: 시트 개체 정렬(순서·맞춤·간격·그룹화·회전), �
   const h = await createWorkspaceHarness({ search: "?module=SHEET&win=w-sheet-arrange-ops" });
   await flushAsyncTurns(10);
 
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
-  const arr = h.host.__EASYOFFICE_SHEET_OBJECT_ARRANGE__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
+  const arr = h.host.__CONSORSOFFICE_SHEET_OBJECT_ARRANGE__;
   layout.setShapes("Sheet1", [
     makeShape("s1", 20, 30, 100, 50),
     makeShape("s2", 180, 90, 100, 50),
@@ -116,7 +116,7 @@ test("PD-468: 시트 개체 정렬(순서·맞춤·간격·그룹화·회전), �
 
   // Select all 3 and align left + distribute vertically
   arr.setSelectedIds(["s1", "s2", "s3"]);
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("sheet:obj-align-left"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("sheet:obj-align-left"), true);
   await flushAsyncTurns(10);
   assert.deepEqual(layout.shapesOf("Sheet1").map((s) => s.anchor.leftPx), [20, 20, 20]);
 
@@ -128,13 +128,13 @@ test("PD-468: 시트 개체 정렬(순서·맞춤·간격·그룹화·회전), �
   ]);
   await flushAsyncTurns(5);
   arr.setSelectedIds(["s1", "s2", "s3"]);
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("sheet:obj-distribute-h"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("sheet:obj-distribute-h"), true);
   await flushAsyncTurns(10);
   assert.equal(layout.shapesOf("Sheet1").find((s) => s.id === "s2").anchor.leftPx, 200);
 
   // Group s1 + s2, verify group expansion, ungroup, regroup
   arr.setSelectedIds(["s1", "s2"]);
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("sheet:obj-group"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("sheet:obj-group"), true);
   await flushAsyncTurns(10);
   const groups = layout.objectArrangeOf("Sheet1")?.groups || [];
   assert.equal(groups.length, 1);
@@ -142,20 +142,20 @@ test("PD-468: 시트 개체 정렬(순서·맞춤·간격·그룹화·회전), �
   arr.selectObject("s1");
   assert.deepEqual(arr.getSelectedIds().sort((a, b) => a.localeCompare(b)), ["s1", "s2"]);
 
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("sheet:obj-ungroup"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("sheet:obj-ungroup"), true);
   await flushAsyncTurns(10);
   assert.equal((layout.objectArrangeOf("Sheet1")?.groups || []).length, 0);
 
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("sheet:obj-regroup"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("sheet:obj-regroup"), true);
   await flushAsyncTurns(10);
   assert.equal((layout.objectArrangeOf("Sheet1")?.groups || []).length, 1);
 
   // Rotate right 90° and flip horizontally
   arr.setSelectedIds(["s3"]);
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("sheet:obj-rotate-right"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("sheet:obj-rotate-right"), true);
   await flushAsyncTurns(10);
   assert.equal(layout.shapesOf("Sheet1").find((s) => s.id === "s3").rot, 90);
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("sheet:obj-flip-h"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("sheet:obj-flip-h"), true);
   await flushAsyncTurns(10);
   const s3After = layout.shapesOf("Sheet1").find((s) => s.id === "s3");
   assert.equal(s3After.flipH, true);
@@ -163,12 +163,12 @@ test("PD-468: 시트 개체 정렬(순서·맞춤·간격·그룹화·회전), �
 
   // Z-order bring front / send back
   arr.setSelectedIds(["s1"]);
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("sheet:obj-bring-front"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("sheet:obj-bring-front"), true);
   await flushAsyncTurns(10);
   assert.equal(layout.objectArrangeOf("Sheet1").order.at(-1), "s1");
 
   // Shape dialog gradient fill + rotation
-  h.host.__EASYOFFICE_SHEET_SHAPES__.openShapeDialog(null, "roundRect");
+  h.host.__CONSORSOFFICE_SHEET_SHAPES__.openShapeDialog(null, "roundRect");
   await flushAsyncTurns(5);
   byId(h, "sheet-shape-text").value = "그라데이션";
   byId(h, "sheet-shape-grad-on").checked = true;
@@ -189,7 +189,7 @@ test("PD-468: 시트 개체 정렬(순서·맞춤·간격·그룹화·회전), �
   assert.match(gradCard.style.transform, /scaleY\(-1\)/);
 
   // Select-objects mode toggle + Escape exit
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("sheet:select-objects"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("sheet:select-objects"), true);
   await flushAsyncTurns(5);
   assert.equal(arr.isSelectObjectsMode(), true);
   assert.equal(byId(h, "sheet-viewport").dataset.selectMode, "objects");
@@ -198,7 +198,7 @@ test("PD-468: 시트 개체 정렬(순서·맞춤·간격·그룹화·회전), �
   assert.equal(arr.isSelectObjectsMode(), false);
 
   // Save payload carries objectArrange and gradient/rot fields
-  const sheetsPayload = h.host.__EASYOFFICE_SAVE_PAYLOAD__.buildSheetsPayload(
+  const sheetsPayload = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.buildSheetsPayload(
     ["Sheet1"],
     { Sheet1: {} },
     {},
@@ -224,7 +224,7 @@ test("PD-468: 시트 개체 정렬(순서·맞춤·간격·그룹화·회전), �
   await flushAsyncTurns(5);
   arr.setSelectedIds(["s3"]);
   const rotBefore = layout.shapesOf(activeSheet).find((s) => s.id === "s3").rot;
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("sheet:obj-rotate-right"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("sheet:obj-rotate-right"), true);
   await flushAsyncTurns(10);
   assert.equal(layout.shapesOf(activeSheet).find((s) => s.id === "s3").rot, rotBefore);
 
@@ -241,8 +241,8 @@ test("PD-468 회귀: 도형 대화상자 회전/대칭 초기화 동기화, 차�
   const h = await createWorkspaceHarness({ search: "?module=SHEET&win=w-sheet-arrange-reg" });
   await flushAsyncTurns(10);
 
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
-  const arr = h.host.__EASYOFFICE_SHEET_OBJECT_ARRANGE__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
+  const arr = h.host.__CONSORSOFFICE_SHEET_OBJECT_ARRANGE__;
   layout.setShapes("Sheet1", [
     makeShape("s1", 20, 20, 100, 50),
     makeShape("s2", 150, 20, 100, 50),
@@ -262,13 +262,13 @@ test("PD-468 회귀: 도형 대화상자 회전/대칭 초기화 동기화, 차�
 
   // 1. Rotate + flip via menu, then reset to 0° / unflipped via shape dialog: both shape & objectArrange.transforms must clear!
   arr.setSelectedIds(["s1"]);
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("sheet:obj-rotate-right"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("sheet:obj-rotate-right"), true);
   await flushAsyncTurns(10);
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("sheet:obj-flip-h"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("sheet:obj-flip-h"), true);
   await flushAsyncTurns(10);
   assert.equal(layout.objectArrangeOf("Sheet1")?.transforms?.s1?.flipH, true);
 
-  h.host.__EASYOFFICE_SHEET_SHAPES__.openShapeDialog("s1");
+  h.host.__CONSORSOFFICE_SHEET_SHAPES__.openShapeDialog("s1");
   await flushAsyncTurns(5);
   byId(h, "sheet-shape-rot").value = "0";
   byId(h, "sheet-shape-flip-h").checked = false;
@@ -282,20 +282,20 @@ test("PD-468 회귀: 도형 대화상자 회전/대칭 초기화 동기화, 차�
 
   // 2. Rotating a chart alone must be refused without storing dead chart transform metadata
   arr.setSelectedIds(["chart-1"]);
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("sheet:obj-rotate-right"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("sheet:obj-rotate-right"), true);
   await flushAsyncTurns(10);
   assert.equal(layout.objectArrangeOf("Sheet1")?.transforms?.["chart-1"], undefined, "charts must not accumulate dead transforms");
 
   // 3. Nested groups: deleting s2 dissolves inner group g1 and must also remove dangling g1 from outer group g2
   arr.setSelectedIds(["s1", "s2"]);
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("sheet:obj-group"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("sheet:obj-group"), true);
   await flushAsyncTurns(10);
   arr.setSelectedIds(["s1", "s2", "s3"]);
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("sheet:obj-group"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("sheet:obj-group"), true);
   await flushAsyncTurns(10);
   assert.equal(layout.objectArrangeOf("Sheet1")?.groups?.length, 2);
 
-  await h.host.__EASYOFFICE_SHEET_SHAPES__.deleteShapeById("s2");
+  await h.host.__CONSORSOFFICE_SHEET_SHAPES__.deleteShapeById("s2");
   await flushAsyncTurns(10);
   const groupsAfterDel = layout.objectArrangeOf("Sheet1")?.groups || [];
   for (const g of groupsAfterDel) {
@@ -308,7 +308,7 @@ test("PD-468 회귀: 도형 대화상자 회전/대칭 초기화 동기화, 차�
   assert.ok(!(layout.objectArrangeOf("Sheet1")?.order || []).includes("s2"), "deleted shape id must be pruned from order");
 
   // One undo restores both s2 and its nested group structure
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("edit:undo"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("edit:undo"), true);
   await flushAsyncTurns(10);
   assert.equal(layout.shapesOf("Sheet1").some((s) => s.id === "s2"), true);
   assert.equal(layout.objectArrangeOf("Sheet1")?.groups?.length, 2);
@@ -318,9 +318,9 @@ test("PD-468 회귀: 비동기 큐 연속 명령 보존, __proto__ 변형 키 �
   const h = await createWorkspaceHarness({ search: "?module=SHEET&win=w-sheet-arrange-queue" });
   await flushAsyncTurns(10);
 
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
-  const arr = h.host.__EASYOFFICE_SHEET_OBJECT_ARRANGE__;
-  const objApi = h.host.__EASYOFFICE_SHEET_LAYOUT_OBJECTS__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
+  const arr = h.host.__CONSORSOFFICE_SHEET_OBJECT_ARRANGE__;
+  const objApi = h.host.__CONSORSOFFICE_SHEET_LAYOUT_OBJECTS__;
   layout.setShapes("Sheet1", [makeShape("s1", 40, 40, 100, 50), makeShape("s2", 200, 40, 100, 50)]);
   await flushAsyncTurns(5);
 

@@ -256,7 +256,7 @@ async function runCopilotTurn(
       cursorSeen: Boolean(window.__eoCopilotCursorSeen),
       droppedWarning: window.__eoCopilotDroppedWarning || (fbNow.includes("형식이 맞지 않는 작업") ? fbNow : ""),
       interruptedWarning: window.__eoCopilotInterruptedWarning || (fbNow.includes("코파일럿 편집을 중지했습니다") ? fbNow : ""),
-      realLast: window.__EASYOFFICE_COPILOT_REAL_LAST__ || null,
+      realLast: window.__CONSORSOFFICE_COPILOT_REAL_LAST__ || null,
       statusLabel,
       replyText,
     };
@@ -488,7 +488,7 @@ export async function setupCopilotBase(page, context = {}) {
 export async function interactCopilotBase(page, opts = {}) {
   await runCopilotTurn(page, { prompt: COPILOT_BASE_PROMPT, expectCursor: false, ...opts });
   const outcome = await page.evaluate(() => {
-    const st = window.__EASYOFFICE_BASE_BOARD_HOST__?.getBaseStudio?.()?.getState?.();
+    const st = window.__CONSORSOFFICE_BASE_BOARD_HOST__?.getBaseStudio?.()?.getState?.();
     const tbl = st?.tables?.find((t) => t.id === st.activeTableId) || st?.tables?.[0];
     return {
       groupRows: document.querySelectorAll("#pane-base tr.base-group-row").length,

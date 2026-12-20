@@ -15,7 +15,7 @@ const SLIDE = "#slide-stage-box";
 const td = (ref) => `#pane-sheet td[data-cell="${ref}"]`;
 const th = (col) => `#pane-sheet th[data-col="${col}"]`;
 const setZoom = async (page, percent) => {
-  await page.evaluate((p) => window.__EASYOFFICE_ZOOM__.apply(p), percent);
+  await page.evaluate((p) => window.__CONSORSOFFICE_ZOOM__.apply(p), percent);
   // SLIDE scales its stage alone (the rail and notes stay at 100%); DOC and SHEET zoom the canvas stage.
   await page.waitForFunction((p) => {
     const app = document.getElementById("app");
@@ -65,7 +65,7 @@ async function insertPicture(page, width, height) {
     canvas.height = h;
     canvas.getContext("2d").fillRect(0, 0, w, h);
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
-    window.__EASYOFFICE_DOC_IMAGE_API__.insertImageBytes(new Uint8Array(await blob.arrayBuffer()), "표본.png");
+    window.__CONSORSOFFICE_DOC_IMAGE_API__.insertImageBytes(new Uint8Array(await blob.arrayBuffer()), "표본.png");
   }, [width, height]);
   await page.waitForSelector(`${EDITOR} img.doc-inline-image`);
   await page.click(`${EDITOR} img.doc-inline-image`);
@@ -328,14 +328,14 @@ export const zoomSteps = {
     ["screen zoom 150%: an object follows a drag of the pointer by the same screen distance", async (page) => {
       await setZoom(page, 150);
       await page.waitForTimeout(200);
-      const id = await page.evaluate(() => window.__EASYOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 100, y: 100, w: 400, h: 120, text: "끌기" })?.id);
+      const id = await page.evaluate(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 100, y: 100, w: 400, h: 120, text: "끌기" })?.id);
       const card = `#slide-canvas-layer [data-element-id="${id}"]`;
       await page.waitForSelector(card);
       const box = await boxOf(page, card);
       const stage = await boxOf(page, SLIDE);
-      const slideWidth = await page.evaluate(() => window.__EASYOFFICE_SLIDE_CANVAS__.stageSize().w);
+      const slideWidth = await page.evaluate(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.stageSize().w);
       await dragBy(page, center(box), 60);
-      const moved = await page.evaluate((i) => window.__EASYOFFICE_SLIDE_CANVAS__.getElements().find((e) => e.id === i).x, id);
+      const moved = await page.evaluate((i) => window.__CONSORSOFFICE_SLIDE_CANVAS__.getElements().find((e) => e.id === i).x, id);
       const expected = 100 + 60 * (slideWidth / stage.width);
       near(moved, expected, 4, `the object moved by 60 screen px: x = ${moved}, expected ${expected.toFixed(1)}`);
       near((await boxOf(page, card)).x - box.x, 60, 3, "and it is drawn 60 screen px further");
@@ -344,10 +344,10 @@ export const zoomSteps = {
     ["screen zoom 150%: the rotate handle turns an object to the side the pointer went", async (page) => {
       await setZoom(page, 150);
       await page.waitForTimeout(200);
-      const id = await page.evaluate(() => window.__EASYOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 100, y: 100, w: 400, h: 120, text: "돌리기" })?.id);
+      const id = await page.evaluate(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 100, y: 100, w: 400, h: 120, text: "돌리기" })?.id);
       const card = `#slide-canvas-layer [data-element-id="${id}"]`;
       await page.waitForSelector(card);
-      await page.evaluate((i) => window.__EASYOFFICE_SLIDE_CANVAS__.selectElement(i), id);
+      await page.evaluate((i) => window.__CONSORSOFFICE_SLIDE_CANVAS__.selectElement(i), id);
       await page.waitForSelector(`${card} .slide-el-rotate`);
       const [cx, cy] = center(await boxOf(page, card));
       const grip = center(await boxOf(page, `${card} .slide-el-rotate`));
@@ -355,7 +355,7 @@ export const zoomSteps = {
       await page.mouse.down();
       await page.mouse.move(cx + 200, cy, { steps: 6 });
       await page.mouse.up();
-      const turned = await page.evaluate((i) => window.__EASYOFFICE_SLIDE_CANVAS__.getElements().find((e) => e.id === i).rot, id);
+      const turned = await page.evaluate((i) => window.__CONSORSOFFICE_SLIDE_CANVAS__.getElements().find((e) => e.id === i).rot, id);
       near(turned, 90, 12, "the handle went from above the center to its right");
     }],
 
@@ -363,11 +363,11 @@ export const zoomSteps = {
       await setZoom(page, 150);
       await page.waitForTimeout(200);
       const [a, b] = await page.evaluate(() => {
-        const c = window.__EASYOFFICE_SLIDE_CANVAS__;
+        const c = window.__CONSORSOFFICE_SLIDE_CANVAS__;
         const first = c.addElement({ kind: "textbox", x: 40, y: 30, w: 120, h: 50, text: "가" })?.id;
         const second = c.addElement({ kind: "textbox", x: 340, y: 200, w: 120, h: 50, text: "나" })?.id;
         c.setSelectedIds([]);
-        window.__EASYOFFICE_SLIDE_RUN_ACT__("select-objects");
+        window.__CONSORSOFFICE_SLIDE_RUN_ACT__("select-objects");
         return [first, second];
       });
       const firstBox = await boxOf(page, `#slide-canvas-layer [data-element-id="${a}"]`);
@@ -382,7 +382,7 @@ export const zoomSteps = {
       await page.mouse.down();
       await page.mouse.move(firstBox.x + firstBox.width + 6, firstBox.y + firstBox.height + 6, { steps: 4 });
       await page.mouse.up();
-      const selected = await page.evaluate(() => window.__EASYOFFICE_SLIDE_CANVAS__.getSelectedIds());
+      const selected = await page.evaluate(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.getSelectedIds());
       assert.deepEqual(selected, [a], `zoomed marquee selected [${selected}] instead of only [${a}] (excluding ${b})`);
       await page.keyboard.press("Escape");
     }],

@@ -15,8 +15,8 @@ function createMemoryStorage(initial = {}) {
 
 function spyOnConvertIpc(host) {
   const requests = [];
-  const orig = host.__EASYOFFICE_TEST_IPC__;
-  host.__EASYOFFICE_TEST_IPC__ = async (cmd, payload) => {
+  const orig = host.__CONSORSOFFICE_TEST_IPC__;
+  host.__CONSORSOFFICE_TEST_IPC__ = async (cmd, payload) => {
     if (cmd === "convert_document_format") requests.push(JSON.parse(payload));
     return orig(cmd, payload);
   };
@@ -39,7 +39,7 @@ test("PD-259 BASE shell integration: launch, undo/redo, dirty guard, edit packag
   await flushAsyncTurns(5);
   assert.equal(sandbox.getWindowListenerCount("beforeunload"), 0, "fresh BASE window has no beforeunload guard");
 
-  const baseHost = host.__EASYOFFICE_BASE_BOARD_HOST__;
+  const baseHost = host.__CONSORSOFFICE_BASE_BOARD_HOST__;
   const baseStudio = baseHost.getBaseStudio();
   assert.ok(baseStudio, "baseStudio mounted");
 
@@ -103,7 +103,7 @@ test("PD-259 BASE shell integration: launch, undo/redo, dirty guard, edit packag
   assert.ok(downloads.some((d) => d.download.endsWith(".tsv")), "TSV download triggered");
 
   // Print preview & Copilot context
-  const ppApi = host.__EASYOFFICE_PRINT_PREVIEW__;
+  const ppApi = host.__CONSORSOFFICE_PRINT_PREVIEW__;
   assert.ok(ppApi);
   await ppApi.open();
   await flushAsyncTurns(10);
@@ -134,7 +134,7 @@ test("PD-260 BOARD shell integration: launch, pan/zoom non-dirty, undo/redo, Del
   await flushAsyncTurns(5);
   assert.equal(sandbox.getWindowListenerCount("beforeunload"), 0);
 
-  const boardHost = host.__EASYOFFICE_BASE_BOARD_HOST__;
+  const boardHost = host.__CONSORSOFFICE_BASE_BOARD_HOST__;
   const boardStudio = boardHost.getBoardStudio();
   assert.ok(boardStudio, "boardStudio mounted");
 
@@ -206,7 +206,7 @@ test("PD-260 BOARD shell integration: launch, pan/zoom non-dirty, undo/redo, Del
   userClick(document.getElementById("btn-board-analyze"));
   assert.match(document.getElementById("board-analysis-body").textContent, /전체 요소/);
 
-  const ppApi = host.__EASYOFFICE_PRINT_PREVIEW__;
+  const ppApi = host.__CONSORSOFFICE_PRINT_PREVIEW__;
   await ppApi.open();
   await flushAsyncTurns(10);
   assert.equal(document.getElementById("print-preview-pane").hidden, false);
@@ -225,7 +225,7 @@ test("PD-334 BASE and BOARD isolate their menubars cleanly and keep every shown 
   const checkWindow = async (mod, expectFind, expectReplace, expectClip) => {
     const { document, host, sandbox } = await createWorkspaceHarness({ search: `?module=${mod}&win=w-menu-${mod}` });
     await flushAsyncTurns(10);
-    assert.equal(host.__EASYOFFICE_MENU_KINDS__.menuKindOf(mod), mod);
+    assert.equal(host.__CONSORSOFFICE_MENU_KINDS__.menuKindOf(mod), mod);
     const topMenus = document.querySelectorAll(".studio-menubar > .menu-item").filter(shown).map((el) => el.querySelector(".menu-title").textContent);
     assert.deepEqual(topMenus, ["파일", "편집", "보기", "도구", "도움말"]);
     const grayed = document.querySelectorAll(".md-item[data-studio-menu-cmd]").filter((el) => shown(el) && el.getAttribute("aria-disabled") === "true").map((el) => el.dataset.studioMenuCmd);
@@ -249,7 +249,7 @@ test("PD-334 BASE and BOARD isolate their menubars cleanly and keep every shown 
     await flushAsyncTurns(6);
     assert.equal(document.getElementById("status-zoom-label").textContent, "100%");
     if (mod === "BOARD") {
-      const boardStudio = host.__EASYOFFICE_BASE_BOARD_HOST__.getBoardStudio();
+      const boardStudio = host.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio();
       const slider = document.getElementById("status-zoom-slider");
       assert.equal(slider.min, "25");
       assert.equal(slider.max, "400");
@@ -269,12 +269,12 @@ test("PD-334 BASE and BOARD isolate their menubars cleanly and keep every shown 
   // Switching out of BOARD restores non-BOARD zoom percentage and 50..200 slider bounds
   const { document, host } = await createWorkspaceHarness({ search: "?module=BASE&win=w-board-switch" });
   await flushAsyncTurns(10);
-  host.__EASYOFFICE_ZOOM__.apply(125);
-  document.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("BOARD");
+  host.__CONSORSOFFICE_ZOOM__.apply(125);
+  document.defaultView.__CONSORSOFFICE_ACTIVATE_MODULE__("BOARD");
   await flushAsyncTurns(5);
-  host.__EASYOFFICE_BASE_BOARD_HOST__.getBoardStudio().setZoom(300);
+  host.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio().setZoom(300);
   assert.equal(document.getElementById("status-zoom-label").textContent, "300%");
-  document.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("BASE");
+  document.defaultView.__CONSORSOFFICE_ACTIVATE_MODULE__("BASE");
   await flushAsyncTurns(5);
   assert.equal(document.getElementById("status-zoom-label").textContent, "125%");
   assert.equal(document.getElementById("status-zoom-slider").min, "50");

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 
 async function setTheme(page, mode) {
-  await page.evaluate((m) => window.__EASYOFFICE_THEME__?.setMode?.(m), mode);
+  await page.evaluate((m) => window.__CONSORSOFFICE_THEME__?.setMode?.(m), mode);
   await page.waitForFunction((m) => document.documentElement.dataset.themeEffective === m, mode);
 }
 
@@ -11,7 +11,7 @@ export const copilotPd498Steps = [
     const errors = [];
     page.on("pageerror", (err) => errors.push(err?.message || String(err)));
     await page.evaluate(() => {
-      window.__EASYOFFICE_SHELL_TOKEN__ = "pd498";
+      window.__CONSORSOFFICE_SHELL_TOKEN__ = "pd498";
       const state = {
         activeProvider: "openai",
         activeModel: "gpt-4o",

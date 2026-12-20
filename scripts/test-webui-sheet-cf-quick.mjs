@@ -10,15 +10,15 @@ import { demoHtml } from "./test-support/demo-fixtures.mjs";
 // The conditional formatting submenu (PD-282): the quick dialogs of the cell highlight and top/bottom rules with their live
 // preview, the galleries, clearing rules, and the preview and scope of the rule manager.
 
-const ui = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const ui = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 const source = (name) => fs.readFileSync(ui(name), "utf8");
 
 const env = {};
 loadUiModule(ui("sheet-look.js"), env);
 loadUiModule(ui("sheet-cf-presets.js"), env);
 loadUiModule(ui("sheet-cf-preview.js"), env);
-const P = env.__EASYOFFICE_SHEET_CF_PRESETS__;
-const PV = env.__EASYOFFICE_SHEET_CF_PREVIEW__;
+const P = env.__CONSORSOFFICE_SHEET_CF_PRESETS__;
+const PV = env.__CONSORSOFFICE_SHEET_CF_PREVIEW__;
 
 const box = (text) => {
   const [a, b = a] = text.split(":");
@@ -132,13 +132,13 @@ test("a rule's preview is described without looking at the cells", () => {
 async function pageHarness({ cells = {}, selection = { r1: 2, c1: 2, r2: 5, c2: 3 }, sheetRules = null } = {}) {
   const harness = await createWorkspaceHarness();
   const win = harness.document.defaultView;
-  const rules = win.__EASYOFFICE_SHEET_RULES__;
+  const rules = win.__CONSORSOFFICE_SHEET_RULES__;
   rules.replaceAll(sheetRules || {});
   const pushed = [];
   const opened = [];
   const stored = { Sheet1: cells };
   const state = { selection };
-  const rulesUi = win.__EASYOFFICE_CREATE_SHEET_RULES_UI__({
+  const rulesUi = win.__CONSORSOFFICE_CREATE_SHEET_RULES_UI__({
     document: harness.document,
     sheetDataStore: stored,
     sheetRowCounts: {},
@@ -448,7 +448,7 @@ test("a rule's preview draws its edges as custom properties of the sample", asyn
   assert.deepEqual(PV.previewOf({ t: "cellIs", bd: RED_OUTLINE }, ICON_SETS), { kind: "style", text: "123", bg: "", fg: "", flags: 0, bd: RED_OUTLINE });
   const { doc, win } = await pageHarness();
   const el = doc.createElement("div");
-  win.__EASYOFFICE_SHEET_CF_PREVIEW__.paint(el, { t: "cellIs", bd: { t: RED_EDGE, b: "double:000000" } }, ICON_SETS, () => "");
+  win.__CONSORSOFFICE_SHEET_CF_PREVIEW__.paint(el, { t: "cellIs", bd: { t: RED_EDGE, b: "double:000000" } }, ICON_SETS, () => "");
   const sample = el.querySelector(".cfp-text");
   assert.equal(sample.style.getPropertyValue("--cfp-bt"), "1px solid #ff0000");
   assert.equal(sample.style.getPropertyValue("--cfp-bb"), "3px double var(--color-text)", "black is the theme's text color");
@@ -546,7 +546,7 @@ test("clear-table and clear-pivot enable only inside their ranges and cut only t
       },
     },
   });
-  const layout = win.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = win.__CONSORSOFFICE_SHEET_LAYOUT__;
   layout.setTables("Sheet1", [{ name: "Table1", range: "B2:C4", columns: ["A", "B"] }]);
   layout.setPivots("Sheet1", [{ name: "PivotTable1", sourceSheet: "Sheet1", sourceRange: "A1:B2", location: "E1:F3", fieldNames: ["A", "B"], rowFields: [0] }]);
   const disabledOf = (act) => doc.querySelector(`.md-item[data-sheet-cf="${act}"]`).getAttribute("aria-disabled");
@@ -590,13 +590,13 @@ test("clear-table and clear-pivot enable only inside their ranges and cut only t
 
   // Reused preview nodes must not retain stale data-rtl when repainted with non-RTL / non-bar rules.
   const swatch = doc.createElement("span");
-  win.__EASYOFFICE_SHEET_CF_PREVIEW__.paint(
+  win.__CONSORSOFFICE_SHEET_CF_PREVIEW__.paint(
     swatch,
     { r: "A1", t: "bar", pos: "#638ec6", neg: "#ff555a", dir: "rightToLeft", min: { k: "min" }, max: { k: "max" } },
     [],
   );
   assert.equal(swatch.dataset.rtl, "true");
-  win.__EASYOFFICE_SHEET_CF_PREVIEW__.paint(swatch, { r: "A1", t: "dup", bg: "#ffc7ce" }, []);
+  win.__CONSORSOFFICE_SHEET_CF_PREVIEW__.paint(swatch, { r: "A1", t: "dup", bg: "#ffc7ce" }, []);
   assert.equal(swatch.dataset.rtl, undefined);
 
   layout.replaceAll({});
@@ -679,8 +679,8 @@ function bridgeFormatMenuFocus(doc) {
 
 async function liveSheetHarness({ onRules, onApply, onConvert, model } = {}) {
   const { sandbox: proto } = await createWorkspaceHarness();
-  const cat = proto.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = proto.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = proto.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = proto.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "SHEET",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -720,13 +720,13 @@ async function liveSheetHarness({ onRules, onApply, onConvert, model } = {}) {
   await flushAsyncTurns(8);
   if (model) {
     const bytes = new TextEncoder().encode("EOFIXTURE:" + JSON.stringify(model));
-    const res = await harness.host.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes("live.xlsx", bytes);
+    const res = await harness.host.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes("live.xlsx", bytes);
     assert.equal(res.ok, true);
     await flushAsyncTurns(10);
   }
   const win = harness.document.defaultView;
-  const rules = win.__EASYOFFICE_SHEET_RULES__;
-  const historySizes = () => win.__EASYOFFICE_WORKSPACE_HISTORY__.sizes();
+  const rules = win.__CONSORSOFFICE_SHEET_RULES__;
+  const historySizes = () => win.__CONSORSOFFICE_WORKSPACE_HISTORY__.sizes();
   const tdAt = (ref) => harness.document.querySelector(`#pane-sheet td[data-cell="${ref}"]`);
   const selectRange = (r1, c1, r2, c2) => {
     const start = tdAt(rules.refOf(r1 - 1, c1 - 1));
@@ -844,7 +844,7 @@ test("gallery pointer hover previews bar, scale and icon rules, survives 4px gri
   assert.equal(rules.get("Sheet1").cf.length, 3);
   doc.dispatchEvent({ type: "click", target: tdAt("B2") });
   assert.equal(rules.get("Sheet1").cf.length, 2, "outside click closes menu and reverts preview");
-  win.__EASYOFFICE_CLOSE_MENUS__?.(doc);
+  win.__CONSORSOFFICE_CLOSE_MENUS__?.(doc);
 });
 
 test("gallery keyboard focus previews, submenu Escape and Tab revert, and Enter/Space activate without duplicating", async () => {
@@ -936,9 +936,9 @@ test("gallery keyboard focus previews, submenu Escape and Tab revert, and Enter/
   // Duplicate onMenusClosed registration fires callback only once per close.
   let closeHits = 0;
   const countClose = () => { closeHits += 1; };
-  win.__EASYOFFICE_ON_MENUS_CLOSED__(doc, countClose);
-  win.__EASYOFFICE_ON_MENUS_CLOSED__(doc, countClose);
-  win.__EASYOFFICE_CLOSE_MENUS__(doc);
+  win.__CONSORSOFFICE_ON_MENUS_CLOSED__(doc, countClose);
+  win.__CONSORSOFFICE_ON_MENUS_CLOSED__(doc, countClose);
+  win.__CONSORSOFFICE_CLOSE_MENUS__(doc);
   assert.equal(closeHits, 1);
 });
 
@@ -947,7 +947,7 @@ test("protected sheet denying formatCells blocks hover preview silently and bloc
   const { doc, win, rules, historySizes, userClick } = h;
   rules.replaceAll({});
   await flushAsyncTurns(6);
-  win.__EASYOFFICE_SHEET_LAYOUT__.setProtect("Sheet1", { on: true, deny: ["formatCells"], ranges: [] });
+  win.__CONSORSOFFICE_SHEET_LAYOUT__.setProtect("Sheet1", { on: true, deny: ["formatCells"], ranges: [] });
 
   const tile = doc.querySelector('.cfg-tile[data-sheet-cf="bar-grad-blue"]');
   const alertDlg = doc.getElementById("sheet-protect-alert-dialog");
@@ -964,16 +964,16 @@ test("protected sheet denying formatCells blocks hover preview silently and bloc
   assert.deepEqual(rules.get("Sheet1").cf, []);
   assert.equal(historySizes().undo, 0);
   alertDlg.close();
-  win.__EASYOFFICE_SHEET_LAYOUT__.setProtect("Sheet1", null);
+  win.__CONSORSOFFICE_SHEET_LAYOUT__.setProtect("Sheet1", null);
 });
 
 test("rapid hover-then-revert async syncRules race never paints stale fx or drops session rule sync", async () => {
   const h = await createWorkspaceHarness();
   const doc = h.document;
-  const rules = doc.defaultView.__EASYOFFICE_SHEET_RULES__;
+  const rules = doc.defaultView.__CONSORSOFFICE_SHEET_RULES__;
   const pending = [];
   const sentPayloads = [];
-  const store = doc.defaultView.__EASYOFFICE_CREATE_SHEET_STORE__({
+  const store = doc.defaultView.__CONSORSOFFICE_CREATE_SHEET_STORE__({
     invokeIpc: async (_cmd, payload) => {
       const body = JSON.parse(payload);
       if (body.sessionAction === "open") return { session: "s1" };
@@ -1053,7 +1053,7 @@ test("manual calculation mode still paints gallery CF preview without overwritin
     },
   });
   const { doc, win, tdAt, selectRange, userClick } = h;
-  const calcApi = win.__EASYOFFICE_SHEET_CALC_OPTIONS__;
+  const calcApi = win.__CONSORSOFFICE_SHEET_CALC_OPTIONS__;
   assert.equal(tdAt("B1").textContent, "20");
 
   // Switch to manual calculation mode via menu.
@@ -1146,13 +1146,13 @@ test("hover preview reverts before Ctrl+Z/Ctrl+S/native menu and never resurrect
   assert.deepEqual(rules.get("Sheet1").cf, []);
   tileBarBlue.dispatchEvent({ type: "mouseleave", target: tileBarBlue, relatedTarget: null });
   assert.deepEqual(rules.get("Sheet1").cf, [], "mouseleave after external replaceAll must not resurrect stale rule");
-  win.__EASYOFFICE_CLOSE_MENUS__?.(doc);
+  win.__CONSORSOFFICE_CLOSE_MENUS__?.(doc);
 
   // Native menu command while hovering closes menu and reverts preview before saving/undoing.
   userClick(formatMenu.querySelector(".menu-title"));
   tileBarBlue.dispatchEvent({ type: "mouseenter", target: tileBarBlue });
   assert.equal(rules.get("Sheet1").cf.length, 1);
-  win.__EASYOFFICE_NATIVE_MENU__("file:save");
+  win.__CONSORSOFFICE_NATIVE_MENU__("file:save");
   await flushAsyncTurns(10);
   assert.equal(Boolean(doc.querySelector(".menu-item.open")), false);
   assert.deepEqual(rules.get("Sheet1").cf, []);
@@ -1170,13 +1170,13 @@ test("48ms gap timer, non-CF format items, menu-keyboard outside click, and sync
   const formatMenu = doc.querySelector('.menu-item[data-menu="format"]');
   const editMenu = doc.querySelector('.menu-item[data-menu="edit"]');
 
-  // Pending 48ms timer + __EASYOFFICE_CLOSE_MENUS__ (window-bridge path): reverts immediately & timer becomes no-op.
+  // Pending 48ms timer + __CONSORSOFFICE_CLOSE_MENUS__ (window-bridge path): reverts immediately & timer becomes no-op.
   userClick(formatMenu.querySelector(".menu-title"));
   tileBarBlue.dispatchEvent({ type: "mouseenter", target: tileBarBlue });
   assert.equal(rules.get("Sheet1").cf.length, 1);
   tileBarBlue.dispatchEvent({ type: "mouseleave", target: tileBarBlue, relatedTarget: barPanel });
   assert.equal(rules.get("Sheet1").cf.length, 1);
-  win.__EASYOFFICE_CLOSE_MENUS__?.(doc);
+  win.__CONSORSOFFICE_CLOSE_MENUS__?.(doc);
   assert.deepEqual(rules.get("Sheet1").cf, []);
   advanceTimers(60);
   assert.deepEqual(rules.get("Sheet1").cf, []);
@@ -1214,7 +1214,7 @@ test("48ms gap timer, non-CF format items, menu-keyboard outside click, and sync
   assert.deepEqual(rules.get("Sheet1").cf, [], "non-CF format item focusin reverts hover");
 
   // Outside click closes menu even when .open was added without createMenuKeyboard.open().
-  win.__EASYOFFICE_CLOSE_MENUS__?.(doc);
+  win.__CONSORSOFFICE_CLOSE_MENUS__?.(doc);
   formatMenu.classList.add("open");
   tileBarBlue.dispatchEvent({ type: "mouseenter", target: tileBarBlue });
   assert.equal(rules.get("Sheet1").cf.length, 1);
@@ -1226,10 +1226,10 @@ test("48ms gap timer, non-CF format items, menu-keyboard outside click, and sync
 test("syncRules synchronous throw clears rulesPending and non-empty before.cf recovers cleanly from race", async () => {
   const h = await createWorkspaceHarness();
   const doc = h.document;
-  const rules = doc.defaultView.__EASYOFFICE_SHEET_RULES__;
+  const rules = doc.defaultView.__CONSORSOFFICE_SHEET_RULES__;
   let throwSync = true;
   const pending = [];
-  const store = doc.defaultView.__EASYOFFICE_CREATE_SHEET_STORE__({
+  const store = doc.defaultView.__CONSORSOFFICE_CREATE_SHEET_STORE__({
     invokeIpc: (_cmd, payload) => {
       const body = JSON.parse(payload);
       if (body.sessionAction === "open") return Promise.resolve({ session: "s1" });

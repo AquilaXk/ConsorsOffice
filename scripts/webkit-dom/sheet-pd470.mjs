@@ -35,7 +35,7 @@ export const sheetPd470Steps = [
 
     // 2. Page Background
     const bgOk = await page.evaluate(
-      (b64) => window.__EASYOFFICE_SHEET_BG__.setBackground("Sheet1", { mime: "image/png", data: b64 }),
+      (b64) => window.__CONSORSOFFICE_SHEET_BG__.setBackground("Sheet1", { mime: "image/png", data: b64 }),
       TINY_PNG_B64
     );
     assert.equal(bgOk.ok, true);
@@ -45,7 +45,7 @@ export const sheetPd470Steps = [
 
     // 3. Equation insertion (OMML -> MathML inside floating shape card)
     const eqRes = await page.evaluate(
-      (omml) => window.__EASYOFFICE_SHEET_EQUATION__.insertEquationOmml(omml, "a/b"),
+      (omml) => window.__CONSORSOFFICE_SHEET_EQUATION__.insertEquationOmml(omml, "a/b"),
       SAMPLE_OMML
     );
     assert.equal(eqRes.ok, true);
@@ -56,11 +56,11 @@ export const sheetPd470Steps = [
     await page.waitForSelector("#sheet-theme-dialog[open]");
     await page.selectOption("#sheet-theme-preset", "facet");
     await page.click("#btn-sheet-theme-ok");
-    await page.waitForFunction(() => window.__EASYOFFICE_SHEET_TABLE_STYLE__.themeColors()[4] === "90c226");
-    const fontAfter = await page.evaluate(() => window.__EASYOFFICE_SHEET_DEFAULT_FONT__.get()?.name);
+    await page.waitForFunction(() => window.__CONSORSOFFICE_SHEET_TABLE_STYLE__.themeColors()[4] === "90c226");
+    const fontAfter = await page.evaluate(() => window.__CONSORSOFFICE_SHEET_DEFAULT_FONT__.get()?.name);
     assert.equal(fontAfter, "Noto Sans KR");
-    await page.evaluate(() => window.__EASYOFFICE_NATIVE_MENU__("edit:undo"));
-    await page.waitForFunction(() => window.__EASYOFFICE_SHEET_TABLE_STYLE__.getTheme() === null);
+    await page.evaluate(() => window.__CONSORSOFFICE_NATIVE_MENU__("edit:undo"));
+    await page.waitForFunction(() => window.__CONSORSOFFICE_SHEET_TABLE_STYLE__.getTheme() === null);
   }],
 
   ["피벗 차트·예측 시트·데이터 분석: live Rust engine evaluation and charts in WebKit (PD-470)", async (page) => {
@@ -131,7 +131,7 @@ export const sheetPd470Steps = [
     // 6. Pivot Chart linked to a PivotTable
     await page.click('.sheet-tab-btn[data-sheet-tab="Sheet1"]');
     await page.evaluate(() => {
-      window.__EASYOFFICE_SHEET_LAYOUT__.setPivots("Sheet1", [
+      window.__CONSORSOFFICE_SHEET_LAYOUT__.setPivots("Sheet1", [
         {
           name: "PivotTable1",
           cacheId: 1,
@@ -212,8 +212,8 @@ export const sheetPd470Steps = [
     });
     assert.deepEqual(await readMerge(), { options: ["Sheet2"], value: "Sheet2", label: "Sheet2 (0개)", menu: ["Sheet2"] });
     await page.evaluate(() => {
-      const orig = window.__EASYOFFICE_INVOKE_BACKEND__;
-      window.__EASYOFFICE_INVOKE_BACKEND__ = async (cmd, payload) => {
+      const orig = window.__CONSORSOFFICE_INVOKE_BACKEND__;
+      window.__CONSORSOFFICE_INVOKE_BACKEND__ = async (cmd, payload) => {
         if (cmd === "convert_document_format") {
           const body = JSON.parse(payload);
           if (body.fileName === "two.ods") {

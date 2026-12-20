@@ -101,7 +101,7 @@ test("SHEET 레이아웃 맞춤·페이지 순서: 너비·높이·배율을 pag
   const h = await openSheet("w-sheet-identical-scale");
   await openTab(h, "layout");
   const d = h.document;
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   const fitW = d.getElementById("sheet-layout-fit-width");
   const fitH = d.getElementById("sheet-layout-fit-height");
   const scale = d.getElementById("sheet-layout-scale");
@@ -148,7 +148,7 @@ test("SHEET 수식 탭: 함수 범주 12종·계산 옵션 메뉴·지금 계산
   assert.deepEqual([...menu.querySelectorAll(".md-label")].map((n) => n.textContent), ["자동", "데이터 테이블을 제외한 자동", "수동"]);
   h.userClick(menu.querySelector('[data-calc-option="manual"]'));
   await flushAsyncTurns(8);
-  assert.equal(h.host.__EASYOFFICE_SHEET_CALC_OPTIONS__.mode(), "manual");
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_CALC_OPTIONS__.mode(), "manual");
 });
 
 test("SHEET 데이터 탭: 연결 4종·정렬/필터·유효성·윤곽과 초기 비활성(필터·윤곽)", async () => {
@@ -250,7 +250,7 @@ test("SHEET 펜 탭: 잉크 레이어·도구·색·두께·표시·올가미·�
   assert.equal(ribbon(d, "모두 지우기").disabled, true);
   h.userClick(ribbon(d, "펜"));
   await flushAsyncTurns(4);
-  const api = h.host.__EASYOFFICE_SHEET_PEN__;
+  const api = h.host.__CONSORSOFFICE_SHEET_PEN__;
   assert.equal(api.state.tool, "felt");
   const layer = d.getElementById("sheet-ink-layer");
   assert.ok(layer, "시트 잉크 레이어");
@@ -291,7 +291,7 @@ test("SHEET 펜 탭: 잉크 레이어·도구·색·두께·표시·올가미·�
 test("SHEET AI 도구 탭: 번역만 두고 로컬 사전으로 활성 셀을 바꾼다", async () => {
   const h = await openSheet("w-sheet-identical-ai");
   const d = h.document;
-  await h.host.__EASYOFFICE_SHEET_CONTROLLER__.applyCellEdits([{ ref: "A1", value: "안녕하세요", formula: "" }], "test");
+  await h.host.__CONSORSOFFICE_SHEET_CONTROLLER__.applyCellEdits([{ ref: "A1", value: "안녕하세요", formula: "" }], "test");
   await flushAsyncTurns(8);
   await openTab(h, "ai");
   assert.deepEqual(labels(d), ["번역"]);

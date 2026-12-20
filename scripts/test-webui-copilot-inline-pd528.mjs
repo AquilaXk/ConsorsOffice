@@ -20,8 +20,8 @@ async function openHarness({ flavor = "", run = () => ({ status: "ok", mode: "ed
         seen.push(parsed);
         if (parsed.action === "copilot_run") return run(parsed, seen);
       }
-      const cat = harness.sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-      const offline = harness.sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+      const cat = harness.sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+      const offline = harness.sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
         getActiveModule: () => harness.document.getElementById("app")?.dataset?.module || "DOC",
         ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
         ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -37,7 +37,7 @@ async function openHarness({ flavor = "", run = () => ({ status: "ok", mode: "ed
   if (flavor) {
     const editor = document.getElementById("doc-editor");
     if (editor) editor.dataset.eoDocFlavor = flavor;
-    harness.host.__EASYOFFICE_PAGES_UI__?.sync?.("DOC");
+    harness.host.__CONSORSOFFICE_PAGES_UI__?.sync?.("DOC");
   }
   // Configure local Ollama model once so turns dispatch to testIpc without opening settings.
   userClick(document.getElementById("btn-copilot-toggle"));
@@ -98,8 +98,8 @@ function setSelectionRange(host, document, range) {
 
 test("trigger matcher accepts start-of-line and whitespace prefixes while rejecting URLs and emails", () => {
   const env = {};
-  loadUiModule(fileURLToPath(new URL("../crates/easyoffice-app/ui/copilot-mentions.js", import.meta.url)), env);
-  const { findTriggerMatch } = env.__EASYOFFICE_COPILOT_MENTIONS__;
+  loadUiModule(fileURLToPath(new URL("../crates/consorsoffice-app/ui/copilot-mentions.js", import.meta.url)), env);
+  const { findTriggerMatch } = env.__CONSORSOFFICE_COPILOT_MENTIONS__;
 
   assert.deepEqual(findTriggerMatch("/", "/"), { start: 0, end: 1, query: "", raw: "/" });
   assert.deepEqual(findTriggerMatch("앞 문장 /요약", "/"), { start: 5, end: 8, query: "요약", raw: "/요약" });
@@ -308,8 +308,8 @@ test("@ context mentions attach document/selection/file context with fail-closed
 
   // Fail-closed file validation unit checks.
   const env = {};
-  loadUiModule(fileURLToPath(new URL("../crates/easyoffice-app/ui/copilot-mentions.js", import.meta.url)), env);
-  const { readTextFileBounded } = env.__EASYOFFICE_COPILOT_MENTIONS__;
+  loadUiModule(fileURLToPath(new URL("../crates/consorsoffice-app/ui/copilot-mentions.js", import.meta.url)), env);
+  const { readTextFileBounded } = env.__CONSORSOFFICE_COPILOT_MENTIONS__;
   const okFile = await readTextFileBounded({ name: "memo.md", size: 12, text: async () => "메모 본문" });
   assert.equal(okFile.ok, true);
   assert.equal(okFile.mention.kind, "file");
@@ -386,10 +386,10 @@ test("Pages mode exposes flavor, save-loss items, and dedicated shortcuts withou
 
   // Toggling flavor via pages-ui sync updates Pages badge immediately without extra clicks.
   delete editor.dataset.eoDocFlavor;
-  host.__EASYOFFICE_PAGES_UI__?.sync?.("DOC");
+  host.__CONSORSOFFICE_PAGES_UI__?.sync?.("DOC");
   assert.equal(pagesRow.hidden, true, "pages-ui sync hides Pages badge when flavor clears");
   editor.dataset.eoDocFlavor = "pages";
-  host.__EASYOFFICE_PAGES_UI__?.sync?.("DOC");
+  host.__CONSORSOFFICE_PAGES_UI__?.sync?.("DOC");
   assert.equal(pagesRow.hidden, false, "pages-ui sync restores Pages badge immediately");
 
   // Pages shortcut isolation: Ctrl+Alt+K opens inline edit with Pages badge, while Ctrl+Shift+K stays 주석 추가.

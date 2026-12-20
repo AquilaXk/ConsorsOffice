@@ -7,8 +7,8 @@ import { open, answer } from "./test-support/copilot-open.mjs";
 
 async function sheetWithTwoTables() {
   const h = await open({ module: "SHEET", run: () => answer([]) });
-  const ops = h.host.__EASYOFFICE_COPILOT_SHEET_OPS__;
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const ops = h.host.__CONSORSOFFICE_COPILOT_SHEET_OPS__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   const sheetName = "표 시트";
   const store = { [sheetName]: Object.create(null) };
   const rows = { [sheetName]: 12 };

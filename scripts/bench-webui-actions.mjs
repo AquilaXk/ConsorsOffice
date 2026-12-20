@@ -45,12 +45,12 @@ export async function stageFile(cdp, file) {
 
 /** Opens the staged bytes through the workspace entry point (the same one the picker and drop use). */
 export function openStaged(cdp, name, frames) {
-  return cdp.evalJs(`(async () => { const r = await window.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes(${JSON.stringify(name)}, window.__staged); await ${frames(2)}; return JSON.stringify(r); })()`);
+  return cdp.evalJs(`(async () => { const r = await window.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes(${JSON.stringify(name)}, window.__staged); await ${frames(2)}; return JSON.stringify(r); })()`);
 }
 
 /** Runs the menu command whose ribbon-catalog id is `commandId` for the module. */
 export function runCommand(cdp, mod, commandId) {
-  return cdp.evalJs(`(() => { const cat = window.__EASYOFFICE_RIBBON_CATALOG__; const el = [...document.querySelectorAll(".md-item[data-studio-menu-cmd]")].find((e) => cat.resolveMenuCommand(e.dataset.studioMenuCmd, ${JSON.stringify(mod)}) === ${JSON.stringify(commandId)}); if (!el) return "missing"; el.click(); return "ok"; })()`);
+  return cdp.evalJs(`(() => { const cat = window.__CONSORSOFFICE_RIBBON_CATALOG__; const el = [...document.querySelectorAll(".md-item[data-studio-menu-cmd]")].find((e) => cat.resolveMenuCommand(e.dataset.studioMenuCmd, ${JSON.stringify(mod)}) === ${JSON.stringify(commandId)}); if (!el) return "missing"; el.click(); return "ok"; })()`);
 }
 
 /** Self time per function of one step, from the sampling profiler (top `limit` rows). */

@@ -8,7 +8,7 @@ import { studioItem, switchModule } from "./test-support/modules.mjs";
 // PD-449: the layouts 비교·제목만·캡션 있는 콘텐츠·캡션 있는 그림, 다시 그룹, 텍스트 방향·텍스트 맞춤, 메모 삭제·이전·다음·표시 and
 // 컬러/회색조 보기 of the slide editor.
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 
 async function openSlide() {
   const h = await createWorkspaceHarness({ search: "?module=SLIDE&win=w-slide-pd449" });
@@ -20,7 +20,7 @@ async function openSlide() {
 
 const byText = (p, q) => p.localeCompare(q);
 const $ = (document, id) => document.getElementById(id);
-const run = (h, name) => h.host.__EASYOFFICE_SLIDE_RUN_ACT__(name);
+const run = (h, name) => h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__(name);
 const status = (h) => $(h.document, "status-command-feedback").textContent;
 const item = (document, name) => {
   const found = document.querySelector(`#menu-bar [data-slide-act="${name}"]`);
@@ -68,8 +68,8 @@ test("each new layout is set on the active slide, checked in the menu and undone
 
 test("the placeholder boxes of the new layouts are the standard ones and a layout name from a file is checked", async () => {
   const h = await openSlide();
-  const codec = h.host.__EASYOFFICE_SLIDE_CANVAS_CODEC__;
-  const boxes = h.host.__EASYOFFICE_SLIDE_RESET_RULES__;
+  const codec = h.host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__;
+  const boxes = h.host.__CONSORSOFFICE_SLIDE_RESET_RULES__;
   assert.deepEqual(Object.keys(boxes.LAYOUT_BOXES).sort((a, b) => a.localeCompare(b)), ["blank", "comparison", "contentWithCaption", "pictureWithCaption", "sectionHeader", "titleAndContent", "titleOnly", "titleSlide", "twoColumn"]);
   const right = boxes.placeholderRect("comparison", "body", 1, { w: 960, h: 540 });
   const left = boxes.placeholderRect("comparison", "body", 0, { w: 960, h: 540 });
@@ -79,7 +79,7 @@ test("the placeholder boxes of the new layouts are the standard ones and a layou
 
 test("다시 그룹 ties the objects of the last 그룹 해제 again, and not what moved on or is not selected", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   for (let i = 0; i < 3; i += 1) add(canvas, { x: 40 + i * 120, text: "개체" + i });
   const [a, b, c] = canvas.getElements().map((e) => e.id);
   run(h, "regroup");
@@ -108,7 +108,7 @@ test("다시 그룹 ties the objects of the last 그룹 해제 again, and not wh
 
 test("다시 그룹 does not tie members that went into another group in the meantime", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   for (let i = 0; i < 3; i += 1) add(canvas, { x: 40 + i * 120 });
   const [a, b, c] = canvas.getElements().map((e) => e.id);
   canvas.setSelectedIds([a, b]);
@@ -124,7 +124,7 @@ test("다시 그룹 does not tie members that went into another group in the mea
 
 test("텍스트 방향 and 텍스트 맞춤 set the selected text boxes and shapes in one undo step and are drawn", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   add(canvas);
   add(canvas, { y: 140, text: "둘" });
   canvas.addElement({ kind: "shape", shapeType: "rect", x: 40, y: 260, w: 200, h: 80, text: "도형" });
@@ -156,7 +156,7 @@ test("텍스트 방향 and 텍스트 맞춤 set the selected text boxes and shap
 
 test("텍스트 방향 and 텍스트 맞춤 take only the names of the lists", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   add(canvas);
   canvas.selectElement(canvas.getElements()[0].id);
   for (const hostile of ["text-dir:", "text-dir:vert", "text-dir:__proto__", "text-dir:Rotate90", "text-anchor:", "text-anchor:center", "text-anchor:constructor"]) {
@@ -164,7 +164,7 @@ test("텍스트 방향 and 텍스트 맞춤 take only the names of the lists", a
   }
   assert.equal(canvas.getElements()[0].textDir, undefined);
   assert.equal(canvas.getElements()[0].textAnchor, undefined);
-  const fx = h.host.__EASYOFFICE_SLIDE_FX__;
+  const fx = h.host.__CONSORSOFFICE_SLIDE_FX__;
   for (const [dir, anchor] of [["vert", "ctr"], ["", ""], [7, {}], ["__proto__", "constructor"], ["toString", "hasOwnProperty"]]) {
     const out = fx.normalize({ textDir: dir, textAnchor: anchor }, "textbox");
     assert.equal(out.textDir, undefined, String(dir));
@@ -176,15 +176,15 @@ test("텍스트 방향 and 텍스트 맞춤 take only the names of the lists", a
 
 test("메모: 새 메모 adds, 이전 and 다음 step through the deck, 삭제 removes, 메모 표시 lists the slide's comments", async () => {
   const h = await openSlide();
-  const notes = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const notes = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   await addSlide(h);
   await addSlide(h);
-  const studio = h.host.__EASYOFFICE_SLIDE_STUDIO__ ?? null;
-  const deck = h.host.__EASYOFFICE_OFFICE_PRINT__.slideDeckState;
+  const studio = h.host.__CONSORSOFFICE_SLIDE_STUDIO__ ?? null;
+  const deck = h.host.__CONSORSOFFICE_OFFICE_PRINT__.slideDeckState;
   const activeSlideIndex = () => [...h.document.querySelectorAll("#slide-thumb-list .slide-thumb")].findIndex((b) => b.classList.contains("active"));
   assert.equal(deck.length, 3);
   assert.ok(notes);
-  const api = h.host.__EASYOFFICE_SLIDE_COMMENTS__;
+  const api = h.host.__CONSORSOFFICE_SLIDE_COMMENTS__;
   assert.ok(api && studio === null);
   // Comments are added through the 새 메모 dialog of the word processor, as the user does.
   const newMemo = async (text, slideIdx) => {
@@ -242,7 +242,7 @@ test("메모: 새 메모 adds, 이전 and 다음 step through the deck, 삭제 r
 test("the comments of a slide are what the file engine takes: bounded, well formed and one line of author", () => {
   const env = {};
   loadUiModule(UI("slide-comments.js"), env);
-  const { normalize, MAX_SLIDE_COMMENTS, MAX_TEXT_BYTES } = env.__EASYOFFICE_SLIDE_COMMENTS__;
+  const { normalize, MAX_SLIDE_COMMENTS, MAX_TEXT_BYTES } = env.__CONSORSOFFICE_SLIDE_COMMENTS__;
   const ok = { author: "김", text: "내용", date: "2026-12-04T10:30:00" };
   assert.deepEqual(normalize([ok]), [ok]);
   assert.deepEqual(normalize([{ ...ok, date: "2026-12-04T10:30:00.123" }])[0].date, "2026-12-04T10:30:00.123");
@@ -262,7 +262,7 @@ test("the comments of a slide are what the file engine takes: bounded, well form
 
 test("컬러/회색조 changes how the slide is shown and nothing in the deck", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   add(canvas, { fill: "FF0000" });
   const before = JSON.stringify(canvas.getElements());
   const pane = $(h.document, "pane-slide");

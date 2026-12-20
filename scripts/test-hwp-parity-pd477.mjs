@@ -130,7 +130,7 @@ test("hwp-session save hook refreshes %pat $F on Save As rename and rewrites tra
       return {};
     },
   };
-  const session = h.host.__EASYOFFICE_CREATE_HWP_SESSION__({
+  const session = h.host.__CONSORSOFFICE_CREATE_HWP_SESSION__({
     document: h.document,
     hwpHost: fakeHost,
     env: h.host,
@@ -190,7 +190,7 @@ test("hwp-session importPdfFromBytes validates PDF magic/bounds, converts pdf->h
     changeListener = fn;
     return () => {};
   };
-  const session = h.host.__EASYOFFICE_CREATE_HWP_SESSION__({
+  const session = h.host.__CONSORSOFFICE_CREATE_HWP_SESSION__({
     document: h.document,
     hwpHost: fakeHost,
     env: h.host,
@@ -266,7 +266,7 @@ test("hwp-session surfaces Save As %pat $F in-place rewrite failure instead of s
       return {};
     },
   };
-  const session = h.host.__EASYOFFICE_CREATE_HWP_SESSION__({
+  const session = h.host.__CONSORSOFFICE_CREATE_HWP_SESSION__({
     document: h.document,
     hwpHost: fakeHost,
     env: h.host,
@@ -305,7 +305,7 @@ test("hwp-session surfaces Save As %pat $F in-place rewrite failure instead of s
   assert.equal(session.isDirty(), true);
 
   // Thrown error during in-place rewrite must still fail closed AND preserve the thrown reason.
-  const throwingSession = h.host.__EASYOFFICE_CREATE_HWP_SESSION__({
+  const throwingSession = h.host.__CONSORSOFFICE_CREATE_HWP_SESSION__({
     document: h.document,
     hwpHost: fakeHost,
     env: h.host,

@@ -9,10 +9,10 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 // 삽입 > 스파크라인 (PD-406): the picture of each kind (the geometry of the adapted renderers), the groups and their edits, and the sheet
 // window's dialog, bar and cells.
 
-const ui = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const ui = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 const env = {};
 for (const file of ["sheet-utils.js", "sheet-refs.js", "sheet-names.js", "sheet-spark-svg.js", "sheet-spark-store.js", "sheet-spark-paint.js"]) loadUiModule(ui(file), env);
-const { __EASYOFFICE_SHEET_SPARK_SVG__: svg, __EASYOFFICE_SHEET_SPARK_STORE__: store, __EASYOFFICE_SHEET_SPARK__: painter } = env;
+const { __CONSORSOFFICE_SHEET_SPARK_SVG__: svg, __CONSORSOFFICE_SHEET_SPARK_STORE__: store, __CONSORSOFFICE_SHEET_SPARK__: painter } = env;
 
 const COLORS = { series: "112233", negative: "aa0000", axis: "000000", markers: "00aa00", first: "0000aa", last: "aa00aa", high: "ffaa00", low: "00aaff" };
 const spec = (extra) => ({ kind: "line", values: [1, 2, 3], width: 22, height: 12, weight: 0.75, empty: "zero", min: null, max: null, colors: COLORS, ...extra });
@@ -257,7 +257,7 @@ async function fill(h, rows, top = 1) {
   for (let r = 0; r < rows.length; r += 1) for (let c = 0; c < rows[r].length; c += 1) if (rows[r][c] !== "") await type(h, String.fromCharCode(65 + c) + (top + r), rows[r][c]);
 }
 const sparkOf = (h, ref) => cellAt(h, ref).style.getPropertyValue("--spark-image");
-const layout = (h) => h.host.__EASYOFFICE_SHEET_LAYOUT__;
+const layout = (h) => h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
 async function make(h, kind, data, place) {
   await act(h, kind);
   assert.equal(get(h, "sheet-spark-dialog").open, true);

@@ -8,8 +8,8 @@ import { readText } from "./test-support/read-text.mjs";
 // Paragraph-level controls of the style bar (alignment, line spacing, lists, styles) act on the
 // paragraphs the selection touches and the saved blocks carry the result.
 
-const UI_DIR = new URL("../crates/easyoffice-app/ui/", import.meta.url);
-const saved = (h) => h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
+const UI_DIR = new URL("../crates/consorsoffice-app/ui/", import.meta.url);
+const saved = (h) => h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
 const select = async (h, range) => {
   h.selection.addRange(range);
   h.document.dispatchEvent({ type: "selectionchange" });
@@ -178,7 +178,7 @@ test("PD-366: 줄 간격 옵션… opens the 단락 dialog with the paragraph's 
   assert.equal(a.style.lineHeight, "2.00");
   assert.equal(a.dataset.eoLineKind, undefined);
 
-  h.host.__EASYOFFICE_DOC_LINE_SPACING__.writeSpecial(a, "between", 120);
+  h.host.__CONSORSOFFICE_DOC_LINE_SPACING__.writeSpecial(a, "between", 120);
   await selectAcross(h, a, a);
   pickLine(h, "options");
   assert.deepEqual([kind.value, value.value], ["oneHalf", ""], "Word has no 줄 사이: the dialog shows the equal multiple");
@@ -186,7 +186,7 @@ test("PD-366: 줄 간격 옵션… opens the 단락 dialog with the paragraph's 
 
 test("PD-366: a decoded 최소·고정·줄 사이 paragraph keeps its kind through open and save, and hostile kinds are ignored", async () => {
   const h = await createRunHarness([p("가")]);
-  const lineKinds = h.host.__EASYOFFICE_DOC_LINE_SPACING__;
+  const lineKinds = h.host.__CONSORSOFFICE_DOC_LINE_SPACING__;
   const spec = () => ({ style: {}, data: {} });
   for (const [json, kind, twips, css] of [
     [{ lineSpacingKind: "exact", lineSpacingTwips: 360 }, "exact", "360", "24px"],
@@ -221,7 +221,7 @@ test("PD-366: a decoded 최소·고정·줄 사이 paragraph keeps its kind thro
 
 test("PD-367: a decoded run keeps its letter spacing in twips and hostile values are dropped", async () => {
   const h = await createRunHarness([p("가")]);
-  const R = h.host.__EASYOFFICE_DOC_RUNS__;
+  const R = h.host.__CONSORSOFFICE_DOC_RUNS__;
   assert.equal(R.fromModelRun({ letterSpacingTwips: 60 }).spacing, 60);
   assert.equal(R.fromModelRun({ letterSpacingTwips: -24 }).spacing, -24);
   for (const bad of [31681, -31681, 1.5, "넓게", NaN, Infinity, 0]) {
@@ -450,7 +450,7 @@ test("saving keeps an empty paragraph and a line break inside a paragraph or lis
 
 test("the sheets payload keeps the spaces around a cell's text", async () => {
   const h = await createRunHarness([p("본문")]);
-  const sheets = h.host.__EASYOFFICE_SAVE_PAYLOAD__.buildSheetsPayload(["S"], {
+  const sheets = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.buildSheetsPayload(["S"], {
     S: { A1: { value: "  들여쓰기 " }, A2: { value: " " }, A3: { value: "", formula: "=A1 " } },
   });
   assert.deepEqual(sheets[0].cells, [

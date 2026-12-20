@@ -32,8 +32,8 @@ async function open() {
   await flushAsyncTurns();
   const model = { sheets: [{ name: SHEET, cells: Object.entries(CELLS).map(([ref, raw]) => ({ ref, raw })) }] };
   await pickFile(h.document, makeFixtureFile("이동.xlsx", model));
-  h.layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
-  h.utils = h.host.__EASYOFFICE_SHEET_GRID_UTILS__;
+  h.layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
+  h.utils = h.host.__CONSORSOFFICE_SHEET_GRID_UTILS__;
   h.go("A1");
   return h;
 }

@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, "..");
-export const DEFAULT_BUNDLE_DIR = path.join(REPO, "crates/easyoffice-app/ui/hwp-studio");
+export const DEFAULT_BUNDLE_DIR = path.join(REPO, "crates/consorsoffice-app/ui/hwp-studio");
 export const ASSET_MANIFEST = "asset-manifest.json";
 /** Size budget for everything except fonts/ (the bundled fonts are accounted separately). */
 export const BUDGET_BYTES = 20 * 1024 * 1024;

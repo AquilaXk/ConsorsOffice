@@ -8,7 +8,7 @@ import { scannedWork } from "./test-support/scanned-work.mjs";
 
 test("containsTemplateToken keeps its meaning and scans unclosed openers in linear time", async () => {
   const { host } = await createWorkspaceHarness({ search: "?module=DOC&win=w-pd262-token" });
-  const has = host.__EASYOFFICE_LAYOUT_LINT__.containsTemplateToken;
+  const has = host.__CONSORSOFFICE_LAYOUT_LINT__.containsTemplateToken;
   assert.equal(typeof has, "function");
 
   assert.equal(has("앞 {{날짜}} 뒤"), true);

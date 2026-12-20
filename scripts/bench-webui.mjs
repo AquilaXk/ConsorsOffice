@@ -21,7 +21,7 @@ const COLS = Number(args.cols || 20);
 const PARAS = Number(args.paras || 10000);
 const SLIDES = Number(args.slides || 300);
 const ONLY = new Set(String(args.only || "sheet,doc,slide,common").split(","));
-const UI = path.resolve(args.ui || path.join(REPO, "crates/easyoffice-app/ui"));
+const UI = path.resolve(args.ui || path.join(REPO, "crates/consorsoffice-app/ui"));
 
 const frames = (n = 2) => `new Promise((r) => { let k = ${n}; const f = () => (--k > 0 ? requestAnimationFrame(f) : r()); requestAnimationFrame(f); })`;
 

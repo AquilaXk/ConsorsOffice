@@ -7,8 +7,8 @@ import { readText } from "./test-support/read-text.mjs";
 // with one @page size per paper size, and prints the window. The DOM is a small fake; the editor
 // is a function that answers `getPrintPages`.
 
-const PRINT_JS = new URL("../crates/easyoffice-app/ui/hwp-print.js", import.meta.url);
-const UI = (name) => readText(new URL(`../crates/easyoffice-app/ui/${name}`, import.meta.url));
+const PRINT_JS = new URL("../crates/consorsoffice-app/ui/hwp-print.js", import.meta.url);
+const UI = (name) => readText(new URL(`../crates/consorsoffice-app/ui/${name}`, import.meta.url));
 const A4 = { widthMm: 210, heightMm: 297 };
 const LANDSCAPE = { widthMm: 297, heightMm: 210 };
 
@@ -105,8 +105,8 @@ function setup({ pages, capabilities = ["print-pages-v1"], printImpl, desktopBri
   const deps = { document: doc, hwpHost, env, notify: (t) => notes.push(t), desktopBridge };
   if (!desktopBridge) deps.print = printImpl ?? (() => { printed.push(true); });
   else env.print = () => { printed.push("window"); };
-  const print = env.__EASYOFFICE_CREATE_HWP_PRINT__(deps);
-  return { print, doc, env, requests, notes, printed, byId, internals: env.__EASYOFFICE_HWP_PRINT_INTERNALS__ };
+  const print = env.__CONSORSOFFICE_CREATE_HWP_PRINT__(deps);
+  return { print, doc, env, requests, notes, printed, byId, internals: env.__CONSORSOFFICE_HWP_PRINT_INTERNALS__ };
 }
 
 const makePages = (n, size = A4) => Array.from({ length: n }, (_, i) => ({ svg: `<svg data-i="${i}"/>`, ...size }));
@@ -214,8 +214,8 @@ test("the smoke step fails with a message when printing is unsupported, empty, c
 
 test("the shell wires printing: menu item, shortcut, no new shell command, only inline-free CSS", () => {
   const app = UI("app.js");
-  assert.ok(app.includes("__EASYOFFICE_CREATE_HWP_PRINT__") && app.includes("hwpPrint.print()"));
-  const catalog = loadUiModule(new URL("../crates/easyoffice-app/ui/ribbon-catalog.js", import.meta.url), {}).__EASYOFFICE_RIBBON_CATALOG__;
+  assert.ok(app.includes("__CONSORSOFFICE_CREATE_HWP_PRINT__") && app.includes("hwpPrint.print()"));
+  const catalog = loadUiModule(new URL("../crates/consorsoffice-app/ui/ribbon-catalog.js", import.meta.url), {}).__CONSORSOFFICE_RIBBON_CATALOG__;
   const binding = catalog.WORKSPACE_SHORTCUT_BINDINGS.find((b) => b.keys === "Ctrl+P");
   assert.deepEqual(
     { action: binding.action, module: binding.module, forward: binding.forwardFromEditor, desktopOnly: binding.desktopOnly },
@@ -226,8 +226,8 @@ test("the shell wires printing: menu item, shortcut, no new shell command, only 
   assert.ok(!/\.style\.|setAttribute\("style"|createElement\("style"\)|innerHTML|eval\(/.test(js), "no inline style, no markup injection");
   const css = UI("shell.css");
   assert.ok(css.includes("body > :not(#eo-print-root)") && css.includes("#eo-print-root { display: none; }"));
-  assert.match(app, /__EASYOFFICE_CREATE_HWP_PRINT__\(\{[^}]*desktopBridge/s, "the print module gets the desktop bridge");
-  const caps = readText(new URL("../crates/easyoffice-desktop/capabilities/main-window.json", import.meta.url));
+  assert.match(app, /__CONSORSOFFICE_CREATE_HWP_PRINT__\(\{[^}]*desktopBridge/s, "the print module gets the desktop bridge");
+  const caps = readText(new URL("../crates/consorsoffice-desktop/capabilities/main-window.json", import.meta.url));
   assert.ok(caps.includes('"allow-print-webview"'), "the native print command is granted");
   assert.ok(UI("desktop-bridge.js").includes('printWebview: "print_webview"'));
 });

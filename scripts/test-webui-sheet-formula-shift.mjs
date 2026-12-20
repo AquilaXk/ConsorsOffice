@@ -5,8 +5,8 @@ import { createWorkspaceHarness } from "./webui-dom-harness.mjs";
 async function shifter() {
   const { document } = await createWorkspaceHarness();
   const win = document.defaultView;
-  const grid = win.__EASYOFFICE_SHEET_GRID_UTILS__;
-  const clip = win.__EASYOFFICE_CREATE_SHEET_CLIPBOARD__({
+  const grid = win.__CONSORSOFFICE_SHEET_GRID_UTILS__;
+  const clip = win.__CONSORSOFFICE_CREATE_SHEET_CLIPBOARD__({
     grid,
     isFormulaStr: (s) => String(s).startsWith("="),
     getEntry: () => undefined,

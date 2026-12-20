@@ -29,7 +29,7 @@ const MAX_UNIT_GAP_PX = 16;
 const NON_BOX_TAGS = ["INPUT", "TEXTAREA", "SELECT", "OPTION", "svg", "path"];
 
 /** The px values of `--<prefix>*` in tokens.css, ascending. */
-export function tokenSizes(prefix, css = fs.readFileSync(path.join(REPO, "crates/easyoffice-app/ui/tokens.css"), "utf8")) {
+export function tokenSizes(prefix, css = fs.readFileSync(path.join(REPO, "crates/consorsoffice-app/ui/tokens.css"), "utf8")) {
   // nosemgrep: detect-non-literal-regexp prefix는 시험이 넘기는 CSS 변수 접두사 리터럴이다
   const values = [...css.matchAll(new RegExp(`--${prefix}[a-z0-9-]*:\\s*([\\d.]+)px\\s*;`, "g"))].map((m) => Number(m[1]));
   return [...new Set(values)].sort((a, b) => a - b);

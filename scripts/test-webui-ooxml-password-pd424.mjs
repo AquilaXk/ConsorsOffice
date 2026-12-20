@@ -29,12 +29,12 @@ test("PD-424: DOC/SHEET/SLIDE 암호로 암호화 대화상자 설정·불일치
   });
   await flushAsyncTurns(10);
 
-  const pwdApi = h.host.__EASYOFFICE_OFFICE_PASSWORD__;
+  const pwdApi = h.host.__CONSORSOFFICE_OFFICE_PASSWORD__;
   assert.ok(pwdApi, "office-password API must load");
 
   for (const mod of ["DOC", "SHEET", "SLIDE"]) {
     await switchModule(h.document, mod);
-    assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("file:doc-encrypt"), true, `native file:doc-encrypt opens in ${mod}`);
+    assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("file:doc-encrypt"), true, `native file:doc-encrypt opens in ${mod}`);
 
     const dlg = byId(h, "office-password-dialog");
     assert.equal(dlg.open, true, `password dialog opens in ${mod}`);
@@ -105,8 +105,8 @@ test("PD-424: 암호화된 OOXML 열기 시 암호 입력·오류 재시도·취
   });
   await flushAsyncTurns(10);
 
-  const api = h.host.__EASYOFFICE_WORKSPACE_API__;
-  const pwdApi = h.host.__EASYOFFICE_OFFICE_PASSWORD__;
+  const api = h.host.__CONSORSOFFICE_WORKSPACE_API__;
+  const pwdApi = h.host.__CONSORSOFFICE_OFFICE_PASSWORD__;
   const fakeOle2 = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 1, 2, 3]);
 
   // First try wrong password then correct password via promptOpenPassword dialog

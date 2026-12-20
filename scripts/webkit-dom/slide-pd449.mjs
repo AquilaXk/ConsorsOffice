@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 // PD-449 in a real WebKit with real layout: 텍스트 방향·텍스트 맞춤 (where the browser puts the text in its box), 컬러/회색조 (the
 // filter the browser computes), 메모 표시 (the dialog list takes room), the new layouts and 다시 그룹.
 
-const act = (page, name) => page.evaluate((a) => window.__EASYOFFICE_SLIDE_RUN_ACT__(a), name);
-const addBox = (page, spec) => page.evaluate((s) => window.__EASYOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 100, y: 100, w: 400, h: 200, text: "hello world", ...s })?.id, spec);
-const select = (page, ids) => page.evaluate((list) => window.__EASYOFFICE_SLIDE_CANVAS__.setSelectedIds(list), ids);
+const act = (page, name) => page.evaluate((a) => window.__CONSORSOFFICE_SLIDE_RUN_ACT__(a), name);
+const addBox = (page, spec) => page.evaluate((s) => window.__CONSORSOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 100, y: 100, w: 400, h: 200, text: "hello world", ...s })?.id, spec);
+const select = (page, ids) => page.evaluate((list) => window.__CONSORSOFFICE_SLIDE_CANVAS__.setSelectedIds(list), ids);
 
 // The box of the card's text and the box the text itself takes (a range over its contents), both on the page.
 const rects = (page, id) => page.evaluate((i) => {
@@ -71,7 +71,7 @@ export const slidePd449Steps = [
   ["메모 표시 lists the comments of the slide in a dialog and 이전·다음 go to the comment's slide", async (page) => {
     await page.evaluate(() => document.getElementById("btn-add-slide")?.click());
     await page.evaluate(() => {
-      const deck = window.__EASYOFFICE_OFFICE_PRINT__.slideDeckState;
+      const deck = window.__CONSORSOFFICE_OFFICE_PRINT__.slideDeckState;
       deck[0].comments = [{ author: "김하나", text: "첫째 메모", date: "2026-12-04T10:30:00" }];
       deck[deck.length - 1].comments = [{ author: "이둘", text: "마지막 메모", date: "" }, { author: "이둘", text: "또 하나", date: "" }];
       document.querySelector('#slide-thumb-list .slide-thumb[data-slide-idx="0"]').click();
@@ -80,7 +80,7 @@ export const slidePd449Steps = [
     await act(page, "comment-next");
     assert.equal(await active(), 0);
     await act(page, "comment-next");
-    assert.equal(await active(), (await page.evaluate(() => window.__EASYOFFICE_OFFICE_PRINT__.slideDeckState.length)) - 1);
+    assert.equal(await active(), (await page.evaluate(() => window.__CONSORSOFFICE_OFFICE_PRINT__.slideDeckState.length)) - 1);
     await act(page, "comments-show");
     await page.waitForSelector("#slide-comments-dialog[open]");
     const rows = await page.evaluate(() => [...document.querySelectorAll("#slide-comments-list li")].map((li) => ({ h: li.getBoundingClientRect().height, text: li.textContent, selected: li.getAttribute("aria-selected") })));
@@ -104,7 +104,7 @@ export const slidePd449Steps = [
     }
     const a = await addBox(page, { x: 20, y: 20, w: 100, h: 40 });
     const b = await addBox(page, { x: 200, y: 20, w: 100, h: 40 });
-    const groups = () => page.evaluate(() => window.__EASYOFFICE_SLIDE_CANVAS__.currentSlide().groups?.length ?? 0);
+    const groups = () => page.evaluate(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.currentSlide().groups?.length ?? 0);
     await select(page, [a, b]);
     await act(page, "group");
     assert.equal(await groups(), 1);

@@ -12,12 +12,12 @@ import {
   readParagraphRange,
 } from "../apps/hwp-studio/src/embed/copilot-bridge.ts";
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 
 test("context compactor computes exact SHA-256, evicts history in cache-aligned chunks, caches read tools, and shrinks failure payloads", async () => {
   const env = {};
   loadUiModule(UI("copilot-context-compact.js"), env);
-  const compact = env.__EASYOFFICE_COPILOT_CONTEXT_COMPACT__;
+  const compact = env.__CONSORSOFFICE_COPILOT_CONTEXT_COMPACT__;
 
   for (const sample of ["", "hello", "한글 테스트 😀", "x".repeat(300)]) {
     assert.equal(
@@ -43,7 +43,7 @@ test("context compactor computes exact SHA-256, evicts history in cache-aligned 
   loadUiModule(UI("copilot-context-compact.js"), envNoEnc);
   for (const sample of ["한글 😀", "\uD800", "\uDC00", "앞\uD83D뒤"]) {
     assert.equal(
-      envNoEnc.__EASYOFFICE_COPILOT_CONTEXT_COMPACT__.sha256Hex(sample),
+      envNoEnc.__CONSORSOFFICE_COPILOT_CONTEXT_COMPACT__.sha256Hex(sample),
       createHash("sha256").update(sample, "utf8").digest("hex"),
       `pure-JS SHA-256 matches native UTF-8 for ${JSON.stringify(sample)}`,
     );
@@ -129,7 +129,7 @@ test("markdown pipe table serialization, doc.replace_span inline preservation & 
   });
 
   // Plain unformatted table -> Markdown pipe table; formatted table -> <table> fallback
-  const docHtml = docH.host.__EASYOFFICE_COPILOT_DOC_HTML__;
+  const docHtml = docH.host.__CONSORSOFFICE_COPILOT_DOC_HTML__;
   const plainTable = docHtml.buildDocBlockElement(docH.document, {
     table: { headerRow: true, rows: [["구분", "매출"], ["서울", "100"]] },
   });
@@ -207,16 +207,16 @@ test("SLIDE omits duplicate body/notes/default layout, PDF sends activePage, SHE
       return { status: "ok", mode: "ask", reply: "확인", operations: [] };
     },
   });
-  slideH.host.__EASYOFFICE_OFFICE_PRINT__.slideDeckState[0].layout = "titleAndContent";
+  slideH.host.__CONSORSOFFICE_OFFICE_PRINT__.slideDeckState[0].layout = "titleAndContent";
   slideH.document.getElementById("slide-stage-box").dataset.layout = "titleAndContent";
   await slideH.send("슬라이드 점검");
   assert.equal("body" in slideCtx.slides[0], false, "duplicate body omitted from SLIDE context");
   assert.equal("notes" in slideCtx.slides[0], false, "empty notes omitted");
   assert.equal("layout" in slideCtx.slides[0], false, "default titleAndContent layout omitted");
 
-  slideH.host.__EASYOFFICE_OFFICE_PRINT__.slideDeckState[0].layout = "twoColumn";
+  slideH.host.__CONSORSOFFICE_OFFICE_PRINT__.slideDeckState[0].layout = "twoColumn";
   slideH.document.getElementById("slide-stage-box").dataset.layout = "twoColumn";
-  slideH.host.__EASYOFFICE_OFFICE_PRINT__.slideDeckState[0].notes = "발표 메모";
+  slideH.host.__CONSORSOFFICE_OFFICE_PRINT__.slideDeckState[0].notes = "발표 메모";
   await slideH.send("두 번째 슬라이드 점검");
   assert.equal(slideCtx.slides[0].layout, "twoColumn", "non-default layout preserved");
   assert.equal(slideCtx.slides[0].notes, "발표 메모", "non-empty notes preserved");
@@ -232,8 +232,8 @@ test("SLIDE omits duplicate body/notes/default layout, PDF sends activePage, SHE
       return { status: "ok", mode: "ask", reply: "[3쪽] 확인", operations: [] };
     },
   });
-  pdfH.host.__EASYOFFICE_MODULE_FIND_HOOKS__ = {
-    ...(pdfH.host.__EASYOFFICE_MODULE_FIND_HOOKS__ || {}),
+  pdfH.host.__CONSORSOFFICE_MODULE_FIND_HOOKS__ = {
+    ...(pdfH.host.__CONSORSOFFICE_MODULE_FIND_HOOKS__ || {}),
     getPdfPages: () => [{ page: 1, text: "첫째" }, { page: 2, text: "둘째" }, { page: 3, text: "셋째" }],
   };
   pdfH.document.getElementById("pdf-page-card").dataset.activePage = "3";
@@ -245,8 +245,8 @@ test("SLIDE omits duplicate body/notes/default layout, PDF sends activePage, SHE
     pageNumber: i + 1,
     text: `PAGE_${i + 1}_BODY ` + "가나다라마바사아자차카타파하 ".repeat(55),
   }));
-  pdfH.host.__EASYOFFICE_MODULE_FIND_HOOKS__ = {
-    ...(pdfH.host.__EASYOFFICE_MODULE_FIND_HOOKS__ || {}),
+  pdfH.host.__CONSORSOFFICE_MODULE_FIND_HOOKS__ = {
+    ...(pdfH.host.__CONSORSOFFICE_MODULE_FIND_HOOKS__ || {}),
     getPdfPages: () => fiftyPages,
   };
   pdfH.document.getElementById("pdf-page-card").dataset.activePage = "45";
@@ -280,8 +280,8 @@ test("SLIDE omits duplicate body/notes/default layout, PDF sends activePage, SHE
     page: i + 1,
     text: i === 44 ? "HUGE45_" + "한".repeat(25000) : `짧은 ${i + 1}`,
   }));
-  pdfH.host.__EASYOFFICE_MODULE_FIND_HOOKS__ = {
-    ...(pdfH.host.__EASYOFFICE_MODULE_FIND_HOOKS__ || {}),
+  pdfH.host.__CONSORSOFFICE_MODULE_FIND_HOOKS__ = {
+    ...(pdfH.host.__CONSORSOFFICE_MODULE_FIND_HOOKS__ || {}),
     getPdfPages: () => hugeSinglePages,
   };
   pdfH.document.getElementById("pdf-page-card").dataset.activePage = "45";
@@ -294,7 +294,7 @@ test("SLIDE omits duplicate body/notes/default layout, PDF sends activePage, SHE
   loadUiModule(UI("copilot-text.js"), extPdfEnv);
   loadUiModule(UI("copilot-ext-ops.js"), extPdfEnv);
   pdfH.document.getElementById("pdf-page-card").dataset.activePage = "6";
-  const pdfFallbackOps = extPdfEnv.__EASYOFFICE_CREATE_COPILOT_EXT_OPS__({
+  const pdfFallbackOps = extPdfEnv.__CONSORSOFFICE_CREATE_COPILOT_EXT_OPS__({
     document: pdfH.document,
     getHwpHost: () => null,
     getPdfEdit: () => ({ pageCount: () => 8 }),
@@ -308,8 +308,8 @@ test("SLIDE omits duplicate body/notes/default layout, PDF sends activePage, SHE
 
   // Negative/invalid dataset.activePage falls back to getPdfCurrentPage hook
   pdfH.document.getElementById("pdf-page-card").dataset.activePage = "-3";
-  pdfH.host.__EASYOFFICE_MODULE_FIND_HOOKS__ = {
-    ...(pdfH.host.__EASYOFFICE_MODULE_FIND_HOOKS__ || {}),
+  pdfH.host.__CONSORSOFFICE_MODULE_FIND_HOOKS__ = {
+    ...(pdfH.host.__CONSORSOFFICE_MODULE_FIND_HOOKS__ || {}),
     getPdfPages: () => fiftyPages,
     getPdfCurrentPage: () => 45,
   };
@@ -326,7 +326,7 @@ test("SLIDE omits duplicate body/notes/default layout, PDF sends activePage, SHE
       return { status: "ok", mode: "ask", reply: "확인", operations: [] };
     },
   });
-  const sc = sheetH.host.__EASYOFFICE_SHEET_CONTROLLER__ || null;
+  const sc = sheetH.host.__CONSORSOFFICE_SHEET_CONTROLLER__ || null;
   // Seed 540 cells via Sheet write API or DOM if sheet controller is present
   const sheetNameBox = sheetH.document.getElementById("active-cell-ref");
   sheetNameBox.textContent = "Z540";
@@ -348,7 +348,7 @@ test("SLIDE omits duplicate body/notes/default layout, PDF sends activePage, SHE
   loadUiModule(UI("copilot-actions.js"), env);
   const bigMap = {};
   for (let r = 1; r <= 540; r += 1) bigMap["A" + r] = { value: "R" + r, formula: "" };
-  const actions = env.__EASYOFFICE_CREATE_COPILOT_ACTIONS__({
+  const actions = env.__CONSORSOFFICE_CREATE_COPILOT_ACTIONS__({
     document: sheetH.document,
     sheetDataStore: { S1: bigMap, 요약: {} },
     sheetRowCounts: {},
@@ -409,7 +409,7 @@ test("HWP 64 KiB Korean trailing truncation emits omittedParagraphs/null slots w
   const env = {};
   loadUiModule(UI("copilot-text.js"), env);
   loadUiModule(UI("copilot-ext-ops.js"), env);
-  const extOps = env.__EASYOFFICE_CREATE_COPILOT_EXT_OPS__({
+  const extOps = env.__CONSORSOFFICE_CREATE_COPILOT_EXT_OPS__({
     document: { getElementById: () => null },
     getHwpHost: () => ({
       usesLegacy: () => false,
@@ -468,8 +468,8 @@ test("regression fixes: live UI chunk eviction across 9 turns, <del> active span
   assert.deepEqual(histories[10].slice(0, 10), histories[9], "Turn 10 & Turn 11 share exact 10-item cache prefix");
 
   // 2. <del data-eo-rev-id> and <sup data-eo-note-kind> excluded in replaceSpanWithTrackChanges & preview
-  const docHtml = uiH.host.__EASYOFFICE_COPILOT_DOC_HTML__;
-  const preview = uiH.host.__EASYOFFICE_CREATE_COPILOT_PREVIEW__({
+  const docHtml = uiH.host.__CONSORSOFFICE_COPILOT_DOC_HTML__;
+  const preview = uiH.host.__CONSORSOFFICE_CREATE_COPILOT_PREVIEW__({
     document: uiH.document,
     win: uiH.host,
     docBlocksOf: docHtml.docBlocksOf,
@@ -507,7 +507,7 @@ test("regression fixes: live UI chunk eviction across 9 turns, <del> active span
   loadUiModule(UI("copilot-timeline.js"), perfEnv);
   loadPerformParts(perfEnv);
   loadUiModule(UI("copilot-perform.js"), perfEnv);
-  const performer = perfEnv.__EASYOFFICE_CREATE_COPILOT_PERFORMER__({
+  const performer = perfEnv.__CONSORSOFFICE_CREATE_COPILOT_PERFORMER__({
     document: uiH.document,
     win: perfEnv,
     docBlocksOf: docHtml.docBlocksOf,
@@ -564,7 +564,7 @@ test("regression fixes: live UI chunk eviction across 9 turns, <del> active span
   loadUiModule(UI("copilot-text.js"), extEnv);
   loadUiModule(UI("copilot-ext-ops.js"), extEnv);
   const seenCalls = [];
-  const extOps = extEnv.__EASYOFFICE_CREATE_COPILOT_EXT_OPS__({
+  const extOps = extEnv.__CONSORSOFFICE_CREATE_COPILOT_EXT_OPS__({
     document: { getElementById: () => null },
     getHwpHost: () => ({
       usesLegacy: () => false,
@@ -609,7 +609,7 @@ test("regression fixes: live UI chunk eviction across 9 turns, <del> active span
   loadUiModule(UI("copilot-context-compact.js"), readLoopEnv);
   loadUiModule(UI("copilot-step-labels.js"), readLoopEnv);
   loadUiModule(UI("copilot-agent-loop.js"), readLoopEnv);
-  const readLoop = readLoopEnv.__EASYOFFICE_CREATE_COPILOT_AGENT_LOOP__({
+  const readLoop = readLoopEnv.__CONSORSOFFICE_CREATE_COPILOT_AGENT_LOOP__({
     invokeIpc: async (_cmd, payload) => {
       readTurn += 1;
       if (readTurn === 1) {

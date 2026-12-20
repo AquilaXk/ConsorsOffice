@@ -1,5 +1,5 @@
 /**
- * Static contract of the desktop bundle configuration (crates/easyoffice-desktop/tauri.conf.json).
+ * Static contract of the desktop bundle configuration (crates/consorsoffice-desktop/tauri.conf.json).
  *
  * macOS and Linux builds can only run on their own CI, so what ends up in the app's Info.plist is pinned
  * here: the Tauri `bundle.fileAssociations` become `CFBundleDocumentTypes` (extensions, role, handler

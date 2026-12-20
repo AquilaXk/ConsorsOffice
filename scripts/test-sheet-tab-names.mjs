@@ -7,10 +7,10 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 // The page's checker of sheet names (PD-209) says what the engine says (`sheet_name_problem`): both
 // read the same table, and the names the page makes (a new sheet, a copy) pass the rules.
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 const env = {};
 loadUiModule(UI("sheet-tab-names.js"), env);
-const N = env.__EASYOFFICE_SHEET_TAB_NAMES__;
+const N = env.__CONSORSOFFICE_SHEET_TAB_NAMES__;
 const table = JSON.parse(fs.readFileSync(fileURLToPath(new URL("../fixtures/sheet-name-rules.json", import.meta.url)), "utf8"));
 
 test("every name of the shared table gets the problem the engine gives it", () => {

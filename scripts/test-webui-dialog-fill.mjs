@@ -13,7 +13,7 @@ test("the 편집 용지 dialog opens with the paper, size, margins and binding f
   const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-fill-doc" });
   await flushAsyncTurns(6);
   h.document.getElementById("doc-editor").innerHTML = "<p>첫 문단</p>";
-  h.host.__EASYOFFICE_DOC_PAGES__.layoutNow();
+  h.host.__CONSORSOFFICE_DOC_PAGES__.layoutNow();
   h.userClick(studioItem(h.document, "layout-paper"));
   await flushAsyncTurns();
   assert.equal(h.document.getElementById("doc-page-setup-dialog").open, true);

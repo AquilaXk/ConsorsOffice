@@ -9,12 +9,12 @@ import { demoHtml, openDemoWorkbook } from "./test-support/demo-fixtures.mjs";
 
 const cell = (d, ref) => d.querySelector(`#pane-sheet td[data-cell="${ref}"]`);
 const $ = (h, id) => h.document.getElementById(id);
-const tables = (h) => h.host.__EASYOFFICE_SHEET_LAYOUT__.tablesOf("Sheet1");
+const tables = (h) => h.host.__CONSORSOFFICE_SHEET_LAYOUT__.tablesOf("Sheet1");
 
 async function openSheet() {
   const { sandbox } = await createWebUiDom();
-  const cat = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "DOC",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -57,13 +57,13 @@ async function toRange(h) {
   await flushAsyncTurns(16);
 }
 
-const styleOf = (h, ref) => h.host.__EASYOFFICE_SHEET_LAYOUT__ && cell(h.document, ref)._st;
+const styleOf = (h, ref) => h.host.__CONSORSOFFICE_SHEET_LAYOUT__ && cell(h.document, ref)._st;
 
 test("the header's fill, the white text, the bold and the stripes of the style are cell formats after the conversion", async () => {
   const h = await openSheet();
   await makeTable(h);
   const table = tables(h)[0];
-  const style = h.host.__EASYOFFICE_SHEET_TABLE_STYLE__;
+  const style = h.host.__CONSORSOFFICE_SHEET_TABLE_STYLE__;
   const g = style.geometryOf(table);
   const look = (r, c) => style.lookOf(table, g, style.styleOf(table), r, c);
   const header = look(1, 1);
@@ -97,9 +97,9 @@ test("one undo gives the table back and takes the formats away; redo bakes them 
 test("a cell's own fill, text colour and border stay over the table's", async () => {
   const h = await openSheet();
   await makeTable(h);
-  const bake = h.host.__EASYOFFICE_SHEET_TABLE_BAKE__;
+  const bake = h.host.__CONSORSOFFICE_SHEET_TABLE_BAKE__;
   const table = tables(h)[0];
-  const box = h.host.__EASYOFFICE_SHEET_LAYOUT__.tableBox(table);
+  const box = h.host.__CONSORSOFFICE_SHEET_LAYOUT__.tableBox(table);
   const own = { fill: "ffff00", fontColor: "ff0000", fontWeight: "600", border: { b: "thin:00ff00" } };
   const planned = bake.plan(table, box, (r, c) => (r === 1 && c === 1 ? own : undefined));
   const first = planned.cells.find((c) => c.row === 1 && c.col === 1);
@@ -113,7 +113,7 @@ test("a cell's own fill, text colour and border stay over the table's", async ()
 
 test("a table without a style bakes nothing, and one over the bound is converted without the look", async () => {
   const h = await openSheet();
-  const bake = h.host.__EASYOFFICE_SHEET_TABLE_BAKE__;
+  const bake = h.host.__CONSORSOFFICE_SHEET_TABLE_BAKE__;
   assert.deepEqual(bake.plan({ name: "T", range: "A1:B2", columns: ["a", "b"] }, { r1: 1, c1: 1, r2: 2, c2: 2 }, () => undefined), { cells: [] });
   const style = { name: "T", range: "A1:B2", columns: ["a", "b"], style: "TableStyleMedium2" };
   const big = bake.plan(style, { r1: 1, c1: 1, r2: bake.MAX_BAKE_CELLS + 1, c2: 1 }, () => undefined);
@@ -125,9 +125,9 @@ test("a table's total row, banding of columns and the edges the style draws are 
   const h = await openSheet();
   await makeTable(h);
   const table = { ...tables(h)[0], style: "TableStyleLight9", totals: false };
-  const style = h.host.__EASYOFFICE_SHEET_TABLE_STYLE__;
-  const box = h.host.__EASYOFFICE_SHEET_LAYOUT__.tableBox(tables(h)[0]);
-  const planned = h.host.__EASYOFFICE_SHEET_TABLE_BAKE__.plan(table, box, () => undefined);
+  const style = h.host.__CONSORSOFFICE_SHEET_TABLE_STYLE__;
+  const box = h.host.__CONSORSOFFICE_SHEET_LAYOUT__.tableBox(tables(h)[0]);
+  const planned = h.host.__CONSORSOFFICE_SHEET_TABLE_BAKE__.plan(table, box, () => undefined);
   const edges = planned.cells.filter((c) => c.border);
   assert.ok(edges.length > 0, "a light style draws its lines");
   for (const c of edges) {

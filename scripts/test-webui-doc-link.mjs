@@ -8,7 +8,7 @@ import { createRunHarness, rangeOf, p, span, textNodeOf } from "./test-support/d
 // dialog, and the save payload and the reopened file that carry the link.
 
 const URL = "https://example.com/a?b=1";
-const links = (h) => h.host.__EASYOFFICE_DOC_LINK__;
+const links = (h) => h.host.__CONSORSOFFICE_DOC_LINK__;
 const byId = (h, id) => h.document.getElementById(id);
 const linkElements = (h) => h.editor.querySelectorAll("a[data-eo-link]");
 const text = (el) => el.textContent;
@@ -136,7 +136,7 @@ test("the save payload carries the link of a run and drops an unsafe one", async
   bad.dataset.eoLink = "1";
   bad.appendChild(h.document.createTextNode("위험"));
   first.appendChild(bad);
-  const payload = h.host.__EASYOFFICE_SAVE_PAYLOAD__;
+  const payload = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__;
   const blocks = payload.collectDocBlocks(h.editor);
   const runs = blocks[0].runs;
   assert.deepEqual(runs.map((r) => [r.text, r.link]), [["앞 ", undefined], ["링크", URL], ["위험", undefined]]);
@@ -153,7 +153,7 @@ test("a file opened with link runs shows them as links, an unsafe address as pla
   assert.equal(anchors[0].getAttribute("href"), URL);
   assert.equal(anchors[0].textContent, "링크");
   assert.match(editor.textContent, /위험/);
-  const blocks = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor);
+  const blocks = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor);
   const linked = blocks[0].runs.filter((r) => r.link);
   assert.deepEqual(linked.map((r) => [r.text, r.link, r.bold]), [["링크", URL, true]]);
 });

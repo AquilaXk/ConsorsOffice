@@ -7,8 +7,8 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 // chart or link reference to it points at the sheet.
 
 const env = {};
-loadUiModule(fileURLToPath(new URL("../crates/easyoffice-app/ui/sheet-utils.js", import.meta.url)), env);
-const quote = env.__EASYOFFICE_SHEET_UTILS__.quoteFormulaSheetName;
+loadUiModule(fileURLToPath(new URL("../crates/consorsoffice-app/ui/sheet-utils.js", import.meta.url)), env);
+const quote = env.__CONSORSOFFICE_SHEET_UTILS__.quoteFormulaSheetName;
 
 test("names that read as cells are quoted", () => {
   for (const name of ["A1", "XFD10", "R1C1", "r1c1", "R", "C", "RC", "R12", "C3", "RC5", "R2C", "TRUE", "My Sheet", "1Q"]) {

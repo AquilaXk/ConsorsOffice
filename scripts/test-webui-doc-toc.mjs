@@ -8,7 +8,7 @@ import { createRunHarness, p, rangeOf, textNodeOf } from "./test-support/doc-run
 // Document table of contents (doc-toc.js): the heading hierarchy, an idempotent update, the links to the
 // headings, the limits, the dialog and menu items, and the save payload and reopened file that carry it.
 
-const toc = (h) => h.host.__EASYOFFICE_DOC_TOC__;
+const toc = (h) => h.host.__CONSORSOFFICE_DOC_TOC__;
 const byId = (h, id) => h.document.getElementById(id);
 const heading = (level, text) => ({ tag: "h" + level, children: [text] });
 const navOf = (h) => h.editor.querySelector("nav.eo-doc-toc");
@@ -147,7 +147,7 @@ test("the dialog shows its levels and one button row, and has no explanatory sen
 test("the save payload gives the block its roles, the headings their bookmarks and the entries links to them; a file with them opens as a block again that still goes to the headings", async () => {
   const h = await createRunHarness([heading(1, "개요"), heading(2, "배경"), p("본문")]);
   toc(h).applyToc(h.editor, 3);
-  const blocks = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
+  const blocks = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
   assert.deepEqual(blocks.map((b) => [b.runs.map((r) => r.text).join(""), b.toc, b.heading, b.bookmark, b.runs[0].link]), [
     ["목차", 0, undefined, undefined, undefined], ["개요", 1, undefined, undefined, "#_Toc1"], ["배경", 2, undefined, undefined, "#_Toc2"],
     ["개요", undefined, 1, 1, undefined], ["배경", undefined, 2, 2, undefined], ["본문", undefined, undefined, undefined, undefined],
@@ -164,10 +164,10 @@ test("the save payload gives the block its roles, the headings their bookmarks a
   assert.deepEqual(Array.from(nav.querySelectorAll("a"), (a) => a.getAttribute("href")), ["#eo-h-1", "#eo-h-2"]);
   assert.deepEqual(Array.from(editor.querySelectorAll("h1, h2"), (el) => el.id), ["eo-h-1", "eo-h-2"]);
   assert.equal(editor.querySelectorAll("nav.eo-doc-toc").length, 1);
-  const api = opened.host.__EASYOFFICE_DOC_TOC__;
+  const api = opened.host.__CONSORSOFFICE_DOC_TOC__;
   const entry = nav.querySelectorAll("p[data-eo-toc]")[2];
   assert.equal(api.headingFor(editor, entry), editor.querySelector("h2"), "the entry goes to the heading by its bookmark");
-  const again = opened.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor);
+  const again = opened.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor);
   assert.deepEqual(again, blocks, "saving the opened file gives the same blocks");
   const res = api.updateToc(editor);
   assert.equal(res.changed, true);
@@ -182,16 +182,16 @@ test("a bookmark number past the engine's range, a foreign link and a heading wi
   head.setAttribute("id", "eo-h-4294967296");
   const entry = navOf(h).querySelectorAll("p")[1];
   entry.querySelector("a").setAttribute("href", "#eo-h-4294967296");
-  let blocks = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
+  let blocks = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
   assert.equal(blocks[1].runs[0].link, undefined);
   assert.equal(blocks[2].bookmark, undefined);
   head.setAttribute("id", "eo-h-0");
   entry.querySelector("a").setAttribute("href", "https://example.com/");
-  blocks = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
+  blocks = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
   assert.equal(blocks[1].runs[0].link, undefined, "an entry only links to a bookmark");
   assert.equal(blocks[2].bookmark, undefined);
   head.setAttribute("id", "eo-h-4294967295");
-  assert.equal(h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor)[2].bookmark, 4294967295);
+  assert.equal(h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor)[2].bookmark, 4294967295);
 });
 
 // A page layout that puts four lines on a page: a block is one line, the table of contents is one line per entry.
@@ -217,7 +217,7 @@ function fakePages(h, { active = true, linesPerPage = 4 } = {}) {
       return out;
     },
   };
-  h.host.__EASYOFFICE_DOC_PAGES__ = api;
+  h.host.__CONSORSOFFICE_DOC_PAGES__ = api;
   return api;
 }
 const pageNumbers = (h) => entries(h).slice(1).map((e) => e.dataset.eoTocPage);
@@ -243,7 +243,7 @@ test("a block without page numbers, without a layout or with the layout off has 
   assert.equal(toc(off).applyToc(off.editor, 3, null, { pages: false }).changed, true);
   assert.deepEqual(pageNumbers(off), [undefined, undefined, undefined, undefined]);
   const none = await createRunHarness(sixHeadings());
-  delete none.host.__EASYOFFICE_DOC_PAGES__;
+  delete none.host.__CONSORSOFFICE_DOC_PAGES__;
   assert.equal(toc(none).applyToc(none.editor, 3, null, { pages: true }).changed, true);
   assert.deepEqual(pageNumbers(none), [undefined, undefined, undefined, undefined]);
   const inactive = await createRunHarness(sixHeadings());
@@ -263,7 +263,7 @@ test("updating measures the pages again with the block's own settings, and a sta
   for (let i = 0; i < 4; i += 1) h.editor.insertBefore(Object.assign(h.document.createElement("p"), { textContent: "더" }), h.editor.childNodes[1]);
   toc(h).updateToc(h.editor);
   assert.notDeepEqual(pageNumbers(h), before, "the pages moved");
-  assert.deepEqual(pageNumbers(h), fakePages(h) && h.host.__EASYOFFICE_DOC_PAGES__.headingPages().map((x) => String(x.page)));
+  assert.deepEqual(pageNumbers(h), fakePages(h) && h.host.__CONSORSOFFICE_DOC_PAGES__.headingPages().map((x) => String(x.page)));
 });
 
 test("the dialog has 페이지 번호 표시 (on) and 채울 모양 (점선, off while the numbers are off) and passes them to the command", async () => {
@@ -304,7 +304,7 @@ test("the save payload carries each entry's page and fill, and a file with them 
   const h = await createRunHarness(sixHeadings());
   fakePages(h);
   toc(h).applyToc(h.editor, 2, null, { pages: true, dots: true });
-  const blocks = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
+  const blocks = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
   const entryBlocks = blocks.filter((b) => b.toc > 0);
   assert.deepEqual(entryBlocks.map((b) => [b.runs[0].text, b.tocPage, b.tocDots]), [["가", 2, true], ["나", 2, true], ["다", 3, true]]);
   assert.equal(blocks[0].tocPage, undefined, "the title has no page");
@@ -316,9 +316,9 @@ test("the save payload carries each entry's page and fill, and a file with them 
   const editor = byId(opened, "doc-editor");
   const shown = Array.from(editor.querySelectorAll("nav.eo-doc-toc p[data-eo-toc-page]"), (e) => [e.textContent, e.dataset.eoTocPage, e.dataset.eoTocDots]);
   assert.deepEqual(shown, [["가", "2", "true"], ["나", "2", "true"], ["다", "3", "true"]]);
-  assert.deepEqual(opened.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor), blocks);
+  assert.deepEqual(opened.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor), blocks);
   fakePages({ editor, host: opened.host });
-  const res = opened.host.__EASYOFFICE_DOC_TOC__.updateToc(editor);
+  const res = opened.host.__CONSORSOFFICE_DOC_TOC__.updateToc(editor);
   assert.equal(res.toc.dataset.tocPages, "true", "a file keeps no setting: the numbers it shows decide");
   assert.ok(Array.from(res.toc.querySelectorAll("p[data-eo-toc-page]")).length >= 3);
 });

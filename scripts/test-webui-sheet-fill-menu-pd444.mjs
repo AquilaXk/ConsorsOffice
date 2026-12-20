@@ -147,7 +147,7 @@ test("Ctrl+D and Ctrl+R run the first two items, also by the Korean IME key", as
 test("rows a filter or the user hid are left as they are, and merged cells refuse the fill whole", async () => {
   const h = await open();
   const { document, host } = h;
-  const layout = host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
   layout.setHidden(SHEET, "row", 2, 3, true);
   await select(document, "A1", [["ArrowDown", 3]]);
   await act(h, "fill-down");
@@ -331,7 +331,7 @@ test("a series that cannot be made says why, keeps the dialog open and writes no
 test("a series over merged cells is refused with the message of the other fills", async () => {
   const h = await open();
   const { document, host } = h;
-  host.__EASYOFFICE_SHEET_LAYOUT__.addMerge(SHEET, 3, 10, 4, 10);
+  host.__CONSORSOFFICE_SHEET_LAYOUT__.addMerge(SHEET, 3, 10, 4, 10);
   await select(document, "J1", [["ArrowDown", 4]]);
   await act(h, "fill-series");
   await setSeries(h, { step: "1" });
@@ -343,7 +343,7 @@ test("a series over merged cells is refused with the message of the other fills"
 test("more than one selected area is refused", async () => {
   const h = await open();
   const { document } = h;
-  const range = h.host.__EASYOFFICE_SHEET_MULTI_RANGE__;
+  const range = h.host.__CONSORSOFFICE_SHEET_MULTI_RANGE__;
   assert.ok(range, "the multi range module is loaded");
   await select(document, "J1", [["ArrowDown", 1]]);
   const c = cell(document, "L1");

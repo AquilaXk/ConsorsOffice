@@ -127,7 +127,7 @@ test("Format Cells guards partial commits on invalid table merge and recalculate
 
   await editCell(h, "B2", "10");
   await editCell(h, "C2", "20");
-  h.host.__EASYOFFICE_SHEET_LAYOUT__.setTables("Sheet1", [{ name: "T1", range: "B2:C3", header: true, columns: ["C1", "C2"] }]);
+  h.host.__CONSORSOFFICE_SHEET_LAYOUT__.setTables("Sheet1", [{ name: "T1", range: "B2:C3", header: true, columns: ["C1", "C2"] }]);
 
   mousedown(tdOf(document, "B2"));
   mousedown(tdOf(document, "C3"), { shiftKey: true });
@@ -301,10 +301,10 @@ test("IME modifier shortcuts, toolbar-focus shortcuts, AutoSum A2, Esc on rotate
     querySelector: () => null,
     querySelectorAll: () => [],
   };
-  const tcUi = host.__EASYOFFICE_CREATE_SHEET_TEXT_COLUMNS__({
+  const tcUi = host.__CONSORSOFFICE_CREATE_SHEET_TEXT_COLUMNS__({
     document: tcDoc,
-    kit: host.__EASYOFFICE_CREATE_SHEET_DIALOG_KIT__(tcDoc),
-    grid: host.__EASYOFFICE_SHEET_REFS__ ? { ...host.__EASYOFFICE_SHEET_REFS__, MAX_COLS: 16384 } : null,
+    kit: host.__CONSORSOFFICE_CREATE_SHEET_DIALOG_KIT__(tcDoc),
+    grid: host.__CONSORSOFFICE_SHEET_REFS__ ? { ...host.__CONSORSOFFICE_SHEET_REFS__, MAX_COLS: 16384 } : null,
     sheetDataStore: { Sheet1: { XFC1: { value: "a,b,c", formula: "" } } },
     snapshotDomSheetCells: () => ({ XFC1: { value: "a,b,c", formula: "" } }),
     getActiveSheetName: () => "Sheet1",

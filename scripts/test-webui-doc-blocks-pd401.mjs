@@ -17,9 +17,9 @@ const click = (h, id) => h.userClick(byId(h, id));
 const choose = (h, name, value) => {
   for (const input of h.document.querySelectorAll("input[name=\"" + name + "\"]")) input.checked = input.value === value;
 };
-const blocksOf = (h) => h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
-const meta = (h) => h.host.__EASYOFFICE_SAVE_DOC_META__.collectDocAnnotations(h.editor);
-const blocksApi = (h) => h.host.__EASYOFFICE_DOC_WORD_BLOCKS__;
+const blocksOf = (h) => h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
+const meta = (h) => h.host.__CONSORSOFFICE_SAVE_DOC_META__.collectDocAnnotations(h.editor);
+const blocksApi = (h) => h.host.__CONSORSOFFICE_DOC_WORD_BLOCKS__;
 const caretIn = async (h, block) => {
   const node = block.childNodes.find((n) => n.nodeType === 3) ?? block;
   h.selection.addRange(rangeOf(node, 0, node, 0));
@@ -82,7 +82,7 @@ test("a paragraph saves its tab stops, border, shading, drop cap, column break, 
 
 test("an opened text box and equation become elements that save back as they were", async () => {
   const h = await createRunHarness([p("a")]);
-  const model = h.host.__EASYOFFICE_DOC_WORD_MODEL__;
+  const model = h.host.__CONSORSOFFICE_DOC_WORD_MODEL__;
   const omml = "<m:oMath><m:f><m:num><m:r><m:t>1</m:t></m:r></m:num><m:den><m:r><m:t>2</m:t></m:r></m:den></m:f></m:oMath>";
   const specs = model.runSpecs([{ text: "앞 " }, { text: "12", math: omml }], {}, (runs) => runs.map((r) => ({ t: "text", v: r.text })));
   assert.equal(specs[1].attrs.class, "eo-math");
@@ -106,7 +106,7 @@ test("an opened text box and equation become elements that save back as they wer
 
 test("the equation is drawn as MathML from its OMML, and what is not OMML is not drawn", async () => {
   const h = await createRunHarness([p("a")]);
-  const math = h.host.__EASYOFFICE_DOC_WORD_MATH__;
+  const math = h.host.__CONSORSOFFICE_DOC_WORD_MATH__;
   const tree = math.parseOmml("<m:oMath><m:sSup><m:e><m:r><m:t>x&amp;y</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup></m:oMath>");
   assert.equal(tree.children[0].children[0].name, "sSup");
   assert.equal(tree.children[0].children[0].children[0].children[0].children[0].text, "x&y");
@@ -353,14 +353,14 @@ test("the names the page refuses for a style are the names the engine refuses", 
 
 test("a page with a hundred tab characters in a paragraph wraps no more than the bound and a hostile equation text is not drawn", async () => {
   const h = await createRunHarness([p("a")]);
-  const tabs = h.host.__EASYOFFICE_DOC_WORD_TABS__;
+  const tabs = h.host.__CONSORSOFFICE_DOC_WORD_TABS__;
   const para = h.editor.firstChild;
   para.dataset.eoTabs = "7200:right:dot";
   para.textContent = "x\t".repeat(700);
   tabs.wrapTabs(h.document, para);
   assert.equal(para.querySelectorAll(".eo-tab").length, 500);
   assert.equal(para.textContent, "x\t".repeat(700), "the text is the same");
-  const math = h.host.__EASYOFFICE_DOC_WORD_MATH__;
+  const math = h.host.__CONSORSOFFICE_DOC_WORD_MATH__;
   const doc = { createElementNS: (ns, name) => ({ ns, name, children: [], setAttribute() {}, appendChild(c) { this.children.push(c); } }), createTextNode: (text) => ({ text }) };
   assert.equal(math.toMathML(doc, "<m:oMath><m:r><m:t>" + "가".repeat(40000) + "</m:t></m:r></m:oMath>"), null);
   const rendered = math.toMathML(doc, '<m:oMath><m:rad><m:radPr><m:degHide m:val="1"/></m:radPr><m:e><m:r><m:t>&#x03b1;&#43;1</m:t></m:r></m:e></m:rad></m:oMath>');
@@ -368,7 +368,7 @@ test("a page with a hundred tab characters in a paragraph wraps no more than the
   assert.equal(root?.name, "msqrt");
   const leafTexts = root.children[0].children.map((el) => el.children[0].text);
   assert.deepEqual(leafTexts, ["α", "+", "1"]);
-  const conv = h.host.__EASYOFFICE_DOC_MATH_CONVERT__;
+  const conv = h.host.__CONSORSOFFICE_DOC_MATH_CONVERT__;
   assert.equal(conv.withinBounds("<m:oMath><m:r><m:t>x</m:t></m:r>"), false);
   assert.equal(conv.withinBounds("</m:oMath><m:oMath/>"), false);
   assert.equal(conv.withinBounds('<m:oMath><m:rad><m:radPr><m:degHide m:val="1"/></m:radPr><m:e><m:r><m:t>x</m:t></m:r></m:e></m:rad></m:oMath>'), true);

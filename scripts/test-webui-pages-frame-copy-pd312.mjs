@@ -4,8 +4,8 @@ import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs
 
 test("PD-312: multi-section Pages frameCopy string survives untouched saves and clears on user edit, while boolean true stays compatible", async () => {
   const { sandbox } = await (await import("./webui-dom-harness.mjs")).createWebUiDom();
-  const cat = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "DOC",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -43,12 +43,12 @@ test("PD-312: multi-section Pages frameCopy string survives untouched saves and 
   };
   const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-pd312-copy", testIpc, selection });
   await flushAsyncTurns(6);
-  const res = await h.host.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes("multi-section.pages", new Uint8Array([80, 75, 3, 4]));
+  const res = await h.host.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes("multi-section.pages", new Uint8Array([80, 75, 3, 4]));
   assert.equal(res.ok, true);
   await flushAsyncTurns(6);
 
   const editor = h.document.getElementById("doc-editor");
-  const initialBlocks = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor, {});
+  const initialBlocks = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor, {});
   assert.deepEqual(
     initialBlocks.map((b) => [b.runs.map((r) => r.text).join(""), b.frameCopy ?? false]),
     [
@@ -68,7 +68,7 @@ test("PD-312: multi-section Pages frameCopy string survives untouched saves and 
   editor.dispatchEvent({ type: "input", target: editor, inputType: "insertText" });
   await flushAsyncTurns(3);
 
-  const editedBlocks = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor, {});
+  const editedBlocks = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor, {});
   assert.deepEqual(
     editedBlocks.map((b) => [b.runs.map((r) => r.text).join(""), b.frameCopy ?? false]),
     [

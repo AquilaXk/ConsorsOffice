@@ -15,7 +15,7 @@ import { analyzeDialog, tokenSizes } from "./webkit-dom/dialog-layout.mjs";
 // What the tree already breaks sits in design-guard-known.mjs. The counts below are the lock: fixing a line lowers its
 // count in the same commit, and a line that is added raises one and shows in the diff, so the lists only shrink.
 
-const UI_DIR = new URL("../crates/easyoffice-app/ui/", import.meta.url);
+const UI_DIR = new URL("../crates/consorsoffice-app/ui/", import.meta.url);
 const ui = (name) => readText(fileURLToPath(new URL(name, UI_DIR)));
 const uiFiles = (extension) => fs.readdirSync(fileURLToPath(UI_DIR)).filter((name) => name.endsWith(extension));
 const DESIGN_SYSTEM = readText(fileURLToPath(new URL("../docs/design-system.md", import.meta.url)));

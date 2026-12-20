@@ -11,8 +11,8 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 // `cell-editor-resize.service.ts` sizing bounds.
 
 const env = {};
-loadUiModule(fileURLToPath(new URL("../crates/easyoffice-app/ui/sheet-edit-box.js", import.meta.url)), env);
-const { fitEditBox, GAP, BORDER } = env.__EASYOFFICE_SHEET_EDIT_BOX__;
+loadUiModule(fileURLToPath(new URL("../crates/consorsoffice-app/ui/sheet-edit-box.js", import.meta.url)), env);
+const { fitEditBox, GAP, BORDER } = env.__CONSORSOFFICE_SHEET_EDIT_BOX__;
 
 const base = { cellW: 96, cellH: 24, naturalW: 50, availW: 600, wrap: false, heightAt: () => 999 };
 
@@ -141,7 +141,7 @@ test("a wrapping cell in a row that follows its content is left to the row, whic
 
 test("a wrapping cell in a row whose height a user set keeps its width and grows down over the rows below", async () => {
   const { document, host } = await openSheet();
-  host.__EASYOFFICE_SHEET_LAYOUT__.setRowHeights("Sheet1", new Map([[12, 18]]));
+  host.__CONSORSOFFICE_SHEET_LAYOUT__.setRowHeights("Sheet1", new Map([[12, 18]]));
   const td = cell(document, "H12");
   lay(td);
   td.focus();

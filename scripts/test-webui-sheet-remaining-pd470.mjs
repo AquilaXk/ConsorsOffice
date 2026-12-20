@@ -66,25 +66,25 @@ test("페이지 레이아웃 보기: toggles per-sheet view mode, persists in vi
   const pane = get(h, "pane-sheet");
   const bar = get(h, "sheet-page-layout-bar");
   assert.equal(bar.hidden, true);
-  assert.equal(win.__EASYOFFICE_SHEET_VIEW_STATE__.viewMode("Sheet1"), "normal");
+  assert.equal(win.__CONSORSOFFICE_SHEET_VIEW_STATE__.viewMode("Sheet1"), "normal");
 
   await act(h, "view-page-layout");
   assert.equal(pane.dataset.pageLayout, "on");
   assert.equal(pane.dataset.pageBreakPreview, "");
   assert.equal(bar.hidden, false);
-  assert.equal(win.__EASYOFFICE_SHEET_VIEW_STATE__.viewMode("Sheet1"), "pageLayout");
+  assert.equal(win.__CONSORSOFFICE_SHEET_VIEW_STATE__.viewMode("Sheet1"), "pageLayout");
   assert.equal(
     h.document.querySelector('.md-item[data-sheet-act="view-page-layout"]').getAttribute("aria-checked"),
     "true"
   );
 
   // Verify save payload carries view.mode = "pageLayout"
-  const payload = win.__EASYOFFICE_SAVE_PAYLOAD__.buildSheetsPayload(
+  const payload = win.__CONSORSOFFICE_SAVE_PAYLOAD__.buildSheetsPayload(
     ["Sheet1"],
     { Sheet1: {} },
     {},
     {},
-    win.__EASYOFFICE_SHEET_LAYOUT__.getAll()
+    win.__CONSORSOFFICE_SHEET_LAYOUT__.getAll()
   );
   assert.equal(payload[0].view?.mode, "pageLayout");
 
@@ -100,18 +100,18 @@ test("페이지 레이아웃 보기: toggles per-sheet view mode, persists in vi
   await flushAsyncTurns(15);
   assert.equal(pane.dataset.pageLayout, "");
   assert.equal(bar.hidden, true);
-  assert.equal(win.__EASYOFFICE_SHEET_VIEW_STATE__.viewMode("Sheet1"), "normal");
+  assert.equal(win.__CONSORSOFFICE_SHEET_VIEW_STATE__.viewMode("Sheet1"), "normal");
 
   // Fail-closed: unknown view mode in JSON drops to normal
-  win.__EASYOFFICE_SHEET_VIEW_STATE__.set("Sheet1", { mode: "maliciousMode" });
-  assert.equal(win.__EASYOFFICE_SHEET_VIEW_STATE__.viewMode("Sheet1"), "normal");
+  win.__CONSORSOFFICE_SHEET_VIEW_STATE__.set("Sheet1", { mode: "maliciousMode" });
+  assert.equal(win.__CONSORSOFFICE_SHEET_VIEW_STATE__.viewMode("Sheet1"), "normal");
 });
 
 test("페이지 배경: sets PNG background, expands in save payload, enforces hostile/protection guards, and undoes/redoes", async () => {
   const h = await openSheet();
   const win = h.document.defaultView;
-  const bgApi = win.__EASYOFFICE_SHEET_BG__;
-  const layoutApi = win.__EASYOFFICE_SHEET_LAYOUT__;
+  const bgApi = win.__CONSORSOFFICE_SHEET_BG__;
+  const layoutApi = win.__CONSORSOFFICE_SHEET_LAYOUT__;
 
   // Reject hostile non-image data fail-closed
   const bad = await bgApi.setBackground("Sheet1", { mime: "image/png", data: "bm90LWEtcG5n" });
@@ -127,7 +127,7 @@ test("페이지 배경: sets PNG background, expands in save payload, enforces h
   assert.equal(get(h, "pane-sheet").dataset.hasBg, "on");
 
   // Save payload expands background imageId -> { mime, data }
-  const saved = win.__EASYOFFICE_SAVE_PAYLOAD__.buildSheetsPayload(
+  const saved = win.__CONSORSOFFICE_SAVE_PAYLOAD__.buildSheetsPayload(
     ["Sheet1"],
     { Sheet1: {} },
     {},
@@ -158,8 +158,8 @@ test("페이지 배경: sets PNG background, expands in save payload, enforces h
 test("수식 삽입: inserts OMML equation shape, renders MathML, rejects oversized/invalid OMML, edits & undoes", async () => {
   const h = await openSheet();
   const win = h.document.defaultView;
-  const eqApi = win.__EASYOFFICE_SHEET_EQUATION__;
-  const layoutApi = win.__EASYOFFICE_SHEET_LAYOUT__;
+  const eqApi = win.__CONSORSOFFICE_SHEET_EQUATION__;
+  const layoutApi = win.__CONSORSOFFICE_SHEET_LAYOUT__;
 
   // Reject malformed and oversized OMML fail-closed
   const bad1 = await eqApi.insertEquationOmml("<script>alert(1)</script>", "bad");
@@ -195,9 +195,9 @@ test("수식 삽입: inserts OMML equation shape, renders MathML, rejects oversi
 test("테마: applies coordinated color+font theme, updates chart palette, and undoes in one step", async () => {
   const h = await openSheet();
   const win = h.document.defaultView;
-  const tableStyle = win.__EASYOFFICE_SHEET_TABLE_STYLE__;
-  const defaultFont = win.__EASYOFFICE_SHEET_DEFAULT_FONT__;
-  const chartData = win.__EASYOFFICE_SHEET_CHART_DATA__;
+  const tableStyle = win.__CONSORSOFFICE_SHEET_TABLE_STYLE__;
+  const defaultFont = win.__CONSORSOFFICE_SHEET_DEFAULT_FONT__;
+  const chartData = win.__CONSORSOFFICE_SHEET_CHART_DATA__;
 
   assert.equal(tableStyle.getTheme(), null);
   assert.equal(defaultFont.get(), null);
@@ -226,8 +226,8 @@ test("테마: applies coordinated color+font theme, updates chart palette, and u
 test("피벗 차트: links chart via pivotSource, renders badge, auto-syncs on pivot resize, and undoes", async () => {
   const h = await openSheet();
   const win = h.document.defaultView;
-  const layoutApi = win.__EASYOFFICE_SHEET_LAYOUT__;
-  const pchartApi = win.__EASYOFFICE_SHEET_PIVOT_CHART__;
+  const layoutApi = win.__CONSORSOFFICE_SHEET_LAYOUT__;
+  const pchartApi = win.__CONSORSOFFICE_SHEET_PIVOT_CHART__;
 
   layoutApi.setPivots("Sheet1", [
     {
@@ -276,7 +276,7 @@ test("피벗 차트: links chart via pivotSource, renders badge, auto-syncs on p
 test("예측 시트: creates new sheet with FORECAST.ETS/CONFINT/STAT formulas & chart, rejects bad bounds, and undoes", async () => {
   const h = await openSheet();
   const win = h.document.defaultView;
-  const forecastApi = win.__EASYOFFICE_SHEET_FORECAST__;
+  const forecastApi = win.__CONSORSOFFICE_SHEET_FORECAST__;
 
   // Reject steps out of bounds fail-closed
   const bad = await forecastApi.createForecastSheet({
@@ -318,14 +318,14 @@ test("예측 시트: creates new sheet with FORECAST.ETS/CONFINT/STAT formulas &
   assert.equal(res.sheetName, "예측 시트");
 
   // Verify generated sheet has FORECAST.ETS, FORECAST.ETS.CONFINT, FORECAST.ETS.STAT formulas & chart
-  const saved = win.__EASYOFFICE_SAVE_PAYLOAD__.buildSheetsPayload(
+  const saved = win.__CONSORSOFFICE_SAVE_PAYLOAD__.buildSheetsPayload(
     ["Sheet1", "예측 시트"],
-    win.__EASYOFFICE_TEST_HOOKS__?.getSheetDataStore?.() || {},
+    win.__CONSORSOFFICE_TEST_HOOKS__?.getSheetDataStore?.() || {},
     {},
     {},
-    win.__EASYOFFICE_SHEET_LAYOUT__.getAll()
+    win.__CONSORSOFFICE_SHEET_LAYOUT__.getAll()
   );
-  const fcLayout = win.__EASYOFFICE_SHEET_LAYOUT__.chartsOf("예측 시트");
+  const fcLayout = win.__CONSORSOFFICE_SHEET_LAYOUT__.chartsOf("예측 시트");
   assert.equal(fcLayout.length, 1);
   assert.equal(fcLayout[0].chartType, "line");
   // Check live DOM cells on switched forecast sheet
@@ -389,7 +389,7 @@ test("데이터 분석: dispatches dataAnalysis IPC, writes result sheet & optio
   // Active sheet switched to newly created result sheet with written cells & chart
   const b2 = h.document.querySelector('#pane-sheet td[data-cell="B2"]');
   assert.equal(b2?.textContent, "30");
-  assert.equal(win.__EASYOFFICE_SHEET_LAYOUT__.chartsOf("기술 통계법").length, 1);
+  assert.equal(win.__CONSORSOFFICE_SHEET_LAYOUT__.chartsOf("기술 통계법").length, 1);
 
   // Undo removes analysis result sheet
   await undo(h);
@@ -412,11 +412,11 @@ test("PD-470 보강: 분석 시트 이름 정제(: 제거)·범위 출력 보호
     return { status: "ok" };
   });
   const win = h.document.defaultView;
-  const tabNames = win.__EASYOFFICE_SHEET_TAB_NAMES__;
-  const layoutApi = win.__EASYOFFICE_SHEET_LAYOUT__;
+  const tabNames = win.__CONSORSOFFICE_SHEET_TAB_NAMES__;
+  const layoutApi = win.__CONSORSOFFICE_SHEET_LAYOUT__;
 
   // 1. Data Analysis title with forbidden ':' is sanitized to a workbook-valid sheet name
-  const anovaRes = await win.__EASYOFFICE_SHEET_ANALYSIS__.runAnalysis({
+  const anovaRes = await win.__CONSORSOFFICE_SHEET_ANALYSIS__.runAnalysis({
     tool: "anovaSingle",
     inputRange: "A1:C5",
     labels: true,
@@ -432,7 +432,7 @@ test("PD-470 보강: 분석 시트 이름 정제(: 제거)·범위 출력 보호
   h.userClick(h.document.querySelector('.sheet-tab-btn[data-sheet-tab="Sheet1"]'));
   await flushAsyncTurns(15);
   layoutApi.setProtect("Sheet1", { on: true, deny: ["objects"] });
-  const rangeRes = await win.__EASYOFFICE_SHEET_ANALYSIS__.runAnalysis({
+  const rangeRes = await win.__CONSORSOFFICE_SHEET_ANALYSIS__.runAnalysis({
     tool: "anovaSingle",
     inputRange: "A1:C5",
     labels: true,
@@ -442,7 +442,7 @@ test("PD-470 보강: 분석 시트 이름 정제(: 제거)·범위 출력 보호
   });
   assert.equal(rangeRes.ok, false, "locked cells reject range output");
   layoutApi.setProtect("Sheet1", null);
-  const rangeOk = await win.__EASYOFFICE_SHEET_ANALYSIS__.runAnalysis({
+  const rangeOk = await win.__CONSORSOFFICE_SHEET_ANALYSIS__.runAnalysis({
     tool: "anovaSingle",
     inputRange: "A1:C5",
     labels: true,
@@ -473,32 +473,32 @@ test("PD-470 보강: 분석 시트 이름 정제(: 제거)·범위 출력 보호
       slicers: [],
     },
   ]);
-  const pcRes = await win.__EASYOFFICE_SHEET_PIVOT_CHART__.insertPivotChart({
+  const pcRes = await win.__CONSORSOFFICE_SHEET_PIVOT_CHART__.insertPivotChart({
     pivotName: "PivotTable1",
     chartType: "column",
     title: "매출",
     legend: "right",
   });
   assert.equal(pcRes.ok, true);
-  win.__EASYOFFICE_SHEET_PIVOT_CHART__.onPivotRenamed("PivotTable1", "매출요약");
+  win.__CONSORSOFFICE_SHEET_PIVOT_CHART__.onPivotRenamed("PivotTable1", "매출요약");
   assert.equal(layoutApi.chartsOf("Sheet1")[0].pivotSource, "매출요약");
-  win.__EASYOFFICE_SHEET_PIVOT_CHART__.onPivotDeleted("매출요약");
+  win.__CONSORSOFFICE_SHEET_PIVOT_CHART__.onPivotDeleted("매출요약");
   assert.equal(layoutApi.chartsOf("Sheet1")[0].pivotSource, undefined);
 
   // 3. Theme effect preset persists and applies strokeWidthPt to newly inserted shapes; custom theme preserved
-  const themeApi = win.__EASYOFFICE_SHEET_THEME__;
+  const themeApi = win.__CONSORSOFFICE_SHEET_THEME__;
   await themeApi.applyThemeSelection({ colorId: "office", fontId: "malgun", effectId: "intense" });
   assert.equal(themeApi.getEffect().strokeWidthPt, 2.25);
-  const shapeRes = await win.__EASYOFFICE_SHEET_SHAPES__.insertShape({ kind: "rect", text: "효과" });
+  const shapeRes = await win.__CONSORSOFFICE_SHEET_SHAPES__.insertShape({ kind: "rect", text: "효과" });
   assert.equal(shapeRes.ok, true);
   assert.equal(shapeRes.shape.strokeWidthPt, 2.25);
   const customColors = ["ffffff", "000000", "eeeeee", "112233", "123456", "234567", "345678", "456789", "56789a", "6789ab", "0563c1", "954f72"];
-  win.__EASYOFFICE_SHEET_TABLE_STYLE__.setTheme(customColors);
+  win.__CONSORSOFFICE_SHEET_TABLE_STYLE__.setTheme(customColors);
   themeApi.open();
   assert.equal(get(h, "sheet-theme-colors").value, "custom");
   h.userClick(get(h, "btn-sheet-theme-ok"));
   await flushAsyncTurns(20);
-  assert.equal(win.__EASYOFFICE_SHEET_TABLE_STYLE__.themeColors()[4], "123456", "custom theme color preserved");
+  assert.equal(win.__CONSORSOFFICE_SHEET_TABLE_STYLE__.themeColors()[4], "123456", "custom theme color preserved");
 
   // 4. Background rejects >50M pixel bomb PNG header fail-closed
   const bombBytes = new Uint8Array([
@@ -509,11 +509,11 @@ test("PD-470 보강: 분석 시트 이름 정제(: 제거)·범위 출력 보호
     0x08, 0x06, 0x00, 0x00, 0x00,
   ]);
   const bombB64 = Buffer.from(bombBytes).toString("base64");
-  const bombRes = await win.__EASYOFFICE_SHEET_BG__.setBackground("Sheet1", { mime: "image/png", data: bombB64 });
+  const bombRes = await win.__CONSORSOFFICE_SHEET_BG__.setBackground("Sheet1", { mime: "image/png", data: bombB64 });
   assert.equal(bombRes.ok, false, "decompression bomb PNG rejected");
 
   // 5. Forecast rejects 2D range & invalid manual seasonality, sorts descending timeline ascending
-  const fcApi = win.__EASYOFFICE_SHEET_FORECAST__;
+  const fcApi = win.__CONSORSOFFICE_SHEET_FORECAST__;
   assert.equal((await fcApi.createForecastSheet({ timelineRange: "A1:B4", valuesRange: "B1:B4", steps: 2 })).ok, false);
   assert.equal(
     (await fcApi.createForecastSheet({ timelineRange: "A1:A4", valuesRange: "B1:B4", steps: 2, seasonMode: "manual", seasonLength: "-1" })).ok,
@@ -560,8 +560,8 @@ test("PD-470 리뷰 결함 회귀: 범위 출력 빈 구분행 Undo 복원·비�
     return { status: "ok" };
   });
   const win = h.document.defaultView;
-  const layoutApi = win.__EASYOFFICE_SHEET_LAYOUT__;
-  const analysisApi = win.__EASYOFFICE_SHEET_ANALYSIS__;
+  const layoutApi = win.__CONSORSOFFICE_SHEET_LAYOUT__;
+  const analysisApi = win.__CONSORSOFFICE_SHEET_ANALYSIS__;
 
   // 1. Invalid numeric inputs are rejected fail-closed BEFORE any whatIf IPC request
   const invalidCases = [
@@ -696,8 +696,8 @@ test("PD-470 리뷰 결함 회귀: 범위 출력 빈 구분행 Undo 복원·비�
   get(h, "sheet-pivot-chart-dialog").close();
 
   // 5. Custom workbook defaultFont outside the 6 presets is preserved when changing only theme colors
-  const defaultFont = win.__EASYOFFICE_SHEET_DEFAULT_FONT__;
-  const themeApi = win.__EASYOFFICE_SHEET_THEME__;
+  const defaultFont = win.__CONSORSOFFICE_SHEET_DEFAULT_FONT__;
+  const themeApi = win.__CONSORSOFFICE_SHEET_THEME__;
   defaultFont.set({ name: "Arial", size: 12 }, 80, h.document);
   themeApi.open();
   assert.equal(get(h, "sheet-theme-fonts").value, "custom");
@@ -705,7 +705,7 @@ test("PD-470 리뷰 결함 회귀: 범위 출력 빈 구분행 Undo 복원·비�
   get(h, "sheet-theme-colors").dispatchEvent({ type: "change", target: get(h, "sheet-theme-colors") });
   h.userClick(get(h, "btn-sheet-theme-ok"));
   await flushAsyncTurns(25);
-  assert.equal(win.__EASYOFFICE_SHEET_TABLE_STYLE__.themeColors()[4], "90c226");
+  assert.equal(win.__CONSORSOFFICE_SHEET_TABLE_STYLE__.themeColors()[4], "90c226");
   assert.equal(defaultFont.get()?.name, "Arial");
   assert.equal(defaultFont.get()?.size, 12);
   assert.equal(defaultFont.get()?.colPx, 80);
@@ -753,7 +753,7 @@ test("PD-470 리뷰 추가 경계: 교차 시트 범위 출력 Undo·시트 끝 
     return { status: "ok" };
   });
   const win = h.document.defaultView;
-  const analysisApi = win.__EASYOFFICE_SHEET_ANALYSIS__;
+  const analysisApi = win.__CONSORSOFFICE_SHEET_ANALYSIS__;
 
   // Non-string/non-number array input must be rejected fail-closed
   const arrRes = await analysisApi.runAnalysis({

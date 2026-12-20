@@ -1,7 +1,7 @@
 (function (host) {
   "use strict";
 
-  const astApi = host.__EASYOFFICE_FORMULA_AST__;
+  const astApi = host.__CONSORSOFFICE_FORMULA_AST__;
   const {
     MAX_EXPANDED_CELL_COUNT,
     asciiUpperJs,
@@ -953,7 +953,7 @@
     workbook.circular = false;
   }
 
-  host.__EASYOFFICE_OFFLINE_FORMULA_EVAL__ = {
+  host.__CONSORSOFFICE_OFFLINE_FORMULA_EVAL__ = {
     normalizeA1Token,
     parseCellRefParts,
     colIndexToLetters,
@@ -970,4 +970,4 @@
     formatFormulaValue,
     evaluateFormulaExpression,
   };
-})(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);
+})(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

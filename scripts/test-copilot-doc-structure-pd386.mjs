@@ -155,8 +155,8 @@ test("아래에 삽입 of a span writes the paragraph's text as text", async () 
 
 test("a freeze with columns freezes them and a freeze of columns only is not an unfreeze", async () => {
   const h = await open({ module: "SHEET", run: () => answer([]) });
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
-  const ops = h.host.__EASYOFFICE_COPILOT_SHEET_OPS__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
+  const ops = h.host.__CONSORSOFFICE_COPILOT_SHEET_OPS__;
   const run = (op) => {
     const locations = [];
     ops.executeExtendedSheetOp("sheet.structure", { kind: "sheet.structure", action: "freeze", count: 1, ...op }, { sheetName: "Sheet1", sheetDataStore: {}, sheetRowCounts: {}, locations });

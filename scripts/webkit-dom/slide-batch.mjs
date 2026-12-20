@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 // PD-445 in a real WebKit with real layout: 선택 창, 대/소문자 바꾸기, 사용자 지정 슬라이드 쇼 and 구역. What is measured is what the
 // browser shows: a hidden object has no box, a folded section has no thumbnails, the hidden pane of a dialog takes no room.
 
-const act = (page, name) => page.evaluate((a) => window.__EASYOFFICE_SLIDE_RUN_ACT__(a), name);
-const addBox = (page, spec) => page.evaluate((s) => window.__EASYOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 100, y: 100, w: 400, h: 80, text: "hello world", ...s })?.id, spec);
+const act = (page, name) => page.evaluate((a) => window.__CONSORSOFFICE_SLIDE_RUN_ACT__(a), name);
+const addBox = (page, spec) => page.evaluate((s) => window.__CONSORSOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 100, y: 100, w: 400, h: 80, text: "hello world", ...s })?.id, spec);
 const box = (page, selector) => page.evaluate((s) => {
   const el = document.querySelector(s);
   if (!el) return null;
@@ -37,7 +37,7 @@ export const slideBatchSteps = [
 
   ["대/소문자 바꾸기 changes the letters the browser paints and keeps the object's size", async (page) => {
     const id = await addBox(page, { text: "alpha beta. gamma delta", fontSizePt: 20 });
-    await page.evaluate((i) => window.__EASYOFFICE_SLIDE_CANVAS__.setSelectedIds([i]), id);
+    await page.evaluate((i) => window.__CONSORSOFFICE_SLIDE_CANVAS__.setSelectedIds([i]), id);
     await act(page, "text-case:upper");
     const painted = () => page.evaluate((i) => document.querySelector(`#slide-canvas-layer [data-element-id="${i}"] .slide-el-textbox`).textContent, id);
     assert.equal(await painted(), "ALPHA BETA. GAMMA DELTA");
@@ -45,7 +45,7 @@ export const slideBatchSteps = [
     assert.equal(await painted(), "Alpha beta. Gamma delta");
     await act(page, "text-case:title");
     assert.equal(await painted(), "Alpha Beta. Gamma Delta");
-    assert.equal(await page.evaluate((i) => window.__EASYOFFICE_SLIDE_CANVAS__.getElements().find((e) => e.id === i).fontSizePt, id), 20);
+    assert.equal(await page.evaluate((i) => window.__CONSORSOFFICE_SLIDE_CANVAS__.getElements().find((e) => e.id === i).fontSizePt, id), 20);
   }],
 
   ["구역 puts a header row among the thumbnails and a folded section takes no room", async (page) => {

@@ -142,15 +142,15 @@ async function shoot(name) {
   if (!SHOTS) return;
   fs.mkdirSync(SHOTS, { recursive: true });
   for (const mode of ["light", "dark"]) {
-    await js(`window.__EASYOFFICE_THEME__.setMode(${JSON.stringify(mode)})`);
+    await js(`window.__CONSORSOFFICE_THEME__.setMode(${JSON.stringify(mode)})`);
     await sleep(250);
     const shot = await ctx.cdp.send("Page.captureScreenshot", { format: "png" });
     fs.writeFileSync(path.join(SHOTS, `${name}-${mode}.png`), Buffer.from(shot.result.data, "base64"));
   }
-  await js(`window.__EASYOFFICE_THEME__.setMode("light")`);
+  await js(`window.__CONSORSOFFICE_THEME__.setMode("light")`);
 }
 
-const rulesOf = () => js(`JSON.stringify(Object.values(window.__EASYOFFICE_SHEET_RULES__.getAll()).flatMap((r) => r.cf))`).then(JSON.parse);
+const rulesOf = () => js(`JSON.stringify(Object.values(window.__CONSORSOFFICE_SHEET_RULES__.getAll()).flatMap((r) => r.cf))`).then(JSON.parse);
 const look = (ref) => js(`(() => { const td = document.querySelector(${JSON.stringify(td(ref))}); return td ? { cf: td.dataset.cf || "", bg: td.style.getPropertyValue("--cf-bg"), fg: td.style.getPropertyValue("--cf-fg"), bar: td.style.getPropertyValue("--cf-bar"), icon: td.dataset.cfIcon || "" } : null; })()`);
 const painted = (ref, field) => until(async () => (await look(ref))?.[field], `${ref} has ${field}`);
 const unpainted = (ref) => until(async () => (await look(ref))?.cf === "", `${ref} has no rule look`);
@@ -244,7 +244,7 @@ test("accepting the dialog is one undo step; undo and redo take the rule away an
 });
 
 test("the data bar, color scale and icon set galleries add a rule at once, and each is one undo step", { skip }, async () => {
-  await js(`window.__EASYOFFICE_SHEET_RULES__.replaceAll({})`);
+  await js(`window.__CONSORSOFFICE_SHEET_RULES__.replaceAll({})`);
   await click("B2");
   for (let i = 0; i < 4; i += 1) await key("ArrowDown", SHIFT);
   await chooseFromMenu(["조건부 서식", "데이터 막대"], '[data-sheet-cf="bar-grad-blue"]');
@@ -311,7 +311,7 @@ async function openFormatList() {
 }
 
 test("the format list of the quick dialogs draws a thin red outline from the engine's answer, in one undo step", { skip }, async () => {
-  await js(`window.__EASYOFFICE_SHEET_RULES__.replaceAll({})`);
+  await js(`window.__CONSORSOFFICE_SHEET_RULES__.replaceAll({})`);
   await click("B2");
   for (let i = 0; i < 4; i += 1) await key("ArrowDown", SHIFT);
   await chooseFromMenu(["조건부 서식", "셀 강조 규칙"], "보다 큼…");
@@ -350,7 +350,7 @@ test("the format list of the quick dialogs draws a thin red outline from the eng
 });
 
 test("the custom format shows a rule's border row and the manager draws what it stores", { skip }, async () => {
-  await js(`window.__EASYOFFICE_SHEET_RULES__.replaceAll({})`);
+  await js(`window.__CONSORSOFFICE_SHEET_RULES__.replaceAll({})`);
   await click("B2");
   for (let i = 0; i < 4; i += 1) await key("ArrowDown", SHIFT);
   await chooseFromMenu(["조건부 서식"], "새 규칙…");
@@ -363,12 +363,12 @@ test("the custom format shows a rule's border row and the manager draws what it 
   assert.equal(await computed("B5", "borderRightStyle"), "dashed");
   assert.equal(await computed("B4", "borderBottomStyle"), "dashed", "the top edge of B5 sits in the slot of the cell above");
   await js(`document.getElementById("sheet-cf-dialog").close()`);
-  await js(`window.__EASYOFFICE_SHEET_RULES__.replaceAll({})`);
+  await js(`window.__CONSORSOFFICE_SHEET_RULES__.replaceAll({})`);
   await until(async () => (await computed("B5", "borderRightColor")) !== "rgb(0, 0, 255)", "replacing the rules takes the edges off");
 });
 
 test("the custom format of a quick dialog opens the manager with the rule", { skip }, async () => {
-  await js(`window.__EASYOFFICE_SHEET_RULES__.replaceAll({})`);
+  await js(`window.__CONSORSOFFICE_SHEET_RULES__.replaceAll({})`);
   await click("B2");
   for (let i = 0; i < 4; i += 1) await key("ArrowDown", SHIFT);
   await chooseFromMenu(["조건부 서식", "상위/하위 규칙"], "상위 10%…");
@@ -386,7 +386,7 @@ test("the custom format of a quick dialog opens the manager with the rule", { sk
 });
 
 test("extended data bar options draw RTL border and midpoint axis in real engine and clear-table/clear-pivot cut only their own ranges", { skip }, async () => {
-  await js(`window.__EASYOFFICE_SHEET_RULES__.replaceAll({}); window.__EASYOFFICE_SHEET_LAYOUT__.replaceAll({});`);
+  await js(`window.__CONSORSOFFICE_SHEET_RULES__.replaceAll({}); window.__CONSORSOFFICE_SHEET_LAYOUT__.replaceAll({});`);
   for (const [ref, value] of [["B2", "-10"], ["B3", "0"], ["B4", "10"]]) await put(ref, value);
   await click("B2");
   for (let i = 0; i < 2; i += 1) await key("ArrowDown", SHIFT);
@@ -412,7 +412,7 @@ test("extended data bar options draw RTL border and midpoint axis in real engine
 
   // Add a table on B2:C3 and a pivot on E2:F4, and verify 규칙 지우기 sub-items enable/clear per active range.
   await js(`(() => {
-    const L = window.__EASYOFFICE_SHEET_LAYOUT__;
+    const L = window.__CONSORSOFFICE_SHEET_LAYOUT__;
     L.setTables("Sheet1", [{ name: "T1", range: "B2:C3", columns: ["B", "C"] }]);
     L.setPivots("Sheet1", [{ name: "P1", sourceSheet: "Sheet1", sourceRange: "B2:C3", location: "E2:F4", fieldNames: ["B", "C"], rowFields: [0] }]);
   })()`);
@@ -452,11 +452,11 @@ test("extended data bar options draw RTL border and midpoint axis in real engine
   assert.equal(tableList.length, 1);
   assert.match(tableList[0], /B2:B4 · 데이터 막대/);
   await js(`document.getElementById("sheet-cf-dialog").close()`);
-  await js(`window.__EASYOFFICE_SHEET_RULES__.replaceAll({}); window.__EASYOFFICE_SHEET_LAYOUT__.replaceAll({});`);
+  await js(`window.__CONSORSOFFICE_SHEET_RULES__.replaceAll({}); window.__CONSORSOFFICE_SHEET_LAYOUT__.replaceAll({});`);
 });
 
 test("gallery tiles preview live on pointer hover and keyboard focus, revert on leave/기타 규칙/Escape, and apply in one undo step", { skip }, async () => {
-  await js(`window.__EASYOFFICE_SHEET_RULES__.replaceAll({}); window.__EASYOFFICE_SHEET_LAYOUT__.replaceAll({});`);
+  await js(`window.__CONSORSOFFICE_SHEET_RULES__.replaceAll({}); window.__CONSORSOFFICE_SHEET_LAYOUT__.replaceAll({});`);
   for (const [ref, value] of Object.entries(VALUES)) await put(ref, value);
   await click("B2");
   for (let i = 0; i < 4; i += 1) await key("ArrowDown", SHIFT);

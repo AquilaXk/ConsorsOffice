@@ -6,7 +6,7 @@ import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs
 import { switchModule, studioItem, commandItem } from "./test-support/modules.mjs";
 import { demoHtml } from "./test-support/demo-fixtures.mjs";
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 
 test("WebUI file-open, save-payload, clipboard, paste and sheet-store handle ph metadata", async () => {
   const env = {};
@@ -22,9 +22,9 @@ test("WebUI file-open, save-payload, clipboard, paste and sheet-store handle ph 
   ]) {
     loadUiModule(UI(name), env);
   }
-  const { buildSheetStore } = env.__EASYOFFICE_FILE_OPEN_UTILS__;
-  const { buildSheetsPayload } = env.__EASYOFFICE_SAVE_PAYLOAD__;
-  const { planPaste } = env.__EASYOFFICE_SHEET_PASTE_CORE__;
+  const { buildSheetStore } = env.__CONSORSOFFICE_FILE_OPEN_UTILS__;
+  const { buildSheetsPayload } = env.__CONSORSOFFICE_SAVE_PAYLOAD__;
+  const { planPaste } = env.__CONSORSOFFICE_SHEET_PASTE_CORE__;
 
   const { store } = buildSheetStore([
     {
@@ -43,7 +43,7 @@ test("WebUI file-open, save-payload, clipboard, paste and sheet-store handle ph 
 
   // Stale `ph` after mutating `.value` directly is ignored by save-payload and sheet-store.
   const sent = [];
-  const helpers = env.__EASYOFFICE_CREATE_SHEET_STORE__({
+  const helpers = env.__CONSORSOFFICE_CREATE_SHEET_STORE__({
     invokeIpc: async (_cmd, payload) => {
       sent.push(JSON.parse(payload));
       return { values: { "Sheet1!B1": "トウキョウト" }, circular: false };
@@ -79,7 +79,7 @@ test("WebUI file-open, save-payload, clipboard, paste and sheet-store handle ph 
     getEntry: () => undefined,
     shiftFormula: (f) => f,
     isFormulaStr: (s) => s.startsWith("="),
-    grid: env.__EASYOFFICE_SHEET_REFS__,
+    grid: env.__CONSORSOFFICE_SHEET_REFS__,
   }).edits;
   assert.equal(allEdits[0].ph.r, "トウキョウト");
 
@@ -91,7 +91,7 @@ test("WebUI file-open, save-payload, clipboard, paste and sheet-store handle ph 
     getEntry: (ref) => store.Sheet1[ref],
     shiftFormula: (f) => f,
     isFormulaStr: (s) => s.startsWith("="),
-    grid: env.__EASYOFFICE_SHEET_REFS__,
+    grid: env.__CONSORSOFFICE_SHEET_REFS__,
   }).edits;
   assert.equal(fmtEdits[0].ph.r, "トウキョウト");
 
@@ -103,7 +103,7 @@ test("WebUI file-open, save-payload, clipboard, paste and sheet-store handle ph 
     getEntry: (ref) => store.Sheet1[ref],
     shiftFormula: (f) => f,
     isFormulaStr: (s) => s.startsWith("="),
-    grid: env.__EASYOFFICE_SHEET_REFS__,
+    grid: env.__CONSORSOFFICE_SHEET_REFS__,
   }).edits;
   assert.equal(valEdits[0].ph, null);
 });
@@ -174,7 +174,7 @@ test("WebUI sheet session mirrors ph across edits, style-only updates, and Ctrl+
   await flushAsyncTurns(6);
 
   // Open payload containing `ph` into the live workspace.
-  const openRes = await host.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes(
+  const openRes = await host.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes(
     "rph.xlsx",
     new Uint8Array([0x50, 0x4b, 0x03, 0x04]),
   );

@@ -14,7 +14,7 @@
  *              in-repo `ref-repro` cases run without it.
  *
  * Needs the rhwp checkout (`node scripts/checkout-rhwp.mjs`) for the sample documents. Cases are
- * defined in crates/easyoffice-desktop/src/perf_bench.rs, crates/easyoffice-app/src/perf_bench.rs and
+ * defined in crates/consorsoffice-desktop/src/perf_bench.rs, crates/consorsoffice-app/src/perf_bench.rs and
  * apps/quicklook/rust/src/bench_tests.rs. Run the quicklook suite with its own CARGO_TARGET_DIR
  * (that crate is a separate workspace).
  */
@@ -139,7 +139,7 @@ function benchJob({ tool, binary, args, benchCase, input, label }) {
     label,
     command: binary,
     args,
-    env: { EASYOFFICE_BENCH_CASE: benchCase, EASYOFFICE_BENCH_INPUT: input },
+    env: { CONSORSOFFICE_BENCH_CASE: benchCase, CONSORSOFFICE_BENCH_INPUT: input },
   };
 }
 
@@ -164,7 +164,7 @@ function main() {
     const run = (benchCase, input, label) => benchJob({ tool: "eo", binary: desktop, args, benchCase, input, label });
     const synthetic = path.join(opts.work, "synthetic-300");
     if (want("synthetic")) {
-      spawnSync(desktop, ["perf_bench::bench_dump_synthetic_pages", "--ignored", "--exact"], { env: { ...process.env, EASYOFFICE_BENCH_INPUT: synthetic }, stdio: "inherit" });
+      spawnSync(desktop, ["perf_bench::bench_dump_synthetic_pages", "--ignored", "--exact"], { env: { ...process.env, CONSORSOFFICE_BENCH_INPUT: synthetic }, stdio: "inherit" });
       jobs.push(run("pdf_svgs", synthetic, "300쪽 합성"), run("ref:pdf_svgs", synthetic, "300쪽 합성"));
       if (opts.refBin) jobs.push(externalJob({ tool: "ref", binary: opts.refBin, benchCase: "pdf_svgs", input: synthetic, label: "300쪽 합성" }));
     }
@@ -203,7 +203,7 @@ function main() {
     const app = opts.appBin ?? testBinary(["-p", "consorsoffice-app"]);
     const args = ["perf_bench::bench_case", "--ignored", "--exact", "--nocapture"];
     const generated = path.join(opts.work, "engine-inputs");
-    spawnSync(app, ["perf_bench::bench_generate_inputs", "--ignored", "--exact", "--nocapture"], { env: { ...process.env, EASYOFFICE_BENCH_OUT: generated }, stdio: "inherit" });
+    spawnSync(app, ["perf_bench::bench_generate_inputs", "--ignored", "--exact", "--nocapture"], { env: { ...process.env, CONSORSOFFICE_BENCH_OUT: generated }, stdio: "inherit" });
     for (const name of fs.readdirSync(generated).sort((a, b) => a.localeCompare(b))) {
       for (const benchCase of ["open", "save"]) {
         jobs.push(benchJob({ tool: "eo", binary: app, args, benchCase, input: path.join(generated, name), label: name }));
@@ -221,7 +221,7 @@ function main() {
     // The inputs are the engine suite's generated documents, plus any `--docs` file.
     const app = testBinary(["-p", "consorsoffice-app"]);
     const generated = path.join(opts.work, "engine-inputs");
-    spawnSync(app, ["perf_bench::bench_generate_inputs", "--ignored", "--exact", "--nocapture"], { env: { ...process.env, EASYOFFICE_BENCH_OUT: generated }, stdio: "inherit" });
+    spawnSync(app, ["perf_bench::bench_generate_inputs", "--ignored", "--exact", "--nocapture"], { env: { ...process.env, CONSORSOFFICE_BENCH_OUT: generated }, stdio: "inherit" });
     const desktop = testBinary(["-p", "consorsoffice-desktop"]);
     const args = ["perf_bench::bench_case", "--ignored", "--exact", "--nocapture"];
     const files = [...["docx", "odt", "rtf"].map((ext) => path.join(generated, `doc-large.${ext}`)), ...opts.docs];

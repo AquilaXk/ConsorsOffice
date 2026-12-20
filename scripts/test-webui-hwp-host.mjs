@@ -7,8 +7,8 @@ import { switchModule, studioItem } from "./test-support/modules.mjs";
 // HWP host (PD-083): a fake iframe + MessageChannel stands in for the embedded rhwp-studio. The
 // fake editor answers the embed protocol (`rhwp-connect` handshake, `rhwp-request` -> response).
 
-const HOST_JS = new URL("../crates/easyoffice-app/ui/hwp-host.js", import.meta.url);
-const SHEET_UTILS_JS = new URL("../crates/easyoffice-app/ui/sheet-utils.js", import.meta.url);
+const HOST_JS = new URL("../crates/consorsoffice-app/ui/hwp-host.js", import.meta.url);
+const SHEET_UTILS_JS = new URL("../crates/consorsoffice-app/ui/sheet-utils.js", import.meta.url);
 
 class FakeElement {
   constructor(tag, registry) {
@@ -122,7 +122,7 @@ function loadHost({ fetchOk = true, studioOptions, activeModule = "HWP", timeout
   let mod = activeModule;
   const states = [];
   const ipcCalls = [];
-  const hostApi = env.__EASYOFFICE_CREATE_HWP_HOST__({
+  const hostApi = env.__CONSORSOFFICE_CREATE_HWP_HOST__({
     document, env, getActiveModule: () => mod, invokeIpc: async (cmd, payload) => { ipcCalls.push({ cmd, payload }); return {}; }, onStateChange: () => states.push(hostApi.getStatus()),
     ...timeouts,
     ...extraDeps,
@@ -138,7 +138,7 @@ function loadHost({ fetchOk = true, studioOptions, activeModule = "HWP", timeout
     return el;
   };
   const post = (source, data) => { for (const fn of [...(listeners.get("message") ?? [])]) fn({ source, data }); };
-  return { hostApi, document, studio, states, ipcCalls, post, listenerCount: () => listeners.get("message")?.size ?? 0, setModule: (m) => { mod = m; }, constants: env.__EASYOFFICE_HWP_HOST_CONSTANTS__ };
+  return { hostApi, document, studio, states, ipcCalls, post, listenerCount: () => listeners.get("message")?.size ?? 0, setModule: (m) => { mod = m; }, constants: env.__CONSORSOFFICE_HWP_HOST_CONSTANTS__ };
 }
 
 const settle = async () => { for (let i = 0; i < 12; i += 1) await new Promise((r) => setImmediate(r)); };
@@ -233,7 +233,7 @@ test("missing fetch (unit environments) also uses the fallback, never throws", a
   const env = { setTimeout, clearTimeout };
   loadUiModule(SHEET_UTILS_JS, env);
   loadUiModule(HOST_JS, env);
-  const hostApi = env.__EASYOFFICE_CREATE_HWP_HOST__({ document, getActiveModule: () => "HWP" });
+  const hostApi = env.__CONSORSOFFICE_CREATE_HWP_HOST__({ document, getActiveModule: () => "HWP" });
   await hostApi.onModuleActivated("HWP");
   assert.equal(hostApi.getStatus(), "unavailable");
 });

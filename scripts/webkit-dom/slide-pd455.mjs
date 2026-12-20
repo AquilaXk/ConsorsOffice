@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 // the object is whole when it has played), a real click and a real pointer coming over an object take the show to a slide, and 노트 마스터
 // shows its tab.
 
-const act = (page, name) => page.evaluate((a) => window.__EASYOFFICE_SLIDE_RUN_ACT__(a), name);
-const deck = (page) => page.evaluate(() => window.__EASYOFFICE_OFFICE_PRINT__.slideDeckState.length);
+const act = (page, name) => page.evaluate((a) => window.__CONSORSOFFICE_SLIDE_RUN_ACT__(a), name);
+const deck = (page) => page.evaluate(() => window.__CONSORSOFFICE_OFFICE_PRINT__.slideDeckState.length);
 const counter = (page) => page.evaluate(() => document.getElementById("slide-show-counter").textContent);
 
 /** Puts one object with `anims` on the first slide, adds two slides when the deck has one, and starts the show from the first. */
@@ -16,12 +16,12 @@ async function startShowWith(page, element, anims) {
   await page.evaluate(() => document.querySelector('#slide-thumb-list .slide-thumb[data-slide-idx="0"]').click());
   await page.waitForFunction(() => document.querySelector('#slide-thumb-list .slide-thumb[data-slide-idx="0"]').classList.contains("active"));
   const id = await page.evaluate((spec) => {
-    const canvas = window.__EASYOFFICE_SLIDE_CANVAS__;
+    const canvas = window.__CONSORSOFFICE_SLIDE_CANVAS__;
     for (const el of canvas.getElements().map((e) => e.id)) canvas.deleteElement(el);
     return canvas.addElement({ kind: "shape", shapeType: "rect", x: 200, y: 150, w: 360, h: 200, text: "효과", fill: "2563EB", ...spec })?.id;
   }, element);
   await page.evaluate(([target, list]) => {
-    window.__EASYOFFICE_OFFICE_PRINT__.slideDeckState[0].anims = list.map((a) => ({ target, start: "onClick", durationMs: 800, delayMs: 0, direction: "bottom", option: 0, ...a }));
+    window.__CONSORSOFFICE_OFFICE_PRINT__.slideDeckState[0].anims = list.map((a) => ({ target, start: "onClick", durationMs: 800, delayMs: 0, direction: "bottom", option: 0, ...a }));
   }, [id, anims]);
   await page.evaluate(() => document.getElementById("btn-slide-show").click());
   await page.waitForSelector("#slide-show-overlay:not([hidden]) #slide-show-frame");
@@ -127,7 +127,7 @@ export const slidePd455Steps = [
     await endShow(page);
     // The second slide has an object in the same place with the same hover jump: the stationary pointer is over it as the slide comes.
     await page.evaluate((i) => {
-      const slides = window.__EASYOFFICE_OFFICE_PRINT__.slideDeckState;
+      const slides = window.__CONSORSOFFICE_OFFICE_PRINT__.slideDeckState;
       const first = slides[0].elements.find((e) => e.id === i);
       slides[1].elements = [{ ...structuredClone(first), id: "chain-b" }];
     }, id);
@@ -144,8 +144,8 @@ export const slidePd455Steps = [
 
   ["동작 and 노트 마스터 open dialogs that have the room of their tabs", async (page) => {
     await page.evaluate(() => document.querySelector('#slide-thumb-list .slide-thumb[data-slide-idx="0"]').click());
-    const id = await page.evaluate(() => window.__EASYOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 100, y: 100, w: 300, h: 80, text: "동작" })?.id);
-    await page.evaluate((i) => window.__EASYOFFICE_SLIDE_CANVAS__.setSelectedIds([i]), id);
+    const id = await page.evaluate(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 100, y: 100, w: 300, h: 80, text: "동작" })?.id);
+    await page.evaluate((i) => window.__CONSORSOFFICE_SLIDE_CANVAS__.setSelectedIds([i]), id);
     await act(page, "action-dialog");
     await page.waitForSelector("#slide-action-dialog[open]");
     const tabs = await page.evaluate(() => [...document.querySelectorAll("#slide-action-dialog [data-sa-tab]")].map((t) => [t.textContent, t.getBoundingClientRect().width]));

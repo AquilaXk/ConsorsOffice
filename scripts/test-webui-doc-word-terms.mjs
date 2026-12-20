@@ -52,9 +52,9 @@ test("the header and footer tools call the fields 페이지 번호 and 페이지
 
 test("the ribbon names the word count 단어 수 in the document window", async () => {
   const { host } = await openDoc("<p>가</p>");
-  const review = host.__EASYOFFICE_RIBBON_CATALOG__.RIBBON_CATEGORY_TOOLS.DOC.review;
+  const review = host.__CONSORSOFFICE_RIBBON_CATALOG__.RIBBON_CATEGORY_TOOLS.DOC.review;
   assert.equal(review.find((item) => item.id === "document-review-stats").title, "단어 수");
-  assert.equal(host.__EASYOFFICE_RIBBON_CATALOG__.RIBBON_CATEGORY_TOOLS.SHEET.review.find((item) => item.id === "sheet-review-stats").title, "문서 통계·글자 수");
+  assert.equal(host.__CONSORSOFFICE_RIBBON_CATALOG__.RIBBON_CATEGORY_TOOLS.SHEET.review.find((item) => item.id === "sheet-review-stats").title, "문서 통계·글자 수");
 });
 
 test("the status bar shows N/M 페이지 and N개 단어, and the word count opens the 단어 수 dialog", async () => {
@@ -92,7 +92,7 @@ test("the 단어 수 dialog lists the Word program's rows and counts the table c
 test("the Hangul window keeps its own status line and the shared statistics dialog", async () => {
   const h = await createWorkspaceHarness({ search: "?module=SHEET&win=w-word-terms-sheet" });
   await flushAsyncTurns(8);
-  const { statusTexts } = h.host.__EASYOFFICE_DOC_STATUS_TEXT__;
+  const { statusTexts } = h.host.__CONSORSOFFICE_DOC_STATUS_TEXT__;
   assert.equal(statusTexts({ word: false, current: 2, total: 5, cols: 1, line: 3, col: 4, words: 0, insertMode: "삽입" }).pos, "2/5 쪽   1단   3줄   4칸 | 구역: 1 / 1 |");
 });
 
@@ -131,7 +131,7 @@ test("여러 페이지 > 책 접기 turns the page to landscape and is saved as 
   byId("doc-ps-gutter").value = "10";
   byId("btn-doc-ps-apply").click();
   await flushAsyncTurns(4);
-  const payload = h.host.__EASYOFFICE_DOC_PAGE_SETUP_CORE__.payloadOf(h.editor.dataset.eoPage);
+  const payload = h.host.__CONSORSOFFICE_DOC_PAGE_SETUP_CORE__.payloadOf(h.editor.dataset.eoPage);
   assert.equal(payload.pageSetup.binding.kind, "bookfold");
   assert.ok(payload.pageSetup.paper.width > payload.pageSetup.paper.height);
   // The dialog opens on what the document has.

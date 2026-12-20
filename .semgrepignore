@@ -14,11 +14,11 @@ vendor/
 third_party/
 
 # The generated editor bundle (scripts/build-hwp-studio.mjs) is minified build output, not tracked.
-crates/easyoffice-app/ui/hwp-studio/
+crates/consorsoffice-app/ui/hwp-studio/
 
 # Test inputs: sample documents and vectors, no executable code.
 fixtures/
-crates/easyoffice-formats/tests/fixtures/
+crates/consorsoffice-formats/tests/fixtures/
 
 # Cargo and npm build output.
 target/

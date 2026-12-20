@@ -369,6 +369,7 @@
   "test-webui-slide-size-pd402.mjs": 23,
   "test-webui-slide-style-alignment.mjs": 1,
   "test-webui-slide-table-merge-pd402.mjs": 19,
+  "test-webui-storage-migration-pd533.mjs": 10,
   "test-webui-table-merges.mjs": 73,
   "test-webui-theme.mjs": 27,
   "test-webui-tool-dialogs.mjs": 22,

@@ -6,7 +6,7 @@ import { readText } from "./test-support/read-text.mjs";
 
 // Menu bar and command palette keyboard access, find wording, and user-facing error text.
 
-const UI_DIR = new URL("../crates/easyoffice-app/ui/", import.meta.url);
+const UI_DIR = new URL("../crates/consorsoffice-app/ui/", import.meta.url);
 const read = (name) => readText(fileURLToPath(new URL(name, UI_DIR)));
 
 const titleOf = (document, name) => document.querySelector(`.menu-item[data-menu="${name}"] > .menu-title`);

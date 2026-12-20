@@ -90,7 +90,7 @@ test("P0-1/P0-4: SLIDE web menu exposes all 9 extended animations, deduplicates 
   await flushAsyncTurns(4);
   h.userClick(document.querySelector('#menu-bar [data-slide-act="anim:entrance:swivel"]'));
   await flushAsyncTurns(4);
-  const items = h.host.__EASYOFFICE_SLIDE_CANVAS__.currentSlide().anims || [];
+  const items = h.host.__CONSORSOFFICE_SLIDE_CANVAS__.currentSlide().anims || [];
   assert.equal(items.some((a) => a.effect === "swivel" && a.class === "entrance"), true);
 });
 
@@ -100,7 +100,7 @@ test("P0-2/P0-5: Pages web menus expose bullet/numbering, insert fields/comment,
   const { document } = h;
   byId(document, "app").dataset.docFlavor = "pages";
   byId(document, "doc-editor").dataset.eoDocFlavor = "pages";
-  document.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+  document.defaultView.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
   await flushAsyncTurns(6);
 
   const insertLabels = visibleMenuLabels(document, "insert");
@@ -179,7 +179,7 @@ test("P0-6: #btn-align-distribute is shown as 균등 분할 in DOC, 배분 정�
 
   byId(document, "app").dataset.docFlavor = "pages";
   byId(document, "doc-editor").dataset.eoDocFlavor = "pages";
-  document.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+  document.defaultView.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
   await flushAsyncTurns(6);
   assert.equal(shown(distBtn), false, "PAGES hides #btn-align-distribute");
 
@@ -223,7 +223,7 @@ test("P0-3: DOC options opens with 일반 active first, wires all 7 settings liv
   h.userClick(byId(document, "btn-doc-opt-ok"));
   await flushAsyncTurns(4);
 
-  const opts = host.__EASYOFFICE_DOC_OPTIONS__;
+  const opts = host.__CONSORSOFFICE_DOC_OPTIONS__;
   assert.equal(opts.getAll().autoRecoverMinutes, 10, "autorecover Fail-Closed rejects out-of-range 9999 to safe default 10");
   assert.equal(opts.userInitials(), "HK");
   assert.equal(byId(document, "ruler-corner")?.textContent, "in");
@@ -235,7 +235,7 @@ test("P0-3: DOC options opens with 일반 active first, wires all 7 settings liv
   byId(document, "doc-opt-autorecover-min").value = "5";
   h.userClick(byId(document, "btn-doc-opt-ok"));
   await flushAsyncTurns(4);
-  assert.equal(host.__EASYOFFICE_WORKSPACE_SESSION_STATE__?.autoRecoverIntervalMs?.(), 5 * 60_000);
+  assert.equal(host.__CONSORSOFFICE_WORKSPACE_SESSION_STATE__?.autoRecoverIntervalMs?.(), 5 * 60_000);
 
   // Fail-Closed non-positive autoRecoverMinutes
   h.userClick(studioItem(document, "doc-options"));
@@ -243,7 +243,7 @@ test("P0-3: DOC options opens with 일반 active first, wires all 7 settings liv
   h.userClick(byId(document, "btn-doc-opt-ok"));
   await flushAsyncTurns(4);
   assert.equal(opts.getAll().autoRecoverMinutes, 10);
-  assert.equal(host.__EASYOFFICE_WORKSPACE_SESSION_STATE__?.autoRecoverIntervalMs?.(), 10 * 60_000);
+  assert.equal(host.__CONSORSOFFICE_WORKSPACE_SESSION_STATE__?.autoRecoverIntervalMs?.(), 10 * 60_000);
 
   // Upper valid boundary (120) accepted and persisted
   h.userClick(studioItem(document, "doc-options"));
@@ -259,7 +259,7 @@ test("P0-3: DOC options opens with 일반 active first, wires all 7 settings liv
   const r = document.createRange();
   r.setStart(firstP.firstChild, 0);
   r.setEnd(firstP.firstChild, 2);
-  const notesApi = host.__EASYOFFICE_DOC_NOTES_API__;
+  const notesApi = host.__CONSORSOFFICE_DOC_NOTES_API__;
   notesApi.addComment("초기 확인", undefined, undefined, { range: r });
   const art = editor.querySelector("article[data-eo-comment-id]");
   assert.equal(art?.dataset?.eoInitials, "HK");
@@ -325,7 +325,7 @@ test("P0-3: DOC options opens with 일반 active first, wires all 7 settings liv
     localStorage,
   });
   await flushAsyncTurns(10);
-  const opts2 = h2.host.__EASYOFFICE_DOC_OPTIONS__;
+  const opts2 = h2.host.__CONSORSOFFICE_DOC_OPTIONS__;
   assert.equal(opts2.userInitials(), "HK");
   assert.equal(opts2.defaultSaveFormat(), "odt");
   assert.equal(opts2.rulerUnit(), "in");
@@ -336,8 +336,8 @@ test("P0-3: DOC options opens with 일반 active first, wires all 7 settings liv
 
 test("PD-490 review fixes 1-2: miniToolbar blocks readOnly/readingMode/nonEditable/modal/Pages/moduleSwitch, avoids statusbar overwrite, and positions absolute with scroll", async () => {
   const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-  const contentCss = fs.readFileSync(path.join(ROOT, "crates/easyoffice-app/ui/content.css"), "utf8");
-  const shellCss = fs.readFileSync(path.join(ROOT, "crates/easyoffice-app/ui/shell.css"), "utf8");
+  const contentCss = fs.readFileSync(path.join(ROOT, "crates/consorsoffice-app/ui/content.css"), "utf8");
+  const shellCss = fs.readFileSync(path.join(ROOT, "crates/consorsoffice-app/ui/shell.css"), "utf8");
   assert.match(contentCss, /\.eo-doc-mini-toolbar\s*\{[^}]*position:\s*absolute;/);
   assert.doesNotMatch(contentCss, /\.eo-doc-mini-toolbar\s*\{[^}]*position:\s*sticky;/);
   assert.match(shellCss, /#app\[data-doc-reading\]\s*:is\([^)]*#doc-mini-toolbar/);
@@ -460,12 +460,12 @@ test("PD-490 review fixes 3-6: clampInt(boolean), autoRecover .finally reschedul
   const { document, host } = h;
 
   // 3a. clampInt(true) fails closed to default 10 instead of 1
-  const opts = host.__EASYOFFICE_DOC_OPTIONS__;
+  const opts = host.__CONSORSOFFICE_DOC_OPTIONS__;
   assert.equal(opts.getAll().autoRecoverMinutes, 10);
 
   // 3b. autoRecoverTimer reschedules only after async captureAndPersist completes (.finally)
   const wsCode = fs.readFileSync(
-    path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../crates/easyoffice-app/ui/workspace-session.js"),
+    path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../crates/consorsoffice-app/ui/workspace-session.js"),
     "utf8",
   );
   assert.match(wsCode, /runExclusive\(captureAndPersist\)\.catch\(\(\)\s*=>\s*\{\}\)\.finally\(done\)/);
@@ -505,7 +505,7 @@ test("PD-490 review fixes 3-6: clampInt(boolean), autoRecover .finally reschedul
   );
 
   // 6. Modal and form-field gating for newly added SLIDE/DOC/Pages/SHEET/HWP native menu IDs
-  const menuTable = host.__EASYOFFICE_NATIVE_MENU_TABLE__;
+  const menuTable = host.__CONSORSOFFICE_NATIVE_MENU_TABLE__;
   const openModal = { open: true };
   for (const [id, mod] of [
     ["slide:anim-ent-swivel", "SLIDE"],

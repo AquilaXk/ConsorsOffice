@@ -10,7 +10,7 @@ import { listFiles } from "./check-hwp-studio-bundle.mjs";
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const UPSTREAM_KO = path.join(REPO, "third_party/rhwp/rhwp-studio/src/i18n/locales/ko.ts");
 const HWP_HTML = path.join(REPO, "apps/hwp-studio/index.html");
-const BUNDLE = path.join(REPO, "crates/easyoffice-app/ui/hwp-studio");
+const BUNDLE = path.join(REPO, "crates/consorsoffice-app/ui/hwp-studio");
 const OLD_TERM = "커맨드";
 const OLD_PLACEHOLDER = "커맨드 검색";
 

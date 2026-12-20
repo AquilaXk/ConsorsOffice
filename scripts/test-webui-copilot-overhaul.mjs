@@ -32,8 +32,8 @@ test("chat Markdown renderer builds safe DOM nodes, scrollable tables, and PDF p
       locations: [],
     }),
   });
-  h.host.__EASYOFFICE_MODULE_FIND_HOOKS__ = {
-    ...(h.host.__EASYOFFICE_MODULE_FIND_HOOKS__ || {}),
+  h.host.__CONSORSOFFICE_MODULE_FIND_HOOKS__ = {
+    ...(h.host.__CONSORSOFFICE_MODULE_FIND_HOOKS__ || {}),
     goToPdfPage: (p) => { jumpedPage = p; },
   };
 
@@ -73,7 +73,7 @@ test("slide.add allows decks past MAX_CONTEXT_SLIDES (64) up to MAX_SLIDES (256)
     module: "SLIDE",
     run: () => answer([{ kind: "slide.add", title: "71번째 장표", bullets: ["본문"], notes: "" }]),
   });
-  const deck = h.host.__EASYOFFICE_OFFICE_PRINT__.slideDeckState;
+  const deck = h.host.__CONSORSOFFICE_OFFICE_PRINT__.slideDeckState;
   while (deck.length < 70) {
     deck.push({ ...deck[0], title: "슬라이드 " + (deck.length + 1), elements: [] });
   }
@@ -141,7 +141,7 @@ test("multi-turn agent loop executes on-demand read tools and self-corrects SLID
       ]);
     },
   });
-  const deck = slideH.host.__EASYOFFICE_OFFICE_PRINT__.slideDeckState;
+  const deck = slideH.host.__CONSORSOFFICE_OFFICE_PRINT__.slideDeckState;
   assert.equal(deck[0].elements?.length || 0, 0);
   await slideH.send("글상자 추가", 28);
   assert.equal(slideCall, 2, "retried once after layout_lint failure");
@@ -318,8 +318,8 @@ test("SHEET pins FrozenSelection, detects uncommitted DOM cell edits, and execut
   assert.equal(sheetChangeLabels.some((lbl) => lbl.includes("create") || lbl.includes("freeze") || lbl.includes("구조 변경")), false);
 
   // Verify DOM cell edit after preview triggers conflict detection and blocks stale apply
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
-  const rules = h.host.__EASYOFFICE_SHEET_RULES__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
+  const rules = h.host.__CONSORSOFFICE_SHEET_RULES__;
   const tdB2 = h.document.querySelector('#pane-sheet td[data-cell="B2"]');
   const oldB2Text = tdB2.textContent;
   tdB2.textContent = "사용자가 직접 수정한 셀";
@@ -355,7 +355,7 @@ test("BASE and BOARD apply structured schema/record/graph operations and undo in
       { kind: "base.set_view", view: "kanban", groupField: "우선순위", filterField: "우선순위", filterOp: "not_empty" },
     ]),
   });
-  const baseStudio = baseH.host.__EASYOFFICE_BASE_BOARD_HOST__.getBaseStudio();
+  const baseStudio = baseH.host.__CONSORSOFFICE_BASE_BOARD_HOST__.getBaseStudio();
   const beforeRecords = baseStudio.getState().tables[0].records.length;
   await baseH.send("우선순위 필드와 칸반 보기를 구성해 주세요", 18);
   const baseDiffTexts = Array.from(baseH.document.querySelectorAll(".eo-copilot-diff")).map((el) => el.textContent);
@@ -392,7 +392,7 @@ test("BASE and BOARD apply structured schema/record/graph operations and undo in
       },
     ]),
   });
-  const boardStudio = boardH.host.__EASYOFFICE_BASE_BOARD_HOST__.getBoardStudio();
+  const boardStudio = boardH.host.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio();
   const beforeNodes = boardStudio.getState().nodes.length;
   await boardH.send("승인 흐름도를 그려 주세요", 18);
   assert.ok(await acceptProposal(boardH.document, boardH.userClick));
@@ -608,7 +608,7 @@ test("sheet.note coord fingerprint detects note edits and sheet.structure delete
       return answer([{ kind: "sheet.note", sheet: noteSheet, coord: "B2", text: "코파일럿 메모" }]);
     },
   });
-  const layout = noteH.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = noteH.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   await noteH.send("B2에 메모 추가", 18);
   layout.setNotes(noteSheet, [{ ref: "B2", author: "사용자", text: "수동 작성 메모" }]);
   await acceptProposal(noteH.document, noteH.userClick);
@@ -649,7 +649,7 @@ test("sheet.note coord fingerprint detects note edits and sheet.structure delete
   });
   await seedH.send("초기 수식 입력", 20);
   assert.ok(await acceptProposal(seedH.document, seedH.userClick));
-  const seedLayout = seedH.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const seedLayout = seedH.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   seedLayout.setNotes(structSheet, [{ ref: "A3", author: "검토자", text: "이동될 메모" }]);
   assert.equal(seedLayout.freezeOf(structSheet), null);
 
@@ -677,7 +677,7 @@ test("sheet.note coord fingerprint detects note edits and sheet.structure delete
       selection: { hasSelection: true, text: "한글 문단", startParagraphIndex: 0, endParagraphIndex: 0 },
     }),
   };
-  const extOps = seedH.host.__EASYOFFICE_CREATE_COPILOT_EXT_OPS__({
+  const extOps = seedH.host.__CONSORSOFFICE_CREATE_COPILOT_EXT_OPS__({
     document: seedH.document,
     getHwpHost: () => mockHwpHost,
   });
@@ -718,8 +718,8 @@ test("DOC table cell HTML escaping, ul Track Changes, layout_lint offscreen clon
 
   // 2. ul Track Changes wraps <del> inside <li> (valid HTML) and syncs #doc-review-pane
   let notesSynced = 0;
-  h.host.__EASYOFFICE_DOC_NOTES_API__ = {
-    ...(h.host.__EASYOFFICE_DOC_NOTES_API__ || {}),
+  h.host.__CONSORSOFFICE_DOC_NOTES_API__ = {
+    ...(h.host.__CONSORSOFFICE_DOC_NOTES_API__ || {}),
     syncAll: () => { notesSynced += 1; },
   };
   const ulH = await open({
@@ -727,7 +727,7 @@ test("DOC table cell HTML escaping, ul Track Changes, layout_lint offscreen clon
     run: () => answer([{ kind: "doc.replace_paragraphs", startIndex: 0, endIndex: 0, blocks: [{ text: "새 요약 문단" }] }]),
   });
   let ulSyncCount = 0;
-  ulH.host.__EASYOFFICE_DOC_NOTES_API__ = { syncAll: () => { ulSyncCount += 1; } };
+  ulH.host.__CONSORSOFFICE_DOC_NOTES_API__ = { syncAll: () => { ulSyncCount += 1; } };
   const ul = ulH.document.createElement("ul");
   const li = ulH.document.createElement("li");
   li.textContent = "삭제될 목록 항목";
@@ -793,7 +793,7 @@ test("SHEET sort_filter filter writes canonical sheet-layout schema (range/colum
     },
   });
 
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   await h.send("사과만 필터", 20);
   assert.ok(await acceptProposal(h.document, h.userClick));
 
@@ -843,7 +843,7 @@ test("SHEET sort_filter filter escapes wildcard metacharacters (~, *, ?) and fai
     },
   });
 
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   await h.send("특수문자 필터", 20);
   assert.ok(await acceptProposal(h.document, h.userClick));
   const flt = layout.filterOf(activeSheetName);

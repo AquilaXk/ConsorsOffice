@@ -7,7 +7,7 @@ import { openPasteEditor } from "./test-support/paste-harness.mjs";
 
 // 서식복사, 모든 서식 지우기 and 붙여넣기 옵션 > 텍스트만 유지 of the word processor window.
 
-const saved = (h) => h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
+const saved = (h) => h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
 const select = async (h, range) => {
   h.selection.addRange(range);
   h.document.dispatchEvent({ type: "selectionchange" });
@@ -22,7 +22,7 @@ const run = async (h, cmd) => {
   await flushAsyncTurns(8);
 };
 const feedback = (h) => h.document.getElementById("status-command-feedback").textContent;
-const tools = (h) => h.host.__EASYOFFICE_DOC_FORMAT_TOOLS__;
+const tools = (h) => h.host.__CONSORSOFFICE_DOC_FORMAT_TOOLS__;
 
 test("모든 서식 지우기 takes the character formats off the selection and sets the heading to the body style", async () => {
   const h = await createRunHarness([{ tag: "h2", children: ["제목 글"] }, p("본문")]);

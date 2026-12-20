@@ -8,9 +8,9 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 
 // 데이터 > 고급 필터 and 데이터 > 가상 분석 > 목표값 찾기 (PD-400): the criteria plan and the secant search, then the dialogs on a sheet.
 
-const ui = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
-const { __EASYOFFICE_SHEET_ADV_FILTER__: adv } = loadUiModule(ui("sheet-adv-filter.js"), {});
-const { __EASYOFFICE_SHEET_GOAL_SEEK__: goal } = loadUiModule(ui("sheet-goal-seek.js"), {});
+const ui = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
+const { __CONSORSOFFICE_SHEET_ADV_FILTER__: adv } = loadUiModule(ui("sheet-adv-filter.js"), {});
+const { __CONSORSOFFICE_SHEET_GOAL_SEEK__: goal } = loadUiModule(ui("sheet-goal-seek.js"), {});
 
 test("a criteria cell is a comparison, an equal text, a begins-with text or a number, and an empty one has no condition", () => {
   assert.equal(adv.criterionOf(""), null);
@@ -167,7 +167,7 @@ async function clearDemo(h) {
   await act(h, "clear-all");
   await select(h, "A1");
 }
-const sheetName = (h) => Object.keys(h.host.__EASYOFFICE_SHEET_LAYOUT__.getAll())[0];
+const sheetName = (h) => Object.keys(h.host.__CONSORSOFFICE_SHEET_LAYOUT__.getAll())[0];
 
 test("고급 필터 in place keeps the rows of the criteria rows and clears with 필터 지우기; 고유 레코드만 hides the repeats", async () => {
   const h = await openSheet();
@@ -183,7 +183,7 @@ test("고급 필터 in place keeps the rows of the criteria rows and clears with
   h.userClick(get(h, "btn-sheet-advfilter-ok"));
   await flushAsyncTurns(40);
   assert.equal(get(h, "sheet-advfilter-dialog").open, false, get(h, "sheet-advfilter-status").textContent);
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   assert.deepEqual(layout.get(sheetName(h)).filter.hidden, [[2, 2], [5, 5]], "row 2 (영업, 30) and row 5 (영업, 30) are out; 다 (영업, 50) and 나 (개발) stay");
 
   await act(h, "filter-clear");
@@ -203,7 +203,7 @@ test("고급 필터 in place keeps the rows of the criteria rows and clears with
   assert.deepEqual(layout.get(sheetName(h)).filter.hidden, [[3, 3], [5, 5]], "다른 부서 (row 3) and the repeat of row 2 (row 5) go");
 });
 
-const { __EASYOFFICE_SHEET_CELL_STYLES__: cellStyles } = loadUiModule(ui("sheet-cell-styles.js"), {});
+const { __CONSORSOFFICE_SHEET_CELL_STYLES__: cellStyles } = loadUiModule(ui("sheet-cell-styles.js"), {});
 
 test("the cell style list is the program's default list: 47 styles in five groups with the standard's ids and colors", () => {
   assert.deepEqual(cellStyles.GROUPS.map((g) => [g.title, g.styles.length]), [["좋음, 나쁨 및 중립", 4], ["데이터 및 모델", 8], ["제목 및 표제", 6], ["주제 셀 스타일", 24], ["숫자 서식", 5]]);
@@ -349,12 +349,12 @@ test("고급 필터 copies the header and the rows to another place with the uni
   const text = (ref) => cellAt(h, ref).textContent;
   assert.deepEqual([text("E1"), text("F1"), text("E2"), text("F2"), text("E3"), text("F3"), text("E4")], ["이름", "나이", "가", "30", "다", "50", ""], "the header and the rows over 26, the repeat of 가 once");
   assert.equal(text("A2"), "가", "the list is untouched");
-  assert.equal(h.host.__EASYOFFICE_SHEET_LAYOUT__.get(sheetName(h))?.filter?.hidden?.length ?? 0, 0, "nothing is hidden when the rows are copied");
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_LAYOUT__.get(sheetName(h))?.filter?.hidden?.length ?? 0, 0, "nothing is hidden when the rows are copied");
 });
 
 test("목표값 찾기 solver fails closed on invalid maxStep and escapes flat exponential plateaus", async () => {
   const h = await openLinearSheet();
-  const { seek, TOLERANCE } = h.host.__EASYOFFICE_SHEET_GOAL_SEEK__;
+  const { seek, TOLERANCE } = h.host.__CONSORSOFFICE_SHEET_GOAL_SEEK__;
   for (const maxStep of [0, -5, -Infinity, NaN]) {
     const out = await seek({ evaluate: (x) => x, start: 1, goal: 2, maxStep });
     assert.deepEqual(out, { found: false, x: 1, value: null, iterations: 0 });

@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 
 const DEFAULT_CONFIG_PATH = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  "../crates/easyoffice-desktop/tauri.conf.json",
+  "../crates/consorsoffice-desktop/tauri.conf.json",
 );
 const ED25519_SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
 const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;

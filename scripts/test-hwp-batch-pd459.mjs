@@ -430,16 +430,16 @@ test("the editor menu, the registry, the keys and the native bar carry 글머리
   assert.deepEqual(keyOf("page:col-settings"), []);
   assert.deepEqual(keyOf("format:toggle-bullet"), [{ key: "delete", ctrl: true, shift: true }]);
   assert.deepEqual([labels.get("page:column-def-break"), labels.get("page:col-settings"), labels.get("format:toggle-bullet")], ["Ctrl+Alt+Enter", "", "Shift+Ctrl+Delete"]);
-  const nativeJs = readText(path.join(REPO, "crates/easyoffice-app/ui/native-menu-hwp.js"));
+  const nativeJs = readText(path.join(REPO, "crates/consorsoffice-app/ui/native-menu-hwp.js"));
   for (const id of ["page:column-def-break", "file:change-password"]) {
     assert.ok(nativeJs.includes(`"${id}": "${id}"`), `${id} runs the editor command of the same name`);
     assert.match(nativeJs, new RegExp(`EDITOR_ONLY_IDS[\\s\\S]*"${id}"`));
   }
   assert.ok(nativeJs.includes('"format:para-bullet": "format:toggle-bullet"'), "the native bar's 글머리표 적용/해제 runs the toggle");
-  const layout = readText(path.join(REPO, "crates/easyoffice-desktop/src/native_menu/layout/hwp.rs"));
+  const layout = readText(path.join(REPO, "crates/consorsoffice-desktop/src/native_menu/layout/hwp.rs"));
   assert.match(layout, /"page:column-break",\n\s*"page:column-def-break",\n\s*"page:section-break",/);
   assert.match(layout, /"file:set-password",\n\s*"file:change-password",/);
-  const items = readText(path.join(REPO, "crates/easyoffice-desktop/src/native_menu/items_hwp.rs"));
+  const items = readText(path.join(REPO, "crates/consorsoffice-desktop/src/native_menu/items_hwp.rs"));
   for (const label of ["다단 설정 나누기", "문서 암호 변경 및 해제…", "글머리표 적용/해제"]) assert.ok(items.includes(`"${label}"`), label);
   const overrides = readText(path.join(REPO, "scripts/hwp-studio-overrides.mjs"));
   for (const file of ["src/embed/password-change-dialog.ts", "src/command/column-break.ts"]) assert.ok(overrides.includes(`"${file}"`), file);

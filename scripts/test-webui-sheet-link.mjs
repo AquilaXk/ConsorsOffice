@@ -13,8 +13,8 @@ const URL_A = "https://example.com/a?b=1";
 
 async function open(overrides = {}) {
   const { sandbox } = await createWebUiDom();
-  const cat = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "SHEET",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -39,7 +39,7 @@ async function open(overrides = {}) {
   const cell = (ref) => document.querySelector(`#pane-sheet td[data-cell="${ref}"]`);
   const byId = (id) => document.getElementById(id);
   const say = () => byId("status-command-feedback").textContent;
-  const t = { ...harness, converts, opened, cell, byId, say, links: host.__EASYOFFICE_SHEET_LINK__ };
+  const t = { ...harness, converts, opened, cell, byId, say, links: host.__CONSORSOFFICE_SHEET_LINK__ };
   t.select = async (ref) => {
     cell(ref).focus();
     cell(ref).dispatchEvent({ type: "mousedown", target: cell(ref), button: 0, bubbles: true });
@@ -199,7 +199,7 @@ test("a click follows an external link through the shell; a held button, a drag,
     await flushAsyncTurns(8);
   };
   const calls = [];
-  t.host.__EASYOFFICE_DESKTOP_BRIDGE__ = { isAvailable: () => true, openLink: async (url) => calls.push(url) };
+  t.host.__CONSORSOFFICE_DESKTOP_BRIDGE__ = { isAvailable: () => true, openLink: async (url) => calls.push(url) };
   for (const [name, run] of [["held", () => press(600)], ["shift", () => press(50, { shiftKey: true })], ["meta", () => press(50, { metaKey: true })], ["drag", () => press(50, {}, { clientX: 30 })]]) {
     await run();
     assert.deepEqual(calls, [], name);
@@ -304,12 +304,12 @@ test("sorting moves a link with its cell's text", async () => {
 test("fill and paste bring the link along (or none) in the copy modes; the special pastes of values, formulas and formats leave the cell's own", async () => {
   const t = await open();
   const link = Object.freeze({ target: URL_A });
-  const fill = t.host.__EASYOFFICE_SHEET_FILL_CORE__;
+  const fill = t.host.__CONSORSOFFICE_SHEET_FILL_CORE__;
   const refOf = (r, c) => "ABCDEFGH"[c - 1] + r;
   const cells = { A1: { value: "가", formula: "", link }, A2: { value: "나", formula: "" } };
   const plan = fill.planFill({ source: { r1: 1, c1: 1, r2: 2, c2: 1 }, direction: "down", count: 4, cellAt: (r, c) => cells[refOf(r, c)], shiftFormula: (f) => f, refOf });
   assert.deepEqual(plan.edits.map((e) => [e.ref, Boolean(e.link)]), [["A3", true], ["A4", false], ["A5", true], ["A6", false]]);
-  const core = t.host.__EASYOFFICE_SHEET_PASTE_CORE__;
+  const core = t.host.__CONSORSOFFICE_SHEET_PASTE_CORE__;
   const snap = { rows: [1], c1: 1, cols: 1, cells: [[{ value: "가", formula: "", link }]], widths: [100] };
   const target = { r1: 5, c1: 2, r2: 5, c2: 2 };
   const base = { snap, transpose: false, target, shiftFormula: (f) => f, isFormulaStr: (v) => String(v).startsWith("="), grid: { MAX_ROWS: 100, MAX_COLS: 10, refOf, DEFAULT_COL_W: 100 } };
@@ -367,7 +367,7 @@ test("Delete empties a link cell and leaves the link; typing then makes it a lin
 
 test("the dirty state follows a link change: the fingerprint of the sheet differs with and without the link", async () => {
   const t = await open();
-  const utils = t.host.__EASYOFFICE_WORKSPACE_SESSION_UTILS__;
+  const utils = t.host.__CONSORSOFFICE_WORKSPACE_SESSION_UTILS__;
   const plain = { sheets: { S: { A1: { value: "x", formula: "" } } } };
   const linked = { sheets: { S: { A1: { value: "x", formula: "", link: { target: URL_A } } } } };
   const other = { sheets: { S: { A1: { value: "x", formula: "", link: { target: "https://example.com/b" } } } } };
@@ -388,7 +388,7 @@ const PROTECTED_BOOK = (deny) => ({
 
 test("a protected sheet needs 하이퍼링크 삽입 and an unlocked cell to take a link", async () => {
   const t = await open();
-  const flags = t.host.__EASYOFFICE_SHEET_PROTECT__.FLAG_NAMES;
+  const flags = t.host.__CONSORSOFFICE_SHEET_PROTECT__.FLAG_NAMES;
   const BLOCKED = "변경하려는 셀 또는 차트가 보호된 시트에 있습니다. 변경하려면 시트의 보호를 해제하세요. 암호를 입력해야 할 수도 있습니다.";
   const alertOpen = () => t.byId("sheet-protect-alert-dialog").open;
   await pickFile(t.document, makeFixtureFile("보호.xlsx", PROTECTED_BOOK(flags)));
@@ -424,7 +424,7 @@ test("a hostile file's links: unsafe addresses and odd cell names are turned awa
     { ref: "__proto__", target: "https://example.com/p" }, { ref: "constructor", target: "https://example.com/p" }, { ref: "A0", target: "https://example.com/p" },
   );
   const map = {};
-  t.host.__EASYOFFICE_SHEET_LINK__.attach(map, links);
+  t.host.__CONSORSOFFICE_SHEET_LINK__.attach(map, links);
   assert.equal(Object.keys(map).length, 65530, "at most the bound of one sheet");
   assert.equal(map.A1.link.target, "https://example.com/0", "the unsafe addresses of that cell were turned away first");
   assert.equal(Object.getPrototypeOf(map), Object.prototype);
@@ -433,7 +433,7 @@ test("a hostile file's links: unsafe addresses and odd cell names are turned awa
 
 test("a link to a defined name selects what the name refers to, on its sheet; a name that is gone says so", async () => {
   const t = await open();
-  t.host.__EASYOFFICE_SHEET_NAMES__.replaceAll([{ name: "Block", refersTo: "Sheet2!$B$2:$C$2" }], true);
+  t.host.__CONSORSOFFICE_SHEET_NAMES__.replaceAll([{ name: "Block", refersTo: "Sheet2!$B$2:$C$2" }], true);
   await t.select("C4");
   await t.openDialog();
   t.byId("sheet-link-tab-doc").click();
@@ -453,7 +453,7 @@ test("a link to a defined name selects what the name refers to, on its sheet; a 
   t.userClick(t.document.querySelector('.sheet-tab-btn[data-sheet-tab="Sheet1"]'));
   await flushAsyncTurns(20);
   await t.select("C4");
-  t.host.__EASYOFFICE_SHEET_NAMES__.replaceAll([], true);
+  t.host.__CONSORSOFFICE_SHEET_NAMES__.replaceAll([], true);
   await click();
   assert.equal(t.say(), "연결 대상 없음");
 });
@@ -462,9 +462,9 @@ test("a cell an array filled takes no link", async () => {
   const { host, document } = await open();
   const saysOf = [];
   const store = { S: { A1: { value: "1", formula: "", spillOf: "B1" } } };
-  const ui = host.__EASYOFFICE_CREATE_SHEET_LINK_UI__({
+  const ui = host.__CONSORSOFFICE_CREATE_SHEET_LINK_UI__({
     document,
-    gridUtils: host.__EASYOFFICE_SHEET_GRID_UTILS__,
+    gridUtils: host.__CONSORSOFFICE_SHEET_GRID_UTILS__,
     sheetDataStore: store,
     getActiveSheetName: () => "S",
     getSelection: () => ({ ar: 1, ac: 1 }),
@@ -592,7 +592,7 @@ test("other text, a formula, an address inside a sentence and a paste or fill of
   await typeInto(t, "B8", "first.last+tag@sub.example.co.kr");
   assert.equal(t.cell("B8").dataset.link, "external");
   assert.equal(t.cell("B8").getAttribute("title"), "mailto:first.last+tag@sub.example.co.kr");
-  const linkApi = t.host.__EASYOFFICE_SHEET_LINK__;
+  const linkApi = t.host.__CONSORSOFFICE_SHEET_LINK__;
   for (const badEmail of ["user@localhost", "user@127.0.0.1", ".a@b.com", "a..b@c.com", "a@-b.com", "a@b-.com", "a@b.1", "a@b.c", "foo:bar@b.com", `${"a".repeat(65)}@b.com`]) {
     assert.equal(linkApi.autoTarget(badEmail), null, badEmail);
   }
@@ -611,7 +611,7 @@ test("other text, a formula, an address inside a sentence and a paste or fill of
 
 test("a text typed on a protected sheet that does not allow 하이퍼링크 삽입 stays text, quietly", async () => {
   const t = await open();
-  await pickFile(t.document, makeFixtureFile("보호.xlsx", PROTECTED_BOOK(t.host.__EASYOFFICE_SHEET_PROTECT__.FLAG_NAMES)));
+  await pickFile(t.document, makeFixtureFile("보호.xlsx", PROTECTED_BOOK(t.host.__CONSORSOFFICE_SHEET_PROTECT__.FLAG_NAMES)));
   await flushAsyncTurns(20);
   await typeInto(t, "A2", "https://example.com/a");
   assert.equal(t.cell("A2").textContent, "https://example.com/a", "the unlocked cell takes the text");
@@ -621,7 +621,7 @@ test("a text typed on a protected sheet that does not allow 하이퍼링크 삽�
 
 test("with 하이퍼링크 삽입 allowed an unlocked cell takes the typed address as a link; a locked cell cannot be typed into", async () => {
   const t = await open();
-  const flags = t.host.__EASYOFFICE_SHEET_PROTECT__.FLAG_NAMES.filter((f) => f !== "insertHyperlinks");
+  const flags = t.host.__CONSORSOFFICE_SHEET_PROTECT__.FLAG_NAMES.filter((f) => f !== "insertHyperlinks");
   await pickFile(t.document, makeFixtureFile("보호2.xlsx", PROTECTED_BOOK(flags)));
   await flushAsyncTurns(20);
   await typeInto(t, "A2", "https://example.com/a");
@@ -641,7 +641,7 @@ test("a HYPERLINK formula cell shows as a link while it gives no error; a click 
     },
   });
   const calls = [];
-  t.host.__EASYOFFICE_DESKTOP_BRIDGE__ = { isAvailable: () => true, openLink: async (url) => calls.push(url) };
+  t.host.__CONSORSOFFICE_DESKTOP_BRIDGE__ = { isAvailable: () => true, openLink: async (url) => calls.push(url) };
   for (const [ref, formula] of [["B3", '=HYPERLINK("https://example.com/a?b=1","열기")'], ["B4", '=HYPERLINK("javascript:alert(1)")'], ["B6", '=HYPERLINK("#Sheet2!B2","이동")']]) {
     await typeInto(t, ref, formula);
   }
@@ -664,10 +664,10 @@ test("a HYPERLINK formula cell shows as a link while it gives no error; a click 
   assert.deepEqual(calls, [URL_A], "an address the page's policy refuses is not opened");
   assert.equal(t.say(), "허용되지 않는 주소");
   await click("B6");
-  assert.equal(t.host.__EASYOFFICE_SHEET_NAMES__ && t.cell("B2") !== null, true);
+  assert.equal(t.host.__CONSORSOFFICE_SHEET_NAMES__ && t.cell("B2") !== null, true);
   assert.equal(calls.length, 1, "a jump inside the workbook is not opened outside");
   // An error value is no link, whatever the formula says; wrapped HYPERLINK and engine formulaLink flags work.
-  const link = t.host.__EASYOFFICE_SHEET_LINK__;
+  const link = t.host.__CONSORSOFFICE_SHEET_LINK__;
   assert.equal(link.isHyperlinkFormula({ formula: '=HYPERLINK("https://a.b")', value: "x" }), true);
   assert.equal(link.isHyperlinkFormula({ formula: '=HYPERLINK("https://a.b")', value: "#VALUE!" }), false);
   assert.equal(link.isHyperlinkFormula({ formula: '=IF(A1,HYPERLINK("https://a.b"))', value: "x" }), true);
@@ -701,7 +701,7 @@ test("clicking a spilled HYPERLINK child cell asks the engine for that cell with
     },
   });
   const opened = [];
-  t.host.__EASYOFFICE_DESKTOP_BRIDGE__ = { isAvailable: () => true, openLink: async (url) => opened.push(url) };
+  t.host.__CONSORSOFFICE_DESKTOP_BRIDGE__ = { isAvailable: () => true, openLink: async (url) => opened.push(url) };
   await typeInto(t, "F10", '=VSTACK("제목",HYPERLINK("https://example.com/spilled-"&SEQUENCE(2),"항목"&SEQUENCE(2)))');
   assert.equal(t.cell("F10").dataset.link, undefined, "header row of VSTACK is not a link");
   assert.equal(t.cell("F11").dataset.link, "formula", "first spilled HYPERLINK row is a link");
@@ -770,7 +770,7 @@ test("an address entered in the formula bar becomes a link when the cell has non
 
 test("the link menu on a protected sheet is held back by the lock and the flag: 지우기 on a locked cell shows the protection alert and keeps the link", async () => {
   const t = await open();
-  const flags = t.host.__EASYOFFICE_SHEET_PROTECT__.FLAG_NAMES.filter((f) => f !== "insertHyperlinks" && f !== "selectLockedCells");
+  const flags = t.host.__CONSORSOFFICE_SHEET_PROTECT__.FLAG_NAMES.filter((f) => f !== "insertHyperlinks" && f !== "selectLockedCells");
   const book = PROTECTED_BOOK(flags);
   book.sheets[0].links = [{ ref: "A3", target: URL_A }];
   await pickFile(t.document, makeFixtureFile("보호3.xlsx", book));
@@ -786,7 +786,7 @@ test("the link menu on a protected sheet is held back by the lock and the flag: 
 
 test("the formula bar makes no automatic link on a locked cell or from an unchanged text, and a long text is not scanned for long", async () => {
   const t = await open();
-  const flags = t.host.__EASYOFFICE_SHEET_PROTECT__.FLAG_NAMES.filter((f) => f !== "insertHyperlinks" && f !== "selectLockedCells");
+  const flags = t.host.__CONSORSOFFICE_SHEET_PROTECT__.FLAG_NAMES.filter((f) => f !== "insertHyperlinks" && f !== "selectLockedCells");
   const book = PROTECTED_BOOK(flags);
   book.sheets[0].cells = [{ ref: "A2", raw: "https://example.com/open" }, { ref: "A3", raw: "https://example.com/locked" }];
   await pickFile(t.document, makeFixtureFile("보호4.xlsx", book));

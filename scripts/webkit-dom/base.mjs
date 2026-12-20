@@ -24,7 +24,7 @@ function load(page, count, relation = "half") {
       records.push({ id: "r" + i, values: { f1: "항목 " + i, f2: i, f3: "2026-11-" + String(1 + (i % 28)).padStart(2, "0"), f4: ["대기", "진행", "완료"][i % 3], f5: i % 2 === 0, f6: linked ? ["c" + (i % 20)] : [], f8: i % 3 === 0 ? ["a", "b"] : ["c"], f9: "https://example.com/" + i } });
     }
     const customers = { id: "tc", name: "고객", fields: [{ id: "c1", name: "이름", type: "text" }], records: Array.from({ length: 20 }, (_, i) => ({ id: "c" + i, values: { c1: "고객 " + i } })) };
-    const res = window.__EASYOFFICE_BASE_STUDIO__.setState({ version: 1, activeTableId: "t1", tables: [{ id: "t1", name: "표", fields, records }, customers] });
+    const res = window.__CONSORSOFFICE_BASE_STUDIO__.setState({ version: 1, activeTableId: "t1", tables: [{ id: "t1", name: "표", fields, records }, customers] });
     if (!res.ok) throw new Error(res.error);
   }, [count, FIELDS, relation]);
 }
@@ -91,7 +91,7 @@ const activeInfo = (page) => page.evaluate(() => {
   };
 });
 
-const recordValues = (page, index) => page.evaluate((i) => window.__EASYOFFICE_BASE_STUDIO__.getState().tables[0].records[i].values, index);
+const recordValues = (page, index) => page.evaluate((i) => window.__CONSORSOFFICE_BASE_STUDIO__.getState().tables[0].records[i].values, index);
 
 export const baseSteps = [
   ["10,000 records are a few dozen rows in the DOM, and the table shows the first window", async (page) => {
@@ -121,7 +121,7 @@ export const baseSteps = [
   ["the rows of a table of text fields are the 24 px of the style sheet, from the first window to the end", async (page) => {
     await page.evaluate(() => {
       const records = Array.from({ length: 10000 }, (_, i) => ({ id: "r" + i, values: { f1: "항목 " + i, f2: i } }));
-      window.__EASYOFFICE_BASE_STUDIO__.setState({ version: 1, activeTableId: "t1", tables: [{ id: "t1", name: "표", fields: [{ id: "f1", name: "이름", type: "text" }, { id: "f2", name: "수량", type: "number" }], records }] });
+      window.__CONSORSOFFICE_BASE_STUDIO__.setState({ version: 1, activeTableId: "t1", tables: [{ id: "t1", name: "표", fields: [{ id: "f1", name: "이름", type: "text" }, { id: "f2", name: "수량", type: "number" }], records }] });
     });
     const w0 = await windowOf(page);
     assert.equal(w0.pitchMin, ROW_PX);
@@ -184,7 +184,7 @@ export const baseSteps = [
     await page.keyboard.press("Enter");
     await input.fill("편집된 값");
     await page.keyboard.press("Tab");
-    await page.waitForFunction(() => window.__EASYOFFICE_BASE_STUDIO__.getState().tables[0].records[5003].values.f1 === "편집된 값");
+    await page.waitForFunction(() => window.__CONSORSOFFICE_BASE_STUDIO__.getState().tables[0].records[5003].values.f1 === "편집된 값");
     const w = await windowOf(page);
     assert.ok(w.first <= 5003 && w.last >= 5003, `window ${w.first}..${w.last}`);
     assert.equal(await page.inputValue('tr[data-record-id="r5003"] td[data-field-id="f1"] input'), "편집된 값");
@@ -198,7 +198,7 @@ export const baseSteps = [
     await page.locator('tr[data-record-id="r3"] td[data-field-id="f1"]').dblclick();
     await input.fill("스크롤 전에 쓴 값");
     await scrollToFraction(page, 0.8);
-    await page.waitForFunction(() => window.__EASYOFFICE_BASE_STUDIO__.getState().tables[0].records[3].values.f1 === "스크롤 전에 쓴 값");
+    await page.waitForFunction(() => window.__CONSORSOFFICE_BASE_STUDIO__.getState().tables[0].records[3].values.f1 === "스크롤 전에 쓴 값");
   }],
 
   ["the arrow keys walk down through the rows beyond the window and scroll them into view", async (page) => {
@@ -217,11 +217,11 @@ export const baseSteps = [
 
   ["sort, filter and group show their result in the window", async (page) => {
     await load(page, 10000);
-    await page.evaluate(() => window.__EASYOFFICE_BASE_STUDIO__.setSorts([{ fieldId: "f2", dir: "desc" }]));
+    await page.evaluate(() => window.__CONSORSOFFICE_BASE_STUDIO__.setSorts([{ fieldId: "f2", dir: "desc" }]));
     assert.equal((await windowOf(page)).recordIds[0], "r9999");
-    await page.evaluate(() => window.__EASYOFFICE_BASE_STUDIO__.setFilters([{ fieldId: "f4", op: "eq", value: "완료" }], "and"));
+    await page.evaluate(() => window.__CONSORSOFFICE_BASE_STUDIO__.setFilters([{ fieldId: "f4", op: "eq", value: "완료" }], "and"));
     assert.match(await page.textContent(".base-footer-count"), /3333 \/ 10000/);
-    await page.evaluate(() => { const s = window.__EASYOFFICE_BASE_STUDIO__; s.setFilters([], "and"); s.setSorts([]); s.setGroupBy("f4"); });
+    await page.evaluate(() => { const s = window.__CONSORSOFFICE_BASE_STUDIO__; s.setFilters([], "and"); s.setSorts([]); s.setGroupBy("f4"); });
     assert.equal(await page.locator("tr.base-group-row").count(), 1, "the first group row; the others are far below");
     // The second group row is item 3,334 of 10,003: a third of the way down.
     for (let attempt = 0; attempt < 6 && (await page.locator("tr.base-group-row").count()) < 1; attempt += 1) await scrollToFraction(page, 0.3334 + attempt * 0.005);
@@ -410,7 +410,7 @@ export const baseSteps = [
         id: "r" + i,
         values: { f1: i === 8500 ? "오프스크린_긴_제목_" + "가".repeat(32) : "항목 " + i, f2: i + 1 },
       }));
-      const res = window.__EASYOFFICE_BASE_STUDIO__.setState({ version: 1, activeTableId: "t1", tables: [{ id: "t1", name: "표", fields, records }] });
+      const res = window.__CONSORSOFFICE_BASE_STUDIO__.setState({ version: 1, activeTableId: "t1", tables: [{ id: "t1", name: "표", fields, records }] });
       if (!res.ok) throw new Error(res.error);
     });
     const initW = (await columnWidths(page))[1];
@@ -421,11 +421,11 @@ export const baseSteps = [
     await page.mouse.move(colBox.x + colBox.width / 2 + 80, colBox.y + colBox.height / 2, { steps: 4 });
     await page.mouse.up();
     const draggedW = (await columnWidths(page))[1];
-    const modelW = await page.evaluate(() => window.__EASYOFFICE_BASE_STUDIO__.getState().tables[0].fields[0].width);
+    const modelW = await page.evaluate(() => window.__CONSORSOFFICE_BASE_STUDIO__.getState().tables[0].fields[0].width);
     assert.ok(Math.abs(draggedW - modelW) <= 2 && modelW >= 215 && modelW <= 235, `dragged col width ${draggedW} / ${modelW}`);
 
     await page.locator('th[data-field-id="f1"] .col-resizer').dblclick();
-    const fitW = await page.evaluate(() => window.__EASYOFFICE_BASE_STUDIO__.getState().tables[0].fields[0].width);
+    const fitW = await page.evaluate(() => window.__CONSORSOFFICE_BASE_STUDIO__.getState().tables[0].fields[0].width);
     const renderedFitW = (await columnWidths(page))[1];
     assert.ok(fitW > draggedW && fitW > 400 && Math.abs(renderedFitW - fitW) <= 2, `best-fit widened for offscreen r8500: ${fitW} (rendered ${renderedFitW})`);
 
@@ -434,7 +434,7 @@ export const baseSteps = [
     await page.mouse.down();
     await page.mouse.move(rowBox.x + 12, rowBox.y + rowBox.height / 2 + 18, { steps: 4 });
     await page.mouse.up();
-    const rh = await page.evaluate(() => window.__EASYOFFICE_BASE_STUDIO__.getState().tables[0].rowHeight);
+    const rh = await page.evaluate(() => window.__CONSORSOFFICE_BASE_STUDIO__.getState().tables[0].rowHeight);
     assert.ok(rh >= 40 && rh <= 45, `row height dragged to ${rh}`);
     const w = await windowOf(page);
     assert.ok(Math.abs(w.pitchMin - rh) < 1 && Math.abs(w.pitchMax - rh) < 1 && w.topGap < 1 && w.bottomGap < 1, `42px window gap check: ${JSON.stringify(w)}`);
@@ -447,13 +447,13 @@ export const baseSteps = [
 
     const resetBox = await page.locator('tr[data-record-id="r9999"] .row-resizer').boundingBox();
     await page.mouse.dblclick(resetBox.x + 12, resetBox.y + resetBox.height / 2);
-    assert.equal(await page.evaluate(() => window.__EASYOFFICE_BASE_STUDIO__.getState().tables[0].rowHeight), undefined);
+    assert.equal(await page.evaluate(() => window.__CONSORSOFFICE_BASE_STUDIO__.getState().tables[0].rowHeight), undefined);
   }],
 
   ["in-app find and replace jumps to offscreen r8500 in 10,000 records, keeps query focus, and closes on Esc (PD-315)", async (page) => {
     await load(page, 10000);
     await page.evaluate(() => {
-      const studio = window.__EASYOFFICE_BASE_STUDIO__;
+      const studio = window.__CONSORSOFFICE_BASE_STUDIO__;
       const st = studio.getState();
       st.tables[0].records[8500].values.f1 = "유일한_오프스크린_찾기_표적";
       studio.setState(st);
@@ -474,7 +474,7 @@ export const baseSteps = [
     await page.waitForSelector("#find-replacement", { state: "visible" });
     await page.fill("#find-replacement", "고친_오프스크린_값");
     await page.click("#btn-find-replace");
-    await page.waitForFunction(() => window.__EASYOFFICE_BASE_STUDIO__.getState().tables[0].records[8500].values.f1 === "유일한_고친_오프스크린_값");
+    await page.waitForFunction(() => window.__CONSORSOFFICE_BASE_STUDIO__.getState().tables[0].records[8500].values.f1 === "유일한_고친_오프스크린_값");
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => !document.getElementById("find-dialog")?.open);
   }],
@@ -484,13 +484,13 @@ export const baseSteps = [
     await load(page, 10, "none");
     await page.locator('thead th[data-field-id="f2"]').click();
     assert.equal(await page.$eval('thead th[data-field-id="f2"]', (th) => th.getAttribute("data-sel-hdr")), "true");
-    assert.deepEqual(await page.evaluate(() => window.__EASYOFFICE_BASE_STUDIO__.selectedRanges()), [{ r1: 1, r2: 10, c1: 2, c2: 2 }]);
+    assert.deepEqual(await page.evaluate(() => window.__CONSORSOFFICE_BASE_STUDIO__.selectedRanges()), [{ r1: 1, r2: 10, c1: 2, c2: 2 }]);
     await page.locator('tr[data-record-id="r1"] td.base-row-index').click();
     assert.equal(await page.$eval('tr[data-record-id="r1"] td.base-row-index', (td) => td.getAttribute("data-sel-hdr")), "true");
 
     await cellOf(page, 0, "f1").click();
     await cellOf(page, 2, "f1").click({ modifiers: [mod] });
-    assert.equal(await page.evaluate(() => window.__EASYOFFICE_BASE_STUDIO__.selectedRanges().length), 2);
+    assert.equal(await page.evaluate(() => window.__CONSORSOFFICE_BASE_STUDIO__.selectedRanges().length), 2);
     await page.keyboard.press("ControlOrMeta+x");
     assert.deepEqual([(await recordValues(page, 0)).f1, (await recordValues(page, 2)).f1], ["", ""]);
 
@@ -502,13 +502,13 @@ export const baseSteps = [
     await page.mouse.down();
     await page.mouse.move(dstBox.x + dstBox.width / 2, dstBox.y + dstBox.height / 2, { steps: 4 });
     await page.mouse.up();
-    assert.deepEqual([2, 3, 4], await page.evaluate(() => [2, 3, 4].map((i) => window.__EASYOFFICE_BASE_STUDIO__.getState().tables[0].records[i].values.f2)));
+    assert.deepEqual([2, 3, 4], await page.evaluate(() => [2, 3, 4].map((i) => window.__CONSORSOFFICE_BASE_STUDIO__.getState().tables[0].records[i].values.f2)));
 
     await page.locator("tr.base-new-record-row td.base-new-row-marker").click();
     assert.equal(await paste(page, { "text/plain": "추가 A\t50\n추가 B\t60" }), true);
-    assert.equal(await page.evaluate(() => window.__EASYOFFICE_BASE_STUDIO__.getState().tables[0].records.length), 12);
+    assert.equal(await page.evaluate(() => window.__CONSORSOFFICE_BASE_STUDIO__.getState().tables[0].records.length), 12);
 
-    await page.evaluate(() => window.__EASYOFFICE_BASE_STUDIO__.setSorts([{ fieldId: "f2", dir: "asc" }]));
+    await page.evaluate(() => window.__CONSORSOFFICE_BASE_STUDIO__.setSorts([{ fieldId: "f2", dir: "asc" }]));
     await cellOf(page, 5, "f2").click();
     await page.keyboard.press("Enter");
     await page.locator('tr[data-record-id="r5"] td[data-field-id="f2"] input').fill("999");
@@ -520,14 +520,14 @@ export const baseSteps = [
   ["incremental query cache keeps 10,000-row cell edits exact with a bounded undo step across sort, group, and relation updates (PD-317)", async (page) => {
     await load(page, 10000);
     await page.evaluate(() => {
-      const studio = window.__EASYOFFICE_BASE_STUDIO__;
+      const studio = window.__CONSORSOFFICE_BASE_STUDIO__;
       studio.setSorts([{ fieldId: "f2", dir: "desc" }]);
       studio.setFilters([{ fieldId: "f2", op: "gte", value: "100" }], "and");
       studio.setGroupBy("f4");
     });
     const bench = await page.evaluate(() => {
-      const studio = window.__EASYOFFICE_BASE_STUDIO__, M = window.__EASYOFFICE_BASE_MODEL__, H = window.__EASYOFFICE_WORKSPACE_HISTORY__;
-      const cache = window.__EASYOFFICE_CREATE_BASE_QUERY_CACHE__(M);
+      const studio = window.__CONSORSOFFICE_BASE_STUDIO__, M = window.__CONSORSOFFICE_BASE_MODEL__, H = window.__CONSORSOFFICE_WORKSPACE_HISTORY__;
+      const cache = window.__CONSORSOFFICE_CREATE_BASE_QUERY_CACHE__(M);
       const st = studio.getState();
       cache.query(st, "t1");
       const bytesBefore = H.sizes().bytes;
@@ -542,8 +542,8 @@ export const baseSteps = [
     console.log(`     PD-317 10k filter+sort+group: undo=${bench.undoStepBytes} B/step`);
     assert.ok(bench.undoStepBytes > 0 && bench.undoStepBytes <= 512, `expected an O(1) undo step, got ${JSON.stringify(bench)}`);
     const q = await page.evaluate(() => {
-      const studio = window.__EASYOFFICE_BASE_STUDIO__;
-      const lq = studio.liveQuery(), exact = window.__EASYOFFICE_BASE_MODEL__.queryTableView(studio.getState(), "t1");
+      const studio = window.__CONSORSOFFICE_BASE_STUDIO__;
+      const lq = studio.liveQuery(), exact = window.__CONSORSOFFICE_BASE_MODEL__.queryTableView(studio.getState(), "t1");
       const r9k = lq.rows.find((r) => r.record.id === "r9000")?.values.f2;
       return {
         countOk: lq.filteredCount === exact.filteredCount,
@@ -557,12 +557,12 @@ export const baseSteps = [
 
     // O(1) Undo (`Control+z`) and Redo (`Control+y`) revert/restore r9000 and live sums without full-table cloning.
     await page.keyboard.press("Control+z");
-    await page.waitForFunction(() => window.__EASYOFFICE_BASE_STUDIO__.liveQuery()?.rows.find((r) => r.record.id === "r9000")?.values.f2 === 9007);
-    const afterUndoSum = await page.evaluate(() => window.__EASYOFFICE_BASE_STUDIO__.liveQuery().numericSums.f2);
+    await page.waitForFunction(() => window.__CONSORSOFFICE_BASE_STUDIO__.liveQuery()?.rows.find((r) => r.record.id === "r9000")?.values.f2 === 9007);
+    const afterUndoSum = await page.evaluate(() => window.__CONSORSOFFICE_BASE_STUDIO__.liveQuery().numericSums.f2);
     assert.equal(afterUndoSum, q.sum - 1);
     await page.keyboard.press("Control+y");
-    await page.waitForFunction(() => window.__EASYOFFICE_BASE_STUDIO__.liveQuery()?.rows.find((r) => r.record.id === "r9000")?.values.f2 === 9008);
-    const afterRedoSum = await page.evaluate(() => window.__EASYOFFICE_BASE_STUDIO__.liveQuery().numericSums.f2);
+    await page.waitForFunction(() => window.__CONSORSOFFICE_BASE_STUDIO__.liveQuery()?.rows.find((r) => r.record.id === "r9000")?.values.f2 === 9008);
+    const afterRedoSum = await page.evaluate(() => window.__CONSORSOFFICE_BASE_STUDIO__.liveQuery().numericSums.f2);
     assert.equal(afterRedoSum, q.sum);
   }],
 ];

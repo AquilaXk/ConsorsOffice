@@ -18,10 +18,10 @@ const change = (h, id, value) => {
   el.value = String(value);
   el.dispatchEvent({ type: "change", target: el, bubbles: true });
 };
-const payload = (h) => h.host.__EASYOFFICE_SAVE_DOC_META__.collectDocAnnotations(h.editor);
-const metaOf = (h) => h.host.__EASYOFFICE_SAVE_DOC_META__.readWordMeta(h.editor.dataset.eoWordMeta);
+const payload = (h) => h.host.__CONSORSOFFICE_SAVE_DOC_META__.collectDocAnnotations(h.editor);
+const metaOf = (h) => h.host.__CONSORSOFFICE_SAVE_DOC_META__.readWordMeta(h.editor.dataset.eoWordMeta);
 const line = (extra = {}) => ({ style: "single", eighths: 4, color: "", space: 24, ...extra });
-const readBorder = (raw) => h0.host.__EASYOFFICE_SAVE_DOC_META__.readWordMeta(JSON.stringify({ pageBorder: raw })).pageBorder;
+const readBorder = (raw) => h0.host.__CONSORSOFFICE_SAVE_DOC_META__.readWordMeta(JSON.stringify({ pageBorder: raw })).pageBorder;
 
 const h0 = await createRunHarness([p("본문")]);
 
@@ -58,9 +58,9 @@ test("페이지 색 with 색 없음 removes the color", async () => {
 
 test("a hostile page color is not kept", () => {
   for (const bad of ["red", "#FFF2CC", "FFF2CC;x", "<b>", "12345", 7, null, { a: 1 }]) {
-    assert.equal(h0.host.__EASYOFFICE_SAVE_DOC_META__.readWordMeta(JSON.stringify({ pageColor: bad })).pageColor, undefined, String(bad));
+    assert.equal(h0.host.__CONSORSOFFICE_SAVE_DOC_META__.readWordMeta(JSON.stringify({ pageColor: bad })).pageColor, undefined, String(bad));
   }
-  assert.equal(h0.host.__EASYOFFICE_SAVE_DOC_META__.readWordMeta(JSON.stringify({ pageColor: "a0b0c0" })).pageColor, "A0B0C0");
+  assert.equal(h0.host.__CONSORSOFFICE_SAVE_DOC_META__.readWordMeta(JSON.stringify({ pageColor: "a0b0c0" })).pageColor, "A0B0C0");
 });
 
 test("a hostile page border is cleaned: width, distance, style, color, effect and sides", () => {
@@ -169,7 +169,7 @@ test("the paragraph tabs still need a paragraph and the 확인 of those tabs sti
 });
 
 test("the border box of a page: lines per side, distance from the page edge or from the text, and its effect", () => {
-  const { showOn } = h0.host.__EASYOFFICE_DOC_PAGE_LOOK__;
+  const { showOn } = h0.host.__CONSORSOFFICE_DOC_PAGE_LOOK__;
   const doc = h0.document;
   const geo = { padTop: 113, padRight: 96, padBottom: 96, padLeft: 96 };
   const border = { top: line({ space: 6 }), left: line({ space: 6 }), bottom: line({ space: 6 }), right: line({ space: 6 }), fromText: false, effect: "shadow" };
@@ -199,22 +199,22 @@ test("배경색 및 이미지 인쇄 is off with no switch (QA 2026-12-04): the 
   const side = line({ space: 6 });
   h.editor.dataset.eoWordMeta = JSON.stringify({ pageColor: "FFF2CC", pageBorder: { top: side, right: side, bottom: side, left: side, fromText: false, effect: "none" } });
   const page = h.document.createElement("div");
-  h.host.__EASYOFFICE_DOC_PAGE_OVERLAYS__.renderPrintOverlays(h.document, h.editor, null, [page]);
+  h.host.__CONSORSOFFICE_DOC_PAGE_OVERLAYS__.renderPrintOverlays(h.document, h.editor, null, [page]);
   assert.equal(page.style.backgroundColor, "", "no page color is printed");
   assert.ok(page.querySelector(".eo-page-border"), "the page border is");
   // Nothing in the print preview or the app switches it on, and nothing is kept for it.
   assert.equal(byId(h, "btn-pp-background"), null);
   assert.equal(byId(h, "pp-background-group"), null);
-  const look = h.host.__EASYOFFICE_DOC_PAGE_LOOK__;
+  const look = h.host.__CONSORSOFFICE_DOC_PAGE_LOOK__;
   assert.equal(look.printsBackground, undefined);
   assert.equal(look.pdfOptions, undefined);
   assert.deepEqual([...store.keys()], [], "no setting is written");
   // The page color still shows on the screen.
-  assert.equal(JSON.stringify(h.host.__EASYOFFICE_SAVE_DOC_META__.readWordMeta(h.editor.dataset.eoWordMeta).pageColor), '"FFF2CC"');
+  assert.equal(JSON.stringify(h.host.__CONSORSOFFICE_SAVE_DOC_META__.readWordMeta(h.editor.dataset.eoWordMeta).pageColor), '"FFF2CC"');
 });
 
 test("the page color and border go through the settings of an opened file and back into the save payload", () => {
-  const meta = h0.host.__EASYOFFICE_SAVE_DOC_META__;
+  const meta = h0.host.__CONSORSOFFICE_SAVE_DOC_META__;
   const packed = meta.wordMetaOfOpen({ pageColor: "E2EFDA", pageBorder: { top: { style: "dashed", eighths: 8, space: 12 }, fromText: true, effect: "shadow" } }, "a.docx");
   const out = meta.wordMetaPayload(packed);
   assert.equal(out.pageColor, "E2EFDA");

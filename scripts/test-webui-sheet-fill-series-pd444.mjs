@@ -6,11 +6,11 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 // The 계열 dialog's planner (PD-444): linear, growth, date and auto fill series, the step and stop values, the trend fit,
 // hidden rows, and the bounds a hostile selection or option meets.
 
-const ui = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const ui = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 const env = {};
 for (const name of ["sheet-numfmt.js", "sheet-paste-core.js", "sheet-fill-core.js", "sheet-fill-series.js"]) loadUiModule(ui(name), env);
-const series = env.__EASYOFFICE_SHEET_FILL_SERIES__;
-const core = env.__EASYOFFICE_SHEET_FILL_CORE__;
+const series = env.__CONSORSOFFICE_SHEET_FILL_SERIES__;
+const core = env.__CONSORSOFFICE_SHEET_FILL_CORE__;
 
 const refOf = (r, c) => String.fromCodePoint(64 + c) + r;
 const cellOf = (value, extra = {}) => ({ value: String(value), formula: "", ...extra });
@@ -57,7 +57,7 @@ test("a linear series adds the step to the start cell and overwrites the cells i
 test("the cells after the start take its format, not its link", () => {
   const style = { numFmt: "yyyy-mm-dd", bold: true };
   const result = plan({ A1: cellOf(1, { style, link: "x" }) }, "A1:A3");
-  assert.deepEqual(result.edits[0].style, env.__EASYOFFICE_SHEET_PASTE_CORE__.plainStyle(style));
+  assert.deepEqual(result.edits[0].style, env.__CONSORSOFFICE_SHEET_PASTE_CORE__.plainStyle(style));
   assert.equal(result.edits[0].link, null);
 });
 

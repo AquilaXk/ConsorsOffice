@@ -35,8 +35,8 @@ const table = (extra = {}) => ({ name: "표1", range: "A1:B6", header: true, tot
 async function createHarness(tables = [], filter = null) {
   const requests = [];
   const fake = fakeFilterEngine();
-  const cat = (await createWorkspaceHarness()).sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = (await createWorkspaceHarness()).sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = (await createWorkspaceHarness()).sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = (await createWorkspaceHarness()).sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "DOC",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -65,7 +65,7 @@ const cell = (d, ref) => d.querySelector(`#pane-sheet td[data-cell="${ref}"]`);
 const act = (d, name) => d.querySelector(`.md-item[data-sheet-act="${name}"]`);
 const undo = (d) => d.querySelector('.md-item[data-studio-menu-cmd="studio-undo"]');
 const feedback = (d) => d.getElementById("status-command-feedback").textContent;
-const layoutOf = (h) => h.host.__EASYOFFICE_SHEET_LAYOUT__;
+const layoutOf = (h) => h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
 const tableOf = (h) => layoutOf(h).tablesOf("표")[0];
 
 async function click(h, el) {

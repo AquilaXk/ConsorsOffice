@@ -31,7 +31,7 @@ test("Review #1: file-open preserves sheet shapes and sparklines, and setSheet k
   const h = await createWorkspaceHarness({ search: "?module=SHEET&win=w-rev-1" });
   await flushAsyncTurns(5);
 
-  const fileOpen = h.host.__EASYOFFICE_FILE_OPEN_UTILS__;
+  const fileOpen = h.host.__CONSORSOFFICE_FILE_OPEN_UTILS__;
   const shape = {
     id: "sh-1",
     kind: "rect",
@@ -53,7 +53,7 @@ test("Review #1: file-open preserves sheet shapes and sparklines, and setSheet k
   assert.equal(layoutBySheet.Sheet1?.shapes?.length, 1, "buildSheetStore must preserve shapes");
   assert.equal(layoutBySheet.Sheet1?.sparklines?.groups?.length, 1, "buildSheetStore must preserve sparklines");
 
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   layout.replaceAll(layoutBySheet);
   assert.equal(layout.sparklinesOf("Sheet1")?.groups?.length, 1);
   // Structure edit response omitting sparklines must not wipe existing sparklines
@@ -64,9 +64,9 @@ test("Review #1: file-open preserves sheet shapes and sparklines, and setSheet k
 test("Review #2 & #4: DOCX form controls render non-empty text and w14 text effects survive file-open", async () => {
   const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-rev-2" });
   await flushAsyncTurns(5);
-  const fileOpen = h.host.__EASYOFFICE_FILE_OPEN_UTILS__;
-  const utils = h.host.__EASYOFFICE_SHEET_UTILS__;
-  const save = h.host.__EASYOFFICE_SAVE_PAYLOAD__;
+  const fileOpen = h.host.__CONSORSOFFICE_FILE_OPEN_UTILS__;
+  const utils = h.host.__CONSORSOFFICE_SHEET_UTILS__;
+  const save = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__;
 
   const nodes = fileOpen.buildEditorNodes([
     {
@@ -130,7 +130,7 @@ test("Review #3: per-section columns write valid eoCols/eoColLook formats that s
   h.selection.removeAllRanges();
   h.selection.addRange(range);
 
-  const colsApi = h.host.__EASYOFFICE_DOC_WORD_COLUMNS__;
+  const colsApi = h.host.__CONSORSOFFICE_DOC_WORD_COLUMNS__;
   const runs = { currentRange: () => range, withUndo: (fn) => fn() };
   assert.equal(
     colsApi.setColumns({ document: h.document, editor, runs }, { count: 2, gap: 720, sep: true, narrow: "first", applyTo: "section" }),
@@ -139,7 +139,7 @@ test("Review #3: per-section columns write valid eoCols/eoColLook formats that s
   assert.equal(p2.dataset.eoCols, "2,0,720");
   assert.equal(p2.dataset.eoColLook, "1,first");
 
-  const blocks = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor);
+  const blocks = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor);
   assert.equal(blocks[0].columns, undefined);
   assert.deepEqual(blocks[1].columns, { count: 2, equal: false, gapTwips: 720 });
   assert.deepEqual(blocks[1].columnLook, { separator: true, narrow: "first" });
@@ -148,7 +148,7 @@ test("Review #3: per-section columns write valid eoCols/eoColLook formats that s
 test("Review #5: serializeDomNode preserves scaleX display/origin, w14 effects, floating offsets, and Pages text fill", async () => {
   const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-rev-5" });
   await flushAsyncTurns(5);
-  const utils = h.host.__EASYOFFICE_SHEET_UTILS__;
+  const utils = h.host.__CONSORSOFFICE_SHEET_UTILS__;
   const doc = h.document;
   const hostEl = doc.createElement("div");
 
@@ -191,7 +191,7 @@ test("Review #6: Pages gradient fill applies only to selected run, not unselecte
   const h = await createRunHarness([]);
   const editor = h.editor;
   editor.dataset.eoDocFlavor = "pages";
-  h.document.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+  h.document.defaultView.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
   await flushAsyncTurns(10);
 
   const p = h.document.createElement("p");
@@ -229,7 +229,7 @@ test("Review #6: Pages gradient fill applies only to selected run, not unselecte
 test("Review #8: copilot-real-sheet opens format menu & submenu for non-toolbar numFmt and sets mark:false on planSort", async () => {
   const h = await createWorkspaceHarness({ search: "?module=SHEET&win=w-rev-8" });
   await flushAsyncTurns(5);
-  const planner = h.host.__EASYOFFICE_COPILOT_REAL_SHEET__.createSheetPlanner({
+  const planner = h.host.__CONSORSOFFICE_COPILOT_REAL_SHEET__.createSheetPlanner({
     document: h.document,
     getActiveSheetName: () => "Sheet1",
     getSheetController: () => ({
@@ -267,11 +267,11 @@ test("Review #9: slide-size ensure-fit records undo BEFORE scaling elements", as
   const h = await createWorkspaceHarness({ search: "?module=SLIDE&win=w-rev-9" });
   await flushAsyncTurns(10);
 
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   const added = canvas.addElement({ kind: "textbox", text: "크기 시험", x: 100, y: 100, w: 300, h: 120 });
   const orig = { x: added.x, y: added.y, w: added.w, h: added.h };
 
-  assert.equal(h.host.__EASYOFFICE_SLIDE_RUN_ACT__("slide-size"), true);
+  assert.equal(h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__("slide-size"), true);
   byId(h, "slide-size-kind").value = "4:3";
   byId(h, "slide-size-kind").dispatchEvent({ type: "change", target: byId(h, "slide-size-kind"), bubbles: true });
   byId(h, "slide-size-fit-ensure").checked = true;
@@ -303,7 +303,7 @@ test("Review #10: symbol dialog applies selected font to inserted symbol in DOC"
   h.selection.addRange(range);
   h.document.dispatchEvent({ type: "selectionchange" });
 
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("insert:symbol"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("insert:symbol"), true);
   const fontSel = byId(h, "symbol-font-select");
   fontSel.value = "Georgia";
   fontSel.dispatchEvent({ type: "change", target: fontSel, bubbles: true });
@@ -319,7 +319,7 @@ test("Review #11: sparkline axis options rejects blank custom bound and normaliz
   const h = await createWorkspaceHarness({ search: "?module=SHEET&win=w-rev-11" });
   await flushAsyncTurns(5);
 
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   layout.setSparklines("Sheet1", { groups: [{ kind: "line", items: [["Sheet1!A1:C1", "D1"]] }] });
   const d1 = h.document.querySelector('#pane-sheet td[data-cell="D1"]');
   d1.focus();
@@ -367,7 +367,7 @@ test("Review #13: removing subtotals clears old subtotal page breaks across the 
   await flushAsyncTurns(10);
 
   // Seed a list with existing subtotal rows in rows 1..6 and page breaks at rows 4 and 6
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   const seed = [
     ["A1", "부서"], ["B1", "매출"],
     ["A2", "영업"], ["B2", "100"],
@@ -472,10 +472,10 @@ test("Review #14: HWP clearCommand respects documentGeneration and global-shortc
 test("Review #17: applying a DOC template clears prior open password", async () => {
   const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-rev-17" });
   await flushAsyncTurns(5);
-  const pwd = h.host.__EASYOFFICE_OFFICE_PASSWORD__;
+  const pwd = h.host.__CONSORSOFFICE_OFFICE_PASSWORD__;
   pwd.setForModule("DOC", "old-secret");
   assert.equal(pwd.getForModule("DOC"), "old-secret");
-  h.host.__EASYOFFICE_DOC_TEMPLATES__.applyTemplate(h.document, "blank", {});
+  h.host.__CONSORSOFFICE_DOC_TEMPLATES__.applyTemplate(h.document, "blank", {});
   assert.equal(pwd.getForModule("DOC"), "", "new blank template must clear previous document password");
 });
 
@@ -490,7 +490,7 @@ test("Audit #3a: slide applyMasterDefaults records undo snapshot for standalone 
   const h = await createWorkspaceHarness({ search: "?module=SLIDE&win=w-audit-3a" });
   await flushAsyncTurns(10);
 
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   const slide0 = () => canvas.currentSlide();
   assert.equal(slide0().masterDefaults, undefined, "initial slide has no masterDefaults");
   const initialLayout = slide0().layout;
@@ -550,11 +550,11 @@ test("Audit #3b: mail-merge file loader checks file.size against 2 MiB cap befor
   const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-audit-3b" });
   await flushAsyncTurns(8);
 
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("insert:mailmerge"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("insert:mailmerge"), true);
   await flushAsyncTurns(5);
 
   const fileInput = byId(h, "doc-mailmerge-file-input");
-  const mmData = h.host.__EASYOFFICE_DOC_MAILMERGE_DATA__;
+  const mmData = h.host.__CONSORSOFFICE_DOC_MAILMERGE_DATA__;
   const maxBytes = mmData.MAX_SOURCE_BYTES;
   let readCalled = false;
   Object.defineProperty(fileInput, "files", {
@@ -614,7 +614,7 @@ test("Audit #3b: mail-merge file loader checks file.size against 2 MiB cap befor
   assert.match(byId(h, "doc-mailmerge-status").textContent, /레코드 1건 불러옴/);
 
   // .dotx template file loader must also reject > 10 MiB file.size before calling file.arrayBuffer()
-  assert.equal(h.host.__EASYOFFICE_DOC_TEMPLATES__.openDialog({ document: h.document }), true);
+  assert.equal(h.host.__CONSORSOFFICE_DOC_TEMPLATES__.openDialog({ document: h.document }), true);
   const tplInput = byId(h, "doc-template-file-input");
   let tplReadCalled = false;
   Object.defineProperty(tplInput, "files", {

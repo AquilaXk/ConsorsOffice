@@ -44,6 +44,6 @@ test("the table goes after the block the caret is in, and a second one is a seco
   assert.equal(editor.children[2].textContent, "나");
   await makeTable(h);
   assert.equal(editor.querySelectorAll("table").length, 2);
-  const blocks = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor);
+  const blocks = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor);
   assert.equal(blocks.filter((b) => b.type === "table").length, 2);
 });

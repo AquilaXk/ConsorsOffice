@@ -112,17 +112,17 @@ export const sheetPd489Steps = [
     assert.ok(tileCount >= 8, "swatch tiles rendered");
     assert.ok(await page.locator("#btn-sheet-theme-browse").isVisible(), "browse button visible");
     await page.evaluate(async (arr) => {
-      await window.__EASYOFFICE_SHEET_THEME__.importThmxBytes(new Uint8Array(arr));
+      await window.__CONSORSOFFICE_SHEET_THEME__.importThmxBytes(new Uint8Array(arr));
     }, REAL_THMX_BYTES);
     await page.waitForFunction(() => !document.getElementById("sheet-theme-dialog").open);
     const themeCheck = await page.evaluate(() => ({
-      theme: window.__EASYOFFICE_SHEET_TABLE_STYLE__.getTheme(),
-      font: window.__EASYOFFICE_SHEET_DEFAULT_FONT__.get()?.name,
+      theme: window.__CONSORSOFFICE_SHEET_TABLE_STYLE__.getTheme(),
+      font: window.__CONSORSOFFICE_SHEET_DEFAULT_FONT__.get()?.name,
     }));
     assert.equal(themeCheck.theme[4], "2563eb");
     assert.equal(themeCheck.font, "바탕");
     await page.evaluate(() => document.querySelector('[data-studio-menu-cmd="studio-undo"]').click());
-    await page.waitForFunction(() => window.__EASYOFFICE_SHEET_TABLE_STYLE__.getTheme() === null);
+    await page.waitForFunction(() => window.__CONSORSOFFICE_SHEET_TABLE_STYLE__.getTheme() === null);
 
     // 2. Non-error rules + options dialog + ignoredErrors
     await typeCell(page, "A1", "10");
@@ -157,7 +157,7 @@ export const sheetPd489Steps = [
     await page.click("#btn-sheet-errcheck-opts-ok");
     await page.waitForFunction(() => !document.getElementById("sheet-errcheck-opts-dialog").open);
     await page.click("#btn-sheet-errcheck-ignore");
-    const ignoredCount = await page.evaluate(() => window.__EASYOFFICE_SHEET_LAYOUT__.getAll().Sheet1?.ignoredErrors?.length || 0);
+    const ignoredCount = await page.evaluate(() => window.__CONSORSOFFICE_SHEET_LAYOUT__.getAll().Sheet1?.ignoredErrors?.length || 0);
     assert.ok(ignoredCount >= 1);
     await page.click("#sheet-errcheck-dialog [data-dialog-close]");
     await page.waitForFunction(() => !document.getElementById("sheet-errcheck-dialog").open);
@@ -207,9 +207,9 @@ export const sheetPd489Steps = [
     await page.waitForFunction(() => document.querySelector('#pane-sheet td[data-cell="G1"]')?.textContent === "2");
     assert.equal(await page.evaluate(() => document.getElementById("sheet-watch-dialog").open), true);
     // Switching away from SHEET closes docked Watch Window automatically.
-    await page.evaluate(() => window.__EASYOFFICE_ACTIVATE_MODULE__("DOC"));
+    await page.evaluate(() => window.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC"));
     await page.waitForFunction(() => !document.getElementById("sheet-watch-dialog").open);
-    await page.evaluate(() => window.__EASYOFFICE_ACTIVATE_MODULE__("SHEET"));
+    await page.evaluate(() => window.__CONSORSOFFICE_ACTIVATE_MODULE__("SHEET"));
     await page.evaluate(() => document.querySelector('[data-sheet-act="watch-window"]').click());
     await page.waitForSelector("#sheet-watch-dialog[open]");
     await page.keyboard.press("Escape");
@@ -233,30 +233,30 @@ export const slidePd489Steps = [
   ["PD-489 슬라이드: 실제 .thmx ZIP 테마 + 비교 개체 단위 부분 병합", async (page) => {
     const errs = trackPageErrors(page);
     const boxId = await page.evaluate(() => {
-      const sc = window.__EASYOFFICE_SLIDE_CANVAS__;
+      const sc = window.__CONSORSOFFICE_SLIDE_CANVAS__;
       const box = sc.addElement({ id: "sh2", kind: "textbox", x: 40, y: 80, w: 180, h: 60, text: "이전", fill: "4F5BD5" });
       return box.id;
     });
-    await page.evaluate(() => window.__EASYOFFICE_SLIDE_RUN_ACT__("theme-gallery"));
+    await page.evaluate(() => window.__CONSORSOFFICE_SLIDE_RUN_ACT__("theme-gallery"));
     await page.waitForSelector("#slide-theme-dialog[open]");
     assert.ok((await page.locator("#slide-theme-tiles button").count()) >= 8);
     await page.evaluate(async (arr) => {
-      await window.__EASYOFFICE_SLIDE_THEMES_UI__.importThmxBytes(new Uint8Array(arr));
+      await window.__CONSORSOFFICE_SLIDE_THEMES_UI__.importThmxBytes(new Uint8Array(arr));
     }, REAL_THMX_BYTES);
     await page.waitForFunction(() => !document.getElementById("slide-theme-dialog").open);
     const afterThmx = await page.evaluate((id) => {
-      const s = window.__EASYOFFICE_SLIDE_CANVAS__.currentSlide();
+      const s = window.__CONSORSOFFICE_SLIDE_CANVAS__.currentSlide();
       return { name: s.colorScheme?.name, fill: s.elements.find((e) => e.id === id)?.fill };
     }, boxId);
     assert.equal(afterThmx.name, "실제테마");
     assert.equal(afterThmx.fill, "2563EB");
     await page.evaluate(() => document.querySelector('[data-studio-menu-cmd="studio-undo"]').click());
-    await page.waitForFunction(() => window.__EASYOFFICE_SLIDE_CANVAS__.currentSlide().colorScheme === undefined);
+    await page.waitForFunction(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.currentSlide().colorScheme === undefined);
 
     // Object-level partial merge via real Rust PPTX encode+compareBytes
     const tgtPptx = await page.evaluate(async () => {
-      const b64ToArr = window.__EASYOFFICE_SHEET_UTILS__.base64ToBytes;
-      const res = await window.__EASYOFFICE_INVOKE_BACKEND__("convert_document_format", JSON.stringify({
+      const b64ToArr = window.__CONSORSOFFICE_SHEET_UTILS__.base64ToBytes;
+      const res = await window.__CONSORSOFFICE_INVOKE_BACKEND__("convert_document_format", JSON.stringify({
         sourceFormat: "pptx",
         targetFormat: "pptx",
         slides: [{
@@ -269,10 +269,10 @@ export const slidePd489Steps = [
       }));
       return Array.from(b64ToArr(res.convertedBase64));
     });
-    await page.evaluate(() => window.__EASYOFFICE_SLIDE_RUN_ACT__("slide-compare"));
+    await page.evaluate(() => window.__CONSORSOFFICE_SLIDE_RUN_ACT__("slide-compare"));
     await page.waitForSelector("#slide-compare-dialog[open]");
     await page.evaluate(async (arr) => {
-      await window.__EASYOFFICE_SLIDE_COMPARE__.compareBytes("target.pptx", new Uint8Array(arr));
+      await window.__CONSORSOFFICE_SLIDE_COMPARE__.compareBytes("target.pptx", new Uint8Array(arr));
     }, tgtPptx);
     await page.waitForSelector('#slide-compare-list input[data-slide-obj-key]');
     await page.evaluate(() => {
@@ -289,11 +289,11 @@ export const slidePd489Steps = [
       document.getElementById("btn-slide-compare-merge").click();
     });
     await page.waitForFunction(() => !document.getElementById("slide-compare-dialog").open);
-    const mergedTexts = await page.evaluate(() => window.__EASYOFFICE_SLIDE_CANVAS__.currentSlide().elements.map((e) => e.text));
+    const mergedTexts = await page.evaluate(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.currentSlide().elements.map((e) => e.text));
     assert.ok(mergedTexts.includes("이전"), mergedTexts.join(","));
     assert.ok(mergedTexts.includes("추가개체"), mergedTexts.join(","));
     await page.evaluate(() => document.querySelector('[data-studio-menu-cmd="studio-undo"]').click());
-    await page.waitForFunction(() => window.__EASYOFFICE_SLIDE_CANVAS__.currentSlide().elements.length === 1);
+    await page.waitForFunction(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.currentSlide().elements.length === 1);
     assert.deepEqual(errs, [], `pageerror count must be 0: ${errs.join("; ")}`);
   }],
 ];
@@ -305,16 +305,16 @@ export const docPd489Steps = [
     await page.waitForSelector("#doc-design-dialog[open]");
     assert.ok((await page.locator("#doc-design-tiles button").count()) >= 8);
     await page.evaluate(async (arr) => {
-      await window.__EASYOFFICE_DOC_DESIGN__.importThmxBytes(new Uint8Array(arr));
+      await window.__CONSORSOFFICE_DOC_DESIGN__.importThmxBytes(new Uint8Array(arr));
     }, REAL_THMX_BYTES);
     await page.waitForFunction(() => !document.getElementById("doc-design-dialog").open);
-    const meta = await page.evaluate(() => window.__EASYOFFICE_SAVE_DOC_META__.wordMetaPayload(document.getElementById("doc-editor").dataset.eoWordMeta));
+    const meta = await page.evaluate(() => window.__CONSORSOFFICE_SAVE_DOC_META__.wordMetaPayload(document.getElementById("doc-editor").dataset.eoWordMeta));
     assert.equal(meta.docTheme?.name, "실제테마");
     assert.equal(meta.docTheme?.majorFont, "나눔고딕");
     assert.equal(meta.docTheme?.minorFont, "바탕");
     await page.evaluate(() => document.querySelector('[data-studio-menu-cmd="studio-undo"]').click());
     await page.waitForFunction(() => {
-      const m = window.__EASYOFFICE_SAVE_DOC_META__.wordMetaPayload(document.getElementById("doc-editor").dataset.eoWordMeta);
+      const m = window.__CONSORSOFFICE_SAVE_DOC_META__.wordMetaPayload(document.getElementById("doc-editor").dataset.eoWordMeta);
       return m.docTheme === undefined;
     });
     assert.deepEqual(errs, [], `pageerror count must be 0: ${errs.join("; ")}`);

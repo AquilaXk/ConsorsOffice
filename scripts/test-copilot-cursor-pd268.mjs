@@ -8,10 +8,10 @@ import { createWorkspaceHarness } from "./webui-dom-harness.mjs";
 // PD-268: the copilot's pointer (the collaborator pointer shape, a "코파일럿" label, a glide between places, the edge rule),
 // its caret and its selection highlight.
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 const env = {};
 loadUiModule(UI("copilot-cursor.js"), env);
-const api = env.__EASYOFFICE_COPILOT_CURSOR__;
+const api = env.__CONSORSOFFICE_COPILOT_CURSOR__;
 
 async function makeCursor() {
   const { document } = await createWorkspaceHarness();

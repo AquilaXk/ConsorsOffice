@@ -77,7 +77,7 @@ export const docP1Pd493Steps = [
     await page.evaluate(() => {
       document.getElementById("app").dataset.docFlavor = "pages";
       document.getElementById("doc-editor").dataset.eoDocFlavor = "pages";
-      window.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+      window.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
     });
     await page.waitForSelector("#pages-inspector:not([hidden])");
     const pagesLayout = await page.evaluate(() => {
@@ -99,7 +99,7 @@ export const docP1Pd493Steps = [
     // The Pages inspector and the review pane share the right side without overlapping, and the page stays inside the scroll area.
     await page.evaluate(() => {
       document.getElementById("doc-editor").dataset.eoTrackChanges = "true";
-      window.__EASYOFFICE_DOC_NOTES_API__?.syncAll?.();
+      window.__CONSORSOFFICE_DOC_NOTES_API__?.syncAll?.();
     });
     await page.waitForSelector("#doc-review-pane:not([hidden])");
     const bothPanes = await page.evaluate(() => {
@@ -278,7 +278,7 @@ export const docP1Pd493Steps = [
     await page.evaluate(() => {
       delete document.getElementById("app").dataset.docFlavor;
       delete document.getElementById("doc-editor").dataset.eoDocFlavor;
-      window.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+      window.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
     });
 
     await page.evaluate(() => document.querySelector('#menu-bar .md-item[data-studio-menu-cmd="doc-obj-select-pane"]').click());
@@ -303,7 +303,7 @@ export const docP1Pd493Steps = [
     });
     assert.equal(await page.evaluate(() => document.getElementById("doc-styles-dialog").open), true);
     assert.equal(await page.evaluate(() => Boolean(document.querySelector("#doc-editor h1"))), true);
-    await page.evaluate(() => window.__EASYOFFICE_NATIVE_MENU__("edit:undo"));
+    await page.evaluate(() => window.__CONSORSOFFICE_NATIVE_MENU__("edit:undo"));
     await page.waitForFunction(() => !document.querySelector("#doc-editor h1"));
 
     await page.click("#btn-doc-styles-new");
@@ -326,7 +326,7 @@ export const docP1Pd493Steps = [
     await page.evaluate(() => document.querySelector('#menu-bar .md-item[data-studio-menu-cmd="view-outline"]').click());
     await page.waitForSelector("#outline-dialog[open]");
 
-    await page.evaluate(() => window.__EASYOFFICE_ACTIVATE_MODULE__("SHEET"));
+    await page.evaluate(() => window.__CONSORSOFFICE_ACTIVATE_MODULE__("SHEET"));
     await page.waitForSelector("#pane-sheet:not([hidden])");
     assert.equal(await page.evaluate(() => document.getElementById("outline-dialog").open), false);
 
@@ -410,7 +410,7 @@ export const slideP1Pd493Steps = [
     }).then((x) => x.visible && x.customSelect && x.hiddenNativeColor), true);
 
     await page.evaluate(() => {
-      window.__EASYOFFICE_SLIDE_CANVAS__.addElement({
+      window.__CONSORSOFFICE_SLIDE_CANVAS__.addElement({
         kind: "textbox", x: 100, y: 100, w: 300, h: 100,
         text: "서식 테스트", font: "Pretendard", fontSizePt: 24, bold: true, align: "center", color: "2563EB",
       });
@@ -425,18 +425,18 @@ export const slideP1Pd493Steps = [
     await page.waitForSelector("#slide-textcolor-palette:not([hidden])");
     await page.click('#slide-textcolor-palette .sb-hl-swatch[aria-label="#ff0000"]');
 
-    const mutated = await page.evaluate(() => window.__EASYOFFICE_SLIDE_CANVAS__.getSelectedElement());
+    const mutated = await page.evaluate(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.getSelectedElement());
     assert.equal(mutated.italic, true);
     assert.ok(mutated.para?.bullet);
     assert.equal(mutated.color, "FF0000");
-    await page.evaluate(() => window.__EASYOFFICE_NATIVE_MENU__("edit:undo"));
-    assert.notEqual(await page.evaluate(() => window.__EASYOFFICE_SLIDE_CANVAS__.getSelectedElement().color), "FF0000");
+    await page.evaluate(() => window.__CONSORSOFFICE_NATIVE_MENU__("edit:undo"));
+    assert.notEqual(await page.evaluate(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.getSelectedElement().color), "FF0000");
 
     // Non-modal slide-anim-dialog vs slide-select-dialog
-    await page.evaluate(() => window.__EASYOFFICE_SLIDE_RUN_ACT__("anim-pane"));
+    await page.evaluate(() => window.__CONSORSOFFICE_SLIDE_RUN_ACT__("anim-pane"));
     await page.waitForSelector("#slide-anim-dialog[open]");
     assert.equal(await page.evaluate(() => document.getElementById("slide-anim-dialog").matches(":modal")), false);
-    await page.evaluate(() => window.__EASYOFFICE_SLIDE_RUN_ACT__("select-pane"));
+    await page.evaluate(() => window.__CONSORSOFFICE_SLIDE_RUN_ACT__("select-pane"));
     await page.waitForSelector("#slide-select-dialog[open]");
     assert.equal(await page.evaluate(() => document.getElementById("slide-anim-dialog").open), false);
     await page.keyboard.press("Escape");
@@ -461,7 +461,7 @@ export const slideP1Pd493Steps = [
       document.getElementById("btn-slide-opt-ok").click();
     });
     await page.waitForSelector("#slide-options-dialog[open]", { state: "hidden" });
-    assert.equal(await page.evaluate(() => window.__EASYOFFICE_SLIDE_CANVAS__.isSnapEnabled()), false);
+    assert.equal(await page.evaluate(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.isSnapEnabled()), false);
 
     await page.click("#btn-slide-show");
     await page.waitForSelector("#slide-show-overlay:not([hidden])");

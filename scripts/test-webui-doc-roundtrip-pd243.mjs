@@ -12,8 +12,8 @@ test("opening a rich DOC preserves nested list levels, custom numbering, columns
   const prefixBytes = new TextEncoder().encode("문서 안내 ").length;
 
   const { sandbox } = await createWebUiDom();
-  const cat = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "DOC",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -82,7 +82,7 @@ test("opening a rich DOC preserves nested list levels, custom numbering, columns
   const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-pd243-open", testIpc });
   await flushAsyncTurns(6);
 
-  const openRes = await h.host.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes("guide.docx", new Uint8Array([80, 75, 3, 4]));
+  const openRes = await h.host.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes("guide.docx", new Uint8Array([80, 75, 3, 4]));
   assert.equal(openRes.ok, true);
   await flushAsyncTurns(6);
 
@@ -108,7 +108,7 @@ test("opening a rich DOC preserves nested list levels, custom numbering, columns
   for (let i = 0; i < 3; i += 1) {
     layer.appendChild(Object.assign(h.document.createElement("i"), { className: "doc-page-sheet" }));
   }
-  const pageFrame = h.host.__EASYOFFICE_DOC_PAGE_FRAME__;
+  const pageFrame = h.host.__CONSORSOFFICE_DOC_PAGE_FRAME__;
   pageFrame.paint();
   const sheets = layer.querySelectorAll(".doc-page-sheet");
   assert.equal(sheets[0].querySelector('.doc-page-hf[data-hf="header"]').textContent, "표지 머리글");
@@ -119,7 +119,7 @@ test("opening a rich DOC preserves nested list levels, custom numbering, columns
   assert.equal(pageFrame.printCopy("header", 3, 3).textContent, "홀수 머리글");
 
   // Verify structured save payload preserves all fields losslessly
-  const savePayloads = h.host.__EASYOFFICE_SAVE_PAYLOAD__;
+  const savePayloads = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__;
   const saveOpts = {
     firstPageDifferent: editor.dataset.eoFirstPage === "true",
     evenOddDifferent: editor.dataset.eoEvenOdd === "true",
@@ -167,7 +167,7 @@ test("Tab and Shift+Tab inside list items shift listLevel within 0..8 and undo c
   assert.equal(notPrevented, false, "Tab inside <li> prevents default focus traversal");
   assert.equal(secondLi.dataset.eoListLevel, "1");
 
-  const blocksAfterTab = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
+  const blocksAfterTab = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
   assert.equal(blocksAfterTab[0].listLevel, undefined);
   assert.equal(blocksAfterTab[1].listLevel, 1);
 
@@ -188,8 +188,8 @@ test("Tab and Shift+Tab inside list items shift listLevel within 0..8 and undo c
 
 test("PD-263: the header and footer copies a Pages file shows after the body stay marked through the editor and a save", async () => {
   const { sandbox } = await createWebUiDom();
-  const cat = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "DOC",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -214,11 +214,11 @@ test("PD-263: the header and footer copies a Pages file shows after the body sta
   };
   const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-pd263-copy", testIpc });
   await flushAsyncTurns(6);
-  const res = await h.host.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes("a.pages", new Uint8Array([80, 75, 3, 4]));
+  const res = await h.host.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes("a.pages", new Uint8Array([80, 75, 3, 4]));
   assert.equal(res.ok, true);
   await flushAsyncTurns(6);
   const editor = h.document.getElementById("doc-editor");
-  const blocks = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor, {});
+  const blocks = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor, {});
   assert.deepEqual(blocks.map((b) => [b.runs.map((r) => r.text).join(""), b.frameCopy === true]), [
     ["본문", false],
     ["머리글", true],
@@ -228,8 +228,8 @@ test("PD-263: the header and footer copies a Pages file shows after the body sta
 
 test("PD-264: a paragraph the user types in loses the frame-copy mark, an untouched copy keeps it", async () => {
   const { sandbox } = await createWebUiDom();
-  const cat = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "DOC",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -255,7 +255,7 @@ test("PD-264: a paragraph the user types in loses the frame-copy mark, an untouc
   };
   const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-pd264-type", testIpc, selection });
   await flushAsyncTurns(6);
-  await h.host.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes("a.pages", new Uint8Array([80, 75, 3, 4]));
+  await h.host.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes("a.pages", new Uint8Array([80, 75, 3, 4]));
   await flushAsyncTurns(6);
   const editor = h.document.getElementById("doc-editor");
   const copies = [...editor.querySelectorAll("[data-eo-frame-copy]")];

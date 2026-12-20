@@ -9,7 +9,7 @@ const menu = (page, cmd) => page.evaluate((name) => document.querySelector(`.md-
 async function asPagesWindow(page) {
   await page.evaluate(() => {
     document.getElementById("doc-editor").dataset.eoDocFlavor = "pages";
-    window.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+    window.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
   });
   await page.waitForSelector('#app[data-doc-flavor="pages"]');
 }
@@ -36,7 +36,7 @@ async function insertPicture(page, width, height) {
     canvas.height = h;
     canvas.getContext("2d").fillRect(0, 0, w, h);
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
-    window.__EASYOFFICE_DOC_IMAGE_API__.insertImageBytes(new Uint8Array(await blob.arrayBuffer()), "표본.png");
+    window.__CONSORSOFFICE_DOC_IMAGE_API__.insertImageBytes(new Uint8Array(await blob.arrayBuffer()), "표본.png");
   }, [width, height]);
   await page.waitForSelector(`${EDITOR} img.doc-inline-image`);
   await page.click(`${EDITOR} img.doc-inline-image`);
@@ -121,8 +121,8 @@ export const pagesPd453Steps = [
     const img = `${EDITOR} img.doc-inline-image`;
     await page.evaluate((selector) => {
       const el = document.querySelector(selector);
-      const model = window.__EASYOFFICE_DOC_WORD_MODEL__;
-      window.__EASYOFFICE_DOC_WORD_IMAGE__.applyLayout(el, { ...model.imageLayoutOf(el), crop: { left: 10000, top: 0, right: 20000, bottom: 5000 } });
+      const model = window.__CONSORSOFFICE_DOC_WORD_MODEL__;
+      window.__CONSORSOFFICE_DOC_WORD_IMAGE__.applyLayout(el, { ...model.imageLayoutOf(el), crop: { left: 10000, top: 0, right: 20000, bottom: 5000 } });
       el.dataset.eoImageWidthEmu = String(10 * 9525);
       el.style.width = "10px";
     }, img);
@@ -138,7 +138,7 @@ export const pagesPd453Steps = [
     await asPagesWindow(page);
     const timed = async (count) => {
       await fill(page, Array.from({ length: count }, (_, i) => `쪽 ${i + 1} 본문 ${"가나다라 마바사 ".repeat(150)}`));
-      await page.evaluate(() => window.__EASYOFFICE_DOC_PAGES__.layoutNow());
+      await page.evaluate(() => window.__CONSORSOFFICE_DOC_PAGES__.layoutNow());
       const started = Date.now();
       await menu(page, "view-page-thumbnails");
       const want = Math.min(count, 500);
@@ -209,12 +209,12 @@ export const pagesPd453Steps = [
   ["Pages 페이지 썸네일 waits for the typing to stop: no redraw while keys come, one after (300 pages)", async (page) => {
     await asPagesWindow(page);
     await fill(page, Array.from({ length: 300 }, (_, i) => `쪽 ${i + 1} 본문 ${"가나다라 마바사 ".repeat(150)}`));
-    await page.evaluate(() => window.__EASYOFFICE_DOC_PAGES__.layoutNow());
+    await page.evaluate(() => window.__CONSORSOFFICE_DOC_PAGES__.layoutNow());
     await menu(page, "view-page-thumbnails");
     await page.waitForFunction(() => document.querySelectorAll("#pages-thumbs-list .pages-thumb").length === 300, null, { timeout: 60000 });
     // Counts the redraws and the time they take from here on.
     await page.evaluate(() => {
-      const print = window.__EASYOFFICE_OFFICE_PRINT__;
+      const print = window.__CONSORSOFFICE_OFFICE_PRINT__;
       const build = print.buildPreview.bind(print);
       window.__thumbBuilds = { count: 0, ms: 0 };
       print.buildPreview = async () => {
@@ -249,7 +249,7 @@ export const pagesPd453Steps = [
   ["Pages 페이지 썸네일 Alt+ArrowUp reorder keeps 3 pages across explicit page breaks (PD-477)", async (page) => {
     await asPagesWindow(page);
     await fill(page, ["첫째 쪽", "둘째 쪽", "셋째 쪽"]);
-    await page.evaluate(() => window.__EASYOFFICE_DOC_PAGES__.layoutNow());
+    await page.evaluate(() => window.__CONSORSOFFICE_DOC_PAGES__.layoutNow());
     await menu(page, "view-page-thumbnails");
     await page.waitForFunction(() => document.querySelectorAll("#pages-thumbs-list .pages-thumb").length === 3);
     await page.focus("#pages-thumbs-list .pages-thumb:nth-child(2)");
@@ -258,7 +258,7 @@ export const pagesPd453Steps = [
     await page.waitForFunction(() => document.querySelectorAll("#pages-thumbs-list .pages-thumb").length === 3);
     await page.waitForFunction(() => document.activeElement?.dataset?.page === "1");
     const after = await page.evaluate(() => ({
-      pages: window.__EASYOFFICE_DOC_PAGES__.pageCount(),
+      pages: window.__CONSORSOFFICE_DOC_PAGES__.pageCount(),
       blocks: [...document.querySelectorAll("#doc-editor > p")].map((p) => [p.textContent, p.dataset.eoBreak || ""]),
       focusedPage: document.activeElement?.dataset?.page || "",
     }));

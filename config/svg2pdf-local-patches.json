@@ -28,7 +28,7 @@
     "src/render/text.rs": {
       "id": "PD-163",
       "base": "dc157ebb37d9405985675d5d4c824adea64f7118",
-      "patched": "4be4cf5245b0d45971757bc98345390716edda12",
+      "patched": "1538e492432339eaba3c189bbebdd5f425898a47",
       "summary": "Font.face_data shares the font database's data (Arc<dyn AsRef<[u8]>>) instead of copying the font file for every page"
     },
     "src/util/context.rs": {

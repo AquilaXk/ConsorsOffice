@@ -4,8 +4,8 @@ import test from "node:test";
 import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
 import { createMemoryStorage } from "./test-support/modules.mjs";
 
-const INDEX_HTML = fs.readFileSync(new URL("../crates/easyoffice-app/ui/index.html", import.meta.url), "utf8");
-const COPILOT_CSS = fs.readFileSync(new URL("../crates/easyoffice-app/ui/copilot.css", import.meta.url), "utf8");
+const INDEX_HTML = fs.readFileSync(new URL("../crates/consorsoffice-app/ui/index.html", import.meta.url), "utf8");
+const COPILOT_CSS = fs.readFileSync(new URL("../crates/consorsoffice-app/ui/copilot.css", import.meta.url), "utf8");
 
 function clickUserMeta(row, cls) {
   return row.querySelector("." + cls);
@@ -293,7 +293,7 @@ test("PD-495 Axis 2 & 3a: thread history LRU 24/512KiB, switch/delete/new-chat, 
 
   // Direct store test: enforce 24 thread cap, 64 msg cap, and 512 KiB byte budget LRU eviction + strip forbidden keys.
   const capMem = createMemoryStorage();
-  const store = h.host.__EASYOFFICE_COPILOT_THREADS__.createCopilotThreadStore({ getStorage: () => capMem });
+  const store = h.host.__CONSORSOFFICE_COPILOT_THREADS__.createCopilotThreadStore({ getStorage: () => capMem });
   for (let i = 1; i <= 30; i += 1) {
     store.saveThread({
       id: `t-${i}`,
@@ -313,12 +313,12 @@ test("PD-495 Axis 2 & 3a: thread history LRU 24/512KiB, switch/delete/new-chat, 
 
   const corruptMem = createMemoryStorage();
   corruptMem.setItem("consorsoffice.copilot.threads.v1", "{bad-json");
-  const corruptStore = h.host.__EASYOFFICE_COPILOT_THREADS__.createCopilotThreadStore({ getStorage: () => corruptMem });
+  const corruptStore = h.host.__CONSORSOFFICE_COPILOT_THREADS__.createCopilotThreadStore({ getStorage: () => corruptMem });
   assert.deepEqual(corruptStore.list(), []);
 
   // 512 KiB byte budget LRU eviction & exclusion of ephemeral/secret fields.
   const mem = createMemoryStorage();
-  const byteStore = h.host.__EASYOFFICE_COPILOT_THREADS__.createCopilotThreadStore({ getStorage: () => mem });
+  const byteStore = h.host.__CONSORSOFFICE_COPILOT_THREADS__.createCopilotThreadStore({ getStorage: () => mem });
   const bigReply = "가".repeat(35000); // ~105 KiB UTF-8
   for (let i = 1; i <= 8; i += 1) {
     byteStore.saveThread({

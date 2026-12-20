@@ -21,7 +21,7 @@ const MANIFEST_REL = "config/rhwp-studio-overrides.json";
 const MAIN_TS = "export const main = 1;\n";
 const ASSET = "<svg/>\n";
 const PATCH = '[patch.crates-io]\nsvg2pdf = { path = "vendor/svg2pdf" }\n';
-const SHELL_REL = "crates/easyoffice-desktop/Cargo.toml";
+const SHELL_REL = "crates/consorsoffice-desktop/Cargo.toml";
 const LOCK_REL = "Cargo.lock";
 const shellManifest = (version) =>
   `[package]\nname = "consorsoffice-desktop"\n\n[dependencies]\nsvg2pdf = { version = "0.13" }\nrhwp = { version = "${version}", default-features = false }\n`;
@@ -244,7 +244,7 @@ test("the shell's rhwp requirement and the Cargo.lock entry follow the pin, and 
 
 test("a shell manifest or lock file without rhwp refuses the update and changes nothing", () => {
   for (const [rel, text, pattern] of [
-    [SHELL_REL, '[dependencies]\nsvg2pdf = "0.13"\n', /easyoffice-desktop\/Cargo\.toml has no rhwp dependency/],
+    [SHELL_REL, '[dependencies]\nsvg2pdf = "0.13"\n', /consorsoffice-desktop\/Cargo\.toml has no rhwp dependency/],
     [LOCK_REL, '[[package]]\nname = "aes"\nversion = "0.8.4"\n', /Cargo\.lock has no rhwp package entry/],
   ]) {
     const root = makeRoot();

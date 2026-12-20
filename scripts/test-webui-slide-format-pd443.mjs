@@ -14,7 +14,7 @@ async function openSlide() {
 }
 
 const $ = (document, id) => document.getElementById(id);
-const run = (h, name) => h.host.__EASYOFFICE_SLIDE_RUN_ACT__(name);
+const run = (h, name) => h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__(name);
 const status = (h) => $(h.document, "status-command-feedback").textContent;
 const act = (document, name) => {
   const item = document.querySelector(`#menu-bar [data-slide-act="${name}"]`);
@@ -35,7 +35,7 @@ const file = (name, bytes) => ({ name, arrayBuffer: async () => bytes.buffer.sli
 
 test("the size ladder steps to the next standard size, stays at its ends and rounds a size between two steps", async () => {
   const h = await openSlide();
-  const { SIZE_STEPS, stepSize } = h.host.__EASYOFFICE_SLIDE_FONT_STEPS__;
+  const { SIZE_STEPS, stepSize } = h.host.__CONSORSOFFICE_SLIDE_FONT_STEPS__;
   assert.deepEqual([...SIZE_STEPS], [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 44, 48, 54, 60, 66, 72, 80, 88, 96]);
   assert.equal(stepSize(18, 1), 20);
   assert.equal(stepSize(18, -1), 16);
@@ -53,10 +53,10 @@ test("서식 has 글꼴 크기 크게·작게 with their keys, and the keys are 
   const h = await openSlide();
   assert.equal(act(h.document, "font-grow").querySelector(".md-label").textContent, "글꼴 크기 크게");
   assert.equal(act(h.document, "font-shrink").querySelector(".md-label").textContent, "글꼴 크기 작게");
-  const bindings = h.host.__EASYOFFICE_RIBBON_CATALOG__.WORKSPACE_SHORTCUT_BINDINGS;
+  const bindings = h.host.__CONSORSOFFICE_RIBBON_CATALOG__.WORKSPACE_SHORTCUT_BINDINGS;
   assert.deepEqual(bindings.filter((b) => b.keys === "Ctrl+Shift+>").map((b) => [b.module, b.action]), [["SLIDE", "slide-font-grow"]]);
   assert.deepEqual(bindings.filter((b) => b.keys === "Ctrl+Shift+<").map((b) => [b.module, b.action]), [["SLIDE", "slide-font-shrink"]]);
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   add(canvas);
   canvas.selectElement(canvas.getElements()[0].id);
   assert.equal(h.sandbox.dispatchWindowKeydown({ key: ">", ctrlKey: true, shiftKey: true }).defaultPrevented, true);
@@ -68,7 +68,7 @@ test("서식 has 글꼴 크기 크게·작게 with their keys, and the keys are 
 
 test("글꼴 크기 크게 and 작게 change a whole object, several objects each from their own size, as one undo step", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   add(canvas, { fontSizePt: 18 });
   add(canvas, { y: 140, fontSizePt: 11 });
   const [a, b] = canvas.getElements().map((e) => e.id);
@@ -88,7 +88,7 @@ test("글꼴 크기 크게 and 작게 change a whole object, several objects eac
 
 test("글꼴 크기 크게 at the largest size says so and records no undo step; nothing selected says what to select", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   add(canvas, { fontSizePt: 96 });
   canvas.selectElement(canvas.getElements()[0].id);
   run(h, "font-grow");
@@ -101,7 +101,7 @@ test("글꼴 크기 크게 at the largest size says so and records no undo step;
 
 test("글꼴 크기 크게 on the selected text changes only that text and keeps the rest", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   add(canvas, { text: "앞뒤끝", fontSizePt: 18 });
   const el = canvas.getElements()[0];
   canvas.selectElement(el.id);
@@ -114,7 +114,7 @@ test("글꼴 크기 크게 on the selected text changes only that text and keeps
 
 test("취소선 turns on, then off when everything selected has it, and a run keeps its own", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   add(canvas);
   add(canvas, { y: 140, strike: true });
   const [a, b] = canvas.getElements().map((e) => e.id);
@@ -137,7 +137,7 @@ test("취소선 turns on, then off when everything selected has it, and a run ke
 
 test("문자 간격 sets a preset, 표준 clears it, and a run of an object with its own spacing keeps what it has", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   add(canvas);
   canvas.selectElement(canvas.getElements()[0].id);
   const expected = { "very-tight": -300, tight: -150, loose: 300, "very-loose": 600 };
@@ -157,7 +157,7 @@ test("문자 간격 sets a preset, 표준 clears it, and a run of an object with
 
 test("기타 간격… takes 간격 and 값, refuses a value out of range and applies to the selection as one undo step", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   add(canvas, { spc: 300 });
   canvas.selectElement(canvas.getElements()[0].id);
   h.userClick(act(h.document, "char-spacing-dialog"));
@@ -181,25 +181,25 @@ test("기타 간격… takes 간격 and 값, refuses a value out of range and ap
 
 test("strike and spacing travel in the save payload, and hostile values are dropped", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   add(canvas, { strike: true, spc: -150 });
-  const codec = h.host.__EASYOFFICE_SLIDE_CANVAS_CODEC__;
+  const codec = h.host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__;
   const wire = codec.serializeDeckPayload([canvas.currentSlide()], h.document, null).slides[0].elements[0];
   assert.equal(wire.strike, true);
   assert.equal(wire.spc, -150);
-  const fx = h.host.__EASYOFFICE_SLIDE_FX__;
+  const fx = h.host.__CONSORSOFFICE_SLIDE_FX__;
   for (const spc of [400001, -400001, 1.5, "3", Number.NaN, Infinity, null]) assert.equal(fx.normalize({ spc }, "textbox").spc, undefined, String(spc));
   assert.equal(fx.normalize({ spc: 400000 }, "textbox").spc, 400000);
   assert.equal(fx.normalize({ strike: "yes" }, "textbox").strike, undefined);
   assert.equal(fx.normalize({ strike: true, spc: 5 }, "image").strike, undefined, "a picture has no text");
-  const parity = h.host.__EASYOFFICE_SLIDE_PARITY__;
+  const parity = h.host.__CONSORSOFFICE_SLIDE_PARITY__;
   const runs = parity.normalizeParagraphs([{ runs: [{ text: "a", strike: false, spc: 0 }, { text: "b", strike: "x", spc: 1e9 }] }])[0].runs;
   assert.deepEqual(runs, [{ text: "a", strike: false, spc: 0 }, { text: "b" }]);
 });
 
 test("화면 전환 takes 기간 in seconds (blank is the show's own) and refuses one past 60 seconds", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   h.userClick(act(h.document, "transition-dialog"));
   assert.equal($(h.document, "slide-trans-duration").value, "");
   $(h.document, "slide-trans-duration").value = "2.5";
@@ -217,7 +217,7 @@ test("화면 전환 takes 기간 in seconds (blank is the show's own) and refuse
   $(h.document, "slide-trans-duration").value = "";
   h.userClick($(h.document, "btn-slide-trans-ok"));
   assert.equal(canvas.currentSlide().transitionMs, undefined);
-  const ext = h.host.__EASYOFFICE_SLIDE_EXT__;
+  const ext = h.host.__CONSORSOFFICE_SLIDE_EXT__;
   assert.equal(ext.normalize({ transitionMs: 60001 }, new Set()).transitionMs, undefined);
   assert.equal(ext.normalize({ transitionMs: 1.5 }, new Set()).transitionMs, undefined);
   assert.equal(ext.normalize({ transitionMs: 60000 }, new Set()).transitionMs, 60000);
@@ -225,7 +225,7 @@ test("화면 전환 takes 기간 in seconds (blank is the show's own) and refuse
 
 test("소리 lists 없음 and [다른 소리…]; a chosen audio file becomes the slide's sound, 모두 적용 gives every slide a copy", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   h.userClick($(h.document, "btn-add-slide"));
   h.userClick(act(h.document, "transition-dialog"));
   const list = $(h.document, "slide-trans-sound");
@@ -244,7 +244,7 @@ test("소리 lists 없음 and [다른 소리…]; a chosen audio file becomes th
   assert.equal(list.value, "current");
   h.userClick($(h.document, "btn-slide-trans-all"));
   const slides = [canvas.currentSlide()];
-  const deck = h.host.__EASYOFFICE_SLIDE_CANVAS_CODEC__;
+  const deck = h.host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__;
   const payload = deck.serializeDeckPayload(slides, h.document, (n) => n.textContent);
   assert.equal(payload.slides[0].transitionSound.name, "딩동");
   assert.equal(payload.slides[0].transitionSound.mediaRef, "med-1");
@@ -263,7 +263,7 @@ test("소리 lists 없음 and [다른 소리…]; a chosen audio file becomes th
 
 test("a transition sound that is not an audio file, has a wrong header or is too big is refused with a reason", async () => {
   const h = await openSlide();
-  const media = h.host.__EASYOFFICE_SLIDE_MEDIA__;
+  const media = h.host.__CONSORSOFFICE_SLIDE_MEDIA__;
   const text = new TextEncoder().encode("<html><script>alert(1)</script></html>");
   const mp4 = new Uint8Array(64).fill(5);
   mp4.set([0, 0, 0, 20, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d]);
@@ -288,7 +288,7 @@ test("a transition sound that is not an audio file, has a wrong header or is too
 
 test("a sound of an opened file is attached to its slide, and a clip that is no audio is not", async () => {
   const h = await openSlide();
-  const codec = h.host.__EASYOFFICE_SLIDE_CANVAS_CODEC__;
+  const codec = h.host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__;
   const b64 = (bytes) => Buffer.from(bytes).toString("base64");
   const res = {
     media: [{ id: "med-1", ext: "wav", dataBase64: b64(wavBytes()) }, { id: "med-2", ext: "mp3", dataBase64: b64(Uint8Array.from([0xff, 0xfb, 0x90, 0, 0, 0, 0, 0, 0, 0, 0, 0])) }],
@@ -300,13 +300,13 @@ test("a sound of an opened file is attached to its slide, and a clip that is no 
   const slides = codec.hydrateDecodedDeck(res, () => ({}));
   assert.equal(slides[0].transitionMs, 1500);
   assert.equal(slides[0].transitionSound.name, "딩");
-  assert.equal(h.host.__EASYOFFICE_SLIDE_MEDIA__.clipOf(slides[0].transitionSound.mediaId).kind, "audio");
+  assert.equal(h.host.__CONSORSOFFICE_SLIDE_MEDIA__.clipOf(slides[0].transitionSound.mediaId).kind, "audio");
   assert.equal(slides[1].transitionSound, undefined);
 });
 
 test("전환 미리 보기 draws the slide over the stage once with its effect, side and run time, then goes", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   h.userClick($(h.document, "btn-add-slide"));
   const slide = canvas.currentSlide();
   Object.assign(slide, { transition: "wipe", transitionDir: "top", transitionMs: 2000 });
@@ -325,8 +325,8 @@ test("전환 미리 보기 draws the slide over the stage once with its effect, 
 
 test("a click that ends 전환 미리 보기 also stops its sound and lets go of the source", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
-  const media = h.host.__EASYOFFICE_SLIDE_MEDIA__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
+  const media = h.host.__CONSORSOFFICE_SLIDE_MEDIA__;
   const got = await media.registerAudioFile(file("종.wav", wavBytes()), []);
   canvas.currentSlide().transitionSound = { name: "종", mediaId: got.id };
   const players = [];
@@ -350,7 +350,7 @@ test("a click that ends 전환 미리 보기 also stops its sound and lets go of
 
 test("애니메이션 미리 보기 plays the click steps one after the other with no click, and a slide without any says so", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   const stage = () => $(h.document, "slide-stage-box");
   const stopPreview = () => {
     const layer = stage().querySelector(".slide-preview-layer");

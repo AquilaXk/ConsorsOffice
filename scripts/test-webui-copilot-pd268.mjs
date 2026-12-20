@@ -191,7 +191,7 @@ test("a same-module notification keeps the draft open while a real module switch
   firstParagraph(h.editor, "기존 문단");
   await h.send("초안 1");
   assert.ok(reviewButton(document, "keep") && reviewButton(document, "discard"));
-  await host.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+  await host.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
   await flushAsyncTurns(8);
   assert.ok(reviewButton(document, "keep"), "same-module notification is not a user module switch");
   assert.ok(reviewButton(document, "discard"));
@@ -201,7 +201,7 @@ test("a same-module notification keeps the draft open while a real module switch
 
   await h.send("초안 2");
   assert.ok(reviewButton(document, "keep"));
-  await host.__EASYOFFICE_ACTIVATE_MODULE__("SHEET");
+  await host.__CONSORSOFFICE_ACTIVATE_MODULE__("SHEET");
   await flushAsyncTurns(8);
   await h.send("질문");
   assert.ok(!reviewButton(document, "keep"), "a real module switch settles the old draft");
@@ -215,14 +215,14 @@ test("an internal-rollback snapshot restore leaves the draft decision buttons wh
   firstParagraph(h.editor, "기존 문단");
   await h.send("초안 1");
   assert.ok(reviewButton(document, "keep") && reviewButton(document, "discard"));
-  const snap = host.__EASYOFFICE_CAPTURE_SNAPSHOT__();
-  await host.__EASYOFFICE_RESTORE_SNAPSHOT__(snap, null, { keepProtections: true, source: "internal-rollback" });
+  const snap = host.__CONSORSOFFICE_CAPTURE_SNAPSHOT__();
+  await host.__CONSORSOFFICE_RESTORE_SNAPSHOT__(snap, null, { keepProtections: true, source: "internal-rollback" });
   await flushAsyncTurns(8);
   assert.ok(reviewButton(document, "keep"), "an internal rollback keeps 유지");
   assert.ok(reviewButton(document, "discard"), "an internal rollback keeps 되돌리기");
   assert.equal(document.getElementById("app").dataset.module, "DOC");
   await assert.rejects(
-    () => host.__EASYOFFICE_RESTORE_SNAPSHOT__(snap, null, { keepProtections: true, source: "bogus" }),
+    () => host.__CONSORSOFFICE_RESTORE_SNAPSHOT__(snap, null, { keepProtections: true, source: "bogus" }),
     /unknown snapshot source/,
   );
   userClick(reviewButton(document, "keep"));
@@ -610,7 +610,7 @@ test("acceptChange ignores concurrent double-click and handles async fingerprint
     whenIdle: async () => {},
     clearUndo: () => {},
   };
-  const ui = h.host.__EASYOFFICE_CREATE_COPILOT_UI__({
+  const ui = h.host.__CONSORSOFFICE_CREATE_COPILOT_UI__({
     document: h.document,
     invokeIpc: async (_cmd, raw) => {
       const req = JSON.parse(raw);

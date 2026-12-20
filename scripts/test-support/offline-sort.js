@@ -39,5 +39,5 @@
   return { order, formulas };
 }
 
-  host.__EASYOFFICE_OFFLINE_SORT__ = offlineSort;
-})(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);
+  host.__CONSORSOFFICE_OFFLINE_SORT__ = offlineSort;
+})(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

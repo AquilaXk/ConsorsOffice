@@ -96,7 +96,7 @@ test("the start window does not restore a recovery record; a document window doe
 
 test("with the embedded Hangul editor active, 개인정보 지우기 and 보안 점검 do not apply", async () => {
   const { document } = await createWorkspaceHarness({ search: "?module=DOC&win=w-a11y-embed" });
-  const { studioCommandApplies } = document.defaultView.__EASYOFFICE_WORKSPACE_SESSION_UTILS__;
+  const { studioCommandApplies } = document.defaultView.__CONSORSOFFICE_WORKSPACE_SESSION_UTILS__;
   assert.equal(studioCommandApplies("scrub-pii", "HWP_EMBED"), false);
   assert.equal(studioCommandApplies("security-audit", "HWP_EMBED"), false);
   assert.equal(studioCommandApplies("scrub-pii", "DOC"), true);

@@ -4,21 +4,21 @@ import test from "node:test";
 import { loadUiModule } from "./test-support/load-ui-module.mjs";
 
 // `read_slides(start, count)`: the reader of a deck, and its place in the agent loop (the same cache receipt and compaction as the
-// other read tools). The engine side is `crates/easyoffice-app/tests/copilot_read_slides_pd390.rs`.
+// other read tools). The engine side is `crates/consorsoffice-app/tests/copilot_read_slides_pd390.rs`.
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 
 function readerFor(deck, { active = 0 } = {}) {
   const env = {};
   loadUiModule(UI("copilot-text.js"), env);
   loadUiModule(UI("copilot-slide-read.js"), env);
   let syncs = 0;
-  const reader = env.__EASYOFFICE_COPILOT_SLIDE_READ__.createSlideReader({
+  const reader = env.__CONSORSOFFICE_COPILOT_SLIDE_READ__.createSlideReader({
     slideDeckState: deck,
     getWorkspacePanels: () => ({ syncActiveSlideDomStylesToDeck: () => { syncs += 1; } }),
     getActiveSlideIndex: () => active,
   });
-  return { reader, syncs: () => syncs, limits: env.__EASYOFFICE_COPILOT_SLIDE_READ__ };
+  return { reader, syncs: () => syncs, limits: env.__CONSORSOFFICE_COPILOT_SLIDE_READ__ };
 }
 
 const deckOf = (n) => Array.from({ length: n }, (_, i) => ({ title: `제목 ${i}`, lower: `첫째 ${i}\n둘째 ${i}` }));
@@ -73,7 +73,7 @@ test("the agent loop runs read_slides, names the step, and replaces a repeated r
   let turn = 0;
   const sent = [];
   const steps = [];
-  const loop = env.__EASYOFFICE_CREATE_COPILOT_AGENT_LOOP__({
+  const loop = env.__CONSORSOFFICE_CREATE_COPILOT_AGENT_LOOP__({
     invokeIpc: async (_cmd, payload) => {
       turn += 1;
       sent.push(JSON.parse(payload));
@@ -106,7 +106,7 @@ test("a refused read_slides call comes back to the model as an error line and st
   const { reader } = readerFor(deckOf(3));
   let turn = 0;
   const sent = [];
-  const loop = env.__EASYOFFICE_CREATE_COPILOT_AGENT_LOOP__({
+  const loop = env.__CONSORSOFFICE_CREATE_COPILOT_AGENT_LOOP__({
     invokeIpc: async (_cmd, payload) => {
       turn += 1;
       sent.push(JSON.parse(payload));

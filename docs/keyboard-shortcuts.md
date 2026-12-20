@@ -4,9 +4,9 @@ ConsorsOffice의 단축키 목록이다. macOS는 ⌘(Command), Windows와 Linux
 
 출처는 소스 한 곳씩이다. 소스가 바뀌면 이 문서도 함께 고친다.
 
-- 셸 공통 키: `crates/easyoffice-app/ui/ribbon-catalog.js`의 `WORKSPACE_SHORTCUT_BINDINGS`
-- macOS 메뉴 막대 가속키: `crates/easyoffice-desktop/src/native_menu/`
-- 한글 편집기에서 셸로 넘기는 키: `crates/easyoffice-app/ui/workspace-session.js`(`forwardFromEditor` 표시가 있는 항목)
+- 셸 공통 키: `crates/consorsoffice-app/ui/ribbon-catalog.js`의 `WORKSPACE_SHORTCUT_BINDINGS`
+- macOS 메뉴 막대 가속키: `crates/consorsoffice-desktop/src/native_menu/`
+- 한글 편집기에서 셸로 넘기는 키: `crates/consorsoffice-app/ui/workspace-session.js`(`forwardFromEditor` 표시가 있는 항목)
 - 한글 편집기 자체 키: `third_party/rhwp/rhwp-studio/src/command/shortcut-map.ts`
 
 ## 셸 공통
@@ -94,7 +94,7 @@ ConsorsOffice의 단축키 목록이다. macOS는 ⌘(Command), Windows와 Linux
 
 ## 시트
 
-시트 모듈에서만 동작한다. 물리 키(`ev.code`) 기준으로 한글 IME 상태에서도 동작하며 조합 중 입력은 건너뛴다(`crates/easyoffice-app/ui/sheet-input.js` · `sheet-shortcuts.js`, `PD-356`).
+시트 모듈에서만 동작한다. 물리 키(`ev.code`) 기준으로 한글 IME 상태에서도 동작하며 조합 중 입력은 건너뛴다(`crates/consorsoffice-app/ui/sheet-input.js` · `sheet-shortcuts.js`, `PD-356`).
 
 | 동작 | macOS | Windows / Linux | 비고 |
 | --- | --- | --- | --- |
@@ -151,7 +151,7 @@ ConsorsOffice의 단축키 목록이다. macOS는 ⌘(Command), Windows와 Linux
 
 ## macOS 메뉴 막대
 
-macOS 메뉴 막대(`crates/easyoffice-desktop/src/native_menu/`)에 묶인 가속키는 위 모듈별 표와 모두 같다(`table:cell-select`의 옛 `⌥⌘T`는 공식 `Ctrl+Alt+T` 새 탭과 겹쳐 `PD-396`에서 제거했다).
+macOS 메뉴 막대(`crates/consorsoffice-desktop/src/native_menu/`)에 묶인 가속키는 위 모듈별 표와 모두 같다(`table:cell-select`의 옛 `⌥⌘T`는 공식 `Ctrl+Alt+T` 새 탭과 겹쳐 `PD-396`에서 제거했다).
 
 Windows와 Linux는 앱 창 안의 메뉴 줄을 쓰므로 편집 키(복사 등)는 편집기가 처리한다.
 

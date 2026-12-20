@@ -9,7 +9,7 @@ async function makeHarness() {
 
 test("Sheet PD-483: indent, vertical text rotation 255, compound borders, special-select direct, equation gallery, analysis 19 tools", async () => {
   const { window, document, userClick } = await makeHarness();
-  const look = window.__EASYOFFICE_SHEET_LOOK__;
+  const look = window.__CONSORSOFFICE_SHEET_LOOK__;
   assert.ok(look, "sheet look helper loaded");
 
   // 1. Indent normalization & Fail-Closed bounds (out-of-range rejected to 0)
@@ -29,7 +29,7 @@ test("Sheet PD-483: indent, vertical text rotation 255, compound borders, specia
   assert.equal(look.normRot(-999), 0);
 
   // 3. Sheet Analysis dialog contains all 19 Analysis ToolPak tools
-  window.__EASYOFFICE_ACTIVATE_MODULE__?.("SHEET");
+  window.__CONSORSOFFICE_ACTIVATE_MODULE__?.("SHEET");
   await flushAsyncTurns(10);
   const analysisBtn = document.querySelector('[data-sheet-act="data-analysis"]');
   assert.ok(analysisBtn, "data-analysis menu item exists");
@@ -89,7 +89,7 @@ test("Sheet PD-483: indent, vertical text rotation 255, compound borders, specia
   }
 
   // 7. Toolbar indent icons exist in icon registry (no runtime throw)
-  const icons = window.__EASYOFFICE_ICONS__;
+  const icons = window.__CONSORSOFFICE_ICONS__;
   assert.ok(icons?.ICONS?.["indent-increase"], "indent-increase icon exists");
   assert.ok(icons?.ICONS?.["indent-decrease"], "indent-decrease icon exists");
 });
@@ -100,7 +100,7 @@ test("Doc PD-483: xref paragraph numbers, image flip/free-rotate, compare combin
   assert.ok(editor, "#doc-editor exists");
 
   // 1. Cross-reference paragraph numbers on nested <ol><li>
-  const fields = window.__EASYOFFICE_DOC_WORD_FIELDS__;
+  const fields = window.__CONSORSOFFICE_DOC_WORD_FIELDS__;
   assert.ok(fields?.computeNumberedItems, "computeNumberedItems exported");
   editor.replaceChildren();
   const ol = document.createElement("ol");
@@ -143,7 +143,7 @@ test("Doc PD-483: xref paragraph numbers, image flip/free-rotate, compare combin
   assert.equal(refField.textContent, "1.1.");
 
   // 2. Image flipH / flipV + arbitrary rotation in doc-word-model
-  const model = window.__EASYOFFICE_DOC_WORD_MODEL__;
+  const model = window.__CONSORSOFFICE_DOC_WORD_MODEL__;
   const img = document.createElement("img");
   img.className = "doc-inline-image";
   img.dataset.eoImageRotation = "37";
@@ -160,7 +160,7 @@ test("Doc PD-483: xref paragraph numbers, image flip/free-rotate, compare combin
   assert.equal(flags.flipV, true);
 
   // 3. Compare Combine applies diff lines as tracked <ins>/<del> revisions while keeping meta sections
-  const compare = window.__EASYOFFICE_DOC_COMPARE__;
+  const compare = window.__CONSORSOFFICE_DOC_COMPARE__;
   assert.ok(compare?.combineIntoDocument, "combineIntoDocument exported");
   editor.replaceChildren();
   const p0 = document.createElement("p");
@@ -196,8 +196,8 @@ test("Doc PD-483: xref paragraph numbers, image flip/free-rotate, compare combin
     assert.equal(editor.querySelectorAll("section[data-eo-hf]").length, 1, "header preserved after combine");
 
     // 4. Document Inspector detects & removes hidden props, comments/revisions, header/footer/watermark
-    const lint = window.__EASYOFFICE_LAYOUT_LINT__;
-    const meta = window.__EASYOFFICE_SAVE_DOC_META__;
+    const lint = window.__CONSORSOFFICE_LAYOUT_LINT__;
+    const meta = window.__CONSORSOFFICE_SAVE_DOC_META__;
     editor.dataset.eoWordMeta = meta.packWordMeta({
       props: { title: "기밀", author: "홍길동" },
       watermark: "대외비",
@@ -242,15 +242,15 @@ test("Pages & Slide PD-483: Pages custom styles + pagination/border controls; Sl
   for (const id of ["pages-insp-page-before", "pages-insp-keep-next", "pages-insp-keep-lines", "pages-insp-widow"]) {
     assert.ok(document.getElementById(id), `Pages pagination checkbox ${id} exists`);
   }
-  const tocSb = window.__EASYOFFICE_PAGES_TOC_SIDEBAR__;
+  const tocSb = window.__CONSORSOFFICE_PAGES_TOC_SIDEBAR__;
   assert.equal(tocSb.setPaginationFlag(document, "eoBreak", "page", (b, on) => { b.style.breakBefore = on ? "page" : ""; }, true), true);
   assert.equal(p.dataset.eoBreak, "page");
   assert.equal(tocSb.setPaginationFlag(document, "eoKeepNext", "1", (b, on) => { b.style.breakAfter = on ? "avoid" : ""; }, true), true);
   assert.equal(p.dataset.eoKeepNext, "1");
 
   // 2. Slide shape animation inward vs outward keyframes & normalize
-  const ext = window.__EASYOFFICE_SLIDE_EXT__;
-  const fx = window.__EASYOFFICE_SLIDE_SHOW_EFFECTS__;
+  const ext = window.__CONSORSOFFICE_SLIDE_EXT__;
+  const fx = window.__CONSORSOFFICE_SLIDE_SHOW_EFFECTS__;
   const normOut = ext.normalize(
     { anims: [{ target: "t1", class: "entrance", effect: "shape", option: 0, direction: "out", start: "onClick", durationMs: 500, delayMs: 0 }] },
     new Set(["t1"]),
@@ -274,14 +274,14 @@ test("Pages & Slide PD-483: Pages custom styles + pagination/border controls; Sl
     updateElement: (_id, patch) => { updatedPatch = patch; },
     getElements: () => [],
   };
-  const waCtrl = window.__EASYOFFICE_CREATE_SLIDE_WORDART__({ document, pushUndoSnapshot: () => {} }, fakeCanvas);
+  const waCtrl = window.__CONSORSOFFICE_CREATE_SLIDE_WORDART__({ document, pushUndoSnapshot: () => {} }, fakeCanvas);
   assert.equal(waCtrl.run("text-shadow"), true);
   assert.ok(updatedPatch?.wordArt?.shadow, "text-shadow toggle enabled shadow");
 
   // 4. Slide variants dialog has all 4 controls (color, font, effect, background style) & applies them
   assert.ok(document.getElementById("slide-colors-effects"), "variant effects select exists");
   assert.ok(document.getElementById("slide-colors-bg"), "variant background style select exists");
-  const colorsMath = window.__EASYOFFICE_SLIDE_COLORS_MATH__;
+  const colorsMath = window.__CONSORSOFFICE_SLIDE_COLORS_MATH__;
   assert.equal(colorsMath.EFFECT_PRESETS.length, 5);
   assert.equal(colorsMath.BG_STYLE_PRESETS.length, 9);
   const slide = { elements: [{ id: "s1", kind: "shape", outline: { color: "000000", widthPt: 1 } }] };

@@ -17,7 +17,7 @@ const labelOf = (document, cmd) => studioItem(document, cmd)?.querySelector(".md
 async function open(flavor) {
   const h = await createRunHarness([p("가나다라")]);
   if (flavor === "pages") h.editor.dataset.eoDocFlavor = "pages";
-  h.document.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+  h.document.defaultView.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
   await flushAsyncTurns(10);
   return h;
 }
@@ -43,7 +43,7 @@ test("the Pages window keeps 각주, 미주 and 자동 목차 생성 of the refe
 });
 
 test("the spreadsheet and the presentation menus use the official names", () => {
-  const html = read("crates/easyoffice-app/ui/index.html");
+  const html = read("crates/consorsoffice-app/ui/index.html");
   assert.match(html, /data-sheet-act="unmerge"[^>]*><span class="md-label">셀 병합 해제<\/span>/);
   assert.match(html, /data-slide-act="show-setup"[^>]*><span class="md-label">슬라이드 쇼 설정…<\/span>/);
   assert.match(html, /id="slide-show-dialog-title">슬라이드 쇼 설정</);

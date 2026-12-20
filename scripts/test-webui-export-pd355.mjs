@@ -6,8 +6,8 @@ import { pickFile, makeFixtureFile } from "./test-support/fixture-files.mjs";
 
 async function createOffline() {
   const { sandbox } = await createWebUiDom();
-  const cat = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-  return sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  return sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "DOC",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -112,7 +112,7 @@ test("파일 ▸ 내보내기 submenu, format dialog, filename sanitization, and
   });
   await flushAsyncTurns(12);
 
-  const bridge = document.defaultView.__EASYOFFICE_WINDOW_BRIDGE__.instance;
+  const bridge = document.defaultView.__CONSORSOFFICE_WINDOW_BRIDGE__.instance;
   bridge.applyTitles({ ...bridge.getTitles(), DOC: "원본보고서.pages" });
 
   // Export via menu item -> .pages always keeps inPlace: false, exportOnly: true and leaves document title unchanged.
@@ -365,14 +365,14 @@ test("BASE/BOARD export send valid backend sourceFormats, reject empty BOARD PDF
   assert.equal(saves.at(-1)?.exportOnly, true);
 
   // Direct BASE studio export (deliverExport) and BOARD PDF export also carry exportOnly: true.
-  const baseStudio = document.defaultView.__EASYOFFICE_BASE_BOARD_HOST__.getBaseStudio();
+  const baseStudio = document.defaultView.__CONSORSOFFICE_BASE_BOARD_HOST__.getBaseStudio();
   await baseStudio.exportAs("xlsx");
   assert.equal(saves.at(-1)?.inPlace, false);
   assert.equal(saves.at(-1)?.exportOnly, true);
 
   switchModule(document, "BOARD");
   await flushAsyncTurns(8);
-  const boardStudio = document.defaultView.__EASYOFFICE_BASE_BOARD_HOST__.getBoardStudio();
+  const boardStudio = document.defaultView.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio();
   boardStudio.replaceState({ version: 1, nodes: [], connectors: [], viewport: { x: 0, y: 0, zoom: 1 } });
   document.querySelector('.md-item[data-export-format="pdf"]').click();
   await flushAsyncTurns(8);

@@ -8,11 +8,11 @@ test("PD-432: sheet real planner supports extended formatting (italic, underline
   switchModule(document, "SHEET");
   await flushAsyncTurns(10);
 
-  const sc = host.__EASYOFFICE_SHEET_CONTROLLER__ || {
+  const sc = host.__CONSORSOFFICE_SHEET_CONTROLLER__ || {
     snapshotDomSheetCells: () => ({}),
     getSelectionRange: () => ({ r1: 1, c1: 1, r2: 2, c2: 2 }),
   };
-  const planner = host.__EASYOFFICE_COPILOT_REAL_SHEET__.createSheetPlanner({
+  const planner = host.__CONSORSOFFICE_COPILOT_REAL_SHEET__.createSheetPlanner({
     document,
     getActiveSheetName: () => "Sheet1",
     getSheetController: () => sc,
@@ -96,7 +96,7 @@ test("PD-432: embedded HWP real planner points at target paragraph and runs thro
   const moved = [];
   const appliedOps = [];
   const fakeFrame = { getBoundingClientRect: () => ({ left: 100, top: 80, width: 600, height: 500, right: 700, bottom: 580 }) };
-  const planner = host.__EASYOFFICE_COPILOT_REAL_TURN__.createEmbedHwpPlanner({
+  const planner = host.__CONSORSOFFICE_COPILOT_REAL_TURN__.createEmbedHwpPlanner({
     hwpApi: {
       frame: () => fakeFrame,
       paragraphRect: async (index) => ({ left: 140, top: 120 + Number(index) * 24, width: 320, height: 20 }),
@@ -111,7 +111,7 @@ test("PD-432: embedded HWP real planner points at target paragraph and runs thro
   assert.equal(planner.supports(op), 1);
   assert.equal(planner.supports({ op: "doc.replace_paragraphs", replacements: Array.from({ length: 13 }, (_, i) => ({ index: i, text: "x" })) }), 0, "over MAX_HWP_REAL_STEPS falls back");
 
-  const runner = host.__EASYOFFICE_COPILOT_REAL__.createRealRunner({
+  const runner = host.__CONSORSOFFICE_COPILOT_REAL__.createRealRunner({
     document,
     win: {
       ...host,
@@ -123,7 +123,7 @@ test("PD-432: embedded HWP real planner points at target paragraph and runs thro
       setSelection() {},
       async moveTo(x, y) { moved.push({ x, y }); },
     }),
-    createTypist: host.__EASYOFFICE_COPILOT_TYPING__.createTypist,
+    createTypist: host.__CONSORSOFFICE_COPILOT_TYPING__.createTypist,
     captureSnapshot: () => ({}),
     restoreSnapshot: async () => {},
     planners: { HWP: planner },

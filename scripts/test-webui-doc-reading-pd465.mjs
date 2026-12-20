@@ -18,7 +18,7 @@ const editor = (h) => $(h.document, "doc-editor");
 const key = (h, k, over = {}) => h.sandbox.dispatchWindowKeydown({ key: k, target: h.document.body, ...over });
 const open = (h) => h.userClick(studioItem(h.document, "view-reading"));
 const act = (h, name) => h.userClick(h.document.querySelector(`[data-doc-reading-act="${name}"]`));
-const rules = (h) => h.host.__EASYOFFICE_DOC_READING_RULES__;
+const rules = (h) => h.host.__CONSORSOFFICE_DOC_READING_RULES__;
 
 test("the 보기 menu carries 읽기 모드 as a document command", async () => {
   const h = await openDoc();
@@ -196,7 +196,7 @@ test("leaving DOC, opening a file, or restoring a workspace snapshot closes 읽�
   // 1) Module switch away from DOC closes reading mode and restores chrome/keys.
   open(h);
   assert.equal(app(h).dataset.docReading, "columns");
-  await h.host.__EASYOFFICE_ACTIVATE_MODULE__("SHEET");
+  await h.host.__CONSORSOFFICE_ACTIVATE_MODULE__("SHEET");
   await flushAsyncTurns(6);
   assert.equal(app(h).dataset.docReading, undefined);
   assert.equal(bar.hidden, true);
@@ -205,11 +205,11 @@ test("leaving DOC, opening a file, or restoring a workspace snapshot closes 읽�
   assert.equal(key(h, "ArrowRight").defaultPrevented, false);
 
   // 2) Switching back to DOC, entering reading mode, and opening a file closes reading mode.
-  await h.host.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+  await h.host.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
   await flushAsyncTurns(6);
   open(h);
   assert.equal(app(h).dataset.docReading, "columns");
-  const opened = await h.host.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes(
+  const opened = await h.host.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes(
     "sample.txt",
     new TextEncoder().encode("열린 문서 본문"),
   );
@@ -278,7 +278,7 @@ test("open dialogs and external text inputs are not hijacked by 읽기 모드 ca
 
 test("macOS native menu blocks mutating document commands during 읽기 모드 and allows read-only/exit items", async () => {
   const h = await openDoc();
-  const runNative = h.host.__EASYOFFICE_NATIVE_MENU__;
+  const runNative = h.host.__CONSORSOFFICE_NATIVE_MENU__;
   const ed = editor(h);
   const beforeHtml = ed.innerHTML;
   open(h);
@@ -387,12 +387,12 @@ test("읽기 모드 blocks /, Shift+F3, extra-modifier shortcuts, inline table c
   // Native menu edit:copy copies the live selection from read-only #doc-editor.
   let copied = null;
   h.host.navigator.clipboard = { writeText: async (t) => { copied = t; } };
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("edit:copy"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("edit:copy"), true);
   await flushAsyncTurns(6);
   assert.equal(copied, "hello");
 
   // Print preview and reading mode are mutually exclusive.
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("file:print-preview"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("file:print-preview"), true);
   await flushAsyncTurns(6);
   assert.equal($(h.document, "print-preview-pane").hidden, false);
   assert.equal(app(h).dataset.docReading, undefined, "opening print preview closes reading mode");

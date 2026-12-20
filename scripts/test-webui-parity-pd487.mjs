@@ -8,7 +8,7 @@ async function openDoc(search = "?module=DOC&win=w-pd487-doc") {
   const selection = createSelection();
   const h = await createWorkspaceHarness({ selection, search });
   await flushAsyncTurns(8);
-  h.document.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+  h.document.defaultView.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
   await flushAsyncTurns(4);
   return { ...h, selection, editor: h.document.getElementById("doc-editor") };
 }
@@ -53,7 +53,7 @@ test("PD-487 Part 2 JS: doc-compare combine cleans orphaned .eo-doc-notes and sh
   hfSec.textContent = "머리글 유지";
   editor.replaceChildren(p, noteSec, hfSec);
 
-  const compare = dh.host.__EASYOFFICE_DOC_COMPARE__;
+  const compare = dh.host.__CONSORSOFFICE_DOC_COMPARE__;
   const env = {
     module: "DOC",
     document: doc,
@@ -124,7 +124,7 @@ test("PD-487 DOC: 다단계 목록 정의, 줄 번호 빠른 항목, 그림 목�
   const listEl = editor.querySelector("ol[data-eo-ml-def]");
   assert.ok(listEl, "multilevel OL created with data-eo-ml-def");
   assert.equal(listEl.getAttribute("start"), "3");
-  const meta1 = h.host.__EASYOFFICE_SAVE_DOC_META__.readWordMeta(editor.dataset.eoWordMeta);
+  const meta1 = h.host.__CONSORSOFFICE_SAVE_DOC_META__.readWordMeta(editor.dataset.eoWordMeta);
   assert.equal(meta1.multilevelList?.levels?.[0]?.start, 3);
 
   // 2) 줄 번호 빠른 항목 (연속 / 구역마다 / 없음)
@@ -231,9 +231,9 @@ test("PD-487 DOC: 다단계 목록 정의, 줄 번호 빠른 항목, 그림 목�
   h.userClick(doc.getElementById("btn-doc-st-ok"));
   assert.equal(doc.getElementById("doc-style-edit-dialog").open, false);
 
-  const savedStyles = h.host.__EASYOFFICE_DOC_STYLES__.stylesOf(editor);
+  const savedStyles = h.host.__CONSORSOFFICE_DOC_STYLES__.stylesOf(editor);
   const childDef = savedStyles.find((s) => s.name === "자식강조");
-  const resolved = h.host.__EASYOFFICE_DOC_STYLES__.resolveStyleDef(savedStyles, childDef);
+  const resolved = h.host.__CONSORSOFFICE_DOC_STYLES__.resolveStyleDef(savedStyles, childDef);
   assert.equal(resolved.bold, true, "inherited bold from 부모강조");
   assert.equal(resolved.color, "CC2222", "inherited color from 부모강조");
   assert.equal(resolved.italic, true, "own italic preserved");
@@ -256,7 +256,7 @@ test("PD-487 SHEET: 붙여넣기 옵션 갤러리, 회계 표시 형식, 표 서
   for (const kind of ["all", "formulas", "values", "formats", "transpose", "widths"]) {
     assert.ok(doc.querySelector(`.md-item[data-sheet-paste="${kind}"]`), `paste option ${kind} exists`);
   }
-  assert.equal(typeof h.host.__EASYOFFICE_SHEET_PASTE_UI__?.pasteQuick, "function");
+  assert.equal(typeof h.host.__CONSORSOFFICE_SHEET_PASTE_UI__?.pasteQuick, "function");
 
   // 2) 회계 표시 형식 (toolbar button + currency symbols + accounting-more dialog)
   assert.ok(doc.querySelector('#icon-toolbar button[data-sheet-numfmt="accounting"]'), "accounting toolbar button exists");
@@ -297,7 +297,7 @@ test("PD-487 SHEET: 붙여넣기 옵션 갤러리, 회계 표시 형식, 표 서
   doc.getElementById("sheet-table-dialog").close();
 
   // 4) 테두리 그리기 (draw-outer -> mouseup applies border -> Escape exits)
-  const lookOps = h.host.__EASYOFFICE_SHEET_LOOK_OPS__;
+  const lookOps = h.host.__CONSORSOFFICE_SHEET_LOOK_OPS__;
   a1.focus();
   await flushAsyncTurns(2);
   h.userClick(doc.querySelector('.md-item[data-sheet-look="draw-outer"]'));
@@ -330,7 +330,7 @@ test("PD-487 SHEET: 붙여넣기 옵션 갤러리, 회계 표시 형식, 표 서
   setCell("B3", "200");
   await flushAsyncTurns(6);
   const activeSheet = doc.querySelector("#sheet-tabs .sheet-tab.active")?.dataset?.sheet || "Sheet1";
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   layout.setPivots(activeSheet, [
     {
       name: "Pivot1",
@@ -348,7 +348,7 @@ test("PD-487 SHEET: 붙여넣기 옵션 갤러리, 회계 표시 형식, 표 서
       slicers: [],
     },
   ]);
-  const pchartApi = h.host.__EASYOFFICE_SHEET_PIVOT_CHART__;
+  const pchartApi = h.host.__CONSORSOFFICE_SHEET_PIVOT_CHART__;
   const card = doc.createElement("div");
   pchartApi.renderFieldButtons(card, { id: "c1", pivotSource: "Pivot1" });
   const fBtn = card.querySelector('button[data-pchart-field="0"]');
@@ -412,7 +412,7 @@ test("PD-487 review regressions (DOC): mixed textfx preserves colors, XE uses eo
   const pMix = doc.createElement("p");
   pMix.appendChild(doc.createTextNode("가나다라"));
   editor.replaceChildren(pMix);
-  const runsApi = h.host.__EASYOFFICE_DOC_RUNS__;
+  const runsApi = h.host.__CONSORSOFFICE_DOC_RUNS__;
   runsApi.applyFormat(editor, { startContainer: pMix.childNodes[0], startOffset: 0, endContainer: pMix.childNodes[0], endOffset: 2 }, {
     tfill: "FF0000", toutline: "00FF00", tglow: "0000FF",
   });
@@ -541,7 +541,7 @@ test("PD-487 review regressions (DOC): mixed textfx preserves colors, XE uses eo
   }
 
   // 3) doc-styles.js: character style checks applyPatch result, and basedOn cycle check catches chains > 16.
-  const metaApi = h.host.__EASYOFFICE_SAVE_DOC_META__;
+  const metaApi = h.host.__CONSORSOFFICE_SAVE_DOC_META__;
   const chainStyles = [{ name: "문자강조", styleType: "character", bold: true }];
   for (let i = 0; i < 18; i += 1) {
     chainStyles.push({ name: `S${i}`, ...(i > 0 ? { basedOn: `S${i - 1}` } : {}) });
@@ -553,7 +553,7 @@ test("PD-487 review regressions (DOC): mixed textfx preserves colors, XE uses eo
   // Character style with no selection must return false and NOT report applied.
   selection.removeAllRanges();
   doc.dispatchEvent({ type: "selectionchange" });
-  const stylesApi = h.host.__EASYOFFICE_DOC_STYLES__;
+  const stylesApi = h.host.__CONSORSOFFICE_DOC_STYLES__;
   const charRes = stylesApi.apply(
     { document: doc, editor, runs: { applyPatch: () => ({ mode: "none", changed: false }) } },
     "문자강조",
@@ -594,9 +594,9 @@ test("PD-487 review regressions (DOC): mixed textfx preserves colors, XE uses eo
   doc.getElementById("doc-multilevel-dialog").close();
 
   // Empty selection (blocks.length === 0) must not save metadata or report success.
-  const emptyRes = h.host.__EASYOFFICE_DOC_MULTILEVEL__.applyMultilevelToEditor(
+  const emptyRes = h.host.__CONSORSOFFICE_DOC_MULTILEVEL__.applyMultilevelToEditor(
     { document: doc, editor, runs: { currentRange: () => null, withUndo: (fn) => fn() } },
-    { preset: "legal", levels: h.host.__EASYOFFICE_DOC_MULTILEVEL__.buildPresetLevels("legal") },
+    { preset: "legal", levels: h.host.__CONSORSOFFICE_DOC_MULTILEVEL__.buildPresetLevels("legal") },
   );
   assert.equal(emptyRes.ok, false, "empty selection rejected Fail-Closed");
   assert.equal(metaApi.readWordMeta(editor.dataset.eoWordMeta).multilevelList, undefined, "no metadata saved when blocks is empty");
@@ -606,8 +606,8 @@ test("PD-487 review regressions (SHEET): custom table style gallery, pivot chart
   const h = await openSheet("?module=SHEET&win=w-pd487-sheet-reg");
   const doc = h.document;
   const activeSheet = doc.querySelector("#sheet-tabs .sheet-tab.active")?.dataset?.sheet || "Sheet1";
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
-  const styleApi = h.host.__EASYOFFICE_SHEET_TABLE_STYLE__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
+  const styleApi = h.host.__CONSORSOFFICE_SHEET_TABLE_STYLE__;
 
   // 1) Custom table styles appear in openTableFormatGallery and pass styleDef on create & apply.
   const goldDef = { header: { fill: "FFD700", color: "000000", bold: true }, stripe1: { fill: "FFF8DC" } };
@@ -644,7 +644,7 @@ test("PD-487 review regressions (SHEET): custom table style gallery, pivot chart
   assert.equal(updatedTable?.styleDef?.header?.fill, "2E8B57", "custom styleDef preserved on setStyle");
 
   // 2) Pivot chart card renders .sheet-pchart-field-bar AFTER .sheet-chart-head.
-  const store = h.host.__EASYOFFICE_SHEET_STORE__ || null;
+  const store = h.host.__CONSORSOFFICE_SHEET_STORE__ || null;
   const setCell = (ref, val) => {
     const td = doc.querySelector(`#pane-sheet td[data-cell="${ref}"]`);
     if (td) {
@@ -698,8 +698,8 @@ test("PD-487 review regressions (SHEET): custom table style gallery, pivot chart
   assert.ok(headIdx < barIdx && barIdx < bodyIdx, `expected head(${headIdx}) < bar(${barIdx}) < body(${bodyIdx})`);
 
   // 3) Full-column sourceRange (A1:B1048576) + literal "__BLANK__" separated from actual blank cell.
-  const pchartApi = h.host.__EASYOFFICE_SHEET_PIVOT_CHART__;
-  const pivotApi = h.host.__EASYOFFICE_SHEET_PIVOT__;
+  const pchartApi = h.host.__CONSORSOFFICE_SHEET_PIVOT_CHART__;
+  const pivotApi = h.host.__CONSORSOFFICE_SHEET_PIVOT__;
   const applied = [];
   const origApply = pivotApi.applySlicerFilter;
   pivotApi.applySlicerFilter = async (s, p, col, criteria) => {
@@ -797,8 +797,8 @@ test("PD-487 review regressions (SHEET): custom table style gallery, pivot chart
         slicers: [],
       },
     ]);
-    const kit = h.host.__EASYOFFICE_CREATE_SHEET_DIALOG_KIT__(doc);
-    const isoPchart = h.host.__EASYOFFICE_CREATE_SHEET_PIVOT_CHART_UI__({
+    const kit = h.host.__CONSORSOFFICE_CREATE_SHEET_DIALOG_KIT__(doc);
+    const isoPchart = h.host.__CONSORSOFFICE_CREATE_SHEET_PIVOT_CHART_UI__({
       document: doc,
       grid: { layoutChanged: () => {} },
       sheetDataStore: isoStore,
@@ -838,7 +838,7 @@ test("PD-487 review regressions (SHEET): custom table style gallery, pivot chart
     assert.equal(applied.at(-1).criteria.values.length, 1000);
 
     // 5) Protected sheet shows filter-specific warning (not insert warning).
-    const protect = h.host.__EASYOFFICE_SHEET_PROTECT__;
+    const protect = h.host.__CONSORSOFFICE_SHEET_PROTECT__;
     const origIsOn = protect.isOn;
     protect.isOn = () => true;
     try {

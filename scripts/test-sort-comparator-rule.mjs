@@ -43,14 +43,14 @@ test("stripping keeps line structure", () => {
 });
 
 test("rule scope covers owned sources only", () => {
-  assert.equal(isSortRuleScoped("crates/easyoffice-app/ui/sheet-grid.js"), true);
+  assert.equal(isSortRuleScoped("crates/consorsoffice-app/ui/sheet-grid.js"), true);
   assert.equal(isSortRuleScoped("scripts/check-repo-hygiene.mjs"), true);
   assert.equal(isSortRuleScoped("scripts/test-support/offline-rpc.js"), true);
   assert.equal(isSortRuleScoped("apps/hwp-studio/src/embed/rpc-router.ts"), true);
   assert.equal(isSortRuleScoped("apps/hwp-studio/vite.config.ts"), false);
   assert.equal(isSortRuleScoped("third_party/rhwp/rhwp-studio/src/a.ts"), false);
   assert.equal(isSortRuleScoped("vendor/rhwp-core/rhwp.js"), false);
-  assert.equal(isSortRuleScoped("crates/easyoffice-app/ui/hwp-studio/assets/index.js"), false);
+  assert.equal(isSortRuleScoped("crates/consorsoffice-app/ui/hwp-studio/assets/index.js"), false);
   assert.equal(isSortRuleScoped("scripts/node_modules/x/index.js"), false);
   assert.equal(isSortRuleScoped("scripts/readme.md"), false);
 });

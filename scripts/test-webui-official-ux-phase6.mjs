@@ -9,10 +9,10 @@ import { readText } from "./test-support/read-text.mjs";
 // 공식 UX 2단계 6단계(C27·C30): 단축키 표기·실제 입력 일치, 드래그 이벤트 회귀, 포커스 복귀,
 // 로컬 저장 상태 문구와 마지막 저장 시각.
 
-const UI = (name) => readText(fileURLToPath(new URL(`../crates/easyoffice-app/ui/${name}`, import.meta.url)));
+const UI = (name) => readText(fileURLToPath(new URL(`../crates/consorsoffice-app/ui/${name}`, import.meta.url)));
 const HTML = UI("index.html");
-const NATIVE_ITEMS = readText(fileURLToPath(new URL("../crates/easyoffice-desktop/src/native_menu/items.rs", import.meta.url)));
-const NATIVE_ROOT = readText(fileURLToPath(new URL("../crates/easyoffice-desktop/src/native_menu.rs", import.meta.url)));
+const NATIVE_ITEMS = readText(fileURLToPath(new URL("../crates/consorsoffice-desktop/src/native_menu/items.rs", import.meta.url)));
+const NATIVE_ROOT = readText(fileURLToPath(new URL("../crates/consorsoffice-desktop/src/native_menu.rs", import.meta.url)));
 
 test("C30: 저장 상태 문구는 타이틀바와 상태바에서 같고 마지막 저장 시각은 로컬 형식으로만 표시한다", async () => {
   const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-phase6-save" });
@@ -22,7 +22,7 @@ test("C30: 저장 상태 문구는 타이틀바와 상태바에서 같고 마지
   const titleState = () => byId("eo-titlebar-save-state");
   const statusState = () => byId("status-save-state");
   const saveTime = () => byId("status-save-time");
-  const { formatSavedAt } = h.host.__EASYOFFICE_WORKSPACE_SESSION_UTILS__;
+  const { formatSavedAt } = h.host.__CONSORSOFFICE_WORKSPACE_SESSION_UTILS__;
 
   assert.equal(titleState().textContent, "- 저장됨");
   assert.equal(statusState().textContent, "저장됨");
@@ -61,7 +61,7 @@ test("C27: native menu, web menu and ribbon shortcut labels match the shared bin
   const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-phase6-labels", platform: "MacIntel" });
   await flushAsyncTurns(10);
   const { document } = h;
-  const bindings = h.host.__EASYOFFICE_RIBBON_CATALOG__.WORKSPACE_SHORTCUT_BINDINGS;
+  const bindings = h.host.__CONSORSOFFICE_RIBBON_CATALOG__.WORKSPACE_SHORTCUT_BINDINGS;
   const byAction = (action) => bindings.filter((b) => b.action === action);
   for (const [action, keys] of [
     ["file-open", "Ctrl+O"], ["file-new", "Ctrl+N"], ["window-close", "Ctrl+W"], ["studio-save", "Ctrl+S"],
@@ -182,11 +182,11 @@ test("C27: SHEET and SLIDE shortcut actions and context-menu shortcut labels fol
 
   switchModule(document, "SLIDE");
   await flushAsyncTurns(8);
-  const id = h.host.__EASYOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 80, y: 80, w: 240, h: 100, text: "개체" })?.id;
-  h.host.__EASYOFFICE_SLIDE_CANVAS__.selectElement(id);
+  const id = h.host.__CONSORSOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 80, y: 80, w: 240, h: 100, text: "개체" })?.id;
+  h.host.__CONSORSOFFICE_SLIDE_CANVAS__.selectElement(id);
   key("b");
   await flushAsyncTurns(4);
-  assert.equal(h.host.__EASYOFFICE_SLIDE_CANVAS__.getElements().find((e) => e.id === id).bold, true);
+  assert.equal(h.host.__CONSORSOFFICE_SLIDE_CANVAS__.getElements().find((e) => e.id === id).bold, true);
 });
 
 test("C27: pointer drag releases dispatch a real Event and dialogs return focus to their ribbon opener", async () => {
@@ -221,7 +221,7 @@ test("C27: pointer drag releases dispatch a real Event and dialogs return focus 
   assert.equal(dialog.contains(document.activeElement), true, "focus starts inside the dialog");
   const trigger = dialog.querySelector(".custom-select-trigger");
   assert.equal(document.activeElement === (trigger || document.getElementById("doc-ps-paper")), true, "the visible paper combo takes focus, not the hidden select");
-  h.host.__EASYOFFICE_CREATE_SHEET_DIALOG_KIT__(document).closeDialog("doc-page-setup-dialog");
+  h.host.__CONSORSOFFICE_CREATE_SHEET_DIALOG_KIT__(document).closeDialog("doc-page-setup-dialog");
   await flushAsyncTurns(4);
   assert.equal(dialog.open, false);
   assert.equal(document.activeElement === pageSetup, true, "closing the dialog returns focus to its ribbon opener");

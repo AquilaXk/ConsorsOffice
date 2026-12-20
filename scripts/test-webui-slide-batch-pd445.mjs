@@ -14,7 +14,7 @@ async function openSlide() {
 }
 
 const $ = (document, id) => document.getElementById(id);
-const run = (h, name) => h.host.__EASYOFFICE_SLIDE_RUN_ACT__(name);
+const run = (h, name) => h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__(name);
 const status = (h) => $(h.document, "status-command-feedback").textContent;
 const act = (document, name) => {
   const item = document.querySelector(`#menu-bar [data-slide-act="${name}"]`);
@@ -50,8 +50,8 @@ test("the menus carry the new commands with the official names", async () => {
 
 test("the word processor and the slide window use one case module", async () => {
   const h = await openSlide();
-  const core = h.host.__EASYOFFICE_TEXT_CASE_CORE__;
-  const doc = h.host.__EASYOFFICE_DOC_TEXT_CASE__;
+  const core = h.host.__CONSORSOFFICE_TEXT_CASE_CORE__;
+  const doc = h.host.__CONSORSOFFICE_DOC_TEXT_CASE__;
   assert.equal(doc.convert, core.convert);
   assert.equal(doc.freshState, core.freshState);
   assert.equal(doc.nextInCycle, core.nextInCycle);
@@ -59,7 +59,7 @@ test("the word processor and the slide window use one case module", async () => 
 
 test("대/소문자 바꾸기 changes a whole object, keeps the runs' formats and is one undo step", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   add(canvas);
   add(canvas, { y: 140, text: "ABC DEF" });
   const [a, b] = canvas.getElements().map((e) => e.id);
@@ -81,7 +81,7 @@ test("대/소문자 바꾸기 changes a whole object, keeps the runs' formats an
 
 test("대/소문자 바꾸기 on the selected text leaves the rest and the run formats", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   add(canvas, { text: "abc def ghi" });
   const el = canvas.getElements()[0];
   canvas.selectElement(el.id);
@@ -99,7 +99,7 @@ test("대/소문자 바꾸기 on the selected text leaves the rest and the run f
 
 test("모든 서식 지우기 sends the character format back to the defaults and keeps the paragraph and the fill", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   add(canvas, { bold: true, italic: true, underline: true, strike: true, spc: 300, fontSizePt: 40, color: "FF0000", font: "Georgia", fill: "FFFF00", align: "center" });
   canvas.selectElement(canvas.getElements()[0].id);
   assert.equal(run(h, "format-clear"), true);
@@ -114,7 +114,7 @@ test("모든 서식 지우기 sends the character format back to the defaults an
 
 test("모든 서식 지우기 of a placeholder takes the size of the master and of one run only that run", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   add(canvas, { role: "title", fontSizePt: 20, bold: true });
   canvas.selectElement(canvas.getElements()[0].id);
   run(h, "format-clear");
@@ -131,7 +131,7 @@ test("모든 서식 지우기 of a placeholder takes the size of the master and 
 
 test("다시 설정 puts the placeholders back at the place of the layout and clears the area styles in one step", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   run(h, "slide-reset");
   assert.match(status(h), /다시 설정할 서식이 없습니다/);
   add(canvas, { role: "title", x: 10, y: 10, w: 100, h: 50, fontSizePt: 20, italic: true });
@@ -141,7 +141,7 @@ test("다시 설정 puts the placeholders back at the place of the layout and cl
   const stage = canvas.stageSize();
   assert.equal(run(h, "slide-reset"), true);
   const [title, body, other] = canvas.getElements();
-  const rules = h.host.__EASYOFFICE_SLIDE_RESET_RULES__;
+  const rules = h.host.__CONSORSOFFICE_SLIDE_RESET_RULES__;
   const want = rules.placeholderRect(canvas.currentSlide().layout, "title", 0, stage);
   assert.deepEqual([title.x, title.y, title.w, title.h], [want.x, want.y, want.w, want.h]);
   assert.equal(title.fontSizePt, 44);
@@ -156,7 +156,7 @@ test("다시 설정 puts the placeholders back at the place of the layout and cl
 
 test("the placeholder boxes are the file engine's: 16:9 reference numbers scaled to the stage", async () => {
   const h = await openSlide();
-  const { placeholderRect, LAYOUT_BOXES } = h.host.__EASYOFFICE_SLIDE_RESET_RULES__;
+  const { placeholderRect, LAYOUT_BOXES } = h.host.__CONSORSOFFICE_SLIDE_RESET_RULES__;
   const r = placeholderRect("titleAndContent", "title", 0, { w: 960, h: 540 });
   assert.deepEqual(r, { x: 66, y: 28.75, w: 828, h: 104.38 });
   assert.deepEqual(Object.keys(LAYOUT_BOXES).sort((a, b) => a.localeCompare(b)), ["blank", "comparison", "contentWithCaption", "pictureWithCaption", "sectionHeader", "titleAndContent", "titleOnly", "titleSlide", "twoColumn"]);
@@ -166,7 +166,7 @@ test("the placeholder boxes are the file engine's: 16:9 reference numbers scaled
 
 test("선택 창 lists the objects front first, hides, renames and reorders with one undo step each", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   add(canvas, { text: "back" });
   add(canvas, { y: 140, text: "front" });
   run(h, "select-pane");
@@ -210,10 +210,10 @@ test("선택 창 lists the objects front first, hides, renames and reorders with
 
 test("a hidden object is not drawn in a show frame, a thumbnail layer or print, and the name and flag go to the wire", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   add(canvas);
   canvas.updateElement("el-1", { name: "표지 글", hidden: true });
-  const codec = h.host.__EASYOFFICE_SLIDE_CANVAS_CODEC__;
+  const codec = h.host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__;
   const layer = codec.renderStaticElementsLayer(h.document, canvas.currentSlide());
   assert.equal(layer.children[0].style.display, "none");
   const wire = codec.serializeDeckPayload([canvas.currentSlide()], h.document, null);
@@ -226,7 +226,7 @@ test("a hidden object is not drawn in a show frame, a thumbnail layer or print, 
 
 test("애니메이션 복사 copies the animations to the next object once, or until Esc after a double click", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   for (let i = 0; i < 3; i += 1) add(canvas, { y: 40 + i * 100, text: "t" + i });
   canvas.selectElement("el-1");
   run(h, "anim-copy");
@@ -261,8 +261,8 @@ test("애니메이션 복사 copies the animations to the next object once, or u
 
 test("the deck lists: ids, shows and sections survive moving and deleting slides and the wire", async () => {
   const h = await openSlide();
-  const lists = h.host.__EASYOFFICE_SLIDE_LISTS__;
-  const codec = h.host.__EASYOFFICE_SLIDE_CANVAS_CODEC__;
+  const lists = h.host.__CONSORSOFFICE_SLIDE_LISTS__;
+  const codec = h.host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__;
   const deck = ["a", "b", "c", "d"].map((t) => ({ title: t, lower: "", notes: "", elements: [], layout: "blank", transition: "none", aspect: "16:9", orientation: "landscape" }));
   lists.ensureUids(deck);
   lists.setShows(deck, [{ name: "짧게", uids: [deck[3].uid, deck[0].uid, deck[3].uid, "ghost"] }, { name: "없음", uids: ["ghost"] }]);
@@ -284,7 +284,7 @@ test("the deck lists: ids, shows and sections survive moving and deleting slides
 
 test("the deck lists refuse hostile input: too many shows, references and sections, long names", async () => {
   const h = await openSlide();
-  const lists = h.host.__EASYOFFICE_SLIDE_LISTS__;
+  const lists = h.host.__CONSORSOFFICE_SLIDE_LISTS__;
   const deck = [{ title: "a", elements: [] }, { title: "b", elements: [] }];
   lists.ensureUids(deck);
   const many = Array.from({ length: 200 }, (_, i) => ({ name: "쇼" + i, uids: [deck[0].uid] }));

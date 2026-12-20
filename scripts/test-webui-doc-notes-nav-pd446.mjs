@@ -12,7 +12,7 @@ async function openDoc() {
   await flushAsyncTurns(10);
   const { document, userClick } = h;
   const editor = document.getElementById("doc-editor");
-  const api = document.defaultView.__EASYOFFICE_DOC_NOTES_API__;
+  const api = document.defaultView.__CONSORSOFFICE_DOC_NOTES_API__;
   editor.replaceChildren();
   return { selection, document, editor, api, userClick, run: async (cmd) => { userClick(studioItem(document, cmd)); await flushAsyncTurns(8); } };
 }
@@ -132,7 +132,7 @@ test("텍스트 추가 makes the paragraph a heading of the level, 수준 적용
   assert.equal(feedback(d), "이미 목차 수준 2입니다");
   await d.run("toc-add-level-3");
   assert.equal(d.editor.firstChild.tagName, "H3");
-  const toc = d.document.defaultView.__EASYOFFICE_DOC_TOC__;
+  const toc = d.document.defaultView.__CONSORSOFFICE_DOC_TOC__;
   assert.deepEqual(toc.collectHeadings(d.editor, 3).headings.map((h) => [h.level, h.text]), [[3, "목차에 넣을 제목"]], "the table of contents lists it");
   await d.run("toc-add-level-0");
   assert.equal(d.editor.firstChild.tagName, "P");

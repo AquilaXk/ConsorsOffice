@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 // `zoom: 2`: an answer of 10 is an engine before the standardized `zoom` (the box comes back unzoomed), any other is one
 // that follows it.
 
-const SOURCE = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../crates/easyoffice-app/ui/zoom-range.js"), "utf8");
+const SOURCE = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../crates/consorsoffice-app/ui/zoom-range.js"), "utf8");
 
 // A page whose stage has `zoom` and whose engine answers `probeWidth` for the probe box; `stageContains` says which elements
 // are in the stage.
@@ -28,14 +28,14 @@ function load({ probeWidth, zoom = "150%", stageContains = () => true, innerHeig
       querySelector: (selector) => (selector === ".canvas-stage" && zoom !== null ? stage : null),
     },
   };
-  globalThis.__EASYOFFICE_HOST_ENV__ = host;
+  globalThis.__CONSORSOFFICE_HOST_ENV__ = host;
   try {
     vm.runInThisContext(SOURCE);
   } finally {
-    delete globalThis.__EASYOFFICE_HOST_ENV__;
+    delete globalThis.__CONSORSOFFICE_HOST_ENV__;
   }
   const element = (rect) => ({ getBoundingClientRect: () => rect, closest: (selector) => (selector === ".canvas-stage" && stageContains() ? stage : null) });
-  return { zoom: host.__EASYOFFICE_ZOOM__, element, properties, probeCount: () => probes };
+  return { zoom: host.__CONSORSOFFICE_ZOOM__, element, properties, probeCount: () => probes };
 }
 
 const RECT = { left: 100, top: 40, width: 200, height: 60, right: 300, bottom: 100 };
@@ -93,13 +93,13 @@ test("a slide window reads the scale of its slide stage, not of the canvas aroun
       querySelector: (selector) => (selector === ".canvas-stage" ? canvas : null),
     },
   };
-  globalThis.__EASYOFFICE_HOST_ENV__ = host;
+  globalThis.__CONSORSOFFICE_HOST_ENV__ = host;
   try {
     vm.runInThisContext(SOURCE);
   } finally {
-    delete globalThis.__EASYOFFICE_HOST_ENV__;
+    delete globalThis.__CONSORSOFFICE_HOST_ENV__;
   }
-  const api = host.__EASYOFFICE_ZOOM__;
+  const api = host.__CONSORSOFFICE_ZOOM__;
   assert.equal(api.scale(), 1.5);
   props["--slide-scale"] = "";
   assert.equal(api.scale(), 1, "without a slide stage scale the empty canvas is 100%");
@@ -132,7 +132,7 @@ test("toScreenRect and visualScale convert Range text-node rects inside a zoomed
   assert.equal(std.zoom.visualScale(stdText), 1.5, "visualScale still reports CSS zoom for layout metrics on standard engines");
 });
 test("popups, menus and slide selection route element boxes through screenRect and slide views avoid raw 100vh (PD-456)", () => {
-  const uiDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "../crates/easyoffice-app/ui");
+  const uiDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "../crates/consorsoffice-app/ui");
   for (const file of [
     "sheet-filter-ui.js",
     "sheet-pick-list.js",
@@ -150,7 +150,7 @@ test("popups, menus and slide selection route element boxes through screenRect a
     "slide-select-objects.js",
   ]) {
     const src = fs.readFileSync(path.join(uiDir, file), "utf8");
-    assert.match(src, /__EASYOFFICE_ZOOM__\?\.screenRect|zoomApi\.screenRect/, `${file} uses __EASYOFFICE_ZOOM__.screenRect`);
+    assert.match(src, /__CONSORSOFFICE_ZOOM__\?\.screenRect|zoomApi\.screenRect/, `${file} uses __CONSORSOFFICE_ZOOM__.screenRect`);
     const rawCalls = src
       .split("\n")
       .filter((line) => line.includes(".getBoundingClientRect") && !line.includes("screenRect") && !line.includes("frame?.getBoundingClientRect") && !line.trimStart().startsWith("//"));

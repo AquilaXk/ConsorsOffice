@@ -49,7 +49,7 @@ export const NOTICE_EXCEPTIONS = [
   {
     // "본 제품은 …의 한글 문서 파일(.hwp) 공개 문서를 참고하여 개발하였습니다." (rhwp-studio ko.ts)
     textB64: "67O4IOygnO2SiOydgCDtlZzquIDqs7zsu7Ttk6jthLDsnZgg7ZWc6riAIOusuOyEnCDtjIzsnbwoLmh3cCkg6rO16rCcIOusuOyEnOulvCDssLjqs6DtlZjsl6wg6rCc67Cc7ZWY7JiA7Iq164uI64ukLg==",
-    files: ["crates/easyoffice-app/ui/index.html"],
+    files: ["crates/consorsoffice-app/ui/index.html"],
   },
 ];
 
@@ -60,8 +60,8 @@ export const MIME_EXCEPTIONS = [
   {
     tokenB64: "YXBwbGljYXRpb24vdm5kLmhhbmNvbS5od3B4",
     files: [
-      "crates/easyoffice-desktop/tauri.conf.json",
-      "crates/easyoffice-desktop/linux/consorsoffice.desktop",
+      "crates/consorsoffice-desktop/tauri.conf.json",
+      "crates/consorsoffice-desktop/linux/consorsoffice.desktop",
       "scripts/desktop-file-associations.mjs",
       "docs/rhwp-integration-design.md",
     ],
@@ -76,7 +76,7 @@ export const UTI_EXCEPTIONS = [
   {
     tokensB64: ["Y29tLmhhbmNvbS5od3A=", "Y29tLmhhbmNvbS5od3B4"],
     files: [
-      "crates/easyoffice-desktop/tauri.conf.json",
+      "crates/consorsoffice-desktop/tauri.conf.json",
       "apps/quicklook/Resources/Preview/Info.plist",
       "apps/quicklook/Resources/Thumbnail/Info.plist",
       "scripts/desktop-file-associations.mjs",

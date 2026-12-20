@@ -8,8 +8,8 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 
 // 데이터 > 개요 > 부분합 (PD-391): the plan of the rows, then the dialog and the step on a sheet.
 
-const ui = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
-const { __EASYOFFICE_SHEET_SUBTOTAL__: subtotal } = loadUiModule(ui("sheet-subtotal.js"), {});
+const ui = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
+const { __CONSORSOFFICE_SHEET_SUBTOTAL__: subtotal } = loadUiModule(ui("sheet-subtotal.js"), {});
 
 const colName = (col) => String.fromCharCode(64 + col);
 const cell = (value, formula = "") => ({ value, formula });
@@ -129,13 +129,13 @@ test("부분합 writes the rows over the list in one step with their outline, an
   assert.equal(cellAt("B12").dataset.formula, "=SUBTOTAL(9,B10:B11)");
   assert.equal(cellAt("A14").textContent, "y 합계");
   assert.equal(cellAt("A15").textContent, "총합계");
-  const sheet = Object.keys(h.host.__EASYOFFICE_SHEET_LAYOUT__.getAll())[0];
-  assert.deepEqual(h.host.__EASYOFFICE_SHEET_LAYOUT__.outlineOf(sheet).rows, [[10, 11, 2], [12, 12, 1], [13, 13, 2], [14, 14, 1]]);
+  const sheet = Object.keys(h.host.__CONSORSOFFICE_SHEET_LAYOUT__.getAll())[0];
+  assert.deepEqual(h.host.__CONSORSOFFICE_SHEET_LAYOUT__.outlineOf(sheet).rows, [[10, 11, 2], [12, 12, 1], [13, 13, 2], [14, 14, 1]]);
 
   h.userClick(studioItem(h.document, "studio-undo"));
   await flushAsyncTurns(30);
   assert.equal(cellAt("A12").textContent, "y", "one undo step takes the subtotal rows and the groups away");
-  assert.equal((h.host.__EASYOFFICE_SHEET_LAYOUT__.outlineOf(sheet)?.rows || []).length, 0);
+  assert.equal((h.host.__CONSORSOFFICE_SHEET_LAYOUT__.outlineOf(sheet)?.rows || []).length, 0);
   h.userClick(studioItem(h.document, "studio-redo"));
   await flushAsyncTurns(30);
   assert.equal(cellAt("A12").textContent, "x 합계");
@@ -148,7 +148,7 @@ test("부분합 writes the rows over the list in one step with their outline, an
   assert.equal(cellAt("A12").textContent, "y");
   assert.equal(cellAt("B12").textContent, "5");
   assert.equal(cellAt("A13").textContent, "");
-  assert.equal((h.host.__EASYOFFICE_SHEET_LAYOUT__.outlineOf(sheet)?.rows || []).length, 0, "the groups go with the subtotals");
+  assert.equal((h.host.__CONSORSOFFICE_SHEET_LAYOUT__.outlineOf(sheet)?.rows || []).length, 0, "the groups go with the subtotals");
 });
 
 test("refersInto sees a formula, name or chart text that points into the list, by sheet", () => {
@@ -201,7 +201,7 @@ test("a whole-sheet selection is cut to the data and a SUBTOTAL row the user bui
   };
   await select("A1:XFD1048576");
   // The whole-sheet selection is cut to the used range: refOf is called for the used cells, not for 17 billion coordinates.
-  const refs = h.host.__EASYOFFICE_SHEET_REFS__;
+  const refs = h.host.__CONSORSOFFICE_SHEET_REFS__;
   const originalRefOf = refs.refOf;
   let refOfCalls = 0;
   refs.refOf = (row, col) => {

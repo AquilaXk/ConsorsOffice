@@ -21,7 +21,7 @@ test("DOC toolbar, format menu, and native menu expose official Korean '체크�
   const menuItem = h.document.querySelector('#menu-bar .md-item[data-studio-menu-cmd="para-checklist"]');
   assert.ok(menuItem, "format menu checklist item exists");
   assert.equal(menuItem.querySelector(".md-label")?.textContent, "체크리스트");
-  assert.equal(typeof h.document.defaultView.__EASYOFFICE_NATIVE_MENU__, "function");
+  assert.equal(typeof h.document.defaultView.__CONSORSOFFICE_NATIVE_MENU__, "function");
 });
 
 test("toggling checklist, clicking checkbox, Ctrl+Alt+Enter, Tab nesting, Undo/Redo, and save/open payload", async () => {
@@ -69,7 +69,7 @@ test("toggling checklist, clicking checkbox, Ctrl+Alt+Enter, Tab nesting, Undo/R
   assert.equal(li.dataset.eoListLevel, "1", "Tab indents task item to level 1");
 
   // Save payload captures list="task", checked=true, listLevel=1
-  const savePayload = h.host.__EASYOFFICE_SAVE_PAYLOAD__;
+  const savePayload = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__;
   const blocks = savePayload.collectDocBlocks(h.editor, {});
   assert.equal(blocks.length, 2);
   assert.equal(blocks[0].list, "task");
@@ -88,7 +88,7 @@ test("toggling checklist, clicking checkbox, Ctrl+Alt+Enter, Tab nesting, Undo/R
   assert.equal(li.dataset.eoChecked, "false", "clicking checkbox gutter unchecks item");
 
   // Undo restores checked=true
-  h.document.defaultView.__EASYOFFICE_NATIVE_MENU__("edit:undo");
+  h.document.defaultView.__CONSORSOFFICE_NATIVE_MENU__("edit:undo");
   await flushAsyncTurns(10);
   const restoredLi = h.editor.querySelector('ul[data-eo-list="task"] > li');
   assert.equal(restoredLi?.dataset.eoChecked, "true", "undo restores checked=true");

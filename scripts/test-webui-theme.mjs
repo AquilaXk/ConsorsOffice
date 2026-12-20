@@ -8,7 +8,7 @@ import { readText } from "./test-support/read-text.mjs";
 // Theme tokens and mode (PD-098): rhwp-studio tokens in one file, the mode on <html>, no literal
 // colours outside tokens.css and content.css, no leftovers of the old lavender variables.
 
-const UI_DIR = new URL("../crates/easyoffice-app/ui/", import.meta.url);
+const UI_DIR = new URL("../crates/consorsoffice-app/ui/", import.meta.url);
 const read = (name) => readText(fileURLToPath(new URL(name, UI_DIR)));
 const STORAGE_KEY = "consorsoffice.theme-mode";
 
@@ -96,7 +96,7 @@ test("the theme submenu is a radio group that stores the choice and follows the 
 test("the toggle makes the choice explicit and unknown modes are ignored", async () => {
   const storage = memoryStorage();
   const { document } = await createWorkspaceHarness({ localStorage: storage });
-  const api = document.defaultView.__EASYOFFICE_THEME__;
+  const api = document.defaultView.__CONSORSOFFICE_THEME__;
   assert.equal(api.getEffective(), "light");
   api.toggle();
   assert.equal(storage.getItem(STORAGE_KEY), "dark");

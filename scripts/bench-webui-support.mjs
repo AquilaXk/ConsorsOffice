@@ -1,5 +1,5 @@
 // Support for scripts/bench-webui.mjs: the WebUI measured in a real headless browser against the real
-// engine. A small Node server serves `crates/easyoffice-app/ui` from disk (so a working-tree edit needs
+// engine. A small Node server serves `crates/consorsoffice-app/ui` from disk (so a working-tree edit needs
 // no rebuild) and forwards `POST /api/ipc` to `consorsoffice-app --serve`; the browser is driven over CDP.
 import fs from "node:fs";
 import http from "node:http";
@@ -9,7 +9,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const UI_DIR = path.join(REPO, "crates/easyoffice-app/ui");
+const UI_DIR = path.join(REPO, "crates/consorsoffice-app/ui");
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".json": "application/json", ".png": "image/png", ".woff2": "font/woff2", ".ttf": "font/ttf" };
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -1,6 +1,6 @@
 # FORECAST.ETS 계열 클린룸 명세
 
-`FORECAST.ETS`, `FORECAST.ETS.CONFINT`, `FORECAST.ETS.SEASONALITY`, `FORECAST.ETS.STAT`의 수식과 선택 사항을 공개 자료만으로 정한 기록이다. 구현은 `crates/easyoffice-sheet/src/functions_forecast_ets_cr.rs`, `functions_forecast_ets_opt.rs`, `functions_forecast_ets_args.rs`(Apache-2.0, PD-273)다. 이 문서는 구현보다 먼저 썼고, 구현의 모든 판단이 여기에 근거를 둔다.
+`FORECAST.ETS`, `FORECAST.ETS.CONFINT`, `FORECAST.ETS.SEASONALITY`, `FORECAST.ETS.STAT`의 수식과 선택 사항을 공개 자료만으로 정한 기록이다. 구현은 `crates/consorsoffice-sheet/src/functions_forecast_ets_cr.rs`, `functions_forecast_ets_opt.rs`, `functions_forecast_ets_args.rs`(Apache-2.0, PD-273)다. 이 문서는 구현보다 먼저 썼고, 구현의 모든 판단이 여기에 근거를 둔다.
 
 ## 0. 클린룸 조건
 
@@ -185,7 +185,7 @@ h걸음 앞(h는 1 이상의 정수): `ŷ_{T+h} = l_T + h b_T + s_{T+h-m(k+1)}` 
 
 ## 9. 기준 앱 실측 대조
 
-실측값: `crates/easyoffice-sheet/tests/data/forecast_ets_excel_reference.json`(출처는 `THIRD_PARTY_NOTICES.md`). 월별 항공 승객 57점(2009-01~2013-09), 목표 24개(2013-10~2015-09), `FORECAST.ETS(…, 1, 1)`, `CONFINT(0.95, 1, 1)`, `SEASONALITY` 12, `STAT` α 0.251. 시험은 `functions_forecast_ets_cr_excel_tests.rs`다. 시간축은 달 번호 0..56으로 바꿔 넣었다(5.10).
+실측값: `crates/consorsoffice-sheet/tests/data/forecast_ets_excel_reference.json`(출처는 `THIRD_PARTY_NOTICES.md`). 월별 항공 승객 57점(2009-01~2013-09), 목표 24개(2013-10~2015-09), `FORECAST.ETS(…, 1, 1)`, `CONFINT(0.95, 1, 1)`, `SEASONALITY` 12, `STAT` α 0.251. 시험은 `functions_forecast_ets_cr_excel_tests.rs`다. 시간축은 달 번호 0..56으로 바꿔 넣었다(5.10).
 
 ### 9.1 대조 결과
 
@@ -215,7 +215,7 @@ h걸음 앞(h는 1 이상의 정수): `ŷ_{T+h} = l_T + h b_T + s_{T+h-m(k+1)}` 
 
 ### 9.4 두 번째 실측 계열과 좁혀진 범위
 
-두 번째 계열: `crates/easyoffice-sheet/tests/data/forecast_ets_excel_reference_2.json`. 월별 24점(2024-01~2025-12), `FORECAST.ETS(…, 12)`(주기 명시, 나머지 기본값), 다음 12개월 예측값만 있다. 구간 폭, α는 없다.
+두 번째 계열: `crates/consorsoffice-sheet/tests/data/forecast_ets_excel_reference_2.json`. 월별 24점(2024-01~2025-12), `FORECAST.ETS(…, 12)`(주기 명시, 나머지 기본값), 다음 12개월 예측값만 있다. 구간 폭, α는 없다.
 
 | 항목 | 클린룸 | 이전 MPL |
 | --- | --- | --- |
@@ -243,7 +243,7 @@ h걸음 앞(h는 1 이상의 정수): `ŷ_{T+h} = l_T + h b_T + s_{T+h-m(k+1)}` 
 
 ### 9.5 세 번째 실측 계열 (계절 없음)
 
-세 번째 계열: `crates/easyoffice-sheet/tests/data/forecast_ets_excel_reference_3.json`. 연 13점, `FORECAST.ETS(…, 0, 1)` 4개와 95% `CONFINT`, `STAT` 1~7(계절 인수 1). 기준 계수는 α = 0.5, β = 0.499, γ = 2.22e-16이다.
+세 번째 계열: `crates/consorsoffice-sheet/tests/data/forecast_ets_excel_reference_3.json`. 연 13점, `FORECAST.ETS(…, 0, 1)` 4개와 95% `CONFINT`, `STAT` 1~7(계절 인수 1). 기준 계수는 α = 0.5, β = 0.499, γ = 2.22e-16이다.
 
 | 항목 | 기준 | 클린룸 | 이전 MPL |
 | --- | --- | --- | --- |

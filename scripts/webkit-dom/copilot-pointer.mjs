@@ -84,8 +84,8 @@ export const copilotSheetPointerSteps = [
 ];
 
 const TABLE = { version: 1, activeTableId: "t1", tables: [{ id: "t1", name: "표", fields: [{ id: "f1", name: "이름", type: "text" }, { id: "f2", name: "수량", type: "number" }], records: [{ id: "r1", values: { f1: "첫째", f2: 1 } }, { id: "r2", values: { f1: "둘째", f2: 2 } }] }] };
-const seedBase = (page) => page.evaluate((state) => window.__EASYOFFICE_BASE_STUDIO__.setState(state).ok, TABLE).then((ok) => assert.equal(ok, true));
-const recordCount = (page) => page.evaluate(() => window.__EASYOFFICE_BASE_STUDIO__.getState().tables[0].records.length);
+const seedBase = (page) => page.evaluate((state) => window.__CONSORSOFFICE_BASE_STUDIO__.setState(state).ok, TABLE).then((ok) => assert.equal(ok, true));
+const recordCount = (page) => page.evaluate(() => window.__CONSORSOFFICE_BASE_STUDIO__.getState().tables[0].records.length);
 
 export const copilotBasePointerSteps = [
   ["the pointer presses the new record button and a row is added", async (page) => {
@@ -110,7 +110,7 @@ export const copilotBasePointerSteps = [
     await finishAcceptPlayback(page);
     assert.equal(await page.locator("#eo-copilot-cursor-layer").count(), 0, "the pointer layer is gone after the replay");
     await shot(page, "base-row");
-    assert.equal(await page.evaluate(() => window.__EASYOFFICE_BASE_STUDIO__.getState().tables[0].records[1].values.f2), 20);
+    assert.equal(await page.evaluate(() => window.__CONSORSOFFICE_BASE_STUDIO__.getState().tables[0].records[1].values.f2), 20);
   }],
 ];
 
@@ -127,6 +127,6 @@ export const copilotBoardPointerSteps = [
     for (const box of boxes) assert.ok(box.left >= canvas.left - 1 && box.right <= canvas.right + 1 && box.top >= canvas.top - 1 && box.bottom <= canvas.bottom + 1, "a drawn box is inside the canvas");
     await shot(page, "board-graph");
     await finishPlay(page);
-    assert.equal(await page.evaluate(() => window.__EASYOFFICE_BOARD_STUDIO__.getState().nodes.length), 3);
+    assert.equal(await page.evaluate(() => window.__CONSORSOFFICE_BOARD_STUDIO__.getState().nodes.length), 3);
   }],
 ];

@@ -8,7 +8,7 @@ import { readText } from "./test-support/read-text.mjs";
 
 // PD-098 step 4b: the slide screen wears rhwp-studio's toolbar classes and the reference app's custom select.
 
-const UI_DIR = new URL("../crates/easyoffice-app/ui/", import.meta.url);
+const UI_DIR = new URL("../crates/consorsoffice-app/ui/", import.meta.url);
 const read = (name) => readText(fileURLToPath(new URL(name, UI_DIR)));
 const SLIDE_SEARCH = "?module=SLIDE&win=w-slide-chrome";
 const TOOL_BUTTONS = [
@@ -50,7 +50,7 @@ test("the slide toolbar is an rhwp toolbar: icon-above-label buttons with access
     assert.ok(btn.querySelector(".tb-label")?.textContent.trim(), `${id} has its label under the icon`);
   }
   assert.equal(new Set(iconNames).size, iconNames.length, "each slide toolbar command has its own drawing");
-  const icons = document.defaultView.__EASYOFFICE_ICONS__.ICONS;
+  const icons = document.defaultView.__CONSORSOFFICE_ICONS__.ICONS;
   const slidePaints = [];
   for (const name of iconNames) {
     const spec = icons[name];

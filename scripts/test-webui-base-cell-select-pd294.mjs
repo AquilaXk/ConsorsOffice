@@ -10,7 +10,7 @@ import { createWorkspaceHarness } from "./webui-dom-harness.mjs";
 // header 26, the sticky footer 24, and the view is as high as the test says `clientHeight` is. A browser fires `change` when a control with
 // a changed value loses the focus, the harness does not: `changeOnBlur` makes it do so.
 
-const UI = "../crates/easyoffice-app/ui/";
+const UI = "../crates/consorsoffice-app/ui/";
 const ROW_PX = 24, HEAD_PX = 26, FOOT_PX = 24, VIEW_PX = 240;
 
 let rowHeight = (_recordId) => ROW_PX;
@@ -57,7 +57,7 @@ async function openBase(extra = {}) {
   document.querySelector(".canvas-stage").appendChild(root);
   root.hidden = false;
   const log = { undo: 0, feedback: [] };
-  const studio = host.__EASYOFFICE_CREATE_BASE_STUDIO__({
+  const studio = host.__CONSORSOFFICE_CREATE_BASE_STUDIO__({
     document, rootEl: root, invokeIpc: () => null, deliverExport: () => ({ ok: true }),
     // The shell takes the snapshot before a change and keeps it only when the change was made (`captureUndo`, `commitUndo`): a refused change leaves no step.
     setFeedback: (text) => log.feedback.push(text), recordUndo: () => { log.undo += 1; }, captureUndo: () => ({}), commitUndo: () => { log.undo += 1; }, noteActivity: () => {}, ...extra,

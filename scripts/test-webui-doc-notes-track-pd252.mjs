@@ -11,7 +11,7 @@ const REPO = new URL("../", import.meta.url);
 const read = (rel) => readText(fileURLToPath(new URL(rel, REPO)));
 
 function rustItems() {
-  const source = read("crates/easyoffice-desktop/src/native_menu/items.rs");
+  const source = read("crates/consorsoffice-desktop/src/native_menu/items.rs");
   const table = itemTable(source);
   return [...table.matchAll(/item\(\s*"([^"]+)",\s*"([^"]+)",\s*(None|Some\("([^"]+)"\)),\s*"([^"]+)",?\s*\)/g)].map(
     (m) => ({ id: m[1], label: m[2], accelerator: m[4] ?? null, action: m[5] }),
@@ -40,7 +40,7 @@ test("verbatim Korean labels, sprite cell, native menu parity, and zero fake pla
   const groupKids = fnBtn.parentElement.children;
   assert.ok(groupKids[groupKids.indexOf(fnBtn) + 1] === enBtn, "미주 sits right next to 각주 in #icon-toolbar");
 
-  const icons = document.defaultView.__EASYOFFICE_ICONS__.ICONS;
+  const icons = document.defaultView.__CONSORSOFFICE_ICONS__.ICONS;
   assert.ok(icons.footnote.layers.length >= 3 && icons.endnote.layers.length >= 3, "footnote and endnote are multi-layer colour icons");
 
   assert.equal(studioItem(document, "mod-footnote")?.querySelector(".md-label")?.textContent, "각주 삽입");
@@ -66,8 +66,8 @@ test("verbatim Korean labels, sprite cell, native menu parity, and zero fake pla
   for (const item of commentMenus) {
     assert.equal(item.querySelector(".md-label")?.textContent, item.dataset.kinds === "PAGES" ? "주석 추가" : "새 메모");
   }
-  assert.ok(!read("crates/easyoffice-app/ui/index.html").includes("검토 메모 스레드"));
-  assert.ok(!read("crates/easyoffice-app/ui/ribbon-catalog.js").includes("검토 메모 스레드"));
+  assert.ok(!read("crates/consorsoffice-app/ui/index.html").includes("검토 메모 스레드"));
+  assert.ok(!read("crates/consorsoffice-app/ui/ribbon-catalog.js").includes("검토 메모 스레드"));
 
   const commentDlg = document.getElementById("doc-comment-dialog");
   assert.ok(commentDlg, "#doc-comment-dialog exists");
@@ -134,8 +134,8 @@ test("각주 and 미주 insertion, document-order renumbering, bidirectional jum
   const { document, sandbox, userClick } = h;
   const host = document.defaultView;
   const editor = document.getElementById("doc-editor");
-  const api = host.__EASYOFFICE_DOC_NOTES_API__;
-  assert.ok(api, "__EASYOFFICE_DOC_NOTES_API__ exposed");
+  const api = host.__CONSORSOFFICE_DOC_NOTES_API__;
+  assert.ok(api, "__CONSORSOFFICE_DOC_NOTES_API__ exposed");
 
   editor.replaceChildren();
   const p1 = build(document, editor, p("첫째 문단 본문"));
@@ -337,7 +337,7 @@ test("변경 내용 추적 live beforeinput insertText & deleteContentBackward, 
   const lastNode = p1.lastChild;
   const endOff = lastNode.nodeType === 3 ? lastNode.data.length : lastNode.childNodes.length;
   selection.addRange(rangeOf(p1.firstChild, 0, lastNode, endOff));
-  host.__EASYOFFICE_DOC_RUNS__.applyFormat(editor, selection.getRangeAt(0), { bold: true });
+  host.__CONSORSOFFICE_DOC_RUNS__.applyFormat(editor, selection.getRangeAt(0), { bold: true });
   assert.ok(editor.querySelector("ins.eo-rev-ins[data-eo-rev-id]"), "<ins> preserved after applyFormat");
   assert.ok(editor.querySelector("del.eo-rev-del[data-eo-rev-id]"), "<del> preserved after applyFormat");
 
@@ -418,8 +418,8 @@ test("savePayload (blocks + collectDocAnnotations) and openDocumentFromBytes rou
   const { document, userClick } = h;
   const host = document.defaultView;
   const editor = document.getElementById("doc-editor");
-  const api = host.__EASYOFFICE_DOC_NOTES_API__;
-  const savePayload = host.__EASYOFFICE_SAVE_PAYLOAD__;
+  const api = host.__CONSORSOFFICE_DOC_NOTES_API__;
+  const savePayload = host.__CONSORSOFFICE_SAVE_PAYLOAD__;
 
   editor.replaceChildren();
   const p1 = build(document, editor, p("제1조 목적 조항 원문"));
@@ -508,7 +508,7 @@ test("savePayload (blocks + collectDocAnnotations) and openDocumentFromBytes rou
     comments: structuredClone(converts[0].comments),
   };
 
-  const openRes = await host.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes(
+  const openRes = await host.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes(
     "검토왕복.docx",
     new Uint8Array([0x50, 0x4b, 0x03, 0x04]),
   );
@@ -556,8 +556,8 @@ test("deleteContentForward, point comment roundtrip, review pane 닫기, and mal
   const { document, userClick } = h;
   const host = document.defaultView;
   const editor = document.getElementById("doc-editor");
-  const api = host.__EASYOFFICE_DOC_NOTES_API__;
-  const savePayload = host.__EASYOFFICE_SAVE_PAYLOAD__;
+  const api = host.__CONSORSOFFICE_DOC_NOTES_API__;
+  const savePayload = host.__CONSORSOFFICE_SAVE_PAYLOAD__;
   const reviewPane = document.getElementById("doc-review-pane");
 
   editor.replaceChildren();
@@ -607,7 +607,7 @@ test("deleteContentForward, point comment roundtrip, review pane 닫기, and mal
     notes: [{ id: -1, kind: "footnote", text: "무시" }, { id: 1, kind: "bogus", text: "무시" }],
     comments: [...savedAnn.comments, { id: 0, author: "무시", date: "", text: "무시" }],
   };
-  const openRes = await host.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes(
+  const openRes = await host.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes(
     "경계검증.docx",
     new Uint8Array([0x50, 0x4b, 0x03, 0x04]),
   );

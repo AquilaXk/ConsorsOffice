@@ -7,7 +7,7 @@ import { switchModule, studioItem } from "./test-support/modules.mjs";
 import { readText } from "./test-support/read-text.mjs";
 
 const INDEX_HTML = readText(
-  fileURLToPath(new URL("../crates/easyoffice-app/ui/index.html", import.meta.url)));
+  fileURLToPath(new URL("../crates/consorsoffice-app/ui/index.html", import.meta.url)));
 const AUTOSAVE_KEY = "consorsoffice.workspace.autosave.v1";
 const enc = new TextEncoder();
 
@@ -36,8 +36,8 @@ function memoryStorage() {
 
 async function createOpenHarness(options = {}) {
   const { sandbox } = await createWebUiDom();
-  const cat = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "DOC",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -66,7 +66,7 @@ const feedback = (document) => document.getElementById("status-command-feedback"
 const activeModule = (document) => document.getElementById("app").dataset.module;
 // Document names are owned by the window bridge (they feed the native window title).
 const tabTitle = (document, mod) =>
-  document.defaultView.__EASYOFFICE_WINDOW_BRIDGE__.instance.getDocumentName(mod);
+  document.defaultView.__CONSORSOFFICE_WINDOW_BRIDGE__.instance.getDocumentName(mod);
 
 const DOC_MODEL = {
   title: "보고서",
@@ -101,7 +101,7 @@ const SHEET_MODEL = {
 
 test("Ctrl+O is in the single shortcut table, labelled in the File menu, and opens the picker", async () => {
   const { document, sandbox } = await createOpenHarness();
-  const bindings = sandbox.__EASYOFFICE_RIBBON_CATALOG__.WORKSPACE_SHORTCUT_BINDINGS;
+  const bindings = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__.WORKSPACE_SHORTCUT_BINDINGS;
   assert.ok(bindings.some((b) => b.keys === "Ctrl+O" && b.action === "file-open"));
   const item = document.querySelector('.md-item[data-file-open="true"]');
   assert.ok(item, "File menu has an open item");
@@ -122,7 +122,7 @@ test("Ctrl+O is in the single shortcut table, labelled in the File menu, and ope
 
 test("the hidden input accepts exactly the supported extensions", async () => {
   const { sandbox } = await createOpenHarness();
-  const { SUPPORTED_EXTENSIONS: exts, PACKAGE_EXTENSIONS } = sandbox.__EASYOFFICE_FILE_OPEN_UTILS__;
+  const { SUPPORTED_EXTENSIONS: exts, PACKAGE_EXTENSIONS } = sandbox.__CONSORSOFFICE_FILE_OPEN_UTILS__;
   const allInputs = [...INDEX_HTML.matchAll(/<input\b[^>]*\bid="([^"]+)"[^>]*\baccept="([^"]+)"/g)];
   assert.deepEqual(allInputs.map((m) => m[1]), [
     "file-open-input", "doc-image-input", "sheet-image-file-input", "slide-image-file-input",
@@ -459,7 +459,7 @@ test("autosave captures an opened file including its tab title", async () => {
 
 test("openDocumentFromBytes is the shared entry point for a desktop shell", async () => {
   const { document, sandbox } = await createOpenHarness();
-  const api = sandbox.__EASYOFFICE_WORKSPACE_API__;
+  const api = sandbox.__CONSORSOFFICE_WORKSPACE_API__;
   assert.equal(typeof api.openDocumentFromBytes, "function");
   const bytes = enc.encode("EOFIXTURE:" + JSON.stringify(DOC_MODEL));
   const result = await api.openDocumentFromBytes(String.raw`C:\Users\me\바탕화면\공유.docx`, bytes);
@@ -545,7 +545,7 @@ test("converter source files share the backend's limit, HWP family included", as
 
 test("a Hangul file the editor could not open is refused as text with a message that says why", async () => {
   const { document, sandbox, converts } = await createOpenHarness();
-  const open = sandbox.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes;
+  const open = sandbox.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes;
   const result = await open("큰한글.hwp", new Uint8Array(11 * 1024 * 1024), { textOnly: true });
   assert.equal(result.ok, false);
   assert.match(feedback(document), /한글 편집기를 쓰지 못하는 경우 텍스트로 불러올 수 있는 한도는 10 MiB/);
@@ -555,16 +555,16 @@ test("a Hangul file the editor could not open is refused as text with a message 
 
 test("a converter source over the limit is described the same way wherever its bytes come from", async () => {
   const { sandbox } = await createOpenHarness();
-  const utils = sandbox.__EASYOFFICE_FILE_OPEN_UTILS__;
+  const utils = sandbox.__CONSORSOFFICE_FILE_OPEN_UTILS__;
   assert.equal(utils.converterSourceProblem(utils.MAX_FILE_BYTES), "");
   assert.match(utils.converterSourceProblem(utils.MAX_FILE_BYTES + 1), /^파일이 너무 큽니다 \(10\.0 MiB\)\. 변환기 원본은 최대 10 MiB까지 선택할 수 있습니다$/);
-  const app = readText(fileURLToPath(new URL("../crates/easyoffice-app/ui/app.js", import.meta.url)));
+  const app = readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/app.js", import.meta.url)));
   assert.match(
     app,
     /const input = await workspacePanels\.resolveConverterInput\(src\);\s+const box = document\.getElementById\("conv-result-box"\);\s+if \(input\.problem\)/,
     "the converter's input, including the editor's exported bytes, is size-checked before it is sent"
   );
-  const tools = readText(fileURLToPath(new URL("../crates/easyoffice-app/ui/workspace-tools.js", import.meta.url)));
+  const tools = readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/workspace-tools.js", import.meta.url)));
   assert.match(
     tools,
     /const source = fileOpen\?\.getConverterSource\(\) \|\| \(await getHwpSession\?\.\(\)\?\.getConverterSource\(srcFormat\)\);\s+if \(!source\) return[^\n]+\s+const problem = fileOpen\?\.converterSourceProblem\(source\.size\)/,
@@ -661,8 +661,8 @@ test("undo and redo of an opened picture keep it displayable and savable", async
   await pickFile(document, fixtureFile("그림.docx", RICH_MODEL));
   const editor = document.getElementById("doc-editor");
   assert.ok(editor.querySelector("img"));
-  const snapshot = document.defaultView.__EASYOFFICE_SHEET_UTILS__.serializeDomChildren(editor);
-  document.defaultView.__EASYOFFICE_SHEET_UTILS__.restoreDomChildren(editor, snapshot, document);
+  const snapshot = document.defaultView.__CONSORSOFFICE_SHEET_UTILS__.serializeDomChildren(editor);
+  document.defaultView.__CONSORSOFFICE_SHEET_UTILS__.restoreDomChildren(editor, snapshot, document);
   const img = editor.querySelector("img");
   assert.equal(img.getAttribute("src"), "blob:consorsoffice-test");
   userClick(studioItem(document, "studio-save"));
@@ -703,13 +703,13 @@ test("an opened PDF shows no empty stamp box and its watermark field has a label
   const { document } = await createOpenHarness();
   await pickFile(document, fixtureFile("계약서.pdf", { title: "계약서", blocks: [] }));
   assert.equal(document.getElementById("pdf-stamp-badge").textContent, "");
-  assert.match(readText(fileURLToPath(new URL("../crates/easyoffice-app/ui/styles.css", import.meta.url))),
+  assert.match(readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/styles.css", import.meta.url))),
     /\.pdf-stamp:empty\s*\{\s*display:\s*none/);
   assert.ok(document.querySelector('label[for="pdf-watermark-input"]'));
   assert.ok(document.getElementById("pdf-watermark-input").getAttribute("placeholder"));
 });
 
 test("a level-2 heading of an opened document is plain text, the boxed look belongs to the sample's own class", () => {
-  const css = readText(fileURLToPath(new URL("../crates/easyoffice-app/ui/content.css", import.meta.url)));
+  const css = readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/content.css", import.meta.url)));
   assert.doesNotMatch(css, /#doc-editor h2/);
 });

@@ -11,8 +11,8 @@ async function openDoc(win) {
   await flushAsyncTurns(6);
   const editor = harness.document.getElementById("doc-editor");
   editor.innerHTML = "<p>첫 문단</p><p>둘째 문단</p>";
-  harness.host.__EASYOFFICE_DOC_PAGES__.layoutNow();
-  const core = harness.host.__EASYOFFICE_DOC_PAGE_SETUP_CORE__;
+  harness.host.__CONSORSOFFICE_DOC_PAGES__.layoutNow();
+  const core = harness.host.__CONSORSOFFICE_DOC_PAGE_SETUP_CORE__;
   const dialog = harness.document.getElementById("doc-page-setup-dialog");
   const field = (id) => harness.document.getElementById("doc-ps-" + id);
   const fire = (el) => el.dispatchEvent({ type: "change", target: el, bubbles: true });
@@ -72,7 +72,7 @@ test("확인 applies the setup as one undo step: the editor's setup, padding and
   assert.equal(h.core.twipsToMm(setup.bottom), 22);
   assert.equal(h.core.twipsToMm(setup.footer), 12);
   assert.equal(h.editor.style.padding.split(" ").length, 4);
-  const pages = h.host.__EASYOFFICE_DOC_PAGES_CORE__;
+  const pages = h.host.__CONSORSOFFICE_DOC_PAGES_CORE__;
   const geo = pages.pageGeometry({ ...pages.paperOf(h.editor), padding: {} });
   assert.deepEqual([geo.width, geo.height], [Math.round(setup.width / 15 * 100) / 100, Math.round(setup.height / 15 * 100) / 100], "the page layout reads the setup's paper");
   h.userClick(studioItem(h.document, "studio-undo"));
@@ -144,10 +144,10 @@ test("the save payload carries the setup as pageSetup in the engine's form, and 
 test("the page layout draws the paper of the setup and the header follows its margins", async () => {
   const h = await openDoc("w-ps-layout");
   h.core.applyToEditor(h.editor, { width: 16838, height: 11906, left: 1701, right: 1701, top: 1984, bottom: 1700, header: 1134, footer: 850 });
-  const pages = h.host.__EASYOFFICE_DOC_PAGES_CORE__;
+  const pages = h.host.__CONSORSOFFICE_DOC_PAGES_CORE__;
   const geo = pages.pageGeometry({ ...pages.paperOf(h.editor), padding: {} });
   assert.deepEqual([geo.width, geo.height], [1122.53, 793.73]);
-  assert.equal(h.host.__EASYOFFICE_DOC_PAGE_FRAME__.margins().top, 1984);
+  assert.equal(h.host.__CONSORSOFFICE_DOC_PAGE_FRAME__.margins().top, 1984);
 });
 
 test("fields left as shown keep their exact twips, an edited field changes alone, and DOC vs HWP margin models round-trip cleanly", async () => {

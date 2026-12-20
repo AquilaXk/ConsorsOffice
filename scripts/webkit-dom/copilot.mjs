@@ -356,12 +356,12 @@ export const copilotDocSteps = [
 
     // Verify coordinate alignment at 150% zoom and immediate reposition back to 100%
     const zoomDelta = await page.evaluate(() => {
-      globalThis.__EASYOFFICE_ZOOM__.apply(150);
+      globalThis.__CONSORSOFFICE_ZOOM__.apply(150);
       const ov = document.querySelector(".eo-copilot-ghost-overlay").getBoundingClientRect();
       const cr = window.getSelection().getRangeAt(0).getBoundingClientRect();
       const dTop = Math.abs(ov.top - cr.top);
       const dLeft = Math.abs(ov.left - cr.left);
-      globalThis.__EASYOFFICE_ZOOM__.apply(100);
+      globalThis.__CONSORSOFFICE_ZOOM__.apply(100);
       return { dTop, dLeft };
     });
     assert.ok(zoomDelta.dTop <= 6 && zoomDelta.dLeft <= 12, `zoomed ghost overlay misaligned: ${JSON.stringify(zoomDelta)}`);

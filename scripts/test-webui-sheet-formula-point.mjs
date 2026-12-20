@@ -274,7 +274,7 @@ test("each reference of the formula gets a box in its colour, the same text keep
 
 test("the colours are the series colours of the charts", async () => {
   const { document, host } = await openSheet();
-  const palette = host.__EASYOFFICE_SHEET_CHART_SVG__.CHART_PALETTE;
+  const palette = host.__CONSORSOFFICE_SHEET_CHART_SVG__.CHART_PALETTE;
   const b9 = cell(document, "B9");
   b9.focus();
   typeText(document, "=C3");
@@ -444,7 +444,7 @@ test("a column drag keeps its first column when the press had Shift and does not
 
 test("a merged range is pointed as a whole, by a click on any of its cells and by a drag that reaches it", async () => {
   const { document, host } = await openSheet();
-  host.__EASYOFFICE_SHEET_LAYOUT__.addMerge("Sheet1", 8, 3, 9, 4);
+  host.__CONSORSOFFICE_SHEET_LAYOUT__.addMerge("Sheet1", 8, 3, 9, 4);
   const b12 = cell(document, "B12");
   b12.focus();
   typeText(document, "=");
@@ -469,7 +469,7 @@ const TABLE = { name: "표1", range: "A1:G6", header: true, totals: false, colum
 
 async function openTable() {
   const h = await openSheet();
-  h.host.__EASYOFFICE_SHEET_LAYOUT__.setTables("Sheet1", [TABLE]);
+  h.host.__CONSORSOFFICE_SHEET_LAYOUT__.setTables("Sheet1", [TABLE]);
   return h;
 }
 
@@ -555,7 +555,7 @@ test("a cell of the formula's own row is #This Row outside the table and @ insid
 
 test("a table of another sheet is pointed by its name without the sheet's", async () => {
   const { document, host } = await openSheet();
-  host.__EASYOFFICE_SHEET_LAYOUT__.setTables("Sheet2", [{ ...TABLE, name: "표2", range: "A1:B2", columns: ["가", "나 다"] }]);
+  host.__CONSORSOFFICE_SHEET_LAYOUT__.setTables("Sheet2", [{ ...TABLE, name: "표2", range: "A1:B2", columns: ["가", "나 다"] }]);
   cell(document, "B9").focus();
   typeText(document, "=SUM(");
   clickTab(document, "Sheet2");
@@ -572,7 +572,7 @@ test("a table of another sheet is pointed by its name without the sheet's", asyn
 
 test("a name defined for exactly the cells pointed is not written in their place", async () => {
   const { document, host } = await openSheet();
-  host.__EASYOFFICE_SHEET_NAMES__.replaceAll([{ name: "목표", refersTo: "Sheet1!$C$3:$C$5" }], true);
+  host.__CONSORSOFFICE_SHEET_NAMES__.replaceAll([{ name: "목표", refersTo: "Sheet1!$C$3:$C$5" }], true);
   const b9 = cell(document, "B9");
   b9.focus();
   typeText(document, "=SUM(");
@@ -642,7 +642,7 @@ test("Shift+click on another sheet tab before pointing a cell uses quoted 3D she
 
 test("pointing table headers, totals row, combined sections and whole table inserts structured references with boxes", async () => {
   const { document, host } = await openSheet();
-  host.__EASYOFFICE_SHEET_LAYOUT__.setTables("Sheet1", [
+  host.__CONSORSOFFICE_SHEET_LAYOUT__.setTables("Sheet1", [
     { ...TABLE, range: "A1:G7", totals: true },
   ]);
   const h10 = cell(document, "H10");
@@ -687,8 +687,8 @@ test("pointing table headers, totals row, combined sections and whole table inse
 
 test("manually typed structured references draw grid boxes in cell, formula bar and F2 edit mode, and follow sheet switches and Shift+arrow", async () => {
   const { document, host } = await openSheet();
-  host.__EASYOFFICE_SHEET_LAYOUT__.setTables("Sheet1", [TABLE]);
-  host.__EASYOFFICE_SHEET_LAYOUT__.setTables("Sheet2", [
+  host.__CONSORSOFFICE_SHEET_LAYOUT__.setTables("Sheet1", [TABLE]);
+  host.__CONSORSOFFICE_SHEET_LAYOUT__.setTables("Sheet2", [
     { ...TABLE, name: "표2", range: "A1:B2", columns: ["가", "나 다"] },
   ]);
   const g3 = cell(document, "G3");
@@ -741,7 +741,7 @@ test("manually typed structured references draw grid boxes in cell, formula bar 
 
 test("F3 (이름 붙여넣기) inserts defined names without committing incomplete formulas, restores on cancel, and starts =name from idle", async () => {
   const { document, host } = await openSheet();
-  host.__EASYOFFICE_SHEET_NAMES__.replaceAll([
+  host.__CONSORSOFFICE_SHEET_NAMES__.replaceAll([
     { name: "목표", refersTo: "Sheet1!$C$3:$C$5" },
     { name: "비율", refersTo: "2" },
   ], true);
@@ -802,7 +802,7 @@ test("F3 (이름 붙여넣기) inserts defined names without committing incomple
 
 test("수식에서 사용 menu, Name Box dropdown, cross-sheet insertion, and cell replacement work on defined names", async () => {
   const { document, host } = await openSheet();
-  host.__EASYOFFICE_SHEET_NAMES__.replaceAll([
+  host.__CONSORSOFFICE_SHEET_NAMES__.replaceAll([
     { name: "목표", refersTo: "Sheet1!$C$3:$C$5" },
     { name: "타시트", scope: "Sheet2", refersTo: "Sheet2!$B$2" },
   ], true);
@@ -850,7 +850,7 @@ test("수식에서 사용 menu, Name Box dropdown, cross-sheet insertion, and ce
 
 test("F3 while pointing a cell preserves or replaces the pointed ref, formula bar F3 works, and F2/protection guards hold", async () => {
   const { document, host } = await openSheet();
-  host.__EASYOFFICE_SHEET_NAMES__.replaceAll([{ name: "목표", refersTo: "Sheet1!$C$3:$C$5" }], true);
+  host.__CONSORSOFFICE_SHEET_NAMES__.replaceAll([{ name: "목표", refersTo: "Sheet1!$C$3:$C$5" }], true);
   const pasteDlg = document.getElementById("sheet-name-paste-dialog");
 
   // 1) Pointing C3 then cancelling F3 keeps point mode ("참조") and pointed C3 intact; confirming replaces C3
@@ -909,7 +909,7 @@ test("F3 while pointing a cell preserves or replaces the pointed ref, formula ba
 
   // 4) Idle F3 insert on a locked cell of a protected sheet is refused without altering the cell
   const c9 = cell(document, "C9");
-  host.__EASYOFFICE_SHEET_LAYOUT__.setProtect("Sheet1", { on: true, deny: [] });
+  host.__CONSORSOFFICE_SHEET_LAYOUT__.setProtect("Sheet1", { on: true, deny: [] });
   c9.focus();
   key(c9, "F3");
   await flushAsyncTurns(10);
@@ -933,7 +933,7 @@ test("F3 empty focus, stable row DOM across selection, 3D tabSpan on cancel, out
   assert.equal(document.activeElement?.classList?.contains("dialog-close"), false);
   await closePaste();
 
-  host.__EASYOFFICE_SHEET_NAMES__.replaceAll([{ name: "목표", refersTo: "Sheet1!$C$3:$C$5" }, { name: "예산", refersTo: "Sheet1!$D$3:$D$5" }], true);
+  host.__CONSORSOFFICE_SHEET_NAMES__.replaceAll([{ name: "목표", refersTo: "Sheet1!$C$3:$C$5" }, { name: "예산", refersTo: "Sheet1!$D$3:$D$5" }], true);
   cell(document, "B9").focus();
   key(cell(document, "B9"), "F3");
   await flushAsyncTurns(10);

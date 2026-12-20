@@ -27,7 +27,7 @@ svg2pdf = { version = "0.13", default-features = false, features = ["text", "ima
 pdf-writer = "0.12"
 # The check every SVG passes before usvg reads it (document type declarations, bounded gzip). The
 # crate has no dependencies of its own.
-consorsoffice-formats = { path = "../../../crates/easyoffice-formats" }
+consorsoffice-formats = { path = "../../../crates/consorsoffice-formats" }
 # Picture sizes from the header before a picture is decoded (PD-145); the version usvg itself uses.
 imagesize = "0.13"
 

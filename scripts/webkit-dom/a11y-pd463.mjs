@@ -55,7 +55,7 @@ export const docA11yPd463Steps = [
 export const slideA11yPd463Steps = [
   ["접근성 검사 lists the slide without a title and faint text, and the title typed on the slide clears the finding (PD-463)", async (page) => {
     await page.evaluate(() => {
-      const canvas = window.__EASYOFFICE_SLIDE_CANVAS__;
+      const canvas = window.__CONSORSOFFICE_SLIDE_CANVAS__;
       for (const id of canvas.getElements().map((e) => e.id)) canvas.deleteElement(id);
       canvas.addElement({ kind: "textbox", x: 80, y: 200, w: 300, h: 60, text: "흐린 글자", color: "CCCCCC", fontSizePt: 14 });
     });
@@ -64,11 +64,11 @@ export const slideA11yPd463Steps = [
     assert.equal((await rowsWhere(page, RULE.contrast)).length, 1);
     const titled = (await rowsWhere(page, RULE.slideTitle)).length;
     await page.evaluate(() => {
-      window.__EASYOFFICE_OFFICE_PRINT__.slideDeckState[0].title = "";
+      window.__CONSORSOFFICE_OFFICE_PRINT__.slideDeckState[0].title = "";
       document.getElementById("slide-title-zone").focus();
     });
     await page.keyboard.type("제목");
-    await page.waitForFunction(() => window.__EASYOFFICE_OFFICE_PRINT__.slideDeckState[0].title !== "");
+    await page.waitForFunction(() => window.__CONSORSOFFICE_OFFICE_PRINT__.slideDeckState[0].title !== "");
     await waitRows(page, RULE.slideTitle, Math.max(0, titled - 1));
     await page.click("#a11y-check-dialog [data-dialog-close]");
   }],

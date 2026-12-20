@@ -20,8 +20,8 @@ const RUNS = Number(args.runs || 9);
 const PARAS = Number(args.paras || 10000);
 const NODES = Number(args.nodes || 300);
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const uiFile = (name) => path.join(repo, "crates/easyoffice-app/ui", name);
-const source = (name, ref) => (ref ? execFileSync("git", ["show", `${ref}:crates/easyoffice-app/ui/${name}`], { cwd: repo, maxBuffer: 1 << 26 }).toString() : fs.readFileSync(uiFile(name), "utf8"));
+const uiFile = (name) => path.join(repo, "crates/consorsoffice-app/ui", name);
+const source = (name, ref) => (ref ? execFileSync("git", ["show", `${ref}:crates/consorsoffice-app/ui/${name}`], { cwd: repo, maxBuffer: 1 << 26 }).toString() : fs.readFileSync(uiFile(name), "utf8"));
 
 if (!process.env.EO_PW_DIR) throw new Error("EO_PW_DIR is not set: point it at a directory with playwright-core installed");
 const playwright = createRequire(path.join(path.resolve(process.env.EO_PW_DIR), "package.json"))("playwright-core");
@@ -49,7 +49,7 @@ if (args.base) versions.unshift(["base", args.base]);
 for (const [name, ref] of versions) {
   await page.addScriptTag({ content: source("doc-word-fields.js", ref) });
   await page.evaluate((key) => {
-    globalThis.__bench[key] = globalThis.__EASYOFFICE_DOC_WORD_FIELDS__;
+    globalThis.__bench[key] = globalThis.__CONSORSOFFICE_DOC_WORD_FIELDS__;
   }, name);
 }
 

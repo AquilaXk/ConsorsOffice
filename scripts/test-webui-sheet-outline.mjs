@@ -6,18 +6,18 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 // The rules of row and column groups (PD-208): grouping and ungrouping by level, folding, the
 // level buttons, which groups a fold command acts on, and the view in the layout store.
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 const parseRef = (text) => {
   const m = /^([A-Z]+)(\d+)$/.exec(String(text));
   return m ? { col: [...m[1]].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0), row: Number(m[2]) } : null;
 };
 const refOf = (r, c) => String.fromCharCode(64 + c) + r;
-const env = { __EASYOFFICE_SHEET_GRID_UTILS__: { refOf, parseRef } };
+const env = { __CONSORSOFFICE_SHEET_GRID_UTILS__: { refOf, parseRef } };
 loadUiModule(UI("sheet-row-height.js"), env);
 loadUiModule(UI("sheet-layout.js"), env);
 loadUiModule(UI("sheet-outline.js"), env);
-const O = env.__EASYOFFICE_SHEET_OUTLINE__;
-const L = env.__EASYOFFICE_SHEET_LAYOUT__;
+const O = env.__CONSORSOFFICE_SHEET_OUTLINE__;
+const L = env.__CONSORSOFFICE_SHEET_LAYOUT__;
 
 test("grouping adds a level, splits runs and refuses past level 7", () => {
   let o = O.group({}, "row", 3, 9).outline;

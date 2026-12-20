@@ -21,7 +21,7 @@ const samples = { A: {}, B: {} };
 for (let round = 0; round < rounds; round += 1) {
   for (const [side, binary] of [["A", binA], ["B", binB]]) {
     const out = spawnSync(binary, ["perf_bench::bench_case", "--ignored", "--exact", "--nocapture"], {
-      env: { ...process.env, EASYOFFICE_BENCH_CASE: benchCase, EASYOFFICE_BENCH_INPUT: input, EASYOFFICE_BENCH_REPEAT: repeat },
+      env: { ...process.env, CONSORSOFFICE_BENCH_CASE: benchCase, CONSORSOFFICE_BENCH_INPUT: input, CONSORSOFFICE_BENCH_REPEAT: repeat },
       encoding: "utf8",
       maxBuffer: 1 << 26,
     });

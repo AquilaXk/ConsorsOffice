@@ -19,8 +19,8 @@ async function openSlide() {
   await flushAsyncTurns(10);
   switchModule(h.document, "SLIDE");
   await flushAsyncTurns(6);
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
-  const tool = h.host.__EASYOFFICE_CREATE_SLIDE_MEDIA__({ document: h.document, slideDeckState: [canvas.currentSlide()] }, canvas);
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
+  const tool = h.host.__CONSORSOFFICE_CREATE_SLIDE_MEDIA__({ document: h.document, slideDeckState: [canvas.currentSlide()] }, canvas);
   return { h, canvas, tool, status: () => h.document.getElementById("status-command-feedback").textContent };
 }
 
@@ -36,7 +36,7 @@ test("삽입 has 비디오 > 내 PC의 비디오 and 오디오 > 내 PC의 오�
     assert.ok(input.getAttribute("accept").includes(accept));
     let clicked = 0;
     input.click = () => { clicked += 1; };
-    assert.equal(h.host.__EASYOFFICE_SLIDE_RUN_ACT__(act), true);
+    assert.equal(h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__(act), true);
     assert.equal(clicked, 1, act);
   }
 });
@@ -71,7 +71,7 @@ test("an audio file keeps the speaker picture and gets a player bar", async () =
 
 test("a wrong extension, a header that is not the format, an empty or huge file and a deck over the total are refused", async () => {
   const { h, canvas, tool, status } = await openSlide();
-  const { MAX_CLIP_BYTES, MAX_TOTAL_BYTES } = h.host.__EASYOFFICE_SLIDE_MEDIA__;
+  const { MAX_CLIP_BYTES, MAX_TOTAL_BYTES } = h.host.__CONSORSOFFICE_SLIDE_MEDIA__;
   const text = new TextEncoder().encode("<html><script>alert(1)</script></html>");
   for (const [kind, name, bytes, pattern] of [
     ["video", "a.exe", mp4(), /mp4·m4v·mov 파일만/],
@@ -95,7 +95,7 @@ test("a wrong extension, a header that is not the format, an empty or huge file 
 test("the save payload names a clip by mediaRef and carries its bytes once; the other payloads carry only the ref", async () => {
   const { h, canvas, tool } = await openSlide();
   await tool.insertFile("video", file("a.mp4", mp4(200)));
-  const codec = h.host.__EASYOFFICE_SLIDE_CANVAS_CODEC__;
+  const codec = h.host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__;
   const deck = [canvas.currentSlide()];
   const save = codec.serializeDeckPayload(deck, h.document, () => "");
   const wire = save.slides[0].elements[0];
@@ -113,7 +113,7 @@ test("the save payload names a clip by mediaRef and carries its bytes once; the 
 
 test("a deck opened from a file registers its media table and points the pictures at it; hostile entries are left out", async () => {
   const { h } = await openSlide();
-  const codec = h.host.__EASYOFFICE_SLIDE_CANVAS_CODEC__;
+  const codec = h.host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__;
   const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
   const b64 = (u8) => Buffer.from(u8).toString("base64");
   const res = {
@@ -143,7 +143,7 @@ test("in the show a click on a player plays it and does not move the show on; pr
   const { h, canvas, tool } = await openSlide();
   await tool.insertFile("video", file("a.mp4", mp4()));
   const slide = canvas.currentSlide();
-  const codec = h.host.__EASYOFFICE_SLIDE_CANVAS_CODEC__;
+  const codec = h.host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__;
   const layer = codec.renderStaticElementsLayer(h.document, slide, "16:9", {});
   const parent = h.document.createElement("div");
   parent.appendChild(layer);
@@ -163,20 +163,20 @@ test("in the show a click on a player plays it and does not move the show on; pr
 
 test("a save that would not fit one request is stopped with a message, and a deck opened frees the clips of the one before", async () => {
   const { h, canvas, tool, status } = await openSlide();
-  const { MAX_CLIP_BYTES } = h.host.__EASYOFFICE_SLIDE_MEDIA__;
+  const { MAX_CLIP_BYTES } = h.host.__CONSORSOFFICE_SLIDE_MEDIA__;
   await tool.insertFile("video", file("a.mp4", mp4(MAX_CLIP_BYTES)));
   const el = canvas.getElements()[0];
   const wire = () => ({ slides: [{ elements: [{ kind: "image", mediaId: el.mediaId }] }], images: [{ dataBase64: "A".repeat(6 * 1024 * 1024) }] });
-  assert.throws(() => h.host.__EASYOFFICE_SLIDE_MEDIA__.wirePayload(wire(), true), /MiB\(Base64\)를 넘습니다/);
+  assert.throws(() => h.host.__CONSORSOFFICE_SLIDE_MEDIA__.wirePayload(wire(), true), /MiB\(Base64\)를 넘습니다/);
   assert.match(status(), /저장할 수 없습니다/);
   const small = { ...wire(), images: [{ dataBase64: "A".repeat(1024) }] };
-  assert.equal(h.host.__EASYOFFICE_SLIDE_MEDIA__.wirePayload(small, true).media.length, 1, "a save that fits carries the clip");
+  assert.equal(h.host.__CONSORSOFFICE_SLIDE_MEDIA__.wirePayload(small, true).media.length, 1, "a save that fits carries the clip");
   // The player asked for the clip's blob URL when it was drawn; opening another deck revokes it and forgets the clip.
   assert.ok(h.document.getElementById("slide-canvas-layer").querySelector("video.slide-el-media"));
   const before = h.revokedUrls.length;
-  h.host.__EASYOFFICE_SLIDE_CANVAS_CODEC__.hydrateDecodedDeck({ aspect: "16:9", slides: [{ title: "", bullets: [], notes: "" }] }, () => ({}));
+  h.host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__.hydrateDecodedDeck({ aspect: "16:9", slides: [{ title: "", bullets: [], notes: "" }] }, () => ({}));
   assert.ok(h.revokedUrls.length > before, "the blob URL is revoked");
-  assert.equal(h.host.__EASYOFFICE_SLIDE_MEDIA__.clipOf(el.mediaId), null);
+  assert.equal(h.host.__CONSORSOFFICE_SLIDE_MEDIA__.clipOf(el.mediaId), null);
 });
 
 test("pagehide revokes clip blob URLs and clears the registry unless persisted for bfcache", async () => {
@@ -188,10 +188,10 @@ test("pagehide revokes clip blob URLs and clears the registry unless persisted f
   const before = h.revokedUrls.length;
   h.sandbox.dispatchWindowEvent("pagehide", { persisted: true });
   assert.equal(h.revokedUrls.length, before, "bfcache pagehide keeps blob URLs");
-  assert.ok(h.host.__EASYOFFICE_SLIDE_MEDIA__.clipOf(el.mediaId), "bfcache pagehide keeps clip");
+  assert.ok(h.host.__CONSORSOFFICE_SLIDE_MEDIA__.clipOf(el.mediaId), "bfcache pagehide keeps clip");
   h.sandbox.dispatchWindowEvent("pagehide", { persisted: false });
   assert.ok(h.revokedUrls.slice(before).includes(src), "non-persisted pagehide revokes the clip URL");
-  assert.equal(h.host.__EASYOFFICE_SLIDE_MEDIA__.clipOf(el.mediaId), null, "clip registry is cleared");
+  assert.equal(h.host.__CONSORSOFFICE_SLIDE_MEDIA__.clipOf(el.mediaId), null, "clip registry is cleared");
 });
 
 test("closing the window frees clip blob URLs while cancelling close or leaving the pane keeps them", async () => {
@@ -205,8 +205,8 @@ test("closing the window frees clip blob URLs while cancelling close or leaving 
   await flushAsyncTurns(10);
   switchModule(h.document, "SLIDE");
   await flushAsyncTurns(6);
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
-  const tool = h.host.__EASYOFFICE_CREATE_SLIDE_MEDIA__({ document: h.document, slideDeckState: [canvas.currentSlide()] }, canvas);
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
+  const tool = h.host.__CONSORSOFFICE_CREATE_SLIDE_MEDIA__({ document: h.document, slideDeckState: [canvas.currentSlide()] }, canvas);
   await tool.insertFile("video", file("close.mp4", mp4()));
   const el = canvas.getElements()[0];
   const src = h.document.getElementById("slide-canvas-layer").querySelector("video.slide-el-media").getAttribute("src");
@@ -216,31 +216,31 @@ test("closing the window frees clip blob URLs while cancelling close or leaving 
   // Leaving the SLIDE pane (closeAll) must keep clips alive.
   canvas.onLeaveModule();
   assert.equal(h.revokedUrls.length, before, "leaving the pane does not revoke blob URLs");
-  assert.ok(h.host.__EASYOFFICE_SLIDE_MEDIA__.clipOf(el.mediaId), "leaving the pane keeps clip bytes");
+  assert.ok(h.host.__CONSORSOFFICE_SLIDE_MEDIA__.clipOf(el.mediaId), "leaving the pane keeps clip bytes");
 
   // Cancelling close on a dirty slide keeps clips alive.
-  assert.equal(await h.host.__EASYOFFICE_CLOSE_REQUEST__(), false);
+  assert.equal(await h.host.__CONSORSOFFICE_CLOSE_REQUEST__(), false);
   assert.equal(closed, 0);
   assert.equal(h.revokedUrls.length, before, "cancelling close does not revoke blob URLs");
-  assert.ok(h.host.__EASYOFFICE_SLIDE_MEDIA__.clipOf(el.mediaId));
+  assert.ok(h.host.__CONSORSOFFICE_SLIDE_MEDIA__.clipOf(el.mediaId));
 
   // Confirming close frees clips and revokes their blob URLs before closing the window.
   allowDiscard = true;
-  assert.equal(await h.host.__EASYOFFICE_CLOSE_REQUEST__(), true);
+  assert.equal(await h.host.__CONSORSOFFICE_CLOSE_REQUEST__(), true);
   assert.equal(closed, 1);
   assert.ok(h.revokedUrls.slice(before).includes(src), "closing the window revokes the clip URL");
-  assert.equal(h.host.__EASYOFFICE_SLIDE_MEDIA__.clipOf(el.mediaId), null, "closing the window clears the clip registry");
+  assert.equal(h.host.__CONSORSOFFICE_SLIDE_MEDIA__.clipOf(el.mediaId), null, "closing the window clears the clip registry");
 });
 
 test("a failed element insert or a reset mid-insert leaks neither clips nor blob URLs", async () => {
   const { h, canvas } = await openSlide();
   let lastRegisteredId = null;
-  const media = h.host.__EASYOFFICE_SLIDE_MEDIA__;
+  const media = h.host.__CONSORSOFFICE_SLIDE_MEDIA__;
   const fakeCanvas = {
     stageSize: () => canvas.stageSize(),
     addElement: (spec) => { lastRegisteredId = spec.mediaId; return null; },
   };
-  const failingTool = h.host.__EASYOFFICE_CREATE_SLIDE_MEDIA__({ document: h.document, slideDeckState: [canvas.currentSlide()] }, fakeCanvas);
+  const failingTool = h.host.__CONSORSOFFICE_CREATE_SLIDE_MEDIA__({ document: h.document, slideDeckState: [canvas.currentSlide()] }, fakeCanvas);
   // Make videoFrame actually call urlOf so a blob URL is created even when addElement refuses.
   const origCreate = h.document.createElement.bind(h.document);
   h.document.createElement = (tag) => {
@@ -279,7 +279,7 @@ test("a failed element insert or a reset mid-insert leaks neither clips nor blob
     return node;
   };
   const raceCanvas = { stageSize: () => canvas.stageSize(), addElement: () => { addedAfterReset += 1; return {}; } };
-  const raceTool = h.host.__EASYOFFICE_CREATE_SLIDE_MEDIA__({ document: h.document, slideDeckState: [canvas.currentSlide()] }, raceCanvas);
+  const raceTool = h.host.__CONSORSOFFICE_CREATE_SLIDE_MEDIA__({ document: h.document, slideDeckState: [canvas.currentSlide()] }, raceCanvas);
   const pending = raceTool.insertFile("video", file("race.mp4", mp4()));
   await flushAsyncTurns(4);
   media.reset();
@@ -291,7 +291,7 @@ test("a failed element insert or a reset mid-insert leaks neither clips nor blob
 
 test("reset while reading file bytes aborts without registering clips or creating blob URLs", async () => {
   const { h, canvas, tool } = await openSlide();
-  const media = h.host.__EASYOFFICE_SLIDE_MEDIA__;
+  const media = h.host.__CONSORSOFFICE_SLIDE_MEDIA__;
   let resolveBuf = null;
   const slowFile = { name: "slow.mp4", arrayBuffer: () => new Promise((resolve) => { resolveBuf = resolve; }) };
   const origCreateUrl = h.host.URL.createObjectURL;
@@ -309,7 +309,7 @@ test("reset while reading file bytes aborts without registering clips or creatin
 
 test("concurrent inserts cannot exceed MAX_TOTAL_BYTES and rejected clip revokes its blob URL", async () => {
   const { h, canvas, tool, status } = await openSlide();
-  const media = h.host.__EASYOFFICE_SLIDE_MEDIA__;
+  const media = h.host.__CONSORSOFFICE_SLIDE_MEDIA__;
   const origCreate = h.document.createElement.bind(h.document);
   let finishVideoDecode = null;
   h.document.createElement = (tag) => {
@@ -345,8 +345,8 @@ test("concurrent inserts cannot exceed MAX_TOTAL_BYTES and rejected clip revokes
 
 test("hydrate enforces total byte cap, deduplicates media ids, and drops unreferenced orphan clips", async () => {
   const { h } = await openSlide();
-  const codec = h.host.__EASYOFFICE_SLIDE_CANVAS_CODEC__;
-  const media = h.host.__EASYOFFICE_SLIDE_MEDIA__;
+  const codec = h.host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__;
+  const media = h.host.__CONSORSOFFICE_SLIDE_MEDIA__;
   const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
   const b64 = (u8) => Buffer.from(u8).toString("base64");
   const sixMib = mp4(6 * 1024 * 1024);

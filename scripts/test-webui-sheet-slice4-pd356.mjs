@@ -7,15 +7,15 @@ import { makeFixtureFile, pickFile } from "./test-support/fixture-files.mjs";
 import { switchModule } from "./test-support/modules.mjs";
 import { fakeFilterEngine } from "./test-support/fake-filter-engine.mjs";
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 const TC = loadUiModule(UI("sheet-text-columns.js"), {});
 const MR = loadUiModule(UI("sheet-multi-range.js"), {});
 const SZ = loadUiModule(UI("sheet-size-dialogs.js"), {});
 
 async function openSheet(model, { sessions = false } = {}) {
   const { sandbox } = await createWebUiDom();
-  const cat = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "DOC",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -50,7 +50,7 @@ const undo = async (h) => {
 };
 
 test("splitDelimitedText handles delimiters, collapse, and bounded limits safely", () => {
-  const split = TC.__EASYOFFICE_SPLIT_DELIMITED_TEXT__;
+  const split = TC.__CONSORSOFFICE_SPLIT_DELIMITED_TEXT__;
   assert.deepEqual(split("a\tb;c,d e|f", { tab: true, semicolon: true, comma: true, space: true, other: true, otherChar: "|" }).cols, ["a", "b", "c", "d", "e", "f"]);
   assert.deepEqual(split("  alpha   beta  ", { space: true, collapse: true }).cols, ["alpha", "beta"]);
   assert.deepEqual(split("a,,b", { comma: true, collapse: false }).cols, ["a", "", "b"]);
@@ -59,14 +59,14 @@ test("splitDelimitedText handles delimiters, collapse, and bounded limits safely
 });
 
 test("multi-range helpers deduplicate rectangles, coords, and cap at MAX_MULTI_RANGES", () => {
-  const m = MR.__EASYOFFICE_SHEET_MULTI_RANGE__;
+  const m = MR.__CONSORSOFFICE_SHEET_MULTI_RANGE__;
   const list = m.rangesOf({ r1: 1, c1: 1, r2: 2, c2: 2 }, [{ r1: 2, c1: 2, r2: 3, c2: 3 }, { r1: 1, c1: 1, r2: 2, c2: 2 }]);
   assert.equal(list.length, 2);
   let count = 0;
   m.forEachUniqueCoord(list, (r, c) => r * 16385 + c, () => { count += 1; });
   assert.equal(count, 7, "overlapping cell (2,2) visited once");
   assert.equal(m.MAX_MULTI_RANGES, 64);
-  const cols = SZ.__EASYOFFICE_SHEET_COL_UNITS__;
+  const cols = SZ.__CONSORSOFFICE_SHEET_COL_UNITS__;
   const px = cols.charsToPx(12);
   assert.ok(px > 72 && Math.abs(cols.pxToXlsxWidth(px) - 12) <= 0.25);
 });
@@ -301,9 +301,9 @@ test("general cell and header right-click context menus open, dismiss cleanly, a
   h.userClick(byId(h, "btn-sheet-size-ok"));
   await flushAsyncTurns(14);
   assert.equal(byId(h, "sheet-size-dialog").open, false);
-  assert.equal(h.host.__EASYOFFICE_SHEET_LAYOUT__.rowHeightsOf("시트1").get(2), 36);
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_LAYOUT__.rowHeightsOf("시트1").get(2), 36);
   await undo(h);
-  assert.equal(Boolean(h.host.__EASYOFFICE_SHEET_LAYOUT__.rowHeightsOf("시트1")?.has(2)), false);
+  assert.equal(Boolean(h.host.__CONSORSOFFICE_SHEET_LAYOUT__.rowHeightsOf("시트1")?.has(2)), false);
 });
 
 test("general-range Remove Duplicates, Text-to-Columns collision/preview/undo, and Format Cells font/size/merge/rotation roundtrip", async () => {
@@ -382,7 +382,7 @@ test("general-range Remove Duplicates, Text-to-Columns collision/preview/undo, a
   assert.equal(byId(h, "sheet-numfmt-dialog").open, false);
   assert.equal(cell(h, "A1").dataset.rot, "45");
   assert.equal(cell(h, "A1").style.fontFamily, "나눔고딕");
-  assert.equal(h.host.__EASYOFFICE_SHEET_LAYOUT__.get("시트1").merges.length, 1);
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_LAYOUT__.get("시트1").merges.length, 1);
 
   // Reopen Format Cells to verify roundtrip readout
   key(cell(h, "A1"), "1", { code: "Digit1", ctrlKey: true });

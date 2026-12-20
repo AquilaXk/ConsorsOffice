@@ -12,8 +12,8 @@ import { fakeFilterEngine } from "./test-support/fake-filter-engine.mjs";
 // the range a filter is created for, the layout lookups over the rows the user and the filter
 // hide, the commands with their undo steps and the panel on screen.
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
-const core = loadUiModule(UI("sheet-filter.js"), {}).__EASYOFFICE_SHEET_FILTER_CORE__;
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
+const core = loadUiModule(UI("sheet-filter.js"), {}).__CONSORSOFFICE_SHEET_FILTER_CORE__;
 
 test("every condition of the dialog maps to the engine's form and back", () => {
   const forms = [
@@ -81,7 +81,7 @@ test("a filter range is the region around a cell, the rows below a row or the se
 
 async function layoutApi() {
   const { host } = await createWorkspaceHarness();
-  return host.__EASYOFFICE_SHEET_LAYOUT__;
+  return host.__CONSORSOFFICE_SHEET_LAYOUT__;
 }
 
 // The rows hidden by `user` and `filter` runs, one by one.
@@ -181,8 +181,8 @@ async function createHarness(override = () => undefined, model = MODEL) {
     requests.push(body);
     return override(body) ?? fake(body);
   };
-  const cat = (await createWorkspaceHarness()).sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = (await createWorkspaceHarness()).sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = (await createWorkspaceHarness()).sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = (await createWorkspaceHarness()).sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "DOC",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -239,7 +239,7 @@ test("the 필터 menu item turns the filter on over the region, marks the header
   assert.equal(feedback(d), "필터 해제");
   assert.equal(cell(d, "A1").classList.contains("filter-head"), false);
   // One undo brings the filter back, a second takes it away again.
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   assert.equal(layout.filterOf("표"), null);
   await click(h, undo(d));
   assert.deepEqual(layout.filterOf("표").range, { r1: 1, c1: 1, r2: 7, c2: 2 });
@@ -251,7 +251,7 @@ test("the 필터 menu item turns the filter on over the region, marks the header
 test("a value condition hides rows apart from the user's, shows on the header and one undo reverts it", async () => {
   const h = await createHarness();
   const d = h.document;
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   cell(d, "A2").focus();
   await click(h, act(d, "filter-toggle"));
   // The user hides row 7 (개발, no sales) by hand first.
@@ -309,7 +309,7 @@ test("a value condition hides rows apart from the user's, shows on the header an
 test("the sheet's filter is not turned on over a table without a header row (PD-224)", async () => {
   const h = await createHarness();
   const d = h.document;
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   const before = layout.getAll();
   layout.replaceAll({ ...before, 표: { ...before["표"], tables: [{ name: "T", range: "A1:B7", header: false, totals: false, columns: ["a", "b"] }] } });
   cell(d, "A3").focus();
@@ -323,7 +323,7 @@ test("the sheet's filter is not turned on over a table without a header row (PD-
 test("the custom condition dialog sets a condition from two rows and the column shows it again", async () => {
   const h = await createHarness();
   const d = h.document;
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   cell(d, "B2").focus();
   await click(h, act(d, "filter-toggle"));
   const td = cell(d, "B1");
@@ -431,7 +431,7 @@ test("a list cut at its limit is read-only until a search narrows it", async () 
   assert.equal(d.getElementById("btn-sheet-filter-ok").disabled, false);
   assert.equal(h.requests.at(-1).query, "가");
   await click(h, d.getElementById("btn-sheet-filter-ok"));
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   assert.deepEqual(layout.filterOf("표").columns, [{ col: 1, values: ["가1", "가2"] }]);
 });
 
@@ -468,7 +468,7 @@ test("the panel is driven from the keyboard: Alt+Down opens it, arrows and space
   key(d.getElementById("sheet-filter-search"), "Enter");
   await flushAsyncTurns(10);
   assert.equal(panel.hidden, true);
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   assert.deepEqual(layout.filterOf("표").columns, [{ col: 1, values: ["기획", "영업"] }]);
   // Escape closes without changing anything.
   const before = layout.getAll();
@@ -482,7 +482,7 @@ test("the panel is driven from the keyboard: Alt+Down opens it, arrows and space
 test("choosing every value clears the column's condition", async () => {
   const h = await createHarness();
   const d = h.document;
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   cell(d, "A2").focus();
   await click(h, act(d, "filter-toggle"));
   await openPanel(h, "A");
@@ -508,7 +508,7 @@ test("choosing every value clears the column's condition", async () => {
 test("sorting from the panel sorts the data rows below the header and applies the filter again", async () => {
   const h = await createHarness();
   const d = h.document;
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   cell(d, "A2").focus();
   await click(h, act(d, "filter-toggle"));
   await openPanel(h, "A");
@@ -534,7 +534,7 @@ test("sorting from the panel sorts the data rows below the header and applies th
 test("undo steps of a filter change keep the cells as they are and a sort step puts the rows back", async () => {
   const h = await createHarness();
   const d = h.document;
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   cell(d, "A2").focus();
   await click(h, act(d, "filter-toggle"));
   await openPanel(h, "B");
@@ -641,7 +641,7 @@ const GROWN = {
 test("applying again takes in the rows written right below the range, up to an empty row", async () => {
   const h = await createHarness(undefined, GROWN);
   const d = h.document;
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   layout.setFilter("표", { range: { r1: 1, c1: 1, r2: 7, c2: 2 }, columns: [{ col: 1, values: ["영업"] }], hidden: [] });
   await click(h, act(d, "filter-reapply"));
   assert.deepEqual(layout.filterOf("표").range, { r1: 1, c1: 1, r2: 9, c2: 2 });
@@ -657,7 +657,7 @@ test("applying again takes in the rows written right below the range, up to an e
 test("choosing a condition also takes in the rows written below, and one undo gives the range back", async () => {
   const h = await createHarness(undefined, GROWN);
   const d = h.document;
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   layout.setFilter("표", { range: { r1: 1, c1: 1, r2: 7, c2: 2 }, columns: [], hidden: [] });
   cell(d, "A1").focus();
   key(cell(d, "A1"), "ArrowDown", { altKey: true });
@@ -672,7 +672,7 @@ test("choosing a condition also takes in the rows written below, and one undo gi
 test("the range does not grow into a table", async () => {
   const h = await createHarness(undefined, GROWN);
   const d = h.document;
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   layout.replaceAll({
     표: {
       filter: { range: "A1:B7", columns: [{ col: 1, values: ["영업"] }] },
@@ -686,7 +686,7 @@ test("the range does not grow into a table", async () => {
 test("applying again judges the conditions of a table's filter and keeps its rows apart from the user's", async () => {
   const h = await createHarness(undefined, GROWN);
   const d = h.document;
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   layout.replaceAll({
     표: {
       hiddenRows: [[2, 2]],
@@ -720,8 +720,8 @@ function packedFill(cells, rgb) {
 test("the colours of a column are sent as runs for a colour condition, the rules' over the cell's own, and only then", async () => {
   const h = await createHarness((body) => (body.op === "apply" ? { hidden: [[3, 3]], count: 1 } : undefined));
   const d = h.document;
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
-  const rules = h.host.__EASYOFFICE_SHEET_RULES__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
+  const rules = h.host.__CONSORSOFFICE_SHEET_RULES__;
   // A2, A3 and A5 (0-based rows 1, 2, 4 of column 0) are filled.
   rules.applyPacked("표", packedFill([[1, 0], [2, 0], [4, 0]], 0xffc7ce), true);
   assert.deepEqual(rules.colorRuns("표", 1, 2, 7), { fill: [[0, 1, "ffc7ce"], [3, 3, "ffc7ce"]], font: [] });
@@ -751,8 +751,8 @@ test("a colour condition and the colour list read the colours of the cells, a ru
   ];
   const h = await createHarness(undefined, { sheets: [{ name: "표", cells }] });
   const d = h.document;
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
-  const rules = h.host.__EASYOFFICE_SHEET_RULES__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
+  const rules = h.host.__CONSORSOFFICE_SHEET_RULES__;
   // A rule gives A3 another fill: the rule's colour is the one the filter sees.
   rules.applyPacked("표", packedFill([[2, 0]], 0xffc7ce), true);
   layout.replaceAll({ 표: { filter: { range: "A1:A6", columns: [{ col: 1, color: { rgb: "00ff00" } }] } } });
@@ -769,7 +769,7 @@ test("a colour condition and the colour list read the colours of the cells, a ru
 test("필터 지우기 clears the filter of the table around the active cell and shows its rows, one undo brings it back", async () => {
   const h = await createHarness(undefined, GROWN);
   const d = h.document;
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   layout.replaceAll({
     표: {
       hiddenRows: [[2, 2]],
@@ -874,20 +874,20 @@ test("choosing every value, dates included, clears the condition, and a search l
   await click(h, act(d, "filter-toggle"));
   await openPanel(h, "A");
   await click(h, d.getElementById("btn-sheet-filter-ok"));
-  assert.deepEqual(h.host.__EASYOFFICE_SHEET_LAYOUT__.filterOf("표").columns, [], "nothing unchecked");
+  assert.deepEqual(h.host.__CONSORSOFFICE_SHEET_LAYOUT__.filterOf("표").columns, [], "nothing unchecked");
   // Uncheck "(모두 선택)" and check the 2024 year only.
   await openPanel(h, "A");
   await click(h, shownRows(d)[0]);
   assert.equal(d.getElementById("btn-sheet-filter-ok").disabled, true, "nothing checked");
   await click(h, shownRows(d)[2]);
   await click(h, d.getElementById("btn-sheet-filter-ok"));
-  assert.deepEqual(h.host.__EASYOFFICE_SHEET_LAYOUT__.filterOf("표").columns, [{ col: 1, values: [], dates: [{ unit: "year", year: 2024 }] }]);
+  assert.deepEqual(h.host.__CONSORSOFFICE_SHEET_LAYOUT__.filterOf("표").columns, [{ col: 1, values: [], dates: [{ unit: "year", year: 2024 }] }]);
 });
 
 test("a condition from a file that has date groups and no texts shows its groups checked", async () => {
   const h = await createHarness(treeEngine());
   const d = h.document;
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   cell(d, "A2").focus();
   await click(h, act(d, "filter-toggle"));
   layout.setFilter("표", { ...layout.filterOf("표"), columns: [{ col: 1, values: [], dates: [{ unit: "month", year: 2023, month: 3 }] }] });
@@ -967,7 +967,7 @@ test("dynamic date operators map cleanly in the dialog, send today serial and wo
 
   const h = await createHarness(treeEngine());
   const d = h.document;
-  const layout = h.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = h.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   cell(d, "A2").focus();
   await click(h, act(d, "filter-toggle"));
   await openPanel(h, "A");

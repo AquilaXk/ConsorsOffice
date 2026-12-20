@@ -6,8 +6,8 @@ import { readText } from "./test-support/read-text.mjs";
 // frame-probe.js (smoke step `frame_ipc`): what the probe page reports for the Tauri objects a
 // webview may put into a frame.
 
-const SOURCE = readText(new URL("../crates/easyoffice-app/ui/frame-probe.js", import.meta.url));
-const PAGE = readText(new URL("../crates/easyoffice-app/ui/frame-probe.html", import.meta.url));
+const SOURCE = readText(new URL("../crates/consorsoffice-app/ui/frame-probe.js", import.meta.url));
+const PAGE = readText(new URL("../crates/consorsoffice-app/ui/frame-probe.html", import.meta.url));
 
 async function runProbe(globals) {
   const posted = [];

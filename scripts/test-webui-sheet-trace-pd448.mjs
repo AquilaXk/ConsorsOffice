@@ -33,7 +33,7 @@ const MODEL = {
   ],
 };
 
-const T = (h) => h.host.__EASYOFFICE_SHEET_TRACE__;
+const T = (h) => h.host.__CONSORSOFFICE_SHEET_TRACE__;
 const cell = (h, ref) => h.document.querySelector(`#pane-sheet td[data-cell="${ref}"]`);
 const act = (h, name) => h.document.querySelector(`.md-item[data-sheet-act="${name}"]`);
 const lines = (h) => h.document.querySelectorAll("#sheet-trace-layer .sheet-trace-line").length;
@@ -43,7 +43,7 @@ function mapOf(entries) {
 }
 
 const run = (h, map, at, direction, levels) =>
-  T(h).trace({ map, sheetName: "Sheet1", at, direction, levels, extent: { rows: 20, cols: 8 }, parseRef: h.host.__EASYOFFICE_SHEET_GRID_UTILS__.parseRef });
+  T(h).trace({ map, sheetName: "Sheet1", at, direction, levels, extent: { rows: 20, cols: 8 }, parseRef: h.host.__CONSORSOFFICE_SHEET_GRID_UTILS__.parseRef });
 
 test("the references of a formula are the boxes of this sheet; other sheets, names and strings give none", async () => {
   const h = await open();
@@ -136,12 +136,12 @@ test("the arrows are not saved: the model and the layout carry nothing of them",
   await flushAsyncTurns(2);
   h.userClick(act(h, "trace-precedents"));
   await flushAsyncTurns(4);
-  assert.ok(!JSON.stringify(h.host.__EASYOFFICE_SHEET_LAYOUT__.getAll()).includes("trace"));
+  assert.ok(!JSON.stringify(h.host.__CONSORSOFFICE_SHEET_LAYOUT__.getAll()).includes("trace"));
 });
 
 test("the zoom that fits a selection is the smaller of the width and height fits, rounded down, within 10 and 400", async () => {
   const h = await open();
-  const fit = h.host.__EASYOFFICE_SHEET_ZOOM_SELECTION_FIT__;
+  const fit = h.host.__CONSORSOFFICE_SHEET_ZOOM_SELECTION_FIT__;
   const base = { headW: 40, headH: 24, viewW: 1000, viewH: 600, min: 10, max: 400 };
   assert.equal(fit({ ...base, selW: 460, selH: 576 }), 100, "1000 / 500 = 200 wide, 600 / 600 = 100 tall");
   assert.equal(fit({ ...base, selW: 1960, selH: 100 }), 50, "a wide selection is limited by its width");

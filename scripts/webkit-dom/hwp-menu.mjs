@@ -195,7 +195,7 @@ export const hwpMenuSteps = [
     await openSampleWithPanel(page);
     const pages = await editorCall(page, "pageCount", {});
     assert.ok(pages > 1, "the sample has several pages");
-    await page.evaluate(() => window.__EASYOFFICE_PRINT_PREVIEW__.open());
+    await page.evaluate(() => window.__CONSORSOFFICE_PRINT_PREVIEW__.open());
     await page.waitForSelector("#print-preview-stage .print-preview-sheet");
     assert.equal(await page.locator("#print-preview-stage .print-preview-sheet").count(), pages, "one card per page");
     assert.equal(await page.locator("#print-preview-stage .print-preview-sheet > .eo-print-page > svg").count(), pages, "each card holds the page's SVG");
@@ -204,7 +204,7 @@ export const hwpMenuSteps = [
     const sheet = await page.locator("#print-preview-stage .print-preview-sheet").first().boundingBox();
     const svg = await page.locator("#print-preview-stage .print-preview-sheet svg").first().boundingBox();
     assert.ok(sheet && svg && svg.width > 100 && Math.abs(svg.width - sheet.width) < 4, "the page fills its card");
-    await page.evaluate(() => window.__EASYOFFICE_PRINT_PREVIEW__.close());
+    await page.evaluate(() => window.__CONSORSOFFICE_PRINT_PREVIEW__.close());
   }],
 
   ["보기 ▸ 문서 창 ▸ 가로 눈금자·세로 눈금자: the two check items hide and show their ruler and give the room back to the page (PD-447)", async (page) => {

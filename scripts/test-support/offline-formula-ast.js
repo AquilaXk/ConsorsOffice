@@ -598,7 +598,7 @@
     return { kind: "Ast", root };
   }
 
-  host.__EASYOFFICE_FORMULA_AST__ = {
+  host.__CONSORSOFFICE_FORMULA_AST__ = {
     MAX_FORMULA_LEN,
     MAX_TOKENS,
     MAX_PARSE_DEPTH,
@@ -620,4 +620,4 @@
     tokenizeFormulaTextJs,
     parseFormulaAstJs,
   };
-})(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);
+})(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

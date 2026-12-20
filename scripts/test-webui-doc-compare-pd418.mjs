@@ -43,10 +43,10 @@ test("DOC 문서 비교 opens via native menu, sends IPC payload, renders diff l
     editor.appendChild(p);
   }
 
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("tool:doc-compare"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("tool:doc-compare"), true);
   assert.equal(byId(h, "doc-compare-dialog").open, true);
 
-  await h.host.__EASYOFFICE_DOC_COMPARE__.compareBytes("rev2.docx", new Uint8Array([0x50, 0x4b, 0x03, 0x04]));
+  await h.host.__CONSORSOFFICE_DOC_COMPARE__.compareBytes("rev2.docx", new Uint8Array([0x50, 0x4b, 0x03, 0x04]));
   assert.equal(requests.length, 1);
   assert.equal(requests[0].action, "compare_documents");
   assert.deepEqual(requests[0].before, ["공통 문단", "이전 문단"]);
@@ -89,23 +89,23 @@ test("DOC 문서 비교 displays >512 cap warning, Fail-Closed errors, and stays
   });
   await flushAsyncTurns(10);
 
-  h.host.__EASYOFFICE_NATIVE_MENU__("tool:doc-compare");
-  await h.host.__EASYOFFICE_DOC_COMPARE__.compareBytes("big.docx", new Uint8Array([1, 2, 3]));
+  h.host.__CONSORSOFFICE_NATIVE_MENU__("tool:doc-compare");
+  await h.host.__CONSORSOFFICE_DOC_COMPARE__.compareBytes("big.docx", new Uint8Array([1, 2, 3]));
   assert.ok(byId(h, "doc-compare-status").textContent.includes("512"));
 
   // Empty file rejected Fail-Closed before IPC.
-  await h.host.__EASYOFFICE_DOC_COMPARE__.compareBytes("empty.docx", new Uint8Array([]));
+  await h.host.__CONSORSOFFICE_DOC_COMPARE__.compareBytes("empty.docx", new Uint8Array([]));
   assert.ok(byId(h, "doc-compare-status").textContent.includes("빈 파일"));
 
   // IPC error displayed cleanly.
   failNext = true;
-  await h.host.__EASYOFFICE_DOC_COMPARE__.compareBytes("book.xlsx", new Uint8Array([1, 2, 3]));
+  await h.host.__CONSORSOFFICE_DOC_COMPARE__.compareBytes("book.xlsx", new Uint8Array([1, 2, 3]));
   assert.ok(byId(h, "doc-compare-status").textContent.includes("워드·한글·텍스트"));
 
   // Pages flavor does not open DOC compare dialog.
   byId(h, "doc-compare-dialog").close();
   byId(h, "doc-editor").dataset.eoDocFlavor = "pages";
-  h.host.__EASYOFFICE_NATIVE_MENU__("tool:doc-compare");
+  h.host.__CONSORSOFFICE_NATIVE_MENU__("tool:doc-compare");
   assert.equal(byId(h, "doc-compare-dialog").open, false);
 });
 
@@ -137,7 +137,7 @@ test("DOC compare extracts <div> and mixed <p>+<div> blocks, preserves #smart-su
   });
   await flushAsyncTurns(10);
 
-  const cmp = h.host.__EASYOFFICE_DOC_COMPARE__;
+  const cmp = h.host.__CONSORSOFFICE_DOC_COMPARE__;
   const ed = byId(h, "doc-editor");
   // Leaf <div> paragraphs (contenteditable Enter) and mixed <p>+<div>.
   while (ed.firstChild) ed.removeChild(ed.firstChild);
@@ -157,7 +157,7 @@ test("DOC compare extracts <div> and mixed <p>+<div> blocks, preserves #smart-su
   // Failure must NOT overwrite #smart-summary-output.
   const summaryOut = byId(h, "smart-summary-output");
   if (summaryOut) summaryOut.textContent = "기존 요약";
-  h.host.__EASYOFFICE_NATIVE_MENU__("tool:doc-compare");
+  h.host.__CONSORSOFFICE_NATIVE_MENU__("tool:doc-compare");
   await cmp.compareBytes("bad.xlsx", new Uint8Array([1, 2, 3]));
   assert.ok(byId(h, "doc-compare-status").textContent.includes("지원하지 않는"));
   if (summaryOut) assert.equal(summaryOut.textContent, "기존 요약");

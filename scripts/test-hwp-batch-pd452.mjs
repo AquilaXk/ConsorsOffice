@@ -640,15 +640,15 @@ test("the editor menu, the registry, the shortcut and the native bar carry the n
   const shortcuts = [];
   applyOfficialShortcuts(shortcuts, { get: () => undefined, register: () => assert.fail("no registration") });
   assert.ok(shortcuts.some(([def, id]) => id === "format:outline-toggle" && def.key === "insert" && def.ctrl && !def.alt && !def.shift), "Ctrl+Insert runs 개요 적용/해제");
-  const nativeJs = readText(path.join(REPO, "crates/easyoffice-app/ui/native-menu-hwp.js"));
+  const nativeJs = readText(path.join(REPO, "crates/consorsoffice-app/ui/native-menu-hwp.js"));
   for (const id of ["format:outline-toggle", "insert:file-name", "insert:char-overlap", "edit:change-case", "edit:change-width", "edit:change-japanese"]) {
     assert.ok(nativeJs.includes(`"${id}": "${id}"`), `${id} runs the editor command of the same name`);
     assert.match(nativeJs, new RegExp(`EDITOR_ONLY_IDS[\\s\\S]*"${id}"`));
   }
-  const layout = readText(path.join(REPO, "crates/easyoffice-desktop/src/native_menu/layout/hwp.rs"));
+  const layout = readText(path.join(REPO, "crates/consorsoffice-desktop/src/native_menu/layout/hwp.rs"));
   assert.match(layout, /title: "글자 바꾸기"/);
   assert.match(layout, /"insert:file-name",\n\s*\],/);
-  const items = readText(path.join(REPO, "crates/easyoffice-desktop/src/native_menu/items_hwp.rs"));
+  const items = readText(path.join(REPO, "crates/consorsoffice-desktop/src/native_menu/items_hwp.rs"));
   for (const label of ["파일 이름 넣기", "글자 겹치기", "개요 적용/해제", "대문자/소문자 바꾸기", "전각/반각 바꾸기", "일어 바꾸기"]) assert.ok(items.includes(`"${label}"`), label);
   const overrides = readText(path.join(REPO, "scripts/hwp-studio-overrides.mjs"));
   for (const file of ["file-name", "overlap", "overlap-model", "outline-toggle", "outline-toggle-model", "char-convert", "char-convert-model"]) assert.ok(overrides.includes(`"src/command/${file}.ts"`), file);

@@ -12,7 +12,7 @@ const REPO = new URL("../", import.meta.url);
 const read = (rel) => readText(fileURLToPath(new URL(rel, REPO)));
 
 function sheetItems() {
-  const source = read("crates/easyoffice-desktop/src/native_menu/items.rs");
+  const source = read("crates/consorsoffice-desktop/src/native_menu/items.rs");
   const table = itemTable(source);
   return [...table.matchAll(/item\(\s*"([^"]+)",\s*"([^"]+)",\s*(?:None|Some\("[^"]+"\)),\s*"(sheet-(?:act|numfmt|paste|cf)):([^"]+)",?\s*\)/g)].map((m) => ({ id: m[1], label: m[2], name: m[3], argument: m[4] }));
 }
@@ -73,7 +73,7 @@ test("each native item clicks the page's menu item that carries its label", asyn
   }
   for (const item of items) {
     for (const dlg of document.querySelectorAll("dialog")) if (dlg.open) dlg.close();
-    assert.equal(document.defaultView.__EASYOFFICE_NATIVE_MENU__(item.id), true, item.id);
+    assert.equal(document.defaultView.__CONSORSOFFICE_NATIVE_MENU__(item.id), true, item.id);
   }
   assert.deepEqual(clicked, items.map((i) => i.id));
 });
@@ -100,13 +100,13 @@ test("the spreadsheet window disables only table and pivot clear items outside a
 
   // Placing Table1 over A1:B2 enables clear-table while active cell is A1; Pivot1 over D1:E2 updates native state too.
   const win = document.defaultView;
-  win.__EASYOFFICE_SHEET_LAYOUT__.setTables("Sheet1", [{ name: "Table1", range: "A1:B2", columns: ["A", "B"] }]);
+  win.__CONSORSOFFICE_SHEET_LAYOUT__.setTables("Sheet1", [{ name: "Table1", range: "A1:B2", columns: ["A", "B"] }]);
   await flushAsyncTurns(6);
   const withTable = reports.at(-1);
   assert.deepEqual(withTable.disabled.filter((id) => ids.includes(id)), ["format:cf-clear-pivot"]);
   assert.equal(document.querySelector('.md-item[data-sheet-cf="clear-table"]').getAttribute("aria-disabled"), "false");
 
-  win.__EASYOFFICE_SHEET_LAYOUT__.setPivots("Sheet1", [{ name: "PivotTable1", sourceSheet: "Sheet1", sourceRange: "A1:B2", location: "A1:B2", fieldNames: ["A", "B"], rowFields: [0] }]);
+  win.__CONSORSOFFICE_SHEET_LAYOUT__.setPivots("Sheet1", [{ name: "PivotTable1", sourceSheet: "Sheet1", sourceRange: "A1:B2", location: "A1:B2", fieldNames: ["A", "B"], rowFields: [0] }]);
   await flushAsyncTurns(6);
   const withBoth = reports.at(-1);
   assert.deepEqual(withBoth.disabled.filter((id) => ids.includes(id)), []);

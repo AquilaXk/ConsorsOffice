@@ -21,8 +21,8 @@ const fixtureFile = (name) => makeFile(name, enc.encode("EOFIXTURE:" + JSON.stri
 
 async function createConverterHarness(options = {}) {
   const { sandbox } = await createWebUiDom();
-  const cat = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "DOC",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -94,7 +94,7 @@ test("resolveConverterInput: chosen file, then the open HWP document, then the e
   const hwpSource = { baseName: "열린문서", size: 4, format: "hwpx", fields: { fileName: "열린문서.hwpx", sourceBase64: "BBBB" } };
   let chosen = fileSource;
   let hwp = hwpSource;
-  const tools = host.__EASYOFFICE_CREATE_WORKSPACE_TOOLS__(
+  const tools = host.__CONSORSOFFICE_CREATE_WORKSPACE_TOOLS__(
     {
       document, URL, invokeIpc: async () => ({}), getActiveModule: () => "CONV",
       docTabStore: {}, sheetDataStore: {}, slideDeckState: [],
@@ -130,7 +130,7 @@ test("opening a file in the embedded HWP editor selects its format as the conver
   const { host, document } = await createWebUiDom();
   const select = document.getElementById("conv-src-fmt");
   let result = { ok: true, module: "HWP", format: "hwtx" };
-  const fileOpen = host.__EASYOFFICE_CREATE_FILE_OPEN__({
+  const fileOpen = host.__CONSORSOFFICE_CREATE_FILE_OPEN__({
     document, invokeIpc: async () => ({}), getActiveModule: () => "HWP",
     getHwpSession: () => ({ openFromBytes: async () => result }),
   });
@@ -171,7 +171,7 @@ test("saving the PDF Studio sends rotation, watermark and stamp as page fields, 
 
 test("Ctrl+S in the converter shows why the source could not be read instead of failing silently", async () => {
   const { host, document } = await createWebUiDom();
-  const tools = host.__EASYOFFICE_CREATE_WORKSPACE_TOOLS__(
+  const tools = host.__CONSORSOFFICE_CREATE_WORKSPACE_TOOLS__(
     {
       document, URL, invokeIpc: async () => ({}), getActiveModule: () => "CONV",
       docTabStore: {}, sheetDataStore: {}, slideDeckState: [],

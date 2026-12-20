@@ -20,7 +20,7 @@ async function openModule(mod, platform = "Win32") {
 async function openPages(content = [p("가나다라")], win = "w-pd492-pages") {
   const h = await createRunHarness(content);
   h.editor.dataset.eoDocFlavor = "pages";
-  h.document.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+  h.document.defaultView.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
   await flushAsyncTurns(10);
   return h;
 }
@@ -114,7 +114,7 @@ test("PD-492 P1-2: no duplicate visible shortcuts per window, zoom Ctrl++ label 
       const h = await openModule(mod === "PAGES" ? "DOC" : mod, platform);
       if (mod === "PAGES") {
         byId(h.document, "doc-editor").dataset.eoDocFlavor = "pages";
-        h.document.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+        h.document.defaultView.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
         await flushAsyncTurns(6);
       }
       const counts = new Map();
@@ -132,7 +132,7 @@ test("PD-492 P1-2: no duplicate visible shortcuts per window, zoom Ctrl++ label 
   }
 
   // Native menu accelerator omits view:zoom-in for DOC/PAGES/HWP so Cmd+= does not intercept subscript.
-  const nativeMenuRs = read("crates/easyoffice-desktop/src/native_menu.rs");
+  const nativeMenuRs = read("crates/consorsoffice-desktop/src/native_menu.rs");
   assert.match(nativeMenuRs, /MenuKind::Doc\s*\|\s*MenuKind::Pages\s*\|\s*MenuKind::Hwp[\s\S]{0,120}"view:zoom-in"/);
 
   // Sheet initial tab wording is Sheet1.
@@ -155,7 +155,7 @@ test("PD-492 P1-2: no duplicate visible shortcuts per window, zoom Ctrl++ label 
 
   switchModule(docH.document, "HWP");
   await flushAsyncTurns(6);
-  docH.host.__EASYOFFICE_DOC_STATUS_TEXT__.render({
+  docH.host.__CONSORSOFFICE_DOC_STATUS_TEXT__.render({
     document: docH.document, module: "HWP", current: 1, total: 1, insertMode: "삽입",
   });
   assert.match(byId(docH.document, "status-studio-pos").textContent, /1\/1 쪽\s+1단/);
@@ -210,13 +210,13 @@ test("PD-492 P1-2: no duplicate visible shortcuts per window, zoom Ctrl++ label 
   assert.equal(subRes.reachedRoot, false, "Ctrl+= is stopped inside DOC editor before reaching document");
   assert.ok(keyH.editor.querySelector('[data-eo-subscript="true"]'), "Ctrl+= applies subscript inside DOC editor");
 
-  const zoomBefore = Number(keyH.host.__EASYOFFICE_ZOOM__?.current?.() || 100);
+  const zoomBefore = Number(keyH.host.__CONSORSOFFICE_ZOOM__?.current?.() || 100);
   const zoomLabelBefore = byId(kd, "status-zoom-label").textContent;
   const numAddRes = fireKey({ code: "NumpadAdd", key: "+" });
   await flushAsyncTurns(6);
   assert.equal(numAddRes.reachedRoot, true, "Numpad Ctrl++ bubbles out of DOC editor");
   assert.equal(numAddRes.prevented, true, "workspace zoom-in handles bubbled Numpad Ctrl++");
-  assert.equal(Number(keyH.host.__EASYOFFICE_ZOOM__?.current?.() || 100) > zoomBefore, true, "Numpad Ctrl++ zooms in");
+  assert.equal(Number(keyH.host.__CONSORSOFFICE_ZOOM__?.current?.() || 100) > zoomBefore, true, "Numpad Ctrl++ zooms in");
   assert.notEqual(byId(kd, "status-zoom-label").textContent, zoomLabelBefore, "status-zoom-label updates on Numpad Ctrl++");
   assert.equal(keyH.editor.querySelector('[data-eo-superscript="true"]'), null, "Numpad Ctrl++ does not toggle superscript");
 
@@ -463,14 +463,14 @@ test("PD-526: the Pages inspector and the review pane dock in separate tracks wi
   assert.equal(document.documentElement.style.getPropertyValue("--doc-side-width"), "260px");
 
   h.editor.dataset.eoTrackChanges = "true";
-  h.host.__EASYOFFICE_DOC_NOTES_API__.syncAll();
+  h.host.__CONSORSOFFICE_DOC_NOTES_API__.syncAll();
   await flushAsyncTurns(8);
   assert.equal(pane.hidden, false, "the review pane opens beside the inspector when tracking is on");
   assert.equal(inspector.hidden, false);
   assert.equal(document.documentElement.getAttribute("data-eo-right-dock-dense"), "true");
   assert.equal(document.documentElement.style.getPropertyValue("--doc-side-width"), "220px");
 
-  const css = read("crates/easyoffice-app/ui/content.css");
+  const css = read("crates/consorsoffice-app/ui/content.css");
   assert.match(
     css,
     /\.doc-studio-grid:has\(> #doc-review-pane:not\(\[hidden\]\)\):has\(> #pages-inspector:not\(\[hidden\]\)\)\s*\{[^}]*var\(--doc-side-width, 260px\) var\(--doc-side-width, 260px\);/,

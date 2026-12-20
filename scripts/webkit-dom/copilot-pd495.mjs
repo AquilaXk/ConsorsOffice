@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import path from "node:path";
 
 async function setTheme(page, mode) {
-  await page.evaluate((m) => window.__EASYOFFICE_THEME__?.setMode?.(m), mode);
+  await page.evaluate((m) => window.__CONSORSOFFICE_THEME__?.setMode?.(m), mode);
   await page.waitForFunction((m) => document.documentElement.dataset.themeEffective === m, mode);
 }
 

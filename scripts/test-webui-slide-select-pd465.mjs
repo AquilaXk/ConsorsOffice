@@ -15,7 +15,7 @@ async function openSlide() {
 
 const byText = (x, y) => x.localeCompare(y);
 const $ = (document, id) => document.getElementById(id);
-const run = (h, name) => h.host.__EASYOFFICE_SLIDE_RUN_ACT__(name);
+const run = (h, name) => h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__(name);
 const status = (h) => $(h.document, "status-command-feedback").textContent;
 const item = (document, name) => {
   const found = document.querySelector(`#menu-bar [data-slide-act="${name}"]`);
@@ -36,7 +36,7 @@ test("the 편집 menu carries 선택 with 모두 선택, 개체 선택 and 선�
 
 test("모두 선택 selects every shown object and not a hidden one; an empty slide says so", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   canvas.clearSelection();
   assert.equal(run(h, "select-all"), true);
   assert.match(status(h), /선택할 개체가 없습니다/);
@@ -53,7 +53,7 @@ test("모두 선택 selects every shown object and not a hidden one; an empty sl
 
 test("Ctrl+A on the stage selects all objects; in a text field it is left alone", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   add(canvas);
   add(canvas, { y: 120 });
   canvas.clearSelection();
@@ -90,7 +90,7 @@ test("개체 선택 is a switch: it checks the item, turns off by itself on Esc 
 
 test("the rubber band takes the objects it encloses whole", async () => {
   const h = await openSlide();
-  const { enclosed } = h.host.__EASYOFFICE_SLIDE_SELECT_OBJECTS_RULES__;
+  const { enclosed } = h.host.__CONSORSOFFICE_SLIDE_SELECT_OBJECTS_RULES__;
   const items = [
     { id: "in", rect: { left: 10, top: 10, right: 50, bottom: 50 } },
     { id: "edge", rect: { left: 0, top: 0, right: 100, bottom: 100 } },
@@ -106,7 +106,7 @@ test("the rubber band takes the objects it encloses whole", async () => {
 
 test("a band drawn on the stage in 개체 선택 selects the objects and leaves the mode on", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   add(canvas);
   add(canvas, { y: 140 });
   const [a, b] = canvas.getElements().map((e) => e.id);
@@ -134,7 +134,7 @@ test("a band drawn on the stage in 개체 선택 selects the objects and leaves 
 
 test("closeAll or Escape during an active rubber-band drag removes the marquee and detaches listeners", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   add(canvas);
   const [a] = canvas.getElements().map((e) => e.id);
   const box = $(h.document, "slide-stage-box");

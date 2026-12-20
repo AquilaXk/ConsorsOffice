@@ -22,8 +22,8 @@ async function open({ run }) {
         seen.push(parsed);
         if (parsed.action === "copilot_run") return run(parsed, seen);
       }
-      const cat = harness.sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-      const offline = harness.sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+      const cat = harness.sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+      const offline = harness.sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
         getActiveModule: () => "DOC",
         ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
         ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -58,8 +58,8 @@ const toolThenAnswer = (_, seen) => (seen.filter((r) => r.action === "copilot_ru
 
 test("relativeTime reads in Korean from the clock: 지금, 분, 시간, 일", () => {
   const env = {};
-  loadUiModule(fileURLToPath(new URL("../crates/easyoffice-app/ui/copilot-thread-view.js", import.meta.url)), env);
-  const { relativeTime } = env.__EASYOFFICE_COPILOT_THREAD_VIEW__;
+  loadUiModule(fileURLToPath(new URL("../crates/consorsoffice-app/ui/copilot-thread-view.js", import.meta.url)), env);
+  const { relativeTime } = env.__CONSORSOFFICE_COPILOT_THREAD_VIEW__;
   const now = 1_700_000_000_000;
   assert.equal(relativeTime(now - 10_000, now), "지금");
   assert.equal(relativeTime(now - 120_000, now), "2분 전");
@@ -69,8 +69,8 @@ test("relativeTime reads in Korean from the clock: 지금, 분, 시간, 일", ()
 
 test("step labels name the read in Korean with numbers and ranges only, and fall back for an unknown tool", () => {
   const env = {};
-  loadUiModule(fileURLToPath(new URL("../crates/easyoffice-app/ui/copilot-step-labels.js", import.meta.url)), env);
-  const { describeToolCall, FALLBACK } = env.__EASYOFFICE_COPILOT_STEP_LABELS__;
+  loadUiModule(fileURLToPath(new URL("../crates/consorsoffice-app/ui/copilot-step-labels.js", import.meta.url)), env);
+  const { describeToolCall, FALLBACK } = env.__CONSORSOFFICE_COPILOT_STEP_LABELS__;
   assert.equal(describeToolCall({ name: "read_doc_blocks", startIndex: 0, endIndex: 2 }), "문단 1~3 읽음");
   assert.equal(describeToolCall({ name: "read_doc_blocks", startIndex: 4, count: 3 }), "문단 5~7 읽음");
   assert.equal(describeToolCall({ name: "read_hwp_paragraphs", startIndex: 9, endIndex: 9 }), "문단 10 읽음");
@@ -180,8 +180,8 @@ test("다시 생성 after 싫어요 carries the rating of the answer it replaces
 
 test("feedback tags follow the rating and the note is empty without a rating", () => {
   const env = {};
-  loadUiModule(fileURLToPath(new URL("../crates/easyoffice-app/ui/copilot-feedback.js", import.meta.url)), env);
-  const f = env.__EASYOFFICE_COPILOT_FEEDBACK__;
+  loadUiModule(fileURLToPath(new URL("../crates/consorsoffice-app/ui/copilot-feedback.js", import.meta.url)), env);
+  const f = env.__CONSORSOFFICE_COPILOT_FEEDBACK__;
   assert.deepEqual(f.getTagsForRating("up"), []);
   assert.equal(f.getTagsForRating("down").length, 4);
   const msg = {};
@@ -201,9 +201,9 @@ test("feedback tags follow the rating and the note is empty without a rating", (
 
 test("the rating line leaves room under the byte cap of the question", () => {
   const env = {};
-  loadUiModule(fileURLToPath(new URL("../crates/easyoffice-app/ui/copilot-text.js", import.meta.url)), env);
-  loadUiModule(fileURLToPath(new URL("../crates/easyoffice-app/ui/copilot-context-compact.js", import.meta.url)), env);
-  const { withFeedbackNote } = env.__EASYOFFICE_COPILOT_CONTEXT_COMPACT__;
+  loadUiModule(fileURLToPath(new URL("../crates/consorsoffice-app/ui/copilot-text.js", import.meta.url)), env);
+  loadUiModule(fileURLToPath(new URL("../crates/consorsoffice-app/ui/copilot-context-compact.js", import.meta.url)), env);
+  const { withFeedbackNote } = env.__CONSORSOFFICE_COPILOT_CONTEXT_COMPACT__;
   const note = "[직전 답변 평가: 싫어요 - 너무 김]";
   const out = withFeedbackNote("가".repeat(10000), note, 16384);
   assert.ok(Buffer.byteLength(out) <= 16384);
@@ -274,7 +274,7 @@ test("the header menu opens with 새 대화 and 모델 설정, and 새 대화 em
 });
 
 test("copilot.css uses only --copilot-* tokens that tokens.css defines, and tokens.css defines none that copilot.css leaves unused", () => {
-  const ui = (name) => readText(fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url)));
+  const ui = (name) => readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url)));
   const css = ui("copilot.css").replace(/\/\*[\s\S]*?\*\//g, "");
   const tokens = ui("tokens.css").replace(/\/\*[\s\S]*?\*\//g, "");
   const defined = new Set([...tokens.matchAll(/^\s*(--copilot-[\w-]+)\s*:/gm)].map((m) => m[1]));

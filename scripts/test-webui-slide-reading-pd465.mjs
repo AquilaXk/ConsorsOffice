@@ -22,7 +22,7 @@ async function openSlide(slides = 3) {
 }
 
 const $ = (document, id) => document.getElementById(id);
-const run = (h, name) => h.host.__EASYOFFICE_SLIDE_RUN_ACT__(name);
+const run = (h, name) => h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__(name);
 const key = (h, k, over = {}) => h.sandbox.dispatchWindowKeydown({ key: k, target: h.document.body, ...over });
 const overlay = (h) => $(h.document, "slide-show-overlay");
 const counter = (h) => $(h.document, "status-reading-counter").textContent;
@@ -133,7 +133,7 @@ test("메뉴 lists 다음, 이전 and 끝내기, and each one acts", async () =>
 
 test("the view does not move on by its own timing", async () => {
   const h = await openSlide();
-  h.host.__EASYOFFICE_SLIDE_CANVAS__.currentSlide().advanceAfterMs = 1000;
+  h.host.__CONSORSOFFICE_SLIDE_CANVAS__.currentSlide().advanceAfterMs = 1000;
   run(h, "view-reading");
   h.advanceTimers(5000);
   assert.equal(counter(h), "1 / 3");

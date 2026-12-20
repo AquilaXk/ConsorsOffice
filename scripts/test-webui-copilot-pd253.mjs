@@ -5,7 +5,7 @@ import { createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs
 import { REDUCED_MOTION, acceptProposal } from "./test-support/copilot-accept.mjs";
 import { switchModule, createMemoryStorage } from "./test-support/modules.mjs";
 
-const COPILOT_CSS = fs.readFileSync(new URL("../crates/easyoffice-app/ui/copilot.css", import.meta.url), "utf8");
+const COPILOT_CSS = fs.readFileSync(new URL("../crates/consorsoffice-app/ui/copilot.css", import.meta.url), "utf8");
 
 function seedSheetCell(document, coord, raw) {
   const td = document.querySelector(`#pane-sheet td[data-cell="${coord}"]`);
@@ -360,8 +360,8 @@ test("모델 설정 대화상자와 하단 모델 선택 메뉴는 회사별 모
           };
         }
       }
-      const cat = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-      const offline = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+      const cat = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+      const offline = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
         getActiveModule: () => "DOC",
         ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
         ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -377,7 +377,7 @@ test("모델 설정 대화상자와 하단 모델 선택 메뉴는 회사별 모
   userClick(document.getElementById("btn-copilot-toggle"));
 
   // 0. Zero hardcoded model arrays in catalog; only 3 reasoning effort tiers (낮음 / 보통 / 높음, no '없음'/'끄기')
-  const catalog = sandbox.__EASYOFFICE_COPILOT_CATALOG__;
+  const catalog = sandbox.__CONSORSOFFICE_COPILOT_CATALOG__;
   for (const prov of catalog.PROVIDERS) {
     assert.equal(prov.models, undefined, `provider ${prov.id} must not hardcode static models`);
     assert.equal(prov.defaultModel, undefined, `provider ${prov.id} must not hardcode defaultModel`);
@@ -533,8 +533,8 @@ test("상한 초과 및 허용되지 않은 작업 페이로드는 Fail-Closed�
       if (command === "run_smart_assistant" && stubResponse) {
         return stubResponse;
       }
-      const cat = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-      const offline = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+      const cat = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+      const offline = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
         getActiveModule: () => "SHEET",
         ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
         ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -601,8 +601,8 @@ test("엔드포인트 주소를 바꾸고 새 키를 넣지 않으면 저장된 
           return { status: "ok", provider: "remote_https", live: true, models: [{ id: "m1", name: "m1", contextWindow: 8000, supportsReasoning: false }] };
         }
       }
-      const cat = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-      const offline = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+      const cat = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+      const offline = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
         getActiveModule: () => "DOC",
         ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
         ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -663,8 +663,8 @@ test("작업 목록 중간에서 실패하면 앞서 한 문서 변경을 되돌
     matchMedia: REDUCED_MOTION,
     testIpc: async (command, payload) => {
       if (command === "run_smart_assistant" && stubResponse) return stubResponse;
-      const cat = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-      const offline = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+      const cat = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+      const offline = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
         getActiveModule: () => "DOC",
         ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
         ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,

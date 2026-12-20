@@ -648,7 +648,7 @@ test("the editor menu, the registry and the native bar carry the new commands in
   assert.match(main, /registry\.registerAll\(\[horizontalRulerCommand, verticalRulerCommand\]\);\n[\s\S]*?initRulers\(\);/);
   const pipeline = readText(path.join(REPO, "apps/hwp-studio/src/embed/open-pipeline.ts"));
   assert.ok(pipeline.indexOf("refreshCodeFields(codeEngine, new Date(), wasm.fileName)") < pipeline.indexOf("await getCanvasView()?.loadDocument()"), "the date codes are written again before the first page is drawn");
-  const nativeJs = readText(path.join(REPO, "crates/easyoffice-app/ui/native-menu-hwp.js"));
+  const nativeJs = readText(path.join(REPO, "crates/consorsoffice-app/ui/native-menu-hwp.js"));
   for (const [id, command] of [
     ["view:h-ruler", "view:h-ruler"], ["view:v-ruler", "view:v-ruler"], ["insert:date-string", "insert:date-string"],
     ["insert:date-code", "insert:date-code"], ["insert:date-format", "insert:date-format"], ["format:outline-shape", "format:outline-shape"],
@@ -657,10 +657,10 @@ test("the editor menu, the registry and the native bar carry the new commands in
     assert.ok(nativeJs.includes(`"${id}": "${command}"`), `${id} runs ${command}`);
     assert.match(nativeJs, new RegExp(`EDITOR_ONLY_IDS[\\s\\S]*"${id}"`));
   }
-  const layout = readText(path.join(REPO, "crates/easyoffice-desktop/src/native_menu/layout/hwp.rs"));
+  const layout = readText(path.join(REPO, "crates/consorsoffice-desktop/src/native_menu/layout/hwp.rs"));
   assert.match(layout, /title: "날짜\/시간\/파일 이름"/);
   assert.match(layout, /title: "문서 창"/);
-  const items = readText(path.join(REPO, "crates/easyoffice-desktop/src/native_menu/items_hwp.rs"));
+  const items = readText(path.join(REPO, "crates/consorsoffice-desktop/src/native_menu/items_hwp.rs"));
   for (const label of ["가로 눈금자", "세로 눈금자", "날짜/시간 문자열", "날짜/시간 코드", "날짜/시간 형식", "개요 번호 모양", "표 붙이기", "정렬"]) {
     assert.ok(items.includes(`"${label}"`), label);
   }

@@ -201,7 +201,7 @@ export const docP1Pd492Steps = [
     await page.evaluate(() => {
       document.getElementById("app").dataset.docFlavor = "pages";
       document.getElementById("doc-editor").dataset.eoDocFlavor = "pages";
-      window.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+      window.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
     });
     await page.waitForSelector("#pages-format-sidebar:not([hidden])");
 

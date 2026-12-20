@@ -8,8 +8,8 @@ import { styleRules } from "./design-guard.mjs";
 // with a 4px gap (replacing inline whitespace, all controls share one top), and the notes master size stepper
 // gets the 24px frame outside a dialog.
 
-const toolbar = readText(fileURLToPath(new URL("../crates/easyoffice-app/ui/toolbar.css", import.meta.url)));
-const content = readText(fileURLToPath(new URL("../crates/easyoffice-app/ui/content.css", import.meta.url)));
+const toolbar = readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/toolbar.css", import.meta.url)));
+const content = readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/content.css", import.meta.url)));
 const declaration = (css, selector, property) => {
   const rules = styleRules(css).filter((rule) => rule.selector === selector);
   for (const rule of rules) {

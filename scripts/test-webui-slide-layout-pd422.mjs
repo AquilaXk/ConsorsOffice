@@ -68,7 +68,7 @@ test("슬라이드 ▸ 레이아웃 submenu switches only the active slide layou
 test("ribbon-catalog MODULE_SPECS uses short module labels without verbose prose", async () => {
   const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-ribbon-specs-pd422" });
   await flushAsyncTurns(6);
-  const specs = h.host.__EASYOFFICE_RIBBON_CATALOG__.MODULE_SPECS;
+  const specs = h.host.__CONSORSOFFICE_RIBBON_CATALOG__.MODULE_SPECS;
   for (const [k, v] of Object.entries(specs)) {
     assert.ok(typeof v === "string" && v.length > 0 && v.length <= 12, `${k}: ${v}`);
     assert.ok(!v.includes("("), `${k} should not include parenthetical extension prose: ${v}`);

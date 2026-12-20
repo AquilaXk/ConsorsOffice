@@ -71,7 +71,7 @@ test("Pages: paragraph pagination 3 properties serialize into structured save pa
   p.dataset.eoWidow = "1";
   editor.replaceChildren(p);
 
-  const payload = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor);
+  const payload = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor);
   assert.equal(payload[0].keepNext, true);
   assert.equal(payload[0].keepLines, true);
   assert.equal(payload[0].widowControl, true);
@@ -80,9 +80,9 @@ test("Pages: paragraph pagination 3 properties serialize into structured save pa
 test("Slide: shape effects (reflection, glow, softEdge, bevel) apply via dialog, render to DOM, and reject invalid bevel", async () => {
   const h = await openSlide("w-pd488-sfx");
   const d = h.document;
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
-  const fx = h.host.__EASYOFFICE_SLIDE_FX__;
-  const run = (act) => h.host.__EASYOFFICE_SLIDE_RUN_ACT__(act);
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
+  const fx = h.host.__CONSORSOFFICE_SLIDE_FX__;
+  const run = (act) => h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__(act);
 
   const added = canvas.addElement({ kind: "shape", shapeType: "roundRect", x: 60, y: 60, w: 140, h: 80, text: "효과 도형" });
   canvas.setSelectedIds([added.id]);
@@ -123,9 +123,9 @@ test("Slide: shape effects (reflection, glow, softEdge, bevel) apply via dialog,
 test("Slide: color emphasis animation, extended effects, and 8 new transitions roundtrip through UI", async () => {
   const h = await openSlide("w-pd488-anim");
   const d = h.document;
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
-  const run = (act) => h.host.__EASYOFFICE_SLIDE_RUN_ACT__(act);
-  const effects = h.host.__EASYOFFICE_SLIDE_SHOW_EFFECTS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
+  const run = (act) => h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__(act);
+  const effects = h.host.__CONSORSOFFICE_SLIDE_SHOW_EFFECTS__;
 
   const box = canvas.addElement({ kind: "shape", shapeType: "rect", x: 60, y: 60, w: 140, h: 80, text: "애니 대상" });
   canvas.setSelectedIds([box.id]);
@@ -144,7 +144,7 @@ test("Slide: color emphasis animation, extended effects, and 8 new transitions r
   assert.equal(kf[1].outline, "3px solid #E11D48");
 
   // New transitions normalize cleanly.
-  const codec = h.host.__EASYOFFICE_SLIDE_CANVAS_CODEC__;
+  const codec = h.host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__;
   for (const tr of ["blinds", "checker", "comb", "clock", "wedge", "shape", "dissolve", "newsflash"]) {
     assert.equal(codec.normalizeTransition(tr), tr);
   }
@@ -153,8 +153,8 @@ test("Slide: color emphasis animation, extended effects, and 8 new transitions r
 test("Slide: Selection pane opens non-modally with Alt+F10, renames and hides groups", async () => {
   const h = await openSlide("w-pd488-sel");
   const d = h.document;
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
-  const run = (act) => h.host.__EASYOFFICE_SLIDE_RUN_ACT__(act);
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
+  const run = (act) => h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__(act);
 
   const a = canvas.addElement({ kind: "shape", shapeType: "rect", x: 40, y: 40, w: 120, h: 70, text: "A" });
   const b = canvas.addElement({ kind: "shape", shapeType: "ellipse", x: 200, y: 40, w: 120, h: 70, text: "B" });
@@ -184,11 +184,11 @@ test("Slide: Selection pane opens non-modally with Alt+F10, renames and hides gr
 test("Slide: Comments pane renders stage pins, updates position, and propagates with Grayscale/BW to Print", async () => {
   const h = await openSlide("w-pd488-comm");
   const d = h.document;
-  const run = (act) => h.host.__EASYOFFICE_SLIDE_RUN_ACT__(act);
+  const run = (act) => h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__(act);
 
-  assert.equal(h.host.__EASYOFFICE_SLIDE_STUDIO__?.addComment?.("위치 있는 메모") ?? true, true);
+  assert.equal(h.host.__CONSORSOFFICE_SLIDE_STUDIO__?.addComment?.("위치 있는 메모") ?? true, true);
   // Also test directly via slideDeckState + comments-show.
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   const slide = canvas.currentSlide();
   slide.comments = [{ author: "리뷰어", text: "인쇄 메모 확인", date: "2026-12-14T09:00:00", xPt: 120, yPt: 80 }];
   assert.equal(run("comments-show"), true);
@@ -210,7 +210,7 @@ test("Slide: Comments pane renders stage pins, updates position, and propagates 
 
   // Grayscale view mode propagates to print preview pages and includes comment strip.
   assert.equal(run("view-color:grayscale"), true);
-  const preview = await h.host.__EASYOFFICE_OFFICE_PRINT__.buildPreview();
+  const preview = await h.host.__CONSORSOFFICE_OFFICE_PRINT__.buildPreview();
   assert.equal(preview.pages[0].dataset.colorView, "grayscale");
   assert.ok(preview.pages[0].querySelector(".eo-print-slide-comments"), "print page includes comment strip");
   assert.ok(preview.pages[0].querySelector(".slide-comment-pin"), "print stage includes comment pin");
@@ -219,8 +219,8 @@ test("Slide: Comments pane renders stage pins, updates position, and propagates 
 test("Slide: Handout Master and Notes Master interactive editing views persist settings and close on Escape", async () => {
   const h = await openSlide("w-pd488-master");
   const d = h.document;
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
-  const run = (act) => h.host.__EASYOFFICE_SLIDE_RUN_ACT__(act);
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
+  const run = (act) => h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__(act);
 
   assert.equal(run("handout-master"), true);
   assert.equal($(d, "slide-master-view-panel").hidden, false);
@@ -230,7 +230,7 @@ test("Slide: Handout Master and Notes Master interactive editing views persist s
   cnt.value = "4";
   cnt.dispatchEvent({ type: "change", target: cnt });
   assert.equal(canvas.currentSlide().handoutMaster.slidesPerPage, 4);
-  assert.equal(h.host.__EASYOFFICE_SLIDE_HANDOUT__.layout(), "handout4");
+  assert.equal(h.host.__CONSORSOFFICE_SLIDE_HANDOUT__.layout(), "handout4");
 
   assert.equal(run("notes-master"), true);
   assert.equal($(d, "slide-master-view-panel").dataset.masterMode, "notes");
@@ -281,8 +281,8 @@ test("Pages: object Format tab edits .eo-textbox in EMU without crashing and upd
 test("Slide: docked panes close on Escape, do not stack, report accurate visibility, and master views reflect in print", async () => {
   const h = await openSlide("w-pd488-panes");
   const d = h.document;
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
-  const run = (act) => h.host.__EASYOFFICE_SLIDE_RUN_ACT__(act);
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
+  const run = (act) => h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__(act);
 
   const shape = canvas.addElement({ kind: "shape", shapeType: "rect", x: 50, y: 50, w: 100, h: 60, text: "대상" });
   canvas.setSelectedIds([shape.id]);
@@ -335,8 +335,8 @@ test("Slide: docked panes close on Escape, do not stack, report accurate visibil
 
   // Print preview in notes mode applies notesMaster landscape, background, and font styles.
   slide.notes = "발표자 메모 본문";
-  h.host.__EASYOFFICE_SLIDE_HANDOUT__.setLayout("notes");
-  const preview = await h.host.__EASYOFFICE_OFFICE_PRINT__.buildPreview();
+  h.host.__CONSORSOFFICE_SLIDE_HANDOUT__.setLayout("notes");
+  const preview = await h.host.__CONSORSOFFICE_OFFICE_PRINT__.buildPreview();
   assert.equal(preview.pages[0].dataset.orientation, "landscape");
   assert.match(preview.pages[0].style.backgroundColor, /eff6ff|239,\s*246,\s*255/i);
   const notesEl = preview.pages[0].querySelector(".eo-print-handout-notes");
@@ -462,7 +462,7 @@ test("Pages: Shape tab preserves transparent .eo-textbox fill on resize/stroke e
 test("Slide: Escape does not close background master view or docked panes while a foreground modal dialog is open, nor when inactive module", async () => {
   const h = await openSlide("w-pd488-esc-order");
   const d = h.document;
-  const run = (act) => h.host.__EASYOFFICE_SLIDE_RUN_ACT__(act);
+  const run = (act) => h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__(act);
 
   // 1) Notes master + foreground #slide-footer-dialog: Escape must NOT close notes master while footer modal is open.
   assert.equal(run("notes-master"), true);
@@ -508,8 +508,8 @@ test("Slide: Escape does not close background master view or docked panes while 
 test("Slide: opening Handout/Notes master from Sorter or Outline closes active view cleanly, and Selection pane syncs on slide switch/delete/undo", async () => {
   const h = await openSlide("w-pd488-views-sync");
   const d = h.document;
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
-  const run = (act) => h.host.__EASYOFFICE_SLIDE_RUN_ACT__(act);
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
+  const run = (act) => h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__(act);
 
   // 1) Sorter -> Handout master must hide #slide-sorter (no overlap).
   assert.equal(run("view-sorter"), true);
@@ -617,8 +617,8 @@ test("Pages & Slide regressions: shape state isolation, empty/zero numeric guard
   // 2) Slide: docked side panes do not block native menu commands; foreground modals still do; notes master + Alt+F10 Escape order.
   const hs = await openSlide("w-pd488-native-docked");
   const sd = hs.document;
-  const run = (act) => hs.host.__EASYOFFICE_SLIDE_RUN_ACT__(act);
-  const menuTable = hs.host.__EASYOFFICE_NATIVE_MENU_TABLE__;
+  const run = (act) => hs.host.__CONSORSOFFICE_SLIDE_RUN_ACT__(act);
+  const menuTable = hs.host.__CONSORSOFFICE_NATIVE_MENU_TABLE__;
   const paletteModal = $(sd, "cmd-palette-modal");
 
   assert.equal(run("select-pane"), true);

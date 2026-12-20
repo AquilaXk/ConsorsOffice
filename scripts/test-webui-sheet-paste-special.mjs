@@ -108,7 +108,7 @@ test("Ctrl+Alt+V, the native bar item and the command search open the same dialo
   key(a1, "v", { ctrlKey: true, altKey: true });
   assert.equal(dialog(document).open, true, "the key");
   dialog(document).close();
-  assert.equal(document.defaultView.__EASYOFFICE_NATIVE_MENU__("edit:paste-special"), true);
+  assert.equal(document.defaultView.__CONSORSOFFICE_NATIVE_MENU__("edit:paste-special"), true);
   assert.equal(dialog(document).open, true, "the native item");
   dialog(document).close();
   h.userClick(document.getElementById("btn-command-palette"));
@@ -228,7 +228,7 @@ test("text from outside brings content only: 서식 and 열 너비 have nothing 
 test("a paste that cuts through a merged range is refused and changes nothing; one that holds it is not", async () => {
   const h = await open();
   const { document } = h;
-  const layout = document.defaultView.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = document.defaultView.__CONSORSOFFICE_SHEET_LAYOUT__;
   layout.addMerge("붙여넣기", 8, 2, 9, 2);
   await select(document, "A1", [["ArrowRight", 1], ["ArrowDown", 1]]);
   copy(document);
@@ -244,7 +244,7 @@ test("a paste that cuts through a merged range is refused and changes nothing; o
 test("rows an auto filter hides are not copied", async () => {
   const h = await open();
   const { document } = h;
-  document.defaultView.__EASYOFFICE_SHEET_LAYOUT__.setFilter("붙여넣기", { range: { r1: 1, c1: 1, r2: 2, c2: 3 }, columns: [], hidden: [[2, 2]] });
+  document.defaultView.__CONSORSOFFICE_SHEET_LAYOUT__.setFilter("붙여넣기", { range: { r1: 1, c1: 1, r2: 2, c2: 3 }, columns: [], hidden: [[2, 2]] });
   await select(document, "A1", [["ArrowDown", 1]]);
   assert.equal(copy(document), "10\n다", "row 2 is filtered out");
   await select(document, "A5");
@@ -264,7 +264,7 @@ test("one copied cell fills the larger selection it is pasted into, each copy wi
 });
 
 test("the dialog is 360px wide with the label column of the cell format dialog, and its open list is not cut by the dialog", () => {
-  const css = readText(fileURLToPath(new URL("../crates/easyoffice-app/ui/shell.css", import.meta.url)));
+  const css = readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/shell.css", import.meta.url)));
   assert.match(css, /#sheet-paste-dialog \{ width: min\(360px, calc\(100vw - 32px\)\); overflow: visible; \}/);
   assert.match(css, /#sheet-numfmt-dialog \.dialog-label, #sheet-paste-dialog \.dialog-label \{ width: 70px;/);
 });

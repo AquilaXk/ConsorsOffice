@@ -49,8 +49,8 @@ export async function createRunHarness(content, options = {}) {
     ...options,
     testIpc: async (command, payload) => {
       if (command === "convert_document_format") converts.push(JSON.parse(String(payload)));
-      const cat = harness.sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-      const offline = harness.sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+      const cat = harness.sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+      const offline = harness.sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
         getActiveModule: () => "DOC",
         ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
         ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -66,7 +66,7 @@ export async function createRunHarness(content, options = {}) {
   editor.replaceChildren();
   const blocks = (content || []).map((spec) => build(document, editor, spec));
   await flushAsyncTurns(30);
-  return { ...harness, selection, converts, editor, blocks, runs: sandbox.__EASYOFFICE_DOC_RUNS__ };
+  return { ...harness, selection, converts, editor, blocks, runs: sandbox.__CONSORSOFFICE_DOC_RUNS__ };
 }
 
 export const p = (...children) => ({ tag: "p", children });

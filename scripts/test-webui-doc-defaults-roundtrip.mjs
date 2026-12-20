@@ -41,7 +41,7 @@ async function open(name, answer) {
   });
   switchModule(harness.document, "DOC");
   await flushAsyncTurns();
-  const result = await harness.sandbox.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes(name, new TextEncoder().encode("doc"));
+  const result = await harness.sandbox.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes(name, new TextEncoder().encode("doc"));
   await flushAsyncTurns(40);
   assert.equal(result.ok, true);
   const save = async () => {

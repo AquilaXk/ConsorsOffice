@@ -26,8 +26,8 @@
 
 | 구성 | 파일 |
 |---|---|
-| 데스크톱 셸 경로(`#[ignore]` 시험) | `crates/easyoffice-desktop/src/perf_bench.rs` |
-| 엔진 열기·저장·재계산(`#[ignore]`) | `crates/easyoffice-app/src/perf_bench.rs` |
+| 데스크톱 셸 경로(`#[ignore]` 시험) | `crates/consorsoffice-desktop/src/perf_bench.rs` |
+| 엔진 열기·저장·재계산(`#[ignore]`) | `crates/consorsoffice-app/src/perf_bench.rs` |
 | Quick Look 경로(`#[ignore]`) | `apps/quicklook/rust/src/bench_tests.rs` |
 | 실행기(N회, `time -l`, 중앙값) | `scripts/bench-run.mjs`, `scripts/bench-support.mjs` |
 | 프로파일(`sample` + 상위 함수) | `scripts/bench-profile.mjs` |
@@ -237,7 +237,7 @@ node scripts/bench-profile.mjs --suite desktop --case pdf_doc --input <hwp> --re
 
 참고(상위 10에 못 든 것):
 
-- 시트 `set_cell`의 수식 컴파일(`easyoffice-sheet/src/parser.rs:867` `compile_formula_expr`)이 50,000행 시험의 포함 23.3%, `SheetEngine` 해제(`drop_glue`, `Expr` 트리)가 23.3%다. 사용자에게는 작은 값(50,000행 223 ms)이다.
+- 시트 `set_cell`의 수식 컴파일(`consorsoffice-sheet/src/parser.rs:867` `compile_formula_expr`)이 50,000행 시험의 포함 23.3%, `SheetEngine` 해제(`drop_glue`, `Expr` 트리)가 23.3%다. 사용자에게는 작은 값(50,000행 223 ms)이다.
 - 프로세스당 한 번 드는 글꼴 DB 만들기는 20~30 ms다(`pdf_fonts.rs:40` `build_font_db`, 면을 전부 매핑하는 비용 포함). 콜드 상태(첫 실행)에서 시스템 글꼴 목록을 처음 읽을 때 360 ms까지 본 적이 있다(디스크 캐시 영향, 한 번 관측).
 - 저장·내보내기 단계의 `add_font_fallbacks`(`pdf_font_fallbacks.rs:307`)는 115쪽에 88 ms, 쪽당 약 0.8 ms로 작다.
 
@@ -296,7 +296,7 @@ DOCX·ODT·HWPX 읽기는 이벤트마다 `String`을 만들고 이벤트 전체
 
 ### 4.5 시트 규칙 평가 결과 (PD-171)
 
-시트 하나의 조건부 서식 규칙을 엔진 세션이 평가한다(`crates/easyoffice-sheet/src/rules/`). 셀 모양은 팔레트와 u32 단어 열(base64)로 보내고, 편집 뒤에는 바뀐 셀만 다시 판정해 달라진 셀만 돌려준다.
+시트 하나의 조건부 서식 규칙을 엔진 세션이 평가한다(`crates/consorsoffice-sheet/src/rules/`). 셀 모양은 팔레트와 u32 단어 열(base64)로 보내고, 편집 뒤에는 바뀐 셀만 다시 판정해 달라진 셀만 돌려준다.
 
 측정: 숫자 10만 셀(A1:J10000, 0~999 난수)에 규칙 5개를 모두 같은 범위에 걸고 `rules`로 한 번 설정(전체 평가)한 시간과 응답 바이트, 이어서 무작위 셀 1개를 바꾼 `apply` 30번의 중앙값. 기기 부하가 10~15였고(12코어) 세 번 잰 값의 폭을 적었다. `cargo test -p consorsoffice-app --release --lib -- --ignored --nocapture rules_bench`.
 
@@ -313,7 +313,7 @@ DOCX·ODT·HWPX 읽기는 이벤트마다 `String`을 만들고 이벤트 전체
 
 ### 4.6 열기·저장 응답과 안전 XML 검사 (PD-186)
 
-1~10 MiB 입력으로 열기(`convert_document_format` decode)와 구조화 저장, 시트 세션을 다시 쟀다(`perf_bench.rs`, `EASYOFFICE_BENCH_SCALE`로 입력 크기를 키움). 기기 부하가 5~21이어서(12코어) 전(`092c020`)과 후 바이너리를 번갈아 9번씩 돌린 중앙값을 쓰고, 시간은 CPU 시간과 차이가 10 ms 안이다. 할당 횟수·바이트는 시험 전용 카운팅 할당자(저장소에는 `unsafe`를 두지 않아 커밋하지 않음)의 값이다. 열린 응답 JSON은 전·후가 바이트 단위로 같다(아래 11개 입력을 `cmp`, 스타일·클리핑·경고는 `decode_answer_is_byte_exact_for_documents_workbooks_and_slides`).
+1~10 MiB 입력으로 열기(`convert_document_format` decode)와 구조화 저장, 시트 세션을 다시 쟀다(`perf_bench.rs`, `CONSORSOFFICE_BENCH_SCALE`로 입력 크기를 키움). 기기 부하가 5~21이어서(12코어) 전(`092c020`)과 후 바이너리를 번갈아 9번씩 돌린 중앙값을 쓰고, 시간은 CPU 시간과 차이가 10 ms 안이다. 할당 횟수·바이트는 시험 전용 카운팅 할당자(저장소에는 `unsafe`를 두지 않아 커밋하지 않음)의 값이다. 열린 응답 JSON은 전·후가 바이트 단위로 같다(아래 11개 입력을 `cmp`, 스타일·클리핑·경고는 `decode_answer_is_byte_exact_for_documents_workbooks_and_slides`).
 
 | 입력 | 열기 시간 전 → 후 | 최대 RSS | 할당 횟수 | 할당 바이트 |
 |---|---:|---:|---:|---:|
@@ -360,7 +360,7 @@ DOCX·ODT·HWPX 읽기는 이벤트마다 `String`을 만들고 이벤트 전체
 
 ### 4.7 WebUI 화면 경로 (시트·문서·슬라이드)
 
-엔진이 아닌 `crates/easyoffice-app/ui`의 화면 비용이다. 하네스는 `scripts/bench-webui.mjs`다(헤드리스 브라우저와 실제 엔진 `--serve`, 입력은 CDP 이벤트). 한 줄이 사용자 동작 하나이고, 값은 브라우저가 알려 주는 주 스레드 점유 시간(`busy`), 화면까지 걸린 벽시계(`wall`), 레이아웃·스타일 재계산 횟수와 DOM 노드·JS 힙이다. `--profile`을 주면 동작마다 자기 시간이 큰 함수를 찍는다.
+엔진이 아닌 `crates/consorsoffice-app/ui`의 화면 비용이다. 하네스는 `scripts/bench-webui.mjs`다(헤드리스 브라우저와 실제 엔진 `--serve`, 입력은 CDP 이벤트). 한 줄이 사용자 동작 하나이고, 값은 브라우저가 알려 주는 주 스레드 점유 시간(`busy`), 화면까지 걸린 벽시계(`wall`), 레이아웃·스타일 재계산 횟수와 DOM 노드·JS 힙이다. `--profile`을 주면 동작마다 자기 시간이 큰 함수를 찍는다.
 
 ```bash
 node scripts/bench-webui.mjs --app <consorsoffice-app> --chrome <브라우저> --only sheet --rows 25000 --cols 20
@@ -442,7 +442,7 @@ node scripts/bench-webui.mjs --app <consorsoffice-app> --chrome <브라우저> -
 
 ## 7. `--self-test` 벤치마크 (2026-11-20)
 
-엔진의 결정론적 벤치마크(`crates/easyoffice-app/src/benchmark*.rs`)를 `cargo run -p consorsoffice-app -- --self-test`로 돌린 값이다. 각 스위트는 기준 구현과 최적화 구현을 같은 입력으로 5라운드 교대 실행하고(`bench_rounds=5`) 두 결과가 같은지(`eq=true`)를 먼저 검사한다. 속도 하한은 release에서만 판정한다(PD-082, `benchmark_large.rs`의 `performance_gate`).
+엔진의 결정론적 벤치마크(`crates/consorsoffice-app/src/benchmark*.rs`)를 `cargo run -p consorsoffice-app -- --self-test`로 돌린 값이다. 각 스위트는 기준 구현과 최적화 구현을 같은 입력으로 5라운드 교대 실행하고(`bench_rounds=5`) 두 결과가 같은지(`eq=true`)를 먼저 검사한다. 속도 하한은 release에서만 판정한다(PD-082, `benchmark_large.rs`의 `performance_gate`).
 
 ### 7.1 환경
 
@@ -509,12 +509,12 @@ macOS arm64, release(`lto = "thin"`, `codegen-units = 1`), 기준 커밋 `42d38f
 | 예외·언와인드 표(`__eh_frame` + `__gcc_except_tab`) | 2.9 MB | 0.7 MB |
 | 링크 편집(`__LINKEDIT`, 심볼 표 포함) | 5.4 MB | 1.2 MB |
 
-- 데스크톱의 `__const` 28.9 MB 중 24.7 MB는 임베드한 UI 자산이다. 나머지 약 4 MB는 코드의 정적 표다. `include_bytes!`로 들어가는 자산은 없다. 배포 코드의 `include_str!`도 없다(시험의 소스 계약 검사만 쓴다). UI는 `tauri.conf.json`의 `frontendDist`(`crates/easyoffice-app/ui`)를 `tauri-codegen`이 파일마다 brotli로 눌러 실행 파일에 넣는다. CLI는 `embed-hwp-studio` 기능이 꺼져 있어 편집기 번들이 없다.
+- 데스크톱의 `__const` 28.9 MB 중 24.7 MB는 임베드한 UI 자산이다. 나머지 약 4 MB는 코드의 정적 표다. `include_bytes!`로 들어가는 자산은 없다. 배포 코드의 `include_str!`도 없다(시험의 소스 계약 검사만 쓴다). UI는 `tauri.conf.json`의 `frontendDist`(`crates/consorsoffice-app/ui`)를 `tauri-codegen`이 파일마다 brotli로 눌러 실행 파일에 넣는다. CLI는 `embed-hwp-studio` 기능이 꺼져 있어 편집기 번들이 없다.
 - 코드는 평평하다. 가장 큰 함수가 190 KiB(`main::inner` 클로저)이고 그다음부터 76 KiB 이하다. 한 함수를 고쳐서 크게 줄일 곳이 없다.
 - 데스크톱 `.text` 23.7 MiB의 크레이트별 상위: `std` 4.0, `rhwp` 3.8, `consorsoffice_formats` 2.7, `consorsoffice_sheet` 1.3, `tauri` 1.1, `tokio` 0.98, `consorsoffice_app` 0.88, 셸 본체 0.82, `hayro_syntax` 0.50, `zune_jpeg` 0.37 MiB. 나머지 151개 크레이트가 2.1 MiB.
 - `cargo tree -d`의 중복 버전(`base64` 3개, `brotli` 2개, `hashbrown` 2개 등)은 거의 전부 tauri·rhwp 안쪽 의존이고, 이 저장소의 `Cargo.toml`로는 하나로 합칠 수 없다. `image`의 기능은 이미 `default-features = false`이며 `tiff`·`bmp`는 고정한 rhwp가 켠다.
 
-### 8.2 임베드한 UI 자산 (`crates/easyoffice-app/ui`, 235개 파일)
+### 8.2 임베드한 UI 자산 (`crates/consorsoffice-app/ui`, 235개 파일)
 
 | 묶음 | 원본 | brotli 후 | 비고 |
 |---|---|---|---|
@@ -691,8 +691,8 @@ macOS arm64, release(`lto = "thin"`, `codegen-units = 1`), 기준 커밋 `42d38f
 
 | 구성 | 파일 |
 |---|---|
-| 큰 입력 생성(DOCX 1만 문단·책갈피 1,000·`REF` 1,000·구역 20, 시트 5만 행·쪽 나누기 999·인쇄 영역·반복 행, PPTX·ODP 500쪽·쪽마다 개체 12·그룹 3·효과·애니메이션·그림 4장 공유) | `crates/easyoffice-app/src/perf_bench_ooxml.rs`(`bench_generate_inputs`가 `docword-`·`sheetpage-`·`slidesext-large.*`를 씀) |
-| 엔진 사례 `open`·`save`·`sheetpdf` | `crates/easyoffice-app/src/perf_bench.rs`, `scripts/bench-run.mjs`(`--app-bin <시험 실행 파일>`로 빌드 없이 실행) |
+| 큰 입력 생성(DOCX 1만 문단·책갈피 1,000·`REF` 1,000·구역 20, 시트 5만 행·쪽 나누기 999·인쇄 영역·반복 행, PPTX·ODP 500쪽·쪽마다 개체 12·그룹 3·효과·애니메이션·그림 4장 공유) | `crates/consorsoffice-app/src/perf_bench_ooxml.rs`(`bench_generate_inputs`가 `docword-`·`sheetpage-`·`slidesext-large.*`를 씀) |
+| 엔진 사례 `open`·`save`·`sheetpdf` | `crates/consorsoffice-app/src/perf_bench.rs`, `scripts/bench-run.mjs`(`--app-bin <시험 실행 파일>`로 빌드 없이 실행) |
 | 엔진 두 빌드를 번갈아(`open`·`save`·`sheetpdf`, 최소값과 중앙값) | `scripts/bench-ab.mjs` |
 | 시트 UI 모듈(Node, `--base <git ref>`로 전후를 번갈아) | `scripts/bench-ui-paths.mjs` |
 | 문서 필드·책갈피·보드 조회(실제 WebKit·Chromium) | `scripts/bench-ui-dom.mjs`(`EO_PW_DIR`) |

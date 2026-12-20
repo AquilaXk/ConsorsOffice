@@ -290,7 +290,7 @@ export const tempCaptureDir =() => fs.mkdtempSync(path.join(os.tmpdir(), "eo-web
 
 /** The grid density the page draws with (`sheet-grid.js` exposes the constants it shares with the stylesheet tokens). */
 export const sheetGridMetrics = (page) => page.evaluate(() => {
-  const metrics = window.__EASYOFFICE_SHEET_GRID_METRICS__;
+  const metrics = window.__CONSORSOFFICE_SHEET_GRID_METRICS__;
   if (!metrics) throw new Error("sheet grid metrics are not exposed");
   return { rowH: metrics.ROW_H, headH: metrics.HEAD_H, rowHeadW: metrics.ROW_HEAD_W, colW: metrics.DEFAULT_COL_W };
 });
@@ -304,7 +304,7 @@ export const slideStagePoint = (page, modelX, modelY) => page.evaluate(([mx, my]
   const stage = document.getElementById("slide-stage-box");
   const clip = document.querySelector(".slide-main-col");
   if (!stage || !clip) throw new Error("slide stage or column is missing");
-  const size = window.__EASYOFFICE_SLIDE_CANVAS__?.stageSize?.() || { w: 960, h: 540 };
+  const size = window.__CONSORSOFFICE_SLIDE_CANVAS__?.stageSize?.() || { w: 960, h: 540 };
   const sr = stage.getBoundingClientRect();
   const cr = clip.getBoundingClientRect();
   const visible = {

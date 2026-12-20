@@ -46,7 +46,7 @@ async function open() {
       th.dispatchEvent({ type: "mousedown", target: th, shiftKey, button: 0 });
     }
   };
-  const layout = () => harness.host.__EASYOFFICE_SHEET_LAYOUT__;
+  const layout = () => harness.host.__CONSORSOFFICE_SHEET_LAYOUT__;
   return { ...harness, viewport, act, history, selectRows, layout, requests };
 }
 

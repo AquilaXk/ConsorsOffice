@@ -129,7 +129,7 @@ test("서식 병합 makes a heading a paragraph and keeps lists and tables of th
   assert.equal(t.editor.querySelectorAll("ul li").length, 1);
   assert.equal(t.editor.querySelectorAll("table td").length, 1);
   assert.ok(!/c[0-9a-f]{6}/i.test(t.blocks().map(shape).join("")));
-  const model = t.host.__EASYOFFICE_DOC_PASTE_MODEL__;
+  const model = t.host.__CONSORSOFFICE_DOC_PASTE_MODEL__;
   const input = [{ type: "text", tag: "h2", list: null, align: "center", runs: [{ text: "a", fmt: { bold: true, color: "FF0000", size: 40 }, href: null }, { br: true }] }];
   const snapshot = JSON.stringify(input);
   const out = model.mergeFormatting(input);
@@ -357,8 +357,8 @@ function scannedCharacters(run) {
 
 test("the list of formats looks at a hostile HTML of the size limit in linear time (tags with no end, repeated starts)", async () => {
   const t = await openWith({});
-  const special = t.host.__EASYOFFICE_DOC_PASTE_SPECIAL__;
-  const limit = t.host.__EASYOFFICE_DOC_PASTE_MODEL__.LIMITS.MAX_HTML_CHARS;
+  const special = t.host.__CONSORSOFFICE_DOC_PASTE_SPECIAL__;
+  const limit = t.host.__CONSORSOFFICE_DOC_PASTE_MODEL__.LIMITS.MAX_HTML_CHARS;
   const api = { htmlUsable: (found) => Boolean(found.html) && found.html.length <= limit };
   for (const piece of ["<img ", "<img src=", "<img src= ", "src ", "<img " + " ".repeat(64) + "src", "<img src=data:image/png ", "<img>"]) {
     const html = piece.repeat(Math.floor(limit / piece.length));

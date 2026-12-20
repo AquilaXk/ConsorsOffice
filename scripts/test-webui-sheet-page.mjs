@@ -35,8 +35,8 @@ async function open() {
     field(id).value = String(value);
     fire(field(id));
   };
-  const core = host.__EASYOFFICE_SHEET_PAGE_CORE__;
-  const layout = host.__EASYOFFICE_SHEET_LAYOUT__;
+  const core = host.__CONSORSOFFICE_SHEET_PAGE_CORE__;
+  const layout = host.__CONSORSOFFICE_SHEET_LAYOUT__;
   const dialog = document.getElementById("sheet-page-dialog");
   const apply = async () => {
     document.getElementById("btn-sheet-page-apply").click();
@@ -191,6 +191,6 @@ test("the sheet's paper, orientation and margin commands are the page setup: no 
   const t = await open();
   const labels = [...t.document.querySelectorAll(".md-item[data-studio-menu-cmd]")].filter((el) => !el.closest("[hidden]")).map((el) => el.querySelector(".md-label").textContent);
   assert.equal(labels.includes("용지 방향") || labels.includes("여백") || labels.includes("용지 방향 전환") || labels.includes("여백 전환"), false);
-  const items = t.host.__EASYOFFICE_NATIVE_MENU_TABLE__.sheetMenuPaletteItems(t.document).map((i) => i.title);
+  const items = t.host.__CONSORSOFFICE_NATIVE_MENU_TABLE__.sheetMenuPaletteItems(t.document).map((i) => i.title);
   assert.ok(items.includes("페이지 설정…") && items.includes("인쇄 영역 설정") && items.includes("인쇄 영역 해제"));
 });

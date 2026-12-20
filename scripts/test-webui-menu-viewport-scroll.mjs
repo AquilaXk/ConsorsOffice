@@ -7,7 +7,7 @@ import { styleRules } from "./design-guard.mjs";
 // Regression guard for the viewport scroll cap of menu dropdowns and sub-menus: tall menus scroll inside
 // the window instead of running past its bottom edge (measured in WebKit on DOC 삽입 and SLIDE 서식).
 
-const css = readText(fileURLToPath(new URL("../crates/easyoffice-app/ui/menu-bar.css", import.meta.url)));
+const css = readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/menu-bar.css", import.meta.url)));
 const declaration = (selector, property) => {
   const rules = styleRules(css).filter((rule) => rule.selector === selector);
   for (const rule of rules) {

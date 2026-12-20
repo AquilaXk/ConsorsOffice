@@ -66,8 +66,8 @@ test("a reference selects its range and closes; a bad one keeps the dialog open 
 
 test("the dialog lists the names of the sheet, and a name picked goes to what it refers to", async () => {
   const h = await openSheet();
-  const names = h.host.__EASYOFFICE_SHEET_NAMES__;
-  const sheet = Object.keys(h.host.__EASYOFFICE_SHEET_LAYOUT__.getAll())[0] ?? "Sheet1";
+  const names = h.host.__CONSORSOFFICE_SHEET_NAMES__;
+  const sheet = Object.keys(h.host.__CONSORSOFFICE_SHEET_LAYOUT__.getAll())[0] ?? "Sheet1";
   names.replaceAll([{ name: "Block", refersTo: "'" + (h.document.querySelector("#sheet-tab-bar .sheet-tab-btn")?.dataset.sheetTab || sheet) + "'!$B$2:$C$3" }]);
   await openGoto(h);
   const items = [...byId(h.document, "sheet-goto-list").children];

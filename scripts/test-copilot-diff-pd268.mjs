@@ -5,10 +5,10 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 
 // PD-268: the word-level diff and the accept/reject review of a proposed change.
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 const env = {};
 loadUiModule(UI("copilot-diff.js"), env);
-const { textTokens, textEdits, boundedEdits, diffSegments, createChangeReview, MAX_DIFF_CHARS } = env.__EASYOFFICE_COPILOT_DIFF__;
+const { textTokens, textEdits, boundedEdits, diffSegments, createChangeReview, MAX_DIFF_CHARS } = env.__CONSORSOFFICE_COPILOT_DIFF__;
 
 const apply = (before, edits) => {
   let out = "";

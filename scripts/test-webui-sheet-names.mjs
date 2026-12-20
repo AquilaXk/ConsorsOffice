@@ -44,7 +44,7 @@ async function open(options = {}) {
   viewport.clientHeight = 520;
   viewport.clientWidth = 960;
   await flushAsyncTurns(5);
-  const names = host.__EASYOFFICE_SHEET_NAMES__;
+  const names = host.__CONSORSOFFICE_SHEET_NAMES__;
   const act = async (name) => {
     userClick(document.querySelector(`.md-item[data-sheet-act="${name}"]`));
     await flushAsyncTurns(20);
@@ -291,9 +291,9 @@ function createFakeEngine() {
 
 async function createStore(engine) {
   const { sandbox, host } = await createWorkspaceHarness();
-  const store = sandbox.__EASYOFFICE_CREATE_SHEET_STORE__({ invokeIpc: engine.invokeIpc, normalizeFormattedNumericCell: (v) => v, tokenizeFormulaStringLiterals: () => [] });
+  const store = sandbox.__CONSORSOFFICE_CREATE_SHEET_STORE__({ invokeIpc: engine.invokeIpc, normalizeFormattedNumericCell: (v) => v, tokenizeFormulaStringLiterals: () => [] });
   store.enableSheetSessions(true);
-  return { store, names: host.__EASYOFFICE_SHEET_NAMES__ };
+  return { store, names: host.__CONSORSOFFICE_SHEET_NAMES__ };
 }
 
 const entry = (value, formula = "") => ({ value, formula });
@@ -338,9 +338,9 @@ test("a workbook without names never sends the action, and a new session gets th
 test("the stateless command carries the names when there is no session", async () => {
   const engine = createFakeEngine();
   const { sandbox, host } = await createWorkspaceHarness();
-  const store = sandbox.__EASYOFFICE_CREATE_SHEET_STORE__({ invokeIpc: engine.invokeIpc, normalizeFormattedNumericCell: (v) => v, tokenizeFormulaStringLiterals: () => [] });
+  const store = sandbox.__CONSORSOFFICE_CREATE_SHEET_STORE__({ invokeIpc: engine.invokeIpc, normalizeFormattedNumericCell: (v) => v, tokenizeFormulaStringLiterals: () => [] });
   store.enableSheetSessions(false);
-  host.__EASYOFFICE_SHEET_NAMES__.replaceAll([{ name: "Rate_", refersTo: "0.5" }], true);
+  host.__CONSORSOFFICE_SHEET_NAMES__.replaceAll([{ name: "Rate_", refersTo: "0.5" }], true);
   await store.evaluateLiveFormulaTargets({ Sheet1: { A1: entry("1"), B1: entry("", "=A1*Rate_") } }, "Sheet1");
   assert.deepEqual(engine.calls[0].names, [{ name: "Rate_", refersTo: "0.5" }]);
 });
@@ -348,7 +348,7 @@ test("the stateless command carries the names when there is no session", async (
 test("the save payload carries the names and a reopened file brings them back", async () => {
   const t = await open();
   t.names.replaceAll([{ name: "Prices", refersTo: "Sheet1!$A$1:$A$3", comment: "c" }], true);
-  const payload = t.host.__EASYOFFICE_SAVE_PAYLOAD__.buildSheetsPayload(["Sheet1"], { Sheet1: {} }, {}, {}, {});
+  const payload = t.host.__CONSORSOFFICE_SAVE_PAYLOAD__.buildSheetsPayload(["Sheet1"], { Sheet1: {} }, {}, {}, {});
   assert.ok(Array.isArray(payload));
   const snap = JSON.stringify(t.names.getAll());
   t.names.replaceAll([], true);
@@ -388,7 +388,7 @@ test("이름 관리 shows the values the engine answers, in the order of the lis
 test("선택 영역에서 이름 만들기 names the rows or columns by their labels, skips what the engine refuses, one undo step", async () => {
   const t = await open();
   const labels = { A1: "수량", B1: "단가", C1: "1x", A2: "1", B2: "2", C2: "3", A3: "4", B3: "5", C3: "6" };
-  const store = t.host.__EASYOFFICE_SHEET_NAMES__;
+  const store = t.host.__CONSORSOFFICE_SHEET_NAMES__;
   const out = store.namesFromSelection("Sheet1", { r1: 1, c1: 1, r2: 3, c2: 3 }, { top: true, bottom: false, left: false, right: false }, (r, c) => labels["ABC"[c - 1] + r]);
   assert.deepEqual(out.map((n) => [n.name, n.refersTo]), [["수량", "Sheet1!$A$2:$A$3"], ["단가", "Sheet1!$B$2:$B$3"], ["1x", "Sheet1!$C$2:$C$3"]]);
   const both = store.namesFromSelection("Sheet1", { r1: 1, c1: 1, r2: 3, c2: 3 }, { top: true, bottom: false, left: true, right: false }, (r, c) => labels["ABC"[c - 1] + r]);

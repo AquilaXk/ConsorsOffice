@@ -10,7 +10,7 @@ import { createRunHarness, rangeOf, p } from "./test-support/doc-run-harness.mjs
 const openPages = async (content = [p("가나다라")]) => {
   const h = await createRunHarness(content);
   h.editor.dataset.eoDocFlavor = "pages";
-  h.document.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+  h.document.defaultView.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
   await flushAsyncTurns(10);
   return h;
 };
@@ -38,7 +38,7 @@ const select = async (h, range) => {
   h.document.dispatchEvent({ type: "selectionchange" });
   await flushAsyncTurns(10);
 };
-const runsOf = (h) => h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor)[0].runs;
+const runsOf = (h) => h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor)[0].runs;
 
 test("the menus come in the reference app's order and hold its items under its names", async () => {
   const h = await openPages();
@@ -157,7 +157,7 @@ test("날짜 및 시간, 북마크 and 워터마크 are the word processor's com
   byId(h, "doc-wm-text").value = "초안";
   h.userClick(byId(h, "btn-doc-wm-ok"));
   await flushAsyncTurns(6);
-  assert.equal(h.host.__EASYOFFICE_SAVE_DOC_META__.collectDocAnnotations(h.editor).watermark, "초안");
+  assert.equal(h.host.__CONSORSOFFICE_SAVE_DOC_META__.collectDocAnnotations(h.editor).watermark, "초안");
 });
 
 test("하이라이트 toggles the highlight of the selection, and 대문자 sets the capitals bits of the run", async () => {
@@ -184,7 +184,7 @@ test("하이라이트 toggles the highlight of the selection, and 대문자 sets
 
 test("the word processor's commands that the Pages window does not name stay out of it", async () => {
   const h = await openPages();
-  const commands = h.host.__EASYOFFICE_DOC_WORD_COMMANDS__;
+  const commands = h.host.__CONSORSOFFICE_DOC_WORD_COMMANDS__;
   const env = { editor: h.editor, document: h.document, runs: h.runs, module: "DOC" };
   for (const cmd of ["layout-linenumbers", "doc-properties"]) {
     assert.equal(commands.run(cmd, env), true, `${cmd} is a known command`);

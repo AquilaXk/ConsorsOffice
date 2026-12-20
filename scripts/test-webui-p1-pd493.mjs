@@ -67,7 +67,7 @@ test("PD-493-1: DOC/Pages context menu shows context items, executes commands wi
   assert.ok(menu, "#doc-context-menu must exist");
 
   // HWP embed mode must NOT interfere or open DOC menu.
-  doc.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("HWP");
+  doc.defaultView.__CONSORSOFFICE_ACTIVATE_MODULE__("HWP");
   byId(doc, "app").dataset.hwpEmbed = "true";
   const hwpPrevented = dispatchContextMenu(editor.firstChild);
   assert.equal(hwpPrevented, false);
@@ -75,7 +75,7 @@ test("PD-493-1: DOC/Pages context menu shows context items, executes commands wi
   delete byId(doc, "app").dataset.hwpEmbed;
 
   // Back to DOC body context.
-  doc.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+  doc.defaultView.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
   await flushAsyncTurns(4);
   const tn = textNodeOf(editor.firstChild);
   h.selection.removeAllRanges();
@@ -114,13 +114,13 @@ test("PD-493-1: DOC/Pages context menu shows context items, executes commands wi
   clickMenuItemByLabel(h, menu, "아래에 행 삽입");
   await flushAsyncTurns(4);
   assert.equal(tbl.querySelectorAll("tr").length, 2);
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("edit:undo"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("edit:undo"), true);
   await flushAsyncTurns(4);
   assert.equal(editor.querySelector("table").querySelectorAll("tr").length, 1);
 
   // Pages mode branching for common + table.
   editor.dataset.eoDocFlavor = "pages";
-  doc.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+  doc.defaultView.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
   await flushAsyncTurns(4);
   const tdPages = editor.querySelector("table td");
   assert.ok(tdPages, "restored table cell present");
@@ -132,7 +132,7 @@ test("PD-493-1: DOC/Pages context menu shows context items, executes commands wi
   menu.hidden = true;
 
   // Picture context: DOC vs Pages + Delete undo.
-  await h.host.__EASYOFFICE_DOC_IMAGE_API__.insertImageBytes(VALID_PNG_1X1, "sample.png");
+  await h.host.__CONSORSOFFICE_DOC_IMAGE_API__.insertImageBytes(VALID_PNG_1X1, "sample.png");
   const img = editor.querySelector("img.doc-inline-image");
   assert.ok(img, "inserted inline image");
   assert.equal(dispatchContextMenu(img), true);
@@ -143,7 +143,7 @@ test("PD-493-1: DOC/Pages context menu shows context items, executes commands wi
   menu.hidden = true;
 
   delete editor.dataset.eoDocFlavor;
-  doc.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+  doc.defaultView.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
   await flushAsyncTurns(4);
   assert.equal(dispatchContextMenu(img), true);
   const docImgLabels = menuLabels(menu).map((x) => x.label);
@@ -153,7 +153,7 @@ test("PD-493-1: DOC/Pages context menu shows context items, executes commands wi
   clickMenuItemByLabel(h, menu, "삭제");
   await flushAsyncTurns(4);
   assert.equal(editor.querySelector("img.doc-inline-image"), null);
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("edit:undo"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("edit:undo"), true);
   await flushAsyncTurns(4);
   assert.ok(editor.querySelector("img.doc-inline-image"), "1-step undo restores deleted image");
 
@@ -199,7 +199,7 @@ test("PD-493-1: DOC/Pages context menu shows context items, executes commands wi
 // ---- 2. Unified Non-Modal Docked Panels ----------------------------------------------------------
 
 test("PD-493-2: 6 panels open non-modally via show(), mutually exclude docked peers, allow Ctrl+Z, close on module switch, and keep doc.md:68 parity", async () => {
-  const chromeSrc = read("crates/easyoffice-app/ui/shell-chrome.js");
+  const chromeSrc = read("crates/consorsoffice-app/ui/shell-chrome.js");
   for (const id of [
     "doc-select-dialog",
     "sheet-select-dialog",
@@ -252,7 +252,7 @@ test("PD-493-2: 6 panels open non-modally via show(), mutually exclude docked pe
   await flushAsyncTurns(6);
   assert.equal(byId(d, "doc-styles-dialog").open, true, "docked styles pane stays open on apply");
   assert.ok(byId(d, "doc-editor").querySelector("h1"), "제목 1 converts paragraph to h1");
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("edit:undo"), true, "undo works with docked styles pane open");
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("edit:undo"), true, "undo works with docked styles pane open");
   await flushAsyncTurns(6);
   assert.equal(byId(d, "doc-editor").querySelector("h1"), null, "undo reverts h1 back to p");
 
@@ -296,11 +296,11 @@ test("PD-493-2: 6 panels open non-modally via show(), mutually exclude docked pe
   await flushAsyncTurns(6);
   assert.equal(byId(d, "sheet-watch-dialog").open, false);
   const animSpy = spyShowModal("slide-anim-dialog");
-  h.host.__EASYOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 60, y: 60, w: 200, h: 60, text: "애니메이션" });
-  h.host.__EASYOFFICE_SLIDE_RUN_ACT__("anim-pane");
+  h.host.__CONSORSOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 60, y: 60, w: 200, h: 60, text: "애니메이션" });
+  h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__("anim-pane");
   await flushAsyncTurns(4);
   assert.deepEqual(animSpy(), { modalCalls: 0, showCalls: 1, open: true });
-  h.host.__EASYOFFICE_SLIDE_RUN_ACT__("select-pane");
+  h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__("select-pane");
   await flushAsyncTurns(4);
   assert.equal(byId(d, "slide-select-dialog").open, true);
   assert.equal(byId(d, "slide-anim-dialog").open, false);
@@ -331,7 +331,7 @@ test("PD-493-3: SLIDE formatting toolbar uses tokens.css chrome/color-picker, sy
   assert.equal(byId(d, "btn-slide-style-italic")?.getAttribute("title"), "기울임꼴 (Ctrl+I)");
   assert.equal(byId(d, "btn-slide-style-underline")?.getAttribute("title"), "밑줄 (Ctrl+U)");
 
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   const el = canvas.addElement({
     kind: "textbox", x: 100, y: 100, w: 320, h: 120,
     text: "제목 글\n본문 둘", font: "Pretendard", fontSizePt: 24, bold: true, italic: false, underline: false, align: "center", color: "2563EB",
@@ -348,7 +348,7 @@ test("PD-493-3: SLIDE formatting toolbar uses tokens.css chrome/color-picker, sy
   h.userClick(byId(d, "btn-slide-style-italic"));
   await flushAsyncTurns(4);
   assert.equal(canvas.getSelectedElement().italic, true);
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("edit:undo"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("edit:undo"), true);
   await flushAsyncTurns(4);
   assert.equal(canvas.getSelectedElement().italic, false);
 
@@ -368,7 +368,7 @@ test("PD-493-3: SLIDE formatting toolbar uses tokens.css chrome/color-picker, sy
   assert.equal(canvas.getSelectedElement().color, "FF0000");
 
   // Undo clears bullet step cleanly.
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("edit:undo"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("edit:undo"), true);
   await flushAsyncTurns(4);
   assert.notEqual(canvas.getSelectedElement().color, "FF0000");
 });
@@ -417,7 +417,7 @@ test("PD-493-4: SHEET 파일 ▸ 옵션 persists localStorage, validates fail-cl
   assert.equal(stored.defaultSaveFormat, "ods");
 
   // Live effects: calc mode, gridlines, R1C1 headers/active ref, zero display, note author, save spec, Enter move right!
-  assert.equal(h.host.__EASYOFFICE_SHEET_CALC_OPTIONS__.mode(), "manual");
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_CALC_OPTIONS__.mode(), "manual");
   assert.equal(byId(d, "sheet-grid").dataset.gridlines, "off");
   assert.equal(byId(d, "active-cell-ref").textContent, "R1C1");
   assert.equal(d.querySelector("#sheet-grid thead th[data-col='B']")?.textContent, "2");
@@ -425,9 +425,9 @@ test("PD-493-4: SHEET 파일 ▸ 옵션 persists localStorage, validates fail-cl
   // Zero value cell visually hidden, underlying raw value preserved.
   const a1 = d.querySelector('#pane-sheet td[data-cell="A1"]');
   assert.ok(a1);
-  h.host.__EASYOFFICE_SHEET_GRID_TEXT__.setDisplayValue(a1, "0");
+  h.host.__CONSORSOFFICE_SHEET_GRID_TEXT__.setDisplayValue(a1, "0");
   assert.equal(a1.textContent, "");
-  assert.equal(h.host.__EASYOFFICE_SHEET_GRID_TEXT__.readTdValue(a1), "0");
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_GRID_TEXT__.readTdValue(a1), "0");
 
   // Enter move direction -> right (A1 -> B1).
   a1.dispatchEvent({ type: "keydown", key: "Enter", shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, target: a1, preventDefault() {} });
@@ -475,7 +475,7 @@ test("PD-493-4b: SLIDE 파일 ▸ 옵션 persists localStorage, validates fail-c
 
   // Live effects on blank deck ratio, snap, maxUndo, and end-black screen.
   assert.equal(byId(d, "slide-stage-box").dataset.aspect, "4:3");
-  assert.equal(h.host.__EASYOFFICE_SLIDE_CANVAS__.isSnapEnabled?.(), false);
+  assert.equal(h.host.__CONSORSOFFICE_SLIDE_CANVAS__.isSnapEnabled?.(), false);
   h.userClick(byId(d, "btn-slide-show"));
   await flushAsyncTurns(4);
   const overlay = byId(d, "slide-show-overlay");
@@ -522,8 +522,8 @@ test("PD-493-rev-1: custom-select Escape closes dropdown without closing docked 
 
   switchModule(d, "SLIDE");
   await flushAsyncTurns(6);
-  h.host.__EASYOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 40, y: 40, w: 200, h: 60, text: "애니" });
-  h.host.__EASYOFFICE_SLIDE_RUN_ACT__("anim-pane");
+  h.host.__CONSORSOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 40, y: 40, w: 200, h: 60, text: "애니" });
+  h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__("anim-pane");
   await flushAsyncTurns(4);
   assert.equal(byId(d, "slide-anim-dialog").open, true);
 
@@ -563,8 +563,8 @@ test("PD-493-rev-2: #doc-mini-toolbar stays enabled when docked panels (#doc-sty
 test("PD-493-rev-3 & 10: slide font-size Enter->blur avoids double undo snapshot & bullet removal drops empty para: {}", async () => {
   const h = await openMod("SLIDE");
   const d = h.document;
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
-  const sizes = () => h.host.__EASYOFFICE_WORKSPACE_HISTORY__.sizes();
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
+  const sizes = () => h.host.__CONSORSOFFICE_WORKSPACE_HISTORY__.sizes();
 
   const el = canvas.addElement({ kind: "textbox", x: 60, y: 60, w: 280, h: 100, text: "가\n나", fontSizePt: 24 });
   await flushAsyncTurns(4);
@@ -584,7 +584,7 @@ test("PD-493-rev-3 & 10: slide font-size Enter->blur avoids double undo snapshot
   sizeInp.dispatchEvent({ type: "change", target: sizeInp });
   assert.equal(sizes().undo, baseUndo + 1, "unchanged font size pushes 0 undo steps");
 
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("edit:undo"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("edit:undo"), true);
   await flushAsyncTurns(4);
   assert.equal(canvas.getSelectedElement().fontSizePt, 24, "single Ctrl+Z restores original size");
 
@@ -608,8 +608,8 @@ test("PD-493-rev-3 & 10: slide font-size Enter->blur avoids double undo snapshot
 test("PD-493-rev-4: commandHistory redo applies stepLimit & module tab switch preserves DOC 25 and SLIDE 120 undo stacks", async () => {
   // 4a. Direct command-history redo stepLimit check.
   const env = {};
-  loadUiModule(fileURLToPath(new URL("./crates/easyoffice-app/ui/command-history.js", REPO)), env);
-  const cmdHist = env.__EASYOFFICE_CREATE_COMMAND_HISTORY__({ maxSteps: 5, maxWeight: 1000, weightOf: (c) => c.w ?? 1 });
+  loadUiModule(fileURLToPath(new URL("./crates/consorsoffice-app/ui/command-history.js", REPO)), env);
+  const cmdHist = env.__CONSORSOFFICE_CREATE_COMMAND_HISTORY__({ maxSteps: 5, maxWeight: 1000, weightOf: (c) => c.w ?? 1 });
   for (let i = 1; i <= 4; i += 1) cmdHist.record({ id: i, bytes: 1 });
   const move = (inv) => (_c, commit) => commit(inv);
   await cmdHist.undo(move({ id: "r4", bytes: 1 }));
@@ -621,7 +621,7 @@ test("PD-493-rev-4: commandHistory redo applies stepLimit & module tab switch pr
   // 4b. DOC 25 edits preserved across SLIDE (10-step limit) switch and SLIDE edits.
   const h1 = await openMod("DOC");
   const d1 = h1.document;
-  const sizes1 = () => h1.host.__EASYOFFICE_WORKSPACE_HISTORY__.sizes();
+  const sizes1 = () => h1.host.__CONSORSOFFICE_WORKSPACE_HISTORY__.sizes();
   const pEl = byId(d1, "doc-editor").querySelector("p");
   pEl.replaceChildren(d1.createTextNode("가나다"));
   for (let i = 0; i < 25; i += 1) {
@@ -647,7 +647,7 @@ test("PD-493-rev-4: commandHistory redo applies stepLimit & module tab switch pr
   switchModule(d1, "DOC");
   await flushAsyncTurns(4);
   for (let i = 0; i < 25; i += 1) {
-    assert.equal(h1.host.__EASYOFFICE_NATIVE_MENU__("edit:undo"), true, `DOC undo #${i + 1}`);
+    assert.equal(h1.host.__CONSORSOFFICE_NATIVE_MENU__("edit:undo"), true, `DOC undo #${i + 1}`);
     await flushAsyncTurns(4);
   }
   assert.equal(sizes1().undo, 0, "all 25 DOC steps survived SLIDE visit");
@@ -661,7 +661,7 @@ test("PD-493-rev-4: commandHistory redo applies stepLimit & module tab switch pr
   }
   switchModule(d1, "SLIDE");
   await flushAsyncTurns(4);
-  h1.host.__EASYOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 20, y: 20, w: 120, h: 40, text: "S" });
+  h1.host.__CONSORSOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 20, y: 20, w: 120, h: 40, text: "S" });
   for (let i = 0; i < 15; i += 1) h1.userClick(byId(d1, "btn-slide-style-bold"));
   await flushAsyncTurns(4);
   assert.equal(sizes1().undo, 35, "10 capped SLIDE steps + 25 untouched DOC steps");
@@ -669,13 +669,13 @@ test("PD-493-rev-4: commandHistory redo applies stepLimit & module tab switch pr
   // 4c. SLIDE 120 edits (150-step limit) preserved across DOC switch -> SLIDE return.
   const h2 = await openMod("SLIDE");
   const d2 = h2.document;
-  const sizes2 = () => h2.host.__EASYOFFICE_WORKSPACE_HISTORY__.sizes();
+  const sizes2 = () => h2.host.__CONSORSOFFICE_WORKSPACE_HISTORY__.sizes();
   h2.userClick(d2.querySelector('#menu-bar .md-item[data-kinds~="SLIDE"][data-studio-menu-cmd="doc-options"]'));
   await flushAsyncTurns(2);
   byId(d2, "slide-opt-max-undo").value = "150";
   h2.userClick(byId(d2, "btn-slide-opt-ok"));
   await flushAsyncTurns(4);
-  h2.host.__EASYOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 30, y: 30, w: 150, h: 50, text: "긴 이력" });
+  h2.host.__CONSORSOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 30, y: 30, w: 150, h: 50, text: "긴 이력" });
   for (let i = 0; i < 119; i += 1) h2.userClick(byId(d2, "btn-slide-style-bold"));
   await flushAsyncTurns(4);
   assert.equal(sizes2().undo, 120);
@@ -686,7 +686,7 @@ test("PD-493-rev-4: commandHistory redo applies stepLimit & module tab switch pr
   switchModule(d2, "SLIDE");
   await flushAsyncTurns(4);
   for (let i = 0; i < 120; i += 1) {
-    assert.equal(h2.host.__EASYOFFICE_NATIVE_MENU__("edit:undo"), true, `SLIDE undo #${i + 1}`);
+    assert.equal(h2.host.__CONSORSOFFICE_NATIVE_MENU__("edit:undo"), true, `SLIDE undo #${i + 1}`);
     await flushAsyncTurns(4);
   }
   assert.equal(sizes2().undo, 0, "all 120 SLIDE undo steps restored after DOC round-trip");
@@ -738,7 +738,7 @@ test("PD-493-rev-5 & 9: context menu protects TOC/non-editable/HWP preview, gate
 
   // 9a. Pages link labels + safeUrl clipboard gating.
   editor.dataset.eoDocFlavor = "pages";
-  doc.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+  doc.defaultView.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
   await flushAsyncTurns(4);
   const pagesLink = doc.createElement("a");
   pagesLink.dataset.eoLink = "1";
@@ -762,11 +762,11 @@ test("PD-493-rev-5 & 9: context menu protects TOC/non-editable/HWP preview, gate
   clickMenuItemByLabel(h, menu, "링크 주소 복사");
   assert.deepEqual(copied, ["https://example.com/guide"], "unsafe URL is never written to clipboard");
   delete editor.dataset.eoDocFlavor;
-  doc.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+  doc.defaultView.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
   menu.hidden = true;
 
   // 9b. Submenu Tab closes menu cleanly.
-  await h.host.__EASYOFFICE_DOC_IMAGE_API__.insertImageBytes(VALID_PNG_1X1, "tab-sub.png");
+  await h.host.__CONSORSOFFICE_DOC_IMAGE_API__.insertImageBytes(VALID_PNG_1X1, "tab-sub.png");
   const img = editor.querySelector("img.doc-inline-image");
   assert.ok(img);
   assert.equal(dispatchContextMenu(img), true);
@@ -792,7 +792,7 @@ test("PD-493-rev-6: office-options inRangeInt rejects booleans fail-closed", asy
   h.selection = selection;
   h.localStorage = localStorage;
   await flushAsyncTurns(8);
-  const opts = h.host.__EASYOFFICE_OFFICE_OPTIONS__;
+  const opts = h.host.__CONSORSOFFICE_OFFICE_OPTIONS__;
   assert.equal(opts.getSheetOptions().defaultFontSizePt, 11);
   assert.equal(opts.getSheetOptions().newSheetCount, 1);
   assert.equal(opts.getSheetOptions().autoRecoverMinutes, 10);
@@ -881,8 +881,8 @@ test("PD-493-rev-8: Escape closes docked #outline-dialog from #doc-nav-search-in
   // Contrast: inline .slide-select-edit in #slide-select-dialog cancels rename without closing the docked pane.
   switchModule(d, "SLIDE");
   await flushAsyncTurns(6);
-  h.host.__EASYOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 40, y: 40, w: 140, h: 50, text: "개체" });
-  h.host.__EASYOFFICE_SLIDE_RUN_ACT__("select-pane");
+  h.host.__CONSORSOFFICE_SLIDE_CANVAS__.addElement({ kind: "textbox", x: 40, y: 40, w: 140, h: 50, text: "개체" });
+  h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__("select-pane");
   await flushAsyncTurns(4);
   h.userClick(byId(d, "btn-slide-select-rename"));
   await flushAsyncTurns(2);

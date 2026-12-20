@@ -61,7 +61,7 @@ test("the PDF screen without a file shows only an empty work area, and a file br
   assert.equal(byId(document, "pdf-page-card").hidden, true);
   const controls = ["btn-pdf-rotate", "pdf-stamp-select", "pdf-watermark-input", "btn-pdf-apply"];
   for (const id of controls) assert.equal(byId(document, id).disabled, true, id + " is disabled without a file");
-  const css = readText(fileURLToPath(new URL("../crates/easyoffice-app/ui/styles.css", import.meta.url)));
+  const css = readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/styles.css", import.meta.url)));
   assert.match(css, /\.pdf-page-card\[hidden\][^{]*\{\s*display:\s*none/);
   assert.match(css, /#pane-pdf\[data-empty="true"\] \.pdf-page-card[^{]*\{\s*display:\s*none/);
 

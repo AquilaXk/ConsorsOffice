@@ -19,7 +19,7 @@ test("PDF module enables doc-encrypt menu, sets in-memory openPassword and sends
   assert.ok(menuItem, "doc-encrypt menu item exists");
   assert.ok(menuItem.dataset.kinds.split(/\s+/).includes("PDF"), "doc-encrypt includes PDF module");
 
-  const pwdApi = h.host.__EASYOFFICE_OFFICE_PASSWORD__;
+  const pwdApi = h.host.__CONSORSOFFICE_OFFICE_PASSWORD__;
   assert.equal(pwdApi.openEncryptDialog({ document: h.document, module: "PDF" }), true);
   assert.equal(byId(h, "office-password-dialog").open, true);
 
@@ -32,7 +32,7 @@ test("PDF module enables doc-encrypt menu, sets in-memory openPassword and sends
 
   // Verify pdf-edit.js forwards openPassword to desktopBridge.pdfEdit.save.
   const calls = [];
-  const pdfEdit = h.host.__EASYOFFICE_CREATE_PDF_EDIT__({
+  const pdfEdit = h.host.__CONSORSOFFICE_CREATE_PDF_EDIT__({
     document: h.document,
     desktopBridge: {
       isAvailable: () => true,

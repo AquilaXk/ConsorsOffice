@@ -6,10 +6,10 @@ import { createFakeClock, settle } from "./test-support/fake-clock.mjs";
 
 // PD-304: the scene player of the copilot's pointer gestures (the action timer and the `at` positions of the sequence).
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 const env = {};
 loadUiModule(UI("copilot-timeline.js"), env);
-const { createTimer, calcNextTime, resolveSteps, createScenePlayer } = env.__EASYOFFICE_COPILOT_TIMELINE__;
+const { createTimer, calcNextTime, resolveSteps, createScenePlayer } = env.__CONSORSOFFICE_COPILOT_TIMELINE__;
 
 const timingOf = (clock) => ({ now: clock.now, requestAnimationFrame: clock.requestAnimationFrame, cancelAnimationFrame: clock.cancelAnimationFrame });
 

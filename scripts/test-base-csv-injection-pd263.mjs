@@ -8,8 +8,8 @@ import { loadUiModule } from "./test-support/load-ui-module.mjs";
 // A number keeps its sign.
 
 const env = {};
-loadUiModule(fileURLToPath(new URL("../crates/easyoffice-app/ui/base-model.js", import.meta.url)), env);
-const M = env.__EASYOFFICE_BASE_MODEL__;
+loadUiModule(fileURLToPath(new URL("../crates/consorsoffice-app/ui/base-model.js", import.meta.url)), env);
+const M = env.__CONSORSOFFICE_BASE_MODEL__;
 
 function table(values, header = "제목") {
   const state = M.createInitialBaseState();

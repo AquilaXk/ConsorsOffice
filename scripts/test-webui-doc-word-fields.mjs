@@ -7,8 +7,8 @@ import { createRunHarness, rangeOf, p } from "./test-support/doc-run-harness.mjs
 // 날짜 및 시간, 책갈피, 상호 참조, 캡션 삽입 and 필드 업데이트 of the word processor window, and how the saved payload and an opened
 // document carry them (`doc-word-model.js`).
 
-const saved = (h) => h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
-const api = (h) => h.host.__EASYOFFICE_DOC_WORD_FIELDS__;
+const saved = (h) => h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
+const api = (h) => h.host.__CONSORSOFFICE_DOC_WORD_FIELDS__;
 const select = async (h, range) => {
   h.selection.addRange(range);
   h.document.dispatchEvent({ type: "selectionchange" });
@@ -191,7 +191,7 @@ test("a reference to a missing bookmark shows the Word program's error text", as
 
 test("an opened document shows its fields and bookmark markers, and they save as they came", async () => {
   const h = await createRunHarness([p("자리")]);
-  const model = h.host.__EASYOFFICE_DOC_WORD_MODEL__;
+  const model = h.host.__CONSORSOFFICE_DOC_WORD_MODEL__;
   const base = (runs) => runs.map((r) => ({ t: "text", v: r.text }));
   const specs = model.runSpecs(
     [{ text: "앞 " }, { text: "시작", bookmarkStart: "표지" }, { text: "끝", bookmarkEnd: "표지" }, { text: "2026-11-28", fieldCode: "DATE \\@ \"yyyy-MM-dd\"" }],
@@ -210,7 +210,7 @@ test("an opened document shows its fields and bookmark markers, and they save as
 
 test("the caption flag, the section break and the header rows of an opened document ride on their elements", async () => {
   const h = await createRunHarness([p("자리")]);
-  const model = h.host.__EASYOFFICE_DOC_WORD_MODEL__;
+  const model = h.host.__CONSORSOFFICE_DOC_WORD_MODEL__;
   const para = model.paragraph({ attrs: { class: "x" }, data: {} }, { caption: true, sectionBreak: "evenPage" });
   assert.deepEqual([para.attrs.class, para.data.eoCaption, para.data.eoSectionBreak], ["x eo-caption", "1", "evenPage"]);
   assert.equal(model.paragraph({ attrs: {}, data: {} }, { sectionBreak: "sideways" }).data.eoSectionBreak, undefined);
@@ -256,7 +256,7 @@ test("nested references do not grow with the depth, and a result is cut at 4,096
 
 test("the page accepts the bookmark names the engine accepts, combining marks and letter numbers included", async () => {
   const h = await createRunHarness([p("a")]);
-  const model = h.host.__EASYOFFICE_DOC_WORD_MODEL__;
+  const model = h.host.__CONSORSOFFICE_DOC_WORD_MODEL__;
   for (const name of ["책ͅ", "Ⅳ장", "_표1", "가".repeat(40)]) assert.equal(model.isBookmarkName(name), true, name);
   for (const name of ["1장", "가".repeat(41), "_Toc1", "_GoBack", "a b", ""]) assert.equal(model.isBookmarkName(name), false, name);
 });

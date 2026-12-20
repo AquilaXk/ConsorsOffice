@@ -68,7 +68,7 @@ test("the installer lifecycle smoke covers install, launch, associations and uni
     const workflow = label === "verify-windows" ? ci : release;
     const job = jobNamed(workflow, label);
     assert.match(job, /smoke-windows-installer\.ps1/);
-    assert.match(job, /-ConfigPath "crates\/easyoffice-desktop\/tauri\.conf\.json"/);
+    assert.match(job, /-ConfigPath "crates\/consorsoffice-desktop\/tauri\.conf\.json"/);
   }
 });
 
@@ -101,7 +101,7 @@ test("the Windows signing and lifecycle steps report failures and use explicit r
     assert.doesNotMatch(signingStep, /\$LASTEXITCODE/, `${label} does not trust stale LASTEXITCODE`);
 
     const smokeStep = stepContaining(job, "Smoke test the NSIS installer lifecycle");
-    assert.match(smokeStep, /\$smokeOk = & \.\/scripts\/smoke-windows-installer\.ps1 -Installer \$installer\[0\]\.FullName -ConfigPath "crates\/easyoffice-desktop\/tauri\.conf\.json"/);
+    assert.match(smokeStep, /\$smokeOk = & \.\/scripts\/smoke-windows-installer\.ps1 -Installer \$installer\[0\]\.FullName -ConfigPath "crates\/consorsoffice-desktop\/tauri\.conf\.json"/);
     assert.match(smokeStep, /if \(-not \$smokeOk\)[\s\S]*?Write-Host "::error::/);
     assert.doesNotMatch(smokeStep, /\$LASTEXITCODE/, `${label} lifecycle smoke does not trust stale LASTEXITCODE`);
   }
@@ -112,7 +112,7 @@ test("the Windows signing and lifecycle steps report failures and use explicit r
 });
 
 test("the Windows signing step uses the artifact names from the desktop bundle configuration", () => {
-  const config = JSON.parse(read("crates/easyoffice-desktop/tauri.conf.json"));
+  const config = JSON.parse(read("crates/consorsoffice-desktop/tauri.conf.json"));
   assert.equal(config.productName, "ConsorsOffice");
   assert.equal(config.mainBinaryName, "ConsorsOffice");
   for (const job of [jobNamed(ci, "verify-windows"), jobNamed(release, "build-windows-release")]) {
@@ -130,7 +130,7 @@ test("the PE import audit runs after every Windows installer build", () => {
 });
 
 test("the updater signature gate reads the public key from configuration and verifies before manifest", () => {
-  const config = JSON.parse(read("crates/easyoffice-desktop/tauri.conf.json"));
+  const config = JSON.parse(read("crates/consorsoffice-desktop/tauri.conf.json"));
   const pubkey = config.plugins.updater.pubkey;
   assert.ok(pubkey.length > 0);
   assert.equal(updaterSignatures.includes(pubkey), false, "the public key is not hardcoded in the verifier");

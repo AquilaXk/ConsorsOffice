@@ -26,13 +26,13 @@ test("SHEET 문서 속성 dialog updates save payload, supports 1-step undo/redo
   });
   await flushAsyncTurns(10);
 
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("file:doc-properties"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("file:doc-properties"), true);
   assert.equal(byId(h, "doc-properties-dialog").open, true);
   assert.equal(byId(h, "doc-properties-dialog").dataset.eoOwner, "sheet");
 
   fillProps(h, { title: "매출표", subject: "2026년", author: "홍길동", keywords: "매출, 분기", comments: "최종본" });
   assert.equal(byId(h, "doc-properties-dialog").open, false);
-  assert.deepEqual(h.host.__EASYOFFICE_OFFICE_PROPS__.getSheet(), {
+  assert.deepEqual(h.host.__CONSORSOFFICE_OFFICE_PROPS__.getSheet(), {
     title: "매출표", subject: "2026년", author: "홍길동", keywords: "매출, 분기", comments: "최종본",
   });
 
@@ -48,11 +48,11 @@ test("SHEET 문서 속성 dialog updates save payload, supports 1-step undo/redo
   // Undo restores empty properties in 1 step; redo brings them back.
   h.userClick(h.document.querySelector('.md-item[data-studio-menu-cmd="studio-undo"]'));
   await flushAsyncTurns(10);
-  assert.equal(h.host.__EASYOFFICE_OFFICE_PROPS__.getSheet(), null);
+  assert.equal(h.host.__CONSORSOFFICE_OFFICE_PROPS__.getSheet(), null);
 
   h.userClick(h.document.querySelector('.md-item[data-studio-menu-cmd="studio-redo"]'));
   await flushAsyncTurns(10);
-  assert.equal(h.host.__EASYOFFICE_OFFICE_PROPS__.getSheet()?.author, "홍길동");
+  assert.equal(h.host.__CONSORSOFFICE_OFFICE_PROPS__.getSheet()?.author, "홍길동");
 });
 
 test("SLIDE 문서 속성 dialog updates deck save payload, supports 1-step undo/redo, and opens from native menu", async () => {
@@ -70,7 +70,7 @@ test("SLIDE 문서 속성 dialog updates deck save payload, supports 1-step undo
   });
   await flushAsyncTurns(10);
 
-  assert.equal(h.host.__EASYOFFICE_NATIVE_MENU__("file:doc-properties"), true);
+  assert.equal(h.host.__CONSORSOFFICE_NATIVE_MENU__("file:doc-properties"), true);
   assert.equal(byId(h, "doc-properties-dialog").open, true);
   assert.equal(byId(h, "doc-properties-dialog").dataset.eoOwner, "slide");
 
@@ -104,7 +104,7 @@ test("SLIDE 문서 속성 dialog updates deck save payload, supports 1-step undo
 test("office-props normalizer strips control chars, preserves comment newlines, and clamps UTF-8 to 1024 bytes", async () => {
   const h = await createWorkspaceHarness({ search: "?module=SHEET&win=w-props-norm" });
   await flushAsyncTurns(5);
-  const { normalize, MAX_BYTES } = h.host.__EASYOFFICE_OFFICE_PROPS__;
+  const { normalize, MAX_BYTES } = h.host.__CONSORSOFFICE_OFFICE_PROPS__;
   assert.equal(normalize(null), null);
   assert.equal(normalize([]), null);
   assert.equal(normalize({ title: "   \u0000\u0007  " }), null);

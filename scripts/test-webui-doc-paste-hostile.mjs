@@ -92,7 +92,7 @@ test("a span count or size that is absurd is held to the span bound, not followe
 
 async function limited(overrides, html, text = "글자만", options = {}) {
   const t = await editorWithCaret(options);
-  const limits = t.host.__EASYOFFICE_DOC_PASTE_MODEL__.LIMITS;
+  const limits = t.host.__CONSORSOFFICE_DOC_PASTE_MODEL__.LIMITS;
   const saved = { ...limits };
   Object.assign(limits, overrides);
   try {
@@ -111,7 +111,7 @@ const refused = (t) => {
 
 test("the default limits are the documented ones", async () => {
   const t = await editorWithCaret();
-  const { LIMITS: limits } = t.host.__EASYOFFICE_DOC_PASTE_MODEL__;
+  const { LIMITS: limits } = t.host.__CONSORSOFFICE_DOC_PASTE_MODEL__;
   assert.deepEqual(
     [limits.MAX_HTML_CHARS, limits.MAX_NODES, limits.MAX_DEPTH, limits.MAX_IMAGES, limits.MAX_SPAN, limits.MAX_TABLE_CELLS],
     [4 * 1024 * 1024, 300000, 100, 32, 100, 20000]
@@ -167,7 +167,7 @@ test("a picture that is no PNG or JPEG inside its address is refused by the edit
 
 test("plain text over the bound is refused, with a message", async () => {
   const t = await editorWithCaret();
-  const limits = t.host.__EASYOFFICE_DOC_PASTE_MODEL__.LIMITS;
+  const limits = t.host.__CONSORSOFFICE_DOC_PASTE_MODEL__.LIMITS;
   const saved = limits.MAX_TEXT_CHARS;
   limits.MAX_TEXT_CHARS = 10;
   try {
@@ -188,7 +188,7 @@ test("control characters of the text are dropped, line ends of every kind split 
 
 test("character formats are read once per element, not once per ancestor of every text", async () => {
   const t = await editorWithCaret();
-  const runs = t.host.__EASYOFFICE_DOC_RUNS__;
+  const runs = t.host.__CONSORSOFFICE_DOC_RUNS__;
   const original = runs.readLegacyFormat;
   let reads = 0;
   runs.readLegacyFormat = (el) => {
@@ -210,7 +210,7 @@ test("the element and format reads have a budget: over it the paste is refused a
 
 test("HTML over the size bound is not even cleaned: the check is the first thing the paste does", async () => {
   const t = await editorWithCaret();
-  const sanitize = t.host.__EASYOFFICE_DOC_PASTE_SANITIZE__;
+  const sanitize = t.host.__CONSORSOFFICE_DOC_PASTE_SANITIZE__;
   const original = sanitize.sanitizeOfficeHtml;
   let calls = 0;
   sanitize.sanitizeOfficeHtml = (html) => {

@@ -13,7 +13,7 @@
  * The tag is resolved on the remote to a commit, the new upstream files are read from that commit
  * without a checkout, and the whole plan is built first. Files are written only at the end: the pin
  * (config/rhwp-upstream.json), the override baseline, the rhwp version the desktop shell requires
- * (crates/easyoffice-desktop/Cargo.toml, and its Cargo.lock entry; a mismatch with the workspace
+ * (crates/consorsoffice-desktop/Cargo.toml, and its Cargo.lock entry; a mismatch with the workspace
  * [patch.crates-io] would fail `cargo --locked`), the gitlink and the sparse checkout. A failed
  * write restores the pin files and the gitlink. The vendored WASM is never rebuilt here. A file of the checkout that
  * carries a local patch (config/rhwp-local-patches.json, PD-403) must be unchanged upstream: a changed file refuses the

@@ -9,7 +9,7 @@ import { readText } from "./test-support/read-text.mjs";
 import { styleRules } from "./design-guard.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const UI = (name) => path.join(REPO, "crates/easyoffice-app/ui", name);
+const UI = (name) => path.join(REPO, "crates/consorsoffice-app/ui", name);
 const toolbarCss = readText(UI("toolbar.css"));
 const stylesCss = readText(UI("styles.css"));
 const shellCss = readText(UI("shell.css"));
@@ -103,7 +103,7 @@ test("SLIDE size box keeps 18 with its pt suffix in one box, parses a value with
   assert.deepEqual(Array.from(group.children).slice(0, 2), [input, unit]);
   assert.ok(group.querySelector(".sb-stepper-col"));
 
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   canvas.addElement({ kind: "textbox", x: 60, y: 60, w: 280, h: 100, text: "크기", fontSizePt: 24 });
   await flushAsyncTurns(4);
   assert.equal(input.value, "24");

@@ -187,7 +187,7 @@ test("the help menu switch turns the check off in the shell and reflects the ans
 });
 
 test("the card is built from tokens only, the reference app's module names its source, and the shell grants exactly the four commands", () => {
-  const css = read("crates/easyoffice-app/ui/home.css");
+  const css = read("crates/consorsoffice-app/ui/home.css");
   const rules = rulesFor(css, [".update-notice"]);
   assert.ok(rules.length >= 8, "the card rules were found");
   for (const { selector, body } of rules) assert.equal(hasColorLiteral(body), false, `${selector} has a literal colour`);
@@ -204,14 +204,14 @@ test("the card is built from tokens only, the reference app's module names its s
   assert.match(pillRules.find(({ selector }) => selector === ".update-pill__label--action").body, /visibility:\s*hidden/);
   assert.match(pillRules.find(({ selector }) => selector === '.update-pill[data-label="action"] .update-pill__label--idle').body, /visibility:\s*hidden/);
   assert.match(pillRules.find(({ selector }) => selector === '.update-pill[data-label="action"] .update-pill__label--action').body, /visibility:\s*visible/);
-  const js = read("crates/easyoffice-app/ui/update-notice.js");
+  const js = read("crates/consorsoffice-app/ui/update-notice.js");
   assert.match(js, /Adapted from the reference app/);
   assert.ok(js.includes("Edward Kim"));
   assert.ok(read("THIRD_PARTY_NOTICES.md").includes("ui/update-notice.js"));
-  const permissions = JSON.parse(read("crates/easyoffice-desktop/capabilities/main-window.json")).permissions;
+  const permissions = JSON.parse(read("crates/consorsoffice-desktop/capabilities/main-window.json")).permissions;
   for (const name of ["allow-get-update-notice", "allow-set-update-check", "allow-open-release-page", "allow-install-update"]) assert.ok(permissions.includes(name), name);
   assert.equal(permissions.some((name) => name.startsWith("updater:")), false, "the updater plugin's own commands are not granted to a page");
-  const html = read("crates/easyoffice-app/ui/index.html");
+  const html = read("crates/consorsoffice-app/ui/index.html");
   assert.match(html, /data-update-check-toggle="true"[^>]*\bhidden\b/, "the switch is hidden until the shell supports it");
 });
 

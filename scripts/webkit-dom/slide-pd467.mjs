@@ -4,12 +4,12 @@ import assert from "node:assert/strict";
 // Theme Gallery applies Ion cleanly without inverting shadows, and Slide Compare decodes real
 // Rust-encoded PPTX/ODP bytes, merges with 1-step undo, and rejects corrupt bytes fail-closed.
 
-const act = (page, name) => page.evaluate((a) => window.__EASYOFFICE_SLIDE_RUN_ACT__(a), name);
+const act = (page, name) => page.evaluate((a) => window.__CONSORSOFFICE_SLIDE_RUN_ACT__(a), name);
 
 export const slidePd467Steps = [
   ["PD-467: 빠른 스타일 renders real drop-shadow & gradient, 테마 갤러리 applies 이온 cleanly, and PPTX/ODP round-trip via Rust engine", async (page) => {
     const id = await page.evaluate(() => {
-      const c = window.__EASYOFFICE_SLIDE_CANVAS__;
+      const c = window.__CONSORSOFFICE_SLIDE_CANVAS__;
       const el = c.addElement({ kind: "shape", shapeType: "rect", x: 100, y: 100, w: 220, h: 100, text: "스타일" });
       c.setSelectedIds([el.id]);
       return el.id;
@@ -28,7 +28,7 @@ export const slidePd467Steps = [
     const styled = await page.evaluate((elId) => {
       const card = document.querySelector(`#slide-canvas-layer [data-element-id="${elId}"]`);
       const cs = getComputedStyle(card);
-      const el = window.__EASYOFFICE_SLIDE_CANVAS__.getElements().find((e) => e.id === elId);
+      const el = window.__CONSORSOFFICE_SLIDE_CANVAS__.getElements().find((e) => e.id === elId);
       return { filter: cs.filter, bg: cs.backgroundImage, shadow: el.shadow };
     }, id);
     assert.match(styled.filter, /drop-shadow\(/, `computed drop-shadow filter rendered: ${styled.filter}`);
@@ -44,9 +44,9 @@ export const slidePd467Steps = [
     await page.click("#btn-slide-theme-ok");
 
     const themed = await page.evaluate((elId) => {
-      const el = window.__EASYOFFICE_SLIDE_CANVAS__.getElements().find((e) => e.id === elId);
+      const el = window.__CONSORSOFFICE_SLIDE_CANVAS__.getElements().find((e) => e.id === elId);
       const stageBg = getComputedStyle(document.getElementById("slide-stage-box")).backgroundImage;
-      return { shadowColor: el.shadow?.color, scheme: window.__EASYOFFICE_SLIDE_CANVAS__.currentSlide().colorScheme?.name, stageBg };
+      return { shadowColor: el.shadow?.color, scheme: window.__CONSORSOFFICE_SLIDE_CANVAS__.currentSlide().colorScheme?.name, stageBg };
     }, id);
     assert.equal(themed.scheme, "이온");
     assert.equal(themed.shadowColor, "000000", "black drop shadow stays black on Ion theme");
@@ -54,8 +54,8 @@ export const slidePd467Steps = [
 
     // Real Rust backend round-trip: encode deck to PPTX & ODP, then decode back.
     const rt = await page.evaluate(async (elId) => {
-      const codec = window.__EASYOFFICE_SLIDE_CANVAS_CODEC__;
-      const deck = window.__EASYOFFICE_OFFICE_PRINT__.slideDeckState;
+      const codec = window.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__;
+      const deck = window.__CONSORSOFFICE_OFFICE_PRINT__.slideDeckState;
       const payload = codec.serializeDeckPayload(deck, document);
       const ipc = async (body) => {
         const res = await fetch("/api/ipc", {
@@ -96,8 +96,8 @@ export const slidePd467Steps = [
     // Seed a registered WAV clip on the current deck to verify compareBytes does not reset global clips.
     const origClipId = await page.evaluate(() => {
       const wav = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x0c, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56, 0x45, 0x66, 0x6d, 0x74, 0x01]);
-      const id = window.__EASYOFFICE_SLIDE_MEDIA__.register(wav, "wav");
-      window.__EASYOFFICE_SLIDE_CANVAS__.currentSlide().transitionSound = { name: "원본소리", mediaId: id };
+      const id = window.__CONSORSOFFICE_SLIDE_MEDIA__.register(wav, "wav");
+      window.__CONSORSOFFICE_SLIDE_CANVAS__.currentSlide().transitionSound = { name: "원본소리", mediaId: id };
       return id;
     });
     assert.ok(origClipId, "registered initial WAV clip");
@@ -131,8 +131,8 @@ export const slidePd467Steps = [
           },
         ],
       });
-      const rawBytes = window.__EASYOFFICE_SHEET_UTILS__.base64ToBytes(enc.convertedBase64);
-      const cmp = window.__EASYOFFICE_SLIDE_COMPARE__;
+      const rawBytes = window.__CONSORSOFFICE_SHEET_UTILS__.base64ToBytes(enc.convertedBase64);
+      const cmp = window.__CONSORSOFFICE_SLIDE_COMPARE__;
       const corrupt = await cmp.compareBytes("corrupt.pptx", new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0, 0]));
       const corruptMsg = document.getElementById("slide-compare-status").textContent;
       const diff = await cmp.compareBytes("revised.pptx", rawBytes);
@@ -141,7 +141,7 @@ export const slidePd467Steps = [
         corruptMsg,
         counts: diff?.counts || null,
         mergeDisabled: document.getElementById("btn-slide-compare-merge").disabled,
-        clipAliveAfterCompare: Boolean(window.__EASYOFFICE_SLIDE_MEDIA__.clipOf(clipId)),
+        clipAliveAfterCompare: Boolean(window.__CONSORSOFFICE_SLIDE_MEDIA__.clipOf(clipId)),
         revisedBase64: enc.convertedBase64,
       };
     }, origClipId);
@@ -156,8 +156,8 @@ export const slidePd467Steps = [
     await page.click("#slide-compare-dialog [data-dialog-close]");
     await page.waitForFunction(() => !document.getElementById("slide-compare-dialog").open);
     const afterCancel = await page.evaluate((clipId) => ({
-      slides: window.__EASYOFFICE_OFFICE_PRINT__.slideDeckState.length,
-      clipAlive: Boolean(window.__EASYOFFICE_SLIDE_MEDIA__.clipOf(clipId)),
+      slides: window.__CONSORSOFFICE_OFFICE_PRINT__.slideDeckState.length,
+      clipAlive: Boolean(window.__CONSORSOFFICE_SLIDE_MEDIA__.clipOf(clipId)),
     }), origClipId);
     assert.equal(afterCancel.slides, 1);
     assert.equal(afterCancel.clipAlive, true, "existing media clip stays alive after cancelling compare");
@@ -165,8 +165,8 @@ export const slidePd467Steps = [
     await act(page, "slide-compare");
     await page.waitForSelector("#slide-compare-dialog[open]");
     const reDiff = await page.evaluate(async (b64) => {
-      const rawBytes = window.__EASYOFFICE_SHEET_UTILS__.base64ToBytes(b64);
-      const diff = await window.__EASYOFFICE_SLIDE_COMPARE__.compareBytes("revised.pptx", rawBytes);
+      const rawBytes = window.__CONSORSOFFICE_SHEET_UTILS__.base64ToBytes(b64);
+      const diff = await window.__CONSORSOFFICE_SLIDE_COMPARE__.compareBytes("revised.pptx", rawBytes);
       return diff?.counts || null;
     }, cmpRes.revisedBase64);
     assert.equal(reDiff?.modified, 1);
@@ -177,10 +177,10 @@ export const slidePd467Steps = [
     await page.waitForFunction(() => !document.getElementById("slide-compare-dialog").open);
     assert.equal(await page.locator("#slide-thumb-list .slide-thumb").count(), 2);
     const mergedState = await page.evaluate((clipId) => {
-      const deck = window.__EASYOFFICE_OFFICE_PRINT__.slideDeckState;
+      const deck = window.__CONSORSOFFICE_OFFICE_PRINT__.slideDeckState;
       return {
         addedAction: deck[1]?.elements?.find((e) => e.actionClick)?.actionClick || null,
-        clipAliveAfterMerge: Boolean(window.__EASYOFFICE_SLIDE_MEDIA__.clipOf(clipId)),
+        clipAliveAfterMerge: Boolean(window.__CONSORSOFFICE_SLIDE_MEDIA__.clipOf(clipId)),
       };
     }, origClipId);
     assert.equal(mergedState.addedAction, "slide:1", "imported slide actionClick preserved after real PPTX merge");
@@ -189,8 +189,8 @@ export const slidePd467Steps = [
     await page.evaluate(() => document.querySelector('[data-studio-menu-cmd="studio-undo"]').click());
     await page.waitForFunction(() => document.querySelectorAll("#slide-thumb-list .slide-thumb").length === 1);
     const restoredSound = await page.evaluate(() => {
-      const s = window.__EASYOFFICE_SLIDE_CANVAS__.currentSlide();
-      return s.transitionSound?.mediaId ? Boolean(window.__EASYOFFICE_SLIDE_MEDIA__.clipOf(s.transitionSound.mediaId)) : false;
+      const s = window.__CONSORSOFFICE_SLIDE_CANVAS__.currentSlide();
+      return s.transitionSound?.mediaId ? Boolean(window.__CONSORSOFFICE_SLIDE_MEDIA__.clipOf(s.transitionSound.mediaId)) : false;
     });
     assert.equal(restoredSound, true, "undone slide transition sound clip still resolves");
   }],

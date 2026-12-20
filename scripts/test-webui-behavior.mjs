@@ -455,7 +455,7 @@ test("security audit blocks >512-char and whitespace XXE plus PDF inputs while P
   assert.ok(wmInput.value.includes("audit@example.org"));
   assert.equal(applicantInput.value, "김연구 010-5555-6666");
 
-  const offlineRpc = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const offlineRpc = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "DOC",
     getActiveSheetCellRef: () => "A1",
     ribbonCategoryTools: { DOC: { home: [] } },
@@ -834,7 +834,7 @@ test("focused formula undo-redo updates displayed result, missing sheet returns 
 
 test("failed undo-redo and formula-bar IPC keep stacks intact, offline sheet identity preserves literal quotes, and concurrent harnesses isolate globals", async () => {
   const baseHarness = await createWorkspaceHarness();
-  const offlineRpc = baseHarness.sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const offlineRpc = baseHarness.sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "SHEET",
     getActiveSheetCellRef: () => "A1",
     ribbonCategoryTools: { DOC: { home: [] } },
@@ -1038,8 +1038,8 @@ test("failed undo-redo and formula-bar IPC keep stacks intact, offline sheet ide
 
 test("ribbon IPC sends a per-window session id and the undo target module", async () => {
   const probe = await createWorkspaceHarness();
-  const cat = probe.sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-  const sharedBackend = probe.sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = probe.sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const sharedBackend = probe.sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "DOC",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,

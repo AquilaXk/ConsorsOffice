@@ -12,7 +12,7 @@ import { readText } from "./test-support/read-text.mjs";
 // SHEET (SpreadsheetML), and SLIDE (PresentationML/DrawingML) against fixtures/rendering-fidelity/.
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const UI = (name) => path.join(REPO, "crates/easyoffice-app/ui", name);
+const UI = (name) => path.join(REPO, "crates/consorsoffice-app/ui", name);
 const FIX_DIR = path.join(REPO, "fixtures/rendering-fidelity");
 
 const CONTENT_CSS = readText(UI("content.css"));
@@ -41,7 +41,7 @@ test("versioned rendering fidelity fixture manifest and all 4 sample files are v
 test("DOC: file-open-doc preserves explicit 100% single line spacing and rejects invalid spacing values", async () => {
   const h = await createWorkspaceHarness({ search: "?module=DOC&win=w-doc-ls-pd528" });
   await flushAsyncTurns(4);
-  const fod = h.host.__EASYOFFICE_FILE_OPEN_DOC__;
+  const fod = h.host.__CONSORSOFFICE_FILE_OPEN_DOC__;
 
   const fix = JSON.parse(readText(path.join(FIX_DIR, "doc-sample.json")));
   const nodes = fod.buildEditorNodes(fix.blocks);
@@ -60,7 +60,7 @@ test("DOC: file-open-doc preserves explicit 100% single line spacing and rejects
   assert.equal(pCols.style.columnGap, "48px");
 
   // doc-word-columns sync() and setColumns() apply and clear section column styles
-  const colsApi = h.host.__EASYOFFICE_DOC_WORD_COLUMNS__;
+  const colsApi = h.host.__CONSORSOFFICE_DOC_WORD_COLUMNS__;
   const editor = h.document.getElementById("doc-editor");
   const pSec = h.document.createElement("p");
   pSec.dataset.eoCols = "3,1,720";
@@ -107,7 +107,7 @@ test("DOC pagination: doc-pages honors data-eo-keep-next and data-eo-keep-lines 
   loadUiModule(UI("doc-pages-core.js"), env);
   loadUiModule(UI("doc-pages.js"), env);
 
-  const core = env.__EASYOFFICE_DOC_PAGES_CORE__;
+  const core = env.__CONSORSOFFICE_DOC_PAGES_CORE__;
   const geo = core.pageGeometry({ paper: "A4", padding: { top: 113.4, right: 96, bottom: 96, left: 96 } });
 
   // keepNext moves paragraph + following non-splitting block together to page 2
@@ -200,7 +200,7 @@ test("DOC pagination: doc-pages honors data-eo-keep-next and data-eo-keep-lines 
         : { display: "block", fontSize: "13.33px", lineHeight: (el._lh || 20) + "px" },
       setTimeout: (fn) => (fn(), 0),
     };
-    const pages = env.__EASYOFFICE_CREATE_DOC_PAGES__({ document: fakeDoc, env: fakeEnv });
+    const pages = env.__CONSORSOFFICE_CREATE_DOC_PAGES__({ document: fakeDoc, env: fakeEnv });
     pages.attach(editor);
     pages.layoutNow();
     return { pages, blocks };
@@ -264,7 +264,7 @@ test("Pages mode: CSS and page-setup/page-frame defaults match Pages ISO A4 Blan
   delete editor.dataset.eoPage;
   editor.style.padding = "";
 
-  const ps = h.host.__EASYOFFICE_CREATE_DOC_PAGE_SETUP__({
+  const ps = h.host.__CONSORSOFFICE_CREATE_DOC_PAGE_SETUP__({
     document: h.document,
     env: { getComputedStyle: () => ({ paddingTop: "75.6px", paddingRight: "75.6px", paddingBottom: "75.6px", paddingLeft: "75.6px" }) },
     getActiveModule: () => "DOC",
@@ -279,7 +279,7 @@ test("Pages mode: CSS and page-setup/page-frame defaults match Pages ISO A4 Blan
 
   // Switching flavor back to DOC restores Korean Word defaults
   editor.dataset.eoDocFlavor = "";
-  const docPs = h.host.__EASYOFFICE_CREATE_DOC_PAGE_SETUP__({
+  const docPs = h.host.__CONSORSOFFICE_CREATE_DOC_PAGE_SETUP__({
     document: h.document,
     env: { getComputedStyle: () => ({ paddingTop: "113.4px", paddingRight: "96px", paddingBottom: "96px", paddingLeft: "96px" }) },
     getActiveModule: () => "DOC",
@@ -292,7 +292,7 @@ test("Pages mode: CSS and page-setup/page-frame defaults match Pages ISO A4 Blan
   // Verify doc-page-print propagates data-eo-doc-flavor="pages" onto printed page boxes
   const printEnv = {};
   loadUiModule(UI("doc-page-print.js"), printEnv);
-  const printPages = printEnv.__EASYOFFICE_DOC_PAGE_PRINT__.buildPages({
+  const printPages = printEnv.__CONSORSOFFICE_DOC_PAGE_PRINT__.buildPages({
     document: h.document,
     editor,
     plan: { pageCount: 1, geo: { width: 794, height: 1123, padLeft: 75.6, padRight: 75.6, contentTop: 75.6, contentHeight: 971.8, pitch: 1133 }, units: [] },
@@ -310,7 +310,7 @@ test("SHEET: CSS cell inset, table-style padding, vertical-align bottom, and fit
   loadUiModule(UI("sheet-numfmt.js"), env);
   loadUiModule(UI("sheet-grid-text.js"), env);
 
-  assert.equal(env.__EASYOFFICE_SHEET_UTILS__.CELL_INSET_PX, 5);
+  assert.equal(env.__CONSORSOFFICE_SHEET_UTILS__.CELL_INSET_PX, 5);
 
   const cellBody = rulesFor(STYLES_CSS, [".sheet-grid td"]).map((r) => r.body).join(" ");
   assert.ok(cellBody);
@@ -323,10 +323,10 @@ test("SHEET: CSS cell inset, table-style padding, vertical-align bottom, and fit
 
   // 8-digit number (8 * 8px = 64px) fits in 72px column with 5px inset (room = 67px) without false hash marks;
   // 12-digit number (96px > 67px) still shows hash marks.
-  const fit = env.__EASYOFFICE_SHEET_NUMFMT__.fitNumber;
+  const fit = env.__CONSORSOFFICE_SHEET_NUMFMT__.fitNumber;
   const measure8 = (t) => t.length * 8;
-  assert.equal(fit("12345678", 72 - env.__EASYOFFICE_SHEET_UTILS__.CELL_INSET_PX, measure8), "12345678");
-  assert.match(fit("123456789012", 72 - env.__EASYOFFICE_SHEET_UTILS__.CELL_INSET_PX, measure8), /^#+$/);
+  assert.equal(fit("12345678", 72 - env.__CONSORSOFFICE_SHEET_UTILS__.CELL_INSET_PX, measure8), "12345678");
+  assert.match(fit("123456789012", 72 - env.__CONSORSOFFICE_SHEET_UTILS__.CELL_INSET_PX, measure8), /^#+$/);
 });
 
 test("SLIDE: DrawingML insets, 1.2 line-height, object-fit fill (audio contain), aspect-aware scaling, and static cqw font scaling", async () => {
@@ -365,7 +365,7 @@ test("SLIDE: DrawingML insets, 1.2 line-height, object-fit fill (audio contain),
 
   const h = await createWorkspaceHarness({ search: "?module=SLIDE&win=w-slide-pd528" });
   await flushAsyncTurns(4);
-  const codec = h.host.__EASYOFFICE_SLIDE_CANVAS_CODEC__;
+  const codec = h.host.__CONSORSOFFICE_SLIDE_CANVAS_CODEC__;
   const stage16x9 = codec.stageSizeOf("16:9", "landscape");
   const stage4x3 = codec.stageSizeOf("4:3", "landscape");
   const el = codec.normalizeSlideElement({ kind: "textbox", x: 40, y: 40, w: 300, h: 80, text: "Hi", fontSizePt: 18 }, "16:9", "t1", "landscape");

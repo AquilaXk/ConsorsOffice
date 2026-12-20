@@ -135,11 +135,11 @@ test("DOC 레이아웃 설정 대화상자: 여백·방향·단·줄 번호·텍
   await flushAsyncTurns(12);
   assert.equal(dialog.open, false);
   const editor = h.document.getElementById("doc-editor");
-  const setup = h.host.__EASYOFFICE_DOC_PAGE_SETUP_CORE__.parse(editor.dataset.eoPage);
+  const setup = h.host.__CONSORSOFFICE_DOC_PAGE_SETUP_CORE__.parse(editor.dataset.eoPage);
   assert.ok(setup.width > setup.height, "가로 방향");
-  assert.equal(Math.round(h.host.__EASYOFFICE_DOC_PAGE_SETUP_CORE__.twipsToMm(setup.left)), 20);
+  assert.equal(Math.round(h.host.__CONSORSOFFICE_DOC_PAGE_SETUP_CORE__.twipsToMm(setup.left)), 20);
   assert.equal(editor.style.columnCount, "2");
-  assert.equal(h.host.__EASYOFFICE_SAVE_DOC_META__.readWordMeta(editor.dataset.eoWordMeta).lineNumbers?.restart, "continuous");
+  assert.equal(h.host.__CONSORSOFFICE_SAVE_DOC_META__.readWordMeta(editor.dataset.eoWordMeta).lineNumbers?.restart, "continuous");
   assert.equal(editor.querySelector("p").getAttribute("dir"), "rtl");
   assert.equal(h.document.getElementById("status-command-feedback").textContent, "레이아웃 설정 적용");
 });
@@ -257,7 +257,7 @@ test("DOC 펜 탭: 도구 선택·필기·지우개·모두 지우기·색·두�
   assert.equal(ribbon(h.document, "모두 지우기").disabled, true);
   h.userClick(ribbon(h.document, "펜"));
   await flushAsyncTurns(4);
-  const api = h.host.__EASYOFFICE_DOC_PEN__;
+  const api = h.host.__CONSORSOFFICE_DOC_PEN__;
   assert.equal(api.state.tool, "felt");
   const metric = h.document.getElementById("doc-ink-layer");
   assert.ok(metric, "잉크 레이어");

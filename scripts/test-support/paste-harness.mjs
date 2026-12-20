@@ -278,7 +278,7 @@ export async function openPasteEditor({ paragraphs = [], markup = null, module =
     return delivered;
   };
   const feedback = () => document.getElementById("status-command-feedback")?.textContent ?? "";
-  const history = () => harness.host.__EASYOFFICE_WORKSPACE_HISTORY__;
+  const history = () => harness.host.__CONSORSOFFICE_WORKSPACE_HISTORY__;
   const undo = async () => {
     harness.sandbox.dispatchWindowKeydown({ key: "z", ctrlKey: true });
     await flushAsyncTurns(20);

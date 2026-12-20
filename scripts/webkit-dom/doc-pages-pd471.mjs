@@ -158,7 +158,7 @@ export const docPagesPd471Steps = [
     await page.waitForSelector("#doc-editor img.doc-inline-image");
 
     await page.evaluate(() => {
-      window.__EASYOFFICE_DOC_OBJECT_LAYER__ && document.querySelector('#doc-shape-dialog');
+      window.__CONSORSOFFICE_DOC_OBJECT_LAYER__ && document.querySelector('#doc-shape-dialog');
     });
     await docMenu(page, "insert-shape");
     await page.waitForSelector("#doc-shape-dialog[open]");
@@ -176,7 +176,7 @@ export const docPagesPd471Steps = [
       document.getElementById("doc-editor").dataset.eoDocFlavor = "pages";
       const img = document.querySelector("#doc-editor img.doc-inline-image");
       const fig = document.querySelector("#doc-editor figure.eo-doc-shape");
-      window.__EASYOFFICE_DOC_OBJECT_LAYER__.setMultiSelection([img, fig], document.getElementById("doc-editor"));
+      window.__CONSORSOFFICE_DOC_OBJECT_LAYER__.setMultiSelection([img, fig], document.getElementById("doc-editor"));
     });
     await docMenu(page, "image-mask-selection");
     const maskKind = await page.evaluate(() => document.querySelector("#doc-editor img.doc-inline-image")?.dataset?.eoImageMask);

@@ -25,11 +25,11 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SOURCE_ICON = path.join(ROOT, "assets/brand/consorsoffice-icon-source.png");
-const DESKTOP_ICON_DIR = path.join(ROOT, "crates/easyoffice-desktop/icons");
+const DESKTOP_ICON_DIR = path.join(ROOT, "crates/consorsoffice-desktop/icons");
 const DOCS_LOGO = path.join(ROOT, "docs-site/src/assets/logo.png");
 const DOCS_FAVICON_PNG = path.join(ROOT, "docs-site/public/favicon.png");
 const DOCS_FAVICON_ICO = path.join(ROOT, "docs-site/public/favicon.ico");
-const WEBUI_FAVICON_SVG = path.join(ROOT, "crates/easyoffice-app/ui/favicon.svg");
+const WEBUI_FAVICON_SVG = path.join(ROOT, "crates/consorsoffice-app/ui/favicon.svg");
 const MAX_SOURCE_DIMENSION = 4096;
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);

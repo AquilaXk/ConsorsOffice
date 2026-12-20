@@ -14,7 +14,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const DEFAULT_CONFIG_PATH = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  "../crates/easyoffice-desktop/tauri.conf.json",
+  "../crates/consorsoffice-desktop/tauri.conf.json",
 );
 const VC_RUNTIME_DLL = /^(?:vcruntime140|msvcp140|concrt140|vccorlib140|mfc140|vcomp140).*\.dll$/i;
 const DATA_DIRECTORY_SIZE = 8;

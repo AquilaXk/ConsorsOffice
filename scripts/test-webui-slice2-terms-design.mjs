@@ -44,8 +44,8 @@ test("Slice 2: HWP vs Office vs .pages official Korean terminology and lossless 
           return { status: "OK", convertedBase64: "AAAA", sourceFormat: req.sourceFormat || "docx", targetFormat: req.targetFormat || "docx", sourceBytes: 100, outputBytes: 1200, specification: "OOXML" };
         }
       }
-      const cat = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-      const offline = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+      const cat = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+      const offline = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
         getActiveModule: () => document.getElementById("app").dataset.module,
         ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
         ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -118,7 +118,7 @@ test("Slice 2: HWP vs Office vs .pages official Korean terminology and lossless 
   paperDlg.close();
 
   // Save payload retains h1..h6 headings cleanly
-  const savePayloadApi = host.__EASYOFFICE_SAVE_PAYLOAD__;
+  const savePayloadApi = host.__CONSORSOFFICE_SAVE_PAYLOAD__;
   const docBlocks = savePayloadApi.collectDocBlocks(document.getElementById("doc-editor"));
   assert.deepEqual(
     docBlocks.filter((b) => b.type === "paragraph").map((b) => b.heading ?? null),
@@ -138,7 +138,7 @@ test("Slice 2: Design system icons, token SVGs, BASE/BOARD custom selects, and c
   assert.equal(document.getElementById("ruler-pin-right-margin").getAttribute("title"), "오른쪽 들여쓰기");
 
   // No trash emoji or symbol glyphs in icons/buttons, PDF stamp normalized
-  const html = readRepo("crates/easyoffice-app/ui/index.html");
+  const html = readRepo("crates/consorsoffice-app/ui/index.html");
   assert.equal(html.includes("🗑"), false);
   // The greeting is allowed in one place only: the copilot panel's welcome (QA 2026-11-28, PD-388, design-system.md 4-1 exception).
   assert.equal(html.replace('<div class="eo-copilot-welcome-title">무엇을 도와드릴까요?</div>', "").includes("무엇을 도와드릴까요?"), false);
@@ -149,7 +149,7 @@ test("Slice 2: Design system icons, token SVGs, BASE/BOARD custom selects, and c
   assert.ok(html.includes('value="승인필"'), "PDF stamp uses 승인필");
 
   // No internal "이 모듈" in UI or desktop confirm dialog
-  for (const rel of ["crates/easyoffice-desktop/src/confirm_dialog.rs", "crates/easyoffice-app/ui/office-print.js", "crates/easyoffice-app/ui/app.js"]) {
+  for (const rel of ["crates/consorsoffice-desktop/src/confirm_dialog.rs", "crates/consorsoffice-app/ui/office-print.js", "crates/consorsoffice-app/ui/app.js"]) {
     assert.equal(readRepo(rel).includes("이 모듈"), false, `${rel} removes internal phrase`);
   }
 
@@ -159,7 +159,7 @@ test("Slice 2: Design system icons, token SVGs, BASE/BOARD custom selects, and c
   for (const svg of dlgSvgMatches) {
     assert.equal(/#[0-9a-fA-F]{3,6}\b/.test(svg), false, "SVG uses design tokens, not literal hex");
   }
-  const boardJs = readRepo("crates/easyoffice-app/ui/board-studio.js");
+  const boardJs = readRepo("crates/consorsoffice-app/ui/board-studio.js");
   assert.equal(/#335095/i.test(boardJs), false, "board-studio arrow uses tokens.css");
 
   // BASE & BOARD dynamic selects use custom-select wrapper
@@ -194,7 +194,7 @@ test("Slice 2: 보기 ▸ 도구 상자 라벨 표시 toggles toolbar labels acr
   assert.equal(reports.at(-1).toolbarLabels, true);
 
   // Toggle off via native menu action
-  assert.equal(host.__EASYOFFICE_NATIVE_MENU__("view:toolbar-labels"), true);
+  assert.equal(host.__CONSORSOFFICE_NATIVE_MENU__("view:toolbar-labels"), true);
   assert.equal(document.documentElement.dataset.toolbarLabels, "hidden");
   assert.equal(document.querySelector("[data-view-toolbar-labels]").getAttribute("aria-checked"), "false");
   assert.equal(reports.at(-1).toolbarLabels, false);
@@ -262,8 +262,8 @@ test("Slice 2: Command palette filters cross-module/retired commands, sorts resu
 test("Slice 2 regression: BASE relation lazy custom-select, refresh/virtual scroll rows, and keyboard edit", async () => {
   const { document, host } = await createWorkspaceHarness({ search: "?module=BASE&win=w-slice2-base-rel" });
   await flushAsyncTurns(16);
-  const baseStudio = host.__EASYOFFICE_BASE_BOARD_HOST__.getBaseStudio();
-  const M = host.__EASYOFFICE_BASE_MODEL__;
+  const baseStudio = host.__CONSORSOFFICE_BASE_BOARD_HOST__.getBaseStudio();
+  const M = host.__CONSORSOFFICE_BASE_MODEL__;
   const state = M.createInitialBaseState();
   const deptTable = state.tables[0];
   deptTable.name = "부서";
@@ -384,13 +384,13 @@ test("Slice 2 regression: HWP -> DOC(.pages) tab switch restores Pages labels, O
 
   switchModule(document, "BASE");
   await flushAsyncTurns(6);
-  await host.__EASYOFFICE_BASE_BOARD_HOST__.getBaseStudio().runClipboardCommand("clip-cut");
+  await host.__CONSORSOFFICE_BASE_BOARD_HOST__.getBaseStudio().runClipboardCommand("clip-cut");
   assert.match(document.getElementById("status-command-feedback").textContent, /잘라낼 칸을 먼저 선택/);
 
   // BOARD chart dialog syncCustomSelect updates trigger value on open
   switchModule(document, "BOARD");
   await flushAsyncTurns(6);
-  const board = host.__EASYOFFICE_BASE_BOARD_HOST__.getBoardStudio();
+  const board = host.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio();
   board.addNode({ kind: "chart", chartType: "line", x: 60, y: 60, w: 300, h: 180, title: "추이" });
   await flushAsyncTurns(4);
   const chartNodeEl = document.querySelector("#pane-board .board-node");
@@ -405,16 +405,16 @@ test("Slice 2 regression: HWP -> DOC(.pages) tab switch restores Pages labels, O
   await flushAsyncTurns(6);
   const pageDlg = document.getElementById("doc-page-setup-dialog");
   pageDlg.showModal();
-  assert.equal(host.__EASYOFFICE_NATIVE_MENU__("insert:link"), false);
-  assert.equal(host.__EASYOFFICE_NATIVE_MENU__("format:bold"), false);
-  assert.equal(host.__EASYOFFICE_NATIVE_MENU__("tool:palette"), false);
+  assert.equal(host.__CONSORSOFFICE_NATIVE_MENU__("insert:link"), false);
+  assert.equal(host.__CONSORSOFFICE_NATIVE_MENU__("format:bold"), false);
+  assert.equal(host.__CONSORSOFFICE_NATIVE_MENU__("tool:palette"), false);
   assert.equal(document.getElementById("doc-link-dialog").open, false);
   pageDlg.close();
 
   const copilotInput = document.getElementById("copilot-input");
   copilotInput.focus();
-  assert.equal(host.__EASYOFFICE_NATIVE_MENU__("insert:link"), false);
-  assert.equal(host.__EASYOFFICE_NATIVE_MENU__("edit:paste-special"), false);
+  assert.equal(host.__CONSORSOFFICE_NATIVE_MENU__("insert:link"), false);
+  assert.equal(host.__CONSORSOFFICE_NATIVE_MENU__("edit:paste-special"), false);
   assert.equal(document.getElementById("doc-link-dialog").open, false);
   copilotInput.blur();
 });

@@ -11,9 +11,9 @@ import { fakeSortEngine } from "./test-support/fake-sort-engine.mjs";
 // The sheet sort (PD-203): which merges a sort accepts, which rows may move, how the keys go to
 // the engine, how the cells follow the answer, the header guess and the dialog with its undo step.
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 const loaded = loadUiModule(UI("sheet-sort.js"), {});
-const core = loaded.__EASYOFFICE_SHEET_SORT_CORE__;
+const core = loaded.__CONSORSOFFICE_SHEET_SORT_CORE__;
 const colName = (c) => String.fromCharCode(64 + c);
 const gridUtils = { refOf: (r, c) => colName(c) + r };
 
@@ -40,8 +40,8 @@ test("rows hidden by the user or a filter stay out of the sort", () => {
 });
 
 test("a key is blank, a number (formatted ones count) or the trimmed text", () => {
-  const sandbox = { __EASYOFFICE_SHEET_UTILS__: { normalizeFormattedNumericCell: (v) => String(v ?? "").trim().replaceAll(",", "") } };
-  const { numberOf, keyValue } = loadUiModule(UI("sheet-sort.js"), sandbox).__EASYOFFICE_SHEET_SORT_CORE__;
+  const sandbox = { __CONSORSOFFICE_SHEET_UTILS__: { normalizeFormattedNumericCell: (v) => String(v ?? "").trim().replaceAll(",", "") } };
+  const { numberOf, keyValue } = loadUiModule(UI("sheet-sort.js"), sandbox).__CONSORSOFFICE_SHEET_SORT_CORE__;
   assert.equal(keyValue(undefined, numberOf), null);
   assert.equal(keyValue({ value: "  " }, numberOf), null);
   assert.equal(keyValue({ value: "1,250" }, numberOf), 1250);
@@ -70,9 +70,9 @@ function sorter({ merges = [], hidden = [], engine = fakeSortEngine } = {}) {
     mergesIn: (name, r1, c1, r2, c2) => merges.filter((g) => g.r1 <= r2 && g.r2 >= r1 && g.c1 <= c2 && g.c2 >= c1),
     rowHidden: (name, r) => hidden.includes(r),
   };
-  const sandbox = { __EASYOFFICE_SHEET_UTILS__: { normalizeFormattedNumericCell: (v) => String(v ?? "").trim() } };
+  const sandbox = { __CONSORSOFFICE_SHEET_UTILS__: { normalizeFormattedNumericCell: (v) => String(v ?? "").trim() } };
   const host = loadUiModule(UI("sheet-sort.js"), sandbox);
-  const run = host.__EASYOFFICE_CREATE_SHEET_SORT__({
+  const run = host.__CONSORSOFFICE_CREATE_SHEET_SORT__({
     gridUtils,
     call: async (body) => {
       requests.push(body);
@@ -183,8 +183,8 @@ const MODEL = {
 
 async function createHarness() {
   const requests = [];
-  const cat = (await createWorkspaceHarness()).sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = (await createWorkspaceHarness()).sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = (await createWorkspaceHarness()).sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = (await createWorkspaceHarness()).sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "DOC",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,

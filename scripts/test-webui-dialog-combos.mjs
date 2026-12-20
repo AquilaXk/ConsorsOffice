@@ -9,9 +9,9 @@ import { readText } from "./test-support/read-text.mjs";
 // before the chevron cell, and the box is as wide as its longest choice.
 
 const MIN_TEXT_GAP_PX = 4;
-const shellCss = readText(fileURLToPath(new URL("../crates/easyoffice-app/ui/shell.css", import.meta.url)));
-const toolbarCss = readText(fileURLToPath(new URL("../crates/easyoffice-app/ui/toolbar.css", import.meta.url)));
-const tokensCss = readText(fileURLToPath(new URL("../crates/easyoffice-app/ui/tokens.css", import.meta.url)));
+const shellCss = readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/shell.css", import.meta.url)));
+const toolbarCss = readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/toolbar.css", import.meta.url)));
+const tokensCss = readText(fileURLToPath(new URL("../crates/consorsoffice-app/ui/tokens.css", import.meta.url)));
 const px = (body, property) => {
   const declaration = body.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${property}:`));
   return declaration?.slice(property.length + 1).trim().split(/\s+/).map((v) => Number.parseFloat(v));

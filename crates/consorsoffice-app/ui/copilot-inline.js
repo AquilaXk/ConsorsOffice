@@ -1,0 +1,656 @@
+// ConsorsOffice 코파일럿 인라인 빠른 편집(Ctrl+Alt+K · 선택 플로팅 바), `/` 슬래시 명령 메뉴 및 Pages 모드 인식.
+// 허용 라이선스 오픈소스 에디터의 버블 메뉴·타입어헤드 슬래시 명령·인라인 채팅 트리거 패턴을 바닐라 DOM 구조로 구현했다.
+
+(function (host) {
+  "use strict";
+
+  const MAX_PAGES_LOSS_ITEMS = 16;
+  const MAX_SLASH_QUERY_LEN = 32;
+
+  // `.pages` 쓰기 손실 항목(`pages_write_loss` · `doc_save_loss`) 라벨 표 (비트마스크 순서 고정).
+  const PAGES_LOSS_RULES = Object.freeze([
+    ["nav.eo-doc-toc, [data-eo-toc]", "목차"],
+    ['a[href^="#_Toc"]', "내부 목차 링크"],
+    ["[data-eo-section-break]", "구역 나누기"],
+    ["[data-eo-border], [data-eo-shade]", "문단 테두리·음영"],
+    ["[data-eo-tabs], .eo-tab", "탭 정지"],
+    ["[data-eo-dropcap]", "드롭 캡"],
+    [".eo-textbox", "텍스트 상자"],
+    ["section[data-eo-comments] article, [data-eo-comment-id]", "메모"],
+    ["ins[data-eo-rev-id], del[data-eo-rev-id]", "변경 내용 추적"],
+    ["sup.eo-note-ref[data-eo-note-kind], section[data-eo-notes]", "각주·미주"],
+    ["[data-eo-image-mask]", "도형 마스크"],
+    ['[data-eo-obj-group], [data-eo-obj-locked="1"]', "개체 그룹·잠금"],
+    ["figure.eo-doc-chart", "차트"],
+    ["table:not(.eo-doc-chart-data) td img, table:not(.eo-doc-chart-data) th img", "표 안 그림"],
+  ]);
+  const ALL_LOSS_MASK = (1 << PAGES_LOSS_RULES.length) - 1;
+
+  const SLASH_COMMANDS = Object.freeze([
+    { id: "inline", label: "코파일럿 편집…", icon: "message-square", keywords: ["편집", "코파일럿", "inline", "edit", "ai"] },
+    { id: "rewrite", command: "rewrite", label: "다시 쓰기", icon: "pencil", keywords: ["다시", "다듬기", "rewrite"] },
+    { id: "summarize", command: "summarize", label: "요약", icon: "file-doc", keywords: ["요약", "summarize", "summary"] },
+    { id: "shorten", command: "shorten", label: "더 짧게", icon: "text-cursor", keywords: ["짧게", "줄이기", "shorten"] },
+    { id: "lengthen", command: "lengthen", label: "더 길게", icon: "text-cursor", keywords: ["길게", "늘리기", "lengthen"] },
+    { id: "fix_spelling", command: "fix_spelling", label: "맞춤법 수정", icon: "pencil", keywords: ["맞춤법", "교정", "spelling", "grammar"] },
+    { id: "translate", command: "translate", label: "번역", icon: "message-square", keywords: ["번역", "translate"] },
+    { id: "visualize_table", command: "visualize_table", label: "표로 시각화", icon: "table", keywords: ["표", "시각화", "table"] },
+    { id: "continue", label: "이어 쓰기", icon: "pencil", keywords: ["이어", "계속", "초안", "continue", "write"] },
+  ]);
+
+  const PAGES_SHORTCUT_HINT = Object.freeze({
+    mac: "주석 ⇧⌘K · 인라인 ⌥⌘K",
+    other: "주석 Ctrl+Shift+K · 인라인 Ctrl+Alt+K",
+  });
+
+  function isMacEnv() {
+    const plat = String(host.navigator?.platform || host.navigator?.userAgent || "");
+    return /Mac|iPhone|iPad|iPod/i.test(plat);
+  }
+
+  function isPagesMode(document, mod) {
+    if (mod !== "DOC") return false;
+    const app = document?.getElementById?.("app");
+    if (app?.dataset?.hwpEmbed === "true" || app?.dataset?.windowKind === "start") return false;
+    return document?.getElementById?.("doc-editor")?.dataset?.eoDocFlavor === "pages";
+  }
+
+  function collectPagesLossItems(document) {
+    const editor = document?.getElementById?.("doc-editor");
+    if (!editor || editor.dataset?.eoDocFlavor !== "pages") return [];
+    let mask = editor.dataset?.eoTrackChanges === "true" ? (1 << 8) : 0;
+    const walk = (parent, inComments, inBodyTable, inTableCell) => {
+      if (mask === ALL_LOSS_MASK) return;
+      const children = parent?.children || parent?.childNodes || [];
+      for (const el of children) {
+        if (!el || el.nodeType !== 1) continue;
+        const tag = String(el.tagName || "").toUpperCase();
+        const ds = el.dataset;
+        const cls = el.classList;
+        if (cls?.contains?.("eo-doc-toc") || ds?.eoToc !== undefined) mask |= 1 << 0;
+        if (tag === "A" && String(el.getAttribute?.("href") || "").startsWith("#_Toc")) mask |= 1 << 1;
+        if (ds?.eoSectionBreak !== undefined) mask |= 1 << 2;
+        if (ds?.eoBorder !== undefined || ds?.eoShade !== undefined) mask |= 1 << 3;
+        if (ds?.eoTabs !== undefined || cls?.contains?.("eo-tab")) mask |= 1 << 4;
+        if (ds?.eoDropcap !== undefined) mask |= 1 << 5;
+        if (cls?.contains?.("eo-textbox")) mask |= 1 << 6;
+        if (ds?.eoCommentId !== undefined || (tag === "ARTICLE" && inComments)) mask |= 1 << 7;
+        if ((tag === "INS" || tag === "DEL") && ds?.eoRevId !== undefined) mask |= 1 << 8;
+        if (
+          (tag === "SUP" && (ds?.eoNoteKind === "footnote" || ds?.eoNoteKind === "endnote"))
+          || (tag === "SECTION" && (ds?.eoNotes === "footnote" || ds?.eoNotes === "endnote"))
+        ) mask |= 1 << 9;
+        if (ds?.eoImageMask && ds.eoImageMask !== "none") mask |= 1 << 10;
+        if (ds?.eoObjGroup || ds?.eoObjLocked === "1" || ds?.eoObjLocked === "true") mask |= 1 << 11;
+        if (tag === "FIGURE" && cls?.contains?.("eo-doc-chart")) mask |= 1 << 12;
+        if (tag === "IMG" && inTableCell) mask |= 1 << 13;
+        if (mask === ALL_LOSS_MASK) return;
+        const nextComments = inComments || (tag === "SECTION" && ds?.eoComments !== undefined);
+        const nextBodyTable = tag === "TABLE" ? !cls?.contains?.("eo-doc-chart-data") : inBodyTable;
+        const nextTableCell = inTableCell || (nextBodyTable && (tag === "TD" || tag === "TH"));
+        walk(el, nextComments, nextBodyTable, nextTableCell);
+      }
+    };
+    walk(editor, false, false, false);
+    const found = [];
+    for (let i = 0; i < PAGES_LOSS_RULES.length && found.length < MAX_PAGES_LOSS_ITEMS; i += 1) {
+      if (mask & (1 << i)) found.push(PAGES_LOSS_RULES[i][1]);
+    }
+    return found;
+  }
+
+  function docFlavorMeta(document) {
+    const editor = document?.getElementById?.("doc-editor");
+    if (!editor || editor.dataset?.eoDocFlavor !== "pages") return null;
+    const lossItems = collectPagesLossItems(document);
+    return lossItems.length > 0 ? { flavor: "pages", pagesLossItems: lossItems } : { flavor: "pages" };
+  }
+
+  function syncPagesBadge(document, mod) {
+    const row = document?.getElementById?.("copilot-pages-row");
+    const labelEl = document?.getElementById?.("copilot-pages-badge");
+    const lossEl = document?.getElementById?.("copilot-pages-loss");
+    if (!row || !labelEl) return;
+    if (!isPagesMode(document, mod)) {
+      row.hidden = true;
+      return;
+    }
+    const lossItems = collectPagesLossItems(document);
+    const shortcutHint = isMacEnv() ? PAGES_SHORTCUT_HINT.mac : PAGES_SHORTCUT_HINT.other;
+    labelEl.textContent = "Pages";
+    labelEl.title = shortcutHint;
+    if (lossEl) {
+      if (lossItems.length > 0) {
+        lossEl.textContent = "저장 제외 " + lossItems.length + "종: " + lossItems.slice(0, 3).join(", ") + (lossItems.length > 3 ? " 외" : "");
+        lossEl.title = lossItems.join(", ");
+        lossEl.hidden = false;
+      } else {
+        lossEl.textContent = shortcutHint;
+        lossEl.title = shortcutHint;
+        lossEl.hidden = false;
+      }
+    }
+    row.hidden = false;
+  }
+
+  function docBlocksOf(editor) {
+    if (host.__CONSORSOFFICE_COPILOT_DOC_HTML__?.docBlocksOf) {
+      return host.__CONSORSOFFICE_COPILOT_DOC_HTML__.docBlocksOf(editor);
+    }
+    return Array.from(editor?.querySelectorAll?.("p, h1, h2, h3, h4, ul, ol, blockquote, table") || [])
+      .filter((el) => el.parentElement === editor && !el.hidden && !el.classList.contains("manuscript-notice"));
+  }
+
+  function blockIndexOfNode(node, editor) {
+    let cur = node && node.nodeType === 1 ? node : node?.parentElement;
+    while (cur && cur.parentElement !== editor) cur = cur.parentElement;
+    return cur ? docBlocksOf(editor).indexOf(cur) : -1;
+  }
+
+  function isSlashDisallowedNode(node, editor) {
+    let cur = node && node.nodeType === 1 ? node : node?.parentElement;
+    while (cur && cur !== editor) {
+      const tag = String(cur.tagName || "").toUpperCase();
+      if (cur.getAttribute?.("contenteditable") === "false") return true;
+      if (tag === "SECTION" && (cur.dataset?.eoComments !== undefined || cur.dataset?.eoNotes !== undefined)) return true;
+      if (cur.classList?.contains?.("eo-doc-toc") || cur.classList?.contains?.("eo-math") || cur.dataset?.eoHf !== undefined) return true;
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+
+  // 같은 블록 안에서 현재 텍스트 노드 바로 앞 형제에 비공백 문자가 붙어 있으면(예: `<strong>1</strong>/2`) 슬래시 트리거로 보지 않는다.
+  function prevCharBeforeNodeInBlock(node, editor) {
+    let cur = node;
+    while (cur && cur !== editor) {
+      let prev = cur.previousSibling;
+      while (prev) {
+        const text = String(prev.textContent || "");
+        if (text.length > 0) return text[text.length - 1];
+        prev = prev.previousSibling;
+      }
+      const parent = cur.parentElement;
+      if (!parent || parent === editor) break;
+      const pTag = String(parent.tagName || "").toUpperCase();
+      if (pTag === "P" || pTag === "DIV" || pTag === "LI" || pTag === "TD" || pTag === "TH" || pTag === "BLOCKQUOTE" || /^H[1-6]$/.test(pTag)) {
+        break;
+      }
+      cur = parent;
+    }
+    return "";
+  }
+
+  function isDocEditable(document) {
+    const app = document.getElementById("app");
+    if (app?.dataset?.docReading) return false;
+    const editor = document.getElementById("doc-editor");
+    if (!editor) return false;
+    if (editor.getAttribute?.("contenteditable") === "false") return false;
+    if (host.__CONSORSOFFICE_DOC_REVIEW_PANE__?.isRestricted?.(document)) return false;
+    return true;
+  }
+
+  function fallbackAnchorRect(document, mod) {
+    const sel = host.getSelection?.();
+    if (sel && sel.rangeCount > 0) {
+      const rect = sel.getRangeAt(0)?.getBoundingClientRect?.();
+      if (rect && (rect.width > 0 || rect.height > 0 || rect.top > 0 || rect.left > 0)) return rect;
+    }
+    const targetId = mod === "SHEET" ? "sheet-grid" : mod === "SLIDE" ? "slide-stage" : "doc-editor";
+    const el = document.getElementById(targetId) || document.getElementById("editor-area") || document.body;
+    const r = el?.getBoundingClientRect?.();
+    if (r && (r.width > 0 || r.height > 0)) {
+      return { left: r.left + 24, right: r.left + 240, top: r.top + 36, bottom: r.top + 56, width: 216, height: 20 };
+    }
+    return { left: 80, right: 320, top: 120, bottom: 140, width: 240, height: 20 };
+  }
+
+  function createInlineController(deps) {
+    const {
+      document,
+      getActiveModule,
+      isModuleSupported,
+      isRunning,
+      copilotActions,
+      selectionCommands,
+      isImeComposing,
+      sheetDataStore,
+      slideDeckState,
+      onRunRequest,
+      onOpenPanelOnly,
+      onNotify,
+    } = deps;
+
+    const view = document.defaultView || host;
+    const icons = host.__CONSORSOFFICE_ICONS__;
+    const popup = host.__CONSORSOFFICE_COPILOT_POPUP__;
+    const mentionsApi = host.__CONSORSOFFICE_COPILOT_MENTIONS__;
+    const byId = (id) => document.getElementById(id);
+
+    let inlineOpen = false;
+    let inlineState = null;
+    let previousFocus = null;
+    let inlineMentions = null;
+
+    let slashOpen = false;
+    let slashCtx = null;
+    let slashOptions = [];
+    let slashActiveIdx = 0;
+    let editorComposing = false;
+
+    function captureInlineTarget(mod) {
+      const direct = copilotActions.getCommandTarget(mod);
+      if (direct) return direct;
+      if (mod === "DOC") {
+        const editor = byId("doc-editor");
+        const sel = host.getSelection?.();
+        if (editor && sel && sel.rangeCount > 0 && editor.contains(sel.getRangeAt(0).startContainer)) {
+          const idx = blockIndexOfNode(sel.getRangeAt(0).startContainer, editor);
+          if (idx >= 0) {
+            return { selection: { range: "문단 " + (idx + 1), paragraphIndex: idx, paragraphEnd: idx } };
+          }
+        }
+      }
+      return null;
+    }
+
+    function closeInline(restoreFocus = false) {
+      const bar = byId("copilot-inline-bar");
+      if (!inlineOpen && (!bar || bar.hidden)) return;
+      inlineOpen = false;
+      inlineState = null;
+      inlineMentions?.closeMenu();
+      inlineMentions?.clear();
+      if (bar) bar.hidden = true;
+      if (restoreFocus && previousFocus?.focus) previousFocus.focus();
+      previousFocus = null;
+    }
+
+    function openInline(options = {}) {
+      const mod = getActiveModule();
+      if (!isModuleSupported(mod)) return false;
+      if (mod === "PDF") {
+        onOpenPanelOnly?.();
+        return true;
+      }
+      if (mod === "DOC" && !isDocEditable(document)) {
+        onNotify?.("읽기 전용 문서에서는 인라인 편집을 열 수 없습니다");
+        return false;
+      }
+      if (isRunning?.()) {
+        onOpenPanelOnly?.();
+        return false;
+      }
+      closeSlash();
+      const miniBar = byId("doc-mini-toolbar");
+      if (miniBar) miniBar.hidden = true;
+
+      const bar = byId("copilot-inline-bar");
+      const input = byId("copilot-inline-input");
+      const targetChip = byId("copilot-inline-target");
+      const pagesChip = byId("copilot-inline-pages");
+      const chipsRow = byId("copilot-inline-chips");
+      if (!bar || !input) return false;
+
+      previousFocus = document.activeElement;
+      const target = options.target !== undefined ? options.target : captureInlineTarget(mod);
+      const label = target?.selection?.range || copilotActions.getSelectionLabel(mod) || (mod === "DOC" ? "현재 문서" : mod);
+      inlineState = { mod, target, label };
+      inlineOpen = true;
+
+      if (targetChip) targetChip.textContent = label;
+      if (pagesChip) {
+        if (isPagesMode(document, mod)) {
+          const lossItems = collectPagesLossItems(document);
+          pagesChip.textContent = lossItems.length > 0 ? "Pages · 제외 " + lossItems.length + "종" : "Pages";
+          pagesChip.title = lossItems.length > 0 ? lossItems.join(", ") : (isMacEnv() ? PAGES_SHORTCUT_HINT.mac : PAGES_SHORTCUT_HINT.other);
+          pagesChip.hidden = false;
+        } else {
+          pagesChip.hidden = true;
+        }
+      }
+
+      if (chipsRow) {
+        const showChips = Boolean(target && (mod === "DOC" || mod === "HWP" || mod === "SLIDE"));
+        chipsRow.hidden = !showChips;
+        if (showChips) {
+          const cmds = (selectionCommands || []).filter((c) => !c.docOnly || mod === "DOC");
+          const nodes = cmds.map(({ id, label: cmdLabel }) => {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "eo-copilot-chip-btn";
+            btn.dataset.inlineCmd = id;
+            btn.textContent = cmdLabel;
+            btn.addEventListener("mousedown", (ev) => ev.preventDefault());
+            btn.addEventListener("click", () => {
+              const st = inlineState;
+              const mentions = inlineMentions?.getMentions?.() || [];
+              closeInline(false);
+              if (st) onRunRequest?.({ prompt: cmdLabel, command: id, target: st.target, mode: "edit", mod: st.mod, mentions });
+            });
+            return btn;
+          });
+          chipsRow.replaceChildren(...nodes);
+        }
+      }
+
+      input.value = String(options.initialPrompt || "");
+      syncInlineSendState();
+      bar.hidden = false;
+      const box = options.anchorRect || fallbackAnchorRect(document, mod);
+      if (popup?.placeMenu) {
+        popup.placeMenu({ view, menu: bar, box, preferred: "down", align: "start", gap: 6 });
+      }
+      input.focus?.();
+      return true;
+    }
+
+    function syncInlineSendState() {
+      const input = byId("copilot-inline-input");
+      const btn = byId("btn-copilot-inline-send");
+      if (btn) btn.disabled = !String(input?.value || "").trim();
+    }
+
+    function submitInline() {
+      const input = byId("copilot-inline-input");
+      const prompt = String(input?.value || "").trim();
+      if (!prompt || !inlineState) return false;
+      const st = inlineState;
+      const mentions = inlineMentions?.getMentions?.() || [];
+      closeInline(false);
+      onRunRequest?.({ prompt, target: st.target, mode: "edit", mod: st.mod, mentions });
+      return true;
+    }
+
+    function closeSlash() {
+      const menu = byId("copilot-slash-menu");
+      slashOpen = false;
+      slashCtx = null;
+      slashOptions = [];
+      slashActiveIdx = 0;
+      if (menu) menu.hidden = true;
+    }
+
+    function syncSlashActive() {
+      const menu = byId("copilot-slash-menu");
+      if (!menu) return;
+      const opts = Array.from(menu.querySelectorAll('[role="option"]'));
+      opts.forEach((el, idx) => {
+        const active = idx === slashActiveIdx;
+        el.setAttribute("aria-selected", active ? "true" : "false");
+        if (active) el.scrollIntoView?.({ block: "nearest" });
+      });
+    }
+
+    function removeSlashTrigger(ctx) {
+      if (!ctx?.node || ctx.node.nodeType !== 3) return;
+      const data = String(ctx.node.data || "");
+      const start = Math.max(0, Math.min(ctx.start, data.length));
+      const end = Math.max(start, Math.min(ctx.end, data.length));
+      ctx.node.data = data.slice(0, start) + data.slice(end);
+      const sel = host.getSelection?.();
+      if (sel && document.createRange) {
+        const range = document.createRange();
+        range.setStart(ctx.node, start);
+        range.setEnd(ctx.node, start);
+        sel.removeAllRanges?.();
+        sel.addRange?.(range);
+      }
+      const editor = byId("doc-editor");
+      if (editor?.dispatchEvent) {
+        editor.dispatchEvent(typeof view.Event === "function" ? new view.Event("input", { bubbles: true }) : { type: "input", target: editor });
+      }
+    }
+
+    function resolveSlashParagraphTarget(editor, blockIdx) {
+      const blocks = docBlocksOf(editor);
+      if (blockIdx >= 0 && blockIdx < blocks.length && String(blocks[blockIdx]?.textContent || "").trim()) {
+        return { selection: { range: "문단 " + (blockIdx + 1), paragraphIndex: blockIdx, paragraphEnd: blockIdx } };
+      }
+      for (let i = Math.min(blockIdx - 1, blocks.length - 1); i >= 0; i -= 1) {
+        if (String(blocks[i]?.textContent || "").trim()) {
+          return { selection: { range: "문단 " + (i + 1), paragraphIndex: i, paragraphEnd: i } };
+        }
+      }
+      return null;
+    }
+
+    function executeSlashOption(option) {
+      if (!option || !slashCtx) return;
+      const ctx = slashCtx;
+      closeSlash();
+      removeSlashTrigger(ctx);
+
+      const editor = byId("doc-editor");
+      const target = resolveSlashParagraphTarget(editor, ctx.blockIdx);
+      if (option.id === "inline") {
+        openInline({ target, anchorRect: ctx.anchorRect });
+        return;
+      }
+      if (option.id === "continue") {
+        onRunRequest?.({ prompt: "현재 문단 뒤를 자연스럽게 이어 써 주세요.", target, mode: "edit", mod: "DOC", mentions: [] });
+        return;
+      }
+      if (option.command) {
+        if (target) {
+          onRunRequest?.({ prompt: option.label, command: option.command, target, mode: "edit", mod: "DOC", mentions: [] });
+        } else if (option.command === "summarize") {
+          onRunRequest?.({ prompt: "문서의 핵심 내용을 요약해 주세요.", mode: "edit", mod: "DOC", mentions: [] });
+        } else {
+          openInline({ target: null, initialPrompt: option.label + " ", anchorRect: ctx.anchorRect });
+        }
+      }
+    }
+
+    function renderSlashMenu(anchorRect) {
+      const menu = byId("copilot-slash-menu");
+      if (!menu) return;
+      if (slashOptions.length === 0) {
+        closeSlash();
+        return;
+      }
+      slashActiveIdx = Math.max(0, Math.min(slashActiveIdx, slashOptions.length - 1));
+      const nodes = slashOptions.map((opt, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "eo-copilot-popup-item eo-copilot-slash-option";
+        btn.setAttribute("role", "option");
+        btn.setAttribute("aria-selected", idx === slashActiveIdx ? "true" : "false");
+        btn.dataset.slashId = opt.id;
+        const icon = document.createElement("span");
+        icon.className = "eo-copilot-popup-icon";
+        icon.setAttribute("aria-hidden", "true");
+        icons?.setIcon?.(document, icon, opt.icon || "message-square");
+        const txt = document.createElement("span");
+        txt.textContent = opt.label;
+        btn.appendChild(icon);
+        btn.appendChild(txt);
+        btn.addEventListener("mousedown", (ev) => ev.preventDefault());
+        btn.addEventListener("mouseenter", () => {
+          slashActiveIdx = idx;
+          syncSlashActive();
+        });
+        btn.addEventListener("click", () => executeSlashOption(opt));
+        return btn;
+      });
+      menu.replaceChildren(...nodes);
+      menu.hidden = false;
+      slashOpen = true;
+      if (popup?.placeMenu) {
+        popup.placeMenu({ view, menu, box: anchorRect, preferred: "down", align: "start", gap: 6 });
+      }
+    }
+
+    function evaluateSlashTrigger() {
+      if (getActiveModule() !== "DOC" || !isDocEditable(document) || editorComposing || isImeComposing?.() || inlineOpen) {
+        closeSlash();
+        return;
+      }
+      const editor = byId("doc-editor");
+      const sel = host.getSelection?.();
+      if (!editor || !sel || sel.rangeCount === 0 || !sel.isCollapsed) {
+        closeSlash();
+        return;
+      }
+      const range = sel.getRangeAt(0);
+      if (!editor.contains(range.startContainer) || range.startContainer.nodeType !== 3 || isSlashDisallowedNode(range.startContainer, editor)) {
+        closeSlash();
+        return;
+      }
+      const node = range.startContainer;
+      const offset = Number(range.startOffset) || 0;
+      const before = String(node.data || "").slice(0, offset);
+      const match = mentionsApi?.findTriggerMatch?.(before, "/", { startOfLine: false, maxQueryLen: MAX_SLASH_QUERY_LEN });
+      if (!match) {
+        closeSlash();
+        return;
+      }
+      if (match.start === 0) {
+        const prevCh = prevCharBeforeNodeInBlock(node, editor);
+        if (prevCh && !/[\s(\u00A0]/.test(prevCh)) {
+          closeSlash();
+          return;
+        }
+      }
+      const q = match.query.toLowerCase();
+      slashOptions = q
+        ? SLASH_COMMANDS.filter((c) => c.label.toLowerCase().includes(q) || c.keywords.some((k) => k.includes(q)))
+        : [...SLASH_COMMANDS];
+      if (slashOptions.length === 0) {
+        closeSlash();
+        return;
+      }
+      const rect = range.getBoundingClientRect?.();
+      const anchorRect = rect && (rect.width > 0 || rect.height > 0 || rect.top > 0 || rect.left > 0)
+        ? rect
+        : fallbackAnchorRect(document, "DOC");
+      slashCtx = {
+        node,
+        start: match.start,
+        end: match.end,
+        blockIdx: blockIndexOfNode(node, editor),
+        anchorRect,
+      };
+      slashActiveIdx = 0;
+      renderSlashMenu(anchorRect);
+    }
+
+    function bind() {
+      const input = byId("copilot-inline-input");
+      const sendBtn = byId("btn-copilot-inline-send");
+      const closeBtn = byId("btn-copilot-inline-close");
+      const bar = byId("copilot-inline-bar");
+      const editor = byId("doc-editor");
+
+      if (input && mentionsApi?.createMentionController) {
+        inlineMentions = mentionsApi.createMentionController({
+          document,
+          textarea: input,
+          menuEl: byId("copilot-inline-mention-menu"),
+          chipRowEl: byId("copilot-inline-mentions"),
+          skipKeydownBind: true,
+          getActiveModule,
+          copilotActions,
+          sheetDataStore,
+          slideDeckState,
+          onNotify,
+        });
+        inlineMentions.bind();
+      }
+
+      input?.addEventListener("input", () => syncInlineSendState());
+      input?.addEventListener("keydown", (ev) => {
+        if (ev.isComposing || ev.keyCode === 229 || isImeComposing?.()) return;
+        if (inlineMentions?.handleKeydown?.(ev)) return;
+        if (ev.key === "Escape") {
+          ev.preventDefault();
+          closeInline(true);
+        } else if (ev.key === "Enter" && !ev.shiftKey) {
+          ev.preventDefault();
+          submitInline();
+        }
+      });
+      sendBtn?.addEventListener("click", () => submitInline());
+      closeBtn?.addEventListener("click", () => closeInline(true));
+
+      document.addEventListener("mousedown", (ev) => {
+        if (inlineOpen && bar && !bar.contains(ev.target) && !byId("copilot-inline-mention-menu")?.contains?.(ev.target)) {
+          closeInline(false);
+        }
+        const slashMenu = byId("copilot-slash-menu");
+        if (slashOpen && slashMenu && !slashMenu.contains(ev.target) && !editor?.contains?.(ev.target)) {
+          closeSlash();
+        }
+      });
+
+      if (editor) {
+        editor.addEventListener("compositionstart", () => { editorComposing = true; closeSlash(); });
+        editor.addEventListener("compositionend", () => { editorComposing = false; evaluateSlashTrigger(); });
+        editor.addEventListener("input", () => evaluateSlashTrigger());
+        editor.addEventListener("click", () => evaluateSlashTrigger());
+        editor.addEventListener("keyup", (ev) => {
+          if (slashOpen && (ev.key === "ArrowLeft" || ev.key === "ArrowRight")) evaluateSlashTrigger();
+        });
+        document.addEventListener("selectionchange", () => {
+          if (slashOpen) evaluateSlashTrigger();
+        });
+        editor.addEventListener("keydown", (ev) => {
+          if (!slashOpen || slashOptions.length === 0) return;
+          if (ev.isComposing || ev.keyCode === 229 || editorComposing) return;
+          if (ev.key === "ArrowDown") {
+            ev.preventDefault();
+            slashActiveIdx = (slashActiveIdx + 1) % slashOptions.length;
+            syncSlashActive();
+          } else if (ev.key === "ArrowUp") {
+            ev.preventDefault();
+            slashActiveIdx = (slashActiveIdx - 1 + slashOptions.length) % slashOptions.length;
+            syncSlashActive();
+          } else if (ev.key === "Home") {
+            ev.preventDefault();
+            slashActiveIdx = 0;
+            syncSlashActive();
+          } else if (ev.key === "End") {
+            ev.preventDefault();
+            slashActiveIdx = slashOptions.length - 1;
+            syncSlashActive();
+          } else if (ev.key === "Escape") {
+            ev.preventDefault();
+            closeSlash();
+          } else if (ev.key === "Enter" || ev.key === "Tab") {
+            ev.preventDefault();
+            executeSlashOption(slashOptions[slashActiveIdx]);
+          }
+        });
+      }
+
+      host.__CONSORSOFFICE_COPILOT_INLINE_TRIGGER__ = (opts) => openInline(opts);
+      view.addEventListener?.("resize", () => {
+        if (inlineOpen) closeInline(false);
+        if (slashOpen) closeSlash();
+      });
+    }
+
+    return {
+      bind,
+      openInline,
+      closeInline,
+      isInlineOpen: () => inlineOpen,
+      closeSlash,
+      isSlashOpen: () => slashOpen,
+      evaluateSlashTrigger,
+      syncPagesBadge: (mod) => syncPagesBadge(document, mod),
+      dismissAll: () => { closeInline(false); closeSlash(); },
+    };
+  }
+
+  host.__CONSORSOFFICE_COPILOT_INLINE__ = Object.freeze({
+    SLASH_COMMANDS,
+    PAGES_LOSS_RULES,
+    PAGES_SHORTCUT_HINT,
+    isPagesMode,
+    collectPagesLossItems,
+    docFlavorMeta,
+    syncPagesBadge,
+    createInlineController,
+  });
+})(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

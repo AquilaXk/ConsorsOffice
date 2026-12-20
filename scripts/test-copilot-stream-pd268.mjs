@@ -6,10 +6,10 @@ import { scannedWork } from "./test-support/scanned-work.mjs";
 
 // PD-268: the stream channel (ordered pieces), the partial JSON reader, the Markdown joiner and one request's stream session.
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 const env = {};
 loadUiModule(UI("copilot-stream.js"), env);
-const { createStreamChannel, parseJSON, PartialJSON, MalformedJSON, MarkdownJoiner, extractReply, createStreamSession, createSmoothStreamer, MAX_LIVE_PARSE_CHARS } = env.__EASYOFFICE_COPILOT_STREAM__;
+const { createStreamChannel, parseJSON, PartialJSON, MalformedJSON, MarkdownJoiner, extractReply, createStreamSession, createSmoothStreamer, MAX_LIVE_PARSE_CHARS } = env.__CONSORSOFFICE_COPILOT_STREAM__;
 
 function fakeInternals() {
   const callbacks = new Map();
@@ -237,7 +237,7 @@ test("ipc-transport HTTP mode enables streaming and parses SSE piece, result, er
   const makeHost = (fetchImpl) => {
     const h = { location: { protocol: "http:" }, fetch: fetchImpl, TextDecoder };
     loadUiModule(UI("ipc-transport.js"), h);
-    return h.__EASYOFFICE_CREATE_IPC_TRANSPORT__({
+    return h.__CONSORSOFFICE_CREATE_IPC_TRANSPORT__({
       document: { getElementById: () => null },
       desktopBridge: { isAvailable: () => false, canStream: () => false },
     });
@@ -309,7 +309,7 @@ test("ipc-transport SSE parser handles CRLF split across chunk boundaries increm
     ),
   };
   loadUiModule(UI("ipc-transport.js"), h);
-  const transport = h.__EASYOFFICE_CREATE_IPC_TRANSPORT__({
+  const transport = h.__CONSORSOFFICE_CREATE_IPC_TRANSPORT__({
     document: { getElementById: () => null },
     desktopBridge: { isAvailable: () => false, canStream: () => false },
   });
@@ -326,7 +326,7 @@ test("ipc-transport SSE parser handles CRLF split across chunk boundaries increm
 });
 
 test("createSmoothStreamer matches reference TextStreamAnimator defaults (250ms drain, 5ms/char floor, non-streamed settle, hidden bypass, minCommitMs)", async () => {
-  const { DEFAULT_DRAIN_MS, DEFAULT_MAX_CHAR_INTERVAL_MS } = env.__EASYOFFICE_COPILOT_STREAM__;
+  const { DEFAULT_DRAIN_MS, DEFAULT_MAX_CHAR_INTERVAL_MS } = env.__CONSORSOFFICE_COPILOT_STREAM__;
   assert.equal(DEFAULT_DRAIN_MS, 250);
   assert.equal(DEFAULT_MAX_CHAR_INTERVAL_MS, 5);
 
@@ -526,7 +526,7 @@ test("createSmoothStreamer handles clock/rAF epoch mismatch, empty finish, prefi
   loadUiModule(UI("copilot-stream.js"), visEnv);
   const visOut = [];
   const visFrames = [];
-  const visSmoother = visEnv.__EASYOFFICE_COPILOT_STREAM__.createSmoothStreamer({
+  const visSmoother = visEnv.__CONSORSOFFICE_COPILOT_STREAM__.createSmoothStreamer({
     isReducedMotion: () => false,
     now: () => 2000,
     requestAnimationFrame: (cb) => { visFrames.push(cb); return visFrames.length; },

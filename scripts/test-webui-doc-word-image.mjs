@@ -29,7 +29,7 @@ async function pictureHarness() {
   editor.replaceChildren();
   const para = build(h.document, editor, p("본문"));
   selection.addRange(rangeOf(para, 0, para, 0));
-  h.host.__EASYOFFICE_DOC_IMAGE_API__.insertImageBytes(pngBytes(100, 50), "도표.png");
+  h.host.__CONSORSOFFICE_DOC_IMAGE_API__.insertImageBytes(pngBytes(100, 50), "도표.png");
   const img = editor.querySelector("img.doc-inline-image");
   assert.ok(img, "a picture to work on");
   return { ...h, editor, img };
@@ -40,7 +40,7 @@ const run = async (h, cmd) => {
   h.userClick(studioItem(h.document, cmd));
   await flushAsyncTurns(8);
 };
-const saved = (h) => h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor).find((b) => b.type === "image");
+const saved = (h) => h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor).find((b) => b.type === "image");
 
 test("the 그림 서식 menu lists the wraps, 자르기 and the two turns", async () => {
   const h = await pictureHarness();
@@ -81,7 +81,7 @@ test("the turn commands add 90 degrees and wrap around 360", async () => {
 
 test("a command without a selected picture says so and changes nothing", async () => {
   const h = await pictureHarness();
-  h.host.__EASYOFFICE_DOC_IMAGE_API__.clearSelection();
+  h.host.__CONSORSOFFICE_DOC_IMAGE_API__.clearSelection();
   const before = h.editor.innerHTML;
   await run(h, "image-rotate-right");
   assert.equal(h.editor.innerHTML, before);
@@ -126,7 +126,7 @@ test("the rotate handle turns the picture toward the pointer and Shift snaps to 
 
 test("an opened picture shows its wrap, crop and turn, and a hostile value reads as the default", async () => {
   const h = await pictureHarness();
-  const model = h.host.__EASYOFFICE_DOC_WORD_MODEL__;
+  const model = h.host.__CONSORSOFFICE_DOC_WORD_MODEL__;
   const spec = model.image({ attrs: {}, data: {}, style: {} }, { wrap: "front", crop: { left: 10000, top: 0, right: 20000, bottom: 5000 }, rotation: 90 });
   assert.equal(spec.attrs.class, "doc-inline-image eo-wrap-front");
   assert.equal(spec.data.eoImageCrop, "10000,0,20000,5000");

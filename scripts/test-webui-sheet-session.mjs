@@ -60,7 +60,7 @@ function createFakeEngine(options = {}) {
 
 async function createStore(engine, enabled = true) {
   const { sandbox } = await createWorkspaceHarness();
-  const store = sandbox.__EASYOFFICE_CREATE_SHEET_STORE__({
+  const store = sandbox.__CONSORSOFFICE_CREATE_SHEET_STORE__({
     invokeIpc: engine.invokeIpc,
     normalizeFormattedNumericCell: (v) => v,
     tokenizeFormulaStringLiterals: () => [],
@@ -236,7 +236,7 @@ test("a failed sync closes the session it abandons before opening a new one", as
     return realInvoke(command, payload);
   };
   const { sandbox } = await createWorkspaceHarness();
-  const flakyStore = sandbox.__EASYOFFICE_CREATE_SHEET_STORE__({
+  const flakyStore = sandbox.__CONSORSOFFICE_CREATE_SHEET_STORE__({
     invokeIpc: flaky,
     normalizeFormattedNumericCell: (v) => v,
     tokenizeFormulaStringLiterals: () => [],

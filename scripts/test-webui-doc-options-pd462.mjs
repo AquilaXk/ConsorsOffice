@@ -20,7 +20,7 @@ const confirm = async (h) => {
 };
 const printedPage = (h) => {
   const page = h.document.createElement("div");
-  h.host.__EASYOFFICE_DOC_PAGE_OVERLAYS__.renderPrintOverlays(h.document, h.editor, null, [page]);
+  h.host.__CONSORSOFFICE_DOC_PAGE_OVERLAYS__.renderPrintOverlays(h.document, h.editor, null, [page]);
   return page;
 };
 
@@ -75,7 +75,7 @@ test("배경색 및 이미지 인쇄 is off by default: no page color on the pri
   const h = await createRunHarness([p("본문")]);
   h.editor.dataset.eoWordMeta = JSON.stringify({ pageColor: "FFF2CC" });
   assert.equal(printedPage(h).style.backgroundColor, "");
-  assert.deepEqual(h.host.__EASYOFFICE_DOC_OPTIONS__.savePdfField(), {});
+  assert.deepEqual(h.host.__CONSORSOFFICE_DOC_OPTIONS__.savePdfField(), {});
 });
 
 test("배경색 및 이미지 인쇄 puts the page color on the printed pages and printBackground in the PDF payload", async () => {
@@ -85,11 +85,11 @@ test("배경색 및 이미지 인쇄 puts the page color on the printed pages an
   check(h, "doc-opt-print-background", true);
   await confirm(h);
   assert.equal(printedPage(h).style.backgroundColor, "#FFF2CC");
-  assert.deepEqual(h.host.__EASYOFFICE_DOC_OPTIONS__.savePdfField(), { pdf: { printBackground: true } });
+  assert.deepEqual(h.host.__CONSORSOFFICE_DOC_OPTIONS__.savePdfField(), { pdf: { printBackground: true } });
   delete h.editor.dataset.eoWordMeta;
   assert.equal(printedPage(h).style.backgroundColor, "", "a document without a page color prints none");
   await run(h, "doc-options");
   check(h, "doc-opt-print-background", false);
   await confirm(h);
-  assert.deepEqual(h.host.__EASYOFFICE_DOC_OPTIONS__.savePdfField(), {});
+  assert.deepEqual(h.host.__CONSORSOFFICE_DOC_OPTIONS__.savePdfField(), {});
 });

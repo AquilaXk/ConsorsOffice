@@ -8,9 +8,9 @@ import { readText } from "./test-support/read-text.mjs";
 // a canvas on the card. Any failure keeps the
 // skeleton. The DOM is a small fake; the shell and the decoder are functions.
 
-const SHEET_UTILS_JS = new URL("../crates/easyoffice-app/ui/sheet-utils.js", import.meta.url);
-const HOME_JS = new URL("../crates/easyoffice-app/ui/home-screen.js", import.meta.url);
-const UI = (name) => readText(new URL(`../crates/easyoffice-app/ui/${name}`, import.meta.url));
+const SHEET_UTILS_JS = new URL("../crates/consorsoffice-app/ui/sheet-utils.js", import.meta.url);
+const HOME_JS = new URL("../crates/consorsoffice-app/ui/home-screen.js", import.meta.url);
+const UI = (name) => readText(new URL(`../crates/consorsoffice-app/ui/${name}`, import.meta.url));
 const PNG_B64 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]).toString("base64");
 const MAX_BASE64_CHARS = Math.ceil((1024 * 1024) / 3) * 4;
 const GIF_B64 = Buffer.from("GIF89a\x01\x00\x01\x00\x00\x00\x00;", "latin1").toString("base64");
@@ -68,7 +68,7 @@ function setup({ loadPreview, bitmap = () => ({ width: 8, height: 6, close() { t
   if (noDecoder) delete env.createImageBitmap;
   loadUiModule(SHEET_UTILS_JS, env);
   loadUiModule(HOME_JS, env);
-  const home = env.__EASYOFFICE_CREATE_HOME_SCREEN__({ document, env, onOpenRecent() {}, loadPreview });
+  const home = env.__CONSORSOFFICE_CREATE_HOME_SCREEN__({ document, env, onOpenRecent() {}, loadPreview });
   const settle = (turns) => (turns === 0 ? Promise.resolve() : new Promise((r) => setImmediate(r)).then(() => settle(turns - 1)));
   const run = async () => {
     if (timers.length === 0) return;
@@ -176,7 +176,7 @@ test("the window bridge passes the opaque id only, the command is granted, and t
   const bridge = UI("window-bridge.js");
   assert.ok(bridge.includes('shell("recentPreview", { id })'));
   assert.ok(UI("desktop-bridge.js").includes('recentPreview: "get_recent_preview"'));
-  const capability = readText(new URL("../crates/easyoffice-desktop/capabilities/main-window.json", import.meta.url));
+  const capability = readText(new URL("../crates/consorsoffice-desktop/capabilities/main-window.json", import.meta.url));
   assert.ok(capability.includes('"allow-get-recent-preview"'));
   const home = UI("home-screen.js");
   assert.ok(!/\.src\s*=|createObjectURL|data:image|innerHTML/.test(home), "no URL is made for the picture");

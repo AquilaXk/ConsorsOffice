@@ -11,7 +11,7 @@ import { demoHtml } from "./test-support/demo-fixtures.mjs";
 // Shell chrome (#126, PD-088): one SVG icon set, accessible names on every control, compact top bar,
 // a status bar that never clips, a command palette overlay and readable contrast in both themes.
 
-const UI_DIR = new URL("../crates/easyoffice-app/ui/", import.meta.url);
+const UI_DIR = new URL("../crates/consorsoffice-app/ui/", import.meta.url);
 const CSS = readText(fileURLToPath(new URL("styles.css", UI_DIR)));
 const SHELL_CSS = readText(fileURLToPath(new URL("shell.css", UI_DIR)));
 const CONTENT_CSS = readText(fileURLToPath(new URL("content.css", UI_DIR)));
@@ -88,7 +88,7 @@ function iconOnlyControlsWithoutLabel(document) {
 test("icon registry: one frozen set of safe 24px stroke icons", () => {
   const env = {};
   loadUiModule(ICONS_JS, env);
-  const api = env.__EASYOFFICE_ICONS__;
+  const api = env.__CONSORSOFFICE_ICONS__;
   assert.ok(api && Object.isFrozen(api.ICONS));
   const names = Object.keys(api.ICONS);
   assert.ok(names.length >= 40, `enough icons (${names.length})`);
@@ -117,7 +117,7 @@ test("icons are inserted as SVG elements and replace glyph text", async () => {
   assert.ok(hosts.length > 30, `many icon hosts (${hosts.length})`);
   const env = document.defaultView;
   for (const host of hosts) {
-    assert.ok(env.__EASYOFFICE_ICONS__.ICONS[host.dataset.icon], `known icon ${host.dataset.icon}`);
+    assert.ok(env.__CONSORSOFFICE_ICONS__.ICONS[host.dataset.icon], `known icon ${host.dataset.icon}`);
     const svg = host.querySelector("svg");
     assert.ok(svg, `svg inside ${host.dataset.icon}`);
     assert.equal(svg.getAttribute("aria-hidden"), "true");
@@ -347,7 +347,7 @@ test("the web view's right-click menu is blocked on the menu bar, toolbars and s
   assert.equal(document.getElementById("doc-context-menu").hidden, false);
   document.getElementById("doc-context-menu").hidden = true;
   document.getElementById("app").dataset.hwpEmbed = "true";
-  document.defaultView.__EASYOFFICE_ACTIVATE_MODULE__?.("HWP");
+  document.defaultView.__CONSORSOFFICE_ACTIVATE_MODULE__?.("HWP");
   assert.equal(contextmenu(document.getElementById("doc-editor")), false, "HWP embed leaves #doc-editor untouched");
   delete document.getElementById("app").dataset.hwpEmbed;
   assert.equal(contextmenu(document.querySelector(".canvas-stage")), false);
@@ -390,7 +390,7 @@ test("doc-style-bar selects are enhanced as custom-select combo boxes and style-
 
 test("formatPlatformShortcut writes both notations from either one and leaves other text alone", async () => {
   const { sandbox } = await createWorkspaceHarness();
-  const fmt = sandbox.__EASYOFFICE_RIBBON_CATALOG__.formatPlatformShortcut;
+  const fmt = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__.formatPlatformShortcut;
   assert.equal(fmt("Ctrl+Shift+Z", "⌘"), "⇧⌘Z");
   assert.equal(fmt("Ctrl+Alt+Shift+K", "⌘"), "⌥⇧⌘K");
   assert.equal(fmt("Ctrl+0", "⌘"), "⌘0");
@@ -540,7 +540,7 @@ test("font-mono token, status bar interactive position/zoom, proportional fit zo
   assert.equal(lsSelect.value, "225");
   assert.equal(titleText.parentElement.closest("h1").style.lineHeight, "2.25", "the custom value applies to the selected paragraph");
 
-  const recentPromise = document.defaultView.__EASYOFFICE_RECENT_DIALOG__.open(document, []);
+  const recentPromise = document.defaultView.__CONSORSOFFICE_RECENT_DIALOG__.open(document, []);
   const recentDlg = document.querySelector(".recent-documents-dialog.recent-dialog");
   assert.ok(recentDlg);
   const recentHeader = recentDlg.querySelector(".dialog-header");
@@ -579,7 +579,7 @@ test("menu-bar .md-icon & menuitemcheckbox centering, .sb-ls-icon in #doc-linesp
   const lsSelect = document.getElementById("doc-linespacing-select");
   assert.equal(lsSelect.parentElement.parentElement, lsGroup, "custom-select wrapper stays inside #doc-linespacing-group");
 
-  const docRunsUi = document.defaultView.__EASYOFFICE_DOC_RUNS_UI__;
+  const docRunsUi = document.defaultView.__CONSORSOFFICE_DOC_RUNS_UI__;
   assert.equal(typeof docRunsUi?.resolveRulerScale, "function", "resolveRulerScale exported");
   assert.deepEqual(docRunsUi.resolveRulerScale(1.0), { labelStepMm: 10, tickStepMm: 1 });
   assert.deepEqual(docRunsUi.resolveRulerScale(0.5), { labelStepMm: 20, tickStepMm: 2 });
@@ -941,7 +941,7 @@ test("status bar view switchers (SHEET/DOC/SLIDE) and module-aligned 100% zoom s
   assert.ok(diagKids.indexOf("status-command-feedback") < diagKids.indexOf("status-sheet-agg"));
 
   // 3. DOC module aligns neutral mark to 50..200 (0.3333) and toggles reading/print view buttons
-  document.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+  document.defaultView.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
   await flushAsyncTurns(4);
   assert.equal(slider.parentElement.style.getPropertyValue("--stb-zoom-neutral-ratio"), "0.3333");
   const btnDocRead = document.getElementById("btn-doc-view-reading");
@@ -959,7 +959,7 @@ test("status bar view switchers (SHEET/DOC/SLIDE) and module-aligned 100% zoom s
   assert.equal(btnDocRead.getAttribute("aria-pressed"), "false");
 
   // 4. SLIDE places official fit-slide-to-window button after zoom % (matching visual & Tab order) and toggles reading view
-  document.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("SLIDE");
+  document.defaultView.__CONSORSOFFICE_ACTIVATE_MODULE__("SLIDE");
   await flushAsyncTurns(4);
   const fitSlideBtn = document.getElementById("btn-slide-fit-window");
   assert.ok(fitSlideBtn && fitSlideBtn.querySelector("svg"), "SLIDE fit-to-window button exists with icon");
@@ -980,9 +980,9 @@ test("status bar view switchers (SHEET/DOC/SLIDE) and module-aligned 100% zoom s
   assert.equal(document.getElementById("slide-show-overlay").hidden, false, "Slide Show stays open after switching from Reading View");
   assert.equal(document.getElementById("slide-show-overlay").dataset.view, undefined, "Reading View attribute clears when switching to Slide Show");
   assert.equal(btnSlideRead.getAttribute("aria-pressed"), "false");
-  document.defaultView.__EASYOFFICE_SLIDE_STUDIO__?.endShow?.() || sandbox.dispatchWindowKeydown({ key: "Escape" });
+  document.defaultView.__CONSORSOFFICE_SLIDE_STUDIO__?.endShow?.() || sandbox.dispatchWindowKeydown({ key: "Escape" });
   // Clicking Normal view button from Slide Sorter closes Sorter and restores slide workspace
-  document.defaultView.__EASYOFFICE_SLIDE_RUN_ACT__?.("view-sorter");
+  document.defaultView.__CONSORSOFFICE_SLIDE_RUN_ACT__?.("view-sorter");
   assert.equal(document.getElementById("slide-sorter").hidden, false);
   userClick(btnSlideNormal);
   assert.equal(document.getElementById("slide-sorter").hidden, true, "Normal status bar button exits Slide Sorter");
@@ -1001,10 +1001,10 @@ test("status bar view switchers (SHEET/DOC/SLIDE) and module-aligned 100% zoom s
   assert.equal(document.getElementById("status-zoom-label").textContent, "100%", "fit-slide computes zoom from .slide-main-col (960/960=100%), not #pane-slide (1360/960=142%)");
 
   // 5. BOARD module aligns neutral mark to 25..400 (0.2000) and fit-width/fit-page use document-frame icons without altering Pages Document button
-  document.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("BOARD");
+  document.defaultView.__CONSORSOFFICE_ACTIVATE_MODULE__("BOARD");
   await flushAsyncTurns(4);
   assert.equal(slider.parentElement.style.getPropertyValue("--stb-zoom-neutral-ratio"), "0.2000");
-  const iconsApi = document.defaultView.__EASYOFFICE_ICONS__;
+  const iconsApi = document.defaultView.__CONSORSOFFICE_ICONS__;
   assert.ok(iconsApi.ICONS["fit-width"].length >= 4, "fit-width draws document frame with inner horizontal arrows");
   assert.ok(iconsApi.ICONS["fit-page"].length >= 5, "fit-page draws viewport corner brackets around page frame");
   const pagesDocIcon = document.querySelector('[data-pages-sidebar-toggle="document"] .tb-icon-svg');

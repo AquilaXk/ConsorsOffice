@@ -11,8 +11,8 @@ import { open, answer } from "./test-support/copilot-open.mjs";
 
 async function openSheet() {
   const { sandbox } = await createWebUiDom();
-  const cat = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => "SHEET",
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -38,12 +38,12 @@ async function openSheet() {
       },
     ],
   };
-  const res = await h.host.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes("manual.xlsx", new TextEncoder().encode("EOFIXTURE:" + JSON.stringify(model)));
+  const res = await h.host.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes("manual.xlsx", new TextEncoder().encode("EOFIXTURE:" + JSON.stringify(model)));
   await flushAsyncTurns(12);
   assert.equal(res.ok, true);
   h.userClick(h.document.querySelector('.md-item[data-sheet-act="calc-manual"]'));
   await flushAsyncTurns(10);
-  assert.equal(h.host.__EASYOFFICE_SHEET_CALC_OPTIONS__.isManual(), true);
+  assert.equal(h.host.__CONSORSOFFICE_SHEET_CALC_OPTIONS__.isManual(), true);
   return h;
 }
 
@@ -67,7 +67,7 @@ test("a formula the copilot writes is calculated at once in manual mode and the 
       ]);
     },
   });
-  h.host.__EASYOFFICE_SHEET_CALC_OPTIONS__.setMode("manual", h.document);
+  h.host.__CONSORSOFFICE_SHEET_CALC_OPTIONS__.setMode("manual", h.document);
   await h.send("수식 적어 주세요", 20);
   assert.ok(await acceptProposal(h.document, h.userClick));
   const cellText = (ref) => h.document.querySelector(`#pane-sheet td[data-cell="${ref}"]`).textContent;

@@ -13,14 +13,14 @@ import { WORD_WEB_ONLY } from "./test-support/word-web-only.mjs";
 
 const REPO = new URL("../", import.meta.url);
 const read = (rel) => readText(fileURLToPath(new URL(rel, REPO)));
-const CHROME_JS = new URL("crates/easyoffice-app/ui/shell-chrome.js", REPO);
-const HWP_MENU_JS = new URL("crates/easyoffice-app/ui/native-menu-hwp.js", REPO);
-const DOC_MENU_JS = new URL("crates/easyoffice-app/ui/native-menu-doc.js", REPO);
-const SHEET_MENU_JS = new URL("crates/easyoffice-app/ui/native-menu-sheet.js", REPO);
-const SLIDE_MENU_JS = new URL("crates/easyoffice-app/ui/native-menu-slide.js", REPO);
+const CHROME_JS = new URL("crates/consorsoffice-app/ui/shell-chrome.js", REPO);
+const HWP_MENU_JS = new URL("crates/consorsoffice-app/ui/native-menu-hwp.js", REPO);
+const DOC_MENU_JS = new URL("crates/consorsoffice-app/ui/native-menu-doc.js", REPO);
+const SHEET_MENU_JS = new URL("crates/consorsoffice-app/ui/native-menu-sheet.js", REPO);
+const SLIDE_MENU_JS = new URL("crates/consorsoffice-app/ui/native-menu-slide.js", REPO);
 
 function rustItems() {
-  const source = read("crates/easyoffice-desktop/src/native_menu/items.rs");
+  const source = read("crates/consorsoffice-desktop/src/native_menu/items.rs");
   const table = itemTable(source);
   const items = [...table.matchAll(/item\(\s*"([^"]+)",\s*"([^"]+)",\s*(None|Some\("([^"]+)"\)),\s*"([^"]+)",?\s*\)/g)];
   return items.map((m) => ({ id: m[1], label: m[2], accelerator: m[4] ?? null, action: m[5] }));
@@ -33,7 +33,7 @@ function chromeTable() {
   loadUiModule(SHEET_MENU_JS, env);
   loadUiModule(SLIDE_MENU_JS, env);
   loadUiModule(CHROME_JS, env);
-  return { ...env.__EASYOFFICE_NATIVE_MENU_TABLE__, ...(env.__EASYOFFICE_NATIVE_MENU_SLIDE__ || {}) };
+  return { ...env.__CONSORSOFFICE_NATIVE_MENU_TABLE__, ...(env.__CONSORSOFFICE_NATIVE_MENU_SLIDE__ || {}) };
 }
 
 test("the Rust menu table and the page's native menu list are the same ids with the same actions", () => {
@@ -195,13 +195,13 @@ test("the native file menu has PDF export and print with the reference keys, run
   assert.equal(NATIVE_MENU_ACTIONS["file:export-pdf"], "hwp-export-pdf");
   assert.equal(NATIVE_MENU_ACTIONS["file:print"], "print");
   assert.deepEqual([...EMBED_ONLY_ACTIONS], ["hwp-export-pdf", "hwp-import-pdf", "hwp-save-as"]);
-  const html = read("crates/easyoffice-app/ui/index.html");
+  const html = read("crates/consorsoffice-app/ui/index.html");
   const menu = html.slice(html.indexOf('<div class="studio-menubar"'), html.indexOf('class="topbar-actions"'));
   assert.ok(!/export-pdf|PDF로 내보내기/.test(menu), "no page menu item for PDF export: the editor's own 파일 menu has it");
   assert.ok(/data-studio-menu-cmd="print"/.test(menu), "print is in the page menu for the document, sheet and slide modules");
   const { document } = await createWorkspaceHarness();
   await flushAsyncTurns(10);
-  const run = document.defaultView.__EASYOFFICE_NATIVE_MENU__;
+  const run = document.defaultView.__CONSORSOFFICE_NATIVE_MENU__;
   const feedback = () => document.getElementById("status-command-feedback").textContent;
   assert.equal(run("file:export-pdf"), true, "the page has the handler");
   await flushAsyncTurns(4);
@@ -227,7 +227,7 @@ const PAGE_ITEM_SELECTORS = {
 test("every menu id is handled by the real page; the page-item ids reach an existing page item and the find, zoom and about items act", async () => {
   const { document } = await createWorkspaceHarness();
   await flushAsyncTurns(10);
-  const run = document.defaultView.__EASYOFFICE_NATIVE_MENU__;
+  const run = document.defaultView.__CONSORSOFFICE_NATIVE_MENU__;
   assert.equal(typeof run, "function");
   const { SLIDE_MENU_ACT } = chromeTable();
   for (const { id, action } of rustItems()) {
@@ -263,7 +263,7 @@ const OWN_STUDIO_COMMANDS = { "studio-save": "studio-save", find: "find", replac
 const NEVER_VISIBLE = ["data-hwp-save-as"];
 
 function pageMenuItemActions() {
-  const html = read("crates/easyoffice-app/ui/index.html");
+  const html = read("crates/consorsoffice-app/ui/index.html");
   const menu = html.slice(html.indexOf('<div class="studio-menubar"'), html.indexOf('class="topbar-actions"'));
   const slideMenuActs = new Set(Object.values(chromeTable().SLIDE_MENU_ACT || {}));
   const found = [];
@@ -306,16 +306,16 @@ test("the page menu row is drawn in every window of every OS, the desktop shell 
     assert.equal(shell.document.getElementById("app").dataset.nativeMenu, undefined, `${platform}: no flag hides the row`);
     assert.ok(shell.document.querySelector(".studio-menubar .menu-title"), platform);
   }
-  const css = read("crates/easyoffice-app/ui/shell.css");
+  const css = read("crates/consorsoffice-app/ui/shell.css");
   assert.ok(!css.includes("data-native-menu") && !/\.studio-menubar \{ display: none/.test(css), "no rule hides the menu row");
-  const hwp = read("crates/easyoffice-app/ui/workspace-session.js");
+  const hwp = read("crates/consorsoffice-app/ui/workspace-session.js");
   assert.ok(!hwp.includes("nativeMenu"), "the page no longer marks the window as having a native menu");
 });
 
 test("Actual size (view:zoom-100 and the page menu's 100% item) resets any zoom to 100%, not the next step", async () => {
   const { document } = await createWorkspaceHarness();
   await flushAsyncTurns(10);
-  const run = document.defaultView.__EASYOFFICE_NATIVE_MENU__;
+  const run = document.defaultView.__CONSORSOFFICE_NATIVE_MENU__;
   const label = () => document.getElementById("status-zoom-label").textContent;
   const stageZoom = () => document.querySelector(".canvas-stage").style.zoom;
   const pageItem = document.querySelector('[data-studio-menu-cmd="view-zoom"]');
@@ -335,7 +335,7 @@ test("Actual size (view:zoom-100 and the page menu's 100% item) resets any zoom 
 });
 
 test("Find goes to the editor's own find command in the Hangul window, to the find dialog in the document and sheet, and to the palette elsewhere", () => {
-  const app = read("crates/easyoffice-app/ui/app.js");
+  const app = read("crates/consorsoffice-app/ui/app.js");
   assert.match(app, /activeModule === "HWP" && hwpHost\.isEmbedActive\(\)/);
   assert.match(app, /id: mode === "find" \? "edit:find" : "edit:find-replace"/);
   assert.match(app, /findReplace\.open\(mode\)[^\n]*togglePaletteModal/);
@@ -344,7 +344,7 @@ test("Find goes to the editor's own find command in the Hangul window, to the fi
 });
 
 test("in the Hangul window the zoom and cell items are sent to the editor over the embed port, Actual Size (Cmd+0) included", () => {
-  const app = read("crates/easyoffice-app/ui/app.js");
+  const app = read("crates/consorsoffice-app/ui/app.js");
   assert.match(app, /Object\.hasOwn\(EMBED_EDITOR_COMMANDS, id\) && editorCommand\(id\)/);
   assert.match(app, /activeModule !== "HWP" \|\| !hwpHost\.isEmbedActive\(\)/);
   assert.match(app, /hwpHost\.call\("automation\.execute", \{ id: EMBED_EDITOR_COMMANDS\[menuId\], allowDialog: true \}\)/);
@@ -355,18 +355,18 @@ test("file items reach the same handlers as their shortcuts", async () => {
   const { document } = await createWorkspaceHarness();
   await flushAsyncTurns(10);
   for (const id of ["file:new", "file:open", "file:open-recent", "file:save", "file:save-as", "file:close"]) {
-    assert.equal(document.defaultView.__EASYOFFICE_NATIVE_MENU__(id), true, id);
+    assert.equal(document.defaultView.__CONSORSOFFICE_NATIVE_MENU__(id), true, id);
   }
   await flushAsyncTurns(6);
 });
 
 test("the shell installs the native menu on macOS only and grants the page no event permission", () => {
-  const main = read("crates/easyoffice-desktop/src/main.rs");
+  const main = read("crates/consorsoffice-desktop/src/main.rs");
   assert.match(main, /#\[cfg\(target_os = "macos"\)\]\s*\{\s*app\.manage\(menu_state::MenuStates::default\(\)\);\s*native_menu::install\(app\)\?;/);
   assert.ok(!/set_menu/.test(main), "Windows and Linux get no menu bar at all");
-  const capability = JSON.parse(read("crates/easyoffice-desktop/capabilities/main-window.json"));
+  const capability = JSON.parse(read("crates/consorsoffice-desktop/capabilities/main-window.json"));
   assert.ok(capability.permissions.every((p) => !p.includes("event") && !p.startsWith("core:")), "no event or core permission is added for the menu");
-  const menu = read("crates/easyoffice-desktop/src/native_menu.rs");
+  const menu = read("crates/consorsoffice-desktop/src/native_menu.rs");
   assert.match(menu, /window\.eval\(&script\)/, "items are delivered by evaluating a fixed script in the focused window");
   assert.ok(!/emit_to|\.emit\(/.test(menu), "no event is emitted to the page");
 });
@@ -384,17 +384,17 @@ test("undo, redo, cut and copy run the browser's editing command in a text field
   const field = document.getElementById("cmd-search-input");
   field.focus();
   assert.equal(document.activeElement, field);
-  for (const id of ids) assert.equal(page.__EASYOFFICE_NATIVE_MENU__(id), true, id);
+  for (const id of ids) assert.equal(page.__CONSORSOFFICE_NATIVE_MENU__(id), true, id);
   assert.deepEqual(ran, ["undo", "redo", "cut", "copy"]);
   field.blur();
   ran.length = 0;
-  for (const id of ids) assert.equal(page.__EASYOFFICE_NATIVE_MENU__(id), true, id);
+  for (const id of ids) assert.equal(page.__CONSORSOFFICE_NATIVE_MENU__(id), true, id);
   assert.deepEqual(ran, [], "no text field has the focus: the page's own undo and clipboard actions run");
   assert.equal(chromeTable().TEXT_FIELD_EDIT_COMMANDS["edit:paste"], undefined, "paste is the system item");
 });
 
 test("macOS binds the reference keys to the four edit items and ⌘Q to the custom quit item", () => {
-  const menu = read("crates/easyoffice-desktop/src/native_menu.rs");
+  const menu = read("crates/consorsoffice-desktop/src/native_menu.rs");
   const keys = menu.slice(menu.indexOf("const MACOS_EDIT_KEYS"), menu.indexOf("];", menu.indexOf("const MACOS_EDIT_KEYS")));
   assert.deepEqual(
     [...keys.matchAll(/\("([a-z:]+)", "([^"]+)"\)/g)].map((m) => [m[1], m[2]]),
@@ -403,17 +403,17 @@ test("macOS binds the reference keys to the four edit items and ⌘Q to the cust
   assert.match(menu, /pub const QUIT_ID: &str = "app:quit";/);
   assert.match(menu, /const QUIT_ACCELERATOR: &str = "CmdOrCtrl\+Q";/);
   assert.match(menu, /"ConsorsOffice 끝내기"/);
-  const build = read("crates/easyoffice-desktop/src/native_menu/build.rs");
+  const build = read("crates/consorsoffice-desktop/src/native_menu/build.rs");
   assert.ok(build.includes("QUIT_ID => builder.item(&quit_item(app)?)") && !build.includes(".quit()"), "no system quit item");
-  const layout = read("crates/easyoffice-desktop/src/native_menu/layout.rs");
+  const layout = read("crates/consorsoffice-desktop/src/native_menu/layout.rs");
   assert.match(layout, /const APP: MenuSpec = menu\(\s*"ConsorsOffice",[^;]*QUIT_ID,\s*\],\s*\);/, "the application menu ends in the custom quit item");
-  const chrome = read("crates/easyoffice-app/ui/shell-chrome.js");
+  const chrome = read("crates/consorsoffice-app/ui/shell-chrome.js");
   assert.ok(!chrome.includes("app:quit"), "the page cannot quit the app");
 });
 
 // The macOS menu names a shared command like the page does (a label must say what the command does).
 test("the native labels of the shared style, paper and justify commands are the page's labels", () => {
-  const html = read("crates/easyoffice-app/ui/index.html");
+  const html = read("crates/consorsoffice-app/ui/index.html");
   const pageLabels = (cmd) =>
     // nosemgrep: detect-non-literal-regexp cmd는 아래 for 문이 넘기는 명령 이름 리터럴이다
     [...html.matchAll(new RegExp(`data-studio-menu-cmd="${cmd}"[^>]*><span class="md-label">([^<]+)</span>`, "g"))].map((m) => m[1]);
@@ -429,7 +429,7 @@ test("the native labels of the shared style, paper and justify commands are the 
 });
 
 test("PD-494 P0-1: macOS PDF native Edit menu includes cut/copy/paste and keeps edit:cut/copy enabled in PDF windows", async () => {
-  const layout = read("crates/easyoffice-desktop/src/native_menu/layout/bars.rs");
+  const layout = read("crates/consorsoffice-desktop/src/native_menu/layout/bars.rs");
   const editPdf = layout.match(/const EDIT_PDF: MenuSpec = menu\(\s*"편집",\s*&\[([\s\S]*?)\],?\s*\);/);
   assert.ok(editPdf, "EDIT_PDF found");
   for (const token of ['"edit:cut"', '"edit:copy"', "PASTE", "SELECT_ALL"]) {
@@ -457,8 +457,8 @@ test("PD-494 P0-1: macOS PDF native Edit menu includes cut/copy/paste and keeps 
   const watermark = document.getElementById("pdf-watermark-input");
   watermark.value = "대외비";
   watermark.focus();
-  assert.equal(host.__EASYOFFICE_NATIVE_MENU__("edit:cut"), true);
-  assert.equal(host.__EASYOFFICE_NATIVE_MENU__("edit:copy"), true);
+  assert.equal(host.__CONSORSOFFICE_NATIVE_MENU__("edit:cut"), true);
+  assert.equal(host.__CONSORSOFFICE_NATIVE_MENU__("edit:copy"), true);
   assert.deepEqual(ran, ["cut", "copy"]);
 
   watermark.blur();
@@ -473,6 +473,6 @@ test("PD-494 P0-1: macOS PDF native Edit menu includes cut/copy/paste and keeps 
     value: { writeText: async (t) => { copied = t; } },
   });
   document.execCommand = () => false;
-  assert.equal(host.__EASYOFFICE_NATIVE_MENU__("edit:copy"), true);
+  assert.equal(host.__CONSORSOFFICE_NATIVE_MENU__("edit:copy"), true);
   assert.equal(copied, "추출된 PDF 본문");
 });

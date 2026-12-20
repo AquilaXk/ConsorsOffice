@@ -6,10 +6,10 @@ import { createFakeClock, settle } from "./test-support/fake-clock.mjs";
 
 // PD-268: the typing loop (letter by letter, a rest at the end of a sentence, stop keeps what was typed).
 
-const UI = (name) => fileURLToPath(new URL("../crates/easyoffice-app/ui/" + name, import.meta.url));
+const UI = (name) => fileURLToPath(new URL("../crates/consorsoffice-app/ui/" + name, import.meta.url));
 const env = {};
 loadUiModule(UI("copilot-typing.js"), env);
-const { createTypist, stopsOf, MAX_TOTAL_MS } = env.__EASYOFFICE_COPILOT_TYPING__;
+const { createTypist, stopsOf, MAX_TOTAL_MS } = env.__CONSORSOFFICE_COPILOT_TYPING__;
 
 function typist(clock, extra = {}) {
   return createTypist({ setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, random: () => 0, ...extra });

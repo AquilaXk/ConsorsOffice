@@ -26,7 +26,7 @@ async function openExtOps() {
       };
     },
   };
-  const ops = h.host.__EASYOFFICE_CREATE_COPILOT_EXT_OPS__({ document: h.document, getHwpHost: () => hwpHost });
+  const ops = h.host.__CONSORSOFFICE_CREATE_COPILOT_EXT_OPS__({ document: h.document, getHwpHost: () => hwpHost });
   await ops.refreshHwpSnapshot();
   return { ops, calls };
 }

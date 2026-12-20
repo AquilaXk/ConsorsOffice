@@ -11,8 +11,8 @@
     readWorkbookTypedCell,
     formatFormulaValue,
     evaluateFormulaExpression,
-  } = host.__EASYOFFICE_OFFLINE_FORMULA_EVAL__;
-  const { localScrubPii: scrubSinglePii } = host.__EASYOFFICE_SHEET_UTILS__;
+  } = host.__CONSORSOFFICE_OFFLINE_FORMULA_EVAL__;
+  const { localScrubPii: scrubSinglePii } = host.__CONSORSOFFICE_SHEET_UTILS__;
   const MAX_SCRUB_BATCH_ITEMS = 4096;
   const MAX_SCRUB_BATCH_BYTES = 4 * 1048576;
 
@@ -978,7 +978,7 @@ function offlineSourceConversion(parsed) {
         ...structuredClone(localRibbonState || {}),
     };
     const MAX_BACKEND_HISTORY = 64;
-    // Mirrors crates/easyoffice-app/src/ribbon_session.rs: ribbon state and undo/redo stacks are
+    // Mirrors crates/consorsoffice-app/src/ribbon_session.rs: ribbon state and undo/redo stacks are
     // kept per client session (`sessionId`, missing → "default") and per module within a session.
     const DEFAULT_RIBBON_SESSION_ID = "default";
     const MAX_RIBBON_SESSIONS = 32;
@@ -1170,13 +1170,13 @@ function offlineSourceConversion(parsed) {
     }
 
     function offlinePivot(doc) {
-      const model = host.__EASYOFFICE_SHEET_PIVOT_MODEL__;
+      const model = host.__CONSORSOFFICE_SHEET_PIVOT_MODEL__;
       if (!model) throw new Error("피벗 모델을 불러올 수 없습니다.");
       const defaultSheet = resolveDefaultSheetFromDocJs(doc);
       const workbook = buildLocalWorkbookFromJson(doc, defaultSheet);
       const canonicalUpper = resolveCanonicalSheetUpper(workbook.knownSheets, defaultSheet);
       if (!canonicalUpper) throw new Error("InvalidArgument: 피벗 대상 시트를 찾을 수 없습니다.");
-      const rulesApi = host.__EASYOFFICE_SHEET_RULES__;
+      const rulesApi = host.__CONSORSOFFICE_SHEET_RULES__;
       return model.computePivotWithReader(doc, (row0, col0) => {
         const ref = rulesApi.refOf(row0, col0);
         const typed = readWorkbookTypedCell(workbook, canonicalUpper, ref, 0);
@@ -1260,8 +1260,8 @@ function offlineSourceConversion(parsed) {
     }
 
     function offlineStructure(doc) {
-      const layoutApi = host.__EASYOFFICE_SHEET_LAYOUT__;
-      const gridUtils = host.__EASYOFFICE_SHEET_GRID_UTILS__;
+      const layoutApi = host.__CONSORSOFFICE_SHEET_LAYOUT__;
+      const gridUtils = host.__CONSORSOFFICE_SHEET_GRID_UTILS__;
       const edit = {
         axis: doc.axis,
         op: doc.op,
@@ -1369,7 +1369,7 @@ function offlineSourceConversion(parsed) {
       const doc = parseRequiredRpcJsonObject(payload);
       if (doc.sessionAction === "protectHash" || doc.sessionAction === "protectVerify") return offlineProtect(doc);
       if (doc.sessionAction === "format") return offlineFormatCells(doc);
-      if (doc.sessionAction === "sort") return host.__EASYOFFICE_OFFLINE_SORT__(doc);
+      if (doc.sessionAction === "sort") return host.__CONSORSOFFICE_OFFLINE_SORT__(doc);
       if (doc.sessionAction === "pivot") return offlinePivot(doc);
       if (doc.sessionAction === "open") return { session: "offline-s1" };
       if (doc.sessionAction === "close") return { closed: true };
@@ -1650,5 +1650,5 @@ function offlineSourceConversion(parsed) {
     };
   }
 
-  host.__EASYOFFICE_CREATE_OFFLINE_RPC__ = createOfflineRpcHandlers;
-})(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);
+  host.__CONSORSOFFICE_CREATE_OFFLINE_RPC__ = createOfflineRpcHandlers;
+})(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

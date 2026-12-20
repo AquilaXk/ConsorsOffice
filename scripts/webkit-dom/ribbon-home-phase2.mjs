@@ -122,8 +122,8 @@ export const slideRibbonHomePhase2Steps = [
     assert.equal(metrics.name, "맑은 고딕");
 
     await page.click('.eo-shape-tile[data-shape="ellipse"]');
-    await page.waitForFunction(() => window.__EASYOFFICE_SLIDE_CANVAS__.getElements().length === 1);
-    assert.equal(await page.evaluate(() => window.__EASYOFFICE_SLIDE_CANVAS__.getElements()[0].shapeType), "ellipse");
+    await page.waitForFunction(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.getElements().length === 1);
+    assert.equal(await page.evaluate(() => window.__CONSORSOFFICE_SLIDE_CANVAS__.getElements()[0].shapeType), "ellipse");
     await page.click('.eo-ribbon-tab[data-ribbon-tab="transition"]');
     await page.waitForSelector(".eo-ribbon-transition-gallery .eo-ribbon-gallery-tile");
     assert.equal(await page.evaluate(() => document.querySelectorAll(".eo-ribbon-transition-gallery .eo-ribbon-gallery-tile").length), 15);

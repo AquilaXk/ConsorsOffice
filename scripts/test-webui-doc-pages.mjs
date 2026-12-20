@@ -10,9 +10,9 @@ import { switchModule } from "./test-support/modules.mjs";
 // measures, applies and reports it (`doc-pages.js`, on a fake layout), and the status line it feeds.
 
 const require = createRequire(import.meta.url);
-globalThis.__EASYOFFICE_HOST_ENV__ = undefined;
-require("../crates/easyoffice-app/ui/doc-pages-core.js");
-const core = globalThis.__EASYOFFICE_DOC_PAGES_CORE__;
+globalThis.__CONSORSOFFICE_HOST_ENV__ = undefined;
+require("../crates/consorsoffice-app/ui/doc-pages-core.js");
+const core = globalThis.__CONSORSOFFICE_DOC_PAGES_CORE__;
 
 const A4 = core.pageGeometry({ paper: "A4", padding: { top: 48, right: 56, bottom: 48, left: 56 } });
 const LH = 27;
@@ -237,7 +237,7 @@ function fakePage(heights, { tags = [], selection = null } = {}) {
 }
 
 function pagesOn(page, extra = {}) {
-  const createPages = globalThis.__EASYOFFICE_CREATE_DOC_PAGES__ ?? (require("../crates/easyoffice-app/ui/doc-pages.js"), globalThis.__EASYOFFICE_CREATE_DOC_PAGES__);
+  const createPages = globalThis.__CONSORSOFFICE_CREATE_DOC_PAGES__ ?? (require("../crates/consorsoffice-app/ui/doc-pages.js"), globalThis.__CONSORSOFFICE_CREATE_DOC_PAGES__);
   const pages = createPages({ document: page.document, env: page.env, ...extra });
   pages.attach(page.editor);
   return pages;
@@ -311,10 +311,10 @@ test("forced breaks and a hidden or detached editor", () => {
 
 test("the status line shows the current and total page from the page layout", async () => {
   const h = await createWorkspaceHarness();
-  const pages = h.host.__EASYOFFICE_DOC_PAGES__;
+  const pages = h.host.__CONSORSOFFICE_DOC_PAGES__;
   pages.pageCount = () => 7;
   pages.currentPage = () => 3;
-  h.host.__EASYOFFICE_DOC_PAGES__.pageCount();
+  h.host.__CONSORSOFFICE_DOC_PAGES__.pageCount();
   const editor = h.document.getElementById("doc-editor");
   editor.dispatchEvent({ type: "input", target: editor });
   await flushAsyncTurns();
@@ -333,9 +333,9 @@ test("a page break mark reaches the save payload, comes back from an opened file
   const h = await createRunHarness([p("첫 쪽"), p("둘째 쪽"), p("같은 쪽")]);
   h.editor.childNodes[1].dataset.eoBreak = "page";
   h.editor.childNodes[2].dataset.eoPg = "m";
-  const blocks = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
+  const blocks = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
   assert.deepEqual(blocks.map((b) => [b.runs[0].text, b.pageBreakBefore]), [["첫 쪽", undefined], ["둘째 쪽", true], ["같은 쪽", undefined]]);
-  const snapshot = h.host.__EASYOFFICE_SHEET_UTILS__.serializeDomChildren(h.editor);
+  const snapshot = h.host.__CONSORSOFFICE_SHEET_UTILS__.serializeDomChildren(h.editor);
   assert.equal(snapshot[1].data.eoBreak, "page");
   assert.equal("eoPg" in snapshot[2].data, false);
 
@@ -345,7 +345,7 @@ test("a page break mark reaches the save payload, comes back from an opened file
   const editor = opened.document.getElementById("doc-editor");
   const marked = Array.from(editor.querySelectorAll("p[data-eo-break]"), (e) => e.textContent);
   assert.deepEqual(marked, ["둘째 쪽"]);
-  assert.deepEqual(opened.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor), blocks);
+  assert.deepEqual(opened.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(editor), blocks);
 });
 
 test("the 레이아웃 menu of a DOC document has 페이지 나누기 with Ctrl+Enter, and it runs the page break of the editor; other windows do not show it", async () => {
@@ -356,7 +356,7 @@ test("the 레이아웃 menu of a DOC document has 페이지 나누기 with Ctrl+
   assert.equal(item.querySelector(".md-shortcut").textContent, "Ctrl+Enter");
   assert.ok(item.closest('[data-menu="page"]'), "it is in the 레이아웃 menu");
   let breaks = 0;
-  h.host.__EASYOFFICE_DOC_PAGES__.insertPageBreak = () => {
+  h.host.__CONSORSOFFICE_DOC_PAGES__.insertPageBreak = () => {
     breaks += 1;
     return true;
   };

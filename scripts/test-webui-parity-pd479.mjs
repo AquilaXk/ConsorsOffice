@@ -19,7 +19,7 @@ async function openDoc(blocks = [p("첫 문단"), p("둘째 문단")], flavor = 
   const editor = $(h.document, "doc-editor");
   if (flavor) editor.dataset.eoDocFlavor = flavor;
   else delete editor.dataset.eoDocFlavor;
-  h.document.defaultView.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
+  h.document.defaultView.__CONSORSOFFICE_ACTIVATE_MODULE__("DOC");
   editor.replaceChildren();
   const built = blocks.map((spec) => build(h.document, editor, spec));
   if (built[0]?.firstChild) {
@@ -57,7 +57,7 @@ test("Pages: 편집 ▸ 붙여넣기 및 스타일 일치, 삭제(1단계 실행
   assert.equal(editSelectAll?.querySelector(".md-label")?.textContent, "모두 선택");
 
   // Pages palette includes both commands.
-  const paletteCmds = h.host.__EASYOFFICE_PAGES_COMMANDS__.PALETTE_EXTRA;
+  const paletteCmds = h.host.__CONSORSOFFICE_PAGES_COMMANDS__.PALETTE_EXTRA;
   assert.ok(paletteCmds.some((c) => c.id === "edit:pages-paste-match" && c.title === "붙여넣기 및 스타일 일치"));
   assert.ok(paletteCmds.some((c) => c.id === "edit:pages-delete" && c.title === "삭제"));
 
@@ -94,8 +94,8 @@ test("Pages: 편집 ▸ 붙여넣기 및 스타일 일치, 삭제(1단계 실행
 
 test("Slide: 구역 위·아래 이동, 구역 및 모든 슬라이드 제거(1단계 취소·마지막 구역 거부), 사용자 지정 쇼 하위 메뉴 직접 실행", async () => {
   const h = await openSlide();
-  const runAct = (name) => h.host.__EASYOFFICE_SLIDE_RUN_ACT__(name);
-  const deck = () => h.host.__EASYOFFICE_MODULE_FIND_HOOKS__.getSlideDeck();
+  const runAct = (name) => h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__(name);
+  const deck = () => h.host.__CONSORSOFFICE_MODULE_FIND_HOOKS__.getSlideDeck();
 
   // Create 3 slides in 2 sections: Sec A (slides 0,1) and Sec B (slide 2).
   deck()[0].title = "슬라이드1";
@@ -103,7 +103,7 @@ test("Slide: 구역 위·아래 이동, 구역 및 모든 슬라이드 제거(1�
   deck()[0].deckSize = { w: 960, h: 540 };
   deck().push({ title: "슬라이드2", subtitle: "", elements: [] });
   deck().push({ title: "슬라이드3", subtitle: "", section: { id: "sec-2", name: "본론" }, elements: [] });
-  h.host.__EASYOFFICE_MODULE_FIND_HOOKS__.switchSlide(0);
+  h.host.__CONSORSOFFICE_MODULE_FIND_HOOKS__.switchSlide(0);
   await flushAsyncTurns(4);
 
   // Move section "도입" down past "본론".
@@ -137,9 +137,9 @@ test("Slide: 구역 위·아래 이동, 구역 및 모든 슬라이드 제거(1�
   assert.deepEqual(deck().map((s) => s.title), ["슬라이드1", "슬라이드2", "슬라이드3"]);
 
   // Custom show submenu populates directly from deck()[0].customShows and launches directly.
-  h.host.__EASYOFFICE_SLIDE_LISTS__.ensureUids(deck());
-  h.host.__EASYOFFICE_SLIDE_LISTS__.setShows(deck(), [{ name: "핵심 발표", uids: [deck()[0].uid, deck()[2].uid] }]);
-  h.host.__EASYOFFICE_MODULE_FIND_HOOKS__.renderSlideDeck();
+  h.host.__CONSORSOFFICE_SLIDE_LISTS__.ensureUids(deck());
+  h.host.__CONSORSOFFICE_SLIDE_LISTS__.setShows(deck(), [{ name: "핵심 발표", uids: [deck()[0].uid, deck()[2].uid] }]);
+  h.host.__CONSORSOFFICE_MODULE_FIND_HOOKS__.renderSlideDeck();
   await flushAsyncTurns(4);
   const dynamicItem = [...$(h.document, "slide-custom-shows-submenu").querySelectorAll(".md-item")].find(
     (el) => el.querySelector(".md-label")?.textContent === "핵심 발표"
@@ -149,11 +149,11 @@ test("Slide: 구역 위·아래 이동, 구역 및 모든 슬라이드 제거(1�
 
 test("Slide: 글꼴 대화상자에서 취소선과 문자 간격(spc)이 활성화되어 왕복 적용된다", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   canvas.addElement({ kind: "textbox", x: 60, y: 60, w: 300, h: 60, text: "간격 테스트" });
   const id = canvas.getElements()[0].id;
   canvas.selectElement(id);
-  assert.equal(h.host.__EASYOFFICE_SLIDE_RUN_ACT__("font-dialog"), true);
+  assert.equal(h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__("font-dialog"), true);
   await flushAsyncTurns(4);
   assert.equal($(h.document, "doc-font-dialog").open, true);
   assert.equal($(h.document, "doc-font-strike").disabled, false);
@@ -213,14 +213,14 @@ test("Sheet: 표시 형식 11종 + 기타 표시 형식…, 독립 서식 ▸ �
   // Workbook stats dialog opens with single-pass counts across sheets.
   const statsItem = h.document.querySelector('.md-item[data-sheet-act="workbook-stats"]');
   assert.ok(statsItem);
-  const stats = h.host.__EASYOFFICE_SHEET_WORKBOOK_STATS__.computeWorkbookStats(
+  const stats = h.host.__CONSORSOFFICE_SHEET_WORKBOOK_STATS__.computeWorkbookStats(
     {
       Sheet1: { A1: { value: "이름" }, B2: { value: "3", formula: "=1+2" } },
       Sheet2: { C3: { value: "100" } },
     },
     null,
     "Sheet1",
-    h.host.__EASYOFFICE_SHEET_GRID_UTILS__
+    h.host.__CONSORSOFFICE_SHEET_GRID_UTILS__
   );
   assert.equal(stats.current.endCell, "B2");
   assert.equal(stats.current.dataCells, 2);
@@ -239,7 +239,7 @@ test("Sheet: 표시 형식 11종 + 기타 표시 형식…, 독립 서식 ▸ �
 
 test("Sheet: 고급 필터는 동일 열 3개 이상 조건과 계산 수식 조건을 지원하고 잘못된 머리글/초과 열은 Fail-Closed 거부한다", async () => {
   const h = await openSheet();
-  const adv = h.host.__EASYOFFICE_SHEET_ADV_FILTER__;
+  const adv = h.host.__CONSORSOFFICE_SHEET_ADV_FILTER__;
   const heads = ["이름", "점수"];
 
   // 3 conditions on the same column -> split into 2 AND passes.
@@ -271,7 +271,7 @@ test("Sheet: 고급 필터는 동일 열 3개 이상 조건과 계산 수식 조
 
 test("Doc: 검토 ▸ 메모 ▸ 이전·다음·삭제(1단계 취소·읽기 전용 차단)·메모 표시 토글", async () => {
   const h = await openDoc([p("첫 번째 문장"), p("두 번째 문장")]);
-  const notesApi = h.host.__EASYOFFICE_DOC_NOTES_API__;
+  const notesApi = h.host.__CONSORSOFFICE_DOC_NOTES_API__;
   const t0 = h.blocks[0].firstChild;
   const t1 = h.blocks[1].firstChild;
 
@@ -324,10 +324,10 @@ test("Doc: 레이아웃 ▸ 텍스트 줄 바꿈(w:clear=\"all\")은 DOM·저장
   const br = h.editor.querySelector('br[data-eo-clear="all"]');
   assert.ok(br, "textWrappingBreak inserts <br data-eo-clear=\"all\">");
 
-  const blocks = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
+  const blocks = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
   assert.ok(blocks[0].runs.some((r) => r.breakClearAll === true && r.text === "\n"));
 
-  const decodedNodes = h.host.__EASYOFFICE_FILE_OPEN_UTILS__.buildEditorNodes([
+  const decodedNodes = h.host.__CONSORSOFFICE_FILE_OPEN_UTILS__.buildEditorNodes([
     {
       type: "paragraph",
       runs: [
@@ -422,7 +422,7 @@ test("Doc: 탐색 창 결과 검색 탭이 일치 건수·미리보기·이동·
   const dense = h.document.createElement("p");
   dense.textContent = "가".repeat(600);
   h.editor.replaceChildren(dense);
-  const capped = h.host.__EASYOFFICE_DOC_NAV_PANE__.searchDocMatches(h.editor, "가");
+  const capped = h.host.__CONSORSOFFICE_DOC_NAV_PANE__.searchDocMatches(h.editor, "가");
   assert.equal(capped.matches.length, 500);
   assert.equal(capped.truncated, true);
 });
@@ -534,7 +534,7 @@ test("Doc: 탐색 창 결과 검색이 인라인 서식 경계(<strong>사</stro
   pTur.textContent = "İSTANBUL 사과";
   h.editor.replaceChildren(pInline, pTur);
 
-  const res = h.host.__EASYOFFICE_DOC_NAV_PANE__.searchDocMatches(h.editor, "사과");
+  const res = h.host.__CONSORSOFFICE_DOC_NAV_PANE__.searchDocMatches(h.editor, "사과");
   assert.equal(res.matches.length, 2, "must match both split-inline '사과' and post-'İ' '사과'");
   // Verify exact UTF-16 offset for post-'İ' match ("İSTANBUL " has length 9 in original UTF-16).
   const turMatch = res.matches[1];
@@ -544,7 +544,7 @@ test("Doc: 탐색 창 결과 검색이 인라인 서식 경계(<strong>사</stro
 
 test("Slide: 글꼴 대화상자가 기존 rich paragraphs 런의 취소선과 문자 간격(넓게·좁게·표준)도 함께 갱신한다", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   canvas.addElement({
     kind: "textbox",
     x: 60,
@@ -558,7 +558,7 @@ test("Slide: 글꼴 대화상자가 기존 rich paragraphs 런의 취소선과 �
   });
   const id = canvas.getElements()[0].id;
   canvas.selectElement(id);
-  assert.equal(h.host.__EASYOFFICE_SLIDE_RUN_ACT__("font-dialog"), true);
+  assert.equal(h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__("font-dialog"), true);
   await flushAsyncTurns(4);
   $(h.document, "doc-font-strike").checked = true;
   $(h.document, "doc-font-strike").dispatchEvent({ type: "change" });
@@ -578,9 +578,9 @@ test("Slide: 글꼴 대화상자가 기존 rich paragraphs 런의 취소선과 �
 
 test("Sheet: 고급 필터 계산 조건 E2E(상대·절대 참조, #DIV/0!, 보호 시트 복사 차단, IPC 타임아웃 Fail-Closed, 다중 그룹 총량 상한)", async () => {
   const h = await openSheet();
-  const advFactory = h.host.__EASYOFFICE_CREATE_SHEET_ADV_FILTER__;
-  const refsApi = h.host.__EASYOFFICE_SHEET_REFS__;
-  const kit = h.host.__EASYOFFICE_CREATE_SHEET_DIALOG_KIT__(h.document);
+  const advFactory = h.host.__CONSORSOFFICE_CREATE_SHEET_ADV_FILTER__;
+  const refsApi = h.host.__CONSORSOFFICE_SHEET_REFS__;
+  const kit = h.host.__CONSORSOFFICE_CREATE_SHEET_DIALOG_KIT__(h.document);
 
   // Build synthetic sheet map: A1:B5 data (이름, 점수), D1="" D2="=B2>$B$1" (or relative row shift)
   const map = {
@@ -653,7 +653,7 @@ test("Sheet: 고급 필터 계산 조건 E2E(상대·절대 참조, #DIV/0!, 보
 
   // 3) Real sheet-store.js `evaluateStatelessTargets` MUST fail closed (return null) on IPC timeout/error!
   let calledIpc = 0;
-  const store = h.host.__EASYOFFICE_CREATE_SHEET_STORE__({
+  const store = h.host.__CONSORSOFFICE_CREATE_SHEET_STORE__({
     invokeIpc: async () => {
       calledIpc += 1;
       return { timedOut: true };
@@ -709,7 +709,7 @@ test("Sheet: 고급 필터 계산 조건 E2E(상대·절대 참조, #DIV/0!, 보
 
 test("PD-480 #1: 제한 문서(comments·readOnly·forms)에서 dispatchStudioIconCmd 경로로 메모 메뉴 4종이 정책대로 동작한다", async () => {
   const h = await openDoc([p("첫 번째 문장"), p("두 번째 문장")]);
-  const notesApi = h.host.__EASYOFFICE_DOC_NOTES_API__;
+  const notesApi = h.host.__CONSORSOFFICE_DOC_NOTES_API__;
   const t0 = h.blocks[0].firstChild;
   const t1 = h.blocks[1].firstChild;
   notesApi.addComment("첫 메모", "작성자", "2026-12-13", { range: rangeOf(t0, 0, t0, 3) });
@@ -788,7 +788,7 @@ test("PD-480 #2: 편집 ▸ 삭제가 비워진 문단에 <br>을 보충해 저�
   const ps = [...h.editor.querySelectorAll("p")];
   assert.equal(ps.length, 2);
   assert.ok(ps[0].querySelector("br"), "emptied paragraph must contain <br>");
-  const saved = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
+  const saved = h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor);
   assert.equal(saved.length, 2, `collectDocBlocks must preserve emptied blank paragraph, got ${JSON.stringify(saved)}`);
   assert.equal(saved[1].runs.map((r) => r.text).join(""), "마바사");
 
@@ -816,7 +816,7 @@ test("PD-480 #2: 편집 ▸ 삭제가 비워진 문단에 <br>을 보충해 저�
   h.userClick(editDelete);
   await flushAsyncTurns(4);
   assert.ok(pSpace.querySelector("br"), "whitespace-only residue paragraph must get <br>");
-  assert.equal(h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor).length, 2);
+  assert.equal(h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor).length, 2);
 
   const pComment = h.document.createElement("p");
   const cSpan = h.document.createElement("span");
@@ -830,7 +830,7 @@ test("PD-480 #2: 편집 ▸ 삭제가 비워진 문단에 <br>을 보충해 저�
   h.userClick(editDelete);
   await flushAsyncTurns(4);
   assert.ok(pComment.querySelector("br"), "emptied range-comment paragraph must get <br>");
-  assert.equal(h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor).length, 2);
+  assert.equal(h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor).length, 2);
 
   const pSup = h.document.createElement("p");
   const sup = h.document.createElement("sup");
@@ -842,7 +842,7 @@ test("PD-480 #2: 편집 ▸ 삭제가 비워진 문단에 <br>을 보충해 저�
   h.userClick(editDelete);
   await flushAsyncTurns(4);
   assert.ok(pSup.querySelector("br"), "emptied plain <sup> paragraph must get <br>");
-  assert.equal(h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor).length, 2);
+  assert.equal(h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor).length, 2);
 
   // Deleting the only <li> via range(ul, 0, ul, 1) must remove the empty <ul> and restore an editable <p><br></p>.
   const ul = h.document.createElement("ul");
@@ -858,7 +858,7 @@ test("PD-480 #2: 편집 ▸ 삭제가 비워진 문단에 <br>을 보충해 저�
   await flushAsyncTurns(4);
   assert.equal(h.editor.querySelector("ul"), null, "emptied <ul> must be pruned");
   assert.ok(h.editor.querySelector("p > br"), "editor must retain <p><br></p> after pruning empty <ul>");
-  assert.equal(h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor).length, 1);
+  assert.equal(h.host.__CONSORSOFFICE_SAVE_PAYLOAD__.collectDocBlocks(h.editor).length, 1);
 });
 
 test("PD-480 #3: 탐색 창 결과 검색이 표 셀 텍스트를 찾고 머리글/바닥글·주석·메모는 제외한다", async () => {
@@ -935,8 +935,8 @@ test("PD-480 #4: collectSortableParagraphs가 startContainer===root이고 endCon
 
 test("PD-480 #5: preserveDeckMeta가 덱 메타 이관 후 이전 첫 슬라이드에서 메타 키를 제거해 왕복 이동 시 옛 메타가 되살아나지 않는다", async () => {
   const h = await openSlide();
-  const runAct = (name) => h.host.__EASYOFFICE_SLIDE_RUN_ACT__(name);
-  const deck = () => h.host.__EASYOFFICE_MODULE_FIND_HOOKS__.getSlideDeck();
+  const runAct = (name) => h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__(name);
+  const deck = () => h.host.__CONSORSOFFICE_MODULE_FIND_HOOKS__.getSlideDeck();
 
   deck()[0].title = "슬라이드1";
   deck()[0].section = { id: "sec-1", name: "도입" };
@@ -945,7 +945,7 @@ test("PD-480 #5: preserveDeckMeta가 덱 메타 이관 후 이전 첫 슬라이�
   deck()[0].aspect = "16:9";
   deck()[0].customShows = [{ name: "구쇼", slides: [0] }];
   deck().push({ title: "슬라이드2", subtitle: "", section: { id: "sec-2", name: "본론" }, elements: [] });
-  h.host.__EASYOFFICE_MODULE_FIND_HOOKS__.switchSlide(0);
+  h.host.__CONSORSOFFICE_MODULE_FIND_HOOKS__.switchSlide(0);
   await flushAsyncTurns(4);
 
   // Move section 1 down -> 슬라이드2 becomes deck[0], old slide 0 loses deck meta keys.
@@ -986,23 +986,23 @@ test("PD-480 #5: preserveDeckMeta가 덱 메타 이관 후 이전 첫 슬라이�
   assert.equal(deck()[0].colorScheme?.colors?.[0], "222222");
   assert.equal(deck()[1].colorScheme, undefined);
 
-  // Even when __EASYOFFICE_SLIDE_EXT__ is absent, DECK_WIRE_KEYS must transfer rather than be wiped.
-  const savedExt = h.host.__EASYOFFICE_SLIDE_EXT__;
+  // Even when __CONSORSOFFICE_SLIDE_EXT__ is absent, DECK_WIRE_KEYS must transfer rather than be wiped.
+  const savedExt = h.host.__CONSORSOFFICE_SLIDE_EXT__;
   deck()[0].showLoop = true;
-  h.host.__EASYOFFICE_SLIDE_EXT__ = undefined;
+  h.host.__CONSORSOFFICE_SLIDE_EXT__ = undefined;
   try {
     assert.equal(runAct("section-move-up"), true);
     await flushAsyncTurns(4);
   } finally {
-    h.host.__EASYOFFICE_SLIDE_EXT__ = savedExt;
+    h.host.__CONSORSOFFICE_SLIDE_EXT__ = savedExt;
   }
-  assert.equal(deck()[0].showLoop, true, "fallback preserveDeckMeta must retain showLoop without __EASYOFFICE_SLIDE_EXT__");
+  assert.equal(deck()[0].showLoop, true, "fallback preserveDeckMeta must retain showLoop without __CONSORSOFFICE_SLIDE_EXT__");
   assert.equal(deck()[1].showLoop, undefined);
 });
 
 test("PD-480 #6: Slide 글꼴 대화상자가 런에만 있는 strike·spc를 반영해 취소선 해제와 표준 간격 복원이 동작한다", async () => {
   const h = await openSlide();
-  const canvas = h.host.__EASYOFFICE_SLIDE_CANVAS__;
+  const canvas = h.host.__CONSORSOFFICE_SLIDE_CANVAS__;
   canvas.addElement({
     kind: "textbox",
     x: 60,
@@ -1016,7 +1016,7 @@ test("PD-480 #6: Slide 글꼴 대화상자가 런에만 있는 strike·spc를 �
   });
   const id = canvas.getElements()[0].id;
   canvas.selectElement(id);
-  assert.equal(h.host.__EASYOFFICE_SLIDE_RUN_ACT__("font-dialog"), true);
+  assert.equal(h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__("font-dialog"), true);
   await flushAsyncTurns(4);
 
   assert.equal($(h.document, "doc-font-strike").checked, true, "dialog must reflect run-level strike=true");
@@ -1054,7 +1054,7 @@ test("PD-480 #6: Slide 글꼴 대화상자가 런에만 있는 strike·spc를 �
   });
   const id2 = canvas.getElements()[1].id;
   canvas.selectElement(id2);
-  assert.equal(h.host.__EASYOFFICE_SLIDE_RUN_ACT__("font-dialog"), true);
+  assert.equal(h.host.__CONSORSOFFICE_SLIDE_RUN_ACT__("font-dialog"), true);
   await flushAsyncTurns(4);
   assert.equal($(h.document, "doc-font-strike").checked, true);
   assert.equal($(h.document, "doc-font-spacing-kind").value, "expanded");

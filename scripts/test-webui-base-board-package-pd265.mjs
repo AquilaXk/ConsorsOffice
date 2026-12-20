@@ -10,8 +10,8 @@ const PNG_1X1 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8D
 
 function recordReplies(host) {
   const replies = [];
-  const orig = host.__EASYOFFICE_TEST_IPC__;
-  host.__EASYOFFICE_TEST_IPC__ = async (cmd, payload) => {
+  const orig = host.__CONSORSOFFICE_TEST_IPC__;
+  host.__CONSORSOFFICE_TEST_IPC__ = async (cmd, payload) => {
     const reply = await orig(cmd, payload);
     if (cmd === "convert_document_format") replies.push({ request: JSON.parse(payload), reply });
     return reply;
@@ -34,7 +34,7 @@ async function savedPackage(host, sandbox, replies) {
 test("a BASE saved to .eobase opens as the same tables, fields, relations, formulas and views", async () => {
   const first = await createWorkspaceHarness({ search: "?module=BASE&win=w-base-a" });
   const replies = recordReplies(first.host);
-  const studio = first.host.__EASYOFFICE_BASE_BOARD_HOST__.getBaseStudio();
+  const studio = first.host.__CONSORSOFFICE_BASE_BOARD_HOST__.getBaseStudio();
   studio.addField({ name: "수량", type: "number" });
   studio.addField({ name: "금액", type: "formula", formula: "{수량} * 2" });
   studio.addTable({ name: "주문" });
@@ -45,11 +45,11 @@ test("a BASE saved to .eobase opens as the same tables, fields, relations, formu
   const original = studio.getState();
 
   const second = await createWorkspaceHarness({ search: "?module=BASE&win=w-base-b" });
-  const result = await second.host.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes("고객.eobase", bytes);
+  const result = await second.host.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes("고객.eobase", bytes);
   assert.equal(result.ok, true, JSON.stringify(result));
-  const reopened = second.host.__EASYOFFICE_BASE_BOARD_HOST__.getBaseStudio().getState();
+  const reopened = second.host.__CONSORSOFFICE_BASE_BOARD_HOST__.getBaseStudio().getState();
   assert.deepEqual(reopened, original);
-  const again = await second.host.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes("고객.eobase", bytes);
+  const again = await second.host.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes("고객.eobase", bytes);
   assert.equal(again.ok, true, "a freshly opened package is not an unsaved edit, so opening it again asks nothing");
   assert.match(second.document.getElementById("status-command-feedback").textContent, /열기 완료.*2개 테이블/);
 });
@@ -57,7 +57,7 @@ test("a BASE saved to .eobase opens as the same tables, fields, relations, formu
 test("a BOARD saved to .eoboard opens with its nodes, connectors, viewport and picture bytes", async () => {
   const first = await createWorkspaceHarness({ search: "?module=BOARD&win=w-board-a" });
   const replies = recordReplies(first.host);
-  const studio = first.host.__EASYOFFICE_BASE_BOARD_HOST__.getBoardStudio();
+  const studio = first.host.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio();
   const a = studio.addNode({ kind: "shape", shapeType: "ellipse", x: 40, y: 50, w: 120, h: 80, text: "시작" });
   const b = studio.addNode({ kind: "text", x: 400, y: 60, text: "끝" });
   studio.addConnector({ fromId: a.id, toId: b.id, routing: "curved", label: "흐름" });
@@ -70,25 +70,25 @@ test("a BOARD saved to .eoboard opens with its nodes, connectors, viewport and p
   assert.equal(JSON.parse(sent.model).nodes.some((n) => "imageId" in n), false, "the model holds the picture path, not the in-memory id");
 
   const second = await createWorkspaceHarness({ search: "?module=BOARD&win=w-board-b" });
-  const result = await second.host.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes("흐름.eoboard", bytes);
+  const result = await second.host.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes("흐름.eoboard", bytes);
   assert.equal(result.ok, true, JSON.stringify(result));
-  const state = second.host.__EASYOFFICE_BASE_BOARD_HOST__.getBoardStudio().getState();
+  const state = second.host.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio().getState();
   assert.equal(state.nodes.length, 3);
   assert.equal(state.connectors[0].label, "흐름");
   const image = state.nodes.find((n) => n.kind === "image");
-  assert.equal(second.host.__EASYOFFICE_SHEET_UTILS__.getDocImage(image.imageId).base64, PNG_1X1);
-  const again = await second.host.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes("흐름.eoboard", bytes);
+  assert.equal(second.host.__CONSORSOFFICE_SHEET_UTILS__.getDocImage(image.imageId).base64, PNG_1X1);
+  const again = await second.host.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes("흐름.eoboard", bytes);
   assert.equal(again.ok, true, "a freshly opened package is not an unsaved edit");
 });
 
 async function openIntoBase(model) {
   const h = await createWorkspaceHarness({ search: "?module=BASE&win=w-base-bad" });
-  const studio = h.host.__EASYOFFICE_BASE_BOARD_HOST__.getBaseStudio();
+  const studio = h.host.__CONSORSOFFICE_BASE_BOARD_HOST__.getBaseStudio();
   studio.addRecord({ "fld-1": "남아 있어야 하는 기록" });
   h.sandbox.dispatchWindowKeydown({ key: "s", ctrlKey: true });
   await flushAsyncTurns(15);
   const before = studio.getState();
-  const result = await h.host.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes("나쁨.eobase", packageOf({ kind: "base", model: JSON.stringify(model), media: [] }));
+  const result = await h.host.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes("나쁨.eobase", packageOf({ kind: "base", model: JSON.stringify(model), media: [] }));
   return { h, studio, before, result };
 }
 
@@ -139,12 +139,12 @@ test("a BASE model with a table over the record limit is refused", async () => {
 
 async function openIntoBoard(model, media = []) {
   const h = await createWorkspaceHarness({ search: "?module=BOARD&win=w-board-bad" });
-  const studio = h.host.__EASYOFFICE_BASE_BOARD_HOST__.getBoardStudio();
+  const studio = h.host.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio();
   studio.addNode({ kind: "text", x: 10, y: 10, text: "남아 있어야 하는 요소" });
   h.sandbox.dispatchWindowKeydown({ key: "s", ctrlKey: true });
   await flushAsyncTurns(15);
   const before = studio.getState();
-  const result = await h.host.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes("나쁨.eoboard", packageOf({ kind: "board", model: JSON.stringify(model), media }));
+  const result = await h.host.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes("나쁨.eoboard", packageOf({ kind: "board", model: JSON.stringify(model), media }));
   return { h, studio, before, result };
 }
 
@@ -181,7 +181,7 @@ test("restoring a snapshot with one invalid element keeps the others and says ho
 
 test("the edit package extensions open in a BASE or BOARD window", async () => {
   const { host } = await createWorkspaceHarness();
-  const kindOf = host.__EASYOFFICE_WINDOW_BRIDGE__?.kindForFileName ?? ((name) => host.__EASYOFFICE_CREATE_WINDOW_BRIDGE_UTILS__?.kindForFileName(name));
+  const kindOf = host.__CONSORSOFFICE_WINDOW_BRIDGE__?.kindForFileName ?? ((name) => host.__CONSORSOFFICE_CREATE_WINDOW_BRIDGE_UTILS__?.kindForFileName(name));
   assert.equal(kindOf("a.eobase"), "BASE");
   assert.equal(kindOf("a.EOBOARD"), "BOARD");
   assert.equal(kindOf("a.pdf"), "PDF");
@@ -189,26 +189,26 @@ test("the edit package extensions open in a BASE or BOARD window", async () => {
 
 test("a BOARD file whose model is refused registers none of its pictures", async () => {
   const { host } = await createWorkspaceHarness({ search: "?module=BOARD&win=w-board-reg" });
-  const utils = host.__EASYOFFICE_SHEET_UTILS__;
+  const utils = host.__CONSORSOFFICE_SHEET_UTILS__;
   const registered = [];
   const original = utils.registerDocImage;
   Object.defineProperty(utils, "registerDocImage", { value: (...args) => { registered.push(args); return original(...args); }, configurable: true });
   const media = [{ path: "media/img-1.png", mediaType: "image/png", base64: PNG_1X1 }];
   const image = { id: "i1", kind: "image", x: 0, y: 0, w: 50, h: 50, media: "media/img-1.png" };
   const bad = { nodes: [image, { id: "t1", kind: "text", x: 9e9, y: 0, w: 10, h: 10, text: "범위 밖" }] };
-  const refused = await host.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes("나쁨.eoboard", packageOf({ kind: "board", model: JSON.stringify(bad), media }));
+  const refused = await host.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes("나쁨.eoboard", packageOf({ kind: "board", model: JSON.stringify(bad), media }));
   assert.equal(refused.ok, false);
   assert.equal(registered.length, 0, "nothing was put in the picture store");
-  const good = await host.__EASYOFFICE_WORKSPACE_API__.openDocumentFromBytes("좋음.eoboard", packageOf({ kind: "board", model: JSON.stringify({ nodes: [image] }), media }));
+  const good = await host.__CONSORSOFFICE_WORKSPACE_API__.openDocumentFromBytes("좋음.eoboard", packageOf({ kind: "board", model: JSON.stringify({ nodes: [image] }), media }));
   assert.equal(good.ok, true);
   assert.equal(registered.length, 1);
 });
 
 test("saving a BASE with no database editor mounted fails instead of writing an empty database", async () => {
   const { loadUiModule } = await import("./test-support/load-ui-module.mjs");
-  const env = { document: {}, __EASYOFFICE_BASE_MODEL__: {} };
-  loadUiModule(new URL("../crates/easyoffice-app/ui/base-board-host.js", import.meta.url), env);
-  const api = env.__EASYOFFICE_BASE_BOARD_HOST__;
+  const env = { document: {}, __CONSORSOFFICE_BASE_MODEL__: {} };
+  loadUiModule(new URL("../crates/consorsoffice-app/ui/base-board-host.js", import.meta.url), env);
+  const api = env.__CONSORSOFFICE_BASE_BOARD_HOST__;
   const requests = [];
   api.init({ document: { getElementById: () => null, addEventListener() {} }, env: { addEventListener() {} }, invokeIpc: async (...a) => requests.push(a) });
   const saved = await api.savePackage("BASE", async () => ({ ok: true }), "x");

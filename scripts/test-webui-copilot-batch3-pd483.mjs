@@ -17,8 +17,8 @@ async function openPanel({ run, suggest } = {}) {
         if (parsed.action === "copilot_run") return run(parsed, seen);
         if (parsed.action === "copilot_suggest_next") return suggest ? suggest(parsed, seen) : { status: "ok", suggestion: "" };
       }
-      const cat = harness.sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-      const offline = harness.sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+      const cat = harness.sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+      const offline = harness.sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
         getActiveModule: () => "DOC",
         ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
         ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -413,7 +413,7 @@ test("usageTracker.preemptForWindow dampens internal estimate without polluting 
   const { host } = await openPanel({
     run: () => ({ status: "ok", mode: "ask", reply: "완료", operations: [], locations: [] }),
   });
-  const tracker = host.__EASYOFFICE_COPILOT_SESSION_ANCHOR__.createUsageTracker();
+  const tracker = host.__CONSORSOFFICE_COPILOT_SESSION_ANCHOR__.createUsageTracker();
   const msgs = Array.from({ length: 20 }, (_, i) => ({ role: i % 2 === 0 ? "user" : "assistant", text: `m${i}` }));
 
   tracker.record({ inputTokens: 50000, outputTokens: 1000, cachedTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0 }, 51000);
@@ -471,7 +471,7 @@ test("turn rail destroy removes DOM nodes and panel reset hides open preview pop
   }
   wrap.appendChild(body);
   body.appendChild(thread);
-  const railApi = host.__EASYOFFICE_COPILOT_TURN_RAIL__.createTurnRail({
+  const railApi = host.__CONSORSOFFICE_COPILOT_TURN_RAIL__.createTurnRail({
     document,
     bodyEl: body,
     threadEl: thread,

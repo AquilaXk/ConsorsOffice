@@ -561,8 +561,8 @@ test("SHEET modal Tab exclusion via getComputedStyle, Space on button, Enter on 
 test("Slice 2 real Chrome: BASE custom-select hydration + unclipped menu, BOARD SVG icons + chart combo, toolbar-labels 34px layout", { skip }, async () => {
   await navigateModule("BASE");
   await js(`(() => {
-    const host = window.__EASYOFFICE_BASE_BOARD_HOST__.getBaseStudio();
-    const M = window.__EASYOFFICE_BASE_MODEL__;
+    const host = window.__CONSORSOFFICE_BASE_BOARD_HOST__.getBaseStudio();
+    const M = window.__CONSORSOFFICE_BASE_MODEL__;
     const st = M.createInitialBaseState();
     const dept = st.tables[0];
     dept.name = "부서";
@@ -646,7 +646,7 @@ test("Slice 2 real Chrome: BASE custom-select hydration + unclipped menu, BOARD 
   // Navigate to BOARD: check icons + chart dialog custom-select sync + toolbar-labels 34px toggle
   await navigateModule("BOARD");
   const boardCheck = await js(`(() => {
-    const board = window.__EASYOFFICE_BASE_BOARD_HOST__.getBoardStudio();
+    const board = window.__CONSORSOFFICE_BASE_BOARD_HOST__.getBoardStudio();
     board.addNode({ kind: "chart", chartType: "bar", x: 40, y: 40, w: 280, h: 160, title: "차트" });
     const nodeEl = document.querySelector("#pane-board .board-node");
     nodeEl.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));

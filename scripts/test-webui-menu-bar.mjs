@@ -10,14 +10,14 @@ import { putCaretInFirstTable } from "./test-support/modules.mjs";
 // every ribbon command of a module is reachable from a menu item of its window, except the few that kind has
 // no menu for; those stay in the command palette (Cmd+K), which lists every command of the active module.
 
-const UI_DIR = new URL("../crates/easyoffice-app/ui/", import.meta.url);
+const UI_DIR = new URL("../crates/consorsoffice-app/ui/", import.meta.url);
 const read = (name) => readText(fileURLToPath(new URL(name, UI_DIR)));
 const MODULES = ["DOC", "HWP", "SHEET", "SLIDE", "PDF"];
 
 async function openModule(mod) {
   const { sandbox } = await createWebUiDom();
-  const cat = sandbox.__EASYOFFICE_RIBBON_CATALOG__;
-  const offline = sandbox.__EASYOFFICE_CREATE_OFFLINE_RPC__({
+  const cat = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__;
+  const offline = sandbox.__CONSORSOFFICE_CREATE_OFFLINE_RPC__({
     getActiveModule: () => mod,
     ribbonCategoryTools: cat.RIBBON_CATEGORY_TOOLS,
     ribbonStyleLabels: cat.RIBBON_STYLE_LABELS,
@@ -44,7 +44,7 @@ async function openModule(mod) {
   await flushAsyncTurns(20);
   // The table menu's items work on the table the caret is in.
   if (mod === "DOC" || mod === "HWP") putCaretInFirstTable(harness.document, selection);
-  return { ...harness, executed, catalog: harness.sandbox.__EASYOFFICE_RIBBON_CATALOG__ };
+  return { ...harness, executed, catalog: harness.sandbox.__CONSORSOFFICE_RIBBON_CATALOG__ };
 }
 
 // The ribbon strip is gone (PD-098 step 3b): `*-view-ribbon` (collapse/expand) stays in the catalog
@@ -249,7 +249,7 @@ test("Ctrl+Alt+O opens the recent-documents dialog and the menu advertises it", 
   await flushAsyncTurns(20);
   const item = document.getElementById("recent-dialog-open");
   assert.equal(item.querySelector(".md-shortcut").textContent, "Ctrl+Alt+O");
-  const bound = sandbox.__EASYOFFICE_RIBBON_CATALOG__.WORKSPACE_SHORTCUT_BINDINGS.find((b) => b.keys === "Ctrl+Alt+O");
+  const bound = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__.WORKSPACE_SHORTCUT_BINDINGS.find((b) => b.keys === "Ctrl+Alt+O");
   assert.equal(bound.action, "recent-dialog");
   const ev = sandbox.dispatchWindowKeydown({ key: "o", ctrlKey: true, altKey: true });
   await flushAsyncTurns(6);
@@ -279,7 +279,7 @@ test("Ctrl+= / Ctrl+- / Ctrl+0 zoom and Ctrl+Shift+S is Save As, as in the refer
   assert.notEqual(zoom(), "100%", "Ctrl+- zooms out");
   await press({ key: "+", shiftKey: true });
   assert.equal(zoom(), "100%", "Ctrl+Shift++ zooms in like Ctrl+=");
-  const bound = sandbox.__EASYOFFICE_RIBBON_CATALOG__.WORKSPACE_SHORTCUT_BINDINGS.find((b) => b.keys === "Ctrl+Shift+S");
+  const bound = sandbox.__CONSORSOFFICE_RIBBON_CATALOG__.WORKSPACE_SHORTCUT_BINDINGS.find((b) => b.keys === "Ctrl+Shift+S");
   assert.deepEqual([bound.action, bound.forwardFromEditor], ["file-save-as", true]);
 });
 

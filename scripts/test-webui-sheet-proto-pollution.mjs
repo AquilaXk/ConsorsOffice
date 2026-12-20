@@ -4,7 +4,7 @@ import { createWorkspaceHarness } from "./webui-dom-harness.mjs";
 
 test("cloneSheetStore prevents prototype pollution and preserves special sheet names", async () => {
   const { host } = await createWorkspaceHarness();
-  const gridUtils = host.__EASYOFFICE_SHEET_GRID_UTILS__;
+  const gridUtils = host.__CONSORSOFFICE_SHEET_GRID_UTILS__;
   assert.ok(gridUtils, "sheet grid utils exists");
 
   const specialNames = ["__proto__", "constructor", "toString", "valueOf"];
@@ -33,8 +33,8 @@ test("cloneSheetStore prevents prototype pollution and preserves special sheet n
 
 test("sheet controller handles special sheet names in extent scan without vanishing", async () => {
   const { host, document } = await createWorkspaceHarness();
-  const gridUtils = host.__EASYOFFICE_SHEET_GRID_UTILS__;
-  const helpers = host.__EASYOFFICE_CREATE_SHEET_STORE__;
+  const gridUtils = host.__CONSORSOFFICE_SHEET_GRID_UTILS__;
+  const helpers = host.__CONSORSOFFICE_CREATE_SHEET_STORE__;
 
   assert.ok(gridUtils && helpers, "gridUtils and helpers exist");
 
@@ -51,7 +51,7 @@ test("sheet controller handles special sheet names in extent scan without vanish
   let activeSheet = "toString";
   let activeRef = "A1";
   // Create a minimal sheet controller to test scanExtent and small-range selection/toolbar queries
-  const controller = host.__EASYOFFICE_CREATE_SHEET_CONTROLLER__({
+  const controller = host.__CONSORSOFFICE_CREATE_SHEET_CONTROLLER__({
     document,
     sheetDataStore,
     sheetRowCounts,
@@ -124,8 +124,8 @@ test("sheet controller handles special sheet names in extent scan without vanish
 
 test("sheet store diff against mirror skips untouched sheet references without key or cell scans", async () => {
   const { host } = await createWorkspaceHarness();
-  const gridUtils = host.__EASYOFFICE_SHEET_GRID_UTILS__;
-  const createStore = host.__EASYOFFICE_CREATE_SHEET_STORE__;
+  const gridUtils = host.__CONSORSOFFICE_SHEET_GRID_UTILS__;
+  const createStore = host.__CONSORSOFFICE_CREATE_SHEET_STORE__;
 
   const helper = createStore({
     invokeIpc: async () => ({ session: "s1" }),

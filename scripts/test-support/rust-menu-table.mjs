@@ -1,17 +1,17 @@
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const HWP_ITEMS = fileURLToPath(new URL("../../crates/easyoffice-desktop/src/native_menu/items_hwp.rs", import.meta.url));
+const HWP_ITEMS = fileURLToPath(new URL("../../crates/consorsoffice-desktop/src/native_menu/items_hwp.rs", import.meta.url));
 
-const PAGES_ITEMS = fileURLToPath(new URL("../../crates/easyoffice-desktop/src/native_menu/items_pages.rs", import.meta.url));
+const PAGES_ITEMS = fileURLToPath(new URL("../../crates/consorsoffice-desktop/src/native_menu/items_pages.rs", import.meta.url));
 
-const SHEET_ITEMS = fileURLToPath(new URL("../../crates/easyoffice-desktop/src/native_menu/items_sheet.rs", import.meta.url));
+const SHEET_ITEMS = fileURLToPath(new URL("../../crates/consorsoffice-desktop/src/native_menu/items_sheet.rs", import.meta.url));
 
-const SLIDE_ITEMS = fileURLToPath(new URL("../../crates/easyoffice-desktop/src/native_menu/items_slide.rs", import.meta.url));
+const SLIDE_ITEMS = fileURLToPath(new URL("../../crates/consorsoffice-desktop/src/native_menu/items_slide.rs", import.meta.url));
 
-const DOC_ITEMS = fileURLToPath(new URL("../../crates/easyoffice-desktop/src/native_menu/items_doc.rs", import.meta.url));
+const DOC_ITEMS = fileURLToPath(new URL("../../crates/consorsoffice-desktop/src/native_menu/items_doc.rs", import.meta.url));
 
-// The item table of crates/easyoffice-desktop/src/native_menu/items.rs (`BASE_ITEMS`) as source text, with the spreadsheet
+// The item table of crates/consorsoffice-desktop/src/native_menu/items.rs (`BASE_ITEMS`) as source text, with the spreadsheet
 // macros written out: `sa!("id", "label", "act")` (or with braces) is `item("id", "label", None, "sheet-act:act")`, and
 // `cf!("label", "action")` is `item("format:cf-action", "label", None, "sheet-cf:action")`. The Hangul editor's items
 // (`items_hwp.rs`, `HWP_ITEMS`) follow, with `editor("id", "label")` written out as `item("id", "label", None, "hwp-editor")`.

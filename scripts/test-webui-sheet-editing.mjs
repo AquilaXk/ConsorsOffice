@@ -450,8 +450,8 @@ test("formatted currency, grouped numbers and percentages participate in SUM/AVE
 
 test("sheet-grid packRef, COL_NAMES cache, getTdAt, and paintSelectionRange update selection without querySelectorAll", async () => {
   const { document } = await openSheet();
-  const gridUtils = document.defaultView.__EASYOFFICE_SHEET_GRID_UTILS__;
-  assert.equal(typeof gridUtils?.packRef, "function", "packRef exposed on __EASYOFFICE_SHEET_GRID_UTILS__");
+  const gridUtils = document.defaultView.__CONSORSOFFICE_SHEET_GRID_UTILS__;
+  assert.equal(typeof gridUtils?.packRef, "function", "packRef exposed on __CONSORSOFFICE_SHEET_GRID_UTILS__");
   assert.equal(gridUtils.packRef("A1"), gridUtils.packCoord(1, 1));
   assert.equal(gridUtils.packRef("C12"), gridUtils.packCoord(12, 3));
   assert.equal(gridUtils.packRef("AA25"), gridUtils.packCoord(25, 27));
@@ -480,8 +480,8 @@ test("sheet-grid packRef, COL_NAMES cache, getTdAt, and paintSelectionRange upda
   const selected = [...document.querySelectorAll("#pane-sheet td.in-range")].map((td) => td.dataset.cell).sort((a, b) => a.localeCompare(b));
   assert.deepEqual(selected, ["B2", "B3", "C2", "C3"]);
 
-  const sheetUtils = document.defaultView.__EASYOFFICE_SHEET_UTILS__;
-  assert.equal(typeof sheetUtils?.bytesToBase64, "function", "bytesToBase64 exposed on __EASYOFFICE_SHEET_UTILS__");
+  const sheetUtils = document.defaultView.__CONSORSOFFICE_SHEET_UTILS__;
+  assert.equal(typeof sheetUtils?.bytesToBase64, "function", "bytesToBase64 exposed on __CONSORSOFFICE_SHEET_UTILS__");
   for (const len of [0, 1, 2, 3, 4, 255, 4097]) {
     const src = new Uint8Array(len);
     for (let i = 0; i < len; i += 1) src[i] = (i * 73 + 19) & 0xff;

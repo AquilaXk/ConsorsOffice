@@ -7,7 +7,7 @@ import { readText } from "./test-support/read-text.mjs";
 
 // 5단계(C13·C08·C09·C10·C11·C12·C23): 상태바, 로컬 백스테이지, 단축키 표기, 상황 메뉴, 대화상자 배치.
 
-const UI = (name) => readText(fileURLToPath(new URL(`../crates/easyoffice-app/ui/${name}`, import.meta.url)));
+const UI = (name) => readText(fileURLToPath(new URL(`../crates/consorsoffice-app/ui/${name}`, import.meta.url)));
 const TOKENS = UI("tokens.css");
 const SHELL = UI("shell.css");
 const HTML = UI("index.html");
@@ -88,7 +88,7 @@ test("C13: module status bars show page/word/char/language/track, sheet ready, s
   editor.querySelector("p").textContent = "하나 둘 셋";
   editor.dispatchEvent({ type: "input", target: editor, bubbles: true });
   await flushAsyncTurns(6);
-  const counted = h.host.__EASYOFFICE_DOC_WORD_COUNT__.count(editor, { lines: false });
+  const counted = h.host.__CONSORSOFFICE_DOC_WORD_COUNT__.count(editor, { lines: false });
   assert.equal(byId("status-char-count").textContent, `${counted.charsWithoutSpaces}자`);
   assert.ok(counted.charsWithoutSpaces > 0);
   assert.equal(byId("status-word-count").textContent, "3개 단어");
@@ -225,7 +225,7 @@ test("C09: web menus use platform glyphs on macOS and ribbon tooltips carry the 
   const menu = HTML.slice(HTML.indexOf('<div class="studio-menubar"'), HTML.indexOf('class="topbar-actions"'));
   assert.ok(menu.includes("새 문서") && menu.includes("열기…"), "text menu row is kept");
   for (const file of ["items.rs", "items_doc.rs", "items_sheet.rs", "items_slide.rs"]) {
-    const rust = readText(fileURLToPath(new URL(`../crates/easyoffice-desktop/src/native_menu/${file}`, import.meta.url)));
+    const rust = readText(fileURLToPath(new URL(`../crates/consorsoffice-desktop/src/native_menu/${file}`, import.meta.url)));
     assert.ok(!/Drive|업그레이드|공유 문서|전자 메일/.test(rust), `${file} has no cloud/account item`);
   }
 });
@@ -275,7 +275,7 @@ test("C10: DOC/SHEET/SLIDE context menus have icons, shortcuts, sections and wor
   assert.equal(rowByLabel(docMenu, "기호 삽입…").querySelector(":scope > .md-icon").dataset.icon, "symbols", "기호 uses the Omega icon");
   assert.equal(rowByLabel(docMenu, "자동 완성").querySelector(":scope > .md-icon").dataset.icon, "autocomplete", "자동 완성 uses the reference text-box pencil icon");
   assert.ok(rowByLabel(docMenu, "자동 완성").querySelector(":scope > .md-arrow"), "자동 완성 opens a submenu");
-  const docIcons = doc.defaultView.__EASYOFFICE_ICONS__.ICONS;
+  const docIcons = doc.defaultView.__CONSORSOFFICE_ICONS__.ICONS;
   assert.ok(docIcons.symbols.length >= 3, "symbols draws the Omega glyph");
   assert.ok(docIcons["new-note"].layers.length >= 2 && docIcons["new-note"].layers.some((l) => l.fill === "#e87a1f") && docIcons["new-note"].layers.some((l) => l.fill === "#3f9a48"), "new-note draws the orange comment bubble with a green add badge");
   const pasteOpt = [...docMenu.querySelectorAll(":scope > .md-sub")].find((el) => el.querySelector(":scope > .md-label").textContent === "붙여넣기 옵션");

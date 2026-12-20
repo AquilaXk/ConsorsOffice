@@ -79,7 +79,7 @@ test("a PDF answer that cites a page takes the pointer there and leaves the docu
   });
   const shown = await ask(true);
   const wentTo = [];
-  const hooks = shown.host.__EASYOFFICE_MODULE_FIND_HOOKS__;
+  const hooks = shown.host.__CONSORSOFFICE_MODULE_FIND_HOOKS__;
   const goToPdfPage = hooks.goToPdfPage;
   hooks.goToPdfPage = (page) => {
     wentTo.push(page);
@@ -123,7 +123,7 @@ async function extOpsWithEditor(caret, focus = { focused: true, page: 1 }) {
       };
     },
   };
-  const ops = h.host.__EASYOFFICE_CREATE_COPILOT_EXT_OPS__({ document: h.document, getHwpHost: () => hwpHost });
+  const ops = h.host.__CONSORSOFFICE_CREATE_COPILOT_EXT_OPS__({ document: h.document, getHwpHost: () => hwpHost });
   await ops.refreshHwpSnapshot();
   calls.length = 0;
   return { ops, calls };
@@ -154,7 +154,7 @@ test("a jump the editor refuses gives no rect: the caret would still be where it
 
 test("the board frames of a graph are the ones the apply lays out, below the nodes that are there", async () => {
   const h = await open({ module: "BOARD", run: () => answer([]) });
-  const ops = h.host.__EASYOFFICE_CREATE_COPILOT_EXT_OPS__({ document: h.document });
+  const ops = h.host.__CONSORSOFFICE_CREATE_COPILOT_EXT_OPS__({ document: h.document });
   const graph = { nodes: [{ id: "a" }, { id: "b" }], edges: [{ from: "a", to: "b" }] };
   const first = ops.boardNewFrames(graph, []);
   assert.deepEqual(first.map((f) => [f.w, f.h]), [[164, 84], [164, 84]]);
@@ -184,7 +184,7 @@ test("the editor answers the caret query from the caret element only and the rou
 
 test("the shell names target-navigation-v1, without which the editor refuses every focusTarget (found in a real WebKit run)", async () => {
   const fs = await import("node:fs");
-  const host = fs.readFileSync(new URL("../crates/easyoffice-app/ui/hwp-host.js", import.meta.url), "utf8");
+  const host = fs.readFileSync(new URL("../crates/consorsoffice-app/ui/hwp-host.js", import.meta.url), "utf8");
   assert.match(host, /const CAPABILITIES = \[[^\]]*"target-navigation-v1"[^\]]*\]/);
   const { EMBED_CAPABILITIES } = await import("../apps/hwp-studio/src/embed/protocol.ts");
   assert.ok(EMBED_CAPABILITIES.includes("target-navigation-v1"), "the editor offers it");

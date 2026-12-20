@@ -414,4 +414,15 @@ test("generic AcroForm fields render editable and their changes sync to the shel
     { kind: "turn", degrees: 0 },
     { kind: "overlay", stamp: "", watermark: "" },
   ]);
+
+  // Applying the form summarizes generic extracted fields without printing empty applicant/department labels.
+  userClick(document.getElementById("btn-pdf-apply"));
+  await flushAsyncTurns(8);
+  assert.equal(document.getElementById("pdf-form-status").textContent, "양식 반영 완료 · 양식 필드 2개 / 회전: 0°");
+
+  document.getElementById("pdf-form-applicant").value = "홍길동";
+  document.getElementById("pdf-form-dept").value = "법무팀";
+  userClick(document.getElementById("btn-pdf-apply"));
+  await flushAsyncTurns(8);
+  assert.equal(document.getElementById("pdf-form-status").textContent, "양식 반영 완료 · 신청인: 홍길동 / 부서: 법무팀 / 추가 필드 2개 / 회전: 0°");
 });

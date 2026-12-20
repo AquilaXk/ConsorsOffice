@@ -180,7 +180,7 @@
             return { ok: false, cancelled: true };
           }
           setStatusFeedback(
-            "내보내기 완료 (" + res.name + " · " + res.bytes + "B · " + res.pages + "쪽)" + res.notes
+            "내보내기 완료 (" + res.name + " · " + res.bytes + "B · " + res.pages + "페이지)" + res.notes
           );
           return { ok: true, name: res.name };
         } catch (err) {

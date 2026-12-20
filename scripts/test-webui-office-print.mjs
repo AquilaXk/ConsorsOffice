@@ -286,6 +286,8 @@ test("PDF multi-page print & preview paginate long documents without clipping an
   assert.equal(preview.pages.at(-1).querySelector(".eo-print-pdf-wm").textContent, "검토용");
   assert.match(preview.pages.at(-1).querySelector(".eo-print-pdf-form").textContent, /계약 번호:\s*2026-042/);
   assert.match(preview.pages.at(-1).querySelector(".eo-print-pdf-meta").textContent, /회전:\s*180°/);
+  assert.match(preview.pages[0].querySelector(".eo-print-pdf-meta").textContent, new RegExp(`페이지\\s+1\\s*/\\s*${preview.pages.length}`));
+  assert.doesNotMatch(preview.pages[0].querySelector(".eo-print-pdf-meta").textContent, /쪽\s+1\s*\//);
   assert.match(preview.pages.at(-1).textContent, /문단 50:/);
 });
 

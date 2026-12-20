@@ -591,13 +591,22 @@
       if (wmLayer && wmInput) wmLayer.textContent = wmInput.value;
       const appVal = (appInput?.value || "").trim();
       const deptVal = (deptInput?.value || "").trim();
-      const hasFormValues = appVal !== "" || deptVal !== "";
+      const extractedInputs = Array.from(document.querySelectorAll("#pdf-form-extracted input[data-pdf-form-field]"));
+      const hasExtracted = extractedInputs.length > 0;
+      const hasNamedValues = appVal !== "" || deptVal !== "";
+      const hasFormValues = hasNamedValues || extractedInputs.some((input) => (input.value || "").trim() !== "");
       const gridVisible = !document.getElementById("pdf-acroform-grid")?.hidden;
       if (hasFormValues && !gridVisible) setPdfFormVisibility(true);
       if (formStatus && appInput && deptInput) {
         if (hasFormValues || gridVisible) {
-          formStatus.textContent =
-            "양식 반영 완료 · 신청인: " + appInput.value + " / 부서: " + deptInput.value + " / 회전: " + getPdfRotationDeg() + "°";
+          if (!hasNamedValues && hasExtracted) {
+            formStatus.textContent =
+              "양식 반영 완료 · 양식 필드 " + extractedInputs.length + "개 / 회전: " + getPdfRotationDeg() + "°";
+          } else {
+            const extraSuffix = hasExtracted ? " / 추가 필드 " + extractedInputs.length + "개" : "";
+            formStatus.textContent =
+              "양식 반영 완료 · 신청인: " + appInput.value + " / 부서: " + deptInput.value + extraSuffix + " / 회전: " + getPdfRotationDeg() + "°";
+          }
         } else {
           formStatus.textContent = "적용 완료 · 회전: " + getPdfRotationDeg() + "°";
         }

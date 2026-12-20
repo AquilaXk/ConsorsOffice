@@ -579,7 +579,7 @@
           meta.className = "eo-print-pdf-meta";
           const metaParts = [];
           if (deg === 180) metaParts.push("회전: 180°");
-          if (totalPages > 1) metaParts.push("쪽 " + (idx + 1) + " / " + totalPages);
+          if (totalPages > 1) metaParts.push("페이지 " + (idx + 1) + " / " + totalPages);
           meta.textContent = metaParts.join(" · ");
           page.appendChild(meta);
         }

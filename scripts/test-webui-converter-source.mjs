@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createWebUiDom, createWorkspaceHarness, flushAsyncTurns } from "./webui-dom-harness.mjs";
 import { switchModule, studioItem } from "./test-support/modules.mjs";
 
-// C3/C4: every converter entry (즉시 변환 검증, Ctrl+S in the converter, the security audit) decides its
+// C3/C4: every converter entry (변환, Ctrl+S in the converter, the security audit) decides its
 // input with one function: the chosen source file, else the open HWP document, else the editor.
 
 const enc = new TextEncoder();

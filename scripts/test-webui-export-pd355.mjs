@@ -317,6 +317,8 @@ test("PDF form toggle does not dirty clean document, extracted AcroForm fields r
   userClick(document.getElementById("btn-export-run"));
   await flushAsyncTurns(12);
   assert.equal(pdfEditSaves.at(-1)?.fileName, "_CON.pdf", "reserved Windows stem is sanitized and forwarded to pdf_edit_save");
+  assert.match(document.getElementById("status-command-feedback").textContent, /1페이지\)/, "PDF export feedback uses 페이지");
+  assert.doesNotMatch(document.getElementById("status-command-feedback").textContent, /1쪽\)/, "PDF export feedback does not use 쪽");
 });
 
 test("BASE/BOARD export send valid backend sourceFormats, reject empty BOARD PDF, sanitize reserved names, and START/CONV disable export", async () => {

@@ -11170,4 +11170,33 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
+## solid-js 1.9.21 (MIT, reactive shell UI runtime, PD-535)
+
+Source: https://github.com/solidjs/solid (npm package `solid-js` 1.9.21, tarball `https://registry.npmjs.org/solid-js/-/solid-js-1.9.21.tgz`, integrity `sha512-KN9H1aPHJHJG3si1y1PUJVohSellzJ2U2ls7HyfaRgYhBuVcXt7djyrLrEShDERfF1V0KfRvNa/QoMowawQbVQ==`; Copyright (c) 2016-2025 Ryan Carniato).
+Vendored unmodified as `crates/easyoffice-app/ui/vendor/solid-js/solid.js` (53,706 bytes, SHA-256 `38c592a22513ba65ab8349bf9e7e485902204a4e03119e986ccfb1519aabb059`) alongside `LICENSE.txt` and `PROVENANCE.json` (checked by `scripts/verify-ui-vendor.mjs`). Loaded by `crates/easyoffice-app/ui/solid-boot.js` to back incremental partial-mount shell UI islands (`crates/easyoffice-app/ui/solid-island.js`), starting with the command palette pilot (`crates/easyoffice-app/ui/app-palette.js`). Editing cores remain direct-control imperative code.
+
+```text
+MIT License
+
+Copyright (c) 2016-2025 Ryan Carniato
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 

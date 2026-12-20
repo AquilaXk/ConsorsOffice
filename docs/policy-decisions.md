@@ -9237,3 +9237,19 @@
 - **Trade-offs** 실파일 표본은 `.pages` 5종뿐이며 `.numbers`/`.key` 실문서 표본은 저장소에 없어 교차 계열은 합성 IWA 컨테이너와 비-Pages 루트 Fail-Closed 경계로 검증한다.
 - **Verified by** `tests/pages_cleanroom_equivalence.rs`, `tests/pages_cleanroom_synthetic.rs`, `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo run -p consorsoffice-app -- --self-test`, `node scripts/check-repo-hygiene.mjs`, `node scripts/verify-licenses.mjs`, `node --test scripts/test-*.mjs`, Semgrep 1.187.0.
 - **Revisit when** 실제 `.numbers`/`.key` 포맷 읽기·쓰기를 정식 지원 범위로 추가하거나 추가 실문서 표본을 확보할 때.
+
+## PD-538: 셸 UI 반응형 런타임 점진 도입 경계·부분 마운트 어댑터 및 명령 팔레트 파일럿
+
+- **Status** Implemented (2026-12-20). UI: `crates/consorsoffice-app/ui/{solid-boot.js,solid-island.js,app-palette.js,index.html,vendor/solid-js/{solid.js,LICENSE.txt,PROVENANCE.json}}`, 자산: `crates/consorsoffice-app/src/webui_assets.rs`, 시험·벤치마크: `scripts/{test-solid-island-pd538.mjs,bench-shell-ui.mjs,webui-dom-harness.mjs,node-test-weights.json}`, 고지·문서: `THIRD_PARTY_NOTICES.md`, `docs/policy-decisions.md`.
+- **Context** 프런트엔드 WebUI는 프레임워크 없이 직접 작성한 정적 `<script>` 기반 구조로 유지해 왔으나, PD-531 디자인 통일성 검토에서 확인된 것처럼 명령 팔레트·최근 문서·업데이트 알림·파일 백스테이지·우측 도킹 패널 등 상태가 많은 셸 UI는 매 갱신마다 DOM 전체를 비우고 다시 조립하거나 선택 강조·표시 토글을 명령형으로 이중 관리해 유지 비용과 DOM 재할당이 커졌다. 반면 문서·시트·슬라이드·BASE·BOARD·PDF·내장 HWP 편집 코어는 IME 조합·가상 스크롤·캔버스 좌표·Undo 스냅숏 경계를 직접 제어해야 하므로 전면 프레임워크 교체는 적합하지 않다.
+- **Decision (`PD-538`)**
+  1. **편집 코어 직접 제어 유지 + 셸 UI 부분 마운트 경계**: 편집 코어(`#doc-editor`, `#sheet-grid`, `#slide-stage`, BASE 가상 그리드, BOARD 캔버스, PDF 뷰어, HWP iframe)에는 반응형 런타임을 절대 마운트하지 않는다. 셸 UI(오버레이·대화상자·알림·패널·메뉴)만 컨테이너 단위로 격리 마운트한다.
+  2. **무빌드·CSP 준수 벤더링 런타임**: 허용 라이선스(MIT)의 단일 자립 ESM 반응형 런타임(`crates/consorsoffice-app/ui/vendor/solid-js/solid.js`, 53,706바이트 원본, 외부 `import` 0건, `innerHTML`/`eval`/인라인 `style` 싱크 0건)을 PD-405 규격(`PROVENANCE.json` SHA-256·바이트 고정 + `LICENSE.txt`)으로 벤더링하고 `solid-boot.js`(`<script type="module">`)로 `DOMContentLoaded` 전에 노출한다. CI·Node 스위트·Tauri 빌드에 새 프런트엔드 빌드 단계를 추가하지 않는다.
+  3. **부분 마운트 어댑터(`solid-island.js`)**: `WeakMap<Element, Controller>` 기반 멱등 마운트·인플레이스 상태 갱신(`mountIsland`), 명시적 정리(`unmountIsland`·`dispose()`), 명령형 셸 이벤트 구독 브리지(`createShellSignalBridge`), `mapArray` 기반 참조 동일성 목록 재조정(`bindList`), CSP 안전 DOM 헬퍼(`el`, 인라인 `style` 거부)를 제공한다.
+  4. **파일럿 1개 영역(명령 팔레트 `app-palette.js`)**: `#cmd-palette-list`를 1차 파일럿으로 전환한다. 항목 객체 참조를 캐싱해 같은 모듈 재열기와 연속 검색 입력에서 살아남은 `<li>` DOM 노드를 재사용하고, `createSelector`로 화살표 이동 시 변경되는 2개 항목만 O(1) 갱신한다. 기존 `tokens.css`·`shell.css`·`docs/design-system.md` 클래스 구조와 키보드·접근성(`aria-activedescendant`) 계약은 100% 유지한다.
+  5. **단계적 확산 순서**: Wave 1(명령 팔레트 파일럿) → Wave 2(최근 문서 대화상자·업데이트 알림·내보내기 대화상자) → Wave 3(파일 백스테이지·진단/조사식/선택 도킹 창) → Wave 4(코파일럿 스레드 뷰·팝업·Pages 인스펙터). 각 단계는 `scripts/bench-shell-ui.mjs`로 번들·시작 시간·상호작용 지연·DOM 변이 수를 전후 검증한다.
+- **Why** 빌드 파이프라인 복잡도와 CSP 완화를 전혀 들이지 않고도(원본 +53.7 KiB, gzip +15.8 KiB) 셸 UI의 반복 DOM 파괴·재조립을 제거하고, 향후 셸 패널·대화상자를 안전하게 점진 전환할 수 있는 검증된 마운트 경계와 성능 기준선을 확보한다.
+- **Trade-offs** JSX 컴파일러 없이 `solid-island.js`의 CSP 안전 DOM 헬퍼와 `mapArray`를 직접 쓰므로 작성 문법은 JSX보다 약간 길다. 대신 `template()`의 `innerHTML` 싱크와 별도 번들러 단계, Node 테스트 하네스 호환성 깨짐을 모두 피한다.
+- **Alternatives rejected** 편집 코어까지 포함한 전면 프레임워크 교체(IME·캔버스·Undo 회귀 위험), Vite+JSX 빌드 파이프라인 강제 도입(CI 모든 Node/Rust 잡에 선행 npm 빌드 의존성 추가 및 `template()`의 `innerHTML` 경로 도입), 코파일럿 패널 전체를 첫 파일럿으로 착수(PD-531/PD-534와 결합도가 커 범위 확산 위험).
+- **Verified by** `node scripts/check-repo-hygiene.mjs`, `node --test scripts/test-design-guard.mjs scripts/test-about-notice.mjs scripts/test-solid-island-pd538.mjs`, `cargo test -p consorsoffice-app webui_assets`, 전체 Node 스위트, 전체 WebKit DOM 4샤드, `scripts/bench-shell-ui.mjs` 전/후 수치 및 `.scratch/shots/{before,after}-palette-{light,dark}.png`.
+- **Revisit when** Wave 2–4 전환에서 복잡한 다중 탭 대화상자가 늘어나 JSX 컴파일러(CSP 무해화 출력 포함) 도입의 이득이 무빌드 단순성을 넘어설 때.

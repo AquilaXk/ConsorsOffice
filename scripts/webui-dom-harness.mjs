@@ -35,10 +35,19 @@ const PROD_PRE_SCRIPTS = [
   "../crates/consorsoffice-app/ui/icons.js",
   "../crates/consorsoffice-app/ui/pii-local-scan.js",
   "../crates/consorsoffice-app/ui/sheet-utils.js",
+  "../crates/consorsoffice-app/ui/solid-island.js",
 ].map((relPath) => ({
   relPath,
   resolvedPath: cjsRequire.resolve(relPath),
 }));
+
+let cachedSolidRuntimePromise = null;
+function loadSolidRuntime() {
+  if (!cachedSolidRuntimePromise) {
+    cachedSolidRuntimePromise = import("../crates/consorsoffice-app/ui/vendor/solid-js/solid.js");
+  }
+  return cachedSolidRuntimePromise;
+}
 
 const TEST_SUPPORT_MODULES = [
   "./test-support/offline-formula-ast.js",
@@ -1733,6 +1742,8 @@ export async function createWorkspaceHarness(options = {}) {
         return await fn(payload);
       });
   }
+
+  hostEnv.__CONSORSOFFICE_SOLID__ = await loadSolidRuntime();
 
   globalThis.__CONSORSOFFICE_HOST_ENV__ = hostEnv;
   try {

@@ -485,6 +485,8 @@ const JS_ASSETS: &[(&str, &str, &str)] = ui_js_table![
     "slide-thumb-view.js",
     "slide-view-color.js",
     "slide-wordart.js",
+    "solid-boot.js",
+    "solid-island.js",
     "split-compare.js",
     "storage-migration.js",
     "text-case-core.js",
@@ -492,6 +494,7 @@ const JS_ASSETS: &[(&str, &str, &str)] = ui_js_table![
     "toolbar-scroll.js",
     "update-notice.js",
     "vendor/mathlive/mathlive.min.js",
+    "vendor/solid-js/solid.js",
     "window-bridge.js",
     "workspace-history.js",
     "workspace-panels.js",
@@ -632,6 +635,21 @@ mod tests {
         assert!(
             !page.contains("<style") && !page.contains(" style=") && !page.contains("<script>")
         );
+    }
+
+    #[test]
+    fn the_vendored_solid_runtime_and_bridge_are_served() {
+        let (content_type, body) =
+            static_asset("/vendor/solid-js/solid.js").expect("solid runtime is served");
+        assert_eq!(content_type, JS_CT);
+        assert_eq!(body.len(), 53_706);
+        assert!(static_asset("/vendor/solid-js/PROVENANCE.json").is_none());
+        assert!(static_asset("/vendor/solid-js/LICENSE.txt").is_none());
+        let (boot_ct, boot_body) = static_asset("/solid-boot.js").expect("solid-boot.js is served");
+        assert_eq!(boot_ct, JS_CT);
+        assert!(boot_body.contains("./vendor/solid-js/solid.js"));
+        let (island_ct, _) = static_asset("/solid-island.js").expect("solid-island.js is served");
+        assert_eq!(island_ct, JS_CT);
     }
 
     #[test]

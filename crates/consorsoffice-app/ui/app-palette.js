@@ -27,8 +27,16 @@
     } = deps;
     const { RIBBON_CATEGORY_TOOLS, MODULE_SHORT_BADGES, formatPlatformShortcut } = ribbonCatalog;
 
-    let paletteSelectedIdx = 0;
-    let paletteFilteredItems = [];
+    let cachedItemByKey = new Map();
+    let paletteIsland = null;
+    let lastContextKey = "";
+
+    function paletteContextKey() {
+      const activeModule = getActiveModule();
+      const flavor = activeModule === "DOC" ? (document.getElementById("doc-editor")?.dataset?.eoDocFlavor || "") : "";
+      const mod = getActiveShortcutModifier();
+      return `${activeModule}|${flavor}|${mod}`;
+    }
 
     function executePaletteItem(item) {
       if (!item) return;
@@ -44,6 +52,133 @@
         : ribbonHistory.executeTrackedRibbonCommand(item.id, { targetModule: item.module });
       if (item.id.endsWith("-review-verify")) void Promise.resolve(done).then(() => host.__CONSORSOFFICE_LAYOUT_LINT__?.appendLintFeedbackAfterVerify?.()).catch(() => {});
       else void Promise.resolve(done).catch(() => {});
+    }
+
+    function collectStablePaletteItems() {
+      const fresh = collectCommandPaletteItems();
+      const nextCache = new Map();
+      const stable = [];
+      for (const raw of fresh) {
+        const key = `${raw.module}|${raw.id}|${raw.title}|${raw.shortcut || ""}`;
+        let entry = cachedItemByKey.get(key);
+        if (entry) {
+          entry.run = raw.run;
+          entry.searchKey = raw.searchKey;
+          entry.searchKeyLower = raw.searchKey.toLowerCase();
+        } else {
+          entry = {
+            ...raw,
+            titleLower: raw.title.toLowerCase(),
+            searchKeyLower: raw.searchKey.toLowerCase(),
+          };
+        }
+        nextCache.set(key, entry);
+        stable.push(entry);
+      }
+      cachedItemByKey = nextCache;
+      return stable;
+    }
+
+    function ensurePaletteIsland() {
+      const listEl = document.getElementById("cmd-palette-list");
+      if (!listEl) return null;
+      if (paletteIsland && paletteIsland.isMounted() && host.__EASYOFFICE_SOLID_ISLAND__?.getMountedIsland(listEl) === paletteIsland) {
+        return paletteIsland;
+      }
+      const islandRuntime = host.__EASYOFFICE_SOLID_ISLAND__;
+      if (!islandRuntime?.isAvailable?.()) {
+        throw new Error("Shell reactive island runtime is unavailable for command palette");
+      }
+      paletteIsland = islandRuntime.mountIsland(
+        listEl,
+        {
+          name: "command-palette",
+          document,
+          initialState: { allItems: [], query: "", selectedIdx: 0 },
+        },
+        ({ Solid, container, state, el, bindList }) => {
+          const filteredItems = Solid.createMemo(() => {
+            const { allItems, query } = state();
+            const q = String(query || "").trim().toLowerCase();
+            if (!q) return allItems.length <= 80 ? allItems : allItems.slice(0, 80);
+            const scored = [];
+            for (let idx = 0; idx < allItems.length; idx += 1) {
+              const item = allItems[idx];
+              const score = item.titleLower === q ? 0
+                : item.titleLower.startsWith(q) ? 1
+                : item.titleLower.includes(q) ? 2
+                : item.searchKeyLower.includes(q) ? 3
+                : 9;
+              if (score < 9) scored.push({ item, idx, score });
+            }
+            scored.sort((a, b) => a.score - b.score || a.idx - b.idx);
+            const limit = Math.min(80, scored.length);
+            const out = new Array(limit);
+            for (let i = 0; i < limit; i += 1) out[i] = scored[i].item;
+            return out;
+          });
+
+          const activeIdx = Solid.createMemo(() => {
+            const len = filteredItems().length;
+            if (len === 0) return -1;
+            const raw = state().selectedIdx;
+            return raw >= 0 && raw < len ? raw : 0;
+          });
+
+          const isSelected = Solid.createSelector(activeIdx);
+
+          bindList(
+            container,
+            filteredItems,
+            (item, index) => {
+              const children = [el("span", { className: "cp-item-label", textContent: item.title })];
+              if (item.shortcut) {
+                children.push(el("span", { className: "cp-item-shortcut", textContent: item.shortcut }));
+              }
+              const li = el("li", { role: "option", onClick: () => executePaletteItem(item) }, children);
+              let prevId = "";
+              Solid.createRenderEffect(() => {
+                const nextId = "cp-option-" + index();
+                if (nextId !== prevId) {
+                  prevId = nextId;
+                  li.id = nextId;
+                }
+              });
+              let prevSelected = null;
+              Solid.createRenderEffect(() => {
+                const selected = isSelected(index());
+                if (selected !== prevSelected) {
+                  prevSelected = selected;
+                  li.className = selected ? "cp-item cp-item--selected" : "cp-item";
+                  li.setAttribute("aria-selected", selected ? "true" : "false");
+                }
+              });
+              return li;
+            },
+            () => el("li", { className: "cp-empty", role: "option", "aria-disabled": "true", textContent: "검색 결과 없음" })
+          );
+
+          Solid.createEffect(() => {
+            const items = filteredItems();
+            const idx = activeIdx();
+            const searchInput = document.getElementById("cmd-search-input");
+            if (idx < 0 || items.length === 0) {
+              searchInput?.removeAttribute("aria-activedescendant");
+              return;
+            }
+            const activeId = "cp-option-" + idx;
+            searchInput?.setAttribute("aria-activedescendant", activeId);
+            const activeNode = container.children[idx];
+            activeNode?.scrollIntoView?.({ block: "nearest" });
+          });
+
+          return {
+            getFilteredItems: () => filteredItems(),
+            getActiveIdx: () => activeIdx(),
+          };
+        }
+      );
+      return paletteIsland;
     }
 
     function collectCommandPaletteItems() {
@@ -98,48 +233,28 @@
       return items;
     }
 
-    function renderCommandPaletteList(filterText) {
-      const listEl = document.getElementById("cmd-palette-list");
-      if (!listEl) return;
-      const q = String(filterText || "").trim().toLowerCase();
-      const all = collectCommandPaletteItems();
-      paletteFilteredItems = !q ? all.slice(0, 80) : all
-        .map((item, idx) => ({ item, idx, score: item.title.toLowerCase() === q ? 0 : item.title.toLowerCase().startsWith(q) ? 1 : item.title.toLowerCase().includes(q) ? 2 : item.searchKey.toLowerCase().includes(q) ? 3 : 9 }))
-        .filter((x) => x.score < 9).sort((a, b) => a.score - b.score || a.idx - b.idx).slice(0, 80).map((x) => x.item);
-      if (paletteSelectedIdx >= paletteFilteredItems.length) paletteSelectedIdx = 0;
-      listEl.textContent = "";
-      const searchInput = document.getElementById("cmd-search-input");
-      searchInput?.removeAttribute("aria-activedescendant");
-      if (paletteFilteredItems.length === 0) {
-        const emptyLi = document.createElement("li");
-        emptyLi.className = "cp-empty";
-        emptyLi.setAttribute("role", "option");
-        emptyLi.setAttribute("aria-disabled", "true");
-        emptyLi.textContent = "검색 결과 없음";
-        listEl.appendChild(emptyLi);
-        return;
-      }
-      paletteFilteredItems.forEach((item, idx) => {
-        const li = document.createElement("li");
-        const selected = idx === paletteSelectedIdx;
-        li.className = selected ? "cp-item cp-item--selected" : "cp-item";
-        li.id = "cp-option-" + idx;
-        li.setAttribute("role", "option");
-        li.setAttribute("aria-selected", selected ? "true" : "false");
-        if (selected) searchInput?.setAttribute("aria-activedescendant", li.id);
-        const labelSpan = document.createElement("span");
-        labelSpan.className = "cp-item-label";
-        labelSpan.textContent = item.title;
-        li.appendChild(labelSpan);
-        if (item.shortcut) {
-          const scSpan = document.createElement("span");
-          scSpan.className = "cp-item-shortcut";
-          scSpan.textContent = item.shortcut;
-          li.appendChild(scSpan);
-        }
-        li.addEventListener("click", () => executePaletteItem(item));
-        listEl.appendChild(li);
-        if (idx === paletteSelectedIdx) li.scrollIntoView?.({ block: "nearest" });
+    function refreshPaletteCatalog(filterText) {
+      const island = ensurePaletteIsland();
+      if (!island) return;
+      lastContextKey = paletteContextKey();
+      island.update({
+        allItems: collectStablePaletteItems(),
+        query: String(filterText || ""),
+        selectedIdx: 0,
+      });
+    }
+
+    function updatePaletteQuery(filterText) {
+      const island = ensurePaletteIsland();
+      if (!island) return;
+      const cur = island.getState();
+      const ctxKey = paletteContextKey();
+      const needsCatalog = ctxKey !== lastContextKey || !cur || !Array.isArray(cur.allItems) || cur.allItems.length === 0;
+      if (needsCatalog) lastContextKey = ctxKey;
+      island.update({
+        ...(needsCatalog ? { allItems: collectStablePaletteItems() } : {}),
+        query: String(filterText || ""),
+        selectedIdx: 0,
       });
     }
 
@@ -147,8 +262,7 @@
       if (!modal) return;
       if (modal.open && typeof modal.close === "function") return void modal.close();
       if (typeof modal.showModal === "function") {
-        paletteSelectedIdx = 0;
-        renderCommandPaletteList(cmdSearchInput ? cmdSearchInput.value : "");
+        refreshPaletteCatalog(cmdSearchInput ? cmdSearchInput.value : "");
         modal.showModal();
         if (cmdSearchInput) cmdSearchInput.focus();
       }
@@ -168,33 +282,20 @@
         e.preventDefault();
         return void cmdSearchInput?.focus();
       }
+      const island = ensurePaletteIsland();
+      const items = island?.api?.getFilteredItems?.() || [];
+      const curIdx = island?.api?.getActiveIdx?.() ?? -1;
       const step = { ArrowDown: 1, ArrowUp: -1 }[e.key] || 0;
-      if (step !== 0 && paletteFilteredItems.length > 0) {
+      if (step !== 0 && items.length > 0) {
         e.preventDefault();
-        const prevIdx = paletteSelectedIdx;
-        paletteSelectedIdx = Math.max(0, Math.min(paletteFilteredItems.length - 1, prevIdx + step));
-        const listEl = document.getElementById("cmd-palette-list");
-        if (listEl && listEl.children.length === paletteFilteredItems.length) {
-          const prevLi = listEl.children[prevIdx];
-          const nextLi = listEl.children[paletteSelectedIdx];
-          if (prevLi && prevIdx !== paletteSelectedIdx) {
-            prevLi.className = "cp-item";
-            prevLi.setAttribute("aria-selected", "false");
-          }
-          if (nextLi) {
-            nextLi.className = "cp-item cp-item--selected";
-            nextLi.setAttribute("aria-selected", "true");
-            cmdSearchInput?.setAttribute("aria-activedescendant", nextLi.id);
-            nextLi.scrollIntoView?.({ block: "nearest" });
-          }
-          return;
-        }
-        renderCommandPaletteList(cmdSearchInput ? cmdSearchInput.value : "");
+        const baseIdx = curIdx < 0 ? 0 : curIdx;
+        const nextIdx = Math.max(0, Math.min(items.length - 1, baseIdx + step));
+        island.update({ selectedIdx: nextIdx });
         return;
       }
-      if (e.key === "Enter" && paletteFilteredItems[paletteSelectedIdx]) {
+      if (e.key === "Enter" && curIdx >= 0 && items[curIdx]) {
         e.preventDefault();
-        executePaletteItem(paletteFilteredItems[paletteSelectedIdx]);
+        executePaletteItem(items[curIdx]);
       }
     }
 
@@ -207,8 +308,7 @@
       }
       if (cmdSearchInput) {
         cmdSearchInput.addEventListener("input", () => {
-          paletteSelectedIdx = 0;
-          renderCommandPaletteList(cmdSearchInput.value);
+          updatePaletteQuery(cmdSearchInput.value);
         });
       }
       modal?.addEventListener?.("click", (ev) => {

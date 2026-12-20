@@ -430,7 +430,7 @@
   --copilot-radius-md: var(--radius-md);
   --copilot-radius-lg: var(--radius-lg);
   --copilot-radius-xl: var(--radius-lg);
-  --copilot-composer-radius: 6px;                 /* 입력 카드와 사용자 말풍선(앱 크롬 2~4px 체계와 조화) */
+  --copilot-composer-radius: var(--radius-lg);    /* 입력 카드와 사용자 말풍선(앱 크롬 모서리 토큰으로 통일, PD-531) */
   --copilot-pill-radius: var(--radius-pill);      /* 원형 전송·중지·+ 단추 */
   --copilot-menu-width: 188px;
   --copilot-duration: 150ms;                      /* 유틸리티 CSS 기본 기준 transition과 animate-in 기본 */

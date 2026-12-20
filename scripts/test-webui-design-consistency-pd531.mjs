@@ -85,6 +85,17 @@ test("PD-531: syncRightDockOffset keeps Pages format panel usable beside Copilot
   syncRightDockOffset(allThree);
   assert.equal(allThree.attrs.get("data-eo-right-dock-dense"), "true");
   assert.equal(allThree.props.get("--doc-side-width"), "220px");
+
+  // Dense-mode resizer clamps to 34vw (matching CSS) and keeps aria-valuenow synced.
+  const { createResizerControl } = h.host.__EASYOFFICE_COPILOT_THREAD_VIEW__;
+  h.host.innerWidth = 1280;
+  h.document.documentElement.setAttribute("data-eo-right-dock-dense", "true");
+  const resizer = createResizerControl({ document: h.document, minWidth: 280, maxWidth: 520, defaultWidth: 320 });
+  resizer.apply(500);
+  assert.equal(resizer.getWidth(), 435, "dense-mode Copilot width clamps at floor(1280 * 0.34) = 435px");
+  resizer.apply(250);
+  assert.equal(resizer.getWidth(), 260, "dense-mode Copilot width allows shrinking down to 260px");
+  h.document.documentElement.removeAttribute("data-eo-right-dock-dense");
 });
 
 test("PD-531: Format panel hides [hidden] rows and aligns headers, tokens, and recent panels", () => {
@@ -93,11 +104,16 @@ test("PD-531: Format panel hides [hidden] rows and aligns headers, tokens, and r
   const contentCss = stripComments(readUi("content.css"));
   const copilotCss = stripComments(readUi("copilot.css"));
   const tokensCss = stripComments(readUi("tokens.css"));
+  const homeCss = stripComments(readUi("home.css"));
 
   // Hidden format rows must never leak past `.pages-insp-row { display: flex }`.
   assert.match(shellCss, /\.pages-insp-row\[hidden\]\s*\{\s*display:\s*none;\s*\}/);
   assert.match(shellCss, /\.pages-insp-section\[hidden\]\s*\{\s*display:\s*none;\s*\}/);
-  assert.match(shellCss, /\.pages-insp-body\s*\{[^}]*scrollbar-gutter:\s*stable;/);
+  assert.match(shellCss, /\.pages-insp-body\s*\{[^}]*overscroll-behavior:\s*contain;/);
+  // Section direct-child buttons (e.g. #btn-pages-insp-setup) must not use flex-basis: 0 in a column flex container.
+  assert.match(shellCss, /\.pages-insp-section\s*>\s*\.dialog-btn\s*\{[^}]*flex:\s*0\s+0\s+auto;[^}]*height:\s*var\(--control-height-sm\);/);
+  // Docked watch dialog shares the ribbon clearance rule.
+  assert.match(shellCss, /#sheet-watch-dialog\.sheet-watch-docked\)\s*\{\s*top:\s*calc\(var\(--ribbon-titlebar-height\)/);
 
   // Side-panel headers align at 36px across Format/Review/Thumbs and Copilot.
   assert.match(contentCss, /\.doc-review-head\s*\{[^}]*height:\s*calc\(var\(--control-height-sm\)\s*\+\s*var\(--space-6\)\)/);
@@ -109,6 +125,7 @@ test("PD-531: Format panel hides [hidden] rows and aligns headers, tokens, and r
   assert.match(tokensCss, /--copilot-background:\s*var\(--ui-surface\);/);
   assert.match(tokensCss, /--copilot-menu-shadow:\s*var\(--shadow-dropdown\);/);
   assert.match(tokensCss, /--copilot-radius-menu:\s*var\(--radius-lg\);/);
+  assert.match(tokensCss, /--copilot-composer-radius:\s*var\(--radius-lg\);/);
   assert.match(darkBlock, /--copilot-background:\s*var\(--ui-bg\);/);
   assert.match(darkBlock, /--copilot-muted:\s*var\(--ui-surface-raised\);/);
   assert.match(darkBlock, /--copilot-popover:\s*var\(--ui-surface\);/);
@@ -116,9 +133,14 @@ test("PD-531: Format panel hides [hidden] rows and aligns headers, tokens, and r
   // Model settings dialog keeps single-line labels.
   assert.match(copilotCss, /#copilot-model-dialog \.dialog-label\s*\{[^}]*width:\s*104px;[^}]*white-space:\s*nowrap;/s);
 
-  // Command palette and toast use tokens without duplicate drop-shadow filters.
+  // Command palette, toast, print progress, recent documents, and update notice use tokens without duplicate drop-shadow filters.
   assert.doesNotMatch(stylesCss, /\.cp-panel\s*\{[^}]*filter:\s*drop-shadow/);
   assert.match(shellCss, /\.cp-panel\s*\{[^}]*border-radius:\s*var\(--radius-lg\);[^}]*box-shadow:\s*var\(--shadow-dialog\);/);
   assert.match(shellCss, /\.shell-toast\s*\{[^}]*right:\s*calc\(var\(--space-8\)\s*\+\s*var\(--right-dock-offset\)\);[^}]*border-radius:\s*var\(--radius-lg\);[^}]*box-shadow:\s*var\(--shadow-dialog\);/);
   assert.doesNotMatch(shellCss, /\.shell-toast\s*\{[^}]*filter:\s*drop-shadow/);
+  assert.match(shellCss, /\.eo-print-progress\s*\{[^}]*border-radius:\s*var\(--radius-lg\);[^}]*box-shadow:\s*var\(--shadow-dialog\);/);
+  assert.doesNotMatch(shellCss, /\.eo-print-progress\s*\{[^}]*filter:\s*drop-shadow/);
+  assert.match(homeCss, /\.recent-documents-item\s*\{[^}]*border-radius:\s*var\(--radius-sm\);/);
+  assert.match(homeCss, /\.update-notice\s*\{[^}]*border-radius:\s*var\(--radius-lg\);/);
+  assert.match(homeCss, /\.update-notice__button\s*\{[^}]*border-radius:\s*var\(--button-radius\);/);
 });

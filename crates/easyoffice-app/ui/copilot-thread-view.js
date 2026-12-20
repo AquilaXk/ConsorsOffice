@@ -401,11 +401,19 @@
     let width = defaultWidth;
     let dragState = null;
 
+    function bounds() {
+      const vw = Number(host.innerWidth) || 0;
+      const dense = document.documentElement?.getAttribute?.("data-eo-right-dock-dense") === "true";
+      const effMin = dense ? Math.min(minWidth, 260) : minWidth;
+      const denseCap = dense && vw >= 800 ? Math.max(effMin, Math.floor(vw * 0.34)) : maxWidth;
+      const maxAllowed = vw >= 800 ? Math.min(maxWidth, denseCap, Math.max(effMin, vw - 520)) : maxWidth;
+      return { min: effMin, max: maxAllowed };
+    }
+
     function clampWidth(v) {
       const raw = Math.round(Number(v) || defaultWidth);
-      const vw = Number(host.innerWidth) || 0;
-      const maxAllowed = vw >= 800 ? Math.min(maxWidth, Math.max(minWidth, vw - 520)) : maxWidth;
-      return Math.min(maxAllowed, Math.max(minWidth, raw));
+      const { min, max } = bounds();
+      return Math.min(max, Math.max(min, raw));
     }
 
     function apply(nextWidth = width) {
@@ -423,7 +431,7 @@
     function bind() {
       const resizer = byId("copilot-resizer"), shell = byId("eo-copilot-shell");
       if (!resizer || !shell) return;
-      const KEY_STEP_WIDTH = { ArrowLeft: (s) => width + s, ArrowRight: (s) => width - s, Home: () => minWidth, End: () => maxWidth, Enter: () => defaultWidth };
+      const KEY_STEP_WIDTH = { ArrowLeft: (s) => width + s, ArrowRight: (s) => width - s, Home: () => bounds().min, End: () => bounds().max, Enter: () => defaultWidth };
       const endDrag = (revert) => {
         if (!dragState) return;
         const prev = dragState;
@@ -438,7 +446,10 @@
         resizer.focus?.();
         const pid = ev.pointerId ?? 1;
         resizer.setPointerCapture?.(pid);
-        dragState = { pointerId: pid, startX: ev.clientX ?? 0, startWidth: width };
+        const clamped = clampWidth(width);
+        const measured = typeof shell.getBoundingClientRect === "function" ? Math.round(Number(shell.getBoundingClientRect()?.width) || 0) : 0;
+        const startWidth = measured > 0 && measured < clamped ? clampWidth(measured) : clamped;
+        dragState = { pointerId: pid, startX: ev.clientX ?? 0, startWidth };
         shell.dataset.resizing = "true";
       });
       resizer.addEventListener("pointermove", (ev) => {

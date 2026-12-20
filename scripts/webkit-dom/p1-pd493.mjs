@@ -162,6 +162,66 @@ export const docP1Pd493Steps = [
     assert.equal(formatAndCopilot.gradHeight, 0, "hidden gradient row must stay collapsed in solid fill mode");
     assert.equal(formatAndCopilot.imgFillHeight, 0, "hidden image fill row must stay collapsed in solid fill mode");
     assert.equal(formatAndCopilot.clipped, 0, `no controls clip inside Format panel beside Copilot: ${JSON.stringify(formatAndCopilot)}`);
+
+    // PD-531: Document sidebar keeps full button height and flush-right section swatch; Image/Table buttons never truncate; resizer drags without dead zone.
+    await page.click('[data-pages-sidebar-toggle="document"]');
+    await page.waitForSelector("#pages-document-sidebar:not([hidden])");
+    const docSidebarCheck = await page.evaluate(() => {
+      const btn = document.getElementById("btn-pages-insp-setup").getBoundingClientRect();
+      const row = document.getElementById("pages-doc-section-label").parentElement;
+      const swatch = document.getElementById("pages-doc-section-bg-host").getBoundingClientRect();
+      return {
+        setupBtnHeight: Math.round(btn.height),
+        secRowDisplay: getComputedStyle(row).display,
+        swatchRightGap: Math.round(row.getBoundingClientRect().right - swatch.right),
+      };
+    });
+    assert.ok(docSidebarCheck.setupBtnHeight >= 20, `Document setup button keeps full height: ${JSON.stringify(docSidebarCheck)}`);
+    assert.equal(docSidebarCheck.secRowDisplay, "flex", `Section row stays flex (not 4-col grid): ${JSON.stringify(docSidebarCheck)}`);
+    assert.ok(docSidebarCheck.swatchRightGap <= 2, `Section swatch aligns flush right: ${JSON.stringify(docSidebarCheck)}`);
+    await page.click('[data-pages-sidebar-toggle="format"]');
+    await page.waitForSelector("#pages-format-sidebar:not([hidden])");
+    const tabOverflow = await page.evaluate(() => {
+      const panes = Array.from(document.querySelectorAll("#pages-format-sidebar .pages-insp-body"));
+      const truncated = [];
+      for (const tab of ["image", "table"]) {
+        for (const p of panes) p.hidden = p.dataset.pagesPane !== tab;
+        const pane = document.getElementById(`pages-pane-${tab}`);
+        for (const btn of pane.querySelectorAll("button.dialog-btn")) {
+          if (btn.scrollWidth > btn.clientWidth + 1) truncated.push(`${tab}:${btn.textContent.trim()}`);
+        }
+      }
+      for (const p of panes) p.hidden = p.dataset.pagesPane !== "style";
+      return truncated;
+    });
+    assert.deepEqual(tabOverflow, [], `Pages inspector buttons must not truncate beside Copilot: ${JSON.stringify(tabOverflow)}`);
+    const resizerBox = await page.evaluate(() => {
+      const r = document.getElementById("copilot-resizer").getBoundingClientRect();
+      return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + 80) };
+    });
+    await page.mouse.move(resizerBox.x, resizerBox.y);
+    await page.mouse.down();
+    await page.mouse.move(resizerBox.x - 140, resizerBox.y, { steps: 6 });
+    await page.mouse.up();
+    const afterDragLeft = await page.evaluate(() => ({
+      aria: Number(document.getElementById("copilot-resizer").getAttribute("aria-valuenow")),
+      actual: Math.round(document.getElementById("eo-copilot-shell").getBoundingClientRect().width),
+      inspW: Math.round(document.getElementById("pages-inspector").getBoundingClientRect().width),
+    }));
+    assert.ok(Math.abs(afterDragLeft.aria - afterDragLeft.actual) <= 2, `Copilot resizer aria matches rendered width: ${JSON.stringify(afterDragLeft)}`);
+    assert.ok(afterDragLeft.inspW >= 220, `Format panel stays usable after Copilot resize: ${JSON.stringify(afterDragLeft)}`);
+    const resizerBox2 = await page.evaluate(() => {
+      const r = document.getElementById("copilot-resizer").getBoundingClientRect();
+      return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + 80) };
+    });
+    await page.mouse.move(resizerBox2.x, resizerBox2.y);
+    await page.mouse.down();
+    await page.mouse.move(resizerBox2.x + 40, resizerBox2.y, { steps: 4 });
+    await page.mouse.up();
+    const afterDragRight = await page.evaluate(() => Math.round(document.getElementById("eo-copilot-shell").getBoundingClientRect().width));
+    assert.ok(afterDragRight <= afterDragLeft.actual - 30, `Dragging resizer right shrinks Copilot immediately without dead zone (${afterDragLeft.actual} -> ${afterDragRight})`);
+    await page.dblclick("#copilot-resizer");
+
     await page.click("#btn-copilot-close");
     await page.waitForSelector("#eo-copilot-shell[hidden]", { state: "attached" });
     await page.click('#doc-editor [data-td="cell"]', { button: "right" });

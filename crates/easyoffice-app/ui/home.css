@@ -491,11 +491,11 @@
 .recent-documents-item {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 2px;
+  gap: var(--space-1);
   width: 100%;
-  padding: 8px 10px;
+  padding: var(--space-4) var(--space-5);
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--color-text);
   text-align: left;
@@ -532,9 +532,9 @@
   bottom: 48px;
   z-index: 40;
   width: min(340px, calc(100vw - 32px));
-  padding: 12px;
+  padding: var(--dialog-padding);
   border: 1px solid var(--color-border-lighter);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   background: var(--color-surface-raised);
   box-shadow: var(--shadow-dialog);
   color: var(--color-text);
@@ -546,7 +546,7 @@
 
 .update-notice__title {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--font-size-lg);
   font-weight: 700;
   line-height: 1.35;
 }
@@ -554,8 +554,8 @@
 .update-notice__body,
 .update-notice__meta,
 .update-notice__error {
-  margin: 8px 0 0;
-  font-size: 12px;
+  margin: var(--space-4) 0 0;
+  font-size: var(--font-size-base);
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
@@ -572,8 +572,8 @@
 .update-notice__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
+  gap: var(--space-4);
+  margin-top: var(--dialog-padding);
 }
 
 .update-notice__button {
@@ -581,7 +581,7 @@
   min-width: 0;
   padding: var(--space-4) var(--space-6);
   border: 1px solid var(--color-border-light);
-  border-radius: 6px;
+  border-radius: var(--button-radius);
   background: var(--color-surface);
   color: var(--color-text);
   font: inherit;

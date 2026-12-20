@@ -55,6 +55,7 @@
       // `drawn`: 이 그래프에서 이미 그린 노드의 화면 사각형들(뒤 노드를 그리는 동안 선택 강조로 남는다). 한 그래프의 노드가 나눠 쓴다.
       const drawn = [];
       const drawnFrames = [];
+      const drawnLabels = [];
       return nodes.map((node, entry) => ({
         owner: "ext",
         opIndex,
@@ -65,6 +66,7 @@
         last: entry === last,
         drawn,
         drawnFrames,
+        drawnLabels,
         label: String(node?.text ?? node?.label ?? "").trim(),
         text: "",
       }));
@@ -179,6 +181,22 @@
               .map((f) => spatial.worldRectToScreen(f, vp, canvas))
               .filter((r) => r && r.left >= canvas.left - 1 && r.left + r.width <= canvas.left + canvas.width + 1 && r.top >= canvas.top - 1 && r.top + r.height <= canvas.top + canvas.height + 1);
           }
+          if (Array.isArray(target.drawnLabels)) {
+            for (const entry of target.drawnLabels) {
+              const projected = spatial.worldRectToScreen(entry.frame, vp, canvas);
+              const visible = projected && projected.left >= canvas.left - 1 && projected.left + projected.width <= canvas.left + canvas.width + 1
+                && projected.top >= canvas.top - 1 && projected.top + projected.height <= canvas.top + canvas.height + 1;
+              if (visible) {
+                entry.el.hidden = false;
+                entry.el.style.left = Math.round(projected.left) + "px";
+                entry.el.style.top = Math.round(projected.top) + "px";
+                entry.el.style.width = Math.max(24, Math.round(projected.width)) + "px";
+                entry.el.style.height = Math.max(18, Math.round(projected.height)) + "px";
+              } else {
+                entry.el.hidden = true;
+              }
+            }
+          }
         }
         if (!box) box = screenFrame(target, canvas);
         await session.moveTo(box.left, box.top);
@@ -201,6 +219,7 @@
           labelEl.style.height = Math.max(18, Math.round(box.height)) + "px";
           (document.getElementById("eo-copilot-cursor-layer") || document.body)?.appendChild?.(labelEl);
           session.addTemp(labelEl);
+          if (Array.isArray(target.drawnLabels)) target.drawnLabels.push({ el: labelEl, frame: target.frame });
           await session.typeInto(labelEl, target.label, (prefix) => {
             labelEl.textContent = prefix;
           }, { speed: 34, totalMs: 700 });

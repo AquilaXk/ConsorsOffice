@@ -125,6 +125,13 @@
         const index = firstIndexOf(op, kind);
         const label = index === "end" ? "한글 문서 끝" : `문단 ${Number(index) + 1}`;
         const typingQueue = [];
+        const isStructuralItem = (raw) => {
+          const fn = host.__EASYOFFICE_COPILOT_TOOL_REGISTRY__?.isDocItemStructural;
+          if (typeof fn === "function") return Boolean(fn(raw));
+          if (typeof raw === "string") return /^<(?:table|ul|ol|h[1-6]|blockquote)\b/i.test(raw.trim());
+          return Boolean(raw && typeof raw === "object" && (raw.table || raw.list || Array.isArray(raw.rows) || Array.isArray(raw.items) || (Number.isInteger(raw.heading) && raw.heading > 0)));
+        };
+        let stepStructural = false;
         if (typeof hwpApi.previewText === "function" && typeof hwpApi.paragraphInfo === "function") {
           // rhwp WASM replaceText uses Rust char (Unicode scalar value) offsets, not UTF-16 code units.
           const cpLen = (s) => Array.from(String(s ?? "")).length;
@@ -149,6 +156,7 @@
                   deleteCount: cpLen(search),
                   originalSlice: search,
                   text: replace,
+                  structural: false,
                   expectedDocumentGeneration: info.generation,
                 });
               }
@@ -161,6 +169,8 @@
               seen.add(repIdx);
               const info = hwpApi.paragraphInfo(repIdx);
               const nextText = plainLine(rep?.text);
+              const itemStructural = Boolean(rep?.structural || isStructuralItem(rep?.text));
+              if (itemStructural) stepStructural = true;
               if (info && nextText) {
                 typingQueue.push({
                   index: info.index,
@@ -168,6 +178,7 @@
                   deleteCount: cpLen(info.text),
                   originalSlice: info.text,
                   text: nextText,
+                  structural: itemStructural,
                   expectedDocumentGeneration: info.generation,
                 });
               }
@@ -177,6 +188,7 @@
             const start = Number.isInteger(op.startIndex) ? Math.max(0, op.startIndex) : 0;
             const end = Number.isInteger(op.endIndex) ? Math.max(start, op.endIndex) : start + items.length - 1;
             const spanCount = Math.min(items.length, end - start + 1, MAX_HWP_REAL_STEPS);
+            stepStructural = items.some((it) => isStructuralItem(it));
             for (let k = 0; k < spanCount; k += 1) {
               const info = hwpApi.paragraphInfo(start + k);
               const nextText = plainLine(items[k]);
@@ -187,6 +199,7 @@
                   deleteCount: cpLen(info.text),
                   originalSlice: info.text,
                   text: nextText,
+                  structural: stepStructural || isStructuralItem(items[k]),
                   expectedDocumentGeneration: info.generation,
                 });
               }
@@ -195,6 +208,7 @@
             const items = Array.isArray(op.blocks) ? op.blocks : Array.isArray(op.paragraphs) ? op.paragraphs : op.text !== undefined ? [op.text] : [];
             const info = hwpApi.paragraphInfo("end");
             const combined = items.slice(0, MAX_HWP_REAL_STEPS).map(plainLine).filter(Boolean).join(" / ");
+            stepStructural = items.some((it) => isStructuralItem(it));
             if (info && combined) {
               const prefix = info.text.length > 0 ? " " : "";
               typingQueue.push({
@@ -203,10 +217,13 @@
                 deleteCount: 0,
                 originalSlice: "",
                 text: prefix + combined,
+                structural: stepStructural,
                 expectedDocumentGeneration: info.generation,
               });
             }
           }
+        } else {
+          stepStructural = Boolean(host.__EASYOFFICE_COPILOT_TOOL_REGISTRY__?.isDocReplaceStructural?.(op));
         }
         const typing = typingQueue[0] || null;
         return {
@@ -215,6 +232,7 @@
               act: "hwp",
               label,
               index,
+              structural: stepStructural,
               typing,
               typingQueue,
               getFrame: () => hwpApi.frame?.() ?? null,

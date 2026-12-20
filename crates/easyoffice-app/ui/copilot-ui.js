@@ -691,6 +691,7 @@
           pdfPointing = true;
           presence?.setState("reading");
           void Promise.resolve(copilotActions.pointAtPdfPages(explicitLocs)).finally(() => {
+            pdfPointing = false;
             if (token === activeRunToken && !running) void presence?.exit();
           });
         }

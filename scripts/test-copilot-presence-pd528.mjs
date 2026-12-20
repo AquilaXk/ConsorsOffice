@@ -1104,3 +1104,308 @@ test("SLIDE writeNotes and text-only object update perform 3-stage edit without 
   assert.deepEqual(textWrites, ["새", "새글", "새글자"], "slide object text update uses 3-stage without blank flash");
   assert.equal(gestureCount, 1, "text-only slide object update skips redundant 480ms move drag");
 });
+
+test("in-place heading text replacement preserves 3-stage selection, while doc-range replacement avoids blank glide gap", async () => {
+  const env = {};
+  loadUiModule(UI("copilot-timeline.js"), env);
+  loadUiModule(UI("copilot-tool-registry.js"), env);
+  loadUiModule(UI("copilot-typing.js"), env);
+  loadPerformParts(env);
+  loadUiModule(UI("copilot-perform.js"), env);
+
+  const h2 = makeTextEl("옛 제목", "H2");
+  const p0 = makeTextEl("옛 첫 문단", "P");
+  const events = [];
+  const created = [];
+  const cursor = {
+    timing: instantTiming(),
+    show() {},
+    setStatus() {},
+    hide() {},
+    destroy() {},
+    async exit() {},
+    place() {},
+    async moveTo(x, y) { events.push(["move", Math.round(x), Math.round(y)]); return true; },
+    async animate(_ms, step) { step(1); return true; },
+    press() {},
+    setSelection(rects) { events.push(["select", rects.length]); },
+    setCaret() {},
+    setIdle() {},
+    interrupt() {},
+  };
+  const editor = {
+    insertBefore(el) { created.push(el); },
+  };
+  let blocks = [h2];
+  const performer = env.__EASYOFFICE_CREATE_COPILOT_PERFORMER__({
+    document: {
+      addEventListener() {},
+      removeEventListener() {},
+      getElementById: (id) => (id === "doc-editor" ? editor : null),
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      createElement: (tag) => {
+        const el = makeTextEl("", tag.toUpperCase());
+        const orig = Object.getOwnPropertyDescriptor(el, "textContent");
+        Object.defineProperty(el, "textContent", {
+          get: () => orig.get.call(el),
+          set: (v) => { events.push(["new-text", String(v)]); orig.set.call(el, v); },
+        });
+        return el;
+      },
+    },
+    docBlocksOf: () => blocks,
+    getWorkspacePanels: () => null,
+    slideDeckState: [],
+    getActiveSlideIndex: () => 0,
+    getActiveSheetName: () => "Sheet1",
+    getSheetController: () => null,
+    blockText: (x) => String(x?.text ?? x),
+    isReducedMotion: () => false,
+    createCursor: () => cursor,
+    createTypist: (opts) => env.__EASYOFFICE_COPILOT_TYPING__.createTypist({
+      setTimeout: (fn) => { setImmediate(fn); return 1; },
+      clearTimeout() {},
+      random: () => 0,
+      typeSpeed: 1,
+      sentencePauseMs: 0,
+      ...opts,
+    }),
+  });
+
+  // In-place replacements[] on existing H2 keeps H2 tag -> NOT structural, runs Stage 1 selection
+  const inPlaceTargets = performer.collectTargets("DOC", [{ op: "doc.replace_paragraphs", replacements: [{ index: 0, text: "새 제목" }] }]);
+  assert.equal(inPlaceTargets[0].structural, false, "plain-text replacement inside existing H2 is a text edit, not a tag change");
+  // Range replacement of H2 with plain text destroys H2 -> P -> IS structural
+  const rangeOnH2 = performer.collectTargets("DOC", [{ op: "doc.replace_paragraphs", startIndex: 0, endIndex: 0, blocks: ["평문"] }]);
+  assert.equal(rangeOnH2[0].structural, true, "range replacement changing H2 -> P is structural");
+
+  // Range replacement on P -> P: no extra moveTo glide between clearing selection/hiding old and writing first char
+  blocks = [p0];
+  events.length = 0;
+  const res = await performer.perform("DOC", [{ op: "doc.replace_paragraphs", startIndex: 0, endIndex: 0, blocks: ["새문단"] }]).done;
+  assert.equal(res.completed, true);
+  const firstNewTextIdx = events.findIndex((e) => e[0] === "new-text");
+  const clearSelectIdx = events.findIndex((e) => e[0] === "select" && e[1] === 0);
+  const movesBetween = events.slice(clearSelectIdx + 1, firstNewTextIdx).filter((e) => e[0] === "move");
+  assert.equal(movesBetween.length, 0, "no blank-gap glideTo between hiding old range and writing first char");
+  assert.equal(events[firstNewTextIdx][1], "새", "Stage 2 writes first char immediately");
+});
+
+test("embedded HWP real-mode skips Stage 1 selection highlight for structural edits and appends", async () => {
+  const env = {};
+  loadUiModule(UI("copilot-timeline.js"), env);
+  loadUiModule(UI("copilot-tool-registry.js"), env);
+  loadUiModule(UI("copilot-typing.js"), env);
+  loadUiModule(UI("copilot-actuator.js"), env);
+  loadUiModule(UI("copilot-real.js"), env);
+  loadUiModule(UI("copilot-real-turn.js"), env);
+
+  const selectionCounts = [];
+  const fakeWin = {
+    matchMedia: () => ({ matches: false }),
+    setTimeout: (fn) => { setImmediate(fn); return 1; },
+    clearTimeout() {},
+  };
+  const fakeDoc = { addEventListener() {}, removeEventListener() {}, getElementById: () => null, activeElement: null };
+  const cursor = {
+    timing: instantTiming(),
+    show() {},
+    setStatus() {},
+    hide() {},
+    destroy() {},
+    async exit() {},
+    place() {},
+    async moveTo() { return true; },
+    async animate(_ms, step) { step(1); return true; },
+    press() {},
+    setSelection(rects) { selectionCounts.push(rects.length); },
+    setCaret() {},
+    setIdle() {},
+    interrupt() {},
+  };
+
+  const planner = env.__EASYOFFICE_COPILOT_REAL_TURN__.createEmbedHwpPlanner({
+    hwpApi: {
+      frame: () => ({ getBoundingClientRect: () => ({ left: 0, top: 0, width: 600, height: 400, right: 600, bottom: 400 }) }),
+      paragraphRect: async () => ({ left: 20, top: 20, width: 120, height: 20 }),
+      paragraphInfo: () => ({ index: 0, text: "기존 본문", generation: 1 }),
+      previewText: async (params) => ({ appliedLength: Array.from(params.text).length, caret: { left: 40, top: 20, height: 20 } }),
+    },
+    applyHwpOperations: async () => ({ applied: true }),
+  });
+
+  const runner = env.__EASYOFFICE_COPILOT_REAL__.createRealRunner({
+    document: fakeDoc,
+    win: fakeWin,
+    createCursor: () => cursor,
+    createTypist: env.__EASYOFFICE_COPILOT_TYPING__.createTypist,
+    captureSnapshot: () => ({}),
+    restoreSnapshot: async () => {},
+    planners: { HWP: planner },
+  });
+
+  // Structural heading replacement skips Stage 1 selection highlight
+  selectionCounts.length = 0;
+  const structRes = await runner.run("HWP", [{ op: "doc.replace_paragraphs", replacements: [{ index: 0, text: "<h2>새 제목</h2>" }] }]).done;
+  assert.equal(structRes.completed, 1);
+  assert.equal(selectionCounts.some((n) => n > 0), false, "structural HWP edit skips Stage 1 selection highlight");
+
+  // Append (deleteCount === 0) skips Stage 1 selection highlight
+  selectionCounts.length = 0;
+  const appendRes = await runner.run("HWP", [{ op: "doc.append", blocks: ["끝에 추가"] }]).done;
+  assert.equal(appendRes.completed, 1);
+  assert.equal(selectionCounts.some((n) => n > 0), false, "HWP append skips Stage 1 selection highlight");
+});
+
+test("BOARD multi-node drawNode reprojects prior node labels when camera pans to a distant node", async () => {
+  const env = {};
+  loadUiModule(UI("copilot-timeline.js"), env);
+  loadUiModule(UI("copilot-typing.js"), env);
+  loadUiModule(UI("copilot-spatial.js"), env);
+  loadPerformParts(env);
+  loadUiModule(UI("copilot-perform.js"), env);
+
+  const vp = { panX: 0, panY: 0, zoom: 100 };
+  env.__EASYOFFICE_BASE_BOARD_HOST__ = {
+    getBoardStudio: () => ({
+      _styleHooks: {
+        getMutableState: () => ({ viewport: vp }),
+        applyViewportTransform() {},
+      },
+    }),
+  };
+
+  const labels = [];
+  const cursorLayer = { appendChild(el) { labels.push(el); } };
+  const boardViewport = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600, right: 800, bottom: 600 }) };
+  const cursor = {
+    timing: instantTiming(),
+    show() {},
+    setStatus() {},
+    hide() {},
+    destroy() {},
+    async exit() {},
+    place() {},
+    async moveTo() { return true; },
+    async animate(_ms, step) { step(1); return true; },
+    press() {},
+    setSelection() {},
+    setCaret() {},
+    setIdle() {},
+    interrupt() {},
+  };
+
+  const performer = env.__EASYOFFICE_CREATE_COPILOT_PERFORMER__({
+    document: {
+      addEventListener() {},
+      removeEventListener() {},
+      getElementById: (id) => (id === "eo-copilot-cursor-layer" ? cursorLayer : null),
+      querySelector: (sel) => (sel === "#board-viewport" ? boardViewport : null),
+      querySelectorAll: () => [],
+      createElement: () => ({ className: "", style: {}, hidden: false, textContent: "", remove() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 20, right: 100, bottom: 20 }) }),
+    },
+    docBlocksOf: () => [],
+    getWorkspacePanels: () => null,
+    slideDeckState: [],
+    getActiveSlideIndex: () => 0,
+    getActiveSheetName: () => "Sheet1",
+    getSheetController: () => null,
+    blockText: (x) => String(x?.text ?? x),
+    isReducedMotion: () => false,
+    createCursor: () => cursor,
+    createTypist: (opts) => env.__EASYOFFICE_COPILOT_TYPING__.createTypist({
+      setTimeout: (fn) => { setImmediate(fn); return 1; },
+      clearTimeout() {},
+      random: () => 0,
+      typeSpeed: 1,
+      sentencePauseMs: 0,
+      ...opts,
+    }),
+    boardApi: {
+      existing: () => [],
+      frames: () => [
+        { x: 100, y: 100, w: 140, h: 60 },
+        { x: 2400, y: 1800, w: 140, h: 60 },
+      ],
+    },
+  });
+
+  const res = await performer.perform("BOARD", [{
+    op: "board.add_graph",
+    nodes: [{ id: "n1", text: "시작" }, { id: "n2", text: "원거리" }],
+  }]).done;
+  assert.equal(res.completed, true);
+  assert.equal(labels.length, 2, "both nodes created temporary label overlays");
+  assert.equal(labels[0].hidden, true, "node 1 label hidden when camera panned far away to node 2");
+  assert.equal(labels[1].hidden, false, "node 2 label remains visible inside viewport");
+});
+
+test("tool registry validates whitespace search, reversed range, empty slide.add_element, module mismatch, and review retry presence", async () => {
+  const env = {};
+  loadUiModule(UI("copilot-text.js"), env);
+  loadUiModule(UI("copilot-step-labels.js"), env);
+  loadUiModule(UI("copilot-context-compact.js"), env);
+  loadUiModule(UI("copilot-tool-registry.js"), env);
+  loadUiModule(UI("copilot-agent-loop.js"), env);
+
+  let domainCalled = 0;
+  const registry = env.__EASYOFFICE_COPILOT_TOOL_REGISTRY__.createDefaultToolRegistry(
+    {},
+    {
+      verifyDomain: async () => {
+        domainCalled += 1;
+        return { ok: true, issues: [] };
+      },
+    },
+  );
+  registry.bindEditExecutor(async () => ({ applied: true }));
+
+  // Whitespace-only search rejected fail-closed
+  const wsSearch = await registry.reviewOperations("DOC", [{ op: "doc.replace_span", index: 0, search: "   ", replace: "새" }]);
+  assert.equal(wsSearch.ok, false);
+
+  // Reversed startIndex > endIndex rejected fail-closed
+  const revRange = await registry.reviewOperations("DOC", [{ op: "doc.replace_paragraphs", startIndex: 3, endIndex: 1, blocks: ["a"] }]);
+  assert.equal(revRange.ok, false);
+
+  // Empty slide.add_element using kind discriminator rejected fail-closed
+  const emptySlideEl = await registry.reviewOperations("SLIDE", [{ kind: "slide.add_element", index: 0 }]);
+  assert.equal(emptySlideEl.ok, false);
+
+  // Module mismatch in callTool rejected fail-closed
+  const wrongMod = await registry.callTool("sheet.write", { cells: [{ coord: "A1", raw: "1" }] }, { mod: "DOC" });
+  assert.equal(wrongMod.isError, true);
+
+  // Default verifyDomain wired into copilot.review_edits when invoked via callTool
+  const reviewCall = await registry.callTool("copilot.review_edits", { module: "DOC", operations: [{ op: "doc.append", text: "안녕" }] });
+  assert.equal(reviewCall.isError, false);
+  assert.equal(reviewCall.structuredContent.ok, true);
+  assert.equal(domainCalled, 1, "default verifyDomain executed through MCP copilot.review_edits call");
+
+  // Agent loop emits reading -> reviewing -> reading -> reviewing on self-review retry
+  const presenceLog = [];
+  let attempt = 0;
+  const loop = env.__EASYOFFICE_CREATE_COPILOT_AGENT_LOOP__({
+    invokeIpc: async () => {
+      attempt += 1;
+      if (attempt === 1) return { status: "ok", reply: "1차", operations: [{ op: "doc.replace_span", index: 0, search: "   ", replace: "x" }] };
+      return { status: "ok", reply: "2차", operations: [{ op: "doc.replace_span", index: 0, search: "옛", replace: "새" }] };
+    },
+    canStreamIpc: () => false,
+    streamApi: null,
+    copilotActions: {
+      getToolRegistry: () => registry,
+      normalizeOperations: (_m, ops) => ops,
+      dryRunVerifyOperations: async () => ({ ok: true, issues: [] }),
+      executeReadTool: async () => ({}),
+    },
+  });
+  await loop.runAgentTurn({
+    baseReq: { action: "copilot_run", requestId: "r2", mode: "edit", module: "DOC", prompt: "고쳐줘", history: [] },
+    newSubRequestId: (i) => `r2-s${i}`,
+    isCancelled: () => false,
+    onPresenceState: (s) => presenceLog.push(s),
+  });
+  assert.deepEqual(presenceLog, ["reading", "reviewing", "reading", "reviewing"], "presence resets to reading during self-review retry turn");
+});

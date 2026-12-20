@@ -168,6 +168,7 @@
         endIndex: { type: "integer", minimum: 0 },
         blocks: { type: "array" },
         paragraphs: { type: "array" },
+        text: { type: "string" },
       }),
     },
     {
@@ -607,9 +608,16 @@
         issues.push(`연산 #${index + 1}(sheet.note): 대상 셀 좌표(coord 또는 cell)가 비어 있습니다.`);
       }
     } else if (kind === "slide.add_element") {
-      const el = op.element && typeof op.element === "object" ? op.element : op;
-      if (!el || typeof el !== "object" || !String(el.kind || "").trim()) {
+      const hasNested = op.element && typeof op.element === "object" && !Array.isArray(op.element);
+      const elKind = hasNested
+        ? String(op.element.kind || "").trim()
+        : (op.kind && op.kind !== "slide.add_element" ? String(op.kind).trim() : "");
+      if (!elKind) {
         issues.push(`연산 #${index + 1}(slide.add_element): 요소 종류(kind)가 비어 있습니다.`);
+      }
+    } else if (kind === "doc.replace_span") {
+      if (!String(op.search ?? "").trim()) {
+        issues.push(`연산 #${index + 1}(doc.replace_span): 검색 대상 문자열(search)이 비어 있습니다.`);
       }
     } else if (kind === "doc.insert_below") {
       if (!Array.isArray(op.inserts) || op.inserts.length === 0) {
@@ -620,6 +628,9 @@
       const hasBlocks = (Array.isArray(op.blocks) && op.blocks.length > 0) || (Array.isArray(op.paragraphs) && op.paragraphs.length > 0) || op.text !== undefined;
       if (!hasReps && !hasBlocks) {
         issues.push(`연산 #${index + 1}(doc.replace_paragraphs): 교체할 문단 내용이 비어 있습니다.`);
+      }
+      if (Number.isInteger(op.startIndex) && Number.isInteger(op.endIndex) && op.startIndex > op.endIndex) {
+        issues.push(`연산 #${index + 1}(doc.replace_paragraphs): startIndex(${op.startIndex})가 endIndex(${op.endIndex})보다 큽니다.`);
       }
     }
     return issues;
@@ -704,6 +715,10 @@
       const entry = getTool(nameOrAlias);
       if (!entry) {
         const msg = `알 수 없는 도구입니다: ${nameOrAlias}`;
+        return { content: [{ type: "text", text: msg }], isError: true };
+      }
+      if (ctx?.mod && !entry.modules.includes("*") && !entry.modules.includes(ctx.mod)) {
+        const msg = `현재 모듈(${ctx.mod})에서 지원하지 않는 도구입니다: ${entry.name}`;
         return { content: [{ type: "text", text: msg }], isError: true };
       }
       const check = validateAgainstSchema(entry.inputSchema, args ?? {});
@@ -810,7 +825,7 @@
     };
   }
 
-  function createDefaultToolRegistry(executors = {}) {
+  function createDefaultToolRegistry(executors = {}, { verifyDomain: defaultVerifyDomain } = {}) {
     const registry = createToolRegistry();
     for (const spec of BUILTIN_TOOL_SPECS) {
       const boundExecute = executors[spec.name]
@@ -822,7 +837,7 @@
       const reviewEntry = registry.getTool("copilot.review_edits");
       if (reviewEntry) {
         reviewEntry.execute = (args, ctx) => registry.reviewOperations(args.module, args.operations, {
-          verifyDomain: ctx?.verifyDomain,
+          verifyDomain: ctx?.verifyDomain || defaultVerifyDomain,
         });
       }
     }

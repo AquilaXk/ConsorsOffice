@@ -846,7 +846,7 @@
       "pdf.search_pages": (args) => extOps.searchPdfPagesTool(args),
     };
     const toolRegistryApi = host.__EASYOFFICE_COPILOT_TOOL_REGISTRY__;
-    const toolRegistry = toolRegistryApi?.createDefaultToolRegistry?.(readExecutors) || null;
+    const toolRegistry = toolRegistryApi?.createDefaultToolRegistry?.(readExecutors, { verifyDomain: (m, list) => dryRunVerifyOperations(m, normalizeOperations(m, list)) }) || null;
     toolRegistry?.bindEditExecutor?.((op, args, ctx) => applyOperations(ctx?.mod || getActiveModule(), "edit", [{ ...args, op }], ctx?.turnId));
     toolRegistryApi?.registerActiveRegistry?.(toolRegistry);
     const LEGACY_READ_MAP = { read_doc_blocks: "doc.read_blocks", read_base_records: "base.read_records", read_slides: "slide.read", read_sheet_range: "sheet.read_range", find_sheet_cells: "sheet.find_cells", search_pdf_pages: "pdf.search_pages" };

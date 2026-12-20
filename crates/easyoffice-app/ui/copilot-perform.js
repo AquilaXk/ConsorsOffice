@@ -83,12 +83,17 @@
       if (!item || typeof item !== "object") return false;
       return Boolean(item.table || String(item.kind || item.tag || "").toLowerCase() === "table" || Array.isArray(item.rows));
     };
-    const isStructuralDocItem = (item, existingEl) => {
+    const isStructuralDocItem = (item, existingEl, { keepTag = false } = {}) => {
       const regHelper = host.__EASYOFFICE_COPILOT_TOOL_REGISTRY__?.isDocItemStructural;
       if (typeof regHelper === "function" && regHelper(item)) return true;
       if (isTableDocItem(item)) return true;
       const nextTag = targetTagOf(item);
-      if (existingEl?.tagName && String(existingEl.tagName).toUpperCase() !== nextTag) return true;
+      const prevTag = existingEl?.tagName ? String(existingEl.tagName).toUpperCase() : "";
+      if (keepTag) {
+        if (prevTag === "TABLE" || prevTag === "UL" || prevTag === "OL") return true;
+        return nextTag !== "P";
+      }
+      if (prevTag && prevTag !== nextTag) return true;
       return nextTag !== "P";
     };
     const hasInlineMarkup = (str) => typeof str === "string" && /<\/?(?:strong|b|em|i|u|s|del|strike|a|table|br)\b/i.test(str);
@@ -149,7 +154,7 @@
                   index,
                   text: blockText(raw),
                   atomicDoc: isTableDocItem(raw) || hasInlineMarkup(String(raw)),
-                  structural: isStructuralDocItem(raw, existingEl) || Boolean(rep?.structural),
+                  structural: isStructuralDocItem(raw, existingEl, { keepTag: true }) || Boolean(rep?.structural),
                 });
               }
             });
@@ -556,10 +561,10 @@
         return el;
       }
 
-      async function typeInNewBlock(t, before) {
+      async function typeInNewBlock(t, before, { glide = true } = {}) {
         const block = tempBlock(t, before);
         block.scrollIntoView?.({ block: "nearest" });
-        await glideTo(caretAt(block));
+        if (glide) await glideTo(caretAt(block));
         return typeOver(block, t, { hasExisting: false, structural: Boolean(t.structural) });
       }
 
@@ -594,6 +599,7 @@
       const rangeAnchors = new Map();
 
       async function docRangeTarget(t) {
+        let replacedOld = false;
         if (t.entry === 0) {
           const blocks = docBlocksOf(document.getElementById("doc-editor"));
           const start = Number.isInteger(t.startIndex) ? Math.max(0, t.startIndex) : 0;
@@ -611,9 +617,10 @@
             if (stopped) return { typed: 0 };
             cursor.setSelection([]);
             old.forEach(hide);
+            replacedOld = true;
           }
         }
-        return typeInNewBlock(t, rangeAnchors.get(t.opIndex) ?? null);
+        return typeInNewBlock(t, rangeAnchors.get(t.opIndex) ?? null, { glide: !replacedOld });
       }
 
       async function sheetTarget(t) {

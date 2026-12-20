@@ -804,6 +804,7 @@
           if (gate && !gate.ok && gate.issues.length > 0 && lintRetries < MAX_LINT_RETRIES && turnIdx + 1 < MAX_TURNS) {
             lintRetries += 1;
             onToolStep?.("변경 사항 자체 검토");
+            onPresenceState?.("reading");
             if (compactor) {
               const pair = compactor.summarizeValidationFailure(res, normalizedOps, gate.issues);
               compactor.pushStepPair(loopSteps, pair.assistantText, pair.userText);

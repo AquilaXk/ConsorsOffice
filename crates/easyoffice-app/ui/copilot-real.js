@@ -458,8 +458,16 @@
             ? { left: asked.left, top: asked.top, width: asked.width, height: asked.height, right: asked.left + asked.width, bottom: asked.top + asked.height }
             : null;
           const inside = targetRect && targetRect.right > frameRect.left && targetRect.left < frameRect.right && targetRect.bottom > frameRect.top && targetRect.top < frameRect.bottom;
+          const rawQueue = Array.isArray(step.typingQueue) && step.typingQueue.length > 0
+            ? step.typingQueue
+            : (step.typing ? [step.typing] : []);
+          const firstQueueItem = rawQueue[0] || null;
+          const firstDeleteCount = firstQueueItem
+            ? (Number.isInteger(firstQueueItem.deleteCount) ? firstQueueItem.deleteCount : Array.from(String(firstQueueItem.originalSlice ?? "")).length)
+            : (step.index === "end" ? 0 : 1);
+          const skipInitialHighlight = Boolean(step.structural || firstQueueItem?.structural || firstDeleteCount <= 0);
           if (inside) {
-            cursor.setSelection([targetRect]);
+            if (!skipInitialHighlight) cursor.setSelection([targetRect]);
             await cursor.moveTo(targetRect.left + 4, targetRect.top + targetRect.height / 2);
           } else {
             await cursor.moveTo(frameRect.left + frameRect.width / 2, frameRect.top + frameRect.height / 2);
@@ -469,9 +477,6 @@
           await hold(PRESS_MS);
           cursor.press(false);
           const reducedMotion = Boolean(win.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
-          const rawQueue = Array.isArray(step.typingQueue) && step.typingQueue.length > 0
-            ? step.typingQueue
-            : (step.typing ? [step.typing] : []);
           const queueItems = rawQueue.map((item) => ({ item, chars: Array.from(String(item?.text ?? "")) }))
             .filter(({ chars }) => chars.length > 0);
           const totalTypingChars = queueItems.reduce((sum, entry) => sum + entry.chars.length, 0);
@@ -490,6 +495,8 @@
               for (let qIdx = 0; qIdx < queueItems.length; qIdx += 1) {
                 const { item, chars } = queueItems[qIdx];
                 guard();
+                const origDeleteCount = Number.isInteger(item.deleteCount) ? item.deleteCount : Array.from(String(item.originalSlice ?? "")).length;
+                const skipItemHighlight = Boolean(item.structural || step.structural || origDeleteCount <= 0);
                 if (qIdx > 0 && typeof step.getRectFor === "function") {
                   let nextAsked = null;
                   try { nextAsked = (await step.getRectFor(item.index)) || null; } catch { nextAsked = null; }
@@ -497,7 +504,7 @@
                   if (nextAsked && nextAsked.width > 0 && nextAsked.height > 0) {
                     const nextRect = { left: nextAsked.left, top: nextAsked.top, width: nextAsked.width, height: nextAsked.height, right: nextAsked.left + nextAsked.width, bottom: nextAsked.top + nextAsked.height };
                     if (nextRect.right > frameRect.left && nextRect.left < frameRect.right && nextRect.bottom > frameRect.top && nextRect.top < frameRect.bottom) {
-                      cursor.setSelection([nextRect]);
+                      if (!skipItemHighlight) cursor.setSelection([nextRect]);
                       await cursor.moveTo(nextRect.left + 4, nextRect.top + nextRect.height / 2);
                       guard();
                       cursor.press(true);
@@ -506,8 +513,7 @@
                     }
                   }
                 }
-                const origDeleteCount = Number.isInteger(item.deleteCount) ? item.deleteCount : Array.from(String(item.originalSlice ?? "")).length;
-                if (origDeleteCount > 0) {
+                if (!skipItemHighlight) {
                   await hold(SELECT_HOLD_MS);
                   guard();
                 }

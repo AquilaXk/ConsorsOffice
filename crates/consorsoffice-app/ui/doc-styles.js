@@ -29,7 +29,7 @@
     if (el) el.textContent = text;
   };
 
-  const stylesOf = (editor) => meta().readWordMeta(editor.dataset.eoWordMeta).styles ?? [];
+  const stylesOf = (editor) => (meta().peekWordMeta || meta().readWordMeta)(editor.dataset.eoWordMeta).styles ?? [];
 
   function resolveStyleDef(allStyles, def) {
     if (!def) return null;

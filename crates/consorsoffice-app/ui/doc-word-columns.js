@@ -24,7 +24,7 @@
     if (el) el.textContent = text;
   };
 
-  const columnsOf = (editor) => meta().readWordMeta(editor.dataset.eoWordMeta).columns ?? { gap: DEFAULT_GAP, sep: false, narrow: "none" };
+  const columnsOf = (editor) => (meta().peekWordMeta || meta().readWordMeta)(editor.dataset.eoWordMeta).columns ?? { gap: DEFAULT_GAP, sep: false, narrow: "none" };
 
   const SECTION_COLS_RE = /^(\d+),([01]),(\d+)$/;
 

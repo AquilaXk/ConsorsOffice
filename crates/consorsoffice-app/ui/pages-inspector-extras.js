@@ -59,7 +59,7 @@
         ftrChk.checked = Boolean(Array.from(editor.children || []).find((el) => el.tagName === "SECTION" && el.dataset?.eoHf === "footer"));
       }
       const metaApi = host.__CONSORSOFFICE_SAVE_DOC_META__;
-      const meta = editor && metaApi?.readWordMeta ? metaApi.readWordMeta(editor.dataset.eoWordMeta) : {};
+      const meta = editor && (metaApi?.peekWordMeta || metaApi?.readWordMeta) ? (metaApi.peekWordMeta || metaApi.readWordMeta)(editor.dataset.eoWordMeta) : {};
       const facingChk = byId("pages-doc-facing-pages");
       if (facingChk && doc.activeElement !== facingChk) facingChk.checked = (active.binding ?? 0) === 1;
       const hyphChk = byId("pages-doc-hyphenation");

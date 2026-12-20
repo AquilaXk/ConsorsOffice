@@ -526,3 +526,69 @@ test("PD-478 review fixes: template file input abandons tracked open, multi-sect
   assert.equal(insertedOpts.scope, "section", "insert button must honor synced section scope");
   assert.equal(insertedOpts.pages, false, "insert button must honor synced pages=false option");
 });
+
+test("R2-P0-02: Pages selectionchange avoids custom-select rebuild churn, style thrashing, and repeated eoWordMeta JSON.parse", async () => {
+  const h = await openPages();
+  const metaApi = h.host.__CONSORSOFFICE_SAVE_DOC_META__;
+  h.editor.dataset.eoWordMeta = metaApi.packWordMeta({
+    pageColor: "FFF8E1",
+    styles: [
+      { name: "강조 A", font: "맑은 고딕", sizeHalfPt: 24, bold: true },
+      { name: "강조 B", font: "맑은 고딕", sizeHalfPt: 22, italic: true },
+    ],
+  });
+  h.host.__CONSORSOFFICE_PAGES_UI__.sync("DOC");
+
+  // Count DOM allocations and readWordMeta calls during repeated selectionchange events.
+  const origCreate = h.document.createElement.bind(h.document);
+  let createdButtons = 0;
+  let createdOptions = 0;
+  let createdSpans = 0;
+  h.document.createElement = function (tag) {
+    const t = String(tag).toLowerCase();
+    if (t === "button") createdButtons += 1;
+    else if (t === "option") createdOptions += 1;
+    else if (t === "span") createdSpans += 1;
+    return origCreate(tag);
+  };
+  let readMetaCalls = 0;
+  const origReadMeta = metaApi.readWordMeta;
+  metaApi.readWordMeta = function (...args) {
+    readMetaCalls += 1;
+    return origReadMeta.apply(this, args);
+  };
+
+  for (let i = 0; i < 15; i += 1) {
+    h.document.dispatchEvent({ type: "selectionchange" });
+  }
+  assert.equal(createdButtons, 0, "selectionchange must not rebuild custom-select option buttons");
+  assert.equal(createdOptions, 0, "selectionchange must not thrash custom style <option> elements");
+  assert.equal(createdSpans, 0, "selectionchange must not rebuild custom-select sizer spans");
+  assert.equal(readMetaCalls, 0, "unchanged eoWordMeta must hit peekWordMeta cache");
+
+  // Adding a new custom style still updates options and rebuilds the custom-select menu.
+  h.editor.dataset.eoWordMeta = metaApi.packWordMeta({
+    pageColor: "FFF8E1",
+    styles: [
+      { name: "강조 A", font: "맑은 고딕", sizeHalfPt: 24, bold: true },
+      { name: "강조 B", font: "맑은 고딕", sizeHalfPt: 22, italic: true },
+      { name: "강조 C", font: "맑은 고딕", sizeHalfPt: 20 },
+    ],
+  });
+  h.document.dispatchEvent({ type: "selectionchange" });
+  const styleSel = byId(h, "pages-insp-style");
+  const styleValues = Array.from(styleSel.children).map((o) => o.value);
+  assert.ok(styleValues.includes("강조 C"), "new custom style appears in pages-insp-style");
+  assert.ok(createdButtons > 0, "changing select options triggers custom-select rebuild");
+
+  // Closing the inspector skips inspector sync work entirely on selectionchange.
+  byId(h, "btn-pages-inspector-close")?.click?.();
+  createdButtons = 0;
+  createdOptions = 0;
+  readMetaCalls = 0;
+  h.editor.dataset.eoWordMeta = metaApi.packWordMeta({ pageColor: "E8F5E9", styles: [] });
+  h.document.dispatchEvent({ type: "selectionchange" });
+  assert.equal(createdButtons, 0, "closed inspector skips custom-select rebuilds");
+  assert.equal(createdOptions, 0, "closed inspector skips option updates");
+  assert.equal(readMetaCalls, 0, "closed inspector skips metadata reads");
+});

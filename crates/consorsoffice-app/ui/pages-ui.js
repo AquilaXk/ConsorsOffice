@@ -69,26 +69,42 @@
       syncInspectorValues: () => syncInspectorValues(),
     });
 
-    function mirrorSelect(srcId, dstId) {
+    const selectOptions = (sel) => Array.from(sel?.options || sel?.children || []).filter((o) => String(o.tagName || "").toUpperCase() === "OPTION");
+
+    function mirrorSelect(srcId, dstId, opts) {
       const src = byId(srcId);
       const dst = byId(dstId);
       if (!src || !dst) return;
-      const srcOpts = Array.from(src.options || []);
-      const dstOpts = Array.from(dst.options || []);
+      const preserveCustom = Boolean(opts?.preserveCustom);
+      const srcOpts = selectOptions(src);
+      const allDstOpts = selectOptions(dst);
+      const dstBaseOpts = preserveCustom ? allDstOpts.filter((o) => o.dataset?.eoCustomStyle !== "1") : allDstOpts;
       const same =
-        srcOpts.length === dstOpts.length &&
-        srcOpts.every((o, i) => dstOpts[i]?.value === o.value && dstOpts[i]?.textContent === o.textContent);
+        srcOpts.length === dstBaseOpts.length &&
+        srcOpts.every((o, i) => dstBaseOpts[i]?.value === o.value && dstBaseOpts[i]?.textContent === o.textContent);
       if (!same) {
-        while (dst.firstChild) dst.removeChild(dst.firstChild);
-        for (const o of srcOpts) {
-          const opt = doc.createElement("option");
-          opt.value = o.value;
-          opt.textContent = o.textContent;
-          dst.appendChild(opt);
+        if (preserveCustom) {
+          const firstCustom = allDstOpts.find((o) => o.dataset?.eoCustomStyle === "1") || null;
+          for (const old of dstBaseOpts) old.remove();
+          for (const o of srcOpts) {
+            const opt = doc.createElement("option");
+            opt.value = o.value;
+            opt.textContent = o.textContent;
+            if (firstCustom && typeof dst.insertBefore === "function") dst.insertBefore(opt, firstCustom);
+            else dst.appendChild(opt);
+          }
+        } else {
+          while (dst.firstChild) dst.removeChild(dst.firstChild);
+          for (const o of srcOpts) {
+            const opt = doc.createElement("option");
+            opt.value = o.value;
+            opt.textContent = o.textContent;
+            dst.appendChild(opt);
+          }
         }
       }
-      if (dst.value !== src.value) dst.value = src.value;
-      host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(dst);
+      if (!opts?.skipValueSync && dst.value !== src.value) dst.value = src.value;
+      if (!opts?.deferSync) host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(dst, { rebuild: !same });
     }
 
     // 간격: the kind popup (줄, 최소, 고정, 줄 사이) and its amount, in lines for 줄 and in points for the rest.
@@ -164,9 +180,27 @@
       syncInspectorValues();
     }
 
-    function syncInspectorValues() {
-      if (!byId("pages-inspector")) return;
-      mirrorSelect("doc-style-select", "pages-insp-style");
+    let cachedInspRoot = null;
+    let cachedStyleBtns = null;
+    let cachedScriptBtns = null;
+    let cachedAlignBtns = null;
+    let inspectorSyncFrame = 0;
+    let pendingAutoSwitchTab = false;
+
+    function getInspectorButtons(insp) {
+      if (cachedInspRoot !== insp) {
+        cachedInspRoot = insp;
+        cachedStyleBtns = ["bold", "italic", "underline", "strike"].map((key) => [key, "btn-stylebar-" + key, insp.querySelector(`[data-pages-style-btn="${key}"]`)]);
+        cachedScriptBtns = [["sup", "btn-stylebar-sup"], ["sub", "btn-stylebar-sub"]].map(([key, srcId]) => [key, srcId, insp.querySelector(`[data-pages-script-btn="${key}"]`)]);
+        cachedAlignBtns = ["left", "center", "right", "justify"].map((mode) => [mode, insp.querySelector(`[data-pages-align-btn="${mode}"]`)]);
+      }
+      return { styleBtns: cachedStyleBtns, scriptBtns: cachedScriptBtns, alignBtns: cachedAlignBtns };
+    }
+
+    function syncInspectorValues(opts) {
+      const insp = byId("pages-inspector");
+      if (!insp || (!inspectorOpen && !opts?.force)) return;
+      mirrorSelect("doc-style-select", "pages-insp-style", { preserveCustom: true, deferSync: true });
       mirrorSelect("doc-font-select", "pages-insp-font");
       const sizeSrc = byId("doc-font-size-input");
       const sizeDst = byId("pages-insp-size");
@@ -179,22 +213,13 @@
       } else if (sizeSrc && sizeDst && doc.activeElement !== sizeDst) {
         sizeDst.value = sizeSrc.value;
       }
-      for (const [key, srcId] of [
-        ["bold", "btn-stylebar-bold"],
-        ["italic", "btn-stylebar-italic"],
-        ["underline", "btn-stylebar-underline"],
-        ["strike", "btn-stylebar-strike"],
-      ]) {
+      const { styleBtns, scriptBtns, alignBtns } = getInspectorButtons(insp);
+      for (const [, srcId, btn] of styleBtns) {
         const src = byId(srcId);
-        const btn = doc.querySelector(`[data-pages-style-btn="${key}"]`);
         setBtnState(btn, src?.getAttribute("aria-pressed") === "true" || src?.classList?.contains("active"));
       }
-      for (const [key, srcId] of [
-        ["sup", "btn-stylebar-sup"],
-        ["sub", "btn-stylebar-sub"],
-      ]) {
+      for (const [, srcId, btn] of scriptBtns) {
         const src = byId(srcId);
-        const btn = doc.querySelector(`[data-pages-script-btn="${key}"]`);
         setBtnState(btn, src?.getAttribute("aria-pressed") === "true" || src?.classList?.contains("active"));
       }
       const hlBtn = byId("btn-pages-insp-highlight");
@@ -202,9 +227,8 @@
         const state = deps.getDocRuns?.()?.getState?.();
         setBtnState(hlBtn, Boolean(state?.highlight));
       }
-      for (const mode of ["left", "center", "right", "justify"]) {
+      for (const [mode, btn] of alignBtns) {
         const src = byId("btn-align-" + mode);
-        const btn = doc.querySelector(`[data-pages-align-btn="${mode}"]`);
         setBtnState(btn, src?.classList?.contains("active"));
       }
       for (const [dstId, srcId] of [["pages-insp-space-before", "doc-space-before-input"], ["pages-insp-space-after", "doc-space-after-input"]]) {
@@ -229,10 +253,28 @@
       extras?.syncLayoutExtras(block);
       extras?.syncMorePane();
       extras?.syncMarginSummary();
-      objectTabs?.syncObjectTabs(false);
+      objectTabs?.syncObjectTabs(Boolean(opts?.autoSwitchObjectTab));
       host.__CONSORSOFFICE_PAGES_TOC_SIDEBAR__?.syncSectionBgControl?.(doc);
       host.__CONSORSOFFICE_PAGES_TOC_SIDEBAR__?.syncFormatTocPane?.(doc);
       host.__CONSORSOFFICE_PAGES_TOC_SIDEBAR__?.syncPagesStyleAndMore?.(doc);
+    }
+
+    function scheduleInspectorSync(autoSwitchObjectTab) {
+      if (!inspectorOpen) return;
+      if (autoSwitchObjectTab) pendingAutoSwitchTab = true;
+      if (typeof host.requestAnimationFrame !== "function") {
+        const autoSwitch = pendingAutoSwitchTab;
+        pendingAutoSwitchTab = false;
+        syncInspectorValues({ autoSwitchObjectTab: autoSwitch });
+        return;
+      }
+      if (inspectorSyncFrame) return;
+      inspectorSyncFrame = host.requestAnimationFrame(() => {
+        inspectorSyncFrame = 0;
+        const autoSwitch = pendingAutoSwitchTab;
+        pendingAutoSwitchTab = false;
+        if (isPagesActive()) syncInspectorValues({ autoSwitchObjectTab: autoSwitch });
+      });
     }
 
     function syncProductLabels(mod, isPages) {
@@ -722,13 +764,10 @@
       extras?.bindExtras();
       objectTabs?.bindObjectTabs();
       doc.addEventListener("selectionchange", () => {
-        if (isPagesActive()) {
-          syncInspectorValues();
-          objectTabs?.syncObjectTabs(true);
-        }
+        if (isPagesActive()) scheduleInspectorSync(true);
       });
       doc.addEventListener("eo-doc-mutated", () => {
-        if (isPagesActive()) syncInspectorValues();
+        if (isPagesActive()) scheduleInspectorSync(false);
       });
     }
 

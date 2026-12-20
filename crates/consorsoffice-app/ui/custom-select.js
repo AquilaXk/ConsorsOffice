@@ -204,28 +204,67 @@
     select.setAttribute("aria-hidden", "true");
 
     const options = [];
+    const optValues = [];
+    const optTexts = [];
+    const optDisabled = [];
+    const groupLabels = [];
     const optionByValue = new Map();
     const rowByValue = new Map();
     let selectedRow = null;
+    let lastValueText = null;
+    let lastAriaLabel = null;
+
+    const optionsChanged = () => {
+      let optIdx = 0;
+      let grpIdx = 0;
+      for (const child of select.children) {
+        if (child.tagName === "OPTGROUP") {
+          const gLabel = child.label || child.getAttribute("label") || "";
+          if (grpIdx >= groupLabels.length || groupLabels[grpIdx] !== gLabel) return true;
+          grpIdx += 1;
+          for (const opt of child.children) {
+            if (optIdx >= options.length || options[optIdx] !== opt || optValues[optIdx] !== opt.value || optTexts[optIdx] !== (opt.textContent || "") || optDisabled[optIdx] !== Boolean(opt.disabled)) return true;
+            optIdx += 1;
+          }
+        } else if (child.tagName === "OPTION") {
+          if (optIdx >= options.length || options[optIdx] !== child || optValues[optIdx] !== child.value || optTexts[optIdx] !== (child.textContent || "") || optDisabled[optIdx] !== Boolean(child.disabled)) return true;
+          optIdx += 1;
+        }
+      }
+      return optIdx !== options.length || grpIdx !== groupLabels.length;
+    };
 
     const sync = () => {
-      root.classList.toggle("disabled", Boolean(select.disabled));
-      root.tabIndex = -1;
-      trigger.disabled = Boolean(select.disabled);
-      value.textContent = (selectedOption(select, options, optionByValue)?.textContent || "").trim();
-      value.title = value.textContent;
+      const isDisabled = Boolean(select.disabled);
+      root.classList.toggle("disabled", isDisabled);
+      if (root.tabIndex !== -1) root.tabIndex = -1;
+      if (trigger.disabled !== isDisabled) trigger.disabled = isDisabled;
+      const nextText = (selectedOption(select, options, optionByValue)?.textContent || "").trim();
+      if (nextText !== lastValueText) {
+        value.textContent = nextText;
+        value.title = nextText;
+        lastValueText = nextText;
+      }
       const label = select.getAttribute("aria-label") || select.getAttribute("title") || selectLabel;
-      if (label) trigger.setAttribute("aria-label", value.textContent ? `${label}: ${value.textContent}` : label);
+      if (label) {
+        const nextAria = nextText ? `${label}: ${nextText}` : label;
+        if (nextAria !== lastAriaLabel) {
+          trigger.setAttribute("aria-label", nextAria);
+          lastAriaLabel = nextAria;
+        }
+      }
       const nextRow = rowByValue.get(select.value) || null;
-      if (selectedRow && selectedRow !== nextRow) {
-        selectedRow.classList.remove("selected");
-        selectedRow.setAttribute("aria-selected", "false");
+      if (selectedRow !== nextRow) {
+        if (selectedRow) {
+          selectedRow.classList.remove("selected");
+          selectedRow.setAttribute("aria-selected", "false");
+        }
+        if (nextRow) {
+          nextRow.classList.add("selected");
+          nextRow.setAttribute("aria-selected", "true");
+        }
+        selectedRow = nextRow;
       }
-      if (nextRow) {
-        nextRow.classList.add("selected");
-        nextRow.setAttribute("aria-selected", "true");
-      }
-      selectedRow = nextRow;
     };
     let detachedLayer = false;
     let cleanupLayer = null;
@@ -326,10 +365,25 @@
     const rebuild = () => {
       menu.replaceChildren();
       options.length = 0;
+      optValues.length = 0;
+      optTexts.length = 0;
+      optDisabled.length = 0;
+      groupLabels.length = 0;
       optionByValue.clear();
       rowByValue.clear();
       selectedRow = null;
+      lastValueText = null;
+      lastAriaLabel = null;
       appendMenuRows(document, menu, select, commit, options, optionByValue, rowByValue);
+      for (const child of select.children) {
+        if (child.tagName === "OPTGROUP") groupLabels.push(child.label || child.getAttribute("label") || "");
+      }
+      for (let i = 0; i < options.length; i += 1) {
+        const opt = options[i];
+        optValues.push(opt.value);
+        optTexts.push(opt.textContent || "");
+        optDisabled.push(Boolean(opt.disabled));
+      }
       sizer.replaceChildren(
         ...options.map((option) => {
           const choice = el(document, "span");
@@ -364,11 +418,14 @@
     root.addEventListener("keydown", (event) => onKeydown(event, { root, trigger, menu, select, options, rowByValue, close, toggle, sync }));
     select.addEventListener("change", sync);
     if (typeof host.MutationObserver === "function") {
-      new host.MutationObserver(rebuild).observe(select, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "label", "aria-label"] });
+      new host.MutationObserver(() => {
+        if (optionsChanged()) rebuild();
+        else sync();
+      }).observe(select, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "label", "aria-label"] });
     }
     observeValue(select, sync);
     rebuild();
-    ENHANCED.set(select, { root, sync, rebuild, open, toggle });
+    ENHANCED.set(select, { root, sync, rebuild, optionsChanged, open, toggle });
   }
 
   function stepEdgeSelection(select, options, toEnd) {
@@ -405,9 +462,11 @@
     for (const select of (scope || document).querySelectorAll(SELECT_SELECTOR)) enhanceCustomSelect(document, select);
   }
 
-  function syncCustomSelect(select) {
+  function syncCustomSelect(select, opts) {
     const entry = ENHANCED.get(select);
-    if (entry) (entry.rebuild || entry.sync)();
+    if (!entry) return;
+    if (opts?.rebuild || entry.optionsChanged?.()) entry.rebuild();
+    else entry.sync();
   }
 
   function openCustomSelect(select) {

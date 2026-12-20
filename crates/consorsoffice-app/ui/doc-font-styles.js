@@ -58,26 +58,36 @@
     }
 
     function showPlain(select) {
-      select.replaceChildren();
-      const opt = select.ownerDocument.createElement("option");
-      opt.value = "";
-      opt.textContent = PLAIN_LABEL;
-      select.appendChild(opt);
-      select.value = "";
-      select.disabled = true;
+      const kids = select.children;
+      const alreadyPlain = kids.length === 1 && kids[0].tagName === "OPTION" && kids[0].value === "" && kids[0].textContent === PLAIN_LABEL;
+      if (!alreadyPlain) {
+        select.replaceChildren();
+        const opt = select.ownerDocument.createElement("option");
+        opt.value = "";
+        opt.textContent = PLAIN_LABEL;
+        select.appendChild(opt);
+      }
+      if (select.value !== "") select.value = "";
+      if (!select.disabled) select.disabled = true;
       host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(select);
     }
 
     function fill(select, group, current) {
-      select.replaceChildren();
-      for (const s of group.styles) {
-        const opt = select.ownerDocument.createElement("option");
-        opt.value = s.face;
-        opt.textContent = s.style;
-        select.appendChild(opt);
+      const kids = select.children;
+      const same = kids.length === group.styles.length
+        && group.styles.every((s, i) => kids[i]?.tagName === "OPTION" && kids[i].value === s.face && kids[i].textContent === s.style);
+      if (!same) {
+        select.replaceChildren();
+        for (const s of group.styles) {
+          const opt = select.ownerDocument.createElement("option");
+          opt.value = s.face;
+          opt.textContent = s.style;
+          select.appendChild(opt);
+        }
       }
-      select.value = current.face;
-      select.disabled = group.styles.length < 2;
+      if (select.value !== current.face) select.value = current.face;
+      const nextDisabled = group.styles.length < 2;
+      if (Boolean(select.disabled) !== nextDisabled) select.disabled = nextDisabled;
       host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(select);
     }
 

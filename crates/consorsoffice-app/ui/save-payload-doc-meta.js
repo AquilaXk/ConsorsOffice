@@ -253,6 +253,19 @@
   }
 
   // The payload keys of the settings: `properties`, `lineNumbers`, `watermark`, `styles` and the look of the columns.
+  let cachedWordMetaRaw;
+  let cachedWordMetaVal = null;
+
+  // Read-only cached view of `readWordMeta(text)` keyed by exact string reference to avoid repeated JSON.parse.
+  function peekWordMeta(text) {
+    const key = text == null ? "" : String(text);
+    if (key === cachedWordMetaRaw && cachedWordMetaVal !== null) return cachedWordMetaVal;
+    const parsed = readWordMeta(key);
+    cachedWordMetaRaw = key;
+    cachedWordMetaVal = parsed;
+    return parsed;
+  }
+
   function wordMetaPayload(text) {
     const meta = readWordMeta(text);
     const out = {};
@@ -358,6 +371,6 @@
   }
 
   host.__CONSORSOFFICE_SAVE_DOC_META__ = {
-    PROPERTY_KEYS, LINE_RESTARTS, packDocDefaults, unpackDocDefaults, collectDocAnnotations, readWordMeta, packWordMeta, wordMetaPayload, wordMetaOfOpen, sectionCountOf, sectionIndexOfCaret,
+    PROPERTY_KEYS, LINE_RESTARTS, packDocDefaults, unpackDocDefaults, collectDocAnnotations, readWordMeta, peekWordMeta, packWordMeta, wordMetaPayload, wordMetaOfOpen, sectionCountOf, sectionIndexOfCaret,
   };
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

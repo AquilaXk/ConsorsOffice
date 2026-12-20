@@ -197,7 +197,7 @@
     const metaApi = host.__CONSORSOFFICE_SAVE_DOC_META__;
     if (!editor || !input || !metaApi) return;
     const secIdx = metaApi.sectionIndexOfCaret(editor);
-    const settings = metaApi.readWordMeta(editor.dataset?.eoWordMeta);
+    const settings = (metaApi.peekWordMeta || metaApi.readWordMeta)(editor.dataset?.eoWordMeta);
     const entry = settings.sectionSetups?.[secIdx];
     const hex = entry && Object.hasOwn(entry, "backgroundColor")
       ? (entry.backgroundColor || "")
@@ -274,26 +274,41 @@
     if (!editor) return;
     const sel = byId(doc, "pages-insp-style");
     const custom = host.__CONSORSOFFICE_DOC_STYLES__?.stylesOf?.(editor) || [];
+    const blk = currentPagesBlocks(doc)[0];
     if (sel) {
-      for (const opt of Array.from(sel.options || [])) {
-        if (opt.dataset?.eoCustomStyle === "1") opt.remove();
+      const allOpts = Array.from(sel.options || sel.children || []).filter((o) => String(o.tagName || "").toUpperCase() === "OPTION");
+      const baseValues = new Set();
+      const existingCustom = [];
+      for (const opt of allOpts) {
+        if (opt.dataset?.eoCustomStyle === "1") existingCustom.push(opt);
+        else baseValues.add(opt.value);
       }
+      const wantCustom = [];
+      const seenCustom = new Set();
       for (const st of custom) {
-        if (!Array.from(sel.options || []).some((o) => o.value === st.name)) {
+        if (!baseValues.has(st.name) && !seenCustom.has(st.name)) {
+          seenCustom.add(st.name);
+          wantCustom.push(st.name);
+        }
+      }
+      const sameCustom =
+        existingCustom.length === wantCustom.length
+        && existingCustom.every((opt, i) => opt.value === wantCustom[i] && opt.textContent === wantCustom[i]);
+      if (!sameCustom) {
+        for (const opt of existingCustom) opt.remove();
+        for (const name of wantCustom) {
           const opt = doc.createElement("option");
-          opt.value = st.name;
-          opt.textContent = st.name;
+          opt.value = name;
+          opt.textContent = name;
           opt.dataset.eoCustomStyle = "1";
           sel.appendChild(opt);
         }
       }
-      const blk = currentPagesBlocks(doc)[0];
       if (blk?.dataset?.eoStyle && custom.some((s) => s.name === blk.dataset.eoStyle) && doc.activeElement !== sel) {
         sel.value = blk.dataset.eoStyle;
       }
-      host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(sel);
+      host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(sel, { rebuild: !sameCustom });
     }
-    const blk = currentPagesBlocks(doc)[0];
     for (const [id, dataKey, val] of PAGINATION_CONTROLS) {
       const chk = byId(doc, id);
       if (chk && doc.activeElement !== chk) chk.checked = Boolean(blk && blk.dataset?.[dataKey] === val);
@@ -375,14 +390,6 @@
         syncPagesStyleAndMore(doc);
       });
     }
-    byId(doc, "doc-editor")?.addEventListener("keyup", () => {
-      syncSectionBgControl(doc);
-      syncFormatTocPane(doc);
-    });
-    byId(doc, "doc-editor")?.addEventListener("mouseup", () => {
-      syncSectionBgControl(doc);
-      syncFormatTocPane(doc);
-    });
   }
 
   host.__CONSORSOFFICE_DOC_WORD_COMMANDS__?.register?.("pages-toc-doc", (env) => {

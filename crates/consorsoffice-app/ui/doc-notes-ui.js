@@ -70,9 +70,7 @@
     }
 
     let cachedTrackMenuItems = null;
-    let lastTrackChecked = null;
     let cachedCommentShowItems = null;
-    let lastCommentShowChecked = null;
     let lastReviewFingerprint = "";
     let inputSyncFrame = 0;
 
@@ -82,12 +80,10 @@
       if (!cachedTrackMenuItems) {
         cachedTrackMenuItems = Array.from(document.querySelectorAll('.md-item[data-studio-menu-cmd="review-track"]'));
       }
-      if (on !== lastTrackChecked) {
-        lastTrackChecked = on;
-        const val = on ? "true" : "false";
-        for (let i = 0; i < cachedTrackMenuItems.length; i += 1) {
-          cachedTrackMenuItems[i].setAttribute("aria-checked", val);
-        }
+      const val = on ? "true" : "false";
+      for (let i = 0; i < cachedTrackMenuItems.length; i += 1) {
+        const item = cachedTrackMenuItems[i];
+        if (item.getAttribute("aria-checked") !== val) item.setAttribute("aria-checked", val);
       }
       host.__CONSORSOFFICE_DOC_STATUS_TEXT__?.syncTrackState?.(document);
     }
@@ -97,12 +93,10 @@
       if (!cachedCommentShowItems) {
         cachedCommentShowItems = Array.from(document.querySelectorAll('.md-item[data-studio-menu-cmd="comment-show"]'));
       }
-      if (on !== lastCommentShowChecked) {
-        lastCommentShowChecked = on;
-        const val = on ? "true" : "false";
-        for (let i = 0; i < cachedCommentShowItems.length; i += 1) {
-          cachedCommentShowItems[i].setAttribute("aria-checked", val);
-        }
+      const val = on ? "true" : "false";
+      for (let i = 0; i < cachedCommentShowItems.length; i += 1) {
+        const item = cachedCommentShowItems[i];
+        if (item.getAttribute("aria-checked") !== val) item.setAttribute("aria-checked", val);
       }
     }
 
@@ -168,9 +162,10 @@
               : "검토 창";
       const nextFp = reviewPaneFingerprint(visible, titleText, pinned, comments, revisions);
       if (!visible) {
+        const wasVisible = pane.hidden === false;
         if (pane.hidden !== true) pane.hidden = true;
         syncCommentShowMenu(false);
-        if (nextFp !== lastReviewFingerprint) {
+        if (nextFp !== lastReviewFingerprint || wasVisible) {
           lastReviewFingerprint = nextFp;
           if (list.firstChild) list.replaceChildren();
           syncDock();

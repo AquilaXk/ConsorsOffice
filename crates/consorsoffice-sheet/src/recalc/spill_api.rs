@@ -8,7 +8,7 @@ use crate::{
     WorkbookEngine,
 };
 use std::collections::HashMap;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// One array that spills: its sheet, anchor, size and the values of its area, row by row.
 #[derive(Debug, Clone, PartialEq)]
@@ -283,24 +283,30 @@ impl RecalcSession {
 
     /// Invokes `f` with the settled sheet engine and a cell-value lookup closure backed directly
     /// by the settled memo table (falling back to single-cell evaluation without cloning the sheet).
+    /// Returns `(value, expired)` so callers can enforce the remaining evaluation deadline.
     pub(crate) fn with_sheet_reader<R>(
         &self,
         sheet: &str,
+        deadline: Option<Instant>,
         f: impl FnOnce(
             &crate::SheetEngine,
-            &mut dyn FnMut(PackedCellCoordinate) -> EvaluatedCellValue,
+            &mut dyn FnMut(PackedCellCoordinate) -> (EvaluatedCellValue, bool),
         ) -> R,
     ) -> Option<R> {
         let idx = self.wb.find_sheet_index(sheet)?;
         let engine = &self.wb.sheets()[idx];
         let sid = engine.resolved_sheet_id();
-        let mut ctx = EvalContext::with_workbook(&self.wb, sid);
-        let mut read = |coord: PackedCellCoordinate| -> EvaluatedCellValue {
+        let remaining = deadline
+            .map(|d| d.saturating_duration_since(Instant::now()))
+            .unwrap_or(self.budget.max_time);
+        let mut ctx = EvalContext::with_workbook(&self.wb, sid).with_time_limit(remaining);
+        let mut read = |coord: PackedCellCoordinate| -> (EvaluatedCellValue, bool) {
             if let Some(v) = self.memo.get_at(sid, coord) {
-                return v.clone();
+                return (v.clone(), false);
             }
             ctx.reset_steps();
-            engine.eval_coord_ctx(coord, &mut ctx, 0)
+            let v = engine.eval_coord_ctx(coord, &mut ctx, 0);
+            (v, ctx.expired())
         };
         Some(f(engine, &mut read))
     }

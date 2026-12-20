@@ -492,4 +492,25 @@ test("R2-P0-01: copilot typing avoids Pages DFS, BASE/BOARD full extract, and ic
     assert.equal(typeof rule.label, "string");
     assert.equal(typeof rule.match, "function");
   }
+
+  // Switching .pages -> non-Pages -> clean .pages must invalidate PAGES_LOSS_CACHE (no stale loss items).
+  await switchModule(document, "DOC");
+  await flushAsyncTurns(4);
+  const inlineApi = host.__CONSORSOFFICE_COPILOT_INLINE__;
+  editor.dataset.eoDocFlavor = "pages";
+  editor.innerHTML = '<nav class="eo-doc-toc">목차</nav>';
+  inlineApi.syncPagesBadge(document, "DOC", { force: true });
+  assert.match(document.getElementById("copilot-pages-loss").textContent, /목차/);
+
+  editor.dataset.eoDocFlavor = "";
+  editor.innerHTML = "<p>clean</p>";
+  inlineApi.syncPagesBadge(document, "DOC", { cached: true });
+
+  editor.dataset.eoDocFlavor = "pages";
+  inlineApi.syncPagesBadge(document, "DOC", { cached: true });
+  assert.doesNotMatch(
+    document.getElementById("copilot-pages-loss").textContent,
+    /목차/,
+    "re-entering .pages mode with a clean document must not show stale loss items from previous .pages doc",
+  );
 });

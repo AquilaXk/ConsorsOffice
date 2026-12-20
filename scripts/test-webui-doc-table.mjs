@@ -139,6 +139,13 @@ test("R2-P0-03: doc-table selectionchange/input avoid review card rebuilds and p
   assert.equal(editor.style.cursor, "col-resize", "left edge of col>0 cell sets col-resize cursor");
   assert.equal(layoutCalls, 0, "pointermove over interior and non-first-col borders must not call grid.layoutOf");
 
+  // External reset of editor.style.cursor must not leave doc-table-style's lastCursor stale.
+  editor.dispatchEvent({ type: "pointermove", target: middleCell, clientX: 338, clientY: 225 });
+  assert.equal(editor.style.cursor, "col-resize");
+  editor.style.cursor = "";
+  editor.dispatchEvent({ type: "pointermove", target: middleCell, clientX: 338, clientY: 225 });
+  assert.equal(editor.style.cursor, "col-resize", "pointermove must restore col-resize if editor.style.cursor was reset externally");
+
   // Left outer border of column 0 stays non-resizable.
   editor.dispatchEvent({ type: "pointermove", target: firstColCell, clientX: 101, clientY: 225 });
   assert.equal(editor.style.cursor, "", "outer left border of col 0 is not resizable");
@@ -153,4 +160,19 @@ test("R2-P0-03: doc-table selectionchange/input avoid review card rebuilds and p
   };
   document.dispatchEvent({ type: "selectionchange" });
   assert.equal(qsaCalls, 0, "selectionchange outside DOC/HWP skips doc-table menu scan");
+
+  // Self-healing aria-checked in doc-notes-ui when menu attributes drift externally.
+  await switchModule(document, "DOC");
+  const trackItem = document.querySelector('.md-item[data-studio-menu-cmd="review-track"]');
+  const showItem = document.querySelector('.md-item[data-studio-menu-cmd="comment-show"]');
+  if (trackItem && showItem) {
+    editor.dispatchEvent({ type: "input" });
+    const expectedTrack = trackItem.getAttribute("aria-checked");
+    const expectedShow = showItem.getAttribute("aria-checked");
+    trackItem.setAttribute("aria-checked", expectedTrack === "true" ? "false" : "true");
+    showItem.setAttribute("aria-checked", expectedShow === "true" ? "false" : "true");
+    editor.dispatchEvent({ type: "input" });
+    assert.equal(trackItem.getAttribute("aria-checked"), expectedTrack, "syncTrackMenu self-heals external aria-checked drift");
+    assert.equal(showItem.getAttribute("aria-checked"), expectedShow, "syncCommentShowMenu self-heals external aria-checked drift");
+  }
 });

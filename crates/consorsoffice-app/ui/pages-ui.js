@@ -200,7 +200,12 @@
     function syncInspectorValues(opts) {
       const insp = byId("pages-inspector");
       if (!insp || (!inspectorOpen && !opts?.force)) return;
-      mirrorSelect("doc-style-select", "pages-insp-style", { preserveCustom: true, deferSync: true });
+      const hasPagesStyleSync = Boolean(host.__CONSORSOFFICE_PAGES_TOC_SIDEBAR__?.syncPagesStyleAndMore);
+      mirrorSelect("doc-style-select", "pages-insp-style", {
+        preserveCustom: true,
+        deferSync: hasPagesStyleSync,
+        skipValueSync: hasPagesStyleSync,
+      });
       mirrorSelect("doc-font-select", "pages-insp-font");
       const sizeSrc = byId("doc-font-size-input");
       const sizeDst = byId("pages-insp-size");

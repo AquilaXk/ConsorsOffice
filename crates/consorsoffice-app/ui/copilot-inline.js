@@ -98,10 +98,21 @@
   function collectPagesLossItems(document, opts) {
     const editor = document?.getElementById?.("doc-editor");
     const flavor = String(editor?.dataset?.eoDocFlavor || "");
-    if (!editor || flavor !== "pages") return [];
-    const trackChanges = String(editor.dataset?.eoTrackChanges || "");
     const cache = getPagesLossCache(document);
-    if (cache) ensurePagesLossObserver(document, editor, cache);
+    if (!editor || flavor !== "pages") {
+      if (cache) {
+        cache.editor = editor || null;
+        cache.flavor = flavor;
+        cache.items = [];
+        cache.dirty = true;
+      }
+      return [];
+    }
+    const trackChanges = String(editor.dataset?.eoTrackChanges || "");
+    if (cache) {
+      ensurePagesLossObserver(document, editor, cache);
+      if (cache.observer?.takeRecords?.().length > 0) cache.dirty = true;
+    }
     if (
       cache
       && opts?.cached
@@ -166,6 +177,7 @@
     const lossEl = document?.getElementById?.("copilot-pages-loss");
     if (!row || !labelEl) return;
     if (!isPagesMode(document, mod)) {
+      markPagesLossDirty(document);
       row.hidden = true;
       return;
     }

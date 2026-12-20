@@ -204,10 +204,13 @@
     select.setAttribute("aria-hidden", "true");
 
     const options = [];
+    const optParents = [];
     const optValues = [];
     const optTexts = [];
     const optDisabled = [];
+    const groupNodes = [];
     const groupLabels = [];
+    const groupOptionOffsets = [];
     const optionByValue = new Map();
     const rowByValue = new Map();
     let selectedRow = null;
@@ -220,14 +223,33 @@
       for (const child of select.children) {
         if (child.tagName === "OPTGROUP") {
           const gLabel = child.label || child.getAttribute("label") || "";
-          if (grpIdx >= groupLabels.length || groupLabels[grpIdx] !== gLabel) return true;
+          if (
+            grpIdx >= groupLabels.length
+            || groupNodes[grpIdx] !== child
+            || groupLabels[grpIdx] !== gLabel
+            || groupOptionOffsets[grpIdx] !== optIdx
+          ) return true;
           grpIdx += 1;
           for (const opt of child.children) {
-            if (optIdx >= options.length || options[optIdx] !== opt || optValues[optIdx] !== opt.value || optTexts[optIdx] !== (opt.textContent || "") || optDisabled[optIdx] !== Boolean(opt.disabled)) return true;
+            if (
+              optIdx >= options.length
+              || options[optIdx] !== opt
+              || optParents[optIdx] !== child
+              || optValues[optIdx] !== opt.value
+              || optTexts[optIdx] !== (opt.textContent || "")
+              || optDisabled[optIdx] !== Boolean(opt.disabled)
+            ) return true;
             optIdx += 1;
           }
         } else if (child.tagName === "OPTION") {
-          if (optIdx >= options.length || options[optIdx] !== child || optValues[optIdx] !== child.value || optTexts[optIdx] !== (child.textContent || "") || optDisabled[optIdx] !== Boolean(child.disabled)) return true;
+          if (
+            optIdx >= options.length
+            || options[optIdx] !== child
+            || optParents[optIdx] !== select
+            || optValues[optIdx] !== child.value
+            || optTexts[optIdx] !== (child.textContent || "")
+            || optDisabled[optIdx] !== Boolean(child.disabled)
+          ) return true;
           optIdx += 1;
         }
       }
@@ -365,24 +387,39 @@
     const rebuild = () => {
       menu.replaceChildren();
       options.length = 0;
+      optParents.length = 0;
       optValues.length = 0;
       optTexts.length = 0;
       optDisabled.length = 0;
+      groupNodes.length = 0;
       groupLabels.length = 0;
+      groupOptionOffsets.length = 0;
       optionByValue.clear();
       rowByValue.clear();
       selectedRow = null;
       lastValueText = null;
       lastAriaLabel = null;
       appendMenuRows(document, menu, select, commit, options, optionByValue, rowByValue);
+      let snapOptIdx = 0;
       for (const child of select.children) {
-        if (child.tagName === "OPTGROUP") groupLabels.push(child.label || child.getAttribute("label") || "");
-      }
-      for (let i = 0; i < options.length; i += 1) {
-        const opt = options[i];
-        optValues.push(opt.value);
-        optTexts.push(opt.textContent || "");
-        optDisabled.push(Boolean(opt.disabled));
+        if (child.tagName === "OPTGROUP") {
+          groupNodes.push(child);
+          groupLabels.push(child.label || child.getAttribute("label") || "");
+          groupOptionOffsets.push(snapOptIdx);
+          for (const opt of child.children) {
+            optParents.push(child);
+            optValues.push(opt.value);
+            optTexts.push(opt.textContent || "");
+            optDisabled.push(Boolean(opt.disabled));
+            snapOptIdx += 1;
+          }
+        } else if (child.tagName === "OPTION") {
+          optParents.push(select);
+          optValues.push(child.value);
+          optTexts.push(child.textContent || "");
+          optDisabled.push(Boolean(child.disabled));
+          snapOptIdx += 1;
+        }
       }
       sizer.replaceChildren(
         ...options.map((option) => {

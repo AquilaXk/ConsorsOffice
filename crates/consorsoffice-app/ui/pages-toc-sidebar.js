@@ -304,8 +304,11 @@
           sel.appendChild(opt);
         }
       }
-      if (blk?.dataset?.eoStyle && custom.some((s) => s.name === blk.dataset.eoStyle) && doc.activeElement !== sel) {
-        sel.value = blk.dataset.eoStyle;
+      const wantValue = blk?.dataset?.eoStyle && custom.some((s) => s.name === blk.dataset.eoStyle)
+        ? blk.dataset.eoStyle
+        : byId(doc, "doc-style-select")?.value;
+      if (doc.activeElement !== sel && wantValue !== undefined && sel.value !== wantValue) {
+        sel.value = wantValue;
       }
       host.__CONSORSOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(sel, { rebuild: !sameCustom });
     }

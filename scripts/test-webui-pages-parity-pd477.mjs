@@ -592,3 +592,68 @@ test("R2-P0-02: Pages selectionchange avoids custom-select rebuild churn, style 
   assert.equal(createdOptions, 0, "closed inspector skips option updates");
   assert.equal(readMetaCalls, 0, "closed inspector skips metadata reads");
 });
+
+test("R2-P0-02 regression: custom-select detects optgroup boundary moves and Pages custom style avoids value thrash", async () => {
+  const h = await openPages();
+  const cs = h.host.__CONSORSOFFICE_CUSTOM_SELECT__;
+
+  // 1. Moving an <option> across an <optgroup> boundary (keeping flat option order) MUST rebuild menu.
+  const wrap = h.document.createElement("div");
+  const sel = h.document.createElement("select");
+  sel.id = "test-optgroup-move";
+  sel.className = "dialog-select";
+  const opt1 = h.document.createElement("option");
+  opt1.value = "1";
+  opt1.textContent = "One";
+  const grp = h.document.createElement("optgroup");
+  grp.setAttribute("label", "Group A");
+  const opt2 = h.document.createElement("option");
+  opt2.value = "2";
+  opt2.textContent = "Two";
+  grp.appendChild(opt2);
+  sel.appendChild(opt1);
+  sel.appendChild(grp);
+  wrap.appendChild(sel);
+  h.document.body.appendChild(wrap);
+  cs.enhanceCustomSelects(h.document, wrap);
+
+  const menu = sel.parentElement.querySelector(".custom-select-menu");
+  assert.deepEqual(
+    menu.children.map((c) => c.className),
+    ["custom-select-option", "custom-select-group", "custom-select-option"],
+    "initial menu places option 1 before group header",
+  );
+
+  // Move opt1 inside grp before opt2: flat option list is still [opt1, opt2] and group label is still "Group A".
+  grp.insertBefore(opt1, opt2);
+  cs.syncCustomSelect(sel);
+  assert.deepEqual(
+    menu.children.map((c) => c.className),
+    ["custom-select-group", "custom-select-option", "custom-select-option"],
+    "moving option into optgroup must rebuild custom-select menu in new group order",
+  );
+
+  // 2. Pages selectionchange on a custom-styled paragraph must not flip pages-insp-style value twice.
+  const metaApi = h.host.__CONSORSOFFICE_SAVE_DOC_META__;
+  h.editor.dataset.eoWordMeta = metaApi.packWordMeta({
+    styles: [{ name: "강조 A", font: "맑은 고딕", sizeHalfPt: 24, bold: true }],
+  });
+  const p = h.editor.querySelector("p") || h.editor.children[0];
+  p.dataset.eoStyle = "강조 A";
+  h.host.getSelection = () => ({ rangeCount: 1, anchorNode: p, focusNode: p, isCollapsed: true, getRangeAt: () => ({ startContainer: p, endContainer: p, commonAncestorContainer: p, collapsed: true }) });
+  h.host.__CONSORSOFFICE_PAGES_UI__.sync("DOC");
+
+  const styleSel = byId(h, "pages-insp-style");
+  assert.equal(styleSel.value, "강조 A", "custom style selected initially");
+  const valDesc = Object.getOwnPropertyDescriptor(styleSel, "value");
+  let valueWrites = 0;
+  Object.defineProperty(styleSel, "value", {
+    configurable: true,
+    get() { return valDesc.get.call(this); },
+    set(v) { valueWrites += 1; valDesc.set.call(this, v); },
+  });
+
+  h.document.dispatchEvent({ type: "selectionchange" });
+  assert.equal(styleSel.value, "강조 A", "custom style remains selected after selectionchange");
+  assert.equal(valueWrites, 0, "selectionchange on unchanged custom style must not thrash pages-insp-style.value");
+});

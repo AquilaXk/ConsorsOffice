@@ -271,7 +271,7 @@ fn tally_dynamic(
     let min_r = spec.range.start.row().min(spec.range.end.row());
     let max_r = spec.range.start.row().max(spec.range.end.row());
     let min_c = spec.range.start.col().min(spec.range.end.col());
-    let first_row_idx = min_r.saturating_add(u32::from(spec.header));
+    let first_row_idx = min_r.checked_add(u32::from(spec.header));
 
     // Collect deduplicated columns we actually need to read per row.
     let mut needed_cols: Vec<usize> = spec
@@ -291,7 +291,10 @@ fn tally_dynamic(
         .iter()
         .filter_map(|&off| min_c.checked_add(off as u32))
         .collect();
-    let populated_rows = populated_rows_in_cols(cell_index, first_row_idx, max_r, &abs_needed_cols);
+    let populated_rows = match first_row_idx {
+        Some(start_r) => populated_rows_in_cols(cell_index, start_r, max_r, &abs_needed_cols),
+        None => Vec::new(),
+    };
 
     let (compiled_filters, filter_idx_by_col) = build_compiled_filters(&spec.filters, &slot_of);
 
@@ -608,11 +611,19 @@ impl WorkbookEngine {
                 if settled.outcome.timed_out {
                     return Err(PivotError::TimedOut);
                 }
-                if let Some(result) = settled.session.with_sheet_reader(sheet, |eng, read| {
-                    tally_dynamic(spec, max_cells, eng.cell_index(), deadline, |coord| {
-                        Ok(read(coord))
-                    })
-                }) {
+                if let Some(result) =
+                    settled
+                        .session
+                        .with_sheet_reader(sheet, deadline, |eng, read| {
+                            tally_dynamic(spec, max_cells, eng.cell_index(), deadline, |coord| {
+                                let (val, expired) = read(coord);
+                                if expired {
+                                    return Err(PivotError::TimedOut);
+                                }
+                                Ok(val)
+                            })
+                        })
+                {
                     return result;
                 }
             }
@@ -830,5 +841,21 @@ mod tests {
         );
         assert_eq!(out.row_totals, vec![vec![30.0], vec![30.0]]);
         assert_eq!(out.grand_totals, vec![60.0]);
+
+        // Single-row range with header=true produces an empty pivot (never treats header as data).
+        let header_only = DynamicPivotSpec {
+            range: CellRange::parse("A1:B1").unwrap(),
+            header: true,
+            row_fields: vec![0],
+            col_fields: vec![],
+            filter_fields: vec![],
+            value_fields: vec![(1, PivotAggregation::Sum)],
+            filters: vec![],
+        };
+        let empty_out = awb
+            .compute_dynamic_pivot_within("S", &header_only, 100_000, Duration::from_secs(5))
+            .unwrap();
+        assert!(empty_out.row_tuples.is_empty());
+        assert_eq!(empty_out.grand_totals, vec![0.0]);
     }
 }

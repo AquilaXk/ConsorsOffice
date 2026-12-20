@@ -324,11 +324,13 @@
     }
 
     function hasPrevCellSibling(cell) {
-      if (cell.previousElementSibling) return true;
-      let prev = cell.previousSibling;
+      let prev = cell.previousElementSibling || cell.previousSibling;
       while (prev) {
-        if (prev.nodeType === 1) return true;
-        prev = prev.previousSibling;
+        if (prev.nodeType === 1) {
+          const tag = String(prev.tagName || "").toUpperCase();
+          if (tag === "TD" || tag === "TH") return true;
+        }
+        prev = prev.previousElementSibling || prev.previousSibling;
       }
       return false;
     }
@@ -465,7 +467,7 @@
       root?.addEventListener("pointermove", (ev) => {
         if (!root.style) return;
         const nextCursor = !host.__CONSORSOFFICE_DOC_REVIEW_PANE__?.isEditingBlocked?.(root) && isOverColumnBorder(ev, root) ? "col-resize" : "";
-        if (nextCursor !== lastCursor) {
+        if (nextCursor !== lastCursor || (nextCursor && root.style.cursor !== nextCursor)) {
           lastCursor = nextCursor;
           root.style.cursor = nextCursor;
         }

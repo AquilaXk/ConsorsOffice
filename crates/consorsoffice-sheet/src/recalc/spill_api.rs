@@ -281,6 +281,30 @@ impl RecalcSession {
         res
     }
 
+    /// Invokes `f` with the settled sheet engine and a cell-value lookup closure backed directly
+    /// by the settled memo table (falling back to single-cell evaluation without cloning the sheet).
+    pub(crate) fn with_sheet_reader<R>(
+        &self,
+        sheet: &str,
+        f: impl FnOnce(
+            &crate::SheetEngine,
+            &mut dyn FnMut(PackedCellCoordinate) -> EvaluatedCellValue,
+        ) -> R,
+    ) -> Option<R> {
+        let idx = self.wb.find_sheet_index(sheet)?;
+        let engine = &self.wb.sheets()[idx];
+        let sid = engine.resolved_sheet_id();
+        let mut ctx = EvalContext::with_workbook(&self.wb, sid);
+        let mut read = |coord: PackedCellCoordinate| -> EvaluatedCellValue {
+            if let Some(v) = self.memo.get_at(sid, coord) {
+                return v.clone();
+            }
+            ctx.reset_steps();
+            engine.eval_coord_ctx(coord, &mut ctx, 0)
+        };
+        Some(f(engine, &mut read))
+    }
+
     /// The value of every populated cell of `sheet`, the cells arrays fill included.
     pub fn sheet_values(&self, sheet: &str) -> HashMap<PackedCellCoordinate, EvaluatedCellValue> {
         let Some(idx) = self.wb.find_sheet_index(sheet) else {

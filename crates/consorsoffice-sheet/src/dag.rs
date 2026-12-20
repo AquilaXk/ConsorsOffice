@@ -324,6 +324,27 @@ impl CellIndex {
         out
     }
 
+    /// Distinct populated row indices inside `[min_r..=max_r]` across the given column indices,
+    /// returned in ascending row order.
+    pub(crate) fn populated_rows_in_cols(&self, min_r: u32, max_r: u32, cols: &[u32]) -> Vec<u32> {
+        if min_r > max_r || cols.is_empty() || self.sorted_coords.is_empty() {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        for &col in cols {
+            if let Some(rows) = self.by_col.get(&col) {
+                let lo = rows.partition_point(|&r| r < min_r);
+                let hi = rows.partition_point(|&r| r <= max_r);
+                out.extend_from_slice(&rows[lo..hi]);
+            }
+        }
+        if cols.len() > 1 && out.len() > 1 {
+            out.sort_unstable();
+            out.dedup();
+        }
+        out
+    }
+
     /// Checks whether any populated cell or external spill cell exists inside `[min_r..=max_r, min_c..=max_c]`
     /// excluding `anchor`, with zero heap allocations.
     #[expect(

@@ -54,9 +54,9 @@ struct FieldCollector {
     slot: usize,
     filter_idx: Option<usize>,
     all_displays: Vec<String>,
-    all_canon: HashMap<String, u32>,
+    all_canon: FastMap<String, u32>,
     avail_displays: Vec<String>,
-    avail_canon: HashSet<String>,
+    avail_seen_bits: Vec<u64>,
     all_blank: bool,
     avail_blank: bool,
     blank_id: Option<u32>,
@@ -69,9 +69,9 @@ impl FieldCollector {
             slot,
             filter_idx,
             all_displays: Vec::new(),
-            all_canon: HashMap::new(),
+            all_canon: FastMap::default(),
             avail_displays: Vec::new(),
-            avail_canon: HashSet::new(),
+            avail_seen_bits: Vec::new(),
             all_blank: false,
             avail_blank: false,
             blank_id: None,
@@ -98,14 +98,20 @@ impl FieldCollector {
     }
 
     #[inline]
-    fn record_avail(&mut self, disp: &str, canon: &str) {
-        if disp.is_empty() {
+    fn record_avail_id(&mut self, id: u32, is_blank: bool) {
+        if is_blank {
             self.avail_blank = true;
             return;
         }
-        if !self.avail_canon.contains(canon) {
-            self.avail_canon.insert(canon.to_string());
-            self.avail_displays.push(disp.to_string());
+        let word_idx = (id as usize) >> 6;
+        let bit = 1u64 << (id & 63);
+        if word_idx >= self.avail_seen_bits.len() {
+            self.avail_seen_bits.resize(word_idx + 1, 0);
+        }
+        if (self.avail_seen_bits[word_idx] & bit) == 0 {
+            self.avail_seen_bits[word_idx] |= bit;
+            self.avail_displays
+                .push(self.all_displays[id as usize].clone());
         }
     }
 
@@ -224,11 +230,11 @@ fn build_compiled_filters(
 fn tally_dynamic(
     spec: &DynamicPivotSpec,
     max_cells: usize,
-    max_populated_row: Option<u32>,
+    cell_index: &crate::dag::CellIndex,
     deadline: Option<Instant>,
     mut value_at: impl FnMut(PackedCellCoordinate) -> Result<EvaluatedCellValue, PivotError>,
 ) -> Result<DynamicPivotSummary, PivotError> {
-    let (raw_row_count, col_count) = spec.range.dimensions();
+    let (_raw_row_count, col_count) = spec.range.dimensions();
     validate_spec(spec, col_count)?;
 
     let val_count = spec.value_fields.len();
@@ -239,12 +245,7 @@ fn tally_dynamic(
     let min_r = spec.range.start.row().min(spec.range.end.row());
     let max_r = spec.range.start.row().max(spec.range.end.row());
     let min_c = spec.range.start.col().min(spec.range.end.col());
-    let effective_row_count = match max_populated_row {
-        Some(pop_max) if pop_max >= min_r => ((pop_max.min(max_r) - min_r) as usize) + 1,
-        _ => 0,
-    };
-    let row_count = raw_row_count.min(effective_row_count);
-    let first_row = usize::from(spec.header);
+    let first_row_idx = min_r.saturating_add(u32::from(spec.header));
 
     // Collect deduplicated columns we actually need to read per row.
     let mut needed_cols: Vec<usize> = spec
@@ -259,6 +260,12 @@ fn tally_dynamic(
     needed_cols.sort_unstable();
     needed_cols.dedup();
     let slot_of = |col: usize| needed_cols.binary_search(&col).expect("needed col exists");
+
+    let abs_needed_cols: Vec<u32> = needed_cols
+        .iter()
+        .filter_map(|&off| min_c.checked_add(off as u32))
+        .collect();
+    let populated_rows = cell_index.populated_rows_in_cols(first_row_idx, max_r, &abs_needed_cols);
 
     let (compiled_filters, filter_idx_by_col) = build_compiled_filters(&spec.filters, &slot_of);
 
@@ -302,9 +309,30 @@ fn tally_dynamic(
         .map(|&(c, agg)| (slot_of(c), agg))
         .collect();
 
+    let mut val_slot_mask = 0u64;
+    let mut val_slot_extra: Vec<bool> = Vec::new();
+    for &(vs, _) in &val_slots {
+        if vs < 64 {
+            val_slot_mask |= 1u64 << vs;
+        } else {
+            if vs >= val_slot_extra.len() {
+                val_slot_extra.resize(vs + 1, false);
+            }
+            val_slot_extra[vs] = true;
+        }
+    }
+    let is_val_slot = |slot: usize| -> bool {
+        if slot < 64 {
+            (val_slot_mask & (1u64 << slot)) != 0
+        } else {
+            val_slot_extra.get(slot).copied().unwrap_or(false)
+        }
+    };
+
     let mut row_vals: Vec<EvaluatedCellValue> = vec![EvaluatedCellValue::Empty; needed_cols.len()];
     let mut row_keys: Vec<(String, String)> =
         vec![(String::new(), String::new()); needed_cols.len()];
+    let mut collector_ids: Vec<u32> = vec![0; collectors.len()];
     let mut row_ids_buf = [0u32; MAX_PIVOT_FIELDS];
     let mut col_ids_buf = [0u32; MAX_PIVOT_FIELDS];
 
@@ -318,13 +346,12 @@ fn tally_dynamic(
     let mut col_accs: Vec<PivotAccumulator> = Vec::new();
     let mut grand_accs: Vec<PivotAccumulator> = vec![PivotAccumulator::default(); val_count];
 
-    for r_off in first_row..row_count {
-        if (r_off as u32).is_multiple_of(CLOCK_ROWS)
+    for (iter_idx, &row_idx) in populated_rows.iter().enumerate() {
+        if (iter_idx as u32).is_multiple_of(CLOCK_ROWS)
             && deadline.is_some_and(|d| Instant::now() >= d)
         {
             return Err(PivotError::TimedOut);
         }
-        let row_idx = min_r + r_off as u32;
         let mut any_non_empty = false;
         for (slot, &col_off) in needed_cols.iter().enumerate() {
             let Ok(coord) = PackedCellCoordinate::new(row_idx, min_c + col_off as u32) else {
@@ -344,17 +371,16 @@ fn tally_dynamic(
         for (slot, need) in needs_key_norm.iter().enumerate() {
             if *need {
                 let v = std::mem::replace(&mut row_vals[slot], EvaluatedCellValue::Empty);
-                let is_val_col = val_slots.iter().any(|&(vs, _)| vs == slot);
-                if is_val_col {
+                if is_val_slot(slot) {
                     row_vals[slot] = v.clone();
                 }
                 row_keys[slot] = normalize_pivot_key(v);
             }
         }
 
-        for fc in &mut collectors {
+        for (ci, fc) in collectors.iter_mut().enumerate() {
             let (ref disp, ref canon) = row_keys[fc.slot];
-            fc.record_all(disp, canon);
+            collector_ids[ci] = fc.record_all(disp, canon);
         }
 
         let mut fail_count = 0usize;
@@ -376,10 +402,9 @@ fn tally_dynamic(
         }
 
         if fail_count <= 1 {
-            for fc in &mut collectors {
+            for (ci, fc) in collectors.iter_mut().enumerate() {
                 if fail_count == 0 || fc.filter_idx == Some(only_failed) {
-                    let (ref disp, ref canon) = row_keys[fc.slot];
-                    fc.record_avail(disp, canon);
+                    fc.record_avail_id(collector_ids[ci], row_keys[fc.slot].0.is_empty());
                 }
             }
         }
@@ -387,11 +412,9 @@ fn tally_dynamic(
             continue;
         }
 
-        // Intern row tuple (O(1) stack slice lookup on hits)
+        // Intern row tuple (O(1) stack slice lookup on hits, reusing cached collector IDs)
         for (k, &ci) in row_collector_indices.iter().enumerate() {
-            let fc = &mut collectors[ci];
-            let (ref disp, ref canon) = row_keys[fc.slot];
-            row_ids_buf[k] = fc.record_all(disp, canon);
+            row_ids_buf[k] = collector_ids[ci];
         }
         let r_slice = &row_ids_buf[..row_collector_indices.len()];
         let r_idx = if let Some(&existing) = row_map.get(r_slice) {
@@ -412,11 +435,9 @@ fn tally_dynamic(
             idx
         };
 
-        // Intern column tuple
+        // Intern column tuple (reusing cached collector IDs)
         for (k, &ci) in col_collector_indices.iter().enumerate() {
-            let fc = &mut collectors[ci];
-            let (ref disp, ref canon) = row_keys[fc.slot];
-            col_ids_buf[k] = fc.record_all(disp, canon);
+            col_ids_buf[k] = collector_ids[ci];
         }
         let c_slice = &col_ids_buf[..col_collector_indices.len()];
         let c_idx = if let Some(&existing) = col_map.get(c_slice) {
@@ -561,20 +582,18 @@ impl WorkbookEngine {
                 if settled.outcome.timed_out {
                     return Err(PivotError::TimedOut);
                 }
-                let values = settled.session.sheet_values(sheet);
-                let pop_max = values.keys().map(|c| c.row()).max();
-                return tally_dynamic(spec, max_cells, pop_max, deadline, |coord| {
-                    Ok(values
-                        .get(&coord)
-                        .cloned()
-                        .unwrap_or(EvaluatedCellValue::Empty))
-                });
+                if let Some(result) = settled.session.with_sheet_reader(sheet, |eng, read| {
+                    tally_dynamic(spec, max_cells, eng.cell_index(), deadline, |coord| {
+                        Ok(read(coord))
+                    })
+                }) {
+                    return result;
+                }
             }
         }
-        let pop_max = engine.raw_cells().keys().map(|c| c.row()).max();
         let mut ctx =
             EvalContext::with_workbook(self, engine.resolved_sheet_id()).with_time_limit(limit);
-        tally_dynamic(spec, max_cells, pop_max, deadline, |coord| {
+        tally_dynamic(spec, max_cells, engine.cell_index(), deadline, |coord| {
             ctx.reset_steps();
             let value = engine.eval_coord_ctx(coord, &mut ctx, 0);
             if ctx.expired() {
@@ -728,5 +747,62 @@ mod tests {
                 .unwrap_err(),
             PivotError::InvalidSpec
         );
+    }
+
+    #[test]
+    fn sparse_sheet_scans_only_populated_rows_and_handles_array_spills() {
+        let mut wb = sample_wb();
+        // Distant sentinel cell at Z500000 must not cause dense scanning of 500,000 empty rows.
+        wb.sheet_mut("S").unwrap().set_cell("Z500000", "1").unwrap();
+        let spec = DynamicPivotSpec {
+            range: CellRange::parse("A1:E500000").unwrap(),
+            header: true,
+            row_fields: vec![0],
+            col_fields: vec![1],
+            filter_fields: vec![],
+            value_fields: vec![(4, PivotAggregation::Sum)],
+            filters: vec![],
+        };
+        let eng = wb.sheet("S").unwrap();
+        let mut ctx = EvalContext::with_workbook(&wb, eng.resolved_sheet_id());
+        let mut eval_calls = 0usize;
+        let summary = tally_dynamic(&spec, 100_000, eng.cell_index(), None, |coord| {
+            eval_calls += 1;
+            ctx.reset_steps();
+            Ok(eng.eval_coord_ctx(coord, &mut ctx, 0))
+        })
+        .unwrap();
+        // 4 data rows * 3 needed cols = 12 cell lookups (not 500,000 * 3 = 1,500,000).
+        assert_eq!(eval_calls, 12);
+        assert_eq!(summary.grand_totals, vec![650.0]);
+
+        // Array formula spill cells inside pivot range are included via settled CellIndex without cloning.
+        let mut awb = WorkbookEngine::new();
+        let s = awb.add_sheet("S");
+        s.set_cell("A1", "Grp").unwrap();
+        s.set_cell("B1", "Val").unwrap();
+        s.set_cell("A2", "A").unwrap();
+        s.set_cell("A3", "A").unwrap();
+        s.set_cell("A4", "B").unwrap();
+        s.set_cell("B2", "=SEQUENCE(3,1,10,10)").unwrap();
+        s.set_cell("Z200000", "far").unwrap();
+        let aspec = DynamicPivotSpec {
+            range: CellRange::parse("A1:B200000").unwrap(),
+            header: true,
+            row_fields: vec![0],
+            col_fields: vec![],
+            filter_fields: vec![],
+            value_fields: vec![(1, PivotAggregation::Sum)],
+            filters: vec![],
+        };
+        let out = awb
+            .compute_dynamic_pivot_within("S", &aspec, 100_000, Duration::from_secs(5))
+            .unwrap();
+        assert_eq!(
+            out.row_tuples,
+            vec![vec!["A".to_string()], vec!["B".to_string()]]
+        );
+        assert_eq!(out.row_totals, vec![vec![30.0], vec![30.0]]);
+        assert_eq!(out.grand_totals, vec![60.0]);
     }
 }

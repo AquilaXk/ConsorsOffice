@@ -257,6 +257,8 @@
     const isPages = module === "PAGES";
     const printNav = root.querySelector('[data-backstage-action="print"]');
     if (printNav) printNav.textContent = isPages ? "프린트" : "인쇄";
+    const propNav = root.querySelector('[data-backstage-action="properties"]');
+    if (propNav) propNav.hidden = isPages;
     const title = $("eo-backstage-title");
     const titleText = { open: "열기", new: "새 문서", export: "내보내기", print: isPages ? "프린트" : "인쇄" }[action] || "열기";
     if (title) title.textContent = titleText;
@@ -277,7 +279,7 @@
     if (next === "save") return void runMenu('.md-item[data-studio-menu-cmd="studio-save"]', module);
     if (next === "save-as") return void runMenu('.md-item[data-studio-menu-cmd="studio-save-as"]', module);
     if (next === "properties") return void runMenu('.md-item[data-studio-menu-cmd="doc-properties"]', module);
-    if (next === "options") return void runMenu('.md-item[data-studio-menu-cmd="doc-options"]', module);
+    if (next === "options") return void runMenu('.md-item[data-studio-menu-cmd="doc-options"]', module === "PAGES" ? "DOC" : module);
     if (next === "new" || next === "open" || next === "export" || next === "print") {
       action = next;
       if (next === "open") filterOn = false;

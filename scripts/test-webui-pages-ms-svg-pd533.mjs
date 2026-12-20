@@ -88,11 +88,15 @@ test("Pages Document & Section sub-tabs wire facing pages, hyphenation, notes, h
   assert.equal(byId("pages-inspector").dataset.pagesSidebar, "document");
   assert.equal(byId("pages-document-sidebar").hidden, false);
 
-  // Facing pages -> binding = 1 in data-eo-page
+  // Facing pages -> binding = 1 in data-eo-page while preserving existing gutter
+  const core = h.host.__EASYOFFICE_DOC_PAGE_SETUP_CORE__;
+  const baseWithGutter = { width: 11906, height: 16838, top: 1134, bottom: 1134, left: 1134, right: 1134, header: 709, footer: 850, gutter: 284, binding: 0 };
+  core.applyToEditor(h.editor, baseWithGutter);
   changeChecked(byId("pages-doc-facing-pages"), true);
   await flushAsyncTurns(4);
-  const setup = h.host.__EASYOFFICE_DOC_PAGE_SETUP_CORE__.parse(h.editor.dataset.eoPage);
+  const setup = core.parse(h.editor.dataset.eoPage);
   assert.equal(setup.binding, 1, "facing pages writes duplex binding = 1");
+  assert.equal(setup.gutter, 284, "facing pages preserves existing gutter instead of zeroing it");
 
   // Hyphenation -> eoWordMeta.hyphenation.auto + data-eo-hyphenation="auto"
   changeChecked(byId("pages-doc-hyphenation"), true);
@@ -130,6 +134,22 @@ test("Pages Document & Section sub-tabs wire facing pages, hyphenation, notes, h
   const frame = h.host.__EASYOFFICE_SAVE_PAYLOAD__.collectPageFrame(h.editor);
   assert.equal(frame.firstPageDifferent, true);
   assert.equal(frame.evenOddDifferent, true);
+  const pf = h.host.__EASYOFFICE_CREATE_DOC_PAGE_FRAME__?.({ document: doc, env: h.host, getActiveModule: () => "DOC" });
+  if (pf) {
+    pf.attach(h.editor, null);
+    const ftr = doc.createElement("section");
+    ftr.className = "eo-page-frame";
+    ftr.dataset.eoHf = "firstFooter";
+    const fp = doc.createElement("p");
+    const fld = doc.createElement("span");
+    fld.className = "eo-page-field";
+    fld.dataset.eoField = "page";
+    fp.appendChild(fld);
+    ftr.appendChild(fp);
+    h.editor.appendChild(ftr);
+    const printed = pf.printCopy("footer", 1, 3);
+    assert.equal(printed?.textContent?.trim(), "5", "pageStart=5 offsets printed page number 1 to 5");
+  }
 });
 
 test("Pages Format sidebar style update propagates formatting and object tabs edit image/shape/table/chart properties", async () => {
@@ -208,16 +228,24 @@ test("Pages Format sidebar style update propagates formatting and object tabs ed
   await flushAsyncTurns(3);
   assert.equal(table.dataset.eoTableStriped, "1");
   assert.equal(table.dataset.eoTableRepeatHdr, "1");
+  assert.equal(table.dataset.eoHeaderRows, "1", "repeat header syncs real eoHeaderRows for save payload");
   assert.equal(td.style.verticalAlign, "bottom");
 
-  // Chart object tab: show title & labels
+  // Chart object tab: show title & labels re-render SVG with real data labels and title toggle
   const chart = doc.createElement("figure");
   chart.className = "eo-doc-chart";
   chart.dataset.eoChart = "column";
+  chart.dataset.eoChartTitle = "차트 제목";
+  chart.dataset.eoChartJson = JSON.stringify({
+    categories: ["1분기", "2분기"],
+    series: [{ name: "실적", values: [120, 185] }],
+  });
   const cap = doc.createElement("figcaption");
   cap.className = "eo-doc-chart-title";
   cap.textContent = "차트 제목";
+  const placeholderSvg = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
   chart.appendChild(cap);
+  chart.appendChild(placeholderSvg);
   h.editor.appendChild(chart);
   chart.dispatchEvent({ type: "click", target: chart, bubbles: true });
   await flushAsyncTurns(4);
@@ -227,4 +255,88 @@ test("Pages Format sidebar style update propagates formatting and object tabs ed
   assert.equal(chart.dataset.eoChartShowTitle, "0");
   assert.equal(cap.hidden, true);
   assert.equal(chart.dataset.eoChartLabels, "1");
+  assert.ok(chart.querySelector("svg .eo-chart-data-label"), "showDataLabels renders actual SVG data label elements");
+  assert.equal(chart.querySelector("svg .eo-chart-title"), null, "unchecking showTitle omits title from re-rendered SVG");
+});
+
+test("Pages custom style update propagates color & cleared bold with single Undo, and Review/Format/Backstage commands execute", async () => {
+  const h = await openPages([p("첫 스타일 문단"), p("둘째 스타일 문단")]);
+  const doc = h.document;
+  const byId = (id) => doc.getElementById(id);
+  const metaApi = h.host.__EASYOFFICE_SAVE_DOC_META__;
+  const runs = h.host.__EASYOFFICE_DOC_RUNS_CONTROLLER__;
+
+  // Seed a bold blue custom style applied to both paragraphs
+  h.editor.dataset.eoWordMeta = metaApi.packWordMeta({
+    styles: [{ name: "강조 본문", bold: true, color: "224488" }],
+  });
+  const [p1, p2] = h.editor.querySelectorAll("p");
+  for (const para of [p1, p2]) {
+    para.dataset.eoStyle = "강조 본문";
+    const r = rangeOf(para.firstChild, 0, para.firstChild, para.textContent.length);
+    h.host.__EASYOFFICE_DOC_RUNS__.applyFormat(h.editor, r, { bold: true, color: "224488" });
+  }
+  h.host.__EASYOFFICE_PAGES_UI__.syncInspectorValues();
+  await flushAsyncTurns(4);
+
+  // On p1, clear bold and change color to #CC0000, then click 업데이트
+  const r1 = rangeOf(p1.firstChild, 0, p1.firstChild, p1.textContent.length);
+  h.selection.removeAllRanges();
+  h.selection.addRange(r1);
+  doc.dispatchEvent({ type: "selectionchange" });
+  await flushAsyncTurns(4);
+  runs.applyPatch({ bold: false, color: "CC0000" });
+  await flushAsyncTurns(4);
+  byId("pages-insp-style").value = "강조 본문";
+  h.userClick(byId("btn-pages-insp-style-update"));
+  await flushAsyncTurns(4);
+
+  const afterStyle = metaApi.readWordMeta(h.editor.dataset.eoWordMeta).styles.find((s) => s.name === "강조 본문");
+  assert.equal(afterStyle.color, "CC0000", "style update saves hex color from queryFormat");
+  assert.equal(afterStyle.bold, undefined, "style update clears bold in custom style definition");
+  const p2Run = h.editor.querySelectorAll("p")[1].querySelector(".eo-run");
+  assert.equal(p2Run?.dataset?.eoColor, "CC0000", "style update propagates color to other paragraphs");
+  assert.equal(p2Run?.dataset?.eoBold, undefined, "style update clears bold on other paragraphs");
+
+  // Single Undo restores BOTH custom style definition and p2 formatting
+  h.userClick(byId("eo-quick-undo"));
+  await flushAsyncTurns(6);
+  const undoneStyle = metaApi.readWordMeta(h.editor.dataset.eoWordMeta).styles.find((s) => s.name === "강조 본문");
+  assert.equal(undoneStyle.bold, true, "single Undo restores custom style bold");
+  assert.equal(undoneStyle.color, "224488", "single Undo restores custom style color");
+  const p2UndoneRun = h.editor.querySelectorAll("p")[1].querySelector(".eo-run");
+  assert.equal(p2UndoneRun?.dataset?.eoBold, "true", "single Undo restores target paragraph bold");
+  assert.equal(p2UndoneRun?.dataset?.eoColor, "224488", "single Undo restores target paragraph color");
+
+  // Pages Review tab renders #doc-ribbon-markup-mode combo and applies doc-markup-all
+  h.userClick(doc.querySelector('.eo-ribbon-tab[data-ribbon-tab="review"]'));
+  await flushAsyncTurns(4);
+  const markupSel = byId("doc-ribbon-markup-mode");
+  assert.ok(markupSel, "Pages Review tab renders markup display combo");
+  changeVal(markupSel, "all");
+  await flushAsyncTurns(4);
+  assert.equal(h.editor.dataset.eoMarkupMode, "all");
+
+  // Format > 추가 > 단락 테두리 및 규칙 opens #doc-para-border-dialog in Pages mode
+  const liveP = h.editor.querySelector("p");
+  const liveRange = rangeOf(liveP.firstChild, 0, liveP.firstChild, liveP.textContent.length);
+  h.selection.removeAllRanges();
+  h.selection.addRange(liveRange);
+  doc.dispatchEvent({ type: "selectionchange" });
+  await flushAsyncTurns(4);
+  h.userClick(byId("btn-pages-insp-para-border"));
+  await flushAsyncTurns(4);
+  assert.equal(byId("doc-para-border-dialog").open, true, "format-borders opens paragraph border dialog in Pages");
+  byId("doc-para-border-dialog").close?.();
+  byId("doc-para-border-dialog").open = false;
+
+  // Pages File Backstage hides Word-only properties (PD-399) and opens options dialog
+  h.userClick(doc.querySelector('.eo-ribbon-tab[data-ribbon-tab="file"]'));
+  await flushAsyncTurns(4);
+  assert.equal(doc.querySelector('[data-backstage-action="properties"]')?.hidden, true, "Pages backstage hides Word-only properties item (PD-399)");
+  h.userClick(doc.querySelector('[data-backstage-action="options"]'));
+  await flushAsyncTurns(4);
+  assert.equal(byId("doc-options-dialog").open, true, "Pages backstage opens options dialog");
+  byId("doc-options-dialog").close?.();
+  byId("doc-options-dialog").open = false;
 });

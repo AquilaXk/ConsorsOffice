@@ -675,6 +675,32 @@ export const docSteps = [
     await page.evaluate(() => getSelection().selectAllChildren(document.querySelector("#doc-editor p")));
     await page.evaluate(() => document.querySelector('.md-item[data-studio-menu-cmd="text-case-small"]').click());
     assert.ok((await runsOf()).every((r) => (r.textFx & 2) !== 0), "작은 대문자");
+
+    // PD-531: real clicks on Pages ribbon hidden-proxy buttons, Review markup combo, and reading mode
+    await page.click('.eo-ribbon-tab[data-ribbon-tab="layout"]');
+    const beforePage = await page.evaluate(() => document.getElementById("doc-editor").dataset.eoPage || "");
+    await page.click('#eo-ribbon-tab-body .eo-ribbon-btn[data-eo-ribbon-target*="layout-margins"]');
+    await page.waitForFunction((prev) => (document.getElementById("doc-editor").dataset.eoPage || "") !== prev, beforePage, { timeout: 5000 });
+    await page.click('#eo-ribbon-tab-body .eo-ribbon-btn[data-eo-ribbon-target*="layout-columns"]');
+    await page.waitForFunction(() => Number(document.getElementById("doc-editor").style.columnCount || "1") >= 2, null, { timeout: 5000 });
+
+    await page.click('.eo-ribbon-tab[data-ribbon-tab="insert"]');
+    await page.click('#eo-ribbon-tab-body .eo-ribbon-btn[data-eo-ribbon-target*="mod-symbol"]');
+    await page.waitForFunction(() => Boolean(document.getElementById("symbol-picker-dialog")?.open), null, { timeout: 5000 });
+    await page.evaluate(() => document.getElementById("symbol-picker-dialog")?.close?.());
+
+    await page.click('.eo-ribbon-tab[data-ribbon-tab="review"]');
+    await page.waitForSelector("#doc-ribbon-markup-mode");
+    await page.selectOption("#doc-ribbon-markup-mode", "all");
+    assert.equal(await page.evaluate(() => document.getElementById("doc-editor").dataset.eoMarkupMode), "all", "Pages review markup combo applies doc-markup-all");
+    await page.click('#eo-ribbon-tab-body .eo-ribbon-btn[data-eo-ribbon-target*="comment-show"]');
+    assert.equal(await page.evaluate(() => !document.querySelector('#eo-ribbon-tab-body .eo-ribbon-btn[data-eo-ribbon-target*="comment-show"]').disabled), true, "Pages comment-show ribbon button stays enabled");
+
+    await page.click('.eo-ribbon-tab[data-ribbon-tab="view"]');
+    await page.click('#eo-ribbon-tab-body .eo-ribbon-btn[data-eo-ribbon-target*="view-reading"]');
+    await page.waitForFunction(() => Boolean(document.getElementById("app").dataset.docReading), null, { timeout: 5000 });
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(() => !document.getElementById("app").dataset.docReading, null, { timeout: 5000 });
   }],
 
   ["watermark stays clipped inside each page sheet, margin line numbers align in the gutter, and hyphenation enables CSS hyphens", async (page) => {

@@ -75,6 +75,10 @@
     const fileName = () => String(deps.getFileName?.() ?? "");
     const isFirstDiff = () => editor?.dataset.eoFirstPage === "true";
     const isEvenOddDiff = () => editor?.dataset.eoEvenOdd === "true";
+    const pageStartOf = () => {
+      const meta = host.__EASYOFFICE_SAVE_DOC_META__?.readWordMeta?.(editor?.dataset?.eoWordMeta);
+      return Number.isInteger(meta?.pageStart) && meta.pageStart >= 1 ? meta.pageStart : 1;
+    };
 
     function scopeLabel(kind) {
       const v = variantOf(kind);
@@ -188,8 +192,9 @@
       const section = sheetSection(band, Math.max(0, (Number(pageNumber) || 1) - 1), -1);
       if (!section || !hasNodeContent(section)) return null;
       const copy = copyOf(section, band);
+      const displayPage = (Number(pageNumber) || 1) + (pageStartOf() - 1);
       for (const field of copy.querySelectorAll("." + FIELD_CLASS)) {
-        const text = field.dataset.eoField === "pages" ? total : field.dataset.eoField === "filename" ? fileName() : pageNumber;
+        const text = field.dataset.eoField === "pages" ? total : field.dataset.eoField === "filename" ? fileName() : displayPage;
         field.parentNode.insertBefore(document.createTextNode(String(text)), field);
         field.parentNode.removeChild(field);
       }
@@ -216,6 +221,7 @@
       const anyFooter = Array.from({ length: pageCount }, (_, idx) => sheetSection("footer", idx, editIdx)).find(Boolean) ?? null;
       const sections = [anyHeader, anyFooter];
       const pitch = Number(pages?.geometry?.()?.pitch) || 0;
+      const startPage = pageStartOf();
       const key = [
         allSections.map((s) => (s ? (s.dataset.eoHfZones || "") + ":" + s.innerHTML : "")).join("\u0001"),
         editing,
@@ -226,14 +232,15 @@
         editor.dataset.eoPage,
         editor.dataset.eoFirstPage,
         editor.dataset.eoEvenOdd,
+        startPage,
       ].join("|");
       [["data-hf-header", anyHeader], ["data-hf-footer", anyFooter]].forEach(([name, section]) => {
         if (!section) layer.removeAttribute(name);
         else if (!layer.hasAttribute(name)) layer.setAttribute(name, "");
       });
-      const counters = "eo-page 0 eo-total " + sheets;
+      const counters = "eo-page " + (startPage - 1) + " eo-total " + sheets;
       if (layer.style.getPropertyValue("counter-reset") !== counters) layer.style.setProperty("counter-reset", counters);
-      const previewPage = editing ? (variantOf(editing) === "even" ? Math.max(2, editIdx + 1) : editIdx + 1) : 1;
+      const previewPage = (editing ? (variantOf(editing) === "even" ? Math.max(2, editIdx + 1) : editIdx + 1) : 1) + (startPage - 1);
       setVar("counter-reset", editing ? "hf-edit-page " + previewPage + " hf-edit-total " + pageCount : null);
       setVar("--hf-edit-sheet-y", editing && editIdx > 0 && pitch > 0 ? Math.round(editIdx * pitch * 100) / 100 + "px" : null);
       if (key === paintedKey && sheets > 0) return;

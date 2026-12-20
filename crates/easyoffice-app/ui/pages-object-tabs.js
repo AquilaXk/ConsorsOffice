@@ -113,7 +113,7 @@
     }
 
     function syncObjectTabs(autoSwitch = false, clickTarget = null) {
-      const { kind, img, shape, chart } = activeSelectionTargets(clickTarget);
+      const { kind, img, shape, table, chart } = activeSelectionTargets(clickTarget);
       const ctxKey = kind || (isTocContext(clickTarget) ? "toc" : "text");
       syncContextTabs?.(CONTEXT_TABS[ctxKey] || CONTEXT_TABS.text);
       if (autoSwitch && kind && kind !== lastAutoKind) {
@@ -191,12 +191,13 @@
         if (shRot && doc.activeElement !== shRot) shRot.value = String(Number(ds.eoShapeRotate || 0));
       }
 
-      const { table } = activeSelectionTargets(clickTarget);
       if (table) {
         const st = byId("pages-obj-table-striped");
         if (st && doc.activeElement !== st) st.checked = table.dataset?.eoTableStriped === "1";
         const rh = byId("pages-obj-table-repeat-hdr");
-        if (rh && doc.activeElement !== rh) rh.checked = table.dataset?.eoTableRepeatHdr === "1";
+        if (rh && doc.activeElement !== rh) {
+          rh.checked = Boolean(table.dataset?.eoHeaderRows || table.dataset?.eoTableRepeatHdr === "1");
+        }
       }
 
       const chType = byId("pages-obj-chart-type");
@@ -343,12 +344,21 @@
       const rawLeg = String(byId("pages-obj-chart-legend")?.value || "bottom");
       const legend = ALLOWED_LEGENDS.has(rawLeg) ? rawLeg : "bottom";
       const title = String(byId("pages-obj-chart-title")?.value || "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, MAX_TITLE_CHARS);
+      const showTitleEl = byId("pages-obj-chart-show-title");
+      const showTitle = showTitleEl ? Boolean(showTitleEl.checked) : chart.dataset.eoChartShowTitle !== "0";
+      const showLabelsEl = byId("pages-obj-chart-show-labels");
+      const showDataLabels = showLabelsEl ? Boolean(showLabelsEl.checked) : chart.dataset.eoChartLabels === "1";
       const mutate = () => {
         chart.dataset.eoChart = chartType;
         chart.dataset.eoChartLegend = legend;
         chart.dataset.eoChartTitle = title;
+        chart.dataset.eoChartShowTitle = showTitle ? "1" : "0";
+        chart.dataset.eoChartLabels = showDataLabels ? "1" : "0";
         const heading = chart.querySelector?.(".eo-doc-chart-title");
-        if (heading) heading.textContent = title;
+        if (heading) {
+          heading.textContent = title;
+          heading.hidden = !showTitle;
+        }
         let parsed = null;
         try {
           parsed = JSON.parse(chart.dataset.eoChartJson || "null");
@@ -386,8 +396,9 @@
             sheetDataStore: { DocChart: map },
             chart: {
               chartType,
-              title,
+              title: showTitle ? title : "",
               legend,
+              showDataLabels,
               dataRange: "A1:" + utils.colIndexToLetters(parsed.series.length) + (parsed.categories.length + 1),
             },
             width: 460,
@@ -518,7 +529,12 @@
         const runs = runsOf();
         if (!table) return;
         const on = Boolean(ev.target.checked);
-        const mutate = () => { table.dataset.eoTableRepeatHdr = on ? "1" : "0"; return { changed: true }; };
+        const mutate = () => {
+          table.dataset.eoTableRepeatHdr = on ? "1" : "0";
+          if (on) table.dataset.eoHeaderRows = table.dataset.eoHeaderRows || "1";
+          else delete table.dataset.eoHeaderRows;
+          return { changed: true };
+        };
         if (runs?.withUndo) runs.withUndo(mutate);
         else mutate();
       });
@@ -537,34 +553,9 @@
           else mutate();
         });
       }
-      for (const id of ["pages-obj-chart-type", "pages-obj-chart-title", "pages-obj-chart-legend"]) {
+      for (const id of ["pages-obj-chart-type", "pages-obj-chart-title", "pages-obj-chart-legend", "pages-obj-chart-show-title", "pages-obj-chart-show-labels"]) {
         byId(id)?.addEventListener("change", applyChartProps);
       }
-      byId("pages-obj-chart-show-title")?.addEventListener("change", (ev) => {
-        if (guardEdit()) return;
-        const { chart } = activeSelectionTargets();
-        const runs = runsOf();
-        if (!chart) return;
-        const show = Boolean(ev.target.checked);
-        const mutate = () => {
-          chart.dataset.eoChartShowTitle = show ? "1" : "0";
-          const heading = chart.querySelector?.(".eo-doc-chart-title");
-          if (heading) heading.hidden = !show;
-          return { changed: true };
-        };
-        if (runs?.withUndo) runs.withUndo(mutate);
-        else mutate();
-      });
-      byId("pages-obj-chart-show-labels")?.addEventListener("change", (ev) => {
-        if (guardEdit()) return;
-        const { chart } = activeSelectionTargets();
-        const runs = runsOf();
-        if (!chart) return;
-        const show = Boolean(ev.target.checked);
-        const mutate = () => { chart.dataset.eoChartLabels = show ? "1" : "0"; return { changed: true }; };
-        if (runs?.withUndo) runs.withUndo(mutate);
-        else mutate();
-      });
       byId("btn-pages-obj-chart-edit")?.addEventListener("click", () => {
         const { chart } = activeSelectionTargets();
         if (chart) chart.dispatchEvent(new host.Event("dblclick", { bubbles: true }));

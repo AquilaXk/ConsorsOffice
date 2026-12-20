@@ -1274,7 +1274,8 @@ body:has(> #app[data-eo-ribbon-chrome="true"]:not([data-eo-ribbon-collapsed="tru
 .pages-insp-mode-btn[aria-pressed="true"] { background: var(--ui-selected); border-color: var(--accent-strong); color: var(--accent-strong); font-weight: 600; }
 :root[data-theme-effective="dark"] .pages-insp-mode-btn[aria-pressed="true"] { color: var(--ui-text); }
 table[data-eo-table-striped="1"] tbody tr:nth-child(even) td { background: var(--ui-bg-light); }
-table[data-eo-table-repeat-hdr="1"] thead { display: table-header-group; }
+table[data-eo-table-repeat-hdr="1"] thead,
+table[data-eo-header-rows] thead { display: table-header-group; }
 .pages-insp-row:has(> .dialog-btn ~ .dialog-btn) { flex-wrap: wrap; }
 .pages-insp-row .custom-select { flex: 1 1 auto; min-width: 0; }
 .pages-insp-row .dialog-text-input { flex: 1 1 auto; min-width: 0; width: 100%; height: var(--control-height-sm); padding: 0 var(--control-padding-x); border: var(--control-border-width) solid var(--color-border); border-radius: var(--control-radius); background: var(--color-surface); color: var(--color-text); font-size: var(--control-font-size); box-sizing: border-box; }

@@ -543,6 +543,7 @@
         const runs = deps.getDocRuns?.();
         const styleName = byId("pages-insp-style")?.value || "표준";
         const fb = byId("status-command-feedback");
+        if (host.__EASYOFFICE_DOC_REVIEW_PANE__?.guardEditing?.(doc, editor)) return;
         const block = selectedBlocks()[0];
         if (!editor || !runs || !block) {
           if (fb) fb.textContent = "업데이트할 단락 안에 커서를 놓으세요";
@@ -552,24 +553,36 @@
         const stylesApi = host.__EASYOFFICE_DOC_STYLES__;
         const metaApi = host.__EASYOFFICE_SAVE_DOC_META__;
         const docRunsLib = host.__EASYOFFICE_DOC_RUNS__;
+        const MIXED = docRunsLib?.MIXED || "mixed";
         const allCustom = stylesApi?.stylesOf?.(editor) ?? [];
         const customIdx = allCustom.findIndex((s) => s.name === styleName);
         const align = block.style?.textAlign || "";
         const patch = {};
-        if (state.font) patch.font = state.font;
+        if (typeof state.font === "string" && state.font && state.font !== MIXED) patch.font = state.font;
         if (Number.isInteger(state.size) && state.size > 0) patch.size = state.size;
-        if (state.bold) patch.bold = true;
-        if (state.italic) patch.italic = true;
-        if (state.underline) patch.underline = true;
-        if (typeof state.color === "string" && /^#[0-9a-f]{6}$/i.test(state.color)) patch.color = state.color;
+        if (state.bold === true) patch.bold = true;
+        else if (state.bold === false) patch.bold = false;
+        if (state.italic === true) patch.italic = true;
+        else if (state.italic === false) patch.italic = false;
+        if (state.underline === true) patch.underline = true;
+        else if (state.underline === false) patch.underline = false;
+        if (state.strike === true) patch.strike = true;
+        else if (state.strike === false) patch.strike = false;
+        const normColor = state.color && state.color !== MIXED ? docRunsLib?.normalizeColor?.(state.color) : null;
+        if (normColor) patch.color = normColor;
+        else if (state.color !== MIXED) patch.color = null;
         if (customIdx >= 0 && metaApi?.readWordMeta && metaApi?.packWordMeta) {
           const nextDef = { ...allCustom[customIdx] };
           if (patch.font) nextDef.font = patch.font;
           if (patch.size) nextDef.sizeHalfPt = patch.size;
-          nextDef.bold = Boolean(patch.bold);
-          nextDef.italic = Boolean(patch.italic);
-          nextDef.underline = Boolean(patch.underline);
-          if (patch.color) nextDef.color = patch.color.slice(1).toUpperCase();
+          if (patch.bold === true) nextDef.bold = true;
+          else if (patch.bold === false) delete nextDef.bold;
+          if (patch.italic === true) nextDef.italic = true;
+          else if (patch.italic === false) delete nextDef.italic;
+          if (patch.underline === true) nextDef.underline = true;
+          else if (patch.underline === false) delete nextDef.underline;
+          if (normColor) nextDef.color = normColor;
+          else if (patch.color === null) delete nextDef.color;
           if (["left", "center", "right", "justify"].includes(align)) nextDef.align = align;
           const nextAll = allCustom.map((s, i) => (i === customIdx ? nextDef : s));
           runs.withUndo(() => {
@@ -580,6 +593,7 @@
             const targets = Array.from(editor.querySelectorAll("[data-eo-style]")).filter((el) => el.dataset.eoStyle === styleName);
             for (const t of targets) {
               if (nextDef.align) t.style.textAlign = nextDef.align;
+              if (block.style?.lineHeight) t.style.lineHeight = block.style.lineHeight;
               if (docRunsLib?.applyFormat && Object.keys(patch).length > 0 && t.textContent !== "") {
                 const r = doc.createRange();
                 r.setStart(t, 0);

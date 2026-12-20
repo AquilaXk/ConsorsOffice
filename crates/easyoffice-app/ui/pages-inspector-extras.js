@@ -117,7 +117,7 @@
       if (!editor || !core) return false;
       const next = { ...currentPageSetup() };
       mutator(next, core);
-      next.gutter = 0;
+      next.gutter = next.gutter ?? 0;
       next.header = Math.min(next.header ?? 0, next.top);
       next.footer = Math.min(next.footer ?? 0, next.bottom);
       const err = core.violation(next, "DOC", true);
@@ -616,6 +616,7 @@
           if (n > 0) meta.pageStart = n;
           else delete meta.pageStart;
         });
+        deps.getPageFrame?.()?.sync?.();
       });
     }
 

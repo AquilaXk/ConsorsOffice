@@ -829,6 +829,73 @@ fn charts_footnotes_endnotes_and_comments_roundtrip_with_honest_loss() {
             formats: 1
         }
     );
+    let (mixed_back, _) = read_back(&write(&mixed_doc));
+    let mixed_text: String = mixed_back
+        .blocks
+        .iter()
+        .filter_map(|b| match b {
+            RichBlock::Paragraph(p) => Some(p.plain_text()),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(mixed_text.contains("참고 각주 설명"), "{mixed_text}");
+    assert!(mixed_text.contains("혼합 미주"), "{mixed_text}");
+
+    // Unreferenced notes, duplicate note_refs, and multiline comments never fail verify_written.
+    let mut edge_doc = doc(vec![
+        RichBlock::Paragraph(para(vec![
+            run("첫 참조"),
+            RichRun {
+                note_ref: Some((RichNoteKind::Footnote, 1)),
+                ..RichRun::default()
+            },
+        ])),
+        RichBlock::Paragraph(para(vec![
+            run("중복 참조"),
+            RichRun {
+                note_ref: Some((RichNoteKind::Footnote, 1)),
+                ..RichRun::default()
+            },
+        ])),
+    ]);
+    edge_doc.notes.push(RichNote {
+        id: 1,
+        kind: RichNoteKind::Footnote,
+        text: "공유 각주".to_string(),
+    });
+    edge_doc.notes.push(RichNote {
+        id: 99,
+        kind: RichNoteKind::Endnote,
+        text: "미참조 미주".to_string(),
+    });
+    edge_doc.comments.push(RichComment {
+        id: 10,
+        author: "작성자".to_string(),
+        date: String::new(),
+        text: "첫 줄\n둘째 줄".to_string(),
+    });
+    assert_eq!(
+        pages_write_loss(&edge_doc),
+        PagesWriteLoss {
+            elements: 1,
+            formats: 0
+        }
+    );
+    let (edge_back, _) = read_back(&write(&edge_doc));
+    let edge_text: String = edge_back
+        .blocks
+        .iter()
+        .filter_map(|b| match b {
+            RichBlock::Paragraph(p) => Some(p.plain_text()),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(edge_text.contains("1 공유 각주"), "{edge_text}");
+    assert!(edge_text.contains("2 공유 각주"), "{edge_text}");
+    assert!(!edge_text.contains("미참조 미주"), "{edge_text}");
+    assert!(edge_text.contains("첫 줄 둘째 줄"), "{edge_text}");
 
     // Invalid chart (no categories/series) falls back to title text and counts 1 lost element.
     let mut invalid_chart = chart;

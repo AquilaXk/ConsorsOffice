@@ -11,7 +11,7 @@
 //! (454-594행)와 "The paragraph-style table has an entry for every paragraph"(728-770행),
 //! `src/create.rs` 의 `body_storage`(1058-1088행), `src/drawable.rs`, `src/text.rs`.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use super::package::Blueprint;
 use super::styles::{default_half_points, CharLook, ListLook, ParaLook, Styles};
@@ -20,7 +20,7 @@ use super::wire::{bytes, double, float, msg, reference, string, varint, Fld};
 use crate::pages_schema::{chart, drawable, footnote, geometry, hyperlink, image, storage, ty};
 use crate::rich_doc_chart::RichDocChart;
 use crate::rich_image::check_document_images;
-use crate::rich_notes::{collect_note_ordinals, is_deleted_run};
+use crate::rich_notes::{is_deleted_run, MAX_NOTES_PER_DOCUMENT};
 use crate::rich_table::safe_cell_link_url;
 use crate::sheet_chart::ChartKind;
 use crate::{
@@ -494,7 +494,45 @@ fn write_comment_highlight(bp: &mut Blueprint, text: &str) -> Result<u64, Consor
     bp.add(doc_comp, ty::HIGHLIGHT, &[reference(1, text_obj)])
 }
 
-/// Writes the body storage into the `Document` component under `body_id` and returns `body_id`.
+/// Notes anchored by non-deleted runs in `doc.body_blocks()` in exact mark emission order, plus
+/// the count of validated notes in `doc.notes` that have no body anchor (and therefore cannot be
+/// written to `.pages`).
+pub(super) fn body_anchored_notes(doc: &RichDocument) -> (Vec<RichNote>, usize) {
+    let notes = doc.validated_notes();
+    let by_key: HashMap<(crate::RichNoteKind, u32), &RichNote> =
+        notes.iter().map(|n| ((n.kind, n.id), n)).collect();
+    let mut emitted: Vec<RichNote> = Vec::new();
+    let mut referenced_keys: HashSet<(crate::RichNoteKind, u32)> = HashSet::new();
+    for block in doc.body_blocks() {
+        let RichBlock::Paragraph(p) = block else {
+            continue;
+        };
+        for run in &p.runs {
+            if is_deleted_run(run) {
+                continue;
+            }
+            if let Some(key) = run.note_ref {
+                if emitted.len() < MAX_NOTES_PER_DOCUMENT {
+                    referenced_keys.insert(key);
+                    let text = by_key.get(&key).map_or(String::new(), |n| n.text.clone());
+                    emitted.push(RichNote {
+                        id: key.1,
+                        kind: key.0,
+                        text,
+                    });
+                }
+            }
+        }
+    }
+    let unreferenced = notes
+        .iter()
+        .filter(|n| !referenced_keys.contains(&(n.kind, n.id)))
+        .count();
+    (emitted, unreferenced)
+}
+
+/// Writes the body storage into the `Document` component under `body_id` and returns `body_id`,
+/// the notes emitted in mark order, and the comments emitted in anchor order.
 pub(super) fn write_body<'a>(
     bp: &mut Blueprint,
     styles: &mut Styles,
@@ -502,16 +540,18 @@ pub(super) fn write_body<'a>(
     body_id: u64,
     body_width_pt: f32,
     section_id: Option<u64>,
-) -> Result<(u64, Vec<String>), ConsorsOfficeError> {
+) -> Result<(u64, Vec<RichNote>, Vec<String>), ConsorsOfficeError> {
     check_document_images(doc)?;
-    let (notes, _ordinals) = collect_note_ordinals(doc);
-    let note_by_key: HashMap<(crate::RichNoteKind, u32), &RichNote> =
-        notes.iter().map(|(n, _)| ((n.kind, n.id), n)).collect();
+    let validated_notes = doc.validated_notes();
+    let note_by_key: HashMap<(crate::RichNoteKind, u32), &RichNote> = validated_notes
+        .iter()
+        .map(|n| ((n.kind, n.id), n))
+        .collect();
     let comments = doc.validated_comments();
     let comment_by_id: HashMap<u32, String> = comments
         .iter()
         .filter_map(|c| {
-            let trimmed = clean(&c.text).trim().to_string();
+            let trimmed = clean(&c.text.replace('\n', " ")).trim().to_string();
             (!trimmed.is_empty()).then_some((c.id, trimmed))
         })
         .collect();
@@ -527,6 +567,7 @@ pub(super) fn write_body<'a>(
     let mut attachment_entries: Vec<Fld> = Vec::new();
     let mut smartfield_entries: Vec<Fld> = Vec::new();
     let mut footnote_entries: Vec<Fld> = Vec::new();
+    let mut written_notes: Vec<RichNote> = Vec::new();
     let mut comment_anchors: Vec<(u64, u64, String)> = Vec::new();
     let mut used_comment_offsets: BTreeSet<u64> = BTreeSet::new();
     let mut anchored_comment_ids: BTreeSet<u32> = BTreeSet::new();
@@ -618,7 +659,7 @@ pub(super) fn write_body<'a>(
                         }
                     }
                     if let Some(key) = run.note_ref {
-                        if let Some(note) = note_by_key.get(&key) {
+                        if written_notes.len() < MAX_NOTES_PER_DOCUMENT {
                             if footnote_entries.len() >= MAX_MARK_ENTRIES {
                                 return Err(ConsorsOfficeError::ResourceBudgetExceeded(
                                     "Pages 쓰기: 각주 수가 열기 한도를 넘었습니다".to_string(),
@@ -629,8 +670,16 @@ pub(super) fn write_body<'a>(
                                 character_entries.push((offset, None));
                                 current_char = None;
                             }
-                            let fn_att_id = write_footnote_attachment(bp, styles, note)?;
+                            let note = RichNote {
+                                id: key.1,
+                                kind: key.0,
+                                text: note_by_key
+                                    .get(&key)
+                                    .map_or(String::new(), |n| n.text.clone()),
+                            };
+                            let fn_att_id = write_footnote_attachment(bp, styles, &note)?;
                             footnote_entries.push(entry(offset, Some(fn_att_id)));
+                            written_notes.push(note);
                             text.push(storage::FOOTNOTE_MARK_CHAR);
                             offset += 1;
                         }
@@ -902,7 +951,7 @@ pub(super) fn write_body<'a>(
     fields.push(zero_entry(24));
 
     bp.put(doc_comp, body_id, TYPE_STORAGE, &fields)?;
-    Ok((body_id, ordered_comments))
+    Ok((body_id, written_notes, ordered_comments))
 }
 
 #[cfg(test)]

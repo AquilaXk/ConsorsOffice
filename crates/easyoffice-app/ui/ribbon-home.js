@@ -429,8 +429,8 @@
         item.addEventListener("click", () => { close(); setSpacing(twips); });
         menu.appendChild(item);
       }
-      const font = menuItemRow("글꼴…");
-      font.addEventListener("click", () => { close(); clickMenu('.md-item[data-kinds="DOC"][data-studio-menu-cmd="font-dialog"]'); });
+      const font = menuItemRow(currentModule === "PAGES" ? "서체 윈도우…" : "글꼴…");
+      font.addEventListener("click", () => { close(); clickMenu('.md-item[data-studio-menu-cmd="font-dialog"]'); });
       menu.appendChild(font);
     });
     paraBottom.appendChild(charSpacingBtn);
@@ -465,7 +465,7 @@
         form.appendChild(row);
         menu.appendChild(form);
         const dialog = menuItemRow("단락…");
-        dialog.addEventListener("click", () => { close(); clickMenu('.md-item[data-kinds="DOC"][data-studio-menu-cmd="para-dialog"]'); });
+        dialog.addEventListener("click", () => { close(); clickMenu('.md-item[data-studio-menu-cmd="para-dialog"]'); });
         menu.appendChild(dialog);
       });
       return btn;

@@ -11,19 +11,23 @@
 
   const PAGES_COMMANDS = new Set([
     "insert-datetime", "insert-bookmark", "insert-textbox", "layout-watermark", "home-highlight", "text-case-none", "text-case-all", "text-case-small", "text-case-title",
-    "text-case-upper", "text-case-lower",
+    "text-case-upper", "text-case-lower", "text-case-sentence", "text-case-toggle",
+    "format-painter", "format-paste", "format-clear", "format-text-effects", "format-borders", "para-dialog", "para-multilevel-list",
     "image-wrap-inline", "image-wrap-square", "image-wrap-topBottom", "image-wrap-top-bottom", "image-wrap-behind", "image-wrap-front",
     "image-crop", "image-rotate-right", "image-rotate-left", "image-flip-h", "image-flip-v", "image-rotate-free", "image-mask-edit", "image-mask-remove", "image-original-size",
     "image-mask-shape", "image-mask-selection",
     "doc-obj-front", "doc-obj-forward", "doc-obj-backward", "doc-obj-back", "doc-obj-select-pane",
     "doc-obj-align-left", "doc-obj-align-center", "doc-obj-align-right", "doc-obj-align-top", "doc-obj-align-middle", "doc-obj-align-bottom",
     "doc-obj-dist-h", "doc-obj-dist-v", "doc-obj-group", "doc-obj-ungroup", "doc-obj-regroup", "doc-obj-lock",
-    "pages-layout-view", "format-styles", "para-border", "format-textbox",
+    "pages-layout-view", "format-styles", "format-textbox",
     "section-break-next-page", "view-page-thumbnails", "view-pages-toc", "pages-template-save", "doc-template-new",
     "pages-toc-doc", "pages-toc-section", "pages-toc-next",
     "view-reading", "view-fullscreen", "view-multipage", "insert-caption",
+    "doc-markup-all", "doc-markup-simple", "doc-markup-none", "doc-markup-original",
+    "doc-options", "table-header-repeat",
     "paste-text-only", "edit-delete", "edit-select-all",
-    "para-tabs", "layout-columns-dialog", "insert-dropcap-none", "insert-dropcap-drop", "insert-dropcap-margin", "insert-dropcap-options",
+    "para-tabs", "layout-columns-1", "layout-columns-2", "layout-columns-3", "layout-columns-left", "layout-columns-right", "layout-columns-dialog", "layout-column-break",
+    "insert-dropcap-none", "insert-dropcap-drop", "insert-dropcap-margin", "insert-dropcap-options",
   ]);
   const ALLOW_WHEN_RESTRICTED = new Set([
     "doc-restrict-editing", "doc-review-pane-toggle", "doc-review-pane-horizontal",

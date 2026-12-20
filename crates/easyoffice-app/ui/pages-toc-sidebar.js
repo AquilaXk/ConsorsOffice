@@ -367,7 +367,7 @@
     byId(doc, "btn-pages-insp-para-border")?.addEventListener("click", () => {
       const editor = byId(doc, "doc-editor");
       const runs = host.__EASYOFFICE_DOC_RUNS_CONTROLLER__ || host.__EASYOFFICE_DOC_RUNS_UI__;
-      if (editor && runs) host.__EASYOFFICE_DOC_WORD_COMMANDS__?.run?.("para-border", { module: "DOC", document: doc, editor, runs });
+      if (editor && runs) host.__EASYOFFICE_DOC_WORD_COMMANDS__?.run?.("format-borders", { module: "DOC", document: doc, editor, runs });
     });
     for (const [id, dataKey, val, styleFn] of PAGINATION_CONTROLS) {
       byId(doc, id)?.addEventListener("change", (ev) => {

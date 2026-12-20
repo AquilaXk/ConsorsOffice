@@ -147,19 +147,24 @@ pub fn pages_write_loss(doc: &RichDocument) -> PagesWriteLoss {
                 + p.runs.iter().filter(|r| body::run_loses_format(r)).count();
         }
     }
-    let (notes, _) = crate::rich_notes::collect_note_ordinals(doc);
-    let has_footnotes = notes.iter().any(|(n, _)| n.kind == RichNoteKind::Footnote);
-    let endnote_count = notes
+    let (emitted_notes, unreferenced_notes) = body::body_anchored_notes(doc);
+    let has_footnotes = emitted_notes
         .iter()
-        .filter(|(n, _)| n.kind == RichNoteKind::Endnote)
+        .any(|n| n.kind == RichNoteKind::Footnote);
+    let endnote_count = emitted_notes
+        .iter()
+        .filter(|n| n.kind == RichNoteKind::Endnote)
         .count();
-    loss.elements += doc
-        .body_blocks()
-        .filter_map(|b| match b {
-            RichBlock::Paragraph(p) => Some(p.runs.iter().filter(|r| r.revision.is_some()).count()),
-            _ => None,
-        })
-        .sum::<usize>();
+    loss.elements += unreferenced_notes
+        + doc
+            .body_blocks()
+            .filter_map(|b| match b {
+                RichBlock::Paragraph(p) => {
+                    Some(p.runs.iter().filter(|r| r.revision.is_some()).count())
+                }
+                _ => None,
+            })
+            .sum::<usize>();
     // Pages supports one document-wide note kind (`NOTE_KIND`: footnotes or endnotes), so mixed
     // documents report the converted endnotes honestly while pure footnote/endnote docs have 0 loss.
     loss.formats += if has_footnotes { endnote_count } else { 0 } + usize::from(doc.track_changes);
@@ -176,10 +181,12 @@ enum ExpectedBlock {
 fn expected_blocks(
     doc: &RichDocument,
     endnotes_only: bool,
+    written_notes: &[crate::RichNote],
     ordered_comments: &[String],
 ) -> Vec<ExpectedBlock> {
-    let (notes, ordinals) = crate::rich_notes::collect_note_ordinals(doc);
-    let mut out = Vec::with_capacity(doc.blocks.len() + notes.len() + ordered_comments.len() + 2);
+    let mut out =
+        Vec::with_capacity(doc.blocks.len() + written_notes.len() + ordered_comments.len() + 2);
+    let mut next_note_ord = 0usize;
     for block in doc.body_blocks() {
         match block {
             RichBlock::Paragraph(p) => {
@@ -188,10 +195,11 @@ fn expected_blocks(
                     .iter()
                     .filter(|r| !crate::rich_notes::is_deleted_run(r))
                     .map(|r| match r.note_ref {
-                        Some(key) => ordinals
-                            .get(&key)
-                            .copied()
-                            .map_or_else(String::new, |ord| ord.to_string()),
+                        Some(_) if next_note_ord < written_notes.len() => {
+                            next_note_ord += 1;
+                            next_note_ord.to_string()
+                        }
+                        Some(_) => String::new(),
                         None => body::clean(&r.text).replace('\u{2028}', " "),
                     })
                     .collect();
@@ -321,11 +329,12 @@ fn expected_blocks(
     while matches!(out.last(), Some(ExpectedBlock::Paragraph(s)) if s.is_empty()) {
         out.pop();
     }
-    if !notes.is_empty() {
+    if !written_notes.is_empty() {
         out.push(ExpectedBlock::Paragraph(
             if endnotes_only { "미주" } else { "각주" }.to_string(),
         ));
-        for (note, ord) in notes {
+        for (idx, note) in written_notes.iter().enumerate() {
+            let ord = idx + 1;
             let note_body = body::clean(&note.text.replace('\n', " ")).replace('\u{2028}', " ");
             let line = if note_body.trim().is_empty() {
                 format!("{ord} ")
@@ -346,16 +355,18 @@ fn expected_blocks(
 
 /// Writes `doc` as a Pages package.
 pub fn pack_pages(doc: &RichDocument) -> Result<Vec<u8>, ConsorsOfficeError> {
-    let (notes, _) = crate::rich_notes::collect_note_ordinals(doc);
-    let endnotes_only =
-        !notes.is_empty() && notes.iter().all(|(n, _)| n.kind == RichNoteKind::Endnote);
+    let (emitted_notes, _) = body::body_anchored_notes(doc);
+    let endnotes_only = !emitted_notes.is_empty()
+        && emitted_notes
+            .iter()
+            .all(|n| n.kind == RichNoteKind::Endnote);
 
     let mut bp = Blueprint::new();
     let mut styles = Styles::define(&mut bp, doc.defaults.as_ref())?;
     let body_id = bp.allocate();
     let setup = sections::resolve_page_setup(&mut bp, &doc.page_frame, endnotes_only)?;
     let section_id = sections::write_section(&mut bp, &mut styles, doc)?;
-    let (body, ordered_comments) = body::write_body(
+    let (body, written_notes, ordered_comments) = body::write_body(
         &mut bp,
         &mut styles,
         doc,
@@ -410,7 +421,7 @@ pub fn pack_pages(doc: &RichDocument) -> Result<Vec<u8>, ConsorsOfficeError> {
     let bytes = bp.finish()?;
     verify_written(
         &bytes,
-        &expected_blocks(doc, endnotes_only, &ordered_comments),
+        &expected_blocks(doc, endnotes_only, &written_notes, &ordered_comments),
         section_id.is_some(),
     )?;
     Ok(bytes)

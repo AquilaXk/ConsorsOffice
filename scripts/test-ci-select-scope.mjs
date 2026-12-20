@@ -79,7 +79,17 @@ test("single-module WebUI changes narrow node-tests and enable webkit representa
   assert.equal(docPlan.rustChanged, false);
   assert.equal(docPlan.webkitChanged, true);
   assert.ok(docPlan.selectedTests.includes("test-webui-doc-font-dialog.mjs"));
+  assert.ok(docPlan.selectedTests.includes("test-webui-security-ipc.mjs"), "single-domain UI change still runs UI-wide security guard");
   assert.equal(docPlan.selectedTests.includes("test-webui-slide-show.mjs"), false);
+
+  const pdfPlan = buildPushPlan({
+    changedPaths: ["crates/easyoffice-app/ui/pdf-edit.js"],
+    allTestNames: allTests,
+    weights,
+  });
+  assert.ok(pdfPlan.selectedTests.includes("test-webui-pdf-edit.mjs"));
+  assert.ok(pdfPlan.selectedTests.includes("test-webui-ga-p0-pd494.mjs"), "PDF UI change runs PDF GA P0 test");
+  assert.ok(pdfPlan.selectedTests.includes("test-webui-security-ipc.mjs"));
 
   const sheetPlan = buildPushPlan({
     changedPaths: ["crates/easyoffice-app/ui/sheet-filter.js"],
@@ -106,6 +116,21 @@ test("HWP changes trigger hwp_changed, webkit_changed, and HWP node tests", () =
   assert.ok(plan.selectedTests.includes("test-hwp-studio.mjs"));
   assert.ok(plan.selectedTests.includes("test-webui-hwp-host.mjs"));
   assert.equal(plan.selectedTests.includes("test-webui-sheet-filter.mjs"), false);
+
+  for (const hwpTrigger of [
+    "crates/easyoffice-app/ui/copilot-perform-hwp.js",
+    "scripts/webkit-dom/run.mjs",
+    "scripts/webkit-dom/support.mjs",
+    "crates/easyoffice-app/src/http_server.rs",
+  ]) {
+    const triggerPlan = buildPushPlan({
+      changedPaths: [hwpTrigger],
+      allTestNames: allTests,
+      weights,
+    });
+    assert.equal(triggerPlan.hwpChanged, true, `${hwpTrigger} must enable webkit-dom-hwp`);
+    assert.equal(triggerPlan.webkitChanged, true, `${hwpTrigger} must enable webkit-dom`);
+  }
 });
 
 test("shared WebUI core files fail open to all Node tests and webkit", () => {
@@ -160,10 +185,19 @@ test("workflow changes always run workflow contract tests and exercise CI gates"
   });
   assert.equal(plan.rustChanged, true);
   assert.equal(plan.webkitChanged, true);
+  assert.equal(plan.hwpChanged, true, "ci.yml edits must also exercise webkit-dom-hwp");
   assert.ok(plan.selectedTests.includes("test-workflow-refs.mjs"));
   assert.ok(plan.selectedTests.includes("test-windows-ci.mjs"));
+  assert.ok(plan.selectedTests.includes("test-audit-windows-pe-imports.mjs"));
   assert.ok(plan.selectedTests.includes("test-webui-security-ipc.mjs"));
   assert.ok(plan.selectedTests.includes("test-webui-review-regressions.mjs"));
+
+  const peAuditPlan = buildPushPlan({
+    changedPaths: ["scripts/audit-windows-pe-imports.mjs"],
+    allTestNames: allTests,
+    weights,
+  });
+  assert.ok(peAuditPlan.selectedTests.includes("test-audit-windows-pe-imports.mjs"));
 });
 
 test("resolveChangedPaths fails open on workflow_dispatch, zero SHA, invalid SHA, or git error", () => {
@@ -188,15 +222,24 @@ test("resolveChangedPaths fails open on workflow_dispatch, zero SHA, invalid SHA
     }),
     null,
   );
+  const capturedGitArgs = [];
   assert.deepEqual(
     resolveChangedPaths({
       eventName: "push",
       baseSha: sha,
       headSha: sha2,
-      runGit: (_cmd, args) => (args[0] === "diff" ? "docs/policy-decisions.md\n" : ""),
+      runGit: (_cmd, args) => {
+        capturedGitArgs.push(args);
+        return args.includes("diff") ? "docs/policy-decisions.md\0docs/한글 가이드.md\0" : "";
+      },
     }),
-    ["docs/policy-decisions.md"],
+    ["docs/policy-decisions.md", "docs/한글 가이드.md"],
   );
+  const diffArgs = capturedGitArgs.find((args) => args.includes("diff"));
+  assert.ok(diffArgs.includes("core.quotepath=false"), "git diff must disable octal path quoting");
+  assert.ok(diffArgs.includes("-z"), "git diff must use NUL-delimited output");
+  const koDocs = classifyChangedPaths(["docs/한글 가이드.md"]);
+  assert.equal(koDocs.docsOnly, true);
 });
 
 test("every GUARD_TESTS entry exists in scripts/ and computeShardCount rejects empty selection", () => {

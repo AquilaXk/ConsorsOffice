@@ -335,13 +335,15 @@ jobs:
         with:
           expected-sha: ${{ inputs.expected_sha }}
 
-      # Fail-open path gate (PD-521): schedule, workflow_dispatch, and workflow_call leave base empty
-      # so full verification always runs unconditionally.
+      # Fail-open path gate (PD-521): schedule, workflow_dispatch, pre-release workflow_call
+      # (`inputs.expected_sha != ''`), and tag pushes always run macOS verification unconditionally.
       - name: Decide whether macOS verification is needed
         id: paths
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
           HEAD_SHA: ${{ github.sha }}
@@ -349,10 +351,12 @@ jobs:
           set -euo pipefail
           run=true
           base=""
-          case "$EVENT_NAME" in
-            pull_request) base="$PR_BASE_SHA" ;;
-            push) base="$PUSH_BEFORE" ;;
-          esac
+          if [ -z "$EXPECTED_SHA" ] && [ "$REF_TYPE" != "tag" ]; then
+            case "$EVENT_NAME" in
+              pull_request) base="$PR_BASE_SHA" ;;
+              push) base="$PUSH_BEFORE" ;;
+            esac
+          fi
           head="$HEAD_SHA"
           if [ -n "$base" ] && [ "$base" != "0000000000000000000000000000000000000000" ] \
             && git cat-file -e "${base}^{commit}" 2>/dev/null \
@@ -579,6 +583,8 @@ jobs:
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
           HEAD_SHA: ${{ github.sha }}
@@ -586,10 +592,12 @@ jobs:
           set -euo pipefail
           run=true
           base=""
-          case "$EVENT_NAME" in
-            pull_request) base="$PR_BASE_SHA" ;;
-            push) base="$PUSH_BEFORE" ;;
-          esac
+          if [ -z "$EXPECTED_SHA" ] && [ "$REF_TYPE" != "tag" ]; then
+            case "$EVENT_NAME" in
+              pull_request) base="$PR_BASE_SHA" ;;
+              push) base="$PUSH_BEFORE" ;;
+            esac
+          fi
           head="$HEAD_SHA"
           if [ -n "$base" ] && [ "$base" != "0000000000000000000000000000000000000000" ] \
             && git cat-file -e "${base}^{commit}" 2>/dev/null \

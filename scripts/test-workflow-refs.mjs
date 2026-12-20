@@ -192,6 +192,16 @@ test("workflow job dependency and release-guard trigger contracts hold", () => {
     } else if (name === "notify-failure") {
       assert.match(job, /^\s{4}if:\s*always\(\)\s*&&\s*\(contains\(needs\.\*\.result,\s*'failure'\)\s*\|\|\s*contains\(needs\.\*\.result,\s*'cancelled'\)\)/m, "notify-failure runs on any failed or cancelled full-gate job");
       assert.match(job, /node scripts\/ci-full-alert\.mjs/, "notify-failure delivers alerts via ci-full-alert.mjs");
+      const needsBlock = job.match(/^\s{4}needs:\n((?:\s{6}- [\w-]+\n)+)/m);
+      assert.ok(needsBlock, "notify-failure declares an explicit needs list");
+      const needed = [...needsBlock[1].matchAll(/^\s{6}- ([\w-]+)$/gm)]
+        .map((m) => m[1])
+        .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+      const otherJobs = fullJobs
+        .map((j) => j.match(/^ {2}([\w-]+):/)[1])
+        .filter((n) => n !== "notify-failure")
+        .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+      assert.deepEqual(needed, otherJobs, "notify-failure must monitor every other job in ci-full.yml");
     } else {
       assert.doesNotMatch(job, /^\s{4}needs:/m, `ci-full.yml job '${name}' must run in parallel without needs:`);
     }
@@ -511,6 +521,8 @@ test("macOS jobs pin explicit runner labels, fail-open gate documentation-only d
     assert.match(job, /^ {4}runs-on:\s*macos-15\s*$/m, `${name} pins the macOS runner label`);
     assert.match(job, /^ {4}timeout-minutes:\s+\d+/m, `${name} sets an explicit timeout`);
     assert.match(job, /id:\s*paths/, `${name} computes a path-gated decision`);
+    assert.match(job, /EXPECTED_SHA:\s*\$\{\{\s*inputs\.expected_sha\s*\}\}/, `${name} forces unconditional execution when called from release.yml`);
+    assert.match(job, /REF_TYPE:\s*\$\{\{\s*github\.ref_type\s*\}\}/, `${name} never skips on tag pushes`);
     assert.match(job, /git diff --name-only/, `${name} uses a git diff for path gating`);
     assert.match(job, /0000000000000000000000000000000000000000/, `${name} treats an unknown base as needing the job`);
     assert.match(job, /docs\/\*\|docs-site\/\*\|/, `${name} skips only documentation-only diffs`);

@@ -40,6 +40,29 @@ export function extractFailedJobs(needsObj) {
   return failed;
 }
 
+function isPrivateOrLocalHost(hostname) {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host === "0.0.0.0" ||
+    host === "::" ||
+    host === "::1" ||
+    host.startsWith("127.") ||
+    host.startsWith("169.254.") ||
+    host.startsWith("10.") ||
+    host.startsWith("192.168.") ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+    /^::ffff:(?:127\.|169\.254\.|10\.|192\.168\.|0\.0\.0\.0|172\.(?:1[6-9]|2\d|3[01])\.)/.test(host) ||
+    /^::ffff:[0-9a-f]{1,4}:[0-9a-f]{1,4}$/.test(host) ||
+    /^f[cd][0-9a-f]{2}:/.test(host) ||
+    /^fe[89ab][0-9a-f]:/.test(host)
+  ) {
+    return true;
+  }
+  return false;
+}
+
 /** Validates an optional HTTPS webhook URL without echoing secret credentials in error messages. */
 export function validateWebhookUrl(raw) {
   if (raw === undefined || raw === null || raw === "") return null;
@@ -54,6 +77,12 @@ export function validateWebhookUrl(raw) {
   }
   if (parsed.protocol !== "https:" || !parsed.hostname) {
     throw new Error("CI_ALERT_WEBHOOK_URL must use the https:// scheme with a non-empty host");
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error("CI_ALERT_WEBHOOK_URL must not embed userinfo credentials");
+  }
+  if (isPrivateOrLocalHost(parsed.hostname)) {
+    throw new Error("CI_ALERT_WEBHOOK_URL must not target loopback, link-local, or private network hosts");
   }
   return parsed.toString();
 }
@@ -135,7 +164,12 @@ export async function deliverAlerts({
   }
 
   let webhookSent = false;
-  const webhookUrl = validateWebhookUrl(env.CI_ALERT_WEBHOOK_URL);
+  let webhookUrl = null;
+  try {
+    webhookUrl = validateWebhookUrl(env.CI_ALERT_WEBHOOK_URL);
+  } catch (err) {
+    warn(`ci-full-alert: skipping invalid CI_ALERT_WEBHOOK_URL (${err instanceof Error ? err.message : String(err)})`);
+  }
   if (webhookUrl && typeof fetchImpl === "function") {
     try {
       const response = await fetchImpl(webhookUrl, {
@@ -156,6 +190,8 @@ export async function deliverAlerts({
 
   let issueAction = "none";
   if (env.GITHUB_EVENT_NAME === "schedule" && env.GH_TOKEN && env.GITHUB_REPOSITORY) {
+    const ghEnv = { ...env };
+    delete ghEnv.CI_ALERT_WEBHOOK_URL;
     try {
       const listRaw = execFile(
         "gh",
@@ -167,27 +203,27 @@ export async function deliverAlerts({
           "--state",
           "open",
           "--search",
-          `${NIGHTLY_ISSUE_TITLE} in:title`,
+          `"${NIGHTLY_ISSUE_TITLE}" in:title`,
           "--json",
           "number,title",
           "--limit",
-          "10",
+          "50",
         ],
-        { encoding: "utf8", env: { ...env }, stdio: ["ignore", "pipe", "pipe"] },
+        { encoding: "utf8", env: ghEnv, stdio: ["ignore", "pipe", "pipe"] },
       );
       const existing = JSON.parse(listRaw || "[]").find((item) => item?.title === NIGHTLY_ISSUE_TITLE);
       if (existing && Number.isInteger(existing.number)) {
         execFile(
           "gh",
           ["issue", "comment", String(existing.number), "--repo", env.GITHUB_REPOSITORY, "--body", report.markdown],
-          { encoding: "utf8", env: { ...env }, stdio: ["ignore", "pipe", "pipe"] },
+          { encoding: "utf8", env: ghEnv, stdio: ["ignore", "pipe", "pipe"] },
         );
         issueAction = `commented:#${existing.number}`;
       } else {
         execFile(
           "gh",
           ["issue", "create", "--repo", env.GITHUB_REPOSITORY, "--title", NIGHTLY_ISSUE_TITLE, "--body", report.markdown],
-          { encoding: "utf8", env: { ...env }, stdio: ["ignore", "pipe", "pipe"] },
+          { encoding: "utf8", env: ghEnv, stdio: ["ignore", "pipe", "pipe"] },
         );
         issueAction = "created";
       }

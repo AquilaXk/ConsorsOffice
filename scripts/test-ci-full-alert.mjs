@@ -25,12 +25,23 @@ test("extractFailedJobs returns sorted failed and cancelled jobs only", () => {
   assert.throws(() => extractFailedJobs([]), /JSON object/);
 });
 
-test("validateWebhookUrl accepts HTTPS URLs and fails closed on insecure or malformed input", () => {
+test("validateWebhookUrl accepts HTTPS URLs and fails closed on insecure, private/local, credentialed, or malformed input", () => {
   assert.equal(validateWebhookUrl(""), null);
   assert.equal(validateWebhookUrl(undefined), null);
   assert.equal(validateWebhookUrl("https://hooks.example.test/notify"), "https://hooks.example.test/notify");
-  for (const bad of ["http://hooks.example.test/notify", "file:///etc/passwd", "not a url", "https://bad host/x"]) {
-    assert.throws(() => validateWebhookUrl(bad), /CI_ALERT_WEBHOOK_URL/);
+  for (const bad of [
+    "http://hooks.example.test/notify",
+    "file:///etc/passwd",
+    "not a url",
+    "https://bad host/x",
+    "https://user:pass@hooks.example.test/notify",
+    "https://localhost/notify",
+    "https://127.0.0.1/notify",
+    "https://169.254.169.254/latest/meta-data",
+    "https://[::1]/notify",
+    "https://10.0.0.1/notify",
+  ]) {
+    assert.throws(() => validateWebhookUrl(bad), /CI_ALERT_WEBHOOK_URL/, `expected rejection for ${bad}`);
   }
 });
 
@@ -57,15 +68,17 @@ test("deliverAlerts writes summary, posts HTTPS webhook, and creates or updates 
     GH_TOKEN: "fake-token",
   };
 
-  // Case 1: no existing nightly issue -> creates a new one.
+  const ghEnvs = [];
+  // Case 1: no existing nightly issue -> creates a new one, quotes search query, and strips webhook URL from gh env.
   const res1 = await deliverAlerts({
     env,
     fetchImpl: async (url, init) => {
       posted.push({ url, body: JSON.parse(init.body) });
       return { ok: true, status: 200 };
     },
-    execFile: (cmd, args) => {
+    execFile: (cmd, args, opts) => {
       ghCalls.push([cmd, ...args]);
+      ghEnvs.push(opts?.env ?? {});
       if (args[1] === "list") return "[]";
       return "https://github.com/owner/repo/issues/99\n";
     },
@@ -82,8 +95,10 @@ test("deliverAlerts writes summary, posts HTTPS webhook, and creates or updates 
   assert.equal(posted[0].body.failedJobs.length, 2);
   assert.match(summaries[0], /webkit-dom/);
   assert.match(logs[0], /^::error::/);
+  assert.ok(ghCalls[0].includes(`"${NIGHTLY_ISSUE_TITLE}" in:title`), "gh issue list must quote the title phrase");
   assert.equal(ghCalls[1][2], "create");
   assert.ok(ghCalls[1].includes(NIGHTLY_ISSUE_TITLE));
+  assert.equal(ghEnvs[0].CI_ALERT_WEBHOOK_URL, undefined, "webhook secret must not be forwarded to gh env");
 
   // Case 2: existing open nightly issue -> comments instead of creating a duplicate.
   const ghCalls2 = [];
@@ -103,20 +118,39 @@ test("deliverAlerts writes summary, posts HTTPS webhook, and creates or updates 
   assert.equal(ghCalls2[1][2], "comment");
   assert.equal(ghCalls2[1][3], "77");
 
-  // Case 3: workflow_call does NOT open a nightly issue.
-  const ghCalls3 = [];
-  const res3 = await deliverAlerts({
-    env: { ...env, GITHUB_EVENT_NAME: "workflow_call", CI_ALERT_WEBHOOK_URL: "" },
-    execFile: (cmd, args) => {
-      ghCalls3.push([cmd, ...args]);
-      return "[]";
+  // Case 3: non-schedule caller events (release tag push / manual workflow_dispatch) do NOT open a nightly issue.
+  for (const callerEvent of ["push", "workflow_dispatch", "workflow_call"]) {
+    const ghCalls3 = [];
+    const res3 = await deliverAlerts({
+      env: { ...env, GITHUB_EVENT_NAME: callerEvent, CI_ALERT_WEBHOOK_URL: "" },
+      execFile: (cmd, args) => {
+        ghCalls3.push([cmd, ...args]);
+        return "[]";
+      },
+      appendFile: () => {},
+      log: () => {},
+      warn: () => {},
+    });
+    assert.equal(res3.issueAction, "none", `${callerEvent} must not open a nightly issue`);
+    assert.equal(ghCalls3.length, 0);
+  }
+
+  // Case 4: malformed CI_ALERT_WEBHOOK_URL warns without echoing the secret and STILL opens the nightly issue.
+  const warnings4 = [];
+  const res4 = await deliverAlerts({
+    env: { ...env, CI_ALERT_WEBHOOK_URL: "http://secret-token-value.invalid/hook" },
+    fetchImpl: async () => {
+      throw new Error("fetch must not be called for invalid webhook URL");
     },
+    execFile: (_cmd, args) => (args[1] === "list" ? "[]" : "https://github.com/owner/repo/issues/100\n"),
     appendFile: () => {},
     log: () => {},
-    warn: () => {},
+    warn: (msg) => warnings4.push(msg),
   });
-  assert.equal(res3.issueAction, "none");
-  assert.equal(ghCalls3.length, 0);
+  assert.equal(res4.webhookSent, false);
+  assert.equal(res4.issueAction, "created");
+  assert.equal(warnings4.length, 1);
+  assert.equal(warnings4[0].includes("secret-token-value"), false, "warning must never echo the invalid webhook URL");
 });
 
 test("buildAlertReport formats run URL and failed jobs cleanly", () => {

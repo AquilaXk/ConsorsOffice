@@ -38,6 +38,7 @@ function compareCodeUnits(a, b) {
 
 /** Fast structural guards that always run on every push, even for documentation-only changes. */
 export const GUARD_TESTS = [
+  "test-audit-windows-pe-imports.mjs",
   "test-cargo-audit-report.mjs",
   "test-cargo-cache-key.mjs",
   "test-check-linux-glibc.mjs",
@@ -74,6 +75,14 @@ export const GUARD_TESTS = [
 const WORKFLOW_EXTRA_TESTS = [
   "test-webui-security-ipc.mjs",
   "test-webui-review-regressions.mjs",
+];
+
+/** UI-wide security, wording, and design guards that inspect every file under crates/easyoffice-app/ui/. */
+const UI_WIDE_TESTS = [
+  "test-webui-design-rules-pd265.mjs",
+  "test-webui-no-explanations.mjs",
+  "test-webui-security-ipc.mjs",
+  "test-webui-wording-pd440.mjs",
 ];
 
 const DESKTOP_TESTS = [
@@ -211,6 +220,7 @@ export function classifyChangedPaths(changedPaths) {
       if (p === ".github/workflows/ci.yml" || p === ".github/workflows/ci-full.yml") {
         rustChanged = true;
         webkitChanged = true;
+        hwpChanged = true;
       }
       continue;
     }
@@ -237,12 +247,16 @@ export function classifyChangedPaths(changedPaths) {
     if (p.startsWith("crates/easyoffice-app/ui/")) {
       const relUi = p.slice("crates/easyoffice-app/ui/".length);
       webkitChanged = true;
+      for (const uiGuard of UI_WIDE_TESTS) extraTests.add(uiGuard);
       if (relUi.includes("/")) {
         domains.add("all");
+        hwpChanged = true;
       } else {
         const domain = classifyUiFile(relUi);
         domains.add(domain);
-        if (domain === "hwp") hwpChanged = true;
+        if (domain === "hwp" || domain === "all" || relUi === "copilot-perform-hwp.js") {
+          hwpChanged = true;
+        }
       }
       continue;
     }
@@ -260,6 +274,7 @@ export function classifyChangedPaths(changedPaths) {
     ) {
       rustChanged = true;
       webkitChanged = true;
+      if (p.startsWith("crates/easyoffice-app/src/")) hwpChanged = true;
       domains.add("all");
       continue;
     }
@@ -286,7 +301,10 @@ export function classifyChangedPaths(changedPaths) {
     if (p.startsWith("scripts/webkit-dom/")) {
       webkitChanged = true;
       extraTests.add("test-webkit-dom-shard.mjs");
-      if (path.posix.basename(p).startsWith("hwp")) hwpChanged = true;
+      const baseName = path.posix.basename(p);
+      if (baseName.startsWith("hwp") || baseName === "run.mjs" || baseName === "support.mjs") {
+        hwpChanged = true;
+      }
       continue;
     }
 
@@ -394,7 +412,7 @@ function matchesDomain(testName, domain) {
         testName === "test-update-rhwp.mjs"
       );
     case "pdf":
-      return testName.startsWith("test-webui-pdf-");
+      return testName.startsWith("test-webui-pdf-") || testName === "test-webui-ga-p0-pd494.mjs";
     case "workflow":
       return WORKFLOW_EXTRA_TESTS.includes(testName);
     case "desktop":
@@ -465,11 +483,9 @@ export function resolveChangedPaths({ eventName, baseSha, headSha, runGit = exec
     if (eventName === "push") {
       git(["merge-base", "--is-ancestor", baseSha, headSha]);
     }
-    const output = git(["diff", "--name-only", range]);
-    const paths = output
-      .split(/\r?\n/)
-      .map(normalizePath)
-      .filter(Boolean);
+    const output = git(["-c", "core.quotepath=false", "diff", "--name-only", "-z", range]);
+    const rawEntries = output.includes("\0") ? output.split("\0") : output.split(/\r?\n/);
+    const paths = rawEntries.map(normalizePath).filter(Boolean);
     return paths.length > 0 ? paths : null;
   } catch {
     return null;

@@ -40,6 +40,7 @@ ConsorsOffice의 단축키 목록이다. macOS는 ⌘(Command), Windows와 Linux
 | 100% 배율 | ⌘0 | Ctrl+0 | |
 | 밝게/어둡게 전환 | ⌥⌘D | Ctrl+Alt+D | |
 | 코파일럿 패널 열기/닫기 | ⇧⌘K | Ctrl+Shift+K | Pages 창에서는 주석 추가에 배정(`PD-400`) |
+| 코파일럿 인라인 편집 | ⌥⌘K | Ctrl+Alt+K | 모든 문서 창(Pages 포함). `⌘K`/`Ctrl+K`는 오피스 공식 링크 단축키 유지(`PD-528`) |
 | 인쇄 | ⌘P | Ctrl+P | 데스크톱 앱. 문서·한글·시트·슬라이드·데이터베이스·보드·PDF 모듈 |
 | 삽입/덮어쓰기 전환 | Insert | Insert | 입력란 밖, 해당 모듈이 처리 |
 

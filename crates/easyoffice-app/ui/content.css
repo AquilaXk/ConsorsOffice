@@ -1517,3 +1517,4 @@ html[data-eo-show-tab-marks="true"] #doc-editor .eo-tab:not([data-eo-leader]) { 
 .slide-master-notes-text { flex: 1 1 auto; border: 1px dashed var(--ui-border-light); border-radius: var(--radius-sm); padding: var(--space-3); white-space: pre-wrap; }
 .eo-doc-mini-toolbar { position: absolute; top: var(--space-2); left: var(--space-4); z-index: 6; display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-1); background: var(--ui-surface); border: var(--control-border-width) solid var(--ui-border-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-dialog); }
 .eo-doc-mini-toolbar[hidden] { display: none; }
+.eo-doc-mini-sep { width: var(--control-border-width); height: var(--space-8); margin: 0 var(--space-1); background: var(--ui-border); flex: none; }

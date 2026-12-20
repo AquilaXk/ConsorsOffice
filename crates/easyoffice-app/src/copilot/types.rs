@@ -5,7 +5,10 @@ use consorsoffice_sheet::{CellRange, PackedCellCoordinate};
 use std::net::SocketAddr;
 
 use super::cancel::CancelHandle;
-use super::context::{parse_context, parse_selection, CopilotContext, SelectionContext};
+use super::context::{
+    parse_context, parse_mentions, parse_selection, ContextMention, CopilotContext,
+    SelectionContext,
+};
 pub use super::op_types::{
     BoardGraphEdge, BoardGraphNode, CopilotLocation, CopilotOperation, CopilotRunResponse,
     CopilotToolCall, DocBlock, DocReplacement, SheetWriteCell, SlideChartSeries, SlideElementSpec,
@@ -493,6 +496,7 @@ pub struct CopilotRunRequest {
     pub selection: SelectionContext,
     pub context: CopilotContext,
     pub context_delta: Option<super::delta::ContextDelta>,
+    pub mentions: Vec<ContextMention>,
     pub provider: ProviderConfig,
 }
 
@@ -628,6 +632,7 @@ impl CopilotRunRequest {
             selection: SelectionContext::default(),
             context: CopilotContext::default(),
             context_delta: None,
+            mentions: Vec::new(),
             provider: ProviderConfig {
                 kind: ProviderKind::OpenAi,
                 base_url: "https://api.openai.com/v1".to_string(),
@@ -863,6 +868,7 @@ pub fn parse_run_request(
     let selection = parse_selection(entries)?;
     let context = parse_context(entries)?;
     let context_delta = super::delta::parse_context_delta(entries)?;
+    let mentions = parse_mentions(entries)?;
     let provider = parse_provider_config(entries)?;
 
     if let Some(cmd) = command {
@@ -882,6 +888,7 @@ pub fn parse_run_request(
         selection,
         context,
         context_delta,
+        mentions,
         provider,
     })
 }

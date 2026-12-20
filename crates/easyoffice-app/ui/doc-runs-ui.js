@@ -597,6 +597,20 @@
             else if (cmd) toggle(cmd);
           });
         }
+        const miniCopilot = byId("btn-mini-copilot");
+        if (miniCopilot) {
+          miniCopilot.addEventListener("mousedown", (ev) => ev.preventDefault?.());
+          miniCopilot.addEventListener("click", () => {
+            const curRoot = editor();
+            if (!canShowMiniToolbar(curRoot, currentRange()) || docRestricted()) {
+              miniBar.hidden = true;
+              return;
+            }
+            const rect = miniBar.getBoundingClientRect?.();
+            miniBar.hidden = true;
+            host.__EASYOFFICE_COPILOT_INLINE_TRIGGER__?.({ anchorRect: rect && (rect.width > 0 || rect.height > 0) ? rect : undefined });
+          });
+        }
       }
       para.syncRuler();
       const rulerScroll = document.querySelector?.(".doc-scroll-container");

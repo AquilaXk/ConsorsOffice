@@ -443,6 +443,8 @@ const PROD_APP_SCRIPTS = [
   "../crates/easyoffice-app/ui/copilot-queue.js",
   "../crates/easyoffice-app/ui/copilot-turn-rail.js",
   "../crates/easyoffice-app/ui/copilot-suggestions.js",
+  "../crates/easyoffice-app/ui/copilot-mentions.js",
+  "../crates/easyoffice-app/ui/copilot-inline.js",
   "../crates/easyoffice-app/ui/copilot-ui.js",
   "../crates/easyoffice-app/ui/base-model.js",
   "../crates/easyoffice-app/ui/base-query-cache.js",

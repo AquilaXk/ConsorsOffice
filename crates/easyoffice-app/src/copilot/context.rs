@@ -12,6 +12,22 @@ use super::types::{
     MAX_TEXT_CONTEXT_BYTES,
 };
 
+pub const MAX_MENTIONS: usize = 4;
+pub const MAX_MENTION_KIND_BYTES: usize = 32;
+pub const MAX_MENTION_LABEL_BYTES: usize = 128;
+pub const MAX_MENTION_CONTENT_BYTES: usize = 4_096;
+pub const MAX_MENTIONS_TOTAL_BYTES: usize = 16_384;
+pub const MAX_PAGES_LOSS_ITEMS: usize = 16;
+pub const MAX_PAGES_LOSS_ITEM_BYTES: usize = 128;
+
+/// `@` 멘션으로 사용자가 첨부한 추가 문맥 항목(문서·선택·파일·표·개요·시트·슬라이드).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContextMention {
+    pub kind: String,
+    pub label: String,
+    pub content: String,
+}
+
 /// 선택 영역이 가리키는 슬라이드 칸.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SlideField {
@@ -65,6 +81,10 @@ pub struct DocContext {
     pub selected_text: String,
     /// 문서에는 있지만 이 요청에 싣지 못한 문단 수(클라이언트가 알린다).
     pub omitted_paragraphs: usize,
+    /// 문서 모드 변형(`Some("pages")`는 Pages `.pages` 문서 창).
+    pub flavor: Option<String>,
+    /// Pages 저장 시 제외될 것으로 감지된 현재 문서 항목 목록.
+    pub pages_loss_items: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -585,11 +605,98 @@ fn parse_doc_context(obj: &[(String, StrictJsonValue)]) -> Result<DocContext, Co
             "문서 선택 텍스트 크기가 상한을 초과했습니다.".to_string(),
         ));
     }
+    let flavor = match opt_str(obj, "flavor")?.map(str::trim) {
+        None | Some("") | Some("word") => None,
+        Some("pages") => Some("pages".to_string()),
+        Some(other) if other.len() > 32 => {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+                "문서 모드 문자열이 상한(32 bytes)을 초과했습니다.".to_string(),
+            ));
+        }
+        Some(other) => {
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
+                "지원하지 않는 문서 모드입니다: {other}"
+            )));
+        }
+    };
+    let mut pages_loss_items = Vec::new();
+    for item in bounded_array(
+        obj,
+        "pagesLossItems",
+        MAX_PAGES_LOSS_ITEMS,
+        "context.doc.pagesLossItems",
+    )? {
+        let s = item.as_str().ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument(
+                "'context.doc.pagesLossItems' 항목은 문자열이어야 합니다.".to_string(),
+            )
+        })?;
+        let trimmed = s.trim();
+        if trimmed.len() > MAX_PAGES_LOSS_ITEM_BYTES {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+                "Pages 손실 항목 문자열이 상한을 초과했습니다.".to_string(),
+            ));
+        }
+        if !trimmed.is_empty() {
+            pages_loss_items.push(trimmed.to_string());
+        }
+    }
     Ok(DocContext {
         paragraphs,
         selected_text,
         omitted_paragraphs: opt_usize_field(obj, "omittedParagraphs").unwrap_or(0),
+        flavor,
+        pages_loss_items,
     })
+}
+
+pub(super) fn parse_mentions(
+    entries: &[(String, StrictJsonValue)],
+) -> Result<Vec<ContextMention>, ConsorsOfficeError> {
+    let items = bounded_array(entries, "mentions", MAX_MENTIONS, "mentions")?;
+    let mut out = Vec::with_capacity(items.len());
+    let mut total_bytes = 0usize;
+    for item in items {
+        let obj = item.as_object().ok_or_else(|| {
+            ConsorsOfficeError::InvalidArgument("'mentions' 항목은 객체여야 합니다.".to_string())
+        })?;
+        let kind = bounded_text(obj, "kind", MAX_MENTION_KIND_BYTES, "멘션 종류")?
+            .trim()
+            .to_ascii_lowercase();
+        if !matches!(
+            kind.as_str(),
+            "doc" | "selection" | "file" | "table" | "heading" | "sheet" | "slide"
+        ) {
+            return Err(ConsorsOfficeError::InvalidArgument(format!(
+                "지원하지 않는 멘션 종류입니다: {kind}"
+            )));
+        }
+        let label = bounded_text(obj, "label", MAX_MENTION_LABEL_BYTES, "멘션 이름")?
+            .trim()
+            .to_string();
+        if label.is_empty() {
+            return Err(ConsorsOfficeError::InvalidArgument(
+                "멘션 이름은 비어 있을 수 없습니다.".to_string(),
+            ));
+        }
+        let content =
+            bounded_text(obj, "content", MAX_MENTION_CONTENT_BYTES, "멘션 내용")?.to_string();
+        total_bytes = total_bytes
+            .saturating_add(kind.len())
+            .saturating_add(label.len())
+            .saturating_add(content.len());
+        if total_bytes > MAX_MENTIONS_TOTAL_BYTES {
+            return Err(ConsorsOfficeError::ResourceBudgetExceeded(format!(
+                "멘션 총 크기가 상한({MAX_MENTIONS_TOTAL_BYTES} bytes)을 초과했습니다."
+            )));
+        }
+        out.push(ContextMention {
+            kind,
+            label,
+            content,
+        });
+    }
+    Ok(out)
 }
 
 fn parse_slide_context(

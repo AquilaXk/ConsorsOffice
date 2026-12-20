@@ -765,7 +765,7 @@
       "slide-format-copy": () => slideStudio.runAct("format-copy"),
       "slide-format-paste": () => slideStudio.runAct("format-paste"),
       "slide-font-grow": () => slideStudio.runAct("font-grow"), "slide-font-shrink": () => slideStudio.runAct("font-shrink"),
-      "copilot-toggle": () => copilotUi.toggle(),
+      "copilot-toggle": () => copilotUi.toggle(), "copilot-inline": () => copilotUi.openInlineEdit?.(),
       "file-open": () => fileOpen.openFilePicker(),
       "recent-dialog": () => void windowBridge.chooseRecent().catch(() => {}),
       "file-new": () => {

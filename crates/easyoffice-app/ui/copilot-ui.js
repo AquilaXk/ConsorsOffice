@@ -61,6 +61,8 @@
     let moreMenu = null;
     let plusMenu = null;
     let modeMenu = null;
+    let mentionsCtrl = null;
+    let inlineCtrl = null;
     const messages = [];
     const resizerControl = host.__EASYOFFICE_COPILOT_THREAD_VIEW__.createResizerControl({
       document, minWidth: MIN_WIDTH, maxWidth: MAX_WIDTH, defaultWidth: DEFAULT_WIDTH,
@@ -141,6 +143,7 @@
       }
       syncCommandRow();
       syncMessageActions();
+      inlineCtrl?.syncPagesBadge?.(getActiveModule());
     }
 
     // The selection commands show while a text selection in the document (or slide title or body) can take an edit.
@@ -349,6 +352,7 @@
         moreMenu?.close();
         plusMenu?.close();
         modeMenu?.close();
+        mentionsCtrl?.closeMenu?.();
         panelExtras?.hideRail();
       }
       if (shell) shell.hidden = !visible;
@@ -362,6 +366,7 @@
       host.__EASYOFFICE_DOCKED_PANELS__?.syncRightDockOffset?.(document);
       renderWelcome();
       syncComposerControls();
+      inlineCtrl?.syncPagesBadge?.(getActiveModule());
     }
 
     function refreshHwpBadgeAsync() {
@@ -447,6 +452,7 @@
       const history = request.command ? [] : buildHistoryPayload(historyLimit);
       const frozenSelection = mod === "SHEET" ? copilotActions.freezeSheetSelection() : null;
       const { selection, context } = copilotActions.extractContext(mod, { target: request.target, frozenSelection });
+      const mentions = Array.isArray(request.mentions) ? request.mentions : (mentionsCtrl?.getMentions?.() || []);
 
       if (clearInput) {
         const inputEl = byId("copilot-input");
@@ -454,6 +460,7 @@
           inputEl.value = "";
           autoGrowTextarea(inputEl);
         }
+        mentionsCtrl?.clear?.();
       }
       turnCounter += 1;
       const turnId = "turn-" + turnCounter;
@@ -487,7 +494,7 @@
       activeRequestId = newRequestId();
       renderThread();
       syncComposerControls();
-      return { assistantEntry, turnId, mod, mode, selection, frozenSelection, context, history, token: activeRunToken, requestId: activeRequestId, request, feedbackNote, allowPiiOnce: Boolean(request.allowPiiOnce) };
+      return { assistantEntry, turnId, mod, mode, selection, frozenSelection, context, mentions, history, token: activeRunToken, requestId: activeRequestId, request, feedbackNote, allowPiiOnce: Boolean(request.allowPiiOnce) };
     }
 
     // 답이 끝난(또는 멈춘) 때를 적는다. 머리 접힘 줄의 "N초 동안 작업"과 아래 행의 상대 시간이 이 값을 쓴다.
@@ -600,6 +607,7 @@
         turn.allowPiiOnce = false;
         if (allowPiiOnce) baseReq.allowPiiOnce = true;
         if (resolved.contextDelta) baseReq.contextDelta = resolved.contextDelta;
+        if (Array.isArray(turn.mentions) && turn.mentions.length > 0) baseReq.mentions = turn.mentions;
         if (turn.request.command) baseReq.command = turn.request.command;
         const turnArgs = {
           baseReq,
@@ -861,6 +869,7 @@
         panelExtras?.onDraftChanged(messages.at(-1)?.id || "");
       });
       inputEl?.addEventListener("keydown", (ev) => {
+        if (mentionsCtrl?.handleKeydown?.(ev)) return;
         if (ev.key === "Enter" && !ev.shiftKey) {
           const ts = Number(ev.timeStamp);
           const withinPostComp = Number.isFinite(ts) && ts - lastCompEndAt >= 0 && ts - lastCompEndAt < 50;
@@ -887,6 +896,19 @@
       });
       resizerControl.bind();
       panelExtras?.bind();
+      mentionsCtrl = host.__EASYOFFICE_COPILOT_MENTIONS__?.createMentionController?.({
+        document, textarea: inputEl, menuEl: byId("copilot-mention-menu"), chipRowEl: byId("copilot-mention-row"),
+        skipKeydownBind: true, getActiveModule, copilotActions, sheetDataStore: deps.sheetDataStore, slideDeckState: deps.slideDeckState, onNotify: (t) => setStatusFeedback?.(t),
+      }) || null;
+      mentionsCtrl?.bind?.();
+      inlineCtrl = host.__EASYOFFICE_COPILOT_INLINE__?.createInlineController?.({
+        document, getActiveModule, isModuleSupported, isRunning: () => running || regenerating, copilotActions, selectionCommands: SELECTION_COMMANDS,
+        isImeComposing, sheetDataStore: deps.sheetDataStore, slideDeckState: deps.slideDeckState,
+        onRunRequest: (req) => { if (!isOpen) setOpen(true); void runTurn(req); },
+        onOpenPanelOnly: () => setOpen(true),
+        onNotify: (t) => setStatusFeedback?.(t),
+      }) || null;
+      inlineCtrl?.bind?.();
       copilotGhost?.bind?.();
       const ghostBtn = byId("btn-copilot-ghost");
       if (ghostBtn && copilotGhost) {
@@ -918,10 +940,13 @@
       bind,
       toggle,
       setOpen,
+      openInlineEdit: (opts) => inlineCtrl?.openInline?.(opts) || false,
       onDocumentOpened: () => {
         lastModuleForChange = getActiveModule();
         dismissPreview();
         copilotGhost?.dismiss?.();
+        inlineCtrl?.dismissAll?.();
+        mentionsCtrl?.clear?.();
         sessionAnchor?.resetSession(true);
         resetSessionExtras();
         threadCtrl?.syncUsageMeter();
@@ -936,6 +961,8 @@
         if (moduleChanged) {
           dismissPreview();
           copilotGhost?.dismiss?.();
+          inlineCtrl?.dismissAll?.();
+          mentionsCtrl?.clear?.();
           resetSessionExtras();
         }
         sessionAnchor?.syncActiveModule(mod);

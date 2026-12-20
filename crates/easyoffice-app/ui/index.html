@@ -1815,6 +1815,8 @@
                   <button type="button" class="eo-glyph-btn" data-mini-cmd="italic" data-icon="italic" title="기울임꼴 (Ctrl+I)" aria-label="기울임꼴"></button>
                   <button type="button" class="eo-glyph-btn" data-mini-cmd="underline" data-icon="underline" title="밑줄 (Ctrl+U)" aria-label="밑줄"></button>
                   <button type="button" class="eo-glyph-btn" data-mini-cmd="highlight" data-icon="highlighter" title="텍스트 강조 색" aria-label="텍스트 강조 색"></button>
+                  <span class="eo-doc-mini-sep" role="separator" aria-orientation="vertical"></span>
+                  <button id="btn-mini-copilot" type="button" class="eo-glyph-btn eo-mini-copilot-btn" data-mini-copilot="true" data-icon="message-square" title="코파일럿 (Ctrl+Alt+K)" aria-label="코파일럿"></button>
                 </div>
                 <div id="doc-math-inline-panel" class="eo-math-inline-panel" role="region" aria-label="수식 편집" hidden>
                   <div class="eo-math-inline-bar">
@@ -3035,9 +3037,15 @@
             <div class="eo-copilot-composer">
               <div id="copilot-feedback-menu" class="eo-copilot-feedback-popover" role="menu" aria-label="싫어요 이유" hidden></div>
               <button id="btn-copilot-scroll-bottom" type="button" class="eo-copilot-scroll-bottom" data-icon="arrow-down" aria-label="맨 아래로" title="맨 아래로" hidden></button>
+              <div id="copilot-pages-row" class="eo-copilot-pages-row" hidden>
+                <span id="copilot-pages-badge" class="eo-copilot-pages-badge">Pages</span>
+                <span id="copilot-pages-loss" class="eo-copilot-pages-loss"></span>
+              </div>
               <div id="copilot-selection-row" class="eo-copilot-sel-row" hidden>
                 <span id="copilot-selection-label" class="eo-copilot-sel-chip">A1</span>
               </div>
+              <div id="copilot-mention-row" class="eo-copilot-mention-row" role="list" aria-label="첨부된 문맥" hidden></div>
+              <div id="copilot-mention-menu" class="eo-copilot-popup eo-copilot-mention-menu" role="listbox" aria-label="문맥 멘션" hidden></div>
               <div id="copilot-command-row" class="eo-copilot-chip-row" role="group" aria-label="선택 영역 명령" hidden></div>
               <div id="copilot-queue-row" class="eo-copilot-queue-row" role="region" aria-label="후속 메시지 대기열" hidden></div>
               <button id="copilot-next-question" type="button" class="eo-copilot-next-question" aria-label="다음 질문 제안" hidden><span id="copilot-next-question-text" class="eo-copilot-next-question-text"></span><kbd class="eo-copilot-next-question-kbd">Tab</kbd></button>
@@ -3070,6 +3078,21 @@
             </div>
           </div>
         </section>
+        <div id="copilot-inline-bar" class="eo-copilot-inline-bar" role="region" aria-label="코파일럿 인라인 편집" hidden>
+          <div class="eo-copilot-inline-head">
+            <span id="copilot-inline-target" class="eo-copilot-sel-chip"></span>
+            <span id="copilot-inline-pages" class="eo-copilot-pages-badge" hidden>Pages</span>
+            <button id="btn-copilot-inline-close" type="button" class="eo-copilot-icon-btn eo-copilot-inline-close" data-icon="close" aria-label="닫기" title="닫기"></button>
+          </div>
+          <div id="copilot-inline-chips" class="eo-copilot-chip-row" role="group" aria-label="빠른 편집 명령" hidden></div>
+          <div id="copilot-inline-mentions" class="eo-copilot-mention-row" role="list" aria-label="첨부된 문맥" hidden></div>
+          <div class="eo-copilot-inline-input-row">
+            <input id="copilot-inline-input" class="eo-copilot-inline-input" type="text" placeholder="코파일럿 편집…" aria-label="코파일럿 인라인 편집" autocomplete="off" />
+            <button id="btn-copilot-inline-send" type="button" class="eo-copilot-send-btn" data-icon="arrow-up" aria-label="보내기" title="보내기" disabled></button>
+          </div>
+        </div>
+        <div id="copilot-inline-mention-menu" class="eo-copilot-popup eo-copilot-mention-menu" role="listbox" aria-label="문맥 멘션" hidden></div>
+        <div id="copilot-slash-menu" class="eo-copilot-popup eo-copilot-slash-menu" role="listbox" aria-label="코파일럿 명령" hidden></div>
         </div>
 
       </main>
@@ -7851,6 +7874,8 @@
     <script src="./copilot-queue.js"></script>
     <script src="./copilot-turn-rail.js"></script>
     <script src="./copilot-suggestions.js"></script>
+    <script src="./copilot-mentions.js"></script>
+    <script src="./copilot-inline.js"></script>
     <script src="./copilot-ui.js"></script>
     <script src="./base-model.js"></script>
     <script src="./base-query-cache.js"></script>

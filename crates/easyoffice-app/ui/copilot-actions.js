@@ -251,7 +251,7 @@
       if (sel && sel.rangeCount > 0 && !sel.isCollapsed && editor?.contains(sel.getRangeAt(0).commonAncestorContainer)) {
         selectedText = clipCodePoints(sel.getRangeAt(0).toString?.() || "", MAX_CONTEXT_TEXT_CHARS);
       }
-      return { paragraphs, selectedText, omittedParagraphs: Math.max(0, blocks.length - count) };
+      return { paragraphs, selectedText, omittedParagraphs: Math.max(0, blocks.length - count), ...(host.__EASYOFFICE_COPILOT_INLINE__?.docFlavorMeta?.(document) || {}) };
     }
 
     function blockIndexOf(node, editor) {

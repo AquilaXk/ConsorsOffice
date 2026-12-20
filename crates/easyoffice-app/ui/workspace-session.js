@@ -44,6 +44,7 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
     "security-audit": [...RIBBON_MODULES, "CONV"], "bench-run": [...RIBBON_MODULES, "CONV"],
     "view-outline": [...RIBBON_MODULES, "CONV"],
     "copilot-toggle": ["DOC", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"],
+    "copilot-inline": ["DOC", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"],
     find: ["DOC", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"], replace: ["DOC", "HWP", "SHEET", "SLIDE", "BASE"], print: ["DOC", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"],
     "clip-copy": [...EDIT_MODULES, "BASE", "BOARD", "PDF"], "clip-cut": [...DOC_SHEET_MODULES, "SLIDE", "BASE", "BOARD", "PDF"], "clip-paste": [...DOC_SHEET_MODULES, "SLIDE", "BASE", "BOARD", "PDF"],
     "mod-symbol": EDIT_MODULES, "doc-properties": ["DOC", "SHEET", "SLIDE"], "doc-options": ["DOC", "SHEET", "SLIDE"], "doc-encrypt": ["DOC", "SHEET", "SLIDE", "PDF"],
@@ -70,6 +71,7 @@ const AUTOSAVE_MAX_SHEET_CELLS = 20000;
     sharedCatalog.WORKSPACE_SHORTCUT_BINDINGS = Object.freeze([
       ...sharedCatalog.WORKSPACE_SHORTCUT_BINDINGS,
       { keys: "Ctrl+Shift+K", action: "copilot-toggle", modules: ["DOC", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"], notPages: true },
+      { keys: "Ctrl+Alt+K", action: "copilot-inline", modules: ["DOC", "HWP", "SHEET", "SLIDE", "BASE", "BOARD", "PDF"] },
     ]);
   }
   const BLOCKED_SPEC_TAGS = new Set([

@@ -202,7 +202,8 @@
 
     // ---- 화면 계산: 글자 위치의 사각형들(뷰포트 좌표). 레이아웃이 없으면(시험) 요소 사각형으로 대신한다.
     const plain = (r) => ({ left: r.left, top: r.top, width: r.width, height: r.height, right: r.right ?? r.left + r.width, bottom: r.bottom ?? r.top + r.height });
-    const elementRect = (el) => plain(el.getBoundingClientRect());
+    const screenRect = (el) => host.__EASYOFFICE_ZOOM__?.screenRect?.(el) ?? el.getBoundingClientRect();
+    const elementRect = (el) => plain(screenRect(el));
 
     function textNodeOf(el) {
       for (const child of el.childNodes || []) if (child.nodeType === 3) return child;
@@ -215,7 +216,8 @@
         const range = document.createRange();
         range.setStart(node, from);
         range.setEnd(node, to);
-        return Array.from(range.getClientRects?.() || []).map(plain);
+        const toScreen = host.__EASYOFFICE_ZOOM__?.toScreenRect;
+        return Array.from(range.getClientRects?.() || []).map((r) => plain(toScreen ? toScreen(r, node) : r));
       } catch {
         return [];
       }

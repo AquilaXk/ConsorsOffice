@@ -31,6 +31,21 @@
   class StepFailed extends Error {}
 
   const box = (r) => ({ left: r.left, top: r.top, width: r.width, height: r.height, right: r.right, bottom: r.bottom });
+  const screenRectOf = (el) => (typeof el?.getBoundingClientRect === "function" ? (host.__EASYOFFICE_ZOOM__?.screenRect?.(el) ?? el.getBoundingClientRect()) : null);
+  const screenBoxOf = (el) => {
+    const r = screenRectOf(el);
+    return r ? box(r) : null;
+  };
+  const screenRectForNode = (rect, node) => (rect ? (host.__EASYOFFICE_ZOOM__?.toScreenRect?.(rect, node) ?? rect) : null);
+  const visualScaleOf = (node) => host.__EASYOFFICE_ZOOM__?.visualScale?.(node) ?? 1;
+  const screenRangeRects = (range) => {
+    const node = range?.startContainer;
+    return Array.from(range?.getClientRects?.() || []).map((r) => box(screenRectForNode(r, node)));
+  };
+  const screenRangeBound = (range) => {
+    const raw = range?.getBoundingClientRect?.();
+    return raw ? screenRectForNode(raw, range?.startContainer) : null;
+  };
 
   /** 글 위치(문자 수)를 요소 안의 글 노드 위치로. */
   function textPoint(el, offset) {
@@ -152,7 +167,7 @@
 
       const liveSelectionRects = () => {
         const sel = win.getSelection?.();
-        return sel?.rangeCount ? Array.from(sel.getRangeAt(0).getClientRects()).map(box) : [];
+        return sel?.rangeCount ? screenRangeRects(sel.getRangeAt(0)) : [];
       };
 
       let measureCtx = null;
@@ -171,17 +186,18 @@
       }
 
       function measureInputCaretRect(field) {
-        const rect = field?.getBoundingClientRect?.();
+        const rect = screenRectOf(field);
         if (!rect || rect.width <= 0 || rect.height <= 0) return null;
+        const k = visualScaleOf(field);
         const cs = win.getComputedStyle?.(field);
-        const padL = Number.parseFloat(cs?.paddingLeft) || 4;
-        const padR = Number.parseFloat(cs?.paddingRight) || 4;
-        const padT = Number.parseFloat(cs?.paddingTop) || 2;
-        const borderL = Number.parseFloat(cs?.borderLeftWidth) || 0;
-        const borderR = Number.parseFloat(cs?.borderRightWidth) || 0;
-        const borderT = Number.parseFloat(cs?.borderTopWidth) || 0;
+        const padL = (Number.parseFloat(cs?.paddingLeft) || 4) * k;
+        const padR = (Number.parseFloat(cs?.paddingRight) || 4) * k;
+        const padT = (Number.parseFloat(cs?.paddingTop) || 2) * k;
+        const borderL = (Number.parseFloat(cs?.borderLeftWidth) || 0) * k;
+        const borderR = (Number.parseFloat(cs?.borderRightWidth) || 0) * k;
+        const borderT = (Number.parseFloat(cs?.borderTopWidth) || 0) * k;
         const fontSize = Number.parseFloat(cs?.fontSize) || 13;
-        const lineHeight = Number.parseFloat(cs?.lineHeight) || Math.round(fontSize * 1.3);
+        const lineHeight = (Number.parseFloat(cs?.lineHeight) || Math.round(fontSize * 1.3)) * k;
         const font = (cs?.font && cs.font.trim()) || `${cs?.fontWeight || "400"} ${fontSize}px ${cs?.fontFamily || "sans-serif"}`;
         const fullValue = String(field.value || "");
         let pos = fullValue.length;
@@ -195,25 +211,27 @@
         const linePrefix = prefixLines[rowIndex];
         const allLines = isTextarea ? fullValue.split("\n") : [fullValue];
         const currentLine = allLines[rowIndex] ?? linePrefix;
-        const prefixW = measureTextWidth(linePrefix, font);
+        const prefixW = measureTextWidth(linePrefix, font) * k;
         const innerLeft = rect.left + borderL + padL;
         const innerRight = Math.max(innerLeft + 2, rect.right - borderR - padR);
         const innerWidth = Math.max(2, innerRight - innerLeft);
+        const scrollL = (field.scrollLeft || 0) * k;
+        const scrollT = (field.scrollTop || 0) * k;
         let left;
         if (cs?.textAlign === "right") {
-          const lineW = measureTextWidth(currentLine, font);
-          left = innerRight - Math.max(0, lineW - prefixW) - (field.scrollLeft || 0);
+          const lineW = measureTextWidth(currentLine, font) * k;
+          left = innerRight - Math.max(0, lineW - prefixW) - scrollL;
         } else if (cs?.textAlign === "center") {
-          const lineW = measureTextWidth(currentLine, font);
-          left = innerLeft + Math.max(0, (innerWidth - lineW) / 2) + prefixW - (field.scrollLeft || 0);
+          const lineW = measureTextWidth(currentLine, font) * k;
+          left = innerLeft + Math.max(0, (innerWidth - lineW) / 2) + prefixW - scrollL;
         } else {
-          left = innerLeft + prefixW - (field.scrollLeft || 0);
+          left = innerLeft + prefixW - scrollL;
         }
         left = Math.min(innerRight, Math.max(innerLeft, left));
         const height = Math.min(Math.max(12, Math.round(lineHeight)), Math.max(12, Math.round(rect.height - 2)));
         let top;
         if (isTextarea) {
-          const rawTop = rect.top + borderT + padT + rowIndex * lineHeight - (field.scrollTop || 0);
+          const rawTop = rect.top + borderT + padT + rowIndex * lineHeight - scrollT;
           top = Math.min(rect.bottom - height - 1, Math.max(rect.top + 1, rawTop));
         } else {
           top = rect.top + Math.max(1, Math.round((rect.height - height) / 2));
@@ -244,7 +262,7 @@
         if (sel?.rangeCount) {
           const range = sel.getRangeAt(0).cloneRange();
           range.collapse(false);
-          const collapsed = Array.from(range.getClientRects?.() || []).at(-1);
+          const collapsed = screenRangeRects(range).at(-1);
           if (collapsed && collapsed.height > 0) {
             rect = { left: collapsed.right, top: collapsed.top, height: collapsed.height };
           } else if (range.startContainer?.nodeType === 3 && range.startOffset > 0) {
@@ -253,22 +271,23 @@
               const charRange = document.createRange();
               charRange.setStart(range.startContainer, range.startOffset - 1);
               charRange.setEnd(range.startContainer, range.startOffset);
-              const prev = Array.from(charRange.getClientRects?.() || []).at(-1);
+              const prev = screenRangeRects(charRange).at(-1);
               if (prev && prev.height > 0) rect = { left: prev.right, top: prev.top, height: prev.height };
             } catch { /* fallback below */ }
           }
           if (!rect) {
-            const bound = range.getBoundingClientRect?.();
+            const bound = screenRangeBound(range);
             if (bound && bound.height > 0) rect = { left: bound.right, top: bound.top, height: bound.height };
           }
         }
         if (!rect && fallbackEl?.getBoundingClientRect) {
           const block = resolveDocBlock(fallbackEl);
-          const br = block.getBoundingClientRect();
-          if (br.width > 0 && br.height > 0 && block.id !== "doc-editor") {
+          const br = screenRectOf(block);
+          if (br && br.width > 0 && br.height > 0 && block.id !== "doc-editor") {
             const cs = win.getComputedStyle?.(block);
-            const lh = Number.parseFloat(cs?.lineHeight) || Number.parseFloat(cs?.fontSize) || 18;
-            rect = { left: br.left + (Number.parseFloat(cs?.paddingLeft) || 0), top: br.top + (Number.parseFloat(cs?.paddingTop) || 0), height: Math.min(br.height, Math.max(14, Math.round(lh))) };
+            const k = visualScaleOf(block);
+            const lh = (Number.parseFloat(cs?.lineHeight) || Number.parseFloat(cs?.fontSize) || 18) * k;
+            rect = { left: br.left + (Number.parseFloat(cs?.paddingLeft) || 0) * k, top: br.top + (Number.parseFloat(cs?.paddingTop) || 0) * k, height: Math.min(br.height, Math.max(14, Math.round(lh))) };
           }
         }
         if (!rect || rect.height <= 0) return cursor.setCaret(null);
@@ -281,10 +300,11 @@
         const length = el.textContent.length;
         const from = step.from ?? 0;
         const to = Math.min(step.to ?? length, length);
-        const rects = to > from ? Array.from(textRange(el, from, to).getClientRects()) : [];
+        const rects = to > from ? screenRangeRects(textRange(el, from, to)) : [];
         if (rects.length === 0) {
           const spot = await pointAt(el, step.hint);
-          cursor.setSelection([box(el.getBoundingClientRect())]);
+          const elBox = screenBoxOf(el);
+          if (elBox) cursor.setSelection([elBox]);
           await pressOnce();
           const caret = textPoint(el, from);
           win.getSelection().collapse(caret.node, caret.offset);
@@ -312,8 +332,9 @@
         if (target && document.activeElement !== target) target.focus?.({ preventScroll: true });
         // 글을 치는 동안 상자·셀 틀(.slide-el, .board-node, td[data-cell])은 틀 강조를 유지하고, 문서 문단은 기존 선택 띠를 지워 캐럿만 선명하게 보인다.
         const boundedFrame = target?.closest?.(".slide-el, .board-node, td[data-cell]") || null;
-        if (boundedFrame?.getBoundingClientRect) {
-          cursor.setSelection([box(boundedFrame.getBoundingClientRect())]);
+        const boundedBox = screenBoxOf(boundedFrame);
+        if (boundedBox) {
+          cursor.setSelection([boundedBox]);
         } else {
           cursor.setSelection([]);
         }
@@ -346,7 +367,10 @@
         if (step.act === "click" || step.act === "contextmenu" || step.act === "dblclick") {
           const el = need(step);
           await pointAt(el, step.hint);
-          if (step.mark !== false) cursor.setSelection([box(el.getBoundingClientRect())]);
+          if (step.mark !== false) {
+            const elBox = screenBoxOf(el);
+            if (elBox) cursor.setSelection([elBox]);
+          }
           const opts = { ...step.mods, ...(step.act === "contextmenu" ? { button: 2 } : {}) };
           await pressOnce(opts);
           if (step.act === "dblclick") {
@@ -377,7 +401,7 @@
           await hold(GAP_MS);
         } else if (step.act === "setValue") {
           const el = need(step);
-          const rect = el.getBoundingClientRect?.();
+          const rect = screenRectOf(el);
           if (rect && rect.width > 0 && rect.height > 0) {
             await cursor.moveTo(rect.left + rect.width / 2, rect.top + rect.height / 2);
             guard();
@@ -394,7 +418,7 @@
           await hold(GAP_MS);
         } else if (step.act === "hwp") {
           const frame = step.getFrame?.();
-          const frameRect = frame?.getBoundingClientRect?.();
+          const frameRect = screenRectOf(frame);
           if (!frameRect || frameRect.width <= 0 || frameRect.height <= 0) {
             throw new StepFailed("한글 편집기 프레임을 찾을 수 없습니다");
           }
@@ -591,7 +615,7 @@
         for (const type of handEvents) document.addEventListener(type, onHands, true);
         try {
           cursor.show();
-          const shell = document.getElementById("eo-copilot-shell")?.getBoundingClientRect?.();
+          const shell = screenRectOf(document.getElementById("eo-copilot-shell"));
           cursor.place(shell ? shell.left + 24 : 640, shell ? shell.top + 120 : 200);
           for (const op of operations) {
             guard();

@@ -76,17 +76,50 @@
   }
 
   const toLayout = (screenPx) => screenPx / scale();
+  const elementOf = (node) => (typeof node?.closest === "function" ? node : node?.parentElement || null);
+
+  // CSS `zoom` factor on an ancestor stage of `el`. A transformed slide stage (`--slide-scale`) already reports screen
+  // px and leaves `.canvas-stage` unzoomed, so both the slide stage and surrounding chrome return `1` here.
+  function cssZoomOf(el) {
+    const slideStage = el.closest?.("#slide-stage-box");
+    if (slideStage?.style?.getPropertyValue?.("--slide-scale")) return 1;
+    const slideZoom = Number.parseFloat(slideStage?.style?.zoom || "");
+    if (slideZoom > 0) return slideZoom / 100;
+    const stageZoom = Number.parseFloat(el.closest?.(STAGE)?.style?.zoom || "");
+    return stageZoom > 0 ? stageZoom / 100 : 1;
+  }
+
+  // Factor needed to turn a DOM box (`getBoundingClientRect`, `Range.getClientRects`) of `node` into screen px.
+  // A transformed slide stage already reports its drawn box in screen px; CSS zoom inside the canvas does not before the standard.
+  function rectScale(node) {
+    const el = elementOf(node);
+    if (!el) return 1;
+    const k = cssZoomOf(el);
+    return k !== 1 && !reportsScreenUnits() ? k : 1;
+  }
+
+  // Factor by which CSS layout metrics (`fontSize`, `padding`, `lineHeight`, `scrollLeft`) of `node` are visually scaled on screen.
+  function visualScale(node) {
+    const el = elementOf(node);
+    if (!el) return 1;
+    const slideScale = Number.parseFloat(el.closest?.("#slide-stage-box")?.style?.getPropertyValue?.("--slide-scale") || "");
+    if (slideScale > 0) return slideScale;
+    return cssZoomOf(el);
+  }
+
+  // Turns a DOM rect (`getBoundingClientRect` or `Range.getClientRects`) associated with `node` into screen px.
+  function toScreenRect(rect, node) {
+    if (!rect) return rect;
+    const k = rectScale(node);
+    if (k === 1) return rect;
+    const [left, top, width, height] = [rect.left * k, rect.top * k, rect.width * k, rect.height * k];
+    return { left, top, width, height, x: left, y: top, right: left + width, bottom: top + height };
+  }
 
   // The box of `el` in screen px, like the pointer: what `getBoundingClientRect` says where the engine follows the standard,
   // that box times the zoom of the stage where it does not.
   function screenRect(el) {
-    const rect = el.getBoundingClientRect();
-    // A transformed slide stage already reports its drawn box in screen px; CSS zoom inside the canvas does not before the standard.
-    const transformedSlide = el.closest?.("#slide-stage-box")?.style?.getPropertyValue?.("--slide-scale");
-    const k = !transformedSlide && el.closest?.(STAGE) && !reportsScreenUnits() ? scale() : 1;
-    if (k === 1) return rect;
-    const [left, top, width, height] = [rect.left * k, rect.top * k, rect.width * k, rect.height * k];
-    return { left, top, width, height, x: left, y: top, right: left + width, bottom: top + height };
+    return toScreenRect(el.getBoundingClientRect(), el);
   }
 
   // `100vh` in px, for a length inside the stage that must not depend on how the engine zooms `vh` (`.slide-stage`).
@@ -96,6 +129,6 @@
     host.addEventListener?.("resize", syncViewportHeight);
   }
 
-  host.__EASYOFFICE_ZOOM__ = Object.assign(host.__EASYOFFICE_ZOOM__ || {}, { scale, toLayout, screenRect });
+  host.__EASYOFFICE_ZOOM__ = Object.assign(host.__EASYOFFICE_ZOOM__ || {}, { scale, toLayout, screenRect, toScreenRect, visualScale });
   host.__EASYOFFICE_ZOOM_RANGE__ = { rangeOf, step, syncSlider, SHEET_MIN: SHEET.min, SHEET_MAX: SHEET.max };
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

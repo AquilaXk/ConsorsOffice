@@ -106,8 +106,30 @@ test("a slide window reads the scale of its slide stage, not of the canvas aroun
   canvas.style.zoom = "125%";
   assert.equal(api.scale(), 1.25, "other modules still read the canvas zoom");
   const transformed = { getBoundingClientRect: () => RECT, closest: (selector) => (selector === "#slide-stage-box" ? slideStage : selector === ".canvas-stage" ? canvas : null) };
+  const slideToolbarBtn = { getBoundingClientRect: () => RECT, closest: (selector) => (selector === ".canvas-stage" ? canvas : null) };
   props["--slide-scale"] = "1.5";
   assert.strictEqual(api.screenRect(transformed), transformed.getBoundingClientRect(), "a transformed slide reports its screen box as it is");
+  canvas.style.zoom = "";
+  assert.strictEqual(api.screenRect(slideToolbarBtn), RECT, "unzoomed chrome inside .canvas-stage around a transformed slide is not multiplied by --slide-scale");
+  assert.equal(api.visualScale(transformed), 1.5, "visualScale reads --slide-scale inside the transformed slide stage");
+  assert.equal(api.visualScale(slideToolbarBtn), 1, "visualScale stays 1 on unzoomed slide chrome");
+});
+
+test("toScreenRect and visualScale convert Range text-node rects inside a zoomed stage on pre-standard engines", () => {
+  const pre = load({ probeWidth: 10, zoom: "150%" });
+  const stageEl = pre.element(RECT);
+  const textNode = { nodeType: 3, parentElement: stageEl };
+  assert.deepEqual(
+    { ...pre.zoom.toScreenRect(RECT, textNode) },
+    { left: 150, top: 60, width: 300, height: 90, x: 150, y: 60, right: 450, bottom: 150 },
+  );
+  assert.equal(pre.zoom.visualScale(textNode), 1.5);
+  assert.equal(pre.zoom.visualScale(null), 1);
+
+  const std = load({ probeWidth: 20, zoom: "150%" });
+  const stdText = { nodeType: 3, parentElement: std.element(RECT) };
+  assert.strictEqual(std.zoom.toScreenRect(RECT, stdText), RECT, "standard engines already report Range rects in screen px");
+  assert.equal(std.zoom.visualScale(stdText), 1.5, "visualScale still reports CSS zoom for layout metrics on standard engines");
 });
 test("popups, menus and slide selection route element boxes through screenRect and slide views avoid raw 100vh (PD-456)", () => {
   const uiDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "../crates/easyoffice-app/ui");

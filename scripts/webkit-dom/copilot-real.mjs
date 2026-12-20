@@ -13,9 +13,28 @@ import { acceptChange, acceptChangeAnimated, acceptChangeReplayed, askCopilot, b
 export const TICK = { timeout: 20000 };
 
 const rectOfEl = (page, selector) => page.$eval(selector, (el) => {
-  const r = el.getBoundingClientRect();
+  const r = window.__EASYOFFICE_ZOOM__?.screenRect?.(el) ?? el.getBoundingClientRect();
   return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
 });
+
+async function setZoom(page, percent) {
+  await page.evaluate((p) => window.__EASYOFFICE_ZOOM__.apply(p), percent);
+  await page.waitForFunction((p) => {
+    const app = document.getElementById("app");
+    if (app?.dataset.module === "SLIDE") {
+      const slide = document.getElementById("slide-stage-box");
+      return p === 100 ? !slide.style.getPropertyValue("--slide-scale") : slide.style.getPropertyValue("--slide-scale") === String(p / 100);
+    }
+    return document.querySelector(".canvas-stage")?.style.zoom === `${p}%`;
+  }, percent);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+}
+
+async function protoBoxOf(page, selector) {
+  const box = await page.locator(selector).first().boundingBox();
+  assert.ok(box && box.width > 0 && box.height > 0, `protocol boundingBox exists for ${selector}`);
+  return { left: box.x, top: box.y, right: box.x + box.width, bottom: box.y + box.height, width: box.width, height: box.height };
+}
 
 /** Waits until one of the pointer's selection boxes sits on the top-left of the target rect. */
 async function waitForSelectionAt(page, selector) {
@@ -49,7 +68,9 @@ export const probe = (page) => page.evaluate(() => {
     document.addEventListener(type, (event) => {
       // The text of an editable area comes in through the browser's own insert command, whose events are trusted: those two are kept too.
       if (event.isTrusted && type !== "beforeinput" && type !== "input") return;
-      const r = event.target?.getBoundingClientRect?.();
+      const r = typeof event.target?.getBoundingClientRect === "function"
+        ? (window.__EASYOFFICE_ZOOM__?.screenRect?.(event.target) ?? event.target.getBoundingClientRect())
+        : null;
       log.push({ type, x: event.clientX, y: event.clientY, key: event.key ?? null, data: event.data ?? null, tag: event.target?.tagName, cmd: event.target?.closest?.("[data-studio-menu-cmd]")?.dataset.studioMenuCmd || "", act: event.target?.closest?.("[data-sheet-act]")?.dataset.sheetAct || "", numFmt: event.target?.closest?.("[data-sheet-numfmt]")?.dataset.sheetNumfmt || "", ribbon: event.target?.closest?.(".eo-ribbon-btn, .eo-shape-tile")?.getAttribute("aria-label") || "", id: event.target?.closest?.("[id]")?.id || "", rect: r ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null });
     }, true);
   }
@@ -288,6 +309,62 @@ export const copilotRealDocSteps = [
     await undoLast(page);
     await docSettled(PARAGRAPHS)(page);
   }],
+
+  ["DOC: clicking stop during a multi-op real draft rolls back the in-progress op and keeps 유지 / 되돌리기", async (page) => {
+    await seedParagraphs(page);
+    const firstOp = { op: "doc.append", blocks: ["첫 완료 문단"] };
+    const secondOp = { op: "doc.append", blocks: ["중지 버튼으로 되돌아갈 아주 긴 두 번째 문단입니다 계속 입력됩니다"] };
+    await askCopilot(page, "두 문단을 차례로 추가해 주세요", [[firstOp, secondOp]]);
+    await acceptChange(page);
+    await page.waitForFunction(() => {
+      const ps = document.querySelectorAll("#doc-editor > p");
+      return ps.length >= 5 && ps[3].textContent === "첫 완료 문단" && ps[4].textContent.length >= 2;
+    }, undefined, TICK);
+    await page.click("#btn-copilot-send");
+    await finishPlay(page);
+    assert.equal((await why(page))?.aborted, "stop", "real runner stopped on stop button");
+    assert.equal(await page.isVisible('#copilot-thread button[data-copilot-action="keep"]'), true, "stop rollback keeps 유지");
+    assert.equal(await page.isVisible('#copilot-thread button[data-copilot-action="discard"]'), true, "stop rollback keeps 되돌리기");
+    assert.deepEqual(await paragraphs(page), [...PARAGRAPHS, "첫 완료 문단"]);
+    await page.click('#copilot-thread button[data-copilot-action="discard"]');
+    await docSettled(PARAGRAPHS)(page);
+  }],
+
+  ["DOC: at 150% zoom the pointer presses and types in screen coordinates without falling back", async (page) => {
+    await seedParagraphs(page);
+    await setZoom(page, 150);
+    await probe(page);
+    const appendOp = { op: "doc.append", blocks: ["150% 확대 새 문단입니다"] };
+    const spanOp = { op: "doc.replace_span", index: 1, search: "바뀔 글", replace: "고친 글" };
+    await askCopilot(page, "문단을 추가해 주세요", [[appendOp], [spanOp]]);
+    await acceptChange(page);
+    await finishPlay(page);
+    assert.equal((await why(page))?.failure, null, "DOC 150% draft finished by hand: " + JSON.stringify(await why(page)));
+    assert.equal((await why(page))?.completed, 1);
+    assert.equal(await page.isVisible('#copilot-thread button[data-copilot-action="keep"]'), true);
+    assertPressesInside(await eventLog(page), 1);
+    assert.deepEqual(await paragraphs(page), [...PARAGRAPHS, "150% 확대 새 문단입니다"]);
+    await page.click('#copilot-thread button[data-copilot-action="keep"]');
+
+    const targetBox = await protoBoxOf(page, "#doc-editor > p:nth-child(2)");
+    await askCopilot(page, "둘째 문단 일부를 고쳐 주세요");
+    await beginAcceptPlayback(page, ".eo-copilot-diff-block");
+    await page.waitForFunction((value) => {
+      const marks = [
+        ...document.querySelectorAll("#eo-copilot-cursor-layer .eo-copilot-selection"),
+        ...Array.from(document.querySelectorAll("#eo-copilot-cursor-layer .eo-copilot-text-caret")).filter((el) => !el.hidden),
+      ];
+      return marks.some((node) => {
+        const r = node.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 && r.left >= value.left - 12 && r.left <= value.right + 12 && r.top >= value.top - 12 && r.top <= value.bottom + 12;
+      });
+    }, targetBox, TICK);
+    await finishAcceptPlayback(page, ".eo-copilot-diff-block");
+    assert.equal((await why(page))?.failure, null, "DOC 150% span replace finished by hand: " + JSON.stringify(await why(page)));
+    assert.deepEqual(await paragraphs(page), [PARAGRAPHS[0], "둘째 문단은 고친 글입니다", PARAGRAPHS[2], "150% 확대 새 문단입니다"]);
+    await undoLast(page);
+    await docSettled([...PARAGRAPHS, "150% 확대 새 문단입니다"])(page);
+  }],
 ];
 
 const KEEP = '#copilot-thread button[data-copilot-action="keep"]';
@@ -497,6 +574,43 @@ export const copilotRealSheetSteps = [
     await acceptChangeReplayed(page);
     assert.deepEqual(await page.evaluate(() => window.__EASYOFFICE_SHEET_LAYOUT__?.pivotsOf?.("Sheet1")?.[0]?.rowFields), [0, 1]);
   }],
+
+  ["SHEET: at 150% zoom the pointer presses zoomed cells in screen coordinates, drags ranges, and completes by hand", async (page) => {
+    await setZoom(page, 150);
+    await probe(page);
+    const cellBoxes = {};
+    for (const coord of ["A1", "B1", "B2"]) cellBoxes[coord] = await protoBoxOf(page, `#pane-sheet td[data-cell="${coord}"]`);
+    const write = { op: "sheet.write", cells: [{ coord: "A1", raw: "항목" }, { coord: "B1", raw: "10" }, { coord: "B2", raw: "=B1*2" }] };
+    const format = { op: "sheet.format", range: "A1:B1", bold: true };
+    await askCopilot(page, "표를 채워 주세요", [[write], [format]]);
+    await acceptChange(page);
+    await finishPlay(page);
+    assert.equal((await why(page))?.failure, null, "SHEET 150% draft finished by hand: " + JSON.stringify(await why(page)));
+    assert.equal((await why(page))?.completed, 1, "SHEET 150% draft completed without fallback");
+    assert.equal(await page.isVisible(KEEP), true, "SHEET 150% draft keeps 유지");
+    const log = await eventLog(page);
+    assertPressesInside(log, write.cells.length);
+    const tdDowns = log.filter((e) => e.type === "mousedown" && e.tag === "TD");
+    assert.equal(tdDowns.length, write.cells.length);
+    for (const [idx, cell] of write.cells.entries()) {
+      const box = cellBoxes[cell.coord];
+      const ev = tdDowns[idx];
+      assert.ok(ev.x >= box.left - 1 && ev.x <= box.right + 1 && ev.y >= box.top - 1 && ev.y <= box.bottom + 1, `press (${ev.x}, ${ev.y}) inside protocol box of ${cell.coord} ${JSON.stringify(box)}`);
+    }
+    const state = await stable(page, sheetState);
+    assert.deepEqual(state.map((s) => s.slice(0, 3)), [["A1", "항목", ""], ["B1", "10", ""], ["B2", "20", "=B1*2"]]);
+    await page.click(KEEP);
+
+    await askCopilot(page, "머리글을 굵게 해 주세요");
+    await beginAcceptPlayback(page);
+    await finishAcceptPlayback(page);
+    assert.equal((await why(page))?.failure, null, "SHEET 150% range format finished by hand: " + JSON.stringify(await why(page)));
+    const formatted = await stable(page, sheetState);
+    assert.equal(formatted.find((s) => s[0] === "A1")[3], true);
+    assert.equal(formatted.find((s) => s[0] === "B1")[3], true);
+    await undoLast(page);
+    await page.waitForFunction(() => !/font-weight:\s*(600|700|bold)/.test(document.querySelector('#pane-sheet td[data-cell="A1"]')?.getAttribute("style") || ""), undefined, TICK);
+  }],
 ];
 // The objects of the slide as the stage shows them (position and size in stage units of a 960 x 540 stage) and the zones' text.
 const slideState = (page) => page.evaluate(() => {
@@ -617,6 +731,29 @@ export const copilotRealSlideSteps = [
     assert.ok(after.left > before.left + 100 && after.top > before.top + 100, "the box is at its new place");
     await undoLast(page);
     await page.waitForFunction((left) => Math.abs(document.querySelector("#slide-canvas-layer .slide-el").getBoundingClientRect().left - left) < 2, before.left, TICK);
+  }],
+
+  ["SLIDE: at 150% zoom the pointer presses the ribbon tile, drags and types into the textbox in screen coordinates", async (page) => {
+    await setZoom(page, 150);
+    await probe(page);
+    const op = { op: "slide.add_element", element: BOX };
+    await askCopilot(page, "글상자를 넣어 주세요", [[op]]);
+    await acceptChange(page);
+    await finishPlay(page);
+    assert.equal((await why(page))?.failure, null, "SLIDE 150% draft finished by hand: " + JSON.stringify(await why(page)));
+    assert.equal((await why(page))?.completed, 1);
+    assert.equal(await page.isVisible(KEEP), true, "SLIDE 150% draft keeps 유지");
+    const log = await eventLog(page);
+    assert.ok(log.some((e) => e.type === "click" && e.ribbon === "텍스트 상자"), "ribbon shape tile was pressed at 150% zoom");
+    assertPressesInside(log, 3);
+    const state = await slideState(page);
+    assert.equal(state.cards.length, 1);
+    assert.equal(state.cards[0].text, BOX.text);
+    for (const [key, want] of [["x", BOX.x], ["y", BOX.y], ["w", BOX.w], ["h", BOX.h]]) {
+      assert.ok(Math.abs(state.cards[0][key] - want) <= 4, `SLIDE 150% ${key} ${state.cards[0][key]} near ${want}`);
+    }
+    await undoLast(page);
+    await page.waitForFunction(() => document.querySelectorAll("#slide-canvas-layer .slide-el").length === 0, undefined, TICK);
   }],
 ];
 const TABLE = { version: 1, activeTableId: "t1", tables: [{ id: "t1", name: "표", fields: [{ id: "f1", name: "이름", type: "text" }, { id: "f2", name: "수량", type: "number" }], records: [{ id: "r1", values: { f1: "첫째", f2: 1 } }, { id: "r2", values: { f1: "둘째", f2: 2 } }] }] };

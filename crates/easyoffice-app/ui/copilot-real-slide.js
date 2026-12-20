@@ -21,6 +21,7 @@
     const codec = () => host.__EASYOFFICE_SLIDE_CANVAS_CODEC__;
     const aspectOf = () => String(slideDeckState[0]?.aspect || "16:9");
     const byId = (id) => document.getElementById(id);
+    const screenRect = (el) => (typeof el?.getBoundingClientRect === "function" ? (host.__EASYOFFICE_ZOOM__?.screenRect?.(el) ?? el.getBoundingClientRect()) : null);
     const layerCards = () => Array.from(document.querySelectorAll("#slide-canvas-layer .slide-el"));
 
     function addSupport(op) {
@@ -61,7 +62,7 @@
 
     // 무대 좌표(연산의 값)를 화면 좌표로.
     function frameOf(spec) {
-      const rect = byId("slide-stage-box").getBoundingClientRect();
+      const rect = screenRect(byId("slide-stage-box"));
       const size = codec().stageSizeOf(aspectOf());
       return {
         left: rect.left + (spec.x / size.w) * rect.width,
@@ -108,7 +109,7 @@
             find: card,
             // 누른 자리(`from`)에서 상자의 왼쪽 위가 목표 자리까지 가는 만큼 끈다.
             to: (el, from) => {
-              const now = el.getBoundingClientRect();
+              const now = screenRect(el);
               const goal = frameOf(want);
               return { x: from.x + (goal.left - now.left), y: from.y + (goal.top - now.top) };
             },

@@ -49,6 +49,7 @@
 
   function createSheetPlanner({ document, getActiveSheetName, getSheetController }) {
     const cellEl = (coord) => () => document.querySelector(`#pane-sheet td[data-cell="${coord}"]`);
+    const screenRect = (el) => (typeof el?.getBoundingClientRect === "function" ? (host.__EASYOFFICE_ZOOM__?.screenRect?.(el) ?? el.getBoundingClientRect()) : null);
     const store = () => getSheetController().snapshotDomSheetCells();
     const sameSheet = (op) => !op.sheet || String(op.sheet) === getActiveSheetName();
     const nameApi = () => host.__EASYOFFICE_SHEET_NAMES__;
@@ -268,14 +269,14 @@
             label: `${first}:${last} 선택`,
             find: cellEl(first),
             to: () => {
-              const r = cellEl(last)()?.getBoundingClientRect();
+              const r = screenRect(cellEl(last)());
               return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : { x: 0, y: 0 };
             },
             selectionRect: (x, y) => {
-              const a = cellEl(first)()?.getBoundingClientRect();
+              const a = screenRect(cellEl(first)());
               if (!a) return null;
               const hit = document.elementFromPoint?.(x, y)?.closest?.("td[data-cell]");
-              const b = hit?.getBoundingClientRect() || a;
+              const b = screenRect(hit) || a;
               const left = Math.min(a.left, b.left);
               const top = Math.min(a.top, b.top);
               const right = Math.max(a.right, b.right);

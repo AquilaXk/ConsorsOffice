@@ -13,8 +13,14 @@ import {
   SEMGREP_TIMEOUT_SECONDS,
   SEMGREP_TIMEOUT_THRESHOLD,
   buildSemgrepArgs,
+  findSemgrepExecutable,
+  isSemgrepIgnored,
+  loadSemgrepIgnoreRules,
   parseArgs,
+  parseSemgrepIgnore,
+  resolveCallerPaths,
   resolveChangedTargets,
+  resolveNpmCommand,
   runNpmAudits,
   runSemgrep,
 } from "./check-security-local.mjs";
@@ -217,25 +223,147 @@ test("runSemgrep fails closed on missing binary or findings and post-processes S
   }
 });
 
-test("resolveChangedTargets merges tracked diff and untracked files, ignoring deleted and escaping paths", () => {
+test("resolveChangedTargets uses merge-base, skips deleted/escaping/.semgrepignore paths, and sorts results", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "eo-sec-changed-"));
   try {
+    fs.writeFileSync(path.join(dir, ".semgrepignore"), "vendor/\n*.min.js\ncrates/app/ui/gen/\n");
     fs.mkdirSync(path.join(dir, "scripts"), { recursive: true });
+    fs.mkdirSync(path.join(dir, "vendor/lib"), { recursive: true });
+    fs.mkdirSync(path.join(dir, "crates/app/ui/gen"), { recursive: true });
     fs.writeFileSync(path.join(dir, "scripts/b.mjs"), "export {};\n");
     fs.writeFileSync(path.join(dir, "scripts/a.mjs"), "export {};\n");
+    fs.writeFileSync(path.join(dir, "scripts/bundle.min.js"), "export {};\n");
+    fs.writeFileSync(path.join(dir, "vendor/lib/x.js"), "export {};\n");
+    fs.writeFileSync(path.join(dir, "crates/app/ui/gen/index.js"), "export {};\n");
 
+    const diffBases = [];
     const targets = resolveChangedTargets({
       repoRoot: dir,
       baseRef: "origin/main",
       runGit: (_git, args) => {
         if (args[0] === "rev-parse") return "deadbeef\n";
-        if (args.includes("diff")) return "scripts/b.mjs\0scripts/deleted.mjs\0../escape.mjs\0";
-        if (args.includes("ls-files")) return "scripts/a.mjs\0scripts/b.mjs\0";
+        if (args[0] === "merge-base") return "1111222233334444555566667777888899990000\n";
+        if (args.includes("diff")) {
+          diffBases.push(args[args.length - 1]);
+          return [
+            "scripts/b.mjs",
+            "scripts/deleted.mjs",
+            "../escape.mjs",
+            "vendor/lib/x.js",
+            "scripts/bundle.min.js",
+          ].join("\0");
+        }
+        if (args.includes("ls-files")) {
+          return ["scripts/a.mjs", "scripts/b.mjs", "crates/app/ui/gen/index.js"].join("\0");
+        }
         throw new Error(`unexpected git call: ${args.join(" ")}`);
       },
     });
+    assert.deepEqual(diffBases, ["1111222233334444555566667777888899990000"]);
     assert.deepEqual(targets, ["scripts/a.mjs", "scripts/b.mjs"]);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("parseSemgrepIgnore and isSemgrepIgnored enforce repository .semgrepignore rules and negation", () => {
+  const repoRules = loadSemgrepIgnoreRules(REPO);
+  assert.ok(repoRules.length > 0);
+  assert.equal(isSemgrepIgnored("vendor/rhwp-core/rhwp.js", repoRules), true);
+  assert.equal(isSemgrepIgnored("third_party/rhwp/src/lib.rs", repoRules), true);
+  assert.equal(isSemgrepIgnored("crates/consorsoffice-app/ui/hwp-studio/index.js", repoRules), true);
+  assert.equal(isSemgrepIgnored("crates/consorsoffice-formats/tests/fixtures/sample.docx", repoRules), true);
+  assert.equal(isSemgrepIgnored("crates/consorsoffice-formats/tests/doc.rs", repoRules), true);
+  assert.equal(isSemgrepIgnored("fixtures/sample.min.js", repoRules), true);
+  assert.equal(isSemgrepIgnored("apps/foo/bar.min.css", repoRules), true);
+  assert.equal(isSemgrepIgnored("scripts/check-security-local.mjs", repoRules), false);
+  assert.equal(isSemgrepIgnored("apps/hwp-studio/vite.config.js", repoRules), false);
+
+  const customRules = parseSemgrepIgnore("vendor/\n!vendor/keep.js\n**/gen/*.js\n");
+  assert.equal(isSemgrepIgnored("vendor/skip.js", customRules), true);
+  assert.equal(isSemgrepIgnored("vendor/keep.js", customRules), false);
+  assert.equal(isSemgrepIgnored("a/b/gen/out.js", customRules), true);
+  assert.equal(isSemgrepIgnored("a/b/gen/out.ts", customRules), false);
+});
+
+test("resolveCallerPaths resolves relative targets and --sarif from subdirectories against caller cwd", () => {
+  const sub = path.join(REPO, "apps/hwp-studio");
+  const resolved = resolveCallerPaths({
+    targets: ["vite.config.js", "../../scripts/check-security-local.mjs"],
+    sarifPath: "local.sarif",
+    callerCwd: sub,
+    repoRoot: REPO,
+  });
+  assert.deepEqual(resolved.targets, ["apps/hwp-studio/vite.config.js", "scripts/check-security-local.mjs"]);
+  assert.equal(resolved.sarifPath, path.join(sub, "local.sarif"));
+});
+
+test("findSemgrepExecutable prefers SEMGREP_BIN, then PATH over Homebrew fallback", () => {
+  assert.equal(
+    findSemgrepExecutable({ env: { SEMGREP_BIN: "/custom/semgrep", PATH: "/venv/bin" }, isExecutableFile: () => true }),
+    "/custom/semgrep",
+  );
+  assert.equal(
+    findSemgrepExecutable({
+      env: { PATH: `/venv/bin${path.delimiter}/usr/bin` },
+      platform: "darwin",
+      isExecutableFile: (p) => p === path.join("/venv/bin", "semgrep"),
+      existsSync: (p) => p === "/opt/homebrew/bin/semgrep",
+    }),
+    path.join("/venv/bin", "semgrep"),
+  );
+  assert.equal(
+    findSemgrepExecutable({
+      env: { PATH: "/usr/bin" },
+      platform: "darwin",
+      isExecutableFile: () => false,
+      existsSync: (p) => p === "/opt/homebrew/bin/semgrep",
+    }),
+    "/opt/homebrew/bin/semgrep",
+  );
+});
+
+test("resolveNpmCommand spawns node with npm-cli.js on Unix and Windows instead of .cmd under shell:false", () => {
+  const unix = resolveNpmCommand({
+    nodeBin: "/opt/node22/bin/node",
+    env: {},
+    platform: "darwin",
+    existsSync: (p) => p === "/opt/node22/lib/node_modules/npm/bin/npm-cli.js",
+  });
+  assert.deepEqual(unix, {
+    command: "/opt/node22/bin/node",
+    prefixArgs: ["/opt/node22/lib/node_modules/npm/bin/npm-cli.js"],
+  });
+
+  const win = resolveNpmCommand({
+    nodeBin: path.join("/Program Files/nodejs", "node.exe"),
+    env: {},
+    platform: "win32",
+    existsSync: (p) => p === path.join("/Program Files/nodejs", "node_modules/npm/bin/npm-cli.js"),
+  });
+  assert.deepEqual(win, {
+    command: path.join("/Program Files/nodejs", "node.exe"),
+    prefixArgs: [path.join("/Program Files/nodejs", "node_modules/npm/bin/npm-cli.js")],
+  });
+});
+
+test("runSemgrep does not post-process a stale SARIF file when Semgrep fails to spawn", () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "eo-sec-stale-"));
+  try {
+    const sarifRel = "stale.sarif";
+    fs.writeFileSync(path.join(tmpDir, sarifRel), '{"runs":[]}');
+    const calls = [];
+    const res = runSemgrep({
+      repoRoot: tmpDir,
+      sarifPath: sarifRel,
+      spawn: (bin) => {
+        calls.push(bin);
+        return { status: null, error: Object.assign(new Error("spawn ENOENT"), { code: "ENOENT" }) };
+      },
+    });
+    assert.equal(res.ok, false);
+    assert.equal(calls.length, 1, "drop-suppressed-sarif must not run when Semgrep did not spawn");
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

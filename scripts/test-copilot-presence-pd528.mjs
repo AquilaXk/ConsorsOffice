@@ -1420,7 +1420,7 @@ test("PD-531 + PD-534: dark/light Presence header badge meets WCAG AA contrast a
 
   const readToken = (css, name) => {
     let last = null;
-    for (const m of css.matchAll(/(?:^|[\s;{])(--[a-zA-Z0-9_-]+):\s*([^;]+);/g)) {
+    for (const m of css.matchAll(/(?<=^|[\s;{])(--[a-zA-Z0-9_-]+):\s*([^;]+);/g)) {
       if (m[1] === name) last = m[2].trim();
     }
     return last;

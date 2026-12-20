@@ -154,9 +154,138 @@ function splitNullOrLines(raw) {
   return entries.map((s) => s.trim().replaceAll("\\", "/")).filter(Boolean);
 }
 
+function matchGlobSegment(pattern, text) {
+  let pi = 0;
+  let ti = 0;
+  let starPi = -1;
+  let starTi = 0;
+  while (ti < text.length) {
+    if (pi < pattern.length && (pattern[pi] === "?" || pattern[pi] === text[ti])) {
+      pi += 1;
+      ti += 1;
+    } else if (pi < pattern.length && pattern[pi] === "*") {
+      starPi = pi;
+      starTi = ti;
+      pi += 1;
+    } else if (starPi !== -1) {
+      pi = starPi + 1;
+      starTi += 1;
+      ti = starTi;
+    } else {
+      return false;
+    }
+  }
+  while (pi < pattern.length && pattern[pi] === "*") pi += 1;
+  return pi === pattern.length;
+}
+
+function matchGlobSegments(patSegs, pathSegs) {
+  let pi = 0;
+  let ti = 0;
+  let starPi = -1;
+  let starTi = 0;
+  while (ti < pathSegs.length) {
+    if (pi < patSegs.length && patSegs[pi] === "**") {
+      starPi = pi;
+      starTi = ti;
+      pi += 1;
+    } else if (pi < patSegs.length && matchGlobSegment(patSegs[pi], pathSegs[ti])) {
+      pi += 1;
+      ti += 1;
+    } else if (starPi !== -1) {
+      pi = starPi + 1;
+      starTi += 1;
+      ti = starTi;
+    } else {
+      return false;
+    }
+  }
+  while (pi < patSegs.length && patSegs[pi] === "**") pi += 1;
+  return pi === patSegs.length;
+}
+
+export function parseSemgrepIgnore(content) {
+  const rules = [];
+  for (const rawLine of String(content || "").split(/\r?\n/)) {
+    const trimmed = rawLine.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const negated = trimmed.startsWith("!");
+    let pattern = negated ? trimmed.slice(1) : trimmed;
+    if (!pattern) continue;
+    const dirOnly = pattern.endsWith("/");
+    if (dirOnly) pattern = pattern.replace(/\/+$/, "");
+    const anchored = pattern.startsWith("/") || pattern.includes("/");
+    if (pattern.startsWith("/")) pattern = pattern.replace(/^\/+/, "");
+    const segments = pattern.split("/").filter(Boolean);
+    if (segments.length === 0) continue;
+    rules.push({ negated, dirOnly, anchored, segments });
+  }
+  return rules;
+}
+
+function ruleMatchesFile(rule, fileSegments) {
+  const maxLen = rule.dirOnly ? fileSegments.length - 1 : fileSegments.length;
+  if (maxLen <= 0) return false;
+  if (rule.anchored) {
+    for (let len = 1; len <= maxLen; len += 1) {
+      if (matchGlobSegments(rule.segments, fileSegments.slice(0, len))) return true;
+    }
+    return false;
+  }
+  const pat = rule.segments[0];
+  for (let i = 0; i < maxLen; i += 1) {
+    if (matchGlobSegment(pat, fileSegments[i])) return true;
+  }
+  return false;
+}
+
+export function isSemgrepIgnored(relPath, rules) {
+  if (!Array.isArray(rules) || rules.length === 0) return false;
+  const normalized = String(relPath || "").replaceAll("\\", "/").replace(/^\.\//, "").replace(/^\/+/, "");
+  const segments = normalized.split("/").filter(Boolean);
+  if (segments.length === 0) return false;
+  let ignored = false;
+  for (const rule of rules) {
+    if (ruleMatchesFile(rule, segments)) {
+      ignored = !rule.negated;
+    }
+  }
+  return ignored;
+}
+
+export function loadSemgrepIgnoreRules(repoRoot = REPO) {
+  const ignorePath = path.join(repoRoot, ".semgrepignore");
+  if (!fs.existsSync(ignorePath)) return [];
+  return parseSemgrepIgnore(fs.readFileSync(ignorePath, "utf8"));
+}
+
 /**
- * Returns sorted repo-relative paths of existing files changed against `baseRef` plus
- * untracked non-ignored files. Fails closed if `baseRef` does not resolve.
+ * Resolves caller-provided explicit targets and `--sarif` path against `callerCwd` so
+ * running this script from a subdirectory behaves identically to running from the repo root.
+ */
+export function resolveCallerPaths({
+  targets = [],
+  sarifPath = "",
+  callerCwd = process.cwd(),
+  repoRoot = REPO,
+} = {}) {
+  const resolvedRoot = path.resolve(repoRoot);
+  const rootPrefix = `${resolvedRoot}${path.sep}`;
+  const resolvedTargets = targets.map((raw) => {
+    const abs = path.resolve(callerCwd, raw);
+    if (abs === resolvedRoot) return ".";
+    if (abs.startsWith(rootPrefix)) {
+      return path.relative(resolvedRoot, abs).replaceAll("\\", "/");
+    }
+    return abs;
+  });
+  const resolvedSarif = sarifPath ? path.resolve(callerCwd, sarifPath) : "";
+  return { targets: resolvedTargets, sarifPath: resolvedSarif };
+}
+
+/**
+ * Returns sorted repo-relative paths of existing non-ignored files changed since the merge-base
+ * with `baseRef` plus untracked non-ignored files. Fails closed if `baseRef` does not resolve.
  */
 export function resolveChangedTargets({ repoRoot = REPO, baseRef = "origin/main", runGit = execFileSync } = {}) {
   const git = resolveGitExecutable();
@@ -167,9 +296,11 @@ export function resolveChangedTargets({ repoRoot = REPO, baseRef = "origin/main"
     stdio: ["ignore", "pipe", "pipe"],
   };
   runGit(git, ["rev-parse", "--verify", "--quiet", `${baseRef}^{commit}`], gitOpts);
+  const mergeBase = String(runGit(git, ["merge-base", baseRef, "HEAD"], gitOpts)).trim();
+  const diffBase = mergeBase || baseRef;
   const trackedDiff = runGit(
     git,
-    ["-c", "core.quotepath=false", "diff", "--name-only", "--diff-filter=ACMR", "-z", baseRef],
+    ["-c", "core.quotepath=false", "diff", "--name-only", "--diff-filter=ACMR", "-z", diffBase],
     gitOpts,
   );
   const untracked = runGit(
@@ -177,11 +308,15 @@ export function resolveChangedTargets({ repoRoot = REPO, baseRef = "origin/main"
     ["-c", "core.quotepath=false", "ls-files", "--others", "--exclude-standard", "-z"],
     gitOpts,
   );
+  const ignoreRules = loadSemgrepIgnoreRules(repoRoot);
   const unique = new Set([...splitNullOrLines(trackedDiff), ...splitNullOrLines(untracked)]);
+  const resolvedRoot = path.resolve(repoRoot);
+  const rootPrefix = `${resolvedRoot}${path.sep}`;
   const existing = [];
   for (const rel of unique) {
-    const full = path.resolve(repoRoot, rel);
-    if (!full.startsWith(`${path.resolve(repoRoot)}${path.sep}`)) continue;
+    if (isSemgrepIgnored(rel, ignoreRules)) continue;
+    const full = path.resolve(resolvedRoot, rel);
+    if (!full.startsWith(rootPrefix)) continue;
     try {
       if (fs.statSync(full).isFile()) existing.push(rel);
     } catch {
@@ -191,24 +326,63 @@ export function resolveChangedTargets({ repoRoot = REPO, baseRef = "origin/main"
   return existing.sort(compareCodeUnits);
 }
 
-function findNpmExecutable() {
-  const nodeDir = path.dirname(process.execPath);
-  const candidates = [
-    path.join(nodeDir, process.platform === "win32" ? "npm.cmd" : "npm"),
-    "npm",
-  ];
-  for (const candidate of candidates) {
-    if (path.isAbsolute(candidate) && fs.existsSync(candidate)) return candidate;
+function isRegularExecutableFile(filePath) {
+  try {
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile()) return false;
+    if (process.platform === "win32") return true;
+    fs.accessSync(filePath, fs.constants.X_OK);
+    return true;
+  } catch {
+    return false;
   }
-  return "npm";
 }
 
-function findSemgrepExecutable() {
-  const envBin = process.env.SEMGREP_BIN;
+export function resolveNpmCommand({
+  nodeBin = process.execPath,
+  env = process.env,
+  platform = process.platform,
+  existsSync = fs.existsSync,
+} = {}) {
+  const nodeDir = path.dirname(nodeBin);
+  const cliCandidates = [
+    env.npm_execpath && path.extname(env.npm_execpath) === ".js" ? env.npm_execpath : null,
+    path.join(nodeDir, "node_modules/npm/bin/npm-cli.js"),
+    path.join(nodeDir, "../lib/node_modules/npm/bin/npm-cli.js"),
+  ].filter(Boolean);
+  for (const candidate of cliCandidates) {
+    if (path.isAbsolute(candidate) && existsSync(candidate)) {
+      return { command: nodeBin, prefixArgs: [candidate] };
+    }
+  }
+  if (platform !== "win32") {
+    const siblingNpm = path.join(nodeDir, "npm");
+    if (path.isAbsolute(siblingNpm) && existsSync(siblingNpm)) {
+      return { command: siblingNpm, prefixArgs: [] };
+    }
+  }
+  return { command: "npm", prefixArgs: [] };
+}
+
+export function findSemgrepExecutable({
+  env = process.env,
+  platform = process.platform,
+  existsSync = fs.existsSync,
+  isExecutableFile = isRegularExecutableFile,
+} = {}) {
+  const envBin = String(env.SEMGREP_BIN || "").trim();
   if (envBin) return envBin;
-  const known = ["/opt/homebrew/bin/semgrep", "/usr/local/bin/semgrep"];
-  for (const candidate of known) {
-    if (fs.existsSync(candidate)) return candidate;
+
+  const exeName = platform === "win32" ? "semgrep.exe" : "semgrep";
+  const pathDirs = String(env.PATH || "").split(path.delimiter).filter(Boolean);
+  for (const dir of pathDirs) {
+    const candidate = path.join(dir, exeName);
+    if (isExecutableFile(candidate)) return candidate;
+  }
+
+  const fallback = platform === "win32" ? [] : ["/opt/homebrew/bin/semgrep", "/usr/local/bin/semgrep"];
+  for (const candidate of fallback) {
+    if (existsSync(candidate)) return candidate;
   }
   return "semgrep";
 }
@@ -229,7 +403,8 @@ function formatSpawnFailure(tool, res, installHint) {
 export function runNpmAudits({
   repoRoot = REPO,
   dirs = NPM_AUDIT_DIRS,
-  npmBin = findNpmExecutable(),
+  npmBin = "",
+  npmCommand = npmBin ? { command: npmBin, prefixArgs: [] } : resolveNpmCommand(),
   spawn = spawnSync,
 } = {}) {
   const results = [];
@@ -243,7 +418,7 @@ export function runNpmAudits({
       };
     }
     console.log(`> [npm audit] ${relDir} (--audit-level=${NPM_AUDIT_LEVEL})`);
-    const res = spawn(npmBin, ["audit", `--audit-level=${NPM_AUDIT_LEVEL}`], {
+    const res = spawn(npmCommand.command, [...npmCommand.prefixArgs, "audit", `--audit-level=${NPM_AUDIT_LEVEL}`], {
       cwd,
       stdio: "inherit",
       shell: false,
@@ -276,14 +451,15 @@ export function runSemgrep({
     stdio: "inherit",
     shell: false,
   });
-  if (sarifPath && fs.existsSync(path.resolve(repoRoot, sarifPath))) {
+  const resolvedSarif = sarifPath ? path.resolve(repoRoot, sarifPath) : "";
+  if (!res.error && resolvedSarif && fs.existsSync(resolvedSarif)) {
     const dropScript = path.join(repoRoot, "scripts/drop-suppressed-sarif.mjs");
     const dropRes = spawn(nodeBin, [dropScript, sarifPath], {
       cwd: repoRoot,
       stdio: "inherit",
       shell: false,
     });
-    if ((dropRes.error || dropRes.status !== 0) && !res.error && res.status === 0) {
+    if ((dropRes.error || dropRes.status !== 0) && res.status === 0) {
       return {
         ok: false,
         error: `SARIF post-processing failed: ${formatSpawnFailure("drop-suppressed-sarif.mjs", dropRes, "verify scripts/drop-suppressed-sarif.mjs")}`,
@@ -308,7 +484,7 @@ function printUsage() {
     "Options:",
     "  --npm-audit-only   Run only npm audit (--audit-level=high) on CI-audited lockfiles.",
     "  --semgrep-only     Run only Semgrep with the exact CI ruleset and thresholds.",
-    "  --changed          Limit Semgrep to files changed against --base (default: origin/main).",
+    "  --changed          Limit Semgrep to non-ignored files changed since merge-base with --base.",
     "  --base <ref>       Git base ref for --changed (default: origin/main).",
     "  --sarif <path>     Write Semgrep SARIF output and strip reviewed nosemgrep suppressions.",
     "  -h, --help         Show this help message.",
@@ -337,7 +513,13 @@ function main(argv) {
   }
 
   if (opts.runSemgrep) {
-    let targets = opts.targets;
+    const resolvedCaller = resolveCallerPaths({
+      targets: opts.targets,
+      sarifPath: opts.sarifPath,
+      callerCwd: process.cwd(),
+      repoRoot: REPO,
+    });
+    let targets = resolvedCaller.targets;
     if (opts.changed) {
       try {
         targets = resolveChangedTargets({ repoRoot: REPO, baseRef: opts.baseRef });
@@ -346,12 +528,12 @@ function main(argv) {
         return 1;
       }
       if (targets.length === 0) {
-        console.log(`> [semgrep] no changed files against ${opts.baseRef}; skipping scan.`);
+        console.log(`> [semgrep] no scannable changed files against ${opts.baseRef}; skipping scan.`);
         console.log("Local security check passed.");
         return 0;
       }
     }
-    const sg = runSemgrep({ repoRoot: REPO, targets, sarifPath: opts.sarifPath });
+    const sg = runSemgrep({ repoRoot: REPO, targets, sarifPath: resolvedCaller.sarifPath });
     if (!sg.ok) {
       console.error(`check-security-local: ${sg.error}`);
       return 1;

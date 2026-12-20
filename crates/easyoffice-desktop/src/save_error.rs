@@ -64,6 +64,10 @@ fn reason_for(kind: ErrorKind, file_name: &str) -> String {
         ErrorKind::IsADirectory => {
             if file_name.is_empty() {
                 "폴더에는 덮어쓸 수 없습니다. 다른 이름으로 저장을 사용하세요.".to_string()
+            } else if file_name.to_ascii_lowercase().ends_with(".pages") {
+                format!(
+                    "Pages 디렉터리 번들({file_name})에는 직접 덮어쓸 수 없습니다. 다른 이름으로 저장으로 단일 .pages 패키지 파일로 저장하세요."
+                )
             } else {
                 format!(
                     "폴더({file_name})에는 덮어쓸 수 없습니다. 다른 이름으로 저장을 사용하세요."
@@ -148,5 +152,17 @@ mod tests {
             err.dialog_body(),
             "문서를 저장하지 못했습니다.\n파일을 저장하지 못했습니다 (a.docx)"
         );
+    }
+
+    #[test]
+    fn a_pages_directory_bundle_guides_save_as_single_package() {
+        let err = SaveError::from_io(
+            Path::new("/private/dir/제안서.pages"),
+            &io::Error::from(ErrorKind::IsADirectory),
+        );
+        let msg = err.to_string();
+        assert!(msg.contains("Pages 디렉터리 번들(제안서.pages)"), "{msg}");
+        assert!(msg.contains("다른 이름으로 저장"), "{msg}");
+        assert!(!msg.contains("/private"), "{msg}");
     }
 }

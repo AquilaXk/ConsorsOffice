@@ -809,7 +809,7 @@
 
   // ---- decorateTab + 상태 동기화
   function decorateTab(module, key, body) {
-    if (module !== "DOC") return;
+    if (module !== "DOC" && module !== "PAGES") return;
     if (key === "review") {
       decorateReviewTab(body);
       const markupBtn = body.querySelector('.eo-ribbon-btn[data-eo-command="doc.markup-display"]');
@@ -855,7 +855,7 @@
     if (!clip) return;
     const cut = clip.querySelector('[data-studio-cmd="clip-cut"]');
     const copy = clip.querySelector('[data-studio-cmd="clip-copy"]');
-    if (activeModule !== "DOC") {
+    if (activeModule !== "DOC" && activeModule !== "PAGES") {
       for (const btn of [cut, copy]) {
         if (btn?.dataset.eoDocClipDisabled !== "1") continue;
         btn.disabled = false;
@@ -901,7 +901,7 @@
     const body = ribbonBody();
     const activeModule = module || byId("app")?.dataset?.module || "DOC";
     syncHomeClipboard(activeModule);
-    if (activeModule !== "DOC") return;
+    if (activeModule !== "DOC" && activeModule !== "PAGES") return;
     if (!body || body.hidden) return;
     const state = needsState();
     for (const btn of body.querySelectorAll(".eo-ribbon-btn[data-eo-ribbon-needs]")) {

@@ -20,6 +20,10 @@
       ["file", "파일"], ["home", "홈"], ["insert", "삽입"], ["layout", "레이아웃"], ["reference", "참조"],
       ["review", "검토"], ["view", "보기"], ["pen", "펜"], ["ai", "AI 도구"],
     ],
+    PAGES: [
+      ["file", "파일"], ["home", "홈"], ["insert", "삽입"], ["layout", "레이아웃"], ["reference", "참조"],
+      ["review", "검토"], ["view", "보기"], ["pen", "펜"], ["ai", "AI 도구"],
+    ],
     SHEET: [
       ["file", "파일"], ["home", "홈"], ["insert", "삽입"], ["layout", "레이아웃"], ["formula", "수식"],
       ["data", "데이터"], ["review", "검토"], ["view", "보기"], ["pen", "펜"], ["ai", "AI 도구"],
@@ -31,8 +35,8 @@
     ],
   });
 
-  const MODULE_FILE_ICON = { DOC: "file-doc", SHEET: "file-sheet", SLIDE: "file-slide" };
-  const MODULE_NEW_KIND = { DOC: "DOC", SHEET: "SHEET", SLIDE: "SLIDE" };
+  const MODULE_FILE_ICON = { DOC: "file-doc", PAGES: "file-pages", SHEET: "file-sheet", SLIDE: "file-slide" };
+  const MODULE_NEW_KIND = { DOC: "DOC", PAGES: "PAGES", SHEET: "SHEET", SLIDE: "SLIDE" };
 
   const cmd = (label, icon, target, options) => ({
     label,
@@ -516,12 +520,19 @@
     return nodes.find((node) => !node.hidden && !node.closest("[hidden]")) || nodes[0] || null;
   }
 
-  function targetUnavailable(target) {
+  function targetUnavailable(target, allowHiddenProxy = false) {
     if (!target) return true;
     if (target.disabled) return true;
     if (target.getAttribute?.("aria-disabled") === "true") return true;
-    if (target.hidden || target.closest?.("[hidden]")) return true;
+    if (!allowHiddenProxy && (target.hidden || target.closest?.("[hidden]"))) return true;
     return false;
+  }
+
+  function pagesAllowsHiddenProxy(selector) {
+    if (currentModule !== "PAGES") return false;
+    const sel = String(selector || "");
+    if (sel.includes("layout-linenumbers")) return false;
+    return sel.startsWith(".md-item[") || sel.startsWith("#icon-toolbar ");
   }
 
   // A ribbon tooltip carries the same platform shortcut the menu item or toolbar button advertises (C09).
@@ -536,10 +547,33 @@
     return match && /(?:⌘|⇧|⌥|⌃|Ctrl|Alt|Shift|F\d|\+)/.test(match[1]) ? match[1] : "";
   }
 
+  function ribbonKeyOf(module) {
+    if (module === "DOC") {
+      const menuKind = host.__EASYOFFICE_MENU_KINDS__?.menuKindOf?.(module, document);
+      if (menuKind === "PAGES") return "PAGES";
+    }
+    return module;
+  }
+
   function ribbonEligible(module) {
-    if (!Object.prototype.hasOwnProperty.call(TABS, module)) return false;
+    const key = ribbonKeyOf(module);
+    if (!Object.prototype.hasOwnProperty.call(TABS, key)) return false;
     const menuKind = host.__EASYOFFICE_MENU_KINDS__?.menuKindOf?.(module, document);
-    return menuKind !== "PAGES" && menuKind !== "HWP";
+    return menuKind !== "HWP";
+  }
+
+  function syncQuickTitles(key) {
+    const isPages = key === "PAGES";
+    for (const [quick, pagesLabel, baseLabel] of [
+      ["redo", "실행 복귀", "다시 실행"],
+      ["print", "프린트", "인쇄"],
+    ]) {
+      const btn = document.querySelector(`#eo-titlebar [data-eo-quick="${quick}"]`);
+      if (!btn) continue;
+      const text = isPages ? pagesLabel : baseLabel;
+      btn.setAttribute("aria-label", text);
+      btn.title = text;
+    }
   }
 
   function syncTitle() {
@@ -564,7 +598,7 @@
 
   function invokeQuick(kind) {
     const app = document.getElementById("app");
-    const module = app?.dataset?.module || "DOC";
+    const module = ribbonKeyOf(app?.dataset?.module || "DOC");
     const selectors = {
       open: '.md-item[data-file-open="true"]',
       save: '.md-item[data-studio-menu-cmd="studio-save"]',
@@ -591,7 +625,8 @@
     if (!list) return;
     while (list.firstChild) list.firstChild.remove();
     const tabs = TABS[module] || [];
-    list.setAttribute("aria-label", `${module === "DOC" ? "문서" : module === "SHEET" ? "스프레드시트" : "프레젠테이션"} 리본 탭`);
+    const ariaName = module === "PAGES" ? "Pages 문서" : module === "DOC" ? "문서" : module === "SHEET" ? "스프레드시트" : "프레젠테이션";
+    list.setAttribute("aria-label", `${ariaName} 리본 탭`);
     for (const [key, label] of tabs) {
       const btn = el("button", "eo-ribbon-tab", label);
       btn.type = "button";
@@ -659,7 +694,9 @@
       renderedTab = signature;
       while (body.firstChild) body.firstChild.remove();
       body.setAttribute("aria-labelledby", `eo-ribbon-tab-${module.toLowerCase()}-${key}`);
-      const groups = TAB_GROUPS[module]?.[key] || [];
+      const groups = (module === "PAGES" ? host.__EASYOFFICE_PAGES_COMMANDS__?.PAGES_TAB_GROUPS?.[key] : null)
+        || TAB_GROUPS[module]?.[key]
+        || [];
       for (const groupDef of groups) {
         const groupEl = el("div", "eo-ribbon-tab-group");
         groupEl.setAttribute("role", "group");
@@ -710,7 +747,7 @@
               return;
             }
             const target = findTarget(targetSelector);
-            if (!targetUnavailable(target)) target.click();
+            if (!targetUnavailable(target, pagesAllowsHiddenProxy(targetSelector))) target.click();
           });
           row.appendChild(btn);
         }
@@ -743,7 +780,7 @@
         continue;
       }
       const target = findTarget(targetSelector);
-      const disabled = targetUnavailable(target);
+      const disabled = targetUnavailable(target, pagesAllowsHiddenProxy(targetSelector));
       if (btn.disabled !== disabled) btn.disabled = disabled;
       if (target && target.getAttribute) {
         const pressed = target.getAttribute("aria-pressed") ?? target.getAttribute("aria-checked");
@@ -925,17 +962,19 @@
       host.__EASYOFFICE_RIBBON_HOME__?.apply?.(null, null);
       return;
     }
-    const changed = currentModule !== module;
-    currentModule = module;
+    const key = ribbonKeyOf(module);
+    const changed = currentModule !== key;
+    currentModule = key;
     if (changed) activeTab = "home";
     app.dataset.eoRibbonChrome = "true";
     app.dataset.eoRibbonTab = activeTab;
     if (tabs) tabs.hidden = false;
-    if (changed || !tabs?.querySelector(".eo-ribbon-tab")) buildTabs(module);
-    syncModuleIcon(module);
+    if (changed || !tabs?.querySelector(".eo-ribbon-tab")) buildTabs(key);
+    syncModuleIcon(key);
+    syncQuickTitles(key);
     annotateGroups();
     markDropdowns();
-    selectTab(module, activeTab);
+    selectTab(key, activeTab);
     syncTitle();
   }
 

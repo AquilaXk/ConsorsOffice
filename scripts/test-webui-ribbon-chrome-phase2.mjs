@@ -60,14 +60,16 @@ test("DOC·SHEET·SLIDE 탭 목록과 개수가 정확하고 HWP·PDF에는 리�
   }
 });
 
-test("Pages 창은 기존 메뉴 줄을 유지하고 리본 크롬을 켜지 않는다", async () => {
+test("Pages 창도 리본 크롬과 Pages 전용 아이콘·탭을 사용한다 (PD-533)", async () => {
   const { document } = await openModule("DOC");
   assert.equal(document.getElementById("app").dataset.eoRibbonChrome, "true");
   document.getElementById("doc-editor").dataset.eoDocFlavor = "pages";
   switchModule(document, "DOC");
   await flushAsyncTurns(8);
-  assert.equal(document.getElementById("app").dataset.eoRibbonChrome, undefined);
-  assert.equal(document.getElementById("eo-ribbon-tabs").hidden, true);
+  assert.equal(document.getElementById("app").dataset.eoRibbonChrome, "true");
+  assert.equal(document.getElementById("eo-ribbon-tabs").hidden, false);
+  assert.equal(document.getElementById("eo-titlebar-file-icon").dataset.icon, "file-pages");
+  assert.equal(document.getElementById("eo-ribbon-tabs").getAttribute("aria-label"), "Pages 문서 리본 탭");
 });
 
 test("탭 전환은 활성 표시·본문을 바꾸고 탭 본문 버튼은 기존 명령을 호출한다", async () => {

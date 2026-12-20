@@ -698,3 +698,148 @@ fn write_qa_samples() {
         std::fs::write(format!("{dir}/{name}"), write(&d)).unwrap();
     }
 }
+
+#[test]
+fn charts_footnotes_endnotes_and_comments_roundtrip_with_honest_loss() {
+    use consorsoffice_formats::{
+        ChartKind, ChartLegendPos, RichComment, RichDocChart, RichDocChartSeries,
+        RichDocChartValue, RichNote, RichNoteKind,
+    };
+
+    let chart = RichDocChart {
+        kind: ChartKind::Column,
+        title: "분기 매출".to_string(),
+        legend: ChartLegendPos::Bottom,
+        categories: vec!["1분기".to_string(), "2분기".to_string()],
+        series: vec![RichDocChartSeries {
+            name: "실적".to_string(),
+            values: vec![
+                RichDocChartValue::new(120.5).unwrap(),
+                RichDocChartValue::new(185.0).unwrap(),
+            ],
+        }],
+        width_emu: 4_572_000,
+        height_emu: 2_743_200,
+        alt: Some("분기 매출 막대 차트".to_string()),
+    };
+    let mut footnote_doc = doc(vec![
+        RichBlock::Paragraph(para(vec![
+            RichRun {
+                text: "본문 항목".to_string(),
+                comment_id: Some(1),
+                ..RichRun::default()
+            },
+            RichRun {
+                note_ref: Some((RichNoteKind::Footnote, 1)),
+                ..RichRun::default()
+            },
+        ])),
+        RichBlock::Chart(Box::new(chart.clone())),
+    ]);
+    footnote_doc.notes.push(RichNote {
+        id: 1,
+        kind: RichNoteKind::Footnote,
+        text: "참고 각주 설명".to_string(),
+    });
+    footnote_doc.comments.push(RichComment {
+        id: 1,
+        author: "작성자".to_string(),
+        date: "2026-12-20T09:00:00Z".to_string(),
+        text: "수치 확인 필요".to_string(),
+    });
+    footnote_doc.comments.push(RichComment {
+        id: 2,
+        author: "검토자".to_string(),
+        date: "2026-12-20T09:05:00Z".to_string(),
+        text: "비고정 댓글".to_string(),
+    });
+
+    assert_eq!(pages_write_loss(&footnote_doc), PagesWriteLoss::default());
+    let bytes = write(&footnote_doc);
+    let (back, _) = read_back(&bytes);
+    let joined: String = back
+        .blocks
+        .iter()
+        .map(|b| match b {
+            RichBlock::Paragraph(p) => p.plain_text(),
+            RichBlock::Table(t) => t
+                .rows
+                .iter()
+                .map(|r| r.join("|"))
+                .collect::<Vec<_>>()
+                .join("\n"),
+            _ => String::new(),
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(joined.contains("차트: 분기 매출 (세로 막대형)"), "{joined}");
+    assert!(joined.contains("1분기|120.5"), "{joined}");
+    assert!(joined.contains("2분기|185"), "{joined}");
+    assert!(joined.contains("각주"), "{joined}");
+    assert!(joined.contains("참고 각주 설명"), "{joined}");
+    assert!(joined.contains("댓글"), "{joined}");
+    assert!(joined.contains("수치 확인 필요"), "{joined}");
+    assert!(joined.contains("비고정 댓글"), "{joined}");
+
+    // Pure endnote document sets NOTE_KIND = 1 and reads back under "미주" with zero loss.
+    let mut endnote_doc = doc(vec![RichBlock::Paragraph(para(vec![
+        run("미주 본문"),
+        RichRun {
+            note_ref: Some((RichNoteKind::Endnote, 1)),
+            ..RichRun::default()
+        },
+    ]))]);
+    endnote_doc.notes.push(RichNote {
+        id: 1,
+        kind: RichNoteKind::Endnote,
+        text: "단독 미주 참고".to_string(),
+    });
+    assert_eq!(pages_write_loss(&endnote_doc), PagesWriteLoss::default());
+    let (endnote_back, _) = read_back(&write(&endnote_doc));
+    let endnote_text: String = endnote_back
+        .blocks
+        .iter()
+        .filter_map(|b| match b {
+            RichBlock::Paragraph(p) => Some(p.plain_text()),
+            _ => None,
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(endnote_text.contains("미주"), "{endnote_text}");
+    assert!(endnote_text.contains("단독 미주 참고"), "{endnote_text}");
+
+    // Mixed footnotes + endnotes honestly report the converted endnote count as format loss.
+    let mut mixed_doc = footnote_doc.clone();
+    mixed_doc.blocks.push(RichBlock::Paragraph(para(vec![
+        run("혼합 문단"),
+        RichRun {
+            note_ref: Some((RichNoteKind::Endnote, 2)),
+            ..RichRun::default()
+        },
+    ])));
+    mixed_doc.notes.push(RichNote {
+        id: 2,
+        kind: RichNoteKind::Endnote,
+        text: "혼합 미주".to_string(),
+    });
+    assert_eq!(
+        pages_write_loss(&mixed_doc),
+        PagesWriteLoss {
+            elements: 0,
+            formats: 1
+        }
+    );
+
+    // Invalid chart (no categories/series) falls back to title text and counts 1 lost element.
+    let mut invalid_chart = chart;
+    invalid_chart.categories.clear();
+    let invalid_doc = doc(vec![RichBlock::Chart(Box::new(invalid_chart))]);
+    assert_eq!(
+        pages_write_loss(&invalid_doc),
+        PagesWriteLoss {
+            elements: 1,
+            formats: 0
+        }
+    );
+    let _ = write(&invalid_doc);
+}

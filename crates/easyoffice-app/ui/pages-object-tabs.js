@@ -131,6 +131,16 @@
       if (imgAlt && doc.activeElement !== imgAlt) {
         imgAlt.value = String(img?.dataset?.eoImageAlt || img?.getAttribute?.("alt") || "");
       }
+      const imgOp = byId("pages-obj-img-opacity");
+      if (imgOp && doc.activeElement !== imgOp) imgOp.value = String(Number(img?.dataset?.eoOpacity || 100));
+      const imgBr = byId("pages-obj-img-brightness");
+      if (imgBr && doc.activeElement !== imgBr) imgBr.value = String(Number(img?.dataset?.eoImgBrightness || 100));
+      const imgCt = byId("pages-obj-img-contrast");
+      if (imgCt && doc.activeElement !== imgCt) imgCt.value = String(Number(img?.dataset?.eoImgContrast || 100));
+      const imgSt = byId("pages-obj-img-saturate");
+      if (imgSt && doc.activeElement !== imgSt) imgSt.value = String(Number(img?.dataset?.eoImgSaturate || 100));
+      const imgSh = byId("pages-obj-img-shadow");
+      if (imgSh && doc.activeElement !== imgSh) imgSh.checked = img?.dataset?.eoImgShadow === "1";
 
       const shFill = byId("pages-obj-shape-fill");
       const shStroke = byId("pages-obj-shape-stroke");
@@ -175,6 +185,18 @@
           const hMm = isTb ? (Number(ds.eoTbH) > 0 ? Math.round(Number(ds.eoTbH) / EMU_PER_MM) : 40) : (Number(ds.eoShapeH) || 40);
           shH.value = String(Math.round(hMm) / 10);
         }
+        const shOp = byId("pages-obj-shape-opacity");
+        if (shOp && doc.activeElement !== shOp) shOp.value = String(Number(ds.eoOpacity || 100));
+        const shRot = byId("pages-obj-shape-rotate");
+        if (shRot && doc.activeElement !== shRot) shRot.value = String(Number(ds.eoShapeRotate || 0));
+      }
+
+      const { table } = activeSelectionTargets(clickTarget);
+      if (table) {
+        const st = byId("pages-obj-table-striped");
+        if (st && doc.activeElement !== st) st.checked = table.dataset?.eoTableStriped === "1";
+        const rh = byId("pages-obj-table-repeat-hdr");
+        if (rh && doc.activeElement !== rh) rh.checked = table.dataset?.eoTableRepeatHdr === "1";
       }
 
       const chType = byId("pages-obj-chart-type");
@@ -195,6 +217,10 @@
           chLegend.value = ALLOWED_LEGENDS.has(leg) ? leg : "bottom";
           host.__EASYOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(chLegend);
         }
+        const chShowTitle = byId("pages-obj-chart-show-title");
+        if (chShowTitle && doc.activeElement !== chShowTitle) chShowTitle.checked = ds.eoChartShowTitle !== "0";
+        const chShowLabels = byId("pages-obj-chart-show-labels");
+        if (chShowLabels && doc.activeElement !== chShowLabels) chShowLabels.checked = ds.eoChartLabels === "1";
       }
     }
 
@@ -376,11 +402,78 @@
       syncObjectTabs(false);
     }
 
+    function applyImageAdjustments() {
+      if (guardEdit()) return;
+      const { img } = activeSelectionTargets();
+      const runs = runsOf();
+      if (!img) return;
+      const clamp = (v, lo, hi, def) => {
+        const n = Number(v);
+        return Number.isFinite(n) ? Math.max(lo, Math.min(hi, Math.round(n))) : def;
+      };
+      const op = clamp(byId("pages-obj-img-opacity")?.value, 0, 100, 100);
+      const br = clamp(byId("pages-obj-img-brightness")?.value, 20, 200, 100);
+      const ct = clamp(byId("pages-obj-img-contrast")?.value, 20, 200, 100);
+      const st = clamp(byId("pages-obj-img-saturate")?.value, 0, 200, 100);
+      const shadow = Boolean(byId("pages-obj-img-shadow")?.checked);
+      const mutate = () => {
+        img.dataset.eoOpacity = String(op);
+        img.dataset.eoImgBrightness = String(br);
+        img.dataset.eoImgContrast = String(ct);
+        img.dataset.eoImgSaturate = String(st);
+        img.dataset.eoImgShadow = shadow ? "1" : "0";
+        img.style.opacity = op < 100 ? String(op / 100) : "";
+        const filters = [];
+        if (br !== 100) filters.push(`brightness(${br}%)`);
+        if (ct !== 100) filters.push(`contrast(${ct}%)`);
+        if (st !== 100) filters.push(`saturate(${st}%)`);
+        img.style.filter = filters.join(" ");
+        img.style.boxShadow = shadow ? "0 4px 12px rgba(0, 0, 0, 0.25)" : "";
+        return { changed: true };
+      };
+      if (runs?.withUndo) runs.withUndo(mutate);
+      else mutate();
+      syncObjectTabs(false);
+    }
+
+    function applyShapeTransformProps() {
+      if (guardEdit()) return;
+      const { shape } = activeSelectionTargets();
+      const runs = runsOf();
+      if (!shape) return;
+      const rawOp = Number(byId("pages-obj-shape-opacity")?.value);
+      const op = Number.isFinite(rawOp) ? Math.max(0, Math.min(100, Math.round(rawOp))) : 100;
+      const rawRot = Number(byId("pages-obj-shape-rotate")?.value);
+      const rot = Number.isFinite(rawRot) ? ((Math.round(rawRot) % 360) + 360) % 360 : 0;
+      const mutate = () => {
+        shape.dataset.eoOpacity = String(op);
+        shape.dataset.eoShapeRotate = String(rot);
+        shape.style.opacity = op < 100 ? String(op / 100) : "";
+        shape.style.transform = rot ? `rotate(${rot}deg)` : "";
+        return { changed: true };
+      };
+      if (runs?.withUndo) runs.withUndo(mutate);
+      else mutate();
+      syncObjectTabs(false);
+    }
+
     function bindObjectTabs() {
       byId("pages-obj-img-wrap")?.addEventListener("change", (ev) => {
         const w = String(ev.target.value || "inline");
         if (!ALLOWED_WRAPS.has(w)) return;
         runDocCmd(`image-wrap-${w}`);
+      });
+      for (const id of ["pages-obj-img-opacity", "pages-obj-img-brightness", "pages-obj-img-contrast", "pages-obj-img-saturate", "pages-obj-img-shadow"]) {
+        byId(id)?.addEventListener("change", applyImageAdjustments);
+      }
+      byId("btn-pages-obj-img-reset")?.addEventListener("click", () => {
+        for (const id of ["pages-obj-img-opacity", "pages-obj-img-brightness", "pages-obj-img-contrast", "pages-obj-img-saturate"]) {
+          const el = byId(id);
+          if (el) el.value = "100";
+        }
+        const sh = byId("pages-obj-img-shadow");
+        if (sh) sh.checked = false;
+        applyImageAdjustments();
       });
       byId("pages-obj-img-alt")?.addEventListener("change", (ev) => {
         if (guardEdit()) return;
@@ -406,9 +499,72 @@
       ]) {
         byId(id)?.addEventListener("change", () => applyShapeStyle(id));
       }
+      for (const id of ["pages-obj-shape-opacity", "pages-obj-shape-rotate"]) {
+        byId(id)?.addEventListener("change", applyShapeTransformProps);
+      }
+      byId("pages-obj-table-striped")?.addEventListener("change", (ev) => {
+        if (guardEdit()) return;
+        const { table } = activeSelectionTargets();
+        const runs = runsOf();
+        if (!table) return;
+        const on = Boolean(ev.target.checked);
+        const mutate = () => { table.dataset.eoTableStriped = on ? "1" : "0"; return { changed: true }; };
+        if (runs?.withUndo) runs.withUndo(mutate);
+        else mutate();
+      });
+      byId("pages-obj-table-repeat-hdr")?.addEventListener("change", (ev) => {
+        if (guardEdit()) return;
+        const { table } = activeSelectionTargets();
+        const runs = runsOf();
+        if (!table) return;
+        const on = Boolean(ev.target.checked);
+        const mutate = () => { table.dataset.eoTableRepeatHdr = on ? "1" : "0"; return { changed: true }; };
+        if (runs?.withUndo) runs.withUndo(mutate);
+        else mutate();
+      });
+      for (const btn of doc.querySelectorAll("[data-pages-table-valign]")) {
+        btn.addEventListener("click", () => {
+          if (guardEdit()) return;
+          const { table } = activeSelectionTargets();
+          const runs = runsOf();
+          const va = btn.dataset.pagesTableValign;
+          if (!table || !["top", "middle", "bottom"].includes(va)) return;
+          const mutate = () => {
+            for (const cell of table.querySelectorAll("td, th")) cell.style.verticalAlign = va;
+            return { changed: true };
+          };
+          if (runs?.withUndo) runs.withUndo(mutate);
+          else mutate();
+        });
+      }
       for (const id of ["pages-obj-chart-type", "pages-obj-chart-title", "pages-obj-chart-legend"]) {
         byId(id)?.addEventListener("change", applyChartProps);
       }
+      byId("pages-obj-chart-show-title")?.addEventListener("change", (ev) => {
+        if (guardEdit()) return;
+        const { chart } = activeSelectionTargets();
+        const runs = runsOf();
+        if (!chart) return;
+        const show = Boolean(ev.target.checked);
+        const mutate = () => {
+          chart.dataset.eoChartShowTitle = show ? "1" : "0";
+          const heading = chart.querySelector?.(".eo-doc-chart-title");
+          if (heading) heading.hidden = !show;
+          return { changed: true };
+        };
+        if (runs?.withUndo) runs.withUndo(mutate);
+        else mutate();
+      });
+      byId("pages-obj-chart-show-labels")?.addEventListener("change", (ev) => {
+        if (guardEdit()) return;
+        const { chart } = activeSelectionTargets();
+        const runs = runsOf();
+        if (!chart) return;
+        const show = Boolean(ev.target.checked);
+        const mutate = () => { chart.dataset.eoChartLabels = show ? "1" : "0"; return { changed: true }; };
+        if (runs?.withUndo) runs.withUndo(mutate);
+        else mutate();
+      });
       byId("btn-pages-obj-chart-edit")?.addEventListener("click", () => {
         const { chart } = activeSelectionTargets();
         if (chart) chart.dispatchEvent(new host.Event("dblclick", { bubbles: true }));

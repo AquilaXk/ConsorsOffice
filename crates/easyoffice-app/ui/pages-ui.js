@@ -189,6 +189,19 @@
         const btn = doc.querySelector(`[data-pages-style-btn="${key}"]`);
         setBtnState(btn, src?.getAttribute("aria-pressed") === "true" || src?.classList?.contains("active"));
       }
+      for (const [key, srcId] of [
+        ["sup", "btn-stylebar-sup"],
+        ["sub", "btn-stylebar-sub"],
+      ]) {
+        const src = byId(srcId);
+        const btn = doc.querySelector(`[data-pages-script-btn="${key}"]`);
+        setBtnState(btn, src?.getAttribute("aria-pressed") === "true" || src?.classList?.contains("active"));
+      }
+      const hlBtn = byId("btn-pages-insp-highlight");
+      if (hlBtn) {
+        const state = deps.getDocRuns?.()?.getState?.();
+        setBtnState(hlBtn, Boolean(state?.highlight));
+      }
       for (const mode of ["left", "center", "right", "justify"]) {
         const src = byId("btn-align-" + mode);
         const btn = doc.querySelector(`[data-pages-align-btn="${mode}"]`);
@@ -458,10 +471,27 @@
       }
     }
 
-    function showSidebar(kind) {
-      inspectorOpen = !(inspectorOpen && sidebarKind === kind);
-      sidebarKind = kind;
+    function showSidebar(kind, switchOnly = false) {
+      if (switchOnly) {
+        inspectorOpen = true;
+        sidebarKind = kind;
+      } else {
+        inspectorOpen = !(inspectorOpen && sidebarKind === kind);
+        sidebarKind = kind;
+      }
       if (isPagesActive()) sync("DOC");
+    }
+
+    function switchDocSubTab(tabName) {
+      for (const btn of doc.querySelectorAll("#pages-document-sidebar [data-pages-doc-tab]")) {
+        const active = btn.dataset.pagesDocTab === tabName;
+        btn.classList[active ? "add" : "remove"]("active");
+        btn.setAttribute("aria-selected", active ? "true" : "false");
+        btn.tabIndex = active ? 0 : -1;
+      }
+      for (const pane of doc.querySelectorAll("#pages-document-sidebar [data-pages-doc-pane]")) {
+        pane.hidden = pane.dataset.pagesDocPane !== tabName;
+      }
     }
 
     function syncSidebarKind() {
@@ -499,8 +529,92 @@
         nextBtn.focus?.();
       });
       for (const btn of doc.querySelectorAll("[data-pages-sidebar-toggle]")) {
-        btn.addEventListener("click", () => showSidebar(btn.dataset.pagesSidebarToggle));
+        btn.addEventListener("click", () => showSidebar(btn.dataset.pagesSidebarToggle, btn.dataset.pagesModeSwitch === "1"));
       }
+      for (const btn of doc.querySelectorAll("#pages-document-sidebar [data-pages-doc-tab]")) {
+        btn.addEventListener("click", () => switchDocSubTab(btn.dataset.pagesDocTab));
+      }
+      byId("btn-pages-insp-highlight")?.addEventListener("click", () => {
+        deps.getDocRuns?.()?.toggleColor?.("highlight");
+        syncInspectorValues();
+      });
+      byId("btn-pages-insp-style-update")?.addEventListener("click", () => {
+        const editor = byId("doc-editor");
+        const runs = deps.getDocRuns?.();
+        const styleName = byId("pages-insp-style")?.value || "표준";
+        const fb = byId("status-command-feedback");
+        const block = selectedBlocks()[0];
+        if (!editor || !runs || !block) {
+          if (fb) fb.textContent = "업데이트할 단락 안에 커서를 놓으세요";
+          return;
+        }
+        const state = runs.getState?.() || {};
+        const stylesApi = host.__EASYOFFICE_DOC_STYLES__;
+        const metaApi = host.__EASYOFFICE_SAVE_DOC_META__;
+        const docRunsLib = host.__EASYOFFICE_DOC_RUNS__;
+        const allCustom = stylesApi?.stylesOf?.(editor) ?? [];
+        const customIdx = allCustom.findIndex((s) => s.name === styleName);
+        const align = block.style?.textAlign || "";
+        const patch = {};
+        if (state.font) patch.font = state.font;
+        if (Number.isInteger(state.size) && state.size > 0) patch.size = state.size;
+        if (state.bold) patch.bold = true;
+        if (state.italic) patch.italic = true;
+        if (state.underline) patch.underline = true;
+        if (typeof state.color === "string" && /^#[0-9a-f]{6}$/i.test(state.color)) patch.color = state.color;
+        if (customIdx >= 0 && metaApi?.readWordMeta && metaApi?.packWordMeta) {
+          const nextDef = { ...allCustom[customIdx] };
+          if (patch.font) nextDef.font = patch.font;
+          if (patch.size) nextDef.sizeHalfPt = patch.size;
+          nextDef.bold = Boolean(patch.bold);
+          nextDef.italic = Boolean(patch.italic);
+          nextDef.underline = Boolean(patch.underline);
+          if (patch.color) nextDef.color = patch.color.slice(1).toUpperCase();
+          if (["left", "center", "right", "justify"].includes(align)) nextDef.align = align;
+          const nextAll = allCustom.map((s, i) => (i === customIdx ? nextDef : s));
+          runs.withUndo(() => {
+            const settings = metaApi.readWordMeta(editor.dataset.eoWordMeta);
+            settings.styles = nextAll;
+            const packed = metaApi.packWordMeta(settings);
+            if (packed) editor.dataset.eoWordMeta = packed;
+            const targets = Array.from(editor.querySelectorAll("[data-eo-style]")).filter((el) => el.dataset.eoStyle === styleName);
+            for (const t of targets) {
+              if (nextDef.align) t.style.textAlign = nextDef.align;
+              if (docRunsLib?.applyFormat && Object.keys(patch).length > 0 && t.textContent !== "") {
+                const r = doc.createRange();
+                r.setStart(t, 0);
+                r.setEnd(t, t.childNodes.length);
+                docRunsLib.applyFormat(editor, r, patch);
+              }
+            }
+            return { changed: true };
+          });
+        } else {
+          const headingMatch = /^제목\s*([1-6])$/.exec(styleName);
+          const tagMatch = headingMatch ? "H" + headingMatch[1] : "P";
+          const targets = Array.from(editor.children || []).filter((el) => {
+            if (!el.tagName || el.dataset?.eoHf !== undefined || el.dataset?.eoNotes !== undefined || el.dataset?.eoComments !== undefined) return false;
+            return headingMatch ? el.tagName === tagMatch : el.tagName === "P" && !el.dataset?.eoStyle;
+          });
+          if (targets.length > 0 && docRunsLib?.applyFormat) {
+            runs.withUndo(() => {
+              for (const t of targets) {
+                if (["left", "center", "right", "justify"].includes(align)) t.style.textAlign = align;
+                if (block.style?.lineHeight) t.style.lineHeight = block.style.lineHeight;
+                if (Object.keys(patch).length > 0 && t.textContent !== "") {
+                  const r = doc.createRange();
+                  r.setStart(t, 0);
+                  r.setEnd(t, t.childNodes.length);
+                  docRunsLib.applyFormat(editor, r, patch);
+                }
+              }
+              return { changed: true };
+            });
+          }
+        }
+        if (fb) fb.textContent = `단락 스타일 업데이트됨: ${styleName}`;
+        syncInspectorValues();
+      });
       byId("btn-pages-inspector-close")?.addEventListener("click", () => {
         inspectorOpen = false;
         if (isPagesActive()) sync("DOC");
@@ -576,6 +690,12 @@
       for (const btn of doc.querySelectorAll("[data-pages-style-btn]")) {
         btn.addEventListener("click", () => {
           byId("btn-stylebar-" + btn.dataset.pagesStyleBtn)?.click?.();
+          syncInspectorValues();
+        });
+      }
+      for (const btn of doc.querySelectorAll("[data-pages-script-btn]")) {
+        btn.addEventListener("click", () => {
+          byId("btn-stylebar-" + btn.dataset.pagesScriptBtn)?.click?.();
           syncInspectorValues();
         });
       }

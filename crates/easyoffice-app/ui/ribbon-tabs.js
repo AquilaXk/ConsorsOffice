@@ -159,17 +159,19 @@
     body.insertBefore(categories, body.firstChild);
   }
 
-  function buildDocViewChecks(body) {
+  function buildDocViewChecks(body, isPages = false) {
     const checks = [
       makeCheck("탭 문자", "doc-tab-marks", (on) => {
         host.__EASYOFFICE_DOC_OPTIONS__?.setTabMarks?.(on);
         scheduleSync();
       }),
-      makeCheck("공백", "doc-space-marks", (on) => {
-        toggleButton("#btn-toggle-ctrl-marks", on);
-        scheduleSync();
-      }),
-      makeCheck("단락 기호", "doc-para-marks", (on) => {
+      ...(isPages ? [] : [
+        makeCheck("공백", "doc-space-marks", (on) => {
+          toggleButton("#btn-toggle-ctrl-marks", on);
+          scheduleSync();
+        }),
+      ]),
+      makeCheck(isPages ? "보이지 않는 요소 보기" : "단락 기호", "doc-para-marks", (on) => {
         toggleButton("#btn-toggle-para-marks", on);
         scheduleSync();
       }),
@@ -234,7 +236,7 @@
     const sig = `${module}:${key}`;
     if (body.dataset.eoTabsDecorated === sig) return;
     body.dataset.eoTabsDecorated = sig;
-    if (module === "DOC" && key === "view") buildDocViewChecks(body);
+    if ((module === "DOC" || module === "PAGES") && key === "view") buildDocViewChecks(body, module === "PAGES");
     else if (module === "SHEET") {
       if (key === "formula") buildSheetFormulaExtras(body);
     } else if (module === "SLIDE") {
@@ -245,6 +247,13 @@
   }
 
   function runAction(action, btn) {
+    if (action === "pages-format-sidebar" || action === "pages-doc-sidebar") {
+      const kind = action === "pages-format-sidebar" ? "format" : "document";
+      const toggle = document.querySelector(`[data-pages-sidebar-toggle="${kind}"]`);
+      toggle?.click?.();
+      scheduleSync();
+      return;
+    }
     if (action === "doc-reading") {
       clickMenu('#menu-bar .md-item[data-studio-menu-cmd="view-reading"]');
       return;
@@ -478,6 +487,11 @@
   // 붙여넣기 옵션: DOC·SHEET 편집 메뉴에 이미 있는 하위 항목을 화면 아래 팝업으로 펼친다. 메뉴가 없는
   // 명령(SLIDE 붙여넣기, 복사, 서식복사)에는 ▾를 달지 않는다(참조 목록은 보고서에 적는다).
   function pasteOptionItems(module) {
+    const isPages = module === "PAGES" || (module === "DOC" && document.getElementById("app")?.dataset?.docFlavor === "pages");
+    if (isPages) {
+      return [...document.querySelectorAll('.studio-menubar .md-item[data-kinds~="PAGES"][data-studio-menu-cmd^="clip-paste"], .studio-menubar .md-item[data-kinds~="PAGES"][data-studio-menu-cmd="pages-paste-match"]')]
+        .filter((item) => !item.hidden);
+    }
     const kind = module === "SHEET" ? "SHEET" : module === "DOC" ? "DOC" : "";
     if (!kind) return [];
     const root = [...document.querySelectorAll(".studio-menubar .md-sub[data-kinds]")].find((sub) =>

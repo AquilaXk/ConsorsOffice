@@ -11,19 +11,21 @@
 //! (454-594행)와 "The paragraph-style table has an entry for every paragraph"(728-770행),
 //! `src/create.rs` 의 `body_storage`(1058-1088행), `src/drawable.rs`, `src/text.rs`.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use super::package::Blueprint;
 use super::styles::{default_half_points, CharLook, ListLook, ParaLook, Styles};
 use super::tables::{write_table_attachment, TableWriteBudget};
-use super::wire::{float, msg, reference, string, varint, Fld};
-use crate::pages_schema::{drawable, geometry, hyperlink, image, storage, ty};
+use super::wire::{bytes, double, float, msg, reference, string, varint, Fld};
+use crate::pages_schema::{chart, drawable, footnote, geometry, hyperlink, image, storage, ty};
+use crate::rich_doc_chart::RichDocChart;
 use crate::rich_image::check_document_images;
 use crate::rich_notes::{collect_note_ordinals, is_deleted_run};
 use crate::rich_table::safe_cell_link_url;
+use crate::sheet_chart::ChartKind;
 use crate::{
     normalize_hex_color, ConsorsOfficeError, RichAlignment, RichBlock, RichDocument, RichField,
-    RichImage, RichImageFormat, RichLineSpacing, RichListKind, RichNumberEnclosure,
+    RichImage, RichImageFormat, RichLineSpacing, RichListKind, RichNote, RichNumberEnclosure,
     RichNumberFormat, RichParagraph, RichRun, MAX_LINE_SPACING_TWIPS, MAX_PARA_SPACING_TWIPS,
 };
 
@@ -347,6 +349,151 @@ fn write_image_attachment<'a>(
     bp.add(doc_comp, ty::ATTACHMENT, &[reference(1, img_obj)])
 }
 
+pub(super) fn pages_chart_type_code(kind: ChartKind) -> u64 {
+    match kind {
+        ChartKind::Column => 1,
+        ChartKind::Bar => 2,
+        ChartKind::Line | ChartKind::Stock => 3,
+        ChartKind::Pie => 5,
+        ChartKind::Scatter => 9,
+        ChartKind::Combo => 10,
+        ChartKind::Bubble => 22,
+        ChartKind::Doughnut => 25,
+        ChartKind::Radar => 27,
+    }
+}
+
+pub(super) fn pages_chart_type_label(kind: ChartKind) -> &'static str {
+    match pages_chart_type_code(kind) {
+        1 => "세로 막대형",
+        2 => "가로 막대형",
+        3 => "꺾은선형",
+        5 => "원형",
+        9 => "분산형",
+        10 => "혼합형",
+        22 => "거품형",
+        25 => "도넛형",
+        27 => "방사형",
+        _ => "미지정",
+    }
+}
+
+pub(super) fn clean_chart_label(s: &str) -> String {
+    s.chars()
+        .map(|c| {
+            if matches!(c, '\n' | '\r' | '\u{2028}') {
+                ' '
+            } else {
+                c
+            }
+        })
+        .filter(|c| !c.is_control() && *c != '\u{FFFC}' && *c != storage::FOOTNOTE_MARK_CHAR)
+        .collect::<String>()
+        .trim()
+        .to_string()
+}
+
+fn write_simple_storage(
+    bp: &mut Blueprint,
+    styles: &Styles,
+    text: &str,
+) -> Result<u64, ConsorsOfficeError> {
+    let doc_comp = bp.document();
+    let mut fields = vec![varint(1, 0), reference(2, styles.stylesheet)];
+    if !text.is_empty() {
+        fields.push(string(storage::TEXT, text));
+    }
+    fields.push(table(
+        storage::PARA_STYLE_TABLE,
+        vec![entry(0, Some(styles.body))],
+    ));
+    fields.push(zero_entry(storage::LIST_LEVEL_TABLE));
+    fields.push(table(
+        storage::LIST_STYLE_TABLE,
+        vec![entry(0, Some(styles.list))],
+    ));
+    fields.push(varint(10, 1));
+    fields.push(table(
+        storage::LAYOUT_STYLE_TABLE,
+        vec![entry(0, Some(styles.body_column))],
+    ));
+    fields.push(zero_entry(14));
+    fields.push(zero_entry(24));
+    bp.add(doc_comp, TYPE_STORAGE, &fields)
+}
+
+fn write_chart_attachment(
+    bp: &mut Blueprint,
+    styles: &Styles,
+    chart_doc: &RichDocChart,
+) -> Result<u64, ConsorsOfficeError> {
+    let doc_comp = bp.document();
+    let w_pt = (chart_doc.width_emu as f32 / EMU_PER_POINT).max(36.0);
+    let h_pt = (chart_doc.height_emu as f32 / EMU_PER_POINT).max(36.0);
+
+    let mut drawable_fields = drawable_archive_fields(w_pt, h_pt, chart_doc.alt.as_deref());
+    let title = clean_chart_label(&chart_doc.title);
+    if !title.is_empty() {
+        let title_storage = write_simple_storage(bp, styles, &title)?;
+        drawable_fields.push(reference(drawable::TITLE, title_storage));
+    }
+
+    let mut grid_fields: Vec<Fld> = Vec::new();
+    for cat in &chart_doc.categories {
+        grid_fields.push(string(chart::GRID_ROW_NAMES, &clean_chart_label(cat)));
+    }
+    for ser in &chart_doc.series {
+        grid_fields.push(string(chart::GRID_COL_NAMES, &clean_chart_label(&ser.name)));
+    }
+    for r in 0..chart_doc.categories.len() {
+        let mut row_cells: Vec<Fld> = Vec::with_capacity(chart_doc.series.len());
+        for ser in &chart_doc.series {
+            if let Some(val) = ser.values.get(r) {
+                row_cells.push(msg(
+                    chart::ROW_VALUES,
+                    vec![double(chart::VAL_NUMBER, val.get())],
+                ));
+            } else {
+                row_cells.push(bytes(chart::ROW_VALUES, Vec::new()));
+            }
+        }
+        grid_fields.push(msg(chart::GRID_ROWS, row_cells));
+    }
+
+    let chart_ext = msg(
+        chart::EXTENSION,
+        vec![
+            varint(chart::CHART_TYPE, pages_chart_type_code(chart_doc.kind)),
+            msg(chart::GRID, grid_fields),
+        ],
+    );
+    drawable_fields.push(chart_ext);
+
+    let chart_obj = bp.add(doc_comp, ty::CHART, &drawable_fields)?;
+    bp.add(doc_comp, ty::ATTACHMENT, &[reference(1, chart_obj)])
+}
+
+fn write_footnote_attachment(
+    bp: &mut Blueprint,
+    styles: &Styles,
+    note: &RichNote,
+) -> Result<u64, ConsorsOfficeError> {
+    let doc_comp = bp.document();
+    let cleaned = clean(&note.text.replace('\n', " "));
+    let note_storage = write_simple_storage(bp, styles, &cleaned)?;
+    bp.add(
+        doc_comp,
+        ty::FOOTNOTE_ATTACHMENT,
+        &[reference(footnote::TEXT_STORAGE, note_storage)],
+    )
+}
+
+fn write_comment_highlight(bp: &mut Blueprint, text: &str) -> Result<u64, ConsorsOfficeError> {
+    let doc_comp = bp.document();
+    let text_obj = bp.add(doc_comp, ty::COMMENT_TEXT, &[string(1, text)])?;
+    bp.add(doc_comp, ty::HIGHLIGHT, &[reference(1, text_obj)])
+}
+
 /// Writes the body storage into the `Document` component under `body_id` and returns `body_id`.
 pub(super) fn write_body<'a>(
     bp: &mut Blueprint,
@@ -355,9 +502,19 @@ pub(super) fn write_body<'a>(
     body_id: u64,
     body_width_pt: f32,
     section_id: Option<u64>,
-) -> Result<u64, ConsorsOfficeError> {
+) -> Result<(u64, Vec<String>), ConsorsOfficeError> {
     check_document_images(doc)?;
-    let (notes, ordinals) = collect_note_ordinals(doc);
+    let (notes, _ordinals) = collect_note_ordinals(doc);
+    let note_by_key: HashMap<(crate::RichNoteKind, u32), &RichNote> =
+        notes.iter().map(|(n, _)| ((n.kind, n.id), n)).collect();
+    let comments = doc.validated_comments();
+    let comment_by_id: HashMap<u32, String> = comments
+        .iter()
+        .filter_map(|c| {
+            let trimmed = clean(&c.text).trim().to_string();
+            (!trimmed.is_empty()).then_some((c.id, trimmed))
+        })
+        .collect();
     let doc_comp = bp.document();
 
     let mut text = String::new();
@@ -369,6 +526,10 @@ pub(super) fn write_body<'a>(
     let mut character_entries: Vec<(u64, Option<u64>)> = Vec::new();
     let mut attachment_entries: Vec<Fld> = Vec::new();
     let mut smartfield_entries: Vec<Fld> = Vec::new();
+    let mut footnote_entries: Vec<Fld> = Vec::new();
+    let mut comment_anchors: Vec<(u64, u64, String)> = Vec::new();
+    let mut used_comment_offsets: BTreeSet<u64> = BTreeSet::new();
+    let mut anchored_comment_ids: BTreeSet<u32> = BTreeSet::new();
 
     let mut current_char: Option<u64> = None;
     let mut active_link: Option<&str> = None;
@@ -383,6 +544,13 @@ pub(super) fn write_body<'a>(
         if active.take().is_some() {
             entries.push(entry(at, None));
         }
+    };
+    let next_free_offset = |used: &mut BTreeSet<u64>, preferred: u64| -> u64 {
+        let mut at = preferred;
+        while !used.insert(at) {
+            at = at.saturating_add(1);
+        }
+        at
     };
 
     for block in doc.body_blocks() {
@@ -435,16 +603,44 @@ pub(super) fn write_body<'a>(
                     if is_deleted_run(run) {
                         continue;
                     }
-                    let piece = match run.note_ref {
-                        Some(key) => format!("[{}]", ordinals.get(&key).copied().unwrap_or(1)),
-                        None => clean(&run.text),
-                    };
+                    if let Some(cid) = run.comment_id {
+                        if anchored_comment_ids.insert(cid) {
+                            if let Some(comment_text) = comment_by_id.get(&cid) {
+                                if comment_anchors.len() >= MAX_MARK_ENTRIES {
+                                    return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+                                        "Pages 쓰기: 댓글 수가 열기 한도를 넘었습니다".to_string(),
+                                    ));
+                                }
+                                let hl_id = write_comment_highlight(bp, comment_text)?;
+                                let at = next_free_offset(&mut used_comment_offsets, offset);
+                                comment_anchors.push((at, hl_id, comment_text.clone()));
+                            }
+                        }
+                    }
+                    if let Some(key) = run.note_ref {
+                        if let Some(note) = note_by_key.get(&key) {
+                            if footnote_entries.len() >= MAX_MARK_ENTRIES {
+                                return Err(ConsorsOfficeError::ResourceBudgetExceeded(
+                                    "Pages 쓰기: 각주 수가 열기 한도를 넘었습니다".to_string(),
+                                ));
+                            }
+                            close_link(&mut active_link, &mut smartfield_entries, offset);
+                            if current_char.is_some() {
+                                character_entries.push((offset, None));
+                                current_char = None;
+                            }
+                            let fn_att_id = write_footnote_attachment(bp, styles, note)?;
+                            footnote_entries.push(entry(offset, Some(fn_att_id)));
+                            text.push(storage::FOOTNOTE_MARK_CHAR);
+                            offset += 1;
+                        }
+                        continue;
+                    }
+                    let piece = clean(&run.text);
                     if piece.is_empty() {
                         continue;
                     }
-                    let split_scripts = run.note_ref.is_none()
-                        && run.font_face.is_none()
-                        && run.font_east_asia.is_some();
+                    let split_scripts = run.font_face.is_none() && run.font_east_asia.is_some();
                     let wanted_link = run.link.as_deref().and_then(valid_pages_link);
                     if wanted_link != active_link {
                         if active_link.is_some() {
@@ -471,14 +667,11 @@ pub(super) fn write_body<'a>(
                                 "Pages 쓰기: 글자 구간 수가 열기 한도를 넘었습니다".to_string(),
                             ));
                         }
-                        let mut look = look_of_for_script(
+                        let look = look_of_for_script(
                             run,
                             default_half_points(paragraph.heading_level),
                             is_ea,
                         );
-                        if run.note_ref.is_some() {
-                            look.script = CharLook::script_code(crate::RichScript::Superscript);
-                        }
                         let wanted = if look.is_plain() {
                             None
                         } else {
@@ -595,35 +788,34 @@ pub(super) fn write_body<'a>(
                     character_entries.push((offset, None));
                     current_char = None;
                 }
-                let chart_text = clean(chart.fallback_title());
-                text.push_str(&chart_text);
-                offset += chart_text.encode_utf16().count() as u64;
+                if chart.is_valid() {
+                    let att_id = write_chart_attachment(bp, styles, chart)?;
+                    attachment_entries.push(entry(offset, Some(att_id)));
+                    text.push('\u{FFFC}');
+                    offset += 1;
+                } else {
+                    let chart_text = clean(chart.fallback_title());
+                    text.push_str(&chart_text);
+                    offset += chart_text.encode_utf16().count() as u64;
+                }
             }
         }
     }
-    for (note, ord) in notes {
-        lines += 1;
-        if lines > MAX_PARAGRAPHS {
+    for comment in &comments {
+        if anchored_comment_ids.contains(&comment.id) {
+            continue;
+        }
+        let Some(comment_text) = comment_by_id.get(&comment.id) else {
+            continue;
+        };
+        if comment_anchors.len() >= MAX_MARK_ENTRIES {
             return Err(ConsorsOfficeError::ResourceBudgetExceeded(
-                "Pages 쓰기: 문단 수가 열기 한도를 넘었습니다".to_string(),
+                "Pages 쓰기: 댓글 수가 열기 한도를 넘었습니다".to_string(),
             ));
         }
-        if lines > 1 {
-            close_link(&mut active_link, &mut smartfield_entries, offset);
-            text.push('\n');
-            offset += 1;
-        }
-        paragraph_entries.push(entry(offset, Some(styles.body)));
-        push_run_change(&mut list_levels, offset, 0);
-        push_run_change(&mut list_styles, offset, styles.list);
-        push_run_change(&mut layout_styles, offset, styles.body_column);
-        if current_char.is_some() {
-            character_entries.push((offset, None));
-            current_char = None;
-        }
-        let note_text = clean(&format!("[{ord}] {}", note.text.replace('\n', " ")));
-        text.push_str(&note_text);
-        offset += note_text.encode_utf16().count() as u64;
+        let hl_id = write_comment_highlight(bp, comment_text)?;
+        let at = next_free_offset(&mut used_comment_offsets, 0);
+        comment_anchors.push((at, hl_id, comment_text.clone()));
     }
 
     if lines == 0 {
@@ -691,13 +883,26 @@ pub(super) fn write_body<'a>(
             .collect(),
     ));
     fields.push(zero_entry(14));
+    if !footnote_entries.is_empty() {
+        fields.push(table(storage::FOOTNOTE_TABLE_V2, footnote_entries));
+    }
     if let Some(sec_id) = section_id {
         fields.push(table(storage::SECTION_TABLE, vec![entry(0, Some(sec_id))]));
+    }
+    let mut ordered_comments = Vec::new();
+    if !comment_anchors.is_empty() {
+        comment_anchors.sort_unstable_by_key(|(at, _, _)| *at);
+        let mut entries = Vec::with_capacity(comment_anchors.len());
+        for (at, id, text) in comment_anchors {
+            entries.push(entry(at, Some(id)));
+            ordered_comments.push(text);
+        }
+        fields.push(table(23, entries));
     }
     fields.push(zero_entry(24));
 
     bp.put(doc_comp, body_id, TYPE_STORAGE, &fields)?;
-    Ok(body_id)
+    Ok((body_id, ordered_comments))
 }
 
 #[cfg(test)]

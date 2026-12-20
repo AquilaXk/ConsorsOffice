@@ -8,6 +8,8 @@
 /// One field value.
 pub(super) enum Val {
     Varint(u64),
+    /// 64-bit IEEE-754 double (`fixed64`).
+    F64(f64),
     /// 32-bit float (`fixed32`).
     F32(f32),
     /// Length-delimited bytes (strings, packed numbers).
@@ -34,6 +36,13 @@ pub(super) fn float(number: u32, value: f32) -> Fld {
     Fld {
         number,
         val: Val::F32(value),
+    }
+}
+
+pub(super) fn double(number: u32, value: f64) -> Fld {
+    Fld {
+        number,
+        val: Val::F64(value),
     }
 }
 
@@ -80,6 +89,7 @@ pub(super) fn write_varint(out: &mut Vec<u8>, mut value: u64) {
 }
 
 const WIRE_VARINT: u64 = 0;
+const WIRE_FIXED64: u64 = 1;
 const WIRE_FIXED32: u64 = 5;
 const WIRE_LEN: u64 = 2;
 
@@ -97,6 +107,10 @@ fn encode_into(fields: &[Fld], out: &mut Vec<u8>) {
             Val::Varint(v) => {
                 write_varint(out, key | WIRE_VARINT);
                 write_varint(out, *v);
+            }
+            Val::F64(v) => {
+                write_varint(out, key | WIRE_FIXED64);
+                out.extend_from_slice(&v.to_le_bytes());
             }
             Val::F32(v) => {
                 write_varint(out, key | WIRE_FIXED32);

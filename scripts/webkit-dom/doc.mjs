@@ -655,9 +655,19 @@ export const docSteps = [
       window.__EASYOFFICE_ACTIVATE_MODULE__("DOC");
     });
     const menus = await page.$$eval(".studio-menubar > .menu-item", (items) =>
-      items.filter((el) => el.offsetParent !== null).map((el) => ({ title: el.querySelector(".menu-title").textContent, left: el.getBoundingClientRect().left })));
+      items
+        .filter((el) => !el.hidden)
+        .map((el, idx) => ({
+          title: el.querySelector(".menu-title").textContent,
+          order: Number.parseInt(getComputedStyle(el).order || "0", 10) || 0,
+          idx,
+        }))
+        .sort((a, b) => a.order - b.order || a.idx - b.idx));
     assert.deepEqual(menus.map((m) => m.title), ["파일", "편집", "삽입", "포맷", "정렬", "보기", "도구", "도움말"]);
-    assert.ok(menus.every((m, i) => i === 0 || m.left > menus[i - 1].left), "left to right in that order");
+    const tabs = await page.$$eval("#eo-ribbon-tabs .eo-ribbon-tab", (items) =>
+      items.filter((el) => el.offsetParent !== null).map((el) => ({ title: el.textContent.trim(), left: el.getBoundingClientRect().left })));
+    assert.deepEqual(tabs.map((t) => t.title), ["파일", "홈", "삽입", "레이아웃", "참조", "검토", "보기", "펜", "AI 도구"]);
+    assert.ok(tabs.every((t, i) => i === 0 || t.left > tabs[i - 1].left), "ribbon tabs left to right in that order");
     await page.evaluate(() => getSelection().selectAllChildren(document.querySelector("#doc-editor p")));
     await page.evaluate(() => document.querySelector('.md-item[data-kinds="PAGES"][data-studio-menu-cmd="home-highlight"]').click());
     const runsOf = () => page.evaluate(() => window.__EASYOFFICE_SAVE_PAYLOAD__.collectDocBlocks(document.getElementById("doc-editor"))[0].runs);

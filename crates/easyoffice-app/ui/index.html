@@ -1860,6 +1860,10 @@
               <aside id="pages-inspector" class="pages-inspector" data-pages-sidebar="format" aria-labelledby="pages-inspector-title" hidden>
                 <div class="doc-review-head">
                   <span id="pages-inspector-title" class="doc-review-title">포맷</span>
+                  <div class="pages-insp-mode-bar" role="group" aria-label="사이드바 전환">
+                    <button id="btn-pages-mode-format" type="button" class="pages-insp-mode-btn" data-pages-sidebar-toggle="format" data-pages-mode-switch="1" aria-pressed="true">포맷</button>
+                    <button id="btn-pages-mode-document" type="button" class="pages-insp-mode-btn" data-pages-sidebar-toggle="document" data-pages-mode-switch="1" aria-pressed="false">문서</button>
+                  </div>
                   <button id="btn-pages-inspector-close" type="button" class="dialog-btn doc-review-close">닫기</button>
                 </div>
                 <div id="pages-format-sidebar" data-pages-sidebar-pane="format">
@@ -1877,7 +1881,10 @@
                     <div class="pages-insp-section">
                       <label class="pages-insp-label" for="pages-insp-style">단락 스타일</label>
                       <div class="pages-insp-row"><select id="pages-insp-style" class="sb-combo sb-select" aria-label="단락 스타일"></select></div>
-                      <div class="pages-insp-row"><button id="btn-pages-insp-styles-manage" type="button" class="dialog-btn">스타일 관리…</button></div>
+                      <div class="pages-insp-row">
+                        <button id="btn-pages-insp-styles-manage" type="button" class="dialog-btn">스타일 관리…</button>
+                        <button id="btn-pages-insp-style-update" type="button" class="dialog-btn">업데이트</button>
+                      </div>
                     </div>
                     <div class="pages-insp-section">
                       <span class="pages-insp-label">서체</span>
@@ -1902,6 +1909,7 @@
                       <div class="pages-insp-row">
                         <span class="pages-insp-sublabel">텍스트 색상</span>
                         <div id="pages-insp-textcolor-host" class="sb-color-host dialog-color-host" data-color-auto="1"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="텍스트 색상" aria-label="텍스트 색상"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="pages-insp-textcolor" type="color" value="#000000" aria-label="텍스트 색상" title="텍스트 색상" /><div id="pages-insp-textcolor-palette" class="sb-hl-palette" hidden></div></div>
+                        <button id="btn-pages-insp-highlight" type="button" class="eo-glyph-btn" data-icon="highlighter" aria-pressed="false" title="하이라이트" aria-label="하이라이트"></button>
                       </div>
                       <div class="pages-insp-row">
                         <select id="pages-insp-fill-mode" class="sb-combo sb-select" aria-label="텍스트 채우기">
@@ -1990,6 +1998,9 @@
                         <span class="pages-insp-unit">cm</span>
                       </div>
                       <div class="pages-insp-row">
+                        <label class="dialog-checkbox"><input id="pages-insp-col-sep" type="checkbox" /> 열 사이에 선 표시</label>
+                      </div>
+                      <div class="pages-insp-row">
                         <button id="btn-pages-insp-cols-dialog" type="button" class="dialog-btn">열 설정…</button>
                       </div>
                     </div>
@@ -2045,6 +2056,10 @@
                     </div>
                     <div class="pages-insp-section">
                       <span class="pages-insp-label">기준선</span>
+                      <div class="pages-insp-seg pages-insp-seg-2" role="group" aria-label="기준선 위치">
+                        <button type="button" class="eo-glyph-btn" data-pages-script-btn="sup" data-icon="superscript" aria-pressed="false" title="위 첨자" aria-label="위 첨자"></button>
+                        <button type="button" class="eo-glyph-btn" data-pages-script-btn="sub" data-icon="subscript" aria-pressed="false" title="아래 첨자" aria-label="아래 첨자"></button>
+                      </div>
                       <div class="pages-insp-row">
                         <label class="pages-insp-sublabel" for="pages-insp-baseline">기준선 이동</label>
                         <input id="pages-insp-baseline" class="pages-insp-num" type="number" min="-50" max="50" step="0.5" value="0" aria-label="기준선 이동" />
@@ -2124,8 +2139,38 @@
                         <button type="button" class="dialog-btn" data-pages-obj-cmd="image-mask-shape">도형으로 마스크…</button>
                       </div>
                       <div class="pages-insp-row">
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="image-mask-selection">선택 항목으로 마스크</button>
+                      </div>
+                      <div class="pages-insp-row">
                         <button type="button" class="dialog-btn" data-pages-obj-cmd="image-mask-remove">마스크 해제</button>
                         <button type="button" class="dialog-btn" data-pages-obj-cmd="image-original-size">원본 크기</button>
+                      </div>
+                    </div>
+                    <div class="pages-insp-section">
+                      <span class="pages-insp-label">이미지 조절</span>
+                      <div class="pages-insp-row">
+                        <label class="pages-insp-sublabel" for="pages-obj-img-opacity">불투명도</label>
+                        <input id="pages-obj-img-opacity" class="pages-insp-num" type="number" min="0" max="100" step="5" value="100" aria-label="이미지 불투명도" />
+                        <span class="pages-insp-unit">%</span>
+                      </div>
+                      <div class="pages-insp-row">
+                        <label class="pages-insp-sublabel" for="pages-obj-img-brightness">밝기</label>
+                        <input id="pages-obj-img-brightness" class="pages-insp-num" type="number" min="20" max="200" step="5" value="100" aria-label="이미지 밝기" />
+                        <span class="pages-insp-unit">%</span>
+                      </div>
+                      <div class="pages-insp-row">
+                        <label class="pages-insp-sublabel" for="pages-obj-img-contrast">대비</label>
+                        <input id="pages-obj-img-contrast" class="pages-insp-num" type="number" min="20" max="200" step="5" value="100" aria-label="이미지 대비" />
+                        <span class="pages-insp-unit">%</span>
+                      </div>
+                      <div class="pages-insp-row">
+                        <label class="pages-insp-sublabel" for="pages-obj-img-saturate">채도</label>
+                        <input id="pages-obj-img-saturate" class="pages-insp-num" type="number" min="0" max="200" step="5" value="100" aria-label="이미지 채도" />
+                        <span class="pages-insp-unit">%</span>
+                      </div>
+                      <div class="pages-insp-row">
+                        <label class="dialog-checkbox"><input id="pages-obj-img-shadow" type="checkbox" /> 그림자</label>
+                        <button id="btn-pages-obj-img-reset" type="button" class="dialog-btn">이미지 재설정</button>
                       </div>
                     </div>
                     <div class="pages-insp-section">
@@ -2164,9 +2209,14 @@
                         <input id="pages-obj-shape-strokew" class="pages-insp-num" type="number" min="0" max="24" step="0.5" value="1.5" aria-label="도형 테두리 두께" />
                         <span class="pages-insp-unit">pt</span>
                       </div>
+                      <div class="pages-insp-row">
+                        <label class="pages-insp-sublabel" for="pages-obj-shape-opacity">불투명도</label>
+                        <input id="pages-obj-shape-opacity" class="pages-insp-num" type="number" min="0" max="100" step="5" value="100" aria-label="도형 불투명도" />
+                        <span class="pages-insp-unit">%</span>
+                      </div>
                     </div>
                     <div class="pages-insp-section">
-                      <span class="pages-insp-label">크기</span>
+                      <span class="pages-insp-label">크기 및 회전</span>
                       <div class="pages-insp-row">
                         <label class="pages-insp-sublabel" for="pages-obj-shape-w">너비</label>
                         <input id="pages-obj-shape-w" class="pages-insp-num" type="number" min="1" max="30" step="0.1" value="7" aria-label="도형 너비" />
@@ -2177,6 +2227,11 @@
                         <input id="pages-obj-shape-h" class="pages-insp-num" type="number" min="1" max="30" step="0.1" value="4" aria-label="도형 높이" />
                         <span class="pages-insp-unit">cm</span>
                       </div>
+                      <div class="pages-insp-row">
+                        <label class="pages-insp-sublabel" for="pages-obj-shape-rotate">회전</label>
+                        <input id="pages-obj-shape-rotate" class="pages-insp-num" type="number" min="0" max="360" step="5" value="0" aria-label="도형 회전" />
+                        <span class="pages-insp-unit">°</span>
+                      </div>
                     </div>
                     <div class="pages-insp-section">
                       <span class="pages-insp-label">정렬</span>
@@ -2186,9 +2241,10 @@
                       </div>
                       <div class="pages-insp-row">
                         <button type="button" class="dialog-btn" data-pages-obj-cmd="doc-obj-group">그룹화</button>
-                        <button type="button" class="dialog-btn" data-pages-obj-cmd="doc-obj-lock">잠금</button>
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="doc-obj-ungroup">그룹 해제</button>
                       </div>
                       <div class="pages-insp-row">
+                        <button type="button" class="dialog-btn" data-pages-obj-cmd="doc-obj-lock">잠금</button>
                         <button type="button" class="dialog-btn" data-pages-obj-cmd="format-textbox">도형 스타일…</button>
                       </div>
                     </div>
@@ -2230,6 +2286,16 @@
                         <button type="button" class="dialog-btn" data-pages-obj-cmd="table-sum">합계</button>
                       </div>
                     </div>
+                    <div class="pages-insp-section">
+                      <span class="pages-insp-label">표 옵션</span>
+                      <div class="pages-insp-row"><label class="dialog-checkbox"><input id="pages-obj-table-striped" type="checkbox" /> 번갈아 행 색상 지정</label></div>
+                      <div class="pages-insp-row"><label class="dialog-checkbox"><input id="pages-obj-table-repeat-hdr" type="checkbox" /> 머리글 행 반복</label></div>
+                      <div class="pages-insp-seg pages-insp-seg-3" role="group" aria-label="셀 세로 맞춤">
+                        <button type="button" class="eo-glyph-btn" data-pages-table-valign="top" data-icon="valign-top" title="위쪽 맞춤" aria-label="위쪽 맞춤"></button>
+                        <button type="button" class="eo-glyph-btn" data-pages-table-valign="middle" data-icon="valign-middle" title="가운데 맞춤" aria-label="가운데 맞춤"></button>
+                        <button type="button" class="eo-glyph-btn" data-pages-table-valign="bottom" data-icon="valign-bottom" title="아래쪽 맞춤" aria-label="아래쪽 맞춤"></button>
+                      </div>
+                    </div>
                   </div>
                   <div id="pages-pane-chart" class="pages-insp-body" role="tabpanel" data-pages-pane="chart" hidden>
                     <div class="pages-insp-section">
@@ -2252,6 +2318,8 @@
                       <div class="pages-insp-row">
                         <input id="pages-obj-chart-title" class="dialog-text-input" type="text" maxlength="200" aria-label="차트 제목" />
                       </div>
+                      <div class="pages-insp-row"><label class="dialog-checkbox"><input id="pages-obj-chart-show-title" type="checkbox" checked /> 제목 표시</label></div>
+                      <div class="pages-insp-row"><label class="dialog-checkbox"><input id="pages-obj-chart-show-labels" type="checkbox" /> 값 레이블 표시</label></div>
                     </div>
                     <div class="pages-insp-section">
                       <label class="pages-insp-label" for="pages-obj-chart-legend">범례</label>
@@ -2279,64 +2347,120 @@
                   </div>
                 </div>
                 <div id="pages-document-sidebar" data-pages-sidebar-pane="document" hidden>
-                <div id="pages-pane-doc" class="pages-insp-body" data-pages-pane="document">
-                  <div class="pages-insp-section">
-                    <span class="pages-insp-label">프린터 및 용지 크기</span>
-                    <div class="pages-insp-row">
-                      <select id="pages-doc-paper" class="sb-combo sb-select" aria-label="용지 크기">
-                        <option value="A4">A4</option>
-                        <option value="A3">A3</option>
-                        <option value="B4">B4</option>
-                        <option value="B5">B5</option>
-                        <option value="Letter">Letter</option>
-                        <option value="Legal">Legal</option>
-                      </select>
-                    </div>
-                    <div class="pages-insp-seg pages-insp-seg-2" role="group" aria-label="페이지 방향">
-                      <button id="btn-pages-doc-portrait" type="button" class="eo-glyph-btn active" data-pages-orient="portrait" aria-pressed="true" title="세로" aria-label="세로">세로</button>
-                      <button id="btn-pages-doc-landscape" type="button" class="eo-glyph-btn" data-pages-orient="landscape" aria-pressed="false" title="가로" aria-label="가로">가로</button>
-                    </div>
-                    <button id="btn-pages-insp-setup" type="button" class="dialog-btn">페이지 설정…</button>
+                  <div class="pages-insp-tabs" role="tablist" aria-label="문서 사이드바">
+                    <button id="btn-pages-doc-tab-doc" type="button" class="pages-insp-tab active" role="tab" aria-selected="true" aria-controls="pages-doc-sub-doc" tabindex="0" data-pages-doc-tab="doc">문서</button>
+                    <button id="btn-pages-doc-tab-sec" type="button" class="pages-insp-tab" role="tab" aria-selected="false" aria-controls="pages-doc-sub-sec" tabindex="-1" data-pages-doc-tab="section">섹션</button>
                   </div>
-                  <div class="pages-insp-section">
-                    <span class="pages-insp-label">머리말 및 꼬리말</span>
-                    <div class="pages-insp-row">
-                      <label class="dialog-checkbox"><input id="pages-doc-header-chk" type="checkbox" /> 머리말</label>
-                      <button id="btn-pages-insp-header" type="button" class="dialog-btn">머리말</button>
+                  <div id="pages-doc-sub-doc" class="pages-insp-body" role="tabpanel" data-pages-doc-pane="doc">
+                    <div class="pages-insp-section">
+                      <span class="pages-insp-label">프린터 및 용지 크기</span>
+                      <div class="pages-insp-row">
+                        <select id="pages-doc-paper" class="sb-combo sb-select" aria-label="용지 크기">
+                          <option value="A4">A4</option>
+                          <option value="A3">A3</option>
+                          <option value="B4">B4</option>
+                          <option value="B5">B5</option>
+                          <option value="Letter">Letter</option>
+                          <option value="Legal">Legal</option>
+                        </select>
+                      </div>
+                      <div class="pages-insp-seg pages-insp-seg-2" role="group" aria-label="페이지 방향">
+                        <button id="btn-pages-doc-portrait" type="button" class="eo-glyph-btn active" data-pages-orient="portrait" aria-pressed="true" title="세로" aria-label="세로">세로</button>
+                        <button id="btn-pages-doc-landscape" type="button" class="eo-glyph-btn" data-pages-orient="landscape" aria-pressed="false" title="가로" aria-label="가로">가로</button>
+                      </div>
+                      <button id="btn-pages-insp-setup" type="button" class="dialog-btn">페이지 설정…</button>
                     </div>
-                    <div class="pages-insp-row">
-                      <label class="dialog-checkbox"><input id="pages-doc-footer-chk" type="checkbox" /> 꼬리말</label>
-                      <button id="btn-pages-insp-footer" type="button" class="dialog-btn">꼬리말</button>
+                    <div class="pages-insp-section">
+                      <span class="pages-insp-label">머리말 및 꼬리말</span>
+                      <div class="pages-insp-row">
+                        <label class="dialog-checkbox"><input id="pages-doc-header-chk" type="checkbox" /> 머리말</label>
+                        <button id="btn-pages-insp-header" type="button" class="dialog-btn">머리말</button>
+                      </div>
+                      <div class="pages-insp-row">
+                        <label class="dialog-checkbox"><input id="pages-doc-footer-chk" type="checkbox" /> 꼬리말</label>
+                        <button id="btn-pages-insp-footer" type="button" class="dialog-btn">꼬리말</button>
+                      </div>
+                    </div>
+                    <div class="pages-insp-section">
+                      <span class="pages-insp-label">문서 여백</span>
+                      <div class="pages-insp-row">
+                        <label class="pages-insp-sublabel" for="pages-doc-margin-top">상단</label>
+                        <input id="pages-doc-margin-top" class="pages-insp-num" type="number" min="0" max="20" step="0.1" value="2.0" aria-label="상단 여백" />
+                        <label class="pages-insp-sublabel" for="pages-doc-margin-bottom">하단</label>
+                        <input id="pages-doc-margin-bottom" class="pages-insp-num" type="number" min="0" max="20" step="0.1" value="2.0" aria-label="하단 여백" />
+                      </div>
+                      <div class="pages-insp-row">
+                        <label class="pages-insp-sublabel" for="pages-doc-margin-left">왼쪽</label>
+                        <input id="pages-doc-margin-left" class="pages-insp-num" type="number" min="0" max="20" step="0.1" value="2.0" aria-label="왼쪽 여백" />
+                        <label class="pages-insp-sublabel" for="pages-doc-margin-right">오른쪽</label>
+                        <input id="pages-doc-margin-right" class="pages-insp-num" type="number" min="0" max="20" step="0.1" value="2.0" aria-label="오른쪽 여백" />
+                      </div>
+                      <p id="pages-insp-margin-summary" class="pages-insp-summary"></p>
+                    </div>
+                    <div class="pages-insp-section">
+                      <span class="pages-insp-label">페이지 및 하이픈</span>
+                      <div class="pages-insp-row"><label class="dialog-checkbox"><input id="pages-doc-facing-pages" type="checkbox" /> 양면 페이지</label></div>
+                      <div class="pages-insp-row"><label class="dialog-checkbox"><input id="pages-doc-hyphenation" type="checkbox" /> 하이픈 넣기</label></div>
+                    </div>
+                    <div class="pages-insp-section">
+                      <span class="pages-insp-label">각주</span>
+                      <div class="pages-insp-row">
+                        <label class="pages-insp-sublabel" for="pages-doc-note-kind">종류</label>
+                        <select id="pages-doc-note-kind" class="sb-combo sb-select" aria-label="각주 종류">
+                          <option value="footnote">각주</option>
+                          <option value="endnote">문서 미주</option>
+                          <option value="section-endnote">섹션 미주</option>
+                        </select>
+                      </div>
+                      <div class="pages-insp-row">
+                        <label class="pages-insp-sublabel" for="pages-doc-note-format">포맷</label>
+                        <select id="pages-doc-note-format" class="sb-combo sb-select" aria-label="각주 포맷">
+                          <option value="decimal">1, 2, 3</option>
+                          <option value="roman">i, ii, iii</option>
+                          <option value="symbol">*, †, ‡</option>
+                        </select>
+                      </div>
+                      <div class="pages-insp-row">
+                        <label class="pages-insp-sublabel" for="pages-doc-note-numbering">번호 매기기</label>
+                        <select id="pages-doc-note-numbering" class="sb-combo sb-select" aria-label="각주 번호 매기기">
+                          <option value="continuous">연속</option>
+                          <option value="page">페이지마다</option>
+                          <option value="section">섹션마다</option>
+                        </select>
+                      </div>
                     </div>
                   </div>
-                  <div class="pages-insp-section">
-                    <span class="pages-insp-label">문서 여백</span>
-                    <div class="pages-insp-row">
-                      <label class="pages-insp-sublabel" for="pages-doc-margin-top">상단</label>
-                      <input id="pages-doc-margin-top" class="pages-insp-num" type="number" min="0" max="20" step="0.1" value="2.0" aria-label="상단 여백" />
-                      <label class="pages-insp-sublabel" for="pages-doc-margin-bottom">하단</label>
-                      <input id="pages-doc-margin-bottom" class="pages-insp-num" type="number" min="0" max="20" step="0.1" value="2.0" aria-label="하단 여백" />
+                  <div id="pages-doc-sub-sec" class="pages-insp-body" role="tabpanel" data-pages-doc-pane="section" hidden>
+                    <div class="pages-insp-section">
+                      <span class="pages-insp-label">새로운 섹션 생성</span>
+                      <div class="pages-insp-row">
+                        <button id="btn-pages-doc-new-section" type="button" class="dialog-btn">이 섹션 다음</button>
+                      </div>
                     </div>
-                    <div class="pages-insp-row">
-                      <label class="pages-insp-sublabel" for="pages-doc-margin-left">왼쪽</label>
-                      <input id="pages-doc-margin-left" class="pages-insp-num" type="number" min="0" max="20" step="0.1" value="2.0" aria-label="왼쪽 여백" />
-                      <label class="pages-insp-sublabel" for="pages-doc-margin-right">오른쪽</label>
-                      <input id="pages-doc-margin-right" class="pages-insp-num" type="number" min="0" max="20" step="0.1" value="2.0" aria-label="오른쪽 여백" />
+                    <div class="pages-insp-section">
+                      <span class="pages-insp-label">머리말 및 꼬리말</span>
+                      <div class="pages-insp-row"><label class="dialog-checkbox"><input id="pages-doc-sec-diff-first" type="checkbox" /> 첫 페이지 가리기</label></div>
+                      <div class="pages-insp-row"><label class="dialog-checkbox"><input id="pages-doc-sec-even-odd" type="checkbox" /> 왼쪽 및 오른쪽 페이지가 다름</label></div>
                     </div>
-                    <p id="pages-insp-margin-summary" class="pages-insp-summary"></p>
+                    <div class="pages-insp-section">
+                      <span class="pages-insp-label">페이지 번호 매기기</span>
+                      <div class="pages-insp-row">
+                        <label class="pages-insp-sublabel" for="pages-doc-sec-page-start">시작 번호</label>
+                        <input id="pages-doc-sec-page-start" class="pages-insp-num" type="number" min="0" max="9999" step="1" value="0" aria-label="섹션 시작 페이지 번호" />
+                      </div>
+                    </div>
+                    <div class="pages-insp-section">
+                      <span class="pages-insp-label">배경</span>
+                      <div class="pages-insp-row">
+                        <span id="pages-doc-section-label" class="pages-insp-sublabel">섹션 1</span>
+                        <span class="pages-insp-sublabel">배경</span>
+                        <div id="pages-doc-section-bg-host" class="sb-color-host dialog-color-host" data-color-auto="1"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="섹션 배경색" aria-label="섹션 배경색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="pages-doc-section-bg" type="color" value="#ffffff" aria-label="섹션 배경색" title="섹션 배경색" /><div id="pages-doc-section-bg-palette" class="sb-hl-palette" hidden></div></div>
+                      </div>
+                      <div class="pages-insp-row">
+                        <button id="btn-pages-doc-section-bg-clear" type="button" class="dialog-btn">배경 지우기</button>
+                      </div>
+                    </div>
                   </div>
-                  <div class="pages-insp-section">
-                    <span class="pages-insp-label">섹션</span>
-                    <div class="pages-insp-row">
-                      <span id="pages-doc-section-label" class="pages-insp-sublabel">섹션 1</span>
-                      <span class="pages-insp-sublabel">배경</span>
-                      <div id="pages-doc-section-bg-host" class="sb-color-host dialog-color-host" data-color-auto="1"><button class="dialog-swatch" type="button" data-color-toggle aria-haspopup="true" aria-expanded="false" title="섹션 배경색" aria-label="섹션 배경색"><span class="dialog-swatch-chip" aria-hidden="true"></span><span class="eo-chevron" aria-hidden="true"></span></button><input id="pages-doc-section-bg" type="color" value="#ffffff" aria-label="섹션 배경색" title="섹션 배경색" /><div id="pages-doc-section-bg-palette" class="sb-hl-palette" hidden></div></div>
-                    </div>
-                    <div class="pages-insp-row">
-                      <button id="btn-pages-doc-section-bg-clear" type="button" class="dialog-btn">배경 지우기</button>
-                    </div>
-                  </div>
-                </div>
                 </div>
               </aside>
             </div>

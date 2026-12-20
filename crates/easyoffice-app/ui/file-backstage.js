@@ -18,6 +18,7 @@
   });
   const FILTERS = Object.freeze({
     DOC: { label: "WORD만 보기", kinds: ["DOC", "PAGES", "HWP"] },
+    PAGES: { label: "PAGES만 보기", kinds: ["PAGES"] },
     SHEET: { label: "SHEET만 보기", kinds: ["SHEET"] },
     SLIDE: { label: "SLIDE만 보기", kinds: ["SLIDE"] },
   });
@@ -33,6 +34,10 @@
   const $ = (id) => document.getElementById(id);
   const overlay = () => $("eo-file-backstage");
   const currentModule = () => $("app")?.dataset?.module || "DOC";
+  const currentKind = () => {
+    const mod = currentModule();
+    return mod === "DOC" && $("app")?.dataset?.docFlavor === "pages" ? "PAGES" : mod;
+  };
 
   function el(tag, className, text) {
     const node = document.createElement(tag);
@@ -198,8 +203,12 @@
     content.appendChild(list);
   }
 
-  function renderNew(content) {
+  function renderNew(content, kind) {
     const items = [];
+    if (kind === "PAGES") {
+      const chooser = findMenu('.md-item[data-studio-menu-cmd="doc-template-new"]', "PAGES");
+      if (chooser) items.push({ label: chooser.querySelector(".md-label")?.textContent?.trim() || "템플릿 선택 화면…", icon: "file-pages", run: () => chooser.click() });
+    }
     for (const item of document.querySelectorAll(".studio-menubar .md-item[data-window-new]")) {
       const label = item.querySelector(".md-label")?.textContent?.trim() || item.textContent.trim();
       const kind = item.dataset.windowNew || "DOC";
@@ -226,33 +235,37 @@
 
   function renderPrint(content, module) {
     const items = [];
+    const isPages = module === "PAGES";
     const print = findMenu('.md-item[data-studio-menu-cmd="print"]', module);
     if (print) {
-      const label = print.querySelector(".md-label")?.textContent?.trim() || "인쇄";
+      const label = print.querySelector(".md-label")?.textContent?.trim() || (isPages ? "프린트" : "인쇄");
       items.push({ label, icon: "printer", run: () => print.click() });
     }
     const preview = findMenu('.md-item[data-verify-act="print-preview"]', module);
     if (preview) {
-      const label = preview.querySelector(".md-label")?.textContent?.trim() || "인쇄 미리 보기";
+      const label = preview.querySelector(".md-label")?.textContent?.trim() || (isPages ? "프린트 미리 보기" : "인쇄 미리 보기");
       items.push({ label, icon: "view-print", run: () => preview.click() });
     }
-    renderPanelList(content, "인쇄", items);
+    renderPanelList(content, isPages ? "프린트" : "인쇄", items);
   }
 
   function render() {
     const root = overlay();
     const content = $("eo-backstage-content");
     if (!root || !content) return;
-    const module = currentModule();
+    const module = currentKind();
+    const isPages = module === "PAGES";
+    const printNav = root.querySelector('[data-backstage-action="print"]');
+    if (printNav) printNav.textContent = isPages ? "프린트" : "인쇄";
     const title = $("eo-backstage-title");
-    const titleText = { open: "열기", new: "새 문서", export: "내보내기", print: "인쇄" }[action] || "열기";
+    const titleText = { open: "열기", new: "새 문서", export: "내보내기", print: isPages ? "프린트" : "인쇄" }[action] || "열기";
     if (title) title.textContent = titleText;
     for (const button of root.querySelectorAll("[data-backstage-action]")) {
       if (button.dataset.backstageAction === action) button.setAttribute("aria-current", "page");
       else button.removeAttribute("aria-current");
     }
     clear(content);
-    if (action === "new") renderNew(content);
+    if (action === "new") renderNew(content, module);
     else if (action === "export") renderExport(content, module);
     else if (action === "print") renderPrint(content, module);
     else renderOpen(content, module);
@@ -260,7 +273,7 @@
   }
 
   function runAction(next) {
-    const module = currentModule();
+    const module = currentKind();
     if (next === "save") return void runMenu('.md-item[data-studio-menu-cmd="studio-save"]', module);
     if (next === "save-as") return void runMenu('.md-item[data-studio-menu-cmd="studio-save-as"]', module);
     if (next === "properties") return void runMenu('.md-item[data-studio-menu-cmd="doc-properties"]', module);

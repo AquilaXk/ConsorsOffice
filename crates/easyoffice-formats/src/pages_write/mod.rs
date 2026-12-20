@@ -39,7 +39,7 @@ use crate::pages_schema::root;
 use crate::rich_read_pages::read_pages;
 use crate::{
     CellMerge, ConsorsOfficeError, RichBindingKind, RichBlock, RichDocument, RichImageFormat,
-    RichPageMargins, RichPaper,
+    RichNoteKind, RichPageMargins, RichPaper,
 };
 use package::{Blueprint, ROOT};
 use styles::Styles;
@@ -116,8 +116,10 @@ pub fn pages_write_loss(doc: &RichDocument) -> PagesWriteLoss {
                 }
             }
             RichBlock::Image(_) => {}
-            RichBlock::Chart(_) => {
-                loss.elements += 1;
+            RichBlock::Chart(chart) => {
+                if !chart.is_valid() {
+                    loss.elements += 1;
+                }
             }
         }
     }
@@ -145,19 +147,22 @@ pub fn pages_write_loss(doc: &RichDocument) -> PagesWriteLoss {
                 + p.runs.iter().filter(|r| body::run_loses_format(r)).count();
         }
     }
-    let validated_notes = doc.validated_notes();
-    let validated_comments = doc.validated_comments();
-    loss.elements += validated_comments.len()
-        + doc
-            .body_blocks()
-            .filter_map(|b| match b {
-                RichBlock::Paragraph(p) => {
-                    Some(p.runs.iter().filter(|r| r.revision.is_some()).count())
-                }
-                _ => None,
-            })
-            .sum::<usize>();
-    loss.formats += validated_notes.len() + usize::from(doc.track_changes);
+    let (notes, _) = crate::rich_notes::collect_note_ordinals(doc);
+    let has_footnotes = notes.iter().any(|(n, _)| n.kind == RichNoteKind::Footnote);
+    let endnote_count = notes
+        .iter()
+        .filter(|(n, _)| n.kind == RichNoteKind::Endnote)
+        .count();
+    loss.elements += doc
+        .body_blocks()
+        .filter_map(|b| match b {
+            RichBlock::Paragraph(p) => Some(p.runs.iter().filter(|r| r.revision.is_some()).count()),
+            _ => None,
+        })
+        .sum::<usize>();
+    // Pages supports one document-wide note kind (`NOTE_KIND`: footnotes or endnotes), so mixed
+    // documents report the converted endnotes honestly while pure footnote/endnote docs have 0 loss.
+    loss.formats += if has_footnotes { endnote_count } else { 0 } + usize::from(doc.track_changes);
     loss
 }
 
@@ -168,9 +173,13 @@ enum ExpectedBlock {
     Image(RichImageFormat, u32, u32),
 }
 
-fn expected_blocks(doc: &RichDocument) -> Vec<ExpectedBlock> {
+fn expected_blocks(
+    doc: &RichDocument,
+    endnotes_only: bool,
+    ordered_comments: &[String],
+) -> Vec<ExpectedBlock> {
     let (notes, ordinals) = crate::rich_notes::collect_note_ordinals(doc);
-    let mut out = Vec::with_capacity(doc.blocks.len() + notes.len());
+    let mut out = Vec::with_capacity(doc.blocks.len() + notes.len() + ordered_comments.len() + 2);
     for block in doc.body_blocks() {
         match block {
             RichBlock::Paragraph(p) => {
@@ -179,7 +188,10 @@ fn expected_blocks(doc: &RichDocument) -> Vec<ExpectedBlock> {
                     .iter()
                     .filter(|r| !crate::rich_notes::is_deleted_run(r))
                     .map(|r| match r.note_ref {
-                        Some(key) => format!("[{}]", ordinals.get(&key).copied().unwrap_or(1)),
+                        Some(key) => ordinals
+                            .get(&key)
+                            .copied()
+                            .map_or_else(String::new, |ord| ord.to_string()),
                         None => body::clean(&r.text).replace('\u{2028}', " "),
                     })
                     .collect();
@@ -256,31 +268,94 @@ fn expected_blocks(doc: &RichDocument) -> Vec<ExpectedBlock> {
                 ));
             }
             RichBlock::Chart(chart) => {
-                out.push(ExpectedBlock::Paragraph(body::clean(
-                    chart.fallback_title(),
-                )));
+                if chart.is_valid() {
+                    let kind_label = body::pages_chart_type_label(chart.kind);
+                    let title = body::clean_chart_label(&chart.title);
+                    let heading_line = if !title.is_empty() {
+                        format!("차트: {title} ({kind_label})")
+                    } else {
+                        format!("차트 ({kind_label})")
+                    };
+                    out.push(ExpectedBlock::Paragraph(heading_line));
+                    let mut grid = Vec::with_capacity(chart.categories.len() + 1);
+                    let mut hdr = Vec::with_capacity(chart.series.len() + 1);
+                    hdr.push(String::new());
+                    for ser in &chart.series {
+                        hdr.push(body::clean_chart_label(&ser.name));
+                    }
+                    grid.push(hdr);
+                    for (r, cat) in chart.categories.iter().enumerate() {
+                        let mut row = Vec::with_capacity(chart.series.len() + 1);
+                        row.push(body::clean_chart_label(cat));
+                        for ser in &chart.series {
+                            let cell = ser.values.get(r).map_or_else(String::new, |v| {
+                                let n = v.get();
+                                let n = if n == 0.0 { 0.0 } else { n };
+                                if n.fract() == 0.0 && n.abs() < 1e15 {
+                                    format!("{}", n as i64)
+                                } else {
+                                    n.to_string()
+                                }
+                            });
+                            row.push(cell);
+                        }
+                        grid.push(row);
+                    }
+                    out.push(ExpectedBlock::Table(grid, Vec::new()));
+                    if let Some(alt) = chart
+                        .alt
+                        .as_deref()
+                        .map(body::clean_chart_label)
+                        .filter(|a| !a.is_empty() && a != &title)
+                    {
+                        out.push(ExpectedBlock::Paragraph(alt));
+                    }
+                } else {
+                    out.push(ExpectedBlock::Paragraph(body::clean(
+                        chart.fallback_title(),
+                    )));
+                }
             }
         }
     }
-    for (note, ord) in notes {
-        let note_text = body::clean(&format!("[{ord}] {}", note.text.replace('\n', " ")))
-            .replace('\u{2028}', " ");
-        out.push(ExpectedBlock::Paragraph(note_text));
-    }
     while matches!(out.last(), Some(ExpectedBlock::Paragraph(s)) if s.is_empty()) {
         out.pop();
+    }
+    if !notes.is_empty() {
+        out.push(ExpectedBlock::Paragraph(
+            if endnotes_only { "미주" } else { "각주" }.to_string(),
+        ));
+        for (note, ord) in notes {
+            let note_body = body::clean(&note.text.replace('\n', " ")).replace('\u{2028}', " ");
+            let line = if note_body.trim().is_empty() {
+                format!("{ord} ")
+            } else {
+                format!("{ord} {note_body}")
+            };
+            out.push(ExpectedBlock::Paragraph(line));
+        }
+    }
+    if !ordered_comments.is_empty() {
+        out.push(ExpectedBlock::Paragraph("댓글".to_string()));
+        for text in ordered_comments {
+            out.push(ExpectedBlock::Paragraph(text.clone()));
+        }
     }
     out
 }
 
 /// Writes `doc` as a Pages package.
 pub fn pack_pages(doc: &RichDocument) -> Result<Vec<u8>, ConsorsOfficeError> {
+    let (notes, _) = crate::rich_notes::collect_note_ordinals(doc);
+    let endnotes_only =
+        !notes.is_empty() && notes.iter().all(|(n, _)| n.kind == RichNoteKind::Endnote);
+
     let mut bp = Blueprint::new();
     let mut styles = Styles::define(&mut bp, doc.defaults.as_ref())?;
     let body_id = bp.allocate();
-    let setup = sections::resolve_page_setup(&mut bp, &doc.page_frame)?;
+    let setup = sections::resolve_page_setup(&mut bp, &doc.page_frame, endnotes_only)?;
     let section_id = sections::write_section(&mut bp, &mut styles, doc)?;
-    let body = body::write_body(
+    let (body, ordered_comments) = body::write_body(
         &mut bp,
         &mut styles,
         doc,
@@ -333,7 +408,11 @@ pub fn pack_pages(doc: &RichDocument) -> Result<Vec<u8>, ConsorsOfficeError> {
     ]);
     bp.put(document, ROOT, TYPE_DOCUMENT, &root_fields)?;
     let bytes = bp.finish()?;
-    verify_written(&bytes, &expected_blocks(doc), section_id.is_some())?;
+    verify_written(
+        &bytes,
+        &expected_blocks(doc, endnotes_only, &ordered_comments),
+        section_id.is_some(),
+    )?;
     Ok(bytes)
 }
 
@@ -347,11 +426,7 @@ fn verify_written(
     let got: Vec<ExpectedBlock> = read
         .blocks
         .iter()
-        .take(if wrote_section {
-            expected.len()
-        } else {
-            read.blocks.len()
-        })
+        .filter(|b| !matches!(b, RichBlock::Paragraph(p) if p.frame_copy.is_some()))
         .map(|b| match b {
             RichBlock::Paragraph(p) => ExpectedBlock::Paragraph(p.plain_text()),
             RichBlock::Table(t) => ExpectedBlock::Table(t.rows.clone(), t.merges.clone()),

@@ -21,6 +21,7 @@
     "pages-layout-view", "format-styles", "para-border", "format-textbox",
     "section-break-next-page", "view-page-thumbnails", "view-pages-toc", "pages-template-save", "doc-template-new",
     "pages-toc-doc", "pages-toc-section", "pages-toc-next",
+    "view-reading", "view-fullscreen", "view-multipage", "insert-caption",
     "paste-text-only", "edit-delete", "edit-select-all",
     "para-tabs", "layout-columns-dialog", "insert-dropcap-none", "insert-dropcap-drop", "insert-dropcap-margin", "insert-dropcap-options",
   ]);

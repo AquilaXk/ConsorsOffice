@@ -259,7 +259,8 @@
     fieldGrid.appendChild(down);
 
     const fontDialogBtn = makeInsetButton("eo-home-icon-btn", "글꼴", "font-dialog", "글꼴");
-    fontDialogBtn.addEventListener("click", () => clickMenu('.md-item[data-kinds="DOC"][data-studio-menu-cmd="font-dialog"]'));
+    fontDialogBtn.id = "btn-doc-home-font-dialog";
+    fontDialogBtn.addEventListener("click", () => clickMenu('.md-item[data-studio-menu-cmd="font-dialog"]'));
 
     const enclosedBtn = makeInsetButton("eo-home-icon-btn", "원문자", "enclosed-character", "원문자");
     enclosedBtn.addEventListener("click", () => {
@@ -655,13 +656,30 @@
     else if (key === "transition") body.appendChild(buildTransitionGroup());
   }
 
+  function syncDocHomeTerms(isPages) {
+    const map = [
+      ["btn-doc-home-size-up", isPages ? "서체 크기 크게" : "글꼴 크기 크게"],
+      ["btn-doc-home-size-down", isPages ? "서체 크기 작게" : "글꼴 크기 작게"],
+      ["btn-doc-home-font-dialog", isPages ? "서체 윈도우" : "글꼴"],
+    ];
+    for (const [id, label] of map) {
+      const btn = byId(id);
+      if (!btn) continue;
+      btn.setAttribute("aria-label", label);
+      btn.title = label;
+    }
+  }
+
   function apply(module, tab) {
     currentModule = module;
     currentTab = tab || "home";
-    const eligible = module === "DOC" || module === "SHEET" || module === "SLIDE";
+    const isDocLike = module === "DOC" || module === "PAGES";
+    const eligible = isDocLike || module === "SHEET" || module === "SLIDE";
     const home = eligible && currentTab === "home";
-    if (module === "DOC" && home) ensureDoc();
-    else parkDoc();
+    if (isDocLike && home) {
+      ensureDoc();
+      syncDocHomeTerms(module === "PAGES");
+    } else parkDoc();
     if (module === "SHEET" && home) ensureSheet();
     if (module === "SLIDE" && home) {
       ensureSlide();

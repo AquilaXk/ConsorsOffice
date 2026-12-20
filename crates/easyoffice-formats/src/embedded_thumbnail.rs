@@ -50,6 +50,7 @@ const ODF_THUMBNAIL_ENTRY: &str = "Thumbnails/thumbnail.png";
 const ODF_MANIFEST: &str = "META-INF/manifest.xml";
 const ODF_MANIFEST_FILE_ENTRY: &str =
     "<manifest:file-entry manifest:full-path=\"Thumbnails/thumbnail.png\" manifest:media-type=\"image/png\"/>";
+const PAGES_PREVIEW_ENTRY: &str = "preview.png";
 
 /// Whether [`embed_thumbnail`] writes a preview picture into files of `format`.
 pub fn supports_thumbnail(format: DocumentFormat) -> bool {
@@ -66,6 +67,7 @@ pub fn supports_thumbnail(format: DocumentFormat) -> bool {
             | DocumentFormat::Odt
             | DocumentFormat::Ods
             | DocumentFormat::Odp
+            | DocumentFormat::Pages
     )
 }
 
@@ -149,6 +151,15 @@ pub(crate) fn embed_thumbnail_entries(
         | DocumentFormat::Ppsx => add_ooxml_thumbnail(entries, png),
         DocumentFormat::Odt | DocumentFormat::Ods | DocumentFormat::Odp => {
             add_odf_thumbnail(entries, png)
+        }
+        DocumentFormat::Pages => {
+            upsert(
+                entries,
+                PAGES_PREVIEW_ENTRY,
+                (PAGES_PREVIEW_ENTRY.to_string(), png.to_vec()),
+                |(path, _)| path,
+            );
+            Ok(())
         }
         _ => Err(ConsorsOfficeError::UnsupportedExtension(
             format.extension().to_string(),
@@ -270,7 +281,11 @@ fn embed_zip(
         return Err(protected_error());
     }
     embed_thumbnail_entries(format, &mut entries, png)?;
-    ZipArchiveCodec::pack_compressed(&entries)
+    if format == DocumentFormat::Pages {
+        ZipArchiveCodec::pack(&entries)
+    } else {
+        ZipArchiveCodec::pack_compressed(&entries)
+    }
 }
 
 fn text_of(entries: &[(String, Vec<u8>)], path: &str) -> Result<String, ConsorsOfficeError> {
@@ -477,6 +492,14 @@ pub fn read_thumbnail(
                 document,
                 &ZipSecurityPolicy::default(),
                 |path| path.eq_ignore_ascii_case(ODF_THUMBNAIL_ENTRY),
+            )?;
+            entries.into_iter().next().map(|e| e.data)
+        }
+        DocumentFormat::Pages => {
+            let entries = ZipArchiveCodec::unpack_selected(
+                document,
+                &ZipSecurityPolicy::default(),
+                |path| path.eq_ignore_ascii_case(PAGES_PREVIEW_ENTRY),
             )?;
             entries.into_iter().next().map(|e| e.data)
         }

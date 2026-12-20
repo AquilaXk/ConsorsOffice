@@ -247,7 +247,7 @@ test("SLIDE 디자인·화면 전환·애니메이션 탭에 리본 갤러리와
   await flushAsyncTurns(10);
 });
 
-test("탭을 벗어나면 DOC 홈 글꼴 그룹이 원래 도구줄로 돌아가고 Pages·HWP는 바뀌지 않는다", async () => {
+test("탭을 벗어나면 DOC·Pages 홈 글꼴 그룹이 원래 도구줄로 돌아가고 HWP는 바뀌지 않는다", async () => {
   const { document, userClick } = await openModule("DOC");
   assert.ok(document.getElementById("doc-font-select").closest("#icon-toolbar"), "홈에서 글꼴 콤보가 홈 리본에 있다");
   userClick(document.querySelector('.eo-ribbon-tab[data-ribbon-tab="insert"]'));
@@ -259,8 +259,8 @@ test("탭을 벗어나면 DOC 홈 글꼴 그룹이 원래 도구줄로 돌아가
   document.getElementById("doc-editor").dataset.eoDocFlavor = "pages";
   switchModule(document, "DOC");
   await flushAsyncTurns(8);
-  assert.equal(document.getElementById("app").dataset.eoRibbonChrome, undefined);
-  assert.ok(document.getElementById("doc-font-select").closest("#doc-style-bar"), "Pages는 기존 도구줄 유지");
+  assert.equal(document.getElementById("app").dataset.eoRibbonChrome, "true");
+  assert.ok(document.getElementById("doc-font-select").closest("#icon-toolbar"), "Pages도 홈 리본에 글꼴 콤보를 둔다");
   delete document.getElementById("doc-editor").dataset.eoDocFlavor;
   switchModule(document, "HWP");
   await flushAsyncTurns(8);

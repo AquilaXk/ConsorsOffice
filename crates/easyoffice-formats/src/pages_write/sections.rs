@@ -40,14 +40,19 @@ pub(super) struct ResolvedPageSetup {
 pub(super) fn resolve_page_setup(
     bp: &mut Blueprint,
     frame: &RichPageFrame,
+    endnotes_only: bool,
 ) -> Result<ResolvedPageSetup, ConsorsOfficeError> {
-    let settings_id = if frame.binding.kind == RichBindingKind::Duplex {
+    let duplex = frame.binding.kind == RichBindingKind::Duplex;
+    let settings_id = if duplex || endnotes_only {
         let doc_comp = bp.document();
-        Some(bp.add(
-            doc_comp,
-            ty::SETTINGS,
-            &[varint(settings::BODY, 1), varint(settings::FACING_PAGES, 1)],
-        )?)
+        let mut fields = vec![varint(settings::BODY, 1)];
+        if endnotes_only {
+            fields.push(varint(settings::NOTE_KIND, 1));
+        }
+        if duplex {
+            fields.push(varint(settings::FACING_PAGES, 1));
+        }
+        Some(bp.add(doc_comp, ty::SETTINGS, &fields)?)
     } else {
         None
     };

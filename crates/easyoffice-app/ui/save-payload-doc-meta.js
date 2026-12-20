@@ -45,6 +45,10 @@
   const THEME_EFFECTS = ["office", "subtle", "moderate", "intense"];
   const EDIT_RESTRICTIONS = ["readOnly", "comments", "trackedChanges", "forms"];
   const SAFE_TOKEN_RE = /^[A-Za-z0-9+/=_-]+$/;
+  const PAGES_NOTE_KINDS = ["footnote", "endnote"];
+  const PAGES_NOTE_FORMATS = ["decimal", "lowerRoman", "lowerAlpha", "symbol"];
+  const PAGES_NOTE_NUMBERINGS = ["continuous", "section", "page"];
+  const MAX_PAGE_START = 9999;
   const MAX_SECTION_SETUPS = 1001;
   const MAX_TWIPS = 31680;
   const BINDING_KINDS = ["single", "duplex", "top", "bookfold"];
@@ -234,6 +238,17 @@
     if (sectionSetups) meta.sectionSetups = sectionSetups;
     const multilevelList = host.__EASYOFFICE_DOC_MULTILEVEL__?.cleanMultilevelDef?.(raw.multilevelList);
     if (multilevelList) meta.multilevelList = multilevelList;
+    const pn = raw.pagesNotes;
+    if (pn && typeof pn === "object") {
+      const cleanPn = {};
+      if (PAGES_NOTE_KINDS.includes(pn.kind)) cleanPn.kind = pn.kind;
+      if (PAGES_NOTE_FORMATS.includes(pn.format)) cleanPn.format = pn.format;
+      if (PAGES_NOTE_NUMBERINGS.includes(pn.numbering)) cleanPn.numbering = pn.numbering;
+      if (Object.keys(cleanPn).length > 0) meta.pagesNotes = cleanPn;
+    }
+    if (Number.isInteger(raw.pageStart) && raw.pageStart >= 1 && raw.pageStart <= MAX_PAGE_START) {
+      meta.pageStart = raw.pageStart;
+    }
     return meta;
   }
 

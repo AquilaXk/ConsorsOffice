@@ -9132,6 +9132,7 @@
 - **Alternatives rejected** 코파일럿을 열면 포맷 패널을 강제로 닫기(양쪽 동시 작업 차단), 새 `--panel-*` 토큰군 신설(기존 토큰 체계와 중복), 기존 PD-527 검토 창+포맷 패널 2트랙 시험 약화(회귀 위험).
 - **Verified by** `node scripts/check-repo-hygiene.mjs`, `node --test scripts/test-design-guard.mjs scripts/test-webui-theme.mjs scripts/test-webui-design-consistency-pd531.mjs`, 전체 Node 스위트, 전체 WebKit DOM 4샤드, `.scratch/shots/` 전/후 라이트·다크 캡처.
 - **Revisit when** 포맷 패널이 자체 리사이저를 갖거나 코파일럿 인라인 바 등 새 오버레이 표면이 기본 브랜치에 병합될 때.
+
 ## PD-532: 코파일럿 인라인 빠른 편집·슬래시 명령·`@` 컨텍스트 멘션·Pages 모드 인식
 
 - **Status** Accepted (2026-12-20). UI: `crates/easyoffice-app/ui/{copilot-inline.js,copilot-mentions.js,copilot-ui.js,copilot-actions.js,doc-runs-ui.js,workspace-session.js,app.js,index.html,copilot.css,content.css}`, Rust: `crates/easyoffice-app/src/{webui_assets.rs,copilot/{context.rs,types.rs,prompt.rs}}`, 시험: `scripts/test-webui-copilot-inline-pd528.mjs`, `scripts/webkit-dom/copilot-pd528.mjs`, `crates/easyoffice-app/tests/copilot_inline_mentions_pages_pd528.rs`, 문서: `docs/{keyboard-shortcuts.md,policy-decisions.md}`.
@@ -9146,3 +9147,18 @@
 - **Alternatives rejected** `Cmd/Ctrl+K`를 코파일럿으로 덮어쓰기(오피스·Pages 공식 링크 단축키 및 `test-webui-doc-link.mjs`·`test-webui-sheet-link.mjs`·`contracts.rs` 파괴), 멘션을 Tier 2 `<document_context>`에 합치기(프롬프트 캐시 접두 무효화), 파일 첨부 상한 없이 전달(비신뢰 입력 메모리·토큰 폭주).
 - **Verified by** `node scripts/check-repo-hygiene.mjs`, `node --test scripts/test-design-guard.mjs scripts/test-webui-theme.mjs scripts/test-webui-no-explanations.mjs scripts/test-webui-copilot-inline-pd528.mjs`, `cargo test -p consorsoffice-app --test copilot_inline_mentions_pages_pd528`, 전체 Node 테스트 스위트, 전체 WebKit DOM 4샤드(`copilot-pd528.mjs` 포함).
 - **Revisit when** 내장 HWP 편집기 브리지에 슬래시 트리거 프로토콜을 추가하거나, 사용자가 단축키를 직접 재매핑할 수 있는 설정이 생길 때.
+
+## PD-533: Pages 리본 크롬·소스 패스 1:1 아이콘·사이드바 확장 및 `.pages` 쓰기 충실도
+
+- **Status** Implemented (QA 요청 2026-12-20). UI: `crates/easyoffice-app/ui/{icons,pages-commands,ribbon-chrome,ribbon-home,ribbon-tabs,doc-ribbon-identical,file-backstage,pages-ui,pages-inspector-extras,pages-object-tabs,save-payload-doc-meta,doc-word-commands}.js`, `crates/easyoffice-app/ui/{index.html,shell.css}`, Rust: `crates/easyoffice-formats/src/{embedded_thumbnail.rs,pages_write/{body,mod,sections,wire}.rs}`, `crates/easyoffice-desktop/src/save_error.rs`, 시험: `scripts/test-webui-pages-ms-svg-pd533.mjs`, `scripts/test-webui-ribbon-{chrome,home}-phase2.mjs`, `crates/easyoffice-formats/tests/{embedded_thumbnail,pages_write,doc_notes_track_pd252}.rs`, 문서: `docs/policy-decisions.md`.
+- **Context** 기존 Pages 창은 리본 크롬 없이 레거시 메뉴 줄을 유지했고 일부 Pages 전용 아이콘이 단순 선형 도형으로 남아 있었다. 또한 포맷·문서 사이드바의 일부 세부 옵션(양면 페이지, 하이픈 넣기, 각주/미주 서식, 섹션 하위 탭, 단락 스타일 업데이트, 개체 조절)과 `.pages` 쓰기의 네이티브 차트·각주/미주·댓글·미리보기 썸네일(`preview.png`) 및 디렉터리 번들 저장 안내가 빠져 있었다.
+- **Decision (`PD-533`)**
+  1. **Pages 리본 크롬·백스테이지 통일**: Pages 창도 DOC와 동일한 3단 9탭 리본 크롬(`파일·홈·삽입·레이아웃·참조·검토·보기·펜·AI 도구`)과 2행 홈 리본, 상태바 보기 전환을 사용한다. 대신 제목줄 파일 아이콘(`file-pages`), 빠른 실행(`실행 복귀`·`프린트`), 파일 백스테이지(`PAGES만 보기`·`템플릿 선택 화면…`·`프린트`), 리본 탭 문구(`PAGES_TAB_GROUPS`)는 Pages 공식 한국어 용어를 유지한다. Pages에 없는 줄 번호(`layout-linenumbers`)는 비활성으로 둔다.
+  2. **아이콘 소스 패스 1:1 재현**: Pages 모드에서 쓰이는 171종 아이콘 가운데 대응 소스가 있는 169종을 오픈소스 24x24 소스 패스 기하 1:1(허용 오차 0.002 이하, 불일치 0건)로 통일하고, 대응 소스가 없는 2종(`emphasis-dot`·`even-odd`)은 클린룸 도형으로 분리 관리한다. 코파일럿 패널 전용 캐럿(`chevron-down-thin`)은 기존 8.7px 선형 규격을 유지한다.
+  3. **포맷·문서·개체 사이드바 확장**: 우측 인스펙터 상단에 `포맷`/`문서` 모드 전환 막대를 두고, 포맷 `스타일` 탭에 위/아래 첨자·하이라이트·단락 스타일 업데이트(단일 실행 취소로 같은 스타일 문단에 서식 전파), `레이아웃` 탭에 열 구분선, 개체 탭에 이미지 조절(불투명도·밝기·대비·채도·그림자·재설정)·도형 불투명도/회전·표 줄무늬/머리글 반복/세로 맞춤·차트 제목/레이블 표시를 연결했다. 문서 사이드바는 `문서`/`섹션` 하위 탭으로 나누고 양면 페이지(`binding=1`), 하이픈 넣기(`eoWordMeta.hyphenation`), 각주/미주 설정(`eoWordMeta.pagesNotes`), 첫 페이지 가리기(`eoFirstPage`), 좌우 페이지 다름(`eoEvenOdd`), 섹션 시작 페이지 번호(`eoWordMeta.pageStart`)를 실 문서 상태와 양방향 연결했다.
+  4. **`.pages` 쓰기 충실도 및 번들 저장 유도**: `pages_write`가 네이티브 차트(`ty::CHART`, IEEE-754 `f64` 그리드), 각주/미주 첨부(`FOOTNOTE_TABLE_V2`, 단독 미주 시 `settings::NOTE_KIND=1`), 댓글 하이라이트(`ty::HIGHLIGHT`/`ty::COMMENT_TEXT`, `MAX_MARK_ENTRIES` 한도)를 직접 기록하고 `pages_write_loss`로 실제 손실만 보고한다. `embedded_thumbnail`은 `.pages` 패키지의 `preview.png` 삽입·교체·조회를 지원하고, `save_error`는 `.pages` 디렉터리 번들에 직접 덮어쓸 때 다른 이름으로 저장(단일 `.pages` 패키지) 안내를 제공한다.
+- **Why** DOC·SHEET·SLIDE와 동일한 리본 작업 흐름과 1:1 아이콘 품질을 Pages 창까지 일관되게 제공하면서도 Pages 고유 용어·사이드바 편집 모델·네이티브 `.pages` 저장 충실도를 함께 확보하기 위함이다.
+- **Trade-offs** Pages 창이 리본 크롬을 쓰므로 세로 캔버스 공간이 레거시 단일 도구줄 대비 소폭 줄어든다. `.pages` 문서는 문서 전역 단일 주석 종류(`NOTE_KIND`)만 지원하므로 각주와 미주가 혼재된 문서는 미주 변환 분을 손실로 보고한다.
+- **Alternatives rejected** Pages만 레거시 메뉴 줄에 남겨 두기(제품 전반 UI 일관성 저하), 대응 소스 없는 2종 아이콘에 억지로 다른 기하를 매핑하기(시각적 오해 유발), 각주·차트·댓글을 평문 단락으로 계속 평탄화하기(라운드트립 충실도 손실).
+- **Verified by** `node .scratch/verify-pages-icons-1to1.mjs` (169/171 1:1 일치, 불일치 0, 대응 없음 2), `node scripts/check-repo-hygiene.mjs`, `node scripts/design-guard.mjs`, `node --test scripts/test-webui-pages-ms-svg-pd533.mjs`, 전체 Node 스위트, Rust `cargo fmt`/`clippy`/`test`, 전체 WebKit DOM 4샤드.
+- **Revisit when** Pages 전용 협업 기능이나 페이지 레이아웃 전용(본문 흐름 비활성) 문서 모드를 별도 엔진 모델로 지원하게 될 때.

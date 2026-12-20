@@ -61,7 +61,7 @@
 .statusbar-mode-btn:hover { background: var(--ui-hover); color: var(--ui-text); }
 /* 5단계 C13: DOC의 새 상태 항목은 리본 크롬 문서 창에서만 보이고, 크롬에 겹치는 입력 모드·파일명은 숨긴다. */
 #status-char-count, #status-doc-language, #status-track-changes { display: none; }
-#app[data-eo-ribbon-chrome="true"][data-module="DOC"]:not([data-doc-flavor="pages"]) :is(#status-char-count, #status-doc-language, #status-track-changes) { display: inline-flex; align-items: center; }
+#app[data-eo-ribbon-chrome="true"][data-module="DOC"] :is(#status-char-count, #status-doc-language, #status-track-changes) { display: inline-flex; align-items: center; }
 #app[data-eo-ribbon-chrome="true"] :is(#status-insert-mode, #status-doc-filename) { display: none; }
 .app-shell[data-module="SHEET"] .statusbar-module-left,
 .app-shell[data-module="SLIDE"] .statusbar-module-left { display: inline-flex; }
@@ -101,7 +101,7 @@
 /* Module-specific status bar view switchers: spreadsheet (기본·페이지 레이아웃·페이지 나누기 미리 보기), word processor (읽기 모드·인쇄 모양), presentation (기본·읽기용 보기·슬라이드 쇼 + 우측 현재 창에 슬라이드 맞춤). */
 .statusbar-view-group { display: none; align-items: center; gap: var(--space-1); }
 .app-shell[data-module="SHEET"] .statusbar-sheet-views { display: inline-flex; }
-.app-shell[data-module="DOC"]:not([data-doc-flavor="pages"]) .statusbar-doc-views { display: inline-flex; }
+.app-shell[data-module="DOC"] .statusbar-doc-views { display: inline-flex; }
 .app-shell[data-module="SLIDE"] .statusbar-slide-views { display: inline-flex; }
 .app-shell:not([data-module="SLIDE"]) .statusbar-slide-fit-btn,
 .app-shell[data-module="SHEET"] #btn-zoom-fit-width,
@@ -112,8 +112,7 @@
 .app-shell[data-module="SLIDE"] #btn-zoom-fit-page,
 .app-shell[data-module="BASE"] #btn-zoom-fit-width,
 .app-shell[data-module="BASE"] #btn-zoom-fit-page,
-.app-shell[data-module="BASE"] .statusbar-view-sep,
-.app-shell[data-module="DOC"][data-doc-flavor="pages"] .statusbar-view-sep { display: none; }
+.app-shell[data-module="BASE"] .statusbar-view-sep { display: none; }
 .statusbar-view-sep { margin: 0 var(--space-2); }
 /* The zoom buttons are the reference status bar's icon button (`status-bar.css` .stb-icon-btn: 24x24, no radius, a transparent 1px border; hover: the hover fill and the strong border; 18px icon). */
 .statusbar-zoom-btn { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: var(--control-height-sm); height: var(--control-height-sm); padding: 0; border: 1px solid transparent; border-radius: 0; background: transparent; color: var(--color-text-secondary); }
@@ -1269,6 +1268,13 @@ body:has(> #app[data-eo-ribbon-chrome="true"]:not([data-eo-ribbon-collapsed="tru
 .pages-insp-label { font-size: var(--control-font-size); font-weight: 600; color: var(--ui-text); line-height: 1.3; }
 .pages-insp-row { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .pages-insp-row[hidden] { display: none; }
+.pages-insp-mode-bar { display: inline-flex; align-items: center; gap: var(--space-1); margin-left: auto; margin-right: var(--space-2); }
+.pages-insp-mode-btn { height: var(--control-height-sm); padding: 0 var(--space-3); border: 1px solid var(--ui-border-light); border-radius: var(--radius-xs); background: var(--ui-surface); color: var(--ui-text-secondary); font-size: var(--font-size-xs); font-weight: 500; cursor: pointer; }
+.pages-insp-mode-btn:hover { background: var(--ui-hover); color: var(--ui-text); }
+.pages-insp-mode-btn[aria-pressed="true"] { background: var(--ui-selected); border-color: var(--accent-strong); color: var(--accent-strong); font-weight: 600; }
+:root[data-theme-effective="dark"] .pages-insp-mode-btn[aria-pressed="true"] { color: var(--ui-text); }
+table[data-eo-table-striped="1"] tbody tr:nth-child(even) td { background: var(--ui-bg-light); }
+table[data-eo-table-repeat-hdr="1"] thead { display: table-header-group; }
 .pages-insp-row:has(> .dialog-btn ~ .dialog-btn) { flex-wrap: wrap; }
 .pages-insp-row .custom-select { flex: 1 1 auto; min-width: 0; }
 .pages-insp-row .dialog-text-input { flex: 1 1 auto; min-width: 0; width: 100%; height: var(--control-height-sm); padding: 0 var(--control-padding-x); border: var(--control-border-width) solid var(--color-border); border-radius: var(--control-radius); background: var(--color-surface); color: var(--color-text); font-size: var(--control-font-size); box-sizing: border-box; }
@@ -1294,6 +1300,7 @@ body:has(> #app[data-eo-ribbon-chrome="true"]:not([data-eo-ribbon-collapsed="tru
 [data-pages-sidebar-pane] { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
 [data-pages-sidebar-pane][hidden] { display: none; }
 .pages-insp-seg-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pages-insp-seg-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .pages-insp-sublabel { font-size: var(--font-size-sm); color: var(--ui-text-secondary); white-space: nowrap; }
 .pages-insp-unit { min-width: 18px; font-size: var(--font-size-xs); color: var(--ui-text-muted); text-align: left; }
 .pages-insp-num { box-sizing: border-box; width: 74px; height: var(--control-height-sm); padding: 0 var(--control-padding-x); border: var(--control-border-width) solid var(--ui-border); border-radius: var(--control-radius); background: var(--ui-surface); color: var(--ui-text); font-size: var(--control-font-size); text-align: right; }

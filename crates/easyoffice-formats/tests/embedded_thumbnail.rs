@@ -102,6 +102,7 @@ fn only_the_package_formats_with_a_preview_part_are_supported() {
         DocumentFormat::Odt,
         DocumentFormat::Ods,
         DocumentFormat::Odp,
+        DocumentFormat::Pages,
     ] {
         assert!(supports_thumbnail(format), "{format:?}");
     }
@@ -109,7 +110,6 @@ fn only_the_package_formats_with_a_preview_part_are_supported() {
         DocumentFormat::Pdf,
         DocumentFormat::Rtf,
         DocumentFormat::Csv,
-        DocumentFormat::Pages,
     ] {
         assert!(!supports_thumbnail(format), "{format:?}");
         let err = embed_thumbnail(format, b"x", &thumbnail()).unwrap_err();
@@ -395,6 +395,26 @@ fn all_ooxml_and_odf_packages_store_and_replace_thumbnails_cleanly() {
         );
         UniversalFormatConverter::decode_rich(&twice, Some(format.extension())).unwrap();
     }
+    let pages_original =
+        UniversalFormatConverter::encode_rich(&rich(), DocumentFormat::Pages, None).unwrap();
+    let pages_once = embed_thumbnail(DocumentFormat::Pages, &pages_original, &png).unwrap();
+    assert_eq!(part(&pages_once, "preview.png").unwrap(), png);
+    assert_eq!(
+        read_thumbnail(DocumentFormat::Pages, &pages_once)
+            .unwrap()
+            .as_deref(),
+        Some(png.as_slice())
+    );
+    let pages_twice = embed_thumbnail(DocumentFormat::Pages, &pages_once, &second_png).unwrap();
+    assert_eq!(part(&pages_twice, "preview.png").unwrap(), second_png);
+    assert_eq!(
+        parts(&pages_twice)
+            .iter()
+            .filter(|(name, _)| name.eq_ignore_ascii_case("preview.png"))
+            .count(),
+        1
+    );
+    UniversalFormatConverter::decode_rich(&pages_twice, Some("pages")).unwrap();
     // ODF package with a non-PNG thumbnail entry is refused (Fail-Closed).
     let mut bad_odf =
         parts(&UniversalFormatConverter::encode_rich(&rich(), DocumentFormat::Odt, None).unwrap());

@@ -58,6 +58,56 @@
       if (ftrChk && editor && doc.activeElement !== ftrChk) {
         ftrChk.checked = Boolean(Array.from(editor.children || []).find((el) => el.tagName === "SECTION" && el.dataset?.eoHf === "footer"));
       }
+      const metaApi = host.__EASYOFFICE_SAVE_DOC_META__;
+      const meta = editor && metaApi?.readWordMeta ? metaApi.readWordMeta(editor.dataset.eoWordMeta) : {};
+      const facingChk = byId("pages-doc-facing-pages");
+      if (facingChk && doc.activeElement !== facingChk) facingChk.checked = (active.binding ?? 0) === 1;
+      const hyphChk = byId("pages-doc-hyphenation");
+      if (hyphChk && editor && doc.activeElement !== hyphChk) {
+        hyphChk.checked = Boolean(meta.hyphenation?.auto) || editor.dataset.eoHyphenation === "auto";
+      }
+      const pn = meta.pagesNotes || {};
+      for (const [id, key, def] of [
+        ["pages-doc-note-kind", "kind", "footnote"],
+        ["pages-doc-note-format", "format", "decimal"],
+        ["pages-doc-note-numbering", "numbering", "continuous"],
+      ]) {
+        const sel = byId(id);
+        if (sel && doc.activeElement !== sel) {
+          sel.value = pn[key] || def;
+          host.__EASYOFFICE_CUSTOM_SELECT__?.syncCustomSelect?.(sel);
+        }
+      }
+      const diffFirst = byId("pages-doc-sec-diff-first");
+      if (diffFirst && editor && doc.activeElement !== diffFirst) {
+        diffFirst.checked = editor.dataset.eoFirstPage === "true";
+      }
+      const evenOdd = byId("pages-doc-sec-even-odd");
+      if (evenOdd && editor && doc.activeElement !== evenOdd) {
+        evenOdd.checked = editor.dataset.eoEvenOdd === "true";
+      }
+      const startEl = byId("pages-doc-sec-page-start");
+      if (startEl && doc.activeElement !== startEl) {
+        startEl.value = String(Number.isInteger(meta.pageStart) && meta.pageStart > 0 ? meta.pageStart : 0);
+      }
+    }
+
+    function updateWordMeta(mutator) {
+      const editor = byId("doc-editor");
+      const metaApi = host.__EASYOFFICE_SAVE_DOC_META__;
+      const runs = deps.getDocRuns?.();
+      if (!editor || !metaApi?.readWordMeta || !metaApi?.packWordMeta) return;
+      const run = () => {
+        const meta = metaApi.readWordMeta(editor.dataset.eoWordMeta);
+        mutator(meta, editor);
+        const packed = metaApi.packWordMeta(meta);
+        if (packed) editor.dataset.eoWordMeta = packed;
+        else delete editor.dataset.eoWordMeta;
+        return { changed: true };
+      };
+      if (runs?.withUndo) runs.withUndo(run);
+      else run();
+      syncMarginSummary();
     }
 
     function applyDocSidebarPage(mutator) {
@@ -219,8 +269,10 @@
         colsInput.value = String(Math.max(1, Number.parseInt(editor.style.columnCount || "1", 10) || 1));
       }
       if (editor && gapInput && colsMod?.columnsOf && doc.activeElement !== gapInput) {
-        const { gap } = colsMod.columnsOf(editor);
+        const { gap, sep } = colsMod.columnsOf(editor);
         gapInput.value = String(Math.round((gap / TWIPS_PER_CM) * 100) / 100);
+        const sepChk = byId("pages-insp-col-sep");
+        if (sepChk && doc.activeElement !== sepChk) sepChk.checked = Boolean(sep);
       }
       const tabSummary = byId("pages-insp-tab-summary");
       const blocksMod = host.__EASYOFFICE_DOC_WORD_BLOCKS__;
@@ -333,11 +385,14 @@
         const gapCm = Math.max(0, Math.min(8.8, Number(byId("pages-insp-col-gap")?.value) || 0));
         const gap = Math.round(gapCm * TWIPS_PER_CM);
         const cur = colsMod.columnsOf(editor);
-        colsMod.setColumns({ document: doc, editor, runs }, { count, gap, sep: count > 1 ? cur.sep : false, narrow: count === 2 ? cur.narrow : "none" });
+        const sepEl = byId("pages-insp-col-sep");
+        const sep = count > 1 ? Boolean(sepEl ? sepEl.checked : cur.sep) : false;
+        colsMod.setColumns({ document: doc, editor, runs }, { count, gap, sep, narrow: count === 2 ? cur.narrow : "none" });
         syncInspectorValues();
       };
       byId("pages-insp-cols")?.addEventListener("change", applyColumnsFromSidebar);
       byId("pages-insp-col-gap")?.addEventListener("change", applyColumnsFromSidebar);
+      byId("pages-insp-col-sep")?.addEventListener("change", applyColumnsFromSidebar);
       byId("btn-pages-insp-cols-dialog")?.addEventListener("click", () => {
         const editor = byId("doc-editor");
         const runs = deps.getDocRuns?.();
@@ -487,6 +542,81 @@
       }
       byId("pages-doc-header-chk")?.addEventListener("change", (ev) => setHeaderFooterEnabled("header", ev.target.checked));
       byId("pages-doc-footer-chk")?.addEventListener("change", (ev) => setHeaderFooterEnabled("footer", ev.target.checked));
+      byId("pages-doc-facing-pages")?.addEventListener("change", (ev) => {
+        const on = Boolean(ev.target.checked);
+        applyDocSidebarPage((next) => { next.binding = on ? 1 : 0; });
+      });
+      byId("pages-doc-hyphenation")?.addEventListener("change", (ev) => {
+        const on = Boolean(ev.target.checked);
+        updateWordMeta((meta, editor) => {
+          if (on) {
+            const cur = meta.hyphenation || {};
+            meta.hyphenation = {
+              auto: true,
+              caps: cur.caps !== false,
+              ...(cur.zoneTwips ? { zoneTwips: cur.zoneTwips } : {}),
+              ...(cur.limit ? { limit: cur.limit } : {}),
+            };
+            editor.dataset.eoHyphenation = "auto";
+          } else {
+            delete meta.hyphenation;
+            delete editor.dataset.eoHyphenation;
+          }
+        });
+        host.__EASYOFFICE_DOC_HYPHENATION__?.sync?.(byId("doc-editor"));
+        host.__EASYOFFICE_DOC_PAGES__?.schedule?.();
+      });
+      for (const [id, key] of [
+        ["pages-doc-note-kind", "kind"],
+        ["pages-doc-note-format", "format"],
+        ["pages-doc-note-numbering", "numbering"],
+      ]) {
+        byId(id)?.addEventListener("change", (ev) => {
+          updateWordMeta((meta) => {
+            meta.pagesNotes = { ...(meta.pagesNotes || {}), [key]: ev.target.value };
+          });
+        });
+      }
+      byId("btn-pages-doc-new-section")?.addEventListener("click", () => triggerCmd("section-break-next-page"));
+      byId("pages-doc-sec-diff-first")?.addEventListener("change", (ev) => {
+        const editor = byId("doc-editor");
+        const runs = deps.getDocRuns?.();
+        if (!editor) return;
+        const on = Boolean(ev.target.checked);
+        const run = () => {
+          if (on) editor.dataset.eoFirstPage = "true";
+          else delete editor.dataset.eoFirstPage;
+          return { changed: true };
+        };
+        if (runs?.withUndo) runs.withUndo(run);
+        else run();
+        deps.getPageFrame?.()?.sync?.();
+        syncMarginSummary();
+      });
+      byId("pages-doc-sec-even-odd")?.addEventListener("change", (ev) => {
+        const editor = byId("doc-editor");
+        const runs = deps.getDocRuns?.();
+        if (!editor) return;
+        const on = Boolean(ev.target.checked);
+        const run = () => {
+          if (on) editor.dataset.eoEvenOdd = "true";
+          else delete editor.dataset.eoEvenOdd;
+          return { changed: true };
+        };
+        if (runs?.withUndo) runs.withUndo(run);
+        else run();
+        deps.getPageFrame?.()?.sync?.();
+        syncMarginSummary();
+      });
+      byId("pages-doc-sec-page-start")?.addEventListener("change", (ev) => {
+        const raw = Number(ev.target.value);
+        const n = Number.isFinite(raw) ? Math.max(0, Math.min(9999, Math.round(raw))) : 0;
+        ev.target.value = String(n);
+        updateWordMeta((meta) => {
+          if (n > 0) meta.pageStart = n;
+          else delete meta.pageStart;
+        });
+      });
     }
 
     return {

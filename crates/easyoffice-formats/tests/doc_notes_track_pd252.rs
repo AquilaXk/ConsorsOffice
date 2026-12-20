@@ -365,7 +365,24 @@ fn non_docx_odt_writers_skip_deleted_runs_and_render_notes_cleanly() {
         !pages_joined.contains("삭제된 내용"),
         "pages:\n{pages_joined}"
     );
-    assert!(pages_joined.contains("[1]"), "pages:\n{pages_joined}");
+    assert!(pages_joined.contains("각주"), "pages:\n{pages_joined}");
+    assert!(
+        pages_joined.contains("첫 번째 각주"),
+        "pages:\n{pages_joined}"
+    );
+    assert!(
+        pages_joined.contains("첫 번째 미주 참고문헌"),
+        "pages:\n{pages_joined}"
+    );
+    assert!(pages_joined.contains("댓글"), "pages:\n{pages_joined}");
+    assert!(
+        pages_joined.contains("표현을 다듬으세요."),
+        "pages:\n{pages_joined}"
+    );
+    assert!(
+        pages_joined.contains("포인트 메모"),
+        "pages:\n{pages_joined}"
+    );
 }
 
 #[test]

@@ -72,5 +72,175 @@
     PALETTE_EXTRA.map(({ id, title, keys, section, english }) => ({ id: "pages:" + id, module: "DOC", title, shortcut: fmt(keys), searchKey: section + " " + title + " " + english + " " + fmt(keys), run: () => run(id) }));
   const shortcutActions = (run) => Object.fromEntries(Object.entries(SHORTCUT_ITEMS).map(([action, id]) => [action, () => void run(id)]));
 
-  host.__EASYOFFICE_PAGES_COMMANDS__ = Object.freeze({ PALETTE_TITLES, PALETTE_KEYS, PALETTE_EXTRA, SHORTCUT_ITEMS, paletteItems, shortcutActions });
+  // Pages ribbon groups: reference-style 9-tab structure with Pages official Korean wording.
+  const pCmd = (label, icon, target, options) => ({
+    label,
+    icon,
+    target,
+    dropdown: Boolean(options && options.dropdown),
+    needs: (options && options.needs) || "",
+    dropdownCommand: (options && options.dropdownCommand) || "",
+  });
+  const pGroup = (label, items) => ({ label, items });
+  const pToolbar = (attr, value) => `#icon-toolbar [${attr}="${value}"]`;
+  const pMenu = (cmdName) => `.md-item[data-studio-menu-cmd="${cmdName}"]`;
+  const pCommand = (id) => `command:${id}`;
+
+  const PAGES_TAB_GROUPS = Object.freeze({
+    insert: [
+      pGroup("페이지", [
+        pCmd("페이지\n나누기", "new-page", pMenu("doc-mod-page-break")),
+        pCmd("섹션\n나누기", "layout-breaks", pMenu("section-break-next-page")),
+      ]),
+      pGroup("개체", [
+        pCmd("표", "table", pToolbar("data-studio-cmd", "insert-table"), { dropdown: true }),
+        pCmd("이미지", "image", pToolbar("data-studio-cmd", "insert-image"), { dropdown: true }),
+        pCmd("클립아트", "clipart", pCommand("doc.clipart-gallery")),
+        pCmd("도형", "shape", pToolbar("data-studio-cmd", "insert-shape"), { dropdown: true }),
+        pCmd("차트", "chart-bar", pMenu("insert-chart"), { dropdown: true }),
+      ]),
+      pGroup("링크", [
+        pCmd("링크", "link", pToolbar("data-studio-cmd", "insert-link")),
+        pCmd("북마크", "bookmark", pMenu("insert-bookmark")),
+      ]),
+      pGroup("머리말 및 꼬리말", [
+        pCmd("머리말", "header", pToolbar("data-studio-cmd", "mod-header"), { dropdown: true }),
+        pCmd("꼬리말", "footer", pToolbar("data-studio-cmd", "mod-footer"), { dropdown: true }),
+        pCmd("페이지\n번호", "hash", pMenu("mod-footer"), { dropdown: true }),
+      ]),
+      pGroup("텍스트", [
+        pCmd("텍스트\n상자", "text-box", pMenu("insert-textbox"), { dropdown: true }),
+        pCmd("첫 글자\n확대", "drop-cap", pMenu("insert-dropcap-options"), { dropdown: true, needs: "doc-paragraph-text" }),
+        pCmd("날짜 및\n시간", "datetime", pMenu("insert-datetime"), { dropdown: true }),
+      ]),
+      pGroup("기호", [
+        pCmd("수식", "equation", pCommand("doc.insert-equation"), { dropdown: true, dropdownCommand: "doc.equation-gallery" }),
+        pCmd("기호", "symbols", pToolbar("data-studio-cmd", "mod-symbol"), { dropdown: true }),
+      ]),
+      pGroup("배경 및 주석", [
+        pCmd("워터마크", "watermark", pMenu("layout-watermark"), { dropdown: true }),
+        pCmd("주석 추가", "new-note", pMenu("review-comment")),
+      ]),
+    ],
+    layout: [
+      pGroup("페이지 설정", [
+        pCmd("여백", "layout-margins", pMenu("layout-margins"), { dropdown: true }),
+        pCmd("용지\n방향", "layout-orientation", pMenu("layout-orientation"), { dropdown: true }),
+        pCmd("크기", "layout-size", pMenu("layout-paper"), { dropdown: true }),
+        pCmd("열", "layout-columns", pMenu("layout-columns"), { dropdown: true }),
+        pCmd("텍스트\n방향", "text-direction", pCommand("doc.text-direction"), { dropdown: true }),
+        pCmd("나누기", "layout-breaks", pMenu("doc-mod-page-break"), { dropdown: true }),
+        pCmd("줄 번호", "layout-line-numbers", pMenu("layout-linenumbers"), { dropdown: true }),
+        pCmd("페이지\n설정", "layout-page-setup", pMenu("layout-paper")),
+        pCmd("레이아웃\n설정", "layout-settings", pCommand("doc.layout-settings")),
+      ]),
+      pGroup("정렬", [
+        pCmd("위치", "layout-position", pCommand("doc.position"), { dropdown: true, needs: "doc-object" }),
+        pCmd("텍스트\n줄 바꿈", "layout-wrap", pMenu("image-wrap-square"), { dropdown: true, needs: "doc-object" }),
+        pCmd("앞으로\n가져오기", "layout-forward", pMenu("doc-obj-forward"), { dropdown: true, needs: "doc-object" }),
+        pCmd("뒤로\n보내기", "layout-backward", pMenu("doc-obj-backward"), { dropdown: true, needs: "doc-object" }),
+        pCmd("맞춤", "layout-align", pMenu("doc-obj-align-left"), { dropdown: true }),
+        pCmd("그룹화", "layout-group", pMenu("doc-obj-group"), { dropdown: true, needs: "doc-object" }),
+        pCmd("잠금", "lock", pMenu("doc-obj-lock"), { needs: "doc-object" }),
+        pCmd("회전", "layout-rotate", pMenu("image-rotate-right"), { dropdown: true, needs: "doc-object" }),
+        pCmd("선택 창", "layout-select-pane", pMenu("doc-obj-select-pane")),
+      ]),
+    ],
+    reference: [
+      pGroup("목차", [
+        pCmd("자동 목차\n생성", "toc", pMenu("pages-toc-doc"), { dropdown: true }),
+        pCmd("목차\n업데이트", "toc-update", pMenu("doc-mod-toc-update"), { needs: "doc-toc" }),
+      ]),
+      pGroup("각주 표시", [
+        pCmd("각주\n표시", "footnote", pMenu("note-show"), { dropdown: true }),
+        pCmd("미주\n표시", "endnote", pMenu("note-show"), { dropdown: true }),
+      ]),
+      pGroup("각주", [
+        pCmd("각주", "footnote-insert", pToolbar("data-studio-cmd", "mod-footnote")),
+        pCmd("이전\n각주", "chevron-left", pMenu("note-prev-footnote"), { needs: "doc-footnote" }),
+        pCmd("다음\n각주", "chevron-right", pMenu("note-next-footnote"), { needs: "doc-footnote" }),
+      ]),
+      pGroup("미주", [
+        pCmd("미주", "endnote-insert", pToolbar("data-studio-cmd", "mod-endnote")),
+        pCmd("이전\n미주", "chevron-left", pMenu("note-prev-endnote"), { needs: "doc-endnote" }),
+        pCmd("다음\n미주", "chevron-right", pMenu("note-next-endnote"), { needs: "doc-endnote" }),
+      ]),
+      pGroup("캡션", [
+        pCmd("캡션\n삽입", "caption", pMenu("insert-caption")),
+      ]),
+    ],
+    review: [
+      pGroup("검토", [
+        pCmd("단어 수\n보기", "word-count", pMenu("review-stats")),
+        pCmd("맞춤법 및\n문법 검사", "spell-check", pCommand("doc.spell-check"), { dropdown: true }),
+        pCmd("번역", "translate", pCommand("doc.translate"), { dropdown: true }),
+      ]),
+      pGroup("주석", [
+        pCmd("주석 추가", "new-note", pMenu("review-comment")),
+        pCmd("삭제", "note-delete", pMenu("comment-delete"), { dropdown: true, needs: "doc-comment" }),
+        pCmd("이전", "comment-prev", pMenu("comment-prev"), { needs: "doc-comment" }),
+        pCmd("다음", "comment-next", pMenu("comment-next"), { needs: "doc-comment" }),
+      ]),
+      pGroup("변경 내용", [
+        pCmd("주석\n표시", "note-show", pMenu("comment-show")),
+        pCmd("변경 내용\n추적", "revision-track", pMenu("review-track")),
+        pCmd("변경 내용\n표시", "revision-show", pCommand("doc.markup-display"), { dropdown: true }),
+      ]),
+      pGroup("적용", [
+        pCmd("적용", "accept", pMenu("review-accept"), { dropdown: true }),
+        pCmd("취소", "reject", pMenu("review-reject"), { dropdown: true }),
+        pCmd("이전", "revision-prev", pMenu("review-prev"), { needs: "doc-revision" }),
+        pCmd("다음", "revision-next", pMenu("review-next"), { needs: "doc-revision" }),
+      ]),
+    ],
+    view: [
+      pGroup("사이드바", [
+        pCmd("페이지\n썸네일", "sidebar", pMenu("view-page-thumbnails")),
+        pCmd("목차 보기", "toc", pMenu("view-pages-toc")),
+        pCmd("포맷", "styles", "eo-action:pages-format-sidebar"),
+        pCmd("문서", "file-pages", "eo-action:pages-doc-sidebar"),
+      ]),
+      pGroup("보기 모드", [
+        pCmd("레이아웃\n보기", "layout-settings", pMenu("pages-layout-view")),
+        pCmd("보이지 않는\n요소 보기", "pilcrow", "#btn-toggle-para-marks"),
+        pCmd("읽기\n모드", "doc-reading", pMenu("view-reading")),
+        pCmd("전체\n화면", "doc-present", pMenu("view-fullscreen"), { dropdown: true }),
+      ]),
+      pGroup("확대/축소", [
+        pCmd("확대/축소", "doc-zoom", pMenu("zoom-in"), { dropdown: true }),
+        pCmd("100%", "doc-zoom-100", pMenu("view-zoom")),
+        pCmd("페이지\n맞추기", "doc-fit-page", pMenu("zoom-fit-page")),
+        pCmd("두\n페이지", "doc-fit-two", pMenu("view-multipage")),
+        pCmd("페이지 너비에\n맞추기", "doc-fit-width", pMenu("zoom-fit-width")),
+      ]),
+      pGroup("표시", [
+        pCmd("눈금자", "doc-ruler", "eo-action:doc-ruler"),
+        pCmd("편안하게\n화면보기", "doc-comfort", pMenu("view-reading"), { dropdown: true }),
+      ]),
+    ],
+    pen: [
+      pGroup("펜 도구", [
+        pCmd("하이라이트", "pen-highlighter", pCommand("doc.pen.tool:highlighter")),
+        pCmd("펜", "pen-felt", pCommand("doc.pen.tool:felt")),
+        pCmd("볼펜", "pen-ball", pCommand("doc.pen.tool:ball")),
+        pCmd("지우개", "pen-eraser", pCommand("doc.pen.tool:eraser")),
+        pCmd("모두\n지우기", "pen-clear", pCommand("doc.pen.clear"), { needs: "doc-ink" }),
+      ]),
+      pGroup("잉크", [
+        pCmd("색상", "pen-color", pCommand("doc.pen.color"), { dropdown: true }),
+        pCmd("두께", "pen-width", pCommand("doc.pen.width"), { dropdown: true }),
+        pCmd("잉크\n표시", "pen-ink-show", pCommand("doc.pen.show")),
+      ]),
+      pGroup("선택", [
+        pCmd("올가미", "pen-lasso", pCommand("doc.pen.lasso")),
+      ]),
+    ],
+    ai: [
+      pGroup("AI 도구", [
+        pCmd("번역", "translate", pCommand("doc.translate")),
+      ]),
+    ],
+  });
+
+  host.__EASYOFFICE_PAGES_COMMANDS__ = Object.freeze({ PALETTE_TITLES, PALETTE_KEYS, PALETTE_EXTRA, SHORTCUT_ITEMS, PAGES_TAB_GROUPS, paletteItems, shortcutActions });
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

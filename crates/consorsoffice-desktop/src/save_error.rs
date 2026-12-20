@@ -17,6 +17,7 @@ pub const DIALOG_TITLE: &str = "저장 실패";
 const DIALOG_LEAD: &str = "문서를 저장하지 못했습니다.";
 const DISK_FULL: &str = "디스크 공간이 부족합니다.";
 const NO_PERMISSION: &str = "쓰기 권한이 없습니다.";
+const USE_SAVE_AS: &str = "다른 이름으로 저장을 사용하세요.";
 
 /// Why a write failed, as a user sentence. Holds no path.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,15 +64,13 @@ fn reason_for(kind: ErrorKind, file_name: &str) -> String {
         ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem => NO_PERMISSION.to_string(),
         ErrorKind::IsADirectory => {
             if file_name.is_empty() {
-                "폴더에는 덮어쓸 수 없습니다. 다른 이름으로 저장을 사용하세요.".to_string()
+                format!("폴더에는 덮어쓸 수 없습니다. {USE_SAVE_AS}")
             } else if file_name.to_ascii_lowercase().ends_with(".pages") {
                 format!(
-                    "Pages 디렉터리 번들({file_name})에는 직접 덮어쓸 수 없습니다. 다른 이름으로 저장으로 단일 .pages 패키지 파일로 저장하세요."
+                    "Pages 디렉터리 번들({file_name})에는 직접 덮어쓸 수 없습니다. 단일 .pages 패키지 파일로 저장하려면 {USE_SAVE_AS}"
                 )
             } else {
-                format!(
-                    "폴더({file_name})에는 덮어쓸 수 없습니다. 다른 이름으로 저장을 사용하세요."
-                )
+                format!("폴더({file_name})에는 덮어쓸 수 없습니다. {USE_SAVE_AS}")
             }
         }
         _ if file_name.is_empty() => "파일을 저장하지 못했습니다.".to_string(),
@@ -163,6 +162,33 @@ mod tests {
         let msg = err.to_string();
         assert!(msg.contains("Pages 디렉터리 번들(제안서.pages)"), "{msg}");
         assert!(msg.contains("다른 이름으로 저장"), "{msg}");
+        assert!(msg.contains("다른 이름으로 저장을 사용하세요"), "{msg}");
         assert!(!msg.contains("/private"), "{msg}");
+    }
+
+    #[test]
+    fn every_directory_target_keeps_the_save_as_contract_without_leaking_paths() {
+        for (path, expected_head) in [
+            (
+                "/private/dir/제안서.pages",
+                "Pages 디렉터리 번들(제안서.pages)",
+            ),
+            (
+                "/private/dir/REPORT.PAGES",
+                "Pages 디렉터리 번들(REPORT.PAGES)",
+            ),
+            ("/private/dir/folder", "폴더(folder)"),
+            ("/", "폴더에는 덮어쓸 수 없습니다."),
+        ] {
+            let err =
+                SaveError::from_io(Path::new(path), &io::Error::from(ErrorKind::IsADirectory));
+            let msg = err.to_string();
+            assert!(msg.contains(expected_head), "{path}: {msg}");
+            assert!(
+                msg.contains("다른 이름으로 저장을 사용하세요"),
+                "{path}: {msg}"
+            );
+            assert!(!msg.contains("/private"), "{path}: {msg}");
+        }
     }
 }

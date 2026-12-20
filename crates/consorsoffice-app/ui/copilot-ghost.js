@@ -440,6 +440,7 @@
 
       if (beforeSnap) commitDeferredUndoSnapshot?.(beforeSnap);
       host.__CONSORSOFFICE_DOC_NOTES_API__?.syncAll?.();
+      host.__CONSORSOFFICE_COPILOT_INLINE__?.markPagesLossDirty?.(document);
       noteActivity?.();
       const panels = getWorkspacePanels?.();
       panels?.saveActiveDocTabState?.();

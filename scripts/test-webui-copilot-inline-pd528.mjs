@@ -520,3 +520,131 @@ test("R2-P0-01: copilot typing avoids Pages DFS, BASE/BOARD full extract, and ic
   assert.equal(Object.isFrozen(lossItems), true, "cached Pages loss items array is frozen");
   assert.throws(() => { lossItems.push("poison"); }, TypeError);
 });
+
+test("R2-P0-01 + PD-534: reviewing typing keeps Presence stable and accept/undo/close refresh Pages loss cache", async () => {
+  let replyIdx = 0;
+  const { document, userClick } = await openHarness({
+    flavor: "pages",
+    run: () => {
+      replyIdx += 1;
+      if (replyIdx === 1) {
+        return {
+          status: "ok",
+          mode: "edit",
+          reply: "테두리를 제거하고 문단을 다듬었습니다.",
+          operations: [{ op: "doc.replace_paragraphs", startIndex: 0, endIndex: 0, blocks: ["다듬은 문장입니다."] }],
+          locations: [],
+        };
+      }
+      return {
+        status: "ok",
+        mode: "edit",
+        reply: "문단을 추가했습니다.",
+        operations: [{ op: "doc.append", blocks: ["추가 초안입니다."] }],
+        locations: [],
+      };
+    },
+  });
+
+  const editor = document.getElementById("doc-editor");
+  editor.replaceChildren();
+  const p = document.createElement("p");
+  p.dataset.eoBorder = JSON.stringify({ box: true });
+  p.textContent = "초안 문장입니다.";
+  editor.appendChild(p);
+
+  userClick(document.getElementById("btn-copilot-toggle"));
+  await flushAsyncTurns(6);
+  const pagesRow = document.getElementById("copilot-pages-row");
+  const pagesLoss = document.getElementById("copilot-pages-loss");
+  const pill = document.getElementById("eo-copilot-presence-pill");
+  assert.equal(pagesRow.hidden, false);
+  assert.match(pagesLoss.textContent, /저장 제외 1종: 문단 테두리·음영/);
+
+  // Trigger a review proposal -> Presence enters reviewing state.
+  const input = document.getElementById("copilot-input");
+  const sendBtn = document.getElementById("btn-copilot-send");
+  input.value = "문단을 평문으로 정리해 주세요";
+  input.dispatchEvent({ type: "input", target: input, bubbles: true });
+  userClick(sendBtn);
+  await flushAsyncTurns(20);
+  assert.equal(pill.hidden, false, "Presence pill visible during reviewing");
+  assert.equal(pill.dataset.presenceState, "reviewing");
+
+  // Rapid typing while reviewing must not walk #doc-editor, churn SVG, or clobber Presence state.
+  let editorChildReads = 0;
+  const protoDesc = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(editor), "children");
+  Object.defineProperty(editor, "children", {
+    configurable: true,
+    get() {
+      editorChildReads += 1;
+      return protoDesc.get.call(this);
+    },
+  });
+  const svgBeforeType = sendBtn.firstChild;
+  for (let i = 0; i < 15; i += 1) {
+    input.value = "후속 메모 " + i;
+    input.dispatchEvent({ type: "input", target: input, bubbles: true });
+    document.dispatchEvent({ type: "input", target: input, bubbles: true });
+    document.dispatchEvent({ type: "keyup", target: input, key: "a", bubbles: true });
+  }
+  assert.equal(editorChildReads, 0, "typing while reviewing must not walk #doc-editor");
+  assert.equal(sendBtn.firstChild, svgBeforeType, "send icon SVG must not churn during reviewing typing");
+  assert.equal(pill.dataset.presenceState, "reviewing", "Presence stays in reviewing during composer typing");
+  delete editor.children;
+
+  // Accepting the edit removes data-eo-border -> Pages loss badge must immediately clear stale loss text.
+  const acceptBtn = document.querySelector('#copilot-thread [data-copilot-action="accept"]');
+  assert.ok(acceptBtn, "accept button present");
+  userClick(acceptBtn);
+  await flushAsyncTurns(20);
+  assert.equal(pill.hidden, true, "Presence exits to idle after accept");
+  assert.doesNotMatch(
+    pagesLoss.textContent,
+    /문단 테두리·음영/,
+    "Pages loss badge must refresh immediately after Copilot accept removes a loss element",
+  );
+
+  // Clicking Undo restores the bordered paragraph -> Pages loss badge must immediately show it again.
+  const undoBtn = document.querySelector('#copilot-thread [data-copilot-action="undo"]');
+  assert.ok(undoBtn, "undo button present after accept");
+  userClick(undoBtn);
+  await flushAsyncTurns(20);
+  assert.match(
+    pagesLoss.textContent,
+    /저장 제외 1종: 문단 테두리·음영/,
+    "Pages loss badge must refresh immediately after Copilot undo restores a loss element",
+  );
+
+  // Draft append + Discard restores the pre-draft snapshot and immediately refreshes Pages loss badge.
+  delete editor.firstChild.dataset.eoBorder;
+  document.dispatchEvent({ type: "eo-doc-mutated", target: editor });
+  input.value = "초안 문단을 덧붙여 주세요";
+  input.dispatchEvent({ type: "input", target: input, bubbles: true });
+  userClick(sendBtn);
+  await flushAsyncTurns(20);
+  const draftToc = document.createElement("nav");
+  draftToc.className = "eo-doc-toc";
+  draftToc.textContent = "임시 목차";
+  editor.appendChild(draftToc);
+  document.dispatchEvent({ type: "eo-doc-mutated", target: editor });
+  document.dispatchEvent({ type: "click", target: editor, bubbles: true });
+  assert.match(pagesLoss.textContent, /목차/, "Pages loss badge reflects loss item present before discard");
+  const discardBtn = document.querySelector('#copilot-thread [data-copilot-action="discard"]');
+  assert.ok(discardBtn, "discard button present after draft append");
+  userClick(discardBtn);
+  await flushAsyncTurns(20);
+  assert.doesNotMatch(
+    pagesLoss.textContent,
+    /목차/,
+    "Pages loss badge refreshes immediately after discarding draft",
+  );
+
+  // Closing Copilot panel and switching module must hide #copilot-pages-row and invalidate cache.
+  userClick(document.getElementById("btn-copilot-close"));
+  await flushAsyncTurns(4);
+  assert.equal(pagesRow.hidden, true, "closing Copilot panel hides #copilot-pages-row");
+  await switchModule(document, "SHEET");
+  await flushAsyncTurns(4);
+  assert.equal(pagesRow.hidden, true, "switching to SHEET with panel closed keeps #copilot-pages-row hidden");
+});

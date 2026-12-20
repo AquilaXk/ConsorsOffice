@@ -346,6 +346,9 @@
         modeMenu?.close();
         mentionsCtrl?.closeMenu?.();
         panelExtras?.hideRail();
+        const pagesRow = byId("copilot-pages-row");
+        if (pagesRow) pagesRow.hidden = true;
+        inlineCtrl?.markPagesLossDirty?.();
       }
       if (shell) shell.hidden = !visible;
       if (panel) panel.hidden = !visible;
@@ -701,7 +704,7 @@
           settleTurnClock(assistantEntry);
           threadCtrl?.persistCurrent();
           renderThread({ keepScroll: !stickToBottom });
-          syncComposerControls();
+          syncComposerControls({ forcePages: Boolean(assistantEntry.applied) });
           threadCtrl?.syncUsageMeter();
           panelExtras?.onTurnSettled(assistantEntry, (prompt) => void runTurn({ prompt }));
         }
@@ -723,6 +726,7 @@
         if (!restored) return;
         msg.undone = true;
         renderThread();
+        syncComposerControls({ forcePages: true });
         setStatusFeedback?.("코파일럿 편집을 실행 취소했습니다");
       });
     }

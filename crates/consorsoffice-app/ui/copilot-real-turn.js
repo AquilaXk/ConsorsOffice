@@ -281,6 +281,7 @@
       afterReal: (mod) => {
         if (mod !== "DOC" && mod !== "HWP") return;
         host.__CONSORSOFFICE_DOC_NOTES_API__?.syncAll?.();
+        host.__CONSORSOFFICE_COPILOT_INLINE__?.markPagesLossDirty?.(document);
         const panels = deps.getWorkspacePanels();
         panels?.saveActiveDocTabState?.();
         panels?.computeSmartStats?.();

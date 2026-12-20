@@ -719,6 +719,7 @@
     collectPagesLossItems,
     docFlavorMeta,
     syncPagesBadge,
+    markPagesLossDirty,
     createInlineController,
   });
 })(globalThis.__CONSORSOFFICE_HOST_ENV__ || globalThis);

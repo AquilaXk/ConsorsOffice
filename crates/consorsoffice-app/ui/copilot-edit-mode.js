@@ -361,7 +361,7 @@
         if (token === getActiveRunToken()) {
           setRunning(false);
           renderThread({ keepScroll: !stickToBottom });
-          syncComposerControls();
+          syncComposerControls({ forcePages: true });
           if (shouldDrain && !msg.error) panelExtras?.drainQueued((prompt) => void runTurn({ prompt }));
           else if (msg.error) panelExtras?.clearQueue?.();
         }
@@ -478,6 +478,7 @@
       msg.change.state = "discarded";
       onPresenceExit?.({ immediate: true });
       renderThread();
+      syncComposerControls?.({ forcePages: true });
     }
 
     return {

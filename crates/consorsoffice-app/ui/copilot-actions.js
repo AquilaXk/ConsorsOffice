@@ -785,6 +785,7 @@
         if (touchedSheet) await flushSheetEvaluationAndFormats(touchedSheet, [...(writtenFormulas.get(touchedSheet) || [])]);
         if (touchedDoc) {
           host.__CONSORSOFFICE_DOC_NOTES_API__?.syncAll?.();
+          host.__CONSORSOFFICE_COPILOT_INLINE__?.markPagesLossDirty?.(document);
           const panels = getWorkspacePanels();
           panels?.saveActiveDocTabState?.();
           panels?.computeSmartStats?.();
@@ -823,18 +824,8 @@
     async function dryRunVerifyOperations(mod, operations, invokeIpc) {
       if (typeof host.__CONSORSOFFICE_COPILOT_VERIFY_OPS__ !== "function") return { ok: true, issues: [] };
       return host.__CONSORSOFFICE_COPILOT_VERIFY_OPS__(mod, operations, {
-        document,
-        invokeIpc,
-        slideDeckState,
-        getActiveSlideIndex,
-        sheetDataStore,
-        sheetRowCounts,
-        sheetOps,
-        getActiveSheetName,
-        getSheetController,
-        docBlocksOf,
-        buildDocBlockElement,
-        executeSlideOperation,
+        document, invokeIpc, slideDeckState, getActiveSlideIndex, sheetDataStore, sheetRowCounts, sheetOps,
+        getActiveSheetName, getSheetController, docBlocksOf, buildDocBlockElement, executeSlideOperation,
         getHwpSnapshot: extOps.getHwpSnapshot,
       });
     }
@@ -937,6 +928,7 @@
       lastUndoEntry = null;
       await restoreWorkspaceSnapshot(snap, undefined, { keepProtections: true, source: "undo" });
       host.__CONSORSOFFICE_DOC_NOTES_API__?.syncAll?.();
+      host.__CONSORSOFFICE_COPILOT_INLINE__?.markPagesLossDirty?.(document);
       noteActivity?.();
       return true;
     }

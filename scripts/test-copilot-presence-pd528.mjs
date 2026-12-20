@@ -679,4 +679,428 @@ test("workspace integration: copilot presence transitions cleanly through draft 
   await flushAsyncTurns(12);
   assert.doesNotMatch(document.getElementById("doc-editor").textContent, /PD-528 초안 문단/);
   assert.equal(pill.hidden, true, "presence stays idle after discard");
+
+  // Bound edit tools execute end-to-end via MCP tools/call on the shared workspace tool registry
+  const registry = harness.host.__EASYOFFICE_COPILOT_TOOL_REGISTRY__?.getActiveRegistry?.();
+  assert.ok(registry, "workspace exposes shared MCP tool registry");
+  const mcpEditRes = await registry.callTool("doc.append", { blocks: [{ text: "MCP 도구 직접 삽입" }] }, { mod: "DOC" });
+  assert.equal(mcpEditRes.isError, false, "bound edit tool executes through callTool");
+  assert.match(document.getElementById("doc-editor").textContent, /MCP 도구 직접 삽입/);
+});
+
+// ── 5. 엣지 케이스·회귀 방지 (Presence 고착, 커서 재진입, 악의적 중첩, HWP/SLIDE/BOARD) ──
+
+test("presence exits cleanly on stale, empty, and error review paths without getting stuck", async () => {
+  const env = {};
+  loadUiModule(UI("copilot-edit-mode.js"), env);
+  const editMode = env.__EASYOFFICE_COPILOT_EDIT_MODE__;
+
+  const exitCalls = [];
+  let running = false;
+  let fresh = false;
+  let shouldThrow = false;
+
+  const ctrl = editMode.createChangeReviewController({
+    copilotActions: {
+      clearPreview() {},
+      fingerprint: () => "fp-1",
+      verifyFingerprintAsync: async () => fresh,
+      applyOperationsAnimated: async () => {
+        if (shouldThrow) throw new Error("적용 오류");
+        return { applied: true, locations: [], interrupted: false };
+      },
+      insertBelowOperations: (_m, ops) => ops,
+    },
+    isBusy: () => running,
+    setRunning: (next) => { running = Boolean(next); },
+    getActiveRunToken: () => 1,
+    scrollControl: { isAtBottom: () => true },
+    renderThread() {},
+    syncComposerControls() {},
+    setStatusFeedback() {},
+    panelExtras: { clearQueue() {}, drainQueued() {} },
+    runTurn() {},
+    onPresenceState() {},
+    onPresenceExit: (opts) => exitCalls.push(opts || {}),
+  });
+
+  // Case 1: Stale document (!freshOk) must exit presence immediately
+  const staleMsg = {
+    id: "m1",
+    change: {
+      state: "pending",
+      mod: "DOC",
+      operations: [{ op: "doc.replace_span", index: 0, search: "a", replace: "b" }],
+      changes: { entries: [{ status: "pending", op: { op: "doc.replace_span", index: 0, search: "a", replace: "b" } }] },
+      fingerprint: "fp-1",
+    },
+  };
+  await ctrl.reviewHandlers.accept(staleMsg);
+  assert.equal(staleMsg.change.state, "stale");
+  assert.equal(exitCalls.length, 1);
+  assert.equal(exitCalls[0].immediate, true);
+
+  // Case 2: Empty pending ops must exit presence
+  const emptyMsg = {
+    id: "m2",
+    change: { state: "pending", mod: "DOC", operations: [], changes: { entries: [] }, fingerprint: "fp-1" },
+  };
+  await ctrl.reviewHandlers.accept(emptyMsg);
+  assert.equal(exitCalls.length, 2);
+
+  // Case 3: Error during apply must exit presence immediately
+  fresh = true;
+  shouldThrow = true;
+  const errMsg = {
+    id: "m3",
+    change: {
+      state: "pending",
+      mod: "DOC",
+      operations: [{ op: "doc.replace_span", index: 0, search: "a", replace: "b" }],
+      changes: { entries: [{ status: "pending", op: { op: "doc.replace_span", index: 0, search: "a", replace: "b" } }] },
+      fingerprint: "fp-1",
+    },
+  };
+  await ctrl.reviewHandlers.accept(errMsg);
+  assert.equal(errMsg.error, true);
+  assert.equal(exitCalls.length, 3);
+  assert.equal(exitCalls[2].immediate, true);
+});
+
+test("cursor hide resets status in sync and cancelling exit mid-tween via moveTo keeps cursor mounted", async () => {
+  const { document } = await createWorkspaceHarness();
+  const env = {};
+  loadUiModule(UI("copilot-cursor.js"), env);
+  const clock = createFakeClock();
+  const win = { innerWidth: 1000, innerHeight: 700, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout };
+
+  const cursor = env.__EASYOFFICE_COPILOT_CURSOR__.createCopilotCursor({ document, win, now: clock.now, scheduler: clock });
+  cursor.show();
+  cursor.setStatus("editing");
+  assert.equal(cursor.status, "editing");
+
+  // Hide resets status and badge consistently
+  cursor.hide();
+  assert.equal(cursor.status, null);
+  assert.equal(cursor.element.dataset.presenceState, "idle");
+  assert.equal(cursor.element.querySelector(".eo-copilot-status").textContent, "");
+  assert.equal(cursor.element.querySelector(".eo-copilot-status").hidden, true);
+
+  // Mid-tween exit interrupted by moveTo must NOT remove/destroy the cursor layer
+  cursor.show();
+  cursor.setStatus("reading");
+  const exitPromise = cursor.exit({ duration: 200, reducedMotion: false });
+  assert.ok(cursor.element.classList.contains("is-exiting"));
+  const movePromise = cursor.moveTo(220, 180, { duration: 100 });
+  assert.equal(await exitPromise, false, "interrupted exit resolves false");
+  clock.drain();
+  assert.equal(await movePromise, true, "new move finishes cleanly");
+  assert.equal(document.getElementById("eo-copilot-cursor-layer"), cursor.element, "cursor layer stays mounted");
+  assert.equal(cursor.element.hidden, false);
+  assert.equal(cursor.element.classList.contains("is-exiting"), false);
+  cursor.destroy();
+});
+
+test("tool registry fails closed on excessive nesting depth, circular objects, and accepts sheet.note cell alias", async () => {
+  const env = {};
+  loadUiModule(UI("copilot-tool-registry.js"), env);
+  const registry = env.__EASYOFFICE_COPILOT_TOOL_REGISTRY__.createDefaultToolRegistry();
+
+  // Deeply nested object exceeding MAX_SCHEMA_DEPTH (6) must fail closed
+  let deep = { leaf: "x" };
+  for (let i = 0; i < 10; i += 1) deep = { child: deep };
+  const deepRes = await registry.callTool("doc.append", { blocks: [deep] });
+  assert.equal(deepRes.isError, true, "deeply nested payload rejected fail-closed");
+  assert.match(deepRes.content[0].text, /중첩 깊이/);
+
+  // Circular reference must fail closed without throwing
+  const cyclic = { name: "cycle" };
+  cyclic.self = cyclic;
+  const cyclicRes = await registry.callTool("doc.append", { blocks: [cyclic] });
+  assert.equal(cyclicRes.isError, true, "circular input rejected fail-closed");
+  assert.match(cyclicRes.content[0].text, /순환 참조/);
+
+  // sheet.note accepts cell alias (matching copilot-sheet-ops.js) and rejects missing coord/cell
+  const noteWithCell = await registry.reviewOperations("SHEET", [{ op: "sheet.note", cell: "B2", text: "메모" }]);
+  assert.equal(noteWithCell.ok, true, "sheet.note accepts cell alias");
+  const noteMissing = await registry.reviewOperations("SHEET", [{ op: "sheet.note", text: "메모" }]);
+  assert.equal(noteMissing.ok, false, "sheet.note without coord or cell fails review");
+
+  // sheet.write with empty cells fails review
+  const emptyWrite = await registry.reviewOperations("SHEET", [{ op: "sheet.write", cells: [] }]);
+  assert.equal(emptyWrite.ok, false, "empty sheet.write cells fails review");
+});
+
+test("embedded HWP real-mode typing replaces existing span directly with first code point (no blank flash)", async () => {
+  const env = {};
+  loadUiModule(UI("copilot-timeline.js"), env);
+  loadUiModule(UI("copilot-typing.js"), env);
+  loadUiModule(UI("copilot-actuator.js"), env);
+  loadUiModule(UI("copilot-real.js"), env);
+
+  const previewCalls = [];
+  const fakeWin = {
+    matchMedia: () => ({ matches: false }),
+    setTimeout: (fn) => { setImmediate(fn); return 1; },
+    clearTimeout() {},
+  };
+  const fakeDoc = {
+    addEventListener() {},
+    removeEventListener() {},
+    getElementById: () => null,
+    activeElement: null,
+  };
+  const cursor = {
+    timing: instantTiming(),
+    show() {},
+    setStatus() {},
+    hide() {},
+    destroy() {},
+    async exit() {},
+    place() {},
+    async moveTo() { return true; },
+    async animate(_ms, step) { step(1); return true; },
+    press() {},
+    setSelection() {},
+    setCaret() {},
+    setIdle() {},
+    interrupt() {},
+  };
+
+  const runner = env.__EASYOFFICE_COPILOT_REAL__.createRealRunner({
+    document: fakeDoc,
+    win: fakeWin,
+    createCursor: () => cursor,
+    createTypist: env.__EASYOFFICE_COPILOT_TYPING__.createTypist,
+    captureSnapshot: () => ({}),
+    restoreSnapshot: async () => {},
+    planners: {
+      HWP: {
+        supports: () => 1,
+        plan: () => ({
+          steps: [{
+            act: "hwp",
+            label: "문단 1",
+            index: 0,
+            typingQueue: [{
+              index: 0,
+              charOffset: 0,
+              deleteCount: 3,
+              originalSlice: "옛문구",
+              text: "😀가나",
+              expectedDocumentGeneration: 1,
+            }],
+            getFrame: () => ({ getBoundingClientRect: () => ({ left: 0, top: 0, width: 600, height: 400, right: 600, bottom: 400 }) }),
+            getRect: async () => ({ left: 20, top: 20, width: 120, height: 20 }),
+            previewText: async (params) => {
+              previewCalls.push(params);
+              return { appliedLength: Array.from(params.text).length, caret: { left: 40, top: 20, height: 20 } };
+            },
+            run: async () => ({ applied: true }),
+          }],
+          locations: [{ module: "HWP", label: "문단 1", paragraphIndex: 0 }],
+        }),
+      },
+    },
+  });
+
+  const res = await runner.run("HWP", [{ op: "doc.replace_span", index: 0, search: "옛문구", replace: "😀가나" }]).done;
+  assert.equal(res.completed, 1);
+  // First previewText replaces deleted span directly with first code point "😀" — never ""!
+  assert.equal(previewCalls[0].deleteCount, 3);
+  assert.equal(previewCalls[0].text, "😀", "Stage 2 replaces directly with first code point, no blank flash");
+  assert.equal(previewCalls[1].deleteCount, 0);
+  assert.equal(previewCalls[1].text, "가");
+  assert.equal(previewCalls[2].text, "나");
+});
+
+test("doc-range skips selection when any block in the range is structural, and BOARD real planner pans before dragging", () => {
+  const env = {};
+  loadUiModule(UI("copilot-timeline.js"), env);
+  loadUiModule(UI("copilot-tool-registry.js"), env);
+  loadUiModule(UI("copilot-typing.js"), env);
+  loadUiModule(UI("copilot-spatial.js"), env);
+  loadPerformParts(env);
+  loadUiModule(UI("copilot-perform.js"), env);
+  loadUiModule(UI("copilot-real-ext.js"), env);
+
+  const p0 = makeTextEl("첫 문단", "P");
+  const p1 = makeTextEl("둘째 문단", "P");
+  const performer = env.__EASYOFFICE_CREATE_COPILOT_PERFORMER__({
+    document: { getElementById: () => null },
+    docBlocksOf: () => [p0, p1],
+    getWorkspacePanels: () => null,
+    slideDeckState: [],
+    getActiveSlideIndex: () => 0,
+    getActiveSheetName: () => "Sheet1",
+    getSheetController: () => null,
+    blockText: (x) => String(x?.text ?? x),
+    isReducedMotion: () => false,
+    createCursor: () => null,
+    createTypist: () => null,
+  });
+
+  const rangeTargets = performer.collectTargets("DOC", [{
+    op: "doc.replace_paragraphs",
+    startIndex: 0,
+    endIndex: 1,
+    blocks: [{ text: "본문" }, { heading: 2, text: "새 소제목" }],
+  }]);
+  assert.equal(rangeTargets[0].structural, true, "entry 0 inherits range structural flag when a later block is a heading");
+
+  // BOARD real-UI planner pans BEFORE move drag using unionBounds
+  const boardPlanner = env.__EASYOFFICE_COPILOT_REAL_EXT__.createBoardPlanner({
+    document: { querySelector: () => null, querySelectorAll: () => [] },
+    boardApi: {
+      existing: () => [],
+      frames: () => [{ x: 1800, y: 1200, w: 164, h: 84 }],
+    },
+  });
+  const plan = boardPlanner.plan({ op: "board.add_graph", nodes: [{ id: "n1", text: "목표" }] });
+  const firstPanIdx = plan.steps.findIndex((s) => s.act === "pan");
+  const firstDragIdx = plan.steps.findIndex((s) => s.act === "drag");
+  assert.ok(firstPanIdx >= 0 && firstDragIdx > firstPanIdx, "BOARD real-UI plan pans into view before move drag");
+
+  // Spatial helper edge cases: non-finite bounds rejected safely, scroll focus clamps to maxScroll
+  const spatial = env.__EASYOFFICE_COPILOT_SPATIAL__;
+  assert.equal(spatial.computeBoardFocusViewport({ panX: 0, panY: 0, zoom: 100 }, { x: Number.NaN, y: 0, w: 100, h: 50 }, { width: 800, height: 600 }).needed, false);
+  const clamped = spatial.computeScrollFocus(
+    { left: 0, top: 0, width: 800, height: 600 },
+    { left: 200, top: 200 },
+    { left: 900, top: 700, width: 100, height: 100 },
+    { maxLeft: 200, maxTop: 200 },
+  );
+  assert.equal(clamped.needed, false, "already at max scroll edge -> no redundant pan animation");
+});
+
+test("SLIDE writeNotes and text-only object update perform 3-stage edit without blank flash or redundant move drag", async () => {
+  const env = {};
+  loadUiModule(UI("copilot-timeline.js"), env);
+  loadUiModule(UI("copilot-tool-registry.js"), env);
+  loadUiModule(UI("copilot-typing.js"), env);
+  loadUiModule(UI("copilot-spatial.js"), env);
+  loadPerformParts(env);
+  loadUiModule(UI("copilot-perform.js"), env);
+
+  const noteWrites = [];
+  let noteVal = "기존 노트";
+  const notesInput = {
+    get value() { return noteVal; },
+    set value(v) { noteWrites.push(String(v)); noteVal = String(v); },
+    getBoundingClientRect: () => ({ left: 20, top: 500, width: 300, height: 40, right: 320, bottom: 540 }),
+  };
+
+  const textWrites = [];
+  const shapeTextNode = makeTextEl("옛 글", "DIV");
+  const origDesc = Object.getOwnPropertyDescriptor(shapeTextNode, "textContent");
+  Object.defineProperty(shapeTextNode, "textContent", {
+    get: () => origDesc.get.call(shapeTextNode),
+    set: (v) => { textWrites.push(String(v)); origDesc.set.call(shapeTextNode, v); },
+  });
+
+  const existingCard = {
+    dataset: { elementId: "el-1" },
+    classList: { contains: () => false, toggle() {} },
+    querySelector: (sel) => (sel === ".slide-el-textbox" ? shapeTextNode : null),
+    remove() {},
+  };
+  const canvasLayer = {
+    children: [existingCard],
+    appendChild(c) { this.children.push(c); },
+  };
+  const stageBox = {
+    dataset: {},
+    parentElement: null,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 960, height: 540, right: 960, bottom: 540 }),
+  };
+  const byIdMap = {
+    "slide-presenter-notes": notesInput,
+    "slide-canvas-layer": canvasLayer,
+    "slide-stage-box": stageBox,
+  };
+  env.__EASYOFFICE_SLIDE_CANVAS_CODEC__ = {
+    stageSizeOf: () => ({ w: 960, h: 540 }),
+    normalizeLayout: (x) => String(x || "blank"),
+    normalizeTransition: (x) => String(x || "none"),
+    normalizeSlideElement: (raw, _aspect, id) => ({ id: raw.id || id, kind: raw.kind || "textbox", x: raw.x ?? 40, y: raw.y ?? 40, w: raw.w ?? 200, h: raw.h ?? 80, text: String(raw.text ?? "") }),
+    buildElementDom: (_doc, el) => {
+      shapeTextNode.textContent = el.text || "";
+      textWrites.length = 0;
+      return {
+        dataset: { elementId: el.id },
+        classList: { contains: () => false, toggle() {} },
+        querySelector: (sel) => (sel === ".slide-el-textbox" ? shapeTextNode : null),
+        remove() {},
+      };
+    },
+    positionElementDom() {},
+  };
+
+  let gestureCount = 0;
+  const cursor = {
+    timing: instantTiming(),
+    show() {},
+    setStatus() {},
+    hide() {},
+    destroy() {},
+    async exit() {},
+    place() {},
+    async moveTo() { return true; },
+    async animate(_ms, step) { gestureCount += 1; step(1); return true; },
+    press() {},
+    setSelection() {},
+    setCaret() {},
+    setIdle() {},
+    interrupt() {},
+  };
+
+  const deck = [{
+    aspect: "16:9",
+    title: "제목",
+    lower: "",
+    notes: "기존 노트",
+    elements: [{ id: "el-1", kind: "textbox", x: 40, y: 40, w: 200, h: 80, text: "옛 글" }],
+  }];
+
+  const performer = env.__EASYOFFICE_CREATE_COPILOT_PERFORMER__({
+    document: {
+      addEventListener() {},
+      removeEventListener() {},
+      getElementById: (id) => byIdMap[id] || null,
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      createElement: (tag) => makeTextEl("", tag.toUpperCase()),
+    },
+    docBlocksOf: () => [],
+    getWorkspacePanels: () => null,
+    slideDeckState: deck,
+    getActiveSlideIndex: () => 0,
+    getActiveSheetName: () => "Sheet1",
+    getSheetController: () => null,
+    blockText: (x) => String(x?.text ?? x),
+    isReducedMotion: () => false,
+    createCursor: () => cursor,
+    createTypist: (opts) => env.__EASYOFFICE_COPILOT_TYPING__.createTypist({
+      setTimeout: (fn) => { setImmediate(fn); return 1; },
+      clearTimeout() {},
+      random: () => 0,
+      typeSpeed: 1,
+      sentencePauseMs: 0,
+      ...opts,
+    }),
+  });
+
+  const ops = [{
+    op: "slide.update",
+    index: 0,
+    notes: "새노트",
+    elements: [{ id: "el-1", kind: "textbox", x: 40, y: 40, w: 200, h: 80, text: "새글자" }],
+  }];
+  const res = await performer.perform("SLIDE", ops).done;
+  assert.equal(res.completed, true);
+  // Notes replaced directly with first char "새" (never flashed "")
+  assert.deepEqual(noteWrites.slice(0, 3), ["새", "새노", "새노트"], "writeNotes uses 3-stage without blank flash");
+  // Text-only textbox update replaced directly with first char "새" (never flashed "") and ran only 1 drag gesture (Stage 1 selection, no redundant move drag!)
+  assert.deepEqual(textWrites, ["새", "새글", "새글자"], "slide object text update uses 3-stage without blank flash");
+  assert.equal(gestureCount, 1, "text-only slide object update skips redundant 480ms move drag");
 });

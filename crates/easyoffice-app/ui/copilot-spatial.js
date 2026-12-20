@@ -14,16 +14,35 @@
 
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+  const isValidBounds = (b) => Boolean(
+    b && Number.isFinite(Number(b.x)) && Number.isFinite(Number(b.y))
+    && Number.isFinite(Number(b.w)) && Number.isFinite(Number(b.h))
+    && Number(b.w) > 0 && Number(b.h) > 0,
+  );
+
+  /** 두 세계 사각형을 모두 포함하는 최소 외접 사각형을 계산한다. */
+  function unionBounds(a, b) {
+    const hasA = isValidBounds(a);
+    const hasB = isValidBounds(b);
+    if (!hasA && !hasB) return null;
+    if (!hasA) return { x: Number(b.x), y: Number(b.y), w: Number(b.w), h: Number(b.h) };
+    if (!hasB) return { x: Number(a.x), y: Number(a.y), w: Number(a.w), h: Number(a.h) };
+    const minX = Math.min(Number(a.x), Number(b.x));
+    const minY = Math.min(Number(a.y), Number(b.y));
+    const maxX = Math.max(Number(a.x) + Number(a.w), Number(b.x) + Number(b.w));
+    const maxY = Math.max(Number(a.y) + Number(a.h), Number(b.y) + Number(b.h));
+    return { x: minX, y: minY, w: Math.max(1, maxX - minX), h: Math.max(1, maxY - minY) };
+  }
 
   /** BOARD 세계 좌표 사각형을 현재 뷰포트(panX, panY, zoom) 기준 화면 사각형으로 변환한다. */
   function worldRectToScreen(frame, viewport, canvasRect) {
-    if (!frame || !viewport || !canvasRect) return null;
+    if (!isValidBounds(frame) || !viewport || !canvasRect) return null;
     const scale = clamp(Number(viewport.zoom) || 100, BOARD_MIN_ZOOM, BOARD_MAX_ZOOM) / 100;
     return {
-      left: canvasRect.left + Number(viewport.panX || 0) + frame.x * scale,
-      top: canvasRect.top + Number(viewport.panY || 0) + frame.y * scale,
-      width: Math.max(1, frame.w * scale),
-      height: Math.max(1, frame.h * scale),
+      left: canvasRect.left + Number(viewport.panX || 0) + Number(frame.x) * scale,
+      top: canvasRect.top + Number(viewport.panY || 0) + Number(frame.y) * scale,
+      width: Math.max(1, Number(frame.w) * scale),
+      height: Math.max(1, Number(frame.h) * scale),
     };
   }
 
@@ -37,7 +56,7 @@
       panY: Number(currentViewport?.panY) || 0,
       zoom: clamp(Number(currentViewport?.zoom) || 100, BOARD_MIN_ZOOM, BOARD_MAX_ZOOM),
     };
-    if (!bounds || !canvasSize || canvasSize.width <= 0 || canvasSize.height <= 0) {
+    if (!isValidBounds(bounds) || !canvasSize || canvasSize.width <= 0 || canvasSize.height <= 0) {
       return { needed: false, from: vp, viewport: vp };
     }
     const scale = vp.zoom / 100;
@@ -113,7 +132,7 @@
     return null;
   }
 
-  function computeScrollFocus(containerRect, scrollPos, targetRect, { margin = SLIDE_MARGIN_PX } = {}) {
+  function computeScrollFocus(containerRect, scrollPos, targetRect, { margin = SLIDE_MARGIN_PX, maxLeft = Infinity, maxTop = Infinity } = {}) {
     if (!containerRect || !targetRect) return { needed: false, left: scrollPos?.left || 0, top: scrollPos?.top || 0 };
     const padX = Math.min(margin, Math.max(0, (containerRect.width || 0) * 0.15));
     const padY = Math.min(margin, Math.max(0, (containerRect.height || 0) * 0.15));
@@ -128,8 +147,10 @@
     const targetCenterY = targetRect.top + targetRect.height / 2;
     const viewCenterX = containerRect.left + containerRect.width / 2;
     const viewCenterY = containerRect.top + containerRect.height / 2;
-    const nextLeft = Math.max(0, Math.round((scrollPos.left || 0) + (targetCenterX - viewCenterX)));
-    const nextTop = Math.max(0, Math.round((scrollPos.top || 0) + (targetCenterY - viewCenterY)));
+    const hiLeft = Number.isFinite(maxLeft) ? Math.max(0, maxLeft) : Infinity;
+    const hiTop = Number.isFinite(maxTop) ? Math.max(0, maxTop) : Infinity;
+    const nextLeft = clamp(Math.round((scrollPos.left || 0) + (targetCenterX - viewCenterX)), 0, hiLeft);
+    const nextTop = clamp(Math.round((scrollPos.top || 0) + (targetCenterY - viewCenterY)), 0, hiTop);
     return {
       needed: Math.abs(nextLeft - (scrollPos.left || 0)) > 1 || Math.abs(nextTop - (scrollPos.top || 0)) > 1,
       left: nextLeft,
@@ -147,7 +168,9 @@
     const cRect = container.getBoundingClientRect();
     const fromLeft = Number(container.scrollLeft) || 0;
     const fromTop = Number(container.scrollTop) || 0;
-    const plan = computeScrollFocus(cRect, { left: fromLeft, top: fromTop }, targetRect);
+    const maxLeft = Math.max(0, (Number(container.scrollWidth) || 0) - (Number(container.clientWidth) || 0));
+    const maxTop = Math.max(0, (Number(container.scrollHeight) || 0) - (Number(container.clientHeight) || 0));
+    const plan = computeScrollFocus(cRect, { left: fromLeft, top: fromTop }, targetRect, { maxLeft, maxTop });
     if (!plan.needed) return false;
 
     const applyAt = (t) => {
@@ -165,6 +188,7 @@
   host.__EASYOFFICE_COPILOT_SPATIAL__ = Object.freeze({
     BOARD_MARGIN_PX,
     PAN_DURATION_MS,
+    unionBounds,
     worldRectToScreen,
     computeBoardFocusViewport,
     panBoardToBounds,

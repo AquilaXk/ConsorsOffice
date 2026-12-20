@@ -572,6 +572,7 @@
 
     async function finishTurn(turn) {
       const { assistantEntry, mod, mode, token } = turn;
+      let pdfPointing = false;
       const smoother = streamApi?.createSmoothStreamer
         ? streamApi.createSmoothStreamer({
           isReducedMotion,
@@ -686,7 +687,13 @@
         assistantEntry.locations = explicitLocs;
         assistantEntry.piiProtected = Boolean(res?.piiProtected);
         assistantEntry.piiRedactedCount = Number(res?.piiRedactedCount) || 0;
-        if (mod === "PDF") void copilotActions.pointAtPdfPages(explicitLocs);
+        if (mod === "PDF" && explicitLocs.some((loc) => Number.isInteger(loc?.page))) {
+          pdfPointing = true;
+          presence?.setState("reading");
+          void Promise.resolve(copilotActions.pointAtPdfPages(explicitLocs)).finally(() => {
+            if (token === activeRunToken && !running) void presence?.exit();
+          });
+        }
         if (mode === "edit" && ops.length > 0) await presentEdit(assistantEntry, mod, ops, turn.frozenSelection);
         const dropped = Number(res?.droppedOperations) || 0;
         if (dropped > 0) setStatusFeedback?.("형식이 맞지 않는 작업 " + dropped + "개를 건너뛰었습니다");
@@ -705,7 +712,7 @@
         if (token === activeRunToken) {
           const stickToBottom = scrollControl.isAtBottom ? scrollControl.isAtBottom() : true;
           running = false;
-          if (assistantEntry.change?.state !== "pending") void presence?.exit();
+          if (assistantEntry.change?.state !== "pending" && !pdfPointing) void presence?.exit();
           settleTurnClock(assistantEntry);
           threadCtrl?.persistCurrent();
           renderThread({ keepScroll: !stickToBottom });

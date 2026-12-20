@@ -332,6 +332,7 @@
           copilotActions.clearPreview();
           change.state = (change.changes?.entries || []).some((e) => e.status === "accepted") ? "accepted" : "rejected";
           msg.updatedInPlace = change.state === "accepted" && Boolean(msg.applied);
+          onPresenceExit?.();
           shouldDrain = true;
           return;
         }
@@ -342,6 +343,7 @@
         if (!freshOk) {
           copilotActions.clearPreview();
           change.state = "stale";
+          onPresenceExit?.({ immediate: true });
           setStatusFeedback?.("문서가 바뀌어 적용할 수 없습니다");
           panelExtras?.clearQueue?.();
           return;
@@ -352,6 +354,7 @@
         if (token !== getActiveRunToken()) return;
         copilotActions.clearPreview();
         if (change.state === "pending") change.state = "none";
+        onPresenceExit?.({ immediate: true });
         msg.error = true;
         msg.reply = String(err?.message || "코파일럿 편집을 적용하지 못했습니다.");
       } finally {

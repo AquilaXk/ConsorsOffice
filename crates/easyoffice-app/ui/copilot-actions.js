@@ -845,14 +845,15 @@
       "sheet.find_cells": (args) => sheetOps.findSheetCellsTool(args, { sheetDataStore, getActiveSheetName, getSheetController }),
       "pdf.search_pages": (args) => extOps.searchPdfPagesTool(args),
     };
-    const toolRegistry = host.__EASYOFFICE_COPILOT_TOOL_REGISTRY__?.createDefaultToolRegistry?.(readExecutors) || null;
+    const toolRegistryApi = host.__EASYOFFICE_COPILOT_TOOL_REGISTRY__;
+    const toolRegistry = toolRegistryApi?.createDefaultToolRegistry?.(readExecutors) || null;
+    toolRegistry?.bindEditExecutor?.((op, args, ctx) => applyOperations(ctx?.mod || getActiveModule(), "edit", [{ ...args, op }], ctx?.turnId));
+    toolRegistryApi?.registerActiveRegistry?.(toolRegistry);
     const LEGACY_READ_MAP = { read_doc_blocks: "doc.read_blocks", read_base_records: "base.read_records", read_slides: "slide.read", read_sheet_range: "sheet.read_range", find_sheet_cells: "sheet.find_cells", search_pdf_pages: "pdf.search_pages" };
 
     async function executeReadTool(mod, toolName, args) {
-      if (toolRegistry) {
-        const entry = toolRegistry.getTool(toolName);
-        if (entry && entry.category === "read" && typeof entry.execute === "function") return entry.execute(args || {}, { mod });
-      }
+      const entry = toolRegistry?.getTool(toolName);
+      if (entry?.category === "read" && typeof entry.execute === "function") return entry.execute(args || {}, { mod });
       const fn = readExecutors[LEGACY_READ_MAP[toolName] || toolName];
       if (fn) return fn(args || {}, { mod });
       throw new Error("알 수 없는 조회 도구입니다: " + toolName);

@@ -143,8 +143,14 @@
         // 화면 한 픽셀이 세계 좌표 몇 단위인지: 카드가 그려진 너비 / 노드 너비.
         const unitsPerPx = () => (node().w || 1) / Math.max(1, card().getBoundingClientRect().width);
         const near = (a, b) => Math.abs(Number(a) - Number(b)) <= Math.max(2.5, BOARD_SLACK_PX * unitsPerPx());
+        const moveBounds = () => {
+          const cur = node();
+          const spatial = host.__EASYOFFICE_COPILOT_SPATIAL__;
+          return cur && spatial?.unionBounds ? spatial.unionBounds(cur, want) : want;
+        };
         steps.push(
           { act: "click", label: `도형 ${index + 1}`, find: () => document.querySelector("#btn-board-add-shape"), expect: () => nodes().length === before + 1 },
+          { act: "pan", label: `노드 ${index + 1} 배치 영역 보기`, boardBounds: moveBounds },
           {
             act: "drag",
             label: `노드 ${index + 1} 옮기기`,

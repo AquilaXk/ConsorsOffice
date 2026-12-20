@@ -157,7 +157,14 @@
             const docBlocks = docBlocksOf?.(document.getElementById?.("doc-editor")) || [];
             const key = Array.isArray(op.blocks) ? "blocks" : Array.isArray(op.paragraphs) ? "paragraphs" : null;
             const range = kind === "doc.append" ? {} : { startIndex: op.startIndex, endIndex: op.endIndex };
-            (key ? op[key] : []).forEach((item, entry) => {
+            const list = key ? op[key] : [];
+            const rangeStart = Number.isInteger(op.startIndex) ? Math.max(0, op.startIndex) : 0;
+            const rangeEnd = Number.isInteger(op.endIndex) ? Math.min(docBlocks.length - 1, op.endIndex) : docBlocks.length - 1;
+            const rangeStructural = kind === "doc.replace_paragraphs" && (
+              list.some((item, entry) => isStructuralDocItem(item, docBlocks[rangeStart + entry] || null))
+              || docBlocks.slice(rangeStart, rangeEnd + 1).some((el) => el?.tagName && String(el.tagName).toUpperCase() !== "P")
+            );
+            list.forEach((item, entry) => {
               const rawItemText = typeof item === "string" ? item : String(item?.text ?? item?.content ?? "");
               const existingEl = kind === "doc.replace_paragraphs" && Number.isInteger(op.startIndex)
                 ? (docBlocks[op.startIndex + entry] || null)
@@ -170,7 +177,7 @@
                 text: blockText(item),
                 item,
                 atomicDoc: isTableDocItem(item) || hasInlineMarkup(rawItemText),
-                structural: isStructuralDocItem(item, existingEl),
+                structural: rangeStructural || isStructuralDocItem(item, existingEl),
                 ...range,
               });
             });

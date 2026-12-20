@@ -5,6 +5,7 @@
   "use strict";
 
   const MAX_SCHEMA_DEPTH = 6;
+  const MAX_VALUE_NODES = 4096;
   const MAX_OPERATIONS = 64;
   const MAX_BOARD_COORD = 100000;
   const compareNames = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -193,7 +194,7 @@
       description: "기존 문단을 유지한 채 바로 아래에 새 문단을 삽입합니다.",
       category: "edit",
       modules: ["DOC", "HWP"],
-      structural: false,
+      structural: (op) => Array.isArray(op?.inserts) && op.inserts.some((ins) => isDocItemStructural(ins?.text ?? ins?.block ?? ins)),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       inputSchema: jsonObjectSchema({ inserts: { type: "array" } }, ["inserts"]),
     },
@@ -244,6 +245,7 @@
       inputSchema: jsonObjectSchema({
         sheet: { type: "string" },
         range: { type: "string" },
+        dataRange: { type: "string" },
         chartType: { type: "string" },
       }),
     },
@@ -317,7 +319,12 @@
       modules: ["SHEET"],
       structural: false,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      inputSchema: jsonObjectSchema({ coord: { type: "string" }, text: { type: "string" } }, ["coord"]),
+      inputSchema: jsonObjectSchema({
+        sheet: { type: "string" },
+        coord: { type: "string" },
+        cell: { type: "string" },
+        text: { type: "string" },
+      }),
     },
     {
       name: "slide.add",
@@ -345,8 +352,12 @@
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       inputSchema: jsonObjectSchema({
         index: { type: "integer", minimum: 0 },
+        slideIndex: { type: "integer", minimum: 0 },
         title: { type: "string" },
         body: { type: "string" },
+        lower: { type: "string" },
+        bullets: { type: "array" },
+        notes: { type: "string" },
         layout: { type: "string" },
         transition: { type: "string" },
         elements: { type: "array" },
@@ -443,6 +454,38 @@
     },
   ]);
 
+  function checkValueBounds(value, fieldPath, errors, depth, seen, budget) {
+    if (value === null || typeof value !== "object") return;
+    if (depth > MAX_SCHEMA_DEPTH) {
+      errors.push(`${fieldPath}: 중첩 깊이가 상한(${MAX_SCHEMA_DEPTH})을 초과했습니다.`);
+      return;
+    }
+    if (seen.has(value)) {
+      errors.push(`${fieldPath}: 순환 참조가 포함된 입력은 허용되지 않습니다.`);
+      return;
+    }
+    budget.nodes += 1;
+    if (budget.nodes > MAX_VALUE_NODES) {
+      if (!budget.overflowed) {
+        budget.overflowed = true;
+        errors.push(`${fieldPath}: 입력 항목 수가 허용 상한(${MAX_VALUE_NODES})을 초과했습니다.`);
+      }
+      return;
+    }
+    seen.add(value);
+    if (Array.isArray(value)) {
+      for (let i = 0; i < value.length && !budget.overflowed; i += 1) {
+        checkValueBounds(value[i], `${fieldPath}[${i}]`, errors, depth + 1, seen, budget);
+      }
+    } else {
+      for (const [k, v] of Object.entries(value)) {
+        if (budget.overflowed) break;
+        checkValueBounds(v, `${fieldPath}.${k}`, errors, depth + 1, seen, budget);
+      }
+    }
+    seen.delete(value);
+  }
+
   function checkPrimitive(value, schema, fieldPath, errors, depth) {
     if (depth > MAX_SCHEMA_DEPTH) {
       errors.push(`${fieldPath}: 중첩 깊이가 상한(${MAX_SCHEMA_DEPTH})을 초과했습니다.`);
@@ -480,12 +523,27 @@
       return;
     }
     if (expected === "array") {
-      if (!Array.isArray(value)) errors.push(`${fieldPath}: 배열이어야 합니다.`);
+      if (!Array.isArray(value)) {
+        errors.push(`${fieldPath}: 배열이어야 합니다.`);
+        return;
+      }
+      if (schema.items && typeof schema.items === "object") {
+        for (let i = 0; i < value.length; i += 1) {
+          checkPrimitive(value[i], schema.items, `${fieldPath}[${i}]`, errors, depth + 1);
+        }
+      }
       return;
     }
     if (expected === "object") {
       if (!value || typeof value !== "object" || Array.isArray(value)) {
         errors.push(`${fieldPath}: 객체여야 합니다.`);
+        return;
+      }
+      if (schema.properties && typeof schema.properties === "object") {
+        for (const [subKey, subSchema] of Object.entries(schema.properties)) {
+          if (value[subKey] === undefined || value[subKey] === null) continue;
+          checkPrimitive(value[subKey], subSchema, `${fieldPath}.${subKey}`, errors, depth + 1);
+        }
       }
     }
   }
@@ -495,6 +553,11 @@
     if (!args || typeof args !== "object" || Array.isArray(args)) {
       return { ok: false, errors: ["인자는 JSON 객체여야 합니다."] };
     }
+    const seen = new Set();
+    const budget = { nodes: 0, overflowed: false };
+    checkValueBounds(args, "$", errors, 0, seen, budget);
+    if (errors.length > 0) return { ok: false, errors };
+
     const required = Array.isArray(schema?.required) ? schema.required : [];
     for (const key of required) {
       if (args[key] === undefined || args[key] === null) {
@@ -535,10 +598,22 @@
       if (!Array.isArray(op.updates) || op.updates.length === 0) {
         issues.push(`연산 #${index + 1}(base.update_records): 수정할 레코드 목록이 비어 있습니다.`);
       }
+    } else if (kind === "sheet.write") {
+      if (!Array.isArray(op.cells) || op.cells.length === 0) {
+        issues.push(`연산 #${index + 1}(sheet.write): 기록할 셀 목록이 비어 있습니다.`);
+      }
+    } else if (kind === "sheet.note") {
+      if (!String(op.coord || op.cell || "").trim()) {
+        issues.push(`연산 #${index + 1}(sheet.note): 대상 셀 좌표(coord 또는 cell)가 비어 있습니다.`);
+      }
     } else if (kind === "slide.add_element") {
       const el = op.element && typeof op.element === "object" ? op.element : op;
       if (!el || typeof el !== "object" || !String(el.kind || "").trim()) {
         issues.push(`연산 #${index + 1}(slide.add_element): 요소 종류(kind)가 비어 있습니다.`);
+      }
+    } else if (kind === "doc.insert_below") {
+      if (!Array.isArray(op.inserts) || op.inserts.length === 0) {
+        issues.push(`연산 #${index + 1}(doc.insert_below): 삽입할 문단 목록이 비어 있습니다.`);
       }
     } else if (kind === "doc.replace_paragraphs") {
       const hasReps = Array.isArray(op.replacements) && op.replacements.length > 0;
@@ -711,6 +786,15 @@
       };
     }
 
+    function bindEditExecutor(dispatchFn) {
+      if (typeof dispatchFn !== "function") return;
+      for (const entry of tools.values()) {
+        if (entry.category === "edit" && typeof entry.execute !== "function") {
+          entry.execute = (args, ctx) => dispatchFn(entry.name, args, ctx);
+        }
+      }
+    }
+
     return {
       registerTool,
       unregisterTool,
@@ -720,6 +804,7 @@
       toMcpToolList,
       validateArgs,
       callTool,
+      bindEditExecutor,
       isStructuralOperation,
       reviewOperations,
     };
@@ -744,6 +829,14 @@
     return registry;
   }
 
+  let activeRegistry = null;
+  function registerActiveRegistry(instance) {
+    activeRegistry = instance || null;
+  }
+  function getActiveRegistry() {
+    return activeRegistry;
+  }
+
   host.__EASYOFFICE_COPILOT_TOOL_REGISTRY__ = Object.freeze({
     BUILTIN_TOOL_SPECS,
     MAX_OPERATIONS,
@@ -752,5 +845,7 @@
     isSlideUpdateStructural,
     createToolRegistry,
     createDefaultToolRegistry,
+    registerActiveRegistry,
+    getActiveRegistry,
   });
 })(globalThis.__EASYOFFICE_HOST_ENV__ || globalThis);

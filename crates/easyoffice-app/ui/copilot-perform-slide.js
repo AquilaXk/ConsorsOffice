@@ -284,20 +284,37 @@
         const input = byId("slide-presenter-notes");
         if (!input) return { typed: 0 };
         const rect = session.rectOf(input);
+        const hasExisting = !target.fresh && String(input.value || "").length > 0;
         await session.glideTo({ left: rect.left + 8, top: rect.top, height: rect.height });
         if (session.stopped()) return { typed: 0 };
         cursor.setSelection([rect]);
-        session.setProp(input, "value", "");
+        if (hasExisting) {
+          await session.hold(110);
+          if (session.stopped()) return { typed: 0, completed: false };
+        }
+        const typingApi = host.__EASYOFFICE_COPILOT_TYPING__;
+        const plan = typingApi?.planThreeStageEdit
+          ? typingApi.planThreeStageEdit(target.text, { hasExisting, structural: false })
+          : { firstChar: target.text.slice(0, 1), firstLength: Math.min(1, target.text.length), restText: target.text.slice(1) };
         const caret = (prefix) => ({
           left: Math.min(rect.left + 8 + Array.from(prefix).length * FIELD_CHAR_PX, rect.left + rect.width - 8),
           top: rect.top + 4,
           height: Math.max(8, rect.height - 8),
         });
-        const result = await session.typeInto(input, target.text, (prefix) => {
-          input.value = prefix;
-        }, { caret });
+        session.setProp(input, "value", plan.firstChar);
+        const firstCaret = caret(plan.firstChar);
+        cursor.setCaret(firstCaret);
+        cursor.place(firstCaret.left + 2, firstCaret.top + firstCaret.height / 2);
+        if (!plan.restText || session.stopped()) {
+          cursor.setCaret(null);
+          cursor.setSelection([]);
+          return { typed: plan.firstLength, completed: !session.stopped() };
+        }
+        const result = await session.typeInto(input, plan.restText, (prefix) => {
+          input.value = plan.firstChar + prefix;
+        }, { caret: (prefix) => caret(plan.firstChar + prefix) });
         cursor.setSelection([]);
-        return result;
+        return { typed: plan.firstLength + (result?.typed ?? 0), completed: result?.completed !== false && !session.stopped() };
       }
 
       async function setFormat(target) {
@@ -339,10 +356,17 @@
         return card;
       }
 
-      async function typeObjectText(card, target) {
+      async function typeObjectText(card, target, { hasExisting = false } = {}) {
         if (!target.text) return { typed: 0 };
         const node = card.querySelector(TEXT_NODE_CLASS[target.element.kind]);
         if (!node) return { typed: target.text.length };
+        if (typeof session.replaceThreeStage === "function") {
+          return session.replaceThreeStage(node, {
+            text: target.text,
+            hasExisting: Boolean(hasExisting && String(node.textContent || "").length > 0),
+            structural: false,
+          });
+        }
         node.textContent = "";
         return session.typeInto(node, target.text, (prefix) => {
           node.textContent = prefix;
@@ -371,10 +395,10 @@
         if (session.stopped()) return { typed: 0 };
         const card = buildCard(layer, hasText(target.element) ? { ...target.element, text: "" } : target.element);
         cursor.setSelection([frame]);
-        return typeObjectText(card, target);
+        return typeObjectText(card, target, { hasExisting: false });
       }
 
-      // 있던 개체를 잡아 새 자리와 크기로 끌고 가고, 글이 바뀌었으면 새 글을 친다. 목적지가 화면 밖이면 무대를 이동한다.
+      // 있던 개체를 잡아 새 자리와 크기로 끌고 가고, 글이 바뀌었으면 3단계로 새 글을 친다. 목적지가 화면 밖이면 무대를 이동한다.
       async function reshapeObject(layer, old, target) {
         const api = codec();
         const stage = byId("slide-stage-box");
@@ -388,21 +412,26 @@
           if (session.stopped()) return { typed: 0 };
         }
         const from = frameOf(target.prev);
-        await session.moveTo(from.left + from.width / 2, from.top + from.height / 2);
-        cursor.setSelection([from]);
-        session.hide(old);
         const start = { x: target.prev.x, y: target.prev.y, w: target.prev.w, h: target.prev.h };
         const end = { x: target.element.x, y: target.element.y, w: target.element.w, h: target.element.h };
+        const geomChanged = start.x !== end.x || start.y !== end.y || start.w !== end.w || start.h !== end.h;
+        session.hide(old);
         const card = buildCard(layer, { ...target.element, ...start, ...(hasText(target.element) ? { text: textOf(target.prev) } : {}) });
-        await session.gesture(MOVE_MS, (k) => {
-          const at = { x: start.x + (end.x - start.x) * k, y: start.y + (end.y - start.y) * k, w: start.w + (end.w - start.w) * k, h: start.h + (end.h - start.h) * k };
-          api.positionElementDom(card, at, size);
-          const frame = frameOf(at);
-          cursor.setSelection([frame]);
-          cursor.place(frame.left + frame.width / 2, frame.top + frame.height / 2);
-        });
+        if (geomChanged) {
+          await session.moveTo(from.left + from.width / 2, from.top + from.height / 2);
+          cursor.setSelection([from]);
+          await session.gesture(MOVE_MS, (k) => {
+            const at = { x: start.x + (end.x - start.x) * k, y: start.y + (end.y - start.y) * k, w: start.w + (end.w - start.w) * k, h: start.h + (end.h - start.h) * k };
+            api.positionElementDom(card, at, size);
+            const frame = frameOf(at);
+            cursor.setSelection([frame]);
+            cursor.place(frame.left + frame.width / 2, frame.top + frame.height / 2);
+          });
+        } else {
+          await session.moveTo(from.left + 8, from.top + Math.min(from.height || 16, 20) / 2);
+        }
         if (session.stopped()) return { typed: 0 };
-        return typeObjectText(card, target);
+        return typeObjectText(card, target, { hasExisting: textOf(target.prev).length > 0 });
       }
 
       async function removeObject(old, target) {

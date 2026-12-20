@@ -211,9 +211,11 @@
     function hideNow() {
       runner.cancel();
       clearExitStyles();
+      status = null;
       layer.hidden = true;
       layer.dataset.presenceState = "idle";
       pointer.dataset.presenceState = "idle";
+      syncStatusVisibility(false);
       selectionLayer.replaceChildren();
       caret.hidden = true;
       ring.setAttribute("hidden", "");
@@ -222,6 +224,10 @@
     function destroyNow() {
       runner.cancel();
       clearExitStyles();
+      status = null;
+      layer.dataset.presenceState = "idle";
+      pointer.dataset.presenceState = "idle";
+      syncStatusVisibility(false);
       layer.remove();
       installed = false;
     }
@@ -233,6 +239,7 @@
       get status() { return status; },
       get timing() { return { now: clock, requestAnimationFrame: frames.requestAnimationFrame, cancelAnimationFrame: frames.cancelAnimationFrame }; },
       show() {
+        runner.cancel();
         install();
         clearExitStyles();
         layer.hidden = false;
@@ -268,8 +275,10 @@
               resolve(true);
             },
             onCancel: () => {
-              hideNow();
-              destroyNow();
+              clearExitStyles();
+              const attr = status || "idle";
+              layer.dataset.presenceState = attr;
+              pointer.dataset.presenceState = attr;
               resolve(false);
             },
             onAbort: () => {

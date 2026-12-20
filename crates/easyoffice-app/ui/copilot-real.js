@@ -506,28 +506,37 @@
                     }
                   }
                 }
-                cursor.setSelection([]);
                 const origDeleteCount = Number.isInteger(item.deleteCount) ? item.deleteCount : Array.from(String(item.originalSlice ?? "")).length;
-                let record = null;
                 if (origDeleteCount > 0) {
-                  const cleared = await step.previewText({
+                  await hold(SELECT_HOLD_MS);
+                  guard();
+                }
+                cursor.setSelection([]);
+                let record = { item, appliedLen: 0 };
+                let startCharIdx = 0;
+                if (origDeleteCount > 0) {
+                  // 3단계 편집 ②: 첫 글자(코드 포인트)로 교체 구간을 즉시 바꿔 빈 깜박임을 없앤다.
+                  const firstChar = chars[0] || "";
+                  const replaced = await step.previewText({
                     index: item.index,
                     charOffset: item.charOffset,
                     deleteCount: origDeleteCount,
-                    text: "",
+                    text: firstChar,
                     expectedDocumentGeneration: item.expectedDocumentGeneration,
                     render: true,
                   });
-                  if (!cleared) { completedAll = false; break; }
-                  record = { item, appliedLen: 0 };
+                  if (!replaced) { completedAll = false; break; }
+                  record.appliedLen = Number.isInteger(replaced.appliedLength) && replaced.appliedLength >= 0
+                    ? replaced.appliedLength
+                    : (firstChar ? 1 : 0);
                   mutations.push(record);
-                  placeCaret(cleared.caret);
+                  placeCaret(replaced.caret);
+                  startCharIdx = firstChar ? 1 : 0;
                 } else {
-                  record = { item, appliedLen: 0 };
                   mutations.push(record);
                 }
-                let completedChars = 0;
-                for (let cIdx = 0; cIdx < chars.length; cIdx += chunkSize) {
+                let completedChars = startCharIdx;
+                for (let cIdx = startCharIdx; cIdx < chars.length; cIdx += chunkSize) {
                   guard();
                   const slice = chars.slice(cIdx, cIdx + chunkSize);
                   const chunkText = slice.join("");
@@ -588,8 +597,9 @@
           if (spatial && step.boardBounds) {
             const studio = host.__EASYOFFICE_BASE_BOARD_HOST__?.getBoardStudio?.() || host.__EASYOFFICE_BOARD_STUDIO__ || null;
             const canvas = screenBoxOf(document.querySelector?.("#board-viewport"));
-            if (studio && canvas) {
-              await spatial.panBoardToBounds(studio, step.boardBounds, { canvasRect: canvas, cursor, reducedMotion });
+            const bounds = typeof step.boardBounds === "function" ? step.boardBounds() : step.boardBounds;
+            if (studio && canvas && bounds) {
+              await spatial.panBoardToBounds(studio, bounds, { canvasRect: canvas, cursor, reducedMotion });
             }
           } else if (spatial && typeof step.slideFrame === "function") {
             const stage = document.getElementById("slide-stage-box");

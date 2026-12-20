@@ -6,8 +6,14 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  DESKTOP_TESTS,
   GUARD_TESTS,
+  HWP_STUDIO_EXTRA_TESTS,
   MAX_PUSH_SHARDS,
+  NOTICE_TESTS,
+  QUICKLOOK_TESTS,
+  UI_WIDE_TESTS,
+  WORKFLOW_EXTRA_TESTS,
   buildPushPlan,
   classifyChangedPaths,
   computeShardCount,
@@ -67,11 +73,50 @@ test("single-module WebUI changes narrow node-tests and enable webkit representa
   assert.equal(slidePlan.webkitChanged, true);
   assert.equal(slidePlan.hwpChanged, false);
   assert.ok(slidePlan.selectedTests.includes("test-webui-slide-canvas-pd257.mjs"));
+  assert.ok(slidePlan.selectedTests.includes("test-webui-context-base-alignment.mjs"));
+  assert.ok(slidePlan.selectedTests.includes("test-webui-design-consistency-pd531.mjs"));
   assert.ok(slidePlan.selectedTests.includes("test-webui-rendering-fidelity-pd528.mjs"));
   assert.ok(slidePlan.selectedTests.includes("test-webui-storage-migration-pd533.mjs"));
   assert.ok(slidePlan.selectedTests.includes("test-design-guard.mjs"));
   assert.equal(slidePlan.selectedTests.includes("test-webui-sheet-filter.mjs"), false);
   assert.ok(slidePlan.shardTotal >= 1 && slidePlan.shardTotal <= MAX_PUSH_SHARDS);
+
+  const copilotPlan = buildPushPlan({
+    changedPaths: ["crates/consorsoffice-app/ui/copilot.css"],
+    allTestNames: allTests,
+    weights,
+  });
+  assert.ok(copilotPlan.selectedTests.includes("test-copilot-presence-pd528.mjs"));
+  assert.ok(copilotPlan.selectedTests.includes("test-webui-design-consistency-pd531.mjs"));
+
+  const baseCssPlan = buildPushPlan({
+    changedPaths: ["crates/consorsoffice-app/ui/base.css"],
+    allTestNames: allTests,
+    weights,
+  });
+  assert.ok(baseCssPlan.selectedTests.includes("test-webui-context-base-alignment.mjs"));
+
+  for (const [uiPath, expectedTests] of [
+    ["crates/consorsoffice-app/ui/native-menu-doc.js", ["test-webui-native-menu.mjs", "test-webui-menu-state.mjs"]],
+    ["crates/consorsoffice-app/ui/native-menu-sheet.js", ["test-webui-native-menu.mjs", "test-webui-sheet-native-menu.mjs"]],
+    ["crates/consorsoffice-app/ui/native-menu-slide.js", ["test-webui-native-menu.mjs", "test-webui-menu-state.mjs"]],
+    ["crates/consorsoffice-app/ui/native-menu-hwp.js", ["test-webui-native-menu.mjs", "test-webui-menu-state.mjs"]],
+    ["crates/consorsoffice-app/ui/find-sheet.js", ["test-webui-find-replace.mjs", "test-webui-find-core.mjs"]],
+    ["crates/consorsoffice-app/ui/find-base.js", ["test-webui-find-replace.mjs", "test-webui-find-core.mjs"]],
+    ["crates/consorsoffice-app/ui/ribbon-home-sheet.js", ["test-webui-ribbon-home-phase2.mjs", "test-webui-ribbon-chrome-phase2.mjs", "test-webui-ribbon-tabs-phase4.mjs"]],
+    ["crates/consorsoffice-app/ui/ribbon-doc-effects.js", ["test-webui-ribbon-home-phase2.mjs", "test-webui-ribbon-chrome-phase2.mjs", "test-webui-ribbon-tabs-phase4.mjs"]],
+    ["crates/consorsoffice-app/ui/sheet-input.js", ["test-webui-ime-shortcuts-pd326.mjs"]],
+    ["crates/consorsoffice-app/ui/sheet-point-ui.js", ["test-webui-ime-shortcuts-pd326.mjs"]],
+  ]) {
+    const targeted = buildPushPlan({
+      changedPaths: [uiPath],
+      allTestNames: allTests,
+      weights,
+    });
+    for (const expected of expectedTests) {
+      assert.ok(targeted.selectedTests.includes(expected), `${uiPath} must run ${expected}`);
+    }
+  }
 
   const docPlan = buildPushPlan({
     changedPaths: ["crates/consorsoffice-app/ui/doc-font-dialog.js"],
@@ -121,7 +166,20 @@ test("HWP changes trigger hwp_changed, webkit_changed, and HWP node tests", () =
   assert.equal(plan.rustChanged, false);
   assert.ok(plan.selectedTests.includes("test-hwp-studio.mjs"));
   assert.ok(plan.selectedTests.includes("test-webui-hwp-host.mjs"));
+  for (const hwpExtra of HWP_STUDIO_EXTRA_TESTS) {
+    assert.ok(plan.selectedTests.includes(hwpExtra), `apps/hwp-studio edits must run ${hwpExtra}`);
+  }
   assert.equal(plan.selectedTests.includes("test-webui-sheet-filter.mjs"), false);
+
+  for (const depManifest of ["apps/hwp-studio/package.json", "apps/hwp-studio/package-lock.json"]) {
+    const depPlan = buildPushPlan({
+      changedPaths: [depManifest],
+      allTestNames: allTests,
+      weights,
+    });
+    assert.equal(depPlan.rustChanged, true, `${depManifest} must trigger rust-clippy license verification`);
+    assert.equal(depPlan.hwpChanged, true, `${depManifest} must trigger HWP verification`);
+  }
 
   for (const hwpTrigger of [
     "crates/consorsoffice-app/ui/copilot-perform-hwp.js",
@@ -244,6 +302,25 @@ test("workflow changes always run workflow contract tests and exercise CI gates"
   });
   assert.equal(licenseScriptPlan.rustChanged, true, "verify-licenses.mjs executes inside rust-clippy");
 
+  const uiVendorPlan = buildPushPlan({
+    changedPaths: ["scripts/verify-ui-vendor.mjs"],
+    allTestNames: allTests,
+    weights,
+  });
+  assert.ok(uiVendorPlan.selectedTests.includes("test-webui-doc-parity-pd405.mjs"), "verify-ui-vendor.mjs must run its direct unit test");
+
+  const noticesPlan = buildPushPlan({
+    changedPaths: ["THIRD_PARTY_NOTICES.md"],
+    allTestNames: allTests,
+    weights,
+  });
+  assert.equal(noticesPlan.docsOnly, false, "THIRD_PARTY_NOTICES.md is a compliance gate input, not docs-only");
+  assert.equal(noticesPlan.rustChanged, true, "THIRD_PARTY_NOTICES.md must trigger verify-licenses.mjs in rust-clippy");
+  assert.ok(noticesPlan.selectedTests.includes("test-about-notice.mjs"));
+  for (const noticeTest of NOTICE_TESTS) {
+    assert.ok(noticesPlan.selectedTests.includes(noticeTest), `THIRD_PARTY_NOTICES.md must run ${noticeTest}`);
+  }
+
   for (const [changed, expectedGuard] of [
     ["THIRD_PARTY_NOTICES.md", "test-about-notice.mjs"],
     ["scripts/prohibited-terms.mjs", "test-about-notice.mjs"],
@@ -332,10 +409,20 @@ test("resolveChangedPaths fails open on workflow_dispatch, zero SHA, invalid SHA
   }
 });
 
-test("every GUARD_TESTS entry exists in scripts/ and computeShardCount rejects empty selection", () => {
+test("every static test list entry exists in scripts/ and computeShardCount rejects empty selection", () => {
   const allTests = new Set(listTestFiles());
-  for (const name of GUARD_TESTS) {
-    assert.ok(allTests.has(name), `GUARD_TESTS references missing test file ${name}`);
+  for (const [label, list] of [
+    ["GUARD_TESTS", GUARD_TESTS],
+    ["WORKFLOW_EXTRA_TESTS", WORKFLOW_EXTRA_TESTS],
+    ["UI_WIDE_TESTS", UI_WIDE_TESTS],
+    ["NOTICE_TESTS", NOTICE_TESTS],
+    ["HWP_STUDIO_EXTRA_TESTS", HWP_STUDIO_EXTRA_TESTS],
+    ["DESKTOP_TESTS", DESKTOP_TESTS],
+    ["QUICKLOOK_TESTS", QUICKLOOK_TESTS],
+  ]) {
+    for (const name of list) {
+      assert.ok(allTests.has(name), `${label} references missing test file ${name}`);
+    }
   }
   assert.throws(() => computeShardCount([], new Map()), /empty test selection/);
   assert.equal(computeShardCount(["test-a.mjs"], new Map([["test-a.mjs", 9999]])), 1);

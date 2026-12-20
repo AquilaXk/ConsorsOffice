@@ -75,13 +75,14 @@ export const GUARD_TESTS = [
   "test-workflow-refs.mjs",
 ];
 
-const WORKFLOW_EXTRA_TESTS = [
+export const WORKFLOW_EXTRA_TESTS = [
   "test-webui-security-ipc.mjs",
   "test-webui-review-regressions.mjs",
 ];
 
 /** UI-wide security, wording, storage migration, and design guards that inspect every file under crates/consorsoffice-app/ui/. */
-const UI_WIDE_TESTS = [
+export const UI_WIDE_TESTS = [
+  "test-webui-design-consistency-pd531.mjs",
   "test-webui-design-rules-pd265.mjs",
   "test-webui-no-explanations.mjs",
   "test-webui-security-ipc.mjs",
@@ -89,7 +90,31 @@ const UI_WIDE_TESTS = [
   "test-webui-wording-pd440.mjs",
 ];
 
-const DESKTOP_TESTS = [
+/** Suites that assert specific entries inside THIRD_PARTY_NOTICES.md in addition to verify-licenses.mjs. */
+export const NOTICE_TESTS = [
+  "test-hwp-studio.mjs",
+  "test-webui-color-picker.mjs",
+  "test-webui-menu-bar.mjs",
+  "test-webui-slide-chrome.mjs",
+  "test-webui-update-notice.mjs",
+  "test-webui-windows.mjs",
+];
+
+/** Cross-cutting suites outside test-hwp-* that directly import apps/hwp-studio/src/** modules. */
+export const HWP_STUDIO_EXTRA_TESTS = [
+  "test-copilot-bridge-controls.mjs",
+  "test-copilot-edit-mode-pd386.mjs",
+  "test-pretendard-variable-pd298.mjs",
+  "test-webui-copilot-overhaul.mjs",
+  "test-webui-copilot-pointer-pd387.mjs",
+  "test-webui-copilot-token-opt.mjs",
+  "test-webui-dialog-combos.mjs",
+  "test-webui-ime-shortcuts-pd326.mjs",
+  "test-webui-native-menu.mjs",
+  "test-webui-review-regressions.mjs",
+];
+
+export const DESKTOP_TESTS = [
   "test-desktop-file-associations.mjs",
   "test-generate-desktop-icons.mjs",
   "test-macos-verification.mjs",
@@ -101,7 +126,7 @@ const DESKTOP_TESTS = [
   "test-windows-ci.mjs",
 ];
 
-const QUICKLOOK_TESTS = [
+export const QUICKLOOK_TESTS = [
   "test-quicklook-config.mjs",
   "test-macos-verification.mjs",
 ];
@@ -116,7 +141,6 @@ const DOC_ONLY_FILES = new Set([
   "NOTICE",
   "README.md",
   "SECURITY.md",
-  "THIRD_PARTY_NOTICES.md",
   ".gitignore",
   ".gitattributes",
   ".semgrepignore",
@@ -128,7 +152,27 @@ function normalizePath(raw) {
 }
 
 function isDocPath(p) {
+  if (p === "THIRD_PARTY_NOTICES.md") return false;
   return p.startsWith("docs/") || p.startsWith("docs-site/") || p.endsWith(".md") || DOC_ONLY_FILES.has(p);
+}
+
+function addUiFileExtraTests(baseName, extraTests) {
+  if (baseName.startsWith("native-menu-")) {
+    extraTests.add("test-webui-native-menu.mjs");
+    extraTests.add("test-webui-menu-state.mjs");
+  }
+  if (baseName === "find-sheet.js" || baseName === "find-base.js") {
+    extraTests.add("test-webui-find-replace.mjs");
+    extraTests.add("test-webui-find-core.mjs");
+  }
+  if (baseName === "ribbon-home-sheet.js" || baseName === "ribbon-doc-effects.js") {
+    extraTests.add("test-webui-ribbon-home-phase2.mjs");
+    extraTests.add("test-webui-ribbon-chrome-phase2.mjs");
+    extraTests.add("test-webui-ribbon-tabs-phase4.mjs");
+  }
+  if (baseName === "sheet-input.js" || baseName === "sheet-point-ui.js") {
+    extraTests.add("test-webui-ime-shortcuts-pd326.mjs");
+  }
 }
 
 function classifyUiFile(baseName) {
@@ -213,6 +257,13 @@ export function classifyChangedPaths(changedPaths) {
     }
     allDocs = false;
 
+    if (p === "THIRD_PARTY_NOTICES.md") {
+      rustChanged = true;
+      domains.add("guards");
+      for (const noticeTest of NOTICE_TESTS) extraTests.add(noticeTest);
+      continue;
+    }
+
     if (p.startsWith(".github/")) {
       domains.add("workflow");
       if (
@@ -249,7 +300,16 @@ export function classifyChangedPaths(changedPaths) {
       hwpChanged = true;
       webkitChanged = true;
       domains.add("hwp");
-      if (p.startsWith("vendor/rhwp-core/")) rustChanged = true;
+      if (p.startsWith("apps/hwp-studio/")) {
+        for (const hwpExtra of HWP_STUDIO_EXTRA_TESTS) extraTests.add(hwpExtra);
+      }
+      if (
+        p.startsWith("vendor/rhwp-core/") ||
+        p === "apps/hwp-studio/package.json" ||
+        p === "apps/hwp-studio/package-lock.json"
+      ) {
+        rustChanged = true;
+      }
       continue;
     }
 
@@ -263,6 +323,7 @@ export function classifyChangedPaths(changedPaths) {
       } else {
         const domain = classifyUiFile(relUi);
         domains.add(domain);
+        addUiFileExtraTests(relUi, extraTests);
         if (domain === "hwp" || domain === "all" || relUi === "copilot-perform-hwp.js") {
           hwpChanged = true;
         }
@@ -345,6 +406,7 @@ export function classifyChangedPaths(changedPaths) {
     if (WORKFLOW_SCRIPT_RE.test(p)) {
       domains.add("workflow");
       if (p === "scripts/verify-licenses.mjs") rustChanged = true;
+      if (p === "scripts/verify-ui-vendor.mjs") extraTests.add("test-webui-doc-parity-pd405.mjs");
       continue;
     }
 
@@ -406,6 +468,7 @@ function matchesDomain(testName, domain) {
     case "slide":
       return (
         testName.startsWith("test-webui-slide-") ||
+        testName === "test-webui-context-base-alignment.mjs" ||
         testName === "test-webui-rendering-fidelity-pd528.mjs" ||
         testName === "test-webui-behavior.mjs"
       );
@@ -415,7 +478,8 @@ function matchesDomain(testName, domain) {
       return (
         testName.startsWith("test-base-") ||
         testName.startsWith("test-board-") ||
-        testName.startsWith("test-webui-base-")
+        testName.startsWith("test-webui-base-") ||
+        testName === "test-webui-context-base-alignment.mjs"
       );
     case "hwp":
       return (
